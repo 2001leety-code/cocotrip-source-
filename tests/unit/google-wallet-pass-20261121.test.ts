@@ -248,6 +248,39 @@ describe('확인 메일 — 지갑 버튼', () => {
     expect(text.split(url).length - 1).toBe(1);
   });
 
+  const NOTICE: Record<string, string> = {
+    ko: '구글(미국)로 전송됩니다 — 개인정보처리방침 제6·7조',
+    en: 'to Google (USA) — Privacy Policy, Articles 6–7',
+    ja: 'Google（米国）に送信されます — プライバシーポリシー第6・7条',
+    zh: '发送至Google（美国）— 隐私政策第六、七条',
+  };
+
+  it('지갑 안내 줄 = 메일 언어대로 4개 언어, 버튼 옆 + 글자 메일, 모르는 언어 = 영어', async () => {
+    vi.stubEnv('GMAIL_USER', 'bot@example.com');
+    vi.stubEnv('GMAIL_APP_PASSWORD', 'pw');
+    const content = { subject: 'Booked', html: '<html><body><p>Hi</p></body></html>', text: 'Hi' };
+    for (const [language, expected] of Object.entries({ ...NOTICE, fr: NOTICE.en, 'zh-CN': NOTICE.zh })) {
+      sendMailSpy.mockClear();
+      await sendBookingConfirmation('g@x.com', content, '', null, `${SAVE_PREFIX}a.b.c`, null, language);
+      const { html, text } = sendMailSpy.mock.calls[0][0];
+      expect(html).toContain(expected);
+      expect(html.indexOf(expected)).toBeGreaterThan(html.indexOf('Add to Google Wallet'));
+      expect(text).toContain(expected);
+    }
+  });
+
+  it('지갑 안내 줄: 기본 메일도 언어대로 한 번씩, 링크 없으면 없음', async () => {
+    vi.stubEnv('GMAIL_USER', 'bot@example.com');
+    vi.stubEnv('GMAIL_APP_PASSWORD', 'pw');
+    const url = `${SAVE_PREFIX}a.b.c`;
+    await sendBookingConfirmation('g@x.com', buildDefaultConfirmationEmail(booking, url, null, 'ja'), '', null, url, null, 'ja');
+    const { html, text } = sendMailSpy.mock.calls[0][0];
+    expect(html.split(NOTICE.ja).length - 1).toBe(1);
+    expect(text.split(NOTICE.ja).length - 1).toBe(1);
+    const none = buildDefaultConfirmationEmail(booking, null, null, 'ko');
+    expect(none.html + none.text).not.toContain('구글(미국)');
+  });
+
   it('AI 메일에 </body> 가 없어도 버튼이 끝에 붙는다', async () => {
     vi.stubEnv('GMAIL_USER', 'bot@example.com');
     vi.stubEnv('GMAIL_APP_PASSWORD', 'pw');

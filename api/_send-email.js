@@ -104,8 +104,9 @@ export async function sendEmail({ to, subject, html, text, attachments = [] }) {
  * @param {Buffer|null} pdfBuffer - PDF 바우처 버퍼 (우선)
  * @param {string|null} walletUrl - Google Wallet 저장 링크
  * @param {{url: string, language?: string}|null} manage - 게스트 예약 관리(취소) 링크 (2026-10-23, ②a)
+ * @param {string} language - 메일 언어 (ko/en/ja/zh, 그 밖 = en). 지갑 안내 줄에 쓴다.
  */
-export async function sendBookingConfirmation(toEmail, emailContent, voucherText, pdfBuffer = null, walletUrl = null, manage = null) {
+export async function sendBookingConfirmation(toEmail, emailContent, voucherText, pdfBuffer = null, walletUrl = null, manage = null, language = 'en') {
   if (isPreviewSuppressed('email')) return emailSuppressedReceipt();
   const attachments = [];
 
@@ -138,13 +139,14 @@ export async function sendBookingConfirmation(toEmail, emailContent, voucherText
                 letter-spacing:0.5px;">
         🎫 Add to Google Wallet
       </a>
+      ${walletNoticeHtml(language)}
     </div>`;
     finalHtml = finalHtml.includes('</body>')
       ? finalHtml.replace('</body>', `${walletBtn}</body>`)
       : `${finalHtml}${walletBtn}`;
   }
   if (walletUrl && !String(finalText || '').includes(walletUrl)) {
-    finalText = `${finalText || ''}\n\nGoogle Wallet: ${walletUrl}\n`;
+    finalText = `${finalText || ''}\n\nGoogle Wallet: ${walletUrl}\n${walletNotice(language)}\n`;
   }
 
   // 게스트 예약 관리 링크 — HTML 과 텍스트 본문 둘 다. 토큰은 #t= 프래그먼트라 서버 로그에 남지 않는다.
@@ -181,6 +183,18 @@ const MANAGE_LINK_LABELS = {
   ja: '予約管理（キャンセル）',
   zh: '管理预订（取消）',
 };
+
+// 지갑 버튼·링크 옆 안내 (2026-11-21). 처리방침 제6조(국외 이전)·제7조(제3자 제공)의 "손님이 누를 때만"이 이 줄에 기댄다.
+// 항목 = 카드에 실제로 들어가는 손님 정보(api/_create-wallet-pass.js) — 카드 칸을 바꾸면 이 줄과 처리방침도 같이 바꿀 것.
+const WALLET_NOTICE = {
+  ko: '이 링크를 열면 이름·예약 번호·상품·인원·날짜가 구글(미국)로 전송됩니다 — 개인정보처리방침 제6·7조',
+  en: 'Opening this link sends your name, booking number, product, party size and date to Google (USA) — Privacy Policy, Articles 6–7',
+  ja: 'このリンクを開くと、お名前・予約番号・商品・人数・日付がGoogle（米国）に送信されます — プライバシーポリシー第6・7条',
+  zh: '打开此链接后，您的姓名、预订编号、产品、人数和日期将发送至Google（美国）— 隐私政策第六、七条',
+};
+const walletNotice = (language) => WALLET_NOTICE[String(language || '').slice(0, 2).toLowerCase()] || WALLET_NOTICE.en;
+const walletNoticeHtml = (language) =>
+  `<p style="color:#6b7280;font-size:11px;line-height:1.5;margin:8px auto 0;max-width:420px;">${walletNotice(language)}</p>`;
 
 /**
  * 후기 요청 이메일 발송 (투어 완료 24시간 후)
@@ -424,6 +438,7 @@ export function buildDefaultConfirmationEmail(booking, walletUrl = null, itinera
          style="display:inline-block;background:#1a1a2e;color:#C4956A;text-decoration:none;
                 font-weight:bold;font-size:14px;padding:14px 32px;border-radius:10px;
                 letter-spacing:0.5px;">🎫 Add to Google Wallet</a>
+      ${walletNoticeHtml(language)}
     </div>` : '';
 
   // 2026-05-04: 추정가 결제 (charter_custom_estimate) booking 의 정산 약관 안내.
@@ -541,6 +556,7 @@ ${L.notesTitle.replace(/^📌 /, '').toUpperCase()}:
 - ${L.textNotes[2]}
 ${walletUrl ? `
 Google Wallet: ${walletUrl}
+${walletNotice(language)}
 ` : ''}${renderItineraryText(itineraryData)}
 Need help? cocotripkr.com
 

@@ -671,7 +671,7 @@ const originalHandler = async (event) => {
         }
       }
 
-      await sendBookingConfirmation(payerEmail, emailContent, voucherText, pdfBuffer, walletUrl, manage);
+      await sendBookingConfirmation(payerEmail, emailContent, voucherText, pdfBuffer, walletUrl, manage, language);
       results.steps.email = 'ok';
       voucherEmailOk = true;
       // 🔴 실제 발송이 끝난 뒤에만 completed. 이 기록이 실패하면 completeBookingStep 이

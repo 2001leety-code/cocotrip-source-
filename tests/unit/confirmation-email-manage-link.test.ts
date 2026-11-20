@@ -114,7 +114,7 @@ describe('booking-processor wiring (source)', () => {
   it('link = publicSiteOrigin()/booking/manage#t=<token> (fragment, never a query), passed as the 6th arg', () => {
     expect(block).toContain('`${publicSiteOrigin()}/booking/manage#t=${token}`');
     expect(block).not.toMatch(/booking\/manage\?/);
-    expect(block).toMatch(/sendBookingConfirmation\(payerEmail, emailContent, voucherText, pdfBuffer, walletUrl, manage\)/);
+    expect(block).toMatch(/sendBookingConfirmation\(payerEmail, emailContent, voucherText, pdfBuffer, walletUrl, manage, language\)/);
   });
 
   it('a token failure only drops the link (mail still sent)', () => {
