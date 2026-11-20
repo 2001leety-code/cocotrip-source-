@@ -10,10 +10,22 @@
  *
  * NOTE: Google Wallet API 사전 승인 필요
  *       GOOGLE_WALLET_ISSUER_ID 미설정 시 null 반환 (graceful skip)
+ *
+ * 2026-11-21 켜기 준비 (운영자 체크리스트 = docs/GOOGLE-WALLET-OPERATOR-CHECKLIST-2026-11-21.md):
+ *   - 클래스 = JWT 안 genericClasses 로 Google 이 저장 시 만든다 (공식 문서
+ *     developers.google.com/wallet/generic/use-cases/jwt "class and object defined in the JWT are created").
+ *     따로 만드는 스크립트 없음.
+ *   - Generic(일반) 패스. Generic Private 는 건강·종교·정부 신분증 같은 민감 정보용이고 Google 별도 허가가
+ *     필요하다(payments.developers.google.com/terms/aup). 이름·예약 번호는 거기 들지 않는다 →
+ *     식이(할랄·알레르기)·여권·전화·메모는 카드에 절대 넣지 말 것.
+ *   - 카드 항목 = 이름·예약 번호·상품·인원·날짜·QR(예약 번호)·회사 왓츠앱(+추정가 정산 안내).
+ *     PayPal 거래 번호는 카드·QR·객체 ID 어디에도 안 넣는다.
+ *   - 배차는 수락한 렌터카 회사라 기사가 매번 다르다 → 기사 이름 없이 회사 연락처만.
  */
 
 import crypto from 'crypto';
 import { Buffer } from 'buffer';
+import { COCOTRIP_WHATSAPP_URL } from '../src/lib/charterFirst.js';
 
 function base64url(input) {
   return Buffer.from(input).toString('base64')
@@ -76,15 +88,15 @@ const RECONCILIATION_BODY = {
 };
 
 function buildWalletPassPayload(issuerId, classId, booking) {
-  const objectId = `${issuerId}.cocotrip-${(booking.transactionId || Date.now()).toString().replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+  // 예약 번호 = bookings 문서 ID. 같은 예약을 다시 처리해도 같은 패스가 된다.
+  const objectId = `${issuerId}.cocotrip-${String(booking.bookingRef).replace(/[^a-zA-Z0-9_-]/g, '-')}`;
 
   const baseTextModules = [
     { id: 'guest',   header: 'Guest',        body: booking.customerName  || '-' },
-    { id: 'ref',     header: 'Booking Ref',  body: booking.bookingRef    || '-' },
+    { id: 'ref',     header: 'Booking Ref',  body: booking.bookingRef },
     { id: 'service', header: 'Service',       body: booking.product       || '-' },
     { id: 'pax',     header: 'Party Size',   body: `${booking.paxCount || 1} person(s)` },
-    { id: 'driver',  header: 'Driver',        body: 'Taeo' },
-    { id: 'contact', header: 'WhatsApp',      body: '+82-10-8714-0611' },
+    { id: 'contact', header: 'CocoTripKR WhatsApp', body: '+82-10-8714-0611' },
   ];
 
   // 추정가 정산 안내 모듈 (charter_custom_estimate 표식이 있을 때만 주입)
@@ -96,15 +108,18 @@ function buildWalletPassPayload(issuerId, classId, booking) {
     });
   }
 
+  const fullClassId = `${issuerId}.${classId}`;
   return {
+    genericClasses: [{ id: fullClassId }],
     genericObjects: [{
       id:          objectId,
-      classId:     `${issuerId}.${classId}`,
+      classId:     fullClassId,
       genericType: 'GENERIC_TYPE_UNSPECIFIED',
       hexBackgroundColor: '#1a1a2e',
 
+      // 이미지 = public/ 에 실제 있는 파일 (전: favicon.ico·og-image.jpg = 운영 404). 로고는 PNG 권장(Wallet FAQ).
       logo: {
-        sourceUri: { uri: 'https://cocotripkr.com/favicon.ico' },
+        sourceUri: { uri: 'https://cocotripkr.com/icons/icon-512.png' },
         contentDescription: { defaultValue: { language: 'en-US', value: 'CocoTripKR Logo' } },
       },
 
@@ -114,12 +129,12 @@ function buildWalletPassPayload(issuerId, classId, booking) {
 
       barcode: {
         type:  'QR_CODE',
-        value: booking.transactionId || booking.bookingRef || 'COCOTRIP',
-        alternateText: booking.bookingRef || '',
+        value: booking.bookingRef,
+        alternateText: booking.bookingRef,
       },
 
       heroImage: {
-        sourceUri: { uri: 'https://cocotripkr.com/og-image.jpg' },
+        sourceUri: { uri: 'https://cocotripkr.com/og-image.png' },
         contentDescription: { defaultValue: { language: 'en-US', value: 'Korea Private Tour' } },
       },
 
@@ -133,16 +148,14 @@ function buildWalletPassPayload(issuerId, classId, booking) {
             id:          'website',
           },
           {
-            uri:         'https://wa.me/821087140611',
-            description: 'Contact Driver via WhatsApp',
+            uri:         COCOTRIP_WHATSAPP_URL,
+            description: 'CocoTripKR WhatsApp',
             id:          'whatsapp',
           },
         ],
       },
-
-      notifications: {
-        upcomingNotification: { enableNotification: true },
-      },
+      // ponytail: 전날 알림(upcomingNotification)은 validTimeInterval 이 있어야 울린다(GenericObject 문서).
+      // tourDate 를 KST 시각으로 바꾸는 코드가 없어 뺐다 — 필요하면 validTimeInterval.start 와 같이 넣을 것.
     }],
   };
 }
@@ -165,6 +178,11 @@ export async function createWalletPass(booking) {
 
   if (!email || !keyBase64) {
     console.log('[create-wallet-pass] 서비스 계정 미설정 — 건너뜀');
+    return null;
+  }
+
+  if (!booking?.bookingRef) {
+    console.log('[create-wallet-pass] 예약 번호 없음 — 건너뜀');
     return null;
   }
 

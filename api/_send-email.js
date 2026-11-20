@@ -136,7 +136,6 @@ export async function sendBookingConfirmation(toEmail, emailContent, voucherText
                 letter-spacing:0.5px;">
         🎫 Add to Google Wallet
       </a>
-      <p style="color:#9ca3af;font-size:11px;margin-top:8px;">Tap your pass on tour day — shows on lock screen automatically</p>
     </div>`;
     finalHtml = finalHtml.replace('</body>', `${walletBtn}</body>`);
   }
@@ -419,7 +418,6 @@ export function buildDefaultConfirmationEmail(booking, walletUrl = null, itinera
          style="display:inline-block;background:#1a1a2e;color:#C4956A;text-decoration:none;
                 font-weight:bold;font-size:14px;padding:14px 32px;border-radius:10px;
                 letter-spacing:0.5px;">🎫 Add to Google Wallet</a>
-      <p style="color:#9ca3af;font-size:11px;margin-top:8px;">Shows on your lock screen automatically on tour day</p>
     </div>` : '';
 
   // 2026-05-04: 추정가 결제 (charter_custom_estimate) booking 의 정산 약관 안내.
