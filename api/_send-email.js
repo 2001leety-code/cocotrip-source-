@@ -123,9 +123,11 @@ export async function sendBookingConfirmation(toEmail, emailContent, voucherText
     });
   }
 
-  // walletUrl이 있으면 이메일 HTML에 Wallet 버튼 삽입
+  // walletUrl이 있으면 이메일 HTML·텍스트에 Wallet 링크 삽입.
+  // 기본(폴백) 메일은 템플릿에 이미 버튼·글 줄이 있다 → 두 번 붙이지 않는다. </body> 없으면 끝에 붙인다.
   let finalHtml = emailContent.html;
-  if (walletUrl && finalHtml) {
+  let finalText = emailContent.text;
+  if (walletUrl && finalHtml && !finalHtml.includes(escapeAttr(walletUrl))) {
     // walletUrl is server-generated (Google Wallet API) but escape defensively
     // — if a future caller passes user input, we still produce safe HTML.
     const walletBtn = `
@@ -137,11 +139,15 @@ export async function sendBookingConfirmation(toEmail, emailContent, voucherText
         🎫 Add to Google Wallet
       </a>
     </div>`;
-    finalHtml = finalHtml.replace('</body>', `${walletBtn}</body>`);
+    finalHtml = finalHtml.includes('</body>')
+      ? finalHtml.replace('</body>', `${walletBtn}</body>`)
+      : `${finalHtml}${walletBtn}`;
+  }
+  if (walletUrl && !String(finalText || '').includes(walletUrl)) {
+    finalText = `${finalText || ''}\n\nGoogle Wallet: ${walletUrl}\n`;
   }
 
   // 게스트 예약 관리 링크 — HTML 과 텍스트 본문 둘 다. 토큰은 #t= 프래그먼트라 서버 로그에 남지 않는다.
-  let finalText = emailContent.text;
   if (manage && manage.url) {
     const label = MANAGE_LINK_LABELS[String(manage.language || '').slice(0, 2).toLowerCase()] || MANAGE_LINK_LABELS.en;
     if (finalHtml) {

@@ -51,6 +51,7 @@ function setEnv(overrides: Record<string, string | undefined> = {}) {
     GOOGLE_WALLET_CLASS_ID: 'cocotrip_booking',
     GOOGLE_SERVICE_ACCOUNT_EMAIL: SA_EMAIL,
     GOOGLE_SERVICE_ACCOUNT_KEY: KEY_B64,
+    GOOGLE_PRIVATE_KEY: undefined,
     ...overrides,
   };
   for (const [k, v] of Object.entries(base)) vi.stubEnv(k, v || '');
@@ -83,16 +84,28 @@ describe('createWalletPass — 값 없으면 건너뜀 (버튼 숨김)', () => {
     });
   }
 
-  it('예약 번호 없음 → null (QR·객체 ID 를 다른 번호로 채우지 않음)', async () => {
+  it('예약 번호·주문 번호 없음 → null (QR·객체 ID 를 다른 번호로 채우지 않음)', async () => {
     setEnv();
     await expect(createWalletPass({ ...booking, bookingRef: '' })).resolves.toBeNull();
+    await expect(createWalletPass({ ...booking, transactionId: '' })).resolves.toBeNull();
   });
 
-  it('키가 깨졌으면 throw 없이 null', async () => {
-    setEnv({ GOOGLE_SERVICE_ACCOUNT_KEY: 'not-base64-json' });
+  it('키가 깨졌으면 throw 없이 null, 오류 로그에 키 글자 없음', async () => {
+    const broken = Buffer.from('SECRET-KEY-BYTES not json').toString('base64'); // JSON.parse 오류 글이 앞부분을 인용하는 모양
+    setEnv({ GOOGLE_SERVICE_ACCOUNT_KEY: broken });
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     await expect(createWalletPass(booking)).resolves.toBeNull();
+    expect(errSpy).toHaveBeenCalled();
+    expect(JSON.stringify(errSpy.mock.calls)).not.toContain('SECRET');
     errSpy.mockRestore();
+  });
+
+  it('키 = 시트와 같은 순서: GOOGLE_PRIVATE_KEY(PEM, \\n 글자) 만 있어도 서명', async () => {
+    const pemOneLine = String(privateKey.export({ type: 'pkcs8', format: 'pem' })).replace(/\n/g, '\\n');
+    setEnv({ GOOGLE_SERVICE_ACCOUNT_KEY: undefined, GOOGLE_PRIVATE_KEY: pemOneLine });
+    const { ok, claims } = decode((await createWalletPass(booking))!);
+    expect(ok).toBe(true);
+    expect(claims.iss).toBe(SA_EMAIL);
   });
 });
 
@@ -113,7 +126,8 @@ describe('createWalletPass — 저장 링크', () => {
     expect(claims.payload.genericObjects).toHaveLength(1);
     const obj = claims.payload.genericObjects[0];
     expect(obj.classId).toBe('3388000000000000001.cocotrip_booking');
-    expect(obj.id).toBe('3388000000000000001.cocotrip-CT-20261121-ABCD');
+    const hash = crypto.createHash('sha256').update(booking.transactionId).digest('hex').slice(0, 32);
+    expect(obj.id).toBe(`3388000000000000001.cocotrip-${hash}`);
   });
 });
 
@@ -175,11 +189,25 @@ describe('createWalletPass — 카드 항목', () => {
     expect(mod.localizedBody.translatedValues.map((t: any) => t.language)).toEqual(['ko', 'ja', 'zh']);
   });
 
-  it('같은 예약 = 같은 객체 ID (다시 처리해도 패스 하나)', async () => {
+  it('객체 ID = 주문마다 다름 (CT 번호가 겹쳐도), 같은 주문 재처리 = 같은 ID', async () => {
     setEnv();
     const a = await objOf(booking);
-    const b = await objOf({ ...booking, transactionId: 'OTHER' });
-    expect(a.id).toBe(b.id);
+    const retry = await objOf({ ...booking, bookingRef: 'CT-20261121-999' }); // 재처리 때 CT 번호는 새로 뽑힌다
+    const otherOrderSameCt = await objOf({ ...booking, transactionId: 'PAYPALORDER0000B' });
+    expect(retry.id).toBe(a.id);
+    expect(otherOrderSameCt.id).not.toBe(a.id);
+  });
+
+  it('장바구니·재처리 모양(예약 번호 = 주문 번호): 메일과 같은 번호가 카드·QR 에, 객체 ID 엔 해시만', async () => {
+    setEnv();
+    const order = 'PAYPALORDER5CART1';
+    const { claims } = decode((await createWalletPass({ ...booking, transactionId: order, bookingRef: order }))!);
+    const obj = claims.payload.genericObjects[0];
+    expect(obj.textModulesData.find((m: any) => m.id === 'ref').body).toBe(order);
+    expect(obj.barcode.value).toBe(order);
+    expect(obj.id).not.toContain(order);
+    // 그 번호가 나오는 곳 = 예약 번호 칸 + QR 값 + QR 아래 글자, 이 3곳뿐
+    expect(JSON.stringify(claims.payload).split(order).length - 1).toBe(3);
   });
 });
 
@@ -207,5 +235,25 @@ describe('확인 메일 — 지갑 버튼', () => {
     await sendBookingConfirmation('g@x.com', content, '', null, `${SAVE_PREFIX}a.b.c`, null);
     expect(sendMailSpy.mock.calls[0][0].html).toContain('Add to Google Wallet');
     expect(sendMailSpy.mock.calls[0][0].html).not.toMatch(/lock screen/i);
+    expect(sendMailSpy.mock.calls[0][0].text).toContain(`Google Wallet: ${SAVE_PREFIX}a.b.c`);
+  });
+
+  it('기본(폴백) 메일 + 링크 = 버튼·글 줄 하나씩 (두 번 안 붙음)', async () => {
+    vi.stubEnv('GMAIL_USER', 'bot@example.com');
+    vi.stubEnv('GMAIL_APP_PASSWORD', 'pw');
+    const url = `${SAVE_PREFIX}a.b.c`;
+    await sendBookingConfirmation('g@x.com', buildDefaultConfirmationEmail(booking, url, null, 'en'), '', null, url, null);
+    const { html, text } = sendMailSpy.mock.calls[0][0];
+    expect(html.split('Add to Google Wallet').length - 1).toBe(1);
+    expect(text.split(url).length - 1).toBe(1);
+  });
+
+  it('AI 메일에 </body> 가 없어도 버튼이 끝에 붙는다', async () => {
+    vi.stubEnv('GMAIL_USER', 'bot@example.com');
+    vi.stubEnv('GMAIL_APP_PASSWORD', 'pw');
+    await sendBookingConfirmation('g@x.com', { subject: 's', html: '<p>Hi</p>', text: 'Hi' }, '', null, `${SAVE_PREFIX}a.b.c`, null);
+    const { html } = sendMailSpy.mock.calls[0][0];
+    expect(html.startsWith('<p>Hi</p>')).toBe(true);
+    expect(html).toContain('Add to Google Wallet');
   });
 });
