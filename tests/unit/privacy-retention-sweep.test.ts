@@ -1007,8 +1007,10 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
   // NOW = 11/21 04:41 KST → 결제일 + 180일이 지난 것 = 5/24 이전 결제.
   const DEL = { PRIVACY_RETENTION_DELETE_ENABLED: 'true' };
   const PROD_ON = { VERCEL_ENV: 'production', PRIVACY_RETENTION_DELETE_ENABLED: 'true' };
-  const planner = (paid: string) => ({ status: 'CONFIRMED', productType: 'ai_planner_full', tourDate: '', memo: 'm', itineraryData: { days: 1 }, createdAt: ts(paid) });
+  // 상품 이름 = 플래너 결제 화면이 보내는 꼴(PurchaseSection 'ai-planner-full').
+  const planner = (paid: string) => ({ status: 'CONFIRMED', productType: 'ai-planner-full', tourDate: '', memo: 'm', itineraryData: { days: 1 }, createdAt: ts(paid) });
   const lock = (product: string, paid: string) => ({ createdAtMs: kst(paid), finalized: true, intent: { body: { product, tourDate: '', memo: 'm' } } });
+  const review = (paid: string) => ({ createdAt: ts(paid), resolvedAt: ts('2026-05-02T10:00:00'), bookingPayload: { productType: 'ai-planner-full', tourDate: '', memo: 'm' } });
   const data = () => ({
     bookings: {
       'P-old': planner('2026-05-01T10:00:00'),
@@ -1017,11 +1019,13 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
       'P-tour': { ...planner('2026-05-01T10:00:00'), productType: 'private_tour' }, // 다른 상품 = 전처럼 남김
     },
     used_paypal_orders: {
-      'P-old': lock('ai_planner_full', '2026-05-01T09:59:00'),
-      'P-new': lock('ai_planner_full', '2026-10-01T09:59:00'),
-      'P-orphan': lock('ai_planner_full', '2026-05-01T09:59:00'), // 예약 문서 없음 → 사본의 상품·만든 시각
+      'P-old': lock('ai-planner-full', '2026-05-01T09:59:00'),
+      'P-new': lock('ai-planner-full', '2026-10-01T09:59:00'),
+      'P-orphan': lock('ai-planner-full', '2026-05-01T09:59:00'), // 예약 문서 없음 → 사본의 상품·만든 시각
       'P-tour-orphan': lock('private_tour', '2026-05-01T09:59:00'),
     },
+    // 결제 검토 사본(해결됨, 예약 문서 없음) — 상품 = bookingPayload.productType, 만든 시각 = Timestamp
+    payment_reviews: { 'R-old': review('2026-05-01T09:59:00'), 'R-new': { ...review('2026-10-01T09:59:00'), resolvedAt: ts('2026-10-02T10:00:00') } },
   });
 
   it('예약: 결제 180일 지난 것만 메모·일정을 비우고, 결제 칸·상품·결제 시각은 남김', async () => {
@@ -1030,7 +1034,7 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
     const old = fake.col('bookings').get('P-old')!;
     expect(old).not.toHaveProperty('memo');
     expect(old).not.toHaveProperty('itineraryData');
-    expect(old).toMatchObject({ status: 'CONFIRMED', productType: 'ai_planner_full', tourDate: '' });
+    expect(old).toMatchObject({ status: 'CONFIRMED', productType: 'ai-planner-full', tourDate: '' });
     expect(old.createdAt).toBeInstanceOf(Ts);
     for (const id of ['P-new', 'P-dated', 'P-tour']) expect(fake.col('bookings').get(id)).toHaveProperty('memo', 'm');
     expect(result.counts.bookings).toEqual({ due: 1, applied: 1, heldPaid: 2, noDate: 1 });
@@ -1042,6 +1046,10 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
     for (const id of ['P-old', 'P-orphan']) expect(fake.col('used_paypal_orders').get(id)).not.toHaveProperty('intent.body.memo');
     for (const id of ['P-new', 'P-tour-orphan']) expect(fake.col('used_paypal_orders').get(id)).toHaveProperty('intent.body.memo', 'm');
     expect(result.counts.used_paypal_orders).toEqual({ due: 2, applied: 2, heldPaid: 1, noDate: 1 });
+    expect(fake.col('payment_reviews').get('R-old')).not.toHaveProperty('bookingPayload.memo');
+    expect(fake.col('payment_reviews').get('R-old')).toHaveProperty('bookingPayload.productType', 'ai-planner-full');
+    expect(fake.col('payment_reviews').get('R-new')).toHaveProperty('bookingPayload.memo', 'm');
+    expect(result.counts.payment_reviews).toEqual({ due: 1, applied: 1, heldPaid: 1 });
   });
 
   it('스위치 꺼짐 = 세기만', async () => {
@@ -1052,7 +1060,8 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
   });
 
   it('장부 "미정" 줄: AI 플래너 예약이 결제 180일 지났으면 비우고, 아니면·다른 상품·주문 번호 없음은 남김', async () => {
-    const row = (orderId: string) => ['2026. 5. 1.', 'Name', 'b@example.test', '+82', 'AI Planner', '미정', 'Hotel', '', '', '', '', '', '', orderId];
+    // 실제 플래너 줄 꼴: 전화·출발·도착(D·G·H)은 비고 R열(17) 메모에 이메일이 든다(booking-processor.js → _google-sheets.js).
+    const row = (orderId: string) => ['2026. 5. 1.', 'Name', 'b@example.test', '', 'AI Planner', '미정', '', '', '', '', '', '', '', orderId, '확정', '', '', 'memo b@example.test'];
     const rows = [['예약일시', '고객명', '이메일', '전화번호', '상품', '투어날짜', '출발지', '도착지'], row('P-old'), row('P-new'), row('P-tour'), row(''), row('P-missing')];
     const api = {
       BOOKING_SHEET_TRIP_COLUMNS: { D: 3, G: 6, H: 7, R: 17 },
@@ -1061,7 +1070,7 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
       writeRetentionSheetCells: vi.fn(async () => undefined),
     };
     const result = await run(makeDb(data()), PROD_ON, { sheets: api });
-    expect(api.writeRetentionSheetCells).toHaveBeenCalledWith('bookings', [{ row: 2, column: 'D', value: '' }, { row: 2, column: 'G', value: '' }]);
+    expect(api.writeRetentionSheetCells).toHaveBeenCalledWith('bookings', [{ row: 2, column: 'R', value: '' }]);
     expect(result.counts.sheet_bookings).toEqual({ due: 1, applied: 1, heldPaid: 1, noDate: 3 });
   });
 });
