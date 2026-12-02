@@ -29,6 +29,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+// 주문 생성은 출발일 > KST 오늘만 받는다(requireFutureStart) — 날짜를 박아 두면 그날이 지나 시험이 깨진다(2026-12-02).
+const FUTURE_START = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+
 type Dict = Record<string, unknown>;
 
 const dbHolder: { db: unknown } = { db: null };
@@ -297,7 +300,7 @@ describe('createPaypalOrder — 슬롯 바인딩을 주문 스냅샷에 영속�
     const res = mockRes();
     // 2026-10-26 B6-1: AI 플래너 주문은 결제 전 검사용 플래너 입력이 필수(식이 제한 없음 = 커버리지 검사 통과).
     await createHandler({ method: 'POST', headers: {}, body: { productType: 'ai_planner_full', passengers: 1,
-      plannerInput: { regions: ['Seoul'], dietaryRestrictions: [], dietPrefs: [], startDate: '2026-12-01', durationDays: 3 } } }, res);
+      plannerInput: { regions: ['Seoul'], dietaryRestrictions: [], dietPrefs: [], startDate: FUTURE_START, durationDays: 3 } } }, res);
 
     expect(res._out.status).toBe(200);
     const snap = writes.find((w) => w.path === `paypal_order_snapshots/${ORDER_ID}`);
@@ -404,7 +407,7 @@ describe('🔴 capturePaypalOrder — 스냅샷 슬롯 바인딩 없음 = 슬롯
   it('바인딩 없음 + body 도 슬롯 아님(비슬롯 상품) → confirm 없음 **+ 알림도 없음** (회귀·노이즈 0)', async () => {
     // 2026-10-26 B6-1: AI 플래너 주문 snapshot 은 결제 전 검사를 통과한 정규 입력을 갖는다(없으면 capture 전 거부).
     const out = await runCapture({ paxCount: 2 }, snapshotDoc({ productType: 'ai-planner-full', expectedUSD: '236.00',
-      prepayInputVersion: 1, prepayInput: { version: 1, cities: ['seoul'], diets: [], startDate: '2026-12-01', durationDays: 3 } }));
+      prepayInputVersion: 1, prepayInput: { version: 1, cities: ['seoul'], diets: [], startDate: FUTURE_START, durationDays: 3 } }));
     expect(confirmCalls).toHaveLength(0);
     expect(alerts.some((a) => JSON.stringify(a).includes('SLOT_SNAPSHOT_MISSING'))).toBe(false);
     expect(out.status).toBe(200);

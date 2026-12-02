@@ -16,6 +16,9 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+// 주문 생성은 출발일 > KST 오늘만 받는다(requireFutureStart) — 날짜를 박아 두면 그날이 지나 시험이 깨진다(2026-12-02).
+const FUTURE_START = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+
 const dbHolder: { db: unknown } = { db: null };
 const snapshotWrites: Array<{ path: string; data: Record<string, unknown> }> = [];
 let slotLockCalls = 0;
@@ -72,7 +75,7 @@ function aiPlannerReq() {
     headers: {},
     // 2026-10-26 B6-1: AI 플래너 주문은 결제 전 검사용 플래너 입력이 필수(식이 제한 없음 = 커버리지 검사 통과).
     body: { productType: 'ai_planner_full', passengers: 1,
-      plannerInput: { regions: ['Seoul'], dietaryRestrictions: [], dietPrefs: [], startDate: '2026-12-01', durationDays: 3 } },
+      plannerInput: { regions: ['Seoul'], dietaryRestrictions: [], dietPrefs: [], startDate: FUTURE_START, durationDays: 3 } },
   };
 }
 
