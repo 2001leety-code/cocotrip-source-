@@ -10,6 +10,7 @@
  */
 
 import { fixedPriceFor } from './mood-pricing.js';
+import { isAiPlannerProduct } from './ai-planner-policy.js';
 
 export const RETENTION_VERSION = 1;
 const DAY_MS = 86_400_000;
@@ -211,6 +212,23 @@ const UNPAID_PLAN_SOURCES = new Set(['test', 'admin-bypass', 'ai-coupon']);
 export const paidPlan = d => !(d?.isFreeCoupon || d?.isAdminBypass === true || UNPAID_PLAN_SOURCES.has(lower(d?.paymentSource)));
 /** 돈 낸 비회원 일정은 만든 날 + 180일(PayPal 분쟁 기간)과 여행 끝 + 1개월 중 늦은 날까지 남긴다(운영자 11/21). */
 export const PAID_PLAN_MIN = Object.freeze({ days: 180 });
+
+/** AI 플래너 결제 예약의 결제일(KST). 다른 상품·결제 시각 모름 = null. */
+export const plannerPaidYmd = booking => (isAiPlannerProduct(booking?.productType) ? msToKstYmd(booking?.createdAt) : null);
+
+/**
+ * 예약(과 그 결제 사본·장부 줄)을 비울 때인가 → 'due' | 'notYet' | 'heldPaid' | 'noDate'.
+ * 여행 끝 + 1개월. AI 플래너 결제는 결제일 + 180일(PayPal 분쟁 기간 = 비회원 유료 일정과 같은 규칙)과 늦은 날.
+ * AI 플래너는 여행 날짜를 안 받는다(dateStart "") → 끝날을 모르면 결제일 + 180일만 본다(운영자 11/24 "가").
+ * 다른 상품은 끝날을 모르면 전처럼 남긴다.
+ */
+export function bookingRetentionState(endYmd, booking, nowMs) {
+  const paidYmd = plannerPaidYmd(booking);
+  if (!endYmd && !paidYmd) return 'noDate';
+  if (endYmd && !isDue(endYmd, { months: 1 }, nowMs)) return 'notYet';
+  if (paidYmd && !isDue(paidYmd, PAID_PLAN_MIN, nowMs)) return 'heldPaid';
+  return 'due';
+}
 
 /**
  * 결제 시도 기록(used_paypal_orders)이 끝났는지. 결제 복구(payment-fulfillment-recovery.js)는 저장된 intent 로만

@@ -19,6 +19,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+// 주문 생성은 출발일 > KST 오늘만 받는다(requireFutureStart) — 날짜를 박아 두면 그날이 지나 시험이 깨진다(2026-12-02).
+const FUTURE_START = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+
 // ── capturePaypalOrder 의 부작용 import 전부 차단 ──────────────────────────
 const dbHolder: { db: unknown } = { db: null };
 const fetchCalls: string[] = [];
@@ -206,7 +209,7 @@ describe('capturePaypalOrder — cross-flow 가드 (행위)', () => {
     dbHolder.db = captureDb({ cartExists: false, orderSnapshot: {
       productType: 'ai-planner-full', expectedUSD: '9.90', expectedCurrency: 'USD', expectedKRW: 14000,
       // 2026-10-26 B6-1: 새 AI 플래너 주문은 결제 전 검사를 통과한 정규 입력을 snapshot 에 갖는다.
-      prepayInputVersion: 1, prepayInput: { version: 1, cities: ['seoul'], diets: [], startDate: '2026-12-01', durationDays: 3 },
+      prepayInputVersion: 1, prepayInput: { version: 1, cities: ['seoul'], diets: [], startDate: FUTURE_START, durationDays: 3 },
     } });
     const res = mockRes();
     await captureHandler({ method: 'POST', body: { orderID: PAYPAL_ORDER }, headers: {} }, res);

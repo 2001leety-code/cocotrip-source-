@@ -8,6 +8,7 @@ import {
   bookingSettled, moodBookingSettled, inquiryClosed, scanCutoffMs, UNKNOWN_END_BUFFER_DAYS,
   planTripEndYmd, sheetDateYmd, kstMonth, monthEndYmd, latestMs, paidPlan, PAID_PLAN_MIN,
   paymentAttemptClosed, cartPaid, disputeClosed, attemptTookNoMoney, freeClaimReceiptObject, findEmailKeyPaths, moodDisputeOpen, moodDisputeEndMs,
+  bookingRetentionState, plannerPaidYmd,
 } from '../../api/_shared/privacy-retention.js';
 import { leadSheetRow } from '../../api/_ai_core/emailNotifier.js';
 
@@ -289,5 +290,41 @@ describe('협력사 다툼 처리 중·끝난 시각 (운영자 11/22)', () => {
     expect(moodDisputeEndMs({ bookingChangeApproval: { status: 'approved' } })).toBeNull();
     expect(moodDisputeEndMs({ bookingChangeApproval: { status: 'withdrawn', withdrawnAt: 5 }, settlementApproval: { approvedAt: 9 }, updatedAt: 7 })).toBe(9);
     expect(moodDisputeEndMs({ settlementApproval: { approvedAt: 3 }, updatedAt: new Date(20) })).toBe(20);
+  });
+});
+
+describe('예약 보관 — AI 플래너 결제는 결제일 + 180일과 여행 끝 + 1개월 중 늦은 날 (운영자 11/24)', () => {
+  const paidAt = (iso: string) => new FakeTimestamp(kst(iso));
+  const planner = (iso: string, productType = 'ai_planner_full') => ({ productType, createdAt: paidAt(iso) });
+  const now = kst('2026-11-24T04:41:00');
+
+  it('날짜 없는 AI 플래너 결제 = 결제일 + 180일 (한국 자정 경계)', () => {
+    // 결제 5/27 → 180일 끝 11/23 → 11/24 0시(KST)부터
+    expect(bookingRetentionState(null, planner('2026-05-27T12:00:00'), kst('2026-11-23T23:59:59'))).toBe('heldPaid');
+    expect(bookingRetentionState(null, planner('2026-05-27T12:00:00'), kst('2026-11-24T00:00:00'))).toBe('due');
+    // 5/28 00:30 KST = UTC 로는 5/27 — UTC 날짜로 세면 하루 일찍 비운다
+    expect(bookingRetentionState(null, planner('2026-05-28T00:30:00'), kst('2026-11-24T12:00:00'))).toBe('heldPaid');
+    expect(bookingRetentionState(null, planner('2026-05-28T00:30:00', 'ai-planner-full'), kst('2026-11-25T00:00:00'))).toBe('due');
+  });
+
+  it('날짜 있는 AI 플래너 = 둘 중 늦은 날', () => {
+    expect(bookingRetentionState('2026-10-01', planner('2026-09-01T10:00:00'), now)).toBe('heldPaid'); // 여행 끝 + 1개월 지남, 결제 180일 아직
+    expect(bookingRetentionState('2026-11-01', planner('2026-01-01T10:00:00'), now)).toBe('notYet'); // 결제 180일 지남, 여행 끝 + 1개월 아직
+    expect(bookingRetentionState('2026-10-01', planner('2026-01-01T10:00:00'), now)).toBe('due');
+  });
+
+  it('다른 상품은 전과 같음 — 끝날 모르면 남김, 결제일은 안 봄', () => {
+    const tour = { productType: 'private_tour', createdAt: paidAt('2026-11-01T10:00:00') };
+    expect(bookingRetentionState(null, tour, now)).toBe('noDate');
+    expect(bookingRetentionState('2026-10-01', tour, now)).toBe('due');
+    expect(bookingRetentionState('2026-11-01', tour, now)).toBe('notYet');
+    expect(bookingRetentionState(null, undefined, now)).toBe('noDate');
+  });
+
+  it('AI 플래너인데 결제 시각을 모르면 날짜 없는 것은 남김', () => {
+    expect(plannerPaidYmd({ productType: 'ai_planner_full' })).toBeNull();
+    expect(bookingRetentionState(null, { productType: 'ai_planner_full', createdAt: 'not a date' }, now)).toBe('noDate');
+    expect(plannerPaidYmd(planner('2026-05-28T00:30:00'))).toBe('2026-05-28');
+    expect(plannerPaidYmd({ productType: 'private_tour', createdAt: paidAt('2026-05-28T00:30:00') })).toBeNull();
   });
 });

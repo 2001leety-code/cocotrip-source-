@@ -130,9 +130,8 @@ async function sweepBookings(run) {
     if (!paths.length && alreadyMarked(d)) return run.tally(T, 'alreadyClean');
     // 싼 판정 먼저(상태·날짜), 읽기(스냅샷·배차 기록)는 그 뒤 — 쌓인 예약이 많아도 시간 예산 안에 들게.
     if (!R.bookingSettled(d.status)) return run.tally(T, 'heldStatus');
-    const end = await bookingEndYmd(run, doc.id, d);
-    if (!end) return run.tally(T, 'noDate');
-    if (!R.isDue(end, MONTH, run.nowMs)) return run.tally(T, 'notYet');
+    const state = R.bookingRetentionState(await bookingEndYmd(run, doc.id, d), d, run.nowMs);
+    if (state !== 'due') return run.tally(T, state);
     const dispatches = (await run.db.collection('dispatch_messages').where('orderID', '==', doc.id).get()).docs;
     if (!paths.length && !dispatches.length) return run.tally(T, 'alreadyClean');
     if (!run.claim(T)) return;
@@ -172,8 +171,10 @@ async function sweepPaymentCopy(run, T, query, orderField, under, hold) {
     if (booking && !R.bookingSettled(booking.data.status)) return run.tally(T, 'heldBookingStatus');
     const end = R.tripEndYmd(null, [R.tripEndYmd(body.tourDate, [await snapshotEnd(run.db, doc.id)]),
       booking ? await bookingEndYmd(run, booking.id, booking.data) : null]);
-    if (!end) return run.tally(T, 'noDate');
-    if (!R.isDue(end, MONTH, run.nowMs)) return run.tally(T, 'notYet');
+    // 예약 문서가 없으면(예약 쓰기 실패·검토 건) 사본의 상품·만든 시각으로 본다(AI 플래너 결제일 규칙).
+    const state = R.bookingRetentionState(end, booking?.data
+      || { productType: body.productType || body.product, createdAt: d.createdAtMs || d.createdAt }, run.nowMs);
+    if (state !== 'due') return run.tally(T, state);
     if (run.claim(T)) await scrubPaths(run, T, doc.ref, paths);
   });
 }
@@ -515,16 +516,17 @@ async function sweepBookingSheet(run, sheets) {
       const filled = columns.filter(([, i]) => R.cellText(row?.[i]) !== '');
       if (!filled.length) { run.tally(T, 'alreadyClean'); continue; }
       // ponytail: 장부엔 끝날이 없다 → 투어날짜 + 14일을 끝날로 봄(예약 문서보다 늦게 지워짐, 일찍은 안 지움).
-      const end = R.tripEndYmd(R.sheetDateYmd(row?.[5]), []);
-      if (!end) { run.tally(T, 'noDate'); continue; }
-      if (!R.isDue(end, MONTH, run.nowMs)) { run.tally(T, 'notYet'); continue; }
+      const sheetEnd = R.tripEndYmd(R.sheetDateYmd(row?.[5]), []);
+      if (sheetEnd && !R.isDue(sheetEnd, MONTH, run.nowMs)) { run.tally(T, 'notYet'); continue; }
       // 손님이 날짜를 바꾸면 예약 문서만 바뀌고 장부는 손으로 고친다(modifyBooking.js) → 장부 날짜는 옛 날짜일 수 있다.
       const booking = await findBookingByOrderId(run, R.cellText(row?.[13]));
+      // 장부 날짜가 비면(AI 플래너 결제 = '미정') 예약 문서의 결제일 규칙으로만 본다. 다른 상품은 전처럼 남긴다.
+      if (!sheetEnd && !R.plannerPaidYmd(booking?.data)) { run.tally(T, 'noDate'); continue; }
       if (booking) {
         // 환불·취소 진행 중인 예약은 예약 문서도 남기므로(heldStatus) 장부 줄도 남긴다 — R열 손 메모는 장부에만 있다.
         if (!R.bookingSettled(booking.data.status)) { run.tally(T, 'heldStatus'); continue; }
-        const bookingEnd = await bookingEndYmd(run, booking.id, booking.data);
-        if (!bookingEnd || !R.isDue(bookingEnd, MONTH, run.nowMs)) { run.tally(T, 'heldBookingNotDue'); continue; }
+        const state = R.bookingRetentionState(await bookingEndYmd(run, booking.id, booking.data), booking.data, run.nowMs);
+        if (state !== 'due') { run.tally(T, sheetEnd ? 'heldBookingNotDue' : state); continue; }
       }
       if (run.claim(T)) for (const [column] of filled) cells.push({ row: index + 1, column, value: '' });
     } catch (error) { docFailed(run, T, error); }
