@@ -8,7 +8,7 @@ import { CookieSettings } from '@/components/CookieSettings';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { usePageMeta } from '@/hooks/usePageMeta';
-import { PREVIOUS_PRIVACY, PRIVACY_EFFECTIVE_DATE, formatPolicyDate, isRevisionPending, type PolicyLang } from './privacyVersions';
+import { PREVIOUS_VERSIONS, PRIVACY_EFFECTIVE_DATE, formatPolicyDate, isRevisionPending, type PolicyLang } from './privacyVersions';
 
 type PolicyTableData = { head: string[]; rows: string[][] };
 type PolicyArticle = {
@@ -45,6 +45,10 @@ const DATE: Record<PolicyLang, string> = {
 //    자동 삭제 코드(feat/privacy-retention-sweep ffb57f24, 요청 횟수 제한 표 16곳 전부는 25bdf56d)가 같은 기준으로 지워야 사실이 된다.
 //    협력사 포털 줄의 직원 이메일은 변경 감사 기록(mood_booking_change_events·mood_notification_outbox)에도 남고 아직 지우지 않는다(운영자 결정 대기).
 //    무료 AI 일정 신청 양식은 #255(2026-05-05)에서 화면에서 뺐다 — 예전 신청과 영수증 파일이 남아 있어 제1조·제3조에 적는다.
+// 🔴 제3조 여행 준비 정보 줄의 "돈을 내고 받은 AI 여행 일정의 예약" 기준(결제한 날 + 180일과 여행 끝 + 1개월 중 늦은 날,
+//    날짜 없으면 결제한 날 + 180일) = 운영자 확정(2026-11-24 "가", 2026-12-03 "넣어"). 자동 삭제 코드 = #1533
+//    bookingRetentionState(예약 문서·결제 사본·시트 장부·QR 신청 원본이 같은 기준). AI 플래너 예약 문서엔 보통 여행 날짜가
+//    없어서(tourDate '') 글은 "결제한 날 + 180일"을 앞에 둔다. 이 판부터 시행일 2026-12-10, 11/30 판은 privacy20261130.ts.
 // 🔴 구글 지갑(api/_create-wallet-pass.js)은 운영에서 아직 꺼져 있다(설정 2개 없음) — 켜는 것을 전제로 썼다(운영자 2026-11-21 "켜기").
 //    구글이 받은 정보를 자기 서비스에도 쓰므로 위탁(제5조)이 아니라 제공(제7조)·국외 이전(제6조)으로 썼다(검토 3회차).
 //    켜기 전에 메일의 지갑 버튼 옆에 "누르면 이 정보가 구글(미국)로 감 — 제6조" 안내(4개 언어)가 먼저 나가야 한다.
@@ -57,7 +61,7 @@ const DATE: Record<PolicyLang, string> = {
 const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; articles: PolicyArticle[] }> = {
   en: {
     pageTitle: 'Privacy Policy',
-    changeSummary: 'Added the articles on destruction, entrustment, overseas transfer, provision to third parties, data subject rights, safety measures, cookies and changes to this policy, and completed the collected items, purposes and retention periods. The Protection Officer article moved from Article 4 to Article 11.',
+    changeSummary: 'Article 3: trip preparation details in bookings of paid AI itineraries are kept for 180 days after payment (if the booking records a trip date, until that or 1 month after the trip ends, whichever is later).',
     articles: [
       {
         title: 'Article 1 (Collected Personal Information)',
@@ -95,7 +99,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         table: {
           head: ['Information', 'Retention period'],
           rows: [
-            ['Trip preparation details (pickup and drop-off places, flights, dietary requirements, requests and notes, messages exchanged with drivers)', '1 month after the trip ends'],
+            ['Trip preparation details (pickup and drop-off places, flights, dietary requirements, requests and notes, messages exchanged with drivers)', '1 month after the trip ends. Bookings of paid AI itineraries: 180 days after payment (if the booking records a trip date, until that or 1 month after the trip ends, whichever is later; used as evidence of what was provided if a payment dispute arises; the PayPal dispute period)'],
             ['Contact details left for an itinerary preview by people who did not book', '1 month after they were left'],
             ['Email address, name and itinerary number still in the AI itinerary request list (Google Sheets)', '1 month after the request (after that, only the month, region, travel preferences and number of travelers, without the email address, name or itinerary number, are kept as usage trend statistics)'],
             ['Member account and saved itineraries', 'Until you delete your account'],
@@ -243,7 +247,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: 'Article 12 (Changes to This Privacy Policy)',
         body: `This Privacy Policy applies from ${DATE.en}. If it changes, the change will be announced on this page from 7 days before it takes effect, and the previous version will remain available on this page.`,
         list: [
-          `${DATE.en}: Added the articles on destruction, entrustment, overseas transfer, provision to third parties, data subject rights, safety measures, cookies and changes to this policy, and completed the collected items, purposes and retention periods. The Protection Officer article moved from Article 4 to Article 11.`,
+          `${DATE.en}: Article 3 — added the retention period for trip preparation details in bookings of paid AI itineraries.`,
+          `${formatPolicyDate('2026-11-30', 'en')}: Added the articles on destruction, entrustment, overseas transfer, provision to third parties, data subject rights, safety measures, cookies and changes to this policy, and completed the collected items, purposes and retention periods. The Protection Officer article moved from Article 4 to Article 11.`,
           "Previous version: Open 'View the previous Privacy Policy' at the bottom of this page.",
         ],
       },
@@ -251,7 +256,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ko: {
     pageTitle: '개인정보처리방침',
-    changeSummary: '개인정보 파기, 처리 위탁, 국외 이전, 제3자 제공, 정보주체의 권리, 안전성 확보 조치, 쿠키, 처리방침 변경 조항을 새로 넣고, 수집 항목·처리 목적·보관 기간을 보완했습니다. 보호책임자 조항은 제4조에서 제11조로 옮겼습니다.',
+    changeSummary: '제3조: 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보는 결제한 날부터 180일 동안 보관합니다(예약에 여행 날짜가 적혀 있으면 여행이 끝난 날부터 1개월과 견주어 늦은 날까지).',
     articles: [
       {
         title: '제1조 (수집하는 개인정보 항목)',
@@ -289,7 +294,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         table: {
           head: ['정보', '보관 기간'],
           rows: [
-            ['여행 준비 정보(픽업·하차 장소, 항공편, 식이 조건, 요청사항·메모, 기사와 주고받은 내용)', '여행이 끝난 날부터 1개월'],
+            ['여행 준비 정보(픽업·하차 장소, 항공편, 식이 조건, 요청사항·메모, 기사와 주고받은 내용)', '여행이 끝난 날부터 1개월. 돈을 내고 받은 AI 여행 일정의 예약은 결제한 날부터 180일 (예약에 여행 날짜가 적혀 있으면 여행이 끝난 날부터 1개월과 견주어 늦은 날까지. 결제 분쟁이 생기면 제공한 내용의 증거로 씀 — PayPal 분쟁 신청 기간)'],
             ['예약하지 않은 분이 일정 미리보기에 남긴 연락처', '남긴 날부터 1개월'],
             ['AI 일정 신청 목록(구글 시트)에 남아 있는 이메일·이름·일정 번호', '신청한 날부터 1개월 (그 뒤에는 이메일·이름·일정 번호를 뺀 달·지역·여행 취향·인원만 이용 동향 통계로 남깁니다)'],
             ['회원 계정과 저장한 여행 일정', '회원 탈퇴 시까지'],
@@ -437,7 +442,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '제12조 (개인정보처리방침의 변경)',
         body: `이 개인정보처리방침은 ${DATE.ko}부터 적용됩니다. 내용이 바뀌면 시행 7일 전부터 이 화면에 미리 알리고, 이전 판도 이 화면에서 볼 수 있게 두겠습니다.`,
         list: [
-          `${DATE.ko}: 개인정보 파기, 처리 위탁, 국외 이전, 제3자 제공, 정보주체의 권리, 안전성 확보 조치, 쿠키, 처리방침 변경 조항을 새로 넣고, 수집 항목·처리 목적·보관 기간을 보완했습니다. 보호책임자 조항은 제4조에서 제11조로 옮겼습니다.`,
+          `${DATE.ko}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보의 보관 기간을 더했습니다.`,
+          `${formatPolicyDate('2026-11-30', 'ko')}: 개인정보 파기, 처리 위탁, 국외 이전, 제3자 제공, 정보주체의 권리, 안전성 확보 조치, 쿠키, 처리방침 변경 조항을 새로 넣고, 수집 항목·처리 목적·보관 기간을 보완했습니다. 보호책임자 조항은 제4조에서 제11조로 옮겼습니다.`,
           "이전 판: 이 화면 아래의 '이전 개인정보처리방침 보기'를 열면 볼 수 있습니다.",
         ],
       },
@@ -445,7 +451,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ja: {
     pageTitle: 'プライバシーポリシー',
-    changeSummary: '個人情報の破棄、処理の委託、国外移転、第三者提供、情報主体の権利、安全性確保措置、Cookie、ポリシー変更の条項を追加し、収集項目・利用目的・保管期間を補いました。個人情報保護責任者の条項は第4条から第11条に移りました。',
+    changeSummary: '第3条：お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報は、決済日から180日間保管します（予約に旅行日が記録されている場合は、旅行終了日から1か月と比べて遅い日まで）。',
     articles: [
       {
         title: '第1条（収集する個人情報）',
@@ -483,7 +489,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         table: {
           head: ['情報', '保管期間'],
           rows: [
-            ['旅行準備の情報（乗車・降車場所、フライト、食事制限、リクエスト・メモ、ドライバーとのやり取り）', '旅行終了日から1か月'],
+            ['旅行準備の情報（乗車・降車場所、フライト、食事制限、リクエスト・メモ、ドライバーとのやり取り）', '旅行終了日から1か月。お支払いのうえ受け取ったAI旅行プランの予約は決済日から180日（予約に旅行日が記録されている場合は、旅行終了日から1か月と比べて遅い日まで。決済の紛争が起きたときに提供した内容の証拠として使用 — PayPalの紛争申立期間）'],
             ['予約しなかった方が旅行プランのプレビューに残した連絡先', '残した日から1か月'],
             ['AI旅行プランの申込リスト（Googleスプレッドシート）に残っているメールアドレス・氏名・プラン番号', '申し込んだ日から1か月（その後は、メールアドレス・氏名・プラン番号を除いた月・地域・旅行の好み・人数のみを利用動向の統計として残します）'],
             ['会員アカウントと保存した旅行プラン', '退会するまで'],
@@ -631,7 +637,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第12条（プライバシーポリシーの変更）',
         body: `本プライバシーポリシーは${DATE.ja}から適用されます。内容が変更される場合は、施行の7日前からこのページでお知らせし、以前の版もこのページでご覧いただけるようにします。`,
         list: [
-          `${DATE.ja}：個人情報の破棄、処理の委託、国外移転、第三者提供、情報主体の権利、安全性確保措置、Cookie、ポリシー変更の条項を追加し、収集項目・利用目的・保管期間を補いました。個人情報保護責任者の条項は第4条から第11条に移りました。`,
+          `${DATE.ja}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報の保管期間を加えました。`,
+          `${formatPolicyDate('2026-11-30', 'ja')}：個人情報の破棄、処理の委託、国外移転、第三者提供、情報主体の権利、安全性確保措置、Cookie、ポリシー変更の条項を追加し、収集項目・利用目的・保管期間を補いました。個人情報保護責任者の条項は第4条から第11条に移りました。`,
           '以前の版：このページ下部の「以前のプライバシーポリシーを見る」を開くとご覧いただけます。',
         ],
       },
@@ -639,7 +646,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   zh: {
     pageTitle: '隐私政策',
-    changeSummary: '新增个人信息销毁、处理委托、跨境转移、向第三方提供、信息主体权利、安全保障措施、Cookie及政策变更条款，并补充了收集项目、处理目的和保存期限。个人信息保护负责人条款由第四条移至第十一条。',
+    changeSummary: '第三条：付款后获得的AI行程的预订中的旅行准备信息，保存至付款之日起180日（预订中记有旅行日期的，与旅行结束之日起1个月相比，以较晚者为准）。',
     articles: [
       {
         title: '第一条（收集的个人信息）',
@@ -677,7 +684,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         table: {
           head: ['信息', '保存期限'],
           rows: [
-            ['旅行准备信息（上车及下车地点、航班、饮食限制、需求及备注、与司机往来的内容）', '旅行结束之日起1个月'],
+            ['旅行准备信息（上车及下车地点、航班、饮食限制、需求及备注、与司机往来的内容）', '旅行结束之日起1个月。付款后获得的AI行程的预订保留至付款之日起180日（预订中记有旅行日期的，与旅行结束之日起1个月相比，以较晚者为准；发生付款争议时用作所提供内容的证据——PayPal争议申请期限）'],
             ['未预订者在行程预览中留下的联系方式', '留下之日起1个月'],
             ['AI行程申请名单（Google表格）中仍保留的电子邮箱、姓名及行程编号', '申请之日起1个月（此后仅保留去除电子邮箱、姓名及行程编号后的月份、地区、旅行偏好及人数，作为使用趋势统计）'],
             ['会员账号及保存的行程', '至注销会员时为止'],
@@ -825,7 +832,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第十二条（隐私政策的变更）',
         body: `本隐私政策自${DATE.zh}起施行。如有变更，将自施行前7日起在本页面提前告知，并在本页面保留以往版本供查阅。`,
         list: [
-          `${DATE.zh}：新增个人信息销毁、处理委托、跨境转移、向第三方提供、信息主体权利、安全保障措施、Cookie及政策变更条款，并补充了收集项目、处理目的和保存期限。个人信息保护负责人条款由第四条移至第十一条。`,
+          `${DATE.zh}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息的保存期限。`,
+          `${formatPolicyDate('2026-11-30', 'zh')}：新增个人信息销毁、处理委托、跨境转移、向第三方提供、信息主体权利、安全保障措施、Cookie及政策变更条款，并补充了收集项目、处理目的和保存期限。个人信息保护负责人条款由第四条移至第十一条。`,
           '以往版本：打开本页面底部的"查看以往版本的隐私政策"即可查阅。',
         ],
       },
@@ -948,6 +956,9 @@ const PolicyTable = ({ table, isMobile, label }: { table: PolicyTableData; isMob
     </div>
   );
 
+/** 4칸 넘는 표가 있는 조항은 글 폭 제한(62ch)을 풀어 표를 넓게 보인다 — 지금 판·이전 판 같이. */
+const isWide = (a: PolicyArticle) => (a.table?.head.length || 0) > 3;
+
 const ArticleBody = ({ a, isMobile }: { a: PolicyArticle; isMobile: boolean }) => {
   const muted = isMobile ? 'text-white/55' : '';
   return (
@@ -1028,26 +1039,28 @@ export default function Privacy() {
         <div className="ec-container-wide py-12 md:py-16">
           <article className="ec-card max-w-4xl p-0">
             {content.articles.map((a, idx) => (
-              <PageSection key={idx} index={idx} title={a.title} chip={labels.article} wide={(a.table?.head.length || 0) > 3}>
+              <PageSection key={idx} index={idx} title={a.title} chip={labels.article} wide={isWide(a)}>
                 <ArticleBody a={a} isMobile={isMobile} />
               </PageSection>
             ))}
           </article>
 
-          {/* 이전 판 — 시행일 전에는 이 판이 적용되고, 그 뒤에도 볼 수 있게 둔다. */}
-          <details id="privacy-previous" className="ec-card mt-8 max-w-4xl scroll-mt-24 p-5 md:p-8">
-            <summary className="flex min-h-[44px] cursor-pointer items-center font-semibold text-ec-ink">
-              {labels.previous} ({labels.until(formatPolicyDate(PRIVACY_EFFECTIVE_DATE, lang, -1))})
-            </summary>
-            {PREVIOUS_PRIVACY[lang].articles.map((a, i) => (
-              <section key={i} className="mt-6 border-t border-ec-line pt-6">
-                <h3 className="ec-h3">{a.title}</h3>
-                <div className="ec-body mt-4 max-w-[62ch] space-y-4 text-ec-ink-2">
-                  <ArticleBody a={a} isMobile={isMobile} />
-                </div>
-              </section>
-            ))}
-          </details>
+          {/* 이전 판 — 시행일 전에는 맨 위 판이 적용되고, 그 뒤에도 모든 이전 판을 볼 수 있게 둔다. */}
+          {PREVIOUS_VERSIONS.map((v, n) => (
+            <details key={v.nextEffective} id={n === 0 ? 'privacy-previous' : undefined} className="ec-card mt-8 max-w-4xl scroll-mt-24 p-5 md:p-8">
+              <summary className="flex min-h-[44px] cursor-pointer items-center font-semibold text-ec-ink">
+                {labels.previous} ({labels.until(formatPolicyDate(v.nextEffective, lang, -1))})
+              </summary>
+              {v.text[lang].articles.map((a, i) => (
+                <section key={i} className="mt-6 border-t border-ec-line pt-6">
+                  <h3 className="ec-h3">{a.title}</h3>
+                  <div className={`ec-body mt-4 space-y-4 text-ec-ink-2 ${isWide(a) ? '' : 'max-w-[62ch]'}`}>
+                    <ArticleBody a={a} isMobile={isMobile} />
+                  </div>
+                </section>
+              ))}
+            </details>
+          ))}
         </div>
       </main>
       {!isMobile && <Footer t={t} />}

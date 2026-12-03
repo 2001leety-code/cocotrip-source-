@@ -10,7 +10,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PREVIOUS_PRIVACY, PRIVACY_EFFECTIVE_DATE, formatPolicyDate, isRevisionPending } from '../../src/pages/privacyVersions';
+import { PREVIOUS_PRIVACY, PREVIOUS_VERSIONS, PRIVACY_EFFECTIVE_DATE, formatPolicyDate, isRevisionPending } from '../../src/pages/privacyVersions';
+import { PRIVACY_20261130 } from '../../src/pages/privacy20261130';
 
 const read = (p: string) => readFileSync(resolve(__dirname, '../..', p), 'utf-8');
 const src = read('src/pages/Privacy.tsx');
@@ -151,10 +152,14 @@ describe('privacy policy articles', () => {
     expect(formatPolicyDate('2027-01-01', 'en', -1)).toBe('December 31, 2026');
   });
 
-  // The previous version is the text published before PRIVACY_EFFECTIVE_DATE (origin/main 1a10f616), word for word.
-  // Replace it, and this fingerprint, only when the next revision takes effect.
-  it('the previous version stays the published text, unchanged', () => {
-    expect(createHash('sha256').update(JSON.stringify(PREVIOUS_PRIVACY)).digest('hex').slice(0, 16)).toBe('669b4a436e716a3c');
+  // Older versions are the texts as published, word for word: before 2026-11-30 (origin/main 1a10f616) and
+  // from 2026-11-30 until PRIVACY_EFFECTIVE_DATE (origin/main e04bd383). Never change these fingerprints.
+  it('the previous versions stay the published texts, unchanged', () => {
+    const sha = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
+    expect(sha(PREVIOUS_PRIVACY)).toBe('669b4a436e716a3c');
+    expect(sha(PRIVACY_20261130)).toBe('69dfe433c612058f');
+    expect(PREVIOUS_VERSIONS.map((v) => v.nextEffective)).toEqual([PRIVACY_EFFECTIVE_DATE, '2026-11-30']);
+    expect(PREVIOUS_VERSIONS.map((v) => v.text)).toEqual([PRIVACY_20261130, PREVIOUS_PRIVACY]);
   });
 
   it('the upcoming-change notice runs until the effective date begins in Korea (UTC+9)', () => {
