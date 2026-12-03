@@ -1063,11 +1063,12 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
     // manual-payment-request.js 꼴: 날짜 없는 플래너 신청, 입금 확인 때 confirmedAt 이 붙는다(booking-confirm.js).
     const qr = (requested: string, confirmed: string) => ({
       status: 'CONFIRMED', productType: 'ai-planner-full', dateStart: '', dateEnd: '', customerPhone: '+82', memo: 'm',
-      createdAt: ts(requested), confirmedAt: ts(confirmed),
+      createdAt: ts(requested), confirmedAt: ts(confirmed), prepayInput: { diets: ['halal'] }, prepayFingerprint: 'sha256:q',
     });
     const fake = makeDb({
       pending_bookings: {
-        'Q-old': qr('2026-04-28T10:00:00', '2026-05-01T10:00:00'),
+        // 운영자가 검사 실패 건을 보고 입금 확인한 꼴 — 실패 설명 글에도 도시·식이가 든다.
+        'Q-old': { ...qr('2026-04-28T10:00:00', '2026-05-01T10:00:00'), prepayCheckFailed: { code: 'PLANNER_INPUT_CONFLICT', details: 'flat=seoul v1=busan' } },
         'Q-new': qr('2026-10-01T10:00:00', '2026-10-01T12:00:00'),
         'Q-late': qr('2026-05-01T10:00:00', '2026-06-01T10:00:00'), // 신청 180일은 지났어도 입금 확인 180일은 아직
         'Q-tour': { ...qr('2026-04-28T10:00:00', '2026-05-01T10:00:00'), productType: 'private_tour' }, // 다른 상품 = 전처럼 남김
@@ -1076,22 +1077,73 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
     const result = await run(fake, DEL);
     expect(fake.col('pending_bookings').get('Q-old')).not.toHaveProperty('customerPhone');
     expect(fake.col('pending_bookings').get('Q-old')).not.toHaveProperty('memo');
+    expect(fake.col('pending_bookings').get('Q-old')).not.toHaveProperty('prepayInput');
+    expect(fake.col('pending_bookings').get('Q-old')).toHaveProperty('prepayFingerprint', 'sha256:q');
+    expect(fake.col('pending_bookings').get('Q-old')).not.toHaveProperty('prepayCheckFailed.details');
+    expect(fake.col('pending_bookings').get('Q-old')).toHaveProperty('prepayCheckFailed.code', 'PLANNER_INPUT_CONFLICT');
     for (const id of ['Q-new', 'Q-late', 'Q-tour']) expect(fake.col('pending_bookings').get(id)).toHaveProperty('memo', 'm');
+    expect(fake.col('pending_bookings').get('Q-new')).toHaveProperty('prepayInput.diets', ['halal']);
     expect(result.counts.pending_bookings).toEqual({ due: 1, applied: 1, heldPaid: 2, noDate: 1 });
+  });
+
+  it('PayPal 주문 사본의 플래너 입력(식이·출발일)도 예약과 같은 때 — 지문·금액은 남김', async () => {
+    // createPaypalOrder.js 꼴: 만든 시각 = ISO 글자, prepaySnapshotFields 가 입력·지문을 붙인다.
+    const snap = (created: string, productType = 'ai-planner-full') => ({
+      productType, expectedUSD: 10, dateStart: null, dateEnd: null, createdAt: new Date(kst(created)).toISOString(),
+      prepayInput: { diets: ['halal'], startDate: '2026-06-01' }, prepayFingerprint: 'sha256:s',
+    });
+    const db = data();
+    Object.assign(db.bookings, {
+      'P-refund': { ...planner('2026-05-01T10:00:00'), status: 'REFUND_PENDING' }, // 환불 진행 중 = 예약처럼 남김
+      'P-latepaid': planner('2026-10-01T10:00:00'), // 주문은 5월에 만들고 결제는 10월 = 예약 결제일이 기준
+    });
+    Object.assign(db.used_paypal_orders, { 'S-open': { createdAtMs: kst('2026-05-01T09:59:00'), finalized: false } }); // 결제 시도 안 끝남
+    const fake = makeDb({
+      ...db,
+      paypal_order_snapshots: {
+        'P-old': snap('2026-05-01T09:58:00'), // 예약 결제 180일 지남
+        'P-new': snap('2026-10-01T09:58:00'), // 예약 결제 180일 아직
+        'P-refund': snap('2026-05-01T09:58:00'),
+        'P-latepaid': snap('2026-05-01T09:58:00'),
+        'S-open': snap('2026-05-01T09:58:00'),
+        'S-unpaid': snap('2026-05-01T09:58:00'), // 예약 문서 없음 = 사본의 상품·만든 시각
+        'S-recent': snap('2026-11-10T09:58:00'), // 만든 지 1개월 안 = 아예 안 봄
+      },
+    });
+    const counted = await run(makeDb({ paypal_order_snapshots: { 'S-unpaid': snap('2026-05-01T09:58:00') } }));
+    expect(counted.counts.paypal_order_snapshots).toEqual({ due: 1 }); // 스위치 꺼짐 = 세기만
+    const result = await run(fake, DEL);
+    for (const id of ['P-old', 'S-unpaid']) {
+      expect(fake.col('paypal_order_snapshots').get(id)).not.toHaveProperty('prepayInput');
+      expect(fake.col('paypal_order_snapshots').get(id)).toMatchObject({ prepayFingerprint: 'sha256:s', expectedUSD: 10 });
+    }
+    for (const id of ['P-new', 'P-refund', 'P-latepaid', 'S-open', 'S-recent']) {
+      expect(fake.col('paypal_order_snapshots').get(id)).toHaveProperty('prepayInput.diets', ['halal']);
+    }
+    expect(result.counts.paypal_order_snapshots).toEqual({ due: 2, applied: 2, heldPaid: 2, heldBookingStatus: 1, heldUnfinished: 1 });
   });
 
   it('장부 "미정" 줄: AI 플래너 예약이 결제 180일 지났으면 비우고, 아니면·다른 상품·주문 번호 없음은 남김', async () => {
     // 실제 플래너 줄 꼴: 전화·출발·도착(D·G·H)은 비고 R열(17) 메모에 이메일이 든다(booking-processor.js → _google-sheets.js).
     const row = (orderId: string) => ['2026. 5. 1.', 'Name', 'b@example.test', '', 'AI Planner', '미정', '', '', '', '', '', '', '', orderId, '확정', '', '', 'memo b@example.test'];
-    const rows = [['예약일시', '고객명', '이메일', '전화번호', '상품', '투어날짜', '출발지', '도착지'], row('P-old'), row('P-new'), row('P-tour'), row(''), row('P-missing')];
+    const rows = [['예약일시', '고객명', '이메일', '전화번호', '상품', '투어날짜', '출발지', '도착지'], row('P-old'), row('P-new'), row('P-tour'), row(''), row('P-missing'), row('P-nopaid'),
+      Object.assign(row('P-oddDate'), { 5: '내년 봄' })]; // 날짜 칸에 못 읽는 글자
+    const noPaid: Record<string, unknown> = planner('2026-05-01T10:00:00');
+    delete noPaid.createdAt;
+    const db = data();
+    db.bookings['P-nopaid'] = noPaid as never;
     const api = {
       BOOKING_SHEET_TRIP_COLUMNS: { D: 3, G: 6, H: 7, R: 17 },
       LEADS_IDENTIFYING_COLUMNS: { B: 1, C: 2, G: 6 },
       readRetentionSheetRows: vi.fn(async (tab: string) => (tab === 'bookings' ? rows : [])),
       writeRetentionSheetCells: vi.fn(async () => undefined),
     };
-    const result = await run(makeDb(data()), PROD_ON, { sheets: api });
+    const result = await run(makeDb(db), PROD_ON, { sheets: api });
     expect(api.writeRetentionSheetCells).toHaveBeenCalledWith('bookings', [{ row: 2, column: 'R', value: '' }]);
-    expect(result.counts.sheet_bookings).toEqual({ due: 1, applied: 1, heldPaid: 1, noDate: 3 });
+    // 날짜를 못 정한 이유도 개수로 나눔(운영 장부는 못 읽으니 이 숫자로 원인을 본다).
+    expect(result.counts.sheet_bookings).toEqual({
+      due: 1, applied: 1, heldPaid: 1, noDate: 5,
+      noDateOtherProduct: 1, noDateNoOrderId: 1, noDateNoBooking: 2, noDatePlannerNoPaidAt: 1, noDateCellUnparsed: 1,
+    });
   });
 });
