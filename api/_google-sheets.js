@@ -50,6 +50,21 @@ class SheetsEnvSkipped extends Error {
   }
 }
 
+/**
+ * 서비스 계정 private key (PEM). GOOGLE_PRIVATE_KEY(글자 \n 허용)가 먼저, 없으면
+ * GOOGLE_SERVICE_ACCOUNT_KEY(base64 JSON)의 private_key. 둘 다 없으면 ''.
+ * 2026-12-03: Leads 기록(emailNotifier)도 이 함수를 쓴다 — 예전엔 base64 JSON 을 PEM 으로 그대로 넘겼다.
+ *   GOOGLE_SERVICE_ACCOUNT_KEY 에 PEM 을 바로 넣은 설정도 그대로 받는다.
+ */
+export function sheetsPrivateKey(env = process.env) {
+  const pem = (env.GOOGLE_PRIVATE_KEY || '').replace(/\\n/g, '\n');
+  if (pem) return pem;
+  const raw = (env.GOOGLE_SERVICE_ACCOUNT_KEY || '').trim();
+  if (!raw) return '';
+  if (raw.includes('PRIVATE KEY')) return raw.replace(/\\n/g, '\n');
+  return JSON.parse(Buffer.from(raw, 'base64').toString('utf8')).private_key || '';
+}
+
 // ── JWT 토큰 생성 (서비스 계정용) ──────────────────────────────────────
 async function getAccessToken() {
   // Preview has no approved Sheets data source. Block reads as well as writes
@@ -58,13 +73,7 @@ async function getAccessToken() {
     throw new SheetsEnvSkipped('PREVIEW_SHEETS_ACCESS_BLOCKED');
   }
   const serviceAccountEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
-  // GOOGLE_PRIVATE_KEY: PEM key with literal \n (or base64 JSON fallback)
-  let privateKey = (process.env.GOOGLE_PRIVATE_KEY || '').replace(/\\n/g, '\n');
-
-  if (!privateKey && process.env.GOOGLE_SERVICE_ACCOUNT_KEY) {
-    const keyJson = JSON.parse(Buffer.from(process.env.GOOGLE_SERVICE_ACCOUNT_KEY, 'base64').toString('utf8'));
-    privateKey = keyJson.private_key;
-  }
+  const privateKey = sheetsPrivateKey();
 
   if (!serviceAccountEmail || !privateKey) {
     if (!_envWarnedOnce) {

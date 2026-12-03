@@ -4,6 +4,7 @@
  */
 import { isPreviewSuppressed, emailSuppressedReceipt, sheetsSuppressedReceipt } from '../_shared/preview-notification-policy.js';
 import { kstMonth } from '../_shared/privacy-retention.js';
+import { sheetsPrivateKey } from '../_google-sheets.js';
 
 export async function sendNotificationEmail({ email, guestName, tourTitle, planId, planUrl }) {
   if (isPreviewSuppressed('email')) return emailSuppressedReceipt();
@@ -58,7 +59,8 @@ export async function recordLeadToSheets({ email, area, styles, pax }) {
   try {
     const { google } = await import('googleapis');
     const sheetClientEmail = (process.env.GOOGLE_CLIENT_EMAIL || process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || '').trim();
-    const sheetPrivateKey = (process.env.GOOGLE_PRIVATE_KEY || process.env.GOOGLE_SERVICE_ACCOUNT_KEY || '').replace(/\\n/g, '\n').trim();
+    // 2026-12-03: _google-sheets.js 와 같은 키 읽기 — GOOGLE_SERVICE_ACCOUNT_KEY 는 base64 JSON 이다.
+    const sheetPrivateKey = sheetsPrivateKey().trim();
     const sheetId = (process.env.GOOGLE_SHEETS_SPREADSHEET_ID || '').trim();
     if (sheetClientEmail && sheetPrivateKey && sheetId) {
       // google-auth-library 10 의 JWT 는 옵션 객체만 받는다(자리 인자는 무시 → 인증 없이 요청, 11/23 운영 로그).

@@ -102,7 +102,7 @@ export function buildPlanAiCompletePayload(args) {
     itinerary,
     streamingPlanId,
     skeletonCtx,      // P231: skeleton-in-worker 모드 시 full skeleton 파라미터. undefined = 기존 동작.
-    apiKey, body,
+    body,             // 2026-12-03: apiKey 는 일부러 안 받는다 — 아래 ctx 주석 참고.
     routeHotelAddress, hotelAddressFromBody,
     arrival_airport, departure_airport, pax,
     recommendedZone, recommendedZoneAddress,
@@ -148,7 +148,10 @@ export function buildPlanAiCompletePayload(args) {
     planId: streamingPlanId,
     itinerary,
     ctx: {
-      apiKey, body,
+      // 2026-12-03: apiKey(gemini 면 진짜 GEMINI_API_KEY)를 싣지 않는다 — Inngest 가 이벤트 내용을
+      //   외부에 저장한다. worker 아래 LLM 호출은 전부 createLlmModel 을 지나고, 키가 없으면
+      //   env.GEMINI_API_KEY 를 쓴다(api/_shared/llm/index.js geminiKey).
+      body,
       hotel_address: routeHotelAddress,
       arrival_airport, departure_airport, pax,
       recommendedZone, recommendedZoneAddress,
@@ -186,8 +189,8 @@ export function buildPlanAiCompletePayload(args) {
       //   pass-through 로 바꿨다.
       //   orderId 는 ctx.body.paypalOrderId 로도 이미 오지만, 두 소스가 드리프트하면 안 되므로
       //   claim 안에 함께 실어 worker/persister 가 대조하게 한다.
-      //   secret 아님: attemptId 는 서버 생성 UUID, planId 는 예약 ID. (ctx.apiKey/ctx.body 가
-      //   이미 payload 에 있는 건 이번 작업 이전부터의 별개 이슈.)
+      //   secret 아님: attemptId 는 서버 생성 UUID, planId 는 예약 ID. (ctx.apiKey 는 2026-12-03
+      //   에 뺐다. ctx.body 에 손님 요청 본문이 통째로 실리는 건 남은 별개 이슈.)
       ...(issuanceClaim ? { issuanceClaim } : {}),
       // PR2 r3-11: 무료 AI 쿠폰 {uid, code} — 1급 필드(같은 이유). secret 아님(쿠폰 코드는 손님 본인 것, 사용 여부는 서버 트랜잭션이 판정).
       //   r4: consumptionId 도 — 복구가 같은 소비일 때만 되돌린다(다음 사용 보호).

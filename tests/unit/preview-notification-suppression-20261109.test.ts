@@ -225,6 +225,23 @@ describe('production unchanged even with flags true', () => {
     expect(m.JWT).toHaveBeenCalledWith({ email: 'test-client', key: 'test-not-a-key', scopes: ['https://www.googleapis.com/auth/spreadsheets'] });
     expect(m.sheets).toHaveBeenCalledWith({ version: 'v4', auth: m.JWT.mock.instances[0] });
   });
+  it('recordLeadToSheets decodes base64 JSON GOOGLE_SERVICE_ACCOUNT_KEY (2026-12-03)', async () => {
+    setFlags('production');
+    delete process.env.GOOGLE_PRIVATE_KEY;
+    const pem = ['-----BEGIN PRIVATE KEY-----', 'ZmFrZWtleQ==', '-----END PRIVATE KEY-----'].join(String.fromCharCode(10));
+    process.env.GOOGLE_SERVICE_ACCOUNT_KEY = Buffer.from(JSON.stringify({ private_key: pem })).toString('base64');
+    await recordLeadToSheets({ email: 'a@example.test', guestName: 'g', area: 'x', styles: ['a'], pax: 1, planId: 'p' });
+    expect(m.JWT).toHaveBeenCalledWith({ email: 'test-client', key: pem, scopes: ['https://www.googleapis.com/auth/spreadsheets'] });
+    expect(m.append).toHaveBeenCalledTimes(1);
+  });
+  it('recordLeadToSheets still accepts a raw PEM in GOOGLE_SERVICE_ACCOUNT_KEY', async () => {
+    setFlags('production');
+    delete process.env.GOOGLE_PRIVATE_KEY;
+    process.env.GOOGLE_SERVICE_ACCOUNT_KEY = '-----BEGIN PRIVATE KEY-----\\nZmFrZWtleQ==\\n-----END PRIVATE KEY-----';
+    await recordLeadToSheets({ email: 'a@example.test', guestName: 'g', area: 'x', styles: ['a'], pax: 1, planId: 'p' });
+    const pem = ['-----BEGIN PRIVATE KEY-----', 'ZmFrZWtleQ==', '-----END PRIVATE KEY-----'].join(String.fromCharCode(10));
+    expect(m.JWT).toHaveBeenCalledWith({ email: 'test-client', key: pem, scopes: ['https://www.googleapis.com/auth/spreadsheets'] });
+  });
   it('appendBooking keeps the original env-skip path', async () => {
     setFlags('production');
     delete process.env.GOOGLE_PRIVATE_KEY;

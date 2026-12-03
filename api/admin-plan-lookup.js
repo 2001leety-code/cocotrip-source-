@@ -138,7 +138,8 @@ export default async function handler(req, res) {
         return json(req, res, 400, _err('Delete requires { confirm: true } flag', 'CONFIRM_REQUIRED'));
       }
       const planData = docSnap.data();
-      // 복구용 backup 저장 (TTL 30일 — 운영자 cleanup 또는 별도 cron)
+      // 복구용 backup 저장. ⚠️ 2026-12-03 확인: 이 컬렉션을 지우는 cron·TTL 설정은 저장소에 없다
+      //   ("30일" 은 계획일 뿐) — 보관 기간은 운영자 결정 대기.
       await db.collection('admin_delete_audit').add({
         planId,
         deletedAt: FieldValue.serverTimestamp(),
@@ -146,7 +147,18 @@ export default async function handler(req, res) {
         // plan 전체 snapshot — itinerary 포함 (복구 가능)
         planSnapshot: planData,
       });
-      await ref.delete();
+      // 2026-12-03: 회원 '내 일정' 목록 줄(plan-persistence-guard.js 가 문서 id 로 씀)을 먼저 지운다 —
+      //   recursiveDelete 가 중간에 실패하면 플랜 문서는 지워진 채 reject 되고, 그 뒤엔 404 라 다시 못 지운다.
+      //   이 줄 삭제 실패는 로그만(플랜 삭제가 본 일).
+      if (planData?.uid) {
+        try {
+          await db.collection('users').doc(planData.uid).collection('plans').doc(planId).delete();
+        } catch (e) {
+          console.warn('[admin-plan-lookup] user plan summary delete failed:', planId, e?.message);
+        }
+      }
+      // ref.delete() 는 하위 컬렉션(plans/{id}/translations — 번역 캐시)을 남긴다.
+      await db.recursiveDelete(ref);
       console.log('[admin-plan-lookup] deleted plan:', planId, 'by:', tokenAuth.email);
       return json(req, res, 200, _ok({ planId, deleted: true, backedUpTo: 'admin_delete_audit' }));
     }
