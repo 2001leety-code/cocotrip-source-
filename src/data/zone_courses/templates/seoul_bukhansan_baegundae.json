@@ -17,7 +17,7 @@
   "passport_required": false,
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "notes": "Trekking PoC — 북한산 백운대 (836m) 코스. 도선사 코스 — 우이동에서 진입. 봄/가을 권장. 겨울 빙판 위험. 5-6시간 소요 (식사 + 사진 포함). ODsay/Naver API key 없을 시 mock transit 으로 빌드되며 prod 재실행 필요.",
   "trekking_meta": {
     "total_distance_km": 5.4,

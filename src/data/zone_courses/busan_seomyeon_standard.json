@@ -233,7 +233,7 @@
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
   "verified_at": "2026-05-21",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "last_review_date": "2026-05-21",
   "block_type": "city_day",
   "notes": "부산 서면 zone — 시내 중심 쇼핑 + 부전시장 + 전포 카페거리. 부산 다운타운. Mock transit / lat/lng 검증 필요 — 운영자 재빌드 권장. | NCP_CLIENT_ID/SECRET not set — lat/lng will be 0 placeholders. Re-run in prod env. | ODSAY_API_KEY not set — transit_matrix entries will use mock data. Re-run in prod env."

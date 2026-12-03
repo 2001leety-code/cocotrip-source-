@@ -416,6 +416,19 @@ describe('스위치 켬 = 지움', () => {
     expect(fake.col('inquiry_auto_ack_recipients').size).toBe(0);
   });
 
+  it('어드민 삭제 사본: 지운 날 + 30일 지난 것만 지운다(운영자 12/3), 날짜 없는 것은 세기만', async () => {
+    const audit = () => ({ admin_delete_audit: {
+      old: { planId: 'p1', deletedAt: ts('2026-10-01T10:00:00'), planSnapshot: { userEmail: 'buyer@example.test' } },
+      recent: { planId: 'p2', deletedAt: ts('2026-11-10T10:00:00') },
+      nodate: { planId: 'p3' },
+    } });
+    expect((await run(makeDb(audit()))).counts.admin_delete_audit).toEqual({ due: 1, notYet: 1, noDate: 1 });
+    const fake = makeDb(audit());
+    const { counts } = await run(fake, ENV);
+    expect(counts.admin_delete_audit).toMatchObject({ due: 1, applied: 1 });
+    expect([...fake.col('admin_delete_audit').keys()]).toEqual(['recent', 'nodate']);
+  });
+
   it('속도 제한 표는 전부 1일 뒤 지운다(처리방침 "속도 제한 기록 1~2일")', async () => {
     const fake = makeDb(Object.fromEntries(IP_RATE_LIMIT_COLLECTIONS.map((name: string) =>
       [name, { h: { count: 1, windowStartedAtMs: kst('2026-11-18T00:00:00'), lastSeenAtMs: kst('2026-11-18T00:00:00') } }])));
@@ -543,6 +556,8 @@ describe('날짜 경계 (한국 자정)', () => {
     ['error_log', 'error_log', { createdAt: BASE }, '2026-11-22'],
     ['mood_booking_change_idempotency', 'mood_booking_change_idempotency', { status: 'completed', actorEmail: 'e', completedAt: BASE }, '2026-11-22'],
     ['pending_free_claims', 'pending_free_claims', { status: 'approved', reviewedAt: new Ts(BASE) }, '2026-11-22'],
+    // 30일: 10/21 + 30일 = 11/20 까지 남기고 11/21 부터
+    ['admin_delete_audit', 'admin_delete_audit', { deletedAt: new Ts(BASE) }, '2026-11-21'],
     ['cart_orders_unpaid', 'cart_orders', { status: 'created', createdAt: new Ts(BASE) }, '2026-11-22'],
     ['mood_booking_change_events_emails', 'mood_booking_change_events', { bookingId: 'mb', clientId: 'c', actorEmail: 'e', createdAt: BASE }, '2026-11-22', { mood_bookings: { mb: { status: 'confirmed', date: '2026-12-31' } } }],
     ['mood_notification_outbox_emails', 'mood_notification_outbox', { bookingId: 'mb', clientId: 'c', actorEmail: 'e', createdAt: BASE }, '2026-11-22', { mood_bookings: { mb: { status: 'confirmed', date: '2026-12-31' } } }],
@@ -791,7 +806,7 @@ describe('실패·시간·인증', () => {
       get: async () => { onGet(); return q.get(); } });
     const db = { ...fake.db, collection: (name: string) => {
       const c = fake.db.collection(name);
-      // 협력사 예약: 첫 변경 이력 읽기 5초 → 첫 몫(약 1.7초)에서 멈춤. 일정 메모는 그 뒤 약 3.75초 몫을 받음.
+      // 협력사 예약: 첫 변경 이력 읽기 5초 → 첫 몫(35 ÷ 22 ≈ 1.6초)에서 멈춤. 일정 메모는 그 뒤 30 ÷ 9 ≈ 3.3초 몫을 받음(대상 28개 기준 — 대상을 늘리면 다시 셀 것).
       if (name === 'mood_booking_change_events') return slowChain(c, () => { if (moodSlow) { moodSlow = false; t += 5_000; } });
       // 맨 뒤 오류 기록 읽기 24초 → 다시 볼 몫 = (35 − 29) ÷ 2 = 3초: 협력사 예약 첫 몫보다 길고 일정 메모 첫 몫보다 짧음
       if (name === 'error_log') return slowChain(c, () => { if (lateSlow) { lateSlow = false; t += 24_000; } });

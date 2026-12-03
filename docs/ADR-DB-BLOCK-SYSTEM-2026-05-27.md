@@ -125,7 +125,7 @@
 - **한국 정확도**: ⭐⭐⭐⭐⭐ (검수자 한국 거주, 실측 가능).
 - **장점**: 어필리에이트 / SAFETY 필드 (allergen / halal-certified) 직접 control.
 - **단점**: 확장 한계 (전국 모든 도시 cover X).
-- **현재 상태**: `_food_index.json` 의 `verified_at + verified_by` 패턴 = 수동 검수 trace. 운영자 본인 (`2001leety@gmail.com`) verified 다수.
+- **현재 상태**: `_food_index.json` 의 `verified_at + verified_by` 패턴 = 수동 검수 trace. 운영자 본인 (`operator`) verified 다수.
 
 ### Option D — 이미 수집된 dead data 활용
 
@@ -162,7 +162,7 @@
   "address": "서울특별시 ... (대한민국 prefix 제거)",
   "verified": true,
   "verified_at": "2026-05-27",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "source": "cocotrip_curated | operator_verified | user_validated",
   "google_maps_url": "https://...",
   "naver_maps_url": "https://..."

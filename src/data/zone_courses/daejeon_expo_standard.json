@@ -291,7 +291,7 @@
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
   "verified_at": "2026-05-22",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "last_review_date": "2026-05-22",
   "notes": "placeholder — 운영자 prod 재빌드 후 좌표/transit 정확화 필요. 성심당 본점 주말 줄 30분+ — 이른 방문 권장. 유성온천 호텔 온천 이용 시 수영복 지참. 대전 지하철 1호선 연계 이동."
 }

@@ -325,7 +325,7 @@
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
   "verified_at": "2026-05-22",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "last_review_date": "2026-05-22",
   "notes": "placeholder — 운영자 prod 재빌드 후 좌표/transit 정확화 필요. packed 코스로 택시 이동 2회 (앞산→팔공산, 동화사→근대골목). 팔공산 케이블카 성수기 1-2시간 대기 가능 — 오전 일찍 방문 권장. 체력 소모 코스."
 }

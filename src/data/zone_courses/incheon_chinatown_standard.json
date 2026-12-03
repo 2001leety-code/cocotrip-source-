@@ -285,7 +285,7 @@
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
   "verified_at": "2026-05-22",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "last_review_date": "2026-05-22",
   "notes": "placeholder — 운영자 prod 재빌드 후 좌표/transit 정확화 필요. 인천 1호선 인천역 하차 후 도보권. 신포닭강정 현장 줄 대기 30분+. 짜장면 박물관 내부 관람 성인 1,000원."
 }

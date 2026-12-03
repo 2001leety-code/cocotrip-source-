@@ -138,8 +138,8 @@ export default async function handler(req, res) {
         return json(req, res, 400, _err('Delete requires { confirm: true } flag', 'CONFIRM_REQUIRED'));
       }
       const planData = docSnap.data();
-      // 복구용 backup 저장. ⚠️ 2026-12-03 확인: 이 컬렉션을 지우는 cron·TTL 설정은 저장소에 없다
-      //   ("30일" 은 계획일 뿐) — 보관 기간은 운영자 결정 대기.
+      // 복구용 backup 저장 — 지운 날 + 30일에 api/_crons/privacy-retention-sweep.js(admin_delete_audit 대상)가
+      //   지운다(운영자 12/3, 화면 "30일 backup" 약속).
       await db.collection('admin_delete_audit').add({
         planId,
         deletedAt: FieldValue.serverTimestamp(),
