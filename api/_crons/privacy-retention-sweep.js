@@ -13,6 +13,7 @@
  */
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import * as R from '../_shared/privacy-retention.js';
+import { isAiPlannerProduct } from '../_shared/ai-planner-policy.js';
 
 const MONTH = Object.freeze({ months: 1 });
 const THIRTY_DAYS = Object.freeze({ days: 30 });
@@ -522,7 +523,13 @@ async function sweepBookingSheet(run, sheets) {
       // 손님이 날짜를 바꾸면 예약 문서만 바뀌고 장부는 손으로 고친다(modifyBooking.js) → 장부 날짜는 옛 날짜일 수 있다.
       const booking = await findBookingByOrderId(run, R.cellText(row?.[13]));
       // 장부 날짜가 비면(AI 플래너 결제 = '미정') 예약 문서의 결제일 규칙으로만 본다. 다른 상품은 전처럼 남긴다.
-      if (!sheetEnd && !R.plannerPaidYmd(booking?.data)) { run.tally(T, 'noDate'); continue; }
+      if (!sheetEnd && !R.plannerPaidYmd(booking?.data)) {
+        run.tally(T, 'noDate');
+        // 운영 장부는 AI 가 못 읽는다 → 왜 날짜를 못 정했는지 개수로만 나눠 남긴다(값은 안 남김).
+        run.tally(T, !R.cellText(row?.[13]) ? 'noDateNoOrderId' : !booking ? 'noDateNoBooking'
+          : isAiPlannerProduct(booking.data?.productType) ? 'noDatePlannerNoPaidAt' : 'noDateOtherProduct');
+        continue;
+      }
       if (booking) {
         // 환불·취소 진행 중인 예약은 예약 문서도 남기므로(heldStatus) 장부 줄도 남긴다 — R열 손 메모는 장부에만 있다.
         if (!R.bookingSettled(booking.data.status)) { run.tally(T, 'heldStatus'); continue; }

@@ -1083,15 +1083,23 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
   it('장부 "미정" 줄: AI 플래너 예약이 결제 180일 지났으면 비우고, 아니면·다른 상품·주문 번호 없음은 남김', async () => {
     // 실제 플래너 줄 꼴: 전화·출발·도착(D·G·H)은 비고 R열(17) 메모에 이메일이 든다(booking-processor.js → _google-sheets.js).
     const row = (orderId: string) => ['2026. 5. 1.', 'Name', 'b@example.test', '', 'AI Planner', '미정', '', '', '', '', '', '', '', orderId, '확정', '', '', 'memo b@example.test'];
-    const rows = [['예약일시', '고객명', '이메일', '전화번호', '상품', '투어날짜', '출발지', '도착지'], row('P-old'), row('P-new'), row('P-tour'), row(''), row('P-missing')];
+    const rows = [['예약일시', '고객명', '이메일', '전화번호', '상품', '투어날짜', '출발지', '도착지'], row('P-old'), row('P-new'), row('P-tour'), row(''), row('P-missing'), row('P-nopaid')];
+    const noPaid: Record<string, unknown> = planner('2026-05-01T10:00:00');
+    delete noPaid.createdAt;
+    const db = data();
+    db.bookings['P-nopaid'] = noPaid as never;
     const api = {
       BOOKING_SHEET_TRIP_COLUMNS: { D: 3, G: 6, H: 7, R: 17 },
       LEADS_IDENTIFYING_COLUMNS: { B: 1, C: 2, G: 6 },
       readRetentionSheetRows: vi.fn(async (tab: string) => (tab === 'bookings' ? rows : [])),
       writeRetentionSheetCells: vi.fn(async () => undefined),
     };
-    const result = await run(makeDb(data()), PROD_ON, { sheets: api });
+    const result = await run(makeDb(db), PROD_ON, { sheets: api });
     expect(api.writeRetentionSheetCells).toHaveBeenCalledWith('bookings', [{ row: 2, column: 'R', value: '' }]);
-    expect(result.counts.sheet_bookings).toEqual({ due: 1, applied: 1, heldPaid: 1, noDate: 3 });
+    // 날짜를 못 정한 이유도 개수로 나눔(운영 장부는 못 읽으니 이 숫자로 원인을 본다).
+    expect(result.counts.sheet_bookings).toEqual({
+      due: 1, applied: 1, heldPaid: 1, noDate: 4,
+      noDateOtherProduct: 1, noDateNoOrderId: 1, noDateNoBooking: 1, noDatePlannerNoPaidAt: 1,
+    });
   });
 });
