@@ -151,6 +151,8 @@ async function sweepPendingBookings(run) {
   const T = 'pending_bookings';
   await scan(run, T, run.db.collection(T).where('dateStart', '<=', cutoffYmd(run, MONTH)), 'dateStart', async (doc, d) => {
     const paths = topLevelPaths(d, [...R.BOOKING_TRIP_KEYS, PREPAY_INPUT_KEY]);
+    // 결제 전 검사 실패 설명에도 도시·식이·날짜가 글로 든다(manual-payment-request.js) — code 는 남김.
+    if (d.prepayCheckFailed?.details != null) paths.push(['prepayCheckFailed', 'details']);
     if (!paths.length) return run.tally(T, 'alreadyClean');
     if (!R.bookingSettled(d.status)) return run.tally(T, 'heldStatus');
     // AI 플래너 QR 결제도 예약 문서와 같은 규칙. 결제일 = 입금 확인 시각(booking-confirm.js 가 예약 createdAt 에 쓰는 값).
@@ -533,6 +535,8 @@ async function sweepBookingSheet(run, sheets) {
         // 운영 장부는 AI 가 못 읽는다 → 왜 날짜를 못 정했는지 개수로만 나눠 남긴다(값은 안 남김).
         run.tally(T, !R.cellText(row?.[13]) ? 'noDateNoOrderId' : !booking ? 'noDateNoBooking'
           : isAiPlannerProduct(booking.data?.productType) ? 'noDatePlannerNoPaidAt' : 'noDateOtherProduct');
+        // 날짜 칸에 글자가 있는데 못 읽음(빈칸·'미정'(booking-processor.js) 말고) = 날짜 꼴 문제.
+        if (!['', '미정'].includes(R.cellText(row?.[5]))) run.tally(T, 'noDateCellUnparsed');
         continue;
       }
       if (booking) {
@@ -707,10 +711,14 @@ export async function privacyRetentionSweepTask({ env = process.env, now = Date.
         database.collection('payment_reviews').where('createdAt', '<=', cutoffDate(run, MONTH)), 'createdAt', ['bookingPayload'],
         d => (d.resolvedAt === null || d.resolvedAt === undefined ? 'heldUnresolved' : null))],
       // 주문 사본(결제 근거)은 남기고 플래너 입력만. 만든 시각 = ISO 글자(createPaypalOrder.js) → 글자로 비교.
-      // ponytail: 결제 안 된 주문도 예약 문서가 없어 결제일 + 180일 규칙 — 1개월로 줄이려면 used_paypal_orders 로 결제 여부를 볼 것.
+      // 결제 시도가 안 끝난 주문(검토·격리 중)은 used_paypal_orders 사본처럼 남긴다.
+      // ponytail: 결제 안 된 주문도 예약 문서가 없어 만든 날 + 180일 — 1개월로 줄이려면 잠금 문서 없음 = 미결제로 볼 것.
       ['paypal_order_snapshots', () => sweepPaymentCopy(run, 'paypal_order_snapshots',
         database.collection('paypal_order_snapshots').where('createdAt', '<=', cutoffDate(run, MONTH).toISOString()), 'createdAt', [],
-        () => null, [PREPAY_INPUT_KEY])],
+        async (_d, id) => {
+          const lock = await database.collection('used_paypal_orders').doc(id).get();
+          return lock.exists ? usedOrderHold(lock.data() || {}, id) : null;
+        }, [PREPAY_INPUT_KEY])],
       ['cart_orders', () => sweepCartOrders(run)],
       ['mood_bookings', () => sweepMoodBookings(run)],
       ['mood_booking_change_idempotency', () => sweepMoodIdempotency(run)],
