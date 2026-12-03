@@ -108,6 +108,11 @@ async function scan(run, target, query, orderField, onDoc) {
   }
 }
 
+/**
+ * AI 플래너 결제 전 검사 입력(도시·식이·출발일, prepay-coverage.js) = 여행 준비 정보 → 예약과 같은 때 비운다.
+ * 지문(prepayFingerprint)은 남긴다 — 지우면 발급 검사가 옛 주문으로 보고 새 입력을 다시 고정한다(paymentGate.js).
+ */
+const PREPAY_INPUT_KEY = 'prepayInput';
 const topLevelPaths = (data, keys) => keys.filter(key => data && data[key] !== undefined).map(key => [key]);
 const alreadyMarked = d => Number(d?.privacyRetention?.version) >= R.RETENTION_VERSION;
 
@@ -145,7 +150,7 @@ async function sweepBookings(run) {
 async function sweepPendingBookings(run) {
   const T = 'pending_bookings';
   await scan(run, T, run.db.collection(T).where('dateStart', '<=', cutoffYmd(run, MONTH)), 'dateStart', async (doc, d) => {
-    const paths = topLevelPaths(d, R.BOOKING_TRIP_KEYS);
+    const paths = topLevelPaths(d, [...R.BOOKING_TRIP_KEYS, PREPAY_INPUT_KEY]);
     if (!paths.length) return run.tally(T, 'alreadyClean');
     if (!R.bookingSettled(d.status)) return run.tally(T, 'heldStatus');
     // AI 플래너 QR 결제도 예약 문서와 같은 규칙. 결제일 = 입금 확인 시각(booking-confirm.js 가 예약 createdAt 에 쓰는 값).
@@ -161,9 +166,9 @@ async function sweepPendingBookings(run) {
  * hold(data, id) = 건너뛸 이유 또는 null. 끝날 = 사본 날짜와 예약 문서의 지금 날짜 중 늦은 날
  * (손님이 날짜를 뒤로 옮기면 modifyBooking.js 는 예약 문서만 바꾸고 사본은 옛 날짜로 둔다).
  */
-async function sweepPaymentCopy(run, T, query, orderField, under, hold) {
+async function sweepPaymentCopy(run, T, query, orderField, under, hold, keys = R.PAYMENT_COPY_TRIP_KEYS) {
   await scan(run, T, query, orderField, async (doc, d) => {
-    const paths = R.findKeyPaths(d, R.PAYMENT_COPY_TRIP_KEYS, { under, maxDepth: 1 });
+    const paths = R.findKeyPaths(d, keys, { under, maxDepth: 1 });
     if (!paths.length) return run.tally(T, 'alreadyClean');
     const reason = await hold(d, doc.id);
     if (reason) return run.tally(T, reason);
@@ -701,6 +706,11 @@ export async function privacyRetentionSweepTask({ env = process.env, now = Date.
       ['payment_reviews', () => sweepPaymentCopy(run, 'payment_reviews',
         database.collection('payment_reviews').where('createdAt', '<=', cutoffDate(run, MONTH)), 'createdAt', ['bookingPayload'],
         d => (d.resolvedAt === null || d.resolvedAt === undefined ? 'heldUnresolved' : null))],
+      // 주문 사본(결제 근거)은 남기고 플래너 입력만. 만든 시각 = ISO 글자(createPaypalOrder.js) → 글자로 비교.
+      // ponytail: 결제 안 된 주문도 예약 문서가 없어 결제일 + 180일 규칙 — 1개월로 줄이려면 used_paypal_orders 로 결제 여부를 볼 것.
+      ['paypal_order_snapshots', () => sweepPaymentCopy(run, 'paypal_order_snapshots',
+        database.collection('paypal_order_snapshots').where('createdAt', '<=', cutoffDate(run, MONTH).toISOString()), 'createdAt', [],
+        () => null, [PREPAY_INPUT_KEY])],
       ['cart_orders', () => sweepCartOrders(run)],
       ['mood_bookings', () => sweepMoodBookings(run)],
       ['mood_booking_change_idempotency', () => sweepMoodIdempotency(run)],

@@ -1063,7 +1063,7 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
     // manual-payment-request.js 꼴: 날짜 없는 플래너 신청, 입금 확인 때 confirmedAt 이 붙는다(booking-confirm.js).
     const qr = (requested: string, confirmed: string) => ({
       status: 'CONFIRMED', productType: 'ai-planner-full', dateStart: '', dateEnd: '', customerPhone: '+82', memo: 'm',
-      createdAt: ts(requested), confirmedAt: ts(confirmed),
+      createdAt: ts(requested), confirmedAt: ts(confirmed), prepayInput: { diets: ['halal'] }, prepayFingerprint: 'sha256:q',
     });
     const fake = makeDb({
       pending_bookings: {
@@ -1076,8 +1076,35 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
     const result = await run(fake, DEL);
     expect(fake.col('pending_bookings').get('Q-old')).not.toHaveProperty('customerPhone');
     expect(fake.col('pending_bookings').get('Q-old')).not.toHaveProperty('memo');
+    expect(fake.col('pending_bookings').get('Q-old')).not.toHaveProperty('prepayInput');
+    expect(fake.col('pending_bookings').get('Q-old')).toHaveProperty('prepayFingerprint', 'sha256:q');
     for (const id of ['Q-new', 'Q-late', 'Q-tour']) expect(fake.col('pending_bookings').get(id)).toHaveProperty('memo', 'm');
+    expect(fake.col('pending_bookings').get('Q-new')).toHaveProperty('prepayInput.diets', ['halal']);
     expect(result.counts.pending_bookings).toEqual({ due: 1, applied: 1, heldPaid: 2, noDate: 1 });
+  });
+
+  it('PayPal 주문 사본의 플래너 입력(식이·출발일)도 예약과 같은 때 — 지문·금액은 남김', async () => {
+    // createPaypalOrder.js 꼴: 만든 시각 = ISO 글자, prepaySnapshotFields 가 입력·지문을 붙인다.
+    const snap = (created: string, productType = 'ai-planner-full') => ({
+      productType, expectedUSD: 10, dateStart: null, dateEnd: null, createdAt: new Date(kst(created)).toISOString(),
+      prepayInput: { diets: ['halal'], startDate: '2026-06-01' }, prepayFingerprint: 'sha256:s',
+    });
+    const fake = makeDb({
+      ...data(),
+      paypal_order_snapshots: {
+        'P-old': snap('2026-05-01T09:58:00'), // 예약 결제 180일 지남
+        'P-new': snap('2026-10-01T09:58:00'), // 예약 결제 180일 아직
+        'S-unpaid': snap('2026-05-01T09:58:00'), // 예약 문서 없음 = 사본의 상품·만든 시각
+        'S-recent': snap('2026-11-10T09:58:00'), // 만든 지 1개월 안 = 아예 안 봄
+      },
+    });
+    const result = await run(fake, DEL);
+    for (const id of ['P-old', 'S-unpaid']) {
+      expect(fake.col('paypal_order_snapshots').get(id)).not.toHaveProperty('prepayInput');
+      expect(fake.col('paypal_order_snapshots').get(id)).toMatchObject({ prepayFingerprint: 'sha256:s', expectedUSD: 10 });
+    }
+    for (const id of ['P-new', 'S-recent']) expect(fake.col('paypal_order_snapshots').get(id)).toHaveProperty('prepayInput.diets', ['halal']);
+    expect(result.counts.paypal_order_snapshots).toEqual({ due: 2, applied: 2, heldPaid: 1 });
   });
 
   it('장부 "미정" 줄: AI 플래너 예약이 결제 180일 지났으면 비우고, 아니면·다른 상품·주문 번호 없음은 남김', async () => {
