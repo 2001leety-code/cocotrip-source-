@@ -103,13 +103,26 @@ describe('privacy policy page', () => {
     expect(document.getElementById('privacy-previous')).not.toBeNull();
   });
 
-  it.each(LANGS)('%s: the previous version keeps its 4 articles and says until when it applied', (lang) => {
+  // Newest first: the 2026-11-30 version (12 articles, opened by the notice), then the one before it (4 articles).
+  it.each(LANGS)('%s: every previous version keeps its articles and says until when it applied', (lang) => {
     show(lang);
-    const previous = document.getElementById('privacy-previous')!;
-    expect(previous.tagName).toBe('DETAILS');
-    expect(previous.querySelectorAll('h3')).toHaveLength(4);
-    expect(previous.querySelector('summary')!.textContent).toContain(formatPolicyDate(PRIVACY_EFFECTIVE_DATE, lang, -1));
+    const versions = [...document.querySelectorAll('details')];
+    expect(versions.map((d) => d.querySelectorAll('h3').length)).toEqual([12, 4]);
+    expect(versions[0].id).toBe('privacy-previous');
+    expect(versions[0].querySelector('summary')!.textContent).toContain(formatPolicyDate(PRIVACY_EFFECTIVE_DATE, lang, -1));
+    expect(versions[1].querySelector('summary')!.textContent).toContain(formatPolicyDate('2026-11-29', lang));
     expect(document.getElementById('article-12')!.textContent).toContain(formatPolicyDate(PRIVACY_EFFECTIVE_DATE, lang));
+  });
+
+  // 2026-12-10 revision: paid AI planner bookings keep trip preparation details 180 days after payment (PR #1533).
+  it.each(LANGS)('%s: the trip preparation row, the notice and the history all carry the 180-day planner rule', (lang) => {
+    vi.setSystemTime(EFFECTIVE - 1000);
+    show(lang);
+    expect(document.querySelector('#article-3 tbody tr')!.textContent).toContain('180');
+    expect(document.querySelector('[role="note"]')!.textContent).toContain('180');
+    const history = document.getElementById('article-12')!.textContent!;
+    expect(history).toContain(formatPolicyDate('2026-11-30', lang));
+    expect(history.indexOf(formatPolicyDate(PRIVACY_EFFECTIVE_DATE, lang))).toBeLessThan(history.indexOf(formatPolicyDate('2026-11-30', lang)));
   });
 
   it.each(LANGS)('%s: the cookie article links to the overseas transfer article', (lang) => {

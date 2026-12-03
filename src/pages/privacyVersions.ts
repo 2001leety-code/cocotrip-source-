@@ -3,9 +3,13 @@
  *
  * 🔴 PRIVACY_EFFECTIVE_DATE is the day the text in Privacy.tsx takes effect, in Korea time. When the change
  *    goes live, set it to the production release date + 7 days (operator decision 2026-11-20). Until that
- *    day the page shows an upcoming-change notice; PREVIOUS_PRIVACY stays readable on the page.
+ *    day the page shows an upcoming-change notice; every older version in PREVIOUS_VERSIONS stays readable on the page.
+ *    Next change: freeze the current Privacy.tsx CONTENT into its own file (like privacy20261130.ts) and put it first below,
+ *    and write the date that is in PRIVACY_EFFECTIVE_DATE now ('2026-12-10') as the old first entry's nextEffective.
  */
-export const PRIVACY_EFFECTIVE_DATE = '2026-11-30';
+import { PRIVACY_20261130 } from './privacy20261130';
+
+export const PRIVACY_EFFECTIVE_DATE = '2026-12-10';
 
 const LOCALES = { en: 'en-US', ko: 'ko-KR', ja: 'ja-JP', zh: 'zh-CN' } as const;
 export type PolicyLang = keyof typeof LOCALES;
@@ -27,7 +31,7 @@ export function isRevisionPending(now: Date = new Date(), effective: string = PR
   return todayInKorea < effective;
 }
 
-/** The policy as published before PRIVACY_EFFECTIVE_DATE (origin/main 1a10f616), word for word. Do not edit. */
+/** The policy as published before 2026-11-30 (origin/main 1a10f616), word for word. Do not edit. */
 export const PREVIOUS_PRIVACY = {
   en: {
     pageTitle: 'Privacy Policy',
@@ -214,3 +218,9 @@ export const PREVIOUS_PRIVACY = {
     ],
   },
 };
+
+/** Older versions, newest first. Each applied until the day before `nextEffective` (Korea time). */
+export const PREVIOUS_VERSIONS = [
+  { nextEffective: PRIVACY_EFFECTIVE_DATE, text: PRIVACY_20261130 },
+  { nextEffective: '2026-11-30', text: PREVIOUS_PRIVACY },
+];

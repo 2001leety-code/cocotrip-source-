@@ -1059,6 +1059,27 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
     expect(result.counts.bookings).toEqual({ due: 1, heldPaid: 2, noDate: 1 });
   });
 
+  it('PayPal QR 신청 원본(pending_bookings)도 같은 규칙 — 결제일 = 입금 확인 시각', async () => {
+    // manual-payment-request.js 꼴: 날짜 없는 플래너 신청, 입금 확인 때 confirmedAt 이 붙는다(booking-confirm.js).
+    const qr = (requested: string, confirmed: string) => ({
+      status: 'CONFIRMED', productType: 'ai-planner-full', dateStart: '', dateEnd: '', customerPhone: '+82', memo: 'm',
+      createdAt: ts(requested), confirmedAt: ts(confirmed),
+    });
+    const fake = makeDb({
+      pending_bookings: {
+        'Q-old': qr('2026-04-28T10:00:00', '2026-05-01T10:00:00'),
+        'Q-new': qr('2026-10-01T10:00:00', '2026-10-01T12:00:00'),
+        'Q-late': qr('2026-05-01T10:00:00', '2026-06-01T10:00:00'), // 신청 180일은 지났어도 입금 확인 180일은 아직
+        'Q-tour': { ...qr('2026-04-28T10:00:00', '2026-05-01T10:00:00'), productType: 'private_tour' }, // 다른 상품 = 전처럼 남김
+      },
+    });
+    const result = await run(fake, DEL);
+    expect(fake.col('pending_bookings').get('Q-old')).not.toHaveProperty('customerPhone');
+    expect(fake.col('pending_bookings').get('Q-old')).not.toHaveProperty('memo');
+    for (const id of ['Q-new', 'Q-late', 'Q-tour']) expect(fake.col('pending_bookings').get(id)).toHaveProperty('memo', 'm');
+    expect(result.counts.pending_bookings).toEqual({ due: 1, applied: 1, heldPaid: 2, noDate: 1 });
+  });
+
   it('장부 "미정" 줄: AI 플래너 예약이 결제 180일 지났으면 비우고, 아니면·다른 상품·주문 번호 없음은 남김', async () => {
     // 실제 플래너 줄 꼴: 전화·출발·도착(D·G·H)은 비고 R열(17) 메모에 이메일이 든다(booking-processor.js → _google-sheets.js).
     const row = (orderId: string) => ['2026. 5. 1.', 'Name', 'b@example.test', '', 'AI Planner', '미정', '', '', '', '', '', '', '', orderId, '확정', '', '', 'memo b@example.test'];
