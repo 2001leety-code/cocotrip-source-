@@ -271,7 +271,7 @@ export async function tryDispatchAndLog(scope, handlerStart) {
 export async function dispatchOrInlineForHandlerCore({
   streamingResponseSent, itinerary, streamingPlanId,
   skeletonCtx,  // P231: skeleton-in-worker 모드 시 full skeleton 파라미터. null = 기존 동작.
-  apiKey, body, routeHotelAddress, hotel_address,
+  body, routeHotelAddress, hotel_address,
   arrival_airport, departure_airport, pax, recommendedZone, recommendedZoneAddress, hotelByCity,
   area, dietPrefs, regions, vehicle, durationDays, uid, verifiedHistoryUid, guestName, styles, duration, startDate, email,
   specialRequest, mobility, language, PLANNER_MODE, blockModeUsed, blocksUsed,
@@ -295,7 +295,7 @@ export async function dispatchOrInlineForHandlerCore({
 }) {
   return tryDispatchAndLog({
     streamingResponseSent, itinerary, streamingPlanId, skeletonCtx: skeletonCtx || undefined,
-    apiKey, body, routeHotelAddress, hotelAddressFromBody: hotel_address,
+    body, routeHotelAddress, hotelAddressFromBody: hotel_address,
     arrival_airport, departure_airport, pax, recommendedZone, recommendedZoneAddress, hotelByCity,
     area, dietPrefs, regions, vehicle, durationDays, uid, verifiedHistoryUid, guestName, styles, duration, startDate, email,
     specialRequest, mobility, language,

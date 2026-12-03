@@ -51,18 +51,21 @@ class SheetsEnvSkipped extends Error {
 }
 
 /**
- * 서비스 계정 private key (PEM). GOOGLE_PRIVATE_KEY(글자 \n 허용)가 먼저, 없으면
- * GOOGLE_SERVICE_ACCOUNT_KEY(base64 JSON)의 private_key. 둘 다 없으면 ''.
- * 2026-12-03: Leads 기록(emailNotifier)도 이 함수를 쓴다 — 예전엔 base64 JSON 을 PEM 으로 그대로 넘겼다.
- *   GOOGLE_SERVICE_ACCOUNT_KEY 에 PEM 을 바로 넣은 설정도 그대로 받는다.
+ * 서비스 계정 {email, key} 한 짝. 예약 시트·보관 정리·Leads 기록(emailNotifier)이 같이 쓴다.
+ * 키: GOOGLE_PRIVATE_KEY(글자 \n 허용)가 먼저, 없으면 GOOGLE_SERVICE_ACCOUNT_KEY(base64 JSON 또는 PEM). 둘 다 없으면 ''.
+ * 이메일: 키가 base64 JSON 에서 나오면 그 JSON 의 client_email(같은 파일 = 반드시 한 짝).
+ *   키가 PEM 글자면 짝을 알 수 없어 env 이메일 — GOOGLE_SERVICE_ACCOUNT_EMAIL 먼저(예약 시트·보관 정리가
+ *   운영에서 써 온 순서), 없으면 GOOGLE_CLIENT_EMAIL.
  */
-export function sheetsPrivateKey(env = process.env) {
+export function sheetsCredentials(env = process.env) {
+  const envEmail = (env.GOOGLE_SERVICE_ACCOUNT_EMAIL || env.GOOGLE_CLIENT_EMAIL || '').trim();
   const pem = (env.GOOGLE_PRIVATE_KEY || '').replace(/\\n/g, '\n');
-  if (pem) return pem;
+  if (pem) return { email: envEmail, key: pem };
   const raw = (env.GOOGLE_SERVICE_ACCOUNT_KEY || '').trim();
-  if (!raw) return '';
-  if (raw.includes('PRIVATE KEY')) return raw.replace(/\\n/g, '\n');
-  return JSON.parse(Buffer.from(raw, 'base64').toString('utf8')).private_key || '';
+  if (!raw) return { email: envEmail, key: '' };
+  if (raw.includes('PRIVATE KEY')) return { email: envEmail, key: raw.replace(/\\n/g, '\n') };
+  const json = JSON.parse(Buffer.from(raw, 'base64').toString('utf8'));
+  return { email: (json.client_email || envEmail).trim(), key: json.private_key || '' };
 }
 
 // ── JWT 토큰 생성 (서비스 계정용) ──────────────────────────────────────
@@ -72,8 +75,7 @@ async function getAccessToken() {
   if (isPreviewSuppressed('sheets')) {
     throw new SheetsEnvSkipped('PREVIEW_SHEETS_ACCESS_BLOCKED');
   }
-  const serviceAccountEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
-  const privateKey = sheetsPrivateKey();
+  const { email: serviceAccountEmail, key: privateKey } = sheetsCredentials();
 
   if (!serviceAccountEmail || !privateKey) {
     if (!_envWarnedOnce) {

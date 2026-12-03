@@ -163,6 +163,33 @@ describe('publishDraft — 공개 문서에 이메일 verified_by 를 안 쓴다
   });
 });
 
+describe('publishDraft·setBlockStatus — 공개 문서에 어드민 계정 번호를 안 쓴다 (2026-12-04)', () => {
+  it('게시 문서의 createdBy·updatedBy 는 역할 이름이고, 초안·기존 문서·인자의 uid 는 어디에도 없다', async () => {
+    const { getDoc, setDoc } = await import('firebase/firestore');
+    vi.mocked(getDoc)
+      .mockResolvedValueOnce({ exists: () => true, data: () => ({ city: 'seoul', version: 0, updatedBy: 'uid-draft', createdBy: 'uid-draft' }) } as never)
+      .mockResolvedValueOnce({ exists: () => true, data: () => ({ version: 0, createdBy: 'uid-old' }) } as never);
+    vi.mocked(setDoc).mockClear();
+    const { publishDraft } = await import('../../src/lib/zone-courses-firestore');
+    await publishDraft('B1', 'uid-1');
+    const written = vi.mocked(setDoc).mock.calls[0][1] as Record<string, unknown>;
+    expect(written.updatedBy).toBe('operator');
+    expect(written.createdBy).toBe('operator');
+    const json = JSON.stringify(written);
+    for (const uid of ['uid-1', 'uid-draft', 'uid-old']) expect(json).not.toContain(uid);
+  });
+
+  it('setBlockStatus 도 updatedBy 에 역할 이름만 쓴다', async () => {
+    const { setDoc } = await import('firebase/firestore');
+    vi.mocked(setDoc).mockClear();
+    const { setBlockStatus } = await import('../../src/lib/zone-courses-firestore');
+    await setBlockStatus('B1', 'archived', 'uid-1');
+    const written = vi.mocked(setDoc).mock.calls[0][1] as Record<string, unknown>;
+    expect(written.updatedBy).toBe('operator');
+    expect(JSON.stringify(written)).not.toContain('uid-1');
+  });
+});
+
 describe('recencyMs — 정렬 기준 시각', () => {
   it('updatedAt → publishedAt → createdAt → seeded_at 순으로 찾는다', async () => {
     const { Timestamp } = await import('firebase/firestore');

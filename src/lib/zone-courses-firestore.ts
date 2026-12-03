@@ -183,6 +183,7 @@ export async function saveDraft(
 
 /** Draft → zone_courses/{id} publish. 낙관적 lock (version). */
 export async function publishDraft(blockId: string, uid: string): Promise<void> {
+  void uid; // 공개 문서에는 계정 번호를 쓰지 않는다(누구나 읽음). 고친 사람은 초안의 updatedBy 에 남는다.
   const draftSnap = await getDoc(doc(db, COL_DRAFTS, blockId));
   if (!draftSnap.exists()) throw new Error(`draft not found: ${blockId}`);
   const draftData = draftSnap.data() as ZoneCourseDoc;
@@ -206,13 +207,11 @@ export async function publishDraft(blockId: string, uid: string): Promise<void> 
     version: nextVersion,
     publishedAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-    updatedBy: uid,
+    updatedBy: 'operator',
     createdAt: existingSnap.exists()
       ? (existingSnap.data() as ZoneCourseDoc).createdAt || serverTimestamp()
       : serverTimestamp(),
-    createdBy: existingSnap.exists()
-      ? (existingSnap.data() as ZoneCourseDoc).createdBy || uid
-      : uid,
+    createdBy: 'operator',
   }, { merge: false });
 }
 
@@ -222,10 +221,11 @@ export async function setBlockStatus(
   status: ZoneCourseStatus,
   uid: string,
 ): Promise<void> {
+  void uid; // 공개 문서에는 계정 번호를 쓰지 않는다(누구나 읽음).
   await setDoc(doc(db, COL_BLOCKS, blockId), {
     status,
     updatedAt: serverTimestamp(),
-    updatedBy: uid,
+    updatedBy: 'operator',
   }, { merge: true });
 }
 

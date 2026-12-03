@@ -130,6 +130,7 @@ export async function saveDraft(tourId: string, draft: Partial<Tour>, uid: strin
 
 /** Draft → tours/{id} publish. version 낙관적 lock. */
 export async function publishDraft(tourId: string, uid: string): Promise<void> {
+  void uid; // 공개 문서에는 계정 번호를 쓰지 않는다(누구나 읽음). 고친 사람은 초안의 updatedBy 에 남는다.
   const draftSnap = await getDoc(doc(db, COL_DRAFTS, tourId));
   if (!draftSnap.exists()) throw new Error(`draft not found: ${tourId}`);
   const draft = draftSnap.data() as Tour;
@@ -142,10 +143,9 @@ export async function publishDraft(tourId: string, uid: string): Promise<void> {
   }
   const nextVersion = existingVersion + 1;
 
-  // 기존 문서에 createdAt/createdBy 가 없으면 undefined 가 그대로 실린다 → strip 대상.
+  // 기존 문서에 createdAt 이 없으면 undefined 가 그대로 실린다 → strip 대상.
   // (merge:false 라 한 필드만 undefined 여도 publish 전체가 거부된다.)
   const carriedCreatedAt = existingSnap.exists() ? (existingSnap.data() as Tour).createdAt : undefined;
-  const carriedCreatedBy = existingSnap.exists() ? (existingSnap.data() as Tour).createdBy : undefined;
 
   await setDoc(doc(db, COL_TOURS, tourId), {
     ...stripUndefined({
@@ -153,23 +153,24 @@ export async function publishDraft(tourId: string, uid: string): Promise<void> {
       id: tourId,
       status: 'published' as TourStatus,
       version: nextVersion,
-      createdBy: carriedCreatedBy || uid,
+      createdBy: 'operator',
       ...(carriedCreatedAt !== undefined ? { createdAt: carriedCreatedAt } : {}),
     }),
     // FieldValue 는 strip 후 부착 (strip 이 클래스 인스턴스를 평범한 객체로 분해해버린다).
     publishedAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-    updatedBy: uid,
+    updatedBy: 'operator',
     ...(carriedCreatedAt === undefined ? { createdAt: serverTimestamp() } : {}),
   }, { merge: false });
 }
 
 /** 상태 변경 — archive / unarchive. */
 export async function setTourStatus(tourId: string, status: TourStatus, uid: string): Promise<void> {
+  void uid; // 공개 문서에는 계정 번호를 쓰지 않는다(누구나 읽음).
   await setDoc(doc(db, COL_TOURS, tourId), {
     status,
     updatedAt: serverTimestamp(),
-    updatedBy: uid,
+    updatedBy: 'operator',
   }, { merge: true });
 }
 
