@@ -147,9 +147,10 @@ async function sweepPendingBookings(run) {
     const paths = topLevelPaths(d, R.BOOKING_TRIP_KEYS);
     if (!paths.length) return run.tally(T, 'alreadyClean');
     if (!R.bookingSettled(d.status)) return run.tally(T, 'heldStatus');
-    const end = R.tripEndYmd(d.dateStart, [d.dateEnd]);
-    if (!end) return run.tally(T, 'noDate');
-    if (!R.isDue(end, MONTH, run.nowMs)) return run.tally(T, 'notYet');
+    // AI 플래너 QR 결제도 예약 문서와 같은 규칙. 결제일 = 입금 확인 시각(booking-confirm.js 가 예약 createdAt 에 쓰는 값).
+    const paid = { productType: d.productType, createdAt: d.confirmedAt || d.createdAt };
+    const state = R.bookingRetentionState(R.tripEndYmd(d.dateStart, [d.dateEnd]), paid, run.nowMs);
+    if (state !== 'due') return run.tally(T, state);
     if (run.claim(T)) await scrubPaths(run, T, doc.ref, paths);
   });
 }
