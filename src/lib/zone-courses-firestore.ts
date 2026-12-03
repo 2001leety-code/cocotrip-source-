@@ -196,6 +196,8 @@ export async function publishDraft(blockId: string, uid: string): Promise<void> 
 
   const { _docId, ...payload } = draftData;
   void _docId;
+  // 2026-12-03: 게시 문서는 누구나 읽는다 — 이메일이 든 verified_by 는 역할 이름으로(열린 편집 화면이 옛 초안을 되살려도).
+  if (typeof payload.verified_by === 'string' && payload.verified_by.includes('@')) payload.verified_by = 'operator';
 
   await setDoc(doc(db, COL_BLOCKS, blockId), {
     ...payload,

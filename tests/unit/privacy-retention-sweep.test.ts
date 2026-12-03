@@ -416,17 +416,27 @@ describe('스위치 켬 = 지움', () => {
     expect(fake.col('inquiry_auto_ack_recipients').size).toBe(0);
   });
 
-  it('어드민 삭제 사본: 지운 날 + 30일 지난 것만 지운다(운영자 12/3), 날짜 없는 것은 세기만', async () => {
-    const audit = () => ({ admin_delete_audit: {
-      old: { planId: 'p1', deletedAt: ts('2026-10-01T10:00:00'), planSnapshot: { userEmail: 'buyer@example.test' } },
-      recent: { planId: 'p2', deletedAt: ts('2026-11-10T10:00:00') },
-      nodate: { planId: 'p3' },
-    } });
-    expect((await run(makeDb(audit()))).counts.admin_delete_audit).toEqual({ due: 1, notYet: 1, noDate: 1 });
+  it('어드민 삭제 사본: 지운 날 + 30일 지난 것만 지운다(운영자 12/3), 날짜 없는 것·신고 걸린 것은 남김', async () => {
+    const audit = () => ({
+      admin_delete_audit: {
+        old: { planId: 'p1', deletedAt: ts('2026-10-01T10:00:00'), planSnapshot: { userEmail: 'buyer@example.test' } },
+        held: { planId: 'p2', deletedAt: ts('2026-10-01T10:00:00') },
+        recent: { planId: 'p3', deletedAt: ts('2026-11-10T10:00:00') },
+        nodate: { planId: 'p4' },
+      },
+      plan_complaints: { pc: { planId: 'p2', status: 'open', createdAt: ts('2026-09-30T10:00:00') } },
+    });
+    expect((await run(makeDb(audit()))).counts.admin_delete_audit).toEqual({ due: 1, notYet: 1, noDate: 1, heldComplaint: 1 });
     const fake = makeDb(audit());
     const { counts } = await run(fake, ENV);
-    expect(counts.admin_delete_audit).toMatchObject({ due: 1, applied: 1 });
-    expect([...fake.col('admin_delete_audit').keys()]).toEqual(['recent', 'nodate']);
+    expect(counts.admin_delete_audit).toMatchObject({ due: 1, applied: 1, heldComplaint: 1 });
+    expect([...fake.col('admin_delete_audit').keys()]).toEqual(['held', 'recent', 'nodate']);
+    // 신고 목록을 못 읽으면 때가 된 사본은 다 남긴다
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const blind = makeDb(audit(), { failOn: 'plan_complaints' });
+    expect((await run(blind, ENV)).counts.admin_delete_audit).toEqual({ notYet: 1, noDate: 1, heldComplaintUnknown: 2 });
+    expect(blind.col('admin_delete_audit').size).toBe(4);
+    warn.mockRestore();
   });
 
   it('속도 제한 표는 전부 1일 뒤 지운다(처리방침 "속도 제한 기록 1~2일")', async () => {

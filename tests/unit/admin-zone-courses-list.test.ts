@@ -141,6 +141,28 @@ describe('fetchPublishedZoneCourses — 손님 화면 (별개 경로 유지)', (
   });
 });
 
+describe('publishDraft — 공개 문서에 이메일 verified_by 를 안 쓴다 (2026-12-03)', () => {
+  const publish = async (verified_by: unknown) => {
+    const { getDoc, setDoc } = await import('firebase/firestore');
+    vi.mocked(getDoc)
+      .mockResolvedValueOnce({ exists: () => true, data: () => ({ city: 'seoul', verified_by, version: 0 }) } as never)
+      .mockResolvedValueOnce({ exists: () => false, data: () => undefined } as never);
+    vi.mocked(setDoc).mockClear();
+    const { publishDraft } = await import('../../src/lib/zone-courses-firestore');
+    await publishDraft('B1', 'uid-1');
+    return (vi.mocked(setDoc).mock.calls[0][1] as Record<string, unknown>).verified_by;
+  };
+
+  it('열린 편집 화면이 옛 초안(이메일)을 게시해도 역할 이름으로 바꾼다', async () => {
+    expect(await publish('someone@example.test')).toBe('operator');
+  });
+
+  it('역할 이름·빈 값은 그대로', async () => {
+    expect(await publish('operator')).toBe('operator');
+    expect(await publish('')).toBe('');
+  });
+});
+
 describe('recencyMs — 정렬 기준 시각', () => {
   it('updatedAt → publishedAt → createdAt → seeded_at 순으로 찾는다', async () => {
     const { Timestamp } = await import('firebase/firestore');

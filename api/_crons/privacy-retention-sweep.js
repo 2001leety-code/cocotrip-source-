@@ -464,8 +464,11 @@ function wholeDocTargets(run, ctx) {
         ? null : 'heldPaymentSeen') }],
     // 어드민이 지운 일정의 복구용 사본(planSnapshot = 일정 전체) = 지운 날 + 30일(AdminPlans 화면 약속, 운영자 12/3).
     // ponytail: 손 삭제뿐인 작은 표라 날짜 칸만 매일 다 읽는다 — 커지면 deletedAt 범위 쿼리로(날짜 없는 문서는 그땐 못 셈).
-    ['admin_delete_audit', { query: run.db.collection('admin_delete_audit').select('deletedAt'),
-      orderField: FieldPath.documentId(), period: THIRTY_DAYS, baseOf: d => d.deletedAt }],
+    // 처리 안 끝난 신고가 걸린 일정은 남긴다 — 신고 문서엔 일정 내용이 없어 이 사본이 유일한 증거(비회원 일정과 같은 규칙).
+    ['admin_delete_audit', { query: run.db.collection('admin_delete_audit').select('deletedAt', 'planId'),
+      orderField: FieldPath.documentId(), period: THIRTY_DAYS, baseOf: d => d.deletedAt,
+      holdWhenDue: d => (!ctx.complainedPlanIds ? 'heldComplaintUnknown'
+        : ctx.complainedPlanIds.has(String(d.planId)) ? 'heldComplaint' : null) }],
     // 운영자 11/22: 손님 말(raw_text)·이메일이 든 분류기 기록 = 만든 날 + 1개월. ts 는 ISO 글자라 ISO 글자로 비교한다.
     target('intent_classifier_logs', 'ts', new Date(cutoffMs(run, MONTH)).toISOString(), MONTH, { baseOf: d => d.ts }),
     // 알림 본문에 예약 번호·이메일이 섞일 수 있는 오류 기록 = 1개월(읽는 곳은 길어야 주간 보고).

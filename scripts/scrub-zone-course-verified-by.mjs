@@ -19,13 +19,14 @@ import { pathToFileURL } from 'node:url';
 export const ROLE = 'operator';
 export const COLLECTIONS = Object.freeze(['zone_courses', 'zone_courses_drafts']);
 
-/** 'email' = 바꿀 대상, 'none' = 비었음, 'other' = 이미 역할 이름 등 */
-export const kindOf = (v) => (typeof v !== 'string' || !v.trim() ? 'none' : v.includes('@') ? 'email' : 'other');
+/** 'email' = 바꿀 대상, 'none' = 비었음, 'operator' = 역할 이름, 'other' = 그 밖 글자(실명 등 — 눈으로 볼 것) */
+export const kindOf = (v) => (typeof v !== 'string' || !v.trim() ? 'none' : v.includes('@') ? 'email'
+  : v.trim() === ROLE ? 'operator' : 'other');
 
-/** 한 컬렉션 셈 — { total, email, none, other } 와 바꿀 문서 ref 목록 */
+/** 한 컬렉션 셈 — { total, email, none, operator, other } 와 바꿀 문서 ref 목록 */
 export async function scan(db, name) {
-  const snap = await db.collection(name).select('verified_by', 'status').get();
-  const counts = { total: snap.size, email: 0, none: 0, other: 0 };
+  const snap = await db.collection(name).select('verified_by').get();
+  const counts = { total: snap.size, email: 0, none: 0, operator: 0, other: 0 };
   const targets = [];
   for (const doc of snap.docs) {
     const kind = kindOf((doc.data() || {}).verified_by);
@@ -53,6 +54,8 @@ async function main() {
   const { getFirestore } = await import('firebase-admin/firestore');
   bootstrap(initializeApp, getApps, cert);
   const db = getFirestore();
+  // 미리보기·개발용 env 로 돌려 "email 0" 을 운영으로 착각하지 않게 — 프로젝트 번호는 비밀값 아님.
+  console.log(`프로젝트: ${process.env.FIREBASE_PROJECT_ID}`);
 
   for (const name of COLLECTIONS) {
     const { counts, targets } = await scan(db, name);

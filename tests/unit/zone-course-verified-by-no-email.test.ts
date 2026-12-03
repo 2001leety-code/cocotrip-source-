@@ -25,7 +25,8 @@ describe('코스 verified_by 에 이메일 없음', () => {
     expect(kindOf('someone@example.test')).toBe('email');
     expect(kindOf('')).toBe('none');
     expect(kindOf(undefined)).toBe('none');
-    expect(kindOf(ROLE)).toBe('other');
+    expect(kindOf(ROLE)).toBe('operator');
+    expect(kindOf('Real Name')).toBe('other');
   });
 
   it('scan: 이메일 문서만 바꿀 대상, 셈에 값은 없음', async () => {
@@ -39,7 +40,7 @@ describe('코스 verified_by 에 이메일 없음', () => {
       docs: docs.map(({ id, ...data }) => ({ id, ref: { id }, data: () => data })),
     }) }) }) };
     const { counts, targets } = await scan(db, 'zone_courses');
-    expect(counts).toEqual({ total: 3, email: 1, none: 1, other: 1 });
+    expect(counts).toEqual({ total: 3, email: 1, none: 1, operator: 1, other: 0 });
     expect(targets.map((r: { id: string }) => r.id)).toEqual(['a']);
     expect(JSON.stringify(counts)).not.toContain('example.test');
   });
