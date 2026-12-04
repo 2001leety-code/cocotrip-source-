@@ -10,10 +10,23 @@
  *
  * NOTE: Google Wallet API 사전 승인 필요
  *       GOOGLE_WALLET_ISSUER_ID 미설정 시 null 반환 (graceful skip)
+ *
+ * 2026-11-21 켜기 준비 (운영자 체크리스트 = docs/GOOGLE-WALLET-OPERATOR-CHECKLIST-2026-11-21.md):
+ *   - 클래스 = JWT 안 genericClasses 로 Google 이 저장 시 만든다 (공식 문서
+ *     developers.google.com/wallet/generic/use-cases/jwt "class and object defined in the JWT are created").
+ *     따로 만드는 스크립트 없음.
+ *   - Generic(일반) 패스. Generic Private 는 건강·종교·정부 신분증 같은 민감 정보용이고 Google 별도 허가가
+ *     필요하다(payments.developers.google.com/terms/aup). 이름·예약 번호는 거기 들지 않는다 →
+ *     식이(할랄·알레르기)·여권·전화·메모는 카드에 절대 넣지 말 것.
+ *   - 카드 항목 = 이름·예약 번호·상품·인원·날짜·QR(예약 번호)·회사 왓츠앱(+추정가 정산 안내).
+ *     예약 번호 = 확인 메일에 찍히는 booking.bookingRef 그대로. 보통 결제는 CT-…, 장바구니·재처리 예약은
+ *     결제 주문 번호와 같은 값이다(메일에도 이미 그 번호가 나간다). 객체 ID 에는 주문 번호의 해시만.
+ *   - 배차는 수락한 렌터카 회사라 기사가 매번 다르다 → 기사 이름 없이 회사 연락처만.
  */
 
 import crypto from 'crypto';
 import { Buffer } from 'buffer';
+import { COCOTRIP_WHATSAPP_URL } from '../src/lib/charterFirst.js';
 
 function base64url(input) {
   return Buffer.from(input).toString('base64')
@@ -76,15 +89,16 @@ const RECONCILIATION_BODY = {
 };
 
 function buildWalletPassPayload(issuerId, classId, booking) {
-  const objectId = `${issuerId}.cocotrip-${(booking.transactionId || Date.now()).toString().replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+  // 객체 ID = 결제 주문 번호(= bookings 문서 ID)의 해시. 예약마다 다르고, 다시 처리해도 같은 패스.
+  // 예약 번호(CT-날짜-3자리)는 하루 900개뿐이라 겹칠 수 있어 ID 로 못 쓴다. 해시라 링크에 주문 번호가 안 보인다.
+  const objectId = `${issuerId}.cocotrip-${crypto.createHash('sha256').update(String(booking.transactionId)).digest('hex').slice(0, 32)}`;
 
   const baseTextModules = [
     { id: 'guest',   header: 'Guest',        body: booking.customerName  || '-' },
-    { id: 'ref',     header: 'Booking Ref',  body: booking.bookingRef    || '-' },
+    { id: 'ref',     header: 'Booking Ref',  body: booking.bookingRef },
     { id: 'service', header: 'Service',       body: booking.product       || '-' },
     { id: 'pax',     header: 'Party Size',   body: `${booking.paxCount || 1} person(s)` },
-    { id: 'driver',  header: 'Driver',        body: 'Taeo' },
-    { id: 'contact', header: 'WhatsApp',      body: '+82-10-8714-0611' },
+    { id: 'contact', header: 'CocoTripKR WhatsApp', body: '+82-10-8714-0611' },
   ];
 
   // 추정가 정산 안내 모듈 (charter_custom_estimate 표식이 있을 때만 주입)
@@ -96,15 +110,18 @@ function buildWalletPassPayload(issuerId, classId, booking) {
     });
   }
 
+  const fullClassId = `${issuerId}.${classId}`;
   return {
+    genericClasses: [{ id: fullClassId }],
     genericObjects: [{
       id:          objectId,
-      classId:     `${issuerId}.${classId}`,
+      classId:     fullClassId,
       genericType: 'GENERIC_TYPE_UNSPECIFIED',
       hexBackgroundColor: '#1a1a2e',
 
+      // 이미지 = public/ 에 실제 있는 파일 (전: favicon.ico·og-image.jpg = 운영 404). 로고는 PNG 권장(Wallet FAQ).
       logo: {
-        sourceUri: { uri: 'https://cocotripkr.com/favicon.ico' },
+        sourceUri: { uri: 'https://cocotripkr.com/icons/icon-512.png' },
         contentDescription: { defaultValue: { language: 'en-US', value: 'CocoTripKR Logo' } },
       },
 
@@ -114,12 +131,12 @@ function buildWalletPassPayload(issuerId, classId, booking) {
 
       barcode: {
         type:  'QR_CODE',
-        value: booking.transactionId || booking.bookingRef || 'COCOTRIP',
-        alternateText: booking.bookingRef || '',
+        value: booking.bookingRef,
+        alternateText: booking.bookingRef,
       },
 
       heroImage: {
-        sourceUri: { uri: 'https://cocotripkr.com/og-image.jpg' },
+        sourceUri: { uri: 'https://cocotripkr.com/og-image.png' },
         contentDescription: { defaultValue: { language: 'en-US', value: 'Korea Private Tour' } },
       },
 
@@ -133,16 +150,14 @@ function buildWalletPassPayload(issuerId, classId, booking) {
             id:          'website',
           },
           {
-            uri:         'https://wa.me/821087140611',
-            description: 'Contact Driver via WhatsApp',
+            uri:         COCOTRIP_WHATSAPP_URL,
+            description: 'CocoTripKR WhatsApp',
             id:          'whatsapp',
           },
         ],
       },
-
-      notifications: {
-        upcomingNotification: { enableNotification: true },
-      },
+      // ponytail: 전날 알림(upcomingNotification)은 validTimeInterval 이 있어야 울린다(GenericObject 문서).
+      // tourDate 를 KST 시각으로 바꾸는 코드가 없어 뺐다 — 필요하면 validTimeInterval.start 와 같이 넣을 것.
     }],
   };
 }
@@ -155,7 +170,10 @@ function buildWalletPassPayload(issuerId, classId, booking) {
 export async function createWalletPass(booking) {
   const issuerId  = process.env.GOOGLE_WALLET_ISSUER_ID;
   const classId   = process.env.GOOGLE_WALLET_CLASS_ID;
+  // 서비스 계정 = 예약 시트(api/_google-sheets.js)와 같은 값·같은 순서: 이메일 + GOOGLE_PRIVATE_KEY(PEM),
+  // 없으면 GOOGLE_SERVICE_ACCOUNT_KEY(base64 JSON). 운영에서 시트가 쓰이는 짝이라 이메일·키가 맞는다.
   const email     = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
+  const pemKey    = (process.env.GOOGLE_PRIVATE_KEY || '').replace(/\\n/g, '\n');
   const keyBase64 = process.env.GOOGLE_SERVICE_ACCOUNT_KEY;
 
   if (!issuerId || !classId) {
@@ -163,14 +181,18 @@ export async function createWalletPass(booking) {
     return null;
   }
 
-  if (!email || !keyBase64) {
+  if (!email || !(pemKey || keyBase64)) {
     console.log('[create-wallet-pass] 서비스 계정 미설정 — 건너뜀');
     return null;
   }
 
+  if (!booking?.bookingRef || !booking.transactionId) {
+    console.log('[create-wallet-pass] 예약 번호 없음 — 건너뜀');
+    return null;
+  }
+
   try {
-    const keyJson    = JSON.parse(Buffer.from(keyBase64, 'base64').toString('utf8'));
-    const privateKey = keyJson.private_key;
+    const privateKey = pemKey || JSON.parse(Buffer.from(keyBase64, 'base64').toString('utf8')).private_key;
 
     const header  = { alg: 'RS256', typ: 'JWT' };
     const payload = {
@@ -188,7 +210,8 @@ export async function createWalletPass(booking) {
     console.log('[create-wallet-pass] Wallet 링크 생성 완료');
     return url;
   } catch (err) {
-    console.error('[create-wallet-pass] 오류:', err.message);
+    // err.message 는 찍지 않는다 — JSON.parse 오류 글에 키 글자가 섞여 나올 수 있다.
+    console.error('[create-wallet-pass] 서명 실패 — 서비스 계정 키 형식 확인:', err?.name || 'Error');
     return null;
   }
 }
