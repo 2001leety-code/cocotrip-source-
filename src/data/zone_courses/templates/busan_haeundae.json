@@ -17,7 +17,7 @@
   "passport_required": false,
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "notes": "부산 해운대 zone — 비치 + 마린시티 + SEA LIFE 아쿠아리움. Mock transit / lat/lng 검증 필요 — 운영자 재빌드 권장.",
   "stops": [
     {

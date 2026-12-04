@@ -17,7 +17,7 @@
   "passport_required": false,
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "notes": "제주 서부 zone — 비양도 view 비치 + 한림공원. 에메랄드 바다 명소. Mock transit / lat/lng 검증 필요 — 운영자 재빌드 권장.",
   "stops": [
     {

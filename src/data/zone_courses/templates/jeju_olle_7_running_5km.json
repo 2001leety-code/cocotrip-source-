@@ -17,7 +17,7 @@
   "passport_required": false,
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "notes": "제주 올레 7코스 5.5km 트레일 러닝 (asphalt + dirt mixed). 외돌개 출발 → 해안 절경 → 법환포구. 초보 러너 친화. 아침/저녁 권장 (한낮 햇볕). Mock transit / lat/lng 검증 필요 — 운영자 재빌드 권장.",
   "running_meta": {
     "total_km": 5.5,

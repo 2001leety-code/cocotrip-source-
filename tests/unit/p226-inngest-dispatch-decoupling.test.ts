@@ -110,7 +110,7 @@ describe('P226 Inngest dispatch streaming decoupling 회귀 차단', () => {
       streamingResponseSent: false,
       streamingPlanId: 'test-plan-id-123',
       itinerary: {},
-      apiKey: 'test',
+      apiKey: 'SENTINEL-KEY-P226',
     });
 
     expect(sendSpy).toHaveBeenCalledTimes(1);
@@ -121,10 +121,13 @@ describe('P226 Inngest dispatch streaming decoupling 회귀 차단', () => {
         itinerary: {},
         ctx: expect.objectContaining({
           streamingPlanId: 'test-plan-id-123',
-          apiKey: 'test',
         }),
       }),
     });
+    // 2026-12-03: LLM 키는 Inngest(외부 저장) 이벤트에 실리면 안 된다 — worker 는 env 키를 쓴다.
+    const sent = sendSpy.mock.calls[0][0] as { data: { ctx: Record<string, unknown> } };
+    expect(sent.data.ctx).not.toHaveProperty('apiKey');
+    expect(JSON.stringify(sent)).not.toContain('SENTINEL-KEY-P226');
     expect(result).toBe(false);
     expect(throttledAlertMock).toHaveBeenCalledTimes(1);
     expect(throttledAlertMock).toHaveBeenCalledWith(expect.objectContaining({

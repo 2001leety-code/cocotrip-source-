@@ -295,7 +295,7 @@
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
   "verified_at": "2026-05-21",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "last_review_date": "2026-05-21",
   "notes": "placeholder — 운영자 prod 재빌드 후 좌표/transit 정확화 필요. 식당 슬롯(order 2/4/6)은 verified_cafe/lunch/dinner placeholder — 운영자가 _food_index.json 강릉 항목 추가 후 매칭. 강릉 초당두부 / 물회 DB 수집 권장."
 }

@@ -314,7 +314,7 @@ async function buildBlock(template) {
     requires_advance_booking: template.requires_advance_booking ?? false,
     source: template.source || 'cocotrip_curated',
     verified_at: today,
-    verified_by: template.verified_by || '',
+    verified_by: template.verified_by || 'operator', // 공개 문서 — 이메일 말고 역할 이름(2026-12-03)
     last_review_date: today,
   };
 

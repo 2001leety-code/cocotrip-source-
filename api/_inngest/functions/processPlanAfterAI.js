@@ -90,7 +90,7 @@ export async function failFastOnPlanCode(fn) {
  *     itinerary,                    // Gemini + dbMatcher + 검증 완료 결과
  *     ctx: {
  *       // RouteAgent input
- *       apiKey, body, hotel_address, arrival_airport, departure_airport, pax,
+ *       body, hotel_address, arrival_airport, departure_airport, pax,   (apiKey 없음 — 2026-12-03, LLM 키는 env)
  *       recommendedZone, recommendedZoneAddress, hotelAddressFromBody,
  *       hotelByCity,
  *       // recommended_restaurants input
@@ -289,7 +289,6 @@ export const processPlanAfterAI = inngest.createFunction(
     // → 명시적 return 으로 mutation 결과 전파.
     const itinAfterRoute = await step.run('routeEnrich', () => failFastOnPlanCode(async () => {
       await runRouteEnrichment(itinerary, {
-        apiKey: ctx.apiKey,
         body: ctx.body,
         language: ctx.language,
         hotel_address: ctx.hotel_address,
@@ -439,7 +438,6 @@ export const processPlanAfterAI = inngest.createFunction(
       adminDb,
       planId,
       language: ctx.language,
-      apiKey: ctx.apiKey,
       itinerary: itinAfterBackfill,
       isAdminBypass: !!ctx.isAdminBypass,
       identifierForBucketing: ctx.identifierForBucketing,

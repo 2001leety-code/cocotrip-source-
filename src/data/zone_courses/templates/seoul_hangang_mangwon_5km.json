@@ -17,7 +17,7 @@
   "passport_required": false,
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "notes": "Running PoC — 한강 망원지구 ↔ 한강대교 turn-back 5km loop. 초보자 추천. 아침/저녁 권장 (점심 햇볕 피해). ODsay/Naver API key 없을 시 mock transit 으로 빌드되며 prod 재실행 필요.",
   "running_meta": {
     "total_km": 5.2,

@@ -289,7 +289,7 @@
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
   "verified_at": "2026-05-21",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "last_review_date": "2026-05-21",
   "notes": "placeholder — 운영자 prod 재빌드 후 좌표/transit 정확화 필요. 케이블카 성수기 사전 예약 권장 (현장 대기 2시간+). 식당 슬롯(order 3/6)은 verified_lunch/dinner placeholder — 속초 아바이순대 / 닭강정 DB 수집 권장."
 }

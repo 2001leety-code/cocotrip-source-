@@ -283,7 +283,7 @@
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
   "verified_at": "2026-05-22",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "last_review_date": "2026-05-22",
   "notes": "placeholder — 운영자 prod 재빌드 후 좌표/transit 정확화 필요. 한복 착용 시 경기전 무료. 주말 인파 많음 — 평일 오전 방문 권장. 전주비빔밥 DB 수집 권장 (CLAUDE.md F 약점)."
 }
