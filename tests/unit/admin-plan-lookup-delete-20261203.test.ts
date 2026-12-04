@@ -80,6 +80,21 @@ describe('admin-plan-lookup delete', () => {
     expect(db.__get(audits[0])).toMatchObject({ planId: 'p1', planSnapshot: { planId: 'p1', uid: 'u1' } });
   });
 
+  // 2026-12-04: 손님 삭제 요구(개인정보 보호법 제36조, 처리방침 제3조) — 일정 사본 없이 지운 기록만 남긴다.
+  it('keepCopy:false: 사본(planSnapshot) 없이 지운 기록만 남기고 지운다', async () => {
+    const r = await call({ planId: 'p1', action: 'delete', confirm: true, keepCopy: false });
+    expect(r.status).toBe(200);
+    expect(r.json.data).toMatchObject({ planId: 'p1', deleted: true, backedUpTo: null });
+    expect(db.__get('plans/p1')).toBeUndefined();
+    expect(db.__get('users/u1/plans/p1')).toBeUndefined();
+    const audits = auditDocs();
+    expect(audits).toHaveLength(1);
+    const audit = db.__get(audits[0]);
+    expect(audit).toMatchObject({ planId: 'p1', reason: 'subject_request' });
+    expect(audit).not.toHaveProperty('planSnapshot');
+    expect(audit.deletedAt).toBeDefined(); // 정리 작업이 30일 뒤 이 기록도 지운다
+  });
+
   it('손님 플랜(uid 없음): 플랜만 지우고 users 쪽은 건드리지 않는다', async () => {
     const r = await call({ planId: 'g1', action: 'delete', confirm: true });
     expect(r.status).toBe(200);

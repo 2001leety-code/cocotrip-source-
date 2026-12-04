@@ -140,12 +140,17 @@ export default async function handler(req, res) {
       const planData = docSnap.data();
       // 복구용 backup 저장 — 지운 날 + 30일에 api/_crons/privacy-retention-sweep.js(admin_delete_audit 대상)가
       //   지운다(운영자 12/3, 화면 "30일 backup" 약속).
+      // 2026-12-04: 손님이 삭제를 요구해 지울 때(어드민 화면 칸 → keepCopy:false)는 일정 사본을 남기지 않는다 —
+      //   개인정보 보호법 제36조(요구받으면 지체 없이 파기)·처리방침 제3조 "삭제 요구로 지우는 일정은 복구용 사본 없음".
+      //   지운 기록(일정 번호·시각·누가)만 남고, 이것도 같은 정리 작업이 30일 뒤 지운다(처리 중인 신고가 걸린 일정이면 그 처리 끝까지 —
+      //   내용 없는 기록이라 해는 없다).
+      const keepCopy = body.keepCopy !== false;
       await db.collection('admin_delete_audit').add({
         planId,
         deletedAt: FieldValue.serverTimestamp(),
         deletedBy: tokenAuth.email || 'admin',
         // plan 전체 snapshot — itinerary 포함 (복구 가능)
-        planSnapshot: planData,
+        ...(keepCopy ? { planSnapshot: planData } : { reason: 'subject_request' }),
       });
       // 2026-12-03: 회원 '내 일정' 목록 줄(plan-persistence-guard.js 가 문서 id 로 씀)을 먼저 지운다 —
       //   recursiveDelete 가 중간에 실패하면 플랜 문서는 지워진 채 reject 되고, 그 뒤엔 404 라 다시 못 지운다.
@@ -160,7 +165,7 @@ export default async function handler(req, res) {
       // ref.delete() 는 하위 컬렉션(plans/{id}/translations — 번역 캐시)을 남긴다.
       await db.recursiveDelete(ref);
       console.log('[admin-plan-lookup] deleted plan:', planId, 'by:', tokenAuth.email);
-      return json(req, res, 200, _ok({ planId, deleted: true, backedUpTo: 'admin_delete_audit' }));
+      return json(req, res, 200, _ok({ planId, deleted: true, backedUpTo: keepCopy ? 'admin_delete_audit' : null }));
     }
 
     // action 'addCredits' (기존)

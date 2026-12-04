@@ -54,11 +54,12 @@ const cellsPerRow = (article: number) =>
   [...document.querySelectorAll(`#article-${article} tbody tr`)].map((tr) => tr.querySelectorAll('td').length);
 
 describe('privacy policy page', () => {
-  // 22 retention rows: the 2026-11-22 decisions added free AI itinerary applications, unpaid cart orders and two rows
-  // for records on the 'Company' servers (errors and change requests; request limits and auto-reply checks).
-  it.each(LANGS)('%s: retention table 22 × 2, overseas transfer table 10 × 6', (lang) => {
+  // 23 retention rows: the 2026-11-22 decisions added free AI itinerary applications, unpaid cart orders and two rows
+  // for records on the 'Company' servers (errors and change requests; request limits and auto-reply checks);
+  // 2026-12-04 added recovery copies of AI itineraries the 'Company' deleted.
+  it.each(LANGS)('%s: retention table 23 × 2, overseas transfer table 10 × 6', (lang) => {
     show(lang);
-    expect(cellsPerRow(3)).toEqual(Array(22).fill(2));
+    expect(cellsPerRow(3)).toEqual(Array(23).fill(2));
     expect(cellsPerRow(6)).toEqual(Array(10).fill(6));
     expect(document.querySelectorAll('#article-6 thead th[scope="col"]')).toHaveLength(6);
     // A table wider than the screen scrolls inside its own box; the box takes keyboard focus and is named by its article.
@@ -78,7 +79,7 @@ describe('privacy policy page', () => {
   it('on a phone every table row becomes a card labelled by the column names', () => {
     show('ko', true);
     expect(document.querySelector('table')).toBeNull();
-    expect(document.querySelectorAll('#article-3 dl')).toHaveLength(22);
+    expect(document.querySelectorAll('#article-3 dl')).toHaveLength(23);
     const cards = document.querySelectorAll('#article-6 dl');
     expect(cards).toHaveLength(10);
     expect([...cards[0].querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
@@ -114,7 +115,45 @@ describe('privacy policy page', () => {
     expect(document.getElementById('article-12')!.textContent).toContain(formatPolicyDate(PRIVACY_EFFECTIVE_DATE, lang));
   });
 
-  // 2026-12-10 revision: paid AI planner bookings keep trip preparation details 180 days after payment (PR #1533).
+  // Same revision, operator 2026-12-04: recovery copies of AI itineraries the 'Company' deleted are kept 30 days after
+  // deletion, and while a complaint about the itinerary is still being handled (PR #1538, admin_delete_audit). An itinerary
+  // deleted at the data subject's request keeps no copy (AdminPlans "손님이 삭제를 요구함" → keepCopy:false).
+  const DELETED_COPY: Record<PolicyLang, { row: string; period: string; held: string; noCopy: string }> = {
+    en: {
+      row: "Recovery copies of AI itineraries deleted by the 'Company'", period: '30 days after deletion',
+      held: 'copies of itineraries with a complaint still being handled: until it is handled',
+      noCopy: 'No recovery copy is kept of an itinerary deleted because its retention period ended or because you asked for its deletion (Article 8)',
+    },
+    ko: {
+      row: "'회사'가 지운 AI 여행 일정의 복구용 사본", period: '지운 날부터 30일',
+      held: '처리 중인 불만 신고가 있는 일정의 사본은 처리를 마칠 때까지',
+      noCopy: '정보주체가 삭제를 요구해(제8조) 지우는 일정은 복구용 사본을 남기지 않습니다',
+    },
+    ja: {
+      row: '当社が削除したAI旅行プランの復元用のコピー', period: '削除した日から30日',
+      held: '対応中の苦情があるプランのコピーは、対応を終えるまで',
+      noCopy: '削除の請求（第8条）により削除するプランは、復元用のコピーを残しません',
+    },
+    zh: {
+      row: '本公司删除的AI行程的恢复用副本', period: '删除之日起30日',
+      held: '有尚在处理中的投诉的行程的副本，保留至处理完毕为止',
+      noCopy: '您要求删除（第八条）而删除的行程，不保留恢复用副本',
+    },
+  };
+  it.each(LANGS)('%s: one retention row keeps deleted-itinerary copies 30 days (none on a deletion request); notice and history name it', (lang) => {
+    show(lang);
+    const t = DELETED_COPY[lang];
+    const rows = [...document.querySelectorAll('#article-3 tbody tr')].map((tr) => tr.textContent || '');
+    const copy = rows.filter((row) => row.includes(t.row));
+    expect(copy).toHaveLength(1);
+    for (const part of [t.period, t.held, t.noCopy]) expect(copy[0]).toContain(part);
+    const note = document.querySelector('[role="note"]')!.textContent!;
+    expect(note).toContain(t.row);
+    expect(note).toContain(t.period);
+    expect(document.getElementById('article-12')!.textContent!.toLowerCase()).toContain(t.row.toLowerCase());
+  });
+
+  // 2026-12-14 revision (was 2026-12-10): paid AI planner bookings keep trip preparation details 180 days after payment (PR #1533).
   it.each(LANGS)('%s: the trip preparation row, the notice and the history all carry the 180-day planner rule', (lang) => {
     vi.setSystemTime(EFFECTIVE - 1000);
     show(lang);

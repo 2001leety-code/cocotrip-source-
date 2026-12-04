@@ -5,11 +5,14 @@
  *    goes live, set it to the production release date + 7 days (operator decision 2026-11-20). Until that
  *    day the page shows an upcoming-change notice; every older version in PREVIOUS_VERSIONS stays readable on the page.
  *    Next change: freeze the current Privacy.tsx CONTENT into its own file (like privacy20261130.ts) and put it first below,
- *    and write the date that is in PRIVACY_EFFECTIVE_DATE now ('2026-12-10') as the old first entry's nextEffective.
+ *    and write the date that is in PRIVACY_EFFECTIVE_DATE now ('2026-12-14') as the old first entry's nextEffective.
+ *    2026-12-04: the 30-day admin delete copy row joined the pending revision, so the date moved 2026-12-10 → 2026-12-14
+ *    (that row's release date + 7 days or later; release must be on or before 2026-12-07 in Korea, else move it again).
+ *    The 11/30 version simply applies four days longer.
  */
 import { PRIVACY_20261130 } from './privacy20261130';
 
-export const PRIVACY_EFFECTIVE_DATE = '2026-12-10';
+export const PRIVACY_EFFECTIVE_DATE = '2026-12-14';
 
 const LOCALES = { en: 'en-US', ko: 'ko-KR', ja: 'ja-JP', zh: 'zh-CN' } as const;
 export type PolicyLang = keyof typeof LOCALES;
