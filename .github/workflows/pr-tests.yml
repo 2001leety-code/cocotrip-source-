@@ -34,7 +34,8 @@ jobs:
     # Skip draft PRs — devs flip to "Ready for review" when validation matters.
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 2026-12-03: suite takes 6-10 min (#1534 9m46s, #1535 first run cancelled at 10m) — 15 leaves headroom.
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
