@@ -153,6 +153,22 @@ describe('privacy policy page', () => {
     expect(document.getElementById('article-12')!.textContent!.toLowerCase()).toContain(t.row.toLowerCase());
   });
 
+  // Same revision, operator 2026-12-04: Article 4 says the whole database is backed up daily, each backup is kept 7 days
+  // (Firestore backup schedule, retention 604800s) and a restored backup does not bring deleted information back.
+  const BACKUP: Record<PolicyLang, { item: string; again: string; note: string }> = {
+    en: { item: 'keeps each backup for 7 days', again: 'because you asked for its deletion (Article 8) is deleted again', note: 'daily database backups for failure recovery are kept for 7 days' },
+    ko: { item: '백업마다 7일 동안 보관합니다', again: '이미 지운 정보는 다시 지웁니다', note: '장애 복구용 데이터베이스 백업은 매일 만들어 7일 동안 보관합니다' },
+    ja: { item: '各バックアップを7日間保管します', again: 'すでに削除した情報を再び削除します', note: '障害復旧用のデータベースのバックアップは毎日作成し、7日間保管します' },
+    zh: { item: '每份备份保存7日', again: '将再次删除因保存期限届满或您要求删除（第八条）而已删除的信息', note: '用于故障恢复的数据库备份每日生成，保存7日' },
+  };
+  it.each(LANGS)('%s: article 4 states the 7-day database backup and re-deletion after a restore; the notice names it', (lang) => {
+    show(lang);
+    const article4 = document.getElementById('article-4')!.textContent!;
+    expect(article4).toContain(BACKUP[lang].item);
+    expect(article4).toContain(BACKUP[lang].again);
+    expect(document.querySelector('[role="note"]')!.textContent).toContain(BACKUP[lang].note);
+  });
+
   // 2026-12-14 revision (was 2026-12-10): paid AI planner bookings keep trip preparation details 180 days after payment (PR #1533).
   it.each(LANGS)('%s: the trip preparation row, the notice and the history all carry the 180-day planner rule', (lang) => {
     vi.setSystemTime(EFFECTIVE - 1000);

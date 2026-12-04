@@ -53,7 +53,17 @@ const DATE: Record<PolicyLang, string> = {
 //    (2026-12-03 "추천대로해", 2026-12-04 "30일 줄은 넣어"). 자동 삭제 코드 = PR #1538 privacy-retention-sweep.js admin_delete_audit.
 //    "삭제 요구(제8조)로 지우는 일정은 사본 없음" = 어드민 화면 AdminPlans 의 "손님이 삭제를 요구함" 칸(keepCopy:false →
 //    api/admin-plan-lookup.js 가 planSnapshot 을 안 씀). 그 칸을 없애거나 다른 삭제 길을 만들면 이 줄부터 고친다.
-//    이 줄을 더하며 시행일을 2026-12-10 → 2026-12-14 로 미뤘다(제12조 "시행 7일 전부터 알림" — 이 줄을 올리는 배포일 + 7일 이상).
+// 🔴 제4조 "백업" 줄(데이터베이스 전체 매일 백업, 백업마다 7일) = 운영자 확정(2026-12-04 "넣어"). 사실의 근거 = Firestore 백업 일정
+//    projects/planning-with-ai-a0801/databases/(default)/backupSchedules(daily, retention 604800s, 2026-12-03 만듦). 일정·보관 기간을
+//    바꾸면 이 줄부터 고친다. 백업을 되살리면(장애 복구) "다시 지운다" 약속 = ① 보관 정리 작업
+//    (api/_crons/privacy-retention-sweep.js)을 지우기 모드로 다시 돌림 — 되살아난 문서는 날짜 칸이 그대로라 다시 잡힌다.
+//    하루 200건 상한(DAILY_WRITE_CAP)이라 due 가 0 이 될 때까지 매일 결과를 본다.
+//    ② 삭제 요구로 지운 것(일정·회원 탈퇴) = 백업 시각 뒤에 처리한 삭제 요구 메일(문의함, 종료 + 30일 > 백업 7일)대로 다시 지움.
+//    🔴 admin_delete_audit 의 'subject_request' 기록은 되살린 데이터베이스에는 없다(백업 시각 뒤에 쓴 기록이라 같이 사라진다).
+//    되살리기 전 데이터베이스가 아직 읽히면, 되살리기 전에 거기서 백업 시각 뒤의 admin_delete_audit(planId)를 먼저 뽑아 둔다.
+//    ③ 회원이 화면에서 스스로 지운 것(저장한 일정·후기 등)과 기록 없이 손으로 지운 것은 다시 찾을 기록이 없다 —
+//    그래서 제4조 글은 "보관 기간이 끝났거나 삭제를 요구해 지운 정보"만 약속한다. 이 범위를 넓히려면 삭제 기록부터 만든다.
+//    제3조 복구용 사본 줄과 제4조 백업 줄을 더하며 시행일을 2026-12-10 → 2026-12-14 로 미뤘다(제12조 "시행 7일 전부터 알림" — 이 줄들을 올리는 배포일 + 7일 이상).
 // 🔴 구글 지갑(api/_create-wallet-pass.js)은 운영에서 아직 꺼져 있다(설정 2개 없음) — 켜는 것을 전제로 썼다(운영자 2026-11-21 "켜기").
 //    구글이 받은 정보를 자기 서비스에도 쓰므로 위탁(제5조)이 아니라 제공(제7조)·국외 이전(제6조)으로 썼다(검토 3회차).
 //    켜기 전에 메일의 지갑 버튼 옆에 "누르면 이 정보가 구글(미국)로 감 — 제6조" 안내(4개 언어)가 먼저 나가야 한다.
@@ -66,7 +76,7 @@ const DATE: Record<PolicyLang, string> = {
 const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; articles: PolicyArticle[] }> = {
   en: {
     pageTitle: 'Privacy Policy',
-    changeSummary: "Article 3: trip preparation details in bookings of paid AI itineraries are kept for 180 days after payment (if the booking records a trip date, until that or 1 month after the trip ends, whichever is later). Recovery copies of AI itineraries deleted by the 'Company' are kept for 30 days after deletion.",
+    changeSummary: "Article 3: trip preparation details in bookings of paid AI itineraries are kept for 180 days after payment (if the booking records a trip date, until that or 1 month after the trip ends, whichever is later). Recovery copies of AI itineraries deleted by the 'Company' are kept for 30 days after deletion. Article 4: daily database backups for failure recovery are kept for 7 days.",
     articles: [
       {
         title: 'Article 1 (Collected Personal Information)',
@@ -110,7 +120,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['Member account and saved itineraries', 'Until you delete your account'],
             ['AI itineraries created without an account and not paid for', '1 month after the trip ends (itineraries with a complaint still being handled: until it is handled)'],
             ['AI itineraries created without an account and paid for (PayPal payment or PayPal QR payment)', 'Until 180 days after creation or 1 month after the trip ends, whichever is later (used as evidence of what was provided if a payment dispute arises; the PayPal dispute period). Itineraries with a complaint still being handled: until it is handled'],
-            ["Recovery copies of AI itineraries deleted by the 'Company' (kept so an itinerary deleted by mistake can be restored)", '30 days after deletion (copies of itineraries with a complaint still being handled: until it is handled). No recovery copy is kept of an itinerary deleted because its retention period ended or because you asked for its deletion (Article 8)'],
+            ["Recovery copies of AI itineraries deleted by the 'Company' (kept so an itinerary deleted by mistake can be restored)", '30 days after deletion (copies of itineraries with a complaint still being handled: until it is handled). No recovery copy is kept of an itinerary deleted because its retention period ended or because you asked for its deletion (Article 8). Database backups are described in Article 4'],
             ['Free AI itinerary applications (email address, flight and hotel booking numbers, travel dates, receipt files)', '1 month after the application is approved or rejected (applications not yet handled: until they are handled)'],
             ['Requests reporting a PayPal QR payment that was not confirmed as received (email address, phone number and booking details)', '1 month after the request'],
             ['Cart orders that were not paid for (booking details entered at checkout)', '1 month after the order was created (orders whose payment is still being checked: until the check is finished)'],
@@ -137,6 +147,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'Procedure: Personal information whose period in the Article 3 table has ended is selected and deleted without delay.',
           'Retention required by law: Information that the law requires to be kept in the Article 3 table (contract and payment records, records of complaints and disputes, records of labeling and advertising, tax books) is stored separately from other personal information only for the period in that table and then destroyed.',
           "Method: Electronic files are deleted so that they cannot be restored. The 'Company' does not keep personal information on paper.",
+          "Backups: To recover from system failures, the 'Company' backs up its whole database every day and keeps each backup for 7 days. Information deleted under this Policy may stay in a backup until that backup is deleted (at most 7 days). Backups are used only to recover from failures; if a backup has to be restored, information that was already deleted because its retention period ended or because you asked for its deletion (Article 8) is deleted again.",
         ],
       },
       {
@@ -253,7 +264,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: 'Article 12 (Changes to This Privacy Policy)',
         body: `This Privacy Policy applies from ${DATE.en}. If it changes, the change will be announced on this page from 7 days before it takes effect, and the previous version will remain available on this page.`,
         list: [
-          `${DATE.en}: Article 3 — added the retention periods for trip preparation details in bookings of paid AI itineraries and for recovery copies of AI itineraries deleted by the 'Company'.`,
+          `${DATE.en}: Article 3 — added the retention periods for trip preparation details in bookings of paid AI itineraries and for recovery copies of AI itineraries deleted by the 'Company'; Article 4 — added how long database backups are kept.`,
           `${formatPolicyDate('2026-11-30', 'en')}: Added the articles on destruction, entrustment, overseas transfer, provision to third parties, data subject rights, safety measures, cookies and changes to this policy, and completed the collected items, purposes and retention periods. The Protection Officer article moved from Article 4 to Article 11.`,
           "Previous version: Open 'View the previous Privacy Policy' at the bottom of this page.",
         ],
@@ -262,7 +273,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ko: {
     pageTitle: '개인정보처리방침',
-    changeSummary: "제3조: 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보는 결제한 날부터 180일 동안 보관합니다(예약에 여행 날짜가 적혀 있으면 여행이 끝난 날부터 1개월과 견주어 늦은 날까지). '회사'가 지운 AI 여행 일정의 복구용 사본은 지운 날부터 30일 동안 보관합니다.",
+    changeSummary: "제3조: 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보는 결제한 날부터 180일 동안 보관합니다(예약에 여행 날짜가 적혀 있으면 여행이 끝난 날부터 1개월과 견주어 늦은 날까지). '회사'가 지운 AI 여행 일정의 복구용 사본은 지운 날부터 30일 동안 보관합니다. 제4조: 장애 복구용 데이터베이스 백업은 매일 만들어 7일 동안 보관합니다.",
     articles: [
       {
         title: '제1조 (수집하는 개인정보 항목)',
@@ -306,7 +317,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['회원 계정과 저장한 여행 일정', '회원 탈퇴 시까지'],
             ['회원이 아닌 분이 만든 AI 여행 일정 중 돈을 내지 않은 일정', '여행이 끝난 날부터 1개월 (처리 중인 불만 신고가 있는 일정은 처리를 마칠 때까지)'],
             ['회원이 아닌 분이 돈을 내고 받은 AI 여행 일정(PayPal 결제·PayPal QR 결제)', '만든 날부터 180일과 여행이 끝난 날부터 1개월 중 늦은 날까지 (결제 분쟁이 생기면 제공한 내용의 증거로 씀 — PayPal 분쟁 신청 기간). 처리 중인 불만 신고가 있는 일정은 처리를 마칠 때까지'],
-            ["'회사'가 지운 AI 여행 일정의 복구용 사본(잘못 지운 일정을 되살리기 위해 보관)", '지운 날부터 30일 (처리 중인 불만 신고가 있는 일정의 사본은 처리를 마칠 때까지). 보관 기간이 끝났거나 정보주체가 삭제를 요구해(제8조) 지우는 일정은 복구용 사본을 남기지 않습니다'],
+            ["'회사'가 지운 AI 여행 일정의 복구용 사본(잘못 지운 일정을 되살리기 위해 보관)", '지운 날부터 30일 (처리 중인 불만 신고가 있는 일정의 사본은 처리를 마칠 때까지). 보관 기간이 끝났거나 정보주체가 삭제를 요구해(제8조) 지우는 일정은 복구용 사본을 남기지 않습니다(데이터베이스 백업은 제4조)'],
             ['무료 AI 일정 신청(이메일, 항공·호텔 예약 번호, 여행 날짜, 영수증 파일)', '승인·거절한 날부터 1개월 (처리 전인 신청은 처리를 마칠 때까지)'],
             ['PayPal QR로 결제했다고 알린 신청 중 입금이 확인되지 않은 것(이메일·전화번호·예약 내용)', '신청한 날부터 1개월'],
             ['결제하지 않은 장바구니 주문(결제 화면에 넣은 예약 내용)', '만든 날부터 1개월 (결제가 되었는지 확인하는 중인 주문은 확인을 마칠 때까지)'],
@@ -333,6 +344,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           '파기 절차: 제3조 표의 기간이 지난 개인정보를 골라 지체 없이 지웁니다.',
           '법령에 따른 보존: 제3조 표에서 법령에 따라 보관하는 정보(계약·결제 기록, 불만·분쟁 처리 기록, 표시·광고 기록, 세금 장부)는 다른 개인정보와 분리하여 그 표에 적은 기간 동안만 보관한 뒤 파기합니다.',
           "파기 방법: 전자 파일은 되살릴 수 없는 방법으로 지웁니다. '회사'는 개인정보를 종이로 보관하지 않습니다.",
+          "백업: 장애가 나면 되살리기 위해 데이터베이스 전체를 매일 백업하고, 백업마다 7일 동안 보관합니다. 이 방침에 따라 지운 정보도 그 백업이 지워질 때까지(최대 7일) 백업 안에 남을 수 있습니다. 백업은 장애 복구에만 쓰며, 백업을 되살려야 하면 보관 기간이 끝났거나 정보주체가 삭제를 요구해(제8조) 이미 지운 정보는 다시 지웁니다.",
         ],
       },
       {
@@ -449,7 +461,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '제12조 (개인정보처리방침의 변경)',
         body: `이 개인정보처리방침은 ${DATE.ko}부터 적용됩니다. 내용이 바뀌면 시행 7일 전부터 이 화면에 미리 알리고, 이전 판도 이 화면에서 볼 수 있게 두겠습니다.`,
         list: [
-          `${DATE.ko}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보와 '회사'가 지운 AI 여행 일정의 복구용 사본의 보관 기간을 더했습니다.`,
+          `${DATE.ko}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보와 '회사'가 지운 AI 여행 일정의 복구용 사본의 보관 기간을, 제4조에 데이터베이스 백업의 보관 기간을 더했습니다.`,
           `${formatPolicyDate('2026-11-30', 'ko')}: 개인정보 파기, 처리 위탁, 국외 이전, 제3자 제공, 정보주체의 권리, 안전성 확보 조치, 쿠키, 처리방침 변경 조항을 새로 넣고, 수집 항목·처리 목적·보관 기간을 보완했습니다. 보호책임자 조항은 제4조에서 제11조로 옮겼습니다.`,
           "이전 판: 이 화면 아래의 '이전 개인정보처리방침 보기'를 열면 볼 수 있습니다.",
         ],
@@ -458,7 +470,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ja: {
     pageTitle: 'プライバシーポリシー',
-    changeSummary: '第3条：お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報は、決済日から180日間保管します（予約に旅行日が記録されている場合は、旅行終了日から1か月と比べて遅い日まで）。当社が削除したAI旅行プランの復元用のコピーは、削除した日から30日間保管します。',
+    changeSummary: '第3条：お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報は、決済日から180日間保管します（予約に旅行日が記録されている場合は、旅行終了日から1か月と比べて遅い日まで）。当社が削除したAI旅行プランの復元用のコピーは、削除した日から30日間保管します。第4条：障害復旧用のデータベースのバックアップは毎日作成し、7日間保管します。',
     articles: [
       {
         title: '第1条（収集する個人情報）',
@@ -502,7 +514,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['会員アカウントと保存した旅行プラン', '退会するまで'],
             ['会員登録せずに作成したAI旅行プランのうち、お支払いのないもの', '旅行終了日から1か月（対応中の苦情があるプランは、対応を終えるまで）'],
             ['会員登録せずにお支払いのうえ受け取ったAI旅行プラン（PayPal決済・PayPal QR決済）', '作成日から180日と旅行終了日から1か月のうち遅い日まで（決済の紛争が起きたときに提供した内容の証拠として使用 — PayPalの紛争申立期間）。対応中の苦情があるプランは、対応を終えるまで'],
-            ['当社が削除したAI旅行プランの復元用のコピー（誤って削除したプランを元に戻すために保管）', '削除した日から30日（対応中の苦情があるプランのコピーは、対応を終えるまで）。保管期間の終了、または削除の請求（第8条）により削除するプランは、復元用のコピーを残しません'],
+            ['当社が削除したAI旅行プランの復元用のコピー（誤って削除したプランを元に戻すために保管）', '削除した日から30日（対応中の苦情があるプランのコピーは、対応を終えるまで）。保管期間の終了、または削除の請求（第8条）により削除するプランは、復元用のコピーを残しません（データベースのバックアップは第4条）'],
             ['無料AI旅行プランのお申し込み（メールアドレス、航空券・ホテルの予約番号、旅行の日程、領収書のファイル）', '承認・却下した日から1か月（未対応のお申し込みは、対応を終えるまで）'],
             ['PayPal QRで支払ったとお知らせいただいた申込のうち、入金が確認できなかったもの（メールアドレス・電話番号・予約内容）', '申し込んだ日から1か月'],
             ['お支払いが完了しなかったカートの注文（決済画面で入力した予約内容）', '作成日から1か月（お支払いの有無を確認中の注文は、確認を終えるまで）'],
@@ -529,6 +541,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           '破棄の手続き：第3条の表の期間が過ぎた個人情報を選び、遅滞なく削除します。',
           '法令による保存：第3条の表のうち法令により保管する情報（契約・決済の記録、苦情・紛争処理の記録、表示・広告の記録、税務上の帳簿）は、他の個人情報と分けてその表に記載した期間のみ保管した後に破棄します。',
           '破棄の方法：電子ファイルは復元できない方法で削除します。当社は個人情報を紙で保管していません。',
+          'バックアップ：障害から復旧するため、データベース全体を毎日バックアップし、各バックアップを7日間保管します。本ポリシーに従って削除した情報も、そのバックアップが削除されるまで（最大7日間）バックアップ内に残ることがあります。バックアップは障害の復旧にのみ使用し、バックアップを復元する必要がある場合は、保管期間の終了または削除の請求（第8条）によりすでに削除した情報を再び削除します。',
         ],
       },
       {
@@ -645,7 +658,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第12条（プライバシーポリシーの変更）',
         body: `本プライバシーポリシーは${DATE.ja}から適用されます。内容が変更される場合は、施行の7日前からこのページでお知らせし、以前の版もこのページでご覧いただけるようにします。`,
         list: [
-          `${DATE.ja}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報と、当社が削除したAI旅行プランの復元用のコピーの保管期間を加えました。`,
+          `${DATE.ja}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報と、当社が削除したAI旅行プランの復元用のコピーの保管期間を、第4条にデータベースのバックアップの保管期間を加えました。`,
           `${formatPolicyDate('2026-11-30', 'ja')}：個人情報の破棄、処理の委託、国外移転、第三者提供、情報主体の権利、安全性確保措置、Cookie、ポリシー変更の条項を追加し、収集項目・利用目的・保管期間を補いました。個人情報保護責任者の条項は第4条から第11条に移りました。`,
           '以前の版：このページ下部の「以前のプライバシーポリシーを見る」を開くとご覧いただけます。',
         ],
@@ -654,7 +667,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   zh: {
     pageTitle: '隐私政策',
-    changeSummary: '第三条：付款后获得的AI行程的预订中的旅行准备信息，保存至付款之日起180日（预订中记有旅行日期的，与旅行结束之日起1个月相比，以较晚者为准）。本公司删除的AI行程的恢复用副本，保存至删除之日起30日。',
+    changeSummary: '第三条：付款后获得的AI行程的预订中的旅行准备信息，保存至付款之日起180日（预订中记有旅行日期的，与旅行结束之日起1个月相比，以较晚者为准）。本公司删除的AI行程的恢复用副本，保存至删除之日起30日。第四条：用于故障恢复的数据库备份每日生成，保存7日。',
     articles: [
       {
         title: '第一条（收集的个人信息）',
@@ -698,7 +711,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['会员账号及保存的行程', '至注销会员时为止'],
             ['未注册会员创建且未付款的AI行程', '旅行结束之日起1个月（有尚在处理中的投诉的行程，保留至处理完毕为止）'],
             ['未注册会员付款后获得的AI行程（PayPal付款或PayPal二维码付款）', '创建之日起180日与旅行结束之日起1个月中较晚者为止（发生付款争议时用作所提供内容的证据——PayPal争议申请期限）。有尚在处理中的投诉的行程，保留至处理完毕为止'],
-            ['本公司删除的AI行程的恢复用副本（为恢复误删的行程而保存）', '删除之日起30日（有尚在处理中的投诉的行程的副本，保留至处理完毕为止）。因保存期限届满或您要求删除（第八条）而删除的行程，不保留恢复用副本'],
+            ['本公司删除的AI行程的恢复用副本（为恢复误删的行程而保存）', '删除之日起30日（有尚在处理中的投诉的行程的副本，保留至处理完毕为止）。因保存期限届满或您要求删除（第八条）而删除的行程，不保留恢复用副本（数据库备份见第四条）'],
             ['免费AI行程申请（电子邮箱、机票及酒店预订编号、旅行日期、收据文件）', '批准或拒绝之日起1个月（尚未处理的申请，保留至处理完毕为止）'],
             ['告知已通过PayPal二维码付款但未确认到账的申请（电子邮箱、电话号码及预订内容）', '申请之日起1个月'],
             ['未付款的购物车订单（在结账页面填写的预订内容）', '创建之日起1个月（仍在确认是否已付款的订单，保留至确认完毕为止）'],
@@ -725,6 +738,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           '销毁程序：选出已超过第三条表中期限的个人信息，并立即删除。',
           '依法保存：第三条表中依法需保存的信息（合同及付款记录、投诉及争议处理记录、标示及广告记录、税务账簿）将与其他个人信息分开保管，仅在该表所列期限内保存，期满后销毁。',
           '销毁方法：电子文件以无法恢复的方式删除。本公司不以纸质形式保存个人信息。',
+          '备份：为从系统故障中恢复，本公司每日备份整个数据库，每份备份保存7日。依照本政策删除的信息，在该备份被删除之前（最长7日）可能仍留在备份中。备份仅用于故障恢复；如需恢复备份，将再次删除因保存期限届满或您要求删除（第八条）而已删除的信息。',
         ],
       },
       {
@@ -841,7 +855,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第十二条（隐私政策的变更）',
         body: `本隐私政策自${DATE.zh}起施行。如有变更，将自施行前7日起在本页面提前告知，并在本页面保留以往版本供查阅。`,
         list: [
-          `${DATE.zh}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息及本公司删除的AI行程的恢复用副本的保存期限。`,
+          `${DATE.zh}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息及本公司删除的AI行程的恢复用副本的保存期限，并在第四条中新增数据库备份的保存期限。`,
           `${formatPolicyDate('2026-11-30', 'zh')}：新增个人信息销毁、处理委托、跨境转移、向第三方提供、信息主体权利、安全保障措施、Cookie及政策变更条款，并补充了收集项目、处理目的和保存期限。个人信息保护负责人条款由第四条移至第十一条。`,
           '以往版本：打开本页面底部的"查看以往版本的隐私政策"即可查阅。',
         ],
