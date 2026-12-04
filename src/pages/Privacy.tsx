@@ -69,6 +69,7 @@ const DATE: Record<PolicyLang, string> = {
 //    free_claims/(무료 일정 신청 영수증)·reviews/{uid}/·community/{uid}/. 버킷 설정을 바꾸거나 버킷을 늘리면 이 항목과 제6조 표 첫 줄(구글)부터 고친다.
 //    지운 파일 되살리기 = 파일 하나씩, 실수·장애로 지워진 것만. free_claims/(자동 정리가 신청 문서로만 찾아서 되살리면 다시 못 지움)와
 //    삭제 요구로 지운 reviews/{uid}/·community/{uid}/ 는 되살리지 않는다(글 약속 "되살리지 않습니다").
+//    제4조 "파기 방법" 줄의 괄호(백업과 손님이 올린 파일은 아래 항목의 7일이 지난 뒤) = 운영자 확정(2026-12-04 "붙여").
 //    삭제 요구(제8조)는 받은 날부터 3일 안에 지운다 — 지운 뒤 7일(백업·지운 파일)이 지나야 되살릴 수 없으므로 제8조 "10일 안에 조치"에 맞추려면 3 + 7.
 // 🔴 구글 지갑(api/_create-wallet-pass.js)은 운영에서 아직 꺼져 있다(설정 2개 없음) — 켜는 것을 전제로 썼다(운영자 2026-11-21 "켜기").
 //    구글이 받은 정보를 자기 서비스에도 쓰므로 위탁(제5조)이 아니라 제공(제7조)·국외 이전(제6조)으로 썼다(검토 3회차).
@@ -152,7 +153,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           'Procedure: Personal information whose period in the Article 3 table has ended is selected and deleted without delay.',
           'Retention required by law: Information that the law requires to be kept in the Article 3 table (contract and payment records, records of complaints and disputes, records of labeling and advertising, tax books) is stored separately from other personal information only for the period in that table and then destroyed.',
-          "Method: Electronic files are deleted so that they cannot be restored. The 'Company' does not keep personal information on paper.",
+          "Method: Electronic files are deleted so that they cannot be restored (for backups and files you uploaded, after the 7 days in the next item). The 'Company' does not keep personal information on paper.",
           "Backups: To recover from system failures, the 'Company' backs up its whole database every day and keeps each backup for 7 days. Information deleted under this Policy may stay in a backup until that backup is deleted (at most 7 days). Backups are used only to recover from failures; if a backup has to be restored, information that was already deleted because its retention period ended or because you asked for its deletion (Article 8) is deleted again. Files you uploaded (receipt files from free AI itinerary applications, review photos and photos in community posts) also remain restorable for 7 days after they are deleted, and after that they can no longer be restored. A deleted file is restored only to bring back a file that was deleted by mistake or because of a failure; a file deleted because its retention period ended or because you asked for its deletion (Article 8) is not restored.",
         ],
       },
@@ -349,7 +350,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           '파기 절차: 제3조 표의 기간이 지난 개인정보를 골라 지체 없이 지웁니다.',
           '법령에 따른 보존: 제3조 표에서 법령에 따라 보관하는 정보(계약·결제 기록, 불만·분쟁 처리 기록, 표시·광고 기록, 세금 장부)는 다른 개인정보와 분리하여 그 표에 적은 기간 동안만 보관한 뒤 파기합니다.',
-          "파기 방법: 전자 파일은 되살릴 수 없는 방법으로 지웁니다. '회사'는 개인정보를 종이로 보관하지 않습니다.",
+          "파기 방법: 전자 파일은 되살릴 수 없는 방법으로 지웁니다(백업과 손님이 올린 파일은 아래 항목의 7일이 지난 뒤). '회사'는 개인정보를 종이로 보관하지 않습니다.",
           "백업: 장애가 나면 되살리기 위해 데이터베이스 전체를 매일 백업하고, 백업마다 7일 동안 보관합니다. 이 방침에 따라 지운 정보도 그 백업이 지워질 때까지(최대 7일) 백업 안에 남을 수 있습니다. 백업은 장애 복구에만 쓰며, 백업을 되살려야 하면 보관 기간이 끝났거나 정보주체가 삭제를 요구해(제8조) 이미 지운 정보는 다시 지웁니다. 손님이 올린 파일(무료 AI 일정 신청의 영수증 파일, 후기 사진, 커뮤니티 글의 사진)도 지운 날부터 7일 동안은 되살릴 수 있는 상태로 남고, 그 뒤에는 되살릴 수 없게 됩니다. 지운 파일은 실수나 장애로 지워진 파일을 되찾을 때에만 되살리며, 보관 기간이 끝났거나 정보주체가 삭제를 요구해(제8조) 지운 파일은 되살리지 않습니다.",
         ],
       },
@@ -546,7 +547,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           '破棄の手続き：第3条の表の期間が過ぎた個人情報を選び、遅滞なく削除します。',
           '法令による保存：第3条の表のうち法令により保管する情報（契約・決済の記録、苦情・紛争処理の記録、表示・広告の記録、税務上の帳簿）は、他の個人情報と分けてその表に記載した期間のみ保管した後に破棄します。',
-          '破棄の方法：電子ファイルは復元できない方法で削除します。当社は個人情報を紙で保管していません。',
+          '破棄の方法：電子ファイルは復元できない方法で削除します（バックアップとお客様がアップロードしたファイルは、次の項目の7日間が過ぎた後）。当社は個人情報を紙で保管していません。',
           'バックアップ：障害から復旧するため、データベース全体を毎日バックアップし、各バックアップを7日間保管します。本ポリシーに従って削除した情報も、そのバックアップが削除されるまで（最大7日間）バックアップ内に残ることがあります。バックアップは障害の復旧にのみ使用し、バックアップを復元する必要がある場合は、保管期間の終了または削除の請求（第8条）によりすでに削除した情報を再び削除します。お客様がアップロードしたファイル（無料AI旅行プランのお申し込みの領収書のファイル、レビュー写真、コミュニティ投稿の写真）も、削除した日から7日間は復元できる状態で残り、その後は復元できなくなります。削除したファイルを復元するのは、誤操作や障害によって削除されたファイルを元に戻す場合に限ります。保管期間の終了または削除の請求（第8条）により削除したファイルは復元しません。',
         ],
       },
@@ -743,7 +744,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           '销毁程序：选出已超过第三条表中期限的个人信息，并立即删除。',
           '依法保存：第三条表中依法需保存的信息（合同及付款记录、投诉及争议处理记录、标示及广告记录、税务账簿）将与其他个人信息分开保管，仅在该表所列期限内保存，期满后销毁。',
-          '销毁方法：电子文件以无法恢复的方式删除。本公司不以纸质形式保存个人信息。',
+          '销毁方法：电子文件以无法恢复的方式删除（备份及您上传的文件，在下一项所述7日届满之后）。本公司不以纸质形式保存个人信息。',
           '备份：为从系统故障中恢复，本公司每日备份整个数据库，每份备份保存7日。依照本政策删除的信息，在该备份被删除之前（最长7日）可能仍留在备份中。备份仅用于故障恢复；如需恢复备份，将再次删除因保存期限届满或您要求删除（第八条）而已删除的信息。您上传的文件（免费AI行程申请的收据文件、评价照片、社区帖子的照片）自删除之日起7日内同样处于可恢复状态，此后无法恢复。仅在找回因误操作或故障而被删除的文件时，才会恢复已删除的文件；因保存期限届满或您要求删除（第八条）而删除的文件不予恢复。',
         ],
       },
