@@ -64,6 +64,12 @@ const DATE: Record<PolicyLang, string> = {
 //    ③ 회원이 화면에서 스스로 지운 것(저장한 일정·후기 등)과 기록 없이 손으로 지운 것은 다시 찾을 기록이 없다 —
 //    그래서 제4조 글은 "보관 기간이 끝났거나 삭제를 요구해 지운 정보"만 약속한다. 이 범위를 넓히려면 삭제 기록부터 만든다.
 //    제3조 복구용 사본 줄과 제4조 백업 줄을 더하며 시행일을 2026-12-10 → 2026-12-14 로 미뤘다(제12조 "시행 7일 전부터 알림" — 이 줄들을 올리는 배포일 + 7일 이상).
+// 🔴 제4조 백업 항목의 "손님이 올린 파일, 지운 뒤 7일" = 저장소 버킷 planning-with-ai-a0801.firebasestorage.app 의 softDeletePolicy
+//    604800s(2026-04-20부터; 2026-12-04 보기만 확인 — 프로젝트 버킷은 이것 하나, versioning·lifecycle 없음). 손님 파일 = storage.rules 의
+//    free_claims/(무료 일정 신청 영수증)·reviews/{uid}/·community/{uid}/. 버킷 설정을 바꾸거나 버킷을 늘리면 이 항목과 제6조 표 첫 줄(구글)부터 고친다.
+//    지운 파일 되살리기 = 파일 하나씩, 실수·장애로 지워진 것만. free_claims/(자동 정리가 신청 문서로만 찾아서 되살리면 다시 못 지움)와
+//    삭제 요구로 지운 reviews/{uid}/·community/{uid}/ 는 되살리지 않는다(글 약속 "되살리지 않습니다").
+//    삭제 요구(제8조)는 받은 날부터 3일 안에 지운다 — 지운 뒤 7일(백업·지운 파일)이 지나야 되살릴 수 없으므로 제8조 "10일 안에 조치"에 맞추려면 3 + 7.
 // 🔴 구글 지갑(api/_create-wallet-pass.js)은 운영에서 아직 꺼져 있다(설정 2개 없음) — 켜는 것을 전제로 썼다(운영자 2026-11-21 "켜기").
 //    구글이 받은 정보를 자기 서비스에도 쓰므로 위탁(제5조)이 아니라 제공(제7조)·국외 이전(제6조)으로 썼다(검토 3회차).
 //    켜기 전에 메일의 지갑 버튼 옆에 "누르면 이 정보가 구글(미국)로 감 — 제6조" 안내(4개 언어)가 먼저 나가야 한다.
@@ -76,7 +82,7 @@ const DATE: Record<PolicyLang, string> = {
 const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; articles: PolicyArticle[] }> = {
   en: {
     pageTitle: 'Privacy Policy',
-    changeSummary: "Article 3: trip preparation details in bookings of paid AI itineraries are kept for 180 days after payment (if the booking records a trip date, until that or 1 month after the trip ends, whichever is later). Recovery copies of AI itineraries deleted by the 'Company' are kept for 30 days after deletion. Article 4: daily database backups for failure recovery are kept for 7 days.",
+    changeSummary: "Article 3: trip preparation details in bookings of paid AI itineraries are kept for 180 days after payment (if the booking records a trip date, until that or 1 month after the trip ends, whichever is later). Recovery copies of AI itineraries deleted by the 'Company' are kept for 30 days after deletion. Article 4: daily database backups for failure recovery are kept for 7 days. Files you uploaded remain restorable for 7 days after they are deleted.",
     articles: [
       {
         title: 'Article 1 (Collected Personal Information)',
@@ -147,7 +153,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'Procedure: Personal information whose period in the Article 3 table has ended is selected and deleted without delay.',
           'Retention required by law: Information that the law requires to be kept in the Article 3 table (contract and payment records, records of complaints and disputes, records of labeling and advertising, tax books) is stored separately from other personal information only for the period in that table and then destroyed.',
           "Method: Electronic files are deleted so that they cannot be restored. The 'Company' does not keep personal information on paper.",
-          "Backups: To recover from system failures, the 'Company' backs up its whole database every day and keeps each backup for 7 days. Information deleted under this Policy may stay in a backup until that backup is deleted (at most 7 days). Backups are used only to recover from failures; if a backup has to be restored, information that was already deleted because its retention period ended or because you asked for its deletion (Article 8) is deleted again.",
+          "Backups: To recover from system failures, the 'Company' backs up its whole database every day and keeps each backup for 7 days. Information deleted under this Policy may stay in a backup until that backup is deleted (at most 7 days). Backups are used only to recover from failures; if a backup has to be restored, information that was already deleted because its retention period ended or because you asked for its deletion (Article 8) is deleted again. Files you uploaded (receipt files from free AI itinerary applications, review photos and photos in community posts) also remain restorable for 7 days after they are deleted, and after that they can no longer be restored. A deleted file is restored only to bring back a file that was deleted by mistake or because of a failure; a file deleted because its retention period ended or because you asked for its deletion (Article 8) is not restored.",
         ],
       },
       {
@@ -171,7 +177,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         table: {
           head: ['Recipient (contact)', 'Country', 'When and how', 'Items', 'Purpose', 'Retention and use period'],
           rows: [
-            ['Google LLC (googlekrsupport@google.com)', 'USA', 'Sent over the network when you use the service', 'All personal information in Article 1', 'Sign-in, data storage, emails, booking records and usage trend statistics (Google Sheets), visit analytics (with consent)', 'The periods in Article 3'],
+            ['Google LLC (googlekrsupport@google.com)', 'USA', 'Sent over the network when you use the service', 'All personal information in Article 1', 'Sign-in, data storage, emails, booking records and usage trend statistics (Google Sheets), visit analytics (with consent)', 'The periods in Article 3 (database backups and deleted uploaded files remain up to 7 days longer under Article 4)'],
             ['Anthropic PBC (privacy@anthropic.com)', 'USA', 'Sent over the network when AI features are used', 'Name, trip details (dates, cities, number of travelers, accommodation address, flight times, dietary requirements, requests), AI chat conversations, inquiry text and community posts to be translated, partner portal schedule text', 'AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules (Claude, used first). Customer information is not used to train AI.', "After processing, as set in the recipient's own policy"],
             ['Google LLC — Gemini (googlekrsupport@google.com)', 'USA', 'Sent over the network when Claude is unavailable', 'The same items as Claude', 'AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules (paid connection). Customer information is not used to train AI.', "After processing, as set in the recipient's own policy"],
             ['Google LLC — Google Wallet (googlekrsupport@google.com)', 'USA (Google states only that it processes data on servers in many countries)', "Sent from your browser over the network when you press 'Add to Google Wallet' in the booking confirmation email (the 'Company' servers do not send it to Google Wallet)", 'Name, booking number, product name, number of travelers, travel date, and the QR code and pass ID made from the booking number or the PayPal order number', 'Saving and showing the mobile booking pass in your Google Wallet. Under the Google Wallet API terms of service, Google may also use the information it receives to provide and improve its services.', "As set in the recipient's own policy"],
@@ -264,7 +270,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: 'Article 12 (Changes to This Privacy Policy)',
         body: `This Privacy Policy applies from ${DATE.en}. If it changes, the change will be announced on this page from 7 days before it takes effect, and the previous version will remain available on this page.`,
         list: [
-          `${DATE.en}: Article 3 — added the retention periods for trip preparation details in bookings of paid AI itineraries and for recovery copies of AI itineraries deleted by the 'Company'; Article 4 — added how long database backups are kept.`,
+          `${DATE.en}: Article 3 — added the retention periods for trip preparation details in bookings of paid AI itineraries and for recovery copies of AI itineraries deleted by the 'Company'; Article 4 — added how long database backups and deleted files are kept; Article 6 — the Google LLC row now refers to these periods.`,
           `${formatPolicyDate('2026-11-30', 'en')}: Added the articles on destruction, entrustment, overseas transfer, provision to third parties, data subject rights, safety measures, cookies and changes to this policy, and completed the collected items, purposes and retention periods. The Protection Officer article moved from Article 4 to Article 11.`,
           "Previous version: Open 'View the previous Privacy Policy' at the bottom of this page.",
         ],
@@ -273,7 +279,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ko: {
     pageTitle: '개인정보처리방침',
-    changeSummary: "제3조: 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보는 결제한 날부터 180일 동안 보관합니다(예약에 여행 날짜가 적혀 있으면 여행이 끝난 날부터 1개월과 견주어 늦은 날까지). '회사'가 지운 AI 여행 일정의 복구용 사본은 지운 날부터 30일 동안 보관합니다. 제4조: 장애 복구용 데이터베이스 백업은 매일 만들어 7일 동안 보관합니다.",
+    changeSummary: "제3조: 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보는 결제한 날부터 180일 동안 보관합니다(예약에 여행 날짜가 적혀 있으면 여행이 끝난 날부터 1개월과 견주어 늦은 날까지). '회사'가 지운 AI 여행 일정의 복구용 사본은 지운 날부터 30일 동안 보관합니다. 제4조: 장애 복구용 데이터베이스 백업은 매일 만들어 7일 동안 보관합니다. 손님이 올린 파일은 지운 뒤에도 7일 동안 되살릴 수 있는 상태로 남습니다.",
     articles: [
       {
         title: '제1조 (수집하는 개인정보 항목)',
@@ -344,7 +350,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           '파기 절차: 제3조 표의 기간이 지난 개인정보를 골라 지체 없이 지웁니다.',
           '법령에 따른 보존: 제3조 표에서 법령에 따라 보관하는 정보(계약·결제 기록, 불만·분쟁 처리 기록, 표시·광고 기록, 세금 장부)는 다른 개인정보와 분리하여 그 표에 적은 기간 동안만 보관한 뒤 파기합니다.',
           "파기 방법: 전자 파일은 되살릴 수 없는 방법으로 지웁니다. '회사'는 개인정보를 종이로 보관하지 않습니다.",
-          "백업: 장애가 나면 되살리기 위해 데이터베이스 전체를 매일 백업하고, 백업마다 7일 동안 보관합니다. 이 방침에 따라 지운 정보도 그 백업이 지워질 때까지(최대 7일) 백업 안에 남을 수 있습니다. 백업은 장애 복구에만 쓰며, 백업을 되살려야 하면 보관 기간이 끝났거나 정보주체가 삭제를 요구해(제8조) 이미 지운 정보는 다시 지웁니다.",
+          "백업: 장애가 나면 되살리기 위해 데이터베이스 전체를 매일 백업하고, 백업마다 7일 동안 보관합니다. 이 방침에 따라 지운 정보도 그 백업이 지워질 때까지(최대 7일) 백업 안에 남을 수 있습니다. 백업은 장애 복구에만 쓰며, 백업을 되살려야 하면 보관 기간이 끝났거나 정보주체가 삭제를 요구해(제8조) 이미 지운 정보는 다시 지웁니다. 손님이 올린 파일(무료 AI 일정 신청의 영수증 파일, 후기 사진, 커뮤니티 글의 사진)도 지운 날부터 7일 동안은 되살릴 수 있는 상태로 남고, 그 뒤에는 되살릴 수 없게 됩니다. 지운 파일은 실수나 장애로 지워진 파일을 되찾을 때에만 되살리며, 보관 기간이 끝났거나 정보주체가 삭제를 요구해(제8조) 지운 파일은 되살리지 않습니다.",
         ],
       },
       {
@@ -368,7 +374,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         table: {
           head: ['이전받는 자(연락처)', '이전되는 나라', '이전 시기·방법', '이전 항목', '이용 목적', '보유·이용 기간'],
           rows: [
-            ['Google LLC (googlekrsupport@google.com)', '미국', '서비스를 이용할 때 네트워크로 전송', '제1조의 개인정보 전부', '로그인, 정보 저장, 메일 발송, 예약 관리 장부와 이용 동향 통계(구글 시트), 방문 통계(동의한 경우)', '제3조의 기간'],
+            ['Google LLC (googlekrsupport@google.com)', '미국', '서비스를 이용할 때 네트워크로 전송', '제1조의 개인정보 전부', '로그인, 정보 저장, 메일 발송, 예약 관리 장부와 이용 동향 통계(구글 시트), 방문 통계(동의한 경우)', '제3조의 기간(데이터베이스 백업과 손님이 올린 파일 중 지운 것은 제4조에 따라 최대 7일 더 남음)'],
             ['Anthropic PBC (privacy@anthropic.com)', '미국', 'AI 기능을 쓸 때 네트워크로 전송', '이름, 여행 정보(날짜·도시·인원·숙소 주소·항공편 시각·식이 조건·요청사항), AI 상담 대화, 번역할 문의 내용과 커뮤니티 글, 협력사 포털 일정 글', 'AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기(Claude, 먼저 사용). 손님 정보를 AI 학습에 쓰지 않습니다.', '처리 후 업체 방침에 따른 기간'],
             ['Google LLC — Gemini (googlekrsupport@google.com)', '미국', 'Claude를 쓸 수 없을 때 네트워크로 전송', 'Claude와 같은 항목', 'AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기(유료 연결). 손님 정보를 AI 학습에 쓰지 않습니다.', '처리 후 업체 방침에 따른 기간'],
             ['Google LLC — 구글 지갑 (googlekrsupport@google.com)', '미국 (구글은 세계 여러 나라의 서버에서 처리한다고만 밝힘)', "손님이 예약 확인 메일의 'Add to Google Wallet' 버튼을 누를 때 손님의 브라우저에서 네트워크로 전송('회사' 서버가 구글 지갑으로 따로 보내지는 않음)", '이름, 예약 번호, 상품명, 인원, 여행 날짜, 예약 번호나 PayPal 주문 번호로 만든 QR 코드와 카드 식별 번호', '모바일 예약 확인 카드를 손님의 구글 지갑에 저장하고 보여 줌. 구글은 Google Wallet API 이용약관에 따라 받은 정보를 자기 서비스 제공·개선에도 쓸 수 있습니다.', '업체 방침에 따른 기간'],
@@ -461,7 +467,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '제12조 (개인정보처리방침의 변경)',
         body: `이 개인정보처리방침은 ${DATE.ko}부터 적용됩니다. 내용이 바뀌면 시행 7일 전부터 이 화면에 미리 알리고, 이전 판도 이 화면에서 볼 수 있게 두겠습니다.`,
         list: [
-          `${DATE.ko}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보와 '회사'가 지운 AI 여행 일정의 복구용 사본의 보관 기간을, 제4조에 데이터베이스 백업의 보관 기간을 더했습니다.`,
+          `${DATE.ko}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보와 '회사'가 지운 AI 여행 일정의 복구용 사본의 보관 기간을, 제4조에 데이터베이스 백업과 지운 파일의 보관 기간을 더했습니다. 제6조 표의 Google LLC 줄에도 같은 내용을 적었습니다.`,
           `${formatPolicyDate('2026-11-30', 'ko')}: 개인정보 파기, 처리 위탁, 국외 이전, 제3자 제공, 정보주체의 권리, 안전성 확보 조치, 쿠키, 처리방침 변경 조항을 새로 넣고, 수집 항목·처리 목적·보관 기간을 보완했습니다. 보호책임자 조항은 제4조에서 제11조로 옮겼습니다.`,
           "이전 판: 이 화면 아래의 '이전 개인정보처리방침 보기'를 열면 볼 수 있습니다.",
         ],
@@ -470,7 +476,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ja: {
     pageTitle: 'プライバシーポリシー',
-    changeSummary: '第3条：お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報は、決済日から180日間保管します（予約に旅行日が記録されている場合は、旅行終了日から1か月と比べて遅い日まで）。当社が削除したAI旅行プランの復元用のコピーは、削除した日から30日間保管します。第4条：障害復旧用のデータベースのバックアップは毎日作成し、7日間保管します。',
+    changeSummary: '第3条：お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報は、決済日から180日間保管します（予約に旅行日が記録されている場合は、旅行終了日から1か月と比べて遅い日まで）。当社が削除したAI旅行プランの復元用のコピーは、削除した日から30日間保管します。第4条：障害復旧用のデータベースのバックアップは毎日作成し、7日間保管します。お客様がアップロードしたファイルは、削除後も7日間は復元できる状態で残ります。',
     articles: [
       {
         title: '第1条（収集する個人情報）',
@@ -541,7 +547,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           '破棄の手続き：第3条の表の期間が過ぎた個人情報を選び、遅滞なく削除します。',
           '法令による保存：第3条の表のうち法令により保管する情報（契約・決済の記録、苦情・紛争処理の記録、表示・広告の記録、税務上の帳簿）は、他の個人情報と分けてその表に記載した期間のみ保管した後に破棄します。',
           '破棄の方法：電子ファイルは復元できない方法で削除します。当社は個人情報を紙で保管していません。',
-          'バックアップ：障害から復旧するため、データベース全体を毎日バックアップし、各バックアップを7日間保管します。本ポリシーに従って削除した情報も、そのバックアップが削除されるまで（最大7日間）バックアップ内に残ることがあります。バックアップは障害の復旧にのみ使用し、バックアップを復元する必要がある場合は、保管期間の終了または削除の請求（第8条）によりすでに削除した情報を再び削除します。',
+          'バックアップ：障害から復旧するため、データベース全体を毎日バックアップし、各バックアップを7日間保管します。本ポリシーに従って削除した情報も、そのバックアップが削除されるまで（最大7日間）バックアップ内に残ることがあります。バックアップは障害の復旧にのみ使用し、バックアップを復元する必要がある場合は、保管期間の終了または削除の請求（第8条）によりすでに削除した情報を再び削除します。お客様がアップロードしたファイル（無料AI旅行プランのお申し込みの領収書のファイル、レビュー写真、コミュニティ投稿の写真）も、削除した日から7日間は復元できる状態で残り、その後は復元できなくなります。削除したファイルを復元するのは、誤操作や障害によって削除されたファイルを元に戻す場合に限ります。保管期間の終了または削除の請求（第8条）により削除したファイルは復元しません。',
         ],
       },
       {
@@ -565,7 +571,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         table: {
           head: ['移転先（連絡先）', '移転先の国', '移転の時期・方法', '移転する項目', '利用目的', '保有・利用期間'],
           rows: [
-            ['Google LLC（googlekrsupport@google.com）', '米国', 'サービス利用時にネットワークで送信', '第1条の個人情報すべて', 'ログイン、情報の保存、メール送信、予約管理台帳と利用動向の統計（Googleスプレッドシート）、訪問統計（同意した場合）', '第3条の期間'],
+            ['Google LLC（googlekrsupport@google.com）', '米国', 'サービス利用時にネットワークで送信', '第1条の個人情報すべて', 'ログイン、情報の保存、メール送信、予約管理台帳と利用動向の統計（Googleスプレッドシート）、訪問統計（同意した場合）', '第3条の期間（データベースのバックアップと、お客様がアップロードしたファイルのうち削除したものは、第4条により最大7日間長く残る）'],
             ['Anthropic PBC（privacy@anthropic.com）', '米国', 'AI機能の利用時にネットワークで送信', '氏名、旅行情報（日程・都市・人数・宿泊先の住所・フライト時刻・食事制限・リクエスト）、AIチャットの会話内容、翻訳するお問い合わせ内容とコミュニティ投稿、協力会社ポータルの日程文', 'AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り（Claude、優先して使用）。お客様の情報をAIの学習に使いません。', '処理後、移転先の方針で定める期間'],
             ['Google LLC — Gemini（googlekrsupport@google.com）', '米国', 'Claudeが使えない場合にネットワークで送信', 'Claudeと同じ項目', 'AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り（有料接続）。お客様の情報をAIの学習に使いません。', '処理後、移転先の方針で定める期間'],
             ['Google LLC — Googleウォレット（googlekrsupport@google.com）', '米国（Googleは世界各国のサーバーで処理するとのみ説明しています）', '予約確認メールの「Add to Google Wallet」ボタンを押したときに、お客様のブラウザからネットワークで送信（当社のサーバーからGoogleウォレットへ送ることはありません）', '氏名、予約番号、商品名、人数、旅行日、予約番号またはPayPal注文番号から作るQRコードとカードの識別番号', 'モバイル予約確認カードをお客様のGoogleウォレットに保存・表示。GoogleはGoogle Wallet APIの利用規約に基づき、受け取った情報を自社サービスの提供・改善にも使うことがあります。', '移転先の方針で定める期間'],
@@ -658,7 +664,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第12条（プライバシーポリシーの変更）',
         body: `本プライバシーポリシーは${DATE.ja}から適用されます。内容が変更される場合は、施行の7日前からこのページでお知らせし、以前の版もこのページでご覧いただけるようにします。`,
         list: [
-          `${DATE.ja}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報と、当社が削除したAI旅行プランの復元用のコピーの保管期間を、第4条にデータベースのバックアップの保管期間を加えました。`,
+          `${DATE.ja}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報と、当社が削除したAI旅行プランの復元用のコピーの保管期間を、第4条にデータベースのバックアップと削除したファイルの保管期間を加えました。第6条の表のGoogle LLCの行にも同じ内容を記載しました。`,
           `${formatPolicyDate('2026-11-30', 'ja')}：個人情報の破棄、処理の委託、国外移転、第三者提供、情報主体の権利、安全性確保措置、Cookie、ポリシー変更の条項を追加し、収集項目・利用目的・保管期間を補いました。個人情報保護責任者の条項は第4条から第11条に移りました。`,
           '以前の版：このページ下部の「以前のプライバシーポリシーを見る」を開くとご覧いただけます。',
         ],
@@ -667,7 +673,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   zh: {
     pageTitle: '隐私政策',
-    changeSummary: '第三条：付款后获得的AI行程的预订中的旅行准备信息，保存至付款之日起180日（预订中记有旅行日期的，与旅行结束之日起1个月相比，以较晚者为准）。本公司删除的AI行程的恢复用副本，保存至删除之日起30日。第四条：用于故障恢复的数据库备份每日生成，保存7日。',
+    changeSummary: '第三条：付款后获得的AI行程的预订中的旅行准备信息，保存至付款之日起180日（预订中记有旅行日期的，与旅行结束之日起1个月相比，以较晚者为准）。本公司删除的AI行程的恢复用副本，保存至删除之日起30日。第四条：用于故障恢复的数据库备份每日生成，保存7日。您上传的文件在删除后7日内仍处于可恢复状态。',
     articles: [
       {
         title: '第一条（收集的个人信息）',
@@ -738,7 +744,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           '销毁程序：选出已超过第三条表中期限的个人信息，并立即删除。',
           '依法保存：第三条表中依法需保存的信息（合同及付款记录、投诉及争议处理记录、标示及广告记录、税务账簿）将与其他个人信息分开保管，仅在该表所列期限内保存，期满后销毁。',
           '销毁方法：电子文件以无法恢复的方式删除。本公司不以纸质形式保存个人信息。',
-          '备份：为从系统故障中恢复，本公司每日备份整个数据库，每份备份保存7日。依照本政策删除的信息，在该备份被删除之前（最长7日）可能仍留在备份中。备份仅用于故障恢复；如需恢复备份，将再次删除因保存期限届满或您要求删除（第八条）而已删除的信息。',
+          '备份：为从系统故障中恢复，本公司每日备份整个数据库，每份备份保存7日。依照本政策删除的信息，在该备份被删除之前（最长7日）可能仍留在备份中。备份仅用于故障恢复；如需恢复备份，将再次删除因保存期限届满或您要求删除（第八条）而已删除的信息。您上传的文件（免费AI行程申请的收据文件、评价照片、社区帖子的照片）自删除之日起7日内同样处于可恢复状态，此后无法恢复。仅在找回因误操作或故障而被删除的文件时，才会恢复已删除的文件；因保存期限届满或您要求删除（第八条）而删除的文件不予恢复。',
         ],
       },
       {
@@ -762,7 +768,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         table: {
           head: ['接收方（联系方式）', '转移国家', '转移时间及方式', '转移项目', '使用目的', '保留及使用期限'],
           rows: [
-            ['Google LLC（googlekrsupport@google.com）', '美国', '使用服务时通过网络传输', '第一条所列全部个人信息', '登录、信息存储、邮件发送、预订管理台账及使用趋势统计（Google表格）、访问统计（经同意时）', '第三条规定的期限'],
+            ['Google LLC（googlekrsupport@google.com）', '美国', '使用服务时通过网络传输', '第一条所列全部个人信息', '登录、信息存储、邮件发送、预订管理台账及使用趋势统计（Google表格）、访问统计（经同意时）', '第三条规定的期限（数据库备份及已删除的您上传的文件依第四条最多再保留7日）'],
             ['Anthropic PBC（privacy@anthropic.com）', '美国', '使用AI功能时通过网络传输', '姓名、行程信息（日期、城市、人数、住宿地址、航班时间、饮食限制、需求）、AI聊天对话内容、需翻译的咨询内容及社区帖子、合作方门户的日程文本', 'AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本（Claude，优先使用）。不将客户信息用于AI训练。', '处理后按接收方政策规定的期限'],
             ['Google LLC — Gemini（googlekrsupport@google.com）', '美国', '无法使用Claude时通过网络传输', '与Claude相同的项目', 'AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本（付费连接）。不将客户信息用于AI训练。', '处理后按接收方政策规定的期限'],
             ['Google LLC — Google钱包（googlekrsupport@google.com）', '美国（Google仅说明其在世界多个国家的服务器上处理数据）', '您点击预订确认邮件中的"Add to Google Wallet"按钮时，从您的浏览器通过网络传输（本公司服务器不会向Google钱包另行发送）', '姓名、预订编号、产品名称、人数、旅行日期，以及根据预订编号或PayPal订单编号生成的二维码和卡片识别编号', '将移动端预订确认卡保存并显示在您的Google钱包中。根据Google Wallet API服务条款，Google也可能将收到的信息用于提供和改进其服务。', '按接收方政策规定的期限'],
@@ -855,7 +861,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第十二条（隐私政策的变更）',
         body: `本隐私政策自${DATE.zh}起施行。如有变更，将自施行前7日起在本页面提前告知，并在本页面保留以往版本供查阅。`,
         list: [
-          `${DATE.zh}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息及本公司删除的AI行程的恢复用副本的保存期限，并在第四条中新增数据库备份的保存期限。`,
+          `${DATE.zh}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息及本公司删除的AI行程的恢复用副本的保存期限，并在第四条中新增数据库备份及已删除文件的保存期限，同时在第六条表中的Google LLC一行注明相同内容。`,
           `${formatPolicyDate('2026-11-30', 'zh')}：新增个人信息销毁、处理委托、跨境转移、向第三方提供、信息主体权利、安全保障措施、Cookie及政策变更条款，并补充了收集项目、处理目的和保存期限。个人信息保护负责人条款由第四条移至第十一条。`,
           '以往版本：打开本页面底部的"查看以往版本的隐私政策"即可查阅。',
         ],

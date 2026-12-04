@@ -155,11 +155,31 @@ describe('privacy policy page', () => {
 
   // Same revision, operator 2026-12-04: Article 4 says the whole database is backed up daily, each backup is kept 7 days
   // (Firestore backup schedule, retention 604800s) and a restored backup does not bring deleted information back.
-  const BACKUP: Record<PolicyLang, { item: string; again: string; note: string }> = {
-    en: { item: 'keeps each backup for 7 days', again: 'because you asked for its deletion (Article 8) is deleted again', note: 'daily database backups for failure recovery are kept for 7 days' },
-    ko: { item: '백업마다 7일 동안 보관합니다', again: '이미 지운 정보는 다시 지웁니다', note: '장애 복구용 데이터베이스 백업은 매일 만들어 7일 동안 보관합니다' },
-    ja: { item: '各バックアップを7日間保管します', again: 'すでに削除した情報を再び削除します', note: '障害復旧用のデータベースのバックアップは毎日作成し、7日間保管します' },
-    zh: { item: '每份备份保存7日', again: '将再次删除因保存期限届满或您要求删除（第八条）而已删除的信息', note: '用于故障恢复的数据库备份每日生成，保存7日' },
+  // Uploaded files stay restorable 7 days after deletion (Storage bucket soft delete 604800s); files deleted at the end of
+  // their period or on a deletion request are not restored. Article 6's Google LLC row points to it, Article 12 names it.
+  const BACKUP: Record<PolicyLang, {
+    item: string; again: string; note: string; files: string; noRestore: string; filesNote: string; transfer: string; history: string;
+  }> = {
+    en: {
+      item: 'keeps each backup for 7 days', again: 'because you asked for its deletion (Article 8) is deleted again', note: 'daily database backups for failure recovery are kept for 7 days',
+      files: 'also remain restorable for 7 days after they are deleted', noRestore: 'because you asked for its deletion (Article 8) is not restored',
+      filesNote: 'Files you uploaded remain restorable for 7 days after they are deleted', transfer: 'remain up to 7 days longer under Article 4', history: 'database backups and deleted files are kept',
+    },
+    ko: {
+      item: '백업마다 7일 동안 보관합니다', again: '이미 지운 정보는 다시 지웁니다', note: '장애 복구용 데이터베이스 백업은 매일 만들어 7일 동안 보관합니다',
+      files: '지운 날부터 7일 동안은 되살릴 수 있는 상태로 남고', noRestore: '지운 파일은 되살리지 않습니다',
+      filesNote: '손님이 올린 파일은 지운 뒤에도 7일 동안 되살릴 수 있는 상태로 남습니다', transfer: '제4조에 따라 최대 7일', history: '데이터베이스 백업과 지운 파일의 보관 기간',
+    },
+    ja: {
+      item: '各バックアップを7日間保管します', again: 'すでに削除した情報を再び削除します', note: '障害復旧用のデータベースのバックアップは毎日作成し、7日間保管します',
+      files: '削除した日から7日間は復元できる状態で残り', noRestore: '削除したファイルは復元しません',
+      filesNote: 'お客様がアップロードしたファイルは、削除後も7日間は復元できる状態で残ります', transfer: '第4条により最大7日間', history: 'データベースのバックアップと削除したファイルの保管期間',
+    },
+    zh: {
+      item: '每份备份保存7日', again: '将再次删除因保存期限届满或您要求删除（第八条）而已删除的信息', note: '用于故障恢复的数据库备份每日生成，保存7日',
+      files: '自删除之日起7日内同样处于可恢复状态', noRestore: '而删除的文件不予恢复',
+      filesNote: '您上传的文件在删除后7日内仍处于可恢复状态', transfer: '依第四条最多再保留7日', history: '数据库备份及已删除文件的保存期限',
+    },
   };
   it.each(LANGS)('%s: article 4 states the 7-day database backup and re-deletion after a restore; the notice names it', (lang) => {
     show(lang);
@@ -167,6 +187,20 @@ describe('privacy policy page', () => {
     expect(article4).toContain(BACKUP[lang].item);
     expect(article4).toContain(BACKUP[lang].again);
     expect(document.querySelector('[role="note"]')!.textContent).toContain(BACKUP[lang].note);
+  });
+
+  it.each(LANGS)('%s: deleted uploaded files stay restorable 7 days, are never restored after a period end or deletion request; article 6 and 12 name it', (lang) => {
+    show(lang);
+    const t = BACKUP[lang];
+    const article4 = document.getElementById('article-4')!.textContent!;
+    expect(article4).toContain(t.files);
+    expect(article4).toContain(t.noRestore);
+    expect(document.querySelector('[role="note"]')!.textContent).toContain(t.filesNote);
+    // Only the first Google LLC row (data storage) carries the extra 7 days.
+    const lastCells = [...document.querySelectorAll('#article-6 tbody tr')].map((tr) => tr.querySelectorAll('td')[5].textContent || '');
+    expect(lastCells[0]).toContain(t.transfer);
+    expect(lastCells.filter((cell) => cell.includes(t.transfer))).toHaveLength(1);
+    expect(document.getElementById('article-12')!.textContent).toContain(t.history);
   });
 
   // 2026-12-14 revision (was 2026-12-10): paid AI planner bookings keep trip preparation details 180 days after payment (PR #1533).

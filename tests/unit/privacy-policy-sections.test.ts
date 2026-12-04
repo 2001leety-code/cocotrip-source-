@@ -81,9 +81,10 @@ const TITLES: Record<string, string[]> = {
 // article 5 and article 6 of every language (8 times) with its contact once per language (4 times); Google LLC
 // has two more article 6 rows, for Gemini (the AI used when Claude is unavailable) and for Google Wallet, and
 // article 7 names it as the recipient of the Wallet pass (Google also uses it for its own services, so it is a
-// provision, not entrustment) (20 and 12).
+// provision, not entrustment); the article 12 history of the 2026-12-14 revision names its article 6 row once per
+// language (it now points to article 4's backup and deleted-file periods) (24 and 12).
 const RECIPIENTS: Array<[string, string, number, number]> = [
-  ['Google LLC', 'googlekrsupport@google.com', 20, 12],
+  ['Google LLC', 'googlekrsupport@google.com', 24, 12],
   ['Anthropic PBC', 'privacy@anthropic.com', 8, 4],
   ['Vercel Inc.', 'privacy@vercel.com', 8, 4],
   ['PayPal Pte. Ltd.', 'skrprivacy@paypal.com', 8, 4],
@@ -120,6 +121,13 @@ describe('privacy policy articles', () => {
   it.each(RECIPIENTS)('%s is named in articles 5 and 6 of every language, with its contact', (name, contact, named, contacts) => {
     expect(count(name)).toBe(named);
     expect(count(contact)).toBe(contacts);
+  });
+
+  // Article 4 names the customer upload folders (deleted files restorable 7 days); a new upload folder in storage.rules
+  // must be added to that sentence first. tours/ is operator-only product photos.
+  it('storage.rules has only the upload folders article 4 names (plus the operator-only tours/)', () => {
+    const folders = [...read('storage.rules').matchAll(/match \/([a-z_]+)\/\{\w+\}\/\{allPaths/g)].map((m) => m[1]);
+    expect(folders).toEqual(['reviews', 'free_claims', 'tours', 'community']);
   });
 
   // Checked 2026-11-20 (setting names only, no values): production has no DISCORD_WEBHOOK_URL, so api/_shared/notify.js
