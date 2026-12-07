@@ -658,8 +658,8 @@ export function PlannerForm({ onSubmit, isLoading, t, lang = 'en' }: Props) {
             </div>
           </button>
         </div>
-        {/* 가이드 안내 박스 */}
-        {(transport === 'sprinter' || transport === 'bus') && (
+        {/* 가이드 안내 박스 — bus 만. sprinter 가이드는 2026-12-07 부터 선택(AI 플래너 값에도 가이드 없음). */}
+        {transport === 'bus' && (
           <div className="mt-3 flex items-start gap-2 bg-amber-500/10 border border-amber-500/25 rounded-xl px-4 py-3">
             <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
             <p className="text-xs text-amber-200/80 leading-relaxed">{p.vehicleGuideNote}</p>
