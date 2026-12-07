@@ -85,9 +85,9 @@ export const DAILY_TOUR_PRICES: Record<string, DailyTourEntry> = Object.fromEntr
 );
 
 /**
- * 당일 패키지(daily_tour_prices)의 차량값(KRW). 캡틴시트 정액·옵션·필수 가이드는 호출처가 더한다.
+ * 당일 패키지(daily_tour_prices)의 차량값(KRW). 캡틴시트 정액·옵션(가이드 포함)은 호출처가 더한다.
  * spec 에 차종 고정값(vehiclePriceKRW[vehicle])이 있으면 그 값, 없으면 기본가 × 차종 배수.
- * 2026-12-07 운영자: 서울 시내 8시간 스프린터 = 차량 ₩600,000(+필수 가이드 ₩300,000 = ₩900,000).
+ * 2026-12-07 운영자: 서울 시내 8시간 스프린터 = 차량 ₩600,000. 가이드 ₩300,000/일은 선택 옵션.
  * 다른 패키지의 스프린터는 기본가 × 2.0 그대로. 견적 화면(useQuoteCalculator)과
  * 결제 판정(resolveProductType)이 이 함수 하나를 같이 써서 표시가==청구가(P311).
  */

@@ -792,7 +792,7 @@ If meal_budget is "Premium":
 
 ## VEHICLE PRICING
 - staria_8 (1-8 pax): ₩350,000/8hrs
-- sprinter (9-15 pax): ₩600,000/8hrs (+ licensed guide ₩300,000/day, required by law)
+- sprinter (9-15 pax): ₩600,000/8hrs (licensed guide optional, +₩300,000/day)
 - large_bus (16+): ₩650,000/8hrs
 
 ## ⚠️ DEFENSE RULES

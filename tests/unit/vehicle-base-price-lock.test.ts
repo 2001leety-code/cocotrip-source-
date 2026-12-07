@@ -7,7 +7,7 @@
  * admin Telegram quick quote. A price change that touches only one of them
  * leaves the others quoting the old price, so this test ties them together.
  * Sprinter: operator 2026-12-07 — Seoul city 8h Sprinter vehicle = ₩600,000 (spec
- * daily_tour_prices['seoul-city'].vehiclePriceKRW.sprinter) + required guide ₩300,000.
+ * daily_tour_prices['seoul-city'].vehiclePriceKRW.sprinter). The guide ₩300,000/day is optional.
  * Every other Sprinter price stays Staria × 2.0. The AI planner, its prompt and the
  * admin quick quote repeat the 8h number, so they are tied to the spec below too.
  */
@@ -72,6 +72,7 @@ describe('Sprinter Seoul 8h vehicle price — every hard-coded copy follows the 
     const src = read('api', '_ai_core', 'buildPrompt.js');
     expect(src).toContain(`- sprinter (9-15 pax): ₩${SPRINTER_8H!.toLocaleString('en-US')}/8hrs`);
     expect(src).not.toContain('₩450,000/8hrs');
+    expect(src).not.toContain('required by law'); // guide is optional since 2026-12-07
   });
 
   it('admin Telegram day-tour quick quote uses the same Sprinter number', () => {

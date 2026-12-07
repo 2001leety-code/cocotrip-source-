@@ -67,17 +67,22 @@ describe('resolveProductType — VITE_FEATURE_MULTIDAY_CHECKOUT ON', () => {
     expect(r.durationDays).toBe(3);
   });
 
-  it('sprinter 도 결제 가능 (가격 == 백엔드 코어 + 필수가이드 extras)', () => {
-    // 2026-07-18 옵션 청구 fix: sprinter 는 면허가이드 법적 필수(₩300,000)가 표시·청구 양쪽에
-    // 자동 가산된다(charter-extras). 백엔드 청구 = beMultiday(코어) + serverExtras — 표시==청구 유지.
+  it('sprinter 도 결제 가능 (가격 == 백엔드 코어 + 선택 가이드 extras)', () => {
+    // 2026-12-07 운영자: sprinter 가이드는 선택 옵션. 안 고르면 가산 0, 고르면 표시·청구 양쪽 +₩300,000
+    // (charter-extras). 백엔드 청구 = beMultiday(코어) + serverExtras — 표시==청구 유지.
     vi.stubEnv('VITE_FEATURE_MULTIDAY_CHECKOUT', 'true');
     const r = resolveProductType(multidayState({ vehicle: 'sprinter' }));
     const km = lookupMatrixKm(SPEC, 'ICN', 'BUSAN')!;
     expect(r.productType).toBe('charter_multiday');
     const core = beMultiday(SPEC, { vehicle: 'sprinter', km, durationDays: 3 })!;
     const extras = beExtras(SPEC, core, { vehicle: 'sprinter', options: {} });
-    expect(extras.addonsKRW).toBe(300_000); // 필수 가이드
+    expect(extras.addonsKRW).toBe(0); // 가이드 안 고름
     expect(r.priceKRW).toBe(core + extras.totalKRW);
+
+    const rGuide = resolveProductType(multidayState({ vehicle: 'sprinter', options: { licensedGuide: true } }));
+    const extrasGuide = beExtras(SPEC, core, { vehicle: 'sprinter', options: { licensedGuide: true } });
+    expect(extrasGuide.addonsKRW).toBe(300_000); // 가이드 고름
+    expect(rGuide.priceKRW).toBe(core + extrasGuide.totalKRW);
   });
 
   it('bus/vip → 결제 불가 (inquiry-only, fall-through)', () => {

@@ -6,11 +6,11 @@
 //   tests/unit/charter-extras-parity.test.ts 가 가드.
 //
 // 규칙 (서버와 동일):
-//   - sprinter: 면허 가이드 법적 필수 → 자동 가산, licensedGuide 옵션 무시(중복 방지).
-//   - staria/staria_9: licensedGuide 선택 시 englishGuidePerDay 가산.
+//   - 모든 차종(staria/staria_9/sprinter): licensedGuide 선택 시에만 englishGuidePerDay 가산.
+//     (2026-12-07 운영자: 스프린터 가이드도 선택. 예전 sprinter 자동 guide_required 가산은 없앰.)
 //   - airportPicket / childSeat: 정액 가산.
 //   - night: (코어 + 옵션합) × nightSurchargePercent% 반올림.
-import { EXTRA_CHARGES, VEHICLE_TYPES } from '@/data/charterPricing';
+import { EXTRA_CHARGES } from '@/data/charterPricing';
 import type { WizardState, QuoteAddon } from '@/components/charter/types';
 
 export interface CharterExtras {
@@ -48,7 +48,7 @@ export function withDerivedNight(
 /** 옵션·야간할증 KRW — coreKrw(코어 상품가) 기준. 서버 charterExtrasKrw 미러. */
 export function charterExtrasKrw(
   coreKrw: number | null | undefined,
-  vehicle: string | null | undefined,
+  _vehicle: string | null | undefined, // 차종별 가산 없음(가이드도 선택) — 서버 시그니처와 맞추려 남김
   options: WizardState['options'] | null | undefined,
 ): CharterExtras {
   const core = Number(coreKrw);
@@ -56,11 +56,7 @@ export function charterExtrasKrw(
   const opt = options || {};
 
   const addons: QuoteAddon[] = [];
-  if (vehicle === 'sprinter') {
-    const v = VEHICLE_TYPES.sprinter as unknown as { guideFeeDailyKRW?: number };
-    const fee = v.guideFeeDailyKRW || EXTRA_CHARGES.licensedGuidePerDay || 300_000;
-    addons.push({ key: 'guide_required', label: `면허 가이드 동행 (${vehicle}, 법적 필수)`, amountKRW: fee });
-  } else if (opt.licensedGuide === true) {
+  if (opt.licensedGuide === true) {
     addons.push({ key: 'licensed_guide', label: '면허 가이드 (영/일/중)', amountKRW: EXTRA_CHARGES.englishGuidePerDay || 300_000 });
   }
   if (opt.airportPicket === true) addons.push({ key: 'airport_picket', label: '공항 픽켓 서비스', amountKRW: EXTRA_CHARGES.airportPicketService || 20_000 });

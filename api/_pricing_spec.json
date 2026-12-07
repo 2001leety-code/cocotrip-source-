@@ -272,10 +272,10 @@
       "max_pax": 15,
       "features_ko": [
         "9~15인 탑승",
-        "영어 가이드 포함",
+        "영어 가이드 선택 가능",
         "대형 수하물 공간"
       ],
-      "guide_required": true,
+      "guide_required": false,
       "guide_daily_fee": 300000,
       "metro_charter": {
         "h4": 422240,
@@ -290,10 +290,10 @@
         "daily_service_fee": 280000,
         "overnight_driver_fee": 100000
       },
-      "description_ko": "중형 단체 (9~15인) · 가이드 필수",
-      "description_en": "Medium group (9-15) · Guide required",
-      "description_ja": "中型グループ（9～15名）・ガイド必須",
-      "description_zh": "中型团（9~15人）· 需要导游"
+      "description_ko": "중형 단체 (9~15인) · 가이드 선택",
+      "description_en": "Medium group (9-15) · Guide optional",
+      "description_ja": "中型グループ（9～15名）・ガイド任意",
+      "description_zh": "中型团（9~15人）· 导游可选"
     },
     "bus": {
       "name_ko": "대형버스",
@@ -453,7 +453,7 @@
       "vehiclePriceKRW": {
         "sprinter": 600000
       },
-      "vehiclePriceKRW_comment": "차종 고정 차량값(차종 배수 대신 씀). 2026-12-07 운영자: 서울 시내 8시간 스프린터 = 차량 ₩600,000 + 필수 가이드 ₩300,000(charter-extras 가 더함) = ₩900,000. 다른 상품의 스프린터는 스타리아 ×2.0 그대로.",
+      "vehiclePriceKRW_comment": "차종 고정 차량값(차종 배수 대신 씀). 2026-12-07 운영자: 서울 시내 8시간 스프린터 = 차량 ₩600,000. 가이드 ₩300,000/일은 선택(licensedGuide 옵션, charter-extras 가 더함). 다른 상품의 스프린터는 스타리아 ×2.0 그대로.",
       "spots": [
         "경복궁",
         "홍대",

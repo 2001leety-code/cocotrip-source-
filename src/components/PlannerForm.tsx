@@ -644,7 +644,8 @@ export function PlannerForm({ onSubmit, isLoading, t, lang = 'en' }: Props) {
             <Bus className="w-5 h-5 shrink-0 mt-0.5" />
             <div className="text-left">
               <p className="font-semibold">{p.vehicleSprinter}</p>
-              <p className="text-[11px] text-amber-400/70 font-normal mt-0.5">{p.vehicleGuideRequired}</p>
+              {/* 2026-12-07: 스프린터 가이드는 선택 → "가이드 포함" 문구 대신 차터 표시 */}
+              <p className="text-[11px] text-white/55 font-normal mt-0.5">{p.transportCharter}</p>
             </div>
           </button>
           {/* 대형버스 */}

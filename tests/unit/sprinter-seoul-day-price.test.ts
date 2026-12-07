@@ -1,6 +1,7 @@
 /**
- * Operator 2026-12-07: Seoul city 8h Sprinter = vehicle ₩600,000 + required licensed guide
- * ₩300,000 = ₩900,000. Every other Sprinter price stays Staria × 2.0 ("원래 두배").
+ * Operator 2026-12-07: Seoul city 8h Sprinter = vehicle ₩600,000. The licensed guide
+ * (₩300,000/day) is an optional add-on ("가이드 옵션으로 넣어"). Every other Sprinter price
+ * stays Staria × 2.0 ("원래 두배").
  *
  * The quote screen (calculateQuote) and the payment decision (resolveProductType) must read
  * the same vehicle number, otherwise the header shows one amount and the estimate pays another.
@@ -46,12 +47,19 @@ describe('dayTourVehicleKrw', () => {
   });
 });
 
-describe('Seoul city Sprinter quote = ₩900,000 on the screen and in the payment decision', () => {
-  it('quote: vehicle ₩600,000 + guide ₩300,000 = ₩900,000', () => {
+describe('Seoul city Sprinter quote = ₩600,000 (+₩300,000 only if the guide is chosen)', () => {
+  it('quote without guide: ₩600,000', () => {
     const q = calculateQuote(dayTour('sprinter', 'seoul-city'));
     expect(q).not.toBeNull();
     expect(q!.needsCustomQuote).toBe(false);
     expect(q!.vehicleChargeKRW).toBe(600_000);
+    expect(q!.addons).toEqual([]);
+    expect(q!.subtotalKRW).toBe(600_000);
+  });
+
+  it('quote with the guide option: ₩600,000 + ₩300,000 = ₩900,000', () => {
+    const q = calculateQuote({ ...dayTour('sprinter', 'seoul-city'), options: { licensedGuide: true } });
+    expect(q!.addons.map(a => a.key)).toEqual(['licensed_guide']);
     expect(q!.subtotalKRW).toBe(900_000);
   });
 
