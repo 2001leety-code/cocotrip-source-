@@ -6,13 +6,14 @@ import {
   buildPlanInquiryContext,
   canAccessPlanForInquiry,
   detectPlanTourKey,
+  loadInquiryPricingSpec,
   planPrimaryTourKeys,
   resolveInquiryQuoteByTourKey,
 } from '../../api/_shared/inquiry-quote.js';
 
 describe('PlanDetail charter inquiry server quote SSOT', () => {
   it.each([
-    ['seoul-city', 337500, 8],
+    ['seoul-city', 350000, 8],
     ['seoul-suburb', 343200, 8],
     ['dmz', 343200, 8],
     ['gangwon', 436800, 10],
@@ -59,12 +60,15 @@ describe('PlanDetail charter inquiry server quote SSOT', () => {
   });
 
   it('chooses the highest relevant reference price inside the primary region', () => {
+    // Since 2026-12-07 seoul-city (₩350,000) is above seoul-suburb (₩343,200); the rule is price, not tour breadth.
+    const prices = loadInquiryPricingSpec().daily_tour_prices as Record<string, { priceKRW: number }>;
+    const highestOf = (keys: string[]) => keys.reduce((a, b) => (prices[b].priceKRW > prices[a].priceKRW ? b : a));
     expect(detectPlanTourKey({
       input: { regions: ['Seoul'] },
       itinerary: {
         days: [{ stops: [{ name_en: 'Gyeongbokgung Palace' }, { name_en: 'Nami Island' }] }],
       },
-    })).toBe('seoul-suburb');
+    })).toBe(highestOf(['seoul-city', 'seoul-suburb']));
   });
 
   it('derives date, pax and bounded itinerary context only from the plan', () => {

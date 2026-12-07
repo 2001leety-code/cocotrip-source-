@@ -169,7 +169,7 @@ No markdown. No code blocks. No explanation. Pure JSON only.
 {
   "tour_title": "Personalized title (e.g. Sarah's K-Pop & Gangnam Food Adventure)",
   "vehicle": "staria_8 | sprinter | large_bus",
-  "base_price_krw": 330000,
+  "base_price_krw": 350000,
 
   "arrival_guide": {
     "airport": "ICN T1 | ICN T2 | GMP",
@@ -791,7 +791,7 @@ If meal_budget is "Premium":
 - Set reservation_required: true
 
 ## VEHICLE PRICING
-- staria_8 (1-8 pax): ₩330,000/8hrs
+- staria_8 (1-8 pax): ₩350,000/8hrs
 - sprinter (9-15 pax): ₩450,000/8hrs
 - large_bus (16+): ₩650,000/8hrs
 

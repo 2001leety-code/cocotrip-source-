@@ -46,7 +46,7 @@ vi.mock('firebase-admin/firestore', () => ({
 }));
 
 const { default: handler } = await import('../../api/inquiry-submit.js');
-const SEOUL_CITY_INQUIRY_KRW = 337500;
+const SEOUL_CITY_INQUIRY_KRW = 350000;
 
 function call(body: Record<string, unknown>, headers: Record<string, string> = {}) {
   let status = 0;

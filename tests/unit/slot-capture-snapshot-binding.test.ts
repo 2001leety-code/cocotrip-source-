@@ -282,12 +282,12 @@ describe('createPaypalOrder — 슬롯 바인딩을 주문 스냅샷에 영속�
       passengers: PAID_SLOT.passengers,
       priceModifierKrw: 15_000,
     });
-    expect(snap!.data.expectedKRW).toBe(352_500);
-    expect(snap!.data.expectedUSD).toBe('261.00');
+    expect(snap!.data.expectedKRW).toBe(365_000);
+    expect(snap!.data.expectedUSD).toBe('270.00');
     expect(snap!.data.usdRate).toBe(1350);
     expect(verifyCalls).toHaveLength(1); // pricing 과 capacity 는 같은 metadata 결과를 재사용한다.
     expect(global.fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
-      body: expect.stringContaining('261.00'),
+      body: expect.stringContaining('270.00'),
     }));
     // 잠금도 서버 검증 정원으로 (#1258 계약 유지 — 회귀 가드).
     expect(acquireCalls[0]).toMatchObject({ tourId: PAID_SLOT.tourId, slotId: PAID_SLOT.tourSlotId, capacity: 8 });
