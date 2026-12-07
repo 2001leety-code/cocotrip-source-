@@ -15,7 +15,7 @@ import { checkAiPlannerCouponPolicy, isAiPlannerProduct } from './_shared/ai-pla
 import { checkPlannerOrderInput, normalizePrepayInput, loadPrepayFoodIndex, prepaySnapshotFields, isPrepayCheckedProduct } from './_shared/prepay-coverage.js';
 import { acquireSlotLock, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
-import { resolveMultiDayCheckoutKrw, multiDayListBaseKrw, captainPremiumKrw } from './_shared/charter-multiday-price.js';
+import { resolveMultiDayCheckoutKrw, multiDayListBaseKrw, captainPremiumKrw, packageVehicleKrw } from './_shared/charter-multiday-price.js';
 import { verifyCouponForCharge } from './_shared/coupon-charge.js';
 import { featureEnabled } from './_shared/feature-flag.js';
 import { resolveTourCheckoutKrw } from './_shared/tour-price.js';
@@ -128,7 +128,10 @@ function resolveKrwAmount(productType, passengers, durationDays, vehicle) {
   // 운영자 정책: charter 는 daily unit rate. 1-day 결제는 durationDays=1 또는
   // undefined fallback 으로 그대로 동작 (backward-compat).
   if (CHARTER_MAP[normalized]) {
-    const dailyPrice = SPEC.daily_tour_prices[CHARTER_MAP[normalized]]?.priceKRW;
+    // 2026-12-07: 차량값 = 차종 고정값(서울 시내 스프린터 600,000) 우선, 없으면 기본가 × 차종 배수(sprinter 2.0).
+    //   bus·모르는 차종 = null → 아래 null 검사가 400. vehicle 미전달 = 기본가(옛 호출 호환).
+    const _tour = SPEC.daily_tour_prices[CHARTER_MAP[normalized]];
+    const dailyPrice = packageVehicleKrw(_tour ? _tour.priceKRW : null, _tour ? _tour.vehiclePriceKRW : null, vehicle);
     if (!dailyPrice) return null;
     // durationDays sanity: 1~30 cap (음수/0/거대 값 차단). undefined 면 1-day.
     const days = Number.isFinite(durationDays) && durationDays >= 1 ? Math.min(30, Math.floor(durationDays)) : 1;
@@ -139,7 +142,9 @@ function resolveKrwAmount(productType, passengers, durationDays, vehicle) {
   // 공항 픽업
   if (normalized.startsWith('airport_')) {
     const key = normalized.slice('airport_'.length).replace(/_/g, '-');
-    const base = SPEC.airport_transfer_prices[key]?.priceKRW ?? null;
+    // 2026-12-07: 차종 배수 반영(sprinter = 기본가 × 2.0, 화면 resolveProductType 공항 식과 같음). bus·모르는 차종 = null.
+    const _ap = SPEC.airport_transfer_prices[key];
+    const base = packageVehicleKrw(_ap ? _ap.priceKRW : null, null, vehicle);
     if (base == null) return null;
     // 7인승 캡틴시트 프리미엄 정액 가산 (9인승=0). 프론트 resolveProductType.ts airport 패키지 경로와 동일 → P311.
     return base + captain;
@@ -570,6 +575,9 @@ export default async function handler(req, res) {
       await _snapDb.collection('paypal_order_snapshots').doc(order.id).set({
         productType,
         expectedKRW: krwAmount,
+        // 🔴 2026-12-07 감사(꼭 2): 서버가 값을 센 차종. 모든 상품에 칸을 쓴다(없으면 null).
+        //   capturePaypalOrder 가 예약 vehicleType 을 이 값으로 정한다(화면이 보낸 차종을 그대로 믿지 않음).
+        vehicle: bodyVehicle || null,
         expectedUSD: usdAmount,
         // PayPal order 는 위에서 항상 USD 로 생성된다(purchase_units amount.currency_code: 'USD').
         // 명시 저장 → gate 가 legacy 기본값 추정에 의존하지 않게 한다.
