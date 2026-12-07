@@ -46,7 +46,7 @@ export class QAAgent extends BaseAgent {
             }
             // 식사/휴식시간 평균 2시간(120분) 추가
             const totalDayTimeMin = dayTotalMin + 120;
-            let dailyCost = 330000;
+            let dailyCost = 350000;
             // 8시간(480분) 초과시 시간당 33,000원 산정
             if (totalDayTimeMin > 480) {
                 const overtimeHours = Math.ceil((totalDayTimeMin - 480) / 60);

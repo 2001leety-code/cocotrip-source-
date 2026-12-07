@@ -7,7 +7,7 @@
   "policy_krw_per_usd": 1350,
   "policy_krw_per_usd_comment": "고정 가격의 KRW↔USD 표시 정책 (운영자 2026-09-24 승인): 1 USD = 1,350 KRW. 고정 KRW 상품의 USD 표시는 Math.round(KRW / 1350). 결제 주문은 상품별 고정 USD 계약 또는 동일 고정환율을 사용하며 이 Vite 표시환율 override에 의존하지 않는다.",
   "charter_usd_fix_rate": 1350,
-  "charter_usd_fix_rate_comment": "차터 전체(airport/tour/transfer/multiday/kpop/custom) KRW 가격의 고정 USD 환산율 (운영자 2026-09-24 승인 1350). KRW를 USD로 바꿀 때 정수 달러 반올림. 서울 프라이빗 기본 상품은 예외로 SSOT 기준가 ₩337,500 = $250. tour_seoul_night 는 fixed_usd_products 의 1인 $49 native USD. AI 플래너(ai_planner_full) 기존 고정 $9.90은 별도 정책으로 유지.",
+  "charter_usd_fix_rate_comment": "차터 전체(airport/tour/transfer/multiday/kpop/custom) KRW 가격의 고정 USD 환산율 (운영자 2026-09-24 승인 1350). KRW를 USD로 바꿀 때 정수 달러 반올림. 서울 프라이빗 기본 상품은 SSOT 기준가 ₩350,000 = $259 (운영자 2026-12-07 결정, 이전 ₩337,500 = $250). tour_seoul_night 는 fixed_usd_products 의 1인 $49 native USD. AI 플래너(ai_planner_full) 기존 고정 $9.90은 별도 정책으로 유지.",
   "fixed_usd_products": {
     "tour_seoul_night": {
       "unit_price_usd": 49,
@@ -214,7 +214,7 @@
       "guide_daily_fee": 0,
       "metro_charter": {
         "h4": 291200,
-        "h8": 337500,
+        "h8": 350000,
         "h12": 572000,
         "overtime_hourly": 33000
       },
@@ -248,7 +248,7 @@
       "guide_daily_fee": 0,
       "metro_charter": {
         "h4": 291200,
-        "h8": 337500,
+        "h8": 350000,
         "h12": 572000,
         "overtime_hourly": 33000
       },
@@ -447,8 +447,8 @@
     "seoul-city": {
       "name_ko": "서울 시내 투어",
       "name_en": "Seoul City Tour",
-      "priceKRW": 337500,
-      "priceUSD": 250,
+      "priceKRW": 350000,
+      "priceUSD": 259,
       "hours": 8,
       "spots": [
         "경복궁",

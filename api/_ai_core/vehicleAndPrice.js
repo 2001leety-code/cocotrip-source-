@@ -15,7 +15,7 @@ export function selectVehicle(pax, requestedVehicle) {
   return 'large_bus';
 }
 
-const BASE_PRICES_KRW = { staria_8: 330000, sprinter: 450000, large_bus: 650000 };
+const BASE_PRICES_KRW = { staria_8: 350000, sprinter: 450000, large_bus: 650000 };
 
 export function calcPrice(vehicle, durationDays) {
   const base = BASE_PRICES_KRW[vehicle] || BASE_PRICES_KRW.staria_8;

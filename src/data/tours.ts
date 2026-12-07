@@ -387,7 +387,7 @@ const TOURS_RAW: Tour[] = [
       ja: 'スタリア専用車両と英語対応ドライバーでソウルの名所を巡ります。景福宮の静かな朝、北村韓屋村の路地、明洞ショッピング、漢江の夕日まで。通行料・駐車場がすべて込み。',
       zh: '乘坐专属Staria面包车，配备英语司机，游览首尔主要景点。景福宫清晨、北村韩屋村小巷、明洞购物、汉江日落。过路费·停车费全含。',
     },
-    priceFrom: 250,
+    priceFrom: 259, // fallback only — spec daily_tour_prices.seoul-city (₩350,000) overrides
     currency: 'USD',
     durationDays: 1,
     durationHours: 9,

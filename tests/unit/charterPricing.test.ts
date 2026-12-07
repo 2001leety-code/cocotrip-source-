@@ -52,7 +52,7 @@ describe('B-CHT1 — Staria + 서울 1-day 단일가', () => {
     });
     expect(q).not.toBeNull();
     expect(q!.needsCustomQuote).toBe(false);
-    // daily_tour_prices['seoul-city'].priceKRW(337,500) + staria 7인 캡틴 정액 33,000 = 370,500.
+    // daily_tour_prices['seoul-city'].priceKRW(350,000) + staria 7인 캡틴 정액 33,000 = 383,000.
     expect(q!.subtotalKRW).toBe(DAILY_TOUR_PRICES['seoul-city'].priceKRW + 33_000);
     expect(q!.source).toBe('package');
     expect(q!.vehicle).toBe('staria');

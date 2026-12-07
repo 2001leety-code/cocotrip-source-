@@ -5,11 +5,11 @@ import pricingSpec from '../../src/data/pricing_spec.json';
 import serverPricingSpec from '../../api/_pricing_spec.json';
 
 describe('tour checkout price contract', () => {
-  it('keeps both 8-hour Staria base tariffs at $250 in the browser and server price books', () => {
+  it('keeps both 8-hour Staria base tariffs at $259 in the browser and server price books', () => {
     for (const spec of [pricingSpec, serverPricingSpec]) {
       for (const vehicle of ['staria', 'staria_9'] as const) {
-        expect(spec.vehicles[vehicle].metro_charter.h8).toBe(337_500);
-        expect(charterUsdFromKrw(spec.vehicles[vehicle].metro_charter.h8)).toBe(250);
+        expect(spec.vehicles[vehicle].metro_charter.h8).toBe(350_000);
+        expect(charterUsdFromKrw(spec.vehicles[vehicle].metro_charter.h8)).toBe(259);
       }
     }
   });
@@ -27,15 +27,15 @@ describe('tour checkout price contract', () => {
     }
   });
 
-  it('keeps the Seoul private group at ₩337,500 / $250 regardless of passenger count', () => {
+  it('keeps the Seoul private group at ₩350,000 / $259 regardless of passenger count', () => {
     const city = TOURS.find((tour) => tour.id === 'tour-seoul-city');
     expect(city).toBeTruthy();
     const totalKRW = getTourPriceKRW('tour-seoul-city', city!.priceFrom, city!.priceUnit);
     expect(getTourProductType('tour-seoul-city')).toBe('charter_seoul_city');
-    expect(totalKRW).toBe(337_500);
+    expect(totalKRW).toBe(350_000);
     for (const passengers of [1, 2, 4]) {
       const bookingKRW = city!.priceUnit === 'per_person' ? totalKRW * passengers : totalKRW;
-      expect(charterUsdFromKrw(bookingKRW)).toBe(250);
+      expect(charterUsdFromKrw(bookingKRW)).toBe(259);
     }
   });
 

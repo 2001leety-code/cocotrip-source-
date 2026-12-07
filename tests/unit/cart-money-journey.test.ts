@@ -63,9 +63,9 @@ it.each([1, 2])('keeps the captured USD equal to the %i private-tour booking amo
   const children = Array.from({ length: count }, (_, i) => state.db.__get(`bookings/${ORDER}__L${i}`));
   const childCents = children.reduce((total, row) => total + Math.round(Number(row.amountUSD) * 100), 0);
   const capturedCents = Math.round(Number(state.charged) * 100);
-  expect(capturedCents).toBe(count * 25000);
+  expect(capturedCents).toBe(count * 25900);
   expect(childCents).toBe(capturedCents);
-  expect(children.every(row => row.amountUSD === '250.00')).toBe(true);
+  expect(children.every(row => row.amountUSD === '259.00')).toBe(true);
   expect(children.every(row => row.capturedExchangeRate === 1350)).toBe(true);
   // 2026-10-10 recovery rewrite: a proven same-order replay answers the stored final response (idempotent,
   // `replayed:true`) instead of 409 — the money guarantee is unchanged: the provider capture ran exactly once.
@@ -97,16 +97,16 @@ it('derives private-charter night surcharge from pickup time even when the clien
   nightPickup.booking.pickupTime = '23:00';
   const created = await call(createCartOrder, { items: [nightPickup] });
   expect(created.status, JSON.stringify(created.json)).toBe(200);
-  expect(created.json.data.usdAmount).toBe('300.00');
+  expect(created.json.data.usdAmount).toBe('311.00');
 });
 
 it('charges a mixed private and two-person night cart using each product price', async () => {
   const night = { ...item('night'), productType: 'tour_seoul_night', booking: { ...item('night').booking, productType: 'tour_seoul_night' } };
   const created = await call(createCartOrder, { items: [item('private'), night] });
   expect(created.status, JSON.stringify(created.json)).toBe(200);
-  expect(created.json.data.usdAmount).toBe('348.00');
+  expect(created.json.data.usdAmount).toBe('357.00');
   expect((await call(captureCartOrder, { orderID: ORDER })).status).toBe(200);
-  expect(state.db.__get(`bookings/${ORDER}__L0`).amountUSD).toBe('250.00');
+  expect(state.db.__get(`bookings/${ORDER}__L0`).amountUSD).toBe('259.00');
   expect(state.db.__get(`bookings/${ORDER}__L1`).amountUSD).toBe('98.00');
 });
 
@@ -135,7 +135,7 @@ it('applies a private session modifier before the pickup-time surcharge, like si
     tourId: 'tour-seoul-city', tourSlotId: 'late', bookingDate: '2030-01-05', slotCapacity: 8 } };
   const created = await call(createCartOrder, { items: [late] });
   expect(created.status, JSON.stringify(created.json)).toBe(200);
-  expect(created.json.data.usdAmount).toBe('312.00');
+  expect(created.json.data.usdAmount).toBe('323.00');
 });
 
 it('blocks an unavailable slot store before creating a PayPal order', async () => {

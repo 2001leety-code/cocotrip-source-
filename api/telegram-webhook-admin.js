@@ -2562,7 +2562,7 @@ function calcQuickBookEstimate(parsed) {
 
   // 당일 투어 — vehicleAndPrice 기준 단가. staria_9=staria 동일가.
   if (service === 'day_tour' || service === 'multi_day') {
-    if (vehicle === 'staria' || vehicle === 'staria_9') return pax <= 8 ? 330_000 : 450_000;
+    if (vehicle === 'staria' || vehicle === 'staria_9') return pax <= 8 ? 350_000 : 450_000;
     if (vehicle === 'sprinter') return 450_000;
     return null;
   }
