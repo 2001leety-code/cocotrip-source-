@@ -2385,7 +2385,8 @@ export class RouteAgent extends BaseAgent {
                 if (v.kind === 'order') throw routeDayInfeasibleError([`Day ${dayPlan.day || dayIdx + 1}: stop times would run backwards`]);
                 // 2026-11-16 재검토: 좌표 없던 출국 공항 stop 을 고정한 진짜 구간이 자정을 넘기면 고정을 풀고 예전 기본값 구간으로 다시 계산(= main).
                 //   legacy 는 출국 3시간 전 컷이 RouteAgent 뒤(postResponsePipeline)에 돌아, 모델이 밤늦게 짠 출국일이 여기서 422 가 될 수 있다.
-                // ponytail: 근본은 legacy 도 출국 컷을 길찾기 전에 하는 것(blockMode 처럼) — 그러면 이 되돌림은 없앤다.
+                // 2026-12-07: legacy 여러 날 + 출국 시각 있음은 이제 길찾기 전에 컷(postResponsePipeline.runRouteEnrichment).
+                //   ponytail: 이 되돌림은 출국 시각 없음·1일 여행 때문에 남긴다 — 그 둘도 길찾기 전 마감이 생기면 없앤다.
                 if (v.kind === 'midnight' && v.index > 0 && unpinNoCoordAirport && places[v.index] === unpinNoCoordAirport.stop) {
                     unpinNoCoordAirport.undo();
                     unpinNoCoordAirport = null;

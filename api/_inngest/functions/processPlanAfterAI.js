@@ -303,6 +303,9 @@ export const processPlanAfterAI = inngest.createFunction(
         //   ctx.zone_id 는 inngestDispatch.buildPlanAiCompletePayload 가 blocksUsed[0] 로 채움.
         //   다도시는 RouteAgent dayPlan.source_block_id per-day fallback 으로 보완.
         zone_id: ctx.zone_id || null,
+        // 2026-12-07: legacy 여러 날 출국 컷을 길찾기 전에(sync handlerCore 와 같은 판정). 🔴 payload 에 blockModeUsed 는 없다 —
+        //   dispatchOrInlineForHandlerCore 가 plannerMode 로만 넘긴다(아래 Step 3 와 같은 식). 출발 시각은 body 에서 읽는다.
+        blockMode: ctx.plannerMode === 'block_mode',
         // 2026-10-24 재방문 정책 R2: 동선 계산 전 반복 식당 정규화 입력(sync handlerCore 와 같은 값).
         dietPrefs: ctx.dietPrefs,
         avoidStopNames: ctx.avoidStopNames,
