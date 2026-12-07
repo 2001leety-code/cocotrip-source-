@@ -14,7 +14,8 @@
 export const ESTIMATE_RECONCILE_TOLERANCE_PCT = 10;
 
 /** 현재 유효한 동의 문구 버전. 프론트가 이 값과 다른 버전을 보내면 거부한다. */
-export const ESTIMATE_POLICY_VERSION = '2026-07-30.reconcile-10pct';
+// 2026-12-07: 문구는 그대로. 스프린터 값 변경(서버 계산 전환) 뒤 옛 화면(캐시 번들)의 추정가 결제를 막으려고 올림.
+export const ESTIMATE_POLICY_VERSION = '2026-12-07.reconcile-10pct';
 
 /**
  * 주문 근거로 저장할 동의 레코드를 만든다.

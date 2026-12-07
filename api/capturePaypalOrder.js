@@ -19,6 +19,7 @@ import { toMinorUnits, verifyCaptureIntegrity } from './_shared/paypal-capture-v
 import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payment-review.js';
 import { internalApiBase } from './_shared/internal-base-url.js';
 import { loadPricingSpec } from './_shared/pricing.js';
+import { bookingVehicleFromSnapshot } from './_shared/charter-extras.js';
 import {
   isSameOrderProven, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, recordTerminalBeforeRefund, markRefundCompleted, provenFullRefundID,
@@ -204,6 +205,11 @@ export default async function handler(req, res) {
           if (_s.productType) product = _s.productType;
           if (_s.passengers != null) paxCount = _s.passengers;
           if (_s.dateStart) tourDate = _s.dateStart;
+          // 🔴 2026-12-07 감사(꼭 2): 예약 차종 = 주문 때 서버가 값을 센 차종(스냅샷). 규칙 = charter-extras.js
+          //   bookingVehicleFromSnapshot (기본가 주문인데 sprinter·bus 주장 → 빈칸 + 경고, 운영자 12/7: 확정은 거절 안 함).
+          const _veh = bookingVehicleFromSnapshot(_s, vehicleType);
+          if (_veh.cleared) console.warn('[capturePaypalOrder] vehicle claim without server-priced vehicle → cleared:', orderID, String(vehicleType).slice(0, 20));
+          vehicleType = _veh.vehicle;
           if (_s.expectedUSD != null) _snapExpectedUSD = _s.expectedUSD;
           if (Number.isSafeInteger(_s.expectedKRW) && _s.expectedKRW > 0) _snapExpectedKRW = _s.expectedKRW;
           if (Number.isFinite(_s.usdRate) && _s.usdRate > 0) _snapUsdRate = _s.usdRate;

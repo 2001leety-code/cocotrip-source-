@@ -63,10 +63,10 @@ describe('Seoul city Sprinter quote = ₩600,000 (+₩300,000 only if the guide 
     expect(q!.subtotalKRW).toBe(900_000);
   });
 
-  it('payment decision: same ₩600,000 vehicle price, still not instant-pay (estimate path)', () => {
+  it('payment decision: same ₩600,000 vehicle price, instant-pay (server prices Sprinter since 2026-12-07)', () => {
     const r = resolveProductType(dayTour('sprinter', 'seoul-city'));
     expect(r.productType).toBe('charter_seoul_city');
-    expect(r.payable).toBe(false);
+    expect(r.payable).toBe(true);
     expect(r.priceKRW).toBe(600_000);
   });
 

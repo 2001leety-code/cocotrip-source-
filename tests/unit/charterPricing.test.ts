@@ -415,9 +415,9 @@ describe('B-CHT8 — resolveProductType ↔ calculateQuote 가격 일관성', ()
     expect(resolved.priceKRW).toBe(quote!.vehicleChargeKRW);
   });
 
-  it('Sprinter + airport_transfer: 즉시 결제 비활성 + 견적 vehicleChargeKRW > 0', () => {
-    // Sprinter 공항 = resolveProductType.payable=false (견적 결제 경로)
-    // 위저드는 견적 표시 (vehicleChargeKRW > 0). 가이드는 선택(2026-12-07) → 자동 가산 없음
+  it('Sprinter + airport_transfer: 즉시 결제 + 결제 금액 = 견적 vehicleChargeKRW (2026-12-07 서버 계산 전환)', () => {
+    // 2026-12-07 감사: 스프린터 공항은 서버(createPaypalOrder packageVehicleKrw)가 기본가 × 2.0 을 직접 센다
+    // → payable=true, 금액 = 위저드 견적과 같음. 가이드는 선택(2026-12-07) → 자동 가산 없음
     const state: WizardState = {
       ...baseState,
       vehicle: 'sprinter',
@@ -429,10 +429,9 @@ describe('B-CHT8 — resolveProductType ↔ calculateQuote 가격 일관성', ()
     };
     const resolved = resolveProductType(state);
     const quote = calculateQuote(state);
-    // PayPal payable=false (Sprinter 별도 견적)
-    expect(resolved.payable).toBe(false);
-    // 위저드는 그래도 견적 노출 (vehicleChargeKRW > 0, 가이드 자동 가산 없음)
+    expect(resolved.payable).toBe(true);
     expect(quote!.vehicleChargeKRW).toBeGreaterThan(0);
+    expect(resolved.priceKRW).toBe(quote!.vehicleChargeKRW);
     expect(quote!.addons.some(a => a.key === 'guide_required')).toBe(false);
   });
 
