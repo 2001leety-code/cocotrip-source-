@@ -31,7 +31,7 @@ import { AI_PLANNER_FULL_KRW, CUSTOM_ESTIMATE_MIN_KRW, CUSTOM_ESTIMATE_MAX_KRW, 
 import { buildEstimateConsentRecord } from './_shared/estimate-consent.js';
 // 🔴 2026-07-18 차터 옵션 미청구 fix: 옵션(면허가이드 30만 등)·야간할증이 표시 총액에만 있고
 //   청구에서 통째로 빠지던 돈버그. 프론트 미러 = src/lib/charterExtras.ts (P311).
-import { isCharterExtrasProduct, charterExtrasKrw, sanitizeCharterOptions, deriveNightFromPickup } from './_shared/charter-extras.js';
+import { isCharterExtrasProduct, charterExtrasKrw, sanitizeCharterOptions, deriveNightFromPickup, isBasePriceVehicle } from './_shared/charter-extras.js';
 import { findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerUid } from './_shared/payment-fulfillment-recovery.js';
 
 export const maxDuration = 30;
@@ -159,6 +159,8 @@ function resolveKrwAmount(productType, passengers, durationDays, vehicle) {
     const airport = SPEC.airport_transfer_prices[combo.airport_key]?.priceKRW;
     const tour    = SPEC.daily_tour_prices[combo.tour_key]?.priceKRW;
     if (!airport || !tour) return null;
+    // 2026-12-07 검토(꼭 3): 콤보 값은 스타리아 기준 — sprinter·bus 등을 붙이면 400(값은 스타리아, 기록은 스프린터 차단).
+    if (!isBasePriceVehicle(vehicle)) return null;
     // per-package override > top-level discount_percent > fallback
     const pctValue = (typeof combo.discount_percent === 'number')
       ? combo.discount_percent

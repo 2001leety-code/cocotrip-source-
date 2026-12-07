@@ -32,18 +32,30 @@ export function isCharterExtrasProduct(productType) {
 }
 
 /**
- * 예약 기록에 남길 차종 — 주문 스냅샷(서버가 값을 센 차종)을 화면 값보다 믿는다. 2026-12-07 감사(꼭 2).
+ * 기본가로 값을 세는 차종 — 빈칸(차종 안 보냄)·staria·staria_9. 이 밖의 차종(sprinter·bus·모르는 글자)은
+ * 기본가 상품에서 값을 따로 받아야 하므로, 기본가로 센 주문·콤보에 붙으면 안 된다. 2026-12-07 검토(꼭 2·3).
+ */
+export function isBasePriceVehicle(v) {
+  if (v === undefined || v === null || v === '') return true;
+  return typeof v === 'string' && /^(staria|staria_9)$/.test(v.trim().toLowerCase());
+}
+
+/**
+ * 예약 기록에 남길 차종 — 주문 스냅샷(서버가 값을 센 차종)을 화면 값보다 믿는다. 2026-12-07 감사(꼭 2)·검토(꼭 2).
  * - 스냅샷에 vehicle 칸이 없음(배포 전 주문) → 화면 값 그대로.
  * - 칸에 값이 있음 → 그 값.
- * - 칸은 있는데 비었음(= 기본가로 센 주문) + 차종으로 값을 세는 상품 + 화면이 sprinter·bus 주장
+ * - 칸은 있는데 비었음(= 차종 없이 센 주문) + 화면이 기본가 차종(isBasePriceVehicle) 밖을 주장
  *   → 빈칸(cleared=true, 호출처가 경고 로그). 운영자 12/7: 확정은 거절하지 않는다.
- * 투어 예약 창·추정가 버튼은 주문 때 vehicle 을 안 보내는 게 정상이라 무조건 덮지 않는다.
+ *   막는 목록이 아니라 허용 목록이다 — "Sprinter (15)" 같은 다른 글자로도 못 빠져나간다.
+ * 예외 = charter_custom_estimate 하나: 화면 차종으로 센 추정가를 그대로 받는 길이라 화면 값이 맞다.
+ * 투어 예약 창·K-pop·플랜 카드는 주문 때 vehicle 을 안 보내고 staria 나 빈칸을 주장 → 그대로 남는다.
  * @returns {{vehicle: unknown, cleared: boolean}}
  */
 export function bookingVehicleFromSnapshot(snapshot, claimedVehicle) {
   if (!snapshot || !Object.prototype.hasOwnProperty.call(snapshot, 'vehicle')) return { vehicle: claimedVehicle, cleared: false };
   if (typeof snapshot.vehicle === 'string' && snapshot.vehicle) return { vehicle: snapshot.vehicle, cleared: false };
-  if (isCharterExtrasProduct(snapshot.productType) && /^(sprinter|bus)$/i.test(String(claimedVehicle || '').trim())) {
+  const pt = String(snapshot.productType || '').replace(/-/g, '_');
+  if (pt !== 'charter_custom_estimate' && !isBasePriceVehicle(claimedVehicle)) {
     return { vehicle: '', cleared: true };
   }
   return { vehicle: claimedVehicle, cleared: false };

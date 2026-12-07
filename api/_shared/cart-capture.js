@@ -1,4 +1,5 @@
 import { toMinorUnits } from './paypal-capture-verify.js';
+import { bookingVehicleFromSnapshot } from './charter-extras.js';
 
 /**
  * 새 주문은 저장한 라인 USD를 사용한다. 이전 주문은 확정된 부모 USD를 원화 비율로
@@ -59,6 +60,15 @@ export function buildCartChildBookings(orderID, snapshot, base = {}) {
     const b = line.booking || {};
     const amountKRW = Number(line.amountKRW) || 0;
     const amountUSD = amountsUSD[i];
+    // 2026-12-07 검토(꼭 1): 예약 차종 = 값을 센 차종(b.vehicle, resolveLineItemKrw 가 쓴 값).
+    //   화면 vehicleType 만 sprinter 로 적고 vehicle 을 빼면 스타리아 값에 스프린터 기록이 남았다.
+    //   cart 줄은 언제나 b.vehicle 로 값을 세므로 칸을 늘 있는 것으로 본다(단건 스냅샷 규칙과 같은 함수).
+    const veh = bookingVehicleFromSnapshot(
+      { productType: line.productType, vehicle: typeof b.vehicle === 'string' ? b.vehicle : '' },
+      b.vehicleType,
+    );
+    if (veh.cleared) console.warn('[cart-capture] vehicle claim without server-priced vehicle → cleared:', childOrderID, String(b.vehicleType).slice(0, 20));
+    const vehicleType = veh.vehicle || '';
 
     // booking-processor 로 보낼 payload (capturePaypalOrder processorPayload 와 동형).
     const processorPayload = {
@@ -70,7 +80,7 @@ export function buildCartChildBookings(orderID, snapshot, base = {}) {
       tourDate: b.dateStart || '',
       paxCount: b.passengers || 1,
       pickupLocation: b.pickupLocation || '',
-      vehicleType: b.vehicleType || '',
+      vehicleType,
       memo: b.memo || '',
       userEmail: base.userEmail || '',
       bookingRef: childOrderID,
@@ -98,7 +108,7 @@ export function buildCartChildBookings(orderID, snapshot, base = {}) {
       tourDate: b.dateStart || '',
       paxCount: b.passengers || 1,
       pickupLocation: b.pickupLocation || '',
-      vehicleType: b.vehicleType || '',
+      vehicleType,
       memo: b.memo || '',
     };
 

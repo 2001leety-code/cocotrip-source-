@@ -14,6 +14,8 @@ import { resolve } from 'node:path';
 import { resolveKrwAmount, resolveLineItemKrw } from '../../api/_shared/resolve-line-item.js';
 import { packageVehicleKrw } from '../../api/_shared/charter-multiday-price.js';
 import { bookingVehicleFromSnapshot } from '../../api/_shared/charter-extras.js';
+import { buildCartChildBookings } from '../../api/_shared/cart-capture.js';
+import { charterUsdFromKrw } from '../../src/lib/charterUsd';
 import { checkPaymentInvariants } from '../../api/_shared/opsWatchdogChecks.js';
 import { buildEstimateConsentRecord, ESTIMATE_POLICY_VERSION as SERVER_CONSENT } from '../../api/_shared/estimate-consent.js';
 import { ESTIMATE_POLICY_VERSION as SCREEN_CONSENT } from '../../src/lib/estimateConsent';
@@ -104,9 +106,17 @@ describe('server KRW for Sprinter (audit repro inputs)', () => {
     expect(resolveKrwAmount(SPEC, 'charter_seoul_city', 10, 3, 'sprinter')).toBe(1_800_000);
     expect(line('charter_seoul_city', 'sprinter', { durationDays: 3, options: { licensedGuide: true } })).toBe(2_100_000);
   });
-  it('combo packages ignore the vehicle (unchanged)', () => {
-    expect(resolveKrwAmount(SPEC, 'combo_airport_seoul', 4, 1, 'sprinter'))
-      .toBe(resolveKrwAmount(SPEC, 'combo_airport_seoul', 4, 1, undefined));
+  it('combo packages: Staria price unchanged, any other vehicle refused (review must-fix 3)', () => {
+    const base = resolveKrwAmount(SPEC, 'combo_airport_seoul', 4, 1, undefined);
+    expect(base).toBeGreaterThan(0);
+    expect(resolveKrwAmount(SPEC, 'combo_airport_seoul', 4, 1, 'staria')).toBe(base);
+    expect(resolveKrwAmount(SPEC, 'combo_airport_seoul', 4, 1, 'staria_9')).toBe(base);
+    for (const v of ['sprinter', 'bus', 'Sprinter (15)', 'constructor']) {
+      expect(resolveKrwAmount(SPEC, 'combo_airport_seoul', 4, 1, v), v).toBeNull();
+    }
+  });
+  it('createPaypalOrder combo branch has the same refusal', () => {
+    expect(createSrc).toMatch(/if \(!airport \|\| !tour\) return null;\r?\n[^\n]*\r?\n\s*if \(!isBasePriceVehicle\(vehicle\)\) return null;/);
   });
 });
 
@@ -185,6 +195,76 @@ describe('order snapshot vehicle → booking vehicleType', () => {
     expect(bookingVehicleFromSnapshot({ productType: 'charter_seoul_city' }, 'sprinter'))
       .toEqual({ vehicle: 'sprinter', cleared: false });
     expect(bookingVehicleFromSnapshot(null, 'sprinter')).toEqual({ vehicle: 'sprinter', cleared: false });
+  });
+  it('allow list, not deny list: other spellings are cleared too (review must-fix 2)', () => {
+    for (const claim of ['Sprinter (15)', 'SPRINTER', 'van', 'Bus 25', 3, { v: 'sprinter' }]) {
+      expect(bookingVehicleFromSnapshot({ productType: 'charter_seoul_city', vehicle: null }, claim), String(claim))
+        .toEqual({ vehicle: '', cleared: true });
+    }
+  });
+  it('base vehicles and blanks stay (tour dialog lowercases, K-pop sends staria, plan cards send nothing)', () => {
+    for (const claim of ['staria', 'Staria', ' staria_9 ', '', undefined, null]) {
+      expect(bookingVehicleFromSnapshot({ productType: 'charter_seoul_city', vehicle: null }, claim))
+        .toEqual({ vehicle: claim, cleared: false });
+    }
+    expect(bookingVehicleFromSnapshot({ productType: 'kpop_shuttle_oneway', vehicle: null }, 'staria'))
+      .toEqual({ vehicle: 'staria', cleared: false });
+  });
+  it('combo and other server-priced products are covered (review must-fix 3)', () => {
+    expect(bookingVehicleFromSnapshot({ productType: 'combo_airport_seoul', vehicle: null }, 'sprinter'))
+      .toEqual({ vehicle: '', cleared: true });
+    expect(bookingVehicleFromSnapshot({ productType: 'tour_seoul_night', vehicle: null }, 'sprinter'))
+      .toEqual({ vehicle: '', cleared: true });
+  });
+});
+
+describe('cart capture records the priced vehicle (review must-fix 1)', () => {
+  const snap = (booking: Record<string, unknown>) => ({
+    usdRate: 1350, totalKRW: 350_000, usdAmount: '259.00',
+    lines: [{ lineId: 'L0', productType: 'charter_seoul_city', amountKRW: 350_000, booking: { productType: 'charter_seoul_city', passengers: 10, dateStart: '2026-12-20', ...booking } }],
+  });
+  const recorded = (booking: Record<string, unknown>) => {
+    const [child] = buildCartChildBookings('ORD1', snap(booking), {});
+    expect(child.processorPayload.vehicleType).toBe(child.bookingDoc.vehicleType);
+    return child.bookingDoc.vehicleType;
+  };
+  it('vehicleType sprinter without vehicle (priced as Staria) → blank', () => {
+    expect(recorded({ vehicleType: 'sprinter' })).toBe('');
+  });
+  it('priced vehicle wins over the screen label', () => {
+    expect(recorded({ vehicle: 'staria', vehicleType: 'sprinter' })).toBe('staria');
+    expect(recorded({ vehicle: 'sprinter', vehicleType: 'sprinter' })).toBe('sprinter');
+  });
+  it('ordinary Staria cart line unchanged', () => {
+    expect(recorded({ vehicleType: 'staria' })).toBe('staria');
+    expect(recorded({})).toBe('');
+  });
+});
+
+describe('instant-pay order request for Seoul city Sprinter (review must-fix 4, evidence 8)', () => {
+  // PayPal is not configured on the offline dev server, so the real request could not be watched.
+  // The request body = resolveProductType(...) + state.vehicle + charterUsdFromKrw(priceKRW) (wiring locked below).
+  it('screen resolves to charter_seoul_city / ₩600,000 / $444, and the server agrees', () => {
+    const res = resolveProductType(wizard('day_tour', 'sprinter', 'seoul-city'));
+    expect(res).toMatchObject({ payable: true, productType: 'charter_seoul_city', priceKRW: 600_000 });
+    expect(charterUsdFromKrw(res.priceKRW!)).toBe(444);
+    expect(line('charter_seoul_city', 'sprinter')).toBe(600_000);
+    expect(Math.round(600_000 / SPEC.charter_usd_fix_rate)).toBe(444);
+  });
+  it('guide ₩900,000 ($667) and 19:00 ₩720,000 ($533) on screen == server', () => {
+    const guide = calculateQuote(wizard('day_tour', 'sprinter', 'seoul-city', { options: { licensedGuide: true } }))!;
+    expect(guide.subtotalKRW).toBe(900_000);
+    expect(charterUsdFromKrw(900_000)).toBe(667);
+    const night = calculateQuote(wizard('day_tour', 'sprinter', 'seoul-city', { pickupTime: '19:00' }))!;
+    expect(night.subtotalKRW).toBe(720_000);
+    expect(line('charter_seoul_city', 'sprinter', { pickupTime: '19:00' })).toBe(720_000);
+    expect(charterUsdFromKrw(720_000)).toBe(533);
+  });
+  it('CharterNewPage sends productType, vehicle and expectedUSD from those values', () => {
+    const page = readFileSync(r('src/pages/CharterNewPage.tsx'), 'utf8');
+    expect(page).toContain('productType={resolved.productType}');
+    expect(page).toMatch(/vehicle=\{state\.vehicle \?\? 'staria'\}/);
+    expect(page).toMatch(/expectedUSD=\{routeCoords \? undefined : charterUsdFromKrw\(resolved\.priceKRW\)\}/);
   });
 });
 

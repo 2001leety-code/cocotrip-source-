@@ -13,7 +13,7 @@
  * client items[].priceKRW 완전 불신 — productType + 식별 키만으로 재계산 (변조 차단).
  */
 import { resolveMultiDayCheckoutKrw, captainPremiumKrw, packageVehicleKrw } from './charter-multiday-price.js';
-import { isCharterExtrasProduct, charterExtrasKrw, sanitizeCharterOptions, deriveNightFromPickup } from './charter-extras.js';
+import { isCharterExtrasProduct, charterExtrasKrw, sanitizeCharterOptions, deriveNightFromPickup, isBasePriceVehicle } from './charter-extras.js';
 import { resolveTourCheckoutKrw } from './tour-price.js';
 import { resolveTransferCheckoutKrw } from './charter-transfer-price.js';
 import { isAiPlannerProduct } from './ai-planner-policy.js';
@@ -96,6 +96,8 @@ export function resolveKrwAmount(SPEC, productType, passengers, durationDays, ve
     const airport = apc && apc.priceKRW;
     const tour = tpc && tpc.priceKRW;
     if (!airport || !tour) return null;
+    // 2026-12-07 검토(꼭 3): 콤보 값은 스타리아 기준 — 다른 차종을 붙이면 거절(createPaypalOrder 정본과 같음).
+    if (!isBasePriceVehicle(vehicle)) return null;
     let pctValue;
     if (typeof combo.discount_percent === 'number') {
       pctValue = combo.discount_percent;
