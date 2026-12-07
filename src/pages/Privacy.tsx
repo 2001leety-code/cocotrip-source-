@@ -80,10 +80,14 @@ const DATE: Record<PolicyLang, string> = {
 //    제6조 시기·방법, 제7조 구글 지갑 줄, 제6조 거부 안내가 틀려지므로 처리방침부터 고친다.
 // 🔴 운영에 설정이 없어 꺼져 있다(2026-11-20, 설정 이름만 확인): 알림을 디스코드로도 보내는 길(api/_shared/notify.js, DISCORD_WEBHOOK_URL)과
 //    WhatsApp 받은편지함(api/whatsapp-inbox-webhook.js). 켜기 전에 제3·5·6조에 4개 언어로 먼저 넣는다.
+// 🔴 제5·6조 "문의·메일 분류와 답장 초안 작성" = Brain(로컬)이 AI 에 보내는 칸 기준. 운영자 확정 2026-12-07.
+//    문의 분석·답장 초안 = 문의 글 전체 · 메일 분류·메일 답장 초안 = 보낸 사람(이름·이메일 주소)·제목·내용 앞부분 ·
+//    CS 초안 = 고객 이름(없으면 이메일)·문의 내용·메모 · 여러 언어 틀 = 문의 원문. 자동 발송 길은 없다(답장은 사람이 단추로 보냄).
+//    Brain 이 보내는 칸이 바뀌면 이 줄부터 고친다. 시행일은 "올리는 날(한국 날짜) + 7일"로 올리는 날에 다시 맞춘다.
 const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; articles: PolicyArticle[] }> = {
   en: {
     pageTitle: 'Privacy Policy',
-    changeSummary: "Article 3: trip preparation details in bookings of paid AI itineraries are kept for 180 days after payment (if the booking records a trip date, until that or 1 month after the trip ends, whichever is later). Recovery copies of AI itineraries deleted by the 'Company' are kept for 30 days after deletion. Article 4: daily database backups for failure recovery are kept for 7 days. Files you uploaded remain restorable for 7 days after they are deleted.",
+    changeSummary: "Article 3: trip preparation details in bookings of paid AI itineraries are kept for 180 days after payment (if the booking records a trip date, until that or 1 month after the trip ends, whichever is later). Recovery copies of AI itineraries deleted by the 'Company' are kept for 30 days after deletion. Article 4: daily database backups for failure recovery are kept for 7 days. Files you uploaded remain restorable for 7 days after they are deleted. Articles 5 and 6: AI (Claude first, Gemini when Claude is unavailable) is also used to sort inquiries and emails and to draft replies; the sender's name and email address and the content of the inquiry or email are passed to it.",
     articles: [
       {
         title: 'Article 1 (Collected Personal Information)',
@@ -161,8 +165,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: 'Article 5 (Entrustment of Personal Information Processing)',
         body: "To provide its services smoothly, the 'Company' entrusts the processing of personal information as follows. If the entrusted work or the entrusted companies change, the 'Company' will announce it through this Privacy Policy.",
         list: [
-          'Google LLC: Member sign-in, storage of booking and itinerary information and review photos, booking emails, booking records and usage trend statistics (Google Sheets), AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules (Gemini, when Claude is unavailable), visit analytics (with consent)',
-          'Anthropic PBC: AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules (Claude, used first)',
+          'Google LLC: Member sign-in, storage of booking and itinerary information and review photos, booking emails, booking records and usage trend statistics (Google Sheets), AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, sorting inquiries and emails and drafting replies (Gemini, when Claude is unavailable), visit analytics (with consent)',
+          'Anthropic PBC: AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, sorting inquiries and emails and drafting replies (Claude, used first)',
           'Vercel Inc.: Operation of the website and servers',
           'PayPal Pte. Ltd.: Payment processing and refunds',
           'Inngest Inc.: Finishing work after AI itinerary planning',
@@ -179,8 +183,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           head: ['Recipient (contact)', 'Country', 'When and how', 'Items', 'Purpose', 'Retention and use period'],
           rows: [
             ['Google LLC (googlekrsupport@google.com)', 'USA', 'Sent over the network when you use the service', 'All personal information in Article 1', 'Sign-in, data storage, emails, booking records and usage trend statistics (Google Sheets), visit analytics (with consent)', 'The periods in Article 3 (database backups and deleted uploaded files remain up to 7 days longer under Article 4)'],
-            ['Anthropic PBC (privacy@anthropic.com)', 'USA', 'Sent over the network when AI features are used', 'Name, trip details (dates, cities, number of travelers, accommodation address, flight times, dietary requirements, requests), AI chat conversations, inquiry text and community posts to be translated, partner portal schedule text', 'AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules (Claude, used first). Customer information is not used to train AI.', "After processing, as set in the recipient's own policy"],
-            ['Google LLC — Gemini (googlekrsupport@google.com)', 'USA', 'Sent over the network when Claude is unavailable', 'The same items as Claude', 'AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules (paid connection). Customer information is not used to train AI.', "After processing, as set in the recipient's own policy"],
+            ['Anthropic PBC (privacy@anthropic.com)', 'USA', 'Sent over the network when AI features are used', 'Name, trip details (dates, cities, number of travelers, accommodation address, flight times, dietary requirements, requests), AI chat conversations, inquiry text and community posts to be translated, partner portal schedule text, inquiries and emails to be sorted or answered with a draft reply (sender name and email address, subject and content, including customer support requests and their notes)', 'AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, sorting inquiries and emails and drafting replies (Claude, used first). Customer information is not used to train AI.', "After processing, as set in the recipient's own policy"],
+            ['Google LLC — Gemini (googlekrsupport@google.com)', 'USA', 'Sent over the network when Claude is unavailable', 'The same items as Claude', 'AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, sorting inquiries and emails and drafting replies (paid connection). Customer information is not used to train AI.', "After processing, as set in the recipient's own policy"],
             ['Google LLC — Google Wallet (googlekrsupport@google.com)', 'USA (Google states only that it processes data on servers in many countries)', "Sent from your browser over the network when you press 'Add to Google Wallet' in the booking confirmation email (the 'Company' servers do not send it to Google Wallet)", 'Name, booking number, product name, number of travelers, travel date, and the QR code and pass ID made from the booking number or the PayPal order number', 'Saving and showing the mobile booking pass in your Google Wallet. Under the Google Wallet API terms of service, Google may also use the information it receives to provide and improve its services.', "As set in the recipient's own policy"],
             ['Vercel Inc. (privacy@vercel.com)', 'USA (servers in Washington, D.C.)', 'Sent over the network when you use the service', 'Personal information exchanged while using the service, access records (IP address, etc.)', 'Operation of the website and servers', "After processing, as set in the recipient's own policy"],
             ['PayPal Pte. Ltd. (agent in Korea: PayPal Korea Services LLC, 27F & 30F Trade Tower, 511 Yeongdong-daero, Gangnam-gu, Seoul, +82-2-737-5775, skrprivacy@paypal.com)', 'Singapore', 'Sent over the network when you pay or get a refund', 'Payment amount, order details (product, dates, number of travelers), refund details', 'Payment processing and refunds', "The periods in Article 3 (records PayPal keeps under its own legal duties follow PayPal's policy)"],
@@ -271,7 +275,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: 'Article 12 (Changes to This Privacy Policy)',
         body: `This Privacy Policy applies from ${DATE.en}. If it changes, the change will be announced on this page from 7 days before it takes effect, and the previous version will remain available on this page.`,
         list: [
-          `${DATE.en}: Article 3 — added the retention periods for trip preparation details in bookings of paid AI itineraries and for recovery copies of AI itineraries deleted by the 'Company'; Article 4 — added how long database backups and deleted files are kept; Article 6 — the Google LLC row now refers to these periods.`,
+          `${DATE.en}: Article 3 — added the retention periods for trip preparation details in bookings of paid AI itineraries and for recovery copies of AI itineraries deleted by the 'Company'; Article 4 — added how long database backups and deleted files are kept; Article 6 — the Google LLC row now refers to these periods. Articles 5 and 6 — added the use of AI to sort inquiries and emails and to draft replies, and the items passed for it.`,
           `${formatPolicyDate('2026-11-30', 'en')}: Added the articles on destruction, entrustment, overseas transfer, provision to third parties, data subject rights, safety measures, cookies and changes to this policy, and completed the collected items, purposes and retention periods. The Protection Officer article moved from Article 4 to Article 11.`,
           "Previous version: Open 'View the previous Privacy Policy' at the bottom of this page.",
         ],
@@ -280,7 +284,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ko: {
     pageTitle: '개인정보처리방침',
-    changeSummary: "제3조: 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보는 결제한 날부터 180일 동안 보관합니다(예약에 여행 날짜가 적혀 있으면 여행이 끝난 날부터 1개월과 견주어 늦은 날까지). '회사'가 지운 AI 여행 일정의 복구용 사본은 지운 날부터 30일 동안 보관합니다. 제4조: 장애 복구용 데이터베이스 백업은 매일 만들어 7일 동안 보관합니다. 손님이 올린 파일은 지운 뒤에도 7일 동안 되살릴 수 있는 상태로 남습니다.",
+    changeSummary: "제3조: 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보는 결제한 날부터 180일 동안 보관합니다(예약에 여행 날짜가 적혀 있으면 여행이 끝난 날부터 1개월과 견주어 늦은 날까지). '회사'가 지운 AI 여행 일정의 복구용 사본은 지운 날부터 30일 동안 보관합니다. 제4조: 장애 복구용 데이터베이스 백업은 매일 만들어 7일 동안 보관합니다. 손님이 올린 파일은 지운 뒤에도 7일 동안 되살릴 수 있는 상태로 남습니다. 제5조·제6조: 문의·메일을 분류하고 답장 초안을 쓰는 데에도 AI(Claude 먼저, 쓸 수 없을 때 Gemini)를 쓰며, 이때 보낸 사람 이름·이메일 주소와 문의·메일 내용을 넘깁니다.",
     articles: [
       {
         title: '제1조 (수집하는 개인정보 항목)',
@@ -358,8 +362,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '제5조 (개인정보 처리업무의 위탁)',
         body: "'회사'는 원활한 서비스 제공을 위해 아래와 같이 개인정보 처리업무를 위탁하고 있습니다. 위탁 업무의 내용이나 수탁자가 바뀌면 이 개인정보처리방침을 통해 알리겠습니다.",
         list: [
-          'Google LLC: 회원 로그인, 예약·일정 정보와 후기 사진 저장, 예약 안내 메일 발송, 예약 관리 장부와 이용 동향 통계(구글 시트), AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기(Claude를 쓸 수 없을 때 Gemini), 방문 통계(동의한 경우)',
-          'Anthropic PBC: AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기(Claude, 먼저 사용)',
+          'Google LLC: 회원 로그인, 예약·일정 정보와 후기 사진 저장, 예약 안내 메일 발송, 예약 관리 장부와 이용 동향 통계(구글 시트), AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, 문의·메일 분류와 답장 초안 작성(Claude를 쓸 수 없을 때 Gemini), 방문 통계(동의한 경우)',
+          'Anthropic PBC: AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, 문의·메일 분류와 답장 초안 작성(Claude, 먼저 사용)',
           'Vercel Inc.: 웹사이트와 서버 운영',
           'PayPal Pte. Ltd.: 결제 처리 및 환불',
           'Inngest Inc.: AI 여행 일정 작성 후 마무리 작업 처리',
@@ -376,8 +380,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           head: ['이전받는 자(연락처)', '이전되는 나라', '이전 시기·방법', '이전 항목', '이용 목적', '보유·이용 기간'],
           rows: [
             ['Google LLC (googlekrsupport@google.com)', '미국', '서비스를 이용할 때 네트워크로 전송', '제1조의 개인정보 전부', '로그인, 정보 저장, 메일 발송, 예약 관리 장부와 이용 동향 통계(구글 시트), 방문 통계(동의한 경우)', '제3조의 기간(데이터베이스 백업과 손님이 올린 파일 중 지운 것은 제4조에 따라 최대 7일 더 남음)'],
-            ['Anthropic PBC (privacy@anthropic.com)', '미국', 'AI 기능을 쓸 때 네트워크로 전송', '이름, 여행 정보(날짜·도시·인원·숙소 주소·항공편 시각·식이 조건·요청사항), AI 상담 대화, 번역할 문의 내용과 커뮤니티 글, 협력사 포털 일정 글', 'AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기(Claude, 먼저 사용). 손님 정보를 AI 학습에 쓰지 않습니다.', '처리 후 업체 방침에 따른 기간'],
-            ['Google LLC — Gemini (googlekrsupport@google.com)', '미국', 'Claude를 쓸 수 없을 때 네트워크로 전송', 'Claude와 같은 항목', 'AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기(유료 연결). 손님 정보를 AI 학습에 쓰지 않습니다.', '처리 후 업체 방침에 따른 기간'],
+            ['Anthropic PBC (privacy@anthropic.com)', '미국', 'AI 기능을 쓸 때 네트워크로 전송', '이름, 여행 정보(날짜·도시·인원·숙소 주소·항공편 시각·식이 조건·요청사항), AI 상담 대화, 번역할 문의 내용과 커뮤니티 글, 협력사 포털 일정 글, 분류하거나 답장 초안을 쓰는 문의·메일(보낸 사람 이름·이메일 주소, 제목, 내용. 고객 지원 문의와 그 메모 포함)', 'AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, 문의·메일 분류와 답장 초안 작성(Claude, 먼저 사용). 손님 정보를 AI 학습에 쓰지 않습니다.', '처리 후 업체 방침에 따른 기간'],
+            ['Google LLC — Gemini (googlekrsupport@google.com)', '미국', 'Claude를 쓸 수 없을 때 네트워크로 전송', 'Claude와 같은 항목', 'AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, 문의·메일 분류와 답장 초안 작성(유료 연결). 손님 정보를 AI 학습에 쓰지 않습니다.', '처리 후 업체 방침에 따른 기간'],
             ['Google LLC — 구글 지갑 (googlekrsupport@google.com)', '미국 (구글은 세계 여러 나라의 서버에서 처리한다고만 밝힘)', "손님이 예약 확인 메일의 'Add to Google Wallet' 버튼을 누를 때 손님의 브라우저에서 네트워크로 전송('회사' 서버가 구글 지갑으로 따로 보내지는 않음)", '이름, 예약 번호, 상품명, 인원, 여행 날짜, 예약 번호나 PayPal 주문 번호로 만든 QR 코드와 카드 식별 번호', '모바일 예약 확인 카드를 손님의 구글 지갑에 저장하고 보여 줌. 구글은 Google Wallet API 이용약관에 따라 받은 정보를 자기 서비스 제공·개선에도 쓸 수 있습니다.', '업체 방침에 따른 기간'],
             ['Vercel Inc. (privacy@vercel.com)', '미국 (서버: 워싱턴 D.C.)', '서비스를 이용할 때 네트워크로 전송', '서비스 이용 중 주고받는 개인정보, 접속 기록(IP 주소 등)', '웹사이트와 서버 운영', '처리 후 업체 방침에 따른 기간'],
             ['PayPal Pte. Ltd. (국내대리인: PayPal Korea Services LLC, 서울 강남구 영동대로 511 트레이드타워 27·30층, 02-737-5775, skrprivacy@paypal.com)', '싱가포르', '결제·환불할 때 네트워크로 전송', '결제 금액, 주문 내용(상품·날짜·인원), 환불 내용', '결제 처리 및 환불', '제3조의 기간(PayPal이 법에 따라 따로 보관하는 기록은 PayPal 방침에 따름)'],
@@ -468,7 +472,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '제12조 (개인정보처리방침의 변경)',
         body: `이 개인정보처리방침은 ${DATE.ko}부터 적용됩니다. 내용이 바뀌면 시행 7일 전부터 이 화면에 미리 알리고, 이전 판도 이 화면에서 볼 수 있게 두겠습니다.`,
         list: [
-          `${DATE.ko}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보와 '회사'가 지운 AI 여행 일정의 복구용 사본의 보관 기간을, 제4조에 데이터베이스 백업과 지운 파일의 보관 기간을 더했습니다. 제6조 표의 Google LLC 줄에도 같은 내용을 적었습니다.`,
+          `${DATE.ko}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보와 '회사'가 지운 AI 여행 일정의 복구용 사본의 보관 기간을, 제4조에 데이터베이스 백업과 지운 파일의 보관 기간을 더했습니다. 제6조 표의 Google LLC 줄에도 같은 내용을 적었습니다. 제5조와 제6조에 문의·메일 분류와 답장 초안 작성에 AI를 쓰는 것과 그때 넘기는 항목을 더했습니다.`,
           `${formatPolicyDate('2026-11-30', 'ko')}: 개인정보 파기, 처리 위탁, 국외 이전, 제3자 제공, 정보주체의 권리, 안전성 확보 조치, 쿠키, 처리방침 변경 조항을 새로 넣고, 수집 항목·처리 목적·보관 기간을 보완했습니다. 보호책임자 조항은 제4조에서 제11조로 옮겼습니다.`,
           "이전 판: 이 화면 아래의 '이전 개인정보처리방침 보기'를 열면 볼 수 있습니다.",
         ],
@@ -477,7 +481,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ja: {
     pageTitle: 'プライバシーポリシー',
-    changeSummary: '第3条：お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報は、決済日から180日間保管します（予約に旅行日が記録されている場合は、旅行終了日から1か月と比べて遅い日まで）。当社が削除したAI旅行プランの復元用のコピーは、削除した日から30日間保管します。第4条：障害復旧用のデータベースのバックアップは毎日作成し、7日間保管します。お客様がアップロードしたファイルは、削除後も7日間は復元できる状態で残ります。',
+    changeSummary: '第3条：お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報は、決済日から180日間保管します（予約に旅行日が記録されている場合は、旅行終了日から1か月と比べて遅い日まで）。当社が削除したAI旅行プランの復元用のコピーは、削除した日から30日間保管します。第4条：障害復旧用のデータベースのバックアップは毎日作成し、7日間保管します。お客様がアップロードしたファイルは、削除後も7日間は復元できる状態で残ります。第5条・第6条：お問い合わせ・メールの分類と返信の下書き作成にもAI（Claudeを優先、使えない場合はGemini）を使い、その際、送信者の氏名・メールアドレスとお問い合わせ・メールの内容を渡します。',
     articles: [
       {
         title: '第1条（収集する個人情報）',
@@ -555,8 +559,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第5条（個人情報の処理業務の委託）',
         body: '当社は、円滑なサービス提供のため、以下のとおり個人情報の処理業務を委託しています。委託業務の内容または受託者が変わった場合は、本プライバシーポリシーでお知らせします。',
         list: [
-          'Google LLC：会員ログイン、予約・旅行プラン情報とレビュー写真の保存、予約案内メールの送信、予約管理台帳と利用動向の統計（Googleスプレッドシート）、AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り（Claudeが使えない場合のGemini）、訪問統計（同意した場合）',
-          'Anthropic PBC：AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り（Claude、優先して使用）',
+          'Google LLC：会員ログイン、予約・旅行プラン情報とレビュー写真の保存、予約案内メールの送信、予約管理台帳と利用動向の統計（Googleスプレッドシート）、AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、お問い合わせ・メールの分類と返信の下書き作成（Claudeが使えない場合のGemini）、訪問統計（同意した場合）',
+          'Anthropic PBC：AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、お問い合わせ・メールの分類と返信の下書き作成（Claude、優先して使用）',
           'Vercel Inc.：ウェブサイトとサーバーの運用',
           'PayPal Pte. Ltd.：決済処理および返金',
           'Inngest Inc.：AIによる旅行プラン作成後の仕上げ処理',
@@ -573,8 +577,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           head: ['移転先（連絡先）', '移転先の国', '移転の時期・方法', '移転する項目', '利用目的', '保有・利用期間'],
           rows: [
             ['Google LLC（googlekrsupport@google.com）', '米国', 'サービス利用時にネットワークで送信', '第1条の個人情報すべて', 'ログイン、情報の保存、メール送信、予約管理台帳と利用動向の統計（Googleスプレッドシート）、訪問統計（同意した場合）', '第3条の期間（データベースのバックアップと、お客様がアップロードしたファイルのうち削除したものは、第4条により最大7日間長く残る）'],
-            ['Anthropic PBC（privacy@anthropic.com）', '米国', 'AI機能の利用時にネットワークで送信', '氏名、旅行情報（日程・都市・人数・宿泊先の住所・フライト時刻・食事制限・リクエスト）、AIチャットの会話内容、翻訳するお問い合わせ内容とコミュニティ投稿、協力会社ポータルの日程文', 'AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り（Claude、優先して使用）。お客様の情報をAIの学習に使いません。', '処理後、移転先の方針で定める期間'],
-            ['Google LLC — Gemini（googlekrsupport@google.com）', '米国', 'Claudeが使えない場合にネットワークで送信', 'Claudeと同じ項目', 'AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り（有料接続）。お客様の情報をAIの学習に使いません。', '処理後、移転先の方針で定める期間'],
+            ['Anthropic PBC（privacy@anthropic.com）', '米国', 'AI機能の利用時にネットワークで送信', '氏名、旅行情報（日程・都市・人数・宿泊先の住所・フライト時刻・食事制限・リクエスト）、AIチャットの会話内容、翻訳するお問い合わせ内容とコミュニティ投稿、協力会社ポータルの日程文、分類または返信の下書き作成の対象となるお問い合わせ・メール（送信者の氏名・メールアドレス、件名、内容。カスタマーサポートへのお問い合わせとそのメモを含む）', 'AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、お問い合わせ・メールの分類と返信の下書き作成（Claude、優先して使用）。お客様の情報をAIの学習に使いません。', '処理後、移転先の方針で定める期間'],
+            ['Google LLC — Gemini（googlekrsupport@google.com）', '米国', 'Claudeが使えない場合にネットワークで送信', 'Claudeと同じ項目', 'AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、お問い合わせ・メールの分類と返信の下書き作成（有料接続）。お客様の情報をAIの学習に使いません。', '処理後、移転先の方針で定める期間'],
             ['Google LLC — Googleウォレット（googlekrsupport@google.com）', '米国（Googleは世界各国のサーバーで処理するとのみ説明しています）', '予約確認メールの「Add to Google Wallet」ボタンを押したときに、お客様のブラウザからネットワークで送信（当社のサーバーからGoogleウォレットへ送ることはありません）', '氏名、予約番号、商品名、人数、旅行日、予約番号またはPayPal注文番号から作るQRコードとカードの識別番号', 'モバイル予約確認カードをお客様のGoogleウォレットに保存・表示。GoogleはGoogle Wallet APIの利用規約に基づき、受け取った情報を自社サービスの提供・改善にも使うことがあります。', '移転先の方針で定める期間'],
             ['Vercel Inc.（privacy@vercel.com）', '米国（サーバー：ワシントンD.C.）', 'サービス利用時にネットワークで送信', 'サービス利用中にやり取りされる個人情報、アクセス記録（IPアドレスなど）', 'ウェブサイトとサーバーの運用', '処理後、移転先の方針で定める期間'],
             ['PayPal Pte. Ltd.（韓国内の代理人：PayPal Korea Services LLC、ソウル特別市江南区永東大路511 トレードタワー27・30階、+82-2-737-5775、skrprivacy@paypal.com）', 'シンガポール', '決済・返金時にネットワークで送信', '決済金額、注文内容（商品・日付・人数）、返金内容', '決済処理および返金', '第3条の期間（PayPalが法令により別途保管する記録はPayPalの方針による）'],
@@ -665,7 +669,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第12条（プライバシーポリシーの変更）',
         body: `本プライバシーポリシーは${DATE.ja}から適用されます。内容が変更される場合は、施行の7日前からこのページでお知らせし、以前の版もこのページでご覧いただけるようにします。`,
         list: [
-          `${DATE.ja}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報と、当社が削除したAI旅行プランの復元用のコピーの保管期間を、第4条にデータベースのバックアップと削除したファイルの保管期間を加えました。第6条の表のGoogle LLCの行にも同じ内容を記載しました。`,
+          `${DATE.ja}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報と、当社が削除したAI旅行プランの復元用のコピーの保管期間を、第4条にデータベースのバックアップと削除したファイルの保管期間を加えました。第6条の表のGoogle LLCの行にも同じ内容を記載しました。第5条と第6条に、お問い合わせ・メールの分類と返信の下書き作成にAIを使うことと、その際に渡す項目を加えました。`,
           `${formatPolicyDate('2026-11-30', 'ja')}：個人情報の破棄、処理の委託、国外移転、第三者提供、情報主体の権利、安全性確保措置、Cookie、ポリシー変更の条項を追加し、収集項目・利用目的・保管期間を補いました。個人情報保護責任者の条項は第4条から第11条に移りました。`,
           '以前の版：このページ下部の「以前のプライバシーポリシーを見る」を開くとご覧いただけます。',
         ],
@@ -674,7 +678,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   zh: {
     pageTitle: '隐私政策',
-    changeSummary: '第三条：付款后获得的AI行程的预订中的旅行准备信息，保存至付款之日起180日（预订中记有旅行日期的，与旅行结束之日起1个月相比，以较晚者为准）。本公司删除的AI行程的恢复用副本，保存至删除之日起30日。第四条：用于故障恢复的数据库备份每日生成，保存7日。您上传的文件在删除后7日内仍处于可恢复状态。',
+    changeSummary: '第三条：付款后获得的AI行程的预订中的旅行准备信息，保存至付款之日起180日（预订中记有旅行日期的，与旅行结束之日起1个月相比，以较晚者为准）。本公司删除的AI行程的恢复用副本，保存至删除之日起30日。第四条：用于故障恢复的数据库备份每日生成，保存7日。您上传的文件在删除后7日内仍处于可恢复状态。第五条、第六条：咨询及邮件的分类与回复草稿的撰写也使用AI（优先使用Claude，无法使用时为Gemini），届时会传送发件人姓名、电子邮箱以及咨询或邮件的内容。',
     articles: [
       {
         title: '第一条（收集的个人信息）',
@@ -752,8 +756,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第五条（个人信息处理业务的委托）',
         body: '为顺利提供服务，本公司将个人信息处理业务委托如下。委托业务内容或受托方发生变更时，本公司将通过本隐私政策告知。',
         list: [
-          'Google LLC：会员登录、预订及行程信息与评价照片的存储、预订通知邮件发送、预订管理台账及使用趋势统计（Google表格）、AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本（无法使用Claude时使用Gemini）、访问统计（经同意时）',
-          'Anthropic PBC：AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本（Claude，优先使用）',
+          'Google LLC：会员登录、预订及行程信息与评价照片的存储、预订通知邮件发送、预订管理台账及使用趋势统计（Google表格）、AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、咨询及邮件的分类与回复草稿的撰写（无法使用Claude时使用Gemini）、访问统计（经同意时）',
+          'Anthropic PBC：AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、咨询及邮件的分类与回复草稿的撰写（Claude，优先使用）',
           'Vercel Inc.：网站及服务器运营',
           'PayPal Pte. Ltd.：支付处理及退款',
           'Inngest Inc.：AI行程制定后的收尾处理',
@@ -770,8 +774,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           head: ['接收方（联系方式）', '转移国家', '转移时间及方式', '转移项目', '使用目的', '保留及使用期限'],
           rows: [
             ['Google LLC（googlekrsupport@google.com）', '美国', '使用服务时通过网络传输', '第一条所列全部个人信息', '登录、信息存储、邮件发送、预订管理台账及使用趋势统计（Google表格）、访问统计（经同意时）', '第三条规定的期限（数据库备份及已删除的您上传的文件依第四条最多再保留7日）'],
-            ['Anthropic PBC（privacy@anthropic.com）', '美国', '使用AI功能时通过网络传输', '姓名、行程信息（日期、城市、人数、住宿地址、航班时间、饮食限制、需求）、AI聊天对话内容、需翻译的咨询内容及社区帖子、合作方门户的日程文本', 'AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本（Claude，优先使用）。不将客户信息用于AI训练。', '处理后按接收方政策规定的期限'],
-            ['Google LLC — Gemini（googlekrsupport@google.com）', '美国', '无法使用Claude时通过网络传输', '与Claude相同的项目', 'AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本（付费连接）。不将客户信息用于AI训练。', '处理后按接收方政策规定的期限'],
+            ['Anthropic PBC（privacy@anthropic.com）', '美国', '使用AI功能时通过网络传输', '姓名、行程信息（日期、城市、人数、住宿地址、航班时间、饮食限制、需求）、AI聊天对话内容、需翻译的咨询内容及社区帖子、合作方门户的日程文本、需分类或撰写回复草稿的咨询及邮件（发件人姓名及电子邮箱、标题、内容，含客户支持咨询及其备注）', 'AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、咨询及邮件的分类与回复草稿的撰写（Claude，优先使用）。不将客户信息用于AI训练。', '处理后按接收方政策规定的期限'],
+            ['Google LLC — Gemini（googlekrsupport@google.com）', '美国', '无法使用Claude时通过网络传输', '与Claude相同的项目', 'AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、咨询及邮件的分类与回复草稿的撰写（付费连接）。不将客户信息用于AI训练。', '处理后按接收方政策规定的期限'],
             ['Google LLC — Google钱包（googlekrsupport@google.com）', '美国（Google仅说明其在世界多个国家的服务器上处理数据）', '您点击预订确认邮件中的"Add to Google Wallet"按钮时，从您的浏览器通过网络传输（本公司服务器不会向Google钱包另行发送）', '姓名、预订编号、产品名称、人数、旅行日期，以及根据预订编号或PayPal订单编号生成的二维码和卡片识别编号', '将移动端预订确认卡保存并显示在您的Google钱包中。根据Google Wallet API服务条款，Google也可能将收到的信息用于提供和改进其服务。', '按接收方政策规定的期限'],
             ['Vercel Inc.（privacy@vercel.com）', '美国（服务器：华盛顿特区）', '使用服务时通过网络传输', '使用服务过程中传输的个人信息、访问记录（IP地址等）', '网站及服务器运营', '处理后按接收方政策规定的期限'],
             ['PayPal Pte. Ltd.（韩国境内代理人：PayPal Korea Services LLC，首尔特别市江南区永东大路511 Trade Tower 27、30层，+82-2-737-5775，skrprivacy@paypal.com）', '新加坡', '付款及退款时通过网络传输', '付款金额、订单内容（产品、日期、人数）、退款内容', '支付处理及退款', '第三条规定的期限（PayPal依法另行保存的记录按PayPal的政策处理）'],
@@ -862,7 +866,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第十二条（隐私政策的变更）',
         body: `本隐私政策自${DATE.zh}起施行。如有变更，将自施行前7日起在本页面提前告知，并在本页面保留以往版本供查阅。`,
         list: [
-          `${DATE.zh}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息及本公司删除的AI行程的恢复用副本的保存期限，并在第四条中新增数据库备份及已删除文件的保存期限，同时在第六条表中的Google LLC一行注明相同内容。`,
+          `${DATE.zh}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息及本公司删除的AI行程的恢复用副本的保存期限，并在第四条中新增数据库备份及已删除文件的保存期限，同时在第六条表中的Google LLC一行注明相同内容。并在第五条和第六条中新增使用AI对咨询及邮件进行分类并撰写回复草稿的内容及为此传送的项目。`,
           `${formatPolicyDate('2026-11-30', 'zh')}：新增个人信息销毁、处理委托、跨境转移、向第三方提供、信息主体权利、安全保障措施、Cookie及政策变更条款，并补充了收集项目、处理目的和保存期限。个人信息保护负责人条款由第四条移至第十一条。`,
           '以往版本：打开本页面底部的"查看以往版本的隐私政策"即可查阅。',
         ],
