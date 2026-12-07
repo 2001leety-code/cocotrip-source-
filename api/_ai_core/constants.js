@@ -144,6 +144,15 @@ export function estimateAirportTransitMinFrom(cityKey, airport) {
   return Math.max(baseline, intercity);
 }
 
+/** 그날 도시가 공항 자체 권역(도시 중심 ↔ 공항 SAME_METRO_KM 안)인가 — 위와 같은 판정. 좌표를 모르면 false(보수적). 순수. */
+export function isAirportHomeMetro(cityKey, airport) {
+  const km = haversineKm(
+    CITY_CENTER_COORDS[String(cityKey || '').toLowerCase().trim()],
+    AIRPORT_COORDS[String(airport || '').toUpperCase().trim()],
+  );
+  return km != null && km <= SAME_METRO_KM;
+}
+
 /**
  * 도착 후 "투어 시작 가능" 절대 분. 자정 넘김 시 1440 초과 — wrap 하지 않는다.
  * 도착 + 입국수속 + 공항→권역 이동.
