@@ -333,8 +333,9 @@ export const processPlanAfterAI = inngest.createFunction(
         // P-launch (2026-05-31): worker path 도 tip 언어 + block_mode bookend suppress 전달.
         language: ctx.language,
         blockMode: ctx.blockModeUsed,
-        // #1227 후속 (2026-08-04): 출국일 항공 컷. **이 worker 가 legacy 경로다**
-        //   (handlerCore 는 block_mode 일 때만 applyBackfillsAndTmoney 를 부른다).
+        // #1227 후속 (2026-08-04): 출국일 항공 컷. legacy 스트리밍 플랜은 이 worker 로 온다
+        //   (handlerCore 도 worker 를 못 쓸 때 같은 함수를 직접 부른다 — 두 길 모두 같은 입력).
+        //   ⚠️ 바로 위 blockMode: ctx.blockModeUsed 는 payload 에 그 값이 없어 늘 undefined(기존, 다음 묶음 — 고치면 blockMode 결과가 바뀐다).
         //   departure_airport 는 shaped 값 — requestShaper 가 미입력 시 arrival_airport
         //   로 폴백해 둔 것이라 raw body 를 쓰면 컷이 조용히 skip 된다.
         //   departureTime 은 ctx 에 없어 postResponsePipeline 이 body 에서 같은 방식

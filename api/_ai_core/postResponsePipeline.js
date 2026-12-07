@@ -37,7 +37,7 @@ import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
 import { applyBlockModeDietaryWarnings, normalizeRegionKey, arrivalRestDayCityKey, departureCityKey, mealWindowsFromCtx } from './responseValidator.js';
 import { applyDepartureDayFlightCap, settleUnroutedRescuedMeals } from './blockMode.js';
 import { assertFinalItineraryValid, assertNoDuplicateStops, tripTimesFrom } from './finalItineraryGate.js';
-import { resolveTourEndTime, arrivalRestDayInfo } from './constants.js';
+import { resolveTourEndTime, arrivalRestDayInfo, isAirportHomeMetro } from './constants.js';
 
 /**
  * 2026-10-26 운영자 승인: 도착 휴식일 여부 — **요청 입력**으로만 계산(모델이 쓴 Day1 city 무관).
@@ -132,8 +132,10 @@ export async function runRouteEnrichment(itinerary, ctx) {
   //   ② 길찾기가 만든 숙소 복귀 카드(last_to_lodging) 뒤에 공항 stop 이 붙는다.
   //   1일 여행은 뺀다: RouteAgent 가 1일 식당을 끼니 창 안으로 당기고 면제 근거를 적는다 — 모델 시각으로 먼저 자르면 식이 손님 끼니 누락 422.
   //   blockMode 는 expand 에서 이미 잘랐다(플래그를 안 넘기는 호출도 지금 동작 그대로). 길찾기 뒤 컷은 안전망으로 남긴다(같은 입력 = 멱등).
+  //   마지막 날이 출국 공항 권역 밖(예: 부산에서 인천 출국)이면 예전 순서 그대로 — 길찾기 전에 붙인 공항 stop 은 RouteAgent 가 늘 고정해서
+  //   도시 간 구간(길찾기 API 실패 때 직선 ÷ 25km/h ≈ 14시간)이 자정을 넘겨 422 가 된다(검토 12/7 재현).
   if (ctx.blockMode === false && Array.isArray(itinerary?.days) && itinerary.days.length > 1) {
-    cutLastDayForDeparture(itinerary, ctx);
+    cutLastDayForDeparture(itinerary, ctx, { homeMetroOnly: true });
   }
 
   // ── 2026-10-24 (재방문 정책 R2): 동선 계산 **전에** 반복 식당 정규화 ─────────────
@@ -309,18 +311,22 @@ export async function runRouteEnrichment(itinerary, ctx) {
  * 출국일 항공 컷 — 마지막 날 stops 를 in-place 로 고친다(blockMode.applyDepartureDayFlightCap).
  * 길찾기 전(legacy 여러 날)과 길찾기 뒤(공용 안전망) 두 자리가 같은 입력식을 쓰게 한 곳에 둔다.
  * departureTime = shaped 값 우선, 없으면 body camel → snake 를 HH:MM 으로(requestShaper 와 같은 식).
+ * homeMetroOnly: 마지막 날 도시가 출국 공항 권역(constants.isAirportHomeMetro)일 때만 자른다 — 길찾기 전 자리용.
  */
-function cutLastDayForDeparture(itinerary, ctx) {
+function cutLastDayForDeparture(itinerary, ctx, { homeMetroOnly = false } = {}) {
   const days = Array.isArray(itinerary?.days) ? itinerary.days : [];
   const lastDay = days[days.length - 1];
   if (!lastDay) return;
+  const departureAirport = ctx.departure_airport || ctx.body?.departure_airport || '';
+  // 🔴 plan area 가 아니라 **그날의 도시** — 다도시에서 area 를 쓰면 거리 보정이 무효.
+  const cityKey = normalizeRegionKey(lastDay.city || '') || normalizeRegionKey(ctx.body?.area || '');
+  if (homeMetroOnly && !isAirportHomeMetro(cityKey, departureAirport)) return;
   applyDepartureDayFlightCap(
     lastDay.stops,
     String(ctx.departureTime || ctx.body?.departureTime || ctx.body?.departure_time || '').slice(0, 5),
-    ctx.departure_airport || ctx.body?.departure_airport || '',
+    departureAirport,
     ctx.language,
-    // 🔴 plan area 가 아니라 **그날의 도시** — 다도시에서 area 를 쓰면 거리 보정이 무효.
-    normalizeRegionKey(lastDay.city || '') || normalizeRegionKey(ctx.body?.area || ''),
+    cityKey,
   );
 }
 

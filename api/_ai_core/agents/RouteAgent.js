@@ -535,7 +535,8 @@ const airportBaseName = (s) => String(s || '').toLowerCase()
     .replace(AIRPORT_TERMINAL_RE, '')
     .replace(/[\s\-–—·.,]/g, '');
 // 좌표 없는 stop 은 그날 좌표 있는 가장 가까운 앞 stop 이 공항에서 이 거리 안일 때만 — 마지막 날이 다른 도시(예: 부산 숙소, 인천 출국)면
-//   고정한 진짜 구간이 몇 시간이 돼 자정 검사(ROUTE_DAY_INFEASIBLE)에 걸린다(출국 3시간 전 컷은 RouteAgent 뒤에 돈다).
+//   고정한 진짜 구간이 몇 시간이 돼 자정 검사(ROUTE_DAY_INFEASIBLE)에 걸린다(출국 시각 없음·1일 여행은 출국 3시간 전 컷이 RouteAgent 뒤에만 돈다 —
+//   2026-12-07 부터 legacy 여러 날 + 출국 시각 있음은 길찾기 전에도 자른다).
 // ponytail: 100km = "같은 지역" 어림. 출국 마감을 RouteAgent 마지막 날 배치에 넣으면 없앤다.
 const NO_COORD_PIN_MAX_KM = 100;
 
@@ -935,7 +936,7 @@ export const needsLocalGeo = (p) => !!p && LOCAL_GEO_STOP_CATEGORIES.has(stopCat
 export function localGeoMealRuleCliffs(tourEndMin) {
     return [6 * 60, MEAL_ROLE_WINDOWS.lunch[0], MEAL_ROLE_WINDOWS.dinner[0], MEAL_ROLE_WINDOWS.dinner[1], tourEndMin].filter((c) => Number.isFinite(c) && c >= 0);
 }
-/** 식사 시작이 was → now 로 바뀌어 끼니 판정이 달라질 수 있는가 — 경계 반대편으로 가거나, 마지막 날(출국 컷이 길찾기 뒤에 돈다)에 늦어지면. 순수. */
+/** 식사 시작이 was → now 로 바뀌어 끼니 판정이 달라질 수 있는가 — 경계 반대편으로 가거나, 마지막 날(출국 컷 안전망이 길찾기 뒤에도 돈다)에 늦어지면. 순수. */
 export function localGeoMealMoved(was, now, cliffs, lastDay) {
     if (now === was) return false;
     return (lastDay && now > was) || cliffs.some((c) => (was < c) !== (now < c));

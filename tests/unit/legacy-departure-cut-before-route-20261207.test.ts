@@ -16,7 +16,7 @@ vi.mock('../../api/_shared/telegram-throttle.js', () => ({ throttledTelegramAler
 vi.mock('../../api/_shared/llm/index.js', () => ({ createLlmModel: () => { throw new Error('no LLM in tests'); }, resolveLlmModel: () => 'mock' }));
 
 import { readFileSync } from 'node:fs';
-import { AIRPORT_COORDS, AIRPORT_STATION_COORDS } from '../../api/_ai_core/constants.js';
+import { AIRPORT_COORDS, AIRPORT_STATION_COORDS, isAirportHomeMetro } from '../../api/_ai_core/constants.js';
 import { RouteAgent } from '../../api/_ai_core/agents/RouteAgent.js';
 import { runRouteEnrichment } from '../../api/_ai_core/postResponsePipeline.js';
 import { applyDepartureDayFlightCap } from '../../api/_ai_core/blockMode.js';
@@ -28,6 +28,8 @@ const station = { lat: AIRPORT_STATION_COORDS.ICN_T1!.lat, lng: AIRPORT_STATION_
 const toMin = (v: unknown) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(v || '')); return m ? +m[1] * 60 + +m[2] : -1; };
 const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 
+// 진짜 길찾기 함수(네트워크는 위 mock 으로 전부 실패 → 직선 ÷ 25km/h 폴백) — 걱정 2 재현용.
+const realTransit = RouteAgent.prototype._getTransitData;
 let transitSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   process.env.ROUTE_TSP_ENABLED = 'false';
@@ -144,6 +146,34 @@ describe('legacy 여러 날 — 출국 컷을 길찾기 전에', () => {
     const plan = await run(inputB(), { blockMode: false, departureTime: '01:00' });
     expect(plan.days[1].stops.map((s) => s.category)).toEqual(['lodging']);
   });
+
+  // 검토 12/7 걱정 2(재현됨): 마지막 날이 부산인데 인천 출국 — 길찾기 전에 공항 stop 을 붙이면 RouteAgent 가 늘 고정해
+  //   부산→인천 구간을 계산하고, 길찾기 API 가 둘 다 실패하면 직선 ÷ 25km/h ≈ 844분 → 자정 넘김 422. 권역 밖은 예전 순서 그대로.
+  it('T8 마지막 날이 출국 공항 권역 밖(부산 → 인천 20:00) + 길찾기 실패 → 422 없이 플래그 없음과 같은 결과', async () => {
+    transitSpy.mockImplementation(function (this: unknown, ...args: unknown[]) { return (realTransit as (...a: unknown[]) => unknown).apply(this, args); } as never);
+    const busanLast = () => [day1(), { day: 2, city: 'busan', stops: [
+      { category: 'lodging', name: 'Busan Hotel', start_time: '09:00', lat: 35.1631, lng: 129.1635 },
+      { category: 'culture', name: 'Haeundae Beach', start_time: '10:00', stay_min: 90, lat: 35.1587, lng: 129.1604 },
+      { category: 'food', name: 'Busan Lunch', start_time: '12:00', stay_min: 60, lat: 35.155, lng: 129.06 },
+    ] as Stop[] }];
+    const withFlag = await run(busanLast(), { blockMode: false, departureTime: '20:00' });
+    const without = await run(busanLast(), { departureTime: '20:00' });
+    expect(withFlag).toEqual(without);
+    expect(withFlag.days[1].stops.some((s) => s._departure_airport_stop)).toBe(false);
+  });
+
+  it('권역 판정 — 도시 중심 ↔ 공항 60km 안만 true, 모르는 도시·공항은 false', () => {
+    expect(isAirportHomeMetro('seoul', 'ICN_T1')).toBe(true);
+    expect(isAirportHomeMetro('seoul', 'ICN_T2')).toBe(true);
+    expect(isAirportHomeMetro('seoul', 'GMP')).toBe(true);
+    expect(isAirportHomeMetro('busan', 'PUS')).toBe(true);
+    expect(isAirportHomeMetro('jeju', 'CJU')).toBe(true);
+    expect(isAirportHomeMetro('busan', 'ICN_T1')).toBe(false);
+    expect(isAirportHomeMetro('seoul', 'PUS')).toBe(false);
+    expect(isAirportHomeMetro('atlantis', 'ICN_T1')).toBe(false);
+    expect(isAirportHomeMetro('seoul', 'ALREADY')).toBe(false);
+    expect(isAirportHomeMetro('', '')).toBe(false);
+  });
 });
 
 describe('T6 배선 — 운영 호출 두 곳이 모두 blockMode 를 넘긴다', () => {
@@ -159,8 +189,9 @@ describe('T6 배선 — 운영 호출 두 곳이 모두 blockMode 를 넘긴다'
   it('길찾기 전 컷은 RouteAgent 호출보다 앞, 길찾기 뒤 컷(안전망)도 남아 있다 — 두 자리가 같은 함수', () => {
     const post = read('api/_ai_core/postResponsePipeline.js');
     const fn = post.slice(post.indexOf('export async function runRouteEnrichment'), post.indexOf('export function applyBackfillsAndTmoney'));
-    expect(fn.indexOf('cutLastDayForDeparture(itinerary, ctx)')).toBeGreaterThan(-1);
-    expect(fn.indexOf('cutLastDayForDeparture(itinerary, ctx)')).toBeLessThan(fn.indexOf('enrichItineraryWithRoute('));
+    const pre = 'cutLastDayForDeparture(itinerary, ctx, { homeMetroOnly: true })';
+    expect(fn.indexOf(pre)).toBeGreaterThan(-1);
+    expect(fn.indexOf(pre)).toBeLessThan(fn.indexOf('enrichItineraryWithRoute('));
     const backfills = post.slice(post.indexOf('export function applyBackfillsAndTmoney'));
     expect(backfills).toMatch(/cutLastDayForDeparture\(itinerary, ctx\);/);
   });
