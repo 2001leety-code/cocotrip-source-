@@ -536,7 +536,8 @@ const airportBaseName = (s) => String(s || '').toLowerCase()
     .replace(/[\s\-–—·.,]/g, '');
 // 좌표 없는 stop 은 그날 좌표 있는 가장 가까운 앞 stop 이 공항에서 이 거리 안일 때만 — 마지막 날이 다른 도시(예: 부산 숙소, 인천 출국)면
 //   고정한 진짜 구간이 몇 시간이 돼 자정 검사(ROUTE_DAY_INFEASIBLE)에 걸린다(출국 시각 없음·1일 여행은 출국 3시간 전 컷이 RouteAgent 뒤에만 돈다 —
-//   2026-12-07 부터 legacy 여러 날 + 출국 시각 있음은 길찾기 전에도 자른다).
+//   2026-12-07 부터 legacy 여러 날 + 출국 시각 있음 + 마지막 날이 출국 공항 권역은 길찾기 전에도 자른다 — 권역 밖·도시 좌표 모름·
+//   도시 빈 값은 여전히 뒤에만 돈다).
 // ponytail: 100km = "같은 지역" 어림. 출국 마감을 RouteAgent 마지막 날 배치에 넣으면 없앤다.
 const NO_COORD_PIN_MAX_KM = 100;
 
@@ -2386,8 +2387,8 @@ export class RouteAgent extends BaseAgent {
                 if (v.kind === 'order') throw routeDayInfeasibleError([`Day ${dayPlan.day || dayIdx + 1}: stop times would run backwards`]);
                 // 2026-11-16 재검토: 좌표 없던 출국 공항 stop 을 고정한 진짜 구간이 자정을 넘기면 고정을 풀고 예전 기본값 구간으로 다시 계산(= main).
                 //   legacy 는 출국 3시간 전 컷이 RouteAgent 뒤(postResponsePipeline)에 돌아, 모델이 밤늦게 짠 출국일이 여기서 422 가 될 수 있다.
-                // 2026-12-07: legacy 여러 날 + 출국 시각 있음은 이제 길찾기 전에 컷(postResponsePipeline.runRouteEnrichment).
-                //   ponytail: 이 되돌림은 출국 시각 없음·1일 여행 때문에 남긴다 — 그 둘도 길찾기 전 마감이 생기면 없앤다.
+                // 2026-12-07: legacy 여러 날 + 출국 시각 있음 + 마지막 날이 출국 공항 권역이면 이제 길찾기 전에 컷(postResponsePipeline.runRouteEnrichment).
+                //   ponytail: 이 되돌림은 출국 시각 없음·1일 여행·권역 밖·도시 좌표 모름·도시 빈 값 때문에 남긴다 — 그 경우도 길찾기 전 마감이 생기면 없앤다.
                 if (v.kind === 'midnight' && v.index > 0 && unpinNoCoordAirport && places[v.index] === unpinNoCoordAirport.stop) {
                     unpinNoCoordAirport.undo();
                     unpinNoCoordAirport = null;

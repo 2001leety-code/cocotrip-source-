@@ -312,6 +312,8 @@ export async function runRouteEnrichment(itinerary, ctx) {
  * 길찾기 전(legacy 여러 날)과 길찾기 뒤(공용 안전망) 두 자리가 같은 입력식을 쓰게 한 곳에 둔다.
  * departureTime = shaped 값 우선, 없으면 body camel → snake 를 HH:MM 으로(requestShaper 와 같은 식).
  * homeMetroOnly: 마지막 날 도시가 출국 공항 권역(constants.isAirportHomeMetro)일 때만 자른다 — 길찾기 전 자리용.
+ *   권역 판정은 그날 도시(day.city)만 본다. 비어 있으면 plan area 로 짐작하지 않고 길찾기 뒤 컷에 맡긴다
+ *   (서울·부산 여행에서 부산 하루를 서울 권역으로 잘못 보면 T8 의 422 가 다시 난다).
  */
 function cutLastDayForDeparture(itinerary, ctx, { homeMetroOnly = false } = {}) {
   const days = Array.isArray(itinerary?.days) ? itinerary.days : [];
@@ -320,7 +322,7 @@ function cutLastDayForDeparture(itinerary, ctx, { homeMetroOnly = false } = {}) 
   const departureAirport = ctx.departure_airport || ctx.body?.departure_airport || '';
   // 🔴 plan area 가 아니라 **그날의 도시** — 다도시에서 area 를 쓰면 거리 보정이 무효.
   const cityKey = normalizeRegionKey(lastDay.city || '') || normalizeRegionKey(ctx.body?.area || '');
-  if (homeMetroOnly && !isAirportHomeMetro(cityKey, departureAirport)) return;
+  if (homeMetroOnly && !isAirportHomeMetro(normalizeRegionKey(lastDay.city || ''), departureAirport)) return;
   applyDepartureDayFlightCap(
     lastDay.stops,
     String(ctx.departureTime || ctx.body?.departureTime || ctx.body?.departure_time || '').slice(0, 5),

@@ -162,6 +162,19 @@ describe('legacy 여러 날 — 출국 컷을 길찾기 전에', () => {
     expect(withFlag.days[1].stops.some((s) => s._departure_airport_stop)).toBe(false);
   });
 
+  // 재검토 12/7: 마지막 날 도시가 비면 plan area(서울)로 짐작해 부산 하루를 인천 권역으로 보면 T8 의 422 가 다시 난다.
+  it('T8b 마지막 날 도시가 비어 있음(실제 부산, area=seoul) + 길찾기 실패 → 길찾기 전 컷 안 함, 플래그 없음과 같은 결과', async () => {
+    transitSpy.mockImplementation(function (this: unknown, ...args: unknown[]) { return (realTransit as (...a: unknown[]) => unknown).apply(this, args); } as never);
+    const noCityLast = () => [day1(), { day: 2, city: '', stops: [
+      { category: 'lodging', name: 'Busan Hotel', start_time: '09:00', lat: 35.1631, lng: 129.1635 },
+      { category: 'culture', name: 'Haeundae Beach', start_time: '10:00', stay_min: 90, lat: 35.1587, lng: 129.1604 },
+      { category: 'food', name: 'Busan Lunch', start_time: '12:00', stay_min: 60, lat: 35.155, lng: 129.06 },
+    ] as Stop[] }];
+    const withFlag = await run(noCityLast(), { blockMode: false, departureTime: '20:00' });
+    const without = await run(noCityLast(), { departureTime: '20:00' });
+    expect(withFlag).toEqual(without);
+  });
+
   it('권역 판정 — 도시 중심 ↔ 공항 60km 안만 true, 모르는 도시·공항은 false', () => {
     expect(isAirportHomeMetro('seoul', 'ICN_T1')).toBe(true);
     expect(isAirportHomeMetro('seoul', 'ICN_T2')).toBe(true);
