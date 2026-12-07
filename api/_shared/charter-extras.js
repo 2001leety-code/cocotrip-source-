@@ -10,8 +10,8 @@
  * 변경 시 두 곳 동기 필수 — tests/unit/charter-extras-parity.test.ts 가 가드.
  *
  * 계산 규칙 (useQuoteCalculator 의 기존 표시 로직과 동일):
- *   - sprinter: 면허 가이드 동행이 법적 필수 → guide 요금 자동 가산, licensedGuide 옵션은 무시(중복 방지).
- *   - staria/staria_9: licensedGuide 옵션 선택 시 english_guide_per_day 가산.
+ *   - 모든 차종(staria/staria_9/sprinter): licensedGuide 옵션 선택 시에만 english_guide_per_day 가산.
+ *     (2026-12-07 운영자: 스프린터 가이드도 선택. 예전 sprinter 자동 guide_required 가산은 없앰.)
  *   - airportPicket / childSeat: 선택 시 정액 가산.
  *   - night: (코어 + 옵션합) × night_surcharge_percent% 반올림.
  *   - 옵션 값은 boolean 만 신뢰 (문자열 'true' 등 위조 입력은 false 취급 — 과청구 방지 방향).
@@ -66,16 +66,10 @@ export function charterExtrasKrw(SPEC, coreKrw, input) {
   if (!Number.isFinite(core) || core <= 0) return empty;
 
   const ec = SPEC.extra_charges;
-  const vehicle = typeof (input && input.vehicle) === 'string' ? input.vehicle : '';
   const opt = sanitizeCharterOptions(input && input.options);
 
   const addons = [];
-  if (vehicle === 'sprinter') {
-    // 법적 필수 가이드 — 옵션 여부와 무관하게 자동 가산 (licensedGuide 무시 = 이중가산 방지).
-    const sprinterGuide = (SPEC.vehicles && SPEC.vehicles.sprinter && SPEC.vehicles.sprinter.guide_daily_fee)
-      || ec.licensed_guide_per_day || 300000;
-    addons.push({ key: 'guide_required', amountKRW: sprinterGuide });
-  } else if (opt.licensedGuide) {
+  if (opt.licensedGuide) {
     addons.push({ key: 'licensed_guide', amountKRW: ec.english_guide_per_day || 300000 });
   }
   if (opt.airportPicket) addons.push({ key: 'airport_picket', amountKRW: ec.airport_picket_service || 20000 });

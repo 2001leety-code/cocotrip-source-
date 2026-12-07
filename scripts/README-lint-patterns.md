@@ -60,7 +60,6 @@ CocoTrip 오답노트의 반복 실수 패턴을 PR diff 에 자동 lint. PR 머
 | `PDF_KOREAN_FONT` | feedback_pdf_korean_lessons 가이드 1/3 | Noto Sans KR 로딩에 `display=swap` / `fonts.ready` 만 신뢰하고 글리프 측정 부재 / CJK fallback chain 부재 | specific file |
 | `STOP_SCHEMA` | CLAUDE.md B-2 + C | `stop.name_ko` / `name_en` / `tip_en` 신규 reference (base 대비 카운트 증가) | base 대비 |
 | `SURFACE_AUDIT` | feedback_proactive_audit.md | 도시/공항/모드/dietary 키워드 신규 추가했는데 wizard/zone/airport/PDF/email 5 surface 대부분 미변경 (경고만, exit 0) | 키워드 기반 |
-| `P32_sprinterGuideDedup` | P32 | `useQuoteCalculator.ts` 의 `licensed_guide` push 라인 주변 ±400 chars 에 sprinter dedup 가드 (`vehicle !== 'sprinter'`) 부재 | specific file + 위치 window |
 | `P33_comboHardcode` | P33 | `TourPackageInlineAd.tsx` / `createPaypalOrder.js` / `_shared/pricing.js` 에 `combo_airport_*` 가까이 `priceKRW: <정수 5자리+>` 하드코딩 (SSOT 함수 호출 X) | specific TARGETS |
 | `P34_priceUsdConsistency` | P34 | `pricing_spec.json` 의 `priceUSD` 가 `policy_krw_per_usd` 환율 기준 `round(priceKRW / rate) ± 1` 와 drift | SSOT file |
 | `P118_prePushHookContent` | P118 (메타) | `scripts/git-hooks/pre-push` 부재 또는 4-piece (npm run build / vitest run / size-limit / lint-mistake-patterns.mjs) 중 누락. `scripts/setup-git-hooks.mjs` (prepare 활성화기) 부재 | file 전체 (sandbox 임시 dir 자동 skip) |
@@ -150,7 +149,7 @@ CI 는 `pull_request` (opened, synchronize, reopened) 이벤트에 자동 실행
   ```
 
 **File 전체 검사** (`getChangedFileContent`):
-- 사용 시점: Specific file 의 정책 위반을 잡는 룰 (P32: `useQuoteCalculator.ts` sprinter dedup / P33: combo hardcode TARGETS / P34: pricing_spec.json drift)
+- 사용 시점: Specific file 의 정책 위반을 잡는 룰 (P33: combo hardcode TARGETS / P34: pricing_spec.json drift)
 - 회귀가 의도라면 file 전체 — 기존 line 이라도 잔존하면 trigger 해야 함
 - changed lines 로 바꾸면 기존 hardcode 가 silently 통과 — 위험
 

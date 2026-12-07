@@ -2563,7 +2563,7 @@ function calcQuickBookEstimate(parsed) {
   // 당일 투어 — vehicleAndPrice 기준 단가. staria_9=staria 동일가.
   if (service === 'day_tour' || service === 'multi_day') {
     if (vehicle === 'staria' || vehicle === 'staria_9') return pax <= 8 ? 350_000 : 450_000;
-    if (vehicle === 'sprinter') return 450_000;
+    if (vehicle === 'sprinter') return 600_000; // 서울 시내 8시간 차량값(운영자 12/7), 가이드 30만은 선택
     return null;
   }
 

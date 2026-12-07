@@ -1,6 +1,6 @@
 // Step 4: 인원 (어른/아이) + 차종 자동 추천 · i18n
 // 2026-06-30: 차종 4종 — staria(프리미엄 비즈니스 캡틴시트) / staria_9(9인승) / sprinter / bus.
-//   staria·staria_9 = 즉시결제(가이드 없음), sprinter·bus = 가이드 필수(legalGuideWarn). vip(의전) 선택지 제거.
+//   staria·staria_9 = 즉시결제, sprinter = 가이드 선택(Step5 옵션, 2026-12-07), bus = 가이드 안내(legalGuideWarn). vip(의전) 선택지 제거.
 import { useId, useState } from 'react';
 import { Car, Bus, AlertTriangle, Minus, Plus, Users } from 'lucide-react';
 import { VEHICLE_TYPES } from '@/data/charterPricing';
@@ -200,8 +200,8 @@ export function Step4PaxVehicle({ state, patch, language = 'en' }: Props) {
         <VehicleGallery key={vehicle} images={VEHICLE_GALLERY[vehicle]!} name={vehicleDisplayName(vehicle, lang)} />
       )}
 
-      {/* sprinter/bus 만 가이드 법적 필수 안내. staria·staria_9(9인승)=가이드 없음 → 미표시. */}
-      {(vehicle === 'sprinter' || vehicle === 'bus') && (
+      {/* bus 만 가이드 안내. sprinter 는 2026-12-07 부터 가이드 선택(Step5 옵션) → 미표시. */}
+      {vehicle === 'bus' && (
         <div className="flex items-start gap-3 bg-amber-500/10 border border-amber-500/25 rounded-xl px-4 py-4">
           <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
           <p className="charter-funnel-body text-sm text-amber-200/85 leading-relaxed">{i18n.legalGuideWarn}</p>

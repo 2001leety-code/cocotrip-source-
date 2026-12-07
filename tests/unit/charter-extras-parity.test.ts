@@ -55,10 +55,13 @@ describe('서버 charterExtrasKrw — 금액 규칙', () => {
     expect(r.addonsKRW).toBe(GUIDE);
     expect(CORE + r.totalKRW).toBe(424_800);
   });
-  it('sprinter → 가이드 법적 필수 자동 가산 + licensedGuide 무시(이중가산 방지)', () => {
-    const r = serverExtras(spec, CORE, { vehicle: 'sprinter', options: { licensedGuide: true } });
-    expect(r.addons.map((a: { key: string }) => a.key)).toEqual(['guide_required']);
-    expect(r.addonsKRW).toBe(300_000);
+  it('sprinter → 가이드는 선택 (2026-12-07): 고르면 licensed_guide +₩300,000, 안 고르면 0', () => {
+    const on = serverExtras(spec, CORE, { vehicle: 'sprinter', options: { licensedGuide: true } });
+    expect(on.addons.map((a: { key: string }) => a.key)).toEqual(['licensed_guide']);
+    expect(on.addonsKRW).toBe(GUIDE);
+    const off = serverExtras(spec, CORE, { vehicle: 'sprinter', options: {} });
+    expect(off.addons).toEqual([]);
+    expect(off.totalKRW).toBe(0);
   });
   it('야간 = (코어+옵션합)×20% 반올림', () => {
     const r = serverExtras(spec, CORE, { vehicle: 'staria_9', options: { childSeat: true, night: true } });

@@ -6,7 +6,10 @@
  * hard-coded in the AI planner, the AI QA agent, the chat prompt and the
  * admin Telegram quick quote. A price change that touches only one of them
  * leaves the others quoting the old price, so this test ties them together.
- * Sprinter values are intentionally not locked here (operator: separate work).
+ * Sprinter: operator 2026-12-07 — Seoul city 8h Sprinter vehicle = ₩600,000 (spec
+ * daily_tour_prices['seoul-city'].vehiclePriceKRW.sprinter). The guide ₩300,000/day is optional.
+ * Every other Sprinter price stays Staria × 2.0. The AI planner, its prompt and the
+ * admin quick quote repeat the 8h number, so they are tied to the spec below too.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -52,5 +55,28 @@ describe('Staria 8h base price — every hard-coded copy follows the spec', () =
     const src = read('api', 'telegram-webhook-admin.js');
     expect(src).toContain('return pax <= 8 ? 350_000 : 450_000;');
     expect(src).not.toContain('330_000');
+  });
+});
+
+const SPRINTER_8H = (pricingSpec.daily_tour_prices['seoul-city'] as { vehiclePriceKRW?: { sprinter?: number } })
+  .vehiclePriceKRW?.sprinter;
+
+describe('Sprinter Seoul 8h vehicle price — every hard-coded copy follows the spec', () => {
+  it('spec Seoul city Sprinter vehicle price is ₩600,000 and the guide stays ₩300,000', () => {
+    expect(SPRINTER_8H).toBe(600_000);
+    expect(pricingSpec.vehicles.sprinter.guide_daily_fee).toBe(300_000);
+  });
+
+  it('AI planner vehicle cost and prompt quote the same Sprinter number', () => {
+    expect(calcPrice('sprinter', 1)).toBe(SPRINTER_8H);
+    const src = read('api', '_ai_core', 'buildPrompt.js');
+    expect(src).toContain(`- sprinter (9-15 pax): ₩${SPRINTER_8H!.toLocaleString('en-US')}/8hrs`);
+    expect(src).not.toContain('₩450,000/8hrs');
+    expect(src).not.toContain('required by law'); // guide is optional since 2026-12-07
+  });
+
+  it('admin Telegram day-tour quick quote uses the same Sprinter number', () => {
+    const src = read('api', 'telegram-webhook-admin.js');
+    expect(src).toContain(`if (vehicle === 'sprinter') return ${SPRINTER_8H!.toLocaleString('en-US').replace(/,/g, '_')};`);
   });
 });

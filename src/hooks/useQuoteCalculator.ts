@@ -23,6 +23,7 @@ import {
   AIRPORT_TRANSFER_PRICING_FORMULA,
   VEHICLE_INTERCITY,
   CAPTAIN_PREMIUM_KRW,
+  dayTourVehicleKrw,
 } from '@/data/charterPricing';
 import type { WizardState, QuoteBreakdown, QuoteAddon, VehicleType } from '@/components/charter/types';
 import {
@@ -234,7 +235,8 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
     } else if (mode === 'day_tour') {
       // 1. 권역 정의 (DAILY_TOUR_PRICES) 우선
       if (state.destinationKey && DAILY_TOUR_PRICES[state.destinationKey]) {
-        vehicleChargeKRW = Math.round(DAILY_TOUR_PRICES[state.destinationKey].priceKRW * VEHICLE_MULTIPLIER[vehicle]);
+        // 차종 고정값(서울 시내 스프린터 ₩600,000) 우선, 없으면 기본가 × 배수 — resolveProductType 와 같은 함수.
+        vehicleChargeKRW = dayTourVehicleKrw(state.destinationKey, vehicle, VEHICLE_MULTIPLIER[vehicle]) ?? 0;
         source = 'package';
         receiptIsPackage = true;
       } else if (state.origin && resolvedDest) {
@@ -365,7 +367,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
   const coreAfterDiscountKRW = vehicleChargeKRW - multiDayDiscountKRW;
 
   // ── 추가 옵션·야간할증 — 청구 정본(api/_shared/charter-extras.js) 미러 charterExtrasKrw 로 일원화 ──
-  // sprinter 가이드 필수료 자동 가산·licensedGuide 중복 방지(P1 #9)·야간 20% 기준액 규칙 전부 helper 안.
+  // 가이드(모든 차종 선택 옵션, 2026-12-07)·픽켓·카시트·야간 20% 기준액 규칙 전부 helper 안.
   const extras = isInquiryOnly(vehicle)
     ? { addons: [] as QuoteAddon[], addonsKRW: 0, surchargeKRW: 0, surchargePercent: 0, totalKRW: 0 }
     // night = pickupTime 재파생(withDerivedNight) — 서버 청구 override 와 동형 (2026-07-18 재점검).
