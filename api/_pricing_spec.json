@@ -450,6 +450,10 @@
       "priceKRW": 350000,
       "priceUSD": 259,
       "hours": 8,
+      "vehiclePriceKRW": {
+        "sprinter": 600000
+      },
+      "vehiclePriceKRW_comment": "차종 고정 차량값(차종 배수 대신 씀). 2026-12-07 운영자: 서울 시내 8시간 스프린터 = 차량 ₩600,000 + 필수 가이드 ₩300,000(charter-extras 가 더함) = ₩900,000. 다른 상품의 스프린터는 스타리아 ×2.0 그대로.",
       "spots": [
         "경복궁",
         "홍대",

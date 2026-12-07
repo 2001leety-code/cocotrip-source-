@@ -57,6 +57,8 @@ type DailyTourEntry = {
   hours: number;
   spots: string[];
   keywords: string[];
+  /** 차종 고정 차량값(KRW). 있으면 차종 배수 대신 이 값을 쓴다 — dayTourVehicleKrw 참고. */
+  vehiclePriceKRW?: Partial<Record<string, number>>;
 };
 
 export const DAILY_TOUR_PRICES: Record<string, DailyTourEntry> = Object.fromEntries(
@@ -67,6 +69,7 @@ export const DAILY_TOUR_PRICES: Record<string, DailyTourEntry> = Object.fromEntr
         name_ko: string; name_en: string;
         priceKRW: number; priceUSD: number;
         hours: number; spots: string[]; keywords: string[];
+        vehiclePriceKRW?: Partial<Record<string, number>>;
       };
       return [key, {
         ko: v.name_ko,
@@ -76,9 +79,25 @@ export const DAILY_TOUR_PRICES: Record<string, DailyTourEntry> = Object.fromEntr
         hours: v.hours,
         spots: v.spots,
         keywords: v.keywords,
+        vehiclePriceKRW: v.vehiclePriceKRW,
       }];
     }),
 );
+
+/**
+ * 당일 패키지(daily_tour_prices)의 차량값(KRW). 캡틴시트 정액·옵션·필수 가이드는 호출처가 더한다.
+ * spec 에 차종 고정값(vehiclePriceKRW[vehicle])이 있으면 그 값, 없으면 기본가 × 차종 배수.
+ * 2026-12-07 운영자: 서울 시내 8시간 스프린터 = 차량 ₩600,000(+필수 가이드 ₩300,000 = ₩900,000).
+ * 다른 패키지의 스프린터는 기본가 × 2.0 그대로. 견적 화면(useQuoteCalculator)과
+ * 결제 판정(resolveProductType)이 이 함수 하나를 같이 써서 표시가==청구가(P311).
+ */
+export function dayTourVehicleKrw(destKey: string, vehicle: string, multiplier: number): number | null {
+  const tour = DAILY_TOUR_PRICES[destKey];
+  if (!tour) return null;
+  const fixed = tour.vehiclePriceKRW?.[vehicle];
+  if (typeof fixed === 'number' && Number.isSafeInteger(fixed) && fixed > 0) return fixed;
+  return Math.round(tour.priceKRW * multiplier);
+}
 
 // ────────────────────────────────────────
 // 차량 타입 (staria / staria_9 / sprinter / bus)

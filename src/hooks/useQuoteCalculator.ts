@@ -23,6 +23,7 @@ import {
   AIRPORT_TRANSFER_PRICING_FORMULA,
   VEHICLE_INTERCITY,
   CAPTAIN_PREMIUM_KRW,
+  dayTourVehicleKrw,
 } from '@/data/charterPricing';
 import type { WizardState, QuoteBreakdown, QuoteAddon, VehicleType } from '@/components/charter/types';
 import {
@@ -234,7 +235,8 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
     } else if (mode === 'day_tour') {
       // 1. 권역 정의 (DAILY_TOUR_PRICES) 우선
       if (state.destinationKey && DAILY_TOUR_PRICES[state.destinationKey]) {
-        vehicleChargeKRW = Math.round(DAILY_TOUR_PRICES[state.destinationKey].priceKRW * VEHICLE_MULTIPLIER[vehicle]);
+        // 차종 고정값(서울 시내 스프린터 ₩600,000) 우선, 없으면 기본가 × 배수 — resolveProductType 와 같은 함수.
+        vehicleChargeKRW = dayTourVehicleKrw(state.destinationKey, vehicle, VEHICLE_MULTIPLIER[vehicle]) ?? 0;
         source = 'package';
         receiptIsPackage = true;
       } else if (state.origin && resolvedDest) {
