@@ -244,8 +244,22 @@ export async function appendBooking(booking) {
 
   const data = await res.json();
   if (data.error) throw new Error(`Sheets 추가 실패: ${data.error.message}`);
-  console.log('[google-sheets] 예약 기록 추가 완료:', data.updates?.updatedRange);
+  const updatedRange = data.updates && data.updates.updatedRange;
+  // 🔴 2026-12-07: 운영 장부에서 예약 줄이 Q열부터 밀려 써진 것을 찾음(맨 위 시험 줄 P칸이 비어 Google 이
+  //   "표"를 Q~R 로 잡음 → append 가 그 표의 첫 열부터 씀). 밀리면 자동 삭제(A:R)·중복 막기(N열)·
+  //   상태 바꾸기가 다 빗나간다. 재시도(중복 줄 위험) 대신 큰 오류 로그로 바로 보이게 한다.
+  //   고침 = 장부 1줄에 빈칸 없는 머리 줄(A~R).
+  if (!isAppendAtColumnA(updatedRange)) {
+    console.error('[google-sheets] SHEETS_APPEND_MISALIGNED — 예약 줄이 A열에서 시작하지 않음, 장부 머리 줄 확인:', updatedRange);
+  } else {
+    console.log('[google-sheets] 예약 기록 추가 완료:', updatedRange);
+  }
   return data;
+}
+
+/** append 응답 updatedRange("'시트1'!A9:R9" 등)가 A열에서 시작하는지. 값이 없으면 false(확인 불가 = 경고). */
+export function isAppendAtColumnA(updatedRange) {
+  return typeof updatedRange === 'string' && /!\$?A\$?\d+(?::|$)/.test(updatedRange);
 }
 
 // ── 예약 상태 업데이트 ──────────────────────────────────────────────────
