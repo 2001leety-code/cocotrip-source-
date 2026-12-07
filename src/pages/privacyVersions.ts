@@ -9,6 +9,8 @@
  *    2026-12-04: the 30-day admin delete copy row joined the pending revision, so the date moved 2026-12-10 → 2026-12-14
  *    (that row's release date + 7 days or later; release must be on or before 2026-12-07 in Korea, else move it again).
  *    The 11/30 version simply applies four days longer.
+ *    2026-12-07: the inquiry/email sorting and reply-drafting AI wording (articles 5, 6, 12) joined the same pending revision.
+ *    The date above is a placeholder until release: set it to the release day in Korea + 7 days on the day it goes live.
  */
 import { PRIVACY_20261130 } from './privacy20261130';
 

@@ -123,6 +123,20 @@ describe('privacy policy articles', () => {
     expect(count(contact)).toBe(contacts);
   });
 
+  // Inquiry and email sorting and reply drafting go to Claude first and Gemini when Claude is unavailable (operator
+  // decision 2026-12-07; the items are what Brain really sends). Purpose wording: article 5 Google + Anthropic and
+  // article 6 Anthropic + Gemini rows = 4 per language (the closing bracket after it keeps the article 12 sentence
+  // from being counted); the item wording (sender name and email address) is in the article 6 Anthropic row once.
+  it.each([
+    ['en', 'sorting inquiries and emails and drafting replies (', 'sender name and email address, subject and content'],
+    ['ko', '문의·메일 분류와 답장 초안 작성(', '보낸 사람 이름·이메일 주소, 제목, 내용'],
+    ['ja', 'お問い合わせ・メールの分類と返信の下書き作成（', '送信者の氏名・メールアドレス、件名、内容'],
+    ['zh', '咨询及邮件的分类与回复草稿的撰写（', '发件人姓名及电子邮箱、标题、内容'],
+  ])('articles 5 and 6 name inquiry and email sorting and reply drafting in every language (%s)', (_lang, purpose, items) => {
+    expect(count(purpose)).toBe(4);
+    expect(count(items)).toBe(1);
+  });
+
   // Article 4 names the customer upload folders (deleted files restorable 7 days); a new upload folder in storage.rules
   // must be added to that sentence first. tours/ is operator-only product photos.
   it('storage.rules has only the upload folders article 4 names (plus the operator-only tours/)', () => {
