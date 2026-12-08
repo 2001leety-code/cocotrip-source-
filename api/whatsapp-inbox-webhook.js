@@ -3,6 +3,13 @@ import {
   verifyWhatsAppInboxChallenge, verifyWhatsAppInboxSignature,
 } from './_shared/whatsapp-inbox.js';
 import { writeExternalInboxMessages } from './_shared/external-inbox-store.js';
+import { WHATSAPP_SESSIONS_COLLECTION, sessionDocId, supportCommand, validateSupportSession } from './_shared/whatsapp-support-sessions.js';
+
+const ALERT_BUDGET_MS = 2000;
+const ALERT_REPEAT_MS = 10 * 60_000;
+const ADMIN_INBOX_URL = 'https://cocotripkr.com/admin/ai-center';
+// ponytail: per-instance memory, so N warm instances may each alert once per sender window. Move to Firestore if that gets noisy.
+const lastAlertAt = new Map();
 
 function response(status, code, counts = {}) {
   return Response.json({ ok: status === 200, code, ...counts }, {
@@ -18,7 +25,61 @@ async function loadDatabase() {
   return db;
 }
 
-export function createWhatsAppInboxHandler({ getEnv = () => process.env, now = Date.now, loadDb = loadDatabase, readBody = readWhatsAppInboxRawBody } = {}) {
+function kst(ms) {
+  return `${new Date(ms).toLocaleString('ko-KR', {
+    timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  })} KST`;
+}
+
+/** Operator text = count + reply deadline + admin link. Never customer text, number or name (it is mirrored to Discord too). */
+export function buildWhatsAppInboxAlert({ created, replyDeadlineMs }) {
+  return [
+    `WhatsApp 새 상담 글 ${created}건`,
+    `답할 수 있는 마감: ${replyDeadlineMs > 0 ? kst(replyDeadlineMs) : '관리 화면에서 확인'}`,
+    `관리 화면: ${ADMIN_INBOX_URL} (AI 센터 → 회사 메일 · WhatsApp)`,
+  ].join('\n');
+}
+
+async function notifyOperatorDefault(text) {
+  const { notifyOperator } = await import('./_shared/operator-alerts.js');
+  return notifyOperator('whatsapp-inbox', text);
+}
+
+/** After a committed write only. Reads the senders' session documents for the deadline; never reads message text. */
+async function alertNewMessages({ db, messages, created, nowMs, notify }) {
+  const accountId = messages[0].accountId;
+  const pending = [...new Set(messages.filter(message => supportCommand(message.kind, message.text) === 'message')
+    .map(message => message.sender))]
+    .map(sender => ({ sender, id: sessionDocId(accountId, sender) }))
+    .filter(({ id }) => nowMs - (lastAlertAt.get(id) || 0) >= ALERT_REPEAT_MS);
+  if (!pending.length) return;
+  for (const { id } of pending) { lastAlertAt.delete(id); lastAlertAt.set(id, nowMs); }
+  while (lastAlertAt.size > 500) lastAlertAt.delete(lastAlertAt.keys().next().value);
+  let replyDeadlineMs = 0;
+  try {
+    const snapshots = await Promise.all(pending.map(({ id }) => db.collection(WHATSAPP_SESSIONS_COLLECTION).doc(id).get()));
+    snapshots.forEach((snapshot, index) => {
+      const session = snapshot.exists && validateSupportSession(snapshot.data(),
+        { accountId, sender: pending[index].sender, sessionId: pending[index].id });
+      if (session && session.status === 'active' && session.expiresAtMs > nowMs
+        && (!replyDeadlineMs || session.expiresAtMs < replyDeadlineMs)) replyDeadlineMs = session.expiresAtMs;
+    });
+  } catch { replyDeadlineMs = 0; }
+  await notify(buildWhatsAppInboxAlert({ created, replyDeadlineMs }));
+}
+
+/** The webhook answer never waits longer than budgetMs and never fails because of the alert. */
+async function alertWithinBudget(work, budgetMs) {
+  let timer;
+  await Promise.race([
+    work.catch(() => console.warn('[WA_INBOX] new message alert failed')),
+    new Promise(resolve => { timer = setTimeout(resolve, budgetMs); }),
+  ]);
+  clearTimeout(timer);
+}
+
+export function createWhatsAppInboxHandler({ getEnv = () => process.env, now = Date.now, loadDb = loadDatabase, readBody = readWhatsAppInboxRawBody,
+  notify = notifyOperatorDefault, alertBudgetMs = ALERT_BUDGET_MS } = {}) {
   return async request => {
     if (!['GET', 'POST'].includes(request.method)) return response(405, 'METHOD_NOT_ALLOWED');
     const env = getEnv();
@@ -55,16 +116,21 @@ export function createWhatsAppInboxHandler({ getEnv = () => process.env, now = D
       return response(error.code === 'BATCH_TOO_LARGE' ? 413 : 400, error.code === 'BATCH_TOO_LARGE' ? 'BATCH_TOO_LARGE' : 'PAYLOAD_INVALID');
     }
     if (!batch.messages.length) return response(200, 'NO_NEW_MESSAGES', { created: 0, duplicate: 0, ignored: batch.ignored });
+    let db;
+    let counts;
     try {
-      const db = await loadDb();
-      const counts = await writeExternalInboxMessages({
+      db = await loadDb();
+      counts = await writeExternalInboxMessages({
         db, messages: batch.messages, nowMs, now, retentionDays: config.retentionDays, captureStartAtMs: config.captureStartAtMs,
       });
-      return response(200, counts.created ? 'RECEIVED' : 'NO_NEW_MESSAGES', { ...counts, ignored: batch.ignored + counts.ignored });
     } catch {
       // No 200 on failed storage. Provider retries are absorbed by the transaction's stable message ID.
       return response(503, 'INBOX_STORAGE_FAILED');
     }
+    if (counts.created > 0) {
+      await alertWithinBudget(alertNewMessages({ db, messages: batch.messages, created: counts.created, nowMs, notify }), alertBudgetMs);
+    }
+    return response(200, counts.created ? 'RECEIVED' : 'NO_NEW_MESSAGES', { ...counts, ignored: batch.ignored + counts.ignored });
   };
 }
 
