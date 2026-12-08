@@ -44,6 +44,11 @@ describe('strict sender-scoped support session contract', () => {
   ])('rejects contaminated or cross-account session %j', patch => {
     expect(validateSupportSession({ ...active, ...patch }, context)).toBeNull();
   });
+  it('still reads sessions opened under the old 2-hour rule, but no other length', () => {
+    const twoHours = { ...active, expiresAtMs: active.startedAtMs + 7_200_000 };
+    expect(validateSupportSession(twoHours, context)).toEqual(twoHours);
+    expect(validateSupportSession({ ...active, expiresAtMs: active.startedAtMs + 10_800_000 }, context)).toBeNull();
+  });
   it('does not allow a correct body stored under another document key', () => {
     expect(validateSupportSession(active, { ...context, sessionId: 'f'.repeat(64) })).toBeNull();
   });

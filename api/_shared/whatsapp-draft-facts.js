@@ -28,7 +28,9 @@ export function buildWhatsAppDraftFacts(spec = loadInquiryPricingSpec()) {
   }
   for (const entry of Object.values(spec.airport_transfer_prices || {})) {
     if (entry && typeof entry.name_en === 'string' && positive(entry.priceKRW)) {
-      add(`Airport transfer, ${entry.name_en}`, entry.priceKRW, 'per vehicle, one way, starting price');
+      // Spec names other airports as "(GMP pickup)" etc.; rows without a code are Incheon (ICN).
+      const airport = /\([A-Z]{3} pickup\)/.test(entry.name_en) ? '' : ' (ICN Incheon Airport)';
+      add(`Airport transfer, ${entry.name_en}${airport}`, entry.priceKRW, 'per vehicle, one way, starting price');
     }
   }
   if (Array.isArray(spec.includes) && spec.includes.length) lines.push(`- Included in vehicle prices: ${spec.includes.join(', ')}`);

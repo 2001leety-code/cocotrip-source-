@@ -19,8 +19,12 @@ export function buildWhatsAppDraftPrompt({ customerText, facts }) {
   const priceFacts = facts && Array.isArray(facts.lines) && facts.lines.length
     ? `PRICE FACTS (vehicle prices are per vehicle for the smallest private van with driver; bigger groups, bigger vehicles, extra hours or extras change the price):\n${facts.lines.join('\n')}`
     : 'PRICE FACTS: none available. Do not quote any price.';
-  // The customer cannot close the data block early.
-  const data = String(customerText || '').replace(/<\/?\s*customer_message\s*>/gi, '');
+  // The customer cannot close the data block early: strip until nothing changes, so nested tags cannot rebuild one.
+  let data = String(customerText || '');
+  for (let previous = ''; previous !== data;) {
+    previous = data;
+    data = data.replace(/<\/?\s*customer_message\s*>/gi, '');
+  }
   return {
     systemInstruction: `${RULES}\n\n${priceFacts}`,
     userText: `<customer_message>\n${data}\n</customer_message>\n\nWrite the reply draft now.`,

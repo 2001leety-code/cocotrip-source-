@@ -53,8 +53,6 @@ async function alertNewMessages({ db, messages, created, nowMs, notify }) {
     .map(sender => ({ sender, id: sessionDocId(accountId, sender) }))
     .filter(({ id }) => nowMs - (lastAlertAt.get(id) || 0) >= ALERT_REPEAT_MS);
   if (!pending.length) return;
-  for (const { id } of pending) { lastAlertAt.delete(id); lastAlertAt.set(id, nowMs); }
-  while (lastAlertAt.size > 500) lastAlertAt.delete(lastAlertAt.keys().next().value);
   let replyDeadlineMs = 0;
   try {
     const snapshots = await Promise.all(pending.map(({ id }) => db.collection(WHATSAPP_SESSIONS_COLLECTION).doc(id).get()));
@@ -66,6 +64,9 @@ async function alertNewMessages({ db, messages, created, nowMs, notify }) {
     });
   } catch { replyDeadlineMs = 0; }
   await notify(buildWhatsAppInboxAlert({ created, replyDeadlineMs }));
+  // Mark only after the alert went out, so a failed or slow alert does not silence the next 10 minutes.
+  for (const { id } of pending) { lastAlertAt.delete(id); lastAlertAt.set(id, nowMs); }
+  while (lastAlertAt.size > 500) lastAlertAt.delete(lastAlertAt.keys().next().value);
 }
 
 /** The webhook answer never waits longer than budgetMs and never fails because of the alert. */
