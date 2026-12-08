@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
-  testMatch: 'charter-local-stability.spec.ts',
+  testMatch: ['charter-local-stability.spec.ts', 'mobile-step-reveal-local.spec.ts'],
   timeout: 90000,
   expect: { timeout: 15000 },
   workers: 1,

@@ -1310,6 +1310,7 @@
     "wizardDepartureSameAsArrival": "与到达机场相同",
     "wizardDepartureDifferentNote": "与到达机场不同 — 行程将相应规划",
     "wizardNextGenerate": "下一步: 确认内容",
+    "wizardStepFood": "美食偏好",
     "wizardReviewTitle": "确认行程信息",
     "wizardNoMealHint": "由于是 18:00 后抵达、11:00 前离境的两天行程，行程中可能不包含用餐地点（第一天在酒店休息，离境日早餐请在酒店或机场解决）。",
     "wizardDestination": "目的地",

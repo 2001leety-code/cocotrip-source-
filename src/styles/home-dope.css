@@ -1609,6 +1609,15 @@
   .home-dope .home-dope-sky-toggle { display: none; }
 }
 
+/* Phones: the hero eyebrow shares the toggle's band (44px at right 12px) and ran
+   under it. Keyed to "a video is planned" (SkyLayer data-video), not to the toggle:
+   the toggle mounts after page load, and keying on it would rewrap the eyebrow then. */
+@media (max-width: 767px) {
+  .home-dope .home-dope-hero:has(> .home-dope-sky[data-video]) .home-dope-hero__copy > .home-dope-eyebrow {
+    padding-right: 56px;
+  }
+}
+
 /* #sample-day transit legs: previous → next stop, the existing label, and one
    external directions link per leg. Wraps on phones. */
 .home-dope .home-dope-leg-note {

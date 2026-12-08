@@ -344,7 +344,7 @@ export function WizardStep0Destination(props: Step0Props) {
         onPrev={onPrev}
         onNext={handleNext}
         prevLabel={p.planner_prev || 'Back'}
-        nextLabel={p.wizardFoodTitle || 'Next: Food Preferences'}
+        nextLabel={p.wizardStepFood || 'Food preferences'}
         isMobile={isMobile}
       />
       {phone && <span className="wizard-dest-ticket__barcode" aria-hidden="true" />}

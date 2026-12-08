@@ -1310,6 +1310,7 @@
     "wizardDepartureSameAsArrival": "Same as arrival airport",
     "wizardDepartureDifferentNote": "Different from arrival airport — plan will reflect this",
     "wizardNextGenerate": "Next: Review",
+    "wizardStepFood": "Food preferences",
     "wizardReviewTitle": "Review Your Trip",
     "wizardNoMealHint": "With an arrival after 18:00 and a departure before 11:00 on a 2-day trip, the itinerary may include no meal stops (Day 1 is a rest evening at the hotel; breakfast on departure day is at your hotel or the airport).",
     "wizardDestination": "Destination",

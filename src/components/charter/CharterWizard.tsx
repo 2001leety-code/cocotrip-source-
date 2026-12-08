@@ -1,7 +1,7 @@
 // CharterWizard — 6단계 스테퍼.
 // 2026-05-07 정책 B: matrix miss → Geocoding 우선. Bus/VIP 차량은 가격 카드 대신 InquiryForm.
 // 2026-05-10 (B9-35 잔여): wizard 진행 자동 저장 + 24h 이내 재진입 시 ResumeWizardModal.
-import { lazy, useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { lazy, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Clock3, CreditCard, Loader2, MapPin, ShieldCheck, Sparkles } from 'lucide-react';
 import { CocoStepper } from '@/components/coco/CocoUI';
 import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
@@ -29,6 +29,7 @@ import {
 import { ResumeWizardModal } from '@/components/ResumeWizardModal';
 import { VEHICLE_TYPES } from '@/data/charterPricing';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
+import { revealStepTop } from '@/lib/motion';
 // 🔴 2026-07-30: 헤더 칩이 "12시간 전 마감" 이라고 적혀 있었다. 실제 정책은 전세차량 1시간·
 //   투어 8시간(api/_shared/booking-cutoff.js = lib/bookingCutoff)이라 화면만 거짓이었다.
 //   숫자는 정책 상수에서 파생한다 — 하드코딩 재발은 booking-cutoff-parity 테스트가 막는다.
@@ -238,9 +239,13 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
     if (!initialSnap) return '';
     const s = initialSnap.state;
     const parts: string[] = [];
-    if (s.origin) parts.push(s.origin === 'CUSTOM' ? (s.originAddress || 'Custom') : s.origin);
-    if (s.service) parts.push(s.service.replace(/_/g, ' '));
-    if (s.destinationKey) parts.push(s.destinationKey);
+    // 2026-12-08: raw codes (SEL_METRO · day tour · seoul-city) leaked into this modal —
+    //   same display names as the summary rows below.
+    if (s.origin) parts.push(s.originName || s.originAddress || s.originCustom || originCodeLabel(s.origin, language));
+    if (s.service) parts.push(serviceModeLabel(s.service, language) || s.service);
+    if (s.destName || s.destAddress || s.destinationCustom || s.destinationKey) {
+      parts.push(s.destName || s.destAddress || s.destinationCustom || resolveDestinationKeyLabel(s.destinationKey, language));
+    }
     if (s.paxCount && s.paxCount > 0) {
       const paxUnit = language === 'ko' ? '명' : language === 'ja' ? '名' : language === 'zh' ? '人' : 'pax';
       parts.push(`${s.paxCount} ${paxUnit}`);
@@ -327,12 +332,28 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
     }
   }, [currentStep, state, quote, isInquiryVehicle, termsAgreed]);
 
+  // 2026-12-08: a reader-driven step change brings the new step's top back on screen
+  //   (phones tap the fixed Next after scrolling down to the cards). Resume never sets
+  //   this, so restoring a saved charter does not move the page.
+  const stepTopRef = useRef<HTMLElement>(null);
+  const revealOnStepRef = useRef(false);
+  const moveToStep = (n: number) => {
+    if (n !== currentStep) revealOnStepRef.current = true;
+    setCurrentStep(n);
+  };
+  // Layout effect: the first visit to a lazy step hides the whole wizard behind the page's
+  //   Suspense fallback; layout effects run again when it shows, and revealStepTop says
+  //   false while it is still hidden, so the flag waits for the visible commit.
+  useLayoutEffect(() => {
+    if (revealOnStepRef.current && revealStepTop(stepTopRef.current)) revealOnStepRef.current = false;
+  }, [currentStep]);
+
   const goNext = () => {
     // 2026-06-19 (운영자 B 결정): 하드 로그인 게이트 제거 — 비로그인도 견적(6단계) 본다.
     // 강제 리드캡처 대신 6단계 "가입하면 최대 10% 할인" 카드로 소프트 유도("가입유도 하되 게스트 가능").
-    setCurrentStep(Math.min(6, currentStep + 1));
+    moveToStep(Math.min(6, currentStep + 1));
   };
-  const goPrev = () => setCurrentStep(Math.max(1, currentStep - 1));
+  const goPrev = () => moveToStep(Math.max(1, currentStep - 1));
 
   // 모바일(<768px) 전용 sticky 바 — 기존 useIsMobile 훅(=max-width:767px) 재사용(데스크탑 미렌더).
   const isMobile = useIsMobile();
@@ -398,7 +419,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
   return (
     <div className="charter-funnel-wizard mx-auto w-full max-w-6xl px-0 py-2.5 sm:px-4 sm:py-6 lg:py-8" style={isMobile ? { paddingBottom: 88 } : undefined}>
       <div className="grid gap-2.5 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-        <section className="min-w-0">
+        <section ref={stepTopRef} className="min-w-0 scroll-mt-20">
           <div className="charter-funnel-step-nav mb-2 overflow-hidden rounded-[10.8px] border border-white/[0.12] bg-white/[0.04] p-2 sm:mb-5 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="charter-funnel-step-badge coco-step-badge inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] sm:gap-2 sm:px-3 sm:py-1.5 sm:text-[11px]">
@@ -417,7 +438,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
                 current={currentStep - 1}
                 total={STEP_LABELS.length}
                 labels={STEP_LABELS}
-                onStepClick={(i) => setCurrentStep(i + 1)}
+                onStepClick={(i) => moveToStep(i + 1)}
               />
             </div>
           </div>

@@ -83,6 +83,7 @@ import type { ReservationStatus } from './WizardStep0Reservation';
 import type { TourPace } from './WizardStep2Details';
 
 import type { WizardDict } from './types';
+import { revealStepTop } from '@/lib/motion';
 
 // 2026-05-09 (B9-35): autosave snapshot 의 values shape. wizard 가 30+ state 를
 // 갖고 있어 모두 typed 로 묶기엔 무거움 — 단순 Record 로 유연하게 + key 단위 복원.
@@ -184,9 +185,11 @@ export interface WizardInitialValues {
  * it, moves focus to that step's question heading (tabIndex -1: the next Tab
  * lands on the step's first control).
  */
-function StepFocusOnReady({ pendingRef, bodyRef }: {
+function StepFocusOnReady({ pendingRef, bodyRef, revealRef, topRef }: {
   pendingRef: { current: boolean };
   bodyRef: { current: HTMLDivElement | null };
+  revealRef: { current: boolean };
+  topRef: { current: HTMLDivElement | null };
 }) {
   useEffect(() => {
     if (!pendingRef.current) return;
@@ -197,6 +200,20 @@ function StepFocusOnReady({ pendingRef, bodyRef }: {
     heading.scrollIntoView({ block: 'center', behavior: 'instant' });
     heading.focus({ preventScroll: true });
   }, [pendingRef, bodyRef]);
+  // 2026-12-08: pointer step change — bring the wizard's top back on screen (phones tap
+  // Continue at the bottom of a long card), without moving focus. Deferred one task: the
+  // destination step moves the price note into its card from a layout effect, and the
+  // page re-renders after this effect would have measured. The flag is spent inside the
+  // timer so StrictMode's effect replay still reveals once.
+  useEffect(() => {
+    if (!revealRef.current) return;
+    const timer = setTimeout(() => {
+      if (!revealRef.current) return;
+      revealRef.current = false;
+      revealStepTop(topRef.current);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [revealRef, topRef]);
   return null;
 }
 
@@ -209,6 +226,9 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
   const keyboardNavRef = useRef(false);
   const focusPendingRef = useRef(false);
   const stepBodyRef = useRef<HTMLDivElement>(null);
+  // Pointer step changes: one-shot request to bring the wizard's top back on screen.
+  const revealPendingRef = useRef(false);
+  const wizardTopRef = useRef<HTMLDivElement>(null);
 
   // wizard_started (PostHog) — 깔때기 상단 진입 지표. WizardForm 이 처음 마운트될 때
   // 1회만 발화 → 시작→생성→결제 전환율의 분모(시작 수) 확보. payment_started 등 기존
@@ -1143,8 +1163,12 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
     if (i > step && i > unlockedStep) return;
     haptic('tap');
     // Keyboard-driven moves hand focus to the new question once it is mounted
-    // (StepFocusOnReady below); pointer moves and resume jumps never set this.
-    if (keyboardNavRef.current && i !== step) focusPendingRef.current = true;
+    // (StepFocusOnReady below); pointer moves only bring the wizard's top back on
+    // screen. Resume jumps call setStep directly and set neither.
+    if (i !== step) {
+      if (keyboardNavRef.current) focusPendingRef.current = true;
+      else revealPendingRef.current = true;
+    }
     setStep(i);
   }
 
@@ -1158,7 +1182,8 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
         onRestart={discardResumeSnapshot}
       />
       <div
-        className="w-full"
+        ref={wizardTopRef}
+        className="w-full scroll-mt-20"
         onKeyDownCapture={() => { keyboardNavRef.current = true; }}
         onPointerDownCapture={() => { keyboardNavRef.current = false; }}
       >
@@ -1371,7 +1396,7 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
                   onEditStep={(s) => goToStep(s)} onGenerate={handleGenerate}
                 />
               )}
-              <StepFocusOnReady pendingRef={focusPendingRef} bodyRef={stepBodyRef} />
+              <StepFocusOnReady pendingRef={focusPendingRef} bodyRef={stepBodyRef} revealRef={revealPendingRef} topRef={wizardTopRef} />
               </Suspense>
             </div>
           </div>
