@@ -213,7 +213,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           ],
         },
         contacts: [
-          { label: 'How to refuse and its effect', value: "You can refuse the overseas transfer by emailing the Protection Officer in Article 11. However, the companies above are essential for sign-in, booking, payment and itinerary planning, so if you refuse, you cannot use those services. Google Wallet data is not transferred unless you press the button in the email, and not pressing it does not limit your use of the service. WhatsApp support data is not transferred unless you send the start message, and you can also contact us by email. You can refuse visit analytics (Google Analytics, PostHog) at any time in 'Cookie & analytics settings', and refusing does not limit your use of the service." },
+          { label: 'How to refuse and its effect', value: "You can refuse the overseas transfer by emailing the Protection Officer in Article 11. However, the companies above are essential for sign-in, booking, payment and itinerary planning, so if you refuse, you cannot use those services. Google Wallet data is not transferred unless you press the button in the email, and not pressing it does not limit your use of the service. WhatsApp support data is not transferred unless you message us on WhatsApp. A message sent without the start message still passes through WhatsApp (Meta) servers and reaches the 'Company' server, but it is not stored. You can also contact us by email.You can refuse visit analytics (Google Analytics, PostHog) at any time in 'Cookie & analytics settings', and refusing does not limit your use of the service." },
         ],
         footer: "Messengers: The 'Company' contacts you through the messenger you choose. Your conversations stay on that messenger company's servers, and that company's privacy policy applies.",
         footerList: [
@@ -416,7 +416,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           ],
         },
         contacts: [
-          { label: '이전 거부 방법 및 효과', value: "제11조의 보호책임자에게 이메일로 국외 이전을 거부할 수 있습니다. 다만 위 업체들은 로그인·예약·결제·일정 작성에 꼭 필요하여, 거부하시면 해당 서비스를 이용하실 수 없습니다. 구글 지갑은 메일의 버튼을 누르지 않으면 이전되지 않고, 누르지 않아도 서비스 이용에 제한이 없습니다. WhatsApp 상담은 상담 시작 글을 보내지 않으면 이전되지 않으며, 이메일로도 문의하실 수 있습니다.방문 통계(Google Analytics·PostHog)는 '쿠키·분석 설정'에서 언제든 거부할 수 있으며, 거부해도 서비스 이용에 제한이 없습니다." },
+          { label: '이전 거부 방법 및 효과', value: "제11조의 보호책임자에게 이메일로 국외 이전을 거부할 수 있습니다. 다만 위 업체들은 로그인·예약·결제·일정 작성에 꼭 필요하여, 거부하시면 해당 서비스를 이용하실 수 없습니다. 구글 지갑은 메일의 버튼을 누르지 않으면 이전되지 않고, 누르지 않아도 서비스 이용에 제한이 없습니다. WhatsApp 상담은 WhatsApp으로 글을 보내지 않으면 이전되지 않습니다. 상담 시작 글 없이 보낸 글도 WhatsApp(Meta) 서버를 거쳐 '회사' 서버에 닿지만 저장하지 않습니다. 이메일로도 문의하실 수 있습니다. 방문 통계(Google Analytics·PostHog)는 '쿠키·분석 설정'에서 언제든 거부할 수 있으며, 거부해도 서비스 이용에 제한이 없습니다." },
         ],
         footer: "연락용 메신저: '회사'는 손님이 고른 메신저로 연락드립니다. 대화는 그 메신저 회사의 서버에 남고, 그 회사의 개인정보처리방침이 적용됩니다.",
         footerList: [
@@ -619,7 +619,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           ],
         },
         contacts: [
-          { label: '移転の拒否方法および効果', value: '第11条の保護責任者へのメールで国外移転を拒否できます。ただし、上記の事業者はログイン・予約・決済・旅行プラン作成に欠かせないため、拒否された場合は該当サービスをご利用いただけません。Googleウォレットは、メールのボタンを押さなければ移転されず、押さなくてもサービスのご利用に制限はありません。WhatsApp相談は、開始メッセージを送らなければ移転されず、メールでもお問い合わせいただけます。訪問統計（Google Analytics・PostHog）は「Cookie・分析設定」からいつでも拒否でき、拒否してもサービスの利用に制限はありません。' },
+          { label: '移転の拒否方法および効果', value: '第11条の保護責任者へのメールで国外移転を拒否できます。ただし、上記の事業者はログイン・予約・決済・旅行プラン作成に欠かせないため、拒否された場合は該当サービスをご利用いただけません。Googleウォレットは、メールのボタンを押さなければ移転されず、押さなくてもサービスのご利用に制限はありません。WhatsApp相談は、WhatsAppでメッセージを送らなければ移転されません。開始メッセージなしで送られたメッセージもWhatsApp（Meta）のサーバーを経由して当社のサーバーに届きますが、保存しません。メールでもお問い合わせいただけます。訪問統計（Google Analytics・PostHog）は「Cookie・分析設定」からいつでも拒否でき、拒否してもサービスの利用に制限はありません。' },
         ],
         footer: '連絡用メッセンジャー：当社は、お客様が選んだメッセンジャーでご連絡します。会話はそのメッセンジャー会社のサーバーに残り、その会社のプライバシーポリシーが適用されます。',
         footerList: [
@@ -822,7 +822,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           ],
         },
         contacts: [
-          { label: '拒绝转移的方法及后果', value: '您可通过电子邮件联系第十一条的保护负责人，拒绝个人信息跨境转移。但上述企业是登录、预订、付款及制定行程所必需的，拒绝后将无法使用相关服务。Google钱包仅在您点击邮件中的按钮时才会转移，不点击也不影响您使用服务。WhatsApp咨询仅在您发送开始消息后才会转移，您也可以通过电子邮件咨询。访问统计（Google Analytics、PostHog）可随时在"Cookie 与分析设置"中拒绝，拒绝后不影响服务的使用。' },
+          { label: '拒绝转移的方法及后果', value: '您可通过电子邮件联系第十一条的保护负责人，拒绝个人信息跨境转移。但上述企业是登录、预订、付款及制定行程所必需的，拒绝后将无法使用相关服务。Google钱包仅在您点击邮件中的按钮时才会转移，不点击也不影响您使用服务。WhatsApp咨询仅在您通过WhatsApp发送消息时才会转移。未发送开始消息而发来的消息同样会经由WhatsApp（Meta）服务器到达本公司服务器，但不予保存。您也可以通过电子邮件咨询。访问统计（Google Analytics、PostHog）可随时在"Cookie 与分析设置"中拒绝，拒绝后不影响服务的使用。' },
         ],
         footer: '联系用即时通讯软件：本公司通过您选择的即时通讯软件与您联系。对话内容保存在该软件公司的服务器上，并适用该公司的隐私政策。',
         footerList: [
