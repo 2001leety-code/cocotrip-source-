@@ -79,6 +79,7 @@ vi.mock('../../src/components/charter/Step6Quote', () => ({ Step6Quote: () => <p
 vi.mock('../../src/components/charter/InquiryForm', () => ({ InquiryForm: () => <p>Inquiry form</p> }));
 
 const { CharterWizard } = await import('../../src/components/charter/CharterWizard');
+const { loadLocale } = await import('../../src/i18n');
 
 beforeEach(() => { fixture.snapshot = null; });
 afterEach(cleanup);
@@ -232,7 +233,12 @@ describe('CharterWizard step reveal', () => {
 
 // 2026-12-08: the resume modal printed internal codes ("SEL_METRO · day tour · seoul-city").
 describe('CharterWizard resume summary', () => {
-  it.each(['en', 'ko', 'ja', 'zh'] as const)('%s: shows display names, not internal codes', (language) => {
+  it.each([
+    ['en', 'Day Tour'],
+    ['ko', '당일 투어'],
+    ['ja', '日帰りツアー'],
+    ['zh', '当日游'],
+  ] as const)('%s: shows display names, not internal codes', async (language, serviceName) => {
     fixture.snapshot = {
       values: {
         state: { origin: 'SEL_METRO', service: 'day_tour', destinationKey: 'seoul-city', paxCount: 2 },
@@ -240,9 +246,14 @@ describe('CharterWizard resume summary', () => {
       },
       step: 3,
     };
-    renderWizard({ language });
+    const { rerender } = renderWizard({ language });
+    // Non-EN locales arrive after the first render (useLanguage then re-renders the page).
+    await loadLocale(language);
+    rerender(<Suspense fallback={null}><CharterWizard language={language} /></Suspense>);
     const summary = screen.getByTestId('resume-summary').textContent || '';
     expect(summary).not.toMatch(/SEL_METRO|day_tour|day tour|seoul-city/);
     expect(summary.split(' · ').length).toBe(4);
+    expect(summary).toContain(serviceName); // the language's own name, not another language's
+
   });
 });

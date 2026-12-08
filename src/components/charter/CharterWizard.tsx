@@ -235,7 +235,9 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
   );
 
   // Resume modal summary — origin → service → destination · pax 압축. snapshot 의 핵심만.
-  const resumeSummary = useMemo<string>(() => {
+  // Not memoized: non-EN locales load after first render (useLanguage re-renders the page
+  //   when they arrive) and a memo keyed on [snapshot, language] kept the EN service name.
+  const resumeSummary = (() => {
     if (!initialSnap) return '';
     const s = initialSnap.state;
     const parts: string[] = [];
@@ -251,7 +253,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
       parts.push(`${s.paxCount} ${paxUnit}`);
     }
     return parts.join(' · ');
-  }, [initialSnap, language]);
+  })();
 
   function handleResumeContinue() {
     if (!initialSnap) { setResumeOpen(false); return; }
