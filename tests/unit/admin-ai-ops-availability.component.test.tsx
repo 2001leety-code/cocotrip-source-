@@ -160,6 +160,17 @@ describe('AI center partial-data presentation', () => {
     expect(card(copy.unansweredInquiries)).not.toHaveTextContent(copy.partialData);
   });
 
+  it.each(['ko', 'en', 'ja', 'zh'] as Language[])('%s names the inquiry card web + CS only and points other channels to the inboxes', (language) => {
+    state.language = language;
+    const copy = adminAiOpsCopy[language];
+    render(page(data({ summary: { actionRequired: 0, urgent: 0, todayReservations: 0, upcoming7d: 0, openInquiries: 2, openCs: 1, paymentReviews: 0, automationAttention: 0 } })));
+    expect(card(copy.unansweredInquiries)).toHaveTextContent('3');
+    expect(typeof copy.inboxElsewhereHint).toBe('string');
+    expect(card(copy.unansweredInquiries)).toHaveTextContent(copy.inboxElsewhereHint);
+    expect(copy.inboxElsewhereHint).toMatch(/WhatsApp/);
+    if (language === 'ko') expect(copy.unansweredInquiries).toBe('웹 문의·CS 미답변');
+  });
+
   it('preserves known positive counts, original objects and links while marking incomplete totals', () => {
     const value = data({ partialErrors: ['charter_inquiries'], summary: {
       actionRequired: 23, urgent: 2, todayReservations: 3, upcoming7d: 4, openInquiries: 5, openCs: 6, paymentReviews: 0, automationAttention: 1,
@@ -168,7 +179,7 @@ describe('AI center partial-data presentation', () => {
     render(page(value));
     expect(card('처리할 일')).toHaveTextContent('23');
     expect(card('처리할 일')).toHaveTextContent('일부 자료 기준');
-    expect(card('미답변 문의')).toHaveTextContent('11');
+    expect(card('웹 문의·CS 미답변')).toHaveTextContent('11');
     expect(card('오늘 예약')).toHaveTextContent('3');
     expect(card('오늘 예약')).not.toHaveTextContent('일부 자료 기준');
     const inbox = screen.getByRole('region', { name: adminAiOpsCopy.ko.inboxLabel });

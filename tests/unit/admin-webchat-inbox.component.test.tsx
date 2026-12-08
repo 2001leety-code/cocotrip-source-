@@ -36,7 +36,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', network);
   vi.spyOn(window, 'confirm').mockReturnValue(true);
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('owner webchat inbox', () => {
   it('does not fetch the body before opening and requires review before sending', async () => {
@@ -113,6 +113,22 @@ describe('owner webchat inbox', () => {
     expect(network).not.toHaveBeenCalled();
     expect(auth.user?.getIdToken).not.toHaveBeenCalled();
     expect(screen.getAllByRole('button').every(button => button.className.includes('min-h-[44px]'))).toBe(true);
+  });
+  it('keeps the open conversation and unsent draft when an automatic refresh fails', async () => {
+    vi.useFakeTimers();
+    const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    render(<AdminWebchatInbox language="ko" />);
+    await tick(1);
+    fireEvent.click(screen.getByRole('button', { name: copy.show }));
+    await tick(1);
+    fireEvent.change(screen.getByLabelText(copy.replyLabel), { target: { value: 'SYNTHETIC UNSENT REPLY' } });
+    network.mockRejectedValue(new Error('SYNTHETIC_OFFLINE'));
+    await tick(60_000);
+    expect(screen.getByText(copy.failed)).toBeTruthy();
+    expect(screen.getByText('SYNTHETIC CUSTOMER BODY')).toBeTruthy();
+    expect(screen.getByLabelText(copy.replyLabel)).toHaveValue('SYNTHETIC UNSENT REPLY');
+    expect(screen.getByRole('button', { name: copy.close })).toBeTruthy();
+    expect(window.confirm).not.toHaveBeenCalled();
   });
   it('does not show a failed or malformed fetch as zero conversations', async () => {
     network.mockResolvedValue(ok({ sessions: [] }));

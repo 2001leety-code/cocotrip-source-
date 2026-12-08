@@ -150,10 +150,14 @@ function InboxContent({
     query,
     order,
   });
-  const visiblePage = Math.min(
-    page,
-    Math.max(0, Math.ceil(filteredMessages.length / 5) - 1),
-  );
+  // An open inquiry keeps its page: newer messages from a refresh must not page its reply box away.
+  const selectedIndex = selected
+    ? filteredMessages.findIndex((item) => item.id === selected)
+    : -1;
+  const visiblePage =
+    selectedIndex >= 0
+      ? Math.floor(selectedIndex / 5)
+      : Math.min(page, Math.max(0, Math.ceil(filteredMessages.length / 5) - 1));
   const visibleMessages = filteredMessages.slice(
     visiblePage * 5,
     visiblePage * 5 + 5,
@@ -164,6 +168,12 @@ function InboxContent({
   const mounted = useRef(true);
   const selectedRef = useRef<string | null>(null);
   const lastStart = useRef(0);
+  const replyDirty = useRef(false);
+  const setReplyDirty = useCallback((dirty: boolean) => {
+    replyDirty.current = dirty;
+  }, []);
+  const discardOk = () =>
+    !replyDirty.current || window.confirm(copy.draftDiscardConfirm);
 
   const load = useCallback(async () => {
     if (previewMode || !account || overviewRequest.current) return;
@@ -184,16 +194,29 @@ function InboxContent({
       const payload = await response.json();
       if (!response.ok || !payload.ok || !isExternalInboxOverview(payload.data))
         throw new Error("INBOX_UNAVAILABLE");
-      if (mounted.current && !controller.signal.aborted)
-        setLoaded(payload.data);
-    } catch {
-      if (mounted.current) {
-        setFailed(true);
-        setLoaded(null);
-        setSelected(null);
-        setDetail(null);
-        detailRequest.current?.abort();
+      if (mounted.current && !controller.signal.aborted) {
+        const next: ExternalInboxOverview = payload.data;
+        setLoaded((prev) => {
+          if (!prev) return next;
+          // The server answers 200 + listStatus "unknown" + no messages when its list read fails: keep the old list.
+          if (next.listStatus === "unknown")
+            return {
+              ...next,
+              messages: prev.messages,
+              possiblyTruncated: prev.possiblyTruncated,
+            };
+          // An open inquiry that fell out of the new list (e.g. pushed past the 100-message window) stays, so its reply box does.
+          const open = selectedRef.current;
+          const kept =
+            open && !next.messages.some((item) => item.id === open)
+              ? prev.messages.find((item) => item.id === open)
+              : undefined;
+          return kept ? { ...next, messages: [...next.messages, kept] } : next;
+        });
       }
+    } catch {
+      // Keep the last list, the open inquiry and any typed reply; only report the failed refresh.
+      if (mounted.current) setFailed(true);
     } finally {
       window.clearTimeout(timeout);
       if (overviewRequest.current === controller)
@@ -239,6 +262,7 @@ function InboxContent({
     detailRequest.current?.abort();
     retentionRequest.current?.abort();
     selectedRef.current = message.id;
+    replyDirty.current = false;
     setSelected(message.id);
     setDetail(null);
     setDetailFailed(false);
@@ -309,6 +333,7 @@ function InboxContent({
     retentionRequest.current?.abort();
     retentionRequest.current = null;
     selectedRef.current = null;
+    replyDirty.current = false;
     setSelected(null);
     setDetail(null);
     setDetailFailed(false);
@@ -545,6 +570,7 @@ function InboxContent({
                     className={`${buttonClass} mt-1 w-full bg-bg-card`}
                     value={channelFilter}
                     onChange={(event) => {
+                      if (!discardOk()) return;
                       close();
                       setPage(0);
                       setChannelFilter(
@@ -564,6 +590,7 @@ function InboxContent({
                     className={`${buttonClass} mt-1 w-full bg-bg-card`}
                     value={order}
                     onChange={(event) => {
+                      if (!discardOk()) return;
                       close();
                       setPage(0);
                       setOrder(event.target.value as typeof order);
@@ -583,6 +610,7 @@ function InboxContent({
                   className={`${buttonClass} ph-no-capture mt-1 w-full bg-bg-card font-normal`}
                   value={query}
                   onChange={(event) => {
+                    if (!discardOk()) return;
                     close();
                     setPage(0);
                     setQuery(event.target.value);
@@ -597,6 +625,7 @@ function InboxContent({
                   type="button"
                   className={buttonClass}
                   onClick={() => {
+                    if (!discardOk()) return;
                     close();
                     setPage(0);
                     setQuery("");
@@ -647,8 +676,11 @@ function InboxContent({
                     aria-expanded={selected === message.id}
                     aria-controls={`${titleId}-${message.id}`}
                     onClick={() => {
-                      if (selected === message.id) close();
-                      else void show(message);
+                      if (!discardOk()) return;
+                      if (selected === message.id) {
+                        setPage(visiblePage);
+                        close();
+                      } else void show(message);
                     }}
                   >
                     {selected === message.id ? copy.close : copy.show}
@@ -696,6 +728,7 @@ function InboxContent({
                               sourceAtMs={detail.sourceAtMs}
                               account={account}
                               transport={companyEmailReplyTransport}
+                              onDirtyChange={setReplyDirty}
                             />
                           )}
                           {detail.channel === "whatsapp" &&
@@ -708,6 +741,7 @@ function InboxContent({
                               sourceAtMs={detail.sourceAtMs}
                               account={account}
                               transport={whatsappReplyTransport}
+                              onDirtyChange={setReplyDirty}
                             />
                           )}
                           {detail.retention && (
@@ -858,6 +892,7 @@ function InboxContent({
                   className={buttonClass}
                   disabled={visiblePage === 0}
                   onClick={() => {
+                    if (!discardOk()) return;
                     close();
                     setPage(visiblePage - 1);
                   }}
@@ -869,6 +904,7 @@ function InboxContent({
                   className={buttonClass}
                   disabled={(visiblePage + 1) * 5 >= filteredMessages.length}
                   onClick={() => {
+                    if (!discardOk()) return;
                     close();
                     setPage(visiblePage + 1);
                   }}
