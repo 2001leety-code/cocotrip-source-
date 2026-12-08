@@ -256,6 +256,60 @@ describe("manual company email reply", () => {
     expect(sendAction).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the typed text when the server rejects a draft save", async () => {
+    const existingKey = "44444444-4444-4444-8444-444444444444";
+    const workflow: CompanyEmailReplyWorkflow = {
+      request: {
+        messageId,
+        channel: "email",
+        expectedSourceAtMs: NOW - 1_000,
+        text: "Original draft.",
+        key: existingKey,
+      },
+      status: "draft",
+      revision: 1,
+      draftHash: "d".repeat(64),
+      approvalExpiresAtMs: 0,
+      draftExpiresAtMs: NOW + 7 * 86_400_000,
+      failedAttemptId: "",
+      providerAccepted: false,
+      deliveryVerified: false,
+    };
+    const load = vi.fn(async () => detail(workflow));
+    const action = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, code: "REPLY_UNAVAILABLE" })
+      .mockResolvedValueOnce({ ok: false, code: "DRAFT_CONFLICT" });
+    const copy = adminCompanyEmailReplyCopy.en;
+    render(
+      <AdminCompanyEmailReply
+        language="en"
+        messageId={messageId}
+        sourceAtMs={NOW - 1_000}
+        account={null}
+        transport={{ load, action }}
+      />,
+    );
+    const editor = await screen.findByLabelText(copy.draft);
+    fireEvent.change(editor, { target: { value: "Long edited reply." } });
+    fireEvent.click(screen.getByRole("button", { name: copy.saveDraft }));
+    await screen.findByText(copy.uncertain);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText(copy.draft)).toHaveValue("Long edited reply.");
+    fireEvent.click(screen.getByRole("button", { name: copy.saveDraft }));
+    await screen.findByText(copy.conflict);
+    expect(screen.getByLabelText(copy.draft)).toHaveValue("Long edited reply.");
+    expect(action).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        request: expect.objectContaining({
+          text: "Long edited reply.",
+          key: expect.not.stringMatching(existingKey),
+        }),
+      }),
+      expect.any(AbortSignal),
+    );
+  });
+
   it.each(["ko", "en", "ja", "zh"] as const)(
     "keeps %s unavailable state distinct from a connected Gmail claim",
     async (language) => {

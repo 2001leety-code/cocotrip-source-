@@ -36,6 +36,8 @@ interface Props<C extends ManualReplyChannel = "email"> {
   account: Account;
   channel?: C;
   transport?: CompanyEmailReplyTransport<C>;
+  /** Reports whether the box holds text that is not the saved draft, so the inbox can ask before discarding it. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 const buttonClass =
@@ -114,6 +116,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
   account,
   transport,
   channel = "email" as C,
+  onDirtyChange,
 }: Props<C>) {
   const copy = channel === "whatsapp"
     ? adminWhatsAppReplyCopy[language] || adminWhatsAppReplyCopy.ko
@@ -132,7 +135,8 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
   const mounted = useRef(true);
   const keyRef = useRef("");
 
-  const get = useCallback(async () => {
+  // keepText: reload server state after a rejected action but leave the typed text on screen.
+  const get = useCallback(async (keepText?: string) => {
     loadRequest.current?.abort();
     const controller = new AbortController();
     loadRequest.current = controller;
@@ -166,14 +170,21 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
         throw new Error("REPLY_UNAVAILABLE");
       if (mounted.current && loadRequest.current === controller) {
         setData(result);
-        setDraft(result.workflow?.request.text || "");
-        keyRef.current = result.workflow?.request.key || uuid();
+        const saved = result.workflow;
+        if (keepText === undefined) {
+          setDraft(saved?.request.text || "");
+          keyRef.current = saved?.request.key || uuid();
+        } else if (saved && keepText === saved.request.text)
+          keyRef.current = saved.request.key;
+        else if (!keyRef.current || keyRef.current === saved?.request.key)
+          keyRef.current = uuid();
         setConfirmed(false);
         setUncertainLock(false);
       }
     } catch {
       if (mounted.current && loadRequest.current === controller) {
-        setData(null);
+        // A failed reload after a rejected action keeps the last state so the typed text stays visible.
+        if (keepText === undefined) setData(null);
         setProblem("failed");
       }
     } finally {
@@ -281,7 +292,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
             : "failed";
       if (mounted.current && actionRequest.current === controller) {
         setConfirmed(false);
-        await get();
+        await get(result.ok ? undefined : draft);
         if (nextProblem && mounted.current && actionRequest.current === controller) {
           setProblem(nextProblem);
           if (action === "send" && nextProblem === "uncertain") setUncertainLock(true);
@@ -365,6 +376,11 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
 
   const workflow = data?.workflow || null;
   const editingDiffers = Boolean(workflow && draft !== workflow.request.text);
+  const dirty = draft.trim() !== "" && draft !== (workflow?.request.text || "");
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
   const retrying = workflow?.status === "failed_pre_send";
   const blockedReason = channel === "whatsapp"
     ? whatsappReplyBlockedReason(language, data?.reason || null)

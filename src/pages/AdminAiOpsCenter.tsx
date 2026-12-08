@@ -378,10 +378,12 @@ function SummaryCard({
   tone,
   icon: Icon,
   partial = false,
+  note,
 }: {
   label: string;
   value: number;
   detail: string;
+  note?: string;
   tone: 'rose' | 'violet' | 'sky' | 'amber';
   icon: typeof AlertCircle;
   partial?: boolean;
@@ -405,6 +407,7 @@ function SummaryCard({
         <p className="mt-2 text-2xl font-black text-white">{value}<span className="ml-0.5 text-sm font-semibold text-slate-300">{copy.countUnit}</span></p>
       )}
       <p className={`mt-1 text-[11px] leading-5 ${partial ? 'text-amber-100' : 'text-slate-400'}`}>{partial ? copy.partialData : detail}</p>
+      {note && <p className="mt-1 text-[11px] leading-5 text-slate-400">{note}</p>}
     </div>
   );
 }
@@ -948,6 +951,7 @@ export default function AdminAiOpsCenter({ previewData, previewFailure, previewE
                 value={data.summary.openInquiries + data.summary.openCs}
                 partial={inquiriesPartial}
                 detail={copy.inquiryCounts(data.summary.openInquiries, data.summary.openCs)}
+                note={copy.inboxElsewhereHint}
                 tone="sky"
                 icon={Inbox}
               />

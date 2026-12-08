@@ -62,10 +62,8 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
       if (!response.ok || payload.ok !== true || !isWebchatOverview(payload.data)) throw new Error('CHAT_UNAVAILABLE');
       if (mounted.current && !controller.signal.aborted) setLoaded(payload.data);
     } catch {
-      if (mounted.current && overviewRequest.current === controller) {
-        setFailed(true); setLoaded(null); setDetail(null); setSelected(null); setReview(false);
-        detailRequest.current?.abort();
-      }
+      // Same rule as the company inbox: keep the list, the open conversation and the unsent draft; only report the failure.
+      if (mounted.current && overviewRequest.current === controller) setFailed(true);
     } finally {
       window.clearTimeout(timer);
       if (overviewRequest.current === controller) overviewRequest.current = null;
