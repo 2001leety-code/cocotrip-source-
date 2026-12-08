@@ -1310,6 +1310,7 @@
     "wizardDepartureSameAsArrival": "입국 공항과 동일",
     "wizardDepartureDifferentNote": "입국과 다른 공항입니다 — 일정에 반영됩니다",
     "wizardNextGenerate": "다음: 내용 확인",
+    "wizardStepFood": "미식 취향",
     "wizardReviewTitle": "여행 정보 확인",
     "wizardNoMealHint": "도착이 18시 이후이고 출국이 11시 전인 2일 일정이라 식사 장소가 일정에 들어가지 않을 수 있어요(첫날은 호텔 휴식, 출국일 조식은 호텔·공항에서).",
     "wizardDestination": "목적지",

@@ -1310,6 +1310,7 @@
     "wizardDepartureSameAsArrival": "到着空港と同じ",
     "wizardDepartureDifferentNote": "到着空港と異なります — 計画に反映されます",
     "wizardNextGenerate": "次へ: 内容確認",
+    "wizardStepFood": "グルメの好み",
     "wizardReviewTitle": "旅行内容の確認",
     "wizardNoMealHint": "18時以降の到着・11時前の出国の2日間の日程のため、食事の場所が日程に入らない場合があります（初日はホテルでお休み、出国日の朝食はホテルまたは空港で）。",
     "wizardDestination": "目的地",
