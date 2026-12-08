@@ -2,13 +2,16 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Language } from "@/i18n";
 import {
   adminCompanyEmailReplyCopy,
+  adminWhatsAppDraftCopy,
   adminWhatsAppReplyCopy,
   whatsappReplyBlockedReason,
   isCompanyEmailReplyActionResult,
   isCompanyEmailReplyDetail,
+  isWhatsAppDraftSuggestion,
   type CompanyEmailReplyActionInput,
   type CompanyEmailReplyDetail,
   type ManualReplyChannel,
+  type WhatsAppDraftSuggestion,
 } from "@/lib/adminCompanyEmailReply";
 
 type Account = { getIdToken: () => Promise<string> } | null;
@@ -22,6 +25,8 @@ export interface CompanyEmailReplyTransport<C extends ManualReplyChannel = "emai
     input: CompanyEmailReplyActionInput<C>,
     signal: AbortSignal,
   ) => Promise<{ ok: boolean; code: string }>;
+  /** WhatsApp only: AI draft text for the text box. Never saves or sends. */
+  suggest?: (messageId: string, signal: AbortSignal) => Promise<WhatsAppDraftSuggestion>;
 }
 
 interface Props<C extends ManualReplyChannel = "email"> {
@@ -296,6 +301,68 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
     }
   }
 
+  // WhatsApp AI draft: fills the text box only. Saving, the confirmation tick and sending stay the existing human steps.
+  const draftCopy = adminWhatsAppDraftCopy[language] || adminWhatsAppDraftCopy.ko;
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiFailed, setAiFailed] = useState(false);
+  const [aiWarnings, setAiWarnings] = useState<WhatsAppDraftSuggestion["warnings"]>([]);
+  const suggestRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => suggestRequest.current?.abort(), []);
+
+  // Same key rule as typing: a changed text gets a fresh request key, the saved text keeps its own key.
+  function changeDraft(nextDraft: string) {
+    const saved = data?.workflow;
+    if (saved) {
+      if (nextDraft === saved.request.text) keyRef.current = saved.request.key;
+      else if (keyRef.current === saved.request.key) keyRef.current = uuid();
+    }
+    setDraft(nextDraft);
+    setConfirmed(false);
+  }
+
+  async function suggestDraft() {
+    if (channel !== "whatsapp" || !data?.canCompose || busy || aiBusy) return;
+    suggestRequest.current?.abort();
+    const controller = new AbortController();
+    suggestRequest.current = controller;
+    setAiBusy(true);
+    setAiFailed(false);
+    setAiWarnings([]);
+    const timeout = window.setTimeout(() => controller.abort(), 30_000);
+    try {
+      const result = transport?.suggest
+        ? await abortable(transport.suggest(messageId, controller.signal), controller.signal)
+        : await (async () => {
+            if (!account) throw new Error("AUTH_REQUIRED");
+            const bearer = await token(account, controller.signal);
+            const response = await fetch("/api/admin-whatsapp-draft-suggest", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${bearer}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({ messageId }),
+              signal: controller.signal,
+              cache: "no-store",
+            });
+            const payload = await response.json();
+            if (!response.ok || !payload?.ok) throw new Error("DRAFT_UNAVAILABLE");
+            return payload.data;
+          })();
+      if (!isWhatsAppDraftSuggestion(result)) throw new Error("DRAFT_UNAVAILABLE");
+      if (mounted.current && suggestRequest.current === controller) {
+        changeDraft(result.text);
+        setAiWarnings(result.warnings);
+      }
+    } catch {
+      if (mounted.current && suggestRequest.current === controller) setAiFailed(true);
+    } finally {
+      window.clearTimeout(timeout);
+      if (suggestRequest.current === controller) suggestRequest.current = null;
+      if (mounted.current) setAiBusy(false);
+    }
+  }
+
   const workflow = data?.workflow || null;
   const editingDiffers = Boolean(workflow && draft !== workflow.request.text);
   const retrying = workflow?.status === "failed_pre_send";
@@ -372,17 +439,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
                   maxLength={4000}
                   placeholder={copy.placeholder}
                   disabled={busy || !data.canCompose}
-                  onChange={(event) => {
-                    const nextDraft = event.target.value;
-                    if (workflow) {
-                      if (nextDraft === workflow.request.text)
-                        keyRef.current = workflow.request.key;
-                      else if (keyRef.current === workflow.request.key)
-                        keyRef.current = uuid();
-                    }
-                    setDraft(nextDraft);
-                    setConfirmed(false);
-                  }}
+                  onChange={(event) => changeDraft(event.target.value)}
                 />
               </label>
               <p className="mt-2 text-xs leading-5 text-slate-300">{copy.draftHint}</p>
@@ -393,15 +450,41 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
                 {workflow ? copy.savedDraft : copy.noDraft}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
+                {channel === "whatsapp" && data.canCompose && (
+                  <button
+                    type="button"
+                    className={buttonClass}
+                    disabled={busy || aiBusy}
+                    onClick={() => void suggestDraft()}
+                  >
+                    {aiBusy ? draftCopy.busy : draftCopy.button}
+                  </button>
+                )}
                 <button
                   type="button"
                   className={buttonClass}
-                  disabled={busy || !data.canCompose || !draft.trim() || draft.length > 4000}
+                  disabled={busy || aiBusy || !data.canCompose || !draft.trim() || draft.length > 4000}
                   onClick={() => void submit("draft")}
                 >
                   {copy.saveDraft}
                 </button>
               </div>
+              {channel === "whatsapp" && data.canCompose && (
+                <p className="mt-2 text-xs leading-5 text-slate-300">{draftCopy.hint}</p>
+              )}
+              {aiFailed && (
+                <p role="alert" className="mt-2 text-sm leading-6 text-amber-100">{draftCopy.failed}</p>
+              )}
+              {aiWarnings.length > 0 && (
+                <div role="status" className="mt-2 rounded-lg border border-amber-300/30 p-2 text-xs leading-5 text-amber-100">
+                  <p className="font-semibold">{draftCopy.warningsTitle}</p>
+                  <ul className="mt-1 list-disc pl-4">
+                    {aiWarnings.map((code) => (
+                      <li key={code}>{draftCopy[code]}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {workflow && !editingDiffers && data.canSend && (
                 <div className="mt-4 border-t border-white/10 pt-3">
                   <label className="flex min-h-[44px] items-center gap-2 text-xs leading-5">

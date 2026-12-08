@@ -396,3 +396,69 @@ export function whatsappReplyBlockedReason(language: Language, reason: string | 
   if (["REAPPROVAL_REQUIRED", "SOURCE_CHANGED"].includes(reason || "")) return copy.conflict;
   return copy.unavailable;
 }
+
+// WhatsApp AI draft (2026-12-08). The server never saves or sends; warnings are shown, not enforced.
+export type WhatsAppDraftWarning = "PRICE_NOT_IN_FACTS" | "ABSOLUTE_SAFETY" | "DIETARY_ASSURANCE" | "TRUNCATED";
+const DRAFT_WARNINGS: WhatsAppDraftWarning[] = ["PRICE_NOT_IN_FACTS", "ABSOLUTE_SAFETY", "DIETARY_ASSURANCE", "TRUNCATED"];
+
+export interface WhatsAppDraftSuggestion {
+  text: string;
+  warnings: WhatsAppDraftWarning[];
+}
+
+export function isWhatsAppDraftSuggestion(value: unknown): value is WhatsAppDraftSuggestion {
+  return (
+    object(value) &&
+    text(value.text, 4000) &&
+    value.text.trim().length > 0 &&
+    Array.isArray(value.warnings) &&
+    value.warnings.every((warning) => DRAFT_WARNINGS.includes(warning as WhatsAppDraftWarning))
+  );
+}
+
+export const adminWhatsAppDraftCopy = {
+  ko: {
+    button: "AI 초안",
+    busy: "AI 초안 만드는 중",
+    hint: "AI 초안은 글상자만 채웁니다. 내용을 고친 뒤 직접 저장하고 확인 체크를 해야 발송됩니다.",
+    failed: "AI 초안을 만들지 못했습니다. 직접 작성하거나 잠시 뒤 다시 눌러 주세요.",
+    warningsTitle: "보내기 전에 확인하세요",
+    PRICE_NOT_IN_FACTS: "가격표에 없는 금액이 있습니다. 금액을 확인하거나 지우세요.",
+    ABSOLUTE_SAFETY: "'100% 안전' 같은 단정 표현이 있습니다.",
+    DIETARY_ASSURANCE: "할랄·비건·알레르기 같은 식이 관련 말이 있습니다. 음식 안전을 약속하지 마세요.",
+    TRUNCATED: "초안이 4,000자를 넘어 잘렸습니다.",
+  },
+  en: {
+    button: "AI draft",
+    busy: "Writing AI draft",
+    hint: "The AI draft only fills the text box. Edit it, save it yourself and tick the confirmation before anything is sent.",
+    failed: "Could not write an AI draft. Write the reply yourself or try again shortly.",
+    warningsTitle: "Check before sending",
+    PRICE_NOT_IN_FACTS: "An amount is not in the price list. Check or remove it.",
+    ABSOLUTE_SAFETY: "Contains an absolute promise such as \"100% safe\".",
+    DIETARY_ASSURANCE: "Mentions halal, vegan, allergies or other dietary needs. Do not promise food safety.",
+    TRUNCATED: "The draft was cut at 4,000 characters.",
+  },
+  ja: {
+    button: "AI下書き",
+    busy: "AI下書きを作成中",
+    hint: "AI下書きは入力欄に入るだけです。内容を直してから自分で保存し、確認にチェックしないと送信されません。",
+    failed: "AI下書きを作成できませんでした。直接入力するか、少し待ってから再度押してください。",
+    warningsTitle: "送信前に確認してください",
+    PRICE_NOT_IN_FACTS: "料金表にない金額があります。確認するか削除してください。",
+    ABSOLUTE_SAFETY: "「100%安全」などの断定表現があります。",
+    DIETARY_ASSURANCE: "ハラール・ヴィーガン・アレルギーなど食事に関する語があります。食の安全を約束しないでください。",
+    TRUNCATED: "下書きが4,000文字を超えたため切り詰めました。",
+  },
+  zh: {
+    button: "AI草稿",
+    busy: "正在生成AI草稿",
+    hint: "AI草稿只会填入输入框。请修改后自行保存，并勾选确认后才会发送。",
+    failed: "无法生成AI草稿。请自行填写，或稍后再试。",
+    warningsTitle: "发送前请确认",
+    PRICE_NOT_IN_FACTS: "有不在价格表中的金额。请核对或删除。",
+    ABSOLUTE_SAFETY: "含有“100%安全”等绝对化表述。",
+    DIETARY_ASSURANCE: "提到清真、纯素、过敏等饮食相关内容。请勿承诺饮食安全。",
+    TRUNCATED: "草稿超过4,000字，已截断。",
+  },
+} satisfies Record<Language, Record<"button" | "busy" | "hint" | "failed" | "warningsTitle" | WhatsAppDraftWarning, string>>;
