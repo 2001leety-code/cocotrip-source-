@@ -292,6 +292,8 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
             : "failed";
       if (mounted.current && actionRequest.current === controller) {
         setConfirmed(false);
+        // This key is already bound to other text on the server; only a fresh key can save this text.
+        if (result.code === "REQUEST_KEY_CONFLICT") keyRef.current = uuid();
         await get(result.ok ? undefined : draft);
         if (nextProblem && mounted.current && actionRequest.current === controller) {
           setProblem(nextProblem);
@@ -398,7 +400,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
           type="button"
           className={buttonClass}
           disabled={loading || busy}
-          onClick={() => void get()}
+          onClick={() => void get(dirty ? draft : undefined)}
         >
           {copy.refresh}
         </button>

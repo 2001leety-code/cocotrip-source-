@@ -194,8 +194,26 @@ function InboxContent({
       const payload = await response.json();
       if (!response.ok || !payload.ok || !isExternalInboxOverview(payload.data))
         throw new Error("INBOX_UNAVAILABLE");
-      if (mounted.current && !controller.signal.aborted)
-        setLoaded(payload.data);
+      if (mounted.current && !controller.signal.aborted) {
+        const next: ExternalInboxOverview = payload.data;
+        setLoaded((prev) => {
+          if (!prev) return next;
+          // The server answers 200 + listStatus "unknown" + no messages when its list read fails: keep the old list.
+          if (next.listStatus === "unknown")
+            return {
+              ...next,
+              messages: prev.messages,
+              possiblyTruncated: prev.possiblyTruncated,
+            };
+          // An open inquiry that fell out of the new list (e.g. pushed past the 100-message window) stays, so its reply box does.
+          const open = selectedRef.current;
+          const kept =
+            open && !next.messages.some((item) => item.id === open)
+              ? prev.messages.find((item) => item.id === open)
+              : undefined;
+          return kept ? { ...next, messages: [...next.messages, kept] } : next;
+        });
+      }
     } catch {
       // Keep the last list, the open inquiry and any typed reply; only report the failed refresh.
       if (mounted.current) setFailed(true);

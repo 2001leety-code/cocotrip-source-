@@ -751,6 +751,44 @@ describe("open reply survives inbox refreshes and asks before discarding", () =>
     );
   });
 
+  it.each([
+    ["the server reports an unreadable list (200 + unknown)", { messages: [], listStatus: "unknown" as const }],
+    ["the open inquiry falls out of the refreshed list", { messages: [messageTwo] }],
+  ])("keeps the open inquiry and typed reply when %s", async (_label, refreshed) => {
+    vi.useFakeTimers();
+    network.mockImplementation(async (url: string) =>
+      url.includes("?id=")
+        ? ok({ ...message, text: "SYNTHETIC BODY" })
+        : ok(fixture),
+    );
+    render(
+      <AdminExternalInbox
+        language="ko"
+        companyEmailReplyTransport={replyTransport({
+          [message.id]: message.sourceAtMs,
+        })}
+      />,
+    );
+    await tick(1);
+    fireEvent.click(screen.getAllByRole("button", { name: copy.show })[0]);
+    await tick(1);
+    await tick(1);
+    await tick(1);
+    fireEvent.change(screen.getByLabelText(replyCopy.draft), {
+      target: { value: "SYNTHETIC UNSAVED REPLY" },
+    });
+    network.mockImplementation(async (url: string) =>
+      url.includes("?id=")
+        ? ok({ ...message, text: "SYNTHETIC BODY" })
+        : ok({ ...fixture, ...refreshed }),
+    );
+    await tick(60_000);
+    expect(screen.getByText("SYNTHETIC BODY")).toBeTruthy();
+    expect(screen.getByLabelText(replyCopy.draft)).toHaveValue(
+      "SYNTHETIC UNSAVED REPLY",
+    );
+  });
+
   it("asks before search, filters, paging or another inquiry discard a typed reply", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const messages = many(7, "b", NOW);
