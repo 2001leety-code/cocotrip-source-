@@ -56,11 +56,12 @@ const cellsPerRow = (article: number) =>
 describe('privacy policy page', () => {
   // 23 retention rows: the 2026-11-22 decisions added free AI itinerary applications, unpaid cart orders and two rows
   // for records on the 'Company' servers (errors and change requests; request limits and auto-reply checks);
-  // 2026-12-04 added recovery copies of AI itineraries the 'Company' deleted.
-  it.each(LANGS)('%s: retention table 23 × 2, overseas transfer table 10 × 6', (lang) => {
+  // 2026-12-04 added recovery copies of AI itineraries the 'Company' deleted; 2026-12-08 added two WhatsApp support rows
+  // (messages and replies; status and not-accepted-number records) and the WhatsApp LLC overseas transfer row.
+  it.each(LANGS)('%s: retention table 25 × 2, overseas transfer table 11 × 6', (lang) => {
     show(lang);
-    expect(cellsPerRow(3)).toEqual(Array(23).fill(2));
-    expect(cellsPerRow(6)).toEqual(Array(10).fill(6));
+    expect(cellsPerRow(3)).toEqual(Array(25).fill(2));
+    expect(cellsPerRow(6)).toEqual(Array(11).fill(6));
     expect(document.querySelectorAll('#article-6 thead th[scope="col"]')).toHaveLength(6);
     // A table wider than the screen scrolls inside its own box; the box takes keyboard focus and is named by its article.
     const box = document.querySelector('#article-6 [role="region"]')!;
@@ -79,9 +80,9 @@ describe('privacy policy page', () => {
   it('on a phone every table row becomes a card labelled by the column names', () => {
     show('ko', true);
     expect(document.querySelector('table')).toBeNull();
-    expect(document.querySelectorAll('#article-3 dl')).toHaveLength(23);
+    expect(document.querySelectorAll('#article-3 dl')).toHaveLength(25);
     const cards = document.querySelectorAll('#article-6 dl');
-    expect(cards).toHaveLength(10);
+    expect(cards).toHaveLength(11);
     expect([...cards[0].querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
       '이전받는 자(연락처)', '이전되는 나라', '이전 시기·방법', '이전 항목', '이용 목적', '보유·이용 기간',
     ]);

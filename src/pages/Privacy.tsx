@@ -78,8 +78,20 @@ const DATE: Record<PolicyLang, string> = {
 //    QR = 예약 번호·카드 번호 = 주문 번호의 해시로 바꾸는 켜기 준비 코드 둘 다에 맞게 썼다.
 //    링크가 길어 카드를 '회사' 서버에서 미리 만드는 길(REST)로 바꾸면 손님이 누르기 전에 구글로 간다 →
 //    제6조 시기·방법, 제7조 구글 지갑 줄, 제6조 거부 안내가 틀려지므로 처리방침부터 고친다.
-// 🔴 운영에 설정이 없어 꺼져 있다(2026-11-20, 설정 이름만 확인): 알림을 디스코드로도 보내는 길(api/_shared/notify.js, DISCORD_WEBHOOK_URL)과
-//    WhatsApp 받은편지함(api/whatsapp-inbox-webhook.js). 켜기 전에 제3·5·6조에 4개 언어로 먼저 넣는다.
+// 🔴 운영에 설정이 없어 꺼져 있다(2026-11-20, 설정 이름만 확인): 알림을 디스코드로도 보내는 길(api/_shared/notify.js, DISCORD_WEBHOOK_URL).
+//    켜기 전에 제5·6조에 4개 언어로 먼저 넣는다.
+// 🔴 WhatsApp 상담 받은편지함(api/whatsapp-inbox-webhook.js) = 제1·3·5·6·12조에 4개 언어로 넣었다(2026-12-08, 2026-12-16 판).
+//    사실의 근거(코드): 시작·끝 낱말 = whatsapp-support-sessions.js supportCommand(정확히 'COCOTRIP SUPPORT START' /
+//    'COCOTRIP SUPPORT STOP' 또는 'STOP'), 시작 글 자체·같은 초의 글은 저장 안 함. 글이 아닌 메시지 = whatsapp-inbox.js 가
+//    kind 만 남기고 text '' (파일·사진 설명·위치는 저장 안 함). 상담 글·보낸 답장 = external-inbox-retention.js
+//    INBOX_CLOSED_RETENTION_DAYS(닫은 뒤 30일, 증거 보관 'protected' 는 안 지움), 안 보낸 초안 = external-inbox-reply-workflow.js
+//    EXTERNAL_INBOX_DRAFT_RETENTION_MS(7일). 상담 진행·제외 기록(whatsapp_inbox_sessions)은 자동 삭제 코드가 없다
+//    (docs/WHATSAPP-PRIVATE-CHAT-GUARD-2026-09-08.md "저장과 보호의 한계") — 글도 "자동으로 지우는 기간이 없다"고 쓴다.
+//    🔴 상담 시간 24시간 = 운영자 결정 2026-12-08. 코드(SESSION_DURATION_MS)는 아직 2시간이고 봇 본체 PR 이 24시간으로 바꾼다 —
+//    그 PR 이 운영에 나가기 전에는 이 글이 실제(2시간)보다 길게 적힌 상태다. 시간을 바꾸면 제1조 상담 안내 줄과 changeSummary 부터 고친다.
+//    Meta(WhatsApp)는 '회사' 대신 글을 주고받는 일만 하므로 텔레그램과 같이 위탁(제5조)·국외 이전(제6조)으로 썼다(구글 지갑처럼
+//    자기 서비스에 쓴다고 밝힌 근거를 보지 못함). AI 에 넘기는 항목 = 글 원문과 같은 상담의 앞선 글(전화번호를 넘기면 제6조부터 고친다).
+//    운영자 알림(텔레그램·디스코드 복사)에는 글·전화번호를 넣지 않는다 — 넣으면 제6조 텔레그램 줄부터 고친다.
 // 🔴 제5·6조 "문의·메일 분류와 답장 초안 작성" = Brain(로컬)이 AI 에 보내는 칸 기준. 운영자 확정 2026-12-07.
 //    문의 분석·답장 초안 = 문의 글 전체 · 메일 분류·메일 답장 초안 = 보낸 사람(이름·이메일 주소)·제목·내용 앞부분 ·
 //    CS 초안 = 고객 이름(없으면 이메일)·문의 내용·메모 · 여러 언어 틀 = 문의 원문. 자동 발송 길은 없다(답장은 사람이 단추로 보냄).
@@ -87,7 +99,7 @@ const DATE: Record<PolicyLang, string> = {
 const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; articles: PolicyArticle[] }> = {
   en: {
     pageTitle: 'Privacy Policy',
-    changeSummary: "Article 3: trip preparation details in bookings of paid AI itineraries are kept for 180 days after payment (if the booking records a trip date, until that or 1 month after the trip ends, whichever is later). Recovery copies of AI itineraries deleted by the 'Company' are kept for 30 days after deletion. Article 4: daily database backups for failure recovery are kept for 7 days. Files you uploaded remain restorable for 7 days after they are deleted. Articles 5 and 6: AI (Claude first, Gemini when Claude is unavailable) is also used to sort inquiries and emails and to draft replies; the sender's name and email address and the content of the inquiry or email are passed to it.",
+    changeSummary: "Article 3: trip preparation details in bookings of paid AI itineraries are kept for 180 days after payment (if the booking records a trip date, until that or 1 month after the trip ends, whichever is later). Recovery copies of AI itineraries deleted by the 'Company' are kept for 30 days after deletion. Article 4: daily database backups for failure recovery are kept for 7 days. Files you uploaded remain restorable for 7 days after they are deleted. Articles 5 and 6: AI (Claude first, Gemini when Claude is unavailable) is also used to sort inquiries and emails and to draft replies; the sender's name and email address and the content of the inquiry or email are passed to it. Articles 1, 3, 5 and 6: If you agree on the WhatsApp support page and send the start message, the messages you send in the next 24 hours are kept until 30 days after the support chat is closed. These messages pass through WhatsApp (a Meta company, USA) servers, AI may be used to draft replies, and replies are sent only after the operator has checked them.",
     articles: [
       {
         title: 'Article 1 (Collected Personal Information)',
@@ -100,6 +112,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           "When paying: Payment amount, PayPal transaction ID, payer's name and email address (payment details such as card numbers are entered directly with PayPal; the 'Company' does not receive them)",
           'When applying for a free AI itinerary (for those who had already booked their flights and hotel): Email address, flight and hotel booking numbers, travel dates, receipt files',
           "When writing reviews or community posts, chatting or sending inquiries: Review text and photos, community posts (title, text, photos, display name, the author's account email address), AI chat and website chat conversations, inquiry details (including quote requests)",
+          'When using WhatsApp support: Your WhatsApp phone number, the messages you send, and when they were sent and received. For messages that are not text, such as photos, files and locations, only the type is kept; the file, photo caption or location itself is not stored',
           'Automatically Collected: Service use record, access log, device and browser information, cookie, access IP information',
         ],
         footer: 'Please also note:',
@@ -107,6 +120,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           "Sensitive information: Dietary requirements (such as allergies, halal and vegetarian) can reveal health or beliefs, so the 'Company' treats them as sensitive information and processes them only with your separate consent.",
           "Children under 14: Children under 14 cannot sign up or book by themselves. For a booking that includes a child, the parent or guardian enters the child's information and gives consent.",
           "Partner portal: In the booking portal used by staff of partner companies (advertising agencies), the 'Company' collects the staff member's sign-in email address, the booking details (date, time, departure, destination, stops, airport, notes), the name of the influencer who travels with them, and the schedule text the staff member pastes in.",
+          "WhatsApp support: If you agree on the support page (/whatsapp-support) and then send the start message 'COCOTRIP SUPPORT START' exactly as written, the 'Company' keeps only the messages you send in the 24 hours after it. The start message itself, messages sent without it, and messages sent after the 24 hours or after the support chat has ended are not stored. Sending 'STOP' or 'COCOTRIP SUPPORT STOP' exactly as written ends the support chat; to talk again, send the start message again. Replies are sent only after the 'Company' operator has read and checked them; no reply is sent automatically. AI may be used to draft replies (Articles 5 and 6). When a new support message arrives, the operator is notified, but the notification does not include the message or your phone number.",
         ],
       },
       {
@@ -140,6 +154,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['Records of labeling and advertising', '6 months (Article 6 of the Enforcement Decree of the E-Commerce Act)'],
             ['Tax books and supporting documents', '5 years (Article 85-3 of the Framework Act on National Taxes)'],
             ["Inquiries received in the email inbox of the 'Company'", '30 days after the inquiry is closed (inquiries kept as evidence in a dispute: the same period as records of consumer complaints or dispute handling)'],
+            ["WhatsApp support messages (messages you sent and replies the 'Company' sent)", '30 days after the support chat is closed (chats kept as evidence in a dispute: the same period as records of consumer complaints or dispute handling). Reply drafts that were not sent: 7 days after they were made'],
+            ["WhatsApp support status records (phone number, whether a support chat is open or ended, start and end times) and records of numbers whose support messages the 'Company' has chosen not to accept (they contain no message text)", 'There is no automatic deletion period. They are kept because they are needed to refuse messages sent without the start message and to keep an ended support chat from reopening; they are deleted if you ask for deletion (Article 8). Records of numbers whose messages are not accepted remain until that setting is removed'],
             ['Quote requests sent through the website form', '30 days after the request is closed'],
             ['Website chat conversations (including AI chat)', '1 month after the last message'],
             ['Reviews and community posts (text and photos)', 'Until you delete your account'],
@@ -165,13 +181,14 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: 'Article 5 (Entrustment of Personal Information Processing)',
         body: "To provide its services smoothly, the 'Company' entrusts the processing of personal information as follows. If the entrusted work or the entrusted companies change, the 'Company' will announce it through this Privacy Policy.",
         list: [
-          'Google LLC: Member sign-in, storage of booking and itinerary information and review photos, booking emails, booking records and usage trend statistics (Google Sheets), AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, sorting inquiries and emails and drafting replies (Gemini, when Claude is unavailable), visit analytics (with consent)',
-          'Anthropic PBC: AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, sorting inquiries and emails and drafting replies (Claude, used first)',
+          'Google LLC: Member sign-in, storage of booking and itinerary information and review photos, booking emails, booking records and usage trend statistics (Google Sheets), AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, drafting replies to WhatsApp support messages, sorting inquiries and emails and drafting replies (Gemini, when Claude is unavailable), visit analytics (with consent)',
+          'Anthropic PBC: AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, drafting replies to WhatsApp support messages, sorting inquiries and emails and drafting replies (Claude, used first)',
           'Vercel Inc.: Operation of the website and servers',
           'PayPal Pte. Ltd.: Payment processing and refunds',
           'Inngest Inc.: Finishing work after AI itinerary planning',
           'Functional Software, Inc. (Sentry): Checking service errors',
           "Telegram Messenger Inc.: Sending booking, dispatch, payment, inquiry and community post review notifications to the 'Company' operator, relaying website chat consultations, and sending dispatch requests to rental car companies and drivers",
+          'WhatsApp LLC (a Meta company): Receiving WhatsApp support messages and sending replies (WhatsApp Business Platform)',
           'PostHog Inc.: Visit analytics (with consent)',
         ],
         footer: 'Route search and maps: Naver Cloud, TMAP and ODsay receive only the addresses and coordinates needed to find routes, not names or contact details. Naver maps are loaded by your browser directly from Naver, so Naver then receives your access IP, browser information and the address of the page you are viewing. Google Wallet: when you press the Google Wallet button in the booking confirmation email, your browser sends the pass details to Google. Google also uses them for its own services, so this is not entrustment; see Articles 6 and 7.',
@@ -183,19 +200,20 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           head: ['Recipient (contact)', 'Country', 'When and how', 'Items', 'Purpose', 'Retention and use period'],
           rows: [
             ['Google LLC (googlekrsupport@google.com)', 'USA', 'Sent over the network when you use the service', 'All personal information in Article 1', 'Sign-in, data storage, emails, booking records and usage trend statistics (Google Sheets), visit analytics (with consent)', 'The periods in Article 3 (database backups and deleted uploaded files remain up to 7 days longer under Article 4)'],
-            ['Anthropic PBC (privacy@anthropic.com)', 'USA', 'Sent over the network when AI features are used', 'Name, trip details (dates, cities, number of travelers, accommodation address, flight times, dietary requirements, requests), AI chat conversations, inquiry text and community posts to be translated, partner portal schedule text, inquiries and emails to be sorted or answered with a draft reply (sender name and email address, subject and content, including customer support requests and their notes)', 'AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, sorting inquiries and emails and drafting replies (Claude, used first). Customer information is not used to train AI.', "After processing, as set in the recipient's own policy"],
-            ['Google LLC — Gemini (googlekrsupport@google.com)', 'USA', 'Sent over the network when Claude is unavailable', 'The same items as Claude', 'AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, sorting inquiries and emails and drafting replies (paid connection). Customer information is not used to train AI.', "After processing, as set in the recipient's own policy"],
+            ['Anthropic PBC (privacy@anthropic.com)', 'USA', 'Sent over the network when AI features are used', 'Name, trip details (dates, cities, number of travelers, accommodation address, flight times, dietary requirements, requests), AI chat conversations, inquiry text and community posts to be translated, partner portal schedule text, inquiries and emails to be sorted or answered with a draft reply (sender name and email address, subject and content, including customer support requests and their notes), WhatsApp support messages to be answered with a draft reply (the message you sent and earlier messages in the same support chat)','AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, drafting replies to WhatsApp support messages, sorting inquiries and emails and drafting replies (Claude, used first). Customer information is not used to train AI.', "After processing, as set in the recipient's own policy"],
+            ['Google LLC — Gemini (googlekrsupport@google.com)', 'USA', 'Sent over the network when Claude is unavailable', 'The same items as Claude', 'AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, drafting replies to WhatsApp support messages, sorting inquiries and emails and drafting replies (paid connection). Customer information is not used to train AI.', "After processing, as set in the recipient's own policy"],
             ['Google LLC — Google Wallet (googlekrsupport@google.com)', 'USA (Google states only that it processes data on servers in many countries)', "Sent from your browser over the network when you press 'Add to Google Wallet' in the booking confirmation email (the 'Company' servers do not send it to Google Wallet)", 'Name, booking number, product name, number of travelers, travel date, and the QR code and pass ID made from the booking number or the PayPal order number', 'Saving and showing the mobile booking pass in your Google Wallet. Under the Google Wallet API terms of service, Google may also use the information it receives to provide and improve its services.', "As set in the recipient's own policy"],
             ['Vercel Inc. (privacy@vercel.com)', 'USA (servers in Washington, D.C.)', 'Sent over the network when you use the service', 'Personal information exchanged while using the service, access records (IP address, etc.)', 'Operation of the website and servers', "After processing, as set in the recipient's own policy"],
             ['PayPal Pte. Ltd. (agent in Korea: PayPal Korea Services LLC, 27F & 30F Trade Tower, 511 Yeongdong-daero, Gangnam-gu, Seoul, +82-2-737-5775, skrprivacy@paypal.com)', 'Singapore', 'Sent over the network when you pay or get a refund', 'Payment amount, order details (product, dates, number of travelers), refund details', 'Payment processing and refunds', "The periods in Article 3 (records PayPal keeps under its own legal duties follow PayPal's policy)"],
             ['Inngest Inc. (600 California St, Suite 1200, San Francisco, CA 94109, USA · hello@inngest.com)', 'USA', 'Sent over the network after an AI itinerary is created', 'Name, email address, member ID, trip details (dates, cities, number of travelers, accommodation address, arrival and departure airports, flight times, dietary requirements, travel preferences, requests), the AI itinerary, PayPal order number, coupon code', 'Finishing work after AI itinerary planning', "After processing, as set in the recipient's own policy"],
             ['Functional Software, Inc. (Sentry) (compliance@sentry.io)', 'Stored in Germany (Frankfurt); the company is in the USA', 'Sent over the network when an error occurs', 'Error details, address of the page where the error occurred, device and browser information, access IP information, member ID and account email address in some error reports', 'Checking service errors', "As set in the recipient's own policy"],
             ['Telegram Messenger Inc. (EU representative EDPO request form: edpo.com/telegram-gdpr-data-request)', 'Not stated in its privacy policy', 'Sent over the network when a notification or chat message is sent', 'Name, email address, phone number, WhatsApp ID, booking number and details (product, date, number of travelers, vehicle), pickup and drop-off places, flight number, terminal and number of bags, notes and requests, payment amount, coupon and PayPal transaction ID, quote inquiries (original and translation), website chat conversations, partner portal bookings (booker email address, date and route), title and author email address of community posts held for review', "Sending booking, dispatch, payment, inquiry and community post review notifications to the 'Company' operator, relaying website chat consultations, and sending dispatch requests to rental car companies and drivers", 'The periods in Article 3'],
+            ['WhatsApp LLC (a Meta company) (privacy contact: whatsapp.com/legal/privacy-policy)', 'USA', "Sent over the network through WhatsApp (Meta) servers when you send a WhatsApp support message and when the 'Company' sends a reply", 'WhatsApp phone number, support messages and replies, time sent', 'Receiving WhatsApp support messages and sending replies (WhatsApp Business Platform)', "After processing, as set in the recipient's own policy"],
             ['PostHog Inc. (privacy@posthog.com)', 'USA', 'Sent over the network when you visit, after you consent in the cookie notice', 'Pages visited, device and browser information, cookie ID, access IP information', 'Visit analytics', "As set in the recipient's own policy"],
           ],
         },
         contacts: [
-          { label: 'How to refuse and its effect', value: "You can refuse the overseas transfer by emailing the Protection Officer in Article 11. However, the companies above are essential for sign-in, booking, payment and itinerary planning, so if you refuse, you cannot use those services. Google Wallet data is not transferred unless you press the button in the email, and not pressing it does not limit your use of the service. You can refuse visit analytics (Google Analytics, PostHog) at any time in 'Cookie & analytics settings', and refusing does not limit your use of the service." },
+          { label: 'How to refuse and its effect', value: "You can refuse the overseas transfer by emailing the Protection Officer in Article 11. However, the companies above are essential for sign-in, booking, payment and itinerary planning, so if you refuse, you cannot use those services. Google Wallet data is not transferred unless you press the button in the email, and not pressing it does not limit your use of the service. WhatsApp support data is not transferred unless you send the start message, and you can also contact us by email. You can refuse visit analytics (Google Analytics, PostHog) at any time in 'Cookie & analytics settings', and refusing does not limit your use of the service." },
         ],
         footer: "Messengers: The 'Company' contacts you through the messenger you choose. Your conversations stay on that messenger company's servers, and that company's privacy policy applies.",
         footerList: [
@@ -275,7 +293,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: 'Article 12 (Changes to This Privacy Policy)',
         body: `This Privacy Policy applies from ${DATE.en}. If it changes, the change will be announced on this page from 7 days before it takes effect, and the previous version will remain available on this page.`,
         list: [
-          `${DATE.en}: Article 3 — added the retention periods for trip preparation details in bookings of paid AI itineraries and for recovery copies of AI itineraries deleted by the 'Company'; Article 4 — added how long database backups and deleted files are kept; Article 6 — the Google LLC row now refers to these periods. Articles 5 and 6 — added the use of AI to sort inquiries and emails and to draft replies, and the items passed for it.`,
+          `${DATE.en}: Article 3 — added the retention periods for trip preparation details in bookings of paid AI itineraries and for recovery copies of AI itineraries deleted by the 'Company'; Article 4 — added how long database backups and deleted files are kept; Article 6 — the Google LLC row now refers to these periods. Articles 5 and 6 — added the use of AI to sort inquiries and emails and to draft replies, and the items passed for it. Articles 1, 3, 5 and 6 — added WhatsApp support (messages received in the 24 hours after the start message): the items collected, the retention periods, the company that carries the messages (USA) and the use of AI to draft replies.`,
           `${formatPolicyDate('2026-11-30', 'en')}: Added the articles on destruction, entrustment, overseas transfer, provision to third parties, data subject rights, safety measures, cookies and changes to this policy, and completed the collected items, purposes and retention periods. The Protection Officer article moved from Article 4 to Article 11.`,
           "Previous version: Open 'View the previous Privacy Policy' at the bottom of this page.",
         ],
@@ -284,7 +302,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ko: {
     pageTitle: '개인정보처리방침',
-    changeSummary: "제3조: 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보는 결제한 날부터 180일 동안 보관합니다(예약에 여행 날짜가 적혀 있으면 여행이 끝난 날부터 1개월과 견주어 늦은 날까지). '회사'가 지운 AI 여행 일정의 복구용 사본은 지운 날부터 30일 동안 보관합니다. 제4조: 장애 복구용 데이터베이스 백업은 매일 만들어 7일 동안 보관합니다. 손님이 올린 파일은 지운 뒤에도 7일 동안 되살릴 수 있는 상태로 남습니다. 제5조·제6조: 문의·메일을 분류하고 답장 초안을 쓰는 데에도 AI(Claude 먼저, 쓸 수 없을 때 Gemini)를 쓰며, 이때 보낸 사람 이름·이메일 주소와 문의·메일 내용을 넘깁니다.",
+    changeSummary: "제3조: 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보는 결제한 날부터 180일 동안 보관합니다(예약에 여행 날짜가 적혀 있으면 여행이 끝난 날부터 1개월과 견주어 늦은 날까지). '회사'가 지운 AI 여행 일정의 복구용 사본은 지운 날부터 30일 동안 보관합니다. 제4조: 장애 복구용 데이터베이스 백업은 매일 만들어 7일 동안 보관합니다. 손님이 올린 파일은 지운 뒤에도 7일 동안 되살릴 수 있는 상태로 남습니다. 제5조·제6조: 문의·메일을 분류하고 답장 초안을 쓰는 데에도 AI(Claude 먼저, 쓸 수 없을 때 Gemini)를 쓰며, 이때 보낸 사람 이름·이메일 주소와 문의·메일 내용을 넘깁니다. 제1조·제3조·제5조·제6조: WhatsApp 상담 안내 화면에서 동의하고 상담 시작 글을 보내면, 그 뒤 24시간 동안 보낸 글을 받아 두고 상담 처리를 마친 뒤 30일 동안 보관합니다. 이 글은 WhatsApp(Meta 계열, 미국) 서버를 거쳐 오가며, 답장 초안을 쓰는 데 AI를 쓸 수 있고, 답장은 운영자가 확인한 뒤에만 보냅니다.",
     articles: [
       {
         title: '제1조 (수집하는 개인정보 항목)',
@@ -297,6 +315,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           "결제 시: 결제 금액, PayPal 거래 번호, 결제자 이름·이메일(카드 번호 등 결제 수단 정보는 PayPal이 직접 받으며 '회사'는 받지 않습니다)",
           '무료 AI 일정 신청 시(항공·호텔을 이미 예약한 분): 이메일, 항공·호텔 예약 번호, 여행 날짜, 영수증 파일',
           '후기·커뮤니티 글·상담·문의 이용 시: 후기 내용과 사진, 커뮤니티 글(제목·내용·사진·표시 이름, 작성자 계정 이메일), AI 상담과 사이트 채팅 대화 내용, 문의 내용(견적 문의 포함)',
+          'WhatsApp 상담 이용 시: WhatsApp 전화번호, 손님이 보낸 글, 보낸 시각과 받은 시각. 사진·파일·위치처럼 글이 아닌 메시지는 그 종류만 남기고, 파일·사진 설명·위치 같은 내용은 저장하지 않습니다',
           '자동 수집: 서비스 이용기록, 접속 로그, 기기·브라우저 정보, 쿠키, 접속 IP 정보',
         ],
         footer: '따로 알려 드리는 점:',
@@ -304,6 +323,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           '민감정보: 식이 조건(알레르기·할랄·채식 등)은 건강이나 신념을 알 수 있는 민감정보로 보고, 따로 동의를 받아 처리합니다.',
           '만 14세 미만 아동: 만 14세 미만은 직접 가입하거나 예약할 수 없습니다. 아이와 함께 가는 예약은 보호자가 아이의 정보를 넣고 동의합니다.',
           '협력사 포털: 협력사(광고사) 직원이 쓰는 예약 포털에서는 직원의 로그인 이메일, 예약 내용(날짜·시간·출발지·도착지·경유지·공항·메모), 함께 이동하는 인플루언서의 이름, 직원이 붙여 넣은 일정 글을 받습니다.',
+          "WhatsApp 상담: 상담 안내 화면(/whatsapp-support)에서 동의한 뒤 상담 시작 글 'COCOTRIP SUPPORT START'를 그대로 보내면, 그때부터 24시간 동안 보낸 글만 받아 둡니다. 시작 글 자체, 시작 글 없이 보낸 글, 24시간이 지난 뒤나 상담이 끝난 뒤에 보낸 글은 저장하지 않습니다. 'STOP' 또는 'COCOTRIP SUPPORT STOP'을 그대로 보내면 상담이 끝나며, 다시 상담하려면 시작 글을 다시 보내 주십시오. 답장은 '회사' 운영자가 읽고 직접 확인한 뒤에만 보내며, 자동으로 보내는 답장은 없습니다. 답장 초안을 쓸 때 AI를 쓸 수 있습니다(제5조·제6조). 새 상담 글이 오면 운영자에게 알리지만, 그 알림에는 글과 전화번호를 넣지 않습니다.",
         ],
       },
       {
@@ -337,6 +357,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['표시·광고에 관한 기록', '6개월 (전자상거래법 시행령 제6조)'],
             ['세금 관련 장부와 증빙 서류', '5년 (국세기본법 제85조의3)'],
             ['회사 메일 받은편지함(문의함)으로 받은 문의', '처리를 마친 뒤 30일 (분쟁 증거로 남긴 문의는 소비자 불만 또는 분쟁 처리 기록과 같은 기간)'],
+            ["WhatsApp 상담 글(손님이 보낸 글과 '회사'가 보낸 답장)", '상담 처리를 마친 뒤 30일 (분쟁 증거로 남긴 상담은 소비자 불만 또는 분쟁 처리 기록과 같은 기간). 보내지 않은 답장 초안은 만든 날부터 7일'],
+            ['WhatsApp 상담 진행 기록(전화번호, 상담 중·끝남 상태, 시작·끝 시각)과 상담 글을 받지 않기로 한 번호의 기록(글 내용은 들어 있지 않음)', '자동으로 지우는 기간이 없습니다. 시작 글 없이 온 글을 받지 않고 끝난 상담이 다시 열리지 않게 하는 데 필요해 남겨 두며, 삭제를 요구하시면(제8조) 지웁니다. 받지 않기로 한 번호의 기록은 그 설정을 풀 때까지 남습니다'],
             ['사이트 견적 문의 양식으로 보낸 문의', '처리를 마친 뒤 30일'],
             ['사이트 채팅 대화(AI 상담 포함)', '마지막 대화 후 1개월'],
             ['후기·커뮤니티 글(내용과 사진)', '회원 탈퇴할 때까지'],
@@ -362,13 +384,14 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '제5조 (개인정보 처리업무의 위탁)',
         body: "'회사'는 원활한 서비스 제공을 위해 아래와 같이 개인정보 처리업무를 위탁하고 있습니다. 위탁 업무의 내용이나 수탁자가 바뀌면 이 개인정보처리방침을 통해 알리겠습니다.",
         list: [
-          'Google LLC: 회원 로그인, 예약·일정 정보와 후기 사진 저장, 예약 안내 메일 발송, 예약 관리 장부와 이용 동향 통계(구글 시트), AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, 문의·메일 분류와 답장 초안 작성(Claude를 쓸 수 없을 때 Gemini), 방문 통계(동의한 경우)',
-          'Anthropic PBC: AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, 문의·메일 분류와 답장 초안 작성(Claude, 먼저 사용)',
+          'Google LLC: 회원 로그인, 예약·일정 정보와 후기 사진 저장, 예약 안내 메일 발송, 예약 관리 장부와 이용 동향 통계(구글 시트), AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, WhatsApp 상담 답장 초안 작성, 문의·메일 분류와 답장 초안 작성(Claude를 쓸 수 없을 때 Gemini), 방문 통계(동의한 경우)',
+          'Anthropic PBC: AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, WhatsApp 상담 답장 초안 작성, 문의·메일 분류와 답장 초안 작성(Claude, 먼저 사용)',
           'Vercel Inc.: 웹사이트와 서버 운영',
           'PayPal Pte. Ltd.: 결제 처리 및 환불',
           'Inngest Inc.: AI 여행 일정 작성 후 마무리 작업 처리',
           'Functional Software, Inc.(Sentry): 서비스 오류 확인',
           "Telegram Messenger Inc.: '회사' 운영자에게 예약·배차·결제·문의·커뮤니티 글 검토 알림 전달, 사이트 채팅 상담 중계, 렌터카 회사·기사에게 배차 요청 전달",
+          'WhatsApp LLC(Meta 계열): WhatsApp 상담 글 받기와 답장 보내기(WhatsApp Business 플랫폼)',
           'PostHog Inc.: 방문 통계(동의한 경우)',
         ],
         footer: '길찾기·지도: 네이버 클라우드·TMAP·ODsay에는 길을 찾는 데 필요한 주소·좌표만 보내고, 이름·연락처는 보내지 않습니다. 네이버 지도는 손님의 브라우저가 네이버에서 직접 불러오므로, 그때 네이버는 접속 IP·브라우저 정보·보고 있는 화면 주소를 받습니다. 구글 지갑: 예약 확인 메일의 구글 지갑 버튼을 누르면 손님의 브라우저가 카드 정보를 구글에 보냅니다. 구글은 이 정보를 자기 서비스에도 쓰므로 위탁이 아니며, 제6조·제7조에 따릅니다.',
@@ -380,19 +403,20 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           head: ['이전받는 자(연락처)', '이전되는 나라', '이전 시기·방법', '이전 항목', '이용 목적', '보유·이용 기간'],
           rows: [
             ['Google LLC (googlekrsupport@google.com)', '미국', '서비스를 이용할 때 네트워크로 전송', '제1조의 개인정보 전부', '로그인, 정보 저장, 메일 발송, 예약 관리 장부와 이용 동향 통계(구글 시트), 방문 통계(동의한 경우)', '제3조의 기간(데이터베이스 백업과 손님이 올린 파일 중 지운 것은 제4조에 따라 최대 7일 더 남음)'],
-            ['Anthropic PBC (privacy@anthropic.com)', '미국', 'AI 기능을 쓸 때 네트워크로 전송', '이름, 여행 정보(날짜·도시·인원·숙소 주소·항공편 시각·식이 조건·요청사항), AI 상담 대화, 번역할 문의 내용과 커뮤니티 글, 협력사 포털 일정 글, 분류하거나 답장 초안을 쓰는 문의·메일(보낸 사람 이름·이메일 주소, 제목, 내용. 고객 지원 문의와 그 메모 포함)', 'AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, 문의·메일 분류와 답장 초안 작성(Claude, 먼저 사용). 손님 정보를 AI 학습에 쓰지 않습니다.', '처리 후 업체 방침에 따른 기간'],
-            ['Google LLC — Gemini (googlekrsupport@google.com)', '미국', 'Claude를 쓸 수 없을 때 네트워크로 전송', 'Claude와 같은 항목', 'AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, 문의·메일 분류와 답장 초안 작성(유료 연결). 손님 정보를 AI 학습에 쓰지 않습니다.', '처리 후 업체 방침에 따른 기간'],
+            ['Anthropic PBC (privacy@anthropic.com)', '미국', 'AI 기능을 쓸 때 네트워크로 전송', '이름, 여행 정보(날짜·도시·인원·숙소 주소·항공편 시각·식이 조건·요청사항), AI 상담 대화, 번역할 문의 내용과 커뮤니티 글, 협력사 포털 일정 글, 분류하거나 답장 초안을 쓰는 문의·메일(보낸 사람 이름·이메일 주소, 제목, 내용. 고객 지원 문의와 그 메모 포함), 답장 초안을 쓰는 WhatsApp 상담 글(손님이 보낸 글과 같은 상담의 앞선 글)','AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, WhatsApp 상담 답장 초안 작성, 문의·메일 분류와 답장 초안 작성(Claude, 먼저 사용). 손님 정보를 AI 학습에 쓰지 않습니다.', '처리 후 업체 방침에 따른 기간'],
+            ['Google LLC — Gemini (googlekrsupport@google.com)', '미국', 'Claude를 쓸 수 없을 때 네트워크로 전송', 'Claude와 같은 항목', 'AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, WhatsApp 상담 답장 초안 작성, 문의·메일 분류와 답장 초안 작성(유료 연결). 손님 정보를 AI 학습에 쓰지 않습니다.', '처리 후 업체 방침에 따른 기간'],
             ['Google LLC — 구글 지갑 (googlekrsupport@google.com)', '미국 (구글은 세계 여러 나라의 서버에서 처리한다고만 밝힘)', "손님이 예약 확인 메일의 'Add to Google Wallet' 버튼을 누를 때 손님의 브라우저에서 네트워크로 전송('회사' 서버가 구글 지갑으로 따로 보내지는 않음)", '이름, 예약 번호, 상품명, 인원, 여행 날짜, 예약 번호나 PayPal 주문 번호로 만든 QR 코드와 카드 식별 번호', '모바일 예약 확인 카드를 손님의 구글 지갑에 저장하고 보여 줌. 구글은 Google Wallet API 이용약관에 따라 받은 정보를 자기 서비스 제공·개선에도 쓸 수 있습니다.', '업체 방침에 따른 기간'],
             ['Vercel Inc. (privacy@vercel.com)', '미국 (서버: 워싱턴 D.C.)', '서비스를 이용할 때 네트워크로 전송', '서비스 이용 중 주고받는 개인정보, 접속 기록(IP 주소 등)', '웹사이트와 서버 운영', '처리 후 업체 방침에 따른 기간'],
             ['PayPal Pte. Ltd. (국내대리인: PayPal Korea Services LLC, 서울 강남구 영동대로 511 트레이드타워 27·30층, 02-737-5775, skrprivacy@paypal.com)', '싱가포르', '결제·환불할 때 네트워크로 전송', '결제 금액, 주문 내용(상품·날짜·인원), 환불 내용', '결제 처리 및 환불', '제3조의 기간(PayPal이 법에 따라 따로 보관하는 기록은 PayPal 방침에 따름)'],
             ['Inngest Inc. (600 California St, Suite 1200, San Francisco, CA 94109, USA · hello@inngest.com)', '미국', 'AI 여행 일정을 만든 뒤 네트워크로 전송', '이름, 이메일, 회원 번호, 여행 정보(날짜·도시·인원·숙소 주소·도착·출발 공항·항공편 시각·식이 조건·여행 취향·요청사항), AI가 만든 여행 일정, PayPal 주문 번호, 쿠폰 코드', 'AI 여행 일정 작성 후 마무리 작업', '처리 후 업체 방침에 따른 기간'],
             ['Functional Software, Inc.(Sentry) (compliance@sentry.io)', '독일(프랑크푸르트)에 저장 · 회사는 미국', '오류가 날 때 네트워크로 전송', '오류 내용, 오류가 난 화면 주소, 기기·브라우저 정보, 접속 IP 정보, 일부 오류 기록의 회원 번호·계정 이메일', '서비스 오류 확인', '업체 방침에 따른 기간'],
             ['Telegram Messenger Inc. (EU 대리인 EDPO 문의 양식: edpo.com/telegram-gdpr-data-request)', '처리방침에 나라를 밝히지 않음', '알림·채팅이 생길 때 네트워크로 전송', '성명, 이메일, 전화번호, WhatsApp 아이디, 예약 번호와 내용(상품·날짜·인원·차종), 픽업·하차 장소, 항공편명·터미널·짐 개수, 메모·요청사항, 결제 금액·쿠폰·PayPal 거래 번호, 견적 문의 내용(원문과 번역), 사이트 채팅 대화, 협력사 포털 예약(예약자 이메일·날짜·경로), 검토가 필요한 커뮤니티 글의 제목·작성자 이메일', "'회사' 운영자에게 예약·배차·결제·문의·커뮤니티 글 검토 알림 전달, 사이트 채팅 상담 중계, 렌터카 회사·기사에게 배차 요청 전달", '제3조의 기간'],
+            ['WhatsApp LLC (Meta 계열) (개인정보 문의: whatsapp.com/legal/privacy-policy)', '미국', "손님이 WhatsApp 상담 글을 보낼 때와 '회사'가 답장을 보낼 때 WhatsApp(Meta) 서버를 거쳐 네트워크로 전송", 'WhatsApp 전화번호, 상담 글과 답장 내용, 보낸 시각', 'WhatsApp 상담 글 받기와 답장 보내기(WhatsApp Business 플랫폼)', '처리 후 업체 방침에 따른 기간'],
             ['PostHog Inc. (privacy@posthog.com)', '미국', '쿠키 안내에서 동의하신 뒤 방문할 때 네트워크로 전송', '방문한 화면, 기기·브라우저 정보, 쿠키 아이디, 접속 IP 정보', '방문 통계', '업체 방침에 따른 기간'],
           ],
         },
         contacts: [
-          { label: '이전 거부 방법 및 효과', value: "제11조의 보호책임자에게 이메일로 국외 이전을 거부할 수 있습니다. 다만 위 업체들은 로그인·예약·결제·일정 작성에 꼭 필요하여, 거부하시면 해당 서비스를 이용하실 수 없습니다. 구글 지갑은 메일의 버튼을 누르지 않으면 이전되지 않고, 누르지 않아도 서비스 이용에 제한이 없습니다. 방문 통계(Google Analytics·PostHog)는 '쿠키·분석 설정'에서 언제든 거부할 수 있으며, 거부해도 서비스 이용에 제한이 없습니다." },
+          { label: '이전 거부 방법 및 효과', value: "제11조의 보호책임자에게 이메일로 국외 이전을 거부할 수 있습니다. 다만 위 업체들은 로그인·예약·결제·일정 작성에 꼭 필요하여, 거부하시면 해당 서비스를 이용하실 수 없습니다. 구글 지갑은 메일의 버튼을 누르지 않으면 이전되지 않고, 누르지 않아도 서비스 이용에 제한이 없습니다. WhatsApp 상담은 상담 시작 글을 보내지 않으면 이전되지 않으며, 이메일로도 문의하실 수 있습니다.방문 통계(Google Analytics·PostHog)는 '쿠키·분석 설정'에서 언제든 거부할 수 있으며, 거부해도 서비스 이용에 제한이 없습니다." },
         ],
         footer: "연락용 메신저: '회사'는 손님이 고른 메신저로 연락드립니다. 대화는 그 메신저 회사의 서버에 남고, 그 회사의 개인정보처리방침이 적용됩니다.",
         footerList: [
@@ -472,7 +496,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '제12조 (개인정보처리방침의 변경)',
         body: `이 개인정보처리방침은 ${DATE.ko}부터 적용됩니다. 내용이 바뀌면 시행 7일 전부터 이 화면에 미리 알리고, 이전 판도 이 화면에서 볼 수 있게 두겠습니다.`,
         list: [
-          `${DATE.ko}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보와 '회사'가 지운 AI 여행 일정의 복구용 사본의 보관 기간을, 제4조에 데이터베이스 백업과 지운 파일의 보관 기간을 더했습니다. 제6조 표의 Google LLC 줄에도 같은 내용을 적었습니다. 제5조와 제6조에 문의·메일 분류와 답장 초안 작성에 AI를 쓰는 것과 그때 넘기는 항목을 더했습니다.`,
+          `${DATE.ko}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보와 '회사'가 지운 AI 여행 일정의 복구용 사본의 보관 기간을, 제4조에 데이터베이스 백업과 지운 파일의 보관 기간을 더했습니다. 제6조 표의 Google LLC 줄에도 같은 내용을 적었습니다. 제5조와 제6조에 문의·메일 분류와 답장 초안 작성에 AI를 쓰는 것과 그때 넘기는 항목을 더했습니다. 제1조·제3조·제5조·제6조에 WhatsApp 상담(상담 시작 글을 보낸 뒤 24시간 동안 받는 글)의 수집 항목과 보관 기간, 글을 주고받는 업체(미국), 답장 초안에 AI를 쓰는 것을 더했습니다.`,
           `${formatPolicyDate('2026-11-30', 'ko')}: 개인정보 파기, 처리 위탁, 국외 이전, 제3자 제공, 정보주체의 권리, 안전성 확보 조치, 쿠키, 처리방침 변경 조항을 새로 넣고, 수집 항목·처리 목적·보관 기간을 보완했습니다. 보호책임자 조항은 제4조에서 제11조로 옮겼습니다.`,
           "이전 판: 이 화면 아래의 '이전 개인정보처리방침 보기'를 열면 볼 수 있습니다.",
         ],
@@ -481,7 +505,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ja: {
     pageTitle: 'プライバシーポリシー',
-    changeSummary: '第3条：お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報は、決済日から180日間保管します（予約に旅行日が記録されている場合は、旅行終了日から1か月と比べて遅い日まで）。当社が削除したAI旅行プランの復元用のコピーは、削除した日から30日間保管します。第4条：障害復旧用のデータベースのバックアップは毎日作成し、7日間保管します。お客様がアップロードしたファイルは、削除後も7日間は復元できる状態で残ります。第5条・第6条：お問い合わせ・メールの分類と返信の下書き作成にもAI（Claudeを優先、使えない場合はGemini）を使い、その際、送信者の氏名・メールアドレスとお問い合わせ・メールの内容を渡します。',
+    changeSummary: '第3条：お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報は、決済日から180日間保管します（予約に旅行日が記録されている場合は、旅行終了日から1か月と比べて遅い日まで）。当社が削除したAI旅行プランの復元用のコピーは、削除した日から30日間保管します。第4条：障害復旧用のデータベースのバックアップは毎日作成し、7日間保管します。お客様がアップロードしたファイルは、削除後も7日間は復元できる状態で残ります。第5条・第6条：お問い合わせ・メールの分類と返信の下書き作成にもAI（Claudeを優先、使えない場合はGemini）を使い、その際、送信者の氏名・メールアドレスとお問い合わせ・メールの内容を渡します。第1条・第3条・第5条・第6条：WhatsApp相談の案内ページで同意して開始メッセージを送ると、その後24時間に送られたメッセージを受け付け、相談の対応完了から30日間保管します。これらのメッセージはWhatsApp（Metaグループ、米国）のサーバーを経由してやり取りされ、返信の下書き作成にAIを使うことがあり、返信は運営者が確認した後にのみ送ります。',
     articles: [
       {
         title: '第1条（収集する個人情報）',
@@ -494,6 +518,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           '決済時：決済金額、PayPal取引番号、支払者の氏名・メールアドレス（カード番号などの決済手段の情報はPayPalが直接受け取り、当社は受け取りません）',
           '無料AI旅行プランのお申し込み時（航空券・ホテルをすでに予約済みの方）：メールアドレス、航空券・ホテルの予約番号、旅行の日程、領収書のファイル',
           'レビュー・コミュニティ投稿・相談・お問い合わせのご利用時：レビューの内容と写真、コミュニティ投稿（タイトル・本文・写真・表示名、投稿者のアカウントのメールアドレス）、AIチャットとサイトのチャットの会話内容、お問い合わせ内容（見積もりのお問い合わせを含む）',
+          'WhatsApp相談のご利用時：WhatsAppの電話番号、お客様が送ったメッセージ、送信・受信の時刻。写真・ファイル・位置情報などテキスト以外のメッセージは種類のみを残し、ファイル・写真の説明文・位置情報などの内容は保存しません',
           '自動収集：サービス利用記録、アクセスログ、端末・ブラウザ情報、Cookie、接続IPアドレス',
         ],
         footer: 'あわせてお知らせする点：',
@@ -501,6 +526,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'センシティブ情報：食事制限（アレルギー・ハラール・ベジタリアンなど）は健康や信条がわかるセンシティブ情報として扱い、別途同意をいただいたうえで処理します。',
           '満14歳未満のお子様：満14歳未満の方は、ご自身で会員登録やご予約をすることはできません。お子様が同行するご予約は、保護者の方がお子様の情報を入力し、同意してください。',
           '協力会社ポータル：協力会社（広告代理店）のスタッフが使う予約ポータルでは、スタッフのログイン用メールアドレス、予約内容（日付・時間・出発地・目的地・経由地・空港・メモ）、同行するインフルエンサーの氏名、スタッフが貼り付けた日程文を収集します。',
+          'WhatsApp相談：相談案内ページ（/whatsapp-support）で同意したうえで、相談開始メッセージ「COCOTRIP SUPPORT START」をそのまま送ると、その時から24時間の間に送られたメッセージのみを保存します。開始メッセージそのもの、開始メッセージなしで送られたメッセージ、24時間が過ぎた後または相談が終わった後に送られたメッセージは保存しません。「STOP」または「COCOTRIP SUPPORT STOP」をそのまま送ると相談が終わります。再び相談するには、開始メッセージをもう一度送ってください。返信は当社の運営者が読んで直接確認した後にのみ送り、自動で送る返信はありません。返信の下書き作成にAIを使うことがあります（第5条・第6条）。新しい相談メッセージが届くと運営者に通知しますが、その通知にはメッセージと電話番号を含めません。',
         ],
       },
       {
@@ -534,6 +560,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['表示・広告に関する記録', '6か月（電子商取引法施行令第6条）'],
             ['税務上の帳簿と証憑書類', '5年（国税基本法第85条の3）'],
             ['当社のメール受信箱（お問い合わせ箱）で受け付けたお問い合わせ', '対応完了から30日（紛争の証拠として残したお問い合わせは、消費者の苦情または紛争処理に関する記録と同じ期間）'],
+            ['WhatsApp相談のメッセージ（お客様が送ったメッセージと当社が送った返信）', '相談の対応完了から30日（紛争の証拠として残した相談は、消費者の苦情または紛争処理に関する記録と同じ期間）。送らなかった返信の下書きは、作成した日から7日'],
+            ['WhatsApp相談の進行記録（電話番号、相談中・終了の状態、開始・終了の時刻）と、相談メッセージを受け付けないことにした番号の記録（メッセージの内容は含みません）', '自動で削除する期間はありません。開始メッセージなしで届いたメッセージを受け付けず、終わった相談が再び開かないようにするために必要なため残しておき、削除を請求された場合（第8条）は削除します。受け付けないことにした番号の記録は、その設定を解除するまで残ります'],
             ['サイトの見積もりフォームから送られたお問い合わせ', '対応完了から30日'],
             ['サイトのチャットの会話（AIチャットを含む）', '最後の会話から1か月'],
             ['レビュー・コミュニティ投稿（本文と写真）', '退会するまで'],
@@ -559,13 +587,14 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第5条（個人情報の処理業務の委託）',
         body: '当社は、円滑なサービス提供のため、以下のとおり個人情報の処理業務を委託しています。委託業務の内容または受託者が変わった場合は、本プライバシーポリシーでお知らせします。',
         list: [
-          'Google LLC：会員ログイン、予約・旅行プラン情報とレビュー写真の保存、予約案内メールの送信、予約管理台帳と利用動向の統計（Googleスプレッドシート）、AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、お問い合わせ・メールの分類と返信の下書き作成（Claudeが使えない場合のGemini）、訪問統計（同意した場合）',
-          'Anthropic PBC：AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、お問い合わせ・メールの分類と返信の下書き作成（Claude、優先して使用）',
+          'Google LLC：会員ログイン、予約・旅行プラン情報とレビュー写真の保存、予約案内メールの送信、予約管理台帳と利用動向の統計（Googleスプレッドシート）、AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、WhatsApp相談の返信の下書き作成、お問い合わせ・メールの分類と返信の下書き作成（Claudeが使えない場合のGemini）、訪問統計（同意した場合）',
+          'Anthropic PBC：AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、WhatsApp相談の返信の下書き作成、お問い合わせ・メールの分類と返信の下書き作成（Claude、優先して使用）',
           'Vercel Inc.：ウェブサイトとサーバーの運用',
           'PayPal Pte. Ltd.：決済処理および返金',
           'Inngest Inc.：AIによる旅行プラン作成後の仕上げ処理',
           'Functional Software, Inc.（Sentry）：サービスエラーの確認',
           'Telegram Messenger Inc.：当社の運営者への予約・配車・決済・お問い合わせ・コミュニティ投稿の確認の通知、サイトのチャット相談の中継、レンタカー会社・ドライバーへの配車依頼の送信',
+          'WhatsApp LLC（Metaグループ）：WhatsApp相談メッセージの受信と返信の送信（WhatsApp Business Platform）',
           'PostHog Inc.：訪問統計（同意した場合）',
         ],
         footer: 'ルート検索・地図：Naver Cloud・TMAP・ODsayには、ルート検索に必要な住所・座標のみを送り、氏名・連絡先は送りません。Naverの地図はお客様のブラウザがNaverから直接読み込むため、その際Naverは接続IPアドレス・ブラウザ情報・閲覧中のページのアドレスを受け取ります。Googleウォレット：予約確認メールのGoogleウォレットのボタンを押すと、お客様のブラウザがカードの情報をGoogleに送ります。Googleはこの情報を自社のサービスにも使うため委託ではなく、第6条・第7条に従います。',
@@ -577,19 +606,20 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           head: ['移転先（連絡先）', '移転先の国', '移転の時期・方法', '移転する項目', '利用目的', '保有・利用期間'],
           rows: [
             ['Google LLC（googlekrsupport@google.com）', '米国', 'サービス利用時にネットワークで送信', '第1条の個人情報すべて', 'ログイン、情報の保存、メール送信、予約管理台帳と利用動向の統計（Googleスプレッドシート）、訪問統計（同意した場合）', '第3条の期間（データベースのバックアップと、お客様がアップロードしたファイルのうち削除したものは、第4条により最大7日間長く残る）'],
-            ['Anthropic PBC（privacy@anthropic.com）', '米国', 'AI機能の利用時にネットワークで送信', '氏名、旅行情報（日程・都市・人数・宿泊先の住所・フライト時刻・食事制限・リクエスト）、AIチャットの会話内容、翻訳するお問い合わせ内容とコミュニティ投稿、協力会社ポータルの日程文、分類または返信の下書き作成の対象となるお問い合わせ・メール（送信者の氏名・メールアドレス、件名、内容。カスタマーサポートへのお問い合わせとそのメモを含む）', 'AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、お問い合わせ・メールの分類と返信の下書き作成（Claude、優先して使用）。お客様の情報をAIの学習に使いません。', '処理後、移転先の方針で定める期間'],
-            ['Google LLC — Gemini（googlekrsupport@google.com）', '米国', 'Claudeが使えない場合にネットワークで送信', 'Claudeと同じ項目', 'AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、お問い合わせ・メールの分類と返信の下書き作成（有料接続）。お客様の情報をAIの学習に使いません。', '処理後、移転先の方針で定める期間'],
+            ['Anthropic PBC（privacy@anthropic.com）', '米国', 'AI機能の利用時にネットワークで送信', '氏名、旅行情報（日程・都市・人数・宿泊先の住所・フライト時刻・食事制限・リクエスト）、AIチャットの会話内容、翻訳するお問い合わせ内容とコミュニティ投稿、協力会社ポータルの日程文、分類または返信の下書き作成の対象となるお問い合わせ・メール（送信者の氏名・メールアドレス、件名、内容。カスタマーサポートへのお問い合わせとそのメモを含む）、返信の下書きを作成するWhatsApp相談メッセージ（お客様が送ったメッセージと同じ相談の以前のメッセージ）','AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、WhatsApp相談の返信の下書き作成、お問い合わせ・メールの分類と返信の下書き作成（Claude、優先して使用）。お客様の情報をAIの学習に使いません。', '処理後、移転先の方針で定める期間'],
+            ['Google LLC — Gemini（googlekrsupport@google.com）', '米国', 'Claudeが使えない場合にネットワークで送信', 'Claudeと同じ項目', 'AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、WhatsApp相談の返信の下書き作成、お問い合わせ・メールの分類と返信の下書き作成（有料接続）。お客様の情報をAIの学習に使いません。', '処理後、移転先の方針で定める期間'],
             ['Google LLC — Googleウォレット（googlekrsupport@google.com）', '米国（Googleは世界各国のサーバーで処理するとのみ説明しています）', '予約確認メールの「Add to Google Wallet」ボタンを押したときに、お客様のブラウザからネットワークで送信（当社のサーバーからGoogleウォレットへ送ることはありません）', '氏名、予約番号、商品名、人数、旅行日、予約番号またはPayPal注文番号から作るQRコードとカードの識別番号', 'モバイル予約確認カードをお客様のGoogleウォレットに保存・表示。GoogleはGoogle Wallet APIの利用規約に基づき、受け取った情報を自社サービスの提供・改善にも使うことがあります。', '移転先の方針で定める期間'],
             ['Vercel Inc.（privacy@vercel.com）', '米国（サーバー：ワシントンD.C.）', 'サービス利用時にネットワークで送信', 'サービス利用中にやり取りされる個人情報、アクセス記録（IPアドレスなど）', 'ウェブサイトとサーバーの運用', '処理後、移転先の方針で定める期間'],
             ['PayPal Pte. Ltd.（韓国内の代理人：PayPal Korea Services LLC、ソウル特別市江南区永東大路511 トレードタワー27・30階、+82-2-737-5775、skrprivacy@paypal.com）', 'シンガポール', '決済・返金時にネットワークで送信', '決済金額、注文内容（商品・日付・人数）、返金内容', '決済処理および返金', '第3条の期間（PayPalが法令により別途保管する記録はPayPalの方針による）'],
             ['Inngest Inc.（600 California St, Suite 1200, San Francisco, CA 94109, USA・hello@inngest.com）', '米国', 'AIの旅行プラン作成後にネットワークで送信', '氏名、メールアドレス、会員番号、旅行情報（日程・都市・人数・宿泊先の住所・到着・出発空港・フライト時刻・食事制限・旅行の好み・リクエスト）、AIが作成した旅行プラン、PayPal注文番号、クーポンコード', 'AIによる旅行プラン作成後の仕上げ処理', '処理後、移転先の方針で定める期間'],
             ['Functional Software, Inc.（Sentry）（compliance@sentry.io）', 'ドイツ（フランクフルト）で保存・会社は米国', 'エラー発生時にネットワークで送信', 'エラーの内容、エラーが発生したページのアドレス、端末・ブラウザ情報、接続IPアドレス、一部のエラー記録に含まれる会員番号・アカウントのメールアドレス', 'サービスエラーの確認', '移転先の方針で定める期間'],
             ['Telegram Messenger Inc.（EU代理人EDPOの問い合わせフォーム：edpo.com/telegram-gdpr-data-request）', 'プライバシーポリシーに国の記載なし', '通知・チャットの発生時にネットワークで送信', '氏名、メールアドレス、電話番号、WhatsApp ID、予約番号と予約内容（商品・日付・人数・車種）、乗車・降車場所、フライト番号・ターミナル・荷物の数、メモ・リクエスト、決済金額・クーポン・PayPal取引番号、見積もりのお問い合わせ内容（原文と翻訳）、サイトのチャットの会話、協力会社ポータルの予約（予約者のメールアドレス・日付・ルート）、確認が必要なコミュニティ投稿のタイトル・投稿者のメールアドレス', '当社の運営者への予約・配車・決済・お問い合わせ・コミュニティ投稿の確認の通知、サイトのチャット相談の中継、レンタカー会社・ドライバーへの配車依頼の送信', '第3条の期間'],
+            ['WhatsApp LLC（Metaグループ）（個人情報の問い合わせ：whatsapp.com/legal/privacy-policy）', '米国', 'お客様がWhatsApp相談メッセージを送るとき、および当社が返信を送るときに、WhatsApp（Meta）のサーバーを経由してネットワークで送信', 'WhatsAppの電話番号、相談メッセージと返信の内容、送信時刻', 'WhatsApp相談メッセージの受信と返信の送信（WhatsApp Business Platform）', '処理後、移転先の方針で定める期間'],
             ['PostHog Inc.（privacy@posthog.com）', '米国', 'Cookieのお知らせで同意した後、訪問時にネットワークで送信', '閲覧したページ、端末・ブラウザ情報、Cookie ID、接続IPアドレス', '訪問統計', '移転先の方針で定める期間'],
           ],
         },
         contacts: [
-          { label: '移転の拒否方法および効果', value: '第11条の保護責任者へのメールで国外移転を拒否できます。ただし、上記の事業者はログイン・予約・決済・旅行プラン作成に欠かせないため、拒否された場合は該当サービスをご利用いただけません。Googleウォレットは、メールのボタンを押さなければ移転されず、押さなくてもサービスのご利用に制限はありません。訪問統計（Google Analytics・PostHog）は「Cookie・分析設定」からいつでも拒否でき、拒否してもサービスの利用に制限はありません。' },
+          { label: '移転の拒否方法および効果', value: '第11条の保護責任者へのメールで国外移転を拒否できます。ただし、上記の事業者はログイン・予約・決済・旅行プラン作成に欠かせないため、拒否された場合は該当サービスをご利用いただけません。Googleウォレットは、メールのボタンを押さなければ移転されず、押さなくてもサービスのご利用に制限はありません。WhatsApp相談は、開始メッセージを送らなければ移転されず、メールでもお問い合わせいただけます。訪問統計（Google Analytics・PostHog）は「Cookie・分析設定」からいつでも拒否でき、拒否してもサービスの利用に制限はありません。' },
         ],
         footer: '連絡用メッセンジャー：当社は、お客様が選んだメッセンジャーでご連絡します。会話はそのメッセンジャー会社のサーバーに残り、その会社のプライバシーポリシーが適用されます。',
         footerList: [
@@ -669,7 +699,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第12条（プライバシーポリシーの変更）',
         body: `本プライバシーポリシーは${DATE.ja}から適用されます。内容が変更される場合は、施行の7日前からこのページでお知らせし、以前の版もこのページでご覧いただけるようにします。`,
         list: [
-          `${DATE.ja}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報と、当社が削除したAI旅行プランの復元用のコピーの保管期間を、第4条にデータベースのバックアップと削除したファイルの保管期間を加えました。第6条の表のGoogle LLCの行にも同じ内容を記載しました。第5条と第6条に、お問い合わせ・メールの分類と返信の下書き作成にAIを使うことと、その際に渡す項目を加えました。`,
+          `${DATE.ja}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報と、当社が削除したAI旅行プランの復元用のコピーの保管期間を、第4条にデータベースのバックアップと削除したファイルの保管期間を加えました。第6条の表のGoogle LLCの行にも同じ内容を記載しました。第5条と第6条に、お問い合わせ・メールの分類と返信の下書き作成にAIを使うことと、その際に渡す項目を加えました。第1条・第3条・第5条・第6条に、WhatsApp相談（開始メッセージを送った後の24時間に受け付けるメッセージ）の収集項目と保管期間、メッセージをやり取りする事業者（米国）、返信の下書き作成にAIを使うことを加えました。`,
           `${formatPolicyDate('2026-11-30', 'ja')}：個人情報の破棄、処理の委託、国外移転、第三者提供、情報主体の権利、安全性確保措置、Cookie、ポリシー変更の条項を追加し、収集項目・利用目的・保管期間を補いました。個人情報保護責任者の条項は第4条から第11条に移りました。`,
           '以前の版：このページ下部の「以前のプライバシーポリシーを見る」を開くとご覧いただけます。',
         ],
@@ -678,7 +708,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   zh: {
     pageTitle: '隐私政策',
-    changeSummary: '第三条：付款后获得的AI行程的预订中的旅行准备信息，保存至付款之日起180日（预订中记有旅行日期的，与旅行结束之日起1个月相比，以较晚者为准）。本公司删除的AI行程的恢复用副本，保存至删除之日起30日。第四条：用于故障恢复的数据库备份每日生成，保存7日。您上传的文件在删除后7日内仍处于可恢复状态。第五条、第六条：咨询及邮件的分类与回复草稿的撰写也使用AI（优先使用Claude，无法使用时为Gemini），届时会传送发件人姓名、电子邮箱以及咨询或邮件的内容。',
+    changeSummary: '第三条：付款后获得的AI行程的预订中的旅行准备信息，保存至付款之日起180日（预订中记有旅行日期的，与旅行结束之日起1个月相比，以较晚者为准）。本公司删除的AI行程的恢复用副本，保存至删除之日起30日。第四条：用于故障恢复的数据库备份每日生成，保存7日。您上传的文件在删除后7日内仍处于可恢复状态。第五条、第六条：咨询及邮件的分类与回复草稿的撰写也使用AI（优先使用Claude，无法使用时为Gemini），届时会传送发件人姓名、电子邮箱以及咨询或邮件的内容。第一条、第三条、第五条、第六条：在WhatsApp咨询说明页面同意并发送开始消息后，本公司接收此后24小时内您发送的消息，并保存至咨询处理完毕后30日。这些消息经由WhatsApp（Meta旗下，美国）服务器传送，撰写回复草稿时可能使用AI，回复仅在运营者确认后发送。',
     articles: [
       {
         title: '第一条（收集的个人信息）',
@@ -691,6 +721,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           '付款时：付款金额、PayPal交易编号、付款人姓名及电子邮箱（银行卡号等支付信息由PayPal直接接收，本公司不接收）',
           '申请免费AI行程时（已预订机票及酒店者）：电子邮箱、机票及酒店预订编号、旅行日期、收据文件',
           '撰写评价或社区帖子、聊天或咨询时：评价内容及照片、社区帖子（标题、正文、照片、显示名称、作者的账号电子邮箱）、AI聊天及网站聊天对话内容、咨询内容（含报价咨询）',
+          '使用WhatsApp咨询时：WhatsApp电话号码、您发送的消息、发送及接收时间。照片、文件、位置等非文字消息仅保留其类型，不保存文件、照片说明或位置等内容',
           '自动收集：服务使用记录、访问日志、设备及浏览器信息、Cookie、访问IP信息',
         ],
         footer: '特别说明：',
@@ -698,6 +729,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           '敏感信息：饮食限制（过敏、清真、素食等）可能反映健康状况或信仰，本公司将其视为敏感信息，仅在另行征得您的同意后处理。',
           '未满14周岁的儿童：未满14周岁者不能自行注册或预订。包含儿童的预订，由监护人填写儿童信息并表示同意。',
           '合作方门户：在合作方（广告代理公司）员工使用的预订门户中，本公司收集员工的登录电子邮箱、预订内容（日期、时间、出发地、目的地、途经地、机场、备注）、同行网红的姓名以及员工粘贴的日程文本。',
+          'WhatsApp咨询：在咨询说明页面（/whatsapp-support）同意后，原样发送咨询开始消息"COCOTRIP SUPPORT START"，本公司仅保存此后24小时内您发送的消息。开始消息本身、未发送开始消息而发送的消息，以及超过24小时后或咨询结束后发送的消息，均不保存。原样发送"STOP"或"COCOTRIP SUPPORT STOP"即可结束咨询；如需再次咨询，请重新发送开始消息。回复仅在本公司运营者阅读并亲自确认后发送，不会自动发送任何回复。撰写回复草稿时可能使用AI（第五条、第六条）。收到新的咨询消息时会通知运营者，但通知中不包含消息内容和您的电话号码。',
         ],
       },
       {
@@ -731,6 +763,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['标示及广告记录', '6个月（电子商务法施行令第6条）'],
             ['税务账簿及凭证', '5年（国税基本法第85条之3）'],
             ['通过本公司电子邮箱（咨询箱）收到的咨询', '处理完毕后30日（作为争议证据保留的咨询，保存期限与消费者投诉或争议处理记录相同）'],
+            ['WhatsApp咨询消息（您发送的消息及本公司发送的回复）', '咨询处理完毕后30日（作为争议证据保留的咨询，保存期限与消费者投诉或争议处理记录相同）。未发送的回复草稿，自创建之日起7日'],
+            ['WhatsApp咨询进行记录（电话号码、咨询进行中或已结束的状态、开始及结束时间）及本公司决定不接收其咨询消息的号码记录（不含消息内容）', '没有自动删除的期限。为拒收未发送开始消息而发来的消息、并防止已结束的咨询被重新开启，需要保留这些记录；如您要求删除（第八条），将予以删除。决定不接收的号码记录保留至取消该设置为止'],
             ['通过网站报价咨询表单提交的咨询', '处理完毕后30日'],
             ['网站聊天对话（含AI聊天）', '最后一次对话后1个月'],
             ['评价及社区帖子（正文及照片）', '至注销会员时为止'],
@@ -756,13 +790,14 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第五条（个人信息处理业务的委托）',
         body: '为顺利提供服务，本公司将个人信息处理业务委托如下。委托业务内容或受托方发生变更时，本公司将通过本隐私政策告知。',
         list: [
-          'Google LLC：会员登录、预订及行程信息与评价照片的存储、预订通知邮件发送、预订管理台账及使用趋势统计（Google表格）、AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、咨询及邮件的分类与回复草稿的撰写（无法使用Claude时使用Gemini）、访问统计（经同意时）',
-          'Anthropic PBC：AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、咨询及邮件的分类与回复草稿的撰写（Claude，优先使用）',
+          'Google LLC：会员登录、预订及行程信息与评价照片的存储、预订通知邮件发送、预订管理台账及使用趋势统计（Google表格）、AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、撰写WhatsApp咨询的回复草稿、咨询及邮件的分类与回复草稿的撰写（无法使用Claude时使用Gemini）、访问统计（经同意时）',
+          'Anthropic PBC：AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、撰写WhatsApp咨询的回复草稿、咨询及邮件的分类与回复草稿的撰写（Claude，优先使用）',
           'Vercel Inc.：网站及服务器运营',
           'PayPal Pte. Ltd.：支付处理及退款',
           'Inngest Inc.：AI行程制定后的收尾处理',
           'Functional Software, Inc.（Sentry）：服务错误排查',
           'Telegram Messenger Inc.：向本公司运营者发送预订、派车、付款、咨询及社区帖子审核通知，中转网站聊天咨询，向租车公司及司机发送派车请求',
+          'WhatsApp LLC（Meta旗下）：接收WhatsApp咨询消息及发送回复（WhatsApp Business Platform）',
           'PostHog Inc.：访问统计（经同意时）',
         ],
         footer: '路线查询及地图：向Naver Cloud、TMAP及ODsay仅发送查询路线所需的地址和坐标，不发送姓名及联系方式。Naver地图由您的浏览器直接从Naver加载，届时Naver会收到您的访问IP、浏览器信息及所浏览页面的地址。Google钱包：您点击预订确认邮件中的Google钱包按钮时，您的浏览器会将卡片信息发送给Google。Google也会将这些信息用于其自身服务，因此不属于委托，适用第六条及第七条。',
@@ -774,19 +809,20 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           head: ['接收方（联系方式）', '转移国家', '转移时间及方式', '转移项目', '使用目的', '保留及使用期限'],
           rows: [
             ['Google LLC（googlekrsupport@google.com）', '美国', '使用服务时通过网络传输', '第一条所列全部个人信息', '登录、信息存储、邮件发送、预订管理台账及使用趋势统计（Google表格）、访问统计（经同意时）', '第三条规定的期限（数据库备份及已删除的您上传的文件依第四条最多再保留7日）'],
-            ['Anthropic PBC（privacy@anthropic.com）', '美国', '使用AI功能时通过网络传输', '姓名、行程信息（日期、城市、人数、住宿地址、航班时间、饮食限制、需求）、AI聊天对话内容、需翻译的咨询内容及社区帖子、合作方门户的日程文本、需分类或撰写回复草稿的咨询及邮件（发件人姓名及电子邮箱、标题、内容，含客户支持咨询及其备注）', 'AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、咨询及邮件的分类与回复草稿的撰写（Claude，优先使用）。不将客户信息用于AI训练。', '处理后按接收方政策规定的期限'],
-            ['Google LLC — Gemini（googlekrsupport@google.com）', '美国', '无法使用Claude时通过网络传输', '与Claude相同的项目', 'AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、咨询及邮件的分类与回复草稿的撰写（付费连接）。不将客户信息用于AI训练。', '处理后按接收方政策规定的期限'],
+            ['Anthropic PBC（privacy@anthropic.com）', '美国', '使用AI功能时通过网络传输', '姓名、行程信息（日期、城市、人数、住宿地址、航班时间、饮食限制、需求）、AI聊天对话内容、需翻译的咨询内容及社区帖子、合作方门户的日程文本、需分类或撰写回复草稿的咨询及邮件（发件人姓名及电子邮箱、标题、内容，含客户支持咨询及其备注）、需撰写回复草稿的WhatsApp咨询消息（您发送的消息及同一咨询中之前的消息）','AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、撰写WhatsApp咨询的回复草稿、咨询及邮件的分类与回复草稿的撰写（Claude，优先使用）。不将客户信息用于AI训练。', '处理后按接收方政策规定的期限'],
+            ['Google LLC — Gemini（googlekrsupport@google.com）', '美国', '无法使用Claude时通过网络传输', '与Claude相同的项目', 'AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、撰写WhatsApp咨询的回复草稿、咨询及邮件的分类与回复草稿的撰写（付费连接）。不将客户信息用于AI训练。', '处理后按接收方政策规定的期限'],
             ['Google LLC — Google钱包（googlekrsupport@google.com）', '美国（Google仅说明其在世界多个国家的服务器上处理数据）', '您点击预订确认邮件中的"Add to Google Wallet"按钮时，从您的浏览器通过网络传输（本公司服务器不会向Google钱包另行发送）', '姓名、预订编号、产品名称、人数、旅行日期，以及根据预订编号或PayPal订单编号生成的二维码和卡片识别编号', '将移动端预订确认卡保存并显示在您的Google钱包中。根据Google Wallet API服务条款，Google也可能将收到的信息用于提供和改进其服务。', '按接收方政策规定的期限'],
             ['Vercel Inc.（privacy@vercel.com）', '美国（服务器：华盛顿特区）', '使用服务时通过网络传输', '使用服务过程中传输的个人信息、访问记录（IP地址等）', '网站及服务器运营', '处理后按接收方政策规定的期限'],
             ['PayPal Pte. Ltd.（韩国境内代理人：PayPal Korea Services LLC，首尔特别市江南区永东大路511 Trade Tower 27、30层，+82-2-737-5775，skrprivacy@paypal.com）', '新加坡', '付款及退款时通过网络传输', '付款金额、订单内容（产品、日期、人数）、退款内容', '支付处理及退款', '第三条规定的期限（PayPal依法另行保存的记录按PayPal的政策处理）'],
             ['Inngest Inc.（600 California St, Suite 1200, San Francisco, CA 94109, USA；hello@inngest.com）', '美国', '生成AI行程后通过网络传输', '姓名、电子邮箱、会员编号、行程信息（日期、城市、人数、住宿地址、到达及出发机场、航班时间、饮食限制、旅行偏好、需求）、AI生成的行程、PayPal订单号、优惠券代码', 'AI行程制定后的收尾处理', '处理后按接收方政策规定的期限'],
             ['Functional Software, Inc.（Sentry）（compliance@sentry.io）', '存储于德国（法兰克福）；公司位于美国', '发生错误时通过网络传输', '错误内容、发生错误的页面地址、设备及浏览器信息、访问IP信息、部分错误记录中的会员编号及账号电子邮箱', '服务错误排查', '按接收方政策规定的期限'],
             ['Telegram Messenger Inc.（欧盟代表EDPO的申请表单：edpo.com/telegram-gdpr-data-request）', '其隐私政策未载明国家', '发送通知或聊天消息时通过网络传输', '姓名、电子邮箱、电话号码、WhatsApp账号、预订编号及预订内容（产品、日期、人数、车型）、上车及下车地点、航班号、航站楼及行李件数、备注及需求、付款金额、优惠券及PayPal交易编号、报价咨询内容（原文及译文）、网站聊天对话、合作方门户的预订（预订人电子邮箱、日期及路线）、待审核社区帖子的标题及作者电子邮箱', '向本公司运营者发送预订、派车、付款、咨询及社区帖子审核通知，中转网站聊天咨询，向租车公司及司机发送派车请求', '第三条规定的期限'],
+            ['WhatsApp LLC（Meta旗下）（个人信息咨询：whatsapp.com/legal/privacy-policy）', '美国', '您发送WhatsApp咨询消息时及本公司发送回复时，经由WhatsApp（Meta）服务器通过网络传输', 'WhatsApp电话号码、咨询消息及回复内容、发送时间', '接收WhatsApp咨询消息及发送回复（WhatsApp Business Platform）', '处理后按接收方政策规定的期限'],
             ['PostHog Inc.（privacy@posthog.com）', '美国', '在Cookie提示中同意后访问时通过网络传输', '浏览的页面、设备及浏览器信息、Cookie ID、访问IP信息', '访问统计', '按接收方政策规定的期限'],
           ],
         },
         contacts: [
-          { label: '拒绝转移的方法及后果', value: '您可通过电子邮件联系第十一条的保护负责人，拒绝个人信息跨境转移。但上述企业是登录、预订、付款及制定行程所必需的，拒绝后将无法使用相关服务。Google钱包仅在您点击邮件中的按钮时才会转移，不点击也不影响您使用服务。访问统计（Google Analytics、PostHog）可随时在"Cookie 与分析设置"中拒绝，拒绝后不影响服务的使用。' },
+          { label: '拒绝转移的方法及后果', value: '您可通过电子邮件联系第十一条的保护负责人，拒绝个人信息跨境转移。但上述企业是登录、预订、付款及制定行程所必需的，拒绝后将无法使用相关服务。Google钱包仅在您点击邮件中的按钮时才会转移，不点击也不影响您使用服务。WhatsApp咨询仅在您发送开始消息后才会转移，您也可以通过电子邮件咨询。访问统计（Google Analytics、PostHog）可随时在"Cookie 与分析设置"中拒绝，拒绝后不影响服务的使用。' },
         ],
         footer: '联系用即时通讯软件：本公司通过您选择的即时通讯软件与您联系。对话内容保存在该软件公司的服务器上，并适用该公司的隐私政策。',
         footerList: [
@@ -866,7 +902,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第十二条（隐私政策的变更）',
         body: `本隐私政策自${DATE.zh}起施行。如有变更，将自施行前7日起在本页面提前告知，并在本页面保留以往版本供查阅。`,
         list: [
-          `${DATE.zh}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息及本公司删除的AI行程的恢复用副本的保存期限，并在第四条中新增数据库备份及已删除文件的保存期限，同时在第六条表中的Google LLC一行注明相同内容。并在第五条和第六条中新增使用AI对咨询及邮件进行分类并撰写回复草稿的内容及为此传送的项目。`,
+          `${DATE.zh}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息及本公司删除的AI行程的恢复用副本的保存期限，并在第四条中新增数据库备份及已删除文件的保存期限，同时在第六条表中的Google LLC一行注明相同内容。并在第五条和第六条中新增使用AI对咨询及邮件进行分类并撰写回复草稿的内容及为此传送的项目。并在第一条、第三条、第五条和第六条中新增WhatsApp咨询（发送开始消息后24小时内接收的消息）的收集项目及保存期限、传送消息的企业（美国）以及使用AI撰写回复草稿的内容。`,
           `${formatPolicyDate('2026-11-30', 'zh')}：新增个人信息销毁、处理委托、跨境转移、向第三方提供、信息主体权利、安全保障措施、Cookie及政策变更条款，并补充了收集项目、处理目的和保存期限。个人信息保护负责人条款由第四条移至第十一条。`,
           '以往版本：打开本页面底部的"查看以往版本的隐私政策"即可查阅。',
         ],
