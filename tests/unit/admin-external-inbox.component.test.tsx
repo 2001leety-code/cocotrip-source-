@@ -654,3 +654,184 @@ describe("company inbox read-only interaction", () => {
     expect(network).not.toHaveBeenCalled();
   });
 });
+
+describe("open reply survives inbox refreshes and asks before discarding", () => {
+  const replyCopy = adminCompanyEmailReplyCopy.ko;
+  const copy = adminExternalInboxCopy.ko;
+  function replyTransport(sourceAtById: Record<string, number>) {
+    return {
+      load: vi.fn(async (messageId: string) => ({
+        messageId,
+        sourceAtMs: sourceAtById[messageId],
+        recipient: "synthetic@example.invalid",
+        canCompose: true,
+        canSend: false,
+        reason: null,
+        workflow: null,
+      })),
+      action: vi.fn(async () => ({ ok: true, code: "DRAFT_PREPARED" })),
+    };
+  }
+  const many = (count: number, prefix: string, newestAtMs: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...message,
+      id: `${prefix}${index.toString(16)}`.padStart(64, "0"),
+      subject: `SYNTHETIC ${prefix}${index + 1}`,
+      sourceAtMs: newestAtMs - index * 1000,
+    }));
+  const tick = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+
+  it("keeps the open inquiry and typed reply when an automatic refresh fails", async () => {
+    vi.useFakeTimers();
+    network.mockImplementation(async (url: string) =>
+      url.includes("?id=")
+        ? ok({ ...message, text: "SYNTHETIC BODY" })
+        : ok(fixture),
+    );
+    render(
+      <AdminExternalInbox
+        language="ko"
+        companyEmailReplyTransport={replyTransport({
+          [message.id]: message.sourceAtMs,
+        })}
+      />,
+    );
+    await tick(1);
+    fireEvent.click(screen.getAllByRole("button", { name: copy.show })[0]);
+    await tick(1);
+    await tick(1);
+    await tick(1);
+    fireEvent.change(screen.getByLabelText(replyCopy.draft), {
+      target: { value: "SYNTHETIC UNSAVED REPLY" },
+    });
+    network.mockRejectedValue(new Error("SYNTHETIC_OFFLINE"));
+    await tick(60_000);
+    expect(screen.getByText(copy.failed)).toBeTruthy();
+    expect(screen.getByText("SYNTHETIC BODY")).toBeTruthy();
+    expect(screen.getByLabelText(replyCopy.draft)).toHaveValue(
+      "SYNTHETIC UNSAVED REPLY",
+    );
+  });
+
+  it("keeps the open inquiry on screen when new messages push it to the next page", async () => {
+    vi.useFakeTimers();
+    const first = many(5, "a", NOW - 10_000);
+    const opened = first[4];
+    const newer = many(2, "e", NOW);
+    let messages = first;
+    network.mockImplementation(async (url: string) =>
+      url.includes("?id=")
+        ? ok({ ...opened, text: "SYNTHETIC BODY" })
+        : ok({ ...fixture, messages }),
+    );
+    render(
+      <AdminExternalInbox
+        language="ko"
+        companyEmailReplyTransport={replyTransport({
+          [opened.id]: opened.sourceAtMs,
+        })}
+      />,
+    );
+    await tick(1);
+    fireEvent.click(screen.getAllByRole("button", { name: copy.show })[4]);
+    await tick(1);
+    await tick(1);
+    await tick(1);
+    fireEvent.change(screen.getByLabelText(replyCopy.draft), {
+      target: { value: "SYNTHETIC UNSAVED REPLY" },
+    });
+    messages = [...newer, ...first];
+    await tick(60_000);
+    expect(screen.getByText(opened.subject)).toBeTruthy();
+    expect(screen.getByLabelText(replyCopy.draft)).toHaveValue(
+      "SYNTHETIC UNSAVED REPLY",
+    );
+  });
+
+  it.each([
+    ["the server reports an unreadable list (200 + unknown)", { messages: [], listStatus: "unknown" as const }],
+    ["the open inquiry falls out of the refreshed list", { messages: [messageTwo] }],
+  ])("keeps the open inquiry and typed reply when %s", async (_label, refreshed) => {
+    vi.useFakeTimers();
+    network.mockImplementation(async (url: string) =>
+      url.includes("?id=")
+        ? ok({ ...message, text: "SYNTHETIC BODY" })
+        : ok(fixture),
+    );
+    render(
+      <AdminExternalInbox
+        language="ko"
+        companyEmailReplyTransport={replyTransport({
+          [message.id]: message.sourceAtMs,
+        })}
+      />,
+    );
+    await tick(1);
+    fireEvent.click(screen.getAllByRole("button", { name: copy.show })[0]);
+    await tick(1);
+    await tick(1);
+    await tick(1);
+    fireEvent.change(screen.getByLabelText(replyCopy.draft), {
+      target: { value: "SYNTHETIC UNSAVED REPLY" },
+    });
+    network.mockImplementation(async (url: string) =>
+      url.includes("?id=")
+        ? ok({ ...message, text: "SYNTHETIC BODY" })
+        : ok({ ...fixture, ...refreshed }),
+    );
+    await tick(60_000);
+    expect(screen.getByText("SYNTHETIC BODY")).toBeTruthy();
+    expect(screen.getByLabelText(replyCopy.draft)).toHaveValue(
+      "SYNTHETIC UNSAVED REPLY",
+    );
+  });
+
+  it("asks before search, filters, paging or another inquiry discard a typed reply", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const messages = many(7, "b", NOW);
+    render(
+      <AdminExternalInbox
+        language="ko"
+        previewMode
+        previewData={{ ...fixture, messages }}
+        companyEmailReplyTransport={replyTransport(
+          Object.fromEntries(messages.map((item) => [item.id, item.sourceAtMs])),
+        )}
+      />,
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: copy.show })[0]);
+    fireEvent.change(await screen.findByLabelText(replyCopy.draft), {
+      target: { value: "SYNTHETIC UNSAVED REPLY" },
+    });
+    const kept = () =>
+      expect(screen.getByLabelText(replyCopy.draft)).toHaveValue(
+        "SYNTHETIC UNSAVED REPLY",
+      );
+    const search = screen.getByLabelText(copy.searchLabel);
+    fireEvent.change(search, { target: { value: "SYNTHETIC b1" } });
+    expect(search).toHaveValue("");
+    kept();
+    fireEvent.change(screen.getByLabelText(copy.channelLabel), {
+      target: { value: "whatsapp" },
+    });
+    kept();
+    fireEvent.change(screen.getByLabelText(copy.orderLabel), {
+      target: { value: "oldest" },
+    });
+    kept();
+    fireEvent.click(screen.getByRole("button", { name: copy.next }));
+    kept();
+    fireEvent.click(screen.getAllByRole("button", { name: copy.show })[0]);
+    kept();
+    fireEvent.click(screen.getByRole("button", { name: copy.close }));
+    kept();
+    expect(confirm).toHaveBeenCalledTimes(6);
+    confirm.mockReturnValue(true);
+    fireEvent.change(search, { target: { value: "SYNTHETIC b1" } });
+    expect(search).toHaveValue("SYNTHETIC b1");
+    expect(screen.queryByLabelText(replyCopy.draft)).toBeNull();
+  });
+});

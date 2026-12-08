@@ -330,7 +330,7 @@
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
   "verified_at": "2026-05-22",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "last_review_date": "2026-05-22",
   "notes": "placeholder — 운영자 prod 재빌드 후 좌표/transit 정확화 필요. 동궁과월지 야경 (order 6) 일몰 후 방문 강력 권장 — 일정 후반부 배치. packed 코스로 도보 이동 많음 — 편한 신발 필수."
 }

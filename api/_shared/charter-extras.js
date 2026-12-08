@@ -10,8 +10,8 @@
  * 변경 시 두 곳 동기 필수 — tests/unit/charter-extras-parity.test.ts 가 가드.
  *
  * 계산 규칙 (useQuoteCalculator 의 기존 표시 로직과 동일):
- *   - sprinter: 면허 가이드 동행이 법적 필수 → guide 요금 자동 가산, licensedGuide 옵션은 무시(중복 방지).
- *   - staria/staria_9: licensedGuide 옵션 선택 시 english_guide_per_day 가산.
+ *   - 모든 차종(staria/staria_9/sprinter): licensedGuide 옵션 선택 시에만 english_guide_per_day 가산.
+ *     (2026-12-07 운영자: 스프린터 가이드도 선택. 예전 sprinter 자동 guide_required 가산은 없앰.)
  *   - airportPicket / childSeat: 선택 시 정액 가산.
  *   - night: (코어 + 옵션합) × night_surcharge_percent% 반올림.
  *   - 옵션 값은 boolean 만 신뢰 (문자열 'true' 등 위조 입력은 false 취급 — 과청구 방지 방향).
@@ -29,6 +29,36 @@ export function isCharterExtrasProduct(productType) {
     pt === 'tour_hourly' || pt === 'charter_transfer' || pt === 'charter_multiday' ||
     pt === 'kpop_shuttle_oneway' || pt === 'kpop_shuttle_roundtrip'
   );
+}
+
+/**
+ * 기본가로 값을 세는 차종 — 빈칸(차종 안 보냄)·staria·staria_9. 이 밖의 차종(sprinter·bus·모르는 글자)은
+ * 기본가 상품에서 값을 따로 받아야 하므로, 기본가로 센 주문·콤보에 붙으면 안 된다. 2026-12-07 검토(꼭 2·3).
+ */
+export function isBasePriceVehicle(v) {
+  if (v === undefined || v === null || v === '') return true;
+  return typeof v === 'string' && /^(staria|staria_9)$/.test(v.trim().toLowerCase());
+}
+
+/**
+ * 예약 기록에 남길 차종 — 주문 스냅샷(서버가 값을 센 차종)을 화면 값보다 믿는다. 2026-12-07 감사(꼭 2)·검토(꼭 2).
+ * - 스냅샷에 vehicle 칸이 없음(배포 전 주문) → 화면 값 그대로.
+ * - 칸에 값이 있음 → 그 값.
+ * - 칸은 있는데 비었음(= 차종 없이 센 주문) + 화면이 기본가 차종(isBasePriceVehicle) 밖을 주장
+ *   → 빈칸(cleared=true, 호출처가 경고 로그). 운영자 12/7: 확정은 거절하지 않는다.
+ *   막는 목록이 아니라 허용 목록이다 — "Sprinter (15)" 같은 다른 글자로도 못 빠져나간다.
+ * 예외 = charter_custom_estimate 하나: 화면 차종으로 센 추정가를 그대로 받는 길이라 화면 값이 맞다.
+ * 투어 예약 창·K-pop·플랜 카드는 주문 때 vehicle 을 안 보내고 staria 나 빈칸을 주장 → 그대로 남는다.
+ * @returns {{vehicle: unknown, cleared: boolean}}
+ */
+export function bookingVehicleFromSnapshot(snapshot, claimedVehicle) {
+  if (!snapshot || !Object.prototype.hasOwnProperty.call(snapshot, 'vehicle')) return { vehicle: claimedVehicle, cleared: false };
+  if (typeof snapshot.vehicle === 'string' && snapshot.vehicle) return { vehicle: snapshot.vehicle, cleared: false };
+  const pt = String(snapshot.productType || '').replace(/-/g, '_');
+  if (pt !== 'charter_custom_estimate' && !isBasePriceVehicle(claimedVehicle)) {
+    return { vehicle: '', cleared: true };
+  }
+  return { vehicle: claimedVehicle, cleared: false };
 }
 
 /** 픽업시각(HH:mm) → 야간 여부 (18:00~05:59). 프론트 Step5DateOptions 자동 파생과 동일 규칙.
@@ -66,16 +96,10 @@ export function charterExtrasKrw(SPEC, coreKrw, input) {
   if (!Number.isFinite(core) || core <= 0) return empty;
 
   const ec = SPEC.extra_charges;
-  const vehicle = typeof (input && input.vehicle) === 'string' ? input.vehicle : '';
   const opt = sanitizeCharterOptions(input && input.options);
 
   const addons = [];
-  if (vehicle === 'sprinter') {
-    // 법적 필수 가이드 — 옵션 여부와 무관하게 자동 가산 (licensedGuide 무시 = 이중가산 방지).
-    const sprinterGuide = (SPEC.vehicles && SPEC.vehicles.sprinter && SPEC.vehicles.sprinter.guide_daily_fee)
-      || ec.licensed_guide_per_day || 300000;
-    addons.push({ key: 'guide_required', amountKRW: sprinterGuide });
-  } else if (opt.licensedGuide) {
+  if (opt.licensedGuide) {
     addons.push({ key: 'licensed_guide', amountKRW: ec.english_guide_per_day || 300000 });
   }
   if (opt.airportPicket) addons.push({ key: 'airport_picket', amountKRW: ec.airport_picket_service || 20000 });

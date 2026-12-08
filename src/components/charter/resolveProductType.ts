@@ -1,6 +1,6 @@
 // resolveProductType — wizard state → PayPal productType 매핑 + 가격
 // createPaypalOrder.js의 CHARTER_MAP/COMBO_MAP와 1:1로 동기화됨.
-import { AIRPORT_TRANSFER_PRICES, DAILY_TOUR_PRICES, KPOP_SHUTTLE, CAPTAIN_PREMIUM_KRW } from '@/data/charterPricing';
+import { AIRPORT_TRANSFER_PRICES, DAILY_TOUR_PRICES, KPOP_SHUTTLE, CAPTAIN_PREMIUM_KRW, dayTourVehicleKrw } from '@/data/charterPricing';
 import { calcMultiDayCharterKrw, lookupMatrixKm } from '@/lib/multidayQuote';
 import { calcTourQuote, captainPremiumKrwFor as tourCaptainPremiumKrwFor } from '@/lib/tourQuote';
 import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
@@ -98,8 +98,9 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
     const priceKRW = Math.round(base * mult) + (CAPTAIN_PREMIUM_KRW[vehicle] ?? 0);
     // createPaypalOrder.js는 'airport_'+key(dash→underscore)로 매핑
     const productType = `airport_${dest.replace(/-/g, '_')}`;
-    // staria/staria_9(9인승) 즉시결제 허용. sprinter는 별도 견적 (가이드비 등 추가 계산 복잡 — priceKRW 노출은 유지).
-    return { productType, priceKRW, passengers: pax, payable: vehicle === 'staria' || vehicle === 'staria_9' };
+    // staria/staria_9/sprinter 즉시결제. 2026-12-07: 서버(createPaypalOrder packageVehicleKrw)가 스프린터 = 기본가 × 2.0 을
+    // 직접 세므로 결제 가능 길로 보낸다(전에는 추정가 길이라 화면 금액을 서버가 그대로 청구했다). 가이드는 선택 옵션.
+    return { productType, priceKRW, passengers: pax, payable: vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter' };
   }
 
   // 당일 투어
@@ -126,14 +127,15 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
     if (!dest || !DAY_TOUR_PRODUCT_MAP[dest] || !DAILY_TOUR_PRICES[dest]) {
       return { productType: null, priceKRW: null, passengers: pax, payable: false, reason: '패키지 미선택' };
     }
-    const base = DAILY_TOUR_PRICES[dest].priceKRW;
+    // 차량값 = 차종 고정값(서울 시내 스프린터 ₩600,000) 우선, 없으면 기본가 × 배수 — useQuoteCalculator 와 같은 함수.
+    const vehicleKrw = dayTourVehicleKrw(dest, vehicle, mult) ?? Math.round(DAILY_TOUR_PRICES[dest].priceKRW * mult);
     // 7인승 캡틴시트 프리미엄 정액(SSOT) — multiplier 직후 가산(9인승=0). 백 createPaypalOrder 동일 가산 → P311.
     return {
       productType: DAY_TOUR_PRODUCT_MAP[dest],
-      priceKRW: Math.round(base * mult) + (CAPTAIN_PREMIUM_KRW[vehicle] ?? 0),
+      priceKRW: vehicleKrw + (CAPTAIN_PREMIUM_KRW[vehicle] ?? 0),
       passengers: pax,
-      // staria/staria_9(9인승) 즉시결제 허용.
-      payable: vehicle === 'staria' || vehicle === 'staria_9',
+      // staria/staria_9/sprinter 즉시결제. 2026-12-07: 서버가 같은 차량값(고정값 우선, 없으면 × 배수)을 직접 센다.
+      payable: vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter',
     };
   }
 

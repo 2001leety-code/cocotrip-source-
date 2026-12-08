@@ -17,13 +17,13 @@ describe('cart USD display uses complete per-line amounts', () => {
     expect(readFileSync('src/pages/CharterNewPage.tsx', 'utf8')).toContain('priceUSD={cartItem.priceUSD}');
   });
   it('uses the existing cart server per-line rounding, not a rounded combined KRW sum', () => {
-    const tour = { ...item(250,337500), booking: { productType: 'charter_seoul_city', passengers: 2, durationDays: 1 } };
+    const tour = { ...item(259,350000), booking: { productType: 'charter_seoul_city', passengers: 2, durationDays: 1 } };
     const charter = item(undefined,124800);
     const server = computeCartTotalKrw(spec,[tour,charter],{});
     expect(server.ok).toBe(true);
     const serverTotalCents = server.lines.reduce((sum: number, line: { amountKRW: number }) => sum + Math.round(line.amountKRW / spec.charter_usd_fix_rate) * 100, 0);
     expect(cartDisplayTotalUsd([tour,charter])).toBe(serverTotalCents / 100);
-    expect(cartDisplayTotalUsd([tour,charter])).toBe(342);
+    expect(cartDisplayTotalUsd([tour,charter])).toBe(351);
   });
   it('rounds each legacy line before summing, matching cart checkout policy', () => {
     expect(cartDisplayTotalUsd([item(undefined,2025),item(undefined,2025)])).toBe(4);

@@ -183,6 +183,7 @@ export async function saveDraft(
 
 /** Draft → zone_courses/{id} publish. 낙관적 lock (version). */
 export async function publishDraft(blockId: string, uid: string): Promise<void> {
+  void uid; // 공개 문서에는 계정 번호를 쓰지 않는다(누구나 읽음). 고친 사람은 초안의 updatedBy 에 남는다.
   const draftSnap = await getDoc(doc(db, COL_DRAFTS, blockId));
   if (!draftSnap.exists()) throw new Error(`draft not found: ${blockId}`);
   const draftData = draftSnap.data() as ZoneCourseDoc;
@@ -196,6 +197,8 @@ export async function publishDraft(blockId: string, uid: string): Promise<void> 
 
   const { _docId, ...payload } = draftData;
   void _docId;
+  // 2026-12-03: 게시 문서는 누구나 읽는다 — 이메일이 든 verified_by 는 역할 이름으로(열린 편집 화면이 옛 초안을 되살려도).
+  if (typeof payload.verified_by === 'string' && payload.verified_by.includes('@')) payload.verified_by = 'operator';
 
   await setDoc(doc(db, COL_BLOCKS, blockId), {
     ...payload,
@@ -204,13 +207,11 @@ export async function publishDraft(blockId: string, uid: string): Promise<void> 
     version: nextVersion,
     publishedAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-    updatedBy: uid,
+    updatedBy: 'operator',
     createdAt: existingSnap.exists()
       ? (existingSnap.data() as ZoneCourseDoc).createdAt || serverTimestamp()
       : serverTimestamp(),
-    createdBy: existingSnap.exists()
-      ? (existingSnap.data() as ZoneCourseDoc).createdBy || uid
-      : uid,
+    createdBy: 'operator',
   }, { merge: false });
 }
 
@@ -220,10 +221,11 @@ export async function setBlockStatus(
   status: ZoneCourseStatus,
   uid: string,
 ): Promise<void> {
+  void uid; // 공개 문서에는 계정 번호를 쓰지 않는다(누구나 읽음).
   await setDoc(doc(db, COL_BLOCKS, blockId), {
     status,
     updatedAt: serverTimestamp(),
-    updatedBy: uid,
+    updatedBy: 'operator',
   }, { merge: true });
 }
 

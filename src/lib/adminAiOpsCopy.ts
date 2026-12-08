@@ -52,6 +52,7 @@ export interface AdminAiOpsCopy {
   upcomingCount: (count: number) => string;
   unansweredInquiries: string;
   inquiryCounts: (web: number, cs: number) => string;
+  inboxElsewhereHint: string;
   automationAttention: string;
   automationAttentionDetail: string;
   count: (count: number) => string;
@@ -165,8 +166,9 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     urgentCount: (count) => `즉시·우선 ${count}건`,
     todayReservations: '오늘 예약',
     upcomingCount: (count) => `오늘 + 7일 ${count}건`,
-    unansweredInquiries: '미답변 문의',
+    unansweredInquiries: '웹 문의·CS 미답변',
     inquiryCounts: (web, cs) => `웹 ${web} · CS ${cs}`,
+    inboxElsewhereHint: '메일·WhatsApp·웹채팅은 아래 받은함에서 확인',
     automationAttention: '자동화 주의',
     automationAttentionDetail: '재시도·자료 연결 포함',
     count: (count) => `${count}건`,
@@ -277,8 +279,9 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     urgentCount: (count) => `${count} immediate or priority`,
     todayReservations: 'Today’s reservations',
     upcomingCount: (count) => `Today + 7 days: ${count}`,
-    unansweredInquiries: 'Unanswered inquiries',
+    unansweredInquiries: 'Unanswered web & support',
     inquiryCounts: (web, cs) => `Web ${web} · Support ${cs}`,
+    inboxElsewhereHint: 'Check email, WhatsApp and web chat in the inboxes below',
     automationAttention: 'Automation alerts',
     automationAttentionDetail: 'Includes retries and data connections',
     count: (count) => `${count} ${count === 1 ? 'item' : 'items'}`,
@@ -389,8 +392,9 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     urgentCount: (count) => `即時・優先 ${count}件`,
     todayReservations: '本日の予約',
     upcomingCount: (count) => `今日＋7日 ${count}件`,
-    unansweredInquiries: '未回答のお問い合わせ',
+    unansweredInquiries: 'ウェブ・サポート未回答',
     inquiryCounts: (web, cs) => `ウェブ ${web} · サポート ${cs}`,
+    inboxElsewhereHint: 'メール・WhatsApp・ウェブチャットは下の受信箱で確認',
     automationAttention: '自動化の要確認',
     automationAttentionDetail: '再試行・データ接続を含む',
     count: (count) => `${count}件`,
@@ -501,8 +505,9 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     urgentCount: (count) => `立即与优先 ${count}项`,
     todayReservations: '今日预约',
     upcomingCount: (count) => `今天＋7天 ${count}项`,
-    unansweredInquiries: '未回复咨询',
+    unansweredInquiries: '网页·客服未回复',
     inquiryCounts: (web, cs) => `网页 ${web} · 客服 ${cs}`,
+    inboxElsewhereHint: '邮件、WhatsApp 和网页聊天请在下方收件箱查看',
     automationAttention: '自动化提醒',
     automationAttentionDetail: '包括重试与数据连接',
     count: (count) => `${count}项`,

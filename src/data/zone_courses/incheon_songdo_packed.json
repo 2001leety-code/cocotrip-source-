@@ -332,7 +332,7 @@
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
   "verified_at": "2026-05-22",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "last_review_date": "2026-05-22",
   "notes": "placeholder — 운영자 prod 재빌드 후 좌표/transit 정확화 필요. 인천 1호선 센트럴파크역 하차. G타워 전망대 운영시간 사전 확인 필요. 송도 내 이동 거리 넓음 — 자전거 대여 권장."
 }

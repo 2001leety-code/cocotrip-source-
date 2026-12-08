@@ -17,7 +17,7 @@
   "passport_required": false,
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "notes": "제주 동부 zone — 일출봉 + 우도 페리 + 섭지코지. UNESCO 세계자연유산. Mock transit / lat/lng 검증 필요 — 운영자 재빌드 권장.",
   "stops": [
     {

@@ -50,6 +50,24 @@ class SheetsEnvSkipped extends Error {
   }
 }
 
+/**
+ * 서비스 계정 {email, key} 한 짝. 예약 시트·보관 정리·Leads 기록(emailNotifier)이 같이 쓴다.
+ * 키: GOOGLE_PRIVATE_KEY(글자 \n 허용)가 먼저, 없으면 GOOGLE_SERVICE_ACCOUNT_KEY(base64 JSON 또는 PEM). 둘 다 없으면 ''.
+ * 이메일: 키가 base64 JSON 에서 나오면 그 JSON 의 client_email(같은 파일 = 반드시 한 짝).
+ *   키가 PEM 글자면 짝을 알 수 없어 env 이메일 — GOOGLE_SERVICE_ACCOUNT_EMAIL 먼저(예약 시트·보관 정리가
+ *   운영에서 써 온 순서), 없으면 GOOGLE_CLIENT_EMAIL.
+ */
+export function sheetsCredentials(env = process.env) {
+  const envEmail = (env.GOOGLE_SERVICE_ACCOUNT_EMAIL || env.GOOGLE_CLIENT_EMAIL || '').trim();
+  const pem = (env.GOOGLE_PRIVATE_KEY || '').replace(/\\n/g, '\n');
+  if (pem) return { email: envEmail, key: pem };
+  const raw = (env.GOOGLE_SERVICE_ACCOUNT_KEY || '').trim();
+  if (!raw) return { email: envEmail, key: '' };
+  if (raw.includes('PRIVATE KEY')) return { email: envEmail, key: raw.replace(/\\n/g, '\n') };
+  const json = JSON.parse(Buffer.from(raw, 'base64').toString('utf8'));
+  return { email: (json.client_email || envEmail).trim(), key: json.private_key || '' };
+}
+
 // ── JWT 토큰 생성 (서비스 계정용) ──────────────────────────────────────
 async function getAccessToken() {
   // Preview has no approved Sheets data source. Block reads as well as writes
@@ -57,14 +75,7 @@ async function getAccessToken() {
   if (isPreviewSuppressed('sheets')) {
     throw new SheetsEnvSkipped('PREVIEW_SHEETS_ACCESS_BLOCKED');
   }
-  const serviceAccountEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
-  // GOOGLE_PRIVATE_KEY: PEM key with literal \n (or base64 JSON fallback)
-  let privateKey = (process.env.GOOGLE_PRIVATE_KEY || '').replace(/\\n/g, '\n');
-
-  if (!privateKey && process.env.GOOGLE_SERVICE_ACCOUNT_KEY) {
-    const keyJson = JSON.parse(Buffer.from(process.env.GOOGLE_SERVICE_ACCOUNT_KEY, 'base64').toString('utf8'));
-    privateKey = keyJson.private_key;
-  }
+  const { email: serviceAccountEmail, key: privateKey } = sheetsCredentials();
 
   if (!serviceAccountEmail || !privateKey) {
     if (!_envWarnedOnce) {
@@ -233,8 +244,22 @@ export async function appendBooking(booking) {
 
   const data = await res.json();
   if (data.error) throw new Error(`Sheets 추가 실패: ${data.error.message}`);
-  console.log('[google-sheets] 예약 기록 추가 완료:', data.updates?.updatedRange);
+  const updatedRange = data.updates && data.updates.updatedRange;
+  // 🔴 2026-12-07: 운영 장부에서 예약 줄이 Q열부터 밀려 써진 것을 찾음(맨 위 시험 줄 P칸이 비어 Google 이
+  //   "표"를 Q~R 로 잡음 → append 가 그 표의 첫 열부터 씀). 밀리면 자동 삭제(A:R)·중복 막기(N열)·
+  //   상태 바꾸기가 다 빗나간다. 재시도(중복 줄 위험) 대신 큰 오류 로그로 바로 보이게 한다.
+  //   고침 = 장부 1줄에 빈칸 없는 머리 줄(A~R).
+  if (!isAppendAtColumnA(updatedRange)) {
+    console.error('[google-sheets] SHEETS_APPEND_MISALIGNED — 예약 줄이 A열에서 시작하지 않음, 장부 머리 줄 확인:', updatedRange);
+  } else {
+    console.log('[google-sheets] 예약 기록 추가 완료:', updatedRange);
+  }
   return data;
+}
+
+/** append 응답 updatedRange("'시트1'!A9:R9" 등)가 A열에서 시작하는지. 값이 없으면 false(확인 불가 = 경고). */
+export function isAppendAtColumnA(updatedRange) {
+  return typeof updatedRange === 'string' && /!\$?A\$?\d+(?::|$)/.test(updatedRange);
 }
 
 // ── 예약 상태 업데이트 ──────────────────────────────────────────────────

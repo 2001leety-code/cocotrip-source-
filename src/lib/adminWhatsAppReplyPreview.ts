@@ -73,5 +73,13 @@ export function createWhatsAppReplyPreview(now: number, mode: string | null): Co
       });
       return { ok: true, code: "PROVIDER_ACCEPTED" };
     },
+    // Synthetic "AI draft": no LLM call. ?whatsapp-reply=ai-warning also shows the reviewer warning box.
+    suggest: async (messageId) => {
+      if (blocked || !sources.has(messageId)) throw new Error("DRAFT_UNAVAILABLE");
+      return {
+        text: "Hello! Thank you for your message. Our team will check the date and confirm the exact quote for your group shortly.\n\nCocoTrip team",
+        warnings: mode === "ai-warning" ? ["PRICE_NOT_IN_FACTS"] : [],
+      };
+    },
   };
 }

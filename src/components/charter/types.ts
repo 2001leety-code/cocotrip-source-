@@ -10,7 +10,7 @@ export type OriginCode =
 export type ServiceMode = 'airport_transfer' | 'day_tour' | 'multi_day' | 'kpop_shuttle' | 'transfer';
 
 // 차종 4종 (2026-06-30): staria=프리미엄 비즈니스(캡틴시트), staria_9=9인승, sprinter=중형단체, bus=대형단체.
-//   staria/staria_9 = 즉시결제 가능(가이드 없음), sprinter/bus = 협의/가이드 필수.
+//   staria/staria_9 = 즉시결제 가능, sprinter = 가이드 선택(2026-12-07), bus = 협의.
 //   'vip'(의전) 은 신규 선택지에서 제거 — 과거 예약 라벨 표시는 vehicleLabel 딕셔너리로만 보존.
 export type VehicleType = 'staria' | 'staria_9' | 'sprinter' | 'bus';
 
@@ -81,7 +81,7 @@ export interface WizardState {
   //   origin+dest 좌표까지 있어야 경로 km 계산됨(없으면 무시 → 기존 matrix). 플래그 OFF=미노출/무영향.
   waypoints?: WaypointStop[];
   options: {
-    licensedGuide?: boolean;     // 면허 가이드 (300k/일) — staria 옵션. sprinter/bus는 자동 가산이라 무의미
+    licensedGuide?: boolean;     // 면허 가이드 (300k/일) — staria·sprinter 공통 선택 옵션
     airportPicket?: boolean;
     childSeat?: boolean;
     night?: boolean;             // 18:00 이후 야간 할증

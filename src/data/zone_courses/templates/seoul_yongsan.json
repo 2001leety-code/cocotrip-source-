@@ -17,7 +17,7 @@
   "passport_required": false,
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "notes": "Yongsan/Itaewon — halal/vegan 풍부. HYBE 인접. ODsay/Naver API key 없을 시 mock transit, 운영자 재실행 의무.",
   "stops": [
     {

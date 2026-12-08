@@ -17,7 +17,7 @@
   "passport_required": false,
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "notes": "Foundation PoC — Jongno 전통 코스. ODsay/Naver API key 없을 시 mock transit 으로 빌드되며 prod 재실행 필요.",
   "stops": [
     {

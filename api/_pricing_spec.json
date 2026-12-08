@@ -7,7 +7,7 @@
   "policy_krw_per_usd": 1350,
   "policy_krw_per_usd_comment": "고정 가격의 KRW↔USD 표시 정책 (운영자 2026-09-24 승인): 1 USD = 1,350 KRW. 고정 KRW 상품의 USD 표시는 Math.round(KRW / 1350). 결제 주문은 상품별 고정 USD 계약 또는 동일 고정환율을 사용하며 이 Vite 표시환율 override에 의존하지 않는다.",
   "charter_usd_fix_rate": 1350,
-  "charter_usd_fix_rate_comment": "차터 전체(airport/tour/transfer/multiday/kpop/custom) KRW 가격의 고정 USD 환산율 (운영자 2026-09-24 승인 1350). KRW를 USD로 바꿀 때 정수 달러 반올림. 서울 프라이빗 기본 상품은 예외로 SSOT 기준가 ₩337,500 = $250. tour_seoul_night 는 fixed_usd_products 의 1인 $49 native USD. AI 플래너(ai_planner_full) 기존 고정 $9.90은 별도 정책으로 유지.",
+  "charter_usd_fix_rate_comment": "차터 전체(airport/tour/transfer/multiday/kpop/custom) KRW 가격의 고정 USD 환산율 (운영자 2026-09-24 승인 1350). KRW를 USD로 바꿀 때 정수 달러 반올림. 서울 프라이빗 기본 상품은 SSOT 기준가 ₩350,000 = $259 (운영자 2026-12-07 결정, 이전 ₩337,500 = $250). tour_seoul_night 는 fixed_usd_products 의 1인 $49 native USD. AI 플래너(ai_planner_full) 기존 고정 $9.90은 별도 정책으로 유지.",
   "fixed_usd_products": {
     "tour_seoul_night": {
       "unit_price_usd": 49,
@@ -214,7 +214,7 @@
       "guide_daily_fee": 0,
       "metro_charter": {
         "h4": 291200,
-        "h8": 337500,
+        "h8": 350000,
         "h12": 572000,
         "overtime_hourly": 33000
       },
@@ -248,7 +248,7 @@
       "guide_daily_fee": 0,
       "metro_charter": {
         "h4": 291200,
-        "h8": 337500,
+        "h8": 350000,
         "h12": 572000,
         "overtime_hourly": 33000
       },
@@ -272,10 +272,10 @@
       "max_pax": 15,
       "features_ko": [
         "9~15인 탑승",
-        "영어 가이드 포함",
+        "영어 가이드 선택 가능",
         "대형 수하물 공간"
       ],
-      "guide_required": true,
+      "guide_required": false,
       "guide_daily_fee": 300000,
       "metro_charter": {
         "h4": 422240,
@@ -290,10 +290,10 @@
         "daily_service_fee": 280000,
         "overnight_driver_fee": 100000
       },
-      "description_ko": "중형 단체 (9~15인) · 가이드 필수",
-      "description_en": "Medium group (9-15) · Guide required",
-      "description_ja": "中型グループ（9～15名）・ガイド必須",
-      "description_zh": "中型团（9~15人）· 需要导游"
+      "description_ko": "중형 단체 (9~15인) · 가이드 선택",
+      "description_en": "Medium group (9-15) · Guide optional",
+      "description_ja": "中型グループ（9～15名）・ガイド任意",
+      "description_zh": "中型团（9~15人）· 导游可选"
     },
     "bus": {
       "name_ko": "대형버스",
@@ -447,9 +447,13 @@
     "seoul-city": {
       "name_ko": "서울 시내 투어",
       "name_en": "Seoul City Tour",
-      "priceKRW": 337500,
-      "priceUSD": 250,
+      "priceKRW": 350000,
+      "priceUSD": 259,
       "hours": 8,
+      "vehiclePriceKRW": {
+        "sprinter": 600000
+      },
+      "vehiclePriceKRW_comment": "차종 고정 차량값(차종 배수 대신 씀). 2026-12-07 운영자: 서울 시내 8시간 스프린터 = 차량 ₩600,000. 가이드 ₩300,000/일은 선택(licensedGuide 옵션, charter-extras 가 더함). 다른 상품의 스프린터는 스타리아 ×2.0 그대로.",
       "spots": [
         "경복궁",
         "홍대",

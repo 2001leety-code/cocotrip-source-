@@ -81,9 +81,10 @@ const TITLES: Record<string, string[]> = {
 // article 5 and article 6 of every language (8 times) with its contact once per language (4 times); Google LLC
 // has two more article 6 rows, for Gemini (the AI used when Claude is unavailable) and for Google Wallet, and
 // article 7 names it as the recipient of the Wallet pass (Google also uses it for its own services, so it is a
-// provision, not entrustment) (20 and 12).
+// provision, not entrustment); the article 12 history of the 2026-12-14 revision names its article 6 row once per
+// language (it now points to article 4's backup and deleted-file periods) (24 and 12).
 const RECIPIENTS: Array<[string, string, number, number]> = [
-  ['Google LLC', 'googlekrsupport@google.com', 20, 12],
+  ['Google LLC', 'googlekrsupport@google.com', 24, 12],
   ['Anthropic PBC', 'privacy@anthropic.com', 8, 4],
   ['Vercel Inc.', 'privacy@vercel.com', 8, 4],
   ['PayPal Pte. Ltd.', 'skrprivacy@paypal.com', 8, 4],
@@ -91,11 +92,14 @@ const RECIPIENTS: Array<[string, string, number, number]> = [
   ['Functional Software, Inc.', 'compliance@sentry.io', 8, 4],
   ['Telegram Messenger Inc.', 'edpo.com/telegram-gdpr-data-request', 8, 4],
   ['PostHog Inc.', 'privacy@posthog.com', 8, 4],
+  // 2026-12-16 revision: WhatsApp LLC also carries the WhatsApp support inbox (articles 5 and 6), on top of its
+  // messenger line in article 6 — 3 per language.
+  ['WhatsApp LLC', 'whatsapp.com/legal/privacy-policy', 12, 4],
 ];
 
 // Companies behind the messengers the 'Company' contacts customers through (article 6), once per language.
+// WhatsApp LLC is counted with the recipients above.
 const MESSENGERS = [
-  'WhatsApp LLC',
   'Kakao Corp.',
   'LY Corporation',
   'WeChat International Pte. Ltd.',
@@ -120,6 +124,27 @@ describe('privacy policy articles', () => {
   it.each(RECIPIENTS)('%s is named in articles 5 and 6 of every language, with its contact', (name, contact, named, contacts) => {
     expect(count(name)).toBe(named);
     expect(count(contact)).toBe(contacts);
+  });
+
+  // Inquiry and email sorting and reply drafting go to Claude first and Gemini when Claude is unavailable (operator
+  // decision 2026-12-07; the items are what Brain really sends). Purpose wording: article 5 Google + Anthropic and
+  // article 6 Anthropic + Gemini rows = 4 per language (the closing bracket after it keeps the article 12 sentence
+  // from being counted); the item wording (sender name and email address) is in the article 6 Anthropic row once.
+  it.each([
+    ['en', 'sorting inquiries and emails and drafting replies (', 'sender name and email address, subject and content'],
+    ['ko', '문의·메일 분류와 답장 초안 작성(', '보낸 사람 이름·이메일 주소, 제목, 내용'],
+    ['ja', 'お問い合わせ・メールの分類と返信の下書き作成（', '送信者の氏名・メールアドレス、件名、内容'],
+    ['zh', '咨询及邮件的分类与回复草稿的撰写（', '发件人姓名及电子邮箱、标题、内容'],
+  ])('articles 5 and 6 name inquiry and email sorting and reply drafting in every language (%s)', (_lang, purpose, items) => {
+    expect(count(purpose)).toBe(4);
+    expect(count(items)).toBe(1);
+  });
+
+  // Article 4 names the customer upload folders (deleted files restorable 7 days); a new upload folder in storage.rules
+  // must be added to that sentence first. tours/ is operator-only product photos.
+  it('storage.rules has only the upload folders article 4 names (plus the operator-only tours/)', () => {
+    const folders = [...read('storage.rules').matchAll(/match \/([a-z_]+)\/\{\w+\}\/\{allPaths/g)].map((m) => m[1]);
+    expect(folders).toEqual(['reviews', 'free_claims', 'tours', 'community']);
   });
 
   // Checked 2026-11-20 (setting names only, no values): production has no DISCORD_WEBHOOK_URL, so api/_shared/notify.js

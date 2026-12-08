@@ -46,9 +46,8 @@ async function navigateToStep3(page: Page, mainCityEn: string, activityRegex: Re
   await page.waitForTimeout(200);
   await page.getByRole('button', { name: activityRegex }).first().click();
   await page.waitForTimeout(200);
-  // Use exact match — the step indicator button shares the text but is
-  // prefixed with the step number ("3 Tell us…"), so exact disambiguates.
-  await page.getByRole('button', { name: 'Tell us your food preferences', exact: true }).click();
+  // The destination step's next button is named after the food step (short label).
+  await page.getByRole('button', { name: 'Food preferences', exact: true }).click();
   await page.waitForTimeout(800);
 
   // Step 2 (food): the next button is labeled with the next step's heading:

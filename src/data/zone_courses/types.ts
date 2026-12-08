@@ -348,7 +348,7 @@ export interface ZoneCourseBlock {
   source: ZoneCourseSource;
   /** ISO 날짜 — 검증 완료 시점 */
   verified_at: string;
-  /** 검증자 email */
+  /** 검증자 역할 이름(예: 'operator') — 게시된 코스는 공개 문서라 이메일·실명 금지(2026-12-03) */
   verified_by: string;
   /** ISO 날짜 — 마지막 운영자 점검 (월 1회 권장) */
   last_review_date: string;

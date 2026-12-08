@@ -331,7 +331,7 @@
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
   "verified_at": "2026-05-22",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "last_review_date": "2026-05-22",
   "notes": "placeholder — 운영자 prod 재빌드 후 좌표/transit 정확화 필요. 성심당 아침 일찍 방문 줄 최소화. 근현대사전시관·시립박물관 월요일 휴관 주의. 대전 지하철 1호선 연계 효율적. 성심당 두부두루치기 DB 수집 권장."
 }

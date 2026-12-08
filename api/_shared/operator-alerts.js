@@ -38,6 +38,7 @@ const CATEGORY_LABELS = {
   'coupon-race':       '쿠폰 레이스',
   'cs-overdue':        'CS 미답변',
   'complaint-overdue': '신고 미응답',
+  'whatsapp-inbox':    'WhatsApp 새 문의', // 건수·마감·관리 화면 주소만. 손님 글·번호 금지 (디스코드로도 복사됨)
 };
 
 const VALID_CATEGORIES = new Set(Object.keys(CATEGORY_LABELS));

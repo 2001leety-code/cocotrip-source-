@@ -52,7 +52,7 @@ describe('B-CHT1 — Staria + 서울 1-day 단일가', () => {
     });
     expect(q).not.toBeNull();
     expect(q!.needsCustomQuote).toBe(false);
-    // daily_tour_prices['seoul-city'].priceKRW(337,500) + staria 7인 캡틴 정액 33,000 = 370,500.
+    // daily_tour_prices['seoul-city'].priceKRW(350,000) + staria 7인 캡틴 정액 33,000 = 383,000.
     expect(q!.subtotalKRW).toBe(DAILY_TOUR_PRICES['seoul-city'].priceKRW + 33_000);
     expect(q!.source).toBe('package');
     expect(q!.vehicle).toBe('staria');
@@ -88,7 +88,7 @@ describe('B-CHT1 — Staria + 서울 1-day 단일가', () => {
 // ─────────────────────────────────────────────────────────
 
 describe('B-CHT2 — Sprinter + ICN→Busan 합리적 가격', () => {
-  it('Sprinter + ICN→Busan: 매트릭스 priceKRW(660k, 2026-05-12 P0-Q3) × 2.0(sprinter) = 1,320,000 + 가이드 300k', () => {
+  it('Sprinter + ICN→Busan: 매트릭스 priceKRW(660k, 2026-05-12 P0-Q3) × 2.0(sprinter) = 1,320,000 (가이드는 선택)', () => {
     const q = calculateQuote({
       ...baseState,
       vehicle: 'sprinter',
@@ -102,12 +102,10 @@ describe('B-CHT2 — Sprinter + ICN→Busan 합리적 가격', () => {
     expect(q!.needsCustomQuote).toBe(false);
     // 660k × 2.0 = 1,320,000 (vehicleChargeKRW) — Q3 운영자 결정: ICN→부산 ₩600K → ₩660K
     expect(q!.vehicleChargeKRW).toBe(1_320_000);
-    // Sprinter 는 가이드 자동 가산 (300k)
-    const guideAddon = q!.addons.find(a => a.key === 'guide_required');
-    expect(guideAddon).toBeDefined();
-    expect(guideAddon!.amountKRW).toBe(300_000);
-    // 합계 = 1,320,000 + 300,000 = 1,620,000 (야간/할인 없음)
-    expect(q!.subtotalKRW).toBe(1_620_000);
+    // 2026-12-07 운영자: Sprinter 가이드는 선택 → 옵션 안 고르면 가이드 가산 없음
+    expect(q!.addons.find(a => a.key === 'guide_required' || a.key === 'licensed_guide')).toBeUndefined();
+    // 합계 = 1,320,000 (야간/할인/옵션 없음)
+    expect(q!.subtotalKRW).toBe(1_320_000);
     expect(q!.subtotalKRW).toBeGreaterThan(0);
     expect(Number.isFinite(q!.subtotalKRW)).toBe(true);
     expect(Number.isNaN(q!.subtotalKRW)).toBe(false);
@@ -417,9 +415,9 @@ describe('B-CHT8 — resolveProductType ↔ calculateQuote 가격 일관성', ()
     expect(resolved.priceKRW).toBe(quote!.vehicleChargeKRW);
   });
 
-  it('Sprinter + airport_transfer: 즉시 결제 비활성 + 견적 vehicleChargeKRW > 0', () => {
-    // Sprinter 는 가이드비 등 별도 계산 복잡 → resolveProductType.payable=false
-    // 위저드는 견적 표시 (vehicleChargeKRW > 0) + addons.guide_required 가산
+  it('Sprinter + airport_transfer: 즉시 결제 + 결제 금액 = 견적 vehicleChargeKRW (2026-12-07 서버 계산 전환)', () => {
+    // 2026-12-07 감사: 스프린터 공항은 서버(createPaypalOrder packageVehicleKrw)가 기본가 × 2.0 을 직접 센다
+    // → payable=true, 금액 = 위저드 견적과 같음. 가이드는 선택(2026-12-07) → 자동 가산 없음
     const state: WizardState = {
       ...baseState,
       vehicle: 'sprinter',
@@ -431,11 +429,10 @@ describe('B-CHT8 — resolveProductType ↔ calculateQuote 가격 일관성', ()
     };
     const resolved = resolveProductType(state);
     const quote = calculateQuote(state);
-    // PayPal payable=false (Sprinter 별도 견적)
-    expect(resolved.payable).toBe(false);
-    // 위저드는 그래도 견적 노출 (vehicleChargeKRW > 0, guide 가산)
+    expect(resolved.payable).toBe(true);
     expect(quote!.vehicleChargeKRW).toBeGreaterThan(0);
-    expect(quote!.addons.some(a => a.key === 'guide_required')).toBe(true);
+    expect(resolved.priceKRW).toBe(quote!.vehicleChargeKRW);
+    expect(quote!.addons.some(a => a.key === 'guide_required')).toBe(false);
   });
 
   it('Bus + airport_transfer: payable=false + 위저드 vehicleChargeKRW=0 (협의 트리거)', () => {
@@ -912,14 +909,14 @@ describe('B-CHT17 — SSOT airport_transfer_pricing_formula 일관성', () => {
 });
 
 // ─────────────────────────────────────────────────────────
-// B-CHT18: Sprinter 가이드 중복 가산 차단 (P1 #9 fix, 2026-05-12)
-//   기존: sprinter 자동 guide_required ₩300K + 사용자 옵션 licensed_guide ₩300K = ₩600K 중복.
-//   수정: vehicle === 'sprinter' 일 때 licensed_guide 옵션 무시 (server-side dedup).
-//   UI Step5DateOptions 도 sprinter 선택 시 OptionPill 숨김.
+// B-CHT18: Sprinter 가이드 = 선택 옵션 (2026-12-07 운영자 "가이드 옵션으로 넣어")
+//   예전(P1 #9, 2026-05-12): sprinter 자동 guide_required ₩300K + licensed_guide 옵션 무시(중복 방지).
+//   지금: 자동 가산 없음. licensedGuide 를 고를 때만 licensed_guide ₩300K 한 번 (staria 와 같은 규칙).
+//   가이드 한 번만 붙는지(₩600K 중복 회귀)도 같이 지킨다.
 // ─────────────────────────────────────────────────────────
 
-describe('B-CHT18 — Sprinter 가이드 중복 가산 차단 (P1 #9 fix)', () => {
-  it('Sprinter + licensedGuide=true → addons 에 licensed_guide 미포함 (dedup)', () => {
+describe('B-CHT18 — Sprinter 가이드 선택 옵션 (2026-12-07)', () => {
+  it('Sprinter + licensedGuide=true → licensed_guide ₩300K 한 번, guide_required 없음', () => {
     const q = calculateQuote({
       ...baseState,
       vehicle: 'sprinter',
@@ -931,16 +928,13 @@ describe('B-CHT18 — Sprinter 가이드 중복 가산 차단 (P1 #9 fix)', () =
       options: { licensedGuide: true },
     });
     expect(q).not.toBeNull();
-    // licensed_guide 가 추가되지 않아야 함 (sprinter 자동 guide_required 와 중복 회피)
     const licensedGuide = q!.addons.find(a => a.key === 'licensed_guide');
-    expect(licensedGuide).toBeUndefined();
-    // guide_required 는 sprinter 자동 가산이라 존재
-    const guideRequired = q!.addons.find(a => a.key === 'guide_required');
-    expect(guideRequired).toBeDefined();
-    expect(guideRequired!.amountKRW).toBe(300_000);
+    expect(licensedGuide).toBeDefined();
+    expect(licensedGuide!.amountKRW).toBe(300_000);
+    expect(q!.addons.find(a => a.key === 'guide_required')).toBeUndefined();
   });
 
-  it('Sprinter + licensedGuide=true 합계 = ₩300K (₩600K 중복 회귀 차단)', () => {
+  it('Sprinter 가이드 켬 - 끔 = 정확히 ₩300K (₩600K 중복 회귀 차단)', () => {
     const stateOn = {
       ...baseState,
       vehicle: 'sprinter' as const,
@@ -957,9 +951,10 @@ describe('B-CHT18 — Sprinter 가이드 중복 가산 차단 (P1 #9 fix)', () =
     };
     const qOn = calculateQuote(stateOn);
     const qOff = calculateQuote(stateOff);
-    // licensedGuide 옵션이 sprinter 견적에 영향 X — 두 결과 subtotalKRW 동일.
-    expect(qOn!.subtotalKRW).toBe(qOff!.subtotalKRW);
-    // 가이드 비용 단일 가산 확인 — guide_required addon 만 ₩300K
+    // 가이드를 고르면 정확히 ₩300K 만 더해진다.
+    expect(qOn!.subtotalKRW - qOff!.subtotalKRW).toBe(300_000);
+    expect(qOff!.addons.find(a => a.key === 'licensed_guide' || a.key === 'guide_required')).toBeUndefined();
+    // 가이드 비용 단일 가산 확인 — 가이드 행 합 ₩300K
     const guideTotal = qOn!.addons
       .filter(a => a.key === 'licensed_guide' || a.key === 'guide_required')
       .reduce((s, a) => s + a.amountKRW, 0);

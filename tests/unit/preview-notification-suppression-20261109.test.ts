@@ -225,6 +225,57 @@ describe('production unchanged even with flags true', () => {
     expect(m.JWT).toHaveBeenCalledWith({ email: 'test-client', key: 'test-not-a-key', scopes: ['https://www.googleapis.com/auth/spreadsheets'] });
     expect(m.sheets).toHaveBeenCalledWith({ version: 'v4', auth: m.JWT.mock.instances[0] });
   });
+  it('recordLeadToSheets decodes base64 JSON GOOGLE_SERVICE_ACCOUNT_KEY (2026-12-03)', async () => {
+    setFlags('production');
+    delete process.env.GOOGLE_PRIVATE_KEY;
+    const pem = ['-----BEGIN PRIVATE KEY-----', 'ZmFrZWtleQ==', '-----END PRIVATE KEY-----'].join(String.fromCharCode(10));
+    process.env.GOOGLE_SERVICE_ACCOUNT_KEY = Buffer.from(JSON.stringify({ private_key: pem })).toString('base64');
+    await recordLeadToSheets({ email: 'a@example.test', guestName: 'g', area: 'x', styles: ['a'], pax: 1, planId: 'p' });
+    expect(m.JWT).toHaveBeenCalledWith({ email: 'test-client', key: pem, scopes: ['https://www.googleapis.com/auth/spreadsheets'] });
+    expect(m.append).toHaveBeenCalledTimes(1);
+  });
+  it('recordLeadToSheets still accepts a raw PEM in GOOGLE_SERVICE_ACCOUNT_KEY', async () => {
+    setFlags('production');
+    delete process.env.GOOGLE_PRIVATE_KEY;
+    process.env.GOOGLE_SERVICE_ACCOUNT_KEY = '-----BEGIN PRIVATE KEY-----\\nZmFrZWtleQ==\\n-----END PRIVATE KEY-----';
+    await recordLeadToSheets({ email: 'a@example.test', guestName: 'g', area: 'x', styles: ['a'], pax: 1, planId: 'p' });
+    const pem = ['-----BEGIN PRIVATE KEY-----', 'ZmFrZWtleQ==', '-----END PRIVATE KEY-----'].join(String.fromCharCode(10));
+    expect(m.JWT).toHaveBeenCalledWith({ email: 'test-client', key: pem, scopes: ['https://www.googleapis.com/auth/spreadsheets'] });
+  });
+  // 2026-12-04: 키와 이메일은 한 짝이어야 한다 — Leads 가 예약 시트와 다른 계정 이메일을 고르면 Leads 만 조용히 실패한다.
+  it('recordLeadToSheets uses client_email from the base64 JSON key, not GOOGLE_CLIENT_EMAIL (a)', async () => {
+    setFlags('production');
+    delete process.env.GOOGLE_PRIVATE_KEY;
+    process.env.GOOGLE_CLIENT_EMAIL = 'other-client@example.test';
+    const pem = ['-----BEGIN PRIVATE KEY-----', 'ZmFrZWtleQ==', '-----END PRIVATE KEY-----'].join(String.fromCharCode(10));
+    process.env.GOOGLE_SERVICE_ACCOUNT_KEY = Buffer.from(JSON.stringify({ client_email: 'json@example.test', private_key: pem })).toString('base64');
+    await recordLeadToSheets({ email: 'a@example.test', guestName: 'g', area: 'x', styles: ['a'], pax: 1, planId: 'p' });
+    expect(m.JWT).toHaveBeenCalledWith({ email: 'json@example.test', key: pem, scopes: ['https://www.googleapis.com/auth/spreadsheets'] });
+  });
+  it('recordLeadToSheets with a PEM key prefers GOOGLE_SERVICE_ACCOUNT_EMAIL over GOOGLE_CLIENT_EMAIL (b)', async () => {
+    setFlags('production');
+    process.env.GOOGLE_CLIENT_EMAIL = 'other-client@example.test';
+    process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL = 'svc@example.test';
+    await recordLeadToSheets({ email: 'a@example.test', guestName: 'g', area: 'x', styles: ['a'], pax: 1, planId: 'p' });
+    expect(m.JWT).toHaveBeenCalledWith({ email: 'svc@example.test', key: 'test-not-a-key', scopes: ['https://www.googleapis.com/auth/spreadsheets'] });
+  });
+  it('Leads and booking sheet sign in as the same account for the same env (c)', async () => {
+    setFlags('production');
+    fakeSheetsCreds(); // GOOGLE_SERVICE_ACCOUNT_EMAIL = svc@example.test + PEM 키
+    process.env.GOOGLE_CLIENT_EMAIL = 'other-client@example.test';
+    await recordLeadToSheets({ email: 'a@example.test', guestName: 'g', area: 'x', styles: ['a'], pax: 1, planId: 'p' });
+    const leadsEmail = (m.JWT.mock.calls[0] as unknown as [{ email: string }])[0].email;
+    routeSheets([
+      { method: 'GET', url: SHEETS_PREFIX + encodeURIComponent('시트1!N:N'), body: { range: '시트1!N1:N1', majorDimension: 'ROWS', values: [['PayPal거래ID']] } },
+      { method: 'POST', url: SHEETS_PREFIX + encodeURIComponent('시트1!A:R') + ':append?valueInputOption=USER_ENTERED', body: { updates: { updatedRows: 1 } } },
+    ]);
+    await appendBooking({ transactionId: 'T-SAME', customerName: 'g' });
+    const tokenCall = fetchMock.mock.calls.find((c) => String(c[0]) === TOKEN_URL);
+    const assertion = new URLSearchParams(String(tokenCall?.[1]?.body)).get('assertion') || '';
+    const payload = JSON.parse(Buffer.from(assertion.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8')) as { iss: string };
+    expect(payload.iss).toBe('svc@example.test');
+    expect(leadsEmail).toBe(payload.iss);
+  });
   it('appendBooking keeps the original env-skip path', async () => {
     setFlags('production');
     delete process.env.GOOGLE_PRIVATE_KEY;

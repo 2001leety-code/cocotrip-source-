@@ -52,11 +52,17 @@ export default function AdminPlans() {
   const [creditDelta, setCreditDelta] = useState<number>(1);
   const [adjusting, setAdjusting] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // 손님 삭제 요구 칸 — 켠 일정 번호를 기억해, 다른 일정을 고르면 저절로 꺼진다.
+  const [noCopyFor, setNoCopyFor] = useState<string | null>(null);
+  const noCopy = !!selectedPlan && noCopyFor === selectedPlan.planId;
 
   const handleDeletePlan = async () => {
     if (!user || !selectedPlan) return;
     const title = selectedPlan.title || '제목 없음';
-    const confirmMsg = `이 플랜을 정말 삭제할까요?\n\n제목: ${title}\nplanId: ${selectedPlan.planId}\n사용자: ${selectedPlan.userEmail || '-'}\n\n복구는 admin_delete_audit 컬렉션에 30일 backup 됩니다.`;
+    const copyLine = noCopy
+      ? '손님 삭제 요구 — 복구용 사본을 남기지 않습니다(되살릴 수 없음).'
+      : '복구용 사본이 admin_delete_audit 컬렉션에 30일 남습니다.';
+    const confirmMsg = `이 플랜을 정말 삭제할까요?\n\n제목: ${title}\nplanId: ${selectedPlan.planId}\n사용자: ${selectedPlan.userEmail || '-'}\n\n${copyLine}`;
     if (!confirm(confirmMsg)) return;
     setDeleting(true);
     try {
@@ -64,11 +70,14 @@ export default function AdminPlans() {
       const res = await fetch('/api/admin-plan-lookup', {
         method: 'POST',
         headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ planId: selectedPlan.planId, action: 'delete', confirm: true }),
+        body: JSON.stringify({ planId: selectedPlan.planId, action: 'delete', confirm: true, keepCopy: !noCopy }),
       });
       const json = await res.json();
       if (!json.ok) throw new Error(json.error || '삭제 실패');
-      toast.success(`삭제 완료 — backup: admin_delete_audit`);
+      // 서버 답으로 정한다 — 서버가 옛 판이면 칸을 켜도 사본이 남는다.
+      const copied = json.data?.backedUpTo === 'admin_delete_audit';
+      if (noCopy && copied) toast.error(`삭제는 됐지만 사본이 남았어요 — Firebase 콘솔 admin_delete_audit 에서 planId ${selectedPlan.planId} 문서를 지우세요`);
+      else toast.success(copied ? '삭제 완료 — 사본: admin_delete_audit(30일)' : '삭제 완료 — 사본 없음');
       setSelectedPlan(null);
       // search 결과에서도 제거
       setPlans((prev) => prev.filter((p) => p.planId !== selectedPlan.planId));
@@ -376,8 +385,16 @@ export default function AdminPlans() {
                 <Trash2 className="w-4 h-4" /> 플랜 삭제 (위험)
               </h3>
               <p className="text-xs text-red-600/80 mb-3 leading-relaxed">
-                테스트 플랜 또는 사용자 요청에 의한 영구 삭제. 삭제 즉시 사용자가 해당 플랜 접근 불가. 30일간 <code className="bg-red-100 px-1 rounded">admin_delete_audit</code> 컬렉션에 backup 저장됩니다. 일반 사용자 환불은 credits 조정으로 처리하세요.
+                테스트 플랜 또는 사용자 요청에 의한 영구 삭제. 삭제 즉시 사용자가 해당 플랜 접근 불가. 복구용 사본이 30일간 <code className="bg-red-100 px-1 rounded">admin_delete_audit</code> 컬렉션에 남습니다 — 손님이 삭제를 요구했으면 아래 칸을 켜세요(사본 없이 지움, 개인정보 보호법·처리방침 제3조). 이미 사본을 남기고 지운 일정에 삭제 요구가 오면 Firebase 콘솔 <code className="bg-red-100 px-1 rounded">admin_delete_audit</code> 에서 그 planId 문서를 지우세요. 일반 사용자 환불은 credits 조정으로 처리하세요.
               </p>
+              <label className="flex items-center gap-2 text-xs text-red-700 mb-3">
+                <input
+                  type="checkbox"
+                  checked={noCopy}
+                  onChange={(e) => setNoCopyFor(e.target.checked ? selectedPlan.planId : null)}
+                />
+                손님이 삭제를 요구함 — 복구용 사본을 남기지 않음
+              </label>
               <button
                 type="button"
                 onClick={handleDeletePlan}

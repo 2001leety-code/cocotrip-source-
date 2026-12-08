@@ -17,7 +17,7 @@
   "passport_required": false,
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "notes": "제주 중문 zone — 리조트단지 + 폭포 + 식물원 + 해변. 차량 이동 다수. Mock transit / lat/lng 검증 필요 — 운영자 재빌드 권장.",
   "stops": [
     {

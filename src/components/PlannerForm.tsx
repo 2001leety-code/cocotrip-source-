@@ -644,7 +644,8 @@ export function PlannerForm({ onSubmit, isLoading, t, lang = 'en' }: Props) {
             <Bus className="w-5 h-5 shrink-0 mt-0.5" />
             <div className="text-left">
               <p className="font-semibold">{p.vehicleSprinter}</p>
-              <p className="text-[11px] text-amber-400/70 font-normal mt-0.5">{p.vehicleGuideRequired}</p>
+              {/* 2026-12-07: 스프린터 가이드는 선택 → "가이드 포함" 문구 대신 차터 표시 */}
+              <p className="text-[11px] text-white/55 font-normal mt-0.5">{p.transportCharter}</p>
             </div>
           </button>
           {/* 대형버스 */}
@@ -657,8 +658,8 @@ export function PlannerForm({ onSubmit, isLoading, t, lang = 'en' }: Props) {
             </div>
           </button>
         </div>
-        {/* 가이드 안내 박스 */}
-        {(transport === 'sprinter' || transport === 'bus') && (
+        {/* 가이드 안내 박스 — bus 만. sprinter 가이드는 2026-12-07 부터 선택(AI 플래너 값에도 가이드 없음). */}
+        {transport === 'bus' && (
           <div className="mt-3 flex items-start gap-2 bg-amber-500/10 border border-amber-500/25 rounded-xl px-4 py-3">
             <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
             <p className="text-xs text-amber-200/80 leading-relaxed">{p.vehicleGuideNote}</p>

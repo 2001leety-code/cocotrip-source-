@@ -782,6 +782,9 @@ export default function AdminAiOpsCenterDevHarness() {
           input.expectedDraftHash !== current.draftHash)
       )
         return { ok: false, code: "DRAFT_CONFLICT" };
+      // Synthetic server rejection of a draft save (no request is made).
+      if (input.action === "draft" && params.get("email-reply") === "reject")
+        return { ok: false, code: "REPLY_UNAVAILABLE" };
       if (input.action === "draft") {
         const next: CompanyEmailReplyWorkflow = {
           request: input.request,

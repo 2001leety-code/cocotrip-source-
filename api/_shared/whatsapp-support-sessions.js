@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 
 export const WHATSAPP_SESSIONS_COLLECTION = 'whatsapp_inbox_sessions';
-export const SESSION_DURATION_MS = 7_200_000;
+// 2026-12-08 operator decision: dedicated support number, START opens 24 hours (was 2 hours).
+export const SESSION_DURATION_MS = 86_400_000;
+// Sessions started before that change keep their exact 2-hour deadline: never extended, never treated as corrupt.
+const LEGACY_SESSION_DURATION_MS = 7_200_000;
 export const START_FRESHNESS_MS = 120_000;
 export const WHATSAPP_PRIVACY_MODE = 'explicit_sessions_v1';
 const SESSION_KEYS = new Set(['policyVersion', 'accountId', 'sender', 'status', 'startedAtMs', 'expiresAtMs', 'updatedAtMs', 'closedAtMs', 'lastStartMessageId']);
@@ -25,7 +28,8 @@ export function validateSupportSession(data, { accountId, sender, sessionId } = 
     || !['startedAtMs', 'expiresAtMs', 'updatedAtMs', 'closedAtMs'].every(key => safeTime(data[key]))
     || data.updatedAtMs <= 0 || data.closedAtMs > data.updatedAtMs || data.startedAtMs > data.updatedAtMs) return null;
   const noStart = data.startedAtMs === 0 && data.expiresAtMs === 0 && data.lastStartMessageId === '';
-  const priorStart = data.startedAtMs > 0 && data.expiresAtMs === data.startedAtMs + SESSION_DURATION_MS
+  const priorStart = data.startedAtMs > 0
+    && [SESSION_DURATION_MS, LEGACY_SESSION_DURATION_MS].includes(data.expiresAtMs - data.startedAtMs)
     && validSupportMessageId(data.lastStartMessageId);
   if (!noStart && !priorStart) return null;
   if (data.sender !== sender && !(data.sender === undefined && data.status === 'closed' && noStart)) return null;

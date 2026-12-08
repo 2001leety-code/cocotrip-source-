@@ -17,7 +17,7 @@
   "passport_required": false,
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "notes": "Gangnam 신규 PoC — 강남역/코엑스 + 가로수길 + 청담동 카페 + 강남 저녁. Mock transit / lat/lng 검증 필요 — 운영자 재빌드 권장.",
   "stops": [
     {

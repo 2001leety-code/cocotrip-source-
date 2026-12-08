@@ -12,8 +12,8 @@
  *
  * client items[].priceKRW 완전 불신 — productType + 식별 키만으로 재계산 (변조 차단).
  */
-import { resolveMultiDayCheckoutKrw, captainPremiumKrw } from './charter-multiday-price.js';
-import { isCharterExtrasProduct, charterExtrasKrw, sanitizeCharterOptions, deriveNightFromPickup } from './charter-extras.js';
+import { resolveMultiDayCheckoutKrw, captainPremiumKrw, packageVehicleKrw } from './charter-multiday-price.js';
+import { isCharterExtrasProduct, charterExtrasKrw, sanitizeCharterOptions, deriveNightFromPickup, isBasePriceVehicle } from './charter-extras.js';
 import { resolveTourCheckoutKrw } from './tour-price.js';
 import { resolveTransferCheckoutKrw } from './charter-transfer-price.js';
 import { isAiPlannerProduct } from './ai-planner-policy.js';
@@ -71,7 +71,8 @@ export function resolveKrwAmount(SPEC, productType, passengers, durationDays, ve
   // 차터/투어 — daily price × 일수 (P100: ×durationDays 필수).
   if (CHARTER_MAP[normalized]) {
     const dp = SPEC.daily_tour_prices[CHARTER_MAP[normalized]];
-    const dailyPrice = dp && dp.priceKRW;
+    // 2026-12-07: 차종 반영 — createPaypalOrder.js 정본과 같은 packageVehicleKrw (bus·모르는 차종 = null).
+    const dailyPrice = packageVehicleKrw(dp ? dp.priceKRW : null, dp ? dp.vehiclePriceKRW : null, vehicle);
     if (!dailyPrice) return null;
     const days = Number.isFinite(durationDays) && durationDays >= 1 ? Math.min(30, Math.floor(durationDays)) : 1;
     return dailyPrice * days + captain;
@@ -81,7 +82,8 @@ export function resolveKrwAmount(SPEC, productType, passengers, durationDays, ve
   if (normalized.startsWith('airport_')) {
     const key = normalized.slice('airport_'.length).replace(/_/g, '-');
     const ap = SPEC.airport_transfer_prices[key];
-    return ap && ap.priceKRW ? ap.priceKRW + captain : null;
+    const apBase = packageVehicleKrw(ap ? ap.priceKRW : null, null, vehicle);
+    return apBase ? apBase + captain : null;
   }
 
   // 콤보 — SSOT combo_packages 우선, 없으면 fallback. per-package discount_percent override.
@@ -94,6 +96,8 @@ export function resolveKrwAmount(SPEC, productType, passengers, durationDays, ve
     const airport = apc && apc.priceKRW;
     const tour = tpc && tpc.priceKRW;
     if (!airport || !tour) return null;
+    // 2026-12-07 검토(꼭 3): 콤보 값은 스타리아 기준 — 다른 차종을 붙이면 거절(createPaypalOrder 정본과 같음).
+    if (!isBasePriceVehicle(vehicle)) return null;
     let pctValue;
     if (typeof combo.discount_percent === 'number') {
       pctValue = combo.discount_percent;

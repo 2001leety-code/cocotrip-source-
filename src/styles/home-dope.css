@@ -1609,6 +1609,18 @@
   .home-dope .home-dope-sky-toggle { display: none; }
 }
 
+/* Phones: a hero eyebrow shares the sky toggle's band (44px at right 12px) and ran under
+   it (Home, and /links which also mounts SkyLayer). Keyed to the media condition the toggle
+   shows under, not to the toggle or SkyLayer's data-video: both appear only after app code
+   runs (the prerendered HTML has neither), so keying on them rewrapped the eyebrow after
+   first paint. Save-Data visitors and the poster-only /whatsapp-support hero get the room
+   without a toggle; it only shortens the line. */
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .home-dope .home-dope-hero__copy > .home-dope-eyebrow {
+    padding-right: 56px;
+  }
+}
+
 /* #sample-day transit legs: previous → next stop, the existing label, and one
    external directions link per leg. Wraps on phones. */
 .home-dope .home-dope-leg-note {

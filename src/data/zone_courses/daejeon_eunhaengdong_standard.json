@@ -289,7 +289,7 @@
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
   "verified_at": "2026-05-21",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "last_review_date": "2026-05-21",
   "notes": "placeholder — 운영자 prod 재빌드 후 좌표/transit 정확화 필요. 성심당 오전 오픈런 권장 (인기 빵 조기 품절). 식당 슬롯(order 3/6)은 verified_lunch/dinner placeholder — 대전 두부두루치기 DB 수집 권장. 국립중앙과학관 월요일 휴관."
 }

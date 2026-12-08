@@ -141,7 +141,7 @@ function renderDestination(over: Record<string, unknown> = {}) {
 describe('목적지 스텝 — 첫 빈 칸으로 데려간다', () => {
   it('도시·활동 둘 다 비면 둘 다 말하고, 도시 칸으로 포커스가 간다', () => {
     const { onNext } = renderDestination();
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(p.wizardFoodTitle) }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(p.wizardStepFood) }));
 
     expect(onNext).not.toHaveBeenCalled();
     expect(screen.getAllByText(p.wizardMissingCity).length).toBeGreaterThan(0);
@@ -154,7 +154,7 @@ describe('목적지 스텝 — 첫 빈 칸으로 데려간다', () => {
 
   it('도시만 채우면 남은 안내는 활동 하나, 포커스도 활동 칸으로', () => {
     renderDestination({ mainCity: 'Seoul', allCities: ['Seoul'], selectedCityKeys: ['seoul'] });
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(p.wizardFoodTitle) }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(p.wizardStepFood) }));
 
     expect(screen.queryByText(p.wizardMissingCity)).toBeNull();
     expectFocusedSection(p.wizardActivities, p.tripAreaLabel);
@@ -171,7 +171,7 @@ describe('목적지 스텝 — 첫 빈 칸으로 데려간다', () => {
       mainCity: 'Seoul', allCities: ['Seoul'], selectedCityKeys: ['seoul'],
       selectedActivities: ['Food'], canGoStep1: true,
     });
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(p.wizardFoodTitle) }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(p.wizardStepFood) }));
     expect(onNext).toHaveBeenCalledTimes(1);
   });
 });

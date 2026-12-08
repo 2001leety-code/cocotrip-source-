@@ -39,7 +39,8 @@ export function checkPaymentInvariants(bookingDocs = [], SPEC, opts = {}) {
     }
     const kind = priceAuditKind(b.productType);
     if (kind !== 'krw_fixed') { blindspot++; continue; }
-    const listKrw = resolveKrwAmount(SPEC, b.productType, b.paxCount || 1, 1);
+    // 2026-12-07: 차종을 넘겨야 스프린터 공항(기본가 × 2) 예약이 "정가 초과"로 잘못 울리지 않는다. 모르는 차종 = null → 감시 못 함.
+    const listKrw = resolveKrwAmount(SPEC, b.productType, b.paxCount || 1, 1, b.vehicleType || undefined);
     if (listKrw == null || listKrw <= 0) { blindspot++; continue; }
     audited++;
     const krw = Number(b.amountKRW) || 0;

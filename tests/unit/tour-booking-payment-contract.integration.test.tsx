@@ -304,8 +304,8 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
     fillActualRequiredFields(view);
     const orderButton = await getOrderButton();
     await waitFor(() => expect(orderButton.disabled).toBe(false));
-    expect(view.queryAllByText(/₩337,500/).length).toBeGreaterThan(0);
-    expect(view.queryAllByText('$250 USD').length).toBeGreaterThan(0);
+    expect(view.queryAllByText(/₩350,000/).length).toBeGreaterThan(0);
+    expect(view.queryAllByText('$259 USD').length).toBeGreaterThan(0);
     fireEvent.click(orderButton);
     await waitFor(() => expect(document.querySelector('[id^="paypal-btn-"]')).not.toBeNull());
 
@@ -313,11 +313,11 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
     expect(uiCall).toBeTruthy();
     const body = JSON.parse(String(uiCall![1]?.body));
     expect(body).toMatchObject({ productType: 'charter_seoul_city', passengers: 2, pickupTime: '09:00' });
-    expect(body.expectedUSD).toBe(250);
+    expect(body.expectedUSD).toBe(259);
     expect(serverState.snapshotWrites).toHaveLength(1);
-    expect(serverState.snapshotWrites[0].data).toMatchObject({ expectedKRW: 337500, expectedUSD: '250.00' });
+    expect(serverState.snapshotWrites[0].data).toMatchObject({ expectedKRW: 350000, expectedUSD: '259.00' });
     expect(serverState.paypalOrderBodies[0].purchase_units).toEqual([
-      expect.objectContaining({ amount: { currency_code: 'USD', value: '250.00' } }),
+      expect.objectContaining({ amount: { currency_code: 'USD', value: '259.00' } }),
     ]);
   });
 

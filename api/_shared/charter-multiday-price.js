@@ -34,6 +34,29 @@ export function captainPremiumKrw(spec, vehicle) {
   return Number.isFinite(p) && p > 0 ? p : 0;
 }
 
+/**
+ * 패키지(당일 투어·공항) 차량값(KRW) — 서버 SSOT. 화면 dayTourVehicleKrw(src/data/charterPricing.ts) 와
+ * resolveProductType 공항 식(round(기본가 × 배수))과 같은 모양 → 표시가==청구가(P311). 캡틴석·옵션은 호출처가 더한다.
+ * 2026-12-07 감사(outputs/web-sprinter-billing-audit-20261207 꼭 1·2): 전에는 서버가 차종을 값에 반영하지 않아
+ * 스프린터가 스타리아 기본가로 청구될 수 있었다.
+ * - vehicle 없음/빈 글자 → 기본가 (차종을 안 보내는 옛 호출: 투어 예약 창·inquiry-quote 호환)
+ * - VEHICLE_MULTIPLIER 의 자기 키가 아닌 차종(bus·모르는 값·"constructor") → null (결제 불가)
+ * - fixedMap[vehicle] 이 양의 안전 정수 → 그 값 (서울 시내 스프린터 600,000)
+ * - 그 밖 → Math.round(기본가 × 배수) (스프린터 2.0)
+ * @param {number} basePriceKRW  spec 기본가(스타리아)
+ * @param {object|null} fixedMap  spec vehiclePriceKRW (없으면 null)
+ * @param {string|undefined} vehicle
+ * @returns {number|null}
+ */
+export function packageVehicleKrw(basePriceKRW, fixedMap, vehicle) {
+  if (typeof basePriceKRW !== 'number' || !Number.isFinite(basePriceKRW) || basePriceKRW <= 0) return null;
+  if (vehicle === undefined || vehicle === null || vehicle === '') return basePriceKRW;
+  if (typeof vehicle !== 'string' || !Object.prototype.hasOwnProperty.call(VEHICLE_MULTIPLIER, vehicle)) return null;
+  const fixed = fixedMap && Object.prototype.hasOwnProperty.call(fixedMap, vehicle) ? fixedMap[vehicle] : undefined;
+  if (Number.isSafeInteger(fixed) && fixed > 0) return fixed;
+  return Math.round(basePriceKRW * VEHICLE_MULTIPLIER[vehicle]);
+}
+
 // 운영자 정책 (2026-06-02): 3일(durationDays>=3) 이상 멀티데이 차터 10% 할인.
 // 프론트 src/lib/multidayQuote.ts 의 동일 상수와 byte-identical (multiday-quote-frontend-parity.test.ts 가드).
 const MULTIDAY_DISCOUNT_MIN_DAYS = 3;

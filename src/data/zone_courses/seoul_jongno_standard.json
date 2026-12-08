@@ -281,7 +281,7 @@
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
   "verified_at": "2026-05-21",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "last_review_date": "2026-05-21",
   "notes": "Foundation PoC — Jongno 전통 코스. ODsay/Naver API key 없을 시 mock transit 으로 빌드되며 prod 재실행 필요. | NCP_CLIENT_ID/SECRET not set — lat/lng will be 0 placeholders. Re-run in prod env. | ODSAY_API_KEY not set — transit_matrix entries will use mock data. Re-run in prod env."
 }

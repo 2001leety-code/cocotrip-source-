@@ -17,7 +17,7 @@
   "passport_required": false,
   "requires_advance_booking": true,
   "source": "cocotrip_curated",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "notes": "한라산 백록담 트레킹 — 성판악 코스 (9.6km 왕복, 750m elevation). 한국 최고봉 (1947m). 사전 예약 의무 (한라산 탐방예약제). 12:30 진달래밭대피소 통과 시간 cutoff. Mock transit / lat/lng 검증 필요 — 운영자 재빌드 권장.",
   "trekking_meta": {
     "total_distance_km": 9.6,

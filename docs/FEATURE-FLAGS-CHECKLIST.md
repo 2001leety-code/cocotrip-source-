@@ -34,6 +34,8 @@
 
 추가 필수 값 `WHATSAPP_INBOX_PRIVACY_MODE=explicit_sessions_v1`도 **Vercel 서버 환경변수**다. 다른 값이나 미설정은 수신 준비 실패이며, 이전의 번호 일치만으로 저장하는 모드로 돌아가지 않는다. 새 `whatsapp_inbox_sessions` 컬렉션은 서버 관리자 전용이며 일반 클라이언트의 기존 기본 거부 규칙을 유지한다. `/api/admin-whatsapp-privacy`는 수신 OFF여도 올바른 WABA/전화번호/개인정보 모드가 준비되면 제외 연락처를 미리 설정할 수 있다. 이 준비 상태는 수신·AI 자동답장 활성화 증명이 아니다. [개인 대화 보호 계약](WHATSAPP-PRIVATE-CHAT-GUARD-2026-09-08.md)을 먼저 따른다.
 
+2026-12-08: 새 끝점 `/api/admin-whatsapp-draft-suggest`(관리 화면 "AI 초안" 단추, 저장·발송 없음) — 새 환경변수 없음, 기존 답장 스위치가 켜져야 동작. 상담 세션 24시간. 켜는 순서는 [개인 대화 보호 계약](WHATSAPP-PRIVATE-CHAT-GUARD-2026-09-08.md) 12-08 절.
+
 ## 2026-09-09 추가 — 받은함 보관 자동 정리
 
 새 환경변수·키·권한 변경은 없다. 현재 Gmail·WhatsApp 수신은 기본 OFF이고 이번 작업에서 실제 고객 데이터 삭제는 실행하지 않았다. 일반 문의 v2 사본은 상담을 `ordinary_no_evidence`로 종료한 뒤 30일이 지나야 정리 후보가 된다. 수신 시점의 `expiresAtMs: 0`·`expiresAt: null`은 TTL 삭제 약속이 아니며, 새 수신은 기존 `*_RETENTION_DAYS`와 별도로 최대 30일 나이만 허용한다. 기존 값은 legacy 호환과 수신 신선도 제한용이고 legacy 문서를 자동 이관하지 않는다.

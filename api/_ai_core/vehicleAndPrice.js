@@ -15,7 +15,9 @@ export function selectVehicle(pax, requestedVehicle) {
   return 'large_bus';
 }
 
-const BASE_PRICES_KRW = { staria_8: 330000, sprinter: 450000, large_bus: 650000 };
+// sprinter = Seoul city 8h vehicle price (operator 2026-12-07: ₩600,000; the licensed guide
+// ₩300,000/day is an optional add-on on the charter quote). Locked to the spec by vehicle-base-price-lock.test.ts.
+const BASE_PRICES_KRW = { staria_8: 350000, sprinter: 600000, large_bus: 650000 };
 
 export function calcPrice(vehicle, durationDays) {
   const base = BASE_PRICES_KRW[vehicle] || BASE_PRICES_KRW.staria_8;

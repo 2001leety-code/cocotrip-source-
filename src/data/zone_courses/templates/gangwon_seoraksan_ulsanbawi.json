@@ -17,7 +17,7 @@
   "passport_required": false,
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
-  "verified_by": "2001leety@gmail.com",
+  "verified_by": "operator",
   "notes": "설악산 울산바위 — 신흥사 출발 3.8km 편도. 정상부 808 철계단 구간 위험. 봄/가을 권장. Mock transit / lat/lng 검증 필요 — 운영자 재빌드 권장.",
   "trekking_meta": {
     "total_distance_km": 7.6,

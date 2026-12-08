@@ -33,3 +33,19 @@ export function focusAndReveal(el: HTMLElement | null): void {
   el.focus({ preventScroll: true });
   el.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
 }
+
+/** After a step change, bring the step's top back on screen when the reader had
+ *  scrolled past it — on a phone they tap Next at the bottom of a long card, the
+ *  step changes, and without this all they see is whatever sits below the wizard.
+ *  Leaves the page alone when the top is already on screen, and never moves focus
+ *  (a pointer step change must not steal it). `scroll-margin-top` on `el` keeps it
+ *  clear of the sticky header. Returns false when `el` is not laid out yet (hidden
+ *  behind a loading fallback) so the caller can try again once it shows. */
+export function revealStepTop(el: HTMLElement | null): boolean {
+  if (!el || el.getClientRects().length === 0) return false;
+  const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+  if (el.getBoundingClientRect().top < margin) {
+    el.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  }
+  return true;
+}
