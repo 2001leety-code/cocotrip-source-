@@ -17,7 +17,7 @@ import { tourSlotBody, SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
 import { fillPrice } from '@/lib/aiPlannerPrice';
 import { charterCheckoutExpectedUsd, charterUsdFromKrw } from '@/lib/charterUsd';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
-import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, type CaptureOutcome } from '@/lib/paymentRecovery';
+import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
 import type { Language } from '@/i18n';
 import { resolvePrepayErrorMessage, resolveCaptureErrorMessage } from '@/pages/PlannerPage/hooks/errorMessages';
 import { auth as firebaseAuth } from '@/lib/firebase-auth';
@@ -205,7 +205,11 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   // 🔴 2026-10-10 payment recovery: pointer persisted BEFORE capture; synchronous duplicate guard; the same
   //   order is reconciled through the capture endpoint ({orderID} only). Cleared only on durable success or
   //   provider-proven nonpayment. While present: no new order, no SDK reload, no QR fallback.
-  const { recovery, remember, clearRecovery } = usePaymentRecovery('single');
+  const { recovery, pendingRef, remember, clearRecovery } = usePaymentRecovery('single');
+  // Neutral (non-error) line: another product's confirmed order (C-1) or an open order reset by changed inputs (C-2).
+  const [notice, setNotice] = useState<string | null>(null);
+  // checkoutKey the open PayPal order was created for (C-2).
+  const orderKeyRef = useRef<string | null>(null);
   const captureInFlight = useRef(false);
   const [reconciling, setReconciling] = useState(false);
   // Unknown legacy scope or an observer failure is not permission for a second AI checkout.
@@ -226,6 +230,14 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   }
   async function applyCaptureOutcome(outcome: CaptureOutcome, orderID: string, fresh: boolean) {
     if (outcome.kind === 'final') {
+      // 2026-12-09 C-1: a restored order of another product / flow is never this screen's booking — no confirmed
+      //   overlay, no success callback; planner / cart orders keep their pointer for their own screen.
+      const held = pendingRef.current || recovery;
+      if (!fresh && held && held.orderID === orderID && isForeignPointer(held, 'single', productType)) {
+        if (!foreignPointerStays(held)) clearRecovery(orderID);
+        setNotice(rc.otherOrder); setShowPaypal(false); setRateInfo(null);
+        return;
+      }
       clearRecovery(orderID);
       const result = outcome.data as { payerName?: string; payerEmail?: string; amount?: string };
       if (fresh) {
@@ -290,6 +302,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   }
   async function checkSameOrder() {
     if (!recovery || reconciling) return;
+    setNotice(null);
     setReconciling(true);
     try { await applyCaptureOutcome(await reconcilePayment(recovery.flow, recovery.orderID), recovery.orderID, false); }
     finally { setReconciling(false); }
@@ -438,6 +451,20 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     ? expectedUSDForCheckout
     : charterUsdFromKrw(effectiveKRW);
 
+  // 2026-12-09 C-2: every screen value the create or capture request carries. The PayPal buttons are rendered once
+  //   per order, so an order made for other values must not stay payable while the screen shows new ones.
+  let checkoutKey = '';
+  try {
+    checkoutKey = JSON.stringify([
+      // (undefined inside an array serialises as null, so optional values need no default)
+      productType, passengers, dateStart, dateEnd, lang, plannerInput, userEmail, expectedUSDForCheckout,
+      pickupTime, durationDays, originKey, destKey, tripType, vehicle,
+      routeCoords, options, slotFields, promoApplied, promoCode, effectiveKRW, couponDocId, couponUserId,
+      customAmountKRW, termsAgreed === true, estimateConsent, disabled,
+      pickupLocation, dropoffLocation, vehicleType, memo, itineraryData, airport, marketingConsent === true,
+    ]);
+  } catch { /* ponytail: unserialisable input → key stays '' and the open order is kept (pre-fix behaviour) */ }
+
   // ── PayPal SDK 동적 로드 ─────────────────────────────────────────
   // 2026-05-03 사용자 신고: prod에서 SDK timeout 발생 + "다시 시도" 버튼이 실제로
   // 재로드를 안 함 → 같은 timeout 재발. loadPaypalSdk를 함수로 추출해 force=true
@@ -549,11 +576,23 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSandboxAccount, recovery]);
 
+  // 2026-12-09 C-2: inputs changed while an unapproved order is open → drop it; the customer books again for the new
+  //   details. Nothing is locked before approval (createPaypalOrder writes no used_paypal_orders record and
+  //   findUnfinishedCheckout skips orders without one), so the next create is not blocked — same state as onCancel.
+  //   A running capture or an unresolved pointer is never touched.
+  useEffect(() => {
+    if (!rateInfo || recovery || captureInFlight.current || orderKeyRef.current === checkoutKey) return;
+    orderKeyRef.current = null;
+    buttonsRendered.current = false;
+    setShowPaypal(false); setRateInfo(null); setNotice(rc.inputChanged);
+  }, [checkoutKey, rateInfo, recovery, rc.inputChanged]);
+
   // ── PayPal Buttons 렌더링 ────────────────────────────────────────
   useEffect(() => {
     if (recovery) return;
     if (!showPaypal || !paypalReady || !rateInfo || buttonsRendered.current) return;
     if (!window.paypal) return;
+    if (orderKeyRef.current !== checkoutKey) return; // C-2: never render buttons for an order made for other inputs
 
     buttonsRendered.current = true;
 
@@ -668,7 +707,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     itineraryData, lang, marketingConsent, memo, onPaymentSuccess, p.paypalCancel,
     p.paypalError, p.prepayErrors, passengers, pickupLocation, priceKRW, productType, promoApplied,
     promoCode, rateInfo, recovery, showPaypal, paypalReady, slotFields, termsAgreed, userEmail,
-    vehicleType, qrSession,
+    vehicleType, qrSession, checkoutKey,
   ]);
 
   // ── SDK 준비 대기 헬퍼 ─────────────────────────────────────────
@@ -697,8 +736,10 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     if (canStart && !safeCanStart(canStart)) { setError(aiBlockedMessage()); return; }
     const checkoutStartUid = aiScoped ? currentUid() : null;
     let attemptId = "";
+    const keyAtClick = checkoutKey; // C-2: the values this create request carries
     orderRequestInFlight.current = true;
     setError(null);
+    setNotice(null);
     setLoading(true);
     buttonsRendered.current = false;
     // Sprint 2 #7: payment_started — fired when user commits to checkout
@@ -799,7 +840,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       }
       // 🔴 Server refuses a new order while an earlier capture in this browser is unresolved (either flow).
       if (!res.ok && json.code === 'PAYMENT_RECOVERY_PENDING' && typeof json.orderID === 'string') {
-        remember({ orderID: json.orderID, flow: json.flow === 'cart' ? 'cart' : 'single', paymentStatus: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', review: false });
+        // C-1: keep the server's product so another screen can tell this order is not its own.
+        remember({ orderID: json.orderID, flow: json.flow === 'cart' ? 'cart' : 'single', paymentStatus: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', review: false, ...(typeof json.productType === 'string' ? { productType: json.productType } : {}) });
         return;
       }
       if (!res.ok || !json.ok) {
@@ -814,6 +856,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         aiCreatedAttempts.current.set(d.orderID, attemptId);
         if (currentUid() !== checkoutStartUid) throw new Error(aiBlockedMessage());
       }
+      orderKeyRef.current = keyAtClick;
       setRateInfo(d);
       setPaypalReady(true);
       // GA4 begin_checkout: 주문 생성 성공 → 결제창 진입 시점. "결제진입→구매" 전환율 측정(GA_ID 미설정 시 no-op).
@@ -1005,6 +1048,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         <p className="text-sm font-semibold text-amber-200">{recoveryHeadline(recovery, lang)}</p>
         <p className="text-xs text-white/70">{rc.detail}</p>
         <p className="text-xs text-amber-300">{rc.warn}</p>
+        {notice && <p role="status" className="text-xs text-amber-200">{notice}</p>}
         <div className="flex justify-between text-xs text-white/70"><span>{rc.order}</span><span className="font-mono text-white/90">{recovery.orderID}</span></div>
         {error && <p className="text-xs text-red-300">{error}</p>}
         <div className="flex gap-2">
@@ -1185,6 +1229,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           <span className="text-xs font-bold text-emerald-300 customer-paypal-promo-text">{'-\u20A9'}{savedAmount.toLocaleString('ko-KR')}</span>
         </div>
       )}
+
+      {notice && <p role="status" className="text-xs text-amber-200">{notice}</p>}
 
       {/* PayPal 버튼 패널 */}
       {showPaypal ? (
