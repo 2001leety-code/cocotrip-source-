@@ -28,7 +28,6 @@ import {
   classifyGuideCandidates,
   buildPendingReview,
   GUIDE_CANONICAL_BASE,
-  BLOGGER_NEWS_LABEL,
   classifyFeedAgainstLocal,
 } from './sync-blog-guides.lib.mjs';
 import { auditGuideHtml } from './guide-html-safety.mjs';
@@ -90,15 +89,15 @@ try { newsLedger = JSON.parse(readFileSync(NEWS_LEDGER_PATH, 'utf8')); } catch (
 if (!Array.isArray(newsLedger)) throw new Error(`${path.basename(NEWS_LEDGER_PATH)} must be a JSON array`);
 
 // 같은 slug 인데 다른 Blogger 글이면 조용히 스킵하지 않는다.
-// cutoff 이후 글 중 검토된 뉴스(원장·라벨)만 teaser 검사에서 건너뛴다.
+// cutoff 이후 글 중 뉴스(원장·라벨·`/guide/` 링크 없음 — 2026-12-08 운영자 A안)는 teaser 검사에서 건너뛴다.
 const { collisions, postCutoffTeasers, newsPosts, candidates } = classifyFeedAgainstLocal({ guides, localSlugs, readLocal, newsLedger });
 for (const guide of postCutoffTeasers) console.log(`  TEASER ${guide.published} ${guide.slug}`);
 const newsCount = (kind) => newsPosts.filter((n) => n.kind === kind).length;
-console.log(`news(ledger)=${newsCount('ledger')} news(label)=${newsCount('label')}`);
+console.log(`news(ledger)=${newsCount('ledger')} news(label)=${newsCount('label')} news(no-guide-link)=${newsCount('no-guide-link')}`);
 for (const { guide, kind } of newsPosts) console.log(`  NEWS(${kind}) ${guide.published} ${guide.slug}`);
 if (collisions.length) {
   for (const collision of collisions) console.error(`COLLISION ${collision}`);
-  console.error(`  뉴스 기사라면: 검토 후 config/blogger-news-posts.json 에 slug·published 를 추가하거나 Brain 발행기가 '${BLOGGER_NEWS_LABEL}' 라벨을 붙인다.`);
+  console.error('  `/guide/` 링크가 없는 뉴스는 자동으로 건너뛴다. 남은 COLLISION = `/guide/`·`/guides/` 링크가 있는 글 → teaser 링크·제목을 바로잡는다(원장·라벨로는 안 풀림).');
   process.exit(1);
 }
 
