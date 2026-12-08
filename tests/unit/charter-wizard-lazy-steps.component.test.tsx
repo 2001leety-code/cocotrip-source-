@@ -37,8 +37,13 @@ vi.mock('@/hooks/useWizardPersistence', () => ({
 }));
 vi.mock('../../src/components/coco/CocoUI', () => ({ CocoStepper: () => null }));
 vi.mock('../../src/components/ResumeWizardModal', () => ({
-  ResumeWizardModal: ({ open, onContinue }: { open: boolean; onContinue: () => void }) => open
-    ? <button type="button" onClick={onContinue}>Continue saved charter</button>
+  ResumeWizardModal: ({ open, summary, onContinue }: { open: boolean; summary?: string; onContinue: () => void }) => open
+    ? (
+      <div>
+        <p data-testid="resume-summary">{summary}</p>
+        <button type="button" onClick={onContinue}>Continue saved charter</button>
+      </div>
+    )
     : null,
 }));
 vi.mock('../../src/components/charter/Step1Origin', () => ({
@@ -165,5 +170,79 @@ describe('CharterWizard deferred steps', () => {
       fireEvent.click(next);
       expect(await screen.findByText('Step 6 quote')).toBeTruthy();
     }
+  });
+});
+
+// 2026-12-08: phones tap the fixed Next after scrolling down to the cards; the new step's
+// top must come back on screen, and restoring a saved charter must not move the page.
+describe('CharterWizard step reveal', () => {
+  const scrollSpy = vi.fn();
+  beforeEach(() => {
+    scrollSpy.mockClear();
+    fixture.step2Pending = false;
+    fixture.releaseStep2();
+    // jsdom has no scrollIntoView at all; install the spy (removed again in afterEach).
+    Element.prototype.scrollIntoView = scrollSpy;
+    // jsdom lays nothing out: getClientRects() is always empty, which revealStepTop reads as
+    // "hidden" and would never scroll. Treat an element as laid out unless React's Suspense
+    // has hidden it, and put every box above the viewport the way a scrolled-down reader sees it.
+    vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) {
+      return (this.closest('[style*="display: none"]') ? [] : [{}]) as unknown as DOMRectList;
+    });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      () => ({ top: -500, bottom: -100, left: 0, right: 375, width: 375, height: 400, x: 0, y: -500, toJSON: () => ({}) }) as DOMRect,
+    );
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it('Next brings the new step top back once', async () => {
+    renderWizard();
+    fireEvent.click(screen.getByRole('button', { name: 'Set origin' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Step 2 origin: ICN')).toBeTruthy();
+    expect(scrollSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('continuing a saved charter does not move the page; the next Next does', async () => {
+    fixture.snapshot = {
+      values: {
+        state: {
+          origin: 'GMP', service: 'airport_transfer', destinationKey: 'seoul-central',
+          startDate: '2099-09-01', pickupTime: '09:00', customerName: 'Fixture Guest',
+          customerPhone: '+821012345678', paxCount: 2, vehicle: 'staria',
+        },
+        manualKm: null,
+      },
+      step: 5,
+    };
+    renderWizard();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue saved charter' }));
+    await screen.findByText('Step 5 guest: Fixture Guest');
+    expect(scrollSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Agree to terms' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Step 6 quote')).toBeTruthy();
+    expect(scrollSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+// 2026-12-08: the resume modal printed internal codes ("SEL_METRO · day tour · seoul-city").
+describe('CharterWizard resume summary', () => {
+  it.each(['en', 'ko', 'ja', 'zh'] as const)('%s: shows display names, not internal codes', (language) => {
+    fixture.snapshot = {
+      values: {
+        state: { origin: 'SEL_METRO', service: 'day_tour', destinationKey: 'seoul-city', paxCount: 2 },
+        manualKm: null,
+      },
+      step: 3,
+    };
+    renderWizard({ language });
+    const summary = screen.getByTestId('resume-summary').textContent || '';
+    expect(summary).not.toMatch(/SEL_METRO|day_tour|day tour|seoul-city/);
+    expect(summary.split(' · ').length).toBe(4);
   });
 });

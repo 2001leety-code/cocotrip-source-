@@ -1,5 +1,12 @@
 import type { Page, TestInfo } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test, expect } from './fixtures/analytics-guard';
+
+type Locale = { planner: Record<string, string> };
+const readLocale = (lang: string): Locale =>
+  JSON.parse(readFileSync(join(process.cwd(), `src/i18n/locales/${lang}.json`), 'utf8'));
+const LOCALES = { en: readLocale('en'), ko: readLocale('ko'), ja: readLocale('ja'), zh: readLocale('zh') };
 
 /**
  * Phones: after Next / Continue the new step's top must be on screen.
@@ -127,30 +134,63 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
   });
 }
 
-// Home first screen: the sky play/pause button sits top-right under the header,
-// on the same band as the hero eyebrow. On a phone the eyebrow ran under it.
+// Home and /links first screen: the sky play/pause button (44px at right 12px, under the
+// header) sits on the hero eyebrow's band. On a phone the eyebrow ran under it.
+// Measured against the button's slot (viewport − 56px), so the check never depends on
+// whether this browser build can play the video; when the button is there it is checked too.
 for (const lang of ['en', 'ko', 'ja', 'zh'] as const) {
-  test(`home ${lang}: the sky button never covers the hero eyebrow`, async ({ page }, testInfo) => {
-    const { pageErrors } = await setup(page, lang);
-    await page.goto('/', { waitUntil: 'load' });
-    await expect(page.locator('.home-dope-hero__copy > .home-dope-eyebrow')).toBeVisible();
-    await page.locator('.home-dope-sky-toggle').waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
-    const m = await page.evaluate(() => {
-      const p = document.querySelector('.home-dope-hero__copy > .home-dope-eyebrow')!;
-      const b = document.querySelector('.home-dope-sky-toggle');
-      if (!b) return null;
-      const t = b.getBoundingClientRect();
-      const range = document.createRange();
-      range.selectNodeContents(p);
-      // Text line boxes on the button's band; the <p> block itself is full width.
-      const lines = [...range.getClientRects()].filter((r) => r.width > 0 && r.top < t.bottom && r.bottom > t.top);
-      return { toggleLeft: Math.round(t.left), textRight: Math.max(0, ...lines.map((r) => Math.round(r.right))), lines: lines.length };
+  for (const path of ['/', '/links']) {
+    test(`${path} ${lang}: the hero eyebrow stays clear of the sky button`, async ({ page }, testInfo) => {
+      const { pageErrors } = await setup(page, lang);
+      await page.goto(path, { waitUntil: 'load' });
+      await expect(page.locator('.home-dope-hero__copy > .home-dope-eyebrow')).toBeVisible();
+      await page.locator('.home-dope-sky-toggle').waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+      const m = await page.evaluate(() => {
+        const p = document.querySelector('.home-dope-hero__copy > .home-dope-eyebrow')!;
+        const range = document.createRange();
+        range.selectNodeContents(p);
+        const lines = [...range.getClientRects()].filter((r) => r.width > 0);
+        const b = document.querySelector('.home-dope-sky-toggle')?.getBoundingClientRect();
+        return {
+          slotLeft: window.innerWidth - 56,
+          toggleLeft: b ? Math.round(b.left) : null,
+          textRight: Math.max(0, ...lines.map((r) => Math.round(r.right))),
+          lines: lines.length,
+        };
+      });
+      const name = `${path === '/' ? 'home' : 'links'}-eyebrow-${lang}`;
+      await page.screenshot({ path: testInfo.outputPath(`${name}.png`) });
+      const msg = `${name}: ${JSON.stringify(m)}`;
+      console.log(msg);
+      expect(m.textRight, msg).toBeLessThanOrEqual(m.slotLeft);
+      if (m.toggleLeft !== null) expect(m.textRight, msg).toBeLessThanOrEqual(m.toggleLeft);
+      expect(pageErrors).toEqual([]);
     });
-    test.skip(!m, 'no sky video (and so no button) in this browser build');
-    await page.screenshot({ path: testInfo.outputPath(`home-eyebrow-${lang}.png`) });
-    const msg = `${lang}: ${JSON.stringify(m)}`;
+  }
+}
+
+// Planner destination step: the Next button carried the long food-step title and cut it
+// off ("Tell us your food prefe…"). It now uses the short wizardStepFood label.
+for (const lang of ['en', 'ko', 'ja', 'zh'] as const) {
+  test(`planner ${lang}: the destination step's Next label fits its button`, async ({ page }, testInfo) => {
+    const p = LOCALES[lang].planner;
+    const { pageErrors } = await setup(page, lang);
+    await page.goto('/planner', { waitUntil: 'domcontentloaded' });
+    const heading = page.locator('.planner-question h2').first();
+    await expect(heading).toBeVisible();
+    const firstTitle = await heading.innerText();
+    await page.getByRole('button', { name: p.resNothingTitleShort }).first().click();
+    await page.locator('.planner-question .wizard-res-cta').click();
+    await expect(heading).not.toHaveText(firstTitle);
+    const label = page.getByRole('button', { name: p.wizardStepFood, exact: true }).locator('span.truncate');
+    await expect(label).toBeVisible();
+    await label.scrollIntoViewIfNeeded();
+    const fit = await label.evaluate((el) => ({ text: el.textContent, scrollW: el.scrollWidth, clientW: el.clientWidth }));
+    await page.screenshot({ path: testInfo.outputPath(`planner-next-label-${lang}.png`) });
+    const msg = `planner-next-label-${lang}: ${JSON.stringify(fit)}`;
     console.log(msg);
-    expect(m!.textRight, msg).toBeLessThanOrEqual(m!.toggleLeft);
+    expect(fit.text).toBe(p.wizardStepFood);
+    expect(fit.scrollW, msg).toBeLessThanOrEqual(fit.clientW);
     expect(pageErrors).toEqual([]);
   });
 }

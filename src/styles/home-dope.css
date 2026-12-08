@@ -1609,11 +1609,14 @@
   .home-dope .home-dope-sky-toggle { display: none; }
 }
 
-/* Phones: the hero eyebrow shares the toggle's band (44px at right 12px) and ran
-   under it. Keyed to "a video is planned" (SkyLayer data-video), not to the toggle:
-   the toggle mounts after page load, and keying on it would rewrap the eyebrow then. */
-@media (max-width: 767px) {
-  .home-dope .home-dope-hero:has(> .home-dope-sky[data-video]) .home-dope-hero__copy > .home-dope-eyebrow {
+/* Phones: a hero eyebrow shares the sky toggle's band (44px at right 12px) and ran under
+   it (Home, and /links which also mounts SkyLayer). Keyed to the media condition the toggle
+   shows under, not to the toggle or SkyLayer's data-video: both appear only after app code
+   runs (the prerendered HTML has neither), so keying on them rewrapped the eyebrow after
+   first paint. Save-Data visitors and the poster-only /whatsapp-support hero get the room
+   without a toggle; it only shortens the line. */
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .home-dope .home-dope-hero__copy > .home-dope-eyebrow {
     padding-right: 56px;
   }
 }
