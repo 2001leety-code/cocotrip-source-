@@ -92,11 +92,14 @@ const RECIPIENTS: Array<[string, string, number, number]> = [
   ['Functional Software, Inc.', 'compliance@sentry.io', 8, 4],
   ['Telegram Messenger Inc.', 'edpo.com/telegram-gdpr-data-request', 8, 4],
   ['PostHog Inc.', 'privacy@posthog.com', 8, 4],
+  // 2026-12-16 revision: WhatsApp LLC also carries the WhatsApp support inbox (articles 5 and 6), on top of its
+  // messenger line in article 6 — 3 per language.
+  ['WhatsApp LLC', 'whatsapp.com/legal/privacy-policy', 12, 4],
 ];
 
 // Companies behind the messengers the 'Company' contacts customers through (article 6), once per language.
+// WhatsApp LLC is counted with the recipients above.
 const MESSENGERS = [
-  'WhatsApp LLC',
   'Kakao Corp.',
   'LY Corporation',
   'WeChat International Pte. Ltd.',
