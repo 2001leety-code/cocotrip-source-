@@ -60,3 +60,14 @@ AI 센터 → 회사 메일 · WhatsApp → 개인 연락처 보호. 개인정�
 - [Meta 메시지 구조](https://www.postman.com/meta/whatsapp-business-platform/folder/1dtuocp/messages-object): 발신자/본문 등 수신 항목. 개인/업무 내용 분류를 대행하는 필드로 해석하지 않는다.
 - [Meta 웹훅 구독](https://www.postman.com/meta/whatsapp-business-platform/folder/ozgs3jn/webhook-subscriptions): 계정의 웹훅 구독과 전화번호별 이벤트 관계.
 - [기존 Business 앱 공존 조건](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users): 실제 앱/제공업체 조건과 별도 데이터 공유 선택을 확인할 때 사용한다. 이번 공개 문서 조회는 제한 응답이어서 최신 적용 조건을 확인했다고 주장하지 않는다.
+
+## 2026-12-08 전용 번호 (전제가 바뀐 부분)
+
+운영자 결정(2026-12-08): 새 번호는 상담 봇 전용이라 같은 번호로 하는 개인 대화가 없다. 위 9/8 계약에서 아래만 바뀐다. 서명 확인·정확한 START/STOP·120초 신선도·같은 초 제외·개인 연락처 제외·보관은 그대로다.
+
+- **상담 시간 2시간 → 24시간.** `SESSION_DURATION_MS`(`api/_shared/whatsapp-support-sessions.js`) = 24시간. 위 본문의 "최대 2시간"은 이 값으로 읽는다. 바꾸기 전에 START 로 만든 세션은 원래 2시간 마감을 그대로 지킨다(늘리지 않고, 깨진 문서로도 보지 않음). Meta 24시간 창은 마지막 손님 글 기준이고 세션은 START 기준이라 세션 마감이 늘 먼저 온다.
+- **새 글 알림.** 새 글이 실제로 저장됐을 때만(`created > 0`) 운영자 텔레그램(디스코드 복사 포함)에 건수·답할 수 있는 마감(KST)·관리 화면 주소만 보낸다. 손님 글·번호·이름은 넣지 않는다. 같은 손님의 연속 글은 10분에 한 번(서버 인스턴스별 메모리). 알림이 2초 안에 안 끝나거나 실패해도 웹훅은 그대로 200 이다.
+- **AI 초안.** 관리 화면 WhatsApp 답장 칸의 "AI 초안" 단추 → `POST /api/admin-whatsapp-draft-suggest`(관리자 토큰, 본문 `{ messageId }`). 받기·답장 설정이 켜져 있고 지금 답할 수 있는 글일 때만 LLM 을 1번 부른다. 결과 `{ text, warnings }` 는 글상자에만 채우고 저장하지 않는다. 보내기는 기존대로 저장 → 확인 체크 → 보내기(사람 승인)뿐이다. 초안 코드는 보내기 코드(`whatsapp-reply-sender.js`, `dispatchExternalInboxReply`)를 가져오지 않는다. 가격은 `api/_pricing_spec.json` 에서만 읽는다(`api/_shared/whatsapp-draft-facts.js`).
+- **번호 없는 손님(BSUID).** 아직 받지 않는다. 버린 수만 `[WA_INBOX] non_phone_sender=n` 로그로 남긴다(글·식별자 없음). 전체 대응은 실제 웹훅 모양을 본 뒤 따로 한다.
+- **링크 방침.** 동의 화면 주소(`src/lib/whatsappSupportCopy.ts` 의 `WHATSAPP_SUPPORT_URL`)와 사이트의 다른 wa.me 링크는 이번에 바꾸지 않는다(다음 묶음). 옛 번호 직접 문의는 계속 사람이 폰에서 본다.
+- **켜는 순서.** ① 처리방침(24시간·AI 초안·알림에 원문 없음)을 먼저 합친다. ② Vercel Production 에 `WHATSAPP_INBOX_*`(개인정보 모드·WABA·번호 ID·앱 시크릿·확인 토큰·시작 시각·보관일)와 `WHATSAPP_REPLY_ENABLED=true`·`WHATSAPP_REPLY_ACCESS_TOKEN` 을 넣고 다시 배포한다. ③ 시험 번호로 START → 1초 뒤 질문 → 알림 → AI 초안 → 저장. 이때 `WHATSAPP_REPLY_SEND_ENABLED` 는 아직 넣지 않는다(보내기 막힘 확인). ④ `WHATSAPP_REPLY_SEND_ENABLED=true` → 다시 배포 → 확인 체크 → 보내기. AI 초안은 공용 LLM 하루 한도(`LLM_DAILY_CALL_LIMIT`, 기본 300)와 중지 스위치(`LLM_KILL_SWITCH`)를 플래너와 같이 쓴다. 알림은 기존 `TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID` 를 쓴다.

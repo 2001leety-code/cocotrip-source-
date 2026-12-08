@@ -30,7 +30,7 @@ describe('strict sender-scoped support session contract', () => {
     expect(id).toMatch(/^[a-f0-9]{64}$/);
     expect(sessionDocId('333', sender)).not.toBe(id);
     expect(sessionDocId(accountId, '821099999999')).not.toBe(id);
-    expect(SESSION_DURATION_MS).toBe(7_200_000);
+    expect(SESSION_DURATION_MS).toBe(86_400_000);
     expect(START_FRESHNESS_MS).toBe(120_000);
     expect(validateSupportSession(active, context)).toEqual(active);
   });
