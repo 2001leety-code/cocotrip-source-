@@ -1,5 +1,8 @@
 # Runbook — Google Wallet Pass 활성화
 
+> ⚠️ **옛 안내 (2026-11-21 대체됨).** 켜는 순서는 [GOOGLE-WALLET-OPERATOR-CHECKLIST-2026-11-21.md](GOOGLE-WALLET-OPERATOR-CHECKLIST-2026-11-21.md) 를 따른다.
+> 이 문서의 클래스 미리 만들기·새 서비스 계정 만들기·운영에서 시험하기는 하지 않는다.
+
 **상태:** 코드 완성, env 미설정 → silent skip 중
 **관련 파일:** [api/_create-wallet-pass.js](../api/_create-wallet-pass.js), [api/booking-processor.js](../api/booking-processor.js) (Step 5)
 **효과:** 결제 완료 → 확인 이메일에 "Add to Google Wallet" 링크 자동 첨부 → 고객 폰에서 탭 → 투어 당일 픽업 시 지갑 앱에서 QR 표시
