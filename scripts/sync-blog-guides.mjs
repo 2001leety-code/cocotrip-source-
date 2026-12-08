@@ -28,7 +28,6 @@ import {
   classifyGuideCandidates,
   buildPendingReview,
   GUIDE_CANONICAL_BASE,
-  BLOGGER_NEWS_LABEL,
   classifyFeedAgainstLocal,
 } from './sync-blog-guides.lib.mjs';
 import { auditGuideHtml } from './guide-html-safety.mjs';
@@ -98,7 +97,7 @@ console.log(`news(ledger)=${newsCount('ledger')} news(label)=${newsCount('label'
 for (const { guide, kind } of newsPosts) console.log(`  NEWS(${kind}) ${guide.published} ${guide.slug}`);
 if (collisions.length) {
   for (const collision of collisions) console.error(`COLLISION ${collision}`);
-  console.error(`  뉴스 기사라면: 검토 후 config/blogger-news-posts.json 에 slug·published 를 추가하거나 Brain 발행기가 '${BLOGGER_NEWS_LABEL}' 라벨을 붙인다.`);
+  console.error('  `/guide/` 링크가 없는 뉴스는 자동으로 건너뛴다. 남은 COLLISION = `/guide/`·`/guides/` 링크가 있는 글 → teaser 링크·제목을 바로잡는다(원장·라벨로는 안 풀림).');
   process.exit(1);
 }
 

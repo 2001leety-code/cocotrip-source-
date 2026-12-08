@@ -28,3 +28,6 @@
   뉴스로 건너뛰는 글은 검토된 원장 `config/blogger-news-posts.json`(slug + published 연-월) 또는 라벨 `cocotrip-news`만이다.
   둘 다 없으면 계속 COLLISION이고, 원장·라벨이 있어도 `/guide/` 링크가 있으면 teaser로 검사한다. 웹으로 가져오지 않는다.
   Brain 발행기가 라벨을 붙이는 작업은 Brain 레포 별건(운영자 승인)이다.
+- 2026-12-08 (운영자 결정 A안): 새 뉴스 글마다 원장을 손으로 채워야 해 audit 가 다시 매일 실패했다. 이제 cutoff 이후 글에
+  `/guide/` 링크가 하나도 없으면 원장·라벨 없이 뉴스(`no-guide-link`)로 건너뛴다. `/guides/` 오타 링크가 있으면 숨기지 않고
+  teaser 로 검사한다(COLLISION). 알고 받아들인 손실: 정본 링크가 빠진 teaser 도 뉴스로 건너뛴다.
