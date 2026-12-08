@@ -232,8 +232,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     if (outcome.kind === 'final') {
       // 2026-12-09 C-1: a restored order of another product / flow is never this screen's booking — no confirmed
       //   overlay, no success callback; planner / cart orders keep their pointer for their own screen.
+      //   Also covers a fresh capture whose screen product was switched while the capture was in flight.
       const held = pendingRef.current || recovery;
-      if (!fresh && held && held.orderID === orderID && isForeignPointer(held, 'single', productType)) {
+      if (held && held.orderID === orderID && isForeignPointer(held, 'single', productType)) {
         if (!foreignPointerStays(held)) clearRecovery(orderID);
         setNotice(rc.otherOrder); setShowPaypal(false); setRateInfo(null);
         return;
@@ -608,7 +609,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         return rateInfo.orderID;
       },
       onApprove: async (data: { orderID: string }) => {
-        if (captureInFlight.current) return;
+        // C-2: an order dropped for changed inputs is never captured, even if the SDK still calls back.
+        if (captureInFlight.current || orderKeyRef.current !== checkoutKey) return;
         captureInFlight.current = true;
         // Pointer first — if the capture request vanishes (tab close, network), the order is still known.
         rememberRef.current({ orderID: data.orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType });

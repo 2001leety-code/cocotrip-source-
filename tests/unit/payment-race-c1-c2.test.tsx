@@ -133,6 +133,32 @@ describe('C-2 — checkout inputs change while the PayPal buttons are open', () 
     expect(buttons).toHaveLength(0);
   });
 
+  it('an order dropped for changed inputs is never captured even if the SDK still calls onApprove', async () => {
+    route({ '/api/createPaypalOrder': () => created('ORD-1') });
+    const view = render(shuttle('oneway'));
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    view.rerender(shuttle('roundtrip'));
+    expect(await screen.findByText('Book now')).toBeInTheDocument();
+    await act(async () => { await buttons[0].onApprove({ orderID: 'ORD-1' }); });
+    expect(calls('/api/capturePaypalOrder')).toHaveLength(0);
+    expect(localStorage.getItem(recoveryKey('single'))).toBeNull();
+  });
+
+  it('product switched while the capture is in flight → final shows the neutral notice, never the new product confirmation', async () => {
+    let finish: (v: unknown) => void = () => {};
+    route({ '/api/createPaypalOrder': () => created('ORD-1'), '/api/capturePaypalOrder': () => new Promise((r) => { finish = r; }) });
+    const view = render(shuttle('oneway'));
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    let approving: Promise<void> = Promise.resolve();
+    await act(async () => { approving = buttons[0].onApprove({ orderID: 'ORD-1' }); });
+    view.rerender(shuttle('roundtrip'));
+    await act(async () => { finish(final('ORD-1')); await approving; });
+    expect(await screen.findByText(OTHER_ORDER)).toBeInTheDocument();
+    expect(screen.queryByText('Booking Confirmed!')).toBeNull();
+  });
+
   it('a capture already running is never touched by an input change', async () => {
     let finish: (v: unknown) => void = () => {};
     route({ '/api/createPaypalOrder': () => created('ORD-1'), '/api/capturePaypalOrder': () => new Promise((r) => { finish = r; }) });
