@@ -74,7 +74,7 @@ export default function CharterNewPage() {
       <section className="charter-funnel-introduction px-4 pb-3 pt-3 text-white sm:px-0 sm:pb-8 sm:pt-24" style={{ background: '#0a0b14' }}>
         <div className="mx-auto max-w-6xl px-4 py-4 sm:py-0">
           <Link to="/" className="charter-funnel-back mb-3 inline-flex items-center gap-1.5 text-xs text-white/55 transition-colors hover:text-white/60 sm:mb-5">
-            <ArrowLeft className="w-3.5 h-3.5" />Home
+            <ArrowLeft className="w-3.5 h-3.5" />{((t as Record<string, unknown>).charterPage as Record<string, string> | undefined)?.backToHome ?? 'Home'}
           </Link>
           <div className="charter-funnel-badge mb-2 inline-flex items-center gap-1.5 rounded-full border border-[#B668FC]/35 bg-[#B668FC]/08 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#B668FC] sm:mb-4 sm:px-3 sm:text-[11px]">
             <Sparkles className="w-3.5 h-3.5" /> {completedState ? i18n.heroBadgePayment : i18n.heroBadgeNew}
