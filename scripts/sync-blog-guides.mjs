@@ -90,11 +90,11 @@ try { newsLedger = JSON.parse(readFileSync(NEWS_LEDGER_PATH, 'utf8')); } catch (
 if (!Array.isArray(newsLedger)) throw new Error(`${path.basename(NEWS_LEDGER_PATH)} must be a JSON array`);
 
 // 같은 slug 인데 다른 Blogger 글이면 조용히 스킵하지 않는다.
-// cutoff 이후 글 중 검토된 뉴스(원장·라벨)만 teaser 검사에서 건너뛴다.
+// cutoff 이후 글 중 뉴스(원장·라벨·`/guide/` 링크 없음 — 2026-12-08 운영자 A안)는 teaser 검사에서 건너뛴다.
 const { collisions, postCutoffTeasers, newsPosts, candidates } = classifyFeedAgainstLocal({ guides, localSlugs, readLocal, newsLedger });
 for (const guide of postCutoffTeasers) console.log(`  TEASER ${guide.published} ${guide.slug}`);
 const newsCount = (kind) => newsPosts.filter((n) => n.kind === kind).length;
-console.log(`news(ledger)=${newsCount('ledger')} news(label)=${newsCount('label')}`);
+console.log(`news(ledger)=${newsCount('ledger')} news(label)=${newsCount('label')} news(no-guide-link)=${newsCount('no-guide-link')}`);
 for (const { guide, kind } of newsPosts) console.log(`  NEWS(${kind}) ${guide.published} ${guide.slug}`);
 if (collisions.length) {
   for (const collision of collisions) console.error(`COLLISION ${collision}`);

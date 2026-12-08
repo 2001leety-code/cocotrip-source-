@@ -339,15 +339,17 @@ export function classifyPostCutoffBloggerTeaser(guide, localDoc) {
   return { ok: true, reason: '' };
 }
 
-// 2026-10-24: Blogger 의 Brain 일일 뉴스 기사(9/30~)는 teaser 가 아니다. 휴리스틱(링크 수·길이)은 `/guides/x` 오타나
-// 정본 링크가 빠진 긴 가이드까지 숨기므로 쓰지 않는다 — 검토된 원장(config/blogger-news-posts.json) 또는 고정 라벨만 인정.
-// TODO(Brain 레포, 운영자 승인 별건): 뉴스 발행기가 Blogger 글에 BLOGGER_NEWS_LABEL 라벨을 붙이게 한다.
+// 2026-10-24: Blogger 의 Brain 일일 뉴스 기사(9/30~)는 teaser 가 아니다. 처음엔 검토된 원장(config/blogger-news-posts.json)
+// 또는 고정 라벨만 인정했으나, 새 뉴스 글마다 원장을 손으로 채워야 해 guide-import-audit 가 매일 실패했다.
+// 2026-12-08 운영자 결정(A안): `/guide/` 링크가 하나도 없는 cutoff 이후 글은 뉴스로 보고 원장 없이 건너뛴다.
+// `/guides/x` 오타 링크는 teaser 실수일 수 있어 숨기지 않는다(teaser 검사 → COLLISION).
 export const BLOGGER_NEWS_LABEL = 'cocotrip-news';
 
 /**
- * cutoff 이후 Blogger 글이 뉴스 기사로 **확인된** 경우의 근거: 'label' | 'ledger' | null.
- *   label  = 라벨에 newsLabel(소문자 비교)
- *   ledger = 원장에 slug + published 연-월 일치(blogspot slug 는 그 달 안에서만 유일)
+ * cutoff 이후 Blogger 글을 뉴스 기사로 보고 건너뛰는 근거: 'label' | 'ledger' | 'no-guide-link' | null.
+ *   label         = 라벨에 newsLabel(소문자 비교)
+ *   ledger        = 원장에 slug + published 연-월 일치(blogspot slug 는 그 달 안에서만 유일)
+ *   no-guide-link = `/guide/`·`/guides/` 링크가 하나도 없음(운영자 A안, 2026-12-08)
  * `/guide/` 링크가 하나라도 있으면 원장·라벨이 있어도 null — 가이드 teaser 로 검사한다(틀리면 COLLISION).
  */
 export function newsArticleKind(guide, { newsLedger = [], newsLabel = BLOGGER_NEWS_LABEL } = {}) {
@@ -360,7 +362,9 @@ export function newsArticleKind(guide, { newsLedger = [], newsLabel = BLOGGER_NE
   const month = guide.published.slice(0, 7);
   const inLedger = (Array.isArray(newsLedger) ? newsLedger : []).some((entry) => entry && entry.slug === guide.slug
     && typeof entry.published === 'string' && entry.published.slice(0, 7) === month);
-  return inLedger ? 'ledger' : null;
+  if (inLedger) return 'ledger';
+  if (hrefs.some((href) => /\/guides\//i.test(href))) return null;
+  return 'no-guide-link';
 }
 
 export function isNewsArticlePost(guide, opts) {

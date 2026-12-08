@@ -275,8 +275,8 @@ describe('cutoff 이후 Blogger는 web-first guide의 짧은 teaser만 허용', 
       .toBe(false);
   });
 
-  // 2026-10-24: Brain 일일 뉴스 기사(9/30~)는 검토된 원장(config/blogger-news-posts.json) 또는 고정 라벨로만 건너뛴다.
-  //   링크 수·길이 휴리스틱은 쓰지 않는다 — `/guides/x` 오타·정본 링크 빠진 긴 가이드를 숨기면 안 된다.
+  // 2026-10-24: Brain 일일 뉴스 기사(9/30~)는 검토된 원장(config/blogger-news-posts.json) 또는 고정 라벨로 건너뛴다.
+  // 2026-12-08 운영자 A안: `/guide/` 링크가 하나도 없는 글도 원장 없이 뉴스로 건너뛴다. `/guides/x` 오타는 숨기지 않는다.
   const newsLedger = JSON.parse(readFileSync(resolve(process.cwd(), 'config/blogger-news-posts.json'), 'utf8')) as Array<{ slug: string; published: string; reviewedBy: string; reason: string }>;
   const para = '<p>Seoul officials said the program runs through the autumn with free admission, timed entry and guided sessions in English.</p>';
   const longNewsHtml = Array.from({ length: 40 }, () => para).join('')
@@ -303,11 +303,13 @@ describe('cutoff 이후 Blogger는 web-first guide의 짧은 teaser만 허용', 
     expect(r.candidates).toEqual([]);
   });
 
-  it('원장 slug 라도 published 월이 다르면(blogspot slug 는 그 달 안에서만 유일) news 아님 → COLLISION', () => {
+  it('원장 slug 라도 published 월이 다르면(blogspot slug 는 그 달 안에서만 유일) 원장 근거 아님', () => {
     const e = newsLedger[0];
     const otherMonth = post(e.slug, '2026-12-01');
-    expect(newsArticleKind(otherMonth, { newsLedger })).toBeNull();
-    expect(classify([otherMonth]).collisions).toHaveLength(1);
+    expect(newsArticleKind(otherMonth, { newsLedger })).toBe('no-guide-link');
+    const withTypo = post(e.slug, '2026-12-01', { html: `${longNewsHtml}<p><a href="/guides/${slug}">Read</a></p>` });
+    expect(newsArticleKind(withTypo, { newsLedger })).toBeNull();
+    expect(classify([withTypo]).collisions).toHaveLength(1);
   });
 
   it(`라벨 '${BLOGGER_NEWS_LABEL}'(대소문자 무관) → news(label), 원장 없이도 건너뜀`, () => {
@@ -319,12 +321,17 @@ describe('cutoff 이후 Blogger는 web-first guide의 짧은 teaser만 허용', 
     expect(r.candidates).toEqual([]);
   });
 
-  it('원장·라벨 둘 다 없으면 링크 5개·긴 본문이어도 news 아님 → COLLISION(+ 운영자 안내는 실행부)', () => {
-    const unknownNews = post('unreviewed-news-item', '2026-10-24');
-    expect(isNewsArticlePost(unknownNews, { newsLedger })).toBe(false);
-    const r = classify([unknownNews]);
-    expect(r.collisions).toEqual([expect.stringMatching(/^unreviewed-news-item: invalid post-cutoff Blogger teaser/)]);
-    expect(r.newsPosts).toEqual([]);
+  it('가이드 링크 없는 뉴스 글 건너뜀 — 원장·라벨 없어도 news(no-guide-link), 충돌 0, 후보 0 (운영자 A안 12/8)', () => {
+    // 실제 12/8 실패 2건과 같은 모양: /planner·/tours(UTM)·외부 출처 링크만, `/guide/` 없음.
+    const unknownNews = post('ateez-jumps-20-spots-to-top-k-pop-chart', '2026-11-06');
+    const shortOneLink = post('short-planner-link', '2026-10-24', { html: '<p>This short post has enough words but points travelers to the planner page only.</p><p><a href="/planner">Plan</a></p>' });
+    expect(newsArticleKind(unknownNews, { newsLedger })).toBe('no-guide-link');
+    expect(newsArticleKind(shortOneLink, { newsLedger: [] })).toBe('no-guide-link');
+    const r = classify([unknownNews, shortOneLink]);
+    expect(r.collisions).toEqual([]);
+    expect(r.newsPosts).toEqual([{ guide: unknownNews, kind: 'no-guide-link' }, { guide: shortOneLink, kind: 'no-guide-link' }]);
+    expect(r.postCutoffTeasers).toEqual([]);
+    expect(r.candidates).toEqual([]);
   });
 
   it('`/guides/x` 오타 링크의 긴 가이드는 숨기지 않는다 → COLLISION', () => {
@@ -342,11 +349,6 @@ describe('cutoff 이후 Blogger는 web-first guide의 짧은 teaser만 허용', 
     const r = classify([ledgerTeaser]);
     expect(r).toMatchObject({ collisions: [], newsPosts: [] });
     expect(r.postCutoffTeasers).toEqual([ledgerTeaser]);
-  });
-
-  it('짧은 비가이드 링크 1개 글 → COLLISION (전체 분류 경로)', () => {
-    const shortOneLink = post('short-planner-link', '2026-10-24', { html: '<p>This short post has enough words but points travelers to the planner page only.</p><p><a href="/planner">Plan</a></p>' });
-    expect(classify([shortOneLink]).collisions).toHaveLength(1);
   });
 
   it('cutoff(2026-08-22) 이전 글은 원장·라벨과 무관하게 기존 이관 경로(로컬 없으면 후보)', () => {
