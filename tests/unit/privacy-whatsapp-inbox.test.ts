@@ -62,8 +62,6 @@ describe('privacy policy: WhatsApp support inbox', () => {
     expect(supportCommand('text', 'stop')).toBe('message');
     expect(INBOX_CLOSED_RETENTION_DAYS).toBe(30);
     expect(INBOX_DRAFT_RETENTION_DAYS).toBe(7);
-    // 🔴 The policy says 24 hours (operator 2026-12-08). The bot PR changes SESSION_DURATION_MS from 2 to 24 hours;
-    //    once it is merged, narrow this to toBe(24 * HOUR).
-    expect([2 * HOUR, 24 * HOUR]).toContain(SESSION_DURATION_MS);
+    expect(SESSION_DURATION_MS).toBe(24 * HOUR);
   });
 });
