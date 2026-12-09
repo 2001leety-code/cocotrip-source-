@@ -6,23 +6,29 @@ import type { PlanDocument } from '../types';
 // 2026-12-09: the wizard's food-style chips (dietPrefs) for "다시 만들기". The plan doc keeps them only inside
 // `input.dietary`, which the server writes as dietPrefs + dietaryRestrictions merged (handlerCore dietaryAll).
 // Used by BOTH revision senders (the snapshot below and RevisionCard's legacy `prefillDiet` URL param) so they
-// can never disagree. Rule: the saved list (read exactly as the legacy URL param always did) minus the values the
-// wizard already shows as safety chips (`dietaryRestrictions`). So a Halal/Vegan/Vegetarian copy can no longer come
-// back as a hidden taste chip the traveller cannot see or remove, while the request's dietPrefs ∪ dietaryRestrictions
-// stays exactly what it was before — no safety value can drop out on any path (old docs without the field: unchanged).
+// can never disagree. Rule: the saved list minus the values that surely come back as safety chips. So a
+// Halal/Vegan/Vegetarian copy can no longer come back as a hidden taste chip the traveller cannot see or remove,
+// while no safety value can drop out of the request on any route (every plan the wizard or server wrote: the request's
+// dietPrefs ∪ dietaryRestrictions is exactly what it was before; old docs without the field: unchanged).
 // For every plan the wizard made, what is left is just the food-style chips (Seafood/Meat/Street).
 export function savedDietPrefsForRevision(input: unknown): string[] | undefined {
   const inp = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   const strs = (v: unknown): string[] =>
     Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x) : [];
-  // What the wizard shows as safety chips — same rule as RevisionCard's `prefillDietaryRestrictions`:
-  // the canonical array, else (plans saved before 2026-08-24) legacy `allergies` limited to the three safety values.
-  const shown = Array.isArray(inp.dietaryRestrictions)
-    ? strs(inp.dietaryRestrictions)
-    : strs(inp.allergies).filter((v) => ['Halal', 'Vegan', 'Vegetarian'].includes(v));
-  const shownAsSafetyChip = new Set(shown.map((v) => v.trim().toLowerCase()));
-  const kept = strs(Array.isArray(inp.dietary) ? inp.dietary : inp.dietPrefs)
-    .filter((v) => !shownAsSafetyChip.has(v.trim().toLowerCase()));
+  // What surely arrives as a safety chip on BOTH routes — same source as RevisionCard's `prefillDietaryRestrictions`
+  // (the canonical array, else plans saved before 2026-08-24: legacy `allergies`), counted only when the value is
+  // exactly Halal/Vegan/Vegetarian (server whitelist, requestShaper) within the first five non-blank strings
+  // (snapshot sanitizeDietary). Anything less certain is NOT subtracted, so its copy stays in the list.
+  const safetySource = Array.isArray(inp.dietaryRestrictions)
+    ? inp.dietaryRestrictions.filter((x): x is string => typeof x === 'string' && !!x.trim()).slice(0, 5)
+    : strs(inp.allergies);
+  const shownAsSafetyChip = new Set(
+    safetySource.filter((v) => ['Halal', 'Vegan', 'Vegetarian'].includes(v)).map((v) => v.toLowerCase()),
+  );
+  // Both saved spellings, de-duplicated: the legacy URL param read `dietary` (else `dietPrefs`), the pre-fix
+  // snapshot read camel `dietPrefs`, so reading both can only carry more, never drop a value either route carried.
+  const saved = [...new Set([...strs(inp.dietary), ...strs(inp.dietPrefs)])];
+  const kept = saved.filter((v) => !shownAsSafetyChip.has(v.trim().toLowerCase()));
   return kept.length ? kept : undefined;
 }
 

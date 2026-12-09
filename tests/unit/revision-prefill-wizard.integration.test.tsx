@@ -38,7 +38,11 @@ const BASE: WizardInitialValues = {
 function mergeLikePlannerPage(planId: string, inp: Record<string, unknown>): WizardInitialValues {
   const snap = readPlannerRevisionSnapshot(planId)?.values;
   const urlDiet = (savedDietPrefsForRevision(inp) || []).join(',');
-  const urlRestr = (Array.isArray(inp.dietaryRestrictions) ? inp.dietaryRestrictions as string[] : []).join(',');
+  // = RevisionCard 의 prefillDietaryRestrictions(옛 allergies 승격 포함) — 아래 소스 잠금이 그 줄을 묶는다.
+  const urlRestr = (Array.isArray(inp.dietaryRestrictions)
+    ? inp.dietaryRestrictions as string[]
+    : (Array.isArray(inp.allergies) ? inp.allergies as string[] : []).filter((v) => ['Halal', 'Vegan', 'Vegetarian'].includes(v))
+  ).join(',');
   return {
     ...BASE,
     dietary: snap?.dietPrefs || urlDiet.split(',').filter(Boolean),
@@ -99,9 +103,19 @@ describe('다시 만들기 — 저장 문서에서 위자드가 보내는 값까
   });
 
   it('꼭 2·(가): 할랄만 고른 새 문서 → 취향 칸 빈칸(숨은 Halal 없음), 식이 안전 칸 Halal', async () => {
-    const sent = await submitRevision({ dietary: ['Halal'], dietaryRestrictions: ['Halal'] });
+    const sent = await submitRevision({ dietary: ['Halal'], dietaryRestrictions: ['Halal'], price_range: 'Any' });
     expect(sent.dietPrefs).toBeUndefined();
     expect(sent.dietaryRestrictions).toEqual(['Halal']);
+    // 기본값 문서: 세 칸은 고치기 전처럼 안 실린다('Any' = 위자드 기본값, 매운맛·꼭 먹을 음식 = 저장 안 됨).
+    expect(sent.priceRange).toBeUndefined();
+    expect(sent.spiceLevel).toBeUndefined();
+    expect(sent.bucketDishes).toBeUndefined();
+  });
+
+  it('allergies 시절 옛 문서: 할랄은 식이 안전 칸으로 오고 숨은 취향 칩으로는 안 온다', async () => {
+    const sent = await submitRevision({ dietary: ['Halal', 'Nuts'], allergies: ['Halal', 'Nuts'] });
+    expect(sent.dietaryRestrictions).toEqual(['Halal']);
+    expect(sent.dietPrefs).toEqual(['Nuts']);
   });
 
   it('(나): 식이 안전 칸이 없는 옛 문서 → 보내는 식이 값이 고치기 전과 같다(할랄이 빠지지 않는다)', async () => {
@@ -119,8 +133,12 @@ describe('소스 잠금 — 위 mergeLikePlannerPage 가 실제 줄과 같다', 
     expect(plannerPage).toMatch(/spiceLevel:\s*snapshotValues\?\.spiceLevel/);
     expect(plannerPage).toMatch(/bucketDishes:\s*snapshotValues\?\.bucketDishes/);
     expect(plannerPage).toMatch(/dietary:\s*snapshotValues\?\.dietPrefs\s*\|\|\s*\(searchParams\.get\('prefillDiet'\)/);
+    expect(plannerPage).toMatch(/dietaryRestrictions:\s*snapshotValues\?\.dietaryRestrictions\s*\|\|\s*\(searchParams\.get\('prefillDietaryRestrictions'\)/);
   });
-  it('RevisionCard 의 prefillDiet 가 스냅숏과 같은 규칙(savedDietPrefsForRevision)을 쓴다', () => {
+  it('RevisionCard 의 prefillDiet 가 스냅숏과 같은 규칙(savedDietPrefsForRevision)을 쓰고, 식이 안전 칸 규칙이 그대로다', () => {
     expect(revisionCard).toMatch(/setIfArr\('prefillDiet',\s*savedDietPrefsForRevision\(inp\)\)/);
+    // savedDietPrefsForRevision 의 "보이는 칩" 규칙이 기대는 줄: 정식 배열, 없으면 옛 allergies 의 세 값만.
+    expect(revisionCard).toMatch(/Array\.isArray\(dietaryRestrictionsRaw\)\s*\?\s*dietaryRestrictionsRaw\s*:\s*Array\.isArray\(legacyAllergiesRaw\)/);
+    expect(revisionCard).toMatch(/\['Halal', 'Vegan', 'Vegetarian'\]\.includes\(v\)\)\s*:\s*undefined;\s*setIfArr\('prefillDietaryRestrictions',\s*dietaryRestrictionsForPrefill\)/);
   });
 });

@@ -25,6 +25,7 @@ vi.mock('../../api/_ai_core/qualityMetrics.js', () => ({
 
 import { persistPlan } from '../../api/_ai_core/planPersister.js';
 import { extractPlannerValuesFromPlan, savedDietPrefsForRevision } from '../../src/pages/PlanDetailPage/lib/revisionPrefill';
+import { writePlannerRevisionSnapshot, readPlannerRevisionSnapshot } from '../../src/pages/PlannerPage/lib/plannerRevisionSnapshot';
 import type { PlanDocument } from '../../src/pages/PlanDetailPage/types';
 
 const baseArgs = {
@@ -97,49 +98,93 @@ describe('다시 만들기 미리 채우기 — 저장된 손님 값이 그대�
     expect(savedDietPrefsForRevision(plan.input)).toBeUndefined(); // = RevisionCard 의 prefillDiet 도 안 실림
   });
 
-  // (나)(다) 고치기 전/뒤의 "다시 만들기 요청에 실리는 식이 값"을 그대로 재현해 비교한다.
+  // (나)(다) 고치기 전/뒤의 "다시 만들기 요청에 실리는 식이 값"을 두 길로 재현해 비교한다(스냅숏은 진짜 쓰기·읽기).
   //   PlannerPage: dietary = 스냅숏 dietPrefs || prefillDiet(URL), dietaryRestrictions = 스냅숏 || prefillDietaryRestrictions(URL)
-  //   위자드는 받은 그대로 요청 dietPrefs·dietaryRestrictions 로 보내고, 서버는 둘을 합친다(handlerCore dietaryAll).
-  const strs = (v: unknown): string[] | undefined =>
-    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x) : undefined;
-  const urlParam = (v: unknown): string => (strs(v) || []).join(',');
-  function requestDiets(inp: Record<string, unknown>, mode: 'before' | 'after') {
+  //   'urlOnly' = sessionStorage 가 막혀 스냅숏을 못 읽은 손님. 위자드는 받은 그대로 보내고, 서버는 dietaryRestrictions 를
+  //   Halal/Vegan/Vegetarian 글자 그대로만 남긴 뒤 취향과 합친다(requestShaper·handlerCore dietaryAll).
+  const store = new Map<string, string>();
+  vi.stubGlobal('sessionStorage', {
+    getItem: (k: string) => (store.has(k) ? store.get(k) : null),
+    setItem: (k: string, v: string) => { store.set(k, v); },
+  });
+  const SAFETY = ['Halal', 'Vegan', 'Vegetarian'];
+  // = RevisionCard setIfArr(글자만 이어 붙임) → PlannerPage split(',').filter(Boolean)
+  const urlJoin = (v: unknown): string =>
+    (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x) : []).join(',');
+  const split = (s: string) => s.split(',').filter(Boolean);
+  function requestDiets(inp: Record<string, unknown>, mode: 'before' | 'after', route: 'snapshot' | 'urlOnly' = 'snapshot') {
+    const extracted = extractPlannerValuesFromPlan({ input: inp } as unknown as PlanDocument);
+    // 고치기 전: 스냅숏 취향 = camel dietPrefs 그대로, URL 취향 = dietary(없으면 dietPrefs) 그대로.
+    const values = mode === 'before' ? { ...extracted, dietPrefs: inp.dietPrefs as string[] | undefined } : extracted;
     const legacyUrlDiet = inp.dietary !== undefined && inp.dietary !== null ? inp.dietary : inp.dietPrefs;
-    const snapPrefs = mode === 'before' ? strs(inp.dietPrefs) : extractPlannerValuesFromPlan({ input: inp } as unknown as PlanDocument).dietPrefs;
-    const urlDiet = mode === 'before' ? urlParam(legacyUrlDiet) : urlParam(savedDietPrefsForRevision(inp));
-    const prefs = snapPrefs || urlDiet.split(',').filter(Boolean);
-    // 식이 안전 칸 읽기는 이번에 안 바뀌었다 — 전·후 같은 식.
-    const snapRestr = extractPlannerValuesFromPlan({ input: inp } as unknown as PlanDocument).dietaryRestrictions;
-    const urlRestr = Array.isArray(inp.dietaryRestrictions)
-      ? urlParam(inp.dietaryRestrictions)
-      : urlParam((strs(inp.allergies) || []).filter((v) => ['Halal', 'Vegan', 'Vegetarian'].includes(v)));
-    const restrictions = snapRestr || urlRestr.split(',').filter(Boolean);
-    return { prefs, restrictions, all: new Set([...prefs, ...restrictions]) };
+    const urlDiet = mode === 'before' ? urlJoin(legacyUrlDiet) : urlJoin(savedDietPrefsForRevision(inp));
+    // 식이 안전 칸 URL — RevisionCard 규칙(이번에 안 바뀜).
+    const urlRestr = urlJoin(Array.isArray(inp.dietaryRestrictions)
+      ? inp.dietaryRestrictions
+      : (Array.isArray(inp.allergies) ? inp.allergies : []).filter((v) => SAFETY.includes(v as string)));
+    let snap: { dietPrefs?: string[]; dietaryRestrictions?: string[] } | undefined;
+    if (route === 'snapshot') {
+      store.clear();
+      writePlannerRevisionSnapshot('plan-diet', values);
+      snap = readPlannerRevisionSnapshot('plan-diet')?.values;
+      expect(snap, 'snapshot written').toBeTruthy();
+    }
+    const prefs = snap?.dietPrefs || split(urlDiet);
+    const restrictions = snap?.dietaryRestrictions || split(urlRestr);
+    const carried = [...prefs, ...restrictions.filter((v) => SAFETY.includes(v))];
+    return { prefs, restrictions, carriedLower: new Set(carried.map((v) => v.trim().toLowerCase())) };
   }
+  // 위자드·서버가 실제로 쓰는 문서 모양(+ 옛 문서)
   const SHAPES: Record<string, Record<string, unknown>> = {
     '새: 할랄만': { dietary: ['Halal'], dietaryRestrictions: ['Halal'] },
     '새: 취향 + 할랄': { dietary: ['Seafood', 'Street', 'Halal'], dietaryRestrictions: ['Halal'] },
     '새: 비건·채식 + 고기': { dietary: ['Meat', 'Vegan', 'Vegetarian'], dietaryRestrictions: ['Vegan', 'Vegetarian'] },
     '새: 아무것도 안 고름': { dietary: [], dietaryRestrictions: [] },
+    '새: 식이 안전 칸 null(저장 함수가 안 고른 손님에게 쓰는 값)': { dietary: ['Seafood'], dietaryRestrictions: null },
     '새: 안전 칸 비었는데 dietary 에 할랄(옛 버그로 다시 저장된 것)': { dietary: ['Halal'], dietaryRestrictions: [] },
     '옛: dietaryRestrictions 없음': { dietary: ['Seafood', 'Halal'] },
     '옛: allergies 만': { dietary: ['Halal', 'Nuts'], allergies: ['Halal', 'Nuts'] },
     '옛: camel dietPrefs 만': { dietPrefs: ['Halal'] },
     '빈 문서': {},
   };
+  // 저장 길로는 안 생기고 손으로만 만들 수 있는 모양(검토 2026-12-09 좋을 것 1·2)
+  const HAND_SHAPES: Record<string, Record<string, unknown>> = {
+    '손: 안전 칸 소문자': { dietary: ['halal'], dietaryRestrictions: ['halal'] },
+    '손: dietary 빈 배열 + camel dietPrefs': { dietary: [], dietPrefs: ['Halal'] },
+    '손: dietary + camel dietPrefs 같이': { dietary: ['Seafood'], dietPrefs: ['Halal', 'Meat'] },
+    '손: camel dietPrefs 빈 배열': { dietary: ['Halal'], dietPrefs: [] },
+    '손: 안전 칸 6개(스냅숏은 앞 5개만)': { dietary: ['Halal'], dietaryRestrictions: ['a', 'b', 'c', 'd', 'e', 'Halal'] },
+    '손: 안전 칸 앞뒤 빈칸': { dietary: ['Halal'], dietaryRestrictions: [' Halal '] },
+  };
+  const ROUTES = ['snapshot', 'urlOnly'] as const;
 
-  it('(나)(다) 어떤 문서 모양이든 요청에 실리는 식이 값(취향 ∪ 안전)이 고치기 전과 같다 — 식이 안전 값이 빠지는 길 0', () => {
-    for (const [name, inp] of Object.entries(SHAPES)) {
-      const before = requestDiets(inp, 'before');
-      const after = requestDiets(inp, 'after');
-      expect([...after.all].sort(), name).toEqual([...before.all].sort());
-      expect(after.restrictions, name).toEqual(before.restrictions);
+  it('(나)(다) 위자드·서버가 쓴 문서는 두 길 모두 요청에 실리는 식이 값(취향 ∪ 안전)이 고치기 전과 같다', () => {
+    for (const route of ROUTES) {
+      for (const [name, inp] of Object.entries(SHAPES)) {
+        const before = requestDiets(inp, 'before', route);
+        const after = requestDiets(inp, 'after', route);
+        expect([...after.carriedLower].sort(), `${route} ${name}`).toEqual([...before.carriedLower].sort());
+        expect(after.restrictions, `${route} ${name}`).toEqual(before.restrictions);
+      }
+    }
+  });
+
+  it('식이 안전 값이 빠지는 길 0 — 손으로 만든 모양까지, 어느 길에서도 고치기 전에 실리던 값이 다 실린다', () => {
+    for (const route of ROUTES) {
+      for (const [name, inp] of Object.entries({ ...SHAPES, ...HAND_SHAPES })) {
+        const before = requestDiets(inp, 'before', route);
+        const after = requestDiets(inp, 'after', route);
+        expect([...before.carriedLower].filter((v) => !after.carriedLower.has(v)), `${route} ${name}`).toEqual([]);
+      }
     }
   });
 
   it('(나) 식이 안전 칸이 아예 없는 옛 문서는 취향 칸까지 고치기 전과 글자 그대로 같다', () => {
-    for (const name of ['옛: dietaryRestrictions 없음', '옛: camel dietPrefs 만', '빈 문서']) {
-      expect(requestDiets(SHAPES[name], 'after').prefs, name).toEqual(requestDiets(SHAPES[name], 'before').prefs);
+    for (const route of ROUTES) {
+      for (const name of ['옛: dietaryRestrictions 없음', '옛: camel dietPrefs 만', '빈 문서']) {
+        expect(requestDiets(SHAPES[name], 'after', route).prefs, `${route} ${name}`)
+          .toEqual(requestDiets(SHAPES[name], 'before', route).prefs);
+      }
     }
     // allergies 시절 문서: 할랄은 옛 URL 길로 식이 안전 칩에 보이므로 숨은 취향 칩 중복만 빠진다(요청 값은 위 시험대로 같다).
     expect(requestDiets(SHAPES['옛: allergies 만'], 'after').prefs).toEqual(['Nuts']);
@@ -147,12 +192,16 @@ describe('다시 만들기 미리 채우기 — 저장된 손님 값이 그대�
   });
 
   it('(다) 화면에 보이는 식이 안전 칩과 같은 값은 숨은 취향 칩으로 다시 오지 않는다(스냅숏·URL 같은 값)', () => {
-    for (const [name, inp] of Object.entries(SHAPES)) {
-      const after = requestDiets(inp, 'after');
-      const shown = new Set(after.restrictions.map((v) => v.toLowerCase()));
-      expect(after.prefs.filter((v) => shown.has(v.toLowerCase())), name).toEqual([]);
+    for (const route of ROUTES) {
+      for (const [name, inp] of Object.entries(SHAPES)) {
+        const after = requestDiets(inp, 'after', route);
+        const shown = new Set(after.restrictions.filter((v) => SAFETY.includes(v)).map((v) => v.toLowerCase()));
+        expect(after.prefs.filter((v) => shown.has(v.toLowerCase())), `${route} ${name}`).toEqual([]);
+      }
+    }
+    for (const [name, inp] of Object.entries({ ...SHAPES, ...HAND_SHAPES })) {
       const snap = extractPlannerValuesFromPlan({ input: inp } as unknown as PlanDocument).dietPrefs;
-      expect(urlParam(savedDietPrefsForRevision(inp)), name).toBe(urlParam(snap));
+      expect(urlJoin(savedDietPrefsForRevision(inp)), name).toBe(urlJoin(snap));
     }
     expect(requestDiets(SHAPES['새: 취향 + 할랄'], 'after').prefs).toEqual(['Seafood', 'Street']);
     expect(requestDiets(SHAPES['새: 비건·채식 + 고기'], 'after').prefs).toEqual(['Meat']);
