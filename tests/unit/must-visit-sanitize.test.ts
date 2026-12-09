@@ -100,6 +100,21 @@ for (const [label, mod] of [['서버', server], ['화면', client]] as const) {
       expect(() => sanitize(BATCH)).not.toThrow();
       expect(sanitize([throwing, good({ id: 'ok' })]).map((p) => p.id)).toEqual(['ok']);
     });
+
+    it('긴 배열·__proto__·순환 참조·무한대 → 던지지 않고 걸러진다(검토 09)', () => {
+      const long = [...Array(100000).fill(null), good({ id: 'last' })];
+      expect(sanitize(long).map((p) => p.id)).toEqual(['last']);
+      const proto = JSON.parse('{"__proto__": {"polluted": true}, "id": "proto", "name": "P", "lat": 37.5, "lng": 127, "source": "naver"}');
+      const outP = sanitize([proto]);
+      expect(outP.map((p) => p.id)).toEqual(['proto']);
+      expect(Object.getPrototypeOf(outP[0])).toBe(Object.prototype);
+      expect((outP[0] as Record<string, unknown>).polluted).toBeUndefined();
+      expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+      const circ = good({ id: 'circ' }) as Record<string, unknown>;
+      circ.self = circ;
+      expect(sanitize([circ]).map((p) => p.id)).toEqual(['circ']);
+      expect(sanitize([good({ id: 'inf', lat: Number('1e999') }), good({ id: 'nan', lng: Number.NaN })])).toEqual([]);
+    });
   });
 }
 

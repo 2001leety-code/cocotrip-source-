@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { normalizePrepayInput, prepayFingerprint } from '../../api/_shared/prepay-coverage.js';
 import { shapeRequest } from '../../api/_ai_core/requestShaper.js';
 import { normalizePlannerIntentV1 } from '../../api/_shared/plannerIntentV1.js';
-import { buildFullPlannerIntentPayload } from '../../src/pages/PlannerPage/lib/plannerIntent';
+import { buildFullPlannerIntentPayload, buildPlannerOrderInput } from '../../src/pages/PlannerPage/lib/plannerIntent';
 import type { PlannerFormValues } from '../../src/components/PlannerForm';
 
 type Dict = Record<string, unknown>;
@@ -116,13 +116,17 @@ describe('꼭 갈 곳 A4 — 화면 쪽 요청 본문', () => {
     expect(withMv.avoidList).toBe('N Seoul Tower,Myeongdong');
   });
 
-  it('화면이 만든 본문을 서버가 받아도 결제 지문이 같다', () => {
+  it('화면이 실제 결제 주문에 보내는 입력(buildPlannerOrderInput)을 서버가 받아도 결제 지문이 같다', () => {
     const order = (v: PlannerFormValues) => {
-      const n = normalizePrepayInput(buildFullPlannerIntentPayload(v, 'en').flat as Dict);
-      expect(n.ok).toBe(true);
+      const input = buildPlannerOrderInput(v, 'en');
+      const n = normalizePrepayInput(input);
+      expect(n.ok, JSON.stringify(n)).toBe(true);
       return prepayFingerprint((n as { input: Dict }).input);
     };
-    expect(order({ ...values, mustVisitPlaces: TWO } as PlannerFormValues)).toBe(order(values));
+    const withMv = { ...values, mustVisitPlaces: TWO } as PlannerFormValues;
+    expect(buildPlannerOrderInput(withMv, 'en').mustVisitPlaces).toEqual(TWO); // 본문에는 실린다
+    expect(order(withMv)).toBe(order(values));
+    expect(order({ ...values, mustVisitPlaces: VARIANTS['잘못된 6곳'] } as unknown as PlannerFormValues)).toBe(order(values));
   });
 });
 

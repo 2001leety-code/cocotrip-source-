@@ -80,8 +80,10 @@ export function sanitizeMustVisitPlaces(raw) {
 // ── 먹는 곳인지 ────────────────────────────────────────────────────────────
 const FOOD_CATEGORY_RE = /^(음식점|한식|중식|일식|양식|분식|카페|디저트|베이커리|술집|패스트푸드|뷔페|치킨|피자)/;
 const FOOD_NAME_RE = /식당|맛집|카페|cafe|coffee|bakery|restaurant/i;
-// 시장은 먹으러 가는 곳이 많다(광장시장) → not_food 로 치지 않는다(07a 바).
-const MARKET_RE = /시장|market/i;
+// 먹으러 가는 곳일 수 있는 분류·이름 → not_food 로 치지 않는다(unknown = 식이 손님에게 노란 줄).
+//   시장(광장시장, 07a 바) + 우리 관광 자료의 food_street·nightlife·night_market 테마(분류 "관광명소>food_street" 꼴,
+//   linkPlaceMatch) + 먹자골목·포차 같은 이름(검토 09 꼭 1: "장충동 족발골목"이 관광명소라 할랄 줄이 사라졌다).
+const MAYBE_FOOD_RE = /시장|market|food|nightlife|먹자|먹거리|포차|포장마차/i;
 const NOT_FOOD_CATEGORY_RE = /관광|명소|공원|박물관|궁궐|쇼핑|숙박|호텔|전시|미술관|도서관/;
 
 /** @returns {'food'|'not_food'|'unknown'} */
@@ -91,7 +93,7 @@ export function mustVisitFoodKind(place) {
   const names = `${p.name || ''} ${p.nameKo || ''}`;
   if (p.source === 'our_data' && String(p.id || '').startsWith('food:')) return 'food';
   if (FOOD_CATEGORY_RE.test(category) || FOOD_NAME_RE.test(names)) return 'food';
-  if (MARKET_RE.test(`${category} ${names}`)) return 'unknown';
+  if (MAYBE_FOOD_RE.test(`${category} ${names}`)) return 'unknown';
   if (NOT_FOOD_CATEGORY_RE.test(category)) return 'not_food';
   return 'unknown';
 }
@@ -134,10 +136,12 @@ export function mustVisitDietStatus(place, diets) {
   const vegan = list.some((d) => /vegan/i.test(d));
   const vegetarian = list.some((d) => /vegetarian/i.test(d));
   if (!halal && !vegan && !vegetarian) return 'none';
-  if (mustVisitFoodKind(place) === 'not_food') return 'none';
   const p = place && typeof place === 'object' ? place : {};
   const hay = stripNegatedConflicts(`${p.name || ''} ${p.nameKo || ''} ${p.category || ''}`.toLowerCase());
-  if (halal && (hasAny(hay, HALAL_CONTAINS) || HALAL_WORD_RE.test(hay))) return 'conflict';
-  if ((vegan || vegetarian) && (hasAny(hay, VEG_CONTAINS) || VEG_MEAT_RE.test(hay) || VEG_WORD_RE.test(hay))) return 'conflict';
-  return 'unverified';
+  const clash = (halal && (hasAny(hay, HALAL_CONTAINS) || HALAL_WORD_RE.test(hay)))
+    || ((vegan || vegetarian) && (hasAny(hay, VEG_CONTAINS) || VEG_MEAT_RE.test(hay) || VEG_WORD_RE.test(hay)));
+  // 먹는 곳이 아니라고 본 곳이라도 이름·분류에 충돌 낱말이 있으면 조용히 넘기지 않는다(노란 줄) — 분류를 잘못 봐도
+  // 줄은 남는다. [넣기]를 막는 것은 먹는 곳·모르는 곳뿐이다.
+  if (mustVisitFoodKind(place) === 'not_food') return clash ? 'unverified' : 'none';
+  return clash ? 'conflict' : 'unverified';
 }
