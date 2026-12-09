@@ -3,6 +3,16 @@
 // (react-refresh/only-export-components) and the mapping can be unit-tested.
 import type { PlannerFormValues } from '@/components/PlannerForm';
 import type { PlanDocument } from '../types';
+import { FOOD_STYLE_KEYS } from '@/components/WizardForm/data';
+
+// 2026-12-09: the plan doc keeps the wizard's food-style chips only inside `input.dietary`, which the server
+// writes as dietPrefs + dietaryRestrictions merged. Keep just the three chip keys so a Halal/Vegan/Vegetarian
+// value can never come back as a hidden taste chip; safety values are read from `dietaryRestrictions` alone.
+const FOOD_STYLE_BY_LOWER = new Map<string, string>(FOOD_STYLE_KEYS.map((k) => [k.toLowerCase(), k]));
+function foodStylePrefs(raw: string[]): string[] | undefined {
+  const keys = raw.map((v) => FOOD_STYLE_BY_LOWER.get(v.trim().toLowerCase())).filter((k): k is string => !!k);
+  return keys.length ? [...new Set(keys)] : undefined;
+}
 
 // 2026-08-24 (planner-intent-v1 §3): the FULL safe brief for "다시 만들기",
 // keyed to this specific plan (writePlannerRevisionSnapshot binds it to
@@ -50,7 +60,7 @@ export function extractPlannerValuesFromPlan(plan: PlanDocument): Partial<Planne
     // 2026-12-09: persistPlan saves these six as snake_case (bucket_dishes, spice_level, tour_pace,
     // price_range, want_accom, accom_budget) — reading only the camel names dropped them on every revision.
     tourPace: str(inp.tourPace) || str(inp.tour_pace),
-    dietPrefs: arr(inp.dietPrefs),
+    dietPrefs: foodStylePrefs([...(arr(inp.dietPrefs) || []), ...(arr(inp.dietary) || [])]),
     priceRange: str(inp.priceRange) || str(inp.price_range),
     spiceLevel: str(inp.spiceLevel) || str(inp.spice_level),
     bucketDishes: arr(inp.bucketDishes) || arr(inp.bucket_dishes),
