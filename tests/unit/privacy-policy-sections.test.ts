@@ -150,17 +150,18 @@ describe('privacy policy articles', () => {
   // Must-visit links (2026-12-09, api/link-places.js): the pasted text goes to the AI (Claude first, Gemini when Claude is
   // unavailable) = purpose in article 5 Google + Anthropic and article 6 Anthropic + Gemini rows (4 per language), the item in
   // the article 6 Anthropic row once; the outside requests (link previews, Naver search) and "not stored" in the article 5
-  // footer once; the saved places in article 1 once. Never a word that the places are put into the itinerary.
+  // footer once; the saved places in article 1 and the article 6 Inngest row (they ride the planner intent to the worker,
+  // api/_ai_core/inngestDispatch.js) = twice. Never a word that the places are put into the itinerary.
   it.each([
-    ['en', 'finding the places named in links or shop names you paste', 'the text of links you paste (video titles and captions) and shop names you type', 'Must-visit places: to read a link you paste', 'must-visit places you add (place name, address and map location)', 'the link and text you paste are not stored'],
-    ['ko', '손님이 붙여 넣은 링크·가게 이름에서 장소 찾기', '손님이 붙여 넣은 링크의 글(영상 제목·설명)과 적은 가게 이름', '꼭 갈 곳: 손님이 붙여 넣은 링크를 읽으려고', '꼭 갈 곳으로 넣은 장소(이름·주소·지도 위치)', '붙여 넣은 링크와 글은 저장하지 않습니다'],
-    ['ja', 'お客様が貼り付けたリンク・店名からの場所の検索', 'お客様が貼り付けたリンクの文章（動画のタイトル・説明）と入力した店名', '必ず行く場所：お客様が貼り付けたリンクを読み取るため', '「必ず行く場所」に入れた場所（名前・住所・地図上の位置）', '貼り付けたリンクと文章は保存しません'],
-    ['zh', '从您粘贴的链接或店名中查找地点', '您粘贴的链接的文字（视频标题及说明）及您输入的店名', '必去地点：为读取您粘贴的链接', '加入“必去地点”的地点（名称、地址、地图位置）', '也不保存您粘贴的链接和文字'],
+    ['en', 'finding the places named in links or shop names you paste', 'the links and text you paste (video titles, descriptions and captions) and shop names you type', 'Must-visit places: to read a link you paste', 'must-visit places you add (place name, address and map location)', 'the link and text you paste are not stored'],
+    ['ko', '손님이 붙여 넣은 링크·가게 이름에서 장소 찾기', '손님이 붙여 넣은 링크·글(영상 제목·설명·캡션)과 적은 가게 이름', '꼭 갈 곳: 손님이 붙여 넣은 링크를 읽으려고', '꼭 갈 곳으로 넣은 장소(이름·주소·지도 위치)', '붙여 넣은 링크와 글은 저장하지 않습니다'],
+    ['ja', 'お客様が貼り付けたリンク・店名からの場所の検索', 'お客様が貼り付けたリンク・文章（動画のタイトル・説明・キャプション）と入力した店名', '必ず行く場所：お客様が貼り付けたリンクを読み取るため', '「必ず行く場所」に入れた場所（名前・住所・地図上の位置）', '貼り付けたリンクと文章は保存しません'],
+    ['zh', '从您粘贴的链接或店名中查找地点', '您粘贴的链接和文字（视频标题、说明及帖子文案）以及您输入的店名', '必去地点：为读取您粘贴的链接', '加入“必去地点”的地点（名称、地址、地图位置）', '也不保存您粘贴的链接和文字'],
   ])('must-visit links: articles 1, 5 and 6 name the pasted text, the AI use and the outside requests (%s)', (_lang, purpose, items, footer, saved, notStored) => {
     expect(count(purpose)).toBe(4);
     expect(count(items)).toBe(1);
     expect(count(footer)).toBe(1);
-    expect(count(saved)).toBe(1);
+    expect(count(saved)).toBe(2);
     expect(count(notStored)).toBe(2);
   });
 
