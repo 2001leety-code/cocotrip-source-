@@ -73,6 +73,7 @@ npm run plan:test  # 오프라인 플랜 하네스 (API 키·비용 0)
 - push 는 명시 refspec 으로 1회: `git push -u origin <branch-name>`.
 - **AI 가 하지 않는 것:** merge, 배포, secret rotation, prod API 호출, 실결제·실환불, `vercel env` 변경, 파괴적 데이터 변경.
 - 프로덕션·결제·인증·보안 관련 실행은 **사용자가 지금 작업에서 명시적으로 요청**했을 때만. 그 외엔 멈추고 계획을 보여준 뒤 "진행해"를 듣는다. UI 같은 안전한 수정은 알아서 해도 된다.
+- **예외 1개 (운영자 승인 2026-12-09):** Brain OS 의 웹 검사(web-guard)는 운영 화면을 **읽기만** 하는 정해진 검사 묶음이다. AI 는 MCP `web_check_run`(인자 없음)·`web_check_results` 로만 쓴다 — 대상 주소·검색어·한도를 바꿔 돌리지 않는다. 자세히: Brain `docs/runbooks/web-guard.md`.
 - PR 본문은 `.github/pull_request_template.md` 형식을 따른다(영향 분석·취약 지점·test plan).
 
 ## 6. 비용

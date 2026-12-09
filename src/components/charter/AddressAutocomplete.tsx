@@ -16,7 +16,7 @@
 
 import { useEffect, useRef, useState, useCallback, useId } from 'react';
 import { MapPin, Edit2, Loader2, X, Check } from 'lucide-react';
-import { rankByQueryMatch, type PlaceSearchItem } from '@/lib/placeSearch';
+import { orderPlaceResults, type PlaceSearchItem } from '@/lib/placeSearch';
 
 // ── Naver Maps SDK 타입 (전역) ────────────────────────────────────────────
 declare global {
@@ -255,9 +255,8 @@ export function AddressAutocomplete({
         if (cancelled) return;
         const items: ApiItem[] = Array.isArray(data?.items) ? data.items : [];
         // #4: 쿼리 구문 매칭 우선 안정정렬 — 엉뚱한 첫 결과 방지 (순서만; 결과/좌표 불변).
-        // 묶음 1: 서버가 한글 검색어(queryKo)로 더 찾았으면 그 글자로 맞춘다 — 영어 글자로 맞추면
-        // 영어 검색이 준 엉뚱한 줄이 다시 위로 올라온다.
-        setResults(rankByQueryMatch(items, data?.queryKo || query.trim()));
+        // 묶음 1: 서버가 한글 검색어(queryKo)로 더 찾았으면 서버가 세운 순서 그대로 — 규칙은 orderPlaceResults 한 곳.
+        setResults(orderPlaceResults(items, query.trim(), data?.queryKo));
         setShowDropdown(true);
       } catch (e) {
         if (cancelled) return;

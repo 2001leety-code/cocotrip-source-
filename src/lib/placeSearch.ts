@@ -48,6 +48,16 @@ export function rankByQueryMatch<T extends PlaceSearchItem>(items: T[], query: s
 }
 
 /**
+ * 화면에 보일 줄 순서 — `/api/place-search` 를 부르는 화면은 이 한 곳을 쓴다.
+ * 서버가 한글 검색어로 더 찾았으면(queryKo) 서버가 이미 줄을 세웠다(이름이 검색어와 같은 줄 → 두 검색이 다 준 줄 → 나머지).
+ * 그때 화면이 한 번 더 세우면 그 규칙이 뒤집힌다("파라다이스호텔 부산" 대 "파라다이스 호텔 부산" — 호텔이 식당 아래로).
+ * queryKo 가 없으면(한국어 화면·한글 검색 실패) 예전처럼 친 글자로 세운다.
+ */
+export function orderPlaceResults<T extends PlaceSearchItem>(items: T[], typed: string, queryKo?: string | null): T[] {
+  return queryKo ? items : rankByQueryMatch(items, typed);
+}
+
+/**
  * 투어 stop 이름 → 검색어 정리.
  * "점심 — 마늘정식", "12:30 점심(삼계탕)" 같은 일정 표기는 그대로 넣으면 검색이 안 된다.
  * 시간·구분자·괄호를 털어 실제 장소명만 남긴다. 그래도 식당 미지정 stop 은 결과가 엉뚱할 수
@@ -87,8 +97,7 @@ export async function searchPlaces(
     }
     const data = await res.json();
     const items: PlaceSearchItem[] = Array.isArray(data?.items) ? data.items : [];
-    // 서버가 외국어 검색어를 한글로 바꿔 더 찾았으면(queryKo) 그 글자로 정렬한다 — AddressAutocomplete 와 같은 규칙.
-    return { items: rankByQueryMatch(items, data?.queryKo || q) };
+    return { items: orderPlaceResults(items, q, data?.queryKo) };
   } catch (e) {
     if (signal?.aborted) return { items: [] };
     console.error('[placeSearch] fetch err:', e);

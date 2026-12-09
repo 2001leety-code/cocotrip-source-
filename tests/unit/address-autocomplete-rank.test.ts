@@ -72,9 +72,16 @@ describe('searchPlaces — 응답의 queryKo 로 정렬', () => {
   ];
   const stubFetch = (body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => body })));
 
-  it('queryKo 있음 → 한글 글자로 정렬 (맞는 곳이 첫 줄)', async () => {
-    stubFetch({ items, lang: 'en', queryKo: '월송정' });
-    const r = await searchPlaces('Wolsongjeong', { lang: 'en' });
+  // 2026-12-09 독립 검토 2번: 서버가 한글 검색어로 더 찾았으면(queryKo) 줄 순서는 서버가 정한다
+  // (이름이 검색어와 같은 줄 → 두 검색이 다 준 줄 → 나머지, api/place-search.js). 화면이 한 번 더 줄을 세우면 그 규칙이 뒤집힌다:
+  // 검색어 "파라다이스호텔 부산" 대 호텔 줄 "파라다이스 호텔 부산" — 띄어쓰기만 달라도 호텔이 식당 아래로 내려갔다.
+  it('queryKo 있음 → 서버가 준 순서 그대로 (화면이 다시 줄 세우지 않는다)', async () => {
+    const serverOrdered = [
+      mk({ name: 'Paradise Hotel Busan', originalName: '파라다이스 호텔 부산', lat: 1 }),        // 서버가 첫 줄로 둔 호텔
+      mk({ name: 'On The Plate', originalName: '파라다이스호텔 부산 온 더 플레이트', lat: 2 }),  // 호텔 안 식당
+    ];
+    stubFetch({ items: serverOrdered, lang: 'en', queryKo: '파라다이스호텔 부산' });
+    const r = await searchPlaces('Paradise Hotel Busan', { lang: 'en' });
     expect(r.items.map((o) => o.lat)).toEqual([1, 2]);
   });
 
@@ -85,8 +92,9 @@ describe('searchPlaces — 응답의 queryKo 로 정렬', () => {
   });
 
   // 차량 예약 주소 칸(AddressAutocomplete)은 searchPlaces 를 안 쓰고 직접 부른다 → 같은 줄이 있는지 글자로 잠근다.
-  it('잠금: AddressAutocomplete 도 queryKo 로 정렬한다 (형제 길)', () => {
+  it('잠금: AddressAutocomplete 도 같은 규칙을 쓴다 (형제 길)', () => {
     const src = readFileSync(resolve(process.cwd(), 'src/components/charter/AddressAutocomplete.tsx'), 'utf8');
-    expect(src).toContain('rankByQueryMatch(items, data?.queryKo || query.trim())');
+    expect(src).toContain('orderPlaceResults(items, query.trim(), data?.queryKo)');
+    expect(src).not.toContain('rankByQueryMatch(');
   });
 });

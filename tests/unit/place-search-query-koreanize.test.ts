@@ -239,6 +239,16 @@ describe('A. place-search — 외국어 검색어를 한글로 바꿔 한 번 �
     expect(body.items.map((i: any) => i.originalName)).toEqual(
       ['더그랜드롯데 서울 도림', '시그니엘 서울 STAY', '더그랜드롯데 서울 라세느', '더그랜드롯데 서울 무궁화']);
   });
+
+  // 독립 검토 3번: ①(이름 같음)이 ②(두 검색이 다 줌)보다 먼저 — 순서를 바꾸면 영어 검색이 준 식당이 진짜 곳을 넘어선다.
+  it('15. 이름이 검색어와 같은 줄이 두 검색이 다 준 줄보다 앞 (남이섬 > 남이섬 웰빙닭갈비)', async () => {
+    toKoMock.mockResolvedValue('남이섬');
+    const dak = nv('남이섬 웰빙닭갈비', '1275100000', '378200000', '경기도 가평군 가평읍');
+    const island = nv('남이섬', '1275250000', '377910000', '강원특별자치도 춘천시 남산면');
+    naverReturns({ 'Nami Island': [dak], 남이섬: [dak, island] });
+    const { body } = await search('Nami Island', 'en', '5');
+    expect(body.items.map((i: any) => i.originalName)).toEqual(['남이섬', '남이섬 웰빙닭갈비']);
+  });
 });
 
 describe('B. toKoreanPlaceQuery — 답 검사·실패 삼키기', () => {
