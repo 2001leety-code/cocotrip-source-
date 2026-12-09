@@ -1,0 +1,244 @@
+/**
+ * 묶음 1 (2026-12-09) — 외국어 장소 검색어를 한글 검색어로 바꿔 네이버에 한 번 더 묻는다.
+ * 운영에서 본 것: `Wolsongjeong`(en) → 경남 고성 식당 1건(찾던 곳 = 경북 울진 월송정).
+ * 원인: 한글 색인(네이버 지역 검색)에 영어를 그대로 물었다. 번역은 결과에만 있었다.
+ *
+ * 잠금:
+ *   A. handler — 언제 바꾸나(lang en/ja/zh + 한글 없음 + 영문 4자↑ 또는 한자·가나 2자↑) · 합치는 순서(한글 검색 먼저)
+ *      · 같은 곳 1번 · 번역 전에 limit 으로 자르기 · 실패는 조용히 예전 결과 · lang=ko 는 그대로.
+ *   B. toKoreanPlaceQuery — 답 검사(한 줄·한글 2자↑·40자↓·NONE 아님) · throw 없음 · 3초 · 메모리 캐시만(Firestore 안 씀).
+ * 실제 네이버·LLM 은 부르지 않는다(axios·llm 모킹).
+ */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const axiosGetMock = vi.hoisted(() => vi.fn());
+const toKoMock = vi.hoisted(() => vi.fn());
+const translateMock = vi.hoisted(() => vi.fn(async (text: string) => ({ text, source: 'original' })));
+const generateContentMock = vi.hoisted(() => vi.fn());
+const setCachedTranslationMock = vi.hoisted(() => vi.fn(async () => {}));
+
+vi.mock('axios', () => ({ default: { get: axiosGetMock } }));
+vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => null }));
+vi.mock('../../api/_shared/ip-rate-limit.js', () => ({
+  checkIpRateLimit: async () => ({ ok: true }),
+  getClientIp: () => '1.2.3.4',
+}));
+// A 부분(handler)은 번역기를 통째로 모킹한다. B 부분은 vi.importActual 로 진짜 번역기를 쓰되 LLM 만 모킹.
+vi.mock('../../api/_shared/translator.js', () => ({
+  translatePlaceName: translateMock,
+  toKoreanPlaceQuery: toKoMock,
+}));
+vi.mock('../../api/_shared/llm/index.js', () => ({
+  createLlmModel: () => ({ modelId: 'mock-model', generateContent: generateContentMock }),
+  resolveLlmApiKey: () => 'test-key',
+  resolveLlmModel: () => 'mock-model',
+}));
+vi.mock('../../api/_shared/apiUsageRecorder.js', () => ({ recordGeminiUsage: () => {} }));
+vi.mock('../../api/_shared/place-translation-cache.js', () => ({
+  getCachedTranslation: async () => null,
+  setCachedTranslation: setCachedTranslationMock,
+}));
+
+// 네이버 응답 한 줄 — 좌표는 현행 API 꼴(WGS84 × 1e7 정수).
+const nv = (title: string, mapx: string, mapy: string, address = '') => ({
+  title, address, roadAddress: address, category: '', telephone: '', mapx, mapy,
+});
+const ULJIN = nv('월송정', '1294640000', '367100000', '경상북도 울진군 평해읍 월송리'); // 맞는 곳
+const GOSEONG = nv('월송 한정식', '1283200000', '349800000', '경상남도 고성군');      // 영어 검색이 준 엉뚱한 곳
+
+function fakeRes() {
+  const r: any = { statusCode: 0, headers: null, body: '' };
+  r.writeHead = (code: number, headers: any) => { r.statusCode = code; r.headers = headers; return r; };
+  r.end = (body?: string) => { r.body = body || ''; return r; };
+  return r;
+}
+
+// 네이버 모킹: 검색어 → 결과 목록(또는 상태 숫자).
+function naverReturns(byQuery: Record<string, any[] | number>) {
+  axiosGetMock.mockImplementation(async (_url: string, opts: any) => {
+    const v = byQuery[opts.params.query];
+    if (typeof v === 'number') return { status: v, data: {} };
+    return { status: 200, data: { items: v || [] } };
+  });
+}
+const queriesSent = () => axiosGetMock.mock.calls.map((c: any) => c[1].params.query);
+
+async function search(query: string, lang: string, limit = '10') {
+  const handler = (await import('../../api/place-search.js')).default;
+  const res = fakeRes();
+  await handler({ method: 'GET', query: { query, limit, lang } }, res);
+  return { status: res.statusCode, body: JSON.parse(res.body) };
+}
+
+describe('A. place-search — 외국어 검색어를 한글로 바꿔 한 번 더 찾기', () => {
+  beforeEach(() => {
+    vi.unstubAllEnvs();
+    vi.stubEnv('NAVER_CLIENT_ID', 'live-id');
+    vi.stubEnv('NAVER_CLIENT_SECRET', 'live-secret');
+    for (const k of ['NAVER_LOCAL_SEARCH_CLIENT_ID', 'NAVER_LOCAL_SEARCH_SECRET', 'NAVER_DEVELOPERS_CLIENT_ID',
+      'NAVER_DEVELOPERS_SECRET', 'NCP_CLIENT_ID', 'NCP_CLIENT_SECRET']) vi.stubEnv(k, '');
+    axiosGetMock.mockReset();
+    toKoMock.mockReset();
+    translateMock.mockClear();
+    vi.resetModules(); // 모듈 안 lastGoodSource 초기화
+  });
+
+  it('1. Wolsongjeong(en) → 월송정으로 한 번 더 찾고 울진 월송정이 첫 줄, queryKo = 월송정', async () => {
+    toKoMock.mockResolvedValue('월송정');
+    naverReturns({ Wolsongjeong: [GOSEONG], 월송정: [ULJIN] });
+    const { status, body } = await search('Wolsongjeong', 'en');
+    expect(status).toBe(200);
+    expect(toKoMock).toHaveBeenCalledTimes(1);
+    expect(toKoMock).toHaveBeenCalledWith('Wolsongjeong');
+    expect(queriesSent()).toEqual(['Wolsongjeong', '월송정']);
+    expect(body.items.map((i: any) => i.originalName)).toEqual(['월송정', '월송 한정식']);
+    expect(body.items[0].lat).toBeCloseTo(36.71, 2);
+    expect(body.items[0].lng).toBeCloseTo(129.464, 2);
+    expect(body.queryKo).toBe('월송정');
+  });
+
+  it('2. 월송정(ko) → 바꾸지 않음, 네이버 1번, 응답 칸은 items·lang 뿐', async () => {
+    naverReturns({ 월송정: [ULJIN] });
+    const { status, body } = await search('월송정', 'ko');
+    expect(status).toBe(200);
+    expect(toKoMock).not.toHaveBeenCalled();
+    expect(queriesSent()).toEqual(['월송정']);
+    expect(Object.keys(body)).toEqual(['items', 'lang']);
+    expect(body.items).toHaveLength(1);
+  });
+
+  it('3. 불국사(en) — 한글이 든 검색어 → 바꾸지 않음', async () => {
+    naverReturns({ 불국사: [ULJIN] });
+    await search('불국사', 'en');
+    expect(toKoMock).not.toHaveBeenCalled();
+    expect(queriesSent()).toEqual(['불국사']);
+  });
+
+  it('4. Wolsongjeong(ko) — 한국어 화면 → 바꾸지 않음', async () => {
+    naverReturns({ Wolsongjeong: [GOSEONG] });
+    const { body } = await search('Wolsongjeong', 'ko');
+    expect(toKoMock).not.toHaveBeenCalled();
+    expect(queriesSent()).toEqual(['Wolsongjeong']);
+    expect(body).not.toHaveProperty('queryKo');
+  });
+
+  it('5. 바꾸기 실패(null) → 네이버 1번, 200, 예전 결과', async () => {
+    toKoMock.mockResolvedValue(null);
+    naverReturns({ Wolsongjeong: [GOSEONG] });
+    const { status, body } = await search('Wolsongjeong', 'en');
+    expect(status).toBe(200);
+    expect(queriesSent()).toEqual(['Wolsongjeong']);
+    expect(body.items.map((i: any) => i.originalName)).toEqual(['월송 한정식']);
+    expect(body).not.toHaveProperty('queryKo');
+  });
+
+  it('6. 둘째 검색 실패(네이버 500) → 200, 예전 결과, queryKo 없음', async () => {
+    toKoMock.mockResolvedValue('월송정');
+    naverReturns({ Wolsongjeong: [GOSEONG], 월송정: 500 });
+    const { status, body } = await search('Wolsongjeong', 'en');
+    expect(status).toBe(200);
+    expect(queriesSent()).toEqual(['Wolsongjeong', '월송정']);
+    expect(body.items.map((i: any) => i.originalName)).toEqual(['월송 한정식']);
+    expect(body).not.toHaveProperty('queryKo');
+  });
+
+  it('7. 두 검색에 같은 곳(이름+좌표) → 한 번만, 한글 검색 쪽 순서', async () => {
+    const OTHER = nv('월송정 주차장', '1294650000', '367110000');
+    toKoMock.mockResolvedValue('월송정');
+    naverReturns({ Wolsongjeong: [GOSEONG, ULJIN], 월송정: [ULJIN, OTHER] });
+    const { body } = await search('Wolsongjeong', 'en');
+    expect(body.items.map((i: any) => i.originalName)).toEqual(['월송정', '월송정 주차장', '월송 한정식']);
+  });
+
+  it('8. 10건 + 10건, limit=10 → 10건(한글 검색 쪽 먼저), 번역은 자른 뒤라 40번 이하', async () => {
+    const many = (prefix: string, base: number) => Array.from({ length: 10 }, (_, i) =>
+      nv(`${prefix}${i}`, String(1270000000 + base + i * 1000), String(375000000 + base + i * 1000)));
+    toKoMock.mockResolvedValue('월송정');
+    naverReturns({ Wolsongjeong: many('영어', 500000), 월송정: many('한글', 0) });
+    const { body } = await search('Wolsongjeong', 'en', '10');
+    expect(body.items).toHaveLength(10);
+    expect(body.items.every((i: any) => i.originalName.startsWith('한글'))).toBe(true);
+    expect(translateMock.mock.calls.length).toBeLessThanOrEqual(40);
+  });
+
+  it('9. Wol(영문 3자) → 바꾸지 않음', async () => {
+    naverReturns({ Wol: [GOSEONG] });
+    await search('Wol', 'en');
+    expect(toKoMock).not.toHaveBeenCalled();
+    expect(queriesSent()).toEqual(['Wol']);
+  });
+
+  it('9-1. 한자·가나 2자 이상(ja 景福宮, zh 明洞) → 바꾼다', async () => {
+    toKoMock.mockResolvedValue(null);
+    naverReturns({});
+    await search('景福宮', 'ja');
+    await search('明洞', 'zh');
+    expect(toKoMock.mock.calls.map((c: any) => c[0])).toEqual(['景福宮', '明洞']);
+  });
+});
+
+describe('B. toKoreanPlaceQuery — 답 검사·실패 삼키기', () => {
+  let toKoreanPlaceQuery: (q: string) => Promise<string | null>;
+  const answer = (text: string) => generateContentMock.mockResolvedValue({ response: { text: () => text } });
+
+  beforeEach(async () => {
+    vi.useRealTimers();
+    vi.resetModules(); // 번역기 메모리 캐시 초기화
+    generateContentMock.mockReset();
+    setCachedTranslationMock.mockClear();
+    const actual: any = await vi.importActual('../../api/_shared/translator.js');
+    toKoreanPlaceQuery = actual.toKoreanPlaceQuery;
+  });
+
+  it('바른 답 → 한글 검색어 · Firestore 번역 캐시에 안 씀 · 같은 검색어(대소문자 무시)는 LLM 다시 안 부름', async () => {
+    answer('월송정');
+    expect(await toKoreanPlaceQuery('Wolsongjeong')).toBe('월송정');
+    expect(await toKoreanPlaceQuery('wolsongjeong')).toBe('월송정');
+    expect(generateContentMock).toHaveBeenCalledTimes(1);
+    expect(setCachedTranslationMock).not.toHaveBeenCalled();
+    const prompt = String(generateContentMock.mock.calls[0][0]);
+    expect(prompt).toContain('Wolsongjeong');
+    expect(prompt).toMatch(/instruction/i); // 검색어 안의 지시를 따르지 말라는 줄
+    expect(prompt).toContain('NONE');
+  });
+
+  it.each([
+    ['한글 없음', 'Wolsongjeong Pavilion'],
+    ['한글 1자', '월 A'],
+    ['41자 이상', '월송정'.repeat(14)],
+    ['두 줄', '월송정\n울진 월송정'],
+    ['NONE', 'NONE'],
+    ['빈 답', ''],
+  ])('답 검사 탈락(%s) → null', async (_label, text) => {
+    answer(text);
+    expect(await toKoreanPlaceQuery('Wolsongjeong')).toBeNull();
+  });
+
+  it('LLM 이 LlmBlockedError(하루 상한)·보통 오류를 던져도 null, 실패는 캐시하지 않음', async () => {
+    class LlmBlockedError extends Error { code = 'LLM_DAILY_LIMIT'; statusCode = 503; }
+    generateContentMock.mockRejectedValueOnce(new LlmBlockedError('LLM daily call limit reached'));
+    await expect(toKoreanPlaceQuery('Wolsongjeong')).resolves.toBeNull();
+    generateContentMock.mockRejectedValueOnce(new Error('boom'));
+    await expect(toKoreanPlaceQuery('Bulguksa Temple')).resolves.toBeNull();
+    answer('월송정');
+    expect(await toKoreanPlaceQuery('Wolsongjeong')).toBe('월송정');
+  });
+
+  it('3초 안에 답이 없으면 null', async () => {
+    vi.useFakeTimers();
+    try {
+      generateContentMock.mockReturnValue(new Promise(() => {}));
+      const p = toKoreanPlaceQuery('Wolsongjeong');
+      await vi.advanceTimersByTimeAsync(3000);
+      await expect(p).resolves.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('한글이 든 검색어는 바꾸지 않는다(LLM 0번)', async () => {
+    expect(await toKoreanPlaceQuery('월송정')).toBeNull();
+    expect(generateContentMock).not.toHaveBeenCalled();
+  });
+});

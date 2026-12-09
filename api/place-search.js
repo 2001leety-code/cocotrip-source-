@@ -34,11 +34,11 @@
  */
 
 import axios from 'axios';
-import { translatePlaceName } from './_shared/translator.js';
+import { translatePlaceName, toKoreanPlaceQuery } from './_shared/translator.js';
 
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { checkIpRateLimit, getClientIp } from './_shared/ip-rate-limit.js';
-import { stripTags, naverCoordToWgs84, resolveCredentialCandidates, searchWithCredentialFallback } from './_shared/naverLocalSearch.js';
+import { stripTags, naverCoordToWgs84, resolveCredentialCandidates, searchWithCredentialFallback, searchNaverLocal } from './_shared/naverLocalSearch.js';
 const _rateDb = initAdminDb('place-search');
 
 export const maxDuration = 15;
@@ -56,6 +56,13 @@ export { naverCoordToWgs84, resolveCredentialCandidates, searchWithCredentialFal
 
 // 마지막으로 성공한 키쌍 source — warm instance 는 죽은 앞순위 키를 건너뛴다.
 let lastGoodSource = null;
+
+// 2026-12-09 묶음 1: 네이버는 한글 색인이라 외국어를 그대로 물으면 엉뚱한 곳이 나온다("Wolsongjeong" → 고성 식당).
+// 외국어 화면 + 검색어에 한글 없음 + (영문 4자 이상 또는 한자·가나 2자 이상) 일 때만 한글 검색어로 한 번 더 찾는다.
+function wantsKoreanQuery(q, lang) {
+  if (lang === 'ko' || /[가-힯ᄀ-ᇿ㄰-㆏]/.test(q)) return false; // 한글 음절·자모 (translator.js HANGUL_RE 와 같은 범위)
+  return (q.match(/[A-Za-z]/g) || []).length >= 4 || (q.match(/[぀-ヿㇰ-ㇿ一-鿿]/g) || []).length >= 2; // 가나·한자
+}
 
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
@@ -93,6 +100,9 @@ export default async function handler(req, res) {
     res.writeHead(500, JSON_CORS);
     return res.end(JSON.stringify({ error: 'CREDENTIALS_NOT_CONFIGURED' }));
   }
+
+  // 묶음 1: 한글 검색어 만들기는 첫 네이버 호출과 나란히 시작한다(기다리는 시간 줄이기). throw 안 함, 실패 = null.
+  const koQueryPromise = wantsKoreanQuery(queryRaw, lang) ? toKoreanPlaceQuery(queryRaw) : null;
 
   // ── Naver Local Search API ──────────────────────────────────────────────
   // https://openapi.naver.com/v1/search/local.json
@@ -156,12 +166,35 @@ export default async function handler(req, res) {
       });
     }
 
+    // 묶음 1: 한글 검색어가 나오면 네이버를 한 번 더 — 그 결과를 앞에 두고, 같은 곳(이름+좌표)은 한 번만,
+    // 번역 전에 limit 개로 자른다(번역 LLM 호출 수가 늘지 않게). 둘째 검색 실패(null)·0건 = 예전 결과 그대로.
+    // LLM 답은 검색어로만 쓴다 — 좌표·이름은 네이버 결과 그대로.
+    let picked = rawOut;
+    let queryKo = null;
+    const koQuery = koQueryPromise ? await koQueryPromise : null;
+    if (koQuery) {
+      const koItems = await searchNaverLocal(koQuery, { display: limit, timeoutMs: 3000 });
+      if (Array.isArray(koItems) && koItems.length > 0) {
+        const seen = new Set();
+        const merged = [];
+        const koRows = koItems.map((k) => ({ name: k.title, address: k.address, roadAddress: k.roadAddress, category: k.category, tel: '', lat: k.lat, lng: k.lng }));
+        for (const it of [...koRows, ...rawOut]) {
+          const key = `${it.name}|${it.lat}|${it.lng}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          merged.push(it);
+        }
+        picked = merged.slice(0, limit);
+        queryKo = koQuery;
+      }
+    }
+
     // PR-S: lang='en'/'ja'/'zh' 면 name/address/roadAddress/category 일괄 번역.
     // 한국어 사용자 (lang='ko') 는 원문 그대로 — 운영자 본인 검수 + 한국어 외국인.
-    let out = rawOut;
+    let out = picked;
     if (lang !== 'ko') {
       out = await Promise.all(
-        rawOut.map(async (it) => {
+        picked.map(async (it) => {
           // 원문 보존 (운영자 어드민 + 백엔드 추적용)
           const original = {
             originalName: it.name,
@@ -205,7 +238,8 @@ export default async function handler(req, res) {
       // 동일 query 5분 cache — 사용자 재입력 비용 절감
       'Cache-Control': 'public, max-age=300',
     });
-    return res.end(JSON.stringify({ items: out, lang }));
+    // queryKo = 한글 검색 결과를 실제로 썼을 때만(화면 정렬이 이 글자로 맞춘다). lang=ko 응답은 예전과 같다.
+    return res.end(JSON.stringify(queryKo ? { items: out, lang, queryKo } : { items: out, lang }));
   } catch (e) {
     console.error('[place-search] fetch error:', e?.message || e);
     res.writeHead(502, JSON_CORS);
