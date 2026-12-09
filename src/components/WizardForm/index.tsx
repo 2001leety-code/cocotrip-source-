@@ -177,6 +177,10 @@ export interface WizardInitialValues {
   luggage?: { small: number; medium: number; large: number };
   wantAccom?: boolean;
   accomBudget?: string;
+  // 2026-12-09: food-step answers — the snapshot always carried them, but nothing passed them to the wizard.
+  priceRange?: string;
+  spiceLevel?: string;
+  bucketDishes?: string[];
 }
 
 /**
@@ -474,6 +478,9 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
     }
     if (typeof iv.wantAccom === 'boolean') setWantAccom(iv.wantAccom);
     if (iv.accomBudget) setAccomBudget(iv.accomBudget);
+    if (iv.priceRange) setPriceRange(iv.priceRange);
+    if (iv.spiceLevel) setSpiceLevel(iv.spiceLevel);
+    if (iv.bucketDishes && iv.bucketDishes.length) setBucketDishes(iv.bucketDishes);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
