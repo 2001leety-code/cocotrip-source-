@@ -35,6 +35,7 @@
  * so the browser-side builder lives in src/pages/PlannerPage/lib/plannerIntent.ts
  * and `tests/unit/planner-intent-v1-parity.test.ts` keeps the pair honest.
  */
+import { sanitizeMustVisitPlaces } from './mustVisitPlaces.js';
 
 export const PLANNER_INTENT_VERSION = 1;
 export const PLANNER_INTENT_KEY = 'planner_intent_v1';
@@ -415,6 +416,9 @@ export function normalizePlannerIntentV1(body, legacyShaped = null) {
 
     specialRequest: pick('specialRequest', () => readStr(v1, 'specialRequest', { max: INTENT_LIMITS.specialRequest })),
     mobility: pick('mobility', () => readStr(v1, 'mobility', { max: 100 }) || 'ok'),
+    // 꼭 갈 곳 1차(2026-12-09): 날짜·인원처럼 requestShaper 가 걸러 준 값이 늘 이긴다. `pick` 을 안 쓰는 까닭 —
+    // pick 은 v1 값이 오면 그쪽을 엄격히 읽는데, 이 칸은 어떤 값이 와도 던지지 않아야 한다(결제 주문·생성 막힘 방지).
+    mustVisitPlaces: 'mustVisitPlaces' in ls ? ls.mustVisitPlaces : sanitizeMustVisitPlaces(v1.mustVisitPlaces),
 
     revision: v1.revision !== undefined ? readExplicitRevision(v1.revision) : legacyRevision(ls),
   };
