@@ -269,6 +269,17 @@ describe('B. toKoreanPlaceQuery — 답 검사·실패 삼키기', () => {
     expect(await toKoreanPlaceQuery('Sabuk Station')).toBe('사북역');
   });
 
+  // 2026-12-09 미리보기 2차 실측(build 185a3138): "Wolsongjeong" 호출이 out=64 를 다 쓰고 글자 0 을 돌려줬다
+  // (로그 `no usable line { finish: 'MAX_TOKENS', chars: 0 }`). claude-haiku-5-5 는 속생각(adaptive thinking)이 늘 켜져 있고
+  // 그 토큰이 max_tokens 를 같이 쓴다 → 상한 64 면 낯선 이름에서 답을 쓰기 전에 끝난다. 그래서 여유분을 준다.
+  // 답 길이는 상한이 아니라 pickKoreanQuery(40자)가 지킨다.
+  it('검색어 호출은 속생각 여유분이 있는 출력 상한으로 부른다(64 로 되돌리면 낯선 이름이 다시 빈 답)', async () => {
+    answer('월송정');
+    await toKoreanPlaceQuery('Wolsongjeong');
+    const cfg = createLlmMock.mock.calls.at(-1)?.[0] as { generationConfig?: { maxOutputTokens?: number } };
+    expect(cfg.generationConfig?.maxOutputTokens).toBeGreaterThanOrEqual(400);
+  });
+
   it('검색어 바꾸기와 검색 결과 번역은 검색 전용 장부로 센다(그 밖의 번역은 예전 장부)', async () => {
     const actual: any = await vi.importActual('../../api/_shared/translator.js');
     answer('월송정');

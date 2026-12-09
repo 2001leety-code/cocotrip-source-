@@ -534,7 +534,9 @@ Text: <<<${s}>>>`;
   try {
     const model = createLlmModel({
       model: GEMINI_VERSION,
-      generationConfig: { temperature: 0, maxOutputTokens: 64, thinkingConfig: { thinkingBudget: 0 } },
+      // 400 = 답(몇 토큰) + 속생각 여유분. Claude 는 thinkingBudget 0 을 못 받고(haiku-5-5 는 속생각이 늘 켜짐) 그 토큰이
+      // max_tokens 를 같이 쓴다. 64 일 때 낯선 이름에서 글자 0·MAX_TOKENS 로 끝났다(2026-12-09 미리보기 실측). 답 길이는 pickKoreanQuery 가 지킨다.
+      generationConfig: { temperature: 0, maxOutputTokens: 400, thinkingConfig: { thinkingBudget: 0 } },
     }, { role: 'translate', stage: 'translator-query', apiKey, timeoutMs: KO_QUERY_TIMEOUT_MS, ledger: 'search' });
     // Gemini 쪽은 timeoutMs 를 안 받는다(llm/index.js) → 여기서 3초로 끊는다.
     const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve(null), KO_QUERY_TIMEOUT_MS); });
