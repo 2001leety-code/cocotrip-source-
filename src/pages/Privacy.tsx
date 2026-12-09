@@ -104,10 +104,16 @@ const DATE: Record<PolicyLang, string> = {
 //    Cloudflare 를 거칠 수 있음, 서버 나라·보관 기간은 밝히지 않음). 새 지도 코드는 이 판의 시행일 뒤에 켠다(다른 세션).
 //    referer 는 브라우저 기본값(strict-origin-when-cross-origin)이라 사이트 주소만 가고 보고 있는 화면 주소는 안 간다 —
 //    사이트 전체 Referrer-Policy 를 바꾸거나 지도 업체를 바꾸거나 더하면 이 줄들부터 고친다(tests/unit/privacy-map-tiles.test.ts).
+// 🔴 꼭 갈 곳(손님이 붙여 넣은 링크·가게 이름 → 장소) = 제1·5·6·12조에 4개 언어로 넣었다(2026-12-09, 이 판). 링크 칸은 이 판 발효일에 켜진다.
+//    사실의 근거(코드): api/link-places.js — 붙여 넣은 글(영상 제목·설명·가게 이름)은 AI(createLlmModel, Claude 먼저·Gemini 예비)에만 넘기고,
+//    AI 가 뽑은 장소 이름만 네이버 지역 검색(naverLocalSearch.js)에 보낸다. 링크 미리보기 = api/_shared/linkSource.js(TikTok·YouTube oEmbed,
+//    구글 짧은 주소 maps.app.goo.gl, Instagram oEmbed 는 INSTAGRAM_OEMBED_TOKEN 이 있을 때만 — 그래서 글은 "요청할 수 있고").
+//    링크·글은 저장하지 않는다(LLM 장부는 하루 횟수만). 횟수 제한 = link_places_rate_limits(제3조 요청 횟수 제한 줄, 자동 삭제 목록에 있음).
+//    고른 장소 = 일정 문서 input.planner_intent_v1.mustVisitPlaces(9칸, 5곳까지). 이 길에 이름·연락처·식이를 넘기면 제6조 Anthropic 줄부터 고친다.
 const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; articles: PolicyArticle[] }> = {
   en: {
     pageTitle: 'Privacy Policy',
-    changeSummary: "Article 3: trip preparation details in bookings of paid AI itineraries are kept for 180 days after payment (if the booking records a trip date, until that or 1 month after the trip ends, whichever is later). Recovery copies of AI itineraries deleted by the 'Company' are kept for 30 days after deletion. Article 4: daily database backups for failure recovery are kept for 7 days. Files you uploaded remain restorable for 7 days after they are deleted. Articles 5 and 6: AI (Claude first, Gemini when Claude is unavailable) is also used to sort inquiries and emails and to draft replies; the sender's name and email address and the content of the inquiry or email are passed to it. Articles 1, 3, 5 and 6: If you agree on the WhatsApp support page and send the start message, the messages you send in the next 24 hours are kept until 30 days after the support chat is closed. These messages pass through WhatsApp (a Meta company, USA) servers, AI may be used to draft replies, and replies are sent only after the operator has checked them. Articles 5 and 6: The background images (map tiles) of the maps on tour, itinerary, trip planner, shared route and partner portal pages are loaded by your browser from CARTO (USA), and from OpenFreeMap (a company in Hungary; its requests may pass through Cloudflare, USA) once these maps switch to their new background. They receive your access IP, browser information and the map area you are viewing, but not your name or contact details.",
+    changeSummary: "Articles 1, 5 and 6 (must-visit places): when you paste a TikTok, YouTube, Instagram or Google Maps link or type a shop name while planning, the 'Company' servers read the link's public preview, AI (Claude first, Gemini when Claude is unavailable) finds the places named in that text, and Naver is searched for those places. Your name and contact details are not sent, and the link and text you paste are not stored. Only the places you add are saved with your itinerary.",
     articles: [
       {
         title: 'Article 1 (Collected Personal Information)',
@@ -115,7 +121,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           'Required Items: Full name, contact number (phone number), email address',
           'Optional Items: Messenger app and ID (WhatsApp, KakaoTalk, LINE, WeChat), (for airport pickup) flight number, terminal, arrival time and number of bags, other additional requests',
-          'When planning or booking a trip: Travel dates and cities, number of travelers and who you travel with, accommodation address, pickup or meeting place, flight arrival and departure times, dietary requirements (halal, vegan, vegetarian, allergies) and food preferences, travel preferences, the text you type to ask for changes to an AI itinerary',
+          'When planning or booking a trip: Travel dates and cities, number of travelers and who you travel with, accommodation address, pickup or meeting place, flight arrival and departure times, dietary requirements (halal, vegan, vegetarian, allergies) and food preferences, travel preferences, must-visit places you add (place name, address and map location), the text you type to ask for changes to an AI itinerary',
           'When signing in: Name, email address and profile photo of your Google or LINE account; your phone number if you sign in with it',
           "When paying: Payment amount, PayPal transaction ID, payer's name and email address (payment details such as card numbers are entered directly with PayPal; the 'Company' does not receive them)",
           'When applying for a free AI itinerary (for those who had already booked their flights and hotel): Email address, flight and hotel booking numbers, travel dates, receipt files',
@@ -189,8 +195,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: 'Article 5 (Entrustment of Personal Information Processing)',
         body: "To provide its services smoothly, the 'Company' entrusts the processing of personal information as follows. If the entrusted work or the entrusted companies change, the 'Company' will announce it through this Privacy Policy.",
         list: [
-          'Google LLC: Member sign-in, storage of booking and itinerary information and review photos, booking emails, booking records and usage trend statistics (Google Sheets), AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, drafting replies to WhatsApp support messages, sorting inquiries and emails and drafting replies (Gemini, when Claude is unavailable), visit analytics (with consent)',
-          'Anthropic PBC: AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, drafting replies to WhatsApp support messages, sorting inquiries and emails and drafting replies (Claude, used first)',
+          'Google LLC: Member sign-in, storage of booking and itinerary information and review photos, booking emails, booking records and usage trend statistics (Google Sheets), AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, drafting replies to WhatsApp support messages, sorting inquiries and emails and drafting replies, finding the places named in links or shop names you paste (Gemini, when Claude is unavailable), visit analytics (with consent)',
+          'Anthropic PBC: AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, drafting replies to WhatsApp support messages, sorting inquiries and emails and drafting replies, finding the places named in links or shop names you paste (Claude, used first)',
           'Vercel Inc.: Operation of the website and servers',
           'PayPal Pte. Ltd.: Payment processing and refunds',
           'Inngest Inc.: Finishing work after AI itinerary planning',
@@ -199,7 +205,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'WhatsApp LLC (a Meta company): Receiving WhatsApp support messages and sending replies (WhatsApp Business Platform)',
           'PostHog Inc.: Visit analytics (with consent)',
         ],
-        footer: 'Route search and maps: Naver Cloud, TMAP and ODsay receive only the addresses and coordinates needed to find routes, not names or contact details. Naver maps are loaded by your browser directly from Naver, so Naver then receives your access IP, browser information and the address of the page you are viewing. The background images (map tiles) of the maps on tour, itinerary, trip planner, shared route and partner portal pages are loaded by your browser directly from CARTO, and from OpenFreeMap once these maps switch to their new background. CARTO or OpenFreeMap then receives your access IP, browser information and the map area you are viewing, but not your name or contact details. OpenFreeMap requests may pass through Cloudflare (USA). These companies are listed in Article 6. Google Wallet: when you press the Google Wallet button in the booking confirmation email, your browser sends the pass details to Google. Google also uses them for its own services, so this is not entrustment; see Articles 6 and 7.',
+        footer: 'Route search and maps: Naver Cloud, TMAP and ODsay receive only the addresses and coordinates needed to find routes, not names or contact details. Naver maps are loaded by your browser directly from Naver, so Naver then receives your access IP, browser information and the address of the page you are viewing. The background images (map tiles) of the maps on tour, itinerary, trip planner, shared route and partner portal pages are loaded by your browser directly from CARTO, and from OpenFreeMap once these maps switch to their new background. CARTO or OpenFreeMap then receives your access IP, browser information and the map area you are viewing, but not your name or contact details. OpenFreeMap requests may pass through Cloudflare (USA). These companies are listed in Article 6. Google Wallet: when you press the Google Wallet button in the booking confirmation email, your browser sends the pass details to Google. Google also uses them for its own services, so this is not entrustment; see Articles 6 and 7. Must-visit places: to read a link you paste, the \'Company\' servers may request the public link-preview addresses of TikTok, YouTube, Google Maps and Instagram (Meta), and search Naver for the place names found. Your name and contact details are not sent, and the link and text you paste are not stored; only the places you add are saved with your itinerary.',
       },
       {
         title: 'Article 6 (Overseas Transfer of Personal Information)',
@@ -208,8 +214,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           head: ['Recipient (contact)', 'Country', 'When and how', 'Items', 'Purpose', 'Retention and use period'],
           rows: [
             ['Google LLC (googlekrsupport@google.com)', 'USA', 'Sent over the network when you use the service', 'All personal information in Article 1', 'Sign-in, data storage, emails, booking records and usage trend statistics (Google Sheets), visit analytics (with consent)', 'The periods in Article 3 (database backups and deleted uploaded files remain up to 7 days longer under Article 4)'],
-            ['Anthropic PBC (privacy@anthropic.com)', 'USA', 'Sent over the network when AI features are used', 'Name, trip details (dates, cities, number of travelers, accommodation address, flight times, dietary requirements, requests), AI chat conversations, inquiry text and community posts to be translated, partner portal schedule text, inquiries and emails to be sorted or answered with a draft reply (sender name and email address, subject and content, including customer support requests and their notes), WhatsApp support messages to be answered with a draft reply (the message you sent and earlier messages in the same support chat)','AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, drafting replies to WhatsApp support messages, sorting inquiries and emails and drafting replies (Claude, used first). Customer information is not used to train AI.', "After processing, as set in the recipient's own policy"],
-            ['Google LLC — Gemini (googlekrsupport@google.com)', 'USA', 'Sent over the network when Claude is unavailable', 'The same items as Claude', 'AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, drafting replies to WhatsApp support messages, sorting inquiries and emails and drafting replies (paid connection). Customer information is not used to train AI.', "After processing, as set in the recipient's own policy"],
+            ['Anthropic PBC (privacy@anthropic.com)', 'USA', 'Sent over the network when AI features are used', 'Name, trip details (dates, cities, number of travelers, accommodation address, flight times, dietary requirements, requests), AI chat conversations, inquiry text and community posts to be translated, partner portal schedule text, inquiries and emails to be sorted or answered with a draft reply (sender name and email address, subject and content, including customer support requests and their notes), WhatsApp support messages to be answered with a draft reply (the message you sent and earlier messages in the same support chat), the text of links you paste (video titles and captions) and shop names you type','AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, drafting replies to WhatsApp support messages, sorting inquiries and emails and drafting replies, finding the places named in links or shop names you paste (Claude, used first). Customer information is not used to train AI.', "After processing, as set in the recipient's own policy"],
+            ['Google LLC — Gemini (googlekrsupport@google.com)', 'USA', 'Sent over the network when Claude is unavailable', 'The same items as Claude', 'AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, drafting replies to WhatsApp support messages, sorting inquiries and emails and drafting replies, finding the places named in links or shop names you paste (paid connection). Customer information is not used to train AI.', "After processing, as set in the recipient's own policy"],
             ['Google LLC — Google Wallet (googlekrsupport@google.com)', 'USA (Google states only that it processes data on servers in many countries)', "Sent from your browser over the network when you press 'Add to Google Wallet' in the booking confirmation email (the 'Company' servers do not send it to Google Wallet)", 'Name, booking number, product name, number of travelers, travel date, and the QR code and pass ID made from the booking number or the PayPal order number', 'Saving and showing the mobile booking pass in your Google Wallet. Under the Google Wallet API terms of service, Google may also use the information it receives to provide and improve its services.', "As set in the recipient's own policy"],
             ['Vercel Inc. (privacy@vercel.com)', 'USA (servers in Washington, D.C.)', 'Sent over the network when you use the service', 'Personal information exchanged while using the service, access records (IP address, etc.)', 'Operation of the website and servers', "After processing, as set in the recipient's own policy"],
             ['PayPal Pte. Ltd. (agent in Korea: PayPal Korea Services LLC, 27F & 30F Trade Tower, 511 Yeongdong-daero, Gangnam-gu, Seoul, +82-2-737-5775, skrprivacy@paypal.com)', 'Singapore', 'Sent over the network when you pay or get a refund', 'Payment amount, order details (product, dates, number of travelers), refund details', 'Payment processing and refunds', "The periods in Article 3 (records PayPal keeps under its own legal duties follow PayPal's policy)"],
@@ -303,7 +309,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: 'Article 12 (Changes to This Privacy Policy)',
         body: `This Privacy Policy applies from ${DATE.en}. If it changes, the change will be announced on this page from 7 days before it takes effect, and the previous version will remain available on this page.`,
         list: [
-          `${DATE.en}: Article 3 — added the retention periods for trip preparation details in bookings of paid AI itineraries and for recovery copies of AI itineraries deleted by the 'Company'; Article 4 — added how long database backups and deleted files are kept; Article 6 — the Google LLC row now refers to these periods. Articles 5 and 6 — added the use of AI to sort inquiries and emails and to draft replies, and the items passed for it. Articles 1, 3, 5 and 6 — added WhatsApp support (messages received in the 24 hours after the start message): the items collected, the retention periods, the company that carries the messages (USA) and the use of AI to draft replies. Articles 5 and 6 — added the companies that deliver the map background images (CARTO, and OpenFreeMap for the new background) and what they receive.`,
+          `${DATE.en}: Articles 1, 5 and 6 — added how the links and shop names you paste are used to find must-visit places.`,
+          `${formatPolicyDate('2026-12-17', 'en')}: Article 3 — added the retention periods for trip preparation details in bookings of paid AI itineraries and for recovery copies of AI itineraries deleted by the 'Company'; Article 4 — added how long database backups and deleted files are kept; Article 6 — the Google LLC row now refers to these periods. Articles 5 and 6 — added the use of AI to sort inquiries and emails and to draft replies, and the items passed for it. Articles 1, 3, 5 and 6 — added WhatsApp support (messages received in the 24 hours after the start message): the items collected, the retention periods, the company that carries the messages (USA) and the use of AI to draft replies. Articles 5 and 6 — added the companies that deliver the map background images (CARTO, and OpenFreeMap for the new background) and what they receive.`,
           `${formatPolicyDate('2026-11-30', 'en')}: Added the articles on destruction, entrustment, overseas transfer, provision to third parties, data subject rights, safety measures, cookies and changes to this policy, and completed the collected items, purposes and retention periods. The Protection Officer article moved from Article 4 to Article 11.`,
           "Previous version: Open 'View the previous Privacy Policy' at the bottom of this page.",
         ],
@@ -312,7 +319,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ko: {
     pageTitle: '개인정보처리방침',
-    changeSummary: "제3조: 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보는 결제한 날부터 180일 동안 보관합니다(예약에 여행 날짜가 적혀 있으면 여행이 끝난 날부터 1개월과 견주어 늦은 날까지). '회사'가 지운 AI 여행 일정의 복구용 사본은 지운 날부터 30일 동안 보관합니다. 제4조: 장애 복구용 데이터베이스 백업은 매일 만들어 7일 동안 보관합니다. 손님이 올린 파일은 지운 뒤에도 7일 동안 되살릴 수 있는 상태로 남습니다. 제5조·제6조: 문의·메일을 분류하고 답장 초안을 쓰는 데에도 AI(Claude 먼저, 쓸 수 없을 때 Gemini)를 쓰며, 이때 보낸 사람 이름·이메일 주소와 문의·메일 내용을 넘깁니다. 제1조·제3조·제5조·제6조: WhatsApp 상담 안내 화면에서 동의하고 상담 시작 글을 보내면, 그 뒤 24시간 동안 보낸 글을 받아 두고 상담 처리를 마친 뒤 30일 동안 보관합니다. 이 글은 WhatsApp(Meta 계열, 미국) 서버를 거쳐 오가며, 답장 초안을 쓰는 데 AI를 쓸 수 있고, 답장은 운영자가 확인한 뒤에만 보냅니다. 제5조·제6조: 투어·여행 일정·여행 플래너·공유한 경로·협력사 포털 화면에 나오는 지도의 바탕 그림(지도 조각)은 손님의 브라우저가 CARTO(미국)에서 불러오고, 새 바탕 그림으로 바꾼 뒤에는 OpenFreeMap(헝가리 회사, 요청이 Cloudflare(미국)를 거칠 수 있음)에서 불러옵니다. 이 업체들은 접속 IP·브라우저 정보·보고 있는 지도 범위를 받고, 이름·연락처는 받지 않습니다.",
+    changeSummary: "제1조·제5조·제6조(꼭 갈 곳): 일정을 만들며 틱톡·유튜브·인스타그램·구글 지도 링크를 붙여 넣거나 가게 이름을 적으면, '회사' 서버가 그 링크의 공개 미리보기를 읽고, AI(먼저 Claude, 쓸 수 없을 때 Gemini)가 그 글에서 장소 이름을 찾으며, 찾은 장소를 네이버에서 검색합니다. 이름·연락처는 보내지 않고, 붙여 넣은 링크와 글은 저장하지 않습니다. 손님이 넣은 장소만 일정과 함께 저장합니다.",
     articles: [
       {
         title: '제1조 (수집하는 개인정보 항목)',
@@ -320,7 +327,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           '필수항목: 성명, 연락처(전화번호), 이메일 주소',
           '선택항목: 메신저 종류와 아이디(WhatsApp·카카오톡·LINE·WeChat), (공항 픽업 시) 항공편명·터미널·도착 시각·짐 개수, 기타 추가 요청사항',
-          '여행 일정 작성·예약 시: 여행 날짜와 도시, 인원과 동행 유형, 숙소 주소, 픽업·만남 장소, 항공편 도착·출발 시각, 식이 조건(할랄·비건·채식·알레르기)과 음식 취향, 여행 취향, AI 일정 수정을 요청하며 쓴 글',
+          '여행 일정 작성·예약 시: 여행 날짜와 도시, 인원과 동행 유형, 숙소 주소, 픽업·만남 장소, 항공편 도착·출발 시각, 식이 조건(할랄·비건·채식·알레르기)과 음식 취향, 여행 취향, 꼭 갈 곳으로 넣은 장소(이름·주소·지도 위치), AI 일정 수정을 요청하며 쓴 글',
           '로그인 시: Google·LINE 계정의 이름·이메일·프로필 사진, 전화번호로 로그인하는 경우 전화번호',
           "결제 시: 결제 금액, PayPal 거래 번호, 결제자 이름·이메일(카드 번호 등 결제 수단 정보는 PayPal이 직접 받으며 '회사'는 받지 않습니다)",
           '무료 AI 일정 신청 시(항공·호텔을 이미 예약한 분): 이메일, 항공·호텔 예약 번호, 여행 날짜, 영수증 파일',
@@ -394,8 +401,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '제5조 (개인정보 처리업무의 위탁)',
         body: "'회사'는 원활한 서비스 제공을 위해 아래와 같이 개인정보 처리업무를 위탁하고 있습니다. 위탁 업무의 내용이나 수탁자가 바뀌면 이 개인정보처리방침을 통해 알리겠습니다.",
         list: [
-          'Google LLC: 회원 로그인, 예약·일정 정보와 후기 사진 저장, 예약 안내 메일 발송, 예약 관리 장부와 이용 동향 통계(구글 시트), AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, WhatsApp 상담 답장 초안 작성, 문의·메일 분류와 답장 초안 작성(Claude를 쓸 수 없을 때 Gemini), 방문 통계(동의한 경우)',
-          'Anthropic PBC: AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, WhatsApp 상담 답장 초안 작성, 문의·메일 분류와 답장 초안 작성(Claude, 먼저 사용)',
+          'Google LLC: 회원 로그인, 예약·일정 정보와 후기 사진 저장, 예약 안내 메일 발송, 예약 관리 장부와 이용 동향 통계(구글 시트), AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, WhatsApp 상담 답장 초안 작성, 문의·메일 분류와 답장 초안 작성, 손님이 붙여 넣은 링크·가게 이름에서 장소 찾기(Claude를 쓸 수 없을 때 Gemini), 방문 통계(동의한 경우)',
+          'Anthropic PBC: AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, WhatsApp 상담 답장 초안 작성, 문의·메일 분류와 답장 초안 작성, 손님이 붙여 넣은 링크·가게 이름에서 장소 찾기(Claude, 먼저 사용)',
           'Vercel Inc.: 웹사이트와 서버 운영',
           'PayPal Pte. Ltd.: 결제 처리 및 환불',
           'Inngest Inc.: AI 여행 일정 작성 후 마무리 작업 처리',
@@ -404,7 +411,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'WhatsApp LLC(Meta 계열): WhatsApp 상담 글 받기와 답장 보내기(WhatsApp Business 플랫폼)',
           'PostHog Inc.: 방문 통계(동의한 경우)',
         ],
-        footer: '길찾기·지도: 네이버 클라우드·TMAP·ODsay에는 길을 찾는 데 필요한 주소·좌표만 보내고, 이름·연락처는 보내지 않습니다. 네이버 지도는 손님의 브라우저가 네이버에서 직접 불러오므로, 그때 네이버는 접속 IP·브라우저 정보·보고 있는 화면 주소를 받습니다. 투어·여행 일정·여행 플래너·공유한 경로·협력사 포털 화면에 나오는 지도의 바탕 그림(지도 조각)은 손님의 브라우저가 CARTO에서 직접 불러오고, 이 지도들을 새 바탕 그림으로 바꾼 뒤에는 OpenFreeMap에서 불러옵니다. 그때 CARTO나 OpenFreeMap은 접속 IP·브라우저 정보·보고 있는 지도 범위를 받고, 이름·연락처는 받지 않습니다. OpenFreeMap 요청은 Cloudflare(미국)를 거칠 수 있습니다. 이 업체들은 제6조에 적었습니다. 구글 지갑: 예약 확인 메일의 구글 지갑 버튼을 누르면 손님의 브라우저가 카드 정보를 구글에 보냅니다. 구글은 이 정보를 자기 서비스에도 쓰므로 위탁이 아니며, 제6조·제7조에 따릅니다.',
+        footer: '길찾기·지도: 네이버 클라우드·TMAP·ODsay에는 길을 찾는 데 필요한 주소·좌표만 보내고, 이름·연락처는 보내지 않습니다. 네이버 지도는 손님의 브라우저가 네이버에서 직접 불러오므로, 그때 네이버는 접속 IP·브라우저 정보·보고 있는 화면 주소를 받습니다. 투어·여행 일정·여행 플래너·공유한 경로·협력사 포털 화면에 나오는 지도의 바탕 그림(지도 조각)은 손님의 브라우저가 CARTO에서 직접 불러오고, 이 지도들을 새 바탕 그림으로 바꾼 뒤에는 OpenFreeMap에서 불러옵니다. 그때 CARTO나 OpenFreeMap은 접속 IP·브라우저 정보·보고 있는 지도 범위를 받고, 이름·연락처는 받지 않습니다. OpenFreeMap 요청은 Cloudflare(미국)를 거칠 수 있습니다. 이 업체들은 제6조에 적었습니다. 구글 지갑: 예약 확인 메일의 구글 지갑 버튼을 누르면 손님의 브라우저가 카드 정보를 구글에 보냅니다. 구글은 이 정보를 자기 서비스에도 쓰므로 위탁이 아니며, 제6조·제7조에 따릅니다. 꼭 갈 곳: 손님이 붙여 넣은 링크를 읽으려고 \'회사\' 서버가 틱톡·유튜브·구글 지도·인스타그램(Meta)의 공개 링크 미리보기 주소에 요청할 수 있고, 찾은 장소 이름으로 네이버에서 검색합니다. 이름·연락처는 보내지 않으며, 붙여 넣은 링크와 글은 저장하지 않습니다. 손님이 넣은 장소만 일정과 함께 저장합니다.',
       },
       {
         title: '제6조 (개인정보의 국외 이전)',
@@ -413,8 +420,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           head: ['이전받는 자(연락처)', '이전되는 나라', '이전 시기·방법', '이전 항목', '이용 목적', '보유·이용 기간'],
           rows: [
             ['Google LLC (googlekrsupport@google.com)', '미국', '서비스를 이용할 때 네트워크로 전송', '제1조의 개인정보 전부', '로그인, 정보 저장, 메일 발송, 예약 관리 장부와 이용 동향 통계(구글 시트), 방문 통계(동의한 경우)', '제3조의 기간(데이터베이스 백업과 손님이 올린 파일 중 지운 것은 제4조에 따라 최대 7일 더 남음)'],
-            ['Anthropic PBC (privacy@anthropic.com)', '미국', 'AI 기능을 쓸 때 네트워크로 전송', '이름, 여행 정보(날짜·도시·인원·숙소 주소·항공편 시각·식이 조건·요청사항), AI 상담 대화, 번역할 문의 내용과 커뮤니티 글, 협력사 포털 일정 글, 분류하거나 답장 초안을 쓰는 문의·메일(보낸 사람 이름·이메일 주소, 제목, 내용. 고객 지원 문의와 그 메모 포함), 답장 초안을 쓰는 WhatsApp 상담 글(손님이 보낸 글과 같은 상담의 앞선 글)','AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, WhatsApp 상담 답장 초안 작성, 문의·메일 분류와 답장 초안 작성(Claude, 먼저 사용). 손님 정보를 AI 학습에 쓰지 않습니다.', '처리 후 업체 방침에 따른 기간'],
-            ['Google LLC — Gemini (googlekrsupport@google.com)', '미국', 'Claude를 쓸 수 없을 때 네트워크로 전송', 'Claude와 같은 항목', 'AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, WhatsApp 상담 답장 초안 작성, 문의·메일 분류와 답장 초안 작성(유료 연결). 손님 정보를 AI 학습에 쓰지 않습니다.', '처리 후 업체 방침에 따른 기간'],
+            ['Anthropic PBC (privacy@anthropic.com)', '미국', 'AI 기능을 쓸 때 네트워크로 전송', '이름, 여행 정보(날짜·도시·인원·숙소 주소·항공편 시각·식이 조건·요청사항), AI 상담 대화, 번역할 문의 내용과 커뮤니티 글, 협력사 포털 일정 글, 분류하거나 답장 초안을 쓰는 문의·메일(보낸 사람 이름·이메일 주소, 제목, 내용. 고객 지원 문의와 그 메모 포함), 답장 초안을 쓰는 WhatsApp 상담 글(손님이 보낸 글과 같은 상담의 앞선 글), 손님이 붙여 넣은 링크의 글(영상 제목·설명)과 적은 가게 이름','AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, WhatsApp 상담 답장 초안 작성, 문의·메일 분류와 답장 초안 작성, 손님이 붙여 넣은 링크·가게 이름에서 장소 찾기(Claude, 먼저 사용). 손님 정보를 AI 학습에 쓰지 않습니다.', '처리 후 업체 방침에 따른 기간'],
+            ['Google LLC — Gemini (googlekrsupport@google.com)', '미국', 'Claude를 쓸 수 없을 때 네트워크로 전송', 'Claude와 같은 항목', 'AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, WhatsApp 상담 답장 초안 작성, 문의·메일 분류와 답장 초안 작성, 손님이 붙여 넣은 링크·가게 이름에서 장소 찾기(유료 연결). 손님 정보를 AI 학습에 쓰지 않습니다.', '처리 후 업체 방침에 따른 기간'],
             ['Google LLC — 구글 지갑 (googlekrsupport@google.com)', '미국 (구글은 세계 여러 나라의 서버에서 처리한다고만 밝힘)', "손님이 예약 확인 메일의 'Add to Google Wallet' 버튼을 누를 때 손님의 브라우저에서 네트워크로 전송('회사' 서버가 구글 지갑으로 따로 보내지는 않음)", '이름, 예약 번호, 상품명, 인원, 여행 날짜, 예약 번호나 PayPal 주문 번호로 만든 QR 코드와 카드 식별 번호', '모바일 예약 확인 카드를 손님의 구글 지갑에 저장하고 보여 줌. 구글은 Google Wallet API 이용약관에 따라 받은 정보를 자기 서비스 제공·개선에도 쓸 수 있습니다.', '업체 방침에 따른 기간'],
             ['Vercel Inc. (privacy@vercel.com)', '미국 (서버: 워싱턴 D.C.)', '서비스를 이용할 때 네트워크로 전송', '서비스 이용 중 주고받는 개인정보, 접속 기록(IP 주소 등)', '웹사이트와 서버 운영', '처리 후 업체 방침에 따른 기간'],
             ['PayPal Pte. Ltd. (국내대리인: PayPal Korea Services LLC, 서울 강남구 영동대로 511 트레이드타워 27·30층, 02-737-5775, skrprivacy@paypal.com)', '싱가포르', '결제·환불할 때 네트워크로 전송', '결제 금액, 주문 내용(상품·날짜·인원), 환불 내용', '결제 처리 및 환불', '제3조의 기간(PayPal이 법에 따라 따로 보관하는 기록은 PayPal 방침에 따름)'],
@@ -508,7 +515,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '제12조 (개인정보처리방침의 변경)',
         body: `이 개인정보처리방침은 ${DATE.ko}부터 적용됩니다. 내용이 바뀌면 시행 7일 전부터 이 화면에 미리 알리고, 이전 판도 이 화면에서 볼 수 있게 두겠습니다.`,
         list: [
-          `${DATE.ko}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보와 '회사'가 지운 AI 여행 일정의 복구용 사본의 보관 기간을, 제4조에 데이터베이스 백업과 지운 파일의 보관 기간을 더했습니다. 제6조 표의 Google LLC 줄에도 같은 내용을 적었습니다. 제5조와 제6조에 문의·메일 분류와 답장 초안 작성에 AI를 쓰는 것과 그때 넘기는 항목을 더했습니다. 제1조·제3조·제5조·제6조에 WhatsApp 상담(상담 시작 글을 보낸 뒤 24시간 동안 받는 글)의 수집 항목과 보관 기간, 글을 주고받는 업체(미국), 답장 초안에 AI를 쓰는 것을 더했습니다. 제5조와 제6조에 지도 바탕 그림을 보내는 업체(CARTO, 새 바탕 그림은 OpenFreeMap)와 그 업체가 받는 항목을 더했습니다.`,
+          `${DATE.ko}: 제1조·제5조·제6조에 꼭 갈 곳을 찾으려고 손님이 붙여 넣은 링크와 가게 이름을 쓰는 방법을 더했습니다.`,
+          `${formatPolicyDate('2026-12-17', 'ko')}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보와 '회사'가 지운 AI 여행 일정의 복구용 사본의 보관 기간을, 제4조에 데이터베이스 백업과 지운 파일의 보관 기간을 더했습니다. 제6조 표의 Google LLC 줄에도 같은 내용을 적었습니다. 제5조와 제6조에 문의·메일 분류와 답장 초안 작성에 AI를 쓰는 것과 그때 넘기는 항목을 더했습니다. 제1조·제3조·제5조·제6조에 WhatsApp 상담(상담 시작 글을 보낸 뒤 24시간 동안 받는 글)의 수집 항목과 보관 기간, 글을 주고받는 업체(미국), 답장 초안에 AI를 쓰는 것을 더했습니다. 제5조와 제6조에 지도 바탕 그림을 보내는 업체(CARTO, 새 바탕 그림은 OpenFreeMap)와 그 업체가 받는 항목을 더했습니다.`,
           `${formatPolicyDate('2026-11-30', 'ko')}: 개인정보 파기, 처리 위탁, 국외 이전, 제3자 제공, 정보주체의 권리, 안전성 확보 조치, 쿠키, 처리방침 변경 조항을 새로 넣고, 수집 항목·처리 목적·보관 기간을 보완했습니다. 보호책임자 조항은 제4조에서 제11조로 옮겼습니다.`,
           "이전 판: 이 화면 아래의 '이전 개인정보처리방침 보기'를 열면 볼 수 있습니다.",
         ],
@@ -517,7 +525,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ja: {
     pageTitle: 'プライバシーポリシー',
-    changeSummary: '第3条：お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報は、決済日から180日間保管します（予約に旅行日が記録されている場合は、旅行終了日から1か月と比べて遅い日まで）。当社が削除したAI旅行プランの復元用のコピーは、削除した日から30日間保管します。第4条：障害復旧用のデータベースのバックアップは毎日作成し、7日間保管します。お客様がアップロードしたファイルは、削除後も7日間は復元できる状態で残ります。第5条・第6条：お問い合わせ・メールの分類と返信の下書き作成にもAI（Claudeを優先、使えない場合はGemini）を使い、その際、送信者の氏名・メールアドレスとお問い合わせ・メールの内容を渡します。第1条・第3条・第5条・第6条：WhatsApp相談の案内ページで同意して開始メッセージを送ると、その後24時間に送られたメッセージを受け付け、相談の対応完了から30日間保管します。これらのメッセージはWhatsApp（Metaグループ、米国）のサーバーを経由してやり取りされ、返信の下書き作成にAIを使うことがあり、返信は運営者が確認した後にのみ送ります。第5条・第6条：ツアー・旅行プラン・旅行プランナー・共有されたルート・協力会社ポータルのページに表示される地図の背景画像（地図タイル）は、お客様のブラウザがCARTO（米国）から読み込み、新しい背景に切り替えた後はOpenFreeMap（ハンガリーの会社。リクエストがCloudflare（米国）を経由することがあります）から読み込みます。これらの事業者は接続IPアドレス・ブラウザ情報・閲覧中の地図の範囲を受け取り、氏名・連絡先は受け取りません。',
+    changeSummary: "第1条・第5条・第6条（必ず行く場所）：旅行プランの作成中にTikTok・YouTube・Instagram・Googleマップのリンクを貼り付けるか店名を入力すると、当社のサーバーがそのリンクの公開プレビューを読み取り、AI（Claudeを優先し、使えない場合はGemini）がその文章から場所の名前を探し、見つかった場所をNaverで検索します。氏名・連絡先は送らず、貼り付けたリンクと文章は保存しません。お客様が入れた場所のみ旅行プランと一緒に保存します。",
     articles: [
       {
         title: '第1条（収集する個人情報）',
@@ -525,7 +533,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           '必須項目：氏名、連絡先（電話番号）、メールアドレス',
           '任意項目：メッセンジャーの種類とID（WhatsApp・カカオトーク・LINE・WeChat）、（空港送迎の場合）フライト番号・ターミナル・到着時刻・荷物の数、その他の追加リクエスト',
-          '旅行プランの作成・予約時：旅行の日程と都市、人数と同行者の種類、宿泊先の住所、送迎・待ち合わせ場所、フライトの到着・出発時刻、食事制限（ハラール・ヴィーガン・ベジタリアン・アレルギー）と食の好み、旅行の好み、AI旅行プランの修正をリクエストする際に入力した文章',
+          '旅行プランの作成・予約時：旅行の日程と都市、人数と同行者の種類、宿泊先の住所、送迎・待ち合わせ場所、フライトの到着・出発時刻、食事制限（ハラール・ヴィーガン・ベジタリアン・アレルギー）と食の好み、旅行の好み、「必ず行く場所」に入れた場所（名前・住所・地図上の位置）、AI旅行プランの修正をリクエストする際に入力した文章',
           'ログイン時：GoogleまたはLINEアカウントの氏名・メールアドレス・プロフィール写真、電話番号でログインする場合は電話番号',
           '決済時：決済金額、PayPal取引番号、支払者の氏名・メールアドレス（カード番号などの決済手段の情報はPayPalが直接受け取り、当社は受け取りません）',
           '無料AI旅行プランのお申し込み時（航空券・ホテルをすでに予約済みの方）：メールアドレス、航空券・ホテルの予約番号、旅行の日程、領収書のファイル',
@@ -599,8 +607,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第5条（個人情報の処理業務の委託）',
         body: '当社は、円滑なサービス提供のため、以下のとおり個人情報の処理業務を委託しています。委託業務の内容または受託者が変わった場合は、本プライバシーポリシーでお知らせします。',
         list: [
-          'Google LLC：会員ログイン、予約・旅行プラン情報とレビュー写真の保存、予約案内メールの送信、予約管理台帳と利用動向の統計（Googleスプレッドシート）、AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、WhatsApp相談の返信の下書き作成、お問い合わせ・メールの分類と返信の下書き作成（Claudeが使えない場合のGemini）、訪問統計（同意した場合）',
-          'Anthropic PBC：AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、WhatsApp相談の返信の下書き作成、お問い合わせ・メールの分類と返信の下書き作成（Claude、優先して使用）',
+          'Google LLC：会員ログイン、予約・旅行プラン情報とレビュー写真の保存、予約案内メールの送信、予約管理台帳と利用動向の統計（Googleスプレッドシート）、AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、WhatsApp相談の返信の下書き作成、お問い合わせ・メールの分類と返信の下書き作成、お客様が貼り付けたリンク・店名からの場所の検索（Claudeが使えない場合のGemini）、訪問統計（同意した場合）',
+          'Anthropic PBC：AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、WhatsApp相談の返信の下書き作成、お問い合わせ・メールの分類と返信の下書き作成、お客様が貼り付けたリンク・店名からの場所の検索（Claude、優先して使用）',
           'Vercel Inc.：ウェブサイトとサーバーの運用',
           'PayPal Pte. Ltd.：決済処理および返金',
           'Inngest Inc.：AIによる旅行プラン作成後の仕上げ処理',
@@ -609,7 +617,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'WhatsApp LLC（Metaグループ）：WhatsApp相談メッセージの受信と返信の送信（WhatsApp Business Platform）',
           'PostHog Inc.：訪問統計（同意した場合）',
         ],
-        footer: 'ルート検索・地図：Naver Cloud・TMAP・ODsayには、ルート検索に必要な住所・座標のみを送り、氏名・連絡先は送りません。Naverの地図はお客様のブラウザがNaverから直接読み込むため、その際Naverは接続IPアドレス・ブラウザ情報・閲覧中のページのアドレスを受け取ります。ツアー・旅行プラン・旅行プランナー・共有されたルート・協力会社ポータルのページに表示される地図の背景画像（地図タイル）は、お客様のブラウザがCARTOから直接読み込み、これらの地図を新しい背景に切り替えた後はOpenFreeMapから読み込みます。その際CARTOまたはOpenFreeMapは、接続IPアドレス・ブラウザ情報・閲覧中の地図の範囲を受け取り、氏名・連絡先は受け取りません。OpenFreeMapへのリクエストはCloudflare（米国）を経由することがあります。これらの事業者は第6条に記載しています。Googleウォレット：予約確認メールのGoogleウォレットのボタンを押すと、お客様のブラウザがカードの情報をGoogleに送ります。Googleはこの情報を自社のサービスにも使うため委託ではなく、第6条・第7条に従います。',
+        footer: 'ルート検索・地図：Naver Cloud・TMAP・ODsayには、ルート検索に必要な住所・座標のみを送り、氏名・連絡先は送りません。Naverの地図はお客様のブラウザがNaverから直接読み込むため、その際Naverは接続IPアドレス・ブラウザ情報・閲覧中のページのアドレスを受け取ります。ツアー・旅行プラン・旅行プランナー・共有されたルート・協力会社ポータルのページに表示される地図の背景画像（地図タイル）は、お客様のブラウザがCARTOから直接読み込み、これらの地図を新しい背景に切り替えた後はOpenFreeMapから読み込みます。その際CARTOまたはOpenFreeMapは、接続IPアドレス・ブラウザ情報・閲覧中の地図の範囲を受け取り、氏名・連絡先は受け取りません。OpenFreeMapへのリクエストはCloudflare（米国）を経由することがあります。これらの事業者は第6条に記載しています。Googleウォレット：予約確認メールのGoogleウォレットのボタンを押すと、お客様のブラウザがカードの情報をGoogleに送ります。Googleはこの情報を自社のサービスにも使うため委託ではなく、第6条・第7条に従います。必ず行く場所：お客様が貼り付けたリンクを読み取るため、当社のサーバーがTikTok・YouTube・Googleマップ・Instagram（Meta）の公開リンクプレビューのアドレスにリクエストすることがあり、見つかった場所の名前でNaverを検索します。氏名・連絡先は送らず、貼り付けたリンクと文章は保存しません。お客様が入れた場所のみ旅行プランと一緒に保存します。',
       },
       {
         title: '第6条（個人情報の国外移転）',
@@ -618,8 +626,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           head: ['移転先（連絡先）', '移転先の国', '移転の時期・方法', '移転する項目', '利用目的', '保有・利用期間'],
           rows: [
             ['Google LLC（googlekrsupport@google.com）', '米国', 'サービス利用時にネットワークで送信', '第1条の個人情報すべて', 'ログイン、情報の保存、メール送信、予約管理台帳と利用動向の統計（Googleスプレッドシート）、訪問統計（同意した場合）', '第3条の期間（データベースのバックアップと、お客様がアップロードしたファイルのうち削除したものは、第4条により最大7日間長く残る）'],
-            ['Anthropic PBC（privacy@anthropic.com）', '米国', 'AI機能の利用時にネットワークで送信', '氏名、旅行情報（日程・都市・人数・宿泊先の住所・フライト時刻・食事制限・リクエスト）、AIチャットの会話内容、翻訳するお問い合わせ内容とコミュニティ投稿、協力会社ポータルの日程文、分類または返信の下書き作成の対象となるお問い合わせ・メール（送信者の氏名・メールアドレス、件名、内容。カスタマーサポートへのお問い合わせとそのメモを含む）、返信の下書きを作成するWhatsApp相談メッセージ（お客様が送ったメッセージと同じ相談の以前のメッセージ）','AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、WhatsApp相談の返信の下書き作成、お問い合わせ・メールの分類と返信の下書き作成（Claude、優先して使用）。お客様の情報をAIの学習に使いません。', '処理後、移転先の方針で定める期間'],
-            ['Google LLC — Gemini（googlekrsupport@google.com）', '米国', 'Claudeが使えない場合にネットワークで送信', 'Claudeと同じ項目', 'AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、WhatsApp相談の返信の下書き作成、お問い合わせ・メールの分類と返信の下書き作成（有料接続）。お客様の情報をAIの学習に使いません。', '処理後、移転先の方針で定める期間'],
+            ['Anthropic PBC（privacy@anthropic.com）', '米国', 'AI機能の利用時にネットワークで送信', '氏名、旅行情報（日程・都市・人数・宿泊先の住所・フライト時刻・食事制限・リクエスト）、AIチャットの会話内容、翻訳するお問い合わせ内容とコミュニティ投稿、協力会社ポータルの日程文、分類または返信の下書き作成の対象となるお問い合わせ・メール（送信者の氏名・メールアドレス、件名、内容。カスタマーサポートへのお問い合わせとそのメモを含む）、返信の下書きを作成するWhatsApp相談メッセージ（お客様が送ったメッセージと同じ相談の以前のメッセージ）、お客様が貼り付けたリンクの文章（動画のタイトル・説明）と入力した店名','AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、WhatsApp相談の返信の下書き作成、お問い合わせ・メールの分類と返信の下書き作成、お客様が貼り付けたリンク・店名からの場所の検索（Claude、優先して使用）。お客様の情報をAIの学習に使いません。', '処理後、移転先の方針で定める期間'],
+            ['Google LLC — Gemini（googlekrsupport@google.com）', '米国', 'Claudeが使えない場合にネットワークで送信', 'Claudeと同じ項目', 'AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、WhatsApp相談の返信の下書き作成、お問い合わせ・メールの分類と返信の下書き作成、お客様が貼り付けたリンク・店名からの場所の検索（有料接続）。お客様の情報をAIの学習に使いません。', '処理後、移転先の方針で定める期間'],
             ['Google LLC — Googleウォレット（googlekrsupport@google.com）', '米国（Googleは世界各国のサーバーで処理するとのみ説明しています）', '予約確認メールの「Add to Google Wallet」ボタンを押したときに、お客様のブラウザからネットワークで送信（当社のサーバーからGoogleウォレットへ送ることはありません）', '氏名、予約番号、商品名、人数、旅行日、予約番号またはPayPal注文番号から作るQRコードとカードの識別番号', 'モバイル予約確認カードをお客様のGoogleウォレットに保存・表示。GoogleはGoogle Wallet APIの利用規約に基づき、受け取った情報を自社サービスの提供・改善にも使うことがあります。', '移転先の方針で定める期間'],
             ['Vercel Inc.（privacy@vercel.com）', '米国（サーバー：ワシントンD.C.）', 'サービス利用時にネットワークで送信', 'サービス利用中にやり取りされる個人情報、アクセス記録（IPアドレスなど）', 'ウェブサイトとサーバーの運用', '処理後、移転先の方針で定める期間'],
             ['PayPal Pte. Ltd.（韓国内の代理人：PayPal Korea Services LLC、ソウル特別市江南区永東大路511 トレードタワー27・30階、+82-2-737-5775、skrprivacy@paypal.com）', 'シンガポール', '決済・返金時にネットワークで送信', '決済金額、注文内容（商品・日付・人数）、返金内容', '決済処理および返金', '第3条の期間（PayPalが法令により別途保管する記録はPayPalの方針による）'],
@@ -713,7 +721,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第12条（プライバシーポリシーの変更）',
         body: `本プライバシーポリシーは${DATE.ja}から適用されます。内容が変更される場合は、施行の7日前からこのページでお知らせし、以前の版もこのページでご覧いただけるようにします。`,
         list: [
-          `${DATE.ja}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報と、当社が削除したAI旅行プランの復元用のコピーの保管期間を、第4条にデータベースのバックアップと削除したファイルの保管期間を加えました。第6条の表のGoogle LLCの行にも同じ内容を記載しました。第5条と第6条に、お問い合わせ・メールの分類と返信の下書き作成にAIを使うことと、その際に渡す項目を加えました。第1条・第3条・第5条・第6条に、WhatsApp相談（開始メッセージを送った後の24時間に受け付けるメッセージ）の収集項目と保管期間、メッセージをやり取りする事業者（米国）、返信の下書き作成にAIを使うことを加えました。第5条と第6条に、地図の背景画像を送る事業者（CARTO、新しい背景はOpenFreeMap）と、その事業者が受け取る項目を加えました。`,
+          `${DATE.ja}：第1条・第5条・第6条に、必ず行く場所を探すためにお客様が貼り付けたリンクと店名を使う方法を加えました。`,
+          `${formatPolicyDate('2026-12-17', 'ja')}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報と、当社が削除したAI旅行プランの復元用のコピーの保管期間を、第4条にデータベースのバックアップと削除したファイルの保管期間を加えました。第6条の表のGoogle LLCの行にも同じ内容を記載しました。第5条と第6条に、お問い合わせ・メールの分類と返信の下書き作成にAIを使うことと、その際に渡す項目を加えました。第1条・第3条・第5条・第6条に、WhatsApp相談（開始メッセージを送った後の24時間に受け付けるメッセージ）の収集項目と保管期間、メッセージをやり取りする事業者（米国）、返信の下書き作成にAIを使うことを加えました。第5条と第6条に、地図の背景画像を送る事業者（CARTO、新しい背景はOpenFreeMap）と、その事業者が受け取る項目を加えました。`,
           `${formatPolicyDate('2026-11-30', 'ja')}：個人情報の破棄、処理の委託、国外移転、第三者提供、情報主体の権利、安全性確保措置、Cookie、ポリシー変更の条項を追加し、収集項目・利用目的・保管期間を補いました。個人情報保護責任者の条項は第4条から第11条に移りました。`,
           '以前の版：このページ下部の「以前のプライバシーポリシーを見る」を開くとご覧いただけます。',
         ],
@@ -722,7 +731,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   zh: {
     pageTitle: '隐私政策',
-    changeSummary: '第三条：付款后获得的AI行程的预订中的旅行准备信息，保存至付款之日起180日（预订中记有旅行日期的，与旅行结束之日起1个月相比，以较晚者为准）。本公司删除的AI行程的恢复用副本，保存至删除之日起30日。第四条：用于故障恢复的数据库备份每日生成，保存7日。您上传的文件在删除后7日内仍处于可恢复状态。第五条、第六条：咨询及邮件的分类与回复草稿的撰写也使用AI（优先使用Claude，无法使用时为Gemini），届时会传送发件人姓名、电子邮箱以及咨询或邮件的内容。第一条、第三条、第五条、第六条：在WhatsApp咨询说明页面同意并发送开始消息后，本公司接收此后24小时内您发送的消息，并保存至咨询处理完毕后30日。这些消息经由WhatsApp（Meta旗下，美国）服务器传送，撰写回复草稿时可能使用AI，回复仅在运营者确认后发送。第五条、第六条：旅游、行程、行程规划、共享路线及合作方门户页面中显示的地图底图图片（地图瓦片）由您的浏览器从CARTO（美国）加载，换用新底图后改从OpenFreeMap（匈牙利公司，请求可能经由Cloudflare（美国））加载。这些企业会收到您的访问IP、浏览器信息及所浏览的地图范围，但不会收到您的姓名及联系方式。',
+    changeSummary: "第一条、第五条、第六条（必去地点）：制定行程时粘贴TikTok、YouTube、Instagram或Google地图链接或输入店名后，本公司服务器会读取该链接的公开预览，AI（优先使用Claude，无法使用时为Gemini）从该文字中查找地点名称，并在Naver上搜索找到的地点。不发送姓名及联系方式，也不保存您粘贴的链接和文字。仅将您加入的地点与行程一起保存。",
     articles: [
       {
         title: '第一条（收集的个人信息）',
@@ -730,7 +739,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           '必填项目：姓名、联系方式（电话号码）、电子邮箱',
           '选填项目：即时通讯软件类型及账号（WhatsApp、KakaoTalk、LINE、微信）、（机场接机时）航班号、航站楼、到达时间及行李件数、其他附加需求',
-          '制定行程或预订时：旅行日期及城市、人数及同行类型、住宿地址、接送或碰面地点、航班到达及出发时间、饮食限制（清真、纯素、素食、过敏）及饮食偏好、旅行偏好、要求修改AI行程时输入的文字',
+          '制定行程或预订时：旅行日期及城市、人数及同行类型、住宿地址、接送或碰面地点、航班到达及出发时间、饮食限制（清真、纯素、素食、过敏）及饮食偏好、旅行偏好、加入“必去地点”的地点（名称、地址、地图位置）、要求修改AI行程时输入的文字',
           '登录时：Google或LINE账号的姓名、电子邮箱及头像；使用手机号登录时的手机号码',
           '付款时：付款金额、PayPal交易编号、付款人姓名及电子邮箱（银行卡号等支付信息由PayPal直接接收，本公司不接收）',
           '申请免费AI行程时（已预订机票及酒店者）：电子邮箱、机票及酒店预订编号、旅行日期、收据文件',
@@ -804,8 +813,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第五条（个人信息处理业务的委托）',
         body: '为顺利提供服务，本公司将个人信息处理业务委托如下。委托业务内容或受托方发生变更时，本公司将通过本隐私政策告知。',
         list: [
-          'Google LLC：会员登录、预订及行程信息与评价照片的存储、预订通知邮件发送、预订管理台账及使用趋势统计（Google表格）、AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、撰写WhatsApp咨询的回复草稿、咨询及邮件的分类与回复草稿的撰写（无法使用Claude时使用Gemini）、访问统计（经同意时）',
-          'Anthropic PBC：AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、撰写WhatsApp咨询的回复草稿、咨询及邮件的分类与回复草稿的撰写（Claude，优先使用）',
+          'Google LLC：会员登录、预订及行程信息与评价照片的存储、预订通知邮件发送、预订管理台账及使用趋势统计（Google表格）、AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、撰写WhatsApp咨询的回复草稿、咨询及邮件的分类与回复草稿的撰写、从您粘贴的链接或店名中查找地点（无法使用Claude时使用Gemini）、访问统计（经同意时）',
+          'Anthropic PBC：AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、撰写WhatsApp咨询的回复草稿、咨询及邮件的分类与回复草稿的撰写、从您粘贴的链接或店名中查找地点（Claude，优先使用）',
           'Vercel Inc.：网站及服务器运营',
           'PayPal Pte. Ltd.：支付处理及退款',
           'Inngest Inc.：AI行程制定后的收尾处理',
@@ -814,7 +823,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'WhatsApp LLC（Meta旗下）：接收WhatsApp咨询消息及发送回复（WhatsApp Business Platform）',
           'PostHog Inc.：访问统计（经同意时）',
         ],
-        footer: '路线查询及地图：向Naver Cloud、TMAP及ODsay仅发送查询路线所需的地址和坐标，不发送姓名及联系方式。Naver地图由您的浏览器直接从Naver加载，届时Naver会收到您的访问IP、浏览器信息及所浏览页面的地址。旅游、行程、行程规划、共享路线及合作方门户页面中显示的地图底图图片（地图瓦片）由您的浏览器直接从CARTO加载；这些地图换用新底图后，改从OpenFreeMap加载。届时CARTO或OpenFreeMap会收到您的访问IP、浏览器信息及所浏览的地图范围，但不会收到您的姓名及联系方式。发往OpenFreeMap的请求可能经由Cloudflare（美国）。上述企业载于第六条。Google钱包：您点击预订确认邮件中的Google钱包按钮时，您的浏览器会将卡片信息发送给Google。Google也会将这些信息用于其自身服务，因此不属于委托，适用第六条及第七条。',
+        footer: '路线查询及地图：向Naver Cloud、TMAP及ODsay仅发送查询路线所需的地址和坐标，不发送姓名及联系方式。Naver地图由您的浏览器直接从Naver加载，届时Naver会收到您的访问IP、浏览器信息及所浏览页面的地址。旅游、行程、行程规划、共享路线及合作方门户页面中显示的地图底图图片（地图瓦片）由您的浏览器直接从CARTO加载；这些地图换用新底图后，改从OpenFreeMap加载。届时CARTO或OpenFreeMap会收到您的访问IP、浏览器信息及所浏览的地图范围，但不会收到您的姓名及联系方式。发往OpenFreeMap的请求可能经由Cloudflare（美国）。上述企业载于第六条。Google钱包：您点击预订确认邮件中的Google钱包按钮时，您的浏览器会将卡片信息发送给Google。Google也会将这些信息用于其自身服务，因此不属于委托，适用第六条及第七条。必去地点：为读取您粘贴的链接，本公司服务器可能会请求TikTok、YouTube、Google地图及Instagram（Meta）的公开链接预览地址，并用找到的地点名称在Naver上搜索。不发送姓名及联系方式，也不保存您粘贴的链接和文字。仅将您加入的地点与行程一起保存。',
       },
       {
         title: '第六条（个人信息的跨境转移）',
@@ -823,8 +832,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           head: ['接收方（联系方式）', '转移国家', '转移时间及方式', '转移项目', '使用目的', '保留及使用期限'],
           rows: [
             ['Google LLC（googlekrsupport@google.com）', '美国', '使用服务时通过网络传输', '第一条所列全部个人信息', '登录、信息存储、邮件发送、预订管理台账及使用趋势统计（Google表格）、访问统计（经同意时）', '第三条规定的期限（数据库备份及已删除的您上传的文件依第四条最多再保留7日）'],
-            ['Anthropic PBC（privacy@anthropic.com）', '美国', '使用AI功能时通过网络传输', '姓名、行程信息（日期、城市、人数、住宿地址、航班时间、饮食限制、需求）、AI聊天对话内容、需翻译的咨询内容及社区帖子、合作方门户的日程文本、需分类或撰写回复草稿的咨询及邮件（发件人姓名及电子邮箱、标题、内容，含客户支持咨询及其备注）、需撰写回复草稿的WhatsApp咨询消息（您发送的消息及同一咨询中之前的消息）','AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、撰写WhatsApp咨询的回复草稿、咨询及邮件的分类与回复草稿的撰写（Claude，优先使用）。不将客户信息用于AI训练。', '处理后按接收方政策规定的期限'],
-            ['Google LLC — Gemini（googlekrsupport@google.com）', '美国', '无法使用Claude时通过网络传输', '与Claude相同的项目', 'AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、撰写WhatsApp咨询的回复草稿、咨询及邮件的分类与回复草稿的撰写（付费连接）。不将客户信息用于AI训练。', '处理后按接收方政策规定的期限'],
+            ['Anthropic PBC（privacy@anthropic.com）', '美国', '使用AI功能时通过网络传输', '姓名、行程信息（日期、城市、人数、住宿地址、航班时间、饮食限制、需求）、AI聊天对话内容、需翻译的咨询内容及社区帖子、合作方门户的日程文本、需分类或撰写回复草稿的咨询及邮件（发件人姓名及电子邮箱、标题、内容，含客户支持咨询及其备注）、需撰写回复草稿的WhatsApp咨询消息（您发送的消息及同一咨询中之前的消息）、您粘贴的链接的文字（视频标题及说明）及您输入的店名','AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、撰写WhatsApp咨询的回复草稿、咨询及邮件的分类与回复草稿的撰写、从您粘贴的链接或店名中查找地点（Claude，优先使用）。不将客户信息用于AI训练。', '处理后按接收方政策规定的期限'],
+            ['Google LLC — Gemini（googlekrsupport@google.com）', '美国', '无法使用Claude时通过网络传输', '与Claude相同的项目', 'AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、撰写WhatsApp咨询的回复草稿、咨询及邮件的分类与回复草稿的撰写、从您粘贴的链接或店名中查找地点（付费连接）。不将客户信息用于AI训练。', '处理后按接收方政策规定的期限'],
             ['Google LLC — Google钱包（googlekrsupport@google.com）', '美国（Google仅说明其在世界多个国家的服务器上处理数据）', '您点击预订确认邮件中的"Add to Google Wallet"按钮时，从您的浏览器通过网络传输（本公司服务器不会向Google钱包另行发送）', '姓名、预订编号、产品名称、人数、旅行日期，以及根据预订编号或PayPal订单编号生成的二维码和卡片识别编号', '将移动端预订确认卡保存并显示在您的Google钱包中。根据Google Wallet API服务条款，Google也可能将收到的信息用于提供和改进其服务。', '按接收方政策规定的期限'],
             ['Vercel Inc.（privacy@vercel.com）', '美国（服务器：华盛顿特区）', '使用服务时通过网络传输', '使用服务过程中传输的个人信息、访问记录（IP地址等）', '网站及服务器运营', '处理后按接收方政策规定的期限'],
             ['PayPal Pte. Ltd.（韩国境内代理人：PayPal Korea Services LLC，首尔特别市江南区永东大路511 Trade Tower 27、30层，+82-2-737-5775，skrprivacy@paypal.com）', '新加坡', '付款及退款时通过网络传输', '付款金额、订单内容（产品、日期、人数）、退款内容', '支付处理及退款', '第三条规定的期限（PayPal依法另行保存的记录按PayPal的政策处理）'],
@@ -918,7 +927,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第十二条（隐私政策的变更）',
         body: `本隐私政策自${DATE.zh}起施行。如有变更，将自施行前7日起在本页面提前告知，并在本页面保留以往版本供查阅。`,
         list: [
-          `${DATE.zh}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息及本公司删除的AI行程的恢复用副本的保存期限，并在第四条中新增数据库备份及已删除文件的保存期限，同时在第六条表中的Google LLC一行注明相同内容。并在第五条和第六条中新增使用AI对咨询及邮件进行分类并撰写回复草稿的内容及为此传送的项目。并在第一条、第三条、第五条和第六条中新增WhatsApp咨询（发送开始消息后24小时内接收的消息）的收集项目及保存期限、传送消息的企业（美国）以及使用AI撰写回复草稿的内容。并在第五条和第六条中新增提供地图底图图片的企业（CARTO，新底图为OpenFreeMap）及其接收的项目。`,
+          `${DATE.zh}：在第一条、第五条、第六条中新增为查找必去地点而使用您粘贴的链接和店名的方式。`,
+          `${formatPolicyDate('2026-12-17', 'zh')}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息及本公司删除的AI行程的恢复用副本的保存期限，并在第四条中新增数据库备份及已删除文件的保存期限，同时在第六条表中的Google LLC一行注明相同内容。并在第五条和第六条中新增使用AI对咨询及邮件进行分类并撰写回复草稿的内容及为此传送的项目。并在第一条、第三条、第五条和第六条中新增WhatsApp咨询（发送开始消息后24小时内接收的消息）的收集项目及保存期限、传送消息的企业（美国）以及使用AI撰写回复草稿的内容。并在第五条和第六条中新增提供地图底图图片的企业（CARTO，新底图为OpenFreeMap）及其接收的项目。`,
           `${formatPolicyDate('2026-11-30', 'zh')}：新增个人信息销毁、处理委托、跨境转移、向第三方提供、信息主体权利、安全保障措施、Cookie及政策变更条款，并补充了收集项目、处理目的和保存期限。个人信息保护负责人条款由第四条移至第十一条。`,
           '以往版本：打开本页面底部的"查看以往版本的隐私政策"即可查阅。',
         ],

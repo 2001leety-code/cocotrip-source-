@@ -11,6 +11,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import Privacy from '../../src/pages/Privacy';
 import { PRIVACY_EFFECTIVE_DATE, formatPolicyDate, type PolicyLang } from '../../src/pages/privacyVersions';
+import { PRIVACY_20261216 } from '../../src/pages/privacy20261216';
+// The 2026-12-16 revision's notice is frozen with that version (the must-visit revision's notice replaced it on the page).
+const NOTICE_1216 = (lang: PolicyLang) => PRIVACY_20261216[lang].changeSummary;
 
 void React;
 
@@ -106,14 +109,15 @@ describe('privacy policy page', () => {
     expect(document.getElementById('privacy-previous')).not.toBeNull();
   });
 
-  // Newest first: the 2026-11-30 version (12 articles, opened by the notice), then the one before it (4 articles).
+  // Newest first: the 2026-12-16 version (12 articles, opened by the notice), the 2026-11-30 version (12), then the one before it (4).
   it.each(LANGS)('%s: every previous version keeps its articles and says until when it applied', (lang) => {
     show(lang);
     const versions = [...document.querySelectorAll('details')];
-    expect(versions.map((d) => d.querySelectorAll('h3').length)).toEqual([12, 4]);
+    expect(versions.map((d) => d.querySelectorAll('h3').length)).toEqual([12, 12, 4]);
     expect(versions[0].id).toBe('privacy-previous');
     expect(versions[0].querySelector('summary')!.textContent).toContain(formatPolicyDate(PRIVACY_EFFECTIVE_DATE, lang, -1));
-    expect(versions[1].querySelector('summary')!.textContent).toContain(formatPolicyDate('2026-11-29', lang));
+    expect(versions[1].querySelector('summary')!.textContent).toContain(formatPolicyDate('2026-12-15', lang));
+    expect(versions[2].querySelector('summary')!.textContent).toContain(formatPolicyDate('2026-11-29', lang));
     expect(document.getElementById('article-12')!.textContent).toContain(formatPolicyDate(PRIVACY_EFFECTIVE_DATE, lang));
   });
 
@@ -149,7 +153,7 @@ describe('privacy policy page', () => {
     const copy = rows.filter((row) => row.includes(t.row));
     expect(copy).toHaveLength(1);
     for (const part of [t.period, t.held, t.noCopy]) expect(copy[0]).toContain(part);
-    const note = document.querySelector('[role="note"]')!.textContent!;
+    const note = NOTICE_1216(lang);
     expect(note).toContain(t.row);
     expect(note).toContain(t.period);
     expect(document.getElementById('article-12')!.textContent!.toLowerCase()).toContain(t.row.toLowerCase());
@@ -192,7 +196,7 @@ describe('privacy policy page', () => {
     const article4 = document.getElementById('article-4')!.textContent!;
     expect(article4).toContain(BACKUP[lang].item);
     expect(article4).toContain(BACKUP[lang].again);
-    expect(document.querySelector('[role="note"]')!.textContent).toContain(BACKUP[lang].note);
+    expect(NOTICE_1216(lang)).toContain(BACKUP[lang].note);
   });
 
   it.each(LANGS)('%s: deleted uploaded files stay restorable 7 days, are never restored after a period end or deletion request; article 6 and 12 name it', (lang) => {
@@ -206,7 +210,7 @@ describe('privacy policy page', () => {
     // "the next item" must stay the backup item: nothing may come between the method line and it.
     const items = [...document.querySelectorAll('#article-4 li')].map((li) => li.textContent || '');
     expect(items[items.findIndex((item) => item.includes(t.method)) + 1]).toContain(t.item);
-    expect(document.querySelector('[role="note"]')!.textContent).toContain(t.filesNote);
+    expect(NOTICE_1216(lang)).toContain(t.filesNote);
     // Only the first Google LLC row (data storage) carries the extra 7 days.
     const lastCells = [...document.querySelectorAll('#article-6 tbody tr')].map((tr) => tr.querySelectorAll('td')[5].textContent || '');
     expect(lastCells[0]).toContain(t.transfer);
@@ -219,10 +223,31 @@ describe('privacy policy page', () => {
     vi.setSystemTime(EFFECTIVE - 1000);
     show(lang);
     expect(document.querySelector('#article-3 tbody tr')!.textContent).toContain('180');
-    expect(document.querySelector('[role="note"]')!.textContent).toContain('180');
+    expect(NOTICE_1216(lang)).toContain('180');
     const history = document.getElementById('article-12')!.textContent!;
     expect(history).toContain(formatPolicyDate('2026-11-30', lang));
     expect(history.indexOf(formatPolicyDate(PRIVACY_EFFECTIVE_DATE, lang))).toBeLessThan(history.indexOf(formatPolicyDate('2026-11-30', lang)));
+  });
+
+  // Must-visit revision (2026-12-09): the notice names it, says the pasted link and text are not stored and that only the
+  // places you add are saved; article 12 lists it first, before the 2026-12-16 line. Never "added to the itinerary".
+  const MUST_VISIT: Record<PolicyLang, { notice: string; saved: string; history: string }> = {
+    en: { notice: 'must-visit places', saved: 'Only the places you add are saved with your itinerary', history: 'used to find must-visit places' },
+    ko: { notice: '꼭 갈 곳', saved: '손님이 넣은 장소만 일정과 함께 저장합니다', history: '꼭 갈 곳을 찾으려고' },
+    ja: { notice: '必ず行く場所', saved: 'お客様が入れた場所のみ旅行プランと一緒に保存します', history: '必ず行く場所を探すために' },
+    zh: { notice: '必去地点', saved: '仅将您加入的地点与行程一起保存', history: '为查找必去地点' },
+  };
+  it.each(LANGS)('%s: the notice and article 12 name the must-visit link revision', (lang) => {
+    vi.setSystemTime(EFFECTIVE - 1000);
+    show(lang);
+    const note = document.querySelector('[role="note"]')!.textContent!;
+    expect(note).toContain(MUST_VISIT[lang].notice);
+    expect(note).toContain(MUST_VISIT[lang].saved);
+    expect(note).not.toMatch(/일정에 넣어|added to your itinerary|旅行プランに入れます|加进行程/);
+    const history = document.getElementById('article-12')!.textContent!;
+    const first = history.indexOf(`${formatPolicyDate(PRIVACY_EFFECTIVE_DATE, lang)}`);
+    expect(history.indexOf(MUST_VISIT[lang].history)).toBeGreaterThan(first);
+    expect(history.indexOf(MUST_VISIT[lang].history)).toBeLessThan(history.indexOf(formatPolicyDate('2026-12-16', lang)));
   });
 
   it.each(LANGS)('%s: the cookie article links to the overseas transfer article', (lang) => {
