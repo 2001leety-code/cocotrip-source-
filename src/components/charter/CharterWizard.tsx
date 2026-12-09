@@ -447,7 +447,10 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
             </div>
           </div>
 
-          <div className="charter-funnel-step-panel rounded-[16px] border border-white/10 bg-[#0B1020]/85 p-2.5 shadow-[0_12px_34px_rgba(0,0,0,0.26)] backdrop-blur-xl sm:rounded-[30px] sm:p-7 sm:shadow-[0_24px_90px_rgba(0,0,0,0.34)] lg:p-8">
+          {/* relative z-10: backdrop-blur makes this panel a stacking context, so the address dropdown inside it
+              cannot rise above later siblings by itself. The disabled Next button below (opacity < 1) painted over
+              the dropdown rows. Colour, size and position stay the same. */}
+          <div className="charter-funnel-step-panel relative z-10 rounded-[16px] border border-white/10 bg-[#0B1020]/85 p-2.5 shadow-[0_12px_34px_rgba(0,0,0,0.26)] backdrop-blur-xl sm:rounded-[30px] sm:p-7 sm:shadow-[0_24px_90px_rgba(0,0,0,0.34)] lg:p-8">
             <div className="mb-2.5 flex flex-col gap-1 sm:mb-7 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
               <div>
                 <h2 className="charter-funnel-step-heading text-[18px] font-black leading-tight text-white sm:text-[28px]">

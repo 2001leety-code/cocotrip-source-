@@ -1367,6 +1367,25 @@
   .ec-planner .wizard-stage--dest .wizard-quick-start[open] > .wizard-quick-start__summary { margin-bottom: 8px; }
 }
 
+/* Step 2 text contrast (2026-12-10). Everything under the question sits on the translucent ticket over the
+   bright cloud poster. On the brightest blurred spot 68% white measured 3.63:1 and 80% white computes to
+   4.36:1, both under 4.5:1. Helper copy and activity sub-labels go to 90% white (5.03:1 at 390, 4.98:1 at
+   1440), the value the must-visit field uses; "(optional)" follows its label. Colour only: no size, spacing
+   or copy change. Scoped to .wizard-stage--dest, so steps 1 and 3-5 keep their colours; the must-visit
+   field keeps its own rules. */
+.ec-planner .wizard-stage.wizard-stage--dest :is(p.text-xs, .wizard-pick-grid p, p.text-\[11px\]).text-ec-ink-3:where(:not([data-testid="wizard-link-places"] *)) {
+  color: color-mix(in srgb, var(--ec-text-primary) 90%, transparent);
+}
+.ec-planner .wizard-stage.wizard-stage--dest p.text-sm.font-medium.text-ec-ink-3 > span.text-ec-ink-3 { color: inherit; }
+/* Phones: group labels were 80% white (4.36:1); desktop labels are already 100%. The Quick Start summary
+   has its own 6% white pill, so it takes full white (5.03:1 on the pill; 90% would be 4.43:1). */
+@media (max-width: 767.98px) {
+  .ec-planner .wizard-stage.wizard-stage--dest p.text-sm.font-medium.text-ec-ink-3 {
+    color: color-mix(in srgb, var(--ec-text-primary) 90%, transparent);
+  }
+  .ec-planner .wizard-stage.wizard-stage--dest .wizard-quick-start__summary { color: var(--ec-text-primary); }
+}
+
 /* Review — a plain key / value document on the page: no outer panel, no
    boxed groups, no boxed preview. Each group stays the edit button (hover
    tint, inset focus); every row, value, the error note and the price note
