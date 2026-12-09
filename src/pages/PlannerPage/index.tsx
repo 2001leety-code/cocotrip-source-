@@ -133,9 +133,9 @@ export default function PlannerPage() {
     luggage: snapshotValues?.luggage,
     wantAccom: snapshotValues?.wantAccom,
     accomBudget: snapshotValues?.accomBudget,
-    priceRange: snapshotValues?.priceRange,
-    spiceLevel: snapshotValues?.spiceLevel,
+    priceRange: snapshotValues?.priceRange, spiceLevel: snapshotValues?.spiceLevel,
     bucketDishes: snapshotValues?.bucketDishes,
+    mustVisitPlaces: snapshotValues?.mustVisitPlaces,
   } : (deepLinkRegions.length ? { regions: deepLinkRegions } : undefined);
 
   usePageMeta({
