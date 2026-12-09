@@ -34,7 +34,7 @@
  */
 
 import axios from 'axios';
-import { translatePlaceName, toKoreanPlaceQuery } from './_shared/translator.js';
+import { translatePlaceNames, toKoreanPlaceQuery } from './_shared/translator.js';
 
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { checkIpRateLimit, getClientIp } from './_shared/ip-rate-limit.js';
@@ -206,45 +206,40 @@ export default async function handler(req, res) {
     // 한국어 사용자 (lang='ko') 는 원문 그대로 — 운영자 본인 검수 + 한국어 외국인.
     let out = picked;
     if (lang !== 'ko') {
-      out = await Promise.all(
-        picked.map(async (it) => {
-          // 원문 보존 (운영자 어드민 + 백엔드 추적용)
-          const original = {
-            originalName: it.name,
-            originalAddress: it.address,
-            originalRoadAddress: it.roadAddress,
-            originalCategory: it.category,
-          };
-          // 4개 필드 병렬 번역
-          // 검색 전용 LLM 장부로 센다 — 검색이 많아도 무료 미리보기·채팅·일정 번역의 하루 상한을 안 깎는다.
-          const [n, a, ra, c] = await Promise.all([
-            translatePlaceName(it.name, lang, SEARCH_LEDGER),
-            translatePlaceName(it.address, lang, SEARCH_LEDGER),
-            translatePlaceName(it.roadAddress, lang, SEARCH_LEDGER),
-            translatePlaceName(it.category, lang, SEARCH_LEDGER),
-          ]);
-          // 번역 source 종합 — 하나라도 'fallback' 이면 클라이언트에 노출
-          const sources = [n.source, a.source, ra.source, c.source];
-          const translationSource = sources.includes('fallback')
-            ? 'partial_fallback'
-            : sources.includes('gemini')
-              ? 'gemini'
-              : sources.includes('mapping')
-                ? 'mapping'
-                : sources.includes('cache')
-                  ? 'cache'
-                  : 'original';
-          return {
-            ...it,
-            name: n.text || it.name,
-            address: a.text || it.address,
-            roadAddress: ra.text || it.roadAddress,
-            category: c.text || it.category,
-            ...original,
-            translationSource,
-          };
-        })
-      );
+      // 줄마다 4칸(이름·주소·도로명·분류)을 한 배열로 펴서 번역 1번 — 검색 1번 = 번역 LLM 1번(같은 글은 번역기가 한 번만 보낸다).
+      // 검색 전용 LLM 장부로 센다 — 검색이 많아도 무료 미리보기·채팅·일정 번역의 하루 상한을 안 깎는다.
+      const texts = picked.flatMap((it) => [it.name, it.address, it.roadAddress, it.category]);
+      const tr = await translatePlaceNames(texts, lang, SEARCH_LEDGER);
+      out = picked.map((it, i) => {
+        // 원문 보존 (운영자 어드민 + 백엔드 추적용)
+        const original = {
+          originalName: it.name,
+          originalAddress: it.address,
+          originalRoadAddress: it.roadAddress,
+          originalCategory: it.category,
+        };
+        const [n, a, ra, c] = [0, 1, 2, 3].map((k) => tr[i * 4 + k]);
+        // 번역 source 종합 — 하나라도 'fallback' 이면 클라이언트에 노출
+        const sources = [n.source, a.source, ra.source, c.source];
+        const translationSource = sources.includes('fallback')
+          ? 'partial_fallback'
+          : sources.includes('gemini')
+            ? 'gemini'
+            : sources.includes('mapping')
+              ? 'mapping'
+              : sources.includes('cache')
+                ? 'cache'
+                : 'original';
+        return {
+          ...it,
+          name: n.text || it.name,
+          address: a.text || it.address,
+          roadAddress: ra.text || it.roadAddress,
+          category: c.text || it.category,
+          ...original,
+          translationSource,
+        };
+      });
     }
 
     res.writeHead(200, {

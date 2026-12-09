@@ -195,7 +195,7 @@ function claudeClient(env) {
 
 /**
  * @param {object} config  Gemini getGenerativeModel 설정 그대로 ({ model?, systemInstruction?, generationConfig? })
- * @param {object} ctx     { role, stage?, timeoutMs?, apiKey?(gemini), isAdminBypass?, identifierForBucketing?, forceModelOverride?, geminiFallback?, env?, ledger?(하루 장부 이름 — 서버 코드만 정한다), _client?, _adminDb? }
+ * @param {object} ctx     { role, stage?, timeoutMs?, apiKey?(gemini), isAdminBypass?, identifierForBucketing?, forceModelOverride?, geminiFallback?, env?, ledger?(하루 장부 이름 — 서버 코드만 정한다), noThinking?(true = 속생각 끄기 부탁, Claude 어댑터만 봄 — claude.js 머리 설명), _client?, _adminDb? }
  */
 export function createLlmModel(config = {}, ctx = {}) {
   const env = ctx.env || process.env;
@@ -238,6 +238,7 @@ export function createLlmModel(config = {}, ctx = {}) {
       try {
         const inner = createClaudeModel(config, {
           modelId, role, timeoutMs, onUsage, plannerRoles: PLANNER_ROLES,
+          noThinking: ctx.noThinking === true,
           maxTokensCap: Number(env.LLM_MAX_TOKENS_CAP) > 0 ? Number(env.LLM_MAX_TOKENS_CAP) : 32000,
           client: ctx._client || claudeClient(env),
         });
