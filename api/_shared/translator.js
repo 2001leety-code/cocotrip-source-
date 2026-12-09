@@ -59,10 +59,13 @@ const GEMINI_VERSION = 'gemini-2.5-flash';
 // ── Internal: lazy genAI client ──
 // LLM 공급자 전환 (2026-10-13): getGenerativeModel 모양만 유지 — 3개 호출부 불변.
 // ledger = 하루 호출 장부 이름(llm/index.js checkDailyCallLimit). 장소 검색만 'search' 를 넘긴다.
-function getClient(ledger) {
+// noThinking = true 면 어댑터에 속생각 끄기를 부탁한다(장소 묶음 번역만 — llm/claude.js 머리 설명). 아니면 ctx 에 키를 안 넣는다.
+function getClient(ledger, noThinking) {
   let apiKey = '';
   try { apiKey = resolveLlmApiKey('translate'); } catch { return null; }
-  return { getGenerativeModel: (cfg) => createLlmModel(cfg, { role: 'translate', stage: 'translator', apiKey, timeoutMs: 15000, ledger }) };
+  const ctx = { role: 'translate', stage: 'translator', apiKey, timeoutMs: 15000, ledger };
+  if (noThinking === true) ctx.noThinking = true;
+  return { getGenerativeModel: (cfg) => createLlmModel(cfg, ctx) };
 }
 
 // ── Internal: simple LRU cache ──
@@ -417,14 +420,17 @@ const PLACE_BATCH_TIMEOUT_MS = 8000;
  * 키 수가 틀리면 모델이 두 줄을 한 값에 합쳤을 수 있다 — 일부만 믿으면 틀린 번역이 같이 쓰는 캐시에 남으니 전부 버린다.
  * 경고에는 까닭·항목 수·끝난 까닭·글자 수만 찍는다(글 원문은 안 찍는다).
  * 출력 상한 2400 = 결과 15줄 × 4칸 = 60개 × 약 40토큰. JSON 응답이라 Claude 어댑터가 속생각 여유분을 더한다(llm/claude.js).
- * Claude 는 thinkingBudget 0 을 못 받는다(Gemini 예비 길은 받는다). 상한 128 일 때 속생각이 다 써서 빈 답·잘린 답이 났다(2026-12-09).
+ * 속생각 끄기: Claude 어댑터는 thinkingBudget 0 을 안 본다(Gemini 예비 길만 본다). 그래서 이 호출만 noThinking 표시를 넘긴다 →
+ * 어댑터가 Claude Haiku 5.5 에서만 thinking: { type: 'disabled' } 를 보낸다(Haiku 5.5 는 effort high 이하에서 받는다).
+ * 2026-12-09 미리보기 실측: 속생각이 켜진 채로는 글 20개 묶음이 out=2395·9.1초(약 80% 가 속생각)로 8초 제한을 넘었다.
+ * 그 전에 글마다 부를 때는 상한 128 을 속생각이 다 써서 빈 답·잘린 답이 났다.
  */
 async function llmTranslatePlaceBatch(texts, targetLang, ledger) {
   const fail = (reason, extra) => {
     console.warn('[translator.translatePlaceNames] batch failed — sent lines stay original', { reason, items: texts.length, ...extra });
     return null;
   };
-  const client = getClient(ledger);
+  const client = getClient(ledger, true);
   if (!client) return fail('no-api-key');
   let timer = null;
   try {
@@ -594,8 +600,10 @@ Text: <<<${s}>>>`;
   try {
     const model = createLlmModel({
       model: GEMINI_VERSION,
-      // 400 = 답(몇 토큰) + 속생각 여유분. Claude 는 thinkingBudget 0 을 못 받고(haiku-5-5 는 속생각이 늘 켜짐) 그 토큰이
-      // max_tokens 를 같이 쓴다. 64 일 때 낯선 이름에서 글자 0·MAX_TOKENS 로 끝났다(2026-12-09 미리보기 실측). 답 길이는 pickKoreanQuery 가 지킨다.
+      // 400 = 답(몇 토큰) + 속생각 여유분. Claude 어댑터는 thinkingBudget 0 을 안 보고, 이 호출은 noThinking 표시도 안 넘긴다
+      // (Haiku 5.5 는 effort high 이하에서 thinking disabled 를 받지만, 이 호출은 이미 out 8~9·0.8초로 정상이라 그대로 둔다).
+      // 그래서 속생각 토큰이 max_tokens 를 같이 쓴다. 64 일 때 낯선 이름에서 글자 0·MAX_TOKENS 로 끝났다(2026-12-09 미리보기 실측).
+      // 답 길이는 pickKoreanQuery 가 지킨다.
       generationConfig: { temperature: 0, maxOutputTokens: 400, thinkingConfig: { thinkingBudget: 0 } },
     }, { role: 'translate', stage: 'translator-query', apiKey, timeoutMs: KO_QUERY_TIMEOUT_MS, ledger: 'search' });
     // Gemini 쪽은 timeoutMs 를 안 받는다(llm/index.js) → 여기서 3초로 끊는다.

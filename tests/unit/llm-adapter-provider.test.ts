@@ -30,7 +30,7 @@ import {
   resolveLlmProvider, resolveLlmModel, createLlmModel, resolveRuntimeLlmProvider, runWithLlmContext,
   isLlmKillSwitchOn, checkDailyCallLimit, PLANNER_ROLES, LlmBlockedError,
 } from '../../api/_shared/llm/index.js';
-import { buildClaudeRequest, claudeMessageToGeminiResponse } from '../../api/_shared/llm/claude.js';
+import { buildClaudeRequest, claudeMessageToGeminiResponse, createClaudeModel, CLAUDE_JSON_OUTPUT_HEADROOM } from '../../api/_shared/llm/claude.js';
 import { __resetRuntimeFlagsCache } from '../../api/_shared/runtime-flags.js';
 
 const ENV_KEYS = [
@@ -276,6 +276,77 @@ describe('claude provider — request/response mapping (pure)', () => {
     expect(r.response.usageMetadata).toEqual({ promptTokenCount: 140, candidatesTokenCount: 30, cachedContentTokenCount: 20, totalTokenCount: 170 });
     expect(claudeMessageToGeminiResponse({ content: [], stop_reason: 'end_turn', usage: {} }).response.candidates[0].finishReason).toBe('STOP');
     expect(claudeMessageToGeminiResponse({ content: [], stop_reason: 'refusal', usage: {} }).response.candidates[0].finishReason).toBe('SAFETY');
+  });
+});
+
+// 2026-12-09 계획 고침 04: 장소 묶음 번역(글 20·22개)이 out=2395·2865, 9~11초로 8초 제한을 넘었다 — 출력의 약 80% 가 속생각.
+// 호출부가 ctx.noThinking=true 로 부탁하면 Claude Haiku 5.5 에서만 thinking: { type: 'disabled' } 를 보낸다
+// (Haiku 5.5 는 effort high 이하에서 disabled 를 받고, Fable·Opus 5.5·Sonnet 5.5 는 400 → 모델 이름으로 막는다).
+// noThinking 이 없으면 요청이 예전과 한 글자도 같다 — thinkingBudget 0 은 표시가 아니다(그 값을 넘기는 다른 기능으로 번지지 않게).
+describe('claude provider — noThinking (place batch translation only, Haiku 5.5 only)', () => {
+  const JSON_CFG = { generationConfig: { temperature: 0.1, maxOutputTokens: 2400, responseMimeType: 'application/json' } };
+  const build = (modelId: string, extra: Record<string, unknown> = {}, config: Record<string, unknown> = JSON_CFG) =>
+    buildClaudeRequest({ modelId, role: 'translate', config, request: 'p', maxTokensCap: 32000, ...extra });
+  type FakeMessage = { content: { type: string; text: string }[]; stop_reason: string; usage: { input_tokens: number; output_tokens: number } };
+  const fakeCreate = () => vi.fn<(params: Record<string, unknown>, opts?: unknown) => Promise<FakeMessage>>(async () => ({
+    content: [{ type: 'text', text: '{"1":"A"}' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 },
+  }));
+
+  it('1. no noThinking → no thinking key (claude-haiku-5-5)', () => {
+    expect(build('claude-haiku-5-5')).not.toHaveProperty('thinking');
+  });
+
+  it('2. thinkingConfig.thinkingBudget 0 alone is not the signal → no thinking key', () => {
+    const req = build('claude-haiku-5-5', {}, { generationConfig: { ...JSON_CFG.generationConfig, thinkingConfig: { thinkingBudget: 0 } } });
+    expect(req).not.toHaveProperty('thinking');
+  });
+
+  it('3. noThinking true + claude-haiku-5-5 → thinking disabled; effort stays low; max_tokens unchanged (2400 + JSON headroom); nothing else changes', () => {
+    const req = build('claude-haiku-5-5', { noThinking: true });
+    expect(req.thinking).toEqual({ type: 'disabled' });
+    expect(req.output_config).toEqual({ effort: 'low' });
+    expect(req.max_tokens).toBe(2400 + CLAUDE_JSON_OUTPUT_HEADROOM);
+    expect({ ...req, thinking: undefined }).toEqual(build('claude-haiku-5-5'));
+  });
+
+  it('4. dated Haiku 5.5 id (claude-haiku-5-5-20261001) → disabled', () => {
+    expect(build('claude-haiku-5-5-20261001', { noThinking: true }).thinking).toEqual({ type: 'disabled' });
+  });
+
+  it.each(['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2', 'claude-haiku-4-5', 'claude-haiku-5-50'])(
+    '5. noThinking true + %s → no thinking key (disabled is a 400 there, or another model)', (modelId) => {
+      expect(build(modelId, { noThinking: true })).not.toHaveProperty('thinking');
+    });
+
+  it('6. noThinking must be exactly true (\'yes\' → no thinking key)', () => {
+    expect(build('claude-haiku-5-5', { noThinking: 'yes' })).not.toHaveProperty('thinking');
+  });
+
+  it('7. createClaudeModel passes ctx.noThinking into the request (fake client); without it no thinking key', async () => {
+    const create = fakeCreate();
+    const client = { messages: { create } };
+    const on = createClaudeModel(JSON_CFG, { modelId: 'claude-haiku-5-5', role: 'translate', noThinking: true, client, timeoutMs: 1000, maxTokensCap: 32000 });
+    await on.generateContent('p');
+    expect(create.mock.calls[0][0].thinking).toEqual({ type: 'disabled' });
+    const off = createClaudeModel(JSON_CFG, { modelId: 'claude-haiku-5-5', role: 'translate', client, timeoutMs: 1000, maxTokensCap: 32000 });
+    await off.generateContent('p');
+    expect(create.mock.calls[1][0]).not.toHaveProperty('thinking');
+  });
+
+  it('8. createLlmModel does not drop ctx.noThinking on the way to the Claude adapter', async () => {
+    __resetRuntimeFlagsCache(); // 앞 시험이 남긴 런타임 플래그(킬스위치·엔진 스위치)를 안 읽게
+    const create = fakeCreate();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const model = createLlmModel(JSON_CFG, {
+      role: 'translate', noThinking: true, _client: { messages: { create } }, _adminDb: null,
+      env: { LLM_PROVIDER: 'claude', ANTHROPIC_API_KEY: 'x' },
+    });
+    await model.generateContent('p');
+    log.mockRestore();
+    expect(model.provider).toBe('claude');
+    expect(model.modelId).toBe('claude-haiku-5-5');
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create.mock.calls[0][0].thinking).toEqual({ type: 'disabled' });
   });
 });
 

@@ -4,6 +4,9 @@
 //
 // Gemini 전용 설정 대응(계획서 ②):
 //   temperature → 삭제 (Haiku/Sonnet 5.5 는 1 이외 400) · thinkingConfig → 삭제(adaptive 기본)
+//   ctx.noThinking === true (호출부 표시, 2026-12-09 장소 묶음 번역만) + Claude Haiku 5.5 → thinking: { type: 'disabled' }.
+//     Haiku 5.5 는 effort high 이하에서 disabled 를 받는다. Fable·Opus 5.5·Sonnet 5.5 는 disabled 가 400 → 모델 이름으로 막는다.
+//     표시가 없거나 다른 모델이면 thinking 키를 안 보낸다(예전과 같은 요청). thinkingBudget 0 은 표시가 아니다.
 //   responseSchema → output_config.format json_schema · maxOutputTokens → max_tokens(상한 LLM_MAX_TOKENS_CAP)
 import { geminiSchemaToJsonSchema, countOptionalProperties } from './schema.js';
 
@@ -34,7 +37,7 @@ function partsText(content) {
  * Gemini 요청(문자열 | {contents, systemInstruction?, generationConfig?}) → Claude messages.create 파라미터.
  * 순수 함수 — 테스트 가능.
  */
-export function buildClaudeRequest({ modelId, role, config = {}, request, maxTokensCap, plannerRoles = ['main', 'block'] }) {
+export function buildClaudeRequest({ modelId, role, config = {}, request, maxTokensCap, plannerRoles = ['main', 'block'], noThinking }) {
   const req = typeof request === 'string' ? { contents: [{ role: 'user', parts: [{ text: request }] }] } : (request || {});
   const gen = { ...(config.generationConfig || {}), ...(req.generationConfig || {}) };
 
@@ -55,6 +58,8 @@ export function buildClaudeRequest({ modelId, role, config = {}, request, maxTok
     messages,
     output_config: { effort: plannerRoles.includes(role) ? 'medium' : 'low' },
   };
+  // 속생각 끄기 — 표시 + Haiku 5.5(날짜 붙은 이름 포함)일 때만. effort 는 위에서 medium·low 뿐이라 늘 high 이하다.
+  if (noThinking === true && /^claude-haiku-5-5(-|$)/.test(String(modelId))) out.thinking = { type: 'disabled' };
   if (systemText) out.system = systemText;
   // 2026-11-02: responseMimeType json 만 있고 스키마가 없는 역할(quick 등)도 JSON 하나만 받게 지시한다 — Gemini 는 MIME 으로 강제되지만
   //   Claude 는 구조화 출력 없이는 설명·코드펜스를 붙일 수 있다(하류 추출이 있어도 잘림·설명 혼입 위험).
@@ -89,11 +94,11 @@ export function claudeMessageToGeminiResponse(message) {
 
 /**
  * @param {object} config Gemini getGenerativeModel 설정 ({ model?, systemInstruction?, generationConfig? })
- * @param {object} ctx { modelId, role, client, timeoutMs, maxTokensCap, plannerRoles, onUsage }
+ * @param {object} ctx { modelId, role, client, timeoutMs, maxTokensCap, plannerRoles, onUsage, noThinking? }
  */
 export function createClaudeModel(config, ctx) {
-  const { modelId, role, client, timeoutMs, maxTokensCap, plannerRoles, onUsage } = ctx;
-  const build = (request) => buildClaudeRequest({ modelId, role, config, request, maxTokensCap, plannerRoles });
+  const { modelId, role, client, timeoutMs, maxTokensCap, plannerRoles, onUsage, noThinking } = ctx;
+  const build = (request) => buildClaudeRequest({ modelId, role, config, request, maxTokensCap, plannerRoles, noThinking });
   const reqOpts = (opts) => ({ timeout: timeoutMs, ...(opts && opts.signal ? { signal: opts.signal } : {}) });
 
   async function generateContent(request, opts) {

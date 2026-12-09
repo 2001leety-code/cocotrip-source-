@@ -362,6 +362,23 @@ describe('B. toKoreanPlaceQuery — 답 검사·실패 삼키기', () => {
     expect(createLlmMock.mock.calls.at(-1)?.[1]?.ledger).toBeUndefined();
   });
 
+  // 계획 고침 04: 속생각 끄기(noThinking)는 묶음 번역 호출 하나만 부탁한다. 검색어 바꾸기는 이미 out 8~9·0.8초로 정상이고,
+  // translate()(채팅·문의 번역)는 따로 재 보기 전에는 바꾸지 않는다 — 형제 호출부가 안 바뀜을 잠근다.
+  it('04-11. 검색어 바꾸기·translate() 는 noThinking 을 넘기지 않는다', async () => {
+    const actual: any = await vi.importActual('../../api/_shared/translator.js');
+    answer('월송정');
+    const n0 = createLlmMock.mock.calls.length;
+    await toKoreanPlaceQuery('Wolsongjeong');
+    expect(createLlmMock.mock.calls.length).toBe(n0 + 1);
+    expect(createLlmMock.mock.calls.at(-1)?.[1]).toMatchObject({ role: 'translate' });
+    expect(createLlmMock.mock.calls.at(-1)?.[1]?.noThinking).toBeUndefined();
+    answer('Hello');
+    expect(await actual.translate('안녕하세요', 'en')).toBe('Hello');
+    expect(createLlmMock.mock.calls.length).toBe(n0 + 2);
+    expect(createLlmMock.mock.calls.at(-1)?.[1]).toMatchObject({ role: 'translate' });
+    expect(createLlmMock.mock.calls.at(-1)?.[1]?.noThinking).toBeUndefined();
+  });
+
   it('LLM 이 LlmBlockedError(하루 상한)·보통 오류를 던져도 null, 실패는 캐시하지 않음', async () => {
     class LlmBlockedError extends Error { code = 'LLM_DAILY_LIMIT'; statusCode = 503; }
     generateContentMock.mockRejectedValueOnce(new LlmBlockedError('LLM daily call limit reached'));
@@ -641,6 +658,17 @@ describe('C. translatePlaceNames — 검색 1번 = LLM 1번(번호 키 JSON), �
     expect(generateContentMock).toHaveBeenCalledTimes(1);
     expect(setCachedTranslationMock).toHaveBeenCalledTimes(1);
     expect(setCachedTranslationMock).toHaveBeenCalledWith(KO, 'en', EN[KO], 'gemini', expect.anything());
+  });
+
+  // 계획 고침 04(2026-12-09 미리보기 실측): 글 20·22개 묶음이 out=2395·2865, 9~11초로 8초 제한을 넘었다 — 출력의 약 80% 가 속생각.
+  // 묶음 번역 호출만 어댑터에 속생각 끄기(noThinking: true)를 부탁한다(어댑터가 Claude Haiku 5.5 에서만 thinking disabled 로 바꾼다).
+  it('04-10. 묶음 번역 호출은 속생각 끄기 표시(noThinking: true)를 어댑터에 넘긴다(장부 이름과 함께)', async () => {
+    replyByText(EN);
+    await translatePlaceNames(['청간정', '죽서루'], 'en', { ledger: 'search' });
+    expect(createLlmMock).toHaveBeenCalledTimes(1);
+    expect(createLlmMock.mock.calls.at(-1)?.[1]).toMatchObject({ role: 'translate', noThinking: true, ledger: 'search' });
+    await translatePlaceNames(['의상대'], 'en');
+    expect(createLlmMock.mock.calls.at(-1)?.[1]).toMatchObject({ role: 'translate', noThinking: true });
   });
 });
 
