@@ -9,7 +9,7 @@ const read = (p: string) => readFileSync(resolve(__dirname, '../..', p), 'utf-8'
 describe('screen readability locks (2026-12-10)', () => {
   it('planner step 2: helper copy is 90% white, only inside the destination stage', () => {
     // 68% white measured 3.63:1 on the bright cloud poster (needs 4.5:1). 90% measures about 5.0:1.
-    const css = read('src/styles/editorial-planner.css');
+    const css = read('src/styles/editorial-planner.css').replace(/\r\n/g, '\n');
     const start = css.indexOf('Step 2 text contrast (2026-12-10)');
     expect(start).toBeGreaterThan(-1);
     const block = css.slice(start, start + 2400);
@@ -19,6 +19,19 @@ describe('screen readability locks (2026-12-10)', () => {
     expect(block).toContain('color: color-mix(in srgb, var(--ec-text-primary) 90%, transparent);');
     // The must-visit link field (PR #1555) keeps its own colours.
     expect(block).toContain(':where(:not([data-testid="wizard-link-places"] *))');
+    // "(optional)" follows its label instead of staying at 68%.
+    expect(block).toContain(
+      '.ec-planner .wizard-stage.wizard-stage--dest p.text-sm.font-medium.text-ec-ink-3 > span.text-ec-ink-3 { color: inherit; }',
+    );
+    // Phone-only rules: group labels 90%, Quick Start summary full white. Each is locked with its own selector,
+    // because the 90% declaration alone appears twice in the block.
+    const phone = block.slice(block.indexOf('@media (max-width: 767.98px)'));
+    expect(phone).toContain(
+      '.ec-planner .wizard-stage.wizard-stage--dest p.text-sm.font-medium.text-ec-ink-3 {\n    color: color-mix(in srgb, var(--ec-text-primary) 90%, transparent);',
+    );
+    expect(phone).toContain(
+      '.ec-planner .wizard-stage.wizard-stage--dest .wizard-quick-start__summary { color: var(--ec-text-primary); }',
+    );
   });
 
   it('charter: the step panel is raised so the address dropdown is not covered by the disabled Next button', () => {
