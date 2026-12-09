@@ -93,6 +93,9 @@ for (const [label, mod] of [['서버', server], ['화면', client]] as const) {
     it('먹자골목·밤거리·야시장 테마가 자료에 있다(픽스처가 실제와 어긋나지 않게)', () => {
       expect(eatRows.length).toBeGreaterThanOrEqual(10);
     });
+    it('자료의 theme 목록이 이 시험이 아는 것과 같다 — 새 theme 가 생기면 먹는 곳인지 판정부터 정한다', () => {
+      expect([...new Set(rows.map((r) => r.theme))].sort()).toEqual(['food_street', 'museum', 'night_market', 'night_view', 'nightlife', 'temple']);
+    });
     it('그 모든 줄이 식이 손님에게 "none" 이 아니다(노란 줄 또는 막힘)', () => {
       for (const r of eatRows) {
         const place = P({ id: `attr:${r.key}`, source: 'our_data', name: r.name.en || r.name.ko, nameKo: r.name.ko || '', category: `관광명소>${r.theme}` });
