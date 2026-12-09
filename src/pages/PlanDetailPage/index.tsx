@@ -62,6 +62,8 @@ import { formatDayLabel } from './lib/dayLabel';
 import { getPlanDocumentStatus } from './lib/planStats';
 import type { PlanDocument } from './types';
 import { getPlanDetailUI, getPlanDetailDict } from './types';
+import { MustVisitPanel } from './components/MustVisitPanel';
+import type { WizardDict } from '@/components/WizardForm/types';
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 
@@ -722,6 +724,9 @@ export default function PlanDetailPage() {
             </div>
           );
         })()}
+
+        {/* 꼭 갈 곳 1차 A6 (2026-12-09): 손님이 넣은 "꼭 갈 곳" — 일정표 밖, 한글 이름·주소·지도. 없으면 안 그린다. */}
+        <MustVisitPanel p={t.planner as unknown as WizardDict} input={plan.input} />
 
         {/* Reviews Section */}
         <div className="mt-8">
