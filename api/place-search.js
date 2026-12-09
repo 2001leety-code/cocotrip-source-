@@ -179,13 +179,25 @@ export default async function handler(req, res) {
         const seen = new Set();
         const merged = [];
         const koRows = koItems.map((k) => ({ name: k.title, address: k.address, roadAddress: k.roadAddress, category: k.category, tel: '', lat: k.lat, lng: k.lng }));
+        const keyOf = (it) => `${it.name}|${it.lat}|${it.lng}`;
         for (const it of [...koRows, ...rawOut]) {
-          const key = `${it.name}|${it.lat}|${it.lng}`;
+          const key = keyOf(it);
           if (seen.has(key)) continue;
           seen.add(key);
           merged.push(it);
         }
-        picked = merged.slice(0, limit);
+        // 자르기 전에 줄을 세운다(2026-12-09 미리보기 실측: 호텔을 한글로 찾으면 "호텔 안 식당" 5줄이 앞을 채워 진짜 호텔 줄이 잘렸다).
+        //   ① 이름이 한글 검색어와 같은 줄(띄어쓰기 무시) ② 두 검색이 다 준 줄 ③ 나머지.
+        //   sort 는 안정 정렬 → 같은 등급 안에서는 원래 순서(한글 검색 결과가 앞).
+        const squash = (s) => String(s || '').replace(/\s+/g, '');
+        const koKeys = new Set(koRows.map(keyOf));
+        const rawKeys = new Set(rawOut.map(keyOf));
+        const rank = (it) => {
+          if (squash(it.name) === squash(koQuery)) return 0;
+          const key = keyOf(it);
+          return koKeys.has(key) && rawKeys.has(key) ? 1 : 2;
+        };
+        picked = merged.sort((a, b) => rank(a) - rank(b)).slice(0, limit);
         queryKo = koQuery;
       }
     }

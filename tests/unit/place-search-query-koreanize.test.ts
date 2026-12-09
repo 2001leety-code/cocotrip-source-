@@ -201,6 +201,44 @@ describe('A. place-search — 외국어 검색어를 한글로 바꿔 한 번 �
     expect(translateMock.mock.calls.length).toBe(4); // 이름·주소·도로명·분류
     for (const call of translateMock.mock.calls as unknown[][]) expect(call[2]).toEqual({ ledger: 'search' });
   });
+
+  // 2026-12-09 미리보기 3차 실측(build 57cfa45c) vs 운영: 호텔 이름을 한글로 찾으면 네이버가 "호텔 안 식당"을 5줄 먼저 준다.
+  // 그 5줄이 앞을 다 채워 원래 검색이 주던 진짜 호텔 줄이 잘려 나갔다(Lahan Select Gyeongju · Shilla Stay Haeundae — 운영은 호텔이 첫 줄).
+  // 외국 손님이 가장 많이 넣는 곳이 호텔이다 → 합친 뒤 자르기 전에 줄을 세운다:
+  //   ① 이름이 한글 검색어와 같은 줄(띄어쓰기 무시) ② 두 검색이 다 준 줄 ③ 나머지. 같은 등급 안에서는 원래 순서(한글 검색 결과가 앞).
+  it('12. 한글 검색 결과가 호텔 안 식당뿐이어도, 이름이 검색어와 같은 호텔 줄이 첫 줄(limit 은 그대로)', async () => {
+    toKoMock.mockResolvedValue('라한셀렉트 경주');
+    const food = [1, 2, 3, 4, 5].map((n) => nv(`라한셀렉트 경주 식당${n}`, `12928${n}0000`, '358500000', '경상북도 경주시'));
+    const hotel = nv('라한 셀렉트 경주', '1292899000', '358510000', '경상북도 경주시 신평동'); // 띄어쓰기만 다름
+    naverReturns({ 'Lahan Select Gyeongju': [hotel], '라한셀렉트 경주': food });
+    const { body } = await search('Lahan Select Gyeongju', 'en', '5');
+    expect(body.items).toHaveLength(5);
+    expect(body.items[0].originalName).toBe('라한 셀렉트 경주');
+    expect(body.items.slice(1).map((i: any) => i.originalName)).toEqual(['라한셀렉트 경주 식당1', '라한셀렉트 경주 식당2', '라한셀렉트 경주 식당3', '라한셀렉트 경주 식당4']);
+  });
+
+  it('13. 이름이 딱 맞는 줄도, 두 검색이 다 준 줄도 없으면 순서 그대로 — 한글 검색 결과가 앞', async () => {
+    toKoMock.mockResolvedValue('명동교자');
+    const a = nv('명동교자 본점', '1269850000', '375620000', '서울특별시 중구');
+    const b = nv('명동교자 분점', '1269860000', '375630000', '서울특별시 중구');
+    naverReturns({ 'Myeongdong Kyoja': [b], 명동교자: [a] });
+    const { body } = await search('Myeongdong Kyoja', 'en', '5');
+    expect(body.items.map((i: any) => i.originalName)).toEqual(['명동교자 본점', '명동교자 분점']);
+  });
+
+  // 같은 3차 실측: "Lotte Hotel Seoul" 은 어느 검색도 호텔 줄을 안 준다. 운영 첫 줄 = 소공동 호텔 안 식당(맞는 건물),
+  // 미리보기 첫 줄 = 시그니엘 서울(송파 — 12km 떨어진 다른 호텔). 두 검색이 다 준 줄(소공동)이 앞에 와야 한다.
+  it('14. 두 검색이 다 준 줄은 한글 검색만 준 줄보다 앞', async () => {
+    toKoMock.mockResolvedValue('롯데호텔 서울');
+    const signiel = nv('시그니엘 서울 STAY', '1271020000', '375130000', '서울특별시 송파구 신천동');
+    const laseine = nv('더그랜드롯데 서울 라세느', '1269810000', '375650000', '서울특별시 중구 소공동');
+    const dorim = nv('더그랜드롯데 서울 도림', '1269811000', '375651000', '서울특별시 중구 소공동');
+    const mugunghwa = nv('더그랜드롯데 서울 무궁화', '1269812000', '375652000', '서울특별시 중구 소공동');
+    naverReturns({ 'Lotte Hotel Seoul': [dorim, mugunghwa], '롯데호텔 서울': [signiel, laseine, dorim] });
+    const { body } = await search('Lotte Hotel Seoul', 'en', '5');
+    expect(body.items.map((i: any) => i.originalName)).toEqual(
+      ['더그랜드롯데 서울 도림', '시그니엘 서울 STAY', '더그랜드롯데 서울 라세느', '더그랜드롯데 서울 무궁화']);
+  });
 });
 
 describe('B. toKoreanPlaceQuery — 답 검사·실패 삼키기', () => {
