@@ -13,12 +13,11 @@ describe('screen readability locks (2026-12-10)', () => {
     const start = css.indexOf('Step 2 text contrast (2026-12-10)');
     expect(start).toBeGreaterThan(-1);
     const block = css.slice(start, start + 2400);
+    // Selector, the must-visit exclusion (PR #1555 keeps its own colours) and the 90% value as one string:
+    // the 90% declaration alone also appears in the phone rule below, so checking it apart would not lock this rule.
     expect(block).toContain(
-      '.ec-planner .wizard-stage.wizard-stage--dest :is(p.text-xs, .wizard-pick-grid p, p.text-\\[11px\\]).text-ec-ink-3',
+      '.ec-planner .wizard-stage.wizard-stage--dest :is(p.text-xs, .wizard-pick-grid p, p.text-\\[11px\\]).text-ec-ink-3:where(:not([data-testid="wizard-link-places"] *)) {\n  color: color-mix(in srgb, var(--ec-text-primary) 90%, transparent);',
     );
-    expect(block).toContain('color: color-mix(in srgb, var(--ec-text-primary) 90%, transparent);');
-    // The must-visit link field (PR #1555) keeps its own colours.
-    expect(block).toContain(':where(:not([data-testid="wizard-link-places"] *))');
     // "(optional)" follows its label instead of staying at 68%.
     expect(block).toContain(
       '.ec-planner .wizard-stage.wizard-stage--dest p.text-sm.font-medium.text-ec-ink-3 > span.text-ec-ink-3 { color: inherit; }',
