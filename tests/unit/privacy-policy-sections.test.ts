@@ -12,6 +12,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PREVIOUS_PRIVACY, PREVIOUS_VERSIONS, PRIVACY_EFFECTIVE_DATE, formatPolicyDate, isRevisionPending } from '../../src/pages/privacyVersions';
 import { PRIVACY_20261130 } from '../../src/pages/privacy20261130';
+import { PRIVACY_20261216 } from '../../src/pages/privacy20261216';
 
 const read = (p: string) => readFileSync(resolve(__dirname, '../..', p), 'utf-8');
 const src = read('src/pages/Privacy.tsx');
@@ -134,14 +135,32 @@ describe('privacy policy articles', () => {
   // decision 2026-12-07; the items are what Brain really sends). Purpose wording: article 5 Google + Anthropic and
   // article 6 Anthropic + Gemini rows = 4 per language (the closing bracket after it keeps the article 12 sentence
   // from being counted); the item wording (sender name and email address) is in the article 6 Anthropic row once.
+  // 2026-12-09 (must-visit links): "finding places in pasted links" sits between that wording and the bracket.
   it.each([
-    ['en', 'sorting inquiries and emails and drafting replies (', 'sender name and email address, subject and content'],
-    ['ko', '문의·메일 분류와 답장 초안 작성(', '보낸 사람 이름·이메일 주소, 제목, 내용'],
-    ['ja', 'お問い合わせ・メールの分類と返信の下書き作成（', '送信者の氏名・メールアドレス、件名、内容'],
-    ['zh', '咨询及邮件的分类与回复草稿的撰写（', '发件人姓名及电子邮箱、标题、内容'],
+    ['en', 'sorting inquiries and emails and drafting replies, finding the places named in links or shop names you paste (', 'sender name and email address, subject and content'],
+    ['ko', '문의·메일 분류와 답장 초안 작성, 손님이 붙여 넣은 링크·가게 이름에서 장소 찾기(', '보낸 사람 이름·이메일 주소, 제목, 내용'],
+    ['ja', 'お問い合わせ・メールの分類と返信の下書き作成、お客様が貼り付けたリンク・店名からの場所の検索（', '送信者の氏名・メールアドレス、件名、内容'],
+    ['zh', '咨询及邮件的分类与回复草稿的撰写、从您粘贴的链接或店名中查找地点（', '发件人姓名及电子邮箱、标题、内容'],
   ])('articles 5 and 6 name inquiry and email sorting and reply drafting in every language (%s)', (_lang, purpose, items) => {
     expect(count(purpose)).toBe(4);
     expect(count(items)).toBe(1);
+  });
+
+  // Must-visit links (2026-12-09, api/link-places.js): the pasted text goes to the AI (Claude first, Gemini when Claude is
+  // unavailable) = purpose in article 5 Google + Anthropic and article 6 Anthropic + Gemini rows (4 per language), the item in
+  // the article 6 Anthropic row once; the outside requests (link previews, Naver search) and "not stored" in the article 5
+  // footer once; the saved places in article 1 once. Never a word that the places are put into the itinerary.
+  it.each([
+    ['en', 'finding the places named in links or shop names you paste', 'the text of links you paste (video titles and captions) and shop names you type', 'Must-visit places: to read a link you paste', 'must-visit places you add (place name, address and map location)', 'the link and text you paste are not stored'],
+    ['ko', '손님이 붙여 넣은 링크·가게 이름에서 장소 찾기', '손님이 붙여 넣은 링크의 글(영상 제목·설명)과 적은 가게 이름', '꼭 갈 곳: 손님이 붙여 넣은 링크를 읽으려고', '꼭 갈 곳으로 넣은 장소(이름·주소·지도 위치)', '붙여 넣은 링크와 글은 저장하지 않습니다'],
+    ['ja', 'お客様が貼り付けたリンク・店名からの場所の検索', 'お客様が貼り付けたリンクの文章（動画のタイトル・説明）と入力した店名', '必ず行く場所：お客様が貼り付けたリンクを読み取るため', '「必ず行く場所」に入れた場所（名前・住所・地図上の位置）', '貼り付けたリンクと文章は保存しません'],
+    ['zh', '从您粘贴的链接或店名中查找地点', '您粘贴的链接的文字（视频标题及说明）及您输入的店名', '必去地点：为读取您粘贴的链接', '加入“必去地点”的地点（名称、地址、地图位置）', '也不保存您粘贴的链接和文字'],
+  ])('must-visit links: articles 1, 5 and 6 name the pasted text, the AI use and the outside requests (%s)', (_lang, purpose, items, footer, saved, notStored) => {
+    expect(count(purpose)).toBe(4);
+    expect(count(items)).toBe(1);
+    expect(count(footer)).toBe(1);
+    expect(count(saved)).toBe(1);
+    expect(count(notStored)).toBe(2);
   });
 
   // Article 4 names the customer upload folders (deleted files restorable 7 days); a new upload folder in storage.rules
@@ -187,8 +206,10 @@ describe('privacy policy articles', () => {
     const sha = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
     expect(sha(PREVIOUS_PRIVACY)).toBe('669b4a436e716a3c');
     expect(sha(PRIVACY_20261130)).toBe('69dfe433c612058f');
-    expect(PREVIOUS_VERSIONS.map((v) => v.nextEffective)).toEqual([PRIVACY_EFFECTIVE_DATE, '2026-11-30']);
-    expect(PREVIOUS_VERSIONS.map((v) => v.text)).toEqual([PRIVACY_20261130, PREVIOUS_PRIVACY]);
+    // From 2026-12-16 until PRIVACY_EFFECTIVE_DATE: Privacy.tsx CONTENT on origin/main 714e79e8, dates written out.
+    expect(sha(PRIVACY_20261216)).toBe('326f2e39cb7b32a8');
+    expect(PREVIOUS_VERSIONS.map((v) => v.nextEffective)).toEqual([PRIVACY_EFFECTIVE_DATE, '2026-12-16', '2026-11-30']);
+    expect(PREVIOUS_VERSIONS.map((v) => v.text)).toEqual([PRIVACY_20261216, PRIVACY_20261130, PREVIOUS_PRIVACY]);
   });
 
   it('the upcoming-change notice runs until the effective date begins in Korea (UTC+9)', () => {

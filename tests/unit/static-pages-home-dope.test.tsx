@@ -90,7 +90,8 @@ describe('static pages on the home-dope vocabulary', () => {
   // current text and once in the 2026-11-30 version kept below it.
   it.each([
     ['terms', Terms, 4, []],
-    ['privacy', Privacy, 12, ['#privacy-previous', '#article-6', '#article-6']],
+    // One '#article-6' per 12-article version (current, 2026-12-16, 2026-11-30): the cookie article links to it.
+    ['privacy', Privacy, 12, ['#privacy-previous', '#article-6', '#article-6', '#article-6']],
     ['travel-terms', TravelTerms, 7, []],
   ] as const)(
     '%s: no hrefs of its own beyond the table of contents (each row anchoring an article) and in-page links',
