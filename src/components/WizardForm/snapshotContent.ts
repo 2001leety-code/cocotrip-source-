@@ -25,6 +25,8 @@ export interface PlannerSnapshotContentShape {
   dietPrefs?: string[];
   dietaryRestrictions?: string[];
   bucketDishes?: string[];
+  /** 꼭 갈 곳 1차 A5 (2026-12-09): 넣은 곳이 있으면 이어 쓰기 창을 띄울 만한 입력. */
+  mustVisitPlaces?: readonly unknown[];
   dateRangeTo?: string | null;
   arrivalTerminal?: string;
   hotelAddress?: string;
@@ -69,6 +71,7 @@ export function hasMeaningfulWizardContent(v: PlannerSnapshotContentShape | null
     v.arrivalTime ||
     v.departureTime ||
     v.bucketDishes?.length ||
+    v.mustVisitPlaces?.length ||
     (!!v.paxInput && v.paxInput !== PAX_INPUT_DEFAULT)
   );
 }
@@ -100,6 +103,7 @@ export function countMeaningfulWizardSignals(v: PlannerSnapshotContentShape | nu
   if (v.arrivalTime) n++;
   if (v.departureTime) n++;
   if (v.bucketDishes?.length) n++;
+  if (v.mustVisitPlaces?.length) n++;
   if (!!v.paxInput && v.paxInput !== PAX_INPUT_DEFAULT) n++;
   return n;
 }

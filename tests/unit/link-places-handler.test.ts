@@ -264,5 +264,8 @@ describe('발효일 스위치 (운영에서만, 한국 시각 0시)', () => {
     expect(LINK_PLACES_OPEN_DATE).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
-  it.todo('서버 LINK_PLACES_OPEN_DATE = 화면 src/pages/privacyVersions.ts 의 LINK_PLACES_OPEN_DATE — A5 뒤에 켠다');
+  it('서버 LINK_PLACES_OPEN_DATE = 화면 src/pages/privacyVersions.ts 의 LINK_PLACES_OPEN_DATE', async () => {
+    const screenSide = await import('../../src/pages/privacyVersions');
+    expect(screenSide.LINK_PLACES_OPEN_DATE).toBe(LINK_PLACES_OPEN_DATE);
+  });
 });

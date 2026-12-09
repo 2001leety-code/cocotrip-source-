@@ -84,6 +84,7 @@ import type { TourPace } from './WizardStep2Details';
 
 import type { WizardDict } from './types';
 import { revealStepTop } from '@/lib/motion';
+import { sanitizeMustVisitPlaces, type MustVisitPlace } from '@/pages/PlannerPage/lib/mustVisitPlaces';
 
 // 2026-05-09 (B9-35): autosave snapshot 의 values shape. wizard 가 30+ state 를
 // 갖고 있어 모두 typed 로 묶기엔 무거움 — 단순 Record 로 유연하게 + key 단위 복원.
@@ -142,6 +143,8 @@ interface PlannerSnapshotValues {
   departureCityKey?: string;
   /** 2026-08-24 (planner-intent-v1 §4): 도시별 호텔 주소. 옛 snapshot 엔 없음(optional). */
   hotelByCity?: Record<string, string>;
+  /** 꼭 갈 곳 1차 A5 (2026-12-09). 옛 snapshot 엔 없음 — 복원은 늘 sanitizeMustVisitPlaces 를 거친다. */
+  mustVisitPlaces?: MustVisitPlace[];
 }
 
 // 2026-05-09 (B9-37): RevisionCard → PlannerPage → WizardForm 으로 흘러오는
@@ -181,6 +184,8 @@ export interface WizardInitialValues {
   priceRange?: string;
   spiceLevel?: string;
   bucketDishes?: string[];
+  /** 꼭 갈 곳 1차 A5 — 모양을 믿지 않는다(복원 때 sanitizeMustVisitPlaces). */
+  mustVisitPlaces?: unknown;
 }
 
 /**
@@ -317,6 +322,8 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
   // P10: spice tolerance + Korean dish bucket list (separate from style chips).
   const [spiceLevel, setSpiceLevel] = useState<string>('medium');
   const [bucketDishes, setBucketDishes] = useState<string[]>([]);
+  // 꼭 갈 곳 1차 A5 (2026-12-09): 도시 화면의 "가고 싶은 곳" 칸이 채운다. 이번 일정표에는 넣지 않는다.
+  const [mustVisitPlaces, setMustVisitPlaces] = useState<MustVisitPlace[]>([]);
 
   // Step 2: travel details — default start = tomorrow (Option A: 기본값 내일).
   // 2026-08-24 (planner-trust-course): KST tomorrow, not the browser's local
@@ -481,6 +488,8 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
     if (iv.priceRange) setPriceRange(iv.priceRange);
     if (iv.spiceLevel) setSpiceLevel(iv.spiceLevel);
     if (iv.bucketDishes && iv.bucketDishes.length) setBucketDishes(iv.bucketDishes);
+    const ivMustVisit = sanitizeMustVisitPlaces(iv.mustVisitPlaces);
+    if (ivMustVisit.length) setMustVisitPlaces(ivMustVisit);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -618,6 +627,7 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
     setPriceRange(v.priceRange ?? 'Any');
     setSpiceLevel(v.spiceLevel ?? 'medium');
     setBucketDishes(Array.isArray(v.bucketDishes) ? v.bucketDishes : []);
+    setMustVisitPlaces(sanitizeMustVisitPlaces(v.mustVisitPlaces));
     // dateRange 복원: yyyy-MM-dd 문자열 → local calendar Date. 잘못된 값이면 undefined.
     // 2026-08-24 (planner-trust-course): parseDateOnly, not `new Date(string)` —
     // same UTC-midnight-vs-local-midnight bug as the revision prefill above.
@@ -801,6 +811,7 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
     // 2026-08-24 (planner-intent-v1 §4): additive — restores across resume,
     // same as every other field in this object.
     arrivalCityKey, departureCityKey, hotelByCity,
+    mustVisitPlaces,
     // PR-D 주의: dirtyExit 는 일부러 여기 넣지 않는다. 이 라이프사이클 마커는
     // markWizardDirtyExit 가 저장된 snapshot 에 직접(out-of-band) 기록한다. 여기에
     // 넣으면(예: false 고정) autosave 가 디바운스마다 마커를 덮어써 사고 이탈 신호가
@@ -1065,6 +1076,7 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
         priceRange: priceRange !== 'Any' ? priceRange : undefined,
         spiceLevel: spiceLevel !== 'medium' ? spiceLevel : undefined,
         bucketDishes: bucketDishes.length > 0 ? bucketDishes : undefined,
+        mustVisitPlaces: mustVisitPlaces.length > 0 ? mustVisitPlaces : undefined,
         tourPace: tourPace !== 'full' ? tourPace : undefined,
         // UIUX P3: 동행 유형 — 미선택('')이면 필드 자체 미전송 = 기존 동작 그대로.
         companions: companions || undefined,
@@ -1316,6 +1328,7 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
                   onPrev={() => goToStep(0)} onNext={() => goToStep(2)}
                   dateRange={dateRange} setDateRange={setDateRange}
                   pricingNote={pricingNote} onPricingNoteHosted={onPricingNoteHosted}
+                  linkPlaces={{ language, diets: [...dietPrefs, ...dietaryRestrictions], value: mustVisitPlaces, onChange: setMustVisitPlaces }}
                 />
               )}
               {step === 2 && (
@@ -1383,6 +1396,7 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
                   allCities={allCities} cityKeys={cityKeys}
                   arrivalCityKey={arrivalCityKey} departureCityKey={departureCityKey}
                   selectedActivities={selectedActivities} freeText={freeText}
+                  mustVisitPlaces={mustVisitPlaces}
                   dietPrefs={dietPrefs}
                   dietaryRestrictions={dietaryRestrictions}
                   dietaryRestrictionsTouched={dietaryRestrictionsTouched}
