@@ -2,7 +2,8 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render } from '@testing-library/react';
-import { ICN_HIDDEN_AIRPORT_KEYS, Step3Destination } from '../../src/components/charter/Step3Destination';
+import { Step3Destination } from '../../src/components/charter/Step3Destination';
+import { ICN_HIDDEN_AIRPORT_KEYS } from '../../src/components/charter/destinationOrigins';
 import type { WizardState } from '../../src/components/charter/types';
 import {
   AIRPORT_TRANSFER_PRICES,

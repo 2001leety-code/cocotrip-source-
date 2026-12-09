@@ -9,13 +9,11 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
-import {
-  DAY_TOUR_ORIGINS,
-  Step3Destination,
-  dayTourVisibleForOrigin,
-} from '../../src/components/charter/Step3Destination';
+import { Step3Destination } from '../../src/components/charter/Step3Destination';
+import { DAY_TOUR_ORIGINS, dayTourVisibleForOrigin } from '../../src/components/charter/destinationOrigins';
 import type { WizardState } from '../../src/components/charter/types';
 import { DAILY_TOUR_PRICES } from '../../src/data/charterPricing';
+import { buildCharterCTAUrl } from '../../src/pages/PlanDetailPage/lib/charterCtaPrefill';
 
 const ALL_TOURS = Object.keys(DAILY_TOUR_PRICES);
 const SEOUL_ONLY = ['seoul-city', 'seoul-suburb', 'dmz', 'gangwon', 'ski-resort'];
@@ -107,6 +105,25 @@ describe('Step3 당일 투어 카드', () => {
     const seoul = renderTours({ origin: 'SEL_METRO' });
     for (const s of seoul.subs) expect(s).not.toContain('Departs from');
     seoul.unmount();
+  });
+});
+
+describe('일정 상세 → 차량 예약 연결(buildCharterCTAUrl)', () => {
+  // 2026-12-09 독립 검토 "꼭 2": 연결이 "서울 출발 + busan-day" 주소를 만들어 3단계에서 막다른 길이 됐다.
+  it('잠금: 연결이 만드는 출발지에서 그 투어가 3단계에 보인다 (가격표의 모든 당일 투어, 스위치 ON·OFF)', () => {
+    const read = (url: string) => new URLSearchParams(url.slice(url.indexOf('?') + 1));
+    for (const tour of ALL_TOURS) {
+      const off = read(buildCharterCTAUrl({ day: { day: 1 }, detectedTourType: tour, featureEnabled: false }).url);
+      expect(dayTourVisibleForOrigin(tour, off.get('origin') || undefined), `OFF ${tour}`).toBe(true);
+      const on = read(buildCharterCTAUrl({ day: { day: 1, city: 'unmapped-city' }, detectedTourType: tour, featureEnabled: true }).url);
+      expect(dayTourVisibleForOrigin(tour, on.get('origin') || undefined), `ON ${tour}`).toBe(true);
+    }
+    for (const city of ['seoul', 'suwon', 'dmz', 'gangneung', 'pyeongchang', 'gyeongju', 'jeonju', 'busan', 'yeosu', 'daegu']) {
+      const on = read(buildCharterCTAUrl({ day: { day: 1, city }, featureEnabled: true }).url);
+      const key = on.get('destinationKey') || '';
+      expect(key, city).not.toBe('');
+      expect(dayTourVisibleForOrigin(key, on.get('origin') || undefined), `${city} → ${key}`).toBe(true);
+    }
   });
 });
 

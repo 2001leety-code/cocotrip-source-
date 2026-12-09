@@ -64,6 +64,16 @@ const REGION_TO_DESTINATION_KEY: Record<string, string> = {
 /** Hardcoded fallback origin (Seoul metro) */
 const FALLBACK_ORIGIN = 'SEL_METRO';
 
+/**
+ * Origin that matches the bundle tour. The wizard shows `busan-day` only for Busan origins
+ * (components/charter/destinationOrigins.ts DAY_TOUR_ORIGINS), so a Seoul-origin link to it dead-ends
+ * at step 3. One condition instead of a cross-feature import; update both when a Busan bundle is added.
+ * tests/unit/charter-destination-options.component.test.tsx locks the two together.
+ */
+function originForDestination(destinationKey: string | null | undefined): string {
+  return destinationKey === 'busan-day' ? 'BUS_METRO' : FALLBACK_ORIGIN;
+}
+
 // -- Region extraction --
 /**
  * Extracts region key from PlanDay or plan.input.area.
@@ -130,7 +140,7 @@ export interface CharterCTAUrlResult {
 /**
  * Pure function returning the charter CTA href.
  *
- * Flag OFF -> current hardcoded URL byte-identical (origin=SEL_METRO, service=day_tour)
+ * Flag OFF -> hardcoded URL (origin=SEL_METRO, service=day_tour); busan-day starts from BUS_METRO
  * Flag ON  -> day.city/plan.input.area -> destinationKey mapping
  *             -> falls back to detectedTourType on mapping miss
  *             -> falls back to no destinationKey (prevents wrong-region quote)
@@ -145,7 +155,7 @@ export function buildCharterCTAUrl(opts: CharterCTAUrlOptions): CharterCTAUrlRes
     const qs = new URLSearchParams({
       from: 'planDetail',
       day: String(day.day || 1),
-      origin: FALLBACK_ORIGIN,
+      origin: originForDestination(detectedTourType),
       service: 'day_tour',
     });
     if (detectedTourType) qs.set('destinationKey', detectedTourType);
@@ -164,7 +174,7 @@ export function buildCharterCTAUrl(opts: CharterCTAUrlOptions): CharterCTAUrlRes
   const qs = new URLSearchParams({
     from: 'planDetail',
     day: String(day.day || 1),
-    origin: FALLBACK_ORIGIN,
+    origin: originForDestination(destinationKey),
     service: 'day_tour',
   });
   if (destinationKey) qs.set('destinationKey', destinationKey);
