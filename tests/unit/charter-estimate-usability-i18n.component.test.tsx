@@ -240,7 +240,7 @@ describe('/charter Step4 인원·차종 — 4언어 + 44px 타깃', () => {
     );
     const text = container.textContent || '';
     expect(text).not.toContain('Premium Business');
-    for (const en of ['1-7 pax', '1-6 pax', '10-15 pax', '16+ pax']) {
+    for (const en of ['1-7 pax', '1-6 pax', '8-15 pax', '16+ pax']) {
       expect(text).not.toContain(en);
     }
     expect(text).toMatch(/[぀-ヿ㐀-鿿]/);

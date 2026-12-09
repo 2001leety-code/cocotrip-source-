@@ -2335,7 +2335,7 @@
     "maxUnit": "人",
     "groupLabel": "团体",
     "maxCapacityNote": "{v} 最多{n}人",
-    "legalGuideWarn": "韩国法律规定10座以上车辆必须配备持证导游。每日 ₩300,000 自动添加。",
+    "legalGuideWarn": "巴士包车配有导游，费用已含在报价中。如已有导游，也可只预订车辆。",
     "airportDetails": "✈ 机场详情（必填）",
     "terminal": "航站楼",
     "flightNo": "航班号",

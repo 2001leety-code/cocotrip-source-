@@ -7,6 +7,7 @@ import { VEHICLE_TYPES } from '@/data/charterPricing';
 import { VEHICLE_GALLERY } from '@/data/vehicleImages';
 import type { WizardState, VehicleType } from './types';
 import { getWizardI18n } from './wizard-i18n';
+import { BUS_INQUIRY_NOTE, recommendVehicle, vehiclePassengerCap } from './vehicleInfo';
 
 // 차종 실차 사진 갤러리 — hero 1장 + 썸네일 클릭 전환. (차종 바뀌면 key 로 리셋)
 // 썸네일은 이미지뿐이라 접근 이름이 없었다 → 차종명(4언어) + "n/총" 으로 이름, 현재 사진은 aria-pressed.
@@ -34,19 +35,6 @@ function VehicleGallery({ images, name }: { images: string[]; name: string }) {
   );
 }
 
-function recommendVehicle(pax: number): VehicleType {
-  if (pax <= 7)  return 'staria_9';
-  if (pax <= 15) return 'sprinter';
-  return 'bus';
-}
-
-function vehiclePassengerCap(v: VehicleType): number {
-  if (v === 'staria') return 6;
-  if (v === 'staria_9') return 7;
-  if (v === 'sprinter') return 15;
-  return 45;
-}
-
 type Lang = 'ko' | 'en' | 'ja' | 'zh';
 
 // 인원 단위 — "2 명 / 2 pax / 2名 / 2人".
@@ -54,7 +42,7 @@ const PAX_UNIT: Record<Lang, string> = { ko: '명', en: 'pax', ja: '名', zh: '�
 
 // 차종별 고객 탑승 가능 인원 표기. 운전자 포함 좌석 수와 고객 인원을 분리한다.
 function vehiclePaxRangeLabel(v: VehicleType, lang: Lang): string {
-  const range = v === 'staria_9' ? '1~7' : v === 'staria' ? '1~6' : v === 'sprinter' ? '10~15' : '16+';
+  const range = v === 'staria_9' ? '1~7' : v === 'staria' ? '1~6' : v === 'sprinter' ? '8~15' : '16+';
   if (lang === 'en') {
     return v === 'bus' ? '16+ pax' : `${range.replace('~', '-')} pax`;
   }
@@ -66,6 +54,14 @@ function vehiclePaxRangeLabel(v: VehicleType, lang: Lang): string {
 // ± 버튼 접근 이름 — 아이콘뿐이라 이름이 없었다. "어른 줄이기" 처럼 패널 라벨 뒤에 붙인다.
 const COUNTER_DECREASE: Record<Lang, string> = { ko: '줄이기', en: 'decrease', ja: '減らす', zh: '减少' };
 const COUNTER_INCREASE: Record<Lang, string> = { ko: '늘리기', en: 'increase', ja: '増やす', zh: '增加' };
+
+// 9인승 스타리아 손님 상한(7)에서 + 가 멈출 때 — 차를 자동으로 바꾸지는 않는다(값이 달라 손님이 직접 고른다).
+const SPRINTER_FROM_HINT: Record<Lang, (from: number) => string> = {
+  ko: (n) => `${n}명부터는 스프린터(${n}~15명)를 골라 주세요.`,
+  en: (n) => `For ${n} or more passengers, please choose the Sprinter (${n}-15 pax).`,
+  ja: (n) => `${n}名以上の場合はスプリンター（${n}〜15名）をお選びください。`,
+  zh: (n) => `${n}人及以上请选择斯宾特（${n}-15人）。`,
+};
 
 const STARIA_TIER: Record<Lang, string> = {
   ko: '프리미엄 비즈니스', en: 'Premium Business', ja: 'プレミアムビジネス', zh: '尊享商务',
@@ -153,6 +149,12 @@ export function Step4PaxVehicle({ state, patch, language = 'en' }: Props) {
         )}
       </div>
 
+      {vehicle === 'staria_9' && pax >= paxCap && (
+        <p data-testid="charter-sprinter-from-hint" className="charter-funnel-note text-xs text-amber-300">
+          ⚠ {SPRINTER_FROM_HINT[lang](paxCap + 1)}
+        </p>
+      )}
+
       <div>
         <p id={vehicleLabelId} className="charter-funnel-field-label mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-white/55 sm:mb-3 sm:text-xs">
           {i18n.vehicleLabel}
@@ -204,7 +206,10 @@ export function Step4PaxVehicle({ state, patch, language = 'en' }: Props) {
       {vehicle === 'bus' && (
         <div className="flex items-start gap-3 bg-amber-500/10 border border-amber-500/25 rounded-xl px-4 py-4">
           <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-          <p className="charter-funnel-body text-sm text-amber-200/85 leading-relaxed">{i18n.legalGuideWarn}</p>
+          <div className="space-y-2">
+            <p className="charter-funnel-body text-sm text-amber-200/85 leading-relaxed">{i18n.legalGuideWarn}</p>
+            <p data-testid="charter-bus-inquiry-note" className="charter-funnel-body text-sm text-amber-200/85 leading-relaxed">{BUS_INQUIRY_NOTE[lang]}</p>
+          </div>
         </div>
       )}
     </div>

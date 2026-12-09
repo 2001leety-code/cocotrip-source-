@@ -101,7 +101,8 @@ describe('문구가 상수에서 파생된다', () => {
 
   it('CharterWizard 헤더 칩은 고른 상품의 실제 마감을 보여 준다', () => {
     const code = read('src/components/charter/CharterWizard.tsx');
-    expect(code).toMatch(/const cutoffHours = cutoffProductType \? getCutoffHours\(cutoffProductType\) : CHARTER_VEHICLE_CUTOFF_HOURS;/);
+    // 5단계부터는 상품이 안 정해져도(버스) 본문과 같은 getCutoffHours 를 쓴다(표시만).
+    expect(code).toMatch(/const cutoffHours = \(cutoffProductType \|\| currentStep >= 5\) \? getCutoffHours\(cutoffProductType\) : CHARTER_VEHICLE_CUTOFF_HOURS;/);
     expect(code).toMatch(/\$\{cutoffHours\}시간 전 마감/);
     expect(code).toMatch(/\$\{cutoffHours\}h cutoff/);
   });
