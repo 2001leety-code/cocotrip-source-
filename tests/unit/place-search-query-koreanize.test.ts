@@ -7,20 +7,30 @@
  *   A. handler — 언제 바꾸나(lang en/ja/zh + 한글 없음 + 영문 4자↑ 또는 한자·가나 2자↑) · 합치는 순서(한글 검색 먼저)
  *      · 같은 곳 1번 · 번역 전에 limit 으로 자르기 · 실패는 조용히 예전 결과 · lang=ko 는 그대로.
  *   B. toKoreanPlaceQuery — 답 검사(한 줄·한글 2자↑·40자↓·NONE 아님) · throw 없음 · 3초 · 메모리 캐시만(Firestore 안 씀).
+ *   C. translatePlaceNames — 검색 1번의 결과 번역 = LLM 1번(번호 키 JSON) · 틀린 답(잘림·키 수 틀림·여러 줄·한글 남음)은 캐시에 안 감.
+ *   D. handler — 결과 번역은 translatePlaceNames 1번(글 = 줄 × 4칸, 검색 전용 장부) · 응답 칸 그대로.
  * 실제 네이버·LLM 은 부르지 않는다(axios·llm 모킹).
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+type PlaceRow = { text: string; source: string; original: string };
+type TranslateManyFn = (texts: string[], lang: string, opts?: { ledger?: string }) => Promise<PlaceRow[]>;
 
 const axiosGetMock = vi.hoisted(() => vi.fn());
 const toKoMock = vi.hoisted(() => vi.fn());
+// 옛 한 글짜리 번역 — 처리기가 더는 이것을 부르지 않는지 보려고 모의에 남긴다.
 const translateMock = vi.hoisted(() => vi.fn(async (text: string) => ({ text, source: 'original' })));
+// 묶음 번역 — 처음 구현은 받은 글 그대로(mockReset 하면 이것으로 돌아온다).
+const translateManyMock = vi.hoisted(() => vi.fn<TranslateManyFn>(
+  async (texts) => texts.map((t) => ({ text: t, source: 'original', original: t }))));
 const generateContentMock = vi.hoisted(() => vi.fn());
 const createLlmMock = vi.hoisted(() => vi.fn<(cfg?: unknown, ctx?: Record<string, unknown>) => unknown>(
   () => ({ modelId: 'mock-model', generateContent: generateContentMock })));
-const setCachedTranslationMock = vi.hoisted(() => vi.fn(async () => {}));
-const getCachedTranslationMock = vi.hoisted(() => vi.fn(
-  async (): Promise<{ translatedText: string; source: string } | null> => null));
+const setCachedTranslationMock = vi.hoisted(() => vi.fn<
+  (text: string, lang: string, translated: string, source: string, meta?: unknown) => Promise<void>>(async () => {}));
+const getCachedTranslationMock = vi.hoisted(() => vi.fn<
+  (text: string, lang: string) => Promise<{ translatedText: string; source: string } | null>>(async () => null));
 const rateLimitMock = vi.hoisted(() => vi.fn(async (): Promise<Record<string, unknown>> => ({ ok: true })));
 
 vi.mock('axios', () => ({ default: { get: axiosGetMock } }));
@@ -29,9 +39,10 @@ vi.mock('../../api/_shared/ip-rate-limit.js', () => ({
   checkIpRateLimit: rateLimitMock,
   getClientIp: () => '1.2.3.4',
 }));
-// A 부분(handler)은 번역기를 통째로 모킹한다. B 부분은 vi.importActual 로 진짜 번역기를 쓰되 LLM 만 모킹.
+// A·D 부분(handler)은 번역기를 통째로 모킹한다. B·C 부분은 vi.importActual 로 진짜 번역기를 쓰되 LLM·캐시만 모킹.
 vi.mock('../../api/_shared/translator.js', () => ({
   translatePlaceName: translateMock,
+  translatePlaceNames: translateManyMock,
   toKoreanPlaceQuery: toKoMock,
 }));
 vi.mock('../../api/_shared/llm/index.js', () => ({
@@ -76,18 +87,22 @@ async function search(query: string, lang: string, limit = '10') {
   return { status: res.statusCode, body: JSON.parse(res.body) };
 }
 
+// handler 시험(A·D) 앞마다: 네이버 키·모의 초기화.
+function resetHandlerMocks() {
+  vi.unstubAllEnvs();
+  vi.stubEnv('NAVER_CLIENT_ID', 'live-id');
+  vi.stubEnv('NAVER_CLIENT_SECRET', 'live-secret');
+  for (const k of ['NAVER_LOCAL_SEARCH_CLIENT_ID', 'NAVER_LOCAL_SEARCH_SECRET', 'NAVER_DEVELOPERS_CLIENT_ID',
+    'NAVER_DEVELOPERS_SECRET', 'NCP_CLIENT_ID', 'NCP_CLIENT_SECRET']) vi.stubEnv(k, '');
+  axiosGetMock.mockReset();
+  toKoMock.mockReset();
+  translateMock.mockClear();
+  translateManyMock.mockReset(); // 처음 구현(받은 글 그대로)으로 되돌림
+  vi.resetModules(); // 모듈 안 lastGoodSource 초기화
+}
+
 describe('A. place-search — 외국어 검색어를 한글로 바꿔 한 번 더 찾기', () => {
-  beforeEach(() => {
-    vi.unstubAllEnvs();
-    vi.stubEnv('NAVER_CLIENT_ID', 'live-id');
-    vi.stubEnv('NAVER_CLIENT_SECRET', 'live-secret');
-    for (const k of ['NAVER_LOCAL_SEARCH_CLIENT_ID', 'NAVER_LOCAL_SEARCH_SECRET', 'NAVER_DEVELOPERS_CLIENT_ID',
-      'NAVER_DEVELOPERS_SECRET', 'NCP_CLIENT_ID', 'NCP_CLIENT_SECRET']) vi.stubEnv(k, '');
-    axiosGetMock.mockReset();
-    toKoMock.mockReset();
-    translateMock.mockClear();
-    vi.resetModules(); // 모듈 안 lastGoodSource 초기화
-  });
+  beforeEach(resetHandlerMocks);
 
   it('1. Wolsongjeong(en) → 월송정으로 한 번 더 찾고 울진 월송정이 첫 줄, queryKo = 월송정', async () => {
     toKoMock.mockResolvedValue('월송정');
@@ -156,7 +171,7 @@ describe('A. place-search — 외국어 검색어를 한글로 바꿔 한 번 �
     expect(body.items.map((i: any) => i.originalName)).toEqual(['월송정', '월송정 주차장', '월송 한정식']);
   });
 
-  it('8. 10건 + 10건, limit=10 → 10건(한글 검색 쪽 먼저), 번역은 자른 뒤라 40번 이하', async () => {
+  it('8. 10건 + 10건, limit=10 → 10건(한글 검색 쪽 먼저), 번역은 자른 뒤 1번(글 40개 = 10줄 × 4칸)', async () => {
     const many = (prefix: string, base: number) => Array.from({ length: 10 }, (_, i) =>
       nv(`${prefix}${i}`, String(1270000000 + base + i * 1000), String(375000000 + base + i * 1000)));
     toKoMock.mockResolvedValue('월송정');
@@ -164,7 +179,8 @@ describe('A. place-search — 외국어 검색어를 한글로 바꿔 한 번 �
     const { body } = await search('Wolsongjeong', 'en', '10');
     expect(body.items).toHaveLength(10);
     expect(body.items.every((i: any) => i.originalName.startsWith('한글'))).toBe(true);
-    expect(translateMock.mock.calls.length).toBeLessThanOrEqual(40);
+    expect(translateManyMock).toHaveBeenCalledTimes(1);
+    expect(translateManyMock.mock.calls[0][0]).toHaveLength(40);
   });
 
   it('9. Wol(영문 3자) → 바꾸지 않음', async () => {
@@ -196,12 +212,16 @@ describe('A. place-search — 외국어 검색어를 한글로 바꿔 한 번 �
 
   // 2026-12-09 미리보기 실측: 외국어 검색 1번 = LLM 최대 21번(줄 5 × 칸 4 + 검색어 1). 무료 미리보기·채팅·일정 번역과
   // 같은 장부에 두면 검색 몇 번이 그날 그 기능들을 멈춘다 → 검색이 부르는 번역은 검색 전용 장부로 센다.
-  it('11. 검색 결과 번역은 전부 검색 전용 장부(ledger: search)로 부른다', async () => {
+  // 묶음 번역 뒤: 결과 번역은 translatePlaceNames 1번(줄 × 4칸을 한 배열로) — 장부 이름은 셋째 인자로 넘긴다.
+  it('11. 검색 결과 번역은 translatePlaceNames 1번, 검색 전용 장부(ledger: search)로 부른다', async () => {
     toKoMock.mockResolvedValue(null);
     naverReturns({ Wolsongjeong: [GOSEONG] });
     await search('Wolsongjeong', 'en');
-    expect(translateMock.mock.calls.length).toBe(4); // 이름·주소·도로명·분류
-    for (const call of translateMock.mock.calls as unknown[][]) expect(call[2]).toEqual({ ledger: 'search' });
+    expect(translateManyMock).toHaveBeenCalledTimes(1);
+    const [texts, lang, opts] = translateManyMock.mock.calls[0];
+    expect(texts).toHaveLength(4); // 이름·주소·도로명·분류
+    expect(lang).toBe('en');
+    expect(opts).toEqual({ ledger: 'search' });
   });
 
   // 2026-12-09 미리보기 3차 실측(build 57cfa45c) vs 운영: 호텔 이름을 한글로 찾으면 네이버가 "호텔 안 식당"을 5줄 먼저 준다.
@@ -335,10 +355,10 @@ describe('B. toKoreanPlaceQuery — 답 검사·실패 삼키기', () => {
     answer('월송정');
     await toKoreanPlaceQuery('Wolsongjeong');
     expect(createLlmMock.mock.calls.at(-1)?.[1]).toMatchObject({ role: 'translate', ledger: 'search' });
-    answer('Bwek Diner');
-    await actual.translatePlaceName('뷁뷁 쀍쀍', 'en', { ledger: 'search' });
+    answer('{"1":"Bwek Diner"}');
+    await actual.translatePlaceNames(['뷁뷁 쀍쀍'], 'en', { ledger: 'search' });
     expect(createLlmMock.mock.calls.at(-1)?.[1]).toMatchObject({ role: 'translate', ledger: 'search' });
-    await actual.translatePlaceName('쀍쀍 뷁뷁', 'en');
+    await actual.translatePlaceNames(['쀍쀍 뷁뷁'], 'en');
     expect(createLlmMock.mock.calls.at(-1)?.[1]?.ledger).toBeUndefined();
   });
 
@@ -373,39 +393,298 @@ describe('B. toKoreanPlaceQuery — 답 검사·실패 삼키기', () => {
 // 2026-12-09 미리보기 4차 실측(build dea27c0a, /charter 에 "Lahan Select Gyeongju"): 검색 결과 번역 20칸 중 3칸에 모델 혼잣말이
 // 붙어 손님 주소창에 그대로 떴다(LEAK = 그때 응답 그대로). 이름·주소·분류 번역은 한 줄이다 → 줄이 둘 이상이면 실패로 본다.
 // 운영은 같은 검색에 1줄만 나와 안 보였고, 한글 검색을 더하면서 번역할 줄이 늘어 드러났다.
-describe('C. translatePlaceName — 답은 한 줄(모델 혼잣말이 손님 화면에 안 나가게)', () => {
-  let translatePlaceName: (t: string, lang: string) => Promise<{ text: string; source: string }>;
-  const answer = (text: string) => generateContentMock.mockResolvedValue({ response: { text: () => text } });
+//
+// 2026-12-09 묶음 번역(계획 01-plan.md 0-2): 줄마다 4번 부르던 번역(검색 1번 = LLM 최대 26번, 출력 상한 128 을 속생각이 다 써서
+// 빈 답·잘린 답 — 잘린 한 줄 답은 손님끼리 같이 쓰는 캐시에까지 들어갔다)을 검색 1번 = LLM 1번으로 묶는다. 답 = 번호 키 JSON 객체 하나.
+//   묶음 전체 실패(오류·8초·빈 답·MAX_TOKENS·JSON 아님·키가 정확히 "1"…"N" 아님) → 보낸 글 전부 원문(fallback), 캐시 0, 경고 1줄.
+//   항목별 실패(문자열 아님·빈 값·여러 줄·한글 남음) → 그 항목만 원문, 캐시 안 씀. 나머지 항목은 쓴다.
+describe('C. translatePlaceNames — 검색 1번 = LLM 1번(번호 키 JSON), 틀린 답은 캐시에 안 간다', () => {
+  let translatePlaceNames: TranslateManyFn;
+  let warnSpy: { mock: { calls: unknown[][] }; mockRestore: () => void };
+  let errorSpy: { mock: { calls: unknown[][] }; mockRestore: () => void };
   const KO = '라한셀렉트 경주 더플레이트';
   const LEAK = 'Ralla Select Gyeongju The Plate\n\nWait, I need to correct that. The output should be:\n\nRaon Select Gyeongju The Plate';
+  // 시험 글 → 번역. 지시문 예시(롯데호텔·명동·을지로…)와 안 겹치고, 서로 다른 글의 일부도 아니다(지시문 속 횟수를 셀 수 있게).
+  // 매핑 표(place-name-map.json)로 다 풀리는 글도 없다('경주'만 표에 있어 한글이 남는다 → LLM 으로 간다).
+  const EN: Record<string, string> = {
+    '청간정': 'Cheonggangjeong Pavilion',
+    '죽서루': 'Jukseoru Pavilion',
+    '의상대': 'Uisangdae Pavilion',
+    '라한셀렉트 경주': 'Lahan Select Gyeongju',
+    '강원특별자치도 고성군 토성면 청간리 89-2': '89-2 Cheonggan-ri, Toseong-myeon, Goseong-gun, Gangwon-do',
+    '강원특별자치도 삼척시 성내동 9-3': '9-3 Seongnae-dong, Samcheok-si, Gangwon-do',
+    '강원특별자치도 고성군 토성면 동해대로 5110': '5110 Donghae-daero, Toseong-myeon, Goseong-gun, Gangwon-do',
+    '강원특별자치도 고성군 토성면 아야진길 7': '7 Ayajin-gil, Toseong-myeon, Goseong-gun, Gangwon-do',
+    '강원특별자치도 삼척시 엑스포로 54': '54 Expo-ro, Samcheok-si, Gangwon-do',
+    '여행,명소>정자': 'Travel,Attraction>Pavilion',
+    '경상북도 경주시 신평동 370': '370 Sinpyeong-dong, Gyeongju-si, Gyeongsangbuk-do',
+    '경상북도 경주시 보문로 338': '338 Bomun-ro, Gyeongju-si, Gyeongsangbuk-do',
+    '숙박>호텔': 'Accommodation>Hotel',
+    [KO]: 'Lahan Select Gyeongju The Plate',
+  };
+  const X = '강원특별자치도 고성군 토성면 청간리 89-2';
+  const Y = '강원특별자치도 삼척시 성내동 9-3';
+  const CAT = '여행,명소>정자';
+  // 2줄 × 4칸(이름·주소·도로명·분류), 8개 다 다름.
+  const TWO_ROWS = ['청간정', X, '강원특별자치도 고성군 토성면 동해대로 5110', CAT,
+    '라한셀렉트 경주', '경상북도 경주시 신평동 370', '경상북도 경주시 보문로 338', '숙박>호텔'];
+  // 3줄 × 4칸 = 12개 — 분류 3번·주소 2번 겹침 → 서로 다른 글 9개.
+  const THREE_ROWS = ['청간정', X, '강원특별자치도 고성군 토성면 동해대로 5110', CAT,
+    '죽서루', X, '강원특별자치도 고성군 토성면 아야진길 7', CAT,
+    '의상대', Y, '강원특별자치도 삼척시 엑스포로 54', CAT];
+  const THREE = ['청간정', '죽서루', '의상대'];
+
+  // 정해진 답 글자(끝난 까닭 포함).
+  const reply = (text: string, finishReason = 'STOP') =>
+    generateContentMock.mockResolvedValue({ response: { text: () => text, candidates: [{ finishReason }] } });
+  // 지시문의 번호 줄("1. 원문")을 읽어 dict 에 있는 원문만 그 번호 키로 답한다 — 번호를 어떤 순서로 매기는지 시험이 가정하지 않는다.
+  const replyByText = (dict: Record<string, unknown>, finishReason = 'STOP', wrap = (json: string) => json) =>
+    generateContentMock.mockImplementation(async (prompt: unknown) => {
+      const out: Record<string, unknown> = {};
+      for (const line of String(prompt).split(/\r?\n/)) {
+        const m = line.match(/^\s*\[?(\d+)\]?[.):]?\s+(.*\S)\s*$/);
+        const src = m ? m[2].replace(/^["']|["']$/g, '') : '';
+        if (m && src in dict) out[m[1]] = dict[src];
+      }
+      return { response: { text: () => wrap(JSON.stringify(out)), candidates: [{ finishReason }] } };
+    });
+  const prompts = () => generateContentMock.mock.calls.map((c: unknown[]) => String(c[0]));
+  const written = () => setCachedTranslationMock.mock.calls.map((c) => c[0]);
+  const logged = () => warnSpy.mock.calls.length + errorSpy.mock.calls.length;
+  const pairs = (rows: PlaceRow[]) => rows.map((r) => [r.text, r.source]);
+  const allFallback = (texts: string[]) => texts.map((t) => [t, 'fallback']);
 
   beforeEach(async () => {
     vi.useRealTimers();
     vi.resetModules();
     generateContentMock.mockReset();
-    setCachedTranslationMock.mockClear();
+    createLlmMock.mockClear();
+    setCachedTranslationMock.mockReset();
+    setCachedTranslationMock.mockResolvedValue(undefined);
     getCachedTranslationMock.mockReset();
     getCachedTranslationMock.mockResolvedValue(null);
+    warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const actual: any = await vi.importActual('../../api/_shared/translator.js');
-    translatePlaceName = actual.translatePlaceName;
+    translatePlaceNames = actual.translatePlaceNames;
   });
 
-  it('줄이 둘 이상인 답 → 원문 그대로(fallback) · 캐시에 안 씀', async () => {
-    answer(LEAK);
-    expect(await translatePlaceName(KO, 'en')).toEqual({ text: KO, source: 'fallback' });
+  afterEach(() => {
+    vi.useRealTimers(); // 가짜 타이머가 다른 시험에 새지 않게
+    warnSpy.mockRestore();
+    errorSpy.mockRestore();
+  });
+
+  it('1. 한글 글 8개(2줄 × 4칸) → LLM 1번, 순서대로 gemini, 캐시 쓰기 8번 — 쓰기를 다 기다린 뒤 돌려준다', async () => {
+    replyByText(EN);
+    let release = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    setCachedTranslationMock.mockImplementation(() => gate);
+    let settled = false;
+    const p = translatePlaceNames(TWO_ROWS, 'en').then((r) => { settled = true; return r; });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(settled).toBe(false); // 쓰기 전에 돌려주면 응답 뒤 쓰기가 사라질 수 있다(캐시가 안 쌓여 검색마다 LLM)
+    release();
+    const out = await p;
+    expect(generateContentMock).toHaveBeenCalledTimes(1);
+    expect(out).toEqual(TWO_ROWS.map((t) => ({ text: EN[t], source: 'gemini', original: t })));
+    expect(setCachedTranslationMock).toHaveBeenCalledTimes(8);
+    for (const t of TWO_ROWS) expect(setCachedTranslationMock).toHaveBeenCalledWith(t, 'en', EN[t], 'gemini', expect.anything());
+  });
+
+  it('2. 같은 글이 섞인 12개(분류 3번·주소 2번) → 지시문에 글마다 한 번, 키 = 서로 다른 글 9개, 겹친 칸은 같은 번역, 캐시 쓰기 9번', async () => {
+    replyByText(EN);
+    const out = await translatePlaceNames(THREE_ROWS, 'en');
+    const distinct = [...new Set(THREE_ROWS)];
+    expect(distinct).toHaveLength(9);
+    expect(generateContentMock).toHaveBeenCalledTimes(1);
+    const prompt = prompts()[0];
+    for (const t of distinct) expect(prompt.split(t).length - 1, t).toBe(1);
+    expect(out.map((r) => r.text)).toEqual(THREE_ROWS.map((t) => EN[t]));
+    expect(out.every((r) => r.source === 'gemini')).toBe(true);
+    expect(setCachedTranslationMock).toHaveBeenCalledTimes(9);
+    expect([...written()].sort()).toEqual([...distinct].sort());
+  });
+
+  it('3. manual 캐시 값·매핑 표로 다 풀리는 글·한글 없는 글만 → LLM 0번 · manual 글은 다른 글과 같이 와도 LLM 에 안 가고 안 덮인다', async () => {
+    const MANUAL = 'Lahan Select Gyeongju The Plate';
+    getCachedTranslationMock.mockImplementation(async (t) => (t === KO ? { translatedText: MANUAL, source: 'manual' } : null));
+    replyByText(EN);
+    expect(await translatePlaceNames([KO, '롯데호텔', 'Starbucks'], 'en')).toEqual([
+      { text: MANUAL, source: 'cache', original: KO },
+      { text: 'Lotte Hotel', source: 'mapping', original: '롯데호텔' },
+      { text: 'Starbucks', source: 'original', original: 'Starbucks' },
+    ]);
+    expect(generateContentMock).not.toHaveBeenCalled();
+    const out = await translatePlaceNames([KO, '청간정', '죽서루'], 'en');
+    expect(out[0]).toEqual({ text: MANUAL, source: 'cache', original: KO });
+    expect(pairs(out.slice(1))).toEqual([[EN['청간정'], 'gemini'], [EN['죽서루'], 'gemini']]);
+    expect(generateContentMock).toHaveBeenCalledTimes(1); // 남은 2개를 묶어 1번
+    expect(prompts()[0]).not.toContain(KO);
+    expect(written()).not.toContain(KO);
+  });
+
+  it.each([
+    ['모자람', '{"1":"A","2":"B"}'],
+    ['남음', '{"1":"A","2":"B","3":"C","4":"D"}'],
+    ['"1" 부터가 아님', '{"0":"A","1":"B","2":"C"}'],
+  ])('4. 3개 보냈는데 답 키가 %s → 3개 모두 원문(fallback), 캐시 0, 던지지 않음, 경고 1줄', async (_label, text) => {
+    reply(text);
+    expect(pairs(await translatePlaceNames(THREE, 'en'))).toEqual(allFallback(THREE));
+    expect(generateContentMock).toHaveBeenCalledTimes(1);
+    expect(setCachedTranslationMock).not.toHaveBeenCalled();
+    expect(logged()).toBe(1);
+  });
+
+  it('5. 항목별 실패(여러 줄 혼잣말·문자열 아님·따옴표뿐) → 그 항목만 원문·캐시 안 씀, 나머지는 번역·캐시', async () => {
+    replyByText({ ...EN, '죽서루': LEAK, '의상대': null, [CAT]: '""' });
+    const texts = ['청간정', '죽서루', '의상대', CAT, '숙박>호텔'];
+    expect(pairs(await translatePlaceNames(texts, 'en'))).toEqual([
+      [EN['청간정'], 'gemini'], ['죽서루', 'fallback'], ['의상대', 'fallback'], [CAT, 'fallback'], [EN['숙박>호텔'], 'gemini'],
+    ]);
+    expect(generateContentMock).toHaveBeenCalledTimes(1);
+    expect([...written()].sort()).toEqual(['숙박>호텔', '청간정'].sort());
+  });
+
+  it('6. 답 값에 한글이 남음(Lahan 셀렉트) → 그 항목만 원문·캐시 안 씀', async () => {
+    replyByText({ ...EN, '라한셀렉트 경주': 'Lahan 셀렉트 Gyeongju' });
+    expect(pairs(await translatePlaceNames(['라한셀렉트 경주', '청간정'], 'en')))
+      .toEqual([['라한셀렉트 경주', 'fallback'], [EN['청간정'], 'gemini']]);
+    expect(written()).toEqual(['청간정']);
+  });
+
+  it('6-1. 한 줄로 붙은 긴 혼잣말(200자 초과)·지시문 자리표시(<line N translated>)를 베낀 값 → 그 항목만 원문·캐시 안 씀(분류의 > 는 정상)', async () => {
+    // 옛 출력 상한 128 이 값 길이를 저절로 막았다. JSON 값 안에서는 혼잣말이 줄바꿈 없이 한 줄로 붙어 올 수 있다.
+    const ONE_LINE_LEAK = `${EN['죽서루']} Wait, I need to correct that. `.repeat(6);
+    expect(ONE_LINE_LEAK.trim().length).toBeGreaterThan(200);
+    replyByText({ ...EN, '죽서루': ONE_LINE_LEAK, '의상대': '<line 2 translated>' });
+    const texts = ['청간정', '죽서루', '의상대', '숙박>호텔'];
+    expect(pairs(await translatePlaceNames(texts, 'en'))).toEqual([
+      [EN['청간정'], 'gemini'], ['죽서루', 'fallback'], ['의상대', 'fallback'], [EN['숙박>호텔'], 'gemini'],
+    ]);
+    expect([...written()].sort()).toEqual(['숙박>호텔', '청간정'].sort());
+  });
+
+  it.each([
+    ['MAX_TOKENS'],
+    ['STOP'],
+  ])('7. 빈 답(끝난 까닭 %s) → 전부 원문, 캐시 0, 경고 1줄(조용한 실패를 다시 못 만들게)', async (finish) => {
+    reply('', finish);
+    expect(pairs(await translatePlaceNames(['청간정', '죽서루'], 'en'))).toEqual(allFallback(['청간정', '죽서루']));
+    expect(setCachedTranslationMock).not.toHaveBeenCalled();
+    expect(logged()).toBe(1);
+  });
+
+  it.each([
+    ['잘린 JSON', '{"1":"Lahan Select","2":"…Underground Parking L'],
+    ['다 닫힌 JSON 이어도 끝난 까닭이 MAX_TOKENS', '{"1":"Cheonggangjeong Pavilion","2":"Jukseoru Pavilion"}'],
+  ])('8. %s + MAX_TOKENS → 전부 원문, 캐시 0', async (_label, text) => {
+    reply(text, 'MAX_TOKENS');
+    expect(pairs(await translatePlaceNames(['청간정', '죽서루'], 'en'))).toEqual(allFallback(['청간정', '죽서루']));
+    expect(setCachedTranslationMock).not.toHaveBeenCalled();
+    expect(logged()).toBe(1);
+  });
+
+  it('9. 답 앞뒤에 군말·코드 울타리가 붙은 JSON → 바깥 중괄호로 읽어 통과', async () => {
+    replyByText(EN, 'STOP', (json) => `Here is the JSON:\n\`\`\`json\n${json}\n\`\`\`\nAll lines translated.`);
+    expect(pairs(await translatePlaceNames(['청간정', '죽서루'], 'en')))
+      .toEqual([[EN['청간정'], 'gemini'], [EN['죽서루'], 'gemini']]);
+    expect(setCachedTranslationMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('9. 글자뿐인 답(JSON 없음) → 전부 원문, 캐시 0, 경고 1줄', async () => {
+    reply('I cannot translate these place names.');
+    expect(pairs(await translatePlaceNames(['청간정', '죽서루'], 'en'))).toEqual(allFallback(['청간정', '죽서루']));
+    expect(setCachedTranslationMock).not.toHaveBeenCalled();
+    expect(logged()).toBe(1);
+  });
+
+  it('10. LLM 이 LlmBlockedError(하루 상한)·보통 오류를 던짐 → 전부 원문, 던지지 않음, 항목별로 다시 부르지 않음', async () => {
+    class LlmBlockedError extends Error { code = 'LLM_DAILY_LIMIT'; statusCode = 503; }
+    generateContentMock.mockRejectedValueOnce(new LlmBlockedError('LLM daily call limit reached'));
+    expect(pairs(await translatePlaceNames(THREE, 'en'))).toEqual(allFallback(THREE));
+    generateContentMock.mockRejectedValueOnce(new Error('boom'));
+    expect(pairs(await translatePlaceNames(THREE, 'en'))).toEqual(allFallback(THREE));
+    expect(generateContentMock).toHaveBeenCalledTimes(2); // 묶음마다 1번
+    expect(setCachedTranslationMock).not.toHaveBeenCalled();
+    expect(logged()).toBe(2); // 실패마다 경고 1줄
+  });
+
+  it('10. 8초 안에 답이 없으면 전부 원문(가짜 타이머)', async () => {
+    vi.useFakeTimers();
+    generateContentMock.mockReturnValue(new Promise(() => {}));
+    const box: { out?: PlaceRow[] } = {};
+    void translatePlaceNames(['청간정', '죽서루'], 'en').then((r) => { box.out = r; });
+    await vi.advanceTimersByTimeAsync(1); // 캐시 읽기(마이크로태스크)가 끝나 LLM 호출·타이머가 걸리게
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(box.out).toBeDefined(); // 8초에 끊어야 한다(SDK 제한 15초 + 재시도는 함수 한도 15초를 넘는다)
+    expect(pairs(box.out || [])).toEqual(allFallback(['청간정', '죽서루']));
     expect(setCachedTranslationMock).not.toHaveBeenCalled();
   });
 
-  it('한 줄 답은 그대로 쓰고 캐시에 쓴다(막는 것은 여러 줄뿐)', async () => {
-    answer('Lahan Select Gyeongju The Plate');
-    expect(await translatePlaceName(KO, 'en')).toEqual({ text: 'Lahan Select Gyeongju The Plate', source: 'gemini' });
-    expect(setCachedTranslationMock).toHaveBeenCalledTimes(1);
+  it('11. 설정 잠금 — JSON 응답(Claude 어댑터가 속생각 여유분을 붙이는 길)·출력 상한 2400 이상·장부 이름 전달', async () => {
+    replyByText(EN);
+    await translatePlaceNames(['청간정'], 'en', { ledger: 'search' });
+    const [cfg, ctx] = createLlmMock.mock.calls.at(-1) as [{ generationConfig?: Record<string, unknown> }, Record<string, unknown>];
+    expect(cfg.generationConfig?.responseMimeType).toBe('application/json');
+    expect(Number(cfg.generationConfig?.maxOutputTokens)).toBeGreaterThanOrEqual(2400);
+    expect(ctx).toMatchObject({ role: 'translate', ledger: 'search' });
+    await translatePlaceNames(['죽서루'], 'en');
+    expect(createLlmMock.mock.calls.at(-1)?.[1]?.ledger).toBeUndefined();
   });
 
-  it('캐시에 이미 든 여러 줄 값은 없는 것으로 보고 다시 번역한다(좋은 답이 오면 덮어씀)', async () => {
+  it('12. 캐시에 든 여러 줄 값은 없는 것으로 보고 다시 번역 — 좋은 답이면 캐시 쓰기 1번(쓰기 실패는 결과에 영향 없음)', async () => {
     getCachedTranslationMock.mockResolvedValue({ translatedText: LEAK, source: 'gemini' });
-    answer('Lahan Select Gyeongju The Plate');
-    expect(await translatePlaceName(KO, 'en')).toEqual({ text: 'Lahan Select Gyeongju The Plate', source: 'gemini' });
+    setCachedTranslationMock.mockRejectedValue(new Error('firestore down'));
+    replyByText(EN);
+    expect(await translatePlaceNames([KO], 'en')).toEqual([{ text: EN[KO], source: 'gemini', original: KO }]);
+    expect(generateContentMock).toHaveBeenCalledTimes(1);
     expect(setCachedTranslationMock).toHaveBeenCalledTimes(1);
+    expect(setCachedTranslationMock).toHaveBeenCalledWith(KO, 'en', EN[KO], 'gemini', expect.anything());
+  });
+});
+
+describe('D. place-search — 결과 번역은 translatePlaceNames 1번(검색 1번 = 번역 LLM 1번)', () => {
+  beforeEach(resetHandlerMocks);
+  const ROW_A = { ...nv('월송정', '1294640000', '367100000', '경상북도 울진군 평해읍 월송리 362-2'),
+    roadAddress: '경상북도 울진군 평해읍 월송정로 517', category: '여행,명소>정자' };
+  const ROW_B = { ...nv('월송 한정식', '1283200000', '349800000', '경상남도 고성군 고성읍 동외리 1'),
+    roadAddress: '경상남도 고성군 고성읍 중앙로 2', category: '음식점>한식' };
+  const cells = (r: typeof ROW_A) => [r.title, r.address, r.roadAddress, r.category];
+  const toEn = (t: string) => `EN ${t}`;
+  const expectRow = (r: typeof ROW_A, translationSource: string) => expect.objectContaining({
+    name: toEn(r.title), address: toEn(r.address), roadAddress: toEn(r.roadAddress), category: toEn(r.category),
+    originalName: r.title, originalAddress: r.address, originalRoadAddress: r.roadAddress, originalCategory: r.category,
+    translationSource,
+  });
+
+  it('13. lang=en 결과 2줄 → translatePlaceNames 1번, 글 8개, 셋째 인자 {ledger: search} · 응답 칸 이름·값 그대로', async () => {
+    toKoMock.mockResolvedValue(null);
+    naverReturns({ Wolsongjeong: [ROW_A, ROW_B] });
+    translateManyMock.mockImplementation(async (texts) => texts.map((t) => ({ text: toEn(t), source: 'gemini', original: t })));
+    const { status, body } = await search('Wolsongjeong', 'en');
+    expect(status).toBe(200);
+    expect(translateManyMock).toHaveBeenCalledTimes(1);
+    const [texts, lang, opts] = translateManyMock.mock.calls[0];
+    expect([...texts].sort()).toEqual([...cells(ROW_A), ...cells(ROW_B)].sort());
+    expect(lang).toBe('en');
+    expect(opts).toEqual({ ledger: 'search' });
+    expect(translateMock).not.toHaveBeenCalled(); // 옛 한 글짜리 번역(줄마다 4번)은 안 부른다
+    expect(body.items).toEqual([expectRow(ROW_A, 'gemini'), expectRow(ROW_B, 'gemini')]);
+  });
+
+  it('14. 4칸 중 1칸이 fallback → 그 줄만 partial_fallback(그 칸은 한글 원문) · lang=ko → translatePlaceNames 0번', async () => {
+    toKoMock.mockResolvedValue(null);
+    naverReturns({ Wolsongjeong: [ROW_A, ROW_B], 월송정: [ROW_A] });
+    translateManyMock.mockImplementation(async (texts) => texts.map((t) => (t === ROW_A.category
+      ? { text: t, source: 'fallback', original: t }
+      : { text: toEn(t), source: 'gemini', original: t })));
+    const { body } = await search('Wolsongjeong', 'en');
+    expect(body.items.map((i: any) => i.translationSource)).toEqual(['partial_fallback', 'gemini']);
+    expect(body.items[0].category).toBe(ROW_A.category);
+    expect(body.items[0].name).toBe(toEn(ROW_A.title));
+    translateManyMock.mockClear();
+    await search('월송정', 'ko');
+    expect(translateManyMock).not.toHaveBeenCalled();
   });
 });

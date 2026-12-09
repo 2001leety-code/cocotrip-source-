@@ -28,6 +28,8 @@ vi.mock('../../api/_shared/ip-rate-limit.js', () => ({
 }));
 vi.mock('../../api/_shared/translator.js', () => ({
   translatePlaceName: async (text: string) => ({ text, source: 'original' }),
+  // 2026-12-09 묶음 번역: place-search 는 결과 번역을 translatePlaceNames 1번으로 부른다 — 받은 글 그대로(같은 길이·순서).
+  translatePlaceNames: async (texts: string[]) => texts.map((t) => ({ text: t, source: 'original', original: t })),
 }));
 
 import {

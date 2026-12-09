@@ -10,7 +10,11 @@ const axiosGetMock = vi.hoisted(() => vi.fn());
 vi.mock('axios', () => ({ default: { get: axiosGetMock } }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => null }));
 vi.mock('../../api/_shared/ip-rate-limit.js', () => ({ checkIpRateLimit: async () => ({ ok: true }), getClientIp: () => '1.2.3.4' }));
-vi.mock('../../api/_shared/translator.js', () => ({ translatePlaceName: async (text: string) => ({ text, source: 'original' }) }));
+vi.mock('../../api/_shared/translator.js', () => ({
+  translatePlaceName: async (text: string) => ({ text, source: 'original' }),
+  // 2026-12-09 묶음 번역: place-search 는 결과 번역을 translatePlaceNames 1번으로 부른다 — 받은 글 그대로(같은 길이·순서).
+  translatePlaceNames: async (texts: string[]) => texts.map((t) => ({ text: t, source: 'original', original: t })),
+}));
 vi.mock('../../api/_shared/telegram-throttle.js', () => ({ throttledTelegramAlert: vi.fn(async () => {}) }));
 vi.mock('../../api/_shared/llm/index.js', () => ({ createLlmModel: () => { throw new Error('no LLM in tests'); }, resolveLlmModel: () => 'mock' }));
 
