@@ -5,6 +5,7 @@
  * - 식이 줄은 위자드 카드·확인 화면과 같은 mustVisitDietLine(같은 함수·같은 문구 열쇠). 식이 = input.dietary + input.dietaryRestrictions.
  * - 이름·주소는 글자로만 그린다. 스위치는 걸지 않는다(발효 전에는 목록을 만들 길이 없다).
  */
+import { AlertTriangle } from 'lucide-react';
 import { sanitizeMustVisitPlaces } from '@/pages/PlannerPage/lib/mustVisitPlaces';
 import { mustVisitDietLine } from '@/components/WizardForm/mustVisitDietLine';
 import type { WizardDict } from '@/components/WizardForm/types';
@@ -40,7 +41,13 @@ export function MustVisitPanel({ p, input }: { p: WizardDict; input: unknown }) 
               {m.name !== m.nameKo && <p className="text-[14px] text-white/80">{m.name}</p>}
               {m.nameKo && <p lang="ko" className="text-[22px] font-bold text-white leading-snug break-keep">{m.nameKo}</p>}
               {m.address && <p lang="ko" className="text-[16px] text-white/90 mt-0.5 break-keep">{m.address}</p>}
-              {line && <p className="text-[13px] text-ec-notice mt-2" data-testid={`must-visit-panel-diet-${line.status}`}>{line.text}</p>}
+              {/* 안 맞음 = 굵게 + 경고 아이콘(운영자 2026-12-10). 확인 못 함은 그대로. 문구는 안 바꾼다. */}
+              {line && (
+                <p className={`text-[13px] text-ec-notice mt-2${line.status === 'conflict' ? ' font-semibold' : ''}`} data-testid={`must-visit-panel-diet-${line.status}`}>
+                  {line.status === 'conflict' && <AlertTriangle aria-hidden="true" className="inline-block w-4 h-4 mr-1 align-[-3px]" />}
+                  {line.text}
+                </p>
+              )}
               <div className="flex flex-wrap gap-2 mt-3">
                 {naverQuery && (
                   <a href={`https://map.naver.com/p/search/${encodeURIComponent(naverQuery)}`} target="_blank" rel="noopener noreferrer" className={linkClass} style={linkStyle}>

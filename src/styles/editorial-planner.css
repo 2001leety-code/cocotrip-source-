@@ -863,6 +863,14 @@
 .ec-planner .wizard-stage [data-testid="wizard-link-places"] > p.text-ec-ink-3 {
   color: color-mix(in srgb, var(--ec-text-primary) 90%, transparent);
 }
+/* Field title: the label rule above gives 80% white on phones (4.36:1 there) and the step-2 desktop rule gives
+   100% (5.69:1). Phones get 90% here; "(Optional)" follows the title instead of its own 68% (3.63:1). */
+.ec-planner .wizard-stage [data-testid="wizard-link-places"] > p.text-sm.font-medium.text-ec-ink-3 > span { color: inherit; }
+@media (max-width: 767.98px) {
+  .ec-planner .wizard-stage [data-testid="wizard-link-places"] > p.text-sm.font-medium.text-ec-ink-3 {
+    color: color-mix(in srgb, var(--ec-text-primary) 90%, transparent);
+  }
+}
 .ec-planner .wizard-stage [data-testid="wizard-link-places"] [data-testid="link-place-card"],
 .ec-planner .wizard-stage [data-testid="wizard-link-places"] > p.text-ec-notice {
   background: color-mix(in srgb, var(--ec-surface-raised) 88%, transparent);
