@@ -19,6 +19,8 @@ const generateContentMock = vi.hoisted(() => vi.fn());
 const createLlmMock = vi.hoisted(() => vi.fn<(cfg?: unknown, ctx?: Record<string, unknown>) => unknown>(
   () => ({ modelId: 'mock-model', generateContent: generateContentMock })));
 const setCachedTranslationMock = vi.hoisted(() => vi.fn(async () => {}));
+const getCachedTranslationMock = vi.hoisted(() => vi.fn(
+  async (): Promise<{ translatedText: string; source: string } | null> => null));
 const rateLimitMock = vi.hoisted(() => vi.fn(async (): Promise<Record<string, unknown>> => ({ ok: true })));
 
 vi.mock('axios', () => ({ default: { get: axiosGetMock } }));
@@ -39,7 +41,7 @@ vi.mock('../../api/_shared/llm/index.js', () => ({
 }));
 vi.mock('../../api/_shared/apiUsageRecorder.js', () => ({ recordGeminiUsage: () => {} }));
 vi.mock('../../api/_shared/place-translation-cache.js', () => ({
-  getCachedTranslation: async () => null,
+  getCachedTranslation: getCachedTranslationMock,
   setCachedTranslation: setCachedTranslationMock,
 }));
 
@@ -365,5 +367,45 @@ describe('B. toKoreanPlaceQuery — 답 검사·실패 삼키기', () => {
   it('한글이 든 검색어는 바꾸지 않는다(LLM 0번)', async () => {
     expect(await toKoreanPlaceQuery('월송정')).toBeNull();
     expect(generateContentMock).not.toHaveBeenCalled();
+  });
+});
+
+// 2026-12-09 미리보기 4차 실측(build dea27c0a, /charter 에 "Lahan Select Gyeongju"): 검색 결과 번역 20칸 중 3칸에 모델 혼잣말이
+// 붙어 손님 주소창에 그대로 떴다(LEAK = 그때 응답 그대로). 이름·주소·분류 번역은 한 줄이다 → 줄이 둘 이상이면 실패로 본다.
+// 운영은 같은 검색에 1줄만 나와 안 보였고, 한글 검색을 더하면서 번역할 줄이 늘어 드러났다.
+describe('C. translatePlaceName — 답은 한 줄(모델 혼잣말이 손님 화면에 안 나가게)', () => {
+  let translatePlaceName: (t: string, lang: string) => Promise<{ text: string; source: string }>;
+  const answer = (text: string) => generateContentMock.mockResolvedValue({ response: { text: () => text } });
+  const KO = '라한셀렉트 경주 더플레이트';
+  const LEAK = 'Ralla Select Gyeongju The Plate\n\nWait, I need to correct that. The output should be:\n\nRaon Select Gyeongju The Plate';
+
+  beforeEach(async () => {
+    vi.useRealTimers();
+    vi.resetModules();
+    generateContentMock.mockReset();
+    setCachedTranslationMock.mockClear();
+    getCachedTranslationMock.mockReset();
+    getCachedTranslationMock.mockResolvedValue(null);
+    const actual: any = await vi.importActual('../../api/_shared/translator.js');
+    translatePlaceName = actual.translatePlaceName;
+  });
+
+  it('줄이 둘 이상인 답 → 원문 그대로(fallback) · 캐시에 안 씀', async () => {
+    answer(LEAK);
+    expect(await translatePlaceName(KO, 'en')).toEqual({ text: KO, source: 'fallback' });
+    expect(setCachedTranslationMock).not.toHaveBeenCalled();
+  });
+
+  it('한 줄 답은 그대로 쓰고 캐시에 쓴다(막는 것은 여러 줄뿐)', async () => {
+    answer('Lahan Select Gyeongju The Plate');
+    expect(await translatePlaceName(KO, 'en')).toEqual({ text: 'Lahan Select Gyeongju The Plate', source: 'gemini' });
+    expect(setCachedTranslationMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('캐시에 이미 든 여러 줄 값은 없는 것으로 보고 다시 번역한다(좋은 답이 오면 덮어씀)', async () => {
+    getCachedTranslationMock.mockResolvedValue({ translatedText: LEAK, source: 'gemini' });
+    answer('Lahan Select Gyeongju The Plate');
+    expect(await translatePlaceName(KO, 'en')).toEqual({ text: 'Lahan Select Gyeongju The Plate', source: 'gemini' });
+    expect(setCachedTranslationMock).toHaveBeenCalledTimes(1);
   });
 });

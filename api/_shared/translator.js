@@ -89,6 +89,7 @@ function cacheSet(key, value) {
 
 // ── Public: language detection ──
 const HANGUL_RE = /[가-힯ᄀ-ᇿ㄰-㆏]/; // Korean syllables/jamo
+const isOneLine = (s) => !/[\r\n]/.test(String(s));
 const HIRA_KATA_RE = /[぀-ヿㇰ-ㇿ]/;            // Japanese kana
 const HAN_RE = /[一-鿿]/;                                // CJK Unified Ideographs
 
@@ -412,6 +413,16 @@ async function geminiTranslatePlaceName(text, targetLang, ledger) {
     out = out.replace(/^["'`]+|["'`]+$/g, '').trim();
     if (!out) return null;
 
+    // 답은 한 줄(이름·주소·분류)이다. 줄이 둘 이상이면 모델이 답 뒤에 혼잣말을 붙인 것 — 2026-12-09 미리보기 실측:
+    // "Ralla Select Gyeongju The Plate\n\nWait, I need to correct that. …" 이 손님 주소창에 그대로 떴다. 실패로 본다(원문, 캐시 안 함).
+    if (!isOneLine(out)) {
+      console.warn(
+        `[translator.geminiTranslatePlaceName] more than one line in ${targetLang} output — falling back to original.`,
+        { input: text, output: out.slice(0, 120) }
+      );
+      return null;
+    }
+
     // 응답 검증: 한글 잔존 체크 (Hangul syllable/jamo)
     // targetLang='en'의 경우 한글이 남아있으면 번역 실패로 간주.
     // targetLang='ja'/'zh'의 경우 한자(CJK)는 정상이지만 Hangul은 여전히 비정상.
@@ -456,8 +467,9 @@ export async function translatePlaceName(originalText, lang, opts = {}) {
   if (!HANGUL_RE.test(s)) return { text: s, source: 'original' };
 
   // Layer 2: Firestore 캐시
+  // 줄이 둘 이상인 캐시 값(한 줄 검사 전에 저장된 혼잣말)은 없는 것으로 보고 다시 번역한다 — 좋은 답이 오면 덮어쓴다.
   const cached = await getCachedTranslation(s, lang);
-  if (cached?.translatedText) {
+  if (cached?.translatedText && isOneLine(cached.translatedText)) {
     return { text: cached.translatedText, source: 'cache' };
   }
 
