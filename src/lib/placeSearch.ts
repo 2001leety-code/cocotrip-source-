@@ -87,7 +87,8 @@ export async function searchPlaces(
     }
     const data = await res.json();
     const items: PlaceSearchItem[] = Array.isArray(data?.items) ? data.items : [];
-    return { items: rankByQueryMatch(items, q) };
+    // 서버가 외국어 검색어를 한글로 바꿔 더 찾았으면(queryKo) 그 글자로 정렬한다 — AddressAutocomplete 와 같은 규칙.
+    return { items: rankByQueryMatch(items, data?.queryKo || q) };
   } catch (e) {
     if (signal?.aborted) return { items: [] };
     console.error('[placeSearch] fetch err:', e);

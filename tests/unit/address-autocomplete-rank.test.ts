@@ -2,8 +2,8 @@
  * AddressAutocomplete rankByQueryMatch (#4) — Naver Local Search 첫 결과 품질 개선 가드.
  * 쿼리 구문이 이름/주소에 포함된 결과를 앞으로 안정정렬. 결과를 버리거나 좌표를 바꾸지 않음(순서만).
  */
-import { describe, it, expect } from 'vitest';
-import { rankByQueryMatch } from '../../src/lib/placeSearch';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { rankByQueryMatch, searchPlaces } from '../../src/lib/placeSearch';
 
 type Item = Parameters<typeof rankByQueryMatch>[0][number];
 const mk = (over: Partial<Item>): Item => ({
@@ -57,5 +57,28 @@ describe('rankByQueryMatch — 구문 매칭 우선 안정정렬', () => {
     const items = [mk({ name: 'B', lat: 1 }), mk({ name: 'A', lat: 2 })];
     expect(rankByQueryMatch(items, '')).toBe(items);
     expect(rankByQueryMatch([items[0]], 'x')).toHaveLength(1);
+  });
+});
+
+// 묶음 1 (2026-12-09): 서버가 외국어 검색어를 한글로 바꿔 더 찾았으면(queryKo) 화면 정렬도 그 글자로 한다.
+// 영어 글자로 정렬하면 영어 검색이 준 엉뚱한 줄("Wolsongjeong Cafe")이 다시 첫 줄로 올라온다.
+describe('searchPlaces — 응답의 queryKo 로 정렬', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const items = [
+    mk({ name: 'Wolsong Pavilion', originalName: '월송정', lat: 1 }),         // 한글 검색 결과(맞는 곳)
+    mk({ name: 'Wolsongjeong Cafe', originalName: '카페 울루', lat: 2 }),     // 영어 검색 결과(엉뚱한 곳)
+  ];
+  const stubFetch = (body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => body })));
+
+  it('queryKo 있음 → 한글 글자로 정렬 (맞는 곳이 첫 줄)', async () => {
+    stubFetch({ items, lang: 'en', queryKo: '월송정' });
+    const r = await searchPlaces('Wolsongjeong', { lang: 'en' });
+    expect(r.items.map((o) => o.lat)).toEqual([1, 2]);
+  });
+
+  it('queryKo 없음 → 예전처럼 친 글자로 정렬', async () => {
+    stubFetch({ items, lang: 'en' });
+    const r = await searchPlaces('Wolsongjeong', { lang: 'en' });
+    expect(r.items.map((o) => o.lat)).toEqual([2, 1]);
   });
 });
