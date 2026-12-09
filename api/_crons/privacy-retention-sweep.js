@@ -503,6 +503,7 @@ export const IP_RATE_LIMIT_COLLECTIONS = Object.freeze([
   'calc_distance_rate_limits', 'community_rate_limits', 'course_ai_rate_limits', 'course_route_rate_limits',
   'course_share_rate_limits', 'manual_payment_rate_limits', 'claim_notify_rate_limits', 'place_search_rate_limits',
   'recalc_transit_rate_limits', 'complaint_rate_limits', 'translate_plan_rate_limits', 'chat_poll_rate_limits',
+  'link_places_rate_limits',
 ]);
 
 // ── 구글 시트 예약 장부 `시트1` (운영에서만) ──────────────────────────────────
