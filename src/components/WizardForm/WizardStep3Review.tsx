@@ -19,7 +19,7 @@
 // before the brief, `PurchaseSection` after the preview). Locked by
 // `tests/unit/planner-free-preview-truthfulness.test.ts`.
 import type { ReactNode } from 'react';
-import { MapPin, ChevronLeft, Plane, Sparkles, Check, UtensilsCrossed, Compass } from 'lucide-react';
+import { MapPin, ChevronLeft, Plane, Sparkles, Check, UtensilsCrossed, Compass, AlertTriangle } from 'lucide-react';
 import { AIRPORT_DISPLAY } from './data';
 import { parseDateOnly } from './dateOnly';
 import type { WizardDict } from './types';
@@ -274,7 +274,9 @@ export function WizardStep3Review(props: Step3Props) {
               {mustVisitPlaces.map((m) => {
                 const line = mustVisitDietLine(p, m, [...dietPrefs, ...dietaryRestrictions]);
                 return line ? (
-                  <span key={m.id} className="block text-[12px] text-ec-notice" data-testid={`review-must-visit-diet-${line.status}`}>
+                  // 안 맞음 = 굵게 + 경고 아이콘(운영자 2026-12-10). 확인 못 함은 그대로. 문구는 안 바꾼다.
+                  <span key={m.id} className={`block text-[12px] text-ec-notice${line.status === 'conflict' ? ' font-semibold' : ''}`} data-testid={`review-must-visit-diet-${line.status}`}>
+                    {line.status === 'conflict' && <AlertTriangle aria-hidden="true" className="inline-block w-3.5 h-3.5 mr-1 align-[-2px]" />}
                     {m.name}: {line.text}
                   </span>
                 ) : null;

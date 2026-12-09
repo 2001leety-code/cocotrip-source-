@@ -78,6 +78,13 @@ describe('확인 화면', () => {
     renderReview([ours, pork], ['Halal']);
     expect(screen.getAllByTestId('review-must-visit-diet-unverified')[0].textContent).toContain('Eid Halal Korean Food');
     expect(screen.getAllByTestId('review-must-visit-diet-conflict')[0].textContent).toContain('Hanam Pig House');
+    // 운영자 2026-12-10: 안 맞음만 굵게 + 경고 아이콘(읽기 도구에서 숨김). 확인 못 함은 그대로.
+    const conflict = screen.getByTestId('review-must-visit-diet-conflict');
+    expect(conflict.className).toContain('font-semibold');
+    expect(conflict.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    const unverified = screen.getByTestId('review-must-visit-diet-unverified');
+    expect(unverified.className).not.toContain('font-semibold');
+    expect(unverified.querySelector('svg')).toBeNull();
   });
 
   it('식이 없음 → 식이 줄 없음', () => {

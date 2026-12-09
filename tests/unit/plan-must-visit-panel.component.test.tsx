@@ -79,6 +79,15 @@ describe('식이 줄 — 위자드 카드와 같은 함수·같은 문구', () =
     expect(unverified[1].textContent).toBe(mustVisitDietLine(p, ours, ['Seafood', 'Halal', 'Halal'])?.text);
     expect(screen.getAllByTestId('must-visit-panel-diet-conflict')).toHaveLength(1);
     expect(screen.getByTestId('must-visit-panel-diet-conflict').textContent).toContain(p.dietaryRestrictionHalal);
+    // 운영자 2026-12-10: 안 맞음만 굵게 + 경고 아이콘(읽기 도구에서 숨김). 문구는 그대로, 확인 못 함은 그대로.
+    const conflict = screen.getByTestId('must-visit-panel-diet-conflict');
+    expect(conflict.className).toContain('font-semibold');
+    expect(conflict.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(conflict.textContent).toBe(mustVisitDietLine(p, pork, ['Seafood', 'Halal', 'Halal'])?.text);
+    for (const u of unverified) {
+      expect(u.className).not.toContain('font-semibold');
+      expect(u.querySelector('svg')).toBeNull();
+    }
   });
 
   it('식이 없는 일정 → 줄 없음', () => {
