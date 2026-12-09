@@ -27,6 +27,8 @@ import type { ReservationStatus } from './WizardStep0Reservation';
 import type { TourPace } from './WizardStep2Details';
 import { pickPlannerCopy } from '@/pages/PlannerPage/plannerCopy';
 import { isLikelyNoMealTrip } from '@/lib/arrivalRestRules.js';
+import type { MustVisitPlace } from '@/pages/PlannerPage/lib/mustVisitPlaces';
+import { mustVisitDietLine } from './mustVisitDietLine';
 
 // 2026-08-04: helpers.tsx 에서 옮겨 왔다 (마크업 그대로). 소비처가 이 파일 하나뿐인데
 // 순수 함수 모듈에 섞여 있어 fast-refresh 가 위저드를 통째로 리마운트하게 만들고 있었다.
@@ -85,6 +87,8 @@ interface Step3Props {
   departureCityKey?: string;
   selectedActivities?: string[];
   freeText?: string;
+  /** 꼭 갈 곳 1차 A5: 식이는 여기서 곳마다 다시 판정한다(식이를 나중에 골랐어도). */
+  mustVisitPlaces?: MustVisitPlace[];
 
   // Step 2: food
   dietPrefs?: string[];
@@ -127,7 +131,7 @@ export function WizardStep3Review(props: Step3Props) {
   const {
     p, language,
     reservationStatus = null, arrivalTerminal = '', arrivalTime = '',
-    allCities = [], cityKeys = [], arrivalCityKey = '', departureCityKey = '', selectedActivities = [], freeText = '',
+    allCities = [], cityKeys = [], arrivalCityKey = '', departureCityKey = '', selectedActivities = [], freeText = '', mustVisitPlaces = [],
     dietPrefs = [], dietaryRestrictions = [], dietaryRestrictionsTouched = false, priceRange = '', spiceLevel = '', bucketDishes = [],
     startDate = '', endDate = '', pax = 0, departureTerminal = '', departureTime = '', hotelAddress = '',
     mainCityKey = '', hotelByCity, recommendedZones, isMultiCity = false,
@@ -264,6 +268,22 @@ export function WizardStep3Review(props: Step3Props) {
           <ReviewRow label={p.wizardDestination || 'Destination'} value={citiesDisplay} />
           <ReviewRow label={p.wizardActivitiesLabel || 'Activities'} value={activitiesValue} />
           <ReviewRow label={p.wizardFreeInput || 'Special request'} value={specialRequestValue} />
+          {mustVisitPlaces.length > 0 && (
+            <>
+              <ReviewRow label={p.mustVisitReviewLabel || 'Must-visit places'} value={mustVisitPlaces.map((m) => m.name).join(', ')} />
+              {mustVisitPlaces.map((m) => {
+                const line = mustVisitDietLine(p, m, [...dietPrefs, ...dietaryRestrictions]);
+                return line ? (
+                  <span key={m.id} className="block text-[12px] text-ec-notice" data-testid={`review-must-visit-diet-${line.status}`}>
+                    {m.name}: {line.text}
+                  </span>
+                ) : null;
+              })}
+              <span className="block text-[12px] text-ec-ink-3" data-testid="review-must-visit-note">
+                {p.mustVisitNotInPlanNote || "Must-visit places aren't added to this itinerary. We list them separately on your plan page (Korean name, address and map)."}
+              </span>
+            </>
+          )}
         </EditGroup>
 
         <EditGroup

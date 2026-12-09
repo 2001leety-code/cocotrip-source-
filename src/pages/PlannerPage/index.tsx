@@ -36,6 +36,7 @@ import { usePlannerHandlers } from './hooks/usePlannerHandlers';
 import { resolveErrorMessage } from './hooks/errorMessages';
 import { TriviaLoadingAnimation } from './components/TriviaLoadingAnimation';
 import { QuickPreviewCard } from './components/QuickPreviewCard';
+import { MustVisitPreviewNote } from './components/MustVisitPreviewNote';
 import { PlannerErrorPanel } from './components/PlannerErrorPanel';
 import { PurchaseSection } from './components/PurchaseSection';
 import { CourseBuilderShell } from './components/CourseBuilderShell';
@@ -359,7 +360,7 @@ export default function PlannerPage() {
                 submit never calls /api/ai-planner-quick (see handleRevisionSubmit) —
                 resultQuick is a non-displayed placeholder, not a real preview, so
                 the card that would render it stays hidden. */}
-            {!validRevisionContext && <QuickPreviewCard resultQuick={resultQuick} p={p} language={language} />}
+            {!validRevisionContext && <><QuickPreviewCard resultQuick={resultQuick} p={p} language={language} /><MustVisitPreviewNote p={p} count={lastValues.current?.mustVisitPlaces?.length || 0} /></>}
             <PurchaseSection
               p={p}
               language={language}

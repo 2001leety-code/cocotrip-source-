@@ -42,6 +42,28 @@ export function isRevisionPending(now: Date = new Date(), effective: string = PR
   return todayInKorea < effective;
 }
 
+/**
+ * "가고 싶은 곳 링크" 칸 스위치 (꼭 갈 곳 1차 A5, 2026-12-09). 이 날 한국 시각 0시에 운영 화면에 칸이 열린다.
+ * 글자 그대로 적는다 — PRIVACY_EFFECTIVE_DATE 를 가리키면 다음 개정 대기 때 칸이 다시 숨는다.
+ * 서버 짝 = api/link-places.js LINK_PLACES_OPEN_DATE — 두 값은 같아야 한다(시험이 잠금). 지금 값은 자리 값, A9 에서 "합친 날 + 7일".
+ */
+export const LINK_PLACES_OPEN_DATE = '2026-12-23';
+
+const PRODUCTION_HOSTS = new Set(['cocotripkr.com', 'www.cocotripkr.com']);
+
+/**
+ * 링크 칸을 그릴지. 운영 주소면 발효일(한국 시각)부터, 미리보기·localhost 는 늘 연다.
+ * 주소를 모를 때(빌드 때 미리 그리기)는 닫는다 — 발효 전 운영 HTML 에 칸이 실리지 않게.
+ */
+export function isLinkPlacesOpen(
+  now: Date = new Date(),
+  hostname: string = typeof window === 'undefined' ? '' : window.location.hostname,
+): boolean {
+  if (!hostname) return false;
+  if (!PRODUCTION_HOSTS.has(hostname.toLowerCase())) return true;
+  return !isRevisionPending(now, LINK_PLACES_OPEN_DATE);
+}
+
 /** The policy as published before 2026-11-30 (origin/main 1a10f616), word for word. Do not edit. */
 export const PREVIOUS_PRIVACY = {
   en: {
