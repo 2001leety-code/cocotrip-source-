@@ -11,6 +11,7 @@
 //   (기본 claude-haiku-5-5). gemini → 기존 resolveGeminiModel 그대로.
 // 비용 가드(계획서 ④): LLM_KILL_SWITCH=1 또는 런타임 플래그 llm_kill_switch → 전 공급자 503 LLM_DISABLED.
 //   LLM_DAILY_CALL_LIMIT(기본 300/KST일) 초과 → 503 LLM_DAILY_LIMIT (mock 은 카운트 제외).
+//   장부 둘: 플래너(main/block) 와 그 밖(번역·검색·채팅 등)을 따로 센다 — checkDailyCallLimit 주석.
 //   호출마다 [LLM_USAGE] 한 줄 로그. Firestore api_usage 기록은 기존 호출부 레코더가 담당.
 // 요청 단위 mock(CI 가 운영을 때릴 때): runWithLlmContext({ provider: 'mock' }, fn) — AsyncLocalStorage.
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -152,15 +153,19 @@ function kstDay(ms) {
 
 /**
  * 일일 호출 상한 — Firestore llm_guard/{kstDay}.count 증가 후 판정. DB 없음 = 통과(가용성 우선).
+ * 장부 둘(2026-12-09): 플래너 역할(PLANNER_ROLES = 돈 낸 손님 일정)은 llm_guard/{kstDay},
+ * 그 밖(번역·장소 검색·채팅 등)은 llm_guard/{kstDay}_aux. 상한 값은 같다(LLM_DAILY_CALL_LIMIT).
+ * 까닭: 외국어 장소 검색이 글자를 멈출 때마다 LLM 을 부른다 — 검색이 하루 상한을 다 써도 플래너는 안 멈춰야 한다.
+ * role 없이 부르면 플래너 장부(예전 동작 그대로).
  * @returns {Promise<{allowed:true, count:number, limit:number}>}
  */
-export async function checkDailyCallLimit({ env = process.env, adminDb, now = Date.now() } = {}) {
+export async function checkDailyCallLimit({ env = process.env, adminDb, now = Date.now(), role } = {}) {
   const limit = Number(env.LLM_DAILY_CALL_LIMIT) > 0 ? Number(env.LLM_DAILY_CALL_LIMIT) : DEFAULT_DAILY_LIMIT;
   const db = adminDb === undefined ? safeDb() : adminDb;
   if (!db) return { allowed: true, count: 0, limit };
   let count = 0;
   try {
-    const ref = db.collection('llm_guard').doc(kstDay(now));
+    const ref = db.collection('llm_guard').doc(kstDay(now) + (role && !PLANNER_ROLES.includes(role) ? '_aux' : ''));
     // ponytail: read-then-write (동시 요청 몇 건 누락 가능) — 상한 가드는 근사치면 충분. 정확 필요 시 transaction.
     const snap = await ref.get();
     count = (Number((snap && snap.exists && snap.data() || {}).count) || 0) + 1;
@@ -267,7 +272,7 @@ export function createLlmModel(config = {}, ctx = {}) {
   // 가드: 킬스위치(전 공급자) → 일일 상한(실공급자만) → 호출.
   async function guard(provider) {
     if (await isLlmKillSwitchOn({ env, adminDb: ctx._adminDb })) throw new LlmBlockedError('LLM_DISABLED', 'LLM calls disabled by kill switch');
-    if (provider !== 'mock') await checkDailyCallLimit({ env, adminDb: ctx._adminDb });
+    if (provider !== 'mock') await checkDailyCallLimit({ env, adminDb: ctx._adminDb, role });
   }
   // Before the first call: the env-chain prediction. After it: what was actually used.
   const predict = (fn) => { try { return fn(); } catch { return 'unresolved'; } };

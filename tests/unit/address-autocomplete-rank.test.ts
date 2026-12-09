@@ -2,6 +2,8 @@
  * AddressAutocomplete rankByQueryMatch (#4) — Naver Local Search 첫 결과 품질 개선 가드.
  * 쿼리 구문이 이름/주소에 포함된 결과를 앞으로 안정정렬. 결과를 버리거나 좌표를 바꾸지 않음(순서만).
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { rankByQueryMatch, searchPlaces } from '../../src/lib/placeSearch';
 
@@ -80,5 +82,11 @@ describe('searchPlaces — 응답의 queryKo 로 정렬', () => {
     stubFetch({ items, lang: 'en' });
     const r = await searchPlaces('Wolsongjeong', { lang: 'en' });
     expect(r.items.map((o) => o.lat)).toEqual([2, 1]);
+  });
+
+  // 차량 예약 주소 칸(AddressAutocomplete)은 searchPlaces 를 안 쓰고 직접 부른다 → 같은 줄이 있는지 글자로 잠근다.
+  it('잠금: AddressAutocomplete 도 queryKo 로 정렬한다 (형제 길)', () => {
+    const src = readFileSync(resolve(process.cwd(), 'src/components/charter/AddressAutocomplete.tsx'), 'utf8');
+    expect(src).toContain('rankByQueryMatch(items, data?.queryKo || query.trim())');
   });
 });

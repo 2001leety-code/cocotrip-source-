@@ -17,11 +17,12 @@ const toKoMock = vi.hoisted(() => vi.fn());
 const translateMock = vi.hoisted(() => vi.fn(async (text: string) => ({ text, source: 'original' })));
 const generateContentMock = vi.hoisted(() => vi.fn());
 const setCachedTranslationMock = vi.hoisted(() => vi.fn(async () => {}));
+const rateLimitMock = vi.hoisted(() => vi.fn(async (): Promise<Record<string, unknown>> => ({ ok: true })));
 
 vi.mock('axios', () => ({ default: { get: axiosGetMock } }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => null }));
 vi.mock('../../api/_shared/ip-rate-limit.js', () => ({
-  checkIpRateLimit: async () => ({ ok: true }),
+  checkIpRateLimit: rateLimitMock,
   getClientIp: () => '1.2.3.4',
 }));
 // A 부분(handler)은 번역기를 통째로 모킹한다. B 부분은 vi.importActual 로 진짜 번역기를 쓰되 LLM 만 모킹.
@@ -175,6 +176,18 @@ describe('A. place-search — 외국어 검색어를 한글로 바꿔 한 번 �
     await search('景福宮', 'ja');
     await search('明洞', 'zh');
     expect(toKoMock.mock.calls.map((c: any) => c[0])).toEqual(['景福宮', '明洞']);
+  });
+
+  // 순서 잠금: 횟수 제한이 LLM·네이버보다 먼저다. 누가 한글 검색어 만들기를 제한 위로 올리면 여기서 깨진다.
+  it('10. 횟수 제한(429)에 걸리면 한글 검색어 만들기(LLM)도 네이버도 부르지 않는다', async () => {
+    rateLimitMock.mockResolvedValueOnce({ ok: false, status: 429, retryAfterSec: 1800, error: 'Too many searches' });
+    toKoMock.mockResolvedValue('월송정');
+    naverReturns({ Wolsongjeong: [GOSEONG], 월송정: [ULJIN] });
+    const { status, body } = await search('Wolsongjeong', 'en');
+    expect(status).toBe(429);
+    expect(body.code).toBe('RATE_LIMITED');
+    expect(toKoMock).not.toHaveBeenCalled();
+    expect(axiosGetMock).not.toHaveBeenCalled();
   });
 });
 

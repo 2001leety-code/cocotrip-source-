@@ -275,7 +275,7 @@ export function AddressAutocomplete({
       clearTimeout(handle);
       controller.abort();
     };
-  }, [query, selected, value, t.errorMessage, t.rateLimited, lang]);
+  }, [query, selected, value, t, lang]); // t = I18N[lang] (상수 표의 한 칸 — 언어가 같으면 같은 객체)
 
   // ── 미니 지도 동적 임베드 (selected 변경 시) ─────────────────────────────
   const mapInstanceRef = useRef<unknown>(null);
