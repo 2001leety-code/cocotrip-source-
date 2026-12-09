@@ -83,6 +83,10 @@ describe('searchPlaces — 응답의 queryKo 로 정렬', () => {
     stubFetch({ items: serverOrdered, lang: 'en', queryKo: '파라다이스호텔 부산' });
     const r = await searchPlaces('Paradise Hotel Busan', { lang: 'en' });
     expect(r.items.map((o) => o.lat)).toEqual([1, 2]);
+    // 위 줄만으로는 "친 영어 글자로 정렬"해도 초록이다(후속 검토). 월송정 줄은 친 글자로 정렬하면 [2, 1] 이 된다 → 둘이 같이 잠근다.
+    stubFetch({ items, lang: 'en', queryKo: '월송정' });
+    const w = await searchPlaces('Wolsongjeong', { lang: 'en' });
+    expect(w.items.map((o) => o.lat)).toEqual([1, 2]);
   });
 
   it('queryKo 없음 → 예전처럼 친 글자로 정렬', async () => {

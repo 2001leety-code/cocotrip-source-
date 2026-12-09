@@ -58,4 +58,5 @@ npm run verify:all   # 실제 build(check:types 별칭) + mojibake + unit
 ## ⚠️ 승인 경계 (실행 전 가정 명시 + 확인)
 
 프로덕션·결제·인증·보안·파괴적 데이터 변경·비가역 동작(배포·`git push`·merge·secret rotation·prod API 호출)은 **사용자가 현재 작업에서 명시적으로 요청**했을 때만 수행한다. 그 외엔 멈추고 확인.
+예외 1개(운영자 승인 2026-12-09, `AGENTS.md` 5장과 같은 줄): Brain OS 웹 검사(web-guard)의 정해진 묶음은 MCP `web_check_run`(인자 없음)·`web_check_results` 로 돌리고 읽어도 된다 — 대상 주소·검색어·한도는 바꾸지 않는다.
 검증만 요청받았으면 코드를 자동 수정하지 않는다(특히 돈·식이·인증 코드).
