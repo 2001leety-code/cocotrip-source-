@@ -13,10 +13,13 @@ type PricingSpec = {
 const PRICING_SPEC = JSON.parse(
   readFileSync(join(process.cwd(), 'src/data/pricing_spec.json'), 'utf8'),
 ) as PricingSpec;
+// 2026-12-09: 인천 출발 목록은 다른 공항 픽업 4개를 건너뛰고(Step3Destination 의 ICN_HIDDEN_AIRPORT_KEYS),
+//   서울 출발 당일 투어 목록에는 부산 당일 투어가 없다(DAY_TOUR_ORIGINS).
+const ICN_HIDDEN_AIRPORT_KEYS = ['busan-metro', 'gimpo-seoul-central', 'gimpo-seoul-gangnam', 'jeju-metro'];
 const AIRPORT_DESTINATION_COUNT = Object.keys(PRICING_SPEC.airport_transfer_prices)
-  .filter((key) => key !== 'comment').length;
+  .filter((key) => key !== 'comment' && !ICN_HIDDEN_AIRPORT_KEYS.includes(key)).length;
 const DAY_TOUR_DESTINATION_COUNT = Object.keys(PRICING_SPEC.daily_tour_prices)
-  .filter((key) => key !== 'comment').length;
+  .filter((key) => key !== 'comment' && key !== 'busan-day').length;
 
 const LANGUAGES = ['ko', 'en', 'ja', 'zh'] as const;
 type Language = (typeof LANGUAGES)[number];
@@ -35,10 +38,10 @@ const NEXT: Record<Language, string> = {
 };
 
 const AIRPORT_EDGE_TITLES: Record<Language, [string, string]> = {
-  ko: ['서울 도심 (명동·홍대·종로·용산)', '제주 시내 (CJU 픽업)'],
-  en: ['Seoul City Center (Myeongdong, Hongdae, Jongno)', 'Jeju Metro (CJU pickup)'],
-  ja: ['ソウル都心（明洞・弘大・鍾路・龍山）', '済州市内（済州空港発）'],
-  zh: ['首尔市中心（明洞·弘大·钟路·龙山）', '济州市区（济州机场出发）'],
+  ko: ['서울 도심 (명동·홍대·종로·용산)', '부산 (ICN 직행)'],
+  en: ['Seoul City Center (Myeongdong, Hongdae, Jongno)', 'Busan (ICN Direct)'],
+  ja: ['ソウル都心（明洞・弘大・鍾路・龍山）', '釜山（仁川空港直行）'],
+  zh: ['首尔市中心（明洞·弘大·钟路·龙山）', '釜山（仁川机场直达）'],
 };
 
 const AIRPORT_ENGLISH_TITLES = [
@@ -58,9 +61,9 @@ const AIRPORT_ENGLISH_TITLES = [
 
 const SERVICE_EXPECTATIONS = {
   day_tour: {
-    count: 7,
-    ja: ['ソウル市内ツアー', '釜山日帰りツアー'],
-    zh: ['首尔市区一日游', '釜山一日游'],
+    count: 6,
+    ja: ['ソウル市内ツアー', '慶州・全州ツアー'],
+    zh: ['首尔市区一日游', '庆州·全州游'],
   },
   multi_day: {
     count: 10,
@@ -159,7 +162,7 @@ async function expectSafeGeometry(page: Page, context: string) {
 test.describe('/charter Step3 표시 언어와 반응형 계약', () => {
   for (const viewport of VIEWPORTS) {
     for (const language of LANGUAGES) {
-      test(`${viewport.width}px · ${language} · 공항 목적지 12개`, async ({ page }, testInfo) => {
+      test(`${viewport.width}px · ${language} · 공항 목적지 목록`, async ({ page }, testInfo) => {
         test.skip(testInfo.project.name !== 'Desktop Chrome', '뷰포트를 직접 지정하는 단일 프로젝트 검사');
         await page.setViewportSize(viewport);
         await installLanguage(page, language);

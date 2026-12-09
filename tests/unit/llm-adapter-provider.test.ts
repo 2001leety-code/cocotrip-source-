@@ -176,6 +176,36 @@ describe('checkDailyCallLimit', () => {
     expect(db._docs['llm_guard/2026-10-13']).toBe(2);
     await expect(checkDailyCallLimit({ adminDb: db, now })).rejects.toMatchObject({ code: 'LLM_DAILY_LIMIT', statusCode: 503 });
   });
+  // 2026-12-09: planner roles (a paying customer's itinerary) and every other role (translation, place search,
+  // chat) count on separate ledgers, so search traffic can no longer stop the planner for the day.
+  it('non-planner roles use llm_guard/<kstDay>_aux and cannot exhaust the planner ledger', async () => {
+    process.env.LLM_DAILY_CALL_LIMIT = '2';
+    const db = fakeDb();
+    const now = Date.UTC(2026, 9, 13, 3, 0, 0);
+    await checkDailyCallLimit({ adminDb: db, now, role: 'translate' });
+    await checkDailyCallLimit({ adminDb: db, now, role: 'translate' });
+    await expect(checkDailyCallLimit({ adminDb: db, now, role: 'translate' })).rejects.toMatchObject({ code: 'LLM_DAILY_LIMIT' });
+    for (const role of PLANNER_ROLES) {
+      await expect(checkDailyCallLimit({ adminDb: db, now, role })).resolves.toMatchObject({ allowed: true });
+    }
+    expect(db._docs['llm_guard/2026-10-13_aux']).toBe(3);
+    expect(db._docs['llm_guard/2026-10-13']).toBe(PLANNER_ROLES.length);
+  });
+  // 2026-12-09 preview measurement: one foreign-language place search = up to 21 LLM calls. On the shared _aux ledger
+  // a handful of searches would stop the free preview, chat and plan translation for the day, so the search names its own ledger.
+  it('a caller-named ledger (place search) counts on llm_guard/<kstDay>_search, apart from _aux and the planner', async () => {
+    process.env.LLM_DAILY_CALL_LIMIT = '2';
+    const db = fakeDb();
+    const now = Date.UTC(2026, 9, 13, 3, 0, 0);
+    await checkDailyCallLimit({ adminDb: db, now, role: 'translate', ledger: 'search' });
+    await checkDailyCallLimit({ adminDb: db, now, role: 'translate', ledger: 'search' });
+    await expect(checkDailyCallLimit({ adminDb: db, now, role: 'translate', ledger: 'search' })).rejects.toMatchObject({ code: 'LLM_DAILY_LIMIT' });
+    await expect(checkDailyCallLimit({ adminDb: db, now, role: 'translate' })).resolves.toMatchObject({ allowed: true });
+    await expect(checkDailyCallLimit({ adminDb: db, now, role: 'quick' })).resolves.toMatchObject({ allowed: true });
+    expect(db._docs['llm_guard/2026-10-13_search']).toBe(3);
+    expect(db._docs['llm_guard/2026-10-13_aux']).toBe(2);
+    expect(db._docs['llm_guard/2026-10-13']).toBeUndefined();
+  });
   it('default limit is 300 and missing db fails open', async () => {
     await expect(checkDailyCallLimit({ adminDb: null })).resolves.toMatchObject({ allowed: true, limit: 300 });
   });
@@ -346,6 +376,27 @@ describe('runtime engine switch (admin flag llm_use_claude)', () => {
     expect(gem.generateContent).not.toHaveBeenCalled();
     expect(model.provider).toBe('claude');
     expect(model.modelId).toBe('claude-haiku-5-5');
+  });
+
+  it('the model guard counts on the ledger of its own role (translate → _aux, main → planner ledger)', async () => {
+    process.env.ANTHROPIC_API_KEY = 'test-key';
+    const written: string[] = [];
+    const db = {
+      collection: (c: string) => ({
+        doc: (id: string) => ({
+          get: async () => (c === 'admin_config' ? { exists: true, data: () => ({ llm_use_claude: true }) } : { exists: false, data: () => ({}) }),
+          set: async () => { if (c === 'llm_guard') written.push(id); },
+        }),
+      }),
+    };
+    const { client } = claudeStub();
+    await createLlmModel({}, { role: 'translate', _adminDb: db, _client: client }).generateContent('hi');
+    await createLlmModel({}, { role: 'main', _adminDb: db, _client: client }).generateContent('hi');
+    await createLlmModel({}, { role: 'translate', ledger: 'search', _adminDb: db, _client: client }).generateContent('hi');
+    expect(written).toHaveLength(3);
+    expect(written[0]).toMatch(/^\d{4}-\d{2}-\d{2}_aux$/);
+    expect(written[1]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(written[2]).toMatch(/^\d{4}-\d{2}-\d{2}_search$/);
   });
 
   it('flag OFF outranks env LLM_PROVIDER=claude ⇒ Gemini, never handing a claude model id to the Gemini SDK', async () => {

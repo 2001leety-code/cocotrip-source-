@@ -3,6 +3,7 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render } from '@testing-library/react';
 import { Step3Destination } from '../../src/components/charter/Step3Destination';
+import { ICN_HIDDEN_AIRPORT_KEYS } from '../../src/components/charter/destinationOrigins';
 import type { WizardState } from '../../src/components/charter/types';
 import {
   AIRPORT_TRANSFER_PRICES,
@@ -129,19 +130,23 @@ describe('/charter Step3 목적지 카드 — 가격 자료와 표시 언어 분
       origin: 'ICN',
       service: 'airport_transfer',
     });
-    const source = Object.values(AIRPORT_TRANSFER_PRICES).map((item) => item[language]);
-    expect(titles).toEqual(source);
-    expect(cards).toHaveLength(Object.keys(AIRPORT_TRANSFER_PRICES).length);
+    // 인천 출발 목록은 다른 공항 픽업 상품 4개를 건너뛴다(ICN_HIDDEN_AIRPORT_KEYS).
+    const shown = Object.entries(AIRPORT_TRANSFER_PRICES).filter(([key]) => !ICN_HIDDEN_AIRPORT_KEYS.includes(key));
+    expect(titles).toEqual(shown.map(([, item]) => item[language]));
+    expect(cards).toHaveLength(shown.length);
     unmount();
   });
 
-  it.each(['ja', 'zh'] as const)('%s: 공항 목적지 12개가 영어 원문 대신 현지어다', (language) => {
+  it.each(['ja', 'zh'] as const)('%s: 인천 출발 공항 목적지가 영어 원문 대신 현지어다', (language) => {
     const { titles, cards, unmount } = renderStep3(language, {
       origin: 'ICN',
       service: 'airport_transfer',
     });
-    expect(titles).toEqual(AIRPORT_TITLES[language]);
-    expect(cards).toHaveLength(Object.keys(AIRPORT_TRANSFER_PRICES).length);
+    // AIRPORT_TITLES 는 가격표 12개 순서(키 순서) 그대로 — 숨기는 키 자리를 뺀다.
+    const keys = Object.keys(AIRPORT_TRANSFER_PRICES);
+    expect(keys).toHaveLength(AIRPORT_TITLES[language].length);
+    expect(titles).toEqual(AIRPORT_TITLES[language].filter((_, i) => !ICN_HIDDEN_AIRPORT_KEYS.includes(keys[i])));
+    expect(cards).toHaveLength(keys.length - ICN_HIDDEN_AIRPORT_KEYS.length);
     for (const item of Object.values(AIRPORT_TRANSFER_PRICES)) {
       expect(titles).not.toContain(item.en);
     }
@@ -149,8 +154,9 @@ describe('/charter Step3 목적지 카드 — 가격 자료와 표시 언어 분
   });
 
   it.each(['ja', 'zh'] as const)('%s: 당일 투어 7개가 영어 원문 대신 현지어다', (language) => {
+    // CUSTOM(주소로 넣은 출발지) = 권역을 몰라 7개가 다 보인다. 출발지별 걸러내기는 charter-destination-options.test.ts.
     const { titles, cards, unmount } = renderStep3(language, {
-      origin: 'SEL_METRO',
+      origin: 'CUSTOM',
       service: 'day_tour',
     });
     expect(titles).toEqual(DAY_TOUR_TITLES[language]);

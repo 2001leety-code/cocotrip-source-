@@ -1,6 +1,6 @@
 // Step 3: 목적지 선택 — Step1(출발)+Step2(서비스)에 따라 동적 옵션 · i18n
 // PR-H: 자유 입력 → AddressAutocomplete (Naver Local Search + 미니 지도 확인 카드).
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import {
   AIRPORT_TRANSFER_PRICES,
   DAILY_TOUR_PRICES,
@@ -19,8 +19,27 @@ import {
   kpopVenueLabel,
   matrixDestinationLabel,
 } from './destinationDisplayLabels';
+// 어느 출발지에서 어떤 카드가 보이는지 정하는 표(순수 파일 — 화면 파일은 부품만 내보낸다).
+import { AIRPORT_PRODUCT_ORIGIN, DAY_TOUR_ORIGINS, ICN_HIDDEN_AIRPORT_KEYS, dayTourVisibleForOrigin } from './destinationOrigins';
 
 const MAX_WAYPOINTS = 5; // TMAP passList 제한
+
+// 출발지를 주소로 넣은 손님에게 카드 아랫줄로 보여 주는 출발 권역.
+const TOUR_REGION_TEXT: Record<'ko' | 'en' | 'ja' | 'zh', { seoul: string; busan: string; both: string }> = {
+  ko: { seoul: '서울 출발', busan: '부산 출발', both: '서울·부산 출발' },
+  en: { seoul: 'Departs from Seoul', busan: 'Departs from Busan', both: 'Departs from Seoul or Busan' },
+  ja: { seoul: 'ソウル出発', busan: '釜山出発', both: 'ソウル・釜山出発' },
+  zh: { seoul: '首尔出发', busan: '釜山出发', both: '首尔·釜山出发' },
+};
+
+function tourRegionLabel(tourKey: string, language: 'ko' | 'en' | 'ja' | 'zh'): string {
+  const allowed = DAY_TOUR_ORIGINS[tourKey];
+  if (!allowed) return '';
+  const t = TOUR_REGION_TEXT[language] || TOUR_REGION_TEXT.en;
+  const seoul = allowed.includes('ICN');
+  const busan = allowed.includes('PUS');
+  return seoul && busan ? t.both : busan ? t.busan : t.seoul;
+}
 
 const WP_TEXT: Record<'ko' | 'en' | 'ja' | 'zh', { title: string; hint: string; add: string; stop: string; remove: string; needCoords: string }> = {
   ko: { title: '경유지 (선택)', hint: '가는 길에 들를 곳을 순서대로 추가하세요. 실제 도로 경로로 요금이 계산됩니다.', add: '+ 경유지 추가', stop: '경유지', remove: '삭제', needCoords: '출발지·목적지를 자동완성으로 확정하면 경유지 요금이 반영됩니다.' },
@@ -65,6 +84,7 @@ export function Step3Destination({ state, patch, language = 'en' }: Props) {
     if (state.service === 'airport_transfer') {
       if (state.origin === 'ICN') {
         for (const [key, dest] of Object.entries(AIRPORT_TRANSFER_PRICES)) {
+          if (ICN_HIDDEN_AIRPORT_KEYS.includes(key)) continue; // 다른 공항(PUS/GMP/CJU) 픽업 상품은 인천 출발 목록에 안 보인다.
           const d = dest as { ko: string; en: string; priceKRW: number; durationMin: number };
           list.push({
             key,
@@ -88,11 +108,13 @@ export function Step3Destination({ state, patch, language = 'en' }: Props) {
       }
     } else if (state.service === 'day_tour') {
       for (const [key, tour] of Object.entries(DAILY_TOUR_PRICES)) {
+        if (!dayTourVisibleForOrigin(key, state.origin)) continue;
         const t = tour as { ko: string; en: string; priceKRW: number; hours: number };
+        const region = state.origin === 'CUSTOM' ? tourRegionLabel(key, language) : '';
         list.push({
           key,
           title: dayTourDestinationLabel(key, language === 'ko' ? t.ko : t.en, language),
-          sub: `₩${t.priceKRW.toLocaleString('ko-KR')} · ${t.hours}h`,
+          sub: `₩${t.priceKRW.toLocaleString('ko-KR')} · ${t.hours}h${region ? ` · ${region}` : ''}`,
         });
       }
     } else if (state.service === 'multi_day') {
@@ -130,9 +152,23 @@ export function Step3Destination({ state, patch, language = 'en' }: Props) {
     return list;
   }, [state.service, state.origin, language, i18n.minutesUnit]);
 
+  // 고른 뒤 1단계에서 출발지를 바꾸면 고른 카드가 지금 목록에서 사라질 수 있다 → 선택을 지운다(결제까지 안 가게).
+  // 공항 픽업은 어느 방향이든 지운다: 결제 서버는 키로만 값을 정해서, 인천 상품을 고르고 김포로 바꾸면
+  // 인천 값으로 결제됐다. 그 공항 것인 상품(gimpo-seoul-central 등)은 김포 목록(거리표)에 카드가 없어도 맞는 선택이라 남긴다.
+  // 주소 검색으로 정해진 것(destinationCustom)과 다른 서비스 목록은 건드리지 않는다.
+  const pickedKey = state.destinationKey;
+  const ownAirportProduct = state.service === 'airport_transfer' && !!pickedKey && !!AIRPORT_TRANSFER_PRICES[pickedKey]
+    && (AIRPORT_PRODUCT_ORIGIN[pickedKey] || 'ICN') === state.origin;
+  const cardListService = state.service === 'day_tour' || (state.service === 'airport_transfer' && !!state.origin);
+  const staleCardKey = cardListService && !!pickedKey && !state.destinationCustom
+    && !options.some(o => o.key === pickedKey) && !ownAirportProduct;
+  useEffect(() => {
+    if (staleCardKey) patch({ destinationKey: undefined });
+  }, [staleCardKey, patch]);
+
   return (
     <div className="charter-funnel-step-body space-y-2.5 sm:space-y-5">
-      {options.length === 0 && (
+      {options.length === 0 && !(state.service === 'day_tour' && state.origin) && (
         <p className="charter-funnel-note charter-funnel-note-neutral text-sm text-white/55 py-4">{i18n.selectOriginFirst}</p>
       )}
       <div data-testid="charter-destination-grid" className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3">

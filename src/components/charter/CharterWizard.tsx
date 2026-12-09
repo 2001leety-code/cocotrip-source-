@@ -15,6 +15,7 @@ import { mergeProfileDefaults, normalizeProfilePhone } from '@/lib/profilePrefil
 import { useCharterFunnelTracking } from './useCharterFunnelTracking';
 import { originCodeLabel, resolveDestinationKeyLabel } from './destinationDisplayLabels';
 import { INITIAL_WIZARD_STATE } from './types';
+import { BUS_SUMMARY_HEAD } from './vehicleInfo';
 import type { WizardState } from './types';
 import { Step1Origin } from './Step1Origin';
 import { getWizardI18n, serviceModeLabel } from './wizard-i18n';
@@ -410,7 +411,8 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
   // 마감 칩 — 고른 상품의 실제 마감시간. 아직 상품이 안 정해졌으면 이 위저드의 기본군(전세차량)
   //   값을 쓴다. 당일투어 **패키지**를 고르면 투어(8h)로 바뀐다.
   const cutoffProductType = resolveProductType(state).productType;
-  const cutoffHours = cutoffProductType ? getCutoffHours(cutoffProductType) : CHARTER_VEHICLE_CUTOFF_HOURS;
+  // 5단계부터는 본문(Step5DateOptions)·실제 판정과 같은 식 — 버스처럼 상품이 안 정해져도 8h 로 맞춘다(표시만).
+  const cutoffHours = (cutoffProductType || currentStep >= 5) ? getCutoffHours(cutoffProductType) : CHARTER_VEHICLE_CUTOFF_HOURS;
   const cutoffChipLabel = language === 'ko' ? `${cutoffHours}시간 전 마감`
     : language === 'ja' ? `${cutoffHours}時間前締切`
     : language === 'zh' ? `提前${cutoffHours}小时截止`
@@ -429,7 +431,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
                 {i18n.stepOf} {currentStep} / {STEP_LABELS.length}
               </div>
               <div className="charter-funnel-trust-chips hidden items-center gap-3 text-[11px] font-semibold text-white/70 sm:flex">
-                <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5 text-[#00D28C]" /> PayPal</span>
+                {!isInquiryVehicle && <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5 text-[#00D28C]" /> PayPal</span>}
                 <span className="inline-flex items-center gap-1.5"><Clock3 className="h-3.5 w-3.5 text-[#C4956A]" /> {cutoffChipLabel}</span>
               </div>
             </div>
@@ -590,7 +592,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
                   {language === 'ko' ? '예약 요약' : language === 'ja' ? '予約サマリー' : language === 'zh' ? '预订摘要' : 'Trip summary'}
                 </div>
                 <p className="mt-2 text-xl font-black leading-tight text-white">
-                  {(desktopAmount ? `${desktopAmount} USD` : null) || (language === 'ko' ? '정보를 선택하면 견적이 나옵니다' : language === 'ja' ? '選択すると見積もりが表示されます' : language === 'zh' ? '选择后即显示报价' : 'Quote appears as you choose')}
+                  {(desktopAmount ? `${desktopAmount} USD` : null) || (isInquiryVehicle ? BUS_SUMMARY_HEAD[language] : null) || (language === 'ko' ? '정보를 선택하면 견적이 나옵니다' : language === 'ja' ? '選択すると見積もりが表示されます' : language === 'zh' ? '选择后即显示报价' : 'Quote appears as you choose')}
                 </p>
                 {desktopAmount && stickyAmountKRW != null && (
                   <p className="charter-funnel-note mt-1 text-xs text-white/70">{`₩${stickyAmountKRW.toLocaleString('ko-KR')} KRW`}</p>
@@ -632,11 +634,13 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
                 <p className="mt-2 text-xs font-bold text-white charter-funnel-summary-note-value">{cutoffHours}h</p>
                 <p className="text-[11px] text-white/70 charter-funnel-summary-note-caption">{language === 'ko' ? '예약 마감' : language === 'ja' ? '予約締切' : language === 'zh' ? '预订截止' : 'booking cutoff'}</p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4 charter-funnel-summary-note-card">
-                <CreditCard className="h-4 w-4 text-[#B9A4FF]" />
-                <p className="mt-2 text-xs font-bold text-white charter-funnel-summary-note-value">PayPal</p>
-                <p className="text-[11px] text-white/70 charter-funnel-summary-note-caption">{language === 'ko' ? '보안 결제' : language === 'ja' ? '安全な決済' : language === 'zh' ? '安全支付' : 'secure checkout'}</p>
-              </div>
+              {!isInquiryVehicle && (
+                <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4 charter-funnel-summary-note-card">
+                  <CreditCard className="h-4 w-4 text-[#B9A4FF]" />
+                  <p className="mt-2 text-xs font-bold text-white charter-funnel-summary-note-value">PayPal</p>
+                  <p className="text-[11px] text-white/70 charter-funnel-summary-note-caption">{language === 'ko' ? '보안 결제' : language === 'ja' ? '安全な決済' : language === 'zh' ? '安全支付' : 'secure checkout'}</p>
+                </div>
+              )}
             </div>
           </div>
         </aside>

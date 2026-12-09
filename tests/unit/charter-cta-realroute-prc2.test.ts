@@ -95,6 +95,20 @@ describe('Flag ON -- busan plan.input.area', () => {
     const qs = parseQS(result.url);
     expect(qs.get('destinationKey')).toBe('busan-day');
   });
+
+  // 2026-12-09: the wizard shows busan-day only for Busan origins. A Seoul-origin link to it
+  // dead-ends at step 3 (selection cleared, no Busan card), so the link must start from Busan.
+  it('busan-day link starts from Busan (BUS_METRO), flag ON and flag OFF', () => {
+    for (const city of ['busan', 'yeosu', 'daegu']) {
+      const on = parseQS(buildCharterCTAUrl({ day: makeDay({ city }), featureEnabled: true }).url);
+      expect(on.get('destinationKey'), city).toBe('busan-day');
+      expect(on.get('origin'), city).toBe('BUS_METRO');
+    }
+    const off = parseQS(buildCharterCTAUrl({ day: makeDay(), detectedTourType: 'busan-day', featureEnabled: false }).url);
+    expect(off.get('origin')).toBe('BUS_METRO');
+    const offSeoul = parseQS(buildCharterCTAUrl({ day: makeDay(), detectedTourType: 'gyeongju-jeonju', featureEnabled: false }).url);
+    expect(offSeoul.get('origin')).toBe('SEL_METRO');
+  });
 });
 
 // -- (c) Flag ON + jeju -- no mapping -> detectedTourType fallback --

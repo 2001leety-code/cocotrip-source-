@@ -19,7 +19,7 @@
 | `ANTHROPIC_API_KEY` | env 🔐Sensitive | 없음 | `LLM_PROVIDER=claude` 일 때 필수. 없으면 해당 호출 500 CONFIG_ERROR |
 | `CLAUDE_MODEL_PLANNER` | env | `claude-sonnet-5-5` | 일정 생성(main/block) 모델 |
 | `CLAUDE_MODEL_DEFAULT` | env | `claude-haiku-5-5` | 그 외 전부 |
-| `LLM_DAILY_CALL_LIMIT` | env | `300` | KST 일일 실호출 상한. Firestore `llm_guard/{day}.count`. 초과 = 503 `LLM_DAILY_LIMIT` |
+| `LLM_DAILY_CALL_LIMIT` | env | `300` | KST 일일 실호출 상한 — 장부 셋에 **각각** 적용(2026-12-09): 플래너 main·block = `llm_guard/{day}`, 장소 검색(검색어 한글 바꾸기 + 결과 번역) = `llm_guard/{day}_search`, 그 밖(무료 미리보기·채팅·번역 등) = `llm_guard/{day}_aux`. 초과 = 503 `LLM_DAILY_LIMIT`(검색은 번역 없이 한글 결과로 떨어짐) |
 | `LLM_KILL_SWITCH` | env | 꺼짐 | `1` = 모든 LLM 호출 즉시 503 `LLM_DISABLED` (재배포 필요) |
 | `llm_kill_switch` | 런타임 플래그(어드민 조종석) | false | 위와 동일, **재배포 없이 즉시**. 어드민 → 런타임 플래그 패널 |
 | `LLM_MAX_TOKENS_CAP` | env | `32000` | Claude `max_tokens` 상한 |

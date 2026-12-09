@@ -16,7 +16,9 @@
 import { useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { WizardState, LodgingLocation, VehicleType, QuoteBreakdown } from './types';
-import { EXTRA_CHARGES } from '@/data/charterPricing';
+import { EXTRA_CHARGES, KPOP_SHUTTLE } from '@/data/charterPricing';
+import { kpopVenueLabel, resolveDestinationKeyLabel } from './destinationDisplayLabels';
+import { BUS_INQUIRY_NOTE } from './vehicleInfo';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
 import { getWizardI18n } from './wizard-i18n';
 import { calcVehicleCount } from '@/lib/luggageVehicle';
@@ -187,6 +189,13 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
   const totalStr = subtotalKRW > 0 ? formatKRW(subtotalKRW) : '—';
   const usdStr = subtotalKRW > 0 ? formatCharterUSD(subtotalKRW) : '';
   const baseStr = baseChargeKRW > 0 ? formatKRW(baseChargeKRW) : '—';
+  // 5단계 요약 제목 — 내부 이름(seoul-central)·한글 이름 대신 화면 언어 이름. K-pop 은 공연장 이름.
+  const kpopVenue = state.service === 'kpop_shuttle'
+    ? KPOP_SHUTTLE.venues.find((v) => v.name === state.destinationKey)
+    : undefined;
+  const kpopTitle = kpopVenue
+    ? kpopVenueLabel(kpopVenue.nameEn, kpopVenue.name, kpopVenue.locationEn, kpopVenue.location, langCode).title
+    : '';
 
   // 🔧 2026-07-18: 결제 정보 카드 내역 행 — 이전엔 기본요금 1줄+총액만 렌더돼 옵션(면허가이드
   //   ₩300,000 등)·야간할증·멀티데이 할인이 총액에 숨은 채 "₩124,800 인데 총액 ₩424,800" 처럼
@@ -429,10 +438,13 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
           phone placeholder: placeholderPhone 미전달 → 기본값 '+82 10 1234 5678'(국가코드 포함) 사용.
             wizard i18n.customerPhonePlaceholder ko='010-1234-5678'(국가코드 無)는 외국인이 +82 칸 믿고
             국내번호 입력 → SMS 오발송하는 바로 그 문제를 재유발하므로 의도적으로 안 씀. */}
+      {state.vehicle === 'bus' && (
+        <p data-testid="charter-bus-inquiry-note" className="charter-funnel-note mb-3 text-xs leading-relaxed text-amber-300">⚠ {BUS_INQUIRY_NOTE[langCode]}</p>
+      )}
       <div className="rounded-[24px] border border-white/10 bg-white/[0.025] p-3 sm:p-4">
         <BookingInfoForm
           eyebrow={i18n.step5}
-          title={state.destinationKey ?? state.destinationCustom ?? (state.origin ?? '')}
+          title={state.destName || kpopTitle || resolveDestinationKeyLabel(state.destinationKey, language, state.destinationCustom)}
           dateText={`${state.startDate ?? '-'}${pickup ? ` ${pickup}` : ''}`}
           paxText={`${state.paxCount ?? '-'}${i18n.maxUnit}`}
           isAirport={isAirport}

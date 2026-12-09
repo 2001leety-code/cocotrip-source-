@@ -16,7 +16,7 @@
 
 import { useEffect, useRef, useState, useCallback, useId } from 'react';
 import { MapPin, Edit2, Loader2, X, Check } from 'lucide-react';
-import { rankByQueryMatch, type PlaceSearchItem } from '@/lib/placeSearch';
+import { orderPlaceResults, type PlaceSearchItem } from '@/lib/placeSearch';
 
 // ── Naver Maps SDK 타입 (전역) ────────────────────────────────────────────
 declare global {
@@ -43,12 +43,15 @@ const I18N: Record<Lang, {
   confirmNo: string;
   changeButton: string;
   errorMessage: string;
+  /** 429 (IP당 1시간 검색 횟수 초과) — minutes = Retry-After 를 분으로 올림 */
+  rateLimited: (minutes: number) => string;
   mapUnavailable: string;
   selectedLabel: string;
 }> = {
   ko: {
     searching: '검색 중...',
-    noResults: '검색 결과 없음. 다시 입력해보세요.',
+    noResults: '검색 결과가 없어요. 한글 이름(예: 불국사)이나 가까운 역·호텔 이름으로 찾아보세요.',
+    rateLimited: (m) => `검색을 너무 많이 했어요. 약 ${m}분 뒤에 다시 찾아 주세요.`,
     confirmTitle: '이 주소가 맞나요?',
     confirmYes: '맞음',
     confirmNo: '다시 입력',
@@ -59,7 +62,8 @@ const I18N: Record<Lang, {
   },
   en: {
     searching: 'Searching...',
-    noResults: 'No results. Try different keywords.',
+    noResults: 'No results. Try the Korean name (e.g. 불국사) or a nearby station or hotel.',
+    rateLimited: (m) => `Too many searches. Please try again in about ${m} min.`,
     confirmTitle: 'Is this the right address?',
     confirmYes: 'Yes',
     confirmNo: 'Re-enter',
@@ -70,7 +74,8 @@ const I18N: Record<Lang, {
   },
   ja: {
     searching: '検索中...',
-    noResults: '検索結果なし。別のキーワードをお試しください。',
+    noResults: '検索結果がありません。韓国語の名前（例: 불국사）か、近くの駅・ホテル名でお試しください。',
+    rateLimited: (m) => `検索回数が多すぎます。約${m}分後にもう一度お試しください。`,
     confirmTitle: 'この住所で正しいですか？',
     confirmYes: 'はい',
     confirmNo: '再入力',
@@ -81,7 +86,8 @@ const I18N: Record<Lang, {
   },
   zh: {
     searching: '搜索中...',
-    noResults: '没有搜索结果。请尝试其他关键词。',
+    noResults: '没有搜索结果。请输入韩文名称（例如：불국사），或附近的车站、酒店名称。',
+    rateLimited: (m) => `搜索次数过多。请约${m}分钟后再试。`,
     confirmTitle: '这个地址对吗？',
     confirmYes: '是',
     confirmNo: '重新输入',
@@ -234,7 +240,13 @@ export function AddressAutocomplete({
           const txt = await res.text().catch(() => '');
           if (cancelled) return;
           console.warn('[AddressAutocomplete] api error', res.status, txt);
-          setError(t.errorMessage);
+          if (res.status === 429) {
+            // 서버가 Retry-After(초)를 준다. 없으면 창 크기(1시간)를 넘지 않는 60분.
+            const sec = Number(res.headers.get('Retry-After'));
+            setError(t.rateLimited(sec > 0 ? Math.ceil(sec / 60) : 60));
+          } else {
+            setError(t.errorMessage);
+          }
           setResults([]);
           setShowDropdown(true);
           return;
@@ -243,7 +255,8 @@ export function AddressAutocomplete({
         if (cancelled) return;
         const items: ApiItem[] = Array.isArray(data?.items) ? data.items : [];
         // #4: 쿼리 구문 매칭 우선 안정정렬 — 엉뚱한 첫 결과 방지 (순서만; 결과/좌표 불변).
-        setResults(rankByQueryMatch(items, query.trim()));
+        // 묶음 1: 서버가 한글 검색어(queryKo)로 더 찾았으면 서버가 세운 순서 그대로 — 규칙은 orderPlaceResults 한 곳.
+        setResults(orderPlaceResults(items, query.trim(), data?.queryKo));
         setShowDropdown(true);
       } catch (e) {
         if (cancelled) return;
@@ -261,7 +274,7 @@ export function AddressAutocomplete({
       clearTimeout(handle);
       controller.abort();
     };
-  }, [query, selected, value, t.errorMessage, lang]);
+  }, [query, selected, value, t, lang]); // t = I18N[lang] (상수 표의 한 칸 — 언어가 같으면 같은 객체)
 
   // ── 미니 지도 동적 임베드 (selected 변경 시) ─────────────────────────────
   const mapInstanceRef = useRef<unknown>(null);

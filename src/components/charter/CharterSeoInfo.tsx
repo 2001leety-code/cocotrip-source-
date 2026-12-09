@@ -20,6 +20,8 @@ import {
   CHARTER_USD_FIX_RATE,
 } from '@/data/charterPricing';
 import { CHARTER_VEHICLE_CUTOFF_HOURS, TOUR_CUTOFF_HOURS } from '@/lib/bookingCutoff';
+import { vehiclePassengerCap } from './vehicleInfo';
+import type { VehicleType } from './types';
 // 🔴 2026-07-30: 여기서 `formatPrice`(표시환율 1430)를 쓰면 본문 $87 · 결제 $89 로 갈라진다.
 //   차터 금액은 청구 공식과 같은 `charterUsd` 로만 만든다 (charter-usd-single-source.test.ts 가드).
 import { formatCharterKrwUsd } from '@/lib/charterUsd';
@@ -34,7 +36,7 @@ const COPY: Record<Lang, {
   pricingTitle: string; pricing: (v: { icnSeoulPrice: string | null; nightPct: number; usdRate: number }) => string[];
   vehiclesTitle: string; vehiclesNote: string; paxLabel: (n: number) => string; paxCustom: string;
   processTitle: string; process: string[];
-  faqTitle: string; faq: (v: { charterCutoff: number; tourCutoff: number; nightPct: number; guideKrw: string }) => Array<[string, string]>;
+  faqTitle: string; faq: (v: { charterCutoff: number; tourCutoff: number; nightPct: number; guideKrw: string; stariaPax: number }) => Array<[string, string]>;
   trustTitle: string; trust: (v: { tolerancePct: number }) => string[];
 }> = {
   ko: {
@@ -68,12 +70,12 @@ const COPY: Record<Lang, {
       '결제 후 확인 메일이 발송되고, 배차가 확정되면 기사 정보를 안내합니다.',
     ],
     faqTitle: '자주 묻는 질문',
-    faq: ({ charterCutoff, tourCutoff, nightPct, guideKrw }) => [
+    faq: ({ charterCutoff, tourCutoff, nightPct, guideKrw, stariaPax }) => [
       ['취소하면 환불되나요?', '이용 24시간 이상 전에 취소하면 100% 환불입니다. 24시간 미만 취소와 노쇼는 환불이 없습니다.'],
       ['언제까지 예약할 수 있나요?', `전세 차량은 이용 ${charterCutoff}시간 전, 투어는 ${tourCutoff}시간 전까지 예약할 수 있습니다. 그 이후에는 화면에서 예약이 닫힙니다.`],
       ['요금에 무엇이 포함되나요?', '유류비·통행료·주차비가 포함됩니다. 식사·입장료·음료·쇼핑 비용은 손님 부담입니다.'],
       ['야간에도 이용할 수 있나요?', `가능합니다. 18:00~05:59 픽업은 ${nightPct}% 할증이 적용됩니다.`],
-      ['인원이 9명보다 많으면요?', `스프린터(최대 15명) 또는 버스를 선택하면 됩니다. 스프린터는 면허 가이드를 옵션으로 추가할 수 있고(+₩${guideKrw}), 버스는 인원에 맞춰 따로 견적합니다.`],
+      [`인원이 ${stariaPax}명보다 많으면요?`, `스프린터(최대 15명) 또는 버스를 선택하면 됩니다. 스프린터는 면허 가이드를 옵션으로 추가할 수 있고(+₩${guideKrw}), 버스는 인원에 맞춰 따로 견적합니다.`],
       ['카시트를 요청할 수 있나요?', '예약 옵션에서 카시트를 추가할 수 있습니다. 금액은 견적에 함께 표시됩니다.'],
     ],
     trustTitle: '사업자 정보',
@@ -114,12 +116,12 @@ const COPY: Record<Lang, {
       'You receive a confirmation email, and driver details once the vehicle is assigned.',
     ],
     faqTitle: 'Frequently asked questions',
-    faq: ({ charterCutoff, tourCutoff, nightPct, guideKrw }) => [
+    faq: ({ charterCutoff, tourCutoff, nightPct, guideKrw, stariaPax }) => [
       ['Can I cancel and get a refund?', 'Cancel 24 hours or more before your service for a 100% refund. Cancellations inside 24 hours and no-shows are not refunded.'],
       ['How late can I book?', `Charter vehicles can be booked up to ${charterCutoff} hour(s) before pickup, tours up to ${tourCutoff} hours before. After that the booking closes on screen.`],
       ['What is included in the price?', 'Fuel, tolls and parking. Meals, admission tickets, drinks and shopping are paid by you.'],
       ['Do you drive at night?', `Yes. Pickups between 18:00 and 05:59 add a ${nightPct}% surcharge.`],
-      ['What if we are more than 9 people?', `Choose the Sprinter (up to 15) or a bus. With the Sprinter you can add a licensed guide as an option (+₩${guideKrw}). Buses are quoted individually by party size.`],
+      [`What if we are more than ${stariaPax} people?`, `Choose the Sprinter (up to 15) or a bus. With the Sprinter you can add a licensed guide as an option (+₩${guideKrw}). Buses are quoted individually by party size.`],
       ['Can I request a child seat?', 'Yes, add it in the booking options. The fee is shown in the quote.'],
     ],
     trustTitle: 'Company details',
@@ -160,12 +162,12 @@ const COPY: Record<Lang, {
       '決済後に確認メールが届き、配車が確定するとドライバー情報をご案内します。',
     ],
     faqTitle: 'よくある質問',
-    faq: ({ charterCutoff, tourCutoff, nightPct, guideKrw }) => [
+    faq: ({ charterCutoff, tourCutoff, nightPct, guideKrw, stariaPax }) => [
       ['キャンセルは返金されますか？', 'ご利用の24時間以上前のキャンセルは全額返金です。24時間未満のキャンセルと無連絡不参加は返金されません。'],
       ['いつまで予約できますか？', `チャーター車両は利用の${charterCutoff}時間前、ツアーは${tourCutoff}時間前まで予約できます。それ以降は画面上で受付を終了します。`],
       ['料金に含まれるものは？', '燃料費・高速料金・駐車料金です。食事・入場料・飲み物・買い物はお客様負担です。'],
       ['夜間も利用できますか？', `可能です。18:00〜05:59のピックアップは ${nightPct}% の割増です。`],
-      ['9名を超える場合は？', `スプリンター（最大15名）またはバスをお選びください。スプリンターは資格を持つガイドをオプションで追加できます（+₩${guideKrw}）。バスは人数に応じて個別に見積もります。`],
+      [`${stariaPax}名を超える場合は？`, `スプリンター（最大15名）またはバスをお選びください。スプリンターは資格を持つガイドをオプションで追加できます（+₩${guideKrw}）。バスは人数に応じて個別に見積もります。`],
       ['チャイルドシートは頼めますか？', '予約オプションで追加できます。料金は見積に表示されます。'],
     ],
     trustTitle: '事業者情報',
@@ -206,12 +208,12 @@ const COPY: Record<Lang, {
       '付款后会收到确认邮件；派车确定后我们会告知司机信息。',
     ],
     faqTitle: '常见问题',
-    faq: ({ charterCutoff, tourCutoff, nightPct, guideKrw }) => [
+    faq: ({ charterCutoff, tourCutoff, nightPct, guideKrw, stariaPax }) => [
       ['取消可以退款吗？', '用车前24小时以上取消可全额退款。24小时内取消及未到场不予退款。'],
       ['最晚什么时候可以预订？', `包车最晚可在用车前${charterCutoff}小时预订，旅游行程最晚前${tourCutoff}小时。之后页面会关闭预订。`],
       ['价格包含什么？', '包含油费、过路费与停车费。餐费、门票、饮料和购物由您自付。'],
       ['夜间可以用车吗？', `可以。18:00至05:59的接送加收 ${nightPct}% 附加费。`],
-      ['超过9人怎么办？', `可选择斯宾特（商务车，最多15人）或大巴。斯宾特可加选持证导游（+₩${guideKrw}），大巴按人数单独报价。`],
+      [`超过${stariaPax}人怎么办？`, `可选择斯宾特（商务车，最多15人）或大巴。斯宾特可加选持证导游（+₩${guideKrw}），大巴按人数单独报价。`],
       ['可以要求儿童座椅吗？', '可以，在预订附加项中添加，费用会显示在报价中。'],
     ],
     trustTitle: '企业信息',
@@ -241,10 +243,11 @@ export function CharterSeoInfo({ language, t }: { language: string; t: Translati
   const icnSeoulPrice = formatCharterKrwUsd(icnSeoulKRW);
   const nightPct = EXTRA_CHARGES.nightSurchargePercent || 20;
 
-  const vehicles = Object.values(VEHICLE_TYPES).map((v) => ({
+  const vehicles = Object.entries(VEHICLE_TYPES).map(([key, v]) => ({
     name: (v.name as Record<string, string>)[lang] || (v.name as Record<string, string>).en,
     // max_pax 999 = "정원 상한 없음(개별 견적)" 센티널. 그대로 찍으면 "최대 999명" 이 된다.
-    paxText: v.maxPassengers >= 100 ? c.paxCustom : c.paxLabel(v.maxPassengers),
+    // 좌석 수(max_pax: 9인승=9)가 아니라 손님이 탈 수 있는 상한(9인승=7)을 보여 준다.
+    paxText: v.maxPassengers >= 100 ? c.paxCustom : c.paxLabel(vehiclePassengerCap(key as VehicleType)),
     description: (v.description as Record<string, string>)[lang] || (v.description as Record<string, string>).en,
   }));
 
@@ -257,6 +260,7 @@ export function CharterSeoInfo({ language, t }: { language: string; t: Translati
     tourCutoff: TOUR_CUTOFF_HOURS,
     nightPct,
     guideKrw: EXTRA_CHARGES.englishGuidePerDay.toLocaleString('ko-KR'), // Step5 옵션·청구와 같은 값
+    stariaPax: vehiclePassengerCap('staria_9'), // 손님 상한(7). 차 좌석 수(9)가 아니다
   });
   useJsonLd('charter-faq', buildFaqJsonLd(faqEntries));
 
