@@ -42,6 +42,8 @@ describe('칸 내용', () => {
       'https://www.google.com/maps?q=37.578,126.986',
     ]);
     expect(links[0].getAttribute('href')).toContain('%EC%96%B4%EB%8B%88%EC%96%B8');
+    // .ec-night .ec-btn(44) 에 지지 않게 인라인 48 (A8 실측에서 44 로 나왔던 것)
+    expect(links.map((a) => a.style.minHeight)).toEqual(['48px', '48px']);
     for (const a of links) {
       expect(a.getAttribute('target')).toBe('_blank');
       expect(a.getAttribute('rel')).toContain('noopener');
