@@ -1,6 +1,6 @@
 // Step 3: 목적지 선택 — Step1(출발)+Step2(서비스)에 따라 동적 옵션 · i18n
 // PR-H: 자유 입력 → AddressAutocomplete (Naver Local Search + 미니 지도 확인 카드).
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import {
   AIRPORT_TRANSFER_PRICES,
   DAILY_TOUR_PRICES,
@@ -21,6 +21,51 @@ import {
 } from './destinationDisplayLabels';
 
 const MAX_WAYPOINTS = 5; // TMAP passList 제한
+
+// 가격표(AIRPORT_TRANSFER_PRICES)에는 있지만 인천 출발 목록에서는 건너뛰는 다른 공항 픽업 상품 4개
+// (영어 이름 "(PUS/GMP/CJU pickup)"). 인천→부산 직행은 `busan` 이 따로 있다. 다른 공항 출발은 거리표에서 목록을 만든다.
+export const ICN_HIDDEN_AIRPORT_KEYS: readonly string[] = ['busan-metro', 'gimpo-seoul-central', 'gimpo-seoul-gangnam', 'jeju-metro'];
+
+// 당일 투어(묶음 상품)마다 어느 출발지에서 보일지 — 운영자 답 2026-12-09. 결제 서버는 출발지를 안 보고
+// 값이 출발지와 상관없이 같아서, 서울 손님이 부산 투어를 잘못 사는 것을 화면에서 막는 것이 이 표의 일이다.
+// 가격 파일이 아니라 여기에 둔 까닭: 서버가 안 쓴다. 표에 없는 새 투어 키는 전부에 보인다(조용히 사라지지 않게).
+const SEOUL_ORIGINS = ['ICN', 'GMP', 'SEL_METRO'];
+const BUSAN_ORIGINS = ['PUS', 'BUS_METRO'];
+export const DAY_TOUR_ORIGINS: Record<string, readonly string[]> = {
+  'seoul-city': SEOUL_ORIGINS,
+  'seoul-suburb': SEOUL_ORIGINS,
+  'dmz': SEOUL_ORIGINS,
+  'gangwon': SEOUL_ORIGINS,
+  'ski-resort': SEOUL_ORIGINS,
+  'gyeongju-jeonju': [...SEOUL_ORIGINS, ...BUSAN_ORIGINS],
+  'busan-day': BUSAN_ORIGINS,
+};
+
+// 출발지를 모르거나(비어 있음) 주소로 직접 넣었으면(CUSTOM) 권역을 알 수 없어 전부 보인다.
+// 그 밖의 공항(제주·대구 등)은 표의 어느 권역에도 없어서 전부 숨는다.
+export function dayTourVisibleForOrigin(tourKey: string, origin: string | undefined): boolean {
+  const allowed = DAY_TOUR_ORIGINS[tourKey];
+  if (!allowed) return true;
+  if (!origin || origin === 'CUSTOM') return true;
+  return allowed.includes(origin);
+}
+
+// 출발지를 주소로 넣은 손님에게 카드 아랫줄로 보여 주는 출발 권역.
+const TOUR_REGION_TEXT: Record<'ko' | 'en' | 'ja' | 'zh', { seoul: string; busan: string; both: string }> = {
+  ko: { seoul: '서울 출발', busan: '부산 출발', both: '서울·부산 출발' },
+  en: { seoul: 'Departs from Seoul', busan: 'Departs from Busan', both: 'Departs from Seoul or Busan' },
+  ja: { seoul: 'ソウル出発', busan: '釜山出発', both: 'ソウル・釜山出発' },
+  zh: { seoul: '首尔出发', busan: '釜山出发', both: '首尔·釜山出发' },
+};
+
+function tourRegionLabel(tourKey: string, language: 'ko' | 'en' | 'ja' | 'zh'): string {
+  const allowed = DAY_TOUR_ORIGINS[tourKey];
+  if (!allowed) return '';
+  const t = TOUR_REGION_TEXT[language] || TOUR_REGION_TEXT.en;
+  const seoul = allowed.includes('ICN');
+  const busan = allowed.includes('PUS');
+  return seoul && busan ? t.both : busan ? t.busan : t.seoul;
+}
 
 const WP_TEXT: Record<'ko' | 'en' | 'ja' | 'zh', { title: string; hint: string; add: string; stop: string; remove: string; needCoords: string }> = {
   ko: { title: '경유지 (선택)', hint: '가는 길에 들를 곳을 순서대로 추가하세요. 실제 도로 경로로 요금이 계산됩니다.', add: '+ 경유지 추가', stop: '경유지', remove: '삭제', needCoords: '출발지·목적지를 자동완성으로 확정하면 경유지 요금이 반영됩니다.' },
@@ -65,6 +110,7 @@ export function Step3Destination({ state, patch, language = 'en' }: Props) {
     if (state.service === 'airport_transfer') {
       if (state.origin === 'ICN') {
         for (const [key, dest] of Object.entries(AIRPORT_TRANSFER_PRICES)) {
+          if (ICN_HIDDEN_AIRPORT_KEYS.includes(key)) continue; // 다른 공항(PUS/GMP/CJU) 픽업 상품은 인천 출발 목록에 안 보인다.
           const d = dest as { ko: string; en: string; priceKRW: number; durationMin: number };
           list.push({
             key,
@@ -88,11 +134,13 @@ export function Step3Destination({ state, patch, language = 'en' }: Props) {
       }
     } else if (state.service === 'day_tour') {
       for (const [key, tour] of Object.entries(DAILY_TOUR_PRICES)) {
+        if (!dayTourVisibleForOrigin(key, state.origin)) continue;
         const t = tour as { ko: string; en: string; priceKRW: number; hours: number };
+        const region = state.origin === 'CUSTOM' ? tourRegionLabel(key, language) : '';
         list.push({
           key,
           title: dayTourDestinationLabel(key, language === 'ko' ? t.ko : t.en, language),
-          sub: `₩${t.priceKRW.toLocaleString('ko-KR')} · ${t.hours}h`,
+          sub: `₩${t.priceKRW.toLocaleString('ko-KR')} · ${t.hours}h${region ? ` · ${region}` : ''}`,
         });
       }
     } else if (state.service === 'multi_day') {
@@ -130,9 +178,18 @@ export function Step3Destination({ state, patch, language = 'en' }: Props) {
     return list;
   }, [state.service, state.origin, language, i18n.minutesUnit]);
 
+  // 고른 뒤 1단계에서 출발지를 바꾸면 고른 카드가 지금 목록에서 사라질 수 있다 → 선택을 지운다(결제까지 안 가게).
+  // 주소 검색으로 정해진 것(destinationCustom)과 다른 서비스 목록은 건드리지 않는다.
+  const cardListFromPriceTable = state.service === 'day_tour' || (state.service === 'airport_transfer' && state.origin === 'ICN');
+  const staleCardKey = cardListFromPriceTable && !!state.destinationKey && !state.destinationCustom
+    && !options.some(o => o.key === state.destinationKey);
+  useEffect(() => {
+    if (staleCardKey) patch({ destinationKey: undefined });
+  }, [staleCardKey, patch]);
+
   return (
     <div className="charter-funnel-step-body space-y-2.5 sm:space-y-5">
-      {options.length === 0 && (
+      {options.length === 0 && !(state.service === 'day_tour' && state.origin) && (
         <p className="charter-funnel-note charter-funnel-note-neutral text-sm text-white/55 py-4">{i18n.selectOriginFirst}</p>
       )}
       <div data-testid="charter-destination-grid" className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3">
