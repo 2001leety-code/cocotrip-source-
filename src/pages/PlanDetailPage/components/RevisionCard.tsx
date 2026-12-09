@@ -17,7 +17,7 @@ import { authFetch } from '@/lib/authFetch';
 import type { PlanDocument } from '../types';
 import { RevisionReasonModal, type RevisionReasonPayload } from './RevisionReasonModal';
 import { writePlannerRevisionSnapshot } from '@/pages/PlannerPage/lib/plannerRevisionSnapshot';
-import { extractPlannerValuesFromPlan } from '../lib/revisionPrefill';
+import { extractPlannerValuesFromPlan, savedDietPrefsForRevision } from '../lib/revisionPrefill';
 
 interface RevisionCardProps {
   plan: PlanDocument;
@@ -218,7 +218,9 @@ export function RevisionCard({ plan, planId, token }: RevisionCardProps) {
     setIfNum('prefillPax', inp.pax ?? inp.adults);
     setIfStr('prefillArrival', inp.arrival_airport);
     setIfStr('prefillHotel', inp.hotel_address);
-    setIfArr('prefillDiet', (inp as { dietary?: unknown }).dietary ?? (inp as { dietPrefs?: unknown }).dietPrefs);
+    // 2026-12-09: same rule as the snapshot (savedDietPrefsForRevision) — PlannerPage falls back to this param
+    // whenever the snapshot has no dietPrefs, so a raw `dietary` here used to bring Halal back as a hidden taste chip.
+    setIfArr('prefillDiet', savedDietPrefsForRevision(inp));
     // 2026-08-24 (allergy removal): 새 plan 은 input.dietaryRestrictions 에 저장된다.
     // 옛 plan(레거시)은 input.allergies 뿐 — Halal/Vegan/Vegetarian 만 승격해 prefill,
     // 남아 있을 수 있는 의료 알레르겐 값(Nuts/Shellfish/Gluten/Dairy)은 조용히 버린다.

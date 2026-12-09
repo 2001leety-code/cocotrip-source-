@@ -132,6 +132,9 @@ export default function PlannerPage() {
     luggage: snapshotValues?.luggage,
     wantAccom: snapshotValues?.wantAccom,
     accomBudget: snapshotValues?.accomBudget,
+    priceRange: snapshotValues?.priceRange,
+    spiceLevel: snapshotValues?.spiceLevel,
+    bucketDishes: snapshotValues?.bucketDishes,
   } : (deepLinkRegions.length ? { regions: deepLinkRegions } : undefined);
 
   usePageMeta({

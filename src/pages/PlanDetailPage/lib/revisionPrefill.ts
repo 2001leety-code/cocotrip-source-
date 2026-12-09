@@ -3,15 +3,27 @@
 // (react-refresh/only-export-components) and the mapping can be unit-tested.
 import type { PlannerFormValues } from '@/components/PlannerForm';
 import type { PlanDocument } from '../types';
-import { FOOD_STYLE_KEYS } from '@/components/WizardForm/data';
-
-// 2026-12-09: the plan doc keeps the wizard's food-style chips only inside `input.dietary`, which the server
-// writes as dietPrefs + dietaryRestrictions merged. Keep just the three chip keys so a Halal/Vegan/Vegetarian
-// value can never come back as a hidden taste chip; safety values are read from `dietaryRestrictions` alone.
-const FOOD_STYLE_BY_LOWER = new Map<string, string>(FOOD_STYLE_KEYS.map((k) => [k.toLowerCase(), k]));
-function foodStylePrefs(raw: string[]): string[] | undefined {
-  const keys = raw.map((v) => FOOD_STYLE_BY_LOWER.get(v.trim().toLowerCase())).filter((k): k is string => !!k);
-  return keys.length ? [...new Set(keys)] : undefined;
+// 2026-12-09: the wizard's food-style chips (dietPrefs) for "다시 만들기". The plan doc keeps them only inside
+// `input.dietary`, which the server writes as dietPrefs + dietaryRestrictions merged (handlerCore dietaryAll).
+// Used by BOTH revision senders (the snapshot below and RevisionCard's legacy `prefillDiet` URL param) so they
+// can never disagree. Rule: the saved list (read exactly as the legacy URL param always did) minus the values the
+// wizard already shows as safety chips (`dietaryRestrictions`). So a Halal/Vegan/Vegetarian copy can no longer come
+// back as a hidden taste chip the traveller cannot see or remove, while the request's dietPrefs ∪ dietaryRestrictions
+// stays exactly what it was before — no safety value can drop out on any path (old docs without the field: unchanged).
+// For every plan the wizard made, what is left is just the food-style chips (Seafood/Meat/Street).
+export function savedDietPrefsForRevision(input: unknown): string[] | undefined {
+  const inp = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const strs = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x) : [];
+  // What the wizard shows as safety chips — same rule as RevisionCard's `prefillDietaryRestrictions`:
+  // the canonical array, else (plans saved before 2026-08-24) legacy `allergies` limited to the three safety values.
+  const shown = Array.isArray(inp.dietaryRestrictions)
+    ? strs(inp.dietaryRestrictions)
+    : strs(inp.allergies).filter((v) => ['Halal', 'Vegan', 'Vegetarian'].includes(v));
+  const shownAsSafetyChip = new Set(shown.map((v) => v.trim().toLowerCase()));
+  const kept = strs(Array.isArray(inp.dietary) ? inp.dietary : inp.dietPrefs)
+    .filter((v) => !shownAsSafetyChip.has(v.trim().toLowerCase()));
+  return kept.length ? kept : undefined;
 }
 
 // 2026-08-24 (planner-intent-v1 §3): the FULL safe brief for "다시 만들기",
@@ -60,7 +72,7 @@ export function extractPlannerValuesFromPlan(plan: PlanDocument): Partial<Planne
     // 2026-12-09: persistPlan saves these six as snake_case (bucket_dishes, spice_level, tour_pace,
     // price_range, want_accom, accom_budget) — reading only the camel names dropped them on every revision.
     tourPace: str(inp.tourPace) || str(inp.tour_pace),
-    dietPrefs: foodStylePrefs([...(arr(inp.dietPrefs) || []), ...(arr(inp.dietary) || [])]),
+    dietPrefs: savedDietPrefsForRevision(inp),
     priceRange: str(inp.priceRange) || str(inp.price_range),
     spiceLevel: str(inp.spiceLevel) || str(inp.spice_level),
     bucketDishes: arr(inp.bucketDishes) || arr(inp.bucket_dishes),
