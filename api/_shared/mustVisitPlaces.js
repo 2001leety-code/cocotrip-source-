@@ -1,0 +1,143 @@
+/**
+ * mustVisitPlaces.js — "꼭 갈 곳" 자료 모양·걸러내기·식이 낱말 판정 (1차 A3, 2026-12-09).
+ *
+ * 화면 짝: src/pages/PlannerPage/lib/mustVisitPlaces.ts (api/ ↔ src/ 는 서로 가져다 쓰지 않는다 —
+ * tests/unit/must-visit-sanitize.test.ts·must-visit-diet-status.test.ts 가 두 쪽 결과가 같은지 잠근다. 고치면 둘 다).
+ *
+ * - sanitizeMustVisitPlaces 는 절대 던지지 않는다. 던지면 prepay-coverage 가 결제 주문을 400 으로 막고
+ *   handlerCore 는 결제 뒤 500 이 된다. 결과는 9칸(글자 또는 유한한 숫자)뿐 — 식이 근거 칸은 없다.
+ * - 서버 쪽 mustVisitFoodKind·mustVisitDietStatus 는 1차에서는 시험만 부른다(2차가 일정에 넣을 때 쓴다).
+ * - 식이 판정에는 경고를 빼는 인자가 없다(장소·식이 둘뿐). 1차에는 "확인됨"이 없다 — 우리 자료 식당도 노란 줄.
+ */
+
+export const MUST_VISIT_LIMITS = Object.freeze({
+  maxPlaces: 5, id: 80, name: 120, nameKo: 120, category: 40, address: 200, city: 60,
+  latMin: 33, latMax: 39, lngMin: 124, lngMax: 132,
+});
+export const MUST_VISIT_SOURCES = Object.freeze(['our_data', 'naver', 'google_link']);
+
+/** 줄바꿈·제어 글자 → 빈칸, 빈칸 하나로, 상한에서 자르고 잘린 이모지 반쪽은 지운다. 글자가 아니면 빈 글자. */
+function cleanText(value, max) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ') // 줄 구분 글자(U+2028·2029)는 다음 줄 \s 가 지운다
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
+    .replace(/[\uD800-\uDBFF]$/, '');
+}
+
+const isCoord = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+
+function sanitizeOne(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+  const L = MUST_VISIT_LIMITS;
+  const { lat, lng, source } = item;
+  if (!isCoord(lat, L.latMin, L.latMax) || !isCoord(lng, L.lngMin, L.lngMax)) return null;
+  if (!MUST_VISIT_SOURCES.includes(source)) return null;
+  const name = cleanText(item.name, L.name);
+  if (!name) return null;
+  return {
+    id: cleanText(item.id, L.id) || `${source}:${lat},${lng}`.slice(0, L.id),
+    name,
+    nameKo: cleanText(item.nameKo, L.nameKo),
+    category: cleanText(item.category, L.category),
+    address: cleanText(item.address, L.address),
+    lat,
+    lng,
+    city: cleanText(item.city, L.city),
+    source,
+  };
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {Array<{id:string,name:string,nameKo:string,category:string,address:string,lat:number,lng:number,city:string,source:'our_data'|'naver'|'google_link'}>}
+ */
+export function sanitizeMustVisitPlaces(raw) {
+  try {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const item of raw) {
+      if (out.length >= MUST_VISIT_LIMITS.maxPlaces) break;
+      let p = null;
+      try { p = sanitizeOne(item); } catch { p = null; }
+      if (!p) continue;
+      const byId = `id:${p.id}`;
+      const byNameAt = `at:${p.name.toLowerCase().replace(/\s+/g, '')}@${p.lat},${p.lng}`;
+      if (seen.has(byId) || seen.has(byNameAt)) continue;
+      seen.add(byId);
+      seen.add(byNameAt);
+      out.push(p);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+// ── 먹는 곳인지 ────────────────────────────────────────────────────────────
+const FOOD_CATEGORY_RE = /^(음식점|한식|중식|일식|양식|분식|카페|디저트|베이커리|술집|패스트푸드|뷔페|치킨|피자)/;
+const FOOD_NAME_RE = /식당|맛집|카페|cafe|coffee|bakery|restaurant/i;
+// 시장은 먹으러 가는 곳이 많다(광장시장) → not_food 로 치지 않는다(07a 바).
+const MARKET_RE = /시장|market/i;
+const NOT_FOOD_CATEGORY_RE = /관광|명소|공원|박물관|궁궐|쇼핑|숙박|호텔|전시|미술관|도서관/;
+
+/** @returns {'food'|'not_food'|'unknown'} */
+export function mustVisitFoodKind(place) {
+  const p = place && typeof place === 'object' ? place : {};
+  const category = String(p.category || '').trim();
+  const names = `${p.name || ''} ${p.nameKo || ''}`;
+  if (p.source === 'our_data' && String(p.id || '').startsWith('food:')) return 'food';
+  if (FOOD_CATEGORY_RE.test(category) || FOOD_NAME_RE.test(names)) return 'food';
+  if (MARKET_RE.test(`${category} ${names}`)) return 'unknown';
+  if (NOT_FOOD_CATEGORY_RE.test(category)) return 'not_food';
+  return 'unknown';
+}
+
+// ── 식이 충돌 낱말 ─────────────────────────────────────────────────────────
+// api/_ai_core/responseValidator.js:109-114 stripNegatedConflicts 를 그대로 옮겨 적음(그 함수는 내보내지 않는다).
+// 2차에서 하나로 모은다. "no pork"·"pork-free"·"돼지고기 없음" 은 충돌 증거가 아니다.
+function stripNegatedConflicts(hayLow) {
+  return hayLow
+    .replace(/\b(?:no|without|non|zero|never\s+(?:serves?|uses?d?)?|free\s+(?:of|from)|contains?\s+no)[\s-]*(?:any\s+)?(?:pork|beef|chicken|fish|seafood|meat)\b/gi, ' ')
+    .replace(/\b(?:pork|beef|chicken|fish|seafood|meat)[\s-]?free\b/gi, ' ')
+    .replace(/(?:돼지(?:고기)?|소고기|닭(?:고기)?|생선|해산물|고기)\s*(?:없|무\b|안\s*(?:씀|들어|사용))[가-힣]*/g, ' ');
+}
+
+// 한글·긴 영어 낱말 = 글자 포함(Porkbelly, Steakhouse 도 걸린다). 짧은 영어 낱말만 낱말 경계(Republic·Public·Steel·Scrabble 은 안 걸린다).
+const wordRe = (words) => new RegExp(`\\b(?:${words.join('|')})\\b`, 'i');
+const HALAL_CONTAINS = [
+  '돼지', '삼겹', '족발', '보쌈', '순대', '돈까스', '돈가스', '술집', '주점', '포차', '호프', '이자카야', '펍', '와인바', '칵테일', '맥주',
+  'pork', 'bacon', 'izakaya', 'brewery', 'wine bar', 'cocktail',
+];
+const HALAL_WORD_RE = wordRe(['pub']);
+const VEG_CONTAINS = [
+  '갈비', '삼겹', '정육', '스테이크', '바베큐', '바비큐', '치킨', '횟집', '회센터', '초밥', '스시', '곱창', '막창', '족발', '보쌈', '순대',
+  '돼지', '소고기', '한우', '양고기', '닭', '오리고기', '생선', '해산물', '새우', '오징어', '문어', '장어', '게장',
+  'beef', 'chicken', 'pork', 'fish', 'seafood', 'lamb', 'mutton', 'shrimp', 'squid', 'octopus', 'steak', 'barbecue', 'sushi', 'bacon',
+];
+const VEG_MEAT_RE = /고기(?![리동])/; // 고기리막국수·고기동 = 땅 이름
+const VEG_WORD_RE = wordRe(['duck', 'eel', 'crab', 'bbq']);
+
+const hasAny = (hay, list) => list.some((w) => hay.includes(w));
+
+/**
+ * @param {object} place  9칸 장소
+ * @param {string[]} diets  dietPrefs + dietaryRestrictions
+ * @returns {'none'|'unverified'|'conflict'}
+ */
+export function mustVisitDietStatus(place, diets) {
+  const list = Array.isArray(diets) ? diets.map((d) => String(d)) : [];
+  const halal = list.some((d) => /halal/i.test(d));
+  const vegan = list.some((d) => /vegan/i.test(d));
+  const vegetarian = list.some((d) => /vegetarian/i.test(d));
+  if (!halal && !vegan && !vegetarian) return 'none';
+  if (mustVisitFoodKind(place) === 'not_food') return 'none';
+  const p = place && typeof place === 'object' ? place : {};
+  const hay = stripNegatedConflicts(`${p.name || ''} ${p.nameKo || ''} ${p.category || ''}`.toLowerCase());
+  if (halal && (hasAny(hay, HALAL_CONTAINS) || HALAL_WORD_RE.test(hay))) return 'conflict';
+  if ((vegan || vegetarian) && (hasAny(hay, VEG_CONTAINS) || VEG_MEAT_RE.test(hay) || VEG_WORD_RE.test(hay))) return 'conflict';
+  return 'unverified';
+}
