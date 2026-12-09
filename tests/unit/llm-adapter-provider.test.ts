@@ -191,6 +191,21 @@ describe('checkDailyCallLimit', () => {
     expect(db._docs['llm_guard/2026-10-13_aux']).toBe(3);
     expect(db._docs['llm_guard/2026-10-13']).toBe(PLANNER_ROLES.length);
   });
+  // 2026-12-09 preview measurement: one foreign-language place search = up to 21 LLM calls. On the shared _aux ledger
+  // a handful of searches would stop the free preview, chat and plan translation for the day, so the search names its own ledger.
+  it('a caller-named ledger (place search) counts on llm_guard/<kstDay>_search, apart from _aux and the planner', async () => {
+    process.env.LLM_DAILY_CALL_LIMIT = '2';
+    const db = fakeDb();
+    const now = Date.UTC(2026, 9, 13, 3, 0, 0);
+    await checkDailyCallLimit({ adminDb: db, now, role: 'translate', ledger: 'search' });
+    await checkDailyCallLimit({ adminDb: db, now, role: 'translate', ledger: 'search' });
+    await expect(checkDailyCallLimit({ adminDb: db, now, role: 'translate', ledger: 'search' })).rejects.toMatchObject({ code: 'LLM_DAILY_LIMIT' });
+    await expect(checkDailyCallLimit({ adminDb: db, now, role: 'translate' })).resolves.toMatchObject({ allowed: true });
+    await expect(checkDailyCallLimit({ adminDb: db, now, role: 'quick' })).resolves.toMatchObject({ allowed: true });
+    expect(db._docs['llm_guard/2026-10-13_search']).toBe(3);
+    expect(db._docs['llm_guard/2026-10-13_aux']).toBe(2);
+    expect(db._docs['llm_guard/2026-10-13']).toBeUndefined();
+  });
   it('default limit is 300 and missing db fails open', async () => {
     await expect(checkDailyCallLimit({ adminDb: null })).resolves.toMatchObject({ allowed: true, limit: 300 });
   });
@@ -377,9 +392,11 @@ describe('runtime engine switch (admin flag llm_use_claude)', () => {
     const { client } = claudeStub();
     await createLlmModel({}, { role: 'translate', _adminDb: db, _client: client }).generateContent('hi');
     await createLlmModel({}, { role: 'main', _adminDb: db, _client: client }).generateContent('hi');
-    expect(written).toHaveLength(2);
+    await createLlmModel({}, { role: 'translate', ledger: 'search', _adminDb: db, _client: client }).generateContent('hi');
+    expect(written).toHaveLength(3);
     expect(written[0]).toMatch(/^\d{4}-\d{2}-\d{2}_aux$/);
     expect(written[1]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(written[2]).toMatch(/^\d{4}-\d{2}-\d{2}_search$/);
   });
 
   it('flag OFF outranks env LLM_PROVIDER=claude ⇒ Gemini, never handing a claude model id to the Gemini SDK', async () => {

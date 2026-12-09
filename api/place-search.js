@@ -50,6 +50,7 @@ const CORS = {
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 const JSON_CORS = { ...CORS, 'Content-Type': 'application/json' };
+const SEARCH_LEDGER = { ledger: 'search' }; // LLM 하루 장부 llm_guard/{날짜}_search (llm/index.js)
 
 // 2026-11-16: 장소 검색 도우미는 공용 모듈(_shared/naverLocalSearch.js)로 옮겼다 — 예전 이름 그대로 다시 내보낸다.
 export { naverCoordToWgs84, resolveCredentialCandidates, searchWithCredentialFallback };
@@ -203,11 +204,12 @@ export default async function handler(req, res) {
             originalCategory: it.category,
           };
           // 4개 필드 병렬 번역
+          // 검색 전용 LLM 장부로 센다 — 검색이 많아도 무료 미리보기·채팅·일정 번역의 하루 상한을 안 깎는다.
           const [n, a, ra, c] = await Promise.all([
-            translatePlaceName(it.name, lang),
-            translatePlaceName(it.address, lang),
-            translatePlaceName(it.roadAddress, lang),
-            translatePlaceName(it.category, lang),
+            translatePlaceName(it.name, lang, SEARCH_LEDGER),
+            translatePlaceName(it.address, lang, SEARCH_LEDGER),
+            translatePlaceName(it.roadAddress, lang, SEARCH_LEDGER),
+            translatePlaceName(it.category, lang, SEARCH_LEDGER),
           ]);
           // 번역 source 종합 — 하나라도 'fallback' 이면 클라이언트에 노출
           const sources = [n.source, a.source, ra.source, c.source];

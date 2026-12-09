@@ -16,6 +16,8 @@ const axiosGetMock = vi.hoisted(() => vi.fn());
 const toKoMock = vi.hoisted(() => vi.fn());
 const translateMock = vi.hoisted(() => vi.fn(async (text: string) => ({ text, source: 'original' })));
 const generateContentMock = vi.hoisted(() => vi.fn());
+const createLlmMock = vi.hoisted(() => vi.fn<(cfg?: unknown, ctx?: Record<string, unknown>) => unknown>(
+  () => ({ modelId: 'mock-model', generateContent: generateContentMock })));
 const setCachedTranslationMock = vi.hoisted(() => vi.fn(async () => {}));
 const rateLimitMock = vi.hoisted(() => vi.fn(async (): Promise<Record<string, unknown>> => ({ ok: true })));
 
@@ -31,7 +33,7 @@ vi.mock('../../api/_shared/translator.js', () => ({
   toKoreanPlaceQuery: toKoMock,
 }));
 vi.mock('../../api/_shared/llm/index.js', () => ({
-  createLlmModel: () => ({ modelId: 'mock-model', generateContent: generateContentMock }),
+  createLlmModel: createLlmMock,
   resolveLlmApiKey: () => 'test-key',
   resolveLlmModel: () => 'mock-model',
 }));
@@ -189,6 +191,16 @@ describe('A. place-search — 외국어 검색어를 한글로 바꿔 한 번 �
     expect(toKoMock).not.toHaveBeenCalled();
     expect(axiosGetMock).not.toHaveBeenCalled();
   });
+
+  // 2026-12-09 미리보기 실측: 외국어 검색 1번 = LLM 최대 21번(줄 5 × 칸 4 + 검색어 1). 무료 미리보기·채팅·일정 번역과
+  // 같은 장부에 두면 검색 몇 번이 그날 그 기능들을 멈춘다 → 검색이 부르는 번역은 검색 전용 장부로 센다.
+  it('11. 검색 결과 번역은 전부 검색 전용 장부(ledger: search)로 부른다', async () => {
+    toKoMock.mockResolvedValue(null);
+    naverReturns({ Wolsongjeong: [GOSEONG] });
+    await search('Wolsongjeong', 'en');
+    expect(translateMock.mock.calls.length).toBe(4); // 이름·주소·도로명·분류
+    for (const call of translateMock.mock.calls as unknown[][]) expect(call[2]).toEqual({ ledger: 'search' });
+  });
 });
 
 describe('B. toKoreanPlaceQuery — 답 검사·실패 삼키기', () => {
@@ -220,12 +232,41 @@ describe('B. toKoreanPlaceQuery — 답 검사·실패 삼키기', () => {
     ['한글 없음', 'Wolsongjeong Pavilion'],
     ['한글 1자', '월 A'],
     ['41자 이상', '월송정'.repeat(14)],
-    ['두 줄', '월송정\n울진 월송정'],
     ['NONE', 'NONE'],
+    ['NONE 뒤에 설명', 'NONE\n\nThis does not look like a place in Korea.'],
+    ['영어 설명뿐', 'I am not sure what place this is.\nIt could be several places.'],
+    ['영어 문장 속 한글', 'Wolsongjeong is written 월송정 in Korean.'],
     ['빈 답', ''],
   ])('답 검사 탈락(%s) → null', async (_label, text) => {
     answer(text);
     expect(await toKoreanPlaceQuery('Wolsongjeong')).toBeNull();
+  });
+
+  // 2026-12-09 미리보기 실측(claude-haiku-5-5): 낯선 이름(Wolsongjeong·Sabuk Station)에는 답 뒤로 설명·고쳐 쓰기를 붙여
+  // 출력 상한(64)까지 쓰고, 답 전체를 한 줄로 검사하던 옛 규칙에서 탈락했다(queryKo 없음 = 엉뚱한 곳 그대로).
+  // 그래서 줄마다 보고 "한글 검색어 꼴인 첫 줄"을 쓴다. 옛 규칙 "두 줄이면 탈락"은 이 실측으로 바꿨다.
+  it.each([
+    ['답 뒤에 설명이 붙음', '월송정\n\nWait, let me double-check: Wolsongjeong is a pavilion in Uljin.', '월송정'],
+    ['괄호 설명', '월송정 (Wolsongjeong Pavilion)', '월송정'],
+    ['영어 군말 뒤에 답', 'I am not certain about this place.\n\n사북역', '사북역'],
+    ['두 줄이면 첫 줄', '월송정\n울진 월송정', '월송정'],
+    ['상표 글자 유지', 'JW메리어트 동대문', 'JW메리어트 동대문'],
+    ['따옴표·마침표', '"월송정."', '월송정'],
+  ])('군말이 섞인 답(%s) → 한글 검색어 한 줄', async (_label, text, expected) => {
+    answer(text);
+    expect(await toKoreanPlaceQuery('Wolsongjeong')).toBe(expected);
+  });
+
+  it('검색어 바꾸기와 검색 결과 번역은 검색 전용 장부로 센다(그 밖의 번역은 예전 장부)', async () => {
+    const actual: any = await vi.importActual('../../api/_shared/translator.js');
+    answer('월송정');
+    await toKoreanPlaceQuery('Wolsongjeong');
+    expect(createLlmMock.mock.calls.at(-1)?.[1]).toMatchObject({ role: 'translate', ledger: 'search' });
+    answer('Bwek Diner');
+    await actual.translatePlaceName('뷁뷁 쀍쀍', 'en', { ledger: 'search' });
+    expect(createLlmMock.mock.calls.at(-1)?.[1]).toMatchObject({ role: 'translate', ledger: 'search' });
+    await actual.translatePlaceName('쀍쀍 뷁뷁', 'en');
+    expect(createLlmMock.mock.calls.at(-1)?.[1]?.ledger).toBeUndefined();
   });
 
   it('LLM 이 LlmBlockedError(하루 상한)·보통 오류를 던져도 null, 실패는 캐시하지 않음', async () => {
