@@ -31,6 +31,9 @@ interface Props {
   findImpl?: typeof findLinkPlaces;
 }
 
+// 누르는 곳 48px(계획 끝난 증거). .ec-night .ec-btn(min-height 44)가 Tailwind min-h 보다 세서 인라인으로 건다.
+const TAP = { minHeight: 48 };
+
 const toNine = (pl: LinkPlace): MustVisitPlace => ({
   id: pl.id, name: pl.name, nameKo: pl.nameKo, category: pl.category, address: pl.address,
   lat: pl.lat, lng: pl.lng, city: pl.city, source: pl.source,
@@ -103,7 +106,7 @@ export function WizardLinkPlaces({ p, language, cityKeys, diets, value, onChange
           className="ec-field flex-1 min-w-0"
         />
         <button type="button" onClick={() => void find()} disabled={loading || full || !input.trim()} aria-busy={loading}
-          className="ec-btn ec-btn-secondary shrink-0 min-h-[44px]">
+          className="ec-btn ec-btn-secondary shrink-0" style={TAP}>
           {loading ? (p.linkPlacesFinding || 'Looking it up…') : (p.linkPlacesFind || 'Find')}
         </button>
       </div>
@@ -142,7 +145,7 @@ export function WizardLinkPlaces({ p, language, cityKeys, diets, value, onChange
               <fieldset className="mt-2">
                 <legend className="text-[12px] text-ec-ink-3 mb-1">{p.linkPlacesPickOne || 'Which one is it? Pick one.'}</legend>
                 {options.map((o) => (
-                  <label key={o.id} className="flex items-center gap-2 min-h-[44px] text-[13px]">
+                  <label key={o.id} className="flex items-center gap-2 min-h-[48px] text-[13px]">
                     <input type="radio" name={`link-place-pick-${i}`} checked={picks[i] === o.id}
                       onChange={() => setPicks((s) => ({ ...s, [i]: o.id }))} />
                     <span>{o.name}{o.nameKo && o.nameKo !== o.name ? ` · ${o.nameKo}` : ''}{o.address ? ` — ${o.address}` : ''}</span>
@@ -164,26 +167,26 @@ export function WizardLinkPlaces({ p, language, cityKeys, diets, value, onChange
               {outside && diet !== 'conflict' ? (
                 <>
                   {CITY_CHIPS.some((c) => c.key === shown.city) && (
-                    <button type="button" className="ec-btn ec-btn-primary ec-btn-sm min-h-[44px]" disabled={full}
+                    <button type="button" className="ec-btn ec-btn-primary ec-btn-sm" style={TAP} disabled={full}
                       onClick={() => { onAddCity(shown.city); add(i, shown); }}>
                       {(p.linkPlacesAddCity || 'Add {city}').replace('{city}', cityName(shown.city))}
                     </button>
                   )}
-                  <button type="button" className="ec-btn ec-btn-secondary min-h-[44px]" disabled={full} onClick={() => add(i, shown)}>
+                  <button type="button" className="ec-btn ec-btn-secondary" style={TAP} disabled={full} onClick={() => add(i, shown)}>
                     {p.linkPlacesAddAnyway || 'Add anyway'}
                   </button>
-                  <button type="button" className="ec-btn ec-btn-quiet min-h-[44px]" onClick={() => setHidden((h) => [...h, i])}>
+                  <button type="button" className="ec-btn ec-btn-quiet" style={TAP} onClick={() => setHidden((h) => [...h, i])}>
                     {p.linkPlacesSkip || 'Skip'}
                   </button>
                 </>
               ) : (
                 <>
-                  <button type="button" className="ec-btn ec-btn-primary ec-btn-sm min-h-[44px]"
+                  <button type="button" className="ec-btn ec-btn-primary ec-btn-sm" style={TAP}
                     disabled={full || diet === 'conflict' || (needsPick && !chosen)}
                     onClick={() => chosen && add(i, chosen)}>
                     {p.linkPlacesAdd || 'Add'}
                   </button>
-                  <button type="button" className="ec-btn ec-btn-quiet min-h-[44px]" onClick={() => setHidden((h) => [...h, i])}>
+                  <button type="button" className="ec-btn ec-btn-quiet" style={TAP} onClick={() => setHidden((h) => [...h, i])}>
                     {p.linkPlacesNotThis || 'Not this one'}
                   </button>
                 </>
@@ -194,14 +197,14 @@ export function WizardLinkPlaces({ p, language, cityKeys, diets, value, onChange
       })}
 
       {value.length > 0 && (
-        <ul className="flex flex-wrap gap-2 mt-3" aria-label={p.mustVisitReviewLabel || 'Must-visit places'}>
+        <ul className="flex flex-wrap gap-x-4 gap-y-5 mt-4" aria-label={p.mustVisitReviewLabel || 'Must-visit places'}>
           {value.map((v) => {
             const outsideTrip = !!v.city && !cityKeys.includes(v.city);
             return (
               <li key={v.id} className="ec-chip inline-flex items-center gap-1" data-testid="must-visit-chip">
                 <span>{v.name}</span>
                 {outsideTrip && <span className="text-ec-notice text-[11px]">· {p.linkPlacesOutsideTrip || 'Not in your cities'}</span>}
-                <button type="button" className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -my-3 -mr-3"
+                <button type="button" className="inline-flex items-center justify-center min-w-[48px] min-h-[48px] -my-3.5 -mr-3.5"
                   aria-label={(p.linkPlacesRemove || 'Remove {name}').replace('{name}', v.name)} onClick={() => remove(v.id)}>
                   <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>

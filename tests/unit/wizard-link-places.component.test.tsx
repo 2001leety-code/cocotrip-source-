@@ -260,3 +260,31 @@ describe('문구 — 일정표에 넣는다는 뜻이 없다', () => {
     expect(P.linkPlacesDesc).toContain('이번 일정표에는 넣지 않아요');
   });
 });
+
+describe('누르는 곳 48px (A9 검토: 44 였음)', () => {
+  // .ec-night .ec-btn(min-height 44)가 Tailwind min-h 보다 세서 단추는 인라인 48 로 건다.
+  const h = (el: HTMLElement) => el.style.minHeight;
+  it('[찾기]·[넣기]·[아니에요]', async () => {
+    const { search } = setup();
+    expect(h(screen.getByRole('button', { name: P.linkPlacesFind }))).toBe('48px');
+    await search();
+    expect(h(await screen.findByRole('button', { name: P.linkPlacesAdd }))).toBe('48px');
+    expect(h(screen.getByRole('button', { name: P.linkPlacesNotThis }))).toBe('48px');
+  });
+  it('도시 밖 카드 3단추·후보 줄·칩 ✕', async () => {
+    const busan = place({ id: 'naver:3', city: 'busan', inTripCity: false });
+    const { search } = setup({ result: { status: 'ok', places: [busan] }, value: [nine()] });
+    await search('부산');
+    for (const name of [P.linkPlacesAddCity.replace('{city}', P.city_busan), P.linkPlacesAddAnyway, P.linkPlacesSkip]) {
+      expect(h(await screen.findByRole('button', { name }))).toBe('48px');
+    }
+    const x = screen.getByRole('button', { name: P.linkPlacesRemove.replace('{name}', 'Somewhere') });
+    expect(x.className).toContain('min-h-[48px]');
+    expect(x.className).toContain('min-w-[48px]');
+    cleanup();
+    const alt = place({ id: 'naver:2', name: 'Onion Seongsu', nameKo: '어니언 성수' });
+    const s2 = setup({ result: { status: 'candidates', places: [place({ alternatives: [alt] })] } });
+    await s2.search('Onion');
+    expect(screen.getByLabelText(/어니언 성수/).closest('label')!.className).toContain('min-h-[48px]');
+  });
+});

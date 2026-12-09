@@ -10,7 +10,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PREVIOUS_PRIVACY, PREVIOUS_VERSIONS, PRIVACY_EFFECTIVE_DATE, formatPolicyDate, isRevisionPending } from '../../src/pages/privacyVersions';
+import { LINK_PLACES_OPEN_DATE, PREVIOUS_PRIVACY, PREVIOUS_VERSIONS, PRIVACY_EFFECTIVE_DATE, formatPolicyDate, isRevisionPending } from '../../src/pages/privacyVersions';
+import { LINK_PLACES_OPEN_DATE as SERVER_LINK_PLACES_OPEN_DATE } from '../../api/link-places.js';
 import { PRIVACY_20261130 } from '../../src/pages/privacy20261130';
 import { PRIVACY_20261216 } from '../../src/pages/privacy20261216';
 
@@ -210,6 +211,15 @@ describe('privacy policy articles', () => {
     expect(sha(PRIVACY_20261216)).toBe('326f2e39cb7b32a8');
     expect(PREVIOUS_VERSIONS.map((v) => v.nextEffective)).toEqual([PRIVACY_EFFECTIVE_DATE, '2026-12-16', '2026-11-30']);
     expect(PREVIOUS_VERSIONS.map((v) => v.text)).toEqual([PRIVACY_20261216, PRIVACY_20261130, PREVIOUS_PRIVACY]);
+  });
+
+  // Merge day sets three dates to the same day. Changing only PRIVACY_EFFECTIVE_DATE would open the link field
+  // (screen and server) before the revision that covers it takes effect. The version after the 12/16 text is the
+  // must-visit revision; its start stays written as that version's nextEffective after the next revision too.
+  it('the must-visit link field opens on the day the revision that covers it takes effect', () => {
+    const start = PREVIOUS_VERSIONS.find((v) => v.text === PRIVACY_20261216)!.nextEffective;
+    expect(LINK_PLACES_OPEN_DATE).toBe(start);
+    expect(SERVER_LINK_PLACES_OPEN_DATE).toBe(start);
   });
 
   it('the upcoming-change notice runs until the effective date begins in Korea (UTC+9)', () => {
