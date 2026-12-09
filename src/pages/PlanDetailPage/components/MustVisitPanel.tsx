@@ -17,7 +17,9 @@ export function MustVisitPanel({ p, input }: { p: WizardDict; input: unknown }) 
   const places = sanitizeMustVisitPlaces(intent.mustVisitPlaces);
   if (!places.length) return null;
   const diets = [...strs(inp.dietary), ...strs(inp.dietaryRestrictions)];
-  const linkClass = 'ec-btn ec-btn-secondary ec-btn-sm min-h-[48px]';
+  const linkClass = 'ec-btn ec-btn-secondary ec-btn-sm';
+  // .ec-night .ec-btn(min-height 44) 가 Tailwind min-h 보다 세서, 일정 화면 48px 는 인라인으로 건다.
+  const linkStyle = { minHeight: 48 };
 
   return (
     <section className="mt-8" aria-labelledby="must-visit-panel-title" data-testid="must-visit-panel">
@@ -41,11 +43,11 @@ export function MustVisitPanel({ p, input }: { p: WizardDict; input: unknown }) 
               {line && <p className="text-[13px] text-ec-notice mt-2" data-testid={`must-visit-panel-diet-${line.status}`}>{line.text}</p>}
               <div className="flex flex-wrap gap-2 mt-3">
                 {naverQuery && (
-                  <a href={`https://map.naver.com/p/search/${encodeURIComponent(naverQuery)}`} target="_blank" rel="noopener noreferrer" className={linkClass}>
+                  <a href={`https://map.naver.com/p/search/${encodeURIComponent(naverQuery)}`} target="_blank" rel="noopener noreferrer" className={linkClass} style={linkStyle}>
                     {p.mustVisitOpenNaver || 'Open in Naver Map'}
                   </a>
                 )}
-                <a href={`https://www.google.com/maps?q=${m.lat},${m.lng}`} target="_blank" rel="noopener noreferrer" className={linkClass}>
+                <a href={`https://www.google.com/maps?q=${m.lat},${m.lng}`} target="_blank" rel="noopener noreferrer" className={linkClass} style={linkStyle}>
                   {p.mustVisitOpenGoogle || 'Open in Google Maps'}
                 </a>
               </div>
