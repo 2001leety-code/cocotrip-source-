@@ -410,6 +410,17 @@ function cleanPlaceAnswer(v) {
   return out;
 }
 
+// 원문과 맞대 보는 검사 — LLM 답과 캐시 값(운영자가 고친 manual 은 빼고) 둘 다에 건다. 실패 = 그 칸만 원문, 캐시 값이면 다시 번역해 덮어쓴다.
+// 끝이 '>': 분류(음식점>한식)가 "Restaurants >" 로 잘린 값. 옛 코드(글마다 호출·출력 상한 128)가 캐시에 남겼다.
+// 두 자리 이상 숫자: 번지·도로 번호는 번역해도 그대로다. 사라졌으면 주소가 빠졌거나 줄이 어긋난 답이다
+//   (2026-12-09 미리보기 "…하회리 276 이화식당 안동점" → "Ihwa Sikdang Andong Branch"). 전각 숫자(５４)는 같은 숫자로 본다.
+// ponytail: 한 자리 숫자는 안 본다(1층 → First Floor·一楼 처럼 글자로 바뀐다) — 한 자리 번지가 빠진 답은 못 잡는다.
+function fitsSource(src, out) {
+  if (/>\s*$/.test(out) && !/>\s*$/.test(src)) return false;
+  const norm = String(out).normalize('NFKC');
+  return (String(src).match(/\d{2,}/g) || []).every((n) => norm.includes(n));
+}
+
 // 8초: 함수 한도 15초(place-search.js maxDuration) − 검색어 바꾸기 3초 − 둘째 네이버 3초 앞 여유.
 // SDK 제한(15초)은 재시도가 붙어 더 길어질 수 있어 믿지 않는다.
 const PLACE_BATCH_TIMEOUT_MS = 8000;
@@ -462,9 +473,12 @@ async function llmTranslatePlaceBatch(texts, targetLang, ledger) {
     const keyCount = Object.keys(parsed).length;
     const allKeys = texts.every((_, i) => Object.prototype.hasOwnProperty.call(parsed, String(i + 1)));
     if (keyCount !== texts.length || !allKeys) return fail('key-count', { finish, chars: raw.length, keys: keyCount });
-    const out = texts.map((_, i) => cleanPlaceAnswer(parsed[String(i + 1)]));
+    const out = texts.map((t, i) => {
+      const a = cleanPlaceAnswer(parsed[String(i + 1)]);
+      return a && fitsSource(t, a) ? a : null;
+    });
     const bad = out.filter((v) => !v).length;
-    if (bad) console.warn('[translator.translatePlaceNames] lines kept original (empty / not one line / Hangul left)', { failed: bad, items: texts.length });
+    if (bad) console.warn('[translator.translatePlaceNames] lines kept original (failed the answer check)', { failed: bad, items: texts.length });
     return out;
   } catch (err) {
     return fail('error', { message: String((err && err.message) || '').slice(0, 120) });
@@ -480,8 +494,9 @@ async function llmTranslatePlaceBatch(texts, targetLang, ledger) {
  * 흐름:
  *   1. lang 이 en·ja·zh 아님 · 빈 글 · 한글 없는 글 → 원문(source 'original')
  *   2. 같은 글은 한 번만(앞뒤 공백 뗀 글 기준 — 분류·주소는 줄마다 겹친다)
- *   3. Layer 2: Firestore 캐시 — 한 줄 값만 쓴다(manual 포함, LLM 에 안 감). 여러 줄 값(한 줄 검사 전에 저장된 혼잣말)은
- *      없는 것으로 보고 다시 번역한다 — 좋은 답이 오면 덮어쓴다(manual 보호는 setCachedTranslation 안에 있다).
+ *   3. Layer 2: Firestore 캐시 — 한 줄 값만 쓴다(manual 포함, LLM 에 안 감). 여러 줄 값(한 줄 검사 전에 저장된 혼잣말)과
+ *      원문과 안 맞는 값(끝이 '>' 로 잘림·번지가 빠짐 — fitsSource, manual 은 검사 안 함)은 없는 것으로 보고 다시 번역한다
+ *      — 좋은 답이 오면 덮어쓴다(manual 보호는 setCachedTranslation 안에 있다).
  *   4. Layer 3: 매핑 표 — 글 전체가 풀릴 때만(+ 캐시 쓰기)
  *   5. Layer 1: 남은 글이 있으면 LLM 1번(llmTranslatePlaceBatch). 실패한 글은 원문(source 'fallback'), 캐시 안 씀.
  *   6. 캐시 쓰기를 다 기다린 뒤 돌려준다 — 응답 뒤로 미루면 서버가 쓰기를 버릴 수 있다(캐시가 안 쌓여 검색마다 LLM).
@@ -513,7 +528,7 @@ export async function translatePlaceNames(texts, lang, opts = {}) {
   const toLlm = [];
   pending.forEach((s, i) => {
     const c = cached[i];
-    if (c && c.translatedText && isOneLine(c.translatedText)) {
+    if (c && c.translatedText && isOneLine(c.translatedText) && (c.source === 'manual' || fitsSource(s, c.translatedText))) {
       done.set(s, { text: c.translatedText, source: 'cache' });
       return;
     }

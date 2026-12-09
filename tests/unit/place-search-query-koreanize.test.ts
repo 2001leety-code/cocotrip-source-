@@ -582,6 +582,20 @@ describe('C. translatePlaceNames — 검색 1번 = LLM 1번(번호 키 JSON), �
     expect([...written()].sort()).toEqual(['숙박>호텔', '청간정'].sort());
   });
 
+  // 2026-12-09 미리보기 실측(속생각 끈 뒤 21번 검색, 주소 약 240칸 중 1칸): "경상북도 안동시 풍천면 하회리 276 이화식당 안동점" →
+  // "Ihwa Sikdang Andong Branch" — 주소가 통째로 빠지고 가게 이름만 남은 답이 캐시에 남았다. 번지·도로 번호는 번역해도 그대로여야 한다.
+  it('6-2. 원문의 두 자리 이상 숫자가 사라진 답·끝이 > 로 잘린 답 → 그 항목만 원문·캐시 안 씀(한 자리 숫자·전각 숫자는 통과)', async () => {
+    const ADDR = '경상북도 안동시 풍천면 하회리 276 이화식당 안동점';
+    const FLOOR = '강원특별자치도 삼척시 엑스포로 54 1층';
+    const FLOOR_EN = 'First Floor, ５４ Expo-ro, Samcheok-si, Gangwon-do'; // 1층 → 글자(한 자리는 안 본다), 54 → 전각 숫자(같은 숫자)
+    replyByText({ ...EN, [ADDR]: 'Ihwa Sikdang Andong Branch', '숙박>호텔': 'Accommodation >', [FLOOR]: FLOOR_EN });
+    const texts = ['청간정', ADDR, '숙박>호텔', FLOOR, CAT];
+    expect(pairs(await translatePlaceNames(texts, 'en'))).toEqual([
+      [EN['청간정'], 'gemini'], [ADDR, 'fallback'], ['숙박>호텔', 'fallback'], [FLOOR_EN, 'gemini'], [EN[CAT], 'gemini'],
+    ]);
+    expect([...written()].sort()).toEqual(['청간정', FLOOR, CAT].sort());
+  });
+
   it.each([
     ['MAX_TOKENS'],
     ['STOP'],
@@ -658,6 +672,26 @@ describe('C. translatePlaceNames — 검색 1번 = LLM 1번(번호 키 JSON), �
     expect(generateContentMock).toHaveBeenCalledTimes(1);
     expect(setCachedTranslationMock).toHaveBeenCalledTimes(1);
     expect(setCachedTranslationMock).toHaveBeenCalledWith(KO, 'en', EN[KO], 'gemini', expect.anything());
+  });
+
+  // 옛 코드(글마다 호출·출력 상한 128)가 캐시에 남긴 잘린 값("음식점>한식" → "Restaurants >")이 미리보기에서 계속 떴다(2026-12-09).
+  // 지우지 않고, 읽을 때 걸러 다시 번역해 덮어쓴다. 운영자가 고친 값(manual)은 검사 없이 그대로 쓴다.
+  it('12-1. 캐시에 든 잘린 값(끝이 >)·번지가 빠진 값은 없는 것으로 보고 다시 번역해 덮어쓴다 — manual 값은 그대로', async () => {
+    const ADDR = '경상북도 경주시 신평동 370';
+    const ROAD = '경상북도 경주시 보문로 338';
+    const MANUAL = 'Bomun Lake Road (checked by staff)'; // 번지 338 이 없어도 운영자 값이면 쓴다
+    getCachedTranslationMock.mockImplementation(async (t) => {
+      if (t === '숙박>호텔') return { translatedText: 'Accommodation >', source: 'gemini' };
+      if (t === ADDR) return { translatedText: 'Gyeongju-si, Gyeongsangbuk-do', source: 'gemini' };
+      if (t === ROAD) return { translatedText: MANUAL, source: 'manual' };
+      return null;
+    });
+    replyByText(EN);
+    expect(pairs(await translatePlaceNames(['숙박>호텔', ADDR, ROAD], 'en'))).toEqual([
+      [EN['숙박>호텔'], 'gemini'], [EN[ADDR], 'gemini'], [MANUAL, 'cache'],
+    ]);
+    expect(generateContentMock).toHaveBeenCalledTimes(1);
+    expect([...written()].sort()).toEqual(['숙박>호텔', ADDR].sort());
   });
 
   // 계획 고침 04(2026-12-09 미리보기 실측): 글 20·22개 묶음이 out=2395·2865, 9~11초로 8초 제한을 넘었다 — 출력의 약 80% 가 속생각.
