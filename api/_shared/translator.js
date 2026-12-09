@@ -495,15 +495,18 @@ const KO_QUERY_TIMEOUT_MS = 3000;
 // 모델 답에서 "한글 검색어 꼴인 첫 줄"을 고른다. 없으면 null.
 // 2026-12-09 미리보기 실측(claude-haiku-5-5): 낯선 이름에는 답 뒤로 설명·고쳐 쓰기를 붙여 출력 상한까지 썼고,
 // 답 전체를 한 줄로 검사하던 규칙에서 탈락했다(Wolsongjeong·Sabuk Station 이 그대로 엉뚱한 곳).
-// 한 줄 규칙: 40자 이하 · 한글 2자 이상 · 영문 글자 수 ≤ 한글 글자 수(상표 글자 JW·UH·KTX 는 통과, 영어 설명 문장은 탈락).
-function pickKoreanQuery(raw) {
-  for (const line of String(raw || '').split(/\r?\n/)) {
+// 한 줄 규칙: 40자 이하 · 한글 2자 이상 · 영문 소문자 수 ≤ 한글 글자 수(대문자 상표 글자 JW·CGV·KTX 는 통과, 영어 설명 문장은 탈락).
+// truncated = 출력 상한에서 끊긴 답 → 마지막 줄은 반쪽 이름("월송")일 수 있어 버린다.
+function pickKoreanQuery(raw, truncated = false) {
+  const lines = String(raw || '').split(/\r?\n/);
+  if (truncated) lines.pop();
+  for (const line of lines) {
     const s = line.replace(/\s*[(（].*$/, '').replace(/^[\s"'`*-]+|[\s"'`*.。]+$/g, '');
     if (!s) continue;
     if (/^NONE\b/i.test(s)) return null;
     const hangul = (s.match(/[가-힣]/g) || []).length;
-    const latin = (s.match(/[A-Za-z]/g) || []).length;
-    if (s.length <= 40 && hangul >= 2 && latin <= hangul) return s;
+    const lower = (s.match(/[a-z]/g) || []).length;
+    if (s.length <= 40 && hangul >= 2 && lower <= hangul) return s;
   }
   return null;
 }
@@ -539,11 +542,12 @@ Text: <<<${s}>>>`;
     if (!r) return null;
     recordTranslatorUsage('translator-query', r, model.modelId);
     const raw = r.response.text() || '';
-    const out = pickKoreanQuery(raw);
+    const finish = r.response.candidates?.[0]?.finishReason;
+    const out = pickKoreanQuery(raw, finish === 'MAX_TOKENS');
     if (!out) {
       // 왜 탈락했는지만 남긴다 — 검색어·답 글자는 찍지 않는다.
       console.warn('[translator.toKoreanPlaceQuery] no usable line', {
-        finish: r.response.candidates?.[0]?.finishReason, chars: raw.length, lines: raw.split(/\r?\n/).filter(Boolean).length,
+        finish, chars: raw.length, lines: raw.split(/\r?\n/).filter(Boolean).length,
         none: /^\s*NONE\b/i.test(raw),
       });
     }

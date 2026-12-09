@@ -251,10 +251,22 @@ describe('B. toKoreanPlaceQuery — 답 검사·실패 삼키기', () => {
     ['영어 군말 뒤에 답', 'I am not certain about this place.\n\n사북역', '사북역'],
     ['두 줄이면 첫 줄', '월송정\n울진 월송정', '월송정'],
     ['상표 글자 유지', 'JW메리어트 동대문', 'JW메리어트 동대문'],
+    ['상표 글자가 한글보다 많음', 'CGV 용산', 'CGV 용산'],
     ['따옴표·마침표', '"월송정."', '월송정'],
   ])('군말이 섞인 답(%s) → 한글 검색어 한 줄', async (_label, text, expected) => {
     answer(text);
     expect(await toKoreanPlaceQuery('Wolsongjeong')).toBe(expected);
+  });
+
+  // 독립 검토(14-review-fix3.md 1번): 출력 상한에서 끊긴 마지막 줄("월송")은 반쪽 이름일 수 있다 → 검색어로 쓰지 않는다.
+  it('출력 상한(MAX_TOKENS)에서 잘린 마지막 줄은 버린다 — 앞줄이 답이면 앞줄, 아니면 null', async () => {
+    const cut = (text: string) => generateContentMock.mockResolvedValue({
+      response: { text: () => text, candidates: [{ finishReason: 'MAX_TOKENS' }] },
+    });
+    cut('Let me think about which place this is.\n월송');
+    expect(await toKoreanPlaceQuery('Wolsongjeong')).toBeNull();
+    cut('사북역\n\nWait, let me double-check: 사북');
+    expect(await toKoreanPlaceQuery('Sabuk Station')).toBe('사북역');
   });
 
   it('검색어 바꾸기와 검색 결과 번역은 검색 전용 장부로 센다(그 밖의 번역은 예전 장부)', async () => {
