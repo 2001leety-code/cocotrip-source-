@@ -15,6 +15,7 @@ import { notifyOperator } from './_shared/operator-alerts.js';
 import { notify } from './_shared/notify.js';
 import { featureEnabled } from './_shared/feature-flag.js';
 import { sanitizeAttribution } from './_shared/attribution.js';
+import { sanitizeStayCode } from './_shared/stay-code.js';
 import { toMinorUnits, verifyCaptureIntegrity } from './_shared/paypal-capture-verify.js';
 import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payment-review.js';
 import { internalApiBase } from './_shared/internal-base-url.js';
@@ -131,6 +132,8 @@ export default async function handler(req, res) {
       // P1 (2026-07-11): 장기 유입 귀속 스냅샷 (first/last UTM) — 결제/금액/멱등성 무관,
       // sanitizeAttribution 화이트리스트 통과분만 booking 레코드에 보존 (PII 미포함).
       attribution,
+      // 2026-12-10 숙소 소개 코드(?stay=) — 쿠키 동의와 무관한 계약 정보(운영자 12/9 결정 A). 금액/멱등성/정원 무관.
+      stayCode,
       // 2026-07-17: 고객 UI 언어 — booking-processor 이메일 언어 결정용(additive, 금액/멱등성 무관).
       language,
       // 2026-12-11 ①: 예약자(폼) 여권 영문 성·이름·이메일 — 금액/멱등성/주문 스냅샷 무관. 여기서 바로 정리하고
@@ -341,6 +344,8 @@ export default async function handler(req, res) {
       }
     }
     let bookingAttribution = sanitizeAttribution(attribution);
+    // Hotel referral code: rule-checked, never throws (bad value → null → field omitted).
+    let bookingStayCode = sanitizeStayCode(stayCode);
     // 🔴 Immutable pre-capture intent: everything a replay needs, frozen BEFORE any PayPal call.
     //   Storage/oversize/validation failure => zero capture calls. A retry never replaces these values.
     let intent;
@@ -355,6 +360,7 @@ export default async function handler(req, res) {
           marketingConsent: marketingConsent === true, marketingConsentAt: marketingConsentAt || '',
           attribution: bookingAttribution || null,
           bookerLastName, bookerFirstName, bookerEmail,
+          stayCode: bookingStayCode || null,
           bodyClaimsSlot: _bodyClaimsSlot, bodySlot: { tourId: tourId || null, tourSlotId: tourSlotId || null, bookingDate: bookingDate || null, slotCapacity: slotCapacity || null },
         },
         uid: verifiedBuyerUid || null,
@@ -611,6 +617,7 @@ export default async function handler(req, res) {
       dropoffLocation = cleanPickupText(dropoffLocation);
       verifiedBuyerUid = saved.uid || null;
       bookingAttribution = saved.body.attribution || null;
+      bookingStayCode = sanitizeStayCode(saved.body.stayCode);
       couponDocId = saved.coupon ? saved.coupon.couponDocId : null;
       couponUserId = saved.coupon ? saved.coupon.couponUserId : null;
       _couponOwnerVerified = !!saved.coupon;
@@ -948,6 +955,8 @@ export default async function handler(req, res) {
       // P1 (2026-07-11): 장기 유입 귀속 — first/last UTM 스냅샷 (화이트리스트 통과분만, PII 없음).
       // 유효 데이터 없으면 필드 생략. 어떤 실패도 결제/기록을 막지 않음(sanitize 는 throw 안 함).
       ...(bookingAttribution ? { attribution: bookingAttribution } : {}),
+      // 2026-12-10 숙소 소개 코드 — 월말 소개비 표(admin-stay-referrals)만 읽는다. processorPayload(메일·장부·텔레그램)에는 넣지 않는다.
+      ...(bookingStayCode ? { stayCode: bookingStayCode } : {}),
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     };
