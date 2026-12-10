@@ -516,9 +516,10 @@ export function AddressAutocomplete({
           </div>
 
           <div className="relative w-full bg-black/30" style={{ height: 180 }}>
-            {/* 서로 다른 key: SDK 가 지도 칸에 인라인 스타일(회색 배경 등)을 쓰므로 안내는 새 칸으로 그린다. */}
+            {/* 서로 다른 key: SDK 가 지도 칸에 인라인 스타일(회색 배경 등)을 쓰므로 안내는 새 칸으로 그린다.
+                SDK 가 position: relative 도 직접 써서 absolute inset-0 이 풀린다 → 높이는 h-full w-full 이 지킨다. */}
             {!mapFailed ? (
-              <div key="map" id={mapEl} className="absolute inset-0" aria-label="Mini map preview" />
+              <div key="map" id={mapEl} className="absolute inset-0 h-full w-full" aria-label="Mini map preview" />
             ) : (
               <div key="map-unavailable" className="absolute inset-0 flex items-center justify-center text-xs text-white/55 px-4 text-center">
                 {t.mapUnavailable}

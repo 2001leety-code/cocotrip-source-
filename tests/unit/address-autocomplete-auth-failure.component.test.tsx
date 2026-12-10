@@ -42,6 +42,8 @@ describe('address mini map — SDK auth failure', () => {
     fireEvent.click(screen.getByRole('button', { name: /Seoul Station/ }));
     await act(async () => {});
     expect(screen.queryByText('Mini map unavailable')).not.toBeInTheDocument();
+    // SDK 가 지도 칸에 position: relative 를 직접 써서 absolute inset-0 이 풀린다 → 높이 180 은 h-full 이 지킨다.
+    expect(screen.getByLabelText('Mini map preview')).toHaveClass('h-full', 'w-full');
 
     act(() => { w.navermap_authFailure!(); });
     const fallback = screen.getByText('Mini map unavailable');
