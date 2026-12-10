@@ -177,7 +177,8 @@ const previewLeadRecoveryTask = async (dryRunArg = false) => {
         continue;
       }
       const email = buildRecoveryEmail(lead, unsubscribeUrl);
-      const emailResult = await sendEmail({ to: lead.emailLower, subject: email.subject, html: email.html, text: email.text });
+      // 이탈 메일은 회사 Gmail 로만 보낸다(2026-12-10 운영자: 새 발송 업체는 예약 안내 자동 메일만).
+      const emailResult = await sendEmail({ to: lead.emailLower, subject: email.subject, html: email.html, text: email.text, gmailOnly: true });
       if (isNotificationSuppressed(emailResult)) {
         suppressedCount++;
         emailNotification = emailResult;

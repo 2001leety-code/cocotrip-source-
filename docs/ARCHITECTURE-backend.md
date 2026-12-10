@@ -239,6 +239,7 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | Google Sheets | `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY` (or `GOOGLE_SERVICE_ACCOUNT_KEY` base64), `GOOGLE_SHEETS_SPREADSHEET_ID` | Leads, feedback, audit | `_google-sheets.js`, `_ai_core/emailNotifier.js`, `admin-bookings.js` |
 | Google Wallet | `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_WALLET_CLASS_ID` (+ service account) | Boarding pass JWT | `_create-wallet-pass.js` |
 | Gmail SMTP | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | Confirmation + admin emails | `_send-email.js`, `_ai_core/emailNotifier.js`, `testEmail.js` |
+| Resend SMTP (선택, 2026-12-10) | `RESEND_API_KEY` (Vercel Production 만, 처리방침 시행 뒤 운영자가 넣음) | 예약 안내 자동 메일을 `booking@cocotripkr.com` 에서 보냄(Reply-To = 회사 Gmail). 키가 없으면 Gmail SMTP, 이탈 메일은 늘 Gmail(`gmailOnly`) | `_send-email.js`, `_crons/preview-lead-recovery.js` |
 | Telegram (3 bots) | `TELEGRAM_ADMIN_BOT_TOKEN` (or legacy `TELEGRAM_BOT_TOKEN`), `TELEGRAM_DRIVER_BOT_TOKEN`, `TELEGRAM_INQUIRY_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET` | 3-way bot split (admin/driver/inquiry) | `telegram-webhook-*.js`, `_shared/notify.js`, `_shared/telegram-bot.js`, `_telegram.js` |
 | Web Push (VAPID) | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Browser push | `_send-push.js`, `_plan-ready-push.js`, `admin-test-push.js` |
 | Sentry | `SENTRY_DSN` | Error capture | `_shared/sentry.js` |
