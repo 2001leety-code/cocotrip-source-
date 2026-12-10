@@ -18,7 +18,7 @@
  *   - Generic(일반) 패스. Generic Private 는 건강·종교·정부 신분증 같은 민감 정보용이고 Google 별도 허가가
  *     필요하다(payments.developers.google.com/terms/aup). 이름·예약 번호는 거기 들지 않는다 →
  *     식이(할랄·알레르기)·여권·전화·메모는 카드에 절대 넣지 말 것.
- *   - 카드 항목 = 이름·예약 번호·상품·인원·날짜·QR(예약 번호)·회사 왓츠앱(+추정가 정산 안내).
+ *   - 카드 항목 = 이름·예약 번호·상품·인원·날짜·시각(고른 경우, 머리글)·QR(예약 번호)·회사 왓츠앱(+추정가 정산 안내).
  *     예약 번호 = 확인 메일에 찍히는 booking.bookingRef 그대로. 보통 결제는 CT-…, 장바구니·재처리 예약은
  *     결제 주문 번호와 같은 값이다(메일에도 이미 그 번호가 나간다). 객체 ID 에는 주문 번호의 해시만.
  *   - 배차는 수락한 렌터카 회사라 기사가 매번 다르다 → 기사 이름 없이 회사 연락처만.
@@ -27,6 +27,7 @@
 import crypto from 'crypto';
 import { Buffer } from 'buffer';
 import { COCOTRIP_WHATSAPP_URL } from '../src/lib/charterFirst.js';
+import { bookingPickupTime } from './_shared/pickup-time.js';
 
 function base64url(input) {
   return Buffer.from(input).toString('base64')
@@ -110,6 +111,12 @@ function buildWalletPassPayload(issuerId, classId, booking) {
     });
   }
 
+  // 머리글 = 날짜, 고른 시각이 있고 날짜가 YYYY-MM-DD 꼴일 때만 '날짜 HH:MM (KST)'. 글 칸을 더하는 것보다 링크(JWT)가 짧다.
+  const pickupTime = bookingPickupTime(booking);
+  const headerValue = pickupTime && /^\d{4}-\d{2}-\d{2}$/.test(booking.tourDate || '')
+    ? `${booking.tourDate} ${pickupTime} (KST)`
+    : (booking.tourDate || 'Tour Date TBD');
+
   const fullClassId = `${issuerId}.${classId}`;
   return {
     genericClasses: [{ id: fullClassId }],
@@ -127,7 +134,7 @@ function buildWalletPassPayload(issuerId, classId, booking) {
 
       cardTitle: { defaultValue: { language: 'en-US', value: 'COCOTRIPKR' } },
       subheader:  { defaultValue: { language: 'en-US', value: 'Korea Private Tour' } },
-      header:     { defaultValue: { language: 'en-US', value: booking.tourDate || 'Tour Date TBD' } },
+      header:     { defaultValue: { language: 'en-US', value: headerValue } },
 
       barcode: {
         type:  'QR_CODE',

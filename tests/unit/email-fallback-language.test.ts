@@ -52,3 +52,34 @@ describe('buildDefaultConfirmationEmail — 언어별 폴백', () => {
     }
   });
 });
+
+// 2026-12-10 — 픽업·출발 시각 줄 4개 언어(api/_shared/pickup-time.js). 시각이 없으면 줄이 없다.
+describe('buildDefaultConfirmationEmail — 픽업·출발 시각 줄', () => {
+  const ROWS: Record<string, [string, string]> = {
+    en: ['Pickup / Start Time', '19:30 (Korea time)'],
+    ko: ['픽업·출발 시간', '19:30 (한국 시간)'],
+    ja: ['ピックアップ・出発時刻', '19:30（韓国時間）'],
+    zh: ['接送/出发时间', '19:30（韩国时间）'],
+  };
+
+  it.each(Object.entries(ROWS))('%s: HTML·글 본문 모두 칸 이름 + 한국 시간 표기, 날짜 줄 바로 다음', (lang, [label, value]) => {
+    const { html, text } = buildDefaultConfirmationEmail({ ...BOOKING, pickupTime: '19:30' }, null, null, lang);
+    expect(html).toContain(`>${label}</td>`);
+    expect(html).toContain(`>${value}</td>`);
+    expect(html.indexOf(label)).toBeGreaterThan(html.indexOf('2026-08-01'));
+    expect(text).toContain(`2026-08-01\n${label}:  ${value}\n`);
+  });
+
+  it.each(Object.entries(ROWS))('%s: 시각이 없거나 꼴이 틀리면 줄이 없다', (lang, [label]) => {
+    for (const b of [BOOKING, { ...BOOKING, pickupTime: '' }, { ...BOOKING, pickupTime: '25:00' }]) {
+      const { html, text } = buildDefaultConfirmationEmail(b, null, null, lang);
+      expect(html).not.toContain(label);
+      expect(text).not.toContain(label);
+    }
+  });
+
+  it('처리기 칸이 없어도 플랜 카드 memo 시각을 같은 꼴로', () => {
+    const { html } = buildDefaultConfirmationEmail({ ...BOOKING, memo: 'Inline booking from plan P | Time: 6:05 | Pickup: A' }, null, null, 'en');
+    expect(html).toContain('>06:05 (Korea time)</td>');
+  });
+});

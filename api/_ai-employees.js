@@ -14,6 +14,7 @@
 
 import { createLlmModel } from './_shared/llm/index.js';
 import { loadPricingSpec } from './_shared/pricing.js';
+import { bookingPickupTime } from './_shared/pickup-time.js';
 
 // ── 공통 사업 정보 컨텍스트 ─────────────────────────────────────────────
 const BUSINESS_CONTEXT = `
@@ -61,15 +62,16 @@ function extractJSON(text) {
 // ── AI 에 넘기는 예약 칸 = 함수별 허용 목록 (2026-12-10) ─────────────────
 // 손님 전화번호·이메일·자유 메모(식이·건강 내용이 들어갈 수 있음)·결제 거래 번호·항공편 조회 결과는 넘기지 않는다.
 // 공항 예약의 편명·터미널·짐 수는 memo 가 아니라 따로 된 airport 칸으로 넘긴다.
-// memo 는 넘기지 않고, 정해진 꼴의 조각만 bookingDetails 로 넘긴다(투어 이름·출발 시각·추가 선택 id·한복 인원·기사 언어
+// memo 는 넘기지 않고, 정해진 꼴의 조각만 bookingDetails 로 넘긴다(투어 이름·추가 선택 id·한복 인원·기사 언어
 // — 처리방침 '여행 정보(…요청사항)' 항목 안이라 항목 문구는 그대로. 이용 목적 '예약 확인 메일·바우처 작성'은
 // 처리방침에 아직 없다 → #1555 개정에서 맞춘다).
+// 픽업·출발 시각은 pickupTime 칸 하나로 넘긴다(HH:MM — _shared/pickup-time.js, PDF·기본 메일·지갑과 같은 값).
 // 목록에 칸을 더하면 처리방침 제5·6조의 Gemini·Anthropic 줄 항목도 같이 고친다
 // (시험: tests/unit/ai-employees-data-trim-20261210.test.ts).
 const TRIP_FIELDS = ['bookingRef', 'customerName', 'product', 'tourDate', 'pickupLocation', 'dropoffLocation', 'paxCount', 'vehicleType'];
 const BOOKING_AI_FIELDS = {
-  confirmation: [...TRIP_FIELDS, 'amountUSD', 'requiresReconciliation', 'airport', 'bookingDetails'],
-  voucher: [...TRIP_FIELDS, 'airport', 'bookingDetails'],
+  confirmation: [...TRIP_FIELDS, 'pickupTime', 'amountUSD', 'requiresReconciliation', 'airport', 'bookingDetails'],
+  voucher: [...TRIP_FIELDS, 'pickupTime', 'airport', 'bookingDetails'],
   alert: [...TRIP_FIELDS, 'amountUSD', 'amountKRW', 'couponApplied', 'requiresReconciliation', 'airport'],
   review: ['customerName', 'product', 'tourDate'],
 };
@@ -89,6 +91,11 @@ function bookingForAi(booking, fields) {
     if (key === 'airport') {
       const airport = airportForAi(src.airport);
       if (airport) out.airport = airport;
+      continue;
+    }
+    if (key === 'pickupTime') {
+      const time = bookingPickupTime(src);
+      if (time) out.pickupTime = time;
       continue;
     }
     if (key === 'bookingDetails') {
@@ -133,13 +140,8 @@ const TOUR_NAMES = new Set([
   'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)',
 ]);
 
-function hhmm(s) {
-  const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(s || '');
-  return m ? `${m[1].padStart(2, '0')}:${m[2]}` : null;
-}
-
-// memo 에서 정해진 꼴 조각만 고른다(2026-12-10 총괄 검토: 투어 이름·시각·추가 선택·한복·기사 언어가 memo 에만 있다).
-// 손님이 쓴 조각(전화·픽업·메신저·메모·동의·보호자 줄)은 꼴이 달라 지나가지 못하고, 값은 시각·언어 코드·숫자와
+// memo 에서 정해진 꼴 조각만 고른다(2026-12-10 총괄 검토: 투어 이름·추가 선택·한복·기사 언어가 memo 에만 있다. 시각은 pickupTime 칸).
+// 손님이 쓴 조각(전화·픽업·메신저·메모·동의·보호자 줄)은 꼴이 달라 지나가지 못하고, 값은 언어 코드·숫자와
 // 닫힌 목록(투어 이름, 가격표 추가 선택 id)만 통과한다 → 손님 글 칸에 ' | Add-ons: …' 를 꾸며 넣어도 목록 밖 값은 못 나간다.
 function memoDetailsForAi(memo) {
   if (typeof memo !== 'string' || !memo) return null;
@@ -159,17 +161,12 @@ function memoDetailsForAi(memo) {
     }
     const hanbok = parts.map((p) => /^Hanbok: (\d{1,2}) pax$/.exec(p)).find(Boolean);
     if (hanbok && Number(hanbok[1]) > 0) out.hanbokCount = Number(hanbok[1]);
-    // 슬롯 줄은 손님 글 칸보다 뒤, 맨 끝에 붙는다 → 끝에서부터 찾는다. 슬롯 id·이름·금액은 넘기지 않는다.
-    const slot = parts.map((p) => /^Slot: \S+ @ (\d{1,2}:\d{2})(?=\s|$)/.exec(p)).filter(Boolean).pop();
-    const slotTime = slot && hhmm(slot[1]);
-    if (slotTime) out.startTime = slotTime;
+    return out;
   }
   // 플랜 상세 결제 카드(InlineBookingCard): 'Inline booking from plan … | Time: HH:MM | … | Driver lang: XX'
+  // (투어 꼴이면 위에서 끝난다 — 손님 Notes 에 꾸민 플랜 카드 줄이 투어 예약 값을 덮지 못하게)
   const head = parts.findIndex((p) => p.startsWith('Inline booking from plan '));
   if (head >= 0) {
-    const time = /^Time: (\d{1,2}:\d{2})$/.exec(parts[head + 1] || '');
-    const startTime = time && hhmm(time[1]);
-    if (startTime) out.startTime = startTime;
     const lang = parts.slice(head).map((p) => /^Driver lang: (EN|JA|ZH|KO)$/.exec(p)).find(Boolean);
     if (lang) out.driverLanguage = lang[1];
   }
@@ -310,7 +307,8 @@ IMPORTANT — Airport pickup bookings:
 - For ICN Terminal 2 specifically, add a friendly note: "Our driver will meet you at the ICN T2 arrivals gate with your name on a sign."
 - The customer MUST see the flight number and terminal at a glance — don't bury them in paragraphs.
 
-If "bookingDetails" exists, show startTime next to the date, and show the tour name, add-ons, hanbok count and driver language it contains.
+If "pickupTime" exists, show it next to the date as the pickup / start time (Korea time). If pickupTime is missing, do not write any pickup or start time.
+If "bookingDetails" exists, show the tour name, add-ons, hanbok count and driver language it contains.
 
 Return JSON only: { "subject": "...", "text": "plain text version", "html": "HTML version with inline styles" }
 `;
@@ -345,7 +343,8 @@ AIRPORT PICKUP — if booking.airport exists, include these lines near the top o
   LUGGAGE: <total> pcs (S:<small> M:<medium> L:<large>)
 The driver will scan this voucher, so these fields MUST be present and unambiguous.
 
-BOOKING DETAILS — if booking.bookingDetails exists, show START TIME next to the date, and the tour name, add-ons, hanbok count and driver language it contains.
+PICKUP TIME — if booking.pickupTime exists, show it next to the date as PICKUP / START TIME (Korea time). If pickupTime is missing, do not write any pickup or start time.
+BOOKING DETAILS — if booking.bookingDetails exists, show the tour name, add-ons, hanbok count and driver language it contains.
 
 출력: 바우처 텍스트만
 `;

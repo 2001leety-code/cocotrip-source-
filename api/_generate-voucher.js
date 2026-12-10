@@ -8,7 +8,7 @@
  * PR #424 (Audit CZ5 — 2026-05-13): replaced PDFKit + Helvetica + safeText()
  * pipeline. Pre-fix every non-Latin character in customerName /
  * pickupLocation / product etc. was stripped to `?`, so Korean tourists
- * got a voucher with `???` instead of their name. Helvetica only carries
+ * got a voucher with question marks instead of their name. Helvetica only carries
  * Latin glyphs; PDFKit's standard fonts don't include CJK, and bundling a
  * full CJK TTF in the function package would add ~16 MB. The Chromium
  * binary path already powers api/pdf/generate.js and includes CJK
@@ -25,6 +25,7 @@ import puppeteer from 'puppeteer-core';
 import QRCode from 'qrcode';
 import { Buffer } from 'buffer';
 import { escapeHtml, escapeAttr } from './_shared/escape.js';
+import { bookingPickupTime } from './_shared/pickup-time.js';
 
 const BRAND_DARK = '#1a1a2e';
 const BRAND_GOLD = '#C4956A';
@@ -45,6 +46,12 @@ function buildVoucherHtml(booking, qrDataUrl) {
   const vehicleType = escapeHtml(booking.vehicleType || 'Staria');
   const amountUSD = escapeHtml(booking.amountUSD || '0');
   const amountKRW = (booking.amountKRW || 0).toLocaleString('en-US');
+  // 고른 시각이 있을 때만 줄을 만든다. 처리기·PDF 다시 받기(문서)·날짜 변경(문서 펼침) 세 길 모두 같은 도우미로 읽는다.
+  // HH:MM 꼴만 통과하므로 따로 이스케이프할 글자가 없다.
+  const pickupTime = bookingPickupTime(booking);
+  const pickupTimeRow = pickupTime
+    ? `\n      <tr><td class="label">Pickup / Start Time</td><td class="value">${pickupTime} (Korea time)</td></tr>`
+    : '';
 
   const reconciliationNotice = booking.requiresReconciliation
     ? `
@@ -202,7 +209,7 @@ function buildVoucherHtml(booking, qrDataUrl) {
     <table class="details">
       <tr><td class="label">Guest Name</td><td class="value">${customerName || '-'}</td></tr>
       <tr><td class="label">Service</td><td class="value">${product || '-'}</td></tr>
-      <tr><td class="label">Tour Date</td><td class="value">${tourDate || '-'}</td></tr>
+      <tr><td class="label">Tour Date</td><td class="value">${tourDate || '-'}</td></tr>${pickupTimeRow}
       <tr><td class="label">Pickup</td><td class="value">${pickupLocation}</td></tr>
       <tr><td class="label">Destination</td><td class="value">${dropoffLocation}</td></tr>
       <tr><td class="label">Party Size</td><td class="value">${paxCount} person(s)</td></tr>

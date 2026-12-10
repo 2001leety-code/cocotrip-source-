@@ -18,6 +18,7 @@
 
 import nodemailer from 'nodemailer';
 import { escapeHtml, escapeAttr } from './_shared/escape.js';
+import { bookingPickupTime } from './_shared/pickup-time.js';
 import { checkGmailQuota, incrementGmailSentCount, GMAIL_QUOTA_EXCEEDED } from './_shared/gmail-quota.js';
 import { isPreviewSuppressed, emailSuppressedReceipt } from './_shared/preview-notification-policy.js';
 
@@ -244,10 +245,10 @@ const MANAGE_LINK_LABELS = {
 // 지갑 버튼·링크 옆 안내 (2026-11-21). 처리방침 제6조(국외 이전)·제7조(제3자 제공)의 "손님이 누를 때만"이 이 줄에 기댄다.
 // 항목 = 카드에 실제로 들어가는 손님 정보(api/_create-wallet-pass.js) — 카드 칸을 바꾸면 이 줄과 처리방침도 같이 바꿀 것.
 const WALLET_NOTICE = {
-  ko: '이 링크를 열면 이름·예약 번호·상품·인원·날짜가 구글(미국)로 전송됩니다 — 개인정보처리방침 제6·7조',
-  en: 'Opening this link sends your name, booking number, product, party size and date to Google (USA) — Privacy Policy, Articles 6–7',
-  ja: 'このリンクを開くと、お名前・予約番号・商品・人数・日付がGoogle（米国）に送信されます — プライバシーポリシー第6・7条',
-  zh: '打开此链接后，您的姓名、预订编号、产品、人数和日期将发送至Google（美国）— 隐私政策第六、七条',
+  ko: '이 링크를 열면 이름·예약 번호·상품·인원·날짜·시각이 구글(미국)로 전송됩니다 — 개인정보처리방침 제6·7조',
+  en: 'Opening this link sends your name, booking number, product, party size, date and time to Google (USA) — Privacy Policy, Articles 6–7',
+  ja: 'このリンクを開くと、お名前・予約番号・商品・人数・日付・時刻がGoogle（米国）に送信されます — プライバシーポリシー第6・7条',
+  zh: '打开此链接后，您的姓名、预订编号、产品、人数、日期和时间将发送至Google（美国）— 隐私政策第六、七条',
 };
 const walletNotice = (language) => WALLET_NOTICE[String(language || '').slice(0, 2).toLowerCase()] || WALLET_NOTICE.en;
 const walletNoticeHtml = (language) =>
@@ -410,6 +411,7 @@ const FALLBACK_EMAIL_STR = {
     intro: "Your booking is confirmed. We're excited to take you on an amazing journey through Korea! 🇰🇷",
     summaryTitle: '📋 Booking Summary',
     service: 'Service', tourDate: 'Tour Date', pickup: 'Pickup', partySize: 'Party Size',
+    pickupTime: 'Pickup / Start Time', koreaTime: ' (Korea time)',
     amountPaid: 'Amount Paid', bookingRefLabel: 'Booking Ref', persons: 'person(s)', hotelLobby: 'Hotel Lobby',
     driverTitle: '🚐 Your Driver',
     notesTitle: '📌 Important Notes',
@@ -429,6 +431,7 @@ const FALLBACK_EMAIL_STR = {
     intro: '예약이 확정되었습니다. 멋진 한국 여행을 함께하게 되어 기쁩니다! 🇰🇷',
     summaryTitle: '📋 예약 요약',
     service: '서비스', tourDate: '이용 날짜', pickup: '픽업', partySize: '인원',
+    pickupTime: '픽업·출발 시간', koreaTime: ' (한국 시간)',
     amountPaid: '결제 금액', bookingRefLabel: '예약 번호', persons: '명', hotelLobby: '호텔 로비',
     driverTitle: '🚐 담당 드라이버',
     notesTitle: '📌 안내사항',
@@ -448,6 +451,7 @@ const FALLBACK_EMAIL_STR = {
     intro: 'ご予約が確定しました。素敵な韓国の旅をご一緒できることを楽しみにしています！ 🇰🇷',
     summaryTitle: '📋 予約サマリー',
     service: 'サービス', tourDate: 'ご利用日', pickup: 'ピックアップ', partySize: '人数',
+    pickupTime: 'ピックアップ・出発時刻', koreaTime: '（韓国時間）',
     amountPaid: 'お支払い金額', bookingRefLabel: '予約番号', persons: '名', hotelLobby: 'ホテルロビー',
     driverTitle: '🚐 担当ドライバー',
     notesTitle: '📌 ご案内',
@@ -467,6 +471,7 @@ const FALLBACK_EMAIL_STR = {
     intro: '您的预订已确认。期待与您一起开启精彩的韩国之旅！ 🇰🇷',
     summaryTitle: '📋 预订摘要',
     service: '服务', tourDate: '出行日期', pickup: '接送', partySize: '人数',
+    pickupTime: '接送/出发时间', koreaTime: '（韩国时间）',
     amountPaid: '支付金额', bookingRefLabel: '预订编号', persons: '人', hotelLobby: '酒店大堂',
     driverTitle: '🚐 您的司机',
     notesTitle: '📌 温馨提示',
@@ -487,6 +492,8 @@ export function buildDefaultConfirmationEmail(booking, walletUrl = null, itinera
   const bookingRef = booking.bookingRef || 'CT-' + Date.now();
   const L = FALLBACK_EMAIL_STR[language] || FALLBACK_EMAIL_STR.en;
   const subject = L.subject(bookingRef);
+  // 고른 시각이 있을 때만 줄을 만든다(HH:MM 꼴만 통과 — 이스케이프할 글자 없음). 날짜 줄과 같은 줄무늬로 묶는다.
+  const pickupTime = bookingPickupTime(booking);
 
   const walletSection = walletUrl ? `
     <!-- Google Wallet 버튼 -->
@@ -540,7 +547,8 @@ export function buildDefaultConfirmationEmail(booking, walletUrl = null, itinera
       <h2 style="color:#1a1a2e;margin:0 0 14px;font-size:16px;">${L.summaryTitle}</h2>
       <table style="width:100%;border-collapse:collapse;">
         <tr style="background:#f9fafb;"><td style="padding:7px 8px;color:#6b7280;width:130px;font-size:13px;">${L.service}</td><td style="padding:7px 8px;font-weight:bold;font-size:13px;">${escapeHtml(booking.product || '-')}</td></tr>
-        <tr><td style="padding:7px 8px;color:#6b7280;font-size:13px;">${L.tourDate}</td><td style="padding:7px 8px;font-weight:bold;font-size:13px;">${escapeHtml(booking.tourDate || '-')}</td></tr>
+        <tr><td style="padding:7px 8px;color:#6b7280;font-size:13px;">${L.tourDate}</td><td style="padding:7px 8px;font-weight:bold;font-size:13px;">${escapeHtml(booking.tourDate || '-')}</td></tr>${pickupTime ? `
+        <tr><td style="padding:7px 8px;color:#6b7280;font-size:13px;">${L.pickupTime}</td><td style="padding:7px 8px;font-weight:bold;font-size:13px;">${pickupTime}${L.koreaTime}</td></tr>` : ''}
         <tr style="background:#f9fafb;"><td style="padding:7px 8px;color:#6b7280;font-size:13px;">${L.pickup}</td><td style="padding:7px 8px;font-size:13px;">${escapeHtml(booking.pickupLocation || L.hotelLobby)}</td></tr>
         <tr><td style="padding:7px 8px;color:#6b7280;font-size:13px;">${L.partySize}</td><td style="padding:7px 8px;font-size:13px;">${escapeHtml(booking.paxCount || '-')} ${L.persons}</td></tr>
         <tr style="background:#f9fafb;"><td style="padding:7px 8px;color:#6b7280;font-size:13px;">${L.amountPaid}</td><td style="padding:7px 8px;font-weight:bold;color:#059669;font-size:13px;">$${escapeHtml(booking.amountUSD || '0')} USD</td></tr>
@@ -593,7 +601,7 @@ ${L.textConfirmed}
 ${L.bookingRefLabel}:  ${booking.bookingRef || '-'}
 ${L.service}:      ${booking.product || '-'}
 ${L.tourDate}:    ${booking.tourDate || '-'}
-${L.pickup}:       ${booking.pickupLocation || L.hotelLobby}
+${pickupTime ? `${L.pickupTime}:  ${pickupTime}${L.koreaTime}\n` : ''}${L.pickup}:       ${booking.pickupLocation || L.hotelLobby}
 ${L.partySize}:   ${booking.paxCount || '-'} ${L.persons}
 ${L.amountPaid}:  $${booking.amountUSD || '0'} USD
 

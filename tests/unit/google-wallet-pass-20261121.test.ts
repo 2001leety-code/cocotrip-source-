@@ -2,7 +2,7 @@
 /**
  * Google Wallet "모바일 예약 확인 카드" 켜기 준비 (2026-11-21).
  * 잠그는 것: 값 없으면 null(버튼 숨김) · 저장 링크 = 서명된 savetowallet JWT · JWT 안 genericClasses 로 클래스 생성 ·
- *   카드 항목 = 이름·예약 번호·상품·인원·날짜·QR(예약 번호)·회사 왓츠앱만 (PayPal 번호·연락처·메모·기사 이름 없음) ·
+ *   카드 항목 = 이름·예약 번호·상품·인원·날짜·시각(고른 경우, 머리글)·QR(예약 번호)·회사 왓츠앱만 (PayPal 번호·연락처·메모·기사 이름 없음) ·
  *   이미지 = public/ 에 실제 있는 파일 · 메일 버튼은 링크 있을 때만, 잠금 화면 약속 문구 없음.
  * 환경 값·비밀 없음 — 시험마다 새 RSA 키를 만든다.
  */
@@ -147,6 +147,22 @@ describe('createWalletPass — 카드 항목', () => {
     expect(obj.header.defaultValue.value).toBe('2026-12-03');
   });
 
+  it('머리글 = 날짜 + 고른 시각 (KST) — 시각이 있고 날짜가 YYYY-MM-DD 꼴일 때만, 글 항목은 그대로', async () => {
+    setEnv();
+    const withTime = decode((await createWalletPass({ ...booking, pickupTime: '09:00' }))!);
+    expect(withTime.ok).toBe(true);
+    const obj = withTime.claims.payload.genericObjects[0];
+    expect(obj.header.defaultValue.value).toBe('2026-12-03 09:00 (KST)');
+    expect(obj.textModulesData.map((m: any) => m.id)).toEqual(['guest', 'ref', 'service', 'pax', 'contact']);
+    expect((await objOf({ ...booking, pickupTime: '09:00', tourDate: '미정' })).header.defaultValue.value).toBe('미정');
+    expect((await objOf({ ...booking, pickupTime: '24:00' })).header.defaultValue.value).toBe('2026-12-03');
+    expect((await objOf({ ...booking, pickupTime: '' })).header.defaultValue.value).toBe('2026-12-03');
+    // memo 는 카드에 안 들어가지만, 정해진 꼴의 시각만은 머리글로 간다(손님 글은 여전히 없음).
+    const slot = await objOf({ ...booking, memo: 'Tour: Seoul Night Tour | 2 pax | EN driver | Notes: peanut allergy | Slot: s1 @ 18:00' });
+    expect(slot.header.defaultValue.value).toBe('2026-12-03 18:00 (KST)');
+    expect(JSON.stringify(slot)).not.toContain('peanut');
+  });
+
   it('QR = 예약 번호 (PayPal 거래 번호 아님)', async () => {
     setEnv();
     const obj = await objOf(booking);
@@ -248,11 +264,12 @@ describe('확인 메일 — 지갑 버튼', () => {
     expect(text.split(url).length - 1).toBe(1);
   });
 
+  // 2026-12-10: 카드 머리글에 시각이 들어가므로 안내 줄 항목에도 시각(4개 언어)이 있어야 한다.
   const NOTICE: Record<string, string> = {
-    ko: '구글(미국)로 전송됩니다 — 개인정보처리방침 제6·7조',
-    en: 'to Google (USA) — Privacy Policy, Articles 6–7',
-    ja: 'Google（米国）に送信されます — プライバシーポリシー第6・7条',
-    zh: '发送至Google（美国）— 隐私政策第六、七条',
+    ko: '인원·날짜·시각이 구글(미국)로 전송됩니다 — 개인정보처리방침 제6·7조',
+    en: 'party size, date and time to Google (USA) — Privacy Policy, Articles 6–7',
+    ja: '人数・日付・時刻がGoogle（米国）に送信されます — プライバシーポリシー第6・7条',
+    zh: '人数、日期和时间将发送至Google（美国）— 隐私政策第六、七条',
   };
 
   it('지갑 안내 줄 = 메일 언어대로 4개 언어, 버튼 옆 + 글자 메일, 모르는 언어 = 영어', async () => {

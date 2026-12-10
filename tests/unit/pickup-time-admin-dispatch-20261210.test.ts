@@ -1,0 +1,49 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- 텔레그램·Firestore 모킹 스캐폴딩. */
+/**
+ * 관리 봇 수동 /dispatch 배차 글에도 손님 바우처·메일과 같은 시각 줄 (2026-12-10).
+ * /dispatch 는 dispatch-helpers 와 따로 글을 만든다 → 진짜 처리 함수(handleDispatchCommand)로 잰다.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { createFakeFirestore, FieldValue as FakeFieldValue } from '../helpers/fake-firestore.js';
+
+const { callBot, sendBotMessage } = vi.hoisted(() => ({
+  callBot: vi.fn(async (..._a: any[]) => ({ result: { message_id: 9 } })),
+  sendBotMessage: vi.fn(async (..._a: any[]) => ({ ok: true })),
+}));
+let db: ReturnType<typeof createFakeFirestore>;
+vi.mock('../../api/_shared/telegram-bot.js', () => ({
+  callBot, sendBotMessage, verifyWebhookSecret: () => true, parseUpdate: () => null,
+}));
+vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => db }));
+vi.mock('firebase-admin/firestore', () => ({
+  FieldValue: FakeFieldValue,
+  Timestamp: { now: () => ({ toMillis: () => 0 }), fromDate: (d: Date) => d, fromMillis: (n: number) => n },
+}));
+
+const { handleDispatchCommand } = await import('../../api/telegram-webhook-admin.js');
+
+const BOOKING = { productType: 'charter_airport', tourDate: '2026-12-20', paxCount: 2, pickupLocation: 'ICN T1' };
+
+async function dispatchText(booking: Record<string, unknown>) {
+  db = createFakeFirestore({ 'bookings/ORD1': booking, 'drivers/42': { name: '기사', active: true } });
+  callBot.mockClear();
+  await handleDispatchCommand('admin-token', { chatId: 1, args: ['ORD1', '42'] });
+  expect(callBot).toHaveBeenCalledTimes(1);
+  return String((callBot.mock.calls[0][2] as { text: string }).text);
+}
+
+beforeEach(() => { vi.stubEnv('TELEGRAM_DRIVER_BOT_TOKEN', 'driver-token'); });
+afterEach(() => { vi.unstubAllEnvs(); });
+
+describe('관리 봇 /dispatch — 시간 줄', () => {
+  it('문서 pickupTime 이 있으면 날짜 다음 줄 "시간: 19:30"', async () => {
+    expect(await dispatchText({ ...BOOKING, pickupTime: '19:30' })).toContain('날짜: 2026-12-20\n시간: 19:30\n인원:');
+  });
+
+  it('문서에 pickupTime 이 없으면 투어 슬롯 memo 시각, "시각 없음"(\'\')이면 줄 없음', async () => {
+    const memo = 'Tour: Seoul Night Tour | 2 pax | EN driver | Notes: x | Slot: s1 @ 18:00';
+    expect(await dispatchText({ ...BOOKING, memo })).toContain('시간: 18:00\n');
+    expect(await dispatchText({ ...BOOKING, pickupTime: '', memo: 'Inline booking from plan x | Time: 03:00' })).not.toContain('시간:');
+    expect(await dispatchText(BOOKING)).not.toContain('시간:');
+  });
+});

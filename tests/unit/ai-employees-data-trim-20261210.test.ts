@@ -273,7 +273,6 @@ const TOUR_DETAILS = {
   driverLanguage: 'JA',
   addOns: ['child_booster_seat', 'japanese_driver'],
   hanbokCount: 2,
-  startTime: '09:30',
 };
 
 const MEMO_LEAKS = [
@@ -285,10 +284,10 @@ describe('memo 의 정해진 꼴 조각만 bookingDetails 로 넘긴다 (2026-12
   it('확인 메일·바우처: 투어 이름·슬롯 시각·추가 선택·한복·기사 언어만 받고 손님 글 조각은 받지 않는다', async () => {
     const mail = await aiInput(CASES[0][1], fakeTourBooking(TOUR_MEMO));
     expect(mail.prompt).toContain(JSON.stringify(
-      { ...TOUR_TRIP, amountUSD: '259.26', requiresReconciliation: false, bookingDetails: TOUR_DETAILS }, null, 2,
+      { ...TOUR_TRIP, pickupTime: '09:30', amountUSD: '259.26', requiresReconciliation: false, bookingDetails: TOUR_DETAILS }, null, 2,
     ));
     const voucher = await aiInput(CASES[1][1], fakeTourBooking(TOUR_MEMO));
-    expect(voucher.prompt).toContain(JSON.stringify({ ...TOUR_TRIP, bookingDetails: TOUR_DETAILS }, null, 2));
+    expect(voucher.prompt).toContain(JSON.stringify({ ...TOUR_TRIP, pickupTime: '09:30', bookingDetails: TOUR_DETAILS }, null, 2));
     for (const { prompt, config } of [mail, voucher]) {
       for (const bad of MEMO_LEAKS) {
         expect(prompt, bad).not.toContain(bad);
@@ -302,9 +301,11 @@ describe('memo 의 정해진 꼴 조각만 bookingDetails 로 넘긴다 (2026-12
     const charter = 'Inline booking from plan PLANID_MARKER — Seoul charter | Time: 14:30 | Pickup: ADDR_MARKER | Driver lang: ZH';
     const airport = '✈ 터미널 T1 · 편명 KE085 | Inline booking from plan PLANID_MARKER — ICN → Seoul | Time: 6:05 | Terminal: T1 | Flight: KE085';
     const a = await aiInput(CASES[0][1], fakeTourBooking(charter));
-    expect(a.prompt).toContain('"bookingDetails": {\n    "startTime": "14:30",\n    "driverLanguage": "ZH"\n  }');
+    expect(a.prompt).toContain('"pickupTime": "14:30"');
+    expect(a.prompt).toContain('"bookingDetails": {\n    "driverLanguage": "ZH"\n  }');
     const b = await aiInput(CASES[1][1], fakeTourBooking(airport));
-    expect(b.prompt).toContain('"bookingDetails": {\n    "startTime": "06:05"\n  }');
+    expect(b.prompt).toContain('"pickupTime": "06:05"');
+    expect(b.prompt).not.toContain('"bookingDetails":');
     for (const { prompt } of [a, b]) {
       for (const bad of MEMO_LEAKS) expect(prompt, bad).not.toContain(bad);
     }
@@ -335,12 +336,16 @@ describe('memo 의 정해진 꼴 조각만 bookingDetails 로 넘긴다 (2026-12
     const { prompt } = await aiInput(CASES[0][1], fakeTourBooking(forged));
     for (const bad of MEMO_LEAKS) expect(prompt, bad).not.toContain(bad);
     expect(prompt).toContain('"tourName": "Nami Island & Chuncheon Tour"');
-    expect(prompt).toContain('"startTime": "09:30"');
+    expect(prompt).toContain('"pickupTime": "09:30"');
+    expect(prompt).not.toContain('"startTime"');
   });
 
-  it.each([CASES[2], CASES[3]])('%s: bookingDetails 를 받지 않는다', async (_name, call) => {
-    const { prompt } = await aiInput(call, fakeTourBooking(TOUR_MEMO));
+  it.each([CASES[2], CASES[3]])('%s: bookingDetails·pickupTime 을 받지 않는다', async (_name, call) => {
+    const { prompt } = await aiInput(call, { ...fakeTourBooking(TOUR_MEMO), pickupTime: '19:30' });
     expect(prompt).not.toContain('"bookingDetails"');
+    expect(prompt).not.toContain('"pickupTime"');
+    expect(prompt).not.toContain('09:30');
+    expect(prompt).not.toContain('19:30');
     expect(prompt).not.toContain('Nami Island');
   });
 
@@ -350,6 +355,23 @@ describe('memo 의 정해진 꼴 조각만 bookingDetails 로 넘긴다 (2026-12
     for (const t of TOURS) {
       const { prompt } = await aiInput(CASES[0][1], fakeTourBooking(`Tour: ${t.title.en} | 2 pax | EN driver`));
       expect(prompt, t.title.en).toContain(`"tourName": ${JSON.stringify(t.title.en)}`);
+    }
+  });
+});
+
+// ── 픽업·출발 시각 = pickupTime 칸 하나 (2026-12-10, api/_shared/pickup-time.js) ──────────────
+describe('AI 확인 메일·바우처: 픽업·출발 시각은 pickupTime 칸으로, 없으면 쓰지 말라고 시킨다 (2026-12-10)', () => {
+  it.each(CASES.slice(0, 2))('%s: 처리기가 정한 시각(/charter 위저드 등)을 받고, 프롬프트에 "없으면 쓰지 말 것"이 있다', async (_name, call) => {
+    const { prompt } = await aiInput(call, { ...fakeTourBooking('free note'), pickupTime: '19:30' });
+    expect(prompt).toContain('"pickupTime": "19:30"');
+    expect(prompt).toContain('If pickupTime is missing, do not write any pickup or start time.');
+  });
+
+  it.each(CASES.slice(0, 2))('%s: 시각이 없으면 pickupTime 열쇠가 없다(꼴이 틀린 값도)', async (_name, call) => {
+    for (const pickupTime of ['', '24:00', '9 am', undefined]) {
+      const { prompt } = await aiInput(call, { ...fakeTourBooking('free note'), pickupTime });
+      expect(prompt, String(pickupTime)).not.toContain('"pickupTime":');
+      expect(prompt).toContain('If pickupTime is missing, do not write any pickup or start time.');
     }
   });
 });

@@ -139,3 +139,42 @@ describe('api/_generate-voucher — generateVoucherPDF (Puppeteer)', () => {
     expect(html).toContain('&lt;img');
   });
 });
+
+// 2026-12-10 — 픽업·출발 시각 줄(api/_shared/pickup-time.js). PDF 는 영어 한 벌이라 칸 이름·시간대 표기도 영어.
+describe('api/_generate-voucher — Pickup / Start Time row', () => {
+  const htmlFor = async (booking: Record<string, unknown>) => {
+    const { generateVoucherPDF } = await import('../../api/_generate-voucher.js');
+    setContentSpy.mockClear();
+    await generateVoucherPDF(booking);
+    return setContentSpy.mock.calls[0]?.[0] as string;
+  };
+
+  it('pickupTime 이 있으면 Tour Date 바로 아래 줄 + (Korea time)', async () => {
+    const html = await htmlFor({ ...BASE_BOOKING, pickupTime: '19:30' });
+    expect(html).toMatch(
+      /<td class="label">Tour Date<\/td><td class="value">2026-06-15<\/td><\/tr>\s*<tr><td class="label">Pickup \/ Start Time<\/td><td class="value">19:30 \(Korea time\)<\/td><\/tr>/,
+    );
+  });
+
+  it('시각이 없거나 꼴이 틀리면 줄이 없다(지어내지 않음)', async () => {
+    for (const pickupTime of [undefined, '', '24:00', '9 am', ['09:00']]) {
+      const html = await htmlFor({ ...BASE_BOOKING, pickupTime });
+      expect(html, JSON.stringify(pickupTime)).not.toContain('Pickup / Start Time');
+    }
+  });
+
+  it('PDF 다시 받기 길(Firestore 문서 그대로, 처리기 칸 없음): 투어 슬롯 memo 로 같은 줄', async () => {
+    const doc = {
+      ...BASE_BOOKING,
+      memo: 'Tour: Seoul Night Tour | 2 pax | EN driver | Phone: x | Notes: y | Slot: s1 @ 18:00 "Evening" (+₩10,000)',
+      tourTime: '',
+    };
+    expect(await htmlFor(doc)).toContain('18:00 (Korea time)');
+  });
+
+  it('00:30 은 날짜를 바꾸지 않고 그대로 보인다', async () => {
+    const html = await htmlFor({ ...BASE_BOOKING, pickupTime: '00:30' });
+    expect(html).toContain('>2026-06-15<');
+    expect(html).toContain('>00:30 (Korea time)<');
+  });
+});

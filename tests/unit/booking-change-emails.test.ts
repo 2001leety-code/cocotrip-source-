@@ -135,3 +135,25 @@ describe('sendBookingChangeEmail', () => {
       .resolves.toMatchObject({ sent: false, error: 'NO_RECIPIENT' });
   });
 });
+
+// 2026-12-10 — 날짜 변경: 새 바우처 PDF 와 메일 본문이 같은 시각(api/_shared/pickup-time.js)을 쓴다.
+describe('픽업·출발 시각 — 날짜 변경 PDF·메일 본문', () => {
+  const send = (booking: Record<string, unknown>) =>
+    sendBookingChangeEmail({ booking, bookingID: 'ORD-77', label: 'x', oldDate: '2099-11-01', newDate: '2099-11-05', manageUrl: MANAGE, language: 'en' });
+
+  it('문서의 pickupTime·memo 가 바우처 입력에 그대로 가고, 메일 본문도 같은 시각', async () => {
+    await send({ ...STORED, pickupTime: '19:30', memo: 'free note' });
+    expect(voucherSpy.mock.calls[0][0]).toMatchObject({ pickupTime: '19:30', memo: 'free note', tourDate: '2099-11-05' });
+    expect(sendEmailSpy.mock.calls[0][0].text).toContain('2099-11-05 19:30');
+  });
+
+  it('문서에 pickupTime 이 없으면 투어 슬롯 memo 시각, tourTime 꼴이 틀리면 시각 없음', async () => {
+    await send({ ...STORED, memo: 'Tour: Seoul Night Tour | 2 pax | EN driver | Slot: s1 @ 18:00' });
+    expect(sendEmailSpy.mock.calls[0][0].text).toContain('2099-11-05 18:00');
+    sendEmailSpy.mockClear();
+    await send({ ...STORED, tourTime: 'evening' });
+    const text = sendEmailSpy.mock.calls[0][0].text;
+    expect(text).not.toContain('evening');
+    expect(text).toContain('2099-11-01 → 2099-11-05');
+  });
+});

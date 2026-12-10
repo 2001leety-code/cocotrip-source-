@@ -9,6 +9,7 @@
 import { escapeHtml, escapeAttr } from './escape.js';
 import { sendEmail } from '../_send-email.js';
 import { isNotificationSuppressed } from './preview-notification-policy.js';
+import { bookingPickupTime } from './pickup-time.js';
 
 const COPY = {
   en: {
@@ -159,7 +160,8 @@ export async function sendBookingChangeEmail({
     label,
     oldDate,
     newDate,
-    tourTime: b.tourTime || '',
+    // 새 바우처 PDF 와 같은 시각(_shared/pickup-time.js — 문서 pickupTime·tourTime·memo 꼴).
+    tourTime: bookingPickupTime(b) || '',
     pickupLocation: b.pickupLocation || '',
     paxCount: Number(b.paxCount) || 0,
     manageUrl,

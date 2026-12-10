@@ -21,6 +21,7 @@ import { isPreviewSuppressed, operatorSuppressedReceipt } from './preview-notifi
 import { initAdminDb } from './firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { computeExpiryDate } from './dispatch-sweep.js';
+import { bookingPickupTime } from './pickup-time.js';
 
 /**
  * 처리방침 제3·7조 "렌터카 회사·기사에게 준 정보 = 운행 끝난 뒤 1개월".
@@ -33,12 +34,15 @@ export const DISPATCH_RETENTION_NOTICE = '운행이 끝나면 1개월 안에 이
  */
 function buildDispatchText(orderID, booking) {
   const productLabel = booking.product || booking.productType || '-';
+  // 손님 바우처·메일에 찍히는 시각과 같은 값(처리기 예약·bookings 문서 둘 다). HH:MM 꼴만 통과, 없으면 줄 없음.
+  const pickupTime = bookingPickupTime(booking);
   // 2026-10-26: parse_mode HTML 직접 발송 — 동적 값은 escapeTelegram (고객 메모의 '<'·'&' 로 발송 실패 방지).
   return (
     `<b>새 배차 요청</b>\n` +
     `예약번호: <code>${esc(orderID)}</code>\n` +
     `상품: ${esc(productLabel)}\n` +
     `날짜: ${esc(booking.tourDate || '-')}\n` +
+    (pickupTime ? `시간: ${pickupTime}\n` : '') +
     `인원: ${esc(booking.paxCount || '?')}명\n` +
     `픽업: ${esc(booking.pickupLocation || '-')}\n` +
     (booking.dropoffLocation ? `드롭오프: ${esc(booking.dropoffLocation)}\n` : '') +

@@ -30,6 +30,7 @@ import { sendEmail } from './_send-email.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { translate } from './_shared/translator.js';
 import { sendDispatchToDriver, broadcastDispatchToDrivers, DISPATCH_RETENTION_NOTICE } from './_shared/dispatch-helpers.js';
+import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isUnassigned } from './_crons/dispatch-reminder.js';
 import { morningBriefingTask } from './_crons/morning-briefing.js';
 import { resolveDecision, DECISION_COLLECTION } from './_shared/decisionQueue.js';
@@ -636,7 +637,8 @@ async function handleDriverActive(botToken, p, active) {
     `<code>${chatId}</code> · ${data?.name || '?'}`);
 }
 
-async function handleDispatchCommand(botToken, p) {
+// 시험용으로 내보낸다(tests/unit/pickup-time-admin-dispatch-20261210.test.ts).
+export async function handleDispatchCommand(botToken, p) {
   const driverBotToken = process.env.TELEGRAM_DRIVER_BOT_TOKEN;
   if (!driverBotToken) {
     await sendBotMessage(botToken, p.chatId,
@@ -680,11 +682,14 @@ async function handleDispatchCommand(botToken, p) {
   }
 
   // 3. 기사봇으로 배차 메시지 발송 (인라인 키보드)
+  // 손님 바우처·메일과 같은 시각(HH:MM 꼴만 통과, 없으면 줄 없음) — 자동 배차 글(dispatch-helpers)과 같은 줄.
+  const pickupTime = bookingPickupTime(booking);
   const dispatchText =
     `<b>새 배차 요청</b>\n` +
     `예약번호: <code>${escapeHtmlLocal(orderID)}</code>\n` +
     `상품: ${escapeHtmlLocal(productDisplayLabel(booking.productType))}\n` +
     `날짜: ${escapeHtmlLocal(booking.tourDate || '-')}\n` +
+    (pickupTime ? `시간: ${pickupTime}\n` : '') +
     `인원: ${escapeHtmlLocal(booking.paxCount || '?')}명\n` +
     `픽업: ${escapeHtmlLocal(booking.pickupLocation || '-')}\n` +
     (booking.dropoffLocation ? `드롭오프: ${escapeHtmlLocal(booking.dropoffLocation)}\n` : '') +
