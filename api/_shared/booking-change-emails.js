@@ -15,7 +15,7 @@ const COPY = {
   en: {
     subject: (ref) => `[CocoTrip] Booking date changed — ${ref}`,
     title: 'Your booking date has been changed',
-    ref: 'Booking ref', product: 'Product', date: 'Date', pickup: 'Pickup', pax: 'Guests',
+    ref: 'Booking ref', product: 'Product', date: 'Date', koreaTime: ' (Korea time)', pickup: 'Pickup', pax: 'Guests',
     attached: 'Your updated voucher is attached.',
     noVoucher: 'We could not attach the updated voucher this time — you can find it in My Page, or reply to this email and we will send it.',
     policy: 'Free cancellation now follows the new date: up to 24 hours before the new tour start (KST).',
@@ -27,7 +27,7 @@ const COPY = {
   ko: {
     subject: (ref) => `[CocoTrip] 예약 날짜 변경 완료 — ${ref}`,
     title: '예약 날짜가 변경되었습니다',
-    ref: '예약번호', product: '상품', date: '일정', pickup: '픽업', pax: '인원',
+    ref: '예약번호', product: '상품', date: '일정', koreaTime: ' (한국 시간)', pickup: '픽업', pax: '인원',
     attached: '변경된 바우처를 첨부했습니다.',
     noVoucher: '이번에는 새 바우처를 첨부하지 못했습니다 — 마이페이지에서 확인하시거나 이 메일로 회신해 주시면 보내 드리겠습니다.',
     policy: '무료 취소 기한은 이제 새 날짜 기준입니다: 새 투어 시작(한국 시간) 24시간 전까지.',
@@ -39,7 +39,7 @@ const COPY = {
   ja: {
     subject: (ref) => `[CocoTrip] ご予約日を変更しました — ${ref}`,
     title: 'ご予約日が変更されました',
-    ref: '予約番号', product: '商品', date: '日程', pickup: 'お迎え', pax: '人数',
+    ref: '予約番号', product: '商品', date: '日程', koreaTime: '（韓国時間）', pickup: 'お迎え', pax: '人数',
     attached: '変更後のバウチャーを添付しました。',
     noVoucher: '今回は新しいバウチャーを添付できませんでした。マイページでご確認いただくか、このメールにご返信いただければお送りします。',
     policy: '無料キャンセルの期限は新しい日程が基準になります：新しいツアー開始（韓国時間）の24時間前まで。',
@@ -51,7 +51,7 @@ const COPY = {
   zh: {
     subject: (ref) => `[CocoTrip] 预订日期已更改 — ${ref}`,
     title: '您的预订日期已更改',
-    ref: '预订编号', product: '产品', date: '日期', pickup: '接送', pax: '人数',
+    ref: '预订编号', product: '产品', date: '日期', koreaTime: '（韩国时间）', pickup: '接送', pax: '人数',
     attached: '已附上更新后的凭证。',
     noVoucher: '本次未能附上新的凭证——您可以在"我的页面"查看，或回复此邮件，我们会发送给您。',
     policy: '免费取消期限现以新日期为准：新行程开始（韩国时间）前24小时。',
@@ -80,7 +80,8 @@ export function buildBookingChangeEmail({
   const rows = [
     [c.ref, bookingRef],
     [c.product, label],
-    [c.date, `${when(oldDate)} → ${when(newDate)}`],
+    // 시각(HH:MM, 한국 시간)이 있으면 날짜 줄 끝에 시간대를 한 번 — 기본 메일·바우처와 같은 표기
+    [c.date, `${when(oldDate)} → ${when(newDate)}${tourTime ? c.koreaTime : ''}`],
     [c.pickup, pickupLocation],
     [c.pax, paxCount ? String(paxCount) : ''],
   ].filter(([, v]) => Boolean(v));

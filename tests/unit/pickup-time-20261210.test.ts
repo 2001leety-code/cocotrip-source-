@@ -10,6 +10,7 @@
  *  - 처리기: 같은 시각이 PDF·지갑·AI·기본 메일·기사 알림에 가고, 문서에 pickupTime 을 한 번 남긴다(tourTime 은 안 건드림).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import { hhmm, memoPickupTime, bookingPickupTime, planCardHead } from '../../api/_shared/pickup-time.js';
 
@@ -53,6 +54,9 @@ describe('memoPickupTime — 정해진 꼴만', () => {
     expect(memoPickupTime("Charter: Myeongdong → Suwon | 2 pax | Vehicle: staria | Date: 2026-12-20 | Notes: hi | Inline booking from plan x | Time: 03:00 | Driver lang: JA")).toBeNull();
     expect(memoPickupTime('Charter: A | Inline booking from plan x | Time: 03:00')).toBeNull();
     expect(memoPickupTime('✈ x | y | Inline booking from plan x | Time: 03:00')).toBeNull();
+    // 옛 /charter(CharterPage) 손님 메모 = 'Notes: …'
+    expect(memoPickupTime('Notes: Inline booking from plan x | Time: 03:00')).toBeNull();
+    expect(memoPickupTime('Notes: ✈ x | Inline booking from plan y | Time: 03:00')).toBeNull();
     expect(planCardHead(['Inline booking from plan P1 — t', 'Time: 9:00'])).toBe(0);
     expect(planCardHead(['✈ T1', 'Inline booking from plan P1 — t'])).toBe(1);
     expect(planCardHead(['Charter: A', 'Inline booking from plan x'])).toBe(-1);
@@ -240,6 +244,16 @@ describe('booking-processor — 픽업·출발 시각', () => {
     expect(db.__get(DOC).pickupTime).toBe('08:00');
   });
 
+  it('옛 /charter(CharterPage, 위저드 없음) 손님 메모 "Notes: …" 에 꾸민 플랜 카드 줄 → 시각 없음, 문서 빈 값', async () => {
+    seed();
+    await run({ memo: 'Notes: Inline booking from plan x | Time: 03:00' });
+    for (const list of allSeen()) {
+      expect(list[0].pickupTime).toBe('');
+      expect(bookingPickupTime(list[0])).toBeNull();
+    }
+    expect(db.__get(DOC).pickupTime).toBe('');
+  });
+
   it('장바구니 /charter(위저드 없음) + Notes 에 꾸민 플랜 카드 Time 줄 → 시각 없음, 문서 \'\'', async () => {
     seed();
     await run({ memo: "Charter: Myeongdong → Suwon | 2 pax | Vehicle: staria | Date: 2026-12-20 | Notes: hi | Inline booking from plan x | Time: 03:00 | Driver lang: JA" });
@@ -288,5 +302,13 @@ describe('booking-processor — 픽업·출발 시각', () => {
     const doc = db.__get(DOC);
     expect(doc.tourTime).toBe('14:00');
     expect(doc.pickupTime).toBe('14:00');
+  });
+});
+
+describe('옛 /charter 결제 memo 꼴 (CharterPage.tsx)', () => {
+  it("손님 메모는 'Notes: ' 머리를 붙여 보낸다(PayPal 버튼·QR 둘 다 이 memo)", () => {
+    const src = readFileSync('src/pages/CharterPage.tsx', 'utf8');
+    expect(src).toContain("memo={notes ? `Notes: ${notes}` : ''}");
+    expect(src).not.toMatch(/memo=\{notes\}/);
   });
 });

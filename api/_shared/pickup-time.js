@@ -26,6 +26,7 @@ export function hhmm(s) {
  * 플랜 카드 머리 조각의 자리. 진짜 플랜 카드 memo 는 머리가 늘 첫 조각이다(InlineBookingCard).
  * 처리기가 앞에 붙이는 공항 줄('✈ …') 바로 다음 둘째 조각까지만 인정, 그 밖은 -1.
  * 장바구니 /charter memo('Charter: … | Notes: <손님 글>')에 꾸민 머리를 막는다(2026-12-11 검토 꼭 3).
+ * 옛 /charter(CharterPage)는 손님 메모를 'Notes: …' 로 보내 첫 조각이 손님 글이 되지 않는다(총괄 검사 꼭 A1).
  */
 export function planCardHead(parts) {
   const isHead = (p) => typeof p === 'string' && p.startsWith('Inline booking from plan ');
