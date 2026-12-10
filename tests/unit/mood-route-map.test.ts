@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { naverMapSearchUrl } from '../../src/lib/naverMap';
+import { naverMapSearchUrl, naverMapsScriptUrl } from '../../src/lib/naverMap';
 
 const r = (p: string) => resolve(process.cwd(), p);
 
@@ -25,11 +25,17 @@ describe('naverMapSearchUrl', () => {
 
 describe('naverMap 로더 — 스크립트 스펙', () => {
   const loader = readFileSync(r('src/lib/naverMap.ts'), 'utf8');
-  it('현행 스펙: oapi.map.naver.com + ncpClientId + submodules=geocoder (legacy ncpKeyId 미사용)', () => {
-    expect(loader).toContain('oapi.map.naver.com/openapi/v3/maps.js');
-    expect(loader).toContain('ncpClientId=');
-    expect(loader).toContain('submodules=geocoder');
-    expect(loader).not.toContain('ncpKeyId');
+  it('현행 스펙: 키 이름은 ncpKeyId (옛 ncpClientId 는 인증 거절) — 주소는 naverMapsScriptUrl 한 곳', () => {
+    expect(naverMapsScriptUrl('abc', 'geocoder')).toBe('https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=abc&submodules=geocoder');
+    expect(naverMapsScriptUrl('a b')).toBe('https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=a%20b');
+  });
+  it('세 소스 어디에도 옛 키 이름 ncpClientId 쿼리가 없고, 주소 칸은 함수를 쓴다', () => {
+    const address = readFileSync(r('src/components/charter/AddressAutocomplete.tsx'), 'utf8');
+    const routeMap = readFileSync(r('src/components/MoodRouteMap.tsx'), 'utf8');
+    for (const text of [loader, address, routeMap]) expect(text).not.toMatch(/[?&]ncpClientId=/);
+    expect(address).not.toContain('oapi.map.naver.com');
+    expect(address).toContain('naverMapsScriptUrl(');
+    expect(loader).toContain('naverMapsScriptUrl(clientId');
   });
   it('Polyline/Point 타입 노출 (경로 선·마커 앵커)', () => {
     expect(loader).toContain('Polyline:');
@@ -64,8 +70,14 @@ describe('MoodRouteMap — 경로 선 + 마커 + 자가진단 (소스가드)', (
     expect(src).toMatch(/route\.km[\s\S]{0,30}route\.durationMin/);
   });
   it('NCP 인증 실패 자가진단 (navermap_authFailure) + 링크 폴백 (graceful)', () => {
+    const loader = readFileSync(r('src/lib/naverMap.ts'), 'utf8');
+    const address = readFileSync(r('src/components/charter/AddressAutocomplete.tsx'), 'utf8');
     expect(src).toContain('VITE_NCP_MAP_CLIENT_ID');
-    expect(src).toContain('navermap_authFailure');
+    expect(src).toContain('onNaverAuthFailure(');
+    // 전역 칸은 한 칸뿐 — 대입은 naverMap.ts 한 곳에서만.
+    expect(loader).toMatch(/\.navermap_authFailure\s*=/);
+    expect(src).not.toMatch(/navermap_authFailure\s*=/);
+    expect(address).not.toMatch(/navermap_authFailure\s*=/);
     expect(src).toMatch(/authFailed/);
     expect(src).toContain('naverMapSearchUrl');
     expect(src).toMatch(/showEmbed\s*=\s*!!clientId/);

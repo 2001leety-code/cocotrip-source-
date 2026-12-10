@@ -10,6 +10,8 @@ vi.mock('@/lib/naverMap', () => ({
   getNaver: state.getNaver,
   naverMapSearchUrl: () => 'https://example.com/search',
   naverMapDirectionsUrl: () => 'https://example.com/directions',
+  onNaverAuthFailure: () => () => {},
+  naverAuthFailed: () => false,
 }));
 
 function deferred() {

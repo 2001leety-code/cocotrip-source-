@@ -11,12 +11,13 @@
 // SDK 로드: 모듈 단위 싱글톤 — 첫 번째 인스턴스가 script 태그 inject + onload 대기.
 // 동일 페이지에 출발/도착 두 인스턴스 = SDK 1회 로드.
 //
-// 환경변수: VITE_NAVER_MAP_CLIENT_ID (NaverCloudPlatform Maps ncpClientId).
+// 환경변수: VITE_NAVER_MAP_CLIENT_ID (NaverCloudPlatform Maps ncpKeyId).
 // 미설정 시 — 미니 지도는 fallback 텍스트 카드로 노출, 자동완성 자체는 동작.
 
 import { useEffect, useRef, useState, useCallback, useId } from 'react';
 import { MapPin, Edit2, Loader2, X, Check } from 'lucide-react';
 import { orderPlaceResults, type PlaceSearchItem } from '@/lib/placeSearch';
+import { naverMapsScriptUrl, onNaverAuthFailure, naverAuthFailed } from '@/lib/naverMap';
 
 // ── Naver Maps SDK 타입 (전역) ────────────────────────────────────────────
 declare global {
@@ -121,8 +122,8 @@ function loadNaverMapsSdk(): Promise<boolean> {
   if (window.naver?.maps) return Promise.resolve(true);
   if (sdkLoadPromise) return sdkLoadPromise;
 
-  const ncpClientId = import.meta.env.VITE_NAVER_MAP_CLIENT_ID as string | undefined;
-  if (!ncpClientId) {
+  const clientId = import.meta.env.VITE_NAVER_MAP_CLIENT_ID as string | undefined;
+  if (!clientId) {
     console.warn('[AddressAutocomplete] VITE_NAVER_MAP_CLIENT_ID not set — mini map disabled');
     return Promise.resolve(false);
   }
@@ -130,7 +131,7 @@ function loadNaverMapsSdk(): Promise<boolean> {
   sdkLoadPromise = new Promise<boolean>((resolve) => {
     const script = document.createElement('script');
     script.async = true;
-    script.src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpClientId=${encodeURIComponent(ncpClientId)}`;
+    script.src = naverMapsScriptUrl(clientId);
     script.onload = () => {
       if (window.naver?.maps) {
         resolve(true);
@@ -291,10 +292,11 @@ export function AddressAutocomplete({
     }
 
     let cancelled = false;
+    const offAuthFail = onNaverAuthFailure(() => { if (!cancelled) setMapStatus({ selection: selected, ready: false, failed: true }); });
 
     loadNaverMapsSdk().then((ok) => {
       if (cancelled) return;
-      if (!ok || !window.naver?.maps) {
+      if (!ok || naverAuthFailed() || !window.naver?.maps) {
         setMapStatus({ selection: selected, ready: false, failed: true });
         return;
       }
@@ -349,6 +351,7 @@ export function AddressAutocomplete({
 
     return () => {
       cancelled = true;
+      offAuthFail();
     };
   }, [selected, mapEl]);
 
@@ -513,10 +516,12 @@ export function AddressAutocomplete({
           </div>
 
           <div className="relative w-full bg-black/30" style={{ height: 180 }}>
+            {/* 서로 다른 key: SDK 가 지도 칸에 인라인 스타일(회색 배경 등)을 쓰므로 안내는 새 칸으로 그린다.
+                SDK 가 position: relative 도 직접 써서 absolute inset-0 이 풀린다 → 높이는 h-full w-full 이 지킨다. */}
             {!mapFailed ? (
-              <div id={mapEl} className="absolute inset-0" aria-label="Mini map preview" />
+              <div key="map" id={mapEl} className="absolute inset-0 h-full w-full" aria-label="Mini map preview" />
             ) : (
-              <div className="absolute inset-0 flex items-center justify-center text-xs text-white/55 px-4 text-center">
+              <div key="map-unavailable" className="absolute inset-0 flex items-center justify-center text-xs text-white/55 px-4 text-center">
                 {t.mapUnavailable}
               </div>
             )}
