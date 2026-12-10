@@ -12,6 +12,10 @@ import { Map as MapIcon } from 'lucide-react';
 import type { CourseStop } from './courseOps';
 import { pointsToSegments, type RoutePoint, type TransitStepLike } from '@/lib/routeSegments';
 import { CARTO_VOYAGER_URL, CARTO_TILE_OPTIONS } from '@/lib/basemap';
+import type { Language } from '@/i18n';
+import { useLanguage } from '@/hooks/useLanguage';
+import { canUseWebGL, pinPhotoPath, startRouteMap, type RouteMapHandle } from '@/lib/maps/mapRules';
+import { MAP_COPY } from '@/lib/maps/mapCopy';
 
 interface NearbyPlace { name: string; lat?: number; lng?: number; category?: string; reason?: string; }
 
@@ -22,6 +26,10 @@ interface CourseMiniMapProps {
   /** /api/course-route 응답의 segments — 있으면 실경로(노선색·승차핀·수단칩)로 그린다.
    *  `to` = 도착 지점 인덱스. 좌표가 없는 구간(도보 등)은 직선으로 메워진다. */
   routeSegments?: { to?: number; steps_detail?: TransitStepLike[] }[];
+  /** 지도 글자·조작 문구 언어. 없으면 화면 언어. */
+  language?: Language;
+  /** stops 와 같은 순서의 핀 사진 경로(투어 상세만). CourseStop 에 칸을 더하지 않으려고 prop 으로만 받는다. */
+  stopPhotos?: (string | null)[];
 }
 
 interface MapPoint { lat: number; lng: number; order: number; label: string; time?: string; }
@@ -69,10 +77,17 @@ function popupHtml(p: MapPoint): string {
   return `<div style="font-weight:700;font-size:13px;color:#1a1024;">${p.order}. ${escapeHtml(p.label || `#${p.order}`)}</div>${timeHtml}`;
 }
 
-export function CourseMiniMap({ stops, title, nearby, routeSegments }: CourseMiniMapProps) {
+export function CourseMiniMap({ stops, title, nearby, routeSegments, language, stopPhotos }: CourseMiniMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const domId = useId().replace(/[:]/g, '');
   const [failed, setFailed] = useState(false);
+  const { language: uiLanguage } = useLanguage();
+  const mapLanguage: Language = language || uiLanguage;
+  // 2026-12-10 MapLibre 길. WebGL 이 없거나(jsdom 포함) 새 엔진이 실패하면 true → 아래 Leaflet 길 그대로.
+  const [legacy, setLegacy] = useState(() => !canUseWebGL());
+  // null = 엔진이 아직 안 셈. 허용 사진이 있으면 출처 줄을 처음부터 그려 둔다(뒤늦게 끼면 아래 목록이 밀린다). 다 실패(0)면 지운다.
+  const [photoCount, setPhotoCount] = useState<number | null>(null);
+  const handleRef = useRef<RouteMapHandle | null>(null);
   // 방문순서(order) → Leaflet marker. 좌표/순서 불변인 제목·시간 편집 시 지도 전체를
   // 재구성(타일 refetch flicker)하지 않고 이 ref 로 팝업/title 만 갱신하려고 보관.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -91,9 +106,33 @@ export function CourseMiniMap({ stops, title, nearby, routeSegments }: CourseMin
   const routePoints: RoutePoint[] = points.map((p, i) => ({ lat: p.lat, lng: p.lng, legSteps: legSteps[i] }));
   const { segments } = pointsToSegments(routePoints);
   const segmentsKey = `${segments.length}:${segments.reduce((n, s) => n + s.path.length, 0)}`;
+  // 허용 사진만(이중 확인 — /tourists/ 같은 경로는 어떤 길로도 핀에 못 들어간다). 번호 = 전체 목록 순서.
+  const pinPhotos = points.map((p) => pinPhotoPath(stopPhotos ? stopPhotos[p.order - 1] : null));
+  // 새 길만 언어·사진이 바뀌면 다시 만든다(Leaflet 길의 의존성은 그대로).
+  const engineKey = legacy ? '' : JSON.stringify([mapLanguage, pinPhotos]);
+  // 지도가 화면 가까이 와서 늦게 만들어질 때 최신 제목·시간을 쓰도록.
+  const latestPointsRef = useRef(points);
+  latestPointsRef.current = points;
 
   useEffect(() => {
     if (!enoughPoints || !containerRef.current) return;
+
+    // ===== MAP PROVIDER (MapLibre, 2026-12-10) — 실패하면 legacy=true 로 아래 Leaflet 길 =====
+    if (!legacy) {
+      return startRouteMap(containerRef.current, {
+        language: mapLanguage,
+        pins: points.map((p, i) => ({ lat: p.lat, lng: p.lng, order: p.order, label: p.label, time: p.time, photo: pinPhotos[i] })),
+        segments,
+        nearby: nearbyPoints.map((p) => ({
+          lat: p.lat, lng: p.lng, name: p.name, reason: p.reason, emoji: CAT_EMOJI[p.category || 'etc'] || CAT_EMOJI.etc,
+        })),
+        onPhotoCount: setPhotoCount,
+      }, () => setLegacy(true), (handle) => {
+        handleRef.current = handle;
+        if (handle) for (const p of latestPointsRef.current) handle.setPinText(p.order, p.label, p.time);
+      });
+    }
+
     const markers = markersRef.current;
     let cancelled = false;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -203,12 +242,13 @@ export function CourseMiniMap({ stops, title, nearby, routeSegments }: CourseMin
       if (mapInstance) { try { mapInstance.remove(); } catch { /* disposed */ } mapInstance = null; }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enoughPoints, JSON.stringify(points.map((p) => [p.lat, p.lng, p.order])), JSON.stringify(nearbyPoints.map((p) => [p.lat, p.lng])), segmentsKey]);
+  }, [enoughPoints, JSON.stringify(points.map((p) => [p.lat, p.lng, p.order])), JSON.stringify(nearbyPoints.map((p) => [p.lat, p.lng])), segmentsKey, legacy, engineKey]);
 
   // 제목/시간만 바뀐 경우(좌표·순서 불변 → 위 effect 미실행) 지도 재구성 없이 팝업·hover
   // title 텍스트만 갱신 → 편집 중 타일 refetch flicker 없이 stale 표시 방지.
   useEffect(() => {
     for (const p of points) {
+      if (handleRef.current) handleRef.current.setPinText(p.order, p.label, p.time);
       const m = markersRef.current.get(p.order);
       if (!m) continue;
       try {
@@ -229,8 +269,11 @@ export function CourseMiniMap({ stops, title, nearby, routeSegments }: CourseMin
         <span className="text-[11px] font-bold uppercase tracking-wider text-ec-brand">{title}</span>
       </div>
       <div className="relative overflow-hidden rounded-ec-md border border-ec-line bg-ec-sunken">
-        <div id={`course-mini-map-${domId}`} ref={containerRef} className="w-full" style={{ height: 220, zIndex: 0 }} />
+        <div id={`course-mini-map-${domId}`} ref={containerRef} data-map-engine={legacy ? 'leaflet' : 'maplibre'} className="w-full" style={{ height: 220, zIndex: 0 }} />
       </div>
+      {!legacy && photoCount !== 0 && pinPhotos.some(Boolean) && (
+        <p className="mt-2 px-0.5 text-[12px] text-ec-ink-3">{(MAP_COPY[mapLanguage] || MAP_COPY.en).photoCredit}</p>
+      )}
     </div>
   );
 }

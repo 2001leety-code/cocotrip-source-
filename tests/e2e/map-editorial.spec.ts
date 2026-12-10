@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/analytics-guard';
+import { isCartoUrl, routeOpenFreeMapStub } from '../helpers/mapRoutes';
 
 type Language = 'ko' | 'en' | 'ja' | 'zh';
 type MapState = 'signed-out' | 'normal' | 'loading' | 'empty' | 'error' | 'not-found' | 'permission' | 'partial';
@@ -32,11 +33,13 @@ async function installLanguage(page: Page, language: Language) {
     body: '',
   }));
   await page.route('https://fonts.gstatic.com/**', (route) => route.fulfill({ status: 204, body: '' }));
-  await page.route(/https:\/\/[a-d]\.basemaps\.cartocdn\.com\/.*/, (route) => route.fulfill({
+  // Host-only match: the keyed CARTO template has no `[a-d].` subdomain.
+  await page.route(isCartoUrl, (route) => route.fulfill({
     status: 200,
     contentType: 'image/png',
     body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'),
   }));
+  await routeOpenFreeMapStub(page);
 }
 
 async function assertGeometry(page: Page) {
@@ -49,7 +52,7 @@ async function assertGeometry(page: Page) {
     const elements = [...root.querySelectorAll('*')].filter(visible);
     const controls = elements
       .filter((element) => element.matches('button, a, input, textarea, select'))
-      .filter((element) => !element.closest('.leaflet-control-attribution'));
+      .filter((element) => !element.closest('.leaflet-control-attribution, .maplibregl-ctrl-attrib'));
     return {
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       gradients: elements.filter((element) => getComputedStyle(element).backgroundImage.includes('gradient')).length,

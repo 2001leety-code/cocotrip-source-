@@ -112,6 +112,8 @@ describe('PlanDetailPage editorial execution document', () => {
     expect(EDITORIAL_CSS).toMatch(/--ec-button-height:\s+44px/);
     expect(ROUTE_MAP).toMatch(/data-route-map-control/);
     expect(CSS).toMatch(/\[data-testid="day-route-map"\] \.leaflet-control-zoom a[\s\S]*width: 44px/);
+    // MapLibre 길(2026-12-10) 확대 단추도 44px — 새 CSS 한 곳에만 둔다.
+    expect(read('src/styles/editorial-route-map.css')).toMatch(/\.ec-route-map \.maplibregl-ctrl-group button \{\s*width: var\(--ec-touch-min, 44px\);\s*height: var\(--ec-touch-min, 44px\);/);
     expect(SORTABLE).toMatch(/h-11 w-11/);
     expect(CONFIRM).toMatch(/role="alertdialog"/);
     expect(CONFIRM).toContain("event.key === 'Escape'");

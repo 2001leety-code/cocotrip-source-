@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { test, expect } from './fixtures/analytics-guard';
+import { isCartoUrl, routeOpenFreeMapStub } from '../helpers/mapRoutes';
 
 type Language = 'ko' | 'en' | 'ja' | 'zh';
 type SharedState = 'normal' | 'loading' | 'empty' | 'error' | 'not-found' | 'partial';
@@ -51,7 +52,8 @@ async function isolateExternalFonts(page: Page) {
     body: '',
   }));
   await page.route('https://fonts.gstatic.com/**', (route) => route.fulfill({ status: 204, body: '' }));
-  await page.route('https://*.basemaps.cartocdn.com/**', (route) => route.fulfill({ status: 204, body: '' }));
+  await page.route(isCartoUrl, (route) => route.fulfill({ status: 204, body: '' }));
+  await routeOpenFreeMapStub(page);
 }
 
 async function fulfillShare(route: Route, state: SharedState) {
@@ -86,7 +88,7 @@ async function assertGeometry(page: Page, expectControls: boolean) {
     return {
       tag: element.tagName,
       description: `${element.tagName}.${element.className} ${element.textContent || ''}`.trim(),
-      inlineAttribution: Boolean(element.closest('.leaflet-control-attribution')),
+      inlineAttribution: Boolean(element.closest('.leaflet-control-attribution, .maplibregl-ctrl-attrib')),
       width: rect.width,
       height: rect.height,
       fontSize: Number(style.fontSize.replace('px', '')),
@@ -161,7 +163,7 @@ for (const viewport of VIEWPORTS) {
 
         if (state === 'normal' || state === 'partial') {
           await expect(page.getByTestId('shared-course-ready')).toContainText('Gyeongbokgung');
-          await expect(page.locator('.shared-course-map .leaflet-control-zoom')).toBeVisible();
+          await expect(page.locator('.shared-course-map').locator('.leaflet-control-zoom, .maplibregl-ctrl-group').first()).toBeVisible();
         }
         if (state === 'partial') {
           await expect(page.getByTestId('shared-course-ready')).toContainText(COPY[language].partial);

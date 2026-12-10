@@ -1,0 +1,168 @@
+/*
+ * 지도 3곳 "록핀 방식"(2026-12-10) — MapLibre 길 전용. mapEngine 이 늦게 불러온다(첫 화면 번들 무관).
+ * /map 화면용 editorial-map.css 와 다른 파일이다.
+ *
+ * 밝은 섬: 지도 바탕은 늘 밝다. 밤색 화면(/tours·/map·/planner·/s·/my-plans)에서는 뜻 토큰이
+ * 연보라·남색으로 뒤집혀 핀·선이 묻히므로, .ec-route-map 안에서 종이색 값으로 다시 선언한다.
+ * 값은 editorial.css :root 의 같은 줄을 옮긴 것(새 값 0). --ec-map-* 4개만 새 값이다
+ * (운영자가 본 목표 그림의 지도 캔버스 색 — 엔진이 getComputedStyle 로 읽어 스타일에 넣는다).
+ * 새 움직임 없음: transition·animation 을 넣지 않는다.
+ */
+.ec-route-map {
+  --ec-brand: var(--ecp-violet-600);
+  --ec-brand-hover: var(--ecp-violet-700);
+  --ec-text-on-brand: var(--ecp-white);
+  --ec-surface-raised: var(--ecp-white);
+  --ec-surface-page: var(--ecp-paper-100);
+  --ec-text-primary: var(--ecp-ink-900);
+  --ec-text-secondary: var(--ecp-ink-600);
+  --ec-notice: var(--ecp-amber-700);
+  --ec-line: var(--ecp-line-200);
+  --ec-focus-ring: 0 0 0 2px var(--ec-surface-page), 0 0 0 4px var(--ec-brand);
+  --ec-shadow-raise: 0 1px 2px rgba(20, 20, 26, 0.05), 0 10px 28px rgba(20, 20, 26, 0.07);
+
+  --ec-map-building: #e1e2e6;
+  --ec-map-building-outline: #cbced5;
+  --ec-map-park: #d6ebcf;
+  --ec-map-landcover: #dfeed8;
+}
+/* 섬 안 글자 = 잉크: 밤색 화면의 흰 글자를 물려받지 않는다(출처 줄 "Data from" 이 흰 글자로 안 보였다).
+   글꼴 = 사이트 글꼴(MapLibre 기본 Helvetica 대신 — ja·zh 이름도 같은 글꼴 줄로). */
+.ec-route-map { color: var(--ec-text-primary); }
+.ec-route-map.maplibregl-map { font-family: var(--ecp-font-sans); }
+
+/* ── 번호 핀 (+ 허용 사진) — 누르는 영역 44×44, 배지 가운데가 좌표 ── */
+.ec-route-map .ec-route-pin,
+.ec-route-map .ec-route-nearby,
+.ec-route-map .ec-route-board {
+  width: var(--ec-touch-min, 44px);
+  height: var(--ec-touch-min, 44px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.ec-route-map .ec-route-board { z-index: 1; }
+.ec-route-map .ec-route-chip { z-index: 2; }
+.ec-route-map .ec-route-nearby { z-index: 3; }
+.ec-route-map .ec-route-pin { z-index: 4; }
+/* 확대 단추·출처 글은 핀 위(MapLibre 기본 z-index 2 < 핀 4 라 핀이 단추 누름을 가로챘다), 팝업은 그 위. */
+.ec-route-map .maplibregl-ctrl-top-right,
+.ec-route-map .maplibregl-ctrl-bottom-right,
+.ec-route-map .maplibregl-ctrl-bottom-left { z-index: 5; }
+.ec-route-map .maplibregl-popup { z-index: 6; }
+
+.ec-route-map .ec-route-pin:focus,
+.ec-route-map .ec-route-nearby:focus,
+.ec-route-map .ec-route-board:focus { outline: none; }
+
+.ec-route-pin__badge {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ec-brand);
+  color: var(--ec-text-on-brand);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  border: 2px solid var(--ec-surface-raised);
+  box-shadow: var(--ec-shadow-raise);
+}
+.ec-route-pin__photo {
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: var(--ec-radius-md);
+  border: 2px solid var(--ec-surface-raised);
+  box-shadow: var(--ec-shadow-raise);
+  background: var(--ec-surface-page);
+}
+.ec-route-pin.is-photo-hidden .ec-route-pin__photo { display: none; }
+.ec-route-pin.is-open .ec-route-pin__badge,
+.ec-route-pin.is-open .ec-route-pin__photo { border-color: var(--ec-brand); }
+.ec-route-pin:focus-visible .ec-route-pin__badge,
+.ec-route-nearby:focus-visible .ec-route-nearby__drop,
+.ec-route-board:focus-visible .ec-route-board__dot { box-shadow: var(--ec-focus-ring); }
+
+/* 주변추천(플래너만) — 앰버 물방울 24px, 번호 핀 아래 층 */
+.ec-route-nearby__drop {
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ec-notice);
+  border: 2px solid var(--ec-surface-raised);
+  box-shadow: var(--ec-shadow-raise);
+}
+.ec-route-nearby__drop > span { transform: rotate(45deg); font-size: 11px; line-height: 1; }
+
+/* 승차 점 — 흰 점 11px + 노선 색 테두리 3px(색은 자료라 엔진이 줄마다 넣는다) */
+.ec-route-board__dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--ec-surface-raised);
+  border: 3px solid var(--ec-brand);
+}
+
+/* 수단 칩 — 흰 바탕 + 노선 색 테두리 2px + 잉크 글자 11px 굵게, 누를 수 없음 */
+.ec-route-chip {
+  white-space: nowrap;
+  padding: 3px 8px;
+  border-radius: var(--ec-radius-pill);
+  background: var(--ec-surface-raised);
+  color: var(--ec-text-primary);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  border: 2px solid var(--ec-brand);
+  pointer-events: none;
+}
+
+/* ── 팝업 — 글은 textContent 로만 넣는다 ── */
+.ec-route-map .maplibregl-popup-content {
+  padding: 10px 40px 10px 12px;
+  border-radius: var(--ec-radius-md);
+  background: var(--ec-surface-raised);
+  color: var(--ec-text-primary);
+  box-shadow: var(--ec-shadow-raise);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.ec-route-map .maplibregl-popup-close-button {
+  width: var(--ec-touch-min, 44px);
+  height: var(--ec-touch-min, 44px);
+  font-size: 18px;
+  color: var(--ec-text-secondary);
+}
+.ec-route-popup__title { font-weight: 700; }
+.ec-route-popup__meta { margin-top: 2px; font-size: 11px; color: var(--ec-brand); }
+.ec-route-popup__reason { margin-top: 2px; font-size: 11px; color: var(--ec-text-secondary); }
+
+/* ── 조작·출처 — 확대 단추 44px(나침반 끔), 출처 줄은 늘 펼침 ── */
+.ec-route-map .maplibregl-ctrl-group button {
+  width: var(--ec-touch-min, 44px);
+  height: var(--ec-touch-min, 44px);
+}
+/* 출처 글 바탕 = 불투명 흰색(지명 위에 겹쳐도 읽힌다). MapLibre 기본 반투명 50% 규칙보다 구체적으로 쓴다. */
+.ec-route-map .maplibregl-ctrl.maplibregl-ctrl-attrib { font-size: 11px; background-color: var(--ec-surface-raised); }

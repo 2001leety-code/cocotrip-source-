@@ -46,5 +46,17 @@
     "path": "dist/assets/write-excel-file-*.js",
     "limit": "30 KB",
     "gzip": true
+  },
+  {
+    "name": "maplibre (lazy — 지도 3곳 MapLibre 길, 2026-12-10). mapEngine 의 dynamic import 로만 온다(지도 상자가 화면 가까이 올 때), entry 무영향. 조사 c10 gzip 304,666 B, 12/10 빌드 실측 gzip -c 302,955 B → 320 KB 가드(+15).",
+    "path": "dist/assets/maplibre-*.js",
+    "limit": "320 KB",
+    "gzip": true
+  },
+  {
+    "name": "maplibre 워커 (lazy — ?url 로 따로 나오는 maplibre-gl-worker-*.mjs, 지도를 만들 때만 받음, 2026-12-10). 실측 gzip -c 150,732 B → 실측+15 를 5 단위로 올려 170 KB.",
+    "path": "dist/assets/maplibre-gl-worker-*.mjs",
+    "limit": "170 KB",
+    "gzip": true
   }
 ]

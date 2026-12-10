@@ -198,6 +198,9 @@ export default defineConfig({
           //   PDF 다운로드는 어차피 네트워크가 필요하므로(서버 PDF 우선) 오프라인 대상이 아니다.
           //   → precache 제외. 필요할 때 네트워크에서 받아 runtime 캐시에 남는다.
           '**/html2pdf-*.js',
+          // 2026-12-10: 지도 엔진 maplibre(압축 전 약 1.1MB + CSS)도 같은 까닭으로 precache 제외.
+          //   지도 상자가 화면 가까이 올 때만 dynamic import 하고, 지도 조각은 어차피 네트워크가 필요하다.
+          '**/maplibre-*.{js,css}',
           // 2026-08-05: public/brand/* 는 외부 디렉토리 제출용 프레스킷이다.
           //   앱은 이 파일들을 한 번도 참조하지 않는데 globPatterns 의 '**/*.svg' 가
           //   4개(32KB)를 precache 로 끌고 들어갔다 — 전 손님이 설치 때 받는 죽은 무게.
@@ -288,6 +291,9 @@ export default defineConfig({
           // 2026-06-02: 어드민 회계 엑셀 내보내기 전용 (write-excel-file). 동적 import 라 lazy 유지되며,
           //   안정적 청크명(write-excel-file-*)으로 size-limit 가드 부착. 기본 명명은 'browser-*'(범용)이라 변경.
           if (id.includes('node_modules/write-excel-file')) return 'write-excel-file';
+          // 2026-12-10: 지도 3곳 MapLibre 길 — mapEngine 의 dynamic import 로만 온다(entry 무관). maplibre-gl 은
+          //   dist 단일 파일이라 끌고 오는 다른 패키지가 없다. 워커는 ?url 로 따로 나온다(maplibre-gl-worker-*.mjs).
+          if (id.includes('node_modules/maplibre-gl')) return 'maplibre';
           return undefined;
         },
       },
