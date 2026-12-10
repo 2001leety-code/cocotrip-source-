@@ -76,14 +76,18 @@ const isPlainValue = (v) => typeof v === 'string' || typeof v === 'number' || ty
 // 값은 글자·숫자·참거짓만: 예약 칸은 손님 브라우저에서 오므로 객체를 실어 보내도 안 나간다.
 function bookingForAi(booking, fields) {
   const src = booking && typeof booking === 'object' ? booking : {};
+  // 재발송·재처리 길(admin-replay-booking-notifications · admin-scan-suspect-bookings · _shared/booking-confirm)은
+  // 이름이 없으면 이메일 @ 앞부분을 이름으로 채운다 → 그때는 이름 칸도 넘기지 않는다(이메일은 AI 에 안 넘긴다).
+  const emailLocal = typeof src.customerEmail === 'string' ? src.customerEmail.split('@')[0] : '';
   const out = {};
   for (const key of fields) {
+    if (key === 'customerName' && emailLocal && src.customerName === emailLocal) continue;
     if (key === 'airport') {
       const airport = airportForAi(src.airport);
       if (airport) out.airport = airport;
-    } else if (isPlainValue(src[key]) && src[key] !== '') {
-      out[key] = src[key];
+      continue;
     }
+    if (isPlainValue(src[key]) && src[key] !== '') out[key] = src[key];
   }
   return out;
 }

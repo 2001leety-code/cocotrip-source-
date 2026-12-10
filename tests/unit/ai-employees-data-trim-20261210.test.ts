@@ -187,6 +187,28 @@ describe('AI 에 넘기는 예약 칸 = 함수별 허용 목록 (2026-12-10)', (
     expect(prompt).not.toContain('"terminal":');
   });
 
+  it.each(CASES)('%s: 이름이 이메일 @ 앞부분으로 채워진 예약(재발송 길)은 이름도 넘기지 않는다', async (_name, call) => {
+    // admin-replay-booking-notifications.js:110-111 꼴: payerEmail = userEmail, payerName 없으면 @ 앞부분.
+    const { prompt } = await aiInput(call, { ...fakeAirportBooking(), customerName: 'fake.guest' });
+    expect(prompt).not.toContain('fake.guest');
+    expect(prompt).not.toContain('"customerName":');
+  });
+
+  it.each(CASES.slice(0, 3))('%s: 처리기가 실제로 만드는 꼴(빈 글자·null 공항·쿠폰 참거짓·날짜 미정)', async (name, call) => {
+    // booking-processor.js:403-422 꼴: 빈 칸은 '' · 공항 아닌 예약은 airport null · couponApplied 는 참/거짓 또는 '없음'.
+    const booking = {
+      ...fakeAirportBooking(),
+      customerPhone: '', dropoffLocation: '', tourDate: '미정', couponApplied: true, airport: null, memo: MEMO_TEXT,
+    };
+    const { prompt } = await aiInput(call, booking);
+    expect(prompt).not.toContain('"dropoffLocation":');
+    expect(prompt).not.toContain('"airport":');
+    expect(prompt).not.toContain('"customerPhone":');
+    expect(prompt).not.toContain('MEMO_MARKER');
+    expect(prompt).toContain('"tourDate": "미정"');
+    expect(prompt.includes('"couponApplied": true')).toBe(name === 'generateBookingAlert');
+  });
+
   it.each(CASES)('%s: 넘겨받은 예약 객체를 바꾸지 않는다(뒤 단계가 같은 객체를 쓴다)', async (_name, call) => {
     const booking = fakeAirportBooking();
     const before = structuredClone(booking);
