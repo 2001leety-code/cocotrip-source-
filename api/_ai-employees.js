@@ -62,7 +62,8 @@ function extractJSON(text) {
 // 손님 전화번호·이메일·자유 메모(식이·건강 내용이 들어갈 수 있음)·결제 거래 번호·항공편 조회 결과는 넘기지 않는다.
 // 공항 예약의 편명·터미널·짐 수는 memo 가 아니라 따로 된 airport 칸으로 넘긴다.
 // memo 는 넘기지 않고, 정해진 꼴의 조각만 bookingDetails 로 넘긴다(투어 이름·출발 시각·추가 선택 id·한복 인원·기사 언어
-// — 처리방침 '여행 정보(…요청사항)' 항목 안이라 문구는 그대로).
+// — 처리방침 '여행 정보(…요청사항)' 항목 안이라 항목 문구는 그대로. 이용 목적 '예약 확인 메일·바우처 작성'은
+// 처리방침에 아직 없다 → #1555 개정에서 맞춘다).
 // 목록에 칸을 더하면 처리방침 제5·6조의 Gemini·Anthropic 줄 항목도 같이 고친다
 // (시험: tests/unit/ai-employees-data-trim-20261210.test.ts).
 const TRIP_FIELDS = ['bookingRef', 'customerName', 'product', 'tourDate', 'pickupLocation', 'dropoffLocation', 'paxCount', 'vehicleType'];
