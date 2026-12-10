@@ -74,7 +74,7 @@ export function stripQuotesAndSignature(input) {
   const lines = input.replace(/\r\n?/g, '\n').split('\n');
   const kept = [];
   for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index].replace(/\s+$/, '');
+    const line = lines[index].trimEnd(); // not /\s+$/: that regex is quadratic on long blank runs
     const trimmed = line.trim();
     if (/^--\s*$/.test(trimmed)) break; // signature separator "-- "
     if (QUOTE_HEAD.some(pattern => pattern.test(trimmed))) break;
@@ -89,7 +89,8 @@ export function stripQuotesAndSignature(input) {
 /**
  * @param {{ env: object, config: object, fetchImpl: Function, now: Function, deadline: number,
  *   source: { providerMessageId: string, providerThreadId: string, sourceAtMs: number } }} input
- * @returns {Promise<{ text: string, cut: boolean, hasAttachment: boolean } | null>} null = not this message or no new text.
+ * @returns {Promise<{ text: string, cut: boolean, hasAttachment: boolean } | null>} null = not this message.
+ *   text '' = read fine, but nothing new (only quotes, a bare forward or attachments): the caller must not call the AI.
  * Throws the gmailClient error codes (READONLY_SCOPE_REQUIRED, GMAIL_TIMEOUT, ...). The caller falls back to the snippet.
  */
 export async function readCompanyGmailMessageText({ env, config, fetchImpl, now, deadline, source }) {
@@ -109,7 +110,8 @@ export async function readCompanyGmailMessageText({ env, config, fetchImpl, now,
     const code = character.charCodeAt(0);
     return !((code < 32 && code !== 9 && code !== 10) || code === 127);
   }).join('').trim();
-  if (!clean) return null;
+  // Never fall back to the stored snippet here: it starts with the very quote or forward head that was removed.
+  if (!clean) return { text: '', cut: false, hasAttachment: found.hasAttachment };
   const cut = clean.length > EMAIL_BODY_MAX_CHARS;
   const text = cut ? clean.slice(0, EMAIL_BODY_MAX_CHARS).replace(/[\uD800-\uDBFF]$/, '') : clean;
   return { text, cut, hasAttachment: found.hasAttachment };

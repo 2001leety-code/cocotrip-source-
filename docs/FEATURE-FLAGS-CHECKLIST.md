@@ -36,7 +36,7 @@
 
 2026-12-08: 새 끝점 `/api/admin-whatsapp-draft-suggest`(관리 화면 "AI 초안" 단추, 저장·발송 없음) — 새 환경변수 없음, 기존 답장 스위치가 켜져야 동작. 상담 세션 24시간. 켜는 순서는 [개인 대화 보호 계약](WHATSAPP-PRIVATE-CHAT-GUARD-2026-09-08.md) 12-08 절.
 
-2026-12-10: 새 끝점 `/api/admin-company-email-draft-suggest`(회사 메일 답장 칸 "AI 초안" 단추, 저장·발송 없음) + 새 **런타임 플래그** `email_ai_draft_enabled`(Firestore `admin_config/runtime_flags`, 관리 화면 토글, 기본 꺼짐, 읽기 실패·문서 없음 = 꺼짐, 캐시 없음). 기존 메일 답장 스위치(`COMPANY_GMAIL_REPLY_ENABLED` 등)도 켜져 있어야 동작한다. 🔴 처리방침 대기 개정 시행일(`src/pages/privacyVersions.ts`) KST 0시 뒤에 운영자가 켠다. 새 선택 env `COMPANY_GMAIL_REPLY_FROM`(보내는 주소 한 칸, 비우면 회사 Gmail 주소). 켜는 순서·보내는 주소 바꾸는 법은 [회사 메일 답장](COMPANY-EMAIL-REPLY-2026-09-09.md) 12-10 절.
+2026-12-10: 새 끝점 `/api/admin-company-email-draft-suggest`(회사 메일 답장 칸 "AI 초안" 단추, 저장·발송 없음) + 새 **런타임 플래그** `email_ai_draft_enabled`(Firestore `admin_config/runtime_flags`, 관리 화면 토글, 기본 꺼짐, 읽기 실패·문서 없음 = 꺼짐, 캐시 없음). 기존 메일 답장 스위치(`COMPANY_GMAIL_REPLY_ENABLED` 등)도 켜져 있어야 동작한다. 🔴 처리방침 대기 개정 시행일(`src/pages/privacyVersions.ts`) 당일 한국 시간 0시부터 운영자가 켠다. 새 선택 env `COMPANY_GMAIL_REPLY_FROM`(보내는 주소 한 칸, 비우면 회사 Gmail 주소). 켜는 순서·보내는 주소 바꾸는 법은 [회사 메일 답장](COMPANY-EMAIL-REPLY-2026-09-09.md) 12-10 절.
 
 ## 2026-09-09 추가 — 받은함 보관 자동 정리
 

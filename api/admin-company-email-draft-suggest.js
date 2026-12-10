@@ -5,7 +5,9 @@
  * 아무것도 저장하지 않고(이 끝점의 db 는 읽기만), 보내는 코드를 가져오지 않는다. 저장·확인·발송은 기존 /api/admin-company-email-reply 가 한다.
  * 런타임 플래그 email_ai_draft_enabled(기본 꺼짐, 읽기 실패 = 꺼짐) — 처리방침 시행일 뒤 운영자가 켠다.
  * 답장 가능한 메일(정책 판정 HUMAN_APPROVAL_REQUIRED)만: 광고·자동·목록·no-reply 메일은 Gmail·AI 를 부르지 않는다.
- * AI 에 보내는 칸 = 제목 + 새 글 앞 1,000자(보낸 사람·스레드 옛 글·첨부는 안 보냄). 바꾸면 src/pages/Privacy.tsx:95-98 부터 본다.
+ * AI 에 보내는 칸 = 제목 + 새 글 앞 1,000자. 보낸 사람 칸(From)·같은 스레드의 다른 메일·첨부는 안 보낸다. 본문 안에 적힌 이름·서명이나
+ * 규칙이 못 뺀 인용·전달 머리는 갈 수 있다. 새 글이 없으면(인용·전달 머리뿐) AI 를 부르지 않는다(409 NO_TEXT_TO_DRAFT).
+ * Gmail 을 못 읽을 때만 저장된 앞부분(약 200자)으로 만든다(BODY_UNAVAILABLE). 바꾸면 src/pages/Privacy.tsx:95-98 부터 본다.
  */
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './_shared/cors.js';
@@ -114,6 +116,7 @@ export function createAdminCompanyEmailDraftSuggestHandler({ authenticate = veri
         body = await readMessageText({ env, config: inboxConfig, fetchImpl: fetchImpl || globalThis.fetch, now,
           deadline: now() + BODY_READ_MS, source });
       } catch { body = null; } // Never log the provider error: it may carry message data.
+      // body.text === '' = read, nothing new → 409 below. Only an unreadable body (null) uses the stored snippet.
       const customerText = body ? body.text : source.snippet.trim();
       if (!customerText) return send(req, res, 409, { ok: false, code: 'NO_TEXT_TO_DRAFT' });
       const facts = loadFacts();

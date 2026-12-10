@@ -187,12 +187,23 @@ describe('POST /api/admin-company-email-draft-suggest', () => {
     ['a different message', gmail(BODY, { id: 'gmail-other' })],
     ['a different thread', gmail(BODY, { threadId: 'thread_other' })],
     ['a different time', gmail(BODY, { internalDate: String(NOW - 1) })],
-    ['nothing new after quotes', gmail('> only quoted text')],
   ])('uses the snippet + BODY_UNAVAILABLE for %s', async (_label, fetchImpl) => {
     const value = setup({ fetchImpl });
     const result = await call(value.handler, { messageId: value.db.id });
     expect(result.json.data.warnings).toEqual(['PRICE_NOT_IN_FACTS', 'BODY_UNAVAILABLE']);
     expect(value.model.generateContent.mock.calls[0][0]).toContain(SNIPPET);
+  });
+
+  it.each([
+    ['nothing new after quotes', gmail('> only quoted text')],
+    ['a bare forward', gmail('---------- Forwarded message ---------\nFrom: Synthetic Partner <synthetic-partner@example.invalid>\n\nOld text')],
+  ])('answers 409 NO_TEXT_TO_DRAFT without the snippet or the AI for %s', async (_label, fetchImpl) => {
+    const value = setup({ fetchImpl });
+    const result = await call(value.handler, { messageId: value.db.id });
+    expect(result.status).toBe(409);
+    expect(result.json).toEqual({ ok: false, code: 'NO_TEXT_TO_DRAFT' });
+    expect(value.model.createModel).not.toHaveBeenCalled();
+    expect(value.model.generateContent).not.toHaveBeenCalled();
   });
 
   it('keeps an injected subject inside the one data block', async () => {

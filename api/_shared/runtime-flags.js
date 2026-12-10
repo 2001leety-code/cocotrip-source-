@@ -12,7 +12,7 @@
 export const RUNTIME_FLAG_KEYS = {
   email_ai_draft_enabled: {
     label: '메일 AI 초안',
-    desc: '켜면 관리 화면 회사 메일 답장 칸에 "AI 초안" 단추가 동작합니다(제목 + 새 글 앞 1,000자를 AI 에 보냄, 저장·발송 없음, 보내기는 사람 확인 그대로). privacyVersions.ts 시행일이 지난 뒤(KST 0시) 운영자가 켭니다. 읽기 실패 시 꺼짐.',
+    desc: '켜면 관리 화면 회사 메일 답장 칸에 "AI 초안" 단추가 동작합니다(제목 + 새 글 앞 1,000자를 AI 에 보냄, 저장·발송 없음, 보내기는 사람 확인 그대로). privacyVersions.ts 의 시행일 당일 한국 시간 0시부터 운영자가 켭니다. 읽기 실패 시 꺼짐.',
     default: false,
   },
   inquiry_auto_ack_enabled: {

@@ -96,9 +96,14 @@ describe('company Gmail message text', () => {
     expect((await read(gmail(plain('> quoted old line\nMy answer: yes\n>> older')).fetchImpl))?.text).toBe('My answer: yes');
   });
 
-  it('returns null when nothing new is left (caller uses the snippet + BODY_UNAVAILABLE)', async () => {
-    expect(await read(gmail(plain('> only a quote\n> nothing new')).fetchImpl)).toBeNull();
-    expect(await read(gmail({ mimeType: 'multipart/mixed', parts: [{ mimeType: 'application/pdf', filename: 'a.pdf', body: { attachmentId: 'att' } }] }).fetchImpl)).toBeNull();
+  it('returns empty text when nothing new is left (the endpoint answers 409, never the snippet)', async () => {
+    expect(await read(gmail(plain('> only a quote\n> nothing new')).fetchImpl)).toEqual({ text: '', cut: false, hasAttachment: false });
+    expect(await read(gmail({ mimeType: 'multipart/mixed', parts: [{ mimeType: 'application/pdf', filename: 'a.pdf', body: { attachmentId: 'att' } }] }).fetchImpl)).toEqual({ text: '', cut: false, hasAttachment: true });
+  });
+
+  it('returns empty text for a bare forward (no forward head, name or address is kept)', async () => {
+    const forward = '---------- Forwarded message ---------\nFrom: Synthetic Partner <synthetic-partner@example.invalid>\nDate: Wed, 9 Dec 2026\nSubject: Tour\n\nCan we book 3 people?';
+    expect(await read(gmail(plain(forward)).fetchImpl)).toEqual({ text: '', cut: false, hasAttachment: false });
   });
 
   it('keeps the first 1,000 characters and says it was cut', async () => {
