@@ -158,7 +158,7 @@ test.describe('Plan detail editorial document visual smoke', () => {
     expect(mapControlHeights.every((height) => height >= 44)).toBe(true);
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(1);
 
-    const firstStop = page.getByRole('button', { name: /Gyeongbokgung Palace/ }).first();
+    const firstStop = page.getByRole('button', { name: /Gyeongbokgung Palace/ }).and(page.locator('[aria-expanded]')).first();
     await firstStop.click();
     await expect(firstStop).toHaveAttribute('aria-expanded', 'true');
 
