@@ -108,6 +108,19 @@ describe('sendEmail — Resend switch', () => {
     expect(info.messageId).toBe('<resend@example.invalid>');
   });
 
+  it('2b. a pasted key with a trailing newline is trimmed; a blank key means no Resend', async () => {
+    process.env.RESEND_API_KEY = `  ${RESEND_KEY}\r\n`;
+    await sendEmail(MAIL);
+    expect(m.createTransport).toHaveBeenLastCalledWith(expect.objectContaining({ auth: { user: 'resend', pass: RESEND_KEY } }));
+    expect(m.resendSend).toHaveBeenCalledTimes(1);
+
+    process.env.RESEND_API_KEY = ' \n';
+    await sendEmail(MAIL);
+    expect(m.createTransport).toHaveBeenLastCalledWith(GMAIL_TRANSPORT);
+    expect(m.resendSend).toHaveBeenCalledTimes(1);
+    expect(m.gmailSend).toHaveBeenCalledTimes(1);
+  });
+
   it('3. key set but GMAIL_USER missing → no Resend; the same env error as today, marked preSend', async () => {
     delete process.env.GMAIL_USER;
     await expect(sendEmail(MAIL)).rejects.toMatchObject({ preSend: true, message: expect.stringContaining('GMAIL_USER') });

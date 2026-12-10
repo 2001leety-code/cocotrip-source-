@@ -48,9 +48,14 @@ const RESEND_SAFE_DAILY = 96;
 // ECONNECTION·EMESSAGE·시간 초과는 본문 뒤일 수 있어 넘기지 않는다(손님이 두 통 받는 것을 막는다).
 const RESEND_NOT_SENT = new Set(['EAUTH', 'EENVELOPE', 'EDNS']);
 
+// 붙여 넣은 값 끝의 보이지 않는 줄바꿈·공백을 자른다(.claude/rules/env-safety.md). 안 자르면 매번 EAUTH → 조용히 Gmail.
+function resendKey() {
+  return String(process.env.RESEND_API_KEY || '').trim();
+}
+
 function pickResend(gmailOnly, todayCount) {
   // GMAIL_USER 가 없으면 Reply-To 를 못 채운다 → Gmail 길(지금과 같은 env 오류).
-  return Boolean(process.env.RESEND_API_KEY) && Boolean(process.env.GMAIL_USER)
+  return Boolean(resendKey()) && Boolean(process.env.GMAIL_USER)
     && !gmailOnly && (Number(todayCount) || 0) < RESEND_SAFE_DAILY;
 }
 
@@ -59,7 +64,7 @@ function createResendTransporter() {
     host: 'smtp.resend.com',
     port: 465,
     secure: true,
-    auth: { user: 'resend', pass: process.env.RESEND_API_KEY },
+    auth: { user: 'resend', pass: resendKey() },
     // nodemailer 기본값(연결 2분·소켓 10분)은 booking-processor 의 60초보다 길다.
     connectionTimeout: 10000,
     greetingTimeout: 10000,
