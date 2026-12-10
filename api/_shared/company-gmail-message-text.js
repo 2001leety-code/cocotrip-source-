@@ -1,0 +1,116 @@
+/**
+ * 회사 메일 1통의 새 글 앞부분 (메일 AI 초안, 2026-12-10). 관리자가 "AI 초안" 단추를 누를 때만 부른다.
+ * 읽기 전용 토큰(gmailClient, gmail.readonly 하나만)으로 messages.get 1번. 저장 0 · 로그에 본문 0 · 첨부 API 0.
+ * 스레드 옛 글·서명은 규칙으로 뺀다(못 빼는 꼴이 있을 수 있다). 첨부는 "있다/없다"만 본다.
+ * AI 에 보내는 칸을 바꾸면 src/pages/Privacy.tsx:95-98 (처리방침 안쪽 기준)부터 본다.
+ *
+ * 글자셋 (12/10 실측: 회사 메일 120일 400통 중 utf-8/us-ascii 아닌 글 0개) — 두 모양 다 맞게 푼다:
+ * ESC 바이트가 있으면 iso-2022-jp → 아니면 utf-8(fatal) → 실패하면 머리말 charset → 그래도 실패면 latin1.
+ */
+import { gmailClient } from './company-gmail-inbox.js';
+
+export const EMAIL_BODY_MAX_CHARS = 1000;
+
+function bytesOf(data) {
+  return typeof data === 'string' && data ? Buffer.from(data, 'base64url') : null;
+}
+
+function charsetOf(part) {
+  const header = Array.isArray(part.headers)
+    ? part.headers.find(item => item && typeof item.name === 'string' && item.name.toLowerCase() === 'content-type') : null;
+  const match = header && typeof header.value === 'string' ? header.value.match(/charset\s*=\s*"?([A-Za-z0-9._:-]+)"?/i) : null;
+  return match ? match[1] : '';
+}
+
+export function decodeBodyBytes(bytes, charset) {
+  const tries = [...(bytes.includes(0x1b) ? ['iso-2022-jp'] : []), 'utf-8', ...(charset ? [charset] : [])];
+  for (const label of tries) {
+    try { return new TextDecoder(label, { fatal: true }).decode(bytes); } catch { /* next label */ }
+  }
+  return new TextDecoder('latin1').decode(bytes);
+}
+
+// Depth-first, like a mail reader: the first plain-text part is the newest message, not a forwarded copy.
+function walk(part, found) {
+  if (!part || typeof part !== 'object') return;
+  const mimeType = typeof part.mimeType === 'string' ? part.mimeType.toLowerCase() : '';
+  if (typeof part.filename === 'string' && part.filename) { found.hasAttachment = true; return; }
+  const body = part.body && typeof part.body === 'object' ? part.body : {};
+  if (mimeType === 'text/plain' && !found.plain) found.plain = { data: body.data, charset: charsetOf(part) };
+  if (mimeType === 'text/html' && !found.html) found.html = { data: body.data, charset: charsetOf(part) };
+  if (Array.isArray(part.parts)) for (const child of part.parts) walk(child, found);
+}
+
+const ENTITIES = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+
+export function htmlToText(html) {
+  // Cut at the first quoted block: everything after it is the old thread.
+  const quote = html.search(/<blockquote\b|<[^>]+\bclass\s*=\s*["'][^"']*\bgmail_quote\b/i);
+  return (quote >= 0 ? html.slice(0, quote) : html)
+    .replace(/<(script|style|head|title)\b[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|li|tr|h[1-6]|table)\s*>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]+);/gi, (entity, name) => {
+      const lower = name.toLowerCase();
+      if (!lower.startsWith('#')) return ENTITIES[lower] || entity;
+      const code = lower.startsWith('#x') ? Number.parseInt(lower.slice(2), 16) : Number(lower.slice(1));
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+    });
+}
+
+// Lines that start the old thread (cut from here) in the languages we answer in.
+const QUOTE_HEAD = [
+  /^-{2,}\s*(?:Original Message|Forwarded message|원본 메시지|전달된 메시지|전달된 메일|元のメッセージ|転送メッセージ|転送されたメッセージ|原始邮件|原始郵件|转发的邮件|轉寄的郵件|轉發的郵件)\s*-{2,}\s*$/i,
+  /^Begin forwarded message:\s*$/i,
+  /^_{20,}\s*$/,
+  /님이 작성:\s*$/,
+  /^\d{4}年\d{1,2}月\d{1,2}日.*[:：]\s*$/,
+  /(?:書きました|のメール|のメッセージ)\s*[:：]\s*$/,
+  /(?:写道|寫道)\s*[:：]\s*$/,
+];
+
+export function stripQuotesAndSignature(input) {
+  const lines = input.replace(/\r\n?/g, '\n').split('\n');
+  const kept = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index].replace(/\s+$/, '');
+    const trimmed = line.trim();
+    if (/^--\s*$/.test(trimmed)) break; // signature separator "-- "
+    if (QUOTE_HEAD.some(pattern => pattern.test(trimmed))) break;
+    // "On Mon, 9 Dec 2026 ... <x@y> wrote:" may wrap onto the next line.
+    if (/^On\b/.test(trimmed) && /\bwrote:\s*$/.test(`${trimmed} ${(lines[index + 1] || '').trim()}`)) break;
+    if (/^>/.test(trimmed)) continue;
+    kept.push(line);
+  }
+  return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/**
+ * @param {{ env: object, config: object, fetchImpl: Function, now: Function, deadline: number,
+ *   source: { providerMessageId: string, providerThreadId: string, sourceAtMs: number } }} input
+ * @returns {Promise<{ text: string, cut: boolean, hasAttachment: boolean } | null>} null = not this message or no new text.
+ * Throws the gmailClient error codes (READONLY_SCOPE_REQUIRED, GMAIL_TIMEOUT, ...). The caller falls back to the snippet.
+ */
+export async function readCompanyGmailMessageText({ env, config, fetchImpl, now, deadline, source }) {
+  const get = await gmailClient(env, config, fetchImpl, { now, deadline });
+  const message = await get(`messages/${encodeURIComponent(source.providerMessageId)}`,
+    [['format', 'full'], ['fields', 'id,threadId,internalDate,payload']], 'message');
+  // Same-message check (like the sweep): a different or replaced message is never used.
+  if (!message || message.id !== source.providerMessageId || message.threadId !== source.providerThreadId
+    || typeof message.internalDate !== 'string' || Number(message.internalDate) !== source.sourceAtMs) return null;
+  const found = { plain: null, html: null, hasAttachment: false };
+  walk(message.payload, found);
+  const plainBytes = found.plain ? bytesOf(found.plain.data) : null;
+  const htmlBytes = !plainBytes && found.html ? bytesOf(found.html.data) : null;
+  const raw = plainBytes ? decodeBodyBytes(plainBytes, found.plain.charset)
+    : htmlBytes ? htmlToText(decodeBodyBytes(htmlBytes, found.html.charset)) : '';
+  const clean = Array.from(stripQuotesAndSignature(raw)).filter(character => {
+    const code = character.charCodeAt(0);
+    return !((code < 32 && code !== 9 && code !== 10) || code === 127);
+  }).join('').trim();
+  if (!clean) return null;
+  const cut = clean.length > EMAIL_BODY_MAX_CHARS;
+  const text = cut ? clean.slice(0, EMAIL_BODY_MAX_CHARS).replace(/[\uD800-\uDBFF]$/, '') : clean;
+  return { text, cut, hasAttachment: found.hasAttachment };
+}
