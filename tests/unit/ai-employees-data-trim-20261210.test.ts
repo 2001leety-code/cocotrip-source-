@@ -216,3 +216,129 @@ describe('AI 에 넘기는 예약 칸 = 함수별 허용 목록 (2026-12-10)', (
     expect(booking).toEqual(before);
   });
 });
+
+// ── memo 의 정해진 꼴 조각만 bookingDetails 로 (2026-12-10 총괄 검토 꼭 고칠 것 4건) ──────────────
+// 투어 예약창 memo 를 그대로 흉내 낸다(src/components/tours/TourBookingDialog.tsx fullMemo).
+// Notes 뒤의 ' | Add-ons: private_guide' = 손님 메모 안의 꾸민 줄 → 첫 번째 진짜 줄만 쓴다.
+const TOUR_MEMO = [
+  'Tour: Nami Island & Chuncheon Tour | 2 pax | JA driver',
+  `Phone: ${PHONE}`,
+  'Pickup: PICKUP_MARKER Lotte Hotel Seoul',
+  'Messenger: MESSENGER_MARKER kakao',
+  'Add-ons: child_booster_seat, japanese_driver',
+  'Hanbok: 2 pax',
+  `Notes: ${MEMO_TEXT} | Add-ons: private_guide`,
+  'Terms agreed: yes',
+  'Marketing: no',
+  'Child under 14: yes | Guardian consent: yes @ 2026-12-10T00:00:00Z (v1)',
+  'Slot: SLOTID_MARKER @ 09:30 "SLOTLABEL_MARKER" (+₩10,000)',
+].join(' | ');
+
+function fakeTourBooking(memo: string): Record<string, unknown> {
+  // booking-processor.js:403-422 꼴(투어는 airport null, 하차 장소 '').
+  return {
+    bookingRef: 'CT-20261210-002',
+    transactionId: TX,
+    customerName: 'Test Guest',
+    customerEmail: EMAIL,
+    customerPhone: PHONE,
+    product: 'charter_seoul_suburb',
+    tourDate: '2026-12-26',
+    pickupLocation: 'Lotte Hotel Seoul',
+    dropoffLocation: '',
+    paxCount: 2,
+    vehicleType: 'Staria',
+    amountUSD: '259.26',
+    amountKRW: 350000,
+    exchangeRate: 1350,
+    couponApplied: false,
+    memo,
+    airport: null,
+    requiresReconciliation: false,
+  };
+}
+
+const TOUR_TRIP = {
+  bookingRef: 'CT-20261210-002',
+  customerName: 'Test Guest',
+  product: 'charter_seoul_suburb',
+  tourDate: '2026-12-26',
+  pickupLocation: 'Lotte Hotel Seoul',
+  paxCount: 2,
+  vehicleType: 'Staria',
+};
+const TOUR_DETAILS = {
+  tourName: 'Nami Island & Chuncheon Tour',
+  driverLanguage: 'JA',
+  addOns: ['child_booster_seat', 'japanese_driver'],
+  hanbokCount: 2,
+  startTime: '09:30',
+};
+
+const MEMO_LEAKS = [
+  PHONE, '0000-4321', 'PICKUP_MARKER', 'MESSENGER_MARKER', 'MEMO_MARKER', 'peanut', 'Terms agreed', 'Marketing',
+  'Guardian consent', 'Child under 14', 'SLOTID_MARKER', 'SLOTLABEL_MARKER', '10,000', 'PLANID_MARKER', 'ADDR_MARKER', '"memo"',
+];
+
+describe('memo 의 정해진 꼴 조각만 bookingDetails 로 넘긴다 (2026-12-10)', () => {
+  it('확인 메일·바우처: 투어 이름·슬롯 시각·추가 선택·한복·기사 언어만 받고 손님 글 조각은 받지 않는다', async () => {
+    const mail = await aiInput(CASES[0][1], fakeTourBooking(TOUR_MEMO));
+    expect(mail.prompt).toContain(JSON.stringify(
+      { ...TOUR_TRIP, amountUSD: '259.26', requiresReconciliation: false, bookingDetails: TOUR_DETAILS }, null, 2,
+    ));
+    const voucher = await aiInput(CASES[1][1], fakeTourBooking(TOUR_MEMO));
+    expect(voucher.prompt).toContain(JSON.stringify({ ...TOUR_TRIP, bookingDetails: TOUR_DETAILS }, null, 2));
+    for (const { prompt, config } of [mail, voucher]) {
+      for (const bad of MEMO_LEAKS) {
+        expect(prompt, bad).not.toContain(bad);
+        expect(config, bad).not.toContain(bad);
+      }
+    }
+  });
+
+  it('플랜 상세 결제 카드: 고른 시각과 기사 언어를 받는다(플랜 번호·픽업 글은 안 받음)', async () => {
+    // InlineBookingCard.tsx memo 꼴. 공항 예약은 처리기가 공항 줄을 앞에 붙인다(booking-processor.js:401).
+    const charter = 'Inline booking from plan PLANID_MARKER — Seoul charter | Time: 14:30 | Pickup: ADDR_MARKER | Driver lang: ZH';
+    const airport = '✈ 터미널 T1 · 편명 KE085 | Inline booking from plan PLANID_MARKER — ICN → Seoul | Time: 6:05 | Terminal: T1 | Flight: KE085';
+    const a = await aiInput(CASES[0][1], fakeTourBooking(charter));
+    expect(a.prompt).toContain('"bookingDetails": {\n    "startTime": "14:30",\n    "driverLanguage": "ZH"\n  }');
+    const b = await aiInput(CASES[1][1], fakeTourBooking(airport));
+    expect(b.prompt).toContain('"bookingDetails": {\n    "startTime": "06:05"\n  }');
+    for (const { prompt } of [a, b]) {
+      for (const bad of MEMO_LEAKS) expect(prompt, bad).not.toContain(bad);
+    }
+  });
+
+  it.each(CASES.slice(0, 2))('%s: 꼴만 흉내 낸 자유 메모(/charter 첫 조각)는 목록 밖 값이 하나도 안 나간다', async (_name, call) => {
+    // CharterNewPage.tsx:238 — memo 첫 조각이 손님 자유 메모다.
+    const loose = await aiInput(call, fakeTourBooking(
+      `Tour: MEMO_MARKER peanut | Time: call ${PHONE} | Add-ons: peanut allergy | Hanbok: many | Inline booking from plan x | Time: 25:99`,
+    ));
+    expect(loose.prompt).not.toContain('"bookingDetails":');
+    // 투어 머리 세 조각까지 흉내 내도 이름·추가 선택은 닫힌 목록만, 나머지는 숫자·언어 코드뿐이다.
+    const shaped = await aiInput(call, fakeTourBooking(
+      'Tour: MEMO_MARKER peanut | 2 pax | EN driver | Pickup: X | Add-ons: peanut_allergy, child_booster_seat | Hanbok: 3 pax | Child under 14: no',
+    ));
+    expect(shaped.prompt).toContain(
+      '"bookingDetails": {\n    "driverLanguage": "EN",\n    "addOns": [\n      "child_booster_seat"\n    ],\n    "hanbokCount": 3\n  }',
+    );
+    for (const { prompt } of [loose, shaped]) {
+      for (const bad of MEMO_LEAKS) expect(prompt, bad).not.toContain(bad);
+    }
+  });
+
+  it.each([CASES[2], CASES[3]])('%s: bookingDetails 를 받지 않는다', async (_name, call) => {
+    const { prompt } = await aiInput(call, fakeTourBooking(TOUR_MEMO));
+    expect(prompt).not.toContain('"bookingDetails"');
+    expect(prompt).not.toContain('Nami Island');
+  });
+
+  it('투어 이름 닫힌 목록 = src/data/tours.ts 의 영어 이름(투어를 더하면 api/_ai-employees.js 목록도 더한다)', async () => {
+    const { TOURS } = await import('../../src/data/tours');
+    expect(TOURS.length).toBeGreaterThan(0);
+    for (const t of TOURS) {
+      const { prompt } = await aiInput(CASES[0][1], fakeTourBooking(`Tour: ${t.title.en} | 2 pax | EN driver`));
+      expect(prompt, t.title.en).toContain(`"tourName": ${JSON.stringify(t.title.en)}`);
+    }
+  });
+});
