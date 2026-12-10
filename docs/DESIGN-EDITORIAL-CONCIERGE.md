@@ -779,3 +779,21 @@ fixture 는 여전히 DEV 전용 읽기 전용이다.
 - Wizard는 키보드 단계 변경 때 실제 질문이 준비된 뒤 제목을 중앙에 즉시 표시하고 초점 이동. 최초 진입·포인터·자동 복원·검증 잠금 유지. 오답: DOM 초점만 확인하면 제목 top0.11/header57px 가림을 놓침; 기본 focus도 헤더를 고려하지 못해 기존 표준 scrollIntoView(center, instant)+focus(preventScroll)로 보완. 모바일 소개창은 원래 없음, 공항 선택창 Tab 순서는 별도 미확인으로 보존하며 공항은 실제 tap으로 선택한 뒤 질문 전환을 검증.
 - 최종 소스 unit110(투어90/기존 Wizard20), 최종 질문 Chrome4+WebKit1 및 투어 복원2 PASS. 관련 ESLint/4언어2227키/diff/npm run build 타입·빌드 PASS. PC1280px/모바일393px 질문 가시성·다음 Tab, 투어390px 실제 UI·외부 차단/API mock. 초기 CLI npx/복합 명령 거절은 기존 허용 Node로 동일 Claude에서 실행, 허용목록 확장·다른 실행자 우회0.
 - 근거 outputs/home-dope-local-20261007/local-ui-fixes-20261008: 투어 같은390x844 전후PNG, planner/final-{pc,mobile}.png, 실제 투어5.8초 tour-back-final.mp4. 범위 외 파일·누락0/기존 tests/report 동일, 사업조건·홈·첫입력 스타일 보존. 기존 큰 PDF/혼합 import/duration 경고, 실제 폰 Safari/운영·실거래/모바일 공항 전체키보드/기존200%문자모사 넘침 원인은 미검증. 새 의존성/운영DB/유료제품API/실전송/push/merge/배포/바탕화면 보고서0. Claude13회 가격환산USD2.427726은 실제 구독청구액 아님.
+
+## 2026-12-10 — 지도 3곳 MapLibre 바탕 (록핀 방식 1차, 초안 PR — 처리방침 새 시행일 뒤 합침)
+
+6절 표의 `/map` 줄 "map provider … unchanged" 는 이 절로 갈음한다(그때는 맞았고, 지금은 제공자가 바뀐다).
+
+| 무엇 | 정한 것 |
+|---|---|
+| 대상 | `DayRouteMap`(일정 상세·`/map`) · `CourseMiniMap`(플래너 코스·공유 코스 `/s/:id`·투어 상세 `TourStopMap`) · `MoodShareRouteMap`. 네이버 지도 2곳(`AddressAutocomplete`·`MoodRouteMap`)은 스크립트 주소에 `language`(en·ja·zh, ko 기본)만 붙인다 |
+| 바탕 | Leaflet + CARTO voyager → MapLibre GL + OpenFreeMap Positron(밝은 회색). 지도 안 글자는 화면 언어 |
+| 글자 순서 | en `name:en → name:latin → name_en → name` · ja `name:ja` 를 앞에 · zh `name:zh-Hans → name:zh → name:zh-Hant` 를 앞에 · ko `name:ko → name → name:latin`. `name_en` 은 영어가 없으면 한글을 담아 `name:latin` 뒤에 둔다(서울 z12·14·16 실측). 라틴 이름이 아예 없는 작은 길·물 이름은 한글로 남는다(자료 한계) |
+| 밝은 섬 | 밤색 화면 안에서도 지도 상자 안 토큰은 밝은 값으로 다시 선언한다(`src/styles/editorial-route-map.css`). 핀 = `--ec-brand` 바탕 + 흰 숫자 |
+| 선 | 흰 테두리 위에 그린다. 탈것 구간 = 노선 색 실선(색이 없으면 보라) · 걷기·직선 대체 구간 = 점선(보라, 힘든 구간은 앰버 `--ec-notice`). 구간 나누기는 `routeSegments` 그대로 |
+| 사진 핀 | 공공누리 1유형 파일(`/Type1_…`)만. `/tourists/`(AI 사람 사진)·출처 불명 사진은 핀에 못 들어간다(`pinPhotoPath`). 사진 핀이 하나라도 있으면 지도 아래 사진 출처 줄(4개 언어) |
+| 조작 | 확대·축소·핀 누르는 영역 44px 이상 · 한 손가락은 페이지 스크롤(`cooperativeGestures`) · 출처 글 펼침(OpenFreeMap © OpenMapTiles · OpenStreetMap) |
+| 대체 길 | WebGL2 없음 → 오늘의 Leaflet 지도 그대로(콘솔 오류 0) · OpenFreeMap 실패 → CARTO `light_all` 회색 래스터(키 있을 때), 키 없으면 Leaflet |
+| 크기 | maplibre 는 지도 상자가 화면 가까이 올 때만 받는다(lazy 청크 + 워커, `.size-limit.json` 두 줄). entry 는 늘지 않는다 |
+
+2차로 미룬 것: `/map` 검색창·종류 칩·아래 목록, 핀 아래 지명 글자, Leaflet 걷어내기(운영에서 새 길을 본 뒤).

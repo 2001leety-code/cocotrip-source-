@@ -24,6 +24,16 @@ export const CARTO_ATTRIBUTION =
 export const CARTO_TILE_OPTIONS = { maxZoom: 20, attribution: CARTO_ATTRIBUTION } as const;
 export const cartoKeyConfigured = (): boolean => KEY.length > 0;
 
+/**
+ * 2026-12-10 MapLibre 길(지도 3곳 "록핀 방식"). OpenFreeMap Positron 벡터 스타일이 정상 바탕이고,
+ * 그 스타일을 못 받으면 같은 MapLibre 지도에 CARTO light_all 회색 래스터를 깐다.
+ * light_all 은 rastertiles/ 아래가 아니다(옛 주소 꼴). `{r}` 은 엔진이 화면 배율로 바꾼다.
+ * 위 voyager 내보내기는 WebGL 없는 손님의 Leaflet 길이 계속 쓴다.
+ */
+export const OPENFREEMAP_POSITRON_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
+const CARTO_LIGHT_ALL_BASE = 'https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+export const CARTO_LIGHT_ALL_URL = KEY ? `${CARTO_LIGHT_ALL_BASE}?key=${encodeURIComponent(KEY)}` : CARTO_LIGHT_ALL_BASE;
+
 if (import.meta.env.DEV && !KEY) {
   console.warn('[basemap] VITE_CARTO_API_KEY is not set — CARTO returns "API KEY REQUIRED" tiles (blank map).');
 }

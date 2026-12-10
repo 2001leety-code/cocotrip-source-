@@ -13,8 +13,8 @@ void React;
 
 // CourseMiniMap 을 가벼운 stub 으로 — 넘어온 props 를 DOM 에 노출해 어댑터를 관찰한다.
 vi.mock('@/pages/PlannerPage/components/courseBuilder/CourseMiniMap', () => ({
-  CourseMiniMap: ({ stops, title }: { stops: Array<{ title: string; time: string; lat?: number; lng?: number }>; title: string }) => (
-    <div data-testid="minimap" data-title={title} data-count={stops.length}>
+  CourseMiniMap: ({ stops, title, language, stopPhotos }: { stops: Array<{ title: string; time: string; lat?: number; lng?: number }>; title: string; language?: string; stopPhotos?: (string | null)[] }) => (
+    <div data-testid="minimap" data-title={title} data-count={stops.length} data-language={language || ''} data-photos={JSON.stringify(stopPhotos || null)}>
       {stops.map((s, i) => (
         <span key={i} data-testid="stop" data-title={s.title} data-time={s.time} data-lat={s.lat === undefined ? '' : s.lat} data-lng={s.lng === undefined ? '' : s.lng} />
       ))}
@@ -44,6 +44,23 @@ describe('TourStopMap', () => {
     expect(c1.querySelector('[data-testid="minimap"]')).toBeNull();
     const { container: c2 } = render(<TourStopMap stops={[stop('경복궁'), stop('광장시장')]} language="en" title="t" />);
     expect(c2.querySelector('[data-testid="minimap"]')).toBeNull();
+  });
+
+  it('지도 언어와 허용 사진만(정류장 순서) 넘긴다 — /tourists/·출처 불명·http 는 null', async () => {
+    const withPhoto = (photo: TourStop['photo'], lat: number) => ({ ...stop('p', lat, 127.0), photo });
+    render(<TourStopMap stops={[
+      withPhoto('/Type1_광장시장_한국관광공사 이범수_84cpaa(1).jpg', 37.50),
+      withPhoto('/tourists/people-seoul-myeongdong-night.webp', 37.51),
+      withPhoto('/서울/서울 (21).jpg', 37.52),
+      withPhoto({ url: 'https://firebasestorage.googleapis.com/x.jpg', alt: { ko: '', en: '', ja: '', zh: '' } }, 37.53),
+      withPhoto('/1uA0qa_반포대교(1).webp', 37.54),
+      stop('no photo', 37.55, 127.0),
+    ]} language="zh" title="t" />);
+    const map = await screen.findByTestId('minimap');
+    expect(map.dataset.language).toBe('zh');
+    expect(JSON.parse(map.dataset.photos || 'null')).toEqual([
+      '/Type1_광장시장_한국관광공사 이범수_84cpaa(1).jpg', null, null, null, '/1uA0qa_반포대교(1).webp', null,
+    ]);
   });
 
   it('어댑터가 이름을 현재 언어로, 좌표를 그대로 넘긴다', async () => {

@@ -8,6 +8,7 @@
 import type { Page, Route } from '@playwright/test';
 import { test, expect } from '../e2e/fixtures/analytics-guard';
 import { suppressCookieBanner } from './helpers';
+import { isCartoUrl, routeOpenFreeMapStub } from '../helpers/mapRoutes';
 
 const PLAN_ID = 'visual-plan-detail-fixture';
 const NEUTRAL_TILE = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#f2efe8"/></svg>';
@@ -76,11 +77,12 @@ async function installDeterministicRoutes(page: Page, planStatus = 200) {
     body: '',
   }));
   await page.route('https://fonts.gstatic.com/**', (route) => route.fulfill({ status: 204 }));
-  await page.route('**://*.basemaps.cartocdn.com/**', (route) => route.fulfill({
+  await page.route(isCartoUrl, (route) => route.fulfill({
     status: 200,
     contentType: 'image/svg+xml',
     body: NEUTRAL_TILE,
   }));
+  await routeOpenFreeMapStub(page);
   await page.route('**/api/get-plan?**', (route: Route) => route.fulfill({
     status: planStatus,
     contentType: 'application/json',
@@ -149,7 +151,7 @@ test.describe('Plan detail editorial document visual smoke', () => {
     const stickyTabsBox = await page.getByTestId('section-tabs-scroll').locator('..').boundingBox();
     expect(Math.abs((stickyTabsBox?.y || 0) - ((headerBox?.y || 0) + (headerBox?.height || 0)))).toBeLessThanOrEqual(1);
 
-    const mapControlHeights = await routeMap.locator('[data-route-map-control], .leaflet-control-zoom a').evaluateAll(
+    const mapControlHeights = await routeMap.locator('[data-route-map-control], .leaflet-control-zoom a, .maplibregl-ctrl-group button').evaluateAll(
       (controls) => controls.map((control) => control.getBoundingClientRect().height),
     );
     expect(mapControlHeights.length).toBeGreaterThan(0);

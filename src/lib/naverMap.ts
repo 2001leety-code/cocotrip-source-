@@ -10,10 +10,16 @@
  *   - 클라이언트 ID 미설정(VITE_NCP_MAP_CLIENT_ID 없음) 시 호출부가 링크 폴백으로 우아하게 저하.
  */
 
-/** 지도 SDK 스크립트 주소 — 키 이름(ncpKeyId)은 여기 한 곳에만 둔다. */
-export function naverMapsScriptUrl(clientId: string, submodules?: string): string {
+/**
+ * 지도 SDK 스크립트 주소 — 키 이름(ncpKeyId)은 여기 한 곳에만 둔다.
+ * language 가 en·ja·zh 면 지도 글자 언어를 붙인다(ko·없음 = 기본 한국어).
+ * 한계: 스크립트는 페이지당 처음 한 번만 실리므로 지도 언어는 첫 로드 때 고정된다 — 화면 언어를 바꿔도
+ * 새로고침 전에는 그대로고, 한 화면에 로더 두 개가 다 있으면 먼저 실린 쪽 언어가 이긴다.
+ */
+export function naverMapsScriptUrl(clientId: string, submodules?: string, language?: string): string {
   const base = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${encodeURIComponent(clientId)}`;
-  return submodules ? `${base}&submodules=${submodules}` : base;
+  const withSub = submodules ? `${base}&submodules=${submodules}` : base;
+  return language === 'en' || language === 'ja' || language === 'zh' ? `${withSub}&language=${language}` : withSub;
 }
 
 // SDK 가 인증을 거절하면 전역 window.navermap_authFailure 를 부른다. 전역 칸은 하나뿐이라 이 파일에서만 건다.
@@ -59,14 +65,14 @@ export function getNaver(): NaverGlobal | undefined {
 
 let loadPromise: Promise<NaverGlobal> | null = null;
 
-export function loadNaverMaps(clientId: string): Promise<NaverGlobal> {
+export function loadNaverMaps(clientId: string, language?: string): Promise<NaverGlobal> {
   if (typeof window === 'undefined') return Promise.reject(new Error('no window'));
   const existing = getNaver();
   if (existing?.maps?.Service) return Promise.resolve(existing);
   if (loadPromise) return loadPromise;
 
   loadPromise = new Promise<NaverGlobal>((resolve, reject) => {
-    const src = naverMapsScriptUrl(clientId, 'geocoder');
+    const src = naverMapsScriptUrl(clientId, 'geocoder', language);
     const s = document.createElement('script');
     s.src = src;
     s.async = true;

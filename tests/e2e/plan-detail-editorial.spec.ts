@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { test, expect } from './fixtures/analytics-guard';
+import { isCartoUrl, routeOpenFreeMapStub } from '../helpers/mapRoutes';
 
 type FixtureState = 'normal' | 'empty' | 'error' | 'not-found' | 'permission' | 'partial' | 'truncated' | 'loading';
 type FixtureLanguage = 'ko' | 'en' | 'ja' | 'zh';
@@ -117,11 +118,12 @@ for (const viewport of VIEWPORTS) {
         body: '',
       }));
       await page.route('https://fonts.gstatic.com/**', (route) => route.fulfill({ status: 204 }));
-      await page.route('**://*.basemaps.cartocdn.com/**', (route) => route.fulfill({
+      await page.route(isCartoUrl, (route) => route.fulfill({
         status: 200,
         contentType: 'image/svg+xml',
         body: NEUTRAL_TILE,
       }));
+      await routeOpenFreeMapStub(page);
       await page.route('**/api/get-plan?**', (route) => fulfillPlan(route, language, activeState));
       await page.route('**/local-plans/editorial-owner.json', (route) => route.fulfill({
         status: 200,
@@ -195,7 +197,7 @@ for (const viewport of VIEWPORTS) {
           const routeMap = page.getByTestId('day-route-map');
           await expect(routeMap).toBeVisible();
           await expect(routeMap).toContainText(copy[language].nextStop);
-          const routeControlHeights = await routeMap.locator('[data-route-map-control], .leaflet-control-zoom a').evaluateAll((controls) => controls.map((control) => control.getBoundingClientRect().height));
+          const routeControlHeights = await routeMap.locator('[data-route-map-control], .leaflet-control-zoom a, .maplibregl-ctrl-group button').evaluateAll((controls) => controls.map((control) => control.getBoundingClientRect().height));
           expect(routeControlHeights.length).toBeGreaterThan(0);
           expect(routeControlHeights.every((height) => height >= 44)).toBe(true);
 

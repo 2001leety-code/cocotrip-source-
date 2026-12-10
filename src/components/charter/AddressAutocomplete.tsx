@@ -116,7 +116,7 @@ function detectQueryLang(query: string, userLang: Lang): Lang {
 // ── Naver Maps SDK 동적 로드 (싱글톤) ─────────────────────────────────────
 let sdkLoadPromise: Promise<boolean> | null = null;
 
-function loadNaverMapsSdk(): Promise<boolean> {
+function loadNaverMapsSdk(language?: string): Promise<boolean> {
   // SSR / 미설정 환경 가드
   if (typeof window === 'undefined') return Promise.resolve(false);
   if (window.naver?.maps) return Promise.resolve(true);
@@ -131,7 +131,7 @@ function loadNaverMapsSdk(): Promise<boolean> {
   sdkLoadPromise = new Promise<boolean>((resolve) => {
     const script = document.createElement('script');
     script.async = true;
-    script.src = naverMapsScriptUrl(clientId);
+    script.src = naverMapsScriptUrl(clientId, undefined, language);
     script.onload = () => {
       if (window.naver?.maps) {
         resolve(true);
@@ -294,7 +294,7 @@ export function AddressAutocomplete({
     let cancelled = false;
     const offAuthFail = onNaverAuthFailure(() => { if (!cancelled) setMapStatus({ selection: selected, ready: false, failed: true }); });
 
-    loadNaverMapsSdk().then((ok) => {
+    loadNaverMapsSdk(lang).then((ok) => {
       if (cancelled) return;
       if (!ok || naverAuthFailed() || !window.naver?.maps) {
         setMapStatus({ selection: selected, ready: false, failed: true });

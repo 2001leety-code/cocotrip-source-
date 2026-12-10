@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapPinned } from 'lucide-react';
 import { CARTO_VOYAGER_URL, CARTO_TILE_OPTIONS } from '@/lib/basemap';
+import { canUseWebGL, startRouteMap } from '@/lib/maps/mapRules';
 
 import type {
   MoodBookingShareRoute,
@@ -78,11 +79,22 @@ function MapUnavailable({ className = '' }: { className?: string }) {
 export function MoodShareRouteMap({ stops, route, className = '' }: MoodShareRouteMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [failed, setFailed] = useState(false);
+  // 2026-12-10 MapLibre 길. WebGL 이 없거나(jsdom 포함) 새 엔진이 실패하면 true → 아래 Leaflet 길 그대로.
+  const [legacy, setLegacy] = useState(() => !canUseWebGL());
   const mapData = useMemo(() => toShareMapData(stops, route), [stops, route]);
   const canRenderMap = mapData.path.length > 1 && mapData.markers.length >= 2;
 
   useEffect(() => {
     if (!canRenderMap || !containerRef.current) return;
+    // 새 길: 조작·단추 없음, 지도 글자 ko 고정(카드 글이 한국어 고정). 실제 도로 선 1개 = 브랜드 보라 실선.
+    if (!legacy) {
+      return startRouteMap(containerRef.current, {
+        language: 'ko',
+        interactive: false,
+        pins: mapData.markers.map((point) => ({ lat: point.lat, lng: point.lng, order: point.order, label: '' })),
+        segments: [{ path: mapData.path, color: '', dashed: false }],
+      }, () => setLegacy(true));
+    }
     let cancelled = false;
     let mapInstance: { remove: () => void } | null = null;
     setFailed(false);
@@ -156,7 +168,7 @@ export function MoodShareRouteMap({ stops, route, className = '' }: MoodShareRou
         mapInstance = null;
       }
     };
-  }, [canRenderMap, mapData]);
+  }, [canRenderMap, mapData, legacy]);
 
   if (!canRenderMap || failed) return <MapUnavailable className={className} />;
 
@@ -166,6 +178,7 @@ export function MoodShareRouteMap({ stops, route, className = '' }: MoodShareRou
       role="img"
       aria-label="출발지부터 도착지까지 실제 도로 동선 지도"
       data-testid="mood-share-route-map"
+      data-map-engine={legacy ? 'leaflet' : 'maplibre'}
       className={`h-[248px] w-full overflow-hidden rounded-2xl border border-violet-200 bg-violet-50 ${className}`}
       style={{ zIndex: 0 }}
     />
