@@ -3,11 +3,35 @@
  *
  * MOOD 경로 미니맵(주소 맞는지 시각 확인)용. 스크립트는 최초 호출 시 1회 로드.
  *
- * 스크립트: https://oapi.map.naver.com/openapi/v3/maps.js?ncpClientId=<ID>&submodules=geocoder
- *   - ncpClientId = NCP Application 의 Client ID(공개값, Referer 허용목록으로 보호).
- *     Web 서비스 URL 허용목록에 cocotripkr.com/mood + *.vercel.app 등록돼 있어야 로드됨.
+ * 스크립트: https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=<ID>&submodules=geocoder
+ *   - ncpKeyId = NCP Application 의 Client ID(공개값, Referer 허용목록으로 보호).
+ *     옛 이름 ncpClientId 는 인증이 거절된다 → 키 이름은 naverMapsScriptUrl 한 곳에만 둔다.
+ *     Web 서비스 URL 허용목록에 등록된 도메인에서만 인증된다(미리보기·localhost 는 거절 → 인증 실패 알림).
  *   - 클라이언트 ID 미설정(VITE_NCP_MAP_CLIENT_ID 없음) 시 호출부가 링크 폴백으로 우아하게 저하.
  */
+
+/** 지도 SDK 스크립트 주소 — 키 이름(ncpKeyId)은 여기 한 곳에만 둔다. */
+export function naverMapsScriptUrl(clientId: string, submodules?: string): string {
+  const base = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${encodeURIComponent(clientId)}`;
+  return submodules ? `${base}&submodules=${submodules}` : base;
+}
+
+// SDK 가 인증을 거절하면 전역 window.navermap_authFailure 를 부른다. 전역 칸은 하나뿐이라 이 파일에서만 건다.
+let authFailed = false;
+const authFailListeners = new Set<() => void>();
+if (typeof window !== 'undefined') {
+  (window as unknown as { navermap_authFailure?: () => void }).navermap_authFailure = () => {
+    authFailed = true;
+    authFailListeners.forEach((fn) => fn());
+  };
+}
+/** SDK 인증이 거절된 적이 있는가(키·도메인). 한 번 실패하면 이 화면에서는 계속 실패다. */
+export function naverAuthFailed(): boolean { return authFailed; }
+/** 인증 실패를 듣는다. 돌려주는 함수로 그만 듣는다. 이미 실패한 뒤에 걸면 불리지 않으니 naverAuthFailed() 를 같이 본다. */
+export function onNaverAuthFailure(cb: () => void): () => void {
+  authFailListeners.add(cb);
+  return () => { authFailListeners.delete(cb); };
+}
 
 interface NaverLatLng { lat(): number; lng(): number; }
 interface NaverMapsService {
@@ -42,7 +66,7 @@ export function loadNaverMaps(clientId: string): Promise<NaverGlobal> {
   if (loadPromise) return loadPromise;
 
   loadPromise = new Promise<NaverGlobal>((resolve, reject) => {
-    const src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpClientId=${encodeURIComponent(clientId)}&submodules=geocoder`;
+    const src = naverMapsScriptUrl(clientId, 'geocoder');
     const s = document.createElement('script');
     s.src = src;
     s.async = true;

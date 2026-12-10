@@ -6,12 +6,12 @@
  *   1. VITE_NCP_MAP_CLIENT_ID 설정 + NCP 콘솔에 도메인 등록 시 → 인라인 지도에 경로 그림.
  *   2. 키 없음/인증 실패/경로 없음 → "네이버 지도에서 보기" 링크 폴백(키 불필요, 항상 동작).
  *
- * 🔴 NCP 콘솔에 도메인(cocotripkr.com) 미등록이면 window.navermap_authFailure 발화 → 인앱에
+ * 🔴 NCP 콘솔에 도메인(cocotripkr.com) 미등록이면 인증 실패 알림(naverMap.ts onNaverAuthFailure) → 인앱에
  *    "NCP 등록 필요" 안내(자가진단). 원격으로는 도메인 등록 여부를 못 읽으므로 앱이 스스로 알림.
  * 🔴 훅은 전부 early-return 위.
  */
 import { useEffect, useRef, useState } from 'react';
-import { loadNaverMaps, getNaver, naverMapSearchUrl, naverMapDirectionsUrl } from '@/lib/naverMap';
+import { loadNaverMaps, getNaver, naverMapSearchUrl, naverMapDirectionsUrl, onNaverAuthFailure, naverAuthFailed } from '@/lib/naverMap';
 
 interface RoutePoint {
   lat: number;
@@ -49,12 +49,10 @@ export function MoodRouteMap({ origin, waypoints, destination, route, accent, in
     setPreviousRoute(route);
     setLoadResult(null);
   }
-  const [authFailed, setAuthFailed] = useState(false);
+  const [authFailed, setAuthFailed] = useState(() => naverAuthFailed());
 
-  // 네이버 지도 인증 실패(NCP 도메인 미등록 등) 자가진단 — 전역 콜백을 SDK 가 호출.
-  useEffect(() => {
-    (window as unknown as { navermap_authFailure?: () => void }).navermap_authFailure = () => setAuthFailed(true);
-  }, []);
+  // 네이버 지도 인증 실패(NCP 도메인 미등록 등) 자가진단 — 전역 콜백은 naverMap.ts 한 곳이 걸고 여기서는 듣기만 한다.
+  useEffect(() => onNaverAuthFailure(() => setAuthFailed(true)), []);
 
   const hasRoute = !!(route && route.path && route.path.length > 1 && route.points && route.points.length > 0);
   const status = loadResult?.route === route ? loadResult.status : 'loading';
