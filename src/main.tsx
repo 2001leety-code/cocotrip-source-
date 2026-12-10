@@ -11,6 +11,7 @@ import { initGA } from './lib/analytics'
 import { bootPostHog } from './lib/posthog'
 import { hasAnalyticsConsent, onConsentChange } from './lib/consent'
 import { initSentry } from './lib/sentry'
+import { captureStayCodeFromUrl } from './lib/stayCode'
 import { startPrerenderReadySignal } from './lib/prerenderReady.mjs'
 import { exposeBuildIdentifier, exposeNavigationDiagnostic } from './lib/buildIdentity'
 import { whenFullCssLoaded } from './lib/fullCssReady'
@@ -51,6 +52,9 @@ if (REFINED_LEGACY) {
 
 // ── Sentry 에러 모니터링 (프로덕션 전용) ──
 initSentry();
+
+// ── 숙소 소개 코드(?stay=) — 첫 화면 그리기 전에 읽는다(<Navigate> 가 주소를 바꾸기 전). 메모리만, 기기 저장 0 ──
+captureStayCodeFromUrl();
 
 // ── Firestore INTERNAL ASSERTION 에러 전역 억제 ──
 // Firebase v12.11.0의 onSnapshot 리스너 충돌 버그 방지
