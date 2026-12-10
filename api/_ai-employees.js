@@ -57,6 +57,54 @@ function extractJSON(text) {
   return null;
 }
 
+// ── AI 에 넘기는 예약 칸 = 함수별 허용 목록 (2026-12-10) ─────────────────
+// 손님 전화번호·이메일·자유 메모(식이·건강 내용이 들어갈 수 있음)·결제 거래 번호·항공편 조회 결과는 넘기지 않는다.
+// 공항 예약의 편명·터미널·짐 수는 memo 가 아니라 따로 된 airport 칸으로 넘긴다.
+// 목록에 칸을 더하면 처리방침 제5·6조의 Gemini·Anthropic 줄 항목도 같이 고친다
+// (시험: tests/unit/ai-employees-data-trim-20261210.test.ts).
+const TRIP_FIELDS = ['bookingRef', 'customerName', 'product', 'tourDate', 'pickupLocation', 'dropoffLocation', 'paxCount', 'vehicleType'];
+const BOOKING_AI_FIELDS = {
+  confirmation: [...TRIP_FIELDS, 'amountUSD', 'requiresReconciliation', 'airport'],
+  voucher: [...TRIP_FIELDS, 'airport'],
+  alert: [...TRIP_FIELDS, 'amountUSD', 'amountKRW', 'couponApplied', 'requiresReconciliation', 'airport'],
+  review: ['customerName', 'product', 'tourDate'],
+};
+
+const isPlainValue = (v) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
+
+// 허용 칸만 새 객체로 옮긴다(넘겨받은 예약 객체는 그대로 — 뒤 단계가 같은 객체를 쓴다).
+// 값은 글자·숫자·참거짓만: 예약 칸은 손님 브라우저에서 오므로 객체를 실어 보내도 안 나간다.
+function bookingForAi(booking, fields) {
+  const src = booking && typeof booking === 'object' ? booking : {};
+  const out = {};
+  for (const key of fields) {
+    if (key === 'airport') {
+      const airport = airportForAi(src.airport);
+      if (airport) out.airport = airport;
+    } else if (isPlainValue(src[key]) && src[key] !== '') {
+      out[key] = src[key];
+    }
+  }
+  return out;
+}
+
+// 공항 칸: 터미널·편명(글자)과 짐 수(0 이상 숫자)만. 남는 칸이 없으면 airport 열쇠를 아예 넣지 않는다
+// (프롬프트가 "airport 칸이 있으면"으로 가르므로 빈 칸을 주면 빈 항공편 안내를 쓸 수 있다).
+function airportForAi(airport) {
+  if (!airport || typeof airport !== 'object') return null;
+  const out = {};
+  if (typeof airport.terminal === 'string' && airport.terminal) out.terminal = airport.terminal;
+  if (typeof airport.flightNumber === 'string' && airport.flightNumber) out.flightNumber = airport.flightNumber;
+  const lug = airport.luggage && typeof airport.luggage === 'object' ? airport.luggage : {};
+  const luggage = {};
+  for (const size of ['small', 'medium', 'large']) {
+    const n = lug[size];
+    if (typeof n === 'number' && Number.isFinite(n) && n >= 0) luggage[size] = n;
+  }
+  if (Object.keys(luggage).length) out.luggage = luggage;
+  return Object.keys(out).length ? out : null;
+}
+
 // ═══════════════════════════════════════════════════════════════════════
 // 🟢 1호: 운영 매니저 (Operations Manager)
 // ═══════════════════════════════════════════════════════════════════════
@@ -89,7 +137,7 @@ export async function generateBookingAlert(booking) {
 매뉴얼의 형식을 정확히 따를 것.
 
 예약 정보:
-${JSON.stringify(booking, null, 2)}
+${JSON.stringify(bookingForAi(booking, BOOKING_AI_FIELDS.alert), null, 2)}
 
 특별 지시 — 공항 픽업 예약:
 - airport 필드가 있으면 메시지에 별도 줄로 강조 (터미널·편명·수하물 개수)
@@ -181,7 +229,7 @@ export async function generateConfirmationEmail(booking, language = 'en') {
 Write a booking confirmation email in ${langMap[language] || 'English'}.
 
 Booking:
-${JSON.stringify(booking, null, 2)}
+${JSON.stringify(bookingForAi(booking, BOOKING_AI_FIELDS.confirmation), null, 2)}
 
 IMPORTANT — Airport pickup bookings:
 - If "airport" field exists, include a dedicated "Flight & Luggage" section highlighting:
@@ -217,7 +265,7 @@ export async function generateVoucherText(booking) {
 영문 기준으로 작성.
 
 예약 정보:
-${JSON.stringify(booking, null, 2)}
+${JSON.stringify(bookingForAi(booking, BOOKING_AI_FIELDS.voucher), null, 2)}
 
 AIRPORT PICKUP — if booking.airport exists, include these lines near the top of the voucher:
   FLIGHT: <flightNumber>     TERMINAL: <terminal>
@@ -243,7 +291,7 @@ export async function generateReviewRequestEmail(booking, language = 'en') {
 Write a review request email in ${langMap[language] || 'English'} for a completed tour (sent 24h after).
 Include: 5% discount coupon mention, Google review link, cocotripkr.com/planner link.
 
-Booking: ${JSON.stringify(booking, null, 2)}
+Booking: ${JSON.stringify(bookingForAi(booking, BOOKING_AI_FIELDS.review), null, 2)}
 
 Return JSON only: { "subject": "...", "text": "...", "html": "..." }
 `;
