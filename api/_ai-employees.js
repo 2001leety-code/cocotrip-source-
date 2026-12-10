@@ -13,6 +13,7 @@
  */
 
 import { createLlmModel } from './_shared/llm/index.js';
+import { loadPricingSpec } from './_shared/pricing.js';
 
 // ── 공통 사업 정보 컨텍스트 ─────────────────────────────────────────────
 const BUSINESS_CONTEXT = `
@@ -57,6 +58,124 @@ function extractJSON(text) {
   return null;
 }
 
+// ── AI 에 넘기는 예약 칸 = 함수별 허용 목록 (2026-12-10) ─────────────────
+// 손님 전화번호·이메일·자유 메모(식이·건강 내용이 들어갈 수 있음)·결제 거래 번호·항공편 조회 결과는 넘기지 않는다.
+// 공항 예약의 편명·터미널·짐 수는 memo 가 아니라 따로 된 airport 칸으로 넘긴다.
+// memo 는 넘기지 않고, 정해진 꼴의 조각만 bookingDetails 로 넘긴다(투어 이름·출발 시각·추가 선택 id·한복 인원·기사 언어
+// — 처리방침 '여행 정보(…요청사항)' 항목 안이라 항목 문구는 그대로. 이용 목적 '예약 확인 메일·바우처 작성'은
+// 처리방침에 아직 없다 → #1555 개정에서 맞춘다).
+// 목록에 칸을 더하면 처리방침 제5·6조의 Gemini·Anthropic 줄 항목도 같이 고친다
+// (시험: tests/unit/ai-employees-data-trim-20261210.test.ts).
+const TRIP_FIELDS = ['bookingRef', 'customerName', 'product', 'tourDate', 'pickupLocation', 'dropoffLocation', 'paxCount', 'vehicleType'];
+const BOOKING_AI_FIELDS = {
+  confirmation: [...TRIP_FIELDS, 'amountUSD', 'requiresReconciliation', 'airport', 'bookingDetails'],
+  voucher: [...TRIP_FIELDS, 'airport', 'bookingDetails'],
+  alert: [...TRIP_FIELDS, 'amountUSD', 'amountKRW', 'couponApplied', 'requiresReconciliation', 'airport'],
+  review: ['customerName', 'product', 'tourDate'],
+};
+
+const isPlainValue = (v) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
+
+// 허용 칸만 새 객체로 옮긴다(넘겨받은 예약 객체는 그대로 — 뒤 단계가 같은 객체를 쓴다).
+// 값은 글자·숫자·참거짓만: 예약 칸은 손님 브라우저에서 오므로 객체를 실어 보내도 안 나간다.
+function bookingForAi(booking, fields) {
+  const src = booking && typeof booking === 'object' ? booking : {};
+  // 재발송·재처리 길(admin-replay-booking-notifications · admin-scan-suspect-bookings · _shared/booking-confirm)은
+  // 이름이 없으면 이메일 @ 앞부분을 이름으로 채운다 → 그때는 이름 칸도 넘기지 않는다(이메일은 AI 에 안 넘긴다).
+  const emailLocal = typeof src.customerEmail === 'string' ? src.customerEmail.split('@')[0] : '';
+  const out = {};
+  for (const key of fields) {
+    if (key === 'customerName' && emailLocal && src.customerName === emailLocal) continue;
+    if (key === 'airport') {
+      const airport = airportForAi(src.airport);
+      if (airport) out.airport = airport;
+      continue;
+    }
+    if (key === 'bookingDetails') {
+      const details = memoDetailsForAi(src.memo);
+      if (details) out.bookingDetails = details;
+      continue;
+    }
+    if (isPlainValue(src[key]) && src[key] !== '') out[key] = src[key];
+  }
+  return out;
+}
+
+// 공항 칸: 터미널·편명(글자)과 짐 수(0 이상 숫자)만. 남는 칸이 없으면 airport 열쇠를 아예 넣지 않는다
+// (프롬프트가 "airport 칸이 있으면"으로 가르므로 빈 칸을 주면 빈 항공편 안내를 쓸 수 있다).
+function airportForAi(airport) {
+  if (!airport || typeof airport !== 'object') return null;
+  const out = {};
+  if (typeof airport.terminal === 'string' && airport.terminal) out.terminal = airport.terminal;
+  if (typeof airport.flightNumber === 'string' && airport.flightNumber) out.flightNumber = airport.flightNumber;
+  const lug = airport.luggage && typeof airport.luggage === 'object' ? airport.luggage : {};
+  const luggage = {};
+  for (const size of ['small', 'medium', 'large']) {
+    const n = lug[size];
+    if (typeof n === 'number' && Number.isFinite(n) && n >= 0) luggage[size] = n;
+  }
+  if (Object.keys(luggage).length) out.luggage = luggage;
+  return Object.keys(out).length ? out : null;
+}
+
+// 투어 예약창 memo 의 'Tour: <이름>' 은 이 목록에 있을 때만 넘긴다(손님 자유 메모가 투어 이름 꼴로 새지 않게).
+// 시험이 src/data/tours.ts 의 title.en 과 같은지 잠근다.
+// ponytail: 정적 투어 이름만 — 어드민이 Firestore 에만 올린 투어는 이름이 빠진다(다른 칸은 그대로). 늘면 발행된 투어 이름을 서버에서 읽는다.
+const TOUR_NAMES = new Set([
+  'Seoul City Full-Day Tour',
+  'Seoul Night Tour',
+  'Danyang Nature Day Tour',
+  'Incheon & Ganghwa Island Tour',
+  'DMZ & Paju Day Tour',
+  'Nami Island & Chuncheon Tour',
+  'Gyeongju History Day Tour',
+  'Busan City Day Tour',
+  'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)',
+]);
+
+function hhmm(s) {
+  const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(s || '');
+  return m ? `${m[1].padStart(2, '0')}:${m[2]}` : null;
+}
+
+// memo 에서 정해진 꼴 조각만 고른다(2026-12-10 총괄 검토: 투어 이름·시각·추가 선택·한복·기사 언어가 memo 에만 있다).
+// 손님이 쓴 조각(전화·픽업·메신저·메모·동의·보호자 줄)은 꼴이 달라 지나가지 못하고, 값은 시각·언어 코드·숫자와
+// 닫힌 목록(투어 이름, 가격표 추가 선택 id)만 통과한다 → 손님 글 칸에 ' | Add-ons: …' 를 꾸며 넣어도 목록 밖 값은 못 나간다.
+function memoDetailsForAi(memo) {
+  if (typeof memo !== 'string' || !memo) return null;
+  const parts = memo.split(' | ');
+  const out = {};
+  // 투어 예약창(TourBookingDialog): 맨 앞 세 조각 = 'Tour: <이름>' · '<n> pax' · '<XX> driver'
+  const tour = /^Tour: (.+)$/.exec(parts[0]);
+  const driver = /^(EN|JA|ZH|KO) driver$/.exec(parts[2] || '');
+  if (tour && /^\d{1,2} pax$/.test(parts[1] || '') && driver) {
+    if (TOUR_NAMES.has(tour[1])) out.tourName = tour[1];
+    out.driverLanguage = driver[1];
+    const addOnLine = parts.find((p) => p.startsWith('Add-ons: '));
+    if (addOnLine) {
+      const known = new Set(((loadPricingSpec() || {}).addons?.items || []).map((a) => a.id));
+      const ids = addOnLine.slice('Add-ons: '.length).split(', ').filter((id) => known.has(id));
+      if (ids.length) out.addOns = ids;
+    }
+    const hanbok = parts.map((p) => /^Hanbok: (\d{1,2}) pax$/.exec(p)).find(Boolean);
+    if (hanbok && Number(hanbok[1]) > 0) out.hanbokCount = Number(hanbok[1]);
+    // 슬롯 줄은 손님 글 칸보다 뒤, 맨 끝에 붙는다 → 끝에서부터 찾는다. 슬롯 id·이름·금액은 넘기지 않는다.
+    const slot = parts.map((p) => /^Slot: \S+ @ (\d{1,2}:\d{2})(?=\s|$)/.exec(p)).filter(Boolean).pop();
+    const slotTime = slot && hhmm(slot[1]);
+    if (slotTime) out.startTime = slotTime;
+  }
+  // 플랜 상세 결제 카드(InlineBookingCard): 'Inline booking from plan … | Time: HH:MM | … | Driver lang: XX'
+  const head = parts.findIndex((p) => p.startsWith('Inline booking from plan '));
+  if (head >= 0) {
+    const time = /^Time: (\d{1,2}:\d{2})$/.exec(parts[head + 1] || '');
+    const startTime = time && hhmm(time[1]);
+    if (startTime) out.startTime = startTime;
+    const lang = parts.slice(head).map((p) => /^Driver lang: (EN|JA|ZH|KO)$/.exec(p)).find(Boolean);
+    if (lang) out.driverLanguage = lang[1];
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 // ═══════════════════════════════════════════════════════════════════════
 // 🟢 1호: 운영 매니저 (Operations Manager)
 // ═══════════════════════════════════════════════════════════════════════
@@ -89,7 +208,7 @@ export async function generateBookingAlert(booking) {
 매뉴얼의 형식을 정확히 따를 것.
 
 예약 정보:
-${JSON.stringify(booking, null, 2)}
+${JSON.stringify(bookingForAi(booking, BOOKING_AI_FIELDS.alert), null, 2)}
 
 특별 지시 — 공항 픽업 예약:
 - airport 필드가 있으면 메시지에 별도 줄로 강조 (터미널·편명·수하물 개수)
@@ -181,7 +300,7 @@ export async function generateConfirmationEmail(booking, language = 'en') {
 Write a booking confirmation email in ${langMap[language] || 'English'}.
 
 Booking:
-${JSON.stringify(booking, null, 2)}
+${JSON.stringify(bookingForAi(booking, BOOKING_AI_FIELDS.confirmation), null, 2)}
 
 IMPORTANT — Airport pickup bookings:
 - If "airport" field exists, include a dedicated "Flight & Luggage" section highlighting:
@@ -190,6 +309,8 @@ IMPORTANT — Airport pickup bookings:
   - Total luggage count with S/M/L breakdown (e.g. "3 bags total — Small:0, Medium:2, Large:1")
 - For ICN Terminal 2 specifically, add a friendly note: "Our driver will meet you at the ICN T2 arrivals gate with your name on a sign."
 - The customer MUST see the flight number and terminal at a glance — don't bury them in paragraphs.
+
+If "bookingDetails" exists, show startTime next to the date, and show the tour name, add-ons, hanbok count and driver language it contains.
 
 Return JSON only: { "subject": "...", "text": "plain text version", "html": "HTML version with inline styles" }
 `;
@@ -217,12 +338,14 @@ export async function generateVoucherText(booking) {
 영문 기준으로 작성.
 
 예약 정보:
-${JSON.stringify(booking, null, 2)}
+${JSON.stringify(bookingForAi(booking, BOOKING_AI_FIELDS.voucher), null, 2)}
 
 AIRPORT PICKUP — if booking.airport exists, include these lines near the top of the voucher:
   FLIGHT: <flightNumber>     TERMINAL: <terminal>
   LUGGAGE: <total> pcs (S:<small> M:<medium> L:<large>)
 The driver will scan this voucher, so these fields MUST be present and unambiguous.
+
+BOOKING DETAILS — if booking.bookingDetails exists, show START TIME next to the date, and the tour name, add-ons, hanbok count and driver language it contains.
 
 출력: 바우처 텍스트만
 `;
@@ -243,7 +366,7 @@ export async function generateReviewRequestEmail(booking, language = 'en') {
 Write a review request email in ${langMap[language] || 'English'} for a completed tour (sent 24h after).
 Include: 5% discount coupon mention, Google review link, cocotripkr.com/planner link.
 
-Booking: ${JSON.stringify(booking, null, 2)}
+Booking: ${JSON.stringify(bookingForAi(booking, BOOKING_AI_FIELDS.review), null, 2)}
 
 Return JSON only: { "subject": "...", "text": "...", "html": "..." }
 `;

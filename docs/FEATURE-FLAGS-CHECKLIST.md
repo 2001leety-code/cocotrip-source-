@@ -137,7 +137,7 @@ GET https://api.vercel.com/v9/projects/{PROJECT}/env?teamId={TEAM}
 
 | 플래그 | 등록 상태 | 뜻 |
 |---|---|---|
-| `FEATURE_CART` / `VITE_FEATURE_CART` | **preview 에만** | 장바구니(1,385줄)는 **prod 에서 확실히 미노출**. 둘 다 preview 뿐이라 비대칭도 아님 |
+| `FEATURE_CART` / `VITE_FEATURE_CART` | **preview 에만** | 장바구니(1,385줄)는 **prod 에서 확실히 미노출**. 둘 다 preview 뿐이라 비대칭도 아님. 🔴**켜기 전 조건**(2026-12-10 AI 허용 목록): 장바구니 결제는 편명·터미널을 memo 글로만 넘기고 `airport`·`dropoffLocation` 칸이 없다(`api/_shared/cart-capture.js`) → AI 확인 메일·바우처에서 빠진다. 켜기 전에 두 칸을 따로 넘기게 고친다 |
 | `VITE_FEATURE_REVIEW_EDIT` | preview 에만 | 후기 수정 prod 미노출 |
 | `FEATURE_CHARTER_HERO_PRICE` | prod 등록됐으나 **값이 빈 문자열** | `=== 'true'` 게이트라 사실상 OFF |
 
