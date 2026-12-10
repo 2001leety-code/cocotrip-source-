@@ -10,6 +10,11 @@
 
 // 런타임 토글 가능한 백엔드 플래그 (label/desc/default). 신규 플래그는 여기 등록 + 백엔드 read 연결.
 export const RUNTIME_FLAG_KEYS = {
+  email_ai_draft_enabled: {
+    label: '메일 AI 초안',
+    desc: '켜면 관리 화면 회사 메일 답장 칸에 "AI 초안" 단추가 동작합니다(제목 + 새 글 앞 1,000자를 AI 에 보냄, 저장·발송 없음, 보내기는 사람 확인 그대로). privacyVersions.ts 의 시행일 당일 한국 시간 0시부터 운영자가 켭니다. 읽기 실패 시 꺼짐.',
+    default: false,
+  },
   inquiry_auto_ack_enabled: {
     label: '문의 자동 접수확인',
     desc: '켜면 로그인에서 이메일 소유가 확인되고 서버 검증·시간창·일일상한을 모두 통과한 새 문의에만 접수 확인 메일을 보냅니다. 최종 견적 답변은 계속 사람 승인입니다.',

@@ -36,6 +36,8 @@
 
 2026-12-08: 새 끝점 `/api/admin-whatsapp-draft-suggest`(관리 화면 "AI 초안" 단추, 저장·발송 없음) — 새 환경변수 없음, 기존 답장 스위치가 켜져야 동작. 상담 세션 24시간. 켜는 순서는 [개인 대화 보호 계약](WHATSAPP-PRIVATE-CHAT-GUARD-2026-09-08.md) 12-08 절.
 
+2026-12-10: 새 끝점 `/api/admin-company-email-draft-suggest`(회사 메일 답장 칸 "AI 초안" 단추, 저장·발송 없음) + 새 **런타임 플래그** `email_ai_draft_enabled`(Firestore `admin_config/runtime_flags`, 관리 화면 토글, 기본 꺼짐, 읽기 실패·문서 없음 = 꺼짐, 캐시 없음). 기존 메일 답장 스위치(`COMPANY_GMAIL_REPLY_ENABLED` 등)도 켜져 있어야 동작한다. 🔴 처리방침 대기 개정 시행일(`src/pages/privacyVersions.ts`) 당일 한국 시간 0시부터 운영자가 켠다. 보내는 주소는 회사 Gmail 그대로다(새 env 없음). 켜는 순서는 [회사 메일 답장](COMPANY-EMAIL-REPLY-2026-09-09.md) 12-10 절.
+
 ## 2026-09-09 추가 — 받은함 보관 자동 정리
 
 새 환경변수·키·권한 변경은 없다. 현재 Gmail·WhatsApp 수신은 기본 OFF이고 이번 작업에서 실제 고객 데이터 삭제는 실행하지 않았다. 일반 문의 v2 사본은 상담을 `ordinary_no_evidence`로 종료한 뒤 30일이 지나야 정리 후보가 된다. 수신 시점의 `expiresAtMs: 0`·`expiresAt: null`은 TTL 삭제 약속이 아니며, 새 수신은 기존 `*_RETENTION_DAYS`와 별도로 최대 30일 나이만 허용한다. 기존 값은 legacy 호환과 수신 신선도 제한용이고 legacy 문서를 자동 이관하지 않는다.

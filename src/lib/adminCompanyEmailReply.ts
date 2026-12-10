@@ -397,13 +397,17 @@ export function whatsappReplyBlockedReason(language: Language, reason: string | 
   return copy.unavailable;
 }
 
-// WhatsApp AI draft (2026-12-08). The server never saves or sends; warnings are shown, not enforced.
-export type WhatsAppDraftWarning = "PRICE_NOT_IN_FACTS" | "ABSOLUTE_SAFETY" | "DIETARY_ASSURANCE" | "TRUNCATED";
-const DRAFT_WARNINGS: WhatsAppDraftWarning[] = ["PRICE_NOT_IN_FACTS", "ABSOLUTE_SAFETY", "DIETARY_ASSURANCE", "TRUNCATED"];
+// AI draft for WhatsApp (2026-12-08) and company email (2026-12-10). The server never saves or sends; warnings are shown, not enforced.
+// The last three come from the email endpoint only. koreanGloss (email) is a read-only meaning for staff and is never sent.
+export type WhatsAppDraftWarning = "PRICE_NOT_IN_FACTS" | "ABSOLUTE_SAFETY" | "DIETARY_ASSURANCE" | "TRUNCATED"
+  | "ATTACHMENT_NOT_READ" | "BODY_UNAVAILABLE" | "GLOSS_MISSING";
+const DRAFT_WARNINGS: WhatsAppDraftWarning[] = ["PRICE_NOT_IN_FACTS", "ABSOLUTE_SAFETY", "DIETARY_ASSURANCE", "TRUNCATED",
+  "ATTACHMENT_NOT_READ", "BODY_UNAVAILABLE", "GLOSS_MISSING"];
 
 export interface WhatsAppDraftSuggestion {
   text: string;
   warnings: WhatsAppDraftWarning[];
+  koreanGloss?: string;
 }
 
 export function isWhatsAppDraftSuggestion(value: unknown): value is WhatsAppDraftSuggestion {
@@ -412,7 +416,8 @@ export function isWhatsAppDraftSuggestion(value: unknown): value is WhatsAppDraf
     text(value.text, 4000) &&
     value.text.trim().length > 0 &&
     Array.isArray(value.warnings) &&
-    value.warnings.every((warning) => DRAFT_WARNINGS.includes(warning as WhatsAppDraftWarning))
+    value.warnings.every((warning) => DRAFT_WARNINGS.includes(warning as WhatsAppDraftWarning)) &&
+    (value.koreanGloss === undefined || (text(value.koreanGloss, 4000) && value.koreanGloss.trim().length > 0))
   );
 }
 
@@ -427,6 +432,10 @@ export const adminWhatsAppDraftCopy = {
     ABSOLUTE_SAFETY: "'100% 안전' 같은 단정 표현이 있습니다.",
     DIETARY_ASSURANCE: "할랄·비건·알레르기 같은 식이 관련 말이 있습니다. 음식 안전을 약속하지 마세요.",
     TRUNCATED: "초안이 4,000자를 넘어 잘렸습니다.",
+    ATTACHMENT_NOT_READ: "첨부 파일은 읽지 않았습니다. Gmail 에서 직접 열어 확인하세요.",
+    BODY_UNAVAILABLE: "메일 본문을 읽지 못해 앞부분 요약(약 200자)으로만 만들었습니다. 원문을 확인하세요.",
+    GLOSS_MISSING: "AI 가 한국어 뜻을 쓰지 않았습니다.",
+    gloss: "한국어 뜻 (참고용, 보내지 않음)",
   },
   en: {
     button: "AI draft",
@@ -438,6 +447,10 @@ export const adminWhatsAppDraftCopy = {
     ABSOLUTE_SAFETY: "Contains an absolute promise such as \"100% safe\".",
     DIETARY_ASSURANCE: "Mentions halal, vegan, allergies or other dietary needs. Do not promise food safety.",
     TRUNCATED: "The draft was cut at 4,000 characters.",
+    ATTACHMENT_NOT_READ: "Attachments were not read. Open them in Gmail.",
+    BODY_UNAVAILABLE: "The mail body could not be read, so the draft uses only the short preview (about 200 characters). Check the original.",
+    GLOSS_MISSING: "The AI did not write the Korean meaning.",
+    gloss: "Korean meaning (reference only, not sent)",
   },
   ja: {
     button: "AI下書き",
@@ -449,6 +462,10 @@ export const adminWhatsAppDraftCopy = {
     ABSOLUTE_SAFETY: "「100%安全」などの断定表現があります。",
     DIETARY_ASSURANCE: "ハラール・ヴィーガン・アレルギーなど食事に関する語があります。食の安全を約束しないでください。",
     TRUNCATED: "下書きが4,000文字を超えたため切り詰めました。",
+    ATTACHMENT_NOT_READ: "添付ファイルは読んでいません。Gmail で直接開いて確認してください。",
+    BODY_UNAVAILABLE: "メール本文を読めなかったため、冒頭の要約（約200文字）だけで作成しました。原文を確認してください。",
+    GLOSS_MISSING: "AIが韓国語の意味を書きませんでした。",
+    gloss: "韓国語の意味（参考用・送信されません）",
   },
   zh: {
     button: "AI草稿",
@@ -460,5 +477,9 @@ export const adminWhatsAppDraftCopy = {
     ABSOLUTE_SAFETY: "含有“100%安全”等绝对化表述。",
     DIETARY_ASSURANCE: "提到清真、纯素、过敏等饮食相关内容。请勿承诺饮食安全。",
     TRUNCATED: "草稿超过4,000字，已截断。",
+    ATTACHMENT_NOT_READ: "未读取附件。请在 Gmail 中直接打开确认。",
+    BODY_UNAVAILABLE: "无法读取邮件正文，草稿仅根据开头摘要（约200字）生成。请核对原文。",
+    GLOSS_MISSING: "AI 未写出韩语释义。",
+    gloss: "韩语释义（仅供参考，不会发送）",
   },
-} satisfies Record<Language, Record<"button" | "busy" | "hint" | "failed" | "warningsTitle" | WhatsAppDraftWarning, string>>;
+} satisfies Record<Language, Record<"button" | "busy" | "hint" | "failed" | "warningsTitle" | "gloss" | WhatsAppDraftWarning, string>>;

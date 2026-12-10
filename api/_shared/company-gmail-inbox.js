@@ -144,7 +144,8 @@ async function requestJson(fetchImpl, url, init, context, purpose) {
   } finally { clearTimeout(timer); }
 }
 
-async function gmailClient(env, config, fetchImpl, context) {
+// Exported for company-gmail-message-text.js (one message body, only when an admin presses "AI draft"). The sweep never reads bodies.
+export async function gmailClient(env, config, fetchImpl, context) {
   const token = await requestJson(fetchImpl, 'https://oauth2.googleapis.com/token', {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'refresh_token', client_id: value(env, config, 'CLIENT_ID'),

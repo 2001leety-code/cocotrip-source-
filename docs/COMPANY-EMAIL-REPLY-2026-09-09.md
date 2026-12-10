@@ -26,6 +26,15 @@
 
 인증/스위치/기기 지정이 비어 있어 실제 메일 왕복과 휴대폰 수신은 아직 미검증이다. WhatsApp 기존 번호 운영 API 연결, Instagram/TikTok DM, 실제 청구액 연결, 기존 Lighthouse 실패도 미완료다. Business 전환·백업·2단계 인증은 이미 완료됐으므로 다시 요구하지 않는다. YCloud는 보류, Google Places는 제외한다.
 
+## 2026-12-10 추가 — 메일 AI 초안 단추
+
+- **무엇**: 회사 메일 답장 칸의 "AI 초안" 단추 → `POST /api/admin-company-email-draft-suggest`(관리자 토큰, 본문 `{ messageId }`). 결과 `{ text, warnings, koreanGloss? }` 는 글상자에만 채운다. 한국어 뜻(`koreanGloss`)은 보내지 않는 참고 칸이다. 저장·확인 체크·보내기는 지금 사람 단추 그대로다. 끝점은 보내기·장부 코드를 가져오지 않고 db 에 쓰지 않는다.
+- **단추가 뜨는 메일**: 답장 정책이 "보낼 수 있음"이라고 보는 메일만(`canCompose` 이고 `reason` 이 `REPLY_CONTEXT_MISSING` 이 아님). 광고·자동 회신·메일링 목록·no-reply·머리말이 모호한 메일·두 번째 메일함에는 단추가 없고, 서버도 409 `REPLY_NOT_ALLOWED`(Gmail·AI 호출 0)로 막는다.
+- **AI 에 보내는 것**: 제목 + 그 메일 1통의 새 글 앞 1,000자(인용·서명은 규칙으로 뺌, 못 빼는 꼴이 있을 수 있음). 보낸 사람 칸(From)·같은 스레드의 다른 메일·첨부 내용은 보내지 않는다(첨부는 "있다"만 → 경고 `ATTACHMENT_NOT_READ`). 다만 본문 안에 적힌 이름·서명이나 규칙이 못 뺀 인용·전달 머리는 갈 수 있다. 새 글 없이 인용·전달 머리뿐이면 AI 를 부르지 않는다(409 `NO_TEXT_TO_DRAFT`). Gmail 을 못 읽을 때만 저장된 앞부분(약 200자)으로 만든다(경고 `BODY_UNAVAILABLE`). 본문은 읽기 전용 토큰으로 단추를 누를 때만 Gmail 에서 다시 읽고 저장하지 않는다(마감 6초, 못 읽으면 저장된 앞 200자 + 경고 `BODY_UNAVAILABLE`). AI 는 `email_draft` 역할(18초, 최대 1,600토큰, 하루 장부 `_aux`). 이 칸을 바꾸면 `src/pages/Privacy.tsx` 95-98줄(처리방침 안쪽 기준)부터 본다.
+- **스위치**: 런타임 플래그 `email_ai_draft_enabled`(기본 꺼짐, 읽기 실패 = 꺼짐). 꺼져 있으면 503 `AI_DRAFT_DISABLED`, 화면은 일반 실패 문구.
+- **켜는 순서**: ① PR 합침(꺼진 채) → ② origin/main `src/pages/privacyVersions.ts` 의 시행일 확인(지금 2026-12-17, 밀릴 수 있음) → ③ 시행일 당일 한국 시간 0시부터 운영자가 관리 화면 런타임 플래그에서 켬 → ④ 가격을 묻는 시험 메일 1통으로 초안 금액·스레드·받는 사람 확인(시험 메일 보내기는 운영자 OK 뒤). 되돌리기 = 플래그 끔(즉시) → 안 되면 `llm_kill_switch`.
+- **보내는 주소**: 회사 Gmail 주소 그대로다. 2026-12-10 운영자 결정: 사람 답장과 AI 초안 답장은 회사 Gmail 에서 보내고, Gmail "다른 주소로 메일 보내기"(별칭)는 쓰지 않는다. 그래서 보내는 주소를 바꾸는 env 칸을 두지 않는다.
+
 ## 근거·검증
 
 - [Gmail 발송 문서](https://developers.google.com/workspace/gmail/api/guides/sending): MIME/base64url과 답장 스레드 헤더.
