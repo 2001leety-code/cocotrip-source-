@@ -3,8 +3,9 @@
  * Every language must say: the browser loads the map tiles directly from CARTO now and from OpenFreeMap once the maps
  * switch to the new background, what they receive (access IP, browser information, the map area; no name or contact
  * details), that OpenFreeMap requests may pass through Cloudflare (USA), the two article 6 rows, maps in the refusal
- * sentence, the upcoming-change notice and the article 12 history. A map tile host in src that the policy does not
- * name fails here first.
+ * sentence, the upcoming-change notice and the article 12 history. A map tile host in the site (src, public,
+ * index.html, vercel.json) that the policy does not name fails here first, and so does a referrer rule that would send
+ * them the page address.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -43,7 +44,7 @@ const LINES = {
     cloudflare: 'OpenFreeMapへのリクエストはCloudflare（米国）を経由することがあります',
     carto: "['CartoDB Inc. — CARTO（legal@carto.com）', '米国'",
     kept: 'CARTOがIPアドレスの末尾を削除したうえで30日間保管',
-    ofm: "['Hyperknot Software Kft. — OpenFreeMap（info@openfreemap.org）', 'サーバーの国の記載なし（会社はハンガリー）・リクエストがCloudflare, Inc.（米国）を経由することがあります'",
+    ofm: "['Hyperknot Software Kft. — OpenFreeMap（info@openfreemap.org）', 'サーバーの国の記載なし（会社はハンガリー）。リクエストがCloudflare, Inc.（米国）を経由することがあります'",
     refuse: 'ログイン・予約・決済・旅行プラン作成・地図の表示に欠かせないため',
     notice: 'OpenFreeMap（ハンガリーの会社。リクエストがCloudflare（米国）を経由することがあります）から読み込みます',
     history: '第5条と第6条に、地図の背景画像を送る事業者（CARTO、新しい背景はOpenFreeMap）',
@@ -62,8 +63,19 @@ const LINES = {
 };
 
 // Map tile and style hosts the screens may load from, and the company the policy names for each. Another map company
-// (MapTiler, Stadia, Mapbox, Esri, Thunderforest, OSM tiles) must be added to articles 5 and 6 first.
-const TILE_HOST = /https:\/\/([a-z0-9.-]*(?:cartocdn|openfreemap|maptiler|stadiamaps|mapbox|arcgisonline|thunderforest|tile\.openstreetmap)[a-z0-9.-]*)/g;
+// (MapTiler, Stadia, Mapbox, Esri, Thunderforest, OSM tiles) must be added to articles 5 and 6 first. Also catches
+// protocol-relative and Leaflet `{s}.` subdomain forms (`//{s}.tile.openstreetmap.org/...`).
+const TILE_HOST = /(?:https?:)?\/\/((?:\{[^}]*\}\.)?[a-z0-9.-]*(?:cartocdn|openfreemap|maptiler|stadiamaps|mapbox|arcgisonline|thunderforest|tile\.openstreetmap)[a-z0-9.-]*)/g;
+// Everything the browser gets from the site: code, map style JSON, static files, the page shell and response headers.
+const SITE = [
+  ...['src', 'public'].flatMap((dir) =>
+    (readdirSync(join(root, dir), { recursive: true }) as string[])
+      .filter((f) => /\.(ts|tsx|js|jsx|mjs|css|html|json)$/.test(f))
+      .map((f) => join(dir, f)),
+  ),
+  'index.html',
+  'vercel.json',
+].map((f) => readFileSync(join(root, f), 'utf-8'));
 const NAMED: Array<[RegExp, string]> = [
   [/(^|\.)cartocdn\.com$/, 'CARTO'],
   [/(^|\.)openfreemap\.(org|com)$/, 'OpenFreeMap'],
@@ -74,14 +86,19 @@ describe('privacy policy: map background companies', () => {
     for (const line of Object.values(t)) expect(count(line), line).toBe(1);
   });
 
-  it('every map tile host in src is a company the policy names', () => {
-    const files = (readdirSync(join(root, 'src'), { recursive: true }) as string[]).filter((f) => /\.(ts|tsx|js|jsx|css|html)$/.test(f));
-    const hosts = new Set(files.flatMap((f) => [...readFileSync(join(root, 'src', f), 'utf-8').matchAll(TILE_HOST)].map((m) => m[1])));
+  it('every map tile host in the site is a company the policy names', () => {
+    const hosts = new Set(SITE.flatMap((text) => [...text.matchAll(TILE_HOST)].map((m) => m[1])));
     expect(hosts).toContain('basemaps.cartocdn.com'); // src/lib/basemap.ts — the maps load CARTO today
     for (const host of hosts) {
       const named = NAMED.find(([re]) => re.test(host));
       expect(named, `${host}: name this map company in Privacy.tsx articles 5 and 6 first`).toBeDefined();
       expect(count(named![1])).toBeGreaterThanOrEqual(16);
     }
+  });
+
+  it('no referrer rule sends the page address to the map companies', () => {
+    // Articles 5 and 6 list what they receive: access IP, browser information, the map area — not the page address.
+    // With no site-wide rule the browser default (strict-origin-when-cross-origin) sends only the site address.
+    for (const text of SITE) expect(text).not.toMatch(/unsafe-url|no-referrer-when-downgrade/);
   });
 });
