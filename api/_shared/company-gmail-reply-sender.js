@@ -18,7 +18,7 @@ const unknown = () => ({ status: 'outcome_unknown' });
 const notAttempted = () => ({ status: 'failed_pre_send', preSendVerified: true });
 
 // One bare address only (no display name, list, spaces or line breaks). Gmail must already allow it under "Send mail as".
-const FROM_ADDRESS = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+const FROM_ADDRESS = /^[A-Za-z0-9!#$%&'*+/=?^_\x60{|}~.-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 
 /** Presence is not OAuth verification. No credential values leave this object. */
 export function readCompanyGmailReplyConfig(env = {}, inboxConfig = null) {
