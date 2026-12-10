@@ -36,6 +36,62 @@ function createTransporter() {
   });
 }
 
+// ── Resend (예약 안내 자동 메일, 2026-12-10 운영자 결정) ─────────────────
+// RESEND_API_KEY 가 있을 때만 Resend SMTP 로 보낸다. 키가 없으면 아래 Gmail 길이 지금과 같다.
+// 🔴 키는 처리방침 개정 시행일 0시(한국) 뒤에만, Vercel Production 에만 넣는다(docs/FEATURE-FLAGS-CHECKLIST.md).
+// 손님 답장은 Reply-To(회사 Gmail)로 간다. 금액·상태 코드는 이 길과 상관없다.
+const RESEND_FROM = 'CocoTripKR <booking@cocotripkr.com>';
+// 무료 하루 100통. 그날 96통부터는 보내기 전에 Gmail 로 돌린다(31일 × 96 = 2,976 < 월 3,000).
+// 카운터(email_send_counter)와 Resend 하루 한도는 둘 다 UTC 0시에 새로 센다.
+const RESEND_SAFE_DAILY = 96;
+// Resend 가 본문(DATA)을 받기 전에 끝난 실패 = 확실히 안 나감 → 그때만 Gmail 로 1번.
+// ECONNECTION·EMESSAGE·시간 초과는 본문 뒤일 수 있어 넘기지 않는다(손님이 두 통 받는 것을 막는다).
+const RESEND_NOT_SENT = new Set(['EAUTH', 'EENVELOPE', 'EDNS']);
+
+// 붙여 넣은 값 끝의 보이지 않는 줄바꿈·공백을 자른다(.claude/rules/env-safety.md). 안 자르면 매번 EAUTH → 조용히 Gmail.
+function resendKey() {
+  return String(process.env.RESEND_API_KEY || '').trim();
+}
+
+function pickResend(gmailOnly, todayCount) {
+  // GMAIL_USER 가 없으면 Reply-To 를 못 채운다 → Gmail 길(지금과 같은 env 오류).
+  return Boolean(resendKey()) && Boolean(process.env.GMAIL_USER)
+    && !gmailOnly && (Number(todayCount) || 0) < RESEND_SAFE_DAILY;
+}
+
+function createResendTransporter() {
+  return nodemailer.createTransport({
+    host: 'smtp.resend.com',
+    port: 465,
+    secure: true,
+    auth: { user: 'resend', pass: resendKey() },
+    // nodemailer 기본값(연결 2분·소켓 10분)은 booking-processor 의 60초보다 길다.
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 20000,
+  });
+}
+
+// 같은 메일을 Resend 로: 보내는 주소만 회사 도메인, 답장은 지금 From 과 같은 회사 Gmail 로.
+// (메시지 ID 도 From 도메인을 따라가서, 로그의 messageId 끝으로 어느 길인지 보인다.)
+function asResendMail(mail) {
+  return { ...mail, from: RESEND_FROM, replyTo: process.env.GMAIL_USER };
+}
+
+/** Resend 가 실패했을 때. 본문 전 실패만 Gmail 로 1번 보내고, 나머지는 그대로 던진다. */
+async function gmailAfterResendFailure(error, gmailMail) {
+  if (!RESEND_NOT_SENT.has(String((error && error.code) || '').toUpperCase())) throw error;
+  console.warn('[send-email] Resend 가 본문 전에 거절 → Gmail 로 1번:', error.code);
+  let gmail;
+  try {
+    gmail = createTransporter();
+  } catch (e) {
+    e.preSend = true; // Resend 도 Gmail 도 아무것도 보내지 않았다.
+    throw e;
+  }
+  return gmail.sendMail(gmailMail);
+}
+
 export function maskEmailForLog(value) {
   const email = String(value || '').trim().toLowerCase();
   const parts = email.split('@');
@@ -45,10 +101,11 @@ export function maskEmailForLog(value) {
 
 /**
  * 이메일 발송 (공통)
- * @param {object} mailOptions - { to, subject, html, text }
+ * @param {object} mailOptions - { to, subject, html, text, attachments?, gmailOnly? }
+ *   gmailOnly: true 면 RESEND_API_KEY 가 있어도 Gmail 로만 보낸다(이탈 메일, 2026-12-10 운영자).
  * @returns {object} Nodemailer 응답
  */
-export async function sendEmail({ to, subject, html, text, attachments = [] }) {
+export async function sendEmail({ to, subject, html, text, attachments = [], gmailOnly = false }) {
   // Preview opt-in suppression: return before the quota check, credentials, transporter, or SMTP.
   if (isPreviewSuppressed('email')) return emailSuppressedReceipt();
   // PR #447 (Audit Z-H8): pre-check daily Gmail quota. If we're past 96%
@@ -67,25 +124,25 @@ export async function sendEmail({ to, subject, html, text, attachments = [] }) {
     throw err;
   }
 
+  const viaResend = pickResend(gmailOnly, quotaCheck.count);
   let transporter;
   try {
-    transporter = createTransporter();
+    transporter = viaResend ? createResendTransporter() : createTransporter();
   } catch (e) {
     e.preSend = true;   // env 미설정 등 — 아직 아무것도 보내지 않았다.
     throw e;
   }
-  const from = `CocoTripKR <${process.env.GMAIL_USER}>`;
+  const mail = { from: `CocoTripKR <${process.env.GMAIL_USER}>`, to, subject, text, html, attachments };
 
   // ⚠️ 여기서부터는 실패해도 **보냈는지 알 수 없다**. SMTP 에는 멱등 키가 없어서
   //   서버가 이미 받았는지 확인할 방법이 없다 → 호출부는 함부로 재발송하면 안 된다.
-  const info = await transporter.sendMail({
-    from,
-    to,
-    subject,
-    text,
-    html,
-    attachments,
-  });
+  let info;
+  try {
+    info = await transporter.sendMail(viaResend ? asResendMail(mail) : mail);
+  } catch (e) {
+    if (!viaResend) throw e;
+    info = await gmailAfterResendFailure(e, mail);
+  }
 
   console.log('[send-email] 발송 성공:', info.messageId, '→', maskEmailForLog(to));
 

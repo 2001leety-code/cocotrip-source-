@@ -219,6 +219,8 @@ describe('preview-lead-recovery cron — 안전장치', () => {
     await handler({ method: 'GET', query: {} } as any, res1);
     expect(res1.body.sentCount).toBe(1);
     expect(sendEmailMock).toHaveBeenCalledTimes(1);
+    // 2026-12-10 운영자: 이탈 메일은 Resend 키가 있어도 회사 Gmail 로만.
+    expect(sendEmailMock.mock.calls[0][0]).toMatchObject({ gmailOnly: true });
 
     const res2 = mockRes();
     await handler({ method: 'GET', query: {} } as any, res2);
