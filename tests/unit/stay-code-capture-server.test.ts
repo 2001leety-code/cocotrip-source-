@@ -111,6 +111,22 @@ describe('capturePaypalOrder — stayCode (hotel referral code)', () => {
     expect(db.rows.get(BOOKING)).toMatchObject({ stayCode: 'gh-test-01' });
   });
 
+  it('a proven full request that takes over a record that never reached PayPal (captureState none) uses ITS code — r21 design, not the saved one', async () => {
+    // r21: before any PayPal POST nothing was charged, so the takeover is a new attempt and its intent replaces the record whole.
+    //   The frozen-code rule above is for replays after a POST. A takeover without a code would drop it; payment is never blocked.
+    db.rows.set(LOCK, {
+      status: 'pending', flow: 'single', environment: 'live', requestKey: `${ORDER}-cap`,
+      intent: { version: 1, body: { ...baseBody, stayCode: 'gh-test-01' }, uid: null },
+      captureState: 'none', claimToken: 'dead-worker', claimUntil: 0, stages: {}, createdAtMs: Date.now() - 300_000,
+    });
+    provider.push({ method: 'GET', reply: { status: 200, body: { id: ORDER, status: 'APPROVED' } } }, { method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    const out = await call({ ...baseBody, stayCode: 'other-hotel' });
+    expect(out.status).toBe(200);
+    expect(provider.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+    expect(db.rows.get(BOOKING)).toMatchObject({ stayCode: 'other-hotel' });
+    expect(db.rows.get(LOCK)).toMatchObject({ intent: { body: { stayCode: 'other-hotel' } } });
+  });
+
   it('a same-order reconcile (reload: only {orderID, reconcile}) keeps the frozen code', async () => {
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
     db.failNext('bookings/'); db.failNext('bookings/'); db.failNext('bookings/');
