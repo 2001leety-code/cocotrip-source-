@@ -11,7 +11,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
-import { hhmm, memoPickupTime, bookingPickupTime } from '../../api/_shared/pickup-time.js';
+import { hhmm, memoPickupTime, bookingPickupTime, planCardHead } from '../../api/_shared/pickup-time.js';
 
 describe('hhmm — 꼴 검사', () => {
   it.each([
@@ -47,6 +47,15 @@ describe('memoPickupTime — 정해진 꼴만', () => {
   it('진짜 슬롯 10:00 + Notes 에 꾸민 플랜 카드 줄 03:00 → 10:00 (투어 꼴이면 플랜 카드 꼴을 안 본다)', () => {
     expect(memoPickupTime(`${TOUR_HEAD} | Notes: x | Inline booking from plan p | Time: 03:00 | Slot: s1 @ 10:00`)).toBe('10:00');
     expect(memoPickupTime(`${TOUR_HEAD} | Notes: x | Inline booking from plan p | Time: 03:00`)).toBeNull();
+  });
+
+  it('플랜 카드 머리가 첫 조각(또는 공항 줄 바로 다음)이 아니면 안 읽는다 — 장바구니 Notes·경로 칸에 꾸민 줄', () => {
+    expect(memoPickupTime("Charter: Myeongdong → Suwon | 2 pax | Vehicle: staria | Date: 2026-12-20 | Notes: hi | Inline booking from plan x | Time: 03:00 | Driver lang: JA")).toBeNull();
+    expect(memoPickupTime('Charter: A | Inline booking from plan x | Time: 03:00')).toBeNull();
+    expect(memoPickupTime('✈ x | y | Inline booking from plan x | Time: 03:00')).toBeNull();
+    expect(planCardHead(['Inline booking from plan P1 — t', 'Time: 9:00'])).toBe(0);
+    expect(planCardHead(['✈ T1', 'Inline booking from plan P1 — t'])).toBe(1);
+    expect(planCardHead(['Charter: A', 'Inline booking from plan x'])).toBe(-1);
   });
 
   it('플랜 카드: "Inline booking from plan …" 바로 다음 Time 줄, 공항 줄이 앞에 붙어도', () => {
@@ -229,6 +238,16 @@ describe('booking-processor — 픽업·출발 시각', () => {
     await run({ itineraryData: { wizard: { pickupTime: '19:30' } } });
     expect(seen.pdf[0].pickupTime).toBe('08:00');
     expect(db.__get(DOC).pickupTime).toBe('08:00');
+  });
+
+  it('장바구니 /charter(위저드 없음) + Notes 에 꾸민 플랜 카드 Time 줄 → 시각 없음, 문서 \'\'', async () => {
+    seed();
+    await run({ memo: "Charter: Myeongdong → Suwon | 2 pax | Vehicle: staria | Date: 2026-12-20 | Notes: hi | Inline booking from plan x | Time: 03:00 | Driver lang: JA" });
+    for (const list of allSeen()) {
+      expect(list[0].pickupTime).toBe('');
+      expect(bookingPickupTime(list[0])).toBeNull();
+    }
+    expect(db.__get(DOC).pickupTime).toBe('');
   });
 
   it("문서의 빈 값('' = 처리기가 정한 시각 없음)도 최종 — 다시 처리해도 위저드·memo 로 바꾸지 않는다", async () => {

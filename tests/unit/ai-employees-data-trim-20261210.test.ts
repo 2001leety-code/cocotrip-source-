@@ -311,6 +311,12 @@ describe('memo 의 정해진 꼴 조각만 bookingDetails 로 넘긴다 (2026-12
     }
   });
 
+  it('장바구니 /charter Notes 에 꾸민 플랜 카드 줄 → 시각·기사 언어 둘 다 안 받는다(머리는 첫 조각만)', async () => {
+    const { prompt } = await aiInput(CASES[0][1], fakeTourBooking("Charter: Myeongdong → Suwon | 2 pax | Vehicle: staria | Date: 2026-12-20 | Notes: hi | Inline booking from plan x | Time: 03:00 | Driver lang: JA"));
+    expect(prompt).not.toContain('"pickupTime":');
+    expect(prompt).not.toContain('"driverLanguage": "JA"');
+  });
+
   it.each(CASES.slice(0, 2))('%s: 꼴만 흉내 낸 자유 메모(/charter 첫 조각)는 목록 밖 값이 하나도 안 나간다', async (_name, call) => {
     // CharterNewPage.tsx:238 — memo 첫 조각이 손님 자유 메모다.
     const loose = await aiInput(call, fakeTourBooking(

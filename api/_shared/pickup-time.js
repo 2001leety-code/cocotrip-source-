@@ -18,10 +18,22 @@ export function hhmm(s) {
  * memo 의 정해진 꼴 두 개에서만 시각을 꺼낸다(손님 글 칸은 꼴이 달라 지나가지 못한다).
  *  - 투어 예약창(TourBookingDialog): 맨 앞 'Tour: …' · '<n> pax' · '<XX> driver' 이고,
  *    슬롯 줄은 늘 맨 끝 조각 'Slot: <id> @ H:MM …' (손님 메모가 앞에 있어 맨 끝만 본다).
- *  - 플랜 카드(InlineBookingCard): 'Inline booking from plan …' 바로 다음 'Time: H:MM'
- *    (처리기가 앞에 '✈ …' 공항 줄을 붙일 수 있어 위치로 찾는다).
+ *  - 플랜 카드(InlineBookingCard): 첫 조각 'Inline booking from plan …' 바로 다음 'Time: H:MM'
+ *    (머리 찾기 = planCardHead — 장바구니 Notes·경로 칸처럼 손님 글 속에 꾸민 머리는 안 읽는다).
  * 슬롯 없는 투어는 시각이 없다(TourBookingDialog 의 pickupTime="09:00" 은 마감 검사용 고정값이라 안 쓴다).
  */
+/**
+ * 플랜 카드 머리 조각의 자리. 진짜 플랜 카드 memo 는 머리가 늘 첫 조각이다(InlineBookingCard).
+ * 처리기가 앞에 붙이는 공항 줄('✈ …') 바로 다음 둘째 조각까지만 인정, 그 밖은 -1.
+ * 장바구니 /charter memo('Charter: … | Notes: <손님 글>')에 꾸민 머리를 막는다(2026-12-11 검토 꼭 3).
+ */
+export function planCardHead(parts) {
+  const isHead = (p) => typeof p === 'string' && p.startsWith('Inline booking from plan ');
+  if (isHead(parts[0])) return 0;
+  if (typeof parts[0] === 'string' && parts[0].startsWith('✈ ') && isHead(parts[1])) return 1;
+  return -1;
+}
+
 export function memoPickupTime(memo) {
   if (typeof memo !== 'string' || !memo) return null;
   const parts = memo.split(' | ');
@@ -29,7 +41,7 @@ export function memoPickupTime(memo) {
     const slot = /^Slot: \S+ @ (\d{1,2}:\d{2})(?=\s|$)/.exec(parts[parts.length - 1]);
     return slot ? hhmm(slot[1]) : null;
   }
-  const head = parts.findIndex((p) => p.startsWith('Inline booking from plan '));
+  const head = planCardHead(parts);
   if (head < 0) return null;
   const time = /^Time: (\d{1,2}:\d{2})$/.exec(parts[head + 1] || '');
   return time ? hhmm(time[1]) : null;

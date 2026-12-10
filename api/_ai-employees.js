@@ -14,7 +14,7 @@
 
 import { createLlmModel } from './_shared/llm/index.js';
 import { loadPricingSpec } from './_shared/pricing.js';
-import { bookingPickupTime } from './_shared/pickup-time.js';
+import { bookingPickupTime, planCardHead } from './_shared/pickup-time.js';
 
 // ── 공통 사업 정보 컨텍스트 ─────────────────────────────────────────────
 const BUSINESS_CONTEXT = `
@@ -164,8 +164,9 @@ function memoDetailsForAi(memo) {
     return out;
   }
   // 플랜 상세 결제 카드(InlineBookingCard): 'Inline booking from plan … | Time: HH:MM | … | Driver lang: XX'
-  // (투어 꼴이면 위에서 끝난다 — 손님 Notes 에 꾸민 플랜 카드 줄이 투어 예약 값을 덮지 못하게)
-  const head = parts.findIndex((p) => p.startsWith('Inline booking from plan '));
+  // (투어 꼴이면 위에서 끝난다 — 손님 Notes 에 꾸민 플랜 카드 줄이 투어 예약 값을 덮지 못하게.
+  //  머리는 첫 조각일 때만 — 장바구니 /charter Notes 에 꾸민 머리도 막는다, planCardHead)
+  const head = planCardHead(parts);
   if (head >= 0) {
     const lang = parts.slice(head).map((p) => /^Driver lang: (EN|JA|ZH|KO)$/.exec(p)).find(Boolean);
     if (lang) out.driverLanguage = lang[1];
