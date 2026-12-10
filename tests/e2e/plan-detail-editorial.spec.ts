@@ -201,7 +201,7 @@ for (const viewport of VIEWPORTS) {
           expect(routeControlHeights.length).toBeGreaterThan(0);
           expect(routeControlHeights.every((height) => height >= 44)).toBe(true);
 
-          const firstStop = page.getByRole('button', { name: new RegExp(copy[language].stop) }).first();
+          const firstStop = page.getByRole('button', { name: new RegExp(copy[language].stop) }).and(page.locator('[aria-expanded]')).first();
           await expect(firstStop).toBeVisible();
           await firstStop.click();
           await expect(firstStop).toHaveAttribute('aria-expanded', 'true');
@@ -247,7 +247,7 @@ for (const viewport of VIEWPORTS) {
             if (viewport.width < 640) {
               const mobileControls = page.getByTestId('plan-stop-mobile-edit-controls').first();
               const userAdded = page.getByTestId('plan-stop-user-added').first();
-              const ownerFirstStop = page.getByRole('button', { name: new RegExp(copy[language].stop) }).first();
+              const ownerFirstStop = page.getByRole('button', { name: new RegExp(copy[language].stop) }).and(page.locator('[aria-expanded]')).first();
               await expect(mobileControls).toBeVisible();
               await expect(userAdded).toBeVisible();
               const controlsBox = await mobileControls.boundingBox();

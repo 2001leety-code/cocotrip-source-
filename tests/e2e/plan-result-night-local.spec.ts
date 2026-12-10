@@ -238,7 +238,7 @@ for (const { viewport, lang } of CASES) {
       // Two-day fixture renders one route map per day; the Day 1 map comes first.
       await expect(page.getByTestId('day-route-map')).toHaveCount(2);
       await expect(page.getByTestId('day-route-map').first()).toBeVisible();
-      const firstStop = page.getByRole('button', { name: new RegExp(copy[lang].stop) }).first();
+      const firstStop = page.getByRole('button', { name: new RegExp(copy[lang].stop) }).and(page.locator('[aria-expanded]')).first();
       await expect(firstStop).toBeVisible();
       const timeWidth = await firstStop.locator('.plan-night-stop-time').evaluate((el) => el.getBoundingClientRect().width);
       expect(Math.round(timeWidth)).toBeGreaterThanOrEqual(56);
