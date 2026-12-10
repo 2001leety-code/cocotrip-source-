@@ -1,5 +1,5 @@
 /**
- * WhatsApp support inbox lines in the privacy policy (2026-12-16 revision, written 2026-12-08 before the bot is turned on).
+ * WhatsApp support inbox lines in the privacy policy (2026-12-17 revision, written 2026-12-08 before the bot is turned on).
  * Every language must say: 24 hours after the start message (operator decision 2026-12-08), messages and replies kept
  * 30 days after the chat is closed, unsent drafts 7 days, WhatsApp LLC (Meta, USA) as the overseas recipient, and AI
  * used only to draft replies. The numbers are tied to the code they describe so a change there fails here first.
