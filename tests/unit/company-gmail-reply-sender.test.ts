@@ -71,5 +71,39 @@ describe('company Gmail reply sender', () => {
     expect(decodeBase64Part(raw, 'text/plain; charset=utf-8')).toBe('안녕하세요. 해운대 여행 안내를 보내드립니다.');
     expect(decodeBase64Subject(raw)).toBe('부산 여행 문의 — 예약 확인');
   });
+  // 2026-12-10: COMPANY_GMAIL_REPLY_FROM = the From header only. Account checks stay on the company Gmail account.
+  it('empty COMPANY_GMAIL_REPLY_FROM keeps the company Gmail address as From (same bytes as before)', async () => {
+    for (const input of [env, { ...env, COMPANY_GMAIL_REPLY_FROM: '' }, { ...env, COMPANY_GMAIL_REPLY_FROM: '   ' }]) {
+      const config = readCompanyGmailReplyConfig(input, inbox);
+      expect(config).toMatchObject({ from: 'cocotripkr@gmail.com', dispatchEnabled: true, reason: null });
+    }
+    const before = await buildCompanyGmailReplyRaw({ envelope, text: 'Body text', attemptId, nowMs: NOW });
+    const after = await buildCompanyGmailReplyRaw({ envelope, text: 'Body text', attemptId, nowMs: NOW, from: readCompanyGmailReplyConfig({ ...env, COMPANY_GMAIL_REPLY_FROM: '' }, inbox).from });
+    expect(after).toBe(before);
+  });
+  it('a valid COMPANY_GMAIL_REPLY_FROM changes only the From header; the profile check stays on the company account', async () => {
+    const fetchImpl = baseFetch();
+    const result = await createCompanyGmailSender({ env: { ...env, COMPANY_GMAIL_REPLY_FROM: 'hello@cocotripkr.com' }, fetchImpl, now: () => NOW })({ envelope, text: 'Thanks', attemptId, authorizationExpiresAtMs: NOW + 300_000, signal: new AbortController().signal });
+    expect(result.status).toBe('provider_accepted');
+    const sendCall = fetchImpl.mock.calls.find(call => String(call[0]).endsWith('/messages/send')) as unknown as [string, { body: string }];
+    const decoded = Buffer.from(JSON.parse(sendCall[1].body).raw, 'base64url').toString('utf8');
+    expect(decoded).toMatch(/^From: hello@cocotripkr\.com\r$/m);
+    expect(decoded).not.toContain('cocotripkr@gmail.com');
+    expect(fetchImpl.mock.calls.map(call => call[0])).toContain('https://gmail.googleapis.com/gmail/v1/users/me/profile?fields=emailAddress');
+  });
+  it.each([
+    ['two addresses', 'a@cocotripkr.com, b@cocotripkr.com'],
+    ['line break', 'a@cocotripkr.com\r\nBcc: c@example.invalid'],
+    ['display name', 'CocoTrip <a@cocotripkr.com>'],
+    ['no domain dot', 'a@localhost'],
+    ['double dot', 'a..b@cocotripkr.com'],
+  ])('blocks sending with REPLY_FROM_INVALID for %s (no request at all)', async (_label, from) => {
+    const config = readCompanyGmailReplyConfig({ ...env, COMPANY_GMAIL_REPLY_FROM: from }, inbox);
+    expect(config).toMatchObject({ replyEnabled: true, dispatchEnabled: false, reason: 'REPLY_FROM_INVALID', from: '' });
+    const fetchImpl = baseFetch();
+    const result = await createCompanyGmailSender({ env: { ...env, COMPANY_GMAIL_REPLY_FROM: from }, fetchImpl, now: () => NOW })({ envelope, text: 'Thanks', attemptId, authorizationExpiresAtMs: NOW + 300_000, signal: new AbortController().signal });
+    expect(result.status).toBe('failed_pre_send');
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
   it('does not send without an AbortSignal', async () => { const fetchImpl = baseFetch(); const result = await createCompanyGmailSender({ env, fetchImpl, now: () => NOW })({ envelope, text: 'Thanks', attemptId, authorizationExpiresAtMs: NOW + 300_000 }); expect(result.status).toBe('failed_pre_send'); expect(fetchImpl).not.toHaveBeenCalled(); });
 });

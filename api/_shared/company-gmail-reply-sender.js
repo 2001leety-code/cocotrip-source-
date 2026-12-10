@@ -17,6 +17,9 @@ const plain = input => Boolean(input && typeof input === 'object' && !Array.isAr
 const unknown = () => ({ status: 'outcome_unknown' });
 const notAttempted = () => ({ status: 'failed_pre_send', preSendVerified: true });
 
+// One bare address only (no display name, list, spaces or line breaks). Gmail must already allow it under "Send mail as".
+const FROM_ADDRESS = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+
 /** Presence is not OAuth verification. No credential values leave this object. */
 export function readCompanyGmailReplyConfig(env = {}, inboxConfig = null) {
   const enabled = env.VERCEL_ENV === 'production' && value(env, 'ENABLED') === 'true';
@@ -26,11 +29,15 @@ export function readCompanyGmailReplyConfig(env = {}, inboxConfig = null) {
   const missing = ['CLIENT_ID', 'CLIENT_SECRET', 'REFRESH_TOKEN'].filter(name => !value(env, name))
     .map(name => PREFIX + name);
   const requestedSend = value(env, 'SEND_ENABLED') === 'true';
-  const dispatchEnabled = replyEnabled && requestedSend && missing.length === 0;
+  // COMPANY_GMAIL_REPLY_FROM (optional): only the From header. The Gmail account checks stay COMPANY_GMAIL_ACCOUNT.
+  const rawFrom = typeof env[`${PREFIX}FROM`] === 'string' ? env[`${PREFIX}FROM`] : '';
+  const from = rawFrom.trim() ? rawFrom.trim() : COMPANY_GMAIL_ACCOUNT;
+  const fromValid = from.length <= 254 && FROM_ADDRESS.test(from) && !/[.]{2}|^[.]|[.]@/.test(from);
+  const dispatchEnabled = replyEnabled && requestedSend && fromValid && missing.length === 0;
   const reason = !enabled ? 'REPLY_DISABLED' : !accountValid ? 'COMPANY_ACCOUNT_REQUIRED'
     : !inboxReady ? 'INBOX_CONNECTION_REQUIRED' : !requestedSend ? 'DISPATCH_DISABLED'
-      : missing.length ? 'SENDER_CONFIGURATION_REQUIRED' : null;
-  return { enabled, replyEnabled, dispatchEnabled, accountId: COMPANY_GMAIL_ACCOUNT, reason, missing };
+      : !fromValid ? 'REPLY_FROM_INVALID' : missing.length ? 'SENDER_CONFIGURATION_REQUIRED' : null;
+  return { enabled, replyEnabled, dispatchEnabled, accountId: COMPANY_GMAIL_ACCOUNT, from: fromValid ? from : '', reason, missing };
 }
 
 /** Called only for the fixed Gmail send endpoint; acceptance is NOT recipient delivery. */
@@ -52,14 +59,14 @@ function eligible(envelope, text, attemptId, nowMs) {
   return check.code === 'HUMAN_APPROVAL_REQUIRED';
 }
 
-export async function buildCompanyGmailReplyRaw({ envelope, text, attemptId, nowMs }) {
-  if (!eligible(envelope, text, attemptId, nowMs)) throw new Error('REPLY_CONTENT_INVALID');
+export async function buildCompanyGmailReplyRaw({ envelope, text, attemptId, nowMs, from = COMPANY_GMAIL_ACCOUNT }) {
+  if (!eligible(envelope, text, attemptId, nowMs) || typeof from !== 'string' || !FROM_ADDRESS.test(from)) throw new Error('REPLY_CONTENT_INVALID');
   const email = envelope.policy.email;
   const references = [...email.references];
   if (references[references.length - 1] !== email.rfcMessageId) references.push(email.rfcMessageId);
   // No HTML, attachment, file path, URL loader, arbitrary From/To or CC/BCC from the browser.
   const message = new MailComposer({
-    from: COMPANY_GMAIL_ACCOUNT, to: envelope.recipient, subject: email.subject, text,
+    from, to: envelope.recipient, subject: email.subject, text,
     inReplyTo: email.rfcMessageId, references, date: new Date(nowMs),
     messageId: `<cocotrip-${attemptId}@cocotripkr.com>`,
     disableFileAccess: true, disableUrlAccess: true, newline: 'windows',
@@ -104,7 +111,7 @@ export function createCompanyGmailSender({ env = process.env, fetchImpl = global
       if (!config.dispatchEnabled || !signal || signal.aborted || typeof fetchImpl !== 'function'
         || !Number.isSafeInteger(authorizationExpiresAtMs) || authorizationExpiresAtMs <= startedAtMs
         || authorizationExpiresAtMs > startedAtMs + 300_000 || !eligible(envelope, text, attemptId, startedAtMs)) return notAttempted();
-      const raw = await buildCompanyGmailReplyRaw({ envelope, text, attemptId, nowMs: startedAtMs });
+      const raw = await buildCompanyGmailReplyRaw({ envelope, text, attemptId, nowMs: startedAtMs, from: config.from });
       const request = (url, options) => fetchImpl(url, { ...options, signal, redirect: 'error',
         cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
       const tokenResponse = await request(TOKEN_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
