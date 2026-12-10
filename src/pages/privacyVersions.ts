@@ -5,19 +5,22 @@
  *    goes live, set it to the production release date + 7 days (operator decision 2026-11-20). Until that
  *    day the page shows an upcoming-change notice; every older version in PREVIOUS_VERSIONS stays readable on the page.
  *    Next change: freeze the current Privacy.tsx CONTENT into its own file (like privacy20261130.ts) and put it first below,
- *    and write the date that is in PRIVACY_EFFECTIVE_DATE now ('2026-12-16') as the old first entry's nextEffective.
+ *    and write the date that is in PRIVACY_EFFECTIVE_DATE now ('2026-12-17') as the old first entry's nextEffective.
  *    2026-12-04: the 30-day admin delete copy row joined the pending revision, so the date moved 2026-12-10 → 2026-12-14
  *    (that row's release date + 7 days or later; release must be on or before 2026-12-07 in Korea, else move it again).
  *    The 11/30 version simply applies four days longer.
  *    2026-12-07: the inquiry/email sorting and reply-drafting AI wording (articles 5, 6, 12) joined the same pending revision.
  *    2026-12-08: the WhatsApp support inbox wording (articles 1, 3, 5, 6, 12) joined the same pending revision, so the date
  *    moved 2026-12-14 → 2026-12-16 (release assumed 2026-12-09 in Korea + 7 days). The 11/30 version applies two days longer.
- *    🔴 If the release day is not 2026-12-09, change only the line below to that day + 7 days.
+ *    2026-12-10: the map background wording (CARTO now, OpenFreeMap for the new background; articles 5, 6 and 12) joined the
+ *    same pending revision (operator 2026-12-10 "지금 넣기", knowing the WhatsApp support start moves with it), so the date
+ *    moved 2026-12-16 → 2026-12-17 (release 2026-12-10 in Korea + 7 days). The 11/30 version applies one day longer.
+ *    🔴 If the release day is not 2026-12-10, change only the line below to that day + 7 days.
  *    The date above is a placeholder until release: set it to the release day in Korea + 7 days on the day it goes live.
  */
 import { PRIVACY_20261130 } from './privacy20261130';
 
-export const PRIVACY_EFFECTIVE_DATE = '2026-12-16';
+export const PRIVACY_EFFECTIVE_DATE = '2026-12-17';
 
 const LOCALES = { en: 'en-US', ko: 'ko-KR', ja: 'ja-JP', zh: 'zh-CN' } as const;
 export type PolicyLang = keyof typeof LOCALES;

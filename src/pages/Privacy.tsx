@@ -80,7 +80,7 @@ const DATE: Record<PolicyLang, string> = {
 //    제6조 시기·방법, 제7조 구글 지갑 줄, 제6조 거부 안내가 틀려지므로 처리방침부터 고친다.
 // 🔴 운영에 설정이 없어 꺼져 있다(2026-11-20, 설정 이름만 확인): 알림을 디스코드로도 보내는 길(api/_shared/notify.js, DISCORD_WEBHOOK_URL).
 //    켜기 전에 제5·6조에 4개 언어로 먼저 넣는다.
-// 🔴 WhatsApp 상담 받은편지함(api/whatsapp-inbox-webhook.js) = 제1·3·5·6·12조에 4개 언어로 넣었다(2026-12-08, 2026-12-16 판).
+// 🔴 WhatsApp 상담 받은편지함(api/whatsapp-inbox-webhook.js) = 제1·3·5·6·12조에 4개 언어로 넣었다(2026-12-08, 2026-12-17 판).
 //    사실의 근거(코드): 시작·끝 낱말 = whatsapp-support-sessions.js supportCommand(정확히 'COCOTRIP SUPPORT START' /
 //    'COCOTRIP SUPPORT STOP' 또는 'STOP'), 시작 글 자체·같은 초의 글은 저장 안 함. 글이 아닌 메시지 = whatsapp-inbox.js 가
 //    kind 만 남기고 text '' (파일·사진 설명·위치는 저장 안 함). 상담 글·보낸 답장 = external-inbox-retention.js
@@ -96,10 +96,18 @@ const DATE: Record<PolicyLang, string> = {
 //    문의 분석·답장 초안 = 문의 글 전체 · 메일 분류·메일 답장 초안 = 보낸 사람(이름·이메일 주소)·제목·내용 앞부분 ·
 //    CS 초안 = 고객 이름(없으면 이메일)·문의 내용·메모 · 여러 언어 틀 = 문의 원문. 자동 발송 길은 없다(답장은 사람이 단추로 보냄).
 //    Brain 이 보내는 칸이 바뀌면 이 줄부터 고친다. 시행일은 "올리는 날(한국 날짜) + 7일"로 올리는 날에 다시 맞춘다.
+// 🔴 지도 바탕 그림(지도 조각) = 제5조 길찾기·지도 줄, 제6조 표 두 줄, 제6조 거부 안내, 제12조에 4개 언어로 넣었다
+//    (운영자 2026-12-10 "지금 넣기", 2026-12-17 판). 사실의 근거: 지금 = src/lib/basemap.ts 의 CARTO(basemaps.cartocdn.com) 래스터 조각,
+//    그 조각을 쓰는 지도 = DayRouteMap(여행 일정)·CourseMiniMap(플래너, TourStopMap 투어가 다시 씀)·MoodShareRouteMap(공유 경로).
+//    CARTO 지도 약관(2026-09-29 판) 1.p·10.b·10.f = 요청 정보(IP·referer·브라우저·API 키·시각)를 '회사' 대신 처리하는 처리자,
+//    IP 끝자리를 지운 기록을 30일 동안 미국에 보관. 새 바탕 그림 = OpenFreeMap(이용 약관 2026-11-24 판: 운영 회사 헝가리,
+//    Cloudflare 를 거칠 수 있음, 서버 나라·보관 기간은 밝히지 않음). 새 지도 코드는 이 판의 시행일 뒤에 켠다(다른 세션).
+//    referer 는 브라우저 기본값(strict-origin-when-cross-origin)이라 사이트 주소만 가고 보고 있는 화면 주소는 안 간다 —
+//    사이트 전체 Referrer-Policy 를 바꾸거나 지도 업체를 바꾸거나 더하면 이 줄들부터 고친다(tests/unit/privacy-map-tiles.test.ts).
 const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; articles: PolicyArticle[] }> = {
   en: {
     pageTitle: 'Privacy Policy',
-    changeSummary: "Article 3: trip preparation details in bookings of paid AI itineraries are kept for 180 days after payment (if the booking records a trip date, until that or 1 month after the trip ends, whichever is later). Recovery copies of AI itineraries deleted by the 'Company' are kept for 30 days after deletion. Article 4: daily database backups for failure recovery are kept for 7 days. Files you uploaded remain restorable for 7 days after they are deleted. Articles 5 and 6: AI (Claude first, Gemini when Claude is unavailable) is also used to sort inquiries and emails and to draft replies; the sender's name and email address and the content of the inquiry or email are passed to it. Articles 1, 3, 5 and 6: If you agree on the WhatsApp support page and send the start message, the messages you send in the next 24 hours are kept until 30 days after the support chat is closed. These messages pass through WhatsApp (a Meta company, USA) servers, AI may be used to draft replies, and replies are sent only after the operator has checked them.",
+    changeSummary: "Article 3: trip preparation details in bookings of paid AI itineraries are kept for 180 days after payment (if the booking records a trip date, until that or 1 month after the trip ends, whichever is later). Recovery copies of AI itineraries deleted by the 'Company' are kept for 30 days after deletion. Article 4: daily database backups for failure recovery are kept for 7 days. Files you uploaded remain restorable for 7 days after they are deleted. Articles 5 and 6: AI (Claude first, Gemini when Claude is unavailable) is also used to sort inquiries and emails and to draft replies; the sender's name and email address and the content of the inquiry or email are passed to it. Articles 1, 3, 5 and 6: If you agree on the WhatsApp support page and send the start message, the messages you send in the next 24 hours are kept until 30 days after the support chat is closed. These messages pass through WhatsApp (a Meta company, USA) servers, AI may be used to draft replies, and replies are sent only after the operator has checked them. Articles 5 and 6: The background images (map tiles) of the maps on tour, itinerary, trip planner and shared route pages are loaded by your browser from CARTO (USA), and from OpenFreeMap (a company in Hungary; its requests may pass through Cloudflare, USA) once these maps switch to their new background. They receive your access IP, browser information and the map area you are viewing, but not your name or contact details.",
     articles: [
       {
         title: 'Article 1 (Collected Personal Information)',
@@ -191,7 +199,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'WhatsApp LLC (a Meta company): Receiving WhatsApp support messages and sending replies (WhatsApp Business Platform)',
           'PostHog Inc.: Visit analytics (with consent)',
         ],
-        footer: 'Route search and maps: Naver Cloud, TMAP and ODsay receive only the addresses and coordinates needed to find routes, not names or contact details. Naver maps are loaded by your browser directly from Naver, so Naver then receives your access IP, browser information and the address of the page you are viewing. Google Wallet: when you press the Google Wallet button in the booking confirmation email, your browser sends the pass details to Google. Google also uses them for its own services, so this is not entrustment; see Articles 6 and 7.',
+        footer: 'Route search and maps: Naver Cloud, TMAP and ODsay receive only the addresses and coordinates needed to find routes, not names or contact details. Naver maps are loaded by your browser directly from Naver, so Naver then receives your access IP, browser information and the address of the page you are viewing. The background images (map tiles) of the maps on tour, itinerary, trip planner and shared route pages are loaded by your browser directly from CARTO, and from OpenFreeMap once these maps switch to their new background. CARTO or OpenFreeMap then receives your access IP, browser information and the map area you are viewing, but not your name or contact details. OpenFreeMap requests may pass through Cloudflare (USA). These companies are listed in Article 6. Google Wallet: when you press the Google Wallet button in the booking confirmation email, your browser sends the pass details to Google. Google also uses them for its own services, so this is not entrustment; see Articles 6 and 7.',
       },
       {
         title: 'Article 6 (Overseas Transfer of Personal Information)',
@@ -210,10 +218,12 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['Telegram Messenger Inc. (EU representative EDPO request form: edpo.com/telegram-gdpr-data-request)', 'Not stated in its privacy policy', 'Sent over the network when a notification or chat message is sent', 'Name, email address, phone number, WhatsApp ID, booking number and details (product, date, number of travelers, vehicle), pickup and drop-off places, flight number, terminal and number of bags, notes and requests, payment amount, coupon and PayPal transaction ID, quote inquiries (original and translation), website chat conversations, partner portal bookings (booker email address, date and route), title and author email address of community posts held for review', "Sending booking, dispatch, payment, inquiry and community post review notifications to the 'Company' operator, relaying website chat consultations, and sending dispatch requests to rental car companies and drivers", 'The periods in Article 3'],
             ['WhatsApp LLC (a Meta company) (privacy contact: whatsapp.com/legal/privacy-policy)', 'USA', "Sent over the network through WhatsApp (Meta) servers when you send a WhatsApp support message and when the 'Company' sends a reply", 'WhatsApp phone number, support messages and replies, time sent', 'Receiving WhatsApp support messages and sending replies (WhatsApp Business Platform)', "After processing, as set in the recipient's own policy"],
             ['PostHog Inc. (privacy@posthog.com)', 'USA', 'Sent over the network when you visit, after you consent in the cookie notice', 'Pages visited, device and browser information, cookie ID, access IP information', 'Visit analytics', "As set in the recipient's own policy"],
+            ['CartoDB Inc. — CARTO (legal@carto.com)', 'USA', "Sent from your browser over the network when a map on a tour, itinerary, trip planner or shared route page is shown (the 'Company' servers do not send it)", 'Access IP address, browser information, the map area you are viewing', 'Showing the map background images (map tiles)', 'CARTO removes the last part of the IP address before storing these records and keeps them for 30 days'],
+            ['Hyperknot Software Kft. — OpenFreeMap (info@openfreemap.org)', 'Server country not stated (the company is in Hungary); requests may pass through Cloudflare, Inc. (USA)', "Sent from your browser over the network when the same maps are shown, once they switch to OpenFreeMap (the 'Company' servers do not send it)", 'Access IP address, browser information, the map area you are viewing', 'Showing the new map background images (map tiles) of the same maps', 'As set by the recipient (its terms of service state no period)'],
           ],
         },
         contacts: [
-          { label: 'How to refuse and its effect', value: "You can refuse the overseas transfer by emailing the Protection Officer in Article 11. However, the companies above are essential for sign-in, booking, payment and itinerary planning, so if you refuse, you cannot use those services. Google Wallet data is not transferred unless you press the button in the email, and not pressing it does not limit your use of the service. WhatsApp support data is not transferred unless you message us on WhatsApp. A message sent without the start message still passes through WhatsApp (Meta) servers and reaches the 'Company' server, but it is not stored. You can also contact us by email.You can refuse visit analytics (Google Analytics, PostHog) at any time in 'Cookie & analytics settings', and refusing does not limit your use of the service." },
+          { label: 'How to refuse and its effect', value: "You can refuse the overseas transfer by emailing the Protection Officer in Article 11. However, the companies above are essential for sign-in, booking, payment, itinerary planning and showing maps, so if you refuse, you cannot use those services. Google Wallet data is not transferred unless you press the button in the email, and not pressing it does not limit your use of the service. WhatsApp support data is not transferred unless you message us on WhatsApp. A message sent without the start message still passes through WhatsApp (Meta) servers and reaches the 'Company' server, but it is not stored. You can also contact us by email.You can refuse visit analytics (Google Analytics, PostHog) at any time in 'Cookie & analytics settings', and refusing does not limit your use of the service." },
         ],
         footer: "Messengers: The 'Company' contacts you through the messenger you choose. Your conversations stay on that messenger company's servers, and that company's privacy policy applies.",
         footerList: [
@@ -293,7 +303,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: 'Article 12 (Changes to This Privacy Policy)',
         body: `This Privacy Policy applies from ${DATE.en}. If it changes, the change will be announced on this page from 7 days before it takes effect, and the previous version will remain available on this page.`,
         list: [
-          `${DATE.en}: Article 3 — added the retention periods for trip preparation details in bookings of paid AI itineraries and for recovery copies of AI itineraries deleted by the 'Company'; Article 4 — added how long database backups and deleted files are kept; Article 6 — the Google LLC row now refers to these periods. Articles 5 and 6 — added the use of AI to sort inquiries and emails and to draft replies, and the items passed for it. Articles 1, 3, 5 and 6 — added WhatsApp support (messages received in the 24 hours after the start message): the items collected, the retention periods, the company that carries the messages (USA) and the use of AI to draft replies.`,
+          `${DATE.en}: Article 3 — added the retention periods for trip preparation details in bookings of paid AI itineraries and for recovery copies of AI itineraries deleted by the 'Company'; Article 4 — added how long database backups and deleted files are kept; Article 6 — the Google LLC row now refers to these periods. Articles 5 and 6 — added the use of AI to sort inquiries and emails and to draft replies, and the items passed for it. Articles 1, 3, 5 and 6 — added WhatsApp support (messages received in the 24 hours after the start message): the items collected, the retention periods, the company that carries the messages (USA) and the use of AI to draft replies. Articles 5 and 6 — added the companies that deliver the map background images (CARTO, and OpenFreeMap for the new background) and what they receive.`,
           `${formatPolicyDate('2026-11-30', 'en')}: Added the articles on destruction, entrustment, overseas transfer, provision to third parties, data subject rights, safety measures, cookies and changes to this policy, and completed the collected items, purposes and retention periods. The Protection Officer article moved from Article 4 to Article 11.`,
           "Previous version: Open 'View the previous Privacy Policy' at the bottom of this page.",
         ],
@@ -302,7 +312,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ko: {
     pageTitle: '개인정보처리방침',
-    changeSummary: "제3조: 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보는 결제한 날부터 180일 동안 보관합니다(예약에 여행 날짜가 적혀 있으면 여행이 끝난 날부터 1개월과 견주어 늦은 날까지). '회사'가 지운 AI 여행 일정의 복구용 사본은 지운 날부터 30일 동안 보관합니다. 제4조: 장애 복구용 데이터베이스 백업은 매일 만들어 7일 동안 보관합니다. 손님이 올린 파일은 지운 뒤에도 7일 동안 되살릴 수 있는 상태로 남습니다. 제5조·제6조: 문의·메일을 분류하고 답장 초안을 쓰는 데에도 AI(Claude 먼저, 쓸 수 없을 때 Gemini)를 쓰며, 이때 보낸 사람 이름·이메일 주소와 문의·메일 내용을 넘깁니다. 제1조·제3조·제5조·제6조: WhatsApp 상담 안내 화면에서 동의하고 상담 시작 글을 보내면, 그 뒤 24시간 동안 보낸 글을 받아 두고 상담 처리를 마친 뒤 30일 동안 보관합니다. 이 글은 WhatsApp(Meta 계열, 미국) 서버를 거쳐 오가며, 답장 초안을 쓰는 데 AI를 쓸 수 있고, 답장은 운영자가 확인한 뒤에만 보냅니다.",
+    changeSummary: "제3조: 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보는 결제한 날부터 180일 동안 보관합니다(예약에 여행 날짜가 적혀 있으면 여행이 끝난 날부터 1개월과 견주어 늦은 날까지). '회사'가 지운 AI 여행 일정의 복구용 사본은 지운 날부터 30일 동안 보관합니다. 제4조: 장애 복구용 데이터베이스 백업은 매일 만들어 7일 동안 보관합니다. 손님이 올린 파일은 지운 뒤에도 7일 동안 되살릴 수 있는 상태로 남습니다. 제5조·제6조: 문의·메일을 분류하고 답장 초안을 쓰는 데에도 AI(Claude 먼저, 쓸 수 없을 때 Gemini)를 쓰며, 이때 보낸 사람 이름·이메일 주소와 문의·메일 내용을 넘깁니다. 제1조·제3조·제5조·제6조: WhatsApp 상담 안내 화면에서 동의하고 상담 시작 글을 보내면, 그 뒤 24시간 동안 보낸 글을 받아 두고 상담 처리를 마친 뒤 30일 동안 보관합니다. 이 글은 WhatsApp(Meta 계열, 미국) 서버를 거쳐 오가며, 답장 초안을 쓰는 데 AI를 쓸 수 있고, 답장은 운영자가 확인한 뒤에만 보냅니다. 제5조·제6조: 투어·여행 일정·여행 플래너·공유한 경로 화면에 나오는 지도의 바탕 그림(지도 조각)은 손님의 브라우저가 CARTO(미국)에서 불러오고, 새 바탕 그림으로 바꾼 뒤에는 OpenFreeMap(헝가리 회사, 요청이 Cloudflare(미국)를 거칠 수 있음)에서 불러옵니다. 이 업체들은 접속 IP·브라우저 정보·보고 있는 지도 범위를 받고, 이름·연락처는 받지 않습니다.",
     articles: [
       {
         title: '제1조 (수집하는 개인정보 항목)',
@@ -394,7 +404,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'WhatsApp LLC(Meta 계열): WhatsApp 상담 글 받기와 답장 보내기(WhatsApp Business 플랫폼)',
           'PostHog Inc.: 방문 통계(동의한 경우)',
         ],
-        footer: '길찾기·지도: 네이버 클라우드·TMAP·ODsay에는 길을 찾는 데 필요한 주소·좌표만 보내고, 이름·연락처는 보내지 않습니다. 네이버 지도는 손님의 브라우저가 네이버에서 직접 불러오므로, 그때 네이버는 접속 IP·브라우저 정보·보고 있는 화면 주소를 받습니다. 구글 지갑: 예약 확인 메일의 구글 지갑 버튼을 누르면 손님의 브라우저가 카드 정보를 구글에 보냅니다. 구글은 이 정보를 자기 서비스에도 쓰므로 위탁이 아니며, 제6조·제7조에 따릅니다.',
+        footer: '길찾기·지도: 네이버 클라우드·TMAP·ODsay에는 길을 찾는 데 필요한 주소·좌표만 보내고, 이름·연락처는 보내지 않습니다. 네이버 지도는 손님의 브라우저가 네이버에서 직접 불러오므로, 그때 네이버는 접속 IP·브라우저 정보·보고 있는 화면 주소를 받습니다. 투어·여행 일정·여행 플래너·공유한 경로 화면에 나오는 지도의 바탕 그림(지도 조각)은 손님의 브라우저가 CARTO에서 직접 불러오고, 이 지도들을 새 바탕 그림으로 바꾼 뒤에는 OpenFreeMap에서 불러옵니다. 그때 CARTO나 OpenFreeMap은 접속 IP·브라우저 정보·보고 있는 지도 범위를 받고, 이름·연락처는 받지 않습니다. OpenFreeMap 요청은 Cloudflare(미국)를 거칠 수 있습니다. 이 업체들은 제6조에 적었습니다. 구글 지갑: 예약 확인 메일의 구글 지갑 버튼을 누르면 손님의 브라우저가 카드 정보를 구글에 보냅니다. 구글은 이 정보를 자기 서비스에도 쓰므로 위탁이 아니며, 제6조·제7조에 따릅니다.',
       },
       {
         title: '제6조 (개인정보의 국외 이전)',
@@ -413,10 +423,12 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['Telegram Messenger Inc. (EU 대리인 EDPO 문의 양식: edpo.com/telegram-gdpr-data-request)', '처리방침에 나라를 밝히지 않음', '알림·채팅이 생길 때 네트워크로 전송', '성명, 이메일, 전화번호, WhatsApp 아이디, 예약 번호와 내용(상품·날짜·인원·차종), 픽업·하차 장소, 항공편명·터미널·짐 개수, 메모·요청사항, 결제 금액·쿠폰·PayPal 거래 번호, 견적 문의 내용(원문과 번역), 사이트 채팅 대화, 협력사 포털 예약(예약자 이메일·날짜·경로), 검토가 필요한 커뮤니티 글의 제목·작성자 이메일', "'회사' 운영자에게 예약·배차·결제·문의·커뮤니티 글 검토 알림 전달, 사이트 채팅 상담 중계, 렌터카 회사·기사에게 배차 요청 전달", '제3조의 기간'],
             ['WhatsApp LLC (Meta 계열) (개인정보 문의: whatsapp.com/legal/privacy-policy)', '미국', "손님이 WhatsApp 상담 글을 보낼 때와 '회사'가 답장을 보낼 때 WhatsApp(Meta) 서버를 거쳐 네트워크로 전송", 'WhatsApp 전화번호, 상담 글과 답장 내용, 보낸 시각', 'WhatsApp 상담 글 받기와 답장 보내기(WhatsApp Business 플랫폼)', '처리 후 업체 방침에 따른 기간'],
             ['PostHog Inc. (privacy@posthog.com)', '미국', '쿠키 안내에서 동의하신 뒤 방문할 때 네트워크로 전송', '방문한 화면, 기기·브라우저 정보, 쿠키 아이디, 접속 IP 정보', '방문 통계', '업체 방침에 따른 기간'],
+            ['CartoDB Inc. — CARTO (legal@carto.com)', '미국', "투어·여행 일정·여행 플래너·공유한 경로 화면의 지도가 보일 때 손님의 브라우저에서 네트워크로 전송('회사' 서버가 따로 보내지는 않음)", '접속 IP 주소, 브라우저 정보, 보고 있는 지도 범위', '지도 바탕 그림(지도 조각) 표시', 'CARTO가 IP 주소 끝부분을 지운 뒤 30일 동안 보관'],
+            ['Hyperknot Software Kft. — OpenFreeMap (info@openfreemap.org)', '서버 나라를 밝히지 않음(회사는 헝가리) · 요청이 Cloudflare, Inc.(미국)를 거칠 수 있음', "같은 지도를 OpenFreeMap으로 바꾼 뒤, 그 지도가 보일 때 손님의 브라우저에서 네트워크로 전송('회사' 서버가 따로 보내지는 않음)", '접속 IP 주소, 브라우저 정보, 보고 있는 지도 범위', '같은 지도의 새 바탕 그림(지도 조각) 표시', '업체가 정한 기간(이용 약관에 기간을 밝히지 않음)'],
           ],
         },
         contacts: [
-          { label: '이전 거부 방법 및 효과', value: "제11조의 보호책임자에게 이메일로 국외 이전을 거부할 수 있습니다. 다만 위 업체들은 로그인·예약·결제·일정 작성에 꼭 필요하여, 거부하시면 해당 서비스를 이용하실 수 없습니다. 구글 지갑은 메일의 버튼을 누르지 않으면 이전되지 않고, 누르지 않아도 서비스 이용에 제한이 없습니다. WhatsApp 상담은 WhatsApp으로 글을 보내지 않으면 이전되지 않습니다. 상담 시작 글 없이 보낸 글도 WhatsApp(Meta) 서버를 거쳐 '회사' 서버에 닿지만 저장하지 않습니다. 이메일로도 문의하실 수 있습니다. 방문 통계(Google Analytics·PostHog)는 '쿠키·분석 설정'에서 언제든 거부할 수 있으며, 거부해도 서비스 이용에 제한이 없습니다." },
+          { label: '이전 거부 방법 및 효과', value: "제11조의 보호책임자에게 이메일로 국외 이전을 거부할 수 있습니다. 다만 위 업체들은 로그인·예약·결제·일정 작성·지도 표시에 꼭 필요하여, 거부하시면 해당 서비스를 이용하실 수 없습니다. 구글 지갑은 메일의 버튼을 누르지 않으면 이전되지 않고, 누르지 않아도 서비스 이용에 제한이 없습니다. WhatsApp 상담은 WhatsApp으로 글을 보내지 않으면 이전되지 않습니다. 상담 시작 글 없이 보낸 글도 WhatsApp(Meta) 서버를 거쳐 '회사' 서버에 닿지만 저장하지 않습니다. 이메일로도 문의하실 수 있습니다. 방문 통계(Google Analytics·PostHog)는 '쿠키·분석 설정'에서 언제든 거부할 수 있으며, 거부해도 서비스 이용에 제한이 없습니다." },
         ],
         footer: "연락용 메신저: '회사'는 손님이 고른 메신저로 연락드립니다. 대화는 그 메신저 회사의 서버에 남고, 그 회사의 개인정보처리방침이 적용됩니다.",
         footerList: [
@@ -496,7 +508,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '제12조 (개인정보처리방침의 변경)',
         body: `이 개인정보처리방침은 ${DATE.ko}부터 적용됩니다. 내용이 바뀌면 시행 7일 전부터 이 화면에 미리 알리고, 이전 판도 이 화면에서 볼 수 있게 두겠습니다.`,
         list: [
-          `${DATE.ko}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보와 '회사'가 지운 AI 여행 일정의 복구용 사본의 보관 기간을, 제4조에 데이터베이스 백업과 지운 파일의 보관 기간을 더했습니다. 제6조 표의 Google LLC 줄에도 같은 내용을 적었습니다. 제5조와 제6조에 문의·메일 분류와 답장 초안 작성에 AI를 쓰는 것과 그때 넘기는 항목을 더했습니다. 제1조·제3조·제5조·제6조에 WhatsApp 상담(상담 시작 글을 보낸 뒤 24시간 동안 받는 글)의 수집 항목과 보관 기간, 글을 주고받는 업체(미국), 답장 초안에 AI를 쓰는 것을 더했습니다.`,
+          `${DATE.ko}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보와 '회사'가 지운 AI 여행 일정의 복구용 사본의 보관 기간을, 제4조에 데이터베이스 백업과 지운 파일의 보관 기간을 더했습니다. 제6조 표의 Google LLC 줄에도 같은 내용을 적었습니다. 제5조와 제6조에 문의·메일 분류와 답장 초안 작성에 AI를 쓰는 것과 그때 넘기는 항목을 더했습니다. 제1조·제3조·제5조·제6조에 WhatsApp 상담(상담 시작 글을 보낸 뒤 24시간 동안 받는 글)의 수집 항목과 보관 기간, 글을 주고받는 업체(미국), 답장 초안에 AI를 쓰는 것을 더했습니다. 제5조와 제6조에 지도 바탕 그림을 보내는 업체(CARTO, 새 바탕 그림은 OpenFreeMap)와 그 업체가 받는 항목을 더했습니다.`,
           `${formatPolicyDate('2026-11-30', 'ko')}: 개인정보 파기, 처리 위탁, 국외 이전, 제3자 제공, 정보주체의 권리, 안전성 확보 조치, 쿠키, 처리방침 변경 조항을 새로 넣고, 수집 항목·처리 목적·보관 기간을 보완했습니다. 보호책임자 조항은 제4조에서 제11조로 옮겼습니다.`,
           "이전 판: 이 화면 아래의 '이전 개인정보처리방침 보기'를 열면 볼 수 있습니다.",
         ],
@@ -505,7 +517,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ja: {
     pageTitle: 'プライバシーポリシー',
-    changeSummary: '第3条：お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報は、決済日から180日間保管します（予約に旅行日が記録されている場合は、旅行終了日から1か月と比べて遅い日まで）。当社が削除したAI旅行プランの復元用のコピーは、削除した日から30日間保管します。第4条：障害復旧用のデータベースのバックアップは毎日作成し、7日間保管します。お客様がアップロードしたファイルは、削除後も7日間は復元できる状態で残ります。第5条・第6条：お問い合わせ・メールの分類と返信の下書き作成にもAI（Claudeを優先、使えない場合はGemini）を使い、その際、送信者の氏名・メールアドレスとお問い合わせ・メールの内容を渡します。第1条・第3条・第5条・第6条：WhatsApp相談の案内ページで同意して開始メッセージを送ると、その後24時間に送られたメッセージを受け付け、相談の対応完了から30日間保管します。これらのメッセージはWhatsApp（Metaグループ、米国）のサーバーを経由してやり取りされ、返信の下書き作成にAIを使うことがあり、返信は運営者が確認した後にのみ送ります。',
+    changeSummary: '第3条：お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報は、決済日から180日間保管します（予約に旅行日が記録されている場合は、旅行終了日から1か月と比べて遅い日まで）。当社が削除したAI旅行プランの復元用のコピーは、削除した日から30日間保管します。第4条：障害復旧用のデータベースのバックアップは毎日作成し、7日間保管します。お客様がアップロードしたファイルは、削除後も7日間は復元できる状態で残ります。第5条・第6条：お問い合わせ・メールの分類と返信の下書き作成にもAI（Claudeを優先、使えない場合はGemini）を使い、その際、送信者の氏名・メールアドレスとお問い合わせ・メールの内容を渡します。第1条・第3条・第5条・第6条：WhatsApp相談の案内ページで同意して開始メッセージを送ると、その後24時間に送られたメッセージを受け付け、相談の対応完了から30日間保管します。これらのメッセージはWhatsApp（Metaグループ、米国）のサーバーを経由してやり取りされ、返信の下書き作成にAIを使うことがあり、返信は運営者が確認した後にのみ送ります。第5条・第6条：ツアー・旅行プラン・旅行プランナー・共有されたルートのページに表示される地図の背景画像（地図タイル）は、お客様のブラウザがCARTO（米国）から読み込み、新しい背景に切り替えた後はOpenFreeMap（ハンガリーの会社。リクエストがCloudflare（米国）を経由することがあります）から読み込みます。これらの事業者は接続IPアドレス・ブラウザ情報・閲覧中の地図の範囲を受け取り、氏名・連絡先は受け取りません。',
     articles: [
       {
         title: '第1条（収集する個人情報）',
@@ -597,7 +609,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'WhatsApp LLC（Metaグループ）：WhatsApp相談メッセージの受信と返信の送信（WhatsApp Business Platform）',
           'PostHog Inc.：訪問統計（同意した場合）',
         ],
-        footer: 'ルート検索・地図：Naver Cloud・TMAP・ODsayには、ルート検索に必要な住所・座標のみを送り、氏名・連絡先は送りません。Naverの地図はお客様のブラウザがNaverから直接読み込むため、その際Naverは接続IPアドレス・ブラウザ情報・閲覧中のページのアドレスを受け取ります。Googleウォレット：予約確認メールのGoogleウォレットのボタンを押すと、お客様のブラウザがカードの情報をGoogleに送ります。Googleはこの情報を自社のサービスにも使うため委託ではなく、第6条・第7条に従います。',
+        footer: 'ルート検索・地図：Naver Cloud・TMAP・ODsayには、ルート検索に必要な住所・座標のみを送り、氏名・連絡先は送りません。Naverの地図はお客様のブラウザがNaverから直接読み込むため、その際Naverは接続IPアドレス・ブラウザ情報・閲覧中のページのアドレスを受け取ります。ツアー・旅行プラン・旅行プランナー・共有されたルートのページに表示される地図の背景画像（地図タイル）は、お客様のブラウザがCARTOから直接読み込み、これらの地図を新しい背景に切り替えた後はOpenFreeMapから読み込みます。その際CARTOまたはOpenFreeMapは、接続IPアドレス・ブラウザ情報・閲覧中の地図の範囲を受け取り、氏名・連絡先は受け取りません。OpenFreeMapへのリクエストはCloudflare（米国）を経由することがあります。これらの事業者は第6条に記載しています。Googleウォレット：予約確認メールのGoogleウォレットのボタンを押すと、お客様のブラウザがカードの情報をGoogleに送ります。Googleはこの情報を自社のサービスにも使うため委託ではなく、第6条・第7条に従います。',
       },
       {
         title: '第6条（個人情報の国外移転）',
@@ -616,10 +628,12 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['Telegram Messenger Inc.（EU代理人EDPOの問い合わせフォーム：edpo.com/telegram-gdpr-data-request）', 'プライバシーポリシーに国の記載なし', '通知・チャットの発生時にネットワークで送信', '氏名、メールアドレス、電話番号、WhatsApp ID、予約番号と予約内容（商品・日付・人数・車種）、乗車・降車場所、フライト番号・ターミナル・荷物の数、メモ・リクエスト、決済金額・クーポン・PayPal取引番号、見積もりのお問い合わせ内容（原文と翻訳）、サイトのチャットの会話、協力会社ポータルの予約（予約者のメールアドレス・日付・ルート）、確認が必要なコミュニティ投稿のタイトル・投稿者のメールアドレス', '当社の運営者への予約・配車・決済・お問い合わせ・コミュニティ投稿の確認の通知、サイトのチャット相談の中継、レンタカー会社・ドライバーへの配車依頼の送信', '第3条の期間'],
             ['WhatsApp LLC（Metaグループ）（個人情報の問い合わせ：whatsapp.com/legal/privacy-policy）', '米国', 'お客様がWhatsApp相談メッセージを送るとき、および当社が返信を送るときに、WhatsApp（Meta）のサーバーを経由してネットワークで送信', 'WhatsAppの電話番号、相談メッセージと返信の内容、送信時刻', 'WhatsApp相談メッセージの受信と返信の送信（WhatsApp Business Platform）', '処理後、移転先の方針で定める期間'],
             ['PostHog Inc.（privacy@posthog.com）', '米国', 'Cookieのお知らせで同意した後、訪問時にネットワークで送信', '閲覧したページ、端末・ブラウザ情報、Cookie ID、接続IPアドレス', '訪問統計', '移転先の方針で定める期間'],
+            ['CartoDB Inc. — CARTO（legal@carto.com）', '米国', 'ツアー・旅行プラン・旅行プランナー・共有されたルートのページの地図が表示されるときに、お客様のブラウザからネットワークで送信（当社のサーバーから送ることはありません）', '接続IPアドレス、ブラウザ情報、閲覧中の地図の範囲', '地図の背景画像（地図タイル）の表示', 'CARTOがIPアドレスの末尾を削除したうえで30日間保管'],
+            ['Hyperknot Software Kft. — OpenFreeMap（info@openfreemap.org）', 'サーバーの国の記載なし（会社はハンガリー）・リクエストがCloudflare, Inc.（米国）を経由することがあります', '同じ地図をOpenFreeMapに切り替えた後、その地図が表示されるときに、お客様のブラウザからネットワークで送信（当社のサーバーから送ることはありません）', '接続IPアドレス、ブラウザ情報、閲覧中の地図の範囲', '同じ地図の新しい背景画像（地図タイル）の表示', '移転先が定める期間（利用規約に期間の記載なし）'],
           ],
         },
         contacts: [
-          { label: '移転の拒否方法および効果', value: '第11条の保護責任者へのメールで国外移転を拒否できます。ただし、上記の事業者はログイン・予約・決済・旅行プラン作成に欠かせないため、拒否された場合は該当サービスをご利用いただけません。Googleウォレットは、メールのボタンを押さなければ移転されず、押さなくてもサービスのご利用に制限はありません。WhatsApp相談は、WhatsAppでメッセージを送らなければ移転されません。開始メッセージなしで送られたメッセージもWhatsApp（Meta）のサーバーを経由して当社のサーバーに届きますが、保存しません。メールでもお問い合わせいただけます。訪問統計（Google Analytics・PostHog）は「Cookie・分析設定」からいつでも拒否でき、拒否してもサービスの利用に制限はありません。' },
+          { label: '移転の拒否方法および効果', value: '第11条の保護責任者へのメールで国外移転を拒否できます。ただし、上記の事業者はログイン・予約・決済・旅行プラン作成・地図の表示に欠かせないため、拒否された場合は該当サービスをご利用いただけません。Googleウォレットは、メールのボタンを押さなければ移転されず、押さなくてもサービスのご利用に制限はありません。WhatsApp相談は、WhatsAppでメッセージを送らなければ移転されません。開始メッセージなしで送られたメッセージもWhatsApp（Meta）のサーバーを経由して当社のサーバーに届きますが、保存しません。メールでもお問い合わせいただけます。訪問統計（Google Analytics・PostHog）は「Cookie・分析設定」からいつでも拒否でき、拒否してもサービスの利用に制限はありません。' },
         ],
         footer: '連絡用メッセンジャー：当社は、お客様が選んだメッセンジャーでご連絡します。会話はそのメッセンジャー会社のサーバーに残り、その会社のプライバシーポリシーが適用されます。',
         footerList: [
@@ -699,7 +713,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第12条（プライバシーポリシーの変更）',
         body: `本プライバシーポリシーは${DATE.ja}から適用されます。内容が変更される場合は、施行の7日前からこのページでお知らせし、以前の版もこのページでご覧いただけるようにします。`,
         list: [
-          `${DATE.ja}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報と、当社が削除したAI旅行プランの復元用のコピーの保管期間を、第4条にデータベースのバックアップと削除したファイルの保管期間を加えました。第6条の表のGoogle LLCの行にも同じ内容を記載しました。第5条と第6条に、お問い合わせ・メールの分類と返信の下書き作成にAIを使うことと、その際に渡す項目を加えました。第1条・第3条・第5条・第6条に、WhatsApp相談（開始メッセージを送った後の24時間に受け付けるメッセージ）の収集項目と保管期間、メッセージをやり取りする事業者（米国）、返信の下書き作成にAIを使うことを加えました。`,
+          `${DATE.ja}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報と、当社が削除したAI旅行プランの復元用のコピーの保管期間を、第4条にデータベースのバックアップと削除したファイルの保管期間を加えました。第6条の表のGoogle LLCの行にも同じ内容を記載しました。第5条と第6条に、お問い合わせ・メールの分類と返信の下書き作成にAIを使うことと、その際に渡す項目を加えました。第1条・第3条・第5条・第6条に、WhatsApp相談（開始メッセージを送った後の24時間に受け付けるメッセージ）の収集項目と保管期間、メッセージをやり取りする事業者（米国）、返信の下書き作成にAIを使うことを加えました。第5条と第6条に、地図の背景画像を送る事業者（CARTO、新しい背景はOpenFreeMap）と、その事業者が受け取る項目を加えました。`,
           `${formatPolicyDate('2026-11-30', 'ja')}：個人情報の破棄、処理の委託、国外移転、第三者提供、情報主体の権利、安全性確保措置、Cookie、ポリシー変更の条項を追加し、収集項目・利用目的・保管期間を補いました。個人情報保護責任者の条項は第4条から第11条に移りました。`,
           '以前の版：このページ下部の「以前のプライバシーポリシーを見る」を開くとご覧いただけます。',
         ],
@@ -708,7 +722,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   zh: {
     pageTitle: '隐私政策',
-    changeSummary: '第三条：付款后获得的AI行程的预订中的旅行准备信息，保存至付款之日起180日（预订中记有旅行日期的，与旅行结束之日起1个月相比，以较晚者为准）。本公司删除的AI行程的恢复用副本，保存至删除之日起30日。第四条：用于故障恢复的数据库备份每日生成，保存7日。您上传的文件在删除后7日内仍处于可恢复状态。第五条、第六条：咨询及邮件的分类与回复草稿的撰写也使用AI（优先使用Claude，无法使用时为Gemini），届时会传送发件人姓名、电子邮箱以及咨询或邮件的内容。第一条、第三条、第五条、第六条：在WhatsApp咨询说明页面同意并发送开始消息后，本公司接收此后24小时内您发送的消息，并保存至咨询处理完毕后30日。这些消息经由WhatsApp（Meta旗下，美国）服务器传送，撰写回复草稿时可能使用AI，回复仅在运营者确认后发送。',
+    changeSummary: '第三条：付款后获得的AI行程的预订中的旅行准备信息，保存至付款之日起180日（预订中记有旅行日期的，与旅行结束之日起1个月相比，以较晚者为准）。本公司删除的AI行程的恢复用副本，保存至删除之日起30日。第四条：用于故障恢复的数据库备份每日生成，保存7日。您上传的文件在删除后7日内仍处于可恢复状态。第五条、第六条：咨询及邮件的分类与回复草稿的撰写也使用AI（优先使用Claude，无法使用时为Gemini），届时会传送发件人姓名、电子邮箱以及咨询或邮件的内容。第一条、第三条、第五条、第六条：在WhatsApp咨询说明页面同意并发送开始消息后，本公司接收此后24小时内您发送的消息，并保存至咨询处理完毕后30日。这些消息经由WhatsApp（Meta旗下，美国）服务器传送，撰写回复草稿时可能使用AI，回复仅在运营者确认后发送。第五条、第六条：旅游、行程、行程规划及共享路线页面中显示的地图底图图片（地图瓦片）由您的浏览器从CARTO（美国）加载，换用新底图后改从OpenFreeMap（匈牙利公司，请求可能经由Cloudflare（美国））加载。这些企业会收到您的访问IP、浏览器信息及所浏览的地图范围，但不会收到您的姓名及联系方式。',
     articles: [
       {
         title: '第一条（收集的个人信息）',
@@ -800,7 +814,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'WhatsApp LLC（Meta旗下）：接收WhatsApp咨询消息及发送回复（WhatsApp Business Platform）',
           'PostHog Inc.：访问统计（经同意时）',
         ],
-        footer: '路线查询及地图：向Naver Cloud、TMAP及ODsay仅发送查询路线所需的地址和坐标，不发送姓名及联系方式。Naver地图由您的浏览器直接从Naver加载，届时Naver会收到您的访问IP、浏览器信息及所浏览页面的地址。Google钱包：您点击预订确认邮件中的Google钱包按钮时，您的浏览器会将卡片信息发送给Google。Google也会将这些信息用于其自身服务，因此不属于委托，适用第六条及第七条。',
+        footer: '路线查询及地图：向Naver Cloud、TMAP及ODsay仅发送查询路线所需的地址和坐标，不发送姓名及联系方式。Naver地图由您的浏览器直接从Naver加载，届时Naver会收到您的访问IP、浏览器信息及所浏览页面的地址。旅游、行程、行程规划及共享路线页面中显示的地图底图图片（地图瓦片）由您的浏览器直接从CARTO加载；这些地图换用新底图后，改从OpenFreeMap加载。届时CARTO或OpenFreeMap会收到您的访问IP、浏览器信息及所浏览的地图范围，但不会收到您的姓名及联系方式。发往OpenFreeMap的请求可能经由Cloudflare（美国）。上述企业载于第六条。Google钱包：您点击预订确认邮件中的Google钱包按钮时，您的浏览器会将卡片信息发送给Google。Google也会将这些信息用于其自身服务，因此不属于委托，适用第六条及第七条。',
       },
       {
         title: '第六条（个人信息的跨境转移）',
@@ -819,10 +833,12 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['Telegram Messenger Inc.（欧盟代表EDPO的申请表单：edpo.com/telegram-gdpr-data-request）', '其隐私政策未载明国家', '发送通知或聊天消息时通过网络传输', '姓名、电子邮箱、电话号码、WhatsApp账号、预订编号及预订内容（产品、日期、人数、车型）、上车及下车地点、航班号、航站楼及行李件数、备注及需求、付款金额、优惠券及PayPal交易编号、报价咨询内容（原文及译文）、网站聊天对话、合作方门户的预订（预订人电子邮箱、日期及路线）、待审核社区帖子的标题及作者电子邮箱', '向本公司运营者发送预订、派车、付款、咨询及社区帖子审核通知，中转网站聊天咨询，向租车公司及司机发送派车请求', '第三条规定的期限'],
             ['WhatsApp LLC（Meta旗下）（个人信息咨询：whatsapp.com/legal/privacy-policy）', '美国', '您发送WhatsApp咨询消息时及本公司发送回复时，经由WhatsApp（Meta）服务器通过网络传输', 'WhatsApp电话号码、咨询消息及回复内容、发送时间', '接收WhatsApp咨询消息及发送回复（WhatsApp Business Platform）', '处理后按接收方政策规定的期限'],
             ['PostHog Inc.（privacy@posthog.com）', '美国', '在Cookie提示中同意后访问时通过网络传输', '浏览的页面、设备及浏览器信息、Cookie ID、访问IP信息', '访问统计', '按接收方政策规定的期限'],
+            ['CartoDB Inc. — CARTO（legal@carto.com）', '美国', '显示旅游、行程、行程规划及共享路线页面中的地图时，从您的浏览器通过网络传输（本公司服务器不会另行发送）', '访问IP地址、浏览器信息、所浏览的地图范围', '显示地图底图图片（地图瓦片）', 'CARTO删除IP地址末段后保存30日'],
+            ['Hyperknot Software Kft. — OpenFreeMap（info@openfreemap.org）', '未载明服务器所在国家（公司位于匈牙利）；请求可能经由Cloudflare, Inc.（美国）', '同一地图换用OpenFreeMap后，显示该地图时从您的浏览器通过网络传输（本公司服务器不会另行发送）', '访问IP地址、浏览器信息、所浏览的地图范围', '显示同一地图的新底图图片（地图瓦片）', '按接收方规定的期限（其服务条款未载明期限）'],
           ],
         },
         contacts: [
-          { label: '拒绝转移的方法及后果', value: '您可通过电子邮件联系第十一条的保护负责人，拒绝个人信息跨境转移。但上述企业是登录、预订、付款及制定行程所必需的，拒绝后将无法使用相关服务。Google钱包仅在您点击邮件中的按钮时才会转移，不点击也不影响您使用服务。WhatsApp咨询仅在您通过WhatsApp发送消息时才会转移。未发送开始消息而发来的消息同样会经由WhatsApp（Meta）服务器到达本公司服务器，但不予保存。您也可以通过电子邮件咨询。访问统计（Google Analytics、PostHog）可随时在"Cookie 与分析设置"中拒绝，拒绝后不影响服务的使用。' },
+          { label: '拒绝转移的方法及后果', value: '您可通过电子邮件联系第十一条的保护负责人，拒绝个人信息跨境转移。但上述企业是登录、预订、付款、制定行程及显示地图所必需的，拒绝后将无法使用相关服务。Google钱包仅在您点击邮件中的按钮时才会转移，不点击也不影响您使用服务。WhatsApp咨询仅在您通过WhatsApp发送消息时才会转移。未发送开始消息而发来的消息同样会经由WhatsApp（Meta）服务器到达本公司服务器，但不予保存。您也可以通过电子邮件咨询。访问统计（Google Analytics、PostHog）可随时在"Cookie 与分析设置"中拒绝，拒绝后不影响服务的使用。' },
         ],
         footer: '联系用即时通讯软件：本公司通过您选择的即时通讯软件与您联系。对话内容保存在该软件公司的服务器上，并适用该公司的隐私政策。',
         footerList: [
@@ -902,7 +918,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第十二条（隐私政策的变更）',
         body: `本隐私政策自${DATE.zh}起施行。如有变更，将自施行前7日起在本页面提前告知，并在本页面保留以往版本供查阅。`,
         list: [
-          `${DATE.zh}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息及本公司删除的AI行程的恢复用副本的保存期限，并在第四条中新增数据库备份及已删除文件的保存期限，同时在第六条表中的Google LLC一行注明相同内容。并在第五条和第六条中新增使用AI对咨询及邮件进行分类并撰写回复草稿的内容及为此传送的项目。并在第一条、第三条、第五条和第六条中新增WhatsApp咨询（发送开始消息后24小时内接收的消息）的收集项目及保存期限、传送消息的企业（美国）以及使用AI撰写回复草稿的内容。`,
+          `${DATE.zh}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息及本公司删除的AI行程的恢复用副本的保存期限，并在第四条中新增数据库备份及已删除文件的保存期限，同时在第六条表中的Google LLC一行注明相同内容。并在第五条和第六条中新增使用AI对咨询及邮件进行分类并撰写回复草稿的内容及为此传送的项目。并在第一条、第三条、第五条和第六条中新增WhatsApp咨询（发送开始消息后24小时内接收的消息）的收集项目及保存期限、传送消息的企业（美国）以及使用AI撰写回复草稿的内容。并在第五条和第六条中新增提供地图底图图片的企业（CARTO，新底图为OpenFreeMap）及其接收的项目。`,
           `${formatPolicyDate('2026-11-30', 'zh')}：新增个人信息销毁、处理委托、跨境转移、向第三方提供、信息主体权利、安全保障措施、Cookie及政策变更条款，并补充了收集项目、处理目的和保存期限。个人信息保护负责人条款由第四条移至第十一条。`,
           '以往版本：打开本页面底部的"查看以往版本的隐私政策"即可查阅。',
         ],

@@ -81,7 +81,7 @@ const TITLES: Record<string, string[]> = {
 // article 5 and article 6 of every language (8 times) with its contact once per language (4 times); Google LLC
 // has two more article 6 rows, for Gemini (the AI used when Claude is unavailable) and for Google Wallet, and
 // article 7 names it as the recipient of the Wallet pass (Google also uses it for its own services, so it is a
-// provision, not entrustment); the article 12 history of the 2026-12-14 revision names its article 6 row once per
+// provision, not entrustment); the article 12 history of the 2026-12-17 revision names its article 6 row once per
 // language (it now points to article 4's backup and deleted-file periods) (24 and 12).
 const RECIPIENTS: Array<[string, string, number, number]> = [
   ['Google LLC', 'googlekrsupport@google.com', 24, 12],
@@ -92,9 +92,13 @@ const RECIPIENTS: Array<[string, string, number, number]> = [
   ['Functional Software, Inc.', 'compliance@sentry.io', 8, 4],
   ['Telegram Messenger Inc.', 'edpo.com/telegram-gdpr-data-request', 8, 4],
   ['PostHog Inc.', 'privacy@posthog.com', 8, 4],
-  // 2026-12-16 revision: WhatsApp LLC also carries the WhatsApp support inbox (articles 5 and 6), on top of its
+  // 2026-12-17 revision: WhatsApp LLC also carries the WhatsApp support inbox (articles 5 and 6), on top of its
   // messenger line in article 6 — 3 per language.
   ['WhatsApp LLC', 'whatsapp.com/legal/privacy-policy', 12, 4],
+  // 2026-12-17 revision: the map background companies. Article 5 names the services (CARTO, OpenFreeMap) in its route
+  // search and maps line; the company name and contact are in the article 6 row only — 1 per language.
+  ['CartoDB Inc.', 'legal@carto.com', 4, 4],
+  ['Hyperknot Software Kft.', 'info@openfreemap.org', 4, 4],
 ];
 
 // Companies behind the messengers the 'Company' contacts customers through (article 6), once per language.
