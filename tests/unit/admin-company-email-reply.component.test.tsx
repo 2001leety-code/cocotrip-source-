@@ -5,9 +5,11 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { AdminCompanyEmailReply, type CompanyEmailReplyTransport } from "../../src/components/AdminCompanyEmailReply";
 import {
   adminCompanyEmailReplyCopy,
+  adminWhatsAppDraftCopy,
   isCompanyEmailReplyDetail,
   type CompanyEmailReplyDetail,
   type CompanyEmailReplyWorkflow,
+  type WhatsAppDraftWarning,
 } from "../../src/lib/adminCompanyEmailReply";
 
 void React;
@@ -376,6 +378,75 @@ describe("manual company email reply", () => {
       ).toBe(true);
     },
   );
+
+  it.each(["ko", "en", "ja", "zh"] as const)(
+    "email AI draft (%s): fills only the text box, shows warnings and a read-only Korean gloss that is never saved",
+    async (language) => {
+      const copy = adminCompanyEmailReplyCopy[language];
+      const draftCopy = adminWhatsAppDraftCopy[language];
+      const action = vi.fn(async () => ({ ok: true, code: "DRAFT_PREPARED" }));
+      const suggest = vi.fn(async () => ({
+        text: "Hello! The team will confirm the exact quote.\n\nCocoTrip",
+        warnings: ["ATTACHMENT_NOT_READ", "BODY_UNAVAILABLE"] as WhatsAppDraftWarning[],
+        koreanGloss: "SYNTHETIC_GLOSS 안녕하세요! 정확한 견적은 팀이 확인합니다.",
+      }));
+      render(
+        <AdminCompanyEmailReply
+          language={language}
+          messageId={messageId}
+          sourceAtMs={NOW - 1_000}
+          account={null}
+          transport={{ load: async () => detail(null), action, suggest }}
+        />,
+      );
+      fireEvent.click(await screen.findByRole("button", { name: draftCopy.button }));
+      await screen.findByText(draftCopy.ATTACHMENT_NOT_READ);
+      expect(suggest).toHaveBeenCalledWith(messageId, expect.any(AbortSignal));
+      expect(screen.getByText(draftCopy.BODY_UNAVAILABLE)).toBeTruthy();
+      expect(screen.getByLabelText(copy.draft)).toHaveValue("Hello! The team will confirm the exact quote.\n\nCocoTrip");
+      expect(screen.getByRole("note", { name: draftCopy.gloss }).textContent).toContain("SYNTHETIC_GLOSS");
+      fireEvent.click(screen.getByRole("button", { name: copy.saveDraft }));
+      await vi.waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+      expect(JSON.stringify(action.mock.calls)).not.toContain("SYNTHETIC_GLOSS");
+    },
+  );
+
+  it("shows no email AI draft button for mail the reply policy cannot answer (REPLY_CONTEXT_MISSING)", async () => {
+    const suggest = vi.fn();
+    render(
+      <AdminCompanyEmailReply
+        language="en"
+        messageId={messageId}
+        sourceAtMs={NOW - 1_000}
+        account={null}
+        transport={{
+          load: async () => ({ ...detail(null), reason: "REPLY_CONTEXT_MISSING" }),
+          action: async () => ({ ok: false, code: "REPLY_UNAVAILABLE" }),
+          suggest,
+        }}
+      />,
+    );
+    await screen.findByLabelText(adminCompanyEmailReplyCopy.en.draft);
+    expect(screen.queryByRole("button", { name: adminWhatsAppDraftCopy.en.button })).toBeNull();
+    expect(suggest).not.toHaveBeenCalled();
+  });
+
+  it("calls the email draft endpoint (not the WhatsApp one) without a test transport", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: false, code: "AI_DRAFT_DISABLED" }), { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <AdminCompanyEmailReply
+        language="en"
+        messageId={messageId}
+        sourceAtMs={NOW - 1_000}
+        account={{ getIdToken: async () => "synthetic-token" }}
+        transport={{ load: async () => detail(null), action: async () => ({ ok: true, code: "DRAFT_PREPARED" }) }}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: adminWhatsAppDraftCopy.en.button }));
+    await screen.findByText(adminWhatsAppDraftCopy.en.failed);
+    expect(fetchMock).toHaveBeenCalledWith("/api/admin-company-email-draft-suggest", expect.objectContaining({ method: "POST" }));
+  });
 
   it("rejects malformed reply payloads before showing or posting them", () => {
     expect(isCompanyEmailReplyDetail(detail(null))).toBe(true);

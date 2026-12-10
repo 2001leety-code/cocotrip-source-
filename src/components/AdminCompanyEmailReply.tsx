@@ -25,7 +25,7 @@ export interface CompanyEmailReplyTransport<C extends ManualReplyChannel = "emai
     input: CompanyEmailReplyActionInput<C>,
     signal: AbortSignal,
   ) => Promise<{ ok: boolean; code: string }>;
-  /** WhatsApp only: AI draft text for the text box. Never saves or sends. */
+  /** AI draft text for the text box (WhatsApp and company email). Never saves or sends. */
   suggest?: (messageId: string, signal: AbortSignal) => Promise<WhatsAppDraftSuggestion>;
 }
 
@@ -314,11 +314,14 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
     }
   }
 
-  // WhatsApp AI draft: fills the text box only. Saving, the confirmation tick and sending stay the existing human steps.
+  // AI draft: fills the text box only. Saving, the confirmation tick and sending stay the existing human steps.
+  // Email: only mail the reply policy can answer. REPLY_CONTEXT_MISSING (list, automatic, unclear headers) is a hand-written draft only.
   const draftCopy = adminWhatsAppDraftCopy[language] || adminWhatsAppDraftCopy.ko;
+  const canSuggest = Boolean(data?.canCompose && (channel === "whatsapp" || data.reason !== "REPLY_CONTEXT_MISSING"));
   const [aiBusy, setAiBusy] = useState(false);
   const [aiFailed, setAiFailed] = useState(false);
   const [aiWarnings, setAiWarnings] = useState<WhatsAppDraftSuggestion["warnings"]>([]);
+  const [aiGloss, setAiGloss] = useState("");
   const suggestRequest = useRef<AbortController | null>(null);
   useEffect(() => () => suggestRequest.current?.abort(), []);
 
@@ -334,13 +337,14 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
   }
 
   async function suggestDraft() {
-    if (channel !== "whatsapp" || !data?.canCompose || busy || aiBusy) return;
+    if (!canSuggest || busy || aiBusy) return;
     suggestRequest.current?.abort();
     const controller = new AbortController();
     suggestRequest.current = controller;
     setAiBusy(true);
     setAiFailed(false);
     setAiWarnings([]);
+    setAiGloss("");
     const timeout = window.setTimeout(() => controller.abort(), 30_000);
     try {
       const result = transport?.suggest
@@ -348,7 +352,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
         : await (async () => {
             if (!account) throw new Error("AUTH_REQUIRED");
             const bearer = await token(account, controller.signal);
-            const response = await fetch("/api/admin-whatsapp-draft-suggest", {
+            const response = await fetch(channel === "whatsapp" ? "/api/admin-whatsapp-draft-suggest" : "/api/admin-company-email-draft-suggest", {
               method: "POST",
               headers: {
                 Authorization: `Bearer ${bearer}`,
@@ -366,6 +370,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
       if (mounted.current && suggestRequest.current === controller) {
         changeDraft(result.text);
         setAiWarnings(result.warnings);
+        setAiGloss(result.koreanGloss || "");
       }
     } catch {
       if (mounted.current && suggestRequest.current === controller) setAiFailed(true);
@@ -468,7 +473,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
                 {workflow ? copy.savedDraft : copy.noDraft}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                {channel === "whatsapp" && data.canCompose && (
+                {canSuggest && (
                   <button
                     type="button"
                     className={buttonClass}
@@ -487,7 +492,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
                   {copy.saveDraft}
                 </button>
               </div>
-              {channel === "whatsapp" && data.canCompose && (
+              {canSuggest && (
                 <p className="mt-2 text-xs leading-5 text-slate-300">{draftCopy.hint}</p>
               )}
               {aiFailed && (
@@ -501,6 +506,12 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
                       <li key={code}>{draftCopy[code]}</li>
                     ))}
                   </ul>
+                </div>
+              )}
+              {aiGloss && (
+                <div role="note" aria-label={draftCopy.gloss} className="mt-2 rounded-lg border border-white/15 p-2 text-xs leading-5 text-slate-200">
+                  <p className="font-semibold">{draftCopy.gloss}</p>
+                  <p className="ph-no-capture mt-1 whitespace-pre-wrap">{aiGloss}</p>
                 </div>
               )}
               {workflow && !editingDiffers && data.canSend && (

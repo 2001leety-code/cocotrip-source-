@@ -750,17 +750,20 @@ export default function AdminAiOpsCenterDevHarness() {
           reason: "REPLY_DISABLED",
           workflow: null,
         } satisfies CompanyEmailReplyDetail;
+      // ?email-reply=list = list/automatic mail: a hand-written draft only, no AI draft button, no send.
+      const listMail = params.get("email-reply") === "list";
       const detail: CompanyEmailReplyDetail = {
         messageId,
         sourceAtMs: replySourceAtMs,
         recipient: "synthetic-recipient@example.invalid",
         canCompose: !workflow?.providerAccepted,
         canSend:
+          !listMail &&
           (workflow?.status === "draft" ||
             (workflow?.status === "failed_pre_send" &&
               Boolean(workflow.failedAttemptId))) &&
           !workflow.providerAccepted,
-        reason: null,
+        reason: listMail ? "REPLY_CONTEXT_MISSING" : null,
         workflow,
       };
       return detail;
@@ -896,6 +899,15 @@ export default function AdminAiOpsCenterDevHarness() {
       previewCompanyEmailReplyTransport={{
         load: previewCompanyEmailReplyLoad,
         action: previewCompanyEmailReplyAction,
+        // Synthetic email "AI draft": no Gmail or LLM call. Shows the warning box and the read-only Korean gloss.
+        suggest: async (messageId) => {
+          if (messageId !== replyMessageId || params.get("email-reply") === "disabled") throw new Error("DRAFT_UNAVAILABLE");
+          return {
+            text: "Hello! Thank you for your email. Our team will check the date and confirm the exact quote for your group shortly.\n\nCocoTrip",
+            warnings: ["ATTACHMENT_NOT_READ"],
+            koreanGloss: "안녕하세요! 메일 감사합니다. 날짜를 확인하고 일행 견적을 곧 정확히 알려 드리겠습니다.",
+          };
+        },
       }}
       previewWhatsAppReplyTransport={previewWhatsAppReplyTransport}
     />
