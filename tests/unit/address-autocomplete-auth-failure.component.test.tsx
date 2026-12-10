@@ -19,7 +19,9 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv('VITE_NAVER_MAP_CLIENT_ID', 'synthetic-client');
   // SDK 가 이미 떠 있는 것처럼 — 지도는 만들어지고, 인증 실패만 따로 알려 온다.
-  w.naver = { maps: { Map: vi.fn(function Map() {}), LatLng: vi.fn(function LatLng() {}), Marker: vi.fn(function Marker() {}) } };
+  // 진짜 SDK 처럼 지도 칸에 인라인 스타일을 쓴다(인증 실패 때 회색 배경 + auth_fail 그림).
+  const Map = vi.fn(function Map(el: HTMLElement) { el.style.position = 'relative'; el.style.background = 'rgb(248, 249, 250)'; });
+  w.naver = { maps: { Map, LatLng: vi.fn(function LatLng() {}), Marker: vi.fn(function Marker() {}) } };
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items: [place] }))));
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -42,7 +44,10 @@ describe('address mini map — SDK auth failure', () => {
     expect(screen.queryByText('Mini map unavailable')).not.toBeInTheDocument();
 
     act(() => { w.navermap_authFailure!(); });
-    expect(screen.getByText('Mini map unavailable')).toBeInTheDocument();
+    const fallback = screen.getByText('Mini map unavailable');
+    // 안내는 새 칸이어야 한다 — SDK 가 지도 칸에 쓴 회색 배경을 물려받으면 흰 글자가 안 보인다.
+    expect(fallback.style.position).toBe('');
+    expect(fallback.style.background).toBe('');
 
     // 인증 알림은 한 번만 온다 — 같은 줄을 다시 골라도 (깃발 덕에) 빈 칸이 아니라 안내가 떠야 한다.
     fireEvent.click(screen.getByRole('button', { name: 'Re-enter' }));
