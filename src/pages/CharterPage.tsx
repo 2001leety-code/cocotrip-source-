@@ -522,7 +522,9 @@ export default function CharterPage() {
                       // 🔴 2026-07-18: 캡틴시트 프리미엄 청구 — body.vehicle 미전달이면 서버 가산 0
                       //   (위저드 대비 ₩33,000 과소청구). 표시가(quote.priceKRW)와 세트 fix.
                       vehicle={vehicle}
-                      memo={notes}
+                      // 손님 메모 앞에 'Notes: ' — 첫 조각이 손님 글이면 서버(api/_shared/pickup-time.js)가
+                      //   꾸민 'Inline booking from plan … | Time:' 줄을 시각으로 읽을 수 있다(2026-12-11 총괄 검사 꼭 A1).
+                      memo={notes ? `Notes: ${notes}` : ''}
                     />
                       <PayConsentNote className="mt-2 text-[11px] text-white/55" />
                     </>

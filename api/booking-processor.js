@@ -28,6 +28,7 @@ import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { escapeTelegram } from './_shared/escape.js';
 import { notify } from './_shared/notify.js';
 import { safeParseAmountUSD } from './_shared/amount-guard.js';
+import { bookingPickupTime } from './_shared/pickup-time.js';
 
 // ── 어드민 bypass 감지 ───────────────────────────────────────────────────
 // capturePaypalOrder → booking-processor 호출 시 orderID 에 ADMIN-BYPASS- prefix 가
@@ -400,6 +401,27 @@ const originalHandler = async (event) => {
   })();
   const enhancedMemo = [airportMemoLine, memo].filter(Boolean).join(' | ');
 
+  // 픽업·출발 시각(HH:MM, 한국 시간, 2026-12-10) — 문서에 남긴 값 > 수동 결제 tourTime > /charter 위저드 > memo 꼴.
+  // PDF·기본 메일·지갑·AI·기사 알림이 모두 이 값을 쓴다. 없으면 '' → 시각 줄을 만들지 않는다(지어내지 않음).
+  const pickupTime = bookingPickupTime({
+    pickupTime: storedBooking && storedBooking.pickupTime,
+    tourTime: storedBooking && storedBooking.tourTime,
+    itineraryData,
+    memo,
+  }) || '';
+  // 문서로 다시 만드는 길(어드민 재처리·일괄 재처리·PDF 다시 받기·날짜 변경 PDF·배차 글)에는 itineraryData 가 없다
+  // → 정한 값을 빈 값('' = 시각 없음)까지 문서 pickupTime 한 칸에 한 번 남긴다(도우미는 이 칸이 글자면 거기서 끝).
+  // 이미 글자로 있으면 위에서 그 값이 골라지므로 다시 쓰지 않는다.
+  // 🔴 tourTime 에는 쓰지 않는다(환불 마감이 읽는 칸 — 돈 규칙 그대로).
+  if (storedBooking && typeof storedBooking.pickupTime !== 'string') {
+    try {
+      const db = initAdminDb('booking-processor');
+      if (db) await db.collection('bookings').doc(orderID).set({ pickupTime }, { merge: true });
+    } catch (pickupErr) {
+      console.warn('[booking-processor] pickupTime 기록 실패(계속 진행):', pickupErr.message);
+    }
+  }
+
   const booking = {
     bookingRef,
     transactionId: orderID,
@@ -408,6 +430,7 @@ const originalHandler = async (event) => {
     customerPhone: customerPhone || '',
     product: product || '코코트립 서비스',
     tourDate: tourDate || '미정',
+    pickupTime,
     pickupLocation: pickupLocation || '',
     dropoffLocation: dropoffLocation || '',
     paxCount: paxCount || 1,

@@ -11,6 +11,7 @@ import { notify, sendDiscord } from './_shared/notify.js';
 import { isPreviewSuppressed, operatorSuppressedReceipt } from './_shared/preview-notification-policy.js';
 import { productDisplayLabel } from './_shared/pricing.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
+import { bookingPickupTime } from './_shared/pickup-time.js';
 
 const TELEGRAM_API = 'https://api.telegram.org';
 
@@ -157,6 +158,8 @@ PayPal 거래ID: <code>${booking.transactionId || '-'}</code>
 export async function sendDispatchAlert(booking) {
   const kst = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
   const route = [booking.pickupLocation, booking.dropoffLocation].filter(Boolean).join(' → ') || '-';
+  // 손님 바우처·메일에 찍히는 시각과 같은 값(HH:MM 꼴만 통과). 없으면 줄 없음.
+  const pickupTime = bookingPickupTime(booking);
 
   const msg = `🚐 <b>신규 배차 요청</b>
 
@@ -165,7 +168,7 @@ export async function sendDispatchAlert(booking) {
 고객: ${booking.customerName || '-'}
 연락처: ${booking.customerPhone || '-'}
 상품: ${(booking.product || booking.productType) ? productDisplayLabel(booking.product || booking.productType) : '-'}
-날짜: <b>${booking.tourDate || '-'}</b>
+날짜: <b>${booking.tourDate || '-'}</b>${pickupTime ? `\n시간: <b>${pickupTime}</b>` : ''}
 인원: ${booking.paxCount || '-'}명
 차종: ${booking.vehicleType || '-'}
 경로: ${route}${airportSectionHtml(booking.airport)}${booking.memo ? `\n\n📝 메모\n${booking.memo}` : ''}
