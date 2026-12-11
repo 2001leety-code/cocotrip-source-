@@ -5,7 +5,7 @@
   "theme": "대릉원 + 동궁과월지 + 첨성대 + 황리단길",
   "theme_i18n": {
     "ko": "대릉원 + 동궁과월지 + 첨성대 + 황리단길",
-    "en": "Daereungwon + Donggung & Wolji + Cheomseongdae + Hwangniданgil",
+    "en": "Daereungwon + Donggung & Wolji + Cheomseongdae + Hwangnidan-gil",
     "ja": "大陵苑 + 東宮と月池 + 瞻星台 + ファンリダンギル",
     "zh": "大陵苑 + 东宫与月池 + 瞻星台 + 黄里街"
   },
@@ -107,7 +107,7 @@
       "name": "황리단길",
       "name_i18n": {
         "ko": "황리단길",
-        "en": "Hwangniданgil Street",
+        "en": "Hwangnidan-gil Street",
         "ja": "ファンリダンギル",
         "zh": "黄里街"
       },

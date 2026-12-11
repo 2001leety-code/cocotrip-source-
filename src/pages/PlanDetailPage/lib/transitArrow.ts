@@ -15,6 +15,7 @@ export function methodLabel(method: string | undefined, trKeys: Record<string, s
     train: trKeys.methodTrain,
     walk: trKeys.walk,
     ferry: trKeys.methodFerry,
+    shuttle: trKeys.methodShuttle,
   };
   return map[method] || method;
 }

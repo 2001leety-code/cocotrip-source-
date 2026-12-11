@@ -1633,6 +1633,7 @@
       "methodTaxi": "タクシー",
       "methodTrain": "電車",
       "methodFerry": "フェリー",
+      "methodShuttle": "シャトルバス",
       "walk": "徒歩",
       "totalWalk": "徒歩合計",
       "dayWalk": "徒歩",
