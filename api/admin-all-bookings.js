@@ -160,7 +160,7 @@ function normalizePaypalBooking(id, b) {
       && !hasRefundHistory,
     // 게스트 관리 링크 재발송(action=resend-manage-link) 대상 표시 — 토큰·링크는 싣지 않는다.
     guestManaged: isGuestManagedBooking(b),
-    manageLinkPending: Boolean(b.manageLinkPending), // 날짜 변경 뒤 새 링크 메일 실패(또는 삭제 실패) — 전달 확인 필요
+    manageLinkPending: Boolean(b.manageLinkPending), // 관리 링크 전달 확인 필요 — 날짜 변경 뒤 새 링크 메일 실패(또는 삭제 실패), 또는 첫 확인 메일과 따로 PayPal 주소로 보내는 링크가 아직 안 감(2026-12-11)
     manageLinkResentAt: toMillis(b.manageLinkResentAt) || null,
   };
 }

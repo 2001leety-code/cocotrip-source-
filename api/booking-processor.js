@@ -735,6 +735,8 @@ const originalHandler = async (event) => {
       notify('admin', `⚠️ <b>확인메일 발송 결과 미상</b>\n\n주문: <code>${escapeTelegram(orderID)}</code>\n→ 자동 재발송하지 않았습니다. 수신 여부 확인 후 수동 처리하세요.`).catch(() => {});
     }
   } else {
+    // 관리 링크를 PayPal 주소로 따로 보낼 예약인데 확인 메일에서 멈춤 → 결과 미상 알림에 한 줄 더(링크·주소는 안 적음).
+    let manageLinkHeld = false;
     try {
       let emailContent;
       let voucherText = '';
@@ -776,6 +778,7 @@ const originalHandler = async (event) => {
       const linkTo = manage ? storedBooking.payerEmail : '';
       const manageSeparately = !!manage && !sameEmailAddress(confirmTo, linkTo);
       console.log('[booking-processor] 확인 메일 받는 곳:', bookerEmail ? 'form' : 'paypal', manageSeparately ? '| 관리 링크 = PayPal 따로' : '');
+      manageLinkHeld = manageSeparately;
       if (manageSeparately) await markManageLinkPending(orderID, storedBooking);
       await sendBookingConfirmation(confirmTo, emailContent, voucherText, pdfBuffer, walletUrl, manageSeparately ? null : manage, language);
       results.steps.email = 'ok';
@@ -808,7 +811,7 @@ const originalHandler = async (event) => {
         }
         results.steps.email = `outcome_unknown: ${err.code || err.message}`;
         results.stepStatus.email = STEP.OUTCOME_UNKNOWN;
-        notify('admin', `⚠️ <b>확인메일 발송 결과 미상</b>\n\n주문: <code>${escapeTelegram(orderID)}</code>\n오류: ${escapeTelegram(err.code || err.message)}\n→ 자동 재발송하지 않았습니다. 수신 여부 확인 후 수동 처리하세요.`).catch(() => {});
+        notify('admin', `⚠️ <b>확인메일 발송 결과 미상</b>\n\n주문: <code>${escapeTelegram(orderID)}</code>\n오류: ${escapeTelegram(err.code || err.message)}\n→ 자동 재발송하지 않았습니다. 수신 여부 확인 후 수동 처리하세요.${manageLinkHeld ? '\n→ 관리(취소) 링크 메일(PayPal 주소로 따로 가는 메일)도 아직 안 보냈습니다. 어드민 예약 목록 \'링크 전달 확인 필요\' → 관리 링크 다시 보내기.' : ''}`).catch(() => {});
       } else {
         // 확실히 안 나갔다 → 마커를 풀어 재발송(재시도 안전).
         results.stepStatus.email = STEP.RETRYABLE;

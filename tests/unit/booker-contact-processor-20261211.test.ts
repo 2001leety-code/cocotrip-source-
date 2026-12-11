@@ -59,6 +59,7 @@ vi.mock('../../api/_exchange-rate.js', () => ({ getUsdToKrwRaw: vi.fn(async () =
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => db }));
 
 const { default: handler } = await import('../../api/booking-processor.js');
+const { notify } = await import('../../api/_shared/notify.js');
 
 const ORDER = 'ORD-BOOKER-1';
 const DOC = `bookings/${ORDER}`;
@@ -110,6 +111,7 @@ beforeEach(() => {
   for (const list of [...customerSides(), seen.confirm, seen.plain, seen.alerts, seen.pendingAtConfirm]) list.length = 0;
   seen.plainFail = null;
   seen.confirmFail = null;
+  vi.mocked(notify).mockClear();
   global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true }), text: async () => '' })) as never;
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -188,6 +190,28 @@ describe('booking-processor — 확인 메일과 관리 링크 받는 곳 (결�
     expect(seen.confirm[0][5]).toMatchObject({ url: expect.stringContaining('/booking/manage#t=') });
     expect(seen.plain).toHaveLength(0);
     expect(db.__get(DOC).manageLinkPending).toBeUndefined();
+  });
+
+  it('확인 메일 결과 미상(타임아웃) → 링크도 안 보냄 · 표시 남음 · 운영자 알림에 "관리 링크도 아직 안 감"(주소·링크 없이)', async () => {
+    seed();
+    seen.confirmFail = Object.assign(new Error('socket timeout'), { code: 'ETIMEDOUT' });
+    await run();
+    expect(seen.plain).toHaveLength(0);
+    expect(db.__get(DOC).manageLinkPending).toMatchObject({ version: 0 });
+    const texts = vi.mocked(notify).mock.calls.map((c) => String(c[1])).filter((t) => t.includes('확인메일 발송 결과 미상'));
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).toContain('관리(취소) 링크 메일');
+    expect(texts[0]).not.toContain(PAYER.email);
+    expect(texts[0]).not.toContain('/booking/manage');
+  });
+
+  it('한 통으로 보내는 예약(같은 주소)의 결과 미상 알림에는 링크 줄이 없다', async () => {
+    seed({ bookerEmail: PAYER.email });
+    seen.confirmFail = Object.assign(new Error('socket timeout'), { code: 'ETIMEDOUT' });
+    await run();
+    const texts = vi.mocked(notify).mock.calls.map((c) => String(c[1])).filter((t) => t.includes('확인메일 발송 결과 미상'));
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).not.toContain('관리(취소) 링크 메일');
   });
 
   it('회원 예약(uid)은 관리 링크가 없다 → 폼 이메일로 한 통, 따로 보내지 않는다', async () => {

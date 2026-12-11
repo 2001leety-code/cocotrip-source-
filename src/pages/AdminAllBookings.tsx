@@ -408,7 +408,7 @@ export default function AdminAllBookings() {
                       </button>
                     )}
                     {blockReason && <span className="text-[10px] text-white/40">{blockReason}</span>}
-                    {/* 게스트 예약 — 관리 링크 재발송. pending = 날짜 변경 뒤 새 링크 메일 실패(또는 삭제 실패)로 남은 표시. */}
+                    {/* 게스트 예약 — 관리 링크 재발송. pending = 날짜 변경 뒤 새 링크 메일 실패(또는 삭제 실패), 또는 첫 결제 뒤 PayPal 주소로 따로 보내는 링크가 아직 안 감(2026-12-11). */}
                     {b.guestManaged && b.status === 'CONFIRMED' && (
                       <>
                         {b.manageLinkPending && (

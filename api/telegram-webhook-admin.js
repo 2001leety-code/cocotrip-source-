@@ -32,6 +32,7 @@ import { translate } from './_shared/translator.js';
 import { sendDispatchToDriver, broadcastDispatchToDrivers, DISPATCH_RETENTION_NOTICE } from './_shared/dispatch-helpers.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isUnassigned } from './_crons/dispatch-reminder.js';
+import { bookingGuestName } from './_shared/booking-contact.js';
 import { morningBriefingTask } from './_crons/morning-briefing.js';
 import { resolveDecision, DECISION_COLLECTION } from './_shared/decisionQueue.js';
 
@@ -963,7 +964,7 @@ async function handleBookingsCommand(botToken, p) {
     lines.push(
       `${statusIcon} <code>${doc.id.slice(0, 18)}</code>\n` +
       `  ${b.productType || '-'} · ${b.paxCount || '?'}명${driverInfo}\n` +
-      `  ${b.payerName || b.userEmail || '-'} · $${b.amountUSD || '0'}`
+      `  ${bookingGuestName(b) || b.userEmail || '-'} · $${b.amountUSD || '0'}`
     );
   });
 
@@ -1041,8 +1042,8 @@ async function handleSearchCommand(botToken, p) {
     if (matches.some((m) => m.id === doc.id)) return;
     const b = doc.data();
     const hay = [
-      doc.id, b.payerName, b.customerName,
-      b.userEmail, b.payerEmail, b.customerEmail,
+      doc.id, b.bookerName, b.payerName, b.customerName,
+      b.bookerEmail, b.userEmail, b.payerEmail, b.customerEmail,
       b.customerPhone, b.phone,
     ].map((v) => String(v || '').toLowerCase()).join(' | ');
     if (hay.includes(q)) matches.push({ id: doc.id, ...b });
@@ -1070,7 +1071,7 @@ async function handleSearchCommand(botToken, p) {
     matches.slice(0, 15).forEach((b) => {
       lines.push(
         `<code>${b.id.slice(0, 20)}</code> · ${b.tourDate || '-'}\n` +
-        `  ${b.payerName || b.customerName || b.userEmail || '-'} · ${b.productType || '-'} · $${b.amountUSD || '0'}`
+        `  ${bookingGuestName(b) || b.userEmail || '-'} · ${b.productType || '-'} · $${b.amountUSD || '0'}`
       );
     });
     if (matches.length > 15) lines.push(`… 외 ${matches.length - 15}건`);
@@ -1113,9 +1114,9 @@ async function handleBookingDetailCommand(botToken, p) {
     `상품: ${b.productType || '-'}`,
     `투어일: ${b.tourDate || '-'}${b.tourTime ? ' ' + b.tourTime : ''}`,
     `인원: ${b.paxCount || '?'}명`,
-    `고객: ${b.payerName || b.customerName || '-'}`,
+    `고객: ${bookingGuestName(b) || '-'}`,
     `연락처: ${b.customerPhone || b.phone || '-'}`,
-    `이메일: ${b.userEmail || b.payerEmail || b.customerEmail || '-'}`,
+    `이메일: ${b.bookerEmail || b.userEmail || b.payerEmail || b.customerEmail || '-'}`,
     `픽업: ${b.pickupLocation || '-'}`,
     `드롭: ${b.dropoffLocation || '-'}`,
     b.flightNumber ? `항공편: ${b.flightNumber}` : null,
@@ -1196,7 +1197,7 @@ async function handleUpcomingCommand(botToken, p) {
     const driverInfo = b.driver ? `🚗 ${b.driver}` : '⚠️ 미배차';
     lines.push(
       ` <code>${b.id.slice(0, 18)}</code> ${b.tourTime || ''}\n` +
-      `   ${b.productType || '-'} · ${b.paxCount || '?'}명 · ${b.payerName || b.customerName || '-'} · ${driverInfo}\n` +
+      `   ${b.productType || '-'} · ${b.paxCount || '?'}명 · ${bookingGuestName(b) || '-'} · ${driverInfo}\n` +
       `   픽업: ${b.pickupLocation || '-'}`
     );
   });
@@ -1481,7 +1482,7 @@ async function handlePendingDispatchCommand(botToken, p) {
 
 // /unassigned [일수] — 다가오는 운행 중 기사 미배정 (기본 7일, 1~30 clamp) (읽기 전용)
 //   isUnassigned SSOT = dispatch-reminder cron 과 동일 판정. 쿼리도 fetchUnassignedBookings 와 동일 패턴.
-async function handleUnassignedCommand(botToken, p) {
+export async function handleUnassignedCommand(botToken, p) {
   let days = 7;
   const arg = (p.args[0] || '').trim();
   if (/^\d+$/.test(arg)) days = Math.min(Math.max(parseInt(arg, 10), 1), 30);
@@ -1514,7 +1515,7 @@ async function handleUnassignedCommand(botToken, p) {
     rows.push({
       id: doc.id,
       bookingRef: b.bookingRef || doc.id,
-      customerName: b.payerName || b.customerName || '-',
+      customerName: bookingGuestName(b) || '-', // 2026-12-11 결정 d: 폼(여권) 이름 먼저 — dispatch-reminder 와 같게
       productType: b.productType || b.product || '-',
       tourDate: b.tourDate || '-',
       paxCount: b.paxCount || '?',
@@ -1894,7 +1895,7 @@ async function handleCsAdd(botToken, p) {
     const bookingDoc = await db.collection('bookings').doc(orderID).get();
     if (bookingDoc.exists) {
       const b = bookingDoc.data();
-      customer = b.payerName || b.userEmail || '';
+      customer = bookingGuestName(b) || b.userEmail || '';
     }
   } catch {}
 
