@@ -53,6 +53,7 @@ import {
   getCachedTranslation,
   setCachedTranslation,
 } from './place-translation-cache.js';
+import { romanizeHangulMechanical } from '../_transit_localization.js';
 
 const GEMINI_VERSION = 'gemini-2.5-flash';
 
@@ -328,6 +329,7 @@ STRICT RULES:
 - Output ONLY the final result. No explanation, no quotes, no labels, no romanization parenthetical.
 - Use consistent capitalization (Title Case for proper nouns).
 - Preserve numbers, branch indicators ("점" → branch), unit suffixes naturally.
+- Never leave Hangul in any value.
 
 ${placeListTail(texts)}`;
   }
@@ -351,6 +353,7 @@ STRICT RULES:
 - Use kanji phonetic form where available for native Korean words: 광안리 → 広安里, 해운대 → 海雲台.
 - Output ONLY the final result. No explanation, no quotes, no labels, no romanization.
 - Preserve numbers and branch indicators (점 → 店).
+- Never leave Hangul in any value. If you are not sure of the kanji, write the Korean sound in Katakana (노원 → ノウォン).
 
 ${placeListTail(texts)}`;
   }
@@ -374,6 +377,7 @@ STRICT RULES:
 - Use established Chinese brand names: 롯데호텔 → 乐天酒店, 신라호텔 → 新罗酒店, 스타벅스 → 星巴克.
 - Output ONLY the final result. No explanation, no quotes, no labels, no pinyin.
 - Preserve numbers and branch indicators (점 → 店).
+- Never leave Hangul in any value. If no Chinese form is known, use the brand's Latin name or Korean Revised Romanization in Latin letters (not pinyin).
 
 ${placeListTail(texts)}`;
   }
@@ -396,7 +400,7 @@ Lines:
 ${texts.map((t, i) => `${i + 1}. ${String(t).replace(/[\r\n]+/g, ' ')}`).join('\n')}`;
 }
 
-// 항목 하나 검사 — 문자열 · 앞뒤 공백·따옴표 뗀 뒤 빈 글 아님 · 한 줄 · 한글 없음. 실패 = null(그 항목만 원문, 캐시 안 씀).
+// 항목 하나 검사 — 문자열 · 앞뒤 공백·따옴표 뗀 뒤 빈 글 아님 · 한 줄 · 한글 없음. 실패 = null(그 항목은 원문의 한글만 로마자, 캐시 안 씀).
 // 한 줄: 2026-12-09 미리보기 실측 "Ralla Select Gyeongju The Plate\n\nWait, I need to correct that. …" 이 손님 주소창에 그대로 떴다.
 // 한글: ja·zh 의 한자는 정상이지만 한글이 남으면 번역 실패다.
 const PLACE_ANSWER_MAX_CHARS = 200;
@@ -410,15 +414,35 @@ function cleanPlaceAnswer(v) {
   return out;
 }
 
-// 원문과 맞대 보는 검사 — LLM 답과 캐시 값(운영자가 고친 manual 은 빼고) 둘 다에 건다. 실패 = 그 칸만 원문, 캐시 값이면 다시 번역해 덮어쓴다.
+// 원문과 맞대 보는 검사 — LLM 답과 캐시 값(운영자가 고친 manual 은 빼고) 둘 다에 건다. 실패 = 그 칸만 원문의 한글을 로마자로, 캐시 값이면 다시 번역해 덮어쓴다.
+// 한글: LLM 답은 cleanPlaceAnswer 가 이미 막는다. 여기서는 캐시에 든 옛 한글 값(manual 아님)을 다시 번역하게 한다 — 안 그러면 캐시에 걸려 영영 로마자 대체로만 보인다.
 // 끝이 '>': 분류(음식점>한식)가 "Restaurants >" 로 잘린 값. 옛 코드(글마다 호출·출력 상한 128)가 캐시에 남겼다.
 // 두 자리 이상 숫자: 번지·도로 번호는 번역해도 그대로다. 사라졌으면 주소가 빠졌거나 줄이 어긋난 답이다
 //   (2026-12-09 미리보기 "…하회리 276 이화식당 안동점" → "Ihwa Sikdang Andong Branch"). 전각 숫자(５４)는 같은 숫자로 본다.
 // ponytail: 한 자리 숫자는 안 본다(1층 → First Floor·一楼 처럼 글자로 바뀐다) — 한 자리 번지가 빠진 답은 못 잡는다.
 function fitsSource(src, out) {
+  if (HANGUL_RE.test(out)) return false;
   if (/>\s*$/.test(out) && !/>\s*$/.test(src)) return false;
   const norm = String(out).normalize('NFKC');
   return (String(src).match(/\d{2,}/g) || []).every((n) => norm.includes(n));
+}
+
+/**
+ * 마지막 대체 — en·ja·zh 손님 칸에 한글이 남지 않게, 글 안의 한글 음절 덩어리만 로마자로 바꾼다(교통 역 이름과 같은 표, 덩어리 첫 글자 대문자).
+ * 2026-12-11 운영 ja 景福宮 검색: LLM 이 `경복궁 노원점` 을 `景福宮 노원店` 으로 답해 검사에서 탈락 → 손님 칸에 한글 원문이 떴다.
+ * NFC 먼저: 낱자모를 이어 붙인 글(ᄀ+ᅧ+ᆼ)을 음절로 합친다. 그 뒤 남은 한글 글자(낱자모 ㅋㅋ·빈 자리 U+D7A4~D7AF)는 지운다.
+ * 다 지워져 빈 글이면 '-' — place-search.js 의 `n.text || it.name` 이 빈 글을 보고 한글 원문을 되살리지 않게.
+ * ponytail: 소리 바뀜 규칙이 없다(종로 → Jongro, 신라 → Sinra) · 겹받침은 글자대로(ㄺ → lk) · ja·zh 손님에게도 라틴 글자다.
+ *   가타카나 대체·소리 바뀜은 같은 글이 자주 탈락하면(경고의 hangul 수) 그때 본다.
+ */
+const HANGUL_ALL_RE = new RegExp(HANGUL_RE.source, 'g');
+export function romanizeHangul(text) {
+  const out = String(text || '').normalize('NFC')
+    .replace(/[가-힣]+/g, (run) => romanizeHangulMechanical(run))
+    .replace(HANGUL_ALL_RE, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return out || '-';
 }
 
 // 8초: 함수 한도 15초(place-search.js maxDuration) − 검색어 바꾸기 3초 − 둘째 네이버 3초 앞 여유.
@@ -438,7 +462,7 @@ const PLACE_BATCH_TIMEOUT_MS = 8000;
  */
 async function llmTranslatePlaceBatch(texts, targetLang, ledger) {
   const fail = (reason, extra) => {
-    console.warn('[translator.translatePlaceNames] batch failed — sent lines stay original', { reason, items: texts.length, ...extra });
+    console.warn('[translator.translatePlaceNames] batch failed — sent lines fall back to romanized Korean', { reason, items: texts.length, ...extra });
     return null;
   };
   const client = getClient(ledger, true);
@@ -478,7 +502,14 @@ async function llmTranslatePlaceBatch(texts, targetLang, ledger) {
       return a && fitsSource(t, a) ? a : null;
     });
     const bad = out.filter((v) => !v).length;
-    if (bad) console.warn('[translator.translatePlaceNames] lines kept original (failed the answer check)', { failed: bad, items: texts.length });
+    if (bad) {
+      // hangul = 탈락 항목 중 답에 한글이 남은 수(모르는 한국어 낱말을 한글로 둔 답). 글 원문은 안 찍는다.
+      const hangul = out.filter((v, i) => {
+        const a = parsed[String(i + 1)];
+        return !v && typeof a === 'string' && HANGUL_RE.test(a);
+      }).length;
+      console.warn('[translator.translatePlaceNames] lines fall back to romanized Korean (failed the answer check)', { failed: bad, hangul, items: texts.length });
+    }
     return out;
   } catch (err) {
     return fail('error', { message: String((err && err.message) || '').slice(0, 120) });
@@ -495,12 +526,14 @@ async function llmTranslatePlaceBatch(texts, targetLang, ledger) {
  *   1. lang 이 en·ja·zh 아님 · 빈 글 · 한글 없는 글 → 원문(source 'original')
  *   2. 같은 글은 한 번만(앞뒤 공백 뗀 글 기준 — 분류·주소는 줄마다 겹친다)
  *   3. Layer 2: Firestore 캐시 — 한 줄 값만 쓴다(manual 포함, LLM 에 안 감). 여러 줄 값(한 줄 검사 전에 저장된 혼잣말)과
- *      원문과 안 맞는 값(끝이 '>' 로 잘림·번지가 빠짐 — fitsSource, manual 은 검사 안 함)은 없는 것으로 보고 다시 번역한다
+ *      원문과 안 맞는 값(한글이 남음·끝이 '>' 로 잘림·번지가 빠짐 — fitsSource, manual 은 검사 안 함)은 없는 것으로 보고 다시 번역한다
  *      — 좋은 답이 오면 덮어쓴다(manual 보호는 setCachedTranslation 안에 있다).
  *   4. Layer 3: 매핑 표 — 글 전체가 풀릴 때만(+ 캐시 쓰기)
- *   5. Layer 1: 남은 글이 있으면 LLM 1번(llmTranslatePlaceBatch). 실패한 글은 원문(source 'fallback'), 캐시 안 씀.
+ *   5. Layer 1: 남은 글이 있으면 LLM 1번(llmTranslatePlaceBatch). 실패한 글은 source 'fallback'(글은 7번에서 로마자), 캐시 안 씀.
  *   6. 캐시 쓰기를 다 기다린 뒤 돌려준다 — 응답 뒤로 미루면 서버가 쓰기를 버릴 수 있다(캐시가 안 쌓여 검색마다 LLM).
  *      쓰기 실패는 결과에 영향 없다.
+ *   7. 마지막(en·ja·zh 만): 돌려줄 글에 한글이 남았으면(fallback·한글이 든 manual 캐시 값) 한글만 로마자로 바꾼다(romanizeHangul).
+ *      source 는 그대로, 캐시 쓰기 없음. 손님 칸에 한글 원문이 뜨지 않게 하는 마지막 그물(2026-12-11 운영 ja `경복궁 노원점`).
  * throw 하지 않는다. 손님이 친 검색어는 여기 들어오지 않는다(네이버 결과 글만).
  *
  * @param {string[]} texts
@@ -551,13 +584,17 @@ export async function translatePlaceNames(texts, lang, opts = {}) {
         done.set(s, { text: t, source: 'gemini' });
         writes.push(setCachedTranslation(s, lang, t, 'gemini', { geminiVersion: GEMINI_VERSION }));
       } else {
-        // 실패 → 원문 그대로 (silent fail X — caller 가 source 로 인지 가능)
+        // 실패 → 원문(아래 마지막 단계에서 한글만 로마자). source 'fallback' 으로 caller 가 알 수 있다. 캐시 안 씀.
         done.set(s, { text: s, source: 'fallback' });
       }
     });
   }
 
   await Promise.allSettled(writes);
+  // 마지막 그물 — writes 는 위에서 이미 모였고 거기엔 한글 없는 값만 있다. 로마자 값은 캐시에 안 간다.
+  if (translatable) {
+    for (const d of done.values()) if (HANGUL_RE.test(d.text)) d.text = romanizeHangul(d.text);
+  }
   return texts.map((t, i) => ({ ...done.get(keys[i]), original: String(t || '') }));
 }
 
