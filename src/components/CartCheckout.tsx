@@ -272,8 +272,8 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         <div className="text-4xl mb-3" aria-hidden="true">🕒</div>
         <p className="text-white font-semibold mb-1 customer-checkout-state-title">{recoveryHeadline(recovery, language)}</p>
         {capturing && (
-          <p role="status" className="flex items-center justify-center gap-1.5 text-xs text-amber-200 mb-2">
-            <span aria-hidden="true" className="w-3.5 h-3.5 shrink-0 border-2 border-amber-200 border-t-transparent rounded-full animate-spin motion-reduce:animate-none" />
+          <p role="status" className="text-xs text-amber-200 mb-2 text-balance">
+            <span aria-hidden="true" className="inline-block align-middle mr-1.5 w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin motion-reduce:animate-none" />
             {rc.waiting}
           </p>
         )}

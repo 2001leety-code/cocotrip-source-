@@ -1102,8 +1102,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         <div role="status" className="space-y-2">
           <p ref={recoveryHeadRef} tabIndex={-1} className="text-sm font-semibold text-amber-200 focus:outline-none">{recoveryHeadline(recovery, lang)}</p>
           {capturing && (
-            <p className="flex items-center gap-1.5 text-xs text-amber-200">
-              <Loader2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0 animate-spin motion-reduce:animate-none" />{rc.waiting}
+            <p className="flex items-start gap-1.5 text-xs text-amber-200">
+              <Loader2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0 mt-px animate-spin motion-reduce:animate-none" />{rc.waiting}
             </p>
           )}
           <p className="text-xs text-white/70">{rc.detail}</p>
