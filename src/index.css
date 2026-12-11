@@ -1322,6 +1322,9 @@ html[data-menu-open="true"] .early-bird-banner {
     filter: brightness(0.98) !important;
   }
 
+  /* 2026-12-11 장바구니 결제 칸(.cocotrip-mobile-cart-checkout)은 아래 두 "보라 버튼 흰 글자" 목록에서 뺐다.
+     customer-night.css 가 장바구니 보라 버튼 바탕을 연보라 토큰(--ec-button-primary-bg)으로 바꾸기 때문에, 흰 글자를 강제하면
+     휴대폰에서 약 1.8:1 이었다. 이제 글자는 위 흰 바탕 [class*="text-white"] 규칙의 #15143d(약 9.8:1) — 데스크톱과 같은 꼴. PR #1570. */
   :is(
     .cocotrip-mobile-booking-form,
     .cocotrip-mobile-booking-dialog,
@@ -1348,7 +1351,6 @@ html[data-menu-open="true"] .early-bird-banner {
     .cocotrip-mobile-inquiry-modal,
     .cocotrip-mobile-phone-modal,
     .cocotrip-mobile-refund-modal,
-    .cocotrip-mobile-cart-checkout,
     .cocotrip-mobile-paypal,
     .cocotrip-mobile-paypal-success
   ) :is(button, a)[class*="bg-[#7C5CFC"] {
@@ -1382,7 +1384,6 @@ html[data-menu-open="true"] .early-bird-banner {
     .cocotrip-mobile-inquiry-modal,
     .cocotrip-mobile-phone-modal,
     .cocotrip-mobile-refund-modal,
-    .cocotrip-mobile-cart-checkout,
     .cocotrip-mobile-paypal,
     .cocotrip-mobile-paypal-success
   ) :is(button, a)[class*="bg-[#7C5CFC"] * {

@@ -336,7 +336,8 @@ describe('RECOVERY_AUTH_REQUIRED on a fresh order (2026-10-10 R2) — no flow-wi
 });
 
 describe('PayPalBookingButton — wait notice while the capture request runs (2026-12-11 ②)', () => {
-  const WAIT = recoveryCopy('en').waiting;
+  // DOM text is whitespace-normalized by testing-library (nbsp -> space); normalize the matcher the same way.
+  const WAIT = recoveryCopy('en').waiting.replace(/\s+/g, ' ');
 
   it('shows the spinner + notice only while capture is in flight, inside the one existing status region', async () => {
     let resolveCapture: (v: unknown) => void = () => {};
@@ -414,7 +415,8 @@ describe('PayPalBookingButton — booker (form) name/email (2026-12-11 ①)', ()
 });
 
 describe('CartCheckout — wait notice while the capture request runs (2026-12-11 ②, screen only)', () => {
-  const WAIT = recoveryCopy('en').waiting;
+  // DOM text is whitespace-normalized by testing-library (nbsp -> space); normalize the matcher the same way.
+  const WAIT = recoveryCopy('en').waiting.replace(/\s+/g, ' ');
   const cartCreate = { ok: true, data: { orderID: 'CART-1', usdAmount: '100.00', totalKRW: 135000 } };
 
   it('spinner + notice only while the cart capture is in flight, inside the one status region; the capture body is unchanged (no cart contact storage this time)', async () => {
