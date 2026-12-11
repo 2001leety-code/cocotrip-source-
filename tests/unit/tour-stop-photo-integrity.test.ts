@@ -299,10 +299,13 @@ describe('투어 stop 사진 내용 계약 (P0 2026-08-21 — 장소 오배선 �
     expect(mismatched, `stop 과 사진 피사체 불일치:\n${mismatched.join('\n')}`).toEqual([]);
   });
 
+  // stopPhotoEntries() 는 "/" 경로만 남긴다 → G 는 http(Storage·외부) 사진까지 보도록 따로 돈다.
   it('G. stop 사진은 공공누리 1유형 확인본만 (AI 사람 사진·출처 모르는 사진 차단)', () => {
-    const notKogl = stopPhotoEntries()
-      .filter((e) => !isKoglType1Photo(e.path))
-      .map((e) => `${e.tour.slug} / ${e.stop.name.ko} -> ${e.path}`);
+    const notKogl = TOURS.flatMap((tour) =>
+      (tour.stops || [])
+        .filter((stop) => stop.photo && !isKoglType1Photo(stop.photo))
+        .map((stop) => `${tour.slug} / ${stop.name.ko} -> ${JSON.stringify(stop.photo)}`),
+    );
     expect(
       notKogl,
       `공공누리 1유형이 확인 안 된 stop 사진 — 빼거나, 한국관광콘텐츠랩에서 1유형을 확인해 src/lib/koglPhotos.ts 에 올릴 것:\n${notKogl.join('\n')}`,
