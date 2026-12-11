@@ -32,3 +32,17 @@ export function cleanContactEmail(value) {
 export function joinContactName(lastName, firstName) {
   return lastName && firstName ? `${lastName} ${firstName}` : '';
 }
+
+/**
+ * 예약 → 바우처·알림에 찍을 손님 이름 하나 (2026-12-11 운영자 결정 d — 한 곳에서만 고른다).
+ *   폼(여권) 이름 bookerName → 예전 customerName → PayPal payerName. 글자가 아니거나 비면 다음으로, 다 없으면 ''.
+ *   쓰는 곳: booking-processor(새 예약 PDF·메일·시트·알림·지갑) · booking-change-emails(날짜 변경 PDF) ·
+ *   voucher.js(바우처 다시 받기) · _crons/dispatch-reminder(배차 미입력 알림).
+ */
+export function bookingGuestName(b) {
+  const d = b || {};
+  for (const v of [d.bookerName, d.customerName, d.payerName]) {
+    if (typeof v === 'string' && v.trim()) return v.trim();
+  }
+  return '';
+}

@@ -16,6 +16,8 @@ const seen = vi.hoisted(() => ({
   sheets: [] as any[], pdf: [] as any[], wallet: [] as any[], ai: [] as any[], aiVoucher: [] as any[],
   dispatch: [] as any[], payment: [] as any[], confirm: [] as any[][], plain: [] as any[], alerts: [] as any[],
   plainFail: null as null | Error,
+  confirmFail: null as null | Error,
+  pendingAtConfirm: [] as any[],
 }));
 let db: ReturnType<typeof createFakeFirestore>;
 
@@ -34,7 +36,12 @@ vi.mock('../../api/_google-sheets.js', () => ({
   updateBookingStatus: vi.fn(async () => true),
 }));
 vi.mock('../../api/_send-email.js', () => ({
-  sendBookingConfirmation: vi.fn(async (...args: any[]) => { seen.confirm.push(args); }),
+  sendBookingConfirmation: vi.fn(async (...args: any[]) => {
+    seen.confirm.push(args);
+    // "보내야 함" 표시가 확인 메일보다 먼저 남았는지 — 보내는 순간의 문서 상태.
+    seen.pendingAtConfirm.push((db.__get(`bookings/ORD-BOOKER-1`) || {}).manageLinkPending || null);
+    if (seen.confirmFail) throw seen.confirmFail;
+  }),
   buildDefaultConfirmationEmail: () => ({ subject: 's', html: 'h', text: 't' }),
   sendEmail: vi.fn(async (opts: any) => {
     seen.plain.push(opts);
@@ -60,7 +67,7 @@ const PAYER = { name: 'Paypal Payer', email: 'payer@example.invalid' };
 const BOOKER = { lastName: 'HONG', firstName: 'GILDONG', name: 'HONG GILDONG', email: 'booker@example.invalid' };
 const savedEnv = { ...process.env };
 
-async function run() {
+async function run(extra: Record<string, unknown> = {}) {
   const out = { statusCode: 0, body: null as any };
   const res = {
     setHeader() {},
@@ -73,7 +80,7 @@ async function run() {
     headers: { 'x-internal-token': 'secret-tok' },
     body: {
       orderID: ORDER, bookingRef: REF, payerEmail: PAYER.email, payerName: PAYER.name,
-      amount: '9.90', product: 'charter', tourDate: '2099-12-20', memo: 'free note', language: 'en',
+      amount: '9.90', product: 'charter', tourDate: '2099-12-20', memo: 'free note', language: 'en', ...extra,
     },
   } as any, res as any);
   return out;
@@ -100,8 +107,9 @@ beforeEach(() => {
   process.env.VERCEL_URL = 'preview-host.vercel.app';
   process.env.GOOGLE_SHEETS_SPREADSHEET_ID = 'S';
   process.env.BOOKING_MANAGE_SIGNING_SECRET = 'b'.repeat(48);
-  for (const list of [...customerSides(), seen.confirm, seen.plain, seen.alerts]) list.length = 0;
+  for (const list of [...customerSides(), seen.confirm, seen.plain, seen.alerts, seen.pendingAtConfirm]) list.length = 0;
   seen.plainFail = null;
+  seen.confirmFail = null;
   global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true }), text: async () => '' })) as never;
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -155,6 +163,7 @@ describe('booking-processor — 확인 메일과 관리 링크 받는 곳 (결�
     expect(seen.confirm).toHaveLength(1);
     expect(seen.confirm[0][0]).toBe(BOOKER.email);
     expect(seen.confirm[0][5]).toBeNull();
+    expect(seen.pendingAtConfirm[0]).toMatchObject({ version: 0 }); // 확인 메일 전에 이미 표시
 
     expect(seen.plain).toHaveLength(1);
     const mail = seen.plain[0];
@@ -175,6 +184,7 @@ describe('booking-processor — 확인 메일과 관리 링크 받는 곳 (결�
     seed({ bookerEmail: ' PAYER@Example.INVALID ' });
     await run();
     expect(seen.confirm).toHaveLength(1);
+    expect(seen.pendingAtConfirm[0]).toBeNull();
     expect(seen.confirm[0][5]).toMatchObject({ url: expect.stringContaining('/booking/manage#t=') });
     expect(seen.plain).toHaveLength(0);
     expect(db.__get(DOC).manageLinkPending).toBeUndefined();
@@ -211,6 +221,30 @@ describe('booking-processor — 확인 메일과 관리 링크 받는 곳 (결�
     // 다시 처리(재시도 크론·어드민 재처리) → 확인 메일 단계는 끝난 것으로 남아 두 번째 확인 메일이 없다.
     await run();
     expect(seen.confirm).toHaveLength(1);
+  });
+
+  it('링크 받는 곳 = 예약 문서의 PayPal 주소(요청 본문 값이 달라도)', async () => {
+    seed();
+    await run({ payerEmail: 'body-other@example.invalid' });
+    expect(seen.confirm[0][0]).toBe(BOOKER.email);
+    expect(seen.plain).toHaveLength(1);
+    expect(seen.plain[0].to).toBe(PAYER.email);
+  });
+
+  it('확인 메일이 확실히 실패(EAUTH)하면 링크도 안 보내고 표시가 남는다 → 다시 처리하면 확인 메일·링크 한 번씩, 표시 지움', async () => {
+    seed();
+    seen.confirmFail = Object.assign(new Error('auth failed'), { code: 'EAUTH' });
+    await run();
+    expect(seen.confirm).toHaveLength(1);
+    expect(seen.plain).toHaveLength(0);
+    expect(db.__get(DOC).manageLinkPending).toMatchObject({ version: 0 });
+
+    seen.confirmFail = null;
+    await run();
+    expect(seen.confirm).toHaveLength(2);
+    expect(seen.plain).toHaveLength(1);
+    expect(db.__get(DOC).manageLinkPending).toBeUndefined();
+    expect(db.__get(DOC).manageLinkSentAt).toBeTruthy();
   });
 
   it('pending 을 지울 때 버전이 바뀌었으면(그 사이 날짜 변경 = 새 링크) 지우지 않는다', async () => {

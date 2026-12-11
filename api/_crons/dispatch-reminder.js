@@ -25,6 +25,7 @@ import { verifyCronRequest } from '../_shared/cron-auth.js';
 import { isNotificationSuppressed } from '../_shared/preview-notification-policy.js';
 import { notifyOperator, notifyOperatorLong } from '../_shared/operator-alerts.js';
 import { captureError } from '../_shared/sentry.js';
+import { bookingGuestName } from '../_shared/booking-contact.js';
 
 export const maxDuration = 30;
 export const config = { runtime: 'nodejs' };
@@ -86,7 +87,7 @@ async function fetchUnassignedBookings(db) {
     found.push({
       id: doc.id,
       bookingRef: b.bookingRef || doc.id,
-      customerName: b.payerName || b.customerName || '-',
+      customerName: bookingGuestName(b) || '-', // 2026-12-11 결정 d: 폼(여권) 이름 먼저(달력·배차표와 같게)
       productType: b.productType || b.product || '-',
       tourDate: b.tourDate,
       paxCount: b.paxCount || '-',

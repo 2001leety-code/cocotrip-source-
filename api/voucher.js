@@ -22,6 +22,7 @@
 import { initAdminDb } from './_ai_core/firestoreAdmin.js';
 import { generateVoucherPDF } from './_generate-voucher.js';
 import { captureError } from './_shared/sentry.js';
+import { bookingGuestName } from './_shared/booking-contact.js';
 import { verifyUserToken } from './_shared/user-auth.js';
 
 export const config = { maxDuration: 30 };
@@ -110,7 +111,8 @@ export default async function handler(req, res) {
   // PDF 생성 — _generate-voucher.js 는 표준 Helvetica + qrcode 사용, FS 의존성 없음.
   let pdfBuffer;
   try {
-    pdfBuffer = await generateVoucherPDF(booking);
+    // 2026-12-11 결정 d: 문서에는 customerName 칸이 없다 → 새 예약 PDF 와 같은 이름(폼 여권 이름 → PayPal 이름).
+    pdfBuffer = await generateVoucherPDF({ ...booking, customerName: bookingGuestName(booking) });
   } catch (err) {
     console.error('[voucher] PDF 생성 실패:', err.message);
     await captureError(err, { route: '/api/voucher', method: req.method });
