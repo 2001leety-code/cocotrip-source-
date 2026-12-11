@@ -363,6 +363,10 @@ function PaymentPanel({
           memo={bookingMemo}
           itineraryData={{ wizard: state, airport: state.airport ?? null }}
           userEmail={userEmail}
+          // 2026-12-11 ①: Step 5 booker (passport name + email) → booking record, confirmation mail and screen.
+          bookerLastName={state.customerLastName || ''}
+          bookerFirstName={state.customerFirstName || ''}
+          bookerEmail={state.customerEmail || ''}
           // 2026-06-30 트립닷컴식 예약정보 — 위저드 Step 5 약관 동의 → capture body 보존 (SMS 인증 제거).
           termsAgreed={consent.termsAgreed}
           marketingConsent={consent.marketingConsent}
@@ -418,6 +422,9 @@ function PaymentPanel({
             memo={bookingMemo}
             itineraryData={{ wizard: state, airport: state.airport ?? null, estimateBreakdown: quote }}
             userEmail={userEmail}
+            bookerLastName={state.customerLastName || ''}
+            bookerFirstName={state.customerFirstName || ''}
+            bookerEmail={state.customerEmail || ''}
             // 2026-06-30 트립닷컴식 예약정보 — 위저드 Step 5 약관 동의 → capture body 보존 (SMS 인증 제거).
             termsAgreed={consent.termsAgreed}
             marketingConsent={consent.marketingConsent}

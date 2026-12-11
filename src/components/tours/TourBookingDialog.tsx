@@ -246,6 +246,11 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
     return '';
   });
   const [memoText, setMemoText] = useState<string>(initialSnap?.memoText ?? '');
+  // 2026-12-11 ①: booker (passport name + email) from BookingInfoForm → capture body. Not snapshotted and the
+  //   form gets no initial values here, so these mirror the form exactly (an emptied field sends nothing).
+  const [bookerLastName, setBookerLastName] = useState('');
+  const [bookerFirstName, setBookerFirstName] = useState('');
+  const [bookerEmail, setBookerEmail] = useState('');
 
   // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자 결정): 결제 직전 약관 동의.
   //   termsAgreed 는 매 결제마다 명시 동의 받도록 비저장 (재진입 시 다시 체크).
@@ -832,6 +837,9 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
             if (d.meetingPlace) setPickupAddress(d.meetingPlace);
             if (d.notes) setMemoText(d.notes);
             if (d.messengerId) setMessenger(`${d.messenger}: ${d.messengerId}`);
+            setBookerLastName(d.lastName);
+            setBookerFirstName(d.firstName);
+            setBookerEmail(d.email);
           }}
           hideAddons
           hideDiscount
@@ -919,6 +927,9 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                     vehicleType={tour.vehicleType.toLowerCase()}
                     memo={fullMemo}
                     userEmail={userEmail}
+                    bookerLastName={bookerLastName}
+                    bookerFirstName={bookerFirstName}
+                    bookerEmail={bookerEmail}
                     // 2026-06-30 트립닷컴식 예약정보 — 결제 게이트(step2Complete)가 약관 동의를 보장.
                     //   백엔드 booking 레코드에 동의 증거를 남기도록 capture body 로 전달 (SMS 인증 제거).
                     termsAgreed={termsAgreed}

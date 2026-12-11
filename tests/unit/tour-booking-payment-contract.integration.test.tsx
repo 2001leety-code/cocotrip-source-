@@ -353,6 +353,35 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
     expect(body.memo).toMatch(/Child under 14: yes \| Guardian consent: yes @ \d{4}-\d{2}-\d{2}T[^ ]+ \(v2026-11-21\)/);
   });
 
+  // 2026-12-11 ①: 예약자 여권 영문 성·이름과 폼 이메일은 승인(capture) 요청에만 실린다.
+  //   주문 만들기 요청·주문 스냅샷(결제 지문 쪽)에는 연락처가 들어가지 않는다.
+  it('sends the booker passport name and email only on the capture request, never on create or the order snapshot', async () => {
+    const privateTour = TOURS.find((item) => item.id === 'tour-seoul-city')!;
+    const view = openDialog(privateTour);
+    await waitFor(() => expect(firestore.getDocs).toHaveBeenCalled());
+    chooseCalendarDate(view, false);
+    fireEvent.click(view.getByRole('button', { name: 'Continue to payment' }));
+    fillActualRequiredFields(view);
+    fireEvent.change(view.getByPlaceholderText('HONG'), { target: { value: 'SYNTHLAST' } });
+    fireEvent.change(view.getByPlaceholderText('GILDONG'), { target: { value: 'SYNTHFIRST' } });
+    fireEvent.change(view.getByPlaceholderText('you@email.com'), { target: { value: 'booker-synthetic@example.invalid' } });
+
+    const orderButton = await getOrderButton();
+    await waitFor(() => expect(orderButton.disabled).toBe(false));
+    fireEvent.click(orderButton);
+    await waitFor(() => expect(paypalButtons).toHaveBeenCalled());
+    expect(JSON.stringify(serverState.clientBodies[0])).not.toMatch(/booker|SYNTHLAST|SYNTHFIRST/);
+    expect(JSON.stringify(serverState.snapshotWrites[0].data)).not.toMatch(/booker|SYNTHLAST|SYNTHFIRST/);
+
+    const sdkConfig = paypalButtons.mock.calls[0][0] as { onApprove: (d: { orderID: string }) => Promise<unknown> };
+    await act(async () => { await sdkConfig.onApprove({ orderID: 'SYNTHETIC-PRICE-0' }).catch(() => undefined); });
+    const captureCall = vi.mocked(fetch).mock.calls.find(([url]) => String(url) === '/api/capturePaypalOrder');
+    expect(captureCall).toBeTruthy();
+    expect(JSON.parse(String(captureCall![1]?.body))).toMatchObject({
+      bookerLastName: 'SYNTHLAST', bookerFirstName: 'SYNTHFIRST', bookerEmail: 'booker-synthetic@example.invalid',
+    });
+  });
+
   it('applies an eligible night-tour coupon in the actual UI and sends the discounted expected USD to the real handler', async () => {
     vi.stubEnv('VITE_FEATURE_DISCOUNT_V2', 'true');
     vi.stubEnv('FEATURE_DISCOUNT_V2', 'true');
