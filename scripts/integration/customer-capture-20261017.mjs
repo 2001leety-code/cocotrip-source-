@@ -72,8 +72,9 @@ const TILE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="25
 const ANALYTICS_HOSTS = ['googletagmanager.com', 'google-analytics.com', 'analytics.google.com', 'googleadservices.com', 'doubleclick.net', 'posthog.com'];
 // Chromium's own log line for a subresource the harness aborted; only counted as expected when
 // the message location is a URL this cell actually aborted (see classifyConsole).
-const BLOCKED_LOAD = /^Failed to load resource: net::ERR_BLOCKED_BY_CLIENT$/;
-const BLOCKED_FETCH = /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) (\S+) net::ERR_BLOCKED_BY_CLIENT$/;
+// Chromium 151 (Playwright 1.62) appends `.Inspector` to the error name; no other suffix is accepted.
+const BLOCKED_LOAD = /^Failed to load resource: net::ERR_BLOCKED_BY_CLIENT(?:\.Inspector)?$/;
+const BLOCKED_FETCH = /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) (\S+) net::ERR_BLOCKED_BY_CLIENT(?:\.Inspector)?$/;
 // Firestore SDK offline lines; only expected after this cell aborted a firestore.googleapis.com
 // request. Any other Firestore text stays unclassified (= failure).
 const FIRESTORE_OFFLINE = /^\[?@firebase\/firestore:?\]?.*(Could not reach Cloud Firestore backend|WebChannelConnection RPC '(Listen|Write)' stream \S+ transport errored)/;

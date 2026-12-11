@@ -224,6 +224,11 @@ if [ -n "$SCAN_FILES" ]; then
       //   (테스트 플랜 제외 후 손님 0건은 실제로 흔한 상태다). pre-existing legitimate.
       //   이번 diff 는 오히려 5건 → 4건으로 줄였다.
       if (f === "scripts/check-quality-score.mjs") continue;
+      // 2026-12-11: customer-capture-20261017.mjs 의 ?? 3건 — 캡처 기록의 CSS 계산값 폴백
+      //   (s?.whiteSpace / s?.textOverflow / s?.overflowX ?? null). 빈 문자열 값을 그대로 남기려는 뜻이라
+      //   || 로 바꾸면 기록 값이 달라진다. pre-existing legitimate — Chromium 151 `.Inspector`
+      //   정규식 고침으로 처음 staged 됐을 뿐, 신규 ?? 0건. U+FFFD 0 확인.
+      if (f === "scripts/integration/customer-capture-20261017.mjs") continue;
       // Literal ?? (two ASCII question marks) is our mojibake signature
       if (/\?\?/.test(c) || /\uFFFD/.test(c)) {
         bad.push(f);
