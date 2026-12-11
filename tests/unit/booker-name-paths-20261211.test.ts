@@ -104,6 +104,16 @@ describe('배차 미입력 알림 이름 — 달력·배차표와 같게', () =>
     expect(Object.fromEntries(out.body.found.map((f: any) => [f.id, f.customerName]))).toEqual({ B1: BOOKER, B2: PAYER, B3: '-' });
   });
 
+  it('배차 미입력 알림 글도 어드민 빠른 예약 이름을 escape 한다(봇 미배정 목록과 같게)', async () => {
+    // 알림 글은 D-0~D-3 만 줄로 찍는다 → 내일(KST). 자정을 넘겨도 D-0 이라 범위 안.
+    const tomorrowKst = new Date(Date.now() + 9 * 3600e3 + 86400e3).toISOString().slice(0, 10);
+    h.dispatchDocs = [{ id: 'Q1', data: () => ({ status: 'CONFIRMED', tourDate: tomorrowKst, bookingRef: 'Q1', productType: 'charter', paxCount: 2, customerName: 'Kim & Lee <VIP>' }) }];
+    const out: any = {};
+    const res: any = { status(c: number) { out.status = c; return this; }, json(b: any) { out.body = b; return this; }, end() { return this; } };
+    await dispatchHandler({ method: 'GET', query: { dryRun: '1' }, headers: {} } as any, res);
+    expect(out.body.message).toContain('<code>Q1</code> Kim &amp; Lee &lt;VIP&gt; charter');
+  });
+
   it('어드민 봇 "미배차" 목록(쌍둥이 조회)도 같은 이름 — 자동 알림과 봇 목록이 다르게 보이지 않게', async () => {
     const doc = (id: string, extra: Record<string, unknown>) => ({ id, data: () => ({ status: 'CONFIRMED', tourDate: '2099-12-20', bookingRef: id, productType: 'charter', paxCount: 2, ...extra }) });
     h.dispatchDocs = [doc('B1', { bookerName: BOOKER, payerName: PAYER }), doc('B2', { payerName: PAYER }), doc('B3', {})];

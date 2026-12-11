@@ -26,6 +26,7 @@ import { isNotificationSuppressed } from '../_shared/preview-notification-policy
 import { notifyOperator, notifyOperatorLong } from '../_shared/operator-alerts.js';
 import { captureError } from '../_shared/sentry.js';
 import { bookingGuestName } from '../_shared/booking-contact.js';
+import { escapeTelegram } from '../_shared/escape.js';
 
 export const maxDuration = 30;
 export const config = { runtime: 'nodejs' };
@@ -123,7 +124,8 @@ function buildMessage(found) {
     if (groups[day].length === 0) continue;
     lines.push(`${labels[day]}: ${groups[day].length}건`);
     for (const b of groups[day]) {
-      lines.push(` - <code>${b.bookingRef}</code> ${b.customerName} ${b.productType} (${b.paxCount}명)`);
+      // 이름 = 어드민 빠른 예약 customerName 일 수 있다(결제 때 걸러지지 않음) → escape. 봇 미배정 목록과 같게.
+      lines.push(` - <code>${b.bookingRef}</code> ${escapeTelegram(b.customerName)} ${b.productType} (${b.paxCount}명)`);
     }
     lines.push('');
   }
