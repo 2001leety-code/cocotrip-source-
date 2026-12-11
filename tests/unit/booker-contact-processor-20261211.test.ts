@@ -203,6 +203,17 @@ describe('booking-processor — 확인 메일과 관리 링크 받는 곳 (결�
     expect(texts[0]).toContain('관리(취소) 링크 메일');
     expect(texts[0]).not.toContain(PAYER.email);
     expect(texts[0]).not.toContain('/booking/manage');
+
+    // 다시 처리(재시도) — 확인 메일 단계는 "결과 미상"으로 격리돼 건너뛴다. 그 알림에도 같은 한 줄(문서에 표시가 남아 있으니까).
+    vi.mocked(notify).mockClear();
+    seen.confirmFail = null;
+    await run();
+    expect(seen.confirm).toHaveLength(1); // 확인 메일을 다시 보내지 않음
+    expect(seen.plain).toHaveLength(0);
+    const again = vi.mocked(notify).mock.calls.map((c) => String(c[1])).filter((t) => t.includes('확인메일 발송 결과 미상'));
+    expect(again).toHaveLength(1);
+    expect(again[0]).toContain('관리(취소) 링크 메일');
+    expect(again[0]).not.toContain(PAYER.email);
   });
 
   it('한 통으로 보내는 예약(같은 주소)의 결과 미상 알림에는 링크 줄이 없다', async () => {
@@ -212,6 +223,13 @@ describe('booking-processor — 확인 메일과 관리 링크 받는 곳 (결�
     const texts = vi.mocked(notify).mock.calls.map((c) => String(c[1])).filter((t) => t.includes('확인메일 발송 결과 미상'));
     expect(texts).toHaveLength(1);
     expect(texts[0]).not.toContain('관리(취소) 링크 메일');
+
+    vi.mocked(notify).mockClear();
+    seen.confirmFail = null;
+    await run();
+    const again = vi.mocked(notify).mock.calls.map((c) => String(c[1])).filter((t) => t.includes('확인메일 발송 결과 미상'));
+    expect(again).toHaveLength(1);
+    expect(again[0]).not.toContain('관리(취소) 링크 메일');
   });
 
   it('회원 예약(uid)은 관리 링크가 없다 → 폼 이메일로 한 통, 따로 보내지 않는다', async () => {

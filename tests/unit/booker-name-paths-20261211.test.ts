@@ -114,6 +114,13 @@ describe('배차 미입력 알림 이름 — 달력·배차표와 같게', () =>
     expect(text).toContain('<code>B3</code> · - · charter');
     expect(text).not.toContain(`<code>B1</code> · ${PAYER}`);
   });
+
+  it('어드민 빠른 예약 이름(걸러지지 않은 customerName)도 텔레그램 HTML 에 escape 되어 들어간다', async () => {
+    h.dispatchDocs = [{ id: 'Q1', data: () => ({ status: 'CONFIRMED', tourDate: '2099-12-20', bookingRef: 'Q1', productType: 'charter', paxCount: 2, customerName: 'Kim & Lee <VIP>' }) }];
+    await handleUnassignedCommand('admin-token', { chatId: 1, args: [] });
+    const text = h.botTexts.join('\n');
+    expect(text).toContain('<code>Q1</code> · Kim &amp; Lee &lt;VIP&gt; · charter');
+  });
 });
 
 describe('어드민 봇 다른 조회도 폼 값 먼저 (소스 잠금 — 오늘 예약·검색·상세·다가오는 운행·이슈 자동 채움)', () => {
@@ -121,6 +128,17 @@ describe('어드민 봇 다른 조회도 폼 값 먼저 (소스 잠금 — 오�
     expect(adminBotSrc).not.toMatch(/\bb\.payerName \|\|/);
     expect((adminBotSrc.match(/bookingGuestName\(b\)/g) || []).length).toBeGreaterThanOrEqual(6);
     expect(adminBotSrc).toMatch(/doc\.id, b\.bookerName, b\.payerName, b\.customerName,\s*b\.bookerEmail, b\.userEmail/);
-    expect(adminBotSrc).toContain("`이메일: ${b.bookerEmail || b.userEmail || b.payerEmail || b.customerEmail || '-'}`");
+    // 상세: 폼 이메일 먼저, 다르면 PayPal 주소도(관리 링크·환불이 가는 곳). 이름·이메일·CS 손님 칸은 escape.
+    expect(adminBotSrc).toContain("const shownEmail = b.bookerEmail || b.userEmail || b.payerEmail || b.customerEmail || '-';");
+    expect(adminBotSrc).toContain('`이메일: ${escapeHtmlLocal(shownEmail)}`');
+    expect(adminBotSrc).toContain('`PayPal: ${escapeHtmlLocal(b.payerEmail)}`');
+    expect(adminBotSrc).not.toMatch(/\$\{bookingGuestName\(b\)/); // 템플릿에 escape 없이 바로 넣는 곳 없음
+    expect(adminBotSrc).not.toMatch(/\$\{t\.customer \|\|/);
+  });
+
+  it('운영자 할 일 알림의 손님 연락 주소도 폼 이메일 먼저(4곳)', () => {
+    const todoSrc = readFileSync(resolve(process.cwd(), 'api/_crons/operator-todo-reminder.js'), 'utf8');
+    expect((todoSrc.match(/userEmail: b\.bookerEmail \|\| b\.userEmail \|\| b\.payerEmail \|\| '-',/g) || []).length).toBe(4);
+    expect(todoSrc).not.toMatch(/userEmail: b\.userEmail \|\| b\.payerEmail/);
   });
 });

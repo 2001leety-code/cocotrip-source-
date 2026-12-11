@@ -255,6 +255,9 @@ async function releaseBookingStep(orderID, field) {
 
 const sameEmailAddress = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
+// 확인 메일 결과 미상 알림 두 곳(재실행 건너뜀 · 이번 발송)에 붙이는 한 줄 — 관리 링크도 아직 안 감. 링크·주소는 적지 않는다.
+const MANAGE_LINK_HELD_NOTE = "\n→ 관리(취소) 링크 메일(PayPal 주소로 따로 가는 메일)도 아직 안 보냈습니다. 어드민 예약 목록 '링크 전달 확인 필요' → 관리 링크 다시 보내기.";
+
 /**
  * 2026-12-11 (운영자 결정 a): 관리(취소) 링크를 PayPal 주소로 "보내야 함" 표시. 확인 메일을 보내기 **전에** 남긴다 —
  *   확인 메일이 나간 뒤 링크 메일 전에 함수가 끊겨도(60초 한도 등) 어드민 목록에 "링크 전달 확인 필요"가 남는다
@@ -732,7 +735,7 @@ const originalHandler = async (event) => {
     results.stepStatus.email = stepFromClaimReason(voucherClaim.reason);
     console.log('[booking-processor] 이메일 스킵:', voucherClaim.reason, orderID);
     if (voucherClaim.reason === CLAIM.OUTCOME_UNKNOWN) {
-      notify('admin', `⚠️ <b>확인메일 발송 결과 미상</b>\n\n주문: <code>${escapeTelegram(orderID)}</code>\n→ 자동 재발송하지 않았습니다. 수신 여부 확인 후 수동 처리하세요.`).catch(() => {});
+      notify('admin', `⚠️ <b>확인메일 발송 결과 미상</b>\n\n주문: <code>${escapeTelegram(orderID)}</code>\n→ 자동 재발송하지 않았습니다. 수신 여부 확인 후 수동 처리하세요.${storedBooking && storedBooking.manageLinkPending ? MANAGE_LINK_HELD_NOTE : ''}`).catch(() => {});
     }
   } else {
     // 관리 링크를 PayPal 주소로 따로 보낼 예약인데 확인 메일에서 멈춤 → 결과 미상 알림에 한 줄 더(링크·주소는 안 적음).
@@ -811,7 +814,7 @@ const originalHandler = async (event) => {
         }
         results.steps.email = `outcome_unknown: ${err.code || err.message}`;
         results.stepStatus.email = STEP.OUTCOME_UNKNOWN;
-        notify('admin', `⚠️ <b>확인메일 발송 결과 미상</b>\n\n주문: <code>${escapeTelegram(orderID)}</code>\n오류: ${escapeTelegram(err.code || err.message)}\n→ 자동 재발송하지 않았습니다. 수신 여부 확인 후 수동 처리하세요.${manageLinkHeld ? '\n→ 관리(취소) 링크 메일(PayPal 주소로 따로 가는 메일)도 아직 안 보냈습니다. 어드민 예약 목록 \'링크 전달 확인 필요\' → 관리 링크 다시 보내기.' : ''}`).catch(() => {});
+        notify('admin', `⚠️ <b>확인메일 발송 결과 미상</b>\n\n주문: <code>${escapeTelegram(orderID)}</code>\n오류: ${escapeTelegram(err.code || err.message)}\n→ 자동 재발송하지 않았습니다. 수신 여부 확인 후 수동 처리하세요.${manageLinkHeld ? MANAGE_LINK_HELD_NOTE : ''}`).catch(() => {});
       } else {
         // 확실히 안 나갔다 → 마커를 풀어 재발송(재시도 안전).
         results.stepStatus.email = STEP.RETRYABLE;

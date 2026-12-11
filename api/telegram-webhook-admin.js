@@ -964,7 +964,7 @@ async function handleBookingsCommand(botToken, p) {
     lines.push(
       `${statusIcon} <code>${doc.id.slice(0, 18)}</code>\n` +
       `  ${b.productType || '-'} · ${b.paxCount || '?'}명${driverInfo}\n` +
-      `  ${bookingGuestName(b) || b.userEmail || '-'} · $${b.amountUSD || '0'}`
+      `  ${escapeHtmlLocal(bookingGuestName(b) || b.userEmail || '-')} · $${b.amountUSD || '0'}`
     );
   });
 
@@ -1071,7 +1071,7 @@ async function handleSearchCommand(botToken, p) {
     matches.slice(0, 15).forEach((b) => {
       lines.push(
         `<code>${b.id.slice(0, 20)}</code> · ${b.tourDate || '-'}\n` +
-        `  ${bookingGuestName(b) || b.userEmail || '-'} · ${b.productType || '-'} · $${b.amountUSD || '0'}`
+        `  ${escapeHtmlLocal(bookingGuestName(b) || b.userEmail || '-')} · ${b.productType || '-'} · $${b.amountUSD || '0'}`
       );
     });
     if (matches.length > 15) lines.push(`… 외 ${matches.length - 15}건`);
@@ -1107,6 +1107,7 @@ async function handleBookingDetailCommand(botToken, p) {
   }
   const b = snap.data();
   const status = b.adminStatus || b.status || '-';
+  const shownEmail = b.bookerEmail || b.userEmail || b.payerEmail || b.customerEmail || '-';
   const lines = [
     `<b>예약 상세</b> <code>${snap.id}</code>`,
     ``,
@@ -1114,9 +1115,11 @@ async function handleBookingDetailCommand(botToken, p) {
     `상품: ${b.productType || '-'}`,
     `투어일: ${b.tourDate || '-'}${b.tourTime ? ' ' + b.tourTime : ''}`,
     `인원: ${b.paxCount || '?'}명`,
-    `고객: ${bookingGuestName(b) || '-'}`,
+    `고객: ${escapeHtmlLocal(bookingGuestName(b) || '-')}`,
     `연락처: ${b.customerPhone || b.phone || '-'}`,
-    `이메일: ${b.bookerEmail || b.userEmail || b.payerEmail || b.customerEmail || '-'}`,
+    `이메일: ${escapeHtmlLocal(shownEmail)}`,
+    // 폼 이메일이 따로 있으면 결제(PayPal) 주소도 보인다 — 관리(취소) 링크·환불이 가는 곳.
+    b.payerEmail && String(b.payerEmail).trim().toLowerCase() !== String(shownEmail).trim().toLowerCase() ? `PayPal: ${escapeHtmlLocal(b.payerEmail)}` : null,
     `픽업: ${b.pickupLocation || '-'}`,
     `드롭: ${b.dropoffLocation || '-'}`,
     b.flightNumber ? `항공편: ${b.flightNumber}` : null,
@@ -1197,7 +1200,7 @@ async function handleUpcomingCommand(botToken, p) {
     const driverInfo = b.driver ? `🚗 ${b.driver}` : '⚠️ 미배차';
     lines.push(
       ` <code>${b.id.slice(0, 18)}</code> ${b.tourTime || ''}\n` +
-      `   ${b.productType || '-'} · ${b.paxCount || '?'}명 · ${bookingGuestName(b) || '-'} · ${driverInfo}\n` +
+      `   ${b.productType || '-'} · ${b.paxCount || '?'}명 · ${escapeHtmlLocal(bookingGuestName(b) || '-')} · ${driverInfo}\n` +
       `   픽업: ${b.pickupLocation || '-'}`
     );
   });
@@ -1299,7 +1302,7 @@ async function handleInquiriesCommand(botToken, p) {
       const h = ageHours(t.createdAt, nowMs);
       const aged = h != null ? (h >= 24 ? ` ⏰${h}h` : ` ${h}h`) : '';
       const icon = t.priority === 'critical' ? '🔴' : t.priority === 'high' ? '🟠' : '⚪';
-      lines.push(` ${icon} <code>${t.id.slice(0, 12)}</code> ${t.customer || t.bookingId || '-'}${aged}\n   ${String(t.issue || '').slice(0, 60)}`);
+      lines.push(` ${icon} <code>${t.id.slice(0, 12)}</code> ${escapeHtmlLocal(t.customer || t.bookingId || '-')}${aged}\n   ${String(t.issue || '').slice(0, 60)}`);
     });
     lines.push('');
   }
@@ -1532,7 +1535,7 @@ export async function handleUnassignedCommand(botToken, p) {
   let curDate = '';
   rows.forEach((b) => {
     if (b.tourDate !== curDate) { curDate = b.tourDate; lines.push(`<b>${curDate}</b>`); }
-    lines.push(` <code>${String(b.bookingRef).slice(0, 20)}</code> · ${b.customerName} · ${b.productType} · ${b.paxCount}명`);
+    lines.push(` <code>${String(b.bookingRef).slice(0, 20)}</code> · ${escapeHtmlLocal(b.customerName)} · ${b.productType} · ${b.paxCount}명`);
   });
   await sendBotMessage(botToken, p.chatId, truncTelegram(lines.join('\n')));
 }
@@ -1837,7 +1840,7 @@ async function handleCsList(botToken, p) {
     const planTag = t.planId ? ` · plan:<code>${String(t.planId).slice(0, 12)}</code>` : '';
     lines.push(
       `${stIcon} ${icon} <code>${doc.id.slice(0, 12)}</code>\n` +
-      `  ${t.bookingId || '-'} · ${t.customer || '-'}${planTag}\n` +
+      `  ${t.bookingId || '-'} · ${escapeHtmlLocal(t.customer || '-')}${planTag}\n` +
       `  ${(t.issue || '').slice(0, 80)}`
     );
   });
