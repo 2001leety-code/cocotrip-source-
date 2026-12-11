@@ -138,8 +138,9 @@ type BlockedEvidence = { seq: number; nav: number; url: string; reason: string; 
 type RequestFailureRecord = { seq: number; nav: number; url: string; errorText: string; abortedByThisSpec: boolean };
 
 function resolveRequestFailure(failure: RequestFailureRecord, cspViolations: BlockedEvidence[]): BlockedEvidence | null {
-  if (failure.abortedByThisSpec && failure.errorText === 'net::ERR_BLOCKED_BY_CLIENT') {
-    return { seq: failure.seq, nav: failure.nav, url: failure.url, reason: 'own abort net::ERR_BLOCKED_BY_CLIENT', source: 'requestfailed' };
+  // Chromium 151 (Playwright 1.62) reports route.abort('blockedbyclient') as net::ERR_BLOCKED_BY_CLIENT.Inspector.
+  if (failure.abortedByThisSpec && /^net::ERR_BLOCKED_BY_CLIENT(\.Inspector)?$/.test(failure.errorText)) {
+    return { seq: failure.seq, nav: failure.nav, url: failure.url, reason: `own abort ${failure.errorText}`, source: 'requestfailed' };
   }
   if (failure.errorText === 'csp' || failure.errorText === 'net::ERR_BLOCKED_BY_CSP') {
     const violation = cspViolations.find((item) => (
@@ -231,6 +232,9 @@ function expectClassifierSelfCheck() {
   expect(admitted(failure(''), tileViolationNav1), 'self-check: unknown failure').toBe(false);
   expect(admitted(failure('net::ERR_BLOCKED_BY_CLIENT'), tileViolationNav1), 'self-check: unmarked client block').toBe(false);
   expect(admitted(failure('net::ERR_BLOCKED_BY_CLIENT', true), []), 'self-check: own abort').toBe(true);
+  expect(admitted(failure('net::ERR_BLOCKED_BY_CLIENT.Inspector', true), []), 'self-check: own abort (Chromium 151 suffix)').toBe(true);
+  expect(admitted(failure('net::ERR_BLOCKED_BY_CLIENT.Inspector'), tileViolationNav1), 'self-check: unmarked client block (Chromium 151 suffix)').toBe(false);
+  expect(admitted(failure('net::ERR_BLOCKED_BY_CLIENT.Other', true), []), 'self-check: own abort with an unknown suffix').toBe(false);
   expect(admitted(failure('csp'), tileViolationNav1), 'self-check: csp + same-URL same-nav violation').toBe(true);
   expect(admitted(failure('net::ERR_BLOCKED_BY_CSP'), tileViolationNav1), 'self-check: ERR_BLOCKED_BY_CSP + violation').toBe(true);
   expect(admitted(failure('csp'), []), 'self-check: csp without violation event').toBe(false);
