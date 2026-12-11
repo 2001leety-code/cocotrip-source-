@@ -142,7 +142,7 @@ describe('PayPalBookingButton — pending pointer and same-order reconcile', () 
     expect(await screen.findByText('Book now')).toBeInTheDocument();
   });
 
-  it('durable success for the SAME product calls onPaymentSuccess once; a different product shows the confirmation instead', async () => {
+  it('durable success for the SAME product calls onPaymentSuccess once; a different product gets a neutral notice, never the confirmation', async () => {
     localStorage.setItem(recoveryKey('single'), JSON.stringify({ orderID: 'ORD-9', flow: 'single', paymentStatus: 'CAPTURED', review: false, productType: 'airport_seoul_central', updatedAt: 1 }));
     route({ '/api/capturePaypalOrder': () => final('ORD-9') });
     const onSuccess = vi.fn();
@@ -158,7 +158,9 @@ describe('PayPalBookingButton — pending pointer and same-order reconcile', () 
     const otherSuccess = vi.fn();
     render(<PayPalBookingButton productType="charter_dmz" passengers={2} priceKRW={135000} lang="en" onPaymentSuccess={otherSuccess} p={{ paypalBookBtn: 'Book now' }} />);
     fireEvent.click(screen.getByText('Check this order'));
-    expect(await screen.findByText('Booking Confirmed!')).toBeInTheDocument();
+    // 2026-12-09 C-1 (deliberate change): another product's final order is not this page's booking.
+    expect(await screen.findByText(/different booking than this page/i)).toBeInTheDocument();
+    expect(screen.queryByText('Booking Confirmed!')).toBeNull();
     expect(otherSuccess).not.toHaveBeenCalled();
   });
 

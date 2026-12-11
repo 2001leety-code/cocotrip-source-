@@ -20,7 +20,7 @@ import { authFetch } from '@/lib/authFetch';
 import { useGuestSignup } from '@/hooks/useGuestSignup';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
 import type { Language } from '@/i18n';
-import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, type CaptureOutcome } from '@/lib/paymentRecovery';
+import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
 
 type PaypalButtonsApi = { Buttons: (cfg: Record<string, unknown>) => { render: (sel: string) => void } };
 function getPaypal(): PaypalButtonsApi | undefined {
@@ -89,7 +89,9 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
   const orderRequestInFlight = useRef(false);
   // 🔴 2026-10-10 payment recovery (cart): pointer before capture, duplicate guard, same-order reconcile via
   //   /api/captureCartOrder {orderID}. The cart stays intact while pending; it is cleared only on durable success.
-  const { recovery, remember, clearRecovery } = usePaymentRecovery('cart');
+  const { recovery, pendingRef, remember, clearRecovery } = usePaymentRecovery('cart');
+  // 2026-12-09 C-1: neutral line when a single (non-cart) order checked here turns out final — the cart is kept.
+  const [notice, setNotice] = useState<string | null>(null);
   const captureInFlight = useRef(false);
   const [reconciling, setReconciling] = useState(false);
   const rc = recoveryCopy(language);
@@ -97,12 +99,19 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
   const { signupLoading, signupError, handleGuestSignup } = useGuestSignup();
   const [payerEmail, setPayerEmail] = useState<string | null>(null);
   async function applyOutcome(outcome: CaptureOutcome, orderId: string, fresh: boolean) {
+    // C-1: a restored single order (another tab / create-409) is not this cart: never clear the cart for it.
+    const held = pendingRef.current || recovery;
+    const foreign = !fresh && !!held && held.orderID === orderId && isForeignPointer(held, 'cart');
+    if (outcome.kind === 'final' && foreign && held) {
+      if (!foreignPointerStays(held)) clearRecovery(orderId);
+      setNotice(rc.otherOrder); setStatus('idle'); return;
+    }
     if (outcome.kind === 'final') {
       // 표시 전용 — 서버 확정 응답(captureCartOrder data.payerEmail)의 결제자 이메일.
       setPayerEmail(typeof outcome.data.payerEmail === 'string' && outcome.data.payerEmail ? outcome.data.payerEmail : null);
       clearRecovery(orderId); setStatus('success'); await clear(); return;
     }
-    if (outcome.kind === 'review') { remember({ orderID: orderId, flow: 'cart', paymentStatus: outcome.captured ? 'CAPTURED' : 'NOT_CAPTURED', review: true }); setStatus('review'); await clear(); return; }
+    if (outcome.kind === 'review') { remember({ orderID: orderId, flow: 'cart', paymentStatus: outcome.captured ? 'CAPTURED' : 'NOT_CAPTURED', review: true }); setStatus('review'); if (!foreign) await clear(); return; }
     if (outcome.kind === 'pending') { remember({ orderID: orderId, flow: 'cart', paymentStatus: outcome.status, review: false }); setStatus('idle'); return; }
     if (outcome.kind === 'auth_required') {
       // 403 precedes the provider call (no charge). A fresh order never locks the flow (2026-10-10 R2).
@@ -123,6 +132,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
   }
   async function checkSameOrder() {
     if (!recovery || reconciling) return;
+    setNotice(null);
     setReconciling(true);
     try { await applyOutcome(await reconcilePayment(recovery.flow, recovery.orderID), recovery.orderID, false); } finally { setReconciling(false); }
   }
@@ -132,7 +142,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     if (orderRequestInFlight.current || recovery) return;
     orderRequestInFlight.current = true;
     setSubmittedItems(items);
-    setStatus('creating'); setError(null);
+    setStatus('creating'); setError(null); setNotice(null);
     try {
       const res = await authFetch('/api/createCartOrder', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -140,7 +150,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       });
       const json = await res.json();
       if (json.code === 'PAYMENT_RECOVERY_PENDING' && typeof json.orderID === 'string') {
-        remember({ orderID: json.orderID, flow: json.flow === 'single' ? 'single' : 'cart', paymentStatus: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', review: false });
+        remember({ orderID: json.orderID, flow: json.flow === 'single' ? 'single' : 'cart', paymentStatus: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', review: false, ...(typeof json.productType === 'string' ? { productType: json.productType } : {}) });
         setStatus('idle');
       } else if (json.ok && json.data && json.data.orderID) {
         setOrderID(json.data.orderID);
@@ -259,6 +269,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         <p className="text-white/55 text-sm mb-2">{rc.detail}</p>
         <p className="text-amber-300 text-xs mb-3 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2">{rc.warn}</p>
         <p className="text-xs text-white/60 mb-4">{rc.order}: <span className="font-mono text-white/90">{recovery.orderID}</span></p>
+        {notice && <p role="status" className="text-amber-200 text-xs mb-3">{notice}</p>}
         {error && <p className="text-red-400/80 text-xs mb-3">{error}</p>}
         <button onClick={checkSameOrder} disabled={reconciling || recovery.authRequired === true}
           className="px-5 py-2.5 min-h-[44px] rounded-xl text-sm font-semibold bg-[#7C5CFC] text-white disabled:opacity-50">
@@ -303,6 +314,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       <div className="mb-3">
         <p className="text-white font-semibold text-sm customer-checkout-title">{REVIEW_TEXT.title[lng]}</p>
         <p className="text-white/50 text-xs mt-0.5">{REVIEW_TEXT.sub[lng]}</p>
+        {notice && <p role="status" className="text-amber-200 text-xs mt-2">{notice}</p>}
       </div>
 
       {/* 항목별 전체 내역 (검수) */}
