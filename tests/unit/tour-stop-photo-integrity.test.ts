@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TOURS } from '../../src/data/tours';
+import { isKoglType1Photo, KOGL_TYPE1_CONFIRMED } from '../../src/lib/koglPhotos';
 
 // 2026-06-10 운영자 신고: 서울나이트 해방촌 stop 이 반포 분수 사진과 동일(파일만 다른 복제본),
 // 단양 잔도길/스카이워크가 같은 사진 -> 투어 상세에서 연속 stop 썸네일이 똑같이 보임.
@@ -25,6 +26,10 @@ import { TOURS } from '../../src/data/tours';
 //       경우를 못 잡게 됐다. 2026-06-10 반포 사고가 바로 그 유형이라 사람이 묶은 목록을 되살린다.
 //    F. **갤러리↔stops 교차 중복**: 두 목록을 따로 보던 탓에 같은 사진이 경로만 달리해
 //       한 페이지에서 두 번 로드돼도 통과했다 → 합쳐서 본다(같은 경로는 1장으로 셈).
+//
+// 2026-12-11 운영자 규칙(12/10) "장소 사진 = 공공누리 1유형 + 출처 한 줄, AI 사람 사진 금지":
+//    G. **stop 사진은 공공누리 1유형 확인본만** (src/lib/koglPhotos.ts isKoglType1Photo).
+//       갤러리는 아직 AI 사람 사진이 남아 있어 이 잠금은 stop 만 본다(갤러리 정리 = 다음 묶음).
 
 const PUBLIC_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../public');
 
@@ -66,11 +71,6 @@ const VERIFIED_PHOTO_SUBJECTS: Record<string, { subject: string; matches: string
     matches: ['북촌', 'Bukchon'],
     md5: '2AE608E2FECB2CACCDB53F0DC012CAAE',
   },
-  '/tourists/people-seoul-myeongdong-night.webp': {
-    subject: '명동 쇼핑거리 야경 (간판 "명동 1위 빵"·TONYMOLY·노래방 판독)',
-    matches: ['명동', 'Myeongdong'],
-    md5: 'D48A8BD2E83E8E228CCDB75C7A4CFCDE',
-  },
   '/서울/서울 (21).jpg': {
     subject: 'N서울타워 사랑의 자물쇠 (안내판 "N SEOUL TOWER" 판독)',
     matches: ['N서울타워', 'N Seoul Tower', '남산', 'Namsan'],
@@ -106,20 +106,10 @@ const VERIFIED_PHOTO_SUBJECTS: Record<string, { subject: string; matches: string
     matches: ['고수동굴', 'Gosu Cave'],
     md5: 'C3D700F02A59DEA68ACA0385E2816135',
   },
-  '/tourists/people-busan-gamcheon.webp': {
-    subject: '산비탈 알록달록 마을과 벽화 골목 — 감천문화마을',
-    matches: ['감천', 'Gamcheon'],
-    md5: '87828AD5A06A97B09C0AC38523F92FC7',
-  },
   '/Type1_부산 광안대교_한국관광공사 이범수_BTr8Za(1).jpg': {
     subject: '광안대교 야경 (광안리 해변 쪽 수면 너머 전망)',
     matches: ['광안', 'Gwangal'],
     md5: '5D1CB386C0858A694080BBBFF8B789ED',
-  },
-  '/tourists/people-busan-haeundae.webp': {
-    subject: '해운대 백사장과 마린시티 스카이라인·동백섬',
-    matches: ['해운대', 'Haeundae'],
-    md5: '63F9C3F190625ED9E8EB2C230A9A58C3',
   },
 };
 
@@ -307,5 +297,20 @@ describe('투어 stop 사진 내용 계약 (P0 2026-08-21 — 장소 오배선 �
       }
     }
     expect(mismatched, `stop 과 사진 피사체 불일치:\n${mismatched.join('\n')}`).toEqual([]);
+  });
+
+  it('G. stop 사진은 공공누리 1유형 확인본만 (AI 사람 사진·출처 모르는 사진 차단)', () => {
+    const notKogl = stopPhotoEntries()
+      .filter((e) => !isKoglType1Photo(e.path))
+      .map((e) => `${e.tour.slug} / ${e.stop.name.ko} -> ${e.path}`);
+    expect(
+      notKogl,
+      `공공누리 1유형이 확인 안 된 stop 사진 — 빼거나, 한국관광콘텐츠랩에서 1유형을 확인해 src/lib/koglPhotos.ts 에 올릴 것:\n${notKogl.join('\n')}`,
+    ).toEqual([]);
+  });
+
+  it('G. 공공누리 확인 목록(KOGL_TYPE1_CONFIRMED)의 파일이 public/ 에 실재한다', () => {
+    const missing = KOGL_TYPE1_CONFIRMED.filter((p) => !existsSync(join(PUBLIC_DIR, p)));
+    expect(missing, `확인 목록에 있는데 파일이 없다:\n${missing.join('\n')}`).toEqual([]);
   });
 });

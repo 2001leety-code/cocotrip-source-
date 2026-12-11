@@ -492,9 +492,9 @@ const TOURS_RAW: Tour[] = [
         name: { ko: '명동 쇼핑', en: 'Myeongdong Shopping', ja: '明洞ショッピング', zh: '明洞购物' },
         lat: 37.5636, lng: 126.9827,
         stay_min: 90,
-        // 2026-08-21 사진 전수 감사: 기존 '/서울/서울 (3).jpg' 는 경복궁 근정문 사진
-        // (= 같은 투어 첫 stop 사진의 JPEG 원본) → 명동과 무관해 교체.
-        photo: '/tourists/people-seoul-myeongdong-night.webp',
+        // 2026-12-11: 사진 없음 — 정류장 사진은 공공누리 1유형만(운영자 12/10). AI 사람 사진
+        // '/tourists/people-seoul-myeongdong-night.webp' 를 뺐고 사이트에 명동 1유형 사진이 없다
+        // (docs/TOUR-STOP-PHOTO-KOGL.md). 2026-08-21 감사: '/서울/서울 (3).jpg' 는 경복궁 사진이었다.
         description: {
           ko: '서울 최대 쇼핑 거리. K-뷰티(올리브영·시코르), 길거리 음식, 면세점 밀집.',
           en: 'Seoul\'s biggest shopping street. K-beauty (Olive Young, Sikkor), street food, and duty-free shops.',
@@ -1232,9 +1232,9 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
   ],
 
   'tour-busan-day': [
-    // 2026-08-21 사진 전수 감사: 기존 '/부산/부산 (1).jpg' 는 서울 광장시장 김밥 좌판 사진
-    // (Type1_광장시장_한국관광공사 이범수_84cpaa(1).jpg 와 md5 동일) → 도시까지 다른 오배선.
-    { time: '09:30', name: { ko: '감천문화마을', en: 'Gamcheon Culture Village', ja: '甘川文化村', zh: '甘川文化村' }, stay_min: 90, photo: '/tourists/people-busan-gamcheon.webp',
+    // 2026-12-11: 사진 없음 — AI 사람 사진('/tourists/people-busan-gamcheon.webp')을 뺐다. 정류장 사진은
+    // 공공누리 1유형만이고 사이트에 감천 1유형 사진이 없다. 2026-08-21 감사: '/부산/부산 (1).jpg' 는 광장시장 사진이었다.
+    { time: '09:30', name: { ko: '감천문화마을', en: 'Gamcheon Culture Village', ja: '甘川文化村', zh: '甘川文化村' }, stay_min: 90,
     lat: 35.09634, lng: 129.00879,
       description: { ko: '산비탈 알록달록 마을. 어린왕자 포토 스팟·골목 스탬프투어.', en: 'Colorful hillside village; Little Prince photo spot, alley stamp tour.', ja: '山肌のカラフルな村。星の王子さまフォトスポット·路地スタンプ。', zh: '山坡彩色村庄。小王子拍照点·小巷盖章游。' },
       entry_fee_krw: 0, tip: { ko: '관광안내소 ₩2,000 지도 구매 → 스탬프 8개 모으면 기념품.', en: 'Buy ₩2,000 map at info center; 8 stamps earn a souvenir.', ja: '案内所で₩2,000の地図購入→スタンプ8個で記念品。', zh: '游客中心购₩2,000地图，集8章可得纪念品。' } },
@@ -1255,9 +1255,9 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
       description: { ko: '광안대교 전망 해변. SUP·요트 액티비티, 해변 카페 인기.', en: 'Beach with Gwangan Bridge view; SUP/yacht activities, café row.', ja: '広安大橋ビュービーチ。SUP·ヨット·カフェ。', zh: '可观广安大桥的海滩。SUP·游艇·咖啡馆。' },
       entry_fee_krw: 0, tip: { ko: '저녁 야경 추천. 광안대교 라이트쇼 21시(주말).', en: 'Evening view recommended; bridge light show 21:00 (weekends).', ja: '夜景推奨。21時の橋ライトショー(週末)。', zh: '推荐傍晚夜景，21点桥梁灯光秀(周末)。' },
       transit_from_prev: { method: 'car', minutes: 18, distance_km: 9 } },
-    // 2026-08-21 사진 전수 감사: 기존 '/부산/부산 (7).jpg' 는 자갈치시장 조개 좌판 사진
-    // (Type1_자갈치시장_IR 스튜디오_LNrJOa.jpg 와 md5 동일) → 같은 투어 11:30 stop 의 소재였다.
-    { time: '16:45', name: { ko: '해운대', en: 'Haeundae Beach', ja: '海雲台', zh: '海云台' }, stay_min: 75, photo: '/tourists/people-busan-haeundae.webp',
+    // 2026-12-11: 사진 없음 — AI 사람 사진('/tourists/people-busan-haeundae.webp')을 뺐다. 사이트 안 근처 1유형
+    // (더베이101)은 해변이 안 보이는 밤 테라스라 "Haeundae Beach" 와 안 맞는다. 2026-08-21 감사: '/부산/부산 (7).jpg' 는 자갈치 사진이었다.
+    { time: '16:45', name: { ko: '해운대', en: 'Haeundae Beach', ja: '海雲台', zh: '海云台' }, stay_min: 75,
     lat: 35.1608, lng: 129.1639,
       description: { ko: '한국 대표 해변. 겨울에도 백사장 산책, 동백섬 누리마루 APEC하우스.', en: "Korea's top beach. Winter beach walks, Dongbaekseom & Nurimaru APEC House.", ja: '韓国代表ビーチ。冬の散歩、東柏島·ヌリマルAPECハウス。', zh: '韩国代表海滩。冬日散步、东柏岛·韩流亚太APEC会馆。' },
       entry_fee_krw: 0, tip: { ko: '동백섬 산책로 (40분 round) 강추.', en: 'Dongbaekseom walking loop (40 min) highly recommended.', ja: '東柏島周遊コース(40分)推奨。', zh: '强烈推荐东柏岛环路(40分)。' },
@@ -1281,8 +1281,8 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     lat: 35.79028, lng: 129.33194,
       description: { ko: '신라 불교 미술의 정수. UNESCO 세계유산 2곳.', en: 'Pinnacle of Silla Buddhist art. Two UNESCO World Heritage sites.', ja: '新羅仏教美術の精華。ユネスコ2件。', zh: '新罗佛教艺术精华。两处联合国教科文遗产。' },
       entry_fee_krw: 12000, transit_from_prev: { method: 'car', minutes: 90, distance_km: 130 } },
-    // 2026-08-21 사진 전수 감사: 위 tour-busan-day 와 같은 오배선(서울 광장시장 사진) → 동일 교정.
-    { time: 'D3 09:00', name: { ko: '부산 — 감천문화마을', en: 'Day 3 — Gamcheon Village', ja: 'D3 — 甘川文化村', zh: 'D3 — 甘川文化村' }, stay_min: 90, photo: '/tourists/people-busan-gamcheon.webp',
+    // 2026-12-11: 사진 없음 — 위 tour-busan-day 감천과 같은 이유(AI 사람 사진 뺌, 감천 1유형 사진 없음).
+    { time: 'D3 09:00', name: { ko: '부산 — 감천문화마을', en: 'Day 3 — Gamcheon Village', ja: 'D3 — 甘川文化村', zh: 'D3 — 甘川文化村' }, stay_min: 90,
     lat: 35.09634, lng: 129.00879,
       description: { ko: '산비탈 알록달록 마을. 부산의 마추픽추.', en: 'Colorful hillside village — "Machu Picchu of Busan".', ja: '山肌のカラフル村。釜山のマチュピチュ。', zh: '山坡彩色村庄。釜山的马丘比丘。' },
       entry_fee_krw: 0, tip: { ko: '경주에서 부산 차량 1시간. 호텔 체크인 후 출발.', en: 'Gyeongju→Busan 1h drive; depart after hotel check-in.', ja: '慶州→釜山1時間。ホテルチェックイン後。', zh: '庆州→釜山1小时。酒店入住后出发。' } },
