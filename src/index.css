@@ -1211,6 +1211,20 @@ html[data-menu-open="true"] .early-bird-banner {
     background: rgba(255, 255, 255, 0.92) !important;
   }
 
+  /* 2026-12-11 휴대폰 흰 바탕 위 결제 결과 글 대비(4.5:1 이상). 투어 창 안 확인 중 칸의 호박색·빨강 글과 축하 패널의
+     초록 글은 어두운 바탕용 옅은 색이라 흰 바탕에서 약 1.2~1.9:1 이었다(이중 결제 경고 포함). 어두운 페이지 위 칸은 그대로. */
+  .cocotrip-mobile-booking-dialog .customer-paypal-recovery [class*="text-amber-"] {
+    color: var(--ecp-amber-700, #8a5a00) !important;
+  }
+
+  .cocotrip-mobile-booking-dialog .customer-paypal-recovery [class*="text-red-"] {
+    color: var(--ecp-red-700, #b3261e) !important;
+  }
+
+  .cocotrip-mobile-paypal-success [class*="text-emerald-"] {
+    color: var(--ecp-green-700, #1f6b4a) !important;
+  }
+
   .cocotrip-mobile-booking-dialog button[style*="rgba(255,255,255,0.03"],
   .cocotrip-mobile-booking-dialog button[style*="rgba(255, 255, 255, 0.03"],
   .cocotrip-mobile-booking-dialog button[style*="rgba(255,255,255,0.04"],
