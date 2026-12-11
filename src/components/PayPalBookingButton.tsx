@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from 'react';
 import { Tag, Check, AlertCircle, Ticket, Sparkles, ChevronDown, ChevronUp, ArrowRight, Loader2, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { track as posthogTrack } from '@/lib/posthog';
 import { trackPaidConversion, trackBeginCheckout, getAttributionSnapshot } from '@/lib/analytics';
 import { useLoyalty } from '@/hooks/useLoyalty';
@@ -884,6 +885,29 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         ? `$${expectedUSDForCheckout.toLocaleString('en-US')} USD`
         : `$${checkoutAmountUSD.toLocaleString('en-US')} USD`);
 
+  // 2026-12-11 결제 결과가 손님 눈에 바로 보이게(운영자 "결제되면 창이 맨 위에 가 있어야지"). 보이는 방식만 — 결제 흐름 무관.
+  //   ① 축하·검토 창 = Radix Dialog 로 body 에 띄움. 투어 예약 창(transform + 스크롤) 안의 `fixed` 는 화면이 아니라
+  //      그 창의 스크롤 맨 위에 붙어 안 보였다. Radix 끼리라 바깥 창과 겹쳐도 초점 가두기·Esc·스크롤 잠금이 맞게 돈다.
+  //      Overlay 가 스크롤 + 패널 m-auto = 짧으면 가운데, 화면보다 길면 위에서부터(패널 overflow-hidden 이라 grid 가운데는 위가 잘림). 열리면 제목에 초점, 바깥 클릭으로는 안 닫힘(지금처럼),
+  //      Esc = 그 창의 닫기 단추와 같은 함수.
+  //   ② 확인 중 칸이 새로 나타나면(승인 직후·검토 창 닫음·주문 만들기 409·다른 탭 갱신) 칸 전체를 화면 안으로, 칸 제목에
+  //      초점. 첫 그림(새로고침 뒤 기억된 주문)은 안 움직임. 분기 조건을 베끼지 않고 칸 DOM 이 "직전엔 없고 지금 있음"으로
+  //      본다. layout effect = PayPal iframe 이 사라질 때 바깥 창이 초점을 가져가기 전에 돈다.
+  const resultTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const focusResultTitle = (e: Event) => { e.preventDefault(); resultTitleRef.current?.focus(); };
+  const keepResultOpen = (e: Event) => { e.preventDefault(); };
+  const recoveryPanelRef = useRef<HTMLDivElement | null>(null);
+  const recoveryHeadRef = useRef<HTMLParagraphElement | null>(null);
+  const recoveryPanelSeen = useRef<boolean | null>(null);
+  useLayoutEffect(() => {
+    const panel = recoveryPanelRef.current;
+    const before = recoveryPanelSeen.current;
+    recoveryPanelSeen.current = !!panel;
+    if (!panel || before !== false) return;
+    if (typeof panel.scrollIntoView === 'function') panel.scrollIntoView({ block: 'nearest' });
+    recoveryHeadRef.current?.focus({ preventScroll: true });
+  });
+
   // ── 예약 확인 모달 (Premium Overlay) ──────────────────────────────
   // 🔴 결제 접수 · 예약 확인 중 (PAYMENT_REVIEW) — 성공 화면보다 먼저 분기.
   //   "확정"이라 말하지 않고, 재결제하지 말라고 명시한다(이중청구 방지). 운영자가 수동 확인 후 연락.
@@ -896,15 +920,17 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     };
     const rl = REVIEW_LABELS[lang] ?? REVIEW_LABELS.en;
     const captured = paymentReview.paymentCaptured;
+    const closeReview = () => { setPaymentReview(null); setShowPaypal(false); setError(null); };
     return (
-      <div className="cocotrip-mobile-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}>
-        <div className="w-full max-w-md bg-gradient-to-b from-[#0f1628] to-[#0a0f1a] rounded-3xl border border-amber-400/30 overflow-hidden customer-paypal-review-panel">
+      <DialogPrimitive.Root open onOpenChange={(open) => { if (!open) closeReview(); }}><DialogPrimitive.Portal>
+      <DialogPrimitive.Overlay className="cocotrip-mobile-modal-backdrop fixed inset-0 z-[10030] flex overflow-y-auto p-4" style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}>
+        <DialogPrimitive.Content onOpenAutoFocus={focusResultTitle} onInteractOutside={keepResultOpen} className="m-auto w-full max-w-md bg-gradient-to-b from-[#0f1628] to-[#0a0f1a] rounded-3xl border border-amber-400/30 overflow-hidden customer-paypal-review-panel">
           <div className="px-6 pt-8 pb-6 text-center">
             <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-amber-500/20 border border-amber-400/40 flex items-center justify-center">
               <span className="text-3xl" aria-hidden="true">🕒</span>
             </div>
-            <h2 className="text-2xl font-bold text-white mb-1 customer-paypal-heading">{captured ? rl.title : rl.titleNc}</h2>
-            <p className="text-sm text-white/60">{captured ? rl.subtitle : rl.subtitleNc}</p>
+            <DialogPrimitive.Title ref={resultTitleRef} tabIndex={-1} className="text-2xl font-bold text-white mb-1 customer-paypal-heading focus:outline-none">{captured ? rl.title : rl.titleNc}</DialogPrimitive.Title>
+            <DialogPrimitive.Description className="text-sm text-white/60">{captured ? rl.subtitle : rl.subtitleNc}</DialogPrimitive.Description>
           </div>
           <div className="px-6 pb-6 space-y-3">
             <p className="text-sm text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-xl px-4 py-3">{rl.warn}</p>
@@ -915,7 +941,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
             {/* 닫아도 결제 폼으로 돌아가지 않는다(rateInfo=null) — 이 주문은 lock 이 걸려 재시도 시 409.
                 재결제 유도 = 이중청구 위험. 사용자가 할 일은 문의뿐. */}
             <button
-              onClick={() => { setPaymentReview(null); setShowPaypal(false); setError(null); }}
+              onClick={closeReview}
               className="w-full min-h-[44px] rounded-xl text-sm font-semibold bg-[#7C5CFC] text-white"
             >{rl.close}</button>
             <a
@@ -923,8 +949,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
               className="block w-full min-h-[44px] py-3 rounded-xl border border-white/10 text-white/60 text-sm font-medium text-center hover:border-white/25 hover:text-white/80 transition-all"
             >{rl.contact}</a>
           </div>
-        </div>
-      </div>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Overlay>
+      </DialogPrimitive.Portal></DialogPrimitive.Root>
     );
   }
 
@@ -936,17 +963,19 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       zh: { title: '预订已确认！', subtitle: '确认邮件将很快发送。', orderNo: '订单号', payer: '预订人', amount: '支付金额', date: '服务日期', next: '下一步', step1: '请查收确认邮件', step2: '司机信息将通过WhatsApp/LINE发送', step3: '当天司机将在接机地点等候', cancelPolicy: '旅游24小时前免费取消（全额退款）', close: '确认', contact: '联系我们', viewBooking: '查看预订' },
     };
     const cl = CONFIRM_LABELS[lang] ?? CONFIRM_LABELS.en;
+    const closeSuccess = () => { setShowSuccess(false); setSuccessData(null); setRateInfo(null); };
     
     return (
-      <div className="cocotrip-mobile-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}>
-        <div className="cocotrip-mobile-paypal-success w-full max-w-md bg-gradient-to-b from-[#0f1628] to-[#0a0f1a] rounded-3xl border border-[#7C5CFC]/30 shadow-[0_0_60px_rgba(124,92,252,0.15)] overflow-hidden animate-[fade-slide-up_0.4s_ease-out] customer-paypal-success-panel">
+      <DialogPrimitive.Root open onOpenChange={(open) => { if (!open) closeSuccess(); }}><DialogPrimitive.Portal>
+      <DialogPrimitive.Overlay className="cocotrip-mobile-modal-backdrop fixed inset-0 z-[10030] flex overflow-y-auto p-4" style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}>
+        <DialogPrimitive.Content onOpenAutoFocus={focusResultTitle} onInteractOutside={keepResultOpen} className="cocotrip-mobile-paypal-success m-auto w-full max-w-md bg-gradient-to-b from-[#0f1628] to-[#0a0f1a] rounded-3xl border border-[#7C5CFC]/30 shadow-[0_0_60px_rgba(124,92,252,0.15)] overflow-hidden animate-[fade-slide-up_0.4s_ease-out] customer-paypal-success-panel">
           {/* Header with gradient */}
           <div className="relative px-6 pt-8 pb-6 text-center" style={{ background: 'linear-gradient(180deg, rgba(124,92,252,0.15) 0%, transparent 100%)' }}>
             <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-gradient-to-tr from-emerald-500 to-emerald-400 flex items-center justify-center shadow-[0_0_30px_rgba(16,185,129,0.3)]">
               <Check className="w-10 h-10 text-white" />
             </div>
-            <h2 className="text-2xl font-bold text-white mb-1 customer-paypal-heading">{cl.title}</h2>
-            <p className="text-sm text-white/50">{cl.subtitle}</p>
+            <DialogPrimitive.Title ref={resultTitleRef} tabIndex={-1} className="text-2xl font-bold text-white mb-1 customer-paypal-heading focus:outline-none">{cl.title}</DialogPrimitive.Title>
+            <DialogPrimitive.Description className="text-sm text-white/50">{cl.subtitle}</DialogPrimitive.Description>
           </div>
           
           {/* Booking Details */}
@@ -1032,24 +1061,27 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
                 {cl.contact}
               </a>
               <button
-                onClick={() => { setShowSuccess(false); setSuccessData(null); setRateInfo(null); }}
+                onClick={closeSuccess}
                 className="flex-1 py-3 rounded-full border border-white/10 text-white/70 font-bold text-sm transition-all hover:border-white/25">
                 {cl.close}
               </button>
             </div>
           </div>
-        </div>
-      </div>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Overlay>
+      </DialogPrimitive.Portal></DialogPrimitive.Root>
     );
   }
 
   // 🔴 Unresolved same-order payment: hides create / SDK reload / QR until the server answers durably.
   if (recovery) {
     return (
-      <div className="cocotrip-mobile-paypal rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 space-y-2 customer-paypal-recovery">
-        <p className="text-sm font-semibold text-amber-200">{recoveryHeadline(recovery, lang)}</p>
-        <p className="text-xs text-white/70">{rc.detail}</p>
-        <p className="text-xs text-amber-300">{rc.warn}</p>
+      <div ref={recoveryPanelRef} className="cocotrip-mobile-paypal rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 space-y-2 customer-paypal-recovery">
+        <div role="status" className="space-y-2">
+          <p ref={recoveryHeadRef} tabIndex={-1} className="text-sm font-semibold text-amber-200 focus:outline-none">{recoveryHeadline(recovery, lang)}</p>
+          <p className="text-xs text-white/70">{rc.detail}</p>
+          <p className="text-xs text-amber-300">{rc.warn}</p>
+        </div>
         {notice && <p role="status" className="text-xs text-amber-200">{notice}</p>}
         <div className="flex justify-between text-xs text-white/70"><span>{rc.order}</span><span className="font-mono text-white/90">{recovery.orderID}</span></div>
         {error && <p className="text-xs text-red-300">{error}</p>}
