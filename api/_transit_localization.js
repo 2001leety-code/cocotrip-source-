@@ -242,7 +242,7 @@ const RR_FINAL = ['','k','k','ks','n','nj','nh','t','l','lk','lm','lp','ls','lt'
  * curated map. Uppercases first letter. Not perfect (doesn't handle
  * consonant assimilation across syllables) but gives recognisable output.
  */
-function romanizeHangulMechanical(str) {
+export function romanizeHangulMechanical(str) {
   if (!str) return '';
   let out = '';
   for (const ch of str) {

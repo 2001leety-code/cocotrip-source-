@@ -413,8 +413,9 @@ describe('B. toKoreanPlaceQuery — 답 검사·실패 삼키기', () => {
 //
 // 2026-12-09 묶음 번역(계획 01-plan.md 0-2): 줄마다 4번 부르던 번역(검색 1번 = LLM 최대 26번, 출력 상한 128 을 속생각이 다 써서
 // 빈 답·잘린 답 — 잘린 한 줄 답은 손님끼리 같이 쓰는 캐시에까지 들어갔다)을 검색 1번 = LLM 1번으로 묶는다. 답 = 번호 키 JSON 객체 하나.
-//   묶음 전체 실패(오류·8초·빈 답·MAX_TOKENS·JSON 아님·키가 정확히 "1"…"N" 아님) → 보낸 글 전부 원문(fallback), 캐시 0, 경고 1줄.
-//   항목별 실패(문자열 아님·빈 값·여러 줄·한글 남음) → 그 항목만 원문, 캐시 안 씀. 나머지 항목은 쓴다.
+//   묶음 전체 실패(오류·8초·빈 답·MAX_TOKENS·JSON 아님·키가 정확히 "1"…"N" 아님) → 보낸 글 전부 fallback, 캐시 0, 경고 1줄.
+//   항목별 실패(문자열 아님·빈 값·여러 줄·한글 남음) → 그 항목만 fallback, 캐시 안 씀. 나머지 항목은 쓴다.
+// 2026-12-11: fallback 글 = 원문의 한글만 로마자(운영 ja `경복궁 노원점` 이 손님 칸에 한글로 떴다). 기대값은 손으로 셈한 글자 그대로 적는다.
 describe('C. translatePlaceNames — 검색 1번 = LLM 1번(번호 키 JSON), 틀린 답은 캐시에 안 간다', () => {
   let translatePlaceNames: TranslateManyFn;
   let warnSpy: { mock: { calls: unknown[][] }; mockRestore: () => void };
@@ -469,7 +470,11 @@ describe('C. translatePlaceNames — 검색 1번 = LLM 1번(번호 키 JSON), �
   const written = () => setCachedTranslationMock.mock.calls.map((c) => c[0]);
   const logged = () => warnSpy.mock.calls.length + errorSpy.mock.calls.length;
   const pairs = (rows: PlaceRow[]) => rows.map((r) => [r.text, r.source]);
-  const allFallback = (texts: string[]) => texts.map((t) => [t, 'fallback']);
+  // fallback 글 = 한글만 로마자. 로마자 함수로 기대값을 만들지 않는다(자기를 자기로 시험하는 꼴) — 손으로 셈한 글자.
+  const ROMAN: Record<string, string> = { '청간정': 'Cheongganjeong', '죽서루': 'Jukseoru', '의상대': 'Uisangdae' };
+  const allFallback = (texts: string[]) => texts.map((t) => [ROMAN[t], 'fallback']);
+  const HANGUL = /[가-힯ᄀ-ᇿ㄰-㆏]/; // translator.js HANGUL_RE 와 같은 범위
+  let romanizeHangul: (text: string) => string;
 
   beforeEach(async () => {
     vi.useRealTimers();
@@ -484,6 +489,7 @@ describe('C. translatePlaceNames — 검색 1번 = LLM 1번(번호 키 JSON), �
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const actual: any = await vi.importActual('../../api/_shared/translator.js');
     translatePlaceNames = actual.translatePlaceNames;
+    romanizeHangul = actual.romanizeHangul;
   });
 
   afterEach(() => {
@@ -545,7 +551,7 @@ describe('C. translatePlaceNames — 검색 1번 = LLM 1번(번호 키 JSON), �
     ['모자람', '{"1":"A","2":"B"}'],
     ['남음', '{"1":"A","2":"B","3":"C","4":"D"}'],
     ['"1" 부터가 아님', '{"0":"A","1":"B","2":"C"}'],
-  ])('4. 3개 보냈는데 답 키가 %s → 3개 모두 원문(fallback), 캐시 0, 던지지 않음, 경고 1줄', async (_label, text) => {
+  ])('4. 3개 보냈는데 답 키가 %s → 3개 모두 로마자(fallback), 캐시 0, 던지지 않음, 경고 1줄', async (_label, text) => {
     reply(text);
     expect(pairs(await translatePlaceNames(THREE, 'en'))).toEqual(allFallback(THREE));
     expect(generateContentMock).toHaveBeenCalledTimes(1);
@@ -553,45 +559,48 @@ describe('C. translatePlaceNames — 검색 1번 = LLM 1번(번호 키 JSON), �
     expect(logged()).toBe(1);
   });
 
-  it('5. 항목별 실패(여러 줄 혼잣말·문자열 아님·따옴표뿐) → 그 항목만 원문·캐시 안 씀, 나머지는 번역·캐시', async () => {
+  it('5. 항목별 실패(여러 줄 혼잣말·문자열 아님·따옴표뿐) → 그 항목만 로마자·캐시 안 씀, 나머지는 번역·캐시', async () => {
     replyByText({ ...EN, '죽서루': LEAK, '의상대': null, [CAT]: '""' });
     const texts = ['청간정', '죽서루', '의상대', CAT, '숙박>호텔'];
     expect(pairs(await translatePlaceNames(texts, 'en'))).toEqual([
-      [EN['청간정'], 'gemini'], ['죽서루', 'fallback'], ['의상대', 'fallback'], [CAT, 'fallback'], [EN['숙박>호텔'], 'gemini'],
+      [EN['청간정'], 'gemini'], ['Jukseoru', 'fallback'], ['Uisangdae', 'fallback'], ['Yeohaeng,Myeongso>Jeongja', 'fallback'],
+      [EN['숙박>호텔'], 'gemini'],
     ]);
     expect(generateContentMock).toHaveBeenCalledTimes(1);
     expect([...written()].sort()).toEqual(['숙박>호텔', '청간정'].sort());
   });
 
-  it('6. 답 값에 한글이 남음(Lahan 셀렉트) → 그 항목만 원문·캐시 안 씀', async () => {
+  it('6. 답 값에 한글이 남음(Lahan 셀렉트) → 그 항목만 로마자·캐시 안 씀', async () => {
     replyByText({ ...EN, '라한셀렉트 경주': 'Lahan 셀렉트 Gyeongju' });
     expect(pairs(await translatePlaceNames(['라한셀렉트 경주', '청간정'], 'en')))
-      .toEqual([['라한셀렉트 경주', 'fallback'], [EN['청간정'], 'gemini']]);
+      .toEqual([['Rahanselrekteu Gyeongju', 'fallback'], [EN['청간정'], 'gemini']]);
     expect(written()).toEqual(['청간정']);
   });
 
-  it('6-1. 한 줄로 붙은 긴 혼잣말(200자 초과)·지시문 자리표시(<line N translated>)를 베낀 값 → 그 항목만 원문·캐시 안 씀(분류의 > 는 정상)', async () => {
+  it('6-1. 한 줄로 붙은 긴 혼잣말(200자 초과)·지시문 자리표시(<line N translated>)를 베낀 값 → 그 항목만 로마자·캐시 안 씀(분류의 > 는 정상)', async () => {
     // 옛 출력 상한 128 이 값 길이를 저절로 막았다. JSON 값 안에서는 혼잣말이 줄바꿈 없이 한 줄로 붙어 올 수 있다.
     const ONE_LINE_LEAK = `${EN['죽서루']} Wait, I need to correct that. `.repeat(6);
     expect(ONE_LINE_LEAK.trim().length).toBeGreaterThan(200);
     replyByText({ ...EN, '죽서루': ONE_LINE_LEAK, '의상대': '<line 2 translated>' });
     const texts = ['청간정', '죽서루', '의상대', '숙박>호텔'];
     expect(pairs(await translatePlaceNames(texts, 'en'))).toEqual([
-      [EN['청간정'], 'gemini'], ['죽서루', 'fallback'], ['의상대', 'fallback'], [EN['숙박>호텔'], 'gemini'],
+      [EN['청간정'], 'gemini'], ['Jukseoru', 'fallback'], ['Uisangdae', 'fallback'], [EN['숙박>호텔'], 'gemini'],
     ]);
     expect([...written()].sort()).toEqual(['숙박>호텔', '청간정'].sort());
   });
 
   // 2026-12-09 미리보기 실측(속생각 끈 뒤 21번 검색, 주소 약 240칸 중 1칸): "경상북도 안동시 풍천면 하회리 276 이화식당 안동점" →
   // "Ihwa Sikdang Andong Branch" — 주소가 통째로 빠지고 가게 이름만 남은 답이 캐시에 남았다. 번지·도로 번호는 번역해도 그대로여야 한다.
-  it('6-2. 원문의 두 자리 이상 숫자가 사라진 답·끝이 > 로 잘린 답 → 그 항목만 원문·캐시 안 씀(한 자리 숫자·전각 숫자는 통과)', async () => {
+  it('6-2. 원문의 두 자리 이상 숫자가 사라진 답·끝이 > 로 잘린 답 → 그 항목만 로마자·캐시 안 씀(한 자리 숫자·전각 숫자는 통과)', async () => {
     const ADDR = '경상북도 안동시 풍천면 하회리 276 이화식당 안동점';
     const FLOOR = '강원특별자치도 삼척시 엑스포로 54 1층';
     const FLOOR_EN = 'First Floor, ５４ Expo-ro, Samcheok-si, Gangwon-do'; // 1층 → 글자(한 자리는 안 본다), 54 → 전각 숫자(같은 숫자)
     replyByText({ ...EN, [ADDR]: 'Ihwa Sikdang Andong Branch', '숙박>호텔': 'Accommodation >', [FLOOR]: FLOOR_EN });
     const texts = ['청간정', ADDR, '숙박>호텔', FLOOR, CAT];
     expect(pairs(await translatePlaceNames(texts, 'en'))).toEqual([
-      [EN['청간정'], 'gemini'], [ADDR, 'fallback'], ['숙박>호텔', 'fallback'], [FLOOR_EN, 'gemini'], [EN[CAT], 'gemini'],
+      [EN['청간정'], 'gemini'],
+      ['Gyeongsangbukdo Andongsi Pungcheonmyeon Hahoeri 276 Ihwasikdang Andongjeom', 'fallback'],
+      ['Sukbak>Hotel', 'fallback'], [FLOOR_EN, 'gemini'], [EN[CAT], 'gemini'],
     ]);
     expect([...written()].sort()).toEqual(['청간정', FLOOR, CAT].sort());
   });
@@ -599,7 +608,7 @@ describe('C. translatePlaceNames — 검색 1번 = LLM 1번(번호 키 JSON), �
   it.each([
     ['MAX_TOKENS'],
     ['STOP'],
-  ])('7. 빈 답(끝난 까닭 %s) → 전부 원문, 캐시 0, 경고 1줄(조용한 실패를 다시 못 만들게)', async (finish) => {
+  ])('7. 빈 답(끝난 까닭 %s) → 전부 로마자(fallback), 캐시 0, 경고 1줄(조용한 실패를 다시 못 만들게)', async (finish) => {
     reply('', finish);
     expect(pairs(await translatePlaceNames(['청간정', '죽서루'], 'en'))).toEqual(allFallback(['청간정', '죽서루']));
     expect(setCachedTranslationMock).not.toHaveBeenCalled();
@@ -609,7 +618,7 @@ describe('C. translatePlaceNames — 검색 1번 = LLM 1번(번호 키 JSON), �
   it.each([
     ['잘린 JSON', '{"1":"Lahan Select","2":"…Underground Parking L'],
     ['다 닫힌 JSON 이어도 끝난 까닭이 MAX_TOKENS', '{"1":"Cheonggangjeong Pavilion","2":"Jukseoru Pavilion"}'],
-  ])('8. %s + MAX_TOKENS → 전부 원문, 캐시 0', async (_label, text) => {
+  ])('8. %s + MAX_TOKENS → 전부 로마자(fallback), 캐시 0', async (_label, text) => {
     reply(text, 'MAX_TOKENS');
     expect(pairs(await translatePlaceNames(['청간정', '죽서루'], 'en'))).toEqual(allFallback(['청간정', '죽서루']));
     expect(setCachedTranslationMock).not.toHaveBeenCalled();
@@ -623,14 +632,14 @@ describe('C. translatePlaceNames — 검색 1번 = LLM 1번(번호 키 JSON), �
     expect(setCachedTranslationMock).toHaveBeenCalledTimes(2);
   });
 
-  it('9. 글자뿐인 답(JSON 없음) → 전부 원문, 캐시 0, 경고 1줄', async () => {
+  it('9. 글자뿐인 답(JSON 없음) → 전부 로마자(fallback), 캐시 0, 경고 1줄', async () => {
     reply('I cannot translate these place names.');
     expect(pairs(await translatePlaceNames(['청간정', '죽서루'], 'en'))).toEqual(allFallback(['청간정', '죽서루']));
     expect(setCachedTranslationMock).not.toHaveBeenCalled();
     expect(logged()).toBe(1);
   });
 
-  it('10. LLM 이 LlmBlockedError(하루 상한)·보통 오류를 던짐 → 전부 원문, 던지지 않음, 항목별로 다시 부르지 않음', async () => {
+  it('10. LLM 이 LlmBlockedError(하루 상한)·보통 오류를 던짐 → 전부 로마자(fallback), 던지지 않음, 항목별로 다시 부르지 않음', async () => {
     class LlmBlockedError extends Error { code = 'LLM_DAILY_LIMIT'; statusCode = 503; }
     generateContentMock.mockRejectedValueOnce(new LlmBlockedError('LLM daily call limit reached'));
     expect(pairs(await translatePlaceNames(THREE, 'en'))).toEqual(allFallback(THREE));
@@ -641,7 +650,7 @@ describe('C. translatePlaceNames — 검색 1번 = LLM 1번(번호 키 JSON), �
     expect(logged()).toBe(2); // 실패마다 경고 1줄
   });
 
-  it('10. 8초 안에 답이 없으면 전부 원문(가짜 타이머)', async () => {
+  it('10. 8초 안에 답이 없으면 전부 로마자(fallback, 가짜 타이머)', async () => {
     vi.useFakeTimers();
     generateContentMock.mockReturnValue(new Promise(() => {}));
     const box: { out?: PlaceRow[] } = {};
@@ -704,6 +713,98 @@ describe('C. translatePlaceNames — 검색 1번 = LLM 1번(번호 키 JSON), �
     await translatePlaceNames(['의상대'], 'en');
     expect(createLlmMock.mock.calls.at(-1)?.[1]).toMatchObject({ role: 'translate', noThinking: true });
   });
+
+  // 2026-12-11 운영 실측(ja 景福宮 검색 5번째 줄): 이름 답 `景福宮 노원店` 에 한글이 남아 탈락 → 손님 칸에 `경복궁 노원점` 이 한글 그대로 떴다
+  // (경고 `lines kept original { failed: 1, items: 3 }`). 이름 하나만 다시 보내도 또 탈락했다 → 끝에서 한글만 로마자로 바꾼다.
+  const NOWON = '경복궁 노원점';
+  const NOWON_ADDR = '서울특별시 노원구 상계동 1021-1 2층';
+  const NOWON_ROAD = '서울특별시 노원구 동일로 1608 2층';
+  const NOWON_JA: Record<string, string> = {
+    [NOWON]: '景福宮 노원店',
+    [NOWON_ADDR]: 'ソウル特別市 ノウォン区 サンゲ洞 1021-1 2階',
+    [NOWON_ROAD]: 'ソウル特別市 ノウォン区 トンイルロ 1608 2階',
+  };
+  const placeWarns = () => warnSpy.mock.calls.filter((c) => String(c[0]).includes('translatePlaceNames'));
+
+  it('13. (12/11 그대로) ja 이름 답에 한글이 남음 → 그 칸만 로마자(fallback)·캐시 안 씀, 나머지 2개 gemini·캐시, 경고에 hangul 1(글 원문 없음)', async () => {
+    replyByText(NOWON_JA);
+    const out = await translatePlaceNames([NOWON, NOWON_ADDR, NOWON_ROAD], 'ja');
+    expect(pairs(out)).toEqual([
+      ['Gyeongbokgung Nowonjeom', 'fallback'],
+      ['ソウル特別市 ノウォン区 サンゲ洞 1021-1 2階', 'gemini'],
+      ['ソウル特別市 ノウォン区 トンイルロ 1608 2階', 'gemini'],
+    ]);
+    expect(out.map((r) => r.original)).toEqual([NOWON, NOWON_ADDR, NOWON_ROAD]); // 정렬·고른 값의 한글 원문은 그대로 간다
+    expect(generateContentMock).toHaveBeenCalledTimes(1);
+    expect([...written()].sort()).toEqual([NOWON_ADDR, NOWON_ROAD].sort());
+    expect(placeWarns()).toContainEqual([expect.stringContaining('answer check'), { failed: 1, hangul: 1, items: 3 }]);
+    expect(HANGUL.test(JSON.stringify(placeWarns()))).toBe(false);
+  });
+
+  it('14. 묶음 전체 실패(ja, JSON 아님) → 모든 칸 한글 0(fallback), 캐시 0', async () => {
+    reply('not json');
+    const out = await translatePlaceNames([NOWON, NOWON_ADDR, NOWON_ROAD], 'ja');
+    expect(out.map((r) => r.source)).toEqual(['fallback', 'fallback', 'fallback']);
+    expect(out[0].text).toBe('Gyeongbokgung Nowonjeom');
+    for (const r of out) expect(HANGUL.test(r.text), r.text).toBe(false);
+    expect(setCachedTranslationMock).not.toHaveBeenCalled();
+  });
+
+  it('15. manual 캐시 값에 한글(Lotte Hotel 서울) → 한글만 로마자(cache), LLM 0번·캐시 쓰기 0번', async () => {
+    getCachedTranslationMock.mockImplementation(async (t) =>
+      (t === '롯데호텔 서울' ? { translatedText: 'Lotte Hotel 서울', source: 'manual' } : null));
+    replyByText(EN);
+    expect(await translatePlaceNames(['롯데호텔 서울'], 'en'))
+      .toEqual([{ text: 'Lotte Hotel Seoul', source: 'cache', original: '롯데호텔 서울' }]);
+    expect(generateContentMock).not.toHaveBeenCalled();
+    expect(setCachedTranslationMock).not.toHaveBeenCalled();
+  });
+
+  it('16. manual 아닌 캐시 값에 한글 → 없는 것으로 보고 LLM 다시 1번, 좋은 답이면 덮어쓰기 1번', async () => {
+    getCachedTranslationMock.mockResolvedValue({ translatedText: 'Lahan 셀렉트 Gyeongju', source: 'gemini' });
+    replyByText(EN);
+    expect(await translatePlaceNames(['라한셀렉트 경주'], 'en'))
+      .toEqual([{ text: 'Lahan Select Gyeongju', source: 'gemini', original: '라한셀렉트 경주' }]);
+    expect(generateContentMock).toHaveBeenCalledTimes(1);
+    expect(setCachedTranslationMock).toHaveBeenCalledTimes(1);
+    expect(setCachedTranslationMock).toHaveBeenCalledWith('라한셀렉트 경주', 'en', 'Lahan Select Gyeongju', 'gemini', expect.anything());
+  });
+
+  it('17. lang=ko → 한글 그대로(original), LLM 0번', async () => {
+    replyByText(EN);
+    expect(await translatePlaceNames(['경복궁'], 'ko')).toEqual([{ text: '경복궁', source: 'original', original: '경복궁' }]);
+    expect(generateContentMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['경복궁 노원점', 'Gyeongbokgung Nowonjeom'],
+    ['청간정', 'Cheongganjeong'],
+    ['죽서루', 'Jukseoru'],
+    ['의상대', 'Uisangdae'],
+    ['여행,명소>정자', 'Yeohaeng,Myeongso>Jeongja'],
+    ['라한셀렉트 경주', 'Rahanselrekteu Gyeongju'],
+    ['경상북도 안동시 풍천면 하회리 276 이화식당 안동점', 'Gyeongsangbukdo Andongsi Pungcheonmyeon Hahoeri 276 Ihwasikdang Andongjeom'],
+    ['숙박>호텔', 'Sukbak>Hotel'],
+    ['Lotte Hotel 서울', 'Lotte Hotel Seoul'],
+    ['ㅋㅋ치킨', 'Chikin'],
+    ['景福宮 노원店', '景福宮 Nowon店'],
+    ['음식점>한식', 'Eumsikjeom>Hansik'],
+    ['ㅋㅋ카페', 'Kape'],
+    ['ㅋㅋ', '-'], // 빈 글이면 place-search.js 의 `n.text || it.name` 이 한글 원문을 되살린다
+    ['\u1100\u1167\u11BC', 'Gyeong'], // 낱자모를 이어 붙인 글(NFD) → NFC 로 합친 뒤 바꾼다
+    ['\uAC00\uD7A5', 'Ga'], // U+D7A4~D7AF(음절 아님) → 지운다
+  ])('18. romanizeHangul(%s) → %s (한글 0, 빈 글 아님)', (src, want) => {
+    const got = romanizeHangul(src);
+    expect(got).toBe(want);
+    expect(HANGUL.test(got)).toBe(false);
+  });
+
+  it('19. en·ja·zh 지시문에 "값에 한글 금지" 줄이 있다', async () => {
+    replyByText(EN);
+    for (const lang of ['en', 'ja', 'zh']) await translatePlaceNames(['청간정'], lang);
+    expect(prompts()).toHaveLength(3);
+    for (const p of prompts()) expect(p).toMatch(/Never leave Hangul/);
+  });
 });
 
 describe('D. place-search — 결과 번역은 translatePlaceNames 1번(검색 1번 = 번역 LLM 1번)', () => {
@@ -735,7 +836,7 @@ describe('D. place-search — 결과 번역은 translatePlaceNames 1번(검색 1
     expect(body.items).toEqual([expectRow(ROW_A, 'gemini'), expectRow(ROW_B, 'gemini')]);
   });
 
-  it('14. 4칸 중 1칸이 fallback → 그 줄만 partial_fallback(그 칸은 한글 원문) · lang=ko → translatePlaceNames 0번', async () => {
+  it('14. 4칸 중 1칸이 fallback → 그 줄만 partial_fallback(그 칸은 받은 글 그대로) · lang=ko → translatePlaceNames 0번', async () => {
     toKoMock.mockResolvedValue(null);
     naverReturns({ Wolsongjeong: [ROW_A, ROW_B], 월송정: [ROW_A] });
     translateManyMock.mockImplementation(async (texts) => texts.map((t) => (t === ROW_A.category
