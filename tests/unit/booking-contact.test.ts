@@ -20,6 +20,8 @@ describe('cleanContactName', () => {
     const out = cleanContactName(`  Kim\n<b>Min</b>${RLO}${ZWSP}  ho\t${LSEP}${BOM} `);
     for (const bad of ['<', '>', '\n', '\t', RLO, ZWSP, LSEP, BOM]) expect(out.includes(bad)).toBe(false);
     expect(out).toBe('Kim bMin/b ho');
+    // Telegram alerts insert the name into HTML unescaped — an ampersand must not reach them.
+    expect(cleanContactName('Kim &amp; Lee')).toBe('Kim amp; Lee');
   });
 
   it('strips leading spreadsheet formula characters', () => {
@@ -45,10 +47,12 @@ describe('cleanContactName', () => {
 describe('cleanContactEmail', () => {
   it('trims and lowercases a valid address', () => {
     expect(cleanContactEmail('  Kim@Example.COM ')).toBe('kim@example.com');
+    expect(cleanContactEmail('first.last+tag@sub.example.co.kr')).toBe('first.last+tag@sub.example.co.kr');
   });
 
   it('returns empty for malformed, injected or oversized input (→ PayPal fallback)', () => {
-    for (const v of ['no-at-sign', 'a b@c.com', 'x@y', '<x@y.com>', 'x@y.com\nBcc: z@w.com', 'x@y.com,z@w.com', `${'a'.repeat(250)}@b.co`, '', undefined, null, 7]) {
+    for (const v of ['no-at-sign', 'a b@c.com', 'x@y', '<x@y.com>', 'x@y.com\nBcc: z@w.com', 'x@y.com,z@w.com', `${'a'.repeat(250)}@b.co`,
+      'a&b@c.com', '=1+2@c.com', '+x@c.com', '-x@c.com', '', undefined, null, 7]) {
       expect(cleanContactEmail(v)).toBe('');
     }
   });

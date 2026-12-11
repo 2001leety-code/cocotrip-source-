@@ -1,0 +1,250 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- 처리기·Firestore 모킹 스캐폴딩. */
+/**
+ * 예약자(폼) 이름·이메일 → 결제 뒤 처리기 (2026-12-11, 운영자 결정 a·c·d).
+ * 잠그는 것:
+ *  - d: 확인 메일 인사·PDF·지갑·시트 B·C·텔레그램 알림 = 예약 문서 bookerName·bookerEmail. 없으면 PayPal 값.
+ *  - a: 확인 메일·바우처 = 폼 이메일. 게스트 관리(취소) 링크는 결제한 PayPal 주소로 따로(처음 보내는 문구).
+ *       두 주소가 같거나(대소문자 무시) 폼 이메일이 없으면 지금처럼 한 통(링크 포함). 회원 예약은 링크 없음 = 한 통.
+ *  - 따로 보내기 실패 = 확인 메일 단계를 다시 열지 않는다(두 통 방지) · manageLinkPending 이 남아 어드민이 다시 보낸다 ·
+ *       알림에 링크·주소가 없다. 성공하면 pending 을 지우고 manageLinkSentAt.
+ *  - payerName·payerEmail 은 문서에서 그대로(정산·환불 근거).
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { createFakeFirestore } from '../helpers/fake-firestore.js';
+
+const seen = vi.hoisted(() => ({
+  sheets: [] as any[], pdf: [] as any[], wallet: [] as any[], ai: [] as any[], aiVoucher: [] as any[],
+  dispatch: [] as any[], payment: [] as any[], confirm: [] as any[][], plain: [] as any[], alerts: [] as any[],
+  plainFail: null as null | Error,
+}));
+let db: ReturnType<typeof createFakeFirestore>;
+
+vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn() }));
+vi.mock('../../api/_shared/notify.js', () => ({ notify: vi.fn(async () => ({ ok: true })) }));
+vi.mock('../../api/_telegram.js', () => ({
+  sendDispatchAlert: vi.fn(async (b: any) => { seen.dispatch.push({ ...b }); return { ok: true }; }),
+  sendBookingPaymentAlert: vi.fn(async (b: any) => { seen.payment.push({ ...b }); return { ok: true }; }),
+  sendErrorAlert: vi.fn(async () => ({ ok: true })),
+}));
+vi.mock('../../api/_shared/telegram-throttle.js', () => ({
+  throttledTelegramAlert: vi.fn(async (a: any) => { seen.alerts.push(a); return { ok: true }; }),
+}));
+vi.mock('../../api/_google-sheets.js', () => ({
+  appendBooking: vi.fn(async (b: any) => { seen.sheets.push({ ...b }); return { appendedRow: '시트1!A2' }; }),
+  updateBookingStatus: vi.fn(async () => true),
+}));
+vi.mock('../../api/_send-email.js', () => ({
+  sendBookingConfirmation: vi.fn(async (...args: any[]) => { seen.confirm.push(args); }),
+  buildDefaultConfirmationEmail: () => ({ subject: 's', html: 'h', text: 't' }),
+  sendEmail: vi.fn(async (opts: any) => {
+    seen.plain.push(opts);
+    if (seen.plainFail) throw seen.plainFail;
+    return { ok: true };
+  }),
+}));
+vi.mock('../../api/_ai-employees.js', () => ({
+  generateConfirmationEmail: vi.fn(async (b: any) => { seen.ai.push({ ...b }); return { subject: 'Booked', html: '<p>Hi</p>', text: 'Hi' }; }),
+  generateVoucherText: vi.fn(async (b: any) => { seen.aiVoucher.push({ ...b }); return 'voucher'; }),
+}));
+vi.mock('../../api/_generate-voucher.js', () => ({ generateVoucherPDF: vi.fn(async (b: any) => { seen.pdf.push({ ...b }); return null; }) }));
+vi.mock('../../api/_create-wallet-pass.js', () => ({ createWalletPass: vi.fn(async (b: any) => { seen.wallet.push({ ...b }); return null; }) }));
+vi.mock('../../api/_exchange-rate.js', () => ({ getUsdToKrwRaw: vi.fn(async () => 1430) }));
+vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => db }));
+
+const { default: handler } = await import('../../api/booking-processor.js');
+
+const ORDER = 'ORD-BOOKER-1';
+const DOC = `bookings/${ORDER}`;
+const REF = 'CT-20261211-001';
+const PAYER = { name: 'Paypal Payer', email: 'payer@example.invalid' };
+const BOOKER = { lastName: 'HONG', firstName: 'GILDONG', name: 'HONG GILDONG', email: 'booker@example.invalid' };
+const savedEnv = { ...process.env };
+
+async function run() {
+  const out = { statusCode: 0, body: null as any };
+  const res = {
+    setHeader() {},
+    status(c: number) { out.statusCode = c; return this; },
+    json(b: any) { out.body = b; return this; },
+    end() { return this; },
+  };
+  await handler({
+    method: 'POST',
+    headers: { 'x-internal-token': 'secret-tok' },
+    body: {
+      orderID: ORDER, bookingRef: REF, payerEmail: PAYER.email, payerName: PAYER.name,
+      amount: '9.90', product: 'charter', tourDate: '2099-12-20', memo: 'free note', language: 'en',
+    },
+  } as any, res as any);
+  return out;
+}
+
+/** 기본 = 게스트(uid·userEmail 없음) + 예약자 칸 있음 → 관리 링크가 생기는 예약. */
+function seed(doc: Record<string, unknown> = {}) {
+  db = createFakeFirestore({
+    [DOC]: {
+      paymentVerified: true, captureID: 'CAP-1', amountUSD: 9.9, amountKRW: 14454, capturedExchangeRate: 1460,
+      bookingRef: REF, tourTime: '', tourDate: '2099-12-20', productType: 'charter_seoul_city', paypalEnvironment: 'sandbox',
+      payerName: PAYER.name, payerEmail: PAYER.email,
+      bookerLastName: BOOKER.lastName, bookerFirstName: BOOKER.firstName, bookerName: BOOKER.name, bookerEmail: BOOKER.email,
+      ...doc,
+    },
+  });
+}
+
+const customerSides = () => [seen.sheets, seen.pdf, seen.wallet, seen.ai, seen.aiVoucher, seen.dispatch, seen.payment];
+
+beforeEach(() => {
+  process.env.INTERNAL_API_TOKEN = 'secret-tok';
+  process.env.VERCEL_ENV = 'production';
+  process.env.VERCEL_URL = 'preview-host.vercel.app';
+  process.env.GOOGLE_SHEETS_SPREADSHEET_ID = 'S';
+  process.env.BOOKING_MANAGE_SIGNING_SECRET = 'b'.repeat(48);
+  for (const list of [...customerSides(), seen.confirm, seen.plain, seen.alerts]) list.length = 0;
+  seen.plainFail = null;
+  global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true }), text: async () => '' })) as never;
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => {
+  for (const k of ['VERCEL_ENV', 'VERCEL_URL', 'INTERNAL_API_TOKEN', 'GOOGLE_SHEETS_SPREADSHEET_ID', 'BOOKING_MANAGE_SIGNING_SECRET']) {
+    if (savedEnv[k] === undefined) delete process.env[k];
+    else process.env[k] = savedEnv[k];
+  }
+  vi.restoreAllMocks();
+});
+
+describe('booking-processor — 예약자(폼) 이름·이메일 (결정 d)', () => {
+  it('시트·PDF·지갑·AI 메일·바우처·텔레그램 두 알림이 모두 폼 이름·이메일, 문서의 PayPal 값은 그대로', async () => {
+    seed();
+    const r = await run();
+    expect(r.statusCode).toBe(200);
+    for (const list of customerSides()) {
+      expect(list).toHaveLength(1);
+      expect(list[0].customerName).toBe(BOOKER.name);
+      expect(list[0].customerEmail).toBe(BOOKER.email);
+    }
+    expect(db.__get(DOC)).toMatchObject({ payerName: PAYER.name, payerEmail: PAYER.email, bookerName: BOOKER.name, bookerEmail: BOOKER.email });
+  });
+
+  it('예약자 칸이 없으면(장바구니·옛 예약) 지금처럼 PayPal 이름·이메일', async () => {
+    seed({ bookerLastName: undefined, bookerFirstName: undefined, bookerName: undefined, bookerEmail: undefined });
+    await run();
+    for (const list of customerSides()) {
+      expect(list[0].customerName).toBe(PAYER.name);
+      expect(list[0].customerEmail).toBe(PAYER.email);
+    }
+    expect(seen.confirm).toHaveLength(1);
+    expect(seen.confirm[0][0]).toBe(PAYER.email);
+    expect(seen.confirm[0][5]).toMatchObject({ url: expect.stringContaining('/booking/manage#t=') });
+    expect(seen.plain).toHaveLength(0);
+  });
+
+  it('이름만 비면 이름은 PayPal, 이메일은 폼 — 칸마다 따로 돌아간다', async () => {
+    seed({ bookerName: '' });
+    await run();
+    expect(seen.sheets[0]).toMatchObject({ customerName: PAYER.name, customerEmail: BOOKER.email });
+  });
+});
+
+describe('booking-processor — 확인 메일과 관리 링크 받는 곳 (결정 a)', () => {
+  it('게스트 + 두 주소 다름 → 확인 메일(링크 없음)은 폼 이메일, 관리 링크는 PayPal 주소로 따로(처음 보내는 문구)', async () => {
+    seed();
+    await run();
+    expect(seen.confirm).toHaveLength(1);
+    expect(seen.confirm[0][0]).toBe(BOOKER.email);
+    expect(seen.confirm[0][5]).toBeNull();
+
+    expect(seen.plain).toHaveLength(1);
+    const mail = seen.plain[0];
+    expect(mail.to).toBe(PAYER.email);
+    expect(mail.subject).toContain(REF);
+    expect(mail.text).toContain('/booking/manage#t=');
+    expect(mail.html).toContain('/booking/manage#t=');
+    expect(mail.text).not.toMatch(/resend|earlier emails/i); // 첫 메일 = "다시 보냄" 문구가 아니다
+    expect(mail.text).toContain('PayPal');
+
+    const doc = db.__get(DOC);
+    expect(doc.manageLinkPending).toBeUndefined();
+    expect(doc.manageLinkSentAt).toBeTruthy();
+    expect(seen.alerts.filter((a) => String(a.key).startsWith('manage-link-separate-failed'))).toHaveLength(0);
+  });
+
+  it('두 주소가 같으면(대소문자·앞뒤 빈칸 무시) 지금처럼 한 통, 링크 포함', async () => {
+    seed({ bookerEmail: ' PAYER@Example.INVALID ' });
+    await run();
+    expect(seen.confirm).toHaveLength(1);
+    expect(seen.confirm[0][5]).toMatchObject({ url: expect.stringContaining('/booking/manage#t=') });
+    expect(seen.plain).toHaveLength(0);
+    expect(db.__get(DOC).manageLinkPending).toBeUndefined();
+  });
+
+  it('회원 예약(uid)은 관리 링크가 없다 → 폼 이메일로 한 통, 따로 보내지 않는다', async () => {
+    seed({ uid: 'member-1', userEmail: 'member@example.invalid' });
+    await run();
+    expect(seen.confirm).toHaveLength(1);
+    expect(seen.confirm[0][0]).toBe(BOOKER.email);
+    expect(seen.confirm[0][5]).toBeNull();
+    expect(seen.plain).toHaveLength(0);
+  });
+
+  it('따로 보내기 실패 → 확인 메일은 다시 열지 않는다(두 번 처리해도 한 통) · pending 이 남는다 · 알림에 링크·주소 없음', async () => {
+    seed();
+    seen.plainFail = Object.assign(new Error(`Invalid recipient ${PAYER.email}`), { code: 'EENVELOPE' });
+    const r = await run();
+    expect(r.statusCode).toBe(200);
+    expect(seen.confirm).toHaveLength(1);
+    const doc = db.__get(DOC);
+    expect(doc.manageLinkPending).toMatchObject({ version: 0 });
+    expect(doc.manageLinkSentAt).toBeUndefined();
+
+    const alert = seen.alerts.find((a) => a.key === `manage-link-separate-failed-${ORDER}`);
+    expect(alert).toBeTruthy();
+    const alertText = JSON.stringify(alert);
+    expect(alertText).toContain(REF);
+    expect(alertText).not.toMatch(/booking\/manage|#t=|@example\.invalid/);
+    for (const spy of [console.log, console.warn, console.error] as any[]) {
+      expect(JSON.stringify(spy.mock.calls)).not.toMatch(/booking\/manage|#t=|payer@example\.invalid/);
+    }
+
+    // 다시 처리(재시도 크론·어드민 재처리) → 확인 메일 단계는 끝난 것으로 남아 두 번째 확인 메일이 없다.
+    await run();
+    expect(seen.confirm).toHaveLength(1);
+  });
+
+  it('pending 을 지울 때 버전이 바뀌었으면(그 사이 날짜 변경 = 새 링크) 지우지 않는다', async () => {
+    seed();
+    // 보내는 사이에 버전이 바뀐다: 메일 모킹 안에서 문서 버전을 올린다.
+    const sendEmail = (await import('../../api/_send-email.js')).sendEmail as any;
+    sendEmail.mockImplementationOnce(async (opts: any) => {
+      seen.plain.push(opts);
+      await db.collection('bookings').doc(ORDER).set({ manageTokenVersion: 1, manageLinkPending: { version: 1, createdAt: 'x' } }, { merge: true });
+      return { ok: true };
+    });
+    await run();
+    const doc = db.__get(DOC);
+    expect(doc.manageLinkPending).toMatchObject({ version: 1 });
+    expect(doc.manageLinkSentAt).toBeUndefined();
+  });
+});
+
+describe('buildManageLinkEmail — first separate send wording (4 languages)', () => {
+  it('firstSend drops the "resend" and "earlier emails" lines and names PayPal; the admin resend wording is unchanged', async () => {
+    const { buildManageLinkEmail } = await import('../../api/_shared/booking-manage-link-emails.js');
+    const args = { bookingRef: 'CT-1', manageUrl: 'https://x.invalid/booking/manage#t=a.b' };
+    const resendLines: Record<string, RegExp> = {
+      en: /resending|earlier emails/, ko: /다시 보내 드립니다|이전 메일/, ja: /再送|以前のメール/, zh: /重新发送|之前邮件/,
+    };
+    for (const [language, re] of Object.entries(resendLines)) {
+      const first = buildManageLinkEmail({ ...args, language, firstSend: true });
+      const again = buildManageLinkEmail({ ...args, language });
+      expect(first.text).not.toMatch(re);
+      expect(first.html).not.toMatch(re);
+      expect(again.text).toMatch(re);
+      expect(first.text).toContain('PayPal');
+      expect(first.html).toContain('#t=a.b');
+      expect(first.subject).toBe(again.subject);
+    }
+  });
+});

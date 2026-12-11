@@ -145,7 +145,8 @@ function normalizePaypalBooking(id, b) {
     amountKRW: Number(b.amountKRW) || 0,
     priceUSD: b.amountUSD ? Number(b.amountUSD) : null,
     status: String(b.status || ''),
-    detail: [b.payerName, b.userEmail || b.payerEmail, pax].filter(Boolean).join(' · '),
+    // 2026-12-11 (운영자 결정 c): 예약자(폼) 이름·이메일 먼저, 없으면 예전 값(PayPal·계정).
+    detail: [b.bookerName || b.payerName, b.bookerEmail || b.userEmail || b.payerEmail, pax].filter(Boolean).join(' · '),
     createdAtMs,
     isTest: hasExplicitTestSignal(id, b),
     captureID: b.captureID || null,

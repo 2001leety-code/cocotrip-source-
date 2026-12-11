@@ -412,3 +412,40 @@ describe('PayPalBookingButton — booker (form) name/email (2026-12-11 ①)', ()
     expect(screen.getByText('payer@example.invalid')).toBeInTheDocument();
   });
 });
+
+describe('CartCheckout — wait notice while the capture request runs (2026-12-11 ②, screen only)', () => {
+  const WAIT = recoveryCopy('en').waiting;
+  const cartCreate = { ok: true, data: { orderID: 'CART-1', usdAmount: '100.00', totalKRW: 135000 } };
+
+  it('spinner + notice only while the cart capture is in flight, inside the one status region; the capture body is unchanged (no cart contact storage this time)', async () => {
+    let resolveCapture: (v: unknown) => void = () => {};
+    let captureBody: Record<string, unknown> | null = null;
+    route({
+      '/api/createCartOrder': () => cartCreate,
+      '/api/captureCartOrder': (b) => { captureBody = b; return new Promise((r) => { resolveCapture = r; }); },
+    });
+    render(<CartCheckout onClose={() => {}} />);
+    fireEvent.click(screen.getByText('Confirm & pay'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    let run: Promise<void> = Promise.resolve();
+    await act(async () => { run = buttons[0].onApprove({ orderID: 'CART-1' }); });
+    const notice = await screen.findByText(WAIT);
+    const panel = notice.closest('.customer-checkout-recovery') as HTMLElement;
+    expect(panel).not.toBeNull();
+    expect(notice.closest('[role="status"]')).not.toBeNull();
+    expect(panel.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(panel.querySelector('.animate-spin')).not.toBeNull();
+    expect(Object.keys(captureBody || {}).sort()).toEqual(['orderID', 'userEmail']);
+    await act(async () => { resolveCapture({ ...pending('CART-1'), flow: 'cart' }); await run; });
+    expect(await screen.findByText('Check this order')).toBeInTheDocument();
+    expect(screen.queryByText(WAIT)).toBeNull();
+  });
+
+  it('a cart pointer restored after reload shows the panel without the notice', async () => {
+    localStorage.setItem(recoveryKey('cart'), JSON.stringify({ orderID: 'CART-9', flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false, updatedAt: Date.now() }));
+    route({ '/api/captureCartOrder': () => ({ ...pending('CART-9'), flow: 'cart' }) });
+    render(<CartCheckout onClose={() => {}} />);
+    expect(await screen.findByText('Check this order')).toBeInTheDocument();
+    expect(screen.queryByText(WAIT)).toBeNull();
+  });
+});

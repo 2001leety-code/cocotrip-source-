@@ -36,14 +36,15 @@ import { bookingPickupTime } from './_shared/pickup-time.js';
 function isAdminBypassOrder(orderID) {
   return typeof orderID === 'string' && orderID.startsWith('ADMIN-BYPASS-');
 }
-import { sendBookingConfirmation, buildDefaultConfirmationEmail } from './_send-email.js';
+import { sendBookingConfirmation, buildDefaultConfirmationEmail, sendEmail } from './_send-email.js';
 import {
   generateConfirmationEmail,
   generateVoucherText,
 } from './_ai-employees.js';
 import { generateVoucherPDF } from './_generate-voucher.js';
 import { createWalletPass }   from './_create-wallet-pass.js';
-import { loadPricingSpec } from './_shared/pricing.js';
+import { loadPricingSpec, productDisplayLabel } from './_shared/pricing.js';
+import { buildManageLinkEmail } from './_shared/booking-manage-link-emails.js';
 import {
   bookingStepGuards, BOOKING_STEP_MARKERS, stepStateField,
   claimStepSafe, finalizeStep, completeStep, markOutcomeUnknown, CLAIM,
@@ -251,6 +252,63 @@ async function releaseBookingStep(orderID, field) {
   }
 }
 
+const sameEmailAddress = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+
+/**
+ * 2026-12-11 (운영자 결정 a): 확인 메일과 다른 주소(결제한 PayPal)로 예약 관리(취소) 링크만 따로 보낸다.
+ *   메일 = 어드민 "관리 링크 다시 보내기"와 같은 buildManageLinkEmail. 날짜 변경(modifyBooking)처럼 보내기 전에
+ *   manageLinkPending 을 남기고 성공하면(버전이 같을 때만) 지운다 → 실패하거나 중간에 끊기면 어드민 목록에
+ *   "링크 전달 확인 필요"가 남고 운영자가 다시 보낸다(자동 재발송 없음).
+ *   던지지 않는다. 🔴 링크·토큰·주소는 로그·알림에 넣지 않는다.
+ */
+async function sendManageLinkSeparately({ orderID, bookingRef, storedBooking, language, manageUrl, to }) {
+  const version = Number(storedBooking.manageTokenVersion) || 0;
+  const db = stepDb();
+  const ref = db ? db.collection('bookings').doc(orderID) : null;
+  try {
+    if (ref) await ref.set({ manageLinkPending: { version, createdAt: new Date().toISOString() } }, { merge: true });
+  } catch (e) {
+    console.warn('[booking-processor] manageLinkPending 표시 실패(계속 보냄):', e.message);
+  }
+  try {
+    const mail = buildManageLinkEmail({
+      language,
+      bookingRef,
+      label: productDisplayLabel(String(storedBooking.productType || '')),
+      tourDate: storedBooking.tourDate,
+      manageUrl,
+      firstSend: true,
+    });
+    await sendEmail({ to, ...mail });
+  } catch (e) {
+    console.error('[booking-processor] 관리 링크 메일 실패:', orderID, (e && e.code) || 'SEND_FAILED');
+    throttledTelegramAlert({
+      key: `manage-link-separate-failed-${orderID}`,
+      channel: 'admin',
+      severity: 'high',
+      message: `⚠️ <b>새 예약 — 관리(취소) 링크 메일 실패</b>\n<code>${escapeTelegram(bookingRef)}</code>\n`
+        + '확인 메일은 폼 이메일로 나갔습니다. 링크는 결제한 PayPal 주소로 가야 합니다.\n'
+        + '→ 어드민 예약 목록 "링크 전달 확인 필요" → 관리 링크 다시 보내기',
+      context: { orderID },
+    }).catch(() => {});
+    return;
+  }
+  try {
+    if (ref) {
+      const { FieldValue } = await import('firebase-admin/firestore');
+      await db.runTransaction(async (tx) => {
+        const latestSnap = await tx.get(ref);
+        const latest = latestSnap.exists ? (latestSnap.data() || {}) : {};
+        const pending = latest.manageLinkPending;
+        if ((Number(latest.manageTokenVersion) || 0) !== version || !pending || Number(pending.version) !== version) return;
+        tx.update(ref, { manageLinkPending: FieldValue.delete(), manageLinkSentAt: FieldValue.serverTimestamp() });
+      });
+    }
+  } catch (e) {
+    console.warn('[booking-processor] manageLinkPending 지우기 실패(메일은 나감):', e.message);
+  }
+}
+
 // ── 메인 핸들러 ──────────────────────────────────────────────────────────
 const originalHandler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return respond(200, {});
@@ -422,11 +480,16 @@ const originalHandler = async (event) => {
     }
   }
 
+  // 2026-12-11 (운영자 결정 d): 예약자 = 손님이 폼에 적은 여권 영문 이름·이메일(capture 가 정리해 예약 문서에 둔 값).
+  //   확인 메일 인사·받는 곳, PDF 이름, 시트 B·C열, 텔레그램 알림, 지갑이 모두 booking.customerName·customerEmail 을 읽는다.
+  //   없으면(장바구니·옛 예약·문서 없음) PayPal 값. PayPal 값은 문서 payerName·payerEmail 에 그대로(정산·환불 근거).
+  const bookerName = storedBooking && typeof storedBooking.bookerName === 'string' ? storedBooking.bookerName : '';
+  const bookerEmail = storedBooking && typeof storedBooking.bookerEmail === 'string' ? storedBooking.bookerEmail : '';
   const booking = {
     bookingRef,
     transactionId: orderID,
-    customerName: payerName || 'Guest',
-    customerEmail: payerEmail,
+    customerName: bookerName || payerName || 'Guest',
+    customerEmail: bookerEmail || payerEmail,
     customerPhone: customerPhone || '',
     product: product || '코코트립 서비스',
     tourDate: tourDate || '미정',
@@ -694,7 +757,13 @@ const originalHandler = async (event) => {
         }
       }
 
-      await sendBookingConfirmation(payerEmail, emailContent, voucherText, pdfBuffer, walletUrl, manage, language);
+      // 2026-12-11 (운영자 결정 a): 확인 메일·바우처 = booking.customerEmail(폼 이메일, 없으면 PayPal).
+      //   관리(취소) 링크는 결제한 PayPal 주소로만 — 폼 이메일을 잘못 적어도 모르는 사람이 이 링크로 예약을 취소할 수 없게
+      //   (환불은 PayPal 로만 간다). 두 주소가 같거나 폼 이메일이 비면 지금처럼 한 통(링크 포함).
+      const confirmTo = booking.customerEmail;
+      const manageSeparately = !!manage && !sameEmailAddress(confirmTo, payerEmail);
+      console.log('[booking-processor] 확인 메일 받는 곳:', bookerEmail ? 'form' : 'paypal', manageSeparately ? '| 관리 링크 = PayPal 따로' : '');
+      await sendBookingConfirmation(confirmTo, emailContent, voucherText, pdfBuffer, walletUrl, manageSeparately ? null : manage, language);
       results.steps.email = 'ok';
       voucherEmailOk = true;
       // 🔴 실제 발송이 끝난 뒤에만 completed. 이 기록이 실패하면 completeBookingStep 이
@@ -702,6 +771,11 @@ const originalHandler = async (event) => {
       const voucherFinal = await completeBookingStep(orderID, BOOKING_STEP_MARKERS.voucher, { to: 'redacted' });
       results.stepStatus.email = stepFromFinalize(voucherFinal);
       console.log('[booking-processor] 고객 이메일 발송 완료:', orderID);
+      // 던지지 않는다 — 확인 메일은 이미 나갔다(여기서 던지면 아래 catch 가 확인 메일 단계를 다시 열어 두 통이 된다).
+      if (manageSeparately) {
+        await sendManageLinkSeparately({ orderID, bookingRef, storedBooking, language, manageUrl: manage.url, to: payerEmail })
+          .catch((e) => console.error('[booking-processor] 관리 링크 따로 보내기 예외:', orderID, (e && e.code) || 'UNEXPECTED'));
+      }
     } catch (err) {
       results.steps.email = `error: ${err.message}`;
       voucherEmailErr = err.message || 'unknown';

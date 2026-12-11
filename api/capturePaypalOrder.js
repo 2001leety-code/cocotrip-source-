@@ -888,6 +888,13 @@ export default async function handler(req, res) {
       uid: verifiedBuyerUid || null,
       payerEmail,
       payerName,
+      // 2026-12-11 (운영자 결정 ①·c): 예약자(폼) 여권 영문 성·이름·이메일 — 새 칸(정리된 값, 없으면 '').
+      //   booking-processor 가 확인 메일·바우처·시트·알림·지갑에 쓰고(없으면 PayPal 값), 어드민이 먼저 보여 준다.
+      //   payerName·payerEmail(정산·환불 근거)과 바우처 내려받기 권한(userEmail)은 그대로.
+      bookerLastName: bookerLastName || '',
+      bookerFirstName: bookerFirstName || '',
+      bookerName: joinContactName(bookerLastName, bookerFirstName),
+      bookerEmail: bookerEmail || '',
       status: 'CONFIRMED',
       productType: product || '',
       tourDate: tourDate || '',

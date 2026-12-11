@@ -93,6 +93,9 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
   // 2026-12-09 C-1: neutral line when a single (non-cart) order checked here turns out final — the cart is kept.
   const [notice, setNotice] = useState<string | null>(null);
   const captureInFlight = useRef(false);
+  // 2026-12-11 ②: screen mirror of captureInFlight — the wait notice shows only while the capture request runs
+  //   (the recovery panel below replaces the old 'processing' spinner as soon as the pointer is written).
+  const [capturing, setCapturing] = useState(false);
   const [reconciling, setReconciling] = useState(false);
   const rc = recoveryCopy(language);
   // 2026-10-24: 결제 성공 화면 게스트 → 회원 전환 넛지 (PayPalBookingButton 과 같은 훅). 결제 상태와 별개.
@@ -218,6 +221,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       onApprove: async (data: { orderID: string }) => {
         if (captureInFlight.current) return;
         captureInFlight.current = true;
+        setCapturing(true);
         remember({ orderID: data.orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false });
         setStatus('processing');
         try {
@@ -233,6 +237,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
           setStatus('idle');
         } finally {
           captureInFlight.current = false;
+          setCapturing(false);
         }
       },
       onCancel: () => { setStatus('ready'); rendered.current = false; },
@@ -266,6 +271,12 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       <div className="cocotrip-mobile-cart-checkout p-6 text-center customer-checkout-recovery">
         <div className="text-4xl mb-3" aria-hidden="true">🕒</div>
         <p className="text-white font-semibold mb-1 customer-checkout-state-title">{recoveryHeadline(recovery, language)}</p>
+        {capturing && (
+          <p role="status" className="flex items-center justify-center gap-1.5 text-xs text-amber-200 mb-2">
+            <span aria-hidden="true" className="w-3.5 h-3.5 shrink-0 border-2 border-amber-200 border-t-transparent rounded-full animate-spin motion-reduce:animate-none" />
+            {rc.waiting}
+          </p>
+        )}
         <p className="text-white/55 text-sm mb-2">{rc.detail}</p>
         <p className="text-amber-300 text-xs mb-3 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2">{rc.warn}</p>
         <p className="text-xs text-white/60 mb-4">{rc.order}: <span className="font-mono text-white/90">{recovery.orderID}</span></p>

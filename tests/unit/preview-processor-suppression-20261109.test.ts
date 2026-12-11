@@ -101,6 +101,10 @@ async function runProcessor(opts: RunOpts = {}) {
     stepDb: (): null => { calls.push('stepDb'); return null; },
     initAdminDb: (): null => { calls.push('initAdminDb'); return null; },
     walletUrl: '', itineraryData: null, language: 'en', payerEmail: 'redacted', pdfBuffer: null,
+    // 2026-12-11 (운영자 결정 a·d): 확인 메일 받는 곳 = 폼 이메일, 게스트 관리 링크는 PayPal 로 따로.
+    bookerEmail: '',
+    sameEmailAddress: (x: unknown, y: unknown): boolean => String(x || '').trim().toLowerCase() === String(y || '').trim().toLowerCase(),
+    sendManageLinkSeparately: async (): Promise<void> => { calls.push('sendManageLinkSeparately'); },
     console: quiet,
     fetch: async (): Promise<never> => { throw new Error('network denied in test'); },
   };

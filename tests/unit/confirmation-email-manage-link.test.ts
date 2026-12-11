@@ -114,7 +114,11 @@ describe('booking-processor wiring (source)', () => {
   it('link = publicSiteOrigin()/booking/manage#t=<token> (fragment, never a query), passed as the 6th arg', () => {
     expect(block).toContain('`${publicSiteOrigin()}/booking/manage#t=${token}`');
     expect(block).not.toMatch(/booking\/manage\?/);
-    expect(block).toMatch(/sendBookingConfirmation\(payerEmail, emailContent, voucherText, pdfBuffer, walletUrl, manage, language\)/);
+    // 2026-12-11 (운영자 결정 a): 받는 곳 = 폼 이메일(없으면 PayPal). 링크는 주소가 다를 때만 PayPal 로 따로
+    //   (행동 시험 = booker-contact-processor-20261211.test.ts).
+    expect(block).toMatch(/const confirmTo = booking\.customerEmail;/);
+    expect(block).toMatch(/const manageSeparately = !!manage && !sameEmailAddress\(confirmTo, payerEmail\);/);
+    expect(block).toMatch(/sendBookingConfirmation\(confirmTo, emailContent, voucherText, pdfBuffer, walletUrl, manageSeparately \? null : manage, language\)/);
   });
 
   it('a token failure only drops the link (mail still sent)', () => {

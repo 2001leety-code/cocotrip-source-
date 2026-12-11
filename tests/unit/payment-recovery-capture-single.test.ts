@@ -478,3 +478,52 @@ describe('capturePaypalOrder — pre-capture refusals never create a record', ()
     expect(db.rows.has(LOCK)).toBe(false);
   });
 });
+
+describe('capturePaypalOrder — booker (form) name/email, 2026-12-11 decisions ①·c', () => {
+  const booker = { bookerLastName: 'HONG', bookerFirstName: 'GILDONG', bookerEmail: ' Booker@Example.Invalid ' };
+
+  it('cleaned booker fields land next to the unchanged PayPal payer and userEmail; the live answer carries them, the replay record does not', async () => {
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    const first = await call({ ...baseBody, ...booker });
+    expect(first.status).toBe(200);
+    expect(first.body.data).toMatchObject({ payerEmail: 'payer@example.invalid', payerName: 'Pay Er', bookerName: 'HONG GILDONG', bookerEmail: 'booker@example.invalid' });
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({
+      payerEmail: 'payer@example.invalid', payerName: 'Pay Er', userEmail: 'buyer@example.invalid',
+      bookerLastName: 'HONG', bookerFirstName: 'GILDONG', bookerName: 'HONG GILDONG', bookerEmail: 'booker@example.invalid',
+    });
+    expect(db.rows.get(LOCK).intent.body).toMatchObject({ bookerLastName: 'HONG', bookerFirstName: 'GILDONG', bookerEmail: 'booker@example.invalid' });
+
+    const again = await call(baseBody);
+    expect(again.body).toMatchObject({ ok: true, replayed: true });
+    expect(JSON.stringify(again.body)).not.toMatch(/booker|HONG|GILDONG/i);
+  });
+
+  it('replay uses the saved intent: a retry cannot swap in another booker', async () => {
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    db.failNext('bookings/'); db.failNext('bookings/'); db.failNext('bookings/');
+    expect((await call({ ...baseBody, ...booker })).status).toBe(202);
+    const retry = await call({ ...baseBody, bookerLastName: 'EVIL', bookerFirstName: 'SWAP', bookerEmail: 'attacker@example.invalid' });
+    expect(retry.status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ bookerName: 'HONG GILDONG', bookerEmail: 'booker@example.invalid' });
+    expect(retry.body.data).toMatchObject({ bookerName: 'HONG GILDONG', bookerEmail: 'booker@example.invalid' });
+  });
+
+  it('an attempt saved by the previous deploy (no booker keys in its intent) replays with empty booker fields', async () => {
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    db.failNext('bookings/'); db.failNext('bookings/'); db.failNext('bookings/');
+    expect((await call({ ...baseBody, ...booker })).status).toBe(202);
+    const lock = db.rows.get(LOCK);
+    const { bookerLastName: _l, bookerFirstName: _f, bookerEmail: _e, ...oldBody } = lock.intent.body;
+    db.rows.set(LOCK, { ...lock, intent: { ...lock.intent, body: oldBody } });
+    const retry = await call({ ...baseBody, ...booker });
+    expect(retry.status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ bookerLastName: '', bookerFirstName: '', bookerName: '', bookerEmail: '' });
+    expect(retry.body.data).toMatchObject({ bookerName: '', bookerEmail: '' });
+  });
+
+  it('dirty input is cleaned at the trust boundary (formula lead, markup, bad email); half a name gives no joined name', async () => {
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    await call({ ...baseBody, bookerLastName: '=HYPERLINK("x")<b>', bookerFirstName: '', bookerEmail: '=cmd@x.com' });
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ bookerLastName: 'HYPERLINK("x")b', bookerFirstName: '', bookerName: '', bookerEmail: '' });
+  });
+});
