@@ -195,6 +195,18 @@ describe('privacy policy articles', () => {
     expect(count(refuse)).toBe(1);
   });
 
+  // Partner accommodation code (?stay=, #1563): article 1 line, notice and article 12 sentence, once each per language.
+  // The code is saved with the booking and its payment attempt record (api/capturePaypalOrder.js), never on the device
+  // (src/lib/stayCode.ts), and the accommodation gets counts only (api/_shared/stay-referral-report.js).
+  it.each([
+    ['en', 'the accommodation code in the card or link. The code contains nothing that identifies you. It is saved with that booking and its payment record', "Article 1: If you book after opening the site from a partner accommodation's QR card", "Article 1 — the accommodation code from a partner accommodation's QR card or link"],
+    ['ko', '카드나 주소에 들어 있는 숙소 코드. 이 코드에는 손님을 알아볼 수 있는 정보가 들어 있지 않습니다. 쿠키 동의와 관계없이 그 예약·결제 기록과 함께 저장되어', '제1조: 제휴 숙소의 QR 카드나 숙소가 알려 준 주소로', '제1조에 제휴 숙소 QR 카드·주소의 숙소 코드'],
+    ['ja', 'カードまたはリンクに含まれる宿泊施設コード。このコードにはお客様を特定できる情報は含まれません。Cookieへの同意の有無にかかわらずその予約・決済の記録と一緒に保存し', '第1条：提携宿泊施設のQRカードまたは', '第1条に、提携宿泊施設のQRカード・リンクの宿泊施設コード'],
+    ['zh', '卡片或链接中包含的住宿代码。该代码不含任何可识别您身份的信息。无论您是否同意Cookie，该代码都会与该预订及付款记录一起保存', '第一条：通过合作住宿的二维码卡片', '并在第一条中新增合作住宿二维码卡片或链接中的住宿代码'],
+  ])('partner accommodation code: article 1, notice and article 12 (%s)', (_lang, item, notice, history) => {
+    for (const line of [item, notice, history]) expect(count(line), line).toBe(1);
+  });
+
   // Article 4 names the customer upload folders (deleted files restorable 7 days); a new upload folder in storage.rules
   // must be added to that sentence first. tours/ is operator-only product photos.
   it('storage.rules has only the upload folders article 4 names (plus the operator-only tours/)', () => {
