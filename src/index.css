@@ -1212,12 +1212,16 @@ html[data-menu-open="true"] .early-bird-banner {
   }
 
   /* 2026-12-11 휴대폰 흰 바탕 위 결제 결과 글 대비(4.5:1 이상). 투어 창 안 확인 중 칸의 호박색·빨강 글과 축하 패널의
-     초록 글은 어두운 바탕용 옅은 색이라 흰 바탕에서 약 1.2~1.9:1 이었다(이중 결제 경고 포함). 어두운 페이지 위 칸은 그대로. */
-  .cocotrip-mobile-booking-dialog .customer-paypal-recovery [class*="text-amber-"] {
+     초록 글은 어두운 바탕용 옅은 색이라 흰 바탕에서 약 1.2~1.9:1 이었다(이중 결제 경고 포함). 어두운 페이지 위 칸은 그대로.
+     장바구니 결제 칸은 위 :is 목록에 있어 어느 페이지에서나 휴대폰에서 흰 바탕이다 — 칸 전체에 같은 진한 색을 건다
+     (확인 중 안내·중복 결제 경고·오류 글. 2026-12-11 PR #1570 화면 검토: 연노랑 안내가 흰 바탕 위 약 1.2:1). */
+  .cocotrip-mobile-booking-dialog .customer-paypal-recovery [class*="text-amber-"],
+  .cocotrip-mobile-cart-checkout [class*="text-amber-"] {
     color: var(--ecp-amber-700, #8a5a00) !important;
   }
 
-  .cocotrip-mobile-booking-dialog .customer-paypal-recovery [class*="text-red-"] {
+  .cocotrip-mobile-booking-dialog .customer-paypal-recovery [class*="text-red-"],
+  .cocotrip-mobile-cart-checkout [class*="text-red-"] {
     color: var(--ecp-red-700, #b3261e) !important;
   }
 
@@ -1318,6 +1322,9 @@ html[data-menu-open="true"] .early-bird-banner {
     filter: brightness(0.98) !important;
   }
 
+  /* 2026-12-11 장바구니 결제 칸(.cocotrip-mobile-cart-checkout)은 아래 두 "보라 버튼 흰 글자" 목록에서 뺐다.
+     customer-night.css 가 장바구니 보라 버튼 바탕을 연보라 토큰(--ec-button-primary-bg)으로 바꾸기 때문에, 흰 글자를 강제하면
+     휴대폰에서 약 1.8:1 이었다. 이제 글자는 위 흰 바탕 [class*="text-white"] 규칙의 #15143d(약 9.8:1) — 데스크톱과 같은 꼴. PR #1570. */
   :is(
     .cocotrip-mobile-booking-form,
     .cocotrip-mobile-booking-dialog,
@@ -1344,7 +1351,6 @@ html[data-menu-open="true"] .early-bird-banner {
     .cocotrip-mobile-inquiry-modal,
     .cocotrip-mobile-phone-modal,
     .cocotrip-mobile-refund-modal,
-    .cocotrip-mobile-cart-checkout,
     .cocotrip-mobile-paypal,
     .cocotrip-mobile-paypal-success
   ) :is(button, a)[class*="bg-[#7C5CFC"] {
@@ -1378,7 +1384,6 @@ html[data-menu-open="true"] .early-bird-banner {
     .cocotrip-mobile-inquiry-modal,
     .cocotrip-mobile-phone-modal,
     .cocotrip-mobile-refund-modal,
-    .cocotrip-mobile-cart-checkout,
     .cocotrip-mobile-paypal,
     .cocotrip-mobile-paypal-success
   ) :is(button, a)[class*="bg-[#7C5CFC"] * {

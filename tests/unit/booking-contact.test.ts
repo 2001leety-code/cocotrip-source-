@@ -1,0 +1,117 @@
+/**
+ * 2026-12-11 T1 — booker name/email cleaning at the capture trust boundary (api/_shared/booking-contact.js).
+ * Names feed Google Sheets (USER_ENTERED → formulas), Telegram HTML alerts, PDF vouchers and mail greetings;
+ * a bad email must fall back to the PayPal address instead of reaching the mailer.
+ */
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { cleanContactName, cleanContactEmail, joinContactName } from '../../api/_shared/booking-contact.js';
+import { findKeyPaths, PAYMENT_COPY_TRIP_KEYS } from '../../api/_shared/privacy-retention.js';
+
+const ch = (cp: number) => String.fromCharCode(cp);
+const RLO = ch(0x202e);
+const ZWSP = ch(0x200b);
+const LSEP = ch(0x2028);
+const BOM = ch(0xfeff);
+
+describe('cleanContactName', () => {
+  it('turns newlines/control chars into one space and drops tags, invisible and bidi characters', () => {
+    const out = cleanContactName(`  Kim\n<b>Min</b>${RLO}${ZWSP}  ho\t${LSEP}${BOM} `);
+    for (const bad of ['<', '>', '\n', '\t', RLO, ZWSP, LSEP, BOM]) expect(out.includes(bad)).toBe(false);
+    expect(out).toBe('Kim bMinb ho');
+    // Telegram alerts insert the name into HTML unescaped — an ampersand must not reach them.
+    expect(cleanContactName('Kim &amp; Lee')).toBe('Kim amp Lee');
+  });
+
+  it('strips leading spreadsheet formula characters', () => {
+    expect(cleanContactName('=HYPERLINK("x")')).toBe('HYPERLINKx');
+    expect(cleanContactName(' +-@= Lee')).toBe('Lee');
+    expect(cleanContactName('Anne-Marie')).toBe('Anne-Marie');
+  });
+
+  // Fable 꼭 1 (2026-12-12): 이름 칸 = 이름 글자만. 링크·숫자·문장부호·이모지는 메일·알림에 실리지 않는다.
+  it('keeps name characters only — no links, digits or punctuation', () => {
+    expect(cleanContactName('Kim https://evil.example/pay?id=1')).toBe('Kim httpsevilexamplepayid');
+    expect(cleanContactName('Lee (call +82 10-1234)')).toBe('Lee call -');
+    expect(cleanContactName("O'Brien D\u2019Angelo")).toBe("O'Brien D\u2019Angelo");
+    expect(cleanContactName('Llu\u00eds Gal\u00b7la')).toBe('Llu\u00eds Gal\u00b7la');
+    expect(cleanContactName('\u30b8\u30e7\u30f3\u30fb\u30b9\u30df\u30b9')).toBe('\u30b8\u30e7\u30f3\u30fb\u30b9\u30df\u30b9');
+    expect(cleanContactName('Kim 😀')).toBe('Kim');
+    expect(cleanContactName("'-Kim")).toBe('Kim');
+    expect(cleanContactName('12345')).toBe('');
+  });
+
+  it('caps at 60 code points without splitting a non-BMP letter', () => {
+    expect(Array.from(cleanContactName('a'.repeat(80)))).toHaveLength(60);
+    const out = cleanContactName('a'.repeat(59) + '\u{20000}\u{20000}');
+    expect(Array.from(out)).toHaveLength(60);
+    expect(out.endsWith('\u{20000}')).toBe(true);
+  });
+
+  it('keeps non-Latin names (NFC) and rejects non-strings', () => {
+    expect(cleanContactName('김 민호')).toBe('김 민호');
+    expect(cleanContactName(`Jose${ch(0x301)}`)).toBe('José');
+    for (const v of [undefined, null, 42, {}, ['x']]) expect(cleanContactName(v)).toBe('');
+  });
+});
+
+describe('cleanContactEmail', () => {
+  it('trims and lowercases a valid address', () => {
+    expect(cleanContactEmail('  Kim@Example.COM ')).toBe('kim@example.com');
+    expect(cleanContactEmail('first.last+tag@sub.example.co.kr')).toBe('first.last+tag@sub.example.co.kr');
+  });
+
+  it('returns empty for malformed, injected or oversized input (→ PayPal fallback)', () => {
+    for (const v of ['no-at-sign', 'a b@c.com', 'x@y', '<x@y.com>', 'x@y.com\nBcc: z@w.com', 'x@y.com,z@w.com', `${'a'.repeat(250)}@b.co`,
+      'a&b@c.com', '=1+2@c.com', '+x@c.com', '-x@c.com', '', undefined, null, 7]) {
+      expect(cleanContactEmail(v)).toBe('');
+    }
+  });
+
+  // Fable 꼭 2 (2026-12-12): 메일 서버(Gmail 553 5.1.3)가 거절하는 꼴은 '' → 확인 메일은 PayPal 주소로 간다.
+  it('rejects addresses mail servers refuse (dots, labels, TLD, local length)', () => {
+    for (const v of ['john..doe@gmail.com', 'john.@gmail.com', '.john@gmail.com', 'john@gmail..com', 'john@.gmail.com',
+      'john@gmail.com.', 'john@-gmail.com', 'john@gmail-.com', 'john@gmail.c', 'john@gmail.c0m', 'jo"hn@gmail.com', "o'brien@gmail.com",
+      'kim@한국.kr', `${'a'.repeat(65)}@gmail.com`, 'jo(hn)@gmail.com', 'john@[127.0.0.1]', 'jo:hn@gmail.com', 'john@gmail.com:25']) {
+      expect(cleanContactEmail(v)).toBe('');
+    }
+  });
+
+  it('keeps common valid shapes', () => {
+    for (const v of ['john.doe@gmail.com', 'a+b@x.co', 'user_name-1@sub.domain.co.kr', 'x@xn--3e0b707e.xn--3e0b707e', `${'a'.repeat(64)}@gmail.com`, 'n@1.example.org']) {
+      expect(cleanContactEmail(v)).toBe(v);
+    }
+  });
+});
+
+describe('joinContactName', () => {
+  it('"last first" only when both parts exist (charter order)', () => {
+    expect(joinContactName('Doe', 'Jane')).toBe('Doe Jane');
+    expect(joinContactName('Doe', '')).toBe('');
+    expect(joinContactName('', 'Jane')).toBe('');
+  });
+});
+
+describe('charter wiring (CharterNewPage → PayPalBookingButton)', () => {
+  it('both payment buttons pass the Step 5 booker passport name and email', () => {
+    const src = readFileSync(join(process.cwd(), 'src/pages/CharterNewPage.tsx'), 'utf8');
+    const blocks = src.split('<PayPalBookingButton').slice(1).map((b) => b.slice(0, b.indexOf('/>')));
+    expect(blocks).toHaveLength(2);
+    for (const props of blocks) {
+      expect(props).toContain('bookerLastName={state.customerLastName');
+      expect(props).toContain('bookerFirstName={state.customerFirstName');
+      expect(props).toContain('bookerEmail={state.customerEmail');
+    }
+  });
+});
+
+describe('retention of the booker copy inside payment records', () => {
+  it('the retention sweep clears booker fields from the capture intent copy, like the phone number', () => {
+    const lock = { intent: { body: { tourDate: '2026-10-01', customerPhone: '+82', userEmail: 'account@example.invalid',
+      bookerLastName: 'SYNTHLAST', bookerFirstName: 'SYNTHFIRST', bookerEmail: 'booker@example.invalid' } } };
+    const paths = findKeyPaths(lock, PAYMENT_COPY_TRIP_KEYS, { under: ['intent', 'body'], maxDepth: 1 }).map((p) => p.join('.'));
+    expect(paths).toEqual(expect.arrayContaining(['intent.body.bookerLastName', 'intent.body.bookerFirstName', 'intent.body.bookerEmail', 'intent.body.customerPhone']));
+    expect(paths).not.toContain('intent.body.userEmail'); // account email = payment record, unchanged policy
+  });
+});

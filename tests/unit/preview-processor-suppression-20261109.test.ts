@@ -65,7 +65,8 @@ async function runProcessor(opts: RunOpts = {}) {
   const deps: Record<string, unknown> = {
     results,
     orderID: 'order-test',
-    booking: { fake: true },
+    // 처리기는 늘 booking.customerEmail = 폼 이메일 || payerEmail. 여기는 폼 이메일 없음 = PayPal 주소 → AI 메일 길(Fable 꼭 1 템플릿은 남의 주소일 때만).
+    booking: { fake: true, customerEmail: 'redacted' },
     storedBooking: null,
     isGuestManagedBooking: (): boolean => false,
     stepGuards: { skipSheets: false, skipVoucher: false },
@@ -101,6 +102,10 @@ async function runProcessor(opts: RunOpts = {}) {
     stepDb: (): null => { calls.push('stepDb'); return null; },
     initAdminDb: (): null => { calls.push('initAdminDb'); return null; },
     walletUrl: '', itineraryData: null, language: 'en', payerEmail: 'redacted', pdfBuffer: null,
+    // 2026-12-11 (운영자 결정 a·d): 확인 메일 받는 곳 = 폼 이메일, 게스트 관리 링크는 PayPal 로 따로.
+    bookerEmail: '',
+    sameEmailAddress: (x: unknown, y: unknown): boolean => String(x || '').trim().toLowerCase() === String(y || '').trim().toLowerCase(),
+    sendManageLinkSeparately: async (): Promise<void> => { calls.push('sendManageLinkSeparately'); },
     console: quiet,
     fetch: async (): Promise<never> => { throw new Error('network denied in test'); },
   };

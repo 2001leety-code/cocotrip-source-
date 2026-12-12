@@ -161,3 +161,32 @@ describe('admin-all-bookings — PayPal bookings', () => {
     expect(JSON.stringify(items)).not.toMatch(/manage#t=|manageToken/);
   });
 });
+
+describe('admin booking lists — booker (form) name/email first (2026-12-11 decision c)', () => {
+  const contact = { payerName: 'Pay Er', payerEmail: 'payer@x.com', paxCount: 2 };
+
+  it('admin-all-bookings detail = form name · form email; an old booking keeps PayPal name and account → PayPal email', async () => {
+    seed['bookings/ORD-1'] = paypal({ ...contact, bookerName: 'HONG GILDONG', bookerEmail: 'booker@x.com' });
+    seed['bookings/ORD-2'] = paypal({ ...contact, createdAt: 290 });
+    seed['bookings/ORD-3'] = paypal({ ...contact, userEmail: '', createdAt: 280 });
+    const items = (await list()).items;
+    expect(items.find((x: any) => x.id === 'ORD-1').detail).toMatch(/^HONG GILDONG · booker@x\.com · /);
+    expect(items.find((x: any) => x.id === 'ORD-2').detail).toMatch(/^Pay Er · cust@x\.com · /);
+    expect(items.find((x: any) => x.id === 'ORD-3').detail).toMatch(/^Pay Er · payer@x\.com · /);
+  });
+
+  it('admin-bookings email column = form email, else account, else PayPal', async () => {
+    const { default: bookingsHandler } = await import('../../api/admin-bookings.js');
+    seed = {
+      'bookings/ORD-1': paypal({ ...contact, bookerEmail: 'booker@x.com' }),
+      'bookings/ORD-2': paypal({ ...contact, createdAt: 290 }),
+      'bookings/ORD-3': paypal({ ...contact, userEmail: '', createdAt: 280 }),
+    };
+    const out = { statusCode: 0, body: '' };
+    const res = { writeHead(c: number) { out.statusCode = c; }, end(b?: string) { out.body = b || ''; } };
+    await bookingsHandler({ method: 'GET', url: '/api/admin-bookings', headers: { host: 'unit.test' } } as any, res as any);
+    expect(out.statusCode).toBe(200);
+    const rows = JSON.parse(out.body).data.bookings;
+    expect(Object.fromEntries(rows.map((r: any) => [r.id, r.email]))).toEqual({ 'ORD-1': 'booker@x.com', 'ORD-2': 'cust@x.com', 'ORD-3': 'payer@x.com' });
+  });
+});

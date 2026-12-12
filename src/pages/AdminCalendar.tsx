@@ -85,6 +85,8 @@ interface FirestoreBooking {
   bookingRef?: string;
   orderID?: string;
   payerName?: string;
+  /** 2026-12-11: 예약자(폼) 여권 영문 이름 — 있으면 payerName 보다 먼저 보인다. */
+  bookerName?: string;
   userEmail?: string;
   paxCount?: number;
   productType?: string;
@@ -128,7 +130,7 @@ function mapFirestoreToBooking(id: string, data: FirestoreBooking): Booking {
     id,
     collectionName: 'bookings',
     date: (data.tourDate || '').slice(0, 10),
-    customer: data.payerName || data.userEmail || '-',
+    customer: data.bookerName || data.payerName || data.userEmail || '-',
     pax: Number(data.paxCount || 0),
     tourName: data.productType || '예약',
     status,

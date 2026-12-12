@@ -79,7 +79,7 @@ async function fetchCouponWarnings(db) {
       if (b.status === 'REFUNDED' || b.refundedAt) return;
       items.push({
         bookingRef: b.bookingRef || doc.id,
-        userEmail: b.userEmail || b.payerEmail || '-',
+        userEmail: b.bookerEmail || b.userEmail || b.payerEmail || '-',
         couponWarning: b.couponWarning || '-',
         amountUSD: b.amountUSD || '-',
       });
@@ -237,7 +237,7 @@ export async function fetchUnprocessedBookings(db) {
           if (staleItems.length < STALE_ITEMS_MAX) {
             staleItems.push({
               orderID: doc.id,
-              userEmail: b.userEmail || b.payerEmail || '-',
+              userEmail: b.bookerEmail || b.userEmail || b.payerEmail || '-',
               amountUSD: b.amountUSD || '-',
               ageHours: Math.round((Date.now() - createdMs) / HOUR_MS),
             });
@@ -246,7 +246,7 @@ export async function fetchUnprocessedBookings(db) {
         }
         items.push({
           orderID: doc.id.slice(0, 16),
-          userEmail: b.userEmail || b.payerEmail || '-',
+          userEmail: b.bookerEmail || b.userEmail || b.payerEmail || '-',
           amountUSD: b.amountUSD || '-',
           ageHours: Math.round((Date.now() - createdMs) / HOUR_MS),
           // 진단용 — 운영자가 voucherFailedAt 조회 시 원인 파악
@@ -293,7 +293,7 @@ async function fetchUnprocessedRefunds(db) {
       if (!reqMs || reqMs > cutoffMs) return;
       items.push({
         bookingRef: b.bookingRef || doc.id,
-        userEmail: b.userEmail || b.payerEmail || '-',
+        userEmail: b.bookerEmail || b.userEmail || b.payerEmail || '-',
         amountUSD: b.amountUSD || '-',
         ageHours: Math.round((Date.now() - reqMs) / HOUR_MS),
       });

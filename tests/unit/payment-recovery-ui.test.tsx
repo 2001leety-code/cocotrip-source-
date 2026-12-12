@@ -37,7 +37,7 @@ vi.mock('react-router-dom', async () => {
 
 import { PayPalBookingButton } from '../../src/components/PayPalBookingButton';
 import { CartCheckout } from '../../src/components/CartCheckout';
-import { recoveryKey } from '../../src/lib/paymentRecovery';
+import { recoveryKey, recoveryCopy } from '../../src/lib/paymentRecovery';
 
 type ButtonsConfig = { onApprove: (data: { orderID: string }) => Promise<void> };
 const buttons: ButtonsConfig[] = [];
@@ -332,5 +332,122 @@ describe('RECOVERY_AUTH_REQUIRED on a fresh order (2026-10-10 R2) — no flow-wi
     expect(mocks.clear).not.toHaveBeenCalled();
     expect(await screen.findByText(/only be checked from the device/)).toBeInTheDocument();
     expect(screen.queryByText('Check this order')).toBeNull();
+  });
+});
+
+describe('PayPalBookingButton — wait notice while the capture request runs (2026-12-11 ②)', () => {
+  // DOM text is whitespace-normalized by testing-library (nbsp -> space); normalize the matcher the same way.
+  const WAIT = recoveryCopy('en').waiting.replace(/\s+/g, ' ');
+
+  it('shows the spinner + notice only while capture is in flight, inside the one existing status region', async () => {
+    let resolveCapture: (v: unknown) => void = () => {};
+    route({ '/api/createPaypalOrder': () => createOk, '/api/capturePaypalOrder': () => new Promise((r) => { resolveCapture = r; }) });
+    await approveSingle();
+    let run: Promise<void> = Promise.resolve();
+    await act(async () => { run = buttons[0].onApprove({ orderID: 'ORD-1' }); });
+    const notice = await screen.findByText(WAIT);
+    const panel = notice.closest('.customer-paypal-recovery') as HTMLElement;
+    expect(notice.closest('[role="status"]')).not.toBeNull();
+    expect(panel.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(panel.querySelector('svg.animate-spin')).not.toBeNull();
+    await act(async () => { resolveCapture(pending('ORD-1')); await run; });
+    expect(await screen.findByText('Check this order')).toBeInTheDocument();
+    expect(screen.queryByText(WAIT)).toBeNull();
+  });
+
+  it('a pointer restored after reload shows the panel without the notice (no capture request running)', async () => {
+    localStorage.setItem(recoveryKey('single'), JSON.stringify({ orderID: 'ORD-9', flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType: 'airport_seoul_central', updatedAt: 1 }));
+    route({ '/api/capturePaypalOrder': () => pending('ORD-9') });
+    render(<PayPalBookingButton productType="airport_seoul_central" passengers={2} priceKRW={135000} lang="en" onPaymentSuccess={vi.fn()} p={{ paypalBookBtn: 'Book now', paypalRetry: 'Retry' }} />);
+    expect(await screen.findByText('ORD-9')).toBeInTheDocument();
+    expect(screen.queryByText(WAIT)).toBeNull();
+  });
+
+  it('the wait notice exists in ko/en/ja/zh', () => {
+    for (const l of ['ko', 'en', 'ja', 'zh']) expect(recoveryCopy(l).waiting.trim().length).toBeGreaterThan(0);
+    expect(new Set(['ko', 'en', 'ja', 'zh'].map((l) => recoveryCopy(l).waiting)).size).toBe(4);
+  });
+});
+
+describe('PayPalBookingButton — booker (form) name/email (2026-12-11 ①)', () => {
+  const base = { productType: 'airport_seoul_central', passengers: 2, priceKRW: 135000, lang: 'en', p: { paypalBookBtn: 'Book now', paypalRetry: 'Retry' } };
+  async function approveWith(extra: Record<string, string>, reply: unknown) {
+    const bodies: Record<string, Record<string, unknown>> = {};
+    route({
+      '/api/createPaypalOrder': (b) => { bodies.create = b; return createOk; },
+      '/api/capturePaypalOrder': (b) => { bodies.capture = b; return reply; },
+    });
+    render(<PayPalBookingButton {...base} {...extra} />);
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    await act(async () => { await buttons[0].onApprove({ orderID: 'ORD-1' }); });
+    return bodies;
+  }
+
+  it('sends the booker fields on capture only — never on create (order snapshot and checkoutKey stay contact-free)', async () => {
+    const bodies = await approveWith({ bookerLastName: 'SYNTHLAST', bookerFirstName: 'SYNTHFIRST', bookerEmail: 'booker@example.invalid' }, pending('ORD-1'));
+    expect(bodies.capture).toMatchObject({ bookerLastName: 'SYNTHLAST', bookerFirstName: 'SYNTHFIRST', bookerEmail: 'booker@example.invalid' });
+    expect(JSON.stringify(bodies.create)).not.toMatch(/booker|SYNTHLAST|SYNTHFIRST/);
+  });
+
+  it('omits empty or blank booker fields from the capture body (server then falls back to PayPal)', async () => {
+    const bodies = await approveWith({ bookerLastName: '  ', bookerFirstName: '', bookerEmail: 'booker@example.invalid' }, pending('ORD-1'));
+    expect(bodies.capture).not.toHaveProperty('bookerLastName');
+    expect(bodies.capture).not.toHaveProperty('bookerFirstName');
+    expect(bodies.capture.bookerEmail).toBe('booker@example.invalid');
+  });
+
+  it('the confirmation shows the server-cleaned booker name/email, and the PayPal payer when there is none', async () => {
+    await approveWith({}, { ok: true, finalized: true, data: { orderID: 'ORD-1', amount: '100.00', currency: 'USD', payerName: 'Pay Er', payerEmail: 'payer@example.invalid', bookerName: 'SYNTHLAST SYNTHFIRST', bookerEmail: 'booker@example.invalid' } });
+    expect(await screen.findByText('Booking Confirmed!')).toBeInTheDocument();
+    expect(screen.getByText('SYNTHLAST SYNTHFIRST')).toBeInTheDocument();
+    expect(screen.getByText('booker@example.invalid')).toBeInTheDocument();
+    expect(screen.queryByText('Pay Er')).toBeNull();
+    expect(screen.queryByText('payer@example.invalid')).toBeNull();
+
+    cleanup();
+    buttons.length = 0;
+    await approveWith({}, final('ORD-1'));
+    expect(await screen.findByText('Booking Confirmed!')).toBeInTheDocument();
+    expect(screen.getByText('Pay Er')).toBeInTheDocument();
+    expect(screen.getByText('payer@example.invalid')).toBeInTheDocument();
+  });
+});
+
+describe('CartCheckout — wait notice while the capture request runs (2026-12-11 ②, screen only)', () => {
+  // DOM text is whitespace-normalized by testing-library (nbsp -> space); normalize the matcher the same way.
+  const WAIT = recoveryCopy('en').waiting.replace(/\s+/g, ' ');
+  const cartCreate = { ok: true, data: { orderID: 'CART-1', usdAmount: '100.00', totalKRW: 135000 } };
+
+  it('spinner + notice only while the cart capture is in flight, inside the one status region; the capture body is unchanged (no cart contact storage this time)', async () => {
+    let resolveCapture: (v: unknown) => void = () => {};
+    let captureBody: Record<string, unknown> | null = null;
+    route({
+      '/api/createCartOrder': () => cartCreate,
+      '/api/captureCartOrder': (b) => { captureBody = b; return new Promise((r) => { resolveCapture = r; }); },
+    });
+    render(<CartCheckout onClose={() => {}} />);
+    fireEvent.click(screen.getByText('Confirm & pay'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    let run: Promise<void> = Promise.resolve();
+    await act(async () => { run = buttons[0].onApprove({ orderID: 'CART-1' }); });
+    const notice = await screen.findByText(WAIT);
+    const panel = notice.closest('.customer-checkout-recovery') as HTMLElement;
+    expect(panel).not.toBeNull();
+    expect(notice.closest('[role="status"]')).not.toBeNull();
+    expect(panel.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(panel.querySelector('.animate-spin')).not.toBeNull();
+    expect(Object.keys(captureBody || {}).sort()).toEqual(['orderID', 'userEmail']);
+    await act(async () => { resolveCapture({ ...pending('CART-1'), flow: 'cart' }); await run; });
+    expect(await screen.findByText('Check this order')).toBeInTheDocument();
+    expect(screen.queryByText(WAIT)).toBeNull();
+  });
+
+  it('a cart pointer restored after reload shows the panel without the notice', async () => {
+    localStorage.setItem(recoveryKey('cart'), JSON.stringify({ orderID: 'CART-9', flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false, updatedAt: Date.now() }));
+    route({ '/api/captureCartOrder': () => ({ ...pending('CART-9'), flow: 'cart' }) });
+    render(<CartCheckout onClose={() => {}} />);
+    expect(await screen.findByText('Check this order')).toBeInTheDocument();
+    expect(screen.queryByText(WAIT)).toBeNull();
   });
 });

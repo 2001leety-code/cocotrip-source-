@@ -89,6 +89,11 @@ interface Props {
   aiCheckoutBlockedMessage?: string;
   /** 현재 사용자 이메일 — 테스트 계정 감지용 */
   userEmail?: string;
+  /** 2026-12-11 ①: 예약자(폼) 성·이름·이메일 — 예약 문서에 남고 확인 메일·확정 화면에 쓰인다. 비면 PayPal 값.
+   *  checkoutKey 에 넣지 않는다(고칠 때마다 PayPal 창이 닫히지 않게). 서버가 정리·형식 검사를 한다. */
+  bookerLastName?: string;
+  bookerFirstName?: string;
+  bookerEmail?: string;
   /** 공항 픽업 전용 부가 정보 (터미널/편명/수하물) */
   airport?: AirportBookingInfo;
   /** charter_custom_estimate 결제용 — backend로 전달, priceKRW override */
@@ -144,6 +149,9 @@ interface SuccessData {
   orderID: string;
   payerName: string;
   payerEmail: string;
+  /** 2026-12-11 ①: server-cleaned booker (form) values; shown before the payer values when present. */
+  bookerName: string;
+  bookerEmail: string;
   amount: string;
 }
 
@@ -164,7 +172,7 @@ const TEST_ACCOUNTS: string[] = ['2001leety@gmail.com'];
 function currentUid(): string | null { return firebaseAuth.currentUser?.uid || null; }
 function safeCanStart(fn: () => boolean): boolean { try { return fn() === true; } catch { return false; } }
 
-export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, userEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
+export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
   // 슬롯 정원 4필드 — create/capture 두 요청에 **같은 값**이 실려야 pending → confirmed 가 이어진다.
   // 한 번만 계산해 두 곳에서 공유(한쪽만 고치는 사고 방지).
   const slotFields = tourSlotBody({ tourId, tourSlotId, bookingDate, slotCapacity });
@@ -212,6 +220,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   // checkoutKey the open PayPal order was created for (C-2).
   const orderKeyRef = useRef<string | null>(null);
   const captureInFlight = useRef(false);
+  // 2026-12-11 ②: screen mirror of captureInFlight (a ref does not re-render). Shows the wait notice in the
+  //   yellow panel only while the capture request is actually running — not for a pointer restored after reload.
+  const [capturing, setCapturing] = useState(false);
   const [reconciling, setReconciling] = useState(false);
   // Unknown legacy scope or an observer failure is not permission for a second AI checkout.
   const [aiIssuanceHalted, setAiIssuanceHalted] = useState(false);
@@ -241,7 +252,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         return;
       }
       clearRecovery(orderID);
-      const result = outcome.data as { payerName?: string; payerEmail?: string; amount?: string };
+      const result = outcome.data as { payerName?: string; payerEmail?: string; bookerName?: string; bookerEmail?: string; amount?: string };
       if (fresh) {
         void posthogTrack('payment_completed', { planType: productType, amount: priceKRW, currency: 'KRW' });
         trackPaidConversion({ transactionId: orderID, productType, value: checkoutAmountUSD, currency: 'USD' });
@@ -271,7 +282,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         await onPaymentSuccess(orderID);
         return;
       }
-      setSuccessData({ orderID, payerName: result.payerName || '', payerEmail: result.payerEmail || '', amount: result.amount || '' });
+      setSuccessData({ orderID, payerName: result.payerName || '', payerEmail: result.payerEmail || '', bookerName: result.bookerName || '', bookerEmail: result.bookerEmail || '', amount: result.amount || '' });
       setShowSuccess(true); setShowPaypal(false); setRateInfo(null);
       return;
     }
@@ -314,6 +325,12 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   // and could re-trigger capture/reconcile work).
   const applyOutcomeRef = useRef(applyCaptureOutcome);
   const rememberRef = useRef(remember);
+  // 2026-12-11 ①: booker (form) values read by onApprove at capture time. Not in checkoutKey or the button
+  //   effect deps, so editing them never closes/re-renders the PayPal window; the ref keeps them current.
+  const bookerRef = useRef({ bookerLastName, bookerFirstName, bookerEmail });
+  useLayoutEffect(() => {
+    bookerRef.current = { bookerLastName, bookerFirstName, bookerEmail };
+  }, [bookerLastName, bookerFirstName, bookerEmail]);
   useEffect(() => { applyOutcomeRef.current = applyCaptureOutcome; rememberRef.current = remember; });
   // SDK 차단/로드 실패 시 사용자가 paypal.me QR fallback 으로 전환 가능. error 발생 시
   // [QR 로 결제] 버튼 노출 → 클릭 시 PayPalQrPanel 렌더.
@@ -613,6 +630,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         // C-2: an order dropped for changed inputs is never captured, even if the SDK still calls back.
         if (captureInFlight.current || orderKeyRef.current !== checkoutKey) return;
         captureInFlight.current = true;
+        setCapturing(true);
         // Pointer first — if the capture request vanishes (tab close, network), the order is still known.
         rememberRef.current({ orderID: data.orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType });
         try {
@@ -639,6 +657,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
               memo,
               itineraryData:   itineraryData || null,
               userEmail,
+              // 2026-12-11 ①: booker (form) name/email, latest values via ref. Empty values are omitted;
+              //   the server cleans them and falls back to the PayPal payer values.
+              ...Object.fromEntries(Object.entries(bookerRef.current).filter(([, v]) => typeof v === 'string' && v.trim() !== '')),
               ...(airport ? { airport } : {}),
               ...(couponDocId ? { couponDocId, couponUserId } : {}),
               // 🔴 2026-08-08 슬롯 정원 confirm — create 의 pre-lock 을 confirmed 로 넘긴다.
@@ -682,6 +703,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           setRateInfo(null);
         } finally {
           captureInFlight.current = false;
+          setCapturing(false);
         }
       },
       onCancel: () => {
@@ -985,16 +1007,16 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
                 <span className="text-white/55">{cl.orderNo}</span>
                 <span className="font-mono text-white/80 text-xs bg-white/5 px-2 py-1 rounded-lg">{successData.orderID}</span>
               </div>
-              {successData.payerName && (
+              {(successData.bookerName || successData.payerName) && (
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-white/55">{cl.payer}</span>
-                  <span className="text-white/80">{successData.payerName}</span>
+                  <span className="text-white/80">{successData.bookerName || successData.payerName}</span>
                 </div>
               )}
-              {successData.payerEmail && (
+              {(successData.bookerEmail || successData.payerEmail) && (
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-white/55">Email</span>
-                  <span className="text-white/80 text-xs">{successData.payerEmail}</span>
+                  <span className="text-white/80 text-xs">{successData.bookerEmail || successData.payerEmail}</span>
                 </div>
               )}
               {dateStart && (
@@ -1079,6 +1101,11 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       <div ref={recoveryPanelRef} className="cocotrip-mobile-paypal rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 space-y-2 customer-paypal-recovery">
         <div role="status" className="space-y-2">
           <p ref={recoveryHeadRef} tabIndex={-1} className="text-sm font-semibold text-amber-200 focus:outline-none">{recoveryHeadline(recovery, lang)}</p>
+          {capturing && (
+            <p className="flex items-start gap-1.5 text-xs text-amber-200">
+              <Loader2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0 mt-px animate-spin motion-reduce:animate-none" />{rc.waiting}
+            </p>
+          )}
           <p className="text-xs text-white/70">{rc.detail}</p>
           <p className="text-xs text-amber-300">{rc.warn}</p>
         </div>

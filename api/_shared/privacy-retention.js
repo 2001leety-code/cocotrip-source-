@@ -155,9 +155,14 @@ export const BOOKING_TRIP_KEYS = Object.freeze([
   'airport', 'terminal', 'flightNumber', 'luggage', 'luggageSmall', 'luggageMedium', 'luggageLarge', 'luggageTotal',
   'memo', 'notes', 'itineraryData',
 ]);
-/** 결제 기록 안 사본(used_paypal_orders.intent.body, payment_reviews.bookingPayload, cart_orders.lines[].booking). */
+/**
+ * 결제 기록 안 사본(used_paypal_orders.intent.body, payment_reviews.bookingPayload, cart_orders.lines[].booking).
+ * 2026-12-11: 예약자(폼) 성·이름·이메일(booker*)도 전화처럼 사본에서는 지운다 — 결제한 예약은 예약 문서에 남고(계약 기록),
+ *   결제를 안 끝낸 시도의 입력 연락처는 "예약 안 한 사람 연락처"라 오래 두지 않는다(capturePaypalOrder intent).
+ */
 export const PAYMENT_COPY_TRIP_KEYS = Object.freeze([
   'customerPhone', 'pickupLocation', 'dropoffLocation', 'hotelAddress', 'airport', 'memo', 'itineraryData',
+  'bookerLastName', 'bookerFirstName', 'bookerName', 'bookerEmail',
 ]);
 /** 협력사 예약과 그 변경 이력·견적 사본. */
 export const MOOD_TRIP_KEYS = Object.freeze([

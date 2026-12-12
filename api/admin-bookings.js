@@ -58,7 +58,8 @@ function flattenBooking(id, b) {
   const tourDate = b.tourDate || '';
   const status = b.status || '';
   const product = b.productType || '';
-  const email = b.userEmail || b.payerEmail || '';
+  // 2026-12-11 (운영자 결정 c): 예약자(폼) 이메일 먼저 — 없으면 계정 → PayPal 이메일.
+  const email = b.bookerEmail || b.userEmail || b.payerEmail || '';
   const pax = b.paxCount || 0;
   const amountUSD = parseFloat(b.amountUSD || '0') || 0;
   const phone = b.customerPhone || '';

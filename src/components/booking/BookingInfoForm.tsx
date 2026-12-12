@@ -599,7 +599,7 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
             </div>
             <div>
               <label htmlFor={emailId} style={C.label}>{s.email} <span style={C.req}>*</span></label>
-              <input id={emailId} value={f.email} onChange={(e) => set({ email: e.target.value })} placeholder="you@email.com" inputMode="email" style={C.input} onFocus={focusable} onBlur={blurable} />
+              <input id={emailId} type="email" value={f.email} onChange={(e) => set({ email: e.target.value })} placeholder="you@email.com" inputMode="email" style={C.input} onFocus={focusable} onBlur={blurable} />
               <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.35)', marginTop: 6 }}>{s.emailHint}</div>
             </div>
           </div>

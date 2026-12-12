@@ -10,6 +10,7 @@ import { escapeHtml, escapeAttr } from './escape.js';
 import { sendEmail } from '../_send-email.js';
 import { isNotificationSuppressed } from './preview-notification-policy.js';
 import { bookingPickupTime } from './pickup-time.js';
+import { bookingGuestName } from './booking-contact.js';
 
 const COPY = {
   en: {
@@ -128,7 +129,7 @@ export function buildChangeVoucherInput(booking, bookingID, newDate) {
     ...b,
     tourDate: newDate,
     bookingRef: b.bookingRef || bookingID,
-    customerName: b.customerName || b.payerName,
+    customerName: bookingGuestName(b), // 2026-12-11 결정 d: 폼(여권) 이름 먼저 — 새 예약 PDF 와 같은 이름
     product: b.product || b.productType,
     transactionId: b.transactionId || b.orderID || bookingID,
   };

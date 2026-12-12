@@ -95,7 +95,7 @@ export default function ProfitSettlement() {
             bookingId: d.id,
             tourName: data.productType || '예약',
             date: (data.tourDate || '').slice(0, 10),
-            customer: data.payerName || data.userEmail || '-',
+            customer: data.bookerName || data.payerName || data.userEmail || '-',
             tourPriceUSD: parseFloat(String(data.amountUSD || 0)),
             // 회계 엑셀용 거래일 환율/원화 (capturePaypalOrder.js 저장값, PR #425). 없으면 export 가 현재 환율로 추정.
             capturedExchangeRate: Number(data.capturedExchangeRate) || undefined,

@@ -29,6 +29,7 @@ import {
   resolveAbsentAttempt, orderVoidedResponse, replaceAttemptIntent,
 } from './_shared/payment-fulfillment-recovery.js';
 import { checkPrepayCoverage, loadPrepayFoodIndex, isPrepayCheckedProduct, startDateTooSoon, PREPAY_INPUT_VERSION } from './_shared/prepay-coverage.js';
+import { cleanContactName, cleanContactEmail, joinContactName } from './_shared/booking-contact.js';
 
 // ── Admin bypass 허용 이메일 목록 ─────────────────────────────────────────
 // ADMIN_BYPASS_EMAILS env var (쉼표 구분) 우선, 없으면 ADMIN_EMAIL env var,
@@ -131,7 +132,13 @@ export default async function handler(req, res) {
       // sanitizeAttribution 화이트리스트 통과분만 booking 레코드에 보존 (PII 미포함).
       attribution,
       // 2026-07-17: 고객 UI 언어 — booking-processor 이메일 언어 결정용(additive, 금액/멱등성 무관).
-      language } = body;
+      language,
+      // 2026-12-11 ①: 예약자(폼) 여권 영문 성·이름·이메일 — 금액/멱등성/주문 스냅샷 무관. 여기서 바로 정리하고
+      //   intent 에 동결한다(재확인 때도 이 값). 비거나 형식이 틀리면 '' → 메일·화면은 PayPal 값으로 되돌린다.
+      bookerLastName, bookerFirstName, bookerEmail } = body;
+    bookerLastName = cleanContactName(bookerLastName);
+    bookerFirstName = cleanContactName(bookerFirstName);
+    bookerEmail = cleanContactEmail(bookerEmail);
     if (!orderID) { res.writeHead(400, JSON_CORS); return res.end(JSON.stringify(_err('orderID is required', 'MISSING_FIELDS'))); }
 
     // 🔴 cross-flow 가드 (money-critical) — 장바구니 주문을 단건 endpoint 로 캡처하는 경로 차단.
@@ -341,6 +348,7 @@ export default async function handler(req, res) {
           termsAgreed: termsAgreed === true, termsAgreedAt: termsAgreedAt || '',
           marketingConsent: marketingConsent === true, marketingConsentAt: marketingConsentAt || '',
           attribution: bookingAttribution || null,
+          bookerLastName, bookerFirstName, bookerEmail,
           bodyClaimsSlot: _bodyClaimsSlot, bodySlot: { tourId: tourId || null, tourSlotId: tourSlotId || null, bookingDate: bookingDate || null, slotCapacity: slotCapacity || null },
         },
         uid: verifiedBuyerUid || null,
@@ -587,6 +595,10 @@ export default async function handler(req, res) {
       ({ product, tourDate, tourTime, pickupLocation, dropoffLocation, paxCount, vehicleType, customerPhone,
         couponApplied, memo, itineraryData, userEmail, airport, promoCode, language,
         termsAgreed, termsAgreedAt, marketingConsent, marketingConsentAt } = saved.body);
+      // 2026-12-11 ①: an intent saved before the booker fields existed has none → PayPal fallback.
+      bookerLastName = saved.body.bookerLastName || '';
+      bookerFirstName = saved.body.bookerFirstName || '';
+      bookerEmail = saved.body.bookerEmail || '';
       verifiedBuyerUid = saved.uid || null;
       bookingAttribution = saved.body.attribution || null;
       couponDocId = saved.coupon ? saved.coupon.couponDocId : null;
@@ -876,6 +888,13 @@ export default async function handler(req, res) {
       uid: verifiedBuyerUid || null,
       payerEmail,
       payerName,
+      // 2026-12-11 (운영자 결정 ①·c): 예약자(폼) 여권 영문 성·이름·이메일 — 새 칸(정리된 값, 없으면 '').
+      //   booking-processor 가 확인 메일·바우처·시트·알림·지갑에 쓰고(없으면 PayPal 값), 어드민이 먼저 보여 준다.
+      //   payerName·payerEmail(정산·환불 근거)과 바우처 내려받기 권한(userEmail)은 그대로.
+      bookerLastName: bookerLastName || '',
+      bookerFirstName: bookerFirstName || '',
+      bookerName: joinContactName(bookerLastName, bookerFirstName),
+      bookerEmail: bookerEmail || '',
       status: 'CONFIRMED',
       productType: product || '',
       tourDate: tourDate || '',
@@ -1259,8 +1278,11 @@ export default async function handler(req, res) {
     //   - response.ok 검증 (비-2xx 도 실패로 처리)
     //   - 실패 시 pending_processor_retries/{orderID} 등록 + 운영자 텔레그램 alert
     //   - 5분 마다 processor-retry-sweep cron 이 재시도
-    // user 응답은 변함없이 즉시. helper 자체는 await 으로 호출하지만 promise 가 항상
-    // resolve 하므로 정상 흐름에 영향 없음. 45s + Vercel maxDuration 60s 안에 안전.
+    // 2026-12-11 정정: 손님 응답은 즉시가 아니다 — 아래 await 로 processor 가 끝난 뒤에 응답한다.
+    //   (예약 문서는 위 persistBookingsAtomically 에서 이미 저장됨. 기다리는 까닭 = processor 결과를
+    //   장부에 남기고, 서버리스 함수가 응답 뒤 멈춰 뒤처리가 끊기지 않게.) helper promise 는 항상
+    //   resolve 하므로(실패 = 재시도 장부) 결제 결과는 바뀌지 않는다. 보통 5~10초(첫 실행 + PDF,
+    //   미리보기 실측 약 9초), 최대 45s timeout — Vercel maxDuration 60s 안. 화면은 그동안 노란 칸 안내.
     const siteUrl = internalApiBase();
     // Replay never re-dispatches a done / manual-intervention / permanent-failure intent, and durable
     //   retry records are written through persisters that keep attempts and terminal states intact.
@@ -1314,6 +1336,10 @@ export default async function handler(req, res) {
       orderID,
       payerEmail,
       payerName,
+      // 2026-12-11 ①: cleaned booker (form) values for the confirmation screen ('' → screen shows the payer).
+      //   Live answer to the paying caller only; the replay record below stays contact-free.
+      bookerName: joinContactName(bookerLastName, bookerFirstName),
+      bookerEmail,
       amount,
       currency: 'USD',
       processorOutcome: processorResult.outcome || 'retryable',

@@ -26,6 +26,8 @@ interface DriverDoc {
 interface BookingDoc {
   productType?: string;
   payerName?: string;
+  /** 2026-12-11: 예약자(폼) 여권 영문 이름 — 기사가 여권 이름을 본다(운영자 결정 d). */
+  bookerName?: string;
   paxCount?: number;
   tourDate?: string;
   driver?: string;
@@ -142,7 +144,7 @@ export default function DispatchTimeline() {
           startTime: range.start,
           endTime: range.end,
           status: 'driving',
-          customer: b.payerName || '-',
+          customer: b.bookerName || b.payerName || '-',
           pax: b.paxCount || 0,
         };
       });
