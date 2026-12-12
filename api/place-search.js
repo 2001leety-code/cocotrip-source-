@@ -65,6 +65,17 @@ function wantsKoreanQuery(q, lang) {
   return (q.match(/[A-Za-z]/g) || []).length >= 4 || (q.match(/[぀-ヿㇰ-ㇿ一-鿿]/g) || []).length >= 2; // 가나·한자
 }
 
+// 네이버 주소는 끝에 " " + 가게 이름이 붙는 일이 많다(`…사직로 161 경복궁`). 그 이름을 뗀 앞부분 — 없으면 null.
+// 번역은 앞부분만 보내고 응답에서 이름 칸 번역을 붙인다: 같은 가게가 이름 칸과 주소 칸에서 다르게 적히지 않게
+// (2026-12-09 미리보기 실측: 이름이 붙은 주소 36칸 중 5칸 — `Ihwa Sikdang` / `Ihwa Restaurant`).
+// ponytail: 글자 그대로 비교 — 띄어쓰기가 다르거나 이름 뒤에 층·호가 붙은 주소는 예전처럼 통째로 번역한다.
+function addressWithoutName(address, name) {
+  const a = String(address || '').trim();
+  const n = String(name || '').trim();
+  if (!n || !a.endsWith(` ${n}`)) return null;
+  return a.slice(0, a.length - n.length).trim() || null;
+}
+
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     res.writeHead(200, CORS);
@@ -208,7 +219,9 @@ export default async function handler(req, res) {
     if (lang !== 'ko') {
       // 줄마다 4칸(이름·주소·도로명·분류)을 한 배열로 펴서 번역 1번 — 검색 1번 = 번역 LLM 1번(같은 글은 번역기가 한 번만 보낸다).
       // 검색 전용 LLM 장부로 센다 — 검색이 많아도 무료 미리보기·채팅·일정 번역의 하루 상한을 안 깎는다.
-      const texts = picked.flatMap((it) => [it.name, it.address, it.roadAddress, it.category]);
+      // 주소 끝에 가게 이름이 붙은 칸은 이름을 뗀 앞부분만 보낸다(addressWithoutName). 배열은 그대로 줄 × 4칸.
+      const bases = picked.map((it) => [addressWithoutName(it.address, it.name), addressWithoutName(it.roadAddress, it.name)]);
+      const texts = picked.flatMap((it, i) => [it.name, bases[i][0] || it.address, bases[i][1] || it.roadAddress, it.category]);
       const tr = await translatePlaceNames(texts, lang, SEARCH_LEDGER);
       out = picked.map((it, i) => {
         // 원문 보존 (운영자 어드민 + 백엔드 추적용)
@@ -230,11 +243,15 @@ export default async function handler(req, res) {
               : sources.includes('cache')
                 ? 'cache'
                 : 'original';
+        // 뗀 이름은 응답 이름 칸에 나가는 글 그대로 붙인다 — 붙이는 모양 = 지금 모델이 내는 모양
+        // (2026-12-11 미리보기 응답: `16 Eulji-ro, Jung-gu, Seoul President Hotel` · `…世宗路 1-1 景福宮` · `首尔特别市 钟路区 社稷路 161 景福宫`).
+        const name = n.text || it.name;
+        const withName = (t, base, orig) => (base ? `${t.text || base} ${name}` : (t.text || orig));
         return {
           ...it,
-          name: n.text || it.name,
-          address: a.text || it.address,
-          roadAddress: ra.text || it.roadAddress,
+          name,
+          address: withName(a, bases[i][0], it.address),
+          roadAddress: withName(ra, bases[i][1], it.roadAddress),
           category: c.text || it.category,
           ...original,
           translationSource,

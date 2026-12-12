@@ -1110,4 +1110,64 @@ describe('D. place-search — 결과 번역은 translatePlaceNames 1번(검색 1
     expect(translateManyMock).not.toHaveBeenCalled();
   });
 
+  // 2026-12-12 (12/09 미리보기 실측: 이름이 붙은 주소 36칸 중 5칸이 `Ihwa Sikdang` / `Ihwa Restaurant` 처럼 이름 칸과 철자가 달랐다).
+  // 주소 끝에 " " + 가게 이름이 붙은 칸은 이름을 뗀 앞부분만 번역하고, 응답에서 이름 칸 번역을 붙인다.
+  const GBG = { ...nv('경복궁', '1269769000', '375788000', '서울특별시 종로구 세종로 1-1 경복궁'),
+    roadAddress: '서울특별시 종로구 사직로 161 경복궁', category: '여행,명소>궁궐' };
+  const GBG_JA: Record<string, string> = {
+    '경복궁': '景福宮', '서울특별시 종로구 세종로 1-1': 'ソウル特別市 鍾路区 世宗路 1-1',
+    '서울특별시 종로구 사직로 161': 'ソウル特別市 鍾路区 社稷路 161', '여행,명소>궁궐': '旅行,名所>宮殿',
+  };
+
+  it('15. 주소·도로명 끝에 가게 이름 → 번역에는 이름 뗀 앞부분만(배열은 줄 × 4칸 그대로) · 응답 주소 = 앞부분 번역 + " " + 이름 칸 번역 · original* 그대로', async () => {
+    toKoMock.mockResolvedValue(null);
+    naverReturns({ Gyeongbokgung: [GBG] });
+    translateManyMock.mockImplementation(async (texts) => texts.map((t) => ({ text: GBG_JA[t] || `?${t}`, source: 'gemini', original: t })));
+    const { body } = await search('Gyeongbokgung', 'ja');
+    expect(translateManyMock.mock.calls[0][0]).toEqual(['경복궁', '서울특별시 종로구 세종로 1-1', '서울특별시 종로구 사직로 161', '여행,명소>궁궐']);
+    expect(body.items[0]).toMatchObject({
+      name: '景福宮', address: 'ソウル特別市 鍾路区 世宗路 1-1 景福宮', roadAddress: 'ソウル特別市 鍾路区 社稷路 161 景福宮',
+      category: '旅行,名所>宮殿', originalName: '경복궁', originalAddress: GBG.address, originalRoadAddress: GBG.roadAddress,
+      translationSource: 'gemini',
+    });
+  });
+
+  it.each([
+    ['주소 = 이름', '경복궁'],
+    ['이름 뒤에 층이 붙음', '서울특별시 종로구 세종로 1-1 경복궁 2층'],
+    ['띄어쓰기 없이 붙음', '서울특별시 종로구 세종로 1-1경복궁'],
+    ['이름이 가운데', '서울특별시 종로구 경복궁 세종로 1-1'],
+    ['빈 주소', ''],
+  ])('16. 떼지 않는 경우(%s) → 그 칸은 통째로 번역(예전과 같다)', async (_label, address) => {
+    toKoMock.mockResolvedValue(null);
+    naverReturns({ Gyeongbokgung: [{ ...GBG, address }] });
+    translateManyMock.mockImplementation(async (texts) => texts.map((t) => ({ text: t ? toEn(t) : t, source: t ? 'gemini' : 'original', original: t })));
+    const { body } = await search('Gyeongbokgung', 'en');
+    const sent = translateManyMock.mock.calls[0][0];
+    expect(sent[1]).toBe(address);
+    expect(sent[2]).toBe('서울특별시 종로구 사직로 161'); // 도로명은 따로 본다(이쪽은 뗀다)
+    expect(body.items[0].address).toBe(address ? toEn(address) : '');
+    expect(body.items[0].roadAddress).toBe(`${toEn('서울특별시 종로구 사직로 161')} ${toEn('경복궁')}`);
+    expect(body.items[0].originalAddress).toBe(address);
+  });
+
+  it('17. 이름 칸이 로마자 대체(fallback)여도 주소 끝 이름은 이름 칸과 같은 글 · 출처는 예전처럼 partial_fallback', async () => {
+    toKoMock.mockResolvedValue(null);
+    const ROW = { ...nv('경복궁 노원점', '1270600000', '376500000', '서울특별시 노원구 상계동 1021-1 경복궁 노원점'),
+      roadAddress: '서울특별시 노원구 동일로 1608 2층', category: '' };
+    naverReturns({ 'Gyeongbokgung Nowon': [ROW] });
+    const JA: Record<string, { text: string; source: string }> = {
+      '경복궁 노원점': { text: 'Gyeongbokgung Nowonjeom', source: 'fallback' },
+      '서울특별시 노원구 상계동 1021-1': { text: 'ソウル特別市 ノウォン区 サンゲ洞 1021-1', source: 'gemini' },
+      '서울특별시 노원구 동일로 1608 2층': { text: 'ソウル特別市 ノウォン区 トンイルロ 1608 2階', source: 'gemini' },
+    };
+    translateManyMock.mockImplementation(async (texts) => texts.map((t) => ({ ...(JA[t] || { text: t, source: 'original' }), original: t })));
+    const { body } = await search('Gyeongbokgung Nowon', 'ja');
+    expect(body.items[0]).toMatchObject({
+      name: 'Gyeongbokgung Nowonjeom',
+      address: 'ソウル特別市 ノウォン区 サンゲ洞 1021-1 Gyeongbokgung Nowonjeom',
+      roadAddress: 'ソウル特別市 ノウォン区 トンイルロ 1608 2階',
+      translationSource: 'partial_fallback',
+    });
+  });
 });
