@@ -8,6 +8,7 @@ import { BookingStatusTimeline } from '@/components/BookingStatusTimeline';
 import { useAuth } from '@/hooks/useAuth';
 import { needsEmailConnection, requestEmailConnection } from '@/lib/connectEmail';
 import { fillPrice } from '@/lib/aiPlannerPrice';
+import { customerVehicleLabel } from '@/lib/customerVehicleLabel.js';
 import { translations, type Language } from '@/i18n';
 import { authFetch, authDownload } from '@/lib/authFetch';
 import { toast } from 'sonner';
@@ -266,7 +267,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
               </div>
               <p className="text-white text-sm font-medium customer-booking-card-title">{prettyProductLabel(b.productType, language)}</p>
               <p className="text-white/50 text-xs mt-0.5 customer-booking-card-meta">
-                {b.tourDate} · {b.paxCount}{i18n.maxUnit} · {b.vehicleType}
+                {b.tourDate} · {b.paxCount}{i18n.maxUnit} · {customerVehicleLabel(b.vehicleType)}
               </p>
               {/* 2026-05-03: AI 플래너는 디지털 상품 — 환불 불가 명시 (사용자 혼동 방지) */}
               {(b.productType || '').toString().startsWith('ai-planner') && (
@@ -478,7 +479,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
           authorPhotoURL={user.photoURL || ''}
           targetType={reviewTarget.productType.startsWith('charter') ? 'charter' : 'tour'}
           targetId={reviewTarget.productType}
-          productLabel={`${reviewTarget.productType} · ${reviewTarget.tourDate}`}
+          productLabel={`${prettyProductLabel(reviewTarget.productType, language)} · ${reviewTarget.tourDate}`}
           onSuccess={() => {
             setReviewedBookingIds(prev => new Set(prev).add(reviewTarget.id));
           }}
@@ -706,7 +707,7 @@ function BookingDetailModal({
           <DetailRow label={fallback.date} value={booking.tourDate || '-'} />
           {booking.pickupLocation && <DetailRow label={fallback.pickup} value={booking.pickupLocation} />}
           {booking.dropoffLocation && <DetailRow label={fallback.dropoff} value={booking.dropoffLocation} />}
-          {booking.vehicleType && <DetailRow label={fallback.vehicle} value={booking.vehicleType} />}
+          {booking.vehicleType && <DetailRow label={fallback.vehicle} value={customerVehicleLabel(booking.vehicleType)} />}
           <DetailRow label={fallback.pax} value={`${booking.paxCount}${i18n.maxUnit || ''}`} />
           <DetailRow
             label={fallback.amount}

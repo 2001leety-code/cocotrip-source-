@@ -2038,6 +2038,11 @@
       "charter_busan": "Busan Day Charter",
       "kpop_shuttle_oneway": "K-pop Shuttle (One-way)",
       "kpop_shuttle_roundtrip": "K-pop Shuttle (Round-trip)",
+      "tour_seoul_night": "Seoul Night Tour",
+      "charter_multiday": "Multi-day Charter",
+      "charter_transfer": "Private Intercity Transfer",
+      "tour_hourly": "Hourly Private Tour",
+      "cart": "Multiple Bookings",
       "ai_planner_full": "AI Planner ({price})"
     },
     "myPlansSearch": "Search by title or area",

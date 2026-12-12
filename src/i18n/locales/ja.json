@@ -2038,6 +2038,11 @@
       "charter_busan": "釜山デイチャーター",
       "kpop_shuttle_oneway": "K-popシャトル(片道)",
       "kpop_shuttle_roundtrip": "K-popシャトル(往復)",
+      "tour_seoul_night": "ソウル ナイトツアー",
+      "charter_multiday": "複数日チャーター",
+      "charter_transfer": "都市間送迎（専用車）",
+      "tour_hourly": "時間制プライベートツアー",
+      "cart": "複数のご予約",
       "ai_planner_full": "AIプランナー({price})"
     },
     "myPlansSearch": "タイトル・地域で検索",

@@ -9,6 +9,10 @@ import { resolve } from 'node:path';
 import { customerServiceLabel, customerVehicleLabel } from '../../api/_shared/customer-labels.js';
 // @ts-expect-error — api JS 모듈 (타입 선언 없음)
 import { buildManualPaymentEmail } from '../../api/_shared/manual-payment-emails.js';
+import koJson from '../../src/i18n/locales/ko.json';
+import enJson from '../../src/i18n/locales/en.json';
+import jaJson from '../../src/i18n/locales/ja.json';
+import zhJson from '../../src/i18n/locales/zh.json';
 
 const LANGS = ['ko', 'en', 'ja', 'zh'];
 const ROOT = resolve(__dirname, '../..');
@@ -132,7 +136,30 @@ describe('customerServiceLabel', () => {
   });
 });
 
+describe('마이페이지 productLabels 와 같은 이름 (2026-12-13)', () => {
+  it('4개 언어 사전의 모든 상품 키 = 메일 이름표와 같은 글', () => {
+    const LOCALES = { ko: koJson, en: enJson, ja: jaJson, zh: zhJson } as Record<string, { mypage: { productLabels: Record<string, string> } }>;
+    for (const lang of LANGS) {
+      const labels = LOCALES[lang].mypage.productLabels;
+      for (const key of ['tour_seoul_night', 'charter_multiday', 'charter_transfer', 'tour_hourly', 'cart']) {
+        expect(labels[key], `${lang}/${key}`).toBeTruthy();
+      }
+      for (const [key, value] of Object.entries(labels)) {
+        if (key === 'ai_planner_full') continue; // 화면은 가격을 끼운다
+        expect(customerServiceLabel({ product: key }, lang), `${lang}/${key}`).toBe(value);
+      }
+    }
+  });
+});
+
 describe('손님 메일 상품 칸 (2026-12-13 형제 길)', () => {
+  it('수동 결제 확정 메일 글자 부분: & 가 든 투어 이름을 &amp; 로 두지 않는다', () => {
+    const mail = buildManualPaymentEmail('confirmed', { productType: 'charter_seoul_suburb', memo: 'Tour: Incheon & Ganghwa Island Tour | 2 pax | EN driver', language: 'en', bookingRef: 'CT-1' });
+    expect(mail.html).toContain('Incheon &amp; Ganghwa Island Tour');
+    expect(mail.text).toContain('Incheon & Ganghwa Island Tour');
+    expect(mail.text).not.toContain('&amp;');
+  });
+
   it('수동 결제 확정 메일: 코드 대신 손님 언어 이름', () => {
     const mail = buildManualPaymentEmail('confirmed', { productType: 'tour_seoul_night', language: 'ja', bookingRef: 'CT-1', priceKRW: 1000 });
     expect(mail.html).toContain('ソウル ナイトツアー');

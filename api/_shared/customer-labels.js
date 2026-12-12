@@ -115,11 +115,5 @@ export function customerServiceLabel(booking, language = 'en') {
  * @param {string} vehicleType
  * @returns {string}
  */
-export function customerVehicleLabel(vehicleType) {
-  const v = String(vehicleType || '').trim();
-  const k = v.toLowerCase();
-  if (['staria', 'staria_8', 'staria_9', '스타리아'].includes(k)) return 'Hyundai Staria';
-  if (['sprinter', '스프린터'].includes(k)) return 'Sprinter';
-  if (['bus', 'large_bus'].includes(k)) return 'Bus';
-  return v;
-}
+// 차량 이름표는 손님 화면(마이페이지)도 같이 써서 src/lib 한 곳에 둔다.
+export { customerVehicleLabel } from '../../src/lib/customerVehicleLabel.js';

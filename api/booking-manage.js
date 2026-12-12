@@ -8,7 +8,7 @@
 import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { evaluateRefundPolicy } from './_refund-policy.js';
-import { customerServiceLabel } from './_shared/customer-labels.js';
+import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { AUTH_REQUIRED_MESSAGE, verifyGuestManageToken, matchGuestBooking } from './_shared/booking-access.js';
 
 export const maxDuration = 15;
@@ -84,7 +84,7 @@ export default async function handler(req, res) {
         tourTime: booking.tourTime || '',
         paxCount: Number(booking.paxCount) || 0,
         pickupLocation: booking.pickupLocation || '',
-        vehicleType: booking.vehicleType || '',
+        vehicleType: customerVehicleLabel(booking.vehicleType),
         amountUSD: booking.amountUSD || '',
         amountKRW: Number(booking.amountKRW) || 0,
         currency: booking.currency || 'USD',

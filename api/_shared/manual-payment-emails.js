@@ -195,7 +195,9 @@ const FOOTERS = {
 };
 
 function stripHtml(html) {
-  return String(html || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  // 글자 메일에는 HTML 이스케이프(&amp; 등)를 되돌린다 — & 가 든 투어 이름이 "&amp;" 로 보이지 않게.
+  return String(html || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 }
 
 /**
