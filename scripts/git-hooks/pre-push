@@ -4,6 +4,19 @@
 #         react-hooks/rules-of-hooks (변경 파일 — 런타임 크래시 차단).
 # Goal: 같은 명령을 push 전 로컬에서 실행해 Vercel preview build 회귀 차단.
 # Bypass (explicit user approval 만): SKIP_PREPUSH=1 git push  OR  git push --no-verify
+#
+# Many worktrees of this repo share one PC (2026-12-12: two hooks overlapped and
+# one push timed out). So the hook:
+#   - takes a push lock: one hook run at a time across all worktrees of this repo.
+#     Lock = folder "<git-common-dir>/cocotrip-prepush-hook-lock" with an "owner" file.
+#     Busy -> wait (check every 10s, note every 60s, give up after 60 min = exit 1).
+#     Stale -> removed: started more than 60 min ago, or owner PID seen dead twice
+#     (same host + same Git install, lock older than 30s), or no owner file 3 times.
+#     Released by an EXIT trap (also on failure, Ctrl+C, TERM).
+#   - limits vitest workers: VITEST_MAX_WORKERS (integer >= 1) or 6. vitest reads this
+#     env itself, so the hook checks it and exports the chosen value.
+#   - keeps logs per worktree:
+#     ${TMPDIR:-/tmp}/cocotrip-prepush-<worktree>-<cksum>/cocotrip-prepush-<worktree>-step-N.log
 
 set -e
 
@@ -17,17 +30,282 @@ if [ "$SKIP_PREPUSH" = "1" ]; then
   exit 0
 fi
 
+# --- worktree identity (push lock owner + log folder name) ---
+WT_TOP=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+WT_NAME=$(printf '%s' "${WT_TOP##*/}" | tr -cs 'A-Za-z0-9._-' '_' 2>/dev/null || true)
+WT_SUM=$(printf '%s' "$WT_TOP" | cksum 2>/dev/null | cut -d' ' -f1 || true)
+WT_NAME="${WT_NAME:-wt}"
+WT_SUM="${WT_SUM:-0}"
+
+# --- push lock: one hook run at a time across all worktrees of this repo ---
+LOCK_MAX_AGE=3600      # seconds; a lock started longer ago is stale
+LOCK_WAIT_MAX=3600     # seconds; stop waiting after this (exit 1)
+LOCK_POLL=10           # seconds between checks while waiting
+LOCK_NOTE=60           # seconds between waiting notes
+LOCK_PID_MIN_AGE=30    # seconds; dead-PID cleanup only for locks older than this
+LOCK_HELD=0
+LOCK_TOKEN=""
+LOCK_DIR=""
+LOCK_COMMON=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || git rev-parse --git-common-dir 2>/dev/null || true)
+if [ -n "$LOCK_COMMON" ] && [ -d "$LOCK_COMMON" ]; then
+  LOCK_COMMON=$(cd "$LOCK_COMMON" 2>/dev/null && pwd || true)
+fi
+if [ -n "$LOCK_COMMON" ] && [ -d "$LOCK_COMMON" ]; then
+  LOCK_DIR="$LOCK_COMMON/cocotrip-prepush-hook-lock"
+fi
+LOCK_WINPID=$(cat "/proc/$$/winpid" 2>/dev/null || true)
+LOCK_MSYS=$(cygpath -m / 2>/dev/null || true)
+LOCK_HOST=$(hostname 2>/dev/null || uname -n 2>/dev/null || true)
+LOCK_BRANCH=$(git symbolic-ref --short -q HEAD 2>/dev/null || echo detached)
+
+# Read one "key=value" field of an owner file. Never sourced.
+lock_read() {
+  sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1
+}
+
+# Load all owner fields of the current lock into o_* with one cat (polled every
+# 10s, so keep process starts low on Windows). Plain text parsing, never sourced.
+lock_load_owner() {
+  o_token=""
+  o_pid=""
+  o_started=""
+  o_wt=""
+  o_branch=""
+  o_msys=""
+  o_host=""
+  lock_text=$(cat "$LOCK_DIR/owner" 2>/dev/null || true)
+  while IFS= read -r lock_line; do
+    case "$lock_line" in
+      token=*) o_token="${lock_line#token=}" ;;
+      pid=*) o_pid="${lock_line#pid=}" ;;
+      started=*) o_started="${lock_line#started=}" ;;
+      worktree=*) o_wt="${lock_line#worktree=}" ;;
+      branch=*) o_branch="${lock_line#branch=}" ;;
+      msys_root=*) o_msys="${lock_line#msys_root=}" ;;
+      host=*) o_host="${lock_line#host=}" ;;
+    esac
+  done <<LOCK_OWNER_EOF
+$lock_text
+LOCK_OWNER_EOF
+}
+
+# 0 = acquired, 1 = busy (lock exists), 2 = broken (cannot create, not there)
+lock_try() {
+  if [ -z "$LOCK_DIR" ]; then
+    return 2
+  fi
+  if mkdir "$LOCK_DIR" 2>/dev/null; then
+    LOCK_TOKEN="$$.$(date +%s).${RANDOM:-0}.$WT_SUM"
+    lock_tmp="$LOCK_DIR/owner.tmp.$$"
+    if printf 'token=%s\npid=%s\nwinpid=%s\nstarted=%s\nworktree=%s\nbranch=%s\nmsys_root=%s\nhost=%s\n' \
+        "$LOCK_TOKEN" "$$" "$LOCK_WINPID" "$(date +%s)" "$WT_TOP" "$LOCK_BRANCH" "$LOCK_MSYS" "$LOCK_HOST" \
+        2>/dev/null >"$lock_tmp" && mv -f "$lock_tmp" "$LOCK_DIR/owner" 2>/dev/null; then
+      return 0
+    fi
+    rm -f "$lock_tmp" 2>/dev/null || true
+    rmdir "$LOCK_DIR" 2>/dev/null || true
+    LOCK_TOKEN=""
+    return 2
+  fi
+  if [ -d "$LOCK_DIR" ]; then
+    return 1
+  fi
+  return 2
+}
+
+# Remove only our own lock (token match). No recursive delete.
+lock_release() {
+  if [ "$LOCK_HELD" = "1" ] && [ -n "$LOCK_DIR" ] && [ -n "$LOCK_TOKEN" ]; then
+    lock_cur=$(lock_read "$LOCK_DIR/owner" token || true)
+    if [ "$lock_cur" = "$LOCK_TOKEN" ]; then
+      rm -f "$LOCK_DIR/owner" "$LOCK_DIR/owner.tmp.$$" 2>/dev/null || true
+      rmdir "$LOCK_DIR" 2>/dev/null || true
+    fi
+  fi
+  LOCK_HELD=0
+}
+
+# Remove a stale lock: move it aside, check it is the one we judged ($1 = token
+# seen, empty when the owner file was missing), then delete owner + rmdir.
+# If a newer lock was moved by mistake, put it back.
+lock_steal() {
+  if [ -z "$LOCK_DIR" ]; then
+    return 1
+  fi
+  lock_grave="$LOCK_DIR.stale.$$.$(date +%s)"
+  if ! mv "$LOCK_DIR" "$lock_grave" 2>/dev/null; then
+    return 1
+  fi
+  lock_moved=$(lock_read "$lock_grave/owner" token || true)
+  if [ "$lock_moved" = "$1" ]; then
+    rm -f "$lock_grave/owner" "$lock_grave"/owner.tmp.* 2>/dev/null || true
+    rmdir "$lock_grave" 2>/dev/null || true
+    return 0
+  fi
+  if mv -T "$lock_grave" "$LOCK_DIR" 2>/dev/null; then
+    return 1
+  fi
+  if [ ! -e "$LOCK_DIR" ] && mv "$lock_grave" "$LOCK_DIR" 2>/dev/null; then
+    return 1
+  fi
+  echo "[pre-push] WARNING: moved a live push lock by mistake and could not put it back: $lock_grave"
+  return 1
+}
+
+# 0 = owner PID surely gone. Unknown = alive.
+lock_pid_dead() {
+  if kill -0 "$1" 2>/dev/null; then
+    return 1
+  fi
+  if [ -d /proc/self ] && [ -d "/proc/$1" ]; then
+    return 1
+  fi
+  return 0
+}
+
+if [ -z "$LOCK_DIR" ]; then
+  echo "[pre-push] WARNING: git common dir not found - running checks without the push lock"
+else
+  lock_wait_start=$(date +%s)
+  lock_waited=0
+  lock_next_note=0
+  lock_broken=0
+  lock_half=0
+  lock_dead=0
+  lock_dead_token=""
+  while :; do
+    lock_rc=0
+    lock_try || lock_rc=$?
+    if [ "$lock_rc" = "0" ]; then
+      LOCK_HELD=1
+      trap 'lock_release' EXIT
+      trap 'exit 130' INT
+      trap 'exit 143' TERM HUP
+      if [ "$lock_waited" -gt 0 ]; then
+        echo "[pre-push] push lock acquired after waiting ${lock_waited}s"
+      fi
+      break
+    fi
+    if [ "$lock_rc" = "2" ]; then
+      lock_broken=$((lock_broken + 1))
+      if [ "$lock_broken" -ge 3 ]; then
+        echo "[pre-push] WARNING: cannot create push lock $LOCK_DIR - running checks without the lock"
+        break
+      fi
+      sleep 1
+      continue
+    fi
+    lock_broken=0
+
+    lock_load_owner
+    lock_now=$(date +%s)
+    # waited = larger of (polls x 10s) and wall clock, so slow polls still hit the cap
+    # and a clock moved back does not make the wait endless.
+    lock_clock=$((lock_now - lock_wait_start))
+    if [ "$lock_clock" -gt "$lock_waited" ]; then
+      lock_waited=$lock_clock
+    fi
+    case "$o_started" in
+      ''|*[!0-9]*|0*) o_age=-1 ;;
+      *)
+        o_age=$((lock_now - o_started))
+        # clock moved back: treat as brand new, never as stale
+        if [ "$o_age" -lt 0 ]; then
+          o_age=0
+        fi
+        ;;
+    esac
+    case "$o_pid" in
+      ''|*[!0-9]*|0*) o_pid_ok=0 ;;
+      *) o_pid_ok=1 ;;
+    esac
+
+    lock_stale=""
+    if [ -z "$o_token" ] || [ "$o_age" -lt 0 ]; then
+      lock_half=$((lock_half + 1))
+      lock_dead=0
+      if [ "$lock_half" -ge 3 ]; then
+        lock_stale="owner file missing or unreadable"
+      fi
+    else
+      lock_half=0
+      if [ "$o_age" -gt "$LOCK_MAX_AGE" ]; then
+        lock_stale="started ${o_age}s ago, max ${LOCK_MAX_AGE}s"
+      elif [ "$o_pid_ok" = "1" ] && [ "$o_msys" = "$LOCK_MSYS" ] && [ "$o_host" = "$LOCK_HOST" ] \
+          && [ "$o_age" -gt "$LOCK_PID_MIN_AGE" ] && lock_pid_dead "$o_pid"; then
+        if [ "$lock_dead_token" = "$o_token" ]; then
+          lock_dead=$((lock_dead + 1))
+        else
+          lock_dead=1
+          lock_dead_token="$o_token"
+        fi
+        if [ "$lock_dead" -ge 2 ]; then
+          lock_stale="owner pid $o_pid is not running"
+        fi
+      else
+        lock_dead=0
+      fi
+    fi
+
+    if [ -n "$lock_stale" ]; then
+      echo "[pre-push] removing stale push lock ($lock_stale): owner=${o_wt:-unknown} pid=${o_pid:-unknown}"
+      lock_half=0
+      lock_dead=0
+      lock_dead_token=""
+      if lock_steal "$o_token"; then
+        continue
+      fi
+    fi
+
+    if [ "$o_age" -lt 0 ]; then
+      o_age_text="unknown"
+    else
+      o_age_text="${o_age}s"
+    fi
+    if [ "$lock_waited" -ge "$LOCK_WAIT_MAX" ]; then
+      echo "[pre-push] FAILED: push lock still busy after waiting ${lock_waited}s (max ${LOCK_WAIT_MAX}s)."
+      echo "[pre-push]   owner worktree: ${o_wt:-unknown} (branch ${o_branch:-unknown}, pid ${o_pid:-unknown}, lock age $o_age_text)"
+      echo "[pre-push]   lock: $LOCK_DIR"
+      echo "[pre-push]   If no other push is running there, delete the owner file and the empty lock folder, then push again."
+      exit 1
+    fi
+    if [ "$lock_waited" -ge "$lock_next_note" ]; then
+      echo "[pre-push] waiting for push lock: owner ${o_wt:-unknown} (branch ${o_branch:-unknown}, pid ${o_pid:-unknown}, lock age $o_age_text); waited ${lock_waited}s of ${LOCK_WAIT_MAX}s; lock: $LOCK_DIR"
+      lock_next_note=$((lock_next_note + LOCK_NOTE))
+    fi
+    sleep "$LOCK_POLL"
+    lock_waited=$((lock_waited + LOCK_POLL))
+  done
+fi
+
 echo "[pre-push] Running 5-piece full verification (Vercel parity)..."
 START=$(date +%s)
 
-LOGDIR="${TMPDIR:-/tmp}"
-mkdir -p "$LOGDIR" 2>/dev/null || true
+# --- vitest workers (vitest itself reads VITEST_MAX_WORKERS, so check + export) ---
+PREPUSH_WORKERS="${VITEST_MAX_WORKERS:-6}"
+case "$PREPUSH_WORKERS" in
+  ''|*[!0-9]*|0*)
+    echo "[pre-push] VITEST_MAX_WORKERS='$PREPUSH_WORKERS' is not an integer >= 1 - using 6"
+    PREPUSH_WORKERS=6
+    ;;
+esac
+VITEST_MAX_WORKERS="$PREPUSH_WORKERS"
+export VITEST_MAX_WORKERS
+
+# --- log folder per worktree ---
+LOGBASE="${TMPDIR:-/tmp}"
+LOGDIR="$LOGBASE/cocotrip-prepush-$WT_NAME-$WT_SUM"
+if ! mkdir -p "$LOGDIR" 2>/dev/null; then
+  LOGDIR="$LOGBASE"
+  mkdir -p "$LOGDIR" 2>/dev/null || true
+fi
+echo "[pre-push] vitest workers=$PREPUSH_WORKERS | logs=$LOGDIR"
 
 run_step() {
   step_num="$1"
   step_label="$2"
   shift 2
-  log="$LOGDIR/cocotrip-prepush-step-$step_num.log"
+  log="$LOGDIR/cocotrip-prepush-$WT_NAME-step-$step_num.log"
   echo "[pre-push] ($step_num/5) $step_label..."
   if ! "$@" >"$log" 2>&1; then
     echo "[pre-push] STEP $step_num FAILED ($step_label). tail of $log:"
@@ -42,8 +320,8 @@ run_step() {
 #    P117: tsc --noEmit 만 돌리면 noUnusedLocals / build-strict 누락. -b 가 잡음.
 run_step 1 "npm run build (= tsc -b && vite build)" npm run build
 
-# 2. Vitest unit suite
-run_step 2 "npx vitest run (full unit suite)" npx --no-install vitest run
+# 2. Vitest unit suite (workers capped: several worktrees may push at the same time)
+run_step 2 "npx vitest run --maxWorkers=$PREPUSH_WORKERS (full unit suite)" npx --no-install vitest run --maxWorkers="$PREPUSH_WORKERS"
 
 # 3. size-limit (bundle 회귀 차단)
 run_step 3 "npx size-limit" npx --no-install size-limit
