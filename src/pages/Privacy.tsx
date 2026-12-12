@@ -120,6 +120,8 @@ const DATE: Record<PolicyLang, string> = {
 // 🔴 제9조 내부관리계획·관리자 구글 로그인 2단계 인증(운영자 12/12 승인, 이 판). 근거: 내부관리계획 승인본 2026-12-12(총괄 작업트리 reports/),
 //    관리자 = firestore.rules isAdminEmail + api/_shared/admin-auth.js(ADMIN_EMAIL·admin 클레임). 2026-12-12 Firebase Auth 확인: 관리자 계정 2개 모두
 //    로그인 방법 google.com 하나(비밀번호 없음), admin_actions set_claims 0건, 화면에 이메일·비밀번호 로그인 없음. 관리자 계정에 비밀번호·다른 로그인을 붙이면 이 줄부터 고친다.
+//    자동 검사 계정(이메일·비밀번호, 역할 health-check, 2026-11-21)은 관리자 화면(AdminRoute 의 VITE_ADMIN_EMAIL·firestore.rules)에 못 들어가고,
+//    읽기 관리자 API 2곳(admin-ai-ops-center·admin-quality-summary, 상태·집계 숫자만, 개인정보 없음)만 쓴다. 이 역할에 화면·개인정보를 열면 제9조부터 고친다.
 const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; articles: PolicyArticle[] }> = {
   en: {
     pageTitle: 'Privacy Policy',
