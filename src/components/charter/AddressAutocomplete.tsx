@@ -17,7 +17,7 @@
 import { useEffect, useRef, useState, useCallback, useId } from 'react';
 import { MapPin, Edit2, Loader2, X, Check } from 'lucide-react';
 import { orderPlaceResults, type PlaceSearchItem } from '@/lib/placeSearch';
-import { naverMapsScriptUrl, onNaverAuthFailure, naverAuthFailed } from '@/lib/naverMap';
+import { naverMapsScriptUrl, onNaverAuthFailure, naverAuthFailed, naverMapSearchUrl } from '@/lib/naverMap';
 
 // ── Naver Maps SDK 타입 (전역) ────────────────────────────────────────────
 declare global {
@@ -47,6 +47,7 @@ const I18N: Record<Lang, {
   /** 429 (IP당 1시간 검색 횟수 초과) — minutes = Retry-After 를 분으로 올림 */
   rateLimited: (minutes: number) => string;
   mapUnavailable: string;
+  viewOnNaverMap: string;
   selectedLabel: string;
 }> = {
   ko: {
@@ -59,6 +60,7 @@ const I18N: Record<Lang, {
     changeButton: '변경',
     errorMessage: '검색 실패. 잠시 후 다시 시도하세요.',
     mapUnavailable: '미니 지도를 불러올 수 없습니다',
+    viewOnNaverMap: '네이버 지도에서 보기',
     selectedLabel: '선택됨',
   },
   en: {
@@ -71,6 +73,7 @@ const I18N: Record<Lang, {
     changeButton: 'Change',
     errorMessage: 'Search failed. Please try again.',
     mapUnavailable: 'Mini map unavailable',
+    viewOnNaverMap: 'View on Naver Map',
     selectedLabel: 'Selected',
   },
   ja: {
@@ -83,6 +86,7 @@ const I18N: Record<Lang, {
     changeButton: '変更',
     errorMessage: '検索失敗。しばらくしてから再度お試しください。',
     mapUnavailable: 'ミニマップを読み込めません',
+    viewOnNaverMap: 'Naverマップで見る',
     selectedLabel: '選択済み',
   },
   zh: {
@@ -95,6 +99,7 @@ const I18N: Record<Lang, {
     changeButton: '更改',
     errorMessage: '搜索失败。请稍后再试。',
     mapUnavailable: '迷你地图无法加载',
+    viewOnNaverMap: '在Naver地图中查看',
     selectedLabel: '已选择',
   },
 };
@@ -183,6 +188,11 @@ interface ApiItem extends PlaceSearchItem {
   originalRoadAddress?: string;
   originalCategory?: string;
   translationSource?: 'cache' | 'mapping' | 'gemini' | 'partial_fallback' | 'original';
+}
+
+/** 한글 주소 원문(없으면 화면 주소) — 예약에 싣는 값과 네이버 지도 검색어가 같은 순서를 쓴다. */
+function koreanAddress(item: ApiItem): string {
+  return item.originalRoadAddress || item.originalAddress || item.roadAddress || item.address;
 }
 
 // ── 컴포넌트 ──────────────────────────────────────────────────────────────
@@ -357,7 +367,8 @@ export function AddressAutocomplete({
 
   // ── 핸들러 ──────────────────────────────────────────────────────────────
   const handleSelect = useCallback((item: ApiItem) => {
-    setMapStatus({ selection: item, ready: false, failed: false });
+    // 인증 거절을 이미 받았으면 처음부터 실패 — 지도 칸·로딩이 한 번 스치지 않는다.
+    setMapStatus({ selection: item, ready: false, failed: naverAuthFailed() });
     setSelected(item);
     setShowDropdown(false);
   }, []);
@@ -373,7 +384,7 @@ export function AddressAutocomplete({
       // PR-S: 한글 원문 보존 (백엔드 라우트 / 네이버맵 검색용). 한국어 사용자 (lang='ko')
       // 의 경우 originalName 미존재 — 그 때는 name 자체가 이미 한글.
       originalName: selected.originalName || selected.name,
-      originalAddress: selected.originalRoadAddress || selected.originalAddress || (selected.roadAddress || selected.address),
+      originalAddress: koreanAddress(selected),
     });
   }, [selected, onChange]);
 
@@ -506,7 +517,7 @@ export function AddressAutocomplete({
             <MapPin className="w-4 h-4 text-[#B668FC] shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
               <p className="text-sm text-white/90 font-semibold truncate">{selected.name}</p>
-              <p className="text-xs text-white/65 truncate">
+              <p className="text-xs text-white/65 line-clamp-2 break-words">
                 {selected.roadAddress || selected.address}
               </p>
               {selected.category && (
@@ -521,8 +532,16 @@ export function AddressAutocomplete({
             {!mapFailed ? (
               <div key="map" id={mapEl} className="absolute inset-0 h-full w-full" aria-label="Mini map preview" />
             ) : (
-              <div key="map-unavailable" className="absolute inset-0 flex items-center justify-center text-xs text-white/55 px-4 text-center">
+              <div key="map-unavailable" className="absolute inset-0 flex flex-col items-center justify-center text-xs text-white/55 px-4 text-center">
                 {t.mapUnavailable}
+                <a
+                  href={naverMapSearchUrl(koreanAddress(selected) || selected.originalName || selected.name)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[44px] inline-flex items-center px-2 text-[#B668FC] underline"
+                >
+                  {t.viewOnNaverMap}
+                </a>
               </div>
             )}
             {!mapFailed && !mapReady && (
