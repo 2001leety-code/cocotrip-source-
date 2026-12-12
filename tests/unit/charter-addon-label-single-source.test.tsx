@@ -93,6 +93,7 @@ describe('Step 5 payment card header', () => {
   };
 
   // The wizard starts with no startDate (undefined); clearing the date input leaves ''.
+  // One start date only, no range here, so no inclusive/exclusive end-date rule applies.
   // Old code showed "- 09:00" for the first and " 09:00" for the second.
   for (const startDate of [undefined, '']) {
     it(`date chip is a plain dash before a date is chosen (startDate=${JSON.stringify(startDate)})`, () => {
