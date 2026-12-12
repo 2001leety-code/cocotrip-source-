@@ -15,7 +15,6 @@ import { CARTO_VOYAGER_URL, CARTO_TILE_OPTIONS } from '@/lib/basemap';
 import type { Language } from '@/i18n';
 import { useLanguage } from '@/hooks/useLanguage';
 import { canUseWebGL, pinPhotoPath, startRouteMap, type RouteMapHandle } from '@/lib/maps/mapRules';
-import { MAP_COPY } from '@/lib/maps/mapCopy';
 
 interface NearbyPlace { name: string; lat?: number; lng?: number; category?: string; reason?: string; }
 
@@ -28,7 +27,8 @@ interface CourseMiniMapProps {
   routeSegments?: { to?: number; steps_detail?: TransitStepLike[] }[];
   /** 지도 글자·조작 문구 언어. 없으면 화면 언어. */
   language?: Language;
-  /** stops 와 같은 순서의 핀 사진 경로(투어 상세만). CourseStop 에 칸을 더하지 않으려고 prop 으로만 받는다. */
+  /** stops 와 같은 순서의 핀 사진 경로(투어 상세만). CourseStop 에 칸을 더하지 않으려고 prop 으로만 받는다.
+   *  출처 줄은 바로 아래 정류장 목록(TourStopList)이 단다 — 목록 없는 화면에 사진을 넘기면 KOGL_PHOTO_CREDIT 줄도 같이 단다. */
   stopPhotos?: (string | null)[];
 }
 
@@ -85,8 +85,6 @@ export function CourseMiniMap({ stops, title, nearby, routeSegments, language, s
   const mapLanguage: Language = language || uiLanguage;
   // 2026-12-10 MapLibre 길. WebGL 이 없거나(jsdom 포함) 새 엔진이 실패하면 true → 아래 Leaflet 길 그대로.
   const [legacy, setLegacy] = useState(() => !canUseWebGL());
-  // null = 엔진이 아직 안 셈. 허용 사진이 있으면 출처 줄을 처음부터 그려 둔다(뒤늦게 끼면 아래 목록이 밀린다). 다 실패(0)면 지운다.
-  const [photoCount, setPhotoCount] = useState<number | null>(null);
   const handleRef = useRef<RouteMapHandle | null>(null);
   // 방문순서(order) → Leaflet marker. 좌표/순서 불변인 제목·시간 편집 시 지도 전체를
   // 재구성(타일 refetch flicker)하지 않고 이 ref 로 팝업/title 만 갱신하려고 보관.
@@ -126,7 +124,6 @@ export function CourseMiniMap({ stops, title, nearby, routeSegments, language, s
         nearby: nearbyPoints.map((p) => ({
           lat: p.lat, lng: p.lng, name: p.name, reason: p.reason, emoji: CAT_EMOJI[p.category || 'etc'] || CAT_EMOJI.etc,
         })),
-        onPhotoCount: setPhotoCount,
       }, () => setLegacy(true), (handle) => {
         handleRef.current = handle;
         if (handle) for (const p of latestPointsRef.current) handle.setPinText(p.order, p.label, p.time);
@@ -271,9 +268,6 @@ export function CourseMiniMap({ stops, title, nearby, routeSegments, language, s
       <div className="relative overflow-hidden rounded-ec-md border border-ec-line bg-ec-sunken">
         <div id={`course-mini-map-${domId}`} ref={containerRef} data-map-engine={legacy ? 'leaflet' : 'maplibre'} className="w-full" style={{ height: 220, zIndex: 0 }} />
       </div>
-      {!legacy && photoCount !== 0 && pinPhotos.some(Boolean) && (
-        <p className="mt-2 px-0.5 text-[12px] text-ec-ink-3">{(MAP_COPY[mapLanguage] || MAP_COPY.en).photoCredit}</p>
-      )}
     </div>
   );
 }

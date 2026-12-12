@@ -4,6 +4,7 @@
 // WebGL 이 없거나 엔진이 실패하면 컴포넌트는 기존 Leaflet 길(대체 길)을 그대로 탄다.
 import type { Language } from '@/i18n';
 import { FALLBACK_HARD_COLOR } from '@/lib/routeSegments';
+import { isKoglType1Photo } from '@/lib/koglPhotos';
 
 // ── 지도 글자 언어 (계약 2절) ─────────────────────────────────────────────────
 // 앞에서부터 처음 있는 칸. ja·zh 에 그 언어 이름이 없으면 한글 말고 라틴으로 떨어진다.
@@ -159,20 +160,12 @@ export function routeFeatureCollection(segments: RouteLineInput[], tokens: Route
 
 // ── 핀 (계약 5절) ─────────────────────────────────────────────────────────────
 /**
- * 공공누리 1유형으로 재인코딩한 사본(같은 id 의 `public/Type1_*` 원본이 있음). 새로 넣을 때는
- * 원본 파일이 public 에 있는지 확인한다 — tests/unit/map-rules.test.ts 가 잠근다.
- */
-export const KOGL_TYPE1_REENCODED: readonly string[] = ['/1uA0qa_반포대교(1).webp'];
-
-/**
- * 핀에 얹어도 되는 사진 경로 또는 null(번호 배지만). `/Type1_` 공공 경로 + 명시 목록만 허용.
- * `/tourists/`(AI 사람 사진), `/<지역>/…`(출처 불명), http·Storage(어드민 업로드), 구글 장소 사진은 전부 null.
+ * 핀에 얹어도 되는 사진 경로 또는 null(번호 배지만). 판정은 `@/lib/koglPhotos` isKoglType1Photo 한 곳 —
+ * 바로 아래 정류장 목록(TourStopList)의 출처 줄과 같은 규칙. `/tourists/`(AI 사람 사진)·출처 모르는 경로·
+ * http·Storage(어드민 업로드)·구글 장소 사진은 전부 null.
  */
 export function pinPhotoPath(photo: string | null | undefined): string | null {
-  if (typeof photo !== 'string' || !photo) return null;
-  if (KOGL_TYPE1_REENCODED.includes(photo)) return photo;
-  if (/^\/Type1_[^/]+$/.test(photo) && !photo.includes('..')) return photo;
-  return null;
+  return typeof photo === 'string' && isKoglType1Photo(photo) ? photo : null;
 }
 
 export function pinAriaLabel(order: number, label: string, time?: string): string {
@@ -235,8 +228,6 @@ export interface RouteMapOptions {
   nearby?: RouteMapNearby[];
   /** false = MOOD 공유 카드(조작·단추 없음). */
   interactive?: boolean;
-  /** 실제로 그려진(불러오기 실패 안 한) 사진 핀 수 — 사진 출처 줄을 켤지 정한다. */
-  onPhotoCount?: (count: number) => void;
 }
 
 export interface RouteMapHandle {

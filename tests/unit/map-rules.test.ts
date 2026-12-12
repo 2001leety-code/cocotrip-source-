@@ -1,14 +1,11 @@
 // 지도 3곳 "록핀 방식"(2026-12-10) — maplibre 를 부르지 않는 순수 규칙을 잠근다.
 // jsdom 에는 WebGL 이 없어 세 컴포넌트는 Leaflet 길을 탄다(leaflet mock 시험 3개가 그대로 통과하는 이유).
-import { existsSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   canUseWebGL,
   cartoRasterStyle,
   chooseMapPath,
   fitPadding,
-  KOGL_TYPE1_REENCODED,
   labelExpression,
   photoOverlaps,
   pinAriaLabel,
@@ -93,14 +90,19 @@ describe('③ 경로 선', () => {
 });
 
 describe('④ 핀 사진 허용', () => {
-  it('/Type1_ 과 명시 목록만 허용', () => {
-    expect(pinPhotoPath('/Type1_광장시장_한국관광공사 이범수_84cpaa(1).jpg')).toBe('/Type1_광장시장_한국관광공사 이범수_84cpaa(1).jpg');
-    expect(pinPhotoPath('/1uA0qa_반포대교(1).webp')).toBe('/1uA0qa_반포대교(1).webp');
-    for (const denied of [
-      '/tourists/people-seoul-myeongdong-night.webp',
-      '/서울/서울 (21).jpg',
+  it('공공누리 1유형 확인본만 허용 — 판정은 koglPhotos(정류장 목록 출처 줄)와 같다', () => {
+    for (const allowed of [
+      '/Type1_광장시장_한국관광공사 이범수_84cpaa(1).jpg',
+      '/1uA0qa_반포대교(1).webp',
       '/JnR5Ie_경복궁(1).webp',
       '/3Xgcka_북촌한옥마을(1).webp',
+      '/서울/서울 (21).jpg',
+      // 고수동굴 OKkx36: 12/10 운영자 = 1유형 확인 전까지 핀에 안 얹음 → 12/11 한국관광콘텐츠랩에서 제1유형 확인(docs/TOUR-STOP-PHOTO-KOGL.md).
+      '/Type1_고수동굴_우창민_OKkx36(1).jpg',
+    ]) expect(pinPhotoPath(allowed), allowed).toBe(allowed);
+    for (const denied of [
+      '/tourists/people-seoul-myeongdong-night.webp',
+      '/서울/서울 (20).jpg',
       'https://firebasestorage.googleapis.com/v0/b/x/o/Type1_a.jpg',
       '/Type1_x/../tourists/a.webp',
       '',
@@ -115,14 +117,6 @@ describe('④ 핀 사진 허용', () => {
       .filter((photo): photo is string => !!photo);
     expect(allowed.length).toBeGreaterThan(0);
     expect(allowed.filter((photo) => photo.includes('/tourists/'))).toEqual([]);
-  });
-  it('명시 목록의 각 항목은 같은 id 의 public/Type1_* 원본이 있다', () => {
-    const publicFiles = readdirSync(resolve(process.cwd(), 'public'));
-    for (const path of KOGL_TYPE1_REENCODED) {
-      expect(existsSync(resolve(process.cwd(), 'public', path.slice(1))), path).toBe(true);
-      const id = path.slice(1).split('_')[0];
-      expect(publicFiles.some((file) => file.startsWith('Type1_') && file.includes(`_${id}(`)), id).toBe(true);
-    }
   });
   it('핀 이름·겹침·여백', () => {
     expect(pinAriaLabel(2, 'Bukchon', '11:20')).toBe('2. Bukchon, 11:20');

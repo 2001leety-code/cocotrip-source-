@@ -51,7 +51,7 @@ describe('TourStopMap', () => {
     render(<TourStopMap stops={[
       withPhoto('/Type1_광장시장_한국관광공사 이범수_84cpaa(1).jpg', 37.50),
       withPhoto('/tourists/people-seoul-myeongdong-night.webp', 37.51),
-      withPhoto('/서울/서울 (21).jpg', 37.52),
+      withPhoto('/서울/서울 (20).jpg', 37.52), // 확인 목록 밖 지역 사진((21) 은 198zYa 1유형 확인본이라 허용)
       withPhoto({ url: 'https://firebasestorage.googleapis.com/x.jpg', alt: { ko: '', en: '', ja: '', zh: '' } }, 37.53),
       withPhoto('/1uA0qa_반포대교(1).webp', 37.54),
       stop('no photo', 37.55, 127.0),
