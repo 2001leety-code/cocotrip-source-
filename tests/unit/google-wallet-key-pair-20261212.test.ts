@@ -109,6 +109,12 @@ describe('createWalletPass — 서명 짝 = sheetsCredentials()', () => {
     expect(ok).toBe(true);
     expect(claims.iss).toBe(ENV_EMAIL);
   });
+
+  it('JSON 에 client_email 없음 + 이메일 env 없음 → null, 오류 로그 0', async () => {
+    setEnv({ GOOGLE_SERVICE_ACCOUNT_KEY: jsonKey({ private_key: pemOf(jsonPair.privateKey) }) });
+    await expect(createWalletPass(booking)).resolves.toBeNull();
+    expect(errSpy).not.toHaveBeenCalled();
+  });
 });
 
 describe('createWalletPass — 스위치 꺼짐 = 키를 안 읽음 (운영 지금 상태)', () => {

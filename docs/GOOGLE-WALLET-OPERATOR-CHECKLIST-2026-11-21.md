@@ -46,9 +46,10 @@
 
 1. 🌐 Vercel → Settings → Environment Variables → **Production** 에 아래가 있는지 **이름만** 확인한다(값은 열지 않아도 된다). 어느 계정이 서명하는지는 이렇게 정해진다:
    - `GOOGLE_PRIVATE_KEY` 가 있으면 → 그 키 + 이메일은 `GOOGLE_SERVICE_ACCOUNT_EMAIL`(없으면 `GOOGLE_CLIENT_EMAIL`).
-   - `GOOGLE_PRIVATE_KEY` 가 없고 `GOOGLE_SERVICE_ACCOUNT_KEY`(서비스 계정 JSON 통째)만 있으면 → 이메일은 **그 JSON 안 `client_email`**. 이때 `GOOGLE_SERVICE_ACCOUNT_EMAIL` 값은 쓰지 않는다.
+   - `GOOGLE_PRIVATE_KEY` 가 없고 `GOOGLE_SERVICE_ACCOUNT_KEY`(base64 로 감싼 서비스 계정 JSON)만 있으면 → 이메일은 **그 JSON 안 `client_email`**. 이때 `GOOGLE_SERVICE_ACCOUNT_EMAIL` 값은 쓰지 않는다(JSON 에 `client_email` 이 없을 때만 쓴다).
+   - `GOOGLE_SERVICE_ACCOUNT_KEY` 값이 JSON 이 아니라 PEM 글자(`-----BEGIN PRIVATE KEY-----…`)면 첫 줄처럼 env 이메일을 쓴다. 이름만으로는 JSON·PEM 이 구별되지 않으니 아래 공유 목록으로 확인한다.
    - 키가 없거나 이메일을 어디서도 못 구하면 켜도 버튼이 안 생긴다. Claude 에게 알려 준다.
-   - 값을 열지 않고 그 계정 주소를 아는 법: 구글 드라이브의 예약 시트("코코트립 예약 관리") → **공유** → 목록의 `…@….iam.gserviceaccount.com` 주소. 시트에 예약이 적히고 있으면 이 주소가 서명하는 계정이다.
+   - 값을 열지 않고 그 계정 주소를 아는 법: 구글 드라이브의 예약 시트("코코트립 예약 관리") → **공유** → 목록의 `…@….iam.gserviceaccount.com` 주소. 시트에 예약이 적히고 있으면 이 주소가 서명하는 계정이다. **그런 주소가 2개 이상이거나 하나도 안 보이면 고르지 말고 Claude 에게 알려 준다.**
 2. ☁️ 1번에서 정해진 그 서비스 계정이 있는 구글 클라우드 프로젝트에서 **Google Wallet API** 를 "사용(Enable)" 한다.
 3. 🟦 지갑 콘솔 → **Users** → **Invite a user** → 1번에서 정해진 서비스 계정 이메일(…@….iam.gserviceaccount.com) → Access level = **Developer** → Invite. 이미 Invite 해 둔 주소가 있으면 그 주소가 1번 주소와 같은지 본다(다르면 1번 주소를 더 Invite).
 
