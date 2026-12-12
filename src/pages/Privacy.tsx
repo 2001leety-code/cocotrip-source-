@@ -115,10 +115,15 @@ const DATE: Record<PolicyLang, string> = {
 //    api/_shared/stay-code.js·api/capturePaypalOrder.js(예약 문서 stayCode + 결제 시도 기록 used_paypal_orders intent.body.stayCode, processorPayload·메일·장부·텔레그램에는 없음),
 //    api/_shared/stay-referral-report.js(숙소에는 건수만). 보관 = 예약·결제 기록과 함께(운영자 12/9 결정 3, privacy-retention 이 지우지 않음) → 제3조 계약·결제 기록과 같은 기간.
 //    운영 저장은 FEATURE_STAY_REFERRAL 을 이 판 시행일 뒤에 켤 때부터. 코드를 다른 곳(메일·장부·기기·숙소 보고)에 넣으면 이 줄부터 고친다.
+//    제2조 소개비 정산 줄(운영자 12/12 "넣음") = #1563 월말 표의 "한국 의심" 표시가 예약의 화면 언어와 전화번호 앞자리를 본다(표에 전화번호는 안 나감).
+//    그 확인을 바꾸거나 다른 항목을 보면 이 줄부터 고친다.
+// 🔴 제9조 내부관리계획·관리자 구글 로그인 2단계 인증(운영자 12/12 승인, 이 판). 근거: 내부관리계획 승인본 2026-12-12(총괄 작업트리 reports/),
+//    관리자 = firestore.rules isAdminEmail + api/_shared/admin-auth.js(ADMIN_EMAIL·admin 클레임). 2026-12-12 Firebase Auth 확인: 관리자 계정 2개 모두
+//    로그인 방법 google.com 하나(비밀번호 없음), admin_actions set_claims 0건, 화면에 이메일·비밀번호 로그인 없음. 관리자 계정에 비밀번호·다른 로그인을 붙이면 이 줄부터 고친다.
 const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; articles: PolicyArticle[] }> = {
   en: {
     pageTitle: 'Privacy Policy',
-    changeSummary: "Articles 1, 5 and 6 (must-visit places): when you paste a TikTok, YouTube, Instagram or Google Maps link or type a shop name while planning, the 'Company' servers read the link's public preview, AI (Claude first, Gemini when Claude is unavailable) finds the places named in that text, and Naver is searched for those places. Your name and contact details are not sent, and the link and text you paste are not stored. Only the places you add are saved with your itinerary. Articles 5 and 6: added the company that sends automatic emails such as booking emails (Resend, USA) and the company that forwards emails sent to the 'Company' domain addresses (@cocotripkr.com) to the 'Company' Gmail (Namecheap, USA), with the items each receives. AI (Claude first, Gemini when Claude is unavailable) also writes booking confirmation emails and vouchers; the booking details passed to it are now listed (your phone number, email address and the notes you write are not passed). Article 6: the Google Wallet pass items now include the pickup or start time (if chosen) and the estimate-based pricing reconciliation notice (estimate-priced bookings only). Article 1: If you book, or try to pay for a booking, after opening the site from a partner accommodation's QR card or a link it gave you, the accommodation code in it is saved with that booking and its payment record (whether or not you accept cookies; it contains nothing that identifies you, and the 'Company' does not store it on your device) and used only to settle the referral fee with that accommodation.",
+    changeSummary: "Articles 1, 5 and 6 (must-visit places): when you paste a TikTok, YouTube, Instagram or Google Maps link or type a shop name while planning, the 'Company' servers read the link's public preview, AI (Claude first, Gemini when Claude is unavailable) finds the places named in that text, and Naver is searched for those places. Your name and contact details are not sent, and the link and text you paste are not stored. Only the places you add are saved with your itinerary. Articles 5 and 6: added the company that sends automatic emails such as booking emails (Resend, USA) and the company that forwards emails sent to the 'Company' domain addresses (@cocotripkr.com) to the 'Company' Gmail (Namecheap, USA), with the items each receives. AI (Claude first, Gemini when Claude is unavailable) also writes booking confirmation emails and vouchers; the booking details passed to it are now listed (your phone number, email address and the notes you write are not passed). Article 6: the Google Wallet pass items now include the pickup or start time (if chosen) and the estimate-based pricing reconciliation notice (estimate-priced bookings only). Articles 1 and 2: If you book, or try to pay for a booking, after opening the site from a partner accommodation's QR card or a link it gave you, the accommodation code in it is saved with that booking and its payment record (whether or not you accept cookies; it contains nothing that identifies you, and the 'Company' does not store it on your device) and used only to settle the referral fee with that accommodation.",
     articles: [
       {
         title: 'Article 1 (Collected Personal Information)',
@@ -151,6 +156,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'Securing smooth communication channels such as customer consultation and complaint handling',
           'Developing new services, providing customized services, and guidance on event information',
           'Usage trend statistics (using only the month, region, travel preferences and number of travelers, without email addresses or names)',
+          "Settling referral fees with partner accommodations (using the accommodation code in Article 1; to check whether a booking qualifies for the fee, the 'Company' looks at that booking's site language and the first digits of its phone number)",
         ],
       },
       {
@@ -281,8 +287,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: 'Article 9 (Measures to Ensure the Safety of Personal Information)',
         body: "The 'Company' takes the following measures to process personal information safely.",
         list: [
-          'Administrative: One person, the representative, handles customer personal information. When an itinerary is created, the information is passed to AI (Claude, or Gemini when Claude is unavailable), and these providers do not use customer information to train AI (Article 6).',
-          'Technical: All communication between the website and the servers is encrypted (HTTPS); database access rules let members reach only their own information; administrator functions are limited to designated accounts.',
+          "Administrative: The 'Company' has established and carries out an internal management plan for personal information and checks it at least once a year. One person, the representative, handles customer personal information. When an itinerary is created, the information is passed to AI (Claude, or Gemini when Claude is unavailable), and these providers do not use customer information to train AI (Article 6).",
+          'Technical: All communication between the website and the servers is encrypted (HTTPS); database access rules let members reach only their own information; administrator functions are limited to designated accounts. The administrator screens can be entered only by signing in with Google, and those Google accounts have 2-step verification turned on.',
           "No storage of payment details or passwords: Payment details such as card numbers are handled directly by PayPal, and sign-in uses Google, LINE or phone number verification, so the 'Company' does not keep this information or any passwords.",
           "Physical: Personal information is mainly stored in the data centers of the entrusted company (Google), which control physical access and encrypt stored data. The 'Company' does not keep personal information on paper.",
         ],
@@ -319,7 +325,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: 'Article 12 (Changes to This Privacy Policy)',
         body: `This Privacy Policy applies from ${DATE.en}. If it changes, the change will be announced on this page from 7 days before it takes effect, and the previous version will remain available on this page.`,
         list: [
-          `${DATE.en}: Articles 1, 5 and 6 — added how the links and shop names you paste are used to find must-visit places. Added to Articles 5 and 6 the company that sends automatic emails such as booking emails (Resend, USA), the company that forwards emails sent to the 'Company' domain addresses (Namecheap, USA), and the items each receives. Articles 5 and 6 — AI (Claude first, Gemini when Claude is unavailable) also writes booking confirmation emails and vouchers; added this purpose and the booking details passed to it. Article 6 — added the pickup or start time (if chosen) and the estimate-based pricing reconciliation notice (estimate-priced bookings only) to the Google Wallet pass items. Article 1 — added the accommodation code from a partner accommodation's QR card or link (saved with a booking and its payment record and used only to settle the referral fee).`,
+          `${DATE.en}: Articles 1, 5 and 6 — added how the links and shop names you paste are used to find must-visit places. Added to Articles 5 and 6 the company that sends automatic emails such as booking emails (Resend, USA), the company that forwards emails sent to the 'Company' domain addresses (Namecheap, USA), and the items each receives. Articles 5 and 6 — AI (Claude first, Gemini when Claude is unavailable) also writes booking confirmation emails and vouchers; added this purpose and the booking details passed to it. Article 6 — added the pickup or start time (if chosen) and the estimate-based pricing reconciliation notice (estimate-priced bookings only) to the Google Wallet pass items. Articles 1 and 2 — added the accommodation code from a partner accommodation's QR card or link (saved with a booking and its payment record and used only to settle the referral fee). Article 9 — added the internal management plan for personal information, and that the administrator screens can be entered only by signing in with Google, with 2-step verification turned on.`,
           `${formatPolicyDate('2026-12-17', 'en')}: Article 3 — added the retention periods for trip preparation details in bookings of paid AI itineraries and for recovery copies of AI itineraries deleted by the 'Company'; Article 4 — added how long database backups and deleted files are kept; Article 6 — the Google LLC row now refers to these periods. Articles 5 and 6 — added the use of AI to sort inquiries and emails and to draft replies, and the items passed for it. Articles 1, 3, 5 and 6 — added WhatsApp support (messages received in the 24 hours after the start message): the items collected, the retention periods, the company that carries the messages (USA) and the use of AI to draft replies. Articles 5 and 6 — added the companies that deliver the map background images (CARTO, and OpenFreeMap for the new background) and what they receive.`,
           `${formatPolicyDate('2026-11-30', 'en')}: Added the articles on destruction, entrustment, overseas transfer, provision to third parties, data subject rights, safety measures, cookies and changes to this policy, and completed the collected items, purposes and retention periods. The Protection Officer article moved from Article 4 to Article 11.`,
           "Previous version: Open 'View the previous Privacy Policy' at the bottom of this page.",
@@ -329,7 +335,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ko: {
     pageTitle: '개인정보처리방침',
-    changeSummary: "제1조·제5조·제6조(꼭 갈 곳): 일정을 만들며 틱톡·유튜브·인스타그램·구글 지도 링크를 붙여 넣거나 가게 이름을 적으면, '회사' 서버가 그 링크의 공개 미리보기를 읽고, AI(먼저 Claude, 쓸 수 없을 때 Gemini)가 그 글에서 장소 이름을 찾으며, 찾은 장소를 네이버에서 검색합니다. 이름·연락처는 보내지 않고, 붙여 넣은 링크와 글은 저장하지 않습니다. 손님이 넣은 장소만 일정과 함께 저장합니다. 제5조·제6조: 예약 안내 메일 등 자동 메일을 보내는 업체(Resend, 미국)와 '회사' 도메인 메일 주소(@cocotripkr.com)로 온 메일을 '회사' Gmail로 전달하는 업체(Namecheap, 미국), 각 업체가 받는 항목을 더했습니다. AI(먼저 Claude, 쓸 수 없을 때 Gemini)가 예약 확인 메일과 바우처 글도 쓰며, 이때 넘기는 예약 정보를 적었습니다(전화번호·이메일·손님이 쓴 메모는 넘기지 않음). 제6조: 구글 지갑 카드 항목에 픽업·출발 시각(고른 경우)과 추정가 정산 안내(추정가로 결제한 예약만)를 더했습니다. 제1조: 제휴 숙소의 QR 카드나 숙소가 알려 준 링크로 사이트를 열어 예약하거나 결제를 시도하면, 그 안의 숙소 코드를 그 예약·결제 기록과 함께 저장하고(쿠키 동의와 관계없음, 손님을 알아볼 수 있는 정보가 없고 손님 기기에는 저장하지 않음) 그 숙소와 소개비를 정산하는 데에만 씁니다.",
+    changeSummary: "제1조·제5조·제6조(꼭 갈 곳): 일정을 만들며 틱톡·유튜브·인스타그램·구글 지도 링크를 붙여 넣거나 가게 이름을 적으면, '회사' 서버가 그 링크의 공개 미리보기를 읽고, AI(먼저 Claude, 쓸 수 없을 때 Gemini)가 그 글에서 장소 이름을 찾으며, 찾은 장소를 네이버에서 검색합니다. 이름·연락처는 보내지 않고, 붙여 넣은 링크와 글은 저장하지 않습니다. 손님이 넣은 장소만 일정과 함께 저장합니다. 제5조·제6조: 예약 안내 메일 등 자동 메일을 보내는 업체(Resend, 미국)와 '회사' 도메인 메일 주소(@cocotripkr.com)로 온 메일을 '회사' Gmail로 전달하는 업체(Namecheap, 미국), 각 업체가 받는 항목을 더했습니다. AI(먼저 Claude, 쓸 수 없을 때 Gemini)가 예약 확인 메일과 바우처 글도 쓰며, 이때 넘기는 예약 정보를 적었습니다(전화번호·이메일·손님이 쓴 메모는 넘기지 않음). 제6조: 구글 지갑 카드 항목에 픽업·출발 시각(고른 경우)과 추정가 정산 안내(추정가로 결제한 예약만)를 더했습니다. 제1조·제2조: 제휴 숙소의 QR 카드나 숙소가 알려 준 링크로 사이트를 열어 예약하거나 결제를 시도하면, 그 안의 숙소 코드를 그 예약·결제 기록과 함께 저장하고(쿠키 동의와 관계없음, 손님을 알아볼 수 있는 정보가 없고 손님 기기에는 저장하지 않음) 그 숙소와 소개비를 정산하는 데에만 씁니다.",
     articles: [
       {
         title: '제1조 (수집하는 개인정보 항목)',
@@ -362,6 +368,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           '고객 상담 및 민원 처리 등 원활한 의사소통 경로 확보',
           '신규 서비스 개발, 맞춤형 서비스 제공 및 이벤트 정보 안내',
           '서비스 이용 동향 통계(이메일·이름 없이 달·지역·여행 취향·인원만 사용)',
+          '제휴 숙소 소개비 정산(제1조의 숙소 코드를 쓰며, 소개비 대상 예약인지 확인하려고 그 예약의 화면 언어와 전화번호 앞자리를 봅니다)',
         ],
       },
       {
@@ -492,8 +499,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '제9조 (개인정보의 안전성 확보 조치)',
         body: "'회사'는 개인정보를 안전하게 처리하기 위해 다음과 같은 조치를 하고 있습니다.",
         list: [
-          '관리적 조치: 손님 개인정보를 다루는 사람은 대표 1명입니다. 여행 일정을 만들 때는 AI(Claude, 쓸 수 없을 때 Gemini)에 정보를 넘기며, 이 업체들은 손님 정보를 AI 학습에 쓰지 않습니다(제6조).',
-          '기술적 조치: 웹사이트와 서버 사이의 모든 통신을 암호화(HTTPS)하고, 회원은 본인 정보에만 접근할 수 있도록 데이터베이스 접근 권한을 제한하며, 관리자 기능은 지정된 계정만 쓸 수 있습니다.',
+          '관리적 조치: 개인정보 내부관리계획을 세워 시행하고, 1년에 1번 이상 점검합니다. 손님 개인정보를 다루는 사람은 대표 1명입니다. 여행 일정을 만들 때는 AI(Claude, 쓸 수 없을 때 Gemini)에 정보를 넘기며, 이 업체들은 손님 정보를 AI 학습에 쓰지 않습니다(제6조).',
+          '기술적 조치: 웹사이트와 서버 사이의 모든 통신을 암호화(HTTPS)하고, 회원은 본인 정보에만 접근할 수 있도록 데이터베이스 접근 권한을 제한하며, 관리자 기능은 지정된 계정만 쓸 수 있습니다. 관리자 화면에는 구글 로그인으로만 들어갈 수 있고, 그 계정에는 2단계 인증을 켜 두었습니다.',
           "결제 정보·비밀번호 미보관: 카드 번호 등 결제 수단 정보는 PayPal이 직접 처리하고 로그인은 Google·LINE·전화번호 인증으로 하므로, '회사'는 이 정보와 비밀번호를 보관하지 않습니다.",
           "물리적 조치: 개인정보는 주로 출입을 통제하고 저장된 정보를 암호화하는 수탁자(Google)의 데이터센터에 보관합니다. '회사'는 개인정보를 종이로 보관하지 않습니다.",
         ],
@@ -530,7 +537,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '제12조 (개인정보처리방침의 변경)',
         body: `이 개인정보처리방침은 ${DATE.ko}부터 적용됩니다. 내용이 바뀌면 시행 7일 전부터 이 화면에 미리 알리고, 이전 판도 이 화면에서 볼 수 있게 두겠습니다.`,
         list: [
-          `${DATE.ko}: 제1조·제5조·제6조에 꼭 갈 곳을 찾으려고 손님이 붙여 넣은 링크와 가게 이름을 쓰는 방법을 더했습니다. 제5조와 제6조에 예약 안내 메일 등 자동 메일을 보내는 업체(Resend, 미국)와 '회사' 도메인 메일 주소로 온 메일을 전달하는 업체(Namecheap, 미국), 그리고 각 업체가 받는 항목을 더했습니다. 제5조와 제6조에 AI(먼저 Claude, 쓸 수 없을 때 Gemini)가 예약 확인 메일과 바우처 글도 쓴다는 것과 이때 넘기는 예약 정보를 더했습니다. 제6조 구글 지갑 줄의 항목에 픽업·출발 시각(고른 경우)과 추정가 정산 안내(추정가로 결제한 예약만)를 더했습니다. 제1조에 제휴 숙소 QR 카드·링크의 숙소 코드(예약·결제 기록과 함께 저장, 소개비 정산에만 씀)를 더했습니다.`,
+          `${DATE.ko}: 제1조·제5조·제6조에 꼭 갈 곳을 찾으려고 손님이 붙여 넣은 링크와 가게 이름을 쓰는 방법을 더했습니다. 제5조와 제6조에 예약 안내 메일 등 자동 메일을 보내는 업체(Resend, 미국)와 '회사' 도메인 메일 주소로 온 메일을 전달하는 업체(Namecheap, 미국), 그리고 각 업체가 받는 항목을 더했습니다. 제5조와 제6조에 AI(먼저 Claude, 쓸 수 없을 때 Gemini)가 예약 확인 메일과 바우처 글도 쓴다는 것과 이때 넘기는 예약 정보를 더했습니다. 제6조 구글 지갑 줄의 항목에 픽업·출발 시각(고른 경우)과 추정가 정산 안내(추정가로 결제한 예약만)를 더했습니다. 제1조·제2조에 제휴 숙소 QR 카드·링크의 숙소 코드(예약·결제 기록과 함께 저장, 소개비 정산에만 씀)를 더했습니다. 제9조에 개인정보 내부관리계획과, 관리자 화면에는 구글 로그인으로만 들어가며 2단계 인증을 켜 둔 것을 더했습니다.`,
           `${formatPolicyDate('2026-12-17', 'ko')}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보와 '회사'가 지운 AI 여행 일정의 복구용 사본의 보관 기간을, 제4조에 데이터베이스 백업과 지운 파일의 보관 기간을 더했습니다. 제6조 표의 Google LLC 줄에도 같은 내용을 적었습니다. 제5조와 제6조에 문의·메일 분류와 답장 초안 작성에 AI를 쓰는 것과 그때 넘기는 항목을 더했습니다. 제1조·제3조·제5조·제6조에 WhatsApp 상담(상담 시작 글을 보낸 뒤 24시간 동안 받는 글)의 수집 항목과 보관 기간, 글을 주고받는 업체(미국), 답장 초안에 AI를 쓰는 것을 더했습니다. 제5조와 제6조에 지도 바탕 그림을 보내는 업체(CARTO, 새 바탕 그림은 OpenFreeMap)와 그 업체가 받는 항목을 더했습니다.`,
           `${formatPolicyDate('2026-11-30', 'ko')}: 개인정보 파기, 처리 위탁, 국외 이전, 제3자 제공, 정보주체의 권리, 안전성 확보 조치, 쿠키, 처리방침 변경 조항을 새로 넣고, 수집 항목·처리 목적·보관 기간을 보완했습니다. 보호책임자 조항은 제4조에서 제11조로 옮겼습니다.`,
           "이전 판: 이 화면 아래의 '이전 개인정보처리방침 보기'를 열면 볼 수 있습니다.",
@@ -540,7 +547,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ja: {
     pageTitle: 'プライバシーポリシー',
-    changeSummary: "第1条・第5条・第6条（必ず行く場所）：旅行プランの作成中にTikTok・YouTube・Instagram・Googleマップのリンクを貼り付けるか店名を入力すると、当社のサーバーがそのリンクの公開プレビューを読み取り、AI（Claudeを優先し、使えない場合はGemini）がその文章から場所の名前を探し、見つかった場所をNaverで検索します。氏名・連絡先は送らず、貼り付けたリンクと文章は保存しません。お客様が入れた場所のみ旅行プランと一緒に保存します。第5条・第6条：予約案内メールなどの自動メールを送信する事業者（Resend、米国）と、当社ドメインのメールアドレス（@cocotripkr.com）宛てのメールを当社のGmailへ転送する事業者（Namecheap、米国）、各事業者が受け取る項目を加えました。AI（Claudeを優先し、使えない場合はGemini）が予約確認メールとバウチャーの文面も作成し、その際に渡す予約情報を記載しました（電話番号・メールアドレス・お客様が記入したメモは渡しません）。第6条：Googleウォレットのカードの項目に、お迎え・出発の時刻（選んだ場合）と見積もりベース料金の精算のご案内（見積もり料金のご予約のみ）を加えました。第1条：提携宿泊施設のQRカードまたは宿泊施設から案内されたリンクからサイトを開いて予約するか、支払いを試みると、そこに含まれる宿泊施設コードをその予約・決済の記録と一緒に保存し（Cookieへの同意の有無にかかわらず。お客様を特定できる情報は含まれず、お客様の端末には保存しません）、その宿泊施設との紹介料の精算にのみ使います。",
+    changeSummary: "第1条・第5条・第6条（必ず行く場所）：旅行プランの作成中にTikTok・YouTube・Instagram・Googleマップのリンクを貼り付けるか店名を入力すると、当社のサーバーがそのリンクの公開プレビューを読み取り、AI（Claudeを優先し、使えない場合はGemini）がその文章から場所の名前を探し、見つかった場所をNaverで検索します。氏名・連絡先は送らず、貼り付けたリンクと文章は保存しません。お客様が入れた場所のみ旅行プランと一緒に保存します。第5条・第6条：予約案内メールなどの自動メールを送信する事業者（Resend、米国）と、当社ドメインのメールアドレス（@cocotripkr.com）宛てのメールを当社のGmailへ転送する事業者（Namecheap、米国）、各事業者が受け取る項目を加えました。AI（Claudeを優先し、使えない場合はGemini）が予約確認メールとバウチャーの文面も作成し、その際に渡す予約情報を記載しました（電話番号・メールアドレス・お客様が記入したメモは渡しません）。第6条：Googleウォレットのカードの項目に、お迎え・出発の時刻（選んだ場合）と見積もりベース料金の精算のご案内（見積もり料金のご予約のみ）を加えました。第1条・第2条：提携宿泊施設のQRカードまたは宿泊施設から案内されたリンクからサイトを開いて予約するか、支払いを試みると、そこに含まれる宿泊施設コードをその予約・決済の記録と一緒に保存し（Cookieへの同意の有無にかかわらず。お客様を特定できる情報は含まれず、お客様の端末には保存しません）、その宿泊施設との紹介料の精算にのみ使います。",
     articles: [
       {
         title: '第1条（収集する個人情報）',
@@ -573,6 +580,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'カスタマーサポートおよび苦情処理など円滑なコミュニケーションチャネルの確保',
           '新サービスの開発、カスタマイズサービスの提供、イベント情報のご案内',
           'サービス利用動向の統計（メールアドレス・氏名を含まない月・地域・旅行の好み・人数のみを使用）',
+          '提携宿泊施設との紹介料の精算（第1条の宿泊施設コードを使い、紹介料の対象となる予約かどうかを確認するため、その予約の画面の言語と電話番号の先頭の数字を確認します）',
         ],
       },
       {
@@ -703,8 +711,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第9条（個人情報の安全性確保措置）',
         body: '当社は、個人情報を安全に処理するため、以下の措置を講じています。',
         list: [
-          '管理的措置：お客様の個人情報を取り扱うのは代表者1名です。旅行プランの作成時にはAI（Claude、使えない場合はGemini）に情報を渡しますが、これらの事業者はお客様の情報をAIの学習に使いません（第6条）。',
-          '技術的措置：ウェブサイトとサーバー間のすべての通信を暗号化（HTTPS）し、会員がご自身の情報にのみアクセスできるようデータベースのアクセス権限を制限し、管理者機能は指定されたアカウントのみが使用できます。',
+          '管理的措置：個人情報の内部管理計画を定めて実施し、年1回以上点検しています。お客様の個人情報を取り扱うのは代表者1名です。旅行プランの作成時にはAI（Claude、使えない場合はGemini）に情報を渡しますが、これらの事業者はお客様の情報をAIの学習に使いません（第6条）。',
+          '技術的措置：ウェブサイトとサーバー間のすべての通信を暗号化（HTTPS）し、会員がご自身の情報にのみアクセスできるようデータベースのアクセス権限を制限し、管理者機能は指定されたアカウントのみが使用できます。管理者画面にはGoogleログインでのみ入ることができ、そのGoogleアカウントでは2段階認証を有効にしています。',
           '決済情報・パスワードの非保管：カード番号などの決済手段の情報はPayPalが直接処理し、ログインはGoogle・LINE・電話番号認証で行うため、当社はこれらの情報およびパスワードを保管しません。',
           '物理的措置：個人情報は、主に入退室を管理し保存データを暗号化している受託者（Google）のデータセンターに保管しています。当社は個人情報を紙で保管していません。',
         ],
@@ -741,7 +749,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第12条（プライバシーポリシーの変更）',
         body: `本プライバシーポリシーは${DATE.ja}から適用されます。内容が変更される場合は、施行の7日前からこのページでお知らせし、以前の版もこのページでご覧いただけるようにします。`,
         list: [
-          `${DATE.ja}：第1条・第5条・第6条に、必ず行く場所を探すためにお客様が貼り付けたリンクと店名を使う方法を加えました。第5条と第6条に、予約案内メールなどの自動メールを送信する事業者（Resend、米国）と、当社ドメインのメールアドレス宛てのメールを転送する事業者（Namecheap、米国）、そして各事業者が受け取る項目を加えました。第5条と第6条に、AI（Claudeを優先し、使えない場合はGemini）が予約確認メールとバウチャーの文面も作成することと、その際に渡す予約情報を加えました。第6条のGoogleウォレットの行の項目に、お迎え・出発の時刻（選んだ場合）と見積もりベース料金の精算のご案内（見積もり料金のご予約のみ）を加えました。第1条に、提携宿泊施設のQRカード・リンクの宿泊施設コード（予約・決済の記録と一緒に保存し、紹介料の精算にのみ使う）を加えました。`,
+          `${DATE.ja}：第1条・第5条・第6条に、必ず行く場所を探すためにお客様が貼り付けたリンクと店名を使う方法を加えました。第5条と第6条に、予約案内メールなどの自動メールを送信する事業者（Resend、米国）と、当社ドメインのメールアドレス宛てのメールを転送する事業者（Namecheap、米国）、そして各事業者が受け取る項目を加えました。第5条と第6条に、AI（Claudeを優先し、使えない場合はGemini）が予約確認メールとバウチャーの文面も作成することと、その際に渡す予約情報を加えました。第6条のGoogleウォレットの行の項目に、お迎え・出発の時刻（選んだ場合）と見積もりベース料金の精算のご案内（見積もり料金のご予約のみ）を加えました。第1条・第2条に、提携宿泊施設のQRカード・リンクの宿泊施設コード（予約・決済の記録と一緒に保存し、紹介料の精算にのみ使う）を加えました。第9条に、個人情報の内部管理計画と、管理者画面にはGoogleログインでのみ入り2段階認証を有効にしていることを加えました。`,
           `${formatPolicyDate('2026-12-17', 'ja')}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報と、当社が削除したAI旅行プランの復元用のコピーの保管期間を、第4条にデータベースのバックアップと削除したファイルの保管期間を加えました。第6条の表のGoogle LLCの行にも同じ内容を記載しました。第5条と第6条に、お問い合わせ・メールの分類と返信の下書き作成にAIを使うことと、その際に渡す項目を加えました。第1条・第3条・第5条・第6条に、WhatsApp相談（開始メッセージを送った後の24時間に受け付けるメッセージ）の収集項目と保管期間、メッセージをやり取りする事業者（米国）、返信の下書き作成にAIを使うことを加えました。第5条と第6条に、地図の背景画像を送る事業者（CARTO、新しい背景はOpenFreeMap）と、その事業者が受け取る項目を加えました。`,
           `${formatPolicyDate('2026-11-30', 'ja')}：個人情報の破棄、処理の委託、国外移転、第三者提供、情報主体の権利、安全性確保措置、Cookie、ポリシー変更の条項を追加し、収集項目・利用目的・保管期間を補いました。個人情報保護責任者の条項は第4条から第11条に移りました。`,
           '以前の版：このページ下部の「以前のプライバシーポリシーを見る」を開くとご覧いただけます。',
@@ -751,7 +759,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   zh: {
     pageTitle: '隐私政策',
-    changeSummary: "第一条、第五条、第六条（必去地点）：制定行程时粘贴TikTok、YouTube、Instagram或Google地图链接或输入店名后，本公司服务器会读取该链接的公开预览，AI（优先使用Claude，无法使用时为Gemini）从该文字中查找地点名称，并在Naver上搜索找到的地点。不发送姓名及联系方式，也不保存您粘贴的链接和文字。仅将您加入的地点与行程一起保存。第五条、第六条：新增发送预订通知邮件等自动邮件的企业（Resend，美国）、将发送至本公司域名邮箱（@cocotripkr.com）的邮件转发至本公司Gmail的企业（Namecheap，美国）及各企业接收的项目。AI（优先使用Claude，无法使用时使用Gemini）也撰写预订确认邮件及凭证文本，并列明此时传递的预订信息（不传递电话号码、电子邮箱及您填写的备注）。第六条：Google钱包卡片的项目中新增接送或出发时间（如已选择）及预估价结算说明（仅限按预估价支付的预订）。第一条：通过合作住宿的二维码卡片或住宿提供的链接打开网站并预订或尝试付款时，其中的住宿代码将与该预订及付款记录一起保存（与是否同意Cookie无关；该代码不含可识别您身份的信息，本公司也不会将其保存在您的设备上），且仅用于与该住宿结算介绍费。",
+    changeSummary: "第一条、第五条、第六条（必去地点）：制定行程时粘贴TikTok、YouTube、Instagram或Google地图链接或输入店名后，本公司服务器会读取该链接的公开预览，AI（优先使用Claude，无法使用时为Gemini）从该文字中查找地点名称，并在Naver上搜索找到的地点。不发送姓名及联系方式，也不保存您粘贴的链接和文字。仅将您加入的地点与行程一起保存。第五条、第六条：新增发送预订通知邮件等自动邮件的企业（Resend，美国）、将发送至本公司域名邮箱（@cocotripkr.com）的邮件转发至本公司Gmail的企业（Namecheap，美国）及各企业接收的项目。AI（优先使用Claude，无法使用时使用Gemini）也撰写预订确认邮件及凭证文本，并列明此时传递的预订信息（不传递电话号码、电子邮箱及您填写的备注）。第六条：Google钱包卡片的项目中新增接送或出发时间（如已选择）及预估价结算说明（仅限按预估价支付的预订）。第一条、第二条：通过合作住宿的二维码卡片或住宿提供的链接打开网站并预订或尝试付款时，其中的住宿代码将与该预订及付款记录一起保存（与是否同意Cookie无关；该代码不含可识别您身份的信息，本公司也不会将其保存在您的设备上），且仅用于与该住宿结算介绍费。",
     articles: [
       {
         title: '第一条（收集的个人信息）',
@@ -784,6 +792,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           '确保客户咨询及投诉处理等顺畅沟通渠道',
           '开发新服务、提供定制化服务及活动信息通知',
           '服务使用趋势统计（仅使用不含电子邮箱和姓名的月份、地区、旅行偏好及人数）',
+          '与合作住宿结算介绍费（使用第一条中的住宿代码；为确认预订是否属于介绍费对象，会查看该预订的网站语言及电话号码开头的数字）',
         ],
       },
       {
@@ -914,8 +923,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第九条（个人信息安全保障措施）',
         body: '本公司为安全处理个人信息，采取以下措施。',
         list: [
-          '管理措施：处理客户个人信息的人员仅为代表1人。制定行程时会将信息交给AI（Claude；无法使用时为Gemini），这些服务商不会将客户信息用于AI训练（第六条）。',
-          '技术措施：网站与服务器之间的所有通信均加密（HTTPS）；通过限制数据库访问权限，会员只能访问本人信息；管理员功能仅限指定账号使用。',
+          '管理措施：本公司制定并实施个人信息内部管理计划，并每年至少检查一次。处理客户个人信息的人员仅为代表1人。制定行程时会将信息交给AI（Claude；无法使用时为Gemini），这些服务商不会将客户信息用于AI训练（第六条）。',
+          '技术措施：网站与服务器之间的所有通信均加密（HTTPS）；通过限制数据库访问权限，会员只能访问本人信息；管理员功能仅限指定账号使用。管理员页面只能通过Google登录进入，且这些Google账号均已开启两步验证。',
           '不保存支付信息及密码：银行卡号等支付信息由PayPal直接处理，登录通过Google、LINE或手机号验证进行，因此本公司不保存此类信息及密码。',
           '物理措施：个人信息主要存储于受托方（Google）的数据中心，该数据中心实行出入管控并对存储数据加密。本公司不以纸质形式保存个人信息。',
         ],
@@ -952,7 +961,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第十二条（隐私政策的变更）',
         body: `本隐私政策自${DATE.zh}起施行。如有变更，将自施行前7日起在本页面提前告知，并在本页面保留以往版本供查阅。`,
         list: [
-          `${DATE.zh}：在第一条、第五条、第六条中新增为查找必去地点而使用您粘贴的链接和店名的方式。并在第五条和第六条中新增发送预订通知邮件等自动邮件的企业（Resend，美国）、转发发送至本公司域名邮箱的邮件的企业（Namecheap，美国）及各企业接收的项目。在第五条和第六条中新增AI（优先使用Claude，无法使用时使用Gemini）也撰写预订确认邮件及凭证文本，以及此时传递的预订信息。在第六条Google钱包一行的项目中新增接送或出发时间（如已选择）及预估价结算说明（仅限按预估价支付的预订）。并在第一条中新增合作住宿二维码卡片或链接中的住宿代码（与预订及付款记录一起保存，仅用于结算介绍费）。`,
+          `${DATE.zh}：在第一条、第五条、第六条中新增为查找必去地点而使用您粘贴的链接和店名的方式。并在第五条和第六条中新增发送预订通知邮件等自动邮件的企业（Resend，美国）、转发发送至本公司域名邮箱的邮件的企业（Namecheap，美国）及各企业接收的项目。在第五条和第六条中新增AI（优先使用Claude，无法使用时使用Gemini）也撰写预订确认邮件及凭证文本，以及此时传递的预订信息。在第六条Google钱包一行的项目中新增接送或出发时间（如已选择）及预估价结算说明（仅限按预估价支付的预订）。并在第一条、第二条中新增合作住宿二维码卡片或链接中的住宿代码（与预订及付款记录一起保存，仅用于结算介绍费）。并在第九条中新增个人信息内部管理计划，以及管理员页面只能通过Google登录进入并已开启两步验证。`,
           `${formatPolicyDate('2026-12-17', 'zh')}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息及本公司删除的AI行程的恢复用副本的保存期限，并在第四条中新增数据库备份及已删除文件的保存期限，同时在第六条表中的Google LLC一行注明相同内容。并在第五条和第六条中新增使用AI对咨询及邮件进行分类并撰写回复草稿的内容及为此传送的项目。并在第一条、第三条、第五条和第六条中新增WhatsApp咨询（发送开始消息后24小时内接收的消息）的收集项目及保存期限、传送消息的企业（美国）以及使用AI撰写回复草稿的内容。并在第五条和第六条中新增提供地图底图图片的企业（CARTO，新底图为OpenFreeMap）及其接收的项目。`,
           `${formatPolicyDate('2026-11-30', 'zh')}：新增个人信息销毁、处理委托、跨境转移、向第三方提供、信息主体权利、安全保障措施、Cookie及政策变更条款，并补充了收集项目、处理目的和保存期限。个人信息保护负责人条款由第四条移至第十一条。`,
           '以往版本：打开本页面底部的"查看以往版本的隐私政策"即可查阅。',

@@ -21,7 +21,8 @@
  *    revision goes on top of it. Merge only after 2026-12-17 00:00 Korea time (operator), then set the date below to the merge
  *    day in Korea + 7 days, together with LINK_PLACES_OPEN_DATE here and in api/link-places.js (all three the same day).
  *    2026-12-12: the mail companies (Resend, Namecheap), AI booking emails and vouchers, Google Wallet pass items and the
- *    partner accommodation code (?stay=, #1563, article 1) joined this revision. #1563 keeps its server switch off until it applies.
+ *    partner accommodation code (?stay=, #1563, articles 1 and 2) joined this revision, and in article 9 the internal management
+ *    plan and the Google-only admin sign-in with 2-step verification. #1563 keeps its server switch off until it applies.
  *    🔴 Next change: freeze Privacy.tsx into its own file again, put it first in PREVIOUS_VERSIONS, and write the date that is
  *    below now as that old first entry's nextEffective. Do not touch LINK_PLACES_OPEN_DATE then.
  */
