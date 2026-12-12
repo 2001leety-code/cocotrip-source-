@@ -62,10 +62,10 @@ describe('privacy policy page', () => {
   // 2026-12-04 added recovery copies of AI itineraries the 'Company' deleted; 2026-12-08 added two WhatsApp support rows
   // (messages and replies; status and not-accepted-number records) and the WhatsApp LLC overseas transfer row;
   // 2026-12-10 added the two map background rows (CARTO, OpenFreeMap).
-  it.each(LANGS)('%s: retention table 25 × 2, overseas transfer table 13 × 6', (lang) => {
+  it.each(LANGS)('%s: retention table 25 × 2, overseas transfer table 15 × 6', (lang) => {
     show(lang);
     expect(cellsPerRow(3)).toEqual(Array(25).fill(2));
-    expect(cellsPerRow(6)).toEqual(Array(13).fill(6));
+    expect(cellsPerRow(6)).toEqual(Array(15).fill(6));
     expect(document.querySelectorAll('#article-6 thead th[scope="col"]')).toHaveLength(6);
     // A table wider than the screen scrolls inside its own box; the box takes keyboard focus and is named by its article.
     const box = document.querySelector('#article-6 [role="region"]')!;
@@ -86,7 +86,7 @@ describe('privacy policy page', () => {
     expect(document.querySelector('table')).toBeNull();
     expect(document.querySelectorAll('#article-3 dl')).toHaveLength(25);
     const cards = document.querySelectorAll('#article-6 dl');
-    expect(cards).toHaveLength(13);
+    expect(cards).toHaveLength(15);
     expect([...cards[0].querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
       '이전받는 자(연락처)', '이전되는 나라', '이전 시기·방법', '이전 항목', '이용 목적', '보유·이용 기간',
     ]);

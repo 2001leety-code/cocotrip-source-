@@ -245,10 +245,10 @@ const MANAGE_LINK_LABELS = {
 // 지갑 버튼·링크 옆 안내 (2026-11-21). 처리방침 제6조(국외 이전)·제7조(제3자 제공)의 "손님이 누를 때만"이 이 줄에 기댄다.
 // 항목 = 카드에 실제로 들어가는 손님 정보(api/_create-wallet-pass.js) — 카드 칸을 바꾸면 이 줄과 처리방침도 같이 바꿀 것.
 const WALLET_NOTICE = {
-  ko: '이 링크를 열면 이름·예약 번호·상품·인원·날짜·시각이 구글(미국)로 전송됩니다 — 개인정보처리방침 제6·7조',
-  en: 'Opening this link sends your name, booking number, product, party size, date and time to Google (USA) — Privacy Policy, Articles 6–7',
-  ja: 'このリンクを開くと、お名前・予約番号・商品・人数・日付・時刻がGoogle（米国）に送信されます — プライバシーポリシー第6・7条',
-  zh: '打开此链接后，您的姓名、预订编号、产品、人数、日期和时间将发送至Google（美国）— 隐私政策第六、七条',
+  ko: '이 링크를 열면 이름·예약 번호·상품·인원·날짜·시각(추정가로 결제한 예약은 정산 안내도)이 구글(미국)로 전송됩니다 — 개인정보처리방침 제6·7조',
+  en: 'Opening this link sends your name, booking number, product, party size, date and time (and, for estimate-priced bookings, the reconciliation notice) to Google (USA) — Privacy Policy, Articles 6–7',
+  ja: 'このリンクを開くと、お名前・予約番号・商品・人数・日付・時刻（見積もり料金のご予約は精算のご案内も）がGoogle（米国）に送信されます — プライバシーポリシー第6・7条',
+  zh: '打开此链接后，您的姓名、预订编号、产品、人数、日期和时间（按预估价支付的预订还包括结算说明）将发送至Google（美国）— 隐私政策第六、七条',
 };
 const walletNotice = (language) => WALLET_NOTICE[String(language || '').slice(0, 2).toLowerCase()] || WALLET_NOTICE.en;
 const walletNoticeHtml = (language) =>
