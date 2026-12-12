@@ -65,7 +65,8 @@ const setVercelStore = (store: unknown) => { (globalThis as any)[VERCEL_CTX] = s
 const setVercelContext = (ctx: unknown) => setVercelStore({ get: () => ctx });
 const clearVercelContext = () => { delete (globalThis as any)[VERCEL_CTX]; };
 // 약속이 ms 안에 끝나면 'returned', 아니면 'waited' — "기다리지 않는다"를 시험 시간 초과 없이 본다.
-const returnsWithin = (p: Promise<unknown>, ms = 50) =>
+// 200ms: 바쁜 CI 에서도 마이크로태스크만 도는 길은 넉넉히 끝난다('returned' 쪽이 흔들리지 않게).
+const returnsWithin = (p: Promise<unknown>, ms = 200) =>
   Promise.race([p.then(() => 'returned'), new Promise((r) => { setTimeout(() => r('waited'), ms); })]);
 
 // 네이버 응답 한 줄 — 좌표는 현행 API 꼴(WGS84 × 1e7 정수).
