@@ -465,7 +465,7 @@ function handToWaitUntil(promise) {
   } catch { /* 문맥 없음으로 본다 */ }
   if (process.env.VERCEL && !warnedNoRequestContext) {
     warnedNoRequestContext = true;
-    console.warn('[translator] no Vercel request context — after-response work runs before the response');
+    console.warn('[translator] no Vercel request context — after-response work (operator alert) is not handed to waitUntil');
   }
   return false;
 }
@@ -597,8 +597,9 @@ async function llmTranslatePlaceBatch(texts, targetLang, ledger) {
  *   4. Layer 3: 매핑 표 — 글 전체가 풀릴 때만(+ 캐시 쓰기)
  *   5. Layer 1: 남은 글이 있으면 LLM 1번(llmTranslatePlaceBatch). 실패한 글은 source 'fallback'(글은 7번에서 로마자), 캐시 안 씀.
  *      묶음은 왔는데 그 글만 검사에서 떨어지면 10분 표시 — 표시가 산 글은 LLM 에 안 보내고 바로 fallback(캐시·manual·매핑 표가 먼저 이긴다).
- *   6. 캐시 쓰기는 Vercel 요청 문맥이 있으면 waitUntil 에 맡기고 기다리지 않는다(응답이 쓰기만큼 빨라진다). 문맥이 없으면 다 기다린 뒤
- *      돌려준다 — 맡기지도 기다리지도 않으면 서버가 쓰기를 버릴 수 있다(캐시가 안 쌓여 검색마다 LLM). 쓰기 실패는 결과에 영향 없다.
+ *   6. 캐시 쓰기를 다 기다린 뒤 돌려준다 — 응답 뒤로 미루면 서버가 쓰기를 버릴 수 있다(캐시가 안 쌓여 검색마다 LLM).
+ *      쓰기 실패는 결과에 영향 없다(쓰기마다 .catch). 2026-12-12 운영 로그로 잰 기다림이 0.33초 이하라 waitUntil 로 미루지 않는다
+ *      (계획: 0.5초를 넘을 때만 미룬다).
  *   7. 마지막(en·ja·zh 만): 돌려줄 글에 한글이 남았으면(fallback·한글이 든 manual 캐시 값) 한글만 로마자로 바꾼다(romanizeHangul).
  *      source 는 그대로, 캐시 쓰기 없음. 손님 칸에 한글 원문이 뜨지 않게 하는 마지막 그물(2026-12-11 운영 ja `경복궁 노원점`).
  * throw 하지 않는다. 손님이 친 검색어는 여기 들어오지 않는다(네이버 결과 글만).
@@ -664,16 +665,7 @@ export async function translatePlaceNames(texts, lang, opts = {}) {
     });
   }
 
-  if (writes.length > 0) {
-    // 쓰기는 넣을 때 .catch 를 달아 거절이 없다. 맡겼을 때만 걸린 시간을 찍는다(손님이 더는 안 기다리는 시간).
-    const started = Date.now();
-    let deferred = false;
-    const settled = Promise.all(writes).then(() => {
-      if (deferred) console.log('[translator.translatePlaceNames] cache writes done after the response', { writes: writes.length, ms: Date.now() - started });
-    });
-    deferred = handToWaitUntil(settled);
-    if (!deferred) await settled;
-  }
+  await Promise.allSettled(writes);
   // 마지막 그물 — writes 는 위에서 이미 모였고 거기엔 한글 없는 값만 있다. 로마자 값은 캐시에 안 간다.
   if (translatable) {
     for (const d of done.values()) if (HANGUL_RE.test(d.text)) d.text = romanizeHangul(d.text);

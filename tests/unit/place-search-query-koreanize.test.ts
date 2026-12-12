@@ -867,60 +867,19 @@ describe('C. translatePlaceNames — 검색 1번 = LLM 1번(번호 키 JSON), �
 
   // ── 2026-12-12 후속(web-10-04, 12/09 검토 "고치면 좋을 것") ──
 
-  // 캐시 쓰기를 응답 뒤로: Vercel 요청 문맥이 있으면 waitUntil 에 맡긴다(없으면 1번 시험처럼 다 기다린다).
-  it('1-1. Vercel 요청 문맥이 있으면 캐시 쓰기를 waitUntil 에 맡기고 기다리지 않는다 — 쓰기가 끝나면 걸린 시간 1줄', async () => {
+  // 캐시 쓰기는 응답 전에 다 기다린다 — 12/12 운영 로그로 잰 기다림이 0.33초 이하라 계획(0.5초 기준)대로 응답 뒤로 미루지 않는다.
+  it('1-1. Vercel 요청 문맥이 있어도 캐시 쓰기를 다 기다린 뒤 돌려준다 — 쓰기는 waitUntil 에 안 맡긴다', async () => {
     replyByText(EN);
     let release = () => {};
     const gate = new Promise<void>((r) => { release = r; });
     setCachedTranslationMock.mockImplementation(() => gate);
-    const handed: Promise<unknown>[] = [];
-    setVercelContext({ waitUntil: (p: Promise<unknown>) => { handed.push(p); } });
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    try {
-      const p = translatePlaceNames(TWO_ROWS, 'en');
-      expect(await returnsWithin(p)).toBe('returned'); // 쓰기(gate)를 안 풀었는데 돌아온다
-      expect(await p).toEqual(TWO_ROWS.map((t) => ({ text: EN[t], source: 'gemini', original: t })));
-      expect(setCachedTranslationMock).toHaveBeenCalledTimes(8);
-      expect(handed).toHaveLength(1);
-      expect(logSpy).not.toHaveBeenCalled();
-      release();
-      await handed[0];
-      expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('cache writes done after the response'),
-        { writes: 8, ms: expect.any(Number) });
-    } finally {
-      logSpy.mockRestore();
-    }
-  });
-
-  it.each([
-    ['문맥 읽기가 던짐', { get: () => { throw new Error('boom'); } }],
-    ['문맥에 waitUntil 없음', { get: () => ({}) }],
-    ['get 이 함수가 아님', { get: 'nope' }],
-  ])('1-2. %s → 예전처럼 쓰기를 다 기다린 뒤 돌려준다', async (_label, store) => {
-    replyByText(EN);
-    let release = () => {};
-    const gate = new Promise<void>((r) => { release = r; });
-    setCachedTranslationMock.mockImplementation(() => gate);
-    setVercelStore(store);
-    const p = translatePlaceNames(['청간정', '죽서루'], 'en');
-    expect(await returnsWithin(p)).toBe('waited');
-    release();
-    expect(pairs(await p)).toEqual([[EN['청간정'], 'gemini'], [EN['죽서루'], 'gemini']]);
-  });
-
-  it('1-3. 쓸 것이 없으면 waitUntil 을 안 부른다 · Vercel 인데 문맥이 없으면 경고는 인스턴스당 1번', async () => {
     const waitUntil = vi.fn();
     setVercelContext({ waitUntil });
-    reply('not json'); // 묶음 실패 → 쓰기 0
-    await translatePlaceNames(['청간정'], 'en');
+    const p = translatePlaceNames(['청간정', '죽서루'], 'en');
+    expect(await returnsWithin(p)).toBe('waited'); // 쓰기(gate)를 풀기 전엔 안 돌아온다
+    release();
+    expect(pairs(await p)).toEqual([[EN['청간정'], 'gemini'], [EN['죽서루'], 'gemini']]);
     expect(waitUntil).not.toHaveBeenCalled();
-    clearVercelContext();
-    vi.stubEnv('VERCEL', '1');
-    replyByText(EN);
-    await translatePlaceNames(['청간정'], 'en');
-    await translatePlaceNames(['죽서루'], 'en');
-    expect(warnSpy.mock.calls.filter((c) => String(c[0]).includes('no Vercel request context'))).toHaveLength(1);
-    expect(setCachedTranslationMock).toHaveBeenCalledTimes(2); // 문맥이 없어도 쓰기는 한다(기다린 뒤 돌려준다)
   });
 
   // 8초에 기다림만이 아니라 호출도 끊는다 — 안 끊으면 SDK 제한 15초까지 돌고 다시 걸어 값이 든다.
@@ -1063,7 +1022,27 @@ describe('C. translatePlaceNames — 검색 1번 = LLM 1번(번호 키 JSON), �
     generateContentMock.mockRejectedValueOnce(llmError(400));
     await translatePlaceNames(['의상대'], 'en');
     expect(alertMock).toHaveBeenCalledTimes(2);
-    expect(waitUntil).toHaveBeenCalledTimes(1); // 알림 1개(묶음 실패라 캐시 쓰기 0)
+    expect(waitUntil).toHaveBeenCalledTimes(1); // 알림 1개(캐시 쓰기는 안 맡긴다)
+  });
+
+  it.each([
+    ['문맥 읽기가 던짐', { get: () => { throw new Error('boom'); } }],
+    ['문맥에 waitUntil 없음', { get: () => ({}) }],
+    ['get 이 함수가 아님', { get: 'nope' }],
+  ])('29. %s + LLM 400 → 알림은 그대로 1번, 결과는 로마자(던지지 않는다)', async (_label, store) => {
+    setVercelStore(store);
+    generateContentMock.mockRejectedValueOnce(llmError(400));
+    expect(pairs(await translatePlaceNames(THREE, 'en'))).toEqual(allFallback(THREE));
+    expect(alertMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('30. Vercel 인데 요청 문맥이 없으면(알림을 못 맡김) 경고는 인스턴스당 1번', async () => {
+    vi.stubEnv('VERCEL', '1');
+    generateContentMock.mockRejectedValue(llmError(400));
+    await translatePlaceNames(['청간정'], 'en');
+    await translatePlaceNames(['죽서루'], 'en');
+    expect(alertMock).toHaveBeenCalledTimes(2);
+    expect(warnSpy.mock.calls.filter((c) => String(c[0]).includes('no Vercel request context'))).toHaveLength(1);
   });
 });
 
