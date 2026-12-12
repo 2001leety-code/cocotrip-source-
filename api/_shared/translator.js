@@ -54,6 +54,8 @@ import {
   setCachedTranslation,
 } from './place-translation-cache.js';
 import { romanizeHangulMechanical } from '../_transit_localization.js';
+import { throttledTelegramAlert } from './telegram-throttle.js';
+import { escapeTelegram } from './escape.js';
 
 const GEMINI_VERSION = 'gemini-2.5-flash';
 
@@ -400,7 +402,7 @@ Lines:
 ${texts.map((t, i) => `${i + 1}. ${String(t).replace(/[\r\n]+/g, ' ')}`).join('\n')}`;
 }
 
-// 항목 하나 검사 — 문자열 · 앞뒤 공백·따옴표 뗀 뒤 빈 글 아님 · 한 줄 · 한글 없음. 실패 = null(그 항목은 원문의 한글만 로마자, 캐시 안 씀).
+// 항목 하나 검사 — 문자열 · 앞뒤 공백·따옴표 뗀 뒤 빈 글 아님 · 한 줄 · 한글 없음 · 200자 이하 · '<' 없음. 실패 = null(그 항목은 원문의 한글만 로마자, 캐시 안 씀).
 // 한 줄: 2026-12-09 미리보기 실측 "Ralla Select Gyeongju The Plate\n\nWait, I need to correct that. …" 이 손님 주소창에 그대로 떴다.
 // 한글: ja·zh 의 한자는 정상이지만 한글이 남으면 번역 실패다.
 const PLACE_ANSWER_MAX_CHARS = 200;
@@ -445,6 +447,60 @@ export function romanizeHangul(text) {
   return out || '-';
 }
 
+/**
+ * 응답 뒤에 마칠 일을 Vercel 에 맡긴다 — 요청 문맥의 waitUntil(@vercel/functions 의 waitUntil 과 같은 길, 패키지는 안 들임:
+ * vercel/vercel packages/functions/src/get-context.ts · wait-until.ts). 맡겼으면 true.
+ * 문맥이 없거나(시험·로컬) 읽다가 던지면 false — 부르는 쪽이 기다릴지 정한다. Vercel 인데 문맥이 없으면 인스턴스당 경고 1번
+ * (문맥 읽기가 틀렸다는 것이 로그에 보이게). 맡긴 일은 함수 한도(maxDuration)를 넘으면 취소된다.
+ */
+let warnedNoRequestContext = false;
+function handToWaitUntil(promise) {
+  try {
+    const store = globalThis[Symbol.for('@vercel/request-context')];
+    const ctx = store && typeof store.get === 'function' ? store.get() : null;
+    if (ctx && typeof ctx.waitUntil === 'function') {
+      ctx.waitUntil(promise);
+      return true;
+    }
+  } catch { /* 문맥 없음으로 본다 */ }
+  if (process.env.VERCEL && !warnedNoRequestContext) {
+    warnedNoRequestContext = true;
+    console.warn('[translator] no Vercel request context — after-response work runs before the response');
+  }
+  return false;
+}
+
+/**
+ * 저절로 안 낫는 LLM 거절 → 운영자 텔레그램(같은 key 는 5분에 1번, telegram-throttle.js). 2026-12-09 검토: 400 이면 외국어 검색이
+ * 경고 1줄뿐 조용히 전부 대체였다. 범위 = 4xx 중 SDK 가 다시 거는 408·409·429 를 뺀 것(요청 꼴 400 · 키 401·403 · 모델 이름 404).
+ * 5xx·시간 초과·하루 상한·꺼짐 스위치(LlmBlockedError 는 status 가 없다)는 안 알린다.
+ * 글에는 상태·공급자·모델·오류 글 앞 160자(한글 지움 · 텔레그램 HTML 이스케이프)만 — 장소 글·검색어는 안 넣는다.
+ * 응답은 기다리지 않는다(문맥이 있으면 waitUntil, 없으면 던져 둔다).
+ */
+function alertLlmRejected(err, model, route) {
+  const status = Number(err && err.status);
+  if (!(status >= 400 && status < 500) || [408, 409, 429].includes(status)) return;
+  const detail = escapeTelegram(String((err && err.message) || '').replace(HANGUL_ALL_RE, '').slice(0, 160));
+  const provider = escapeTelegram(model ? model.provider : '?');
+  const modelId = escapeTelegram(model ? model.modelId : '?');
+  handToWaitUntil(throttledTelegramAlert({
+    key: 'place-translate-llm-rejected',
+    channel: 'admin',
+    severity: 'high',
+    message: [
+      `⚠️ <b>장소 검색 번역: LLM 이 요청을 거절함 (HTTP ${status})</b>`,
+      `공급자=${provider} 모델=${modelId} 단계=${route}`,
+      `오류: ${detail}`,
+      '→ 외국어 손님의 장소 검색 칸이 번역 없이 로마자로만 나갑니다. Vercel 의 CLAUDE_MODEL_DEFAULT·ANTHROPIC_API_KEY 와 api/_shared/llm/claude.js 의 속생각 끄기 가드를 확인하세요.',
+    ].join('\n'),
+    context: { status, route, reason: 'llm-rejected' },
+  }).catch(() => {}));
+}
+
+// 묶음은 왔는데 그 글만 답 검사에서 떨어지면 10분 동안 LLM 에 다시 안 보낸다 — 같은 글엔 같은 답이 나오기 쉬워 검색마다 호출 1번만 들었다
+// (03-review-3.md 28~32줄). Claude 길은 temperature 를 안 보내 답이 매번 다를 수 있어 영영이 아니라 10분. 표시 = 메모리 LRU(인스턴스마다).
+const PLACE_FAIL_MEMO_MS = 10 * 60 * 1000;
+
 // 8초: 함수 한도 15초(place-search.js maxDuration) − 검색어 바꾸기 3초 − 둘째 네이버 3초 앞 여유.
 // SDK 제한(15초)은 재시도가 붙어 더 길어질 수 있어 믿지 않는다.
 const PLACE_BATCH_TIMEOUT_MS = 8000;
@@ -454,11 +510,14 @@ const PLACE_BATCH_TIMEOUT_MS = 8000;
  * 묶음 전체 실패(오류·8초·빈 답·MAX_TOKENS·JSON 아님·키가 정확히 "1"…"N" 아님) → 경고 1줄, 다시 부르지 않는다.
  * 키 수가 틀리면 모델이 두 줄을 한 값에 합쳤을 수 있다 — 일부만 믿으면 틀린 번역이 같이 쓰는 캐시에 남으니 전부 버린다.
  * 경고에는 까닭·항목 수·끝난 까닭·글자 수만 찍는다(글 원문은 안 찍는다).
- * 출력 상한 2400 = 결과 15줄 × 4칸 = 60개 × 약 40토큰. JSON 응답이라 Claude 어댑터가 속생각 여유분을 더한다(llm/claude.js).
+ * 출력 상한 2400 = 결과 15줄 × 4칸 = 60개 × 약 40토큰. JSON 응답이라 Claude 어댑터가 여유분 4096 을 더하지만(llm/claude.js),
+ * 이 호출은 속생각이 꺼져 있어 그 여유분은 쓰이지 않는 천장일 뿐이다.
  * 속생각 끄기: Claude 어댑터는 thinkingBudget 0 을 안 본다(Gemini 예비 길만 본다). 그래서 이 호출만 noThinking 표시를 넘긴다 →
- * 어댑터가 Claude Haiku 5.5 에서만 thinking: { type: 'disabled' } 를 보낸다(Haiku 5.5 는 effort high 이하에서 받는다).
+ * 어댑터가 모델 이름이 정확히 claude-haiku-5-5 일 때만 thinking: { type: 'disabled' } 를 보낸다(Haiku 5.5 는 effort high 이하에서 받는다).
  * 2026-12-09 미리보기 실측: 속생각이 켜진 채로는 글 20개 묶음이 out=2395·9.1초(약 80% 가 속생각)로 8초 제한을 넘었다.
  * 그 전에 글마다 부를 때는 상한 128 을 속생각이 다 써서 빈 답·잘린 답이 났다.
+ * 8초가 지나면 기다림만이 아니라 호출도 끊는다(signal) — 안 끊으면 SDK 제한 15초까지 돌고 다시 걸어 버리는 호출 값이 들었다.
+ * 4xx 거절은 운영자에게 알린다(alertLlmRejected).
  */
 async function llmTranslatePlaceBatch(texts, targetLang, ledger) {
   const fail = (reason, extra) => {
@@ -468,8 +527,10 @@ async function llmTranslatePlaceBatch(texts, targetLang, ledger) {
   const client = getClient(ledger, true);
   if (!client) return fail('no-api-key');
   let timer = null;
+  let model = null;
+  const abort = new AbortController();
   try {
-    const model = client.getGenerativeModel({
+    model = client.getGenerativeModel({
       model: GEMINI_VERSION,
       generationConfig: {
         temperature: 0.1, // 확정적 (place name 일관성)
@@ -478,8 +539,11 @@ async function llmTranslatePlaceBatch(texts, targetLang, ledger) {
         thinkingConfig: { thinkingBudget: 0 },
       },
     });
-    const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve(null), PLACE_BATCH_TIMEOUT_MS); });
-    const r = await Promise.race([model.generateContent(buildPlaceNamePrompt(texts, targetLang)), timeout]);
+    // resolve 먼저, abort 뒤 — 끊긴 호출의 거절이 race 를 먼저 이겨 'error'(·알림)로 새지 않게.
+    const timeout = new Promise((resolve) => {
+      timer = setTimeout(() => { resolve(null); abort.abort(); }, PLACE_BATCH_TIMEOUT_MS);
+    });
+    const r = await Promise.race([model.generateContent(buildPlaceNamePrompt(texts, targetLang), { signal: abort.signal }), timeout]);
     if (!r) return fail('timeout');
     recordTranslatorUsage('translator-place', r, model.modelId);
     const raw = r.response.text() || '';
@@ -512,7 +576,9 @@ async function llmTranslatePlaceBatch(texts, targetLang, ledger) {
     }
     return out;
   } catch (err) {
-    return fail('error', { message: String((err && err.message) || '').slice(0, 120) });
+    if (abort.signal.aborted) return fail('timeout');
+    alertLlmRejected(err, model, 'translator-place');
+    return fail('error', { status: err && err.status, message: String((err && err.message) || '').slice(0, 120) });
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -530,8 +596,9 @@ async function llmTranslatePlaceBatch(texts, targetLang, ledger) {
  *      — 좋은 답이 오면 덮어쓴다(manual 보호는 setCachedTranslation 안에 있다).
  *   4. Layer 3: 매핑 표 — 글 전체가 풀릴 때만(+ 캐시 쓰기)
  *   5. Layer 1: 남은 글이 있으면 LLM 1번(llmTranslatePlaceBatch). 실패한 글은 source 'fallback'(글은 7번에서 로마자), 캐시 안 씀.
- *   6. 캐시 쓰기를 다 기다린 뒤 돌려준다 — 응답 뒤로 미루면 서버가 쓰기를 버릴 수 있다(캐시가 안 쌓여 검색마다 LLM).
- *      쓰기 실패는 결과에 영향 없다.
+ *      묶음은 왔는데 그 글만 검사에서 떨어지면 10분 표시 — 표시가 산 글은 LLM 에 안 보내고 바로 fallback(캐시·manual·매핑 표가 먼저 이긴다).
+ *   6. 캐시 쓰기는 Vercel 요청 문맥이 있으면 waitUntil 에 맡기고 기다리지 않는다(응답이 쓰기만큼 빨라진다). 문맥이 없으면 다 기다린 뒤
+ *      돌려준다 — 맡기지도 기다리지도 않으면 서버가 쓰기를 버릴 수 있다(캐시가 안 쌓여 검색마다 LLM). 쓰기 실패는 결과에 영향 없다.
  *   7. 마지막(en·ja·zh 만): 돌려줄 글에 한글이 남았으면(fallback·한글이 든 manual 캐시 값) 한글만 로마자로 바꾼다(romanizeHangul).
  *      source 는 그대로, 캐시 쓰기 없음. 손님 칸에 한글 원문이 뜨지 않게 하는 마지막 그물(2026-12-11 운영 ja `경복궁 노원점`).
  * throw 하지 않는다. 손님이 친 검색어는 여기 들어오지 않는다(네이버 결과 글만).
@@ -569,7 +636,12 @@ export async function translatePlaceNames(texts, lang, opts = {}) {
     const mapped = applyMappingTable(s, lang);
     if (mapped) {
       done.set(s, { text: mapped, source: 'mapping' });
-      writes.push(setCachedTranslation(s, lang, mapped, 'mapping', { geminiVersion: null }));
+      writes.push(setCachedTranslation(s, lang, mapped, 'mapping', { geminiVersion: null }).catch(() => false));
+      return;
+    }
+    const failedAt = cacheGet(`pfail:${lang}:${s}`);
+    if (failedAt && Date.now() - failedAt < PLACE_FAIL_MEMO_MS) {
+      done.set(s, { text: s, source: 'fallback' }); // 10분 안에 검사에서 떨어진 글 — 아래 마지막 단계에서 로마자
       return;
     }
     toLlm.push(s);
@@ -582,15 +654,26 @@ export async function translatePlaceNames(texts, lang, opts = {}) {
       const t = translated && translated[i];
       if (t) {
         done.set(s, { text: t, source: 'gemini' });
-        writes.push(setCachedTranslation(s, lang, t, 'gemini', { geminiVersion: GEMINI_VERSION }));
+        writes.push(setCachedTranslation(s, lang, t, 'gemini', { geminiVersion: GEMINI_VERSION }).catch(() => false));
       } else {
         // 실패 → 원문(아래 마지막 단계에서 한글만 로마자). source 'fallback' 으로 caller 가 알 수 있다. 캐시 안 씀.
         done.set(s, { text: s, source: 'fallback' });
+        // 묶음은 왔는데 이 글만 떨어짐 → 10분 표시. 묶음 전체 실패(시간 초과·오류·JSON 아님)는 다음에 나을 수 있어 표시 안 함.
+        if (translated) cacheSet(`pfail:${lang}:${s}`, Date.now());
       }
     });
   }
 
-  await Promise.allSettled(writes);
+  if (writes.length > 0) {
+    // 쓰기는 넣을 때 .catch 를 달아 거절이 없다. 맡겼을 때만 걸린 시간을 찍는다(손님이 더는 안 기다리는 시간).
+    const started = Date.now();
+    let deferred = false;
+    const settled = Promise.all(writes).then(() => {
+      if (deferred) console.log('[translator.translatePlaceNames] cache writes done after the response', { writes: writes.length, ms: Date.now() - started });
+    });
+    deferred = handToWaitUntil(settled);
+    if (!deferred) await settled;
+  }
   // 마지막 그물 — writes 는 위에서 이미 모였고 거기엔 한글 없는 값만 있다. 로마자 값은 캐시에 안 간다.
   if (translatable) {
     for (const d of done.values()) if (HANGUL_RE.test(d.text)) d.text = romanizeHangul(d.text);
@@ -649,8 +732,10 @@ Rules:
 
 Text: <<<${s}>>>`;
   let timer = null;
+  let model = null;
+  const abort = new AbortController();
   try {
-    const model = createLlmModel({
+    model = createLlmModel({
       model: GEMINI_VERSION,
       // 400 = 답(몇 토큰) + 속생각 여유분. Claude 어댑터는 thinkingBudget 0 을 안 보고, 이 호출은 noThinking 표시도 안 넘긴다
       // (Haiku 5.5 는 effort high 이하에서 thinking disabled 를 받지만, 이 호출은 이미 out 8~9·0.8초로 정상이라 그대로 둔다).
@@ -658,10 +743,12 @@ Text: <<<${s}>>>`;
       // 답 길이는 pickKoreanQuery 가 지킨다.
       generationConfig: { temperature: 0, maxOutputTokens: 400, thinkingConfig: { thinkingBudget: 0 } },
     }, { role: 'translate', stage: 'translator-query', apiKey, timeoutMs: KO_QUERY_TIMEOUT_MS, ledger: 'search' });
-    // Gemini 쪽은 timeoutMs 를 안 받는다(llm/index.js) → 여기서 3초로 끊는다.
-    const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve(null), KO_QUERY_TIMEOUT_MS); });
-    const r = await Promise.race([model.generateContent(prompt), timeout]);
-    if (!r) return null;
+    // Gemini 쪽은 timeoutMs 를 안 받는다(llm/index.js) → 여기서 3초로 끊는다. 기다림과 호출 둘 다(signal), resolve 먼저·abort 뒤.
+    const timeout = new Promise((resolve) => {
+      timer = setTimeout(() => { resolve(null); abort.abort(); }, KO_QUERY_TIMEOUT_MS);
+    });
+    const r = await Promise.race([model.generateContent(prompt, { signal: abort.signal }), timeout]);
+    if (!r) return null; // 시간 초과는 캐시에 안 적는다(다음 검색이 다시 해 본다)
     recordTranslatorUsage('translator-query', r, model.modelId);
     const raw = r.response.text() || '';
     const finish = r.response.candidates?.[0]?.finishReason;
@@ -676,6 +763,9 @@ Text: <<<${s}>>>`;
     cacheSet(cacheKey, out || '');
     return out;
   } catch (err) {
+    if (abort.signal.aborted) return null;
+    // 번역이 다 캐시에서 나오는 검색은 묶음 호출이 없다 — 키·모델이 깨진 것을 여기서도 알린다(같은 key, 5분에 1번).
+    alertLlmRejected(err, model, 'translator-query');
     console.warn('[translator.toKoreanPlaceQuery] failed:', err && err.message); // 검색어 원문은 찍지 않는다
     return null;
   } finally {
