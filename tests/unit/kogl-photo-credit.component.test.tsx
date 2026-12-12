@@ -33,6 +33,8 @@ describe('KoglPhotoCredit — 글자는 KOGL_PHOTO_CREDIT 한 곳에서만', () 
 
   // 공공누리 1유형: 온라인에서 링크가 가능하면 출처 웹사이트 링크를 줘야 한다(운영자 2026-12-12 = 한국관광콘텐츠랩).
   it.each(LANGS)('%s: 기관 이름에만 출처 웹사이트 링크 1개 (새 창, noopener noreferrer)', (language) => {
+    // 기관 이름이 빈 글자면 indexOf('') = 0 → 글자 없는 링크가 생겨도 아래 비교가 다 통과한다 → 먼저 막는다.
+    expect(KOGL_PHOTO_AGENCY[language].trim()).toBeTruthy();
     const { container } = render(<KoglPhotoCredit language={language} />);
     const links = container.querySelectorAll('[data-photo-credit] a');
     expect(links).toHaveLength(1);

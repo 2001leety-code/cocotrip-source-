@@ -7,8 +7,8 @@
 - 판정 한 곳: `src/lib/koglPhotos.ts` `isKoglType1Photo` = 파일 이름 `/Type1_…`(한국관광콘텐츠랩에서 받은 원본 이름) 또는 `KOGL_TYPE1_CONFIRMED`(이름에 `Type1_` 은 없지만 같은 사진의 1유형을 확인한 것). 아직 안 합친 지도 핀 PR #1559 의 `pinPhotoPath` 도 이 판정을 import 한다(#1559 가지 기준).
 - 출처 줄 하나: `src/components/tours/KoglPhotoCredit.tsx`(글자 = `KOGL_PHOTO_CREDIT`) — ko "사진: 한국관광공사 (공공누리 제1유형)" / en "Photos: Korea Tourism Organization (KOGL Type 1)" / ja "写真：韓国観光公社（KOGL Type 1）" / zh "照片：韩国观光公社（KOGL Type 1）". 기관 이름(`KOGL_PHOTO_AGENCY`)에 출처 웹사이트 링크 `KOGL_PHOTO_SOURCE_URL` = https://conlab.visitkorea.or.kr (새 창, `rel="noopener noreferrer"`) — 공공누리 1유형 "온라인에서 링크가 가능하면 출처 웹사이트 링크 제공" 조건(운영자 2026-12-12, 촬영자 이름은 안 넣음). 1유형 사진이 한 장이라도 보이는 묶음 아래 한 줄: 갤러리 아래 · 정류장 목록 아래(지도와 한 묶음) · 장면 섹션 끝 · 관련 투어 카드 아래. 서울 하루 = 4줄.
 - 잠금:
-  - `tests/unit/tour-stop-photo-integrity.test.ts` — G(정류장 사진 = 1유형만), G3(갤러리·대표 사진 = 1유형만, `/tourists/` 차단), 갤러리 1장 이상·첫 장 = 대표 사진, 포맷만 다른 같은 사진 중복.
-  - `tests/unit/tour-stop-kogl-credit.component.test.tsx`(정류장 줄), `tests/unit/kogl-photo-credit.component.test.tsx`(4개 언어 글자·장면 줄·사진 없는 장면), `tests/unit/build-gallery-slides.test.ts`(`galleryHasKoglPhoto` — Firestore `photos[]` 가 있으면 그것만 봄), `tests/unit/tour-detail-mrt-p3.test.ts`(장면 사진 = 1유형만, 빈 문자열 금지).
+  - `tests/unit/tour-stop-photo-integrity.test.ts` — G(정류장 사진 = 1유형만), G3(갤러리·대표 사진 = 1유형만, `/tourists/` 차단) — G·G3 는 본 사진이 0장이면 실패, 갤러리 1장 이상·첫 장 = 대표 사진, 포맷만 다른 같은 사진 중복.
+  - `tests/unit/tour-stop-kogl-credit.component.test.tsx`(정류장 줄), `tests/unit/kogl-photo-credit.component.test.tsx`(4개 언어 글자·기관 이름 링크 1개·주소·새 창 rel·장면 줄·사진 없는 장면), `tests/unit/build-gallery-slides.test.ts`(`galleryHasKoglPhoto` — Firestore `photos[]` 가 있으면 그것만 봄), `tests/unit/tour-detail-mrt-p3.test.ts`(장면 사진 = 1유형만, 빈 문자열 금지).
 
 ## 정류장 사진 (운영 cocotripkr.com 2026-12-11 기준 15곳 → 2026-12-12)
 
@@ -71,7 +71,7 @@
 - 12/12 `KOGL_TYPE1_CONFIRMED` 에 더한 8장(J7FqPa webp · region-ganghwa · hero-gyeongju · 파주 (3)(4)(5)(6)(7))은 줄마다 사진번호·제목·촬영·촬영월·해시 거리를 주석으로 적었다. 모두 나란히 놓고 눈으로 같은 사진임을 확인했다.
 - 12/12 새로 받은 12장: 운영자 허락(12/12) 뒤 원본(`depotOrgImgUrl` …`/it17`)을 격리 폴더에 받아 바이트 수를 요청 목록과 대조 → Loki 검사(걸린 것 0) → 긴 변 1600px·webp 품질 80·메타데이터 없이 줄여 `public/Type1_<제목>_<촬영>_<사진번호>.webp` 로 넣었다(장당 0.16~0.52MB). 워터마크 없음을 눈으로 확인.
 - 원본 기록(검색 결과 JSON·그림 지문 로그·대조 캡처·내려받기 기록)은 운영자 PC 공유 노트 폴더 `conlab-evidence-20261211/`·`gallery-photos-20261212/` 에 있다.
-- 콘텐츠랩 출처 표기 안내: 일반 = "ⓒ한국관광콘텐츠랩 또는 ⓒ한국관광공사", 촬영자를 적을 때 = "ⓒ한국관광콘텐츠랩-촬영자". 지금 줄은 일반 꼴. 촬영자까지 적을지는 운영자 결정(위 표에 촬영자를 적어 둠).
+- 콘텐츠랩 출처 표기 안내: 일반 = "ⓒ한국관광콘텐츠랩 또는 ⓒ한국관광공사", 촬영자를 적을 때 = "ⓒ한국관광콘텐츠랩-촬영자". 지금 줄은 일반 꼴. 촬영자는 안 넣기로 함(운영자 2026-12-12 · 위 표에 촬영자를 적어 둠).
 
 ## 새 사진을 넣을 때
 
