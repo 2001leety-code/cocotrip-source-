@@ -3,6 +3,7 @@
 // (react-refresh/only-export-components) and the mapping can be unit-tested.
 import type { PlannerFormValues } from '@/components/PlannerForm';
 import type { PlanDocument } from '../types';
+import { sanitizeMustVisitPlaces } from '@/pages/PlannerPage/lib/mustVisitPlaces';
 // 2026-12-09: the wizard's food-style chips (dietPrefs) for "다시 만들기". The plan doc keeps them only inside
 // `input.dietary`, which the server writes as dietPrefs + dietaryRestrictions merged (handlerCore dietaryAll).
 // Used by BOTH revision senders (the snapshot below and RevisionCard's legacy `prefillDiet` URL param) so they
@@ -100,5 +101,9 @@ export function extractPlannerValuesFromPlan(plan: PlanDocument): Partial<Planne
   // writePlannerRevisionSnapshot's own sanitizer re-filters regardless.
   const dietaryRestrictionsRaw = arr(inp.dietaryRestrictions);
   if (dietaryRestrictionsRaw) values.dietaryRestrictions = dietaryRestrictionsRaw;
+  // 꼭 갈 곳 1차 A6 (2026-12-09): 저장 3곳이 모두 input.planner_intent_v1 에 싣는다. 모양은 믿지 않는다.
+  const intent = inp.planner_intent_v1 && typeof inp.planner_intent_v1 === 'object' ? inp.planner_intent_v1 as Record<string, unknown> : {};
+  const mustVisitPlaces = sanitizeMustVisitPlaces(intent.mustVisitPlaces);
+  if (mustVisitPlaces.length) values.mustVisitPlaces = mustVisitPlaces;
   return values;
 }

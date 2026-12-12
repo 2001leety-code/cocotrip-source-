@@ -17,10 +17,18 @@
  *    moved 2026-12-16 → 2026-12-17 (release 2026-12-10 in Korea + 7 days). The 11/30 version applies one day longer.
  *    🔴 If the release day is not 2026-12-10, change only the line below to that day + 7 days.
  *    The date above is a placeholder until release: set it to the release day in Korea + 7 days on the day it goes live.
+ *    2026-12-09 (must-visit links, articles 1, 5, 6, 12): the 2026-12-17 version is frozen in privacy20261217.ts and this
+ *    revision goes on top of it. Merge only after 2026-12-17 00:00 Korea time (operator), then set the date below to the merge
+ *    day in Korea + 7 days, together with LINK_PLACES_OPEN_DATE here and in api/link-places.js (all three the same day).
+ *    2026-12-12: the mail companies (Resend, Namecheap), AI booking emails and vouchers, Google Wallet pass items and the
+ *    partner accommodation code (?stay=, #1563, article 1) joined this revision. #1563 keeps its server switch off until it applies.
+ *    🔴 Next change: freeze Privacy.tsx into its own file again, put it first in PREVIOUS_VERSIONS, and write the date that is
+ *    below now as that old first entry's nextEffective. Do not touch LINK_PLACES_OPEN_DATE then.
  */
 import { PRIVACY_20261130 } from './privacy20261130';
+import { PRIVACY_20261217 } from './privacy20261217';
 
-export const PRIVACY_EFFECTIVE_DATE = '2026-12-17';
+export const PRIVACY_EFFECTIVE_DATE = '2026-12-23';
 
 const LOCALES = { en: 'en-US', ko: 'ko-KR', ja: 'ja-JP', zh: 'zh-CN' } as const;
 export type PolicyLang = keyof typeof LOCALES;
@@ -40,6 +48,28 @@ export function formatPolicyDate(iso: string, lang: PolicyLang, dayOffset = 0): 
 export function isRevisionPending(now: Date = new Date(), effective: string = PRIVACY_EFFECTIVE_DATE): boolean {
   const todayInKorea = new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
   return todayInKorea < effective;
+}
+
+/**
+ * "가고 싶은 곳 링크" 칸 스위치 (꼭 갈 곳 1차 A5, 2026-12-09). 이 날 한국 시각 0시에 운영 화면에 칸이 열린다.
+ * 글자 그대로 적는다 — PRIVACY_EFFECTIVE_DATE 를 가리키면 다음 개정 대기 때 칸이 다시 숨는다.
+ * 서버 짝 = api/link-places.js LINK_PLACES_OPEN_DATE — 두 값은 같아야 한다(시험이 잠금). 지금 값은 자리 값, A9 에서 "합친 날 + 7일".
+ */
+export const LINK_PLACES_OPEN_DATE = '2026-12-23';
+
+const PRODUCTION_HOSTS = new Set(['cocotripkr.com', 'www.cocotripkr.com']);
+
+/**
+ * 링크 칸을 그릴지. 운영 주소면 발효일(한국 시각)부터, 미리보기·localhost 는 늘 연다.
+ * 주소를 모를 때(빌드 때 미리 그리기)는 닫는다 — 발효 전 운영 HTML 에 칸이 실리지 않게.
+ */
+export function isLinkPlacesOpen(
+  now: Date = new Date(),
+  hostname: string = typeof window === 'undefined' ? '' : window.location.hostname,
+): boolean {
+  if (!hostname) return false;
+  if (!PRODUCTION_HOSTS.has(hostname.toLowerCase())) return true;
+  return !isRevisionPending(now, LINK_PLACES_OPEN_DATE);
 }
 
 /** The policy as published before 2026-11-30 (origin/main 1a10f616), word for word. Do not edit. */
@@ -232,6 +262,7 @@ export const PREVIOUS_PRIVACY = {
 
 /** Older versions, newest first. Each applied until the day before `nextEffective` (Korea time). */
 export const PREVIOUS_VERSIONS = [
-  { nextEffective: PRIVACY_EFFECTIVE_DATE, text: PRIVACY_20261130 },
+  { nextEffective: PRIVACY_EFFECTIVE_DATE, text: PRIVACY_20261217 },
+  { nextEffective: '2026-12-17', text: PRIVACY_20261130 },
   { nextEffective: '2026-11-30', text: PREVIOUS_PRIVACY },
 ];

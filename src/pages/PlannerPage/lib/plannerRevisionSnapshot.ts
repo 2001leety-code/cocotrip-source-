@@ -24,6 +24,7 @@
  */
 import type { PlannerFormValues } from '@/components/PlannerForm';
 import { DIETARY_RESTRICTION_VALUES, INTENT_LIMITS, type PlannerIntentRevisionInput } from './plannerIntent';
+import { sanitizeMustVisitPlaces, type MustVisitPlace } from './mustVisitPlaces';
 
 export const REVISION_SNAPSHOT_VERSION = 1 as const;
 const STORAGE_KEY = 'cocotrip:planner-revision-intent-v1';
@@ -63,6 +64,8 @@ export interface PlannerRevisionSnapshotValues {
   wantAccom?: boolean;
   accomBudget?: string;
   freeText?: string;
+  /** 꼭 갈 곳 1차 A6 — sanitizeValues 가 sanitizeMustVisitPlaces 로 거른다(최대 5곳, 9칸). */
+  mustVisitPlaces?: MustVisitPlace[];
 }
 
 export interface PlannerRevisionSnapshotV1 {
@@ -143,6 +146,8 @@ function sanitizeValues(values: Partial<PlannerFormValues>): PlannerRevisionSnap
   if (typeof values.wantAccom === 'boolean') out.wantAccom = values.wantAccom;
   if (typeof values.accomBudget === 'string' && values.accomBudget) out.accomBudget = values.accomBudget;
   if (typeof values.freeText === 'string' && values.freeText.trim()) out.freeText = values.freeText.trim().slice(0, SPECIAL_REQUEST_MAX);
+  const mustVisitPlaces = sanitizeMustVisitPlaces(values.mustVisitPlaces);
+  if (mustVisitPlaces.length) out.mustVisitPlaces = mustVisitPlaces;
   return out;
 }
 

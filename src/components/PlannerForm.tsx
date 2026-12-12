@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Pencil, LayoutGrid, MapPin, Users, Zap, Car, Bus, Train, Calendar, AlertTriangle } from 'lucide-react';
 import type { Translations } from '@/i18n';
+import type { MustVisitPlace } from '@/pages/PlannerPage/lib/mustVisitPlaces';
 
 // ── 상수 ────────────────────────────────────────────────────────────
 const CATEGORIES = [
@@ -75,6 +76,7 @@ export interface PlannerFormValues {
   priceRange?: string;
   spiceLevel?: string;          // 'none' | 'mild' | 'medium' | 'hot' (P10)
   bucketDishes?: string[];      // KOREAN_BUCKET_LIST keys (P10)
+  mustVisitPlaces?: MustVisitPlace[]; // 꼭 갈 곳 1차(2026-12-09) — 최대 5곳, 결제 지문 밖
   tourPace?: string;            // 'half' | 'short' | 'full' | 'action' (P7)
   companions?: string;          // 'solo' | 'couple' | 'family' | 'friends' (UIUX P3, 2026-07-13 — 미선택 undefined)
   arrival_airport?: string;

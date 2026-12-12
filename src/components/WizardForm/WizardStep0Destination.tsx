@@ -22,6 +22,9 @@ import {
   getActivitiesForCities, ACTIVITY_CHIPS_EXPANDED, EXPANDED_ACTIVITY_ICONS,
 } from './data';
 import type { WizardDict } from './types';
+import { WizardLinkPlaces } from './WizardLinkPlaces';
+import { isLinkPlacesOpen } from '@/pages/privacyVersions';
+import type { MustVisitPlace } from '@/pages/PlannerPage/lib/mustVisitPlaces';
 
 interface Step0Props {
   p: WizardDict;
@@ -54,6 +57,8 @@ interface Step0Props {
   // `onPricingNoteHosted(true)` tells the page to stop rendering its own copy (no duplicate).
   pricingNote?: ReactNode;
   onPricingNoteHosted?: (hosted: boolean) => void;
+  // 꼭 갈 곳 1차 A5 (2026-12-09): "가고 싶은 곳" 칸. 없거나 isLinkPlacesOpen() 이 거짓이면 칸을 안 그린다.
+  linkPlaces?: { language: string; diets: string[]; value: MustVisitPlace[]; onChange: (next: MustVisitPlace[]) => void };
   // P161 (2026-05-23): 입국/출국 마킹 props 제거 (arrivalCityKey / departureCityKey /
   // setArrivalCityKey / setDepartureCityKey). 4페이지 (WizardStep2Details) 에서 처리.
 }
@@ -63,8 +68,9 @@ export function WizardStep0Destination(props: Step0Props) {
     p, isMobile, mainCity, selectedCityKeys, selectedActivities, freeText,
     setMainCity, setMainCityKey, setExtraCities, setSelectedActivities, setFreeText,
     allCities, canGoStep1, getCityName, toggleActivity, toggleCity, isCitySelected, onPrev, onNext,
-    dateRange, setDateRange, pricingNote, onPricingNoteHosted,
+    dateRange, setDateRange, pricingNote, onPricingNoteHosted, linkPlaces,
   } = props;
+  const showLinkPlaces = !!linkPlaces && isLinkPlacesOpen();
 
   // P161 (2026-05-23): 도시 chip 클릭 = 단순 토글 (선택 / 해제). 입국/출국 cycle 은
   // 4페이지 (WizardStep2Details) 로 이전됨. 본 페이지는 도시 선택만 담당.
@@ -335,6 +341,18 @@ export function WizardStep0Destination(props: Step0Props) {
           rows={2}
           className="ec-field resize-none" />
       </div>
+
+      {showLinkPlaces && linkPlaces && (
+        <WizardLinkPlaces
+          p={p}
+          language={linkPlaces.language}
+          cityKeys={selectedCityKeys}
+          diets={linkPlaces.diets}
+          value={linkPlaces.value}
+          onChange={linkPlaces.onChange}
+          onAddCity={(key) => { const name = getCityName(key); if (!isCitySelected(name)) toggleCity(name, key); }}
+        />
+      )}
 
       {/* Phone: the one pricing note, moved (not copied) in front of the nav. */}
       {pricingHosted && <div className="wizard-dest-ticket__price">{pricingNote}</div>}

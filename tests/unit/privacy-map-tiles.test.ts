@@ -14,6 +14,9 @@ import { describe, expect, it } from 'vitest';
 const root = resolve(__dirname, '../..');
 const src = readFileSync(join(root, 'src/pages/Privacy.tsx'), 'utf-8');
 const count = (needle: string) => src.split(needle).length - 1;
+// The upcoming-change notice of the 2026-12-17 revision moved into its frozen version when the must-visit revision went
+// on top (#1555); the other lines stay in Privacy.tsx.
+const frozen = readFileSync(join(root, 'src/pages/privacy20261217.ts'), 'utf-8');
 
 const LINES = {
   en: {
@@ -83,7 +86,7 @@ const NAMED: Array<[RegExp, string]> = [
 
 describe('privacy policy: map background companies', () => {
   it.each(Object.entries(LINES))('%s: CARTO now, OpenFreeMap next, what they receive, Cloudflare, two article 6 rows, refusal, notice, history', (_lang, t) => {
-    for (const line of Object.values(t)) expect(count(line), line).toBe(1);
+    for (const [key, line] of Object.entries(t)) expect(key === 'notice' ? frozen.split(line).length - 1 : count(line), line).toBe(1);
   });
 
   it('every map tile host in the site is a company the policy names', () => {
