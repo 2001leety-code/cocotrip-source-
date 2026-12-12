@@ -280,8 +280,9 @@ describe('⑦ 쿠키 동의 전에는 분석 도구를 켜지 않는다', () => 
 
 describe('⑧ 한국어 화면의 대상 영어·{price} 0', () => {
   it('🔴 예약 상품 라벨이 {price} 를 그대로 노출하지 않는다', () => {
-    const s = read('src/components/MyBookingsTab.tsx');
-    expect(s).toContain('fillPrice(labels[norm]');
+    // 2026-12-13: prettyProductLabel 이 src/lib/productLabel.ts 로 옮겨 갔다(포인트 내역과 같이 씀).
+    expect(read('src/lib/productLabel.ts')).toContain('fillPrice(labels[norm]');
+    expect(read('src/components/MyBookingsTab.tsx')).toContain("from '@/lib/productLabel'");
   });
 
   it('🔴 포인트 내역 빈 상태가 i18n 을 쓴다', () => {
