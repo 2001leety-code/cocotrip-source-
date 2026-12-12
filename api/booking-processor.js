@@ -20,7 +20,7 @@
 import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { appendBooking, updateBookingStatus } from './_google-sheets.js';
-import { isPreviewSuppressed, emailSuppressedReceipt, sheetsSuppressedReceipt, operatorSuppressedReceipt } from './_shared/preview-notification-policy.js';
+import { isPreviewSuppressed, isPreviewEmailSuppressedFor, isNotificationSuppressed, emailSuppressedReceipt, sheetsSuppressedReceipt, operatorSuppressedReceipt } from './_shared/preview-notification-policy.js';
 // 2026-05-04: telegram 2-채널 분리 후 sendBookingAlert / generateBookingAlert / notify
 // 직접 호출은 미사용. _telegram.js / _ai-employees.js 의 export 는 다른 파일이 사용하므로 유지.
 import { sendDispatchAlert, sendBookingPaymentAlert, sendErrorAlert } from './_telegram.js';
@@ -293,7 +293,13 @@ async function sendManageLinkSeparately({ orderID, bookingRef, storedBooking, la
       manageUrl,
       firstSend: true,
     });
-    await sendEmail({ to, ...mail });
+    const receipt = await sendEmail({ to, ...mail });
+    // 2026-12-12: 미리보기에서 링크 받는 곳(PayPal 주소)이 시험 주소가 아니면 공통 문이 막는다 → 안 나간 메일을 "보냄"으로
+    //   적지 않는다(manageLinkPending 남김 = 어드민 "링크 전달 확인 필요"). 운영에서는 막히지 않는다.
+    if (isNotificationSuppressed(receipt)) {
+      console.log('[booking-processor] 관리 링크 메일 = 미리보기 정책으로 안 보냄(표시 남김):', orderID);
+      return;
+    }
   } catch (e) {
     console.error('[booking-processor] 관리 링크 메일 실패:', orderID, (e && e.code) || 'SEND_FAILED');
     throttledTelegramAlert({
@@ -534,7 +540,9 @@ const originalHandler = async (event) => {
   let sheetsRowHint = null;
   // Preview 정책 게이트: claim 이전에 판정(env 는 호출 단위로 불변). 억제 시 claim/append/update 전부 생략.
   const sheetsSuppressed = isPreviewSuppressed('sheets');
-  const emailSuppressed = isPreviewSuppressed('email');
+  // 2026-12-12 운영자: 미리보기 확인 메일 단계는 받는 곳(booking.customerEmail = 아래 confirmTo)이 회사 시험 주소일 때만 연다
+  //   (_send-email.js 의 문과 같은 판정). 운영·개발은 언제나 false = 그대로.
+  const emailSuppressed = isPreviewEmailSuppressedFor(booking.customerEmail);
   const sheetsClaim = sheetsSuppressed ? null : (stepGuards.skipSheets
     ? { claimed: false, reason: CLAIM.ALREADY_COMPLETED }
     : await claimBookingStep(orderID, BOOKING_STEP_MARKERS.sheets));
@@ -804,7 +812,10 @@ const originalHandler = async (event) => {
         const paypalTo = linkTo || payerEmail;
         if (!(refusedCode === 'EENVELOPE' || refusedCode === 'EMESSAGE') || sameEmailAddress(confirmTo, paypalTo)) throw sendErr;
         console.warn('[booking-processor] 폼 이메일 거절 → PayPal 주소로 한 번 다시 보냄:', refusedCode);
-        await sendBookingConfirmation(paypalTo, emailContent, voucherText, pdfBuffer, walletUrl, null, language);
+        const resent = await sendBookingConfirmation(paypalTo, emailContent, voucherText, pdfBuffer, walletUrl, null, language);
+        // 2026-12-12: 미리보기에서 PayPal 주소가 시험 주소가 아니면 공통 문이 막는다 → "보냄"으로 적지 않고 처음 오류로 실패 처리.
+        //   운영에서는 막히지 않는다.
+        if (isNotificationSuppressed(resent)) throw sendErr;
       }
       results.steps.email = 'ok';
       voucherEmailOk = true;

@@ -99,7 +99,8 @@ describe('PR #447 Z-H8 — _send-email wires the quota guard', () => {
 
   it('increments counter AFTER successful sendMail (failed sends don\'t consume quota)', () => {
     const fnIdx = sendSrc.indexOf('export async function sendEmail');
-    const body = sendSrc.slice(fnIdx, fnIdx + 2000);
+    // 2026-12-12: 미리보기 시험 주소 문(주석·로그 줄)이 앞에 들어와 창만 넓힌다 — 검사하는 순서(보낸 뒤에 셈)는 그대로.
+    const body = sendSrc.slice(fnIdx, fnIdx + 2600);
     const sendIdx = body.indexOf('transporter.sendMail(');
     const incrIdx = body.indexOf('incrementGmailSentCount(');
     expect(sendIdx).toBeGreaterThan(-1);
