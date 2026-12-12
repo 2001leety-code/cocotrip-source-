@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Test for scripts/git-hooks/pre-push: push lock + vitest workers + per-worktree logs.
 # Runs the REAL hook file inside a throwaway git repo (2 worktrees: one name with a
-# space, one Korean name) with fake npm/npx/node first on PATH. Takes ~30-40 s and
+# space, one Korean name) with fake npm/npx/node first on PATH. Takes ~100 s and
 # never touches this repo's .git (the lock is created in the throwaway repo's .git).
 # Only the wait/timeout cases use a sed copy (pre-push-fast) with shorter timers.
 # 실행: bash scripts/test-prepush-lock.sh
@@ -13,7 +13,7 @@ PASS=0
 FAIL=0
 LAST_OUT=""
 CASE=init
-unset CI GITHUB_ACTIONS VERCEL SKIP_PREPUSH VITEST_MAX_WORKERS
+unset CI GITHUB_ACTIONS VERCEL SKIP_PREPUSH VITEST_MAX_WORKERS GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_PREFIX
 
 # t "<name>" '<shell test>'  -- the test is eval'ed; on failure the last hook output is shown
 t() {
