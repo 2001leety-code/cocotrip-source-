@@ -1127,8 +1127,21 @@ describe('D. place-search — 결과 번역은 translatePlaceNames 1번(검색 1
     expect(sent[1]).toBe(address);
     expect(sent[2]).toBe('서울특별시 종로구 사직로 161'); // 도로명은 따로 본다(이쪽은 뗀다)
     expect(body.items[0].address).toBe(address ? toEn(address) : '');
-    expect(body.items[0].roadAddress).toBe(`${toEn('서울특별시 종로구 사직로 161')} ${toEn('경복궁')}`);
+    expect(body.items[0].roadAddress).toBe(`${toEn('경복궁')}, ${toEn('서울특별시 종로구 사직로 161')}`);
     expect(body.items[0].originalAddress).toBe(address);
+  });
+
+  it.each([
+    ['en', 'EN 경복궁, EN 서울특별시 종로구 세종로 1-1'],
+    ['zh', 'ZH 서울특별시 종로구 세종로 1-1 ZH 경복궁'],
+  ])('16-1. 붙이는 모양 — %s (en = 이름 앞 + 쉼표, 12/09 모델 답 꼴 · ja·zh = 끝)', async (lang, want) => {
+    toKoMock.mockResolvedValue(null);
+    naverReturns({ Gyeongbokgung: [GBG] });
+    const tag = lang.toUpperCase();
+    translateManyMock.mockImplementation(async (texts) => texts.map((t) => ({ text: `${tag} ${t}`, source: 'gemini', original: t })));
+    const { body } = await search('Gyeongbokgung', lang);
+    expect(body.items[0].address).toBe(want);
+    expect(body.items[0].name).toBe(`${tag} 경복궁`);
   });
 
   it('17. 이름 칸이 로마자 대체(fallback)여도 주소 끝 이름은 이름 칸과 같은 글 · 출처는 예전처럼 partial_fallback', async () => {

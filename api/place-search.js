@@ -243,10 +243,15 @@ export default async function handler(req, res) {
               : sources.includes('cache')
                 ? 'cache'
                 : 'original';
-        // 뗀 이름은 응답 이름 칸에 나가는 글 그대로 붙인다 — 붙이는 모양 = 지금 모델이 내는 모양
-        // (2026-12-11 미리보기 응답: `16 Eulji-ro, Jung-gu, Seoul President Hotel` · `…世宗路 1-1 景福宮` · `首尔特别市 钟路区 社稷路 161 景福宫`).
+        // 뗀 이름은 응답 이름 칸에 나가는 글 그대로 붙인다 — 붙이는 모양 = 지금 모델이 내는 모양(미리보기 캐시 실측):
+        // en 은 앞에 쉼표로(`Ihwa Sikdang Andong Branch, 276 Hahoe-ri, …` — 12/09 3건), ja·zh 는 큰 곳 → 작은 곳이라 끝에
+        // (`…世宗路 1-1 景福宮` · `首尔特别市 钟路区 社稷路 161 景福宫` — 12/11).
         const name = n.text || it.name;
-        const withName = (t, base, orig) => (base ? `${t.text || base} ${name}` : (t.text || orig));
+        const withName = (t, base, orig) => {
+          if (!base) return t.text || orig;
+          const rest = t.text || base; // 이름 뗀 주소의 번역
+          return lang === 'en' ? `${name}, ${rest}` : `${rest} ${name}`;
+        };
         return {
           ...it,
           name,
