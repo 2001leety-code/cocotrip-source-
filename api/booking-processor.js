@@ -45,7 +45,7 @@ import { generateVoucherPDF } from './_generate-voucher.js';
 import { createWalletPass }   from './_create-wallet-pass.js';
 import { loadPricingSpec, productDisplayLabel } from './_shared/pricing.js';
 import { buildManageLinkEmail } from './_shared/booking-manage-link-emails.js';
-import { bookingGuestName } from './_shared/booking-contact.js';
+import { bookingGuestName, cleanPickupText } from './_shared/booking-contact.js';
 import {
   bookingStepGuards, BOOKING_STEP_MARKERS, stepStateField,
   claimStepSafe, finalizeStep, completeStep, markOutcomeUnknown, CLAIM,
@@ -279,8 +279,9 @@ async function markManageLinkPending(orderID, storedBooking) {
  *   메일 = 어드민 "관리 링크 다시 보내기"와 같은 buildManageLinkEmail(처음 보내는 문구). 표시(markManageLinkPending)는
  *   확인 메일 전에 이미 남겼다 → 성공하면(버전이 같을 때만) 지운다. 실패하면 표시가 남고 운영자가 다시 보낸다(자동 재발송 없음).
  *   던지지 않는다. 🔴 링크·토큰·주소는 로그·알림에 넣지 않는다.
+ *   2026-12-12 (Fable 다시 보기 B): confirmFellBack = 폼 주소가 거절돼 확인 메일도 PayPal 주소로 갔다 → 메일 문구·알림 글을 실제와 맞춘다.
  */
-async function sendManageLinkSeparately({ orderID, bookingRef, storedBooking, language, manageUrl, to }) {
+async function sendManageLinkSeparately({ orderID, bookingRef, storedBooking, language, manageUrl, to, confirmFellBack = false }) {
   const version = Number(storedBooking.manageTokenVersion) || 0;
   const db = stepDb();
   const ref = db ? db.collection('bookings').doc(orderID) : null;
@@ -292,6 +293,7 @@ async function sendManageLinkSeparately({ orderID, bookingRef, storedBooking, la
       tourDate: storedBooking.tourDate,
       manageUrl,
       firstSend: true,
+      confirmFellBack,
     });
     await sendEmail({ to, ...mail });
   } catch (e) {
@@ -301,7 +303,9 @@ async function sendManageLinkSeparately({ orderID, bookingRef, storedBooking, la
       channel: 'admin',
       severity: 'high',
       message: `⚠️ <b>새 예약 — 관리(취소) 링크 메일 실패</b>\n<code>${escapeTelegram(bookingRef)}</code>\n`
-        + '확인 메일은 폼 이메일로 나갔습니다. 링크는 결제한 PayPal 주소로 가야 합니다.\n'
+        + (confirmFellBack
+          ? '확인 메일은 폼 이메일이 거절돼 결제한 PayPal 주소로 나갔습니다(링크 없이). 링크도 그 PayPal 주소로 가야 합니다.\n'
+          : '확인 메일은 폼 이메일로 나갔습니다. 링크는 결제한 PayPal 주소로 가야 합니다.\n')
         + '→ 어드민 예약 목록 "링크 전달 확인 필요" → 관리 링크 다시 보내기',
       context: { orderID },
     }).catch(() => {});
@@ -508,8 +512,9 @@ const originalHandler = async (event) => {
     product: product || '코코트립 서비스',
     tourDate: tourDate || '미정',
     pickupTime,
-    pickupLocation: pickupLocation || '',
-    dropoffLocation: dropoffLocation || '',
+    // 2026-12-12 (운영자 결정 C): 처리기 들머리 그물 — 배포 전에 쌓인 재시도·옛 문서 다시 보내기·수동 결제 길도 링크·길이를 막는다.
+    pickupLocation: cleanPickupText(pickupLocation),
+    dropoffLocation: cleanPickupText(dropoffLocation),
     paxCount: paxCount || 1,
     vehicleType: vehicleType || '스타리아',
     amountUSD: amountUSDSafe.toFixed(2),
@@ -750,7 +755,7 @@ const originalHandler = async (event) => {
       //   회사 주소에서 남에게 가는 메일의 제목·본문·바우처 글이 되는 길을 막는다.
       //   받는 곳 = PayPal 주소(폼 이메일 없음·같은 주소)면 지금처럼 AI.
       if (!sameEmailAddress(booking.customerEmail, payerEmail)) {
-        emailContent = buildDefaultConfirmationEmail(booking, walletUrl, itineraryData, language);
+        emailContent = buildDefaultConfirmationEmail(booking, walletUrl, itineraryData, language, !!pdfBuffer);
       } else {
         try {
           [emailContent, voucherText] = await Promise.all([
@@ -759,7 +764,7 @@ const originalHandler = async (event) => {
           ]);
         } catch (aiErr) {
           console.warn('[booking-processor] AI 이메일 생성 실패, 기본 템플릿 사용:', aiErr.message);
-          emailContent = buildDefaultConfirmationEmail(booking, walletUrl, itineraryData, language);
+          emailContent = buildDefaultConfirmationEmail(booking, walletUrl, itineraryData, language, !!pdfBuffer);
         }
       }
 
@@ -791,6 +796,8 @@ const originalHandler = async (event) => {
       console.log('[booking-processor] 확인 메일 받는 곳:', bookerEmail ? 'form' : 'paypal', manageSeparately ? '| 관리 링크 = PayPal 따로' : '');
       manageLinkHeld = manageSeparately;
       if (manageSeparately) await markManageLinkPending(orderID, storedBooking);
+      // 2026-12-12 (Fable 다시 보기 B): 아래 거절 → PayPal 다시 보내기가 성공했는지. 예약 문서(완료 기록 Detail)와 링크 메일 문구·알림이 쓴다.
+      let confirmFellBack = false;
       try {
         await sendBookingConfirmation(confirmTo, emailContent, voucherText, pdfBuffer, walletUrl, manageSeparately ? null : manage, language);
       } catch (sendErr) {
@@ -801,21 +808,28 @@ const originalHandler = async (event) => {
         //   넣지 않는다 — 링크는 아래에서 지금처럼 따로(예약 문서 PayPal 주소로만).
         //   그 밖의 오류(결과 미상 포함)·받는 곳이 이미 PayPal 주소·다시 보내기 실패는 바깥 catch 가 지금처럼 가른다.
         const refusedCode = String((sendErr && sendErr.code) || '').toUpperCase();
+        // 2026-12-12 (Fable 다시 보기 A): 응답 번호 4xx = 메일 서버의 잠깐 거절(잠시 뒤 다시·초당 한도)이지 주소 탓이 아니다
+        //   → PayPal 로 돌리지 않고 지금 길(단계 풀고 재시도 — 다시 폼 주소로). 5xx 와 번호 없음(nodemailer 가 스스로
+        //   주소를 거절할 때는 responseCode 가 없다)만 PayPal 로 한 번. Resend 도 같은 SMTP(nodemailer) 라 번호 꼴이 같다.
+        const refusedStatus = Number((sendErr && sendErr.responseCode) || 0);
+        const transientRefusal = refusedStatus >= 400 && refusedStatus < 500;
         const paypalTo = linkTo || payerEmail;
-        if (!(refusedCode === 'EENVELOPE' || refusedCode === 'EMESSAGE') || sameEmailAddress(confirmTo, paypalTo)) throw sendErr;
+        if (!(refusedCode === 'EENVELOPE' || refusedCode === 'EMESSAGE') || transientRefusal || sameEmailAddress(confirmTo, paypalTo)) throw sendErr;
         console.warn('[booking-processor] 폼 이메일 거절 → PayPal 주소로 한 번 다시 보냄:', refusedCode);
         await sendBookingConfirmation(paypalTo, emailContent, voucherText, pdfBuffer, walletUrl, null, language);
+        confirmFellBack = true;
       }
       results.steps.email = 'ok';
       voucherEmailOk = true;
       // 🔴 실제 발송이 끝난 뒤에만 completed. 이 기록이 실패하면 completeBookingStep 이
       //   outcome_unknown 으로 격리한다(자동 재발송 금지 — 손님에게 두 번 가는 것보다 낫다).
-      const voucherFinal = await completeBookingStep(orderID, BOOKING_STEP_MARKERS.voucher, { to: 'redacted' });
+      // 돌려 보냈으면 표시만 남긴다(주소는 안 적는다) → voucherSentAtDetail.fallback = 'paypal'.
+      const voucherFinal = await completeBookingStep(orderID, BOOKING_STEP_MARKERS.voucher, { to: 'redacted', ...(confirmFellBack ? { fallback: 'paypal' } : {}) });
       results.stepStatus.email = stepFromFinalize(voucherFinal);
       console.log('[booking-processor] 고객 이메일 발송 완료:', orderID);
       // 던지지 않는다 — 확인 메일은 이미 나갔다(여기서 던지면 아래 catch 가 확인 메일 단계를 다시 열어 두 통이 된다).
       if (manageSeparately) {
-        await sendManageLinkSeparately({ orderID, bookingRef, storedBooking, language, manageUrl: manage.url, to: linkTo })
+        await sendManageLinkSeparately({ orderID, bookingRef, storedBooking, language, manageUrl: manage.url, to: linkTo, confirmFellBack })
           .catch((e) => console.error('[booking-processor] 관리 링크 따로 보내기 예외:', orderID, (e && e.code) || 'UNEXPECTED'));
       }
     } catch (err) {
@@ -823,8 +837,8 @@ const originalHandler = async (event) => {
       voucherEmailErr = err.message || 'unknown';
       console.error('[booking-processor] 이메일 발송 실패:', err.message);
       // 🔴 2026-07-29: "실패" 와 "결과 미상" 을 구분한다.
-      //   연결·인증·수신자 오류는 **메일이 나가지 않은 것이 확실**하다 → 마커를 풀어 재발송.
-      //   타임아웃·소켓 끊김은 DATA 를 이미 보낸 뒤일 수 있다 → 재발송하면 중복이다.
+      //   인증·수신자·DNS 오류와 본문 거절은 **메일이 나가지 않은 것이 확실**하다 → 마커를 풀어 재발송.
+      //   타임아웃·소켓 끊김·연결 끊김(ECONNECTION — 2026-12-12 총괄 결정 F)은 DATA 를 이미 보낸 뒤일 수 있다 → 재발송하면 중복이다.
       //   확신이 없으면 보내지 않고 운영자 검토로 넘긴다.
       if (isAmbiguousSendError(err)) {
         const db = stepDb();

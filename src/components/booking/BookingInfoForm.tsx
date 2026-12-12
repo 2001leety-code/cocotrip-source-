@@ -385,7 +385,8 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
     if (coord) {
       // 확인된 장소 → 텍스트 input 에 자동 채움.
       const filled = coord.address ? `${coord.name} (${coord.address})` : coord.name;
-      set({ meetingPlace: filled });
+      // 2026-12-12 (운영자 결정 C): 픽업 칸 200자(서버도 같은 길이로 자른다). 코드 포인트로 잘라 이모지를 반으로 안 자른다.
+      set({ meetingPlace: Array.from(filled).slice(0, 200).join('') });
     }
     // coord=null(변경 버튼) 시에는 f.meetingPlace 를 건드리지 않음 — 자유 타이핑 보존.
   };
@@ -642,6 +643,7 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
                 if (meetingPlaceCoord) setMeetingPlaceCoord(null);
               }}
               placeholder={s.meetingPh}
+              maxLength={200}
               style={C.input}
               onFocus={focusable}
               onBlur={blurable}

@@ -22,7 +22,9 @@ export function cleanContactName(value) {
   const s = value.normalize('NFC')
     .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ')
     .replace(/\p{Cf}/gu, '')
-    .replace(/[^\p{L}\p{M}\s'\u2019\u00b7\u30fb-]/gu, '')
+    // 2026-12-12 (Fable 다시 보기 E): 줄표 종류(– — 등)는 '-', 그 밖에 빼는 글자 자리는 빈칸 — KIM/MINHO → KIM MINHO, J.R.Smith → J R Smith.
+    .replace(/\p{Pd}/gu, '-')
+    .replace(/[^\p{L}\p{M}\s'\u2019\u00b7\u30fb-]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^[-'\u2019\s]+/, '');
@@ -34,6 +36,47 @@ export function cleanContactEmail(value) {
   if (typeof value !== 'string') return '';
   const s = value.trim().toLowerCase();
   return s.length <= EMAIL_MAX && s.indexOf('@') <= EMAIL_LOCAL_MAX && EMAIL_RE.test(s) ? s : '';
+}
+
+// 2026-12-12 (운영자 결정 C "링크·길이 막기"): 픽업 칸 자유 글 — 회사 메일·바우처 PDF·알림·시트에 그대로 찍히는 칸.
+//   먼저 2000자로 자름(아래 링크 정규식은 영문·숫자가 길게 이어진 글에서 길이의 제곱으로 느려진다 — Fable 검토 꼭 1) ·
+//   줄바꿈·제어 글자 → 빈칸 · 보이지 않는 글자·홀로 든 이모지 반쪽(서로게이트) 지움(링크 지우기보다 먼저 — 숨은 글자로
+//   http 를 가르는 것을 막는다) ·
+//   그다음 NFKC(전각 ｈｔｔｐ：／／ 를 보통 글자로. 숨은 글자를 지운 뒤라야 두 번 돌려도 같다 — NFKC 는 제어·숨은 글자를
+//   새로 만들지 않는다, 전체 글자표로 확인) · 링크(무엇://… · http:/https: · www. 로 시작하는 덩어리) → 빈칸(빈 글로
+//   바꾸면 양옆이 붙어 새 링크가 된다) · < > → 빈칸 · 빈칸 한 칸 · 맨 앞 = + - @ 지움(시트 수식) · 200글자(코드 포인트).
+//   `&` 는 남긴다(호텔 이름). 같은 입력엔 늘 같은 결과, 두 번 돌려도 같다(재시도·다시 처리가 달라지지 않는다).
+const PICKUP_MAX = 200;
+// 결과는 어차피 200자 — 긴 링크 뒤에 호텔 이름을 적은 글까지 넉넉히 보고, 그 너머는 안 본다.
+const PICKUP_SCAN_MAX = 2000;
+// http(s): 를 먼저 지운다 — 한 번에 지우면 "무엇://" 꼴이 앞에 붙은 낱말까지 먹는다("Hotelhttps://…" → Hotel 도 사라짐).
+const PICKUP_HTTP_RE = /https?:\S*/giu;
+const PICKUP_LINK_RE = /(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S*/giu;
+
+// 앞에서 n 코드 단위만 — 자른 자리에 홀로 남은 이모지 앞 반쪽(서로게이트)은 뺀다.
+const cutScan = (s, n) => s.slice(0, n).replace(/[\uD800-\uDBFF]$/, '');
+
+export function cleanPickupText(value) {
+  if (typeof value !== 'string') return '';
+  const flat = cutScan(value, PICKUP_SCAN_MAX)
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ')
+    .replace(/[\p{Cf}\p{Cs}]/gu, '') // u 깃발: 짝이 맞는 이모지는 한 글자라 안 걸리고 홀로 든 반쪽만 걸린다
+    .normalize('NFKC');
+  const s = cutScan(flat, PICKUP_SCAN_MAX * 2) // NFKC 가 글을 늘린다(링크 글자로는 4배까지 — Ⅷ → VIII, 다른 글자는 더) → 한 번 더 자름
+    .replace(PICKUP_HTTP_RE, ' ')
+    .replace(PICKUP_LINK_RE, ' ')
+    .replace(/[<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[=+\-@\s]+/, '');
+  return Array.from(s).slice(0, PICKUP_MAX).join('').trim();
+}
+
+/** 2026-12-12 (운영자 결정 4): 다듬고 나니 빈 칸의 이름(운영자 알림용) — 손님 글은 돌려주지 않는다. */
+export function emptiedPlaceNames(pickupLocation, dropoffLocation) {
+  return [['픽업', pickupLocation], ['도착지', dropoffLocation]]
+    .filter(([, raw]) => typeof raw === 'string' && raw.trim() !== '' && cleanPickupText(raw) === '')
+    .map(([name]) => name);
 }
 
 /** "성 이름" — same order as the charter form (Step5DateOptions), empty unless both parts exist. */

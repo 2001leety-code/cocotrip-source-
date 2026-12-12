@@ -29,7 +29,7 @@ import {
   resolveAbsentAttempt, orderVoidedResponse, replaceAttemptIntent,
 } from './_shared/payment-fulfillment-recovery.js';
 import { checkPrepayCoverage, loadPrepayFoodIndex, isPrepayCheckedProduct, startDateTooSoon, PREPAY_INPUT_VERSION } from './_shared/prepay-coverage.js';
-import { cleanContactName, cleanContactEmail, joinContactName } from './_shared/booking-contact.js';
+import { cleanContactName, cleanContactEmail, joinContactName, cleanPickupText, emptiedPlaceNames } from './_shared/booking-contact.js';
 
 // ── Admin bypass 허용 이메일 목록 ─────────────────────────────────────────
 // ADMIN_BYPASS_EMAILS env var (쉼표 구분) 우선, 없으면 ADMIN_EMAIL env var,
@@ -139,6 +139,12 @@ export default async function handler(req, res) {
     bookerLastName = cleanContactName(bookerLastName);
     bookerFirstName = cleanContactName(bookerFirstName);
     bookerEmail = cleanContactEmail(bookerEmail);
+    // 2026-12-12 (운영자 결정 C·2): 픽업·도착지 자유 글 — 링크·< >·맨 앞 수식 글자 지움, 200자. intent(아래)보다 앞이라 얼려지는
+    //   값도 다듬은 글이다(intent 칸 목록·순서는 그대로). 같은 입력엔 늘 같은 결과 → 재시도·다시 처리가 달라지지 않는다.
+    //   (결정 4) 링크만 적어 칸이 비면 결제가 잡힌 뒤 운영자 알림 한 줄 — 칸 이름만, 손님 글은 안 넣는다.
+    let emptiedPlaces = emptiedPlaceNames(pickupLocation, dropoffLocation);
+    pickupLocation = cleanPickupText(pickupLocation);
+    dropoffLocation = cleanPickupText(dropoffLocation);
     if (!orderID) { res.writeHead(400, JSON_CORS); return res.end(JSON.stringify(_err('orderID is required', 'MISSING_FIELDS'))); }
 
     // 🔴 cross-flow 가드 (money-critical) — 장바구니 주문을 단건 endpoint 로 캡처하는 경로 차단.
@@ -599,6 +605,10 @@ export default async function handler(req, res) {
       bookerLastName = saved.body.bookerLastName || '';
       bookerFirstName = saved.body.bookerFirstName || '';
       bookerEmail = saved.body.bookerEmail || '';
+      // 2026-12-12 (운영자 결정 C·2): 배포 전에 얼린 intent 는 원문 → 여기서 한 번 더(두 번 돌려도 같은 결과).
+      emptiedPlaces = emptiedPlaceNames(pickupLocation, dropoffLocation);
+      pickupLocation = cleanPickupText(pickupLocation);
+      dropoffLocation = cleanPickupText(dropoffLocation);
       verifiedBuyerUid = saved.uid || null;
       bookingAttribution = saved.body.attribution || null;
       couponDocId = saved.coupon ? saved.coupon.couponDocId : null;
@@ -941,6 +951,12 @@ export default async function handler(req, res) {
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     };
+    // 2026-12-12 (운영자 결정 4): 링크만 적어 픽업·도착지 칸이 비었다 → 운영자 알림 한 줄(주문번호·칸 이름만, 손님 글 없음).
+    //   capture 검증을 지난 자리라 헛알림이 없다. 기다리지 않는다 — 아래 기록·처리기(수 초)와 같이 돌아 응답을 붙잡지 않는다.
+    if (emptiedPlaces.length) {
+      notifyOperator('pickup-check', `<code>${orderID}</code>\n${emptiedPlaces.join('·')} 칸 링크 지워짐 — 칸이 비었습니다. 손님에게 장소를 확인하세요.`)
+        .catch((alertErr) => console.error('[capturePaypalOrder] pickup-check alert failed:', alertErr.message));
+    }
     // 🔴 Mandatory durable boundary: booking + processor retry intent + verified capture summary in ONE
     //   transaction (existing booking/intent docs are never replaced). Failure => 202 finalized:false,
     //   no slot / promo / processor / confirmed UI. Same-order replay reconstructs the missing state.

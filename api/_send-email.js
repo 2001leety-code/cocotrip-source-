@@ -21,6 +21,7 @@ import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { checkGmailQuota, incrementGmailSentCount, GMAIL_QUOTA_EXCEEDED } from './_shared/gmail-quota.js';
 import { isPreviewSuppressed, emailSuppressedReceipt } from './_shared/preview-notification-policy.js';
+import { SMTP_NOT_SENT_CODES } from './_shared/processor-outcome.js';
 
 // ── Gmail Transporter ──────────────────────────────────────────────────
 function createTransporter() {
@@ -45,9 +46,9 @@ const RESEND_FROM = 'CocoTripKR <booking@cocotripkr.com>';
 // 무료 하루 100통. 그날 96통부터는 보내기 전에 Gmail 로 돌린다(31일 × 96 = 2,976 < 월 3,000).
 // 카운터(email_send_counter)와 Resend 하루 한도는 둘 다 UTC 0시에 새로 센다.
 const RESEND_SAFE_DAILY = 96;
-// Resend 가 본문(DATA)을 받기 전에 끝난 실패 = 확실히 안 나감 → 그때만 Gmail 로 1번.
+// Resend 가 본문(DATA)을 받기 전에 끝난 실패 = 확실히 안 나감 → 그때만 Gmail 로 1번(목록 = processor-outcome.js 의
+//   SMTP_NOT_SENT_CODES, 처리기 판정과 한 곳 — 2026-12-12 Fable 다시 보기 F).
 // ECONNECTION·EMESSAGE·시간 초과는 본문 뒤일 수 있어 넘기지 않는다(손님이 두 통 받는 것을 막는다).
-const RESEND_NOT_SENT = new Set(['EAUTH', 'EENVELOPE', 'EDNS']);
 
 // 붙여 넣은 값 끝의 보이지 않는 줄바꿈·공백을 자른다(.claude/rules/env-safety.md). 안 자르면 매번 EAUTH → 조용히 Gmail.
 function resendKey() {
@@ -81,7 +82,7 @@ function asResendMail(mail) {
 
 /** Resend 가 실패했을 때. 본문 전 실패만 Gmail 로 1번 보내고, 나머지는 그대로 던진다. */
 async function gmailAfterResendFailure(error, gmailMail) {
-  if (!RESEND_NOT_SENT.has(String((error && error.code) || '').toUpperCase())) throw error;
+  if (!SMTP_NOT_SENT_CODES.has(String((error && error.code) || '').toUpperCase())) throw error;
   console.warn('[send-email] Resend 가 본문 전에 거절 → Gmail 로 1번:', error.code);
   let gmail;
   try {
@@ -486,7 +487,9 @@ const FALLBACK_EMAIL_STR = {
   },
 };
 
-export function buildDefaultConfirmationEmail(booking, walletUrl = null, itineraryData = null, language = 'en') {
+// 2026-12-12 (Fable 다시 보기 D): hasPdf=false(바우처 PDF 만들기 실패)면 "PDF 첨부" 상자·글 줄을 뺀다 — 첨부 없는 메일이
+//   "첨부했다"고 말하지 않게. 기본값 true = 지금 그대로(부르는 곳 = booking-processor 두 곳).
+export function buildDefaultConfirmationEmail(booking, walletUrl = null, itineraryData = null, language = 'en', hasPdf = true) {
   // PR #421 (CZ2): bookingRef appears in the subject (text/plain context, no
   // escape needed) and in HTML body (escape needed below). Build once.
   const bookingRef = booking.bookingRef || 'CT-' + Date.now();
@@ -581,9 +584,9 @@ export function buildDefaultConfirmationEmail(booking, walletUrl = null, itinera
     </ul>
 
     <!-- PDF 안내 -->
-    <div style="background:#fafafa;border:1px dashed #d1d5db;border-radius:8px;padding:14px;margin:20px 0;text-align:center;">
+    ${hasPdf ? `<div style="background:#fafafa;border:1px dashed #d1d5db;border-radius:8px;padding:14px;margin:20px 0;text-align:center;">
       <p style="margin:0;color:#6b7280;font-size:12px;">${L.pdfNote}</p>
-    </div>
+    </div>` : ''}
 
     <!-- 푸터 -->
     <p style="text-align:center;color:#9ca3af;font-size:13px;margin-top:24px;">
@@ -617,8 +620,8 @@ day after the trip. Itemized statement will be sent before any adjustment.
 ` : ''}
 ${L.notesTitle.replace(/^📌 /, '').toUpperCase()}:
 - ${L.textNotes[0]}
-- ${L.textNotes[1]}
-- ${L.textNotes[2]}
+- ${L.textNotes[1]}${hasPdf ? `
+- ${L.textNotes[2]}` : ''}
 ${walletUrl ? `
 Google Wallet: ${walletUrl}
 ${walletNotice(language)}
