@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { KoglPhotoCredit } from '@/components/tours/KoglPhotoCredit';
 import { TourSceneSection } from '@/components/tours/TourSceneSection';
 import { TOUR_SCENES } from '@/components/tours/tourSceneData';
-import { KOGL_PHOTO_CREDIT } from '@/lib/koglPhotos';
+import { KOGL_PHOTO_AGENCY, KOGL_PHOTO_CREDIT, KOGL_PHOTO_SOURCE_URL } from '@/lib/koglPhotos';
 import type { Language } from '@/i18n';
 
 void React;
@@ -28,6 +28,24 @@ describe('KoglPhotoCredit — 글자는 KOGL_PHOTO_CREDIT 한 곳에서만', () 
   it('모르는 언어는 en 글자로', () => {
     const { container } = render(<KoglPhotoCredit language={'xx' as Language} />);
     expect(credits(container)).toEqual([KOGL_PHOTO_CREDIT.en]);
+    expect(container.querySelector('[data-photo-credit] a')?.textContent).toBe(KOGL_PHOTO_AGENCY.en);
+  });
+
+  // 공공누리 1유형: 온라인에서 링크가 가능하면 출처 웹사이트 링크를 줘야 한다(운영자 2026-12-12 = 한국관광콘텐츠랩).
+  it.each(LANGS)('%s: 기관 이름에만 출처 웹사이트 링크 1개 (새 창, noopener noreferrer)', (language) => {
+    const { container } = render(<KoglPhotoCredit language={language} />);
+    const links = container.querySelectorAll('[data-photo-credit] a');
+    expect(links).toHaveLength(1);
+    const link = links[0] as HTMLAnchorElement;
+    expect(link.textContent).toBe(KOGL_PHOTO_AGENCY[language]);
+    expect(link.getAttribute('href')).toBe(KOGL_PHOTO_SOURCE_URL);
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect((link.getAttribute('rel') || '').split(' ').sort()).toEqual(['noopener', 'noreferrer']);
+    expect(link.className).toContain('focus-visible:ring-2');
+  });
+
+  it('출처 웹사이트 = 한국관광콘텐츠랩 https 주소', () => {
+    expect(KOGL_PHOTO_SOURCE_URL).toMatch(/^https:\/\/conlab\.visitkorea\.or\.kr\/?$/);
   });
 });
 
