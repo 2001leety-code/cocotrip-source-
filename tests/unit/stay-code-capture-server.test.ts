@@ -3,7 +3,7 @@
  * 쿠키 동의(UTM attribution)와 무관. 결제 전 의도 기록(intent)에 얼려 두고, 다시 시도 때는 그 값만 쓴다.
  * 처리기(메일·장부·텔레그램)로 가는 payload 에는 넣지 않는다. 외부 경계는 전부 가짜(오프라인).
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryDb, fakeRes, providerFetch, completedOrder, type MemoryDb } from './helpers/payment-recovery-fixture';
 import { newCheckoutCapability, checkoutCookie } from '../../api/_shared/payment-fulfillment-recovery.js';
 
@@ -65,7 +65,12 @@ beforeEach(() => {
   provider = providerFetch([]);
   vi.stubGlobal('fetch', provider.impl);
   effects.processor.mockResolvedValue({ ok: true, status: 200, outcome: 'completed' });
+  // The real featureEnabled reads these — pin them so a shell with VERCEL_ENV=production or a FEATURE_* value cannot flip results.
+  vi.stubEnv('VERCEL_ENV', '');
+  vi.stubEnv('FEATURE_STAY_REFERRAL', '');
+  vi.stubEnv('FEATURE_DISCOUNT_V2', '');
 });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 describe('capturePaypalOrder — stayCode (hotel referral code)', () => {
   it('a valid code is stored on the booking without any cookie consent, frozen in the intent, and never sent to the processor', async () => {
@@ -83,26 +88,22 @@ describe('capturePaypalOrder — stayCode (hotel referral code)', () => {
 
   it('production saves nothing until FEATURE_STAY_REFERRAL=true (turned on after the #1555 privacy revision takes effect); the payment still completes', async () => {
     vi.stubEnv('VERCEL_ENV', 'production');
-    try {
-      for (const [i, flag] of [undefined, '', 'false', ' TRUE\t'].entries()) {
-        if (flag === undefined) delete process.env.FEATURE_STAY_REFERRAL; else vi.stubEnv('FEATURE_STAY_REFERRAL', flag);
-        const order = `OFFLINE-STAY-SWITCH-${i}`;
-        const c = newCheckoutCapability();
-        db.rows.set(`paypal_order_snapshots/${order}`, {
-          productType: 'charter_seoul_city', expectedUSD: '100.00', expectedKRW: 135000, expectedCurrency: 'USD', usdRate: 1350,
-          passengers: 2, dateStart: '2026-12-20', recoveryDigest: c.digest, ownerUid: 'owner-uid',
-        });
-        provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(order, '100.00') } });
-        const out = await call({ ...baseBody, orderID: order, stayCode: 'gh-test-01' }, { cookie: checkoutCookie('single', order, c.secret).split(';')[0] });
-        expect(out.status).toBe(200);
-        expect(db.rows.get(`bookings/${order}`)).toMatchObject({ status: 'CONFIRMED' });
-        const on = flag === ' TRUE\t';
-        if (on) expect(db.rows.get(`bookings/${order}`)).toMatchObject({ stayCode: 'gh-test-01' });
-        else expect(db.rows.get(`bookings/${order}`)).not.toHaveProperty('stayCode');
-        expect(JSON.stringify(db.rows.get(`used_paypal_orders/${order}`)).includes('gh-test-01')).toBe(on);
-      }
-    } finally {
-      vi.unstubAllEnvs();
+    for (const [i, flag] of [undefined, '', 'false', ' TRUE\t'].entries()) {
+      if (flag === undefined) delete process.env.FEATURE_STAY_REFERRAL; else vi.stubEnv('FEATURE_STAY_REFERRAL', flag);
+      const order = `OFFLINE-STAY-SWITCH-${i}`;
+      const c = newCheckoutCapability();
+      db.rows.set(`paypal_order_snapshots/${order}`, {
+        productType: 'charter_seoul_city', expectedUSD: '100.00', expectedKRW: 135000, expectedCurrency: 'USD', usdRate: 1350,
+        passengers: 2, dateStart: '2026-12-20', recoveryDigest: c.digest, ownerUid: 'owner-uid',
+      });
+      provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(order, '100.00') } });
+      const out = await call({ ...baseBody, orderID: order, stayCode: 'gh-test-01' }, { cookie: checkoutCookie('single', order, c.secret).split(';')[0] });
+      expect(out.status).toBe(200);
+      expect(db.rows.get(`bookings/${order}`)).toMatchObject({ status: 'CONFIRMED' });
+      const on = flag === ' TRUE\t';
+      if (on) expect(db.rows.get(`bookings/${order}`)).toMatchObject({ stayCode: 'gh-test-01' });
+      else expect(db.rows.get(`bookings/${order}`)).not.toHaveProperty('stayCode');
+      expect(JSON.stringify(db.rows.get(`used_paypal_orders/${order}`)).includes('gh-test-01')).toBe(on);
     }
   });
 

@@ -3,6 +3,8 @@
  *
  * 숙소 소개 월말 표(운영자 12/9 결정 A) — 예약 문서의 stayCode 를 투어 날짜 달 기준으로 센다.
  * 결과에는 개인정보가 없다(주문번호·코드·투어 날짜·상품·상태·한국 의심 표시만). 계산은 _shared/stay-referral-report.js.
+ * koreaSuspected = true / false / null(모름: 보관 규칙이 여행 1개월 뒤 전화를 지움). koreaUnknownCount 가 0 이 아니면
+ * 그 줄은 운영자가 따로 확인한다 — null 을 "한국 아님"으로 읽지 말 것.
  *
  * Admin 인증 필수 (verifyAdminToken). 읽기만 한다.
  */
