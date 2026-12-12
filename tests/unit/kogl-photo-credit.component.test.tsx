@@ -35,9 +35,10 @@ describe('장면 섹션(TourSceneSection) 출처 줄', () => {
   it.each(LANGS)('%s: tour-seoul-city 장면 섹션 끝에 출처 줄 1개', (language) => {
     const { container } = render(<TourSceneSection tourId="tour-seoul-city" language={language} />);
     expect(credits(container)).toEqual([KOGL_PHOTO_CREDIT[language]]);
-    // 섹션 끝 = 장면 목록 다음.
+    // 섹션 끝 = 장면 목록 다음(갤러리·관련 카드 줄처럼 여백 칸으로 감쌈 — 마지막 장면 글의 각주처럼 붙지 않게).
     const section = container.querySelector('section#scenes');
-    expect(section && section.lastElementChild && section.lastElementChild.hasAttribute('data-photo-credit')).toBe(true);
+    const last = section && section.lastElementChild;
+    expect(last && last.classList.contains('mt-3') && last.querySelector('[data-photo-credit]')).toBeTruthy();
   });
 
   it('tour-dmz 장면 5개 모두 1유형 사진(2026-12-12 장면 3·4·5 새로 받음) + 줄 1개', () => {

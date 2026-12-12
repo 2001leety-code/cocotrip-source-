@@ -55,7 +55,11 @@ export function TourSceneSection({ tourId, language }: { tourId: string; languag
           );
         })}
       </div>
-      {scenes.some((scene) => isKoglType1Photo(scene.photo)) && <KoglPhotoCredit language={language} />}
+      {scenes.some((scene) => isKoglType1Photo(scene.photo)) && (
+        <div className="mt-3">
+          <KoglPhotoCredit language={language} />
+        </div>
+      )}
     </section>
   );
 }

@@ -4,7 +4,7 @@
 운영자 결정(2026-12-12): 갤러리는 **코스에 있는 장소만** 남긴다 · 출처 줄은 **사진 묶음마다** 한 줄 · DMZ 대표 사진은 1유형 사진으로 바꾼다 · 콘텐츠랩 1유형 사진 12장을 받아 쓴다.
 
 - 화면: 투어 상세 `/tours/<slug>` — 맨 위 갤러리(`src/pages/TourDetailPage.tsx` `ImageGallery`), 일정의 정류장 목록(`src/components/tours/TourStopList.tsx`), 장면 섹션(`src/components/tours/TourSceneSection.tsx`), 관련 투어 카드(`TourCard` = `tour.thumbnail`).
-- 판정 한 곳: `src/lib/koglPhotos.ts` `isKoglType1Photo` = 파일 이름 `/Type1_…`(한국관광콘텐츠랩에서 받은 원본 이름) 또는 `KOGL_TYPE1_CONFIRMED`(이름에 `Type1_` 은 없지만 같은 사진의 1유형을 확인한 것). 지도 핀(PR #1559)도 같은 판정을 쓴다.
+- 판정 한 곳: `src/lib/koglPhotos.ts` `isKoglType1Photo` = 파일 이름 `/Type1_…`(한국관광콘텐츠랩에서 받은 원본 이름) 또는 `KOGL_TYPE1_CONFIRMED`(이름에 `Type1_` 은 없지만 같은 사진의 1유형을 확인한 것). 아직 안 합친 지도 핀 PR #1559 의 `pinPhotoPath` 도 이 판정을 import 한다(#1559 가지 기준).
 - 출처 줄 하나: `src/components/tours/KoglPhotoCredit.tsx`(글자 = `KOGL_PHOTO_CREDIT`) — ko "사진: 한국관광공사 (공공누리 제1유형)" / en "Photos: Korea Tourism Organization (KOGL Type 1)" / ja "写真：韓国観光公社（KOGL Type 1）" / zh "照片：韩国观光公社（KOGL Type 1）". 1유형 사진이 한 장이라도 보이는 묶음 아래 한 줄: 갤러리 아래 · 정류장 목록 아래(지도와 한 묶음) · 장면 섹션 끝 · 관련 투어 카드 아래. 서울 하루 = 4줄.
 - 잠금:
   - `tests/unit/tour-stop-photo-integrity.test.ts` — G(정류장 사진 = 1유형만), G3(갤러리·대표 사진 = 1유형만, `/tourists/` 차단), 갤러리 1장 이상·첫 장 = 대표 사진, 포맷만 다른 같은 사진 중복.
@@ -84,3 +84,5 @@
 - 지역 페이지·홈 슬라이드(`src/pages/RegionDetail.tsx`·`HeroSlider`·`Regions`)의 사진은 아직 1유형 점검을 안 했다(`region-dmz.webp`·`hero-busan-real.webp` 같은 출처 못 찾은 사진이 그쪽에 남아 있을 수 있음).
 - 강화·DMZ·남이섬 정류장은 여전히 사진이 없다(이번에 받은 사진은 갤러리·장면에만 씀).
 - 어드민이 Firestore `photos[]` 로 올린 사진은 이름으로 1유형을 알 수 없다 — 출처 칸이 생길 때까지 줄을 못 붙인다.
+- 지도 핀 PR #1559 를 합칠 때: 핀 판정이 이 파일의 `isKoglType1Photo` 를 쓰는지(사본이 따로 생기지 않았는지), 지도 아래 정류장 목록 줄 하나만 출처를 맡고 지도 쪽에 줄이 겹치지 않는지 확인한다.
+- 투어 상세 `og:image`·모바일 홈 추천 줄은 `images[0]` 원본을 그대로 쓴다(DMZ = `파주 (6).jpg` 약 2.2MB, 주소에 빈칸·괄호). 변환본·`encodeURI` 로 바꾸는 일은 다음 묶음.

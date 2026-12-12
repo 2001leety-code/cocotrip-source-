@@ -166,6 +166,15 @@ describe('배선 잠금 — TourDetailPage.tsx', () => {
     const matches = copySrc.match(/scenesLabel:\s*'[^']+'/g) || [];
     expect(matches).toHaveLength(4);
   });
+
+  // 2026-12-12 web-10-14 2차: 사진 묶음마다 출처 줄(운영자 결정). 함수 시험만으로는 페이지에서 줄을 지워도 초록이라 배선을 잠근다.
+  it('갤러리 아래 출처 줄 = galleryHasKoglPhoto(tour.images, tour.photos) 로 판정해 KoglPhotoCredit 을 단다', () => {
+    expect(pageSrc).toMatch(/galleryHasKoglPhoto\(tour\.images, tour\.photos\) && \(\s*<div className="mt-2">\s*<KoglPhotoCredit language=\{language\} \/>/);
+  });
+
+  it('관련 투어 카드 아래 출처 줄 = 카드 thumbnail 중 1유형이 있을 때만', () => {
+    expect(pageSrc).toMatch(/relatedTours\.some\(\(relatedTour\) => isKoglType1Photo\(relatedTour\.thumbnail\)\) && \(\s*<div className="mt-3">\s*<KoglPhotoCredit language=\{language\} \/>/);
+  });
 });
 
 describe('CSS 잠금 — editorial-tour-detail.css', () => {
