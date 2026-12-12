@@ -142,6 +142,7 @@ describe('cleanPickupText', () => {
     ['\uc11c\uc6b8 \uc911\uad6c \uc744\uc9c0\ub85c 30 \ub86f\ub370\ud638\ud154', '\uc11c\uc6b8 \uc911\uad6c \uc744\uc9c0\ub85c 30 \ub86f\ub370\ud638\ud154'],
     ['\u6771\u4eac\u90fd\u65b0\u5bbf\u533a\u897f\u65b0\u5bbf2-7-2', '\u6771\u4eac\u90fd\u65b0\u5bbf\u533a\u897f\u65b0\u5bbf2-7-2'],
     ['Hotel & Spa #1203, 97 Toegye-ro', 'Hotel & Spa #1203, 97 Toegye-ro'],
+    ['Cafe\u200d\u0301 Seoul', 'Caf\u00e9 Seoul'], // 숨은 글자 + 결합 부호 — 두 번 돌려도 같음 (Fable 검토)
   ])('%j -> %j', (input, out) => {
     expect(cleanPickupText(input)).toBe(out);
     expect(cleanPickupText(cleanPickupText(input))).toBe(out);
@@ -174,5 +175,13 @@ describe('cleanPickupText', () => {
     expect(Array.from(out)).toHaveLength(200);
     expect(out.endsWith('\u{1F600}')).toBe(true);
     for (const v of [undefined, null, 42, {}, ['x']]) expect(cleanPickupText(v)).toBe('');
+  });
+
+  it('cuts a long paste before the link scan — 300,000 characters finish fast, no half emoji left (Fable review must-fix 1)', () => {
+    const t = performance.now();
+    expect(cleanPickupText('a'.repeat(300000))).toBe('a'.repeat(200));
+    expect(performance.now() - t).toBeLessThan(1000);
+    // the 2000-unit cut lands inside the emoji: its front half must not survive once the link is gone
+    expect(cleanPickupText('https://evil.example/' + 'a'.repeat(1977) + ' \u{1F600}')).toBe('');
   });
 });
