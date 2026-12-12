@@ -210,7 +210,8 @@ export default async function handler(req, res) {
         payerEmail: b.userEmail || '',
         payerName: b.payerName || (b.userEmail || '').split('@')[0],
         amount: String(b.amountUSD || '0'),
-        product: productDisplayLabel(b.productType),
+        // 2026-12-13: 첫 결제 길과 같이 상품 코드를 넘긴다(admin-replay-booking-notifications 와 같은 이유).
+        product: b.productType || '',
         tourDate: b.tourDate || '',
         pickupLocation: b.pickupLocation || '',
         dropoffLocation: b.dropoffLocation || '',

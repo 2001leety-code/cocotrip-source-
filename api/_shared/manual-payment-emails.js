@@ -9,6 +9,9 @@
  * `_send-email.js` sendEmail() 로 발송. HTML + plain text 모두 반환.
  */
 
+import { escapeHtml } from './escape.js';
+import { customerServiceLabel } from './customer-labels.js';
+
 function commonStyles() {
   return `
     <style>
@@ -207,7 +210,9 @@ export function buildManualPaymentEmail(kind, booking) {
   const t = TEMPLATES[kind]?.[lang] || TEMPLATES[kind]?.en;
   if (!t) throw new Error(`[manual-payment-emails] unknown kind: ${kind}`);
   const subject = t.subject(booking.bookingRef);
-  const bodyHtml = t.body(booking);
+  // 2026-12-13: 상품 칸 = 내부 코드 대신 손님 언어 이름(이스케이프해서 넣는다).
+  const productType = escapeHtml(customerServiceLabel({ productType: booking.productType, memo: booking.memo }, lang));
+  const bodyHtml = t.body({ ...booking, productType });
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8">${commonStyles()}</head><body><div class="container"><h1>${t.title}</h1>${bodyHtml}<div class="footer">${FOOTERS[lang] || FOOTERS.en}</div></div></body></html>`;
   const text = stripHtml(`${t.title}\n\n${bodyHtml}\n\n${FOOTERS[lang] || FOOTERS.en}`);
   return { subject, html, text };

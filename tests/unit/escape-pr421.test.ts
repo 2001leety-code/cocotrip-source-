@@ -47,7 +47,8 @@ describe('PR #421 — _send-email.js uses escapeHtml on user-controlled fields',
 
   const FIELDS = [
     'booking.customerName',
-    'booking.product',
+    // 2026-12-13: booking.product 는 customerServiceLabel 을 거쳐 serviceLabel 로 HTML 에 들어간다.
+    'serviceLabel',
     'booking.tourDate',
     'booking.pickupLocation',
     'booking.paxCount',

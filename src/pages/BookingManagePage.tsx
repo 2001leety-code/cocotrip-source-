@@ -28,6 +28,7 @@ type ManagedBooking = {
   bookingID: string;
   bookingRef: string;
   label: string;
+  labels?: Partial<Record<string, string>>;
   tourDate: string;
   tourTime: string;
   paxCount: number;
@@ -169,7 +170,7 @@ export default function BookingManagePage() {
 
   const rows: [string, string][] = booking ? [
     [copy.bmBookingRef, booking.bookingRef],
-    [copy.bmTour, booking.label],
+    [copy.bmTour, booking.labels?.[language] || booking.label],
     [copy.bmDate, [booking.tourDate, booking.tourTime].filter(Boolean).join(' ')],
     [copy.bmPax, String(booking.paxCount || '')],
     [copy.bmPickup, booking.pickupLocation],

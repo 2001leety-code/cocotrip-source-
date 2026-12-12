@@ -7,6 +7,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 // @ts-expect-error — api JS 모듈 (타입 선언 없음)
 import { customerServiceLabel, customerVehicleLabel } from '../../api/_shared/customer-labels.js';
+// @ts-expect-error — api JS 모듈 (타입 선언 없음)
+import { buildManualPaymentEmail } from '../../api/_shared/manual-payment-emails.js';
 
 const LANGS = ['ko', 'en', 'ja', 'zh'];
 const ROOT = resolve(__dirname, '../..');
@@ -30,16 +32,30 @@ describe('customerServiceLabel', () => {
     }
   });
 
-  it('잠금: tours.ts 의 모든 투어 제목(4개 언어) = memo 로 돌려주는 이름', () => {
+  it('잠금: tours.ts 의 모든 투어 제목(4개 언어) = memo 로 돌려주는 이름 (그 투어의 상품 코드일 때만)', () => {
     const src = readFileSync(resolve(ROOT, 'src/data/tours.ts'), 'utf8');
-    const titles = [...src.matchAll(/^ {4}title: \{\s*ko: '([^']+)',\s*en: '([^']+)',\s*ja: '([^']+)',\s*zh: '([^']+)',\s*\},/gm)];
-    expect(titles.length).toBe(9);
-    for (const [, ko, en, ja, zh] of titles) {
+    const skuBlock = /const TOUR_TO_PRODUCT_TYPE[^{]*\{([\s\S]*?)\n\};/.exec(src);
+    const sku: Record<string, string | null> = {};
+    for (const m of (skuBlock ? skuBlock[1] : '').matchAll(/'(tour-[a-z0-9-]+)': (?:'([a-z_]+)'|null)/g)) sku[m[1]] = m[2] || null;
+    const tours = [...src.matchAll(/^ {4}id: '(tour-[a-z0-9-]+)',[\s\S]*?^ {4}title: \{\s*ko: '([^']+)',\s*en: '([^']+)',\s*ja: '([^']+)',\s*zh: '([^']+)',\s*\},/gm)];
+    expect(tours.length).toBe(9);
+    for (const [, id, ko, en, ja, zh] of tours) {
+      expect(id in sku, id).toBe(true);
+      const code = sku[id];
+      const memo = `Tour: ${en} | 2 pax | EN driver`;
       const expected: Record<string, string> = { ko, en, ja, zh };
       for (const lang of LANGS) {
-        expect(customerServiceLabel({ product: 'charter_seoul_suburb', memo: `Tour: ${en} | 2 pax | EN driver` }, lang)).toBe(expected[lang]);
+        if (code) expect(customerServiceLabel({ product: code, memo }, lang), `${id}/${lang}`).toBe(expected[lang]);
+        // 다른 상품 코드로 결제했으면 memo 제목을 믿지 않는다(손님이 memo 만 바꾼 경우).
+        expect(customerServiceLabel({ product: 'tour_hourly', memo }, lang), `${id}/${lang}`).not.toBe(expected[lang]);
       }
     }
+  });
+
+  it('memo 제목 ≠ 결제한 상품: 싼 상품 + 다른 투어 memo → 결제한 상품 이름', () => {
+    const memo = 'Tour: DMZ & Paju Day Tour | 2 pax | EN driver';
+    expect(customerServiceLabel({ product: 'tour_seoul_night', memo }, 'en')).toBe('Seoul Night Tour');
+    expect(customerServiceLabel({ product: 'charter_dmz', memo }, 'en')).toBe('DMZ & Paju Day Tour');
   });
 
   it('대표 이름: 사이트와 같은 나이트투어', () => {
@@ -107,6 +123,21 @@ describe('customerServiceLabel', () => {
   it('이미 사람이 쓴 이름은 그대로(하이픈을 밑줄로 바꾸지 않음)', () => {
     expect(customerServiceLabel({ product: 'Seoul City Tour' }, 'en')).toBe('Seoul City Tour');
     expect(customerServiceLabel({ product: 'K-pop Night Special' }, 'en')).toBe('K-pop Night Special');
+  });
+
+  it('한국어 운영 이름(옛 재처리 길)은 외국어 손님에게 일반 이름, 한국어 손님에게는 그대로', () => {
+    expect(customerServiceLabel({ product: '전세 투어 (서울 시내)' }, 'en')).toBe('CocoTrip Service');
+    expect(customerServiceLabel({ product: '전세 투어 (서울 시내)' }, 'ja')).toBe('CocoTripサービス');
+    expect(customerServiceLabel({ product: '전세 투어 (서울 시내)' }, 'ko')).toBe('전세 투어 (서울 시내)');
+  });
+});
+
+describe('손님 메일 상품 칸 (2026-12-13 형제 길)', () => {
+  it('수동 결제 확정 메일: 코드 대신 손님 언어 이름', () => {
+    const mail = buildManualPaymentEmail('confirmed', { productType: 'tour_seoul_night', language: 'ja', bookingRef: 'CT-1', priceKRW: 1000 });
+    expect(mail.html).toContain('ソウル ナイトツアー');
+    expect(mail.html).not.toContain('tour_seoul_night');
+    expect(mail.text).not.toContain('tour_seoul_night');
   });
 });
 

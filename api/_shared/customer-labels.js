@@ -49,16 +49,19 @@ const PREFIXES = [
 
 // 투어 예약창 memo 맨 앞 'Tour: <영어 제목>' 으로 투어 제목을 찾는다 (src/data/tours.ts title 그대로, 시험이 잠금).
 // 투어 6개는 상품 코드가 charter_* 라서 코드만 보면 단양·강화·남이섬이 모두 "서울 근교 차터"로 나간다.
+// memo 는 손님 브라우저가 보낸 글이라, 예약의 상품 코드가 그 투어의 코드(tours.ts TOUR_TO_PRODUCT_TYPE)와 같을 때만 믿는다
+// (싼 상품을 결제하고 memo 만 다른 투어로 바꿔 회사 바우처에 그 투어 이름이 찍히는 것을 막는다). code null = memo 제목을 안 씀.
+const t = (code, names) => ({ code, names });
 const TOURS_BY_EN_TITLE = {
-  'Seoul City Full-Day Tour': n('서울 시티투어 (1일)', 'Seoul City Full-Day Tour', 'ソウル シティツアー（1日）', '首尔城市一日游'),
-  'Seoul Night Tour': PRODUCTS.tour_seoul_night,
-  'Danyang Nature Day Tour': n('단양 자연 투어 (1일)', 'Danyang Nature Day Tour', '丹陽 自然ツアー（1日）', '丹阳自然一日游'),
-  'Incheon & Ganghwa Island Tour': n('인천·강화도 투어 (1일)', 'Incheon & Ganghwa Island Tour', '仁川・江華島ツアー（1日）', '仁川·江华岛一日游'),
-  'DMZ & Paju Day Tour': n('DMZ 파주 투어 (1일)', 'DMZ & Paju Day Tour', 'DMZ・坡州 ツアー（1日）', 'DMZ非军事区·坡州一日游'),
-  'Nami Island & Chuncheon Tour': n('남이섬·춘천 투어 (1일)', 'Nami Island & Chuncheon Tour', 'ナミ島・春川 ツアー（1日）', '南怡岛·春川一日游'),
-  'Gyeongju History Day Tour': n('경주 역사 투어 (1일)', 'Gyeongju History Day Tour', '慶州 歴史ツアー（1日）', '庆州历史一日游'),
-  'Busan City Day Tour': n('부산 시티투어 (1일)', 'Busan City Day Tour', '釜山 シティツアー（1日）', '釜山城市一日游'),
-  'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)': n('한국 멀티시티 3일 2박 (서울·경주·부산)', 'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)', '韓国マルチシティ 3日2泊（ソウル・慶州・釜山）', '韩国多城市三天两夜（首尔·庆州·釜山）'),
+  'Seoul City Full-Day Tour': t('charter_seoul_city', n('서울 시티투어 (1일)', 'Seoul City Full-Day Tour', 'ソウル シティツアー（1日）', '首尔城市一日游')),
+  'Seoul Night Tour': t('tour_seoul_night', PRODUCTS.tour_seoul_night),
+  'Danyang Nature Day Tour': t('charter_seoul_suburb', n('단양 자연 투어 (1일)', 'Danyang Nature Day Tour', '丹陽 自然ツアー（1日）', '丹阳自然一日游')),
+  'Incheon & Ganghwa Island Tour': t('charter_seoul_suburb', n('인천·강화도 투어 (1일)', 'Incheon & Ganghwa Island Tour', '仁川・江華島ツアー（1日）', '仁川·江华岛一日游')),
+  'DMZ & Paju Day Tour': t('charter_dmz', n('DMZ 파주 투어 (1일)', 'DMZ & Paju Day Tour', 'DMZ・坡州 ツアー（1日）', 'DMZ非军事区·坡州一日游')),
+  'Nami Island & Chuncheon Tour': t('charter_seoul_suburb', n('남이섬·춘천 투어 (1일)', 'Nami Island & Chuncheon Tour', 'ナミ島・春川 ツアー（1日）', '南怡岛·春川一日游')),
+  'Gyeongju History Day Tour': t('charter_gyeongju', n('경주 역사 투어 (1일)', 'Gyeongju History Day Tour', '慶州 歴史ツアー（1日）', '庆州历史一日游')),
+  'Busan City Day Tour': t('charter_busan', n('부산 시티투어 (1일)', 'Busan City Day Tour', '釜山 シティツアー（1日）', '釜山城市一日游')),
+  'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)': t(null, n('한국 멀티시티 3일 2박 (서울·경주·부산)', 'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)', '韓国マルチシティ 3日2泊（ソウル・慶州・釜山）', '韩国多城市三天两夜（首尔·庆州·釜山）')),
 };
 
 function pickLang(language) {
@@ -67,12 +70,14 @@ function pickLang(language) {
 }
 
 // ponytail: memo 머리 규칙이 api/_ai-employees.js memoDetailsForAi 와 2곳 — 꼴이 바뀌면 같이 고친다.
-function tourFromMemo(memo) {
+function tourFromMemo(memo, code) {
   if (typeof memo !== 'string' || !memo) return null;
   const parts = memo.split(' | ');
   const tour = /^Tour: (.+)$/.exec(parts[0]);
   if (!tour || !/^\d{1,2} pax$/.test(parts[1] || '') || !/^(EN|JA|ZH|KO) driver$/.test(parts[2] || '')) return null;
-  return Object.prototype.hasOwnProperty.call(TOURS_BY_EN_TITLE, tour[1]) ? TOURS_BY_EN_TITLE[tour[1]] : null;
+  if (!Object.prototype.hasOwnProperty.call(TOURS_BY_EN_TITLE, tour[1])) return null;
+  const entry = TOURS_BY_EN_TITLE[tour[1]];
+  return entry.code && entry.code === code ? entry.names : null;
 }
 
 /**
@@ -85,11 +90,11 @@ export function customerServiceLabel(booking, language = 'en') {
   const lang = pickLang(language);
   const b = booking || {};
   const raw = String(b.product || b.productType || '').trim();
+  const key = raw.replace(/-/g, '_');
 
-  const tour = tourFromMemo(b.memo);
+  const tour = tourFromMemo(b.memo, key);
   if (tour) return tour[lang];
 
-  const key = raw.replace(/-/g, '_');
   if (Object.prototype.hasOwnProperty.call(PRODUCTS, key)) return PRODUCTS[key][lang];
   for (const [p, names] of PREFIXES) {
     if (key === p || key.startsWith(p + '_')) return names[lang];
@@ -97,6 +102,9 @@ export function customerServiceLabel(booking, language = 'en') {
 
   // 빔·'-'·처리기 기본값·코드 꼴 → 일반 이름
   if (!raw || raw === '-' || raw === GENERIC.ko || raw === GENERIC.en || /^[a-z0-9_]+$/i.test(key)) return GENERIC[lang];
+
+  // 한국어 글(옛 재처리 길이 넘기던 운영용 이름 등)을 외국어 손님에게 그대로 보내지 않는다.
+  if (lang !== 'ko' && /[가-힣]/.test(raw)) return GENERIC[lang];
 
   // 이미 사람이 읽는 이름 → 원래 글 그대로('-' → '_' 바꾼 key 를 돌려주면 "K-pop" 이 깨진다)
   return raw;

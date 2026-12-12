@@ -22,6 +22,7 @@ import { Buffer } from 'buffer';
 import { sendEmail } from '../_send-email.js';
 import { sendDiscord } from '../_shared/notify.js';
 import { escapeHtml } from '../_shared/escape.js';
+import { customerServiceLabel } from '../_shared/customer-labels.js';
 
 // ── Firebase Admin 초기화 (daily-report.js 패턴 — FIREBASE_* / GOOGLE_SERVICE_ACCOUNT_KEY fallback) ──
 async function getDb() {
@@ -190,6 +191,8 @@ function buildReminderEmail(booking, lang) {
   const mypageUrl = 'https://cocotripkr.com/mypage';
   const refundList = t.refundLines.map((l) => `<li style="margin:6px 0;">${l}</li>`).join('');
   const contactList = t.contactLines.map((l) => `<li style="margin:4px 0;">${l}</li>`).join('');
+  // 2026-12-13: 상품 칸 = 내부 코드 대신 손님 언어 이름.
+  const productLabel = customerServiceLabel({ productType: booking.productType, memo: booking.memo }, lang);
 
   const html = `<!DOCTYPE html>
 <html lang="${lang}">
@@ -212,7 +215,7 @@ function buildReminderEmail(booking, lang) {
         <h2 style="margin:0 0 12px;font-size:15px;color:#1a1a2e;">${t.bookingTitle}</h2>
         <table style="width:100%;border-collapse:collapse;font-size:13px;">
           <tr><td style="padding:6px 0;color:#6b7280;width:120px;">${t.refLabel}</td><td style="font-family:monospace;font-weight:600;">${booking.bookingRef || '-'}</td></tr>
-          <tr><td style="padding:6px 0;color:#6b7280;">${t.productLabel}</td><td style="font-weight:600;">${booking.productType || '-'}</td></tr>
+          <tr><td style="padding:6px 0;color:#6b7280;">${t.productLabel}</td><td style="font-weight:600;">${escapeHtml(productLabel)}</td></tr>
           <tr><td style="padding:6px 0;color:#6b7280;">${t.dateLabel}</td><td style="font-weight:600;">${booking.tourDate || '-'}</td></tr>
           <tr><td style="padding:6px 0;color:#6b7280;">${t.pickupLabel}</td><td>${escapeHtml(booking.pickupLocation || '-')}</td></tr>
           <tr><td style="padding:6px 0;color:#6b7280;">${t.paxLabel}</td><td>${booking.paxCount || '-'} ${t.paxUnit}</td></tr>
@@ -251,7 +254,7 @@ function buildReminderEmail(booking, lang) {
     '',
     `── ${t.bookingTitle} ──`,
     `${t.refLabel}: ${booking.bookingRef || '-'}`,
-    `${t.productLabel}: ${booking.productType || '-'}`,
+    `${t.productLabel}: ${productLabel}`,
     `${t.dateLabel}: ${booking.tourDate || '-'}`,
     `${t.pickupLabel}: ${booking.pickupLocation || '-'}`,
     `${t.paxLabel}: ${booking.paxCount || '-'} ${t.paxUnit}`,
