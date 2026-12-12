@@ -44,3 +44,14 @@ export const KOGL_PHOTO_CREDIT: Record<Language, string> = {
   ja: '写真：韓国観光公社（KOGL Type 1）',
   zh: '照片：韩国观光公社（KOGL Type 1）',
 };
+
+/** 출처 웹사이트 링크 — 공공누리 1유형 "온라인에서 링크가 가능하면 출처 웹사이트 링크를 제공" 조건. 사진을 받은 한국관광콘텐츠랩(운영자 2026-12-12). */
+export const KOGL_PHOTO_SOURCE_URL = 'https://conlab.visitkorea.or.kr';
+
+/** 출처 줄에서 링크를 거는 기관 이름 — KOGL_PHOTO_CREDIT[언어] 안에 글자 그대로 들어 있어야 한다(시험이 잠금). */
+export const KOGL_PHOTO_AGENCY: Record<Language, string> = {
+  ko: '한국관광공사',
+  en: 'Korea Tourism Organization',
+  ja: '韓国観光公社',
+  zh: '韩国观光公社',
+};

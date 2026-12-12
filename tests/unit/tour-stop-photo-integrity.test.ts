@@ -329,6 +329,9 @@ describe('투어 stop 사진 내용 계약 (P0 2026-08-21 — 장소 오배선 �
 
   // stopPhotoEntries() 는 "/" 경로만 남긴다 → G 는 http(Storage·외부) 사진까지 보도록 따로 돈다.
   it('G. stop 사진은 공공누리 1유형 확인본만 (AI 사람 사진·출처 모르는 사진 차단)', () => {
+    // 빈 목록이면 아무것도 안 보고 초록이 된다(자료 꼴이 바뀌거나 TOURS 가 비면) → 본 사진 수부터 잠근다.
+    const withPhoto = TOURS.flatMap((tour) => (tour.stops || []).filter((stop) => stop.photo));
+    expect(withPhoto.length, 'G 가 본 정류장 사진이 0장 — 정류장 자료 꼴이 바뀌었는지 볼 것').toBeGreaterThan(0);
     const notKogl = TOURS.flatMap((tour) =>
       (tour.stops || [])
         .filter((stop) => stop.photo && !isKoglType1Photo(stop.photo))
@@ -346,6 +349,8 @@ describe('투어 stop 사진 내용 계약 (P0 2026-08-21 — 장소 오배선 �
   });
 
   it('G3. 갤러리·대표 사진도 공공누리 1유형 확인본만 (AI 사람 사진 /tourists/·출처 모르는 사진 차단)', () => {
+    const checked = TOURS.flatMap((tour) => [tour.thumbnail, ...(tour.images || [])]);
+    expect(checked.length, 'G3 가 본 사진이 0장 — 투어 자료 꼴이 바뀌었는지 볼 것').toBeGreaterThan(0);
     const notKogl = TOURS.flatMap((tour) =>
       [tour.thumbnail, ...(tour.images || [])]
         .filter((p) => !isKoglType1Photo(p))
