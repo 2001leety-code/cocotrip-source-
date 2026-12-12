@@ -514,7 +514,7 @@ const originalHandler = async (event) => {
     pickupTime,
     // 2026-12-12 (운영자 결정 C): 처리기 들머리 그물 — 배포 전에 쌓인 재시도·옛 문서 다시 보내기·수동 결제 길도 링크·길이를 막는다.
     pickupLocation: cleanPickupText(pickupLocation),
-    dropoffLocation: dropoffLocation || '',
+    dropoffLocation: cleanPickupText(dropoffLocation),
     paxCount: paxCount || 1,
     vehicleType: vehicleType || '스타리아',
     amountUSD: amountUSDSafe.toFixed(2),
@@ -837,8 +837,8 @@ const originalHandler = async (event) => {
       voucherEmailErr = err.message || 'unknown';
       console.error('[booking-processor] 이메일 발송 실패:', err.message);
       // 🔴 2026-07-29: "실패" 와 "결과 미상" 을 구분한다.
-      //   연결·인증·수신자 오류는 **메일이 나가지 않은 것이 확실**하다 → 마커를 풀어 재발송.
-      //   타임아웃·소켓 끊김은 DATA 를 이미 보낸 뒤일 수 있다 → 재발송하면 중복이다.
+      //   인증·수신자·DNS 오류와 본문 거절은 **메일이 나가지 않은 것이 확실**하다 → 마커를 풀어 재발송.
+      //   타임아웃·소켓 끊김·연결 끊김(ECONNECTION — 2026-12-12 총괄 결정 F)은 DATA 를 이미 보낸 뒤일 수 있다 → 재발송하면 중복이다.
       //   확신이 없으면 보내지 않고 운영자 검토로 넘긴다.
       if (isAmbiguousSendError(err)) {
         const db = stepDb();

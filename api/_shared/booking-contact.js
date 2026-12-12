@@ -62,6 +62,13 @@ export function cleanPickupText(value) {
   return Array.from(s).slice(0, PICKUP_MAX).join('').trim();
 }
 
+/** 2026-12-12 (운영자 결정 4): 다듬고 나니 빈 칸의 이름(운영자 알림용) — 손님 글은 돌려주지 않는다. */
+export function emptiedPlaceNames(pickupLocation, dropoffLocation) {
+  return [['픽업', pickupLocation], ['도착지', dropoffLocation]]
+    .filter(([, raw]) => typeof raw === 'string' && raw.trim() !== '' && cleanPickupText(raw) === '')
+    .map(([name]) => name);
+}
+
 /** "성 이름" — same order as the charter form (Step5DateOptions), empty unless both parts exist. */
 export function joinContactName(lastName, firstName) {
   return lastName && firstName ? `${lastName} ${firstName}` : '';

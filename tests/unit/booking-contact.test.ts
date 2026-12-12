@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { cleanContactName, cleanContactEmail, joinContactName, cleanPickupText } from '../../api/_shared/booking-contact.js';
+import { cleanContactName, cleanContactEmail, joinContactName, cleanPickupText, emptiedPlaceNames } from '../../api/_shared/booking-contact.js';
 import { findKeyPaths, PAYMENT_COPY_TRIP_KEYS } from '../../api/_shared/privacy-retention.js';
 
 const ch = (cp: number) => String.fromCharCode(cp);
@@ -151,6 +151,22 @@ describe('cleanPickupText', () => {
     expect(cleanPickupText('ww<w.evil.example')).not.toMatch(/www\./i);
     expect(cleanPickupText('htt https://x.example ps://evil.example')).not.toMatch(/:\/\//);
     expect(cleanPickupText('ht<tp://evil.example')).not.toMatch(/:\/\//);
+  });
+
+  it('emptiedPlaceNames names only the fields cleaning emptied — never the text (operator decision 4)', () => {
+    expect(emptiedPlaceNames('https://evil.example', 'Seoul Station')).toEqual(['\ud53d\uc5c5']);
+    expect(emptiedPlaceNames('Lobby https://evil.example', 'www.evil.example')).toEqual(['\ub3c4\ucc29\uc9c0']);
+    expect(emptiedPlaceNames('https://a.example', 'http://b.example')).toEqual(['\ud53d\uc5c5', '\ub3c4\ucc29\uc9c0']);
+    expect(emptiedPlaceNames('', undefined)).toEqual([]);
+    expect(emptiedPlaceNames('  ', 42)).toEqual([]);
+  });
+
+  it('sibling paths (hub decision 7): manual payment stores cleaned text, the refund reminder escapes the pickup', () => {
+    const manual = readFileSync(join(process.cwd(), 'api/manual-payment-request.js'), 'utf8');
+    expect(manual).toContain('pickupLocation: cleanPickupText(pickupLocation), dropoffLocation: cleanPickupText(dropoffLocation),');
+    const refund = readFileSync(join(process.cwd(), 'api/_crons/refund-reminder.js'), 'utf8');
+    expect(refund).toContain("<td>${escapeHtml(booking.pickupLocation || '-')}</td>");
+    expect(refund).not.toContain("<td>${booking.pickupLocation || '-'}</td>");
   });
 
   it('caps at 200 code points without splitting an emoji, and rejects non-strings', () => {

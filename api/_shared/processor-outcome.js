@@ -158,10 +158,17 @@ export function outcomeFromResponseBody(body) {
   return OUTCOME.RETRYABLE;
 }
 
+// 본문(DATA) 전에 끝난 SMTP 실패 — Resend → Gmail 넘김(_send-email.js)도 이 목록을 쓴다(두 목록이 따로 놀지 않게 한 곳에).
+export const SMTP_NOT_SENT_CODES = new Set(['EAUTH', 'EENVELOPE', 'EDNS']);
+const CERTAIN_SEND_FAILURES = new Set([...SMTP_NOT_SENT_CODES, 'EMESSAGE']);
+
 /**
  * SMTP 오류가 "확실히 안 나갔다" 인지 "나갔는지 모른다" 인지 가른다.
  *
- * 확실히 안 나감 — 연결 자체를 못 맺음(EAUTH/ECONNECTION/EENVELOPE/EDNS) → 재발송 안전.
+ * 확실히 안 나감 — 서버가 본문(DATA)을 받기 전에 끝난 실패(EAUTH/EENVELOPE/EDNS) + 본문을 받고 "안 받겠다"고 답한
+ *   EMESSAGE → 재발송 안전.
+ * (2026-12-12 총괄 결정 F) ECONNECTION 은 뺐다 — nodemailer 원본에서 "Connection closed unexpectedly" 는 본문을 보내고
+ *   250 을 기다리는 중에도 난다 → 아래 "알 수 없음". 메일 서버가 끊긴 날은 자동 재발송 대신 운영자 "결과 미상" 알림.
  * 알 수 없음   — 타임아웃·소켓 끊김은 **DATA 를 이미 보낸 뒤**일 수 있다. 재발송하면 중복.
  *   SMTP 에는 멱등 키가 없어서 서버가 이미 받았는지 확인할 방법이 없다.
  */
@@ -169,9 +176,7 @@ export function isAmbiguousSendError(err) {
   // _send-email.js 가 "SMTP 에 넘기기 전 실패" 에 preSend 를 붙인다 (env 미설정·일일 한도).
   if (err && err.preSend === true) return false;
   const code = String((err && err.code) || '').toUpperCase();
-  // 연결·인증·수신자 거절 — SMTP 서버가 본문을 받기 전에 끝난 실패다.
-  const CERTAIN_FAILURES = new Set(['EAUTH', 'ECONNECTION', 'EENVELOPE', 'EDNS', 'EMESSAGE']);
-  if (CERTAIN_FAILURES.has(code)) return false;
-  // 그 외(타임아웃·소켓 끊김·정체불명)는 DATA 를 이미 보낸 뒤일 수 있다 → 재발송 금지.
+  if (CERTAIN_SEND_FAILURES.has(code)) return false;
+  // 그 외(타임아웃·소켓 끊김·연결 끊김·정체불명)는 DATA 를 이미 보낸 뒤일 수 있다 → 재발송 금지.
   return true;
 }
