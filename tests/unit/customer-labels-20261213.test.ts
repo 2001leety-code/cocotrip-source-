@@ -9,6 +9,8 @@ import { resolve } from 'node:path';
 import { customerServiceLabel, customerVehicleLabel } from '../../api/_shared/customer-labels.js';
 // @ts-expect-error — api JS 모듈 (타입 선언 없음)
 import { buildManualPaymentEmail } from '../../api/_shared/manual-payment-emails.js';
+import { describePointLog } from '../../src/lib/pointLogText';
+import { loadLocale } from '../../src/i18n';
 import koJson from '../../src/i18n/locales/ko.json';
 import enJson from '../../src/i18n/locales/en.json';
 import jaJson from '../../src/i18n/locales/ja.json';
@@ -149,6 +151,16 @@ describe('마이페이지 productLabels 와 같은 이름 (2026-12-13)', () => {
         expect(customerServiceLabel({ product: key }, lang), `${lang}/${key}`).toBe(value);
       }
     }
+  });
+});
+
+describe('마이페이지 포인트 내역 (2026-12-13)', () => {
+  it('결제 적립 문장의 상품 코드를 손님 언어 이름으로, 모르는 코드는 원문 그대로', async () => {
+    await loadLocale('ko');
+    expect(describePointLog('Booking confirmed: tour_seoul_night $68', 'en')).toBe('Booking confirmed — Seoul Night Tour ($68)');
+    expect(describePointLog('Booking confirmed: tour_seoul_night $68', 'ko')).toBe('예약 확정 적립 — 서울 나이트투어 ($68)');
+    expect(describePointLog('Booking confirmed: xyz_unknown $5', 'en')).toBe('Booking confirmed: xyz_unknown $5');
+    expect(describePointLog('Booking confirmed: ai_planner_full $5', 'en')).toBe('Booking confirmed: ai_planner_full $5');
   });
 });
 

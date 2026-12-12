@@ -11,7 +11,22 @@
  *   (운영자가 손으로 쓴 설명까지 뭉개면 안 된다).
  */
 
+import { getLocaleSync } from '@/i18n';
+
 export type PointLogLang = 'ko' | 'en' | 'ja' | 'zh';
+
+/**
+ * `Booking confirmed: tour_seoul_night $68` — 결제 적립 기록(api/booking-processor.js).
+ * 상품 칸이 내부 코드라 손님 언어 상품 이름(mypage.productLabels)으로 바꿔 그린다 (2026-12-13).
+ */
+const BOOKING_RE = /^Booking confirmed:\s*(.+?)\s*\$([0-9.,]+)\s*$/;
+
+const BOOKING_TEXT: Record<PointLogLang, (name: string, usd: string) => string> = {
+  ko: (n, a) => `예약 확정 적립 — ${n} ($${a})`,
+  en: (n, a) => `Booking confirmed — ${n} ($${a})`,
+  ja: (n, a) => `予約確定ポイント — ${n} ($${a})`,
+  zh: (n, a) => `预订确认积分 — ${n} ($${a})`,
+};
 
 /** 이 보정이 남긴 역분개 문장. api/… 실행부가 쓴 정확한 접두사. */
 const CORRECTION_PREFIX =
@@ -49,6 +64,14 @@ export function describePointLog(description: string | undefined, lang: string):
 
   const m = raw.match(AI_PLAN_RE);
   if (m) return AI_PLAN_TEXT[l](m[1]);
+
+  const b = raw.match(BOOKING_RE);
+  if (b) {
+    const labels = (getLocaleSync(l).mypage?.productLabels || {}) as Record<string, string>;
+    const label = labels[b[1].replace(/-/g, '_')];
+    // 모르는 코드는 원문 그대로(손으로 쓴 글·새 상품을 뭉개지 않는다). 가격 자리표시가 든 이름은 안 쓴다.
+    if (label && !label.includes('{')) return BOOKING_TEXT[l](label, b[2]);
+  }
 
   return raw;
 }
