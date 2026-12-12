@@ -38,6 +38,7 @@ const toursTs = read('src', 'data', 'tours.ts');
 const regionsTsx = read('src', 'sections', 'Regions.tsx');
 const vercelConfig = JSON.parse(read('vercel.json')) as {
   redirects: { source: string; destination: string; permanent: boolean }[];
+  rewrites: { source: string; destination: string }[];
 };
 const legacyLedger = JSON.parse(read('config', 'legacy-blogger-guide-import-ledger.json')) as {
   reviews: {
@@ -214,6 +215,10 @@ describe('/charter — 공개 라우트이므로 색인 대상', () => {
     expect(block).toContain('<Navigate to="/charter" replace');
     expect(appTsx).not.toMatch(/import\(['"]@\/pages\/CharterPage['"]\)/);
     expect(isNoindexPath('/charter-legacy')).toBe(true);
+    // 옛 북마크·메일 링크가 화면(→ Navigate)까지 오려면 SPA rewrite 가 이 주소를 index.html 로 넘겨야 한다.
+    // 빠지면 마지막 규칙이 받아 404 가 된다 — CharterPage 정리 때 같이 지우지 말 것.
+    const spa = vercelConfig.rewrites.filter((r) => r.destination === '/index.html');
+    expect(spa.some((r) => new RegExp(`^${r.source}$`).test('/charter-legacy'))).toBe(true);
   });
 
   it('/charter 무JS 본문용 공개 정보 섹션이 페이지에 마운트돼 있다', () => {
