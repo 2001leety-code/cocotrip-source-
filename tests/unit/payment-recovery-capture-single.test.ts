@@ -524,6 +524,7 @@ describe('capturePaypalOrder — booker (form) name/email, 2026-12-11 decisions 
   it('dirty input is cleaned at the trust boundary (formula lead, markup, bad email); half a name gives no joined name', async () => {
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
     await call({ ...baseBody, bookerLastName: '=HYPERLINK("x")<b>', bookerFirstName: '', bookerEmail: '=cmd@x.com' });
-    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ bookerLastName: 'HYPERLINK("x")b', bookerFirstName: '', bookerName: '', bookerEmail: '' });
+    // 2026-12-12 (#1570 Fable 꼭 1): 이름 = 이름 글자만 → 괄호·따옴표도 빠진다.
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ bookerLastName: 'HYPERLINKxb', bookerFirstName: '', bookerName: '', bookerEmail: '' });
   });
 });

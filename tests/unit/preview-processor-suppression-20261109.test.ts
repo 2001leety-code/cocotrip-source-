@@ -65,7 +65,8 @@ async function runProcessor(opts: RunOpts = {}) {
   const deps: Record<string, unknown> = {
     results,
     orderID: 'order-test',
-    booking: { fake: true },
+    // 처리기는 늘 booking.customerEmail = 폼 이메일 || payerEmail. 여기는 폼 이메일 없음 = PayPal 주소 → AI 메일 길(Fable 꼭 1 템플릿은 남의 주소일 때만).
+    booking: { fake: true, customerEmail: 'redacted' },
     storedBooking: null,
     isGuestManagedBooking: (): boolean => false,
     stepGuards: { skipSheets: false, skipVoucher: false },

@@ -745,14 +745,22 @@ const originalHandler = async (event) => {
       let voucherText = '';
 
       // Gemini로 이메일 + 바우처 생성 시도
-      try {
-        [emailContent, voucherText] = await Promise.all([
-          generateConfirmationEmail(booking, language),
-          generateVoucherText(booking),
-        ]);
-      } catch (aiErr) {
-        console.warn('[booking-processor] AI 이메일 생성 실패, 기본 템플릿 사용:', aiErr.message);
+      // 2026-12-12 (Fable 검토 꼭 1): 받는 곳이 결제한 PayPal 주소가 아니면(폼 이메일 — 남의 주소일 수 있다) AI 를 쓰지 않고
+      //   기본 템플릿(정해진 글 + 칸마다 escape, AI 실패 때와 같은 메일). 손님이 넣은 이름·픽업 글이 AI 프롬프트에 들어가
+      //   회사 주소에서 남에게 가는 메일의 제목·본문·바우처 글이 되는 길을 막는다.
+      //   받는 곳 = PayPal 주소(폼 이메일 없음·같은 주소)면 지금처럼 AI.
+      if (!sameEmailAddress(booking.customerEmail, payerEmail)) {
         emailContent = buildDefaultConfirmationEmail(booking, walletUrl, itineraryData, language);
+      } else {
+        try {
+          [emailContent, voucherText] = await Promise.all([
+            generateConfirmationEmail(booking, language),
+            generateVoucherText(booking),
+          ]);
+        } catch (aiErr) {
+          console.warn('[booking-processor] AI 이메일 생성 실패, 기본 템플릿 사용:', aiErr.message);
+          emailContent = buildDefaultConfirmationEmail(booking, walletUrl, itineraryData, language);
+        }
       }
 
       // 게스트 예약 관리(취소) 링크 (2026-10-23, ②a) — Firestore 원본(storedBooking)으로만 판정·발급.
@@ -783,7 +791,21 @@ const originalHandler = async (event) => {
       console.log('[booking-processor] 확인 메일 받는 곳:', bookerEmail ? 'form' : 'paypal', manageSeparately ? '| 관리 링크 = PayPal 따로' : '');
       manageLinkHeld = manageSeparately;
       if (manageSeparately) await markManageLinkPending(orderID, storedBooking);
-      await sendBookingConfirmation(confirmTo, emailContent, voucherText, pdfBuffer, walletUrl, manageSeparately ? null : manage, language);
+      try {
+        await sendBookingConfirmation(confirmTo, emailContent, voucherText, pdfBuffer, walletUrl, manageSeparately ? null : manage, language);
+      } catch (sendErr) {
+        // 2026-12-12 (Fable 검토 꼭 2): 메일 서버가 폼 주소로 가는 메일을 받지 않았다 — EENVELOPE(받는 사람 거절)·EMESSAGE(본문 거절).
+        //   둘 다 isAmbiguousSendError 가 "확실히 안 나감"으로 보는 오류 → 결제한 PayPal 주소로 한 번만 다시 보낸다
+        //   (그대로 두면 다시 처리해도 같은 폼 주소로만 보내 손님이 확인 메일을 한 통도 못 받는다).
+        //   다시 보내는 곳 = 링크 받는 곳과 같은 예약 문서의 PayPal 주소(링크가 없으면 요청의 payerEmail). 이 메일에는 관리 링크를
+        //   넣지 않는다 — 링크는 아래에서 지금처럼 따로(예약 문서 PayPal 주소로만).
+        //   그 밖의 오류(결과 미상 포함)·받는 곳이 이미 PayPal 주소·다시 보내기 실패는 바깥 catch 가 지금처럼 가른다.
+        const refusedCode = String((sendErr && sendErr.code) || '').toUpperCase();
+        const paypalTo = linkTo || payerEmail;
+        if (!(refusedCode === 'EENVELOPE' || refusedCode === 'EMESSAGE') || sameEmailAddress(confirmTo, paypalTo)) throw sendErr;
+        console.warn('[booking-processor] 폼 이메일 거절 → PayPal 주소로 한 번 다시 보냄:', refusedCode);
+        await sendBookingConfirmation(paypalTo, emailContent, voucherText, pdfBuffer, walletUrl, null, language);
+      }
       results.steps.email = 'ok';
       voucherEmailOk = true;
       // 🔴 실제 발송이 끝난 뒤에만 completed. 이 기록이 실패하면 completeBookingStep 이

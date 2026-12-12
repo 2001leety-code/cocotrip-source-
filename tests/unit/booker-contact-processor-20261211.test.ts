@@ -8,15 +8,20 @@
  *  - 따로 보내기 실패 = 확인 메일 단계를 다시 열지 않는다(두 통 방지) · manageLinkPending 이 남아 어드민이 다시 보낸다 ·
  *       알림에 링크·주소가 없다. 성공하면 pending 을 지우고 manageLinkSentAt.
  *  - payerName·payerEmail 은 문서에서 그대로(정산·환불 근거).
+ *  - Fable 꼭 1 (2026-12-12): 확인 메일 받는 곳이 PayPal 주소가 아니면 AI 메일·바우처 글을 쓰지 않고 기본 템플릿(폼 값).
+ *       받는 곳 = PayPal 주소(폼 이메일 없음·같은 주소)면 지금처럼 AI.
+ *  - Fable 꼭 2 (2026-12-12): 메일 서버가 폼 주소를 거절(EENVELOPE·EMESSAGE)하면 PayPal 주소로 한 번만 다시 보낸다.
+ *       결과 미상·이미 PayPal 주소·다시 보내기 실패는 지금 길 그대로.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
 
 const seen = vi.hoisted(() => ({
-  sheets: [] as any[], pdf: [] as any[], wallet: [] as any[], ai: [] as any[], aiVoucher: [] as any[],
+  sheets: [] as any[], pdf: [] as any[], wallet: [] as any[], ai: [] as any[], aiVoucher: [] as any[], template: [] as any[],
   dispatch: [] as any[], payment: [] as any[], confirm: [] as any[][], plain: [] as any[], alerts: [] as any[],
   plainFail: null as null | Error,
   confirmFail: null as null | Error,
+  confirmFailOnce: false,
   pendingAtConfirm: [] as any[],
 }));
 let db: ReturnType<typeof createFakeFirestore>;
@@ -40,9 +45,13 @@ vi.mock('../../api/_send-email.js', () => ({
     seen.confirm.push(args);
     // "보내야 함" 표시가 확인 메일보다 먼저 남았는지 — 보내는 순간의 문서 상태.
     seen.pendingAtConfirm.push((db.__get(`bookings/ORD-BOOKER-1`) || {}).manageLinkPending || null);
-    if (seen.confirmFail) throw seen.confirmFail;
+    if (seen.confirmFail) {
+      const e = seen.confirmFail;
+      if (seen.confirmFailOnce) seen.confirmFail = null;
+      throw e;
+    }
   }),
-  buildDefaultConfirmationEmail: () => ({ subject: 's', html: 'h', text: 't' }),
+  buildDefaultConfirmationEmail: vi.fn((b: any) => { seen.template.push({ ...b }); return { subject: 's', html: 'h', text: 't' }; }),
   sendEmail: vi.fn(async (opts: any) => {
     seen.plain.push(opts);
     if (seen.plainFail) throw seen.plainFail;
@@ -100,7 +109,7 @@ function seed(doc: Record<string, unknown> = {}) {
   });
 }
 
-const customerSides = () => [seen.sheets, seen.pdf, seen.wallet, seen.ai, seen.aiVoucher, seen.dispatch, seen.payment];
+const customerSides = () => [seen.sheets, seen.pdf, seen.wallet, seen.dispatch, seen.payment];
 
 beforeEach(() => {
   process.env.INTERNAL_API_TOKEN = 'secret-tok';
@@ -108,9 +117,10 @@ beforeEach(() => {
   process.env.VERCEL_URL = 'preview-host.vercel.app';
   process.env.GOOGLE_SHEETS_SPREADSHEET_ID = 'S';
   process.env.BOOKING_MANAGE_SIGNING_SECRET = 'b'.repeat(48);
-  for (const list of [...customerSides(), seen.confirm, seen.plain, seen.alerts, seen.pendingAtConfirm]) list.length = 0;
+  for (const list of [...customerSides(), seen.ai, seen.aiVoucher, seen.template, seen.confirm, seen.plain, seen.alerts, seen.pendingAtConfirm]) list.length = 0;
   seen.plainFail = null;
   seen.confirmFail = null;
+  seen.confirmFailOnce = false;
   vi.mocked(notify).mockClear();
   global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true }), text: async () => '' })) as never;
   vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -126,25 +136,34 @@ afterEach(() => {
 });
 
 describe('booking-processor — 예약자(폼) 이름·이메일 (결정 d)', () => {
-  it('시트·PDF·지갑·AI 메일·바우처·텔레그램 두 알림이 모두 폼 이름·이메일, 문서의 PayPal 값은 그대로', async () => {
+  it('시트·PDF·지갑·기본 템플릿 메일·텔레그램 두 알림이 모두 폼 이름·이메일, 문서의 PayPal 값은 그대로', async () => {
     seed();
     const r = await run();
     expect(r.statusCode).toBe(200);
-    for (const list of customerSides()) {
+    for (const list of [...customerSides(), seen.template]) {
       expect(list).toHaveLength(1);
       expect(list[0].customerName).toBe(BOOKER.name);
       expect(list[0].customerEmail).toBe(BOOKER.email);
     }
+    // Fable 꼭 1: 받는 곳(폼) ≠ PayPal → AI 가 쓴 제목·본문·바우처 글 없이 기본 템플릿 그대로 보낸다.
+    expect(seen.ai).toHaveLength(0);
+    expect(seen.aiVoucher).toHaveLength(0);
+    expect(seen.confirm).toHaveLength(1);
+    expect(seen.confirm[0][0]).toBe(BOOKER.email);
+    expect(seen.confirm[0][1]).toEqual({ subject: 's', html: 'h', text: 't' });
+    expect(seen.confirm[0][2]).toBe('');
     expect(db.__get(DOC)).toMatchObject({ payerName: PAYER.name, payerEmail: PAYER.email, bookerName: BOOKER.name, bookerEmail: BOOKER.email });
   });
 
   it('예약자 칸이 없으면(장바구니·옛 예약) 지금처럼 PayPal 이름·이메일', async () => {
     seed({ bookerLastName: undefined, bookerFirstName: undefined, bookerName: undefined, bookerEmail: undefined });
     await run();
-    for (const list of customerSides()) {
+    for (const list of [...customerSides(), seen.ai, seen.aiVoucher]) {
+      expect(list).toHaveLength(1);
       expect(list[0].customerName).toBe(PAYER.name);
       expect(list[0].customerEmail).toBe(PAYER.email);
     }
+    expect(seen.template).toHaveLength(0);
     expect(seen.confirm).toHaveLength(1);
     expect(seen.confirm[0][0]).toBe(PAYER.email);
     expect(seen.confirm[0][5]).toMatchObject({ url: expect.stringContaining('/booking/manage#t=') });
@@ -155,6 +174,71 @@ describe('booking-processor — 예약자(폼) 이름·이메일 (결정 d)', ()
     seed({ bookerName: '' });
     await run();
     expect(seen.sheets[0]).toMatchObject({ customerName: PAYER.name, customerEmail: BOOKER.email });
+  });
+});
+
+describe('booking-processor — 메일 서버가 폼 주소를 거절하면 PayPal 주소로 한 번 (Fable 꼭 2)', () => {
+  it.each(['EENVELOPE', 'EMESSAGE'])('%s → 확인 메일을 PayPal 주소로 한 번 다시 보내 성공, 관리 링크는 지금처럼 따로', async (code) => {
+    seed();
+    seen.confirmFail = Object.assign(new Error('refused'), { code });
+    seen.confirmFailOnce = true;
+    const r = await run();
+    expect(r.statusCode).toBe(200);
+    expect(seen.confirm.map((c) => c[0])).toEqual([BOOKER.email, PAYER.email]);
+    expect(seen.confirm[1][1]).toEqual({ subject: 's', html: 'h', text: 't' }); // 같은 기본 템플릿(AI 글 아님)
+    expect(seen.confirm[1][5]).toBeNull();
+    expect(seen.plain).toHaveLength(1);
+    expect(seen.plain[0].to).toBe(PAYER.email);
+    expect(db.__get(DOC).voucherError).toBeUndefined();
+    expect(JSON.stringify((console.warn as any).mock.calls)).not.toMatch(/@example\.invalid/);
+  });
+
+  it('다시 보내는 곳 = 예약 문서의 PayPal 주소(요청 본문 값이 달라도) · 링크는 넣지 않고 따로 한 번', async () => {
+    seed();
+    seen.confirmFail = Object.assign(new Error('refused'), { code: 'EENVELOPE' });
+    seen.confirmFailOnce = true;
+    await run({ payerEmail: 'body-other@example.invalid' });
+    expect(seen.confirm.map((c) => c[0])).toEqual([BOOKER.email, PAYER.email]);
+    expect(seen.confirm[1][5]).toBeNull();
+    expect(seen.plain.map((m) => m.to)).toEqual([PAYER.email]);
+  });
+
+  it('회원 예약(링크 없음)은 요청의 PayPal 주소로 다시 보낸다', async () => {
+    seed({ uid: 'member-1', userEmail: 'member@example.invalid' });
+    seen.confirmFail = Object.assign(new Error('refused'), { code: 'EMESSAGE' });
+    seen.confirmFailOnce = true;
+    await run();
+    expect(seen.confirm.map((c) => c[0])).toEqual([BOOKER.email, PAYER.email]);
+    expect(seen.confirm[1][5]).toBeNull();
+    expect(seen.plain).toHaveLength(0);
+  });
+
+  it('받는 곳이 이미 PayPal 주소면 다시 보내지 않는다(지금처럼 재시도 길)', async () => {
+    seed({ bookerEmail: PAYER.email });
+    seen.confirmFail = Object.assign(new Error('refused'), { code: 'EENVELOPE' });
+    seen.confirmFailOnce = true;
+    await run();
+    expect(seen.confirm).toHaveLength(1);
+    expect(db.__get(DOC).voucherError).toBeDefined();
+  });
+
+  it('결과 미상(타임아웃)은 다시 보내지 않는다 — 두 통 방지', async () => {
+    seed();
+    seen.confirmFail = Object.assign(new Error('socket timeout'), { code: 'ETIMEDOUT' });
+    seen.confirmFailOnce = true;
+    await run();
+    expect(seen.confirm).toHaveLength(1);
+    expect(seen.plain).toHaveLength(0);
+  });
+
+  it('다시 보내기도 거절되면 한 번에서 멈추고 지금처럼 실패 기록 · 링크 안 보냄', async () => {
+    seed();
+    seen.confirmFail = Object.assign(new Error('refused'), { code: 'EENVELOPE' });
+    await run();
+    expect(seen.confirm.map((c) => c[0])).toEqual([BOOKER.email, PAYER.email]);
+    expect(seen.plain).toHaveLength(0);
+    expect(db.__get(DOC).voucherError).toBeDefined();
+    expect(db.__get(DOC).manageLinkPending).toMatchObject({ version: 0 });
   });
 });
 
@@ -186,6 +270,9 @@ describe('booking-processor — 확인 메일과 관리 링크 받는 곳 (결�
     seed({ bookerEmail: ' PAYER@Example.INVALID ' });
     await run();
     expect(seen.confirm).toHaveLength(1);
+    // 받는 곳 = PayPal 주소 → AI 메일 그대로(Fable 꼭 1 은 남의 주소일 때만).
+    expect(seen.ai).toHaveLength(1);
+    expect(seen.template).toHaveLength(0);
     expect(seen.pendingAtConfirm[0]).toBeNull();
     expect(seen.confirm[0][5]).toMatchObject({ url: expect.stringContaining('/booking/manage#t=') });
     expect(seen.plain).toHaveLength(0);
