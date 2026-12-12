@@ -38,6 +38,30 @@ export function cleanContactEmail(value) {
   return s.length <= EMAIL_MAX && s.indexOf('@') <= EMAIL_LOCAL_MAX && EMAIL_RE.test(s) ? s : '';
 }
 
+// 2026-12-12 (운영자 결정 C "링크·길이 막기"): 픽업 칸 자유 글 — 회사 메일·바우처 PDF·알림·시트에 그대로 찍히는 칸.
+//   NFKC(전각 ｈｔｔｐ：／／ 를 보통 글자로) · 줄바꿈·제어 글자 → 빈칸 · 보이지 않는 글자 지움(링크 지우기보다 먼저 —
+//   숨은 글자로 http 를 가르는 것을 막는다) · 링크(무엇://… · http:/https: · www. 로 시작하는 덩어리) → 빈칸(빈 글로
+//   바꾸면 양옆이 붙어 새 링크가 된다) · < > → 빈칸 · 빈칸 한 칸 · 맨 앞 = + - @ 지움(시트 수식) · 200글자(코드 포인트).
+//   `&` 는 남긴다(호텔 이름). 같은 입력엔 늘 같은 결과, 두 번 돌려도 같다(재시도·다시 처리가 달라지지 않는다).
+const PICKUP_MAX = 200;
+// http(s): 를 먼저 지운다 — 한 번에 지우면 "무엇://" 꼴이 앞에 붙은 낱말까지 먹는다("Hotelhttps://…" → Hotel 도 사라짐).
+const PICKUP_HTTP_RE = /https?:\S*/giu;
+const PICKUP_LINK_RE = /(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S*/giu;
+
+export function cleanPickupText(value) {
+  if (typeof value !== 'string') return '';
+  const s = value.normalize('NFKC')
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ')
+    .replace(/\p{Cf}/gu, '')
+    .replace(PICKUP_HTTP_RE, ' ')
+    .replace(PICKUP_LINK_RE, ' ')
+    .replace(/[<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[=+\-@\s]+/, '');
+  return Array.from(s).slice(0, PICKUP_MAX).join('').trim();
+}
+
 /** "성 이름" — same order as the charter form (Step5DateOptions), empty unless both parts exist. */
 export function joinContactName(lastName, firstName) {
   return lastName && firstName ? `${lastName} ${firstName}` : '';

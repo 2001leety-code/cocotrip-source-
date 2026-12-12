@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { cleanContactName, cleanContactEmail, joinContactName } from '../../api/_shared/booking-contact.js';
+import { cleanContactName, cleanContactEmail, joinContactName, cleanPickupText } from '../../api/_shared/booking-contact.js';
 import { findKeyPaths, PAYMENT_COPY_TRIP_KEYS } from '../../api/_shared/privacy-retention.js';
 
 const ch = (cp: number) => String.fromCharCode(cp);
@@ -118,5 +118,45 @@ describe('retention of the booker copy inside payment records', () => {
     const paths = findKeyPaths(lock, PAYMENT_COPY_TRIP_KEYS, { under: ['intent', 'body'], maxDepth: 1 }).map((p) => p.join('.'));
     expect(paths).toEqual(expect.arrayContaining(['intent.body.bookerLastName', 'intent.body.bookerFirstName', 'intent.body.bookerEmail', 'intent.body.customerPhone']));
     expect(paths).not.toContain('intent.body.userEmail'); // account email = payment record, unchanged policy
+  });
+});
+
+// 2026-12-12 (운영자 결정 C "링크·길이 막기"): 픽업 칸 200자, http·www 링크 지움.
+describe('cleanPickupText', () => {
+  it.each([
+    ['Lotte Hotel https://evil.example/pay?id=1', 'Lotte Hotel'],
+    ['Lotte Hotelhttps://evil.example', 'Lotte Hotel'],
+    ['www.evil.example/pay Lobby', 'Lobby'],
+    ['HTTP://EVIL.EXAMPLE Lobby', 'Lobby'],
+    ['http:evil.example Lobby', 'Lobby'],
+    ['javascript://x Lobby', 'Lobby'],
+    ['\uff48\uff54\uff54\uff50\uff53\uff1a\uff0f\uff0f\uff45\uff56\uff49\uff4c\uff0e\uff45\uff58 Lobby', 'Lobby'],
+    ['ht\u200btps://evil.example Lobby', 'Lobby'],
+    ['ww\u200dw.evil.example Lobby', 'Lobby'],
+    ['https://evil.example', ''],
+    ['<b>Lobby</b>', 'b Lobby /b'],
+    ['=HYPERLINK("x")', 'HYPERLINK("x")'],
+    ['+82 Lobby', '82 Lobby'],
+    ['- @Lobby', 'Lobby'],
+    ['Lotte\nHotel\t 2F', 'Lotte Hotel 2F'],
+    ['\uc11c\uc6b8 \uc911\uad6c \uc744\uc9c0\ub85c 30 \ub86f\ub370\ud638\ud154', '\uc11c\uc6b8 \uc911\uad6c \uc744\uc9c0\ub85c 30 \ub86f\ub370\ud638\ud154'],
+    ['\u6771\u4eac\u90fd\u65b0\u5bbf\u533a\u897f\u65b0\u5bbf2-7-2', '\u6771\u4eac\u90fd\u65b0\u5bbf\u533a\u897f\u65b0\u5bbf2-7-2'],
+    ['Hotel & Spa #1203, 97 Toegye-ro', 'Hotel & Spa #1203, 97 Toegye-ro'],
+  ])('%j -> %j', (input, out) => {
+    expect(cleanPickupText(input)).toBe(out);
+    expect(cleanPickupText(cleanPickupText(input))).toBe(out);
+  });
+
+  it('removing a link or a bracket never glues the sides into a new link', () => {
+    expect(cleanPickupText('ww<w.evil.example')).not.toMatch(/www\./i);
+    expect(cleanPickupText('htt https://x.example ps://evil.example')).not.toMatch(/:\/\//);
+    expect(cleanPickupText('ht<tp://evil.example')).not.toMatch(/:\/\//);
+  });
+
+  it('caps at 200 code points without splitting an emoji, and rejects non-strings', () => {
+    const out = cleanPickupText('a'.repeat(199) + '\u{1F600}\u{1F600}');
+    expect(Array.from(out)).toHaveLength(200);
+    expect(out.endsWith('\u{1F600}')).toBe(true);
+    for (const v of [undefined, null, 42, {}, ['x']]) expect(cleanPickupText(v)).toBe('');
   });
 });

@@ -178,6 +178,17 @@ describe('booking-processor — 예약자(폼) 이름·이메일 (결정 d)', ()
   });
 });
 
+describe('booking-processor — 픽업 칸 링크·길이 막기 (운영자 결정 C, 들머리 그물)', () => {
+  it('요청 픽업에 링크 → 템플릿·PDF·시트로 가는 예약 값에 http·www 가 없다', async () => {
+    seed();
+    await run({ pickupLocation: 'Lotte Hotel https://evil.example/pay www.evil.example' });
+    for (const list of [seen.template, seen.pdf, seen.sheets]) {
+      expect(list.length).toBeGreaterThan(0);
+      for (const b of list) expect(b.pickupLocation).toBe('Lotte Hotel');
+    }
+  });
+});
+
 describe('booking-processor — PDF 가 없으면 템플릿이 "첨부" 말을 빼게 (Fable 다시 보기 D)', () => {
   it('PDF 만들기 실패(null) → 템플릿에 hasPdf=false, PDF 가 있으면 true', async () => {
     seed();

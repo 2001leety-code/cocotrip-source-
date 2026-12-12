@@ -45,7 +45,7 @@ import { generateVoucherPDF } from './_generate-voucher.js';
 import { createWalletPass }   from './_create-wallet-pass.js';
 import { loadPricingSpec, productDisplayLabel } from './_shared/pricing.js';
 import { buildManageLinkEmail } from './_shared/booking-manage-link-emails.js';
-import { bookingGuestName } from './_shared/booking-contact.js';
+import { bookingGuestName, cleanPickupText } from './_shared/booking-contact.js';
 import {
   bookingStepGuards, BOOKING_STEP_MARKERS, stepStateField,
   claimStepSafe, finalizeStep, completeStep, markOutcomeUnknown, CLAIM,
@@ -512,7 +512,8 @@ const originalHandler = async (event) => {
     product: product || '코코트립 서비스',
     tourDate: tourDate || '미정',
     pickupTime,
-    pickupLocation: pickupLocation || '',
+    // 2026-12-12 (운영자 결정 C): 처리기 들머리 그물 — 배포 전에 쌓인 재시도·옛 문서 다시 보내기·수동 결제 길도 링크·길이를 막는다.
+    pickupLocation: cleanPickupText(pickupLocation),
     dropoffLocation: dropoffLocation || '',
     paxCount: paxCount || 1,
     vehicleType: vehicleType || '스타리아',

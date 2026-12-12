@@ -76,6 +76,18 @@ describe('buildCartChildBookings — 라인 child + fan-out', () => {
     expect(out[0].bookingDoc.captureID).toBe('CAP1');
     expect(out[0].bookingDoc.pickupLocation).toBe('명동');
   });
+  it('픽업 칸 링크·길이 막기(운영자 결정 C) — 예약 문서와 처리기 값 둘 다, 스냅샷은 그대로', () => {
+    const raw = '명동 https://evil.example/pay www.evil.example ' + 'a'.repeat(300);
+    const snap = { ...snapshot, lines: [{ ...snapshot.lines[0], booking: { ...snapshot.lines[0].booking, pickupLocation: raw } }, snapshot.lines[1]] };
+    const out = buildCartChildBookings('ORD9', snap, {});
+    for (const v of [out[0].bookingDoc.pickupLocation, out[0].processorPayload.pickupLocation]) {
+      expect(v).not.toMatch(/https?:|www\./i);
+      expect(v.startsWith('명동 ')).toBe(true);
+      expect(Array.from(v).length).toBeLessThanOrEqual(200);
+    }
+    expect(snap.lines[0].booking.pickupLocation).toBe(raw);
+    expect(out[1].bookingDoc.pickupLocation).toBe('');
+  });
   it('빈/무효 입력 = []', () => {
     expect(buildCartChildBookings('', snapshot, {})).toEqual([]);
     expect(buildCartChildBookings('ORD9', null, {})).toEqual([]);
