@@ -9,9 +9,13 @@
 # one push timed out). So the hook:
 #   - takes a push lock: one hook run at a time across all worktrees of this repo.
 #     Lock = folder "<git-common-dir>/cocotrip-prepush-hook-lock" with an "owner" file.
-#     Busy -> wait (check every 10s, note every 60s, give up after 60 min = exit 1).
+#     Busy -> wait (check every 10s, note every 60s, give up after 60 min = exit 1;
+#     the give-up check comes first, so a lock is never removed on that last check).
 #     Stale -> removed: started more than 60 min ago, or owner PID seen dead twice
-#     (same host + same Git install, lock older than 30s), or no owner file 3 times.
+#     (same host + same Git install, lock older than 30s), or no owner file 3 times
+#     (and the folder untouched for 1+ min).
+#     Any removal (stale lock or our own) runs inside a small second lock
+#     "<lock>.steal" and reads the owner token again there; delete only on a match.
 #     Released by an EXIT trap (also on failure, Ctrl+C, TERM).
 #   - limits vitest workers: VITEST_MAX_WORKERS (integer >= 1) or 6. vitest reads this
 #     env itself, so the hook checks it and exports the chosen value.
@@ -113,46 +117,75 @@ lock_try() {
   return 2
 }
 
-# Remove only our own lock (token match). No recursive delete.
+# 0 = $1 exists and was last changed more than $2 minutes ago
+lock_older() {
+  [ -n "$(find "$1" -maxdepth 0 -mmin +"$2" 2>/dev/null)" ]
+}
+
+# Take the small removal lock "<lock>.steal" (held only for the token check and the
+# delete). Busy -> retry for about 5s. One left by a killed hook (5+ min old) is
+# removed (rmdir: it is always empty).
+# ponytail: two hooks that both find an old guard at the same moment could both
+# get in (needs a kill -9 inside that tiny window first); worst case = two checks
+# overlap, as before the lock.
+lock_guard_take() {
+  for lock_i in 1 2 3 4 5 6; do
+    if mkdir "$LOCK_DIR.steal" 2>/dev/null; then
+      return 0
+    fi
+    if lock_older "$LOCK_DIR.steal" 5; then
+      rmdir "$LOCK_DIR.steal" 2>/dev/null || true
+    else
+      sleep 1
+    fi
+  done
+  return 1
+}
+
+# Remove only our own lock (token match, read again inside the guard). If the
+# guard cannot be taken, the lock stays; the next hook removes it as dead-PID.
 lock_release() {
   if [ "$LOCK_HELD" = "1" ] && [ -n "$LOCK_DIR" ] && [ -n "$LOCK_TOKEN" ]; then
-    lock_cur=$(lock_read "$LOCK_DIR/owner" token || true)
-    if [ "$lock_cur" = "$LOCK_TOKEN" ]; then
-      rm -f "$LOCK_DIR/owner" "$LOCK_DIR/owner.tmp.$$" 2>/dev/null || true
-      rmdir "$LOCK_DIR" 2>/dev/null || true
+    if lock_guard_take; then
+      lock_cur=$(lock_read "$LOCK_DIR/owner" token || true)
+      if [ "$lock_cur" = "$LOCK_TOKEN" ]; then
+        rm -f "$LOCK_DIR/owner" "$LOCK_DIR/owner.tmp.$$" 2>/dev/null || true
+        rmdir "$LOCK_DIR" 2>/dev/null || true
+      fi
+      rmdir "$LOCK_DIR.steal" 2>/dev/null || true
     fi
   fi
   LOCK_HELD=0
 }
 
-# Remove a stale lock: move it aside, check it is the one we judged ($1 = token
-# seen, empty when the owner file was missing), then delete owner + rmdir.
-# If a newer lock was moved by mistake, put it back.
+# Remove a stale lock ($1 = token seen, empty when the owner file was missing).
+# Inside the guard, read the token again and delete only if it is still the one
+# we judged. An owner-less lock must also be untouched for 1+ min, so a lock that
+# someone made a moment ago (owner file not written yet) is never taken.
+# The lock folder is never moved. No recursive delete.
 lock_steal() {
   if [ -z "$LOCK_DIR" ]; then
     return 1
   fi
-  lock_grave="$LOCK_DIR.stale.$$.$(date +%s)"
-  if ! mv "$LOCK_DIR" "$lock_grave" 2>/dev/null; then
+  if ! lock_guard_take; then
     return 1
   fi
-  lock_moved=$(lock_read "$lock_grave/owner" token || true)
-  if [ "$lock_moved" = "$1" ]; then
-    rm -f "$lock_grave/owner" "$lock_grave"/owner.tmp.* 2>/dev/null || true
-    rmdir "$lock_grave" 2>/dev/null || true
-    return 0
+  lock_ok=1
+  lock_cur=$(lock_read "$LOCK_DIR/owner" token || true)
+  if [ "$lock_cur" = "$1" ] && { [ -n "$1" ] || lock_older "$LOCK_DIR" 1; }; then
+    rm -f "$LOCK_DIR/owner" "$LOCK_DIR"/owner.tmp.* 2>/dev/null || true
+    if rmdir "$LOCK_DIR" 2>/dev/null; then
+      lock_ok=0
+    fi
   fi
-  if mv -T "$lock_grave" "$LOCK_DIR" 2>/dev/null; then
-    return 1
-  fi
-  if [ ! -e "$LOCK_DIR" ] && mv "$lock_grave" "$LOCK_DIR" 2>/dev/null; then
-    return 1
-  fi
-  echo "[pre-push] WARNING: moved a live push lock by mistake and could not put it back: $lock_grave"
-  return 1
+  rmdir "$LOCK_DIR.steal" 2>/dev/null || true
+  return "$lock_ok"
 }
 
 # 0 = owner PID surely gone. Unknown = alive.
+# ponytail: only the hook PID is checked. If just the hook gets kill -9 while a
+# step (npm/vitest) keeps running, the next hook may start next to that step -
+# two checks overlap, as before the lock. Add a step-PID check if this is seen.
 lock_pid_dead() {
   if kill -0 "$1" 2>/dev/null; then
     return 1
@@ -219,6 +252,20 @@ else
       ''|*[!0-9]*|0*) o_pid_ok=0 ;;
       *) o_pid_ok=1 ;;
     esac
+    if [ "$o_age" -lt 0 ]; then
+      o_age_text="unknown"
+    else
+      o_age_text="${o_age}s"
+    fi
+
+    # give-up check first: on the last check, never remove someone else's lock
+    if [ "$lock_waited" -ge "$LOCK_WAIT_MAX" ]; then
+      echo "[pre-push] FAILED: push lock still busy after waiting ${lock_waited}s (max ${LOCK_WAIT_MAX}s)."
+      echo "[pre-push]   owner worktree: ${o_wt:-unknown} (branch ${o_branch:-unknown}, pid ${o_pid:-unknown}, lock age $o_age_text)"
+      echo "[pre-push]   lock: $LOCK_DIR"
+      echo "[pre-push]   If no other push is running there, delete the owner file and the empty lock folder, then push again."
+      exit 1
+    fi
 
     lock_stale=""
     if [ -z "$o_token" ] || [ "$o_age" -lt 0 ]; then
@@ -257,18 +304,6 @@ else
       fi
     fi
 
-    if [ "$o_age" -lt 0 ]; then
-      o_age_text="unknown"
-    else
-      o_age_text="${o_age}s"
-    fi
-    if [ "$lock_waited" -ge "$LOCK_WAIT_MAX" ]; then
-      echo "[pre-push] FAILED: push lock still busy after waiting ${lock_waited}s (max ${LOCK_WAIT_MAX}s)."
-      echo "[pre-push]   owner worktree: ${o_wt:-unknown} (branch ${o_branch:-unknown}, pid ${o_pid:-unknown}, lock age $o_age_text)"
-      echo "[pre-push]   lock: $LOCK_DIR"
-      echo "[pre-push]   If no other push is running there, delete the owner file and the empty lock folder, then push again."
-      exit 1
-    fi
     if [ "$lock_waited" -ge "$lock_next_note" ]; then
       echo "[pre-push] waiting for push lock: owner ${o_wt:-unknown} (branch ${o_branch:-unknown}, pid ${o_pid:-unknown}, lock age $o_age_text); waited ${lock_waited}s of ${LOCK_WAIT_MAX}s; lock: $LOCK_DIR"
       lock_next_note=$((lock_next_note + LOCK_NOTE))

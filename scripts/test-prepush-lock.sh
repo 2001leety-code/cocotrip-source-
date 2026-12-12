@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Test for scripts/git-hooks/pre-push: push lock + vitest workers + per-worktree logs.
 # Runs the REAL hook file inside a throwaway git repo (2 worktrees: one name with a
-# space, one Korean name) with fake npm/npx/node first on PATH. Takes ~100 s and
+# space, one Korean name) with fake npm/npx/node first on PATH. Takes ~130 s and
 # never touches this repo's .git (the lock is created in the throwaway repo's .git).
 # Only the wait/timeout cases use a sed copy (pre-push-fast) with shorter timers.
+# The race cases put fake cat/mv/sed first on PATH to force one exact order.
 # 실행: bash scripts/test-prepush-lock.sh
+# 옛 훅으로 돌려 보기: PREPUSH_HOOK=/path/to/old/pre-push bash scripts/test-prepush-lock.sh
 
 set -u
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
-HOOK="$SCRIPT_DIR/git-hooks/pre-push"
+HOOK="${PREPUSH_HOOK:-$SCRIPT_DIR/git-hooks/pre-push}"
 PASS=0
 FAIL=0
 LAST_OUT=""
@@ -75,13 +77,17 @@ exit 0
 EOF
 chmod +x "$BIN/npm" "$BIN/npx" "$BIN/node"
 
-# copy with short timers: poll 1 s, note 1 s, give up after 3 s, dead-PID min age 1 s.
-# LOCK_MAX_AGE (60 min) stays the real value.
-sed -e 's/^LOCK_WAIT_MAX=3600 /LOCK_WAIT_MAX=3 /' \
+# copy with short timers: poll 1 s, note 1 s, give up after 6 s, dead-PID min age 1 s.
+# (6 s, not 3: the third "no owner file" check lands near 3 s on a slow Windows PC,
+# and the give-up check now comes first.) LOCK_MAX_AGE (60 min) stays the real value.
+sed -e 's/^LOCK_WAIT_MAX=3600 /LOCK_WAIT_MAX=6 /' \
     -e 's/^LOCK_POLL=10 /LOCK_POLL=1 /' \
     -e 's/^LOCK_NOTE=60 /LOCK_NOTE=1 /' \
     -e 's/^LOCK_PID_MIN_AGE=30 /LOCK_PID_MIN_AGE=1 /' "$HOOK" > "$FAST"
-if [ "$(grep -c -E '^LOCK_(WAIT_MAX=3|POLL=1|NOTE=1|PID_MIN_AGE=1) ' "$FAST")" != 4 ] \
+# copy that has already waited the max on its first check (give-up boundary case)
+sed -e 's/^LOCK_WAIT_MAX=3600 /LOCK_WAIT_MAX=0 /' "$HOOK" > "$ROOT/pre-push-cap0"
+if [ "$(grep -c -E '^LOCK_(WAIT_MAX=6|POLL=1|NOTE=1|PID_MIN_AGE=1) ' "$FAST")" != 4 ] \
+    || ! grep -q -E '^LOCK_WAIT_MAX=0 ' "$ROOT/pre-push-cap0" \
     || ! grep -q -E '^LOCK_MAX_AGE=3600 ' "$FAST"; then
   echo "  FAIL: could not make the short-timer copy (timer lines in the hook changed)"
   echo "   kept for debugging: $ROOT"
@@ -202,6 +208,8 @@ if wait_owner; then
   sleep 0.5
   kill -9 "$DEADPID" 2>/dev/null
   sleep 0.3
+  # the fake npm step is stopped too: the hook checks only its own PID, so a step
+  # left running after a hook-only kill -9 is a known limit (see lock_pid_dead)
   NPMPID=$(cat "$ROOT/trace-kill9.npmpid" 2>/dev/null)
   if [ -n "$NPMPID" ]; then kill "$NPMPID" 2>/dev/null; fi
 fi
@@ -240,12 +248,18 @@ run_hook "$WT_A" "$FAST" "$ROOT/out-ci" CI=true; rc2=$?
 t "SKIP_PREPUSH=1 / CI=true: exit 0, lock untouched (exit $rc1/$rc2)" '[ "$rc1$rc2" = 00 ] && [ "$(lock_token)" = skipme ] && ! grep -qF "push lock" "$ROOT/out-skip" "$ROOT/out-ci" && [ ! -s "$ROOT/trace-skip" ]'
 drop_lock
 
-# Case 10: lock folder without owner file -> removed after 3 checks
+# Case 10: lock folder without owner file -> kept while it is fresh (someone may be
+# writing the owner file right now), removed after 3 checks once untouched 1+ min
 CASE=half
-LAST_OUT="$ROOT/out-half"
+LAST_OUT="$ROOT/out-half0"
 mkdir "$LOCK"
+run_hook "$WT_A" "$FAST" "$ROOT/out-half0" FAKE_ID=H; rc=$?
+t "no owner file, folder made just now: kept, waits then exit 1 (exit $rc)" '[ "$rc" = 1 ] && [ -d "$LOCK" ] && [ ! -s "$ROOT/trace-half" ]'
+LAST_OUT="$ROOT/out-half"
+mkdir "$LOCK" 2>/dev/null
+touch -c -d '5 minutes ago' "$LOCK"
 run_hook "$WT_A" "$FAST" "$ROOT/out-half" FAKE_ID=H; rc=$?
-t "no owner file: removed after 3 checks, hook passes (exit $rc)" '[ "$rc" = 0 ] && grep -qF "owner file missing" "$ROOT/out-half" && [ ! -e "$LOCK" ]'
+t "no owner file, folder 5 min old: removed after 3 checks, hook passes (exit $rc)" '[ "$rc" = 0 ] && grep -qF "owner file missing" "$ROOT/out-half" && [ ! -e "$LOCK" ]'
 
 # Case 11: not inside a git repo -> lock path empty -> runs without lock, deletes nothing
 CASE=nogit
@@ -275,8 +289,118 @@ fi
 wait "$PID_G"; rc=$?
 t "git push: hook run by git holds the lock, owner pid $GPID alive to kill -0 = $GALIVE, push exit $rc, lock released" '[ -n "$GPID" ] && [ "$GALIVE" = yes ] && [ "$rc" = 0 ] && [ ! -e "$LOCK" ] && grep -q "^end G " "$ROOT/trace-gitpush"'
 
+# Case 13: give-up time reached on the same check that finds a stale lock ->
+# exit 1 and the other lock is kept (the give-up check comes before removal)
+CASE=cap0
+LAST_OUT="$ROOT/out-cap0"
+make_lock $(( $(date +%s) - 3660 )) $$ oldcap0
+run_hook "$WT_A" "$ROOT/pre-push-cap0" "$ROOT/out-cap0" FAKE_ID=C0; rc=$?
+t "give-up time + stale lock on the same check: exit 1, lock kept, no step ran (exit $rc)" '[ "$rc" = 1 ] && grep -qF "still busy after waiting" "$ROOT/out-cap0" && [ "$(lock_token)" = oldcap0 ] && [ ! -s "$ROOT/trace-cap0" ]'
+drop_lock
+
+# Race cases: fake cat / mv / sed (first on PATH) pass through to the real ones and,
+# once each while a trigger file exists, play "another hook" at one exact moment.
+RACEBIN="$ROOT/racebin"
+RACE_DIR="$ROOT/race"
+mkdir -p "$RACEBIN" "$RACE_DIR"
+REAL_CAT=$(command -v cat)
+REAL_MV=$(command -v mv)
+REAL_SED=$(command -v sed)
+RACE_LOCK="$LOCK"
+RACE_PID=$$
+RACE_MSYS=$(cygpath -m / 2>/dev/null || true)
+RACE_HOST=$(hostname 2>/dev/null || uname -n 2>/dev/null || true)
+export RACE_DIR RACE_LOCK RACE_PID RACE_MSYS RACE_HOST REAL_CAT REAL_MV REAL_SED
+# race_owner <token>: write a live, brand-new owner (pid = this test shell)
+cat > "$RACEBIN/race_owner" <<'EOF'
+#!/bin/sh
+printf 'token=%s\npid=%s\nwinpid=\nstarted=%s\nworktree=/fake/racer\nbranch=racer\nmsys_root=%s\nhost=%s\n' \
+  "$1" "$RACE_PID" "$(date +%s)" "$RACE_MSYS" "$RACE_HOST" > "$RACE_LOCK/owner"
+EOF
+# cat: right after the hook read the owner, another hook replaces the lock (A-new)
+cat > "$RACEBIN/cat" <<'EOF'
+#!/bin/sh
+"$REAL_CAT" "$@"
+rc=$?
+case "$1" in
+  */cocotrip-prepush-hook-lock/owner)
+    if [ -f "$RACE_DIR/cat-trigger" ]; then
+      rm -f "$RACE_DIR/cat-trigger"
+      race_owner A-new
+    fi ;;
+esac
+exit $rc
+EOF
+# mv: right after the lock folder is moved away, a third hook takes the empty spot (C-new)
+cat > "$RACEBIN/mv" <<'EOF'
+#!/bin/sh
+"$REAL_MV" "$@"
+rc=$?
+case "$1" in
+  */cocotrip-prepush-hook-lock)
+    if [ "$rc" = 0 ] && [ -f "$RACE_DIR/mv-trigger" ]; then
+      rm -f "$RACE_DIR/mv-trigger"
+      mkdir "$RACE_LOCK" && race_owner C-new
+    fi ;;
+esac
+exit $rc
+EOF
+# sed: right after a token read, a remover that takes the .steal guard first
+# swaps in a new owner (B-new); with the guard busy it must stay out
+cat > "$RACEBIN/sed" <<'EOF'
+#!/bin/sh
+"$REAL_SED" "$@"
+rc=$?
+case "$2:$3" in
+  's/^token=//p':*/cocotrip-prepush-hook-lock/owner)
+    if [ -f "$RACE_DIR/sed-trigger" ]; then
+      rm -f "$RACE_DIR/sed-trigger"
+      if mkdir "$RACE_LOCK.steal" 2>/dev/null; then
+        race_owner B-new
+        rmdir "$RACE_LOCK.steal"
+        : > "$RACE_DIR/swapped"
+      else
+        : > "$RACE_DIR/guard-busy"
+      fi
+    fi ;;
+esac
+exit $rc
+EOF
+chmod +x "$RACEBIN/race_owner" "$RACEBIN/cat" "$RACEBIN/mv" "$RACEBIN/sed"
+
+# Case 14: removal race. Hook B reads a stale lock (T-old); right after that read
+# another hook removes it and takes a new lock (A-new); if B then moves the lock
+# folder, a third hook takes the empty spot. B must leave A-new where it is.
+CASE=stealrace
+LAST_OUT="$ROOT/out-stealrace"
+make_lock $(( $(date +%s) - 3660 )) $$ T-old
+: > "$RACE_DIR/cat-trigger"
+: > "$RACE_DIR/mv-trigger"
+run_hook "$WT_B" "$FAST" "$ROOT/out-stealrace" FAKE_ID=R "PATH=$RACEBIN:$BIN:$PATH"; rc=$?
+t "steal race: new owner A-new kept, nothing moved aside, no step ran (exit $rc, token $(lock_token))" '[ "$rc" = 1 ] && [ ! -f "$RACE_DIR/cat-trigger" ] && [ "$(lock_token)" = A-new ] && ! grep -qF "moved a live push lock" "$ROOT/out-stealrace" && [ -z "$(ls -d "$LOCK".stale.* 2>/dev/null)" ] && [ ! -s "$ROOT/trace-stealrace" ]'
+drop_lock
+rm -f "$RACE_DIR/mv-trigger"
+
+# Case 15: release race. Right after hook A read its own token to release, a
+# remover that follows the guard rule tries to swap in B-new. A holds the guard,
+# so it must stay out (without the guard, A then deleted B-new's lock).
+CASE=relrace
+LAST_OUT="$ROOT/out-relrace"
+: > "$RACE_DIR/sed-trigger"
+run_hook "$WT_A" "$HOOK" "$ROOT/out-relrace" FAKE_ID=L "PATH=$RACEBIN:$BIN:$PATH"; rc=$?
+t "release race: remover ran, B-new's lock not deleted by A (exit $rc, swapped=$([ -f "$RACE_DIR/swapped" ] && echo yes || echo no))" '[ "$rc" = 0 ] && [ ! -f "$RACE_DIR/sed-trigger" ] && { [ ! -f "$RACE_DIR/swapped" ] || [ "$(lock_token)" = B-new ]; }'
+drop_lock
+
+# Case 16: a .steal guard left by a killed hook (10 min old) is removed, release works
+CASE=oldguard
+LAST_OUT="$ROOT/out-oldguard"
+mkdir "$LOCK.steal" && touch -d '10 minutes ago' "$LOCK.steal"
+run_hook "$WT_A" "$HOOK" "$ROOT/out-oldguard" FAKE_ID=O; rc=$?
+t "old .steal guard: removed, hook passes and releases its lock (exit $rc)" '[ "$rc" = 0 ] && [ ! -e "$LOCK" ] && [ ! -e "$LOCK.steal" ]'
+rmdir "$LOCK.steal" 2>/dev/null
+
 LAST_OUT=""
-t "no moved-aside lock folders left in .git" '[ -z "$(ls -d "$LOCK".stale.* 2>/dev/null)" ]'
+t "no moved-aside lock folders and no .steal guard left in .git" '[ -z "$(ls -d "$LOCK".stale.* "$LOCK".steal 2>/dev/null)" ]'
 
 echo "== $PASS passed, $FAIL failed =="
 if [ "$FAIL" = 0 ]; then

@@ -115,8 +115,36 @@ describe('pre-push 훅: push 자물쇠', () => {
 
   it('놓기·치우기는 token 이 맞을 때만 owner 파일과 빈 폴더를 지운다', () => {
     expect(hook).toContain('if [ "$lock_cur" = "$LOCK_TOKEN" ]; then');
-    expect(hook).toContain('if [ "$lock_moved" = "$1" ]; then');
+    expect(hook).toContain('if [ "$lock_cur" = "$1" ]');
     expect(hook).toContain('rmdir "$LOCK_DIR"');
+  });
+
+  // Astra 검토(12/12) 1번: 옛 판은 자물쇠 폴더를 mv 로 옮긴 뒤 token 을 봐서, 그 사이
+  // 새 주인의 자물쇠를 옮기거나 지울 수 있었다.
+  it('치우기·놓기는 작은 두 번째 자물쇠(.steal) 안에서 token 을 다시 읽고 지운다', () => {
+    expect(hook).toContain('if mkdir "$LOCK_DIR.steal" 2>/dev/null; then');
+    for (const fn of ['lock_steal() {', 'lock_release() {']) {
+      const start = lineOf(fn);
+      const end = lines.findIndex((l, i) => i > start && l === '}');
+      const body = lines.slice(start, end);
+      const guard = body.findIndex((l) => l.includes('lock_guard_take'));
+      const read = body.findIndex((l) => l.includes('lock_cur=$(lock_read "$LOCK_DIR/owner" token'));
+      const del = body.findIndex((l) => l.includes('rm -f "$LOCK_DIR/owner"'));
+      expect(start).toBeGreaterThan(-1);
+      expect(guard).toBeGreaterThan(-1);
+      expect(read).toBeGreaterThan(guard);
+      expect(del).toBeGreaterThan(read);
+    }
+    // 자물쇠 폴더 자체를 옮기지 않는다 (owner.tmp -> owner 이름 바꾸기만 남음)
+    expect(hook).not.toMatch(/\bmv\b[^\n]*"\$LOCK_DIR"(\s|$)/m);
+  });
+
+  // Astra 검토(12/12) 2번: 상한에 닿은 회차에는 남의 자물쇠를 치우지 않고 끝낸다.
+  it('기다림 상한 확인이 오래된 자물쇠 치우기보다 먼저다', () => {
+    const cap = lineOf('if [ "$lock_waited" -ge "$LOCK_WAIT_MAX" ]; then');
+    const steal = lineOf('if lock_steal "$o_token"; then');
+    expect(cap).toBeGreaterThan(-1);
+    expect(steal).toBeGreaterThan(cap);
   });
 
   it('통째 지우기(rm -r) 0건, 자물쇠 길이 빈 값이면 아무것도 안 지운다', () => {
