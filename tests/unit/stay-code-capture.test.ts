@@ -7,6 +7,8 @@
  *  - 이번 화면을 연 동안 마지막으로 본 올바른 값이 이기고, 뒤에 온 틀린 값은 무시한다.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 type StayModule = typeof import('../../src/lib/stayCode');
 
@@ -78,6 +80,39 @@ describe('stayCode — memory only, independent of cookie consent', () => {
     stay.captureStayCodeFromUrl('?stay=gh-test-01');
     expect(stay.getStayCode()).toBe('gh-test-01');
     expect(window.location.search).toBe('?stay=other-hotel');
+  });
+
+  it('with stay present, the other pairs keep their raw encoding; an encoded name, repeated stay and an empty stay are all removed', async () => {
+    const { stay } = await freshModules();
+    window.history.replaceState(null, '', '/tours?b=%20x&stay=gh-test-01&c=a+b#h');
+    stay.captureStayCodeFromUrl();
+    expect(stay.getStayCode()).toBe('gh-test-01');
+    expect(window.location.search).toBe('?b=%20x&c=a+b');
+    expect(window.location.hash).toBe('#h');
+
+    window.history.replaceState(null, '', '/tours?st%61y=enc-hotel&x=1');
+    stay.captureStayCodeFromUrl();
+    expect(stay.getStayCode()).toBe('enc-hotel');
+    expect(window.location.search).toBe('?x=1');
+
+    window.history.replaceState(null, '', '/tours?stay=first-hotel&a=1&stay=second-hotel');
+    stay.captureStayCodeFromUrl();
+    expect(stay.getStayCode()).toBe('first-hotel');
+    expect(window.location.search).toBe('?a=1');
+
+    window.history.replaceState(null, '', '/tours?stay=&a=1');
+    stay.captureStayCodeFromUrl();
+    expect(stay.getStayCode()).toBe('first-hotel');
+    expect(window.location.search).toBe('?a=1');
+  });
+
+  it('main.tsx reads and removes ?stay= before Sentry and analytics start (Sentry wraps history at init and would log the old URL)', () => {
+    const src = readFileSync(resolve(process.cwd(), 'src/main.tsx'), 'utf8');
+    const capture = src.indexOf('captureStayCodeFromUrl();');
+    expect(capture).toBeGreaterThan(-1);
+    for (const later of ['initSentry();', 'startAnalytics();', 'createRoot(']) {
+      expect(src.indexOf(later), later).toBeGreaterThan(capture);
+    }
   });
 
   it('a later consent refusal does not clear the code (it is not an analytics value)', async () => {
