@@ -137,11 +137,12 @@ describe('privacy policy articles', () => {
   // article 6 Anthropic + Gemini rows = 4 per language (the closing bracket after it keeps the article 12 sentence
   // from being counted); the item wording (sender name and email address) is in the article 6 Anthropic row once.
   // 2026-12-09 (must-visit links): "finding places in pasted links" sits between that wording and the bracket.
+  // 2026-12-12 (#1555 bundle): "writing booking confirmation emails and vouchers" follows it, before the bracket.
   it.each([
-    ['en', 'sorting inquiries and emails and drafting replies, finding the places named in links or shop names you paste (', 'sender name and email address, subject and content'],
-    ['ko', '문의·메일 분류와 답장 초안 작성, 손님이 붙여 넣은 링크·가게 이름에서 장소 찾기(', '보낸 사람 이름·이메일 주소, 제목, 내용'],
-    ['ja', 'お問い合わせ・メールの分類と返信の下書き作成、お客様が貼り付けたリンク・店名からの場所の検索（', '送信者の氏名・メールアドレス、件名、内容'],
-    ['zh', '咨询及邮件的分类与回复草稿的撰写、从您粘贴的链接或店名中查找地点（', '发件人姓名及电子邮箱、标题、内容'],
+    ['en', 'sorting inquiries and emails and drafting replies, finding the places named in links or shop names you paste, writing booking confirmation emails and vouchers (', 'sender name and email address, subject and content'],
+    ['ko', '문의·메일 분류와 답장 초안 작성, 손님이 붙여 넣은 링크·가게 이름에서 장소 찾기, 예약 확인 메일·바우처 글 작성(', '보낸 사람 이름·이메일 주소, 제목, 내용'],
+    ['ja', 'お問い合わせ・メールの分類と返信の下書き作成、お客様が貼り付けたリンク・店名からの場所の検索、予約確認メール・バウチャーの文面作成（', '送信者の氏名・メールアドレス、件名、内容'],
+    ['zh', '咨询及邮件的分类与回复草稿的撰写、从您粘贴的链接或店名中查找地点、撰写预订确认邮件及凭证文本（', '发件人姓名及电子邮箱、标题、内容'],
   ])('articles 5 and 6 name inquiry and email sorting and reply drafting in every language (%s)', (_lang, purpose, items) => {
     expect(count(purpose)).toBe(4);
     expect(count(items)).toBe(1);
@@ -163,6 +164,24 @@ describe('privacy policy articles', () => {
     expect(count(footer)).toBe(1);
     expect(count(saved)).toBe(2);
     expect(count(notStored)).toBe(2);
+  });
+
+  // #1555 revision bundle (2026-12-12), one place each per language unless said otherwise:
+  // (나) Resend sends the automatic booking emails, Namecheap forwards mail sent to @cocotripkr.com to the company Gmail
+  //      (shared note resend-privacy-lines-and-manual-table v3.1): an article 5 line and an article 6 row each.
+  // (라) AI (createLlmModel role 'cx': Claude first, Gemini when Claude is unavailable) writes booking confirmation emails and
+  //      vouchers from BOOKING_AI_FIELDS in api/_ai-employees.js: the purpose in the 4 AI places, the booking details in the
+  //      article 6 Anthropic row. Passing another field there means changing that row first.
+  // (다) The Google Wallet pass shows the pickup or start time and, for estimate-priced bookings, the reconciliation notice
+  //      (api/_create-wallet-pass.js): the article 6 wallet row. The wallet mail line says the same (api/_send-email.js).
+  it.each([
+    ['en', 'Plus Five Five, Inc. (Resend): Sending automatic emails', "['Plus Five Five, Inc. — Resend (support@resend.com)', 'USA'", 'Namecheap, Inc.: Forwarding emails', "['Namecheap, Inc. — Email forwarding (dpo@namecheap.com)', 'USA'", ', writing booking confirmation emails and vouchers (', 'booking details used to write booking confirmation emails and vouchers (booking number', 'pickup or start time (if chosen), the estimate-based pricing reconciliation notice (estimate-priced bookings only)'],
+    ['ko', 'Plus Five Five, Inc.(Resend): 예약 안내 메일 등 자동 메일 발송', "['Plus Five Five, Inc. — Resend (support@resend.com)', '미국'", "Namecheap, Inc.: '회사' 도메인", "['Namecheap, Inc. — 메일 전달 (dpo@namecheap.com)', '미국'", ', 예약 확인 메일·바우처 글 작성(', '예약 확인 메일·바우처 글을 쓸 때의 예약 정보(예약 번호', '픽업·출발 시각(고른 경우), 추정가 정산 안내(추정가로 결제한 예약만)'],
+    ['ja', 'Plus Five Five, Inc.（Resend）：予約案内メール', "['Plus Five Five, Inc. — Resend（support@resend.com）', '米国'", 'Namecheap, Inc.：当社ドメイン', "['Namecheap, Inc. — メール転送（dpo@namecheap.com）', '米国'", '、予約確認メール・バウチャーの文面作成（', '予約確認メール・バウチャーの文面作成に使う予約情報（予約番号', 'お迎え・出発の時刻（選んだ場合）、見積もりベース料金の精算のご案内（見積もり料金のご予約のみ）'],
+    ['zh', 'Plus Five Five, Inc.（Resend）：发送预订通知邮件', "['Plus Five Five, Inc. — Resend（support@resend.com）', '美国'", 'Namecheap, Inc.：将发送至', "['Namecheap, Inc. — 邮件转发（dpo@namecheap.com）', '美国'", '、撰写预订确认邮件及凭证文本（', '撰写预订确认邮件及凭证文本时使用的预订信息（预订编号', '接送或出发时间（如已选择）、预估价结算说明（仅限按预估价支付的预订）'],
+  ])('revision bundle: mail companies, AI booking emails and wallet pass items (%s)', (_lang, resend5, resend6, namecheap5, namecheap6, aiPurpose, aiItems, wallet) => {
+    for (const line of [resend5, resend6, namecheap5, namecheap6, aiItems, wallet]) expect(count(line), line).toBe(1);
+    expect(count(aiPurpose)).toBe(4);
   });
 
   // Article 4 names the customer upload folders (deleted files restorable 7 days); a new upload folder in storage.rules
