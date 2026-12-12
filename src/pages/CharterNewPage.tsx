@@ -19,7 +19,7 @@ import { CartAddButton } from '@/components/CartButton';
 import { isFeatureFlagOn } from '@/lib/featureFlag';
 import { EditFieldModal } from '@/components/charter/ReviewEditModals';
 import type { EditFieldSpec } from '@/components/charter/ReviewEditModals';
-import { getWizardI18n, serviceModeLabel } from '@/components/charter/wizard-i18n';
+import { getWizardI18n, paxWithUnit, serviceModeLabel } from '@/components/charter/wizard-i18n';
 import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
 import { useCharterRouteKm } from '@/lib/charterRouteKm';
 import type { WizardState } from '@/components/charter/types';
@@ -296,7 +296,7 @@ function PaymentPanel({
         <Row label={i18n.payField_service} value={serviceLabel} />
         <Row label={i18n.payField_origin} value={originLabel} />
         <Row label={i18n.payField_destination} value={destinationLabel} />
-        <Row label={i18n.payField_vehiclePax} value={`${vehicleLabel} · ${state.paxCount}${i18n.maxUnit}`} />
+        <Row label={i18n.payField_vehiclePax} value={`${vehicleLabel} · ${paxWithUnit(state.paxCount, i18n.maxUnit)}`} />
         {/* 2026-06-11 검수 인라인 편집 (🔒 VITE_FEATURE_REVIEW_EDIT OFF=기존 요약 byte-identical). */}
         {reviewEditOn ? (
         <>
