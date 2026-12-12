@@ -196,6 +196,14 @@ describe('privacy policy articles', () => {
   });
 
   // Partner accommodation code (?stay=, #1563): article 1 line, notice and article 12 sentence, once each per language.
+  // STAY_PROMISES = the rest of the article 1 line (kept like the contract and payment records, referral fee only, counts only
+  // to the accommodation) as one block, so no language can drop one of them.
+  const STAY_PROMISES = {
+    en: 'kept for the same period as the contract and payment records in Article 3, and used only to settle the referral fee with that accommodation. The accommodation is told only how many bookings came through its code.',
+    ko: '제3조의 계약·결제 기록과 같은 기간 동안 보관하며, 그 숙소와 소개비를 정산하는 데에만 씁니다. 숙소에는 그 코드로 들어온 예약 건수만 알립니다.',
+    ja: '第3条の契約・決済の記録と同じ期間保管し、その宿泊施設との紹介料の精算にのみ使います。宿泊施設には、そのコードから入った予約の件数のみを伝えます。',
+    zh: '保存期限与第三条的合同及付款记录相同，且仅用于与该住宿结算介绍费。本公司仅告知该住宿通过其代码产生的预订数量。',
+  };
   // The code is saved with the booking and its payment attempt record (api/capturePaypalOrder.js), never on the device
   // (src/lib/stayCode.ts), and the accommodation gets counts only (api/_shared/stay-referral-report.js).
   it.each([
@@ -205,6 +213,7 @@ describe('privacy policy articles', () => {
     ['zh', '卡片或链接中包含的住宿代码。该代码不含任何可识别您身份的信息。无论您是否同意Cookie，该代码都会与该预订及付款记录一起保存', '第一条：通过合作住宿的二维码卡片', '并在第一条中新增合作住宿二维码卡片或链接中的住宿代码'],
   ])('partner accommodation code: article 1, notice and article 12 (%s)', (_lang, item, notice, history) => {
     for (const line of [item, notice, history]) expect(count(line), line).toBe(1);
+    expect(count(STAY_PROMISES[_lang as keyof typeof STAY_PROMISES])).toBe(1);
   });
 
   // Article 4 names the customer upload folders (deleted files restorable 7 days); a new upload folder in storage.rules
