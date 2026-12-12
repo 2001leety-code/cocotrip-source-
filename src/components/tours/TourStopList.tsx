@@ -4,7 +4,8 @@ import { Footprints, Car, Train, MapPin, Clock, ExternalLink } from 'lucide-reac
 import type { TourStop, TourTransit, I18nString } from '@/data/tours';
 import type { Language } from '@/i18n';
 import { resolvePhotoUrl } from '@/lib/tours-firestore';
-import { isKoglType1Photo, KOGL_PHOTO_CREDIT } from '@/lib/koglPhotos';
+import { isKoglType1Photo } from '@/lib/koglPhotos';
+import { KoglPhotoCredit } from './KoglPhotoCredit';
 
 function txt(field: I18nString | undefined, lang: Language): string {
   if (!field) return '';
@@ -61,11 +62,7 @@ export function TourStopList({ stops, language, timingIsReliable = true }: TourS
           <TourStopCard stop={stop} language={language} timingIsReliable={timingIsReliable} />
         </div>
       ))}
-      {showKoglCredit && (
-        <p className="px-0.5 text-[12px] text-ec-ink-3" data-photo-credit>
-          {KOGL_PHOTO_CREDIT[language] || KOGL_PHOTO_CREDIT.en}
-        </p>
-      )}
+      {showKoglCredit && <KoglPhotoCredit language={language} />}
     </div>
   );
 }

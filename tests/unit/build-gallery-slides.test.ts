@@ -29,7 +29,7 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: vi.fn(),
 }));
 
-import { buildGallerySlides } from '../../src/pages/buildGallerySlides';
+import { buildGallerySlides, galleryHasKoglPhoto } from '../../src/pages/buildGallerySlides';
 import type { TourPhoto } from '../../src/data/tours';
 
 const LEGACY_IMAGES = ['/a.webp', '/b.jpg'];
@@ -85,5 +85,39 @@ describe('buildGallerySlides — legacy images[] 폴백 (정적 투어 무영향
 
   it('둘 다 빈 배열 → 빈 슬라이드 (렌더 크래시 없음)', () => {
     expect(buildGallerySlides([], [])).toEqual([]);
+  });
+});
+
+// 2026-12-12 web-10-14: 갤러리 출처 줄은 갤러리가 실제로 그리는 원천(buildGallerySlides 와 같은 규칙)으로 판정.
+describe('galleryHasKoglPhoto — buildGallerySlides 와 같은 원천 규칙', () => {
+  const KOGL = '/Type1_광장시장_한국관광공사 이범수_84cpaa(1).jpg';
+  const NOT_KOGL = '/tourists/people-busan-haeundae.webp';
+  const STORAGE = 'https://firebasestorage.googleapis.com/v0/b/x/o/y.jpg';
+
+  it('photos 가 있으면 photos 만 본다 — images 가 1유형이어도 photos 가 아니면 false', () => {
+    const photos = [{ url: STORAGE }] as TourPhoto[];
+    expect(galleryHasKoglPhoto([KOGL], photos)).toBe(false);
+  });
+
+  it('photos 가 있으면 photos 만 본다 — images 가 1유형이 아니어도 photos 가 1유형이면 true', () => {
+    const photos = [{ url: NOT_KOGL }, { url: KOGL }] as TourPhoto[];
+    expect(galleryHasKoglPhoto([NOT_KOGL], photos)).toBe(true);
+  });
+
+  it('Storage 주소 photo 는 legacy_public_path 로 판정한다', () => {
+    expect(galleryHasKoglPhoto([], [{ url: STORAGE, legacy_public_path: KOGL }] as TourPhoto[])).toBe(true);
+    expect(galleryHasKoglPhoto([], [{ url: STORAGE, legacy_public_path: NOT_KOGL }] as TourPhoto[])).toBe(false);
+  });
+
+  it('photos 가 없거나 비면 옛 문자열 경로 images[] 를 본다 (확인 목록 경로 포함)', () => {
+    expect(galleryHasKoglPhoto([NOT_KOGL, '/서울/서울 (21).jpg'])).toBe(true);
+    expect(galleryHasKoglPhoto([NOT_KOGL, KOGL], [])).toBe(true);
+    expect(galleryHasKoglPhoto([NOT_KOGL, '/서울/서울 (3).jpg'], [])).toBe(false);
+  });
+
+  it('빈 배열·undefined 는 false', () => {
+    expect(galleryHasKoglPhoto([], [])).toBe(false);
+    expect(galleryHasKoglPhoto([])).toBe(false);
+    expect(galleryHasKoglPhoto(undefined, undefined)).toBe(false);
   });
 });

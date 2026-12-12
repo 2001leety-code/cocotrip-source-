@@ -396,17 +396,13 @@ const TOURS_RAW: Tour[] = [
     thumbnail: '/JnR5Ie_경복궁(1).webp',
     images: [
       '/JnR5Ie_경복궁(1).webp',
-      '/tourists/people-seoul-gyeongbokgung-hanbok.webp',
       '/3Xgcka_북촌한옥마을(1).webp',
-      '/서울/서울 (1).jpg',
+      '/Type1_북촌한옥마을_라이브스튜디오_dJ6Ara.jpg',
       // 2026-08-22 후속 감사 제거: '/서울/서울 (3).jpg' 는 위 '/JnR5Ie_경복궁(1).webp' 와
       // 같은 사진의 JPEG 재인코딩본(둘 다 3648x5472, 근정문 앞 같은 인물 2명) → 캐러셀 중복.
       // md5 는 다르므로(포맷 변형) 해시 비교로는 못 잡는다 → 테스트의 FORMAT_VARIANT_GROUPS 로 잠금.
-      '/서울/서울 (7).jpg',
-      '/서울/서울 (10).jpg',
+      '/Type1_경복궁 근정전_한국관광공사 김지호_4hPP1a(1).jpg',
       '/1uA0qa_반포대교(1).webp',
-      '/tourists/people-seoul-bukchon.webp',
-      '/tourists/people-seoul-hanriver.webp',
     ],
     tags: ['Popular', 'AI-Curated'],
     highlights: [
@@ -492,9 +488,10 @@ const TOURS_RAW: Tour[] = [
         name: { ko: '명동 쇼핑', en: 'Myeongdong Shopping', ja: '明洞ショッピング', zh: '明洞购物' },
         lat: 37.5636, lng: 126.9827,
         stay_min: 90,
-        // 2026-12-11: 사진 없음 — 정류장 사진은 공공누리 1유형만(운영자 12/10). AI 사람 사진
-        // '/tourists/people-seoul-myeongdong-night.webp' 를 뺐고 사이트에 명동 1유형 사진이 없다
-        // (docs/TOUR-STOP-PHOTO-KOGL.md). 2026-08-21 감사: '/서울/서울 (3).jpg' 는 경복궁 사진이었다.
+        // 2026-12-12: 한국관광콘텐츠랩 1유형 C5a39r(명동거리·김형민·202607)을 받아 붙였다(운영자 허락 12/12).
+        // 밤 거리 사진이라 13:30 정류장과 시간대가 다르다 — 운영자가 알고 허락했다. AI 사람 사진
+        // '/tourists/people-seoul-myeongdong-night.webp' 는 12/11 에 뺐다. 2026-08-21 감사: '/서울/서울 (3).jpg' 는 경복궁 사진이었다.
+        photo: '/Type1_명동거리_김형민_C5a39r.webp',
         description: {
           ko: '서울 최대 쇼핑 거리. K-뷰티(올리브영·시코르), 길거리 음식, 면세점 밀집.',
           en: 'Seoul\'s biggest shopping street. K-beauty (Olive Young, Sikkor), street food, and duty-free shops.',
@@ -617,16 +614,11 @@ const TOURS_RAW: Tour[] = [
     thumbnail: '/J7FqPa_서울 밤도깨비 야시장(1).webp',
     images: [
       '/J7FqPa_서울 밤도깨비 야시장(1).webp',
-      '/tourists/people-seoul-myeongdong-night.webp',
       '/1uA0qa_반포대교(1).webp',
-      '/서울/서울 (2).jpg',
-      '/서울/서울 (14).jpg',
-      '/서울/서울 (15).jpg',
       // 2026-08-22 후속 감사 제거: '/서울/해방촌-남산야경.jpg' 는 좌하단에 "AI로 생성한 콘텐츠"
       // 워터마크가 픽셀로 박힌 AI 생성 이미지다(998x666 로 주변 KTO 원본과 규격도 다름).
       // 실제 투어 정류지·갤러리 사진으로 쓸 수 없다 → 테스트의 AI_GENERATED_PHOTOS 로 잠금.
-      '/Type1_광장시장_한국관광공사 이범수_84cpaa(1).jpg',
-      '/tourists/people-seoul-ddp-night.webp',
+      '/Type1_명동거리_김형민_C5a39r.webp',
     ],
     tags: ['Popular', 'Night Tour'],
     highlights: [
@@ -671,17 +663,12 @@ const TOURS_RAW: Tour[] = [
     thumbnail: '/Type1_도담삼봉_한국관광공사 김지호_m9M3Ka(2).jpg',
     images: [
       '/Type1_도담삼봉_한국관광공사 김지호_m9M3Ka(2).jpg',
-      '/tourists/people-danyang-dodamsambong.webp',
       '/Type1_만천하스카이워크_한국관광공사 김지호_dAeuea(1).jpg',
       '/Type1_고수동굴_우창민_OKkx36(1).jpg',
       '/Type1_고수동굴_우창민_bq6ita(1).jpg',
-      '/단양/단양 (1).jpg',
-      '/단양/단양 (3).jpg',
-      '/단양/단양 (5).jpg',
+      '/Type1_고수동굴_우창민_fe88vW(1).jpg',
+      '/Type1_고수동굴_우창민_VD5JRr(1).jpg',
       '/Type1_단양강 잔도_한국관광공사 김지호_6yEHMa(1).jpg',
-      '/Type1_단양 구인사_심현우_I9Wwhg(1).jpg',
-      '/tourists/people-danyang-mancheonha.webp',
-      '/tourists/people-danyang-gosucave.webp',
     ],
     tags: ['Nature', 'Popular'],
     highlights: [
@@ -726,17 +713,9 @@ const TOURS_RAW: Tour[] = [
     thumbnail: '/region-ganghwa.webp',
     images: [
       '/region-ganghwa.webp',
-      '/tourists/people-ganghwa-jeondeungsa.webp',
-      '/강화도/강화도 (1).jpg',
-      '/강화도/강화도 (2).jpg',
-      '/강화도/강화도 (4).jpg',
-      '/강화도/강화도 (6).jpg',
-      '/강화도/강화도 (8).jpg',
-      '/강화도/강화도 (10).jpg',
-      '/인천/인천 (1).jpg',
-      '/인천/인천 (3).jpg',
-      '/tourists/people-ganghwa-dongmak.webp',
-      '/tourists/people-ganghwa-observatory.webp',
+      '/Type1_강화 전등사_천준교_u0LgNA.webp',
+      '/Type1_광성보_이범수_2ddhWJ.webp',
+      '/Type1_동막해수욕장_한국관광공사 김지호_2DTwNa.webp',
     ],
     tags: ['History', 'Nature'],
     highlights: [
@@ -778,20 +757,16 @@ const TOURS_RAW: Tour[] = [
     durationHours: 9,
     vehicleType: 'Staria',
     maxPax: 7,
-    thumbnail: '/region-dmz.webp',
+    thumbnail: '/파주_dmz/파주 (6).jpg',
     images: [
-      '/region-dmz.webp',
-      '/tourists/people-dmz-imjingak.webp',
-      '/파주_dmz/파주 (1).jpg',
-      '/파주_dmz/파주 (2).jpg',
+      '/파주_dmz/파주 (6).jpg',
       '/파주_dmz/파주 (3).jpg',
       '/파주_dmz/파주 (4).jpg',
       '/파주_dmz/파주 (5).jpg',
-      '/파주_dmz/파주 (6).jpg',
       '/파주_dmz/파주 (7).jpg',
-      '/파주_dmz/파주 (9).jpg',
-      '/tourists/people-dmz-dora-observatory.webp',
-      '/tourists/people-dmz-third-tunnel.webp',
+      '/Type1_도라전망대_이지윤_8F3ptR.webp',
+      '/Type1_도라산역_한국관광공사 이범수_bWJbia.webp',
+      '/Type1_통일촌농산물직판장_한국관광공사 김지호_h23SUa.webp',
     ],
     tags: ['History', 'Popular', 'AI-Curated'],
     highlights: [
@@ -836,16 +811,9 @@ const TOURS_RAW: Tour[] = [
     thumbnail: '/Type1_남이섬_라이브스튜디오 김학리_nAXeHa(2).jpg',
     images: [
       '/Type1_남이섬_라이브스튜디오 김학리_nAXeHa(2).jpg',
-      '/tourists/people-nami-island.webp',
-      '/춘천/춘천 (1).jpeg',
-      '/춘천/춘천 (2).jpeg',
-      '/춘천/춘천 (3).jpeg',
-      '/춘천/춘천 (4).jpeg',
-      '/춘천/춘천 (5).jpeg',
-      '/춘천/춘천 (6).jpeg',
-      '/hero-chuncheon.webp',
-      '/tourists/people-chuncheon-dakgalbi.webp',
-      '/tourists/people-chuncheon-skywalk.webp',
+      '/Type1_남이섬_한국관광공사 김지호_AAzG2v.webp',
+      '/Type1_쁘띠프랑스_김봉완_loCGef.webp',
+      '/Type1_닭갈비_스튜디오 4cats_1kgkR7.webp',
     ],
     tags: ['Popular', 'AI-Curated'],
     highlights: [
@@ -890,17 +858,12 @@ const TOURS_RAW: Tour[] = [
     thumbnail: '/Type1_불국사_두드림_z0WAPa.jpg',
     images: [
       '/Type1_불국사_두드림_z0WAPa.jpg',
-      '/tourists/people-gyeongju-bulguksa.webp',
       '/Type1_첨성대_한국관광공사 김지호_r4H57a.jpg',
       '/Type1_대릉원(천마총)_한국관광공사, 엠엠피 김진규_651iea(1).jpg',
       '/Type1_황리단길_한국관광공사 김지호_p6JHdG.jpg',
-      '/경주/경주 (1).jpg',
-      '/경주/경주 (3).jpg',
-      '/경주/경주 (5).jpg',
-      '/경주/경주 (7).jpg',
-      '/경주/경주 (10).jpg',
-      '/tourists/people-gyeongju-cheomseongdae.webp',
-      '/tourists/people-gyeongju-hwangnidan.webp',
+      '/Type1_첨성대_한국관광공사 이범수_jHzDia.jpg',
+      '/Type1_과거와 현재의 공존_표길영_spB4IZ(1).jpg',
+      '/Type1_대릉원의 가을_이명진_NoD0fa(1).jpg',
     ],
     tags: ['History', 'Popular'],
     highlights: [
@@ -945,20 +908,16 @@ const TOURS_RAW: Tour[] = [
     thumbnail: '/Type1_광안대교, 도시를 품다_최영근_XA2xTa(1).jpg',
     images: [
       '/Type1_광안대교, 도시를 품다_최영근_XA2xTa(1).jpg',
-      '/tourists/people-busan-haeundae.webp',
-      '/Type1_해동용궁사_한국관광공사 김지호_Ha9TWa.jpg',
+      '/Type1_부산 감천문화마을_신민정_4nYtmh.webp',
       '/Type1_자갈치시장_IR 스튜디오_LNrJOa.jpg',
-      '/Type1_깡통야시장_한국관광공사 김지호_sS5JDa(1).jpg',
       // 2026-08-21 사진 전수 감사 제거 2건:
       //  - '/부산/부산 (1).jpg' = 서울 광장시장 사진(도시 불일치)
       //  - '/부산/부산 (7).jpg' = 위 Type1_자갈치시장 과 md5 동일한 복제본(갤러리에 같은 사진 2번)
-      '/부산/부산 (3).jpg',
       // 2026-08-22 후속 감사: '/부산/부산 (5).jpg' 는 아래 광안리 stop 사진과 md5 동일
       // (5D1CB386C0858A694080BBBFF8B789ED). 경로만 달라 브라우저가 같은 850KB 를 두 번 받았다
       // → 같은 파일의 내용 있는 이름으로 통일해 URL 1개로.
       '/Type1_부산 광안대교_한국관광공사 이범수_BTr8Za(1).jpg',
-      '/tourists/people-busan-gamcheon.webp',
-      '/tourists/people-busan-jagalchi.webp',
+      '/Type1_해운대해수욕장_송현우_HVJ220.webp',
     ],
     tags: ['Popular', 'Best Value'],
     highlights: [
@@ -1003,15 +962,10 @@ const TOURS_RAW: Tour[] = [
     thumbnail: '/hero-gyeongju.webp',
     images: [
       '/hero-gyeongju.webp',
-      '/tourists/people-seoul-gyeongbokgung-hanbok.webp',
       '/JnR5Ie_경복궁(1).webp',
       '/Type1_불국사_두드림_z0WAPa.jpg',
       '/Type1_광안대교, 도시를 품다_최영근_XA2xTa(1).jpg',
-      '/hero-busan-real.webp',
-      '/경주/경주 (2).jpg',
-      '/부산/부산 (2).jpg',
-      '/tourists/people-gyeongju-bulguksa.webp',
-      '/tourists/people-busan-haeundae.webp',
+      '/Type1_황리단길_한국관광공사 김지호_p6JHdG.jpg',
     ],
     tags: ['Popular', 'Multi-City', 'AI-Curated'],
     highlights: [
@@ -1232,9 +1186,9 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
   ],
 
   'tour-busan-day': [
-    // 2026-12-11: 사진 없음 — AI 사람 사진('/tourists/people-busan-gamcheon.webp')을 뺐다. 정류장 사진은
-    // 공공누리 1유형만이고 사이트에 감천 1유형 사진이 없다. 2026-08-21 감사: '/부산/부산 (1).jpg' 는 광장시장 사진이었다.
-    { time: '09:30', name: { ko: '감천문화마을', en: 'Gamcheon Culture Village', ja: '甘川文化村', zh: '甘川文化村' }, stay_min: 90,
+    // 2026-12-12: 한국관광콘텐츠랩 1유형 4nYtmh(부산 감천문화마을·신민정·202607)를 받아 붙였다(운영자 허락 12/12).
+    // AI 사람 사진('/tourists/people-busan-gamcheon.webp')은 12/11 에 뺐다. 2026-08-21 감사: '/부산/부산 (1).jpg' 는 광장시장 사진이었다.
+    { time: '09:30', name: { ko: '감천문화마을', en: 'Gamcheon Culture Village', ja: '甘川文化村', zh: '甘川文化村' }, stay_min: 90, photo: '/Type1_부산 감천문화마을_신민정_4nYtmh.webp',
     lat: 35.09634, lng: 129.00879,
       description: { ko: '산비탈 알록달록 마을. 어린왕자 포토 스팟·골목 스탬프투어.', en: 'Colorful hillside village; Little Prince photo spot, alley stamp tour.', ja: '山肌のカラフルな村。星の王子さまフォトスポット·路地スタンプ。', zh: '山坡彩色村庄。小王子拍照点·小巷盖章游。' },
       entry_fee_krw: 0, tip: { ko: '관광안내소 ₩2,000 지도 구매 → 스탬프 8개 모으면 기념품.', en: 'Buy ₩2,000 map at info center; 8 stamps earn a souvenir.', ja: '案内所で₩2,000の地図購入→スタンプ8個で記念品。', zh: '游客中心购₩2,000地图，集8章可得纪念品。' } },
@@ -1255,9 +1209,9 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
       description: { ko: '광안대교 전망 해변. SUP·요트 액티비티, 해변 카페 인기.', en: 'Beach with Gwangan Bridge view; SUP/yacht activities, café row.', ja: '広安大橋ビュービーチ。SUP·ヨット·カフェ。', zh: '可观广安大桥的海滩。SUP·游艇·咖啡馆。' },
       entry_fee_krw: 0, tip: { ko: '저녁 야경 추천. 광안대교 라이트쇼 21시(주말).', en: 'Evening view recommended; bridge light show 21:00 (weekends).', ja: '夜景推奨。21時の橋ライトショー(週末)。', zh: '推荐傍晚夜景，21点桥梁灯光秀(周末)。' },
       transit_from_prev: { method: 'car', minutes: 18, distance_km: 9 } },
-    // 2026-12-11: 사진 없음 — AI 사람 사진('/tourists/people-busan-haeundae.webp')을 뺐다. 사이트 안 근처 1유형
-    // (더베이101)은 해변이 안 보이는 밤 테라스라 "Haeundae Beach" 와 안 맞는다. 2026-08-21 감사: '/부산/부산 (7).jpg' 는 자갈치 사진이었다.
-    { time: '16:45', name: { ko: '해운대', en: 'Haeundae Beach', ja: '海雲台', zh: '海云台' }, stay_min: 75,
+    // 2026-12-12: 한국관광콘텐츠랩 1유형 HVJ220(해운대해수욕장·송현우·202607)을 받아 붙였다(운영자 허락 12/12). AI 사람 사진
+    // ('/tourists/people-busan-haeundae.webp')은 12/11 에 뺐다. 2026-08-21 감사: '/부산/부산 (7).jpg' 는 자갈치 사진이었다.
+    { time: '16:45', name: { ko: '해운대', en: 'Haeundae Beach', ja: '海雲台', zh: '海云台' }, stay_min: 75, photo: '/Type1_해운대해수욕장_송현우_HVJ220.webp',
     lat: 35.1608, lng: 129.1639,
       description: { ko: '한국 대표 해변. 겨울에도 백사장 산책, 동백섬 누리마루 APEC하우스.', en: "Korea's top beach. Winter beach walks, Dongbaekseom & Nurimaru APEC House.", ja: '韓国代表ビーチ。冬の散歩、東柏島·ヌリマルAPECハウス。', zh: '韩国代表海滩。冬日散步、东柏岛·韩流亚太APEC会馆。' },
       entry_fee_krw: 0, tip: { ko: '동백섬 산책로 (40분 round) 강추.', en: 'Dongbaekseom walking loop (40 min) highly recommended.', ja: '東柏島周遊コース(40分)推奨。', zh: '强烈推荐东柏岛环路(40分)。' },
@@ -1281,8 +1235,8 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     lat: 35.79028, lng: 129.33194,
       description: { ko: '신라 불교 미술의 정수. UNESCO 세계유산 2곳.', en: 'Pinnacle of Silla Buddhist art. Two UNESCO World Heritage sites.', ja: '新羅仏教美術の精華。ユネスコ2件。', zh: '新罗佛教艺术精华。两处联合国教科文遗产。' },
       entry_fee_krw: 12000, transit_from_prev: { method: 'car', minutes: 90, distance_km: 130 } },
-    // 2026-12-11: 사진 없음 — 위 tour-busan-day 감천과 같은 이유(AI 사람 사진 뺌, 감천 1유형 사진 없음).
-    { time: 'D3 09:00', name: { ko: '부산 — 감천문화마을', en: 'Day 3 — Gamcheon Village', ja: 'D3 — 甘川文化村', zh: 'D3 — 甘川文化村' }, stay_min: 90,
+    // 2026-12-12: 위 tour-busan-day 감천과 같은 1유형 사진(4nYtmh). AI 사람 사진은 12/11 에 뺐다.
+    { time: 'D3 09:00', name: { ko: '부산 — 감천문화마을', en: 'Day 3 — Gamcheon Village', ja: 'D3 — 甘川文化村', zh: 'D3 — 甘川文化村' }, stay_min: 90, photo: '/Type1_부산 감천문화마을_신민정_4nYtmh.webp',
     lat: 35.09634, lng: 129.00879,
       description: { ko: '산비탈 알록달록 마을. 부산의 마추픽추.', en: 'Colorful hillside village — "Machu Picchu of Busan".', ja: '山肌のカラフル村。釜山のマチュピチュ。', zh: '山坡彩色村庄。釜山的马丘比丘。' },
       entry_fee_krw: 0, tip: { ko: '경주에서 부산 차량 1시간. 호텔 체크인 후 출발.', en: 'Gyeongju→Busan 1h drive; depart after hotel check-in.', ja: '慶州→釜山1時間。ホテルチェックイン後。', zh: '庆州→釜山1小时。酒店入住后出发。' } },
