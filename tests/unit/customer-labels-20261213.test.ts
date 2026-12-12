@@ -163,6 +163,22 @@ describe('마이페이지 productLabels 와 같은 이름 (2026-12-13)', () => {
   });
 });
 
+describe('저장한 손님 언어를 먼저 쓴다 (2026-12-13 — 이름·메일 짐작은 없을 때만)', () => {
+  const src = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
+  it('4일 전 알림·후기 요청 크론: b.language 가 지원 언어면 그것', () => {
+    for (const f of ['api/_crons/refund-reminder.js', 'api/_crons/review-request.js']) {
+      expect(src(f), f).toContain("['ko', 'en', 'ja', 'zh'].includes(b.language) ? b.language : detectLanguage(");
+    }
+  });
+  it('재처리 2곳·수동 결제 확정이 처리기에 language 를 넘기고, 수동 확정은 bookings 에도 옮긴다', () => {
+    expect(src('api/admin-replay-booking-notifications.js')).toContain('language: booking.language || undefined');
+    expect(src('api/admin-scan-suspect-bookings.js')).toContain('language: b.language || undefined');
+    const confirm = src('api/_shared/booking-confirm.js');
+    expect(confirm).toContain("language: ['ko', 'en', 'ja', 'zh'].includes(pending.language) ? pending.language : null");
+    expect(confirm).toContain('language: booking.language || undefined');
+  });
+});
+
 describe('마이페이지 포인트 내역 (2026-12-13)', () => {
   it('결제 적립 문장의 상품 코드를 손님 언어 이름으로, 모르는 코드는 원문 그대로', async () => {
     await loadLocale('ko');

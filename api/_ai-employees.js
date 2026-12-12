@@ -328,7 +328,7 @@ IMPORTANT — Airport pickup bookings:
 - The customer MUST see the flight number and terminal at a glance — don't bury them in paragraphs.
 
 If "pickupTime" exists, show it next to the date as the pickup / start time (Korea time). If pickupTime is missing, do not write any pickup or start time.
-If "bookingDetails" exists, show the tour name, add-ons, hanbok count and driver language it contains.
+If "bookingDetails" exists, show the add-ons, hanbok count and driver language it contains.
 
 Return JSON only: { "subject": "...", "text": "plain text version", "html": "HTML version with inline styles" }
 `;
@@ -364,7 +364,7 @@ AIRPORT PICKUP — if booking.airport exists, include these lines near the top o
 The driver will scan this voucher, so these fields MUST be present and unambiguous.
 
 PICKUP TIME — if booking.pickupTime exists, show it next to the date as PICKUP / START TIME (Korea time). If pickupTime is missing, do not write any pickup or start time.
-BOOKING DETAILS — if booking.bookingDetails exists, show the tour name, add-ons, hanbok count and driver language it contains.
+BOOKING DETAILS — if booking.bookingDetails exists, show the add-ons, hanbok count and driver language it contains.
 
 출력: 바우처 텍스트만
 `;
