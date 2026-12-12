@@ -199,11 +199,21 @@ describe('/charter — 공개 라우트이므로 색인 대상', () => {
   });
 
   it('App.tsx 의 /charter 라우트에 AuthRequired 가 없다 (로그인벽 회귀 차단)', () => {
-    // path="/charter" 블록만 잘라서 확인 — 뒤따르는 /charter-legacy 는 AuthRequired 가 정상.
+    // path="/charter" 블록만 잘라서 확인.
     const idx = appTsx.indexOf('path="/charter"');
     expect(idx).toBeGreaterThan(-1);
     const block = appTsx.slice(idx, appTsx.indexOf('path="/charter-new"'));
     expect(block).not.toContain('AuthRequired');
+  });
+
+  it('옛 /charter-legacy 는 닫혀 /charter 로 보낸다 (2026-12-12 운영자 결정, web-10-13)', () => {
+    // 옛 페이지 공항 예약은 도착 시각·편명을 결제된 예약에 남기지 않았다 — 다시 열면 이 시험이 깨진다.
+    const idx = appTsx.indexOf('path="/charter-legacy"');
+    expect(idx).toBeGreaterThan(-1);
+    const block = appTsx.slice(idx, appTsx.indexOf('/>', idx));
+    expect(block).toContain('<Navigate to="/charter" replace');
+    expect(appTsx).not.toMatch(/import\(['"]@\/pages\/CharterPage['"]\)/);
+    expect(isNoindexPath('/charter-legacy')).toBe(true);
   });
 
   it('/charter 무JS 본문용 공개 정보 섹션이 페이지에 마운트돼 있다', () => {

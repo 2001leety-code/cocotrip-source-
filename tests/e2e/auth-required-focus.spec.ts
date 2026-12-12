@@ -157,7 +157,8 @@ test('the same signed-out document protects every shared account route', async (
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method())) writes.push(`${request.method()} ${request.url()}`);
   });
 
-  for (const route of ['/mypage', '/my-plans', '/charter-legacy']) {
+  // /charter-legacy was closed on 2026-12-12 (it now sends people to the public /charter).
+  for (const route of ['/mypage', '/my-plans']) {
     await page.goto(`${route}?__authFixture=signed-out`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('auth-required-shell')).toHaveAttribute('data-state', 'signed-out');
     await expect(page.getByRole('heading', { level: 1, name: COPY.en, exact: true })).toBeVisible();

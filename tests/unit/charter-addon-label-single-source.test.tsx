@@ -5,7 +5,7 @@
 // "Airport pickup sign" next to a "Name sign (meet & greet)" button.
 import React from 'react';
 import { readFileSync } from 'node:fs';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { charterAddonLabel, charterExtrasKrw } from '../../src/lib/charterExtras';
@@ -55,7 +55,8 @@ describe('charter option names: one source', () => {
 
   it('Step 5 has no private copy of the label table', () => {
     const source = readFileSync('src/components/charter/Step5DateOptions.tsx', 'utf8');
-    expect(source).not.toMatch(/airport_picket\s*:/);
+    expect(source).not.toMatch(/airport_picket['"]?\s*[:)=]/);
+    expect(source).not.toMatch(/Airport pickup sign|공항 픽켓|空港ピケット|机场举牌/);
   });
 });
 
@@ -91,12 +92,17 @@ describe('Step 5 payment card header', () => {
     return document.body.textContent || '';
   };
 
-  it('shows a plain dash before a date is chosen and "2 pax"', () => {
-    const text = renderStep5(state);
-    expect(text).not.toContain('- 09:00');
-    expect(text).not.toContain('2pax');
-    expect(text).toContain('2 pax');
-  });
+  // The wizard starts with no startDate (undefined); clearing the date input leaves ''.
+  // Old code showed "- 09:00" for the first and " 09:00" for the second.
+  for (const startDate of [undefined, '']) {
+    it(`date chip is a plain dash before a date is chosen (startDate=${JSON.stringify(startDate)})`, () => {
+      const text = renderStep5({ ...state, startDate });
+      expect(screen.getAllByText('-', { exact: true })).toHaveLength(1);
+      expect(screen.queryByText(/09:00/)).toBeNull();
+      expect(text).not.toContain('2pax');
+      expect(text).toContain('2 pax');
+    });
+  }
 
   it('names the picket amount line like the button once the quote shows', () => {
     // Same add-on rows the wizard's quote carries (Korean label stored with the quote).

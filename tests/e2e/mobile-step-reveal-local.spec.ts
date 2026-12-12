@@ -122,7 +122,9 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
     // few ms, so each step module is held back the way a phone network holds the chunk.
     test('charter cold: each first Next (1→5) shows the new step from its top', async ({ page }, testInfo) => {
       const { pageErrors } = await setup(page);
+      const held = new Set<string>();
       await page.route(/\/src\/components\/charter\/(Step[2-6]\w+|InquiryForm)\.tsx/, async (route) => {
+        held.add(new URL(route.request().url()).pathname);
         await new Promise((resolve) => setTimeout(resolve, 700));
         await route.continue();
       });
@@ -144,6 +146,9 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
         await expectTopOnScreen(page, testInfo, `charter-cold-${i + 1}to${i + 2}-${reducedMotion}`, nav);
       }
 
+      // If the step files are renamed or the server starts serving a build, the pattern above
+      // would hold nothing and this would quietly become the warm-path test.
+      expect(held.size).toBeGreaterThanOrEqual(4);
       expect(pageErrors).toEqual([]);
     });
 
