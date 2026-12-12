@@ -70,10 +70,11 @@ export function describePointLog(description: string | undefined, lang: string):
   if (b) {
     const code = b[1];
     const dict = (getLocaleSync(l).mypage?.productLabels || {}) as Record<string, string>;
-    // 가격 자리표시가 든 이름(AI 플래너)은 금액이 두 번 붙어 원문을 둔다.
+    // 가격 자리표시가 든 이름(AI 플래너 ({price}))은 금액이 문장에 이미 있어 자리표시를 떼고 쓴다.
     // 모르는 코드는 prettyProductLabel 이 그대로 돌려줘 원문을 둔다(손으로 쓴 글·새 상품을 뭉개지 않는다).
-    const label = String(dict[code.replace(/-/g, '_')] || '').includes('{') ? code : prettyProductLabel(code, l);
-    if (label !== code) return BOOKING_TEXT[l](label, b[2]);
+    const dictLabel = String(dict[code.replace(/-/g, '_')] || '');
+    const label = dictLabel.includes('{') ? dictLabel.replace(/\s*\(\{price\}\)/, '').trim() : prettyProductLabel(code, l);
+    if (label && label !== code && !label.includes('{')) return BOOKING_TEXT[l](label, b[2]);
   }
 
   return raw;

@@ -79,8 +79,9 @@ const TRIP = {
 
 // AI 가 받는 칸 전부(칸 순서까지). 여기 없는 칸이 하나라도 붙으면 실패한다.
 const EXPECTED: Record<string, Record<string, unknown>> = {
-  generateConfirmationEmail: { ...TRIP, amountUSD: '92.44', requiresReconciliation: false, airport: AIRPORT },
-  generateVoucherText: { ...TRIP, airport: AIRPORT },
+  // 2026-12-13: 손님에게 가는 글(확인 메일·바우처)은 차량을 손님용 이름으로 받는다. 운영 알림은 저장값 그대로.
+  generateConfirmationEmail: { ...TRIP, vehicleType: 'Hyundai Staria', amountUSD: '92.44', requiresReconciliation: false, airport: AIRPORT },
+  generateVoucherText: { ...TRIP, vehicleType: 'Hyundai Staria', airport: AIRPORT },
   generateBookingAlert: {
     ...TRIP, amountUSD: '92.44', amountKRW: 124800, couponApplied: '없음', requiresReconciliation: false, airport: AIRPORT,
   },
@@ -267,10 +268,10 @@ const TOUR_TRIP = {
   tourDate: '2026-12-26',
   pickupLocation: 'Lotte Hotel Seoul',
   paxCount: 2,
-  vehicleType: 'Staria',
+  vehicleType: 'Hyundai Staria',
 };
+// 2026-12-13: 투어 제목은 product 하나로만 간다(결제 상품 코드와 맞을 때만) — memo 에서 뽑은 tourName 은 손님 AI 글에 안 넘긴다.
 const TOUR_DETAILS = {
-  tourName: 'Nami Island & Chuncheon Tour',
   driverLanguage: 'JA',
   addOns: ['child_booster_seat', 'japanese_driver'],
   hanbokCount: 2,
@@ -342,7 +343,8 @@ describe('memo 의 정해진 꼴 조각만 bookingDetails 로 넘긴다 (2026-12
       .replace('Messenger: MESSENGER_MARKER kakao', 'Messenger: Y | Tour: MEMO_MARKER peanut');
     const { prompt } = await aiInput(CASES[0][1], fakeTourBooking(forged));
     for (const bad of MEMO_LEAKS) expect(prompt, bad).not.toContain(bad);
-    expect(prompt).toContain('"tourName": "Nami Island & Chuncheon Tour"');
+    expect(prompt).toContain('"product": "Nami Island & Chuncheon Tour"');
+    expect(prompt).not.toContain('"tourName"');
     expect(prompt).toContain('"pickupTime": "09:30"');
     expect(prompt).not.toContain('"startTime"');
   });
@@ -356,12 +358,23 @@ describe('memo 의 정해진 꼴 조각만 bookingDetails 로 넘긴다 (2026-12
     expect(prompt).not.toContain('Nami Island');
   });
 
-  it('투어 이름 닫힌 목록 = src/data/tours.ts 의 영어 이름(투어를 더하면 api/_ai-employees.js 목록도 더한다)', async () => {
-    const { TOURS } = await import('../../src/data/tours');
+  it('투어 제목 = 결제 상품 코드가 그 투어 코드일 때만 product 로(src/data/tours.ts), tourName 칸은 없다', async () => {
+    const { TOURS, getTourProductType } = await import('../../src/data/tours');
     expect(TOURS.length).toBeGreaterThan(0);
     for (const t of TOURS) {
-      const { prompt } = await aiInput(CASES[0][1], fakeTourBooking(`Tour: ${t.title.en} | 2 pax | EN driver`));
-      expect(prompt, t.title.en).toContain(`"tourName": ${JSON.stringify(t.title.en)}`);
+      const code = getTourProductType(t.id);
+      if (!code) continue; // 다도시 투어 = 결제 코드 없음
+      const { prompt } = await aiInput(CASES[0][1], { ...fakeTourBooking(`Tour: ${t.title.en} | 2 pax | EN driver`), product: code });
+      expect(prompt, t.title.en).toContain(`"product": ${JSON.stringify(t.title.en)}`);
+      expect(prompt, t.title.en).not.toContain('"tourName"');
+    }
+  });
+
+  it('결제 안 한 투어 제목이 memo 에 있어도 AI 에 안 간다(나이트투어 결제 + DMZ memo)', async () => {
+    for (const call of [CASES[0][1], CASES[1][1]]) {
+      const { prompt } = await aiInput(call, { ...fakeTourBooking('Tour: DMZ & Paju Day Tour | 2 pax | EN driver'), product: 'tour_seoul_night' });
+      expect(prompt).toContain('"product": "Seoul Night Tour"');
+      expect(prompt).not.toContain('DMZ & Paju');
     }
   });
 });

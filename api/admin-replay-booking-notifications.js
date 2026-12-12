@@ -127,6 +127,9 @@ export default async function handler(req, res) {
       bookingRef: booking.bookingRef || undefined,
       // 일괄 재처리(admin-scan-suspect-bookings)와 같은 정산 표시 — 빠지면 추정가 예약의 정산 안내가 사라진다.
       requiresReconciliation: !!booking.requiresReconciliation || isCustomEstimateProduct(booking.productType),
+      // 2026-12-13: 첫 결제 때 저장한 손님 화면 언어(capturePaypalOrder) — 빠지면 처리기가 이름·메일로 짐작해
+      //   일본어로 예약한 손님이 다시 보낸 메일을 중국어로 받을 수 있다. 없거나 지원 밖이면 처리기가 짐작한다.
+      language: booking.language || undefined,
     };
 
     const siteUrl = internalApiBase();

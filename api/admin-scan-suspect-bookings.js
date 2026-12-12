@@ -225,6 +225,8 @@ export default async function handler(req, res) {
         userEmail: b.userEmail || '',
         bookingRef: b.bookingRef || undefined,
         requiresReconciliation: !!b.requiresReconciliation || isCustomEstimateProduct(b.productType),
+        // 2026-12-13: 저장한 손님 화면 언어(admin-replay-booking-notifications 와 같은 이유).
+        language: b.language || undefined,
       };
 
       try {

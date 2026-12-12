@@ -122,6 +122,15 @@ describe('customerServiceLabel', () => {
     }
   });
 
+  it('글자가 아닌 값·메일 주소가 섞인 값은 일반 이름(AI·메일로 안 나간다)', () => {
+    for (const product of [['guest@example.com'], { a: 'guest@example.com' }, 'guest@example.com', 'Seoul tour for guest@example.com']) {
+      const label = customerServiceLabel({ product } as never, 'en');
+      expect(label).toBe('CocoTrip Service');
+      expect(label).not.toContain('@');
+    }
+    expect(customerServiceLabel({ product: ['x'], productType: 'tour_seoul_night' } as never, 'en')).toBe('Seoul Night Tour');
+  });
+
   it('productType 폴백: product 가 없는 예약 문서', () => {
     expect(customerServiceLabel({ productType: 'tour_seoul_night' }, 'en')).toBe('Seoul Night Tour');
   });
@@ -160,7 +169,8 @@ describe('마이페이지 포인트 내역 (2026-12-13)', () => {
     expect(describePointLog('Booking confirmed: tour_seoul_night $68', 'en')).toBe('Booking confirmed — Seoul Night Tour ($68)');
     expect(describePointLog('Booking confirmed: tour_seoul_night $68', 'ko')).toBe('예약 확정 적립 — 서울 나이트투어 ($68)');
     expect(describePointLog('Booking confirmed: xyz_unknown $5', 'en')).toBe('Booking confirmed: xyz_unknown $5');
-    expect(describePointLog('Booking confirmed: ai_planner_full $5', 'en')).toBe('Booking confirmed: ai_planner_full $5');
+    expect(describePointLog('Booking confirmed: ai_planner_full $5', 'en')).toBe('Booking confirmed — AI Planner ($5)');
+    expect(describePointLog('Booking confirmed: ai_planner_full $5', 'ko')).toBe('예약 확정 적립 — AI 플래너 ($5)');
     // 공항·콤보 = 회원 예약 목록과 같은 규칙(prettyProductLabel)
     expect(describePointLog('Booking confirmed: airport_seoul_central $60', 'en')).toBe(`Booking confirmed — ${enJson.mypage.airportPrefix}seoul central ($60)`);
     expect(describePointLog('Booking confirmed: combo_airport_seoul $300', 'en')).toBe(`Booking confirmed — ${enJson.mypage.comboPackage} ($300)`);

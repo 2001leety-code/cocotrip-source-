@@ -89,7 +89,9 @@ function tourFromMemo(memo, code) {
 export function customerServiceLabel(booking, language = 'en') {
   const lang = pickLang(language);
   const b = booking || {};
-  const raw = String(b.product || b.productType || '').trim();
+  // 글자만 받는다 — 배열·객체(꾸민 예약 칸)를 String() 으로 풀어 메일·AI 로 내보내지 않는다.
+  const str = (v) => (typeof v === 'string' ? v : '');
+  const raw = (str(b.product) || str(b.productType)).trim();
   const key = raw.replace(/-/g, '_');
 
   const tour = tourFromMemo(b.memo, key);
@@ -100,8 +102,8 @@ export function customerServiceLabel(booking, language = 'en') {
     if (key === p || key.startsWith(p + '_')) return names[lang];
   }
 
-  // 빔·'-'·처리기 기본값·코드 꼴 → 일반 이름
-  if (!raw || raw === '-' || raw === GENERIC.ko || raw === GENERIC.en || /^[a-z0-9_]+$/i.test(key)) return GENERIC[lang];
+  // 빔·'-'·처리기 기본값·코드 꼴·메일 주소가 섞인 글(@) → 일반 이름
+  if (!raw || raw === '-' || raw === GENERIC.ko || raw === GENERIC.en || /^[a-z0-9_]+$/i.test(key) || raw.includes('@')) return GENERIC[lang];
 
   // 한국어 글(옛 재처리 길이 넘기던 운영용 이름 등)을 외국어 손님에게 그대로 보내지 않는다.
   if (lang !== 'ko' && /[가-힣]/.test(raw)) return GENERIC[lang];
@@ -110,10 +112,5 @@ export function customerServiceLabel(booking, language = 'en') {
   return raw;
 }
 
-/**
- * PDF 바우처(영어 한 벌)용 차량 이름. 모르는 값은 받은 그대로.
- * @param {string} vehicleType
- * @returns {string}
- */
-// 차량 이름표는 손님 화면(마이페이지)도 같이 써서 src/lib 한 곳에 둔다.
+// 차량 이름(모르는 값은 받은 그대로). 이름표는 손님 화면(마이페이지)도 같이 써서 src/lib 한 곳에 둔다.
 export { customerVehicleLabel } from '../../src/lib/customerVehicleLabel.js';

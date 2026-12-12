@@ -14,7 +14,7 @@
 
 import { createLlmModel } from './_shared/llm/index.js';
 import { loadPricingSpec } from './_shared/pricing.js';
-import { customerServiceLabel } from './_shared/customer-labels.js';
+import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { bookingPickupTime, planCardHead } from './_shared/pickup-time.js';
 
 // ── 공통 사업 정보 컨텍스트 ─────────────────────────────────────────────
@@ -288,8 +288,19 @@ ${BUSINESS_CONTEXT}
 `;
 
 // 손님에게 가는 AI 글에는 내부 상품 코드 대신 손님 언어의 상품 이름을 넘긴다(2026-12-13). 운영자 알림(alert)은 그대로.
+// - 투어 제목은 product 하나로만 간다: customerServiceLabel 이 memo 제목을 결제 상품 코드와 맞을 때만 쓰므로,
+//   memo 에서 그대로 뽑은 bookingDetails.tourName(코드 대조 없음)은 뺀다 — 결제 안 한 투어 이름이 AI 에 안 가고, 영어·손님 언어 두 이름도 안 겹친다.
+// - 차량은 손님용 이름(staria → Hyundai Staria).
 function customerBookingForAi(booking, fields, language) {
-  return { ...bookingForAi(booking, fields), product: customerServiceLabel(booking, language) };
+  const out = { ...bookingForAi(booking, fields), product: customerServiceLabel(booking, language) };
+  if (out.vehicleType) out.vehicleType = customerVehicleLabel(out.vehicleType);
+  if (out.bookingDetails) {
+    const rest = { ...out.bookingDetails };
+    delete rest.tourName;
+    if (Object.keys(rest).length) out.bookingDetails = rest;
+    else delete out.bookingDetails;
+  }
+  return out;
 }
 
 /**
