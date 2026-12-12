@@ -1,5 +1,6 @@
 import type { Page, Request, TestInfo } from '@playwright/test';
 import { test, expect } from './fixtures/analytics-guard';
+import { disableWebGLInitScript, fulfillCartoTile, isCartoUrl, isOpenFreeMapUrl, routeOpenFreeMapStub } from '../helpers/mapRoutes';
 
 const LANGUAGES = ['ko', 'en', 'ja', 'zh'] as const;
 type Language = (typeof LANGUAGES)[number];
@@ -89,7 +90,8 @@ async function installDeterministicRoutes(page: Page, audit: ReadOnlyAudit) {
     audit.mockedRequests.add(route.request());
     return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
   });
-  await page.route('**://*.basemaps.cartocdn.com/**', (route) => {
+  // Host-only match: the keyed CARTO template has no subdomain (basemaps.cartocdn.com).
+  await page.route(isCartoUrl, (route) => {
     audit.mockedRequests.add(route.request());
     return route.fulfill({
       status: 200,
@@ -97,6 +99,8 @@ async function installDeterministicRoutes(page: Page, audit: ReadOnlyAudit) {
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#e9e5dc"/></svg>',
     });
   });
+  // MapLibre path: a source-less OpenFreeMap style, so zero tile/glyph requests leave the test.
+  await routeOpenFreeMapStub(page, (route) => audit.mockedRequests.add(route.request()));
 }
 
 function isLocalBaseUrl() {
@@ -396,7 +400,7 @@ async function expectEditorialGeometry(page: Page, context: string) {
   expect(metrics.backgroundColor).not.toBe('rgb(10, 4, 18)');
 
   const shortControls = await page.locator('[data-testid="tour-detail-nonpayment"] a:visible, [data-testid="tour-detail-nonpayment"] button:visible').evaluateAll(
-    (controls) => controls.filter((control) => !control.closest('.leaflet-control-attribution')).map((control) => {
+    (controls) => controls.filter((control) => !control.closest('.leaflet-control-attribution, .maplibregl-ctrl-attrib')).map((control) => {
       const box = control.getBoundingClientRect();
       return {
         label: (control.getAttribute('aria-label') || control.textContent || control.tagName).trim().slice(0, 60),
@@ -546,5 +550,106 @@ test.describe('/tours/:slug editorial detail states', () => {
     }
 
     await expectReadOnlyAuditClean(audit, testInfo);
+  });
+});
+
+// 지도 길 3가지(2026-12-10 MapLibre): 새 길 + 대체 길 2가지. 바깥 요청은 전부 가로챈다.
+test.describe('/tours/:slug route map paths', () => {
+  const TOUR_URL = '/tours/seoul-city-full-day?localTourState=ready';
+  const SEOUL_CITY_PINS = 7; // src/data/tours.ts seoul-city-full-day 의 좌표 있는 정류장 수
+  // 이 시험이 만든 소음만 뺀다: 일부러 막은 바깥 요청(Chromium 151 은 끝에 ".Inspector" 를 붙인다)과
+  // 그 때문에 Firestore SDK 가 찍는 오프라인 안내. 지도 코드가 찍는 오류는 그대로 남는다.
+  const mapConsoleErrors = (audit: ReadOnlyAudit) => audit.consoleEntries
+    .map((entry) => entry.text)
+    .filter((text) => !text.includes('net::ERR_BLOCKED_BY_CLIENT') && !isFirestoreOfflineNotice(text));
+
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('coco_promo_banner_dismissed_v1', 'true');
+      window.localStorage.setItem('cocotrip_cookie_consent', 'dismissed');
+      window.localStorage.setItem('cocotrip_lang', 'en');
+    });
+  });
+
+  test('MapLibre draws numbered pins on the OpenFreeMap basemap', async ({ page }) => {
+    // 새 길은 WebGL2 가 있어야 탄다(헤드리스 Chromium 151 은 있다, 2026-12-10 실측). 없는 브라우저면 통과로 숨기지 않고 건너뜀으로 남긴다.
+    // (describe 안 test.use({ launchOptions }) 는 Playwright 1.62 가 막는다 — 새 worker 가 필요해서.)
+    const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+    test.skip(!webgl2, 'no WebGL2 in this browser — the MapLibre path cannot run here');
+    const audit = await startReadOnlyAudit(page);
+    await installDeterministicRoutes(page, audit);
+    await routeOpenFreeMapStub(page);
+    await page.goto(TOUR_URL, { waitUntil: 'networkidle' });
+    const map = page.locator('.tour-detail-stop-map [data-map-engine]');
+    await map.scrollIntoViewIfNeeded();
+    await expect(map).toHaveAttribute('data-map-engine', 'maplibre');
+    await expect(map).toHaveAttribute('data-map-basemap', 'openfreemap');
+    await expect(map).toHaveAttribute('data-map-ready', '1');
+    await expect(map.locator('canvas.maplibregl-canvas')).toHaveCount(1);
+    const pins = map.locator('.ec-route-pin');
+    await expect(pins).toHaveCount(SEOUL_CITY_PINS);
+    await pins.last().click();
+    await expect(map.locator('.maplibregl-popup')).toContainText(`${SEOUL_CITY_PINS}.`);
+    await expect(map.getByRole('button', { name: 'Zoom in' })).toBeVisible();
+    // 가짜 스타일엔 출처를 가진 소스가 없어 출처 글은 비어 있다(실제 글은 OpenFreeMap 스타일 캡처로 본다).
+    // 대신 밤색 화면에서도 출처 글이 잉크·흰 바탕이고(흰 글자를 물려받지 않음), 확대 단추가 핀보다 위인지 잠근다.
+    const chrome = await map.evaluate((box) => {
+      const style = (selector: string) => {
+        const el = box.querySelector(selector);
+        return el ? window.getComputedStyle(el) : null;
+      };
+      const attrib = style('.maplibregl-ctrl-attrib');
+      const zoom = style('.maplibregl-ctrl-top-right');
+      const pin = style('.ec-route-pin');
+      return {
+        attribColor: attrib ? attrib.color : '',
+        attribBackground: attrib ? attrib.backgroundColor : '',
+        zoomAbovePins: !!zoom && !!pin && Number(zoom.zIndex) > Number(pin.zIndex),
+      };
+    });
+    expect(chrome).toEqual({ attribColor: 'rgb(20, 20, 26)', attribBackground: 'rgb(255, 255, 255)', zoomAbovePins: true });
+    expect(mapConsoleErrors(audit)).toEqual([]);
+    expect(audit.pageErrors).toEqual([]);
+  });
+
+  test('WebGL off keeps the Leaflet map with zero console errors', async ({ page }) => {
+    const audit = await startReadOnlyAudit(page);
+    await installDeterministicRoutes(page, audit);
+    await page.addInitScript(disableWebGLInitScript);
+    await page.goto(TOUR_URL, { waitUntil: 'networkidle' });
+    const map = page.locator('.tour-detail-stop-map [data-map-engine]');
+    await map.scrollIntoViewIfNeeded();
+    await expect(map).toHaveAttribute('data-map-engine', 'leaflet');
+    await expect(map.locator('.leaflet-marker-icon').first()).toBeVisible();
+    await expect(map.locator('.leaflet-control-zoom')).toBeVisible();
+    await expect(map.locator('canvas')).toHaveCount(0);
+    expect(mapConsoleErrors(audit)).toEqual([]);
+    expect(audit.pageErrors).toEqual([]);
+  });
+
+  test('OpenFreeMap failure keeps MapLibre on the CARTO raster with CARTO attribution', async ({ page }) => {
+    const audit = await startReadOnlyAudit(page);
+    await installDeterministicRoutes(page, audit);
+    const cartoUrls: string[] = [];
+    await page.route(isOpenFreeMapUrl, (route) => route.fulfill({ status: 503, body: '' }));
+    await page.route(isCartoUrl, (route) => {
+      cartoUrls.push(route.request().url());
+      return fulfillCartoTile(route);
+    });
+    await page.goto(TOUR_URL, { waitUntil: 'networkidle' });
+    const map = page.locator('.tour-detail-stop-map [data-map-engine]');
+    await map.scrollIntoViewIfNeeded();
+    await expect(map.locator('.maplibregl-ctrl-attrib, .leaflet-control-attribution').first()).toBeVisible();
+    if ((await map.getAttribute('data-map-engine')) === 'leaflet') {
+      // 스타일 실패 + CARTO 키 없음 = Leaflet 길이 맞다. 키 있는 빌드가 여기로 오면 결함.
+      expect(cartoUrls.length, 'leaflet tiles requested').toBeGreaterThan(0);
+      expect(cartoUrls.filter((url) => url.includes('key=')), 'keyed build must not fall to Leaflet').toEqual([]);
+      test.skip(true, 'build has no VITE_CARTO_API_KEY — the CARTO raster path needs a keyed build');
+    }
+    await expect(map).toHaveAttribute('data-map-basemap', 'carto');
+    await expect(map).toHaveAttribute('data-map-ready', '1');
+    await expect(map.locator('.maplibregl-ctrl-attrib')).toContainText('CARTO');
+    expect(cartoUrls.some((url) => url.includes('/light_all/')), 'light_all raster tiles').toBe(true);
+    expect(audit.pageErrors).toEqual([]);
   });
 });

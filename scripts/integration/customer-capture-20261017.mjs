@@ -69,6 +69,12 @@ const VIDEO_FLOWS = ['home', 'planner', 'charter', 'tours'];
 const SHARED_SOURCE = /^\/api\/_shared\/[^?]+\.js$/;
 const TILE_HOST = /^([a-d]\.)?basemaps\.cartocdn\.com$/;
 const TILE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#e9e5dc"/></svg>';
+// MapLibre path (2026-12-10): the style is fetched as JSON, so answer it with a source-less style
+// (no tile or font requests follow). CORS header is required or the app falls back to CARTO.
+const OPENFREEMAP_HOST = 'tiles.openfreemap.org';
+const OPENFREEMAP_STUB_STYLE = JSON.stringify({ version: 8, sources: {}, layers: [{ id: 'stub-background', type: 'background', paint: { 'background-color': '#e9e5dc' } }] });
+// Either engine's "map drew" signal: Leaflet tile img, or the MapLibre container's ready flag.
+const MAP_READY = '.leaflet-tile-loaded, [data-map-ready="1"]';
 const ANALYTICS_HOSTS = ['googletagmanager.com', 'google-analytics.com', 'analytics.google.com', 'googleadservices.com', 'doubleclick.net', 'posthog.com'];
 // Chromium's own log line for a subresource the harness aborted; only counted as expected when
 // the message location is a URL this cell actually aborted (see classifyConsole).
@@ -454,6 +460,12 @@ async function openContext(browser, run, cell, extra) {
     try {
       const url = new URL(req.url());
       if (url.origin !== base.origin) {
+        if (url.protocol === 'https:' && url.hostname === OPENFREEMAP_HOST && method === 'GET') {
+          hit('synthetic-map-style');
+          const cors = { 'access-control-allow-origin': '*' };
+          if (url.pathname.startsWith('/styles/')) return await route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: OPENFREEMAP_STUB_STYLE });
+          return await route.fulfill({ status: 204, headers: cors, body: '' });
+        }
         if (url.protocol === 'https:' && TILE_HOST.test(url.hostname) && method === 'GET') {
           hit('synthetic-map-tile');
           return await route.fulfill({ status: 200, contentType: 'image/svg+xml', body: TILE_SVG });
@@ -1129,7 +1141,7 @@ function measureCharterPresentation(kind) {
   const summary = [...document.querySelectorAll('.charter-funnel-payment .charter-funnel-payment-summary .charter-funnel-row')].filter(rendered).map((row) => {
     const value = row.querySelector('.charter-funnel-row-value');
     const s = value ? getComputedStyle(value) : null;
-    return { label: (row.querySelector('.charter-funnel-row-label')?.textContent || '').trim(), value: (value?.textContent || '').trim(), clipped: value ? clipped(value) : null, whiteSpace: s?.whiteSpace ?? null, textOverflow: s?.textOverflow ?? null, overflow: s?.overflowX ?? null, height: box(row).height };
+    return { label: (row.querySelector('.charter-funnel-row-label')?.textContent || '').trim(), value: (value?.textContent || '').trim(), clipped: value ? clipped(value) : null, whiteSpace: s?.whiteSpace || null, textOverflow: s?.textOverflow || null, overflow: s?.overflowX || null, height: box(row).height };
   });
   for (const r of summary) if (r.clipped || r.textOverflow === 'ellipsis') expectations.push(`payment summary "${r.label}" value clipped/ellipsis`);
   const buttons = [...document.querySelectorAll('.charter-funnel-payment .cocotrip-mobile-paypal > button')].filter((b) => rendered(b) && b.querySelector(':scope > .flex-col'));
@@ -1373,7 +1385,7 @@ const FLOWS = {
       const map = page.getByTestId('day-route-map').first();
       await map.scrollIntoViewIfNeeded();
       await visibleWait(map, 8000);
-      const tiles = await pollFor(async () => (await map.locator('.leaflet-tile-loaded').count()) > 0, 8000);
+      const tiles = await pollFor(async () => (await map.locator(MAP_READY).count()) > 0, 8000);
       if (!tiles) return { unverified: 'no synthetic map tile reported loaded within 8s; frame kept, map not shown working' };
       return null;
     }, {
@@ -1653,7 +1665,7 @@ const FLOWS = {
     }
     await step(ctx, 'map-simulated-normal', async () => {
       await open(ctx, '/map?__fixture=normal', () => visibleWait(page.getByTestId('day-route-map')));
-      const tiles = await pollFor(async () => (await page.locator('.leaflet-tile-loaded').count()) > 0, 8000);
+      const tiles = await pollFor(async () => (await page.locator(MAP_READY).count()) > 0, 8000);
       if (!tiles) return { unverified: 'no synthetic map tile reported loaded within 8s; frame kept, map not shown working' };
       return null;
     }, {
