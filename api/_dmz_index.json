@@ -47,7 +47,7 @@
       "zh": "从首尔（合井/新村地区）乘坐2200或2700路公交 → 约60分钟",
       "ko": "서울(합정/신촌) 버스 2200 또는 2700 → 약 60분"
     },
-    "last_verified": "2026-05",
+    "last_verified": "2026-12",
     "lat": 37.8868,
     "lng": 126.7342
   },
@@ -79,11 +79,11 @@
       }
     },
     "reservation_required": false,
-    "reservation_note": {
-      "ko": "표: 임진각 매표소 현장 구매(09:00~14:30, 일찍 매진되는 일이 잦음) 또는 https://dmz.paju.go.kr 온라인 예약. 일행 전원이 여권 원본을 가지고 도착해야 표를 살 수 있습니다.",
-      "en": "Tickets: buy on site at the Imjingak ticket office (09:00–14:30, often sold out early) or reserve online at https://dmz.paju.go.kr. Tickets are sold only after the whole group has arrived with original passports.",
-      "ja": "チケット:臨津閣のチケット売り場で当日購入(09:00〜14:30、早く売り切れることが多い)、または https://dmz.paju.go.kr でオンライン予約。グループ全員がパスポート原本を持って到着してから購入できます。",
-      "zh": "门票:在临津阁售票处现场购买(09:00~14:30,经常提前售完),或在 https://dmz.paju.go.kr 在线预约。须全员携带护照原件到齐后才能购票。"
+    "foreigner_tips": {
+      "ko": "표: 임진각 매표소 현장 구매(09:00~14:30, 일찍 매진되는 일이 잦음) 또는 https://dmz.paju.go.kr 온라인 예약. 일행 전원이 여권 원본을 가지고 도착해야 표를 살 수 있습니다. 2027년에 요금이 바뀔 예정이니 dmz.paju.go.kr 에서 확인하세요.",
+      "en": "Tickets: buy on site at the Imjingak ticket office (09:00–14:30, often sold out early) or reserve online at https://dmz.paju.go.kr. Tickets are sold only after the whole group has arrived with original passports. Fares are due to change in 2027 — check dmz.paju.go.kr.",
+      "ja": "チケット:臨津閣のチケット売り場で当日購入(09:00〜14:30、早く売り切れることが多い)、または https://dmz.paju.go.kr でオンライン予約。グループ全員がパスポート原本を持って到着してから購入できます。2027年に料金改定が予定されているため、dmz.paju.go.kr でご確認ください。",
+      "zh": "门票:在临津阁售票处现场购买(09:00~14:30,经常提前售完),或在 https://dmz.paju.go.kr 在线预约。须全员携带护照原件到齐后才能购票。票价预计在2027年调整,请在 dmz.paju.go.kr 确认。"
     },
     "safety_note": {
       "ko": "⚠️ 안전: 땅굴은 폭 2m·높이 2m·길이 1,635m이며 내부가 좁고 경사가 가파릅니다. 노약자, 고혈압·저혈압, 호흡기 질환, 임산부, 음주자, 휠체어 이용자는 내부 출입이 제한될 수 있습니다. 코스 안 사진·영상 촬영 금지. 예고 없이 출입이 통제될 수 있습니다.",
@@ -93,7 +93,7 @@
     },
     "tags": ["dmz", "historical", "underground_tunnel", "reservation_required", "foreigner_popular"],
     "duration_min": 120,
-    "last_verified": "2026-05",
+    "last_verified": "2026-12",
     "lat": 37.8939,
     "lng": 126.7198
   },
@@ -125,21 +125,15 @@
       }
     },
     "reservation_required": false,
-    "reservation_note": {
-      "ko": "임진각에서 출발하는 DMZ 평화관광 셔틀버스로 방문합니다. 일반 승용차는 들어갈 수 없습니다. 별도 관광 가이드는 없습니다. 표는 임진각 매표소에서 삽니다.",
-      "en": "Visited on the DMZ Peace Tour shuttle bus from Imjingak; private cars cannot enter. There is no separate tour guide. Tickets are sold at the Imjingak ticket office.",
-      "ja": "臨津閣発のDMZ平和観光シャトルバスで訪れます。一般の乗用車は入れません。専任の観光ガイドはいません。チケットは臨津閣のチケット売り場で購入します。",
-      "zh": "乘坐从临津阁出发的DMZ和平观光班车前往,普通私家车不能进入。没有专门的导游。门票在临津阁售票处购买。"
-    },
     "foreigner_tips": {
-      "ko": "남측 최북단 전망대. 맑은 날에는 개성공단까지 보입니다.",
-      "en": "The northernmost observatory on the South Korean side. On clear days you can see as far as the Kaesong Industrial Complex.",
-      "ja": "韓国側で最も北にある展望台。晴れた日には開城工業団地まで見渡せます。",
-      "zh": "韩国一侧最北端的观景台。晴天时可以一直看到开城工业园区。"
+      "ko": "남측 최북단 전망대. 맑은 날에는 개성공단까지 보입니다. 임진각에서 출발하는 DMZ 평화관광 셔틀버스로 방문합니다. 일반 승용차는 들어갈 수 없습니다. 별도 관광 가이드는 없습니다. 표는 임진각 매표소에서 삽니다.",
+      "en": "The northernmost observatory on the South Korean side. On clear days you can see as far as the Kaesong Industrial Complex. Visited on the DMZ Peace Tour shuttle bus from Imjingak; private cars cannot enter. There is no separate tour guide. Tickets are sold at the Imjingak ticket office.",
+      "ja": "韓国側で最も北にある展望台。晴れた日には開城工業団地まで見渡せます。臨津閣発のDMZ平和観光シャトルバスで訪れます。一般の乗用車は入れません。専任の観光ガイドはいません。チケットは臨津閣のチケット売り場で購入します。",
+      "zh": "韩国一侧最北端的观景台。晴天时可以一直看到开城工业园区。乘坐从临津阁出发的DMZ和平观光班车前往,普通私家车不能进入。没有专门的导游。门票在临津阁售票处购买。"
     },
     "tags": ["dmz", "historical", "north_korea_view", "reservation_required", "foreigner_popular"],
     "duration_min": 60,
-    "last_verified": "2026-05",
+    "last_verified": "2026-12",
     "lat": 37.9045,
     "lng": 126.7089
   },

@@ -10,6 +10,7 @@ import dmzOdusan from '../../src/data/zone_courses/seoul_dmz_odusan_standard.jso
 import dmzTour from '../../src/data/zone_courses/seoul_dmz_tour_standard.json';
 import { expandBlocksToItinerary } from '../../api/_ai_core/blockMode.js';
 import { runDuplicateStopGate } from '../../api/_ai_core/finalItineraryGate.js';
+import { isCacheGeoConsistent } from '../../api/_ai_core/agents/RouteAgent.js';
 import { methodLabel } from '../../src/pages/PlanDetailPage/lib/transitArrow';
 
 const ZONE_DIR = join(process.cwd(), 'src', 'data', 'zone_courses');
@@ -61,6 +62,23 @@ describe('zone course data guard', () => {
     for (const lang of ['ko', 'en', 'ja', 'zh']) {
       const locale = JSON.parse(readFileSync(resolve(process.cwd(), `src/i18n/locales/${lang}.json`), 'utf8'));
       for (const mode of modes) expect(methodLabel(mode, locale.planDetail.transit), `${lang}:${mode}`).not.toBe(mode);
+    }
+  });
+
+  // RouteAgent 는 캐시 구간의 distance_m 이 두 stop 직선거리의 ±50% 밖이면 캐시를 버리고 길찾기로 간다
+  // (isCacheGeoConsistent). 셔틀만 다니는 DMZ 구간에 도로 거리를 넣으면 "Car 5min" 이 조용히 돌아온다.
+  it('DMZ shuttle legs keep a distance the transit cache still trusts', () => {
+    const stops = new Map((dmzTour.stops as Stop[]).map((s) => [s.order, s]));
+    const legs = Object.values(dmzTour.transit_matrix) as { from_order: number; to_order: number; source: string; distance_m: number }[];
+    const manual = legs.filter((leg) => leg.source === 'manual');
+    expect(manual.length).toBeGreaterThan(0);
+    for (const leg of manual) {
+      const a = stops.get(leg.from_order)!;
+      const b = stops.get(leg.to_order)!;
+      expect(leg.distance_m).toBeGreaterThan(0);
+      // transitCache.lookupTransitCache 와 같은 반올림(0.1km)
+      const cached = { distanceKm: Math.round((leg.distance_m / 1000) * 10) / 10 };
+      expect(isCacheGeoConsistent(km(a.lat!, a.lng!, b.lat!, b.lng!), cached), `${leg.from_order}->${leg.to_order}`).toBe(true);
     }
   });
 

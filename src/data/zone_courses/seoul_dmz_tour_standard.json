@@ -34,10 +34,10 @@
       },
       "reservation_required": false,
       "tips_i18n": {
-        "ko": "DMZ 평화관광 표는 이곳 매표소에서 삽니다(현장 매표 09:00~14:30, 매진되면 일찍 마감). 일행이 모두 도착해야 살 수 있고, 외국인은 여권 원본이 필요합니다(사본·사진·만료 여권 불가). 매주 월요일, 주중 공휴일, 설·추석 당일은 쉽니다. 셔틀을 기다리며 자유의 다리, 망배단, 증기기관차를 둘러보세요.",
-        "en": "Buy your DMZ Peace Tour ticket at the Imjingak ticket office (on-site sales 09:00–14:30; sales close early when sold out). Tickets are sold only after everyone in your group has arrived, and each foreign visitor needs an original passport (no copies, photos or expired passports). Closed every Monday, on weekday public holidays, and on Seollal and Chuseok day. While you wait for the shuttle, walk to the Freedom Bridge, the memorial altar and the steam locomotive.",
-        "ja": "DMZ平和観光のチケットは臨津閣のチケット売り場で購入します(現地販売 09:00〜14:30、売り切れ次第早めに終了)。グループ全員が到着してからでないと購入できず、外国人はパスポート原本が必要です(コピー・写真・期限切れは不可)。毎週月曜日、平日の祝日、旧正月・秋夕の当日は休みです。シャトルを待つ間に自由橋、礼拝所、蒸気機関車を見学できます。",
-        "zh": "DMZ和平观光的门票在临津阁售票处购买(现场售票 09:00~14:30,售完即提前结束)。必须全员到齐后才能购票,外国游客需出示护照原件(复印件、照片、过期护照无效)。每周一、工作日的法定节假日以及春节、中秋当天休息。等候班车时可以参观自由大桥、朝拜台和蒸汽机车。"
+        "ko": "DMZ 평화관광 표는 이곳 매표소에서 삽니다(현장 매표 09:00~14:30, 매진되면 일찍 마감). 일행이 모두 도착해야 살 수 있고, 외국인은 여권 원본이 필요합니다(사본·사진, 체류 기간이 지난 여권은 불가). DMZ 평화관광은 매주 월요일, 주중 공휴일, 설·추석 당일에 쉽니다. 셔틀을 기다리며 자유의 다리, 망배단, 증기기관차를 둘러보세요.",
+        "en": "Buy your DMZ Peace Tour ticket at the Imjingak ticket office (on-site sales 09:00–14:30; sales close early when sold out). Tickets are sold only after everyone in your group has arrived, and each foreign visitor needs an original passport (no copies or photos, and no passport whose permitted stay in Korea has expired). The DMZ Peace Tour does not run on Mondays, weekday public holidays, or on Seollal and Chuseok day. While you wait for the shuttle, walk to the Freedom Bridge, the memorial altar and the steam locomotive.",
+        "ja": "DMZ平和観光のチケットは臨津閣のチケット売り場で購入します(現地販売 09:00〜14:30、売り切れ次第早めに終了)。グループ全員が到着してからでないと購入できず、外国人はパスポート原本が必要です(コピー・写真、韓国での在留期間が切れたパスポートは不可)。DMZ平和観光は毎週月曜日、平日の祝日、旧正月・秋夕の当日は休みです。シャトルを待つ間に自由橋、礼拝所、蒸気機関車を見学できます。",
+        "zh": "DMZ和平观光的门票在临津阁售票处购买(现场售票 09:00~14:30,售完即提前结束)。必须全员到齐后才能购票,外国游客需出示护照原件(复印件、照片以及在韩停留期限已过的护照无效)。DMZ和平观光每周一、工作日的法定节假日以及春节、中秋当天休息。等候班车时可以参观自由大桥、朝拜台和蒸汽机车。"
       },
       "lat": 37.8868,
       "lng": 126.7342,
@@ -65,10 +65,10 @@
       },
       "reservation_required": false,
       "tips_i18n": {
-        "ko": "임진각에서 표를 산 뒤 셔틀버스로 이동합니다(개인 방문 코스: 임진각→제3땅굴→도라전망대→통일촌→임진각, 약 3시간). 땅굴은 폭 2m·높이 2m·길이 1,635m이며 내부가 좁고 경사가 가파릅니다. 노약자, 고혈압·저혈압, 호흡기 질환, 임산부, 음주자, 휠체어 이용자는 땅굴 내부 출입이 제한될 수 있습니다. 코스 안에서는 사진·영상 촬영이 금지됩니다. 군사 지역이라 예고 없이 출입이 통제되거나 예약이 취소될 수 있습니다. 온라인 예약과 최신 공지는 dmz.paju.go.kr 에서 확인하세요.",
-        "en": "After buying tickets at Imjingak you ride the shuttle bus (individual visitor course: Imjingak → 3rd Tunnel → Dora Observatory → Tongilchon (Unification Village) → Imjingak, about 3 hours). The tunnel is 2 m wide, 2 m high and 1,635 m long; the inside is narrow and the slope is steep. Entry into the tunnel may be restricted for elderly or frail visitors, people with high or low blood pressure or breathing problems, pregnant visitors, anyone who has been drinking, and wheelchair users. Photos and video are not allowed anywhere on the course. This is a military area, so access can be closed without notice and reservations can be cancelled. Check dmz.paju.go.kr for online reservations and the latest notices.",
-        "ja": "臨津閣でチケットを購入した後、シャトルバスで移動します(個人向けコース:臨津閣→第3トンネル→都羅展望台→統一村→臨津閣、約3時間)。トンネルは幅2m・高さ2m・長さ1,635mで、内部は狭く傾斜が急です。高齢の方や体の弱い方、高血圧・低血圧、呼吸器疾患のある方、妊娠中の方、飲酒された方、車いすをご利用の方は、トンネル内部への入場が制限される場合があります。コース内での写真・動画撮影は禁止されています。軍事地域のため、予告なく立ち入りが制限されたり、予約が取り消されたりすることがあります。オンライン予約と最新のお知らせは dmz.paju.go.kr でご確認ください。",
-        "zh": "在临津阁购票后乘坐班车前往(个人游客路线:临津阁→第三地道→都罗山观景台→统一村→临津阁,约3小时)。地道宽2米、高2米、长1,635米,内部狭窄且坡度较陡。年老体弱者、高血压或低血压患者、呼吸系统疾病患者、孕妇、饮酒者及轮椅使用者可能被限制进入地道内部。路线内禁止拍照和摄像。此处为军事区域,可能在没有预告的情况下限制出入或取消预约。在线预约和最新公告请查看 dmz.paju.go.kr。"
+        "ko": "임진각에서 표를 산 뒤 셔틀버스로 이동합니다(개인 방문 코스: 임진각→제3땅굴→도라전망대→통일촌→임진각, 약 3시간). 땅굴은 폭 2m·높이 2m·길이 1,635m이며 내부가 좁고 경사가 가파릅니다. 노약자, 고혈압·저혈압, 호흡기 질환, 임산부, 음주자, 휠체어 이용자는 땅굴 내부 출입이 제한될 수 있습니다. 코스 안에서는 사진·영상 촬영이 금지됩니다. 군사 지역이라 예고 없이 출입이 통제되거나 예약이 취소될 수 있습니다. 요금은 2027년에 바뀔 예정입니다. 온라인 예약, 최신 요금과 공지는 dmz.paju.go.kr 에서 확인하세요.",
+        "en": "After buying tickets at Imjingak you ride the shuttle bus (individual visitor course: Imjingak → 3rd Tunnel → Dora Observatory → Tongilchon (Unification Village) → Imjingak, about 3 hours). The tunnel is 2 m wide, 2 m high and 1,635 m long; the inside is narrow and the slope is steep. Entry into the tunnel may be restricted for elderly or frail visitors, people with high or low blood pressure or breathing problems, pregnant visitors, anyone who has been drinking, and wheelchair users. Photos and video are not allowed anywhere on the course. This is a military area, so access can be closed without notice and reservations can be cancelled. Fares are due to change in 2027. Check dmz.paju.go.kr for online reservations, current fares and the latest notices.",
+        "ja": "臨津閣でチケットを購入した後、シャトルバスで移動します(個人向けコース:臨津閣→第3トンネル→都羅展望台→統一村→臨津閣、約3時間)。トンネルは幅2m・高さ2m・長さ1,635mで、内部は狭く傾斜が急です。高齢の方や体の弱い方、高血圧・低血圧、呼吸器疾患のある方、妊娠中の方、飲酒された方、車いすをご利用の方は、トンネル内部への入場が制限される場合があります。コース内での写真・動画撮影は禁止されています。軍事地域のため、予告なく立ち入りが制限されたり、予約が取り消されたりすることがあります。料金は2027年に改定される予定です。オンライン予約、最新の料金とお知らせは dmz.paju.go.kr でご確認ください。",
+        "zh": "在临津阁购票后乘坐班车前往(个人游客路线:临津阁→第三地道→都罗山观景台→统一村→临津阁,约3小时)。地道宽2米、高2米、长1,635米,内部狭窄且坡度较陡。年老体弱者、高血压或低血压患者、呼吸系统疾病患者、孕妇、饮酒者及轮椅使用者可能被限制进入地道内部。路线内禁止拍照和摄像。此处为军事区域,可能在没有预告的情况下限制出入或取消预约。票价预计在2027年调整。在线预约、最新票价和公告请查看 dmz.paju.go.kr。"
       },
       "lat": 37.8939,
       "lng": 126.7198,
@@ -185,5 +185,5 @@
   "verified_by": "operator",
   "last_review_date": "2026-12-12",
   "block_type": "city_day",
-  "notes": "P243 DMZ 블록. 2026-12-12 공식 자료(dmz.paju.go.kr 관람안내·요금·코스 시간표, tour.paju.go.kr)로 다시 짬: 임진각(매표) → 제3땅굴 → 도라전망대 → (통일촌 정차) → 임진각 근처 점심. 도라산역은 개인 셔틀 코스에 없어 뺌. 통일촌은 좌표 출처가 없어 stop 으로 넣지 않고 팁에만 적음. stop 별 체류 시간은 공식 '약 3시간'을 나눈 내부 추정. 점심은 확인된 파주 식당 자료가 없어 이름만 둔 자유 선택(식당 매칭 안 함). 2027년 요금 개편 예정 — 요금 다시 확인 필요. transit 은 손으로 쓴 값(manual)."
+  "notes": "P243 DMZ 블록. 2026-12-12 공식 자료(dmz.paju.go.kr 관람안내·요금·코스 시간표, tour.paju.go.kr)로 다시 짬: 임진각(매표) → 제3땅굴 → 도라전망대 → (통일촌 정차) → 임진각 근처 점심. 도라산역은 개인 셔틀 코스에 없어 뺌. 통일촌은 좌표 출처가 없어 stop 으로 넣지 않고 팁에만 적음. stop 별 체류 시간은 공식 '약 3시간'을 나눈 내부 추정. 점심은 확인된 파주 식당 자료가 없어 이름만 둔 자유 선택(식당 매칭 안 함). 2027년 요금 개편 예정 — 요금 다시 확인 필요. transit 은 손으로 쓴 값(manual). 셔틀 구간 distance_m 은 직선거리로 둔다 — 도로 거리로 바꾸면 RouteAgent 지리 검사(±50%)가 캐시를 버리고 길찾기 결과가 나간다."
 }
