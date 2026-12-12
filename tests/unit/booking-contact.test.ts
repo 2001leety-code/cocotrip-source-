@@ -143,6 +143,7 @@ describe('cleanPickupText', () => {
     ['\u6771\u4eac\u90fd\u65b0\u5bbf\u533a\u897f\u65b0\u5bbf2-7-2', '\u6771\u4eac\u90fd\u65b0\u5bbf\u533a\u897f\u65b0\u5bbf2-7-2'],
     ['Hotel & Spa #1203, 97 Toegye-ro', 'Hotel & Spa #1203, 97 Toegye-ro'],
     ['Cafe\u200d\u0301 Seoul', 'Caf\u00e9 Seoul'], // 숨은 글자 + 결합 부호 — 두 번 돌려도 같음 (Fable 검토)
+    ['Lob\ude00by\ud83d 2F', 'Lobby 2F'], // 홀로 든 이모지 반쪽(앞·뒤) — 첫 번째에 지워 두 번째도 같음 (Fable 다시 보기)
   ])('%j -> %j', (input, out) => {
     expect(cleanPickupText(input)).toBe(out);
     expect(cleanPickupText(cleanPickupText(input))).toBe(out);
@@ -183,5 +184,7 @@ describe('cleanPickupText', () => {
     expect(performance.now() - t).toBeLessThan(1000);
     // the 2000-unit cut lands inside the emoji: its front half must not survive once the link is gone
     expect(cleanPickupText('https://evil.example/' + 'a'.repeat(1977) + ' \u{1F600}')).toBe('');
+    // the second cut (4000 after NFKC: each \u2167 becomes "VIII") also lands inside the emoji
+    expect(cleanPickupText('https://x/' + '\u2167'.repeat(997) + ' \u{1F600}')).toBe('');
   });
 });
