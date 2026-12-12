@@ -17,7 +17,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
 
 const seen = vi.hoisted(() => ({
-  sheets: [] as any[], pdf: [] as any[], wallet: [] as any[], ai: [] as any[], aiVoucher: [] as any[], template: [] as any[],
+  sheets: [] as any[], pdf: [] as any[], wallet: [] as any[], ai: [] as any[], aiVoucher: [] as any[], template: [] as any[], templateArgs: [] as any[], pdfOut: null as any,
   dispatch: [] as any[], payment: [] as any[], confirm: [] as any[][], plain: [] as any[], alerts: [] as any[],
   plainFail: null as null | Error,
   confirmFail: null as null | Error,
@@ -51,7 +51,7 @@ vi.mock('../../api/_send-email.js', () => ({
       throw e;
     }
   }),
-  buildDefaultConfirmationEmail: vi.fn((b: any) => { seen.template.push({ ...b }); return { subject: 's', html: 'h', text: 't' }; }),
+  buildDefaultConfirmationEmail: vi.fn((b: any, ...rest: any[]) => { seen.template.push({ ...b }); seen.templateArgs.push(rest); return { subject: 's', html: 'h', text: 't' }; }),
   sendEmail: vi.fn(async (opts: any) => {
     seen.plain.push(opts);
     if (seen.plainFail) throw seen.plainFail;
@@ -62,7 +62,7 @@ vi.mock('../../api/_ai-employees.js', () => ({
   generateConfirmationEmail: vi.fn(async (b: any) => { seen.ai.push({ ...b }); return { subject: 'Booked', html: '<p>Hi</p>', text: 'Hi' }; }),
   generateVoucherText: vi.fn(async (b: any) => { seen.aiVoucher.push({ ...b }); return 'voucher'; }),
 }));
-vi.mock('../../api/_generate-voucher.js', () => ({ generateVoucherPDF: vi.fn(async (b: any) => { seen.pdf.push({ ...b }); return null; }) }));
+vi.mock('../../api/_generate-voucher.js', () => ({ generateVoucherPDF: vi.fn(async (b: any) => { seen.pdf.push({ ...b }); return seen.pdfOut; }) }));
 vi.mock('../../api/_create-wallet-pass.js', () => ({ createWalletPass: vi.fn(async (b: any) => { seen.wallet.push({ ...b }); return null; }) }));
 vi.mock('../../api/_exchange-rate.js', () => ({ getUsdToKrwRaw: vi.fn(async () => 1430) }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => db }));
@@ -117,10 +117,11 @@ beforeEach(() => {
   process.env.VERCEL_URL = 'preview-host.vercel.app';
   process.env.GOOGLE_SHEETS_SPREADSHEET_ID = 'S';
   process.env.BOOKING_MANAGE_SIGNING_SECRET = 'b'.repeat(48);
-  for (const list of [...customerSides(), seen.ai, seen.aiVoucher, seen.template, seen.confirm, seen.plain, seen.alerts, seen.pendingAtConfirm]) list.length = 0;
+  for (const list of [...customerSides(), seen.ai, seen.aiVoucher, seen.template, seen.templateArgs, seen.confirm, seen.plain, seen.alerts, seen.pendingAtConfirm]) list.length = 0;
   seen.plainFail = null;
   seen.confirmFail = null;
   seen.confirmFailOnce = false;
+  seen.pdfOut = null;
   vi.mocked(notify).mockClear();
   global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true }), text: async () => '' })) as never;
   vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -177,6 +178,20 @@ describe('booking-processor — 예약자(폼) 이름·이메일 (결정 d)', ()
   });
 });
 
+describe('booking-processor — PDF 가 없으면 템플릿이 "첨부" 말을 빼게 (Fable 다시 보기 D)', () => {
+  it('PDF 만들기 실패(null) → 템플릿에 hasPdf=false, PDF 가 있으면 true', async () => {
+    seed();
+    await run();
+    expect(seen.templateArgs).toHaveLength(1);
+    expect(seen.templateArgs[0][3]).toBe(false);
+    seed();
+    seen.templateArgs.length = 0;
+    seen.pdfOut = Buffer.from('%PDF-1.4');
+    await run();
+    expect(seen.templateArgs.at(-1)[3]).toBe(true);
+  });
+});
+
 describe('booking-processor — 메일 서버가 폼 주소를 거절하면 PayPal 주소로 한 번 (Fable 꼭 2)', () => {
   it.each(['EENVELOPE', 'EMESSAGE'])('%s → 확인 메일을 PayPal 주소로 한 번 다시 보내 성공, 관리 링크는 지금처럼 따로', async (code) => {
     seed();
@@ -191,6 +206,29 @@ describe('booking-processor — 메일 서버가 폼 주소를 거절하면 PayP
     expect(seen.plain[0].to).toBe(PAYER.email);
     expect(db.__get(DOC).voucherError).toBeUndefined();
     expect(JSON.stringify((console.warn as any).mock.calls)).not.toMatch(/@example\.invalid/);
+    // Fable 다시 보기 B: 링크 메일 문구가 실제(확인 메일도 PayPal 로 감)와 맞고, 문서에는 표시만(주소 없음).
+    expect(seen.plain[0].text).toMatch(/could not receive our message/);
+    expect(seen.plain[0].text).not.toMatch(/went to the email you entered/);
+    expect(db.__get(DOC).voucherSentAtDetail).toEqual({ to: 'redacted', fallback: 'paypal' });
+  });
+
+  it('돌려 보내지 않은 예약은 표시가 없고 처음 보내는 문구 그대로 (Fable 다시 보기 B)', async () => {
+    seed();
+    await run();
+    expect(seen.plain[0].text).toMatch(/went to the email you entered/);
+    expect(db.__get(DOC).voucherSentAtDetail).toEqual({ to: 'redacted' });
+  });
+
+  it('돌려 보낸 뒤 링크 메일도 실패 → 알림 글이 "PayPal 로 나갔다"로 갈린다 (Fable 다시 보기 B)', async () => {
+    seed();
+    seen.confirmFail = Object.assign(new Error('refused'), { code: 'EENVELOPE' });
+    seen.confirmFailOnce = true;
+    seen.plainFail = Object.assign(new Error('link refused'), { code: 'EENVELOPE' });
+    await run();
+    const alertText = JSON.stringify(seen.alerts.find((a) => a.key === `manage-link-separate-failed-${ORDER}`));
+    expect(alertText).toContain('PayPal 주소로 나갔습니다(링크 없이)');
+    expect(alertText).not.toContain('폼 이메일로 나갔습니다');
+    expect(alertText).not.toMatch(/booking\/manage|#t=|@example\.invalid/);
   });
 
   it('다시 보내는 곳 = 예약 문서의 PayPal 주소(요청 본문 값이 달라도) · 링크는 넣지 않고 따로 한 번', async () => {
@@ -229,6 +267,27 @@ describe('booking-processor — 메일 서버가 폼 주소를 거절하면 PayP
     await run();
     expect(seen.confirm).toHaveLength(1);
     expect(seen.plain).toHaveLength(0);
+  });
+
+  // 2026-12-12 (Fable 다시 보기 A): 4xx = 잠깐 거절 → PayPal 로 돌리지 않고 지금 길(실패 기록·단계 풀림 → 다음 재시도가 다시 폼 주소로).
+  it.each([
+    ['EENVELOPE', 450, 1], ['EMESSAGE', 451, 1],
+    ['EENVELOPE', 553, 2], ['EMESSAGE', 554, 2], ['EENVELOPE', undefined, 2],
+  ])('%s + 응답 %s → 확인 메일 %i번(4xx 는 PayPal 로 안 돌림)', async (code, responseCode, sends) => {
+    seed();
+    seen.confirmFail = Object.assign(new Error('refused'), { code, responseCode });
+    seen.confirmFailOnce = true;
+    await run();
+    if (sends === 2) {
+      expect(seen.confirm.map((c) => c[0])).toEqual([BOOKER.email, PAYER.email]);
+      expect(seen.plain).toHaveLength(1);
+      expect(db.__get(DOC).voucherError).toBeUndefined();
+    } else {
+      expect(seen.confirm.map((c) => c[0])).toEqual([BOOKER.email]);
+      expect(seen.plain).toHaveLength(0);
+      expect(db.__get(DOC).voucherError).toBeDefined();
+      expect(db.__get(DOC).manageLinkPending).toMatchObject({ version: 0 });
+    }
   });
 
   it('다시 보내기도 거절되면 한 번에서 멈추고 지금처럼 실패 기록 · 링크 안 보냄', async () => {
@@ -408,6 +467,26 @@ describe('buildManageLinkEmail — first separate send wording (4 languages)', (
       expect(first.text).toContain('PayPal');
       expect(first.html).toContain('#t=a.b');
       expect(first.subject).toBe(again.subject);
+    }
+  });
+
+  it('confirmFellBack (Fable 다시 보기 B): 4개 언어 모두 "폼 이메일로 보냈다" 대신 "PayPal 로도 보냈다" · 어드민 다시 보내기 문구는 그대로', async () => {
+    const { buildManageLinkEmail } = await import('../../api/_shared/booking-manage-link-emails.js');
+    const args = { bookingRef: 'CT-1', manageUrl: 'https://x.invalid/booking/manage#t=a.b' };
+    const lines: Record<string, [RegExp, RegExp]> = {
+      en: [/could not receive our message/, /went to the email you entered/],
+      ko: [/전달되지 않아/, /예약할 때 적은 이메일로 보냈고/],
+      ja: [/送信できなかったため/, /入力されたメールアドレスへお送りしました/],
+      zh: [/无法接收邮件/, /已发送至您预订时填写的邮箱/],
+    };
+    for (const [language, [fallback, formSent]] of Object.entries(lines)) {
+      const fell = buildManageLinkEmail({ ...args, language, firstSend: true, confirmFellBack: true });
+      expect(fell.text).toMatch(fallback);
+      expect(fell.html).toMatch(fallback);
+      expect(fell.text).not.toMatch(formSent);
+      expect(fell.text).toContain('PayPal');
+      expect(buildManageLinkEmail({ ...args, language, firstSend: true }).text).toMatch(formSent);
+      expect(buildManageLinkEmail({ ...args, language, confirmFellBack: true })).toEqual(buildManageLinkEmail({ ...args, language }));
     }
   });
 });

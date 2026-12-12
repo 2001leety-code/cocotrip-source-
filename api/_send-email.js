@@ -486,7 +486,9 @@ const FALLBACK_EMAIL_STR = {
   },
 };
 
-export function buildDefaultConfirmationEmail(booking, walletUrl = null, itineraryData = null, language = 'en') {
+// 2026-12-12 (Fable 다시 보기 D): hasPdf=false(바우처 PDF 만들기 실패)면 "PDF 첨부" 상자·글 줄을 뺀다 — 첨부 없는 메일이
+//   "첨부했다"고 말하지 않게. 기본값 true = 지금 그대로(부르는 곳 = booking-processor 두 곳).
+export function buildDefaultConfirmationEmail(booking, walletUrl = null, itineraryData = null, language = 'en', hasPdf = true) {
   // PR #421 (CZ2): bookingRef appears in the subject (text/plain context, no
   // escape needed) and in HTML body (escape needed below). Build once.
   const bookingRef = booking.bookingRef || 'CT-' + Date.now();
@@ -581,9 +583,9 @@ export function buildDefaultConfirmationEmail(booking, walletUrl = null, itinera
     </ul>
 
     <!-- PDF 안내 -->
-    <div style="background:#fafafa;border:1px dashed #d1d5db;border-radius:8px;padding:14px;margin:20px 0;text-align:center;">
+    ${hasPdf ? `<div style="background:#fafafa;border:1px dashed #d1d5db;border-radius:8px;padding:14px;margin:20px 0;text-align:center;">
       <p style="margin:0;color:#6b7280;font-size:12px;">${L.pdfNote}</p>
-    </div>
+    </div>` : ''}
 
     <!-- 푸터 -->
     <p style="text-align:center;color:#9ca3af;font-size:13px;margin-top:24px;">
@@ -617,8 +619,8 @@ day after the trip. Itemized statement will be sent before any adjustment.
 ` : ''}
 ${L.notesTitle.replace(/^📌 /, '').toUpperCase()}:
 - ${L.textNotes[0]}
-- ${L.textNotes[1]}
-- ${L.textNotes[2]}
+- ${L.textNotes[1]}${hasPdf ? `
+- ${L.textNotes[2]}` : ''}
 ${walletUrl ? `
 Google Wallet: ${walletUrl}
 ${walletNotice(language)}

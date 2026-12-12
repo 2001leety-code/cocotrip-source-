@@ -19,21 +19,26 @@ describe('cleanContactName', () => {
   it('turns newlines/control chars into one space and drops tags, invisible and bidi characters', () => {
     const out = cleanContactName(`  Kim\n<b>Min</b>${RLO}${ZWSP}  ho\t${LSEP}${BOM} `);
     for (const bad of ['<', '>', '\n', '\t', RLO, ZWSP, LSEP, BOM]) expect(out.includes(bad)).toBe(false);
-    expect(out).toBe('Kim bMinb ho');
+    expect(out).toBe('Kim b Min b ho');
     // Telegram alerts insert the name into HTML unescaped — an ampersand must not reach them.
     expect(cleanContactName('Kim &amp; Lee')).toBe('Kim amp Lee');
   });
 
   it('strips leading spreadsheet formula characters', () => {
-    expect(cleanContactName('=HYPERLINK("x")')).toBe('HYPERLINKx');
+    expect(cleanContactName('=HYPERLINK("x")')).toBe('HYPERLINK x');
     expect(cleanContactName(' +-@= Lee')).toBe('Lee');
     expect(cleanContactName('Anne-Marie')).toBe('Anne-Marie');
   });
 
   // Fable 꼭 1 (2026-12-12): 이름 칸 = 이름 글자만. 링크·숫자·문장부호·이모지는 메일·알림에 실리지 않는다.
   it('keeps name characters only — no links, digits or punctuation', () => {
-    expect(cleanContactName('Kim https://evil.example/pay?id=1')).toBe('Kim httpsevilexamplepayid');
+    expect(cleanContactName('Kim https://evil.example/pay?id=1')).toBe('Kim https evil example pay id');
     expect(cleanContactName('Lee (call +82 10-1234)')).toBe('Lee call -');
+    // 2026-12-12 (Fable 다시 보기 E): 빼는 글자 자리는 빈칸, 줄표 종류는 '-'.
+    expect(cleanContactName('KIM/MINHO')).toBe('KIM MINHO');
+    expect(cleanContactName('J.R.Smith')).toBe('J R Smith');
+    expect(cleanContactName('Anne\u2013Marie')).toBe('Anne-Marie');
+    expect(cleanContactName('Anne\u2014Marie')).toBe('Anne-Marie');
     expect(cleanContactName("O'Brien D\u2019Angelo")).toBe("O'Brien D\u2019Angelo");
     expect(cleanContactName('Llu\u00eds Gal\u00b7la')).toBe('Llu\u00eds Gal\u00b7la');
     expect(cleanContactName('\u30b8\u30e7\u30f3\u30fb\u30b9\u30df\u30b9')).toBe('\u30b8\u30e7\u30f3\u30fb\u30b9\u30df\u30b9');

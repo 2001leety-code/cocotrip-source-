@@ -83,3 +83,16 @@ describe('buildDefaultConfirmationEmail — 픽업·출발 시각 줄', () => {
     expect(html).toContain('>06:05 (Korea time)</td>');
   });
 });
+
+// 2026-12-12 (Fable 다시 보기 D): PDF 만들기가 실패하면(hasPdf=false) "PDF 첨부" 상자·글 줄을 뺀다. 기본값은 지금 그대로.
+describe('buildDefaultConfirmationEmail — PDF 가 없으면 "첨부" 말을 안 한다', () => {
+  const PDF_WORD: Record<string, RegExp> = { en: /PDF voucher/i, ko: /PDF 바우처/, ja: /PDFバウチャー/, zh: /PDF凭证/ };
+  it.each(['en', 'ko', 'ja', 'zh'])('%s: 기본값은 PDF 안내가 있고, hasPdf=false 면 html·text 어디에도 없다', (lang) => {
+    const withPdf = buildDefaultConfirmationEmail(BOOKING, null, null, lang);
+    expect(withPdf.html).toMatch(PDF_WORD[lang]);
+    expect(withPdf.text).toMatch(PDF_WORD[lang]);
+    const noPdf = buildDefaultConfirmationEmail(BOOKING, null, null, lang, false);
+    expect(noPdf.html).not.toMatch(PDF_WORD[lang]);
+    expect(noPdf.text).not.toMatch(PDF_WORD[lang]);
+  });
+});

@@ -22,7 +22,9 @@ export function cleanContactName(value) {
   const s = value.normalize('NFC')
     .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ')
     .replace(/\p{Cf}/gu, '')
-    .replace(/[^\p{L}\p{M}\s'\u2019\u00b7\u30fb-]/gu, '')
+    // 2026-12-12 (Fable 다시 보기 E): 줄표 종류(– — 등)는 '-', 그 밖에 빼는 글자 자리는 빈칸 — KIM/MINHO → KIM MINHO, J.R.Smith → J R Smith.
+    .replace(/\p{Pd}/gu, '-')
+    .replace(/[^\p{L}\p{M}\s'\u2019\u00b7\u30fb-]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^[-'\u2019\s]+/, '');
