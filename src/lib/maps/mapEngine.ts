@@ -241,13 +241,6 @@ function buildRouteMap(container: HTMLElement, options: RouteMapOptions, path: B
     return box;
   };
   const records = new Map<number, PinRecord>();
-  let removed = false; // remove() 뒤 늦게 온 사진 오류가 지난 지도의 개수를 보고하지 않게
-  const reportPhotos = () => {
-    if (!options.onPhotoCount || removed) return;
-    let count = 0;
-    records.forEach((rec) => { if (rec.img) count += 1; });
-    options.onPhotoCount(count);
-  };
   for (const pin of options.pins) {
     const rec: PinRecord = { order: pin.order, label: pin.label, time: pin.time, lng: pin.lng, lat: pin.lat, el: document.createElement('span'), img: null };
     rec.el = makeTarget('ec-route-pin', pinAriaLabel(pin.order, pin.label, pin.time), (owner) => {
@@ -263,7 +256,6 @@ function buildRouteMap(container: HTMLElement, options: RouteMapOptions, path: B
       img.addEventListener('error', () => {
         img.remove();
         rec.img = null;
-        reportPhotos();
       }, { once: true });
       img.src = pin.photo;
       rec.img = img;
@@ -276,7 +268,6 @@ function buildRouteMap(container: HTMLElement, options: RouteMapOptions, path: B
     records.set(pin.order, rec);
     addMarker(rec.el, [pin.lng, pin.lat]);
   }
-  reportPhotos();
 
   // 작은 지도: 맞춤이 끝난 뒤·이동/확대가 끝날 때, 다른 핀의 번호 배지를 덮거나 앞 순서 사진과 겹치는 사진은 숨기고 배지만 남긴다.
   const updateOverlap = () => {
@@ -304,7 +295,6 @@ function buildRouteMap(container: HTMLElement, options: RouteMapOptions, path: B
       if (openOwner === rec.el) popup.setDOMContent(pinContent(rec));
     },
     remove() {
-      removed = true;
       popup.remove();
       for (const marker of markers) marker.remove();
       try { map.remove(); } catch { /* 이미 정리됨 */ }

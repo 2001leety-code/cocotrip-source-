@@ -1,12 +1,10 @@
 /**
- * Map UI copy (4 languages) — shared by the MapLibre route maps (src/lib/maps/mapEngine.ts) and the
- * photo credit line under the tour map. Keys map to MapLibre `locale` entries where noted.
+ * Map UI copy (4 languages) — shared by the MapLibre route maps (src/lib/maps/mapEngine.ts).
+ * Keys map to MapLibre `locale` entries where noted. The tour photo credit line is src/lib/koglPhotos.ts KOGL_PHOTO_CREDIT.
  */
 import type { Language } from '@/i18n';
 
 export interface MapCopy {
-  /** Line under the map when at least one KOGL Type 1 photo pin is drawn. */
-  photoCredit: string;
   /** MapLibre locale 'Map.Title' (canvas accessible name). */
   mapTitle: string;
   /** 'NavigationControl.ZoomIn' */
@@ -25,7 +23,6 @@ export interface MapCopy {
 
 export const MAP_COPY: Record<Language, MapCopy> = {
   ko: {
-    photoCredit: '사진: 한국관광공사 (공공누리 제1유형)',
     mapTitle: '지도',
     zoomIn: '확대',
     zoomOut: '축소',
@@ -35,7 +32,6 @@ export const MAP_COPY: Record<Language, MapCopy> = {
     gestureMobile: '두 손가락으로 지도를 움직여 주세요',
   },
   en: {
-    photoCredit: 'Photos: Korea Tourism Organization (KOGL Type 1)',
     mapTitle: 'Map',
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
@@ -45,7 +41,6 @@ export const MAP_COPY: Record<Language, MapCopy> = {
     gestureMobile: 'Use two fingers to move the map',
   },
   ja: {
-    photoCredit: '写真：韓国観光公社（KOGL Type 1）',
     mapTitle: '地図',
     zoomIn: '拡大',
     zoomOut: '縮小',
@@ -55,7 +50,6 @@ export const MAP_COPY: Record<Language, MapCopy> = {
     gestureMobile: '2本の指で地図を動かしてください',
   },
   zh: {
-    photoCredit: '照片：韩国观光公社（KOGL Type 1）',
     mapTitle: '地图',
     zoomIn: '放大',
     zoomOut: '缩小',
