@@ -5,8 +5,8 @@
  * 서비스 계정 private key로 RS256 서명 → pay.google.com/gp/v/save/{jwt} URL 반환
  *
  * CONTEXT: booking-processor.js에서 호출되는 유틸리티 (HTTP handler 없음)
- * ENV: GOOGLE_WALLET_ISSUER_ID, GOOGLE_WALLET_CLASS_ID,
- *      GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_SERVICE_ACCOUNT_KEY
+ * ENV: GOOGLE_WALLET_ISSUER_ID, GOOGLE_WALLET_CLASS_ID (켜는 스위치 2개)
+ *      + 예약 시트와 같은 서비스 계정 짝 = sheetsCredentials() (GOOGLE_PRIVATE_KEY / GOOGLE_SERVICE_ACCOUNT_KEY / 이메일)
  *
  * NOTE: Google Wallet API 사전 승인 필요
  *       GOOGLE_WALLET_ISSUER_ID 미설정 시 null 반환 (graceful skip)
@@ -28,6 +28,7 @@ import crypto from 'crypto';
 import { Buffer } from 'buffer';
 import { COCOTRIP_WHATSAPP_URL } from '../src/lib/charterFirst.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
+import { sheetsCredentials } from './_google-sheets.js';
 
 function base64url(input) {
   return Buffer.from(input).toString('base64')
@@ -177,19 +178,12 @@ function buildWalletPassPayload(issuerId, classId, booking) {
 export async function createWalletPass(booking) {
   const issuerId  = process.env.GOOGLE_WALLET_ISSUER_ID;
   const classId   = process.env.GOOGLE_WALLET_CLASS_ID;
-  // 서비스 계정 = 예약 시트(api/_google-sheets.js)와 같은 값·같은 순서: 이메일 + GOOGLE_PRIVATE_KEY(PEM),
-  // 없으면 GOOGLE_SERVICE_ACCOUNT_KEY(base64 JSON). 운영에서 시트가 쓰이는 짝이라 이메일·키가 맞는다.
-  const email     = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
-  const pemKey    = (process.env.GOOGLE_PRIVATE_KEY || '').replace(/\\n/g, '\n');
-  const keyBase64 = process.env.GOOGLE_SERVICE_ACCOUNT_KEY;
+  // 서비스 계정 = 예약 시트와 같은 한 짝(sheetsCredentials, api/_google-sheets.js). 키가 base64 JSON 이면
+  // 이메일도 그 JSON 의 client_email — env 이메일과 달라도 시트·카드가 같은 계정으로 서명한다(2026-12-12).
 
+  // 스위치(ISSUER/CLASS)가 꺼져 있으면 키를 읽지도 풀지도 않는다 — 운영 기본 상태.
   if (!issuerId || !classId) {
     console.log('[create-wallet-pass] ISSUER_ID/CLASS_ID 미설정 — 건너뜀 (승인 후 활성화)');
-    return null;
-  }
-
-  if (!email || !(pemKey || keyBase64)) {
-    console.log('[create-wallet-pass] 서비스 계정 미설정 — 건너뜀');
     return null;
   }
 
@@ -199,7 +193,12 @@ export async function createWalletPass(booking) {
   }
 
   try {
-    const privateKey = pemKey || JSON.parse(Buffer.from(keyBase64, 'base64').toString('utf8')).private_key;
+    // sheetsCredentials 는 깨진 JSON 키에서 throw 한다 → try 안. catch 가 오류 글(키 글자 인용)을 안 찍는다.
+    const { email, key: privateKey } = sheetsCredentials();
+    if (!email || !privateKey) {
+      console.log('[create-wallet-pass] 서비스 계정 미설정 — 건너뜀');
+      return null;
+    }
 
     const header  = { alg: 'RS256', typ: 'JWT' };
     const payload = {

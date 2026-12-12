@@ -42,14 +42,15 @@
 
 ## 3. 🌐 + ☁️ + 🟦 서비스 계정 연결
 
-카드 서명은 예약 시트가 쓰는 서비스 계정을 그대로 쓴다(새로 만들지 않는다).
+카드 서명은 예약 시트가 쓰는 서비스 계정을 그대로 쓴다(새로 만들지 않는다). 코드도 시트와 같은 함수(`sheetsCredentials()`, 2026-12-12)로 이메일·키 한 짝을 고른다.
 
-1. 🌐 Vercel → Settings → Environment Variables → **Production** 에 아래가 있는지 **이름만** 확인한다(값은 열지 않아도 된다):
-   - `GOOGLE_SERVICE_ACCOUNT_EMAIL`
-   - `GOOGLE_PRIVATE_KEY` 또는 `GOOGLE_SERVICE_ACCOUNT_KEY` 중 하나 이상 (둘 다 있으면 `GOOGLE_PRIVATE_KEY` 를 쓴다 — 시트와 같은 순서)
-   - 없으면 켜도 버튼이 안 생긴다. Claude 에게 알려 준다.
-2. ☁️ 그 서비스 계정이 있는 구글 클라우드 프로젝트에서 **Google Wallet API** 를 "사용(Enable)" 한다.
-3. 🟦 지갑 콘솔 → **Users** → **Invite a user** → `GOOGLE_SERVICE_ACCOUNT_EMAIL` 의 이메일(…@….iam.gserviceaccount.com) → Access level = **Developer** → Invite.
+1. 🌐 Vercel → Settings → Environment Variables → **Production** 에 아래가 있는지 **이름만** 확인한다(값은 열지 않아도 된다). 어느 계정이 서명하는지는 이렇게 정해진다:
+   - `GOOGLE_PRIVATE_KEY` 가 있으면 → 그 키 + 이메일은 `GOOGLE_SERVICE_ACCOUNT_EMAIL`(없으면 `GOOGLE_CLIENT_EMAIL`).
+   - `GOOGLE_PRIVATE_KEY` 가 없고 `GOOGLE_SERVICE_ACCOUNT_KEY`(서비스 계정 JSON 통째)만 있으면 → 이메일은 **그 JSON 안 `client_email`**. 이때 `GOOGLE_SERVICE_ACCOUNT_EMAIL` 값은 쓰지 않는다.
+   - 키가 없거나 이메일을 어디서도 못 구하면 켜도 버튼이 안 생긴다. Claude 에게 알려 준다.
+   - 값을 열지 않고 그 계정 주소를 아는 법: 구글 드라이브의 예약 시트("코코트립 예약 관리") → **공유** → 목록의 `…@….iam.gserviceaccount.com` 주소. 시트에 예약이 적히고 있으면 이 주소가 서명하는 계정이다.
+2. ☁️ 1번에서 정해진 그 서비스 계정이 있는 구글 클라우드 프로젝트에서 **Google Wallet API** 를 "사용(Enable)" 한다.
+3. 🟦 지갑 콘솔 → **Users** → **Invite a user** → 1번에서 정해진 서비스 계정 이메일(…@….iam.gserviceaccount.com) → Access level = **Developer** → Invite. 이미 Invite 해 둔 주소가 있으면 그 주소가 1번 주소와 같은지 본다(다르면 1번 주소를 더 Invite).
 
 ## 4. 시험 (승인 전 = 데모 모드)
 
@@ -57,7 +58,7 @@
 그래서 🌐 Vercel 운영에 값을 넣고 시험하면 진짜 손님은 저장이 안 된다 → **운영에는 아직 넣지 않는다.** PC 에서 시험 링크를 만든다.
 
 1. 🟦 콘솔에서 시험할 구글 계정(내 폰에 로그인된 계정)을 시험 계정으로 추가한다.
-2. ☁️ 그 서비스 계정의 키(JSON 파일)가 PC 에 없으면 클라우드 콘솔 → 서비스 계정 → 키 → 새 키(JSON) 를 받는다. **새 키의 키 ID 를 적어 둔다**(나중에 이것만 지운다 — 운영이 쓰는 키를 지우면 시트·카드가 멈춘다).
+2. ☁️ **3-1 에서 정해진 바로 그 서비스 계정**의 키(JSON 파일)여야 한다 — 시험 스크립트는 키 파일 안의 짝으로만 서명해서, 다른 계정 키로 시험하면 PC 시험은 되고 운영만 실패한다. 그 키가 PC 에 없으면 클라우드 콘솔 → 서비스 계정 → 키 → 새 키(JSON) 를 받는다. **새 키의 키 ID 를 적어 둔다**(나중에 이것만 지운다 — 운영이 쓰는 키를 지우면 시트·카드가 멈춘다).
 3. 💻 웹 저장소 폴더에서:
    ```
    node scripts/google-wallet-sample-link.mjs <키.json 경로> <발급자 ID> <클래스 이름>
@@ -81,6 +82,7 @@
 
 **먼저:** 구글 지갑 줄이 들어간 개인정보 처리방침(제6·7조, 가지 `fix/privacy-missing-sections`)이 운영 사이트에 올라가 있어야 한다. 안 올라갔으면 켜지 않는다. 메일 버튼 옆 안내 줄이 "처리방침 제6·7조"를 가리키기 때문이다.
 **그리고(2026-12-10):** 카드에 픽업·출발 시각이 들어간다. 처리방침 제6조 구글 지갑 줄 항목에 "픽업·출발 시각"이 들어간 판(#1555 묶음)이 운영에 올라간 뒤에만 켠다. 시각이 없는 옛 줄만 있으면 켜지 않는다.
+**그리고(2026-12-12):** 최근 예약이 예약 시트에 적혔는지 본다 — 시트가 되면 카드도 같은 짝(3-1)으로 서명한다.
 
 1. 🌐 Vercel → 프로젝트 → Settings → Environment Variables → **Production** 에 2개를 넣는다:
    - `GOOGLE_WALLET_ISSUER_ID` = 1번의 발급자 ID
