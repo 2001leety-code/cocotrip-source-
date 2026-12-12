@@ -35,6 +35,7 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => db })
 const { default: handler } = await import('../../api/admin-booking-action.js');
 const { verifyBookingManageToken } = await import('../../api/_shared/booking-manage-token.js');
 const { buildManageLinkEmail } = await import('../../api/_shared/booking-manage-link-emails.js');
+const { emailSuppressedReceipt } = await import('../../api/_shared/preview-notification-policy.js');
 
 const REF = 'ORD-G';
 const PATH = `bookings/${REF}`;
@@ -194,6 +195,19 @@ describe('resend-manage-link — failures', () => {
     expect(r.json).toEqual({ ok: false, error: expect.any(String), code: 'MAIL_FAILED' });
     expect(businessFields()).toBe(before);
     expect(sendEmailSpy).toHaveBeenCalledTimes(1); // 자동 재시도 없음
+  });
+
+  // 2026-12-12: 미리보기에서 PayPal 주소가 시험 주소가 아니면 공통 문이 막힘 영수증을 돌려준다(던지지 않음).
+  it('preview policy suppressed the mail (receipt, not a throw) → 409 PREVIEW_SUPPRESSED, pending kept, no resend time', async () => {
+    sendEmailSpy.mockResolvedValue(emailSuppressedReceipt());
+    const before = businessFields();
+    const r = await call();
+    expect(r.statusCode).toBe(409);
+    expect(r.json).toEqual({ ok: false, error: expect.stringContaining('미리보기'), code: 'PREVIEW_SUPPRESSED' });
+    expect(sendEmailSpy).toHaveBeenCalledTimes(1);
+    expect(businessFields()).toBe(before);
+    expect(db.__get(PATH).manageLinkPending).toMatchObject({ version: 3 });
+    expect(db.__get(PATH).manageLinkResentAt).toBeUndefined();
   });
 
   it('SMTP result unknown (failure after the send boundary) → 502 MAIL_RESULT_UNKNOWN + manual check, business fields unchanged', async () => {

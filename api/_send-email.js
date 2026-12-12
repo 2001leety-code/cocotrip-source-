@@ -110,7 +110,7 @@ export async function sendEmail({ to, subject, html, text, attachments = [], gma
   // Preview suppression: return before the quota check, credentials, transporter, or SMTP.
   //   2026-12-12 운영자: 미리보기는 받는 곳이 회사 시험 주소(PREVIEW_EMAIL_TEST_RECIPIENT) 1곳일 때만 보낸다. 운영·개발은 그대로.
   if (isPreviewEmailSuppressedFor(to)) return emailSuppressedReceipt();
-  if (isPreviewSuppressed('email')) console.log('[send-email] 미리보기 시험 주소라 보냄 →', maskEmailForLog(to));
+  if (isPreviewSuppressed('email')) console.log('[send-email] 미리보기 시험 주소 — 보내기 시도 →', maskEmailForLog(to));
   // PR #447 (Audit Z-H8): pre-check daily Gmail quota. If we're past 96%
   // throw GMAIL_QUOTA_EXCEEDED so the caller (customer-email-trigger /
   // PR #439) routes the message into pending_email_retries for next-day
