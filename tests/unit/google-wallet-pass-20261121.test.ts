@@ -267,7 +267,7 @@ describe('확인 메일 — 지갑 버튼', () => {
   // 2026-12-10: 카드 머리글에 시각이 들어가므로 안내 줄 항목에도 시각(4개 언어)이 있어야 한다.
   const NOTICE: Record<string, string> = {
     ko: '인원·날짜·시각(추정가로 결제한 예약은 정산 안내도)이 구글(미국)로 전송됩니다 — 개인정보처리방침 제6·7조',
-    en: 'date and time (and, for estimate-priced bookings, the reconciliation notice) to Google (USA) — Privacy Policy, Articles 6–7',
+    en: 'party size, date and time (and, for estimate-priced bookings, the reconciliation notice) to Google (USA) — Privacy Policy, Articles 6–7',
     ja: '人数・日付・時刻（見積もり料金のご予約は精算のご案内も）がGoogle（米国）に送信されます — プライバシーポリシー第6・7条',
     zh: '人数、日期和时间（按预估价支付的预订还包括结算说明）将发送至Google（美国）— 隐私政策第六、七条',
   };

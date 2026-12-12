@@ -184,6 +184,17 @@ describe('privacy policy articles', () => {
     expect(count(aiPurpose)).toBe(4);
   });
 
+  // Article 6 "how to refuse": Namecheap gets mail only when a guest writes to @cocotripkr.com, so writing to the company
+  // Gmail instead keeps it there, with no limit on the service (independent review 2026-12-12).
+  it.each([
+    ['en', "Data goes to Namecheap only if you email a 'Company' domain address (@cocotripkr.com)."],
+    ['ko', "'회사' 도메인 메일 주소(@cocotripkr.com)로 메일을 보내지 않으면 Namecheap으로 이전되지 않습니다."],
+    ['ja', '当社ドメインのメールアドレス（@cocotripkr.com）にメールを送らなければ、Namecheapには移転されません。'],
+    ['zh', '仅在您向本公司域名邮箱（@cocotripkr.com）发送邮件时才会转移至Namecheap。'],
+  ])('article 6 says how to keep mail away from Namecheap (%s)', (_lang, refuse) => {
+    expect(count(refuse)).toBe(1);
+  });
+
   // Article 4 names the customer upload folders (deleted files restorable 7 days); a new upload folder in storage.rules
   // must be added to that sentence first. tours/ is operator-only product photos.
   it('storage.rules has only the upload folders article 4 names (plus the operator-only tours/)', () => {
