@@ -195,25 +195,17 @@ describe('privacy policy articles', () => {
     expect(count(refuse)).toBe(1);
   });
 
-  // Partner accommodation code (?stay=, #1563): article 1 line, notice and article 12 sentence, once each per language.
-  // STAY_PROMISES = the rest of the article 1 line (kept like the contract and payment records, referral fee only, counts only
-  // to the accommodation) as one block, so no language can drop one of them.
-  const STAY_PROMISES = {
-    en: 'kept for the same period as the contract and payment records in Article 3, and used only to settle the referral fee with that accommodation. The accommodation is told only how many bookings came through its code.',
-    ko: '제3조의 계약·결제 기록과 같은 기간 동안 보관하며, 그 숙소와 소개비를 정산하는 데에만 씁니다. 숙소에는 그 코드로 들어온 예약 건수만 알립니다.',
-    ja: '第3条の契約・決済の記録と同じ期間保管し、その宿泊施設との紹介料の精算にのみ使います。宿泊施設には、そのコードから入った予約の件数のみを伝えます。',
-    zh: '保存期限与第三条的合同及付款记录相同，且仅用于与该住宿结算介绍费。本公司仅告知该住宿通过其代码产生的预订数量。',
-  };
-  // The code is saved with the booking and its payment attempt record (api/capturePaypalOrder.js), never on the device
-  // (src/lib/stayCode.ts), and the accommodation gets counts only (api/_shared/stay-referral-report.js).
+  // Partner accommodation code (?stay=, #1563): the whole article 1 line (who, when, what, cookies, retention, referral fee
+  // only, counts only to the accommodation, nothing on the device), the notice and the article 12 sentence, once each per
+  // language, so no language can drop or widen one promise. Facts: api/capturePaypalOrder.js (booking + payment attempt
+  // record), src/lib/stayCode.ts (memory only; ?stay= removed from the address bar), api/_shared/stay-referral-report.js.
   it.each([
-    ['en', 'the accommodation code in the card or link. The code contains nothing that identifies you. It is saved with that booking and its payment record', "Article 1: If you book after opening the site from a partner accommodation's QR card", "Article 1 — the accommodation code from a partner accommodation's QR card or link"],
-    ['ko', '카드나 주소에 들어 있는 숙소 코드. 이 코드에는 손님을 알아볼 수 있는 정보가 들어 있지 않습니다. 쿠키 동의와 관계없이 그 예약·결제 기록과 함께 저장되어', '제1조: 제휴 숙소의 QR 카드나 숙소가 알려 준 주소로', '제1조에 제휴 숙소 QR 카드·주소의 숙소 코드'],
-    ['ja', 'カードまたはリンクに含まれる宿泊施設コード。このコードにはお客様を特定できる情報は含まれません。Cookieへの同意の有無にかかわらずその予約・決済の記録と一緒に保存し', '第1条：提携宿泊施設のQRカードまたは', '第1条に、提携宿泊施設のQRカード・リンクの宿泊施設コード'],
-    ['zh', '卡片或链接中包含的住宿代码。该代码不含任何可识别您身份的信息。无论您是否同意Cookie，该代码都会与该预订及付款记录一起保存', '第一条：通过合作住宿的二维码卡片', '并在第一条中新增合作住宿二维码卡片或链接中的住宿代码'],
+    ['en', "When you book, or try to pay for a booking, after opening the site from a partner accommodation's QR card or a link the accommodation gave you: the accommodation code in the card or link. The code contains nothing that identifies you. It is saved with that booking and its payment record whether or not you accept cookies, kept for the same period as the contract and payment records in Article 3, and used only to settle the referral fee with that accommodation. The accommodation is told only how many bookings came through its code. The code is not stored on your device.", "Article 1: If you book, or try to pay for a booking, after opening the site from a partner accommodation's QR card", "Article 1 — the accommodation code from a partner accommodation's QR card or link"],
+    ['ko', "제휴 숙소의 QR 카드나 숙소가 알려 준 주소로 사이트를 열어 예약하거나 결제를 시도한 경우: 카드나 주소에 들어 있는 숙소 코드. 이 코드에는 손님을 알아볼 수 있는 정보가 들어 있지 않습니다. 쿠키 동의와 관계없이 그 예약·결제 기록과 함께 저장되어 제3조의 계약·결제 기록과 같은 기간 동안 보관하며, 그 숙소와 소개비를 정산하는 데에만 씁니다. 숙소에는 그 코드로 들어온 예약 건수만 알립니다. 코드는 손님 기기에 저장하지 않습니다.", '제1조: 제휴 숙소의 QR 카드나 숙소가 알려 준 주소로 사이트를 열어 예약하거나 결제를 시도하면', '제1조에 제휴 숙소 QR 카드·주소의 숙소 코드'],
+    ['ja', "提携宿泊施設のQRカードまたは宿泊施設から案内されたリンクからサイトを開いて予約した場合、または支払いを試みた場合：カードまたはリンクに含まれる宿泊施設コード。このコードにはお客様を特定できる情報は含まれません。Cookieへの同意の有無にかかわらずその予約・決済の記録と一緒に保存し、第3条の契約・決済の記録と同じ期間保管し、その宿泊施設との紹介料の精算にのみ使います。宿泊施設には、そのコードから入った予約の件数のみを伝えます。コードはお客様の端末には保存しません。", '第1条：提携宿泊施設のQRカードまたは宿泊施設から案内されたリンクからサイトを開いて予約または支払いを試みると', '第1条に、提携宿泊施設のQRカード・リンクの宿泊施設コード'],
+    ['zh', "通过合作住宿的二维码卡片或住宿提供的链接打开网站并预订或尝试付款时：卡片或链接中包含的住宿代码。该代码不含任何可识别您身份的信息。无论您是否同意Cookie，该代码都会与该预订及付款记录一起保存，保存期限与第三条的合同及付款记录相同，且仅用于与该住宿结算介绍费。本公司仅告知该住宿通过其代码产生的预订数量。该代码不会保存在您的设备上。", '第一条：通过合作住宿的二维码卡片或住宿提供的链接打开网站并预订或尝试付款时', '并在第一条中新增合作住宿二维码卡片或链接中的住宿代码'],
   ])('partner accommodation code: article 1, notice and article 12 (%s)', (_lang, item, notice, history) => {
     for (const line of [item, notice, history]) expect(count(line), line).toBe(1);
-    expect(count(STAY_PROMISES[_lang as keyof typeof STAY_PROMISES])).toBe(1);
   });
 
   // Article 4 names the customer upload folders (deleted files restorable 7 days); a new upload folder in storage.rules
