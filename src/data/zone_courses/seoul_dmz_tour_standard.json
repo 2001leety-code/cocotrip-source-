@@ -23,7 +23,7 @@
         "zh": "临津阁和平公园"
       },
       "address": "경기도 파주시 문산읍 임진각로 148-40",
-      "stay_min": 90,
+      "stay_min": 60,
       "entry_fee_krw": 0,
       "entry_fee": {
         "adult": 0,
@@ -34,10 +34,10 @@
       },
       "reservation_required": false,
       "tips_i18n": {
-        "ko": "DMZ 투어 베이스캠프 — 자유의 다리 + 망배단 + 증기기관차 전시. 여권 지참 의무.",
-        "en": "DMZ tour base — Freedom Bridge + memorial altar + steam locomotive exhibit. Passport mandatory.",
-        "ja": "DMZツアーベースキャンプ — 自由橋 + 礼拝所 + 蒸気機関車展示。パスポート必携。",
-        "zh": "DMZ游览基地——自由大桥 + 朝拜台 + 蒸汽机车展示。护照必备。"
+        "ko": "DMZ 평화관광 표는 이곳 매표소에서 삽니다(현장 매표 09:00~14:30, 매진되면 일찍 마감). 일행이 모두 도착해야 살 수 있고, 외국인은 여권 원본이 필요합니다(사본·사진, 체류 기간이 지난 여권은 불가). DMZ 평화관광은 매주 월요일, 주중 공휴일, 설·추석 당일에 쉽니다. 셔틀을 기다리며 자유의 다리, 망배단, 증기기관차를 둘러보세요.",
+        "en": "Buy your DMZ Peace Tour ticket at the Imjingak ticket office (on-site sales 09:00–14:30; sales close early when sold out). Tickets are sold only after everyone in your group has arrived, and each foreign visitor needs an original passport (no copies or photos, and no passport whose permitted stay in Korea has expired). The DMZ Peace Tour does not run on Mondays, weekday public holidays, or on Seollal and Chuseok day. While you wait for the shuttle, walk to the Freedom Bridge, the memorial altar and the steam locomotive.",
+        "ja": "DMZ平和観光のチケットは臨津閣のチケット売り場で購入します(現地販売 09:00〜14:30、売り切れ次第早めに終了)。グループ全員が到着してからでないと購入できず、外国人はパスポート原本が必要です(コピー・写真、韓国での在留期間が切れたパスポートは不可)。DMZ平和観光は毎週月曜日、平日の祝日、旧正月・秋夕の当日は休みです。シャトルを待つ間に自由橋、礼拝所、蒸気機関車を見学できます。",
+        "zh": "DMZ和平观光的门票在临津阁售票处购买(现场售票 09:00~14:30,售完即提前结束)。必须全员到齐后才能购票,外国游客需出示护照原件(复印件、照片以及在韩停留期限已过的护照无效)。DMZ和平观光每周一、工作日的法定节假日以及春节、中秋当天休息。等候班车时可以参观自由大桥、朝拜台和蒸汽机车。"
       },
       "lat": 37.8868,
       "lng": 126.7342,
@@ -48,119 +48,88 @@
       "category": "culture",
       "name": "제3땅굴",
       "name_i18n": {
-        "ko": "제3땅굴 (사전 예약 필요)",
-        "en": "3rd Infiltration Tunnel (advance booking required)",
-        "ja": "第3トンネル (事前予約必須)",
-        "zh": "第三地道 (需提前预约)"
+        "ko": "제3땅굴",
+        "en": "3rd Infiltration Tunnel",
+        "ja": "第3トンネル",
+        "zh": "第三地道"
       },
       "address": "경기도 파주시 조산리 산112",
-      "stay_min": 120,
-      "entry_fee_krw": 11000,
+      "stay_min": 70,
+      "entry_fee_krw": 12200,
       "entry_fee": {
-        "adult": 11000,
-        "child": 7000,
-        "senior": 9000,
-        "toddler": 0,
-        "notes": "셔틀 + 땅굴 입장 포함. 헬멧 현장 대여."
+        "adult": 12200,
+        "child": 9500,
+        "senior": 12200,
+        "toddler": 9500,
+        "notes": "DMZ 평화관광 개인 코스 요금, 모노레일 기준. 도보 관람은 일반 9,200원·어린이/청소년 7,000원. 외국인은 경로 등 감면 대상이 아님(파주시 조례). 6세 이하 요금은 현장 확인. 2027년 요금 개편 예정(파주시 공지) — 방문 전 dmz.paju.go.kr 확인. 확인일 2026-12-12."
       },
-      "reservation_required": true,
+      "reservation_required": false,
       "tips_i18n": {
-        "ko": "⚠️ 사전 온라인 예약 필수 (imjingak.co.kr). 높이 1.6m 제한 — 편한 신발 필착. 헬멧 착용 의무.",
-        "en": "⚠️ Advance online booking required (imjingak.co.kr). Height 1.6m limit — comfortable shoes. Helmet mandatory.",
-        "ja": "⚠️ 事前オンライン予約必須 (imjingak.co.kr)。高さ1.6m制限 — 歩きやすい靴。ヘルメット着用義務。",
-        "zh": "⚠️ 须提前在线预约 (imjingak.co.kr)。高度限制1.6米——穿舒适鞋。必须佩戴头盔。"
+        "ko": "임진각에서 표를 산 뒤 셔틀버스로 이동합니다(개인 방문 코스: 임진각→제3땅굴→도라전망대→통일촌→임진각, 약 3시간). 땅굴은 폭 2m·높이 2m·길이 1,635m이며 내부가 좁고 경사가 가파릅니다. 노약자, 고혈압·저혈압, 호흡기 질환, 임산부, 음주자, 휠체어 이용자는 땅굴 내부 출입이 제한될 수 있습니다. 코스 안에서는 사진·영상 촬영이 금지됩니다. 군사 지역이라 예고 없이 출입이 통제되거나 예약이 취소될 수 있습니다. 요금은 2027년에 바뀔 예정입니다. 온라인 예약, 최신 요금과 공지는 dmz.paju.go.kr 에서 확인하세요.",
+        "en": "After buying tickets at Imjingak you ride the shuttle bus (individual visitor course: Imjingak → 3rd Tunnel → Dora Observatory → Tongilchon (Unification Village) → Imjingak, about 3 hours). The tunnel is 2 m wide, 2 m high and 1,635 m long; the inside is narrow and the slope is steep. Entry into the tunnel may be restricted for elderly or frail visitors, people with high or low blood pressure or breathing problems, pregnant visitors, anyone who has been drinking, and wheelchair users. Photos and video are not allowed anywhere on the course. This is a military area, so access can be closed without notice and reservations can be cancelled. Fares are due to change in 2027. Check dmz.paju.go.kr for online reservations, current fares and the latest notices.",
+        "ja": "臨津閣でチケットを購入した後、シャトルバスで移動します(個人向けコース:臨津閣→第3トンネル→都羅展望台→統一村→臨津閣、約3時間)。トンネルは幅2m・高さ2m・長さ1,635mで、内部は狭く傾斜が急です。高齢の方や体の弱い方、高血圧・低血圧、呼吸器疾患のある方、妊娠中の方、飲酒された方、車いすをご利用の方は、トンネル内部への入場が制限される場合があります。コース内での写真・動画撮影は禁止されています。軍事地域のため、予告なく立ち入りが制限されたり、予約が取り消されたりすることがあります。料金は2027年に改定される予定です。オンライン予約、最新の料金とお知らせは dmz.paju.go.kr でご確認ください。",
+        "zh": "在临津阁购票后乘坐班车前往(个人游客路线:临津阁→第三地道→都罗山观景台→统一村→临津阁,约3小时)。地道宽2米、高2米、长1,635米,内部狭窄且坡度较陡。年老体弱者、高血压或低血压患者、呼吸系统疾病患者、孕妇、饮酒者及轮椅使用者可能被限制进入地道内部。路线内禁止拍照和摄像。此处为军事区域,可能在没有预告的情况下限制出入或取消预约。票价预计在2027年调整。在线预约、最新票价和公告请查看 dmz.paju.go.kr。"
       },
       "lat": 37.8939,
       "lng": 126.7198,
-      "start_time_offset_min": 110
+      "start_time_offset_min": 80
     },
     {
       "order": 3,
-      "category": "food",
-      "name": "",
-      "name_i18n": {
-        "ko": "Verified lunch in Paju",
-        "en": "Verified lunch in Paju",
-        "ja": "Verified lunch in Paju",
-        "zh": "Verified lunch in Paju"
-      },
-      "address": "경기도 파주시 임진각 주변",
-      "stay_min": 60,
-      "entry_fee_krw": 0,
-      "reservation_required": false,
-      "placeholder": "verified_lunch",
-      "preferred_dietary": [],
-      "tips_i18n": {
-        "ko": "임진각 주변 식당 — 파주 지역 한식 / 국밥 (식이 제약 매칭).",
-        "en": "Imjingak area restaurants — Paju local Korean / gukbap matched to diet.",
-        "ja": "臨津閣周辺のレストラン — 坡州地域韓食 / クッパ (食事制限マッチング)。",
-        "zh": "临津阁周边餐厅——坡州当地韩餐 / 汤饭 (按饮食偏好匹配)。"
-      },
-      "lat": 0,
-      "lng": 0,
-      "start_time_offset_min": 250
-    },
-    {
-      "order": 4,
       "category": "culture",
       "name": "도라전망대",
       "name_i18n": {
-        "ko": "도라전망대 (DMZ 투어 포함)",
-        "en": "Dora Observatory (included in DMZ tour)",
-        "ja": "都羅展望台 (DMZツアー込み)",
-        "zh": "都罗山观景台 (含DMZ导游)"
+        "ko": "도라전망대",
+        "en": "Dora Observatory",
+        "ja": "都羅展望台",
+        "zh": "都罗山观景台"
       },
       "address": "경기도 파주시 군내면 조산리",
-      "stay_min": 60,
+      "stay_min": 40,
       "entry_fee_krw": 0,
       "entry_fee": {
         "adult": 0,
         "child": 0,
         "senior": 0,
         "toddler": 0,
-        "notes": "DMZ 투어 패키지 포함 시 무료. 망원경 대여 ₩1,000."
+        "notes": "DMZ 평화관광 표에 포함. 별도 입장료 없음."
       },
-      "reservation_required": true,
+      "reservation_required": false,
       "tips_i18n": {
-        "ko": "북한이 가장 잘 보이는 전망대 — 맑은 날 개성공단 망원경 조망. 반드시 공식 가이드 투어로.",
-        "en": "Closest view of North Korea — Kaesong Industrial Complex visible on clear days. Official guided tour only.",
-        "ja": "北朝鮮が最もよく見える展望台 — 晴れた日は双眼鏡で開城工業団地が見える。公式ガイドツアー必須。",
-        "zh": "最近距离观看朝鲜——晴天可通过望远镜看到开城工业区。必须参加官方导游团。"
+        "ko": "남측 최북단 전망대로, 맑은 날에는 개성공단까지 보입니다. 일반 승용차로는 들어갈 수 없어 임진각에서 출발하는 DMZ 평화관광 셔틀버스로 방문합니다. 별도 관광 가이드는 없고, 코스 안에서는 사진·영상 촬영이 금지됩니다. 이후 셔틀은 통일촌에 들른 뒤 임진각으로 돌아옵니다. 공사나 군 사정으로 전망대 관람이 중단될 수 있으니 방문 전 dmz.paju.go.kr 공지를 확인하세요.",
+        "en": "The northernmost observatory on the South Korean side; on a clear day you can see as far as the Kaesong Industrial Complex. Private cars cannot enter, so you visit on the DMZ Peace Tour shuttle bus from Imjingak. There is no separate tour guide, and photos and video are not allowed on the course. After this stop the shuttle calls at Tongilchon (Unification Village) and returns to Imjingak. The observatory can close for roadworks or military reasons, so check the notices at dmz.paju.go.kr before you go.",
+        "ja": "韓国側で最も北にある展望台で、晴れた日には開城工業団地まで見渡せます。一般の乗用車は入れないため、臨津閣発のDMZ平和観光シャトルバスで訪れます。専任の観光ガイドはおらず、コース内での写真・動画撮影は禁止されています。この後シャトルは統一村に立ち寄り、臨津閣に戻ります。工事や軍の事情で展望台の見学が中止されることがあるため、訪問前に dmz.paju.go.kr のお知らせをご確認ください。",
+        "zh": "这是韩国一侧最北端的观景台,晴天时可以一直看到开城工业园区。普通私家车不能进入,需乘坐从临津阁出发的DMZ和平观光班车前往。没有专门的导游,路线内禁止拍照和摄像。之后班车会在统一村停靠,然后返回临津阁。观景台可能因施工或军方原因暂停参观,出行前请查看 dmz.paju.go.kr 的公告。"
       },
       "lat": 37.9045,
       "lng": 126.7089,
-      "start_time_offset_min": 330
+      "start_time_offset_min": 160
     },
     {
-      "order": 5,
-      "category": "culture",
-      "name": "도라산역",
+      "order": 4,
+      "category": "food",
+      "name": "임진각 근처 점심 (자유 선택)",
       "name_i18n": {
-        "ko": "도라산역 (한반도 최남단 기차역)",
-        "en": "Dorasan Station (southernmost railway in Korea)",
-        "ja": "都羅山駅 (朝鮮半島最南端の鉄道駅)",
-        "zh": "都罗山站 (朝鲜半岛最南端铁路站)"
+        "ko": "임진각 근처 점심 (자유 선택)",
+        "en": "Lunch near Imjingak (your choice)",
+        "ja": "臨津閣周辺で昼食 (自由選択)",
+        "zh": "临津阁附近午餐 (自选)"
       },
-      "address": "경기도 파주시 장단면 비무장지대",
-      "stay_min": 45,
-      "entry_fee_krw": 11000,
-      "entry_fee": {
-        "adult": 11000,
-        "child": 7000,
-        "senior": 9000,
-        "toddler": 0,
-        "notes": "임진각 DMZ 투어 패키지로만 방문 가능."
-      },
-      "reservation_required": true,
+      "address": "경기도 파주시 문산읍 임진각로 148-40",
+      "stay_min": 60,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "placeholder": "verified_lunch",
+      "preferred_dietary": [],
       "tips_i18n": {
-        "ko": "더 이상 북쪽으로 가지 않는 열차 — 분단의 상징. 플랫폼 스탬프 기념 찍기.",
-        "en": "Trains that go no further north — symbol of division. Stamp your passport on the platform.",
-        "ja": "これより北に走らない列車 — 分断の象徴。プラットフォームでパスポートスタンプを。",
-        "zh": "不再向北行驶的列车——分裂的象征。在站台盖章留念。"
+        "ko": "셔틀이 임진각으로 돌아온 뒤 근처에서 점심을 먹습니다. 이 지역은 코코트립이 확인한 식당 목록이 아직 없어 특정 식당을 정해 두지 않았습니다. 알레르기나 식이 제한이 있으면 식당에서 직접 재료를 확인하세요.",
+        "en": "Have lunch near Imjingak after the shuttle returns. CocoTrip does not yet have a checked restaurant list for this area, so no specific restaurant is set for this stop. If you have allergies or dietary restrictions, please check the ingredients with the restaurant yourself.",
+        "ja": "シャトルが臨津閣に戻った後、周辺で昼食をとります。この地域はCocoTripが確認した飲食店リストがまだないため、特定の店は決めていません。アレルギーや食事制限がある場合は、お店で直接材料をご確認ください。",
+        "zh": "班车返回临津阁后,在附近用午餐。CocoTrip目前还没有该地区经过确认的餐厅名单,因此这一站没有指定具体餐厅。如有过敏或饮食限制,请直接向餐厅确认食材。"
       },
-      "lat": 37.9120,
-      "lng": 126.6934,
-      "start_time_offset_min": 410
+      "lat": 37.8868,
+      "lng": 126.7342,
+      "start_time_offset_min": 245
     }
   ],
   "transit_matrix": {
@@ -169,67 +138,52 @@
       "to_order": 2,
       "mode": "shuttle",
       "duration_min": 20,
-      "distance_m": 5000,
+      "distance_m": 1500,
       "cost_krw": 0,
-      "source": "mock",
-      "fetched_at": "2026-05-27",
-      "notes": "임진각→3땅굴 DMZ 셔틀버스",
-      "base": { "mode": "shuttle", "duration_min": 20, "distance_m": 5000, "cost_krw": 0 }
+      "source": "manual",
+      "fetched_at": "2026-12-12",
+      "notes": "임진각→제3땅굴 DMZ 평화관광 셔틀버스 (거리는 직선 추정)",
+      "base": { "mode": "shuttle", "duration_min": 20, "distance_m": 1500, "cost_krw": 0 }
     },
     "2->3": {
       "from_order": 2,
       "to_order": 3,
       "mode": "shuttle",
-      "duration_min": 20,
-      "distance_m": 5000,
+      "duration_min": 10,
+      "distance_m": 1500,
       "cost_krw": 0,
-      "source": "mock",
-      "fetched_at": "2026-05-27",
-      "notes": "3땅굴→임진각 복귀 후 식사",
-      "base": { "mode": "shuttle", "duration_min": 20, "distance_m": 5000, "cost_krw": 0 }
+      "source": "manual",
+      "fetched_at": "2026-12-12",
+      "notes": "제3땅굴→도라전망대 셔틀버스 (거리는 직선 추정)",
+      "base": { "mode": "shuttle", "duration_min": 10, "distance_m": 1500, "cost_krw": 0 }
     },
     "3->4": {
       "from_order": 3,
       "to_order": 4,
       "mode": "shuttle",
-      "duration_min": 15,
-      "distance_m": 8000,
-      "cost_krw": 0,
-      "source": "mock",
-      "fetched_at": "2026-05-27",
-      "notes": "임진각→도라전망대 DMZ 투어 버스",
-      "base": { "mode": "shuttle", "duration_min": 15, "distance_m": 8000, "cost_krw": 0 }
-    },
-    "4->5": {
-      "from_order": 4,
-      "to_order": 5,
-      "mode": "shuttle",
-      "duration_min": 10,
+      "duration_min": 45,
       "distance_m": 3000,
       "cost_krw": 0,
-      "source": "mock",
-      "fetched_at": "2026-05-27",
-      "notes": "도라전망대→도라산역 투어 버스",
-      "base": { "mode": "shuttle", "duration_min": 10, "distance_m": 3000, "cost_krw": 0 }
+      "source": "manual",
+      "fetched_at": "2026-12-12",
+      "notes": "도라전망대→통일촌(정차)→임진각 셔틀버스 복귀 (거리는 직선 추정)",
+      "base": { "mode": "shuttle", "duration_min": 45, "distance_m": 3000, "cost_krw": 0 }
     }
   },
-  "best_for": [
-    "history_buff",
-    "dmz_visitor",
-    "curious_traveler",
-    "cultural_explorer"
-  ],
+  "best_for": ["history_buff", "dmz_visitor", "curious_traveler", "cultural_explorer"],
   "unsuitable_for": [
     "claustrophobic",
-    "young_children"
+    "young_children",
+    "wheelchair_user",
+    "severe_mobility_limitation"
   ],
   "dietary_options": [],
   "passport_required": true,
-  "requires_advance_booking": true,
+  "requires_advance_booking": false,
   "source": "cocotrip_curated",
-  "verified_at": "2026-05-27",
+  "verified_at": "2026-12-12",
   "verified_by": "operator",
-  "last_review_date": "2026-05-27",
+  "last_review_date": "2026-12-12",
   "block_type": "city_day",
-  "notes": "P243 DMZ 투어 블록 — 임진각 + 제3땅굴 + 도라전망대 + 도라산역. DMZ style 매칭용. 여권 필수. 사전 예약 의무. Mock transit — 운영자 재빌드 권장."
+  "notes": "P243 DMZ 블록. 2026-12-12 공식 자료(dmz.paju.go.kr 관람안내·요금·코스 시간표, tour.paju.go.kr)로 다시 짬: 임진각(매표) → 제3땅굴 → 도라전망대 → (통일촌 정차) → 임진각 근처 점심. 도라산역은 개인 셔틀 코스에 없어 뺌. 통일촌은 좌표 출처가 없어 stop 으로 넣지 않고 팁에만 적음. stop 별 체류 시간은 공식 '약 3시간'을 나눈 내부 추정. 점심은 확인된 파주 식당 자료가 없어 이름만 둔 자유 선택(식당 매칭 안 함). 2027년 요금 개편 예정 — 요금 다시 확인 필요. transit 은 손으로 쓴 값(manual). 셔틀 구간 distance_m 은 직선거리로 둔다 — 도로 거리로 바꾸면 RouteAgent 지리 검사(±50%)가 캐시를 버리고 길찾기 결과가 나간다."
 }

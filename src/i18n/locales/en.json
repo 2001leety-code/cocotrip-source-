@@ -1633,6 +1633,7 @@
       "methodTaxi": "Taxi",
       "methodTrain": "Train",
       "methodFerry": "Ferry",
+      "methodShuttle": "Shuttle bus",
       "walk": "Walk",
       "totalWalk": "Total walk",
       "dayWalk": "Walking",
