@@ -345,7 +345,10 @@ export default async function handler(req, res) {
     }
     let bookingAttribution = sanitizeAttribution(attribution);
     // Hotel referral code: rule-checked, never throws (bad value → null → field omitted).
-    let bookingStayCode = sanitizeStayCode(stayCode);
+    // Production saves it only when FEATURE_STAY_REFERRAL=true — turn on after the #1555 privacy revision takes effect (KST).
+    //   Preview/local stay on for the sandbox test. Off → null → no field anywhere (booking, intent); payment unaffected.
+    let bookingStayCode = (process.env.VERCEL_ENV !== 'production' || featureEnabled(process.env.FEATURE_STAY_REFERRAL))
+      ? sanitizeStayCode(stayCode) : null;
     // 🔴 Immutable pre-capture intent: everything a replay needs, frozen BEFORE any PayPal call.
     //   Storage/oversize/validation failure => zero capture calls. A retry never replaces these values.
     let intent;

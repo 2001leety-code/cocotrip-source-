@@ -32,7 +32,6 @@ vi.mock('../../api/_shared/booking-processor-trigger.js', () => ({ triggerBookin
 vi.mock('../../api/_shared/telegram-throttle.js', () => ({ throttledTelegramAlert: effects.alert }));
 vi.mock('../../api/_shared/operator-alerts.js', () => ({ notifyOperator: effects.notifyOperator }));
 vi.mock('../../api/_shared/notify.js', () => ({ notify: vi.fn(async () => {}) }));
-vi.mock('../../api/_shared/feature-flag.js', () => ({ featureEnabled: () => false }));
 // 쿠키 동의가 없는 손님 = 화면이 attribution 을 안 보낸다. 서버 쪽도 null 로 고정해 "동의 없이도 저장"을 증명한다.
 vi.mock('../../api/_shared/attribution.js', () => ({ sanitizeAttribution: () => null }));
 vi.mock('../../api/_shared/internal-base-url.js', () => ({ internalApiBase: () => 'https://offline.invalid', vercelBypassHeaders: () => ({}) }));
@@ -80,6 +79,31 @@ describe('capturePaypalOrder — stayCode (hotel referral code)', () => {
     expect(effects.processor).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(effects.processor.mock.calls[0][0])).not.toContain('gh-test-01');
     expect(JSON.stringify(db.rows.get(`pending_processor_retries/${ORDER}`))).not.toContain('gh-test-01');
+  });
+
+  it('production saves nothing until FEATURE_STAY_REFERRAL=true (turned on after the #1555 privacy revision takes effect); the payment still completes', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    try {
+      for (const [i, flag] of [undefined, '', 'false', ' TRUE\t'].entries()) {
+        if (flag === undefined) delete process.env.FEATURE_STAY_REFERRAL; else vi.stubEnv('FEATURE_STAY_REFERRAL', flag);
+        const order = `OFFLINE-STAY-SWITCH-${i}`;
+        const c = newCheckoutCapability();
+        db.rows.set(`paypal_order_snapshots/${order}`, {
+          productType: 'charter_seoul_city', expectedUSD: '100.00', expectedKRW: 135000, expectedCurrency: 'USD', usdRate: 1350,
+          passengers: 2, dateStart: '2026-12-20', recoveryDigest: c.digest, ownerUid: 'owner-uid',
+        });
+        provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(order, '100.00') } });
+        const out = await call({ ...baseBody, orderID: order, stayCode: 'gh-test-01' }, { cookie: checkoutCookie('single', order, c.secret).split(';')[0] });
+        expect(out.status).toBe(200);
+        expect(db.rows.get(`bookings/${order}`)).toMatchObject({ status: 'CONFIRMED' });
+        const on = flag === ' TRUE\t';
+        if (on) expect(db.rows.get(`bookings/${order}`)).toMatchObject({ stayCode: 'gh-test-01' });
+        else expect(db.rows.get(`bookings/${order}`)).not.toHaveProperty('stayCode');
+        expect(JSON.stringify(db.rows.get(`used_paypal_orders/${order}`)).includes('gh-test-01')).toBe(on);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('no code, or a code that breaks the rule, leaves no stayCode field and the payment still completes', async () => {

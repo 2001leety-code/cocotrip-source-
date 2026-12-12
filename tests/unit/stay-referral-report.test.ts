@@ -123,10 +123,25 @@ describe('buildStayReferralReport', () => {
       booking('US-NOPLUS', { customerPhone: '828-555-0100' }),
       booking('NOPHONE', { customerPhone: '' }),
     ], '2026-12');
-    expect(Object.fromEntries(r.rows.map((x: { orderID: string; koreaSuspected: boolean }) => [x.orderID, x.koreaSuspected]))).toEqual({
-      'KO-LANG': true, 'KR-PLUS': true, 'KR-00': true, 'KR-010': true, US: false, 'US-NOPLUS': false, NOPHONE: false,
+    expect(Object.fromEntries(r.rows.map((x: { orderID: string; koreaSuspected: boolean | null }) => [x.orderID, x.koreaSuspected]))).toEqual({
+      'KO-LANG': true, 'KR-PLUS': true, 'KR-00': true, 'KR-010': true, US: false, 'US-NOPLUS': false, NOPHONE: null,
     });
     expect(JSON.stringify(r)).not.toMatch(/1234|555/);
+  });
+
+  it('decision 2 after retention: a phone erased 1 month after the trip means "unknown" (null), not "not Korea"; the top line counts them', () => {
+    const erased = booking('ERASED', { language: 'en' }) as Record<string, unknown>;
+    delete erased.customerPhone; // privacy-retention BOOKING_TRIP_KEYS removes the field
+    const r = buildStayReferralReport([
+      erased,
+      booking('KO-ERASED', { language: 'ko', customerPhone: undefined }),
+      booking('US', { customerPhone: '+1 828 555 0100' }),
+    ], '2026-12');
+    expect(Object.fromEntries(r.rows.map((x: { orderID: string; koreaSuspected: boolean | null }) => [x.orderID, x.koreaSuspected]))).toEqual({
+      ERASED: null, 'KO-ERASED': true, US: false,
+    });
+    expect(r.koreaUnknownCount).toBe(1);
+    expect(r.totalCount).toBe(3);
   });
 
   it('no personal data key anywhere in the result; the hotel summary is code, month, count and amount only', () => {
