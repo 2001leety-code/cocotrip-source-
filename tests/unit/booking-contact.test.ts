@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { cleanContactName, cleanContactEmail, joinContactName } from '../../api/_shared/booking-contact.js';
+import { cleanContactName, cleanContactEmail, joinContactName, cleanPickupText, emptiedPlaceNames } from '../../api/_shared/booking-contact.js';
 import { findKeyPaths, PAYMENT_COPY_TRIP_KEYS } from '../../api/_shared/privacy-retention.js';
 
 const ch = (cp: number) => String.fromCharCode(cp);
@@ -19,21 +19,26 @@ describe('cleanContactName', () => {
   it('turns newlines/control chars into one space and drops tags, invisible and bidi characters', () => {
     const out = cleanContactName(`  Kim\n<b>Min</b>${RLO}${ZWSP}  ho\t${LSEP}${BOM} `);
     for (const bad of ['<', '>', '\n', '\t', RLO, ZWSP, LSEP, BOM]) expect(out.includes(bad)).toBe(false);
-    expect(out).toBe('Kim bMinb ho');
+    expect(out).toBe('Kim b Min b ho');
     // Telegram alerts insert the name into HTML unescaped — an ampersand must not reach them.
     expect(cleanContactName('Kim &amp; Lee')).toBe('Kim amp Lee');
   });
 
   it('strips leading spreadsheet formula characters', () => {
-    expect(cleanContactName('=HYPERLINK("x")')).toBe('HYPERLINKx');
+    expect(cleanContactName('=HYPERLINK("x")')).toBe('HYPERLINK x');
     expect(cleanContactName(' +-@= Lee')).toBe('Lee');
     expect(cleanContactName('Anne-Marie')).toBe('Anne-Marie');
   });
 
   // Fable 꼭 1 (2026-12-12): 이름 칸 = 이름 글자만. 링크·숫자·문장부호·이모지는 메일·알림에 실리지 않는다.
   it('keeps name characters only — no links, digits or punctuation', () => {
-    expect(cleanContactName('Kim https://evil.example/pay?id=1')).toBe('Kim httpsevilexamplepayid');
+    expect(cleanContactName('Kim https://evil.example/pay?id=1')).toBe('Kim https evil example pay id');
     expect(cleanContactName('Lee (call +82 10-1234)')).toBe('Lee call -');
+    // 2026-12-12 (Fable 다시 보기 E): 빼는 글자 자리는 빈칸, 줄표 종류는 '-'.
+    expect(cleanContactName('KIM/MINHO')).toBe('KIM MINHO');
+    expect(cleanContactName('J.R.Smith')).toBe('J R Smith');
+    expect(cleanContactName('Anne\u2013Marie')).toBe('Anne-Marie');
+    expect(cleanContactName('Anne\u2014Marie')).toBe('Anne-Marie');
     expect(cleanContactName("O'Brien D\u2019Angelo")).toBe("O'Brien D\u2019Angelo");
     expect(cleanContactName('Llu\u00eds Gal\u00b7la')).toBe('Llu\u00eds Gal\u00b7la');
     expect(cleanContactName('\u30b8\u30e7\u30f3\u30fb\u30b9\u30df\u30b9')).toBe('\u30b8\u30e7\u30f3\u30fb\u30b9\u30df\u30b9');
@@ -113,5 +118,73 @@ describe('retention of the booker copy inside payment records', () => {
     const paths = findKeyPaths(lock, PAYMENT_COPY_TRIP_KEYS, { under: ['intent', 'body'], maxDepth: 1 }).map((p) => p.join('.'));
     expect(paths).toEqual(expect.arrayContaining(['intent.body.bookerLastName', 'intent.body.bookerFirstName', 'intent.body.bookerEmail', 'intent.body.customerPhone']));
     expect(paths).not.toContain('intent.body.userEmail'); // account email = payment record, unchanged policy
+  });
+});
+
+// 2026-12-12 (운영자 결정 C "링크·길이 막기"): 픽업 칸 200자, http·www 링크 지움.
+describe('cleanPickupText', () => {
+  it.each([
+    ['Lotte Hotel https://evil.example/pay?id=1', 'Lotte Hotel'],
+    ['Lotte Hotelhttps://evil.example', 'Lotte Hotel'],
+    ['www.evil.example/pay Lobby', 'Lobby'],
+    ['HTTP://EVIL.EXAMPLE Lobby', 'Lobby'],
+    ['http:evil.example Lobby', 'Lobby'],
+    ['javascript://x Lobby', 'Lobby'],
+    ['\uff48\uff54\uff54\uff50\uff53\uff1a\uff0f\uff0f\uff45\uff56\uff49\uff4c\uff0e\uff45\uff58 Lobby', 'Lobby'],
+    ['ht\u200btps://evil.example Lobby', 'Lobby'],
+    ['ww\u200dw.evil.example Lobby', 'Lobby'],
+    ['https://evil.example', ''],
+    ['<b>Lobby</b>', 'b Lobby /b'],
+    ['=HYPERLINK("x")', 'HYPERLINK("x")'],
+    ['+82 Lobby', '82 Lobby'],
+    ['- @Lobby', 'Lobby'],
+    ['Lotte\nHotel\t 2F', 'Lotte Hotel 2F'],
+    ['\uc11c\uc6b8 \uc911\uad6c \uc744\uc9c0\ub85c 30 \ub86f\ub370\ud638\ud154', '\uc11c\uc6b8 \uc911\uad6c \uc744\uc9c0\ub85c 30 \ub86f\ub370\ud638\ud154'],
+    ['\u6771\u4eac\u90fd\u65b0\u5bbf\u533a\u897f\u65b0\u5bbf2-7-2', '\u6771\u4eac\u90fd\u65b0\u5bbf\u533a\u897f\u65b0\u5bbf2-7-2'],
+    ['Hotel & Spa #1203, 97 Toegye-ro', 'Hotel & Spa #1203, 97 Toegye-ro'],
+    ['Cafe\u200d\u0301 Seoul', 'Caf\u00e9 Seoul'], // 숨은 글자 + 결합 부호 — 두 번 돌려도 같음 (Fable 검토)
+    ['Lob\ude00by\ud83d 2F', 'Lobby 2F'], // 홀로 든 이모지 반쪽(앞·뒤) — 첫 번째에 지워 두 번째도 같음 (Fable 다시 보기)
+  ])('%j -> %j', (input, out) => {
+    expect(cleanPickupText(input)).toBe(out);
+    expect(cleanPickupText(cleanPickupText(input))).toBe(out);
+  });
+
+  it('removing a link or a bracket never glues the sides into a new link', () => {
+    expect(cleanPickupText('ww<w.evil.example')).not.toMatch(/www\./i);
+    expect(cleanPickupText('htt https://x.example ps://evil.example')).not.toMatch(/:\/\//);
+    expect(cleanPickupText('ht<tp://evil.example')).not.toMatch(/:\/\//);
+  });
+
+  it('emptiedPlaceNames names only the fields cleaning emptied — never the text (operator decision 4)', () => {
+    expect(emptiedPlaceNames('https://evil.example', 'Seoul Station')).toEqual(['\ud53d\uc5c5']);
+    expect(emptiedPlaceNames('Lobby https://evil.example', 'www.evil.example')).toEqual(['\ub3c4\ucc29\uc9c0']);
+    expect(emptiedPlaceNames('https://a.example', 'http://b.example')).toEqual(['\ud53d\uc5c5', '\ub3c4\ucc29\uc9c0']);
+    expect(emptiedPlaceNames('', undefined)).toEqual([]);
+    expect(emptiedPlaceNames('  ', 42)).toEqual([]);
+  });
+
+  it('sibling paths (hub decision 7): manual payment stores cleaned text, the refund reminder escapes the pickup', () => {
+    const manual = readFileSync(join(process.cwd(), 'api/manual-payment-request.js'), 'utf8');
+    expect(manual).toContain('pickupLocation: cleanPickupText(pickupLocation), dropoffLocation: cleanPickupText(dropoffLocation),');
+    const refund = readFileSync(join(process.cwd(), 'api/_crons/refund-reminder.js'), 'utf8');
+    expect(refund).toContain("<td>${escapeHtml(booking.pickupLocation || '-')}</td>");
+    expect(refund).not.toContain("<td>${booking.pickupLocation || '-'}</td>");
+  });
+
+  it('caps at 200 code points without splitting an emoji, and rejects non-strings', () => {
+    const out = cleanPickupText('a'.repeat(199) + '\u{1F600}\u{1F600}');
+    expect(Array.from(out)).toHaveLength(200);
+    expect(out.endsWith('\u{1F600}')).toBe(true);
+    for (const v of [undefined, null, 42, {}, ['x']]) expect(cleanPickupText(v)).toBe('');
+  });
+
+  it('cuts a long paste before the link scan — 300,000 characters finish fast, no half emoji left (Fable review must-fix 1)', () => {
+    const t = performance.now();
+    expect(cleanPickupText('a'.repeat(300000))).toBe('a'.repeat(200));
+    expect(performance.now() - t).toBeLessThan(1000);
+    // the 2000-unit cut lands inside the emoji: its front half must not survive once the link is gone
+    expect(cleanPickupText('https://evil.example/' + 'a'.repeat(1977) + ' \u{1F600}')).toBe('');
+    // the second cut (4000 after NFKC: each \u2167 becomes "VIII") also lands inside the emoji
+    expect(cleanPickupText('https://x/' + '\u2167'.repeat(997) + ' \u{1F600}')).toBe('');
   });
 });

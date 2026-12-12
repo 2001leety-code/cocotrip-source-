@@ -51,7 +51,7 @@ class SheetsEnvSkipped extends Error {
 }
 
 /**
- * 서비스 계정 {email, key} 한 짝. 예약 시트·보관 정리·Leads 기록(emailNotifier)이 같이 쓴다.
+ * 서비스 계정 {email, key} 한 짝. 예약 시트·보관 정리·Leads 기록(emailNotifier)·구글 지갑 카드 서명(_create-wallet-pass)이 같이 쓴다.
  * 키: GOOGLE_PRIVATE_KEY(글자 \n 허용)가 먼저, 없으면 GOOGLE_SERVICE_ACCOUNT_KEY(base64 JSON 또는 PEM). 둘 다 없으면 ''.
  * 이메일: 키가 base64 JSON 에서 나오면 그 JSON 의 client_email(같은 파일 = 반드시 한 짝).
  *   키가 PEM 글자면 짝을 알 수 없어 env 이메일 — GOOGLE_SERVICE_ACCOUNT_EMAIL 먼저(예약 시트·보관 정리가

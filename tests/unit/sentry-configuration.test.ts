@@ -61,6 +61,33 @@ describe('Sentry initialization gating', () => {
     expect(options.beforeSend({}, { originalException: new Error('Missing or insufficient permissions') })).toBeNull();
   });
 
+  it('hides the hotel referral code (?stay=) in breadcrumbs, event URLs and transactions, keeping other query values', async () => {
+    vi.stubEnv('PROD', true);
+    vi.stubEnv('VITE_SENTRY_DSN', 'https://public@example.invalid/1');
+    mockSentrySdk();
+    const module = await import('../../src/lib/sentry');
+    module.initSentry();
+    const options = sdk.init.mock.calls[0][0];
+
+    const crumb = options.beforeBreadcrumb({
+      category: 'navigation',
+      data: { from: '/charter?stay=gh-test-01&utm_source=hotel#top', to: '/charter?utm_source=hotel#top' },
+    });
+    expect(crumb.data.from).toBe('/charter?stay=[redacted]&utm_source=hotel#top');
+    expect(JSON.stringify(crumb)).not.toContain('gh-test-01');
+
+    const event = options.beforeSend(
+      { request: { url: 'https://example.invalid/tours?a=1&STAY=GH-Test-01' }, breadcrumbs: [{ message: 'go /x?stay=gh-test-01' }] },
+      { originalException: new Error('ordinary') },
+    );
+    expect(event.request.url).toBe('https://example.invalid/tours?a=1&STAY=[redacted]');
+    expect(JSON.stringify(event).toLowerCase()).not.toContain('gh-test-01');
+
+    const tx = options.beforeSendTransaction({ request: { url: 'https://example.invalid/?stay=gh-test-01' } });
+    expect(JSON.stringify(tx)).not.toContain('gh-test-01');
+    expect(module.scrubManageToken('/tours?distay=keep&stay_x=keep')).toBe('/tours?distay=keep&stay_x=keep');
+  });
+
   it.each(['init', 'capture'])('contains SDK %s failures', async (failure) => {
     vi.stubEnv('PROD', true);
     vi.stubEnv('VITE_SENTRY_DSN', 'https://public@example.invalid/1');

@@ -15,6 +15,7 @@ import { notifyOperator } from './_shared/operator-alerts.js';
 import { notify } from './_shared/notify.js';
 import { featureEnabled } from './_shared/feature-flag.js';
 import { sanitizeAttribution } from './_shared/attribution.js';
+import { sanitizeStayCode } from './_shared/stay-code.js';
 import { toMinorUnits, verifyCaptureIntegrity } from './_shared/paypal-capture-verify.js';
 import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payment-review.js';
 import { internalApiBase } from './_shared/internal-base-url.js';
@@ -29,7 +30,7 @@ import {
   resolveAbsentAttempt, orderVoidedResponse, replaceAttemptIntent,
 } from './_shared/payment-fulfillment-recovery.js';
 import { checkPrepayCoverage, loadPrepayFoodIndex, isPrepayCheckedProduct, startDateTooSoon, PREPAY_INPUT_VERSION } from './_shared/prepay-coverage.js';
-import { cleanContactName, cleanContactEmail, joinContactName } from './_shared/booking-contact.js';
+import { cleanContactName, cleanContactEmail, joinContactName, cleanPickupText, emptiedPlaceNames } from './_shared/booking-contact.js';
 
 // ── Admin bypass 허용 이메일 목록 ─────────────────────────────────────────
 // ADMIN_BYPASS_EMAILS env var (쉼표 구분) 우선, 없으면 ADMIN_EMAIL env var,
@@ -131,6 +132,8 @@ export default async function handler(req, res) {
       // P1 (2026-07-11): 장기 유입 귀속 스냅샷 (first/last UTM) — 결제/금액/멱등성 무관,
       // sanitizeAttribution 화이트리스트 통과분만 booking 레코드에 보존 (PII 미포함).
       attribution,
+      // 2026-12-10 숙소 소개 코드(?stay=) — 쿠키 동의와 무관한 계약 정보(운영자 12/9 결정 A). 금액/멱등성/정원 무관.
+      stayCode,
       // 2026-07-17: 고객 UI 언어 — booking-processor 이메일 언어 결정용(additive, 금액/멱등성 무관).
       language,
       // 2026-12-11 ①: 예약자(폼) 여권 영문 성·이름·이메일 — 금액/멱등성/주문 스냅샷 무관. 여기서 바로 정리하고
@@ -139,6 +142,12 @@ export default async function handler(req, res) {
     bookerLastName = cleanContactName(bookerLastName);
     bookerFirstName = cleanContactName(bookerFirstName);
     bookerEmail = cleanContactEmail(bookerEmail);
+    // 2026-12-12 (운영자 결정 C·2): 픽업·도착지 자유 글 — 링크·< >·맨 앞 수식 글자 지움, 200자. intent(아래)보다 앞이라 얼려지는
+    //   값도 다듬은 글이다(intent 칸 목록·순서는 그대로). 같은 입력엔 늘 같은 결과 → 재시도·다시 처리가 달라지지 않는다.
+    //   (결정 4) 링크만 적어 칸이 비면 결제가 잡힌 뒤 운영자 알림 한 줄 — 칸 이름만, 손님 글은 안 넣는다.
+    let emptiedPlaces = emptiedPlaceNames(pickupLocation, dropoffLocation);
+    pickupLocation = cleanPickupText(pickupLocation);
+    dropoffLocation = cleanPickupText(dropoffLocation);
     if (!orderID) { res.writeHead(400, JSON_CORS); return res.end(JSON.stringify(_err('orderID is required', 'MISSING_FIELDS'))); }
 
     // 🔴 cross-flow 가드 (money-critical) — 장바구니 주문을 단건 endpoint 로 캡처하는 경로 차단.
@@ -335,6 +344,11 @@ export default async function handler(req, res) {
       }
     }
     let bookingAttribution = sanitizeAttribution(attribution);
+    // Hotel referral code: rule-checked, never throws (bad value → null → field omitted).
+    // Production saves it only when FEATURE_STAY_REFERRAL=true — turn on after the #1555 privacy revision takes effect (KST).
+    //   Preview/local stay on for the sandbox test. Off → null → no field anywhere (booking, intent); payment unaffected.
+    let bookingStayCode = (process.env.VERCEL_ENV !== 'production' || featureEnabled(process.env.FEATURE_STAY_REFERRAL))
+      ? sanitizeStayCode(stayCode) : null;
     // 🔴 Immutable pre-capture intent: everything a replay needs, frozen BEFORE any PayPal call.
     //   Storage/oversize/validation failure => zero capture calls. A retry never replaces these values.
     let intent;
@@ -349,6 +363,7 @@ export default async function handler(req, res) {
           marketingConsent: marketingConsent === true, marketingConsentAt: marketingConsentAt || '',
           attribution: bookingAttribution || null,
           bookerLastName, bookerFirstName, bookerEmail,
+          stayCode: bookingStayCode || null,
           bodyClaimsSlot: _bodyClaimsSlot, bodySlot: { tourId: tourId || null, tourSlotId: tourSlotId || null, bookingDate: bookingDate || null, slotCapacity: slotCapacity || null },
         },
         uid: verifiedBuyerUid || null,
@@ -599,8 +614,13 @@ export default async function handler(req, res) {
       bookerLastName = saved.body.bookerLastName || '';
       bookerFirstName = saved.body.bookerFirstName || '';
       bookerEmail = saved.body.bookerEmail || '';
+      // 2026-12-12 (운영자 결정 C·2): 배포 전에 얼린 intent 는 원문 → 여기서 한 번 더(두 번 돌려도 같은 결과).
+      emptiedPlaces = emptiedPlaceNames(pickupLocation, dropoffLocation);
+      pickupLocation = cleanPickupText(pickupLocation);
+      dropoffLocation = cleanPickupText(dropoffLocation);
       verifiedBuyerUid = saved.uid || null;
       bookingAttribution = saved.body.attribution || null;
+      bookingStayCode = sanitizeStayCode(saved.body.stayCode);
       couponDocId = saved.coupon ? saved.coupon.couponDocId : null;
       couponUserId = saved.coupon ? saved.coupon.couponUserId : null;
       _couponOwnerVerified = !!saved.coupon;
@@ -938,9 +958,17 @@ export default async function handler(req, res) {
       // P1 (2026-07-11): 장기 유입 귀속 — first/last UTM 스냅샷 (화이트리스트 통과분만, PII 없음).
       // 유효 데이터 없으면 필드 생략. 어떤 실패도 결제/기록을 막지 않음(sanitize 는 throw 안 함).
       ...(bookingAttribution ? { attribution: bookingAttribution } : {}),
+      // 2026-12-10 숙소 소개 코드 — 월말 소개비 표(admin-stay-referrals)만 읽는다. processorPayload(메일·장부·텔레그램)에는 넣지 않는다.
+      ...(bookingStayCode ? { stayCode: bookingStayCode } : {}),
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     };
+    // 2026-12-12 (운영자 결정 4): 링크만 적어 픽업·도착지 칸이 비었다 → 운영자 알림 한 줄(주문번호·칸 이름만, 손님 글 없음).
+    //   capture 검증을 지난 자리라 헛알림이 없다. 기다리지 않는다 — 아래 기록·처리기(수 초)와 같이 돌아 응답을 붙잡지 않는다.
+    if (emptiedPlaces.length) {
+      notifyOperator('pickup-check', `<code>${orderID}</code>\n${emptiedPlaces.join('·')} 칸 링크 지워짐 — 칸이 비었습니다. 손님에게 장소를 확인하세요.`)
+        .catch((alertErr) => console.error('[capturePaypalOrder] pickup-check alert failed:', alertErr.message));
+    }
     // 🔴 Mandatory durable boundary: booking + processor retry intent + verified capture summary in ONE
     //   transaction (existing booking/intent docs are never replaced). Failure => 202 finalized:false,
     //   no slot / promo / processor / confirmed UI. Same-order replay reconstructs the missing state.

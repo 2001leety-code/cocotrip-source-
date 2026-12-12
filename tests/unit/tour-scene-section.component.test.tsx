@@ -63,14 +63,19 @@ describe('TourSceneSection — tourSceneData.ts 와 렌더 패리티', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('모든 씬 사진의 alt 가 현재 언어의 씬 제목과 동일하다 (빈 alt 금지)', () => {
+  // 2026-12-12: 맞는 1유형 사진이 없는 장면은 photo 칸이 없다 → img 수 = 사진 있는 장면 수.
+  it('사진 있는 씬만 img 를 그리고, alt 가 현재 언어의 씬 제목과 동일하다 (빈 alt 금지)', () => {
     const { container } = render(<TourSceneSection tourId={TOUR_ID} language="en" />);
     const imgs = Array.from(container.querySelectorAll('img'));
-    expect(imgs.length).toBe(scenes.length);
+    const withPhoto = scenes.filter((scene) => scene.photo);
+    // 0개를 검사하고 통과하는 거짓 통과 막기.
+    expect(withPhoto.length).toBeGreaterThan(0);
+    expect(imgs.length).toBe(withPhoto.length);
     imgs.forEach((img, index) => {
       const alt = img.getAttribute('alt') || '';
       expect(alt.trim()).toBeTruthy();
-      expect(alt).toBe(scenes[index].title.en);
+      expect(alt).toBe(withPhoto[index].title.en);
+      expect(img.getAttribute('src')).toBe(withPhoto[index].photo);
     });
   });
 });

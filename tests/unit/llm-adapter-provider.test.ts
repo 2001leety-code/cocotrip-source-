@@ -309,11 +309,12 @@ describe('claude provider — noThinking (place batch translation only, Haiku 5.
     expect({ ...req, thinking: undefined }).toEqual(build('claude-haiku-5-5'));
   });
 
-  it('4. dated Haiku 5.5 id (claude-haiku-5-5-20261001) → disabled', () => {
-    expect(build('claude-haiku-5-5-20261001', { noThinking: true }).thinking).toEqual({ type: 'disabled' });
+  // 2026-12-12 (12/09 검토 "고치면 좋을 것"): 날짜 꼬리·다른 별칭이 붙은 이름은 disabled 를 받는지 모른다 → 이름이 정확히 claude-haiku-5-5 일 때만.
+  it('4. dated Haiku 5.5 id (claude-haiku-5-5-20261001) → no thinking key (exact name only)', () => {
+    expect(build('claude-haiku-5-5-20261001', { noThinking: true })).not.toHaveProperty('thinking');
   });
 
-  it.each(['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2', 'claude-haiku-4-5', 'claude-haiku-5-50'])(
+  it.each(['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2', 'claude-haiku-4-5', 'claude-haiku-5-50', 'anthropic.claude-haiku-5-5'])(
     '5. noThinking true + %s → no thinking key (disabled is a 400 there, or another model)', (modelId) => {
       expect(build(modelId, { noThinking: true })).not.toHaveProperty('thinking');
     });
@@ -347,6 +348,22 @@ describe('claude provider — noThinking (place batch translation only, Haiku 5.
     expect(model.modelId).toBe('claude-haiku-5-5');
     expect(create).toHaveBeenCalledTimes(1);
     expect(create.mock.calls[0][0].thinking).toEqual({ type: 'disabled' });
+  });
+
+  // CLAUDE_MODEL_DEFAULT 를 바꾼 날 장소 묶음 번역이 다시 8초를 넘는 까닭이 로그에 보이게 — 경고에는 모델 이름만.
+  it('9. createClaudeModel warns (model name only) when noThinking is asked but the model is not exactly claude-haiku-5-5; none for the right name or without the flag', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const base = { role: 'translate', client: { messages: { create: fakeCreate() } }, timeoutMs: 1000, maxTokensCap: 32000 };
+      createClaudeModel(JSON_CFG, { ...base, modelId: 'claude-sonnet-5-5', noThinking: true });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]).toEqual([expect.stringContaining('noThinking'), { model: 'claude-sonnet-5-5' }]);
+      createClaudeModel(JSON_CFG, { ...base, modelId: 'claude-haiku-5-5', noThinking: true });
+      createClaudeModel(JSON_CFG, { ...base, modelId: 'claude-sonnet-5-5' });
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 

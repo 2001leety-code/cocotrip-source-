@@ -5,12 +5,15 @@
 // (stops[].description / stops[].tip / highlights[] / summary / description) 에서만
 // 가져온다. 새로운 사실(운영시간·역사적 주장·거리·가격·소요시간 등 원본에 없는 것)을
 // 추가하지 않는다 — 이미 공개된 카피를 매거진 톤으로 다듬어 재서술하는 섹션이다.
-// 사진 경로도 그 투어의 images[] 또는 stops[].photo 에 실제로 존재하는 값만 쓴다.
+// 사진 경로도 그 투어의 images[] 또는 stops[].photo 에 실제로 있는 값만 쓰고, 공공누리 1유형
+// (src/lib/koglPhotos.ts isKoglType1Photo)만 쓴다 — 출처 줄은 TourSceneSection 이 붙인다.
+// 그 장면에 맞는 진짜 사진이 없으면 photo 칸을 없앤다(빈 문자열 금지). 다른 장소 사진으로
+// 메우지 않는다 — docs/TOUR-PHOTO-AUDIT-MISTAKE-NOTES-2026-08-22.md 함정 4.
 import type { Language } from '@/i18n';
 
 export interface TourScene {
-  /** /public 기준 경로 — 반드시 해당 투어의 images[] 또는 stops[].photo 에 이미 있는 값. */
-  photo: string;
+  /** /public 기준 경로 — 그 투어의 images[] 또는 stops[].photo 에 있는 공공누리 1유형 값. 없으면 칸 자체를 뺀다. */
+  photo?: string;
   /** 짧고 인상적인 장면 제목 (4개 언어). 실제 장소명을 반드시 포함. */
   title: Record<Language, string>;
   /** 2-3문장 에디토리얼 문단 (4개 언어). tours.ts 원본 사실만 재서술. */
@@ -20,7 +23,7 @@ export interface TourScene {
 export const TOUR_SCENES: Record<string, TourScene[]> = {
   'tour-dmz': [
     {
-      photo: '/tourists/people-dmz-imjingak.webp',
+      photo: '/파주_dmz/파주 (5).jpg',
       title: {
         ko: '임진각, 분단의 문 앞에서',
         en: 'Imjingak: At the Edge of the Divide',
@@ -35,7 +38,7 @@ export const TOUR_SCENES: Record<string, TourScene[]> = {
       },
     },
     {
-      photo: '/tourists/people-dmz-third-tunnel.webp',
+      photo: '/파주_dmz/파주 (7).jpg',
       title: {
         ko: '지하 73미터, 제3땅굴',
         en: '73 Meters Down: The 3rd Tunnel',
@@ -50,7 +53,9 @@ export const TOUR_SCENES: Record<string, TourScene[]> = {
       },
     },
     {
-      photo: '/tourists/people-dmz-dora-observatory.webp',
+      // 장면 3·4·5 사진 = 2026-12-12 한국관광콘텐츠랩에서 받은 1유형(8F3ptR·bWJbia·h23SUa). 예전 사진은
+      // 장소가 틀렸다(장면 4 = 임진각 임진강 철교, 장면 5 = 도라전망대에서 본 경의선).
+      photo: '/Type1_도라전망대_이지윤_8F3ptR.webp',
       title: {
         ko: '도라산 전망대에서 바라본 북쪽',
         en: 'Dorasan Observatory: A Look North',
@@ -65,7 +70,7 @@ export const TOUR_SCENES: Record<string, TourScene[]> = {
       },
     },
     {
-      photo: '/파주_dmz/파주 (4).jpg',
+      photo: '/Type1_도라산역_한국관광공사 이범수_bWJbia.webp',
       title: {
         ko: '평양행, 열리지 않은 도라산역',
         en: 'Dorasan Station: The Line to Pyongyang',
@@ -80,7 +85,7 @@ export const TOUR_SCENES: Record<string, TourScene[]> = {
       },
     },
     {
-      photo: '/파주_dmz/파주 (1).jpg',
+      photo: '/Type1_통일촌농산물직판장_한국관광공사 김지호_h23SUa.webp',
       title: {
         ko: '민통선 마을, 통일촌의 밥상',
         en: 'Lunch in Unification Village',
@@ -198,7 +203,7 @@ export const TOUR_SCENES: Record<string, TourScene[]> = {
       },
     },
     {
-      photo: '/경주/경주 (1).jpg',
+      photo: '/Type1_첨성대_한국관광공사 이범수_jHzDia.jpg',
       title: {
         ko: '첨성대, 별을 헤아리던 들판',
         en: 'Cheomseongdae: Reading the Stars',
@@ -213,7 +218,7 @@ export const TOUR_SCENES: Record<string, TourScene[]> = {
       },
     },
     {
-      photo: '/경주/경주 (5).jpg',
+      photo: '/Type1_과거와 현재의 공존_표길영_spB4IZ(1).jpg',
       title: {
         ko: '황리단길, 한옥 지붕 아래의 오늘',
         en: 'Hwangnidan-gil: Under the Hanok Roofs',

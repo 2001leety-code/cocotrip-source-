@@ -52,6 +52,7 @@ function setEnv(overrides: Record<string, string | undefined> = {}) {
     GOOGLE_SERVICE_ACCOUNT_EMAIL: SA_EMAIL,
     GOOGLE_SERVICE_ACCOUNT_KEY: KEY_B64,
     GOOGLE_PRIVATE_KEY: undefined,
+    GOOGLE_CLIENT_EMAIL: undefined,
     ...overrides,
   };
   for (const [k, v] of Object.entries(base)) vi.stubEnv(k, v || '');
@@ -77,7 +78,8 @@ afterEach(() => {
 });
 
 describe('createWalletPass — 값 없으면 건너뜀 (버튼 숨김)', () => {
-  for (const missing of ['GOOGLE_WALLET_ISSUER_ID', 'GOOGLE_WALLET_CLASS_ID', 'GOOGLE_SERVICE_ACCOUNT_EMAIL', 'GOOGLE_SERVICE_ACCOUNT_KEY']) {
+  // GOOGLE_SERVICE_ACCOUNT_EMAIL 은 뺐다: JSON 키면 이메일을 그 JSON 에서 꺼낸다(시트와 같은 짝, 2026-12-12 · google-wallet-key-pair 시험).
+  for (const missing of ['GOOGLE_WALLET_ISSUER_ID', 'GOOGLE_WALLET_CLASS_ID', 'GOOGLE_SERVICE_ACCOUNT_KEY']) {
     it(`${missing} 없음 → null`, async () => {
       setEnv({ [missing]: undefined });
       await expect(createWalletPass(booking)).resolves.toBeNull();

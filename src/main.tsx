@@ -11,6 +11,7 @@ import { initGA } from './lib/analytics'
 import { bootPostHog } from './lib/posthog'
 import { hasAnalyticsConsent, onConsentChange } from './lib/consent'
 import { initSentry } from './lib/sentry'
+import { captureStayCodeFromUrl } from './lib/stayCode'
 import { startPrerenderReadySignal } from './lib/prerenderReady.mjs'
 import { exposeBuildIdentifier, exposeNavigationDiagnostic } from './lib/buildIdentity'
 import { whenFullCssLoaded } from './lib/fullCssReady'
@@ -48,6 +49,10 @@ if (REFINED_LEGACY) {
   frauncesLink.href = 'https://fonts.googleapis.com/css2?family=Fraunces:opsz,ital,wght@9..144,0,500;9..144,0,600;9..144,1,500;9..144,1,600&display=swap';
   document.head.appendChild(frauncesLink);
 }
+
+// ── 숙소 소개 코드(?stay=) — 첫 화면 그리기 전에 읽고 주소창에서 지운다(<Navigate> 가 주소를 바꾸기 전). 메모리만, 기기 저장 0 ──
+// 🔴 initSentry·analytics 보다 먼저: Sentry 는 init 때 history 를 감싸 이동 기록에 옛 주소(?stay=)를 남긴다(2026-12-12 검토).
+captureStayCodeFromUrl();
 
 // ── Sentry 에러 모니터링 (프로덕션 전용) ──
 initSentry();

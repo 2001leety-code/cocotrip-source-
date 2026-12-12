@@ -19,7 +19,7 @@ import { CartAddButton } from '@/components/CartButton';
 import { isFeatureFlagOn } from '@/lib/featureFlag';
 import { EditFieldModal } from '@/components/charter/ReviewEditModals';
 import type { EditFieldSpec } from '@/components/charter/ReviewEditModals';
-import { getWizardI18n, serviceModeLabel } from '@/components/charter/wizard-i18n';
+import { getWizardI18n, paxWithUnit, serviceModeLabel } from '@/components/charter/wizard-i18n';
 import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
 import { useCharterRouteKm } from '@/lib/charterRouteKm';
 import type { WizardState } from '@/components/charter/types';
@@ -119,7 +119,7 @@ export default function CharterNewPage() {
 
         {/* K-pop 콘서트 셔틀 — 2026-07-25 이식.
             이전에는 이 상품이 `/charter-legacy`(CharterPage)에만 있었는데, 그 페이지는
-            ① AuthRequired 로 로그인 벽 뒤에 있고 ② 아래 legacy 링크가 DEV 전용이라
+            ① AuthRequired 로 로그인 벽 뒤에 있고 ② 그리로 가는 링크가 DEV 전용이라
             **prod 손님에게는 도달 경로가 0** 이었다(URL 직접 입력 외 불가).
             차터와 같은 성격(차량+기사)의 상품이므로 위저드 아래에 별도 섹션으로 노출한다.
             공연이 0건이면 배너가 스스로 안내 문구를 렌더한다(무음 아님). */}
@@ -135,14 +135,6 @@ export default function CharterNewPage() {
             알아야 하는 내용(포함/불포함·취소 규정·마감)이라 화면에도 그대로 보인다. */}
         {!completedState && <CharterSeoInfo language={language} t={t} />}
 
-        {/* legacy 링크는 admin/dev에서만 노출. 일반 사용자에게 혼란 주는 운영용 링크. */}
-        {!completedState && import.meta.env.DEV && (
-          <div className="mt-8 text-center">
-            <Link to="/charter-legacy" className="text-xs text-white/55 hover:text-white/60 underline">
-              {i18n.payGoToLegacy}
-            </Link>
-          </div>
-        )}
       </main>
 
       <Footer t={t} />
@@ -296,7 +288,7 @@ function PaymentPanel({
         <Row label={i18n.payField_service} value={serviceLabel} />
         <Row label={i18n.payField_origin} value={originLabel} />
         <Row label={i18n.payField_destination} value={destinationLabel} />
-        <Row label={i18n.payField_vehiclePax} value={`${vehicleLabel} · ${state.paxCount}${i18n.maxUnit}`} />
+        <Row label={i18n.payField_vehiclePax} value={`${vehicleLabel} · ${paxWithUnit(state.paxCount, i18n.maxUnit)}`} />
         {/* 2026-06-11 검수 인라인 편집 (🔒 VITE_FEATURE_REVIEW_EDIT OFF=기존 요약 byte-identical). */}
         {reviewEditOn ? (
         <>

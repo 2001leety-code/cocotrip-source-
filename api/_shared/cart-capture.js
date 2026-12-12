@@ -1,5 +1,6 @@
 import { toMinorUnits } from './paypal-capture-verify.js';
 import { bookingVehicleFromSnapshot } from './charter-extras.js';
+import { cleanPickupText } from './booking-contact.js';
 
 /**
  * 새 주문은 저장한 라인 USD를 사용한다. 이전 주문은 확정된 부모 USD를 원화 비율로
@@ -69,6 +70,8 @@ export function buildCartChildBookings(orderID, snapshot, base = {}) {
     );
     if (veh.cleared) console.warn('[cart-capture] vehicle claim without server-priced vehicle → cleared:', childOrderID, String(b.vehicleType).slice(0, 20));
     const vehicleType = veh.vehicle || '';
+    // 2026-12-12 (운영자 결정 C): 스냅샷(cart_orders)은 원문 그대로 두고 읽는 이곳에서 한 번 지워 두 곳에 쓴다.
+    const pickupLocation = cleanPickupText(b.pickupLocation);
 
     // booking-processor 로 보낼 payload (capturePaypalOrder processorPayload 와 동형).
     const processorPayload = {
@@ -79,7 +82,7 @@ export function buildCartChildBookings(orderID, snapshot, base = {}) {
       product: line.productType,
       tourDate: b.dateStart || '',
       paxCount: b.passengers || 1,
-      pickupLocation: b.pickupLocation || '',
+      pickupLocation,
       vehicleType,
       memo: b.memo || '',
       userEmail: base.userEmail || '',
@@ -107,7 +110,7 @@ export function buildCartChildBookings(orderID, snapshot, base = {}) {
       currency: 'USD',
       tourDate: b.dateStart || '',
       paxCount: b.passengers || 1,
-      pickupLocation: b.pickupLocation || '',
+      pickupLocation,
       vehicleType,
       memo: b.memo || '',
     };

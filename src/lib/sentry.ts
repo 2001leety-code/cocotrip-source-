@@ -13,9 +13,12 @@ let sentryInitialized = false;
 /**
  * 게스트 예약 관리 토큰 제거 (2026-10-23, ②a) — `/booking/manage#t=<token>` 프래그먼트와
  * 요청 본문의 `manageToken` 값이 Sentry 이벤트·breadcrumb 에 남지 않게 한다.
+ * 숙소 소개 코드 `?stay=` 도 가린다(2026-12-12 검토): main.tsx 가 Sentry 보다 먼저 주소창에서 지우지만,
+ * 순서가 바뀌어도 코드가 Sentry 로 가지 않게 하는 두 번째 막이다(처리방침 #1555 "소개비 정산에만 씀").
  */
 export function scrubManageToken(value: string): string {
   return value
+    .replace(/([?&]stay=)[^&#\s"']*/gi, '$1[redacted]')
     .replace(/([#&]t=)[^&#\s"']+/g, '$1[redacted]')
     .replace(/("?manageToken"?\s*[:=]\s*"?)[^"&,}\s]+/g, '$1[redacted]');
 }

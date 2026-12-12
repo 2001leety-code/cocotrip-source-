@@ -272,11 +272,19 @@ describe('SMTP 오류 분류 — 확실한 실패만 재발송', () => {
     // 확실히 안 나감
     expect(isAmbiguousSendError({ preSend: true, message: 'env missing' })).toBe(false);
     expect(isAmbiguousSendError({ code: 'EAUTH' })).toBe(false);
-    expect(isAmbiguousSendError({ code: 'ECONNECTION' })).toBe(false);
     expect(isAmbiguousSendError({ code: 'EENVELOPE' })).toBe(false);
+    expect(isAmbiguousSendError({ code: 'EMESSAGE' })).toBe(false);
+    // 2026-12-12 (총괄 결정 F, 뜻한 변화): ECONNECTION 은 본문을 보낸 뒤에도 난다(nodemailer 원본) → 결과 미상.
+    expect(isAmbiguousSendError({ code: 'ECONNECTION' })).toBe(true);
     // 나갔는지 알 수 없음 → 재발송 금지
     expect(isAmbiguousSendError({ code: 'ETIMEDOUT' })).toBe(true);
     expect(isAmbiguousSendError({ code: 'ESOCKET' })).toBe(true);
     expect(isAmbiguousSendError({ message: 'who knows' })).toBe(true);
+  });
+
+  it('본문 전 실패 목록은 한 곳(SMTP_NOT_SENT_CODES) — Resend→Gmail 넘김과 처리기 판정이 같은 목록 (Fable 다시 보기 F)', async () => {
+    const { SMTP_NOT_SENT_CODES, isAmbiguousSendError } = await import('../../api/_shared/processor-outcome.js');
+    expect([...SMTP_NOT_SENT_CODES].sort()).toEqual(['EAUTH', 'EDNS', 'EENVELOPE']);
+    for (const code of SMTP_NOT_SENT_CODES) expect(isAmbiguousSendError({ code })).toBe(false);
   });
 });

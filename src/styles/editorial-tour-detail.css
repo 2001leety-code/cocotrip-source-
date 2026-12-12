@@ -949,6 +949,11 @@
     gap: 32px;
   }
 
+  /* 사진 칸이 없는 장면(data-no-photo)은 글이 반쪽 칸에 갇히지 않고 한 줄 전체를 쓴다. */
+  .tour-detail-scene[data-no-photo] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .tour-detail-scene-copy {
     align-self: center;
   }

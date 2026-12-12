@@ -21,6 +21,7 @@ import { isNotificationSuppressed, isPreviewSuppressed, operatorSuppressedReceip
 import { Buffer } from 'buffer';
 import { sendEmail } from '../_send-email.js';
 import { sendDiscord } from '../_shared/notify.js';
+import { escapeHtml } from '../_shared/escape.js';
 
 // ── Firebase Admin 초기화 (daily-report.js 패턴 — FIREBASE_* / GOOGLE_SERVICE_ACCOUNT_KEY fallback) ──
 async function getDb() {
@@ -213,7 +214,7 @@ function buildReminderEmail(booking, lang) {
           <tr><td style="padding:6px 0;color:#6b7280;width:120px;">${t.refLabel}</td><td style="font-family:monospace;font-weight:600;">${booking.bookingRef || '-'}</td></tr>
           <tr><td style="padding:6px 0;color:#6b7280;">${t.productLabel}</td><td style="font-weight:600;">${booking.productType || '-'}</td></tr>
           <tr><td style="padding:6px 0;color:#6b7280;">${t.dateLabel}</td><td style="font-weight:600;">${booking.tourDate || '-'}</td></tr>
-          <tr><td style="padding:6px 0;color:#6b7280;">${t.pickupLabel}</td><td>${booking.pickupLocation || '-'}</td></tr>
+          <tr><td style="padding:6px 0;color:#6b7280;">${t.pickupLabel}</td><td>${escapeHtml(booking.pickupLocation || '-')}</td></tr>
           <tr><td style="padding:6px 0;color:#6b7280;">${t.paxLabel}</td><td>${booking.paxCount || '-'} ${t.paxUnit}</td></tr>
         </table>
       </div>

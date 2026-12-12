@@ -39,6 +39,7 @@ const CATEGORY_LABELS = {
   'cs-overdue':        'CS 미답변',
   'complaint-overdue': '신고 미응답',
   'whatsapp-inbox':    'WhatsApp 새 문의', // 건수·마감·관리 화면 주소만. 손님 글·번호 금지 (디스코드로도 복사됨)
+  'pickup-check':      '픽업 확인',        // 2026-12-12: 주문번호·칸 이름만. 손님 글 금지 (디스코드로도 복사됨)
 };
 
 const VALID_CATEGORIES = new Set(Object.keys(CATEGORY_LABELS));

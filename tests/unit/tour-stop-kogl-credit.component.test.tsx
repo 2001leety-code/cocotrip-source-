@@ -75,16 +75,21 @@ describe('정류장 목록 아래 공공누리 출처 줄', () => {
     expect(credits(container)).toEqual([]);
   });
 
-  it('부산: 감천·해운대는 사진 없음, 광안리 1유형 사진 + 줄', () => {
+  it('부산: 감천·광안리·해운대 1유형 사진(2026-12-12 감천·해운대 새로 받음) + 줄 1개', () => {
     const { container } = render(<TourStopList stops={stopsOf('tour-busan-day')} language="ko" />);
     const srcs = Array.from(container.querySelectorAll('img')).map((img) => img.getAttribute('src'));
-    expect(srcs).toEqual(['/Type1_부산 광안대교_한국관광공사 이범수_BTr8Za(1).jpg']);
+    expect(srcs).toEqual([
+      '/Type1_부산 감천문화마을_신민정_4nYtmh.webp',
+      '/Type1_부산 광안대교_한국관광공사 이범수_BTr8Za(1).jpg',
+      '/Type1_해운대해수욕장_송현우_HVJ220.webp',
+    ]);
     expect(credits(container)).toEqual(['사진: 한국관광공사 (공공누리 제1유형)']);
   });
 
-  it('3박: 정류장 사진이 없어 줄도 없다', () => {
+  it('3박: D3 감천 1유형 사진 1장 + 줄 1개', () => {
     const { container } = render(<TourStopList stops={stopsOf('tour-multicity-3d')} language="en" />);
-    expect(container.querySelectorAll('img')).toHaveLength(0);
-    expect(credits(container)).toEqual([]);
+    const srcs = Array.from(container.querySelectorAll('img')).map((img) => img.getAttribute('src'));
+    expect(srcs).toEqual(['/Type1_부산 감천문화마을_신민정_4nYtmh.webp']);
+    expect(credits(container)).toEqual(['Photos: Korea Tourism Organization (KOGL Type 1)']);
   });
 });

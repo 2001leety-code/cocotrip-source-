@@ -33,6 +33,7 @@ import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { notify } from './_shared/notify.js';
 import { confirmBookingAsPaid } from './_shared/booking-confirm.js';
+import { cleanPickupText } from './_shared/booking-contact.js';
 import { checkIpRateLimit, getClientIp } from './_shared/ip-rate-limit.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { isPrepayCheckedProduct, checkPlannerOrderInput, normalizePrepayInput, checkPrepayCoverage, loadPrepayFoodIndex, prepaySnapshotFields } from './_shared/prepay-coverage.js';
@@ -242,7 +243,8 @@ export default async function handler(req, res) {
       priceUSD: priceUSD || null,
       customerEmail: String(customerEmail).trim().toLowerCase(),
       customerPhone: customerPhone ? String(customerPhone).trim() : null,
-      pickupLocation, dropoffLocation, vehicleType, memo,
+      // 2026-12-12 (운영자 결정 C·2, 총괄 결정 7): 저장할 때 링크·길이 막기 — 메일·PDF·알림은 처리기 들머리에서도 한 번 더.
+      pickupLocation: cleanPickupText(pickupLocation), dropoffLocation: cleanPickupText(dropoffLocation), vehicleType, memo,
       itineraryData: itineraryData || null,
       airport: airport || null,
       paymentMethod,

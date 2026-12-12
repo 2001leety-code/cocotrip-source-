@@ -525,6 +525,41 @@ describe('capturePaypalOrder — booker (form) name/email, 2026-12-11 decisions 
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
     await call({ ...baseBody, bookerLastName: '=HYPERLINK("x")<b>', bookerFirstName: '', bookerEmail: '=cmd@x.com' });
     // 2026-12-12 (#1570 Fable 꼭 1): 이름 = 이름 글자만 → 괄호·따옴표도 빠진다.
-    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ bookerLastName: 'HYPERLINKxb', bookerFirstName: '', bookerName: '', bookerEmail: '' });
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ bookerLastName: 'HYPERLINK x b', bookerFirstName: '', bookerName: '', bookerEmail: '' });
+  });
+});
+
+// 2026-12-12 (운영자 결정 C·2·4, 총괄 결정 1): 픽업·도착지 자유 글 — intent 를 얼리기 전에 다듬는다.
+describe('capturePaypalOrder — pickup/dropoff text (operator decisions C·2·4)', () => {
+  it('links are cleaned before the intent is frozen: intent, booking doc and processor payload hold the same cleaned text, no alert', async () => {
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    const first = await call({ ...baseBody, pickupLocation: 'Lotte Hotel https://evil.example/pay', dropoffLocation: 'www.evil.example Seoul Station' });
+    expect(first.status).toBe(200);
+    const want = { pickupLocation: 'Lotte Hotel', dropoffLocation: 'Seoul Station' };
+    expect(db.rows.get(LOCK).intent.body).toMatchObject(want);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject(want);
+    expect((effects.processor.mock.calls.at(-1) as any)[0].payload).toMatchObject(want);
+    expect(effects.notifyOperator.mock.calls.filter((c: any[]) => c[0] === 'pickup-check')).toHaveLength(0);
+  });
+
+  it('an intent saved by the previous deploy (raw text) is cleaned again on replay', async () => {
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    db.failNext('bookings/'); db.failNext('bookings/'); db.failNext('bookings/');
+    expect((await call({ ...baseBody, pickupLocation: 'Lobby' })).status).toBe(202);
+    const lock = db.rows.get(LOCK);
+    db.rows.set(LOCK, { ...lock, intent: { ...lock.intent, body: { ...lock.intent.body, pickupLocation: 'Lobby https://evil.example', dropoffLocation: '<b>Gate 3</b>' } } });
+    const retry = await call(baseBody);
+    expect(retry.status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ pickupLocation: 'Lobby', dropoffLocation: 'b Gate 3 /b' });
+  });
+
+  it('a link-only pickup is emptied and the operator gets one line with the field name only, never the customer text', async () => {
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    expect((await call({ ...baseBody, pickupLocation: 'https://evil.example/pay' })).status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ pickupLocation: '' });
+    const lines = effects.notifyOperator.mock.calls.filter((c: any[]) => c[0] === 'pickup-check');
+    expect(lines).toHaveLength(1);
+    expect(String(lines[0][1])).toContain('\ud53d\uc5c5 \uce78 \ub9c1\ud06c \uc9c0\uc6cc\uc9d0');
+    expect(String(lines[0][1])).not.toMatch(/evil|https?:/);
   });
 });

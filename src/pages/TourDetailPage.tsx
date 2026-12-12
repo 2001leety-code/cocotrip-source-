@@ -11,7 +11,7 @@ import { TourCard } from '@/components/tours/TourCard';
 import { buildTourJsonLd } from './buildTourJsonLd';
 import { useJsonLd } from '@/hooks/useJsonLd';
 import { buildBreadcrumbJsonLd } from '@/lib/jsonLd';
-import { buildGallerySlides } from './buildGallerySlides';
+import { buildGallerySlides, galleryHasKoglPhoto } from './buildGallerySlides';
 import {
   ArrowLeft, Clock, Users, Star, CheckCircle2,
   CalendarCheck, Package, ChevronRight, Languages,
@@ -34,6 +34,8 @@ import { RefundPolicyModal } from '@/components/tours/RefundPolicyModal';
 import { TourCancellationSection } from '@/components/tours/TourCancellationSection';
 import { TourSceneSection } from '@/components/tours/TourSceneSection';
 import { getTourScenes } from '@/components/tours/tourSceneData';
+import { KoglPhotoCredit } from '@/components/tours/KoglPhotoCredit';
+import { isKoglType1Photo } from '@/lib/koglPhotos';
 import { TourSectionTabs } from '@/components/tours/TourSectionTabs';
 import type { TourSectionTab } from '@/components/tours/TourSectionTabs';
 import { IncludedExcluded } from '@/components/tours/IncludedExcluded';
@@ -332,6 +334,11 @@ export default function TourDetailPage() {
               emptyLabel={copy.imageUnavailable}
               nightLabel={copy.nightTourLabel}
             />
+            {galleryHasKoglPhoto(tour.images, tour.photos) && (
+              <div className="mt-2">
+                <KoglPhotoCredit language={language} />
+              </div>
+            )}
           </div>
 
           <header className="tour-detail-masthead" data-testid="tour-detail-ready">
@@ -445,6 +452,11 @@ export default function TourDetailPage() {
                     </div>
                   ))}
                 </div>
+                {relatedTours.some((relatedTour) => isKoglType1Photo(relatedTour.thumbnail)) && (
+                  <div className="mt-3">
+                    <KoglPhotoCredit language={language} />
+                  </div>
+                )}
               </section>
             )}
 

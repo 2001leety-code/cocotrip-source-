@@ -6,7 +6,13 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AddressAutocomplete } from '../../src/components/charter/AddressAutocomplete';
 
-const place = { name: 'Seoul Station', address: 'Seoul', lat: 37.55, lng: 126.97 };
+// place-search 응답 꼴: 화면 칸(번역)과 original* 칸(한글 원문).
+const place = {
+  name: 'Seoul Station', address: 'Yongsan-gu, Seoul', roadAddress: '405 Hangang-daero, Seoul',
+  originalName: '서울역', originalAddress: '서울특별시 용산구 동자동 43-205', originalRoadAddress: '서울특별시 용산구 한강대로 405',
+  lat: 37.55, lng: 126.97,
+};
+const searchUrl = (q: string) => `https://map.naver.com/p/search/${encodeURIComponent(q)}`;
 const props = { label: 'Address', id: 'address', language: 'en' as const, onChange: vi.fn() };
 const w = window as unknown as { naver?: unknown; navermap_authFailure?: () => void };
 
@@ -50,11 +56,35 @@ describe('address mini map — SDK auth failure', () => {
     // 안내는 새 칸이어야 한다 — SDK 가 지도 칸에 쓴 회색 배경을 물려받으면 흰 글자가 안 보인다.
     expect(fallback.style.position).toBe('');
     expect(fallback.style.background).toBe('');
+    // 지도가 없으면 눈으로 확인할 길 = 네이버 지도 링크(한글 원문 주소로 검색).
+    const link = screen.getByRole('link', { name: 'View on Naver Map' });
+    expect(link).toHaveAttribute('href', searchUrl('서울특별시 용산구 한강대로 405'));
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
 
     // 인증 알림은 한 번만 온다 — 같은 줄을 다시 골라도 (깃발 덕에) 빈 칸이 아니라 안내가 떠야 한다.
     fireEvent.click(screen.getByRole('button', { name: 'Re-enter' }));
     fireEvent.click(screen.getByRole('button', { name: /Seoul Station/ }));
+    // 고른 바로 그 순간부터 안내 — 지도 칸·로딩이 한 번 스치지 않는다.
+    expect(screen.queryByLabelText('Mini map preview')).not.toBeInTheDocument();
+    expect(screen.getByText('Mini map unavailable')).toBeInTheDocument();
     await act(async () => {});
     expect(screen.getByText('Mini map unavailable')).toBeInTheDocument();
+    // 링크 검색어와 예약에 실리는 한글 주소는 같은 값.
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    expect(props.onChange).toHaveBeenLastCalledWith(expect.objectContaining({ originalAddress: '서울특별시 용산구 한강대로 405' }));
+  });
+
+  it.each([
+    ['no Korean original', { name: 'Gyeongbokgung', address: 'Jongno-gu', roadAddress: '161 Sajik-ro' }, '161 Sajik-ro'],
+    ['no address at all', { name: 'Nameless Spot', address: '', roadAddress: '' }, 'Nameless Spot'],
+  ])('never links to an empty search (%s)', async (_case, row, query) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items: [{ ...row, lat: 37.5, lng: 127 }] }))));
+    render(<AddressAutocomplete {...props} />);
+    await search(row.name);
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(row.name) }));
+    await act(async () => {});
+    act(() => { w.navermap_authFailure!(); });
+    expect(screen.getByRole('link', { name: 'View on Naver Map' })).toHaveAttribute('href', searchUrl(query));
   });
 });

@@ -65,7 +65,7 @@ const COPY: Record<Lang, {
     processTitle: '예약 과정',
     process: [
       '6단계 견적 화면에서 서비스 종류·날짜·인원·차량·경로를 고릅니다. 로그인 없이 견적까지 볼 수 있습니다.',
-      '견적을 확인하고 옵션(카시트·공항 픽켓·가이드)을 고릅니다. 옵션 금액도 견적에 바로 반영됩니다.',
+      '견적을 확인하고 카시트, 이름 팻말(마중), 가이드 같은 옵션을 고릅니다. 옵션 금액도 견적에 바로 반영됩니다.',
       'PayPal 로 결제합니다(카드 결제 포함).',
       '결제 후 확인 메일이 발송되고, 배차가 확정되면 기사 정보를 안내합니다.',
     ],
@@ -111,7 +111,7 @@ const COPY: Record<Lang, {
     processTitle: 'How booking works',
     process: [
       'Pick service type, date, party size, vehicle and route in the 6-step quote. No account is needed to see the price.',
-      'Review the quote and choose options (child seat, airport meet-and-greet, licensed guide). Option prices are added to the same quote.',
+      'Review the quote and choose options: child seat, name sign (meet & greet), licensed guide. Option prices are added to the same quote.',
       'Pay with PayPal (cards accepted).',
       'You receive a confirmation email, and driver details once the vehicle is assigned.',
     ],
@@ -157,7 +157,7 @@ const COPY: Record<Lang, {
     processTitle: '予約の流れ',
     process: [
       '6ステップの見積画面でサービス・日付・人数・車両・経路を選びます。ログインなしで料金が見られます。',
-      '見積を確認し、オプション（チャイルドシート・空港ピケット・ガイド）を選びます。オプション料金も同じ見積に反映されます。',
+      '見積を確認し、オプション（チャイルドシート・お出迎えネームボード・ガイド）を選びます。オプション料金も同じ見積に反映されます。',
       'PayPal で決済します（カード決済可）。',
       '決済後に確認メールが届き、配車が確定するとドライバー情報をご案内します。',
     ],
@@ -203,7 +203,7 @@ const COPY: Record<Lang, {
     processTitle: '预订流程',
     process: [
       '在6步报价页选择服务类型、日期、人数、车型与路线。无需登录即可看到价格。',
-      '确认报价并选择附加项（儿童座椅、机场举牌、持证导游），附加费用同样计入该报价。',
+      '确认报价并选择附加项（儿童座椅、接机牌、持证导游），附加费用同样计入该报价。',
       '使用 PayPal 付款（支持信用卡）。',
       '付款后会收到确认邮件；派车确定后我们会告知司机信息。',
     ],

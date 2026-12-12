@@ -426,3 +426,10 @@ export function getWizardI18n(language: string): WizardI18n {
     dispatchFailAutoCancelNote: get('dispatchFailAutoCancelNote'),
   };
 }
+
+/** 인원 + 단위 — 라틴 글자 단위(en "pax")만 띄어 쓴다: "2 pax" / "2인" / "2名" / "2人". 인원이 없으면 "-".
+ *  Step5 결제 카드 칩·기본요금 줄과 결제 패널 "차량 · 인원" 줄이 같이 쓴다 (2026-12-12 K2). */
+export function paxWithUnit(count: number | null | undefined, unit: string): string {
+  if (!count) return '-';
+  return /^[A-Za-z]/.test(unit) ? `${count} ${unit}` : `${count}${unit}`;
+}

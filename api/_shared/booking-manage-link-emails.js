@@ -7,6 +7,7 @@
  * 발송은 호출자(admin-booking-action.js)가 한다 — 이 모듈은 본문만 만든다.
  * 2026-12-11 (운영자 결정 a): firstSend = 새 예약 때 확인 메일(폼 이메일)과 따로 결제한 PayPal 주소로 처음 보내는 링크
  *   (booking-processor.js). 그때는 "다시 보냄"·"이전 메일 링크" 문장 대신 firstIntro·firstNote 를 쓴다.
+ * 2026-12-12 (Fable 다시 보기 B): confirmFellBack = 폼 이메일이 거절돼 확인 메일도 PayPal 주소로 갔을 때 → firstIntro 대신 fallbackIntro.
  */
 import { escapeHtml, escapeAttr } from './escape.js';
 
@@ -19,6 +20,7 @@ const COPY = {
     manage: 'Manage booking (cancel or change date)',
     note: 'Links in your earlier emails keep working. Please do not forward this email — anyone with the link can manage the booking.',
     firstIntro: 'Your booking is confirmed. The confirmation and voucher went to the email you entered when booking; this booking management link is sent to your PayPal email. Use the button below to view, cancel or change the date.',
+    fallbackIntro: 'Your booking is confirmed. The email entered when booking could not receive our message, so the confirmation and voucher were also sent to this PayPal email. Use the button below to view, cancel or change the date.',
     firstNote: 'Please do not forward this email — anyone with the link can manage the booking.',
     footer: 'Questions? Just reply to this email.',
   },
@@ -30,6 +32,7 @@ const COPY = {
     manage: '예약 관리(취소·날짜 변경)',
     note: '이전 메일의 링크도 그대로 사용할 수 있습니다. 링크가 있으면 누구나 예약을 관리할 수 있으니 이 메일을 전달하지 마세요.',
     firstIntro: '예약이 확정되었습니다. 확인 메일과 바우처는 예약할 때 적은 이메일로 보냈고, 예약 관리 링크는 결제한 PayPal 이메일로 보내 드립니다. 아래 버튼에서 예약 확인·취소·날짜 변경을 할 수 있습니다.',
+    fallbackIntro: '예약이 확정되었습니다. 예약할 때 적은 이메일로 메일이 전달되지 않아, 확인 메일과 바우처도 이 PayPal 이메일로 보냈습니다. 아래 버튼에서 예약 확인·취소·날짜 변경을 할 수 있습니다.',
     firstNote: '링크가 있으면 누구나 예약을 관리할 수 있으니 이 메일을 전달하지 마세요.',
     footer: '문의는 이 메일에 회신해 주세요.',
   },
@@ -41,6 +44,7 @@ const COPY = {
     manage: '予約管理（キャンセル・日程変更）',
     note: '以前のメールのリンクも引き続きご利用いただけます。リンクを知っている人は誰でも予約を管理できるため、このメールは転送しないでください。',
     firstIntro: 'ご予約が確定しました。確認メールとバウチャーはご予約時に入力されたメールアドレスへお送りしました。予約管理リンクは、お支払いに使われたPayPalのメールアドレスへお送りします。下のボタンから予約の確認・キャンセル・日程変更ができます。',
+    fallbackIntro: 'ご予約が確定しました。ご予約時に入力されたメールアドレスに送信できなかったため、確認メールとバウチャーもこのPayPalのメールアドレスへお送りしました。下のボタンから予約の確認・キャンセル・日程変更ができます。',
     firstNote: 'リンクを知っている人は誰でも予約を管理できるため、このメールは転送しないでください。',
     footer: 'ご不明な点はこのメールにご返信ください。',
   },
@@ -52,6 +56,7 @@ const COPY = {
     manage: '管理预订（取消·更改日期）',
     note: '之前邮件中的链接仍可继续使用。任何持有此链接的人都可以管理该预订，请勿转发此邮件。',
     firstIntro: '您的预订已确认。确认邮件和凭证已发送至您预订时填写的邮箱，预订管理链接则发送至您付款所用的PayPal邮箱。可通过下方按钮查看、取消预订或更改日期。',
+    fallbackIntro: '您的预订已确认。由于预订时填写的邮箱无法接收邮件，确认邮件和凭证也已发送至此PayPal邮箱。可通过下方按钮查看、取消预订或更改日期。',
     firstNote: '任何持有此链接的人都可以管理该预订，请勿转发此邮件。',
     footer: '如有疑问，请直接回复此邮件。',
   },
@@ -63,12 +68,12 @@ function pickLang(language) {
 }
 
 /**
- * @param {{ language?: string, bookingRef: string, label?: string, tourDate?: string, manageUrl: string, firstSend?: boolean }} args
+ * @param {{ language?: string, bookingRef: string, label?: string, tourDate?: string, manageUrl: string, firstSend?: boolean, confirmFellBack?: boolean }} args
  * @returns {{ subject: string, html: string, text: string }}
  */
-export function buildManageLinkEmail({ language, bookingRef, label, tourDate, manageUrl, firstSend = false }) {
+export function buildManageLinkEmail({ language, bookingRef, label, tourDate, manageUrl, firstSend = false, confirmFellBack = false }) {
   const c = COPY[pickLang(language)];
-  const intro = firstSend ? c.firstIntro : c.intro;
+  const intro = firstSend ? (confirmFellBack ? c.fallbackIntro : c.firstIntro) : c.intro;
   const note = firstSend ? c.firstNote : c.note;
   const rows = [
     [c.ref, bookingRef],

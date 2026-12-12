@@ -1001,6 +1001,202 @@
         ]
       }
     },
+    "/파주_dmz/파주 (6).jpg": {
+      "width": 5472,
+      "height": 3648,
+      "bytes": 2162585,
+      "sha256": "4b34c96cc10acae1d8f72575a7e2339824df0cb3b1bec32cfe95e2cfc42ff7c8",
+      "variants": [
+        {
+          "width": 128,
+          "height": 85,
+          "src": "/responsive-tour-images/imjingak-locomotive-98bf470ac13e-128.webp",
+          "bytes": 4396,
+          "sha256": "bb0e4c5d3e0006b4b9f5b9c8593bc2ec472b89c7dd288da19fc53552dd48eec6"
+        },
+        {
+          "width": 192,
+          "height": 128,
+          "src": "/responsive-tour-images/imjingak-locomotive-98bf470ac13e-192.webp",
+          "bytes": 8602,
+          "sha256": "4c01edcdf427b4479ff951a96a55bbe10b6668f10feb4d823efd2ece4ea729f6"
+        },
+        {
+          "width": 256,
+          "height": 171,
+          "src": "/responsive-tour-images/imjingak-locomotive-98bf470ac13e-256.webp",
+          "bytes": 14534,
+          "sha256": "4c803fb2bfdd4b653b07d0c37d32ab6cdc1236bea451f2b5242b9dbfcd5517f8"
+        },
+        {
+          "width": 384,
+          "height": 256,
+          "src": "/responsive-tour-images/imjingak-locomotive-98bf470ac13e-384.webp",
+          "bytes": 27998,
+          "sha256": "d95356ae50da1cb0cab959420ea568e697be74b4dbe2ebf9b873c7fabfe5b197"
+        },
+        {
+          "width": 512,
+          "height": 341,
+          "src": "/responsive-tour-images/imjingak-locomotive-98bf470ac13e-512.webp",
+          "bytes": 46052,
+          "sha256": "60176bef57f4899248541e26f93dd755c216d7fddd42e4eb9beea94d8d88c06a"
+        },
+        {
+          "width": 768,
+          "height": 512,
+          "src": "/responsive-tour-images/imjingak-locomotive-98bf470ac13e-768.webp",
+          "bytes": 91606,
+          "sha256": "6cede7f34f91cf7ae3480c70ffd1507974c5053f09d450c495f6afa6a4397679"
+        },
+        {
+          "width": 1024,
+          "height": 683,
+          "src": "/responsive-tour-images/imjingak-locomotive-98bf470ac13e-1024.webp",
+          "bytes": 144522,
+          "sha256": "568ee947ec7aacf019e014e80311580d274a77ec66b215fc80b82d7bfc66ca05"
+        },
+        {
+          "width": 1280,
+          "height": 853,
+          "src": "/responsive-tour-images/imjingak-locomotive-98bf470ac13e-1280.webp",
+          "bytes": 215032,
+          "sha256": "181a0b18861cafceb1cd13d8d8a794e6f6420dad518f7f5287baea3fdb22302a"
+        }
+      ],
+      "avif": {
+        "original": [
+          {
+            "width": 128,
+            "height": 85,
+            "src": "/responsive-tour-images/imjingak-locomotive-8a7786882e34-original-128.avif",
+            "bytes": 2883,
+            "sha256": "866ab7ee716c99332081b5f6c07139c46ced115dc5e9bd61341829718eff9088"
+          },
+          {
+            "width": 192,
+            "height": 128,
+            "src": "/responsive-tour-images/imjingak-locomotive-8a7786882e34-original-192.avif",
+            "bytes": 5330,
+            "sha256": "78722db992b72ac9be2200bf6c7737ba543416dff74bd22493112bb62661a83a"
+          },
+          {
+            "width": 256,
+            "height": 171,
+            "src": "/responsive-tour-images/imjingak-locomotive-8a7786882e34-original-256.avif",
+            "bytes": 8385,
+            "sha256": "a3773e51fcd6d9e77a2ea6ad35f828e043637d532bb3fb2bec23fe351baf3a59"
+          },
+          {
+            "width": 360,
+            "height": 240,
+            "src": "/responsive-tour-images/imjingak-locomotive-8a7786882e34-original-360.avif",
+            "bytes": 14718,
+            "sha256": "e36846142473a1bfd7110636d9d8d3e8792e2bc3df66ca6595f8383fd2d2cc02"
+          },
+          {
+            "width": 480,
+            "height": 320,
+            "src": "/responsive-tour-images/imjingak-locomotive-8a7786882e34-original-480.avif",
+            "bytes": 22958,
+            "sha256": "02c3e094c550f102a6439fe70934e1824d9bde21c52887c68b58aa64e7140c07"
+          },
+          {
+            "width": 512,
+            "height": 341,
+            "src": "/responsive-tour-images/imjingak-locomotive-8a7786882e34-original-512.avif",
+            "bytes": 25590,
+            "sha256": "315f97a0d9a5571e3ba4200642b794bf003f52f9b696a688eefbe526581dc2f5"
+          },
+          {
+            "width": 768,
+            "height": 512,
+            "src": "/responsive-tour-images/imjingak-locomotive-8a7786882e34-original-768.avif",
+            "bytes": 51926,
+            "sha256": "1e281a496683816b22e2e18afe4200e67dc4c26c7d22eda41c63fd74fee6e6b5"
+          },
+          {
+            "width": 1024,
+            "height": 683,
+            "src": "/responsive-tour-images/imjingak-locomotive-8a7786882e34-original-1024.avif",
+            "bytes": 82202,
+            "sha256": "aacb1e6c75f5bd4cbdd02e2880acebeb1df29508e3a7b2bcd010d9f79c10bc52"
+          },
+          {
+            "width": 1280,
+            "height": 853,
+            "src": "/responsive-tour-images/imjingak-locomotive-8a7786882e34-original-1280.avif",
+            "bytes": 122469,
+            "sha256": "839e7096f5e6c65ca929a7f3d77f090880070ffba9986b4020f193b6f270c13f"
+          }
+        ],
+        "wide": [
+          {
+            "width": 128,
+            "height": 64,
+            "src": "/responsive-tour-images/imjingak-locomotive-7e05b0140940-wide-128.avif",
+            "bytes": 2134,
+            "sha256": "25826be1dc7cf7feb370d9b2c2dcb4695d8d1c513309bc1d616ee8b41342462c"
+          },
+          {
+            "width": 192,
+            "height": 96,
+            "src": "/responsive-tour-images/imjingak-locomotive-7e05b0140940-wide-192.avif",
+            "bytes": 4000,
+            "sha256": "e7155625c00f4e0867535a4b4dc084fca038e4c3f2c310855b9182fe27d1fd94"
+          },
+          {
+            "width": 256,
+            "height": 128,
+            "src": "/responsive-tour-images/imjingak-locomotive-7e05b0140940-wide-256.avif",
+            "bytes": 6558,
+            "sha256": "348ec35395b6e5b68950f3aa5281e911426d48aef568c1c5206db44a94147277"
+          },
+          {
+            "width": 360,
+            "height": 180,
+            "src": "/responsive-tour-images/imjingak-locomotive-7e05b0140940-wide-360.avif",
+            "bytes": 11688,
+            "sha256": "3ae58f3602f7ceaa45588d356982b467e9545761cf52d4c56d41bcfc34c561b7"
+          },
+          {
+            "width": 480,
+            "height": 240,
+            "src": "/responsive-tour-images/imjingak-locomotive-7e05b0140940-wide-480.avif",
+            "bytes": 18407,
+            "sha256": "4d75e3cddb23aaab8b5bfdd9ff427e1a486c3a0a4cde96b32d899b2636de3519"
+          },
+          {
+            "width": 512,
+            "height": 256,
+            "src": "/responsive-tour-images/imjingak-locomotive-7e05b0140940-wide-512.avif",
+            "bytes": 20578,
+            "sha256": "606f581b0a21c93c7d403ea66be0e5e0cf6b9d859325ac875a8e86aff522ae96"
+          },
+          {
+            "width": 768,
+            "height": 384,
+            "src": "/responsive-tour-images/imjingak-locomotive-7e05b0140940-wide-768.avif",
+            "bytes": 42607,
+            "sha256": "88116f0fa84a4381e8394814304439f8be73fb65a181e1f8210a918cf8e62a4c"
+          },
+          {
+            "width": 1024,
+            "height": 512,
+            "src": "/responsive-tour-images/imjingak-locomotive-7e05b0140940-wide-1024.avif",
+            "bytes": 66521,
+            "sha256": "9e7ea80cffa107eda6cc481f5865ad72cbf5ececd3e03ded4279f70bd56a0e04"
+          },
+          {
+            "width": 1280,
+            "height": 640,
+            "src": "/responsive-tour-images/imjingak-locomotive-7e05b0140940-wide-1280.avif",
+            "bytes": 99616,
+            "sha256": "5146c40c544c6bbd46cc50e21279f510c31af47bfa492049b5e339acd4d0b259"
+          }
+        ]
+      }
+    },
     "/Type1_남이섬_라이브스튜디오 김학리_nAXeHa(2).jpg": {
       "width": 5000,
       "height": 3333,
