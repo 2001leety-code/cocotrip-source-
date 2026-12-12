@@ -74,7 +74,6 @@ const CommunityPostPage = lazy(() => import('@/pages/CommunityPage').then(m => (
 const CommunityComposePage = lazy(() => import('@/pages/CommunityPage').then(m => ({ default: m.CommunityComposePage })));
 const CommunityModerationPage = lazy(() => import('@/pages/CommunityPage').then(m => ({ default: m.CommunityModerationPage })));
 import { AdminRoute } from '@/components/AdminRoute';
-const CharterPage = lazy(() => import('@/pages/CharterPage'));
 const CharterNewPage = lazy(() => import('@/pages/CharterNewPage'));
 const MyPage = lazy(() => import('@/pages/MyPage'));
 import { EcRouteFallback } from '@/components/ui/states';
@@ -609,15 +608,11 @@ function AnimatedRoutes() {
             path="/charter-new"
             element={<Navigate to="/charter" replace />}
           />
+          {/* 2026-12-12 운영자 결정(web-10-13): 옛 차터 페이지는 닫는다. 그 페이지 공항 예약은 도착 시각·편명을
+              결제된 예약에 남기지 않았다. 새 /charter 는 터미널·편명·픽업 시각을 남긴다. */}
           <Route
             path="/charter-legacy"
-            element={
-              <AuthRequired>
-                <Suspense fallback={LEGACY_ROUTE_FALLBACK}>
-                  <CharterPage />
-                </Suspense>
-              </AuthRequired>
-            }
+            element={<Navigate to="/charter" replace />}
           />
           <Route
             path="/planner"

@@ -131,8 +131,10 @@ async function reachStep6(page: Page, vehicle: 'staria_9' | 'bus', advance = tru
   await time.fill('10:00');
   await page.getByPlaceholder('HONG').fill('HONG');
   await page.getByPlaceholder('GILDONG').fill('GILDONG');
-  const phoneInput = page.locator('input[placeholder*="1234"]');
-  await phoneInput.fill('10 1234 5678');
+  // English defaults the dial to +1 (country-dials DEFAULT_DIAL_BY_LANG), so the placeholder is
+  // "555 123 4567": find the phone box by its tel keyboard, not by placeholder digits.
+  const phoneInput = page.locator('input[inputmode="tel"]').first();
+  await phoneInput.fill('202 555 0123');
   await page.locator('input[placeholder="you@email.com"]').fill('guest@example.test');
   await page.getByPlaceholder(/^e\.g\. L7 Myeongdong/i).fill('Incheon Airport');
   await page.getByPlaceholder(/KE5760|OZ521/i).fill('KE123');
@@ -362,7 +364,8 @@ test('repro: clearing previously entered charter fields must disable Step 5 Next
     nextEnabled: await nextButton.isEnabled(),
   }));
   await page.screenshot({ path: 'tmp/charter-local/charter-flight-clear-repro.png', fullPage: true });
-  await expect.soft(nextButton).toBeDisabled({ timeout: 3000 });
+  // Flight number is optional since 6505c901 (2026-11-13): clearing it must not block Next.
+  await expect.soft(nextButton).toBeEnabled({ timeout: 3000 });
 
   await flight.fill('KE123');
   await expect.soft(nextButton).toBeEnabled({ timeout: 3000 });
@@ -387,7 +390,7 @@ test('repro: clearing Step 5 fields stays blocked at 390px', async ({ page }) =>
   await firstName.fill('GILDONG');
   await expect(nextButton).toBeEnabled();
   await flight.fill('');
-  await expect(nextButton).toBeDisabled();
+  await expect(nextButton).toBeEnabled(); // flight number is optional (6505c901)
   await flight.fill('KE123');
   await expect(nextButton).toBeEnabled();
   expect(guard.api.filter((item) => item.includes('/api/inquiry-submit'))).toEqual([]);

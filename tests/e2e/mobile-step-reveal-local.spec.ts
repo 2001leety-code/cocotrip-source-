@@ -116,6 +116,42 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
       expect(pageErrors).toEqual([]);
     });
 
+    // Cold path: the first visit to each lazy step. Production fetches the step chunk over
+    // the network, and while it loads the page's Suspense fallback replaces the whole wizard,
+    // so the page reshapes between the tap and the new step. The local server answers in a
+    // few ms, so each step module is held back the way a phone network holds the chunk.
+    test('charter cold: each first Next (1→5) shows the new step from its top', async ({ page }, testInfo) => {
+      const { pageErrors } = await setup(page);
+      const held = new Set<string>();
+      await page.route(/\/src\/components\/charter\/(Step[2-6]\w+|InquiryForm)\.tsx/, async (route) => {
+        held.add(new URL(route.request().url()).pathname);
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        await route.continue();
+      });
+      await page.goto('/charter');
+      const nav = '.charter-funnel-step-nav';
+      const next = page.getByRole('button', { name: /^Next$/ }).locator('visible=true').first();
+      const choices: Array<() => Promise<void>> = [
+        () => page.locator('[data-origin-code="ICN"]').click(),
+        () => page.locator('[data-service="airport_transfer"]').click(),
+        () => page.locator('[data-testid="charter-destination-card"]').first().click(),
+        async () => {}, // step 4 starts with a vehicle chosen
+      ];
+      for (const [i, choose] of choices.entries()) {
+        await choose();
+        await scrollPast(page, nav);
+        await next.click();
+        // The badge only reads the new step once that step has committed and is visible again.
+        await expect(page.locator('.charter-funnel-step-badge', { hasText: `Step ${i + 2} / 6` })).toBeVisible();
+        await expectTopOnScreen(page, testInfo, `charter-cold-${i + 1}to${i + 2}-${reducedMotion}`, nav);
+      }
+
+      // If the step files are renamed or the server starts serving a build, the pattern above
+      // would hold nothing and this would quietly become the warm-path test.
+      expect(held.size).toBeGreaterThanOrEqual(4);
+      expect(pageErrors).toEqual([]);
+    });
+
     test('planner: Continue shows the new step from its top', async ({ page }, testInfo) => {
       const { pageErrors } = await setup(page);
       await page.goto('/planner', { waitUntil: 'domcontentloaded' });

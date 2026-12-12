@@ -81,7 +81,7 @@ export const INDEXABLE_ROUTES: readonly string[] = [
  *
  *   개인화·인증        /mypage · /my-plans · /mood · /admin
  *   도구성·얇은 화면    /map · /assistant · /s (공유 링크) · /cart
- *   중복·리다이렉트     /charter-new(→/charter) · /charter-legacy(로그인벽) · /booking(→/tours)
+ *   중복·리다이렉트     /charter-new(→/charter) · /charter-legacy(→/charter, 2026-12-12 닫음) · /booking(→/tours)
  *   내부 전용          /preview · /dev
  *   커뮤니티           /community — 공개·검수된 콘텐츠가 쌓일 때까지 색인 보류
  *                     (현재 공개 글 0건. 빈 목록을 색인시키면 저품질 신호만 남는다)

@@ -59,7 +59,7 @@ export function charterExtrasKrw(
   if (opt.licensedGuide === true) {
     addons.push({ key: 'licensed_guide', label: '면허 가이드 (영/일/중)', amountKRW: EXTRA_CHARGES.englishGuidePerDay || 300_000 });
   }
-  if (opt.airportPicket === true) addons.push({ key: 'airport_picket', label: '공항 픽켓 서비스', amountKRW: EXTRA_CHARGES.airportPicketService || 20_000 });
+  if (opt.airportPicket === true) addons.push({ key: 'airport_picket', label: '이름 팻말(마중)', amountKRW: EXTRA_CHARGES.airportPicketService || 20_000 });
   if (opt.childSeat === true) addons.push({ key: 'child_seat', label: '카시트', amountKRW: EXTRA_CHARGES.childSeatPerTrip || 20_000 });
 
   const addonsKRW = addons.reduce((s, a) => s + a.amountKRW, 0);
@@ -76,19 +76,21 @@ export function charterExtrasKrw(
   };
 }
 
-/** 옵션 행 4언어 라벨 — Step6 전용 영수증(MultiDay/Transfer/Tour)·요약 표시용. */
+/** 옵션 행 4언어 라벨 — Step5 결제 카드·Step6 영수증(MultiDay/Transfer/Tour) 공용 사전 (하나뿐).
+ *  2026-12-12 K2: 옵션 버튼(locale charterWizard.licensedGuide/picket/childSeat)과 같은 이름.
+ *  tests/unit/charter-addon-label-single-source.test.tsx 가 버튼 글자와 같은지 잠근다. */
 const ADDON_LABELS: Record<string, Record<'ko' | 'en' | 'ja' | 'zh', string>> = {
-  licensed_guide: { ko: '면허 가이드 (영/일/중)', en: 'Licensed guide (EN/JA/ZH)', ja: '有資格ガイド（英/日/中）', zh: '持证导游（英/日/中）' },
-  guide_required: { ko: '면허 가이드 동행 (법적 필수)', en: 'Licensed guide (legally required)', ja: '有資格ガイド同行（法定必須）', zh: '持证导游随行（法定必须）' },
-  airport_picket: { ko: '공항 픽켓 서비스', en: 'Airport pickup sign', ja: '空港ピケットサービス', zh: '机场举牌服务' },
-  child_seat: { ko: '카시트', en: 'Child seat', ja: 'チャイルドシート', zh: '儿童安全座椅' },
+  licensed_guide: { ko: '면허 가이드 (영/일/중)', en: 'Licensed guide (EN/JA/ZH)', ja: '公認ガイド (英/日/中)', zh: '持证导游 (英/日/中)' },
+  guide_required: { ko: '면허 가이드 동행 (법적 필수)', en: 'Licensed guide (legally required)', ja: '公認ガイド同行（法定必須）', zh: '持证导游随行（法定必须）' },
+  airport_picket: { ko: '이름 팻말(마중)', en: 'Name sign (meet & greet)', ja: 'お出迎えネームボード', zh: '接机牌' },
+  child_seat: { ko: '카시트', en: 'Child seat', ja: 'チャイルドシート', zh: '儿童座椅' },
   night: { ko: '야간 할증', en: 'Night surcharge', ja: '夜間割増', zh: '夜间附加费' },
 };
 
-export function charterAddonLabel(key: string, language: string | null | undefined): string {
+export function charterAddonLabel(key: string, language: string | null | undefined, fallback?: string): string {
   const lang = (language === 'ko' || language === 'ja' || language === 'zh') ? language : 'en';
   const entry = ADDON_LABELS[key];
-  return entry ? entry[lang] : key;
+  return entry ? entry[lang] : (fallback || key);
 }
 
 /** createPaypalOrder body.options 페이로드 — boolean true 만 전달 (서버 sanitize 와 동형). */
