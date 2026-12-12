@@ -70,27 +70,27 @@
     {
       "order": 3,
       "category": "food",
-      "name": "",
+      "name": "임진각 근처 점심 (자유 선택)",
       "name_i18n": {
-        "ko": "Verified lunch near Imjingak",
-        "en": "Verified lunch near Imjingak",
-        "ja": "Verified lunch near Imjingak",
-        "zh": "Verified lunch near Imjingak"
+        "ko": "임진각 근처 점심 (자유 선택)",
+        "en": "Lunch near Imjingak (your choice)",
+        "ja": "臨津閣周辺で昼食 (自由選択)",
+        "zh": "临津阁附近午餐 (自选)"
       },
-      "address": "경기도 파주시 임진각 주변",
+      "address": "경기도 파주시 문산읍 임진각로 148-40",
       "stay_min": 60,
       "entry_fee_krw": 0,
       "reservation_required": false,
       "placeholder": "verified_lunch",
       "preferred_dietary": [],
       "tips_i18n": {
-        "ko": "임진각 주변 파주 현지 식당 — 장단콩 두부 / 파주 쌀밥 (식이 제약 매칭).",
-        "en": "Paju local restaurants near Imjingak — Jangdan tofu / Paju rice matched to diet.",
-        "ja": "臨津閣近くの坡州地元レストラン — 長湍豆腐 / 坡州米飯 (食事制限マッチング)。",
-        "zh": "临津阁附近坡州当地餐厅——长湍豆腐 / 坡州米饭 (按饮食偏好匹配)。"
+        "ko": "임진각을 둘러본 뒤 근처에서 점심을 먹습니다. 이 지역은 코코트립이 확인한 식당 목록이 아직 없어 특정 식당을 정해 두지 않았습니다. 알레르기나 식이 제한이 있으면 식당에서 직접 재료를 확인하세요.",
+        "en": "Have lunch near Imjingak after your visit. CocoTrip does not yet have a checked restaurant list for this area, so no specific restaurant is set for this stop. If you have allergies or dietary restrictions, please check the ingredients with the restaurant yourself.",
+        "ja": "臨津閣を見学した後、周辺で昼食をとります。この地域はCocoTripが確認した飲食店リストがまだないため、特定の店は決めていません。アレルギーや食事制限がある場合は、お店で直接材料をご確認ください。",
+        "zh": "参观临津阁后,在附近用午餐。CocoTrip目前还没有该地区经过确认的餐厅名单,因此这一站没有指定具体餐厅。如有过敏或饮食限制,请直接向餐厅确认食材。"
       },
-      "lat": 0,
-      "lng": 0,
+      "lat": 37.8868,
+      "lng": 126.7342,
       "start_time_offset_min": 225
     },
     {
@@ -120,27 +120,27 @@
     {
       "order": 5,
       "category": "food",
-      "name": "",
+      "name": "헤이리 예술마을 식사·카페 (자유 선택)",
       "name_i18n": {
-        "ko": "Verified dinner in Paju",
-        "en": "Verified dinner in Paju",
-        "ja": "Verified dinner in Paju",
-        "zh": "Verified dinner in Paju"
+        "ko": "헤이리 예술마을 식사·카페 (자유 선택)",
+        "en": "Meal or café break at Heyri Art Village (your choice)",
+        "ja": "ヘイリ芸術村で食事・カフェ (自由選択)",
+        "zh": "黑里艺术村用餐或咖啡 (自选)"
       },
-      "address": "경기도 파주시 헤이리 예술마을 내",
+      "address": "경기도 파주시 탄현면 헤이리마을길 93-119",
       "stay_min": 75,
       "entry_fee_krw": 0,
       "reservation_required": false,
       "placeholder": "verified_dinner",
       "preferred_dietary": [],
       "tips_i18n": {
-        "ko": "헤이리 예술마을 카페/레스토랑 — 분위기 있는 마무리 식사 (식이 제약 매칭).",
-        "en": "Heyri art village cafe/restaurant — atmospheric closing meal matched to diet.",
-        "ja": "ヘイリ芸術村カフェ/レストラン — 雰囲気のある締めくくりの食事 (食事制限マッチング)。",
-        "zh": "黑里艺术村咖啡馆/餐厅——氛围绝佳的收尾餐 (按饮食偏好匹配)。"
+        "ko": "헤이리 예술마을을 둘러본 뒤 마을 안에서 식사나 카페 시간을 갖습니다. 이 지역은 코코트립이 확인한 식당 목록이 아직 없어 특정 가게를 정해 두지 않았습니다. 알레르기나 식이 제한이 있으면 가게에서 직접 재료를 확인하세요.",
+        "en": "After walking around Heyri Art Village, take a meal or café break in the village. CocoTrip does not yet have a checked restaurant list for this area, so no specific place is set for this stop. If you have allergies or dietary restrictions, please check the ingredients with the place yourself.",
+        "ja": "ヘイリ芸術村を散策した後、村の中で食事やカフェの時間をとります。この地域はCocoTripが確認した飲食店リストがまだないため、特定の店は決めていません。アレルギーや食事制限がある場合は、お店で直接材料をご確認ください。",
+        "zh": "游览黑里艺术村后,在村内用餐或喝咖啡休息。CocoTrip目前还没有该地区经过确认的餐厅名单,因此这一站没有指定具体店铺。如有过敏或饮食限制,请直接向店家确认食材。"
       },
-      "lat": 0,
-      "lng": 0,
+      "lat": 37.7873,
+      "lng": 126.7126,
       "start_time_offset_min": 415
     }
   ],
@@ -209,7 +209,7 @@
   "source": "cocotrip_curated",
   "verified_at": "2026-05-27",
   "verified_by": "operator",
-  "last_review_date": "2026-05-27",
+  "last_review_date": "2026-12-12",
   "block_type": "city_day",
-  "notes": "P243 DMZ 오두산 블록 — 오두산전망대 + 임진각 + 헤이리. DMZ style 매칭용. 예약 불필요 코스. Mock transit — 운영자 재빌드 권장."
+  "notes": "P243 DMZ 오두산 블록 — 오두산전망대 + 임진각 + 헤이리. DMZ style 매칭용. 예약 불필요 코스. Mock transit — 운영자 재빌드 권장. 2026-12-12 점심·저녁을 이름 있는 자유 선택 stop 으로 바꿈(식당 자료에 파주 식당이 없어 홍대 식당이 잡히던 것 방지)."
 }

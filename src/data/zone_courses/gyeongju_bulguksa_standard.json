@@ -5,7 +5,7 @@
   "theme": "불국사 + 석굴암 + 황리단길",
   "theme_i18n": {
     "ko": "불국사 + 석굴암 + 황리단길",
-    "en": "Bulguksa Temple + Seokguram Grotto + Hwangniданgil",
+    "en": "Bulguksa Temple + Seokguram Grotto + Hwangnidan-gil",
     "ja": "仏国寺 + 石窟庵 + ファンリダンギル",
     "zh": "佛国寺 + 石窟庵 + 黄里街"
   },
@@ -25,13 +25,13 @@
       },
       "address": "경상북도 경주시 불국로 385",
       "stay_min": 90,
-      "entry_fee_krw": 6000,
+      "entry_fee_krw": 0,
       "entry_fee": {
-        "adult": 6000,
-        "child": 4000,
-        "senior": 4000,
+        "adult": 0,
+        "child": 0,
+        "senior": 0,
         "toddler": 0,
-        "notes": "만 65세 이상 경감. 단체 20인+ 할인. 연중무휴."
+        "notes": "관람료 무료(2023년 5월 4일부터, 불국사 공지·국가유산청 2023-05-01 보도). 확인일 2026-12-12."
       },
       "reservation_required": false,
       "tips_i18n": {
@@ -56,13 +56,13 @@
       },
       "address": "경상북도 경주시 불국로 873-243",
       "stay_min": 60,
-      "entry_fee_krw": 6000,
+      "entry_fee_krw": 0,
       "entry_fee": {
-        "adult": 6000,
-        "child": 4000,
-        "senior": 4000,
+        "adult": 0,
+        "child": 0,
+        "senior": 0,
         "toddler": 0,
-        "notes": "불국사 입장 후 추가 요금. 불국사와 통합권 없음. 셔틀버스 운행."
+        "notes": "관람료 무료(2023년 5월부터). 확인일 2026-12-12."
       },
       "reservation_required": false,
       "tips_i18n": {
@@ -108,7 +108,7 @@
       "name": "황리단길",
       "name_i18n": {
         "ko": "황리단길",
-        "en": "Hwangniданgil Street",
+        "en": "Hwangnidan-gil Street",
         "ja": "ファンリダンギル",
         "zh": "黄里街"
       },
@@ -182,7 +182,7 @@
       "preferred_dietary": [],
       "tips_i18n": {
         "ko": "황리단길 저녁 — 경주 떡갈비 / 비빔밥 / 전통주 막걸리 (식이 제약 매칭).",
-        "en": "Hwangniданgil dinner — Gyeongju tteokgalbi / bibimbap / traditional makgeolli.",
+        "en": "Hwangnidan-gil dinner — Gyeongju tteokgalbi / bibimbap / traditional makgeolli.",
         "ja": "ファンリダンギル夕食 — 慶州トッカルビ / ビビンバ / 伝統マッコリ。",
         "zh": "黄里街晚餐 — 庆州年糕排骨 / 拌饭 / 传统马格利酒。"
       },

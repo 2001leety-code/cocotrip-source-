@@ -28,16 +28,16 @@
     },
     "reservation_required": false,
     "foreigner_tips": {
-      "en": "No reservation needed for Imjingak itself. Freedom Bridge, 3rd Infiltration Tunnel tour requires advance booking. Bring passport for DMZ zone entry.",
-      "ja": "臨津閣自体は予約不要。自由橋、第3トンネルツアーは事前予約が必要。DMZゾーン入場にはパスポート持参。",
-      "zh": "临津阁本身无需预约。自由大桥、第3地道游览需提前预约。入DMZ区域需携带护照。",
-      "ko": "임진각 자체는 예약 불필요. 자유의 다리, 3땅굴 투어는 사전 예약 필요. DMZ 구역 입장 시 여권 필참."
+      "ko": "임진각 자체는 예약이 필요 없습니다. DMZ 평화관광(제3땅굴·도라전망대) 표는 임진각 매표소에서 09:00~14:30에 팔며 일찍 매진되는 일이 잦습니다. 온라인 예약은 dmz.paju.go.kr 입니다. 방문자 모두 여권 원본이 필요합니다(사본·사진 불가).",
+      "en": "No reservation is needed for Imjingak itself. DMZ Peace Tour tickets (3rd Tunnel, Dora Observatory) are sold at the Imjingak ticket office 09:00–14:30 and often sell out early; online reservations are at dmz.paju.go.kr. Every visitor needs an original passport (no copies or photos).",
+      "ja": "臨津閣自体は予約不要です。DMZ平和観光(第3トンネル・都羅展望台)のチケットは臨津閣のチケット売り場で09:00〜14:30に販売され、早く売り切れることがよくあります。オンライン予約は dmz.paju.go.kr です。訪問者全員にパスポート原本が必要です(コピー・写真は不可)。",
+      "zh": "临津阁本身无需预约。DMZ和平观光(第三地道、都罗山观景台)的门票在临津阁售票处09:00~14:30出售,经常提前售完。在线预约网址为 dmz.paju.go.kr。所有游客都需携带护照原件(复印件、照片无效)。"
     },
     "safety_note": {
-      "en": "Military restricted area — follow guide instructions strictly. Photography may be restricted in certain zones.",
-      "ja": "軍事制限区域 — ガイドの指示に必ず従うこと。一部ゾーンでは撮影制限あり。",
-      "zh": "军事管制区域——严格遵从导游指示。特定区域可能限制拍照。",
-      "ko": "군사 제한 구역 — 가이드 지시 엄수. 일부 구역 촬영 제한."
+      "ko": "군사 제한 구역 — 현장 직원의 안내를 따르세요. DMZ 평화관광 코스 안에서는 사진·영상 촬영이 금지됩니다.",
+      "en": "Military restricted area — follow on-site staff instructions. Photos and video are not allowed on the DMZ Peace Tour course.",
+      "ja": "軍事制限区域 — 現地スタッフの案内に従ってください。DMZ平和観光コース内での写真・動画撮影は禁止されています。",
+      "zh": "军事管制区域——请听从现场工作人员的引导。DMZ和平观光路线内禁止拍照和摄像。"
     },
     "tags": ["dmz", "historical", "peace_theme", "free_entry", "foreigner_popular"],
     "duration_min": 90,
@@ -47,7 +47,7 @@
       "zh": "从首尔（合井/新村地区）乘坐2200或2700路公交 → 约60分钟",
       "ko": "서울(합정/신촌) 버스 2200 또는 2700 → 약 60분"
     },
-    "last_verified": "2026-05",
+    "last_verified": "2026-12",
     "lat": 37.8868,
     "lng": 126.7342
   },
@@ -70,30 +70,30 @@
     },
     "hours": "09:00-17:00",
     "entry_fee": {
-      "adult_krw": 11000,
+      "adult_krw": 12200,
       "note": {
-        "en": "Includes shuttle and tunnel access. Helmet required (provided).",
-        "ja": "シャトル＋トンネルアクセス込み。ヘルメット必要（貸出あり）。",
-        "zh": "含班车和地道入场。需佩戴头盔（现场提供）。",
-        "ko": "셔틀 + 땅굴 입장료 포함. 헬멧 필착 (현장 대여)."
+        "ko": "DMZ 평화관광 개인 요금, 모노레일 기준(도보 9,200원). 외국인은 감면 대상이 아닙니다. 2027년에 요금이 바뀔 예정이니 dmz.paju.go.kr 에서 확인하세요.",
+        "en": "DMZ Peace Tour individual fare, monorail option (walking option ₩9,200). No reductions for foreign visitors. Fares are due to change in 2027 — check dmz.paju.go.kr.",
+        "ja": "DMZ平和観光の個人料金(モノレール利用時。徒歩は9,200ウォン)。外国人は割引の対象外です。2027年に料金改定が予定されているため、dmz.paju.go.kr でご確認ください。",
+        "zh": "DMZ和平观光个人票价,以单轨车为准(步行为9,200韩元)。外国游客不享受减免。票价预计在2027年调整,请在 dmz.paju.go.kr 确认。"
       }
     },
-    "reservation_required": true,
-    "reservation_note": {
-      "en": "Online booking mandatory at https://www.imjingak.co.kr — spaces limited, book 1 week ahead.",
-      "ja": "https://www.imjingak.co.kr でオンライン予約必須 — 定員制、1週間前の予約推奨。",
-      "zh": "必须在 https://www.imjingak.co.kr 在线预约 — 名额有限，建议提前1周。",
-      "ko": "온라인 예약 필수 https://www.imjingak.co.kr — 정원제, 1주일 전 예약 권장."
+    "reservation_required": false,
+    "foreigner_tips": {
+      "ko": "표: 임진각 매표소 현장 구매(09:00~14:30, 일찍 매진되는 일이 잦음) 또는 https://dmz.paju.go.kr 온라인 예약. 일행 전원이 여권 원본을 가지고 도착해야 표를 살 수 있습니다. 2027년에 요금이 바뀔 예정이니 dmz.paju.go.kr 에서 확인하세요.",
+      "en": "Tickets: buy on site at the Imjingak ticket office (09:00–14:30, often sold out early) or reserve online at https://dmz.paju.go.kr. Tickets are sold only after the whole group has arrived with original passports. Fares are due to change in 2027 — check dmz.paju.go.kr.",
+      "ja": "チケット:臨津閣のチケット売り場で当日購入(09:00〜14:30、早く売り切れることが多い)、または https://dmz.paju.go.kr でオンライン予約。グループ全員がパスポート原本を持って到着してから購入できます。2027年に料金改定が予定されているため、dmz.paju.go.kr でご確認ください。",
+      "zh": "门票:在临津阁售票处现场购买(09:00~14:30,经常提前售完),或在 https://dmz.paju.go.kr 在线预约。须全员携带护照原件到齐后才能购票。票价预计在2027年调整,请在 dmz.paju.go.kr 确认。"
     },
     "safety_note": {
-      "en": "⚠️ SAFETY: Tunnel has low ceiling (1.6m height limit). Bring comfortable shoes. Not recommended for claustrophobic visitors.",
-      "ja": "⚠️ 安全注意: トンネルの天井が低い（高さ1.6m制限）。動きやすい靴を。閉所恐怖症の方は注意。",
-      "zh": "⚠️ 安全提示：隧道天花板低矮（净高1.6米）。穿舒适鞋。有幽闭恐惧症者请注意。",
-      "ko": "⚠️ 안전: 터널 천장 낮음 (높이 1.6m 제한). 편한 신발 착용. 폐소공포증 방문자 주의."
+      "ko": "⚠️ 안전: 땅굴은 폭 2m·높이 2m·길이 1,635m이며 내부가 좁고 경사가 가파릅니다. 노약자, 고혈압·저혈압, 호흡기 질환, 임산부, 음주자, 휠체어 이용자는 내부 출입이 제한될 수 있습니다. 코스 안 사진·영상 촬영 금지. 예고 없이 출입이 통제될 수 있습니다.",
+      "en": "⚠️ SAFETY: The tunnel is 2 m wide, 2 m high and 1,635 m long; it is narrow and steep inside. Entry may be restricted for elderly or frail visitors, people with high or low blood pressure or breathing problems, pregnant visitors, anyone who has been drinking, and wheelchair users. No photos or video on the course. Access can be closed without notice.",
+      "ja": "⚠️ 安全注意: トンネルは幅2m・高さ2m・長さ1,635mで、内部は狭く傾斜が急です。高齢の方や体の弱い方、高血圧・低血圧、呼吸器疾患のある方、妊娠中の方、飲酒された方、車いすをご利用の方は入場が制限される場合があります。コース内は写真・動画撮影禁止。予告なく立ち入りが制限されることがあります。",
+      "zh": "⚠️ 安全提示:地道宽2米、高2米、长1,635米,内部狭窄且坡度较陡。年老体弱者、高血压或低血压患者、呼吸系统疾病患者、孕妇、饮酒者及轮椅使用者可能被限制进入。路线内禁止拍照和摄像。可能在没有预告的情况下限制出入。"
     },
     "tags": ["dmz", "historical", "underground_tunnel", "reservation_required", "foreigner_popular"],
     "duration_min": 120,
-    "last_verified": "2026-05",
+    "last_verified": "2026-12",
     "lat": 37.8939,
     "lng": 126.7198
   },
@@ -118,70 +118,24 @@
     "entry_fee": {
       "adult_krw": 0,
       "note": {
-        "en": "Free if visiting as part of DMZ tour package. Binoculars available for rent (₩1,000).",
-        "ja": "DMZツアーパッケージの一部として訪問する場合は無料。双眼鏡レンタル可（1,000ウォン）。",
-        "zh": "作为DMZ套餐游览时免费。望远镜可租用（1,000韩元）。",
-        "ko": "DMZ 투어 패키지 포함 시 무료. 망원경 대여 가능 (₩1,000)."
+        "ko": "DMZ 평화관광 표에 포함. 별도 입장료 없음.",
+        "en": "Included in the DMZ Peace Tour ticket; no separate entry fee.",
+        "ja": "DMZ平和観光のチケットに含まれます。別途の入場料はありません。",
+        "zh": "包含在DMZ和平观光门票内,无需另付门票。"
       }
     },
-    "reservation_required": true,
-    "reservation_note": {
-      "en": "Must be part of an official DMZ guided tour. Individual visits not permitted. Book tour at Imjingak.",
-      "ja": "公式DMZガイドツアーへの参加が必須。個人訪問不可。臨津閣でツアー予約。",
-      "zh": "必须参加官方DMZ导游团。不允许个人前往。在临津阁预约游览。",
-      "ko": "공식 DMZ 가이드 투어로만 방문 가능. 개인 방문 불가. 임진각에서 투어 예약."
-    },
+    "reservation_required": false,
     "foreigner_tips": {
-      "en": "Closest point to see North Korea. On clear days, Kaesong Industrial Complex visible through binoculars.",
-      "ja": "北朝鮮を見渡せる最も近い場所。晴れた日は双眼鏡で開城工業団地が見える。",
-      "zh": "最近距离观看朝鲜的地点。晴天时可通过望远镜看到开城工业区。",
-      "ko": "북한을 가장 가까이서 볼 수 있는 곳. 맑은 날 망원경으로 개성공단 보임."
+      "ko": "남측 최북단 전망대. 맑은 날에는 개성공단까지 보입니다. 임진각에서 출발하는 DMZ 평화관광 셔틀버스로 방문합니다. 일반 승용차는 들어갈 수 없습니다. 별도 관광 가이드는 없습니다. 표는 임진각 매표소에서 삽니다.",
+      "en": "The northernmost observatory on the South Korean side. On clear days you can see as far as the Kaesong Industrial Complex. Visited on the DMZ Peace Tour shuttle bus from Imjingak; private cars cannot enter. There is no separate tour guide. Tickets are sold at the Imjingak ticket office.",
+      "ja": "韓国側で最も北にある展望台。晴れた日には開城工業団地まで見渡せます。臨津閣発のDMZ平和観光シャトルバスで訪れます。一般の乗用車は入れません。専任の観光ガイドはいません。チケットは臨津閣のチケット売り場で購入します。",
+      "zh": "韩国一侧最北端的观景台。晴天时可以一直看到开城工业园区。乘坐从临津阁出发的DMZ和平观光班车前往,普通私家车不能进入。没有专门的导游。门票在临津阁售票处购买。"
     },
     "tags": ["dmz", "historical", "north_korea_view", "reservation_required", "foreigner_popular"],
     "duration_min": 60,
-    "last_verified": "2026-05",
+    "last_verified": "2026-12",
     "lat": 37.9045,
     "lng": 126.7089
-  },
-  {
-    "key": "dorasan_station",
-    "name": {
-      "ko": "도라산역",
-      "en": "Dorasan Station",
-      "ja": "都羅山駅",
-      "zh": "都罗山站"
-    },
-    "type": "dmz_attraction",
-    "city": "paju",
-    "area": "Paju DMZ",
-    "address": {
-      "ko": "경기도 파주시 장단면 비무장지대 남방한계선",
-      "en": "Southern Limit Line, DMZ, Jangdan-myeon, Paju, Gyeonggi-do",
-      "ja": "京畿道坡州市長湍面南方限界線付近",
-      "zh": "京畿道坡州市长湍面非武装地带南方限制线"
-    },
-    "hours": "09:00-17:00",
-    "entry_fee": {
-      "adult_krw": 11000,
-      "note": {
-        "en": "Accessible only via DMZ tour package from Imjingak.",
-        "ja": "臨津閣からのDMZツアーパッケージでのみアクセス可能。",
-        "zh": "只能通过临津阁的DMZ套餐游览前往。",
-        "ko": "임진각 DMZ 투어 패키지로만 방문 가능."
-      }
-    },
-    "reservation_required": true,
-    "foreigner_tips": {
-      "en": "Southernmost station of the Korean railway, with no trains going further north. A poignant symbol of division.",
-      "ja": "朝鮮半島最南端の鉄道駅。これより北に列車は走らない。分断の象徴。",
-      "zh": "朝鲜半岛最南端的铁路站，没有列车再向北行驶。分裂的象征。",
-      "ko": "한반도 철도 최남단역. 더 이상 북쪽으로 가지 않는 열차. 분단의 상징."
-    },
-    "tags": ["dmz", "historical", "railway", "reservation_required", "symbolic_site"],
-    "duration_min": 45,
-    "last_verified": "2026-05",
-    "lat": 37.9120,
-    "lng": 126.6934
   },
   {
     "key": "odusan_unification_observatory",

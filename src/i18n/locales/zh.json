@@ -1633,6 +1633,7 @@
       "methodTaxi": "出租车",
       "methodTrain": "火车",
       "methodFerry": "渡轮",
+      "methodShuttle": "班车",
       "walk": "步行",
       "totalWalk": "步行总计",
       "dayWalk": "步行",

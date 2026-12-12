@@ -1633,6 +1633,7 @@
       "methodTaxi": "택시",
       "methodTrain": "기차",
       "methodFerry": "페리",
+      "methodShuttle": "셔틀버스",
       "walk": "도보",
       "totalWalk": "총 도보",
       "dayWalk": "도보",
