@@ -13,11 +13,28 @@ export function sanitizeStayCode(raw: unknown): string | null {
   return v;
 }
 
-/** 주소의 ?stay= 를 읽어 올바른 값이면 기억한다. 틀린 값·빈 값은 이미 기억한 값을 지우지 않는다. */
-export function captureStayCodeFromUrl(search: string = typeof window !== 'undefined' ? window.location.search : ''): void {
+/**
+ * 주소의 ?stay= 를 읽어 올바른 값이면 기억한다. 틀린 값·빈 값은 이미 기억한 값을 지우지 않는다.
+ * 🔴 주소창에서 읽었으면 그 즉시 stay 만 지운다(틀린 값도). 쿠키 "수락" 뒤 PostHog 는 첫 주소(href 통째)를 기기에 적고,
+ *    Sentry 도 화면 주소를 싣는다 — 주소에 남아 있으면 "기기에 저장 안 함"(처리방침 #1555)이 거짓이 된다(2026-12-12 검토 꼭 고칠 것).
+ *    다른 쿼리(utm 등)·해시·history.state 는 그대로 둔다. search 를 손으로 넘기면 주소는 건드리지 않는다.
+ */
+export function captureStayCodeFromUrl(search?: string): void {
+  const fromAddressBar = search === undefined && typeof window !== 'undefined';
+  const raw = fromAddressBar ? window.location.search : (search || '');
   try {
-    const code = sanitizeStayCode(new URLSearchParams(search).get('stay'));
+    const params = new URLSearchParams(raw);
+    if (!params.has('stay')) return;
+    const code = sanitizeStayCode(params.get('stay'));
     if (code) memoryStayCode = code;
+    if (fromAddressBar) {
+      const kept = raw.replace(/^\?/, '').split('&').filter((pair) => {
+        if (!pair) return false;
+        try { return decodeURIComponent(pair.split('=')[0].replace(/\+/g, ' ')) !== 'stay'; } catch { return true; }
+      });
+      const { pathname, hash } = window.location;
+      window.history.replaceState(window.history.state, '', pathname + (kept.length ? `?${kept.join('&')}` : '') + hash);
+    }
   } catch { /* 이상한 주소는 무시 — 결제 길을 막지 않는다 */ }
 }
 

@@ -46,6 +46,40 @@ describe('stayCode — memory only, independent of cookie consent', () => {
     expect(analytics.getAttributionSnapshot()).toBeNull();
   });
 
+  it('consent accepted: ?stay= is removed from the address bar right after it is read (PostHog keeps the first URL on the device once consent is given); other query and hash stay', async () => {
+    const { stay, consent, analytics } = await freshModules();
+    consent.setConsent('accepted');
+    window.history.replaceState({ k: 1 }, '', '/charter?stay=GH-Test-01&utm_source=hotel&utm_medium=qr#top');
+
+    stay.captureStayCodeFromUrl();
+    analytics.initUtmCapture();
+
+    expect(stay.getStayCode()).toBe('gh-test-01');
+    expect(window.location.pathname).toBe('/charter');
+    expect(window.location.search).toBe('?utm_source=hotel&utm_medium=qr');
+    expect(window.location.hash).toBe('#top');
+    expect(window.history.state).toEqual({ k: 1 });
+    expect(window.location.href.toLowerCase()).not.toContain('gh-test-01');
+    expect(JSON.stringify(storageSnapshot()).toLowerCase()).not.toContain('gh-test-01');
+  });
+
+  it('an invalid ?stay= is removed too; a page without stay is left alone; an explicit search argument never rewrites the address', async () => {
+    const { stay } = await freshModules();
+    window.history.replaceState(null, '', '/tours?stay=%2B821012345678');
+    stay.captureStayCodeFromUrl();
+    expect(window.location.search).toBe('');
+    expect(stay.getStayCode()).toBeNull();
+
+    window.history.replaceState(null, '', '/tours?a=1&b=%20x');
+    stay.captureStayCodeFromUrl();
+    expect(window.location.search).toBe('?a=1&b=%20x');
+
+    window.history.replaceState(null, '', '/tours?stay=other-hotel');
+    stay.captureStayCodeFromUrl('?stay=gh-test-01');
+    expect(stay.getStayCode()).toBe('gh-test-01');
+    expect(window.location.search).toBe('?stay=other-hotel');
+  });
+
   it('a later consent refusal does not clear the code (it is not an analytics value)', async () => {
     const { stay, consent } = await freshModules();
     stay.captureStayCodeFromUrl('?stay=gh-test-01');
