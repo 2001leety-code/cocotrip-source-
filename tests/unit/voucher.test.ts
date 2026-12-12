@@ -178,3 +178,42 @@ describe('api/_generate-voucher — Pickup / Start Time row', () => {
     expect(html).toContain('>00:30 (Korea time)<');
   });
 });
+
+// 2026-12-13 — 내부 상품 코드·"Taeo"(AI 채팅 이름) 가 PDF 에 나가던 것을 고침. PDF 는 영어 한 벌.
+describe('api/_generate-voucher — 상품 이름·기사 안내·차량 이름 (2026-12-13)', () => {
+  const htmlFor = async (booking: Record<string, unknown>) => {
+    const { generateVoucherPDF } = await import('../../api/_generate-voucher.js');
+    setContentSpy.mockClear();
+    await generateVoucherPDF(booking);
+    return setContentSpy.mock.calls[0]?.[0] as string;
+  };
+
+  it('내부 코드 tour_seoul_night 대신 영어 이름', async () => {
+    const html = await htmlFor({ ...BASE_BOOKING, product: 'tour_seoul_night' });
+    expect(html).toContain('>Seoul Night Tour<');
+    expect(html).not.toContain('tour_seoul_night');
+  });
+
+  it('고정 기사 이름·"기사 번호" 말이 없고 CocoTrip 문의처로 나간다', async () => {
+    const html = await htmlFor(BASE_BOOKING);
+    expect(html).not.toContain('Taeo');
+    expect(html).not.toContain('Your Driver');
+    expect(html).not.toContain('Contact driver');
+    expect(html).toContain('Driver Details');
+    expect(html).toContain('CocoTrip Support');
+    expect(html).toContain('Contact CocoTrip via WhatsApp if needed');
+    expect(html).toContain('+82-10-8714-0611');
+    expect(html).toContain('cocotripkr@gmail.com');
+  });
+
+  it('차량: staria → Hyundai Staria, 모르는 값은 그대로, 없으면 Hyundai Staria', async () => {
+    expect(await htmlFor({ ...BASE_BOOKING, vehicleType: 'staria' })).toContain('>Hyundai Staria<');
+    expect(await htmlFor({ ...BASE_BOOKING, vehicleType: 'van' })).toContain('>van<');
+    expect(await htmlFor({ ...BASE_BOOKING, vehicleType: undefined })).toContain('>Hyundai Staria<');
+  });
+
+  it('PDF 다시 받기 길(예약 문서: product 없이 productType)도 이름이 나온다', async () => {
+    const html = await htmlFor({ ...BASE_BOOKING, product: undefined, productType: 'charter_dmz' });
+    expect(html).toContain('>DMZ Charter<');
+  });
+});

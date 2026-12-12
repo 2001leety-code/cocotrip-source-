@@ -84,6 +84,64 @@ describe('buildDefaultConfirmationEmail — 픽업·출발 시각 줄', () => {
   });
 });
 
+// 2026-12-13 — 실제 미리보기 예약 메일에서 나온 문제: 내부 코드 노출·"Taeo"(AI 채팅 이름)를 기사로 안내·일본 깃발·영어 줄.
+describe('buildDefaultConfirmationEmail — 상품 이름·기사 안내·깃발 (2026-12-13)', () => {
+  const NAME: Record<string, string> = { ko: '서울 나이트투어', en: 'Seoul Night Tour', ja: 'ソウル ナイトツアー', zh: '首尔夜游' };
+  const DRIVER_INFO: Record<string, string> = {
+    ko: '배정된 기사 정보는 픽업 전에',
+    en: "Your assigned driver's details will be sent to you before pickup",
+    ja: '担当ドライバーの情報は、ピックアップ前に',
+    zh: '司机信息将在接送前',
+  };
+  const OLD_DRIVER_CONTACT: Record<string, string> = { en: 'Contact driver', ko: '기사에게 연락', ja: 'ドライバーにご連絡', zh: '联系司机' };
+  const NIGHT = { ...BOOKING, product: 'tour_seoul_night' };
+
+  it.each(['ko', 'en', 'ja', 'zh'])('%s: 내부 코드 대신 그 언어 상품 이름 (html·text)', (lang) => {
+    const { html, text } = buildDefaultConfirmationEmail(NIGHT, null, null, lang);
+    for (const out of [html, text]) {
+      expect(out).toContain(NAME[lang]);
+      expect(out).not.toContain('tour_seoul_night');
+    }
+  });
+
+  it.each(['ko', 'en', 'ja', 'zh'])('%s: Taeo·🎌 없음, 🇰🇷 푸터, 기사 안내 + CocoTrip 문의처, 기사 연락 말 없음', (lang) => {
+    const { html, text } = buildDefaultConfirmationEmail(NIGHT, null, null, lang);
+    for (const out of [html, text]) {
+      expect(out).not.toContain('Taeo');
+      expect(out).not.toContain('🎌');
+      expect(out).toContain(DRIVER_INFO[lang]);
+      expect(out).toContain('+82-10-8714-0611');
+      expect(out).toContain('cocotripkr@gmail.com');
+      expect(out).not.toContain(OLD_DRIVER_CONTACT[lang]);
+      // 시점 약속을 지어내지 않는다
+      for (const w of ['day before', '전날', '前日', '前一天']) expect(out).not.toContain(w);
+    }
+    expect(html).toContain('wa.me/821087140611');
+    expect(html).toContain('🇰🇷');
+    expect(html).toContain('CocoTrip');
+  });
+
+  it('ko·ja·zh 글자 메일에 영어 고정 줄이 없다', () => {
+    for (const lang of ['ko', 'ja', 'zh']) {
+      const { text } = buildDefaultConfirmationEmail(NIGHT, null, null, lang);
+      expect(text).not.toContain('Your Driver');
+      expect(text).not.toContain('Need help?');
+      expect(text).not.toContain('CocoTripKR Team');
+    }
+  });
+
+  it('사람이 쓴 이름이 와도 HTML 은 이스케이프', () => {
+    const { html } = buildDefaultConfirmationEmail({ ...BOOKING, product: '<b>x</b> Tour' }, null, null, 'en');
+    expect(html).toContain('&lt;b&gt;');
+    expect(html).not.toContain('<b>x</b>');
+  });
+
+  it('투어 예약창 memo 의 투어 제목이 있으면 코드(charter_*)보다 먼저', () => {
+    const b = { ...BOOKING, product: 'charter_seoul_suburb', memo: 'Tour: Danyang Nature Day Tour | 2 pax | EN driver' };
+    expect(buildDefaultConfirmationEmail(b, null, null, 'ko').html).toContain('단양 자연 투어 (1일)');
+  });
+});
+
 // 2026-12-12 (Fable 다시 보기 D): PDF 만들기가 실패하면(hasPdf=false) "PDF 첨부" 상자·글 줄을 뺀다. 기본값은 지금 그대로.
 describe('buildDefaultConfirmationEmail — PDF 가 없으면 "첨부" 말을 안 한다', () => {
   const PDF_WORD: Record<string, RegExp> = { en: /PDF voucher/i, ko: /PDF 바우처/, ja: /PDFバウチャー/, zh: /PDF凭证/ };

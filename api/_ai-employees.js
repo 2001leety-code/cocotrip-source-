@@ -14,6 +14,7 @@
 
 import { createLlmModel } from './_shared/llm/index.js';
 import { loadPricingSpec } from './_shared/pricing.js';
+import { customerServiceLabel } from './_shared/customer-labels.js';
 import { bookingPickupTime, planCardHead } from './_shared/pickup-time.js';
 
 // ── 공통 사업 정보 컨텍스트 ─────────────────────────────────────────────
@@ -282,7 +283,14 @@ ${BUSINESS_CONTEXT}
 - 이모지 적절히 사용 (과하지 않게)
 - 모든 메시지는 초안 → 태연님 승인 후 발송
 - 개인정보(여권번호 등) 절대 포함 금지
+- 손님 글에 기사 이름·사업자 이름을 쓰지 말 것. 기사 정보는 픽업 전에 메신저로 따로 보낸다고만 쓸 것
+- product 칸은 손님에게 보일 상품 이름이다. 그대로 쓰고 바꾸거나 코드로 쓰지 말 것
 `;
+
+// 손님에게 가는 AI 글에는 내부 상품 코드 대신 손님 언어의 상품 이름을 넘긴다(2026-12-13). 운영자 알림(alert)은 그대로.
+function customerBookingForAi(booking, fields, language) {
+  return { ...bookingForAi(booking, fields), product: customerServiceLabel(booking, language) };
+}
 
 /**
  * 2호: 예약 확인 이메일 HTML 생성
@@ -298,7 +306,7 @@ export async function generateConfirmationEmail(booking, language = 'en') {
 Write a booking confirmation email in ${langMap[language] || 'English'}.
 
 Booking:
-${JSON.stringify(bookingForAi(booking, BOOKING_AI_FIELDS.confirmation), null, 2)}
+${JSON.stringify(customerBookingForAi(booking, BOOKING_AI_FIELDS.confirmation, language), null, 2)}
 
 IMPORTANT — Airport pickup bookings:
 - If "airport" field exists, include a dedicated "Flight & Luggage" section highlighting:
@@ -337,7 +345,7 @@ export async function generateVoucherText(booking) {
 영문 기준으로 작성.
 
 예약 정보:
-${JSON.stringify(bookingForAi(booking, BOOKING_AI_FIELDS.voucher), null, 2)}
+${JSON.stringify(customerBookingForAi(booking, BOOKING_AI_FIELDS.voucher, 'en'), null, 2)}
 
 AIRPORT PICKUP — if booking.airport exists, include these lines near the top of the voucher:
   FLIGHT: <flightNumber>     TERMINAL: <terminal>
@@ -366,7 +374,7 @@ export async function generateReviewRequestEmail(booking, language = 'en') {
 Write a review request email in ${langMap[language] || 'English'} for a completed tour (sent 24h after).
 Include: 5% discount coupon mention, Google review link, cocotripkr.com/planner link.
 
-Booking: ${JSON.stringify(bookingForAi(booking, BOOKING_AI_FIELDS.review), null, 2)}
+Booking: ${JSON.stringify(customerBookingForAi(booking, BOOKING_AI_FIELDS.review, language), null, 2)}
 
 Return JSON only: { "subject": "...", "text": "...", "html": "..." }
 `;

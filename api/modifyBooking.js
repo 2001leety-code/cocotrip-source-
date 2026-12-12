@@ -38,7 +38,7 @@ import { fetchOrderSlotBindingState, transferConfirmedSlot } from './_shared/slo
 import { sendBookingChangeEmail } from './_shared/booking-change-emails.js';
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
-import { productDisplayLabel } from './_shared/pricing.js';
+import { customerServiceLabel } from './_shared/customer-labels.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -471,7 +471,7 @@ export default async function handler(req, res) {
     const mail = await sendBookingChangeEmail({
       booking: { ...booking, tourDate: newDate },
       bookingID,
-      label: productDisplayLabel(productType),
+      label: customerServiceLabel({ productType, memo: booking.memo }, mailLanguage),
       oldDate: booking.tourDate,
       newDate,
       manageUrl,

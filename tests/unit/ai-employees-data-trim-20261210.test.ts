@@ -259,10 +259,11 @@ function fakeTourBooking(memo: string): Record<string, unknown> {
   };
 }
 
+// 2026-12-13: 손님에게 가는 AI 글은 내부 코드(charter_seoul_suburb) 대신 memo 의 투어 제목으로 찾은 손님 이름을 받는다.
 const TOUR_TRIP = {
   bookingRef: 'CT-20261210-002',
   customerName: 'Test Guest',
-  product: 'charter_seoul_suburb',
+  product: 'Nami Island & Chuncheon Tour',
   tourDate: '2026-12-26',
   pickupLocation: 'Lotte Hotel Seoul',
   paxCount: 2,

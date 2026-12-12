@@ -1,0 +1,120 @@
+/**
+ * 손님용 상품·차량 이름표 (api/_shared/customer-labels.js) — 2026-12-13
+ * 예약 확인 메일·PDF 바우처에 내부 코드(tour_seoul_night 등)가 그대로 나가던 것을 고친다.
+ */
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+// @ts-expect-error — api JS 모듈 (타입 선언 없음)
+import { customerServiceLabel, customerVehicleLabel } from '../../api/_shared/customer-labels.js';
+
+const LANGS = ['ko', 'en', 'ja', 'zh'];
+const ROOT = resolve(__dirname, '../..');
+const CODE_SHAPE = /^[a-z0-9_]+$/;
+
+// 운영용 이름표(pricing.js productDisplayLabel)의 EXACT 키를 글자로 읽는다 — 거기에 상품이 늘면 이 시험이 깨진다.
+const pricingSrc = readFileSync(resolve(ROOT, 'api/_shared/pricing.js'), 'utf8');
+const exactBlock = /const EXACT = \{([\s\S]*?)\n  \};/.exec(pricingSrc);
+const EXACT_KEYS = exactBlock ? [...exactBlock[1].matchAll(/^\s+([a-z0-9_]+):/gm)].map((m) => m[1]) : [];
+
+describe('customerServiceLabel', () => {
+  it('잠금: pricing.js EXACT 키 전부 + tour_seoul_night 이 4개 언어 모두 사람 이름', () => {
+    expect(EXACT_KEYS.length).toBeGreaterThanOrEqual(20);
+    for (const key of [...EXACT_KEYS, 'tour_seoul_night']) {
+      for (const lang of LANGS) {
+        const label = customerServiceLabel({ product: key }, lang);
+        expect(label, `${key}/${lang}`).toBeTruthy();
+        expect(label, `${key}/${lang}`).not.toBe(key);
+        expect(CODE_SHAPE.test(label), `${key}/${lang}`).toBe(false);
+      }
+    }
+  });
+
+  it('잠금: tours.ts 의 모든 투어 제목(4개 언어) = memo 로 돌려주는 이름', () => {
+    const src = readFileSync(resolve(ROOT, 'src/data/tours.ts'), 'utf8');
+    const titles = [...src.matchAll(/^ {4}title: \{\s*ko: '([^']+)',\s*en: '([^']+)',\s*ja: '([^']+)',\s*zh: '([^']+)',\s*\},/gm)];
+    expect(titles.length).toBe(9);
+    for (const [, ko, en, ja, zh] of titles) {
+      const expected: Record<string, string> = { ko, en, ja, zh };
+      for (const lang of LANGS) {
+        expect(customerServiceLabel({ product: 'charter_seoul_suburb', memo: `Tour: ${en} | 2 pax | EN driver` }, lang)).toBe(expected[lang]);
+      }
+    }
+  });
+
+  it('대표 이름: 사이트와 같은 나이트투어', () => {
+    expect(customerServiceLabel({ product: 'tour_seoul_night' }, 'ko')).toBe('서울 나이트투어');
+    expect(customerServiceLabel({ product: 'tour_seoul_night' }, 'en')).toBe('Seoul Night Tour');
+  });
+
+  it('하이픈 꼴은 밑줄 꼴과 같은 이름', () => {
+    for (const [a, b] of [['tour-seoul-night', 'tour_seoul_night'], ['charter-seoul-city', 'charter_seoul_city']]) {
+      for (const lang of LANGS) {
+        expect(customerServiceLabel({ product: a }, lang)).toBe(customerServiceLabel({ product: b }, lang));
+      }
+    }
+  });
+
+  it('접두어 폴백 4개 × 4개 언어', () => {
+    const cases: Array<[string, string]> = [
+      ['airport_seoul_central', 'Airport Transfer'], ['airport-gangnam', 'Airport Transfer'],
+      ['combo_x', 'Combo Package'], ['charter_x', 'Private Charter'], ['charter', 'Private Charter'], ['kpop_x', 'K-pop Shuttle'],
+    ];
+    for (const [key, en] of cases) {
+      expect(customerServiceLabel({ product: key }, 'en')).toBe(en);
+      for (const lang of LANGS) {
+        const label = customerServiceLabel({ product: key }, lang);
+        expect(label, `${key}/${lang}`).toBeTruthy();
+        expect(CODE_SHAPE.test(label), `${key}/${lang}`).toBe(false);
+      }
+    }
+  });
+
+  it('모르는 값·빈 값은 일반 이름 — 원래 코드는 절대 안 나간다', () => {
+    for (const product of ['', undefined, null, '-', 'tour_gyeongbok', 'xyz_unknown', '코코트립 서비스']) {
+      for (const lang of LANGS) {
+        const label = customerServiceLabel({ product } as never, lang);
+        expect(label, `${String(product)}/${lang}`).toBeTruthy();
+        expect(label).not.toContain('tour_gyeongbok');
+        expect(label).not.toContain('xyz_unknown');
+        expect(CODE_SHAPE.test(label)).toBe(false);
+      }
+    }
+    expect(customerServiceLabel({}, 'en')).toBe('CocoTrip Service');
+    expect(customerServiceLabel(undefined as never, 'ko')).toBe('코코트립 서비스');
+  });
+
+  it('언어: 미지원·없음 → en, zh-CN → zh', () => {
+    expect(customerServiceLabel({ product: 'tour_seoul_night' }, 'fr')).toBe('Seoul Night Tour');
+    expect(customerServiceLabel({ product: 'tour_seoul_night' })).toBe('Seoul Night Tour');
+    expect(customerServiceLabel({ product: 'tour_seoul_night' }, 'zh-CN')).toBe('首尔夜游');
+  });
+
+  it('투어 예약창 memo: 표에 있는 제목만 쓴다(손님 글·머리가 아닌 자리는 무시)', () => {
+    const memo = 'Tour: Danyang Nature Day Tour | 2 pax | EN driver | Phone: x';
+    expect(customerServiceLabel({ product: 'charter_seoul_suburb', memo }, 'ko')).toBe('단양 자연 투어 (1일)');
+    for (const bad of ['Tour: <script>x</script> | 2 pax | EN driver', 'Notes: Tour: Seoul Night Tour | 2 pax | EN driver', 'Tour: Seoul Night Tour']) {
+      const label = customerServiceLabel({ product: 'charter_seoul_suburb', memo: bad }, 'en');
+      expect(label).toBe('Seoul Suburb Charter');
+      expect(label).not.toContain('<script>');
+    }
+  });
+
+  it('productType 폴백: product 가 없는 예약 문서', () => {
+    expect(customerServiceLabel({ productType: 'tour_seoul_night' }, 'en')).toBe('Seoul Night Tour');
+  });
+
+  it('이미 사람이 쓴 이름은 그대로(하이픈을 밑줄로 바꾸지 않음)', () => {
+    expect(customerServiceLabel({ product: 'Seoul City Tour' }, 'en')).toBe('Seoul City Tour');
+    expect(customerServiceLabel({ product: 'K-pop Night Special' }, 'en')).toBe('K-pop Night Special');
+  });
+});
+
+describe('customerVehicleLabel', () => {
+  it('알려진 값은 읽기 좋은 이름, 모르는 값은 그대로', () => {
+    for (const v of ['staria', 'Staria', 'staria_9', '스타리아']) expect(customerVehicleLabel(v)).toBe('Hyundai Staria');
+    expect(customerVehicleLabel('sprinter')).toBe('Sprinter');
+    expect(customerVehicleLabel('van')).toBe('van');
+    expect(customerVehicleLabel('')).toBe('');
+  });
+});

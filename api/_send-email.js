@@ -19,6 +19,7 @@
 import nodemailer from 'nodemailer';
 import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
+import { customerServiceLabel } from './_shared/customer-labels.js';
 import { checkGmailQuota, incrementGmailSentCount, GMAIL_QUOTA_EXCEEDED } from './_shared/gmail-quota.js';
 import { isPreviewSuppressed, emailSuppressedReceipt } from './_shared/preview-notification-policy.js';
 import { SMTP_NOT_SENT_CODES } from './_shared/processor-outcome.js';
@@ -414,13 +415,16 @@ const FALLBACK_EMAIL_STR = {
     service: 'Service', tourDate: 'Tour Date', pickup: 'Pickup', partySize: 'Party Size',
     pickupTime: 'Pickup / Start Time', koreaTime: ' (Korea time)',
     amountPaid: 'Amount Paid', bookingRefLabel: 'Booking Ref', persons: 'person(s)', hotelLobby: 'Hotel Lobby',
-    driverTitle: '🚐 Your Driver',
+    driverTitle: '🚐 Driver Details',
+    driverInfo: "Your assigned driver's details will be sent to you before pickup via WhatsApp/LINE.",
+    supportTitle: 'CocoTrip Support', emailLabel: 'Email',
+    textHelp: 'Need help? cocotripkr.com', textSign: 'CocoTripKR Team',
     notesTitle: '📌 Important Notes',
     note1: 'Please be ready <strong>10 minutes before</strong> pickup time',
     note2: 'Driver will hold a <strong>name sign</strong> at hotel lobby',
-    note3: 'Contact driver via <strong>WhatsApp</strong> if needed',
+    note3: 'Contact CocoTrip via <strong>WhatsApp</strong> if needed',
     pdfNote: '📎 Your <strong>PDF Voucher</strong> is attached to this email.<br>Please show it to your driver on tour day.',
-    footer: "We can't wait to show you the best of Korea! 🎌",
+    footer: "We can't wait to show you the best of Korea! 🇰🇷",
     textGreeting: (name) => `Hi ${name},`,
     textConfirmed: 'Your CocoTripKR booking is confirmed!',
     textNotes: ['Please be ready 10 minutes before pickup time', 'Driver will hold a name sign at hotel lobby', 'Your PDF voucher is attached — show it on tour day'],
@@ -434,13 +438,16 @@ const FALLBACK_EMAIL_STR = {
     service: '서비스', tourDate: '이용 날짜', pickup: '픽업', partySize: '인원',
     pickupTime: '픽업·출발 시간', koreaTime: ' (한국 시간)',
     amountPaid: '결제 금액', bookingRefLabel: '예약 번호', persons: '명', hotelLobby: '호텔 로비',
-    driverTitle: '🚐 담당 드라이버',
+    driverTitle: '🚐 기사 안내',
+    driverInfo: '배정된 기사 정보는 픽업 전에 카카오톡/WhatsApp/LINE으로 보내드립니다.',
+    supportTitle: 'CocoTrip 문의', emailLabel: '이메일',
+    textHelp: '도움이 필요하시면: cocotripkr.com', textSign: 'CocoTripKR 팀 드림',
     notesTitle: '📌 안내사항',
     note1: '픽업 시간 <strong>10분 전</strong>까지 준비해 주세요',
     note2: '기사가 호텔 로비에서 <strong>이름 피켓</strong>을 들고 대기합니다',
-    note3: '필요 시 <strong>WhatsApp</strong>으로 기사에게 연락하세요',
+    note3: '필요 시 <strong>WhatsApp</strong>으로 CocoTrip에 연락하세요',
     pdfNote: '📎 <strong>PDF 바우처</strong>가 이 이메일에 첨부되어 있습니다.<br>투어 당일 기사에게 보여주세요.',
-    footer: '한국의 가장 멋진 모습을 보여드리겠습니다! 🎌',
+    footer: '한국의 가장 멋진 모습을 보여드리겠습니다! 🇰🇷',
     textGreeting: (name) => `${name}님, 안녕하세요!`,
     textConfirmed: 'CocoTripKR 예약이 확정되었습니다!',
     textNotes: ['픽업 시간 10분 전까지 준비해 주세요', '기사가 호텔 로비에서 이름 피켓을 들고 대기합니다', 'PDF 바우처 첨부 — 투어 당일 보여주세요'],
@@ -454,13 +461,16 @@ const FALLBACK_EMAIL_STR = {
     service: 'サービス', tourDate: 'ご利用日', pickup: 'ピックアップ', partySize: '人数',
     pickupTime: 'ピックアップ・出発時刻', koreaTime: '（韓国時間）',
     amountPaid: 'お支払い金額', bookingRefLabel: '予約番号', persons: '名', hotelLobby: 'ホテルロビー',
-    driverTitle: '🚐 担当ドライバー',
+    driverTitle: '🚐 ドライバーのご案内',
+    driverInfo: '担当ドライバーの情報は、ピックアップ前にWhatsApp/LINEでお送りします。',
+    supportTitle: 'CocoTripへのお問い合わせ', emailLabel: 'メール',
+    textHelp: 'お困りの際は：cocotripkr.com', textSign: 'CocoTripKRチーム',
     notesTitle: '📌 ご案内',
     note1: 'ピックアップ時間の<strong>10分前</strong>までにご準備ください',
     note2: 'ドライバーがホテルロビーで<strong>ネームボード</strong>を持ってお待ちします',
-    note3: '必要な場合は<strong>WhatsApp</strong>でドライバーにご連絡ください',
+    note3: '必要な場合は<strong>WhatsApp</strong>でCocoTripにご連絡ください',
     pdfNote: '📎 <strong>PDFバウチャー</strong>がこのメールに添付されています。<br>ツアー当日ドライバーにご提示ください。',
-    footer: '韓国の最高の姿をお見せします！ 🎌',
+    footer: '韓国の最高の姿をお見せします！ 🇰🇷',
     textGreeting: (name) => `${name}様、こんにちは！`,
     textConfirmed: 'CocoTripKRのご予約が確定しました！',
     textNotes: ['ピックアップ時間の10分前までにご準備ください', 'ドライバーがホテルロビーでネームボードを持ってお待ちします', 'PDFバウチャー添付 — ツアー当日ご提示ください'],
@@ -474,13 +484,16 @@ const FALLBACK_EMAIL_STR = {
     service: '服务', tourDate: '出行日期', pickup: '接送', partySize: '人数',
     pickupTime: '接送/出发时间', koreaTime: '（韩国时间）',
     amountPaid: '支付金额', bookingRefLabel: '预订编号', persons: '人', hotelLobby: '酒店大堂',
-    driverTitle: '🚐 您的司机',
+    driverTitle: '🚐 司机信息',
+    driverInfo: '司机信息将在接送前通过WhatsApp/LINE发送给您。',
+    supportTitle: 'CocoTrip 客服', emailLabel: '邮箱',
+    textHelp: '需要帮助？cocotripkr.com', textSign: 'CocoTripKR 团队',
     notesTitle: '📌 温馨提示',
     note1: '请在接送时间<strong>前10分钟</strong>做好准备',
     note2: '司机将在酒店大堂<strong>举名牌</strong>等候',
-    note3: '如有需要请通过<strong>WhatsApp</strong>联系司机',
+    note3: '如有需要请通过<strong>WhatsApp</strong>联系CocoTrip',
     pdfNote: '📎 <strong>PDF凭证</strong>已附在本邮件中。<br>出行当天请出示给司机。',
-    footer: '我们迫不及待想带您领略韩国之美！ 🎌',
+    footer: '我们迫不及待想带您领略韩国之美！ 🇰🇷',
     textGreeting: (name) => `${name}您好！`,
     textConfirmed: '您的CocoTripKR预订已确认！',
     textNotes: ['请在接送时间前10分钟做好准备', '司机将在酒店大堂举名牌等候', 'PDF凭证已附上 — 出行当天请出示'],
@@ -497,6 +510,8 @@ export function buildDefaultConfirmationEmail(booking, walletUrl = null, itinera
   const subject = L.subject(bookingRef);
   // 고른 시각이 있을 때만 줄을 만든다(HH:MM 꼴만 통과 — 이스케이프할 글자 없음). 날짜 줄과 같은 줄무늬로 묶는다.
   const pickupTime = bookingPickupTime(booking);
+  // 2026-12-13: 내부 상품 코드(tour_seoul_night 등) 대신 손님 언어 이름. 빈 값·모르는 코드는 일반 이름.
+  const serviceLabel = customerServiceLabel(booking, FALLBACK_EMAIL_STR[language] ? language : 'en'); // 본문 문구(L)와 같은 언어
 
   const walletSection = walletUrl ? `
     <!-- Google Wallet 버튼 -->
@@ -549,7 +564,7 @@ export function buildDefaultConfirmationEmail(booking, walletUrl = null, itinera
     <div style="background:#eff6ff;border-left:4px solid #C4956A;border-radius:8px;padding:20px;margin:24px 0;">
       <h2 style="color:#1a1a2e;margin:0 0 14px;font-size:16px;">${L.summaryTitle}</h2>
       <table style="width:100%;border-collapse:collapse;">
-        <tr style="background:#f9fafb;"><td style="padding:7px 8px;color:#6b7280;width:130px;font-size:13px;">${L.service}</td><td style="padding:7px 8px;font-weight:bold;font-size:13px;">${escapeHtml(booking.product || '-')}</td></tr>
+        <tr style="background:#f9fafb;"><td style="padding:7px 8px;color:#6b7280;width:130px;font-size:13px;">${L.service}</td><td style="padding:7px 8px;font-weight:bold;font-size:13px;">${escapeHtml(serviceLabel)}</td></tr>
         <tr><td style="padding:7px 8px;color:#6b7280;font-size:13px;">${L.tourDate}</td><td style="padding:7px 8px;font-weight:bold;font-size:13px;">${escapeHtml(booking.tourDate || '-')}</td></tr>${pickupTime ? `
         <tr><td style="padding:7px 8px;color:#6b7280;font-size:13px;">${L.pickupTime}</td><td style="padding:7px 8px;font-weight:bold;font-size:13px;">${pickupTime}${L.koreaTime}</td></tr>` : ''}
         <tr style="background:#f9fafb;"><td style="padding:7px 8px;color:#6b7280;font-size:13px;">${L.pickup}</td><td style="padding:7px 8px;font-size:13px;">${escapeHtml(booking.pickupLocation || L.hotelLobby)}</td></tr>
@@ -565,10 +580,11 @@ export function buildDefaultConfirmationEmail(booking, walletUrl = null, itinera
 
     ${renderItineraryHTML(itineraryData)}
 
-    <!-- 담당 드라이버 -->
+    <!-- 기사 안내 (기사 이름은 고정하지 않는다 — 배정 기사 정보는 픽업 전에 메신저로) + CocoTrip 문의처 -->
     <div style="background:#f0fdf4;border-radius:8px;padding:18px;margin:20px 0;">
       <h3 style="color:#166534;margin:0 0 10px;font-size:14px;">${L.driverTitle}</h3>
-      <p style="margin:0;font-size:15px;font-weight:bold;color:#1a1a2e;">Taeo</p>
+      <p style="margin:0;font-size:13px;color:#374151;">${L.driverInfo}</p>
+      <p style="margin:10px 0 0;font-size:13px;font-weight:bold;color:#1a1a2e;">${L.supportTitle}</p>
       <p style="margin:6px 0 0;font-size:13px;color:#374151;">
         <a href="https://wa.me/821087140611" style="color:#25d366;text-decoration:none;font-weight:bold;">📱 WhatsApp: +82-10-8714-0611</a><br>
         <a href="mailto:cocotripkr@gmail.com" style="color:#6b7280;text-decoration:none;">✉️ cocotripkr@gmail.com</a>
@@ -602,15 +618,17 @@ export function buildDefaultConfirmationEmail(booking, walletUrl = null, itinera
 ${L.textConfirmed}
 
 ${L.bookingRefLabel}:  ${booking.bookingRef || '-'}
-${L.service}:      ${booking.product || '-'}
+${L.service}:      ${serviceLabel}
 ${L.tourDate}:    ${booking.tourDate || '-'}
 ${pickupTime ? `${L.pickupTime}:  ${pickupTime}${L.koreaTime}\n` : ''}${L.pickup}:       ${booking.pickupLocation || L.hotelLobby}
 ${L.partySize}:   ${booking.paxCount || '-'} ${L.persons}
 ${L.amountPaid}:  $${booking.amountUSD || '0'} USD
 
-Your Driver: Taeo
+${L.driverInfo}
+
+${L.supportTitle}
 WhatsApp: +82-10-8714-0611
-Email: cocotripkr@gmail.com
+${L.emailLabel}: cocotripkr@gmail.com
 ${booking.requiresReconciliation ? `
 ESTIMATE-BASED PRICING:
 This booking was priced using a regional-average estimate. If actual
@@ -626,9 +644,9 @@ ${walletUrl ? `
 Google Wallet: ${walletUrl}
 ${walletNotice(language)}
 ` : ''}${renderItineraryText(itineraryData)}
-Need help? cocotripkr.com
+${L.textHelp}
 
-CocoTripKR Team`;
+${L.textSign}`;
 
   return { subject, html, text };
 }

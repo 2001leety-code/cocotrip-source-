@@ -24,7 +24,6 @@ vi.mock('firebase-admin/firestore', () => ({ FieldValue: FakeFieldValue }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn(async () => undefined) }));
 vi.mock('../../api/_shared/notify.js', () => ({ sendDiscord: vi.fn(async () => undefined) }));
 vi.mock('../../api/_shared/telegram-throttle.js', () => ({ throttledTelegramAlert: (args: any) => alertSpy(args) }));
-vi.mock('../../api/_shared/pricing.js', () => ({ productDisplayLabel: (x: string) => `Label:${x}` }));
 vi.mock('../../api/_shared/booking-change-emails.js', () => ({ sendBookingChangeEmail: (args: any) => mailSpy(args) }));
 vi.mock('../../api/_shared/booking-manage-token.js', async () => {
   const actual: any = await vi.importActual('../../api/_shared/booking-manage-token.js');
@@ -408,7 +407,8 @@ describe('date change — tour seat transfer', () => {
     // 메일: 새 링크(#t=새 토큰) + 새 날짜
     const mail = mailSpy.mock.calls[0][0];
     expect(mail.manageUrl).toBe(`https://cocotripkr.com/booking/manage#t=${r.json.data.manageToken}`);
-    expect(mail).toMatchObject({ newDate: TO, oldDate: FROM, myPageUrl: null, label: 'Label:tour_gyeongbok' });
+    // 2026-12-13: 손님 메일 이름표 = customerServiceLabel. 모르는 코드는 일반 이름으로(코드 그대로 안 나감).
+    expect(mail).toMatchObject({ newDate: TO, oldDate: FROM, myPageUrl: null, label: 'CocoTrip Service' });
     expect(mail.booking.tourDate).toBe(TO);
     // 옛 토큰은 이제 일반 접근이 안 된다(복구는 requestId 가 맞을 때만)
     const old = await call({ bookingID: ID, changes: { memo: 'x' }, manageToken: tokenV(0) });
