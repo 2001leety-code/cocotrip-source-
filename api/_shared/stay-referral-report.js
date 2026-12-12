@@ -13,9 +13,12 @@ export const STAY_REFERRAL_FEE_KRW = 10_000;
 const EXCLUDED_STATUSES = new Set(['CANCELED', 'REFUNDED', 'REFUND_PENDING', 'REFUND_FAILED']);
 const TOUR_DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
+// true / false / null(모름). 보관 규칙(privacy-retention BOOKING_TRIP_KEYS)이 여행 1개월 뒤 customerPhone 을 지우므로
+// 전화가 없으면 "한국 아님"이 아니라 "모름" — 운영자가 따로 확인한다(2026-12-12 Fable 검토 꼭 고칠 것).
 function koreaSuspected(b) {
   if (typeof b.language === 'string' && b.language.toLowerCase().startsWith('ko')) return true;
   const phone = typeof b.customerPhone === 'string' ? b.customerPhone.replace(/[\s().-]/g, '') : '';
+  if (!phone) return null;
   return phone.startsWith('+82') || phone.startsWith('0082') || phone.startsWith('010');
 }
 
@@ -70,5 +73,6 @@ export function buildStayReferralReport(bookings, month) {
     month, rows, excluded, needsReview, stays,
     totalCount: rows.length,
     totalAmountKRW: rows.length * STAY_REFERRAL_FEE_KRW,
+    koreaUnknownCount: rows.filter((r) => r.koreaSuspected === null).length,
   };
 }
