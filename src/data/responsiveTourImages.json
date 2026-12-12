@@ -570,6 +570,120 @@
         ]
       }
     },
+    "/파주_dmz/파주 (6).jpg": {
+      "variants": [
+        {
+          "width": 128,
+          "src": "/responsive-tour-images/imjingak-locomotive-98bf470ac13e-128.webp"
+        },
+        {
+          "width": 192,
+          "src": "/responsive-tour-images/imjingak-locomotive-98bf470ac13e-192.webp"
+        },
+        {
+          "width": 256,
+          "src": "/responsive-tour-images/imjingak-locomotive-98bf470ac13e-256.webp"
+        },
+        {
+          "width": 384,
+          "src": "/responsive-tour-images/imjingak-locomotive-98bf470ac13e-384.webp"
+        },
+        {
+          "width": 512,
+          "src": "/responsive-tour-images/imjingak-locomotive-98bf470ac13e-512.webp"
+        },
+        {
+          "width": 768,
+          "src": "/responsive-tour-images/imjingak-locomotive-98bf470ac13e-768.webp"
+        },
+        {
+          "width": 1024,
+          "src": "/responsive-tour-images/imjingak-locomotive-98bf470ac13e-1024.webp"
+        },
+        {
+          "width": 1280,
+          "src": "/responsive-tour-images/imjingak-locomotive-98bf470ac13e-1280.webp"
+        }
+      ],
+      "avif": {
+        "original": [
+          {
+            "width": 128,
+            "src": "/responsive-tour-images/imjingak-locomotive-8a7786882e34-original-128.avif"
+          },
+          {
+            "width": 192,
+            "src": "/responsive-tour-images/imjingak-locomotive-8a7786882e34-original-192.avif"
+          },
+          {
+            "width": 256,
+            "src": "/responsive-tour-images/imjingak-locomotive-8a7786882e34-original-256.avif"
+          },
+          {
+            "width": 360,
+            "src": "/responsive-tour-images/imjingak-locomotive-8a7786882e34-original-360.avif"
+          },
+          {
+            "width": 480,
+            "src": "/responsive-tour-images/imjingak-locomotive-8a7786882e34-original-480.avif"
+          },
+          {
+            "width": 512,
+            "src": "/responsive-tour-images/imjingak-locomotive-8a7786882e34-original-512.avif"
+          },
+          {
+            "width": 768,
+            "src": "/responsive-tour-images/imjingak-locomotive-8a7786882e34-original-768.avif"
+          },
+          {
+            "width": 1024,
+            "src": "/responsive-tour-images/imjingak-locomotive-8a7786882e34-original-1024.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/responsive-tour-images/imjingak-locomotive-8a7786882e34-original-1280.avif"
+          }
+        ],
+        "wide": [
+          {
+            "width": 128,
+            "src": "/responsive-tour-images/imjingak-locomotive-7e05b0140940-wide-128.avif"
+          },
+          {
+            "width": 192,
+            "src": "/responsive-tour-images/imjingak-locomotive-7e05b0140940-wide-192.avif"
+          },
+          {
+            "width": 256,
+            "src": "/responsive-tour-images/imjingak-locomotive-7e05b0140940-wide-256.avif"
+          },
+          {
+            "width": 360,
+            "src": "/responsive-tour-images/imjingak-locomotive-7e05b0140940-wide-360.avif"
+          },
+          {
+            "width": 480,
+            "src": "/responsive-tour-images/imjingak-locomotive-7e05b0140940-wide-480.avif"
+          },
+          {
+            "width": 512,
+            "src": "/responsive-tour-images/imjingak-locomotive-7e05b0140940-wide-512.avif"
+          },
+          {
+            "width": 768,
+            "src": "/responsive-tour-images/imjingak-locomotive-7e05b0140940-wide-768.avif"
+          },
+          {
+            "width": 1024,
+            "src": "/responsive-tour-images/imjingak-locomotive-7e05b0140940-wide-1024.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/responsive-tour-images/imjingak-locomotive-7e05b0140940-wide-1280.avif"
+          }
+        ]
+      }
+    },
     "/Type1_남이섬_라이브스튜디오 김학리_nAXeHa(2).jpg": {
       "variants": [
         {

@@ -29,7 +29,10 @@ import { isKoglType1Photo, KOGL_TYPE1_CONFIRMED } from '../../src/lib/koglPhotos
 //
 // 2026-12-11 운영자 규칙(12/10) "장소 사진 = 공공누리 1유형 + 출처 한 줄, AI 사람 사진 금지":
 //    G. **stop 사진은 공공누리 1유형 확인본만** (src/lib/koglPhotos.ts isKoglType1Photo).
-//       갤러리는 아직 AI 사람 사진이 남아 있어 이 잠금은 stop 만 본다(갤러리 정리 = 다음 묶음).
+//
+// 2026-12-12 2차(web-10-14): 갤러리·대표 사진에도 같은 규칙을 건다(G3). AI 사람 사진(/tourists/)과
+//    출처 모르는 사진을 뺐다. 갤러리 첫 장 = 대표 사진, 갤러리는 1장 이상. 근거표 = docs/TOUR-STOP-PHOTO-KOGL.md.
+//    장면 사진은 그 투어 images[]·stops[].photo 안의 값만 쓰므로(tour-detail-mrt-p3) G·G3 를 따라 1유형이 된다.
 
 const PUBLIC_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../public');
 
@@ -111,6 +114,22 @@ const VERIFIED_PHOTO_SUBJECTS: Record<string, { subject: string; matches: string
     matches: ['광안', 'Gwangal'],
     md5: '5D1CB386C0858A694080BBBFF8B789ED',
   },
+  // 2026-12-12: 한국관광콘텐츠랩 1유형 원본을 받아(운영자 허락) 긴 변 1600px webp 로 줄인 파일.
+  '/Type1_명동거리_김형민_C5a39r.webp': {
+    subject: '밤의 명동 거리 — 네온 간판과 인파 (C5a39r 명동거리 · 김형민 · 202607)',
+    matches: ['명동', 'Myeongdong'],
+    md5: '66B6C39B8C12164FB1363C368D56631B',
+  },
+  '/Type1_부산 감천문화마을_신민정_4nYtmh.webp': {
+    subject: '산비탈의 알록달록한 집들과 골목 — 감천문화마을 (4nYtmh · 신민정 · 202607)',
+    matches: ['감천', 'Gamcheon'],
+    md5: '32F8D1ECD14AE3CEF98B43D661CBB98D',
+  },
+  '/Type1_해운대해수욕장_송현우_HVJ220.webp': {
+    subject: '백사장과 파도, 뒤로 고층 건물 — 해운대해수욕장 (HVJ220 · 송현우 · 202607)',
+    matches: ['해운대', 'Haeundae'],
+    md5: 'F4946794054F63183EF00D79D4DB63E4',
+  },
 };
 
 /**
@@ -144,6 +163,15 @@ const FORMAT_VARIANT_GROUPS: string[][] = [
   ],
   // 경복궁 근정문 앞 한복 인물 2명 — 둘 다 3648x5472 동일 프레임, 인코딩만 다름
   ['/JnR5Ie_경복궁(1).webp', '/서울/서울 (3).jpg'],
+  // 2026-12-12 2차 — 콘텐츠랩 대조(차이 해시)로 찾고 나란히 놓고 눈으로 같은 사진임을 확인
+  // 서울 밤도깨비 야시장 (J7FqPa) — 서울 밤 대표 webp + jpg
+  ['/J7FqPa_서울 밤도깨비 야시장(1).webp', '/서울/서울 (2).jpg'],
+  // 강화도 노을 (CbVKL2) — 강화 대표 webp + jpg
+  ['/region-ganghwa.webp', '/강화도/강화도 (4).jpg'],
+  // 경주 교촌마을·월정교 (McL7ma) — 3박 대표 webp + jpg 2벌(둘은 md5 동일)
+  ['/hero-gyeongju.webp', '/경주/경주 (3).jpg', '/Type1_경주 교촌마을_한국관광공사 김지호_McL7ma(1).jpg'],
+  // 도라전망대에서 본 경의선 철길 — webp + jpg
+  ['/region-dmz.webp', '/파주_dmz/파주 (1).jpg'],
 ];
 
 const nameMatchesSubject = (stopNameKo: string, stopNameEn: string, matches: string[]) =>
@@ -315,5 +343,24 @@ describe('투어 stop 사진 내용 계약 (P0 2026-08-21 — 장소 오배선 �
   it('G. 공공누리 확인 목록(KOGL_TYPE1_CONFIRMED)의 파일이 public/ 에 실재한다', () => {
     const missing = KOGL_TYPE1_CONFIRMED.filter((p) => !existsSync(join(PUBLIC_DIR, p)));
     expect(missing, `확인 목록에 있는데 파일이 없다:\n${missing.join('\n')}`).toEqual([]);
+  });
+
+  it('G3. 갤러리·대표 사진도 공공누리 1유형 확인본만 (AI 사람 사진 /tourists/·출처 모르는 사진 차단)', () => {
+    const notKogl = TOURS.flatMap((tour) =>
+      [tour.thumbnail, ...(tour.images || [])]
+        .filter((p) => !isKoglType1Photo(p))
+        .map((p) => `${tour.slug} -> ${JSON.stringify(p)}`),
+    );
+    expect(
+      notKogl,
+      `공공누리 1유형이 확인 안 된 갤러리·대표 사진 — 빼거나, 한국관광콘텐츠랩에서 1유형을 확인해 src/lib/koglPhotos.ts 에 올릴 것:\n${notKogl.join('\n')}`,
+    ).toEqual([]);
+  });
+
+  it('갤러리는 1장 이상이고 첫 장이 대표 사진과 같다 (목록 카드와 상세 첫 화면이 같은 사진)', () => {
+    for (const tour of TOURS) {
+      expect((tour.images || []).length, tour.slug).toBeGreaterThan(0);
+      expect((tour.images || [])[0], tour.slug).toBe(tour.thumbnail);
+    }
   });
 });
