@@ -13,6 +13,7 @@ vi.mock('../../api/_send-email.js', () => ({ sendEmail: (args: any) => sendEmail
 vi.mock('../../api/_generate-voucher.js', () => ({ generateVoucherPDF: (b: any) => voucherSpy(b) }));
 
 const { buildBookingChangeEmail, buildChangeVoucherInput, sendBookingChangeEmail } = await import('../../api/_shared/booking-change-emails.js');
+const { isMeetingPointBooking } = await import('../../api/_shared/booking-details.js');
 
 // capturePaypalOrder.js bookingDocPayload 와 같은 저장 형태(게스트 결제).
 const STORED = {
@@ -201,9 +202,19 @@ describe('서울 나이트투어 — 날짜 변경 메일 본문 = 집합 장소
         expect(html).toContain(`<strong>${label}:</strong> ${place}`);
         expect(text).not.toContain(`${PICKUP[lang]}:`);
         expect(html + text).not.toContain('L7 Myeongdong');
+        // 첨부 바우처 입력도 같은 판정(집합 장소) — 본문과 첨부가 다시 갈리지 않게.
+        expect(isMeetingPointBooking(voucherSpy.mock.calls[0][0])).toBe(true);
       });
     }
   }
+
+  it('다른 상품을 보내면 그대로 손님 호텔 = 픽업 줄, 바우처 입력도 집합 장소 아님', async () => {
+    await sendBookingChangeEmail({ booking: STORED, bookingID: 'ORD-77', label: 'x', oldDate: 'a', newDate: 'b', manageUrl: MANAGE });
+    const { text } = sendEmailSpy.mock.calls[0][0];
+    expect(text).toContain('お迎え: Myeongdong <Hotel>');
+    expect(text).not.toContain('集合場所');
+    expect(isMeetingPointBooking(voucherSpy.mock.calls[0][0])).toBe(false);
+  });
 
   it('다른 상품은 그대로 손님 호텔 = 픽업 줄', () => {
     const m = buildBookingChangeEmail({ language: 'ko', bookingRef: 'ORD-77', label: 'x', oldDate: 'a', newDate: 'b', pickupLocation: 'L7 Myeongdong' });
