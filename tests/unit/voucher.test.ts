@@ -206,14 +206,71 @@ describe('api/_generate-voucher — 상품 이름·기사 안내·차량 이름 
     expect(html).toContain('cocotripkr@gmail.com');
   });
 
-  it('차량: staria → Hyundai Staria, 모르는 값은 그대로, 없으면 Hyundai Staria', async () => {
+  // 2026-12-13 (운영자 "비면 줄 빼기"): 차종이 없으면 'Staria' 를 채우지 않고 Vehicle 줄을 안 그린다.
+  it('차량: staria → Hyundai Staria, 모르는 값은 그대로, 없거나 빈칸이면 Vehicle 줄 없음', async () => {
     expect(await htmlFor({ ...BASE_BOOKING, vehicleType: 'staria' })).toContain('>Hyundai Staria<');
     expect(await htmlFor({ ...BASE_BOOKING, vehicleType: 'van' })).toContain('>van<');
-    expect(await htmlFor({ ...BASE_BOOKING, vehicleType: undefined })).toContain('>Hyundai Staria<');
+    for (const vehicleType of [undefined, '', '   ']) {
+      const html = await htmlFor({ ...BASE_BOOKING, vehicleType });
+      expect(html, JSON.stringify(vehicleType)).not.toContain('>Vehicle<');
+      expect(html).not.toContain('Staria');
+      expect(html).toContain('>Party Size<');
+    }
   });
 
   it('PDF 다시 받기 길(예약 문서: product 없이 productType)도 이름이 나온다', async () => {
     const html = await htmlFor({ ...BASE_BOOKING, product: undefined, productType: 'charter_dmz' });
     expect(html).toContain('>DMZ Charter<');
+  });
+});
+
+// 2026-12-13 (총괄): 차·기사가 없는 상품(ai_planner*, 메일과 같은 판정)은 픽업·시각·하차·차량 줄과 기사·픽업 안내를 뺀다.
+describe('api/_generate-voucher — 차·기사 없는 상품 (ai_planner, 2026-12-13)', () => {
+  const htmlFor = async (booking: Record<string, unknown>) => {
+    const { generateVoucherPDF } = await import('../../api/_generate-voucher.js');
+    setContentSpy.mockClear();
+    await generateVoucherPDF(booking);
+    return setContentSpy.mock.calls[0]?.[0] as string;
+  };
+  const RIDE_ONLY = ['>Pickup<', 'Pickup / Start Time', '>Destination<', '>Vehicle<', 'Hotel Lobby', 'Hotel Lotte Myeongdong', 'Incheon Airport T1',
+    'Staria', 'Driver Details', 'assigned driver', '10 minutes before pickup', 'sign with your name', 'hotel lobby'];
+
+  it('ai_planner 상품(처리기 product · 예약 문서 productType · 줄표 꼴) → 그 줄·안내가 없고 나머지는 있다', async () => {
+    for (const extra of [{ product: 'ai_planner_full' }, { product: 'ai-planner-lite' }, { product: undefined, productType: 'ai_planner_full' }]) {
+      const html = await htmlFor({ ...BASE_BOOKING, ...extra, pickupTime: '09:00', vehicleType: 'staria' });
+      for (const bad of RIDE_ONLY) expect(html, `${JSON.stringify(extra)} ${bad}`).not.toContain(bad);
+      for (const good of ['CT-20260512-001', 'Test Guest', '>Tour Date<', '>Party Size<', '>Amount Paid<', '$120.00 USD',
+        'CocoTrip Support', 'Contact CocoTrip via WhatsApp if needed', '+82-10-8714-0611', 'OFFICIAL VOUCHER', 'Non-transferable']) {
+        expect(html, `${JSON.stringify(extra)} ${good}`).toContain(good);
+      }
+      expect(html).toContain('<div class="driver">\n    <div class="label">CocoTrip Support</div>');
+    }
+  });
+
+  it('투어·차터 바우처는 그대로: 픽업·시각·하차·차량 줄과 기사 안내가 전과 같은 글자', async () => {
+    const html = await htmlFor({ ...BASE_BOOKING, pickupTime: '19:30', vehicleType: 'staria' });
+    expect(html).toContain([
+      '<tr><td class="label">Tour Date</td><td class="value">2026-06-15</td></tr>',
+      '      <tr><td class="label">Pickup / Start Time</td><td class="value">19:30 (Korea time)</td></tr>',
+      '      <tr><td class="label">Pickup</td><td class="value">Hotel Lotte Myeongdong</td></tr>',
+      '      <tr><td class="label">Destination</td><td class="value">Incheon Airport T1</td></tr>',
+      '      <tr><td class="label">Party Size</td><td class="value">2 person(s)</td></tr>',
+      '      <tr><td class="label">Vehicle</td><td class="value">Hyundai Staria</td></tr>',
+    ].join('\n'));
+    expect(html).toContain([
+      '<div class="driver">',
+      '    <div class="label">Driver Details</div>',
+      "    <div class=\"contact\">Your assigned driver's details will be sent to you before pickup via KakaoTalk/WhatsApp/LINE.</div>",
+      '    <div class="label" style="margin-top:8px;">CocoTrip Support</div>',
+    ].join('\n'));
+    expect(html).toContain([
+      '<ul>',
+      '        <li>Please be ready 10 minutes before pickup time</li>',
+      '        <li>Contact CocoTrip via WhatsApp if needed</li>',
+      '        <li>Driver will hold a sign with your name at hotel lobby</li>',
+      '      </ul>',
+    ].join('\n'));
+    // 픽업 칸이 비면 전처럼 Hotel Lobby
+    expect(await htmlFor({ ...BASE_BOOKING, pickupLocation: '' })).toContain('<td class="label">Pickup</td><td class="value">Hotel Lobby</td>');
   });
 });

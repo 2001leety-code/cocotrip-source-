@@ -19,7 +19,9 @@
 import nodemailer from 'nodemailer';
 import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
-import { customerServiceLabel } from './_shared/customer-labels.js';
+import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
+import { MAIL_COLOR as C, MAIL_FONT, MAIL_FONT_MONO } from './_shared/mail-theme.js';
+import { memoWithoutAirportNote, productCode, isNoRideBooking } from './_shared/booking-details.js';
 import { checkGmailQuota, incrementGmailSentCount, GMAIL_QUOTA_EXCEEDED } from './_shared/gmail-quota.js';
 import { isPreviewSuppressed, isPreviewEmailSuppressedFor, emailSuppressedReceipt } from './_shared/preview-notification-policy.js';
 import { SMTP_NOT_SENT_CODES } from './_shared/processor-outcome.js';
@@ -161,7 +163,7 @@ export async function sendEmail({ to, subject, html, text, attachments = [], gma
 /**
  * 예약 확인 이메일 발송
  * @param {string} toEmail - 고객 이메일
- * @param {object} emailContent - AI가 생성한 { subject, html, text }
+ * @param {object} emailContent - 확인 메일 틀(buildDefaultConfirmationEmail)이 만든 { subject, html, text }. 고치지 않는다(다시 보내기가 같은 객체를 쓴다).
  * @param {string} voucherText - 바우처 텍스트 (fallback 첨부)
  * @param {Buffer|null} pdfBuffer - PDF 바우처 버퍼 (우선)
  * @param {string|null} walletUrl - Google Wallet 저장 링크
@@ -187,25 +189,15 @@ export async function sendBookingConfirmation(toEmail, emailContent, voucherText
   }
 
   // walletUrl이 있으면 이메일 HTML·텍스트에 Wallet 링크 삽입.
-  // 기본(폴백) 메일은 템플릿에 이미 버튼·글 줄이 있다 → 두 번 붙이지 않는다. </body> 없으면 끝에 붙인다.
+  // 확인 메일 틀은 이미 버튼·글 줄이 있다 → 두 번 붙이지 않는다. 틀 밖 HTML 은 </body> 앞(없으면 끝)에 붙인다.
   let finalHtml = emailContent.html;
   let finalText = emailContent.text;
   if (walletUrl && finalHtml && !finalHtml.includes(escapeAttr(walletUrl))) {
     // walletUrl is server-generated (Google Wallet API) but escape defensively
     // — if a future caller passes user input, we still produce safe HTML.
-    const walletBtn = `
-    <div style="text-align:center;margin:24px 0;">
-      <a href="${escapeAttr(walletUrl)}" target="_blank"
-         style="display:inline-block;background:#1a1a2e;color:#C4956A;text-decoration:none;
-                font-weight:bold;font-size:14px;padding:14px 28px;border-radius:10px;
-                letter-spacing:0.5px;">
-        🎫 Add to Google Wallet
-      </a>
-      ${walletNoticeHtml(language)}
-    </div>`;
-    finalHtml = finalHtml.includes('</body>')
-      ? finalHtml.replace('</body>', `${walletBtn}</body>`)
-      : `${finalHtml}${walletBtn}`;
+    const walletBlock = `<div style="margin:24px 0;">${outlineButton(walletUrl, 'Add to Google Wallet', MAIL_FONT[pickLang(language)])}`
+      + `<p style="margin:8px 0 0 0;font-size:14px;line-height:20px;color:${C.ink500};">${walletNotice(language)}</p></div>`;
+    finalHtml = beforeBodyEnd(finalHtml, walletBlock);
   }
   if (walletUrl && !String(finalText || '').includes(walletUrl)) {
     finalText = `${finalText || ''}\n\nGoogle Wallet: ${walletUrl}\n${walletNotice(language)}\n`;
@@ -214,21 +206,12 @@ export async function sendBookingConfirmation(toEmail, emailContent, voucherText
   // 게스트 예약 관리 링크 — HTML 과 텍스트 본문 둘 다. 토큰은 #t= 프래그먼트라 서버 로그에 남지 않는다.
   if (manage && manage.url) {
     const label = MANAGE_LINK_LABELS[String(manage.language || '').slice(0, 2).toLowerCase()] || MANAGE_LINK_LABELS.en;
-    if (finalHtml) {
-      const manageBtn = `
-    <div style="text-align:center;margin:24px 0;">
-      <a href="${escapeAttr(manage.url)}" target="_blank" rel="noopener noreferrer"
-         style="display:inline-block;background:#ffffff;color:#1a1a2e;text-decoration:none;
-                font-weight:bold;font-size:14px;padding:12px 24px;border-radius:10px;border:1px solid #1a1a2e;">
-        ${escapeAttr(label)}
-      </a>
-    </div>`;
-      finalHtml = finalHtml.includes('</body>')
-        ? finalHtml.replace('</body>', `${manageBtn}</body>`)
-        : `${finalHtml}${manageBtn}`;
-    }
+    // 라벨 언어 = manage.language (메일 언어 인자가 아님 — 지금 그대로).
+    if (finalHtml) finalHtml = withManageLink(finalHtml, manage.url, manage.language);
     finalText = `${finalText || ''}\n\n${label}: ${manage.url}\n`;
   }
+  // 관리 링크가 없거나(회원·따로 보냄·PayPal 로 다시 보냄) 이미 채웠으면 자리 표시 주석을 지운다. 틀 밖 HTML 은 그대로.
+  if (finalHtml) finalHtml = finalHtml.replace(MANAGE_SLOT, '');
 
   return sendEmail({
     to:          toEmail,
@@ -255,8 +238,6 @@ const WALLET_NOTICE = {
   zh: '打开此链接后，您的姓名、预订编号、产品、人数、日期和时间将发送至Google（美国）— 隐私政策第六、七条',
 };
 const walletNotice = (language) => WALLET_NOTICE[String(language || '').slice(0, 2).toLowerCase()] || WALLET_NOTICE.en;
-const walletNoticeHtml = (language) =>
-  `<p style="color:#6b7280;font-size:11px;line-height:1.5;margin:8px auto 0;max-width:420px;">${walletNotice(language)}</p>`;
 
 /**
  * 후기 요청 이메일 발송 (투어 완료 24시간 후)
@@ -286,371 +267,403 @@ export async function sendRetargetingEmail(toEmail, emailContent) {
   });
 }
 
-/**
- * 기본 예약 확인 이메일 HTML 템플릿 (Gemini 호출 없이 빠른 발송용)
- * @param {object} booking
- * @param {string|null} walletUrl - Google Wallet 링크 (선택)
- * @returns {object} { subject, html, text }
- */
-/**
- * AI 플래너 일정을 이메일 HTML로 렌더링
- * @param {Array} itinerary - DayItinerary[] 배열
- * @returns {string} HTML 문자열
- */
-function renderItineraryHTML(itinerary) {
-  if (!itinerary || !Array.isArray(itinerary) || itinerary.length === 0) return '';
+// ── 예약 확인 메일 틀 (안 C v2 "탑승권 카드", 2026-12-13) ─────────────────
+// 표 + 줄 안 CSS 만(이모지·느낌표·display:flex·순백/순흑 없음). 색·글꼴 = api/_shared/mail-theme.js(hex 를 여기 적지 않는다).
+// 손님 값은 쓰는 자리에서 escapeHtml/escapeAttr. 편명·터미널·짐·차종은 꼴 검사를 지난 값만, memo 는 투어 이름(닫힌 목록)만 읽는다.
+const WHATSAPP_URL = 'https://wa.me/821087140611';
+const WHATSAPP_TEXT = 'WhatsApp +82-10-8714-0611';
+const SUPPORT_EMAIL = 'cocotripkr@gmail.com';
+const SITE_URL = 'https://cocotripkr.com/?utm_source=email&utm_medium=footer&utm_campaign=transactional';
+// 관리 버튼 자리. 링크는 메일 글을 만든 뒤에 정해지고 PayPal 로 다시 보낼 때는 같은 글을 링크 없이 쓴다
+// → 틀은 자리만 두고 sendBookingConfirmation 이 채우거나 지운다.
+const MANAGE_SLOT = '<!--ct-manage-row-->';
 
-  let html = `
-    <div style="margin:28px 0;border-top:2px solid #C4956A;padding-top:20px;">
-      <h2 style="color:#1a1a2e;margin:0 0 16px;font-size:18px;text-align:center;">🗺️ Your Travel Itinerary</h2>`;
+const pickLang = (language) => {
+  const l = String(language || '').slice(0, 2).toLowerCase();
+  return CONFIRM_STR[l] ? l : 'en';
+};
 
-  for (const day of itinerary) {
-    html += `
-      <div style="margin-bottom:20px;">
-        <div style="background:#1a1a2e;color:#C4956A;padding:10px 16px;border-radius:8px 8px 0 0;font-weight:bold;font-size:14px;">
-          📅 Day ${escapeHtml(day.day)}${day.date ? ` — ${escapeHtml(day.date)}` : ''}
-        </div>
-        <div style="border:1px solid #e5e7eb;border-top:none;border-radius:0 0 8px 8px;padding:12px 16px;">`;
+// 테두리 버튼(지갑·관리). 주소는 escapeAttr — 지갑 두 번 붙기 막기가 href="${escapeAttr(walletUrl)}" 글자를 찾는다.
+const outlineButton = (href, text, F, extraAttr = '') => `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="border:1px solid ${C.line400};border-radius:4px;padding:10px 16px;"><a href="${escapeAttr(href)}" target="_blank"${extraAttr} style="display:block;color:${C.ink900};font-family:${F};font-size:16px;line-height:24px;font-weight:700;text-decoration:none;white-space:nowrap;">${text}</a></td></tr></table>`;
 
-    if (day.places && Array.isArray(day.places)) {
-      for (let i = 0; i < day.places.length; i++) {
-        const place = day.places[i];
-        const num = i + 1;
-        const isLast = i === day.places.length - 1;
+// 틀 밖 HTML 에 붙일 때: </body> 앞, 없으면 끝. (바꿀 글자를 함수로 넘긴다 — 주소 속 '$&' 꼴을 JS 가 바꿔 쓰지 않게.)
+const beforeBodyEnd = (html, block) => (html.includes('</body>') ? html.replace('</body>', () => `${block}</body>`) : `${html}${block}`);
 
-        html += `
-          <div style="display:flex;align-items:flex-start;gap:10px;${!isLast ? 'margin-bottom:12px;padding-bottom:12px;border-bottom:1px dashed #e5e7eb;' : ''}">
-            <div style="min-width:28px;height:28px;background:${num === 1 ? '#10b981' : isLast ? '#ef4444' : '#7C5CFC'};color:#fff;border-radius:50%;text-align:center;line-height:28px;font-size:12px;font-weight:bold;">${num}</div>
-            <div style="flex:1;">
-              <p style="margin:0;font-weight:bold;font-size:13px;color:#1a1a2e;">${escapeHtml(place.name || place.ko || '')}</p>
-              ${place.category ? `<span style="display:inline-block;background:#f3f4f6;color:#6b7280;font-size:11px;padding:2px 8px;border-radius:10px;margin-top:3px;">${escapeHtml(place.category)}</span>` : ''}
-              ${place.duration ? `<span style="color:#9ca3af;font-size:11px;margin-left:6px;">⏱ ${escapeHtml(place.duration)}</span>` : ''}
-              ${place.tips ? `<p style="margin:4px 0 0;font-size:11px;color:#6b7280;">💡 ${escapeHtml(place.tips)}</p>` : ''}
-            </div>
-          </div>`;
+// 일정 칸: 객체가 아닌 날·곳·식사·이동은 건너뛴다(Astra 6). 그래도 던지면 부르는 곳이 일정 없이 메일을 만든다.
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const objects = (list) => (Array.isArray(list) ? list.filter(isObj) : []);
+const safeRender = (fn) => {
+  try { return fn(); } catch (err) { console.warn('[send-email] itinerary render skipped:', err && err.message); return ''; }
+};
 
-        // 이동 정보 표시
-        if (!isLast && place.transport) {
-          const t = place.transport;
-          html += `
-          <div style="text-align:center;padding:4px 0;margin-bottom:8px;">
-            <span style="display:inline-block;background:#f0f0ff;color:#7C5CFC;font-size:10px;padding:3px 10px;border-radius:10px;">
-              ${t.mode === 'walk' ? '🚶' : t.mode === 'transit' ? '🚇' : '🚗'} ${escapeHtml(t.time || '')} ${t.distance ? `(${escapeHtml(t.distance)})` : ''}
-            </span>
-          </div>`;
-        }
-      }
+function renderItineraryHTML(itinerary, F) {
+  if (!Array.isArray(itinerary) || itinerary.length === 0) return '';
+  const small = `font-size:14px;line-height:20px;color:${C.ink600};`;
+  let rows = '';
+  for (const day of objects(itinerary)) {
+    rows += `<tr><td style="padding:16px 0 8px 0;border-bottom:1px solid ${C.line200};font-size:16px;line-height:24px;font-weight:700;">Day ${escapeHtml(day.day)}${day.date ? ` — ${escapeHtml(day.date)}` : ''}</td></tr>`;
+    const places = objects(day.places);
+    places.forEach((place, i) => {
+      const meta = [place.category, place.duration].filter(Boolean).map(escapeHtml).join(' · ');
+      const t = i < places.length - 1 && isObj(place.transport) ? place.transport : null;
+      const move = t ? [t.mode, t.time, t.distance].filter(Boolean).map(escapeHtml).join(' · ') : '';
+      rows += `<tr><td style="padding:12px 0;border-bottom:1px solid ${C.line200};font-size:16px;line-height:24px;">`
+        + `<p style="margin:0;font-weight:700;">${i + 1}. ${escapeHtml(place.name || place.ko || '')}</p>`
+        + (meta ? `<p style="margin:0;${small}">${meta}</p>` : '')
+        + (place.tips ? `<p style="margin:4px 0 0 0;${small}">${escapeHtml(place.tips)}</p>` : '')
+        + (move ? `<p style="margin:4px 0 0 0;${small}">${move}</p>` : '')
+        + '</td></tr>';
+    });
+    const meals = objects(day.meals);
+    if (meals.length) {
+      rows += `<tr><td style="padding:12px 0;border-bottom:1px solid ${C.line200};font-size:14px;line-height:20px;">`
+        + '<p style="margin:0;font-weight:700;">Recommended Meals</p>'
+        + meals.map((m) => `<p style="margin:0;color:${C.ink600};">${escapeHtml(m.type || '')}: ${escapeHtml(m.name || m.restaurant || '')}${m.price ? ` (${escapeHtml(m.price)})` : ''}</p>`).join('')
+        + '</td></tr>';
     }
-
-    // 식사 정보
-    if (day.meals && Array.isArray(day.meals) && day.meals.length > 0) {
-      html += `
-        <div style="margin-top:10px;padding-top:10px;border-top:1px solid #e5e7eb;">
-          <p style="margin:0 0 6px;font-size:12px;font-weight:bold;color:#374151;">🍽️ Recommended Meals</p>`;
-      for (const meal of day.meals) {
-        html += `<p style="margin:2px 0;font-size:11px;color:#6b7280;">• <strong>${escapeHtml(meal.type || '')}</strong>: ${escapeHtml(meal.name || meal.restaurant || '')} ${meal.price ? `(${escapeHtml(meal.price)})` : ''}</p>`;
-      }
-      html += `</div>`;
+    if (Array.isArray(day.dailyTips) && day.dailyTips.length) {
+      rows += `<tr><td style="padding:12px 0;border-bottom:1px solid ${C.line200};${small}">${day.dailyTips.map(escapeHtml).join(' | ')}</td></tr>`;
     }
-
-    // 데일리 팁
-    if (day.dailyTips && Array.isArray(day.dailyTips) && day.dailyTips.length > 0) {
-      html += `
-        <div style="margin-top:8px;background:#fffbeb;border-radius:6px;padding:8px 12px;">
-          <p style="margin:0;font-size:11px;color:#92400e;">💡 ${day.dailyTips.map(escapeHtml).join(' | ')}</p>
-        </div>`;
-    }
-
-    html += `
-        </div>
-      </div>`;
   }
-
-  html += `</div>`;
-  return html;
+  return `
+<tr><td style="padding:32px 20px 0 20px;font-family:${F};color:${C.ink900};text-align:left;">
+<p style="margin:0;font-size:18px;line-height:24px;font-weight:700;">Your Travel Itinerary</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table>
+</td></tr>`;
 }
 
-/**
- * AI 플래너 일정을 텍스트로 렌더링 (plain text 이메일용)
- * @param {Array} itinerary
- * @returns {string}
- */
 function renderItineraryText(itinerary) {
-  if (!itinerary || !Array.isArray(itinerary) || itinerary.length === 0) return '';
-
-  let text = '\n━━━━━ YOUR TRAVEL ITINERARY ━━━━━\n\n';
-  for (const day of itinerary) {
-    text += `📅 Day ${day.day}${day.date ? ` — ${day.date}` : ''}\n`;
-    text += '─────────────────────\n';
-    if (day.places && Array.isArray(day.places)) {
-      for (let i = 0; i < day.places.length; i++) {
-        const p = day.places[i];
-        text += `  ${i + 1}. ${p.name || p.ko || ''} ${p.category ? `[${p.category}]` : ''} ${p.duration ? `(${p.duration})` : ''}\n`;
-        if (p.tips) text += `     💡 ${p.tips}\n`;
-        if (!( i === day.places.length - 1) && p.transport) {
-          const t = p.transport;
-          text += `     → ${t.mode || ''} ${t.time || ''} ${t.distance ? `(${t.distance})` : ''}\n`;
-        }
+  if (!Array.isArray(itinerary) || itinerary.length === 0) return '';
+  let text = '\nYOUR TRAVEL ITINERARY\n\n';
+  for (const day of objects(itinerary)) {
+    text += `Day ${day.day}${day.date ? ` — ${day.date}` : ''}\n`;
+    const places = objects(day.places);
+    places.forEach((p, i) => {
+      text += `  ${i + 1}. ${p.name || p.ko || ''}${p.category ? ` [${p.category}]` : ''}${p.duration ? ` (${p.duration})` : ''}\n`;
+      if (p.tips) text += `     ${p.tips}\n`;
+      if (i < places.length - 1 && isObj(p.transport)) {
+        const t = p.transport;
+        text += `     → ${t.mode || ''} ${t.time || ''}${t.distance ? ` (${t.distance})` : ''}\n`;
       }
-    }
-    if (day.meals && Array.isArray(day.meals)) {
-      for (const m of day.meals) {
-        text += `  🍽 ${m.type || ''}: ${m.name || m.restaurant || ''} ${m.price ? `(${m.price})` : ''}\n`;
-      }
+    });
+    for (const m of objects(day.meals)) {
+      text += `  ${m.type || ''}: ${m.name || m.restaurant || ''}${m.price ? ` (${m.price})` : ''}\n`;
     }
     text += '\n';
   }
   return text;
 }
 
-// 기본(폴백) 확인 이메일 4언어 사전 — Gemini 이메일 생성 실패 시에만 쓰이는 템플릿.
-// 2026-07-17: 영어 하드코딩이던 것을 language 파라미터 기준 ko/en/ja/zh 로 교체.
-// 신규 문자열은 4언어 동시 유지(CLAUDE.md). reconciliation 고지·Wallet 버튼은
-// 드문 경로 + 법적 정밀성 사유로 영어 유지.
-const FALLBACK_EMAIL_STR = {
+// Customer-facing strings, 4 languages. No emoji, no exclamation marks (operator 2026-12-13).
+// Reconciliation notice and itinerary headings stay English (rare paths, legal wording) as before.
+const CONFIRM_STR = {
   en: {
-    subject: (ref) => `[CocoTrip] Your Booking is Confirmed! 🎉 — ${ref}`,
-    tagline: 'Korea Private Tour & Transfer Service',
-    greeting: (name) => `Hi <strong>${name}</strong>,`,
-    intro: "Your booking is confirmed. We're excited to take you on an amazing journey through Korea! 🇰🇷",
-    summaryTitle: '📋 Booking Summary',
-    service: 'Service', tourDate: 'Tour Date', pickup: 'Pickup', partySize: 'Party Size',
-    pickupTime: 'Pickup / Start Time', koreaTime: ' (Korea time)',
-    amountPaid: 'Amount Paid', bookingRefLabel: 'Booking Ref', persons: 'person(s)', hotelLobby: 'Hotel Lobby',
-    driverTitle: '🚐 Driver Details',
+    subject: (ref) => `[CocoTrip] Your Booking is Confirmed — ${ref}`,
+    headline: (name) => (name ? `${name}, your booking is confirmed.` : 'Your booking is confirmed.'),
+    keep: 'Keep this email for the day of your tour.',
+    service: 'Service', tourDate: 'Tour Date', pickupTime: 'Pickup / Start Time',
+    koreaTime: ' (Korea time)', koreaTimeShort: 'Korea time',
+    pickup: 'Pickup', hotelLobby: 'Hotel Lobby', dropoff: 'Drop-off', flight: 'Flight', terminal: 'Terminal',
+    guests: 'Guests', guestCount: (n) => `${n}`, paid: 'Paid', bookingRef: 'Booking number',
+    contact: 'Questions before your tour? Message us on WhatsApp.', orEmail: 'Or email', emailLabel: 'Email',
+    detailsTitle: 'Booking Summary', vehicle: 'Vehicle', luggage: 'Luggage',
+    beforeTitle: 'Before your tour',
     driverInfo: "Your assigned driver's details will be sent to you before pickup via WhatsApp/LINE.",
-    supportTitle: 'CocoTrip Support', emailLabel: 'Email',
-    textHelp: 'Need help? cocotripkr.com', textSign: 'CocoTripKR Team',
-    notesTitle: '📌 Important Notes',
-    note1: 'Please be ready <strong>10 minutes before</strong> pickup time',
-    note2: 'Driver will hold a <strong>name sign</strong> at hotel lobby',
-    note3: 'Contact CocoTrip via <strong>WhatsApp</strong> if needed',
-    pdfNote: '📎 Your <strong>PDF Voucher</strong> is attached to this email.<br>Please show it to your driver on tour day.',
-    footer: "We can't wait to show you the best of Korea! 🇰🇷",
-    textGreeting: (name) => `Hi ${name},`,
-    textConfirmed: 'Your CocoTripKR booking is confirmed!',
-    textNotes: ['Please be ready 10 minutes before pickup time', 'Driver will hold a name sign at hotel lobby', 'Your PDF voucher is attached — show it on tour day'],
+    noteReady: 'Please be ready 10 minutes before pickup time.',
+    noteSign: 'Your driver will hold a name sign at the hotel lobby.',
+    notePdf: 'Your PDF voucher is attached to this email. Please show it to your driver on tour day.',
+    why: (site) => `You received this email because you booked a tour on ${site}.`,
+    company: ['Company: 주식회사 코코트립 (COCOTRIP)', 'Business No.: 423-88-03168', '201-81, B2, 127 Sinchon-ro, Seodaemun-gu, Seoul'],
   },
   ko: {
-    subject: (ref) => `[CocoTrip] 예약이 확정되었습니다! 🎉 — ${ref}`,
-    tagline: '한국 프라이빗 투어 & 차량 서비스',
-    greeting: (name) => `<strong>${name}</strong>님, 안녕하세요!`,
-    intro: '예약이 확정되었습니다. 멋진 한국 여행을 함께하게 되어 기쁩니다! 🇰🇷',
-    summaryTitle: '📋 예약 요약',
-    service: '서비스', tourDate: '이용 날짜', pickup: '픽업', partySize: '인원',
-    pickupTime: '픽업·출발 시간', koreaTime: ' (한국 시간)',
-    amountPaid: '결제 금액', bookingRefLabel: '예약 번호', persons: '명', hotelLobby: '호텔 로비',
-    driverTitle: '🚐 기사 안내',
+    subject: (ref) => `[CocoTrip] 예약이 확정되었습니다 — ${ref}`,
+    headline: (name) => (name ? `${name}님, 예약이 확정되었습니다.` : '예약이 확정되었습니다.'),
+    keep: '투어 당일까지 이 메일을 보관해 주세요.',
+    service: '서비스', tourDate: '이용 날짜', pickupTime: '픽업·출발 시간',
+    koreaTime: ' (한국 시간)', koreaTimeShort: '한국 시간',
+    pickup: '픽업', hotelLobby: '호텔 로비', dropoff: '하차', flight: '항공편', terminal: '터미널',
+    guests: '인원', guestCount: (n) => `${n}명`, paid: '결제 금액', bookingRef: '예약 번호',
+    contact: '투어 전에 궁금한 점은 WhatsApp으로 보내 주세요.', orEmail: '또는 이메일', emailLabel: '이메일',
+    detailsTitle: '예약 요약', vehicle: '차량', luggage: '수하물',
+    beforeTitle: '투어 전에 확인해 주세요',
     driverInfo: '배정된 기사 정보는 픽업 전에 카카오톡/WhatsApp/LINE으로 보내드립니다.',
-    supportTitle: 'CocoTrip 문의', emailLabel: '이메일',
-    textHelp: '도움이 필요하시면: cocotripkr.com', textSign: 'CocoTripKR 팀 드림',
-    notesTitle: '📌 안내사항',
-    note1: '픽업 시간 <strong>10분 전</strong>까지 준비해 주세요',
-    note2: '기사가 호텔 로비에서 <strong>이름 피켓</strong>을 들고 대기합니다',
-    note3: '필요 시 <strong>WhatsApp</strong>으로 CocoTrip에 연락하세요',
-    pdfNote: '📎 <strong>PDF 바우처</strong>가 이 이메일에 첨부되어 있습니다.<br>투어 당일 기사에게 보여주세요.',
-    footer: '한국의 가장 멋진 모습을 보여드리겠습니다! 🇰🇷',
-    textGreeting: (name) => `${name}님, 안녕하세요!`,
-    textConfirmed: 'CocoTripKR 예약이 확정되었습니다!',
-    textNotes: ['픽업 시간 10분 전까지 준비해 주세요', '기사가 호텔 로비에서 이름 피켓을 들고 대기합니다', 'PDF 바우처 첨부 — 투어 당일 보여주세요'],
+    noteReady: '픽업 시간 10분 전까지 준비해 주세요.',
+    noteSign: '기사가 호텔 로비에서 이름 피켓을 들고 대기합니다.',
+    notePdf: 'PDF 바우처가 이 이메일에 첨부되어 있습니다. 투어 당일 기사에게 보여주세요.',
+    why: (site) => `${site}에서 투어를 예약하셔서 받으신 메일입니다.`,
+    company: ['상호: 주식회사 코코트립', '사업자등록번호: 423-88-03168', '서울특별시 서대문구 신촌로 127 지하2층 201-81호'],
   },
   ja: {
-    subject: (ref) => `[CocoTrip] ご予約が確定しました！ 🎉 — ${ref}`,
-    tagline: '韓国プライベートツアー＆送迎サービス',
-    greeting: (name) => `<strong>${name}</strong>様、こんにちは！`,
-    intro: 'ご予約が確定しました。素敵な韓国の旅をご一緒できることを楽しみにしています！ 🇰🇷',
-    summaryTitle: '📋 予約サマリー',
-    service: 'サービス', tourDate: 'ご利用日', pickup: 'ピックアップ', partySize: '人数',
-    pickupTime: 'ピックアップ・出発時刻', koreaTime: '（韓国時間）',
-    amountPaid: 'お支払い金額', bookingRefLabel: '予約番号', persons: '名', hotelLobby: 'ホテルロビー',
-    driverTitle: '🚐 ドライバーのご案内',
+    subject: (ref) => `[CocoTrip] ご予約が確定しました — ${ref}`,
+    headline: (name) => (name ? `${name}様、ご予約が確定しました。` : 'ご予約が確定しました。'),
+    keep: 'ツアー当日までこのメールを保管してください。',
+    service: 'サービス', tourDate: 'ご利用日', pickupTime: 'ピックアップ・出発時刻',
+    koreaTime: '（韓国時間）', koreaTimeShort: '韓国時間',
+    pickup: 'ピックアップ', hotelLobby: 'ホテルロビー', dropoff: '降車場所', flight: 'フライト', terminal: 'ターミナル',
+    guests: '人数', guestCount: (n) => `${n}名`, paid: 'お支払い金額', bookingRef: '予約番号',
+    contact: 'ツアー前のご質問はWhatsAppでお送りください。', orEmail: 'またはメール', emailLabel: 'メール',
+    detailsTitle: '予約サマリー', vehicle: '車両', luggage: 'お荷物',
+    beforeTitle: 'ツアー前のご確認',
     driverInfo: '担当ドライバーの情報は、ピックアップ前にWhatsApp/LINEでお送りします。',
-    supportTitle: 'CocoTripへのお問い合わせ', emailLabel: 'メール',
-    textHelp: 'お困りの際は：cocotripkr.com', textSign: 'CocoTripKRチーム',
-    notesTitle: '📌 ご案内',
-    note1: 'ピックアップ時間の<strong>10分前</strong>までにご準備ください',
-    note2: 'ドライバーがホテルロビーで<strong>ネームボード</strong>を持ってお待ちします',
-    note3: '必要な場合は<strong>WhatsApp</strong>でCocoTripにご連絡ください',
-    pdfNote: '📎 <strong>PDFバウチャー</strong>がこのメールに添付されています。<br>ツアー当日ドライバーにご提示ください。',
-    footer: '韓国の最高の姿をお見せします！ 🇰🇷',
-    textGreeting: (name) => `${name}様、こんにちは！`,
-    textConfirmed: 'CocoTripKRのご予約が確定しました！',
-    textNotes: ['ピックアップ時間の10分前までにご準備ください', 'ドライバーがホテルロビーでネームボードを持ってお待ちします', 'PDFバウチャー添付 — ツアー当日ご提示ください'],
+    noteReady: 'ピックアップ時間の10分前までにご準備ください。',
+    noteSign: 'ドライバーがホテルロビーでネームボードを持ってお待ちします。',
+    notePdf: 'PDFバウチャーがこのメールに添付されています。ツアー当日ドライバーにご提示ください。',
+    why: (site) => `${site}でツアーをご予約いただいたため、このメールをお送りしています。`,
+    company: ['商号: 주식회사 코코트립 (COCOTRIP)', '事業者登録番号: 423-88-03168', 'ソウル特別市西大門区新村路127 地下2階 201-81号'],
   },
   zh: {
-    subject: (ref) => `[CocoTrip] 您的预订已确认！ 🎉 — ${ref}`,
-    tagline: '韩国私人旅游&包车服务',
-    greeting: (name) => `<strong>${name}</strong>您好！`,
-    intro: '您的预订已确认。期待与您一起开启精彩的韩国之旅！ 🇰🇷',
-    summaryTitle: '📋 预订摘要',
-    service: '服务', tourDate: '出行日期', pickup: '接送', partySize: '人数',
-    pickupTime: '接送/出发时间', koreaTime: '（韩国时间）',
-    amountPaid: '支付金额', bookingRefLabel: '预订编号', persons: '人', hotelLobby: '酒店大堂',
-    driverTitle: '🚐 司机信息',
+    subject: (ref) => `[CocoTrip] 您的预订已确认 — ${ref}`,
+    headline: (name) => (name ? `${name}，您的预订已确认。` : '您的预订已确认。'),
+    keep: '请保存此邮件，直到出行当天。',
+    service: '服务', tourDate: '出行日期', pickupTime: '接送/出发时间',
+    koreaTime: '（韩国时间）', koreaTimeShort: '韩国时间',
+    pickup: '上车地点', hotelLobby: '酒店大堂', dropoff: '下车地点', flight: '航班', terminal: '航站楼',
+    guests: '人数', guestCount: (n) => `${n}人`, paid: '支付金额', bookingRef: '预订编号',
+    contact: '出行前如有疑问，请通过WhatsApp联系我们。', orEmail: '或发送邮件至', emailLabel: '邮箱',
+    detailsTitle: '预订摘要', vehicle: '车辆', luggage: '行李',
+    beforeTitle: '出行前须知',
     driverInfo: '司机信息将在接送前通过WhatsApp/LINE发送给您。',
-    supportTitle: 'CocoTrip 客服', emailLabel: '邮箱',
-    textHelp: '需要帮助？cocotripkr.com', textSign: 'CocoTripKR 团队',
-    notesTitle: '📌 温馨提示',
-    note1: '请在接送时间<strong>前10分钟</strong>做好准备',
-    note2: '司机将在酒店大堂<strong>举名牌</strong>等候',
-    note3: '如有需要请通过<strong>WhatsApp</strong>联系CocoTrip',
-    pdfNote: '📎 <strong>PDF凭证</strong>已附在本邮件中。<br>出行当天请出示给司机。',
-    footer: '我们迫不及待想带您领略韩国之美！ 🇰🇷',
-    textGreeting: (name) => `${name}您好！`,
-    textConfirmed: '您的CocoTripKR预订已确认！',
-    textNotes: ['请在接送时间前10分钟做好准备', '司机将在酒店大堂举名牌等候', 'PDF凭证已附上 — 出行当天请出示'],
+    noteReady: '请在接送时间前10分钟做好准备。',
+    noteSign: '司机将在酒店大堂举名牌等候。',
+    notePdf: 'PDF凭证已附在本邮件中。出行当天请出示给司机。',
+    why: (site) => `您在 ${site} 预订了行程，因此收到此邮件。`,
+    company: ['公司名称: 주식회사 코코트립 (COCOTRIP)', '营业执照号: 423-88-03168', '首尔特别市西大门区新村路127 地下2层 201-81号'],
   },
 };
 
-// 2026-12-12 (Fable 다시 보기 D): hasPdf=false(바우처 PDF 만들기 실패)면 "PDF 첨부" 상자·글 줄을 뺀다 — 첨부 없는 메일이
-//   "첨부했다"고 말하지 않게. 기본값 true = 지금 그대로(부르는 곳 = booking-processor 두 곳).
-export function buildDefaultConfirmationEmail(booking, walletUrl = null, itineraryData = null, language = 'en', hasPdf = true) {
-  // PR #421 (CZ2): bookingRef appears in the subject (text/plain context, no
-  // escape needed) and in HTML body (escape needed below). Build once.
-  const bookingRef = booking.bookingRef || 'CT-' + Date.now();
-  const L = FALLBACK_EMAIL_STR[language] || FALLBACK_EMAIL_STR.en;
-  const subject = L.subject(bookingRef);
-  // 고른 시각이 있을 때만 줄을 만든다(HH:MM 꼴만 통과 — 이스케이프할 글자 없음). 날짜 줄과 같은 줄무늬로 묶는다.
-  const pickupTime = bookingPickupTime(booking);
-  // 2026-12-13: 내부 상품 코드(tour_seoul_night 등) 대신 손님 언어 이름. 빈 값·모르는 코드는 일반 이름.
-  const serviceLabel = customerServiceLabel(booking, FALLBACK_EMAIL_STR[language] ? language : 'en'); // 본문 문구(L)와 같은 언어
-
-  const walletSection = walletUrl ? `
-    <!-- Google Wallet 버튼 -->
-    <div style="text-align:center;margin:28px 0;">
-      <a href="${escapeAttr(walletUrl)}" target="_blank"
-         style="display:inline-block;background:#1a1a2e;color:#C4956A;text-decoration:none;
-                font-weight:bold;font-size:14px;padding:14px 32px;border-radius:10px;
-                letter-spacing:0.5px;">🎫 Add to Google Wallet</a>
-      ${walletNoticeHtml(language)}
-    </div>` : '';
-
-  // 2026-05-04: 추정가 결제 (charter_custom_estimate) booking 의 정산 약관 안내.
-  // 부산/대구/광주 등 zone fallback 결제는 wizard 가 권역 평균으로 가격을 산출하므로
-  // 실제 운행 시 거리/소요시간 차이가 ±10% 이상이면 추가청구 또는 부분환불 발생.
-  // 사용자가 결제 전 wizard 화면에서 동일 약관을 봤지만, 이메일에도 명시해야 사후
-  // 분쟁 시 근거가 됨.
-  const reconciliationNotice = booking.requiresReconciliation ? `
-    <div style="background:#fffbeb;border-left:4px solid #f59e0b;border-radius:8px;padding:18px;margin:20px 0;">
-      <h3 style="color:#92400e;margin:0 0 8px;font-size:14px;">⚠️ Estimate-Based Pricing — Reconciliation Notice</h3>
-      <p style="margin:0;color:#78350f;font-size:13px;line-height:1.6;">
-        Your booking was priced using a <strong>regional-average estimate</strong> (your destination is outside our pre-priced matrix).
+// 2026-05-04: 추정가 결제(charter_custom_estimate) 정산 약관 안내 — 영어 고정, 글자 그대로(제목의 이모지만 뺌).
+const RECON_TITLE = 'Estimate-Based Pricing — Reconciliation Notice';
+const RECON_HTML = `Your booking was priced using a <strong>regional-average estimate</strong> (your destination is outside our pre-priced matrix).
         If the actual distance / driving duration differs from the estimate by <strong>more than ±10%</strong>,
         we will reconcile (additional charge or partial refund) within <strong>1 business day</strong> after the trip.
-        You'll receive an itemized statement before any adjustment.
-      </p>
-    </div>` : '';
-
-  const html = `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Booking Confirmed — CocoTripKR</title>
-</head>
-<body style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;background:#f3f4f6;">
-
-  <!-- 헤더 -->
-  <div style="background:#1a1a2e;border-radius:12px 12px 0 0;padding:28px 30px;text-align:center;">
-    <h1 style="color:#C4956A;margin:0;font-size:26px;letter-spacing:2px;">COCOTRIPKR</h1>
-    <p style="color:#aaa;margin:6px 0 0;font-size:12px;">${L.tagline}</p>
-  </div>
-
-  <div style="background:#fff;padding:30px;border-radius:0 0 12px 12px;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
-
-    <p style="font-size:16px;margin-top:0;">${L.greeting(escapeHtml(booking.customerName || 'there'))}</p>
-    <p style="color:#374151;">${L.intro}</p>
-
-    <!-- 예약 요약 -->
-    <div style="background:#eff6ff;border-left:4px solid #C4956A;border-radius:8px;padding:20px;margin:24px 0;">
-      <h2 style="color:#1a1a2e;margin:0 0 14px;font-size:16px;">${L.summaryTitle}</h2>
-      <table style="width:100%;border-collapse:collapse;">
-        <tr style="background:#f9fafb;"><td style="padding:7px 8px;color:#6b7280;width:130px;font-size:13px;">${L.service}</td><td style="padding:7px 8px;font-weight:bold;font-size:13px;">${escapeHtml(serviceLabel)}</td></tr>
-        <tr><td style="padding:7px 8px;color:#6b7280;font-size:13px;">${L.tourDate}</td><td style="padding:7px 8px;font-weight:bold;font-size:13px;">${escapeHtml(booking.tourDate || '-')}</td></tr>${pickupTime ? `
-        <tr><td style="padding:7px 8px;color:#6b7280;font-size:13px;">${L.pickupTime}</td><td style="padding:7px 8px;font-weight:bold;font-size:13px;">${pickupTime}${L.koreaTime}</td></tr>` : ''}
-        <tr style="background:#f9fafb;"><td style="padding:7px 8px;color:#6b7280;font-size:13px;">${L.pickup}</td><td style="padding:7px 8px;font-size:13px;">${escapeHtml(booking.pickupLocation || L.hotelLobby)}</td></tr>
-        <tr><td style="padding:7px 8px;color:#6b7280;font-size:13px;">${L.partySize}</td><td style="padding:7px 8px;font-size:13px;">${escapeHtml(booking.paxCount || '-')} ${L.persons}</td></tr>
-        <tr style="background:#f9fafb;"><td style="padding:7px 8px;color:#6b7280;font-size:13px;">${L.amountPaid}</td><td style="padding:7px 8px;font-weight:bold;color:#059669;font-size:13px;">$${escapeHtml(booking.amountUSD || '0')} USD</td></tr>
-        <tr><td style="padding:7px 8px;color:#6b7280;font-size:13px;">${L.bookingRefLabel}</td><td style="padding:7px 8px;font-family:monospace;font-size:13px;">${escapeHtml(bookingRef)}</td></tr>
-      </table>
-    </div>
-
-    ${reconciliationNotice}
-
-    ${walletSection}
-
-    ${renderItineraryHTML(itineraryData)}
-
-    <!-- 기사 안내 (기사 이름은 고정하지 않는다 — 배정 기사 정보는 픽업 전에 메신저로) + CocoTrip 문의처 -->
-    <div style="background:#f0fdf4;border-radius:8px;padding:18px;margin:20px 0;">
-      <h3 style="color:#166534;margin:0 0 10px;font-size:14px;">${L.driverTitle}</h3>
-      <p style="margin:0;font-size:13px;color:#374151;">${L.driverInfo}</p>
-      <p style="margin:10px 0 0;font-size:13px;font-weight:bold;color:#1a1a2e;">${L.supportTitle}</p>
-      <p style="margin:6px 0 0;font-size:13px;color:#374151;">
-        <a href="https://wa.me/821087140611" style="color:#25d366;text-decoration:none;font-weight:bold;">📱 WhatsApp: +82-10-8714-0611</a><br>
-        <a href="mailto:cocotripkr@gmail.com" style="color:#6b7280;text-decoration:none;">✉️ cocotripkr@gmail.com</a>
-      </p>
-    </div>
-
-    <!-- 안내사항 -->
-    <h3 style="color:#374151;margin-top:22px;font-size:14px;">${L.notesTitle}</h3>
-    <ul style="color:#4b5563;line-height:2;font-size:13px;padding-left:20px;">
-      <li>${L.note1}</li>
-      <li>${L.note2}</li>
-      <li>${L.note3}</li>
-    </ul>
-
-    <!-- PDF 안내 -->
-    ${hasPdf ? `<div style="background:#fafafa;border:1px dashed #d1d5db;border-radius:8px;padding:14px;margin:20px 0;text-align:center;">
-      <p style="margin:0;color:#6b7280;font-size:12px;">${L.pdfNote}</p>
-    </div>` : ''}
-
-    <!-- 푸터 -->
-    <p style="text-align:center;color:#9ca3af;font-size:13px;margin-top:24px;">
-      ${L.footer}<br>
-      <a href="https://cocotripkr.com/?utm_source=email&utm_medium=footer&utm_campaign=transactional" style="color:#C4956A;text-decoration:none;font-weight:bold;">cocotripkr.com</a>
-    </p>
-  </div>
-</body>
-</html>`;
-
-  const text = `${L.textGreeting(booking.customerName || 'there')}
-
-${L.textConfirmed}
-
-${L.bookingRefLabel}:  ${booking.bookingRef || '-'}
-${L.service}:      ${serviceLabel}
-${L.tourDate}:    ${booking.tourDate || '-'}
-${pickupTime ? `${L.pickupTime}:  ${pickupTime}${L.koreaTime}\n` : ''}${L.pickup}:       ${booking.pickupLocation || L.hotelLobby}
-${L.partySize}:   ${booking.paxCount || '-'} ${L.persons}
-${L.amountPaid}:  $${booking.amountUSD || '0'} USD
-
-${L.driverInfo}
-
-${L.supportTitle}
-WhatsApp: +82-10-8714-0611
-${L.emailLabel}: cocotripkr@gmail.com
-${booking.requiresReconciliation ? `
-ESTIMATE-BASED PRICING:
+        You'll receive an itemized statement before any adjustment.`;
+const RECON_TEXT = `ESTIMATE-BASED PRICING:
 This booking was priced using a regional-average estimate. If actual
 distance / driving duration differs from the estimate by more than ±10%,
 we'll reconcile (additional charge or partial refund) within 1 business
-day after the trip. Itemized statement will be sent before any adjustment.
-` : ''}
-${L.notesTitle.replace(/^📌 /, '').toUpperCase()}:
-- ${L.textNotes[0]}
-- ${L.textNotes[1]}${hasPdf ? `
-- ${L.textNotes[2]}` : ''}
-${walletUrl ? `
-Google Wallet: ${walletUrl}
-${walletNotice(language)}
-` : ''}${renderItineraryText(itineraryData)}
-${L.textHelp}
+day after the trip. Itemized statement will be sent before any adjustment.`;
 
-${L.textSign}`;
+const KNOWN_VEHICLES = new Set(['Hyundai Staria', 'Sprinter', 'Bus']);
+// This mail can go to an address the payer typed for someone else: show customer-typed airport fields only in a plain shape.
+// 편명 = 항공사 2~3글자(또는 글자+숫자) + 숫자 1~4 (+글자 1). 터미널 = 글자만, 또는 글자 + 숫자 1~2 → 전화번호(숫자 11자리)는 못 지난다(Astra 4).
+// ponytail: 'GMP_DOM'·'GMP_INT'(김포 선택 값)은 밑줄 때문에 전처럼 숨는다 — 손님 말로 바꿔 보일 때 목록으로 옮긴다.
+const FLIGHT_RE = /^(?:[A-Za-z]{2,3}|[A-Za-z]\d|\d[A-Za-z]) ?\d{1,4}[A-Za-z]?$/;
+const TERMINAL_RE = /^(?:[A-Za-z][A-Za-z ]{0,19}|[A-Za-z]{0,8} ?\d{1,2})$/;
+const isCount = (n) => Number.isInteger(n) && n >= 0 && n <= 99;
+const str = (v) => (typeof v === 'string' ? v : '');
+// 글자판에서 값이 새 줄을 꾸미지 못하게 줄바꿈·탭을 빈칸 하나로.
+// ([^\S ] = 빈칸 말고 모든 공백 글자: 줄바꿈·탭·줄 구분 글자 등)
+const oneLine = (v) => String(v).replace(/(?:[^\S ]|\x85)+/g, ' ');
+const NO_DATE = new Set(['', '-', '미정']);
+
+// 짐: 손님 폼이 보낸 원래 값(small·medium·large)을 먼저 본다. 하나라도 0~99 정수가 아니면 줄 통째로 없음(Astra 5).
+function luggageLine(luggage) {
+  if (!isObj(luggage)) return '';
+  const given = [['S', luggage.small], ['M', luggage.medium], ['L', luggage.large]].filter(([, n]) => n !== undefined);
+  if (!given.every(([, n]) => isCount(n))) return '';
+  const sizes = given.filter(([, n]) => n > 0);
+  if (!sizes.length) return '';
+  return `${sizes.reduce((sum, [, n]) => sum + n, 0)} (${sizes.map(([s, n]) => `${s} ${n}`).join(', ')})`;
+}
+
+// Facts shown in both the HTML and the text part. Values are raw here; HTML escapes at the point of use.
+function confirmationFacts(booking, lang) {
+  const L = CONFIRM_STR[lang];
+  const code = productCode(booking);
+  // 차·기사가 없는 상품(AI 플래너) — 픽업·하차·항공편·기사 안내·차량·짐·기사 언어를 말하지 않는다(Fable 꼭 1, 총괄 2026-12-13).
+  const noRide = isNoRideBooking(booking);
+  const rawAir = isObj(booking.airport) ? booking.airport : null;
+  // 공항 예약 = 상품 코드(airport_·combo_airport_) 또는 공항 칸이 온 예약(Astra 3). 손님이 적은 편명 등이 없어도 공항이다.
+  const isAirport = /^(?:combo_)?airport(?:_|$)/.test(code) || !!rawAir;
+  const air = rawAir || {};
+  const rawName = typeof booking.customerName === 'string' ? oneLine(booking.customerName).trim() : '';
+  // 재처리 길은 이름이 없으면 이메일 @ 앞부분을 이름으로 채운다 → 그 값은 이름으로 부르지 않는다(AI 알림의 bookingForAi 와 같은 규칙).
+  const emailLocal = typeof booking.customerEmail === 'string' ? booking.customerEmail.split('@')[0] : '';
+  // 처리기가 memo 앞에 붙인 공항 안내 줄을 떼고 읽는다(Astra 2) — 상품 이름도 같은 memo 로.
+  const tourMemo = memoWithoutAirportNote(booking.memo, booking.airport);
+  const details = [];
+  // 2026-12-13 (총괄 멈춤 규칙): 손님 브라우저가 쓴 memo 에서 읽던 줄(요청 추가 선택·한복·요청 기사 언어)은 메일에 안 낸다
+  //   — memo 읽기 구멍이 네 번 나와 줄째 뺐다. 예약 값(차량·짐)만. 차·기사 없는 상품은 이 둘도 없다(남는 줄 없으면 요약 덩어리째 없음).
+  if (!noRide) {
+    const vehicle = customerVehicleLabel(booking.vehicleType);
+    if (KNOWN_VEHICLES.has(vehicle)) details.push([L.vehicle, vehicle]);
+    const luggage = luggageLine(air.luggage);
+    if (luggage) details.push([L.luggage, luggage]);
+  }
+  const date = oneLine(str(booking.tourDate)).trim();
+  const pickup = oneLine(str(booking.pickupLocation)).trim();
+  const flight = str(air.flightNumber).trim();
+  const terminal = str(air.terminal).trim();
+  return {
+    noRide,
+    name: rawName && rawName !== 'Guest' && rawName !== emailLocal ? rawName : '',
+    service: customerServiceLabel({ ...booking, memo: tourMemo }, lang),
+    // '미정'·빈 값 = 날짜 줄 없음(지어내지 않음, Fable 꼭 1).
+    date: NO_DATE.has(date) ? '' : date,
+    time: noRide ? '' : bookingPickupTime(booking),
+    // 공항 예약의 빈 픽업은 "호텔 로비"로 채우지 않는다(줄 없음).
+    pickup: noRide ? '' : pickup || (isAirport ? '' : L.hotelLobby),
+    dropoff: noRide ? '' : str(booking.dropoffLocation).trim(),
+    flight: !noRide && FLIGHT_RE.test(flight) ? flight : '',
+    terminal: !noRide && TERMINAL_RE.test(terminal) ? terminal : '',
+    isAirport,
+    guests: booking.paxCount ? L.guestCount(booking.paxCount) : '-',
+    paid: `$${booking.amountUSD || '0'} USD`,
+    details,
+  };
+}
+
+// Numbers with a hyphen (business no., unit no.) never break across lines.
+const keepNumbers = (s) => escapeHtml(s).replace(/\S*\d-\d\S*/g, (m) => `<span style="white-space:nowrap;">${m}</span>`);
+
+// 확인 메일 — 모든 예약이 정해진 틀 하나(AI 가 쓴 메일 없음, 2026-12-13). 부르는 곳 = booking-processor 한 곳.
+// 2026-12-12 (Fable 다시 보기 D): hasPdf=false(바우처 PDF 만들기 실패)면 "PDF 첨부" 줄을 뺀다.
+export function buildDefaultConfirmationEmail(booking, walletUrl = null, itineraryData = null, language = 'en', hasPdf = true) {
+  const lang = pickLang(language);
+  const L = CONFIRM_STR[lang];
+  const F = MAIL_FONT[lang];
+  // PR #421 (CZ2): HTML 과 글자판이 같은 값을 쓴다. HTML 에서는 escape.
+  const bookingRef = booking.bookingRef || 'CT-' + Date.now();
+  const subject = L.subject(bookingRef);
+  const f = confirmationFacts(booking, lang);
+  const esc = escapeHtml;
+
+  const label = (s, top = 12) => `<p style="margin:${top}px 0 0 0;font-size:14px;line-height:20px;color:${C.ink600};">${s}</p>`;
+  const cell = (pad) => `<tr><td style="padding:${pad};font-family:${F};color:${C.ink900};text-align:left;">`;
+
+  // 날짜·시각은 있는 것만 그린다(둘 다 없으면 줄 없음).
+  const when = f.time
+    ? `${f.date ? `<p style="margin:12px 0 0 0;font-size:18px;line-height:24px;font-weight:700;">${esc(f.date)}</p>
+` : ''}<p style="margin:${f.date ? '0' : '12px 0 0 0'};font-size:36px;line-height:44px;font-weight:700;">${f.time} <span style="font-size:14px;line-height:20px;font-weight:400;color:${C.ink600};white-space:nowrap;">${L.koreaTimeShort}</span></p>`
+    : f.date ? `<p style="margin:8px 0 0 0;font-size:36px;line-height:44px;font-weight:700;">${esc(f.date)}</p>` : '';
+  const flightCells = [[L.flight, f.flight], [L.terminal, f.terminal]].filter(([, v]) => v);
+  const flightRow = flightCells.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 0 0;"><tr>${flightCells.map(([k, v], i) => `<td width="${flightCells.length === 2 ? '50%' : '100%'}" valign="top" style="padding:0 ${i === 0 && flightCells.length === 2 ? '8px' : '0'} 0 0;text-align:left;">${label(k, 0)}<p style="margin:0;font-size:16px;line-height:24px;font-weight:700;">${esc(v)}</p></td>`).join('')}</tr></table>` : '';
+
+  const ticket = `
+${cell('24px 20px 0 20px')}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:separate;border:1px solid ${C.line400};border-radius:8px;">
+<tr><td style="padding:16px;font-family:${F};color:${C.ink900};text-align:left;">
+<p style="margin:0;font-size:14px;line-height:20px;color:${C.ink600};">${esc(f.service)}</p>
+${when}
+${f.pickup ? `${label(L.pickup)}<p style="margin:0;font-size:18px;line-height:24px;font-weight:700;">${esc(f.pickup)}</p>` : ''}${f.dropoff ? `
+${label(L.dropoff)}<p style="margin:0;font-size:18px;line-height:24px;font-weight:700;">${esc(f.dropoff)}</p>` : ''}${flightRow}
+</td></tr>
+<tr><td style="padding:0 16px;"><div style="border-top:1px dashed ${C.line400};font-size:0;line-height:0;height:0;">&nbsp;</div></td></tr>
+<tr><td style="padding:16px;font-family:${F};color:${C.ink900};text-align:left;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+<td width="40%" valign="top" style="padding:0 8px 0 0;text-align:left;">${label(L.guests, 0)}<p style="margin:0;font-size:16px;line-height:24px;">${esc(f.guests)}</p></td>
+<td width="60%" valign="top" style="padding:0;text-align:left;">${label(L.paid, 0)}<p style="margin:0;font-size:16px;line-height:24px;">${esc(f.paid)}</p></td>
+</tr></table>
+${label(L.bookingRef)}<p style="margin:0;font-size:16px;line-height:24px;font-weight:700;"><span style="font-family:${MAIL_FONT_MONO};letter-spacing:0.5px;">${esc(bookingRef)}</span></p>
+</td></tr>
+</table>
+</td></tr>`;
+
+  const contact = `
+${cell('24px 20px 0 20px')}
+<p style="margin:0 0 12px 0;font-size:16px;line-height:24px;">${L.contact}</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${C.ink900}" style="background:${C.ink900};border:1px solid ${C.ink400};border-radius:4px;padding:12px 20px;"><a href="${WHATSAPP_URL}" target="_blank" style="display:block;color:${C.paper50};font-family:${F};font-size:16px;line-height:24px;font-weight:700;text-decoration:none;white-space:nowrap;">${WHATSAPP_TEXT}</a></td></tr></table>
+<p style="margin:12px 0 0 0;font-size:14px;line-height:20px;color:${C.ink600};">${L.orEmail} <a href="mailto:${SUPPORT_EMAIL}" style="color:${C.ink900};text-decoration:underline;">${SUPPORT_EMAIL}</a></p>
+</td></tr>`;
+
+  const rowsTable = (rows) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows.join('')}</table>`;
+  const line = (last) => (last ? '' : `border-bottom:1px solid ${C.line200};`);
+  const detailSection = f.details.length ? `
+${cell('32px 20px 0 20px')}
+<p style="margin:0 0 4px 0;font-size:18px;line-height:24px;font-weight:700;">${L.detailsTitle}</p>
+${rowsTable(f.details.map(([k, v], i, all) => `<tr><td width="40%" valign="top" style="padding:12px 8px 12px 0;${line(i === all.length - 1)}font-size:14px;line-height:24px;color:${C.ink600};">${k}</td><td width="60%" valign="top" style="padding:12px 0;${line(i === all.length - 1)}font-size:16px;line-height:24px;">${esc(v)}</td></tr>`))}
+</td></tr>` : '';
+
+  // 공항 예약에는 "호텔 로비 이름 피켓" 줄을 뺀다(틀린 말을 안 함, 운영자 기본값 2026-12-13).
+  // 차·기사가 없는 상품(AI 플래너)에는 기사·픽업·PDF 를 기사에게 보여주기 안내가 하나도 없다 → 덩어리째 없음.
+  const notes = f.noRide ? [] : [L.driverInfo, L.noteReady, f.isAirport ? null : L.noteSign, hasPdf ? L.notePdf : null].filter(Boolean);
+  const before = notes.length ? `
+${cell('32px 20px 0 20px')}
+<p style="margin:0 0 4px 0;font-size:18px;line-height:24px;font-weight:700;">${L.beforeTitle}</p>
+${rowsTable(notes.map((n, i) => `<tr><td style="padding:12px 0;${line(i === notes.length - 1)}font-size:16px;line-height:24px;">${n}</td></tr>`))}
+</td></tr>` : '';
+
+  const recon = booking.requiresReconciliation ? `
+${cell('32px 20px 0 20px')}
+<div style="border-top:1px solid ${C.line200};font-size:0;line-height:0;height:0;">&nbsp;</div>
+<p style="margin:16px 0 0 0;font-size:16px;line-height:24px;font-weight:700;color:${C.amber700};">${RECON_TITLE}</p>
+<p style="margin:4px 0 0 0;font-size:16px;line-height:24px;">${RECON_HTML}</p>
+</td></tr>` : '';
+
+  const wallet = walletUrl ? `
+${cell('24px 20px 0 20px')}
+${outlineButton(walletUrl, 'Add to Google Wallet', F)}
+<p style="margin:8px 0 0 0;font-size:14px;line-height:20px;color:${C.ink500};">${walletNotice(lang)}</p>
+</td></tr>` : '';
+
+  const footer = `
+<tr><td style="padding:32px 20px 24px 20px;font-family:${F};text-align:left;">
+<div style="border-top:1px solid ${C.line200};font-size:0;line-height:0;height:0;">&nbsp;</div>
+<p style="margin:16px 0 0 0;font-size:14px;line-height:20px;color:${C.ink500};">${L.why(`<a href="${escapeAttr(SITE_URL)}" style="color:${C.ink500};text-decoration:underline;">cocotripkr.com</a>`)}</p>
+<p style="margin:8px 0 0 0;font-size:14px;line-height:20px;color:${C.ink500};">${L.company.map(keepNumbers).join('<br>')}</p>
+</td></tr>`;
+
+  const preheader = [f.service, f.date, f.time, bookingRef].filter(Boolean).join(' · ');
+  const page = (itineraryHtml) => `<!DOCTYPE html>
+<html lang="${lang}" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+<title>${esc(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background:${C.paper100};">
+<div role="article" aria-roledescription="email" aria-label="${escapeAttr(subject)}" lang="${lang}" dir="ltr" style="background:${C.paper100};color:${C.ink900};font-family:${F};font-size:16px;line-height:24px;text-align:left;${lang === 'ko' ? 'word-break:keep-all;' : ''}">
+<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">${esc(preheader)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.paper100}" style="background:${C.paper100};">
+<tr><td style="padding:16px 8px;">
+<table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.paper50}" style="max-width:600px;width:100%;margin:0 auto;background:${C.paper50};">
+<tr><td style="padding:24px 20px 0 20px;font-family:${F};font-size:18px;line-height:24px;font-weight:700;color:${C.ink900};text-align:left;">cocotripkr</td></tr>
+${cell('24px 20px 0 20px')}
+<h1 style="margin:0;font-size:26px;line-height:32px;font-weight:700;color:${C.ink900};">${esc(L.headline(f.name))}</h1>${f.noRide ? '' : `
+<p style="margin:8px 0 0 0;font-size:16px;line-height:24px;color:${C.ink600};">${L.keep}</p>`}
+</td></tr>${ticket}${contact}${detailSection}${before}${recon}${itineraryHtml}${wallet}
+${MANAGE_SLOT}${footer}
+</table>
+</td></tr>
+</table>
+</div>
+</body>
+</html>`;
+
+  let html = page(safeRender(() => renderItineraryHTML(itineraryData, F)));
+  // ponytail: a long itinerary is dropped from the HTML as a whole (the text part keeps it) — cut per place if itineraries ever get wired in.
+  if (Buffer.byteLength(html, 'utf8') > 90000) html = page('');
+
+  const kv = (k, v) => `${k}:  ${oneLine(v)}\n`;
+  const text = `${L.headline(f.name)}
+${f.noRide ? '' : `${L.keep}\n`}
+${kv(L.bookingRef, bookingRef)}${kv(L.service, f.service)}${f.date ? kv(L.tourDate, f.date) : ''}${f.time ? kv(L.pickupTime, `${f.time}${L.koreaTime}`) : ''}${f.pickup ? kv(L.pickup, f.pickup) : ''}${f.dropoff ? kv(L.dropoff, f.dropoff) : ''}${f.flight ? kv(L.flight, f.flight) : ''}${f.terminal ? kv(L.terminal, f.terminal) : ''}${kv(L.guests, f.guests)}${kv(L.paid, f.paid)}${f.details.map(([k, v]) => kv(k, v)).join('')}
+${L.contact}
+WhatsApp: +82-10-8714-0611
+${L.emailLabel}: ${SUPPORT_EMAIL}
+${booking.requiresReconciliation ? `\n${RECON_TEXT}\n` : ''}
+${notes.length ? `${L.beforeTitle}:\n${notes.map((n) => `- ${n}`).join('\n')}\n` : ''}${walletUrl ? `
+Google Wallet: ${walletUrl}
+${walletNotice(lang)}
+` : ''}${safeRender(() => renderItineraryText(itineraryData))}
+${L.why('cocotripkr.com')}
+${L.company.join('\n')}
+`;
 
   return { subject, html, text };
+}
+
+// 관리 버튼(sendBookingConfirmation 이 부름): 틀의 자리 표시를 채우고, 자리 표시가 없는 HTML 은 </body> 앞(없으면 끝).
+function withManageLink(html, url, language) {
+  const lang = pickLang(language);
+  const label = MANAGE_LINK_LABELS[lang] || MANAGE_LINK_LABELS.en;
+  const btn = outlineButton(url, escapeHtml(label), MAIL_FONT[lang], ' rel="noopener noreferrer"');
+  if (html.includes(MANAGE_SLOT)) return html.replace(MANAGE_SLOT, () => `<tr><td style="padding:16px 20px 0 20px;text-align:left;">${btn}</td></tr>`);
+  return beforeBodyEnd(html, `<div style="margin:24px 0;">${btn}</div>`);
 }
 
 export default {

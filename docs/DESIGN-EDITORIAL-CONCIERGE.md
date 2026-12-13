@@ -27,6 +27,9 @@ authentication, booking, course, loyalty and review operations behind their exis
 for both the real server 404 and the in-app catch-all page. It is the one deliberate CSS-string
 exception: a real error response must render correctly without depending on the app bundle or
 a second asset request.
+`api/_shared/mail-theme.js` is the booking-mail surface: emails cannot read CSS variables, so it
+holds hex copies of the `--ecp-*` tokens (the only hex outside the token file), and
+`tests/unit/booking-mail-ticket-c-20261213.test.ts` checks every value against `editorial.css`.
 
 ---
 

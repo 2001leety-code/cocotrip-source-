@@ -27,6 +27,7 @@ import { Buffer } from 'buffer';
 import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
+import { isNoRideBooking } from './_shared/booking-details.js';
 
 const BRAND_DARK = '#1a1a2e';
 const BRAND_GOLD = '#C4956A';
@@ -36,6 +37,9 @@ const BRAND_GOLD = '#C4956A';
  * because this is real user input rendered into Chromium → PDF.
  */
 function buildVoucherHtml(booking, qrDataUrl) {
+  // 2026-12-13 (총괄): 차·기사가 없는 상품(AI 플래너, 메일과 같은 판정)은 픽업·시각·하차·차량 줄과
+  // 기사·픽업 안내(기사 연락·10분 전 준비·호텔 로비 이름표)를 뺀다. 다른 상품의 바우처는 글자 하나 안 바뀐다.
+  const noRide = isNoRideBooking(booking);
   const bookingRef = escapeHtml(booking.bookingRef || 'CT-PENDING');
   const transactionId = escapeHtml(booking.transactionId || '-');
   const customerName = escapeHtml(booking.customerName || '');
@@ -45,15 +49,22 @@ function buildVoucherHtml(booking, qrDataUrl) {
   const pickupLocation = escapeHtml(booking.pickupLocation || 'Hotel Lobby');
   const dropoffLocation = escapeHtml(booking.dropoffLocation || '-');
   const paxCount = escapeHtml(booking.paxCount || 1);
-  const vehicleType = escapeHtml(customerVehicleLabel(booking.vehicleType || 'Staria'));
+  // 2026-12-13 (운영자 "비면 줄 빼기"): 차종이 없으면 'Staria' 를 채우지 않고 Vehicle 줄을 안 그린다.
+  const vehicleType = noRide ? '' : escapeHtml(customerVehicleLabel(booking.vehicleType));
   const amountUSD = escapeHtml(booking.amountUSD || '0');
   const amountKRW = (booking.amountKRW || 0).toLocaleString('en-US');
   // 고른 시각이 있을 때만 줄을 만든다. 처리기·PDF 다시 받기(문서)·날짜 변경(문서 펼침) 세 길 모두 같은 도우미로 읽는다.
   // HH:MM 꼴만 통과하므로 따로 이스케이프할 글자가 없다.
-  const pickupTime = bookingPickupTime(booking);
+  const pickupTime = noRide ? '' : bookingPickupTime(booking);
   const pickupTimeRow = pickupTime
     ? `\n      <tr><td class="label">Pickup / Start Time</td><td class="value">${pickupTime} (Korea time)</td></tr>`
     : '';
+  const rideRows = noRide ? '' : `
+      <tr><td class="label">Pickup</td><td class="value">${pickupLocation}</td></tr>
+      <tr><td class="label">Destination</td><td class="value">${dropoffLocation}</td></tr>`;
+  const driverRows = noRide ? '' : `
+    <div class="label">Driver Details</div>
+    <div class="contact">Your assigned driver's details will be sent to you before pickup via KakaoTalk/WhatsApp/LINE.</div>`;
 
   const reconciliationNotice = booking.requiresReconciliation
     ? `
@@ -210,21 +221,17 @@ function buildVoucherHtml(booking, qrDataUrl) {
     <table class="details">
       <tr><td class="label">Guest Name</td><td class="value">${customerName || '-'}</td></tr>
       <tr><td class="label">Service</td><td class="value">${product || '-'}</td></tr>
-      <tr><td class="label">Tour Date</td><td class="value">${tourDate || '-'}</td></tr>${pickupTimeRow}
-      <tr><td class="label">Pickup</td><td class="value">${pickupLocation}</td></tr>
-      <tr><td class="label">Destination</td><td class="value">${dropoffLocation}</td></tr>
+      <tr><td class="label">Tour Date</td><td class="value">${tourDate || '-'}</td></tr>${pickupTimeRow}${rideRows}
       <tr><td class="label">Party Size</td><td class="value">${paxCount} person(s)</td></tr>
-      <tr><td class="label">Vehicle</td><td class="value">${vehicleType}</td></tr>
+      ${vehicleType ? `<tr><td class="label">Vehicle</td><td class="value">${vehicleType}</td></tr>` : ''}
       <tr><td class="label">Amount Paid</td><td class="value">$${amountUSD} USD (approx. KRW ${amountKRW})</td></tr>
     </table>
   </div>
 
   ${reconciliationNotice}
 
-  <div class="driver">
-    <div class="label">Driver Details</div>
-    <div class="contact">Your assigned driver's details will be sent to you before pickup via KakaoTalk/WhatsApp/LINE.</div>
-    <div class="label" style="margin-top:8px;">CocoTrip Support</div>
+  <div class="driver">${driverRows}
+    <div class="label"${noRide ? '' : ' style="margin-top:8px;"'}>CocoTrip Support</div>
     <div class="contact">
       WhatsApp: +82-10-8714-0611<br>
       Email: cocotripkr@gmail.com
@@ -234,10 +241,10 @@ function buildVoucherHtml(booking, qrDataUrl) {
   <div class="notes-qr">
     <div class="notes">
       <h3>IMPORTANT NOTES</h3>
-      <ul>
-        <li>Please be ready 10 minutes before pickup time</li>
-        <li>Contact CocoTrip via WhatsApp if needed</li>
-        <li>Driver will hold a sign with your name at hotel lobby</li>
+      <ul>${noRide ? '' : `
+        <li>Please be ready 10 minutes before pickup time</li>`}
+        <li>Contact CocoTrip via WhatsApp if needed</li>${noRide ? '' : `
+        <li>Driver will hold a sign with your name at hotel lobby</li>`}
       </ul>
     </div>
     <div class="qr-box">

@@ -148,7 +148,7 @@ vi.mock('../../api/_send-email.js', () => ({
   buildDefaultConfirmationEmail: (b: any) => { seen.fallback.push({ ...b }); return { subject: 's', html: 'h', text: 't' }; },
 }));
 vi.mock('../../api/_ai-employees.js', () => ({
-  // AI 메일이 실패해야 기본 메일까지 탄다 → 받은 예약만 적고 던진다.
+  // 처리기가 더는 부르지 않는다(2026-12-13). 남겨 둔 가짜 — 불리면 받은 예약을 적고 던진다.
   generateConfirmationEmail: vi.fn(async (b: any) => { seen.ai.push({ ...b }); throw new Error('ai down'); }),
   generateVoucherText: vi.fn(async (b: any) => { seen.aiVoucher.push({ ...b }); return 'voucher'; }),
 }));
@@ -191,7 +191,8 @@ function seed(doc: Record<string, unknown> = {}) {
   });
 }
 
-const allSeen = () => [seen.pdf, seen.wallet, seen.ai, seen.aiVoucher, seen.fallback, seen.dispatch];
+// 2026-12-13: 확인 메일은 정해진 틀 하나 — AI 메일·바우처 글(seen.ai·aiVoucher)은 처리기가 더는 부르지 않는다.
+const allSeen = () => [seen.pdf, seen.wallet, seen.fallback, seen.dispatch];
 
 beforeEach(() => {
   process.env.INTERNAL_API_TOKEN = 'secret-tok';
