@@ -2866,7 +2866,7 @@ function buildApproveEmailHtml() {
     <h1 style="color:#C4956A;margin:0;font-size:22px;letter-spacing:2px;">COCOTRIPKR</h1>
   </div>
   <div style="background:#fff;padding:28px;border-radius:0 0 12px 12px;">
-    <h2 style="color:#059669;margin-top:0;font-size:18px;">✅ Free AI Plan Approved!</h2>
+    <h2 style="color:#059669;margin-top:0;font-size:18px;">Free AI Plan Approved!</h2>
     <p style="color:#374151;font-size:14px;line-height:1.6;">
       Great news — we verified your CocoTrip booking. Your <strong>free AI travel plan</strong> is on the way.
     </p>

@@ -80,40 +80,40 @@ export function qualifiesForReview(b, targetDate) {
 const REVIEW_URL = 'https://cocotripkr.com/mypage';
 const I18N = {
   ko: {
-    subject: '[CocoTrip] 여행은 어떠셨나요? 후기를 들려주세요 🌸',
+    subject: '[CocoTrip] 여행은 어떠셨나요? 후기를 들려주세요',
     greeting: (n) => `안녕하세요 ${n || '고객'}님,`,
     intro: '어제 코코트립과 함께한 여행이 즐거우셨길 바랍니다. 잠깐 시간 내어 후기를 남겨주시면 큰 힘이 됩니다.',
-    box: '⭐ 솔직한 한 줄 후기가 다음 여행자에게 큰 도움이 됩니다.',
+    box: '솔직한 한 줄 후기가 다음 여행자에게 큰 도움이 됩니다.',
     btn: '후기 남기기',
-    footer: '다시 만날 날을 기다리겠습니다. 코코트립 🇰🇷',
+    footer: '다시 만날 날을 기다리겠습니다. 코코트립',
   },
   en: {
-    subject: '[CocoTrip] How was your trip? We’d love your review 🌸',
+    subject: '[CocoTrip] How was your trip? We’d love your review',
     greeting: (n) => `Hi ${n || 'there'},`,
     intro: 'We hope you enjoyed your trip with CocoTrip yesterday. A quick review would mean a lot to us.',
-    box: '⭐ Your honest review helps the next traveler so much.',
+    box: 'Your honest review helps the next traveler so much.',
     btn: 'Leave a Review',
-    footer: 'Hope to see you again. CocoTrip 🇰🇷',
+    footer: 'Hope to see you again. CocoTrip',
   },
   ja: {
-    subject: '[CocoTrip] ご旅行はいかがでしたか？ご感想をお聞かせください 🌸',
+    subject: '[CocoTrip] ご旅行はいかがでしたか？ご感想をお聞かせください',
     greeting: (n) => `${n || 'お客様'}、こんにちは。`,
     intro: '昨日のCocoTripでのご旅行が楽しい時間であったことを願っています。少しだけお時間をいただき、ご感想をお寄せいただけると幸いです。',
-    box: '⭐ 率直なご感想が次の旅行者の大きな助けになります。',
+    box: '率直なご感想が次の旅行者の大きな助けになります。',
     btn: '感想を書く',
-    footer: 'またお会いできる日を楽しみにしています。CocoTrip 🇰🇷',
+    footer: 'またお会いできる日を楽しみにしています。CocoTrip',
   },
   zh: {
-    subject: '[CocoTrip] 旅程还愉快吗？期待您的评价 🌸',
+    subject: '[CocoTrip] 旅程还愉快吗？期待您的评价',
     greeting: (n) => `${n || '尊敬的客户'},您好,`,
     intro: '希望您昨天与CocoTrip的旅程愉快。如能抽空留下评价,将是对我们莫大的鼓励。',
-    box: '⭐ 您真实的评价能帮到下一位旅行者。',
+    box: '您真实的评价能帮到下一位旅行者。',
     btn: '留下评价',
-    footer: '期待与您再次相见。CocoTrip 🇰🇷',
+    footer: '期待与您再次相见。CocoTrip',
   },
 };
 
-function buildReviewEmail(booking, lang) {
+export function buildReviewEmail(booking, lang) {
   const t = I18N[lang] || I18N.en;
   const name = booking.payerName || booking.customerName;
   const html = `<!DOCTYPE html><html lang="${lang}"><head><meta charset="UTF-8"><title>${t.subject}</title></head>

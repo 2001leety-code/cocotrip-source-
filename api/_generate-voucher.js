@@ -27,6 +27,8 @@ import { Buffer } from 'buffer';
 import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
+
+const VOUCHER_VEHICLES = new Set(['Hyundai Staria', 'Sprinter', 'Bus']);
 import { isNoRideBooking } from './_shared/booking-details.js';
 
 const BRAND_DARK = '#1a1a2e';
@@ -50,7 +52,10 @@ function buildVoucherHtml(booking, qrDataUrl) {
   const dropoffLocation = escapeHtml(booking.dropoffLocation || '-');
   const paxCount = escapeHtml(booking.paxCount || 1);
   // 2026-12-13 (운영자 "비면 줄 빼기"): 차종이 없으면 'Staria' 를 채우지 않고 Vehicle 줄을 안 그린다.
-  const vehicleType = noRide ? '' : escapeHtml(customerVehicleLabel(booking.vehicleType));
+  // 2026-12-13 (총괄): 맞춤 견적은 손님 쪽이 보낸 차종 글을 받는다 → 아는 차종(메일 _send-email.js KNOWN_VEHICLES 와 같은 목록)일 때만 줄을 그린다.
+  //   공유 함수 customerVehicleLabel 은 메일·관리·마이페이지가 같이 써서 그대로 둔다.
+  const vehicleLabel = noRide ? '' : customerVehicleLabel(booking.vehicleType);
+  const vehicleType = VOUCHER_VEHICLES.has(vehicleLabel) ? escapeHtml(vehicleLabel) : '';
   const amountUSD = escapeHtml(booking.amountUSD || '0');
   const amountKRW = (booking.amountKRW || 0).toLocaleString('en-US');
   // 고른 시각이 있을 때만 줄을 만든다. 처리기·PDF 다시 받기(문서)·날짜 변경(문서 펼침) 세 길 모두 같은 도우미로 읽는다.

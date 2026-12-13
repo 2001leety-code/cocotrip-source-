@@ -67,14 +67,14 @@ export function buildMoodReceiptEmail(booking) {
 
   <div style="background:#fff;padding:30px;border-radius:0 0 12px 12px;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
 
-    <h2 style="color:#16161d;margin:0 0 6px;font-size:20px;">예약 확정 ✅</h2>
+    <h2 style="color:#16161d;margin:0 0 6px;font-size:20px;">예약 확정</h2>
     <p style="color:#374151;margin:0 0 22px;font-size:14px;line-height:1.6;">
       ${escapeHtml(clientName)} 님, 예약이 정상 확정되었습니다. 아래는 예약 내역 및 영수증입니다.
     </p>
 
     <!-- 예약 내역 -->
     <div style="background:#f9fafb;border-left:4px solid #16161d;border-radius:8px;padding:20px;margin:0 0 20px;">
-      <h3 style="color:#16161d;margin:0 0 14px;font-size:15px;">📋 예약 내역</h3>
+      <h3 style="color:#16161d;margin:0 0 14px;font-size:15px;">예약 내역</h3>
       <table style="width:100%;border-collapse:collapse;">
         <tr><td style="padding:7px 8px;color:#6b7280;width:120px;font-size:13px;">예약 번호</td><td style="padding:7px 8px;font-family:monospace;font-size:13px;">${escapeHtml(bookingId)}</td></tr>
         <tr style="background:#fff;"><td style="padding:7px 8px;color:#6b7280;font-size:13px;">예약일</td><td style="padding:7px 8px;font-weight:bold;font-size:13px;">${escapeHtml(date)} ${escapeHtml(startTime)}</td></tr>
@@ -85,7 +85,7 @@ export function buildMoodReceiptEmail(booking) {
 
     <!-- 영수증 (금액) -->
     <div style="background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;padding:20px;margin:0 0 20px;">
-      <h3 style="color:#16161d;margin:0 0 14px;font-size:15px;">🧾 영수증</h3>
+      <h3 style="color:#16161d;margin:0 0 14px;font-size:15px;">영수증</h3>
       <table style="width:100%;border-collapse:collapse;">
         <tr><td style="padding:8px;color:#374151;font-size:14px;">청구 금액</td><td style="padding:8px;text-align:right;font-weight:bold;font-size:16px;color:#16161d;">${escapeHtml(KRW(amountKRW))}</td></tr>
         <tr style="border-top:1px dashed #c7d2fe;"><td style="padding:8px;color:#6b7280;font-size:13px;">남은 잔액</td><td style="padding:8px;text-align:right;font-size:14px;color:#374151;">${escapeHtml(KRW(newBalance))}</td></tr>
@@ -104,7 +104,7 @@ export function buildMoodReceiptEmail(booking) {
 </body>
 </html>`;
 
-  const text = `MOOD 예약 확정 ✅
+  const text = `MOOD 예약 확정
 
 ${clientName} 님, 예약이 정상 확정되었습니다.
 
@@ -206,10 +206,10 @@ export function buildMoodSettlementReceiptEmail(s) {
     <p style="color:#9ca3af;margin:6px 0 0;font-size:12px;letter-spacing:1px;">brand consulting</p>
   </div>
   <div style="background:#fff;padding:30px;border-radius:0 0 12px 12px;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
-    <h2 style="color:#16161d;margin:0 0 6px;font-size:20px;">운행 종료 · 최종 정산 ✅</h2>
+    <h2 style="color:#16161d;margin:0 0 6px;font-size:20px;">운행 종료 · 최종 정산</h2>
     <p style="color:#374151;margin:0 0 22px;font-size:14px;line-height:1.6;">${escapeHtml(clientName)} 님, 운행이 종료되어 실제 이용 내역 기준으로 최종 정산되었습니다. 아래에 예약 대비 변경된 내역을 정리했습니다.</p>
     <div style="background:#f9fafb;border-left:4px solid #16161d;border-radius:8px;padding:20px;margin:0 0 20px;">
-      <h3 style="color:#16161d;margin:0 0 14px;font-size:15px;">📋 예약 → 실제</h3>
+      <h3 style="color:#16161d;margin:0 0 14px;font-size:15px;">예약 → 실제</h3>
       <table style="width:100%;border-collapse:collapse;">
         <tr><td style="padding:7px 8px;color:#6b7280;width:120px;font-size:13px;">예약 번호</td><td style="padding:7px 8px;font-family:monospace;font-size:13px;">${escapeHtml(bookingId)}</td></tr>
         <tr style="background:#fff;"><td style="padding:7px 8px;color:#6b7280;font-size:13px;">예약일</td><td style="padding:7px 8px;font-weight:bold;font-size:13px;">${escapeHtml(date)} ${escapeHtml(startTime)}</td></tr>
@@ -219,7 +219,7 @@ export function buildMoodSettlementReceiptEmail(s) {
       </table>
     </div>
     <div style="background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;padding:20px;margin:0 0 20px;">
-      <h3 style="color:#16161d;margin:0 0 14px;font-size:15px;">🧾 최종 영수증</h3>
+      <h3 style="color:#16161d;margin:0 0 14px;font-size:15px;">최종 영수증</h3>
       <table style="width:100%;border-collapse:collapse;">
         ${lineRows}
         <tr style="border-top:2px solid #c7d2fe;"><td style="padding:10px 8px;color:#16161d;font-size:15px;font-weight:bold;">최종 금액</td><td style="padding:10px 8px;text-align:right;font-weight:bold;font-size:17px;color:#16161d;">${KRW(finalAmountKRW)}</td></tr>
@@ -236,7 +236,7 @@ export function buildMoodSettlementReceiptEmail(s) {
   // ── 텍스트 폴백 (HTML 비활성 클라이언트) ──
   const hourLine = bookedH > 0 ? `${bookedH}시간 → ${actH}시간${hourDelta > 0 ? ` (+${hourDelta}시간 초과)` : ''}` : `${actH}시간`;
   const kmLine = hasRoute ? `${recomputed ? `${bookedKmN}km → ${actKmN}km${kmDelta > 0 ? ` (+${kmDelta}km, 추가 방문지 ${wpCount}곳)` : ''}` : `${actKmN}km`}` : '';
-  const text = `MOOD 운행 종료 · 최종 정산 ✅
+  const text = `MOOD 운행 종료 · 최종 정산
 
 ${clientName} 님, 실제 이용 내역 기준으로 최종 정산되었습니다.
 

@@ -30,7 +30,7 @@ const TEMPLATES = {
   confirmed: {
     ko: {
       subject: (ref) => `[CocoTrip] 결제 확정 — ${ref}`,
-      title: '결제 확정 완료 ✅',
+      title: '결제 확정 완료',
       body: (b) => `
         <p>안녕하세요,</p>
         <p>PayPal 결제가 정상 확인되어 예약이 확정되었습니다.</p>
@@ -43,7 +43,7 @@ const TEMPLATES = {
     },
     en: {
       subject: (ref) => `[CocoTrip] Payment Confirmed — ${ref}`,
-      title: 'Payment Confirmed ✅',
+      title: 'Payment Confirmed',
       body: (b) => `
         <p>Hi there,</p>
         <p>Your PayPal payment has been verified and your booking is confirmed.</p>
@@ -56,7 +56,7 @@ const TEMPLATES = {
     },
     ja: {
       subject: (ref) => `[CocoTrip] 決済確定 — ${ref}`,
-      title: '決済が確定しました ✅',
+      title: '決済が確定しました',
       body: (b) => `
         <p>こんにちは,</p>
         <p>PayPalの入金を確認し、ご予約が確定しました。</p>
@@ -69,7 +69,7 @@ const TEMPLATES = {
     },
     zh: {
       subject: (ref) => `[CocoTrip] 付款已确认 — ${ref}`,
-      title: '付款已确认 ✅',
+      title: '付款已确认',
       body: (b) => `
         <p>您好,</p>
         <p>PayPal 付款已核实,您的预订已确认。</p>
@@ -84,7 +84,7 @@ const TEMPLATES = {
   refunded: {
     ko: {
       subject: (ref) => `[CocoTrip] 환불 완료 — ${ref}`,
-      title: '환불 처리 완료 💸',
+      title: '환불 처리 완료',
       body: (b) => `
         <p>안녕하세요,</p>
         <p>요청하신 환불이 PayPal 을 통해 처리되었습니다.</p>
@@ -97,7 +97,7 @@ const TEMPLATES = {
     },
     en: {
       subject: (ref) => `[CocoTrip] Refund Processed — ${ref}`,
-      title: 'Refund Processed 💸',
+      title: 'Refund Processed',
       body: (b) => `
         <p>Hi there,</p>
         <p>Your refund has been processed via PayPal.</p>
@@ -110,7 +110,7 @@ const TEMPLATES = {
     },
     ja: {
       subject: (ref) => `[CocoTrip] 返金処理完了 — ${ref}`,
-      title: '返金処理が完了しました 💸',
+      title: '返金処理が完了しました',
       body: (b) => `
         <p>こんにちは,</p>
         <p>PayPalによる返金処理が完了しました。</p>
@@ -123,7 +123,7 @@ const TEMPLATES = {
     },
     zh: {
       subject: (ref) => `[CocoTrip] 退款已处理 — ${ref}`,
-      title: '退款已处理 💸',
+      title: '退款已处理',
       body: (b) => `
         <p>您好,</p>
         <p>您的退款已通过 PayPal 处理。</p>
