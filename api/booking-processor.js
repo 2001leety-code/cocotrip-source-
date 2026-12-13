@@ -43,7 +43,8 @@ import {
 } from './_ai-employees.js';
 import { generateVoucherPDF } from './_generate-voucher.js';
 import { createWalletPass }   from './_create-wallet-pass.js';
-import { loadPricingSpec, productDisplayLabel } from './_shared/pricing.js';
+import { loadPricingSpec } from './_shared/pricing.js';
+import { customerServiceLabel } from './_shared/customer-labels.js';
 import { buildManageLinkEmail } from './_shared/booking-manage-link-emails.js';
 import { bookingGuestName, cleanPickupText } from './_shared/booking-contact.js';
 import {
@@ -289,7 +290,7 @@ async function sendManageLinkSeparately({ orderID, bookingRef, storedBooking, la
     const mail = buildManageLinkEmail({
       language,
       bookingRef,
-      label: productDisplayLabel(String(storedBooking.productType || '')),
+      label: customerServiceLabel({ productType: storedBooking.productType, memo: storedBooking.memo }, language),
       tourDate: storedBooking.tourDate,
       manageUrl,
       firstSend: true,

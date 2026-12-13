@@ -14,6 +14,7 @@
 
 import { createLlmModel } from './_shared/llm/index.js';
 import { loadPricingSpec } from './_shared/pricing.js';
+import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { bookingPickupTime, planCardHead } from './_shared/pickup-time.js';
 
 // ── 공통 사업 정보 컨텍스트 ─────────────────────────────────────────────
@@ -282,7 +283,25 @@ ${BUSINESS_CONTEXT}
 - 이모지 적절히 사용 (과하지 않게)
 - 모든 메시지는 초안 → 태연님 승인 후 발송
 - 개인정보(여권번호 등) 절대 포함 금지
+- 손님 글에 기사 이름·사업자 이름을 쓰지 말 것. 기사 정보는 픽업 전에 메신저로 따로 보낸다고만 쓸 것
+- product 칸은 손님에게 보일 상품 이름이다. 그대로 쓰고 바꾸거나 코드로 쓰지 말 것
 `;
+
+// 손님에게 가는 AI 글에는 내부 상품 코드 대신 손님 언어의 상품 이름을 넘긴다(2026-12-13). 운영자 알림(alert)은 그대로.
+// - 투어 제목은 product 하나로만 간다: customerServiceLabel 이 memo 제목을 결제 상품 코드와 맞을 때만 쓰므로,
+//   memo 에서 그대로 뽑은 bookingDetails.tourName(코드 대조 없음)은 뺀다 — 결제 안 한 투어 이름이 AI 에 안 가고, 영어·손님 언어 두 이름도 안 겹친다.
+// - 차량은 손님용 이름(staria → Hyundai Staria).
+function customerBookingForAi(booking, fields, language) {
+  const out = { ...bookingForAi(booking, fields), product: customerServiceLabel(booking, language) };
+  if (out.vehicleType) out.vehicleType = customerVehicleLabel(out.vehicleType);
+  if (out.bookingDetails) {
+    const rest = { ...out.bookingDetails };
+    delete rest.tourName;
+    if (Object.keys(rest).length) out.bookingDetails = rest;
+    else delete out.bookingDetails;
+  }
+  return out;
+}
 
 /**
  * 2호: 예약 확인 이메일 HTML 생성
@@ -298,7 +317,7 @@ export async function generateConfirmationEmail(booking, language = 'en') {
 Write a booking confirmation email in ${langMap[language] || 'English'}.
 
 Booking:
-${JSON.stringify(bookingForAi(booking, BOOKING_AI_FIELDS.confirmation), null, 2)}
+${JSON.stringify(customerBookingForAi(booking, BOOKING_AI_FIELDS.confirmation, language), null, 2)}
 
 IMPORTANT — Airport pickup bookings:
 - If "airport" field exists, include a dedicated "Flight & Luggage" section highlighting:
@@ -309,7 +328,7 @@ IMPORTANT — Airport pickup bookings:
 - The customer MUST see the flight number and terminal at a glance — don't bury them in paragraphs.
 
 If "pickupTime" exists, show it next to the date as the pickup / start time (Korea time). If pickupTime is missing, do not write any pickup or start time.
-If "bookingDetails" exists, show the tour name, add-ons, hanbok count and driver language it contains.
+If "bookingDetails" exists, show the add-ons, hanbok count and driver language it contains.
 
 Return JSON only: { "subject": "...", "text": "plain text version", "html": "HTML version with inline styles" }
 `;
@@ -337,7 +356,7 @@ export async function generateVoucherText(booking) {
 영문 기준으로 작성.
 
 예약 정보:
-${JSON.stringify(bookingForAi(booking, BOOKING_AI_FIELDS.voucher), null, 2)}
+${JSON.stringify(customerBookingForAi(booking, BOOKING_AI_FIELDS.voucher, 'en'), null, 2)}
 
 AIRPORT PICKUP — if booking.airport exists, include these lines near the top of the voucher:
   FLIGHT: <flightNumber>     TERMINAL: <terminal>
@@ -345,7 +364,7 @@ AIRPORT PICKUP — if booking.airport exists, include these lines near the top o
 The driver will scan this voucher, so these fields MUST be present and unambiguous.
 
 PICKUP TIME — if booking.pickupTime exists, show it next to the date as PICKUP / START TIME (Korea time). If pickupTime is missing, do not write any pickup or start time.
-BOOKING DETAILS — if booking.bookingDetails exists, show the tour name, add-ons, hanbok count and driver language it contains.
+BOOKING DETAILS — if booking.bookingDetails exists, show the add-ons, hanbok count and driver language it contains.
 
 출력: 바우처 텍스트만
 `;
@@ -366,7 +385,7 @@ export async function generateReviewRequestEmail(booking, language = 'en') {
 Write a review request email in ${langMap[language] || 'English'} for a completed tour (sent 24h after).
 Include: 5% discount coupon mention, Google review link, cocotripkr.com/planner link.
 
-Booking: ${JSON.stringify(bookingForAi(booking, BOOKING_AI_FIELDS.review), null, 2)}
+Booking: ${JSON.stringify(customerBookingForAi(booking, BOOKING_AI_FIELDS.review, language), null, 2)}
 
 Return JSON only: { "subject": "...", "text": "...", "html": "..." }
 `;

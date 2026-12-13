@@ -179,7 +179,8 @@ const reviewRequestTask = async (dryRunArg = false) => {
     matched.push({ id: doc.id, ref: b.bookingRef, email: b.payerEmail });
     if (dryRun) continue;
     try {
-      const lang = detectLanguage(b.payerEmail, b.payerName || '');
+      // 2026-12-13: 결제 때 저장한 손님 화면 언어가 먼저(없을 때만 이름·메일로 짐작 — refund-reminder 와 같은 줄).
+      const lang = ['ko', 'en', 'ja', 'zh'].includes(b.language) ? b.language : detectLanguage(b.payerEmail, b.payerName || '');
       const email = buildReviewEmail(b, lang);
       const emailResult = await sendEmail({ to: b.payerEmail, subject: email.subject, html: email.html, text: email.text });
       if (isNotificationSuppressed(emailResult)) {

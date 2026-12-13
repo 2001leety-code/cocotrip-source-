@@ -28,6 +28,7 @@ import crypto from 'crypto';
 import { Buffer } from 'buffer';
 import { COCOTRIP_WHATSAPP_URL } from '../src/lib/charterFirst.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
+import { customerServiceLabel } from './_shared/customer-labels.js';
 import { sheetsCredentials } from './_google-sheets.js';
 
 function base64url(input) {
@@ -98,7 +99,7 @@ function buildWalletPassPayload(issuerId, classId, booking) {
   const baseTextModules = [
     { id: 'guest',   header: 'Guest',        body: booking.customerName  || '-' },
     { id: 'ref',     header: 'Booking Ref',  body: booking.bookingRef },
-    { id: 'service', header: 'Service',       body: booking.product       || '-' },
+    { id: 'service', header: 'Service',       body: customerServiceLabel(booking, 'en') },
     { id: 'pax',     header: 'Party Size',   body: `${booking.paxCount || 1} person(s)` },
     { id: 'contact', header: 'CocoTripKR WhatsApp', body: '+82-10-8714-0611' },
   ];

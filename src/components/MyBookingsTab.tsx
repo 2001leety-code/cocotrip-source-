@@ -7,8 +7,9 @@ import { ReviewSubmitModal } from '@/components/ReviewSubmitModal';
 import { BookingStatusTimeline } from '@/components/BookingStatusTimeline';
 import { useAuth } from '@/hooks/useAuth';
 import { needsEmailConnection, requestEmailConnection } from '@/lib/connectEmail';
-import { fillPrice } from '@/lib/aiPlannerPrice';
-import { translations, type Language } from '@/i18n';
+import { customerVehicleLabel } from '@/lib/customerVehicleLabel.js';
+import { prettyProductLabel } from '@/lib/productLabel';
+import { translations } from '@/i18n';
 import { authFetch, authDownload } from '@/lib/authFetch';
 import { toast } from 'sonner';
 import { BookingDateChangeModal } from '@/components/BookingDateChangeModal';
@@ -59,28 +60,6 @@ async function requestBookings(tier: string): Promise<BookingLoadResult> {
   }
 }
 
-// 2026-05-04: productType 키 → 사용자 친화 라벨. 4-lang 사전은 i18n 중앙(`mypage.productLabels`)
-// 으로 이전됨 (refactor C3, 2026-05-04). raw 키가 그대로 노출되던 wart 정리.
-function prettyProductLabel(productType: string | undefined, lang: Language): string {
-  if (!productType) return '-';
-  const norm = String(productType).replace(/-/g, '_');
-  const t = translations[lang].mypage;
-  const enLabels = translations.en.mypage.productLabels as Record<string, string>;
-  const labels = t.productLabels as Record<string, string>;
-  // 🔴 2026-07-30: 라벨에 {price} 자리표시자가 들어 있다(`AI 플래너 ({price})`).
-  //   그대로 쓰면 예약 목록에 문자 그대로 "AI 플래너 ({price})" 가 뜬다.
-  //   가격 주입은 fillPrice 한 곳에서만 한다 — 여기서 문자열을 직접 만들지 않는다.
-  if (labels[norm]) return fillPrice(labels[norm] || enLabels[norm] || productType, lang);
-  // airport_<key> 같은 동적 키는 일반화
-  if (norm.startsWith('airport_')) {
-    const dest = norm.slice(8).replace(/_/g, ' ');
-    return `${t.airportPrefix}${dest}`;
-  }
-  if (norm.startsWith('combo_')) {
-    return t.comboPackage;
-  }
-  return productType;
-}
 
 function airportSummary(airport?: Booking['airport']): string | null {
   if (!airport) return null;
@@ -266,7 +245,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
               </div>
               <p className="text-white text-sm font-medium customer-booking-card-title">{prettyProductLabel(b.productType, language)}</p>
               <p className="text-white/50 text-xs mt-0.5 customer-booking-card-meta">
-                {b.tourDate} · {b.paxCount}{i18n.maxUnit} · {b.vehicleType}
+                {b.tourDate} · {b.paxCount}{i18n.maxUnit} · {customerVehicleLabel(b.vehicleType)}
               </p>
               {/* 2026-05-03: AI 플래너는 디지털 상품 — 환불 불가 명시 (사용자 혼동 방지) */}
               {(b.productType || '').toString().startsWith('ai-planner') && (
@@ -478,7 +457,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
           authorPhotoURL={user.photoURL || ''}
           targetType={reviewTarget.productType.startsWith('charter') ? 'charter' : 'tour'}
           targetId={reviewTarget.productType}
-          productLabel={`${reviewTarget.productType} · ${reviewTarget.tourDate}`}
+          productLabel={`${prettyProductLabel(reviewTarget.productType, language)} · ${reviewTarget.tourDate}`}
           onSuccess={() => {
             setReviewedBookingIds(prev => new Set(prev).add(reviewTarget.id));
           }}
@@ -706,7 +685,7 @@ function BookingDetailModal({
           <DetailRow label={fallback.date} value={booking.tourDate || '-'} />
           {booking.pickupLocation && <DetailRow label={fallback.pickup} value={booking.pickupLocation} />}
           {booking.dropoffLocation && <DetailRow label={fallback.dropoff} value={booking.dropoffLocation} />}
-          {booking.vehicleType && <DetailRow label={fallback.vehicle} value={booking.vehicleType} />}
+          {booking.vehicleType && <DetailRow label={fallback.vehicle} value={customerVehicleLabel(booking.vehicleType)} />}
           <DetailRow label={fallback.pax} value={`${booking.paxCount}${i18n.maxUnit || ''}`} />
           <DetailRow
             label={fallback.amount}

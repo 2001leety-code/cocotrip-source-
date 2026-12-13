@@ -39,6 +39,8 @@ function bookingMirror(pending, bookingRef, bookingId, source, adminUid) {
     itineraryData: pending.itineraryData || null,
     paymentMethod: pending.paymentMethod || 'paypal-me-qr',
     paypalMeUrl: pending.paypalMeUrl || null,
+    // 2026-12-13: 손님 화면 언어(manual-payment-request 가 저장) — 확인 메일·바우처·후속 크론 메일 언어의 근거.
+    language: ['ko', 'en', 'ja', 'zh'].includes(pending.language) ? pending.language : null,
     confirmedByAdminUid: pending.confirmedByUid || (source === 'admin' ? adminUid : null),
     confirmedBySource: originalSource,
     createdAt: pending.confirmedAt || FieldValue.serverTimestamp(),
@@ -62,6 +64,8 @@ function processorPayload(booking, bookingId) {
     memo: booking.memo || '',
     itineraryData: booking.itineraryData || null,
     airport: booking.airport || null,
+    // 2026-12-13: 저장한 손님 언어 — 없으면 처리기가 짐작한다.
+    language: booking.language || undefined,
   };
 }
 

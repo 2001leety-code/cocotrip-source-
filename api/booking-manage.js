@@ -8,7 +8,7 @@
 import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { evaluateRefundPolicy } from './_refund-policy.js';
-import { productDisplayLabel } from './_shared/pricing.js';
+import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { AUTH_REQUIRED_MESSAGE, verifyGuestManageToken, matchGuestBooking } from './_shared/booking-access.js';
 
 export const maxDuration = 15;
@@ -77,12 +77,14 @@ export default async function handler(req, res) {
         bookingID: token.payload.oid,
         bookingRef: booking.bookingRef || token.payload.oid,
         productType,
-        label: productDisplayLabel(productType),
+        // 2026-12-13: 손님 화면 = 손님 언어 이름(운영용 한국어 이름·내부 코드 아님). 화면이 지금 언어로 고른다.
+        label: customerServiceLabel({ productType, memo: booking.memo }, 'en'),
+        labels: Object.fromEntries(['ko', 'en', 'ja', 'zh'].map((l) => [l, customerServiceLabel({ productType, memo: booking.memo }, l)])),
         tourDate: booking.tourDate || '',
         tourTime: booking.tourTime || '',
         paxCount: Number(booking.paxCount) || 0,
         pickupLocation: booking.pickupLocation || '',
-        vehicleType: booking.vehicleType || '',
+        vehicleType: customerVehicleLabel(booking.vehicleType),
         amountUSD: booking.amountUSD || '',
         amountKRW: Number(booking.amountKRW) || 0,
         currency: booking.currency || 'USD',

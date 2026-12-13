@@ -53,7 +53,7 @@ import { isGuestManagedBooking, currentDeployment, matchGuestEnvironment } from 
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
 import { buildManageLinkEmail } from './_shared/booking-manage-link-emails.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
-import { productDisplayLabel } from './_shared/pricing.js';
+import { customerServiceLabel } from './_shared/customer-labels.js';
 
 /**
  * 취소·환불이 **확정 성공**한 뒤 확정 좌석(slot_bookings)을 해제한다 (2026-08-09).
@@ -503,7 +503,7 @@ async function handleResendManageLink({ res, JSON_HEADERS, adminDb, adminUid, ad
     const mail = buildManageLinkEmail({
       language: booking.language,
       bookingRef: booking.bookingRef || bookingRef,
-      label: productDisplayLabel(String(booking.productType || '')),
+      label: customerServiceLabel({ productType: booking.productType, memo: booking.memo }, booking.language),
       tourDate: booking.tourDate,
       manageUrl: `${publicSiteOrigin()}/booking/manage#t=${minted.token}`,
     });

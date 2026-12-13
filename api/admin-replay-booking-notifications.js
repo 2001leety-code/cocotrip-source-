@@ -20,7 +20,7 @@
  */
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
-import { productDisplayLabel, isCustomEstimateProduct } from './_shared/pricing.js';
+import { isCustomEstimateProduct } from './_shared/pricing.js';
 import { PENDING_PROCESSOR_RETRIES_COLLECTION, recordReplayOutcome } from './_shared/booking-processor-trigger.js';
 import { captureError } from './_shared/sentry.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
@@ -110,7 +110,9 @@ export default async function handler(req, res) {
       payerEmail: booking.userEmail || '',
       payerName: booking.payerName || (booking.userEmail || '').split('@')[0],
       amount: String(booking.amountUSD || '0'),
-      product: productDisplayLabel(booking.productType),
+      // 2026-12-13: 첫 결제 길과 같이 상품 코드를 넘긴다. 손님 메일·PDF 는 손님 언어 이름(customer-labels), 운영 알림은 운영용 이름으로 각자 바꾼다
+      //   (예전엔 한국어 운영 이름을 넘겨 영어·일본어·중국어 손님 메일에 한국어 이름이 나갔다).
+      product: booking.productType || '',
       tourDate: booking.tourDate || '',
       pickupLocation: booking.pickupLocation || '',
       dropoffLocation: booking.dropoffLocation || '',
@@ -125,6 +127,9 @@ export default async function handler(req, res) {
       bookingRef: booking.bookingRef || undefined,
       // 일괄 재처리(admin-scan-suspect-bookings)와 같은 정산 표시 — 빠지면 추정가 예약의 정산 안내가 사라진다.
       requiresReconciliation: !!booking.requiresReconciliation || isCustomEstimateProduct(booking.productType),
+      // 2026-12-13: 첫 결제 때 저장한 손님 화면 언어(capturePaypalOrder) — 빠지면 처리기가 이름·메일로 짐작해
+      //   일본어로 예약한 손님이 다시 보낸 메일을 중국어로 받을 수 있다. 없거나 지원 밖이면 처리기가 짐작한다.
+      language: booking.language || undefined,
     };
 
     const siteUrl = internalApiBase();

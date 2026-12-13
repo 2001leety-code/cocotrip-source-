@@ -2038,6 +2038,11 @@
       "charter_busan": "釜山一日包车",
       "kpop_shuttle_oneway": "K-pop班车 (单程)",
       "kpop_shuttle_roundtrip": "K-pop班车 (往返)",
+      "tour_seoul_night": "首尔夜游",
+      "charter_multiday": "多日包车",
+      "charter_transfer": "城际接送（专车）",
+      "tour_hourly": "按小时包车",
+      "cart": "多项预订",
       "ai_planner_full": "AI 行程 ({price})"
     },
     "myPlansSearch": "按标题或地区搜索",

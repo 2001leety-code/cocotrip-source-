@@ -2038,6 +2038,11 @@
       "charter_busan": "부산 데이 차터",
       "kpop_shuttle_oneway": "K-pop 셔틀 (편도)",
       "kpop_shuttle_roundtrip": "K-pop 셔틀 (왕복)",
+      "tour_seoul_night": "서울 나이트투어",
+      "charter_multiday": "멀티데이 차터",
+      "charter_transfer": "도시 간 이동 (전용 차량)",
+      "tour_hourly": "시간제 차량 투어",
+      "cart": "여러 건 예약",
       "ai_planner_full": "AI 플래너 ({price})"
     },
     "myPlansSearch": "제목·지역으로 검색",

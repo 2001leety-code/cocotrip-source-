@@ -210,7 +210,8 @@ export default async function handler(req, res) {
         payerEmail: b.userEmail || '',
         payerName: b.payerName || (b.userEmail || '').split('@')[0],
         amount: String(b.amountUSD || '0'),
-        product: productDisplayLabel(b.productType),
+        // 2026-12-13: 첫 결제 길과 같이 상품 코드를 넘긴다(admin-replay-booking-notifications 와 같은 이유).
+        product: b.productType || '',
         tourDate: b.tourDate || '',
         pickupLocation: b.pickupLocation || '',
         dropoffLocation: b.dropoffLocation || '',
@@ -224,6 +225,8 @@ export default async function handler(req, res) {
         userEmail: b.userEmail || '',
         bookingRef: b.bookingRef || undefined,
         requiresReconciliation: !!b.requiresReconciliation || isCustomEstimateProduct(b.productType),
+        // 2026-12-13: 저장한 손님 화면 언어(admin-replay-booking-notifications 와 같은 이유).
+        language: b.language || undefined,
       };
 
       try {

@@ -26,6 +26,7 @@ import QRCode from 'qrcode';
 import { Buffer } from 'buffer';
 import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
+import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 
 const BRAND_DARK = '#1a1a2e';
 const BRAND_GOLD = '#C4956A';
@@ -38,12 +39,13 @@ function buildVoucherHtml(booking, qrDataUrl) {
   const bookingRef = escapeHtml(booking.bookingRef || 'CT-PENDING');
   const transactionId = escapeHtml(booking.transactionId || '-');
   const customerName = escapeHtml(booking.customerName || '');
-  const product = escapeHtml(booking.product || '');
+  // 2026-12-13: 내부 상품 코드 대신 영어 손님용 이름(PDF 는 영어 한 벌). 예약 문서 꼴(productType 만)도 읽는다.
+  const product = escapeHtml(customerServiceLabel(booking, 'en'));
   const tourDate = escapeHtml(booking.tourDate || '');
   const pickupLocation = escapeHtml(booking.pickupLocation || 'Hotel Lobby');
   const dropoffLocation = escapeHtml(booking.dropoffLocation || '-');
   const paxCount = escapeHtml(booking.paxCount || 1);
-  const vehicleType = escapeHtml(booking.vehicleType || 'Staria');
+  const vehicleType = escapeHtml(customerVehicleLabel(booking.vehicleType || 'Staria'));
   const amountUSD = escapeHtml(booking.amountUSD || '0');
   const amountKRW = (booking.amountKRW || 0).toLocaleString('en-US');
   // 고른 시각이 있을 때만 줄을 만든다. 처리기·PDF 다시 받기(문서)·날짜 변경(문서 펼침) 세 길 모두 같은 도우미로 읽는다.
@@ -147,7 +149,6 @@ function buildVoucherHtml(booking, qrDataUrl) {
     border-radius: 8px;
   }
   .driver .label { color: #166534; font-size: 10px; font-weight: 700; }
-  .driver .name { color: ${BRAND_DARK}; font-size: 16px; font-weight: 700; margin: 6px 0; }
   .driver .contact { color: #6b7280; font-size: 9.5px; line-height: 1.6; }
 
   .notes-qr {
@@ -221,8 +222,9 @@ function buildVoucherHtml(booking, qrDataUrl) {
   ${reconciliationNotice}
 
   <div class="driver">
-    <div class="label">Your Driver</div>
-    <div class="name">Taeo</div>
+    <div class="label">Driver Details</div>
+    <div class="contact">Your assigned driver's details will be sent to you before pickup via KakaoTalk/WhatsApp/LINE.</div>
+    <div class="label" style="margin-top:8px;">CocoTrip Support</div>
     <div class="contact">
       WhatsApp: +82-10-8714-0611<br>
       Email: cocotripkr@gmail.com
@@ -234,7 +236,7 @@ function buildVoucherHtml(booking, qrDataUrl) {
       <h3>IMPORTANT NOTES</h3>
       <ul>
         <li>Please be ready 10 minutes before pickup time</li>
-        <li>Contact driver via WhatsApp if needed</li>
+        <li>Contact CocoTrip via WhatsApp if needed</li>
         <li>Driver will hold a sign with your name at hotel lobby</li>
       </ul>
     </div>
