@@ -69,7 +69,7 @@ function pickLang(language) {
   return LANGS.includes(l) ? l : 'en';
 }
 
-// ponytail: memo 머리 규칙이 api/_ai-employees.js memoDetailsForAi 와 2곳 — 꼴이 바뀌면 같이 고친다.
+// ponytail: memo 머리 규칙이 api/_shared/booking-details.js memoDetails 와 2곳 — 꼴이 바뀌면 같이 고친다.
 function tourFromMemo(memo, code) {
   if (typeof memo !== 'string' || !memo) return null;
   const parts = memo.split(' | ');

@@ -149,10 +149,12 @@ describe('booking-processor segments', () => {
     expect(calls).toContain('claim:voucher');
     expect(calls).toContain('sendBookingConfirmation');
     expect(calls).toContain('complete:voucher');
-    expect(calls.some((c) => c === 'generateConfirmationEmail' || c === 'buildDefault')).toBe(true);
+    expect(calls).toContain('buildDefault');
     expect(calls.indexOf('claim:voucher')).toBeLessThan(calls.indexOf('sendBookingConfirmation'));
     expect(calls.indexOf('sendBookingConfirmation')).toBeLessThan(calls.indexOf('complete:voucher'));
-    expect(calls).toContain('generateVoucherText');
+    // 2026-12-13: 확인 메일·바우처 글에 AI 를 부르지 않는다.
+    expect(calls).not.toContain('generateVoucherText');
+    expect(calls).not.toContain('generateConfirmationEmail');
     expect(results.steps.email).toBe('ok');
     expect(results.steps.voucherStatus).toBe('ok');
     expect(calls).not.toContain('release:voucher');

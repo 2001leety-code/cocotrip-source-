@@ -20,6 +20,8 @@ import {
 const appendBooking = vi.fn(async () => ({ appendedRow: '시트1!A2' }));
 const sendBookingConfirmation = vi.fn(async () => undefined);
 const generateConfirmationEmail = vi.fn(async () => ({ subject: 's', html: 'h', text: 't' }));
+// 2026-12-13: 확인 메일은 정해진 틀 하나 → 메일이 받는 예약은 틀에서 본다.
+const buildDefault = vi.fn((..._args: any[]) => ({ subject: 's', html: 'h', text: 't' }));
 let db: ReturnType<typeof createFakeFirestore>;
 
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn() }));
@@ -36,7 +38,7 @@ vi.mock('../../api/_google-sheets.js', () => ({
 }));
 vi.mock('../../api/_send-email.js', () => ({
   sendBookingConfirmation: (...a: any[]) => sendBookingConfirmation(...a),
-  buildDefaultConfirmationEmail: () => ({ subject: 's', html: 'h', text: 't' }),
+  buildDefaultConfirmationEmail: (...a: any[]) => buildDefault(...a),
 }));
 vi.mock('../../api/_ai-employees.js', () => ({
   generateConfirmationEmail: (...args: any[]) => generateConfirmationEmail(...args),
@@ -98,6 +100,7 @@ beforeEach(() => {
   sendBookingConfirmation.mockImplementation(async () => undefined);
   generateConfirmationEmail.mockClear();
   generateConfirmationEmail.mockImplementation(async () => ({ subject: 's', html: 'h', text: 't' }));
+  buildDefault.mockClear();
   db = createFakeFirestore({
     [`bookings/${ORDER}`]: {
       paymentVerified: true, captureID: 'CAP-1', uid: 'u1', amountUSD: 9.9,
@@ -151,7 +154,7 @@ describe('정상 경로 — 세 단계가 다 끝나야 completed', () => {
 
     expect(r.body.outcome).toBe(OUTCOME.COMPLETED);
     const sheetBooking = appendBooking.mock.calls[0][0];
-    const emailBooking = generateConfirmationEmail.mock.calls[0][0];
+    const emailBooking = buildDefault.mock.calls[0][0];
     for (const delivered of [sheetBooking, emailBooking]) {
       expect(delivered).toMatchObject({
         amountUSD: '9.90',
@@ -173,7 +176,7 @@ describe('정상 경로 — 세 단계가 다 끝나야 completed', () => {
     expect(r.statusCode).toBe(503);
     expect(r.body).toMatchObject({ ok: false, code: 'ORDER_CHECK_UNAVAILABLE' });
     expect(appendBooking).not.toHaveBeenCalled();
-    expect(generateConfirmationEmail).not.toHaveBeenCalled();
+    expect(buildDefault).not.toHaveBeenCalled();
     expect(sendBookingConfirmation).not.toHaveBeenCalled();
     expect(global.fetch).not.toHaveBeenCalled();
   });

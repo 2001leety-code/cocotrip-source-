@@ -22,20 +22,20 @@ describe('buildDefaultConfirmationEmail — 언어별 폴백', () => {
   it('ja: 제목·본문이 일본어', () => {
     const { subject, html, text } = buildDefaultConfirmationEmail(BOOKING, null, null, 'ja');
     expect(subject).toContain('ご予約が確定');
-    expect(html).toContain('予約サマリー');
+    expect(html).toContain('予約番号');
     expect(text).toContain('ご予約が確定');
   });
 
   it('zh: 제목·본문이 중국어', () => {
     const { subject, html } = buildDefaultConfirmationEmail(BOOKING, null, null, 'zh');
     expect(subject).toContain('预订已确认');
-    expect(html).toContain('预订摘要');
+    expect(html).toContain('预订编号');
   });
 
   it('ko: 제목·본문이 한국어', () => {
     const { subject, html } = buildDefaultConfirmationEmail(BOOKING, null, null, 'ko');
     expect(subject).toContain('예약이 확정');
-    expect(html).toContain('예약 요약');
+    expect(html).toContain('예약 번호');
   });
 
   it('en 기본값 + 미지원 언어는 영어 폴백', () => {
@@ -61,12 +61,14 @@ describe('buildDefaultConfirmationEmail — 픽업·출발 시각 줄', () => {
     ja: ['ピックアップ・出発時刻', '19:30（韓国時間）'],
     zh: ['接送/出发时间', '19:30（韩国时间）'],
   };
+  // 2026-12-13 안 C v2: HTML 은 칸 이름 없이 큰 시각 + 작은 "한국 시간" 글자(글자판은 칸 이름 그대로).
+  const SHORT: Record<string, string> = { en: 'Korea time', ko: '한국 시간', ja: '韓国時間', zh: '韩国时间' };
 
-  it.each(Object.entries(ROWS))('%s: HTML·글 본문 모두 칸 이름 + 한국 시간 표기, 날짜 줄 바로 다음', (lang, [label, value]) => {
+  it.each(Object.entries(ROWS))('%s: HTML 은 시각 + 한국 시간, 글 본문은 칸 이름 + 한국 시간 표기, 날짜 줄 바로 다음', (lang, [label, value]) => {
     const { html, text } = buildDefaultConfirmationEmail({ ...BOOKING, pickupTime: '19:30' }, null, null, lang);
-    expect(html).toContain(`>${label}</td>`);
-    expect(html).toContain(`>${value}</td>`);
-    expect(html.indexOf(label)).toBeGreaterThan(html.indexOf('2026-08-01'));
+    expect(html).toContain('19:30');
+    expect(html).toContain(SHORT[lang]);
+    expect(html.lastIndexOf('19:30')).toBeGreaterThan(html.lastIndexOf('2026-08-01'));
     expect(text).toContain(`2026-08-01\n${label}:  ${value}\n`);
   });
 
@@ -74,13 +76,15 @@ describe('buildDefaultConfirmationEmail — 픽업·출발 시각 줄', () => {
     for (const b of [BOOKING, { ...BOOKING, pickupTime: '' }, { ...BOOKING, pickupTime: '25:00' }]) {
       const { html, text } = buildDefaultConfirmationEmail(b, null, null, lang);
       expect(html).not.toContain(label);
+      expect(html).not.toContain(SHORT[lang]);
       expect(text).not.toContain(label);
     }
   });
 
   it('처리기 칸이 없어도 플랜 카드 memo 시각을 같은 꼴로', () => {
-    const { html } = buildDefaultConfirmationEmail({ ...BOOKING, memo: 'Inline booking from plan P | Time: 6:05 | Pickup: A' }, null, null, 'en');
-    expect(html).toContain('>06:05 (Korea time)</td>');
+    const { html, text } = buildDefaultConfirmationEmail({ ...BOOKING, memo: 'Inline booking from plan P | Time: 6:05 | Pickup: A' }, null, null, 'en');
+    expect(html).toContain('06:05');
+    expect(text).toContain('06:05 (Korea time)');
   });
 });
 
@@ -104,7 +108,7 @@ describe('buildDefaultConfirmationEmail — 상품 이름·기사 안내·깃발
     }
   });
 
-  it.each(['ko', 'en', 'ja', 'zh'])('%s: Taeo·🎌 없음, 🇰🇷 푸터, 기사 안내 + CocoTrip 문의처, 기사 연락 말 없음', (lang) => {
+  it.each(['ko', 'en', 'ja', 'zh'])('%s: Taeo·🎌 없음, 🇰🇷 없음, 기사 안내 + CocoTrip 문의처, 기사 연락 말 없음', (lang) => {
     const { html, text } = buildDefaultConfirmationEmail(NIGHT, null, null, lang);
     for (const out of [html, text]) {
       expect(out).not.toContain('Taeo');
@@ -117,7 +121,7 @@ describe('buildDefaultConfirmationEmail — 상품 이름·기사 안내·깃발
       for (const w of ['day before', '전날', '前日', '前一天']) expect(out).not.toContain(w);
     }
     expect(html).toContain('wa.me/821087140611');
-    expect(html).toContain('🇰🇷');
+    expect(html).not.toContain('🇰🇷');
     expect(html).toContain('CocoTrip');
   });
 

@@ -13,9 +13,10 @@
  */
 
 import { createLlmModel } from './_shared/llm/index.js';
-import { loadPricingSpec } from './_shared/pricing.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
-import { bookingPickupTime, planCardHead } from './_shared/pickup-time.js';
+import { bookingPickupTime } from './_shared/pickup-time.js';
+// 공항 칸·memo 조각 읽기는 확인 메일 틀과 같은 한 곳(2026-12-13 옮김, 동작 그대로).
+import { airportDetails, memoDetails } from './_shared/booking-details.js';
 
 // ── 공통 사업 정보 컨텍스트 ─────────────────────────────────────────────
 const BUSINESS_CONTEXT = `
@@ -69,6 +70,7 @@ function extractJSON(text) {
 // 픽업·출발 시각은 pickupTime 칸 하나로 넘긴다(HH:MM — _shared/pickup-time.js, PDF·기본 메일·지갑과 같은 값).
 // 목록에 칸을 더하면 처리방침 제5·6조의 Gemini·Anthropic 줄 항목도 같이 고친다
 // (시험: tests/unit/ai-employees-data-trim-20261210.test.ts).
+// 2026-12-13: 확인 메일·바우처 글(generateConfirmationEmail·generateVoucherText)은 처리기가 더는 부르지 않는다 — 정해진 틀(_send-email.js).
 const TRIP_FIELDS = ['bookingRef', 'customerName', 'product', 'tourDate', 'pickupLocation', 'dropoffLocation', 'paxCount', 'vehicleType'];
 const BOOKING_AI_FIELDS = {
   confirmation: [...TRIP_FIELDS, 'pickupTime', 'amountUSD', 'requiresReconciliation', 'airport', 'bookingDetails'],
@@ -90,7 +92,7 @@ function bookingForAi(booking, fields) {
   for (const key of fields) {
     if (key === 'customerName' && emailLocal && src.customerName === emailLocal) continue;
     if (key === 'airport') {
-      const airport = airportForAi(src.airport);
+      const airport = airportDetails(src.airport);
       if (airport) out.airport = airport;
       continue;
     }
@@ -100,79 +102,13 @@ function bookingForAi(booking, fields) {
       continue;
     }
     if (key === 'bookingDetails') {
-      const details = memoDetailsForAi(src.memo);
+      const details = memoDetails(src.memo);
       if (details) out.bookingDetails = details;
       continue;
     }
     if (isPlainValue(src[key]) && src[key] !== '') out[key] = src[key];
   }
   return out;
-}
-
-// 공항 칸: 터미널·편명(글자)과 짐 수(0 이상 숫자)만. 남는 칸이 없으면 airport 열쇠를 아예 넣지 않는다
-// (프롬프트가 "airport 칸이 있으면"으로 가르므로 빈 칸을 주면 빈 항공편 안내를 쓸 수 있다).
-function airportForAi(airport) {
-  if (!airport || typeof airport !== 'object') return null;
-  const out = {};
-  if (typeof airport.terminal === 'string' && airport.terminal) out.terminal = airport.terminal;
-  if (typeof airport.flightNumber === 'string' && airport.flightNumber) out.flightNumber = airport.flightNumber;
-  const lug = airport.luggage && typeof airport.luggage === 'object' ? airport.luggage : {};
-  const luggage = {};
-  for (const size of ['small', 'medium', 'large']) {
-    const n = lug[size];
-    if (typeof n === 'number' && Number.isFinite(n) && n >= 0) luggage[size] = n;
-  }
-  if (Object.keys(luggage).length) out.luggage = luggage;
-  return Object.keys(out).length ? out : null;
-}
-
-// 투어 예약창 memo 의 'Tour: <이름>' 은 이 목록에 있을 때만 넘긴다(손님 자유 메모가 투어 이름 꼴로 새지 않게).
-// 시험이 src/data/tours.ts 의 title.en 과 같은지 잠근다.
-// ponytail: 정적 투어 이름만 — 어드민이 Firestore 에만 올린 투어는 이름이 빠진다(다른 칸은 그대로). 늘면 발행된 투어 이름을 서버에서 읽는다.
-const TOUR_NAMES = new Set([
-  'Seoul City Full-Day Tour',
-  'Seoul Night Tour',
-  'Danyang Nature Day Tour',
-  'Incheon & Ganghwa Island Tour',
-  'DMZ & Paju Day Tour',
-  'Nami Island & Chuncheon Tour',
-  'Gyeongju History Day Tour',
-  'Busan City Day Tour',
-  'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)',
-]);
-
-// memo 에서 정해진 꼴 조각만 고른다(2026-12-10 총괄 검토: 투어 이름·추가 선택·한복·기사 언어가 memo 에만 있다. 시각은 pickupTime 칸).
-// 손님이 쓴 조각(전화·픽업·메신저·메모·동의·보호자 줄)은 꼴이 달라 지나가지 못하고, 값은 언어 코드·숫자와
-// 닫힌 목록(투어 이름, 가격표 추가 선택 id)만 통과한다 → 손님 글 칸에 ' | Add-ons: …' 를 꾸며 넣어도 목록 밖 값은 못 나간다.
-function memoDetailsForAi(memo) {
-  if (typeof memo !== 'string' || !memo) return null;
-  const parts = memo.split(' | ');
-  const out = {};
-  // 투어 예약창(TourBookingDialog): 맨 앞 세 조각 = 'Tour: <이름>' · '<n> pax' · '<XX> driver'
-  const tour = /^Tour: (.+)$/.exec(parts[0]);
-  const driver = /^(EN|JA|ZH|KO) driver$/.exec(parts[2] || '');
-  if (tour && /^\d{1,2} pax$/.test(parts[1] || '') && driver) {
-    if (TOUR_NAMES.has(tour[1])) out.tourName = tour[1];
-    out.driverLanguage = driver[1];
-    const addOnLine = parts.find((p) => p.startsWith('Add-ons: '));
-    if (addOnLine) {
-      const known = new Set(((loadPricingSpec() || {}).addons?.items || []).map((a) => a.id));
-      const ids = addOnLine.slice('Add-ons: '.length).split(', ').filter((id) => known.has(id));
-      if (ids.length) out.addOns = ids;
-    }
-    const hanbok = parts.map((p) => /^Hanbok: (\d{1,2}) pax$/.exec(p)).find(Boolean);
-    if (hanbok && Number(hanbok[1]) > 0) out.hanbokCount = Number(hanbok[1]);
-    return out;
-  }
-  // 플랜 상세 결제 카드(InlineBookingCard): 'Inline booking from plan … | Time: HH:MM | … | Driver lang: XX'
-  // (투어 꼴이면 위에서 끝난다 — 손님 Notes 에 꾸민 플랜 카드 줄이 투어 예약 값을 덮지 못하게.
-  //  머리는 첫 조각일 때만 — 장바구니 /charter Notes 에 꾸민 머리도 막는다, planCardHead)
-  const head = planCardHead(parts);
-  if (head >= 0) {
-    const lang = parts.slice(head).map((p) => /^Driver lang: (EN|JA|ZH|KO)$/.exec(p)).find(Boolean);
-    if (lang) out.driverLanguage = lang[1];
-  }
-  return Object.keys(out).length ? out : null;
 }
 
 // ═══════════════════════════════════════════════════════════════════════

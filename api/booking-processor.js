@@ -37,10 +37,6 @@ function isAdminBypassOrder(orderID) {
   return typeof orderID === 'string' && orderID.startsWith('ADMIN-BYPASS-');
 }
 import { sendBookingConfirmation, buildDefaultConfirmationEmail, sendEmail } from './_send-email.js';
-import {
-  generateConfirmationEmail,
-  generateVoucherText,
-} from './_ai-employees.js';
 import { generateVoucherPDF } from './_generate-voucher.js';
 import { createWalletPass }   from './_create-wallet-pass.js';
 import { loadPricingSpec } from './_shared/pricing.js';
@@ -523,7 +519,9 @@ const originalHandler = async (event) => {
     pickupLocation: cleanPickupText(pickupLocation),
     dropoffLocation: cleanPickupText(dropoffLocation),
     paxCount: paxCount || 1,
-    vehicleType: vehicleType || '스타리아',
+    // 2026-12-13 (운영자 "비면 줄 빼기"): 차종이 안 온 예약에 '스타리아'를 채우지 않는다 — 메일·바우처는 빈 값이면 차량 줄을 안 그린다.
+    //   이 객체는 예약 문서에 안 쓰인다(보여 주기만: 메일·바우처·텔레그램 '-'·시트 빈칸).
+    vehicleType: vehicleType || '',
     amountUSD: amountUSDSafe.toFixed(2),
     amountKRW,
     exchangeRate,
@@ -755,27 +753,10 @@ const originalHandler = async (event) => {
     // 관리 링크를 PayPal 주소로 따로 보낼 예약인데 확인 메일에서 멈춤 → 결과 미상 알림에 한 줄 더(링크·주소는 안 적음).
     let manageLinkHeld = false;
     try {
-      let emailContent;
-      let voucherText = '';
-
-      // Gemini로 이메일 + 바우처 생성 시도
-      // 2026-12-12 (Fable 검토 꼭 1): 받는 곳이 결제한 PayPal 주소가 아니면(폼 이메일 — 남의 주소일 수 있다) AI 를 쓰지 않고
-      //   기본 템플릿(정해진 글 + 칸마다 escape, AI 실패 때와 같은 메일). 손님이 넣은 이름·픽업 글이 AI 프롬프트에 들어가
-      //   회사 주소에서 남에게 가는 메일의 제목·본문·바우처 글이 되는 길을 막는다.
-      //   받는 곳 = PayPal 주소(폼 이메일 없음·같은 주소)면 지금처럼 AI.
-      if (!sameEmailAddress(booking.customerEmail, payerEmail)) {
-        emailContent = buildDefaultConfirmationEmail(booking, walletUrl, itineraryData, language, !!pdfBuffer);
-      } else {
-        try {
-          [emailContent, voucherText] = await Promise.all([
-            generateConfirmationEmail(booking, language),
-            generateVoucherText(booking),
-          ]);
-        } catch (aiErr) {
-          console.warn('[booking-processor] AI 이메일 생성 실패, 기본 템플릿 사용:', aiErr.message);
-          emailContent = buildDefaultConfirmationEmail(booking, walletUrl, itineraryData, language, !!pdfBuffer);
-        }
-      }
+      // 2026-12-13 (운영자: 안 C v2 "그대로 코드에 넣기"): 확인 메일은 모든 예약이 정해진 틀 하나(AI 가 쓴 메일·바우처 글 없음).
+      //   받는 곳이 PayPal 주소든 폼 이메일이든 같은 메일. PDF 가 없으면 .txt 바우처도 없다(본문에 사실이 다 있음).
+      const emailContent = buildDefaultConfirmationEmail(booking, walletUrl, itineraryData, language, !!pdfBuffer);
+      const voucherText = '';
 
       // 게스트 예약 관리(취소) 링크 (2026-10-23, ②a) — Firestore 원본(storedBooking)으로만 판정·발급.
       //   발급 실패는 링크 없이 발송(확인 메일이 우선).

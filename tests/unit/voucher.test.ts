@@ -206,10 +206,16 @@ describe('api/_generate-voucher — 상품 이름·기사 안내·차량 이름 
     expect(html).toContain('cocotripkr@gmail.com');
   });
 
-  it('차량: staria → Hyundai Staria, 모르는 값은 그대로, 없으면 Hyundai Staria', async () => {
+  // 2026-12-13 (운영자 "비면 줄 빼기"): 차종이 없으면 'Staria' 를 채우지 않고 Vehicle 줄을 안 그린다.
+  it('차량: staria → Hyundai Staria, 모르는 값은 그대로, 없거나 빈칸이면 Vehicle 줄 없음', async () => {
     expect(await htmlFor({ ...BASE_BOOKING, vehicleType: 'staria' })).toContain('>Hyundai Staria<');
     expect(await htmlFor({ ...BASE_BOOKING, vehicleType: 'van' })).toContain('>van<');
-    expect(await htmlFor({ ...BASE_BOOKING, vehicleType: undefined })).toContain('>Hyundai Staria<');
+    for (const vehicleType of [undefined, '', '   ']) {
+      const html = await htmlFor({ ...BASE_BOOKING, vehicleType });
+      expect(html, JSON.stringify(vehicleType)).not.toContain('>Vehicle<');
+      expect(html).not.toContain('Staria');
+      expect(html).toContain('>Party Size<');
+    }
   });
 
   it('PDF 다시 받기 길(예약 문서: product 없이 productType)도 이름이 나온다', async () => {

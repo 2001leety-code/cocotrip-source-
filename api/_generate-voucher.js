@@ -45,7 +45,8 @@ function buildVoucherHtml(booking, qrDataUrl) {
   const pickupLocation = escapeHtml(booking.pickupLocation || 'Hotel Lobby');
   const dropoffLocation = escapeHtml(booking.dropoffLocation || '-');
   const paxCount = escapeHtml(booking.paxCount || 1);
-  const vehicleType = escapeHtml(customerVehicleLabel(booking.vehicleType || 'Staria'));
+  // 2026-12-13 (운영자 "비면 줄 빼기"): 차종이 없으면 'Staria' 를 채우지 않고 Vehicle 줄을 안 그린다.
+  const vehicleType = escapeHtml(customerVehicleLabel(booking.vehicleType));
   const amountUSD = escapeHtml(booking.amountUSD || '0');
   const amountKRW = (booking.amountKRW || 0).toLocaleString('en-US');
   // 고른 시각이 있을 때만 줄을 만든다. 처리기·PDF 다시 받기(문서)·날짜 변경(문서 펼침) 세 길 모두 같은 도우미로 읽는다.
@@ -214,7 +215,7 @@ function buildVoucherHtml(booking, qrDataUrl) {
       <tr><td class="label">Pickup</td><td class="value">${pickupLocation}</td></tr>
       <tr><td class="label">Destination</td><td class="value">${dropoffLocation}</td></tr>
       <tr><td class="label">Party Size</td><td class="value">${paxCount} person(s)</td></tr>
-      <tr><td class="label">Vehicle</td><td class="value">${vehicleType}</td></tr>
+      ${vehicleType ? `<tr><td class="label">Vehicle</td><td class="value">${vehicleType}</td></tr>` : ''}
       <tr><td class="label">Amount Paid</td><td class="value">$${amountUSD} USD (approx. KRW ${amountKRW})</td></tr>
     </table>
   </div>

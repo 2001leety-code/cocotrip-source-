@@ -159,12 +159,14 @@ describe('booking-processor — 예약자(폼) 이름·이메일 (결정 d)', ()
   it('예약자 칸이 없으면(장바구니·옛 예약) 지금처럼 PayPal 이름·이메일', async () => {
     seed({ bookerLastName: undefined, bookerFirstName: undefined, bookerName: undefined, bookerEmail: undefined });
     await run();
-    for (const list of [...customerSides(), seen.ai, seen.aiVoucher]) {
+    // 2026-12-13: 받는 곳이 PayPal 주소여도 정해진 틀 1번, AI 메일·바우처 글 0번.
+    for (const list of [...customerSides(), seen.template]) {
       expect(list).toHaveLength(1);
       expect(list[0].customerName).toBe(PAYER.name);
       expect(list[0].customerEmail).toBe(PAYER.email);
     }
-    expect(seen.template).toHaveLength(0);
+    expect(seen.ai).toHaveLength(0);
+    expect(seen.aiVoucher).toHaveLength(0);
     expect(seen.confirm).toHaveLength(1);
     expect(seen.confirm[0][0]).toBe(PAYER.email);
     expect(seen.confirm[0][5]).toMatchObject({ url: expect.stringContaining('/booking/manage#t=') });
@@ -341,9 +343,9 @@ describe('booking-processor — 확인 메일과 관리 링크 받는 곳 (결�
     seed({ bookerEmail: ' PAYER@Example.INVALID ' });
     await run();
     expect(seen.confirm).toHaveLength(1);
-    // 받는 곳 = PayPal 주소 → AI 메일 그대로(Fable 꼭 1 은 남의 주소일 때만).
-    expect(seen.ai).toHaveLength(1);
-    expect(seen.template).toHaveLength(0);
+    // 받는 곳 = PayPal 주소 → 2026-12-13 부터 이 길도 정해진 틀(AI 메일 없음).
+    expect(seen.ai).toHaveLength(0);
+    expect(seen.template).toHaveLength(1);
     expect(seen.pendingAtConfirm[0]).toBeNull();
     expect(seen.confirm[0][5]).toMatchObject({ url: expect.stringContaining('/booking/manage#t=') });
     expect(seen.plain).toHaveLength(0);
