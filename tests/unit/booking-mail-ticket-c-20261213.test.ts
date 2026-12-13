@@ -664,7 +664,6 @@ const NOTE_MEET: Record<Lang, string> = {
   ja: '18時に明洞駅3番出口横の小さな公園で合流して出発します。3番出口は明洞聖堂方面です。',
   zh: '18:00在明洞站3号出口旁的小公园会合后出发。3号出口朝明洞圣堂方向。',
 };
-const READY: Record<Lang, string> = { en: 'Please be ready 10 minutes', ko: '픽업 시간 10분 전까지', ja: '10分前までに', zh: '前10分钟做好准备' };
 const NIGHT = { ...BASE, product: 'tour_seoul_night', pickupTime: '18:00' };
 // 나이트투어 "투어 전에 확인해 주세요" 두 줄(픽업 말 없음, 2026-12-14 총괄).
 const READY_MEET: Record<Lang, string> = { en: 'Please arrive at the meeting point 10 minutes early.', ko: '집합 시간 10분 전까지 도착해 주세요.', ja: '集合時間の10分前までに集合場所へお越しください。', zh: '请在集合时间前10分钟到达集合地点。' };
@@ -710,6 +709,10 @@ describe('N. 서울 나이트투어 — 손님 호텔·호텔 로비 피켓 대�
     for (const s of [out.html, out.text]) {
       expect(s).not.toContain(MEET_LABEL[lang]);
       expect(s).not.toContain(NOTE_MEET[lang]);
+      // "투어 전에 확인해 주세요" 두 줄도 옛 글자(픽업) 그대로.
+      expect(s).toContain(READY_OLD[lang]);
+      expect(s).not.toContain(READY_MEET[lang]);
+      expect(s).not.toContain(DRIVER_MEET[lang]);
     }
   });
 
