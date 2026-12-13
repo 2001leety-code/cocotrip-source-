@@ -118,6 +118,17 @@ export const memoWithoutPickup = (memo) => String(memo || '').split(' | ').filte
 // PDF 바우처(영어 한 벌) 안내 줄.
 export const MEETING_POINT_VOUCHER_NOTE = 'Meet at 6 PM at the small park beside Myeongdong Station Exit 3 (Exit 3 faces Myeongdong Cathedral)';
 
+// 집합 장소 상품의 "투어 전에 확인해 주세요" 두 줄 — 픽업이 없으니 "픽업 시간 10분 전 준비"·"픽업 전에 기사 정보" 대신(2026-12-14 총괄).
+// 확인 메일(4개 언어)·PDF 바우처(영어)가 읽는다. 다른 상품 글은 각 파일 그대로.
+export const MEETING_POINT_NOTES = {
+  en: { ready: 'Please arrive at the meeting point 10 minutes early.', driverInfo: "Your assigned driver's details will be sent to you before the tour via WhatsApp/LINE." },
+  ko: { ready: '집합 시간 10분 전까지 도착해 주세요.', driverInfo: '배정된 기사 정보는 투어 전에 카카오톡/WhatsApp/LINE으로 보내드립니다.' },
+  ja: { ready: '集合時間の10分前までに集合場所へお越しください。', driverInfo: '担当ドライバーの情報は、ツアー前にWhatsApp/LINEでお送りします。' },
+  zh: { ready: '请在集合时间前10分钟到达集合地点。', driverInfo: '司机信息将在行程开始前通过WhatsApp/LINE发送给您。' },
+};
+export const MEETING_POINT_VOUCHER_READY = 'Please arrive at the meeting point 10 minutes early';
+export const MEETING_POINT_VOUCHER_DRIVER = "Your assigned driver's details will be sent to you before the tour via KakaoTalk/WhatsApp/LINE.";
+
 // 처리기(booking-processor.js airportMemoLine)가 memo 앞에 붙이는 공항 안내 줄을 같은 식으로 다시 만들어 떼어 낸다
 // (메일이 읽는 쪽만, 2026-12-13 Astra 2). 뗀 뒤에는 'Tour:' 가 다시 첫 조각이고, 손님이 공항 칸에 ' | Tour: …' 를
 // 적어도 그 글은 떼어 낸 안내 줄 안에 있어 투어 조각으로 읽히지 않는다. 안 맞으면 memo 그대로(투어 이름 등이 빠질 뿐).

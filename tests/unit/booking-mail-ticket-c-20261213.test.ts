@@ -666,6 +666,11 @@ const NOTE_MEET: Record<Lang, string> = {
 };
 const READY: Record<Lang, string> = { en: 'Please be ready 10 minutes', ko: '픽업 시간 10분 전까지', ja: '10分前までに', zh: '前10分钟做好准备' };
 const NIGHT = { ...BASE, product: 'tour_seoul_night', pickupTime: '18:00' };
+// 나이트투어 "투어 전에 확인해 주세요" 두 줄(픽업 말 없음, 2026-12-14 총괄).
+const READY_MEET: Record<Lang, string> = { en: 'Please arrive at the meeting point 10 minutes early.', ko: '집합 시간 10분 전까지 도착해 주세요.', ja: '集合時間の10分前までに集合場所へお越しください。', zh: '请在集合时间前10分钟到达集合地点。' };
+const DRIVER_MEET: Record<Lang, string> = { en: "Your assigned driver's details will be sent to you before the tour via WhatsApp/LINE.", ko: '배정된 기사 정보는 투어 전에 카카오톡/WhatsApp/LINE으로 보내드립니다.', ja: '担当ドライバーの情報は、ツアー前にWhatsApp/LINEでお送りします。', zh: '司机信息将在行程开始前通过WhatsApp/LINE发送给您。' };
+const READY_OLD: Record<Lang, string> = { en: 'Please be ready 10 minutes before pickup time.', ko: '픽업 시간 10분 전까지 준비해 주세요.', ja: 'ピックアップ時間の10分前までにご準備ください。', zh: '请在接送时间前10分钟做好准备。' };
+const PICKUP_WORD: Record<Lang, string> = { en: 'pickup', ko: '픽업', ja: 'ピックアップ', zh: '接送' };
 
 describe('N. 서울 나이트투어 — 손님 호텔·호텔 로비 피켓 대신 집합 장소', () => {
   it.each(LANGS)('%s: 집합 장소 줄·안내가 HTML·글자판에 있고 손님 호텔·피켓·호텔 로비가 없다', (lang) => {
@@ -683,9 +688,17 @@ describe('N. 서울 나이트투어 — 손님 호텔·호텔 로비 피켓 대�
         expect(s, why).not.toContain('Lotte Hotel Seoul');
       }
       expect(hasLabel(out, PICKUP[lang]), why).toBe(false);
-      // 안내 줄 순서: 기사 정보 → 10분 전 → 집합 안내(피켓 자리).
-      expect(out.text.indexOf(NOTE_MEET[lang]), why).toBeGreaterThan(out.text.indexOf(READY[lang]));
-      expect(out.text.indexOf(READY[lang]), why).toBeGreaterThan(0);
+      // 안내 줄: 픽업 말 없이 기사 정보(투어 전) → 집합 10분 전 도착 → 집합 안내(피켓 자리).
+      for (const s of [out.html, out.text]) {
+        expect(s, why).toContain(READY_MEET[lang]);
+        expect(s, why).toContain(DRIVER_MEET[lang]);
+        expect(s, why).not.toContain(READY_OLD[lang]);
+      }
+      const before = out.text.slice(out.text.indexOf(DRIVER_MEET[lang]), out.text.indexOf(NOTE_MEET[lang]));
+      expect(before.toLowerCase(), why).not.toContain(PICKUP_WORD[lang]);
+      expect(out.text.indexOf(NOTE_MEET[lang]), why).toBeGreaterThan(out.text.indexOf(READY_MEET[lang]));
+      expect(out.text.indexOf(READY_MEET[lang]), why).toBeGreaterThan(out.text.indexOf(DRIVER_MEET[lang]));
+      expect(out.text.indexOf(DRIVER_MEET[lang]), why).toBeGreaterThan(0);
     }
   });
 

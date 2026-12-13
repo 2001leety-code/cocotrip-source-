@@ -318,11 +318,12 @@ describe('api/_generate-voucher — 서울 나이트투어 집합 장소 (2026-1
         '      <tr><td class="label">Destination</td><td class="value">Incheon Airport T1</td></tr>',
       ].join('\n'));
       expect(html, why).toContain([
-        '        <li>Please be ready 10 minutes before pickup time</li>',
+        '        <li>Please arrive at the meeting point 10 minutes early</li>',
         '        <li>Contact CocoTrip via WhatsApp if needed</li>',
         '        <li>Meet at 6 PM at the small park beside Myeongdong Station Exit 3 (Exit 3 faces Myeongdong Cathedral)</li>',
       ].join('\n'));
-      for (const bad of ['>Pickup<', 'Hotel Lotte Myeongdong', 'Hotel Lobby', 'hotel lobby', 'sign with your name']) expect(html, `${why} ${bad}`).not.toContain(bad);
+      expect(html, why).toContain("<div class=\"contact\">Your assigned driver's details will be sent to you before the tour via KakaoTalk/WhatsApp/LINE.</div>");
+      for (const bad of ['>Pickup<', 'Hotel Lotte Myeongdong', 'Hotel Lobby', 'hotel lobby', 'sign with your name', 'before pickup']) expect(html, `${why} ${bad}`).not.toContain(bad);
     }
   });
 

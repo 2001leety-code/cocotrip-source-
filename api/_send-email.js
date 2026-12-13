@@ -21,7 +21,7 @@ import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { MAIL_COLOR as C, MAIL_FONT, MAIL_FONT_MONO } from './_shared/mail-theme.js';
-import { memoWithoutAirportNote, productCode, isNoRideBooking, isMeetingPointBooking, MEETING_POINT } from './_shared/booking-details.js';
+import { memoWithoutAirportNote, productCode, isNoRideBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_NOTES } from './_shared/booking-details.js';
 import { checkGmailQuota, incrementGmailSentCount, GMAIL_QUOTA_EXCEEDED } from './_shared/gmail-quota.js';
 import { isPreviewSuppressed, isPreviewEmailSuppressedFor, emailSuppressedReceipt } from './_shared/preview-notification-policy.js';
 import { SMTP_NOT_SENT_CODES } from './_shared/processor-outcome.js';
@@ -373,6 +373,8 @@ const CONFIRM_STR = {
     noteSign: 'Your driver will hold a name sign at the hotel lobby.',
     meetingPoint: MEETING_POINT.en.label, meetingPlace: MEETING_POINT.en.place,
     noteMeet: MEETING_POINT.en.note,
+    noteReadyMeet: MEETING_POINT_NOTES.en.ready,
+    driverInfoMeet: MEETING_POINT_NOTES.en.driverInfo,
     notePdf: 'Your PDF voucher is attached to this email. Please show it to your driver on tour day.',
     why: (site) => `You received this email because you booked a tour on ${site}.`,
     company: ['Company: 주식회사 코코트립 (COCOTRIP)', 'Business No.: 423-88-03168', '201-81, B2, 127 Sinchon-ro, Seodaemun-gu, Seoul'],
@@ -393,6 +395,8 @@ const CONFIRM_STR = {
     noteSign: '기사가 호텔 로비에서 이름 피켓을 들고 대기합니다.',
     meetingPoint: MEETING_POINT.ko.label, meetingPlace: MEETING_POINT.ko.place,
     noteMeet: MEETING_POINT.ko.note,
+    noteReadyMeet: MEETING_POINT_NOTES.ko.ready,
+    driverInfoMeet: MEETING_POINT_NOTES.ko.driverInfo,
     notePdf: 'PDF 바우처가 이 이메일에 첨부되어 있습니다. 투어 당일 기사에게 보여주세요.',
     why: (site) => `${site}에서 투어를 예약하셔서 받으신 메일입니다.`,
     company: ['상호: 주식회사 코코트립', '사업자등록번호: 423-88-03168', '서울특별시 서대문구 신촌로 127 지하2층 201-81호'],
@@ -413,6 +417,8 @@ const CONFIRM_STR = {
     noteSign: 'ドライバーがホテルロビーでネームボードを持ってお待ちします。',
     meetingPoint: MEETING_POINT.ja.label, meetingPlace: MEETING_POINT.ja.place,
     noteMeet: MEETING_POINT.ja.note,
+    noteReadyMeet: MEETING_POINT_NOTES.ja.ready,
+    driverInfoMeet: MEETING_POINT_NOTES.ja.driverInfo,
     notePdf: 'PDFバウチャーがこのメールに添付されています。ツアー当日ドライバーにご提示ください。',
     why: (site) => `${site}でツアーをご予約いただいたため、このメールをお送りしています。`,
     company: ['商号: 주식회사 코코트립 (COCOTRIP)', '事業者登録番号: 423-88-03168', 'ソウル特別市西大門区新村路127 地下2階 201-81号'],
@@ -433,6 +439,8 @@ const CONFIRM_STR = {
     noteSign: '司机将在酒店大堂举名牌等候。',
     meetingPoint: MEETING_POINT.zh.label, meetingPlace: MEETING_POINT.zh.place,
     noteMeet: MEETING_POINT.zh.note,
+    noteReadyMeet: MEETING_POINT_NOTES.zh.ready,
+    driverInfoMeet: MEETING_POINT_NOTES.zh.driverInfo,
     notePdf: 'PDF凭证已附在本邮件中。出行当天请出示给司机。',
     why: (site) => `您在 ${site} 预订了行程，因此收到此邮件。`,
     company: ['公司名称: 주식회사 코코트립 (COCOTRIP)', '营业执照号: 423-88-03168', '首尔特别市西大门区新村路127 地下2层 201-81号'],
@@ -590,7 +598,8 @@ ${rowsTable(f.details.map(([k, v], i, all) => `<tr><td width="40%" valign="top" 
   // 공항 예약에는 "호텔 로비 이름 피켓" 줄을 뺀다(틀린 말을 안 함, 운영자 기본값 2026-12-13).
   // 차·기사가 없는 상품(AI 플래너)에는 기사·픽업·PDF 를 기사에게 보여주기 안내가 하나도 없다 → 덩어리째 없음.
   // 나이트투어는 이름 피켓 대신 집합 장소 안내(공항 칸이 붙어 와도).
-  const notes = f.noRide ? [] : [L.driverInfo, L.noteReady, f.meetAt ? L.noteMeet : f.isAirport ? null : L.noteSign, hasPdf ? L.notePdf : null].filter(Boolean);
+  // 나이트투어는 픽업이 없다 → "픽업 전에"·"픽업 시간 10분 전" 대신 집합 장소용 두 줄.
+  const notes = f.noRide ? [] : [f.meetAt ? L.driverInfoMeet : L.driverInfo, f.meetAt ? L.noteReadyMeet : L.noteReady, f.meetAt ? L.noteMeet : f.isAirport ? null : L.noteSign, hasPdf ? L.notePdf : null].filter(Boolean);
   const before = notes.length ? `
 ${cell('32px 20px 0 20px')}
 <p style="margin:0 0 4px 0;font-size:18px;line-height:24px;font-weight:700;">${L.beforeTitle}</p>

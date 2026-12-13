@@ -27,7 +27,7 @@ import { Buffer } from 'buffer';
 import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
-import { isNoRideBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_VOUCHER_NOTE } from './_shared/booking-details.js';
+import { isNoRideBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_VOUCHER_NOTE, MEETING_POINT_VOUCHER_READY, MEETING_POINT_VOUCHER_DRIVER } from './_shared/booking-details.js';
 
 const VOUCHER_VEHICLES = new Set(['Hyundai Staria', 'Sprinter', 'Bus']);
 
@@ -73,7 +73,7 @@ function buildVoucherHtml(booking, qrDataUrl) {
       <tr><td class="label">Destination</td><td class="value">${dropoffLocation}</td></tr>`;
   const driverRows = noRide ? '' : `
     <div class="label">Driver Details</div>
-    <div class="contact">Your assigned driver's details will be sent to you before pickup via KakaoTalk/WhatsApp/LINE.</div>`;
+    <div class="contact">${meetAt ? MEETING_POINT_VOUCHER_DRIVER : "Your assigned driver's details will be sent to you before pickup via KakaoTalk/WhatsApp/LINE."}</div>`;
 
   const reconciliationNotice = booking.requiresReconciliation
     ? `
@@ -251,7 +251,7 @@ function buildVoucherHtml(booking, qrDataUrl) {
     <div class="notes">
       <h3>IMPORTANT NOTES</h3>
       <ul>${noRide ? '' : `
-        <li>Please be ready 10 minutes before pickup time</li>`}
+        <li>${meetAt ? MEETING_POINT_VOUCHER_READY : 'Please be ready 10 minutes before pickup time'}</li>`}
         <li>Contact CocoTrip via WhatsApp if needed</li>${noRide ? '' : `
         <li>${meetAt ? MEETING_POINT_VOUCHER_NOTE : 'Driver will hold a sign with your name at hotel lobby'}</li>`}
       </ul>
