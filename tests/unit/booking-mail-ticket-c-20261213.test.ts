@@ -487,8 +487,8 @@ describe('F1. 차·기사 없는 상품(ai_planner) · 날짜 미정', () => {
   });
 });
 
-describe('A1. 한복 수 = 한복 대여를 고른 예약에만', () => {
-  it.each(LANGS)('%s: 추가 선택에 hanbok_rental 이 없으면 memo 의 한복 9명은 안 나온다', (lang) => {
+describe('A1. 한복 수 = Hanbok 조각 1개, 1 이상 · 예약 인원 이하', () => {
+  it.each(LANGS)('%s: 예약 인원(2)보다 많은 memo 의 한복 9명은 안 나온다', (lang) => {
     const memo = 'Tour: Seoul City Full-Day Tour | 2 pax | JA driver | Add-ons: japanese_driver | Hanbok: 9 pax';
     const { html, text } = buildDefaultConfirmationEmail({ ...BASE, memo }, null, null, lang);
     const hb = addOnLabel('hanbok_rental', lang) as string;
@@ -700,5 +700,43 @@ describe('R3-4. 지갑 주소 = href 속성 escape (실제 HTML)', () => {
     expect(html).toContain('a=1&amp;b=&quot;x&quot;&gt;&lt;script&gt;');
     expect(html).not.toContain('"><script');
     expect(html).not.toContain('<script');
+  });
+});
+
+describe('R4. Astra r3 — 겹친 구분자 · 진짜 예약창 한복 꼴 · 차 없는 상품의 추가 선택', () => {
+  it.each(LANGS)('%s: " | | " 로 겹쳐 쓴 꾸민 Add-ons 줄도 2개로 세어 아무것도 안 낸다', (lang) => {
+    const memo = 'Tour: Seoul City Full-Day Tour | 2 pax | JA driver | Messenger: LINE: abc | Add-ons: japanese_driver | | Add-ons: none | Hanbok: 0 pax';
+    const { html, text } = buildDefaultConfirmationEmail({ ...BASE, memo }, null, null, lang);
+    for (const out of [html, text]) {
+      expect(out).not.toContain(escapeHtml(addOnLabel('japanese_driver', lang) as string));
+      expect(out).not.toContain(REQ_DRIVER[lang]);
+    }
+  });
+
+  it.each(LANGS)('%s: 예약창이 만드는 "Add-ons: none | Hanbok: 2 pax" 꼴이면 한복 × 2 가 나온다', (lang) => {
+    const memo = 'Tour: Seoul City Full-Day Tour | 2 pax | KO driver | Pickup: Lotte | Add-ons: none | Hanbok: 2 pax | Notes: - | Terms agreed: yes';
+    const { html, text } = buildDefaultConfirmationEmail({ ...BASE, paxCount: 2, memo }, null, null, lang);
+    const hb = addOnLabel('hanbok_rental', lang) as string;
+    expect(html).toContain(escapeHtml(hb) + ' × 2');
+    expect(text).toContain(hb + ' × 2');
+  });
+
+  it.each(LANGS)('%s: 한복 수가 0 이거나 예약 인원보다 많으면 한복 줄이 없다', (lang) => {
+    const hb = addOnLabel('hanbok_rental', lang) as string;
+    for (const n of [0, 3]) {
+      const memo = `Tour: Seoul City Full-Day Tour | 2 pax | KO driver | Add-ons: none | Hanbok: ${n} pax`;
+      const { html, text } = buildDefaultConfirmationEmail({ ...BASE, paxCount: 2, memo }, null, null, lang);
+      for (const out of [html, text]) expect(out, String(n)).not.toContain(hb);
+    }
+  });
+
+  it.each(LANGS)('%s: ai_planner 에 투어 꼴 memo 가 와도 예약 요약·추가 선택·한복이 없다', (lang) => {
+    const b = { ...BASE, product: 'ai_planner_full', paxCount: 2, memo: TOUR_MEMO };
+    const { html, text } = buildDefaultConfirmationEmail(b, null, null, lang);
+    for (const out of [html, text]) {
+      for (const bad of [DETAILS_TITLE[lang], escapeHtml(addOnLabel('hanbok_rental', lang) as string), escapeHtml(addOnLabel('japanese_driver', lang) as string), '日本語']) {
+        expect(out, bad).not.toContain(bad);
+      }
+    }
   });
 });

@@ -77,7 +77,8 @@ export function memoDetails(memo) {
 export function memoDetailsForMail(memo) {
   const out = memoDetails(memo);
   if (!out) return null;
-  const parts = memo.split(' | ');
+  // '|' 하나로 자르고 다듬어 센다 — ' | | ' 처럼 구분자를 겹쳐 쓴 꾸민 줄도 한 조각으로 잡힌다(Astra r3).
+  const parts = memo.split('|').map((p) => p.trim());
   const many = (head) => parts.filter((p) => p.startsWith(head)).length > 1;
   return many('Add-ons: ') || many('Hanbok: ') ? null : out;
 }

@@ -496,16 +496,19 @@ function confirmationFacts(booking, lang) {
     const luggage = luggageLine(air.luggage);
     if (luggage) details.push([L.luggage, luggage]);
     if (DRIVER_LANGUAGE_NAMES[memo.driverLanguage]) details.push([L.driverLanguage, DRIVER_LANGUAGE_NAMES[memo.driverLanguage]]);
+    // memo 는 손님 브라우저가 만든다(Astra 1) → 가격표에 있는 id 만, 한복 수는 아래 Hanbok 조각 규칙.
+    // 기사 언어·추가 선택은 손님이 "요청한" 것이라 라벨도 그렇게 쓴다: 투어 추가 선택은 결제 금액 밖(TourBookingDialog
+    // totalKRW 에 안 들어감)이고 서버(createPaypalOrder)가 값을 매기는 것은 차터 추가 선택(charter-extras.js)뿐이다.
+    // ponytail: 서버가 확인한 추가 선택 목록이 예약에 없다(처리기 booking·결제 단계 모두) — 생기면 그 목록으로 바꾼다.
+    // 예약창은 Add-ons 목록에서 hanbok_rental 을 빼고 수를 'Hanbok: n pax' 조각에 따로 적는다(TourBookingDialog
+    //   effectiveAddons) → 한복은 그 조각만 보고, 1 이상 · 예약 인원 이하일 때만(Astra r3). 차 없는 상품은 이 칸도 없다.
+    const addOns = (memo.addOns || []).filter((id) => id !== 'hanbok_rental').map((id) => addOnLabel(id, lang)).filter(Boolean);
+    const pax = Number(booking.paxCount);
+    const hanbokMax = Number.isInteger(pax) && pax > 0 ? pax : 99;
+    const hanbokLabel = addOnLabel('hanbok_rental', lang);
+    if (hanbokLabel && Number.isInteger(memo.hanbokCount) && memo.hanbokCount >= 1 && memo.hanbokCount <= hanbokMax) addOns.push(`${hanbokLabel} × ${memo.hanbokCount}`);
+    if (addOns.length) details.push([L.addOns, addOns.join(L.listSep)]);
   }
-  // memo 는 손님 브라우저가 만든다(Astra 1) → 가격표에 있는 id 만, 한복 수는 한복 대여를 고른 예약에만.
-  // 기사 언어·추가 선택은 손님이 "요청한" 것이라 라벨도 그렇게 쓴다: 투어 추가 선택은 결제 금액 밖(TourBookingDialog
-  // totalKRW 에 안 들어감)이고 서버(createPaypalOrder)가 값을 매기는 것은 차터 추가 선택(charter-extras.js)뿐이다.
-  // ponytail: 서버가 확인한 추가 선택 목록이 예약에 없다(처리기 booking·결제 단계 모두) — 생기면 그 목록으로 바꾼다.
-  const addOns = (memo.addOns || []).map((id) => {
-    const label = addOnLabel(id, lang);
-    return label && id === 'hanbok_rental' && memo.hanbokCount ? `${label} × ${memo.hanbokCount}` : label;
-  }).filter(Boolean);
-  if (addOns.length) details.push([L.addOns, addOns.join(L.listSep)]);
   const date = oneLine(str(booking.tourDate)).trim();
   const pickup = oneLine(str(booking.pickupLocation)).trim();
   const flight = str(air.flightNumber).trim();
