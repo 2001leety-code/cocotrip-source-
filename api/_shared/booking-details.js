@@ -70,6 +70,27 @@ export function memoDetails(memo) {
   return Object.keys(out).length ? out : null;
 }
 
+// 처리기(booking-processor.js airportMemoLine)가 memo 앞에 붙이는 공항 안내 줄을 같은 식으로 다시 만들어 떼어 낸다
+// (메일이 읽는 쪽만, 2026-12-13 Astra 2). 뗀 뒤에는 'Tour:' 가 다시 첫 조각이고, 손님이 공항 칸에 ' | Tour: …' 를
+// 적어도 그 글은 떼어 낸 안내 줄 안에 있어 투어 조각으로 읽히지 않는다. 안 맞으면 memo 그대로(투어 이름 등이 빠질 뿐).
+// ponytail: 처리기 식의 사본 — 시험이 처리기 글자를 잠근다. 처리기가 원래 memo 를 메일에 따로 넘기면 이 함수를 지운다.
+export function memoWithoutAirportNote(memo, airport) {
+  if (typeof memo !== 'string' || !airport || typeof airport !== 'object') return memo;
+  const { terminal, flightNumber, luggage } = airport;
+  const lug = luggage || {};
+  const or0 = (v) => (v === undefined || v === null ? 0 : v); // 처리기 식(없음·null 이면 0)과 같은 값
+  const [s, m, l] = [or0(lug.small), or0(lug.medium), or0(lug.large)];
+  const total = s + m + l;
+  const parts = [];
+  if (terminal) parts.push(`터미널 ${terminal}`);
+  if (flightNumber) parts.push(`편명 ${flightNumber}`);
+  if (total > 0) parts.push(`수하물 ${total}개(S${s}·M${m}·L${l})`);
+  if (!parts.length) return memo;
+  const note = `✈ ${parts.join(' · ')}`;
+  if (memo === note) return '';
+  return memo.startsWith(`${note} | `) ? memo.slice(note.length + 3) : memo;
+}
+
 // Add-on name in the customer's language, from the price list (no new translations). Unknown id = null.
 export function addOnLabel(id, language) {
   const item = ((loadPricingSpec() || {}).addons?.items || []).find((a) => a.id === id);

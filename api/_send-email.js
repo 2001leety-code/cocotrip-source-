@@ -21,7 +21,7 @@ import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { MAIL_COLOR as C, MAIL_FONT, MAIL_FONT_MONO } from './_shared/mail-theme.js';
-import { airportDetails, memoDetails, addOnLabel } from './_shared/booking-details.js';
+import { memoDetails, memoWithoutAirportNote, addOnLabel } from './_shared/booking-details.js';
 import { checkGmailQuota, incrementGmailSentCount, GMAIL_QUOTA_EXCEEDED } from './_shared/gmail-quota.js';
 import { isPreviewSuppressed, isPreviewEmailSuppressedFor, emailSuppressedReceipt } from './_shared/preview-notification-policy.js';
 import { SMTP_NOT_SENT_CODES } from './_shared/processor-outcome.js';
@@ -289,16 +289,21 @@ const outlineButton = (href, text, F, extraAttr = '') => `<table role="presentat
 // 틀 밖 HTML 에 붙일 때: </body> 앞, 없으면 끝. (바꿀 글자를 함수로 넘긴다 — 주소 속 '$&' 꼴을 JS 가 바꿔 쓰지 않게.)
 const beforeBodyEnd = (html, block) => (html.includes('</body>') ? html.replace('</body>', () => `${block}</body>`) : `${html}${block}`);
 
+// 일정 칸: 객체가 아닌 날·곳·식사·이동은 건너뛴다(Astra 6). 그래도 던지면 부르는 곳이 일정 없이 메일을 만든다.
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const objects = (list) => (Array.isArray(list) ? list.filter(isObj) : []);
+const safeRender = (fn) => { try { return fn(); } catch { return ''; } };
+
 function renderItineraryHTML(itinerary, F) {
   if (!Array.isArray(itinerary) || itinerary.length === 0) return '';
   const small = `font-size:14px;line-height:20px;color:${C.ink600};`;
   let rows = '';
-  for (const day of itinerary) {
+  for (const day of objects(itinerary)) {
     rows += `<tr><td style="padding:16px 0 8px 0;border-bottom:1px solid ${C.line200};font-size:16px;line-height:24px;font-weight:700;">Day ${escapeHtml(day.day)}${day.date ? ` — ${escapeHtml(day.date)}` : ''}</td></tr>`;
-    const places = Array.isArray(day.places) ? day.places : [];
+    const places = objects(day.places);
     places.forEach((place, i) => {
       const meta = [place.category, place.duration].filter(Boolean).map(escapeHtml).join(' · ');
-      const t = i < places.length - 1 && place.transport ? place.transport : null;
+      const t = i < places.length - 1 && isObj(place.transport) ? place.transport : null;
       const move = t ? [t.mode, t.time, t.distance].filter(Boolean).map(escapeHtml).join(' · ') : '';
       rows += `<tr><td style="padding:12px 0;border-bottom:1px solid ${C.line200};font-size:16px;line-height:24px;">`
         + `<p style="margin:0;font-weight:700;">${i + 1}. ${escapeHtml(place.name || place.ko || '')}</p>`
@@ -307,7 +312,7 @@ function renderItineraryHTML(itinerary, F) {
         + (move ? `<p style="margin:4px 0 0 0;${small}">${move}</p>` : '')
         + '</td></tr>';
     });
-    const meals = Array.isArray(day.meals) ? day.meals : [];
+    const meals = objects(day.meals);
     if (meals.length) {
       rows += `<tr><td style="padding:12px 0;border-bottom:1px solid ${C.line200};font-size:14px;line-height:20px;">`
         + '<p style="margin:0;font-weight:700;">Recommended Meals</p>'
@@ -328,18 +333,18 @@ function renderItineraryHTML(itinerary, F) {
 function renderItineraryText(itinerary) {
   if (!Array.isArray(itinerary) || itinerary.length === 0) return '';
   let text = '\nYOUR TRAVEL ITINERARY\n\n';
-  for (const day of itinerary) {
+  for (const day of objects(itinerary)) {
     text += `Day ${day.day}${day.date ? ` — ${day.date}` : ''}\n`;
-    const places = Array.isArray(day.places) ? day.places : [];
+    const places = objects(day.places);
     places.forEach((p, i) => {
       text += `  ${i + 1}. ${p.name || p.ko || ''}${p.category ? ` [${p.category}]` : ''}${p.duration ? ` (${p.duration})` : ''}\n`;
       if (p.tips) text += `     ${p.tips}\n`;
-      if (i < places.length - 1 && p.transport) {
+      if (i < places.length - 1 && isObj(p.transport)) {
         const t = p.transport;
         text += `     → ${t.mode || ''} ${t.time || ''}${t.distance ? ` (${t.distance})` : ''}\n`;
       }
     });
-    for (const m of Array.isArray(day.meals) ? day.meals : []) {
+    for (const m of objects(day.meals)) {
       text += `  ${m.type || ''}: ${m.name || m.restaurant || ''}${m.price ? ` (${m.price})` : ''}\n`;
     }
     text += '\n';
@@ -413,7 +418,7 @@ const CONFIRM_STR = {
     keep: '请保存此邮件，直到出行当天。',
     service: '服务', tourDate: '出行日期', pickupTime: '接送/出发时间',
     koreaTime: '（韩国时间）', koreaTimeShort: '韩国时间',
-    pickup: '接送', hotelLobby: '酒店大堂', dropoff: '下车地点', flight: '航班', terminal: '航站楼',
+    pickup: '上车地点', hotelLobby: '酒店大堂', dropoff: '下车地点', flight: '航班', terminal: '航站楼',
     guests: '人数', guestCount: (n) => `${n}人`, paid: '支付金额', bookingRef: '预订编号',
     contact: '出行前如有疑问，请通过WhatsApp联系我们。', orEmail: '或发送邮件至', emailLabel: '邮箱',
     detailsTitle: '预订摘要', vehicle: '车辆', luggage: '行李', driverLanguage: '司机语言', addOns: '附加选项',
@@ -443,49 +448,73 @@ day after the trip. Itemized statement will be sent before any adjustment.`;
 const DRIVER_LANGUAGE_NAMES = { EN: 'English', JA: '日本語', ZH: '中文', KO: '한국어' };
 const KNOWN_VEHICLES = new Set(['Hyundai Staria', 'Sprinter', 'Bus']);
 // This mail can go to an address the payer typed for someone else: show customer-typed airport fields only in a plain shape.
-const FLIGHT_RE = /^[A-Za-z0-9][A-Za-z0-9 \-/]{1,11}$/;
-const TERMINAL_RE = /^[A-Za-z0-9 ]{1,20}$/;
+// 편명 = 항공사 2~3글자(또는 글자+숫자) + 숫자 1~4 (+글자 1). 터미널 = 글자만, 또는 글자 + 숫자 1~2 → 전화번호(숫자 11자리)는 못 지난다(Astra 4).
+// ponytail: 'GMP_DOM'·'GMP_INT'(김포 선택 값)은 밑줄 때문에 전처럼 숨는다 — 손님 말로 바꿔 보일 때 목록으로 옮긴다.
+const FLIGHT_RE = /^(?:[A-Za-z]{2,3}|[A-Za-z]\d|\d[A-Za-z]) ?\d{1,4}[A-Za-z]?$/;
+const TERMINAL_RE = /^(?:[A-Za-z][A-Za-z ]{0,19}|[A-Za-z]{0,8} ?\d{1,2})$/;
 const isCount = (n) => Number.isInteger(n) && n >= 0 && n <= 99;
+const str = (v) => (typeof v === 'string' ? v : '');
+// 글자판에서 값이 새 줄을 꾸미지 못하게 줄바꿈·탭을 빈칸 하나로.
+// ([^\S ] = 빈칸 말고 모든 공백 글자: 줄바꿈·탭·줄 구분 글자 등)
+const oneLine = (v) => String(v).replace(/(?:[^\S ]|\x85)+/g, ' ');
+const NO_DATE = new Set(['', '-', '미정']);
+
+// 짐: 손님 폼이 보낸 원래 값(small·medium·large)을 먼저 본다. 하나라도 0~99 정수가 아니면 줄 통째로 없음(Astra 5).
+function luggageLine(luggage) {
+  if (!isObj(luggage)) return '';
+  const given = [['S', luggage.small], ['M', luggage.medium], ['L', luggage.large]].filter(([, n]) => n !== undefined);
+  if (!given.every(([, n]) => isCount(n))) return '';
+  const sizes = given.filter(([, n]) => n > 0);
+  if (!sizes.length) return '';
+  return `${sizes.reduce((sum, [, n]) => sum + n, 0)} (${sizes.map(([s, n]) => `${s} ${n}`).join(', ')})`;
+}
 
 // Facts shown in both the HTML and the text part. Values are raw here; HTML escapes at the point of use.
 function confirmationFacts(booking, lang) {
   const L = CONFIRM_STR[lang];
-  const rawName = typeof booking.customerName === 'string' ? booking.customerName.trim() : '';
+  const code = (str(booking.product) || str(booking.productType)).trim().replace(/-/g, '_');
+  // 차·기사가 없는 상품(AI 플래너, 처리기 ensurePaidAiBenefits 와 같은 판정) — 픽업·하차·항공편·기사 안내를 말하지 않는다(Fable 꼭 1).
+  const noRide = /^ai_planner/.test(code);
+  const rawAir = isObj(booking.airport) ? booking.airport : null;
+  // 공항 예약 = 상품 코드(airport_·combo_airport_) 또는 공항 칸이 온 예약(Astra 3). 손님이 적은 편명 등이 없어도 공항이다.
+  const isAirport = /^(?:combo_)?airport(?:_|$)/.test(code) || !!rawAir;
+  const air = rawAir || {};
+  const rawName = typeof booking.customerName === 'string' ? oneLine(booking.customerName).trim() : '';
   // 재처리 길은 이름이 없으면 이메일 @ 앞부분을 이름으로 채운다 → 그 값은 이름으로 부르지 않는다(AI 알림의 bookingForAi 와 같은 규칙).
   const emailLocal = typeof booking.customerEmail === 'string' ? booking.customerEmail.split('@')[0] : '';
-  const air = airportDetails(booking.airport) || {};
-  const memo = memoDetails(booking.memo) || {};
+  // 처리기가 memo 앞에 붙인 공항 안내 줄을 떼고 읽는다(Astra 2) — 상품 이름도 같은 memo 로.
+  const tourMemo = memoWithoutAirportNote(booking.memo, booking.airport);
+  const memo = memoDetails(tourMemo) || {};
   const details = [];
   const vehicle = customerVehicleLabel(booking.vehicleType);
   if (KNOWN_VEHICLES.has(vehicle)) details.push([L.vehicle, vehicle]);
-  const lug = air.luggage || {};
-  const given = [['S', lug.small], ['M', lug.medium], ['L', lug.large]].filter(([, n]) => n !== undefined);
-  // 한 칸이라도 0~99 정수가 아니면 짐 줄을 통째로 안 그린다(틀린 합계를 보이지 않게).
-  const sizes = given.every(([, n]) => isCount(n)) ? given.filter(([, n]) => n > 0) : [];
-  if (sizes.length) {
-    const total = sizes.reduce((sum, [, n]) => sum + n, 0);
-    details.push([L.luggage, `${total} (${sizes.map(([s, n]) => `${s} ${n}`).join(', ')})`]);
-  }
+  const luggage = luggageLine(air.luggage);
+  if (luggage) details.push([L.luggage, luggage]);
   if (DRIVER_LANGUAGE_NAMES[memo.driverLanguage]) details.push([L.driverLanguage, DRIVER_LANGUAGE_NAMES[memo.driverLanguage]]);
+  // memo 는 손님 브라우저가 만든다(Astra 1) → 가격표에 있는 id 만, 한복 수는 한복 대여를 고른 예약에만.
+  // ponytail: 서버가 확인한 추가 선택 목록이 예약에 없다(처리기 booking·결제 단계 모두) — 생기면 그 목록으로 바꾼다.
   const addOns = (memo.addOns || []).map((id) => {
     const label = addOnLabel(id, lang);
     return label && id === 'hanbok_rental' && memo.hanbokCount ? `${label} × ${memo.hanbokCount}` : label;
   }).filter(Boolean);
-  if (memo.hanbokCount && !(memo.addOns || []).includes('hanbok_rental')) {
-    const hanbok = addOnLabel('hanbok_rental', lang);
-    if (hanbok) addOns.push(`${hanbok} × ${memo.hanbokCount}`);
-  }
   if (addOns.length) details.push([L.addOns, addOns.join(L.listSep)]);
+  const date = oneLine(str(booking.tourDate)).trim();
+  const pickup = oneLine(str(booking.pickupLocation)).trim();
+  const flight = str(air.flightNumber).trim();
+  const terminal = str(air.terminal).trim();
   return {
+    noRide,
     name: rawName && rawName !== 'Guest' && rawName !== emailLocal ? rawName : '',
-    service: customerServiceLabel(booking, lang),
-    date: booking.tourDate || '-',
-    time: bookingPickupTime(booking),
-    pickup: booking.pickupLocation || L.hotelLobby,
-    dropoff: typeof booking.dropoffLocation === 'string' ? booking.dropoffLocation.trim() : '',
-    flight: typeof air.flightNumber === 'string' && FLIGHT_RE.test(air.flightNumber) ? air.flightNumber : '',
-    terminal: typeof air.terminal === 'string' && TERMINAL_RE.test(air.terminal) ? air.terminal : '',
-    isAirport: !!(air.flightNumber || air.terminal || air.luggage),
+    service: customerServiceLabel({ ...booking, memo: tourMemo }, lang),
+    // '미정'·빈 값 = 날짜 줄 없음(지어내지 않음, Fable 꼭 1).
+    date: NO_DATE.has(date) ? '' : date,
+    time: noRide ? '' : bookingPickupTime(booking),
+    // 공항 예약의 빈 픽업은 "호텔 로비"로 채우지 않는다(줄 없음).
+    pickup: noRide ? '' : pickup || (isAirport ? '' : L.hotelLobby),
+    dropoff: noRide ? '' : str(booking.dropoffLocation).trim(),
+    flight: !noRide && FLIGHT_RE.test(flight) ? flight : '',
+    terminal: !noRide && TERMINAL_RE.test(terminal) ? terminal : '',
+    isAirport,
     guests: booking.paxCount ? L.guestCount(booking.paxCount) : '-',
     paid: `$${booking.amountUSD || '0'} USD`,
     details,
@@ -510,10 +539,11 @@ export function buildDefaultConfirmationEmail(booking, walletUrl = null, itinera
   const label = (s, top = 12) => `<p style="margin:${top}px 0 0 0;font-size:14px;line-height:20px;color:${C.ink600};">${s}</p>`;
   const cell = (pad) => `<tr><td style="padding:${pad};font-family:${F};color:${C.ink900};text-align:left;">`;
 
+  // 날짜·시각은 있는 것만 그린다(둘 다 없으면 줄 없음).
   const when = f.time
-    ? `<p style="margin:12px 0 0 0;font-size:18px;line-height:24px;font-weight:700;">${esc(f.date)}</p>
-<p style="margin:0;font-size:36px;line-height:44px;font-weight:700;">${f.time} <span style="font-size:14px;line-height:20px;font-weight:400;color:${C.ink600};white-space:nowrap;">${L.koreaTimeShort}</span></p>`
-    : `<p style="margin:8px 0 0 0;font-size:36px;line-height:44px;font-weight:700;">${esc(f.date)}</p>`;
+    ? `${f.date ? `<p style="margin:12px 0 0 0;font-size:18px;line-height:24px;font-weight:700;">${esc(f.date)}</p>
+` : ''}<p style="margin:${f.date ? '0' : '12px 0 0 0'};font-size:36px;line-height:44px;font-weight:700;">${f.time} <span style="font-size:14px;line-height:20px;font-weight:400;color:${C.ink600};white-space:nowrap;">${L.koreaTimeShort}</span></p>`
+    : f.date ? `<p style="margin:8px 0 0 0;font-size:36px;line-height:44px;font-weight:700;">${esc(f.date)}</p>` : '';
   const flightCells = [[L.flight, f.flight], [L.terminal, f.terminal]].filter(([, v]) => v);
   const flightRow = flightCells.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 0 0;"><tr>${flightCells.map(([k, v], i) => `<td width="${flightCells.length === 2 ? '50%' : '100%'}" valign="top" style="padding:0 ${i === 0 && flightCells.length === 2 ? '8px' : '0'} 0 0;text-align:left;">${label(k, 0)}<p style="margin:0;font-size:16px;line-height:24px;font-weight:700;">${esc(v)}</p></td>`).join('')}</tr></table>` : '';
 
@@ -523,7 +553,7 @@ ${cell('24px 20px 0 20px')}
 <tr><td style="padding:16px;font-family:${F};color:${C.ink900};text-align:left;">
 <p style="margin:0;font-size:14px;line-height:20px;color:${C.ink600};">${esc(f.service)}</p>
 ${when}
-${label(L.pickup)}<p style="margin:0;font-size:18px;line-height:24px;font-weight:700;">${esc(f.pickup)}</p>${f.dropoff ? `
+${f.pickup ? `${label(L.pickup)}<p style="margin:0;font-size:18px;line-height:24px;font-weight:700;">${esc(f.pickup)}</p>` : ''}${f.dropoff ? `
 ${label(L.dropoff)}<p style="margin:0;font-size:18px;line-height:24px;font-weight:700;">${esc(f.dropoff)}</p>` : ''}${flightRow}
 </td></tr>
 <tr><td style="padding:0 16px;"><div style="border-top:1px dashed ${C.line400};font-size:0;line-height:0;height:0;">&nbsp;</div></td></tr>
@@ -553,12 +583,13 @@ ${rowsTable(f.details.map(([k, v], i, all) => `<tr><td width="40%" valign="top" 
 </td></tr>` : '';
 
   // 공항 예약에는 "호텔 로비 이름 피켓" 줄을 뺀다(틀린 말을 안 함, 운영자 기본값 2026-12-13).
-  const notes = [L.driverInfo, L.noteReady, f.isAirport ? null : L.noteSign, hasPdf ? L.notePdf : null].filter(Boolean);
-  const before = `
+  // 차·기사가 없는 상품(AI 플래너)에는 기사·픽업·PDF 를 기사에게 보여주기 안내가 하나도 없다 → 덩어리째 없음.
+  const notes = f.noRide ? [] : [L.driverInfo, L.noteReady, f.isAirport ? null : L.noteSign, hasPdf ? L.notePdf : null].filter(Boolean);
+  const before = notes.length ? `
 ${cell('32px 20px 0 20px')}
 <p style="margin:0 0 4px 0;font-size:18px;line-height:24px;font-weight:700;">${L.beforeTitle}</p>
 ${rowsTable(notes.map((n, i) => `<tr><td style="padding:12px 0;${line(i === notes.length - 1)}font-size:16px;line-height:24px;">${n}</td></tr>`))}
-</td></tr>`;
+</td></tr>` : '';
 
   const recon = booking.requiresReconciliation ? `
 ${cell('32px 20px 0 20px')}
@@ -600,8 +631,8 @@ ${outlineButton(walletUrl, 'Add to Google Wallet', F)}
 <table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.paper50}" style="max-width:600px;width:100%;margin:0 auto;background:${C.paper50};">
 <tr><td style="padding:24px 20px 0 20px;font-family:${F};font-size:18px;line-height:24px;font-weight:700;color:${C.ink900};text-align:left;">cocotripkr</td></tr>
 ${cell('24px 20px 0 20px')}
-<h1 style="margin:0;font-size:26px;line-height:32px;font-weight:700;color:${C.ink900};">${esc(L.headline(f.name))}</h1>
-<p style="margin:8px 0 0 0;font-size:16px;line-height:24px;color:${C.ink600};">${L.keep}</p>
+<h1 style="margin:0;font-size:26px;line-height:32px;font-weight:700;color:${C.ink900};">${esc(L.headline(f.name))}</h1>${f.noRide ? '' : `
+<p style="margin:8px 0 0 0;font-size:16px;line-height:24px;color:${C.ink600};">${L.keep}</p>`}
 </td></tr>${ticket}${contact}${detailSection}${before}${recon}${itineraryHtml}${wallet}
 ${MANAGE_SLOT}${footer}
 </table>
@@ -611,25 +642,22 @@ ${MANAGE_SLOT}${footer}
 </body>
 </html>`;
 
-  let html = page(renderItineraryHTML(itineraryData, F));
+  let html = page(safeRender(() => renderItineraryHTML(itineraryData, F)));
   // ponytail: a long itinerary is dropped from the HTML as a whole (the text part keeps it) — cut per place if itineraries ever get wired in.
   if (Buffer.byteLength(html, 'utf8') > 90000) html = page('');
 
-  const kv = (k, v) => `${k}:  ${v}\n`;
+  const kv = (k, v) => `${k}:  ${oneLine(v)}\n`;
   const text = `${L.headline(f.name)}
-${L.keep}
-
-${kv(L.bookingRef, bookingRef)}${kv(L.service, f.service)}${kv(L.tourDate, f.date)}${f.time ? kv(L.pickupTime, `${f.time}${L.koreaTime}`) : ''}${kv(L.pickup, f.pickup)}${f.dropoff ? kv(L.dropoff, f.dropoff) : ''}${f.flight ? kv(L.flight, f.flight) : ''}${f.terminal ? kv(L.terminal, f.terminal) : ''}${kv(L.guests, f.guests)}${kv(L.paid, f.paid)}${f.details.map(([k, v]) => kv(k, v)).join('')}
+${f.noRide ? '' : `${L.keep}\n`}
+${kv(L.bookingRef, bookingRef)}${kv(L.service, f.service)}${f.date ? kv(L.tourDate, f.date) : ''}${f.time ? kv(L.pickupTime, `${f.time}${L.koreaTime}`) : ''}${f.pickup ? kv(L.pickup, f.pickup) : ''}${f.dropoff ? kv(L.dropoff, f.dropoff) : ''}${f.flight ? kv(L.flight, f.flight) : ''}${f.terminal ? kv(L.terminal, f.terminal) : ''}${kv(L.guests, f.guests)}${kv(L.paid, f.paid)}${f.details.map(([k, v]) => kv(k, v)).join('')}
 ${L.contact}
 WhatsApp: +82-10-8714-0611
 ${L.emailLabel}: ${SUPPORT_EMAIL}
 ${booking.requiresReconciliation ? `\n${RECON_TEXT}\n` : ''}
-${L.beforeTitle}:
-${notes.map((n) => `- ${n}`).join('\n')}
-${walletUrl ? `
+${notes.length ? `${L.beforeTitle}:\n${notes.map((n) => `- ${n}`).join('\n')}\n` : ''}${walletUrl ? `
 Google Wallet: ${walletUrl}
 ${walletNotice(lang)}
-` : ''}${renderItineraryText(itineraryData)}
+` : ''}${safeRender(() => renderItineraryText(itineraryData))}
 ${L.why('cocotripkr.com')}
 ${L.company.join('\n')}
 `;

@@ -12,11 +12,22 @@ const UTM_LINK = 'href="https://cocotripkr.com/?utm_source=email&utm_medium=foot
 describe('transactional email footer links carry UTM', () => {
   it.each([
     ['api/_email-renderer.js', 2],
-    ['api/_send-email.js', 1],
   ])('%s: %i footer link(s) with UTM, no bare site link left', (file, count) => {
     const src = read(file);
     expect(src.split(UTM_LINK).length - 1).toBe(count);
     expect(src).not.toContain('href="https://cocotripkr.com"');
+  });
+
+  // 2026-12-13 (안 C 틀): 주소를 상수로 두고 href 에 escapeAttr 로 넣는다(& → &amp;) → 만든 HTML 을 본다.
+  it('api/_send-email.js: confirmation HTML has 1 footer link with UTM, no bare site link left', async () => {
+    const { buildDefaultConfirmationEmail } = await import('../../api/_send-email.js');
+    const booking = { bookingRef: 'CT-1', customerName: 'Alex', product: 'tour_seoul_night', tourDate: '2026-12-20', paxCount: 2, amountUSD: '10.00' };
+    for (const lang of ['en', 'ko', 'ja', 'zh']) {
+      const { html } = buildDefaultConfirmationEmail(booking, null, null, lang);
+      expect(html.split(UTM_LINK.replace(/&/g, '&amp;')).length - 1, lang).toBe(1);
+      expect(html).not.toContain('href="https://cocotripkr.com"');
+    }
+    expect(read('api/_send-email.js')).not.toContain('href="https://cocotripkr.com"');
   });
 
   it('the recovery email keeps its own campaign UTM (untouched)', () => {

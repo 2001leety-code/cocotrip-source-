@@ -45,27 +45,22 @@ describe('PR #421 — _send-email.js uses escapeHtml on user-controlled fields',
     'utf8',
   );
 
-  const FIELDS = [
-    'booking.customerName',
-    // 2026-12-13: booking.product 는 customerServiceLabel 을 거쳐 serviceLabel 로 HTML 에 들어간다.
-    'serviceLabel',
-    'booking.tourDate',
-    'booking.pickupLocation',
-    'booking.paxCount',
-    'booking.amountUSD',
-  ];
+  // 2026-12-13 (안 C 틀): 값을 사실 객체로 모은 뒤 쓰는 자리에서 escape 한다 → 글자 찾기 대신 실제로 만든 HTML 을 본다
+  // (모든 언어 · 모든 자리: 본문·제목 태그·aria-label·받은편지함 줄).
+  const FIELDS = ['customerName', 'product', 'tourDate', 'pickupLocation', 'dropoffLocation', 'paxCount', 'amountUSD', 'bookingRef'];
+  const PAYLOAD = `"><script>x</script>`;
 
   for (const field of FIELDS) {
-    it(`escapes ${field}`, () => {
-      // Each user-controlled field must appear inside escapeHtml(...) at
-      // least once. We don't enforce "every occurrence" — some are inside
-      // text/plain blocks where escape isn't needed — but at least one
-      // HTML-context occurrence must be wrapped.
-      const escapedRe = new RegExp(
-        `escapeHtml\\([^)]*${field.replace('.', '\\.')}`,
-      );
-      expect(emailSrc, `${field} must appear inside escapeHtml() at least once`)
-        .toMatch(escapedRe);
+    it(`escapes booking.${field} in the confirmation HTML`, async () => {
+      const { buildDefaultConfirmationEmail } = await import('../../api/_send-email.js');
+      const booking = {
+        bookingRef: 'CT-1', customerName: 'Alex', product: 'tour_seoul_night', tourDate: '2026-12-20',
+        pickupLocation: 'Lotte', dropoffLocation: 'Gangnam', paxCount: 2, amountUSD: '10.00', [field]: PAYLOAD,
+      };
+      for (const lang of ['en', 'ko', 'ja', 'zh']) {
+        const { html } = buildDefaultConfirmationEmail(booking, null, null, lang);
+        expect(html, `${field}/${lang}`).not.toContain('<script');
+      }
     });
   }
 

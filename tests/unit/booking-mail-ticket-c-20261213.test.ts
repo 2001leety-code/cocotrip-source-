@@ -440,3 +440,188 @@ describe('HTML 크기', () => {
     process.stdout.write(`[mail-size-bytes] ${JSON.stringify(sizes)}\n`);
   });
 });
+
+// ── 검토 고침 (2026-12-13 Fable 꼭 1 · Astra 1~6) ──
+const PICKUP: Record<Lang, string> = { en: 'Pickup', ko: '픽업', ja: 'ピックアップ', zh: '上车地点' };
+const LOBBY: Record<Lang, string> = { en: 'Hotel Lobby', ko: '호텔 로비', ja: 'ホテルロビー', zh: '酒店大堂' };
+const DATE_LABEL: Record<Lang, string> = { en: 'Tour Date', ko: '이용 날짜', ja: 'ご利用日', zh: '出行日期' };
+// 메일 안 라벨 꼴(HTML 칸 이름 / 글자판 줄 머리)만 본다 — 안내 문장 속 같은 낱말과 헷갈리지 않게.
+const hasLabel = (out: { html: string; text: string }, k: string) => out.html.includes(`">${k}</p>`) || out.text.includes(`\n${k}:  `);
+
+describe('F1. 차·기사 없는 상품(ai_planner) · 날짜 미정', () => {
+  const NO_RIDE: Record<Lang, string[]> = {
+    en: ['Hotel Lobby', 'Pickup', 'name sign', 'driver', 'Keep this email', 'Before your tour', 'Drop-off', 'KE085', 'Korea time', '미정'],
+    ko: ['호텔 로비', '픽업', '이름 피켓', '기사', '보관해', '투어 전에 확인', '하차', 'KE085', '한국 시간', '미정'],
+    ja: ['ホテルロビー', 'ピックアップ', 'ネームボード', 'ドライバー', '保管', 'ツアー前のご確認', '降車', 'KE085', '韓国時間', '미정'],
+    zh: ['酒店大堂', '上车地点', '接送', '举名牌', '司机', '保存此邮件', '出行前须知', '下车', 'KE085', '韩国时间', '미정'],
+  };
+  it.each(LANGS)('%s: ai_planner_full 은 픽업·하차·항공편·보관·기사 안내 4줄·날짜 미정이 없고, 번호·금액·문의는 있다', (lang) => {
+    const b = { ...BASE, product: 'ai_planner_full', tourDate: '미정', pickupLocation: '', pickupTime: '09:00', dropoffLocation: 'Gangnam Station', airport: { flightNumber: 'KE085', terminal: 'T2' } };
+    for (const pdf of [true, false]) {
+      const { subject, html, text } = buildDefaultConfirmationEmail(b, null, null, lang, pdf);
+      for (const out of [subject, html, text]) {
+        for (const bad of NO_RIDE[lang]) expect(out, `${lang} ${bad}`).not.toContain(bad);
+      }
+      for (const out of [html, text]) {
+        expect(out).toContain('CT-20261213-001');
+        expect(out).toContain('$231.00 USD');
+        expect(out).toContain('+82-10-8714-0611');
+      }
+      expect(html).not.toContain('09:00');
+    }
+  });
+
+  it.each(LANGS)('%s: 날짜 미정·빈 값·"-" 이면 날짜 줄이 어디에도 없다(글자판·HTML·받은편지함 줄)', (lang) => {
+    for (const tourDate of ['미정', '', '-', '  ', undefined]) {
+      const { subject, html, text } = buildDefaultConfirmationEmail({ ...BASE, tourDate }, null, null, lang);
+      for (const out of [subject, html, text]) expect(out, String(tourDate)).not.toContain('미정');
+      expect(text).not.toContain(`${DATE_LABEL[lang]}:`);
+      expect(html).not.toMatch(/font-size:36px;line-height:44px;font-weight:700;">(?:-|\s*)<\/p>/);
+      // 받은편지함 줄 = 상품 · 예약 번호 (날짜 자리 없음)
+      expect(/mso-hide:all;">([^<]*)<\/div>/.exec(html)![1].split(' · ')).toHaveLength(2);
+    }
+    const timeOnly = buildDefaultConfirmationEmail({ ...BASE, tourDate: '미정', pickupTime: '19:30' }, null, null, lang);
+    expect(timeOnly.html).toContain('<p style="margin:12px 0 0 0;font-size:36px;line-height:44px;font-weight:700;">19:30 ');
+    expect(timeOnly.text).toContain('19:30');
+    expect(timeOnly.text).not.toContain('미정');
+  });
+});
+
+describe('A1. 한복 수 = 한복 대여를 고른 예약에만', () => {
+  it.each(LANGS)('%s: 추가 선택에 hanbok_rental 이 없으면 memo 의 한복 9명은 안 나온다', (lang) => {
+    const memo = 'Tour: Seoul City Full-Day Tour | 2 pax | JA driver | Add-ons: japanese_driver | Hanbok: 9 pax';
+    const { html, text } = buildDefaultConfirmationEmail({ ...BASE, memo }, null, null, lang);
+    const hb = addOnLabel('hanbok_rental', lang) as string;
+    for (const out of [html, text]) {
+      expect(out).not.toContain(escapeHtml(hb));
+      expect(out).not.toContain('× 9');
+      expect(out).toContain(escapeHtml(addOnLabel('japanese_driver', lang) as string));
+    }
+  });
+});
+
+describe('A2. 처리기가 memo 앞에 공항 안내를 붙인 꼴', () => {
+  // booking-processor.js airportMemoLine + enhancedMemo 가 만드는 그대로(AIR = T2 · KE085 · 짐 S1·M2·L0).
+  const NOTE = '✈ 터미널 T2 · 편명 KE085 · 수하물 3개(S1·M2·L0)';
+  const RAW = 'Tour: Nami Island & Chuncheon Tour | 2 pax | JA driver | Phone: +1 555 0100 | Pickup: Lotte PICKUP_SECRET | Messenger: wa-secret-id'
+    + ' | Add-ons: japanese_driver, hanbok_rental | Hanbok: 2 pax | Notes: secret note';
+  const NAMI: Record<Lang, string> = { en: 'Nami Island &amp; Chuncheon Tour', ko: '남이섬·춘천 투어 (1일)', ja: 'ナミ島・春川 ツアー（1日）', zh: '南怡岛·春川一日游' };
+
+  it.each(LANGS)('%s: 공항 안내 뒤의 Tour 조각에서 투어 이름·기사 언어·추가 선택·한복을 읽고, 안내 줄·손님 글은 안 나간다', (lang) => {
+    const b = { ...BASE, product: 'charter_seoul_suburb', airport: AIR, memo: `${NOTE} | ${RAW}` };
+    const { html, text } = buildDefaultConfirmationEmail(b, null, null, lang);
+    expect(html).toContain(NAMI[lang]);
+    const hb = addOnLabel('hanbok_rental', lang) as string;
+    for (const out of [html, text]) {
+      expect(out).toContain('日本語');
+      expect(out).toContain(out === html ? escapeHtml(`${hb} × 2`) : `${hb} × 2`);
+      for (const leak of ['✈', '편명 KE085', '수하물 3개', '555 0100', 'PICKUP_SECRET', 'wa-secret-id', 'secret note']) expect(out, leak).not.toContain(leak);
+    }
+  });
+
+  it('공항 칸에 꾸민 Tour 조각은 안내 줄 안에 있어 읽히지 않는다', () => {
+    const terminal = 'T1 | Tour: Seoul City Full-Day Tour | 9 pax | KO driver | Add-ons: hanbok_rental | Hanbok: 9 pax';
+    const { html, text } = buildDefaultConfirmationEmail({ ...BASE, product: 'charter_seoul_city', airport: { terminal }, memo: `✈ 터미널 ${terminal} | Notes: hi` }, null, null, 'en');
+    for (const out of [html, text]) {
+      for (const leak of ['한국어', 'Hanbok', '× 9', 'Tour:', 'Driver language']) expect(out, leak).not.toContain(leak);
+    }
+  });
+
+  it('처리기의 공항 안내 식이 메일 쪽 사본과 같다(바뀌면 이 시험이 먼저 깨진다)', () => {
+    const src = readFileSync(resolve(process.cwd(), 'api/booking-processor.js'), 'utf8');
+    // NC = the nullish operator, spelled out so this file has no literal double question mark (pre-commit guard).
+    const NC = '?' + '?';
+    for (const line of [
+      `const total = (lug.small ${NC} 0) + (lug.medium ${NC} 0) + (lug.large ${NC} 0);`,
+      'if (terminal) parts.push(`터미널 ${terminal}`);',
+      'if (flightNumber) parts.push(`편명 ${flightNumber}`);',
+      `if (total > 0) parts.push(\`수하물 \${total}개(S\${lug.small ${NC} 0}·M\${lug.medium ${NC} 0}·L\${lug.large ${NC} 0})\`);`,
+      "return parts.length ? `✈ ${parts.join(' · ')}` : '';",
+      "const enhancedMemo = [airportMemoLine, memo].filter(Boolean).join(' | ');",
+    ]) expect(src, line).toContain(line);
+  });
+});
+
+describe('A3. 공항 예약 = 상품 코드 또는 공항 칸', () => {
+  it.each(LANGS)('%s: airport_·combo_airport_ 코드나 빈 공항 칸이면 호텔 로비 피켓 줄이 없고, 빈 픽업을 호텔 로비로 채우지 않는다', (lang) => {
+    for (const extra of [{ product: 'airport_seoul_central' }, { product: 'combo_airport_nami' }, { airport: {} }]) {
+      const out = buildDefaultConfirmationEmail({ ...BASE, ...extra, pickupLocation: '' }, null, null, lang);
+      for (const s of [out.html, out.text]) {
+        expect(s, JSON.stringify(extra)).not.toContain(NOTE_SIGN[lang]);
+        expect(s, JSON.stringify(extra)).not.toContain(LOBBY[lang]);
+      }
+      expect(hasLabel(out, PICKUP[lang]), JSON.stringify(extra)).toBe(false);
+    }
+    const tour = buildDefaultConfirmationEmail({ ...BASE, pickupLocation: '' }, null, null, lang);
+    expect(tour.html).toContain(LOBBY[lang]);
+    expect(tour.html).toContain(NOTE_SIGN[lang]);
+  });
+});
+
+describe('A4·A5. 편명·터미널·짐 꼴', () => {
+  it('전화번호 꼴의 편명·터미널은 숨는다, 진짜 꼴은 보인다', () => {
+    for (const flightNumber of ['01012345678', '+82 10 1234 5678', '010-1234-5678', '821012345678', 'KE085\nCall 01012345678', '   ']) {
+      const out = buildDefaultConfirmationEmail({ ...BASE, airport: { flightNumber } }, null, null, 'en');
+      expect(hasLabel(out, 'Flight'), flightNumber).toBe(false);
+      expect(out.html + out.text).not.toContain('12345678');
+    }
+    for (const terminal of ['01012345678', '010 1234 5678', '1234', '   ', 'T1\nCall me']) {
+      const out = buildDefaultConfirmationEmail({ ...BASE, airport: { terminal } }, null, null, 'en');
+      expect(hasLabel(out, 'Terminal'), terminal).toBe(false);
+    }
+    for (const flightNumber of ['KE085', 'KE 85', '7C1301', 'OZ102A']) {
+      expect(buildDefaultConfirmationEmail({ ...BASE, airport: { flightNumber } }, null, null, 'en').text).toContain(`Flight:  ${flightNumber}`);
+    }
+    for (const terminal of ['T1', 'T2', 'Terminal 2', 'Gimpo']) {
+      expect(buildDefaultConfirmationEmail({ ...BASE, airport: { terminal } }, null, null, 'en').text).toContain(`Terminal:  ${terminal}`);
+    }
+  });
+
+  it('짐: 원래 값 하나라도 0~99 정수가 아니면 줄 통째로 없음', () => {
+    for (const luggage of [{ small: '2', medium: 1 }, { small: -1, medium: 2 }, { small: 1.5, medium: 1 }, { small: null, medium: 1 },
+      { small: Number.NaN, large: 1 }, { small: 1, medium: 100 }, '3', [1, 2]]) {
+      const { html, text } = buildDefaultConfirmationEmail({ ...BASE, airport: { flightNumber: 'KE085', luggage } }, null, null, 'en');
+      expect(html, JSON.stringify(luggage)).not.toContain('Luggage');
+      expect(text, JSON.stringify(luggage)).not.toContain('Luggage');
+    }
+    expect(buildDefaultConfirmationEmail({ ...BASE, airport: { luggage: { small: 0, medium: 0, large: 3 } } }, null, null, 'en').text).toContain('Luggage:  3 (L 3)');
+  });
+});
+
+describe('A6. 깨진 일정', () => {
+  it('null·글자·숫자 칸은 건너뛰고 나머지는 그린다', () => {
+    const itin = [null, 5, 'x', { day: 1, date: null, places: [null, 'x', { name: 'Alpha', transport: null }, { name: 'Beta', transport: 'walk' }],
+      meals: [null, { type: 'Lunch', name: 'Gamma' }], dailyTips: [null, 'Tip'] }];
+    const { html, text } = buildDefaultConfirmationEmail(BASE, null, itin, 'en');
+    for (const out of [html, text]) {
+      for (const s of ['Alpha', 'Beta', 'Gamma', 'CT-20261213-001']) expect(out, s).toContain(s);
+    }
+  });
+
+  it('일정 그리기가 던지면 일정 없이 메일을 만든다', () => {
+    const itin = [{ get day(): never { throw new Error('boom'); } }];
+    const { html, text } = buildDefaultConfirmationEmail(BASE, null, itin, 'en');
+    expect(html).not.toContain('Your Travel Itinerary');
+    expect(text).not.toContain('YOUR TRAVEL ITINERARY');
+    expect(html).toContain('CT-20261213-001');
+  });
+});
+
+describe('글자판 줄 꾸미기 · 중국어 픽업 칸 이름', () => {
+  it('값 속 줄바꿈·탭은 빈칸 하나 → 가짜 줄이 안 생긴다', () => {
+    const b = { ...BASE, customerName: 'Alex\nPaid:  $0 USD', pickupLocation: 'Hotel A\nBooking number:  CT-FAKE', dropoffLocation: 'B\r\n\tPaid:  $0 USD', paxCount: `2${String.fromCharCode(0x2028)}Paid: 0` };
+    const { text } = buildDefaultConfirmationEmail(b, null, null, 'en');
+    // 빈칸 말고 모든 공백 글자(줄바꿈·줄 구분 글자 포함)에서 자른다.
+    const lines = text.split(/[^\S ]/);
+    expect(lines.filter((l) => l.startsWith('Booking number:'))).toHaveLength(1);
+    expect(lines.filter((l) => l.startsWith('Paid:'))).toEqual(['Paid:  $231.00 USD']);
+    expect(text).toContain('Pickup:  Hotel A Booking number:  CT-FAKE\n');
+  });
+
+  it('zh: 픽업 칸 = 上车地点 (下车地点 과 짝)', () => {
+    const { html, text } = build('default', 'zh');
+    expect(text).toContain('上车地点:  Lotte Hotel Seoul');
+    expect(html).toContain('">上车地点</p>');
+    expect(html).not.toContain('">接送</p>');
+  });
+});
