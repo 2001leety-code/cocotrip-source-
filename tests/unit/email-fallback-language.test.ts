@@ -99,6 +99,13 @@ describe('buildDefaultConfirmationEmail — 상품 이름·기사 안내·깃발
   };
   const OLD_DRIVER_CONTACT: Record<string, string> = { en: 'Contact driver', ko: '기사에게 연락', ja: 'ドライバーにご連絡', zh: '联系司机' };
   const NIGHT = { ...BOOKING, product: 'tour_seoul_night' };
+  // 나이트투어는 픽업이 없어 기사 안내가 "투어 전에"(PR #1585). 다른 상품은 위 DRIVER_INFO 그대로.
+  const DRIVER_INFO_NIGHT: Record<string, string> = {
+    ko: '배정된 기사 정보는 투어 전에',
+    en: "Your assigned driver's details will be sent to you before the tour",
+    ja: '担当ドライバーの情報は、ツアー前に',
+    zh: '司机信息将在行程开始前',
+  };
 
   it.each(['ko', 'en', 'ja', 'zh'])('%s: 내부 코드 대신 그 언어 상품 이름 (html·text)', (lang) => {
     const { html, text } = buildDefaultConfirmationEmail(NIGHT, null, null, lang);
@@ -113,7 +120,8 @@ describe('buildDefaultConfirmationEmail — 상품 이름·기사 안내·깃발
     for (const out of [html, text]) {
       expect(out).not.toContain('Taeo');
       expect(out).not.toContain('🎌');
-      expect(out).toContain(DRIVER_INFO[lang]);
+      expect(out).toContain(DRIVER_INFO_NIGHT[lang]);
+      expect(out).not.toContain(DRIVER_INFO[lang]);
       expect(out).toContain('+82-10-8714-0611');
       expect(out).toContain('cocotripkr@gmail.com');
       expect(out).not.toContain(OLD_DRIVER_CONTACT[lang]);
@@ -123,6 +131,9 @@ describe('buildDefaultConfirmationEmail — 상품 이름·기사 안내·깃발
     expect(html).toContain('wa.me/821087140611');
     expect(html).not.toContain('🇰🇷');
     expect(html).toContain('CocoTrip');
+    // 픽업이 있는 상품은 옛 기사 안내 그대로.
+    const charter = buildDefaultConfirmationEmail({ ...BOOKING, product: 'charter_seoul_city' }, null, null, lang);
+    for (const out of [charter.html, charter.text]) expect(out).toContain(DRIVER_INFO[lang]);
   });
 
   it('ko·ja·zh 글자 메일에 영어 고정 줄이 없다', () => {
