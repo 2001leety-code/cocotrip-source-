@@ -11,7 +11,7 @@ import { sendEmail } from '../_send-email.js';
 import { isNotificationSuppressed } from './preview-notification-policy.js';
 import { bookingPickupTime } from './pickup-time.js';
 import { bookingGuestName } from './booking-contact.js';
-import { isMeetingPointBooking, MEETING_POINT_ROW } from './booking-details.js';
+import { isMeetingPointBooking, MEETING_POINT } from './booking-details.js';
 
 const COPY = {
   en: {
@@ -86,10 +86,12 @@ export function buildBookingChangeEmail({
     // 시각(HH:MM, 한국 시간)이 있으면 날짜 줄 끝에 시간대를 한 번 — 기본 메일·바우처와 같은 표기
     [c.date, `${when(oldDate)} → ${when(newDate)}${tourTime ? c.koreaTime : ''}`],
     // 집합 장소 상품(서울 나이트투어) = 손님 호텔 대신 집합 장소 — 첨부 바우처·확인 메일과 같은 글(booking-details.js).
-    meetAt ? MEETING_POINT_ROW[lang] : [c.pickup, pickupLocation],
+    meetAt ? [MEETING_POINT[lang].label, MEETING_POINT[lang].place] : [c.pickup, pickupLocation],
     [c.pax, paxCount ? String(paxCount) : ''],
   ].filter(([, v]) => Boolean(v));
   const voucherLine = voucherAttached ? c.attached : c.noVoucher;
+  // 집합 장소 상품: 확인 메일과 같은 안내 문장(시각 포함) — 운영 예약은 시각이 저장되지 않아 날짜 줄에 시각이 없다.
+  const meetNote = meetAt ? MEETING_POINT[lang].note : '';
   const link = manageUrl
     ? { href: manageUrl, label: c.manage, note: c.manageNote }
     : (myPageUrl ? { href: myPageUrl, label: c.myPage, note: '' } : null);
@@ -100,7 +102,8 @@ export function buildBookingChangeEmail({
 <div style="background:#f0f0fa;border-radius:8px;padding:12px 16px;margin:16px 0;">
 ${rows.map(([k, v]) => `<p style="margin:4px 0;font-size:14px;color:#444;"><strong>${escapeHtml(k)}:</strong> ${escapeHtml(v)}</p>`).join('\n')}
 </div>
-<p style="font-size:14px;line-height:1.6;color:#444;">${escapeHtml(voucherLine)}</p>
+${meetNote ? `<p style="font-size:14px;line-height:1.6;color:#444;">${escapeHtml(meetNote)}</p>
+` : ''}<p style="font-size:14px;line-height:1.6;color:#444;">${escapeHtml(voucherLine)}</p>
 <p style="font-size:14px;line-height:1.6;color:#444;">${escapeHtml(c.policy)}</p>
 ${link ? `<div style="text-align:center;margin:24px 0;"><a href="${escapeAttr(link.href)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#1a1a2e;color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 24px;border-radius:10px;">${escapeHtml(link.label)}</a>${link.note ? `<p style="color:#888;font-size:12px;margin-top:8px;">${escapeHtml(link.note)}</p>` : ''}</div>` : ''}
 <p style="font-size:12px;color:#888;margin-top:24px;padding-top:16px;border-top:1px solid #eee;">${escapeHtml(c.footer)}</p>
@@ -111,6 +114,7 @@ ${link ? `<div style="text-align:center;margin:24px 0;"><a href="${escapeAttr(li
     '',
     ...rows.map(([k, v]) => `${k}: ${v}`),
     '',
+    ...(meetNote ? [meetNote] : []),
     voucherLine,
     c.policy,
     ...(link ? ['', `${link.label}: ${link.href}`, ...(link.note ? [link.note] : [])] : []),

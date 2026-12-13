@@ -655,14 +655,14 @@ describe('R3-4. 지갑 주소 = href 속성 escape (실제 HTML)', () => {
   });
 });
 
-// ── PR 3 (2026-12-14): 서울 나이트투어 = 명동역 3번 출구 작은 공원 집합 (운영자 문구 승인 "그렇게해 고칠거없어") ──
+// ── PR 3 (2026-12-14): 서울 나이트투어 = 명동역 3번 출구 작은 공원 집합 (운영자 문구 승인 "그렇게해 고칠거없어", 시각 "6시 넣기") ──
 const MEET_LABEL: Record<Lang, string> = { en: 'Meeting point', ko: '집합 장소', ja: '集合場所', zh: '集合地点' };
 const MEET_PLACE: Record<Lang, string> = { en: 'Myeongdong Station Exit 3 Small Park', ko: '명동역 3번 출구 작은 공원', ja: '明洞駅3番出口の小さな公園', zh: '明洞站3号出口的小公园' };
 const NOTE_MEET: Record<Lang, string> = {
-  en: 'We meet at the small park beside Myeongdong Station Exit 3. Exit 3 faces Myeongdong Cathedral.',
-  ko: '명동역 3번 출구 옆 작은 공원에서 만나 출발합니다. 3번 출구는 명동성당 방향입니다.',
-  ja: '明洞駅3番出口横の小さな公園で合流して出発します。3番出口は明洞聖堂方面です。',
-  zh: '在明洞站3号出口旁的小公园会合后出发。3号出口朝明洞圣堂方向。',
+  en: 'We meet at 6 PM at the small park beside Myeongdong Station Exit 3. Exit 3 faces Myeongdong Cathedral.',
+  ko: '오후 6시, 명동역 3번 출구 옆 작은 공원에서 만나 출발합니다. 3번 출구는 명동성당 방향입니다.',
+  ja: '18時に明洞駅3番出口横の小さな公園で合流して出発します。3番出口は明洞聖堂方面です。',
+  zh: '18:00在明洞站3号出口旁的小公园会合后出发。3号出口朝明洞圣堂方向。',
 };
 const READY: Record<Lang, string> = { en: 'Please be ready 10 minutes', ko: '픽업 시간 10분 전까지', ja: '10分前までに', zh: '前10分钟做好准备' };
 const NIGHT = { ...BASE, product: 'tour_seoul_night', pickupTime: '18:00' };
@@ -703,5 +703,35 @@ describe('N. 서울 나이트투어 — 손님 호텔·호텔 로비 피켓 대�
   it('사이트 글 잠금: 집합 장소 값이 tours.ts 나이트투어 집합 정류지 이름이나 투어 설명에 그대로 있다', () => {
     const tours = readFileSync(resolve(__dirname, '../../src/data/tours.ts'), 'utf8');
     for (const lang of LANGS) expect(tours, lang).toContain(MEET_PLACE[lang]);
+  });
+
+  it('사이트 시각 잠금: 집합 시각 = tours.ts 나이트투어 첫 정류지 time · 메일 4개 언어·바우처·예약 창 줄이 그 시각을 말한다', async () => {
+    const { MEETING_POINT, MEETING_POINT_TIME, MEETING_POINT_VOUCHER_NOTE } = await import('../../api/_shared/booking-details.js');
+    const tours = readFileSync(resolve(__dirname, '../../src/data/tours.ts'), 'utf8');
+    const site = /'tour-seoul-night': \[\s*\{\s*time: '(\d\d:\d\d)'/.exec(tours);
+    expect(site && site[1]).toBe(MEETING_POINT_TIME);
+    // ponytail: 오후 시각만 다룬다(집합 18:00). 오전 집합 상품이 생기면 여기서 AM 도 만든다.
+    const h = Number(MEETING_POINT_TIME.slice(0, 2));
+    const said: Record<Lang, string> = { en: `${h - 12} PM`, ko: `오후 ${h - 12}시`, ja: `${h}時`, zh: MEETING_POINT_TIME };
+    for (const lang of LANGS) {
+      expect(MEETING_POINT[lang].note, lang).toContain(said[lang]);
+      expect(MEETING_POINT[lang].note, lang).toBe(NOTE_MEET[lang]);
+    }
+    expect(MEETING_POINT_VOUCHER_NOTE).toContain(said.en);
+    const dialog = readFileSync(resolve(__dirname, '../../src/components/tours/TourBookingDialog.tsx'), 'utf8');
+    const lines = [...dialog.matchAll(/meetNight: '([^']+)'/g)].map((x) => x[1]);
+    expect(lines).toHaveLength(4);
+    for (const lang of LANGS) expect(lines.some((l) => l.includes(said[lang])), lang).toBe(true);
+  });
+
+  it.each(LANGS)('%s: 무료 취소 마감 알림 메일(D-4)도 집합 장소 — 손님 호텔 아님, 다른 상품은 그대로', async (lang) => {
+    const { buildReminderEmail } = await import('../../api/_crons/refund-reminder.js');
+    const night = buildReminderEmail({ bookingRef: 'CT-1', productType: 'tour-seoul-night', tourDate: '2026-12-20', pickupLocation: 'L7 Myeongdong', paxCount: 2 }, lang);
+    expect(night.text).toContain(`${MEET_LABEL[lang]}: ${MEET_PLACE[lang]}`);
+    expect(night.html).toContain(MEET_PLACE[lang]);
+    expect(night.html + night.text).not.toContain('L7 Myeongdong');
+    const other = buildReminderEmail({ bookingRef: 'CT-1', productType: 'charter_seoul_city', tourDate: '2026-12-20', pickupLocation: 'L7 Myeongdong', paxCount: 2 }, lang);
+    expect(other.text).toContain('L7 Myeongdong');
+    expect(other.html + other.text).not.toContain(MEET_PLACE[lang]);
   });
 });

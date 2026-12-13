@@ -22,6 +22,7 @@ import { initAdminDb } from './firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { computeExpiryDate } from './dispatch-sweep.js';
 import { bookingPickupTime } from './pickup-time.js';
+import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME } from './booking-details.js';
 
 /**
  * 처리방침 제3·7조 "렌터카 회사·기사에게 준 정보 = 운행 끝난 뒤 1개월".
@@ -44,7 +45,10 @@ function buildDispatchText(orderID, booking) {
     `날짜: ${esc(booking.tourDate || '-')}\n` +
     (pickupTime ? `시간: ${pickupTime}\n` : '') +
     `인원: ${esc(booking.paxCount || '?')}명\n` +
-    `픽업: ${esc(booking.pickupLocation || '-')}\n` +
+    // 집합 장소 상품(서울 나이트투어): 손님 메일·바우처와 같은 집합 장소·시각 — 손님 호텔로 가지 않게(2026-12-14).
+    (isMeetingPointBooking(booking)
+      ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})\n`
+      : `픽업: ${esc(booking.pickupLocation || '-')}\n`) +
     (booking.dropoffLocation ? `드롭오프: ${esc(booking.dropoffLocation)}\n` : '') +
     (booking.memo ? `\n메모: ${esc(booking.memo)}\n` : '') +
     `\n10분 내 응답 부탁드립니다.\n${DISPATCH_RETENTION_NOTICE}`

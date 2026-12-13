@@ -31,6 +31,7 @@ import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { translate } from './_shared/translator.js';
 import { sendDispatchToDriver, broadcastDispatchToDrivers, DISPATCH_RETENTION_NOTICE } from './_shared/dispatch-helpers.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
+import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME } from './_shared/booking-details.js';
 import { isUnassigned } from './_crons/dispatch-reminder.js';
 import { bookingGuestName } from './_shared/booking-contact.js';
 import { morningBriefingTask } from './_crons/morning-briefing.js';
@@ -692,7 +693,10 @@ export async function handleDispatchCommand(botToken, p) {
     `날짜: ${escapeHtmlLocal(booking.tourDate || '-')}\n` +
     (pickupTime ? `시간: ${pickupTime}\n` : '') +
     `인원: ${escapeHtmlLocal(booking.paxCount || '?')}명\n` +
-    `픽업: ${escapeHtmlLocal(booking.pickupLocation || '-')}\n` +
+    // 집합 장소 상품(서울 나이트투어): 자동 배차 글(dispatch-helpers)과 같은 집합 줄 — 손님 호텔로 가지 않게.
+    (isMeetingPointBooking(booking)
+      ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})\n`
+      : `픽업: ${escapeHtmlLocal(booking.pickupLocation || '-')}\n`) +
     (booking.dropoffLocation ? `드롭오프: ${escapeHtmlLocal(booking.dropoffLocation)}\n` : '') +
     (booking.memo ? `\n메모: ${escapeHtmlLocal(booking.memo)}\n` : '') +
     `\n10분 내 응답 부탁드립니다.\n${DISPATCH_RETENTION_NOTICE}`;

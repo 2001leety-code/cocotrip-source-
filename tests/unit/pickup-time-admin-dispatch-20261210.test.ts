@@ -47,3 +47,14 @@ describe('관리 봇 /dispatch — 시간 줄', () => {
     expect(await dispatchText(BOOKING)).not.toContain('시간:');
   });
 });
+
+// 2026-12-14 (PR 3): 서울 나이트투어 — 수동 /dispatch 글도 자동 배차 글과 같은 집합 줄(한쪽만 고침 방지).
+describe('관리 봇 /dispatch — 서울 나이트투어 집합 줄', () => {
+  it('예약 문서 productType 이 나이트투어면 "집합: 명동역 3번 출구 작은 공원 (18:00)", 손님 호텔 없음', async () => {
+    const t = await dispatchText({ ...BOOKING, productType: 'tour_seoul_night', pickupLocation: 'L7 Myeongdong' });
+    expect(t).toContain('집합: 명동역 3번 출구 작은 공원 (18:00)\n');
+    expect(t).not.toContain('픽업:');
+    expect(t).not.toContain('L7 Myeongdong');
+    expect(await dispatchText(BOOKING)).toContain('픽업: ICN T1\n');
+  });
+});

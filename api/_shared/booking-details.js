@@ -84,14 +84,35 @@ export const isNoRideBooking = (booking) => /^ai_planner/.test(productCode(booki
 // 메일·PDF 바우처가 손님 호텔 픽업·호텔 로비 이름표 대신 집합 장소를 보여 준다(2026-12-14 운영자 문구 승인).
 export const isMeetingPointBooking = (booking) => productCode(booking) === 'tour_seoul_night';
 
-// 집합 장소 줄 [이름, 값] 4개 언어 — 확인 메일(_send-email.js)·날짜 변경 메일(booking-change-emails.js)이 같이 쓴다.
-// 한 곳에만 둔다: 날짜 변경 메일 본문과 첨부 바우처가 서로 다른 곳을 말하지 않게(2026-12-14 검토).
-export const MEETING_POINT_ROW = {
-  en: ['Meeting point', 'Myeongdong Station Exit 3 Small Park'],
-  ko: ['집합 장소', '명동역 3번 출구 작은 공원'],
-  ja: ['集合場所', '明洞駅3番出口の小さな公園'],
-  zh: ['集合地点', '明洞站3号出口的小公园'],
+// 집합 장소 상품 손님 글 4개 언어 [이름, 장소, 안내 문장] — 한 곳에만 둔다. 확인 메일·날짜 변경 메일·무료 취소
+// 마감 알림 메일·PDF 바우처·기사 배차 글이 같이 쓴다(본문과 첨부 바우처가 서로 다른 곳을 말하지 않게).
+// 운영자 승인 문구 2026-12-14("그렇게해 고칠거없어", 시각 = "6시 넣기").
+// 시각은 사이트 집합 정류지(src/data/tours.ts 'tour-seoul-night' 첫 정류지 time)와 같아야 한다 — 시험이 잠근다.
+export const MEETING_POINT_TIME = '18:00';
+export const MEETING_POINT = {
+  en: {
+    label: 'Meeting point',
+    place: 'Myeongdong Station Exit 3 Small Park',
+    note: 'We meet at 6 PM at the small park beside Myeongdong Station Exit 3. Exit 3 faces Myeongdong Cathedral.',
+  },
+  ko: {
+    label: '집합 장소',
+    place: '명동역 3번 출구 작은 공원',
+    note: '오후 6시, 명동역 3번 출구 옆 작은 공원에서 만나 출발합니다. 3번 출구는 명동성당 방향입니다.',
+  },
+  ja: {
+    label: '集合場所',
+    place: '明洞駅3番出口の小さな公園',
+    note: '18時に明洞駅3番出口横の小さな公園で合流して出発します。3番出口は明洞聖堂方面です。',
+  },
+  zh: {
+    label: '集合地点',
+    place: '明洞站3号出口的小公园',
+    note: '18:00在明洞站3号出口旁的小公园会合后出发。3号出口朝明洞圣堂方向。',
+  },
 };
+// PDF 바우처(영어 한 벌) 안내 줄.
+export const MEETING_POINT_VOUCHER_NOTE = 'Meet at 6 PM at the small park beside Myeongdong Station Exit 3 (Exit 3 faces Myeongdong Cathedral)';
 
 // 처리기(booking-processor.js airportMemoLine)가 memo 앞에 붙이는 공항 안내 줄을 같은 식으로 다시 만들어 떼어 낸다
 // (메일이 읽는 쪽만, 2026-12-13 Astra 2). 뗀 뒤에는 'Tour:' 가 다시 첫 조각이고, 손님이 공항 칸에 ' | Tour: …' 를

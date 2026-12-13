@@ -186,6 +186,13 @@ describe('서울 나이트투어 — 날짜 변경 메일 본문 = 집합 장소
     zh: ['集合地点', '明洞站3号出口的小公园'],
   };
   const PICKUP: Record<string, string> = { en: 'Pickup', ko: '픽업', ja: 'お迎え', zh: '接送' };
+  // 확인 메일과 같은 안내 문장(시각 포함) — 운영 예약은 시각이 저장되지 않아 날짜 줄에 시각이 없다.
+  const NOTE: Record<string, string> = {
+    en: 'We meet at 6 PM at the small park beside Myeongdong Station Exit 3. Exit 3 faces Myeongdong Cathedral.',
+    ko: '오후 6시, 명동역 3번 출구 옆 작은 공원에서 만나 출발합니다. 3번 출구는 명동성당 방향입니다.',
+    ja: '18時に明洞駅3番出口横の小さな公園で合流して出発します。3番出口は明洞聖堂方面です。',
+    zh: '18:00在明洞站3号出口旁的小公园会合后出发。3号出口朝明洞圣堂方向。',
+  };
   const NIGHT = { ...STORED, productType: 'tour-seoul-night', pickupLocation: 'L7 Myeongdong' };
 
   for (const lang of Object.keys(MEET)) {
@@ -200,6 +207,8 @@ describe('서울 나이트투어 — 날짜 변경 메일 본문 = 집합 장소
         const [label, place] = MEET[lang];
         expect(text).toContain(`${label}: ${place}`);
         expect(html).toContain(`<strong>${label}:</strong> ${place}`);
+        expect(text).toContain(NOTE[lang]);
+        expect(html).toContain(NOTE[lang]);
         expect(text).not.toContain(`${PICKUP[lang]}:`);
         expect(html + text).not.toContain('L7 Myeongdong');
         // 첨부 바우처 입력도 같은 판정(집합 장소) — 본문과 첨부가 다시 갈리지 않게.
@@ -213,6 +222,7 @@ describe('서울 나이트투어 — 날짜 변경 메일 본문 = 집합 장소
     const { text } = sendEmailSpy.mock.calls[0][0];
     expect(text).toContain('お迎え: Myeongdong <Hotel>');
     expect(text).not.toContain('集合場所');
+    expect(text).not.toContain(NOTE.ja);
     expect(isMeetingPointBooking(voucherSpy.mock.calls[0][0])).toBe(false);
   });
 

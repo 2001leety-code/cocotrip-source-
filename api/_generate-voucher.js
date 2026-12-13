@@ -27,7 +27,7 @@ import { Buffer } from 'buffer';
 import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
-import { isNoRideBooking, isMeetingPointBooking } from './_shared/booking-details.js';
+import { isNoRideBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_VOUCHER_NOTE } from './_shared/booking-details.js';
 
 const VOUCHER_VEHICLES = new Set(['Hyundai Staria', 'Sprinter', 'Bus']);
 
@@ -68,7 +68,7 @@ function buildVoucherHtml(booking, qrDataUrl) {
     : '';
   const rideRows = noRide ? '' : `
       ${meetAt
-        ? '<tr><td class="label">Meeting Point</td><td class="value">Myeongdong Station Exit 3 Small Park</td></tr>'
+        ? `<tr><td class="label">Meeting Point</td><td class="value">${MEETING_POINT.en.place}</td></tr>`
         : `<tr><td class="label">Pickup</td><td class="value">${pickupLocation}</td></tr>`}
       <tr><td class="label">Destination</td><td class="value">${dropoffLocation}</td></tr>`;
   const driverRows = noRide ? '' : `
@@ -253,7 +253,7 @@ function buildVoucherHtml(booking, qrDataUrl) {
       <ul>${noRide ? '' : `
         <li>Please be ready 10 minutes before pickup time</li>`}
         <li>Contact CocoTrip via WhatsApp if needed</li>${noRide ? '' : `
-        <li>${meetAt ? 'Meet at the small park beside Myeongdong Station Exit 3 (Exit 3 faces Myeongdong Cathedral)' : 'Driver will hold a sign with your name at hotel lobby'}</li>`}
+        <li>${meetAt ? MEETING_POINT_VOUCHER_NOTE : 'Driver will hold a sign with your name at hotel lobby'}</li>`}
       </ul>
     </div>
     <div class="qr-box">
