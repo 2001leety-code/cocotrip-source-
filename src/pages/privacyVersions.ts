@@ -15,8 +15,7 @@
  *    2026-12-10: the map background wording (CARTO now, OpenFreeMap for the new background; articles 5, 6 and 12) joined the
  *    same pending revision (operator 2026-12-10 "지금 넣기", knowing the WhatsApp support start moves with it), so the date
  *    moved 2026-12-16 → 2026-12-17 (release 2026-12-10 in Korea + 7 days). The 11/30 version applies one day longer.
- *    🔴 If the release day is not 2026-12-10, change only the line below to that day + 7 days.
- *    The date above is a placeholder until release: set it to the release day in Korea + 7 days on the day it goes live.
+ *    It went live 2026-12-10, so 2026-12-17 is final (no more "release day + 7 days" for this revision; see 2026-12-13).
  *    2026-12-13 (#1555): the must-visit links (articles 1, 5, 6, 12), the mail companies (Resend, Namecheap), Google Wallet
  *    pass items, the partner accommodation code (?stay=, #1563, articles 1 and 2), and in article 9
  *    the internal management plan and 2-step verification on the Google accounts used for admin sign-in joined this same

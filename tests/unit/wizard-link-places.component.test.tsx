@@ -242,6 +242,13 @@ describe('날짜 스위치 isLinkPlacesOpen', () => {
       expect(isLinkPlacesOpen(kst(`${LINK_PLACES_OPEN_DATE}T00:00:00`), host)).toBe(true);
     }
   });
+  // 2026-12-17 판(운영자 2026-12-13): 글자 그대로 적은 경계.
+  it('운영 주소: 2026-12-16 23:59:59(한국) 닫힘, 2026-12-17 00:00(한국) 열림', () => {
+    for (const host of ['cocotripkr.com', 'www.cocotripkr.com']) {
+      expect(isLinkPlacesOpen(kst('2026-12-16T23:59:59'), host)).toBe(false);
+      expect(isLinkPlacesOpen(kst('2026-12-17T00:00:00'), host)).toBe(true);
+    }
+  });
   it('미리보기·localhost 는 날짜와 상관없이 열림, 주소를 모르면 닫힘', () => {
     const early = kst('2026-01-01T00:00:00');
     expect(isLinkPlacesOpen(early, 'cocotrip-source2026-git-x-2001leety-3613s-projects.vercel.app')).toBe(true);

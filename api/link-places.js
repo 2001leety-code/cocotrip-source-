@@ -22,7 +22,7 @@ import { matchLinkPlaces } from './_shared/linkPlaceMatch.js';
 
 export const config = { runtime: 'nodejs' };
 
-// 처리방침 따로 개정의 발효일(이 날 한국 시각 0시에 열림). 글자 그대로 적는다 — PRIVACY_EFFECTIVE_DATE 를 가리키면
+// 이 칸을 적은 처리방침 판의 발효일(이 날 한국 시각 0시에 열림). 글자 그대로 적는다 — PRIVACY_EFFECTIVE_DATE 를 가리키면
 // 다음 개정 대기 때 칸이 다시 숨는다. 화면 짝 = src/pages/privacyVersions.ts LINK_PLACES_OPEN_DATE(A5) — 두 값은 같아야 한다.
 // 값 = 이 칸을 적은 처리방침 2026-12-17 판의 시행일(운영자 2026-12-13: #1555 를 그 판에 합침).
 export const LINK_PLACES_OPEN_DATE = '2026-12-17';

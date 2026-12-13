@@ -251,6 +251,18 @@ describe('발효일 스위치 (운영에서만, 한국 시각 0시)', () => {
     expect(await rateDocs()).toBe(1);
   });
 
+  // 2026-12-17 판(운영자 2026-12-13): 글자 그대로 적은 경계 — 날짜 상수가 바뀌면 이 시험이 먼저 떨어진다.
+  it('운영: 2026-12-16 23:59:59(한국) → 503, 2026-12-17 00:00(한국) → 열림', async () => {
+    process.env.VERCEL_ENV = 'production';
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-16T23:59:59+09:00'));
+    const before = await call(req({ url: 'https://youtu.be/abc', cities: ['seoul'] }));
+    expect(before.status).toBe(503);
+    expect(fetchFn).not.toHaveBeenCalled();
+    vi.setSystemTime(new Date('2026-12-17T00:00:00+09:00'));
+    expect((await call(req({ url: 'https://youtu.be/abc', cities: ['seoul'] }))).status).toBe(200);
+  });
+
   it('미리보기·dev → 날짜와 상관없이 열림', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
