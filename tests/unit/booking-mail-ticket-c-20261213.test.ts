@@ -74,6 +74,8 @@ const STATES: Record<string, Args> = {
   wallet: [BASE, WALLET, null, true],
   itinerary: [BASE, null, ITIN, true],
   noName: [{ ...BASE, customerName: '' }, null, null, true],
+  // 2026-12-14 (PR 3): 나이트투어(집합 장소, 운영처럼 시각 없음) — 새 문구도 이모지·느낌표·색 검사를 지난다.
+  night: [{ ...BASE, product: 'tour_seoul_night' }, null, null, true],
   longest: [{ ...BASE, pickupTime: '07:40', airport: AIR, dropoffLocation: 'Gangnam Station', memo: TOUR_MEMO, vehicleType: 'staria', requiresReconciliation: true }, WALLET, null, true],
 };
 const build = (state: string, lang: string) => {
@@ -151,7 +153,8 @@ describe('2·3. 4개 언어 × 상태 — 글자 검사', () => {
 
   it.each(LANGS)('%s: 머리말에 상품 이름 없음 · 안내 줄에 <strong> 없음 · WhatsApp 번호', (lang) => {
     const { html, text } = build('default', lang);
-    const h1 = /<h1[^>]*>([^<]*)<\/h1>/.exec(html)![1];
+    // 머리말은 나이트투어 예약으로 그려 본다(바탕 예약은 차터라 그 이름이 처음부터 없다).
+    const h1 = /<h1[^>]*>([^<]*)<\/h1>/.exec(build('night', lang).html)![1];
     expect(h1).not.toContain('Seoul Night Tour');
     expect(h1).not.toContain('나이트투어');
     expect(html).not.toContain('<strong>');

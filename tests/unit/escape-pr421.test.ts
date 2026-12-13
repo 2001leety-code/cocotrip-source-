@@ -54,7 +54,8 @@ describe('PR #421 — _send-email.js uses escapeHtml on user-controlled fields',
     it(`escapes booking.${field} in the confirmation HTML`, async () => {
       const { buildDefaultConfirmationEmail } = await import('../../api/_send-email.js');
       const booking = {
-        bookingRef: 'CT-1', customerName: 'Alex', product: 'tour_seoul_night', tourDate: '2026-12-20',
+        // 2026-12-14: 나이트투어는 손님 픽업 값을 그리지 않으므로(집합 장소) 픽업을 그리는 상품으로 본다.
+        bookingRef: 'CT-1', customerName: 'Alex', product: 'charter_seoul_city', tourDate: '2026-12-20',
         pickupLocation: 'Lotte', dropoffLocation: 'Gangnam', paxCount: 2, amountUSD: '10.00', [field]: PAYLOAD,
       };
       for (const lang of ['en', 'ko', 'ja', 'zh']) {

@@ -325,4 +325,12 @@ describe('api/_generate-voucher — 서울 나이트투어 집합 장소 (2026-1
       for (const bad of ['>Pickup<', 'Hotel Lotte Myeongdong', 'Hotel Lobby', 'hotel lobby', 'sign with your name']) expect(html, `${why} ${bad}`).not.toContain(bad);
     }
   });
+
+  it('운영 꼴(예약 문서 productType 하이픈 · 시각 없음) → 시각 줄 없이 Meeting Point 줄·집합 안내', async () => {
+    const html = await htmlFor({ ...BASE_BOOKING, product: undefined, productType: 'tour-seoul-night', pickupTime: undefined, tourTime: undefined, memo: undefined });
+    expect(html).not.toContain('Pickup / Start Time');
+    expect(html).toContain('<tr><td class="label">Meeting Point</td><td class="value">Myeongdong Station Exit 3 Small Park</td></tr>');
+    expect(html).toContain('<li>Meet at the small park beside Myeongdong Station Exit 3 (Exit 3 faces Myeongdong Cathedral)</li>');
+    for (const bad of ['>Pickup<', 'Hotel Lotte Myeongdong', 'Hotel Lobby', 'sign with your name']) expect(html, bad).not.toContain(bad);
+  });
 });

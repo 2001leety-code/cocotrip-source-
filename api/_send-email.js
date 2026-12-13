@@ -21,7 +21,7 @@ import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { MAIL_COLOR as C, MAIL_FONT, MAIL_FONT_MONO } from './_shared/mail-theme.js';
-import { memoWithoutAirportNote, productCode, isNoRideBooking, isMeetingPointBooking } from './_shared/booking-details.js';
+import { memoWithoutAirportNote, productCode, isNoRideBooking, isMeetingPointBooking, MEETING_POINT_ROW } from './_shared/booking-details.js';
 import { checkGmailQuota, incrementGmailSentCount, GMAIL_QUOTA_EXCEEDED } from './_shared/gmail-quota.js';
 import { isPreviewSuppressed, isPreviewEmailSuppressedFor, emailSuppressedReceipt } from './_shared/preview-notification-policy.js';
 import { SMTP_NOT_SENT_CODES } from './_shared/processor-outcome.js';
@@ -371,7 +371,7 @@ const CONFIRM_STR = {
     driverInfo: "Your assigned driver's details will be sent to you before pickup via WhatsApp/LINE.",
     noteReady: 'Please be ready 10 minutes before pickup time.',
     noteSign: 'Your driver will hold a name sign at the hotel lobby.',
-    meetingPoint: 'Meeting point', meetingPlace: 'Myeongdong Station Exit 3 Small Park',
+    meetingPoint: MEETING_POINT_ROW.en[0], meetingPlace: MEETING_POINT_ROW.en[1],
     noteMeet: 'We meet at the small park beside Myeongdong Station Exit 3. Exit 3 faces Myeongdong Cathedral.',
     notePdf: 'Your PDF voucher is attached to this email. Please show it to your driver on tour day.',
     why: (site) => `You received this email because you booked a tour on ${site}.`,
@@ -391,7 +391,7 @@ const CONFIRM_STR = {
     driverInfo: '배정된 기사 정보는 픽업 전에 카카오톡/WhatsApp/LINE으로 보내드립니다.',
     noteReady: '픽업 시간 10분 전까지 준비해 주세요.',
     noteSign: '기사가 호텔 로비에서 이름 피켓을 들고 대기합니다.',
-    meetingPoint: '집합 장소', meetingPlace: '명동역 3번 출구 작은 공원',
+    meetingPoint: MEETING_POINT_ROW.ko[0], meetingPlace: MEETING_POINT_ROW.ko[1],
     noteMeet: '명동역 3번 출구 옆 작은 공원에서 만나 출발합니다. 3번 출구는 명동성당 방향입니다.',
     notePdf: 'PDF 바우처가 이 이메일에 첨부되어 있습니다. 투어 당일 기사에게 보여주세요.',
     why: (site) => `${site}에서 투어를 예약하셔서 받으신 메일입니다.`,
@@ -411,7 +411,7 @@ const CONFIRM_STR = {
     driverInfo: '担当ドライバーの情報は、ピックアップ前にWhatsApp/LINEでお送りします。',
     noteReady: 'ピックアップ時間の10分前までにご準備ください。',
     noteSign: 'ドライバーがホテルロビーでネームボードを持ってお待ちします。',
-    meetingPoint: '集合場所', meetingPlace: '明洞駅3番出口の小さな公園',
+    meetingPoint: MEETING_POINT_ROW.ja[0], meetingPlace: MEETING_POINT_ROW.ja[1],
     noteMeet: '明洞駅3番出口横の小さな公園で合流して出発します。3番出口は明洞聖堂方面です。',
     notePdf: 'PDFバウチャーがこのメールに添付されています。ツアー当日ドライバーにご提示ください。',
     why: (site) => `${site}でツアーをご予約いただいたため、このメールをお送りしています。`,
@@ -431,7 +431,7 @@ const CONFIRM_STR = {
     driverInfo: '司机信息将在接送前通过WhatsApp/LINE发送给您。',
     noteReady: '请在接送时间前10分钟做好准备。',
     noteSign: '司机将在酒店大堂举名牌等候。',
-    meetingPoint: '集合地点', meetingPlace: '明洞站3号出口的小公园',
+    meetingPoint: MEETING_POINT_ROW.zh[0], meetingPlace: MEETING_POINT_ROW.zh[1],
     noteMeet: '在明洞站3号出口旁的小公园会合后出发。3号出口朝明洞圣堂方向。',
     notePdf: 'PDF凭证已附在本邮件中。出行当天请出示给司机。',
     why: (site) => `您在 ${site} 预订了行程，因此收到此邮件。`,

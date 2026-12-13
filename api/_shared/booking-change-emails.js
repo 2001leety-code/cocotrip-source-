@@ -11,6 +11,7 @@ import { sendEmail } from '../_send-email.js';
 import { isNotificationSuppressed } from './preview-notification-policy.js';
 import { bookingPickupTime } from './pickup-time.js';
 import { bookingGuestName } from './booking-contact.js';
+import { isMeetingPointBooking, MEETING_POINT_ROW } from './booking-details.js';
 
 const COPY = {
   en: {
@@ -70,20 +71,22 @@ function pickLang(language) {
 
 /**
  * @param {{ language?: string, bookingRef: string, label: string, oldDate: string, newDate: string, tourTime?: string,
- *   pickupLocation?: string, paxCount?: number, manageUrl?: string|null, myPageUrl?: string|null, voucherAttached?: boolean }} args
+ *   pickupLocation?: string, meetAt?: boolean, paxCount?: number, manageUrl?: string|null, myPageUrl?: string|null, voucherAttached?: boolean }} args
  * @returns {{ subject: string, html: string, text: string }}
  */
 export function buildBookingChangeEmail({
-  language, bookingRef, label, oldDate, newDate, tourTime, pickupLocation, paxCount, manageUrl, myPageUrl, voucherAttached = true,
+  language, bookingRef, label, oldDate, newDate, tourTime, pickupLocation, meetAt = false, paxCount, manageUrl, myPageUrl, voucherAttached = true,
 }) {
-  const c = COPY[pickLang(language)];
+  const lang = pickLang(language);
+  const c = COPY[lang];
   const when = (d) => [d, tourTime].filter(Boolean).join(' ');
   const rows = [
     [c.ref, bookingRef],
     [c.product, label],
     // 시각(HH:MM, 한국 시간)이 있으면 날짜 줄 끝에 시간대를 한 번 — 기본 메일·바우처와 같은 표기
     [c.date, `${when(oldDate)} → ${when(newDate)}${tourTime ? c.koreaTime : ''}`],
-    [c.pickup, pickupLocation],
+    // 집합 장소 상품(서울 나이트투어) = 손님 호텔 대신 집합 장소 — 첨부 바우처·확인 메일과 같은 글(booking-details.js).
+    meetAt ? MEETING_POINT_ROW[lang] : [c.pickup, pickupLocation],
     [c.pax, paxCount ? String(paxCount) : ''],
   ].filter(([, v]) => Boolean(v));
   const voucherLine = voucherAttached ? c.attached : c.noVoucher;
@@ -165,6 +168,7 @@ export async function sendBookingChangeEmail({
     // 새 바우처 PDF 와 같은 시각(_shared/pickup-time.js — 문서 pickupTime·tourTime·memo 꼴).
     tourTime: bookingPickupTime(b) || '',
     pickupLocation: b.pickupLocation || '',
+    meetAt: isMeetingPointBooking(b),
     paxCount: Number(b.paxCount) || 0,
     manageUrl,
     myPageUrl,

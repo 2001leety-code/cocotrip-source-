@@ -174,3 +174,40 @@ describe('buildBookingChangeEmail — 시각이 있으면 날짜 줄 끝에 시�
     expect(line(none.text)).toBe(label + ': 2026-12-20 → 2026-12-22');
   });
 });
+
+// 2026-12-14 (PR 3): 서울 나이트투어 — 날짜 변경 메일 본문도 첨부 바우처·확인 메일과 같은 집합 장소(손님 호텔 아님).
+// 바우처가 실패해 첨부가 없을 때도 본문만으로 집합 장소를 안다.
+describe('서울 나이트투어 — 날짜 변경 메일 본문 = 집합 장소', () => {
+  const MEET: Record<string, [string, string]> = {
+    en: ['Meeting point', 'Myeongdong Station Exit 3 Small Park'],
+    ko: ['집합 장소', '명동역 3번 출구 작은 공원'],
+    ja: ['集合場所', '明洞駅3番出口の小さな公園'],
+    zh: ['集合地点', '明洞站3号出口的小公园'],
+  };
+  const PICKUP: Record<string, string> = { en: 'Pickup', ko: '픽업', ja: 'お迎え', zh: '接送' };
+  const NIGHT = { ...STORED, productType: 'tour-seoul-night', pickupLocation: 'L7 Myeongdong' };
+
+  for (const lang of Object.keys(MEET)) {
+    for (const voucherOk of [true, false]) {
+      it(`${lang} · 바우처 ${voucherOk ? '첨부' : '실패'}`, async () => {
+        if (!voucherOk) voucherSpy.mockRejectedValue(new Error('chromium down'));
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const r = await sendBookingChangeEmail({ booking: NIGHT, bookingID: 'ORD-77', label: 'Seoul Night Tour', oldDate: '2099-11-01', newDate: '2099-11-05', manageUrl: MANAGE, language: lang });
+        warn.mockRestore();
+        expect(r).toEqual({ sent: true, voucherAttached: voucherOk });
+        const { html, text } = sendEmailSpy.mock.calls[0][0];
+        const [label, place] = MEET[lang];
+        expect(text).toContain(`${label}: ${place}`);
+        expect(html).toContain(`<strong>${label}:</strong> ${place}`);
+        expect(text).not.toContain(`${PICKUP[lang]}:`);
+        expect(html + text).not.toContain('L7 Myeongdong');
+      });
+    }
+  }
+
+  it('다른 상품은 그대로 손님 호텔 = 픽업 줄', () => {
+    const m = buildBookingChangeEmail({ language: 'ko', bookingRef: 'ORD-77', label: 'x', oldDate: 'a', newDate: 'b', pickupLocation: 'L7 Myeongdong' });
+    expect(m.text).toContain('픽업: L7 Myeongdong');
+    expect(m.text).not.toContain('집합 장소');
+  });
+});

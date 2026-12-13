@@ -84,6 +84,15 @@ export const isNoRideBooking = (booking) => /^ai_planner/.test(productCode(booki
 // 메일·PDF 바우처가 손님 호텔 픽업·호텔 로비 이름표 대신 집합 장소를 보여 준다(2026-12-14 운영자 문구 승인).
 export const isMeetingPointBooking = (booking) => productCode(booking) === 'tour_seoul_night';
 
+// 집합 장소 줄 [이름, 값] 4개 언어 — 확인 메일(_send-email.js)·날짜 변경 메일(booking-change-emails.js)이 같이 쓴다.
+// 한 곳에만 둔다: 날짜 변경 메일 본문과 첨부 바우처가 서로 다른 곳을 말하지 않게(2026-12-14 검토).
+export const MEETING_POINT_ROW = {
+  en: ['Meeting point', 'Myeongdong Station Exit 3 Small Park'],
+  ko: ['집합 장소', '명동역 3번 출구 작은 공원'],
+  ja: ['集合場所', '明洞駅3番出口の小さな公園'],
+  zh: ['集合地点', '明洞站3号出口的小公园'],
+};
+
 // 처리기(booking-processor.js airportMemoLine)가 memo 앞에 붙이는 공항 안내 줄을 같은 식으로 다시 만들어 떼어 낸다
 // (메일이 읽는 쪽만, 2026-12-13 Astra 2). 뗀 뒤에는 'Tour:' 가 다시 첫 조각이고, 손님이 공항 칸에 ' | Tour: …' 를
 // 적어도 그 글은 떼어 낸 안내 줄 안에 있어 투어 조각으로 읽히지 않는다. 안 맞으면 memo 그대로(투어 이름 등이 빠질 뿐).
