@@ -13,7 +13,6 @@ import { describe, expect, it } from 'vitest';
 import { LINK_PLACES_OPEN_DATE, PREVIOUS_PRIVACY, PREVIOUS_VERSIONS, PRIVACY_EFFECTIVE_DATE, formatPolicyDate, isRevisionPending } from '../../src/pages/privacyVersions';
 import { LINK_PLACES_OPEN_DATE as SERVER_LINK_PLACES_OPEN_DATE } from '../../api/link-places.js';
 import { PRIVACY_20261130 } from '../../src/pages/privacy20261130';
-import { PRIVACY_20261217 } from '../../src/pages/privacy20261217';
 
 const read = (p: string) => readFileSync(resolve(__dirname, '../..', p), 'utf-8');
 const src = read('src/pages/Privacy.tsx');
@@ -264,17 +263,16 @@ describe('privacy policy articles', () => {
     const sha = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
     expect(sha(PREVIOUS_PRIVACY)).toBe('669b4a436e716a3c');
     expect(sha(PRIVACY_20261130)).toBe('69dfe433c612058f');
-    // From 2026-12-17 until PRIVACY_EFFECTIVE_DATE: Privacy.tsx CONTENT on origin/main 4705b908 (unchanged since affacb7e), dates written out.
-    expect(sha(PRIVACY_20261217)).toBe('aa5a938872992373');
-    expect(PREVIOUS_VERSIONS.map((v) => v.nextEffective)).toEqual([PRIVACY_EFFECTIVE_DATE, '2026-12-17', '2026-11-30']);
-    expect(PREVIOUS_VERSIONS.map((v) => v.text)).toEqual([PRIVACY_20261217, PRIVACY_20261130, PREVIOUS_PRIVACY]);
+    expect(PREVIOUS_VERSIONS.map((v) => v.nextEffective)).toEqual([PRIVACY_EFFECTIVE_DATE, '2026-11-30']);
+    expect(PREVIOUS_VERSIONS.map((v) => v.text)).toEqual([PRIVACY_20261130, PREVIOUS_PRIVACY]);
   });
 
-  // Merge day sets three dates to the same day. Changing only PRIVACY_EFFECTIVE_DATE would open the link field
-  // (screen and server) before the revision that covers it takes effect. The version after the 12/17 text is the
-  // must-visit revision; its start stays written as that version's nextEffective after the next revision too.
+  // The must-visit rows are in the 2026-12-17 revision (operator 2026-12-13), the one right after the 11/30 text. Opening
+  // the link field (screen and server) before it takes effect would collect data the policy does not cover yet. The
+  // 11/30 entry keeps that start as its nextEffective after the next revision too, so this lock outlives this revision.
   it('the must-visit link field opens on the day the revision that covers it takes effect', () => {
-    const start = PREVIOUS_VERSIONS.find((v) => v.text === PRIVACY_20261217)!.nextEffective;
+    const start = PREVIOUS_VERSIONS.find((v) => v.text === PRIVACY_20261130)!.nextEffective;
+    expect(start).toBe('2026-12-17');
     expect(LINK_PLACES_OPEN_DATE).toBe(start);
     expect(SERVER_LINK_PLACES_OPEN_DATE).toBe(start);
   });
