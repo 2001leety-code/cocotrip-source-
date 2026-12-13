@@ -13,6 +13,7 @@ import { AIRPORT_ADDRESSES, resolveTourEndTime } from './constants.js';
 import { inferDepartureAirport } from './airportInference.js';
 import { selectVehicle } from './vehicleAndPrice.js';
 import { normalizePlannerIntentV1 } from '../_shared/plannerIntentV1.js';
+import { sanitizeMustVisitPlaces } from '../_shared/mustVisitPlaces.js';
 
 export function shapeRequest(body, authenticatedEmail, guestCheckoutAllowed = false, authenticatedUid = null) {
   // ── 입력 파싱 ──────────────────────────────────────────────────────────
@@ -206,6 +207,9 @@ export function shapeRequest(body, authenticatedEmail, guestCheckoutAllowed = fa
   const bucketDishes = Array.isArray(body.bucketDishes)
     ? body.bucketDishes.filter((d) => typeof d === 'string').slice(0, 10)
     : [];
+  // 꼭 갈 곳 1차(2026-12-09): 걸러서 plannerIntent 에 싣기만 한다 — 절대 던지지 않고(결제 주문 400·결제 뒤 500 방지),
+  // 결제 지문·가격·식이 칸에 안 닿으며, 1차에는 LLM 입력에도 안 넣는다(must-visit-prepay-fingerprint.test.ts 가 잠금).
+  const mustVisitPlaces = sanitizeMustVisitPlaces(body.mustVisitPlaces);
   // 이동 강도 — 명시 pace 우선, 없으면 기존 tourPace에서 derive (UI 변경 최소화).
   const pace = ['relaxed', 'standard', 'packed'].includes(body.pace) ? body.pace
     : (body.tourPace === 'half' || body.tourPace === 'short') ? 'relaxed'
@@ -248,7 +252,7 @@ export function shapeRequest(body, authenticatedEmail, guestCheckoutAllowed = fa
     hotel_address, hotelByCity, recommendedZone, recommendedZones, recommendedZoneAddress,
     tourPace: tourPaceRaw, pace, styles, dietPrefs, dietaryRestrictions, priceRange,
     spiceLevel, bucketDishes, companions, luggage, wantAccom, accomBudget,
-    specialRequest, mobility, revisionReason, revisionNote, avoidListBody,
+    specialRequest, mobility, revisionReason, revisionNote, avoidListBody, mustVisitPlaces,
   };
   const plannerIntent = normalizePlannerIntentV1(body, legacyShaped);
 

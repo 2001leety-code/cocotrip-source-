@@ -19,7 +19,7 @@
 // before the brief, `PurchaseSection` after the preview). Locked by
 // `tests/unit/planner-free-preview-truthfulness.test.ts`.
 import type { ReactNode } from 'react';
-import { MapPin, ChevronLeft, Plane, Sparkles, Check, UtensilsCrossed, Compass } from 'lucide-react';
+import { MapPin, ChevronLeft, Plane, Sparkles, Check, UtensilsCrossed, Compass, AlertTriangle } from 'lucide-react';
 import { AIRPORT_DISPLAY } from './data';
 import { parseDateOnly } from './dateOnly';
 import type { WizardDict } from './types';
@@ -27,6 +27,8 @@ import type { ReservationStatus } from './WizardStep0Reservation';
 import type { TourPace } from './WizardStep2Details';
 import { pickPlannerCopy } from '@/pages/PlannerPage/plannerCopy';
 import { isLikelyNoMealTrip } from '@/lib/arrivalRestRules.js';
+import type { MustVisitPlace } from '@/pages/PlannerPage/lib/mustVisitPlaces';
+import { mustVisitDietLine } from './mustVisitDietLine';
 
 // 2026-08-04: helpers.tsx 에서 옮겨 왔다 (마크업 그대로). 소비처가 이 파일 하나뿐인데
 // 순수 함수 모듈에 섞여 있어 fast-refresh 가 위저드를 통째로 리마운트하게 만들고 있었다.
@@ -85,6 +87,8 @@ interface Step3Props {
   departureCityKey?: string;
   selectedActivities?: string[];
   freeText?: string;
+  /** 꼭 갈 곳 1차 A5: 식이는 여기서 곳마다 다시 판정한다(식이를 나중에 골랐어도). */
+  mustVisitPlaces?: MustVisitPlace[];
 
   // Step 2: food
   dietPrefs?: string[];
@@ -127,7 +131,7 @@ export function WizardStep3Review(props: Step3Props) {
   const {
     p, language,
     reservationStatus = null, arrivalTerminal = '', arrivalTime = '',
-    allCities = [], cityKeys = [], arrivalCityKey = '', departureCityKey = '', selectedActivities = [], freeText = '',
+    allCities = [], cityKeys = [], arrivalCityKey = '', departureCityKey = '', selectedActivities = [], freeText = '', mustVisitPlaces = [],
     dietPrefs = [], dietaryRestrictions = [], dietaryRestrictionsTouched = false, priceRange = '', spiceLevel = '', bucketDishes = [],
     startDate = '', endDate = '', pax = 0, departureTerminal = '', departureTime = '', hotelAddress = '',
     mainCityKey = '', hotelByCity, recommendedZones, isMultiCity = false,
@@ -264,6 +268,24 @@ export function WizardStep3Review(props: Step3Props) {
           <ReviewRow label={p.wizardDestination || 'Destination'} value={citiesDisplay} />
           <ReviewRow label={p.wizardActivitiesLabel || 'Activities'} value={activitiesValue} />
           <ReviewRow label={p.wizardFreeInput || 'Special request'} value={specialRequestValue} />
+          {mustVisitPlaces.length > 0 && (
+            <>
+              <ReviewRow label={p.mustVisitReviewLabel || 'Must-visit places'} value={mustVisitPlaces.map((m) => m.name).join(', ')} />
+              {mustVisitPlaces.map((m) => {
+                const line = mustVisitDietLine(p, m, [...dietPrefs, ...dietaryRestrictions]);
+                return line ? (
+                  // 안 맞음 = 굵게 + 경고 아이콘(운영자 2026-12-10). 확인 못 함은 그대로. 문구는 안 바꾼다.
+                  <span key={m.id} className={`block text-[12px] text-ec-notice${line.status === 'conflict' ? ' font-semibold' : ''}`} data-testid={`review-must-visit-diet-${line.status}`}>
+                    {line.status === 'conflict' && <AlertTriangle aria-hidden="true" className="inline-block w-3.5 h-3.5 mr-1 align-[-2px]" />}
+                    {m.name}: {line.text}
+                  </span>
+                ) : null;
+              })}
+              <span className="block text-[12px] text-ec-ink-3" data-testid="review-must-visit-note">
+                {p.mustVisitNotInPlanNote || "Must-visit places aren't added to this itinerary. We list them separately on your plan page (Korean name, address and map)."}
+              </span>
+            </>
+          )}
         </EditGroup>
 
         <EditGroup

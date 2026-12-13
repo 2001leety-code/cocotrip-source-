@@ -35,7 +35,8 @@ const NAMELESS: Record<Lang, string> = { en: 'Your booking is confirmed.', ko: '
 const NOTE_SIGN: Record<Lang, string> = { en: 'name sign', ko: '이름 피켓', ja: 'ネームボード', zh: '举名牌' };
 const VEHICLE_LABEL: Record<Lang, string> = { en: 'Vehicle', ko: '차량', ja: '車両', zh: '车辆' };
 const DETAILS_TITLE: Record<Lang, string> = { en: 'Booking Summary', ko: '예약 요약', ja: '予約サマリー', zh: '预订摘要' };
-const WALLET_NOTICE_EN = 'Opening this link sends your name, booking number, product, party size, date and time to Google (USA)';
+// #1555: the wallet line also names the reconciliation notice (estimate-priced bookings), as the article 6 wallet row does.
+const WALLET_NOTICE_EN = 'Opening this link sends your name, booking number, product, party size, date and time (and, for estimate-priced bookings, the reconciliation notice) to Google (USA)';
 
 const BASE = {
   bookingRef: 'CT-20261213-001',

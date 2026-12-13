@@ -32,6 +32,7 @@
  */
 import type { PlannerFormValues } from '@/components/PlannerForm';
 import { cityNameToAreaKey } from './formatters';
+import { sanitizeMustVisitPlaces, type MustVisitPlace } from './mustVisitPlaces';
 
 export const PLANNER_INTENT_VERSION = 1 as const;
 export const PLANNER_INTENT_KEY = 'planner_intent_v1' as const;
@@ -95,6 +96,8 @@ export interface PlannerIntentV1 {
   priceRange: string;
   spiceLevel: string;
   bucketDishes: string[];
+  /** 꼭 갈 곳 1차(2026-12-09): 걸러진 장소(최대 5곳). 결제 지문 밖이고, 1차에는 일정 만들기에 안 쓴다. */
+  mustVisitPlaces: MustVisitPlace[];
 
   pax: number | null;
   companions: string;
@@ -193,6 +196,7 @@ export function buildPlannerIntentV1(
     priceRange: values.priceRange || 'Any',
     spiceLevel: values.spiceLevel || '',
     bucketDishes: values.bucketDishes || [],
+    mustVisitPlaces: sanitizeMustVisitPlaces(values.mustVisitPlaces),
 
     pax: typeof values.pax === 'number' ? values.pax : null,
     companions: values.companions || '',
@@ -245,6 +249,7 @@ function flattenPlannerIntentV1(intent: PlannerIntentV1, values: PlannerFormValu
     luggage: intent.luggage || undefined,
     spiceLevel: intent.spiceLevel || undefined,
     bucketDishes: intent.bucketDishes.length ? intent.bucketDishes : undefined,
+    mustVisitPlaces: intent.mustVisitPlaces.length ? intent.mustVisitPlaces : undefined,
     tourPace: intent.tourPace || undefined,
     companions: intent.companions || undefined,
     recommended_zone: intent.recommendedZone || undefined,

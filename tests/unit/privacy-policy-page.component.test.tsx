@@ -59,10 +59,10 @@ describe('privacy policy page', () => {
   // 2026-12-04 added recovery copies of AI itineraries the 'Company' deleted; 2026-12-08 added two WhatsApp support rows
   // (messages and replies; status and not-accepted-number records) and the WhatsApp LLC overseas transfer row;
   // 2026-12-10 added the two map background rows (CARTO, OpenFreeMap).
-  it.each(LANGS)('%s: retention table 25 × 2, overseas transfer table 13 × 6', (lang) => {
+  it.each(LANGS)('%s: retention table 25 × 2, overseas transfer table 15 × 6', (lang) => {
     show(lang);
     expect(cellsPerRow(3)).toEqual(Array(25).fill(2));
-    expect(cellsPerRow(6)).toEqual(Array(13).fill(6));
+    expect(cellsPerRow(6)).toEqual(Array(15).fill(6));
     expect(document.querySelectorAll('#article-6 thead th[scope="col"]')).toHaveLength(6);
     // A table wider than the screen scrolls inside its own box; the box takes keyboard focus and is named by its article.
     const box = document.querySelector('#article-6 [role="region"]')!;
@@ -83,7 +83,7 @@ describe('privacy policy page', () => {
     expect(document.querySelector('table')).toBeNull();
     expect(document.querySelectorAll('#article-3 dl')).toHaveLength(25);
     const cards = document.querySelectorAll('#article-6 dl');
-    expect(cards).toHaveLength(13);
+    expect(cards).toHaveLength(15);
     expect([...cards[0].querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
       '이전받는 자(연락처)', '이전되는 나라', '이전 시기·방법', '이전 항목', '이용 목적', '보유·이용 기간',
     ]);
@@ -106,7 +106,7 @@ describe('privacy policy page', () => {
     expect(document.getElementById('privacy-previous')).not.toBeNull();
   });
 
-  // Newest first: the 2026-11-30 version (12 articles, opened by the notice), then the one before it (4 articles).
+  // Newest first: the 2026-11-30 version (12 articles, opened by the notice), then the one before it (4).
   it.each(LANGS)('%s: every previous version keeps its articles and says until when it applied', (lang) => {
     show(lang);
     const versions = [...document.querySelectorAll('details')];
@@ -223,6 +223,28 @@ describe('privacy policy page', () => {
     const history = document.getElementById('article-12')!.textContent!;
     expect(history).toContain(formatPolicyDate('2026-11-30', lang));
     expect(history.indexOf(formatPolicyDate(PRIVACY_EFFECTIVE_DATE, lang))).toBeLessThan(history.indexOf(formatPolicyDate('2026-11-30', lang)));
+  });
+
+  // Must-visit revision (2026-12-09): the notice names it, says the pasted link and text are not stored and that only the
+  // places you add are saved; article 12 lists it in the 2026-12-17 line (operator 2026-12-13), before the 2026-11-30 line.
+  // Never "added to the itinerary".
+  const MUST_VISIT: Record<PolicyLang, { notice: string; saved: string; history: string }> = {
+    en: { notice: 'must-visit places', saved: 'Only the places you add are saved with your itinerary', history: 'used to find must-visit places' },
+    ko: { notice: '꼭 갈 곳', saved: '손님이 넣은 장소만 일정과 함께 저장합니다', history: '꼭 갈 곳을 찾으려고' },
+    ja: { notice: '必ず行く場所', saved: 'お客様が入れた場所のみ旅行プランと一緒に保存します', history: '必ず行く場所を探すために' },
+    zh: { notice: '必去地点', saved: '仅将您加入的地点与行程一起保存', history: '为查找必去地点' },
+  };
+  it.each(LANGS)('%s: the notice and article 12 name the must-visit link revision', (lang) => {
+    vi.setSystemTime(EFFECTIVE - 1000);
+    show(lang);
+    const note = document.querySelector('[role="note"]')!.textContent!;
+    expect(note).toContain(MUST_VISIT[lang].notice);
+    expect(note).toContain(MUST_VISIT[lang].saved);
+    expect(note).not.toMatch(/일정에 넣어|added to your itinerary|旅行プランに入れます|加进行程/);
+    const history = document.getElementById('article-12')!.textContent!;
+    const first = history.indexOf(`${formatPolicyDate(PRIVACY_EFFECTIVE_DATE, lang)}`);
+    expect(history.indexOf(MUST_VISIT[lang].history)).toBeGreaterThan(first);
+    expect(history.indexOf(MUST_VISIT[lang].history)).toBeLessThan(history.indexOf(formatPolicyDate('2026-11-30', lang)));
   });
 
   it.each(LANGS)('%s: the cookie article links to the overseas transfer article', (lang) => {

@@ -14,6 +14,7 @@ import {
 } from '../../src/pages/PlannerPage/lib/plannerIntent';
 import type { PlannerFormValues } from '../../src/components/PlannerForm';
 import { normalizePlannerIntentV1 } from '../../api/_shared/plannerIntentV1.js';
+import { shapeRequest } from '../../api/_ai_core/requestShaper.js';
 
 function fullValues(overrides: Partial<PlannerFormValues> = {}): PlannerFormValues {
   return {
@@ -124,6 +125,24 @@ describe('PlannerIntent v1 parity (client -> server)', () => {
       note: 'Too much walking on day 2',
       avoidStopNames: ['광장시장'], // deduped
     });
+  });
+
+  it('꼭 갈 곳(2026-12-09): 화면이 보낸 장소가 v1 길·flat 길(requestShaper) 모두 같은 값으로 돌아오고, NEW·REVISION 이 같다', () => {
+    const places = [
+      { id: 'food:a', name: 'Place A', nameKo: '가게 가', category: '한식', address: '서울 중구 1', lat: 37.56, lng: 126.98, city: 'seoul', source: 'our_data' as const },
+      { id: 'naver:b', name: 'Place B', nameKo: '가게 나', category: '카페', address: '부산 해운대구 2', lat: 35.16, lng: 129.16, city: 'busan', source: 'naver' as const },
+    ];
+    const values = fullValues({ mustVisitPlaces: places });
+    const body = JSON.parse(JSON.stringify(buildFullPlannerIntentPayload(values, 'en').flat));
+    expect(normalizePlannerIntentV1(body).mustVisitPlaces).toEqual(places);
+    expect(shapeRequest(body, null, true, null).plannerIntent.mustVisitPlaces).toEqual(places);
+    const revBody = JSON.parse(JSON.stringify(buildFullPlannerIntentPayload(values, 'en', { reasonCodes: ['wrong_pace'], note: '', avoidStopNames: [] }).flat));
+    expect(normalizePlannerIntentV1(revBody).mustVisitPlaces).toEqual(places);
+
+    const none = JSON.parse(JSON.stringify(buildFullPlannerIntentPayload(fullValues(), 'en').flat));
+    expect(none.mustVisitPlaces).toBeUndefined();
+    expect(normalizePlannerIntentV1(none).mustVisitPlaces).toEqual([]);
+    expect(shapeRequest(none, null, true, null).plannerIntent.mustVisitPlaces).toEqual([]);
   });
 
   it('never fabricates durationDays/pax/dates for missing values', () => {

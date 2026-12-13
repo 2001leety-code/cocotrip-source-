@@ -15,8 +15,13 @@
  *    2026-12-10: the map background wording (CARTO now, OpenFreeMap for the new background; articles 5, 6 and 12) joined the
  *    same pending revision (operator 2026-12-10 "지금 넣기", knowing the WhatsApp support start moves with it), so the date
  *    moved 2026-12-16 → 2026-12-17 (release 2026-12-10 in Korea + 7 days). The 11/30 version applies one day longer.
- *    🔴 If the release day is not 2026-12-10, change only the line below to that day + 7 days.
- *    The date above is a placeholder until release: set it to the release day in Korea + 7 days on the day it goes live.
+ *    It went live 2026-12-10, so 2026-12-17 is final (no more "release day + 7 days" for this revision; see 2026-12-13).
+ *    2026-12-13 (#1555): the must-visit links (articles 1, 5, 6, 12), the mail companies (Resend, Namecheap), Google Wallet
+ *    pass items, the partner accommodation code (?stay=, #1563, articles 1 and 2), and in article 9
+ *    the internal management plan and 2-step verification on the Google accounts used for admin sign-in joined this same
+ *    2026-12-17 revision (operator 2026-12-13 "그냥 당겨도 된다": these rows get less than 7 days' notice, knowingly).
+ *    The date stays 2026-12-17. LINK_PLACES_OPEN_DATE here and in api/link-places.js is the same day; at the next change
+ *    do not touch it. #1563 keeps its server switch off until this revision applies.
  */
 import { PRIVACY_20261130 } from './privacy20261130';
 
@@ -40,6 +45,28 @@ export function formatPolicyDate(iso: string, lang: PolicyLang, dayOffset = 0): 
 export function isRevisionPending(now: Date = new Date(), effective: string = PRIVACY_EFFECTIVE_DATE): boolean {
   const todayInKorea = new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
   return todayInKorea < effective;
+}
+
+/**
+ * "가고 싶은 곳 링크" 칸 스위치 (꼭 갈 곳 1차 A5, 2026-12-09). 이 날 한국 시각 0시에 운영 화면에 칸이 열린다.
+ * 글자 그대로 적는다 — PRIVACY_EFFECTIVE_DATE 를 가리키면 다음 개정 대기 때 칸이 다시 숨는다.
+ * 서버 짝 = api/link-places.js LINK_PLACES_OPEN_DATE — 두 값은 같아야 한다(시험이 잠금). 값 = 이 칸을 적은 2026-12-17 판의 시행일(운영자 2026-12-13).
+ */
+export const LINK_PLACES_OPEN_DATE = '2026-12-17';
+
+const PRODUCTION_HOSTS = new Set(['cocotripkr.com', 'www.cocotripkr.com']);
+
+/**
+ * 링크 칸을 그릴지. 운영 주소면 발효일(한국 시각)부터, 미리보기·localhost 는 늘 연다.
+ * 주소를 모를 때(빌드 때 미리 그리기)는 닫는다 — 발효 전 운영 HTML 에 칸이 실리지 않게.
+ */
+export function isLinkPlacesOpen(
+  now: Date = new Date(),
+  hostname: string = typeof window === 'undefined' ? '' : window.location.hostname,
+): boolean {
+  if (!hostname) return false;
+  if (!PRODUCTION_HOSTS.has(hostname.toLowerCase())) return true;
+  return !isRevisionPending(now, LINK_PLACES_OPEN_DATE);
 }
 
 /** The policy as published before 2026-11-30 (origin/main 1a10f616), word for word. Do not edit. */

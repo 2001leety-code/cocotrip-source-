@@ -10,7 +10,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PREVIOUS_PRIVACY, PREVIOUS_VERSIONS, PRIVACY_EFFECTIVE_DATE, formatPolicyDate, isRevisionPending } from '../../src/pages/privacyVersions';
+import { LINK_PLACES_OPEN_DATE, PREVIOUS_PRIVACY, PREVIOUS_VERSIONS, PRIVACY_EFFECTIVE_DATE, formatPolicyDate, isRevisionPending } from '../../src/pages/privacyVersions';
+import { LINK_PLACES_OPEN_DATE as SERVER_LINK_PLACES_OPEN_DATE } from '../../api/link-places.js';
 import { PRIVACY_20261130 } from '../../src/pages/privacy20261130';
 
 const read = (p: string) => readFileSync(resolve(__dirname, '../..', p), 'utf-8');
@@ -134,14 +135,93 @@ describe('privacy policy articles', () => {
   // decision 2026-12-07; the items are what Brain really sends). Purpose wording: article 5 Google + Anthropic and
   // article 6 Anthropic + Gemini rows = 4 per language (the closing bracket after it keeps the article 12 sentence
   // from being counted); the item wording (sender name and email address) is in the article 6 Anthropic row once.
+  // 2026-12-09 (must-visit links): "finding places in pasted links" sits between that wording and the bracket.
   it.each([
-    ['en', 'sorting inquiries and emails and drafting replies (', 'sender name and email address, subject and content'],
-    ['ko', '문의·메일 분류와 답장 초안 작성(', '보낸 사람 이름·이메일 주소, 제목, 내용'],
-    ['ja', 'お問い合わせ・メールの分類と返信の下書き作成（', '送信者の氏名・メールアドレス、件名、内容'],
-    ['zh', '咨询及邮件的分类与回复草稿的撰写（', '发件人姓名及电子邮箱、标题、内容'],
+    ['en', 'sorting inquiries and emails and drafting replies, finding the places named in links or shop names you paste (', 'sender name and email address, subject and content'],
+    ['ko', '문의·메일 분류와 답장 초안 작성, 손님이 붙여 넣은 링크·가게 이름에서 장소 찾기(', '보낸 사람 이름·이메일 주소, 제목, 내용'],
+    ['ja', 'お問い合わせ・メールの分類と返信の下書き作成、お客様が貼り付けたリンク・店名からの場所の検索（', '送信者の氏名・メールアドレス、件名、内容'],
+    ['zh', '咨询及邮件的分类与回复草稿的撰写、从您粘贴的链接或店名中查找地点（', '发件人姓名及电子邮箱、标题、内容'],
   ])('articles 5 and 6 name inquiry and email sorting and reply drafting in every language (%s)', (_lang, purpose, items) => {
     expect(count(purpose)).toBe(4);
     expect(count(items)).toBe(1);
+  });
+
+  // Must-visit links (2026-12-09, api/link-places.js): the pasted text goes to the AI (Claude first, Gemini when Claude is
+  // unavailable) = purpose in article 5 Google + Anthropic and article 6 Anthropic + Gemini rows (4 per language), the item in
+  // the article 6 Anthropic row once; the outside requests (link previews, Naver search) and "not stored" in the article 5
+  // footer once; the saved places in article 1 and the article 6 Inngest row (they ride the planner intent to the worker,
+  // api/_ai_core/inngestDispatch.js) = twice. Never a word that the places are put into the itinerary.
+  it.each([
+    ['en', 'finding the places named in links or shop names you paste', 'the links and text you paste (video titles, descriptions and captions) and shop names you type', 'Must-visit places: to read a link you paste', 'must-visit places you add (place name, address and map location)', 'the link and text you paste are not stored'],
+    ['ko', '손님이 붙여 넣은 링크·가게 이름에서 장소 찾기', '손님이 붙여 넣은 링크·글(영상 제목·설명·캡션)과 적은 가게 이름', '꼭 갈 곳: 손님이 붙여 넣은 링크를 읽으려고', '꼭 갈 곳으로 넣은 장소(이름·주소·지도 위치)', '붙여 넣은 링크와 글은 저장하지 않습니다'],
+    ['ja', 'お客様が貼り付けたリンク・店名からの場所の検索', 'お客様が貼り付けたリンク・文章（動画のタイトル・説明・キャプション）と入力した店名', '必ず行く場所：お客様が貼り付けたリンクを読み取るため', '「必ず行く場所」に入れた場所（名前・住所・地図上の位置）', '貼り付けたリンクと文章は保存しません'],
+    ['zh', '从您粘贴的链接或店名中查找地点', '您粘贴的链接和文字（视频标题、说明及帖子文案）以及您输入的店名', '必去地点：为读取您粘贴的链接', '加入“必去地点”的地点（名称、地址、地图位置）', '也不保存您粘贴的链接和文字'],
+  ])('must-visit links: articles 1, 5 and 6 name the pasted text, the AI use and the outside requests (%s)', (_lang, purpose, items, footer, saved, notStored) => {
+    expect(count(purpose)).toBe(4);
+    expect(count(items)).toBe(1);
+    expect(count(footer)).toBe(1);
+    expect(count(saved)).toBe(2);
+    expect(count(notStored)).toBe(2);
+  });
+
+  // #1555 revision bundle (2026-12-12), one place each per language unless said otherwise:
+  // (나) Resend sends the automatic booking emails, Namecheap forwards mail sent to @cocotripkr.com to the company Gmail
+  //      (shared note resend-privacy-lines-and-manual-table v3.1): an article 5 line and an article 6 row each.
+  // (라) dropped 2026-12-13: since #1582 no AI writes booking confirmation emails or vouchers (fixed template in
+  //      api/_send-email.js), so the policy no longer names that purpose or its booking details (locked below).
+  // (다) The Google Wallet pass shows the pickup or start time and, for estimate-priced bookings, the reconciliation notice
+  //      (api/_create-wallet-pass.js): the article 6 wallet row. The wallet mail line says the same (api/_send-email.js).
+  it.each([
+    ['en', 'Plus Five Five, Inc. (Resend): Sending automatic emails', "['Plus Five Five, Inc. — Resend (support@resend.com)', 'USA'", 'Namecheap, Inc.: Forwarding emails', "['Namecheap, Inc. — Email forwarding (dpo@namecheap.com)', 'USA'", 'pickup or start time (if chosen), the estimate-based pricing reconciliation notice (estimate-priced bookings only)'],
+    ['ko', 'Plus Five Five, Inc.(Resend): 예약 안내 메일 등 자동 메일 발송', "['Plus Five Five, Inc. — Resend (support@resend.com)', '미국'", "Namecheap, Inc.: '회사' 도메인", "['Namecheap, Inc. — 메일 전달 (dpo@namecheap.com)', '미국'", '픽업·출발 시각(고른 경우), 추정가 정산 안내(추정가로 결제한 예약만)'],
+    ['ja', 'Plus Five Five, Inc.（Resend）：予約案内メール', "['Plus Five Five, Inc. — Resend（support@resend.com）', '米国'", 'Namecheap, Inc.：当社ドメイン', "['Namecheap, Inc. — メール転送（dpo@namecheap.com）', '米国'", 'お迎え・出発の時刻（選んだ場合）、見積もりベース料金の精算のご案内（見積もり料金のご予約のみ）'],
+    ['zh', 'Plus Five Five, Inc.（Resend）：发送预订通知邮件', "['Plus Five Five, Inc. — Resend（support@resend.com）', '美国'", 'Namecheap, Inc.：将发送至', "['Namecheap, Inc. — 邮件转发（dpo@namecheap.com）', '美国'", '接送或出发时间（如已选择）、预估价结算说明（仅限按预估价支付的预订）'],
+  ])('revision bundle: mail companies and wallet pass items (%s)', (_lang, resend5, resend6, namecheap5, namecheap6, wallet) => {
+    for (const line of [resend5, resend6, namecheap5, namecheap6, wallet]) expect(count(line), line).toBe(1);
+  });
+
+  // (라) stays out: no language may say again that AI writes booking confirmation emails or vouchers.
+  it('no language says AI writes booking confirmation emails or vouchers (#1582 uses a fixed template)', () => {
+    for (const phrase of ['confirmation emails and vouchers', '확인 메일·바우처', '확인 메일과 바우처', '予約確認メール・バウチャー', '予約確認メールとバウチャー', '预订确认邮件及凭证']) {
+      expect(count(phrase), phrase).toBe(0);
+    }
+  });
+
+  // Article 6 "how to refuse": Namecheap gets mail only when a guest writes to @cocotripkr.com, so writing to the company
+  // Gmail instead keeps it there, with no limit on the service (independent review 2026-12-12).
+  it.each([
+    ['en', "Data goes to Namecheap only if you email a 'Company' domain address (@cocotripkr.com)."],
+    ['ko', "'회사' 도메인 메일 주소(@cocotripkr.com)로 메일을 보내지 않으면 Namecheap으로 이전되지 않습니다."],
+    ['ja', '当社ドメインのメールアドレス（@cocotripkr.com）にメールを送らなければ、Namecheapには移転されません。'],
+    ['zh', '仅在您向本公司域名邮箱（@cocotripkr.com）发送邮件时才会转移至Namecheap。'],
+  ])('article 6 says how to keep mail away from Namecheap (%s)', (_lang, refuse) => {
+    expect(count(refuse)).toBe(1);
+  });
+
+  // Partner accommodation code (?stay=, #1563): the whole article 1 line, the whole notice sentence and the whole article 12
+  // sentence, once each per language, so no language can drop or widen one promise. Facts: api/capturePaypalOrder.js
+  // (booking + payment attempt record), src/lib/stayCode.ts (memory only; ?stay= removed from the address bar before
+  // Sentry and analytics start), api/_shared/stay-referral-report.js (read only for the referral fee table).
+  it.each([
+    ['en', "When you book, or try to pay for a booking, after opening the site from a partner accommodation's QR card or a link the accommodation gave you: the accommodation code in the card or link. The code contains nothing that identifies you. It is saved with that booking and its payment record whether or not you accept cookies, kept for the same period as the contract and payment records in Article 3, and used only to settle the referral fee with that accommodation. The accommodation is told only how many bookings came through its code. The 'Company' does not store the code on your device.", "Articles 1 and 2: If you book, or try to pay for a booking, after opening the site from a partner accommodation's QR card or a link it gave you, the accommodation code in it is saved with that booking and its payment record (whether or not you accept cookies; it contains nothing that identifies you, and the 'Company' does not store it on your device) and used only to settle the referral fee with that accommodation.", "Articles 1 and 2 — added the accommodation code from a partner accommodation's QR card or link (saved with a booking and its payment record and used only to settle the referral fee)."],
+    ['ko', "제휴 숙소의 QR 카드나 숙소가 알려 준 링크로 사이트를 열어 예약하거나 결제를 시도한 경우: 카드나 링크에 들어 있는 숙소 코드. 이 코드에는 손님을 알아볼 수 있는 정보가 들어 있지 않습니다. 쿠키 동의와 관계없이 그 예약·결제 기록과 함께 저장되어 제3조의 계약·결제 기록과 같은 기간 동안 보관하며, 그 숙소와 소개비를 정산하는 데에만 씁니다. 숙소에는 그 코드로 들어온 예약 건수만 알립니다. 코드는 손님 기기에 저장하지 않습니다.", "제1조·제2조: 제휴 숙소의 QR 카드나 숙소가 알려 준 링크로 사이트를 열어 예약하거나 결제를 시도하면, 그 안의 숙소 코드를 그 예약·결제 기록과 함께 저장하고(쿠키 동의와 관계없음, 손님을 알아볼 수 있는 정보가 없고 손님 기기에는 저장하지 않음) 그 숙소와 소개비를 정산하는 데에만 씁니다.", "제1조·제2조에 제휴 숙소 QR 카드·링크의 숙소 코드(예약·결제 기록과 함께 저장, 소개비 정산에만 씀)를 더했습니다."],
+    ['ja', "提携宿泊施設のQRカードまたは宿泊施設から案内されたリンクからサイトを開いて予約した場合、または支払いを試みた場合：カードまたはリンクに含まれる宿泊施設コード。このコードにはお客様を特定できる情報は含まれません。Cookieへの同意の有無にかかわらずその予約・決済の記録と一緒に保存し、第3条の契約・決済の記録と同じ期間保管し、その宿泊施設との紹介料の精算にのみ使います。宿泊施設には、そのコードから入った予約の件数のみを伝えます。コードはお客様の端末には保存しません。", "第1条・第2条：提携宿泊施設のQRカードまたは宿泊施設から案内されたリンクからサイトを開いて予約するか、支払いを試みると、そこに含まれる宿泊施設コードをその予約・決済の記録と一緒に保存し（Cookieへの同意の有無にかかわらず。お客様を特定できる情報は含まれず、お客様の端末には保存しません）、その宿泊施設との紹介料の精算にのみ使います。", "第1条・第2条に、提携宿泊施設のQRカード・リンクの宿泊施設コード（予約・決済の記録と一緒に保存し、紹介料の精算にのみ使う）を加えました。"],
+    ['zh', "通过合作住宿的二维码卡片或住宿提供的链接打开网站并预订或尝试付款时：卡片或链接中包含的住宿代码。该代码不含任何可识别您身份的信息。无论您是否同意Cookie，该代码都会与该预订及付款记录一起保存，保存期限与第三条的合同及付款记录相同，且仅用于与该住宿结算介绍费。本公司向该住宿告知的仅为通过其代码产生的预订数量。本公司不会将该代码保存在您的设备上。", "第一条、第二条：通过合作住宿的二维码卡片或住宿提供的链接打开网站并预订或尝试付款时，其中的住宿代码将与该预订及付款记录一起保存（与是否同意Cookie无关；该代码不含可识别您身份的信息，本公司也不会将其保存在您的设备上），且仅用于与该住宿结算介绍费。", "并在第一条、第二条中新增合作住宿二维码卡片或链接中的住宿代码（与预订及付款记录一起保存，仅用于结算介绍费）。"],
+  ])('partner accommodation code: article 1, notice and article 12 (%s)', (_lang, item, notice, history) => {
+    for (const line of [item, notice, history]) expect(count(line), line).toBe(1);
+  });
+
+  // Article 2 referral-fee purpose (operator 2026-12-12 "넣음": #1563's monthly table looks at the booking's site language and
+  // phone prefix to flag likely Korean guests) and article 9 (internal management plan approved 2026-12-12; admin = Google
+  // accounts used to sign in have 2-step verification: sign-in methods checked in Firebase Auth, 2-step in the Google
+  // security page, both 2026-12-12; the code does not force Google sign-in, so the text does not promise it). Whole sentences, once each per language.
+  it.each([
+    ["en", "Settling referral fees with partner accommodations (using the accommodation code in Article 1; to check whether a booking qualifies for the fee, the 'Company' looks at that booking's site language and the first digits of its phone number)", "The 'Company' has established and carries out an internal management plan for personal information and checks it at least once a year.", "The Google accounts used to sign in to the administrator screens have 2-step verification turned on.", "Article 9 — added the internal management plan for personal information, and that the Google accounts used to sign in to the administrator screens have 2-step verification turned on."],
+    ["ko", "제휴 숙소 소개비 정산(제1조의 숙소 코드를 쓰며, 소개비 대상 예약인지 확인하려고 그 예약의 화면 언어와 전화번호 앞자리를 봅니다)", "개인정보 내부관리계획을 세워 시행하고, 1년에 1번 이상 점검합니다.", "관리자 화면 로그인에 쓰는 구글 계정에는 2단계 인증을 켜 두었습니다.", "제9조에 개인정보 내부관리계획과, 관리자 화면 로그인에 쓰는 구글 계정에 2단계 인증을 켜 둔 것을 더했습니다."],
+    ["ja", "提携宿泊施設との紹介料の精算（第1条の宿泊施設コードを使い、紹介料の対象となる予約かどうかを確認するため、その予約の画面の言語と電話番号の先頭の数字を確認します）", "個人情報の内部管理計画を定めて実施し、年1回以上点検しています。", "管理者画面へのログインに使うGoogleアカウントでは、2段階認証を有効にしています。", "第9条に、個人情報の内部管理計画と、管理者画面へのログインに使うGoogleアカウントで2段階認証を有効にしていることを加えました。"],
+    ["zh", "与合作住宿结算介绍费（使用第一条中的住宿代码；为确认预订是否属于介绍费对象，会查看该预订的网站语言及电话号码开头的数字）", "本公司制定并实施个人信息内部管理计划，并每年至少检查一次。", "用于登录管理员页面的Google账号均已开启两步验证。", "并在第九条中新增个人信息内部管理计划，以及用于登录管理员页面的Google账号已开启两步验证的内容。"],
+  ])('article 2 referral purpose and article 9 plan and admin sign-in, with their article 12 sentence (%s)', (_lang, purpose, plan, admin, history) => {
+    for (const line of [purpose, plan, admin, history]) expect(count(line), line).toBe(1);
   });
 
   // Article 4 names the customer upload folders (deleted files restorable 7 days); a new upload folder in storage.rules
@@ -189,6 +269,16 @@ describe('privacy policy articles', () => {
     expect(sha(PRIVACY_20261130)).toBe('69dfe433c612058f');
     expect(PREVIOUS_VERSIONS.map((v) => v.nextEffective)).toEqual([PRIVACY_EFFECTIVE_DATE, '2026-11-30']);
     expect(PREVIOUS_VERSIONS.map((v) => v.text)).toEqual([PRIVACY_20261130, PREVIOUS_PRIVACY]);
+  });
+
+  // The must-visit rows are in the 2026-12-17 revision (operator 2026-12-13), the one right after the 11/30 text. Opening
+  // the link field (screen and server) before it takes effect would collect data the policy does not cover yet. The
+  // 11/30 entry keeps that start as its nextEffective after the next revision too, so this lock outlives this revision.
+  it('the must-visit link field opens on the day the revision that covers it takes effect', () => {
+    const start = PREVIOUS_VERSIONS.find((v) => v.text === PRIVACY_20261130)!.nextEffective;
+    expect(start).toBe('2026-12-17');
+    expect(LINK_PLACES_OPEN_DATE).toBe(start);
+    expect(SERVER_LINK_PLACES_OPEN_DATE).toBe(start);
   });
 
   it('the upcoming-change notice runs until the effective date begins in Korea (UTC+9)', () => {
