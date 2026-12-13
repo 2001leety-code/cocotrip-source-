@@ -21,7 +21,7 @@ import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { MAIL_COLOR as C, MAIL_FONT, MAIL_FONT_MONO } from './_shared/mail-theme.js';
-import { memoWithoutAirportNote, productCode, isNoRideBooking } from './_shared/booking-details.js';
+import { memoWithoutAirportNote, productCode, isNoRideBooking, isMeetingPointBooking } from './_shared/booking-details.js';
 import { checkGmailQuota, incrementGmailSentCount, GMAIL_QUOTA_EXCEEDED } from './_shared/gmail-quota.js';
 import { isPreviewSuppressed, isPreviewEmailSuppressedFor, emailSuppressedReceipt } from './_shared/preview-notification-policy.js';
 import { SMTP_NOT_SENT_CODES } from './_shared/processor-outcome.js';
@@ -371,6 +371,8 @@ const CONFIRM_STR = {
     driverInfo: "Your assigned driver's details will be sent to you before pickup via WhatsApp/LINE.",
     noteReady: 'Please be ready 10 minutes before pickup time.',
     noteSign: 'Your driver will hold a name sign at the hotel lobby.',
+    meetingPoint: 'Meeting point', meetingPlace: 'Myeongdong Station Exit 3 Small Park',
+    noteMeet: 'We meet at the small park beside Myeongdong Station Exit 3. Exit 3 faces Myeongdong Cathedral.',
     notePdf: 'Your PDF voucher is attached to this email. Please show it to your driver on tour day.',
     why: (site) => `You received this email because you booked a tour on ${site}.`,
     company: ['Company: 주식회사 코코트립 (COCOTRIP)', 'Business No.: 423-88-03168', '201-81, B2, 127 Sinchon-ro, Seodaemun-gu, Seoul'],
@@ -389,6 +391,8 @@ const CONFIRM_STR = {
     driverInfo: '배정된 기사 정보는 픽업 전에 카카오톡/WhatsApp/LINE으로 보내드립니다.',
     noteReady: '픽업 시간 10분 전까지 준비해 주세요.',
     noteSign: '기사가 호텔 로비에서 이름 피켓을 들고 대기합니다.',
+    meetingPoint: '집합 장소', meetingPlace: '명동역 3번 출구 작은 공원',
+    noteMeet: '명동역 3번 출구 옆 작은 공원에서 만나 출발합니다. 3번 출구는 명동성당 방향입니다.',
     notePdf: 'PDF 바우처가 이 이메일에 첨부되어 있습니다. 투어 당일 기사에게 보여주세요.',
     why: (site) => `${site}에서 투어를 예약하셔서 받으신 메일입니다.`,
     company: ['상호: 주식회사 코코트립', '사업자등록번호: 423-88-03168', '서울특별시 서대문구 신촌로 127 지하2층 201-81호'],
@@ -407,6 +411,8 @@ const CONFIRM_STR = {
     driverInfo: '担当ドライバーの情報は、ピックアップ前にWhatsApp/LINEでお送りします。',
     noteReady: 'ピックアップ時間の10分前までにご準備ください。',
     noteSign: 'ドライバーがホテルロビーでネームボードを持ってお待ちします。',
+    meetingPoint: '集合場所', meetingPlace: '明洞駅3番出口の小さな公園',
+    noteMeet: '明洞駅3番出口横の小さな公園で合流して出発します。3番出口は明洞聖堂方面です。',
     notePdf: 'PDFバウチャーがこのメールに添付されています。ツアー当日ドライバーにご提示ください。',
     why: (site) => `${site}でツアーをご予約いただいたため、このメールをお送りしています。`,
     company: ['商号: 주식회사 코코트립 (COCOTRIP)', '事業者登録番号: 423-88-03168', 'ソウル特別市西大門区新村路127 地下2階 201-81号'],
@@ -425,6 +431,8 @@ const CONFIRM_STR = {
     driverInfo: '司机信息将在接送前通过WhatsApp/LINE发送给您。',
     noteReady: '请在接送时间前10分钟做好准备。',
     noteSign: '司机将在酒店大堂举名牌等候。',
+    meetingPoint: '集合地点', meetingPlace: '明洞站3号出口的小公园',
+    noteMeet: '在明洞站3号出口旁的小公园会合后出发。3号出口朝明洞圣堂方向。',
     notePdf: 'PDF凭证已附在本邮件中。出行当天请出示给司机。',
     why: (site) => `您在 ${site} 预订了行程，因此收到此邮件。`,
     company: ['公司名称: 주식회사 코코트립 (COCOTRIP)', '营业执照号: 423-88-03168', '首尔特别市西大门区新村路127 地下2层 201-81号'],
@@ -472,6 +480,9 @@ function confirmationFacts(booking, lang) {
   const code = productCode(booking);
   // 차·기사가 없는 상품(AI 플래너) — 픽업·하차·항공편·기사 안내·차량·짐·기사 언어를 말하지 않는다(Fable 꼭 1, 총괄 2026-12-13).
   const noRide = isNoRideBooking(booking);
+  // 서울 나이트투어 = 정해진 집합 장소(명동역 3번 출구 작은 공원). 손님 호텔 대신 집합 장소 줄·안내를 낸다.
+  //   공항 칸이 붙어 와도 줄과 안내가 같이 집합 장소로 나간다(계획 확인 꼭 3).
+  const meetAt = isMeetingPointBooking(booking);
   const rawAir = isObj(booking.airport) ? booking.airport : null;
   // 공항 예약 = 상품 코드(airport_·combo_airport_) 또는 공항 칸이 온 예약(Astra 3). 손님이 적은 편명 등이 없어도 공항이다.
   const isAirport = /^(?:combo_)?airport(?:_|$)/.test(code) || !!rawAir;
@@ -501,8 +512,10 @@ function confirmationFacts(booking, lang) {
     // '미정'·빈 값 = 날짜 줄 없음(지어내지 않음, Fable 꼭 1).
     date: NO_DATE.has(date) ? '' : date,
     time: noRide ? '' : bookingPickupTime(booking),
-    // 공항 예약의 빈 픽업은 "호텔 로비"로 채우지 않는다(줄 없음).
-    pickup: noRide ? '' : pickup || (isAirport ? '' : L.hotelLobby),
+    // 공항 예약의 빈 픽업은 "호텔 로비"로 채우지 않는다(줄 없음). 나이트투어는 손님이 적은 호텔 대신 집합 장소.
+    meetAt,
+    pickupLabel: meetAt ? L.meetingPoint : L.pickup,
+    pickup: noRide ? '' : meetAt ? L.meetingPlace : pickup || (isAirport ? '' : L.hotelLobby),
     dropoff: noRide ? '' : str(booking.dropoffLocation).trim(),
     flight: !noRide && FLIGHT_RE.test(flight) ? flight : '',
     terminal: !noRide && TERMINAL_RE.test(terminal) ? terminal : '',
@@ -545,7 +558,7 @@ ${cell('24px 20px 0 20px')}
 <tr><td style="padding:16px;font-family:${F};color:${C.ink900};text-align:left;">
 <p style="margin:0;font-size:14px;line-height:20px;color:${C.ink600};">${esc(f.service)}</p>
 ${when}
-${f.pickup ? `${label(L.pickup)}<p style="margin:0;font-size:18px;line-height:24px;font-weight:700;">${esc(f.pickup)}</p>` : ''}${f.dropoff ? `
+${f.pickup ? `${label(f.pickupLabel)}<p style="margin:0;font-size:18px;line-height:24px;font-weight:700;">${esc(f.pickup)}</p>` : ''}${f.dropoff ? `
 ${label(L.dropoff)}<p style="margin:0;font-size:18px;line-height:24px;font-weight:700;">${esc(f.dropoff)}</p>` : ''}${flightRow}
 </td></tr>
 <tr><td style="padding:0 16px;"><div style="border-top:1px dashed ${C.line400};font-size:0;line-height:0;height:0;">&nbsp;</div></td></tr>
@@ -576,7 +589,8 @@ ${rowsTable(f.details.map(([k, v], i, all) => `<tr><td width="40%" valign="top" 
 
   // 공항 예약에는 "호텔 로비 이름 피켓" 줄을 뺀다(틀린 말을 안 함, 운영자 기본값 2026-12-13).
   // 차·기사가 없는 상품(AI 플래너)에는 기사·픽업·PDF 를 기사에게 보여주기 안내가 하나도 없다 → 덩어리째 없음.
-  const notes = f.noRide ? [] : [L.driverInfo, L.noteReady, f.isAirport ? null : L.noteSign, hasPdf ? L.notePdf : null].filter(Boolean);
+  // 나이트투어는 이름 피켓 대신 집합 장소 안내(공항 칸이 붙어 와도).
+  const notes = f.noRide ? [] : [L.driverInfo, L.noteReady, f.meetAt ? L.noteMeet : f.isAirport ? null : L.noteSign, hasPdf ? L.notePdf : null].filter(Boolean);
   const before = notes.length ? `
 ${cell('32px 20px 0 20px')}
 <p style="margin:0 0 4px 0;font-size:18px;line-height:24px;font-weight:700;">${L.beforeTitle}</p>
@@ -641,7 +655,7 @@ ${MANAGE_SLOT}${footer}
   const kv = (k, v) => `${k}:  ${oneLine(v)}\n`;
   const text = `${L.headline(f.name)}
 ${f.noRide ? '' : `${L.keep}\n`}
-${kv(L.bookingRef, bookingRef)}${kv(L.service, f.service)}${f.date ? kv(L.tourDate, f.date) : ''}${f.time ? kv(L.pickupTime, `${f.time}${L.koreaTime}`) : ''}${f.pickup ? kv(L.pickup, f.pickup) : ''}${f.dropoff ? kv(L.dropoff, f.dropoff) : ''}${f.flight ? kv(L.flight, f.flight) : ''}${f.terminal ? kv(L.terminal, f.terminal) : ''}${kv(L.guests, f.guests)}${kv(L.paid, f.paid)}${f.details.map(([k, v]) => kv(k, v)).join('')}
+${kv(L.bookingRef, bookingRef)}${kv(L.service, f.service)}${f.date ? kv(L.tourDate, f.date) : ''}${f.time ? kv(L.pickupTime, `${f.time}${L.koreaTime}`) : ''}${f.pickup ? kv(f.pickupLabel, f.pickup) : ''}${f.dropoff ? kv(L.dropoff, f.dropoff) : ''}${f.flight ? kv(L.flight, f.flight) : ''}${f.terminal ? kv(L.terminal, f.terminal) : ''}${kv(L.guests, f.guests)}${kv(L.paid, f.paid)}${f.details.map(([k, v]) => kv(k, v)).join('')}
 ${L.contact}
 WhatsApp: +82-10-8714-0611
 ${L.emailLabel}: ${SUPPORT_EMAIL}

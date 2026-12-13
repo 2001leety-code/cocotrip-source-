@@ -489,3 +489,44 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
     expect(serverState.paypalOrderBodies).toHaveLength(24);
   });
 });
+
+// 2026-12-14 (PR 3, 운영자 문구 승인): 서울 나이트투어 2단계 = 집합 장소 한 줄 + 칸 이름 "Your hotel / address".
+//   보이는 글자만 바뀐다 — 손님이 적은 호텔은 지금처럼 capture 요청의 pickupLocation·memo "Pickup:" 으로 간다.
+describe('night tour step 2 meeting point (2026-12-14)', () => {
+  const MEET_LINE = 'Meeting point: the small park beside Myeongdong Station Exit 3 (toward Myeongdong Cathedral)';
+
+  it('shows the meeting-point line and the hotel field label, and still sends the typed hotel on capture', async () => {
+    const view = openDialog();
+    await waitFor(() => expect(firestore.getDocs).toHaveBeenCalled());
+    chooseCalendarDate(view);
+    expect(view.queryByText(MEET_LINE)).toBeNull(); // 1단계에는 없다
+    fireEvent.click(view.getByRole('button', { name: 'Continue to payment' }));
+    expect(view.getByText(MEET_LINE)).toBeTruthy();
+    expect(view.getByText('Your hotel / address')).toBeTruthy();
+    expect(view.queryByText('Pickup hotel / address')).toBeNull();
+    fillActualRequiredFields(view);
+
+    const orderButton = await getOrderButton();
+    await waitFor(() => expect(orderButton.disabled).toBe(false));
+    fireEvent.click(orderButton);
+    await waitFor(() => expect(paypalButtons).toHaveBeenCalled());
+    const sdkConfig = paypalButtons.mock.calls[0][0] as { onApprove: (d: { orderID: string }) => Promise<unknown> };
+    await act(async () => { await sdkConfig.onApprove({ orderID: 'SYNTHETIC-PRICE-0' }).catch(() => undefined); });
+    const captureCall = vi.mocked(fetch).mock.calls.find(([url]) => String(url) === '/api/capturePaypalOrder');
+    expect(captureCall).toBeTruthy();
+    const body = JSON.parse(String(captureCall![1]?.body));
+    expect(body).toMatchObject({ product: 'tour_seoul_night', pickupLocation: 'L7 Myeongdong' });
+    expect(body.memo).toContain('Pickup: L7 Myeongdong');
+    expect(JSON.stringify(body)).not.toContain('Meeting point');
+  });
+
+  it('other tours keep the pickup label and no meeting-point line', async () => {
+    const view = openDialog(TOURS.find((item) => item.id === 'tour-seoul-city')!);
+    await waitFor(() => expect(firestore.getDocs).toHaveBeenCalled());
+    chooseCalendarDate(view, false);
+    fireEvent.click(view.getByRole('button', { name: 'Continue to payment' }));
+    expect(view.getByText('Pickup hotel / address')).toBeTruthy();
+    expect(view.queryByText('Your hotel / address')).toBeNull();
+    expect(view.queryByText(MEET_LINE)).toBeNull();
+  });
+});

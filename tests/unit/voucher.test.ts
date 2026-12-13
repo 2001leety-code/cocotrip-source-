@@ -298,3 +298,31 @@ describe('api/_generate-voucher — 차·기사 없는 상품 (ai_planner, 2026-
     expect(await htmlFor({ ...BASE_BOOKING, pickupLocation: '' })).toContain('<td class="label">Pickup</td><td class="value">Hotel Lobby</td>');
   });
 });
+
+// 2026-12-14 (PR 3, 운영자 문구 승인): 서울 나이트투어는 손님 호텔·호텔 로비 이름표 대신 집합 장소(사이트 tours.ts 집합 정류지).
+describe('api/_generate-voucher — 서울 나이트투어 집합 장소 (2026-12-14)', () => {
+  const htmlFor = async (booking: Record<string, unknown>) => {
+    const { generateVoucherPDF } = await import('../../api/_generate-voucher.js');
+    setContentSpy.mockClear();
+    await generateVoucherPDF(booking);
+    return setContentSpy.mock.calls[0]?.[0] as string;
+  };
+
+  it('tour_seoul_night(처리기 product · 예약 문서 productType 하이픈 꼴) → Meeting Point 줄·집합 안내, 손님 호텔·Pickup 줄·이름표 없음', async () => {
+    for (const extra of [{ product: 'tour_seoul_night' }, { product: undefined, productType: 'tour-seoul-night' }, { product: 'tour_seoul_night', pickupLocation: '' }]) {
+      const html = await htmlFor({ ...BASE_BOOKING, ...extra, pickupTime: '18:00', vehicleType: 'staria' });
+      const why = JSON.stringify(extra);
+      expect(html, why).toContain([
+        '      <tr><td class="label">Pickup / Start Time</td><td class="value">18:00 (Korea time)</td></tr>',
+        '      <tr><td class="label">Meeting Point</td><td class="value">Myeongdong Station Exit 3 Small Park</td></tr>',
+        '      <tr><td class="label">Destination</td><td class="value">Incheon Airport T1</td></tr>',
+      ].join('\n'));
+      expect(html, why).toContain([
+        '        <li>Please be ready 10 minutes before pickup time</li>',
+        '        <li>Contact CocoTrip via WhatsApp if needed</li>',
+        '        <li>Meet at the small park beside Myeongdong Station Exit 3 (Exit 3 faces Myeongdong Cathedral)</li>',
+      ].join('\n'));
+      for (const bad of ['>Pickup<', 'Hotel Lotte Myeongdong', 'Hotel Lobby', 'hotel lobby', 'sign with your name']) expect(html, `${why} ${bad}`).not.toContain(bad);
+    }
+  });
+});
