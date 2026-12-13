@@ -207,15 +207,39 @@ describe('api/_generate-voucher — 상품 이름·기사 안내·차량 이름 
   });
 
   // 2026-12-13 (운영자 "비면 줄 빼기"): 차종이 없으면 'Staria' 를 채우지 않고 Vehicle 줄을 안 그린다.
-  it('차량: staria → Hyundai Staria, 모르는 값은 그대로, 없거나 빈칸이면 Vehicle 줄 없음', async () => {
+  it('차량: staria → Hyundai Staria, 아는 차종만 · 모르는 값·손님 글·없거나 빈칸이면 Vehicle 줄 없음', async () => {
     expect(await htmlFor({ ...BASE_BOOKING, vehicleType: 'staria' })).toContain('>Hyundai Staria<');
-    expect(await htmlFor({ ...BASE_BOOKING, vehicleType: 'van' })).toContain('>van<');
+    expect(await htmlFor({ ...BASE_BOOKING, vehicleType: 'sprinter' })).toContain('>Sprinter<');
+    expect(await htmlFor({ ...BASE_BOOKING, vehicleType: 'large_bus' })).toContain('>Bus<');
+    // 맞춤 견적은 손님 쪽이 보낸 차종 글을 받는다(charter-extras.js) → 모르는 글은 회사 바우처에 안 찍는다.
+    for (const vehicleType of ['van', 'Sprinter + guide included', '<b>VIP</b>']) {
+      const html = await htmlFor({ ...BASE_BOOKING, vehicleType });
+      expect(html, vehicleType).not.toContain('>Vehicle<');
+      expect(html).not.toContain('guide included');
+      expect(html).not.toContain('VIP');
+      expect(html).not.toContain('>van<');
+    }
     for (const vehicleType of [undefined, '', '   ']) {
       const html = await htmlFor({ ...BASE_BOOKING, vehicleType });
       expect(html, JSON.stringify(vehicleType)).not.toContain('>Vehicle<');
       expect(html).not.toContain('Staria');
       expect(html).toContain('>Party Size<');
     }
+  });
+
+  // 2026-12-13 (총괄): 바우처는 memo 에서 시각(Slot)과 정해진 표의 투어 이름만 읽는다 — 추가 선택·한복·기사 언어·손님 글은 0.
+  it('memo 잠금: 꾸민 Add-ons·Hanbok·기사 언어·손님 글은 바우처에 없고, 시각·투어 이름만 나온다', async () => {
+    // 진짜 memo 순서(pickup-time.js memoPickupTime): 투어 · 인원 · 기사 언어가 앞 3칸, 시각 줄(Slot)은 맨 끝 — 이래야 시각이 실제로 읽힌다.
+    const memo = 'Tour: Seoul City Full-Day Tour | 2 pax | JA driver | Messenger: x | Add-ons: japanese_driver, hanbok_rental'
+      + ' | Hanbok: 99 pax | Notes: MEMO_SENTINEL | Add-ons: licensed_guide | Slot: x @ 18:00';
+    const html = await htmlFor({ ...BASE_BOOKING, product: 'charter_seoul_city', memo });
+    for (const bad of ['Add-ons', 'Hanbok', 'hanbok', 'japanese_driver', 'licensed_guide', '99 pax', 'JA driver', 'MEMO_SENTINEL', 'Messenger']) {
+      expect(html, bad).not.toContain(bad);
+    }
+    expect(html).toContain('>Seoul City Full-Day Tour<');
+    // 빈 통과 막기: memo 의 시각은 실제로 읽혀 시각 줄로 나온다.
+    expect(html).toContain('>Pickup / Start Time<');
+    expect(html).toContain('18:00 (Korea time)');
   });
 
   it('PDF 다시 받기 길(예약 문서: product 없이 productType)도 이름이 나온다', async () => {

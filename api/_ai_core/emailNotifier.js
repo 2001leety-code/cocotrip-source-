@@ -15,7 +15,7 @@ export async function sendNotificationEmail({ email, guestName, tourTitle, planI
   const fullPlanUrl = `https://cocotripkr.com${planUrl}`;
   const html = `<!DOCTYPE html><html><body style="font-family:'Segoe UI',Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;background:#f8f9fa;">
   <div style="background:linear-gradient(135deg,#1a1a2e,#16213e);padding:32px;border-radius:16px;text-align:center;margin-bottom:24px;">
-    <h1 style="color:#fff;margin:0 0 8px;font-size:22px;">Your CocoTrip Plan is Ready ✨</h1>
+    <h1 style="color:#fff;margin:0 0 8px;font-size:22px;">Your CocoTrip Plan is Ready</h1>
     <p style="color:#a78bfa;margin:0;font-size:14px;">${tourTitle || 'Your Korea Itinerary'}</p>
   </div>
   <p style="font-size:16px;color:#333;">Hi ${guestName},</p>
@@ -33,7 +33,7 @@ export async function sendNotificationEmail({ email, guestName, tourTitle, planI
     await transporter.sendMail({
       from: `"CocoTrip" <${gmailUser}>`,
       to: email,
-      subject: `✅ Your CocoTrip Plan: ${tourTitle || 'Korea Itinerary'}`,
+      subject: `Your CocoTrip Plan: ${tourTitle || 'Korea Itinerary'}`,
       html,
     });
     console.log('[ai-planner-full] Email sent');

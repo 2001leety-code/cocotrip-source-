@@ -83,14 +83,14 @@ const I18N = {
     subject: '[CocoTrip] 투어 4일 전 안내 — 자유 취소 데드라인 임박',
     greeting: (n) => `안녕하세요 ${n || '고객'}님,`,
     intro: '예약하신 투어가 4일 앞으로 다가왔습니다. 일정 변경이나 취소가 필요하시면 미리 알려주세요.',
-    deadlineBox: '⏰ 투어 시작 24시간 전까지 무료 취소(100% 환불) 가능합니다.',
+    deadlineBox: '투어 시작 24시간 전까지 무료 취소(100% 환불) 가능합니다.',
     refundTitle: '환불 정책',
     refundLines: [
       '투어 시작 24시간 이상 전: 100% 환불',
       '투어 시작 24시간 이내·노쇼: 환불 불가',
     ],
     tierNote: '* 전 고객 동일 정책입니다.',
-    bookingTitle: '📋 예약 정보',
+    bookingTitle: '예약 정보',
     refLabel: '예약번호',
     productLabel: '상품',
     dateLabel: '투어일',
@@ -103,20 +103,20 @@ const I18N = {
       'WhatsApp: +82-10-8714-0611',
       'Email: cocotripkr@gmail.com',
     ],
-    footer: '즐거운 한국 여행을 위해 코코트립이 함께합니다 🇰🇷',
+    footer: '즐거운 한국 여행을 위해 코코트립이 함께합니다',
   },
   en: {
     subject: '[CocoTrip] Tour in 4 Days — Free Cancellation Deadline Approaching',
     greeting: (n) => `Hi ${n || 'there'},`,
     intro: 'Your booked tour is 4 days away. If you need to modify or cancel, please let us know soon.',
-    deadlineBox: '⏰ Free cancellation (100% refund) is available up to 24 hours before the tour start.',
+    deadlineBox: 'Free cancellation (100% refund) is available up to 24 hours before the tour start.',
     refundTitle: 'Refund Policy',
     refundLines: [
       '24+ hours before tour start: 100% refund',
       'Within 24 hours / no-show: no refund',
     ],
     tierNote: '* Same policy for all customers.',
-    bookingTitle: '📋 Booking Details',
+    bookingTitle: 'Booking Details',
     refLabel: 'Booking Ref',
     productLabel: 'Service',
     dateLabel: 'Tour Date',
@@ -129,20 +129,20 @@ const I18N = {
       'WhatsApp: +82-10-8714-0611',
       'Email: cocotripkr@gmail.com',
     ],
-    footer: 'CocoTrip — your private guide to Korea 🇰🇷',
+    footer: 'CocoTrip — your private guide to Korea',
   },
   ja: {
     subject: '[CocoTrip] ツアー4日前のご案内 — 無料キャンセル期限が近づいています',
     greeting: (n) => `${n || 'お客様'}、こんにちは。`,
     intro: 'ご予約のツアーまであと4日です。日程の変更やキャンセルが必要な場合は、お早めにご連絡ください。',
-    deadlineBox: '⏰ ツアー開始24時間前まで無料キャンセル(100%返金)が可能です。',
+    deadlineBox: 'ツアー開始24時間前まで無料キャンセル(100%返金)が可能です。',
     refundTitle: 'キャンセル・返金ポリシー',
     refundLines: [
       'ツアー開始24時間以上前: 100%返金',
       'ツアー開始24時間以内・ノーショー: 返金不可',
     ],
     tierNote: '* 全てのお客様に同一のポリシーです。',
-    bookingTitle: '📋 ご予約内容',
+    bookingTitle: 'ご予約内容',
     refLabel: '予約番号',
     productLabel: 'サービス',
     dateLabel: 'ツアー日',
@@ -155,20 +155,20 @@ const I18N = {
       'WhatsApp: +82-10-8714-0611',
       'Email: cocotripkr@gmail.com',
     ],
-    footer: '韓国の素敵な旅をCocoTripがサポートします 🇰🇷',
+    footer: '韓国の素敵な旅をCocoTripがサポートします',
   },
   zh: {
     subject: '[CocoTrip] 行程前4日提醒 — 免费取消截止日临近',
     greeting: (n) => `${n || '尊敬的客户'},您好,`,
     intro: '您预订的行程距出发还有4天。如需更改或取消,请尽早告知我们。',
-    deadlineBox: '⏰ 旅游开始24小时前均可免费取消(全额退款)。',
+    deadlineBox: '旅游开始24小时前均可免费取消(全额退款)。',
     refundTitle: '退款政策',
     refundLines: [
       '旅游开始24小时以上前: 全额退款',
       '旅游开始24小时内·未到场: 不予退款',
     ],
     tierNote: '* 所有客户政策相同。',
-    bookingTitle: '📋 预订信息',
+    bookingTitle: '预订信息',
     refLabel: '预订编号',
     productLabel: '服务',
     dateLabel: '行程日期',
@@ -181,12 +181,12 @@ const I18N = {
       'WhatsApp: +82-10-8714-0611',
       'Email: cocotripkr@gmail.com',
     ],
-    footer: 'CocoTrip 与您一起探索韩国 🇰🇷',
+    footer: 'CocoTrip 与您一起探索韩国',
   },
 };
 
 // ── 이메일 HTML/Text 빌더 ────────────────────────────────────────────
-function buildReminderEmail(booking, lang) {
+export function buildReminderEmail(booking, lang) {
   const t = I18N[lang] || I18N.en;
   const mypageUrl = 'https://cocotripkr.com/mypage';
   const refundList = t.refundLines.map((l) => `<li style="margin:6px 0;">${l}</li>`).join('');

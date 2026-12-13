@@ -283,7 +283,7 @@ export function buildPlanHtml(plan) {
     const rec = route && route.recommended_option ? route.recommended_option : null;
 
     body += `<div class="guide-card" style="border-color:${C.accent};">
-      <h3 style="color:${C.accent};">✈ ${escapeHtml(L.arrivalGuide)} — ${escapeHtml(arrival.airport || '')}</h3>`;
+      <h3 style="color:${C.accent};">${escapeHtml(L.arrivalGuide)} — ${escapeHtml(arrival.airport || '')}</h3>`;
 
     // Hero: transit 추천 카드 (charter cross-sell 제외)
     if (rec && rec.key !== 'cocotrip_charter' && route) {
@@ -299,10 +299,10 @@ export function buildPlanHtml(plan) {
       const recReason = rec.reason_en || rec.reason_ko || '';
 
       body += `<div class="guide-hero" style="background:linear-gradient(135deg,rgba(124,92,252,0.10),rgba(234,83,126,0.06));border:1px solid ${C.accent};">
-        <p style="font-size:9px;font-weight:700;color:#FBBC05;text-transform:uppercase;letter-spacing:1px;margin:0 0 6px;">★ ${escapeHtml(L.recommended)}</p>
+        <p style="font-size:9px;font-weight:700;color:#FBBC05;text-transform:uppercase;letter-spacing:1px;margin:0 0 6px;">${escapeHtml(L.recommended)}</p>
         <p style="font-size:13px;font-weight:700;color:${C.heading};margin:0 0 2px;">${escapeHtml(recLabel)}</p>
         <p style="font-size:10px;color:${C.muted};margin:0 0 6px;">${escapeHtml(estMin + estFare + transfers)}</p>
-        ${recReason ? `<p style="font-size:10px;color:${C.sub};margin:0;">💡 ${escapeHtml(recReason)}</p>` : ''}
+        ${recReason ? `<p style="font-size:10px;color:${C.sub};margin:0;">${escapeHtml(recReason)}</p>` : ''}
       </div>`;
     }
 
@@ -339,7 +339,7 @@ export function buildPlanHtml(plan) {
             const bg = isRec ? '#fff8e0' : '#fff';
             const labelText = TRANSPORT_LABELS[key] || key.replace(/_/g, ' ');
             body += `<tr style="background:${bg};border-bottom:1px solid ${C.border};">
-              <td style="padding:4px 6px;${isRec ? 'font-weight:700;color:#B45309;' : 'color:' + C.heading + ';'}">${isRec ? '★ ' : ''}${escapeHtml(labelText)}</td>
+              <td style="padding:4px 6px;${isRec ? 'font-weight:700;color:#B45309;' : 'color:' + C.heading + ';'}">${escapeHtml(labelText)}</td>
               <td style="padding:4px 6px;text-align:right;color:${C.heading};font-weight:600;">${formatKRW((val && val.price_krw) || (val && val.est_price_krw) || 0)}</td>
               <td style="padding:4px 6px;text-align:right;color:${C.muted};">${(val && val.duration_min) || '?'} min</td>
             </tr>`;
@@ -350,7 +350,7 @@ export function buildPlanHtml(plan) {
 
       // T-money load chip
       if ((step.t_money_recommended_load_krw || 0) > 0) {
-        body += `<p style="font-size:10px;color:${C.accent};margin:6px 0 0;background:rgba(124,92,252,0.08);border:1px solid ${C.accent};border-radius:4px;padding:4px 8px;display:inline-block;font-weight:700;">💳 Load ${formatKRW(step.t_money_recommended_load_krw)}</p>`;
+        body += `<p style="font-size:10px;color:${C.accent};margin:6px 0 0;background:rgba(124,92,252,0.08);border:1px solid ${C.accent};border-radius:4px;padding:4px 8px;display:inline-block;font-weight:700;">Load ${formatKRW(step.t_money_recommended_load_krw)}</p>`;
       }
 
       body += `</div>`;
@@ -391,7 +391,7 @@ export function buildPlanHtml(plan) {
     const depRoute = departure.route_to_airport || null;
 
     body += `<div class="guide-card" style="border-color:${C.pink};">
-      <h3 style="color:${C.pink};">✈ ${escapeHtml(L.departureGuide)} — ${escapeHtml(departure.airport || '')}</h3>`;
+      <h3 style="color:${C.pink};">${escapeHtml(L.departureGuide)} — ${escapeHtml(departure.airport || '')}</h3>`;
 
     // Hero: ODsay route hotel→airport (우선)
     if (depRoute) {
@@ -419,14 +419,14 @@ export function buildPlanHtml(plan) {
 
     // Tip cards: luggage storage / tax refund / last-minute shopping
     if (departure.luggage_storage && departure.luggage_storage.available) {
-      body += `<p style="font-size:10px;color:${C.sub};margin:6px 0 0;"><strong>🧳 ${escapeHtml(L.luggageStorage)}:</strong> ${escapeHtml(departure.luggage_storage.location || '')}</p>`;
+      body += `<p style="font-size:10px;color:${C.sub};margin:6px 0 0;"><strong>${escapeHtml(L.luggageStorage)}:</strong> ${escapeHtml(departure.luggage_storage.location || '')}</p>`;
     }
     if (departure.tax_refund) {
       const threshold = departure.tax_refund.threshold_krw || 30000;
-      body += `<p style="font-size:10px;color:${C.sub};margin:6px 0 0;"><strong>💰 ${escapeHtml(L.taxRefund)}:</strong> ${escapeHtml(departure.tax_refund.location || '')} (${escapeHtml(L.minPurchase)} ${formatKRW(threshold)})</p>`;
+      body += `<p style="font-size:10px;color:${C.sub};margin:6px 0 0;"><strong>${escapeHtml(L.taxRefund)}:</strong> ${escapeHtml(departure.tax_refund.location || '')} (${escapeHtml(L.minPurchase)} ${formatKRW(threshold)})</p>`;
     }
     if (departure.last_minute_shopping) {
-      body += `<p style="font-size:10px;color:${C.sub};margin:6px 0 0;"><strong>🛒 ${escapeHtml(L.lastMinuteShopping)}:</strong> ${escapeHtml(String(departure.last_minute_shopping))}</p>`;
+      body += `<p style="font-size:10px;color:${C.sub};margin:6px 0 0;"><strong>${escapeHtml(L.lastMinuteShopping)}:</strong> ${escapeHtml(String(departure.last_minute_shopping))}</p>`;
     }
 
     body += `</div>`;

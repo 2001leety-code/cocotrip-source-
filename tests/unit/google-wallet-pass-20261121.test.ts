@@ -181,6 +181,20 @@ describe('createWalletPass — 카드 항목', () => {
     }
   });
 
+  it('memo 에서 카드로 가는 것은 시각뿐 — 추가 선택·한복·기사 언어·손님 글은 카드 어디에도 없다 (2026-12-13 잠금)', async () => {
+    setEnv();
+    // 진짜 memo 순서(pickup-time.js): 투어 · 인원 · 기사 언어가 앞 3칸, 시각 줄(Slot)은 맨 끝 — 이 순서여야 머리글 시각까지 같이 잠긴다.
+    const memo = 'Tour: Seoul City Full-Day Tour | 2 pax | JA driver | Add-ons: japanese_driver, hanbok_rental | Hanbok: 99 pax | MEMO_SENTINEL | Slot: x @ 18:00';
+    const obj = await objOf({ ...booking, memo });
+    // 빈 통과 막기: 카드가 제대로 그려졌다(글 칸 5개·머리글에 시각).
+    expect(obj.textModulesData.map((m: any) => m.id)).toEqual(['guest', 'ref', 'service', 'pax', 'contact']);
+    expect(obj.header.defaultValue.value).toBe('2026-12-03 18:00 (KST)');
+    const all = JSON.stringify(obj);
+    for (const absent of ['Add-ons', 'Hanbok', 'hanbok_rental', 'japanese_driver', '99 pax', 'JA driver', 'MEMO_SENTINEL']) {
+      expect(all).not.toContain(absent);
+    }
+  });
+
   it('연락 링크 = 회사 왓츠앱 상수 + 누리집', async () => {
     setEnv();
     const obj = await objOf(booking);
