@@ -15,7 +15,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
 import type { CartItem, CartItemBooking } from '@/lib/cart-types';
 import { cartDisplayUsd, cartDisplayTotalUsd } from '@/lib/cart-display';
-import { isMeetingPointProduct, meetingPointFor } from '@/lib/meetingPoint';
+import { isMeetingPointProduct, meetingPointFor, memoWithoutPickup } from '@/lib/meetingPoint';
 import { SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
 import { authFetch } from '@/lib/authFetch';
 import { useGuestSignup } from '@/hooks/useGuestSignup';
@@ -72,7 +72,9 @@ function formatBookingDetails(b: CartItemBooking, language: string): { label: st
   // 서울 나이트투어 = 손님 호텔 픽업이 아니라 집합 장소(src/lib/meetingPoint.ts). 표시만 — 결제로 보내는 booking 은 그대로.
   if (isMeetingPointProduct(b.productType)) rows.push({ label: meetingPointFor(lng).label, value: meetingPointFor(lng).note });
   else if (b.pickupLocation) rows.push({ label: lab(DETAIL_LABELS.pickup), value: b.pickupLocation });
-  if (b.memo) rows.push({ label: lab(DETAIL_LABELS.notes), value: b.memo, full: true });
+  // 나이트투어: 메모의 'Pickup: 손님 호텔' 조각도 화면에서만 뺀다(결제로 보내는 booking.memo 는 그대로).
+  const memo = isMeetingPointProduct(b.productType) ? memoWithoutPickup(b.memo) : b.memo;
+  if (memo) rows.push({ label: lab(DETAIL_LABELS.notes), value: memo, full: true });
   return rows;
 }
 

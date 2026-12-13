@@ -1,5 +1,5 @@
 // 서울 나이트투어 = 손님 호텔 픽업이 아니라 정해진 집합 장소에서 만난다(2026-12-14 운영자 문구 승인).
-// 손님 화면(예약 관리 페이지·마이페이지 예약 상세)이 "픽업: <손님 호텔>" 대신 이 글을 보여 준다.
+// 손님 화면(예약 관리 페이지·마이페이지 예약 상세·결제 전 장바구니 요약)이 "픽업: <손님 호텔>" 대신 이 글을 보여 준다.
 // 정본 = api/_shared/booking-details.js MEETING_POINT·isMeetingPointBooking(메일·PDF 바우처·기사 배차 글).
 // src 는 api/ 를 import 하지 않는다(서버 코드가 딸려 온다) — 그래서 사본을 두고, 시험이 정본과 같은지 잠근다
 // (tests/unit/meeting-point-ui-lock.test.ts).
@@ -35,3 +35,8 @@ export const isMeetingPointProduct = (code: unknown): boolean =>
 
 export const meetingPointFor = (lang: string): MeetingPointCopy =>
   MEETING_POINT_UI[lang as Lang] || MEETING_POINT_UI.en;
+
+// 예약 창 메모(' | ' 로 이은 조각) 중 'Pickup: <손님 호텔>' 조각만 화면에서 뺀다 — 정본 = api memoWithoutPickup(시험이 같은지 잠금).
+// 표시용 — 저장·결제로 보내는 memo 는 그대로.
+export const memoWithoutPickup = (memo: unknown): string =>
+  String(memo || '').split(' | ').filter((part) => !/^Pickup: /.test(part)).join(' | ');
