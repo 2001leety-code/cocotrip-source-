@@ -1,6 +1,7 @@
 // Booking facts read from closed-format fields only (2026-12-13).
 // Moved verbatim from api/_ai-employees.js (airportForAi, TOUR_NAMES, memoDetailsForAi) so the
-// confirmation mail template and the AI allow-list read the same parser.
+// AI allow-list keeps its parser; the confirmation mail reads only the tour name (closed list) and
+// productCode / isNoRideBooking / memoWithoutAirportNote from here.
 import { loadPricingSpec } from './pricing.js';
 import { planCardHead } from './pickup-time.js';
 

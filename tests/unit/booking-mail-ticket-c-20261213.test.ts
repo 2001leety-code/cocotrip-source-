@@ -620,11 +620,10 @@ describe('글자판 줄 꾸미기 · 중국어 픽업 칸 이름', () => {
 });
 
 // ── 3차 고침 (2026-12-13 Fable r2 꼭 1 · 총괄 결정 2개 · 좋을 것 2개) ──
-const OLD_LABELS: Record<Lang, string[]> = { en: ['Add-ons', 'Driver language'], ko: ['추가 옵션', '기사 언어'], ja: ['追加オプション', 'ドライバーの言語'], zh: ['附加选项', '司机语言'] };
 const LUGGAGE_LABEL: Record<Lang, string> = { en: 'Luggage', ko: '수하물', ja: 'お荷物', zh: '行李' };
 
 describe('R3-3. 차·기사 없는 상품(ai_planner) 메일 — 예약 요약', () => {
-  it.each(LANGS)('%s: 차량·짐·기사 언어 줄이 없고, 남는 줄이 없으면 예약 요약 제목도 없다 (같은 값의 차터는 셋 다 있음)', (lang) => {
+  it.each(LANGS)('%s: 차량·짐 줄이 없고, 남는 줄이 없으면 예약 요약 제목도 없다 (같은 값의 차터는 둘 다 있음)', (lang) => {
     const memo = 'Inline booking from plan x — Seoul | Time: 14:30 | Driver lang: JA';
     const b = { ...BASE, product: 'ai_planner_full', vehicleType: 'staria', airport: { luggage: { small: 1, medium: 0, large: 0 } }, memo };
     const { html, text } = buildDefaultConfirmationEmail(b, null, null, lang);
