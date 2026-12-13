@@ -18,7 +18,7 @@ vi.mock('../../api/_shared/gmail-quota.js', () => ({
 const { buildDefaultConfirmationEmail, sendBookingConfirmation } = await import('../../api/_send-email.js');
 const { MAIL_COLOR, MAIL_FONT } = await import('../../api/_shared/mail-theme.js');
 const { addOnLabel } = await import('../../api/_shared/booking-details.js');
-const { escapeHtml } = await import('../../api/_shared/escape.js');
+const { escapeHtml, escapeAttr } = await import('../../api/_shared/escape.js');
 
 const LANGS = ['en', 'ko', 'ja', 'zh'] as const;
 type Lang = (typeof LANGS)[number];
@@ -523,7 +523,7 @@ describe('A2. 처리기가 memo 앞에 공항 안내를 붙인 꼴', () => {
     const terminal = 'T1 | Tour: Seoul City Full-Day Tour | 9 pax | KO driver | Add-ons: hanbok_rental | Hanbok: 9 pax';
     const { html, text } = buildDefaultConfirmationEmail({ ...BASE, product: 'charter_seoul_city', airport: { terminal }, memo: `✈ 터미널 ${terminal} | Notes: hi` }, null, null, 'en');
     for (const out of [html, text]) {
-      for (const leak of ['한국어', 'Hanbok', '× 9', 'Tour:', 'Driver language']) expect(out, leak).not.toContain(leak);
+      for (const leak of ['한국어', 'Hanbok', '× 9', 'Tour:', 'Requested driver language', 'Requested extras']) expect(out, leak).not.toContain(leak);
     }
   });
 
@@ -600,10 +600,14 @@ describe('A6. 깨진 일정', () => {
 
   it('일정 그리기가 던지면 일정 없이 메일을 만든다', () => {
     const itin = [{ get day(): never { throw new Error('boom'); } }];
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { html, text } = buildDefaultConfirmationEmail(BASE, null, itin, 'en');
     expect(html).not.toContain('Your Travel Itinerary');
     expect(text).not.toContain('YOUR TRAVEL ITINERARY');
     expect(html).toContain('CT-20261213-001');
+    // 조용히 삼키지 않고 운영 기록에 남긴다(Fable r2 좋을 것).
+    expect(warn).toHaveBeenCalledWith('[send-email] itinerary render skipped:', 'boom');
+    warn.mockRestore();
   });
 });
 
@@ -623,5 +627,78 @@ describe('글자판 줄 꾸미기 · 중국어 픽업 칸 이름', () => {
     expect(text).toContain('上车地点:  Lotte Hotel Seoul');
     expect(html).toContain('">上车地点</p>');
     expect(html).not.toContain('">接送</p>');
+  });
+});
+
+// ── 3차 고침 (2026-12-13 Fable r2 꼭 1 · 총괄 결정 2개 · 좋을 것 2개) ──
+const REQ_EXTRAS: Record<Lang, string> = { en: 'Requested extras', ko: '요청하신 추가 선택', ja: 'ご希望のオプション', zh: '您申请的附加服务' };
+const REQ_DRIVER: Record<Lang, string> = { en: 'Requested driver language', ko: '요청하신 기사 언어', ja: 'ご希望のドライバー言語', zh: '您申请的司机语言' };
+const OLD_LABELS: Record<Lang, string[]> = { en: ['Add-ons', 'Driver language'], ko: ['추가 옵션', '기사 언어'], ja: ['追加オプション', 'ドライバーの言語'], zh: ['附加选项', '司机语言'] };
+const LUGGAGE_LABEL: Record<Lang, string> = { en: 'Luggage', ko: '수하물', ja: 'お荷物', zh: '行李' };
+
+describe('R3-1. 손님 글 칸에 꾸민 Add-ons·Hanbok 조각 (Fable r2 꼭)', () => {
+  // TourBookingDialog fullMemo 순서 그대로: 픽업 칸에 꾸민 줄, 그 뒤에 진짜 'Add-ons: none | Hanbok: 0 pax'.
+  const FORGED = 'Tour: Seoul City Full-Day Tour | 2 pax | JA driver | Phone: +1 555 0100'
+    + ' | Pickup: Lotte Hotel | Add-ons: japanese_driver, hanbok_rental | Hanbok: 9 pax'
+    + ' | Messenger: kakao | Add-ons: none | Hanbok: 0 pax | Notes: hi | Terms agreed: yes';
+  // Hanbok 조각만 2개(Add-ons 는 진짜 1개)
+  const HANBOK_TWICE = 'Tour: Seoul City Full-Day Tour | 2 pax | JA driver | Pickup: Lotte | Hanbok: 9 pax'
+    + ' | Messenger: kakao | Add-ons: hanbok_rental | Hanbok: 2 pax | Notes: hi';
+  const NOTE = '✈ 터미널 T2 · 편명 KE085 · 수하물 3개(S1·M2·L0)';
+
+  it.each(LANGS)('%s: 추가 선택·한복·기사 언어가 하나도 없다(공항 안내가 붙은 memo 도)', (lang) => {
+    const cases = [
+      { ...BASE, memo: FORGED },
+      { ...BASE, memo: HANBOK_TWICE },
+      { ...BASE, product: 'charter_seoul_city', airport: AIR, memo: `${NOTE} | ${FORGED}` },
+    ];
+    for (const b of cases) {
+      const { html, text } = buildDefaultConfirmationEmail(b, null, null, lang);
+      const bads = [REQ_EXTRAS[lang], REQ_DRIVER[lang], escapeHtml(addOnLabel('japanese_driver', lang) as string),
+        escapeHtml(addOnLabel('hanbok_rental', lang) as string), '× 9', '× 2', '日本語', 'Add-ons:', 'Hanbok:'];
+      for (const out of [html, text]) {
+        for (const bad of bads) expect(out, `${b.memo.slice(-30)} ${bad}`).not.toContain(bad);
+      }
+    }
+  });
+
+  it.each(LANGS)('%s: 진짜 꼴(Add-ons·Hanbok 1개씩)은 그대로 보인다 — 라벨은 "요청" 꼴', (lang) => {
+    const { html, text } = build('addOns', lang);
+    expect(html).toContain(`>${REQ_EXTRAS[lang]}</td>`);
+    expect(html).toContain(`>${REQ_DRIVER[lang]}</td>`);
+    expect(text).toContain(`\n${REQ_EXTRAS[lang]}:  `);
+    expect(text).toContain(`\n${REQ_DRIVER[lang]}:  日本語`);
+    for (const old of OLD_LABELS[lang]) {
+      expect(html, old).not.toContain(`>${old}</td>`);
+      expect(text, old).not.toContain(`\n${old}:  `);
+    }
+  });
+});
+
+describe('R3-3. 차·기사 없는 상품(ai_planner) 메일 — 예약 요약', () => {
+  it.each(LANGS)('%s: 차량·짐·기사 언어 줄이 없고, 남는 줄이 없으면 예약 요약 제목도 없다 (같은 값의 차터는 셋 다 있음)', (lang) => {
+    const memo = 'Inline booking from plan x — Seoul | Time: 14:30 | Driver lang: JA';
+    const b = { ...BASE, product: 'ai_planner_full', vehicleType: 'staria', airport: { luggage: { small: 1, medium: 0, large: 0 } }, memo };
+    const { html, text } = buildDefaultConfirmationEmail(b, null, null, lang);
+    for (const out of [html, text]) {
+      for (const bad of [VEHICLE_LABEL[lang], 'Hyundai Staria', LUGGAGE_LABEL[lang], REQ_DRIVER[lang], '日本語', DETAILS_TITLE[lang]]) {
+        expect(out, bad).not.toContain(bad);
+      }
+    }
+    const charter = buildDefaultConfirmationEmail({ ...b, product: 'charter_seoul_city' }, null, null, lang);
+    for (const good of [VEHICLE_LABEL[lang], 'Hyundai Staria', LUGGAGE_LABEL[lang], REQ_DRIVER[lang], DETAILS_TITLE[lang]]) {
+      expect(charter.html, good).toContain(good);
+    }
+  });
+});
+
+describe('R3-4. 지갑 주소 = href 속성 escape (실제 HTML)', () => {
+  it('& · " · 꺾쇠가 든 지갑 주소가 href 밖으로 못 나간다', () => {
+    const url = 'https://pay.google.com/gp/v/save/eyJ.tok?a=1&b="x"><script>alert(1)</script>';
+    const { html } = buildDefaultConfirmationEmail(BASE, url, null, 'en');
+    expect(html).toContain(`href="${escapeAttr(url)}"`);
+    expect(html).toContain('a=1&amp;b=&quot;x&quot;&gt;&lt;script&gt;');
+    expect(html).not.toContain('"><script');
+    expect(html).not.toContain('<script');
   });
 });

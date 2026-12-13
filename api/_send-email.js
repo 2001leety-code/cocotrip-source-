@@ -21,7 +21,7 @@ import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { MAIL_COLOR as C, MAIL_FONT, MAIL_FONT_MONO } from './_shared/mail-theme.js';
-import { memoDetails, memoWithoutAirportNote, addOnLabel } from './_shared/booking-details.js';
+import { memoDetailsForMail, memoWithoutAirportNote, addOnLabel, productCode, isNoRideBooking } from './_shared/booking-details.js';
 import { checkGmailQuota, incrementGmailSentCount, GMAIL_QUOTA_EXCEEDED } from './_shared/gmail-quota.js';
 import { isPreviewSuppressed, isPreviewEmailSuppressedFor, emailSuppressedReceipt } from './_shared/preview-notification-policy.js';
 import { SMTP_NOT_SENT_CODES } from './_shared/processor-outcome.js';
@@ -292,7 +292,9 @@ const beforeBodyEnd = (html, block) => (html.includes('</body>') ? html.replace(
 // 일정 칸: 객체가 아닌 날·곳·식사·이동은 건너뛴다(Astra 6). 그래도 던지면 부르는 곳이 일정 없이 메일을 만든다.
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const objects = (list) => (Array.isArray(list) ? list.filter(isObj) : []);
-const safeRender = (fn) => { try { return fn(); } catch { return ''; } };
+const safeRender = (fn) => {
+  try { return fn(); } catch (err) { console.warn('[send-email] itinerary render skipped:', err && err.message); return ''; }
+};
 
 function renderItineraryHTML(itinerary, F) {
   if (!Array.isArray(itinerary) || itinerary.length === 0) return '';
@@ -364,7 +366,7 @@ const CONFIRM_STR = {
     pickup: 'Pickup', hotelLobby: 'Hotel Lobby', dropoff: 'Drop-off', flight: 'Flight', terminal: 'Terminal',
     guests: 'Guests', guestCount: (n) => `${n}`, paid: 'Paid', bookingRef: 'Booking number',
     contact: 'Questions before your tour? Message us on WhatsApp.', orEmail: 'Or email', emailLabel: 'Email',
-    detailsTitle: 'Booking Summary', vehicle: 'Vehicle', luggage: 'Luggage', driverLanguage: 'Driver language', addOns: 'Add-ons',
+    detailsTitle: 'Booking Summary', vehicle: 'Vehicle', luggage: 'Luggage', driverLanguage: 'Requested driver language', addOns: 'Requested extras',
     listSep: ', ',
     beforeTitle: 'Before your tour',
     driverInfo: "Your assigned driver's details will be sent to you before pickup via WhatsApp/LINE.",
@@ -383,7 +385,7 @@ const CONFIRM_STR = {
     pickup: '픽업', hotelLobby: '호텔 로비', dropoff: '하차', flight: '항공편', terminal: '터미널',
     guests: '인원', guestCount: (n) => `${n}명`, paid: '결제 금액', bookingRef: '예약 번호',
     contact: '투어 전에 궁금한 점은 WhatsApp으로 보내 주세요.', orEmail: '또는 이메일', emailLabel: '이메일',
-    detailsTitle: '예약 요약', vehicle: '차량', luggage: '수하물', driverLanguage: '기사 언어', addOns: '추가 옵션',
+    detailsTitle: '예약 요약', vehicle: '차량', luggage: '수하물', driverLanguage: '요청하신 기사 언어', addOns: '요청하신 추가 선택',
     listSep: ', ',
     beforeTitle: '투어 전에 확인해 주세요',
     driverInfo: '배정된 기사 정보는 픽업 전에 카카오톡/WhatsApp/LINE으로 보내드립니다.',
@@ -402,7 +404,7 @@ const CONFIRM_STR = {
     pickup: 'ピックアップ', hotelLobby: 'ホテルロビー', dropoff: '降車場所', flight: 'フライト', terminal: 'ターミナル',
     guests: '人数', guestCount: (n) => `${n}名`, paid: 'お支払い金額', bookingRef: '予約番号',
     contact: 'ツアー前のご質問はWhatsAppでお送りください。', orEmail: 'またはメール', emailLabel: 'メール',
-    detailsTitle: '予約サマリー', vehicle: '車両', luggage: 'お荷物', driverLanguage: 'ドライバーの言語', addOns: '追加オプション',
+    detailsTitle: '予約サマリー', vehicle: '車両', luggage: 'お荷物', driverLanguage: 'ご希望のドライバー言語', addOns: 'ご希望のオプション',
     listSep: '、',
     beforeTitle: 'ツアー前のご確認',
     driverInfo: '担当ドライバーの情報は、ピックアップ前にWhatsApp/LINEでお送りします。',
@@ -421,7 +423,7 @@ const CONFIRM_STR = {
     pickup: '上车地点', hotelLobby: '酒店大堂', dropoff: '下车地点', flight: '航班', terminal: '航站楼',
     guests: '人数', guestCount: (n) => `${n}人`, paid: '支付金额', bookingRef: '预订编号',
     contact: '出行前如有疑问，请通过WhatsApp联系我们。', orEmail: '或发送邮件至', emailLabel: '邮箱',
-    detailsTitle: '预订摘要', vehicle: '车辆', luggage: '行李', driverLanguage: '司机语言', addOns: '附加选项',
+    detailsTitle: '预订摘要', vehicle: '车辆', luggage: '行李', driverLanguage: '您申请的司机语言', addOns: '您申请的附加服务',
     listSep: '、',
     beforeTitle: '出行前须知',
     driverInfo: '司机信息将在接送前通过WhatsApp/LINE发送给您。',
@@ -472,9 +474,9 @@ function luggageLine(luggage) {
 // Facts shown in both the HTML and the text part. Values are raw here; HTML escapes at the point of use.
 function confirmationFacts(booking, lang) {
   const L = CONFIRM_STR[lang];
-  const code = (str(booking.product) || str(booking.productType)).trim().replace(/-/g, '_');
-  // 차·기사가 없는 상품(AI 플래너, 처리기 ensurePaidAiBenefits 와 같은 판정) — 픽업·하차·항공편·기사 안내를 말하지 않는다(Fable 꼭 1).
-  const noRide = /^ai_planner/.test(code);
+  const code = productCode(booking);
+  // 차·기사가 없는 상품(AI 플래너) — 픽업·하차·항공편·기사 안내·차량·짐·기사 언어를 말하지 않는다(Fable 꼭 1, 총괄 2026-12-13).
+  const noRide = isNoRideBooking(booking);
   const rawAir = isObj(booking.airport) ? booking.airport : null;
   // 공항 예약 = 상품 코드(airport_·combo_airport_) 또는 공항 칸이 온 예약(Astra 3). 손님이 적은 편명 등이 없어도 공항이다.
   const isAirport = /^(?:combo_)?airport(?:_|$)/.test(code) || !!rawAir;
@@ -484,14 +486,20 @@ function confirmationFacts(booking, lang) {
   const emailLocal = typeof booking.customerEmail === 'string' ? booking.customerEmail.split('@')[0] : '';
   // 처리기가 memo 앞에 붙인 공항 안내 줄을 떼고 읽는다(Astra 2) — 상품 이름도 같은 memo 로.
   const tourMemo = memoWithoutAirportNote(booking.memo, booking.airport);
-  const memo = memoDetails(tourMemo) || {};
+  // 꾸민 Add-ons·Hanbok 조각이 2개 이상이면 추가 선택·한복·기사 언어 모두 없음(Fable r2 꼭).
+  const memo = memoDetailsForMail(tourMemo) || {};
   const details = [];
-  const vehicle = customerVehicleLabel(booking.vehicleType);
-  if (KNOWN_VEHICLES.has(vehicle)) details.push([L.vehicle, vehicle]);
-  const luggage = luggageLine(air.luggage);
-  if (luggage) details.push([L.luggage, luggage]);
-  if (DRIVER_LANGUAGE_NAMES[memo.driverLanguage]) details.push([L.driverLanguage, DRIVER_LANGUAGE_NAMES[memo.driverLanguage]]);
+  // 차·기사 없는 상품에는 차량·짐·기사 언어 줄도 없다(남는 줄이 없으면 예약 요약 덩어리째 없음).
+  if (!noRide) {
+    const vehicle = customerVehicleLabel(booking.vehicleType);
+    if (KNOWN_VEHICLES.has(vehicle)) details.push([L.vehicle, vehicle]);
+    const luggage = luggageLine(air.luggage);
+    if (luggage) details.push([L.luggage, luggage]);
+    if (DRIVER_LANGUAGE_NAMES[memo.driverLanguage]) details.push([L.driverLanguage, DRIVER_LANGUAGE_NAMES[memo.driverLanguage]]);
+  }
   // memo 는 손님 브라우저가 만든다(Astra 1) → 가격표에 있는 id 만, 한복 수는 한복 대여를 고른 예약에만.
+  // 기사 언어·추가 선택은 손님이 "요청한" 것이라 라벨도 그렇게 쓴다: 투어 추가 선택은 결제 금액 밖(TourBookingDialog
+  // totalKRW 에 안 들어감)이고 서버(createPaypalOrder)가 값을 매기는 것은 차터 추가 선택(charter-extras.js)뿐이다.
   // ponytail: 서버가 확인한 추가 선택 목록이 예약에 없다(처리기 booking·결제 단계 모두) — 생기면 그 목록으로 바꾼다.
   const addOns = (memo.addOns || []).map((id) => {
     const label = addOnLabel(id, lang);

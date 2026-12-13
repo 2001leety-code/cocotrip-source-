@@ -70,6 +70,27 @@ export function memoDetails(memo) {
   return Object.keys(out).length ? out : null;
 }
 
+// 메일 쪽만(2026-12-13 Fable r2 꼭): 진짜 투어 memo(TourBookingDialog fullMemo)에는 'Add-ons: ' 조각이 정확히 1개,
+// 'Hanbok: ' 조각이 많아야 1개이고, 손님이 적는 픽업·메신저 칸 뒤에 온다. 둘 중 하나라도 2개 이상 = 손님 글 칸에 꾸민 줄
+// → 추가 선택·한복·기사 언어를 하나도 안 낸다(공항 안내 줄은 memoWithoutAirportNote 로 먼저 뗀 memo 를 받는다).
+// AI 알림 쪽 memoDetails 는 그대로(그쪽 시험이 Notes 뒤 꾸민 줄을 첫 줄 규칙으로 견딘다).
+export function memoDetailsForMail(memo) {
+  const out = memoDetails(memo);
+  if (!out) return null;
+  const parts = memo.split(' | ');
+  const many = (head) => parts.filter((p) => p.startsWith(head)).length > 1;
+  return many('Add-ons: ') || many('Hanbok: ') ? null : out;
+}
+
+// 상품 코드(처리기 booking.product, 예약 문서는 productType). 메일·PDF 바우처가 같이 읽는다.
+export function productCode(booking) {
+  const s = (v) => (typeof v === 'string' ? v : '');
+  return (s(booking && booking.product) || s(booking && booking.productType)).trim().replace(/-/g, '_');
+}
+
+// 차·기사가 없는 상품(AI 플래너) — 처리기 ensurePaidAiBenefits 와 같은 판정. 메일·PDF 바우처가 같이 쓴다.
+export const isNoRideBooking = (booking) => /^ai_planner/.test(productCode(booking));
+
 // 처리기(booking-processor.js airportMemoLine)가 memo 앞에 붙이는 공항 안내 줄을 같은 식으로 다시 만들어 떼어 낸다
 // (메일이 읽는 쪽만, 2026-12-13 Astra 2). 뗀 뒤에는 'Tour:' 가 다시 첫 조각이고, 손님이 공항 칸에 ' | Tour: …' 를
 // 적어도 그 글은 떼어 낸 안내 줄 안에 있어 투어 조각으로 읽히지 않는다. 안 맞으면 memo 그대로(투어 이름 등이 빠질 뿐).
