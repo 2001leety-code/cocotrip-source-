@@ -815,7 +815,8 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
             footerSlot 으로 가격 태그를 렌더 (PayPal 버튼은 DialogFooter 가 소유).
             SMS 본인인증(BookingConsent)은 제거 (2026-06-30 운영자 결정). */}
         {step === 2 && meetsAtPoint && (
-          <p className="mb-3 rounded-xl px-3 py-2.5 text-[13px] leading-5 text-white/85" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
+          // 입력 칸과 같은 색 토큰(customer-night.css --tour-booking-field-*) — 데스크톱·모바일 둘 다 읽히게.
+          <p className="mt-2 mb-3 rounded-xl px-3 py-2.5 text-[14px] leading-5 font-semibold break-keep" style={{ color: 'var(--tour-booking-field-fg)', background: 'var(--tour-booking-field-bg)', border: '1px solid color-mix(in srgb, var(--tour-booking-field-fg) 16%, transparent)' }}>
             {labels.meetNight}
           </p>
         )}
