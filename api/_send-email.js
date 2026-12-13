@@ -21,7 +21,7 @@ import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { MAIL_COLOR as C, MAIL_FONT, MAIL_FONT_MONO } from './_shared/mail-theme.js';
-import { memoDetailsForMail, memoWithoutAirportNote, addOnLabel, productCode, isNoRideBooking } from './_shared/booking-details.js';
+import { memoWithoutAirportNote, productCode, isNoRideBooking } from './_shared/booking-details.js';
 import { checkGmailQuota, incrementGmailSentCount, GMAIL_QUOTA_EXCEEDED } from './_shared/gmail-quota.js';
 import { isPreviewSuppressed, isPreviewEmailSuppressedFor, emailSuppressedReceipt } from './_shared/preview-notification-policy.js';
 import { SMTP_NOT_SENT_CODES } from './_shared/processor-outcome.js';
@@ -269,7 +269,7 @@ export async function sendRetargetingEmail(toEmail, emailContent) {
 
 // ── 예약 확인 메일 틀 (안 C v2 "탑승권 카드", 2026-12-13) ─────────────────
 // 표 + 줄 안 CSS 만(이모지·느낌표·display:flex·순백/순흑 없음). 색·글꼴 = api/_shared/mail-theme.js(hex 를 여기 적지 않는다).
-// 손님 값은 쓰는 자리에서 escapeHtml/escapeAttr. 편명·터미널·짐·차종은 꼴 검사를 지난 값만, memo 는 memoDetails() 결과만.
+// 손님 값은 쓰는 자리에서 escapeHtml/escapeAttr. 편명·터미널·짐·차종은 꼴 검사를 지난 값만, memo 는 투어 이름(닫힌 목록)만 읽는다.
 const WHATSAPP_URL = 'https://wa.me/821087140611';
 const WHATSAPP_TEXT = 'WhatsApp +82-10-8714-0611';
 const SUPPORT_EMAIL = 'cocotripkr@gmail.com';
@@ -366,8 +366,7 @@ const CONFIRM_STR = {
     pickup: 'Pickup', hotelLobby: 'Hotel Lobby', dropoff: 'Drop-off', flight: 'Flight', terminal: 'Terminal',
     guests: 'Guests', guestCount: (n) => `${n}`, paid: 'Paid', bookingRef: 'Booking number',
     contact: 'Questions before your tour? Message us on WhatsApp.', orEmail: 'Or email', emailLabel: 'Email',
-    detailsTitle: 'Booking Summary', vehicle: 'Vehicle', luggage: 'Luggage', driverLanguage: 'Requested driver language', addOns: 'Requested extras',
-    listSep: ', ',
+    detailsTitle: 'Booking Summary', vehicle: 'Vehicle', luggage: 'Luggage',
     beforeTitle: 'Before your tour',
     driverInfo: "Your assigned driver's details will be sent to you before pickup via WhatsApp/LINE.",
     noteReady: 'Please be ready 10 minutes before pickup time.',
@@ -385,8 +384,7 @@ const CONFIRM_STR = {
     pickup: '픽업', hotelLobby: '호텔 로비', dropoff: '하차', flight: '항공편', terminal: '터미널',
     guests: '인원', guestCount: (n) => `${n}명`, paid: '결제 금액', bookingRef: '예약 번호',
     contact: '투어 전에 궁금한 점은 WhatsApp으로 보내 주세요.', orEmail: '또는 이메일', emailLabel: '이메일',
-    detailsTitle: '예약 요약', vehicle: '차량', luggage: '수하물', driverLanguage: '요청하신 기사 언어', addOns: '요청하신 추가 선택',
-    listSep: ', ',
+    detailsTitle: '예약 요약', vehicle: '차량', luggage: '수하물',
     beforeTitle: '투어 전에 확인해 주세요',
     driverInfo: '배정된 기사 정보는 픽업 전에 카카오톡/WhatsApp/LINE으로 보내드립니다.',
     noteReady: '픽업 시간 10분 전까지 준비해 주세요.',
@@ -404,8 +402,7 @@ const CONFIRM_STR = {
     pickup: 'ピックアップ', hotelLobby: 'ホテルロビー', dropoff: '降車場所', flight: 'フライト', terminal: 'ターミナル',
     guests: '人数', guestCount: (n) => `${n}名`, paid: 'お支払い金額', bookingRef: '予約番号',
     contact: 'ツアー前のご質問はWhatsAppでお送りください。', orEmail: 'またはメール', emailLabel: 'メール',
-    detailsTitle: '予約サマリー', vehicle: '車両', luggage: 'お荷物', driverLanguage: 'ご希望のドライバー言語', addOns: 'ご希望のオプション',
-    listSep: '、',
+    detailsTitle: '予約サマリー', vehicle: '車両', luggage: 'お荷物',
     beforeTitle: 'ツアー前のご確認',
     driverInfo: '担当ドライバーの情報は、ピックアップ前にWhatsApp/LINEでお送りします。',
     noteReady: 'ピックアップ時間の10分前までにご準備ください。',
@@ -423,8 +420,7 @@ const CONFIRM_STR = {
     pickup: '上车地点', hotelLobby: '酒店大堂', dropoff: '下车地点', flight: '航班', terminal: '航站楼',
     guests: '人数', guestCount: (n) => `${n}人`, paid: '支付金额', bookingRef: '预订编号',
     contact: '出行前如有疑问，请通过WhatsApp联系我们。', orEmail: '或发送邮件至', emailLabel: '邮箱',
-    detailsTitle: '预订摘要', vehicle: '车辆', luggage: '行李', driverLanguage: '您申请的司机语言', addOns: '您申请的附加服务',
-    listSep: '、',
+    detailsTitle: '预订摘要', vehicle: '车辆', luggage: '行李',
     beforeTitle: '出行前须知',
     driverInfo: '司机信息将在接送前通过WhatsApp/LINE发送给您。',
     noteReady: '请在接送时间前10分钟做好准备。',
@@ -447,7 +443,6 @@ distance / driving duration differs from the estimate by more than ±10%,
 we'll reconcile (additional charge or partial refund) within 1 business
 day after the trip. Itemized statement will be sent before any adjustment.`;
 
-const DRIVER_LANGUAGE_NAMES = { EN: 'English', JA: '日本語', ZH: '中文', KO: '한국어' };
 const KNOWN_VEHICLES = new Set(['Hyundai Staria', 'Sprinter', 'Bus']);
 // This mail can go to an address the payer typed for someone else: show customer-typed airport fields only in a plain shape.
 // 편명 = 항공사 2~3글자(또는 글자+숫자) + 숫자 1~4 (+글자 1). 터미널 = 글자만, 또는 글자 + 숫자 1~2 → 전화번호(숫자 11자리)는 못 지난다(Astra 4).
@@ -486,28 +481,14 @@ function confirmationFacts(booking, lang) {
   const emailLocal = typeof booking.customerEmail === 'string' ? booking.customerEmail.split('@')[0] : '';
   // 처리기가 memo 앞에 붙인 공항 안내 줄을 떼고 읽는다(Astra 2) — 상품 이름도 같은 memo 로.
   const tourMemo = memoWithoutAirportNote(booking.memo, booking.airport);
-  // 꾸민 Add-ons·Hanbok 조각이 2개 이상이면 추가 선택·한복·기사 언어 모두 없음(Fable r2 꼭).
-  const memo = memoDetailsForMail(tourMemo) || {};
   const details = [];
-  // 차·기사 없는 상품에는 차량·짐·기사 언어 줄도 없다(남는 줄이 없으면 예약 요약 덩어리째 없음).
+  // 2026-12-13 (총괄 멈춤 규칙): 손님 브라우저가 쓴 memo 에서 읽던 줄(요청 추가 선택·한복·요청 기사 언어)은 메일에 안 낸다
+  //   — memo 읽기 구멍이 네 번 나와 줄째 뺐다. 예약 값(차량·짐)만. 차·기사 없는 상품은 이 둘도 없다(남는 줄 없으면 요약 덩어리째 없음).
   if (!noRide) {
     const vehicle = customerVehicleLabel(booking.vehicleType);
     if (KNOWN_VEHICLES.has(vehicle)) details.push([L.vehicle, vehicle]);
     const luggage = luggageLine(air.luggage);
     if (luggage) details.push([L.luggage, luggage]);
-    if (DRIVER_LANGUAGE_NAMES[memo.driverLanguage]) details.push([L.driverLanguage, DRIVER_LANGUAGE_NAMES[memo.driverLanguage]]);
-    // memo 는 손님 브라우저가 만든다(Astra 1) → 가격표에 있는 id 만, 한복 수는 아래 Hanbok 조각 규칙.
-    // 기사 언어·추가 선택은 손님이 "요청한" 것이라 라벨도 그렇게 쓴다: 투어 추가 선택은 결제 금액 밖(TourBookingDialog
-    // totalKRW 에 안 들어감)이고 서버(createPaypalOrder)가 값을 매기는 것은 차터 추가 선택(charter-extras.js)뿐이다.
-    // ponytail: 서버가 확인한 추가 선택 목록이 예약에 없다(처리기 booking·결제 단계 모두) — 생기면 그 목록으로 바꾼다.
-    // 예약창은 Add-ons 목록에서 hanbok_rental 을 빼고 수를 'Hanbok: n pax' 조각에 따로 적는다(TourBookingDialog
-    //   effectiveAddons) → 한복은 그 조각만 보고, 1 이상 · 예약 인원 이하일 때만(Astra r3). 차 없는 상품은 이 칸도 없다.
-    const addOns = (memo.addOns || []).filter((id) => id !== 'hanbok_rental').map((id) => addOnLabel(id, lang)).filter(Boolean);
-    const pax = Number(booking.paxCount);
-    const hanbokMax = Number.isInteger(pax) && pax > 0 ? pax : 99;
-    const hanbokLabel = addOnLabel('hanbok_rental', lang);
-    if (hanbokLabel && Number.isInteger(memo.hanbokCount) && memo.hanbokCount >= 1 && memo.hanbokCount <= hanbokMax) addOns.push(`${hanbokLabel} × ${memo.hanbokCount}`);
-    if (addOns.length) details.push([L.addOns, addOns.join(L.listSep)]);
   }
   const date = oneLine(str(booking.tourDate)).trim();
   const pickup = oneLine(str(booking.pickupLocation)).trim();

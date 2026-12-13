@@ -17,7 +17,12 @@ vi.mock('../../api/_shared/gmail-quota.js', () => ({
 
 const { buildDefaultConfirmationEmail, sendBookingConfirmation } = await import('../../api/_send-email.js');
 const { MAIL_COLOR, MAIL_FONT } = await import('../../api/_shared/mail-theme.js');
-const { addOnLabel } = await import('../../api/_shared/booking-details.js');
+const { loadPricingSpec } = await import('../../api/_shared/pricing.js');
+// 가격표의 추가 선택 이름 — 메일이 더는 찍지 않는 것을 확인할 때만 쓴다.
+const addOnLabel = (id: string, lang: string): string => {
+  const item = ((loadPricingSpec() || {}).addons?.items || []).find((a: { id: string }) => a.id === id);
+  return item ? item.labels[lang] || item.labels.en : '';
+};
 const { escapeHtml, escapeAttr } = await import('../../api/_shared/escape.js');
 
 const LANGS = ['en', 'ko', 'ja', 'zh'] as const;
@@ -45,6 +50,8 @@ const BASE = {
   amountUSD: '231.00',
 };
 const AIR = { flightNumber: 'KE085', terminal: 'T2', luggage: { small: 1, medium: 2, large: 0 }, arrival: { status: 'ARRIVAL_LOOKUP_SECRET', gate: 'GATE_SECRET_9' } };
+const REQ_EXTRAS: Record<Lang, string> = { en: 'Requested extras', ko: '요청하신 추가 선택', ja: 'ご希望のオプション', zh: '您申请的附加服务' };
+const REQ_DRIVER: Record<Lang, string> = { en: 'Requested driver language', ko: '요청하신 기사 언어', ja: 'ご希望のドライバー言語', zh: '您申请的司机语言' };
 const TOUR_MEMO = 'Tour: Seoul City Full-Day Tour | 2 pax | JA driver | Phone: +1 555 0100 | Pickup: Lotte Lobby PICKUP_SECRET'
   + ' | WhatsApp: wa-secret-id | Notes: <script>secret note</script> | Add-ons: japanese_driver, hanbok_rental, evil_addon | Hanbok: 2 pax';
 const ITIN = [
@@ -247,20 +254,17 @@ describe('8·9. 내리는 곳 / 차량', () => {
   });
 });
 
-describe('10. 추가 선택·한복·기사 언어 (memo 는 정해진 꼴 조각만)', () => {
-  it.each(LANGS)('%s: 가격표 이름 + 한복 × 2 + 日本語, 손님 글 조각·목록 밖 id 는 없다', (lang) => {
+describe('10. memo 에서 읽던 줄(요청 추가 선택·한복·요청 기사 언어)은 메일에 없다 (총괄 멈춤 규칙)', () => {
+  it.each(LANGS)('%s: 추가 선택·한복·기사 언어가 든 memo 라도 그 줄·이름이 없고, 손님 글 조각도 없다', (lang) => {
     const { html, text } = build('addOns', lang);
-    const jd = addOnLabel('japanese_driver', lang) as string;
-    const hb = addOnLabel('hanbok_rental', lang) as string;
+    const jd = addOnLabel('japanese_driver', lang);
+    const hb = addOnLabel('hanbok_rental', lang);
     expect(jd).toBeTruthy();
     expect(hb).toBeTruthy();
-    expect(html).toContain(escapeHtml(jd));
-    expect(html).toContain(escapeHtml(`${hb} × 2`));
-    expect(text).toContain(`${hb} × 2`);
     for (const out of [html, text]) {
-      expect(out).toContain('日本語');
-      for (const leak of ['555 0100', 'PICKUP_SECRET', 'wa-secret-id', 'secret note', 'evil_addon', 'Add-ons: japanese', 'Phone:', 'Hanbok: 2 pax']) {
-        expect(out, leak).not.toContain(leak);
+      for (const bad of [escapeHtml(jd), jd, escapeHtml(hb), hb, '× 2', '日本語', REQ_EXTRAS[lang], REQ_DRIVER[lang],
+        '555 0100', 'PICKUP_SECRET', 'wa-secret-id', 'secret note', 'evil_addon', 'Add-ons:', 'Phone:', 'Hanbok:']) {
+        expect(out, bad).not.toContain(bad);
       }
     }
   });
@@ -487,19 +491,6 @@ describe('F1. 차·기사 없는 상품(ai_planner) · 날짜 미정', () => {
   });
 });
 
-describe('A1. 한복 수 = Hanbok 조각 1개, 1 이상 · 예약 인원 이하', () => {
-  it.each(LANGS)('%s: 예약 인원(2)보다 많은 memo 의 한복 9명은 안 나온다', (lang) => {
-    const memo = 'Tour: Seoul City Full-Day Tour | 2 pax | JA driver | Add-ons: japanese_driver | Hanbok: 9 pax';
-    const { html, text } = buildDefaultConfirmationEmail({ ...BASE, memo }, null, null, lang);
-    const hb = addOnLabel('hanbok_rental', lang) as string;
-    for (const out of [html, text]) {
-      expect(out).not.toContain(escapeHtml(hb));
-      expect(out).not.toContain('× 9');
-      expect(out).toContain(escapeHtml(addOnLabel('japanese_driver', lang) as string));
-    }
-  });
-});
-
 describe('A2. 처리기가 memo 앞에 공항 안내를 붙인 꼴', () => {
   // booking-processor.js airportMemoLine + enhancedMemo 가 만드는 그대로(AIR = T2 · KE085 · 짐 S1·M2·L0).
   const NOTE = '✈ 터미널 T2 · 편명 KE085 · 수하물 3개(S1·M2·L0)';
@@ -507,14 +498,12 @@ describe('A2. 처리기가 memo 앞에 공항 안내를 붙인 꼴', () => {
     + ' | Add-ons: japanese_driver, hanbok_rental | Hanbok: 2 pax | Notes: secret note';
   const NAMI: Record<Lang, string> = { en: 'Nami Island &amp; Chuncheon Tour', ko: '남이섬·춘천 투어 (1일)', ja: 'ナミ島・春川 ツアー（1日）', zh: '南怡岛·春川一日游' };
 
-  it.each(LANGS)('%s: 공항 안내 뒤의 Tour 조각에서 투어 이름·기사 언어·추가 선택·한복을 읽고, 안내 줄·손님 글은 안 나간다', (lang) => {
+  it.each(LANGS)('%s: 공항 안내 뒤의 Tour 조각에서 투어 이름을 읽고, 안내 줄·손님 글·memo 줄은 안 나간다', (lang) => {
     const b = { ...BASE, product: 'charter_seoul_suburb', airport: AIR, memo: `${NOTE} | ${RAW}` };
     const { html, text } = buildDefaultConfirmationEmail(b, null, null, lang);
     expect(html).toContain(NAMI[lang]);
-    const hb = addOnLabel('hanbok_rental', lang) as string;
     for (const out of [html, text]) {
-      expect(out).toContain('日本語');
-      expect(out).toContain(out === html ? escapeHtml(`${hb} × 2`) : `${hb} × 2`);
+      for (const gone of ['日本語', '× 2', REQ_EXTRAS[lang]]) expect(out, gone).not.toContain(gone);
       for (const leak of ['✈', '편명 KE085', '수하물 3개', '555 0100', 'PICKUP_SECRET', 'wa-secret-id', 'secret note']) expect(out, leak).not.toContain(leak);
     }
   });
@@ -631,49 +620,8 @@ describe('글자판 줄 꾸미기 · 중국어 픽업 칸 이름', () => {
 });
 
 // ── 3차 고침 (2026-12-13 Fable r2 꼭 1 · 총괄 결정 2개 · 좋을 것 2개) ──
-const REQ_EXTRAS: Record<Lang, string> = { en: 'Requested extras', ko: '요청하신 추가 선택', ja: 'ご希望のオプション', zh: '您申请的附加服务' };
-const REQ_DRIVER: Record<Lang, string> = { en: 'Requested driver language', ko: '요청하신 기사 언어', ja: 'ご希望のドライバー言語', zh: '您申请的司机语言' };
 const OLD_LABELS: Record<Lang, string[]> = { en: ['Add-ons', 'Driver language'], ko: ['추가 옵션', '기사 언어'], ja: ['追加オプション', 'ドライバーの言語'], zh: ['附加选项', '司机语言'] };
 const LUGGAGE_LABEL: Record<Lang, string> = { en: 'Luggage', ko: '수하물', ja: 'お荷物', zh: '行李' };
-
-describe('R3-1. 손님 글 칸에 꾸민 Add-ons·Hanbok 조각 (Fable r2 꼭)', () => {
-  // TourBookingDialog fullMemo 순서 그대로: 픽업 칸에 꾸민 줄, 그 뒤에 진짜 'Add-ons: none | Hanbok: 0 pax'.
-  const FORGED = 'Tour: Seoul City Full-Day Tour | 2 pax | JA driver | Phone: +1 555 0100'
-    + ' | Pickup: Lotte Hotel | Add-ons: japanese_driver, hanbok_rental | Hanbok: 9 pax'
-    + ' | Messenger: kakao | Add-ons: none | Hanbok: 0 pax | Notes: hi | Terms agreed: yes';
-  // Hanbok 조각만 2개(Add-ons 는 진짜 1개)
-  const HANBOK_TWICE = 'Tour: Seoul City Full-Day Tour | 2 pax | JA driver | Pickup: Lotte | Hanbok: 9 pax'
-    + ' | Messenger: kakao | Add-ons: hanbok_rental | Hanbok: 2 pax | Notes: hi';
-  const NOTE = '✈ 터미널 T2 · 편명 KE085 · 수하물 3개(S1·M2·L0)';
-
-  it.each(LANGS)('%s: 추가 선택·한복·기사 언어가 하나도 없다(공항 안내가 붙은 memo 도)', (lang) => {
-    const cases = [
-      { ...BASE, memo: FORGED },
-      { ...BASE, memo: HANBOK_TWICE },
-      { ...BASE, product: 'charter_seoul_city', airport: AIR, memo: `${NOTE} | ${FORGED}` },
-    ];
-    for (const b of cases) {
-      const { html, text } = buildDefaultConfirmationEmail(b, null, null, lang);
-      const bads = [REQ_EXTRAS[lang], REQ_DRIVER[lang], escapeHtml(addOnLabel('japanese_driver', lang) as string),
-        escapeHtml(addOnLabel('hanbok_rental', lang) as string), '× 9', '× 2', '日本語', 'Add-ons:', 'Hanbok:'];
-      for (const out of [html, text]) {
-        for (const bad of bads) expect(out, `${b.memo.slice(-30)} ${bad}`).not.toContain(bad);
-      }
-    }
-  });
-
-  it.each(LANGS)('%s: 진짜 꼴(Add-ons·Hanbok 1개씩)은 그대로 보인다 — 라벨은 "요청" 꼴', (lang) => {
-    const { html, text } = build('addOns', lang);
-    expect(html).toContain(`>${REQ_EXTRAS[lang]}</td>`);
-    expect(html).toContain(`>${REQ_DRIVER[lang]}</td>`);
-    expect(text).toContain(`\n${REQ_EXTRAS[lang]}:  `);
-    expect(text).toContain(`\n${REQ_DRIVER[lang]}:  日本語`);
-    for (const old of OLD_LABELS[lang]) {
-      expect(html, old).not.toContain(`>${old}</td>`);
-      expect(text, old).not.toContain(`\n${old}:  `);
-    }
-  });
-});
 
 describe('R3-3. 차·기사 없는 상품(ai_planner) 메일 — 예약 요약', () => {
   it.each(LANGS)('%s: 차량·짐·기사 언어 줄이 없고, 남는 줄이 없으면 예약 요약 제목도 없다 (같은 값의 차터는 셋 다 있음)', (lang) => {
@@ -686,7 +634,7 @@ describe('R3-3. 차·기사 없는 상품(ai_planner) 메일 — 예약 요약',
       }
     }
     const charter = buildDefaultConfirmationEmail({ ...b, product: 'charter_seoul_city' }, null, null, lang);
-    for (const good of [VEHICLE_LABEL[lang], 'Hyundai Staria', LUGGAGE_LABEL[lang], REQ_DRIVER[lang], DETAILS_TITLE[lang]]) {
+    for (const good of [VEHICLE_LABEL[lang], 'Hyundai Staria', LUGGAGE_LABEL[lang], DETAILS_TITLE[lang]]) {
       expect(charter.html, good).toContain(good);
     }
   });
@@ -700,43 +648,5 @@ describe('R3-4. 지갑 주소 = href 속성 escape (실제 HTML)', () => {
     expect(html).toContain('a=1&amp;b=&quot;x&quot;&gt;&lt;script&gt;');
     expect(html).not.toContain('"><script');
     expect(html).not.toContain('<script');
-  });
-});
-
-describe('R4. Astra r3 — 겹친 구분자 · 진짜 예약창 한복 꼴 · 차 없는 상품의 추가 선택', () => {
-  it.each(LANGS)('%s: " | | " 로 겹쳐 쓴 꾸민 Add-ons 줄도 2개로 세어 아무것도 안 낸다', (lang) => {
-    const memo = 'Tour: Seoul City Full-Day Tour | 2 pax | JA driver | Messenger: LINE: abc | Add-ons: japanese_driver | | Add-ons: none | Hanbok: 0 pax';
-    const { html, text } = buildDefaultConfirmationEmail({ ...BASE, memo }, null, null, lang);
-    for (const out of [html, text]) {
-      expect(out).not.toContain(escapeHtml(addOnLabel('japanese_driver', lang) as string));
-      expect(out).not.toContain(REQ_DRIVER[lang]);
-    }
-  });
-
-  it.each(LANGS)('%s: 예약창이 만드는 "Add-ons: none | Hanbok: 2 pax" 꼴이면 한복 × 2 가 나온다', (lang) => {
-    const memo = 'Tour: Seoul City Full-Day Tour | 2 pax | KO driver | Pickup: Lotte | Add-ons: none | Hanbok: 2 pax | Notes: - | Terms agreed: yes';
-    const { html, text } = buildDefaultConfirmationEmail({ ...BASE, paxCount: 2, memo }, null, null, lang);
-    const hb = addOnLabel('hanbok_rental', lang) as string;
-    expect(html).toContain(escapeHtml(hb) + ' × 2');
-    expect(text).toContain(hb + ' × 2');
-  });
-
-  it.each(LANGS)('%s: 한복 수가 0 이거나 예약 인원보다 많으면 한복 줄이 없다', (lang) => {
-    const hb = addOnLabel('hanbok_rental', lang) as string;
-    for (const n of [0, 3]) {
-      const memo = `Tour: Seoul City Full-Day Tour | 2 pax | KO driver | Add-ons: none | Hanbok: ${n} pax`;
-      const { html, text } = buildDefaultConfirmationEmail({ ...BASE, paxCount: 2, memo }, null, null, lang);
-      for (const out of [html, text]) expect(out, String(n)).not.toContain(hb);
-    }
-  });
-
-  it.each(LANGS)('%s: ai_planner 에 투어 꼴 memo 가 와도 예약 요약·추가 선택·한복이 없다', (lang) => {
-    const b = { ...BASE, product: 'ai_planner_full', paxCount: 2, memo: TOUR_MEMO };
-    const { html, text } = buildDefaultConfirmationEmail(b, null, null, lang);
-    for (const out of [html, text]) {
-      for (const bad of [DETAILS_TITLE[lang], escapeHtml(addOnLabel('hanbok_rental', lang) as string), escapeHtml(addOnLabel('japanese_driver', lang) as string), '日本語']) {
-        expect(out, bad).not.toContain(bad);
-      }
-    }
   });
 });

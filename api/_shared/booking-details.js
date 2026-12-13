@@ -70,19 +70,6 @@ export function memoDetails(memo) {
   return Object.keys(out).length ? out : null;
 }
 
-// 메일 쪽만(2026-12-13 Fable r2 꼭): 진짜 투어 memo(TourBookingDialog fullMemo)에는 'Add-ons: ' 조각이 정확히 1개,
-// 'Hanbok: ' 조각이 많아야 1개이고, 손님이 적는 픽업·메신저 칸 뒤에 온다. 둘 중 하나라도 2개 이상 = 손님 글 칸에 꾸민 줄
-// → 추가 선택·한복·기사 언어를 하나도 안 낸다(공항 안내 줄은 memoWithoutAirportNote 로 먼저 뗀 memo 를 받는다).
-// AI 알림 쪽 memoDetails 는 그대로(그쪽 시험이 Notes 뒤 꾸민 줄을 첫 줄 규칙으로 견딘다).
-export function memoDetailsForMail(memo) {
-  const out = memoDetails(memo);
-  if (!out) return null;
-  // '|' 하나로 자르고 다듬어 센다 — ' | | ' 처럼 구분자를 겹쳐 쓴 꾸민 줄도 한 조각으로 잡힌다(Astra r3).
-  const parts = memo.split('|').map((p) => p.trim());
-  const many = (head) => parts.filter((p) => p.startsWith(head)).length > 1;
-  return many('Add-ons: ') || many('Hanbok: ') ? null : out;
-}
-
 // 상품 코드(처리기 booking.product, 예약 문서는 productType). 메일·PDF 바우처가 같이 읽는다.
 export function productCode(booking) {
   const s = (v) => (typeof v === 'string' ? v : '');
@@ -111,11 +98,4 @@ export function memoWithoutAirportNote(memo, airport) {
   const note = `✈ ${parts.join(' · ')}`;
   if (memo === note) return '';
   return memo.startsWith(`${note} | `) ? memo.slice(note.length + 3) : memo;
-}
-
-// Add-on name in the customer's language, from the price list (no new translations). Unknown id = null.
-export function addOnLabel(id, language) {
-  const item = ((loadPricingSpec() || {}).addons?.items || []).find((a) => a.id === id);
-  if (!item || !item.labels) return null;
-  return item.labels[language] || item.labels.en || null;
 }
