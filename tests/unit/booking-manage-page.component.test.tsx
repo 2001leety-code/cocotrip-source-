@@ -12,16 +12,22 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../src/i18n/locales/en.json';
+import ko from '../../src/i18n/locales/ko.json';
+import { MEETING_POINT } from '../../api/_shared/booking-details.js';
 
 void React;
 
 const copy = en.bookingManage;
+// 화면 언어(기본 en). 서울 나이트투어 집합 장소 시험만 ko 로 바꾼다 — beforeEach 가 en 으로 되돌린다.
+const langState = vi.hoisted(() => ({ lang: 'en' as 'en' | 'ko' }));
 const manageFetchMock = vi.hoisted(() => vi.fn<(path: string, opts: any) => Promise<any>>());
 vi.mock('@/lib/manageFetch', () => ({ manageFetch: (path: string, opts: any) => manageFetchMock(path, opts) }));
 // 날짜 변경 모달(②b)이 회원 모드용 authFetch 를 import 한다 — 게스트 페이지 테스트에서는 호출되면 안 된다.
 const authFetchMock = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/authFetch', () => ({ authFetch: authFetchMock }));
-vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en', t: en, changeLanguage: vi.fn() }) }));
+vi.mock('@/hooks/useLanguage', () => ({
+  useLanguage: () => ({ language: langState.lang, t: langState.lang === 'ko' ? ko : en, changeLanguage: vi.fn() }),
+}));
 vi.mock('@/hooks/usePageMeta', () => ({ usePageMeta: vi.fn() }));
 vi.mock('@/sections/Header', () => ({ Header: () => <div data-testid="header" /> }));
 vi.mock('@/sections/Footer', () => ({ Footer: () => <div data-testid="footer" /> }));
@@ -53,6 +59,39 @@ function renderPage() {
 beforeEach(() => {
   cleanup();
   manageFetchMock.mockReset();
+  langState.lang = 'en';
+});
+
+// 2026-12-14 (PR #1585): 서울 나이트투어 = "픽업: <손님 호텔>" 대신 집합 장소(운영자 승인 문구 = api MEETING_POINT).
+describe('/booking/manage — Seoul Night Tour meeting point', () => {
+  const HOTEL = 'Sample Hotel Myeongdong';
+  for (const productType of ['tour_seoul_night', 'tour-seoul-night']) {
+    for (const lang of ['ko', 'en'] as const) {
+      it(`${productType} · ${lang}: meeting point label + note, not the guest hotel`, async () => {
+        langState.lang = lang;
+        manageFetchMock.mockResolvedValueOnce(lookupOk({ productType, pickupLocation: HOTEL }));
+        renderPage();
+        expect(await screen.findByText(MEETING_POINT[lang].label)).toBeTruthy();
+        expect(screen.getByText(MEETING_POINT[lang].note)).toBeTruthy();
+        expect(screen.queryByText(HOTEL)).toBeNull();
+        expect(screen.queryByText((lang === 'ko' ? ko : en).bookingManage.bmPickup)).toBeNull();
+      });
+    }
+  }
+
+  it('night tour without a hotel still shows the meeting point', async () => {
+    manageFetchMock.mockResolvedValueOnce(lookupOk({ productType: 'tour_seoul_night', pickupLocation: '' }));
+    renderPage();
+    expect(await screen.findByText(MEETING_POINT.en.note)).toBeTruthy();
+  });
+
+  it('charter booking still shows the pickup label + hotel', async () => {
+    manageFetchMock.mockResolvedValueOnce(lookupOk({ productType: 'charter_seoul_city', pickupLocation: HOTEL }));
+    renderPage();
+    expect(await screen.findByText(HOTEL)).toBeTruthy();
+    expect(screen.getByText(copy.bmPickup)).toBeTruthy();
+    expect(screen.queryByText(MEETING_POINT.en.label)).toBeNull();
+  });
 });
 
 describe('/booking/manage', () => {

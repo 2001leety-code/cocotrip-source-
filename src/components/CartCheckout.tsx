@@ -15,6 +15,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
 import type { CartItem, CartItemBooking } from '@/lib/cart-types';
 import { cartDisplayUsd, cartDisplayTotalUsd } from '@/lib/cart-display';
+import { isMeetingPointProduct, meetingPointFor } from '@/lib/meetingPoint';
 import { SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
 import { authFetch } from '@/lib/authFetch';
 import { useGuestSignup } from '@/hooks/useGuestSignup';
@@ -68,7 +69,9 @@ function formatBookingDetails(b: CartItemBooking, language: string): { label: st
   if (b.durationDays && b.durationDays > 1) rows.push({ label: lab(DETAIL_LABELS.days), value: String(b.durationDays) });
   const veh = b.vehicle || b.vehicleType;
   if (veh) rows.push({ label: lab(DETAIL_LABELS.vehicle), value: veh });
-  if (b.pickupLocation) rows.push({ label: lab(DETAIL_LABELS.pickup), value: b.pickupLocation });
+  // 서울 나이트투어 = 손님 호텔 픽업이 아니라 집합 장소(src/lib/meetingPoint.ts). 표시만 — 결제로 보내는 booking 은 그대로.
+  if (isMeetingPointProduct(b.productType)) rows.push({ label: meetingPointFor(lng).label, value: meetingPointFor(lng).note });
+  else if (b.pickupLocation) rows.push({ label: lab(DETAIL_LABELS.pickup), value: b.pickupLocation });
   if (b.memo) rows.push({ label: lab(DETAIL_LABELS.notes), value: b.memo, full: true });
   return rows;
 }
