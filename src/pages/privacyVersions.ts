@@ -17,8 +17,8 @@
  *    moved 2026-12-16 → 2026-12-17 (release 2026-12-10 in Korea + 7 days). The 11/30 version applies one day longer.
  *    🔴 If the release day is not 2026-12-10, change only the line below to that day + 7 days.
  *    The date above is a placeholder until release: set it to the release day in Korea + 7 days on the day it goes live.
- *    2026-12-13 (#1555): the must-visit links (articles 1, 5, 6, 12), the mail companies (Resend, Namecheap), AI booking emails
- *    and vouchers, Google Wallet pass items, the partner accommodation code (?stay=, #1563, articles 1 and 2), and in article 9
+ *    2026-12-13 (#1555): the must-visit links (articles 1, 5, 6, 12), the mail companies (Resend, Namecheap), Google Wallet
+ *    pass items, the partner accommodation code (?stay=, #1563, articles 1 and 2), and in article 9
  *    the internal management plan and 2-step verification on the Google accounts used for admin sign-in joined this same
  *    2026-12-17 revision (operator 2026-12-13 "그냥 당겨도 된다": these rows get less than 7 days' notice, knowingly).
  *    The date stays 2026-12-17. LINK_PLACES_OPEN_DATE here and in api/link-places.js is the same day; at the next change
