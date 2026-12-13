@@ -85,3 +85,13 @@ describe('서울 나이트투어 — 배차 글·배차 알림 = 집합 장소',
     expect(await alertText(BOOKING)).toContain('경로: Hotel');
   });
 });
+
+describe('서울 나이트투어 — 기사 글 메모에서 손님 호텔 조각 빼기', () => {
+  const MEMO = 'Tour: Seoul Night Tour | 2 pax | EN driver | Phone: +1 555 0100 | Pickup: L7 Myeongdong | Messenger: none | Notes: late flight';
+  it('자동 배차 글: 메모의 Pickup 조각만 빠지고 나머지는 그대로, 다른 상품 메모는 그대로', async () => {
+    const t = await driverText({ ...BOOKING, product: 'tour_seoul_night', pickupLocation: 'L7 Myeongdong', memo: MEMO });
+    expect(t).not.toContain('L7 Myeongdong');
+    expect(t).toContain('Phone: +1 555 0100 | Messenger: none | Notes: late flight');
+    expect(await driverText({ ...BOOKING, memo: MEMO })).toContain('Pickup: L7 Myeongdong');
+  });
+});

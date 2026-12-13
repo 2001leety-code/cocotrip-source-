@@ -721,7 +721,11 @@ describe('N. 서울 나이트투어 — 손님 호텔·호텔 로비 피켓 대�
     const dialog = readFileSync(resolve(__dirname, '../../src/components/tours/TourBookingDialog.tsx'), 'utf8');
     const lines = [...dialog.matchAll(/meetNight: '([^']+)'/g)].map((x) => x[1]);
     expect(lines).toHaveLength(4);
-    for (const lang of LANGS) expect(lines.some((l) => l.includes(said[lang])), lang).toBe(true);
+    // I18N 순서 = ko, en, ja, zh — 언어마다 자기 줄이 그 시각과 집합 장소를 말한다.
+    (['ko', 'en', 'ja', 'zh'] as const).forEach((lang, i) => {
+      expect(lines[i], lang).toContain(said[lang]);
+      expect(lines[i], lang).toContain(lang === 'en' ? 'Myeongdong Station Exit 3' : MEET_PLACE[lang].slice(0, 4));
+    });
   });
 
   it.each(LANGS)('%s: 무료 취소 마감 알림 메일(D-4)도 집합 장소 — 손님 호텔 아님, 다른 상품은 그대로', async (lang) => {

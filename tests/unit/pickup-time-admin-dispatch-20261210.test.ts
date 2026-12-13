@@ -58,3 +58,13 @@ describe('관리 봇 /dispatch — 서울 나이트투어 집합 줄', () => {
     expect(await dispatchText(BOOKING)).toContain('픽업: ICN T1\n');
   });
 });
+
+describe('관리 봇 /dispatch — 서울 나이트투어 메모에서 손님 호텔 조각 빼기', () => {
+  it('메모의 Pickup 조각만 빠진다(저장 메모는 그대로), 다른 상품은 그대로', async () => {
+    const memo = 'Tour: Seoul Night Tour | 2 pax | EN driver | Phone: +1 555 0100 | Pickup: L7 Myeongdong | Messenger: none | Notes: late flight';
+    const t = await dispatchText({ ...BOOKING, productType: 'tour_seoul_night', pickupLocation: 'L7 Myeongdong', memo });
+    expect(t).not.toContain('L7 Myeongdong');
+    expect(t).toContain('Notes: late flight');
+    expect(await dispatchText({ ...BOOKING, memo })).toContain('Pickup: L7 Myeongdong');
+  });
+});

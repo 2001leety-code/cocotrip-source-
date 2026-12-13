@@ -111,6 +111,10 @@ export const MEETING_POINT = {
     note: '18:00在明洞站3号出口旁的小公园会合后出发。3号出口朝明洞圣堂方向。',
   },
 };
+// 집합 장소 상품: 기사에게 보여 주는 메모에서 'Pickup: <손님 호텔>' 조각만 뺀다(저장된 메모는 그대로).
+// 예약 창(TourBookingDialog fullMemo)이 ' | ' 로 잇는 조각 중 'Pickup: ' 으로 시작하는 것 — 기사가 호텔로 가지 않게.
+export const memoWithoutPickup = (memo) => String(memo || '').split(' | ').filter((part) => !/^Pickup: /.test(part)).join(' | ');
+
 // PDF 바우처(영어 한 벌) 안내 줄.
 export const MEETING_POINT_VOUCHER_NOTE = 'Meet at 6 PM at the small park beside Myeongdong Station Exit 3 (Exit 3 faces Myeongdong Cathedral)';
 
