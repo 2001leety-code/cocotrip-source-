@@ -27,9 +27,9 @@ import { Buffer } from 'buffer';
 import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
+import { isNoRideBooking } from './_shared/booking-details.js';
 
 const VOUCHER_VEHICLES = new Set(['Hyundai Staria', 'Sprinter', 'Bus']);
-import { isNoRideBooking } from './_shared/booking-details.js';
 
 const BRAND_DARK = '#1a1a2e';
 const BRAND_GOLD = '#C4956A';
