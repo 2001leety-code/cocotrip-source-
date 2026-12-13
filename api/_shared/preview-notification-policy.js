@@ -1,4 +1,4 @@
-/** Preview outbound delivery is always disabled. Flags cannot opt out. Production/development behavior is unchanged. Suppression is neither delivery success nor retryable failure. */
+/** Preview outbound delivery is always disabled. Flags cannot opt out. One exception (operator 2026-12-12): email to the single company test address PREVIEW_EMAIL_TEST_RECIPIENT (isPreviewEmailSuppressedFor). Production/development behavior is unchanged. Suppression is neither delivery success nor retryable failure. */
 
 const CHANNEL_FLAGS = {
   email: 'PREVIEW_EMAIL_SUPPRESS',
@@ -15,6 +15,34 @@ export function isPreviewSuppressed(channel, env) {
   const flag = CHANNEL_FLAGS[channel];
   if (!flag || !e) return false;
   return e.VERCEL_ENV === 'preview';
+}
+
+// One plain address after trim + lowercase: no name, <>, comma, semicolon or whitespace (= never two recipients).
+const SINGLE_ADDRESS = /^[a-z0-9._+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+
+// The preview test recipient, or '' (= no exception). Only structurally company addresses count:
+// GMAIL_USER itself or GMAIL_USER with a +tag, or an exact @cocotripkr.com address. Missing or odd value = ''.
+function previewEmailTestRecipient(e) {
+  const v = String(e.PREVIEW_EMAIL_TEST_RECIPIENT || '').trim().toLowerCase();
+  if (!SINGLE_ADDRESS.test(v)) return '';
+  const [local, domain] = v.split('@');
+  if (domain === 'cocotripkr.com') return v;
+  const owner = String(e.GMAIL_USER || '').trim().toLowerCase();
+  if (!SINGLE_ADDRESS.test(owner)) return '';
+  const [ownerLocal, ownerDomain] = owner.split('@');
+  return domain === ownerDomain && (local === ownerLocal || local.startsWith(`${ownerLocal}+`)) ? v : '';
+}
+
+// Email gate that looks at the recipient. Production/development: false, same as isPreviewSuppressed('email')
+// (the new value is not even read). Preview: suppressed unless `to` is one string equal to the test recipient.
+// `to` must be ASCII before lowercasing: some non-ASCII letters lowercase to ASCII (U+212A KELVIN SIGN -> 'k'),
+// so 'qa@cocotripKr.com' would compare equal while the mail itself goes to that other address.
+export function isPreviewEmailSuppressedFor(to, env) {
+  const e = env || process.env;
+  if (!isPreviewSuppressed('email', e)) return false;
+  const testTo = previewEmailTestRecipient(e);
+  const t = typeof to === 'string' ? to.trim() : '';
+  return !testTo || !/^[\x21-\x7e]+$/.test(t) || t.toLowerCase() !== testTo;
 }
 
 export function isNotificationSuppressed(receipt) {

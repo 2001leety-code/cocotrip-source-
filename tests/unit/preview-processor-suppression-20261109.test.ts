@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   isPreviewSuppressed,
+  isPreviewEmailSuppressedFor,
+  isNotificationSuppressed,
   emailSuppressedReceipt,
   sheetsSuppressedReceipt,
 } from '../../api/_shared/preview-notification-policy.js';
@@ -39,7 +41,8 @@ const step6to7Seg = slice(proc, '  // ── Step 6:', '  // PREVIEW-SUPPRESSION
 const responseSeg = slice(core, '    if (!streamingResponseSent) {', '    } else {', 3000) + '    }\n';
 const finalSpreadSeg = slice(proc, '...(results.notificationSuppression', '),', 300, true);
 
-const ENV_KEYS = ['VERCEL_ENV', 'PREVIEW_EMAIL_SUPPRESS', 'PREVIEW_SHEETS_SUPPRESS'] as const;
+// 2026-12-12: 시험 주소 값은 늘 비운다(이 파일 = 시험 주소 없는 미리보기). 시험 주소 길 = preview-email-test-recipient-20261212.test.ts.
+const ENV_KEYS = ['VERCEL_ENV', 'PREVIEW_EMAIL_SUPPRESS', 'PREVIEW_SHEETS_SUPPRESS', 'PREVIEW_EMAIL_TEST_RECIPIENT'] as const;
 type EnvKey = (typeof ENV_KEYS)[number];
 function setEnv(v: Partial<Record<EnvKey, string | undefined>>): void {
   for (const k of ENV_KEYS) vi.stubEnv(k, (k in v ? v[k] : undefined) as unknown as string);
@@ -74,6 +77,8 @@ async function runProcessor(opts: RunOpts = {}) {
     STEP,
     BOOKING_STEP_MARKERS: { sheets: 'sheets', voucher: 'voucher' },
     isPreviewSuppressed,
+    isPreviewEmailSuppressedFor,
+    isNotificationSuppressed,
     sheetsSuppressedReceipt,
     emailSuppressedReceipt,
     claimBookingStep: async (_id: string, marker: string): Promise<unknown> => {
@@ -264,7 +269,7 @@ describe('handlerCore normal response', () => {
 describe('source regression', () => {
   it('gates precede claims', () => {
     const sg = proc.indexOf("isPreviewSuppressed('sheets')");
-    const eg = proc.indexOf("isPreviewSuppressed('email')");
+    const eg = proc.indexOf('isPreviewEmailSuppressedFor(booking.customerEmail)');
     expect(sg).toBeGreaterThan(-1);
     expect(eg).toBeGreaterThan(-1);
     expect(sg).toBeLessThan(proc.indexOf('claimBookingStep(orderID, BOOKING_STEP_MARKERS.sheets)'));

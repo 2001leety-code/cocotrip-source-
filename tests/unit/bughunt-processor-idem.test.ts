@@ -176,7 +176,8 @@ describe('버그 #17 — booking-processor 가 원자 선점 패턴으로 배선
     //   창만 넓힌다 — 검사하는 불변식(발송 실패 시 마커를 풀어 재발송 보장)은 그대로.
     // 2026-12-12: 폼 주소 거절 → PayPal 로 한 번 다시 보내는 블록(#1570 Fable 꼭 2)이 그 사이에 들어와 창만 다시 넓힌다.
     // 2026-12-12 (다음 묶음 A): 4xx 는 PayPal 로 안 돌린다는 줄이 더 들어와 창을 한 번 더 넓힌다(보는 약속은 같다).
-    const block = procSrc.slice(sendIdx, sendIdx + 4000);
+    // 2026-12-12: 미리보기에서 PayPal 로 다시 보내기가 막히면 실패로 두는 줄(시험 주소 길)이 들어와 창만 다시 넓힌다(둘 합쳐 4089자 필요).
+    const block = procSrc.slice(sendIdx, sendIdx + 4300);
     expect(block).toMatch(/releaseBookingStep\(\s*orderID\s*,\s*BOOKING_STEP_MARKERS\.voucher\s*\)/);
     // 🔴 단, 보냈는지 알 수 없는 오류는 재발송하지 않고 격리해야 한다.
     expect(block).toMatch(/isAmbiguousSendError\(/);

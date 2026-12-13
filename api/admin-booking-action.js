@@ -40,6 +40,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { notify } from './_shared/notify.js';
 import { buildManualPaymentEmail } from './_shared/manual-payment-emails.js';
 import { sendEmail, maskEmailForLog } from './_send-email.js';
+import { isNotificationSuppressed } from './_shared/preview-notification-policy.js';
 import { confirmBookingAsPaid } from './_shared/booking-confirm.js';
 import { refundPaypalCapture } from './_shared/paypal-refund.js';
 import { releaseSlotForCanceledOrder } from './_shared/slot-capacity.js';
@@ -507,8 +508,9 @@ async function handleResendManageLink({ res, JSON_HEADERS, adminDb, adminUid, ad
       tourDate: booking.tourDate,
       manageUrl: `${publicSiteOrigin()}/booking/manage#t=${minted.token}`,
     });
+    let receipt;
     try {
-      await sendEmail({ to: booking.payerEmail, ...mail });
+      receipt = await sendEmail({ to: booking.payerEmail, ...mail });
     } catch (e) {
       // 오류 메시지는 싣지 않는다(SMTP 응답이 본문·링크를 되울릴 수 있다) — 코드만.
       const notSent = Boolean(e && e.preSend);
@@ -516,6 +518,12 @@ async function handleResendManageLink({ res, JSON_HEADERS, adminDb, adminUid, ad
       return notSent
         ? send(502, _err('메일을 보내지 못했습니다 — 1분 뒤 다시 시도하세요', 'MAIL_FAILED'))
         : send(502, _err(MAIL_RESULT_UNKNOWN_MSG, 'MAIL_RESULT_UNKNOWN'));
+    }
+    // 2026-12-12: 미리보기에서 PayPal 주소가 시험 주소(PREVIEW_EMAIL_TEST_RECIPIENT)가 아니면 공통 문이 막는다 →
+    //   안 나간 메일을 "보냄"으로 적지 않는다(manageLinkPending·manageLinkResentAt 그대로). 운영에서는 막히지 않는다.
+    if (isNotificationSuppressed(receipt)) {
+      console.log('[admin-booking-action] manage link mail suppressed by preview policy (pending kept):', bookingRef);
+      return send(409, _err('미리보기라 보내지 않았습니다 — 받는 곳(결제한 PayPal 주소)이 시험 주소가 아닙니다', 'PREVIEW_SUPPRESSED'));
     }
 
     try {
