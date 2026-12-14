@@ -87,7 +87,9 @@ describe('capturePaypalOrder — capture once, persist atomically, replay from s
     expect(retry.body).toMatchObject({ ok: true, finalized: true, data: { orderID: ORDER, amount: '100.00', currency: 'USD' } });
     expect(provider.calls).toHaveLength(1); // stored verified capture replayed — no second provider call
     expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ memo: 'ORIGINAL MEMO', userEmail: 'buyer@example.invalid', productType: 'airport_seoul_central', paxCount: 2, amountUSD: '100.00', amountKRW: 135000, createdAt: TS, processorStatus: 'completed' });
-    expect(db.rows.get(`pending_processor_retries/${ORDER}`)).toMatchObject({ status: 'done', payload: { memo: 'ORIGINAL MEMO', orderID: ORDER } });
+    // web-10-12: the retry intent names the booking-doc fields (memo …) instead of copying them; the original memo is on the booking doc.
+    expect(db.rows.get(`pending_processor_retries/${ORDER}`)).toMatchObject({ status: 'done', payload: { orderID: ORDER, bookingDocKeys: expect.arrayContaining(['memo']) } });
+    expect(db.rows.get(`pending_processor_retries/${ORDER}`).payload).not.toHaveProperty('memo');
     expect(effects.processor).toHaveBeenCalledTimes(1);
     expect(effects.processor.mock.calls[0][0].payload).toMatchObject({ memo: 'ORIGINAL MEMO', payerEmail: 'payer@example.invalid' });
     expect(db.rows.get(LOCK)).toMatchObject({ finalized: true, bookingDurable: true });
@@ -251,7 +253,7 @@ describe('capturePaypalOrder — late / duplicate attempts and terminal records'
       return { ok: false, reason: 'http-500', outcome: 'retryable', docStatus: 'pending' };
     });
     expect((await call(baseBody)).status).toBe(200);
-    expect(db.rows.get(`pending_processor_retries/${ORDER}`)).toMatchObject({ status: 'pending', attempts: 0, payload: { memo: 'ORIGINAL MEMO' }, lastFailureReason: 'http-500' });
+    expect(db.rows.get(`pending_processor_retries/${ORDER}`)).toMatchObject({ status: 'pending', attempts: 0, payload: { payerEmail: 'payer@example.invalid', bookingDocKeys: expect.arrayContaining(['memo']) }, lastFailureReason: 'http-500' });
     expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ processorStatus: 'pending', processorLastError: 'http-500' });
   });
 });

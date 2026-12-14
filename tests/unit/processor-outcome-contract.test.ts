@@ -19,7 +19,6 @@ import {
 // ── 외부 의존성 전부 목 ────────────────────────────────────────────────
 const appendBooking = vi.fn(async () => ({ appendedRow: '시트1!A2' }));
 const sendBookingConfirmation = vi.fn(async () => undefined);
-const generateConfirmationEmail = vi.fn(async () => ({ subject: 's', html: 'h', text: 't' }));
 // 2026-12-13: 확인 메일은 정해진 틀 하나 → 메일이 받는 예약은 틀에서 본다.
 const buildDefault = vi.fn((..._args: any[]) => ({ subject: 's', html: 'h', text: 't' }));
 let db: ReturnType<typeof createFakeFirestore>;
@@ -39,10 +38,6 @@ vi.mock('../../api/_google-sheets.js', () => ({
 vi.mock('../../api/_send-email.js', () => ({
   sendBookingConfirmation: (...a: any[]) => sendBookingConfirmation(...a),
   buildDefaultConfirmationEmail: (...a: any[]) => buildDefault(...a),
-}));
-vi.mock('../../api/_ai-employees.js', () => ({
-  generateConfirmationEmail: (...args: any[]) => generateConfirmationEmail(...args),
-  generateVoucherText: vi.fn(async () => 'voucher'),
 }));
 vi.mock('../../api/_generate-voucher.js', () => ({ generateVoucherPDF: vi.fn(async () => null) }));
 vi.mock('../../api/_create-wallet-pass.js', () => ({ createWalletPass: vi.fn(async () => null) }));
@@ -98,8 +93,6 @@ beforeEach(() => {
   appendBooking.mockImplementation(async () => ({ appendedRow: '시트1!A2' }));
   sendBookingConfirmation.mockClear();
   sendBookingConfirmation.mockImplementation(async () => undefined);
-  generateConfirmationEmail.mockClear();
-  generateConfirmationEmail.mockImplementation(async () => ({ subject: 's', html: 'h', text: 't' }));
   buildDefault.mockClear();
   db = createFakeFirestore({
     [`bookings/${ORDER}`]: {

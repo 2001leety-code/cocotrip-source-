@@ -18,6 +18,7 @@
  */
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { toMinorUnits } from './paypal-capture-verify.js';
+import { retryQueuePayload } from './retry-payload.js';
 
 export const USED_ORDERS_COLLECTION = 'used_paypal_orders';
 export const RETRIES_COLLECTION = 'pending_processor_retries';
@@ -565,7 +566,7 @@ export async function persistBookingsAtomically({ db, attempt, bookings, parents
       } else {
         retryStatus[row.booking.orderID] = HELD_RETRY_STATUS;
         tx.set(row.retryRef, {
-          orderID: row.booking.orderID, retryDocId: row.booking.orderID, payload: row.booking.payload,
+          orderID: row.booking.orderID, retryDocId: row.booking.orderID, payload: retryQueuePayload(row.booking.payload),
           source: row.booking.source, status: HELD_RETRY_STATUS, heldReason: 'awaiting_mandatory_checks',
           outcome: 'retryable', attempts: 0, intentCreatedAt: timestamp, updatedAt: timestamp,
         });
@@ -768,7 +769,7 @@ export function makeRetryPersister({ db, timestamp }) {
         return;
       }
       tx.set(ref, omitUndefined({
-        orderID, retryDocId: meta.retryDocId || orderID, payload: existing && existing.payload ? existing.payload : payload,
+        orderID, retryDocId: meta.retryDocId || orderID, payload: existing && existing.payload ? existing.payload : retryQueuePayload(payload),
         source: existing && existing.source ? existing.source : meta.source, status: meta.status || 'pending',
         outcome: meta.outcome || 'retryable', stepStatus: meta.stepStatus || null, lastFailureAt: timestamp,
         lastFailureReason: reason, attempts: existing ? Number(existing.attempts || 0) : 0,

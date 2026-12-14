@@ -102,7 +102,6 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 
 | File | Role |
 |---|---|
-| `api/_ai-employees.js` | Multi-agent runner (Gemini-based content/marketing). |
 | `api/_ai-planner-legacy.js` | Pre-modularization fallback. |
 | `api/_booking-templates.js` | Email + Telegram booking message templates. |
 | `api/_create-wallet-pass.js` | Google Wallet JWT for boarding pass. |
@@ -230,7 +229,7 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 
 | Service | Env Vars | Purpose | Files |
 |---|---|---|---|
-| Gemini AI | `GEMINI_API_KEY` | Plan generation, chat, content | `_ai_core/*`, `chat.js`, `translate-plan.js`, `_ai-employees.js` |
+| Gemini AI | `GEMINI_API_KEY` | Plan generation, chat, content | `_ai_core/*`, `chat.js`, `translate-plan.js` |
 | PayPal (**유일한 결제 수단**) | `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET` + `PAYPAL_SANDBOX_CLIENT_ID` / `PAYPAL_SANDBOX_SECRET`, `PAYPAL_ENV` (preview 에서만 `sandbox` 유효), `PAYPAL_WEBHOOK_ID`, frontend `VITE_PAYPAL_ME_USERNAME` | 주문 생성·캡처·환불·webhook 자동매칭 | `_shared/paypal.js`, `_shared/paypal-capture-verify.js`, `_shared/paypal-refund.js`, `createPaypalOrder.js`, `capturePaypalOrder.js`, `captureCartOrder.js`, `paypal-webhook.js`, `manual-payment-request.js`, `_ai_core/paymentGate.js` |
 | Firebase Admin | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (or `GOOGLE_SERVICE_ACCOUNT_KEY` base64 fallback) | Firestore admin | `_shared/firebase-admin.js`, `_ai_core/firestoreAdmin.js` |
 | Naver Maps NCP | `NCP_CLIENT_ID` / `_SECRET` (legacy) **and** `NAVER_CLIENT_ID` / `_SECRET` | Geocoding, directions | `_ai_core/agents/RouteAgent.js`, `recalc-transit.js`, `_crons/traffic-alert.js` |

@@ -33,6 +33,7 @@
  */
 
 import { internalApiBase, vercelBypassHeaders } from './internal-base-url.js';
+import { retryQueuePayload } from './retry-payload.js';
 import {
   outcomeFromResponseBody, isSemanticallyDone, needsManualIntervention,
   shouldRetry, retryDocStatusFor, RETRY_DOC_STATUS, OUTCOME,
@@ -218,7 +219,7 @@ export async function triggerBookingProcessor({
         await db.collection(RETRY_COLLECTION).doc(retryQueueDocId).set({
           orderID,
           retryDocId: retryQueueDocId,
-          payload,
+          payload: retryQueuePayload(payload),
           source,
           firstFailureAt: FieldValue.serverTimestamp(),
           lastFailureAt: FieldValue.serverTimestamp(),
@@ -312,7 +313,7 @@ export async function recordReplayOutcome({ db, retryDocId, retryDoc, outcome, s
       await ref.create({
         orderID: retryDocId,
         retryDocId,
-        payload: payload || null,
+        payload: payload ? retryQueuePayload(payload) : null,
         source: by || 'admin',
         firstFailureAt: FieldValue.serverTimestamp(),
         attempts: 0,

@@ -34,6 +34,7 @@ import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoWithoutPickup } from './_shared/booking-details.js';
 import { isUnassigned } from './_crons/dispatch-reminder.js';
 import { bookingGuestName } from './_shared/booking-contact.js';
+import { splitQuickBookPhone } from './_shared/quick-book-phone.js';
 import { morningBriefingTask } from './_crons/morning-briefing.js';
 import { resolveDecision, DECISION_COLLECTION } from './_shared/decisionQueue.js';
 
@@ -2476,8 +2477,10 @@ async function handleQuickBookInput(botToken, p, rawText) {
 
 /**
  * Gemini로 자연어/양식 → JSON 파싱
+ * 2026-12-14 (web-10-12): 전화번호는 AI 로 보내지 않는다 — 로컬에서 뽑아 지운 글만 보내고, customerPhone 은 뽑은 값으로 늘 덮어쓴다.
  */
-async function geminiParseBookingInput(rawText) {
+export async function geminiParseBookingInput(rawText) {
+  const { text: textForAi, phone } = splitQuickBookPhone(rawText);
   const { createLlmModel, resolveLlmApiKey } = await import('./_shared/llm/index.js'); // LLM 공급자 전환
   const apiKey = resolveLlmApiKey('classifier');
   const model = createLlmModel({
@@ -2494,7 +2497,7 @@ async function geminiParseBookingInput(rawText) {
   const prompt = `You are a Korean tour booking assistant. Extract booking information from this operator input.
 
 Input (Korean or mixed):
-${rawText}
+${textForAi}
 
 Extract and return EXACTLY this JSON (no explanation, no markdown):
 {
@@ -2507,7 +2510,6 @@ Extract and return EXACTLY this JSON (no explanation, no markdown):
   "adultCount": 1,
   "childCount": 0,
   "customerName": "",
-  "customerPhone": "",
   "terminal": "",
   "flightNumber": "",
   "luggage": { "small": 0, "medium": 0, "large": 0 },
@@ -2521,7 +2523,6 @@ Rules:
 - vehicle: one of staria / staria_9 / sprinter / bus. Default: staria.
 - date: absolute YYYY-MM-DD. Today is ${today}. "7월 8일" = "2026-07-08".
 - time: 24h HH:mm. "오후 6시" = "18:00", "18시" = "18:00".
-- customerPhone: preserve as-is (010-...).
 - terminal: T1 or T2 (Incheon default), or as given.
 - luggage: S=small M=medium L=large. "S2 M1" → {"small":2,"medium":1,"large":0}.
 - options: list from [guide, picket, childseat, night].
@@ -2542,6 +2543,8 @@ Rules:
     if (!m) throw new Error(`Gemini 응답 파싱 불가: ${clean.slice(0, 200)}`);
     parsed = JSON.parse(m[0]);
   }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Gemini 응답이 객체가 아님');
+  parsed.customerPhone = phone;
   return parsed;
 }
 

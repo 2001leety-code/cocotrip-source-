@@ -93,7 +93,7 @@ describe('held retry intent — single capture', () => {
     });
     const state = await single();
     expect(state.status).toBe(200);
-    expect(seenAtPause).toMatchObject({ status: HELD_RETRY_STATUS, heldReason: 'awaiting_mandatory_checks', attempts: 0, payload: { orderID: SINGLE, memo: 'ORIGINAL' } });
+    expect(seenAtPause).toMatchObject({ status: HELD_RETRY_STATUS, heldReason: 'awaiting_mandatory_checks', attempts: 0, payload: { orderID: SINGLE, bookingDocKeys: expect.arrayContaining(['memo']) } });
     expect(cronSawAtPause).toEqual([]);
     expect(shouldDispatchRetry(HELD_RETRY_STATUS)).toBe(false);
     expect(effects.processor).toHaveBeenCalledTimes(1);
@@ -192,7 +192,7 @@ describe('held retry intent — single capture', () => {
     expect(state.body).toMatchObject({ ok: false, code: 'PAYMENT_RECOVERY_PENDING', paymentStatus: 'CAPTURED', bookingStatus: 'BOOKING_STOPPED', finalized: false, retryable: false, reviewReason: 'booking_stopped' });
     expect(effects.processor).not.toHaveBeenCalled();
     expect(effects.refund).not.toHaveBeenCalled();
-    expect(db.rows.get(`${RETRIES}/${SINGLE}`)).toMatchObject({ status: 'permanent-failure', attempts: 0, lastFailureReason: 'booking_stopped:REFUND_PENDING', payload: { orderID: SINGLE, memo: 'ORIGINAL' } });
+    expect(db.rows.get(`${RETRIES}/${SINGLE}`)).toMatchObject({ status: 'permanent-failure', attempts: 0, lastFailureReason: 'booking_stopped:REFUND_PENDING', payload: { orderID: SINGLE, bookingDocKeys: expect.arrayContaining(['memo']) } });
     expect(db.rows.get(`bookings/${SINGLE}`)).toMatchObject({ status: 'REFUND_PENDING', refundReason: 'operator', memo: 'ORIGINAL' });
     expect(cronRunnable(db.rows)).toEqual([]);
     const replay = await single({ orderID: SINGLE, reconcile: true });
