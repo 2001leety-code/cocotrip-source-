@@ -99,7 +99,7 @@ describe('2. 확인 메일 "요청 받음" 한 줄 (운영자 결정 A: 옵션·
   });
   it('요청 없음 = 줄 없음: 빈 Notes·빈말(none/없음/なし/无)·기사 언어만 있는 투어 memo·운영자 머리 없는 memo', () => {
     for (const memo of ['', 'Notes: ', 'Notes: none', 'Notes: N/A.', 'Notes: 없음', 'Notes: 特になし', 'Notes: 无',
-      'Notes: No special requests.', 'Notes: 요청 없음', 'Notes: 特にありません', 'Notes: 没有特别要求',
+      'Notes: No special requests.', 'Notes: No  special   requests', 'Notes: 요청 없음', 'Notes: 요청없음', 'Notes: 特にありません', 'Notes: 没有特别要求',
       TOUR_MEMO('Add-ons: None | Hanbok: 0 pax | Notes: '),
       TOUR_MEMO('Add-ons: none | Hanbok: 0 pax | Notes: '), TOUR_MEMO('Add-ons: none | Hanbok: 0 pax | Notes: none'),
       'VIP 손님, 공항 마중 요청', 'Inline booking from plan p1 — Plan | Time: 09:00 | Driver lang: KO']) {
