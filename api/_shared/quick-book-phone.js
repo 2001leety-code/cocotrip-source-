@@ -6,12 +6,12 @@
 
 // 번호 뒤에 오는 숫자 묶음이 전화의 일부가 아닌 표시: 시각(18:00)·날짜(2026-07-08 · 2026.07.08 · 12/25)·금액(350,000)·
 //   숫자에 붙은 단위(10명 · 3인 · 7월 · 8일 · 18시 · 2박 …)·인원(2 pax). 한글 단위는 숫자에 붙은 것만 본다 — "명동"·"인천공항" 같은 곳 이름은 아니다.
-const NOT_NEXT = String.raw`(?![\d:,])(?![./-]\d)(?!명|인|월|일|시|분|박|원|년|세|대|개|번|층|호)(?!\s?(?:pax|ppl|people|persons?|am|pm)\b)`;
-// 라벨: "연락처: 010-…" 꼴(줄 어디든). 값 = 번호 꼴 덩어리만(같은 줄 뒤의 메모·날짜는 남긴다).
-//   숫자가 7개 미만이면(양식 빈칸 "010-") 전화로 안 쓰고 덩어리만 지운다.
+const NOT_NEXT = String.raw`(?!\d)(?![:,./-]\d)(?!명|인|월|일|시|분|박|원|년|세|대|개|번|층|호)(?!\s?(?:pax|ppl|people|persons?|am|pm)\b)`;
+// 라벨: "연락처: 1234 5678" 꼴(줄 어디든, 라벨 앞은 영문자가 아니어야 — "Hotel:" 의 tel 은 아님). 꼴 규칙이 먼저 돌고,
+//   라벨은 그 뒤에 남은 번호 덩어리(숫자 묶음 2~4개, 숫자 7~15개, 날짜 꼴 아님)만 지운다 — 같은 줄의 날짜·메모·주소는 남긴다.
 const LABEL = new RegExp(
-  String.raw`((?:연락처|연락번호|전화번호|전화|휴대폰번호|휴대폰|휴대전화|핸드폰번호|핸드폰|HP|phone|tel|mobile|whats ?app)[ \t]*[:：][ \t]*)` +
-  String.raw`(\+?\(?\d[\d().-]*(?:[ ]\(?\d{2}[\d().-]*${NOT_NEXT})*)`,
+  String.raw`((?<![A-Za-z])(?:연락처|연락번호|전화번호|전화|휴대폰번호|휴대폰|휴대전화|핸드폰번호|핸드폰|HP|phone|tel|mobile|whats ?app)[ \t]*[:：][ \t]*)` +
+  String.raw`(\(?\d{2,5}\)?(?:[ .-]\d{2,5}${NOT_NEXT}){1,3})(?![\dA-Za-z])`,
   'gi',
 );
 // 꼴(줄바꿈은 넘지 않는다, 앞은 숫자·영문자가 아니고 뒤는 숫자·영문자가 아니어야):
@@ -30,6 +30,8 @@ const PHONE_PATTERNS = [
   /(?<![\dA-Za-z])\d{10,15}(?![\dA-Za-z])/g,
 ];
 const digitCount = (s) => (s.match(/\d/g) || []).length;
+// 날짜 꼴(2026-12-20 · 2026.12.20 · 12-20-2026) — 라벨 뒤에 남아도 전화로 안 본다.
+const DATE = /(?:^|\D)(?:(?:19|20)\d{2}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}[-./](?:19|20)\d{2})(?:\D|$)/;
 
 /**
  * @param {string} rawText 운영자가 붙여 넣은 글
@@ -37,18 +39,29 @@ const digitCount = (s) => (s.match(/\d/g) || []).length;
  */
 export function splitQuickBookPhone(rawText) {
   let phone = '';
-  let text = String(rawText || '').replace(LABEL, (_m, label, value) => {
-    const v = value.trim();
-    if (!phone && digitCount(v) >= 7) phone = v;
-    return label.trimEnd();
-  });
+  let text = String(rawText || '');
   for (const re of PHONE_PATTERNS) {
     text = text.replace(re, (m) => {
-      const n = digitCount(m);
+      // 숫자가 15개를 넘으면(뒤에 붙은 시각·번호까지 먹음) 끝 묶음을 하나씩 떼어 글로 돌려준다.
+      let keep = m;
+      let rest = '';
+      while (digitCount(keep) > 15) {
+        const g = /[ .-]\(?\d+\)?$/.exec(keep);
+        if (!g) break;
+        rest = keep.slice(g.index) + rest;
+        keep = keep.slice(0, g.index);
+      }
+      const n = digitCount(keep);
       if (n < 8 || n > 15) return m;
-      if (!phone) phone = m.trim();
-      return '';
+      if (!phone) phone = keep.trim();
+      return rest;
     });
   }
+  text = text.replace(LABEL, (m, label, value) => {
+    const n = digitCount(value);
+    if (n < 7 || n > 15 || DATE.test(value)) return m;
+    if (!phone) phone = value.trim();
+    return label.trimEnd();
+  });
   return { text, phone };
 }
