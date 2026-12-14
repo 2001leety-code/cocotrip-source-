@@ -23,7 +23,8 @@ const PCT = ESTIMATE_RECONCILE_TOLERANCE_PCT;
  * 결제 뒤 정산 안내(추정가 예약) 4개 언어 — 확인 메일·PDF 바우처·구글 지갑이 같이 쓴다(2026-12-14 운영자 문구 B).
  * 꾸밈 없는 글(쓰는 자리에서 escape). 규칙(운영자 2026-12-14): 거리·운행 시간이 둘 다 정책 값 이내면 그대로,
  * 어느 하나라도 정책 값을 넘으면(딱 같으면 정산 없음) 운행 뒤 1영업일 안에 정산, 내역서 먼저.
- * 결제 화면 동의 글(src/i18n/locales/*.json estimatePayDisclaimer)은 따로 — 바꾸면 ESTIMATE_POLICY_VERSION 도 올려야 한다.
+ * 결제 전 동의 글(locales estimatePayDisclaimer + 맨 아래 ESTIMATE_CONSENT_TEXT)과 규칙 문장이 같다(시험이 잠금).
+ * 규칙을 바꾸면 ESTIMATE_POLICY_VERSION · locale 4개 · ESTIMATE_CONSENT_TEXT · 이 표를 같이 고친다.
  */
 export const RECONCILIATION_NOTICE = {
   en: {

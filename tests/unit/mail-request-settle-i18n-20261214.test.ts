@@ -22,7 +22,7 @@ vi.mock('../../api/_shared/firebase-admin.js', () => {
   return { initAdminDb: () => ({ collection: () => ({ ...q, doc: () => ({ get: async () => ({ exists: false, data: () => ({}) }) }) }), getAll: async () => [] }) };
 });
 
-const { RECONCILIATION_NOTICE, ESTIMATE_RECONCILE_TOLERANCE_PCT } = await import('../../api/_shared/estimate-consent.js');
+const { RECONCILIATION_NOTICE, ESTIMATE_RECONCILE_TOLERANCE_PCT, ESTIMATE_CONSENT_TEXT } = await import('../../api/_shared/estimate-consent.js');
 const { buildDefaultConfirmationEmail } = await import('../../api/_send-email.js');
 const { memoHasCustomerRequest } = await import('../../api/_shared/booking-details.js');
 const { generateVoucherPDF } = await import('../../api/_generate-voucher.js');
@@ -63,6 +63,11 @@ describe('1. 정산 안내 글 한 곳 (운영자 확정 규칙 2026-12-14)', ()
     expect(RECONCILIATION_NOTICE.ja.body).toContain(`${ESTIMATE_RECONCILE_TOLERANCE_PCT}%を超えて`);
     expect(RECONCILIATION_NOTICE.zh.body).toContain(`超过${ESTIMATE_RECONCILE_TOLERANCE_PCT}%`);
     expect(RECONCILIATION_NOTICE.ko.body + RECONCILIATION_NOTICE.ja.body + RECONCILIATION_NOTICE.zh.body).not.toMatch(/이상|以上/);
+  });
+  it.each(LANGS)('%s: 결제 뒤 안내의 규칙 문장 = 결제 전 동의 글(첫 문장 뺀 나머지)과 글자까지 같다', (lang) => {
+    const rule = ESTIMATE_CONSENT_TEXT[lang].replace(/^[^。.]+[。.]\s?/u, '');
+    expect(rule.length).toBeGreaterThan(40);
+    expect(RECONCILIATION_NOTICE[lang].body.endsWith(rule)).toBe(true);
   });
   it('거리·운행 시간 둘 다 이내면 그대로, 하나라도 넘으면 운행 뒤 1영업일 안에 정산 — 4개 언어 같은 규칙', () => {
     const P = ESTIMATE_RECONCILE_TOLERANCE_PCT;
