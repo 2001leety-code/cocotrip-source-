@@ -73,6 +73,9 @@ interface Props {
    * 서버가 정책 버전을 검증하고(fail-closed) **서버 시각**으로 기록한다 — 클라 시각은 안 보낸다.
    */
   estimateConsent?: { agreed: boolean; policyVersion: string };
+  /** 2026-12-14: 서버가 옛 동의 판(ESTIMATE_CONSENT_STALE)을 거절했을 때. 부른 쪽은 동의 체크를 풀고 입력을 저장한다 —
+   *  이 화면의 판 값은 번들 상수라 같은 화면에서 다시 보내면 또 거절된다. "다시 시도" 는 페이지를 새로 불러 새 글·새 판을 받는다. */
+  onEstimateConsentStale?: () => void;
   /** i18n dict — 옵션 (호출처 일부 InlineBookingCard 가 미전달, 기본값 {}로 처리) */
   p?: BookingDict;
   lang: string;
@@ -173,7 +176,7 @@ const TEST_ACCOUNTS: string[] = ['2001leety@gmail.com'];
 function currentUid(): string | null { return firebaseAuth.currentUser?.uid || null; }
 function safeCanStart(fn: () => boolean): boolean { try { return fn() === true; } catch { return false; } }
 
-export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
+export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
   // 슬롯 정원 4필드 — create/capture 두 요청에 **같은 값**이 실려야 pending → confirmed 가 이어진다.
   // 한 번만 계산해 두 곳에서 공유(한쪽만 고치는 사고 방지).
   const slotFields = tourSlotBody({ tourId, tourSlotId, bookingDate, slotCapacity });
@@ -209,6 +212,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   //   paymentCaptured=false 면 돈이 실제로 안 빠진 경우(DECLINED 등) — 문구를 달리해야 한다.
   const [paymentReview, setPaymentReview] = useState<{ orderID: string; captureID: string; paymentCaptured: boolean } | null>(null);
   const [error,       setError]       = useState<string | null>(null);
+  // 2026-12-14: 서버가 옛 동의 판을 거절함 → "다시 시도" = 페이지 새로 고침, QR 결제 길은 숨김(새 글에 동의 전엔 결제 길 없음).
+  const [consentStale, setConsentStale] = useState(false);
   const [rateInfo,    setRateInfo]    = useState<RateInfo | null>(null);
   const buttonsRendered = useRef(false);
   const orderRequestInFlight = useRef(false);
@@ -867,6 +872,14 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         setError(json.code === 'SLOT_FULL' ? sl.SLOT_FULL : sl.DATE_UNAVAILABLE);
         return;
       }
+      // 🔴 2026-12-14 옛 동의 판: 서버 글(손님 언어, "결제 안 됨 + 새로 불러 다시 동의")을 띄우고 "다시 시도" 를 새로 고침으로 바꾼다.
+      //   이전엔 다시 시도가 PayPal SDK 만 다시 받아 같은 옛 판을 또 보냈다(무한 거절). 주문은 안 만들어졌다.
+      if (!res.ok && json.code === 'ESTIMATE_CONSENT_STALE') {
+        setConsentStale(true);
+        onEstimateConsentStale?.();
+        setError(json.error || 'The settlement terms have been updated. Please reload the page and agree again.');
+        return;
+      }
       // 🔴 Server refuses a new order while an earlier capture in this browser is unresolved (either flow).
       if (!res.ok && json.code === 'PAYMENT_RECOVERY_PENDING' && typeof json.orderID === 'string') {
         // C-1: keep the server's product so another screen can tell this order is not its own.
@@ -1419,6 +1432,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
             <button
               type="button"
               onClick={() => {
+                // 옛 동의 판: SDK 를 다시 받아도 같은 판이 또 거절된다 → 페이지를 새로 불러 새 동의 글을 받는다.
+                if (consentStale) { window.location.reload(); return; }
                 setError(null);
                 setShowPaypal(false);
                 buttonsRendered.current = false;
@@ -1429,7 +1444,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
               {p.paypalRetry}
             </button>
           </div>
-          <button
+          {!consentStale && <button
             type="button"
             disabled={promoLoading}
             onClick={() => {
@@ -1452,7 +1467,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
               : lang === 'ja' ? 'QRで決済 (PayPal本サイト直接)'
               : lang === 'zh' ? 'QR支付 (PayPal主站直接)'
               : 'Pay via QR (PayPal direct redirect)'}
-          </button>
+          </button>}
         </div>
       )}
     </div>

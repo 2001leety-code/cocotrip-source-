@@ -31,6 +31,7 @@ import { AIRPORTS_CATALOG, CITIES_CATALOG, VEHICLE_TYPES } from '@/data/charterP
 import { charterUsdFromKrw, formatCharterKrwUsd } from '@/lib/charterUsd';
 import { EstimateConsentBox } from '@/components/charter/EstimateConsentBox';
 import { ESTIMATE_POLICY_VERSION } from '@/lib/estimateConsent';
+import { saveWizardSnapshot } from '@/hooks/useWizardPersistence';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { originCodeLabel, resolveDestinationKeyLabel } from '@/components/charter/destinationDisplayLabels';
 import '@/styles/editorial-charter-funnel.css';
@@ -406,6 +407,12 @@ function PaymentPanel({
             // 미동의면 CTA 비활성 + 주문 생성 요청 자체를 만들지 않는다. 서버도 fail-closed.
             disabled={!estimateAgreed}
             estimateConsent={{ agreed: estimateAgreed, policyVersion: ESTIMATE_POLICY_VERSION }}
+            // 2026-12-14 옛 동의 판 거절: 체크를 풀고(옛 글에 다시 동의 못 하게), 결제 단계로 넘어갈 때 지운 위자드 입력을
+            //   다시 저장한다 → "다시 시도"(새로 고침) 뒤 이어서 하기로 5단계(약관 다시 동의)부터 돌아온다.
+            onEstimateConsentStale={() => {
+              setEstimateAgreed(false);
+              saveWizardSnapshot('charter', { state, manualKm: null }, 5);
+            }}
             p={{ paypalRetry: paypalRetryLabel }}
             lang={language}
             pickupLocation={state.origin ?? state.originCustom ?? ''}

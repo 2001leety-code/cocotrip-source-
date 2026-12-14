@@ -9,8 +9,8 @@
  *   - 고지는 결제 **후** 메일·바우처·월렛패스에만 있었다. 결제 후 고지는 결제 전 동의를 대신 못 한다.
  */
 import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import {
@@ -23,8 +23,36 @@ import {
   buildEstimateConsentRecord,
 } from '../../api/_shared/estimate-consent.js';
 import { EstimateConsentBox } from '../../src/components/charter/EstimateConsentBox';
+import { PayPalBookingButton } from '../../src/components/PayPalBookingButton';
+import { saveWizardSnapshot, loadWizardSnapshot, clearWizardSnapshot } from '../../src/hooks/useWizardPersistence';
 
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
+
+// ── 재동의 고리 시험용(PayPalBookingButton 을 실제로 그린다, 망 없음 — payment-dialog-visible 과 같은 mock) ──
+const mocks = vi.hoisted(() => ({ authFetch: vi.fn() }));
+vi.mock('@/lib/authFetch', () => ({ authFetch: mocks.authFetch }));
+vi.mock('@/lib/posthog', () => ({ track: vi.fn() }));
+vi.mock('@/lib/analytics', () => ({ trackPaidConversion: vi.fn(), trackBeginCheckout: vi.fn(), getAttributionSnapshot: () => null }));
+vi.mock('@/hooks/useLoyalty', () => ({ useLoyalty: () => ({ activeCoupons: [] }) }));
+vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ t: {}, language: 'ko' }) }));
+vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: vi.fn(), auth: { currentUser: null } }));
+vi.mock('@/lib/firebase', () => ({ auth: {}, db: {} }));
+vi.mock('@/lib/haptic', () => ({ haptic: vi.fn() }));
+vi.mock('@/lib/exchange-rate', () => ({ formatPrice: (n: number) => String(n) }));
+vi.mock('@/lib/discountFlags', () => ({ discountV2Enabled: () => false }));
+vi.mock('@/lib/charterExtras', () => ({ charterOptionsBody: (o: unknown) => o }));
+vi.mock('@/lib/tourSlotBooking', () => ({ tourSlotBody: () => ({}), SLOT_REJECT_LABELS: { en: { SLOT_FULL: 'full', DATE_UNAVAILABLE: 'unavailable' } } }));
+vi.mock('@/lib/aiPlannerPrice', () => ({ fillPrice: (s: string) => s }));
+vi.mock('@/lib/charterUsd', () => ({ charterCheckoutExpectedUsd: () => undefined, charterUsdFromKrw: () => 185 }));
+vi.mock('@/components/GuestSignupNudge', () => ({ GuestSignupNudge: () => null }));
+vi.mock('../../src/components/PayPalQrPanel', async () => {
+  const R = await import('react');
+  return { PayPalQrPanel: () => R.createElement('div', null, 'QR PANEL') };
+});
+vi.mock('react-router-dom', async () => {
+  const R = await import('react');
+  return { Link: ({ children, to }: { children: React.ReactNode; to: string }) => R.createElement('a', { href: to }, children) };
+});
 
 function src(rel: string): string {
   return readFileSync(join(process.cwd(), rel), 'utf8');
@@ -101,7 +129,7 @@ describe('주문 생성 API 배선 (소스 잠금)', () => {
 
   it('custom estimate 분기에서 금액 계산보다 **먼저** 동의를 검사한다', () => {
     const branchIdx = server.indexOf('isCustomEstimateProduct(productType)');
-    const consentIdx = server.indexOf('buildEstimateConsentRecord(body.estimateConsent)');
+    const consentIdx = server.indexOf('buildEstimateConsentRecord(body.estimateConsent, new Date(), language)');
     const amountIdx = server.indexOf('Number(body.customAmountKRW)');
     expect(branchIdx).toBeGreaterThan(-1);
     expect(consentIdx).toBeGreaterThan(branchIdx);
@@ -181,5 +209,177 @@ describe('확정 가격 상품과 문구가 분리돼 있다', () => {
     expect(seo).toMatch(/확정 가격 상품은 결제 전 화면에 전액이 표시되고/);
     expect(seo).toMatch(/fixed-price products/);
     expect(seo).toMatch(/tolerancePct/);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 2026-12-14 운영자 결정: 규칙 하나, 4개 언어. 거리·운행 시간 둘 다 10% 이내 → 결제 금액 그대로(딱 10% 도 그대로).
+//   어느 하나라도 10% **넘게** → 운행 **뒤** 1영업일 안 정산, 내역서 먼저. ko·ja 는 "이상/以上"·"결제 후/決済後" 였다.
+// ─────────────────────────────────────────────────────────────────────────────
+const LOCALE = (lang: string) => JSON.parse(src(`src/i18n/locales/${lang}.json`)).charterWizard.estimatePayDisclaimer as string;
+const RULE: Record<string, { within: string; over: string; after: string }> = {
+  ko: { within: '10% 이내면 결제하신 금액 그대로', over: '10% 넘게', after: '운행이 끝난 뒤 1영업일 안에' },
+  en: { within: 'within 10% of the estimate, your price stays as paid', over: 'more than 10%', after: 'within 1 business day after the trip' },
+  ja: { within: '10%以内であれば、お支払い金額のまま', over: '10%を超えて', after: '運行終了後1営業日以内' },
+  zh: { within: '10%以内，则按已付金额不变', over: '超过10%', after: '行程结束后1个工作日内' },
+};
+
+describe('2026-12-14 동의 글 — 4개 언어가 같은 규칙(딱 10% = 정산 없음)', () => {
+  it.each(['ko', 'en', 'ja', 'zh'])('%s: "둘 다 10% 이내면 그대로" 를 먼저, "넘게" 만 정산, 운행 뒤 1영업일, 내역서 먼저', (lang) => {
+    const text = LOCALE(lang);
+    const r = RULE[lang];
+    expect(text).toContain(r.within);
+    expect(text).toContain(r.over);
+    expect(text).toContain(r.after);
+    expect(text.indexOf(r.within), '그대로(이내) 가 정산 조건보다 먼저').toBeLessThan(text.indexOf(r.over));
+    expect(text).toMatch(/내역서|itemized statement|明細|明细/);
+  });
+
+  it('딱 10% 를 정산처럼 읽히는 말·지킬 수 없는 "결제 후" 가 4개 언어 어디에도 없다', () => {
+    for (const lang of ['ko', 'en', 'ja', 'zh']) {
+      expect(LOCALE(lang), lang).not.toMatch(/이상|以上|결제 후|決済後|付款后|after payment|or more/i);
+    }
+  });
+
+  it('공개 본문(CharterSeoInfo) 일본어도 "以上" 이 아니라 "を超えて"', () => {
+    const seo = src('src/components/charter/CharterSeoInfo.tsx');
+    expect(seo).not.toMatch(/tolerancePct\}%以上/);
+    expect(seo).toMatch(/tolerancePct\}%を超えて異なる場合/);
+  });
+
+  it('동의 판을 올렸다 — 옛 글(12-07 판)에 한 동의는 거절', () => {
+    expect(SERVER_VERSION).toBe('2026-12-14.reconcile-over-10pct');
+    expect(FRONT_VERSION).toBe(SERVER_VERSION);
+    expect(buildEstimateConsentRecord({ agreed: true, policyVersion: '2026-12-07.reconcile-10pct' }).code).toBe('ESTIMATE_CONSENT_STALE');
+    // 새 예약은 서버가 만든 기록(새 판)만 저장한다 — capture 는 그 스냅샷을 옮긴다(위 '소스 잠금').
+    expect(buildEstimateConsentRecord({ agreed: true, policyVersion: SERVER_VERSION }).record?.policyVersion).toBe('2026-12-14.reconcile-over-10pct');
+  });
+});
+
+describe('서버 거절 글 — 손님 언어 4개 (옛 화면은 이 글을 그대로 띄운다)', () => {
+  const MARK: Record<string, RegExp> = { ko: /결제는 되지 않았습니다/, en: /You have not been charged/, ja: /決済はされていません/, zh: /尚未被扣款/ };
+  const RELOAD: Record<string, RegExp> = { ko: /새로 불러/, en: /reload the page/, ja: /再読み込み/, zh: /重新加载页面/ };
+  it.each(['ko', 'en', 'ja', 'zh'])('%s: REQUIRED·STALE 글이 있고 "결제 안 됨" 을 말한다, STALE 은 새로 불러 다시 동의', (lang) => {
+    const req = buildEstimateConsentRecord(undefined, new Date(), lang);
+    const stale = buildEstimateConsentRecord({ agreed: true, policyVersion: 'old' }, new Date(), lang);
+    expect(req.ok).toBe(false);
+    expect(stale.ok).toBe(false);
+    if (req.ok || stale.ok) return;
+    expect(req.error).toMatch(MARK[lang]);
+    expect(stale.error).toMatch(MARK[lang]);
+    expect(stale.error).toMatch(RELOAD[lang]);
+  });
+  it('모르는 언어·이상한 값 → 영어 (__proto__ 같은 키로 빈 글이 되지 않는다)', () => {
+    for (const lang of [undefined, 'fr', '__proto__', 'constructor', 'toString']) {
+      const r = buildEstimateConsentRecord({ agreed: true, policyVersion: 'old' }, new Date(), lang as string);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toMatch(/You have not been charged/);
+    }
+  });
+  it('주문 API 가 손님 화면 언어(body.language)를 넘긴다', () => {
+    expect(src('api/createPaypalOrder.js')).toMatch(/buildEstimateConsentRecord\(body\.estimateConsent, new Date\(\), language\)/);
+  });
+});
+
+// ── 재동의 고리: 옛 판으로 결제 → 거절 → "다시 시도" = 새로 고침(SDK 만 다시 받기 아님) → 새 판으로 다시 동의 → 주문 생성 ──
+type ButtonsConfig = { createOrder: () => string };
+const ppButtons: ButtonsConfig[] = [];
+const OLD = '2026-12-07.reconcile-10pct';
+const STALE_KO = /정산 안내 글이 바뀌었습니다/;
+
+function Harness({ version }: { version: string }) {
+  const [agreed, setAgreed] = React.useState(false);
+  return (
+    <>
+      <EstimateConsentBox language="ko" agreed={agreed} onChange={setAgreed} />
+      <PayPalBookingButton
+        productType="charter_custom_estimate" passengers={2} priceKRW={249500} customAmountKRW={249500} lang="ko"
+        p={{ paypalBookBtn: 'Book now', paypalRetry: 'Retry' }}
+        disabled={!agreed}
+        estimateConsent={{ agreed, policyVersion: version }}
+        onEstimateConsentStale={() => setAgreed(false)}
+      />
+    </>
+  );
+}
+
+describe('재동의 고리 — 옛 판 거절 뒤 같은 판을 다시 보내지 않는다', () => {
+  const realLocation = window.location;
+  const reload = vi.fn();
+  beforeEach(() => {
+    cleanup();
+    mocks.authFetch.mockReset();
+    reload.mockReset();
+    ppButtons.length = 0;
+    vi.stubEnv('VITE_PAYPAL_CLIENT_ID', 'offline-client');
+    (window as unknown as { paypal: unknown }).paypal = { Buttons: (cfg: ButtonsConfig) => { ppButtons.push(cfg); return { render: () => {}, isEligible: () => true }; }, FUNDING: {} };
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...realLocation, reload } });
+    // 서버 = 실제 정본 함수(판 검사 + 손님 언어 글). 통과하면 주문 생성.
+    mocks.authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url !== '/api/createPaypalOrder') throw new Error(`OFFLINE: unexpected ${url}`);
+      const body = JSON.parse(String(init?.body || '{}'));
+      const r = buildEstimateConsentRecord(body.estimateConsent, new Date(), body.language);
+      const reply = r.ok
+        ? { ok: true, data: { orderID: 'ORD-1', usdAmount: '185.00', krwAmount: 249500, currentRate: 1350, displayKRW: '249,500원', displayUSD: '$185.00 USD' } }
+        : { ok: false, code: r.code, error: r.error };
+      return { ok: r.ok, status: r.ok ? 200 : 400, json: async () => reply };
+    });
+  });
+  afterEach(() => {
+    Object.defineProperty(window, 'location', { configurable: true, value: realLocation });
+    vi.unstubAllEnvs();
+  });
+
+  it('옛 판 → 손님 말 거절 글 · 체크 풀림 · 결제 잠김 · QR 숨김 → 다시 시도 = 새로 고침 → 새 판 재동의 → 주문 생성', async () => {
+    const first = render(<Harness version={OLD} />);
+    fireEvent.click(screen.getByTestId('estimate-consent-checkbox'));
+    fireEvent.click(screen.getByText('Book now'));
+    await screen.findByText(STALE_KO);
+    expect(mocks.authFetch).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(mocks.authFetch.mock.calls[0][1].body)).estimateConsent).toEqual({ agreed: true, policyVersion: OLD });
+
+    // 옛 글에 다시 동의한 채로 또 보내지 못한다.
+    expect((screen.getByTestId('estimate-consent-checkbox') as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByText('Book now').closest('button')).toBeDisabled();
+    expect(screen.queryByText(/QR 로 결제/)).toBeNull();
+
+    // 다시 시도 = 페이지 새로 고침 (예전: SDK 만 다시 받아 같은 판을 또 보냄 → 무한 거절)
+    fireEvent.click(screen.getByText('Retry'));
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(mocks.authFetch).toHaveBeenCalledTimes(1);
+    expect(ppButtons).toHaveLength(0);
+
+    // 새로 고침 = 새 번들(새 판) — 새 글에 다시 동의 → 주문이 만들어지고 PayPal 버튼이 그려진다.
+    first.unmount();
+    render(<Harness version={FRONT_VERSION} />);
+    expect(screen.queryByText(STALE_KO)).toBeNull();
+    fireEvent.click(screen.getByTestId('estimate-consent-checkbox'));
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(ppButtons).toHaveLength(1));
+    expect(mocks.authFetch).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(mocks.authFetch.mock.calls[1][1].body)).estimateConsent).toEqual({ agreed: true, policyVersion: SERVER_VERSION });
+    expect(ppButtons[0].createOrder()).toBe('ORD-1');
+  });
+
+  it('다른 오류의 "다시 시도" 는 그대로 SDK 다시 받기(새로 고침 아님)', async () => {
+    mocks.authFetch.mockImplementation(async () => ({ ok: false, status: 400, json: async () => ({ ok: false, code: 'SOMETHING', error: 'boom' }) }));
+    render(<Harness version={FRONT_VERSION} />);
+    fireEvent.click(screen.getByTestId('estimate-consent-checkbox'));
+    fireEvent.click(screen.getByText('Book now'));
+    await screen.findByText('boom');
+    fireEvent.click(screen.getByText('Retry'));
+    expect(reload).not.toHaveBeenCalled();
+    expect(screen.queryByText('boom')).toBeNull();
+  });
+
+  it('결제 화면은 거절 때 체크를 풀고 위자드 입력을 5단계로 다시 저장한다(새로 고침 뒤 이어서 하기)', () => {
+    const page = src('src/pages/CharterNewPage.tsx');
+    expect(page).toMatch(/onEstimateConsentStale=\{\(\) => \{\s*setEstimateAgreed\(false\);\s*saveWizardSnapshot\('charter', \{ state, manualKm: null \}, 5\);/);
+    clearWizardSnapshot('charter');
+    saveWizardSnapshot('charter', { state: { service: 'airport_transfer' }, manualKm: null }, 5);
+    const snap = loadWizardSnapshot<{ state: { service: string }; manualKm: null }>('charter');
+    expect(snap?.step).toBe(5);
+    expect(snap?.values.state.service).toBe('airport_transfer');
+    clearWizardSnapshot('charter');
   });
 });
