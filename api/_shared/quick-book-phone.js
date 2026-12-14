@@ -1,58 +1,98 @@
 // 2026-12-14 (web-10-12): 텔레그램 빠른 예약(/quick_book) 글에서 전화번호를 로컬에서 뽑고 지운 글만 AI(Gemini)로 보낸다.
 //   AI 는 이름·장소·날짜·편명을 칸으로 나누는 일만 한다 — 전화번호는 그 일에 필요 없다.
 //   운영자는 확인 화면(👤 이름 전화)을 보고 [확인]을 누르므로, 뽑은 값이 틀리면 거기서 보인다.
-//   더 많이 지우는 쪽으로 기운다: 숫자만 10~15자리가 붙은 덩어리는 전화로 본다(그 자리가 날짜였다면 "날짜 누락"으로 다시 받는다).
-//   (검토 2026-12-14: 줄 중간 라벨·"HP:"·"/" 뒤 번호·구분자 섞임·국제번호 뒤 날짜/시각/인원 — 시험 web-10-12-pii-retry-recon 에 그대로 있다.)
+//   (검토 2026-12-14 세 번: 넣은 글은 모두 시험 web-10-12-pii-retry-recon 1절에 있다.)
+//
+// 약속(이것만 지킨다 — 넓은 자유 글에서 완벽한 전화 찾기는 없다):
+//   1. 전화가 아닌 값(날짜·시각·인원·금액·편명·예약번호 CT-…·주소 번지)은 지우거나 바꾸지 않는다.
+//   2. 라벨 붙은 번호(연락처:·전화:·HP:·Phone:·Tel:·WhatsApp: …)와 흔한 꼴(아래)은 숫자가 AI 로 안 간다.
+//      손님 연락처는 라벨 붙은 번호가 먼저다(호텔 번호가 뒤에 있어도).
+//   3. 번호 뒤에 단위 없는 숫자가 붙어 모호하면: 라벨 붙은 번호는 15자리까지 전화로 본다(개인정보 쪽 — 확인 화면에서 보인다),
+//      라벨 없는 국제번호는 나라별 길이까지만, 넘는 묶음은 글에 남는다.
+//   한계(알고 둠): 라벨 없는 8자리 맨 숫자(91234567 — 날짜 20261220 과 구별 불가)·드문 묶음 꼴은 AI 로 갈 수 있다.
 
-// 번호 뒤에 오는 숫자 묶음이 전화의 일부가 아닌 표시: 시각(18:00)·날짜(2026-07-08 · 2026.07.08 · 12/25)·금액(350,000)·
-//   숫자에 붙은 단위(10명 · 3인 · 7월 · 8일 · 18시 · 2박 …)·인원(2 pax). 한글 단위는 숫자에 붙은 것만 본다 — "명동"·"인천공항" 같은 곳 이름은 아니다.
-const NOT_NEXT = String.raw`(?!\d)(?![:,./-]\d)(?!명|인|월|일|시|분|박|원|년|세|대|개|번|층|호)(?!\s?(?:pax|ppl|people|persons?|am|pm)\b)`;
-// 라벨: "연락처: 1234 5678" 꼴(줄 어디든, 라벨 앞은 영문자가 아니어야 — "Hotel:" 의 tel 은 아님). 꼴 규칙이 먼저 돌고,
-//   라벨은 그 뒤에 남은 번호 덩어리(숫자 묶음 2~4개, 숫자 7~15개, 날짜 꼴 아님)만 지운다 — 같은 줄의 날짜·메모·주소는 남긴다.
+// 번호 다음 묶음이 전화의 일부가 아닌 표시: 시각(18:00)·날짜(2026-07-08 · 12/25)·금액(350,000)·숫자에 붙은 단위(10명 · 7월 · 2名)·
+//   영어 단위(2 pax · 10 adults · 10 AM · 25 Dec). 한글 단위는 숫자에 붙은 것만 본다 — "명동" 같은 곳 이름은 아니다.
+const NOT_PHONE_NEXT = /^(?:\d|[:,./-]\d|명|인|월|일|시|분|박|원|년|세|대|개|번|층|호|名|人|日|時|月|\s?(?:pax|ppl|people|persons?|adults?|kids?|children|am|pm|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b)/i;
+// 숫자 앞 경계: 영문자·숫자 바로 뒤, 또는 "CT-" "20261214-" 처럼 영문자·숫자+구분자 뒤는 번호 시작이 아니다(예약번호 보호).
+const START = String.raw`(?<![\dA-Za-z])(?<![\dA-Za-z][-./])`;
+// 번호 덩어리: 묶음(괄호 가능)을 한 글자 구분자(공백 . -)로 잇는다. 줄바꿈은 넘지 않는다.
+const RUN = String.raw`\(?\+?\d+\)?\d*(?:[ .-]\(?\d+\)?\d*)*`;
+// 국가번호 → 국내 번호 최대 자릿수(국가번호·(0) 빼고). 없는 나라는 12.
+const NAT_MAX = {
+  1: 10, 7: 10, 20: 10, 27: 9, 30: 10, 31: 9, 32: 9, 33: 9, 34: 9, 36: 9, 39: 11, 41: 9, 43: 13, 44: 10, 45: 8, 46: 9, 47: 8,
+  48: 9, 49: 11, 51: 9, 52: 10, 54: 11, 55: 11, 56: 9, 57: 10, 60: 10, 61: 9, 62: 12, 63: 10, 64: 10, 65: 8, 66: 9,
+  81: 10, 82: 10, 84: 10, 86: 11, 90: 10, 91: 10, 92: 10, 94: 9, 95: 10, 98: 10, 351: 9, 353: 9, 358: 10, 380: 9, 420: 9,
+  852: 8, 853: 8, 855: 9, 856: 10, 880: 10, 886: 9, 966: 9, 971: 9, 972: 9, 974: 8,
+};
 const LABEL = new RegExp(
-  String.raw`((?<![A-Za-z])(?:연락처|연락번호|전화번호|전화|휴대폰번호|휴대폰|휴대전화|핸드폰번호|핸드폰|HP|phone|tel|mobile|whats ?app)[ \t]*[:：][ \t]*)` +
-  String.raw`(\(?\d{2,5}\)?(?:[ .-]\d{2,5}${NOT_NEXT}){1,3})(?![\dA-Za-z])`,
+  String.raw`((?<![A-Za-z])(?:연락처|연락번호|전화번호|전화|휴대폰번호|휴대폰|휴대전화|핸드폰번호|핸드폰|HP|telephone|phone|tel|mobile|cell|whats ?app)[ \t]*[:：.]?[ \t]*)(${RUN})`,
   'gi',
 );
-// 꼴(줄바꿈은 넘지 않는다, 앞은 숫자·영문자가 아니고 뒤는 숫자·영문자가 아니어야):
-//   한국 휴대폰 — 010-1234-5678 · 010 1234-5678 (구분자 섞여도)
-//   괄호 지역번호 — (02) 123-4567 · (415) 555-0123
-//   0 시작 국내 — 02-123-4567 · 090 1234 5678 (두 구분자가 같아야 — "0900-1800 2026" 같은 시간·연도는 안 잡는다)
-//   구분자 있는 3-3/4-4 — 555-123-4567 · 138 1234 5678 (두 구분자가 같아야)
-//   숫자만 10~15자리 — 01012345678 · 13812345678
-// +국가번호: 숫자 묶음을 차례로 붙이다가 숫자가 10개 이상이 되면 멈춘다(15개는 넘지 않음) — 뒤의 시각·날짜·인원·금액은 글로 남는다.
-//   +33 6 12 34 56 78 · +82 10 1234 5678 · +44 (0)20 7946 0958 · +1 (415) 555-0123
-const INTL = /(?<![\w+])\+\d{1,3}(?:[ .-]?\(?\d{1,5}\)?)+/g;
+const INTL = new RegExp(START + String.raw`\(?\+\d+\)?(?:[ .-]\(?\d+\)?\d*)*`, 'g');
+// 꼴(라벨·국제번호 다음에 돈다, 앞뒤는 영문자·숫자가 아니어야):
 const PHONE_PATTERNS = [
-  /(?<![\dA-Za-z])01[016789][ .-]?\d{3,4}[ .-]?\d{4}(?![\dA-Za-z])/g,
-  /(?<![\dA-Za-z])\(\d{2,4}\)[ .-]?\d{3,4}[ .-]?\d{4}(?![\dA-Za-z])/g,
-  /(?<![\dA-Za-z])0\d{1,3}([ .-]?)\d{3,4}\1\d{4}(?![\dA-Za-z])/g,
-  /(?<![\dA-Za-z])\d{3}([ .-])\d{3,4}\1\d{4}(?![\dA-Za-z])/g,
-  /(?<![\dA-Za-z])\d{10,15}(?![\dA-Za-z])/g,
-];
+  /01[016789][ .-]?\d{3,4}[ .-]?\d{4}/, //            한국 휴대폰 010-1234-5678 · 010 1234-5678
+  /\(\d{2,4}\)[ .-]?\d{3,4}[ .-]?\d{4}/, //            괄호 지역번호 (02) 123-4567 · (415) 555-0123
+  /0\d{1,3}([ .-]?)\d{3,4}\1\d{4}/, //                0 시작 국내 02-123-4567 (두 구분자 같아야 — "0900-1800 2026" 은 아님)
+  /0\d{3}([ .-])\d{3}\1\d{3}/, //                     0 시작 4-3-3 0412 345 678
+  /0\d{4}[ .-]?\d{6}/, //                             0 시작 5-6 07700 900123
+  /\d{3}([ .-])\d{3,4}\1\d{4}/, //                    3-3-4 / 3-4-4 555-123-4567 · 138 1234 5678
+  /\d{10,15}/, //                                     숫자만 10~15자리 01012345678
+].map((re) => new RegExp(START + re.source + String.raw`(?![\dA-Za-z])`, 'g'));
+// 날짜 꼴 낱말(2026-12-20 · 2026.12.20 · 12-20-2026 · 12/25 · 7-8) — 전화 묶음으로 안 본다.
+const DATE = /^(?:(?:19|20)\d{2}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}[-./](?:19|20)\d{2}|\d{1,2}[-./]\d{1,2})$/;
 const digitCount = (s) => (s.match(/\d/g) || []).length;
-// 날짜 꼴(2026-12-20 · 2026.12.20 · 12-20-2026) — 라벨 뒤에 남아도 전화로 안 본다.
-const DATE = /(?:^|\D)(?:(?:19|20)\d{2}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}[-./](?:19|20)\d{2})(?:\D|$)/;
+
+// 덩어리(run)의 앞에서부터 전화로 볼 글자 수. 공백으로 나눈 낱말 단위로 붙인다(010-1234-5678 같은 낱말은 통째로).
+//   다음 낱말이 날짜 꼴이거나, 뒤에 단위·시각이 붙거나, 나라별 길이를 넘으면 멈춘다. 0 = 전화 아님.
+function phoneLength(run, after, labelled) {
+  const words = [...run.matchAll(/\S+/g)];
+  // 국가번호 없는 번호: 라벨이 붙었으면 운영자가 전화라고 한 것 — 국제 최대 15자리까지 통째로(0151 2345 6789 · 001 82 10 …),
+  //   라벨 없으면 한국·중국 휴대폰(11)까지.
+  let max = labelled ? 15 : 11;
+  let ccLen = 0;
+  if (words[0][0].includes('+')) {
+    const d = words[0][0].replace(/\D/g, '');
+    const cc = [1, 2, 3].map((n) => d.slice(0, n)).find((c) => NAT_MAX[c]);
+    ccLen = cc ? cc.length : 0;
+    max = cc ? ccLen + NAT_MAX[cc] : 15;
+  }
+  let digits = 0;
+  let end = 0;
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i][0];
+    const wEnd = words[i].index + w.length;
+    // 국가번호 뒤 첫 묶음의 국내 0((0)20 · 0912 · 0812)은 길이에 안 센다.
+    const n = digitCount(w) - (ccLen && i === 1 && /^\(?0/.test(w) ? 1 : 0);
+    if (i > 0 && (digits + n > max || DATE.test(w) || NOT_PHONE_NEXT.test(run.slice(wEnd) + after))) break;
+    digits += n;
+    end = wEnd;
+  }
+  if (digits < (ccLen ? 8 : 7) || DATE.test(run.slice(0, end))) return 0;
+  return end;
+}
 
 /**
  * @param {string} rawText 운영자가 붙여 넣은 글
- * @returns {{ text: string, phone: string }} text = 전화번호를 지운 글(AI 로 보냄), phone = 처음 찾은 번호(없으면 '')
+ * @returns {{ text: string, phone: string }} text = 전화번호를 지운 글(AI 로 보냄), phone = 손님 연락처(라벨 붙은 것 먼저, 없으면 '')
  */
 export function splitQuickBookPhone(rawText) {
   let phone = '';
-  let text = String(rawText || '');
-  text = text.replace(INTL, (m) => {
-    let digits = 0;
-    let end = 0;
-    for (const g of m.matchAll(/\d+/g)) {
-      if (digits >= 10 || digits + g[0].length > 15) break;
-      digits += g[0].length;
-      end = g.index + g[0].length;
-    }
-    if (m[end] === ')') end++;
-    if (digits < 8) return m;
-    if (!phone) phone = m.slice(0, end).trim();
-    return m.slice(end);
+  // 메신저에서 붙여 넣은 특수 공백(줄바꿈 없는 공백 등)·전각 숫자·전각 쌍점은 보통 글자로(NFKC) — 번호 묶음이 끊기지 않게.
+  let text = String(rawText || '').normalize('NFKC');
+  // 라벨 붙은 번호가 먼저(손님 연락처) — 그다음 국제번호, 그다음 흔한 꼴.
+  text = text.replace(LABEL, (m, label, run, offset, str) => {
+    const len = phoneLength(run, str.slice(offset + m.length), true);
+    if (!len) return m;
+    if (!phone) phone = run.slice(0, len);
+    return label + run.slice(len);
+  });
+  text = text.replace(INTL, (m, offset, str) => {
+    const len = phoneLength(m, str.slice(offset + m.length));
+    if (!len) return m;
+    if (!phone) phone = m.slice(0, len);
+    return m.slice(len);
   });
   for (const re of PHONE_PATTERNS) {
     text = text.replace(re, (m) => {
@@ -62,11 +102,5 @@ export function splitQuickBookPhone(rawText) {
       return '';
     });
   }
-  text = text.replace(LABEL, (m, label, value) => {
-    const n = digitCount(value);
-    if (n < 7 || n > 15 || DATE.test(value)) return m;
-    if (!phone) phone = value.trim();
-    return label.trimEnd();
-  });
   return { text, phone };
 }
