@@ -21,7 +21,8 @@ import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { MAIL_COLOR as C, MAIL_FONT, MAIL_FONT_MONO } from './_shared/mail-theme.js';
-import { memoWithoutAirportNote, productCode, isNoRideBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_NOTES } from './_shared/booking-details.js';
+import { memoWithoutAirportNote, memoHasCustomerRequest, productCode, isNoRideBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_NOTES } from './_shared/booking-details.js';
+import { RECONCILIATION_NOTICE } from './_shared/estimate-consent.js';
 import { checkGmailQuota, incrementGmailSentCount, GMAIL_QUOTA_EXCEEDED } from './_shared/gmail-quota.js';
 import { isPreviewSuppressed, isPreviewEmailSuppressedFor, emailSuppressedReceipt } from './_shared/preview-notification-policy.js';
 import { SMTP_NOT_SENT_CODES } from './_shared/processor-outcome.js';
@@ -355,7 +356,7 @@ function renderItineraryText(itinerary) {
 }
 
 // Customer-facing strings, 4 languages. No emoji, no exclamation marks (operator 2026-12-13).
-// Reconciliation notice and itinerary headings stay English (rare paths, legal wording) as before.
+// Reconciliation notice = RECONCILIATION_NOTICE (4 languages, shared with PDF voucher and wallet). Itinerary headings stay English.
 const CONFIRM_STR = {
   en: {
     subject: (ref) => `[CocoTrip] Your Booking is Confirmed — ${ref}`,
@@ -375,6 +376,7 @@ const CONFIRM_STR = {
     noteMeet: MEETING_POINT.en.note,
     noteReadyMeet: MEETING_POINT_NOTES.en.ready,
     driverInfoMeet: MEETING_POINT_NOTES.en.driverInfo,
+    requestReceived: "We've received your request. If anything needs checking, we'll contact you before your tour.",
     notePdf: 'Your PDF voucher is attached to this email. Please show it to your driver on tour day.',
     why: (site) => `You received this email because you booked a tour on ${site}.`,
     company: ['Company: 주식회사 코코트립 (COCOTRIP)', 'Business No.: 423-88-03168', '201-81, B2, 127 Sinchon-ro, Seodaemun-gu, Seoul'],
@@ -397,6 +399,7 @@ const CONFIRM_STR = {
     noteMeet: MEETING_POINT.ko.note,
     noteReadyMeet: MEETING_POINT_NOTES.ko.ready,
     driverInfoMeet: MEETING_POINT_NOTES.ko.driverInfo,
+    requestReceived: '요청 사항을 받았습니다. 확인이 필요하면 투어 전에 연락드립니다.',
     notePdf: 'PDF 바우처가 이 이메일에 첨부되어 있습니다. 투어 당일 기사에게 보여주세요.',
     why: (site) => `${site}에서 투어를 예약하셔서 받으신 메일입니다.`,
     company: ['상호: 주식회사 코코트립', '사업자등록번호: 423-88-03168', '서울특별시 서대문구 신촌로 127 지하2층 201-81호'],
@@ -419,6 +422,7 @@ const CONFIRM_STR = {
     noteMeet: MEETING_POINT.ja.note,
     noteReadyMeet: MEETING_POINT_NOTES.ja.ready,
     driverInfoMeet: MEETING_POINT_NOTES.ja.driverInfo,
+    requestReceived: 'ご要望を承りました。確認が必要な場合は、ツアー前にご連絡いたします。',
     notePdf: 'PDFバウチャーがこのメールに添付されています。ツアー当日ドライバーにご提示ください。',
     why: (site) => `${site}でツアーをご予約いただいたため、このメールをお送りしています。`,
     company: ['商号: 주식회사 코코트립 (COCOTRIP)', '事業者登録番号: 423-88-03168', 'ソウル特別市西大門区新村路127 地下2階 201-81号'],
@@ -441,23 +445,13 @@ const CONFIRM_STR = {
     noteMeet: MEETING_POINT.zh.note,
     noteReadyMeet: MEETING_POINT_NOTES.zh.ready,
     driverInfoMeet: MEETING_POINT_NOTES.zh.driverInfo,
+    requestReceived: '我们已收到您的要求。如需确认，我们会在行程开始前与您联系。',
     notePdf: 'PDF凭证已附在本邮件中。出行当天请出示给司机。',
     why: (site) => `您在 ${site} 预订了行程，因此收到此邮件。`,
     company: ['公司名称: 주식회사 코코트립 (COCOTRIP)', '营业执照号: 423-88-03168', '首尔特别市西大门区新村路127 地下2层 201-81号'],
   },
 };
 
-// 2026-05-04: 추정가 결제(charter_custom_estimate) 정산 약관 안내 — 영어 고정, 글자 그대로(제목의 이모지만 뺌).
-const RECON_TITLE = 'Estimate-Based Pricing — Reconciliation Notice';
-const RECON_HTML = `Your booking was priced using a <strong>regional-average estimate</strong> (your destination is outside our pre-priced matrix).
-        If the actual distance / driving duration differs from the estimate by <strong>more than ±10%</strong>,
-        we will reconcile (additional charge or partial refund) within <strong>1 business day</strong> after the trip.
-        You'll receive an itemized statement before any adjustment.`;
-const RECON_TEXT = `ESTIMATE-BASED PRICING:
-This booking was priced using a regional-average estimate. If actual
-distance / driving duration differs from the estimate by more than ±10%,
-we'll reconcile (additional charge or partial refund) within 1 business
-day after the trip. Itemized statement will be sent before any adjustment.`;
 
 const KNOWN_VEHICLES = new Set(['Hyundai Staria', 'Sprinter', 'Bus']);
 // This mail can go to an address the payer typed for someone else: show customer-typed airport fields only in a plain shape.
@@ -529,6 +523,7 @@ function confirmationFacts(booking, lang) {
     terminal: !noRide && TERMINAL_RE.test(terminal) ? terminal : '',
     isAirport,
     guests: booking.paxCount ? L.guestCount(booking.paxCount) : '-',
+    asked: !noRide && memoHasCustomerRequest(tourMemo),
     paid: `$${booking.amountUSD || '0'} USD`,
     details,
   };
@@ -599,18 +594,20 @@ ${rowsTable(f.details.map(([k, v], i, all) => `<tr><td width="40%" valign="top" 
   // 차·기사가 없는 상품(AI 플래너)에는 기사·픽업·PDF 를 기사에게 보여주기 안내가 하나도 없다 → 덩어리째 없음.
   // 나이트투어는 이름 피켓 대신 집합 장소 안내(공항 칸이 붙어 와도).
   // 나이트투어는 픽업이 없다 → "픽업 전에"·"픽업 시간 10분 전" 대신 집합 장소용 두 줄.
-  const notes = f.noRide ? [] : [f.meetAt ? L.driverInfoMeet : L.driverInfo, f.meetAt ? L.noteReadyMeet : L.noteReady, f.meetAt ? L.noteMeet : f.isAirport ? null : L.noteSign, hasPdf ? L.notePdf : null].filter(Boolean);
+  // 2026-12-14 (운영자 결정 B): 손님이 요청(추가 옵션·한복·요청사항 글)을 남긴 예약 = 글 없는 "요청 받음" 한 줄. 손님 글은 싣지 않는다.
+  const notes = f.noRide ? [] : [f.asked ? L.requestReceived : null, f.meetAt ? L.driverInfoMeet : L.driverInfo, f.meetAt ? L.noteReadyMeet : L.noteReady, f.meetAt ? L.noteMeet : f.isAirport ? null : L.noteSign, hasPdf ? L.notePdf : null].filter(Boolean);
   const before = notes.length ? `
 ${cell('32px 20px 0 20px')}
 <p style="margin:0 0 4px 0;font-size:18px;line-height:24px;font-weight:700;">${L.beforeTitle}</p>
 ${rowsTable(notes.map((n, i) => `<tr><td style="padding:12px 0;${line(i === notes.length - 1)}font-size:16px;line-height:24px;">${n}</td></tr>`))}
 </td></tr>` : '';
 
+  const R = RECONCILIATION_NOTICE[lang];
   const recon = booking.requiresReconciliation ? `
 ${cell('32px 20px 0 20px')}
 <div style="border-top:1px solid ${C.line200};font-size:0;line-height:0;height:0;">&nbsp;</div>
-<p style="margin:16px 0 0 0;font-size:16px;line-height:24px;font-weight:700;color:${C.amber700};">${RECON_TITLE}</p>
-<p style="margin:4px 0 0 0;font-size:16px;line-height:24px;">${RECON_HTML}</p>
+<p style="margin:16px 0 0 0;font-size:16px;line-height:24px;font-weight:700;color:${C.amber700};">${esc(R.title)}</p>
+<p style="margin:4px 0 0 0;font-size:16px;line-height:24px;">${esc(R.body)}</p>
 </td></tr>` : '';
 
   const wallet = walletUrl ? `
@@ -668,7 +665,7 @@ ${kv(L.bookingRef, bookingRef)}${kv(L.service, f.service)}${f.date ? kv(L.tourDa
 ${L.contact}
 WhatsApp: +82-10-8714-0611
 ${L.emailLabel}: ${SUPPORT_EMAIL}
-${booking.requiresReconciliation ? `\n${RECON_TEXT}\n` : ''}
+${booking.requiresReconciliation ? `\n${R.title}\n${R.body}\n` : ''}
 ${notes.length ? `${L.beforeTitle}:\n${notes.map((n) => `- ${n}`).join('\n')}\n` : ''}${walletUrl ? `
 Google Wallet: ${walletUrl}
 ${walletNotice(lang)}

@@ -219,6 +219,13 @@ describe('createWalletPass — 카드 항목', () => {
     const mod = (await objOf({ ...booking, requiresReconciliation: true })).textModulesData.find((m: any) => m.id === 'reconciliation');
     expect(mod.localizedBody.defaultValue.language).toBe('en');
     expect(mod.localizedBody.translatedValues.map((t: any) => t.language)).toEqual(['ko', 'ja', 'zh']);
+    // 2026-12-14 (운영자 문구 B): 글 = 메일·PDF 와 같은 표 RECONCILIATION_NOTICE.
+    const { RECONCILIATION_NOTICE: N } = await import('../../api/_shared/estimate-consent.js');
+    for (const key of ['title', 'body'] as const) {
+      const loc = key === 'title' ? mod.localizedHeader : mod.localizedBody;
+      expect(loc.defaultValue.value).toBe(N.en[key]);
+      expect(loc.translatedValues.map((t: any) => t.value)).toEqual([N.ko[key], N.ja[key], N.zh[key]]);
+    }
     // web-10-12: 예약 문서 꼴(productType 만, 표식 없음)도 추정가면 안내가 붙는다.
     expect((await objOf({ ...booking, product: undefined, productType: 'charter_custom_estimate' })).textModulesData.some((m: any) => m.id === 'reconciliation')).toBe(true);
   });

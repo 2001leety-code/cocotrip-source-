@@ -91,6 +91,12 @@ export function isCustomEstimateProduct(productType) {
   return String(productType).replace(/-/g, '_') === CUSTOM_ESTIMATE_PRODUCT;
 }
 
+/** 손님 화면(내 예약·게스트 관리)의 "추정가 정산" 표시 — 저장 표시 또는 추정 상품, 취소된 예약은 뺀다. */
+export function bookingShowsReconciliation(booking) {
+  return booking?.status !== 'CANCELED'
+    && (!!booking?.requiresReconciliation || isCustomEstimateProduct(booking?.productType));
+}
+
 /**
  * 사용자/어드민에게 표시되는 productType 라벨. 이메일·텔레그램·바우처 등 사람이 읽는
  * 표면에서 raw productType 키 (charter_custom_estimate 등) 대신 친화적 문구를 노출.

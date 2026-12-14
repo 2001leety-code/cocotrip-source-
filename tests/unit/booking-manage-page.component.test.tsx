@@ -94,6 +94,24 @@ describe('/booking/manage — Seoul Night Tour meeting point', () => {
   });
 });
 
+// 2026-12-14: 추정가 예약 = 내 예약과 같은 정산 안내 한 줄(mypage.estimateBadge).
+describe('/booking/manage — estimate reconciliation line', () => {
+  for (const lang of ['ko', 'en'] as const) {
+    it(`${lang}: shown only when the API marks the booking`, async () => {
+      langState.lang = lang;
+      const badge = `⚠ ${(lang === 'ko' ? ko : en).mypage.estimateBadge}`;
+      manageFetchMock.mockResolvedValueOnce(lookupOk({ requiresReconciliation: true }));
+      renderPage();
+      expect(await screen.findByText(badge)).toBeTruthy();
+      cleanup();
+      manageFetchMock.mockResolvedValueOnce(lookupOk());
+      renderPage();
+      await screen.findByText('CT-77');
+      expect(screen.queryByText(badge)).toBeNull();
+    });
+  }
+});
+
 describe('/booking/manage', () => {
   it('reads #t=, strips it from the address bar, looks the booking up with the token', async () => {
     manageFetchMock.mockResolvedValueOnce(lookupOk());

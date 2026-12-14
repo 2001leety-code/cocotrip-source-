@@ -9,6 +9,7 @@ import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { evaluateRefundPolicy } from './_refund-policy.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
+import { bookingShowsReconciliation } from './_shared/pricing.js';
 import { AUTH_REQUIRED_MESSAGE, verifyGuestManageToken, matchGuestBooking } from './_shared/booking-access.js';
 
 export const maxDuration = 15;
@@ -93,6 +94,7 @@ export default async function handler(req, res) {
         canModify,
         refundPercent: canRefund ? policy.refundPercent : 0,
         hoursUntilTour: policy.hoursUntilTour,
+        requiresReconciliation: bookingShowsReconciliation(booking),
         maskedEmail: maskEmail(booking.payerEmail),
       },
     });

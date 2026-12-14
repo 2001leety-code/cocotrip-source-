@@ -71,6 +71,27 @@ export function memoDetails(memo) {
   return Object.keys(out).length ? out : null;
 }
 
+// 손님이 요청을 남겼는가(참/거짓만 — 글은 밖으로 안 나간다, 2026-12-14 운영자 결정 B).
+// 요청 = 추가 옵션 1개 이상('Add-ons: …', 투어 예약창 — 일·중 기사도 여기 들어옴) · 한복 1명 이상('Hanbok: n pax')
+//        · 요청사항 글('Notes: …' — 투어 예약창·/charter 세 곳). 기사 언어 칸은 투어 memo 에 늘 있어 요청으로 안 본다.
+// 손님 글 칸에 ' | Notes: x' 를 꾸며 넣어도 나가는 건 글 없는 한 줄뿐이다.
+// ponytail: 빈말 목록은 짧은 고정 목록 — "없음"을 다른 말로 쓰면 줄이 나간다(해 없음). 늘면 목록에 더한다.
+const NO_REQUEST = new Set(['none', 'no', 'nope', 'n/a', 'na', 'nil', 'nothing', 'no request', 'no requests', 'x', '-', '.',
+  '없음', '없어요', '없습니다', '없다', '무', '해당 없음', '특별히 없음', 'なし', '特になし', 'ありません', 'ない', '无', '没有', '無', '暂无']);
+export function memoHasCustomerRequest(memo) {
+  if (typeof memo !== 'string' || !memo) return false;
+  return memo.split(' | ').some((p) => {
+    const addOns = /^Add-ons: (.*)$/.exec(p);
+    if (addOns) return addOns[1].split(', ').some((id) => id.trim() && id.trim() !== 'none');
+    const hanbok = /^Hanbok: (\d{1,2}) pax$/.exec(p);
+    if (hanbok) return Number(hanbok[1]) > 0;
+    const notes = /^Notes:(.*)$/s.exec(p);
+    if (!notes) return false;
+    const text = notes[1].trim().toLowerCase().replace(/[\s.!?。！？~]+$/u, '');
+    return text.length > 0 && !NO_REQUEST.has(text);
+  });
+}
+
 // 상품 코드(처리기 booking.product, 예약 문서는 productType). 메일·PDF 바우처가 같이 읽는다.
 export function productCode(booking) {
   const s = (v) => (typeof v === 'string' ? v : '');

@@ -55,7 +55,7 @@ export function memoPickupTime(memo) {
  *  2. tourTime — 수동 결제 확정 길(_shared/booking-confirm.js)이 문서에 쓰는 값
  *  3. itineraryData.wizard — /charter 마법사. 결제 요약 화면(CharterNewPage.tsx:318 — pickupTime 이 null·undefined 일 때만 startTime)과 똑같이:
  *     pickupTime 칸이 있으면 그것만(빈 글자·틀린 꼴 = 시각 없음), 칸이 아예 없을 때만 startTime.
- *     마법사가 있으면 memo 는 보지 않는다(/charter memo 첫 조각 = 손님 자유 메모).
+ *     마법사가 있으면 memo 는 보지 않는다(/charter memo 의 손님 자유 메모는 2026-12-14 부터 "Notes: " 조각, 그 전 예약은 첫 조각).
  *  4. memo — 투어 슬롯 · 플랜 카드 꼴
  */
 export function bookingPickupTime(b) {

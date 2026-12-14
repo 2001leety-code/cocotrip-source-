@@ -7,7 +7,7 @@
  *   - 시각은 **서버 시계**로 찍는다(클라이언트 시간은 신뢰하지 않는다).
  *
  * 프론트 미러 = `src/lib/estimateConsent.ts`.
- * `tests/unit/estimate-consent-parity.test.ts` 가 두 파일의 상수 동기를 강제한다.
+ * `tests/unit/estimate-consent-gate.component.test.tsx` 가 두 파일의 상수 동기를 강제한다.
  */
 
 /** 정산 허용 오차(%). */
@@ -16,6 +16,41 @@ export const ESTIMATE_RECONCILE_TOLERANCE_PCT = 10;
 /** 현재 유효한 동의 문구 버전. 프론트가 이 값과 다른 버전을 보내면 거부한다. */
 // 2026-12-14: 동의 글 4개 언어 통일(둘 다 10% 이내면 그대로 · 10% 넘게 차이 나면 운행 뒤 1영업일 안 정산) → 옛 글 동의는 다시 받는다.
 export const ESTIMATE_POLICY_VERSION = '2026-12-14.reconcile-over-10pct';
+
+const PCT = ESTIMATE_RECONCILE_TOLERANCE_PCT;
+
+/**
+ * 결제 뒤 정산 안내(추정가 예약) 4개 언어 — 확인 메일·PDF 바우처·구글 지갑이 같이 쓴다(2026-12-14 운영자 문구 B).
+ * 꾸밈 없는 글(쓰는 자리에서 escape). "넘게"(초과) = 이 정책 값을 넘는 차이만 정산.
+ * 결제 화면 동의 글(src/i18n/locales/*.json estimatePayDisclaimer)은 따로 — 바꾸면 ESTIMATE_POLICY_VERSION 도 올려야 한다.
+ */
+export const RECONCILIATION_NOTICE = {
+  en: {
+    title: `Estimate-Based Pricing — Reconciliation Notice (±${PCT}%)`,
+    body: 'Your booking was priced using a regional-average estimate (your destination is outside our pre-priced matrix). '
+      + `If the actual distance / driving duration differs from the estimate by more than ±${PCT}%, we will reconcile `
+      + '(additional charge or partial refund) within 1 business day after the trip. '
+      + "You'll receive an itemized statement before any adjustment.",
+  },
+  ko: {
+    title: `추정 요금 정산 안내 (±${PCT}%)`,
+    body: '이 예약은 목적지가 정해진 요금표 밖이라 지역 평균 추정 요금으로 결제되었습니다. '
+      + `실제 거리나 운행 시간이 추정과 ${PCT}% 넘게 차이 나면, 운행이 끝난 뒤 1영업일 안에 추가 청구 또는 일부 환불로 정산합니다. `
+      + '정산 전에 내역서를 먼저 보내 드립니다.',
+  },
+  ja: {
+    title: `概算料金の精算のご案内(±${PCT}%)`,
+    body: 'このご予約は、目的地が料金表の対象外のため、地域平均の概算料金でお支払いいただいています。'
+      + `実際の距離または運行時間が概算と${PCT}%を超えて異なる場合、運行終了後1営業日以内に追加請求または一部返金で精算いたします。`
+      + '精算の前に明細をお送りします。',
+  },
+  zh: {
+    title: `预估价格结算说明（±${PCT}%）`,
+    body: '由于目的地不在我们的固定价目表内，本预订按地区平均预估价格付款。'
+      + `若实际距离或行驶时间与预估相差超过${PCT}%，我们将在行程结束后1个工作日内以补收差价或部分退款的方式结算。`
+      + '结算前会先发送明细给您。',
+  },
+};
 
 /**
  * 주문 근거로 저장할 동의 레코드를 만든다.

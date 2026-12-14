@@ -2052,7 +2052,7 @@
     "coinsLabel": "コイン",
     "traveler": "旅行者",
     "internal": "自社集計",
-    "estimateBadge": "広域平均の概算 — 運行後 ±10% 差で精算",
+    "estimateBadge": "広域平均の概算 — 運行後、10%を超える差があれば精算",
     "airportPrefix": "空港 → ",
     "comboPackage": "コンボパッケージ",
     "productLabels": {

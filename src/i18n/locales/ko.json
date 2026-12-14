@@ -2052,7 +2052,7 @@
     "coinsLabel": "코인",
     "traveler": "여행자",
     "internal": "자체 집계",
-    "estimateBadge": "권역 평균 추정가 — 운행 후 ±10% 차이 시 정산",
+    "estimateBadge": "권역 평균 추정가 — 운행 후 10% 넘게 차이 나면 정산",
     "airportPrefix": "공항 → ",
     "comboPackage": "콤보 패키지",
     "productLabels": {

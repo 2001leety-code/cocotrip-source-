@@ -2052,7 +2052,7 @@
     "coinsLabel": "coins",
     "traveler": "Traveler",
     "internal": "Internal",
-    "estimateBadge": "Regional estimate — reconciles ±10% post-trip",
+    "estimateBadge": "Regional estimate — reconciled after the trip if off by more than 10%",
     "airportPrefix": "Airport → ",
     "comboPackage": "Combo Package",
     "productLabels": {

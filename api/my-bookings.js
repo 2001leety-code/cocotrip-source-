@@ -14,6 +14,7 @@ import { evaluateRefundPolicy } from './_refund-policy.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import { verifyUserToken } from './_shared/user-auth.js';
+import { bookingShowsReconciliation } from './_shared/pricing.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -115,6 +116,8 @@ export default async function handler(req, res) {
         orderID: data.orderID,
         status: data.status || 'UNKNOWN',
         productType: data.productType,
+        // 2026-12-14: 추정가 예약 정산 배지(MyBookingsTab) — 표식 또는 상품 코드, 취소된 예약은 정산할 운행이 없어 빼기.
+        requiresReconciliation: bookingShowsReconciliation(data),
         tourDate,
         pickupLocation: data.pickupLocation || '',
         dropoffLocation: data.dropoffLocation || '',

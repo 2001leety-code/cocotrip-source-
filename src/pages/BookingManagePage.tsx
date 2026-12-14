@@ -43,6 +43,8 @@ type ManagedBooking = {
   canRefund: boolean;
   canModify?: boolean;
   refundPercent: number;
+  /** 추정가 예약 — 운행 뒤 정산 안내(내 예약과 같은 문구). */
+  requiresReconciliation?: boolean;
   maskedEmail: string;
 };
 
@@ -235,6 +237,9 @@ export default function BookingManagePage() {
                       </div>
                     ))}
                   </dl>
+                  {booking.requiresReconciliation && (
+                    <p className="ec-body-sm mt-4 text-ec-ink-2">⚠ {t.mypage.estimateBadge}</p>
+                  )}
 
                   {booking.canRefund ? (
                     <button

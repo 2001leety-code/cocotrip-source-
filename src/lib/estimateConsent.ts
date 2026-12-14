@@ -8,7 +8,7 @@
  *   `estimatePayDisclaimer`·`estimatePayAgreeLabel` 번역 키는 있었지만 호출처가 0건이었다.
  *
  * 정책 정본 = 서버 `api/_shared/estimate-consent.js`.
- * 두 파일의 상수는 `tests/unit/estimate-consent-parity.test.ts` 가 동기를 강제한다.
+ * 두 파일의 상수는 `tests/unit/estimate-consent-gate.component.test.tsx` 가 동기를 강제한다.
  * (정책 자체를 바꾸는 파일이 아니다 — 이미 시행 중인 ±10% 정산을 **결제 전에 고지**한다.)
  */
 
