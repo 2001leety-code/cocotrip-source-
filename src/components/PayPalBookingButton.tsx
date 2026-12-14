@@ -879,7 +879,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       //   못 받으면 결제를 잠그고(다시 체크해도 같은 옛 판) "다시 시도" = 새로 고침.
       if (!res.ok && json.code === 'ESTIMATE_CONSENT_STALE') {
         const next = readEstimateConsentUpdate(json.consent);
-        if (next && onEstimateConsentStale) { onEstimateConsentStale(next); return; }
+        // 방금 거절된 판과 같은 판이 돌아오면(서버 응답 이상) 같은 글에 또 동의·거절이 돈다 → 잠금·새로 고침 길로.
+        if (next && next.policyVersion !== estimateConsent?.policyVersion && onEstimateConsentStale) { onEstimateConsentStale(next); return; }
         setConsentStale(true);
         onEstimateConsentStale?.(null);
         setError(json.error || 'The settlement terms have been updated. Please refresh this page and agree again.');

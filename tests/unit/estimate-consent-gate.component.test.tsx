@@ -200,7 +200,8 @@ describe('화면 게이트 — 동의 전에는 결제 불가', () => {
     const gate = btn.indexOf('if (disabled || consentStale || orderRequestInFlight.current || recovery) return;', h);
     expect(gate).toBeGreaterThan(h);
     expect(btn.slice(h, gate)).not.toMatch(/setLoading\(|authFetch\(|orderRequestInFlight\.current = true/);
-    expect(btn).toMatch(/disabled=\{loading \|\| disabled\}/);
+    // 2026-12-14: 손님 결제 버튼 = + consentStale (관리자 시험 버튼의 `loading || disabled` 와 헷갈리지 않게 손님 버튼 줄을 잠근다)
+    expect(btn).toMatch(/\/\* 초기 예약 버튼 \*\/\s*<button\s*type="button"\s*disabled=\{loading \|\| disabled \|\| consentStale\}/);
   });
 });
 
@@ -328,7 +329,10 @@ function Harness({ version }: { version: string }) {
   const [update, setUpdate] = React.useState<EstimateConsentUpdate | null>(null);
   return (
     <>
-      <EstimateConsentBox language="ko" agreed={agreed} onChange={setAgreed} text={update?.text} notice={update?.notice} />
+      <EstimateConsentBox
+        language="ko" agreed={agreed} text={update?.text} notice={update?.notice}
+        onChange={(v) => { setAgreed(v); if (v) setUpdate((u) => (u && u.notice ? { ...u, notice: '' } : u)); }}
+      />
       <PayPalBookingButton
         productType="charter_custom_estimate" passengers={2} priceKRW={249500} customAmountKRW={249500} lang="ko"
         p={{ paypalBookBtn: 'Book now', paypalRetry: 'Retry' }}
@@ -383,8 +387,10 @@ describe('재동의 고리 — 옛 판 거절 뒤 같은 판을 다시 보내지
     expect(screen.queryByText(/QR 로 결제/)).toBeNull();
     expect(screen.getByText(LOCALE('ko'))).toBeTruthy();
 
-    // 새 글에 다시 동의 → 서버가 준 지금 판으로 보낸다 → 주문이 만들어지고 PayPal 버튼이 그려진다.
+    // 새 글에 다시 동의 → "결제 안 됨" 안내는 사라지고(결제 뒤까지 남지 않게) 글은 그대로 → 지금 판으로 보낸다 → 주문·PayPal 버튼.
     fireEvent.click(screen.getByTestId('estimate-consent-checkbox'));
+    expect(screen.queryByTestId('estimate-consent-notice')).toBeNull();
+    expect(screen.getByText(LOCALE('ko'))).toBeTruthy();
     fireEvent.click(screen.getByText('Book now'));
     await waitFor(() => expect(ppButtons).toHaveLength(1));
     expect(mocks.authFetch).toHaveBeenCalledTimes(2);
@@ -409,8 +415,11 @@ describe('재동의 고리 — 옛 판 거절 뒤 같은 판을 다시 보내지
     expect(screen.queryByText(LOCALE('ko'))).toBeNull();
   });
 
-  it('서버가 지금 판·글을 안 주면: 결제 잠금(다시 체크해도 못 보냄) · QR 숨김 · 다시 시도 = 새로 고침 · 입력 저장 요청', async () => {
-    mocks.authFetch.mockImplementation(async () => ({ ok: false, status: 400, json: async () => ({ ok: false, code: 'ESTIMATE_CONSENT_STALE', error: 'STALE-NO-PAYLOAD' }) }));
+  it.each([
+    ['지금 판·글이 없다', undefined],
+    ['방금 거절된 판과 같은 판이 왔다', { policyVersion: OLD, text: 'T', notice: 'N' }],
+  ])('서버 응답이 이상하면(%s): 결제 잠금(다시 체크해도 못 보냄) · QR 숨김 · 다시 시도 = 새로 고침 · 입력 저장 요청', async (_label, consent) => {
+    mocks.authFetch.mockImplementation(async () => ({ ok: false, status: 400, json: async () => ({ ok: false, code: 'ESTIMATE_CONSENT_STALE', error: 'STALE-NO-PAYLOAD', ...(consent ? { consent } : {}) }) }));
     render(<Harness version={OLD} />);
     fireEvent.click(screen.getByTestId('estimate-consent-checkbox'));
     fireEvent.click(screen.getByText('Book now'));
@@ -443,7 +452,9 @@ describe('재동의 고리 — 옛 판 거절 뒤 같은 판을 다시 보내지
     const page = src('src/pages/CharterNewPage.tsx');
     expect(page).toMatch(/onEstimateConsentStale=\{\(next\) => \{\s*setEstimateAgreed\(false\);\s*if \(next\) setEstimateConsentUpdate\(next\);\s*else \{\s*saveWizardSnapshot\('charter', \{ state, manualKm: null \}, 5\);[\s\S]*?window\.history\.replaceState\(null, '', window\.location\.pathname\);/);
     expect(page).toMatch(/policyVersion: estimateConsentUpdate\?\.policyVersion \?\? ESTIMATE_POLICY_VERSION/);
-    expect(page).toMatch(/<EstimateConsentBox[^>]*text=\{estimateConsentUpdate\?\.text\} notice=\{estimateConsentUpdate\?\.notice\}/);
+    expect(page).toMatch(/<EstimateConsentBox[^>]*onChange=\{onEstimateAgreeChange\} text=\{estimateConsentUpdate\?\.text\} notice=\{estimateConsentUpdate\?\.notice\}/);
+    // 다시 동의하면 안내만 지운다(판·글 유지)
+    expect(page).toMatch(/if \(v\) setEstimateConsentUpdate\(\(u\) => \(u && u\.notice \? \{ \.\.\.u, notice: '' \} : u\)\);/);
     clearWizardSnapshot('charter');
     saveWizardSnapshot('charter', { state: { service: 'airport_transfer' }, manualKm: null }, 5);
     const snap = loadWizardSnapshot<{ state: { service: string }; manualKm: null }>('charter');

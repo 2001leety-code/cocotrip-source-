@@ -217,6 +217,12 @@ function PaymentPanel({
   const [estimateAgreed, setEstimateAgreed] = useState(false);
   // 2026-12-14: 결제 중 서버가 동의 판을 올려 거절하면, 서버가 준 지금 판·글로 바꿔 그 자리에서 다시 동의받는다.
   const [estimateConsentUpdate, setEstimateConsentUpdate] = useState<EstimateConsentUpdate | null>(null);
+  // 다시 동의하면 "글이 바뀌었습니다 · 결제 안 됨" 안내만 지운다(결제 뒤까지 남으면 이미 낸 손님에게 다시 내라는 말이 된다).
+  //   지금 판·글은 그대로 둔다.
+  const onEstimateAgreeChange = (v: boolean) => {
+    setEstimateAgreed(v);
+    if (v) setEstimateConsentUpdate((u) => (u && u.notice ? { ...u, notice: '' } : u));
+  };
 
   // PayPal-payable 가격이 우선, 없으면 wizard에서 산출한 권역/매트릭스 추정가 fallback.
   // 🔴 2026-07-18: 비-payable(estimate) 경로는 quote.subtotalKRW(옵션·필수가이드 포함 = 실제
@@ -396,7 +402,7 @@ function PaymentPanel({
         //   (2026-05-04 에 뺀 체크박스는 "약관" 이었고, 이건 금액이 바뀔 수 있다는 고지다.)
         <div className="space-y-3">
           <p className="charter-funnel-note text-xs text-amber-300/80 px-1">⚠ {i18n.estimateOnlyNote}</p>
-          <EstimateConsentBox language={language} agreed={estimateAgreed} onChange={setEstimateAgreed} text={estimateConsentUpdate?.text} notice={estimateConsentUpdate?.notice} />
+          <EstimateConsentBox language={language} agreed={estimateAgreed} onChange={onEstimateAgreeChange} text={estimateConsentUpdate?.text} notice={estimateConsentUpdate?.notice} />
           <PayPalBookingButton
             productType="charter_custom_estimate"
             passengers={resolved.passengers}

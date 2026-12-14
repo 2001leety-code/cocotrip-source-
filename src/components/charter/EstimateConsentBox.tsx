@@ -13,6 +13,7 @@
  *   - 체크 전에는 결제 버튼이 비활성이고, 주문 생성 요청도 만들지 않는다
  *     (`PayPalBookingButton` 의 `disabled`). 서버도 같은 조건을 fail-closed 로 다시 본다.
  */
+import { useEffect, useRef } from 'react';
 import { getWizardI18n } from './wizard-i18n';
 
 interface Props {
@@ -27,8 +28,14 @@ interface Props {
 
 export function EstimateConsentBox({ language, agreed, onChange, text, notice }: Props) {
   const i18n = getWizardI18n(language);
+  const boxRef = useRef<HTMLDivElement>(null);
+  // 안내가 새로 생기면 상자를 화면 안으로(작은 화면에서 결제 버튼까지 내려온 손님이 위쪽 안내를 못 보고 "버튼이 잠겼다" 로 끝나지 않게).
+  useEffect(() => {
+    if (notice) boxRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [notice]);
   return (
     <div
+      ref={boxRef}
       data-testid="estimate-consent-box"
       className="rounded-xl border border-amber-500/35 bg-amber-500/[0.07] p-3 space-y-2.5 charter-funnel-legal-box"
     >
