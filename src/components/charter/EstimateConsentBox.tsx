@@ -19,17 +19,26 @@ interface Props {
   language: 'ko' | 'en' | 'ja' | 'zh';
   agreed: boolean;
   onChange: (agreed: boolean) => void;
+  /** 2026-12-14: 결제 중 서버가 동의 판을 올렸을 때 서버가 준 지금 글(번들 글은 옛 글이다). */
+  text?: string;
+  /** 그때 같이 띄우는 안내("글이 바뀌었습니다 · 결제 안 됨 · 다시 동의"). */
+  notice?: string;
 }
 
-export function EstimateConsentBox({ language, agreed, onChange }: Props) {
+export function EstimateConsentBox({ language, agreed, onChange, text, notice }: Props) {
   const i18n = getWizardI18n(language);
   return (
     <div
       data-testid="estimate-consent-box"
       className="rounded-xl border border-amber-500/35 bg-amber-500/[0.07] p-3 space-y-2.5 charter-funnel-legal-box"
     >
+      {notice && (
+        <p role="alert" data-testid="estimate-consent-notice" className="text-[11px] font-semibold leading-relaxed text-amber-300 sm:text-xs charter-funnel-legal-notice">
+          {notice}
+        </p>
+      )}
       <p className="text-[11px] leading-relaxed text-amber-100/90 sm:text-xs charter-funnel-legal-disclaimer">
-        {i18n.estimatePayDisclaimer}
+        {text ?? i18n.estimatePayDisclaimer}
       </p>
       <label className="flex cursor-pointer items-start gap-2.5 charter-funnel-legal-label">
         <input

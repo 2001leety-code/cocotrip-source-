@@ -21,3 +21,14 @@ export const ESTIMATE_RECONCILE_TOLERANCE_PCT = 10;
  */
 // 2026-12-14: 동의 글 4개 언어 통일(둘 다 10% 이내면 그대로 · 10% 넘게 차이 나면 운행 뒤 1영업일 안 정산) → 옛 글 동의는 다시 받는다.
 export const ESTIMATE_POLICY_VERSION = '2026-12-14.reconcile-over-10pct';
+
+/** 서버가 옛 판을 거절하며 같이 주는 지금 판·글·안내(`api/_shared/estimate-consent.js` STALE 의 `consent`). */
+export interface EstimateConsentUpdate { policyVersion: string; text: string; notice: string }
+
+/** 서버 응답의 `consent` 를 믿을 만한 꼴일 때만 꺼낸다(빈 값·너무 긴 값·꼴 다름 → null → 새로 고침 길). */
+export function readEstimateConsentUpdate(raw: unknown): EstimateConsentUpdate | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const { policyVersion, text, notice } = raw as Record<string, unknown>;
+  const ok = (v: unknown, max: number): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
+  return ok(policyVersion, 100) && ok(text, 2000) && ok(notice, 500) ? { policyVersion, text, notice } : null;
+}

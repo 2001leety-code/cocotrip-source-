@@ -30,7 +30,7 @@ import { AIRPORTS_CATALOG, CITIES_CATALOG, VEHICLE_TYPES } from '@/data/charterP
 //   표시환율과 청구환율이 섞여 있으면 이번 사고($87 vs $89)가 그대로 재발한다.
 import { charterUsdFromKrw, formatCharterKrwUsd } from '@/lib/charterUsd';
 import { EstimateConsentBox } from '@/components/charter/EstimateConsentBox';
-import { ESTIMATE_POLICY_VERSION } from '@/lib/estimateConsent';
+import { ESTIMATE_POLICY_VERSION, type EstimateConsentUpdate } from '@/lib/estimateConsent';
 import { saveWizardSnapshot } from '@/hooks/useWizardPersistence';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { originCodeLabel, resolveDestinationKeyLabel } from '@/components/charter/destinationDisplayLabels';
@@ -215,6 +215,8 @@ function PaymentPanel({
   //   USD 라서, 손님이 결제 직전에 본 숫자와 승인되는 숫자가 통화부터 달랐다. 두 숫자를
   //   같이 적으면 어느 언어에서도 참이고, 표시환율 함수가 끼어들 자리가 없다.
   const [estimateAgreed, setEstimateAgreed] = useState(false);
+  // 2026-12-14: 결제 중 서버가 동의 판을 올려 거절하면, 서버가 준 지금 판·글로 바꿔 그 자리에서 다시 동의받는다.
+  const [estimateConsentUpdate, setEstimateConsentUpdate] = useState<EstimateConsentUpdate | null>(null);
 
   // PayPal-payable 가격이 우선, 없으면 wizard에서 산출한 권역/매트릭스 추정가 fallback.
   // 🔴 2026-07-18: 비-payable(estimate) 경로는 quote.subtotalKRW(옵션·필수가이드 포함 = 실제
@@ -394,7 +396,7 @@ function PaymentPanel({
         //   (2026-05-04 에 뺀 체크박스는 "약관" 이었고, 이건 금액이 바뀔 수 있다는 고지다.)
         <div className="space-y-3">
           <p className="charter-funnel-note text-xs text-amber-300/80 px-1">⚠ {i18n.estimateOnlyNote}</p>
-          <EstimateConsentBox language={language} agreed={estimateAgreed} onChange={setEstimateAgreed} />
+          <EstimateConsentBox language={language} agreed={estimateAgreed} onChange={setEstimateAgreed} text={estimateConsentUpdate?.text} notice={estimateConsentUpdate?.notice} />
           <PayPalBookingButton
             productType="charter_custom_estimate"
             passengers={resolved.passengers}
@@ -406,12 +408,18 @@ function PaymentPanel({
             expectedUSD={charterUsdFromKrw(estimateKRW)}
             // 미동의면 CTA 비활성 + 주문 생성 요청 자체를 만들지 않는다. 서버도 fail-closed.
             disabled={!estimateAgreed}
-            estimateConsent={{ agreed: estimateAgreed, policyVersion: ESTIMATE_POLICY_VERSION }}
-            // 2026-12-14 옛 동의 판 거절: 체크를 풀고(옛 글에 다시 동의 못 하게), 결제 단계로 넘어갈 때 지운 위자드 입력을
-            //   다시 저장한다 → "다시 시도"(새로 고침) 뒤 이어서 하기로 5단계(약관 다시 동의)부터 돌아온다.
-            onEstimateConsentStale={() => {
+            estimateConsent={{ agreed: estimateAgreed, policyVersion: estimateConsentUpdate?.policyVersion ?? ESTIMATE_POLICY_VERSION }}
+            // 2026-12-14 옛 동의 판 거절: 체크를 푼다(옛 글 동의로 다시 못 보내게). 서버가 지금 판·글을 주면 그 글을 상자에
+            //   띄우고 그 판으로 보낸다(새로 고침·다시 입력 없음). 못 받으면 버튼이 "다시 시도" = 새로 고침 → 결제 단계로 갈 때
+            //   지운 위자드 입력을 다시 저장해 이어서 하기로 5단계(약관 다시 동의)부터 돌아온다.
+            onEstimateConsentStale={(next) => {
               setEstimateAgreed(false);
-              saveWizardSnapshot('charter', { state, manualKm: null }, 5);
+              if (next) setEstimateConsentUpdate(next);
+              else {
+                saveWizardSnapshot('charter', { state, manualKm: null }, 5);
+                // ?service= 같은 미리 채움 주소면 새로 고침 뒤 이어서 하기 창 대신 미리 채움이 저장분을 덮는다 → 주소를 비운다.
+                window.history.replaceState(null, '', window.location.pathname);
+              }
             }}
             p={{ paypalRetry: paypalRetryLabel }}
             lang={language}

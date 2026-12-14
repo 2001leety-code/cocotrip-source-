@@ -329,7 +329,8 @@ export default async function handler(req, res) {
       if (!_consent.ok) {
         console.warn('[createPaypalOrder] charter_custom_estimate consent rejected:', _consent.code);
         res.writeHead(400, JSON_CORS);
-        return res.end(JSON.stringify(_err(_consent.error, _consent.code)));
+        // STALE 이면 지금 판·글(consent)을 같이 준다 → 새 화면은 그 자리에서 다시 동의받는다.
+        return res.end(JSON.stringify(_consent.consent ? { ..._err(_consent.error, _consent.code), consent: _consent.consent } : _err(_consent.error, _consent.code)));
       }
       estimateConsentRecord = _consent.record;
       // 가격은 client wizard quote(customAmountKRW). 🔴 sanity range 가드 — pricing.js SSOT 상수

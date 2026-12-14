@@ -23,6 +23,7 @@ import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recovery
 import type { Language } from '@/i18n';
 import { resolvePrepayErrorMessage, resolveCaptureErrorMessage } from '@/pages/PlannerPage/hooks/errorMessages';
 import { auth as firebaseAuth } from '@/lib/firebase-auth';
+import { readEstimateConsentUpdate, type EstimateConsentUpdate } from '@/lib/estimateConsent';
 import { holdAiCheckoutInThisTab } from '@/lib/aiPlanIssuanceNotice';
 import { readAiCheckoutScope, rememberAiCheckoutScope, newAiCheckoutAttemptId, type AiCheckoutScope } from '@/lib/aiCheckoutScope';
 
@@ -73,9 +74,10 @@ interface Props {
    * 서버가 정책 버전을 검증하고(fail-closed) **서버 시각**으로 기록한다 — 클라 시각은 안 보낸다.
    */
   estimateConsent?: { agreed: boolean; policyVersion: string };
-  /** 2026-12-14: 서버가 옛 동의 판(ESTIMATE_CONSENT_STALE)을 거절했을 때. 부른 쪽은 동의 체크를 풀고 입력을 저장한다 —
-   *  이 화면의 판 값은 번들 상수라 같은 화면에서 다시 보내면 또 거절된다. "다시 시도" 는 페이지를 새로 불러 새 글·새 판을 받는다. */
-  onEstimateConsentStale?: () => void;
+  /** 2026-12-14: 서버가 옛 동의 판(ESTIMATE_CONSENT_STALE)을 거절했을 때(주문은 안 만들어졌다). 부른 쪽은 동의 체크를 푼다.
+   *  next = 서버가 준 지금 판·글·안내 → 부른 쪽이 그 글을 동의 상자에 띄우고 그 판으로 보낸다(새로 고침 없음).
+   *  next = null(서버 응답 꼴 이상) → 이 버튼이 결제를 잠그고 "다시 시도" = 새로 고침. 부른 쪽은 입력을 저장한다. */
+  onEstimateConsentStale?: (next: EstimateConsentUpdate | null) => void;
   /** i18n dict — 옵션 (호출처 일부 InlineBookingCard 가 미전달, 기본값 {}로 처리) */
   p?: BookingDict;
   lang: string;
@@ -764,7 +766,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     // 🔴 P0-2: 게이트는 **여기**에도 있어야 한다. CTA 의 disabled 속성만 믿으면 프로그램적 호출
     //   (개발자도구·자동화)로 그대로 주문이 만들어진다. 서버도 fail-closed 지만, 여기서 막아야
     //   "동의 안 했는데 PayPal 창이 뜬" 상태 자체가 생기지 않는다.
-    if (disabled || orderRequestInFlight.current || recovery) return;
+    if (disabled || consentStale || orderRequestInFlight.current || recovery) return;
     const canStart = canStartRef.current;
     const aiScoped = typeof canStart === 'function';
     if (canStart && !safeCanStart(canStart)) { setError(aiBlockedMessage()); return; }
@@ -872,12 +874,15 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         setError(json.code === 'SLOT_FULL' ? sl.SLOT_FULL : sl.DATE_UNAVAILABLE);
         return;
       }
-      // 🔴 2026-12-14 옛 동의 판: 서버 글(손님 언어, "결제 안 됨 + 새로 불러 다시 동의")을 띄우고 "다시 시도" 를 새로 고침으로 바꾼다.
-      //   이전엔 다시 시도가 PayPal SDK 만 다시 받아 같은 옛 판을 또 보냈다(무한 거절). 주문은 안 만들어졌다.
+      // 🔴 2026-12-14 옛 동의 판(주문은 안 만들어졌다). 이전엔 "다시 시도" 가 PayPal SDK 만 다시 받아 같은 옛 판을 또 보냈다(무한 거절).
+      //   서버가 지금 판·글을 같이 주면 부른 쪽이 그 자리에서 새 글로 다시 동의받는다(새로 고침·다시 입력 없음).
+      //   못 받으면 결제를 잠그고(다시 체크해도 같은 옛 판) "다시 시도" = 새로 고침.
       if (!res.ok && json.code === 'ESTIMATE_CONSENT_STALE') {
+        const next = readEstimateConsentUpdate(json.consent);
+        if (next && onEstimateConsentStale) { onEstimateConsentStale(next); return; }
         setConsentStale(true);
-        onEstimateConsentStale?.();
-        setError(json.error || 'The settlement terms have been updated. Please reload the page and agree again.');
+        onEstimateConsentStale?.(null);
+        setError(json.error || 'The settlement terms have been updated. Please refresh this page and agree again.');
         return;
       }
       // 🔴 Server refuses a new order while an earlier capture in this browser is unresolved (either flow).
@@ -1325,7 +1330,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         /* 초기 예약 버튼 */
         <button
           type="button"
-          disabled={loading || disabled}
+          disabled={loading || disabled || consentStale}
           onClick={handleBookClick}
           className="w-full rounded-xl text-white font-medium transition-all duration-200 hover:opacity-90 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed"
           style={{ background: '#0070BA', padding: '13px 20px' }}>
@@ -1444,7 +1449,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
               {p.paypalRetry}
             </button>
           </div>
-          {!consentStale && <button
+          {/* QR(paypal.me) 길은 추정가 동의를 검사·기록하지 않는다 → 추정가는 QR 을 내지 않는다(동의 없이·옛 글로 송금 방지). 막힌 손님은 결제 화면의 WhatsApp 길. */}
+          {!consentStale && productType !== 'charter_custom_estimate' && <button
             type="button"
             disabled={promoLoading}
             onClick={() => {
