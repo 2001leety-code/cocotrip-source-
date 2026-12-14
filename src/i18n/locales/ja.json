@@ -2440,7 +2440,7 @@
     "estimateOnlyNote": "広域平均の概算 — そのまま決済 / WhatsAppで確定",
     "estimateConfirmMsg": "広域平均ベースの概算です。このまま決済するか、WhatsAppで正確な見積もりを受け取れます。",
     "estimatePayBtn": "概算でそのまま決済",
-    "estimatePayDisclaimer": "概算金額です。実際の距離・所要時間が概算と±10%以上異なる場合、決済後1営業日以内に精算（追加請求または返金）されます。",
+    "estimatePayDisclaimer": "概算料金です。実際の距離と運行時間がどちらも概算の10%以内であれば、お支払い金額のままです。どちらか一方でも10%を超えて異なる場合は、運行終了後1営業日以内に一部返金または追加請求で精算し、精算の前に明細をお送りします。",
     "estimatePayAgreeLabel": "上記の概算精算条件に同意します。",
     "payWhatsappBtn": "WhatsAppで見積依頼",
     "payWhatsappAlt": "またはWhatsAppで問い合わせ",

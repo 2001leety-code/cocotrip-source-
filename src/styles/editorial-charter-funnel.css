@@ -376,7 +376,8 @@
 
 
 /* 8. legal consent readability (estimate consent box; amber warning hues stay on the element) */
-.ec-night .ec-charter [data-testid="estimate-consent-box"] .charter-funnel-legal-disclaimer {
+.ec-night .ec-charter [data-testid="estimate-consent-box"] .charter-funnel-legal-disclaimer,
+.ec-night .ec-charter [data-testid="estimate-consent-box"] .charter-funnel-legal-notice {
   font-size: 14px;
   line-height: 1.55;
 }

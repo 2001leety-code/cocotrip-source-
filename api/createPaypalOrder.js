@@ -325,11 +325,12 @@ export default async function handler(req, res) {
       //   추가 청구 또는 부분 환불을 한다. 그러므로 **동의 없이는 주문 자체를 만들지 않는다.**
       //   화면의 체크박스만으로는 부족하다 — 프로그램적 호출이 그대로 통과하기 때문이다.
       //   시각은 서버 시계로 찍는다(클라이언트 시각 불신).
-      const _consent = buildEstimateConsentRecord(body.estimateConsent);
+      const _consent = buildEstimateConsentRecord(body.estimateConsent, new Date(), language);
       if (!_consent.ok) {
         console.warn('[createPaypalOrder] charter_custom_estimate consent rejected:', _consent.code);
         res.writeHead(400, JSON_CORS);
-        return res.end(JSON.stringify(_err(_consent.error, _consent.code)));
+        // STALE 이면 지금 판·글(consent)을 같이 준다 → 새 화면은 그 자리에서 다시 동의받는다.
+        return res.end(JSON.stringify(_consent.consent ? { ..._err(_consent.error, _consent.code), consent: _consent.consent } : _err(_consent.error, _consent.code)));
       }
       estimateConsentRecord = _consent.record;
       // 가격은 client wizard quote(customAmountKRW). 🔴 sanity range 가드 — pricing.js SSOT 상수

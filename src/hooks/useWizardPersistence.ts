@@ -129,14 +129,17 @@ export function useWizardPersistence<T>(
   step: number,
 ): void {
   useEffect(() => {
-    const t = window.setTimeout(() => {
-      try {
-        const snap: WizardSnapshot<T> = { values, step, ts: Date.now() };
-        safeWizardSetItem(type, JSON.stringify(snap));
-      } catch { /* JSON.stringify failure (cycle / BigInt) — silent */ }
-    }, DEBOUNCE_MS);
+    const t = window.setTimeout(() => saveWizardSnapshot(type, values, step), DEBOUNCE_MS);
     return () => window.clearTimeout(t);
   }, [type, values, step]);
+}
+
+/** 바로 저장(디바운스 없음). 페이지를 곧 새로 불러야 할 때 입력을 남기는 용도(2026-12-14 추정가 동의 판 갱신). */
+export function saveWizardSnapshot<T>(type: string, values: T, step: number): void {
+  try {
+    const snap: WizardSnapshot<T> = { values, step, ts: Date.now() };
+    safeWizardSetItem(type, JSON.stringify(snap));
+  } catch { /* JSON.stringify failure (cycle / BigInt) — silent */ }
 }
 
 /**
