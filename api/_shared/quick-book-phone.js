@@ -13,23 +13,24 @@
 
 // 번호 다음 묶음이 전화의 일부가 아닌 표시: 시각(18:00)·날짜(2026-07-08 · 12/25)·금액(350,000)·숫자에 붙은 단위(10명 · 7월 · 2名)·
 //   영어 단위(2 pax · 10 adults · 10 AM · 25 Dec). 한글 단위는 숫자에 붙은 것만 본다 — "명동" 같은 곳 이름은 아니다.
-const NOT_PHONE_NEXT = /^(?:\d|[:,./-]\d|명|인|월|일|시|분|박|원|년|세|대|개|번|층|호|名|人|日|時|月|\s?(?:pax|ppl|people|persons?|adults?|kids?|children|am|pm|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b)/i;
+const NOT_PHONE_NEXT = /^(?:\d|[:,./-]\d|명|인|월|일|시|분|박|원|만|천|년|세|대|개|번|층|호|名|人|日|時|月|[ \t](?:명|인|박|원|분|시)(?![가-힣])|[ \t]?(?:pax|ppl|people|persons?|adults?|kids?|children|am|pm|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b)/i;
 // 숫자 앞 경계: 영문자·숫자 바로 뒤, 또는 "CT-" "20261214-" 처럼 영문자·숫자+구분자 뒤는 번호 시작이 아니다(예약번호 보호).
-const START = String.raw`(?<![\dA-Za-z])(?<![\dA-Za-z][-./])`;
+//   시각 "18:00 138…"·금액 "1,000" 뒤도 아니고, 편명 "KE 085"(영문 두 글자+빈칸 뒤)도 아니다. "Tom/010…"·"M.010…" 의 / . 뒤는 번호 시작이다.
+const START = String.raw`(?<![\dA-Za-z])(?<![\dA-Za-z][-:,])(?<!(?:^|[^A-Za-z])[A-Z][A-Z0-9] )`;
 // 번호 덩어리: 묶음(괄호 가능)을 한 글자 구분자(공백 . -)로 잇는다. 줄바꿈은 넘지 않는다.
-const RUN = String.raw`\(?\+?\d+\)?\d*(?:[ .-]\(?\d+\)?\d*)*`;
+const RUN = String.raw`\(?\+?\d+\)?\d*(?:(?:[ .-]|(?=\())\(?\d+\)?\d*)*`;
 // 국가번호 → 국내 번호 최대 자릿수(국가번호·(0) 빼고). 없는 나라는 12.
 const NAT_MAX = {
   1: 10, 7: 10, 20: 10, 27: 9, 30: 10, 31: 9, 32: 9, 33: 9, 34: 9, 36: 9, 39: 11, 41: 9, 43: 13, 44: 10, 45: 8, 46: 9, 47: 8,
-  48: 9, 49: 11, 51: 9, 52: 10, 54: 11, 55: 11, 56: 9, 57: 10, 60: 10, 61: 9, 62: 12, 63: 10, 64: 10, 65: 8, 66: 9,
+  48: 9, 49: 11, 51: 9, 52: 11, 54: 11, 55: 11, 56: 9, 57: 10, 60: 10, 61: 9, 62: 12, 63: 10, 64: 10, 65: 8, 66: 9,
   81: 10, 82: 10, 84: 10, 86: 11, 90: 10, 91: 10, 92: 10, 94: 9, 95: 10, 98: 10, 351: 9, 353: 9, 358: 10, 380: 9, 420: 9,
   852: 8, 853: 8, 855: 9, 856: 10, 880: 10, 886: 9, 966: 9, 971: 9, 972: 9, 974: 8,
 };
 const LABEL = new RegExp(
-  String.raw`((?<![A-Za-z])(?:연락처|연락번호|전화번호|전화|휴대폰번호|휴대폰|휴대전화|핸드폰번호|핸드폰|HP|telephone|phone|tel|mobile|cell|whats ?app)[ \t]*[:：.]?[ \t]*)(${RUN})`,
+  String.raw`((?<![A-Za-z])(?:연락처|연락번호|전화번호|전화|휴대폰번호|휴대폰|휴대전화|핸드폰번호|핸드폰|HP|telephone|phone(?: number| no\.?)?|tel|mobile|cell|contact(?: number| no\.?)?|whats ?app)[ \t]*[:：.][ \t]*)(${RUN})`,
   'gi',
 );
-const INTL = new RegExp(START + String.raw`\(?\+\d+\)?(?:[ .-]\(?\d+\)?\d*)*`, 'g');
+const INTL = new RegExp(START + String.raw`\(?\+\d+\)?\d*(?:(?:[ .-]|(?=\())\(?\d+\)?\d*)*`, 'g');
 // 꼴(라벨·국제번호 다음에 돈다, 앞뒤는 영문자·숫자가 아니어야):
 const PHONE_PATTERNS = [
   /01[016789][ .-]?\d{3,4}[ .-]?\d{4}/, //            한국 휴대폰 010-1234-5678 · 010 1234-5678
@@ -41,7 +42,7 @@ const PHONE_PATTERNS = [
   /\d{10,15}/, //                                     숫자만 10~15자리 01012345678
 ].map((re) => new RegExp(START + re.source + String.raw`(?![\dA-Za-z])`, 'g'));
 // 날짜 꼴 낱말(2026-12-20 · 2026.12.20 · 12-20-2026 · 12/25 · 7-8) — 전화 묶음으로 안 본다.
-const DATE = /^(?:(?:19|20)\d{2}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}[-./](?:19|20)\d{2}|\d{1,2}[-./]\d{1,2})$/;
+const DATE = /^(?:(?:19|20)\d{2}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}[-./](?:(?:19|20)\d{2}|\d{2})|\d{1,2}[-./]\d{1,2})$/;
 const digitCount = (s) => (s.match(/\d/g) || []).length;
 
 // 덩어리(run)의 앞에서부터 전화로 볼 글자 수. 공백으로 나눈 낱말 단위로 붙인다(010-1234-5678 같은 낱말은 통째로).
@@ -57,15 +58,21 @@ function phoneLength(run, after, labelled) {
     const cc = [1, 2, 3].map((n) => d.slice(0, n)).find((c) => NAT_MAX[c]);
     ccLen = cc ? cc.length : 0;
     max = cc ? ccLen + NAT_MAX[cc] : 15;
+    // 국가번호 바로 뒤 국내 0(+82-010 · +44 (0)20 · +886 0912)은 길이에 안 센다.
+    const trunk = d.length > ccLen ? d[ccLen] === '0' : words[1] && /^\(?0/.test(words[1][0]);
+    if (cc && trunk) max += 1;
   }
   let digits = 0;
   let end = 0;
   for (let i = 0; i < words.length; i++) {
     const w = words[i][0];
     const wEnd = words[i].index + w.length;
-    // 국가번호 뒤 첫 묶음의 국내 0((0)20 · 0912 · 0812)은 길이에 안 센다.
-    const n = digitCount(w) - (ccLen && i === 1 && /^\(?0/.test(w) ? 1 : 0);
-    if (i > 0 && (digits + n > max || DATE.test(w) || NOT_PHONE_NEXT.test(run.slice(wEnd) + after))) break;
+    const n = digitCount(w);
+    // 뒤에 단위·시각·날짜가 붙은 낱말은 전화가 아니다 — 단, 그 낱말이 인원·날·시·금액 앞자리 꼴(1~3자리)이거나 연도(19xx/20xx + 날짜 구분자)일 때만,
+    //   그리고 이미 전화 길이(8)가 됐을 때만. "010 1234 5678/2명"·"+86 138 1234 5678 Dec 20" 의 끝 묶음은 전화다.
+    const tail = run.slice(wEnd) + after;
+    const countLike = n <= 3 || /^(?:19|20)\d{2}$/.test(w) && /^[-./]\d/.test(tail);
+    if (i > 0 && (digits + n > max || DATE.test(w) || (digits >= 8 && countLike && NOT_PHONE_NEXT.test(tail)))) break;
     digits += n;
     end = wEnd;
   }
@@ -80,12 +87,14 @@ function phoneLength(run, after, labelled) {
 export function splitQuickBookPhone(rawText) {
   let phone = '';
   // 메신저에서 붙여 넣은 특수 공백(줄바꿈 없는 공백 등)·전각 숫자·전각 쌍점은 보통 글자로(NFKC) — 번호 묶음이 끊기지 않게.
-  let text = String(rawText || '').normalize('NFKC');
+  let text = String(rawText || '').normalize('NFKC').replace(/[ \t]{2,}/g, ' ');
   // 라벨 붙은 번호가 먼저(손님 연락처) — 그다음 국제번호, 그다음 흔한 꼴.
   text = text.replace(LABEL, (m, label, run, offset, str) => {
     const len = phoneLength(run, str.slice(offset + m.length), true);
     if (!len) return m;
-    if (!phone) phone = run.slice(0, len);
+    // 호텔·기사·가이드·회사 줄의 번호는 지우기만 하고 손님 연락처로 고르지 않는다.
+    const line = str.slice(str.lastIndexOf('\n', offset) + 1, offset) + label;
+    if (!phone && !/호텔|hotel|숙소|기사|driver|가이드|guide|회사|office/i.test(line)) phone = run.slice(0, len);
     return label + run.slice(len);
   });
   text = text.replace(INTL, (m, offset, str) => {
