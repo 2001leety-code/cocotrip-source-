@@ -310,10 +310,12 @@ export async function recordReplayOutcome({ db, retryDocId, retryDoc, outcome, s
     // 문서가 없다고 **본** 경우만 만든다 — create 는 이미 있으면 실패한다. 호출자의 조회가 실패해 retryDoc 이
     //   null 로 왔을 뿐 실제로는 있는 경우, 덮어쓰면 payload 가 바뀌고 attempts 가 0 이 된다 → update 로 폴백.
     try {
+      // 예약 문서와 같은 칸만 참조로 줄인다(retry-payload.js) — 문서에 없는 칸을 참조로 적으면 처리기가 503 만 낸다.
+      const bookingSnap = payload ? await db.collection('bookings').doc(payload.orderID || retryDocId).get() : null;
       await ref.create({
         orderID: retryDocId,
         retryDocId,
-        payload: payload ? retryQueuePayload(payload) : null,
+        payload: payload ? retryQueuePayload(payload, bookingSnap && bookingSnap.exists ? bookingSnap.data() || {} : {}) : null,
         source: by || 'admin',
         firstFailureAt: FieldValue.serverTimestamp(),
         attempts: 0,

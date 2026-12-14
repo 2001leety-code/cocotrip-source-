@@ -147,6 +147,14 @@ describe('1. 빠른 예약 — 전화번호는 AI 로 안 간다', () => {
       ['+82 2 1234 5678, 명동', ', 명동', '+82 2 1234 5678'],
       ['+82 10-1234-5678, 명동', ', 명동', '+82 10-1234-5678'],
       ['+82 10 1234 5678 1800 픽업', ' 1800 픽업', '+82 10 1234 5678'],
+      // Fable 재검토: 짧은 묶음이 많은 국제번호·라벨 뒤 국제번호·띄어 쓴 번호 뒤 날짜/인원/AM
+      ['연락처: +33 6 12 34 56 78', '연락처: ', '+33 6 12 34 56 78'],
+      ['Tel: +44 (0)20 7946 0958', 'Tel: ', '+44 (0)20 7946 0958'],
+      ['전화: +82 2-123-4567', '전화: ', '+82 2-123-4567'],
+      ['+65 9123 4567 25 Dec 10:00', ' 25 Dec 10:00', '+65 9123 4567'],
+      ['+1 415 555 0123 10 adults', ' 10 adults', '+1 415 555 0123'],
+      ['+82 10 1234 5678 10 AM', ' 10 AM', '+82 10 1234 5678'],
+      ['연락처: 010-1234-5678(카톡)', '연락처: (카톡)', '010-1234-5678'],
     ];
     for (const [input, text, phone] of cases) expect(splitQuickBookPhone(input), input).toEqual({ text, phone });
     // 번호 아닌 숫자는 그대로
@@ -275,6 +283,14 @@ describe('2. 재시도 큐 — 손님 정보는 예약 문서 참조로만', () 
     expect(out.statusCode).toBe(503);
     expect(sendBookingConfirmation).not.toHaveBeenCalled();
     expect(buildDefault).not.toHaveBeenCalled();
+  });
+
+  it('어드민 다시 보내기 기록(recordReplayOutcome)도 예약 문서와 같은 칸만 참조로', async () => {
+    const { recordReplayOutcome } = await import('../../api/_shared/booking-processor-trigger.js');
+    db = createFakeFirestore({ [`bookings/${ORDER}`]: { customerPhone: PHONE, memo: MEMO } });
+    await recordReplayOutcome({ db, retryDocId: ORDER, retryDoc: null, outcome: 'retryable', reason: 'x', payload: { orderID: ORDER, customerPhone: PHONE, memo: MEMO, dropoffLocation: '' }, by: 'admin' } as any);
+    const doc: any = (await db.collection(RETRIES_COLLECTION).doc(ORDER).get()).data();
+    expect(doc.payload).toEqual({ orderID: ORDER, dropoffLocation: '', bookingDocKeys: ['customerPhone', 'memo'] });
   });
 
   it('처리기: 참조 칸이 예약 문서에 없으면 503 — 빈 칸 메일을 보내지 않는다', async () => {

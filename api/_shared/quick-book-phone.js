@@ -15,14 +15,15 @@ const LABEL = new RegExp(
   'gi',
 );
 // 꼴(줄바꿈은 넘지 않는다, 앞은 숫자·영문자가 아니고 뒤는 숫자·영문자가 아니어야):
-//   +국가번호   — +82 10-1234-5678 · +1 (415) 555-0123 · +44 20 7946 0958 (뒤 묶음은 같은 구분자로 최대 2개)
 //   한국 휴대폰 — 010-1234-5678 · 010 1234-5678 (구분자 섞여도)
 //   괄호 지역번호 — (02) 123-4567 · (415) 555-0123
 //   0 시작 국내 — 02-123-4567 · 090 1234 5678 (두 구분자가 같아야 — "0900-1800 2026" 같은 시간·연도는 안 잡는다)
 //   구분자 있는 3-3/4-4 — 555-123-4567 · 138 1234 5678 (두 구분자가 같아야)
 //   숫자만 10~15자리 — 01012345678 · 13812345678
+// +국가번호: 숫자 묶음을 차례로 붙이다가 숫자가 10개 이상이 되면 멈춘다(15개는 넘지 않음) — 뒤의 시각·날짜·인원·금액은 글로 남는다.
+//   +33 6 12 34 56 78 · +82 10 1234 5678 · +44 (0)20 7946 0958 · +1 (415) 555-0123
+const INTL = /(?<![\w+])\+\d{1,3}(?:[ .-]?\(?\d{1,5}\)?)+/g;
 const PHONE_PATTERNS = [
-  new RegExp(String.raw`(?<![\w+])\+\d{1,3}[ .-]?\(?\d{1,4}\)?[ .-]?\d{2,10}(?:([ .-])\d{2,5}${NOT_NEXT}(?:\1\d{2,5}${NOT_NEXT})?)?(?!\d)`, 'g'),
   /(?<![\dA-Za-z])01[016789][ .-]?\d{3,4}[ .-]?\d{4}(?![\dA-Za-z])/g,
   /(?<![\dA-Za-z])\(\d{2,4}\)[ .-]?\d{3,4}[ .-]?\d{4}(?![\dA-Za-z])/g,
   /(?<![\dA-Za-z])0\d{1,3}([ .-]?)\d{3,4}\1\d{4}(?![\dA-Za-z])/g,
@@ -40,21 +41,25 @@ const DATE = /(?:^|\D)(?:(?:19|20)\d{2}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1
 export function splitQuickBookPhone(rawText) {
   let phone = '';
   let text = String(rawText || '');
+  text = text.replace(INTL, (m) => {
+    let digits = 0;
+    let end = 0;
+    for (const g of m.matchAll(/\d+/g)) {
+      if (digits >= 10 || digits + g[0].length > 15) break;
+      digits += g[0].length;
+      end = g.index + g[0].length;
+    }
+    if (m[end] === ')') end++;
+    if (digits < 8) return m;
+    if (!phone) phone = m.slice(0, end).trim();
+    return m.slice(end);
+  });
   for (const re of PHONE_PATTERNS) {
     text = text.replace(re, (m) => {
-      // 숫자가 15개를 넘으면(뒤에 붙은 시각·번호까지 먹음) 끝 묶음을 하나씩 떼어 글로 돌려준다.
-      let keep = m;
-      let rest = '';
-      while (digitCount(keep) > 15) {
-        const g = /[ .-]\(?\d+\)?$/.exec(keep);
-        if (!g) break;
-        rest = keep.slice(g.index) + rest;
-        keep = keep.slice(0, g.index);
-      }
-      const n = digitCount(keep);
+      const n = digitCount(m);
       if (n < 8 || n > 15) return m;
-      if (!phone) phone = keep.trim();
-      return rest;
+      if (!phone) phone = m.trim();
+      return '';
     });
   }
   text = text.replace(LABEL, (m, label, value) => {
