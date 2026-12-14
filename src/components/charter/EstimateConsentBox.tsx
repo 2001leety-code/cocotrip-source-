@@ -30,14 +30,15 @@ export function EstimateConsentBox({ language, agreed, onChange, text, notice }:
   const i18n = getWizardI18n(language);
   const boxRef = useRef<HTMLDivElement>(null);
   // 안내가 새로 생기면 상자를 화면 안으로(작은 화면에서 결제 버튼까지 내려온 손님이 위쪽 안내를 못 보고 "버튼이 잠겼다" 로 끝나지 않게).
+  //   behavior 는 안 적는다 — 'smooth' 를 직접 적으면 "움직임 줄이기" 전체 규칙(src/index.css)이 안 듣는다(src/lib/motion.ts).
   useEffect(() => {
-    if (notice) boxRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    if (notice) boxRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [notice]);
   return (
     <div
       ref={boxRef}
       data-testid="estimate-consent-box"
-      className="rounded-xl border border-amber-500/35 bg-amber-500/[0.07] p-3 space-y-2.5 charter-funnel-legal-box"
+      className="scroll-mt-20 rounded-xl border border-amber-500/35 bg-amber-500/[0.07] p-3 space-y-2.5 charter-funnel-legal-box"
     >
       {notice && (
         <p role="alert" data-testid="estimate-consent-notice" className="text-[11px] font-semibold leading-relaxed text-amber-300 sm:text-xs charter-funnel-legal-notice">

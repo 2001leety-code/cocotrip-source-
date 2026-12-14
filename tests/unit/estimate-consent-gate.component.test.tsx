@@ -408,11 +408,23 @@ describe('재동의 고리 — 옛 판 거절 뒤 같은 판을 다시 보내지
     expect(screen.queryByText(/QR 로 결제/)).not.toBeNull();
   });
 
-  it('동의 상자는 서버가 준 지금 글을 번들 글 대신 띄운다', () => {
-    render(<EstimateConsentBox language="ko" agreed={false} onChange={() => {}} text="SERVER-TEXT" notice="NOTICE" />);
-    expect(screen.getByText('SERVER-TEXT')).toBeTruthy();
-    expect(screen.getByTestId('estimate-consent-notice').textContent).toBe('NOTICE');
-    expect(screen.queryByText(LOCALE('ko'))).toBeNull();
+  it('동의 상자는 서버가 준 지금 글을 번들 글 대신 띄우고, 안내가 생기면 화면 안으로 옮긴다(움직임 줄이기 존중)', () => {
+    const scroll = vi.fn();
+    const proto = Element.prototype as unknown as { scrollIntoView?: unknown };
+    const had = proto.scrollIntoView;
+    proto.scrollIntoView = scroll;
+    try {
+      render(<EstimateConsentBox language="ko" agreed={false} onChange={() => {}} text="SERVER-TEXT" notice="NOTICE" />);
+      expect(screen.getByText('SERVER-TEXT')).toBeTruthy();
+      expect(screen.getByTestId('estimate-consent-notice').textContent).toBe('NOTICE');
+      expect(screen.queryByText(LOCALE('ko'))).toBeNull();
+      // behavior:'smooth' 를 직접 주면 prefers-reduced-motion 전체 규칙이 안 듣는다 → block 만.
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+      expect(screen.getByTestId('estimate-consent-box').className).toMatch(/\bscroll-mt-20\b/);
+    } finally {
+      proto.scrollIntoView = had;
+    }
   });
 
   it.each([
