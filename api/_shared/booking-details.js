@@ -80,6 +80,55 @@ export function productCode(booking) {
 // 차·기사가 없는 상품(AI 플래너) — 처리기 ensurePaidAiBenefits 와 같은 판정. 메일·PDF 바우처가 같이 쓴다.
 export const isNoRideBooking = (booking) => /^ai_planner/.test(productCode(booking));
 
+// 정해진 집합 장소에서 만나는 상품(서울 나이트투어 = 명동역 3번 출구 작은 공원, src/data/tours.ts 집합 정류지).
+// 메일·PDF 바우처가 손님 호텔 픽업·호텔 로비 이름표 대신 집합 장소를 보여 준다(2026-12-14 운영자 문구 승인).
+export const isMeetingPointBooking = (booking) => productCode(booking) === 'tour_seoul_night';
+
+// 집합 장소 상품 손님 글 4개 언어 [이름, 장소, 안내 문장] — 한 곳에만 둔다. 확인 메일·날짜 변경 메일·무료 취소
+// 마감 알림 메일·PDF 바우처·기사 배차 글이 같이 쓴다(본문과 첨부 바우처가 서로 다른 곳을 말하지 않게).
+// 운영자 승인 문구 2026-12-14("그렇게해 고칠거없어", 시각 = "6시 넣기").
+// 시각은 사이트 집합 정류지(src/data/tours.ts 'tour-seoul-night' 첫 정류지 time)와 같아야 한다 — 시험이 잠근다.
+export const MEETING_POINT_TIME = '18:00';
+export const MEETING_POINT = {
+  en: {
+    label: 'Meeting point',
+    place: 'Myeongdong Station Exit 3 Small Park',
+    note: 'We meet at 6 PM at the small park beside Myeongdong Station Exit 3. Exit 3 faces Myeongdong Cathedral.',
+  },
+  ko: {
+    label: '집합 장소',
+    place: '명동역 3번 출구 작은 공원',
+    note: '오후 6시, 명동역 3번 출구 옆 작은 공원에서 만나 출발합니다. 3번 출구는 명동성당 방향입니다.',
+  },
+  ja: {
+    label: '集合場所',
+    place: '明洞駅3番出口の小さな公園',
+    note: '18時に明洞駅3番出口横の小さな公園で合流して出発します。3番出口は明洞聖堂方面です。',
+  },
+  zh: {
+    label: '集合地点',
+    place: '明洞站3号出口的小公园',
+    note: '18:00在明洞站3号出口旁的小公园会合后出发。3号出口朝明洞圣堂方向。',
+  },
+};
+// 집합 장소 상품: 기사에게 보여 주는 메모에서 'Pickup: <손님 호텔>' 조각만 뺀다(저장된 메모는 그대로).
+// 예약 창(TourBookingDialog fullMemo)이 ' | ' 로 잇는 조각 중 'Pickup: ' 으로 시작하는 것 — 기사가 호텔로 가지 않게.
+export const memoWithoutPickup = (memo) => String(memo || '').split(' | ').filter((part) => !/^Pickup: /.test(part)).join(' | ');
+
+// PDF 바우처(영어 한 벌) 안내 줄.
+export const MEETING_POINT_VOUCHER_NOTE = 'Meet at 6 PM at the small park beside Myeongdong Station Exit 3 (Exit 3 faces Myeongdong Cathedral)';
+
+// 집합 장소 상품의 "투어 전에 확인해 주세요" 두 줄 — 픽업이 없으니 "픽업 시간 10분 전 준비"·"픽업 전에 기사 정보" 대신(2026-12-14 총괄).
+// 확인 메일(4개 언어)·PDF 바우처(영어)가 읽는다. 다른 상품 글은 각 파일 그대로.
+export const MEETING_POINT_NOTES = {
+  en: { ready: 'Please arrive at the meeting point 10 minutes early.', driverInfo: "Your assigned driver's details will be sent to you before the tour via WhatsApp/LINE." },
+  ko: { ready: '집합 시간 10분 전까지 도착해 주세요.', driverInfo: '배정된 기사 정보는 투어 전에 카카오톡/WhatsApp/LINE으로 보내드립니다.' },
+  ja: { ready: '集合時間の10分前までに集合場所へお越しください。', driverInfo: '担当ドライバーの情報は、ツアー前にWhatsApp/LINEでお送りします。' },
+  zh: { ready: '请在集合时间前10分钟到达集合地点。', driverInfo: '司机信息将在行程开始前通过WhatsApp/LINE发送给您。' },
+};
+export const MEETING_POINT_VOUCHER_READY = 'Please arrive at the meeting point 10 minutes early';
+export const MEETING_POINT_VOUCHER_DRIVER = "Your assigned driver's details will be sent to you before the tour via KakaoTalk/WhatsApp/LINE.";
+
 // 처리기(booking-processor.js airportMemoLine)가 memo 앞에 붙이는 공항 안내 줄을 같은 식으로 다시 만들어 떼어 낸다
 // (메일이 읽는 쪽만, 2026-12-13 Astra 2). 뗀 뒤에는 'Tour:' 가 다시 첫 조각이고, 손님이 공항 칸에 ' | Tour: …' 를
 // 적어도 그 글은 떼어 낸 안내 줄 안에 있어 투어 조각으로 읽히지 않는다. 안 맞으면 memo 그대로(투어 이름 등이 빠질 뿐).

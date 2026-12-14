@@ -9,6 +9,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { needsEmailConnection, requestEmailConnection } from '@/lib/connectEmail';
 import { customerVehicleLabel } from '@/lib/customerVehicleLabel.js';
 import { prettyProductLabel } from '@/lib/productLabel';
+import { isMeetingPointProduct, meetingPointFor } from '@/lib/meetingPoint';
 import { translations } from '@/i18n';
 import { authFetch, authDownload } from '@/lib/authFetch';
 import { toast } from 'sonner';
@@ -683,7 +684,10 @@ function BookingDetailModal({
           </div>
           <DetailRow label={fallback.service} value={prettyProductLabel(booking.productType, language)} />
           <DetailRow label={fallback.date} value={booking.tourDate || '-'} />
-          {booking.pickupLocation && <DetailRow label={fallback.pickup} value={booking.pickupLocation} />}
+          {/* 서울 나이트투어 = 손님 호텔 픽업이 아니라 집합 장소(src/lib/meetingPoint.ts). 호텔 칸이 비어도 보인다. */}
+          {isMeetingPointProduct(booking.productType)
+            ? <DetailRow label={meetingPointFor(language).label} value={meetingPointFor(language).note} />
+            : booking.pickupLocation && <DetailRow label={fallback.pickup} value={booking.pickupLocation} />}
           {booking.dropoffLocation && <DetailRow label={fallback.dropoff} value={booking.dropoffLocation} />}
           {booking.vehicleType && <DetailRow label={fallback.vehicle} value={customerVehicleLabel(booking.vehicleType)} />}
           <DetailRow label={fallback.pax} value={`${booking.paxCount}${i18n.maxUnit || ''}`} />

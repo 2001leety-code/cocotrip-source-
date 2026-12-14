@@ -4,12 +4,14 @@
  * 마이페이지 예약 — 날짜 변경 저장 뒤 초점 복귀 (2026-10-23, 후속 ②b Astra r3).
  * 저장하면 목록이 로딩 화면으로 바뀌었다 돌아온다(카드 언마운트) → 모달 언마운트 시점의 복귀는 대상이 없다.
  * 잠그는 것: 재조회가 끝난 뒤 그 예약 카드의 "수정" 버튼에 초점 · 카드 버튼이 없으면 목록 컨테이너로 폴백.
+ * + 예약 상세(2026-12-14, PR #1585): 서울 나이트투어는 "픽업: <손님 호텔>" 대신 집합 장소(api MEETING_POINT 문구).
  */
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import en from '../../src/i18n/locales/en.json';
+import { MEETING_POINT } from '../../api/_shared/booking-details.js';
 
 void React;
 
@@ -92,5 +94,43 @@ describe('MyBookingsTab — focus after a saved date change', () => {
     await waitFor(() => expect(document.querySelector('.customer-bookings-root')).toBeTruthy());
     expect(cardModifyButton()).toBeUndefined();
     await waitFor(() => expect(document.activeElement).toBe(document.querySelector('.customer-bookings-root')));
+  });
+});
+
+describe('MyBookingsTab detail — Seoul Night Tour meeting point', () => {
+  const HOTEL = 'Sample Hotel Myeongdong';
+  async function openDetail(b: any, language: 'ko' | 'en') {
+    authFetchMock.mockImplementation(async (path: string) => {
+      if (path.startsWith('/api/my-bookings')) return list([b]);
+      throw new Error(`unexpected ${path}`);
+    });
+    render(<MemoryRouter><MyBookingsTab userEmail="m@example.com" language={language} /></MemoryRouter>);
+    await waitFor(() => expect(document.querySelector('.customer-booking-card')).toBeTruthy());
+    fireEvent.click(document.querySelector('.customer-booking-card') as HTMLElement);
+    return screen.findByRole('dialog');
+  }
+
+  for (const productType of ['tour_seoul_night', 'tour-seoul-night']) {
+    for (const lang of ['ko', 'en'] as const) {
+      it(`${productType} · ${lang}: meeting point label + note, not the guest hotel`, async () => {
+        const dialog = await openDetail(booking({ productType, pickupLocation: HOTEL }), lang);
+        expect(within(dialog).getByText(MEETING_POINT[lang].label)).toBeTruthy();
+        expect(within(dialog).getByText(MEETING_POINT[lang].note)).toBeTruthy();
+        expect(within(dialog).queryByText(HOTEL)).toBeNull();
+        expect(within(dialog).queryByText(getWizardI18n(lang).mbDetailPickup || 'Pickup')).toBeNull();
+      });
+    }
+  }
+
+  it('night tour without a hotel still shows the meeting point', async () => {
+    const dialog = await openDetail(booking({ productType: 'tour_seoul_night', pickupLocation: '' }), 'en');
+    expect(within(dialog).getByText(MEETING_POINT.en.note)).toBeTruthy();
+  });
+
+  it('charter booking still shows the pickup label + hotel', async () => {
+    const dialog = await openDetail(booking({ productType: 'charter_seoul_city', pickupLocation: HOTEL }), 'en');
+    expect(within(dialog).getByText(HOTEL)).toBeTruthy();
+    expect(within(dialog).getByText(i18n.mbDetailPickup || 'Pickup')).toBeTruthy();
+    expect(within(dialog).queryByText(MEETING_POINT.en.label)).toBeNull();
   });
 });

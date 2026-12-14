@@ -13,6 +13,7 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { Header } from '@/sections/Header';
 import { Footer } from '@/sections/Footer';
 import { manageFetch } from '@/lib/manageFetch';
+import { isMeetingPointProduct, meetingPointFor } from '@/lib/meetingPoint';
 import { BookingDateChangeModal, type DateChangeResult } from '@/components/BookingDateChangeModal';
 import {
   AlertDialog,
@@ -29,6 +30,8 @@ type ManagedBooking = {
   bookingRef: string;
   label: string;
   labels?: Partial<Record<string, string>>;
+  /** api/booking-manage.js 가 내려 주는 상품 코드(집합 장소 상품 판정용). */
+  productType?: string;
   tourDate: string;
   tourTime: string;
   paxCount: number;
@@ -173,7 +176,10 @@ export default function BookingManagePage() {
     [copy.bmTour, booking.labels?.[language] || booking.label],
     [copy.bmDate, [booking.tourDate, booking.tourTime].filter(Boolean).join(' ')],
     [copy.bmPax, String(booking.paxCount || '')],
-    [copy.bmPickup, booking.pickupLocation],
+    // 서울 나이트투어 = 손님 호텔 픽업이 아니라 집합 장소(src/lib/meetingPoint.ts).
+    isMeetingPointProduct(booking.productType)
+      ? [meetingPointFor(language).label, meetingPointFor(language).note]
+      : [copy.bmPickup, booking.pickupLocation],
     [copy.bmVehicle, booking.vehicleType],
     [copy.bmAmount, booking.amountUSD ? `${booking.currency} ${booking.amountUSD}` : ''],
     [copy.bmStatus, statusLabel(booking.status)],

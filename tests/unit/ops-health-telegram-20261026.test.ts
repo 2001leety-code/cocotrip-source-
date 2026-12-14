@@ -129,7 +129,9 @@ describe('D4 — 나머지 4곳은 동적 값을 escapeTelegram 으로 감싼다
     const s = read('api/telegram-webhook-admin.js');
     expect(s).toContain('예약번호: <code>${escapeHtmlLocal(orderID)}</code>');
     expect(s).toContain("픽업: ${escapeHtmlLocal(booking.pickupLocation || '-')}");
-    expect(s).toContain('메모: ${escapeHtmlLocal(booking.memo)}');
+    // 2026-12-14 PR 3: 나이트투어는 메모의 Pickup 조각을 뺀 memo 를 쓴다 — escape 는 그대로.
+    expect(s).toContain('메모: ${escapeHtmlLocal(memo)}');
+    expect(s).not.toContain('메모: ${memo}');
   });
   it('같은 파일의 나머지 HTML 알림도 escape (형제 경로)', () => {
     const b = read('api/booking-processor.js');

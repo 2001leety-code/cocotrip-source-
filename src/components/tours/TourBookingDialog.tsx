@@ -113,6 +113,8 @@ const I18N: Record<Language, {
   next: string; back: string;
   phone: string; phonePh: string;
   pickup: string; pickupPh: string;
+  /** 서울 나이트투어 — 집합 장소가 정해져 있어 칸은 숙소, 폼 위에 집합 장소 한 줄 (2026-12-14 운영자 문구 승인). */
+  pickupNight: string; meetNight: string;
   whatsapp: string; whatsappPh: string;
   line: string; linePh: string;
   memo: string; memoPh: string;
@@ -133,6 +135,7 @@ const I18N: Record<Language, {
         next: '결제 단계로', back: '이전',
         phone: '휴대폰 번호', phonePh: '예: +82 10 1234 5678',
         pickup: '픽업 호텔/주소', pickupPh: '예: 명동 롯데호텔, 종로구 ○○○',
+        pickupNight: '숙소 호텔/주소', meetNight: '집합 장소: 오후 6시, 명동역 3번 출구 옆 작은 공원 (명동성당 방향)',
         whatsapp: 'WhatsApp ID', whatsappPh: '+82 10 1234 5678',
         line: 'LINE ID', linePh: 'cocotrip_user',
         memo: '특별 요청 / 메모', memoPh: '카시트, 접근성, 시간 변경, 픽업 위치 등',
@@ -148,6 +151,7 @@ const I18N: Record<Language, {
         next: 'Continue to payment', back: 'Back',
         phone: 'Mobile number', phonePh: 'e.g. +1 555 123 4567',
         pickup: 'Pickup hotel / address', pickupPh: 'e.g. Lotte Hotel Myeongdong',
+        pickupNight: 'Your hotel / address', meetNight: 'Meeting point: 6 PM at the small park beside Myeongdong Station Exit 3 (toward Myeongdong Cathedral)',
         whatsapp: 'WhatsApp ID', whatsappPh: '+1 555 123 4567',
         line: 'LINE ID', linePh: 'cocotrip_user',
         memo: 'Special requests / notes', memoPh: 'Kids, accessibility, pickup details, etc.',
@@ -163,6 +167,7 @@ const I18N: Record<Language, {
         next: '決済へ進む', back: '戻る',
         phone: '携帯番号', phonePh: '例: +81 90 1234 5678',
         pickup: 'ピックアップホテル / 住所', pickupPh: '例: 明洞ロッテホテル',
+        pickupNight: 'ご宿泊ホテル / 住所', meetNight: '集合場所：18時に明洞駅3番出口横の小さな公園（明洞聖堂方面）',
         whatsapp: 'WhatsApp ID', whatsappPh: '+81 90 1234 5678',
         line: 'LINE ID', linePh: 'cocotrip_user',
         memo: '特別なリクエスト / メモ', memoPh: 'チャイルドシート、バリアフリー、時間変更、ピックアップ場所など',
@@ -178,6 +183,7 @@ const I18N: Record<Language, {
         next: '前往支付', back: '上一步',
         phone: '手机号码', phonePh: '例: +86 138 1234 5678',
         pickup: '接送酒店 / 地址', pickupPh: '例: 明洞乐天酒店',
+        pickupNight: '入住酒店 / 地址', meetNight: '集合地点：18:00在明洞站3号出口旁的小公园（明洞圣堂方向）',
         whatsapp: 'WhatsApp ID', whatsappPh: '+86 138 1234 5678',
         line: 'LINE ID', linePh: 'cocotrip_user',
         memo: '特别要求 / 备注', memoPh: '儿童座椅、无障碍需求、时间调整、接送地点等',
@@ -415,6 +421,9 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   const dateText = date || labels.pickDate;
 
   const productType = useMemo(() => getTourProductType(tour.id), [tour.id]);
+  // 서울 나이트투어 = 명동역 3번 출구 작은 공원 집합(메일·바우처 api/_shared/booking-details.js isMeetingPointBooking 과 같은 판정).
+  //   보이는 글자만 바뀐다 — 호텔 칸 값(pickupAddress)·memo·결제/장바구니 값은 그대로.
+  const meetsAtPoint = productType === 'tour_seoul_night';
   const availability = useMemo(() => {
     if (!date) return { available: true } as const;
     const fsEntry = firestoreCache.get(date);
@@ -805,6 +814,12 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
             phone 은 controlled, 약관은 termsAgreed SSOT 동기, addon/할인/CTA 는 숨기고
             footerSlot 으로 가격 태그를 렌더 (PayPal 버튼은 DialogFooter 가 소유).
             SMS 본인인증(BookingConsent)은 제거 (2026-06-30 운영자 결정). */}
+        {step === 2 && meetsAtPoint && (
+          // 입력 칸과 같은 색 토큰(customer-night.css --tour-booking-field-*) — 데스크톱·모바일 둘 다 읽히게.
+          <p className="mt-2 mb-3 rounded-xl px-3 py-2.5 text-[14px] leading-5 font-semibold break-keep" style={{ color: 'var(--tour-booking-field-fg)', background: 'var(--tour-booking-field-bg)', border: '1px solid color-mix(in srgb, var(--tour-booking-field-fg) 16%, transparent)' }}>
+            {labels.meetNight}
+          </p>
+        )}
         {step === 2 && (
         <BookingInfoForm
           eyebrow={labels.step2Title}
@@ -813,7 +828,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
           paxText={paxText}
           thumbnailUrl={tour.thumbnail}
           isAirport={false}
-          meetingLabel={labels.pickup}
+          meetingLabel={meetsAtPoint ? labels.pickupNight : labels.pickup}
           baseStr={baseDisplayStr}
           meetingStr=""
           childSeatStr=""

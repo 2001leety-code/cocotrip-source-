@@ -31,6 +31,7 @@ import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { translate } from './_shared/translator.js';
 import { sendDispatchToDriver, broadcastDispatchToDrivers, DISPATCH_RETENTION_NOTICE } from './_shared/dispatch-helpers.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
+import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoWithoutPickup } from './_shared/booking-details.js';
 import { isUnassigned } from './_crons/dispatch-reminder.js';
 import { bookingGuestName } from './_shared/booking-contact.js';
 import { morningBriefingTask } from './_crons/morning-briefing.js';
@@ -685,6 +686,8 @@ export async function handleDispatchCommand(botToken, p) {
   // 3. 기사봇으로 배차 메시지 발송 (인라인 키보드)
   // 손님 바우처·메일과 같은 시각(HH:MM 꼴만 통과, 없으면 줄 없음) — 자동 배차 글(dispatch-helpers)과 같은 줄.
   const pickupTime = bookingPickupTime(booking);
+  // 집합 장소 상품: 메모의 'Pickup: 손님 호텔' 조각은 기사 글에서 뺀다(자동 배차 글과 같게, 저장 메모는 그대로).
+  const memo = isMeetingPointBooking(booking) ? memoWithoutPickup(booking.memo) : booking.memo;
   const dispatchText =
     `<b>새 배차 요청</b>\n` +
     `예약번호: <code>${escapeHtmlLocal(orderID)}</code>\n` +
@@ -692,9 +695,12 @@ export async function handleDispatchCommand(botToken, p) {
     `날짜: ${escapeHtmlLocal(booking.tourDate || '-')}\n` +
     (pickupTime ? `시간: ${pickupTime}\n` : '') +
     `인원: ${escapeHtmlLocal(booking.paxCount || '?')}명\n` +
-    `픽업: ${escapeHtmlLocal(booking.pickupLocation || '-')}\n` +
+    // 집합 장소 상품(서울 나이트투어): 자동 배차 글(dispatch-helpers)과 같은 집합 줄 — 손님 호텔로 가지 않게.
+    (isMeetingPointBooking(booking)
+      ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})\n`
+      : `픽업: ${escapeHtmlLocal(booking.pickupLocation || '-')}\n`) +
     (booking.dropoffLocation ? `드롭오프: ${escapeHtmlLocal(booking.dropoffLocation)}\n` : '') +
-    (booking.memo ? `\n메모: ${escapeHtmlLocal(booking.memo)}\n` : '') +
+    (memo ? `\n메모: ${escapeHtmlLocal(memo)}\n` : '') +
     `\n10분 내 응답 부탁드립니다.\n${DISPATCH_RETENTION_NOTICE}`;
 
   const sent = await callBot(driverBotToken, 'sendMessage', {

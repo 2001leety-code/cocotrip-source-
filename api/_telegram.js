@@ -12,6 +12,7 @@ import { isPreviewSuppressed, operatorSuppressedReceipt } from './_shared/previe
 import { productDisplayLabel } from './_shared/pricing.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
+import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME } from './_shared/booking-details.js';
 
 const TELEGRAM_API = 'https://api.telegram.org';
 
@@ -157,7 +158,10 @@ PayPal 거래ID: <code>${booking.transactionId || '-'}</code>
  */
 export async function sendDispatchAlert(booking) {
   const kst = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
-  const route = [booking.pickupLocation, booking.dropoffLocation].filter(Boolean).join(' → ') || '-';
+  // 집합 장소 상품(서울 나이트투어): 경로 첫머리 = 집합 장소·시각(손님 메일·기사 배차 글과 같게). 손님이 적은 숙소는 참고로 괄호에.
+  const route = isMeetingPointBooking(booking)
+    ? `집합 ${MEETING_POINT_TIME} ${MEETING_POINT.ko.place}${booking.pickupLocation ? ` (숙소: ${booking.pickupLocation})` : ''}`
+    : [booking.pickupLocation, booking.dropoffLocation].filter(Boolean).join(' → ') || '-';
   // 손님 바우처·메일에 찍히는 시각과 같은 값(HH:MM 꼴만 통과). 없으면 줄 없음.
   const pickupTime = bookingPickupTime(booking);
 

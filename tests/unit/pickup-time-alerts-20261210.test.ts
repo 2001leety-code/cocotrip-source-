@@ -66,3 +66,32 @@ describe('자동 배차·/redispatch 글(dispatch-helpers) — 시간 줄', () =
     expect(await driverText(BOOKING)).not.toContain('시간:');
   });
 });
+
+// 2026-12-14 (PR 3): 서울 나이트투어 — 기사 배차 글·운영 배차 알림이 손님 메일과 같은 집합 장소·시각(손님 호텔로 가지 않게).
+describe('서울 나이트투어 — 배차 글·배차 알림 = 집합 장소', () => {
+  const NIGHT = { ...BOOKING, product: 'tour_seoul_night', pickupLocation: 'L7 Myeongdong' };
+  it('자동 배차 글: 픽업(손님 호텔) 대신 "집합: 명동역 3번 출구 작은 공원 (18:00)" — 예약 문서 productType 꼴도', async () => {
+    for (const b of [NIGHT, { ...NIGHT, product: undefined, productType: 'tour-seoul-night' }]) {
+      const t = await driverText(b);
+      expect(t).toContain('인원: 2명\n집합: 명동역 3번 출구 작은 공원 (18:00)\n');
+      expect(t).not.toContain('픽업:');
+      expect(t).not.toContain('L7 Myeongdong');
+    }
+    expect(await driverText(BOOKING)).toContain('픽업: Hotel\n');
+  });
+  it('운영 배차 알림 경로: 집합 시각·장소가 먼저, 손님이 적은 숙소는 괄호 참고', async () => {
+    expect(await alertText(NIGHT)).toContain('경로: 집합 18:00 명동역 3번 출구 작은 공원 (숙소: L7 Myeongdong)');
+    expect(await alertText({ ...NIGHT, pickupLocation: '' })).toContain('경로: 집합 18:00 명동역 3번 출구 작은 공원');
+    expect(await alertText(BOOKING)).toContain('경로: Hotel');
+  });
+});
+
+describe('서울 나이트투어 — 기사 글 메모에서 손님 호텔 조각 빼기', () => {
+  const MEMO = 'Tour: Seoul Night Tour | 2 pax | EN driver | Phone: +1 555 0100 | Pickup: L7 Myeongdong | Messenger: none | Notes: late flight';
+  it('자동 배차 글: 메모의 Pickup 조각만 빠지고 나머지는 그대로, 다른 상품 메모는 그대로', async () => {
+    const t = await driverText({ ...BOOKING, product: 'tour_seoul_night', pickupLocation: 'L7 Myeongdong', memo: MEMO });
+    expect(t).not.toContain('L7 Myeongdong');
+    expect(t).toContain('Phone: +1 555 0100 | Messenger: none | Notes: late flight');
+    expect(await driverText({ ...BOOKING, memo: MEMO })).toContain('Pickup: L7 Myeongdong');
+  });
+});

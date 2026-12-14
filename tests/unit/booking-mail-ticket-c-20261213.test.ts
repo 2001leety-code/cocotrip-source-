@@ -42,7 +42,8 @@ const BASE = {
   bookingRef: 'CT-20261213-001',
   customerName: 'Alex',
   customerEmail: 'alex.kim@example.com',
-  product: 'tour_seoul_night',
+  // 2026-12-14 (PR 3): 바탕 예약 = 손님 호텔 픽업이 있는 보통 상품. 나이트투어(집합 장소)는 아래 'N.' 묶음이 따로 본다.
+  product: 'charter_seoul_city',
   tourDate: '2026-12-20',
   pickupLocation: 'Lotte Hotel Seoul',
   dropoffLocation: '',
@@ -73,6 +74,8 @@ const STATES: Record<string, Args> = {
   wallet: [BASE, WALLET, null, true],
   itinerary: [BASE, null, ITIN, true],
   noName: [{ ...BASE, customerName: '' }, null, null, true],
+  // 2026-12-14 (PR 3): 나이트투어(집합 장소, 운영처럼 시각 없음) — 새 문구도 이모지·느낌표·색 검사를 지난다.
+  night: [{ ...BASE, product: 'tour_seoul_night' }, null, null, true],
   longest: [{ ...BASE, pickupTime: '07:40', airport: AIR, dropoffLocation: 'Gangnam Station', memo: TOUR_MEMO, vehicleType: 'staria', requiresReconciliation: true }, WALLET, null, true],
 };
 const build = (state: string, lang: string) => {
@@ -150,7 +153,8 @@ describe('2·3. 4개 언어 × 상태 — 글자 검사', () => {
 
   it.each(LANGS)('%s: 머리말에 상품 이름 없음 · 안내 줄에 <strong> 없음 · WhatsApp 번호', (lang) => {
     const { html, text } = build('default', lang);
-    const h1 = /<h1[^>]*>([^<]*)<\/h1>/.exec(html)![1];
+    // 머리말은 나이트투어 예약으로 그려 본다(바탕 예약은 차터라 그 이름이 처음부터 없다).
+    const h1 = /<h1[^>]*>([^<]*)<\/h1>/.exec(build('night', lang).html)![1];
     expect(h1).not.toContain('Seoul Night Tour');
     expect(h1).not.toContain('나이트투어');
     expect(html).not.toContain('<strong>');
@@ -648,5 +652,106 @@ describe('R3-4. 지갑 주소 = href 속성 escape (실제 HTML)', () => {
     expect(html).toContain('a=1&amp;b=&quot;x&quot;&gt;&lt;script&gt;');
     expect(html).not.toContain('"><script');
     expect(html).not.toContain('<script');
+  });
+});
+
+// ── PR 3 (2026-12-14): 서울 나이트투어 = 명동역 3번 출구 작은 공원 집합 (운영자 문구 승인 "그렇게해 고칠거없어", 시각 "6시 넣기") ──
+const MEET_LABEL: Record<Lang, string> = { en: 'Meeting point', ko: '집합 장소', ja: '集合場所', zh: '集合地点' };
+const MEET_PLACE: Record<Lang, string> = { en: 'Myeongdong Station Exit 3 Small Park', ko: '명동역 3번 출구 작은 공원', ja: '明洞駅3番出口の小さな公園', zh: '明洞站3号出口的小公园' };
+const NOTE_MEET: Record<Lang, string> = {
+  en: 'We meet at 6 PM at the small park beside Myeongdong Station Exit 3. Exit 3 faces Myeongdong Cathedral.',
+  ko: '오후 6시, 명동역 3번 출구 옆 작은 공원에서 만나 출발합니다. 3번 출구는 명동성당 방향입니다.',
+  ja: '18時に明洞駅3番出口横の小さな公園で合流して出発します。3番出口は明洞聖堂方面です。',
+  zh: '18:00在明洞站3号出口旁的小公园会合后出发。3号出口朝明洞圣堂方向。',
+};
+const NIGHT = { ...BASE, product: 'tour_seoul_night', pickupTime: '18:00' };
+// 나이트투어 "투어 전에 확인해 주세요" 두 줄(픽업 말 없음, 2026-12-14 총괄).
+const READY_MEET: Record<Lang, string> = { en: 'Please arrive at the meeting point 10 minutes early.', ko: '집합 시간 10분 전까지 도착해 주세요.', ja: '集合時間の10分前までに集合場所へお越しください。', zh: '请在集合时间前10分钟到达集合地点。' };
+const DRIVER_MEET: Record<Lang, string> = { en: "Your assigned driver's details will be sent to you before the tour via WhatsApp/LINE.", ko: '배정된 기사 정보는 투어 전에 카카오톡/WhatsApp/LINE으로 보내드립니다.', ja: '担当ドライバーの情報は、ツアー前にWhatsApp/LINEでお送りします。', zh: '司机信息将在行程开始前通过WhatsApp/LINE发送给您。' };
+const READY_OLD: Record<Lang, string> = { en: 'Please be ready 10 minutes before pickup time.', ko: '픽업 시간 10분 전까지 준비해 주세요.', ja: 'ピックアップ時間の10分前までにご準備ください。', zh: '请在接送时间前10分钟做好准备。' };
+const PICKUP_WORD: Record<Lang, string> = { en: 'pickup', ko: '픽업', ja: 'ピックアップ', zh: '接送' };
+
+describe('N. 서울 나이트투어 — 손님 호텔·호텔 로비 피켓 대신 집합 장소', () => {
+  it.each(LANGS)('%s: 집합 장소 줄·안내가 HTML·글자판에 있고 손님 호텔·피켓·호텔 로비가 없다', (lang) => {
+    // 예약 문서 꼴(productType 만, 하이픈) · 빈 픽업 · 공항 칸이 붙은 꼴도 같은 결과.
+    for (const b of [NIGHT, { ...BASE, product: undefined, productType: 'tour-seoul-night' }, { ...NIGHT, pickupLocation: '' }, { ...NIGHT, airport: { flightNumber: 'KE085' } }]) {
+      const out = buildDefaultConfirmationEmail(b, null, null, lang);
+      const why = JSON.stringify(b);
+      expect(out.html, why).toContain(`">${MEET_LABEL[lang]}</p>`);
+      expect(out.html, why).toContain(`>${MEET_PLACE[lang]}</p>`);
+      expect(out.text, why).toContain(`\n${MEET_LABEL[lang]}:  ${MEET_PLACE[lang]}\n`);
+      for (const s of [out.html, out.text]) {
+        expect(s, why).toContain(NOTE_MEET[lang]);
+        expect(s, why).not.toContain(NOTE_SIGN[lang]);
+        expect(s, why).not.toContain(LOBBY[lang]);
+        expect(s, why).not.toContain('Lotte Hotel Seoul');
+      }
+      expect(hasLabel(out, PICKUP[lang]), why).toBe(false);
+      // 안내 줄: 픽업 말 없이 기사 정보(투어 전) → 집합 10분 전 도착 → 집합 안내(피켓 자리).
+      for (const s of [out.html, out.text]) {
+        expect(s, why).toContain(READY_MEET[lang]);
+        expect(s, why).toContain(DRIVER_MEET[lang]);
+        expect(s, why).not.toContain(READY_OLD[lang]);
+      }
+      const before = out.text.slice(out.text.indexOf(DRIVER_MEET[lang]), out.text.indexOf(NOTE_MEET[lang]));
+      expect(before.toLowerCase(), why).not.toContain(PICKUP_WORD[lang]);
+      expect(out.text.indexOf(NOTE_MEET[lang]), why).toBeGreaterThan(out.text.indexOf(READY_MEET[lang]));
+      expect(out.text.indexOf(READY_MEET[lang]), why).toBeGreaterThan(out.text.indexOf(DRIVER_MEET[lang]));
+      expect(out.text.indexOf(DRIVER_MEET[lang]), why).toBeGreaterThan(0);
+    }
+  });
+
+  it.each(LANGS)('%s: 같은 예약을 보통 상품으로 바꾸면 지금 글자 그대로(픽업 줄·손님 호텔·피켓)', (lang) => {
+    const out = buildDefaultConfirmationEmail({ ...NIGHT, product: 'charter_seoul_city' }, null, null, lang);
+    expect(hasLabel(out, PICKUP[lang])).toBe(true);
+    expect(out.text).toContain(`\n${PICKUP[lang]}:  Lotte Hotel Seoul\n`);
+    expect(out.html).toContain(NOTE_SIGN[lang]);
+    for (const s of [out.html, out.text]) {
+      expect(s).not.toContain(MEET_LABEL[lang]);
+      expect(s).not.toContain(NOTE_MEET[lang]);
+      // "투어 전에 확인해 주세요" 두 줄도 옛 글자(픽업) 그대로.
+      expect(s).toContain(READY_OLD[lang]);
+      expect(s).not.toContain(READY_MEET[lang]);
+      expect(s).not.toContain(DRIVER_MEET[lang]);
+    }
+  });
+
+  it('사이트 글 잠금: 집합 장소 값이 tours.ts 나이트투어 집합 정류지 이름이나 투어 설명에 그대로 있다', () => {
+    const tours = readFileSync(resolve(__dirname, '../../src/data/tours.ts'), 'utf8');
+    for (const lang of LANGS) expect(tours, lang).toContain(MEET_PLACE[lang]);
+  });
+
+  it('사이트 시각 잠금: 집합 시각 = tours.ts 나이트투어 첫 정류지 time · 메일 4개 언어·바우처·예약 창 줄이 그 시각을 말한다', async () => {
+    const { MEETING_POINT, MEETING_POINT_TIME, MEETING_POINT_VOUCHER_NOTE } = await import('../../api/_shared/booking-details.js');
+    const tours = readFileSync(resolve(__dirname, '../../src/data/tours.ts'), 'utf8');
+    const site = /'tour-seoul-night': \[\s*\{\s*time: '(\d\d:\d\d)'/.exec(tours);
+    expect(site && site[1]).toBe(MEETING_POINT_TIME);
+    // ponytail: 오후 시각만 다룬다(집합 18:00). 오전 집합 상품이 생기면 여기서 AM 도 만든다.
+    const h = Number(MEETING_POINT_TIME.slice(0, 2));
+    const said: Record<Lang, string> = { en: `${h - 12} PM`, ko: `오후 ${h - 12}시`, ja: `${h}時`, zh: MEETING_POINT_TIME };
+    for (const lang of LANGS) {
+      expect(MEETING_POINT[lang].note, lang).toContain(said[lang]);
+      expect(MEETING_POINT[lang].note, lang).toBe(NOTE_MEET[lang]);
+    }
+    expect(MEETING_POINT_VOUCHER_NOTE).toContain(said.en);
+    const dialog = readFileSync(resolve(__dirname, '../../src/components/tours/TourBookingDialog.tsx'), 'utf8');
+    const lines = [...dialog.matchAll(/meetNight: '([^']+)'/g)].map((x) => x[1]);
+    expect(lines).toHaveLength(4);
+    // I18N 순서 = ko, en, ja, zh — 언어마다 자기 줄이 그 시각과 집합 장소를 말한다.
+    (['ko', 'en', 'ja', 'zh'] as const).forEach((lang, i) => {
+      expect(lines[i], lang).toContain(said[lang]);
+      expect(lines[i], lang).toContain(lang === 'en' ? 'Myeongdong Station Exit 3' : MEET_PLACE[lang].slice(0, 4));
+    });
+  });
+
+  it.each(LANGS)('%s: 무료 취소 마감 알림 메일(D-4)도 집합 장소 — 손님 호텔 아님, 다른 상품은 그대로', async (lang) => {
+    const { buildReminderEmail } = await import('../../api/_crons/refund-reminder.js');
+    const night = buildReminderEmail({ bookingRef: 'CT-1', productType: 'tour-seoul-night', tourDate: '2026-12-20', pickupLocation: 'L7 Myeongdong', paxCount: 2 }, lang);
+    expect(night.text).toContain(`${MEET_LABEL[lang]}: ${MEET_PLACE[lang]}`);
+    expect(night.html).toContain(MEET_PLACE[lang]);
+    expect(night.html + night.text).not.toContain('L7 Myeongdong');
+    const other = buildReminderEmail({ bookingRef: 'CT-1', productType: 'charter_seoul_city', tourDate: '2026-12-20', pickupLocation: 'L7 Myeongdong', paxCount: 2 }, lang);
+    expect(other.text).toContain('L7 Myeongdong');
+    expect(other.html + other.text).not.toContain(MEET_PLACE[lang]);
   });
 });

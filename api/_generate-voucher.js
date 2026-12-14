@@ -27,7 +27,7 @@ import { Buffer } from 'buffer';
 import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
-import { isNoRideBooking } from './_shared/booking-details.js';
+import { isNoRideBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_VOUCHER_NOTE, MEETING_POINT_VOUCHER_READY, MEETING_POINT_VOUCHER_DRIVER } from './_shared/booking-details.js';
 
 const VOUCHER_VEHICLES = new Set(['Hyundai Staria', 'Sprinter', 'Bus']);
 
@@ -42,6 +42,8 @@ function buildVoucherHtml(booking, qrDataUrl) {
   // 2026-12-13 (총괄): 차·기사가 없는 상품(AI 플래너, 메일과 같은 판정)은 픽업·시각·하차·차량 줄과
   // 기사·픽업 안내(기사 연락·10분 전 준비·호텔 로비 이름표)를 뺀다. 다른 상품의 바우처는 글자 하나 안 바뀐다.
   const noRide = isNoRideBooking(booking);
+  // 2026-12-14 (운영자 문구 승인): 서울 나이트투어는 손님 호텔 대신 집합 장소(사이트 src/data/tours.ts 집합 정류지)를 쓴다.
+  const meetAt = isMeetingPointBooking(booking);
   const bookingRef = escapeHtml(booking.bookingRef || 'CT-PENDING');
   const transactionId = escapeHtml(booking.transactionId || '-');
   const customerName = escapeHtml(booking.customerName || '');
@@ -65,11 +67,13 @@ function buildVoucherHtml(booking, qrDataUrl) {
     ? `\n      <tr><td class="label">Pickup / Start Time</td><td class="value">${pickupTime} (Korea time)</td></tr>`
     : '';
   const rideRows = noRide ? '' : `
-      <tr><td class="label">Pickup</td><td class="value">${pickupLocation}</td></tr>
+      ${meetAt
+        ? `<tr><td class="label">Meeting Point</td><td class="value">${MEETING_POINT.en.place}</td></tr>`
+        : `<tr><td class="label">Pickup</td><td class="value">${pickupLocation}</td></tr>`}
       <tr><td class="label">Destination</td><td class="value">${dropoffLocation}</td></tr>`;
   const driverRows = noRide ? '' : `
     <div class="label">Driver Details</div>
-    <div class="contact">Your assigned driver's details will be sent to you before pickup via KakaoTalk/WhatsApp/LINE.</div>`;
+    <div class="contact">${meetAt ? MEETING_POINT_VOUCHER_DRIVER : "Your assigned driver's details will be sent to you before pickup via KakaoTalk/WhatsApp/LINE."}</div>`;
 
   const reconciliationNotice = booking.requiresReconciliation
     ? `
@@ -247,9 +251,9 @@ function buildVoucherHtml(booking, qrDataUrl) {
     <div class="notes">
       <h3>IMPORTANT NOTES</h3>
       <ul>${noRide ? '' : `
-        <li>Please be ready 10 minutes before pickup time</li>`}
+        <li>${meetAt ? MEETING_POINT_VOUCHER_READY : 'Please be ready 10 minutes before pickup time'}</li>`}
         <li>Contact CocoTrip via WhatsApp if needed</li>${noRide ? '' : `
-        <li>Driver will hold a sign with your name at hotel lobby</li>`}
+        <li>${meetAt ? MEETING_POINT_VOUCHER_NOTE : 'Driver will hold a sign with your name at hotel lobby'}</li>`}
       </ul>
     </div>
     <div class="qr-box">

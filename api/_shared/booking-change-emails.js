@@ -11,6 +11,7 @@ import { sendEmail } from '../_send-email.js';
 import { isNotificationSuppressed } from './preview-notification-policy.js';
 import { bookingPickupTime } from './pickup-time.js';
 import { bookingGuestName } from './booking-contact.js';
+import { isMeetingPointBooking, MEETING_POINT } from './booking-details.js';
 
 const COPY = {
   en: {
@@ -70,23 +71,27 @@ function pickLang(language) {
 
 /**
  * @param {{ language?: string, bookingRef: string, label: string, oldDate: string, newDate: string, tourTime?: string,
- *   pickupLocation?: string, paxCount?: number, manageUrl?: string|null, myPageUrl?: string|null, voucherAttached?: boolean }} args
+ *   pickupLocation?: string, meetAt?: boolean, paxCount?: number, manageUrl?: string|null, myPageUrl?: string|null, voucherAttached?: boolean }} args
  * @returns {{ subject: string, html: string, text: string }}
  */
 export function buildBookingChangeEmail({
-  language, bookingRef, label, oldDate, newDate, tourTime, pickupLocation, paxCount, manageUrl, myPageUrl, voucherAttached = true,
+  language, bookingRef, label, oldDate, newDate, tourTime, pickupLocation, meetAt = false, paxCount, manageUrl, myPageUrl, voucherAttached = true,
 }) {
-  const c = COPY[pickLang(language)];
+  const lang = pickLang(language);
+  const c = COPY[lang];
   const when = (d) => [d, tourTime].filter(Boolean).join(' ');
   const rows = [
     [c.ref, bookingRef],
     [c.product, label],
     // 시각(HH:MM, 한국 시간)이 있으면 날짜 줄 끝에 시간대를 한 번 — 기본 메일·바우처와 같은 표기
     [c.date, `${when(oldDate)} → ${when(newDate)}${tourTime ? c.koreaTime : ''}`],
-    [c.pickup, pickupLocation],
+    // 집합 장소 상품(서울 나이트투어) = 손님 호텔 대신 집합 장소 — 첨부 바우처·확인 메일과 같은 글(booking-details.js).
+    meetAt ? [MEETING_POINT[lang].label, MEETING_POINT[lang].place] : [c.pickup, pickupLocation],
     [c.pax, paxCount ? String(paxCount) : ''],
   ].filter(([, v]) => Boolean(v));
   const voucherLine = voucherAttached ? c.attached : c.noVoucher;
+  // 집합 장소 상품: 확인 메일과 같은 안내 문장(시각 포함) — 운영 예약은 시각이 저장되지 않아 날짜 줄에 시각이 없다.
+  const meetNote = meetAt ? MEETING_POINT[lang].note : '';
   const link = manageUrl
     ? { href: manageUrl, label: c.manage, note: c.manageNote }
     : (myPageUrl ? { href: myPageUrl, label: c.myPage, note: '' } : null);
@@ -97,7 +102,8 @@ export function buildBookingChangeEmail({
 <div style="background:#f0f0fa;border-radius:8px;padding:12px 16px;margin:16px 0;">
 ${rows.map(([k, v]) => `<p style="margin:4px 0;font-size:14px;color:#444;"><strong>${escapeHtml(k)}:</strong> ${escapeHtml(v)}</p>`).join('\n')}
 </div>
-<p style="font-size:14px;line-height:1.6;color:#444;">${escapeHtml(voucherLine)}</p>
+${meetNote ? `<p style="font-size:14px;line-height:1.6;color:#444;">${escapeHtml(meetNote)}</p>
+` : ''}<p style="font-size:14px;line-height:1.6;color:#444;">${escapeHtml(voucherLine)}</p>
 <p style="font-size:14px;line-height:1.6;color:#444;">${escapeHtml(c.policy)}</p>
 ${link ? `<div style="text-align:center;margin:24px 0;"><a href="${escapeAttr(link.href)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#1a1a2e;color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 24px;border-radius:10px;">${escapeHtml(link.label)}</a>${link.note ? `<p style="color:#888;font-size:12px;margin-top:8px;">${escapeHtml(link.note)}</p>` : ''}</div>` : ''}
 <p style="font-size:12px;color:#888;margin-top:24px;padding-top:16px;border-top:1px solid #eee;">${escapeHtml(c.footer)}</p>
@@ -108,6 +114,7 @@ ${link ? `<div style="text-align:center;margin:24px 0;"><a href="${escapeAttr(li
     '',
     ...rows.map(([k, v]) => `${k}: ${v}`),
     '',
+    ...(meetNote ? [meetNote] : []),
     voucherLine,
     c.policy,
     ...(link ? ['', `${link.label}: ${link.href}`, ...(link.note ? [link.note] : [])] : []),
@@ -165,6 +172,7 @@ export async function sendBookingChangeEmail({
     // 새 바우처 PDF 와 같은 시각(_shared/pickup-time.js — 문서 pickupTime·tourTime·memo 꼴).
     tourTime: bookingPickupTime(b) || '',
     pickupLocation: b.pickupLocation || '',
+    meetAt: isMeetingPointBooking(b),
     paxCount: Number(b.paxCount) || 0,
     manageUrl,
     myPageUrl,
