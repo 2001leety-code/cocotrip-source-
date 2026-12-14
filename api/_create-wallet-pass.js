@@ -30,6 +30,7 @@ import { COCOTRIP_WHATSAPP_URL } from '../src/lib/charterFirst.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel } from './_shared/customer-labels.js';
 import { isCustomEstimateProduct } from './_shared/pricing.js';
+import { RECONCILIATION_NOTICE } from './_shared/estimate-consent.js';
 import { sheetsCredentials } from './_google-sheets.js';
 
 function base64url(input) {
@@ -49,48 +50,13 @@ function signRS256JWT(header, payload, privateKey) {
 // 2026-05-04: charter_custom_estimate (zone-fallback) 예약은 ±10% 정산 약관 안내 필수.
 // Google Wallet 의 LocalizedString 형식을 사용해 ko/en/ja/zh 4개 언어를 함께 동봉.
 // 단말기 locale 에 맞는 언어가 자동 노출되며, fallback 은 defaultValue(en).
-const RECONCILIATION_TITLE = {
-  defaultValue: { language: 'en', value: 'Estimate-Based Pricing — Reconciliation Notice (+/-10%)' },
-  translatedValues: [
-    { language: 'ko', value: '추정가 결제 — 정산 안내 (±10%)' },
-    { language: 'ja', value: '見積もりベース料金 — 精算のご案内 (±10%)' },
-    { language: 'zh', value: '预估价支付 — 结算说明 (±10%)' },
-  ],
-};
-
-const RECONCILIATION_BODY = {
-  defaultValue: {
-    language: 'en',
-    value:
-      'Your booking was priced using a regional-average estimate (destination outside our pre-priced matrix). '
-      + 'If actual distance / driving duration differs from the estimate by more than +/-10%, we will reconcile '
-      + '(additional charge or partial refund) within 1 business day after the trip. An itemized statement will '
-      + 'be sent before any adjustment.',
-  },
-  translatedValues: [
-    {
-      language: 'ko',
-      value:
-        '본 예약은 권역 평균 추정가로 결제되었습니다 (사전 가격표 미적용 권역). '
-        + '실제 거리 / 운행 시간이 추정치 대비 ±10% 이상 차이날 경우, 운행 완료 후 1영업일 이내에 '
-        + '추가 청구 또는 부분 환불로 정산해 드립니다. 정산 전 명세서를 먼저 보내드립니다.',
-    },
-    {
-      language: 'ja',
-      value:
-        'このご予約は地域平均の見積もり料金で決済されています(事前価格表対象外エリア)。 '
-        + '実際の距離/運行時間が見積もりより±10%以上異なる場合、運行完了後1営業日以内に '
-        + '追加請求または一部返金で精算いたします。精算前に明細をお送りします。',
-    },
-    {
-      language: 'zh',
-      value:
-        '本订单按区域平均预估价收费(超出预设价格表区域)。 '
-        + '若实际距离/驾驶时长与预估相差超过±10%,我们将在行程结束后1个工作日内 '
-        + '补差价或部分退款进行结算。结算前会先发送明细单。',
-    },
-  ],
-};
+// 2026-12-14: 글 = RECONCILIATION_NOTICE(메일·PDF 바우처와 같은 표, 운영자 문구 B). 순서 ko, ja, zh 그대로.
+const localized = (key) => ({
+  defaultValue: { language: 'en', value: RECONCILIATION_NOTICE.en[key] },
+  translatedValues: ['ko', 'ja', 'zh'].map((language) => ({ language, value: RECONCILIATION_NOTICE[language][key] })),
+});
+const RECONCILIATION_TITLE = localized('title');
+const RECONCILIATION_BODY = localized('body');
 
 function buildWalletPassPayload(issuerId, classId, booking) {
   // 객체 ID = 결제 주문 번호(= bookings 문서 ID)의 해시. 예약마다 다르고, 다시 처리해도 같은 패스.

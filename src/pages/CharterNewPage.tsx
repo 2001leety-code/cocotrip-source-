@@ -236,7 +236,9 @@ function PaymentPanel({
   //   routeCoords 를 모른 채 matrix 직선가로 회귀해 표시≠청구가 되므로 단건 결제만 허용.
   const cartItem = buildCharterCartItem(state, resolved, { hasRoute: routeKm != null, guardian: consent.guardian });
   // 2026-11-22 처리방침: 예약 memo 에 만 14세 미만 동반·보호자 동의(여부·시각·문구 판)를 남긴다. 가격 키 아님.
-  const bookingMemo = [state.notes || '', guardianMemoLine(consent.guardian)].filter(Boolean).join(' | ');
+  // 2026-12-14: 손님 요청 글 앞에 'Notes: ' — 옛 /charter(CharterPage)·장바구니와 같은 꼴. 확인 메일의 '요청 받음' 줄이 이 머리로
+  //   손님 글을 알아보고(글은 안 실음), 첫 조각이 손님 글이 되어 다른 꼴로 읽히는 일도 막는다. 가격·결제 값과 무관.
+  const bookingMemo = [state.notes ? `Notes: ${state.notes}` : '', guardianMemoLine(consent.guardian)].filter(Boolean).join(' | ');
 
   // 2026-06-11 검수 인라인 편집 — 가격무영향(이름/연락처/메모/항공편) + 가벼운 재계산(날짜/시각) 필드만.
   // 저장 → onPatchState → CharterNewPage state patch → useQuoteCalculator/resolveProductType 자동 재계산.

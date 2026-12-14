@@ -26,6 +26,7 @@ import QRCode from 'qrcode';
 import { Buffer } from 'buffer';
 import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { isCustomEstimateProduct } from './_shared/pricing.js';
+import { RECONCILIATION_NOTICE } from './_shared/estimate-consent.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { isNoRideBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_VOUCHER_NOTE, MEETING_POINT_VOUCHER_READY, MEETING_POINT_VOUCHER_DRIVER } from './_shared/booking-details.js';
@@ -77,17 +78,13 @@ function buildVoucherHtml(booking, qrDataUrl) {
     <div class="contact">${meetAt ? MEETING_POINT_VOUCHER_DRIVER : "Your assigned driver's details will be sent to you before pickup via KakaoTalk/WhatsApp/LINE."}</div>`;
 
   // 2026-12-14 (web-10-12): 예약 문서를 그대로 받는 길(바우처 다시 받기·날짜 변경)도 상품 코드로 정산 안내를 붙인다.
+  // 2026-12-14: 글 = RECONCILIATION_NOTICE.en(메일·지갑과 같은 표). PDF 는 영어만 — 서버 Chromium 에 한·중·일 글꼴이 없어(Open Sans 뿐) 번역 글은 □ 로 나온다.
+  //   번역은 확인 메일(메일 언어)과 지갑(폰 언어)에 있다.
   const reconciliationNotice = booking.requiresReconciliation || isCustomEstimateProduct(booking.productType || booking.product)
     ? `
       <div class="reconciliation">
-        <h3>Estimate-Based Pricing — Reconciliation Notice (±10%)</h3>
-        <p>Your booking was priced using a regional-average estimate
-        (destination outside our pre-priced matrix). If the actual distance /
-        driving duration differs from the estimate by more than ±10%, we
-        will reconcile (additional charge or partial refund) within 1
-        business day after the trip. An itemized statement will be sent
-        before any adjustment. (See your confirmation email for KO/JA/ZH
-        translations.)</p>
+        <h3>${escapeHtml(RECONCILIATION_NOTICE.en.title)}</h3>
+        <p>${escapeHtml(RECONCILIATION_NOTICE.en.body)} (See your confirmation email for KO/JA/ZH translations.)</p>
       </div>`
     : '';
 
@@ -97,7 +94,8 @@ function buildVoucherHtml(booking, qrDataUrl) {
 <meta charset="UTF-8">
 <title>CocoTripKR Voucher</title>
 <style>
-  /* @sparticuz/chromium ships system CJK fonts — these stacks cover EN+KR+JA+ZH. */
+  /* 2026-12-14: @sparticuz/chromium on Vercel ships Open Sans only (api/pdf/generate.js P208) — no CJK font is loaded here yet,
+     so Korean/Japanese/Chinese text renders as boxes until fonts are bundled (follow-up). */
   @page { size: A4; margin: 0; }
   * { box-sizing: border-box; }
   body {

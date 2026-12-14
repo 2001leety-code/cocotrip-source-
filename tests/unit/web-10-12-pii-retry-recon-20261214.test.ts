@@ -255,8 +255,9 @@ describe('3. 추정가 정산 안내 — 결제 길에서 표식이 늘 참', ()
       bookingRef: 'CT-1', customerName: 'Buyer', customerEmail: 'buyer@example.com', product: 'charter_custom_estimate',
       tourDate: '2026-08-01', pickupLocation: 'Hotel A', paxCount: 2, amountUSD: '300.00', requiresReconciliation: true,
     }, null, null, 'ja', true);
-    expect(mail.html).toContain('Reconciliation Notice');
-    expect(mail.text).toContain('ESTIMATE-BASED PRICING');
+    // 2026-12-14: 안내는 메일 언어(ja)로 — 글 = RECONCILIATION_NOTICE.
+    expect(mail.html).toContain('概算料金の精算のご案内');
+    expect(mail.text).toContain('概算料金の精算のご案内');
   });
 
   it('처리기: 예약 문서에 정산 표식이 적혀 있으면(상품 코드 없는 옛 문서) 참', async () => {

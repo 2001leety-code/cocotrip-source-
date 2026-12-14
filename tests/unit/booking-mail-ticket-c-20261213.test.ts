@@ -24,6 +24,7 @@ const addOnLabel = (id: string, lang: string): string => {
   return item ? item.labels[lang] || item.labels.en : '';
 };
 const { escapeHtml, escapeAttr } = await import('../../api/_shared/escape.js');
+const { RECONCILIATION_NOTICE } = await import('../../api/_shared/estimate-consent.js');
 
 const LANGS = ['en', 'ko', 'ja', 'zh'] as const;
 type Lang = (typeof LANGS)[number];
@@ -181,16 +182,16 @@ describe('4·5. 시각 없음 / PDF 없음', () => {
 });
 
 describe('6. 정산 안내', () => {
-  it('글자 그대로(영어), 제목 색 amber700, 플래그가 없으면 없음 — HTML·글자판', () => {
-    const { html, text } = build('recon', 'ko');
-    expect(html).toContain(`color:${MAIL_COLOR.amber700};">Estimate-Based Pricing — Reconciliation Notice</p>`);
-    expect(html).toContain('<strong>more than ±10%</strong>');
-    expect(html).toContain('<strong>1 business day</strong>');
-    expect(text).toContain('ESTIMATE-BASED PRICING:');
-    expect(text).toContain('more than ±10%');
-    const plain = build('default', 'ko');
-    expect(plain.html).not.toContain('Reconciliation');
-    expect(plain.text).not.toContain('ESTIMATE-BASED');
+  // 2026-12-14 (운영자 문구 B): 메일 언어로, 글 = RECONCILIATION_NOTICE(PDF·지갑과 같은 표). 꾸밈(strong) 없음.
+  it.each(LANGS)('%s: 메일 언어의 정산 안내, 제목 색 amber700, 플래그가 없으면 없음 — HTML·글자판', (lang) => {
+    const R = (RECONCILIATION_NOTICE as any)[lang];
+    const { html, text } = build('recon', lang);
+    expect(html).toContain(`color:${MAIL_COLOR.amber700};">${escapeHtml(R.title)}</p>`);
+    expect(html).toContain(escapeHtml(R.body));
+    expect(text).toContain(`${R.title}\n${R.body}`);
+    if (lang !== 'en') expect(html + text).not.toContain('Reconciliation Notice');
+    const plain = build('default', lang);
+    expect(plain.html + plain.text).not.toContain(R.title);
   });
 });
 

@@ -7,7 +7,7 @@
  *   - 시각은 **서버 시계**로 찍는다(클라이언트 시간은 신뢰하지 않는다).
  *
  * 프론트 미러 = `src/lib/estimateConsent.ts`.
- * `tests/unit/estimate-consent-parity.test.ts` 가 두 파일의 상수 동기를 강제한다.
+ * `tests/unit/estimate-consent-gate.component.test.tsx` 가 두 파일의 상수 동기를 강제한다.
  */
 
 /** 정산 허용 오차(%). */
@@ -16,6 +16,46 @@ export const ESTIMATE_RECONCILE_TOLERANCE_PCT = 10;
 /** 현재 유효한 동의 문구 버전. 프론트가 이 값과 다른 버전을 보내면 거부한다. */
 // 2026-12-14: 동의 글 4개 언어 통일(둘 다 10% 이내면 그대로 · 10% 넘게 차이 나면 운행 뒤 1영업일 안 정산) → 옛 글 동의는 다시 받는다.
 export const ESTIMATE_POLICY_VERSION = '2026-12-14.reconcile-over-10pct';
+
+const PCT = ESTIMATE_RECONCILE_TOLERANCE_PCT;
+
+/**
+ * 결제 뒤 정산 안내(추정가 예약) 4개 언어 — 확인 메일·PDF 바우처·구글 지갑이 같이 쓴다(2026-12-14 운영자 문구 B).
+ * 꾸밈 없는 글(쓰는 자리에서 escape). 규칙(운영자 2026-12-14): 거리·운행 시간이 둘 다 정책 값 이내면 그대로,
+ * 어느 하나라도 정책 값을 넘으면(딱 같으면 정산 없음) 운행 뒤 1영업일 안에 정산, 내역서 먼저.
+ * 결제 전 동의 글(locales estimatePayDisclaimer + 맨 아래 ESTIMATE_CONSENT_TEXT)과 규칙 문장이 같다(시험이 잠금).
+ * 규칙을 바꾸면 ESTIMATE_POLICY_VERSION · locale 4개 · ESTIMATE_CONSENT_TEXT · 이 표를 같이 고친다.
+ */
+export const RECONCILIATION_NOTICE = {
+  en: {
+    title: `Estimate-Based Pricing — Reconciliation Notice (±${PCT}%)`,
+    body: 'Your destination is outside our fixed price list, so this booking was priced using a regional-average estimate. '
+      + `If the actual distance and driving time are both within ${PCT}% of the estimate, your price stays as paid. `
+      + `If either differs by more than ${PCT}%, we'll settle the difference — a partial refund or an additional charge — `
+      + 'within 1 business day after the trip, and send you an itemized statement first.',
+  },
+  ko: {
+    title: `추정 요금 정산 안내 (±${PCT}%)`,
+    body: '이 예약은 목적지가 정해진 요금표 밖이라 지역 평균 추정 요금으로 결제되었습니다. '
+      + `실제 거리와 운행 시간이 모두 추정의 ${PCT}% 이내면 결제하신 금액 그대로입니다. `
+      + `어느 하나라도 ${PCT}% 넘게 차이 나면 운행이 끝난 뒤 1영업일 안에 일부 환불 또는 추가 청구로 정산하며, `
+      + '정산 전에 내역서를 먼저 보내 드립니다.',
+  },
+  ja: {
+    title: `概算料金の精算のご案内(±${PCT}%)`,
+    body: 'このご予約は、目的地が料金表の対象外のため、地域平均の概算料金でお支払いいただいています。'
+      + `実際の距離と運行時間がどちらも概算の${PCT}%以内であれば、お支払い金額のままです。`
+      + `どちらか一方でも${PCT}%を超えて異なる場合は、運行終了後1営業日以内に一部返金または追加請求で精算し、`
+      + '精算の前に明細をお送りします。',
+  },
+  zh: {
+    title: `预估价格结算说明（±${PCT}%）`,
+    body: '由于目的地不在我们的固定价目表内，本预订按地区平均预估价格付款。'
+      + `若实际距离和行驶时间均在预估的${PCT}%以内，则按已付金额不变。`
+      + `若其中任何一项相差超过${PCT}%，我们将在行程结束后1个工作日内以部分退款或补收差价的方式结算，`
+      + '并在结算前先发送明细给您。',
+  },
+};
 
 /**
  * 주문 근거로 저장할 동의 레코드를 만든다.
