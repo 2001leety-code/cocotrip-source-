@@ -99,7 +99,7 @@ describe('/booking/manage — estimate reconciliation line', () => {
   for (const lang of ['ko', 'en'] as const) {
     it(`${lang}: shown only when the API marks the booking`, async () => {
       langState.lang = lang;
-      const badge = `⚠ ${(lang === 'ko' ? ko : en).mypage.estimateBadge}`;
+      const badge = (lang === 'ko' ? ko : en).mypage.estimateBadge;
       manageFetchMock.mockResolvedValueOnce(lookupOk({ requiresReconciliation: true }));
       renderPage();
       expect(await screen.findByText(badge)).toBeTruthy();

@@ -29,12 +29,12 @@ const { generateVoucherPDF } = await import('../../api/_generate-voucher.js');
 const { escapeHtml } = await import('../../api/_shared/escape.js');
 
 const LANGS = ['en', 'ko', 'ja', 'zh'] as const;
-// 운영자 승인 문구 B (2026-12-14) — 바꾸려면 운영자 승인부터.
+// 운영자 승인 문구 (2026-12-14 마케팅 재검토 뒤 "새 문구") — 바꾸려면 운영자 승인부터.
 const REQUEST_LINE = {
-  en: "We've received your request. If anything needs checking, we'll contact you before your tour.",
-  ko: '요청 사항을 받았습니다. 확인이 필요하면 투어 전에 연락드립니다.',
-  ja: 'ご要望を承りました。確認が必要な場合は、ツアー前にご連絡いたします。',
-  zh: '我们已收到您的要求。如需确认，我们会在行程开始前与您联系。',
+  en: "We've received your add-ons and requests. If anything needs checking, we'll contact you before your tour. If you need a firm answer on a request, please reply to this email.",
+  ko: '선택하신 옵션과 요청 사항을 받았습니다. 확인이 필요하면 투어 전에 연락드립니다. 확답이 꼭 필요한 요청은 이 메일에 답장해 주세요.',
+  ja: 'ご選択のオプションとご要望を承りました。確認が必要な場合は、ツアー前にご連絡いたします。確実なお返事が必要なご要望は、このメールにご返信ください。',
+  zh: '我们已收到您选择的附加项目和要求。如需确认，我们会在行程开始前与您联系。如某项要求需要我们明确答复，请直接回复此邮件。',
 };
 const ANY_REQUEST_LINE = Object.values(REQUEST_LINE);
 
@@ -50,7 +50,7 @@ const mail = (memo: string, lang: (typeof LANGS)[number] = 'en', extra: Record<s
   return m.html + '\n' + m.text;
 };
 
-describe('1. 정산 안내 글 한 곳 (문구 B)', () => {
+describe('1. 정산 안내 글 한 곳 (운영자 확정 규칙 2026-12-14)', () => {
   it.each(LANGS)('%s: 제목·글이 있고 정책 값(±%%)을 담고, 이모지·느낌표가 없다', (lang) => {
     const { title, body } = RECONCILIATION_NOTICE[lang];
     expect(title).toContain(`${ESTIMATE_RECONCILE_TOLERANCE_PCT}%`);
@@ -58,11 +58,18 @@ describe('1. 정산 안내 글 한 곳 (문구 B)', () => {
     expect(title + body).not.toMatch(/[!！]|\p{Extended_Pictographic}/u);
   });
   it('"넘게"(초과) — "이상"(10% 딱 맞아도 포함)으로 읽히는 말이 없다', () => {
-    expect(RECONCILIATION_NOTICE.en.body).toContain(`more than ±${ESTIMATE_RECONCILE_TOLERANCE_PCT}%`);
+    expect(RECONCILIATION_NOTICE.en.body).toContain(`more than ${ESTIMATE_RECONCILE_TOLERANCE_PCT}%`);
     expect(RECONCILIATION_NOTICE.ko.body).toContain(`${ESTIMATE_RECONCILE_TOLERANCE_PCT}% 넘게`);
     expect(RECONCILIATION_NOTICE.ja.body).toContain(`${ESTIMATE_RECONCILE_TOLERANCE_PCT}%を超えて`);
     expect(RECONCILIATION_NOTICE.zh.body).toContain(`超过${ESTIMATE_RECONCILE_TOLERANCE_PCT}%`);
     expect(RECONCILIATION_NOTICE.ko.body + RECONCILIATION_NOTICE.ja.body + RECONCILIATION_NOTICE.zh.body).not.toMatch(/이상|以上/);
+  });
+  it('거리·운행 시간 둘 다 이내면 그대로, 하나라도 넘으면 운행 뒤 1영업일 안에 정산 — 4개 언어 같은 규칙', () => {
+    const P = ESTIMATE_RECONCILE_TOLERANCE_PCT;
+    expect(RECONCILIATION_NOTICE.en.body).toMatch(new RegExp(`distance and driving time are both within ${P}%[\\s\\S]*either differs by more than ${P}%[\\s\\S]*1 business day after the trip`));
+    expect(RECONCILIATION_NOTICE.ko.body).toMatch(new RegExp(`거리와 운행 시간이 모두 추정의 ${P}% 이내[\\s\\S]*어느 하나라도 ${P}% 넘게[\\s\\S]*운행이 끝난 뒤 1영업일`));
+    expect(RECONCILIATION_NOTICE.ja.body).toMatch(new RegExp(`距離と運行時間がどちらも概算の${P}%以内[\\s\\S]*どちらか一方でも${P}%を超えて[\\s\\S]*運行終了後1営業日`));
+    expect(RECONCILIATION_NOTICE.zh.body).toMatch(new RegExp(`距离和行驶时间均在预估的${P}%以内[\\s\\S]*任何一项相差超过${P}%[\\s\\S]*行程结束后1个工作日`));
   });
   it('PDF 바우처 = 영어 글(서버 Chromium 에 한·중·일 글꼴 없음), 번역은 메일에 있다는 안내', async () => {
     lastHtml = '';
@@ -74,7 +81,7 @@ describe('1. 정산 안내 글 한 곳 (문구 B)', () => {
   });
 });
 
-describe('2. 확인 메일 "요청 받음" 한 줄 (문구 B)', () => {
+describe('2. 확인 메일 "요청 받음" 한 줄 (운영자 결정 A: 옵션·한복·요청 글)', () => {
   it.each(LANGS)('%s: 요청사항 글이 있으면 메일 언어의 줄 하나, 손님 글은 HTML·글자판 어디에도 없다', (lang) => {
     const out = mail('Notes: Child seat for a 4-year-old <b>please</b> +82 10 1234 5678', lang);
     expect(out.split(REQUEST_LINE[lang]).length - 1).toBe(2); // HTML 1 + 글자판 1
@@ -87,6 +94,8 @@ describe('2. 확인 메일 "요청 받음" 한 줄 (문구 B)', () => {
   });
   it('요청 없음 = 줄 없음: 빈 Notes·빈말(none/없음/なし/无)·기사 언어만 있는 투어 memo·운영자 머리 없는 memo', () => {
     for (const memo of ['', 'Notes: ', 'Notes: none', 'Notes: N/A.', 'Notes: 없음', 'Notes: 特になし', 'Notes: 无',
+      'Notes: No special requests.', 'Notes: 요청 없음', 'Notes: 特にありません', 'Notes: 没有特别要求',
+      TOUR_MEMO('Add-ons: None | Hanbok: 0 pax | Notes: '),
       TOUR_MEMO('Add-ons: none | Hanbok: 0 pax | Notes: '), TOUR_MEMO('Add-ons: none | Hanbok: 0 pax | Notes: none'),
       'VIP 손님, 공항 마중 요청', 'Inline booking from plan p1 — Plan | Time: 09:00 | Driver lang: KO']) {
       const out = mail(memo);
@@ -126,6 +135,9 @@ describe('3. 마이페이지 API 정산 표식', () => {
     const { bookingShowsReconciliation } = await import('../../api/_shared/pricing.js');
     expect(bookingShowsReconciliation({ status: 'CONFIRMED', productType: 'charter-custom-estimate' })).toBe(true);
     expect(bookingShowsReconciliation({ status: 'CANCELED', requiresReconciliation: true })).toBe(false);
+    expect(bookingShowsReconciliation({ status: 'REFUNDED', productType: 'charter_custom_estimate' })).toBe(false);
+    expect(bookingShowsReconciliation({ status: 'REFUNDED', requiresReconciliation: true })).toBe(false);
+    expect(bookingShowsReconciliation({ status: 'COMPLETED', productType: 'charter_custom_estimate' })).toBe(true);
     expect(bookingShowsReconciliation(null)).toBe(false);
     const src = readFileSync(resolve(__dirname, '../../api/booking-manage.js'), 'utf8');
     expect(src).toContain('requiresReconciliation: bookingShowsReconciliation(booking),');

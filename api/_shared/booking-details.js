@@ -77,12 +77,14 @@ export function memoDetails(memo) {
 // 손님 글 칸에 ' | Notes: x' 를 꾸며 넣어도 나가는 건 글 없는 한 줄뿐이다.
 // ponytail: 빈말 목록은 짧은 고정 목록 — "없음"을 다른 말로 쓰면 줄이 나간다(해 없음). 늘면 목록에 더한다.
 const NO_REQUEST = new Set(['none', 'no', 'nope', 'n/a', 'na', 'nil', 'nothing', 'no request', 'no requests', 'x', '-', '.',
-  '없음', '없어요', '없습니다', '없다', '무', '해당 없음', '특별히 없음', 'なし', '特になし', 'ありません', 'ない', '无', '没有', '無', '暂无']);
+  'no special request', 'no special requests', 'nothing special', 'none needed', 'not applicable',
+  '없음', '없어요', '없습니다', '없다', '무', '해당 없음', '특별히 없음', '요청 없음', '요청사항 없음', '요청 사항 없음',
+  'なし', '無し', '特になし', '特にありません', 'ありません', 'ない', '无', '没有', '無', '暂无', '没有特别要求', '无特别要求', '没有要求']);
 export function memoHasCustomerRequest(memo) {
   if (typeof memo !== 'string' || !memo) return false;
   return memo.split(' | ').some((p) => {
     const addOns = /^Add-ons: (.*)$/.exec(p);
-    if (addOns) return addOns[1].split(', ').some((id) => id.trim() && id.trim() !== 'none');
+    if (addOns) return addOns[1].split(', ').some((id) => id.trim() && id.trim().toLowerCase() !== 'none');
     const hanbok = /^Hanbok: (\d{1,2}) pax$/.exec(p);
     if (hanbok) return Number(hanbok[1]) > 0;
     const notes = /^Notes:(.*)$/s.exec(p);

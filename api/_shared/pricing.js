@@ -91,9 +91,9 @@ export function isCustomEstimateProduct(productType) {
   return String(productType).replace(/-/g, '_') === CUSTOM_ESTIMATE_PRODUCT;
 }
 
-/** 손님 화면(내 예약·게스트 관리)의 "추정가 정산" 표시 — 저장 표시 또는 추정 상품, 취소된 예약은 뺀다. */
+/** 손님 화면(내 예약·게스트 관리)의 "추정가 정산" 표시 — 저장 표시 또는 추정 상품, 취소·환불된 예약은 뺀다. */
 export function bookingShowsReconciliation(booking) {
-  return booking?.status !== 'CANCELED'
+  return !['CANCELED', 'REFUNDED'].includes(booking?.status)
     && (!!booking?.requiresReconciliation || isCustomEstimateProduct(booking?.productType));
 }
 

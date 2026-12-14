@@ -2052,7 +2052,7 @@
     "coinsLabel": "币",
     "traveler": "旅行者",
     "internal": "内部统计",
-    "estimateBadge": "区域平均估算 — 行程后差异超过10%时结算",
+    "estimateBadge": "区域平均估算 — 距离或时间相差超过10%时，行程后结算",
     "airportPrefix": "机场 → ",
     "comboPackage": "组合套餐",
     "productLabels": {

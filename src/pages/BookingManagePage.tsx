@@ -238,7 +238,7 @@ export default function BookingManagePage() {
                     ))}
                   </dl>
                   {booking.requiresReconciliation && (
-                    <p className="ec-body-sm mt-4 text-ec-ink-2">⚠ {t.mypage.estimateBadge}</p>
+                    <p className="ec-body-sm mt-4 text-ec-ink-2">{t.mypage.estimateBadge}</p>
                   )}
 
                   {booking.canRefund ? (
