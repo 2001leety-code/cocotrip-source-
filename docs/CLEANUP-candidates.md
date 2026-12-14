@@ -82,7 +82,7 @@ Method: read-only — `git ls-files` + ripgrep usage analysis. No deletions perf
 
 | File | Reason |
 |------|--------|
-| `api/_ai-employees.js` | Imported by `booking-processor.js`, `_crons/weather-check.js`, `_crons/review-scheduler.js`. |
+| ~~`api/_ai-employees.js`~~ | Removed 2026-12-14 (web-10-12): no callers since the fixed mail template (046cbbb8). |
 | `api/_food_index.json` | CLAUDE.md §B explicitly forbids deletion. Live DB matcher dependency. |
 | `api/_pricing_spec.json` | Active pricing source under `api/_shared/pricing.js`. |
 | `scripts/build-food-index.js` | Active build step for `_food_index.json`. |

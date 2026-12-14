@@ -21,8 +21,7 @@ import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { appendBooking, updateBookingStatus } from './_google-sheets.js';
 import { isPreviewSuppressed, isPreviewEmailSuppressedFor, isNotificationSuppressed, emailSuppressedReceipt, sheetsSuppressedReceipt, operatorSuppressedReceipt } from './_shared/preview-notification-policy.js';
-// 2026-05-04: telegram 2-채널 분리 후 sendBookingAlert / generateBookingAlert / notify
-// 직접 호출은 미사용. _telegram.js / _ai-employees.js 의 export 는 다른 파일이 사용하므로 유지.
+// 2026-05-04: telegram 2-채널 분리 후 sendBookingAlert / notify 직접 호출은 미사용.
 import { sendDispatchAlert, sendBookingPaymentAlert, sendErrorAlert } from './_telegram.js';
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { escapeTelegram } from './_shared/escape.js';
@@ -39,7 +38,8 @@ function isAdminBypassOrder(orderID) {
 import { sendBookingConfirmation, buildDefaultConfirmationEmail, sendEmail } from './_send-email.js';
 import { generateVoucherPDF } from './_generate-voucher.js';
 import { createWalletPass }   from './_create-wallet-pass.js';
-import { loadPricingSpec } from './_shared/pricing.js';
+import { loadPricingSpec, isCustomEstimateProduct } from './_shared/pricing.js';
+import { bookingDocKeysOf } from './_shared/retry-payload.js';
 import { customerServiceLabel } from './_shared/customer-labels.js';
 import { buildManageLinkEmail } from './_shared/booking-manage-link-emails.js';
 import { bookingGuestName, cleanPickupText } from './_shared/booking-contact.js';
@@ -350,20 +350,17 @@ const originalHandler = async (event) => {
     // 예약 상세 정보 (프론트에서 함께 전달)
     product,
     tourDate,
-    pickupLocation,
-    dropoffLocation,
     paxCount,
     vehicleType,
-    customerPhone,
     couponApplied,
-    memo,
     itineraryData,
-    airport,
     userEmail,          // 이슈#1 fix: 로열티 적립 등에 활용
     bookingRef: externalBookingRef,  // 이슈#2 fix: capturePaypalOrder에서 생성한 CT- 번호
     requiresReconciliation,  // 2026-05-04: charter_custom_estimate booking 표식
     language: requestedLanguage,  // 2026-07-17: 고객 실제 UI 언어 (capture body 경유). 없으면 휴리스틱 폴백.
   } = body;
+  // 재시도 문서에서 온 글이면 아래에서 예약 문서 값으로 바뀐다(bookingDocKeys).
+  let { pickupLocation, dropoffLocation, customerPhone, memo, airport } = body;
 
   if (!orderID || !payerEmail) {
     return respond(400, _err('orderID와 payerEmail은 필수입니다.', 'MISSING_FIELDS'));
@@ -428,6 +425,24 @@ const originalHandler = async (event) => {
   } catch (guardErr) {
     console.warn('[booking-processor] 저장 금액·멱등 마커 읽기 실패:', guardErr.message);
     return respond(503, _err('Could not read the recorded booking amount — please retry', 'ORDER_CHECK_UNAVAILABLE'));
+  }
+
+  // 2026-12-14 (web-10-12): 재시도 문서는 손님 정보 칸을 예약 문서 참조로만 둔다(_shared/retry-payload.js retryQueuePayload).
+  //   적힌 칸만 예약 문서에서 채운다. 문서나 적힌 칸이 없으면 빈 칸으로 손님 메일을 보내지 않고 다시 시도하게 한다.
+  const docKeys = bookingDocKeysOf(body);
+  if (docKeys.length) {
+    if (!storedBooking || docKeys.some((key) => storedBooking[key] === undefined)) {
+      console.warn('[booking-processor] 참조 재시도인데 예약 문서·칸 없음 — 재시도:', orderID);
+      return respond(503, _err('Booking record unavailable for a referenced retry — please retry', 'BOOKING_DOC_UNAVAILABLE'));
+    }
+    for (const key of docKeys) {
+      const value = storedBooking[key];
+      if (key === 'customerPhone') customerPhone = value;
+      else if (key === 'memo') memo = value;
+      else if (key === 'pickupLocation') pickupLocation = value;
+      else if (key === 'dropoffLocation') dropoffLocation = value;
+      else if (key === 'airport') airport = value;
+    }
   }
 
   // PR #452 (Audit Z-H9): malformed `amount` (e.g. 'abc') previously NaN-
@@ -528,7 +543,9 @@ const originalHandler = async (event) => {
     couponApplied: couponApplied || '없음',
     memo: enhancedMemo,
     airport: airport || null,
-    requiresReconciliation: !!requiresReconciliation,
+    // 2026-12-14 (web-10-12): 추정가 상품이면 글에 표식이 없어도 참 — 결제 첫 메일·바우처·지갑·옛 재시도 문서 모두 한 곳에서.
+    requiresReconciliation: !!requiresReconciliation || !!(storedBooking && storedBooking.requiresReconciliation)
+      || isCustomEstimateProduct((storedBooking && storedBooking.productType) || product),
   };
 
   // 2026-07-17: 고객이 결제한 화면의 실제 UI 언어를 우선 사용. 미전달(구 클라이언트·cart 경로)
@@ -591,7 +608,7 @@ const originalHandler = async (event) => {
   //   - dispatch 채널 (driver bot): 픽업·드롭·시간·차종·인원·공항·메모 등 운행 정보
   //   - booking  채널 (cocotrip bot): USD/KRW 결제 금액·환율·쿠폰·transactionId 등 영수증
   // Gemini 합본 알림은 사용 중지 — 채널별 deterministic 포맷이 일관성 있고 빠름.
-  // generateBookingAlert / sendBookingAlert 는 호환을 위해 export 유지하되 미호출.
+  // sendBookingAlert 는 호환을 위해 export 유지하되 미호출.
   //
   // 2026-10-23: 채널별 멱등 — 처리기 재진입(retry sweep·replay) 시 같은 알림이 두 번 가지 않게.
   //   claim(orderID = bookings 문서 id) → claimed 일 때만 전송 → delivery 로 마무리:

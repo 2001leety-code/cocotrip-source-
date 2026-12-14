@@ -18,6 +18,7 @@
  */
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { toMinorUnits } from './paypal-capture-verify.js';
+import { retryQueuePayload } from './retry-payload.js';
 
 export const USED_ORDERS_COLLECTION = 'used_paypal_orders';
 export const RETRIES_COLLECTION = 'pending_processor_retries';
@@ -565,7 +566,7 @@ export async function persistBookingsAtomically({ db, attempt, bookings, parents
       } else {
         retryStatus[row.booking.orderID] = HELD_RETRY_STATUS;
         tx.set(row.retryRef, {
-          orderID: row.booking.orderID, retryDocId: row.booking.orderID, payload: row.booking.payload,
+          orderID: row.booking.orderID, retryDocId: row.booking.orderID, payload: retryQueuePayload(row.booking.payload, row.bookingSnap.exists ? row.bookingSnap.data() || {} : row.booking.doc),
           source: row.booking.source, status: HELD_RETRY_STATUS, heldReason: 'awaiting_mandatory_checks',
           outcome: 'retryable', attempts: 0, intentCreatedAt: timestamp, updatedAt: timestamp,
         });
@@ -763,12 +764,14 @@ export function makeRetryPersister({ db, timestamp }) {
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const existing = snap.exists ? snap.data() || {} : null;
+      // 새로 만들 때만 예약 문서와 견줘 같은 칸만 참조로 줄인다(retry-payload.js). 문서가 없으면 아무 칸도 참조로 안 바꾼다.
+      const bookingSnap = existing && existing.payload ? null : await tx.get(db.collection('bookings').doc(orderID));
       if (existing && CLOSED_RETRY_STATES.includes(existing.status)) {
         tx.set(ref, { lastFailureAt: timestamp, lastFailureReason: reason, staleResultIgnored: true }, { merge: true });
         return;
       }
       tx.set(ref, omitUndefined({
-        orderID, retryDocId: meta.retryDocId || orderID, payload: existing && existing.payload ? existing.payload : payload,
+        orderID, retryDocId: meta.retryDocId || orderID, payload: existing && existing.payload ? existing.payload : retryQueuePayload(payload, bookingSnap && bookingSnap.exists ? bookingSnap.data() || {} : {}),
         source: existing && existing.source ? existing.source : meta.source, status: meta.status || 'pending',
         outcome: meta.outcome || 'retryable', stepStatus: meta.stepStatus || null, lastFailureAt: timestamp,
         lastFailureReason: reason, attempts: existing ? Number(existing.attempts || 0) : 0,

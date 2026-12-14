@@ -153,7 +153,7 @@ export default async function handler(req, res) {
       db, retryDocId: bookingId, retryDoc, outcome,
       stepStatus: procJson && procJson.data && procJson.data.stepStatus,
       reason: procRes.ok ? `admin replay: ${outcome}` : `admin replay: HTTP ${procRes.status}`,
-      payload, by: 'admin-replay',
+      payload, by: 'admin-replay', bookingDoc: booking,
     });
     return json(req, res, 200, _ok({
       bookingId,

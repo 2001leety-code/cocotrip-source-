@@ -28,10 +28,6 @@ vi.mock('../../api/_send-email.js', () => ({
   sendBookingConfirmation: vi.fn(async () => undefined),
   buildDefaultConfirmationEmail: () => ({ subject: 's', html: 'h', text: 't' }),
 }));
-vi.mock('../../api/_ai-employees.js', () => ({
-  generateConfirmationEmail: vi.fn(async () => ({ subject: 's', html: 'h', text: 't' })),
-  generateVoucherText: vi.fn(async () => 'voucher'),
-}));
 vi.mock('../../api/_generate-voucher.js', () => ({ generateVoucherPDF: vi.fn(async () => null) }));
 vi.mock('../../api/_create-wallet-pass.js', () => ({ createWalletPass: vi.fn(async () => null) }));
 vi.mock('../../api/_exchange-rate.js', () => ({ getUsdToKrwRaw: vi.fn(async () => 1430) }));

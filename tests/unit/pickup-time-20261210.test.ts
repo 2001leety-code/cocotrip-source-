@@ -127,7 +127,7 @@ describe('bookingPickupTime — 출처 순서', () => {
 // ── 처리기: 같은 시각이 손님·기사 쪽 모두에 간다 ─────────────────────────────
 const appendBooking = vi.fn(async () => ({ appendedRow: '시트1!A2' }));
 const seen = vi.hoisted(() => ({
-  pdf: [] as any[], wallet: [] as any[], ai: [] as any[], aiVoucher: [] as any[], fallback: [] as any[], dispatch: [] as any[],
+  pdf: [] as any[], wallet: [] as any[], fallback: [] as any[], dispatch: [] as any[],
 }));
 let db: ReturnType<typeof createFakeFirestore>;
 
@@ -146,11 +146,6 @@ vi.mock('../../api/_google-sheets.js', () => ({
 vi.mock('../../api/_send-email.js', () => ({
   sendBookingConfirmation: vi.fn(async () => undefined),
   buildDefaultConfirmationEmail: (b: any) => { seen.fallback.push({ ...b }); return { subject: 's', html: 'h', text: 't' }; },
-}));
-vi.mock('../../api/_ai-employees.js', () => ({
-  // 처리기가 더는 부르지 않는다(2026-12-13). 남겨 둔 가짜 — 불리면 받은 예약을 적고 던진다.
-  generateConfirmationEmail: vi.fn(async (b: any) => { seen.ai.push({ ...b }); throw new Error('ai down'); }),
-  generateVoucherText: vi.fn(async (b: any) => { seen.aiVoucher.push({ ...b }); return 'voucher'; }),
 }));
 vi.mock('../../api/_generate-voucher.js', () => ({ generateVoucherPDF: vi.fn(async (b: any) => { seen.pdf.push({ ...b }); return null; }) }));
 vi.mock('../../api/_create-wallet-pass.js', () => ({ createWalletPass: vi.fn(async (b: any) => { seen.wallet.push({ ...b }); return null; }) }));
@@ -191,7 +186,7 @@ function seed(doc: Record<string, unknown> = {}) {
   });
 }
 
-// 2026-12-13: 확인 메일은 정해진 틀 하나 — AI 메일·바우처 글(seen.ai·aiVoucher)은 처리기가 더는 부르지 않는다.
+// 2026-12-13: 확인 메일은 정해진 틀 하나.
 const allSeen = () => [seen.pdf, seen.wallet, seen.fallback, seen.dispatch];
 
 beforeEach(() => {

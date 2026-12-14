@@ -33,6 +33,7 @@
  */
 
 import { internalApiBase, vercelBypassHeaders } from './internal-base-url.js';
+import { retryQueuePayload } from './retry-payload.js';
 import {
   outcomeFromResponseBody, isSemanticallyDone, needsManualIntervention,
   shouldRetry, retryDocStatusFor, RETRY_DOC_STATUS, OUTCOME,
@@ -218,7 +219,7 @@ export async function triggerBookingProcessor({
         await db.collection(RETRY_COLLECTION).doc(retryQueueDocId).set({
           orderID,
           retryDocId: retryQueueDocId,
-          payload,
+          payload: retryQueuePayload(payload),
           source,
           firstFailureAt: FieldValue.serverTimestamp(),
           lastFailureAt: FieldValue.serverTimestamp(),
@@ -277,7 +278,7 @@ export const PENDING_PROCESSOR_RETRIES_COLLECTION = RETRY_COLLECTION;
  *
  * @returns {Promise<boolean>} 무언가 썼으면 true
  */
-export async function recordReplayOutcome({ db, retryDocId, retryDoc, outcome, stepStatus, reason, payload, by }) {
+export async function recordReplayOutcome({ db, retryDocId, retryDoc, outcome, stepStatus, reason, payload, by, bookingDoc }) {
   if (!db || !retryDocId) return false;
   const done = isSemanticallyDone(outcome);
   if (done && (!retryDoc || retryDoc.status === RETRY_DOC_STATUS.DONE)) return false;
@@ -309,10 +310,15 @@ export async function recordReplayOutcome({ db, retryDocId, retryDoc, outcome, s
     // 문서가 없다고 **본** 경우만 만든다 — create 는 이미 있으면 실패한다. 호출자의 조회가 실패해 retryDoc 이
     //   null 로 왔을 뿐 실제로는 있는 경우, 덮어쓰면 payload 가 바뀌고 attempts 가 0 이 된다 → update 로 폴백.
     try {
+      // 예약 문서와 같은 칸만 참조로 줄인다(retry-payload.js) — 문서에 없는 칸을 참조로 적으면 처리기가 503 만 낸다.
+      //   부르는 곳이 이미 읽은 문서(bookingDoc)를 먼저 쓴다. 다시 읽다 실패하면 {} — 참조 없이 글 그대로 남긴다(기록은 꼭 남긴다).
+      const docData = !payload ? {} : bookingDoc && typeof bookingDoc === 'object' ? bookingDoc
+        : await db.collection('bookings').doc(payload.orderID || retryDocId).get()
+          .then((snap) => (snap.exists ? snap.data() || {} : {}), () => ({}));
       await ref.create({
         orderID: retryDocId,
         retryDocId,
-        payload: payload || null,
+        payload: payload ? retryQueuePayload(payload, docData) : null,
         source: by || 'admin',
         firstFailureAt: FieldValue.serverTimestamp(),
         attempts: 0,

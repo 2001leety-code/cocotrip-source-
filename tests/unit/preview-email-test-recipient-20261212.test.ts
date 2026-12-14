@@ -46,10 +46,6 @@ vi.mock('../../api/_google-sheets.js', () => ({
   updateBookingStatus: vi.fn(async () => true),
   sheetsCredentials: vi.fn(() => null),
 }));
-vi.mock('../../api/_ai-employees.js', () => ({
-  generateConfirmationEmail: vi.fn(async () => ({ subject: 'AI', html: '<p>AI</p>', text: 'AI' })),
-  generateVoucherText: vi.fn(async () => 'voucher'),
-}));
 vi.mock('../../api/_generate-voucher.js', () => ({ generateVoucherPDF: vi.fn(async () => Buffer.from('%PDF-test')) }));
 vi.mock('../../api/_create-wallet-pass.js', () => ({ createWalletPass: vi.fn(async () => null) }));
 vi.mock('../../api/_exchange-rate.js', () => ({ getUsdToKrwRaw: vi.fn(async () => 1430) }));

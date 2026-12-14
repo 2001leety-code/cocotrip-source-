@@ -17,7 +17,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
 
 const seen = vi.hoisted(() => ({
-  sheets: [] as any[], pdf: [] as any[], wallet: [] as any[], ai: [] as any[], aiVoucher: [] as any[], template: [] as any[], templateArgs: [] as any[], pdfOut: null as any,
+  sheets: [] as any[], pdf: [] as any[], wallet: [] as any[], template: [] as any[], templateArgs: [] as any[], pdfOut: null as any,
   dispatch: [] as any[], payment: [] as any[], confirm: [] as any[][], plain: [] as any[], alerts: [] as any[],
   plainFail: null as null | Error,
   confirmFail: null as null | Error,
@@ -57,10 +57,6 @@ vi.mock('../../api/_send-email.js', () => ({
     if (seen.plainFail) throw seen.plainFail;
     return { ok: true };
   }),
-}));
-vi.mock('../../api/_ai-employees.js', () => ({
-  generateConfirmationEmail: vi.fn(async (b: any) => { seen.ai.push({ ...b }); return { subject: 'Booked', html: '<p>Hi</p>', text: 'Hi' }; }),
-  generateVoucherText: vi.fn(async (b: any) => { seen.aiVoucher.push({ ...b }); return 'voucher'; }),
 }));
 vi.mock('../../api/_generate-voucher.js', () => ({ generateVoucherPDF: vi.fn(async (b: any) => { seen.pdf.push({ ...b }); return seen.pdfOut; }) }));
 vi.mock('../../api/_create-wallet-pass.js', () => ({ createWalletPass: vi.fn(async (b: any) => { seen.wallet.push({ ...b }); return null; }) }));
@@ -117,7 +113,7 @@ beforeEach(() => {
   process.env.VERCEL_URL = 'preview-host.vercel.app';
   process.env.GOOGLE_SHEETS_SPREADSHEET_ID = 'S';
   process.env.BOOKING_MANAGE_SIGNING_SECRET = 'b'.repeat(48);
-  for (const list of [...customerSides(), seen.ai, seen.aiVoucher, seen.template, seen.templateArgs, seen.confirm, seen.plain, seen.alerts, seen.pendingAtConfirm]) list.length = 0;
+  for (const list of [...customerSides(), seen.template, seen.templateArgs, seen.confirm, seen.plain, seen.alerts, seen.pendingAtConfirm]) list.length = 0;
   seen.plainFail = null;
   seen.confirmFail = null;
   seen.confirmFailOnce = false;
@@ -146,9 +142,7 @@ describe('booking-processor — 예약자(폼) 이름·이메일 (결정 d)', ()
       expect(list[0].customerName).toBe(BOOKER.name);
       expect(list[0].customerEmail).toBe(BOOKER.email);
     }
-    // Fable 꼭 1: 받는 곳(폼) ≠ PayPal → AI 가 쓴 제목·본문·바우처 글 없이 기본 템플릿 그대로 보낸다.
-    expect(seen.ai).toHaveLength(0);
-    expect(seen.aiVoucher).toHaveLength(0);
+    // Fable 꼭 1: 받는 곳(폼) ≠ PayPal → 기본 템플릿 그대로 보낸다.
     expect(seen.confirm).toHaveLength(1);
     expect(seen.confirm[0][0]).toBe(BOOKER.email);
     expect(seen.confirm[0][1]).toEqual({ subject: 's', html: 'h', text: 't' });
@@ -165,8 +159,6 @@ describe('booking-processor — 예약자(폼) 이름·이메일 (결정 d)', ()
       expect(list[0].customerName).toBe(PAYER.name);
       expect(list[0].customerEmail).toBe(PAYER.email);
     }
-    expect(seen.ai).toHaveLength(0);
-    expect(seen.aiVoucher).toHaveLength(0);
     expect(seen.confirm).toHaveLength(1);
     expect(seen.confirm[0][0]).toBe(PAYER.email);
     expect(seen.confirm[0][5]).toMatchObject({ url: expect.stringContaining('/booking/manage#t=') });
@@ -344,7 +336,6 @@ describe('booking-processor — 확인 메일과 관리 링크 받는 곳 (결�
     await run();
     expect(seen.confirm).toHaveLength(1);
     // 받는 곳 = PayPal 주소 → 2026-12-13 부터 이 길도 정해진 틀(AI 메일 없음).
-    expect(seen.ai).toHaveLength(0);
     expect(seen.template).toHaveLength(1);
     expect(seen.pendingAtConfirm[0]).toBeNull();
     expect(seen.confirm[0][5]).toMatchObject({ url: expect.stringContaining('/booking/manage#t=') });

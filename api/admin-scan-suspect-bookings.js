@@ -258,7 +258,7 @@ export default async function handler(req, res) {
           db, retryDocId: c.bookingId, retryDoc: freshRetry, outcome,
           stepStatus: procJson?.data?.stepStatus,
           reason: procRes.ok ? `admin scan replay: ${outcome}` : `admin scan replay: HTTP ${procRes.status}`,
-          payload, by: 'admin-scan',
+          payload, by: 'admin-scan', bookingDoc: b,
         });
         results.push({
           bookingId: c.bookingId,
