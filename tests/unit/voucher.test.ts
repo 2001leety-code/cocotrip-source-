@@ -107,6 +107,11 @@ describe('api/_generate-voucher — generateVoucherPDF (Puppeteer)', () => {
     await generateVoucherPDF({ ...BASE_BOOKING, requiresReconciliation: true });
     const htmlB = setContentSpy.mock.calls[0]?.[0] as string;
     expect(htmlB).toContain('Reconciliation Notice');
+
+    // web-10-12: 예약 문서 꼴(productType 만, 표식 없음) — 바우처 다시 받기·날짜 변경 바우처 길도 안내가 붙는다.
+    setContentSpy.mockClear();
+    await generateVoucherPDF({ ...BASE_BOOKING, product: undefined, productType: 'charter_custom_estimate' });
+    expect(setContentSpy.mock.calls[0]?.[0] as string).toContain('Reconciliation Notice');
   });
 
   it('handles missing optional fields without throwing', async () => {

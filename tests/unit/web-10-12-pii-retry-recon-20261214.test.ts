@@ -9,6 +9,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import { splitQuickBookPhone } from '../../api/_shared/quick-book-phone.js';
+import { generateVoucherPDF } from '../../api/_generate-voucher.js';
+import { createWalletPass } from '../../api/_create-wallet-pass.js';
 import { retryQueuePayload, bookingDocKeysOf } from '../../api/_shared/retry-payload.js';
 import {
   acquirePaymentAttempt, persistBookingsAtomically, makeRetryPersister, RETRIES_COLLECTION,
@@ -106,6 +108,46 @@ describe('1. 빠른 예약 — 전화번호는 AI 로 안 간다', () => {
     expect(splitQuickBookPhone('예약: 7월 8일 18시 혜미 명동→인천공항 T1 KE085 성인 2 캐리어 S2 M1').phone).toBe('');
   });
 
+  it('검토가 낸 꼴: 줄 중간 라벨·붙여 쓴 라벨·"/" 뒤·구분자 섞임·괄호 — 번호는 AI 로 안 가고 나머지 글은 남는다', () => {
+    const cases: Array<[string, string, string]> = [
+      ['예약: 혜미 연락처:010-1234-5678', '예약: 혜미 연락처:', '010-1234-5678'],
+      ['예약: 혜미 연락처:010-1234-5678 7월 8일', '예약: 혜미 연락처: 7월 8일', '010-1234-5678'],
+      ['HP:010-1234-5678', 'HP:', '010-1234-5678'],
+      ['Tel.010-1234-5678', 'Tel.', '010-1234-5678'],
+      ['핸드폰번호:010-1234-5678', '핸드폰번호:', '010-1234-5678'],
+      ['혜미/010-1234-5678/명동', '혜미//명동', '010-1234-5678'],
+      ['예약: 혜미 010 1234-5678', '예약: 혜미 ', '010 1234-5678'],
+      ['010-1234 5678', '', '010-1234 5678'],
+      ['(02) 123-4567', '', '(02) 123-4567'],
+      ['예약: Tom (415) 555-0123', '예약: Tom ', '(415) 555-0123'],
+      ['전화: 010-1234-5678, 날짜: 7/8, 시간: 18시', '전화:, 날짜: 7/8, 시간: 18시', '010-1234-5678'],
+      ['연락처: 010 1234 5678 18:00', '연락처: 18:00', '010 1234 5678'],
+    ];
+    for (const [input, text, phone] of cases) expect(splitQuickBookPhone(input), input).toEqual({ text, phone });
+  });
+
+  it('국제 번호 뒤의 시각·날짜·인원·금액은 번호에 안 붙는다(숫자 15개 넘김 → 통째로 남기던 일도 없음)', () => {
+    const cases: Array<[string, string, string]> = [
+      ['+82 10-1234-5678 18:00', ' 18:00', '+82 10-1234-5678'],
+      ['+82 10-1234-5678 10명', ' 10명', '+82 10-1234-5678'],
+      ['+82 10-1234-5678 2026-12-20', ' 2026-12-20', '+82 10-1234-5678'],
+      ['예약: Tom +82 10-1234-5678 2026-07-08 18:00 명동', '예약: Tom  2026-07-08 18:00 명동', '+82 10-1234-5678'],
+      ['+1 555-123-4567 2026-07-08', ' 2026-07-08', '+1 555-123-4567'],
+      ['+86 138 1234 5678 2026-07-08', ' 2026-07-08', '+86 138 1234 5678'],
+      ['+1 555-123-4567 18:00', ' 18:00', '+1 555-123-4567'],
+      ['+82 10-1234-5678 12/25', ' 12/25', '+82 10-1234-5678'],
+      ['+82 10 1234 5678 350,000', ' 350,000', '+82 10 1234 5678'],
+      ['+82 10 1234 5678 12월 3일', ' 12월 3일', '+82 10 1234 5678'],
+      ['+1 (415) 555-0123 2 pax', ' 2 pax', '+1 (415) 555-0123'],
+      ['+44 20 7946 0958', '', '+44 20 7946 0958'],
+    ];
+    for (const [input, text, phone] of cases) expect(splitQuickBookPhone(input), input).toEqual({ text, phone });
+    // 번호 아닌 숫자는 그대로
+    for (const t of ['예약: 2026-12-20 09:00 - 18:00 ₩350,000 KE 085 OZ0102', '예약: 2026.12.20 10:00 명동 롯데호텔 2명 ₩450,000', 'CT-20261214-0001 예약 확인']) {
+      expect(splitQuickBookPhone(t), t).toEqual({ text: t, phone: '' });
+    }
+  });
+
   it('Gemini 프롬프트에 전화번호·customerPhone 칸이 없고, customerPhone 은 로컬 값으로 덮어쓴다', async () => {
     llmReply = JSON.stringify({ customerName: '혜미', customerPhone: '+1 000 000 0000', from: '명동', to: '인천공항' });
     const parsed = await geminiParseBookingInput('예약:\n손님: 혜미\n연락처: 010-1234-5678\n출발: 명동');
@@ -125,6 +167,9 @@ describe('2. 재시도 큐 — 손님 정보는 예약 문서 참조로만', () 
     customerPhone: PHONE, couponApplied: false, memo: MEMO, airport: { flightNumber: 'KE001' }, language: 'en',
     itineraryData: { wizard: { customerName: 'Kim', customerPhone: PHONE, pickupTime: '09:30', startTime: null }, estimateBreakdown: { x: 1 } },
   };
+
+  // capturePaypalOrder bookingDocPayload 꼴: 다섯 칸이 글과 같은 값.
+  const captureDoc = { customerPhone: PHONE, memo: MEMO, pickupLocation: 'Hotel A', dropoffLocation: 'Hotel B', airport: { flightNumber: 'KE001' } };
 
   it('retryQueuePayload: 5칸은 bookingDocKeys 로만, 마법사 상태는 시각 두 칸만, 받는 곳·예약 값은 남긴다', () => {
     const r: any = retryQueuePayload(full);
@@ -146,6 +191,22 @@ describe('2. 재시도 큐 — 손님 정보는 예약 문서 참조로만', () 
     expect(bookingDocKeysOf({ bookingDocKeys: ['memo', 'payerEmail', 'amount'] })).toEqual(['memo']);
   });
 
+  it('retryQueuePayload(글, 예약 문서): 문서 값과 똑같은 칸만 참조 — 다르거나 문서에 없는 칸은 글에 그대로(재시도 = 첫 호출과 같은 값)', () => {
+    const doc = { customerPhone: PHONE, memo: MEMO, pickupLocation: 'Hotel A', airport: { flightNumber: 'KE001' } };
+    const r: any = retryQueuePayload({ ...full, memo: 'EDITED' }, doc);
+    expect(r.bookingDocKeys).toEqual(['customerPhone', 'pickupLocation', 'airport']); // airport = 열쇠 순서 무관 깊은 비교
+    expect(r).toMatchObject({ memo: 'EDITED', dropoffLocation: 'Hotel B' });
+    expect(r).not.toHaveProperty('customerPhone');
+    // 문서가 비면 아무 칸도 참조로 안 바꾼다
+    expect(retryQueuePayload(full, {})).not.toHaveProperty('bookingDocKeys');
+    // 앞서 적은 참조는 합치고, 글에 값이 다시 있으면 그 칸은 참조에서 뺀다
+    expect(retryQueuePayload({ orderID: 'X', bookingDocKeys: ['memo'], pickupLocation: 'P' }, { pickupLocation: 'P' })).toEqual({ orderID: 'X', bookingDocKeys: ['memo', 'pickupLocation'] });
+    expect(retryQueuePayload({ orderID: 'X', bookingDocKeys: ['memo'], memo: 'NEW' }, {})).toEqual({ orderID: 'X', memo: 'NEW' });
+    // 시각 칸: 글자·null 만, 그 밖의 값은 '' (bookingPickupTime 결과 같음)
+    expect((retryQueuePayload({ orderID: 'X', itineraryData: { wizard: { pickupTime: { phone: PHONE }, startTime: '09:00' } } }) as any).itineraryData)
+      .toEqual({ wizard: { pickupTime: '', startTime: '09:00' } });
+  });
+
   it('결제 순간 만드는 재시도 문서(persistBookingsAtomically)·실패 기록(makeRetryPersister)에 손님 정보가 없다', async () => {
     db = createFakeFirestore({});
     const acquired: any = await acquirePaymentAttempt({
@@ -154,17 +215,35 @@ describe('2. 재시도 큐 — 손님 정보는 예약 문서 참조로만', () 
     expect(acquired.kind).toBe('claimed');
     await persistBookingsAtomically({
       db, attempt: acquired.attempt, timestamp: 'TS',
-      bookings: [{ orderID: ORDER, doc: { status: 'CONFIRMED', customerPhone: PHONE, memo: MEMO }, payload: full, source: 'capturePaypalOrder' }],
+      bookings: [{ orderID: ORDER, doc: { status: 'CONFIRMED', ...captureDoc }, payload: full, source: 'capturePaypalOrder' }],
     } as any);
     const retry: any = (await db.collection(RETRIES_COLLECTION).doc(ORDER).get()).data();
     expect(retry.payload).toEqual(retryQueuePayload(full));
+    expect(JSON.stringify(retry.payload)).not.toMatch(/9876|Vegan|Hotel|KE001|Kim/);
     const booking: any = (await db.collection('bookings').doc(ORDER).get()).data();
     expect(booking.customerPhone).toBe(PHONE);
 
-    db = createFakeFirestore({});
+    // 예약 문서가 먼저 있고 칸이 빠져 있으면(덮어쓰지 않음) 그 칸은 글에 남는다 — 재시도가 빈 칸을 읽지 않게.
+    db = createFakeFirestore({ [`bookings/${ORDER}`]: { status: 'CONFIRMED', customerPhone: PHONE, memo: MEMO } });
+    const again: any = await acquirePaymentAttempt({
+      db, orderID: ORDER, flow: 'single', environment: 'live', requestKey: 'k', intent: { version: 1, body: {} },
+    } as any);
+    await persistBookingsAtomically({
+      db, attempt: again.attempt, timestamp: 'TS',
+      bookings: [{ orderID: ORDER, doc: { status: 'CONFIRMED', ...captureDoc }, payload: full, source: 'capturePaypalOrder' }],
+    } as any);
+    const partial: any = (await db.collection(RETRIES_COLLECTION).doc(ORDER).get()).data();
+    expect(partial.payload.bookingDocKeys).toEqual(['customerPhone', 'memo']);
+    expect(partial.payload).toMatchObject({ pickupLocation: 'Hotel A', dropoffLocation: 'Hotel B', airport: { flightNumber: 'KE001' } });
+
+    db = createFakeFirestore({ 'bookings/CART__L1': { ...captureDoc } });
     await makeRetryPersister({ db, timestamp: 'TS' })('CART__L1', full, 'http-500', { retryDocId: 'CART__L1', status: 'pending' });
     const persisted: any = (await db.collection(RETRIES_COLLECTION).doc('CART__L1').get()).data();
     expect(JSON.stringify(persisted.payload)).not.toMatch(/9876|Vegan|Hotel|KE001|Kim/);
+    // 예약 문서가 없으면 참조로 안 바꾼다(빈 칸으로 다시 보내지 않게)
+    db = createFakeFirestore({});
+    await makeRetryPersister({ db, timestamp: 'TS' })('CART__L2', full, 'http-500', { retryDocId: 'CART__L2', status: 'pending' });
+    expect((await db.collection(RETRIES_COLLECTION).doc('CART__L2').get()).data()!.payload).not.toHaveProperty('bookingDocKeys');
   });
 
   it('처리기: 참조 글이면 예약 문서 값으로 메일을 만든다 (첫 호출과 같은 값)', async () => {
@@ -191,6 +270,16 @@ describe('2. 재시도 큐 — 손님 정보는 예약 문서 참조로만', () 
     expect(buildDefault).not.toHaveBeenCalled();
   });
 
+  it('처리기: 참조 칸이 예약 문서에 없으면 503 — 빈 칸 메일을 보내지 않는다', async () => {
+    db = createFakeFirestore({
+      [`bookings/${ORDER}`]: { paymentVerified: true, captureID: 'CAP-1', amountUSD: 99, amountKRW: 141570, capturedExchangeRate: 1430, customerPhone: PHONE, memo: MEMO },
+    });
+    const out = await runProcessor(retryQueuePayload(full) as any);
+    expect(out.statusCode).toBe(503);
+    expect(sendBookingConfirmation).not.toHaveBeenCalled();
+    expect(buildDefault).not.toHaveBeenCalled();
+  });
+
   it('처리기: 통째 글(첫 호출·옛 재시도 문서)은 글 값 그대로 — 예약 문서로 바꾸지 않는다', async () => {
     db = createFakeFirestore({
       [`bookings/${ORDER}`]: { paymentVerified: true, captureID: 'CAP-1', amountUSD: 99, amountKRW: 141570, capturedExchangeRate: 1430, customerPhone: 'DOC-PHONE', pickupLocation: 'DOC' },
@@ -207,11 +296,16 @@ describe('3. 추정가 정산 안내 — 결제 길에서 표식이 늘 참', ()
     db = createFakeFirestore({ [`bookings/${ORDER}`]: estimateDoc });
     await runProcessor({ orderID: ORDER, payerEmail: 'buyer@example.com', payerName: 'Buyer', amount: '300.00', product: 'charter_custom_estimate', tourDate: '2026-08-01' });
     expect(bookingSeen().requiresReconciliation).toBe(true);
+    // 같은 예약이 PDF 바우처·구글 지갑으로 간다(표식 → 안내 글은 voucher.test.ts · google-wallet-pass-20261121.test.ts 가 잠금).
+    expect(vi.mocked(generateVoucherPDF).mock.lastCall?.[0]).toMatchObject({ requiresReconciliation: true });
+    expect(vi.mocked(createWalletPass).mock.lastCall?.[0]).toMatchObject({ requiresReconciliation: true });
 
     buildDefault.mockClear();
     db = createFakeFirestore({ [`bookings/${ORDER}`]: { ...estimateDoc, productType: 'charter_seoul_city' } });
     await runProcessor({ orderID: ORDER, payerEmail: 'buyer@example.com', payerName: 'Buyer', amount: '300.00', product: 'charter_seoul_city', tourDate: '2026-08-01' });
     expect(bookingSeen().requiresReconciliation).toBe(false);
+    expect(vi.mocked(generateVoucherPDF).mock.lastCall?.[0]).toMatchObject({ requiresReconciliation: false });
+    expect(vi.mocked(createWalletPass).mock.lastCall?.[0]).toMatchObject({ requiresReconciliation: false });
   });
 
   it('그 표식이면 실제 틀 메일에 정산 안내가 들어간다', async () => {
@@ -222,6 +316,13 @@ describe('3. 추정가 정산 안내 — 결제 길에서 표식이 늘 참', ()
     }, null, null, 'ja', true);
     expect(mail.html).toContain('Reconciliation Notice');
     expect(mail.text).toContain('ESTIMATE-BASED PRICING');
+  });
+
+  it('처리기: 예약 문서에 정산 표식이 적혀 있으면(상품 코드 없는 옛 문서) 참', async () => {
+    const { productType: _omit, ...noType } = estimateDoc;
+    db = createFakeFirestore({ [`bookings/${ORDER}`]: { ...noType, requiresReconciliation: true } });
+    await runProcessor({ orderID: ORDER, payerEmail: 'buyer@example.com', payerName: 'Buyer', amount: '300.00', tourDate: '2026-08-01' });
+    expect(bookingSeen().requiresReconciliation).toBe(true);
   });
 
   it('처리기: 예약 문서에 상품 코드가 없으면(옛 문서·장바구니) 글의 상품 코드로 정한다', async () => {

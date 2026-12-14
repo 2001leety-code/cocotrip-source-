@@ -29,6 +29,7 @@ import { Buffer } from 'buffer';
 import { COCOTRIP_WHATSAPP_URL } from '../src/lib/charterFirst.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel } from './_shared/customer-labels.js';
+import { isCustomEstimateProduct } from './_shared/pricing.js';
 import { sheetsCredentials } from './_google-sheets.js';
 
 function base64url(input) {
@@ -104,8 +105,8 @@ function buildWalletPassPayload(issuerId, classId, booking) {
     { id: 'contact', header: 'CocoTripKR WhatsApp', body: '+82-10-8714-0611' },
   ];
 
-  // 추정가 정산 안내 모듈 (charter_custom_estimate 표식이 있을 때만 주입)
-  if (booking.requiresReconciliation) {
+  // 추정가 정산 안내 모듈 (charter_custom_estimate 표식 또는 상품 코드일 때 주입 — 2026-12-14 web-10-12: 예약 문서 꼴도)
+  if (booking.requiresReconciliation || isCustomEstimateProduct(booking.productType || booking.product)) {
     baseTextModules.push({
       id: 'reconciliation',
       localizedHeader: RECONCILIATION_TITLE,

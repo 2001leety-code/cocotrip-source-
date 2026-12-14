@@ -25,6 +25,7 @@ import puppeteer from 'puppeteer-core';
 import QRCode from 'qrcode';
 import { Buffer } from 'buffer';
 import { escapeHtml, escapeAttr } from './_shared/escape.js';
+import { isCustomEstimateProduct } from './_shared/pricing.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { isNoRideBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_VOUCHER_NOTE, MEETING_POINT_VOUCHER_READY, MEETING_POINT_VOUCHER_DRIVER } from './_shared/booking-details.js';
@@ -75,7 +76,8 @@ function buildVoucherHtml(booking, qrDataUrl) {
     <div class="label">Driver Details</div>
     <div class="contact">${meetAt ? MEETING_POINT_VOUCHER_DRIVER : "Your assigned driver's details will be sent to you before pickup via KakaoTalk/WhatsApp/LINE."}</div>`;
 
-  const reconciliationNotice = booking.requiresReconciliation
+  // 2026-12-14 (web-10-12): 예약 문서를 그대로 받는 길(바우처 다시 받기·날짜 변경)도 상품 코드로 정산 안내를 붙인다.
+  const reconciliationNotice = booking.requiresReconciliation || isCustomEstimateProduct(booking.productType || booking.product)
     ? `
       <div class="reconciliation">
         <h3>Estimate-Based Pricing — Reconciliation Notice (±10%)</h3>

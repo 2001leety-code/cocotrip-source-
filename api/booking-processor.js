@@ -428,11 +428,11 @@ const originalHandler = async (event) => {
   }
 
   // 2026-12-14 (web-10-12): 재시도 문서는 손님 정보 칸을 예약 문서 참조로만 둔다(_shared/retry-payload.js retryQueuePayload).
-  //   적힌 칸만 예약 문서에서 채운다. 문서를 못 읽으면 빈 칸으로 손님 메일을 보내지 않고 다시 시도하게 한다.
+  //   적힌 칸만 예약 문서에서 채운다. 문서나 적힌 칸이 없으면 빈 칸으로 손님 메일을 보내지 않고 다시 시도하게 한다.
   const docKeys = bookingDocKeysOf(body);
   if (docKeys.length) {
-    if (!storedBooking) {
-      console.warn('[booking-processor] 참조 재시도인데 예약 문서 없음 — 재시도:', orderID);
+    if (!storedBooking || docKeys.some((key) => storedBooking[key] === undefined)) {
+      console.warn('[booking-processor] 참조 재시도인데 예약 문서·칸 없음 — 재시도:', orderID);
       return respond(503, _err('Booking record unavailable for a referenced retry — please retry', 'BOOKING_DOC_UNAVAILABLE'));
     }
     for (const key of docKeys) {
@@ -544,7 +544,8 @@ const originalHandler = async (event) => {
     memo: enhancedMemo,
     airport: airport || null,
     // 2026-12-14 (web-10-12): 추정가 상품이면 글에 표식이 없어도 참 — 결제 첫 메일·바우처·지갑·옛 재시도 문서 모두 한 곳에서.
-    requiresReconciliation: !!requiresReconciliation || isCustomEstimateProduct((storedBooking && storedBooking.productType) || product),
+    requiresReconciliation: !!requiresReconciliation || !!(storedBooking && storedBooking.requiresReconciliation)
+      || isCustomEstimateProduct((storedBooking && storedBooking.productType) || product),
   };
 
   // 2026-07-17: 고객이 결제한 화면의 실제 UI 언어를 우선 사용. 미전달(구 클라이언트·cart 경로)

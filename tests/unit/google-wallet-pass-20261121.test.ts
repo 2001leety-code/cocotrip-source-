@@ -219,6 +219,8 @@ describe('createWalletPass — 카드 항목', () => {
     const mod = (await objOf({ ...booking, requiresReconciliation: true })).textModulesData.find((m: any) => m.id === 'reconciliation');
     expect(mod.localizedBody.defaultValue.language).toBe('en');
     expect(mod.localizedBody.translatedValues.map((t: any) => t.language)).toEqual(['ko', 'ja', 'zh']);
+    // web-10-12: 예약 문서 꼴(productType 만, 표식 없음)도 추정가면 안내가 붙는다.
+    expect((await objOf({ ...booking, product: undefined, productType: 'charter_custom_estimate' })).textModulesData.some((m: any) => m.id === 'reconciliation')).toBe(true);
   });
 
   it('객체 ID = 주문마다 다름 (CT 번호가 겹쳐도), 같은 주문 재처리 = 같은 ID', async () => {
