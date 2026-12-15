@@ -6,7 +6,7 @@
  * 실행 순서:
  *  1. Google Sheets에 예약 기록 추가
  *  2. 주문에 저장된 USD/KRW 금액 확인
- *  3. 예약 번호 생성 (CT-YYYYMMDD-순번)
+ *  3. 예약 번호 = 예약 문서의 번호 (새로 만들지 않는다)
  *  4. Gemini 1호 → 텔레그램 알림 메시지 생성
  *  5. 텔레그램 → 태연님 알림 전송
  *  6. Gemini 2호 → 확인 이메일 + 바우처 텍스트 생성
@@ -346,7 +346,7 @@ const originalHandler = async (event) => {
     couponApplied,
     itineraryData,
     userEmail,          // 이슈#1 fix: 로열티 적립 등에 활용
-    bookingRef: externalBookingRef,  // 수동 결제(CT-…)·장바구니(주문번호__L0)가 보낸다. 일반 결제 글에는 없다.
+    bookingRef: externalBookingRef,  // 장바구니(주문번호__L0)만 보낸다. 일반·수동(QR) 결제 글에는 없다.
     requiresReconciliation,  // 2026-05-04: charter_custom_estimate booking 표식
     language: requestedLanguage,  // 2026-07-17: 고객 실제 UI 언어 (capture body 경유). 없으면 휴리스틱 폴백.
   } = body;

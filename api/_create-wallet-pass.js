@@ -60,7 +60,8 @@ const RECONCILIATION_BODY = localized('body');
 
 function buildWalletPassPayload(issuerId, classId, booking) {
   // 객체 ID = 결제 주문 번호(= bookings 문서 ID)의 해시. 예약마다 다르고, 다시 처리해도 같은 패스.
-  // 수동 결제 예약 번호(CT-날짜-3자리)는 하루 900개뿐이라 겹칠 수 있어 ID 로 못 쓴다. 해시라 링크에 주문 번호가 안 보인다.
+  // 수동 결제 예약 번호(CT-날짜-3자리)는 하루 900개뿐이라 겹칠 수 있어 ID 로 못 쓴다.
+  // 해시는 ID 칸에만 쓴다 — 보통 결제는 예약 번호 칸·QR 에 결제 주문 번호가 그대로 보인다(예약 번호 = 주문 번호).
   const objectId = `${issuerId}.cocotrip-${crypto.createHash('sha256').update(String(booking.transactionId)).digest('hex').slice(0, 32)}`;
 
   const baseTextModules = [

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 처리기·Firestore 모킹 스캐폴딩. */
 /**
  * 예약 번호 하나 (2026-12-15).
- * 전: 일반 결제(capturePaypalOrder)의 처리기 글에는 bookingRef 가 없어 처리기가 부를 때마다 'CT-날짜-난수'를 새로 만들었다
+ * 전: 일반 결제(capturePaypalOrder)·수동 결제(booking-confirm)의 처리기 글에는 bookingRef 가 없어 처리기가 부를 때마다 'CT-날짜-난수'를 새로 만들었다
  *     → 확인 메일·PDF·지갑·시트·텔레그램 번호가 결제 완료 화면·내 예약·관리 페이지·어드민(= 예약 문서 번호)과 달랐다.
  * 잠그는 것: 처리기가 쓰는 번호 = 예약 문서의 bookingRef → 글의 bookingRef → 주문 번호. 새로 만들지 않는다.
  *   배차 단계(AUTO_DISPATCH_BROADCAST)에 넘기는 문서 ID 는 preview-dispatch-suppression-20261109.test.ts 가 잠근다.
@@ -30,7 +30,7 @@ vi.mock('../../api/_send-email.js', () => ({
   buildDefaultConfirmationEmail: (b: any) => { seen.mail.push(b.bookingRef); return { subject: 's', html: 'h', text: 't' }; },
   sendEmail: vi.fn(async () => ({ ok: true })),
 }));
-vi.mock('../../api/_generate-voucher.js', () => ({ generateVoucherPDF: vi.fn(async (b: any) => { seen.pdf.push(b.bookingRef); return null; }) }));
+vi.mock('../../api/_generate-voucher.js', () => ({ generateVoucherPDF: vi.fn(async (b: any) => { seen.pdf.push(b.bookingRef); return Buffer.from('%PDF'); }) }));
 vi.mock('../../api/_create-wallet-pass.js', () => ({ createWalletPass: vi.fn(async (b: any) => { seen.wallet.push(b.bookingRef); return null; }) }));
 vi.mock('../../api/_exchange-rate.js', () => ({ getUsdToKrwRaw: vi.fn(async () => 1430) }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => db }));
@@ -102,15 +102,11 @@ describe('예약 번호 = 예약 문서 번호 하나', () => {
     expect(seen.sheets).toEqual([ORDER]);
   });
 
-  it('수동 결제(QR): 글의 CT 번호 그대로 — 문서 ID(거래 번호)로 바꾸지 않는다', async () => {
+  it('수동 결제(QR): 손님이 받은 CT 번호(예약 문서) — 새 CT 도 문서 ID(거래 번호)도 아니다', async () => {
     const CT = 'CT-20261215-101';
     db = createFakeFirestore({ [`bookings/${ORDER}`]: bookingDoc({ bookingRef: CT }) });
-    await run({ bookingRef: CT });
-    expect(seen.mail).toEqual([CT]);
-    // 글에 번호가 빠져도 예약 문서의 번호를 쓴다.
-    db = createFakeFirestore({ [`bookings/${ORDER}`]: bookingDoc({ bookingRef: CT }) });
-    await run();
-    expect(seen.mail).toEqual([CT, CT]);
+    await run(); // booking-confirm processorPayload 에는 bookingRef 가 없다
+    expect(seen).toEqual({ mail: [CT], pdf: [CT], wallet: [CT], sheets: [CT], dispatch: [CT], payment: [CT] });
   });
 
   it('장바구니: 상품마다 자기 번호(주문번호__L0) 그대로', async () => {
@@ -132,5 +128,8 @@ describe('예약 번호 = 예약 문서 번호 하나', () => {
     expect((await run()).body.data.bookingRef).toBe(ORDER);
     db = createFakeFirestore({ [`bookings/${ORDER}`]: bookingDoc({ bookingRef: undefined }) });
     expect((await run()).body.data.bookingRef).toBe(ORDER);
+    // 문서에 번호 칸이 없고 글에만 있으면 글의 번호.
+    db = createFakeFirestore({ [`bookings/${ORDER}`]: bookingDoc({ bookingRef: undefined }) });
+    expect((await run({ bookingRef: 'CT-20261215-101' })).body.data.bookingRef).toBe('CT-20261215-101');
   });
 });
