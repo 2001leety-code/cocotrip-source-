@@ -116,5 +116,6 @@ describe('바우처 HTML — 손님 언어', () => {
     const en = await render('en');
     for (const bad of [undefined, null, '', 'fr', 'KO', 'constructor', '__proto__', 1, ['ko'], '"><b>']) expect(await render(bad), String(bad)).toBe(en);
     expect(en).not.toContain('undefined');
+    expect(en).not.toMatch(/@font-face|file:\/\//); // setContent 화면은 file:// 을 못 연다 — 글꼴은 시스템 글꼴 길만
   });
 });
