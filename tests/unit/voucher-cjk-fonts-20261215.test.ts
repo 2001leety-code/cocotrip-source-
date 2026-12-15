@@ -127,8 +127,8 @@ describe('일정표 HTML — 바우처와 같은 글꼴 순서', () => {
     expect(body(plan(undefined, lang))).toBe(pdfFontFamily(lang));
   });
 
-  it('이상한 언어 값 = 영어 순서 · 글꼴은 시스템 글꼴 길만', () => {
-    for (const bad of [undefined, '', 'fr', 'constructor', '"><b>']) expect(body(plan(bad)), String(bad)).toBe(pdfFontFamily('en'));
+  it('이상한 언어 값 = 영어와 글자까지 같다(이름표 포함) · 글꼴은 시스템 글꼴 길만', () => {
+    for (const bad of [undefined, '', 'fr', 'constructor', ['zh'], '"><b>']) expect(plan(bad), String(bad)).toBe(plan('en'));
     expect(plan('zh')).not.toMatch(/@font-face|file:\/\//);
   });
 });
@@ -138,6 +138,19 @@ describe('일정표 — 이름표·식이 안내의 모든 글자가 같이 싣�
   const glob = (vercel.functions['api/pdf/generate.js'].includeFiles as string).replace(/\./g, '\\.').replace(/\*+/g, (m) => (m === '**' ? '.*' : '[^/]*'));
   const shipped = FONT_FILES.filter((f) => new RegExp(`^${glob}$`).test(`fonts/${f}`));
   const GRADES = ['halal_certified', 'muslim_friendly', 'vegan_restaurant', 'vegan_options'];
+  // 할랄 인증·비건 전문이 "확인되지 않았다"는 말과 "맞는 식당이 없다"는 안내 — 글자 그대로 잠근다(뒤집히거나 다른 언어로 나오면 실패).
+  const NOT_VERIFIED = {
+    ko: ['할랄 인증은 확인되지 않았습니다', '비건 전문점으로 확인된 것은 아닙니다'],
+    en: ['halal certification NOT verified', 'NOT verified as a fully vegan restaurant'],
+    ja: ['ハラール認証は未確認です', 'ヴィーガン専門店として確認されたものではありません'],
+    zh: ['清真认证未经核实', '并非已核实的纯素专门餐厅'],
+  };
+  const NONE_FOR_DIET = {
+    ko: '이 지역 DB 에 해당 식이제한 검증 식당이 아직 없습니다.',
+    en: 'No verified restaurants for this dietary requirement in our DB for this area yet.',
+    ja: 'この地域のDBには、この食事制限に対応した検証済みレストランがまだありません。',
+    zh: '该地区数据库中目前还没有符合此饮食要求的认证餐厅。',
+  };
 
   it.each(['ko', 'ja', 'zh', 'en'] as const)('%s', (lang) => {
     const notices = GRADES.map((g) => describeDietaryEvidence(g, lang));
@@ -153,7 +166,8 @@ describe('일정표 — 이름표·식이 안내의 모든 글자가 같이 싣�
         departure_guide: { airport: 'ICN', luggage_storage: { available: true }, tax_refund: {}, last_minute_shopping: 'x' },
       },
     });
-    expect(html.match(/color:#888;margin:0 0 4px;/g)).toHaveLength(2); // 할랄·비건 "없음" 안내 두 줄
+    expect(html.split(`>${NONE_FOR_DIET[lang]}<`)).toHaveLength(3); // 할랄·비건 두 번
+    for (const words of NOT_VERIFIED[lang]) expect(html).toContain(words);
     const text = html.replace(/<style>[^]*?<\/style>|<[^>]+>/g, '').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))) + Object.values(PDF_LABELS[lang]).join('');
     for (const n of notices) expect(text).toContain(n);
     for (const weight of ['Regular', 'Bold']) {

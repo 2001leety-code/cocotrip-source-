@@ -23,7 +23,7 @@ import { escapeHtml } from '../_shared/escape.js';
 import {
   buildRecommendedRestaurantsSection, buildBudgetTableHtml, pdfCategoryBar, pdfLabels,
 } from '../_shared/pdf-sections.js';
-import { pdfFontFamily } from '../_shared/pdf-fonts.js';
+import { pdfFontFamily, pdfLang } from '../_shared/pdf-fonts.js';
 
 // 일반 사용자 ID token 검증 (admin 비교 X — 본인 plan 소유자만 통과)
 // firebase-admin.js의 initAdminDb를 재사용해 multi-source env credential 지원:
@@ -222,7 +222,7 @@ export function buildPlanHtml(plan) {
   }
 
   // 손님 언어 — 일/중/한 손님도 영어 PDF 를 받던 문제(2026-07-28).
-  const lang = String(input.language || plan.language || 'en');
+  const lang = pdfLang(input.language || plan.language);
   const L = pdfLabels(lang);
 
   const css = `

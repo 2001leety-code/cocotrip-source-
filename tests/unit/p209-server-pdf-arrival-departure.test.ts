@@ -19,6 +19,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { buildPlanHtml } from '../../api/pdf/generate.js';
 
 // ── source-level 검사 (구조 보장) ────────────────────────────────────────────
 // P209 worktree 경로 — worktree 에서 실행하거나 메인 프로젝트에서 실행하는 경우 모두 커버.
@@ -72,32 +73,7 @@ describe('P209 — source-level: arrival_guide + departure_guide 키 존재', ()
 });
 
 // ── 런타임 검사 (buildPlanHtml 출력 검증) ────────────────────────────────────
-// generate.js 는 Vercel serverless ESM — 직접 import 보다 동적 eval 방식 사용.
-// buildPlanHtml 은 module-level private function 이므로 source 파싱 후 테스트용
-// wrapper 로 실행.
-
-function extractBuildPlanHtml(source) {
-  // escapeHtml stub — generate.js 는 import { escapeHtml } from '...escape.js'
-  // tests 환경에선 실제 import 대신 동일 구현 stub 주입.
-  const escapeHtml = (s) => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#x27;');
-
-  // source 에서 buildPlanHtml 함수 body 추출 (imports 제거 후 eval)
-  // import 문만 제거 + escapeHtml stub 주입
-  let stripped = source.replace(/^import\s+.*?;\s*$/gm, '');
-  // export const config, export default handler 제거
-  stripped = stripped.replace(/^export\s+(const\s+config[\s\S]*?^};|default\s+async\s+function\s+handler[\s\S]*?^})/gm, '');
-
-  const fn = new Function('escapeHtml', `${stripped}\nreturn buildPlanHtml;`);
-  return fn(escapeHtml);
-}
-
-let buildPlanHtml;
-try {
-  buildPlanHtml = extractBuildPlanHtml(src);
-} catch {
-  // parse 실패 시 skip — source-level assertions 가 더 중요
-  buildPlanHtml = null;
-}
+// 2026-12-15: 전에는 소스를 문자열로 실행했고 실패하면 10개가 조용히 건너뛰었다 → 진짜 함수를 부른다.
 
 const MOCK_PLAN_FULL = {
   itinerary: {
@@ -163,56 +139,47 @@ const MOCK_PLAN_EMPTY = {
 
 describe('P209 — 런타임: buildPlanHtml 출력 검증', () => {
   it('arrival_guide 있을 때 Arrival Guide 섹션 렌더', () => {
-    if (!buildPlanHtml) return; // eval 실패 시 skip
     const html = buildPlanHtml(MOCK_PLAN_FULL);
     expect(html).toContain('Arrival Guide');
   });
 
   it('arrival airport 값 (ICN_T1) 렌더', () => {
-    if (!buildPlanHtml) return;
     const html = buildPlanHtml(MOCK_PLAN_FULL);
     expect(html).toContain('ICN_T1');
   });
 
   it('arrival steps description 포함', () => {
-    if (!buildPlanHtml) return;
     const html = buildPlanHtml(MOCK_PLAN_FULL);
     expect(html).toContain('Head to immigration and collect luggage');
   });
 
   it('departure_guide 있을 때 Departure Guide 섹션 렌더', () => {
-    if (!buildPlanHtml) return;
     const html = buildPlanHtml(MOCK_PLAN_FULL);
     expect(html).toContain('Departure Guide');
   });
 
   it('departure airport 값 (PUS) 렌더', () => {
-    if (!buildPlanHtml) return;
     const html = buildPlanHtml(MOCK_PLAN_FULL);
     expect(html).toContain('PUS');
   });
 
   it('departure luggage_storage tip 렌더 (Busan Station)', () => {
-    if (!buildPlanHtml) return;
     const html = buildPlanHtml(MOCK_PLAN_FULL);
     expect(html).toContain('Busan Station');
   });
 
   it('departure tax_refund tip 렌더 (Tax Refund)', () => {
-    if (!buildPlanHtml) return;
     const html = buildPlanHtml(MOCK_PLAN_FULL);
     expect(html).toContain('Tax Refund');
   });
 
   it('days loop 정상 렌더 (Day 1: Seoul City Tour)', () => {
-    if (!buildPlanHtml) return;
     const html = buildPlanHtml(MOCK_PLAN_FULL);
     expect(html).toContain('Seoul City Tour');
     expect(html).toContain('Gyeongbokgung Palace');
   });
 
   it('arrival/departure 없는 plan — 두 섹션 모두 skip (TypeError 없음)', () => {
-    if (!buildPlanHtml) return;
     // 빈 plan 에서 TypeError 없이 실행 완료해야 함
     expect(() => buildPlanHtml(MOCK_PLAN_EMPTY)).not.toThrow();
     const html = buildPlanHtml(MOCK_PLAN_EMPTY);
@@ -222,7 +189,6 @@ describe('P209 — 런타임: buildPlanHtml 출력 검증', () => {
   });
 
   it('XSS 방어 — arrival airport 에 < 주입 시 escapeHtml 처리', () => {
-    if (!buildPlanHtml) return;
     const xssPlan = JSON.parse(JSON.stringify(MOCK_PLAN_FULL));
     xssPlan.itinerary.arrival_guide.airport = '<script>alert(1)</script>';
     const html = buildPlanHtml(xssPlan);

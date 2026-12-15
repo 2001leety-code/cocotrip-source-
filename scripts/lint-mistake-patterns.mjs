@@ -10368,7 +10368,7 @@ function P208_notoSansKrBundle({ changed }) {
   if (pdfChanged) {
     const src = getChangedFileContent(PDF_FILE);
     if (src) {
-      if (!/font-family:\s*\$\{pdfFontFamily\(/.test(src)) {
+      if (!/font-family:\s*\$\{pdfFontFamily\(lang\)/.test(src)) {
         issues.push(`${PDF_FILE}: 글꼴 순서는 api/_shared/pdf-fonts.js 의 pdfFontFamily() — 빠지면 한·중·일 글자가 □ 로 나온다`);
       }
       if (/@font-face\s*\{/.test(src)) {
