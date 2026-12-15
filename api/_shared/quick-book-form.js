@@ -62,7 +62,7 @@ export const isQuickBookForm = (text) => /^\s*예약\s*:/.test(clean(text));
 // 답장 막기용. 뒤의 여섯은 봇의 "예약 상세" 글에 나오는 칸.
 const FIELD = new RegExp(`(${[...LABELS, '고객', '이메일', '전화번호', '픽업', '드롭', '투어일'].join('|')}):`, 'g');
 // 줄 맨 앞의 손님 정보 칸은 하나만 있어도 막는다("기사 연락처: …"처럼 줄 안에 있으면 괜찮다).
-const PERSONAL = /(^|\n)[^\p{L}\n]*(손님|고객|예약자|성함|이름|연락처|전화|전화번호|이메일):/u;
+const PERSONAL = /(손님|고객|예약자)(님|명|이름|성함)*:|(^|\n)[^\p{L}\n]*(성함|이름|연락처|전화|전화번호|이메일|메모):/u;
 // 봇이 운영자에게만 보여 주는 글(예약 확인·상세·검색·운행 목록)에 나오는 말.
 const BOT_TEXT = /예약:|📋예약확인|👤|검색결과|다가오는운행|미배정|미배차|대기중배차|미응답문의|ADMIN-QUICK/;
 /** 답장에 다른 손님 정보가 들었을 만한 글인가 — 예약 양식이거나 봇 글을 복사한 것. */
@@ -204,7 +204,7 @@ export const AIRPORT_ZONES = {
   ICN: {
     'seoul-central': SEOUL_CENTRAL,
     'seoul-gangnam': { regions: ['서울'], words: ['강남', '잠실', '송파'] },
-    'suwon-yongin': { regions: ['경기'], words: ['수원', '용인'] },
+    'suwon-yongin': { regions: ['경기'], words: ['수원', '용인', '에버랜드', '민속촌'] },
     'gapyeong-nami': { regions: ['경기', '강원'], words: ['가평', '남이섬'] },
     chuncheon: { regions: ['강원'], words: ['춘천'] },
     'pyeongchang-yongpyong': { regions: ['강원'], words: ['평창', '용평', '알펜시아'] },
@@ -247,7 +247,8 @@ const DETOUR = /경유|들[러렀렸르리]|거쳐|거치|왕복|아님|아니|�
 const MEMO_DETOUR = /경유|들[러렀렸르리]|거쳐|하차|왕복|추가|[2-9두세]\s*곳/;
 // 공항이동·셔틀의 웹 값은 한 곳 ↔ 한 곳이다 — "명동 / 여의도", "강릉 속초"는 두 곳.
 const SPOTS = /^(명동|홍대|종로|용산|강남|잠실|강릉|속초|수원|용인)/;
-const oneSpot = (place) => !/[/,&+·]/.test(place)
+const JOIN = /[/,&+·]|(?:^|\s)(?:및|그리고)(?=\s)/;
+const oneSpot = (place) => !JOIN.test(place)
   && new Set(wordsOf(place).map((w) => SPOTS.exec(w)).filter(Boolean).map((m) => m[1])).size <= 1;
 // 시·도와 시 이름(뒤쪽 = 대부분 어느 구역에도 없는 도시). "청주 강남"·"춘천시청 앞 명동"이 서울 값이 되지 않게 한다.
 // ponytail: 시와 자주 가는 군만 적었다. 빠진 곳은 확인 글의 구역 이름을 보고 운영자가 거른다.
@@ -302,6 +303,8 @@ function tourProduct(spec, data) {
   }
   const key = onlyZone(data.to, zones);
   if (!key) return null;
+  // 여러 곳을 적었으면 하나하나가 그 상품에 있는 곳이어야 한다("경복궁 + 모르는 곳" = 값 없음).
+  if (!data.to.split(JOIN).every((spot) => names(wordsOf(spot), zones[key].words))) return null;
   // 어디서 출발하는지 글에 보여야 한다 — 모르는 곳("대구공항", 호텔 이름만)은 웹이 파는 출발지인지 알 수 없다.
   const fromWords = wordsOf(data.from);
   const airports = airportsIn(data.from);
@@ -323,7 +326,8 @@ function kpopProduct(spec, data) {
     return [words, words.filter((w) => !v.location_ko.split(' ').includes(w))].some((ws) => aliases.includes(ws.join('')));
   });
   const pickup = { points: { regions: ['서울'], words: pickup_points_ko } };
-  const ends = [[data.from, data.to], [data.to, data.from]].filter(([place, other]) => venueOf(place) && oneSpot(other) && onlyZone(other, pickup));
+  const ends = [[data.from, data.to], [data.to, data.from]].filter(([place, other]) => venueOf(place) && oneSpot(other)
+    && pickup_points_ko.filter((point) => names(wordsOf(other), [point])).length === 1 && onlyZone(other, pickup));
   return ends.length === 1
     ? { productType: data.service, label: `K팝 셔틀 ${data.service.endsWith('oneway') ? '편도' : '왕복'} · ${venueOf(ends[0][0]).name_ko}` } : null;
 }

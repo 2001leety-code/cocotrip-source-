@@ -188,11 +188,11 @@ describe('견적 = 웹 손님 화면 총액', () => {
       ...['고척스카이돔 / KSPO돔', '고척스카이돔 아님, 고양종합운동장', '고척스카이돔 근처'].map((도착) => ({ 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착 })),
       { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '고척스카이돔', 차종: '스프린터', 성인: '9' }, { 서비스: 'K팝셔틀 편도', 출발: '홍대', 도착: '고척스카이돔', 성인: '8' },
       ...['가는 길에 수원 경유', '명동 1명 하차, 나머지 2명 강남역 하차', '강남역 픽업 추가'].map((메모) => ({ 메모 })), { 출발: '인천공항', 도착: '[춘천] 명동' }, { 서비스: '당일투어', 출발: '춘천시청 앞 명동', 도착: '서울 시내' },
-      ...['부산역', '부산 명동', '여의도', '홍대 / 여의도', '홍대·명동', '홍대(2명) 명동(1명)', '홍대 명동'].map((출발) => ({ 서비스: 'K팝셔틀 왕복', 출발, 도착: '고척스카이돔' })), { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '부산 체조경기장' }, { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '인천 체조경기장' },
+      ...['부산역', '부산 명동', '여의도', '홍대 / 여의도', '홍대·명동', '홍대(2명) 명동(1명)', '홍대 명동', '홍대 및 동대문'].map((출발) => ({ 서비스: 'K팝셔틀 왕복', 출발, 도착: '고척스카이돔' })), { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '부산 체조경기장' }, { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '인천 체조경기장' },
       ...['춘천시청 앞 명동', '명동 / 여의도 2곳 하차', '강릉 속초 두 곳 하차', '명동, 여의도', '명동 롯데호텔(1차) 홍대 L7(2차)', '강릉(2명) 속초(1명)', '강릉 속초'].map((도착) => ({ 출발: '인천공항', 도착 })),
       { 출발: '인천공항', 도착: '춘천시내 명동' }, { 성인: '8' }, { 차종: '스타리아 7인승', 성인: '7' }, { 차종: '스프린터', 성인: '16' },
       { 출발: '인천공항', 도착: '명동 경유 전주' }, { 출발: '인천공항', 도착: '명동 전주' }, { 서비스: '당일투어', 출발: '대구공항(인천공항 아님)', 도착: '서울 시내' },
-      { 서비스: '당일투어', 도착: '서울 시내 (12시간)' }, { 서비스: '당일투어', 도착: '서울 시내', 메모: '12시간 이용' },
+      ...['서울 시내 (12시간)', '경복궁 + 에버랜드', '경복궁 에버랜드', '경복궁, 모르는곳'].map((도착) => ({ 서비스: '당일투어', 도착 })), { 서비스: '당일투어', 도착: '서울 시내', 메모: '12시간 이용' },
       { 서비스: '당일투어', 출발: '대구공항 인천공항', 도착: '서울 시내' }, { 서비스: 'K팝셔틀 왕복', 출발: '고척스카이돔', 도착: 'KSPO돔' },
     ];
     for (const over of none) expect(krw(over), JSON.stringify(over)).toBeNull();
@@ -295,7 +295,7 @@ describe('빠른예약 — 봇 길', () => {
   it('답장을 건 채 보낸 예약 양식 → 손님 전달 0, AI 0, 예약 0, 안내 1', async () => {
     const spread = fill().normalize('NFD');
     for (const text of [fill(), '  예약 ： \n손님: 가나다', '예약\u3000：\n손님: 가나다', '\u200b예약:\n손님: 가나다', spread, fill().slice(4), `확인해 주세요\n${fill()}`,
-      '📋 예약: 1월 3일 가나다 명동 출발', '손 님: 가나다\n연 락 처 : +84 90 000 0000', '확인 부탁해요. 예약: 손님: 가나다', '참고 손님: 가나다 / 연락처: +84 90 000 0000', '확인 부탁해요\n예약:\n손님: 가나다', '손님: 가나다\n연락처: +84 90 000 0000', '📋 예약 확인\n\n👤 가나다', '예약 확인\n📅 2027-01-03 (일) 14:00\n👤 가나다  +84 90 000 0000', '👤 가나다', '손님: 가나다\n전화번호: 010-0000-0000', '전화번호: 010-0000-0000', '검색 결과\nADMIN-QUICK-1 · 2027-01-03\n  가나다', '고객: 가나다\n연락처: +84 90 000 0000\n이메일: a@example.test']) {
+      '📋 예약: 1월 3일 가나다 명동 출발', '손 님: 가나다\n연 락 처 : +84 90 000 0000', '확인 부탁해요. 예약: 손님: 가나다', '참고 손님: 가나다 / 연락처: +84 90 000 0000', '확인 부탁해요\n예약:\n손님: 가나다', '손님: 가나다\n연락처: +84 90 000 0000', '📋 예약 확인\n\n👤 가나다', '예약 확인\n📅 2027-01-03 (일) 14:00\n👤 가나다  +84 90 000 0000', '👤 가나다', '손님: 가나다\n전화번호: 010-0000-0000', '전화번호: 010-0000-0000', '손님 이름: 가나다 / 연락처: 010-0000-0000', '📝 메모: 가나다 010-0000-0000', '검색 결과\nADMIN-QUICK-1 · 2027-01-03\n  가나다', '고객: 가나다\n연락처: +84 90 000 0000\n이메일: a@example.test']) {
       m.sendBotMessage.mockClear();
       const res = await say(text, { reply_to_message: { message_id: 3 } });
       expect(res.body).toEqual({ ok: true });
@@ -317,6 +317,13 @@ describe('빠른예약 — 봇 길', () => {
     expect(logs.join('\n')).toContain('length:');
     await say('/help');
     expect(logs.join('\n')).toContain('cmd: /help');
+  });
+
+  it('답장을 건 채 친 "검색 이름"은 손님에게 가지 않는다. "예약 확인되었습니다" 같은 답장은 간다', async () => {
+    for (const text of ['검색 가나다', '찾기 010-0000-0000']) await say(text, { reply_to_message: { message_id: 3 } });
+    expect(m.relay).not.toHaveBeenCalled();
+    for (const text of ['예약 확인되었습니다', '환불 처리해 드리겠습니다', '기사 연락처: 010-0000-0000']) await say(text, { reply_to_message: { message_id: 3 } });
+    expect(m.relay).toHaveBeenCalledTimes(3);
   });
 
   it('확정 → 예약 1건(친 이름 그대로, 영문 이름 칸 없음) + 임시 문서 지움', async () => {
@@ -391,7 +398,7 @@ describe('빠른예약 — 봇 길', () => {
       db = createFakeFirestore({}, { startMs: NOW.getTime() - 1 });
       const [confirm] = await openForm();
       const id = docs('quick_book_pending')[0][0];
-      db.__patch(id, { createdAt: NOW.getTime() });
+      db.__patch(id, { createdAt: new Date(NOW) });
       vi.setSystemTime(NOW.getTime() + ms);
       await tap(confirm);
       expect(docs('bookings')).toHaveLength(n);
@@ -404,7 +411,7 @@ describe('빠른예약 — 봇 길', () => {
       vi.setSystemTime(NOW);
       db = createFakeFirestore({}, { startMs: NOW.getTime() - 1 });
       const [confirm] = await openForm();
-      db.__patch(docs('quick_book_pending')[0][0], { createdAt: NOW.getTime() });
+      db.__patch(docs('quick_book_pending')[0][0], { createdAt: new Date(NOW) });
       const real = db.collection;
       db.collection = (name: string) => ({ ...real(name), where: () => { throw new Error('index missing'); } });
       vi.setSystemTime(NOW.getTime() + ms);
@@ -433,15 +440,15 @@ describe('빠른예약 — 봇 길', () => {
     expect(bot('sendMessage').at(-1).text).toContain('메모의 요청');
     vi.setSystemTime(NOW.getTime() + 10 * 60_000);
     await tap(buttons()[0]);
-    expect(bot('editMessageText').at(-1).text).toContain('12시간이 안 남았습니다');
+    expect(bot('sendMessage').at(-1).text).toContain('12시간이 안 남았습니다');
     db = createFakeFirestore({}, { startMs: NOW.getTime() - 1 });
     vi.setSystemTime(NOW);
     await tap((await openForm())[0]);
-    expect(bot('editMessageText').at(-1).text).not.toContain('12시간');
+    expect(bot('sendMessage').at(-1).text).not.toContain('12시간');
   });
 
   it('고치기 전 봇이 만든 확인 대기 문서는 옛 요금이라 확정하지 않는다', async () => {
-    db.__set('quick_book_pending/old', { createdAt: NOW.getTime(), parsedData: { date: '2027-01-03', time: '14:00' }, estimate: 150_000 });
+    db.__set('quick_book_pending/old', { createdAt: new Date(NOW), parsedData: { date: '2027-01-03', time: '14:00' }, estimate: 150_000 });
     await tap('qb_confirm:old');
     expect(docs('bookings')).toHaveLength(0);
     expect(bot('answerCallbackQuery').at(-1).text).toContain('양식을 다시 보내 주세요');
@@ -470,8 +477,8 @@ describe('빠른예약 — 봇 길', () => {
   });
 
   it('아무것도 안 누른 31분 된 문서는 다음에 봇을 쓸 때 지워지고, 29분 된 것은 남는다', async () => {
-    for (let i = 0; i < 25; i += 1) db.__set(`quick_book_pending/old${i}`, { createdAt: NOW.getTime() - 31 * 60_000 });
-    db.__set('quick_book_pending/new', { createdAt: NOW.getTime() - 29 * 60_000 });
+    for (let i = 0; i < 25; i += 1) db.__set(`quick_book_pending/old${i}`, { createdAt: new Date(NOW.getTime() - 31 * 60_000) });
+    db.__set('quick_book_pending/new', { createdAt: new Date(NOW.getTime() - 29 * 60_000) });
     await say('아이디');
     expect(docs('quick_book_pending').map(([p]) => p)).toEqual(['quick_book_pending/new']);
   });

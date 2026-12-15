@@ -250,7 +250,8 @@ export default async function handler(req, res) {
   }
 
   // 인쿼리 메시지에 reply한 경우 → 고객 ChatWidget으로 릴레이
-  if (parsed.replyToMessageId && parsed.text && !parsed.command) {
+  // 답장을 건 채 친 "검색 이름"은 손님에게 보낼 말이 아니라 명령이다(/search 와 같게).
+  if (parsed.replyToMessageId && parsed.text && !parsed.command && resolveKoreanAlias(parsed).command !== '/search') {
     try {
       const result = await relayAdminReply({
         replyToMessageId: parsed.replyToMessageId,
@@ -2683,8 +2684,7 @@ async function handleQuickBookCallback(botToken, p) {
         await callBot(botToken, 'editMessageText', {
           chat_id: p.chatId,
           message_id: p.messageId,
-          text: `✅ <b>예약 등록 완료</b>\n<code>${bookingRef}</code>`
-            + (hoursLeft < 12 ? '\n⚠️ 출발까지 12시간이 안 남았습니다. 긴급 배차가 필요합니다.' : ''),
+          text: `✅ <b>예약 등록 완료</b>\n<code>${bookingRef}</code>`,
           parse_mode: 'HTML',
         });
       } catch {}
@@ -2724,7 +2724,8 @@ async function handleQuickBookCallback(botToken, p) {
     await callBot(botToken, 'sendMessage', {
       chat_id: p.chatId,
       text:
-        `✅ <b>예약 등록 완료</b> (<code>${bookingRef}</code>)\n\n배차할까요?`,
+        `✅ <b>예약 등록 완료</b> (<code>${bookingRef}</code>)\n\n`
+        + (hoursLeft < 12 ? '⚠️ 출발까지 12시간이 안 남았습니다. 긴급 배차가 필요합니다.\n' : '') + '배차할까요?',
       parse_mode: 'HTML',
       reply_markup: dispatchKeyboard || {
         inline_keyboard: [[
