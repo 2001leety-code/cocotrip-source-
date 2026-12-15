@@ -216,8 +216,8 @@ export default async function handler(req, res) {
     return;
   }
 
-  // 친 글은 남기지 않는다 — 빠른예약 양식·손님 답장에 이름·전화가 들어 있다. 명령 이름(영문)과 글자 수만.
-  console.log(`[${BOT_TAG}-webhook] cmd:`, /^\/[a-z_]{1,32}$/.test(parsed.command || '') ? parsed.command : '-', '| length:', (parsed.text || '').length);
+  // 친 글은 남기지 않는다 — 빠른예약 양식·손님 답장에 이름·전화가 들어 있다. 봇이 아는 명령 이름과 글자 수만.
+  console.log(`[${BOT_TAG}-webhook] cmd:`, KOREAN_ALIASES.some((a) => a.cmd === parsed.command) ? parsed.command : '-', '| length:', (parsed.text || '').length);
 
   // Lazy expiry: 매 어드민 활동마다 만료된 dispatch_messages 정리
   // (Vercel Hobby cron 1일 1회 제약 회피).
@@ -2416,7 +2416,8 @@ async function handleQuickBookInput(botToken, p) {
     return;
   }
 
-  const pendingRef = db.collection('quick_book_pending').doc();
+  // 문서 번호 = 텔레그램 글 번호. 텔레그램이 같은 글을 다시 보내도 문서가 하나라 예약이 두 건 되지 않는다.
+  const pendingRef = db.collection('quick_book_pending').doc(`${p.chatId}-${p.messageId}`);
   await pendingRef.set({
     v: QUICK_BOOK_VERSION,
     parsedData: data,
@@ -2465,7 +2466,7 @@ function buildConfirmText(data, quote, dayOfWeek) {
   const route = [data.to, data.terminal, data.flightNumber].filter(Boolean).join(' ');
   const estimateLine = quote
     ? `₩${quote.krw.toLocaleString('ko-KR')} (${escapeHtmlLocal(quote.label)}${quote.night ? ' · 야간 할증 포함' : ''})`
-    : '<b>가격 확인 필요</b> (웹에 정해진 값이 없음)';
+    : '<b>가격 확인 필요</b> (웹에 정해진 값이 없음 — 장소·인원·차종 확인)';
 
   return (
     `📋 <b>예약 확인</b>\n\n` +

@@ -9,6 +9,7 @@ import { resolve } from 'node:path';
 import { createFakeFirestore, makeBarrier, FieldValue as FakeFieldValue } from '../helpers/fake-firestore.js';
 import spec from '../../src/data/pricing_spec.json';
 import { resolveProductType } from '../../src/components/charter/resolveProductType';
+import { vehiclePassengerCap } from '../../src/components/charter/vehicleInfo';
 import { AIRPORT_PRODUCT_ORIGIN, DAY_TOUR_ORIGINS } from '../../src/components/charter/destinationOrigins';
 
 const m = vi.hoisted(() => ({
@@ -33,7 +34,7 @@ vi.mock('firebase-admin/firestore', () => ({
 
 const { default: handler } = await import('../../api/telegram-webhook-admin.js');
 const form = await import('../../api/_shared/quick-book-form.js');
-const { parseQuickBookForm, quoteQuickBook, QUICK_BOOK_TEMPLATE, AIRPORT_ZONES, TOUR_ZONES } = form as any;
+const { parseQuickBookForm, quoteQuickBook, QUICK_BOOK_TEMPLATE, AIRPORT_ZONES, TOUR_ZONES, PASSENGER_CAP } = form as any;
 
 const NOW = new Date('2026-12-15T03:00:00Z'); // 12:00 KST
 const FILL: Record<string, string> = {
@@ -82,7 +83,10 @@ describe('양식 읽기', () => {
   it('두 번 적은 칸·모르는 줄·한 줄 입력·애매한 값은 추측하지 않는다', () => {
     const bad = (over: Record<string, string>) => parse(over).problems.join('\n');
     for (const extra of ['손님: 다른이름', '손님:']) expect(parseQuickBookForm(fill().replace('손님: ', `${extra}\n손님: `), NOW).problems).toEqual(['손님: 두 번 적혀 있습니다']);
-    expect(parseQuickBookForm(`${fill()}\n아동수: 2`, NOW).problems).toEqual(['읽지 못한 줄: 아동수: 2']); // 메모 속으로 사라지지 않게
+    for (const lost of ['아동수: 2', '아동=1', '아동 인원 : 2']) expect(parseQuickBookForm(`${fill()}\n${lost}`, NOW).problems).toEqual([`읽지 못한 줄: ${lost}`]); // 메모 속으로 사라지지 않게
+    expect(bad({ 손님: '가나다 / 아동: 1', 아동: '' })).toContain('손님: 안에 "아동" 칸이 섞여');
+    expect(bad({ 메모: '아동=1' })).toContain('메모: 안에 "아동"');
+    expect(parse({ 메모: '도착 10:30 로비, 손님 짐 많음' }).problems).toEqual([]);
     expect(parseQuickBookForm(`예약:\n[필수]\n${fill().slice(4)}`, NOW).problems).toEqual(['읽지 못한 줄: [필수]']);
     expect(parseQuickBookForm('예약: 7월 8일 18시 가나다 명동→인천공항 성인 2', NOW)).toMatchObject({ data: null, problems: [expect.stringContaining('한 줄로 쓴')] });
     expect(bad({ 차종: '스타리아' })).toContain('차종:'); // 7·9인승 값이 다르다
@@ -180,12 +184,20 @@ describe('견적 = 웹 손님 화면 총액', () => {
       { 서비스: '당일투어', 출발: '명동', 도착: '여수' }, { 서비스: '당일투어', 출발: '명동', 도착: '용인 명동' },
       { 서비스: '당일투어', 출발: '대구공항', 도착: '서울 시내' }, { 서비스: '당일투어', 출발: '파라다이스호텔', 도착: '서울 시내' },
       { 출발: '김포공항', 도착: '춘천 명동' }, { 출발: '김포공항', 도착: '송파 명동' }, { 출발: '제주공항', 도착: '제주 시내 춘천' },
-      { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '고양종합운동장(고척 스카이돔 아님)' }, { 서비스: 'K팝셔틀 왕복', 출발: '고척스카이돔', 도착: 'KSPO돔' },
+      { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '고양종합운동장(고척 스카이돔 아님)' },
+      ...['고척스카이돔 / KSPO돔', '고척스카이돔 아님, 고양종합운동장', '고척스카이돔 근처'].map((도착) => ({ 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착 })),
+      { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '고척스카이돔', 성인: '9' }, { 성인: '8' }, { 차종: '스타리아 7인승', 성인: '7' }, { 차종: '스프린터', 성인: '16' },
+      { 출발: '인천공항', 도착: '명동 경유 전주' }, { 출발: '인천공항', 도착: '명동 전주' }, { 서비스: '당일투어', 출발: '대구공항(인천공항 아님)', 도착: '서울 시내' },
+      { 서비스: '당일투어', 출발: '대구공항 인천공항', 도착: '서울 시내' }, { 서비스: 'K팝셔틀 왕복', 출발: '고척스카이돔', 도착: 'KSPO돔' },
     ];
     for (const over of none) expect(krw(over), JSON.stringify(over)).toBeNull();
   });
 
   it('구역 표가 가격표·웹 공항 표·투어 출발지 표와 어긋나지 않는다', () => {
+    expect(PASSENGER_CAP).toEqual(Object.fromEntries((['staria', 'staria_9', 'sprinter'] as const).map((v) => [v, vehiclePassengerCap(v)])));
+    expect(krw({ 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: 'KSPO돔 (체조경기장)' })).not.toBeNull();
+    expect(krw({ 서비스: '당일투어', 출발: '인천 공항 T1', 도착: '서울 시내' })).toBe(web({ service: 'day_tour', destinationKey: 'seoul-city', vehicle: 'staria_9', pickupTime: '14:00' }));
+    for (const 도착 of ['파주 임진각', '전주 한옥마을', '수원 화성']) expect(krw({ 서비스: '당일투어', 출발: '명동', 도착 }), 도착).not.toBeNull();
     const mine = Object.entries<any>(AIRPORT_ZONES).flatMap(([airport, zones]) => Object.keys(zones).map((key) => [key, airport]));
     const theirs = Object.keys(spec.airport_transfer_prices).filter((k) => k !== 'comment').map((key) => [key, AIRPORT_PRODUCT_ORIGIN[key] || 'ICN']);
     expect(mine.sort()).toEqual(theirs.sort());
@@ -274,7 +286,8 @@ describe('빠른예약 — 봇 길', () => {
 
   it('답장을 건 채 보낸 예약 양식 → 손님 전달 0, AI 0, 예약 0, 안내 1', async () => {
     const spread = fill().normalize('NFD');
-    for (const text of [fill(), '  예약 ： \n손님: 가나다', '예약\u3000：\n손님: 가나다', '\u200b예약:\n손님: 가나다', spread, fill().slice(4), `확인해 주세요\n${fill()}`]) {
+    for (const text of [fill(), '  예약 ： \n손님: 가나다', '예약\u3000：\n손님: 가나다', '\u200b예약:\n손님: 가나다', spread, fill().slice(4), `확인해 주세요\n${fill()}`,
+      '확인 부탁해요\n예약:\n손님: 가나다', '손님: 가나다\n연락처: +84 90 000 0000', '📋 예약 확인\n\n👤 가나다']) {
       m.sendBotMessage.mockClear();
       const res = await say(text, { reply_to_message: { message_id: 3 } });
       expect(res.body).toEqual({ ok: true });
@@ -291,7 +304,8 @@ describe('빠른예약 — 봇 길', () => {
     await say('혜성님 010-0000-0000 으로 연락드릴게요', { reply_to_message: { message_id: 3 } });
     expect(m.relay).toHaveBeenCalledTimes(1);
     await say('/홍길동010 메모');
-    expect(logs.join('\n')).not.toMatch(/혜성|010|홍길동/);
+    await say('/Jane_Doe@example.test');
+    expect(logs.join('\n')).not.toMatch(/혜성|010|홍길동|jane/i);
     expect(logs.join('\n')).toContain('length:');
     await say('/help');
     expect(logs.join('\n')).toContain('cmd: /help');
@@ -327,6 +341,14 @@ describe('빠른예약 — 봇 길', () => {
       expect(booked + cancelled.length).toBe(1);
       expect(docs('quick_book_pending')).toHaveLength(0);
     }
+  });
+
+  it('텔레그램이 같은 글을 다시 보내 확인 글이 두 개 떠도 예약은 1건', async () => {
+    const first = await openForm();
+    const again = await openForm();
+    await tap(first[0]);
+    await tap(again[0]);
+    expect(docs('bookings')).toHaveLength(1);
   });
 
   it('29분 59초는 되고 30분은 안 된다', async () => {
