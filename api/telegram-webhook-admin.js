@@ -540,7 +540,7 @@ async function routeCommand(botToken, p) {
       }
       if (p.text) {
         await sendBotMessage(botToken, p.chatId,
-          `입력: ${p.text}\n\n명령어 목록은 <code>도움말</code> 입력.`);
+          `입력: ${escapeHtmlLocal(p.text)}\n\n명령어 목록은 <code>도움말</code> 입력.`);
       }
   }
 }

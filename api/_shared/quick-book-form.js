@@ -59,11 +59,13 @@ const LINE = /^([^:：]*)[:：](.*)$/;
 const labelOf = (line) => clean(LINE.exec(line)?.[1]).replace(/\s+/g, '');
 
 export const isQuickBookForm = (text) => /^\s*예약\s*:/.test(clean(text));
-/** 답장 막기용 — 어느 줄이든 "예약:"이 있거나, 양식 칸이 둘 이상이거나, 봇의 확인 글을 복사했으면 다른 손님 정보로 본다. */
+/** 답장 막기용 — 줄 머리에 "예약:"이 있거나, 글 어디든 양식 칸이 둘 이상이거나, 봇의 확인 글을 복사했으면 다른 손님 정보로 본다. */
+const FIELD = new RegExp(`(예약|${[...LABELS].join('|')})\\s*:`, 'g');
 export const mayHoldQuickBook = (text) => /^\s*예약\s*:|📋\s*예약 확인/m.test(clean(text))
-  || String(text || '').split(/\r?\n/).filter((line) => LABELS.has(labelOf(line))).length >= 2;
-// 한 칸 안에 다른 칸이 섞였나 — "손님: 민지 / 아동: 1", 메모 뒤 "아동수: 2"·"아동=1". 모르고 넘기면 인원·요금이 틀린다.
-const MIXED = new RegExp(`(${[...LABELS].join('|')})\\s*[^\\s:=\\d]{0,3}\\s*[:=]`);
+  || new Set(Array.from(clean(text).matchAll(FIELD), (m) => m[1])).size >= 2;
+// 한 칸 안에 다른 칸이 섞였나 — "손님: 민지 / 아동: 1", 메모 뒤 "아동(6세): 1"·"아동=1". 모르고 넘기면 인원·요금이 틀린다.
+const MIXED = new RegExp(`(${[...LABELS].join('|')})[^:=\\n]{0,12}[:=]`);
+const mixedField = (v) => MIXED.exec(clean(v).replace(/\d{1,2}\s*:\s*\d{2}/g, ''))?.[1]; // 시각(10:30)의 쌍점은 칸이 아니다
 
 const squash = (v) => v.normalize('NFC').replace(/\s+/g, '').toLowerCase();
 
@@ -93,7 +95,7 @@ function readLuggage(v) {
 
 function readOptions(v) {
   const codes = v.split(/[\s,/·]+/).filter(Boolean).map((w) => OPTIONS.get(w.normalize('NFC')));
-  return !codes.length || codes.includes(undefined) ? null : [...new Set(codes)];
+  return !codes.length || codes.includes(undefined) || new Set(codes).size < codes.length ? null : codes;
 }
 
 /**
@@ -124,7 +126,7 @@ export function parseQuickBookForm(text, now = new Date()) {
       const value = LINE.exec(line)[2].trim();
       if (clean(value).trim()) raw[label] = value;
       last = label;
-    } else if (last === '메모' && !MIXED.test(clean(line))) {
+    } else if (last === '메모' && !mixedField(line)) {
       raw['메모'] = `${raw['메모'] || ''}\n${line.trim()}`.trim(); // 메모만 여러 줄을 받는다
     } else {
       problems.push(`읽지 못한 줄: ${line.trim().slice(0, 40)}`);
@@ -132,8 +134,8 @@ export function parseQuickBookForm(text, now = new Date()) {
   }
   for (const label of twice) problems.push(`${label}: 두 번 적혀 있습니다`);
   for (const label of Object.keys(raw)) {
-    const mixed = MIXED.exec(clean(raw[label].split('\n')[0]));
-    if (mixed) problems.push(`${label}: 안에 "${mixed[1]}" 칸이 섞여 있습니다. 칸마다 한 줄씩 적어 주세요`);
+    const mixed = mixedField(raw[label].split('\n')[0]);
+    if (mixed) problems.push(`${label}: 안에 "${mixed}" 칸이 섞여 있습니다. 칸마다 한 줄씩 적어 주세요`);
   }
 
   const short = (v) => (v.length <= MAX_TEXT ? v : null);
@@ -158,7 +160,7 @@ export function parseQuickBookForm(text, now = new Date()) {
   const customerName = read('손님', `손님 이름, ${MAX_TEXT}자까지`, short);
   const childCount = read('아동', '숫자', readCount(0));
   const luggage = read('짐', 'S2 M1 L0 처럼', readLuggage) || { small: 0, medium: 0, large: 0 };
-  const options = read('옵션', '가이드 / 피켓 / 카시트 중에서 (야간은 시각으로 자동 계산)', readOptions) || [];
+  const options = read('옵션', '가이드 / 피켓 / 카시트 중에서 하나씩 (야간은 시각으로 자동 계산, 카시트 2개는 메모에)', readOptions) || [];
   const [customerPhone, terminal, flightNumber, hotelAddress] = ['연락처', '터미널', '편명', '숙소']
     .map((label) => read(label, `${MAX_TEXT}자까지`, short) || '');
   const notes = read('메모', `${MAX_MEMO}자까지`, (v) => (v.length <= MAX_MEMO ? v : null));
@@ -231,13 +233,13 @@ export const TOUR_ZONES = {
 // 들르는 곳이 더 있거나 "…아님"이라고 쓴 칸은 한 곳으로 정할 수 없다.
 const DETOUR = /경유|들[러렀렸르리]|거쳐|거치|왕복|아님|아니|말고|→|>/;
 const REGION = /^(서울|인천|경기|부산|대구|대전|광주|울산|세종|강원|충[북남]|전[북남]|경[북남]|제주|충청[북남]|전라[북남]|경상[북남]|성남|고양|안양|부천|안산|평택|의정부|시흥|파주|김포|광명|군포|하남|오산|이천|안성|구리|양주|포천|의왕|여주|동두천|과천|남양주|양평|청주|천안|아산|충주|제천|서산|당진|공주|보령|논산|계룡|전주|군산|익산|정읍|남원|김제|목포|여수|순천|나주|광양|포항|경주|안동|구미|김천|영주|영천|상주|문경|경산|창원|진주|김해|양산|통영|거제|사천|밀양|원주|동해|태백|삼척|정선|홍천|영월|서귀포)(도|시|역|특별시|광역시|특별자치도|특별자치시|시내|도심|근교)?$/;
-const PLACE_TAIL = /^(시|군|구|역|입구|입구역)?$/;
+const PLACE_TAIL = /^(시|군|구|역|입구|입구역|시내|도심)?$/;
 
 const wordsOf = (place) => place.normalize('NFC').toLowerCase()
   .replace(/(서울|부산|제주)\s+(시내|도심|근교)/g, '$1$2')
   .split(/[\s,./·()~→-]+/).filter(Boolean);
 const regionsOf = (words) => words.map((w) => REGION.exec(w)).filter(Boolean).map((m) => m[1]);
-// 낱말이 통째로 같을 때만(+시·군·구·역). "평창동"·"광명동"이 평창·명동으로 읽히지 않게 글자 포함으로 찾지 않는다.
+// 낱말이 통째로 같을 때만(+시·군·구·역·시내). "평창동"·"광명동"이 평창·명동으로 읽히지 않게 글자 포함으로 찾지 않는다.
 const names = (words, list) => words.some((w) => list.some((n) => w.startsWith(n) && PLACE_TAIL.test(w.slice(n.length))));
 const airportsIn = (place) => Object.keys(AIRPORTS).filter((code) => AIRPORTS[code].test(place));
 
@@ -287,12 +289,16 @@ function tourProduct(spec, data) {
 }
 
 function kpopProduct(spec, data) {
-  // 시·도 이름을 뺀 칸이 공연장 이름과 똑같을 때만. 양쪽 칸을 합쳐 딱 한 곳이어야 한다.
-  const ends = [data.from, data.to].map((place) => wordsOf(place).filter((w) => !REGION.test(w)).join(''));
-  const hits = ends.flatMap((end) => spec.kpop_shuttle.venues
-    .filter((v) => [v.name_ko.replace(/[()]/g, ''), ...v.name_ko.split(/[()]/)].map(squash).filter(Boolean).includes(end)));
-  const venue = hits.length === 1 ? hits[0] : null;
-  return venue ? { productType: data.service, label: `K팝 셔틀 ${data.service.endsWith('oneway') ? '편도' : '왕복'} · ${venue.name_ko}` } : null;
+  // 한쪽은 가격표의 공연장 이름과 똑같고, 다른 쪽은 가격표의 픽업 장소(명동·홍대 …)일 때만.
+  const { venues, pickup_points_ko } = spec.kpop_shuttle;
+  const venueOf = (place) => {
+    const name = squash(place.replace(/^\s*(서울|인천|경기)\s+/, ''));
+    return venues.find((v) => [v.name_ko, ...v.name_ko.split(/[()]/)].map(squash).filter(Boolean).includes(name));
+  };
+  const pickup = { points: { regions: ['서울'], words: pickup_points_ko } };
+  const ends = [[data.from, data.to], [data.to, data.from]].filter(([place, other]) => venueOf(place) && onlyZone(other, pickup));
+  return ends.length === 1
+    ? { productType: data.service, label: `K팝 셔틀 ${data.service.endsWith('oneway') ? '편도' : '왕복'} · ${venueOf(ends[0][0]).name_ko}` } : null;
 }
 
 /**
@@ -303,7 +309,8 @@ export function quoteQuickBook(data, spec = loadPricingSpec()) {
   if (!spec || data.vehicle === 'bus') return null; // 버스는 웹도 협의
   if (DETOUR.test(`${data.from} ${data.to}`)) return null;
   const pax = data.adultCount + data.childCount;
-  if (pax > (data.service.startsWith('kpop_shuttle_') ? spec.kpop_shuttle.max_passengers : PASSENGER_CAP[data.vehicle])) return null;
+  if (pax > PASSENGER_CAP[data.vehicle]) return null;
+  if (data.service.startsWith('kpop_shuttle_') && pax > spec.kpop_shuttle.max_passengers) return null;
   const product = data.service === 'airport_transfer' ? airportProduct(spec, data)
     : data.service === 'day_tour' ? tourProduct(spec, data)
       : data.service.startsWith('kpop_shuttle_') ? kpopProduct(spec, data)
