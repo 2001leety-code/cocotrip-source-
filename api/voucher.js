@@ -108,7 +108,7 @@ export default async function handler(req, res) {
     return jsonErr(res, 410, 'Booking canceled — voucher unavailable', 'CANCELED');
   }
 
-  // PDF 생성 — _generate-voucher.js 는 표준 Helvetica + qrcode 사용, FS 의존성 없음.
+  // PDF 생성 — 한·중·일 글꼴은 vercel.json 이 이 함수에 싣는 fonts/ 에서 온다. 언어는 예약 문서의 language.
   let pdfBuffer;
   try {
     // 2026-12-11 결정 d: 문서에는 customerName 칸이 없다 → 새 예약 PDF 와 같은 이름(폼 여권 이름 → PayPal 이름).

@@ -1,5 +1,5 @@
 // 2026-12-14 메일 틀 후속 (운영자 결정: "요청 받음" 줄 = 문구 B, 정산 안내 = 문구 B 4개 언어).
-//  1. 정산 안내 글 한 곳(RECONCILIATION_NOTICE) — 메일(메일 언어)·PDF(영어)·지갑(4개 언어)이 같이 쓴다.
+//  1. 정산 안내 글 한 곳(RECONCILIATION_NOTICE) — 메일·PDF(손님 언어)·지갑(4개 언어)이 같이 쓴다.
 //  2. 손님이 요청(추가 옵션·한복·요청사항 글)을 남긴 예약 = 확인 메일에 글 없는 "요청 받음" 한 줄. 손님 글은 메일에 안 나간다.
 //  3. 마이페이지 API 가 추정가 예약에 정산 표식을 준다(배지). 4. 새 /charter 마법사 memo 의 손님 글 = 'Notes: ' 조각.
 import { describe, it, expect, vi } from 'vitest';
@@ -76,13 +76,14 @@ describe('1. 정산 안내 글 한 곳 (운영자 확정 규칙 2026-12-14)', ()
     expect(RECONCILIATION_NOTICE.ja.body).toMatch(new RegExp(`距離と運行時間がどちらも概算の${P}%以内[\\s\\S]*どちらか一方でも${P}%を超えて[\\s\\S]*運行終了後1営業日`));
     expect(RECONCILIATION_NOTICE.zh.body).toMatch(new RegExp(`距离和行驶时间均在预估的${P}%以内[\\s\\S]*任何一项相差超过${P}%[\\s\\S]*行程结束后1个工作日`));
   });
-  it('PDF 바우처 = 영어 글(서버 Chromium 에 한·중·일 글꼴 없음), 번역은 메일에 있다는 안내', async () => {
+  it.each(LANGS)('PDF 바우처 = 손님 언어(%s) 글 하나 — 번역 안내 문장은 영어일 때만', async (lang) => {
     lastHtml = '';
-    await generateVoucherPDF({ ...BOOKING, product: undefined, productType: 'charter_custom_estimate', language: 'ko' });
-    expect(lastHtml).toContain(escapeHtml(RECONCILIATION_NOTICE.en.title));
-    expect(lastHtml).toContain(escapeHtml(RECONCILIATION_NOTICE.en.body));
-    expect(lastHtml).toContain('See your confirmation email for KO/JA/ZH translations.');
-    expect(lastHtml).not.toContain(RECONCILIATION_NOTICE.ko.title);
+    await generateVoucherPDF({ ...BOOKING, product: undefined, productType: 'charter_custom_estimate', language: lang });
+    for (const l of LANGS) {
+      expect(lastHtml.includes(escapeHtml(RECONCILIATION_NOTICE[l].title)), l).toBe(l === lang);
+      expect(lastHtml.includes(escapeHtml(RECONCILIATION_NOTICE[l].body)), l).toBe(l === lang);
+    }
+    expect(lastHtml.includes('See your confirmation email for KO/JA/ZH translations.')).toBe(lang === 'en');
   });
 });
 
