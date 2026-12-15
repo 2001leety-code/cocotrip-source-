@@ -431,7 +431,8 @@ function wholeDocTargets(run, ctx) {
     ...['pending_email_retries', 'pending_processor_retries', 'pending_ai_planner_retries'].map(name => [name, {
       query: run.db.collection(name).where('status', '==', 'done'), orderField: FieldPath.documentId(), period: MONTH,
       baseOf: d => R.latestMs(d.sweptAt, d.completedAt, d.updatedAt, d.closedAt, d.lastFailureAt) }]),
-    target('quick_book_pending', 'createdAt', cutoffDate(run, MONTH), MONTH, { baseOf: d => d.createdAt }),
+    // 빠른예약 확인 대기 = 30분짜리. 봇을 쓸 때마다 지우고(telegram-webhook-admin.js), 여기는 봇을 안 쓴 날의 뒷정리.
+    target('quick_book_pending', 'createdAt', cutoffDate(run, ONE_DAY), ONE_DAY, { baseOf: d => d.createdAt }),
     // 문서 번호 = 'YYYY-MM-DD'(그 날 메모). month 칸으로 범위를 좁힌다. 협력사 예약 훑기가 실패했거나 시간 몫에 걸려
     // 멈췄으면 다툼 날짜를 다 모르니 다 남긴다.
     target('mood_schedule_notes', 'month', cutoffYmd(run, MONTH).slice(0, 7), MONTH, {

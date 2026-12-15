@@ -16,7 +16,7 @@
  *
  * 지원 범위는 이 레포가 실제로 쓰는 것만:
  *   collection().doc().get/set/update/delete, collection().where().limit().startAfter().get(),
- *   runTransaction(tx.get/set/update/delete), FieldValue.serverTimestamp/increment/delete/arrayUnion
+ *   runTransaction(tx.get/set/create/update/delete), FieldValue.serverTimestamp/increment/delete/arrayUnion
  *   진짜 firebase-admin FieldValue 변환 객체도 methodName 으로 인식(2026-10-23; arrayUnion 은 ②b)
  */
 
@@ -212,8 +212,8 @@ export function createFakeFirestore(seed = {}, options = {}) {
       return ref;
     },
     where: (field, op, value) => {
-      if (op !== '==') throw new Error(`fake-firestore: unsupported operator ${op}`);
-      return collectionApi(col, [...filters, { field, value }], order, max, after);
+      if (op !== '==' && op !== '<=') throw new Error(`fake-firestore: unsupported operator ${op}`);
+      return collectionApi(col, [...filters, { field, op, value }], order, max, after);
     },
     orderBy: (field, direction = 'asc') => collectionApi(col, filters, { field, direction }, max, after),
     limit: (n) => collectionApi(col, filters, order, n, after),
@@ -224,7 +224,11 @@ export function createFakeFirestore(seed = {}, options = {}) {
         .filter(([p]) => p.startsWith(`${col}/`))
         // Firestore equality 쿼리는 명시 정렬이 없으면 __name__ ASC 로 나온다.
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .filter(([, rec]) => filters.every((f) => rec.data?.[f.field] === f.value));
+        .filter(([, rec]) => filters.every((f) => {
+          const v = rec.data?.[f.field];
+          // 실제 Firestore 처럼 칸이 없는 문서는 범위 쿼리에 안 잡힌다.
+          return f.op === '<=' ? v !== undefined && v !== null && v <= f.value : v === f.value;
+        }));
       if (order) {
         const sign = order.direction === 'desc' ? -1 : 1;
         entries = entries.sort(([, a], [, b]) => {
@@ -284,6 +288,7 @@ export function createFakeFirestore(seed = {}, options = {}) {
           },
           set(ref, data, o) { pending.push([ref.path, { kind: 'set', data, merge: Boolean(o?.merge) }]); },
           update(ref, data) { pending.push([ref.path, { kind: 'update', data }]); },
+          create(ref, data) { pending.push([ref.path, { kind: 'set', data, merge: false, mustNotExist: true }]); },
           delete(ref) { pending.push([ref.path, { kind: 'delete' }]); },
         };
 
@@ -305,7 +310,8 @@ export function createFakeFirestore(seed = {}, options = {}) {
         }
         // 실제 Firestore 는 한 write 라도 직렬화에 실패하면 트랜잭션 전체를 커밋하지 않는다.
         // 먼저 전부 검증해, 뒤 write 실패 뒤 앞 write 만 남는 가짜 부분 커밋을 막는다.
-        for (const [, op] of pending) {
+        for (const [p, op] of pending) {
+          if (op.mustNotExist && store.has(p)) throw Object.assign(new Error(`6 ALREADY_EXISTS: Document already exists: ${p}`), { code: 6 });
           if (op.kind !== 'delete') assertFirestoreSafe(op.data);
         }
         for (const [p, op] of pending) commitWrite(p, op);

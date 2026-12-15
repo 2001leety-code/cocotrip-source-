@@ -28,7 +28,6 @@ import { productDisplayLabel } from './_shared/pricing.js';
 import { relayAdminReply } from './_shared/chat-relay.js';
 import { sendEmail } from './_send-email.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
-import { translate } from './_shared/translator.js';
 import { sendDispatchToDriver, broadcastDispatchToDrivers, DISPATCH_RETENTION_NOTICE } from './_shared/dispatch-helpers.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoWithoutPickup } from './_shared/booking-details.js';
@@ -36,6 +35,8 @@ import { isUnassigned } from './_crons/dispatch-reminder.js';
 import { bookingGuestName } from './_shared/booking-contact.js';
 import { morningBriefingTask } from './_crons/morning-briefing.js';
 import { resolveDecision, DECISION_COLLECTION } from './_shared/decisionQueue.js';
+import { isQuickBookForm, parseQuickBookForm, quoteQuickBook, QUICK_BOOK_GUIDE, QUICK_BOOK_TEMPLATE } from './_shared/quick-book-form.js';
+import { toMs } from './_shared/privacy-retention.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -46,6 +47,9 @@ const BOT_TAG = 'admin';
 //   60초 이내 재호출 시 task 미실행. 시각 비교만 (날짜 헬퍼 아님 — inclusive/exclusive 무관).
 let lastBriefingMs = 0;
 const BRIEFING_THROTTLE_MS = 60 * 1000;
+
+// 빠른예약 확인 대기 문서(손님 이름·전화)를 두는 시간. 지나면 확정도 안 되고 다음 봇 사용 때 지운다.
+const QUICK_BOOK_TTL_MS = 30 * 60 * 1000;
 
 // 운영 가이드 — admin 봇 역할 + 자주 헷갈리는 배차 흐름
 // driver/inquiry 봇에도 각자 자기 역할 가이드(/설명) 있음
@@ -207,7 +211,8 @@ export default async function handler(req, res) {
     return;
   }
 
-  console.log(`[${BOT_TAG}-webhook] cmd:`, parsed.command, '| text:', parsed.text?.slice(0, 60));
+  // 친 글은 남기지 않는다 — 빠른예약 양식·손님 답장에 이름·전화가 들어 있다. 명령 이름(영문)과 글자 수만.
+  console.log(`[${BOT_TAG}-webhook] cmd:`, /^\/[a-z_]{1,32}$/.test(parsed.command || '') ? parsed.command : '-', '| length:', (parsed.text || '').length);
 
   // Lazy expiry: 매 어드민 활동마다 만료된 dispatch_messages 정리
   // (Vercel Hobby cron 1일 1회 제약 회피).
@@ -219,6 +224,22 @@ export default async function handler(req, res) {
     });
   } catch (err) {
     console.warn(`[${BOT_TAG}-webhook] sweep 실패 (무시):`, err.message);
+  }
+  try {
+    await sweepQuickBookPending();
+  } catch (err) {
+    console.warn(`[${BOT_TAG}-webhook] quick-book sweep 실패 (무시):`, err.message);
+  }
+
+  // 답장을 건 채 보낸 예약 양식은 전달도 예약도 안 한다 — 문의 손님에게 다른 손님의 이름·전화가 갈 수 있다.
+  // 어느 글에 건 답장인지 가리지 않는다(문의 매핑을 못 읽어도 안전하게).
+  if (parsed.replyToMessageId && isQuickBookForm(parsed.text)) {
+    await sendBotMessage(botToken, parsed.chatId,
+      `⚠️ 답장으로 보낸 글이라 아무것도 하지 않았습니다. 손님에게도 가지 않았습니다.\n\n` +
+      `• 예약 등록이면: 답장을 풀고 새 글로 다시 보내 주세요.\n` +
+      `• 손님에게 보낼 답장이면: 맨 앞의 "예약:"을 빼고 다시 보내 주세요.`);
+    res.status(200).json({ ok: true });
+    return;
   }
 
   // 인쿼리 메시지에 reply한 경우 → 고객 ChatWidget으로 릴레이
@@ -508,8 +529,8 @@ async function routeCommand(botToken, p) {
 
     default:
       // 빠른 예약 양식 응답 처리 — "예약:" 접두어로 시작하는 텍스트
-      if (p.text && p.text.trimStart().startsWith('예약:')) {
-        await handleQuickBookInput(botToken, p, p.text);
+      if (isQuickBookForm(p.text)) {
+        await handleQuickBookInput(botToken, p);
         return;
       }
       if (p.text) {
@@ -2343,104 +2364,47 @@ async function handleClaimCallback(botToken, p) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Step 1: 양식 출력
+ * Step 1: 안내 글 + 복사할 빈 양식(따로 한 글)
  */
 async function handleQuickBook(botToken, p) {
-  const formText =
-    `📋 <b>빠른 예약 등록 — 양식 복사해서 채워주세요</b>\n` +
-    `\n` +
-    `예약:\n` +
-    `[필수]\n` +
-    `서비스: airport_transfer    ← day_tour/multi_day/kpop_shuttle\n` +
-    `차종: staria                ← staria_9/sprinter/bus\n` +
-    `출발: 명동\n` +
-    `도착: 인천공항\n` +
-    `날짜: 2026-07-08\n` +
-    `시각: 18:00\n` +
-    `성인: 2 / 아동: 0\n` +
-    `손님: 혜미\n` +
-    `연락처: 010-\n` +
-    `\n` +
-    `[공항픽업만]\n` +
-    `터미널: T1\n` +
-    `편명: KE085\n` +
-    `캐리어: S 2 / M 1 / L 0\n` +
-    `\n` +
-    `[선택]\n` +
-    `옵션:                       ← guide/picket/childseat/night\n` +
-    `숙소(다일):\n` +
-    `메모:\n` +
-    `\n` +
-    `또는 자연어로 한 줄:\n` +
-    `<code>예약: 7월 8일 18시 혜미 명동→인천공항 T1 KE085 성인 2 캐리어 S2 M1</code>`;
-  await sendBotMessage(botToken, p.chatId, formText);
+  await sendBotMessage(botToken, p.chatId, QUICK_BOOK_GUIDE);
+  await sendBotMessage(botToken, p.chatId, `<pre>${QUICK_BOOK_TEMPLATE}</pre>`);
+}
+
+/** 30분 지난 확인 대기 문서 지우기 — 관리자가 봇을 쓸 때마다. 봇을 안 쓰는 날은 하루 1번 보관 청소가 지운다. */
+async function sweepQuickBookPending() {
+  const db = initAdminDb('quick-book');
+  if (!db) return;
+  const snap = await db.collection('quick_book_pending')
+    .where('createdAt', '<=', new Date(Date.now() - QUICK_BOOK_TTL_MS)).limit(20).get();
+  await Promise.all(snap.docs.map((doc) => doc.ref.delete()));
 }
 
 /**
- * Step 2: 운영자 입력 수신 → Gemini 파싱 → 검증 → 확인 keyboard 발송
+ * Step 2: 채운 양식 → 코드로 읽기(AI 없음) → 확인 단추
  *
  * 진입 조건: 텍스트가 "예약:" 로 시작
  */
-async function handleQuickBookInput(botToken, p, rawText) {
-  await sendBotMessage(botToken, p.chatId, '⏳ 예약 정보 파싱 중...');
-
-  let parsed;
-  try {
-    parsed = await geminiParseBookingInput(rawText);
-  } catch (err) {
-    await sendBotMessage(botToken, p.chatId, `❌ 파싱 실패: ${escapeHtmlLocal(err.message)}\n\n입력 형식을 확인해 주세요.`);
-    return;
-  }
-
-  // 필수 필드 검증
-  const missing = validateQuickBookFields(parsed);
-  if (missing.length > 0) {
+async function handleQuickBookInput(botToken, p) {
+  const { problems, data, soon } = parseQuickBookForm(p.text);
+  if (problems.length > 0) {
     await sendBotMessage(botToken, p.chatId,
-      `⚠️ 필수 정보 누락:\n• ${missing.join('\n• ')}\n\n` +
-      `다시 채워서 <code>예약:</code> 로 시작하는 텍스트를 보내주세요.`);
+      `⚠️ 이 칸을 고쳐 주세요:\n• ${problems.map(escapeHtmlLocal).join('\n• ')}\n\n` +
+      `고친 양식 전체를 다시 보내 주세요. 빈 양식은 <code>빠른예약</code>.`);
     return;
   }
 
-  // 캐리어 7개 가드 (batch 6 W5 정책)
-  const luggage = parsed.luggage || {};
-  const totalLuggage = (luggage.small || 0) + (luggage.medium || 0) + (luggage.large || 0);
-  if (totalLuggage > 7) {
+  if (soon) {
+    // 경고만 — 등록 자체는 허용 (어드민 직접 등록이므로)
     await sendBotMessage(botToken, p.chatId,
-      `⚠️ 캐리어 총 ${totalLuggage}개 — 최대 7개까지 가능합니다.\n` +
-      `S:${luggage.small || 0} + M:${luggage.medium || 0} + L:${luggage.large || 0} = ${totalLuggage}개`);
-    return;
+      `⚠️ 마감 경고: ${data.date} ${data.time} (한국 시각) 출발까지 12시간이 안 남았습니다.\n` +
+      `긴급 배차가 필요하면 계속 진행하세요. [확인] 버튼으로 등록할 수 있습니다.`);
   }
 
-  // 12h cutoff 검증
-  if (parsed.date && parsed.time) {
-    const { isPastCutoff } = await import('./_shared/booking-cutoff.js');
-    const past = isPastCutoff(parsed.date, parsed.time, parsed.service || 'airport_transfer', 1);
-    if (past) {
-      await sendBotMessage(botToken, p.chatId,
-        `⚠️ 마감 경고: ${parsed.date} ${parsed.time} KST 출발은 12시간 이내입니다.\n` +
-        `긴급 배차가 필요하면 계속 진행하세요. [확인] 버튼으로 강제 등록 가능.`);
-      // 경고만 — 등록 자체는 허용 (어드민 직접 등록이므로)
-    }
-  }
+  const quote = quoteQuickBook(data);
+  const confirmText = buildConfirmText(data, quote, getDayOfWeek(data.date));
 
-  // 이름 한글 → 영문 자동 변환
-  let nameEn = null;
-  const customerName = parsed.customerName || '';
-  if (customerName && /[가-힯]/.test(customerName)) {
-    try {
-      const translated = await translate(customerName, 'en');
-      if (translated && translated !== customerName) nameEn = translated;
-    } catch { /* silent — 원문 유지 */ }
-  }
-
-  // 견적 계산
-  const estimate = calcQuickBookEstimate(parsed);
-
-  // 확인 메시지 조립
-  const dayOfWeek = getDayOfWeek(parsed.date);
-  const confirmText = buildConfirmText(parsed, nameEn, estimate, dayOfWeek, totalLuggage);
-
-  // 임시 pending 데이터를 Firestore에 저장 (callback 시 조회)
+  // 확인 단추를 누를 때까지만 두는 문서. 친 글 원문은 저장하지 않는다.
   const db = initAdminDb('quick-book');
   if (!db) {
     await sendBotMessage(botToken, p.chatId, '❌ Firestore 연결 실패');
@@ -2449,10 +2413,8 @@ async function handleQuickBookInput(botToken, p, rawText) {
 
   const pendingRef = db.collection('quick_book_pending').doc();
   await pendingRef.set({
-    parsedData: parsed,
-    nameEn: nameEn || null,
-    estimate,
-    rawText,
+    parsedData: data,
+    estimate: quote ? quote.krw : null,
     createdAt: FieldValue.serverTimestamp(),
     chatId: p.chatId,
   });
@@ -2467,128 +2429,11 @@ async function handleQuickBookInput(botToken, p, rawText) {
     reply_markup: {
       inline_keyboard: [[
         { text: '✅ 확인 + 배차', callback_data: `qb_confirm:${pendingId}` },
-        { text: '✏️ 수정', callback_data: `qb_cancel:edit` },
-        { text: '❌ 취소', callback_data: `qb_cancel:abort` },
+        { text: '✏️ 수정', callback_data: `qb_cancel:edit:${pendingId}` },
+        { text: '❌ 취소', callback_data: `qb_cancel:abort:${pendingId}` },
       ]],
     },
   });
-}
-
-/**
- * Gemini로 자연어/양식 → JSON 파싱
- */
-async function geminiParseBookingInput(rawText) {
-  const { createLlmModel, resolveLlmApiKey } = await import('./_shared/llm/index.js'); // LLM 공급자 전환
-  const apiKey = resolveLlmApiKey('classifier');
-  const model = createLlmModel({
-    model: 'gemini-2.5-flash',
-    generationConfig: {
-      temperature: 0.1,
-      maxOutputTokens: 512,
-      thinkingConfig: { thinkingBudget: 0 },
-      responseMimeType: 'application/json',
-    },
-  }, { role: 'classifier', stage: 'telegram-quick-book', apiKey, timeoutMs: 20000 });
-
-  const today = todayKstDate();
-  const prompt = `You are a Korean tour booking assistant. Extract booking information from this operator input.
-
-Input (Korean or mixed):
-${rawText}
-
-Extract and return EXACTLY this JSON (no explanation, no markdown):
-{
-  "service": "airport_transfer",
-  "vehicle": "staria",
-  "from": "",
-  "to": "",
-  "date": "YYYY-MM-DD",
-  "time": "HH:mm",
-  "adultCount": 1,
-  "childCount": 0,
-  "customerName": "",
-  "customerPhone": "",
-  "terminal": "",
-  "flightNumber": "",
-  "luggage": { "small": 0, "medium": 0, "large": 0 },
-  "options": [],
-  "hotelAddress": "",
-  "notes": ""
-}
-
-Rules:
-- service: one of airport_transfer / day_tour / multi_day / kpop_shuttle. Default: airport_transfer.
-- vehicle: one of staria / staria_9 / sprinter / bus. Default: staria.
-- date: absolute YYYY-MM-DD. Today is ${today}. "7월 8일" = "2026-07-08".
-- time: 24h HH:mm. "오후 6시" = "18:00", "18시" = "18:00".
-- customerPhone: preserve as-is (010-...).
-- terminal: T1 or T2 (Incheon default), or as given.
-- luggage: S=small M=medium L=large. "S2 M1" → {"small":2,"medium":1,"large":0}.
-- options: list from [guide, picket, childseat, night].
-- If a field is not mentioned, use default value (empty string or 0 or []).
-- ONLY return valid JSON. No explanation.`;
-
-  const result = await model.generateContent(prompt);
-  const text = (result.response.text() || '').trim();
-  // Strip markdown code fences if any
-  const clean = text.replace(/^```json?\s*/i, '').replace(/```\s*$/i, '').trim();
-
-  let parsed;
-  try {
-    parsed = JSON.parse(clean);
-  } catch {
-    // 두 번째 시도: JSON 블록 추출
-    const m = clean.match(/\{[\s\S]*\}/);
-    if (!m) throw new Error(`Gemini 응답 파싱 불가: ${clean.slice(0, 200)}`);
-    parsed = JSON.parse(m[0]);
-  }
-  return parsed;
-}
-
-/**
- * 필수 필드 검증 → 누락 목록 반환
- */
-function validateQuickBookFields(parsed) {
-  const missing = [];
-  if (!parsed.from) missing.push('출발지 (from)');
-  if (!parsed.to) missing.push('도착지 (to)');
-  if (!parsed.date || !/^\d{4}-\d{2}-\d{2}$/.test(parsed.date)) missing.push('날짜 (YYYY-MM-DD)');
-  if (!parsed.time || !/^\d{2}:\d{2}$/.test(parsed.time)) missing.push('시각 (HH:mm)');
-  if (!parsed.customerName) missing.push('손님 이름');
-  return missing;
-}
-
-/**
- * 견적 계산 (charter pricing 준용)
- * Staria(7·9인승): 기본 50,000 + km×2,000 / Sprinter: 100,000 + km×4,000 / Bus: 협의
- * 공항 고정 견적: staria(7·9인승) 150,000 / sprinter 250,000
- */
-function calcQuickBookEstimate(parsed) {
-  const service = (parsed.service || '').toLowerCase();
-  const vehicle = (parsed.vehicle || 'staria').toLowerCase();
-  const pax = (parsed.adultCount || 1) + (parsed.childCount || 0);
-
-  // 공항 픽업/드롭 — 고정 요금 (어드민 rough 견적). staria_9(9인승)=staria 동일가.
-  if (service === 'airport_transfer' || /공항/.test(parsed.from || '') || /공항/.test(parsed.to || '')) {
-    if (vehicle === 'staria' || vehicle === 'staria_9') return 150_000;
-    if (vehicle === 'sprinter') return 250_000;
-    return null; // bus → 협의
-  }
-
-  // 당일 투어 — vehicleAndPrice 기준 단가. staria_9=staria 동일가.
-  if (service === 'day_tour' || service === 'multi_day') {
-    if (vehicle === 'staria' || vehicle === 'staria_9') return pax <= 8 ? 350_000 : 450_000;
-    if (vehicle === 'sprinter') return 600_000; // 서울 시내 8시간 차량값(운영자 12/7), 가이드 30만은 선택
-    return null;
-  }
-
-  // K-pop 셔틀
-  if (service === 'kpop_shuttle') return pax * 45_000;
-
-  // fallback. staria_9=staria 동일가.
-  if (vehicle === 'staria' || vehicle === 'staria_9') return 150_000;
-  if (vehicle === 'sprinter') return 250_000;
-  return null;
 }
 
 /**
@@ -2605,51 +2450,99 @@ function getDayOfWeek(dateStr) {
 /**
  * 확인 메시지 텍스트 조립
  */
-function buildConfirmText(parsed, nameEn, estimate, dayOfWeek, totalLuggage) {
-  const luggage = parsed.luggage || {};
-  const pax = (parsed.adultCount || 1) + (parsed.childCount || 0);
-  const nameLine = nameEn
-    ? `${escapeHtmlLocal(parsed.customerName)} (${escapeHtmlLocal(nameEn)})`
-    : escapeHtmlLocal(parsed.customerName || '-');
-  const vehicleLabel = {
-    // staria_9 신규. vip 키는 과거 Firestore 예약/배차 레코드 표시 호환 위해 보존 (신규 선택지엔 없음).
-    staria: 'Staria 7인승', staria_9: 'Staria 9인승', sprinter: 'Sprinter', bus: '버스', vip: 'VIP 리무진',
-  }[parsed.vehicle?.toLowerCase()] || parsed.vehicle || 'Staria';
-  const luggageLine = totalLuggage > 0
-    ? `S${luggage.small || 0} M${luggage.medium || 0} L${luggage.large || 0} (총 ${totalLuggage}개)`
-    : '없음';
-  const estimateLine = estimate != null
-    ? `₩${estimate.toLocaleString('ko-KR')}`
-    : '협의 (bus)';
-  const terminalLine = parsed.terminal ? ` ${parsed.terminal}` : '';
-  const flightLine = parsed.flightNumber ? ` ${parsed.flightNumber}` : '';
-  const optionsLine = parsed.options?.length ? parsed.options.join(', ') : '-';
-  const notesLine = parsed.notes ? `\n📝 메모: ${escapeHtmlLocal(parsed.notes)}` : '';
+function buildConfirmText(data, quote, dayOfWeek) {
+  const { small, medium, large } = data.luggage;
+  const total = small + medium + large;
+  const vehicleLabel = { staria: 'Staria 7인승', staria_9: 'Staria 9인승', sprinter: 'Sprinter', bus: '버스' }[data.vehicle];
+  const serviceLabel = { airport_transfer: '공항이동', day_tour: '당일투어', multi_day: '다일투어' }[data.service]
+    || productDisplayLabel(data.service);
+  const route = [data.to, data.terminal, data.flightNumber].filter(Boolean).join(' ');
+  const estimateLine = quote
+    ? `₩${quote.krw.toLocaleString('ko-KR')} (${escapeHtmlLocal(quote.label)}${quote.night ? ' · 야간 할증 포함' : ''})`
+    : '<b>가격 확인 필요</b> (웹에 정해진 값이 없음)';
 
   return (
     `📋 <b>예약 확인</b>\n\n` +
-    `📅 ${parsed.date} ${dayOfWeek} ${parsed.time}\n` +
-    `👤 ${nameLine}  ${escapeHtmlLocal(parsed.customerPhone || '')}\n` +
-    `📍 ${escapeHtmlLocal(parsed.from || '-')} → ${escapeHtmlLocal(parsed.to || '-')}${terminalLine}${flightLine}\n` +
-    `👥 성인 ${parsed.adultCount || 1}명` + (parsed.childCount ? ` / 아동 ${parsed.childCount}명` : '') + `\n` +
-    `🧳 캐리어: ${luggageLine}\n` +
-    `🚐 ${vehicleLabel}\n` +
-    (parsed.options?.length ? `✨ 옵션: ${optionsLine}\n` : '') +
+    `📅 ${data.date} ${dayOfWeek} ${data.time}\n` +
+    `👤 ${escapeHtmlLocal(data.customerName)}  ${escapeHtmlLocal(data.customerPhone)}\n` +
+    `📍 ${escapeHtmlLocal(data.from)} → ${escapeHtmlLocal(route)}\n` +
+    `👥 성인 ${data.adultCount}명` + (data.childCount ? ` / 아동 ${data.childCount}명` : '') + `\n` +
+    `🧳 캐리어: ${total > 0 ? `S${small} M${medium} L${large} (총 ${total}개)` : '없음'}\n` +
+    `🚐 ${vehicleLabel} · ${serviceLabel}\n` +
+    (data.options.length ? `✨ 옵션: ${data.options.join(', ')}\n` : '') +
+    (data.hotelAddress ? `🏨 숙소: ${escapeHtmlLocal(data.hotelAddress)}\n` : '') +
     `💰 견적: ${estimateLine}` +
-    notesLine + `\n\n` +
-    `<i>어드민 등록 시 자동 confirmed 처리됩니다.</i>`
+    (data.notes ? `\n📝 메모: ${escapeHtmlLocal(data.notes)}` : '') + `\n\n` +
+    `<i>어드민 등록 시 자동 confirmed 처리됩니다. 30분 안에 눌러 주세요.</i>`
   );
+}
+
+/** 확인 단추를 누른 양식 → 예약 문서 */
+function quickBookBooking(bookingRef, data, estimate) {
+  const { small, medium, large } = data.luggage;
+  return {
+    bookingRef,
+    status: 'confirmed',
+    adminStatus: 'CONFIRMED',
+    paymentMethod: 'admin-quick-book',
+    productType: data.service,
+    vehicleType: data.vehicle,
+    tourDate: data.date,
+    pickupTime: data.time,
+    pickupLocation: data.from,
+    dropoffLocation: data.to,
+    paxCount: data.adultCount + data.childCount,
+    adultCount: data.adultCount,
+    childCount: data.childCount,
+    customerName: data.customerName,
+    customerPhone: data.customerPhone,
+    terminal: data.terminal || null,
+    flightNumber: data.flightNumber || null,
+    luggageSmall: small,
+    luggageMedium: medium,
+    luggageLarge: large,
+    luggageTotal: small + medium + large,
+    options: data.options,
+    hotelAddress: data.hotelAddress || null,
+    memo: data.notes || null,
+    estimateKRW: estimate || null,
+    // 웹 결제와 같은 고정환율·정수 달러
+    amountUSD: estimate ? Math.round(estimate / USD_TO_KRW) : null,
+    source: 'admin-quick-book',
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  };
 }
 
 /**
  * Step 3: 콜백 처리 (확인/취소/배차)
  */
+const QUICK_BOOK_GONE = '30분이 지났거나 이미 처리한 요청입니다. 예약 목록을 확인하고, 없으면 양식을 다시 보내 주세요.';
+
 async function handleQuickBookCallback(botToken, p) {
   const data = p.callbackData || '';
 
-  // 취소 (수정 or 중단)
+  // 취소 (수정 or 중단) — qb_cancel:{edit|abort}:{pendingId}. 2026-12-15 전 단추에는 문서 번호가 없다(30분 청소가 지움).
   if (data.startsWith('qb_cancel:')) {
-    const reason = data === 'qb_cancel:edit' ? '✏️ 수정 요청' : '❌ 예약 취소됨';
+    const [, kind, pendingId] = data.split(':');
+    const reason = kind === 'edit' ? '✏️ 수정 요청' : '❌ 예약 취소됨';
+    if (pendingId) {
+      const db = initAdminDb('quick-book-cancel');
+      if (!db) throw new Error('Firestore unavailable');
+      const pendingRef = db.collection('quick_book_pending').doc(pendingId);
+      // 확정과 겹쳐 눌리면 하나만 된다 — 문서가 이미 없으면 "취소됨"이라고 하지 않는다.
+      const removed = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(pendingRef);
+        if (snap.exists) tx.delete(pendingRef);
+        return snap.exists;
+      });
+      if (!removed) {
+        await callBot(botToken, 'answerCallbackQuery', {
+          callback_query_id: p.callbackId, text: QUICK_BOOK_GONE, show_alert: true,
+        });
+        return;
+      }
+    }
     if (p.messageId) {
       try {
         await callBot(botToken, 'editMessageText', {
@@ -2739,62 +2632,25 @@ async function handleQuickBookCallback(botToken, p) {
       return;
     }
 
-    const pendingSnap = await db.collection('quick_book_pending').doc(pendingId).get();
-    if (!pendingSnap.exists) {
+    // 문서 읽기 → 30분 검사 → 예약 만들기 → 문서 지우기를 한 번에. 두 번 눌러도, 취소와 겹쳐도 하나만 된다.
+    const pendingRef = db.collection('quick_book_pending').doc(pendingId);
+    const bookingRef = `ADMIN-QUICK-${Date.now()}`;
+    const booked = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(pendingRef);
+      if (!snap.exists) return false;
+      const { parsedData, estimate, createdAt } = snap.data();
+      const createdMs = toMs(createdAt);
+      tx.delete(pendingRef);
+      if (!createdMs || Date.now() - createdMs >= QUICK_BOOK_TTL_MS) return false;
+      tx.create(db.collection('bookings').doc(bookingRef), quickBookBooking(bookingRef, parsedData, estimate));
+      return true;
+    });
+    if (!booked) {
       await callBot(botToken, 'answerCallbackQuery', {
-        callback_query_id: p.callbackId, text: '만료된 요청 (5분 초과 또는 이미 처리됨)', show_alert: true,
+        callback_query_id: p.callbackId, text: QUICK_BOOK_GONE, show_alert: true,
       });
       return;
     }
-
-    const { parsedData, nameEn, estimate } = pendingSnap.data() || {};
-    const pd = parsedData || {};
-
-    // Firestore 예약 생성
-    const timestamp = Date.now();
-    const bookingRef = `ADMIN-QUICK-${timestamp}`;
-    const luggage = pd.luggage || {};
-    const totalLuggage = (luggage.small || 0) + (luggage.medium || 0) + (luggage.large || 0);
-    const pax = (pd.adultCount || 1) + (pd.childCount || 0);
-
-    const bookingData = {
-      bookingRef,
-      status: 'confirmed',
-      adminStatus: 'CONFIRMED',
-      paymentMethod: 'admin-quick-book',
-      productType: pd.service || 'airport_transfer',
-      vehicleType: pd.vehicle || 'staria',
-      tourDate: pd.date || '',
-      pickupTime: pd.time || '',
-      pickupLocation: pd.from || '',
-      dropoffLocation: pd.to || '',
-      paxCount: pax,
-      adultCount: pd.adultCount || 1,
-      childCount: pd.childCount || 0,
-      customerName: pd.customerName || '',
-      customerNameEn: nameEn || null,
-      customerPhone: pd.customerPhone || '',
-      terminal: pd.terminal || null,
-      flightNumber: pd.flightNumber || null,
-      luggageSmall: luggage.small || 0,
-      luggageMedium: luggage.medium || 0,
-      luggageLarge: luggage.large || 0,
-      luggageTotal: totalLuggage,
-      options: pd.options || [],
-      hotelAddress: pd.hotelAddress || null,
-      memo: pd.notes || null,
-      estimateKRW: estimate || null,
-      amountUSD: estimate ? Math.ceil(estimate / (USD_TO_KRW || 1380) * 100) / 100 : null,
-      source: 'admin-quick-book',
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-    };
-
-    const newBookingRef = db.collection('bookings').doc(bookingRef);
-    await newBookingRef.set(bookingData);
-
-    // pending 정리
-    await pendingSnap.ref.delete().catch(() => {});
 
     // 메시지 업데이트
     if (p.messageId) {

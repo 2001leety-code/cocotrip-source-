@@ -1,0 +1,365 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- 텔레그램·Firestore 모킹 스캐폴딩. */
+/**
+ * 관리자 봇 "빠른예약" — 양식만 받기(AI 0) + 웹 가격 그대로 (운영자 2026-12-15).
+ * 손님 이름·전화는 모두 지어낸 값이다.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createFakeFirestore, makeBarrier, FieldValue as FakeFieldValue } from '../helpers/fake-firestore.js';
+import spec from '../../src/data/pricing_spec.json';
+import { resolveProductType } from '../../src/components/charter/resolveProductType';
+import { AIRPORT_PRODUCT_ORIGIN, DAY_TOUR_ORIGINS } from '../../src/components/charter/destinationOrigins';
+
+const m = vi.hoisted(() => ({
+  callBot: vi.fn(async () => ({ result: { message_id: 9 } })) as any,
+  sendBotMessage: vi.fn(async () => ({ ok: true })) as any,
+  relay: vi.fn(async () => ({ relayed: true, sessionId: 's1', targetLang: 'ja', translated: true })) as any,
+  ai: vi.fn(() => { throw new Error('AI must not be called'); }),
+}));
+let db: any;
+vi.mock('../../api/_shared/telegram-bot.js', async (importActual) => ({
+  ...(await importActual<any>()), callBot: m.callBot, sendBotMessage: m.sendBotMessage, verifyWebhookSecret: () => true,
+}));
+vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => db }));
+vi.mock('../../api/_shared/chat-relay.js', () => ({ relayAdminReply: m.relay }));
+vi.mock('../../api/_shared/dispatch-sweep.js', () => ({ sweepExpiredDispatches: async () => ({}), computeExpiryDate: () => new Date() }));
+vi.mock('../../api/_shared/llm/index.js', () => ({ createLlmModel: m.ai, resolveLlmApiKey: m.ai }));
+vi.mock('../../api/_shared/translator.js', () => ({ translate: m.ai, detectLanguage: m.ai }));
+vi.mock('firebase-admin/firestore', () => ({
+  FieldValue: FakeFieldValue,
+  Timestamp: { now: () => ({ toMillis: () => 0 }), fromDate: (d: Date) => d, fromMillis: (n: number) => n },
+}));
+
+const { default: handler } = await import('../../api/telegram-webhook-admin.js');
+const form = await import('../../api/_shared/quick-book-form.js');
+const { parseQuickBookForm, quoteQuickBook, QUICK_BOOK_TEMPLATE, AIRPORT_ZONES, TOUR_ZONES } = form as any;
+
+const NOW = new Date('2026-12-15T03:00:00Z'); // 12:00 KST
+const FILL: Record<string, string> = {
+  서비스: '공항이동', 차종: '스타리아 9인승', 출발: '명동 롯데호텔', 도착: '인천공항', 날짜: '2027-01-03', 시각: '14:00',
+  성인: '2', 손님: 'Nguyễn Thị Ánh', 아동: '1', 연락처: '+84 90 000 0000', 터미널: 'T1', 편명: 'KE085',
+  짐: 'S2 M1 L0', 옵션: '피켓, 카시트', 숙소: '테스트 호텔 <3층>', 메모: '알레르기: 땅콩',
+};
+const fill = (over: Record<string, string> = {}) => {
+  const v = { ...FILL, ...over };
+  return QUICK_BOOK_TEMPLATE.split('\n').map((l: string) => {
+    const k = l.replace(/:.*/, '');
+    return k in v ? `${k}: ${v[k]}` : l;
+  }).join('\n');
+};
+const parse = (over: Record<string, string> = {}, now = NOW) => parseQuickBookForm(fill(over), now);
+
+describe('양식 읽기', () => {
+  it('봇이 보낸 빈 양식을 채우면 그대로 읽힌다 — 외국어 이름·국제전화·메모는 친 그대로', () => {
+    expect(parse()).toEqual({
+      problems: [], soon: false,
+      data: {
+        service: 'airport_transfer', vehicle: 'staria_9', from: '명동 롯데호텔', to: '인천공항', date: '2027-01-03', time: '14:00',
+        adultCount: 2, childCount: 1, customerName: 'Nguyễn Thị Ánh', customerPhone: '+84 90 000 0000', terminal: 'T1',
+        flightNumber: 'KE085', luggage: { small: 2, medium: 1, large: 0 }, options: ['picket', 'childseat'],
+        hotelAddress: '테스트 호텔 <3층>', notes: '알레르기: 땅콩',
+      },
+    });
+  });
+
+  it('줄 순서·빈칸은 자유, 선택 칸은 비워도 되고 메모만 여러 줄을 받는다', () => {
+    const r = parseQuickBookForm('예약：\n\n손 님 : 가나다\n시각:18:00\n날짜: 2027-01-03\n성인: 2명\n도착: 명동\n출발: 인천공항\n차종: 스프린터\n서비스: 공항 이동\n연락처:\n메모: 첫 줄\n픽업 10:30 로비', NOW);
+    expect(r.problems).toEqual([]);
+    expect(r.data).toMatchObject({ customerName: '가나다', time: '18:00', adultCount: 2, childCount: 0, customerPhone: '', options: [], notes: '첫 줄\n픽업 10:30 로비' });
+  });
+
+  it('빠진 필수 칸마다 그 칸을 알려 주고 예약 칸을 내주지 않는다', () => {
+    for (const label of ['서비스', '차종', '출발', '도착', '날짜', '시각', '성인', '손님']) {
+      const r = parse({ [label]: '' });
+      expect(r.data).toBeNull();
+      expect(r.problems).toHaveLength(1);
+      expect(r.problems[0]).toContain(`${label}: 비어 있습니다`);
+    }
+    expect(parseQuickBookForm(QUICK_BOOK_TEMPLATE, NOW).problems).toHaveLength(8);
+  });
+
+  it('두 번 적은 칸·모르는 줄·한 줄 입력·애매한 값은 추측하지 않는다', () => {
+    const bad = (over: Record<string, string>) => parse(over).problems.join('\n');
+    expect(parseQuickBookForm(fill().replace('손님: ', '손님: 다른이름\n손님: '), NOW).problems).toEqual(['손님: 두 번 적혀 있습니다']);
+    expect(parseQuickBookForm(`예약:\n[필수]\n${fill().slice(4)}`, NOW).problems).toEqual(['읽지 못한 줄: [필수]']);
+    expect(parseQuickBookForm('예약: 7월 8일 18시 가나다 명동→인천공항 성인 2', NOW)).toMatchObject({ data: null, problems: [expect.stringContaining('한 줄로 쓴')] });
+    expect(bad({ 차종: '스타리아' })).toContain('차종:'); // 7·9인승 값이 다르다
+    expect(bad({ 성인: '0' })).toContain('성인:');
+    expect(bad({ 성인: '둘' })).toContain('성인:');
+    expect(bad({ 짐: 'S2 S1' })).toContain('짐:');
+    expect(bad({ 짐: 'S123' })).toContain('짐:');
+    expect(bad({ 짐: 'S4 M4' })).toContain('최대 7개');
+    expect(bad({ 옵션: '야간' })).toContain('옵션:');
+    expect(bad({ 메모: 'a'.repeat(1001) })).toContain('메모:');
+  });
+
+  it('날짜는 연도까지, 달력에 있는 날짜만. 한국 시각으로 지난 때는 막고 12시간 안은 경고만', () => {
+    for (const 날짜 of ['1월 3일', '01-03', '2027-1-3', '2027-02-29', '2027-13-01']) expect(parse({ 날짜 }).problems).toEqual([expect.stringContaining('날짜:')]);
+    for (const 시각 of ['24:00', '9:00', '오후 6시', '18:60']) expect(parse({ 시각 }).problems).toEqual([expect.stringContaining('시각:')]);
+    expect(parse({ 날짜: '2026-12-15', 시각: '12:00' }).problems).toEqual([expect.stringContaining('이미 지난 때')]);
+    expect(parse({ 날짜: '2026-12-15', 시각: '12:01' })).toMatchObject({ problems: [], soon: true });
+    expect(parse({ 날짜: '2026-12-15', 시각: '23:59' }).soon).toBe(true);
+    expect(parse({ 날짜: '2026-12-16', 시각: '00:00' }).soon).toBe(false);
+    const newYearEve = new Date('2026-12-31T14:59:00Z'); // 한국 23:59
+    expect(parse({ 날짜: '2026-12-31', 시각: '23:58' }, newYearEve).data).toBeNull();
+    expect(parse({ 날짜: '2027-01-01', 시각: '00:00' }, newYearEve).data).not.toBeNull();
+    expect(parse({ 날짜: '2026-12-31', 시각: '23:59' }, new Date('2026-12-31T15:00:00Z')).data).toBeNull();
+  });
+});
+
+const krw = (over: Record<string, string>) => {
+  const r = parse({ 아동: '', 옵션: '', ...over });
+  expect(r.problems).toEqual([]);
+  const q = quoteQuickBook(r.data);
+  return q ? q.krw : null;
+};
+const VEHICLE: Record<string, string> = { staria: '스타리아 7인승', staria_9: '스타리아 9인승', sprinter: '스프린터' };
+const AIRPORT_KO: Record<string, string> = { ICN: '인천공항', GMP: '김포국제공항', PUS: '김해공항', CJU: '제주공항' };
+const web = (state: any) => {
+  const r = resolveProductType({ paxCount: 2, options: {}, ...state } as any);
+  expect(r.payable).toBe(true);
+  return r.priceKRW;
+};
+
+describe('견적 = 웹 손님 화면 총액', () => {
+  it('인천공항 ↔ 명동·강남: 낮과 야간(18:00~05:59 +20%)', () => {
+    expect(krw({})).toBe(124_800);
+    expect(krw({ 출발: '인천공항', 도착: '강남역' })).toBe(145_600);
+    expect(krw({ 시각: '17:59' })).toBe(124_800);
+    expect(krw({ 시각: '18:00' })).toBe(149_760);
+    expect(krw({ 시각: '05:59' })).toBe(149_760);
+    expect(krw({ 시각: '06:00' })).toBe(124_800);
+  });
+
+  it('공항 구역 전부 × 차종 × 낮·밤 × 옵션이 웹 화면 함수(resolveProductType)와 같다', () => {
+    let n = 0;
+    for (const [airport, zones] of Object.entries<any>(AIRPORT_ZONES)) for (const [key, zone] of Object.entries<any>(zones)) for (const word of zone.words) {
+      for (const vehicle of Object.keys(VEHICLE)) for (const pickupTime of ['10:00', '23:30']) for (const guide of [false, true]) {
+        const got = krw({ 출발: word, 도착: AIRPORT_KO[airport], 차종: VEHICLE[vehicle], 시각: pickupTime, 옵션: guide ? '가이드 피켓 카시트' : '' });
+        expect(got, `${airport} ${key} ${word} ${vehicle}`).toBe(web({ service: 'airport_transfer', destinationKey: key, vehicle, pickupTime,
+          options: guide ? { licensedGuide: true, airportPicket: true, childSeat: true } : {} }));
+        n += 1;
+      }
+    }
+    expect(n).toBeGreaterThan(100);
+  });
+
+  it('당일 투어 7종 × 차종이 웹 화면 함수와 같다(서울 시내 스프린터 = 가격표 고정값)', () => {
+    const place: Record<string, [string, string]> = {
+      'seoul-city': ['명동', '서울 시내'], 'seoul-suburb': ['명동', '남이섬'], dmz: ['홍대', 'DMZ'], gangwon: ['명동', '강원 속초'],
+      'ski-resort': ['인천공항', '용평'], 'gyeongju-jeonju': ['부산', '경주 불국사'], 'busan-day': ['부산 서면', '해운대'],
+    };
+    expect(Object.keys(place).sort()).toEqual(Object.keys(spec.daily_tour_prices).filter((k) => k !== 'comment').sort());
+    for (const [destinationKey, [from, to]] of Object.entries(place)) for (const vehicle of Object.keys(VEHICLE)) for (const pickupTime of ['09:00', '05:00']) {
+      expect(krw({ 서비스: '당일투어', 출발: from, 도착: to, 차종: VEHICLE[vehicle], 시각: pickupTime }), destinationKey)
+        .toBe(web({ service: 'day_tour', destinationKey, vehicle, pickupTime }));
+    }
+  });
+
+  it('K팝 셔틀 = 웹 1인 요금 × 인원(아동 포함), 공연장이 가격표에 있을 때만', () => {
+    const over = { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '고척 스카이돔', 성인: '3', 아동: '1' };
+    expect(krw(over)).toBe(web({ service: 'kpop_shuttle', vehicle: 'staria_9', paxCount: 4, pickupTime: '14:00' }));
+    expect(krw({ ...over, 서비스: 'K팝셔틀 편도' })).toBe(4 * spec.kpop_shuttle.price_one_way);
+    expect(krw({ ...over, 도착: '고양종합운동장' })).toBeNull();
+  });
+
+  it('웹에 고정 값이 없거나 하나로 정해지지 않으면 값 없음(추측 안 함)', () => {
+    const none: Array<Record<string, string>> = [
+      { 차종: '버스' }, { 서비스: '다일투어' }, { 서비스: 'K팝셔틀 왕복', 차종: '버스', 도착: '고척스카이돔' },
+      { 출발: '여의도' }, { 출발: '서울' }, { 출발: '광명동' }, { 출발: '서울 평창동' }, { 출발: '대구 종로' }, { 출발: '춘천 명동' },
+      { 출발: '명동 강남' }, { 출발: '명동', 도착: '홍대' }, { 출발: '김포공항' }, { 출발: '인천공항' }, { 도착: '대구공항' },
+      { 출발: '수원', 도착: '김포공항' }, { 출발: '부산 해운대', 도착: '김해공항' }, { 출발: '제주 서귀포', 도착: '제주공항' },
+      { 서비스: '당일투어', 출발: '명동', 도착: '부산' }, { 서비스: '당일투어', 출발: '부산', 도착: '남이섬' },
+      { 서비스: '당일투어', 출발: '파라다이스호텔', 도착: '부산' }, { 서비스: '당일투어', 출발: '명동', 도착: '경복궁, 남이섬' },
+      { 서비스: '당일투어', 출발: '명동', 도착: '여수' },
+    ];
+    for (const over of none) expect(krw(over), JSON.stringify(over)).toBeNull();
+  });
+
+  it('구역 표가 가격표·웹 공항 표·투어 출발지 표와 어긋나지 않는다', () => {
+    const mine = Object.entries<any>(AIRPORT_ZONES).flatMap(([airport, zones]) => Object.keys(zones).map((key) => [key, airport]));
+    const theirs = Object.keys(spec.airport_transfer_prices).filter((k) => k !== 'comment').map((key) => [key, AIRPORT_PRODUCT_ORIGIN[key] || 'ICN']);
+    expect(mine.sort()).toEqual(theirs.sort());
+    const region: Record<string, string> = { ICN: '서울', GMP: '서울', SEL_METRO: '서울', PUS: '부산', BUS_METRO: '부산' };
+    for (const [key, zone] of Object.entries<any>(TOUR_ZONES)) {
+      expect([...new Set(DAY_TOUR_ORIGINS[key].map((o) => region[o]))].sort()).toEqual([...zone.origins].sort());
+    }
+  });
+});
+
+// ── 봇 전체 길 ───────────────────────────────────────────────────────────────
+const post = async (update: any) => {
+  const res: any = { status: (c: number) => { res.code = c; return res; }, json: (b: any) => { res.body = b; return res; } };
+  await handler({ method: 'POST', headers: {}, body: update }, res);
+  return res;
+};
+const say = (text: string, extra: any = {}) => post({ message: { message_id: 5, chat: { id: 77 }, from: { id: 1, first_name: '관리자' }, text, ...extra } });
+const tap = (data: string) => post({ callback_query: { id: 'cb', data, from: { id: 1 }, message: { message_id: 8, chat: { id: 77 } } } });
+const said = () => m.sendBotMessage.mock.calls.map((c) => String(c[2])).join('\n---\n');
+const bot = (method: string) => m.callBot.mock.calls.filter((c) => c[1] === method).map((c) => c[2] as any);
+const docs = (col: string) => Object.entries<any>(db.__dump()).filter(([p]) => p.startsWith(`${col}/`));
+const buttons = () => bot('sendMessage').at(-1).reply_markup.inline_keyboard[0].map((b: any) => b.callback_data);
+const fetchSpy = vi.fn(async () => { throw new Error('network blocked'); });
+let logs: string[];
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  vi.stubEnv('TELEGRAM_ADMIN_BOT_TOKEN', 'admin-token');
+  vi.stubEnv('TELEGRAM_CHAT_ID', '77');
+  vi.stubGlobal('fetch', fetchSpy);
+  db = createFakeFirestore({}, { startMs: NOW.getTime() - 1 });
+  for (const f of [m.callBot, m.sendBotMessage, m.relay, m.ai, fetchSpy]) f.mockClear();
+  logs = [];
+  for (const k of ['log', 'warn', 'error', 'info'] as const) vi.spyOn(console, k).mockImplementation((...a: any[]) => { logs.push(a.map(String).join(' ')); });
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+const noLeak = () => { for (const v of [FILL.손님, '90 000 0000', '땅콩', '명동']) expect(logs.join('\n')).not.toContain(v); };
+const openForm = async () => { await say(fill()); expect(docs('quick_book_pending')).toHaveLength(1); return buttons(); };
+
+describe('빠른예약 — 봇 길', () => {
+  it('"빠른예약" → 안내 글과 따로 온 빈 양식. 그 양식을 채워 보내면 확인 글이 나오고 AI·네트워크 0', async () => {
+    await say('빠른예약');
+    expect(m.sendBotMessage).toHaveBeenCalledTimes(2);
+    expect(m.sendBotMessage.mock.calls[1][2]).toBe(`<pre>${QUICK_BOOK_TEMPLATE}</pre>`);
+    await openForm();
+    const text = bot('sendMessage')[0].text;
+    expect(text).toContain(`👤 ${FILL.손님}  ${FILL.연락처}`);
+    expect(text).toContain('테스트 호텔 &lt;3층&gt;');
+    expect(text).toContain('₩164,800 (서울 도심 (명동·홍대·종로·용산))'); // 124,800 + 피켓·카시트 20,000씩
+    expect(m.ai).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    noLeak();
+  });
+
+  it('임시 문서에 친 글 원문·번역 이름이 없다', async () => {
+    await openForm();
+    const [, doc] = docs('quick_book_pending')[0];
+    expect(Object.keys(doc).sort()).toEqual(['chatId', 'createdAt', 'estimate', 'parsedData']);
+    expect(JSON.stringify(doc)).not.toContain('예약:');
+  });
+
+  it('칸이 빠지면 알려 주고 멈춘다 — 문서도 확인 단추도 요금도 없음', async () => {
+    await say(fill({ 서비스: '', 성인: '' }));
+    expect(said()).toContain('• 서비스: 비어 있습니다');
+    expect(said()).toContain('• 성인: 비어 있습니다');
+    expect(said()).not.toContain('₩');
+    expect(docs('quick_book_pending')).toHaveLength(0);
+    expect(m.callBot).not.toHaveBeenCalled();
+  });
+
+  it('웹에 값이 없으면 "가격 확인 필요", 확정하면 금액 칸은 비어 있다', async () => {
+    await say(fill({ 출발: '여의도' }));
+    expect(bot('sendMessage')[0].text).toContain('가격 확인 필요');
+    await tap(buttons()[0]);
+    expect(docs('bookings')[0][1]).toMatchObject({ estimateKRW: null, amountUSD: null });
+  });
+
+  it('답장을 건 채 보낸 예약 양식 → 손님 전달 0, AI 0, 예약 0, 안내 1', async () => {
+    for (const text of [fill(), '  예약 ： \n손님: 가나다']) {
+      m.sendBotMessage.mockClear();
+      const res = await say(text, { reply_to_message: { message_id: 3 } });
+      expect(res.body).toEqual({ ok: true });
+      expect(m.sendBotMessage).toHaveBeenCalledTimes(1);
+      expect(said()).toContain('답장을 풀고');
+    }
+    expect(m.relay).not.toHaveBeenCalled();
+    expect(m.ai).not.toHaveBeenCalled();
+    expect(Object.keys(db.__dump())).toHaveLength(0);
+    noLeak();
+  });
+
+  it('보통 답장은 그대로 전달되고, 서버 기록에는 글 대신 글자 수만 남는다', async () => {
+    await say('혜성님 010-0000-0000 으로 연락드릴게요', { reply_to_message: { message_id: 3 } });
+    expect(m.relay).toHaveBeenCalledTimes(1);
+    await say('/홍길동010 메모');
+    expect(logs.join('\n')).not.toMatch(/혜성|010|홍길동/);
+    expect(logs.join('\n')).toContain('length:');
+    await say('/help');
+    expect(logs.join('\n')).toContain('cmd: /help');
+  });
+
+  it('확정 → 예약 1건(친 이름 그대로, 영문 이름 칸 없음) + 임시 문서 지움', async () => {
+    const [confirm] = await openForm();
+    await tap(confirm);
+    const all = docs('bookings');
+    expect(all).toHaveLength(1);
+    expect(all[0][0]).toMatch(/^bookings\/ADMIN-QUICK-\d+$/);
+    expect(all[0][1]).toMatchObject({
+      status: 'confirmed', productType: 'airport_transfer', vehicleType: 'staria_9', tourDate: '2027-01-03', pickupTime: '14:00',
+      customerName: FILL.손님, customerPhone: FILL.연락처, paxCount: 3, luggageTotal: 3, estimateKRW: 164_800, amountUSD: 122, memo: FILL.메모,
+    });
+    expect(all[0][1]).not.toHaveProperty('customerNameEn');
+    expect(docs('quick_book_pending')).toHaveLength(0);
+    noLeak();
+  });
+
+  it('확정을 두 번 동시에 눌러도 예약 1건, 확정·취소가 겹치면 하나만', async () => {
+    for (const second of [0, 2]) {
+      db = createFakeFirestore({}, { startMs: NOW.getTime() - 1 });
+      m.callBot.mockClear();
+      const all = await openForm();
+      const gate = makeBarrier(2);
+      db.__beforeCommit = ({ attempt }: any) => (attempt === 1 ? gate.wait() : undefined);
+      await Promise.all([tap(all[0]), tap(all[second])]);
+      const booked = docs('bookings').length;
+      const gone = bot('answerCallbackQuery').filter((c) => /이미 처리한/.test(c.text));
+      const cancelled = bot('editMessageText').filter((c) => /예약 취소됨/.test(c.text));
+      expect(gone).toHaveLength(1);
+      expect(booked + cancelled.length).toBe(1);
+      expect(docs('quick_book_pending')).toHaveLength(0);
+    }
+  });
+
+  it('29분 59초는 되고 30분은 안 된다', async () => {
+    for (const [ms, n] of [[30 * 60_000 - 1000, 1], [30 * 60_000, 0]]) {
+      vi.setSystemTime(NOW);
+      db = createFakeFirestore({}, { startMs: NOW.getTime() - 1 });
+      const [confirm] = await openForm();
+      const id = docs('quick_book_pending')[0][0];
+      db.__patch(id, { createdAt: NOW.getTime() });
+      vi.setSystemTime(NOW.getTime() + ms);
+      await tap(confirm);
+      expect(docs('bookings')).toHaveLength(n);
+      expect(docs('quick_book_pending')).toHaveLength(0);
+    }
+  });
+
+  it('청소가 실패해도 30분 지난 확정은 막힌다', async () => {
+    const [confirm] = await openForm();
+    const real = db.collection;
+    db.collection = (name: string) => ({ ...real(name), where: () => { throw new Error('index missing'); } });
+    vi.setSystemTime(NOW.getTime() + 31 * 60_000);
+    await tap(confirm);
+    expect(docs('bookings')).toHaveLength(0);
+    expect(docs('quick_book_pending')).toHaveLength(0);
+  });
+
+  it('수정·취소를 누르면 임시 문서가 바로 없어지고, 번호 없는 예전 단추도 오류가 없다', async () => {
+    for (const i of [1, 2]) {
+      const all = await openForm();
+      await tap(all[i]);
+      expect(docs('quick_book_pending')).toHaveLength(0);
+    }
+    for (const old of ['qb_cancel:edit', 'qb_cancel:abort']) expect((await tap(old)).body).toEqual({ ok: true });
+    expect(bot('editMessageText').map((c) => c.text.split('\n')[0])).toEqual(['✏️ 수정 요청', '❌ 예약 취소됨', '✏️ 수정 요청', '❌ 예약 취소됨']);
+  });
+
+  it('아무것도 안 누른 31분 된 문서는 다음에 봇을 쓸 때 지워지고, 29분 된 것은 남는다', async () => {
+    db.__set('quick_book_pending/old', { createdAt: NOW.getTime() - 31 * 60_000 });
+    db.__set('quick_book_pending/new', { createdAt: NOW.getTime() - 29 * 60_000 });
+    await say('아이디');
+    expect(docs('quick_book_pending').map(([p]) => p)).toEqual(['quick_book_pending/new']);
+  });
+
+  it('빠른예약 코드는 LLM·번역 모듈을 부르지 않는다', () => {
+    for (const f of ['api/telegram-webhook-admin.js', 'api/_shared/quick-book-form.js']) {
+      const src = readFileSync(resolve(process.cwd(), f), 'utf8');
+      expect(src).not.toMatch(/(from|import\()\s*['"][^'"]*(llm\/|translator|gemini|anthropic)/i);
+      expect(src).not.toContain('customerNameEn');
+      expect(src).not.toContain('rawText');
+    }
+  });
+});
