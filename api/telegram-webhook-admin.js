@@ -251,7 +251,7 @@ export default async function handler(req, res) {
 
   // 인쿼리 메시지에 reply한 경우 → 고객 ChatWidget으로 릴레이
   // 답장을 건 채 친 "검색 이름"은 손님에게 보낼 말이 아니라 명령이다(/search 와 같게).
-  if (parsed.replyToMessageId && parsed.text && !parsed.command && !/^\s*(검색|찾기)\s/.test(parsed.text)) {
+  if (parsed.replyToMessageId && parsed.text && !parsed.command && !/^[\s\p{Cf}]*(검색|찾기)[\s:：]/u.test(parsed.text)) {
     try {
       const result = await relayAdminReply({
         replyToMessageId: parsed.replyToMessageId,
@@ -2693,7 +2693,7 @@ async function handleQuickBookCallback(botToken, p) {
     await callBot(botToken, 'answerCallbackQuery', {
       callback_query_id: p.callbackId,
       text: '✅ 예약 등록 완료',
-    });
+    }).catch(() => {}); // 단추 응답이 늦어 실패해도 아래 배차 질문은 나가야 한다
 
     // 배차 prompt — 기사 목록 조회
     let dispatchKeyboard;

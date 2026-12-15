@@ -62,12 +62,12 @@ export const isQuickBookForm = (text) => /^\s*예약\s*:/.test(clean(text));
 // 답장 막기용. 뒤의 여섯은 봇의 "예약 상세" 글에 나오는 칸.
 const FIELD = new RegExp(`(${[...LABELS, '고객', '이메일', '전화번호', '픽업', '드롭', '투어일'].join('|')}):`, 'g');
 // 줄 맨 앞의 손님 정보 칸은 하나만 있어도 막는다("기사 연락처: …"처럼 줄 안에 있으면 괜찮다).
-const PERSONAL = /(손님|고객(?!센터)|예약자)[^:\n]{0,8}:|(^|\n)[^\p{L}\n]*(성함|이름|연락처|전화|전화번호|이메일|메모):/u;
+const PERSONAL = /(손님|고객(?!센터)|예약자)[^:\n]{0,8}:|(^|\n)[^\p{L}\n]*(성함|이름|연락처|전화|전화번호|이메일|숙소|메모):/u;
 // 봇이 운영자에게만 보여 주는 글(예약 확인·상세·검색·운행 목록)에 나오는 말.
-const BOT_TEXT = /예약:|📋예약확인|👤|검색결과|다가오는운행|미배정|미배차|대기중배차|미응답문의|이메일발송실패|받는사람|ADMIN-QUICK/;
+const BOT_TEXT = /예약:|📋예약확인|👤|검색결과|다가오는운행|미배정|미배차|대기중배차|미응답문의|이메일발송실패|받는사람|읽지못한줄|\d건\)|ADMIN-QUICK/;
 /** 답장에 다른 손님 정보가 들었을 만한 글인가 — 예약 양식이거나 봇 글을 복사한 것. */
 export function mayHoldQuickBook(text) {
-  const tight = clean(text).replace(/[^\S\n]+/g, ''); // "손 님 :" 도 같은 칸
+  const tight = clean(text).replace(/[^\S\n]+/g, '').replace(/=/g, ':'); // "손 님 :"·"손님=" 도 같은 칸
   return BOT_TEXT.test(tight) || PERSONAL.test(tight) || new Set(Array.from(tight.matchAll(FIELD), (m) => m[1])).size >= 2;
 }
 // 한 칸 안에 다른 칸이 섞였나 — "손님: 민지 / 아동: 1", 메모 뒤 "아동(6세): 1"·"아동=1". 모르고 넘기면 인원·요금이 틀린다.
@@ -142,7 +142,7 @@ export function parseQuickBookForm(text, now = new Date()) {
     } else if (last === '메모' && !mixedField(line)) {
       raw['메모'] = `${raw['메모'] || ''}\n${line.trim()}`.trim(); // 메모만 여러 줄을 받는다
     } else {
-      problems.push(`읽지 못한 줄: ${line.trim().slice(0, 40)}`);
+      problems.push(`읽지 못한 줄: ${(label || line.trim()).slice(0, 40)}`); // 칸 이름만 — 값은 손님 정보일 수 있다
     }
   }
   for (const label of twice) problems.push(`${label}: 두 번 적혀 있습니다`);
@@ -178,7 +178,7 @@ export function parseQuickBookForm(text, now = new Date()) {
     .map((label) => read(label, `${MAX_TEXT}자까지`, short) || '');
   const notes = read('메모', `${MAX_MEMO}자까지`, (v) => (v.length <= MAX_MEMO ? v : null));
 
-  const child = !raw['아동'] && /(아동|소아|어린이|유아|아이)\s*\d+\s*명/.exec(clean(Object.values(raw).join('\n')));
+  const child = !raw['아동'] && /(아동|소아|어린이|유아|아이)\s*\d+\s*[명인]/.exec(clean(Object.values(raw).join('\n')));
   if (child) problems.push(`아동: 비어 있는데 다른 칸에 "${child[0]}"이 있습니다. 아동 칸에 숫자로 적어 주세요 (없으면 0)`);
 
   const bags = luggage.small + luggage.medium + luggage.large;
@@ -207,7 +207,7 @@ export const AIRPORT_ZONES = {
   ICN: {
     'seoul-central': SEOUL_CENTRAL,
     'seoul-gangnam': { regions: ['서울'], words: ['강남', '잠실', '송파'] },
-    'suwon-yongin': { regions: ['경기'], words: ['수원', '용인', '에버랜드', '민속촌'] },
+    'suwon-yongin': { regions: ['경기'], words: ['수원', '용인', '에버랜드', '민속촌', '한국민속촌'] },
     'gapyeong-nami': { regions: ['경기', '강원'], words: ['가평', '남이섬'] },
     chuncheon: { regions: ['강원'], words: ['춘천'] },
     'pyeongchang-yongpyong': { regions: ['강원'], words: ['평창', '용평', '알펜시아'] },
@@ -245,7 +245,7 @@ export const TOUR_ZONES = {
 };
 
 // 들르는 곳이 더 있거나 "…아님"이라고 쓴 칸은 한 곳으로 정할 수 없다.
-const DETOUR = /경유|들[러렀렸르리]|거쳐|거치|왕복|아님|아니|말고|각각|하차|곳|\d\s*(?:차|시간|명(?!동))|→|>/;
+const DETOUR = /경유|들[러렀렸르리]|거쳐|거치|왕복|아님|아니|말고|각각|하차|픽업.*픽업|\s후\s|곳|\d\s*(?:차|시간|명(?!동))|→|>/;
 // 메모에는 다른 말도 많으니 들르는 말만 본다.
 const MEMO_DETOUR = /경유|들[러렀렸르리]|거쳐|하차|왕복|추가|[2-9두세]\s*곳/;
 // 공항이동·셔틀의 웹 값은 한 곳 ↔ 한 곳이다 — "명동 / 여의도", "강릉 속초"는 두 곳.
@@ -330,7 +330,7 @@ function kpopProduct(spec, data) {
   });
   const pickup = { points: { regions: ['서울'], words: pickup_points_ko } };
   const ends = [[data.from, data.to], [data.to, data.from]].filter(([place, other]) => venueOf(place) && oneSpot(other)
-    && pickup_points_ko.filter((point) => names(wordsOf(other), [point])).length === 1 && onlyZone(other, pickup));
+    && pickup_points_ko.filter((point) => names(wordsOf(other).filter((w) => !w.endsWith('구')), [point])).length === 1 && onlyZone(other, pickup));
   return ends.length === 1
     ? { productType: data.service, label: `K팝 셔틀 ${data.service.endsWith('oneway') ? '편도' : '왕복'} · ${venueOf(ends[0][0]).name_ko}` } : null;
 }
