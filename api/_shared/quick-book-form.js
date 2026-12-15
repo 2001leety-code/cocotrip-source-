@@ -59,17 +59,21 @@ const LINE = /^([^:：]*)[:：](.*)$/;
 const labelOf = (line) => clean(LINE.exec(line)?.[1]).replace(/\s+/g, '');
 
 export const isQuickBookForm = (text) => /^\s*예약\s*:/.test(clean(text));
-/** 답장 막기용 — 글 어디든 "예약:"이 있거나, 양식 칸이 둘 이상이거나, 봇의 확인 글을 복사했으면 다른 손님 정보로 본다. */
-// 뒤의 다섯은 봇의 "예약 상세" 글에 나오는 칸.
-const FIELD = new RegExp(`(${[...LABELS, '고객', '이메일', '픽업', '드롭', '투어일'].join('|')}):`, 'g');
+// 답장 막기용. 뒤의 여섯은 봇의 "예약 상세" 글에 나오는 칸.
+const FIELD = new RegExp(`(${[...LABELS, '고객', '이메일', '전화번호', '픽업', '드롭', '투어일'].join('|')}):`, 'g');
+// 줄 맨 앞의 손님 정보 칸은 하나만 있어도 막는다("기사 연락처: …"처럼 줄 안에 있으면 괜찮다).
+const PERSONAL = /(^|\n)[^\p{L}\n]*(손님|고객|예약자|성함|이름|연락처|전화|전화번호|이메일):/u;
+// 봇이 운영자에게만 보여 주는 글(예약 확인·상세·검색·운행 목록)에 나오는 말.
+const BOT_TEXT = /예약:|📋예약확인|👤|검색결과|다가오는운행|미배정|미배차|대기중배차|미응답문의|ADMIN-QUICK/;
+/** 답장에 다른 손님 정보가 들었을 만한 글인가 — 예약 양식이거나 봇 글을 복사한 것. */
 export function mayHoldQuickBook(text) {
   const tight = clean(text).replace(/[^\S\n]+/g, ''); // "손 님 :" 도 같은 칸
-  return /예약:|📋예약확인|👤/.test(tight) || // 👤 = 봇 글에서 이름·전화 줄
-     new Set(Array.from(tight.matchAll(FIELD), (m) => m[1])).size >= 2;
+  return BOT_TEXT.test(tight) || PERSONAL.test(tight) || new Set(Array.from(tight.matchAll(FIELD), (m) => m[1])).size >= 2;
 }
 // 한 칸 안에 다른 칸이 섞였나 — "손님: 민지 / 아동: 1", 메모 뒤 "아동(6세): 1"·"아동=1". 모르고 넘기면 인원·요금이 틀린다.
-// 인원 칸은 뒤에 수·인원·번호·나이가 붙어도 잡고, 나머지는 칸 이름 그대로일 때만("손님 요청: …"은 그냥 메모다).
-const MIXED = new RegExp(`(?:(성인|아동|소아|어린이|유아|아이|인원)(?:\\s|수|인원|명|\\d|\\([^)]*\\))*|(${[...LABELS].join('|')})\\s*)[:=]`);
+// 인원 칸은 뒤에 딴 말이 붙어도 값이 숫자면 잡고("아동 6세: 1명"), 나머지는 칸 이름 그대로일 때만("손님 요청: …"은 그냥 메모다).
+const HEADS = '성인|아동|소아|어린이|유아|아이|인원';
+const MIXED = new RegExp(`(?:(${HEADS})(?:\\s*[:=]|[^:=\\n]{0,12}[:=]\\s*\\d)|(${[...LABELS].join('|')})\\s*[:=])`);
 function mixedField(v) {
   // 시각(10:30)의 쌍점은 칸이 아니다. "아동1: 10세"는 시각이 아니다.
   const m = MIXED.exec(clean(v).replace(/(?<![\d가-힣])\d{1,2}:[0-5]\d(?![\d세])/g, ''));
@@ -238,10 +242,13 @@ export const TOUR_ZONES = {
 };
 
 // 들르는 곳이 더 있거나 "…아님"이라고 쓴 칸은 한 곳으로 정할 수 없다.
-const DETOUR = /경유|들[러렀렸르리]|거쳐|거치|왕복|아님|아니|말고|각각|하차|곳|\d\s*차|→|>/;
+const DETOUR = /경유|들[러렀렸르리]|거쳐|거치|왕복|아님|아니|말고|각각|하차|곳|\d\s*(?:차|시간|명(?!동))|→|>/;
 // 메모에는 다른 말도 많으니 들르는 말만 본다.
-const MEMO_DETOUR = /경유|들[러렀렸르리]|거쳐|하차|왕복|추가\s*픽업|[2-9두세]\s*곳/;
-const SEVERAL = /[/,&+·]/; // "명동 / 여의도" = 두 곳. 웹 값은 한 곳 ↔ 한 곳이다
+const MEMO_DETOUR = /경유|들[러렀렸르리]|거쳐|하차|왕복|추가|[2-9두세]\s*곳/;
+// 공항이동·셔틀의 웹 값은 한 곳 ↔ 한 곳이다 — "명동 / 여의도", "강릉 속초"는 두 곳.
+const SPOTS = /^(명동|홍대|종로|용산|강남|잠실|강릉|속초|수원|용인)/;
+const oneSpot = (place) => !/[/,&+·]/.test(place)
+  && new Set(wordsOf(place).map((w) => SPOTS.exec(w)).filter(Boolean).map((m) => m[1])).size <= 1;
 // 시·도와 시 이름(뒤쪽 = 대부분 어느 구역에도 없는 도시). "청주 강남"·"춘천시청 앞 명동"이 서울 값이 되지 않게 한다.
 // ponytail: 시와 자주 가는 군만 적었다. 빠진 곳은 확인 글의 구역 이름을 보고 운영자가 거른다.
 const REGION = /^(서울|인천|경기|부산|대구|대전|광주|울산|세종|강원|충[북남]|전[북남]|경[북남]|제주|충청[북남]|전라[북남]|경상[북남]|성남|고양|안양|부천|안산|평택|의정부|시흥|파주|김포|광명|군포|하남|오산|이천|안성|구리|양주|포천|의왕|여주|동두천|과천|남양주|양평|청주|천안|아산|충주|제천|서산|당진|공주|보령|논산|계룡|전주|군산|익산|정읍|남원|김제|목포|여수|순천|나주|광양|포항|경주|안동|구미|김천|영주|영천|상주|문경|경산|창원|진주|김해|양산|통영|거제|사천|밀양|원주|동해|태백|삼척|정선|홍천|영월|서귀포)/;
@@ -277,7 +284,7 @@ function airportProduct(spec, data) {
   const airport = ends.filter((e) => e.codes.length === 1);
   const other = ends.filter((e) => !/공항|airport/i.test(e.place) && !e.codes.length);
   if (airport.length !== 1 || other.length !== 1) return null;
-  if (SEVERAL.test(other[0].place)) return null;
+  if (!oneSpot(other[0].place)) return null;
   const [code] = airport[0].codes;
   if (!airportOnly(airport[0].place, code)) return null;
   // 김포 표에는 없는 동네(송파·수원 …)가 같이 적혔으면 한 곳이 아니다 → 가장 넓은 인천 표로도 센다.
@@ -303,7 +310,8 @@ function tourProduct(spec, data) {
   const origins = airports.length ? [AIRPORT_REGION[airports[0]]] : [...regionsOf(fromWords), ...places.flatMap((p) => p.regions)];
   if (!origins.length || !origins.every((r) => zones[key].origins.includes(r))) return null;
   const productType = Object.keys(CHARTER_MAP).find((code) => CHARTER_MAP[code] === key);
-  return productType ? { productType, label: spec.daily_tour_prices[key].name_ko } : null;
+  const { name_ko, hours } = spec.daily_tour_prices[key];
+  return productType ? { productType, label: `${name_ko} · ${hours}시간` } : null;
 }
 
 function kpopProduct(spec, data) {
@@ -315,7 +323,7 @@ function kpopProduct(spec, data) {
     return [words, words.filter((w) => !v.location_ko.split(' ').includes(w))].some((ws) => aliases.includes(ws.join('')));
   });
   const pickup = { points: { regions: ['서울'], words: pickup_points_ko } };
-  const ends = [[data.from, data.to], [data.to, data.from]].filter(([place, other]) => venueOf(place) && !SEVERAL.test(other) && onlyZone(other, pickup));
+  const ends = [[data.from, data.to], [data.to, data.from]].filter(([place, other]) => venueOf(place) && oneSpot(other) && onlyZone(other, pickup));
   return ends.length === 1
     ? { productType: data.service, label: `K팝 셔틀 ${data.service.endsWith('oneway') ? '편도' : '왕복'} · ${venueOf(ends[0][0]).name_ko}` } : null;
 }
@@ -326,7 +334,8 @@ function kpopProduct(spec, data) {
  */
 export function quoteQuickBook(data, spec = loadPricingSpec()) {
   if (!spec || data.vehicle === 'bus') return null; // 버스는 웹도 협의
-  if (DETOUR.test(`${data.from} ${data.to}`) || MEMO_DETOUR.test(data.notes || '')) return null;
+  if (DETOUR.test(data.from) || DETOUR.test(data.to) || MEMO_DETOUR.test(data.notes || '')) return null;
+  if (data.service === 'day_tour' && /\d\s*시간/.test(data.notes || '')) return null; // 정해진 시간과 다를 수 있다
   const pax = data.adultCount + data.childCount;
   if (pax > PASSENGER_CAP[data.vehicle]) return null;
   if (data.service.startsWith('kpop_shuttle_') && pax > spec.kpop_shuttle.max_passengers) return null;

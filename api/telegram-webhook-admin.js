@@ -2479,7 +2479,8 @@ function buildConfirmText(data, quote, dayOfWeek) {
     || productDisplayLabel(data.service);
   const route = [data.to, data.terminal, data.flightNumber].filter(Boolean).join(' ');
   const estimateLine = quote
-    ? `₩${quote.krw.toLocaleString('ko-KR')} (${escapeHtmlLocal(quote.label)}${quote.night ? ' · 야간 할증 포함' : ''})`
+    ? `₩${quote.krw.toLocaleString('ko-KR')} (${escapeHtmlLocal(quote.label)}${quote.night ? ' · 야간 할증 포함' : ''})\n` +
+      'ⓘ 적힌 두 곳만 가는 웹 기본 값입니다. 메모의 요청(들르는 곳·시간 연장 등)은 들어 있지 않습니다.'
     : '<b>가격 확인 필요</b> (웹에 정해진 값이 없음 — 장소·인원·차종 확인)';
 
   return (
@@ -2656,13 +2657,14 @@ async function handleQuickBookCallback(botToken, p) {
 
     // 문서 읽기 → 30분·출발 시각 검사 → 예약 만들기 → 손님 정보 비우기를 한 번에. 두 번 눌러도, 취소와 겹쳐도 하나만 된다.
     const pendingRef = db.collection('quick_book_pending').doc(pendingId);
+    let hoursLeft = 0;
     const bookingRef = await db.runTransaction(async (tx) => {
       const snap = await tx.get(pendingRef);
-      if (!snap.exists) return null;
+      if (!snap.exists || snap.data().closed) return null;
       const { v, bookingRef: ref, parsedData, estimate, createdAt } = snap.data();
       const createdMs = toMs(createdAt);
-      const live = v === QUICK_BOOK_VERSION && createdMs && Date.now() - createdMs < QUICK_BOOK_TTL_MS
-        && hoursUntilDeparture(parsedData.date, parsedData.time) > 0; // 확인을 누르는 사이 출발 시각이 지날 수 있다
+      hoursLeft = parsedData ? hoursUntilDeparture(parsedData.date, parsedData.time) : 0; // 확인을 누르는 사이 출발 시각이 지날 수 있다
+      const live = v === QUICK_BOOK_VERSION && createdMs && Date.now() - createdMs < QUICK_BOOK_TTL_MS && hoursLeft > 0;
       closeQuickBook(tx, pendingRef, createdAt);
       if (!live) return null;
       tx.create(db.collection('bookings').doc(ref), quickBookBooking(ref, parsedData, estimate));
@@ -2681,7 +2683,8 @@ async function handleQuickBookCallback(botToken, p) {
         await callBot(botToken, 'editMessageText', {
           chat_id: p.chatId,
           message_id: p.messageId,
-          text: `✅ <b>예약 등록 완료</b>\n<code>${bookingRef}</code>`,
+          text: `✅ <b>예약 등록 완료</b>\n<code>${bookingRef}</code>`
+            + (hoursLeft < 12 ? '\n⚠️ 출발까지 12시간이 안 남았습니다. 긴급 배차가 필요합니다.' : ''),
           parse_mode: 'HTML',
         });
       } catch {}
