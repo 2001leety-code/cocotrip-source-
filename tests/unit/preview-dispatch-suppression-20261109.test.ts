@@ -154,6 +154,7 @@ describe('booking-processor Step 3.5 (bounded real source)', () => {
     ) => Step35;
     return new AsyncFunction(
       'process',
+      'orderID',
       'booking',
       'results',
       'console',
@@ -182,6 +183,7 @@ describe('booking-processor Step 3.5 (bounded real source)', () => {
     };
     await step(
       { env: { AUTO_DISPATCH_BROADCAST: '1' } },
+      'TEST-ORDER-1',
       { bookingRef: 'TEST-ORDER-1' },
       results,
       quiet,
@@ -204,32 +206,32 @@ describe('booking-processor Step 3.5 (bounded real source)', () => {
     const step = buildStep35();
     const { importer, quiet } = makeDeps();
     const results: Record<string, unknown> = { steps: {} as Record<string, string> };
-    await step({ env: {} }, { bookingRef: 'X' }, results, quiet, isPreviewSuppressed, operatorSuppressedReceipt, importer);
+    await step({ env: {} }, 'X', { bookingRef: 'X' }, results, quiet, isPreviewSuppressed, operatorSuppressedReceipt, importer);
     expect(importer).not.toHaveBeenCalled();
     expect(results).toEqual({ steps: {} });
   });
 
-  it('enabled + production: normal branch imports and calls', async () => {
+  it('enabled + production: passes the booking document ID, not the customer-facing number', async () => {
     setEnv('production');
     const step = buildStep35();
     const { broadcast, importer, quiet } = makeDeps();
     const results: Record<string, unknown> = { steps: {} as Record<string, string> };
-    const booking = { bookingRef: 'TEST-ORDER-2' };
-    await step({ env: { AUTO_DISPATCH_BROADCAST: '1' } }, booking, results, quiet, isPreviewSuppressed, operatorSuppressedReceipt, importer);
+    const booking = { bookingRef: 'CT-20261215-101' };
+    await step({ env: { AUTO_DISPATCH_BROADCAST: '1' } }, 'TEST-ORDER-2', booking, results, quiet, isPreviewSuppressed, operatorSuppressedReceipt, importer);
     expect(importer).toHaveBeenCalledTimes(1);
     expect(broadcast).toHaveBeenCalledWith({ orderID: 'TEST-ORDER-2', booking });
     expect((results.steps as Record<string, string>).dispatchBroadcast).toBe('sent=1 failed=0');
     expect(Object.prototype.hasOwnProperty.call(results, 'notificationSuppression')).toBe(false);
   });
 
-  it('enabled + production + missing bookingRef: unchanged skip', async () => {
+  it('enabled + production + missing orderID: unchanged skip', async () => {
     setEnv('production');
     const step = buildStep35();
     const { importer, quiet } = makeDeps();
     const results: Record<string, unknown> = { steps: {} as Record<string, string> };
-    await step({ env: { AUTO_DISPATCH_BROADCAST: '1' } }, {}, results, quiet, isPreviewSuppressed, operatorSuppressedReceipt, importer);
+    await step({ env: { AUTO_DISPATCH_BROADCAST: '1' } }, undefined, {}, results, quiet, isPreviewSuppressed, operatorSuppressedReceipt, importer);
     expect(importer).not.toHaveBeenCalled();
-    expect((results.steps as Record<string, string>).dispatchBroadcast).toBe('skip: no bookingRef');
+    expect((results.steps as Record<string, string>).dispatchBroadcast).toBe('skip: no orderID');
   });
 });
 
