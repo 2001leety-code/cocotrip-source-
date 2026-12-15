@@ -53,6 +53,8 @@ const BRIEFING_THROTTLE_MS = 60 * 1000;
 const QUICK_BOOK_TTL_MS = 30 * 60 * 1000;
 // 이 번호가 없는 문서 = 봇 안 요금으로 견적한 2026-12-15 전 문서 → 확정하지 않는다.
 const QUICK_BOOK_VERSION = 2;
+// 확정·취소하면 손님 정보를 바로 비우고 "끝남" 표시만 30분 남긴다 — 텔레그램이 같은 글을 다시 보내도 되살아나지 않게.
+const closeQuickBook = (tx, ref, createdAt) => tx.set(ref, { closed: true, createdAt: createdAt || new Date() });
 // 빠른예약은 웹에 값이 없으면 금액을 비워 둔다 — $0(무료)처럼 보이지 않게.
 const usdText = (b) => (b.source === 'admin-quick-book' && !b.amountUSD ? '가격 확인 필요' : `$${b.amountUSD || '0'}`);
 
@@ -2434,7 +2436,7 @@ async function handleQuickBookInput(botToken, p) {
     chatId: p.chatId,
   }).then(() => true, (err) => { if (err.code === 6) return false; throw err; }); // 6 = ALREADY_EXISTS
   if (!isNew) { // 처음 확인 글과 금액이 다른 확인 글을 또 보내지 않는다
-    await sendBotMessage(botToken, p.chatId, '이미 받은 양식입니다. 위의 확인 글에서 단추를 눌러 주세요. 확인 글이 안 보이면 양식을 새 글로 다시 보내 주세요.');
+    await sendBotMessage(botToken, p.chatId, '이미 받은 양식입니다. 위의 확인 글과 예약 목록을 확인하고, 없으면 양식을 새 글로 다시 보내 주세요.');
     return;
   }
 
@@ -2552,8 +2554,9 @@ async function handleQuickBookCallback(botToken, p) {
       // 확정과 겹쳐 눌리면 하나만 된다 — 문서가 이미 없으면 "취소됨"이라고 하지 않는다.
       const removed = await db.runTransaction(async (tx) => {
         const snap = await tx.get(pendingRef);
-        if (snap.exists) tx.delete(pendingRef);
-        return snap.exists;
+        if (!snap.exists || snap.data().closed) return false;
+        closeQuickBook(tx, pendingRef, snap.data().createdAt);
+        return true;
       });
       if (!removed) {
         await callBot(botToken, 'answerCallbackQuery', {
@@ -2651,7 +2654,7 @@ async function handleQuickBookCallback(botToken, p) {
       return;
     }
 
-    // 문서 읽기 → 30분·출발 시각 검사 → 예약 만들기 → 문서 지우기를 한 번에. 두 번 눌러도, 취소와 겹쳐도 하나만 된다.
+    // 문서 읽기 → 30분·출발 시각 검사 → 예약 만들기 → 손님 정보 비우기를 한 번에. 두 번 눌러도, 취소와 겹쳐도 하나만 된다.
     const pendingRef = db.collection('quick_book_pending').doc(pendingId);
     const bookingRef = await db.runTransaction(async (tx) => {
       const snap = await tx.get(pendingRef);
@@ -2660,11 +2663,9 @@ async function handleQuickBookCallback(botToken, p) {
       const createdMs = toMs(createdAt);
       const live = v === QUICK_BOOK_VERSION && createdMs && Date.now() - createdMs < QUICK_BOOK_TTL_MS
         && hoursUntilDeparture(parsedData.date, parsedData.time) > 0; // 확인을 누르는 사이 출발 시각이 지날 수 있다
-      const target = live ? db.collection('bookings').doc(ref) : null;
-      const taken = live && (await tx.get(target)).exists; // 이미 예약한 글이 다시 온 것
-      tx.delete(pendingRef);
-      if (!live || taken) return null;
-      tx.create(target, quickBookBooking(ref, parsedData, estimate));
+      closeQuickBook(tx, pendingRef, createdAt);
+      if (!live) return null;
+      tx.create(db.collection('bookings').doc(ref), quickBookBooking(ref, parsedData, estimate));
       return ref;
     });
     if (!bookingRef) {

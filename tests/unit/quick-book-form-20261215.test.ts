@@ -83,7 +83,7 @@ describe('양식 읽기', () => {
   it('두 번 적은 칸·모르는 줄·한 줄 입력·애매한 값은 추측하지 않는다', () => {
     const bad = (over: Record<string, string>) => parse(over).problems.join('\n');
     for (const extra of ['손님: 다른이름', '손님:']) expect(parseQuickBookForm(fill().replace('손님: ', `${extra}\n손님: `), NOW).problems).toEqual(['손님: 두 번 적혀 있습니다']);
-    for (const lost of ['아동수: 2', '아동=1', '아동 인원 : 2', '아동(6세): 1', '아동1: 10세']) expect(parseQuickBookForm(`${fill()}\n${lost}`, NOW).problems).toEqual([`읽지 못한 줄: ${lost}`]); // 메모 속으로 사라지지 않게
+    for (const lost of ['아동수: 2', '아동=1', '아동 인원 : 2', '아동(6세): 1', '아동1: 10세', '소아: 1']) expect(parseQuickBookForm(`${fill()}\n${lost}`, NOW).problems).toEqual([`읽지 못한 줄: ${lost}`]); // 메모 속으로 사라지지 않게
     expect(bad({ 손님: '가나다 / 아동: 1', 아동: '' })).toContain('손님: 안에 "아동" 칸이 섞여');
     expect(bad({ 메모: '아동=1' })).toContain('메모: 안에 "아동"');
     for (const 메모 of ['도착 10:30 로비, 손님 짐 많음', '손님 요청: 유모차 접어서 보관', '도착 예정: 10:30', '아동 알레르기: 땅콩']) expect(parse({ 메모 }).problems, 메모).toEqual([]);
@@ -187,8 +187,8 @@ describe('견적 = 웹 손님 화면 총액', () => {
       { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '고양종합운동장(고척 스카이돔 아님)' },
       ...['고척스카이돔 / KSPO돔', '고척스카이돔 아님, 고양종합운동장', '고척스카이돔 근처'].map((도착) => ({ 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착 })),
       { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '고척스카이돔', 차종: '스프린터', 성인: '9' }, { 서비스: 'K팝셔틀 편도', 출발: '홍대', 도착: '고척스카이돔', 성인: '8' },
-      { 메모: '가는 길에 수원 경유' }, { 서비스: '당일투어', 출발: '춘천시청 앞 명동', 도착: '서울 시내' },
-      ...['부산역', '부산 명동', '여의도', '홍대 / 여의도'].map((출발) => ({ 서비스: 'K팝셔틀 왕복', 출발, 도착: '고척스카이돔' })), { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '부산 체조경기장' }, { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '인천 체조경기장' },
+      ...['가는 길에 수원 경유', '명동 1명 하차, 나머지 2명 강남역 하차'].map((메모) => ({ 메모 })), { 출발: '인천공항', 도착: '[춘천] 명동' }, { 서비스: '당일투어', 출발: '춘천시청 앞 명동', 도착: '서울 시내' },
+      ...['부산역', '부산 명동', '여의도', '홍대 / 여의도', '홍대·명동'].map((출발) => ({ 서비스: 'K팝셔틀 왕복', 출발, 도착: '고척스카이돔' })), { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '부산 체조경기장' }, { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '인천 체조경기장' },
       ...['춘천시청 앞 명동', '명동 / 여의도 2곳 하차', '강릉 속초 두 곳 하차', '명동, 여의도', '명동 롯데호텔(1차) 홍대 L7(2차)'].map((도착) => ({ 출발: '인천공항', 도착 })),
       { 출발: '인천공항', 도착: '춘천시내 명동' }, { 성인: '8' }, { 차종: '스타리아 7인승', 성인: '7' }, { 차종: '스프린터', 성인: '16' },
       { 출발: '인천공항', 도착: '명동 경유 전주' }, { 출발: '인천공항', 도착: '명동 전주' }, { 서비스: '당일투어', 출발: '대구공항(인천공항 아님)', 도착: '서울 시내' },
@@ -242,6 +242,8 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const noLeak = () => { for (const v of [FILL.손님, '90 000 0000', '땅콩', '명동']) expect(logs.join('\n')).not.toContain(v); };
+/** 대기 문서가 없거나, 손님 정보 없이 "끝남" 표시만 남았나 */
+const expectCleared = () => { for (const [, d] of docs('quick_book_pending')) expect(Object.keys(d).sort()).toEqual(['closed', 'createdAt']); };
 const openForm = async () => { await say(fill()); expect(docs('quick_book_pending')).toHaveLength(1); return buttons(); };
 
 describe('빠른예약 — 봇 길', () => {
@@ -271,7 +273,7 @@ describe('빠른예약 — 봇 길', () => {
     expect(said()).toContain('• 서비스: 비어 있습니다');
     expect(said()).toContain('• 성인: 비어 있습니다');
     expect(said()).not.toContain('₩');
-    expect(docs('quick_book_pending')).toHaveLength(0);
+    expectCleared();
     expect(m.callBot).not.toHaveBeenCalled();
   });
 
@@ -292,7 +294,7 @@ describe('빠른예약 — 봇 길', () => {
   it('답장을 건 채 보낸 예약 양식 → 손님 전달 0, AI 0, 예약 0, 안내 1', async () => {
     const spread = fill().normalize('NFD');
     for (const text of [fill(), '  예약 ： \n손님: 가나다', '예약\u3000：\n손님: 가나다', '\u200b예약:\n손님: 가나다', spread, fill().slice(4), `확인해 주세요\n${fill()}`,
-      '📋 예약: 1월 3일 가나다 명동 출발', '손 님: 가나다\n연 락 처 : +84 90 000 0000', '확인 부탁해요. 예약: 손님: 가나다', '참고 손님: 가나다 / 연락처: +84 90 000 0000', '확인 부탁해요\n예약:\n손님: 가나다', '손님: 가나다\n연락처: +84 90 000 0000', '📋 예약 확인\n\n👤 가나다', '예약 확인\n📅 2027-01-03 (일) 14:00\n👤 가나다  +84 90 000 0000', '👤 가나다']) {
+      '📋 예약: 1월 3일 가나다 명동 출발', '손 님: 가나다\n연 락 처 : +84 90 000 0000', '확인 부탁해요. 예약: 손님: 가나다', '참고 손님: 가나다 / 연락처: +84 90 000 0000', '확인 부탁해요\n예약:\n손님: 가나다', '손님: 가나다\n연락처: +84 90 000 0000', '📋 예약 확인\n\n👤 가나다', '예약 확인\n📅 2027-01-03 (일) 14:00\n👤 가나다  +84 90 000 0000', '👤 가나다', '고객: 가나다\n연락처: +84 90 000 0000\n이메일: a@example.test']) {
       m.sendBotMessage.mockClear();
       const res = await say(text, { reply_to_message: { message_id: 3 } });
       expect(res.body).toEqual({ ok: true });
@@ -327,7 +329,7 @@ describe('빠른예약 — 봇 길', () => {
       customerName: FILL.손님, customerPhone: FILL.연락처, paxCount: 3, luggageTotal: 3, estimateKRW: 164_800, amountUSD: 122, memo: FILL.메모,
     });
     expect(all[0][1]).not.toHaveProperty('customerNameEn');
-    expect(docs('quick_book_pending')).toHaveLength(0);
+    expectCleared();
     noLeak();
   });
 
@@ -344,7 +346,7 @@ describe('빠른예약 — 봇 길', () => {
       const cancelled = bot('editMessageText').filter((c) => /예약 취소됨/.test(c.text));
       expect(gone).toHaveLength(1);
       expect(booked + cancelled.length).toBe(1);
-      expect(docs('quick_book_pending')).toHaveLength(0);
+      expectCleared();
     }
   });
 
@@ -362,7 +364,16 @@ describe('빠른예약 — 봇 길', () => {
     expect(await resendAfter(31 * 60_000)).toContain('30분 전에 보낸 양식');
     await tap(confirm);
     expect(docs('bookings')).toHaveLength(0);
-    expect(docs('quick_book_pending')).toHaveLength(0);
+    expectCleared();
+    // 취소한 글이 다시 오고 늦은 확인이 와도 예약하지 않는다
+    vi.setSystemTime(NOW);
+    db = createFakeFirestore({}, { startMs: NOW.getTime() - 1 });
+    await tap((await openForm())[2]);
+    expect(await resendAfter(60_000)).toContain('이미 받은 양식');
+    await tap(confirm);
+    expect(docs('bookings')).toHaveLength(0);
+    expectCleared();
+    db = createFakeFirestore({}, { startMs: NOW.getTime() - 1 });
     // 이미 예약한 글이 다시 오고 단추까지 다시 와도 1건
     vi.setSystemTime(NOW);
     await openForm();
@@ -370,7 +381,7 @@ describe('빠른예약 — 봇 길', () => {
     await resendAfter(5 * 60_000);
     await tap(confirm);
     expect(docs('bookings')).toHaveLength(1);
-    expect(docs('quick_book_pending')).toHaveLength(0);
+    expectCleared();
   });
 
   it('29분 59초는 되고 30분은 안 된다', async () => {
@@ -383,7 +394,7 @@ describe('빠른예약 — 봇 길', () => {
       vi.setSystemTime(NOW.getTime() + ms);
       await tap(confirm);
       expect(docs('bookings')).toHaveLength(n);
-      expect(docs('quick_book_pending')).toHaveLength(0);
+      expectCleared();
     }
   });
 
@@ -398,7 +409,7 @@ describe('빠른예약 — 봇 길', () => {
       vi.setSystemTime(NOW.getTime() + ms);
       await tap(confirm);
       expect(docs('bookings')).toHaveLength(n);
-      expect(docs('quick_book_pending')).toHaveLength(0);
+      expectCleared();
     }
   });
 
@@ -433,9 +444,11 @@ describe('빠른예약 — 봇 길', () => {
 
   it('수정·취소를 누르면 임시 문서가 바로 없어지고, 번호 없는 예전 단추도 오류가 없다', async () => {
     for (const i of [1, 2]) {
+      db = createFakeFirestore({}, { startMs: NOW.getTime() - 1 });
       const all = await openForm();
       await tap(all[i]);
-      expect(docs('quick_book_pending')).toHaveLength(0);
+      expect(docs('quick_book_pending')).toHaveLength(1);
+      expectCleared();
     }
     for (const old of ['qb_cancel:edit', 'qb_cancel:abort']) expect((await tap(old)).body).toEqual({ ok: true });
     expect(bot('editMessageText').map((c) => c.text.split('\n')[0])).toEqual(['✏️ 수정 요청', '❌ 예약 취소됨', '✏️ 수정 요청', '❌ 예약 취소됨']);
