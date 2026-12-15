@@ -4,10 +4,7 @@
  * Renders the booking voucher via Puppeteer + @sparticuz/chromium (same
  * stack as api/pdf/generate.js).
  *
- * 글꼴 (2026-12-15): 서버 Chromium 에는 Open Sans 만 들어 있다. 한·중·일 글자는 저장소 fonts/ 의
- * Noto Sans KR·JP·SC 로 그린다 — vercel.json 의 includeFiles 가 이 파일을 쓰는 함수마다 /var/task/fonts 에 싣고,
- * @sparticuz/chromium 의 fonts.conf 가 그 폴더를 시스템 글꼴 자리로 읽는다(@font-face 없음: setContent 화면은 file:// 을 못 연다).
- * 이 파일을 부르는 끝점을 새로 만들면 vercel.json 에도 fonts 를 넣는다(tests/unit/voucher-cjk-fonts-20261215.test.ts 가 잠금).
+ * 한·중·일 글꼴은 _shared/pdf-fonts.js(일정표 PDF 와 같이 쓴다).
  *
  * PR #424 (Audit CZ5 — 2026-05-13): replaced PDFKit + Helvetica + safeText()
  * pipeline. Pre-fix every non-Latin character in customerName /
@@ -30,11 +27,9 @@ import { RECONCILIATION_NOTICE } from './_shared/estimate-consent.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { isNoRideBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_VOUCHER_NOTE, MEETING_POINT_VOUCHER_READY, MEETING_POINT_VOUCHER_DRIVER } from './_shared/booking-details.js';
+import { pdfFontFamily, pdfLang } from './_shared/pdf-fonts.js';
 
 const VOUCHER_VEHICLES = new Set(['Hyundai Staria', 'Sprinter', 'Bus']);
-
-// 손님 언어의 글꼴을 맨 앞에 둔다(같은 한자도 나라마다 모양이 다르다). 나머지는 빠진 글자를 채운다.
-const CJK_FONTS = { ko: "'Noto Sans KR'", ja: "'Noto Sans JP'", zh: "'Noto Sans SC'" };
 
 const BRAND_DARK = '#1a1a2e';
 const BRAND_GOLD = '#C4956A';
@@ -47,9 +42,7 @@ function buildVoucherHtml(booking, qrDataUrl) {
   // 2026-12-13 (총괄): 차·기사가 없는 상품(AI 플래너, 메일과 같은 판정)은 픽업·시각·하차·차량 줄과
   // 기사·픽업 안내(기사 연락·10분 전 준비·호텔 로비 이름표)를 뺀다. 다른 상품의 바우처는 글자 하나 안 바뀐다.
   const noRide = isNoRideBooking(booking);
-  // 아는 언어(ko·ja·zh)만 — 그 밖(en·없음·이상한 값)은 영어.
-  const lang = typeof booking.language === 'string' && Object.hasOwn(CJK_FONTS, booking.language) ? booking.language : 'en';
-  const fontFamily = [...new Set([CJK_FONTS[lang] || CJK_FONTS.ko, ...Object.values(CJK_FONTS)])].join(', ');
+  const lang = pdfLang(booking.language);
   // 2026-12-14 (운영자 문구 승인): 서울 나이트투어는 손님 호텔 대신 집합 장소(사이트 src/data/tours.ts 집합 정류지)를 쓴다.
   const meetAt = isMeetingPointBooking(booking);
   const bookingRef = escapeHtml(booking.bookingRef || 'CT-PENDING');
@@ -103,7 +96,7 @@ function buildVoucherHtml(booking, qrDataUrl) {
   @page { size: A4; margin: 0; }
   * { box-sizing: border-box; }
   body {
-    font-family: ${fontFamily}, sans-serif;
+    font-family: ${pdfFontFamily(lang)};
     margin: 0;
     padding: 0;
     color: #1a1a1a;

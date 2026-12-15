@@ -1,6 +1,6 @@
 // Vercel serverless function — server-side PDF generation via Puppeteer + Chromium.
 // Replaces client html2canvas pipeline 5대 root cause:
-//   1. CJK 폰트 timing: 서버 컨테이너에 Noto Sans 사전 로드 → 100% 보장
+//   1. CJK 폰트 timing: Noto Sans 파일을 함수에 같이 싣는다 (_shared/pdf-fonts.js)
 //   2. scrollHeight > 12000px: Chromium은 메모리 1GB+ → 수십 페이지 OK
 //   3. 모바일 OOM: 클라이언트 메모리 무관
 //   4. 이미지 CORS: 서버에서 직접 fetch
@@ -23,6 +23,7 @@ import { escapeHtml } from '../_shared/escape.js';
 import {
   buildRecommendedRestaurantsSection, buildBudgetTableHtml, pdfCategoryBar, pdfLabels,
 } from '../_shared/pdf-sections.js';
+import { pdfFontFamily } from '../_shared/pdf-fonts.js';
 
 // 일반 사용자 ID token 검증 (admin 비교 X — 본인 plan 소유자만 통과)
 // firebase-admin.js의 initAdminDb를 재사용해 multi-source env credential 지원:
@@ -144,7 +145,6 @@ export default async function handler(req, res) {
     const html = buildPlanHtml(plan);
     await page.setContent(html, { waitUntil: 'networkidle0', timeout: 30000 });
 
-    // 폰트 로드 대기 — Chromium 컨테이너에 Noto Sans 사전 설치되어 있어 빠름
     await page.evaluateHandle('document.fonts.ready');
 
     const pdfRaw = await page.pdf({
@@ -191,6 +191,7 @@ export default async function handler(req, res) {
 // 클라이언트 pdfGenerator.ts의 HTML build 로직을 단순화한 server-side 버전.
 // P208 (2026-05-26): @sparticuz/chromium v147 = Open Sans 1개만 번들
 //   (CJK 자동 fallback 없음 — 기존 주석이 거짓). fonts/ 디렉토리 OTF 직접 번들.
+//   2026-12-15: 한국어 글꼴뿐이라 중국어·일본어 글자가 □ 로 나왔다 → KR·JP·SC, 손님 언어 순서(_shared/pdf-fonts.js).
 // P209 (2026-05-26): arrival_guide + departure_guide 섹션 추가 (Pattern A Pure HTML Port).
 //   charter cross-sell 광고 카드 제외 (server PDF는 핵심 가이드만).
 //   escapeHtml 모든 동적 텍스트 적용 (XSS 방어).
@@ -220,26 +221,12 @@ export function buildPlanHtml(plan) {
     return '₩' + n.toLocaleString('ko-KR');
   }
 
-  // P208: @sparticuz/chromium 에 CJK 폰트 없음 → file:// URL 로 직접 로드.
-  // Vercel /var/task = project root → fonts/NotoSansKR-*.otf 번들됨.
-  const fontFaceDecl = `
-    @font-face {
-      font-family: 'Noto Sans KR';
-      font-weight: 400;
-      font-style: normal;
-      src: url('file:///var/task/fonts/NotoSansKR-Regular.otf') format('opentype');
-    }
-    @font-face {
-      font-family: 'Noto Sans KR';
-      font-weight: 700;
-      font-style: normal;
-      src: url('file:///var/task/fonts/NotoSansKR-Bold.otf') format('opentype');
-    }
-  `;
+  // 손님 언어 — 일/중/한 손님도 영어 PDF 를 받던 문제(2026-07-28).
+  const lang = String(input.language || plan.language || 'en');
+  const L = pdfLabels(lang);
 
   const css = `
-    ${fontFaceDecl}
-    body { font-family: 'Noto Sans KR', system-ui, sans-serif; line-height: 1.6; color: #1a1a2e; padding: 0; margin: 0; }
+    body { font-family: ${pdfFontFamily(lang)}; line-height: 1.6; color: #1a1a2e; padding: 0; margin: 0; }
     .container { padding: 40px; max-width: 800px; margin: 0 auto; }
     h1 { font-size: 26px; color: #7C5CFC; margin: 0 0 6px; text-align: center; }
     h2 { font-size: 18px; color: #1a1a2e; margin: 16px 0 8px; }
@@ -262,10 +249,6 @@ export function buildPlanHtml(plan) {
     .guide-hero { border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
     .footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid #e0e0e0; text-align: center; font-size: 11px; color: #888; }
   `;
-
-  // 손님 언어 — 일/중/한 손님도 영어 PDF 를 받던 문제(2026-07-28).
-  const lang = String(input.language || plan.language || 'en');
-  const L = pdfLabels(lang);
 
   let body = `<div class="container">`;
   body += `<div class="header">
