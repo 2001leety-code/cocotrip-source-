@@ -138,12 +138,12 @@ describe('일정표 — 이름표·식이 안내의 모든 글자가 같이 싣�
   const glob = (vercel.functions['api/pdf/generate.js'].includeFiles as string).replace(/\./g, '\\.').replace(/\*+/g, (m) => (m === '**' ? '.*' : '[^/]*'));
   const shipped = FONT_FILES.filter((f) => new RegExp(`^${glob}$`).test(`fonts/${f}`));
   const GRADES = ['halal_certified', 'muslim_friendly', 'vegan_restaurant', 'vegan_options'];
-  // 할랄 인증·비건 전문이 "확인되지 않았다"는 말과 "맞는 식당이 없다"는 안내 — 글자 그대로 잠근다(뒤집히거나 다른 언어로 나오면 실패).
+  // "확인되지 않았다"는 두 등급(무슬림 친화·비건 메뉴)과 "맞는 식당이 없다"는 안내 — "매장에 확인하세요"까지 글자 그대로 잠근다.
   const NOT_VERIFIED = {
-    ko: ['할랄 인증은 확인되지 않았습니다', '비건 전문점으로 확인된 것은 아닙니다'],
-    en: ['halal certification NOT verified', 'NOT verified as a fully vegan restaurant'],
-    ja: ['ハラール認証は未確認です', 'ヴィーガン専門店として確認されたものではありません'],
-    zh: ['清真认证未经核实', '并非已核实的纯素专门餐厅'],
+    ko: ['무슬림 친화 등록 정보 — 할랄 인증은 확인되지 않았습니다. 방문 전 매장에 할랄 여부와 영업시간을 확인하세요.', '비건 메뉴가 있다고 등록된 곳 — 비건 전문점으로 확인된 것은 아닙니다. 방문 전 매장에 재료와 영업시간을 확인하세요.'],
+    en: ['Muslim-friendly listing — halal certification NOT verified. Please confirm halal status and opening hours with the restaurant.', 'Listed as having vegan options — NOT verified as a fully vegan restaurant. Please confirm ingredients and opening hours with the restaurant.'],
+    ja: ['ムスリムフレンドリーの登録情報 — ハラール認証は未確認です。訪問前に店舗へハラール対応と営業時間をご確認ください。', 'ヴィーガン対応ありと登録された店 — ヴィーガン専門店として確認されたものではありません。訪問前に材料と営業時間をご確認ください。'],
+    zh: ['穆斯林友好登记信息 — 清真认证未经核实。前往前请向餐厅确认清真状况与营业时间。', '登记为提供纯素选项 — 并非已核实的纯素专门餐厅。前往前请向餐厅确认食材与营业时间。'],
   };
   const NONE_FOR_DIET = {
     ko: '이 지역 DB 에 해당 식이제한 검증 식당이 아직 없습니다.',
@@ -155,11 +155,12 @@ describe('일정표 — 이름표·식이 안내의 모든 글자가 같이 싣�
   it.each(['ko', 'ja', 'zh', 'en'] as const)('%s', (lang) => {
     const notices = GRADES.map((g) => describeDietaryEvidence(g, lang));
     expect(notices.every(Boolean)).toBe(true);
+    expect([notices[1], notices[3]]).toEqual(NOT_VERIFIED[lang]); // 등급과 문구가 서로 바뀌어도 실패
     // 할랄·비건 목록을 비워 "맞는 식당이 없다" 안내까지 그린다.
     const html = buildPlanHtml({
       input: { language: lang },
       itinerary: {
-        tour_title: 'x', days: [{ day: 1, stops: notices.map((tip) => ({ name: 'x', tip })) }],
+        tour_title: 'x', days: [{ day: 1, stops: notices.map((n, i) => ({ name: 'x', [i % 2 ? 'tip_en' : 'tip']: n })) }], // dbMatcher 는 팁이 비면 안내를 tip_en 에 넣는다
         daily_budget_summary: [{ day: 1, total_krw: 1 }],
         recommended_restaurants: { halal: [], vegan: [], general: [{ name: 'x', rating: 4.5, reviewCount: 1, nearestStopKm: 1, googleMapsUrl: 'https://maps.google.com' }] },
         arrival_guide: { airport: 'ICN', steps: [{ step: 1, title: 'x', est_min: 1 }] },
@@ -167,7 +168,6 @@ describe('일정표 — 이름표·식이 안내의 모든 글자가 같이 싣�
       },
     });
     expect(html.split(`>${NONE_FOR_DIET[lang]}<`)).toHaveLength(3); // 할랄·비건 두 번
-    for (const words of NOT_VERIFIED[lang]) expect(html).toContain(words);
     const text = html.replace(/<style>[^]*?<\/style>|<[^>]+>/g, '').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))) + Object.values(PDF_LABELS[lang]).join('');
     for (const n of notices) expect(text).toContain(n);
     for (const weight of ['Regular', 'Bold']) {

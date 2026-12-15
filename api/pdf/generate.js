@@ -354,7 +354,7 @@ export function buildPlanHtml(plan) {
         <div class="stop-time">${escapeHtml(stop.time || stop.start_time || '')}</div>
         <div class="stop-name">${escapeHtml(name)}</div>
         ${stop.description ? `<div class="stop-desc">${escapeHtml(stop.description)}</div>` : ''}
-        ${stop.tip ? `<div class="stop-tip">${escapeHtml(L.tip)}: ${escapeHtml(stop.tip)}</div>` : ''}
+        ${stop.tip || stop.tip_en ? `<div class="stop-tip">${escapeHtml(L.tip)}: ${escapeHtml(stop.tip || stop.tip_en)}</div>` : ''}
       </div>`;
     }
     body += `</div>`;
