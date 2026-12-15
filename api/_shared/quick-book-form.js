@@ -63,11 +63,12 @@ export const isQuickBookForm = (text) => /^\s*예약\s*:/.test(clean(text));
 const FIELD = new RegExp(`(${[...LABELS].join('|')}):`, 'g');
 export function mayHoldQuickBook(text) {
   const tight = clean(text).replace(/[^\S\n]+/g, ''); // "손 님 :" 도 같은 칸
-  return /예약:|📋예약확인/.test(tight) || new Set(Array.from(tight.matchAll(FIELD), (m) => m[1])).size >= 2;
+  return /예약:|📋예약확인|👤/.test(tight) || // 👤 = 봇 글에서 이름·전화 줄
+     new Set(Array.from(tight.matchAll(FIELD), (m) => m[1])).size >= 2;
 }
 // 한 칸 안에 다른 칸이 섞였나 — "손님: 민지 / 아동: 1", 메모 뒤 "아동(6세): 1"·"아동=1". 모르고 넘기면 인원·요금이 틀린다.
-// 인원 칸은 뒤에 딴 글자가 붙어도 잡고, 나머지는 칸 이름 그대로일 때만("손님 요청: …"은 그냥 메모다).
-const MIXED = new RegExp(`(?:(성인|아동)[^:=\\n]{0,12}|(${[...LABELS].join('|')})\\s*)[:=]`);
+// 인원 칸은 뒤에 수·인원·번호·나이가 붙어도 잡고, 나머지는 칸 이름 그대로일 때만("손님 요청: …"은 그냥 메모다).
+const MIXED = new RegExp(`(?:(성인|아동)(?:\\s|수|인원|명|\\d|\\([^)]*\\))*|(${[...LABELS].join('|')})\\s*)[:=]`);
 function mixedField(v) {
   // 시각(10:30)의 쌍점은 칸이 아니다. "아동1: 10세"는 시각이 아니다.
   const m = MIXED.exec(clean(v).replace(/(?<![\d가-힣])\d{1,2}:[0-5]\d(?![\d세])/g, ''));
@@ -236,7 +237,10 @@ export const TOUR_ZONES = {
 };
 
 // 들르는 곳이 더 있거나 "…아님"이라고 쓴 칸은 한 곳으로 정할 수 없다.
-const DETOUR = /경유|들[러렀렸르리]|거쳐|거치|왕복|아님|아니|말고|각각|하차|곳|→|>/;
+const DETOUR = /경유|들[러렀렸르리]|거쳐|거치|왕복|아님|아니|말고|각각|하차|곳|\d\s*차|→|>/;
+// 메모에는 다른 말도 많으니 들르는 말만 본다.
+const MEMO_DETOUR = /경유|들[러렀렸르리]|거쳐/;
+const SEVERAL = /[/,&+]/; // "명동 / 여의도" = 두 곳. 웹 값은 한 곳 ↔ 한 곳이다
 // 시·도와 시 이름(뒤쪽 = 대부분 어느 구역에도 없는 도시). "청주 강남"·"춘천시청 앞 명동"이 서울 값이 되지 않게 한다.
 // ponytail: 시와 자주 가는 군만 적었다. 빠진 곳은 확인 글의 구역 이름을 보고 운영자가 거른다.
 const REGION = /^(서울|인천|경기|부산|대구|대전|광주|울산|세종|강원|충[북남]|전[북남]|경[북남]|제주|충청[북남]|전라[북남]|경상[북남]|성남|고양|안양|부천|안산|평택|의정부|시흥|파주|김포|광명|군포|하남|오산|이천|안성|구리|양주|포천|의왕|여주|동두천|과천|남양주|양평|청주|천안|아산|충주|제천|서산|당진|공주|보령|논산|계룡|전주|군산|익산|정읍|남원|김제|목포|여수|순천|나주|광양|포항|경주|안동|구미|김천|영주|영천|상주|문경|경산|창원|진주|김해|양산|통영|거제|사천|밀양|원주|동해|태백|삼척|정선|홍천|영월|서귀포)/;
@@ -272,7 +276,7 @@ function airportProduct(spec, data) {
   const airport = ends.filter((e) => e.codes.length === 1);
   const other = ends.filter((e) => !/공항|airport/i.test(e.place) && !e.codes.length);
   if (airport.length !== 1 || other.length !== 1) return null;
-  if (/[/,&+]/.test(other[0].place)) return null; // "명동 / 여의도" = 두 곳. 웹 값은 공항 ↔ 한 곳이다
+  if (SEVERAL.test(other[0].place)) return null;
   const [code] = airport[0].codes;
   if (!airportOnly(airport[0].place, code)) return null;
   // 김포 표에는 없는 동네(송파·수원 …)가 같이 적혔으면 한 곳이 아니다 → 가장 넓은 인천 표로도 센다.
@@ -294,7 +298,7 @@ function tourProduct(spec, data) {
   const fromWords = wordsOf(data.from);
   const airports = airportsIn(data.from);
   if (airports.length ? airports.length > 1 || !airportOnly(data.from, airports[0]) : /공항|airport/i.test(data.from)) return null;
-  const places = [...KNOWN_PLACES, ...Object.values(zones)].filter((p) => names(fromWords, p.words));
+  const places = [...KNOWN_PLACES, ...Object.values(zones)].filter((p) => hints(fromWords, p.words));
   const origins = airports.length ? [AIRPORT_REGION[airports[0]]] : [...regionsOf(fromWords), ...places.flatMap((p) => p.regions)];
   if (!origins.length || !origins.every((r) => zones[key].origins.includes(r))) return null;
   const productType = Object.keys(CHARTER_MAP).find((code) => CHARTER_MAP[code] === key);
@@ -310,7 +314,7 @@ function kpopProduct(spec, data) {
     return [words, words.filter((w) => !v.location_ko.split(' ').includes(w))].some((ws) => aliases.includes(ws.join('')));
   });
   const pickup = { points: { regions: ['서울'], words: pickup_points_ko } };
-  const ends = [[data.from, data.to], [data.to, data.from]].filter(([place, other]) => venueOf(place) && onlyZone(other, pickup));
+  const ends = [[data.from, data.to], [data.to, data.from]].filter(([place, other]) => venueOf(place) && !SEVERAL.test(other) && onlyZone(other, pickup));
   return ends.length === 1
     ? { productType: data.service, label: `K팝 셔틀 ${data.service.endsWith('oneway') ? '편도' : '왕복'} · ${venueOf(ends[0][0]).name_ko}` } : null;
 }
@@ -321,7 +325,7 @@ function kpopProduct(spec, data) {
  */
 export function quoteQuickBook(data, spec = loadPricingSpec()) {
   if (!spec || data.vehicle === 'bus') return null; // 버스는 웹도 협의
-  if (DETOUR.test(`${data.from} ${data.to}`)) return null;
+  if (DETOUR.test(`${data.from} ${data.to}`) || MEMO_DETOUR.test(data.notes || '')) return null;
   const pax = data.adultCount + data.childCount;
   if (pax > PASSENGER_CAP[data.vehicle]) return null;
   if (data.service.startsWith('kpop_shuttle_') && pax > spec.kpop_shuttle.max_passengers) return null;

@@ -86,7 +86,7 @@ describe('양식 읽기', () => {
     for (const lost of ['아동수: 2', '아동=1', '아동 인원 : 2', '아동(6세): 1', '아동1: 10세']) expect(parseQuickBookForm(`${fill()}\n${lost}`, NOW).problems).toEqual([`읽지 못한 줄: ${lost}`]); // 메모 속으로 사라지지 않게
     expect(bad({ 손님: '가나다 / 아동: 1', 아동: '' })).toContain('손님: 안에 "아동" 칸이 섞여');
     expect(bad({ 메모: '아동=1' })).toContain('메모: 안에 "아동"');
-    for (const 메모 of ['도착 10:30 로비, 손님 짐 많음', '손님 요청: 유모차 접어서 보관', '도착 예정: 10:30']) expect(parse({ 메모 }).problems, 메모).toEqual([]);
+    for (const 메모 of ['도착 10:30 로비, 손님 짐 많음', '손님 요청: 유모차 접어서 보관', '도착 예정: 10:30', '아동 알레르기: 땅콩']) expect(parse({ 메모 }).problems, 메모).toEqual([]);
     expect(parseQuickBookForm(`예약:\n[필수]\n${fill().slice(4)}`, NOW).problems).toEqual(['읽지 못한 줄: [필수]']);
     expect(parseQuickBookForm('예약: 7월 8일 18시 가나다 명동→인천공항 성인 2', NOW)).toMatchObject({ data: null, problems: [expect.stringContaining('한 줄로 쓴')] });
     expect(bad({ 차종: '스타리아' })).toContain('차종:'); // 7·9인승 값이 다르다
@@ -187,8 +187,9 @@ describe('견적 = 웹 손님 화면 총액', () => {
       { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '고양종합운동장(고척 스카이돔 아님)' },
       ...['고척스카이돔 / KSPO돔', '고척스카이돔 아님, 고양종합운동장', '고척스카이돔 근처'].map((도착) => ({ 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착 })),
       { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '고척스카이돔', 차종: '스프린터', 성인: '9' }, { 서비스: 'K팝셔틀 편도', 출발: '홍대', 도착: '고척스카이돔', 성인: '8' },
-      ...['부산역', '부산 명동', '여의도'].map((출발) => ({ 서비스: 'K팝셔틀 왕복', 출발, 도착: '고척스카이돔' })), { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '부산 체조경기장' }, { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '인천 체조경기장' },
-      ...['춘천시청 앞 명동', '명동 / 여의도 2곳 하차', '강릉 속초 두 곳 하차', '명동, 여의도'].map((도착) => ({ 출발: '인천공항', 도착 })),
+      { 메모: '가는 길에 수원 경유' }, { 서비스: '당일투어', 출발: '춘천시청 앞 명동', 도착: '서울 시내' },
+      ...['부산역', '부산 명동', '여의도', '홍대 / 여의도'].map((출발) => ({ 서비스: 'K팝셔틀 왕복', 출발, 도착: '고척스카이돔' })), { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '부산 체조경기장' }, { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '인천 체조경기장' },
+      ...['춘천시청 앞 명동', '명동 / 여의도 2곳 하차', '강릉 속초 두 곳 하차', '명동, 여의도', '명동 롯데호텔(1차) 홍대 L7(2차)'].map((도착) => ({ 출발: '인천공항', 도착 })),
       { 출발: '인천공항', 도착: '춘천시내 명동' }, { 성인: '8' }, { 차종: '스타리아 7인승', 성인: '7' }, { 차종: '스프린터', 성인: '16' },
       { 출발: '인천공항', 도착: '명동 경유 전주' }, { 출발: '인천공항', 도착: '명동 전주' }, { 서비스: '당일투어', 출발: '대구공항(인천공항 아님)', 도착: '서울 시내' },
       { 서비스: '당일투어', 출발: '대구공항 인천공항', 도착: '서울 시내' }, { 서비스: 'K팝셔틀 왕복', 출발: '고척스카이돔', 도착: 'KSPO돔' },
@@ -218,7 +219,7 @@ const post = async (update: any) => {
   await handler({ method: 'POST', headers: {}, body: update }, res);
   return res;
 };
-const say = (text: string, extra: any = {}) => post({ message: { message_id: 5, chat: { id: 77 }, from: { id: 1, first_name: '관리자' }, text, ...extra } });
+const say = (text: string, extra: any = {}) => post({ message: { message_id: 5, date: Math.floor(Date.now() / 1000), chat: { id: 77 }, from: { id: 1, first_name: '관리자' }, text, ...extra } });
 const tap = (data: string) => post({ callback_query: { id: 'cb', data, from: { id: 1 }, message: { message_id: 8, chat: { id: 77 } } } });
 const said = () => m.sendBotMessage.mock.calls.map((c) => String(c[2])).join('\n---\n');
 const bot = (method: string) => m.callBot.mock.calls.filter((c) => c[1] === method).map((c) => c[2] as any);
@@ -261,7 +262,7 @@ describe('빠른예약 — 봇 길', () => {
   it('임시 문서에 친 글 원문·번역 이름이 없다', async () => {
     await openForm();
     const [, doc] = docs('quick_book_pending')[0];
-    expect(Object.keys(doc).sort()).toEqual(['chatId', 'createdAt', 'estimate', 'parsedData', 'v']);
+    expect(Object.keys(doc).sort()).toEqual(['bookingRef', 'chatId', 'createdAt', 'estimate', 'parsedData', 'v']);
     expect(JSON.stringify(doc)).not.toContain('예약:');
   });
 
@@ -291,7 +292,7 @@ describe('빠른예약 — 봇 길', () => {
   it('답장을 건 채 보낸 예약 양식 → 손님 전달 0, AI 0, 예약 0, 안내 1', async () => {
     const spread = fill().normalize('NFD');
     for (const text of [fill(), '  예약 ： \n손님: 가나다', '예약\u3000：\n손님: 가나다', '\u200b예약:\n손님: 가나다', spread, fill().slice(4), `확인해 주세요\n${fill()}`,
-      '📋 예약: 1월 3일 가나다 명동 출발', '손 님: 가나다\n연 락 처 : +84 90 000 0000', '확인 부탁해요. 예약: 손님: 가나다', '참고 손님: 가나다 / 연락처: +84 90 000 0000', '확인 부탁해요\n예약:\n손님: 가나다', '손님: 가나다\n연락처: +84 90 000 0000', '📋 예약 확인\n\n👤 가나다']) {
+      '📋 예약: 1월 3일 가나다 명동 출발', '손 님: 가나다\n연 락 처 : +84 90 000 0000', '확인 부탁해요. 예약: 손님: 가나다', '참고 손님: 가나다 / 연락처: +84 90 000 0000', '확인 부탁해요\n예약:\n손님: 가나다', '손님: 가나다\n연락처: +84 90 000 0000', '📋 예약 확인\n\n👤 가나다', '예약 확인\n📅 2027-01-03 (일) 14:00\n👤 가나다  +84 90 000 0000', '👤 가나다']) {
       m.sendBotMessage.mockClear();
       const res = await say(text, { reply_to_message: { message_id: 3 } });
       expect(res.body).toEqual({ ok: true });
@@ -347,22 +348,29 @@ describe('빠른예약 — 봇 길', () => {
     }
   });
 
-  it('텔레그램이 같은 글을 다시 보내 확인 글이 두 개 떠도 예약은 1건', async () => {
-    const first = await openForm();
-    const again = await openForm();
-    await tap(first[0]);
-    await tap(again[0]);
-    expect(docs('bookings')).toHaveLength(1);
-
-    // 다시 온 글이 30분을 늘리지 않는다
-    db = createFakeFirestore({}, { startMs: NOW.getTime() - 1 });
+  it('텔레그램이 같은 글을 다시 보내도: 확인 글·30분은 처음 것 그대로, 예약은 1건', async () => {
+    const resendAfter = async (ms: number) => {
+      vi.setSystemTime(NOW.getTime() + ms);
+      m.sendBotMessage.mockClear();
+      await say(fill(), { date: NOW.getTime() / 1000 });
+      return said();
+    };
     const [confirm] = await openForm();
-    db.__patch(docs('quick_book_pending')[0][0], { createdAt: NOW.getTime() });
-    vi.setSystemTime(NOW.getTime() + 60_000);
-    await openForm();
-    vi.setSystemTime(NOW.getTime() + 30 * 60_000);
+    expect(await resendAfter(60_000)).toContain('이미 받은 양식');
+    expect(bot('sendMessage')).toHaveLength(1);
+    // 30분 뒤에 다시 와도 처음 단추가 살아나지 않는다
+    expect(await resendAfter(31 * 60_000)).toContain('30분 전에 보낸 양식');
     await tap(confirm);
     expect(docs('bookings')).toHaveLength(0);
+    expect(docs('quick_book_pending')).toHaveLength(0);
+    // 이미 예약한 글이 다시 오고 단추까지 다시 와도 1건
+    vi.setSystemTime(NOW);
+    await openForm();
+    await tap(confirm);
+    await resendAfter(5 * 60_000);
+    await tap(confirm);
+    expect(docs('bookings')).toHaveLength(1);
+    expect(docs('quick_book_pending')).toHaveLength(0);
   });
 
   it('29분 59초는 되고 30분은 안 된다', async () => {

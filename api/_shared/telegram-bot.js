@@ -96,6 +96,7 @@ export function parseUpdate(update) {
     callbackId: update.callback_query?.id,
     callbackData: update.callback_query?.data,
     messageId: msg.message_id,
+    sentAtMs: msg.date ? msg.date * 1000 : null, // 글을 보낸 때 — 텔레그램이 같은 글을 다시 보내도 같다
     // Telegram "Reply" 기능으로 답장한 경우 — 원본 메시지 id (chat-relay 매핑용)
     replyToMessageId: update.message?.reply_to_message?.message_id || null,
     fromName: (update.message?.from || update.callback_query?.from)

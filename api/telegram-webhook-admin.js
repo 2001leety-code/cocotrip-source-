@@ -2406,6 +2406,12 @@ async function handleQuickBookInput(botToken, p) {
       `긴급 배차가 필요하면 계속 진행하세요. [확인] 버튼으로 등록할 수 있습니다.`);
   }
 
+  const sentAtMs = p.sentAtMs || Date.now();
+  if (Date.now() - sentAtMs >= QUICK_BOOK_TTL_MS) {
+    await sendBotMessage(botToken, p.chatId, '30분 전에 보낸 양식이라 등록하지 않았습니다. 예약 목록을 확인하고, 없으면 양식을 새 글로 다시 보내 주세요.');
+    return;
+  }
+
   const quote = quoteQuickBook(data);
   const confirmText = buildConfirmText(data, quote, getDayOfWeek(data.date));
 
@@ -2416,16 +2422,21 @@ async function handleQuickBookInput(botToken, p) {
     return;
   }
 
-  // 문서 번호 = 텔레그램 글 번호. 텔레그램이 같은 글을 다시 보내도 문서가 하나라 예약이 두 건 되지 않는다.
+  // 문서 번호·30분·예약 번호를 모두 글을 보낸 때로 정한다. 텔레그램이 같은 글을 다시 보내도
+  // 30분이 늘지 않고, 이미 예약한 글은 예약 번호가 같아 두 건이 되지 않는다.
   const pendingRef = db.collection('quick_book_pending').doc(`${p.chatId}-${p.messageId}`);
-  // 이미 있으면 처음 것을 그대로 둔다 — 다시 온 글이 30분을 늘리지 않게.
-  await pendingRef.create({
+  const isNew = await pendingRef.create({
     v: QUICK_BOOK_VERSION,
+    bookingRef: `ADMIN-QUICK-${sentAtMs + (p.messageId % 1000)}`,
     parsedData: data,
     estimate: quote ? quote.krw : null,
-    createdAt: FieldValue.serverTimestamp(),
+    createdAt: new Date(sentAtMs),
     chatId: p.chatId,
-  }).catch((err) => { if (err.code !== 6) throw err; }); // 6 = ALREADY_EXISTS
+  }).then(() => true, (err) => { if (err.code === 6) return false; throw err; }); // 6 = ALREADY_EXISTS
+  if (!isNew) { // 처음 확인 글과 금액이 다른 확인 글을 또 보내지 않는다
+    await sendBotMessage(botToken, p.chatId, '이미 받은 양식입니다. 위의 확인 글에서 단추를 눌러 주세요. 확인 글이 안 보이면 양식을 새 글로 다시 보내 주세요.');
+    return;
+  }
 
   const pendingId = pendingRef.id;
 
@@ -2642,19 +2653,21 @@ async function handleQuickBookCallback(botToken, p) {
 
     // 문서 읽기 → 30분·출발 시각 검사 → 예약 만들기 → 문서 지우기를 한 번에. 두 번 눌러도, 취소와 겹쳐도 하나만 된다.
     const pendingRef = db.collection('quick_book_pending').doc(pendingId);
-    const bookingRef = `ADMIN-QUICK-${Date.now()}`;
-    const booked = await db.runTransaction(async (tx) => {
+    const bookingRef = await db.runTransaction(async (tx) => {
       const snap = await tx.get(pendingRef);
-      if (!snap.exists) return false;
-      const { v, parsedData, estimate, createdAt } = snap.data();
+      if (!snap.exists) return null;
+      const { v, bookingRef: ref, parsedData, estimate, createdAt } = snap.data();
       const createdMs = toMs(createdAt);
+      const live = v === QUICK_BOOK_VERSION && createdMs && Date.now() - createdMs < QUICK_BOOK_TTL_MS
+        && hoursUntilDeparture(parsedData.date, parsedData.time) > 0; // 확인을 누르는 사이 출발 시각이 지날 수 있다
+      const target = live ? db.collection('bookings').doc(ref) : null;
+      const taken = live && (await tx.get(target)).exists; // 이미 예약한 글이 다시 온 것
       tx.delete(pendingRef);
-      if (v !== QUICK_BOOK_VERSION || !createdMs || Date.now() - createdMs >= QUICK_BOOK_TTL_MS) return false;
-      if (hoursUntilDeparture(parsedData.date, parsedData.time) <= 0) return false; // 확인을 누르는 사이 출발 시각이 지남
-      tx.create(db.collection('bookings').doc(bookingRef), quickBookBooking(bookingRef, parsedData, estimate));
-      return true;
+      if (!live || taken) return null;
+      tx.create(target, quickBookBooking(ref, parsedData, estimate));
+      return ref;
     });
-    if (!booked) {
+    if (!bookingRef) {
       await callBot(botToken, 'answerCallbackQuery', {
         callback_query_id: p.callbackId, text: QUICK_BOOK_GONE, show_alert: true,
       });
