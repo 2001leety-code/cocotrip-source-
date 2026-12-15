@@ -154,15 +154,6 @@ function respond(statusCode, body) {
   return { statusCode, headers: CORS_HEADERS, body: JSON.stringify(body) };
 }
 
-// ── 예약 번호 생성 (CT-YYYYMMDD-순번) ────────────────────────────────────
-function generateBookingRef() {
-  const now = new Date();
-  const kst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
-  const dateStr = kst.toISOString().slice(0, 10).replace(/-/g, '');
-  const seq = Math.floor(Math.random() * 900) + 100; // 100~999
-  return `CT-${dateStr}-${seq}`;
-}
-
 // 판매 환율은 가격 정본, 완료된 주문은 저장된 거래 금액을 우선한다.
 
 // ── 고객 언어 감지 (간단 휴리스틱) ──────────────────────────────────────
@@ -355,7 +346,7 @@ const originalHandler = async (event) => {
     couponApplied,
     itineraryData,
     userEmail,          // 이슈#1 fix: 로열티 적립 등에 활용
-    bookingRef: externalBookingRef,  // 이슈#2 fix: capturePaypalOrder에서 생성한 CT- 번호
+    bookingRef: externalBookingRef,  // 수동 결제(CT-…)·장바구니(주문번호__L0)가 보낸다. 일반 결제 글에는 없다.
     requiresReconciliation,  // 2026-05-04: charter_custom_estimate booking 표식
     language: requestedLanguage,  // 2026-07-17: 고객 실제 UI 언어 (capture body 경유). 없으면 휴리스틱 폴백.
   } = body;
@@ -404,8 +395,6 @@ const originalHandler = async (event) => {
 
   console.log('[booking-processor] 예약 처리 시작:', { orderID, hasEmail: !!payerEmail, amount: requestAmount });
 
-  // capturePaypalOrder에서 전달된 bookingRef가 있으면 그대로 사용 (Firestore↔Sheets 일관성)
-  const bookingRef = externalBookingRef || generateBookingRef();
   let exchangeRate = (loadPricingSpec() || {}).charter_usd_fix_rate || 1350;
   let amountKRW = 0;
 
@@ -426,6 +415,10 @@ const originalHandler = async (event) => {
     console.warn('[booking-processor] 저장 금액·멱등 마커 읽기 실패:', guardErr.message);
     return respond(503, _err('Could not read the recorded booking amount — please retry', 'ORDER_CHECK_UNAVAILABLE'));
   }
+
+  // 예약 번호 = 예약 문서의 번호(결제 완료 화면·내 예약·관리 페이지·변경 메일·어드민이 읽는 값). 여기서 새로 만들지 않는다
+  //   — 2026-12-15 전에는 일반 결제마다 난수 CT 번호를 만들어 메일·PDF·지갑·시트만 다른 번호였고, 다시 처리하면 또 바뀌었다.
+  const bookingRef = (storedBooking && storedBooking.bookingRef) || externalBookingRef || orderID;
 
   // 2026-12-14 (web-10-12): 재시도 문서는 손님 정보 칸을 예약 문서 참조로만 둔다(_shared/retry-payload.js retryQueuePayload).
   //   적힌 칸만 예약 문서에서 채운다. 문서나 적힌 칸이 없으면 빈 칸으로 손님 메일을 보내지 않고 다시 시도하게 한다.
@@ -684,7 +677,7 @@ const originalHandler = async (event) => {
   // 없이도 결제 직후 즉시 기사들에게 배차 알림 도달.
   //
   // ENV 게이트: AUTO_DISPATCH_BROADCAST=1 일 때만 활성. prod 도입 전 단계적 롤아웃.
-  // booking.bookingRef 가 곧 bookings 도큐먼트 ID (booking-processor 호출처 보장).
+  // 배차 쪽 orderID = bookings 문서 ID = 처리기의 orderID (수동 결제는 예약 번호 CT-… 와 다르다).
   // @@STEP35_DISPATCH_BEGIN
   if (process.env.AUTO_DISPATCH_BROADCAST === '1' && isPreviewSuppressed('telegram')) {
     results.steps.dispatchBroadcast = 'suppressed: preview_policy';
@@ -694,9 +687,8 @@ const originalHandler = async (event) => {
     console.log('[booking-processor] driver broadcast:', results.steps.dispatchBroadcast);
   } else if (process.env.AUTO_DISPATCH_BROADCAST === '1') {
     try {
-      const orderID = booking.bookingRef;
       if (!orderID) {
-        results.steps.dispatchBroadcast = 'skip: no bookingRef';
+        results.steps.dispatchBroadcast = 'skip: no orderID';
       } else {
         const { broadcastDispatchToDrivers } = await import('./_shared/dispatch-helpers.js');
         const r = await broadcastDispatchToDrivers({ orderID, booking });
@@ -1011,8 +1003,8 @@ const originalHandler = async (event) => {
             userId: ledgerUid,
             amountUSD: amountNum,
             bookingRef,
-            // 🔴 멱등 키 = PayPal orderID. CT 번호는 재처리 때 새로 생성될 수 있어
-            //   원장 키로 쓰면 이중 적립이 뚫린다.
+            // 🔴 멱등 키 = 예약 문서 ID(일반 결제 = PayPal orderID). 예약 번호(bookingRef)는 원장 키로 쓰지 않는다
+            //   — 수동 결제 CT 번호는 하루 900개라 겹칠 수 있다.
             ledgerKey: orderID,
             // PayPal capture 식별자 — 원장 항목이 어느 결제에서 왔는지 추적 가능하게.
             captureId: ledger.captureID,

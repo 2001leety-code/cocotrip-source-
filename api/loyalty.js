@@ -136,9 +136,9 @@ export default async function handler(req, res) {
       //   멱등이어야 한다 → pointHistory 문서 ID 를 bookingRef 로 고정해 트랜잭션 안에서
       //   존재 여부를 확인한다(같은 트랜잭션이라 동시 호출도 하나만 통과).
       // 🔴 2026-07-29: 멱등 키를 **PayPal orderID** 로 고정한다.
-      //   이전엔 bookingRef(CT-YYYYMMDD-XXX)를 썼는데, 이 번호는 booking-processor 가
-      //   호출마다 새로 만들 수 있다(externalBookingRef 미전달 시 generateBookingRef()).
-      //   같은 결제를 재처리하면 다른 CT 번호 → 다른 문서 ID → **이중 적립**이 뚫린다.
+      //   이전엔 bookingRef(CT-YYYYMMDD-XXX)를 썼는데, 그때 booking-processor 는 호출마다 번호를
+      //   새로 만들 수 있었다(2026-12-15 부터 안 만든다). 같은 결제를 재처리하면 다른 CT 번호 →
+      //   다른 문서 ID → **이중 적립**이 뚫렸다.
       //   PayPal orderID 는 결제 1건에 영구 고정이라 멱등 키로 유일하게 안전하다.
       //   ledgerKey 미전달(레거시 호출)만 bookingRef 로 폴백한다.
       const idemSource = ledgerKey || bookingRef;

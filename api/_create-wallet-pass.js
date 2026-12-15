@@ -19,8 +19,8 @@
  *     필요하다(payments.developers.google.com/terms/aup). 이름·예약 번호는 거기 들지 않는다 →
  *     식이(할랄·알레르기)·여권·전화·메모는 카드에 절대 넣지 말 것.
  *   - 카드 항목 = 이름·예약 번호·상품·인원·날짜·시각(고른 경우, 머리글)·QR(예약 번호)·회사 왓츠앱(+추정가 정산 안내).
- *     예약 번호 = 확인 메일에 찍히는 booking.bookingRef 그대로. 보통 결제는 CT-…, 장바구니·재처리 예약은
- *     결제 주문 번호와 같은 값이다(메일에도 이미 그 번호가 나간다). 객체 ID 에는 주문 번호의 해시만.
+ *     예약 번호 = 확인 메일에 찍히는 booking.bookingRef 그대로. 보통 결제·장바구니는
+ *     결제 주문 번호와 같은 값, 수동 결제(QR)만 CT-… 다(2026-12-15). 객체 ID 에는 주문 번호의 해시만.
  *   - 배차는 수락한 렌터카 회사라 기사가 매번 다르다 → 기사 이름 없이 회사 연락처만.
  */
 
@@ -60,7 +60,7 @@ const RECONCILIATION_BODY = localized('body');
 
 function buildWalletPassPayload(issuerId, classId, booking) {
   // 객체 ID = 결제 주문 번호(= bookings 문서 ID)의 해시. 예약마다 다르고, 다시 처리해도 같은 패스.
-  // 예약 번호(CT-날짜-3자리)는 하루 900개뿐이라 겹칠 수 있어 ID 로 못 쓴다. 해시라 링크에 주문 번호가 안 보인다.
+  // 수동 결제 예약 번호(CT-날짜-3자리)는 하루 900개뿐이라 겹칠 수 있어 ID 로 못 쓴다. 해시라 링크에 주문 번호가 안 보인다.
   const objectId = `${issuerId}.cocotrip-${crypto.createHash('sha256').update(String(booking.transactionId)).digest('hex').slice(0, 32)}`;
 
   const baseTextModules = [
