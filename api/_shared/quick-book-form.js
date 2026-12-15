@@ -59,13 +59,20 @@ const LINE = /^([^:：]*)[:：](.*)$/;
 const labelOf = (line) => clean(LINE.exec(line)?.[1]).replace(/\s+/g, '');
 
 export const isQuickBookForm = (text) => /^\s*예약\s*:/.test(clean(text));
-/** 답장 막기용 — 줄 머리에 "예약:"이 있거나, 글 어디든 양식 칸이 둘 이상이거나, 봇의 확인 글을 복사했으면 다른 손님 정보로 본다. */
-const FIELD = new RegExp(`(예약|${[...LABELS].join('|')})\\s*:`, 'g');
-export const mayHoldQuickBook = (text) => /^\s*예약\s*:|📋\s*예약 확인/m.test(clean(text))
-  || new Set(Array.from(clean(text).matchAll(FIELD), (m) => m[1])).size >= 2;
+/** 답장 막기용 — 글 어디든 "예약:"이 있거나, 양식 칸이 둘 이상이거나, 봇의 확인 글을 복사했으면 다른 손님 정보로 본다. */
+const FIELD = new RegExp(`(${[...LABELS].join('|')}):`, 'g');
+export function mayHoldQuickBook(text) {
+  const tight = clean(text).replace(/[^\S\n]+/g, ''); // "손 님 :" 도 같은 칸
+  return /예약:|📋예약확인/.test(tight) || new Set(Array.from(tight.matchAll(FIELD), (m) => m[1])).size >= 2;
+}
 // 한 칸 안에 다른 칸이 섞였나 — "손님: 민지 / 아동: 1", 메모 뒤 "아동(6세): 1"·"아동=1". 모르고 넘기면 인원·요금이 틀린다.
-const MIXED = new RegExp(`(${[...LABELS].join('|')})[^:=\\n]{0,12}[:=]`);
-const mixedField = (v) => MIXED.exec(clean(v).replace(/\d{1,2}\s*:\s*\d{2}/g, ''))?.[1]; // 시각(10:30)의 쌍점은 칸이 아니다
+// 인원 칸은 뒤에 딴 글자가 붙어도 잡고, 나머지는 칸 이름 그대로일 때만("손님 요청: …"은 그냥 메모다).
+const MIXED = new RegExp(`(?:(성인|아동)[^:=\\n]{0,12}|(${[...LABELS].join('|')})\\s*)[:=]`);
+function mixedField(v) {
+  // 시각(10:30)의 쌍점은 칸이 아니다. "아동1: 10세"는 시각이 아니다.
+  const m = MIXED.exec(clean(v).replace(/(?<![\d가-힣])\d{1,2}:[0-5]\d(?![\d세])/g, ''));
+  return m && (m[1] || m[2]);
+}
 
 const squash = (v) => v.normalize('NFC').replace(/\s+/g, '').toLowerCase();
 
@@ -228,31 +235,36 @@ export const TOUR_ZONES = {
   'busan-day': { regions: ['부산'], origins: ['부산'], words: ['부산시내'] },
 };
 
-// 뒤쪽 시 이름 = 어느 구역에도 없는 도시. "청주 강남"이 서울 강남 값이 되지 않게 한다.
-// ponytail: 시와 자주 가는 군만 적었다. 빠진 곳은 확인 글의 구역 이름을 보고 운영자가 거른다.
 // 들르는 곳이 더 있거나 "…아님"이라고 쓴 칸은 한 곳으로 정할 수 없다.
-const DETOUR = /경유|들[러렀렸르리]|거쳐|거치|왕복|아님|아니|말고|→|>/;
-const REGION = /^(서울|인천|경기|부산|대구|대전|광주|울산|세종|강원|충[북남]|전[북남]|경[북남]|제주|충청[북남]|전라[북남]|경상[북남]|성남|고양|안양|부천|안산|평택|의정부|시흥|파주|김포|광명|군포|하남|오산|이천|안성|구리|양주|포천|의왕|여주|동두천|과천|남양주|양평|청주|천안|아산|충주|제천|서산|당진|공주|보령|논산|계룡|전주|군산|익산|정읍|남원|김제|목포|여수|순천|나주|광양|포항|경주|안동|구미|김천|영주|영천|상주|문경|경산|창원|진주|김해|양산|통영|거제|사천|밀양|원주|동해|태백|삼척|정선|홍천|영월|서귀포)(도|시|역|특별시|광역시|특별자치도|특별자치시|시내|도심|근교)?$/;
+const DETOUR = /경유|들[러렀렸르리]|거쳐|거치|왕복|아님|아니|말고|각각|하차|곳|→|>/;
+// 시·도와 시 이름(뒤쪽 = 대부분 어느 구역에도 없는 도시). "청주 강남"·"춘천시청 앞 명동"이 서울 값이 되지 않게 한다.
+// ponytail: 시와 자주 가는 군만 적었다. 빠진 곳은 확인 글의 구역 이름을 보고 운영자가 거른다.
+const REGION = /^(서울|인천|경기|부산|대구|대전|광주|울산|세종|강원|충[북남]|전[북남]|경[북남]|제주|충청[북남]|전라[북남]|경상[북남]|성남|고양|안양|부천|안산|평택|의정부|시흥|파주|김포|광명|군포|하남|오산|이천|안성|구리|양주|포천|의왕|여주|동두천|과천|남양주|양평|청주|천안|아산|충주|제천|서산|당진|공주|보령|논산|계룡|전주|군산|익산|정읍|남원|김제|목포|여수|순천|나주|광양|포항|경주|안동|구미|김천|영주|영천|상주|문경|경산|창원|진주|김해|양산|통영|거제|사천|밀양|원주|동해|태백|삼척|정선|홍천|영월|서귀포)/;
 const PLACE_TAIL = /^(시|군|구|역|입구|입구역|시내|도심)?$/;
 
 const wordsOf = (place) => place.normalize('NFC').toLowerCase()
   .replace(/(서울|부산|제주)\s+(시내|도심|근교)/g, '$1$2')
   .split(/[\s,./·()~→-]+/).filter(Boolean);
 const regionsOf = (words) => words.map((w) => REGION.exec(w)).filter(Boolean).map((m) => m[1]);
-// 낱말이 통째로 같을 때만(+시·군·구·역·시내). "평창동"·"광명동"이 평창·명동으로 읽히지 않게 글자 포함으로 찾지 않는다.
+// 값을 줄 때 = 낱말이 통째로 같을 때만(+시·군·구·역·시내). "평창동"·"광명동"이 평창·명동으로 읽히지 않는다.
 const names = (words, list) => words.some((w) => list.some((n) => w.startsWith(n) && PLACE_TAIL.test(w.slice(n.length))));
+// 값을 막을 때 = 그 이름으로 시작하기만 해도. 틀린 값보다 "가격 확인 필요"가 낫다.
+const hints = (words, list) => words.some((w) => list.some((n) => w.startsWith(n)));
 const airportsIn = (place) => Object.keys(AIRPORTS).filter((code) => AIRPORTS[code].test(place));
 
 const KNOWN_PLACES = Object.values(AIRPORT_ZONES).flatMap((zones) => Object.values(zones));
 
-/** 딱 한 구역에만 맞고 다른 시·도나 다른 지역의 동네 이름이 섞이지 않았을 때만 그 키. */
+/** 딱 한 구역에만 맞고, 남은 낱말에 다른 구역·다른 지역 이름이 없을 때만 그 키. */
 function onlyZone(place, zones) {
   const words = wordsOf(place);
   const hits = Object.keys(zones).filter((key) => names(words, zones[key].words));
   if (hits.length !== 1) return null;
-  const { regions } = zones[hits[0]];
-  const elsewhere = KNOWN_PLACES.some((p) => names(words, p.words) && !p.regions.some((r) => regions.includes(r)));
-  return !elsewhere && regionsOf(words).every((r) => regions.includes(r)) ? hits[0] : null;
+  const zone = zones[hits[0]];
+  const rest = words.filter((w) => !names([w], zone.words));
+  const far = (p) => !p.regions.some((r) => zone.regions.includes(r));
+  if (Object.values(zones).some((z) => z !== zone && hints(rest, z.words))) return null;
+  if (KNOWN_PLACES.some((p) => far(p) && hints(rest, p.words))) return null;
+  return regionsOf(words).every((r) => zone.regions.includes(r)) ? hits[0] : null;
 }
 
 function airportProduct(spec, data) {
@@ -260,6 +272,7 @@ function airportProduct(spec, data) {
   const airport = ends.filter((e) => e.codes.length === 1);
   const other = ends.filter((e) => !/공항|airport/i.test(e.place) && !e.codes.length);
   if (airport.length !== 1 || other.length !== 1) return null;
+  if (/[/,&+]/.test(other[0].place)) return null; // "명동 / 여의도" = 두 곳. 웹 값은 공항 ↔ 한 곳이다
   const [code] = airport[0].codes;
   if (!airportOnly(airport[0].place, code)) return null;
   // 김포 표에는 없는 동네(송파·수원 …)가 같이 적혔으면 한 곳이 아니다 → 가장 넓은 인천 표로도 센다.
@@ -291,10 +304,11 @@ function tourProduct(spec, data) {
 function kpopProduct(spec, data) {
   // 한쪽은 가격표의 공연장 이름과 똑같고, 다른 쪽은 가격표의 픽업 장소(명동·홍대 …)일 때만.
   const { venues, pickup_points_ko } = spec.kpop_shuttle;
-  const venueOf = (place) => {
-    const name = squash(place.replace(/^\s*(서울|인천|경기)\s+/, ''));
-    return venues.find((v) => [v.name_ko, ...v.name_ko.split(/[()]/)].map(squash).filter(Boolean).includes(name));
-  };
+  const venueOf = (place) => venues.find((v) => {
+    const aliases = [v.name_ko.replace(/[()]/g, ''), ...v.name_ko.split(/[()]/)].map(squash).filter(Boolean);
+    const words = wordsOf(place); // 앞에 적은 지역은 그 공연장이 있는 곳일 때만 뺀다("인천 체조경기장"은 KSPO돔이 아니다)
+    return [words, words.filter((w) => !v.location_ko.split(' ').includes(w))].some((ws) => aliases.includes(ws.join('')));
+  });
   const pickup = { points: { regions: ['서울'], words: pickup_points_ko } };
   const ends = [[data.from, data.to], [data.to, data.from]].filter(([place, other]) => venueOf(place) && onlyZone(other, pickup));
   return ends.length === 1

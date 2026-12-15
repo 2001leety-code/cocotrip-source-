@@ -540,7 +540,7 @@ async function routeCommand(botToken, p) {
       }
       if (p.text) {
         await sendBotMessage(botToken, p.chatId,
-          `입력: ${escapeHtmlLocal(p.text)}\n\n명령어 목록은 <code>도움말</code> 입력.`);
+          `입력: ${escapeHtmlLocal(p.text.slice(0, 200))}\n\n명령어 목록은 <code>도움말</code> 입력.`);
       }
   }
 }
@@ -2418,13 +2418,14 @@ async function handleQuickBookInput(botToken, p) {
 
   // 문서 번호 = 텔레그램 글 번호. 텔레그램이 같은 글을 다시 보내도 문서가 하나라 예약이 두 건 되지 않는다.
   const pendingRef = db.collection('quick_book_pending').doc(`${p.chatId}-${p.messageId}`);
-  await pendingRef.set({
+  // 이미 있으면 처음 것을 그대로 둔다 — 다시 온 글이 30분을 늘리지 않게.
+  await pendingRef.create({
     v: QUICK_BOOK_VERSION,
     parsedData: data,
     estimate: quote ? quote.krw : null,
     createdAt: FieldValue.serverTimestamp(),
     chatId: p.chatId,
-  });
+  }).catch((err) => { if (err.code !== 6) throw err; }); // 6 = ALREADY_EXISTS
 
   const pendingId = pendingRef.id;
 
