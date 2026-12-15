@@ -81,7 +81,8 @@ describe('양식 읽기', () => {
 
   it('두 번 적은 칸·모르는 줄·한 줄 입력·애매한 값은 추측하지 않는다', () => {
     const bad = (over: Record<string, string>) => parse(over).problems.join('\n');
-    expect(parseQuickBookForm(fill().replace('손님: ', '손님: 다른이름\n손님: '), NOW).problems).toEqual(['손님: 두 번 적혀 있습니다']);
+    for (const extra of ['손님: 다른이름', '손님:']) expect(parseQuickBookForm(fill().replace('손님: ', `${extra}\n손님: `), NOW).problems).toEqual(['손님: 두 번 적혀 있습니다']);
+    expect(parseQuickBookForm(`${fill()}\n아동수: 2`, NOW).problems).toEqual(['읽지 못한 줄: 아동수: 2']); // 메모 속으로 사라지지 않게
     expect(parseQuickBookForm(`예약:\n[필수]\n${fill().slice(4)}`, NOW).problems).toEqual(['읽지 못한 줄: [필수]']);
     expect(parseQuickBookForm('예약: 7월 8일 18시 가나다 명동→인천공항 성인 2', NOW)).toMatchObject({ data: null, problems: [expect.stringContaining('한 줄로 쓴')] });
     expect(bad({ 차종: '스타리아' })).toContain('차종:'); // 7·9인승 값이 다르다
@@ -90,7 +91,9 @@ describe('양식 읽기', () => {
     expect(bad({ 짐: 'S2 S1' })).toContain('짐:');
     expect(bad({ 짐: 'S123' })).toContain('짐:');
     expect(bad({ 짐: 'S4 M4' })).toContain('최대 7개');
-    expect(bad({ 옵션: '야간' })).toContain('옵션:');
+    for (const 옵션 of ['야간', '///']) expect(bad({ 옵션 })).toContain('옵션:');
+    expect(bad({ 손님: '\u200b' })).toContain('손님: 비어 있습니다');
+    expect(bad({ 출발: '명동'.repeat(101) })).toContain('출발:');
     expect(bad({ 메모: 'a'.repeat(1001) })).toContain('메모:');
   });
 
@@ -126,6 +129,7 @@ describe('견적 = 웹 손님 화면 총액', () => {
   it('인천공항 ↔ 명동·강남: 낮과 야간(18:00~05:59 +20%)', () => {
     expect(krw({})).toBe(124_800);
     expect(krw({ 출발: '인천공항', 도착: '강남역' })).toBe(145_600);
+    for (const 도착 of ['인천공항 T2', '인천 국제공항 제1여객터미널', '인천공항 2터미널 3층 5번 출구', 'ICN']) expect(krw({ 도착 }), 도착).toBe(124_800);
     expect(krw({ 시각: '17:59' })).toBe(124_800);
     expect(krw({ 시각: '18:00' })).toBe(149_760);
     expect(krw({ 시각: '05:59' })).toBe(149_760);
@@ -167,12 +171,16 @@ describe('견적 = 웹 손님 화면 총액', () => {
   it('웹에 고정 값이 없거나 하나로 정해지지 않으면 값 없음(추측 안 함)', () => {
     const none: Array<Record<string, string>> = [
       { 차종: '버스' }, { 서비스: '다일투어' }, { 서비스: 'K팝셔틀 왕복', 차종: '버스', 도착: '고척스카이돔' },
-      { 출발: '여의도' }, { 출발: '서울' }, { 출발: '광명동' }, { 출발: '서울 평창동' }, { 출발: '대구 종로' }, { 출발: '춘천 명동' },
+      { 출발: '여의도' }, { 출발: '서울' }, { 출발: '광명동' }, { 출발: '서울 평창동' }, { 출발: '대구 종로' }, { 출발: '춘천 명동' }, { 출발: '청주 강남' },
+      { 도착: '인천공항 경유 수원' }, { 도착: '인천공항 (강남 들렀다)' }, { 도착: '인천공항 T1 후 강릉 이동' },
       { 출발: '명동 강남' }, { 출발: '명동', 도착: '홍대' }, { 출발: '김포공항' }, { 출발: '인천공항' }, { 도착: '대구공항' },
       { 출발: '수원', 도착: '김포공항' }, { 출발: '부산 해운대', 도착: '김해공항' }, { 출발: '제주 서귀포', 도착: '제주공항' },
       { 서비스: '당일투어', 출발: '명동', 도착: '부산' }, { 서비스: '당일투어', 출발: '부산', 도착: '남이섬' },
       { 서비스: '당일투어', 출발: '파라다이스호텔', 도착: '부산' }, { 서비스: '당일투어', 출발: '명동', 도착: '경복궁, 남이섬' },
-      { 서비스: '당일투어', 출발: '명동', 도착: '여수' },
+      { 서비스: '당일투어', 출발: '명동', 도착: '여수' }, { 서비스: '당일투어', 출발: '명동', 도착: '용인 명동' },
+      { 서비스: '당일투어', 출발: '대구공항', 도착: '서울 시내' }, { 서비스: '당일투어', 출발: '파라다이스호텔', 도착: '서울 시내' },
+      { 출발: '김포공항', 도착: '춘천 명동' }, { 출발: '김포공항', 도착: '송파 명동' }, { 출발: '제주공항', 도착: '제주 시내 춘천' },
+      { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '고양종합운동장(고척 스카이돔 아님)' }, { 서비스: 'K팝셔틀 왕복', 출발: '고척스카이돔', 도착: 'KSPO돔' },
     ];
     for (const over of none) expect(krw(over), JSON.stringify(over)).toBeNull();
   });
@@ -237,7 +245,7 @@ describe('빠른예약 — 봇 길', () => {
   it('임시 문서에 친 글 원문·번역 이름이 없다', async () => {
     await openForm();
     const [, doc] = docs('quick_book_pending')[0];
-    expect(Object.keys(doc).sort()).toEqual(['chatId', 'createdAt', 'estimate', 'parsedData']);
+    expect(Object.keys(doc).sort()).toEqual(['chatId', 'createdAt', 'estimate', 'parsedData', 'v']);
     expect(JSON.stringify(doc)).not.toContain('예약:');
   });
 
@@ -254,11 +262,19 @@ describe('빠른예약 — 봇 길', () => {
     await say(fill({ 출발: '여의도' }));
     expect(bot('sendMessage')[0].text).toContain('가격 확인 필요');
     await tap(buttons()[0]);
-    expect(docs('bookings')[0][1]).toMatchObject({ estimateKRW: null, amountUSD: null });
+    const [path, booking] = docs('bookings')[0];
+    expect(booking).toMatchObject({ estimateKRW: null, amountUSD: null });
+    m.sendBotMessage.mockClear();
+    for (const ask of [`/booking ${path.split('/')[1]}`, '/bookings 2027-01-03']) {
+      m.sendBotMessage.mockClear();
+      await say(ask);
+      expect(said(), ask).toContain('가격 확인 필요');
+    }
   });
 
   it('답장을 건 채 보낸 예약 양식 → 손님 전달 0, AI 0, 예약 0, 안내 1', async () => {
-    for (const text of [fill(), '  예약 ： \n손님: 가나다']) {
+    const spread = fill().normalize('NFD');
+    for (const text of [fill(), '  예약 ： \n손님: 가나다', '예약\u3000：\n손님: 가나다', '\u200b예약:\n손님: 가나다', spread, fill().slice(4), `확인해 주세요\n${fill()}`]) {
       m.sendBotMessage.mockClear();
       const res = await say(text, { reply_to_message: { message_id: 3 } });
       expect(res.body).toEqual({ ok: true });
@@ -327,14 +343,48 @@ describe('빠른예약 — 봇 길', () => {
     }
   });
 
-  it('청소가 실패해도 30분 지난 확정은 막힌다', async () => {
-    const [confirm] = await openForm();
-    const real = db.collection;
-    db.collection = (name: string) => ({ ...real(name), where: () => { throw new Error('index missing'); } });
-    vi.setSystemTime(NOW.getTime() + 31 * 60_000);
-    await tap(confirm);
+  it('청소가 실패해도 확정 쪽 30분 검사가 혼자 막는다 (29:59 됨, 30:00 안 됨)', async () => {
+    for (const [ms, n] of [[30 * 60_000 - 1000, 1], [30 * 60_000, 0]]) {
+      vi.setSystemTime(NOW);
+      db = createFakeFirestore({}, { startMs: NOW.getTime() - 1 });
+      const [confirm] = await openForm();
+      db.__patch(docs('quick_book_pending')[0][0], { createdAt: NOW.getTime() });
+      const real = db.collection;
+      db.collection = (name: string) => ({ ...real(name), where: () => { throw new Error('index missing'); } });
+      vi.setSystemTime(NOW.getTime() + ms);
+      await tap(confirm);
+      expect(docs('bookings')).toHaveLength(n);
+      expect(docs('quick_book_pending')).toHaveLength(0);
+    }
+  });
+
+  it('확인을 누르는 사이 출발 시각이 지나면 예약하지 않는다 (12/31 23:59 → 1/1 00:00)', async () => {
+    for (const [press, n] of [['2026-12-31T14:59:59Z', 1], ['2026-12-31T15:00:00Z', 0]] as const) {
+      const sent = Date.parse('2026-12-31T14:50:00Z');
+      vi.setSystemTime(sent);
+      db = createFakeFirestore({}, { startMs: sent });
+      await say(fill({ 날짜: '2027-01-01', 시각: '00:00' }));
+      vi.setSystemTime(new Date(press));
+      await tap(buttons()[0]);
+      expect(docs('bookings')).toHaveLength(n);
+    }
+  });
+
+  it('고치기 전 봇이 만든 확인 대기 문서는 옛 요금이라 확정하지 않는다', async () => {
+    db.__set('quick_book_pending/old', { createdAt: NOW.getTime(), parsedData: { date: '2027-01-03', time: '14:00' }, estimate: 150_000 });
+    await tap('qb_confirm:old');
     expect(docs('bookings')).toHaveLength(0);
-    expect(docs('quick_book_pending')).toHaveLength(0);
+    expect(bot('answerCallbackQuery').at(-1).text).toContain('양식을 다시 보내 주세요');
+  });
+
+  it('아주 길게 적어도 확인 글·오류 글이 텔레그램 한도(4096자)를 안 넘는다', async () => {
+    const long = '가'.repeat(200);
+    await say(fill({ 출발: long, 도착: long, 손님: long, 연락처: long, 터미널: long, 편명: long, 숙소: long, 메모: '가'.repeat(1000) }));
+    expect(bot('sendMessage')[0].text.length).toBeLessThan(4096);
+    m.sendBotMessage.mockClear();
+    await say(`예약:\n${'가나다라마바사\n'.repeat(500)}`);
+    expect(said()).toContain('그 밖에');
+    expect(said().length).toBeLessThan(4096);
   });
 
   it('수정·취소를 누르면 임시 문서가 바로 없어지고, 번호 없는 예전 단추도 오류가 없다', async () => {
@@ -348,7 +398,7 @@ describe('빠른예약 — 봇 길', () => {
   });
 
   it('아무것도 안 누른 31분 된 문서는 다음에 봇을 쓸 때 지워지고, 29분 된 것은 남는다', async () => {
-    db.__set('quick_book_pending/old', { createdAt: NOW.getTime() - 31 * 60_000 });
+    for (let i = 0; i < 25; i += 1) db.__set(`quick_book_pending/old${i}`, { createdAt: NOW.getTime() - 31 * 60_000 });
     db.__set('quick_book_pending/new', { createdAt: NOW.getTime() - 29 * 60_000 });
     await say('아이디');
     expect(docs('quick_book_pending').map(([p]) => p)).toEqual(['quick_book_pending/new']);

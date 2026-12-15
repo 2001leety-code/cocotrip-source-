@@ -35,8 +35,9 @@ import { isUnassigned } from './_crons/dispatch-reminder.js';
 import { bookingGuestName } from './_shared/booking-contact.js';
 import { morningBriefingTask } from './_crons/morning-briefing.js';
 import { resolveDecision, DECISION_COLLECTION } from './_shared/decisionQueue.js';
-import { isQuickBookForm, parseQuickBookForm, quoteQuickBook, QUICK_BOOK_GUIDE, QUICK_BOOK_TEMPLATE } from './_shared/quick-book-form.js';
+import { isQuickBookForm, mayHoldQuickBook, parseQuickBookForm, quoteQuickBook, QUICK_BOOK_GUIDE, QUICK_BOOK_TEMPLATE } from './_shared/quick-book-form.js';
 import { toMs } from './_shared/privacy-retention.js';
+import { hoursUntilDeparture } from './_shared/booking-cutoff.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -50,6 +51,10 @@ const BRIEFING_THROTTLE_MS = 60 * 1000;
 
 // 빠른예약 확인 대기 문서(손님 이름·전화)를 두는 시간. 지나면 확정도 안 되고 다음 봇 사용 때 지운다.
 const QUICK_BOOK_TTL_MS = 30 * 60 * 1000;
+// 이 번호가 없는 문서 = 봇 안 요금으로 견적한 2026-12-15 전 문서 → 확정하지 않는다.
+const QUICK_BOOK_VERSION = 2;
+// 빠른예약은 웹에 값이 없으면 금액을 비워 둔다 — $0(무료)처럼 보이지 않게.
+const usdText = (b) => (b.source === 'admin-quick-book' && !b.amountUSD ? '가격 확인 필요' : `$${b.amountUSD || '0'}`);
 
 // 운영 가이드 — admin 봇 역할 + 자주 헷갈리는 배차 흐름
 // driver/inquiry 봇에도 각자 자기 역할 가이드(/설명) 있음
@@ -233,11 +238,11 @@ export default async function handler(req, res) {
 
   // 답장을 건 채 보낸 예약 양식은 전달도 예약도 안 한다 — 문의 손님에게 다른 손님의 이름·전화가 갈 수 있다.
   // 어느 글에 건 답장인지 가리지 않는다(문의 매핑을 못 읽어도 안전하게).
-  if (parsed.replyToMessageId && isQuickBookForm(parsed.text)) {
+  if (parsed.replyToMessageId && mayHoldQuickBook(parsed.text)) {
     await sendBotMessage(botToken, parsed.chatId,
       `⚠️ 답장으로 보낸 글이라 아무것도 하지 않았습니다. 손님에게도 가지 않았습니다.\n\n` +
       `• 예약 등록이면: 답장을 풀고 새 글로 다시 보내 주세요.\n` +
-      `• 손님에게 보낼 답장이면: 맨 앞의 "예약:"을 빼고 다시 보내 주세요.`);
+      `• 손님에게 보낼 답장이면: "예약:"과 양식 칸("손님:" 등)을 빼고 다시 보내 주세요.`);
     res.status(200).json({ ok: true });
     return;
   }
@@ -991,7 +996,7 @@ async function handleBookingsCommand(botToken, p) {
     lines.push(
       `${statusIcon} <code>${doc.id.slice(0, 18)}</code>\n` +
       `  ${b.productType || '-'} · ${b.paxCount || '?'}명${driverInfo}\n` +
-      `  ${escapeHtmlLocal(bookingGuestName(b) || b.userEmail || '-')} · $${b.amountUSD || '0'}`
+      `  ${escapeHtmlLocal(bookingGuestName(b) || b.userEmail || '-')} · ${usdText(b)}`
     );
   });
 
@@ -1098,7 +1103,7 @@ async function handleSearchCommand(botToken, p) {
     matches.slice(0, 15).forEach((b) => {
       lines.push(
         `<code>${b.id.slice(0, 20)}</code> · ${b.tourDate || '-'}\n` +
-        `  ${escapeHtmlLocal(bookingGuestName(b) || b.userEmail || '-')} · ${b.productType || '-'} · $${b.amountUSD || '0'}`
+        `  ${escapeHtmlLocal(bookingGuestName(b) || b.userEmail || '-')} · ${b.productType || '-'} · ${usdText(b)}`
       );
     });
     if (matches.length > 15) lines.push(`… 외 ${matches.length - 15}건`);
@@ -1150,7 +1155,7 @@ async function handleBookingDetailCommand(botToken, p) {
     `픽업: ${b.pickupLocation || '-'}`,
     `드롭: ${b.dropoffLocation || '-'}`,
     b.flightNumber ? `항공편: ${b.flightNumber}` : null,
-    `금액: $${b.amountUSD || '0'}`,
+    `금액: ${usdText(b)}`,
     b.memo ? `메모: ${String(b.memo).slice(0, 300)}` : null,
     `배차: ${b.driver ? `${b.driver} (${b.dispatchStatus || '-'})` : '미배정'}`,
   ].filter(Boolean);
@@ -2376,7 +2381,7 @@ async function sweepQuickBookPending() {
   const db = initAdminDb('quick-book');
   if (!db) return;
   const snap = await db.collection('quick_book_pending')
-    .where('createdAt', '<=', new Date(Date.now() - QUICK_BOOK_TTL_MS)).limit(20).get();
+    .where('createdAt', '<=', new Date(Date.now() - QUICK_BOOK_TTL_MS)).get();
   await Promise.all(snap.docs.map((doc) => doc.ref.delete()));
 }
 
@@ -2413,6 +2418,7 @@ async function handleQuickBookInput(botToken, p) {
 
   const pendingRef = db.collection('quick_book_pending').doc();
   await pendingRef.set({
+    v: QUICK_BOOK_VERSION,
     parsedData: data,
     estimate: quote ? quote.krw : null,
     createdAt: FieldValue.serverTimestamp(),
@@ -2517,7 +2523,7 @@ function quickBookBooking(bookingRef, data, estimate) {
 /**
  * Step 3: 콜백 처리 (확인/취소/배차)
  */
-const QUICK_BOOK_GONE = '30분이 지났거나 이미 처리한 요청입니다. 예약 목록을 확인하고, 없으면 양식을 다시 보내 주세요.';
+const QUICK_BOOK_GONE = '30분이나 출발 시각이 지났거나 이미 처리한 요청입니다. 예약 목록을 확인하고, 없으면 양식을 다시 보내 주세요.';
 
 async function handleQuickBookCallback(botToken, p) {
   const data = p.callbackData || '';
@@ -2632,16 +2638,17 @@ async function handleQuickBookCallback(botToken, p) {
       return;
     }
 
-    // 문서 읽기 → 30분 검사 → 예약 만들기 → 문서 지우기를 한 번에. 두 번 눌러도, 취소와 겹쳐도 하나만 된다.
+    // 문서 읽기 → 30분·출발 시각 검사 → 예약 만들기 → 문서 지우기를 한 번에. 두 번 눌러도, 취소와 겹쳐도 하나만 된다.
     const pendingRef = db.collection('quick_book_pending').doc(pendingId);
     const bookingRef = `ADMIN-QUICK-${Date.now()}`;
     const booked = await db.runTransaction(async (tx) => {
       const snap = await tx.get(pendingRef);
       if (!snap.exists) return false;
-      const { parsedData, estimate, createdAt } = snap.data();
+      const { v, parsedData, estimate, createdAt } = snap.data();
       const createdMs = toMs(createdAt);
       tx.delete(pendingRef);
-      if (!createdMs || Date.now() - createdMs >= QUICK_BOOK_TTL_MS) return false;
+      if (v !== QUICK_BOOK_VERSION || !createdMs || Date.now() - createdMs >= QUICK_BOOK_TTL_MS) return false;
+      if (hoursUntilDeparture(parsedData.date, parsedData.time) <= 0) return false; // 확인을 누르는 사이 출발 시각이 지남
       tx.create(db.collection('bookings').doc(bookingRef), quickBookBooking(bookingRef, parsedData, estimate));
       return true;
     });

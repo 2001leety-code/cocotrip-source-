@@ -14,7 +14,10 @@ import { hoursUntilDeparture } from './booking-cutoff.js';
 import { validYmd } from './privacy-retention.js';
 
 const MAX_LUGGAGE = 7;
-const MAX_MEMO = 1000; // 확인 글이 텔레그램 한도(4096자)를 넘지 않게
+// 확인 글·오류 글이 텔레그램 한도(4096자)를 넘지 않게
+const MAX_MEMO = 1000;
+const MAX_TEXT = 200;
+const MAX_PROBLEMS = 20;
 
 const SERVICE_HINT = '공항이동 / 당일투어 / 다일투어 / K팝셔틀 편도 / K팝셔틀 왕복 중 하나';
 const SERVICES = new Map([
@@ -48,8 +51,15 @@ export const QUICK_BOOK_GUIDE =
   `• 짐 = <code>S2 M1 L0</code> · 옵션 = 가이드 / 피켓 / 카시트 (야간은 시각으로 자동 계산)\n\n` +
   `견적은 웹 가격표 값입니다. 웹에 정해진 값이 없으면 "가격 확인 필요"로 나옵니다.`;
 
-const START = /^\s*예약[ \t]*[:：]/;
-export const isQuickBookForm = (text) => START.test(String(text || ''));
+// 찾기용으로만 다듬는다(전각 기호·보이지 않는 글자·풀어쓴 한글). 손님 이름 같은 값은 친 그대로 둔다.
+const clean = (v) => String(v || '').normalize('NFKC').replace(/\p{Cf}/gu, '');
+const LINE = /^([^:：]*)[:：](.*)$/;
+const labelOf = (line) => clean(LINE.exec(line)?.[1]).replace(/\s+/g, '');
+
+export const isQuickBookForm = (text) => /^\s*예약\s*:/.test(clean(text));
+/** 답장 막기용 — "예약:"이 빠졌거나 앞에 다른 말이 붙어도 양식 칸이 셋 이상이면 다른 손님 정보로 본다. */
+export const mayHoldQuickBook = (text) => isQuickBookForm(text)
+  || String(text || '').split(/\r?\n/).filter((line) => LABELS.has(labelOf(line))).length >= 3;
 
 const squash = (v) => v.normalize('NFC').replace(/\s+/g, '').toLowerCase();
 
@@ -79,7 +89,7 @@ function readLuggage(v) {
 
 function readOptions(v) {
   const codes = v.split(/[\s,/·]+/).filter(Boolean).map((w) => OPTIONS.get(w.normalize('NFC')));
-  return codes.includes(undefined) ? null : [...new Set(codes)];
+  return !codes.length || codes.includes(undefined) ? null : [...new Set(codes)];
 }
 
 /**
@@ -90,25 +100,27 @@ function readOptions(v) {
  * @returns {{problems: string[], data: object|null, soon: boolean}} soon = 12시간 안 출발(경고만)
  */
 export function parseQuickBookForm(text, now = new Date()) {
-  const [first, ...lines] = String(text).replace(START, '').split(/\r?\n/);
-  if (first.trim()) {
+  const lines = String(text).split(/\r?\n/);
+  while (lines.length && !clean(lines[0]).trim()) lines.shift();
+  if (!/^\s*예약\s*:\s*$/.test(clean(lines.shift()))) {
     return { problems: ['한 줄로 쓴 예약은 받지 않습니다. 칸마다 한 줄씩 적어 주세요.'], data: null, soon: false };
   }
 
   const problems = [];
   const raw = {};
+  const seen = new Set();
   const twice = new Set();
   let last = '';
   for (const line of lines) {
-    if (!line.trim()) continue;
-    const m = /^([^:：]*)[:：](.*)$/.exec(line);
-    const label = m ? m[1].normalize('NFC').replace(/\s+/g, '') : '';
+    if (!clean(line).trim()) continue;
+    const label = labelOf(line);
     if (LABELS.has(label)) {
-      const value = m[2].trim();
-      if (raw[label] && value) twice.add(label);
-      else if (value) raw[label] = value;
+      if (seen.has(label)) twice.add(label);
+      seen.add(label);
+      const value = LINE.exec(line)[2].trim();
+      if (clean(value).trim()) raw[label] = value;
       last = label;
-    } else if (last === '메모') {
+    } else if (last === '메모' && ![...LABELS].some((l) => label.startsWith(l))) { // "아동수: 2"가 메모로 사라지지 않게
       raw['메모'] = `${raw['메모'] || ''}\n${line.trim()}`.trim(); // 메모만 여러 줄을 받는다
     } else {
       problems.push(`읽지 못한 줄: ${line.trim().slice(0, 40)}`);
@@ -116,7 +128,8 @@ export function parseQuickBookForm(text, now = new Date()) {
   }
   for (const label of twice) problems.push(`${label}: 두 번 적혀 있습니다`);
 
-  const read = (label, hint, convert = (v) => v) => {
+  const short = (v) => (v.length <= MAX_TEXT ? v : null);
+  const read = (label, hint, convert) => {
     const value = raw[label];
     if (!value) {
       if (REQUIRED.includes(label)) problems.push(`${label}: 비어 있습니다 (${hint})`);
@@ -129,15 +142,17 @@ export function parseQuickBookForm(text, now = new Date()) {
 
   const service = read('서비스', SERVICE_HINT, (v) => SERVICES.get(squash(v)) || null);
   const vehicle = read('차종', VEHICLE_HINT, (v) => VEHICLES.get(squash(v)) || null);
-  const from = read('출발', '출발하는 곳');
-  const to = read('도착', '도착하는 곳');
+  const from = read('출발', `출발하는 곳, ${MAX_TEXT}자까지`, short);
+  const to = read('도착', `도착하는 곳, ${MAX_TEXT}자까지`, short);
   const date = read('날짜', '연도까지 2027-01-03 처럼, 달력에 있는 날짜', (v) => (validYmd(v) ? v : null));
   const time = read('시각', '24시간으로 18:00 처럼', (v) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null));
   const adultCount = read('성인', '1 이상의 숫자', readCount(1));
-  const customerName = read('손님', '손님 이름');
+  const customerName = read('손님', `손님 이름, ${MAX_TEXT}자까지`, short);
   const childCount = read('아동', '숫자', readCount(0));
   const luggage = read('짐', 'S2 M1 L0 처럼', readLuggage) || { small: 0, medium: 0, large: 0 };
   const options = read('옵션', '가이드 / 피켓 / 카시트 중에서 (야간은 시각으로 자동 계산)', readOptions) || [];
+  const [customerPhone, terminal, flightNumber, hotelAddress] = ['연락처', '터미널', '편명', '숙소']
+    .map((label) => read(label, `${MAX_TEXT}자까지`, short) || '');
   const notes = read('메모', `${MAX_MEMO}자까지`, (v) => (v.length <= MAX_MEMO ? v : null));
 
   const bags = luggage.small + luggage.medium + luggage.large;
@@ -146,14 +161,14 @@ export function parseQuickBookForm(text, now = new Date()) {
   const hours = date && time ? hoursUntilDeparture(date, time, now) : Infinity;
   if (hours <= 0) problems.push('날짜·시각: 이미 지난 때입니다 (한국 시각)');
 
+  if (problems.length > MAX_PROBLEMS) problems.splice(MAX_PROBLEMS, Infinity, `그 밖에 ${problems.length - MAX_PROBLEMS}개 더`);
   if (problems.length) return { problems, data: null, soon: false };
   return {
     problems,
     soon: hours < 12,
     data: {
       service, vehicle, from, to, date, time, adultCount, childCount: childCount || 0, customerName,
-      customerPhone: raw['연락처'] || '', terminal: raw['터미널'] || '', flightNumber: raw['편명'] || '',
-      luggage, options, hotelAddress: raw['숙소'] || '', notes: notes || '',
+      customerPhone, terminal, flightNumber, luggage, options, hotelAddress, notes: notes || '',
     },
   };
 }
@@ -187,6 +202,9 @@ const AIRPORTS = {
   PUS: /김해\s*(국제)?\s*공항|\bPUS\b/i,
   CJU: /제주\s*(국제)?\s*공항|\bCJU\b/i,
 };
+// 공항 칸에 공항·터미널 말고 다른 말("경유 수원")이 있으면 웹의 공항 ↔ 한 곳 값이 아니다.
+const AIRPORT_EXTRA = /^(제?[12](여객)?(터미널|청사)?|t[12]|여객터미널|터미널|국내선|국제선|청사|입국장|출국장|도착|출발|도착층|출발층|\d{1,2}층|\d{1,3}번|게이트|출구|\d{1,3}번(게이트|출구))$/;
+const airportOnly = (place, code) => wordsOf(place.replace(AIRPORTS[code], ' ')).every((w) => AIRPORT_EXTRA.test(w));
 const AIRPORT_REGION = { ICN: '서울', GMP: '서울', PUS: '부산', CJU: '제주' };
 
 // 당일 투어 = 가격표의 spots·keywords 로 찾는다. 출발지 제한은 웹 표(DAY_TOUR_ORIGINS, 운영자 2026-12-09)와 같다.
@@ -200,7 +218,9 @@ export const TOUR_ZONES = {
   'busan-day': { regions: ['부산'], origins: ['부산'], words: ['부산시내'] },
 };
 
-const REGION = /^(서울|인천|경기|부산|대구|대전|광주|울산|세종|강원|충[북남]|전[북남]|경[북남]|제주|충청[북남]|전라[북남]|경상[북남])(도|시|특별시|광역시|특별자치도|특별자치시|시내|도심|근교)?$/;
+// 뒤쪽 시 이름 = 어느 구역에도 없는 도시. "청주 강남"이 서울 강남 값이 되지 않게 한다.
+// ponytail: 같은 동네 이름이 겹칠 만한 시만 적었다. 빠진 도시는 확인 글의 구역 이름을 보고 운영자가 거른다.
+const REGION = /^(서울|인천|경기|부산|대구|대전|광주|울산|세종|강원|충[북남]|전[북남]|경[북남]|제주|충청[북남]|전라[북남]|경상[북남]|성남|고양|안양|부천|안산|평택|청주|천안|아산|충주|군산|익산|목포|여수|순천|포항|안동|구미|창원|진주|김해|양산|통영|거제|원주|동해|삼척)(도|시|역|특별시|광역시|특별자치도|특별자치시|시내|도심|근교)?$/;
 const PLACE_TAIL = /^(시|군|구|역|입구|입구역)?$/;
 
 const wordsOf = (place) => place.normalize('NFC').toLowerCase()
@@ -211,12 +231,16 @@ const regionsOf = (words) => words.map((w) => REGION.exec(w)).filter(Boolean).ma
 const names = (words, list) => words.some((w) => list.some((n) => w.startsWith(n) && PLACE_TAIL.test(w.slice(n.length))));
 const airportsIn = (place) => Object.keys(AIRPORTS).filter((code) => AIRPORTS[code].test(place));
 
-/** 딱 한 구역에만 맞고 다른 시·도 이름이 섞이지 않았을 때만 그 키. */
+const KNOWN_PLACES = Object.values(AIRPORT_ZONES).flatMap((zones) => Object.values(zones));
+
+/** 딱 한 구역에만 맞고 다른 시·도나 다른 지역의 동네 이름이 섞이지 않았을 때만 그 키. */
 function onlyZone(place, zones) {
   const words = wordsOf(place);
   const hits = Object.keys(zones).filter((key) => names(words, zones[key].words));
   if (hits.length !== 1) return null;
-  return regionsOf(words).every((r) => zones[hits[0]].regions.includes(r)) ? hits[0] : null;
+  const { regions } = zones[hits[0]];
+  const elsewhere = KNOWN_PLACES.some((p) => names(words, p.words) && !p.regions.some((r) => regions.includes(r)));
+  return !elsewhere && regionsOf(words).every((r) => regions.includes(r)) ? hits[0] : null;
 }
 
 function airportProduct(spec, data) {
@@ -224,7 +248,11 @@ function airportProduct(spec, data) {
   const airport = ends.filter((e) => e.codes.length === 1);
   const other = ends.filter((e) => !/공항|airport/i.test(e.place) && !e.codes.length);
   if (airport.length !== 1 || other.length !== 1) return null;
-  const key = onlyZone(other[0].place, AIRPORT_ZONES[airport[0].codes[0]]);
+  const [code] = airport[0].codes;
+  if (!airportOnly(airport[0].place, code)) return null;
+  // 김포 표에는 없는 동네(송파·수원 …)가 같이 적혔으면 한 곳이 아니다 → 가장 넓은 인천 표로도 센다.
+  if (Object.values(AIRPORT_ZONES.ICN).filter((z) => names(wordsOf(other[0].place), z.words)).length > 1) return null;
+  const key = onlyZone(other[0].place, AIRPORT_ZONES[code]);
   const price = key && spec.airport_transfer_prices[key];
   return price ? { productType: `airport_${key.replace(/-/g, '_')}`, label: price.name_ko } : null;
 }
@@ -237,18 +265,23 @@ function tourProduct(spec, data) {
   }
   const key = onlyZone(data.to, zones);
   if (!key) return null;
+  // 어디서 출발하는지 글에 보여야 한다 — 모르는 곳("대구공항", 호텔 이름만)은 웹이 파는 출발지인지 알 수 없다.
   const fromWords = wordsOf(data.from);
-  const origins = [...regionsOf(fromWords), ...airportsIn(data.from).map((code) => AIRPORT_REGION[code])];
-  if (zones['busan-day'] && names(fromWords, zones['busan-day'].words)) origins.push('부산');
-  if (!origins.every((r) => zones[key].origins.includes(r))) return null;
-  if (key === 'busan-day' && !origins.length) return null; // 부산 투어는 부산 출발이 글에 보여야 한다
+  const airports = airportsIn(data.from);
+  if (!airports.length && /공항|airport/i.test(data.from)) return null;
+  const places = [...KNOWN_PLACES, ...Object.values(zones)].filter((p) => names(fromWords, p.words));
+  const origins = [...regionsOf(fromWords), ...airports.map((code) => AIRPORT_REGION[code]), ...places.flatMap((p) => p.regions)];
+  if (!origins.length || !origins.every((r) => zones[key].origins.includes(r))) return null;
   const productType = Object.keys(CHARTER_MAP).find((code) => CHARTER_MAP[code] === key);
   return productType ? { productType, label: spec.daily_tour_prices[key].name_ko } : null;
 }
 
 function kpopProduct(spec, data) {
-  const place = squash(`${data.from} ${data.to}`);
-  const venue = spec.kpop_shuttle.venues.find((v) => v.name_ko.split(/[()]/).map(squash).filter(Boolean).some((n) => place.includes(n)));
+  // 시·도 이름 뒤가 바로 공연장 이름일 때만. 양쪽 칸을 합쳐 딱 한 곳이어야 한다.
+  const ends = [data.from, data.to].map((place) => wordsOf(place).filter((w) => !REGION.test(w)).join(''));
+  const hits = ends.flatMap((end) => spec.kpop_shuttle.venues
+    .filter((v) => v.name_ko.split(/[()]/).map(squash).filter(Boolean).some((n) => end.startsWith(n))));
+  const venue = hits.length === 1 ? hits[0] : null;
   return venue ? { productType: data.service, label: `K팝 셔틀 ${data.service.endsWith('oneway') ? '편도' : '왕복'} · ${venue.name_ko}` } : null;
 }
 
