@@ -706,7 +706,7 @@ const originalHandler = async (event) => {
   // ── Step 4: PDF 바우처 생성 ─────────────────────────────────────────
   let pdfBuffer = null;
   try {
-    pdfBuffer = await generateVoucherPDF(booking);
+    pdfBuffer = await generateVoucherPDF({ ...booking, language }); // 메일과 같은 언어
     results.steps.pdf = 'ok';
     console.log('[booking-processor] PDF 바우처 생성 완료, 크기:', pdfBuffer.length, 'bytes');
   } catch (err) {

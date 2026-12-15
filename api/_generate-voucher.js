@@ -2,17 +2,17 @@
  * CocoTripKR — PDF 바우처 자동 생성
  *
  * Renders the booking voucher via Puppeteer + @sparticuz/chromium (same
- * stack as api/pdf/generate.js). Chromium ships with CJK system fonts so
- * Korean / Japanese / Chinese names + addresses render natively.
+ * stack as api/pdf/generate.js).
+ *
+ * 글꼴 (2026-12-15): 서버 Chromium 에는 Open Sans 만 들어 있다. 한·중·일 글자는 저장소 fonts/ 의
+ * Noto Sans KR·JP·SC 로 그린다 — vercel.json 의 includeFiles 가 이 파일을 쓰는 함수마다 /var/task/fonts 에 싣고,
+ * @sparticuz/chromium 의 fonts.conf 가 그 폴더를 시스템 글꼴 자리로 읽는다(@font-face 없음: setContent 화면은 file:// 을 못 연다).
+ * 이 파일을 부르는 끝점을 새로 만들면 vercel.json 에도 fonts 를 넣는다(tests/unit/voucher-cjk-fonts-20261215.test.ts 가 잠금).
  *
  * PR #424 (Audit CZ5 — 2026-05-13): replaced PDFKit + Helvetica + safeText()
  * pipeline. Pre-fix every non-Latin character in customerName /
  * pickupLocation / product etc. was stripped to `?`, so Korean tourists
- * got a voucher with question marks instead of their name. Helvetica only carries
- * Latin glyphs; PDFKit's standard fonts don't include CJK, and bundling a
- * full CJK TTF in the function package would add ~16 MB. The Chromium
- * binary path already powers api/pdf/generate.js and includes CJK
- * fallbacks at no extra cost.
+ * got a voucher with question marks instead of their name.
  *
  * Signature is unchanged so booking-processor.js + api/voucher.js callers
  * keep working: `generateVoucherPDF(booking) → Promise<Buffer>`.
@@ -33,6 +33,9 @@ import { isNoRideBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_VO
 
 const VOUCHER_VEHICLES = new Set(['Hyundai Staria', 'Sprinter', 'Bus']);
 
+// 손님 언어의 글꼴을 맨 앞에 둔다(같은 한자도 나라마다 모양이 다르다). 나머지는 빠진 글자를 채운다.
+const CJK_FONTS = { ko: "'Noto Sans KR'", ja: "'Noto Sans JP'", zh: "'Noto Sans SC'" };
+
 const BRAND_DARK = '#1a1a2e';
 const BRAND_GOLD = '#C4956A';
 
@@ -44,6 +47,9 @@ function buildVoucherHtml(booking, qrDataUrl) {
   // 2026-12-13 (총괄): 차·기사가 없는 상품(AI 플래너, 메일과 같은 판정)은 픽업·시각·하차·차량 줄과
   // 기사·픽업 안내(기사 연락·10분 전 준비·호텔 로비 이름표)를 뺀다. 다른 상품의 바우처는 글자 하나 안 바뀐다.
   const noRide = isNoRideBooking(booking);
+  // 아는 언어(ko·ja·zh)만 — 그 밖(en·없음·이상한 값)은 영어.
+  const lang = typeof booking.language === 'string' && Object.hasOwn(CJK_FONTS, booking.language) ? booking.language : 'en';
+  const fontFamily = [...new Set([CJK_FONTS[lang] || CJK_FONTS.ko, ...Object.values(CJK_FONTS)])].join(', ');
   // 2026-12-14 (운영자 문구 승인): 서울 나이트투어는 손님 호텔 대신 집합 장소(사이트 src/data/tours.ts 집합 정류지)를 쓴다.
   const meetAt = isMeetingPointBooking(booking);
   const bookingRef = escapeHtml(booking.bookingRef || 'CT-PENDING');
@@ -78,13 +84,13 @@ function buildVoucherHtml(booking, qrDataUrl) {
     <div class="contact">${meetAt ? MEETING_POINT_VOUCHER_DRIVER : "Your assigned driver's details will be sent to you before pickup via KakaoTalk/WhatsApp/LINE."}</div>`;
 
   // 2026-12-14 (web-10-12): 예약 문서를 그대로 받는 길(바우처 다시 받기·날짜 변경)도 상품 코드로 정산 안내를 붙인다.
-  // 2026-12-14: 글 = RECONCILIATION_NOTICE.en(메일·지갑과 같은 표). PDF 는 영어만 — 서버 Chromium 에 한·중·일 글꼴이 없어(Open Sans 뿐) 번역 글은 □ 로 나온다.
-  //   번역은 확인 메일(메일 언어)과 지갑(폰 언어)에 있다.
+  // 2026-12-15: 글 = RECONCILIATION_NOTICE(메일·지갑과 같은 표)의 손님 언어. 언어를 모르면 영어 + 번역은 메일에 있다는 한 문장.
+  const notice = RECONCILIATION_NOTICE[lang];
   const reconciliationNotice = booking.requiresReconciliation || isCustomEstimateProduct(booking.productType || booking.product)
     ? `
-      <div class="reconciliation">
-        <h3>${escapeHtml(RECONCILIATION_NOTICE.en.title)}</h3>
-        <p>${escapeHtml(RECONCILIATION_NOTICE.en.body)} (See your confirmation email for KO/JA/ZH translations.)</p>
+      <div class="reconciliation" lang="${lang}">
+        <h3>${escapeHtml(notice.title)}</h3>
+        <p>${escapeHtml(notice.body)}${lang === 'en' ? ' (See your confirmation email for KO/JA/ZH translations.)' : ''}</p>
       </div>`
     : '';
 
@@ -94,13 +100,10 @@ function buildVoucherHtml(booking, qrDataUrl) {
 <meta charset="UTF-8">
 <title>CocoTripKR Voucher</title>
 <style>
-  /* 2026-12-14: @sparticuz/chromium on Vercel ships Open Sans only (api/pdf/generate.js P208) — no CJK font is loaded here yet,
-     so Korean/Japanese/Chinese text renders as boxes until fonts are bundled (follow-up). */
   @page { size: A4; margin: 0; }
   * { box-sizing: border-box; }
   body {
-    font-family: 'Noto Sans KR', 'Noto Sans CJK KR', 'Apple SD Gothic Neo',
-                 'Malgun Gothic', 'Helvetica Neue', Arial, sans-serif;
+    font-family: ${fontFamily}, sans-serif;
     margin: 0;
     padding: 0;
     color: #1a1a1a;
@@ -316,7 +319,6 @@ export async function generateVoucherPDF(booking) {
     });
     const page = await browser.newPage();
     await page.setContent(html, { waitUntil: 'networkidle0', timeout: 30000 });
-    // Wait for CJK system fonts to be ready before rasterising.
     await page.evaluateHandle('document.fonts.ready');
     const pdfBuffer = await page.pdf({
       format: 'A4',

@@ -91,6 +91,13 @@ describe('buildChangeVoucherInput — stored booking shape → voucher fields', 
 });
 
 describe('sendBookingChangeEmail', () => {
+  it('바우처 언어 = 메일 언어: 넘긴 언어 먼저, 없으면 예약에 저장된 언어 (2026-12-15)', async () => {
+    const base = { booking: STORED, bookingID: 'ORD-77', label: 'Gyeongbok', oldDate: '2099-11-01', newDate: '2099-11-05', manageUrl: MANAGE };
+    await sendBookingChangeEmail({ ...base, language: 'ko' });
+    await sendBookingChangeEmail(base);
+    expect(voucherSpy.mock.calls.map(([v]) => v.language)).toEqual(['ko', 'ja']);
+  });
+
   it('regenerates the voucher for the new date and attaches it; recipient = payerEmail for guests', async () => {
     const r = await sendBookingChangeEmail({ booking: { ...STORED, tourDate: '2099-11-05' }, bookingID: 'ORD-77', label: 'Gyeongbok', oldDate: '2099-11-01', newDate: '2099-11-05', manageUrl: MANAGE });
     expect(r).toEqual({ sent: true, voucherAttached: true });

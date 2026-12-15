@@ -249,6 +249,16 @@ describe('3. 추정가 정산 안내 — 결제 길에서 표식이 늘 참', ()
     expect(vi.mocked(createWalletPass).mock.lastCall?.[0]).toMatchObject({ requiresReconciliation: false });
   });
 
+  it('바우처 PDF 는 메일과 같은 언어를 받는다 (2026-12-15)', async () => {
+    for (const [asked, name, want] of [['zh', 'Buyer', 'zh'], [undefined, '김민수', 'ko']] as const) {
+      buildDefault.mockClear();
+      db = createFakeFirestore({ [`bookings/${ORDER}`]: estimateDoc });
+      await runProcessor({ orderID: ORDER, payerEmail: 'buyer@example.com', payerName: name, amount: '300.00', product: 'charter_custom_estimate', tourDate: '2026-08-01', language: asked });
+      expect(vi.mocked(generateVoucherPDF).mock.lastCall?.[0]).toMatchObject({ language: want });
+      expect((buildDefault.mock.lastCall as any)?.[3]).toBe(want);
+    }
+  });
+
   it('그 표식이면 실제 틀 메일에 정산 안내가 들어간다', async () => {
     const real: any = await vi.importActual('../../api/_send-email.js');
     const mail = real.buildDefaultConfirmationEmail({

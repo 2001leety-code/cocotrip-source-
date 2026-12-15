@@ -157,7 +157,8 @@ export async function sendBookingChangeEmail({
   try {
     // 동적 import — 메모·공항 변경처럼 메일을 안 보내는 호출이 Chromium 모듈을 싣지 않게.
     const { generateVoucherPDF } = await import('../_generate-voucher.js');
-    pdf = await generateVoucherPDF(buildChangeVoucherInput(b, bookingID, newDate));
+    // 바우처도 아래 메일과 같은 언어.
+    pdf = await generateVoucherPDF({ ...buildChangeVoucherInput(b, bookingID, newDate), language: language || b.language });
   } catch (err) {
     console.warn('[booking-change-email] voucher generation failed — sending without attachment:', err && err.message);
   }
