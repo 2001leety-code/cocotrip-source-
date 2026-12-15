@@ -251,7 +251,7 @@ export default async function handler(req, res) {
 
   // 인쿼리 메시지에 reply한 경우 → 고객 ChatWidget으로 릴레이
   // 답장을 건 채 친 "검색 이름"은 손님에게 보낼 말이 아니라 명령이다(/search 와 같게).
-  if (parsed.replyToMessageId && parsed.text && !parsed.command && resolveKoreanAlias(parsed).command !== '/search') {
+  if (parsed.replyToMessageId && parsed.text && !parsed.command && !/^\s*(검색|찾기)\s/.test(parsed.text)) {
     try {
       const result = await relayAdminReply({
         replyToMessageId: parsed.replyToMessageId,

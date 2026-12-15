@@ -62,9 +62,9 @@ export const isQuickBookForm = (text) => /^\s*예약\s*:/.test(clean(text));
 // 답장 막기용. 뒤의 여섯은 봇의 "예약 상세" 글에 나오는 칸.
 const FIELD = new RegExp(`(${[...LABELS, '고객', '이메일', '전화번호', '픽업', '드롭', '투어일'].join('|')}):`, 'g');
 // 줄 맨 앞의 손님 정보 칸은 하나만 있어도 막는다("기사 연락처: …"처럼 줄 안에 있으면 괜찮다).
-const PERSONAL = /(손님|고객|예약자)(님|명|이름|성함)*:|(^|\n)[^\p{L}\n]*(성함|이름|연락처|전화|전화번호|이메일|메모):/u;
+const PERSONAL = /(손님|고객(?!센터)|예약자)[^:\n]{0,8}:|(^|\n)[^\p{L}\n]*(성함|이름|연락처|전화|전화번호|이메일|메모):/u;
 // 봇이 운영자에게만 보여 주는 글(예약 확인·상세·검색·운행 목록)에 나오는 말.
-const BOT_TEXT = /예약:|📋예약확인|👤|검색결과|다가오는운행|미배정|미배차|대기중배차|미응답문의|ADMIN-QUICK/;
+const BOT_TEXT = /예약:|📋예약확인|👤|검색결과|다가오는운행|미배정|미배차|대기중배차|미응답문의|이메일발송실패|받는사람|ADMIN-QUICK/;
 /** 답장에 다른 손님 정보가 들었을 만한 글인가 — 예약 양식이거나 봇 글을 복사한 것. */
 export function mayHoldQuickBook(text) {
   const tight = clean(text).replace(/[^\S\n]+/g, ''); // "손 님 :" 도 같은 칸
@@ -178,6 +178,9 @@ export function parseQuickBookForm(text, now = new Date()) {
     .map((label) => read(label, `${MAX_TEXT}자까지`, short) || '');
   const notes = read('메모', `${MAX_MEMO}자까지`, (v) => (v.length <= MAX_MEMO ? v : null));
 
+  const child = !raw['아동'] && /(아동|소아|어린이|유아|아이)\s*\d+\s*명/.exec(clean(Object.values(raw).join('\n')));
+  if (child) problems.push(`아동: 비어 있는데 다른 칸에 "${child[0]}"이 있습니다. 아동 칸에 숫자로 적어 주세요 (없으면 0)`);
+
   const bags = luggage.small + luggage.medium + luggage.large;
   if (bags > MAX_LUGGAGE) problems.push(`짐: 모두 ${bags}개 — 최대 ${MAX_LUGGAGE}개까지 됩니다`);
 
@@ -247,7 +250,7 @@ const DETOUR = /경유|들[러렀렸르리]|거쳐|거치|왕복|아님|아니|�
 const MEMO_DETOUR = /경유|들[러렀렸르리]|거쳐|하차|왕복|추가|[2-9두세]\s*곳/;
 // 공항이동·셔틀의 웹 값은 한 곳 ↔ 한 곳이다 — "명동 / 여의도", "강릉 속초"는 두 곳.
 const SPOTS = /^(명동|홍대|종로|용산|강남|잠실|강릉|속초|수원|용인)/;
-const JOIN = /[/,&+·]|(?:^|\s)(?:및|그리고)(?=\s)/;
+const JOIN = /[/,&+·]|(?:^|\s)(?:및|그리고)(?=\s)|(?<=[가-힣)]\s*)[-–—~](?=\s*[가-힣(])/;
 const oneSpot = (place) => !JOIN.test(place)
   && new Set(wordsOf(place).map((w) => SPOTS.exec(w)).filter(Boolean).map((m) => m[1])).size <= 1;
 // 시·도와 시 이름(뒤쪽 = 대부분 어느 구역에도 없는 도시). "청주 강남"·"춘천시청 앞 명동"이 서울 값이 되지 않게 한다.
