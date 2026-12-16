@@ -145,7 +145,7 @@
     },
     "api/pdf/generate.js": {
       "maxDuration": 60,
-      "includeFiles": "fonts/NotoSansKR-*.otf"
+      "includeFiles": "fonts/**"
     },
     "api/capturePaypalOrder.js": {
       "maxDuration": 60,

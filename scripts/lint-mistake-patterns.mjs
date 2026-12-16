@@ -10368,10 +10368,11 @@ function P208_notoSansKrBundle({ changed }) {
   if (pdfChanged) {
     const src = getChangedFileContent(PDF_FILE);
     if (src) {
-      if (!src.includes("font-family: 'Noto Sans KR'") && !src.includes('font-family: "Noto Sans KR"')) {
-        issues.push(`${PDF_FILE}: @font-face 'Noto Sans KR' 선언 누락 — @sparticuz/chromium v147 CJK 없음, file:// URL 명시 의무`);
-      } else if (!src.includes('file:///var/task/fonts/NotoSansKR')) {
-        issues.push(`${PDF_FILE}: @font-face src 에 file:///var/task/fonts/NotoSansKR 경로 누락 — Vercel /var/task = project root, 절대 경로 필수`);
+      if (!/font-family:\s*\$\{pdfFontFamily\(lang\)/.test(src)) {
+        issues.push(`${PDF_FILE}: 글꼴 순서는 api/_shared/pdf-fonts.js 의 pdfFontFamily() — 빠지면 한·중·일 글자가 □ 로 나온다`);
+      }
+      if (/@font-face\s*\{/.test(src)) {
+        issues.push(`${PDF_FILE}: @font-face 금지 — setContent 화면은 file:// 을 못 열고, 같은 이름이 시스템 글꼴을 가린다`);
       }
     }
   }
@@ -10385,6 +10386,9 @@ function P208_notoSansKrBundle({ changed }) {
         const pdfFn = parsed?.functions?.['api/pdf/generate.js'];
         if (!pdfFn || pdfFn.maxDuration !== 60) {
           issues.push(`${VERCEL_FILE}: api/pdf/generate.js maxDuration 60 누락 — wildcard api/*.js 30초 적용 시 cold start 5-10s + render 30s = timeout`);
+        }
+        if (pdfFn?.includeFiles !== 'fonts/**') {
+          issues.push(`${VERCEL_FILE}: api/pdf/generate.js includeFiles 는 fonts/** — 일부만 실으면 중국어·일본어가 □ 로 나온다`);
         }
       }
     }
@@ -10403,7 +10407,7 @@ function P208_notoSansKrBundle({ changed }) {
     fail(
       'P208_notoSansKrBundle',
       `R-P208: Noto Sans KR 번들 ${issues.length}건 누락 — ${issues.slice(0, 3).join(' | ')}${issues.length > 3 ? ' …' : ''}`,
-      'P208 fix: fonts/ 디렉토리에 NotoSansKR OTF + @font-face file:///var/task/fonts/ + vercel.json maxDuration:60. sparticuz/chromium Issue #333 참조.',
+      'P208 fix: fonts/ OTF + api/_shared/pdf-fonts.js 의 pdfFontFamily() + vercel.json includeFiles fonts/** · maxDuration:60.',
     );
   }
   return null;

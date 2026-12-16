@@ -3,7 +3,7 @@
  *
  * Before this PR, api/_generate-voucher.js used PDFKit + Helvetica + a
  * `safeText()` function that stripped every non-Latin character to `?`.
- * Korean / Japanese / Chinese tourists got vouchers with `???` instead of
+ * Korean / Japanese / Chinese tourists got vouchers with question marks instead of
  * their name, pickup address, etc.
  *
  * Static check (no live Chromium spin-up): assert the module pivots to
@@ -31,10 +31,9 @@ describe('PR #424 — voucher CJK rendering', () => {
     expect(src).toMatch(/from\s+['"]@sparticuz\/chromium['"]/);
   });
 
-  it('font stack includes Korean/CJK fallbacks for the HTML template', () => {
-    // Sanity check that we set a CJK-friendly font-family — system Chromium
-    // ships Noto CJK as the canonical fallback.
-    expect(src).toMatch(/Noto Sans (KR|CJK KR)/);
+  it('font stack comes from the shared Korean/Japanese/Chinese list', () => {
+    // @sparticuz/chromium ships Open Sans only. The fonts are our own files (fonts/README.md).
+    expect(src).toContain('font-family: ${pdfFontFamily(lang)};');
   });
 
   it('reuses the PR #421 escape helpers so user input is safe', () => {

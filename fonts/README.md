@@ -2,8 +2,9 @@
 
 서버 Chromium(`@sparticuz/chromium`)에는 한·중·일 글꼴이 없다. `vercel.json` 의 `includeFiles` 로 PDF 를 만드는 함수에 이 폴더를 싣는다.
 
-- 바우처(`api/booking-processor.js`, `api/voucher.js`, `api/modifyBooking.js`): 6개 전부
-- 일정표(`api/pdf/generate.js`): `NotoSansKR-*.otf` 2개만
+- 바우처: `api/booking-processor.js`, `api/voucher.js`, `api/modifyBooking.js`
+- 일정표: `api/pdf/generate.js`
+- 글꼴 순서: `api/_shared/pdf-fonts.js`
 
 출처: https://github.com/notofonts/noto-cjk 태그 `Sans2.004` (커밋 `523d033d6cb47f4a80c58a35753646f5c3608a78`), `Sans/SubsetOTF/`
 라이선스: SIL Open Font License 1.1 (`OFL.txt`, 같은 커밋의 `LICENSE`)
