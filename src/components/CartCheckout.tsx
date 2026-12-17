@@ -23,7 +23,7 @@ import { GuestSignupNudge } from '@/components/GuestSignupNudge';
 import type { Language } from '@/i18n';
 import { snapshotCartPickups, cartPickupsForOrder, type CartPickupSnapshot, type CartPickupRide } from '@/lib/confirmedPickup';
 import { CartConfirmedPickups } from '@/components/CartConfirmedPickups';
-import { bookingPlace, bookingRoute, bookingVehicle, reviewMemo } from '@/lib/bookingTravelLabel';
+import { bookingPlace, bookingRoute, bookingVehicle, cartReviewDetails } from '@/lib/bookingTravelLabel';
 import { cartPickupTime, cartPickupLabel } from '@/lib/cartPickupTime';
 import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
 
@@ -59,8 +59,9 @@ function pickLang(language: string): Lang {
   return language === 'ko' || language === 'ja' || language === 'zh' ? language : 'en';
 }
 /** booking 의 채워진 필드만 라벨/값 쌍으로 (검수 표시용). */
-function formatBookingDetails(b: CartItemBooking, language: string, displayName: string): { label: string; value: string; full?: boolean }[] {
+function formatBookingDetails(input: CartItemBooking, language: string, displayName: string): { label: string; value: string; full?: boolean }[] {
   const lng = pickLang(language);
+  const b = cartReviewDetails(input, displayName, lng);
   const rows: { label: string; value: string; full?: boolean }[] = [];
   const lab = (m: L4) => m[lng];
   if (b.dateStart) {
@@ -77,14 +78,9 @@ function formatBookingDetails(b: CartItemBooking, language: string, displayName:
   if (veh) rows.push({ label: lab(DETAIL_LABELS.vehicle), value: bookingVehicle(veh, lng) });
   // 서울 나이트투어 = 손님 호텔 픽업이 아니라 집합 장소(src/lib/meetingPoint.ts). 표시만 — 결제로 보내는 booking 은 그대로.
   if (isMeetingPointProduct(b.productType)) rows.push({ label: meetingPointFor(lng).label, value: meetingPointFor(lng).note });
-  else if (b.pickupLocation) {
-    const place = bookingPlace(b.pickupLocation, lng);
-    const terminal = b.airport?.terminal;
-    const showTerminal = b.productType?.startsWith('airport_') && b.pickupLocation === 'ICN' && (terminal === 'T1' || terminal === 'T2');
-    rows.push({ label: lab(DETAIL_LABELS.pickup), value: showTerminal ? `${place} ${terminal}` : place });
-  }
+  else if (b.pickupLocation) rows.push({ label: lab(DETAIL_LABELS.pickup), value: b.pickupLocation });
   // 나이트투어: 메모의 'Pickup: 손님 호텔' 조각도 화면에서만 뺀다(결제로 보내는 booking.memo 는 그대로).
-  const memo = isMeetingPointProduct(b.productType) ? memoWithoutPickup(b.memo) : reviewMemo(b, displayName);
+  const memo = isMeetingPointProduct(b.productType) ? memoWithoutPickup(b.memo) : b.memo;
   if (memo) rows.push({ label: lab(DETAIL_LABELS.notes), value: memo, full: true });
   return rows;
 }

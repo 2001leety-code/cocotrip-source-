@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import spec from '../../src/data/pricing_spec.json';
-import { bookingPlace, bookingRoute, bookingService, bookingVehicle, reviewMemo } from '../../src/lib/bookingTravelLabel';
+import { bookingPlace, bookingRoute, bookingService, bookingVehicle, cartReviewDetails, reviewMemo } from '../../src/lib/bookingTravelLabel';
 import { buildCharterCartItem } from '../../src/components/charter/charterCartItem';
 import { INITIAL_WIZARD_STATE } from '../../src/components/charter/types';
 import { resolveProductType } from '../../src/components/charter/resolveProductType';
@@ -27,6 +27,11 @@ describe('customer travel labels leave the order intact', () => {
       expect(bookingService(cart.booking.productType, lang, 'fallback')).toContain(to);
       expect(reviewMemo(cart.booking, cart.displayName)).toBe(state.notes);
       expect(bookingPlace(cart.booking.pickupLocation!, lang)).toContain(from);
+      const rows = cartReviewDetails(cart.booking, cart.displayName, lang);
+      expect(rows).not.toBe(cart.booking);
+      expect(rows.pickupLocation).toContain(from);
+      expect(rows.pickupLocation).toMatch(/ T2$/);
+      expect(rows.memo).toBe(state.notes);
       expect(JSON.stringify(cart)).toEqual(before);
       expect(cart.booking.airport?.terminal).toBe('T2');
       expect(cart.booking.pickupTime).toBe('18:00');
@@ -38,6 +43,14 @@ describe('customer travel labels leave the order intact', () => {
       expect(bookingPlace(address, lang)).toBe(address);
     });
   }
+
+  it('keeps the original meeting point and notes for a night tour', () => {
+    const nightTour = Object.freeze({
+      productType: 'tour_seoul_night', pickupLocation: 'Example Hotel',
+      memo: 'Tour: Seoul Night Tour | Pickup: Example Hotel | Notes: two travelers',
+    });
+    expect(cartReviewDetails(nightTour, 'Seoul Night Tour', 'ko')).toBe(nightTour);
+  });
 
   it('preserves real addresses, unrecognized routes and customer text', () => {
     expect(bookingPlace('ICN Hotel 2', 'ko')).toBe('ICN Hotel 2');
