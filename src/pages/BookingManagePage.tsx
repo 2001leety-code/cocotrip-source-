@@ -15,6 +15,8 @@ import { Footer } from '@/sections/Footer';
 import { manageFetch } from '@/lib/manageFetch';
 import { isMeetingPointProduct, meetingPointFor } from '@/lib/meetingPoint';
 import { BookingDateChangeModal, type DateChangeResult } from '@/components/BookingDateChangeModal';
+import { bookingPlace, bookingService } from '@/lib/bookingTravelLabel';
+import { bookingDisplayTime } from '@/lib/bookingDisplayTime';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -34,6 +36,8 @@ type ManagedBooking = {
   productType?: string;
   tourDate: string;
   tourTime: string;
+  /** 손님이 보는 픽업 시각(HH:MM KST, 없으면 ''). 옛 응답엔 없음 → tourTime 으로. */
+  displayPickupTime?: string;
   paxCount: number;
   pickupLocation: string;
   vehicleType: string;
@@ -175,13 +179,13 @@ export default function BookingManagePage() {
 
   const rows: [string, string][] = booking ? [
     [copy.bmBookingRef, booking.bookingRef],
-    [copy.bmTour, booking.labels?.[language] || booking.label],
-    [copy.bmDate, [booking.tourDate, booking.tourTime].filter(Boolean).join(' ')],
+    [copy.bmTour, bookingService(booking.productType, language, booking.labels?.[language] || booking.label)],
+    [copy.bmDate, [booking.tourDate, bookingDisplayTime(booking.displayPickupTime, booking.tourTime)].filter(Boolean).join(' ')],
     [copy.bmPax, String(booking.paxCount || '')],
     // 서울 나이트투어 = 손님 호텔 픽업이 아니라 집합 장소(src/lib/meetingPoint.ts).
     isMeetingPointProduct(booking.productType)
       ? [meetingPointFor(language).label, meetingPointFor(language).note]
-      : [copy.bmPickup, booking.pickupLocation],
+      : [copy.bmPickup, bookingPlace(booking.pickupLocation, language)],
     [copy.bmVehicle, booking.vehicleType],
     [copy.bmAmount, booking.amountUSD ? `${booking.currency} ${booking.amountUSD}` : ''],
     [copy.bmStatus, statusLabel(booking.status)],
@@ -308,7 +312,7 @@ export default function BookingManagePage() {
           bookingID={booking.bookingID}
           bookingRef={booking.bookingRef}
           currentDate={booking.tourDate}
-          tourTime={booking.tourTime}
+          tourTime={bookingDisplayTime(booking.displayPickupTime, booking.tourTime)}
           language={language}
           auth={{ kind: 'guest', manageToken }}
           returnFocusTo={() => dateChangeBtnRef.current}

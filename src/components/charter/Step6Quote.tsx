@@ -2,15 +2,17 @@
 // 정책 (2026-05-08 사용자 확정):
 //   - formula 견적: 기본료 / 거리 요금 (km만 표기, 단가 X) / 톨비 (약) / 합계 (부가세 포함)
 //   - package/matrix priceKRW 견적: 단일 패키지 행 + 톨비 안내 + 배차 안내 박스
-//   - 항상 하단에 "예약 후 출발 3일 전에 전담 기사가 배차됩니다" 박스
+//   - 항상 하단에 배차 안내 박스 (한국 달력 기준 출발일이 오늘~모레(inclusive)면 "배차가 확정되는 대로 안내드립니다", 아니면 "예약 후 출발 3일 전에 전담 기사가 배차됩니다")
 import type { QuoteBreakdown, WizardState } from './types';
+import { useCutoffClock } from './useCutoffClock';
+import { useSameDayDispatch } from './useSameDayDispatch';
 import { TourReceipt } from './TourReceipt';
 import { TransferReceipt } from './TransferReceipt';
 import { MultiDayReceipt } from './MultiDayReceipt';
 import { resolveProductType } from './resolveProductType';
 import { getWizardI18n } from './wizard-i18n';
 import { charterAddonLabel, withDerivedNight } from '@/lib/charterExtras';
-import { getCutoffHours, hoursUntilDeparture } from '@/lib/bookingCutoff';
+import { getCutoffHours } from '@/lib/bookingCutoff';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
 
 interface Props {
@@ -44,6 +46,7 @@ function includeExcludeLabel(key: string, language: string): string {
 
 export function Step6Quote({ quote, state, routeKm, language = 'en' }: Props) {
   const i18n = getWizardI18n(language);
+  const sameDayNotice = useSameDayDispatch(state?.startDate, language);
   if (!quote) {
     return (
       <div className="charter-funnel-quote-document text-white/55 text-sm">
@@ -92,7 +95,7 @@ export function Step6Quote({ quote, state, routeKm, language = 'en' }: Props) {
   if (state) {
     const md = resolveProductType(state, { routeKm });
     if (md.productType === 'charter_multiday' && md.payable) {
-      return <MultiDayReceipt originKey={md.originKey} destKey={md.destKey} vehicle={tourVehicle ?? 'staria'} durationDays={md.durationDays ?? 1} routeKm={routeKm} options={withDerivedNight(state.options, state.pickupTime)} language={language} />;
+      return <MultiDayReceipt originKey={md.originKey} destKey={md.destKey} vehicle={tourVehicle ?? 'staria'} durationDays={md.durationDays ?? 1} routeKm={routeKm} options={withDerivedNight(state.options, state.pickupTime)} sameDayNotice={sameDayNotice} language={language} />;
     }
   }
 
@@ -101,7 +104,7 @@ export function Step6Quote({ quote, state, routeKm, language = 'en' }: Props) {
   if (state) {
     const tf = resolveProductType(state, { routeKm });
     if (tf.productType === 'charter_transfer' && tf.payable && tf.originKey && tf.destKey) {
-      return <TransferReceipt originKey={tf.originKey} destKey={tf.destKey} tripType={tf.tripType ?? 'oneway'} vehicle={tourVehicle ?? 'staria'} routeKm={routeKm} options={withDerivedNight(state.options, state.pickupTime)} language={language} />;
+      return <TransferReceipt originKey={tf.originKey} destKey={tf.destKey} tripType={tf.tripType ?? 'oneway'} vehicle={tourVehicle ?? 'staria'} routeKm={routeKm} options={withDerivedNight(state.options, state.pickupTime)} sameDayNotice={sameDayNotice} language={language} />;
     }
   }
 
@@ -173,7 +176,7 @@ export function Step6Quote({ quote, state, routeKm, language = 'en' }: Props) {
       {/* 배차 안내 박스 — 영수증 하단 항상 노출 */}
       <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-4 py-3 text-sm text-emerald-100/85 flex items-start gap-2">
         <span className="text-base leading-none">ℹ️</span>
-        <span>{i18n.driverDispatchNote}</span>
+        <span>{sameDayNotice || i18n.driverDispatchNote}</span>
       </div>
 
       {/* PR-R (2026-05-08): 예약 마감 정책 안내 + 임박 시 amber 배너 */}
@@ -255,16 +258,14 @@ function Row({ label, value, muted, warn, good }: { label: string; value: string
 function CutoffNotice({ state, i18n }: { state?: WizardState; i18n: ReturnType<typeof getWizardI18n> }) {
   const productType = state ? resolveProductType(state).productType : null;
   const cutoffHours = getCutoffHours(productType);
-  if (!state?.startDate) {
-    return (
-      <p className="text-[11px] text-white/45 px-1 charter-funnel-cutoff-neutral">📅 {i18n.bookingCutoffNote(cutoffHours)}</p>
-    );
-  }
-  const pickupTime = state.pickupTime ?? state.startTime ?? '09:00';
-  const hoursLeft = hoursUntilDeparture(state.startDate, pickupTime);
-  if (!Number.isFinite(hoursLeft)) {
-    return <p className="text-[11px] text-white/45 px-1 charter-funnel-cutoff-neutral">📅 {i18n.bookingCutoffNote(cutoffHours)}</p>;
-  }
+  const startDate = state?.startDate;
+  const pickupTime = state?.pickupTime != null ? state.pickupTime : state?.startTime != null ? state.startTime : '09:00';
+  // 표시와 타이머가 같은 값을 본다. 임박·마감 경계에서 다시 그리는 시계는 useCutoffClock 이 맡는다.
+  const hoursLeft = useCutoffClock(startDate, pickupTime, cutoffHours);
+
+  const neutral = <p className="text-[11px] text-white/45 px-1 charter-funnel-cutoff-neutral">📅 {i18n.bookingCutoffNote(cutoffHours)}</p>;
+  if (!startDate) return neutral;
+  if (!Number.isFinite(hoursLeft)) return neutral;
   const closed = hoursLeft <= cutoffHours;
   // 마감까지 6시간 이내로 남았으면 임박 경고 (마감 자체는 아직 안 지남).
   const imminent = !closed && hoursLeft - cutoffHours <= 6;
@@ -278,13 +279,12 @@ function CutoffNotice({ state, i18n }: { state?: WizardState; i18n: ReturnType<t
     );
   }
   if (imminent) {
-    const left = Math.max(1, Math.round(hoursLeft));
     return (
       <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200 flex items-start gap-2">
         <span className="text-base leading-none">⚠️</span>
-        <span>{i18n.bookingCutoffImminent(left)}</span>
+        <span>{i18n.bookingCutoffNote(cutoffHours)}</span>
       </div>
     );
   }
-  return <p className="text-[11px] text-white/45 px-1 charter-funnel-cutoff-neutral">📅 {i18n.bookingCutoffNote(cutoffHours)}</p>;
+  return neutral;
 }

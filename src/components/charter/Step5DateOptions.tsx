@@ -13,14 +13,16 @@
 // 2026-05-09 (batch 9 fix B9-1+B9-2): 픽업 시각 입력을 Step 3 select 에서
 //   Step 5 날짜 아래 type="time" 자유 입력으로 이동. 30분 단위 제약 해제.
 //   야간 할증 자동 계산도 여기 onChange 에서 처리.
-import { useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { WizardState, LodgingLocation, VehicleType, QuoteBreakdown } from './types';
+import { charterEndDateSuffix } from './charterDateSummary';
 import { EXTRA_CHARGES, KPOP_SHUTTLE } from '@/data/charterPricing';
 import { kpopVenueLabel, resolveDestinationKeyLabel } from './destinationDisplayLabels';
 import { BUS_INQUIRY_NOTE } from './vehicleInfo';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
 import { getWizardI18n, paxWithUnit } from './wizard-i18n';
+import { useCutoffClock } from './useCutoffClock';
 import { charterAddonLabel } from '@/lib/charterExtras';
 import { calcVehicleCount } from '@/lib/luggageVehicle';
 import { BookingInfoForm, type BookingFormData } from '@/components/booking/BookingInfoForm';
@@ -131,11 +133,15 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
   const isToday = !!startDate && startDate === today;
   // 오늘 안에 남은 시각이 없으면 오늘 자체가 선택 불가 → 최소 날짜를 내일로 민다.
   const minDate = minPickupToday ? today : nextDayISO(today);
+  useCutoffClock(startDate, pickup, cutoffHours);
   const pastCutoff = !!startDate && isPastCutoff(productType, startDate, pickup);
 
   const airport = state.airport ?? {};
+  // 조회를 기다리는 동안 직접 고른 터미널과 변경한 짐은 직전 렌더 값으로 되돌리지 않는다.
+  const latestAirport = useRef(state.airport);
+  useLayoutEffect(() => { latestAirport.current = state.airport; }, [state.airport]);
   const patchAirport = (p: Partial<NonNullable<WizardState['airport']>>) =>
-    patch({ airport: { ...airport, ...p } });
+    patch({ airport: { ...latestAirport.current, ...p } });
 
   // 항공편명 → 인천공항 공공API 도착정보 자동조회 (data.go.kr, /api/flight-status) — #1012 보존.
   //   편명은 BookingInfoForm 항공편 입력 → handleFieldsChange → state.airport.flightNumber 동기.
@@ -157,10 +163,12 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
       const dateParam = state.startDate ? `&date=${encodeURIComponent(state.startDate)}` : '';
       const r = await fetch(`/api/flight-status?flightId=${encodeURIComponent(fn)}&lang=${apiLang}${dateParam}`);
       const j = await r.json().catch(() => null);
+      if (latestAirport.current?.flightNumber !== airport.flightNumber) return;
       if (r.ok && j && j.ok && j.found && j.flight) {
         const f = j.flight;
         patchAirport({
-          terminal: f.terminal === 'T2' ? 'T2' : 'T1',
+          // 조회 결과가 불명확하면 선택하지 않은 상태도 그대로 둔다.
+          ...(f.terminal === 'T1' || f.terminal === 'T2' ? { terminal: f.terminal } : {}),
           arrival: {
             scheduledTime: f.scheduledTime, estimatedTime: f.estimatedTime,
             gate: f.gate, origin: f.origin, status: f.status, lookedUp: true,
@@ -177,8 +185,9 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
       }
     } catch {
       setFlightErr(i18n.flightLookupError);
+    } finally {
+      setFlightLoading(false);
     }
-    setFlightLoading(false);
   };
 
   const langCode: 'ko' | 'en' | 'ja' | 'zh' =
@@ -257,13 +266,20 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
         ? d.flightNo !== previous.flightNo
         : d.flightNo !== (airport.flightNumber || '');
       const flightChanged = flightInputChanged && d.flightNo !== (airport.flightNumber || '');
-      if (flightInputChanged || lugTotal > 0) {
+      // 2026-12-15: 수량은 Counter 를 실제로 바꾼 emit 에서만 쓴다. 첫 emit 은 저장값(=initialLuggage seed)의
+      //   복원이라 무해 — 레거시 부분 데이터({ large: 5 })도 그대로 둔다. 마지막 캐리어를 0 으로 내리면
+      //   luggage 를 지워 차량 안내·결제 요약이 같은 0 을 본다(예전엔 0 이 무시돼 옛 수량이 남았다).
+      const luggageChanged = !!previous && (d.lugSmall !== previous.lugSmall
+        || d.lugMedium !== previous.lugMedium || d.lugLarge !== previous.lugLarge);
+      if (flightInputChanged || luggageChanged) {
         next.airport = {
           ...airport,
           ...(flightInputChanged ? { flightNumber: d.flightNo } : {}),
           // 편명이 바뀌면 이전 조회결과 무효화 (사용자가 다시 조회하도록). #1012 동작과 동일.
           ...(flightChanged ? { arrival: undefined } : {}),
-          ...(lugTotal > 0 ? { luggage: { small: d.lugSmall, medium: d.lugMedium, large: d.lugLarge } } : {}),
+          ...(luggageChanged
+            ? { luggage: lugTotal > 0 ? { small: d.lugSmall, medium: d.lugMedium, large: d.lugLarge } : undefined }
+            : {}),
         };
       }
     }
@@ -351,6 +367,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
               aria-labelledby={returnDateLabelId}
               value={state.endDate ?? ''}
               onChange={e => patch({ endDate: e.target.value })}
+              onBlur={e => { if (e.currentTarget.validity.rangeUnderflow) patch({ endDate: '' }); }}
               className={inputCls} />
           </div>
 
@@ -410,16 +427,6 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
         {isNight && (
           <p className="charter-funnel-note text-xs text-amber-300 mt-3">⚠ {i18n.nightWarn(EXTRA_CHARGES.nightSurchargePercent)}</p>
         )}
-        {/* 공항 서비스 시 수하물 → 차량 수 권장 안내 (BookingInfoForm 캐리어 카운터 입력값 기준) */}
-        {isAirport && (() => {
-          const lug = state.airport?.luggage ?? {};
-          const total = (lug.small ?? 0) + (lug.medium ?? 0) + (lug.large ?? 0);
-          return (
-            <p className={`charter-funnel-field-help text-[11px] mt-3 px-1 leading-snug ${total >= 7 ? 'text-amber-300' : 'text-white/45'}`}>
-              {total >= 7 ? '⚠ ' : ''}{vehicleLuggageNote(state.vehicle, total, langCode)}
-            </p>
-          );
-        })()}
       </div>
 
       {/* 트립닷컴식 예약정보 (방법 A) — 이름/연락처/메신저/미팅장소/항공편/수하물/메모 입력 UI.
@@ -437,7 +444,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
         <BookingInfoForm
           eyebrow={i18n.step5}
           title={state.destName || kpopTitle || resolveDestinationKeyLabel(state.destinationKey, language, state.destinationCustom)}
-          dateText={state.startDate ? `${state.startDate}${pickup ? ` ${pickup}` : ''}` : '-'}
+          dateText={state.startDate ? `${state.startDate}${pickup ? ` ${pickup}` : ''}${charterEndDateSuffix(state)}` : '-'}
           paxText={paxWithUnit(state.paxCount, i18n.maxUnit)}
           isAirport={isAirport}
           meetingLabel={meetingLabel}
@@ -464,6 +471,18 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
           initialFlightNo={airport.flightNumber}
           initialEmail={state.customerEmail}
           initialMessenger={state.customerMessenger}
+          initialLuggage={airport.luggage}
+          // 2026-12-16: 수하물 → 차량 수 권장 안내를 캐리어 카운터 바로 아래로 옮김(모바일에서 ~1500px 위 옵션 칸에 떠 안 보이던 문제).
+          luggageNoteSlot={isAirport ? (() => {
+            const lug = state.airport?.luggage || {};
+            const total = (lug.small || 0) + (lug.medium || 0) + (lug.large || 0);
+            return (
+              <p data-testid="charter-luggage-vehicle-note" role="status" aria-live="polite" aria-atomic="true"
+                className={`charter-funnel-field-help text-[13px] mt-2 px-1 leading-snug ${total >= 7 ? 'text-amber-300' : 'text-white/70'}`}>
+                {total >= 7 ? '⚠ ' : ''}{vehicleLuggageNote(state.vehicle, total, langCode)}
+              </p>
+            );
+          })() : undefined}
           // 🔧 2026-07-18: 옵션·야간할증·할인 내역 행 (표시 전용, quote 파생 — 총액 차액 설명).
           extraRows={extraRows}
           hideAddons

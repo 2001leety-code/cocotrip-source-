@@ -40,10 +40,14 @@ export interface CartItemBooking {
   slotCapacity?: number;
   // fulfillment (booking-processor 전달)
   pickupLocation?: string;
+  /** 고객이 고른 차량 픽업 시각 "HH:mm"(KST). 없거나 틀리면 키 없음. */
+  pickupTime?: string;
   vehicleType?: string;
   memo?: string;
   // 🔴 2026-07-18 차터 옵션 청구 — backend resolve-line-item(charter-extras)이 spec 재계산 가산 키.
   options?: { licensedGuide?: boolean; airportPicket?: boolean; childSeat?: boolean; night?: boolean };
+  /** 2026-12-16 공항(airport_·ICN)만 — 고른 짐 개수(0 포함)와 T1/T2. 가격 키 아님. cartAirportDetails 로만 만든다. */
+  airport?: { terminal?: 'T1' | 'T2'; luggage?: { small?: number; medium?: number; large?: number } };
 }
 
 export interface CartItem {

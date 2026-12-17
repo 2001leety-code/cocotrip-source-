@@ -5,7 +5,7 @@
  * 머지는 writer 콜백을 주입받아 Firestore 의존성 없이 검증 (useWishlist 가 주석만
  * 두고 미구현한 부분 = 여기서 실제 구현 + 테스트).
  */
-import type { CartItem } from './cart-types';
+import type { CartItem, CartItemBooking } from './cart-types';
 
 export const CART_LS_KEY = 'COCO_CART';
 const CART_CHANGED_EVENT = 'cocotrip:cart-changed';
@@ -43,11 +43,34 @@ export function clearLocalCart() {
   } catch { /* noop */ }
 }
 
-/** 게스트 담기 — 중복 id 무시. @returns 갱신된 목록 */
+/**
+ * 같은 차터 cart id 인데 탑승 세부(픽업 장소 · T1/T2 · 짐 개수, 지움 포함)만 바뀌었는지.
+ * id 는 요금/경로/시각만 담아 이 값들이 바뀌어도 같다 → 무시하지 말고 교체해야 한다.
+ */
+export function charterRideDetailsChanged(
+  prev: Pick<CartItem, 'id' | 'booking'>,
+  next: Pick<CartItem, 'id' | 'booking'>,
+): boolean {
+  if (prev.id !== next.id || !next.id.startsWith('charter-')) return false;
+  const a: Partial<CartItemBooking> = prev.booking || {};
+  const b: Partial<CartItemBooking> = next.booking || {};
+  if (a.productType !== b.productType) return false;
+  const la = (a.airport && a.airport.luggage) || {};
+  const lb = (b.airport && b.airport.luggage) || {};
+  return a.pickupLocation !== b.pickupLocation
+    || (a.airport && a.airport.terminal) !== (b.airport && b.airport.terminal)
+    || la.small !== lb.small || la.medium !== lb.medium || la.large !== lb.large;
+}
+
+/** 게스트 담기 — 중복 id 무시, 단 차터 탑승 세부가 바뀌면 그 줄을 제자리 교체. @returns 갱신된 목록 */
 export function addToLocalCart(item: CartItem): CartItem[] {
   const list = getLocalCart();
-  if (!list.some(i => i.id === item.id)) {
+  const idx = list.findIndex(i => i.id === item.id);
+  if (idx === -1) {
     list.unshift(item);
+    setLocalCart(list);
+  } else if (charterRideDetailsChanged(list[idx], item)) {
+    list[idx] = item;
     setLocalCart(list);
   }
   return getLocalCart();

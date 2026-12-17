@@ -7,13 +7,14 @@ import { ReviewSubmitModal } from '@/components/ReviewSubmitModal';
 import { BookingStatusTimeline } from '@/components/BookingStatusTimeline';
 import { useAuth } from '@/hooks/useAuth';
 import { needsEmailConnection, requestEmailConnection } from '@/lib/connectEmail';
-import { customerVehicleLabel } from '@/lib/customerVehicleLabel.js';
+import { bookingPlace, bookingService, bookingVehicle } from '@/lib/bookingTravelLabel';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { isMeetingPointProduct, meetingPointFor } from '@/lib/meetingPoint';
 import { translations } from '@/i18n';
 import { authFetch, authDownload } from '@/lib/authFetch';
 import { toast } from 'sonner';
 import { BookingDateChangeModal } from '@/components/BookingDateChangeModal';
+import { bookingDisplayTime } from '@/lib/bookingDisplayTime';
 
 interface Booking {
   id: string;
@@ -21,6 +22,8 @@ interface Booking {
   status: 'CONFIRMED' | 'CANCELED' | 'MODIFIED' | 'COMPLETED' | string;
   productType: string;
   tourDate: string;
+  /** 손님이 보는 픽업 시각(HH:MM KST, 없으면 ''). */
+  displayPickupTime?: string;
   /** AI 플래너 예약에서 해당 플랜 상세로 바로 가기 위한 값 (없으면 목록으로 폴백). */
   planId?: string | null;
   pickupLocation: string;
@@ -38,6 +41,8 @@ interface Booking {
   hoursUntilTour: number | null;
   // 2026-05-04: charter_custom_estimate booking — 사후 정산 대기 표식
   requiresReconciliation?: boolean;
+  /** 2026-12-16: 회원 cart 주문 자식 — 보기 전용(취소·변경·바우처 버튼 없음). */
+  cartReadOnly?: boolean;
   airport?: {
     terminal?: 'T1' | 'T2';
     flightNumber?: string;
@@ -62,14 +67,14 @@ async function requestBookings(tier: string): Promise<BookingLoadResult> {
 }
 
 
-function airportSummary(airport?: Booking['airport']): string | null {
+function airportSummary(airport: Booking['airport'] | undefined, luggageLabel: string): string | null {
   if (!airport) return null;
   const lug = airport.luggage || {};
   const total = (lug.small ?? 0) + (lug.medium ?? 0) + (lug.large ?? 0);
   const parts: string[] = [];
   if (airport.terminal) parts.push(`✈ ${airport.terminal}`);
   if (airport.flightNumber) parts.push(airport.flightNumber);
-  if (total > 0) parts.push(`수하물 ${total}`);
+  if (total > 0) parts.push(`${luggageLabel} ${total}`);
   return parts.length ? parts.join(' · ') : null;
 }
 
@@ -244,9 +249,9 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
                 <StatusBadge status={b.status} i18n={i18n} />
                 <span className="text-[11px] text-white/55 font-mono">{b.bookingRef}</span>
               </div>
-              <p className="text-white text-sm font-medium customer-booking-card-title">{prettyProductLabel(b.productType, language)}</p>
+              <p className="text-white text-sm font-medium customer-booking-card-title">{bookingService(b.productType, language, prettyProductLabel(b.productType, language))}</p>
               <p className="text-white/50 text-xs mt-0.5 customer-booking-card-meta">
-                {b.tourDate} · {b.paxCount}{i18n.maxUnit} · {customerVehicleLabel(b.vehicleType)}
+                {[b.tourDate, bookingDisplayTime(b.displayPickupTime)].filter(Boolean).join(' ')} · {b.paxCount}{i18n.maxUnit} · {bookingVehicle(b.vehicleType, language)}
               </p>
               {/* 2026-05-03: AI 플래너는 디지털 상품 — 환불 불가 명시 (사용자 혼동 방지) */}
               {(b.productType || '').toString().startsWith('ai-planner') && (
@@ -260,8 +265,8 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
                   ⚠ {translations[language].mypage.estimateBadge || translations.en.mypage.estimateBadge}
                 </p>
               )}
-              {airportSummary(b.airport) && (
-                <p className="text-[#B668FC]/80 text-[11px] mt-0.5">{airportSummary(b.airport)}</p>
+              {airportSummary(b.airport, i18n.mbDetailLuggage || 'Luggage') && (
+                <p className="text-[#B668FC]/80 text-[11px] mt-0.5">{airportSummary(b.airport, i18n.mbDetailLuggage || 'Luggage')}</p>
               )}
               {/* 🔴 2026-07-28: 남은 시간 문구 조건 정정.
                   이전에는 CONFIRMED 이기만 하면 찍어서 (1) 지난 예약이 "0.0시간 후" 로 보이고
@@ -292,7 +297,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
             </div>
           </div>
 
-          {b.status === 'CONFIRMED' && (
+          {b.status === 'CONFIRMED' && !b.cartReadOnly && (
             <div className="flex gap-2 mt-3 items-center flex-wrap" onClick={(e) => e.stopPropagation()}>
               {b.canModify && (
                 <button
@@ -391,6 +396,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
           bookingID={dateChangeTarget.id}
           bookingRef={dateChangeTarget.bookingRef}
           currentDate={dateChangeTarget.tourDate}
+          tourTime={bookingDisplayTime(dateChangeTarget.displayPickupTime)}
           language={language}
           auth={{ kind: 'member' }}
           returnFocusTo={() => cardModifyBtnRefs.current.get(dateChangeTarget.id) || null}
@@ -458,7 +464,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
           authorPhotoURL={user.photoURL || ''}
           targetType={reviewTarget.productType.startsWith('charter') ? 'charter' : 'tour'}
           targetId={reviewTarget.productType}
-          productLabel={`${prettyProductLabel(reviewTarget.productType, language)} · ${reviewTarget.tourDate}`}
+          productLabel={`${bookingService(reviewTarget.productType, language, prettyProductLabel(reviewTarget.productType, language))} · ${reviewTarget.tourDate}`}
           onSuccess={() => {
             setReviewedBookingIds(prev => new Set(prev).add(reviewTarget.id));
           }}
@@ -523,7 +529,7 @@ function ModifyModal({ booking, tier, language, onClose, onSaved, onChangeDate }
         <div className="p-5 space-y-3 text-sm">
           <Field label={i18n.modifyFieldDate}>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-white/85">{booking.tourDate}</span>
+              <span className="text-white/85">{[booking.tourDate, bookingDisplayTime(booking.displayPickupTime)].filter(Boolean).join(' ')}</span>
               <button type="button" onClick={onChangeDate}
                 className="px-3 py-1.5 rounded-lg text-xs font-bold border border-[#B668FC]/50 text-white hover:bg-[#B668FC]/15">
                 {dc.bdcButton}
@@ -604,15 +610,16 @@ function BookingDetailModal({
 
   const isCanceled = booking.status === 'CANCELED';
   const isCompleted = booking.status === 'COMPLETED';
-  const showCancelBtn = booking.status === 'CONFIRMED' && booking.canRefund;
-  const showRefundClosedNote = booking.status === 'CONFIRMED' && !booking.canRefund && !booking.canModify
+  const readOnly = !!booking.cartReadOnly;
+  const showCancelBtn = !readOnly && booking.status === 'CONFIRMED' && booking.canRefund;
+  const showRefundClosedNote = !readOnly && booking.status === 'CONFIRMED' && !booking.canRefund && !booking.canModify
     && !(booking.productType || '').toString().startsWith('ai-planner');
   // 2026-05-04: voucher PDF 다운로드 — 취소된 booking + AI 플래너 (디지털 상품, voucher 없음)
   // 은 hide. CONFIRMED / MODIFIED / COMPLETED 모두 발급 가능 (백엔드 api/voucher.js 동일 정책).
   // PR #418 (Audit W-C2): query userEmail 매칭 → Authorization Bearer 로 전환.
   // 직접 <a href> 다운로드 시 헤더 못 보내므로 fetch+blob 패턴 (authDownload).
   const isAiPlanner = (booking.productType || '').toString().startsWith('ai-planner');
-  const showVoucherBtn = !isCanceled && !isAiPlanner;
+  const showVoucherBtn = !readOnly && !isCanceled && !isAiPlanner;
   const [voucherDownloading, setVoucherDownloading] = useState(false);
   const handleVoucherDownload = async () => {
     if (voucherDownloading) return;
@@ -673,7 +680,7 @@ function BookingDetailModal({
 
         <div className="p-5 space-y-2.5 text-sm overflow-y-auto">
           <DetailRow label={fallback.bookingRef} value={<code className="text-[#C4956A] font-mono text-xs">{booking.bookingRef}</code>} />
-          <DetailRow label="Status" value={<StatusBadge status={booking.status} i18n={i18n} />} />
+          <DetailRow label={translations[language].bookingManage.bmStatus} value={<StatusBadge status={booking.status} i18n={i18n} />} />
           {/* 예약 진행 타임라인 (가이드 P10) — b.status 실값 기반. 조작된 시각·단계 없음. */}
           <div className="pt-0.5 pb-1">
             <BookingStatusTimeline
@@ -682,14 +689,14 @@ function BookingDetailModal({
               labels={{ confirmed: i18n.statusConfirmed, completed: i18n.statusCompleted, canceled: i18n.statusCanceled }}
             />
           </div>
-          <DetailRow label={fallback.service} value={prettyProductLabel(booking.productType, language)} />
-          <DetailRow label={fallback.date} value={booking.tourDate || '-'} />
+          <DetailRow label={fallback.service} value={bookingService(booking.productType, language, prettyProductLabel(booking.productType, language))} />
+          <DetailRow label={fallback.date} value={[booking.tourDate, bookingDisplayTime(booking.displayPickupTime)].filter(Boolean).join(' ') || '-'} />
           {/* 서울 나이트투어 = 손님 호텔 픽업이 아니라 집합 장소(src/lib/meetingPoint.ts). 호텔 칸이 비어도 보인다. */}
           {isMeetingPointProduct(booking.productType)
             ? <DetailRow label={meetingPointFor(language).label} value={meetingPointFor(language).note} />
-            : booking.pickupLocation && <DetailRow label={fallback.pickup} value={booking.pickupLocation} />}
-          {booking.dropoffLocation && <DetailRow label={fallback.dropoff} value={booking.dropoffLocation} />}
-          {booking.vehicleType && <DetailRow label={fallback.vehicle} value={customerVehicleLabel(booking.vehicleType)} />}
+            : booking.pickupLocation && <DetailRow label={fallback.pickup} value={bookingPlace(booking.pickupLocation, language)} />}
+          {booking.dropoffLocation && <DetailRow label={fallback.dropoff} value={bookingPlace(booking.dropoffLocation, language)} />}
+          {booking.vehicleType && <DetailRow label={fallback.vehicle} value={bookingVehicle(booking.vehicleType, language)} />}
           <DetailRow label={fallback.pax} value={`${booking.paxCount}${i18n.maxUnit || ''}`} />
           <DetailRow
             label={fallback.amount}
@@ -703,7 +710,7 @@ function BookingDetailModal({
           {userEmail && <DetailRow label={fallback.email} value={<span className="text-white/80 text-xs break-all">{userEmail}</span>} />}
           {booking.airport?.terminal && <DetailRow label={fallback.terminal} value={booking.airport.terminal} />}
           {booking.airport?.flightNumber && <DetailRow label={fallback.flight} value={booking.airport.flightNumber} />}
-          {booking.airport && (lug.small || lug.medium || lug.large) && <DetailRow label={fallback.luggage} value={luggageStr} />}
+          {booking.airport && Boolean(lug.small || lug.medium || lug.large) && <DetailRow label={fallback.luggage} value={luggageStr} />}
           {booking.status === 'CANCELED' && booking.refundedAmount > 0 && (
             <DetailRow label={i18n.mbRefundedAmount} value={`₩${booking.refundedAmount.toLocaleString('ko-KR')}`} />
           )}

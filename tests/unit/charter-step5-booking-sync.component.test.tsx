@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import React, { useState } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { Step5DateOptions } from '../../src/components/charter/Step5DateOptions';
+import { Step6Quote } from '../../src/components/charter/Step6Quote';
+import { calculateQuote } from '../../src/hooks/useQuoteCalculator';
+import { snapshotPickup, pickupForOrder } from '../../src/lib/confirmedPickup';
+import { ConfirmedPickupRows } from '../../src/components/ConfirmedPickupRows';
 import type { WizardState } from '../../src/components/charter/types';
 
 void React;
@@ -27,17 +31,22 @@ const initialState: WizardState = {
   },
 };
 
-function Harness() {
-  const [state, setState] = useState(initialState);
+function Harness({ start = initialState, onPatch }: { start?: WizardState; onPatch?: (next: Partial<WizardState>) => void }) {
+  const [state, setState] = useState(start);
+  const [shown, setShown] = useState(true);
   return (
     <MemoryRouter>
-      <Step5DateOptions
-        state={state}
-        patch={(next) => setState((previous) => ({ ...previous, ...next }))}
-        language="en"
-        termsAgreed={false}
-        onTermsChange={() => {}}
-      />
+      {shown && (
+        <Step5DateOptions
+          state={state}
+          patch={(next) => { onPatch?.(next); setState((previous) => ({ ...previous, ...next })); }}
+          language="en"
+          termsAgreed={false}
+          onTermsChange={() => {}}
+        />
+      )}
+      {/* Step6 → Step5 왕복 = Step5 를 내렸다가 현재 위저드 상태로 다시 올린다. */}
+      <button type="button" onClick={() => setShown((s) => !s)}>toggle-step5</button>
       <output data-testid="customer-name">{state.customerName || '(empty)'}</output>
       <output data-testid="airport-state">{JSON.stringify(state.airport)}</output>
     </MemoryRouter>
@@ -86,5 +95,202 @@ describe('Step 5 booking field synchronization', () => {
     })));
     expect(airportState()?.arrival).toBeUndefined();
     expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+});
+
+// 실제 BookingInfoForm Counter(라벨 span 옆 − / 값 / +)를 누르고 읽는다.
+const LUG_LABELS = { small: 'Small (carry-on)', medium: 'Medium (24")', large: 'Large (28"+)' } as const;
+function counter(size: keyof typeof LUG_LABELS) {
+  const row = screen.getByText(LUG_LABELS[size]).parentElement as HTMLElement;
+  const minus = within(row).getByText('−');
+  return { minus, plus: within(row).getByText('+'), value: () => Number(minus.nextElementSibling?.textContent) };
+}
+const shownCounts = () => [counter('small').value(), counter('medium').value(), counter('large').value()];
+const airportOf = () => JSON.parse(screen.getByTestId('airport-state').textContent || '{}') as NonNullable<WizardState['airport']>;
+// 차량 안내 문구(fixture vehicle = bus): 합계 7 이상이면 ⚠ 접두. 8+ 는 대수 권장, 7 은 버스 협의, 그 아래는 ⚠ 없는 버스 협의.
+const advisory = () => screen.getByText(/vehicles recommended|luggage count negotiable/).textContent;
+const EIGHT_BAGS = '⚠ 8 suitcases — 2 vehicles recommended (Staria). Separate quote after operator review.';
+const withLuggage = (luggage: NonNullable<WizardState['airport']>['luggage']): WizardState =>
+  ({ ...initialState, airport: { ...initialState.airport, luggage } });
+const airportPatches = (spy: ReturnType<typeof vi.fn>) => spy.mock.calls.filter(([p]) => 'airport' in (p as object));
+const remount = () => { fireEvent.click(screen.getByText('toggle-step5')); fireEvent.click(screen.getByText('toggle-step5')); };
+
+describe('Step 5 luggage hand-off (resume · clear · mixed)', () => {
+  it('resume shows the saved counts without writing on mount, and unrelated edits keep them', () => {
+    const onPatch = vi.fn();
+    render(<Harness start={withLuggage({ small: 1, medium: 2, large: 3 })} onPatch={onPatch} />);
+    expect(shownCounts()).toEqual([1, 2, 3]);
+    expect(airportPatches(onPatch)).toHaveLength(0);
+
+    fireEvent.change(screen.getByPlaceholderText(/specific pickup time/i), { target: { value: 'Window seat' } });
+    expect(airportPatches(onPatch)).toHaveLength(0);
+    expect(airportOf()).toEqual(initialState.airport);
+    expect(shownCounts()).toEqual([1, 2, 3]);
+  });
+
+  it('legacy partial data ({ large: 5 }) seeds 0/0/5 and stays untouched until the user changes a count', () => {
+    const onPatch = vi.fn();
+    render(<Harness start={withLuggage({ large: 5 })} onPatch={onPatch} />);
+    expect(shownCounts()).toEqual([0, 0, 5]);
+    remount();
+    expect(shownCounts()).toEqual([0, 0, 5]);
+    expect(airportPatches(onPatch)).toHaveLength(0);
+    expect(airportOf().luggage).toEqual({ large: 5 });
+    expect(advisory()).toBe('Bus: luggage count negotiable.');
+  });
+
+  it('8 → 7 updates state and advisory together, and a remount shows the current 7', () => {
+    const onPatch = vi.fn();
+    render(<Harness start={withLuggage({ large: 8 })} onPatch={onPatch} />);
+    expect(shownCounts()).toEqual([0, 0, 8]);
+    expect(advisory()).toBe(EIGHT_BAGS);
+
+    fireEvent.click(counter('large').minus);
+    expect(airportOf().luggage).toEqual({ small: 0, medium: 0, large: 7 });
+    expect(advisory()).toBe('⚠ Bus: luggage count negotiable.');
+
+    onPatch.mockClear();
+    remount();
+    expect(shownCounts()).toEqual([0, 0, 7]);
+    expect(airportPatches(onPatch)).toHaveLength(0);
+    expect(airportOf()).toEqual({ ...initialState.airport, luggage: { small: 0, medium: 0, large: 7 } });
+  });
+
+  it('explicitly clearing the last bag (1 → 0) removes luggage and survives a remount', () => {
+    render(<Harness start={withLuggage({ small: 1 })} />);
+    expect(shownCounts()).toEqual([1, 0, 0]);
+
+    fireEvent.click(counter('small').minus);
+    expect(shownCounts()).toEqual([0, 0, 0]);
+    expect(airportOf().luggage).toBeUndefined();
+    expect(advisory()).toBe('Bus: luggage count negotiable.');
+    // 편명·터미널·조회 도착정보는 그대로.
+    expect(airportOf()).toEqual(expect.objectContaining({
+      flightNumber: 'KE123', terminal: 'T1', arrival: initialState.airport?.arrival,
+    }));
+
+    remount();
+    expect(shownCounts()).toEqual([0, 0, 0]);
+    expect(airportOf().luggage).toBeUndefined();
+  });
+
+  it('rapid mixed-size edits end on the exact last counts, down to a full clear', () => {
+    render(<Harness />);
+    fireEvent.click(counter('large').plus);
+    fireEvent.click(counter('large').plus);
+    fireEvent.click(counter('small').minus);
+    expect(airportOf().luggage).toEqual({ small: 0, medium: 2, large: 5 });
+    expect(advisory()).toBe('⚠ Bus: luggage count negotiable.');
+
+    fireEvent.click(counter('small').plus);
+    expect(airportOf().luggage).toEqual({ small: 1, medium: 2, large: 5 });
+    expect(advisory()).toBe(EIGHT_BAGS);
+
+    for (let i = 0; i < 5; i++) fireEvent.click(counter('large').minus);
+    fireEvent.click(counter('medium').minus);
+    fireEvent.click(counter('medium').minus);
+    expect(airportOf().luggage).toEqual({ small: 1, medium: 0, large: 0 });
+    fireEvent.click(counter('small').minus);
+    expect(shownCounts()).toEqual([0, 0, 0]);
+    expect(airportOf().luggage).toBeUndefined();
+    expect(airportOf()).toEqual(expect.objectContaining({ flightNumber: 'KE123', terminal: 'T1' }));
+  });
+
+  it('advisory sits once, right after the 3 counters (same luggage group), and live-updates 7 → 8 → 7', () => {
+    render(<Harness start={withLuggage({ large: 7 })} />);
+    const note = () => {
+      const all = screen.getAllByTestId('charter-luggage-vehicle-note');
+      expect(all).toHaveLength(1);
+      return all[0];
+    };
+    const n = note();
+    expect(n).toHaveAttribute('role', 'status');
+    expect(n).toHaveAttribute('aria-live', 'polite');
+    expect(n).toHaveAttribute('aria-atomic', 'true');
+    expect(screen.getAllByText(/vehicles recommended|luggage count negotiable/)).toHaveLength(1);
+    // 바로 앞 형제 = 카운터 3개 묶음(Large 가 마지막) → 같은 수하물 칸 안, 카운터 바로 뒤.
+    const counters = n.previousElementSibling as HTMLElement;
+    expect(counters.contains(counter('large').plus)).toBe(true);
+    expect(counters.lastElementChild?.contains(counter('large').plus)).toBe(true);
+    expect(n.parentElement?.textContent).toContain('Luggage (count by size)');
+    // 메모 입력보다 앞.
+    const notes = screen.getByPlaceholderText(/specific pickup time/i);
+    expect(n.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(n.textContent).toBe('⚠ Bus: luggage count negotiable.');
+
+    fireEvent.click(counter('large').plus);
+    expect(note()).toBe(n);
+    expect(note().textContent).toBe(EIGHT_BAGS);
+    fireEvent.click(counter('large').minus);
+    expect(note().textContent).toBe('⚠ Bus: luggage count negotiable.');
+  });
+});
+
+describe('ICN arrival lookup → quote and confirmed pickup', () => {
+  it.each([
+    { returned: 'T1', selected: 'T2', expected: 'T1' },
+    { returned: 'T2', selected: 'T1', expected: 'T2' },
+    { returned: '', selected: '', expected: '' },
+    { returned: 'P99', selected: '', expected: '' },
+    { returned: '', selected: 'T2', expected: 'T2' },
+    { returned: 'P99', selected: 'T2', expected: 'T2' },
+    { returned: null, selected: 'T2', expected: 'T2' },
+    { returned: undefined, selected: 'T1', expected: 'T1' },
+    { returned: 'T1-탑승동', selected: '', expected: '' },
+    { returned: ' T2 ', selected: 'T1', expected: 'T1' },
+    { returned: 't2', selected: '', expected: '' },
+  ])('response "$returned", manual "$selected" keeps the correct terminal "$expected"', async ({ returned, selected, expected }) => {
+    const start: WizardState = {
+      ...initialState, vehicle: 'staria_9', pickupTime: '00:05',
+      airport: { flightNumber: 'KE123', luggage: { large: 2 } },
+    };
+    const flight = { terminal: returned, scheduledTime: '13:20', origin: 'AAA' };
+    vi.mocked(fetch).mockResolvedValue(Response.json({ ok: true, found: true, flight }));
+    render(<Harness start={start} />);
+    if (selected) fireEvent.click(screen.getByRole('button', { name: selected }));
+    fireEvent.click(screen.getByRole('button', { name: /look up arrival/i }));
+    await waitFor(() => expect(airportOf().arrival?.lookedUp).toBe(true));
+    const airport = airportOf();
+    expect(airport.luggage).toEqual({ large: 2 });
+    expect(airport.arrival?.scheduledTime).toBe('13:20');
+    expect(airport.terminal || '').toBe(expected);
+    for (const name of ['T1', 'T2']) {
+      expect(screen.getByRole('button', { name }).getAttribute('aria-pressed')).toBe(String(name === expected));
+    }
+    const state = { ...start, airport };
+    const quote = calculateQuote(state);
+    expect(quote?.mode).toBe('airport_transfer');
+    const display = render(<Step6Quote quote={quote} state={state} language="en" />);
+    const snapshot = snapshotPickup('SYNTH', {
+      productType: 'airport_pickup', itineraryData: { wizard: state }, lang: 'en',
+    });
+    const receipt = render(<ConfirmedPickupRows ride={pickupForOrder(snapshot, 'SYNTH')} lang="en" />);
+    expect(receipt.container.textContent).toContain('00:05');
+    const terminals = expected ? [expected] : [];
+    const quoteLabels = within(display.container).queryAllByText(/^T[12]$/);
+    expect(quoteLabels.map((el) => el.textContent)).toEqual(terminals);
+    const place = within(receipt.container).getByText(/Incheon/);
+    expect(place.textContent?.match(/\bT[12]\b/g) || []).toEqual(terminals);
+  });
+
+  it('retains a manual selection made while the lookup was in flight', async () => {
+    let finish!: (r: Response) => void;
+    vi.mocked(fetch).mockReturnValue(new Promise<Response>((resolve) => { finish = resolve; }));
+    render(<Harness start={{ ...initialState, airport: { flightNumber: 'KE123' } }} />);
+    fireEvent.click(screen.getByRole('button', { name: /look up arrival/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'T2' }));
+    finish(Response.json({ ok: true, found: true, flight: { terminal: '', scheduledTime: '13:20' } }));
+    await waitFor(() => expect(airportOf().arrival?.lookedUp).toBe(true));
+    expect(airportOf().terminal).toBe('T2');
+  });
+  it('ignores a late response to an edited flight number', async () => {
+    let finish!: (r: Response) => void;
+    vi.mocked(fetch).mockReturnValue(new Promise<Response>((resolve) => { finish = resolve; }));
+    render(<Harness start={{ ...initialState, airport: { flightNumber: 'KE123', terminal: 'T2' } }} />);
+    fireEvent.click(screen.getByRole('button', { name: /look up arrival/i }));
+    fireEvent.change(screen.getByPlaceholderText(/KE5760|OZ521/i), { target: { value: 'KE456' } });
+    finish(Response.json({ ok: true, found: true, flight: { terminal: 'T1' } }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /look up arrival/i }).hasAttribute('disabled')).toBe(false));
+    expect(airportOf()).toEqual({ flightNumber: 'KE456', terminal: 'T2' });
   });
 });

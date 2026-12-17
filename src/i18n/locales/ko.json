@@ -2399,7 +2399,7 @@
     "childSeat": "카시트",
     "notes": "요청사항 (선택)",
     "notesPlaceholder": "예: 항공편 번호, 특이사항",
-    "nightWarn": "야간 시간대 — {pct}% 할증 자동 적용",
+    "nightWarn": "야간에는 차량요금에만 {pct}%가 추가됩니다.",
     "payBlock": "선결제 (PayPal)",
     "payVehicleLine": "차량비 (톨·주차 포함)",
     "receiptTitle": "견적서 (Quote)",

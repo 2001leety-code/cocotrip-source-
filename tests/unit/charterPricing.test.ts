@@ -8,13 +8,14 @@
 //   B-CHT4: 5% 쿠폰 productScope — charter 허용 / ai_planner reject / tour_package reject
 //   B-CHT5: 다일 가격 합산 — multi_day 매트릭스 hit + 10% 다일 할인
 //   B-CHT6: 캐리어 cap 정책 — calcVehicleCount 8개=2대 amber trigger
-//   B-CHT7: 12h cutoff (현재 정책 — 모든 케이스 통일) — 픽업 시각 미래 검증
+//   B-CHT7: 상품별 예약 마감 (차량 출발 1h 전 · 투어 출발 8h 전) — 픽업 시각 미래 검증
 //   B-CHT8: PaymentPanel ↔ useQuoteCalculator 일관성 — resolveProductType vs calculateQuote
 //
-// 비고: pickupTime cutoff 는 Step6Quote 의 CutoffNotice 내부 함수 — module export 가
-// 없어 정책 (12h 통일) 자체를 다른 component-level 함수 / regex 로 검증한다.
+// 비고: 마감 판정은 src/lib/bookingCutoff 의 isPastCutoff / getCutoffHours 를 직접 호출해
+// 검증한다 (차량 1h · 투어 8h, 남은 시간 <= 마감 기준시간 이면 마감).
 
 import { describe, it, expect } from 'vitest';
+import { isPastCutoff, getCutoffHours } from '../../src/lib/bookingCutoff';
 import { calculateQuote } from '../../src/hooks/useQuoteCalculator';
 import { resolveProductType } from '../../src/components/charter/resolveProductType';
 import { calcVehicleCount } from '../../src/lib/luggageVehicle';
@@ -332,47 +333,75 @@ describe('B-CHT6 — 캐리어 합계 → 차량 수 amber 트리거', () => {
 });
 
 // ─────────────────────────────────────────────────────────
-// B-CHT7: 12h cutoff (2026-05-07 통일 정책 — 모든 케이스 12h)
+// B-CHT7: 상품별 예약 마감 (차량 1h · 투어 8h)
 // ─────────────────────────────────────────────────────────
-// Step6Quote.CutoffNotice 내부 함수 portable 복제.
-// hoursLeft = (departureMs - now) / 3_600_000
-// closed = hoursLeft <= 0 OR remainingUntilCutoff <= -cutoffHours
-// imminent = hoursLeft > 0 AND remainingUntilCutoff < 0
-// cutoffHours = 12
+// isPastCutoff(productType, date, time, '09:00', now) — now 는 Date.
+// 남은 시간 <= 마감 기준시간 이면 true (마감). 시간대 +09:00 고정.
 
-function classifyCutoff(startDate: string, pickupTime: string, nowMs: number = Date.now()): 'closed' | 'imminent' | 'ok' {
-  const cutoffHours = 12;
-  const departureMs = new Date(`${startDate}T${pickupTime}:00+09:00`).getTime();
-  if (isNaN(departureMs)) return 'closed';
-  const hoursLeft = (departureMs - nowMs) / 3_600_000;
-  const remainingUntilCutoff = hoursLeft - cutoffHours;
-  if (hoursLeft <= 0 || remainingUntilCutoff <= -cutoffHours) return 'closed';
-  if (hoursLeft > 0 && remainingUntilCutoff < 0) return 'imminent';
-  return 'ok';
-}
+const AIRPORT = 'airport_seoul_central'; // 1h
+const TOUR = 'tour_seoul_night'; // 8h
+const PICKUP_DATE = '2099-06-15';
+const PICKUP_TIME = '18:00';
+const at = (iso: string) => new Date(`${iso}+09:00`);
+const past = (type: string, now: Date) => isPastCutoff(type, PICKUP_DATE, PICKUP_TIME, '09:00', now);
 
-describe('B-CHT7 — 12h 예약 마감 cutoff 분류', () => {
-  // 고정 KST 기준점 — 2026-06-01 14:00 KST = 2026-06-01 05:00 UTC
-  const NOW_KST_ANCHOR = new Date('2026-06-01T14:00:00+09:00').getTime();
-
-  it('픽업 = now + 6h → imminent (12h cutoff 미만, 미래)', () => {
-    const result = classifyCutoff('2026-06-01', '20:00', NOW_KST_ANCHOR);
-    expect(result).toBe('imminent');
+describe('B-CHT7 — 상품별 예약 마감 판정', () => {
+  it('마감 기준시간: 차량 1h · 투어 8h', () => {
+    expect(getCutoffHours(AIRPORT)).toBe(1);
+    expect(getCutoffHours(TOUR)).toBe(8);
   });
 
-  it('픽업 = now + 24h → ok (12h cutoff 초과, 안전)', () => {
-    const result = classifyCutoff('2026-06-02', '14:00', NOW_KST_ANCHOR);
-    expect(result).toBe('ok');
+  it('차량: 마감(17:00) 1분 전 → 예약 가능', () => {
+    expect(past(AIRPORT, at('2099-06-15T16:59:00'))).toBe(false);
   });
 
-  it('픽업 = now - 6h (과거) → closed (이미 출발)', () => {
-    const result = classifyCutoff('2026-06-01', '08:00', NOW_KST_ANCHOR);
-    expect(result).toBe('closed');
+  it('차량: 마감 정각(17:00) → 마감', () => {
+    expect(past(AIRPORT, at('2099-06-15T17:00:00'))).toBe(true);
   });
 
-  it('픽업 = now + 30h → ok (충분한 여유)', () => {
-    const result = classifyCutoff('2026-06-02', '20:00', NOW_KST_ANCHOR);
-    expect(result).toBe('ok');
+  it('차량: 마감 1분 후(17:01) → 마감', () => {
+    expect(past(AIRPORT, at('2099-06-15T17:01:00'))).toBe(true);
+  });
+
+  it('투어: 마감(10:00) 1분 전 → 예약 가능', () => {
+    expect(past(TOUR, at('2099-06-15T09:59:00'))).toBe(false);
+  });
+
+  it('투어: 마감 정각(10:00) → 마감', () => {
+    expect(past(TOUR, at('2099-06-15T10:00:00'))).toBe(true);
+  });
+
+  it('투어: 마감 1분 후(10:01) → 마감', () => {
+    expect(past(TOUR, at('2099-06-15T10:01:00'))).toBe(true);
+  });
+
+  it('픽업 = now + 6h → 차량 가능, 투어 마감', () => {
+    const now = at('2099-06-15T12:00:00');
+    expect(past(AIRPORT, now)).toBe(false);
+    expect(past(TOUR, now)).toBe(true);
+  });
+
+  it('픽업 = now + 24h → 둘 다 가능', () => {
+    const now = at('2099-06-14T18:00:00');
+    expect(past(AIRPORT, now)).toBe(false);
+    expect(past(TOUR, now)).toBe(false);
+  });
+
+  it('픽업 = now + 30h → 둘 다 가능 (충분한 여유)', () => {
+    const now = at('2099-06-14T12:00:00');
+    expect(past(AIRPORT, now)).toBe(false);
+    expect(past(TOUR, now)).toBe(false);
+  });
+
+  it('픽업 = now - 6h (과거) → 둘 다 마감', () => {
+    const now = at('2099-06-16T00:00:00');
+    expect(past(AIRPORT, now)).toBe(true);
+    expect(past(TOUR, now)).toBe(true);
+  });
+
+  it('날짜 경계: 00:05 픽업 차량 → 전날 23:05 마감', () => {
+    expect(isPastCutoff(AIRPORT, PICKUP_DATE, '00:05', '09:00', at('2099-06-14T23:04:00'))).toBe(false);
+    expect(isPastCutoff(AIRPORT, PICKUP_DATE, '00:05', '09:00', at('2099-06-14T23:05:00'))).toBe(true);
   });
 });
 

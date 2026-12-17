@@ -14,12 +14,18 @@ import {
   deriveNightFromPickup,
   charterExtrasKrw as serverExtras,
 } from '../../api/_shared/charter-extras.js';
-import { charterExtrasKrw as frontExtras } from '../../src/lib/charterExtras';
-import { resolveLineItemKrw } from '../../api/_shared/resolve-line-item.js';
+import { charterExtrasKrw as frontExtras, withDerivedNight } from '../../src/lib/charterExtras';
+import { resolveLineItemKrw, computeCartTotalKrw } from '../../api/_shared/resolve-line-item.js';
 
 const GUIDE = (spec as { extra_charges: { english_guide_per_day: number } }).extra_charges.english_guide_per_day; // 300,000
 const PICKET = (spec as { extra_charges: { airport_picket_service: number } }).extra_charges.airport_picket_service; // 20,000
 const SEAT = (spec as { extra_charges: { child_seat_per_trip: number } }).extra_charges.child_seat_per_trip; // 20,000
+const NIGHT_PCT = (spec as { extra_charges: { night_surcharge_percent: number } }).extra_charges.night_surcharge_percent; // 20
+const ALL_FLAT = GUIDE + PICKET + SEAT; // 340,000
+const ALL_OPTS = { licensedGuide: true, airportPicket: true, childSeat: true };
+/** 테스트 쪽 독립 기대값 — 야간할증 = 차량 운임(코어)만 × 요율, 반올림. 옵션은 기준액에 안 들어간다. */
+const nightOnCore = (core: number) => Math.round((core * NIGHT_PCT) / 100);
+type FrontOpts = Parameters<typeof frontExtras>[2];
 
 describe('isCharterExtrasProduct — 적용 상품군', () => {
   it('차터 결제 상품 전부 포함', () => {
@@ -63,14 +69,72 @@ describe('서버 charterExtrasKrw — 금액 규칙', () => {
     expect(off.addons).toEqual([]);
     expect(off.totalKRW).toBe(0);
   });
-  it('야간 = (코어+옵션합)×20% 반올림', () => {
+  it('야간 = 코어(차량 운임)만 ×20% 반올림 — 카시트는 할증 없는 정액 (2026-12-15 운영자)', () => {
     const r = serverExtras(spec, CORE, { vehicle: 'staria_9', options: { childSeat: true, night: true } });
-    expect(r.surchargeKRW).toBe(Math.round((CORE + SEAT) * 0.2));
+    expect(r.surchargeKRW).toBe(24_960);
+    expect(r.addonsKRW).toBe(SEAT);
+    expect(CORE + r.totalKRW).toBe(169_760);
   });
   it('코어 0/음수/NaN → 전부 0 (안전)', () => {
     for (const bad of [0, -1, NaN, null, undefined]) {
       const r = serverExtras(spec, bad as number, { vehicle: 'staria', options: { licensedGuide: true } });
       expect(r.totalKRW).toBe(0);
+    }
+  });
+});
+
+describe('spec 확인 — 아래 고정 예시 금액의 전제', () => {
+  it('야간 요율 20%, 가이드 300,000, 픽켓 20,000, 카시트 20,000', () => {
+    expect(NIGHT_PCT).toBe(20);
+    expect(GUIDE).toBe(300_000);
+    expect(PICKET).toBe(20_000);
+    expect(SEAT).toBe(20_000);
+  });
+});
+
+describe('🔴 야간할증 = 차량 운임만 (2026-12-15 운영자) — 서버·프론트 두 미러 각각', () => {
+  const CORE = 124_800;
+  const MIRRORS: Array<[string, (core: number, options: FrontOpts) => { addonsKRW: number; surchargeKRW: number; totalKRW: number }]> = [
+    ['server', (core, options) => serverExtras(spec, core, { vehicle: 'staria_9', options })],
+    ['front', (core, options) => frontExtras(core, 'staria_9', options)],
+  ];
+  // [옵션, addonsKRW, surchargeKRW, 코어 포함 총액]
+  const CASES: Array<[FrontOpts, number, number, number]> = [
+    [{}, 0, 0, 124_800],
+    [{ night: true }, 0, 24_960, 149_760],
+    [{ childSeat: true, night: true }, 20_000, 24_960, 169_760],
+    [{ airportPicket: true, night: true }, 20_000, 24_960, 169_760],
+    [{ licensedGuide: true, night: true }, 300_000, 24_960, 449_760],
+    [{ ...ALL_OPTS, night: true }, 340_000, 24_960, 489_760],
+    [{ ...ALL_OPTS }, 340_000, 0, 464_800],
+  ];
+  for (const [name, calc] of MIRRORS) {
+    it(`${name}: 고정 예시 — 할증은 옵션과 무관하게 항상 24,960, 옵션은 정액 한 번`, () => {
+      for (const [options, addons, surcharge, grand] of CASES) {
+        const label = `${name} opts=${JSON.stringify(options)}`;
+        const r = calc(CORE, options);
+        expect(r.addonsKRW, label).toBe(addons);
+        expect(r.surchargeKRW, label).toBe(surcharge);
+        expect(r.totalKRW, label).toBe(addons + surcharge);
+        expect(CORE + r.totalKRW, label).toBe(grand);
+      }
+    });
+    it(`${name}: 옵션 전부 vs 없음 — 야간할증 같고, 총액 차이는 정액 합(340,000)뿐`, () => {
+      for (const core of [72_800, 99_999, 124_800, 593_000]) {
+        const none = calc(core, { night: true });
+        const all = calc(core, { ...ALL_OPTS, night: true });
+        expect(none.surchargeKRW, `core=${core}`).toBe(nightOnCore(core));
+        expect(all.surchargeKRW, `core=${core}`).toBe(nightOnCore(core));
+        expect(all.totalKRW - none.totalKRW, `core=${core}`).toBe(ALL_FLAT);
+      }
+      expect(calc(99_999, { night: true }).surchargeKRW).toBe(20_000); // 19,999.8 → 반올림
+    });
+  }
+  it('front: 픽업시각 경계 17:59/18:00/05:59/06:00 — stale night flag 를 시각이 이긴다', () => {
+    for (const [time, isNight] of [['17:59', false], ['18:00', true], ['05:59', true], ['06:00', false]] as const) {
+      const r = frontExtras(CORE, 'staria_9', withDerivedNight({ ...ALL_OPTS, night: !isNight }, time));
+      expect(r.surchargeKRW, time).toBe(isNight ? 24_960 : 0);
+      expect(CORE + r.totalKRW, time).toBe(isNight ? 489_760 : 464_800);
     }
   });
 });
@@ -96,6 +160,9 @@ describe('🔴 파리티 — 서버(청구) == 프론트(표시) 전 조합', ()
           expect(f.surchargeKRW, label).toBe(s.surchargeKRW);
           expect(f.totalKRW, label).toBe(s.totalKRW);
           expect(f.addons.map((a) => a.key), label).toEqual(s.addons.map((a: { key: string }) => a.key));
+          // 두 미러가 같이 틀려도 잡히도록 독립 기대값 — 할증은 코어만
+          expect(s.surchargeKRW, label).toBe((options as { night?: boolean }).night ? nightOnCore(core) : 0);
+          expect(s.totalKRW, label).toBe(s.addonsKRW + s.surchargeKRW);
         }
       }
     }
@@ -117,14 +184,45 @@ describe('cart 경로(resolve-line-item) — 옵션 가산 회귀 가드', () =>
     const b = resolveLineItemKrw(spec, { productType: 'airport_seoul_central', passengers: 2, vehicle: 'staria_9', options: {} });
     expect(b).toBe(a);
   });
-  it('픽켓+카시트+야간 조합도 서버 extras 공식과 일치', () => {
+  it('픽켓+카시트+야간 조합 — 할증은 코어만, 픽켓·카시트는 정액', () => {
     const core = resolveLineItemKrw(spec, { productType: 'charter_seoul_city', passengers: 4, vehicle: 'staria' }) as number;
     const total = resolveLineItemKrw(spec, {
       productType: 'charter_seoul_city', passengers: 4, vehicle: 'staria',
       options: { airportPicket: true, childSeat: true, night: true },
     }) as number;
-    const expected = core + PICKET + SEAT + Math.round((core + PICKET + SEAT) * 0.2);
-    expect(total).toBe(expected);
+    expect(core).toBeGreaterThan(0);
+    expect(total).toBe(core + PICKET + SEAT + nightOnCore(core));
+  });
+
+  const BOOK = { productType: 'airport_seoul_central', passengers: 2, vehicle: 'staria_9' };
+  it('resolveLineItemKrw 픽업시각 경계 17:59/18:00/05:59/06:00 × 옵션 없음/전부 (stale night flag 무시)', () => {
+    const core = resolveLineItemKrw(spec, BOOK) as number;
+    expect(core).toBeGreaterThan(0);
+    for (const [time, isNight] of [['17:59', false], ['18:00', true], ['05:59', true], ['06:00', false]] as const) {
+      const night = isNight ? nightOnCore(core) : 0;
+      expect(resolveLineItemKrw(spec, { ...BOOK, pickupTime: time }), `${time} none`).toBe(core + night);
+      expect(
+        resolveLineItemKrw(spec, { ...BOOK, pickupTime: time, options: { ...ALL_OPTS, night: !isNight } }),
+        `${time} all`,
+      ).toBe(core + ALL_FLAT + night);
+    }
+  });
+  it('resolveLineItemKrw 가격 조정(priceModifierKrw)은 코어에 들어가 할증 기준액이 된다 — 옵션은 여전히 제외', () => {
+    const core = (resolveLineItemKrw(spec, BOOK) as number) + 10_000;
+    const total = resolveLineItemKrw(spec, { ...BOOK, pickupTime: '18:00', options: ALL_OPTS }, { priceModifierKrw: 10_000 });
+    expect(total).toBe(core + ALL_FLAT + nightOnCore(core));
+  });
+  it('computeCartTotalKrw — 야간 전부옵션 + 주간 카시트 두 줄, 줄별·합계 모두 할증은 코어만', () => {
+    const core = resolveLineItemKrw(spec, BOOK) as number;
+    const r = computeCartTotalKrw(spec, [
+      { booking: { ...BOOK, pickupTime: '18:00', options: ALL_OPTS } },
+      { booking: { ...BOOK, pickupTime: '17:59', options: { childSeat: true, night: true } } },
+    ]) as { ok: boolean; totalKRW: number; lines: Array<{ amountKRW: number }> };
+    const lineNight = core + ALL_FLAT + nightOnCore(core);
+    const lineDay = core + SEAT;
+    expect(r.ok).toBe(true);
+    expect(r.lines.map((l) => l.amountKRW)).toEqual([lineNight, lineDay]);
+    expect(r.totalKRW).toBe(lineNight + lineDay);
   });
 });
 

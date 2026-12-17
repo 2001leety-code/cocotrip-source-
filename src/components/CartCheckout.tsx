@@ -21,6 +21,10 @@ import { authFetch } from '@/lib/authFetch';
 import { useGuestSignup } from '@/hooks/useGuestSignup';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
 import type { Language } from '@/i18n';
+import { snapshotCartPickups, cartPickupsForOrder, type CartPickupSnapshot, type CartPickupRide } from '@/lib/confirmedPickup';
+import { CartConfirmedPickups } from '@/components/CartConfirmedPickups';
+import { bookingPlace, bookingRoute, bookingVehicle, reviewMemo } from '@/lib/bookingTravelLabel';
+import { cartPickupTime, cartPickupLabel } from '@/lib/cartPickupTime';
 import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
 
 type PaypalButtonsApi = { Buttons: (cfg: Record<string, unknown>) => { render: (sel: string) => void } };
@@ -55,7 +59,7 @@ function pickLang(language: string): Lang {
   return language === 'ko' || language === 'ja' || language === 'zh' ? language : 'en';
 }
 /** booking 의 채워진 필드만 라벨/값 쌍으로 (검수 표시용). */
-function formatBookingDetails(b: CartItemBooking, language: string): { label: string; value: string; full?: boolean }[] {
+function formatBookingDetails(b: CartItemBooking, language: string, displayName: string): { label: string; value: string; full?: boolean }[] {
   const lng = pickLang(language);
   const rows: { label: string; value: string; full?: boolean }[] = [];
   const lab = (m: L4) => m[lng];
@@ -64,16 +68,23 @@ function formatBookingDetails(b: CartItemBooking, language: string): { label: st
     if (b.dateEnd && b.dateEnd !== b.dateStart) d += ` ~ ${b.dateEnd}`;
     rows.push({ label: lab(DETAIL_LABELS.date), value: d });
   }
+  const pickupAt = cartPickupTime(b);
+  if (pickupAt) rows.push({ label: cartPickupLabel(language), value: `${pickupAt} KST` });
   if (b.passengers) rows.push({ label: lab(DETAIL_LABELS.pax), value: String(b.passengers) });
-  if (b.originKey && b.destKey) rows.push({ label: lab(DETAIL_LABELS.route), value: `${b.originKey} → ${b.destKey}` });
+  if (b.originKey && b.destKey) rows.push({ label: lab(DETAIL_LABELS.route), value: `${bookingPlace(b.originKey, lng)} → ${bookingPlace(b.destKey, lng)}` });
   if (b.durationDays && b.durationDays > 1) rows.push({ label: lab(DETAIL_LABELS.days), value: String(b.durationDays) });
   const veh = b.vehicle || b.vehicleType;
-  if (veh) rows.push({ label: lab(DETAIL_LABELS.vehicle), value: veh });
+  if (veh) rows.push({ label: lab(DETAIL_LABELS.vehicle), value: bookingVehicle(veh, lng) });
   // 서울 나이트투어 = 손님 호텔 픽업이 아니라 집합 장소(src/lib/meetingPoint.ts). 표시만 — 결제로 보내는 booking 은 그대로.
   if (isMeetingPointProduct(b.productType)) rows.push({ label: meetingPointFor(lng).label, value: meetingPointFor(lng).note });
-  else if (b.pickupLocation) rows.push({ label: lab(DETAIL_LABELS.pickup), value: b.pickupLocation });
+  else if (b.pickupLocation) {
+    const place = bookingPlace(b.pickupLocation, lng);
+    const terminal = b.airport?.terminal;
+    const showTerminal = b.productType?.startsWith('airport_') && b.pickupLocation === 'ICN' && (terminal === 'T1' || terminal === 'T2');
+    rows.push({ label: lab(DETAIL_LABELS.pickup), value: showTerminal ? `${place} ${terminal}` : place });
+  }
   // 나이트투어: 메모의 'Pickup: 손님 호텔' 조각도 화면에서만 뺀다(결제로 보내는 booking.memo 는 그대로).
-  const memo = isMeetingPointProduct(b.productType) ? memoWithoutPickup(b.memo) : b.memo;
+  const memo = isMeetingPointProduct(b.productType) ? memoWithoutPickup(b.memo) : reviewMemo(b, displayName);
   if (memo) rows.push({ label: lab(DETAIL_LABELS.notes), value: memo, full: true });
   return rows;
 }
@@ -86,6 +97,8 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
   const lng = pickLang(language);
   const [submittedItems, setSubmittedItems] = useState<CartItem[] | null>(null);
   const [orderID, setOrderID] = useState<string | null>(null);
+  const cartPickupRef = useRef<CartPickupSnapshot | null>(null);
+  const [confirmedRides, setConfirmedRides] = useState<CartPickupRide[]>([]);
   const [total, setTotal] = useState<{ usd: string; krw: number } | null>(null);
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -117,6 +130,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     if (outcome.kind === 'final') {
       // 표시 전용 — 서버 확정 응답(captureCartOrder data.payerEmail)의 결제자 이메일.
       setPayerEmail(typeof outcome.data.payerEmail === 'string' && outcome.data.payerEmail ? outcome.data.payerEmail : null);
+      setConfirmedRides(cartPickupsForOrder(cartPickupRef.current, orderId));
       clearRecovery(orderId); setStatus('success'); await clear(); return;
     }
     if (outcome.kind === 'review') { remember({ orderID: orderId, flow: 'cart', paymentStatus: outcome.captured ? 'CAPTURED' : 'NOT_CAPTURED', review: true }); setStatus('review'); if (!foreign) await clear(); return; }
@@ -162,6 +176,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         setStatus('idle');
       } else if (json.ok && json.data && json.data.orderID) {
         setOrderID(json.data.orderID);
+        cartPickupRef.current = snapshotCartPickups(json.data.orderID, items, language);
         setTotal({ usd: json.data.usdAmount, krw: json.data.totalKRW });
         setStatus('ready');
         loadSdk();
@@ -172,7 +187,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         const sl = SLOT_REJECT_LABELS[lng] || SLOT_REJECT_LABELS.en;
         const msg = json.code === 'SLOT_FULL' ? sl.SLOT_FULL : sl.DATE_UNAVAILABLE;
         const blocked = typeof json.itemIndex === 'number' ? items[json.itemIndex] : undefined;
-        setError(blocked ? `${blocked.displayName} — ${msg}` : msg);
+        setError(blocked ? `${bookingRoute(blocked.displayName, language)} — ${msg}` : msg);
         setStatus('error');
       } else {
         setError(json.error || 'Cart order failed');
@@ -301,6 +316,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         <div className="text-4xl mb-3 customer-checkout-success-icon">✅</div>
         <p className="text-white font-semibold mb-1 customer-checkout-state-title">{c.checkoutDone || 'Booking confirmed!'}</p>
         <p className="text-white/55 text-sm mb-5">{c.checkoutDoneSub || 'Confirmation emails are on the way.'}</p>
+        <CartConfirmedPickups rides={confirmedRides} lang={language} />
         {/* 게스트 전용(!user) — 로그인 사용자에겐 렌더 안 함. PayPalBookingButton 성공 오버레이와 같은 넛지. */}
         {!user && (
           <div className="mb-5 text-left">
@@ -338,11 +354,11 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         {reviewItems.map((item) => (
           <div key={item.id} className="bg-white/[0.04] rounded-xl p-3 border border-white/5 customer-checkout-item">
             <div className="flex items-baseline justify-between gap-2">
-              <p className="text-white text-sm font-medium break-words">{item.displayName}</p>
+              <p className="text-white text-sm font-medium break-words">{bookingRoute(item.displayName, language)}</p>
               {cartDisplayUsd(item) !== null ? <span className="text-[#C4956A] text-sm font-semibold shrink-0">${cartDisplayUsd(item)}</span> : null}
             </div>
             <div className="mt-2 space-y-1.5">
-              {formatBookingDetails(item.booking, language).map((row, i) => (
+              {formatBookingDetails(item.booking, language, item.displayName).map((row, i) => (
                 row.full ? (
                   // 긴 메모/요청사항 — 우측 좁은 칸 X, 전체폭 stacked + " | " 줄바꿈으로 가독성.
                   <div key={i} className="text-xs pt-1 border-t border-white/5 customer-checkout-row">

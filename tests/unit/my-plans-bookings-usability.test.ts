@@ -81,7 +81,7 @@ describe('서버 — planId 전달', () => {
 
   it('AI 플래너 예약에 planId 를 실어 보낸다', () => {
     expect(code).toContain('plan_issued_orders');
-    expect(code).toContain('planId: planIdByBookingId.get(doc.id)');
+    expect(code).toMatch(/planId: \(!cartReadOnly && planIdByBookingId\.get\(id\)\) \|\| null/);
   });
 
   it('조회 실패해도 예약 목록은 계속 뜬다 (fail-soft)', () => {

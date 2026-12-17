@@ -103,6 +103,11 @@ export interface BookingInfoFormProps {
   initialEmail?: string;
   /** 차터 위저드 저장 형식 "<메신저 종류>: <id>" (예 "WhatsApp: id"). parseInitialMessenger 로 분해. */
   initialMessenger?: string;
+  /** 2026-12-15: 재마운트 복원용 캐리어 수량(마운트 때 1회만 읽음). 차터 Step5 재진입 때 0 으로 보이던 버그.
+   *  레거시 부분 데이터(예 { large: 5 })는 빠진 칸·음수·숫자 아님을 0 으로 읽는다. 미제공 시 0/0/0. */
+  initialLuggage?: { small?: number; medium?: number; large?: number };
+  /** 2026-12-16: 캐리어 카운터 3개 바로 아래 렌더(isAirport 시에만). 차터 Step5 의 수하물 → 차량 수 권장 안내. 표시 전용. */
+  luggageNoteSlot?: React.ReactNode;
   /** 2026-11-21 (처리방침 제1조 만 14세 미만): 일행 중 아이 수를 아는 호출처(차터 Step4)가 넘긴다.
    *  > 0 이면 보호자 동의가 필수 동의에 들어간다. 미제공(투어 — 아이 칸 없음)이면
    *  폼이 "만 14세 미만 아이와 함께 가요" 를 묻고, 고르면 보호자 동의가 필수가 된다. */
@@ -126,6 +131,11 @@ function parseInitialMessenger(raw: string | undefined): { messenger: string; me
   const type = raw.slice(0, sep);
   if (!MESSENGER_OPTIONS.includes(type)) return fallback;
   return { messenger: type, messengerId: raw.slice(sep + 2) };
+}
+
+/** initialLuggage 한 칸 → Counter 값(0 이상 정수). 빠진 칸·음수·NaN·숫자 아님은 0. */
+function seedLuggageCount(raw: unknown): number {
+  return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
 }
 
 // Placeholder sample per default dial (digits only, no i18n). Must match the dial shown in the picker,
@@ -367,7 +377,11 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
     phone: '', email: props.initialEmail !== undefined ? props.initialEmail : '',
     ...parseInitialMessenger(props.initialMessenger),
     meetingPlace: '', flightNo: props.initialFlightNo !== undefined ? props.initialFlightNo : '',
-    arrivalTime: '', lugSmall: 0, lugMedium: 0, lugLarge: 0, notes: '',
+    arrivalTime: '',
+    lugSmall: seedLuggageCount(props.initialLuggage && props.initialLuggage.small),
+    lugMedium: seedLuggageCount(props.initialLuggage && props.initialLuggage.medium),
+    lugLarge: seedLuggageCount(props.initialLuggage && props.initialLuggage.large),
+    notes: '',
     addonMeeting: true, addonChildSeat: false, discountCode: '',
     agree1: false, agree2: false, agree3: false, agree4: false,
   }));
@@ -680,6 +694,7 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
                   <Counter label={s.lugMedium} value={f.lugMedium} onChange={(v) => set({ lugMedium: v })} />
                   <Counter label={s.lugLarge} value={f.lugLarge} onChange={(v) => set({ lugLarge: v })} />
                 </div>
+                {props.luggageNoteSlot}
               </div>
             </>
           )}

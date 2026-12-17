@@ -15,6 +15,9 @@ import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import { verifyUserToken } from './_shared/user-auth.js';
 import { bookingShowsReconciliation } from './_shared/pricing.js';
+import { bookingPickupTime } from './_shared/pickup-time.js';
+import { isNoRideBooking } from './_shared/booking-details.js';
+import { isCartChildBooking, loadOwnedCartBookings } from './_shared/owned-cart-bookings.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -71,7 +74,17 @@ export default async function handler(req, res) {
       db.collection('bookings').where('payerEmail', '==', userEmail).limit(50).get(),
     ]);
     const _seenIds = new Set(snapByEmail.docs.map(d => d.id));
-    const snap = { docs: [...snapByEmail.docs, ...snapByPayer.docs.filter(d => !_seenIds.has(d.id))] };
+    // 2026-12-16: cart 자식은 이메일 경로로 따로 들어오지 못한다 — 아래 ownerUid 경로로만 읽기 전용 표시.
+    const snap = { docs: [...snapByEmail.docs, ...snapByPayer.docs.filter(d => !_seenIds.has(d.id))]
+      .filter(d => !isCartChildBooking(d.data())) };
+
+    // 2026-12-16: 회원 cart 주문 자식 — 검증된 uid 의 cart_orders 만 근거. 조회 실패 = cart 줄만 빼고 일반 예약은 그대로.
+    let cartDocs = [];
+    try {
+      cartDocs = await loadOwnedCartBookings(db, auth.uid);
+    } catch (e) {
+      console.warn('[my-bookings] cart lookup failed (closed):', e && e.message);
+    }
 
     // 🔴 2026-07-28: AI 플래너 예약의 "플랜 보기"가 목록(/my-plans)으로만 갔다.
     //   해당 플랜으로 바로 가려면 planId 가 필요한데, 그 값은 발급 시점에
@@ -96,8 +109,7 @@ export default async function handler(req, res) {
     }
 
     const now = new Date();
-    const bookings = snap.docs.map(doc => {
-      const data = doc.data();
+    const shape = (id, data, cartReadOnly) => {
       const tourDate = data.tourDate || '';
       // PR #426 (Audit CY3 — 2026-05-14): pass tourTime so the refund-window
       // calculation isn't always anchored at 00:00 KST. Pre-fix a 6 PM tour
@@ -107,18 +119,20 @@ export default async function handler(req, res) {
       // to '00:00' for those (legacy behaviour preserved).
       const tourTime = data.tourTime || undefined;
       let policy = null;
-      if (tourDate && data.status === 'CONFIRMED') {
+      if (!cartReadOnly && tourDate && data.status === 'CONFIRMED') {
         try { policy = evaluateRefundPolicy({ tourDate, tourTime, tier, now }); } catch { /* ignore */ }
       }
       return {
-        id: doc.id,
-        bookingRef: data.bookingRef || doc.id,
+        id,
+        bookingRef: data.bookingRef || id,
         orderID: data.orderID,
         status: data.status || 'UNKNOWN',
         productType: data.productType,
         // 2026-12-14: 추정가 예약 정산 배지(MyBookingsTab) — 표식 또는 상품 코드, 취소된 예약은 정산할 운행이 없어 빼기.
         requiresReconciliation: bookingShowsReconciliation(data),
         tourDate,
+        // 2026-12-16: 손님이 보는 픽업 시각 — 메일·바우처와 같은 읽기(pickupTime 우선, 운행 없는 예약은 '').
+        displayPickupTime: isNoRideBooking(data) ? '' : bookingPickupTime(data) || '',
         pickupLocation: data.pickupLocation || '',
         dropoffLocation: data.dropoffLocation || '',
         paxCount: data.paxCount || 0,
@@ -140,9 +154,15 @@ export default async function handler(req, res) {
         // 2026-05-03 P1 fix: AI 플래너 booking은 tourDate 없음 — UI에서 분기 표시용
         provider: data.provider || 'paypal',
         // AI 플래너 예약에서 해당 플랜 상세로 바로 가기 위한 값 (없으면 목록으로 폴백).
-        planId: planIdByBookingId.get(doc.id) || null,
+        planId: (!cartReadOnly && planIdByBookingId.get(id)) || null,
+        // cart 줄 = 보기 전용(취소·변경·바우처 없음). 위 정책 값은 cart 줄에서 계산하지 않아 false/0/null.
+        ...(cartReadOnly ? { cartReadOnly: true } : {}),
       };
-    });
+    };
+    const bookings = [
+      ...snap.docs.map(doc => shape(doc.id, doc.data(), false)),
+      ...cartDocs.map(c => shape(c.id, c.data, true)),
+    ];
 
     res.writeHead(200, JSON_CORS);
     return res.end(JSON.stringify(_ok({ bookings, total: bookings.length })));

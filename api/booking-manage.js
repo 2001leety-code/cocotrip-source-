@@ -10,6 +10,8 @@ import { initAdminDb } from './_shared/firebase-admin.js';
 import { evaluateRefundPolicy } from './_refund-policy.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { bookingShowsReconciliation } from './_shared/pricing.js';
+import { bookingPickupTime } from './_shared/pickup-time.js';
+import { isNoRideBooking } from './_shared/booking-details.js';
 import { AUTH_REQUIRED_MESSAGE, verifyGuestManageToken, matchGuestBooking } from './_shared/booking-access.js';
 
 export const maxDuration = 15;
@@ -83,6 +85,8 @@ export default async function handler(req, res) {
         labels: Object.fromEntries(['ko', 'en', 'ja', 'zh'].map((l) => [l, customerServiceLabel({ productType, memo: booking.memo }, l)])),
         tourDate: booking.tourDate || '',
         tourTime: booking.tourTime || '',
+        // 2026-12-16: 손님이 보는 픽업 시각 — 메일·바우처와 같은 읽기(pickupTime 우선, 운행 없는 예약은 '').
+        displayPickupTime: isNoRideBooking(booking) ? '' : bookingPickupTime(booking) || '',
         paxCount: Number(booking.paxCount) || 0,
         pickupLocation: booking.pickupLocation || '',
         vehicleType: customerVehicleLabel(booking.vehicleType),

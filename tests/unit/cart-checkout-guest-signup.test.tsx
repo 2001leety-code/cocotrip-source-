@@ -10,7 +10,7 @@ import React from 'react';
 const mocks = vi.hoisted(() => ({ authFetch: vi.fn(), clear: vi.fn(async () => {}), user: null as null | { uid: string; email: string }, signIn: vi.fn(async () => {}) }));
 vi.mock('@/lib/authFetch', () => ({ authFetch: mocks.authFetch }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: mocks.user }) }));
-vi.mock('@/hooks/useCart', () => ({ useCart: () => ({ items: [{ id: 'item-1', displayName: 'Airport pickup', priceUSD: '100', priceKRW: 135000, booking: { dateStart: '2026-12-01', passengers: 2 } }], clear: mocks.clear }) }));
+vi.mock('@/hooks/useCart', () => ({ useCart: () => ({ items: [{ id: 'item-1', displayName: 'Airport pickup', priceUSD: '100', priceKRW: 135000, booking: { dateStart: '2026-12-01', passengers: 2, productType: 'tour_test', pickupLocation: 'Sample Park', memo: 'Tour: X | 2 pax | EN driver | Slot: AB @ 8:30' } }], clear: mocks.clear }) }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ t: {}, language: 'en' }) }));
 vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: mocks.signIn, auth: { currentUser: null } }));
 vi.mock('@/lib/firebase', () => ({ auth: {}, db: {} }));
@@ -54,6 +54,11 @@ async function payCart() {
 }
 
 describe('CartCheckout success — guest signup nudge', () => {
+  it('success UI shows the tour slot time as 08:30 KST and the pickup location', async () => {
+    await payCart();
+    expect(screen.getByText(/08:30 KST/)).toBeInTheDocument();
+    expect(screen.getByText(/Sample Park/)).toBeInTheDocument();
+  });
   it('guest: the nudge is shown with the payer email, and its button runs the shared Google sign-in', async () => {
     await payCart();
     const nudge = screen.getByTestId('guest-nudge');

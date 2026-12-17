@@ -9,7 +9,8 @@
 //   - 모든 차종(staria/staria_9/sprinter): licensedGuide 선택 시에만 englishGuidePerDay 가산.
 //     (2026-12-07 운영자: 스프린터 가이드도 선택. 예전 sprinter 자동 guide_required 가산은 없앰.)
 //   - airportPicket / childSeat: 정액 가산.
-//   - night: (코어 + 옵션합) × nightSurchargePercent% 반올림.
+//   - night: 코어(차량 운임)만 × nightSurchargePercent% 반올림. 옵션(가이드·픽켓·카시트)은
+//     할증 없이 정액으로 총액에 한 번만 더한다 (2026-12-15 운영자 결정).
 import { EXTRA_CHARGES } from '@/data/charterPricing';
 import type { WizardState, QuoteAddon } from '@/components/charter/types';
 
@@ -45,7 +46,7 @@ export function withDerivedNight(
   return { ...base, night: derived };
 }
 
-/** 옵션·야간할증 KRW — coreKrw(코어 상품가) 기준. 서버 charterExtrasKrw 미러. */
+/** 옵션·야간할증 KRW — 야간할증 기준액 = coreKrw(코어 상품가)만. 서버 charterExtrasKrw 미러. */
 export function charterExtrasKrw(
   coreKrw: number | null | undefined,
   _vehicle: string | null | undefined, // 차종별 가산 없음(가이드도 선택) — 서버 시그니처와 맞추려 남김
@@ -65,7 +66,7 @@ export function charterExtrasKrw(
   const addonsKRW = addons.reduce((s, a) => s + a.amountKRW, 0);
   const nightPct = EXTRA_CHARGES.nightSurchargePercent || 20;
   const isNight = opt.night === true;
-  const surchargeKRW = isNight ? Math.round((core + addonsKRW) * (nightPct / 100)) : 0;
+  const surchargeKRW = isNight ? Math.round(core * (nightPct / 100)) : 0;
 
   return {
     addons,

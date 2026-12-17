@@ -2399,7 +2399,7 @@
     "childSeat": "儿童座椅",
     "notes": "要求（选填）",
     "notesPlaceholder": "例: 航班号、特殊要求",
-    "nightWarn": "夜间时段 — {pct}%加收",
+    "nightWarn": "夜间仅对车费加收{pct}%，可选服务不加收。",
     "payBlock": "预付（PayPal）",
     "payVehicleLine": "车辆费（含过路费·停车费）",
     "receiptTitle": "报价单",

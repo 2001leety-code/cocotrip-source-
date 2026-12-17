@@ -75,11 +75,11 @@ describe('server KRW for Sprinter (audit repro inputs)', () => {
   it('charter_seoul_city + sprinter = ₩600,000 (was ₩350,000)', () => {
     expect(resolveKrwAmount(SPEC, 'charter_seoul_city', 10, 1, 'sprinter')).toBe(600_000);
   });
-  it('options and night on top (server charter-extras): guide 900,000 · 19:00 720,000 · both 1,080,000', () => {
+  it('options and night on top (server charter-extras): guide 900,000 · 19:00 720,000 · both 1,020,000 (night on vehicle fare only)', () => {
     expect(line('charter_seoul_city', 'sprinter')).toBe(600_000);
     expect(line('charter_seoul_city', 'sprinter', { options: { licensedGuide: true } })).toBe(900_000);
     expect(line('charter_seoul_city', 'sprinter', { pickupTime: '19:00' })).toBe(720_000);
-    expect(line('charter_seoul_city', 'sprinter', { pickupTime: '19:00', options: { licensedGuide: true } })).toBe(1_080_000);
+    expect(line('charter_seoul_city', 'sprinter', { pickupTime: '19:00', options: { licensedGuide: true } })).toBe(1_020_000);
   });
   it('night edges 17:59 / 18:00 / 05:59 / 06:00', () => {
     expect(line('charter_seoul_city', 'sprinter', { pickupTime: '17:59' })).toBe(600_000);
