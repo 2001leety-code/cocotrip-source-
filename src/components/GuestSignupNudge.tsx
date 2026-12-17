@@ -1,29 +1,45 @@
 import type { Language } from '@/i18n';
 
 /**
- * 게스트 → 회원 전환 넛지 (2026-08-19, funnel audit 후속).
- *
- * 결제 성공 오버레이의 주 CTA(View Booking)는 /my-plans?tab=bookings 로 가는데
- * 그 경로가 로그인 게이트(AuthRequired) 다. 게스트 결제(uid=null)는 이유도 모른 채
- * 로그인 벽을 만난다. 이 컴포넌트는 그 앞에서 "결제와 같은 이메일로 가입하면
- * 이 예약이 자동으로 연결된다"고 설명하고 구글 로그인 버튼을 준다.
- *
- * 순수 표시 컴포넌트 — firebase 를 직접 import 하지 않는다(테스트 용이성).
- * 로그인 실행은 onGoogleLogin prop 으로 부모(PayPalBookingButton)가 주입한다.
- *
- * ⚠️ 정직한 문구: "무조건 연결된다"고 약속하지 않는다 — /api/my-bookings.js 의
- * payerEmail 폴백 조회는 **가입 이메일이 결제 이메일과 같을 때만** 동작한다
- * (다른 이메일로 가입하면 이 예약은 안 붙는다).
+ * 단건 예약은 동일 이메일 조회가 가능하지만 장바구니는 결제 시 회원 계정으로만 조회한다.
+ * 비회원 장바구니에는 관리 링크가 없으므로 상품별 확인 메일을 안내한다.
+ * 로그인 처리는 부모가 전달한 콜백으로만 실행한다.
  */
 interface Props {
   language: Language;
+  bookingKind?: 'single' | 'cart';
   email?: string | null;
   onGoogleLogin: () => void;
   authLoading: boolean;
   authError: string | null;
 }
 
-const NUDGE_LABELS: Record<Language, { title: string; body: (email?: string | null) => string; cta: string; loading: string }> = {
+type Notice = { title: string; body: (email?: string | null) => string };
+
+const CART_NOTICE: Record<Language, Notice> = {
+  ko: {
+    title: '비회원 예약 확인 방법',
+    body: (email) =>
+      `PayPal 결제 이메일 주소${email ? `(${email})` : ''}로 받은 상품별 예약 확인 메일을 열어 보세요. 가입은 선택 사항이며, 이번 예약은 계정에 자동으로 추가되지 않습니다.`,
+  },
+  en: {
+    title: 'Guest booking details',
+    body: (email) =>
+      `Open the confirmation email for each item. We send it to your PayPal email address${email ? ` (${email})` : ''}. Signing up is optional and won’t automatically add this booking to your account.`,
+  },
+  ja: {
+    title: 'ゲスト予約の確認方法',
+    body: (email) =>
+      `PayPalのお支払いに使用したメールアドレス${email ? `（${email}）` : ''}に届く、商品ごとの予約確認メールをご覧ください。会員登録は任意です。登録しても今回の予約はアカウントに自動的に追加されません。`,
+  },
+  zh: {
+    title: '如何查看游客预订',
+    body: (email) =>
+      `请在 PayPal 付款邮箱${email ? `（${email}）` : ''}中查看每个项目的预订确认邮件。无需注册。即使注册，本次预订也不会自动添加到您的账户。`,
+  },
+};
+
+const NUDGE_LABELS: Record<Language, Notice & { cta: string; loading: string }> = {
   ko: {
     title: '가입하고 이 예약을 마이페이지에서 확인하세요',
     body: (email) =>
@@ -54,13 +70,14 @@ const NUDGE_LABELS: Record<Language, { title: string; body: (email?: string | nu
   },
 };
 
-export function GuestSignupNudge({ language, email, onGoogleLogin, authLoading, authError }: Props) {
+export function GuestSignupNudge({ language, bookingKind = 'single', email, onGoogleLogin, authLoading, authError }: Props) {
   const t = NUDGE_LABELS[language] || NUDGE_LABELS.en;
+  const notice = bookingKind === 'cart' ? CART_NOTICE[language] || CART_NOTICE.en : t;
   return (
     <div className="bg-white/[0.04] border border-[#7C5CFC]/25 rounded-2xl p-4 space-y-3">
       <div>
-        <p className="text-sm font-semibold text-white/90">{t.title}</p>
-        <p className="text-xs text-white/55 mt-1 leading-relaxed">{t.body(email)}</p>
+        <p className="text-sm font-semibold text-white/90">{notice.title}</p>
+        <p className="text-xs text-white/55 mt-1 leading-relaxed">{notice.body(email)}</p>
       </div>
       <button
         type="button"

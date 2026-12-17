@@ -311,12 +311,15 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       <div className="cocotrip-mobile-cart-checkout p-6 text-center">
         <div className="text-4xl mb-3 customer-checkout-success-icon">✅</div>
         <p className="text-white font-semibold mb-1 customer-checkout-state-title">{c.checkoutDone || 'Booking confirmed!'}</p>
-        <p className="text-white/55 text-sm mb-5">{c.checkoutDoneSub || 'Confirmation emails are on the way.'}</p>
+        {user && (
+          <p className="text-white/55 text-sm mb-5">{c.checkoutDoneSub || 'Confirmation emails are on the way.'}</p>
+        )}
         <CartConfirmedPickups rides={confirmedRides} lang={language} />
-        {/* 게스트 전용(!user) — 로그인 사용자에겐 렌더 안 함. PayPalBookingButton 성공 오버레이와 같은 넛지. */}
+        {/* 비회원 장바구니는 로그인 없이 확인 메일로 예약 내역을 본다. */}
         {!user && (
           <div className="mb-5 text-left">
             <GuestSignupNudge
+              bookingKind="cart"
               language={language as Language}
               email={payerEmail}
               onGoogleLogin={handleGuestSignup}
