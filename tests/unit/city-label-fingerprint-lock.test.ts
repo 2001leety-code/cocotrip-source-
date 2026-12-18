@@ -17,9 +17,9 @@ const LANGS = Object.keys(LOCALES) as Lang[];
 const label = (lang: Lang, key: string) => (LOCALES[lang].planner as unknown as Record<string, string>)[`city_${key}`];
 
 // 위자드가 보내는 모양(usePlannerHandlers·plannerIntent): regions = 표시 이름, area = 첫 이름의 키, 입·출국 도시 = 키.
-function fingerprint(regions: string[]) {
+function fingerprint(regions: string[], extra: Record<string, unknown> = { arrival_city: 'seoul', departure_city: 'busan' }) {
   const n = normalizePrepayInput({
-    regions, area: cityNameToAreaKey(regions[0]), arrival_city: 'seoul', departure_city: 'busan',
+    regions, area: cityNameToAreaKey(regions[0]), ...extra,
     dietaryRestrictions: [], startDate: '2099-12-01', durationDays: 3,
   });
   expect(n.ok, JSON.stringify(n)).toBe(true);
@@ -32,6 +32,9 @@ describe('도시 표시 이름이 어느 언어든 키와 결제 지문이 같�
       expect(cityNameToZoneKey(name)).toBe(key);
       expect(cityNameToAreaKey(name)).toBe(cityNameToAreaKey(label('en', key)));
       expect(fingerprint([name])).toBe(fingerprint([label('en', key)]));
+      // 한 도시·입출국 도시 없음 + v1 의 도시 키(서버가 이름과 대조한다): 막히지 않고 지문도 같다.
+      const v1 = { planner_intent_v1: { cityKeys: [key] } };
+      expect(fingerprint([name], v1)).toBe(fingerprint([label('en', key)], v1));
       // 둘째 도시로 들어가도, 첫 도시와 언어가 섞여도 같다.
       expect(fingerprint([label('ko', 'jeju'), name])).toBe(fingerprint([label('en', 'jeju'), label('en', key)]));
     }
