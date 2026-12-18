@@ -1204,6 +1204,27 @@ describe('E. place-search — 숙박·거리를 한 번 더 찾아 앞에 올리
     expect(translateManyMock).toHaveBeenCalledTimes(1);
   });
 
+  // 2026-12-19 미리보기 실측: 차터 칸은 10줄을 부른다. 영어 그대로 찾은 결과에 다른 호텔(프레지던트 호텔)이 끼어 있어 "숙박 줄이 이미 있다"로 보고 안 찾았다.
+  it('1-1. 10줄 화면: 영어 검색에 딸려 온 다른 호텔은 숙박 줄로 안 친다 → 호텔을 더 찾아 앞에', async () => {
+    const ko = rows([['피에르가니에르서울', '음식점>프랑스음식'], ['더그랜드롯데 서울 라세느', '음식점>뷔페'], ['더그랜드롯데 서울 델리카한스', '카페,디저트>베이커리'],
+      ['시그니엘 서울 STAY', '음식점>프랑스음식'], ['롯데호텔 월드 라세느', '음식점>뷔페']]);
+    const raw = rows([['피에르가니에르서울', '음식점>프랑스음식'], ['더그랜드롯데 서울 도림', '중식>중식당'], ['더그랜드롯데 서울 무궁화', '한식>한정식'],
+      ['프레지던트 호텔', '숙박>호텔'], ['더그랜드롯데 서울 모모야마', '음식점>일식>일식당']]);
+    toKoMock.mockResolvedValue('롯데호텔 서울');
+    naverReturns({ 'Lotte Hotel Seoul': raw, '롯데호텔 서울': ko, '롯데호텔 서울 숙박': LOTTE_STAY });
+    const { body } = await search('Lotte Hotel Seoul', 'en', '10');
+    expect(queriesSent()).toEqual(['Lotte Hotel Seoul', '롯데호텔 서울', '롯데호텔 서울 숙박']);
+    expect(names(body)).toEqual([...titles(LOTTE_STAY).slice(0, 3), ...titles(ko), '더그랜드롯데 서울 도림', '더그랜드롯데 서울 무궁화']);
+  });
+
+  it('1-2. 한글 검색 결과에 숙박 줄이 있으면(Shilla Hotel Seoul, 10줄) 더 찾지 않는다', async () => {
+    toKoMock.mockResolvedValue('신라호텔 서울');
+    naverReturns({ 'Shilla Hotel Seoul': LOTTE, '신라호텔 서울': SHILLA });
+    const { body } = await search('Shilla Hotel Seoul', 'en', '10');
+    expect(queriesSent()).toEqual(['Shilla Hotel Seoul', '신라호텔 서울']);
+    expect(names(body)[0]).toBe('서울신라호텔');
+  });
+
   it('2. 롯데호텔(ko) → 숙박 검색 1번 더, 첫 줄 숙박, ko 응답에도 queryKo(화면이 다시 줄 세우지 않게)', async () => {
     naverReturns({ 롯데호텔: LOTTE, '롯데호텔 숙박': LOTTE_STAY });
     const { body } = await search('롯데호텔', 'ko', '5');
@@ -1216,6 +1237,7 @@ describe('E. place-search — 숙박·거리를 한 번 더 찾아 앞에 올리
   it.each([
     ['3. 숙박 줄이 이미 있음', '신라호텔 서울', SHILLA],
     ['6. 주민센터를 찾는 검색', '명동 주민센터', MYEONGDONG],
+    ['6-2. 숫자 붙은 행정동 이름', '이태원2동', ITAEWON],
     ['6-1. 이미 "거리"로 끝나는 검색', '명동거리', MYEONGDONG],
     ['7. 첫 줄이 행정복지센터가 아님', '인사동', INSADONG],
   ])('%s(%s) → 네이버 1번, 응답은 예전 그대로', async (_label, query, list) => {

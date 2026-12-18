@@ -72,13 +72,16 @@ function wantsKoreanQuery(q, lang) {
 const LODGING_RE = /호텔|리조트|게스트하우스|호스텔|모텔|펜션|레지던스|민박|숙소/;
 const isTownOffice = (it) => it.category.includes('행정복지센터');
 const squash = (s) => String(s || '').replace(/\s+/g, '');
-function extraSearchFor(koText, rows) {
+// rows = 화면에 나갈 줄, koRows = 한글 검색 결과만. 숙박 줄이 있는지는 koRows 로 본다 — 외국어 그대로 찾은 결과에는 이름만 비슷한
+// 다른 호텔이 끼어든다(2026-12-19 실측: "Lotte Hotel Seoul" 10줄의 8번째가 프레지던트 호텔이라 롯데호텔을 안 찾았다).
+function extraSearchFor(koText, rows, koRows) {
+  const hasLodging = koRows.some((it) => it.category.startsWith('숙박'));
   // 친 이름 그대로인 곳이 있으면(호텔 안 식당 이름 등) 그 줄을 첫 줄로 둔다.
-  const fits = (it) => it.category.startsWith('숙박') || squash(it.name) === squash(koText);
-  if (LODGING_RE.test(koText) && !koText.includes('숙박') && !rows.some(fits)) {
+  const hasExactName = rows.some((it) => squash(it.name) === squash(koText));
+  if (LODGING_RE.test(koText) && !koText.includes('숙박') && !hasLodging && !hasExactName) {
     return { query: `${koText} 숙박`, category: '숙박' };
   }
-  if (rows.length > 0 && isTownOffice(rows[0]) && !/주민센터|행정복지센터|동사무소|구청|시청|거리$/.test(koText)) {
+  if (rows.length > 0 && isTownOffice(rows[0]) && !/주민센터|행정복지센터|동사무소|구청|시청|거리$|\d동$/.test(koText)) {
     return { query: `${koText}거리`, category: '여행,명소' };
   }
   return null;
@@ -214,12 +217,13 @@ export default async function handler(req, res) {
     // 번역 전에 limit 개로 자른다(번역 LLM 호출 수가 늘지 않게). 둘째 검색 실패(null)·0건 = 예전 결과 그대로.
     // LLM 답은 검색어로만 쓴다 — 좌표·이름은 네이버 결과 그대로.
     let picked = rawOut;
+    let koRows = rawOut; // 한글로 쳤으면 첫 검색이 곧 한글 검색이다
     let queryKo = null;
     const koQuery = koQueryPromise ? await koQueryPromise : null;
     if (koQuery) {
       const koItems = await searchNaverLocal(koQuery, { display: limit, timeoutMs: 3000 });
       if (Array.isArray(koItems) && koItems.length > 0) {
-        const koRows = koItems.map(toRow);
+        koRows = koItems.map(toRow);
         const merged = uniqueRows([...koRows, ...rawOut]);
         // 자르기 전에 줄을 세운다(2026-12-09 미리보기 실측: 호텔을 한글로 찾으면 "호텔 안 식당" 5줄이 앞을 채워 진짜 호텔 줄이 잘렸다).
         //   ① 이름이 한글 검색어와 같은 줄(띄어쓰기 무시) ② 두 검색이 다 준 줄 ③ 나머지.
@@ -239,7 +243,7 @@ export default async function handler(req, res) {
     // 2026-12-19 web-10-03: 숙박 줄이 없거나 주민센터가 첫 줄이면 한 번 더 찾아 맞는 분류만 앞에 올린다(규칙 = extraSearchFor).
     // 올릴 줄이 없으면(실패·0건·다른 분류뿐) 아무것도 안 바꾼다. 번역 전에 limit 로 자른다 — 번역 호출 수는 그대로.
     const koText = queryKo || (HANGUL_RE.test(queryRaw) ? queryRaw : null);
-    const extra = koText && Date.now() - startedAt <= EXTRA_SEARCH_UNTIL_MS ? extraSearchFor(koText, picked) : null;
+    const extra = koText && Date.now() - startedAt <= EXTRA_SEARCH_UNTIL_MS ? extraSearchFor(koText, picked, koRows) : null;
     if (extra) {
       const found = await searchNaverLocal(extra.query, { display: 5, timeoutMs: EXTRA_SEARCH_TIMEOUT_MS });
       const raised = (found || []).map(toRow).filter((it) => it.category.startsWith(extra.category)).slice(0, EXTRA_ROWS_MAX);
