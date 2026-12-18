@@ -298,6 +298,15 @@ describe('기본 = 개수만 셈 (스위치 꺼짐)', () => {
     expect(counts.sheet_leads).toBeUndefined();
   });
 
+  it('빠른예약 확인 대기(30분짜리)는 1개월이 아니라 하루만 둔다', async () => {
+    const fake = makeDb({ quick_book_pending: {
+      old: { createdAt: ts('2026-11-18T23:00:00'), parsedData: { customerName: 'Test Buyer' } },
+      today: { createdAt: ts('2026-11-21T04:30:00'), parsedData: {} },
+    } });
+    await run(fake, { PRIVACY_RETENTION_DELETE_ENABLED: 'true' });
+    expect([...fake.col('quick_book_pending').keys()]).toEqual(['today']);
+  });
+
   it('결과·상태 문서에 손님 값이 없다', async () => {
     const fake = makeDb(seed());
     const result = await run(fake);

@@ -14,8 +14,9 @@
  *
  * This helper:
  *   - wraps sendEmail with try/catch
- *   - on failure: writes `pending_email_retries/{autoId}` (payload +
- *     reason + attempts counter) and fires a Telegram `booking` alert
+ *   - on failure: with a `db`, writes `pending_email_retries/{autoId}` (payload +
+ *     reason + attempts counter); always fires a Telegram `booking` alert that
+ *     says "queued" only when that write succeeded
  *   - always resolves (caller fire-and-forget safe)
  *
  * The retry queue is swept by the `email-retry-sweep` cron (5 minutes)
@@ -66,6 +67,7 @@ export async function sendCustomerEmailWithAlert({ db, to, subject, html, text, 
 
     // 1) Persist for cron retry — autoId because the same booking may have
     //    multiple email touches (confirm, refund, modify).
+    let queued = false;
     if (db) {
       try {
         const { FieldValue } = await import('firebase-admin/firestore');
@@ -81,6 +83,7 @@ export async function sendCustomerEmailWithAlert({ db, to, subject, html, text, 
           status: 'pending',
           attempts: 0,
         });
+        queued = true;
       } catch (persistErr) {
         console.error('[customer-email] retry persist failed:', persistErr.message);
       }
@@ -94,8 +97,10 @@ export async function sendCustomerEmailWithAlert({ db, to, subject, html, text, 
       context.emailType ? `<b>종류:</b> ${context.emailType}` : '',
       `<b>실패사유:</b> ${reason.replace(/[<>&]/g, '_').slice(0, 250)}`,
       ``,
-      `→ <code>${RETRY_COLLECTION}</code> 등록됨, 5분 cron 자동 재시도`,
-      `→ 즉시 수동: 운영자가 직접 이메일 발송 / 사용자 채팅 안내`,
+      // 정말 저장했을 때만 "등록됨" — booking-confirm 은 db 를 넘기지 않아 자동으로 다시 가지 않는다.
+      ...(queued
+        ? [`→ <code>${RETRY_COLLECTION}</code> 등록됨, 5분 cron 자동 재시도`, `→ 즉시 수동: 운영자가 직접 이메일 발송 / 사용자 채팅 안내`]
+        : [`→ 자동으로 다시 보내지 않습니다. 손님이 받았는지 확인하고 손으로 보내 주세요.`]),
     ].filter(Boolean).join('\n');
     notify('booking', alertLines).catch((alertErr) => {
       console.error('[customer-email] notify failed:', alertErr.message);

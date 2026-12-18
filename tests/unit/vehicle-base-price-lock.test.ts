@@ -3,13 +3,13 @@
  *
  * The customer-facing Staria base lives in one SSOT value (pricing_spec
  * daily_tour_prices['seoul-city'].priceKRW), but the same number is also
- * hard-coded in the AI planner, the AI QA agent, the chat prompt and the
- * admin Telegram quick quote. A price change that touches only one of them
- * leaves the others quoting the old price, so this test ties them together.
+ * hard-coded in the AI planner, the AI QA agent and the chat prompt.
+ * A price change that touches only one of them leaves the others quoting
+ * the old price, so this test ties them together.
  * Sprinter: operator 2026-12-07 — Seoul city 8h Sprinter vehicle = ₩600,000 (spec
  * daily_tour_prices['seoul-city'].vehiclePriceKRW.sprinter). The guide ₩300,000/day is optional.
- * Every other Sprinter price stays Staria × 2.0. The AI planner, its prompt and the
- * admin quick quote repeat the 8h number, so they are tied to the spec below too.
+ * Every other Sprinter price stays Staria × 2.0. The AI planner and its prompt
+ * repeat the 8h number, so they are tied to the spec below too.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -51,10 +51,13 @@ describe('Staria 8h base price — every hard-coded copy follows the spec', () =
     expect(read('api', 'chat.js')).toContain(`- Base: ₩${BASE.toLocaleString('en-US')} for 8 hours`);
   });
 
-  it('admin Telegram quick quote uses the same Staria base', () => {
-    const src = read('api', 'telegram-webhook-admin.js');
-    expect(src).toContain('return pax <= 8 ? 350_000 : 450_000;');
-    expect(src).not.toContain('330_000');
+  // Operator 2026-12-15: the bot keeps no fares of its own. Values are checked in quick-book-form-20261215.test.ts.
+  it('admin Telegram quick quote has no hard-coded fare', () => {
+    for (const src of [read('api', 'telegram-webhook-admin.js'), read('api', '_shared', 'quick-book-form.js')]) {
+      expect(src).not.toMatch(/\b\d{2,3}_000\b/);
+      expect(src).not.toContain(String(BASE));
+    }
+    expect(read('api', 'telegram-webhook-admin.js')).toContain('quoteQuickBook(data)');
   });
 });
 
@@ -73,10 +76,5 @@ describe('Sprinter Seoul 8h vehicle price — every hard-coded copy follows the 
     expect(src).toContain(`- sprinter (9-15 pax): ₩${SPRINTER_8H!.toLocaleString('en-US')}/8hrs`);
     expect(src).not.toContain('₩450,000/8hrs');
     expect(src).not.toContain('required by law'); // guide is optional since 2026-12-07
-  });
-
-  it('admin Telegram day-tour quick quote uses the same Sprinter number', () => {
-    const src = read('api', 'telegram-webhook-admin.js');
-    expect(src).toContain(`if (vehicle === 'sprinter') return ${SPRINTER_8H!.toLocaleString('en-US').replace(/,/g, '_')};`);
   });
 });
