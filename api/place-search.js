@@ -69,7 +69,7 @@ function wantsKoreanQuery(q, lang) {
 // 2026-12-19 web-10-03: 운영 실측 — "롯데호텔" 은 호텔 안 식당만, "명동"·"이태원" 은 주민센터가 첫 줄로 온다.
 // 맞는 줄이 없을 때만 낱말을 붙여 한 번 더 찾는다 → { query, category: 앞에 올릴 분류의 앞부분 }, 필요 없으면 null.
 // "스테이"는 일부러 뺐다("스테이크"에 걸린다). 강남 → 강남구청, 홍대 → 홍익대학교는 이 규칙으로 안 고친다.
-const LODGING_RE = /호텔|리조트|게스트하우스|호스텔|모텔|펜션|레지던스|민박|숙소/;
+const LODGING_RE = /호텔|리조트|게스트하우스|호스텔|모텔|펜션|레지던스|민박|숙소|숙박/;
 const isLodging = (it) => it.category.startsWith('숙박');
 const isTownOffice = (it) => it.category.includes('행정복지센터');
 const squash = (s) => String(s || '').replace(/\s+/g, '');
