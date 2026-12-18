@@ -33,6 +33,14 @@ export function charterPickupPlace(state: WizardState): string {
 }
 
 /**
+ * 바로 결제의 하차 장소. 손님이 고른 주소가 먼저다 — 주소를 고르면 가격용 지역 코드(destinationKey)도 같이 채워지므로
+ * 코드를 먼저 쓰면 예약·메일·배차에 "강릉"만 남는다. 보여 주는 칸이고 가격은 resolved.destKey 로 따로 간다.
+ */
+export function charterDropoffPlace(state: WizardState): string {
+  return cartPickupText(state.destinationCustom) || cartPickupText(state.destinationKey);
+}
+
+/**
  * 차터 결제 가능 항목 → 장바구니 항목. 부적합이면 null(담기 버튼 미노출).
  * 제외: 비결제(payable=false) / 견적문의(charter_custom_estimate, backend SSOT 미해석=INVALID_LINE) / AI플래너(정책).
  */

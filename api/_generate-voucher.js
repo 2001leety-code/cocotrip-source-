@@ -27,7 +27,7 @@ import { RECONCILIATION_NOTICE } from './_shared/estimate-consent.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { customerPickupLabel, customerDropoffLabel } from './_shared/place-labels.js';
-import { isNoRideBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_VOUCHER_NOTE, MEETING_POINT_VOUCHER_READY, MEETING_POINT_VOUCHER_DRIVER } from './_shared/booking-details.js';
+import { isNoRideBooking, isAirportBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_VOUCHER_NOTE, MEETING_POINT_VOUCHER_READY, MEETING_POINT_VOUCHER_DRIVER } from './_shared/booking-details.js';
 import { pdfFontFamily, pdfLang } from './_shared/pdf-fonts.js';
 
 const VOUCHER_VEHICLES = new Set(['Hyundai Staria', 'Sprinter', 'Bus']);
@@ -46,6 +46,8 @@ function buildVoucherHtml(booking, qrDataUrl) {
   const lang = pdfLang(booking.language);
   // 2026-12-14 (운영자 문구 승인): 서울 나이트투어는 손님 호텔 대신 집합 장소(사이트 src/data/tours.ts 집합 정류지)를 쓴다.
   const meetAt = isMeetingPointBooking(booking);
+  // 2026-12-19: 확인 메일과 같은 규칙 — 공항 예약에는 호텔 로비를 말하지 않는다.
+  const isAirport = isAirportBooking(booking);
   const bookingRef = escapeHtml(booking.bookingRef || 'CT-PENDING');
   const transactionId = escapeHtml(booking.transactionId || '-');
   const customerName = escapeHtml(booking.customerName || '');
@@ -53,7 +55,7 @@ function buildVoucherHtml(booking, qrDataUrl) {
   const product = escapeHtml(customerServiceLabel(booking, 'en'));
   const tourDate = escapeHtml(booking.tourDate || '');
   // 2026-12-19: 저장 코드 대신 영어 이름. 'CUSTOM' 만 저장된 옛 예약은 픽업 줄을 안 그린다.
-  const pickupLocation = escapeHtml(customerPickupLabel(booking.pickupLocation, 'en') || (booking.pickupLocation ? '' : 'Hotel Lobby'));
+  const pickupLocation = escapeHtml(customerPickupLabel(booking.pickupLocation, 'en') || (booking.pickupLocation || isAirport ? '' : 'Hotel Lobby'));
   const dropoffLocation = escapeHtml(customerDropoffLabel(booking.dropoffLocation, 'en') || '-');
   const paxCount = escapeHtml(booking.paxCount || 1);
   // 2026-12-13 (운영자 "비면 줄 빼기"): 차종이 없으면 'Staria' 를 채우지 않고 Vehicle 줄을 안 그린다.
@@ -250,7 +252,7 @@ function buildVoucherHtml(booking, qrDataUrl) {
       <h3>IMPORTANT NOTES</h3>
       <ul>${noRide ? '' : `
         <li>${meetAt ? MEETING_POINT_VOUCHER_READY : 'Please be ready 10 minutes before pickup time'}</li>`}
-        <li>Contact CocoTrip via WhatsApp if needed</li>${noRide ? '' : `
+        <li>Contact CocoTrip via WhatsApp if needed</li>${noRide || (isAirport && !meetAt) ? '' : `
         <li>${meetAt ? MEETING_POINT_VOUCHER_NOTE : 'Driver will hold a sign with your name at hotel lobby'}</li>`}
       </ul>
     </div>

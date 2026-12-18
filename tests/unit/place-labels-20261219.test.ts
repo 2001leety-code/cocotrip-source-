@@ -141,6 +141,21 @@ describe('voucher PDF (English)', () => {
     expect(row(empty, 'Destination')).toBe('-');
   });
 
+  // 확인 메일은 2026-12-13 부터 공항 예약에 호텔 로비 줄을 안 낸다 — 첨부 바우처도 같은 말을 한다.
+  it('airport bookings never mention a hotel lobby, like the mail', async () => {
+    for (const b of [
+      { product: 'airport_seoul_central', pickupLocation: 'ICN' },
+      { productType: 'combo_airport_nami', product: undefined, pickupLocation: '' },
+      { product: 'charter_transfer', pickupLocation: 'ICN', airport: { terminal: 'T1' } },
+    ]) {
+      setContent.mockClear();
+      expect(await voucher(b)).not.toMatch(/hotel lobby/i);
+      expect(buildDefaultConfirmationEmail({ ...BASE, ...b }, null, null, 'en', true).text).not.toMatch(/hotel lobby/i);
+    }
+    setContent.mockClear();
+    expect(await voucher({ product: 'charter_dmz', pickupLocation: 'Example Hotel' })).toContain('Driver will hold a sign with your name at hotel lobby');
+  });
+
   it('still escapes what the guest typed', async () => {
     const html = await voucher({ product: 'charter_transfer', pickupLocation: '<b>Hotel</b>', dropoffLocation: '<i>x</i>' });
     expect(html).toContain('&lt;b&gt;Hotel&lt;/b&gt;');

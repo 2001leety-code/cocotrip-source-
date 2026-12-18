@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { resolveProductType } from '../../src/components/charter/resolveProductType';
 import { INITIAL_WIZARD_STATE, type WizardState } from '../../src/components/charter/types';
-import { buildCharterCartItem, charterPickupPlace } from '../../src/components/charter/charterCartItem';
+import { buildCharterCartItem, charterDropoffPlace, charterPickupPlace } from '../../src/components/charter/charterCartItem';
 import { stripUndefined } from '../../src/lib/cart-types';
 import { cartPickupsForOrder, snapshotCartPickups } from '../../src/lib/confirmedPickup';
 import { buildCartChildBookings } from '../../api/_shared/cart-capture.js';
@@ -172,10 +172,24 @@ describe('single checkout uses the same pickup place as the cart', () => {
     if (item) expect(item.booking.pickupLocation).toBe(expected);
   });
 
+  // 2026-12-19: 주소를 고르면 가격용 지역 코드(destinationKey)도 같이 채워진다 → 코드가 주소를 가리면 안 된다.
+  it.each([
+    [{ destinationKey: 'GANGNEUNG' }, 'GANGNEUNG'],
+    [{ destinationKey: 'GANGNEUNG', destinationCustom: 'Synthetic Beach Hotel, 1 Test-ro' }, 'Synthetic Beach Hotel, 1 Test-ro'],
+    [{ destinationKey: undefined, destinationCustom: '1 Test-ro' }, '1 Test-ro'],
+    [{ destinationKey: 'CUSTOM', destinationCustom: 'Station Exit 1' }, 'Station Exit 1'],
+    [{ destinationKey: 'CUSTOM' }, ''],
+    [{ destinationKey: undefined }, ''],
+  ])('drop-off %j → %s', (more, expected) => {
+    expect(charterDropoffPlace(make('day_tour', '12:00', more))).toBe(expected);
+  });
+
   it('both PayPal buttons and the WhatsApp text call it', () => {
     const page = readFileSync('src/pages/CharterNewPage.tsx', 'utf8');
     expect(page.split('pickupLocation={charterPickupPlace(state)}')).toHaveLength(3);
     expect(page).toContain("출발: ${charterPickupPlace(state) || '-'}");
+    expect(page.split('dropoffLocation={charterDropoffPlace(state)}')).toHaveLength(3);
+    expect(page).toContain("목적지: ${charterDropoffPlace(state) || '-'}");
     expect(page).not.toMatch(/pickupLocation=\{state\.origin\b/);
   });
 });
