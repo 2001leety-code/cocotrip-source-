@@ -12,6 +12,7 @@ import { isNotificationSuppressed } from './preview-notification-policy.js';
 import { bookingPickupTime } from './pickup-time.js';
 import { bookingGuestName } from './booking-contact.js';
 import { isMeetingPointBooking, MEETING_POINT } from './booking-details.js';
+import { customerPickupLabel } from './place-labels.js';
 
 const COPY = {
   en: {
@@ -86,7 +87,7 @@ export function buildBookingChangeEmail({
     // 시각(HH:MM, 한국 시간)이 있으면 날짜 줄 끝에 시간대를 한 번 — 기본 메일·바우처와 같은 표기
     [c.date, `${when(oldDate)} → ${when(newDate)}${tourTime ? c.koreaTime : ''}`],
     // 집합 장소 상품(서울 나이트투어) = 손님 호텔 대신 집합 장소 — 첨부 바우처·확인 메일과 같은 글(booking-details.js).
-    meetAt ? [MEETING_POINT[lang].label, MEETING_POINT[lang].place] : [c.pickup, pickupLocation],
+    meetAt ? [MEETING_POINT[lang].label, MEETING_POINT[lang].place] : [c.pickup, customerPickupLabel(pickupLocation, lang)],
     [c.pax, paxCount ? String(paxCount) : ''],
   ].filter(([, v]) => Boolean(v));
   const voucherLine = voucherAttached ? c.attached : c.noVoucher;

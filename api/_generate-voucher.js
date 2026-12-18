@@ -26,6 +26,7 @@ import { isCustomEstimateProduct } from './_shared/pricing.js';
 import { RECONCILIATION_NOTICE } from './_shared/estimate-consent.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
+import { customerPickupLabel, customerDropoffLabel } from './_shared/place-labels.js';
 import { isNoRideBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_VOUCHER_NOTE, MEETING_POINT_VOUCHER_READY, MEETING_POINT_VOUCHER_DRIVER } from './_shared/booking-details.js';
 import { pdfFontFamily, pdfLang } from './_shared/pdf-fonts.js';
 
@@ -51,8 +52,9 @@ function buildVoucherHtml(booking, qrDataUrl) {
   // 2026-12-13: 내부 상품 코드 대신 영어 손님용 이름(PDF 는 영어 한 벌). 예약 문서 꼴(productType 만)도 읽는다.
   const product = escapeHtml(customerServiceLabel(booking, 'en'));
   const tourDate = escapeHtml(booking.tourDate || '');
-  const pickupLocation = escapeHtml(booking.pickupLocation || 'Hotel Lobby');
-  const dropoffLocation = escapeHtml(booking.dropoffLocation || '-');
+  // 2026-12-19: 저장 코드 대신 영어 이름. 'CUSTOM' 만 저장된 옛 예약은 픽업 줄을 안 그린다.
+  const pickupLocation = escapeHtml(customerPickupLabel(booking.pickupLocation, 'en') || (booking.pickupLocation ? '' : 'Hotel Lobby'));
+  const dropoffLocation = escapeHtml(customerDropoffLabel(booking.dropoffLocation, 'en') || '-');
   const paxCount = escapeHtml(booking.paxCount || 1);
   // 2026-12-13 (운영자 "비면 줄 빼기"): 차종이 없으면 'Staria' 를 채우지 않고 Vehicle 줄을 안 그린다.
   // 2026-12-13 (총괄): 맞춤 견적은 손님 쪽이 보낸 차종 글을 받는다 → 아는 차종(메일 _send-email.js KNOWN_VEHICLES 와 같은 목록)일 때만 줄을 그린다.
@@ -70,7 +72,7 @@ function buildVoucherHtml(booking, qrDataUrl) {
   const rideRows = noRide ? '' : `
       ${meetAt
         ? `<tr><td class="label">Meeting Point</td><td class="value">${MEETING_POINT.en.place}</td></tr>`
-        : `<tr><td class="label">Pickup</td><td class="value">${pickupLocation}</td></tr>`}
+        : pickupLocation && `<tr><td class="label">Pickup</td><td class="value">${pickupLocation}</td></tr>`}
       <tr><td class="label">Destination</td><td class="value">${dropoffLocation}</td></tr>`;
   const driverRows = noRide ? '' : `
     <div class="label">Driver Details</div>

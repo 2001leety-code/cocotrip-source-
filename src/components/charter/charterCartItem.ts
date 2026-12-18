@@ -23,6 +23,16 @@ export interface CharterCartItem {
 }
 
 /**
+ * 위저드의 픽업 장소. 아는 출발지는 코드 그대로(낡은 직접 입력 무시), 직접 입력(CUSTOM)은 정리한 주소 → 주소 칸 → 이름 순.
+ * 장바구니·바로 결제·와츠앱 글이 같이 쓴다(2026-12-19: 바로 결제가 주소 대신 'CUSTOM' 을 보내던 것을 막음).
+ */
+export function charterPickupPlace(state: WizardState): string {
+  return state.origin && state.origin !== 'CUSTOM'
+    ? state.origin
+    : cartPickupText(state.originCustom) || cartPickupText(state.originAddress) || cartPickupText(state.originName);
+}
+
+/**
  * 차터 결제 가능 항목 → 장바구니 항목. 부적합이면 null(담기 버튼 미노출).
  * 제외: 비결제(payable=false) / 견적문의(charter_custom_estimate, backend SSOT 미해석=INVALID_LINE) / AI플래너(정책).
  */
@@ -42,12 +52,8 @@ export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayme
   // 2026-12-17: id 에는 출발지 코드만(코드 없으면 빈 값) — 직접 입력 주소 원문은 id 에 넣지 않음.
   const origin = state.origin || '';
   const dest = state.destinationKey || state.destinationCustom || '';
-  // 2026-12-16: 직접 입력(CUSTOM)은 정리한 주소 → 주소 칸 → 이름 순으로 실제 장소. 아는 출발지는 코드 그대로(낡은 직접 입력 무시).
   //   id·originKey·destKey 는 그대로(주소를 키에 넣지 않음).
-  const { originName, originAddress } = state as WizardState & { originName?: unknown; originAddress?: unknown };
-  const place = state.origin && state.origin !== 'CUSTOM'
-    ? state.origin
-    : cartPickupText(state.originCustom) || cartPickupText(originAddress) || cartPickupText(originName);
+  const place = charterPickupPlace(state);
   const routeLabel = place && dest ? `${place} → ${dest}` : (place || dest || resolved.productType);
   // 2026-12-17: 공항 상품만 짐(모든 공항), 터미널은 ICN 만. 다른 서비스에 남은 짐·터미널·항공편은 버림.
   const isAirport = resolved.productType.startsWith('airport_');
