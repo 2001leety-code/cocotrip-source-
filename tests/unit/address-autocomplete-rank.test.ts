@@ -95,6 +95,13 @@ describe('searchPlaces — 응답의 queryKo 로 정렬', () => {
     expect(r.items.map((o) => o.lat)).toEqual([2, 1]);
   });
 
+  // 2026-12-19 web-10-03: 한국어 검색도 서버가 줄을 다시 세우면 queryKo 가 온다 — 이름에 "롯데호텔"이 없는 호텔이 첫 줄에 남아야 한다.
+  it('한국어 응답에 queryKo 있음 → 서버가 준 순서 그대로', async () => {
+    stubFetch({ items: [mk({ name: '더그랜드롯데 서울', lat: 1 }), mk({ name: 'L7 명동 바이 롯데호텔', lat: 2 })], lang: 'ko', queryKo: '롯데호텔' });
+    const r = await searchPlaces('롯데호텔', { lang: 'ko' });
+    expect(r.items.map((o) => o.lat)).toEqual([1, 2]);
+  });
+
   // 차량 예약 주소 칸(AddressAutocomplete)은 searchPlaces 를 안 쓰고 직접 부른다 → 같은 줄이 있는지 글자로 잠근다.
   it('잠금: AddressAutocomplete 도 같은 규칙을 쓴다 (형제 길)', () => {
     const src = readFileSync(resolve(process.cwd(), 'src/components/charter/AddressAutocomplete.tsx'), 'utf8');

@@ -1164,3 +1164,185 @@ describe('D. place-search — 결과 번역은 translatePlaceNames 1번(검색 1
     });
   });
 });
+
+// 2026-12-19 web-10-03: "롯데호텔" 은 호텔 안 식당만, "명동"·"이태원" 은 주민센터가 첫 줄이었다 → 맞는 줄이 없을 때만 한 번 더 찾는다.
+// 이름·분류 = 운영 실측 응답 그대로(2026-12-19). 좌표는 줄을 구분하려고 붙인 값이다.
+describe('E. place-search — 숙박·거리를 한 번 더 찾아 앞에 올리기', () => {
+  beforeEach(resetHandlerMocks);
+  afterEach(() => { vi.useRealTimers(); });
+
+  const seen: string[] = [];
+  const rows = (list: [string, string][]) => list.map(([title, category]) => {
+    if (!seen.includes(title)) seen.push(title);
+    const n = seen.indexOf(title); // 같은 이름 = 같은 좌표(같은 곳)
+    return { ...nv(title, String(1269800000 + n * 1000), String(375600000 + n * 1000)), category };
+  });
+  const LOTTE = rows([['더그랜드롯데 서울 라세느', '음식점>뷔페'], ['더그랜드롯데 서울 델리카한스', '카페,디저트>베이커리'],
+    ['더그랜드롯데 서울 무궁화', '한식>한정식'], ['피에르가니에르서울', '음식점>프랑스음식'], ['더그랜드롯데 서울 도림', '중식>중식당']]);
+  const LOTTE_STAY = rows([['더그랜드롯데 서울', '숙박>호텔'], ['더그랜드롯데 서울 이그제큐티브 타워', '숙박>호텔'],
+    ['롯데시티호텔 명동', '숙박>호텔'], ['롯데시티호텔 마포', '숙박>호텔'], ['L7 명동 바이 롯데호텔', '숙박>호텔']]);
+  const SHILLA = rows([['서울신라호텔', '숙박>호텔'], ['서울신라호텔 콘티넨탈', '음식점>프랑스음식'], ['서울신라호텔 라연', '음식점>한식'],
+    ['신라스테이 광화문', '숙박>호텔'], ['신라스테이 서대문', '숙박>호텔']]);
+  const ITAEWON = rows([['이태원2동 주민센터', '행정복지센터'], ['이태원1동주민센터', '행정복지센터'], ['로투스하우스', '음식점>아시아음식'],
+    ['스모크타운 이태원점', '음식점>양식'], ['이태원사랑방', '술집>요리주점']]);
+  const ITAEWON_STREET = rows([['이태원거리', '여행,명소>거리,골목'], ['경리단길', '여행,명소>문화거리'], ['이태원세계음식거리', '여행,명소>먹자거리'],
+    ['이태원세계음식문화거리', '여행,명소>문화거리'], ['이태원앤틱가구거리', '여행,명소>거리,골목']]);
+  const MYEONGDONG = rows([['회현동주민센터', '행정복지센터'], ['명동 주민센터', '행정복지센터']]);
+  const MYEONGDONG_STREET = rows([['명동거리', '여행,명소>거리,골목'], ['이디야커피 명동거리점', '카페,디저트>카페'], ['메이원호텔', '숙박>호텔'],
+    ['올리브영 명동거리점', '쇼핑,유통>H&B스토어'], ['명동문고 명동성당점', '쇼핑,유통>서점']]);
+  const INSADONG = rows([['인사동문화의거리', '여행,명소>문화거리']]);
+  const titles = (list: { title: string }[]) => list.map((r) => r.title);
+  const names = (body: any) => body.items.map((i: any) => i.originalName || i.name);
+
+  it('1. Lotte Hotel Seoul(en): 식당뿐 → "롯데호텔 서울 숙박" 을 더 찾아 호텔 3줄이 앞, 예전 첫 줄은 남고 번역은 1번', async () => {
+    toKoMock.mockResolvedValue('롯데호텔 서울');
+    naverReturns({ 'Lotte Hotel Seoul': LOTTE, '롯데호텔 서울': LOTTE, '롯데호텔 서울 숙박': LOTTE_STAY });
+    const { body } = await search('Lotte Hotel Seoul', 'en', '5');
+    expect(queriesSent()).toEqual(['Lotte Hotel Seoul', '롯데호텔 서울', '롯데호텔 서울 숙박']);
+    expect(names(body)).toEqual([...titles(LOTTE_STAY).slice(0, 3), ...titles(LOTTE).slice(0, 2)]);
+    expect(body.queryKo).toBe('롯데호텔 서울');
+    expect(translateManyMock).toHaveBeenCalledTimes(1);
+  });
+
+  // 2026-12-19 미리보기 실측: 차터 칸은 10줄을 부른다. 영어 그대로 찾은 결과에 다른 호텔(프레지던트 호텔)이 끼어 있어 "숙박 줄이 이미 있다"로 보고 안 찾았다.
+  it('1-1. 10줄 화면: 영어 검색에 딸려 온 다른 호텔은 숙박 줄로 안 친다 → 호텔을 더 찾아 앞에', async () => {
+    const ko = rows([['피에르가니에르서울', '음식점>프랑스음식'], ['더그랜드롯데 서울 라세느', '음식점>뷔페'], ['더그랜드롯데 서울 델리카한스', '카페,디저트>베이커리'],
+      ['시그니엘 서울 STAY', '음식점>프랑스음식'], ['롯데호텔 월드 라세느', '음식점>뷔페']]);
+    const raw = rows([['피에르가니에르서울', '음식점>프랑스음식'], ['더그랜드롯데 서울 도림', '중식>중식당'], ['더그랜드롯데 서울 무궁화', '한식>한정식'],
+      ['프레지던트 호텔', '숙박>호텔'], ['더그랜드롯데 서울 모모야마', '음식점>일식>일식당']]);
+    toKoMock.mockResolvedValue('롯데호텔 서울');
+    naverReturns({ 'Lotte Hotel Seoul': raw, '롯데호텔 서울': ko, '롯데호텔 서울 숙박': LOTTE_STAY });
+    const { body } = await search('Lotte Hotel Seoul', 'en', '10');
+    expect(queriesSent()).toEqual(['Lotte Hotel Seoul', '롯데호텔 서울', '롯데호텔 서울 숙박']);
+    expect(names(body)).toEqual([...titles(LOTTE_STAY).slice(0, 3), titles(ko)[0], '프레지던트 호텔', ...titles(ko).slice(1), '더그랜드롯데 서울 도림']);
+  });
+
+  it('1-2. 한글 검색 결과에 숙박 줄이 있으면(Shilla Hotel Seoul, 10줄) 더 찾지 않는다', async () => {
+    toKoMock.mockResolvedValue('신라호텔 서울');
+    naverReturns({ 'Shilla Hotel Seoul': LOTTE, '신라호텔 서울': SHILLA });
+    const { body } = await search('Shilla Hotel Seoul', 'en', '10');
+    expect(queriesSent()).toEqual(['Shilla Hotel Seoul', '신라호텔 서울']);
+    expect(names(body)[0]).toBe('서울신라호텔');
+  });
+
+  it('1-3. 영어 검색에만 나온 호텔은 예전 첫 줄 바로 뒤에 남는다(5줄 화면에서도 안 잘린다)', async () => {
+    toKoMock.mockResolvedValue('신라호텔 서울');
+    naverReturns({ 'Shilla Hotel Seoul': SHILLA.slice(0, 1), '신라호텔 서울': LOTTE.slice(0, 3), '신라호텔 서울 숙박': LOTTE_STAY });
+    const { body } = await search('Shilla Hotel Seoul', 'en', '5');
+    expect(names(body)).toEqual([...titles(LOTTE_STAY).slice(0, 3), titles(LOTTE)[0], '서울신라호텔']);
+  });
+
+  it('1-4. 손님이 영문 상호를 그대로 침(대소문자·띄어쓰기 무시) → 그 줄이 첫 줄, 호텔을 더 찾지 않는다', async () => {
+    const GRILL = rows([['Hotel Blue Grill', '음식점>양식']]);
+    toKoMock.mockResolvedValue('호텔 블루 그릴');
+    naverReturns({ 'hotel blue grill': [...GRILL, ...LOTTE_STAY.slice(0, 1)], '호텔 블루 그릴': GRILL });
+    const { body } = await search('hotel blue grill', 'en', '5');
+    expect(queriesSent()).toEqual(['hotel blue grill', '호텔 블루 그릴']);
+    expect(names(body)[0]).toBe('Hotel Blue Grill');
+  });
+
+  it('1-5. 호텔 안 식당을 찾는 검색(Lotte Hotel Seoul La Seine) → 다른 호텔이 여럿 끼어도 그 식당 줄이 남는다', async () => {
+    const LA_SEINE = rows([['더그랜드롯데 서울 라세느', '음식점>뷔페']]);
+    toKoMock.mockResolvedValue('롯데호텔 서울 라세느');
+    naverReturns({ 'Lotte Hotel Seoul La Seine': rows([['프레지던트 호텔', '숙박>호텔'], ['롯데시티호텔 마포', '숙박>호텔']]), '롯데호텔 서울 라세느': LA_SEINE, '롯데호텔 서울 라세느 숙박': LOTTE_STAY });
+    const { body } = await search('Lotte Hotel Seoul La Seine', 'en', '5');
+    expect(names(body)).toEqual([...titles(LOTTE_STAY).slice(0, 3), '더그랜드롯데 서울 라세느', '프레지던트 호텔']);
+  });
+
+  it('1-6. 영문 상호 그대로인 호텔이 있으면(Itaewon Hotel) 거리 검색으로도 넘어가지 않는다', async () => {
+    const HOTEL = rows([['Itaewon Hotel', '숙박>호텔']]);
+    toKoMock.mockResolvedValue('이태원 호텔');
+    naverReturns({ 'Itaewon Hotel': HOTEL, '이태원 호텔': ITAEWON.slice(0, 4), '이태원 호텔거리': ITAEWON_STREET });
+    const { body } = await search('Itaewon Hotel', 'en', '5');
+    expect(queriesSent()).toEqual(['Itaewon Hotel', '이태원 호텔']);
+    expect(names(body)).toContain('Itaewon Hotel');
+  });
+
+  it('1-7. 첫 검색이 0건인 호텔 이름 → 더 찾은 호텔만 보낸다(오류 없음)', async () => {
+    naverReturns({ 롯데호텔: [], '롯데호텔 숙박': LOTTE_STAY });
+    const { status, body } = await search('롯데호텔', 'ko', '5');
+    expect(status).toBe(200);
+    expect(names(body)).toEqual(titles(LOTTE_STAY).slice(0, 3));
+  });
+
+  it('2. 롯데호텔(ko) → 숙박 검색 1번 더, 첫 줄 숙박, ko 응답에도 queryKo(화면이 다시 줄 세우지 않게)', async () => {
+    naverReturns({ 롯데호텔: LOTTE, '롯데호텔 숙박': LOTTE_STAY });
+    const { body } = await search('롯데호텔', 'ko', '5');
+    expect(queriesSent()).toEqual(['롯데호텔', '롯데호텔 숙박']);
+    expect(body.items[0]).toMatchObject({ name: '더그랜드롯데 서울', category: '숙박>호텔' });
+    expect(body.queryKo).toBe('롯데호텔');
+    expect(toKoMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['3. 숙박 줄이 이미 있음', '신라호텔 서울', SHILLA],
+    ['3-1. "숙박"만 쓴 검색', '이태원 숙박', ITAEWON],
+    ['6. 주민센터를 찾는 검색', '명동 주민센터', MYEONGDONG],
+    ['6-2. 숫자 붙은 행정동 이름', '이태원2동', ITAEWON],
+    ['6-1. 이미 "거리"로 끝나는 검색', '명동거리', MYEONGDONG],
+    ['7. 첫 줄이 행정복지센터가 아님', '인사동', INSADONG],
+  ])('%s(%s) → 네이버 1번, 응답은 예전 그대로', async (_label, query, list) => {
+    naverReturns({ [query]: list });
+    const { body } = await search(query, 'ko', '5');
+    expect(queriesSent()).toEqual([query]);
+    expect(Object.keys(body)).toEqual(['items', 'lang']);
+    expect(names(body)).toEqual(titles(list));
+  });
+
+  it.each([
+    ['검색 실패(500)', '롯데호텔', LOTTE, '롯데호텔 숙박', 500],
+    ['0건', '롯데호텔', LOTTE, '롯데호텔 숙박', []],
+    ['숙박 아닌 줄만', '롯데호텔', LOTTE, '롯데호텔 숙박', LOTTE],
+    ['거리 0건 — 주민센터 줄도 제자리', '이태원', ITAEWON, '이태원거리', []],
+  ] as [string, string, any[], string, any[] | number][])('4. 더 찾은 것이 %s → 예전 결과 그대로, queryKo 없음', async (_label, query, list, more, answer) => {
+    naverReturns({ [query]: list, [more]: answer });
+    const { status, body } = await search(query, 'ko', '5');
+    expect(status).toBe(200);
+    expect(queriesSent()).toEqual([query, more]);
+    expect(names(body)).toEqual(titles(list));
+    expect(Object.keys(body)).toEqual(['items', 'lang']);
+  });
+
+  it('5. 명동(ko) → 명동거리가 첫 줄, 거리 검색의 가게는 안 올리고 주민센터 줄은 뒤로', async () => {
+    naverReturns({ 명동: MYEONGDONG, 명동거리: MYEONGDONG_STREET });
+    const { body } = await search('명동', 'ko');
+    expect(queriesSent()).toEqual(['명동', '명동거리']);
+    expect(names(body)).toEqual(['명동거리', ...titles(MYEONGDONG)]);
+    expect(body.queryKo).toBe('명동');
+  });
+
+  it('5-1. 이태원(en 화면에서 한글로 침) → 거리 3줄 → 가게 → 주민센터 순서, 올리는 줄은 3줄까지', async () => {
+    naverReturns({ 이태원: ITAEWON, 이태원거리: ITAEWON_STREET });
+    const { body } = await search('이태원', 'en');
+    expect(names(body)).toEqual([...titles(ITAEWON_STREET).slice(0, 3), ...titles(ITAEWON).slice(2), ...titles(ITAEWON).slice(0, 2)]);
+    expect(body.queryKo).toBe('이태원');
+  });
+
+  it('8. 숙박 낱말 + 첫 줄 주민센터 → 숙박 검색만(네이버 2번)', async () => {
+    naverReturns({ '이태원 호텔': ITAEWON });
+    await search('이태원 호텔', 'ko');
+    expect(queriesSent()).toEqual(['이태원 호텔', '이태원 호텔 숙박']);
+  });
+
+  it('10. 호텔 안 식당 이름을 정확히 침 → 그 줄이 있으면 호텔을 더 찾아 올리지 않는다', async () => {
+    naverReturns({ '서울신라호텔 라연': SHILLA.filter((r) => r.title === '서울신라호텔 라연'), '서울신라호텔 라연 숙박': SHILLA });
+    const { body } = await search('서울신라호텔 라연', 'ko', '5');
+    expect(queriesSent()).toEqual(['서울신라호텔 라연']);
+    expect(names(body)[0]).toBe('서울신라호텔 라연');
+  });
+
+  // 시간 상한: 첫 검색이 느렸으면 더 찾지 않는다(maxDuration 15초 안). 더 찾는 검색은 2.5초에 끊는다.
+  it.each([
+    [3900, ['롯데호텔', '롯데호텔 숙박']],
+    [4100, ['롯데호텔']], // 외국어 화면은 뒤에 번역 8초가 더 있다: 4 + 2.5 + 8 < 15
+  ])('9. 첫 검색에 %ims → 보낸 검색어 %j', async (ms, sent) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    naverReturns({ 롯데호텔: LOTTE, '롯데호텔 숙박': LOTTE_STAY });
+    const answer = axiosGetMock.getMockImplementation()!;
+    axiosGetMock.mockImplementationOnce(async (...args: any[]) => { vi.setSystemTime(Date.now() + ms); return answer(...args); });
+    const { body } = await search('롯데호텔', 'ko', '5');
+    expect(queriesSent()).toEqual(sent);
+    expect('queryKo' in body).toBe(sent.length > 1);
+    if (sent.length > 1) expect(axiosGetMock.mock.calls[1][1].timeout).toBe(2500);
+  });
+});

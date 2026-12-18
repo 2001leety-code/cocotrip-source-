@@ -51,7 +51,8 @@ export function rankByQueryMatch<T extends PlaceSearchItem>(items: T[], query: s
  * 화면에 보일 줄 순서 — `/api/place-search` 를 부르는 화면은 이 한 곳을 쓴다.
  * 서버가 한글 검색어로 더 찾았으면(queryKo) 서버가 이미 줄을 세웠다(이름이 검색어와 같은 줄 → 두 검색이 다 준 줄 → 나머지).
  * 그때 화면이 한 번 더 세우면 그 규칙이 뒤집힌다("파라다이스호텔 부산" 대 "파라다이스 호텔 부산" — 호텔이 식당 아래로).
- * queryKo 가 없으면(한국어 화면·한글 검색 실패) 예전처럼 친 글자로 세운다.
+ * 한국어 검색도 서버가 숙박·거리 줄을 앞에 올렸으면 queryKo 가 온다(2026-12-19).
+ * queryKo 가 없으면(서버가 줄을 안 바꿈·한글 검색 실패) 예전처럼 친 글자로 세운다.
  */
 export function orderPlaceResults<T extends PlaceSearchItem>(items: T[], typed: string, queryKo?: string | null): T[] {
   return queryKo ? items : rankByQueryMatch(items, typed);

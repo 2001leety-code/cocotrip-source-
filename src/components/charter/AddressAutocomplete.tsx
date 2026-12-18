@@ -493,11 +493,11 @@ export function AddressAutocomplete({
                         <MapPin className="w-4 h-4 text-[#B668FC] shrink-0 mt-0.5" />
                         <div className="flex-1 min-w-0">
                           <p className="text-sm text-white/90 font-medium truncate">{it.name}</p>
-                          <p className="text-xs text-white/55 truncate">
+                          <p className="text-xs text-white/70 truncate">
                             {it.roadAddress || it.address}
                           </p>
                           {it.category && (
-                            <p className="text-[10px] text-white/40 mt-0.5 truncate">{it.category}</p>
+                            <p className="text-xs text-white/55 mt-0.5 truncate">{it.category}</p>
                           )}
                         </div>
                       </button>
@@ -517,11 +517,11 @@ export function AddressAutocomplete({
             <MapPin className="w-4 h-4 text-[#B668FC] shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
               <p className="text-sm text-white/90 font-semibold truncate">{selected.name}</p>
-              <p className="text-xs text-white/65 line-clamp-2 break-words">
+              <p className="text-xs text-white/75 line-clamp-2 break-words">
                 {selected.roadAddress || selected.address}
               </p>
               {selected.category && (
-                <p className="text-[10px] text-white/45 mt-0.5 truncate">{selected.category}</p>
+                <p className="text-xs text-white/65 mt-0.5 truncate">{selected.category}</p>
               )}
             </div>
           </div>

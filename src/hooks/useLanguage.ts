@@ -22,6 +22,16 @@ const STORAGE_KEY_ADMIN = 'cocotrip_admin_lang';
 const SUPPORTED: Language[] = ['en', 'ko', 'ja', 'zh'];
 
 function detectCustomerLanguage(): Language {
+  // 0. `?lang=ja` 링크(404 화면·공유 링크) — 스위처를 누른 것과 같게 저장한다. 저장하지 않으면 결제에서 돌아오거나
+  //    새로 고침할 때(주소에 lang 이 없다) 언어가 도중에 바뀐다. 지원하지 않는 값은 무시.
+  if (typeof window !== 'undefined') {
+    const fromUrl = (new URLSearchParams(window.location.search).get('lang') || '').toLowerCase() as Language;
+    if (SUPPORTED.includes(fromUrl)) {
+      try { window.localStorage.setItem(STORAGE_KEY_CUSTOMER, fromUrl); } catch { /* localStorage unavailable */ }
+      return fromUrl;
+    }
+  }
+
   // 1. Respect saved user choice
   try {
     if (typeof window !== 'undefined') {
@@ -105,7 +115,15 @@ export function LanguageProvider({
         window.localStorage.setItem(storageKey, lang);
       }
     } catch { /* ignore */ }
-  }, [storageKey]);
+    // 주소에 `lang` 이 남아 있으면 그 칸만 지운다 — 안 지우면 새로 고침할 때 방금 고른 언어가 되돌아간다.
+    if (scope === 'customer' && typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('lang')) {
+        url.searchParams.delete('lang');
+        window.history.replaceState(window.history.state, '', url);
+      }
+    }
+  }, [storageKey, scope]);
 
   // Keep <html lang> in sync for SEO / accessibility / system font fallbacks
   useEffect(() => {
