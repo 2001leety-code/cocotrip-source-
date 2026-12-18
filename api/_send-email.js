@@ -20,8 +20,9 @@ import nodemailer from 'nodemailer';
 import { escapeHtml, escapeAttr } from './_shared/escape.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
+import { customerPickupLabel, customerDropoffLabel } from './_shared/place-labels.js';
 import { MAIL_COLOR as C, MAIL_FONT, MAIL_FONT_MONO } from './_shared/mail-theme.js';
-import { memoWithoutAirportNote, memoHasCustomerRequest, productCode, isNoRideBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_NOTES } from './_shared/booking-details.js';
+import { memoWithoutAirportNote, memoHasCustomerRequest, productCode, isNoRideBooking, isAirportBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_NOTES } from './_shared/booking-details.js';
 import { RECONCILIATION_NOTICE } from './_shared/estimate-consent.js';
 import { checkGmailQuota, incrementGmailSentCount, GMAIL_QUOTA_EXCEEDED } from './_shared/gmail-quota.js';
 import { isPreviewSuppressed, isPreviewEmailSuppressedFor, emailSuppressedReceipt } from './_shared/preview-notification-policy.js';
@@ -486,8 +487,7 @@ function confirmationFacts(booking, lang) {
   //   공항 칸이 붙어 와도 줄과 안내가 같이 집합 장소로 나간다(계획 확인 꼭 3).
   const meetAt = isMeetingPointBooking(booking);
   const rawAir = isObj(booking.airport) ? booking.airport : null;
-  // 공항 예약 = 상품 코드(airport_·combo_airport_) 또는 공항 칸이 온 예약(Astra 3). 손님이 적은 편명 등이 없어도 공항이다.
-  const isAirport = /^(?:combo_)?airport(?:_|$)/.test(code) || !!rawAir;
+  const isAirport = isAirportBooking(booking);
   const air = rawAir || {};
   const rawName = typeof booking.customerName === 'string' ? oneLine(booking.customerName).trim() : '';
   // 재처리 길은 이름이 없으면 이메일 @ 앞부분을 이름으로 채운다 → 그 값은 이름으로 부르지 않는다(AI 알림의 bookingForAi 와 같은 규칙).
@@ -504,7 +504,9 @@ function confirmationFacts(booking, lang) {
     if (luggage) details.push([L.luggage, luggage]);
   }
   const date = oneLine(str(booking.tourDate)).trim();
-  const pickup = oneLine(str(booking.pickupLocation)).trim();
+  // 2026-12-19: 저장 코드(SEL_METRO 등)는 손님 언어 이름으로. 'CUSTOM' 만 저장된 옛 예약은 줄을 뺀다(호텔 로비로 안 채움).
+  const rawPickup = oneLine(str(booking.pickupLocation)).trim();
+  const pickup = customerPickupLabel(rawPickup, lang);
   const flight = str(air.flightNumber).trim();
   const terminal = str(air.terminal).trim();
   return {
@@ -517,8 +519,8 @@ function confirmationFacts(booking, lang) {
     // 공항 예약의 빈 픽업은 "호텔 로비"로 채우지 않는다(줄 없음). 나이트투어는 손님이 적은 호텔 대신 집합 장소.
     meetAt,
     pickupLabel: meetAt ? L.meetingPoint : L.pickup,
-    pickup: noRide ? '' : meetAt ? L.meetingPlace : pickup || (isAirport ? '' : L.hotelLobby),
-    dropoff: noRide ? '' : str(booking.dropoffLocation).trim(),
+    pickup: noRide ? '' : meetAt ? L.meetingPlace : pickup || (isAirport || rawPickup ? '' : L.hotelLobby),
+    dropoff: noRide ? '' : customerDropoffLabel(str(booking.dropoffLocation).trim(), lang),
     flight: !noRide && FLIGHT_RE.test(flight) ? flight : '',
     terminal: !noRide && TERMINAL_RE.test(terminal) ? terminal : '',
     isAirport,

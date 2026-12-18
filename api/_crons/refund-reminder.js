@@ -23,6 +23,7 @@ import { sendEmail } from '../_send-email.js';
 import { sendDiscord } from '../_shared/notify.js';
 import { escapeHtml } from '../_shared/escape.js';
 import { customerServiceLabel } from '../_shared/customer-labels.js';
+import { customerPickupLabel } from '../_shared/place-labels.js';
 import { isMeetingPointBooking, MEETING_POINT } from '../_shared/booking-details.js';
 
 // ── Firebase Admin 초기화 (daily-report.js 패턴 — FIREBASE_* / GOOGLE_SERVICE_ACCOUNT_KEY fallback) ──
@@ -192,7 +193,7 @@ export function buildReminderEmail(booking, lang) {
   // 집합 장소 상품(서울 나이트투어): 손님 호텔 대신 집합 장소 — 확인 메일·바우처와 같은 글(booking-details.js).
   const meet = isMeetingPointBooking(booking) ? (MEETING_POINT[lang] || MEETING_POINT.en) : null;
   const placeLabel = meet ? meet.label : t.pickupLabel;
-  const placeValue = meet ? meet.place : (booking.pickupLocation || '-');
+  const placeValue = meet ? meet.place : (customerPickupLabel(booking.pickupLocation, lang) || '-');
   const mypageUrl = 'https://cocotripkr.com/mypage';
   const refundList = t.refundLines.map((l) => `<li style="margin:6px 0;">${l}</li>`).join('');
   const contactList = t.contactLines.map((l) => `<li style="margin:4px 0;">${l}</li>`).join('');

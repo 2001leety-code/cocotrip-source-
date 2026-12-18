@@ -168,7 +168,7 @@ describe('cleanPickupText', () => {
     expect(manual).toContain('pickupLocation: cleanPickupText(pickupLocation), dropoffLocation: cleanPickupText(dropoffLocation),');
     const refund = readFileSync(join(process.cwd(), 'api/_crons/refund-reminder.js'), 'utf8');
     // 2026-12-14 PR 3: 픽업 값은 placeValue(나이트투어 = 집합 장소, 그 밖 = 손님 픽업)로 모은 뒤 escape.
-    expect(refund).toContain("const placeValue = meet ? meet.place : (booking.pickupLocation || '-');");
+    expect(refund).toContain("const placeValue = meet ? meet.place : (customerPickupLabel(booking.pickupLocation, lang) || '-');");
     expect(refund).toContain('<td>${escapeHtml(placeValue)}</td>');
     expect(refund).not.toContain("<td>${booking.pickupLocation || '-'}</td>");
     expect(refund).not.toContain('<td>${placeValue}</td>');

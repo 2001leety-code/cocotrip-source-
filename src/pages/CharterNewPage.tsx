@@ -14,7 +14,7 @@ import { CharterIntroModal } from '@/components/CharterIntroModal';
 import { CharterSeoInfo } from '@/components/charter/CharterSeoInfo';
 import { KpopShuttleBanner } from '@/components/KpopShuttleBanner';
 import { resolveProductType } from '@/components/charter/resolveProductType';
-import { buildCharterCartItem } from '@/components/charter/charterCartItem';
+import { buildCharterCartItem, charterDropoffPlace, charterPickupPlace } from '@/components/charter/charterCartItem';
 import { CartAddButton } from '@/components/CartButton';
 import { isFeatureFlagOn } from '@/lib/featureFlag';
 import { EditFieldModal } from '@/components/charter/ReviewEditModals';
@@ -274,9 +274,9 @@ function PaymentPanel({
   const waText = encodeURIComponent(
     `[CocoTrip Charter — Wizard]\n` +
     `이름: ${state.customerName ?? '-'} / 연락처: ${state.customerPhone ?? '-'}\n` +
-    `출발: ${state.origin ?? state.originCustom ?? '-'}\n` +
+    `출발: ${charterPickupPlace(state) || '-'}\n` +
     `서비스: ${state.service ?? '-'}\n` +
-    `목적지: ${state.destinationKey ?? state.destinationCustom ?? '-'}\n` +
+    `목적지: ${charterDropoffPlace(state) || '-'}\n` +
     `차종/인원: ${state.vehicle}/${paxStr}\n` +
     `날짜: ${state.startDate ?? '-'}${state.endDate ? ` ~ ${state.endDate}` : ''} ${state.pickupTime ?? state.startTime ?? ''}\n` +
     (state.service === 'multi_day' && state.lodgingLocation ? `숙소: ${lodgingMap[state.lodgingLocation] ?? state.lodgingLocation}\n` : '') +
@@ -353,8 +353,8 @@ function PaymentPanel({
           expectedUSD={routeCoords ? undefined : charterUsdFromKrw(resolved.priceKRW)}
           p={{ paypalRetry: paypalRetryLabel }}
           lang={language}
-          pickupLocation={state.origin ?? state.originCustom ?? ''}
-          dropoffLocation={state.destinationKey ?? state.destinationCustom ?? ''}
+          pickupLocation={charterPickupPlace(state)}
+          dropoffLocation={charterDropoffPlace(state)}
           vehicleType={state.vehicle ?? 'staria'}
           originKey={resolved.originKey ?? undefined}
           destKey={resolved.destKey ?? undefined}
@@ -431,8 +431,8 @@ function PaymentPanel({
             }}
             p={{ paypalRetry: paypalRetryLabel }}
             lang={language}
-            pickupLocation={state.origin ?? state.originCustom ?? ''}
-            dropoffLocation={state.destinationKey ?? state.destinationCustom ?? ''}
+            pickupLocation={charterPickupPlace(state)}
+            dropoffLocation={charterDropoffPlace(state)}
             vehicleType={state.vehicle ?? 'staria'}
             memo={bookingMemo}
             itineraryData={{ wizard: state, airport: state.airport ?? null, estimateBreakdown: quote }}
