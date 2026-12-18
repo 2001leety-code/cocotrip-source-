@@ -70,14 +70,15 @@ function wantsKoreanQuery(q, lang) {
 // 맞는 줄이 없을 때만 낱말을 붙여 한 번 더 찾는다 → { query, category: 앞에 올릴 분류의 앞부분 }, 필요 없으면 null.
 // "스테이"는 일부러 뺐다("스테이크"에 걸린다). 강남 → 강남구청, 홍대 → 홍익대학교는 이 규칙으로 안 고친다.
 const LODGING_RE = /호텔|리조트|게스트하우스|호스텔|모텔|펜션|레지던스|민박|숙소/;
+const isLodging = (it) => it.category.startsWith('숙박');
 const isTownOffice = (it) => it.category.includes('행정복지센터');
 const squash = (s) => String(s || '').replace(/\s+/g, '');
 // rows = 화면에 나갈 줄, koRows = 한글 검색 결과만. 숙박 줄이 있는지는 koRows 로 본다 — 외국어 그대로 찾은 결과에는 이름만 비슷한
 // 다른 호텔이 끼어든다(2026-12-19 실측: "Lotte Hotel Seoul" 10줄의 8번째가 프레지던트 호텔이라 롯데호텔을 안 찾았다).
-function extraSearchFor(koText, rows, koRows) {
-  const hasLodging = koRows.some((it) => it.category.startsWith('숙박'));
-  // 친 이름 그대로인 곳이 있으면(호텔 안 식당 이름 등) 그 줄을 첫 줄로 둔다.
-  const hasExactName = rows.some((it) => squash(it.name) === squash(koText));
+function extraSearchFor(koText, typed, rows, koRows) {
+  const hasLodging = koRows.some(isLodging);
+  // 친 이름 그대로인 곳이 있으면(호텔 안 식당 이름, 영문 상호 등) 그 줄을 첫 줄로 둔다.
+  const hasExactName = rows.some((it) => [koText, typed].some((q) => squash(it.name).toLowerCase() === squash(q).toLowerCase()));
   if (LODGING_RE.test(koText) && !koText.includes('숙박') && !hasLodging && !hasExactName) {
     return { query: `${koText} 숙박`, category: '숙박' };
   }
@@ -243,12 +244,14 @@ export default async function handler(req, res) {
     // 2026-12-19 web-10-03: 숙박 줄이 없거나 주민센터가 첫 줄이면 한 번 더 찾아 맞는 분류만 앞에 올린다(규칙 = extraSearchFor).
     // 올릴 줄이 없으면(실패·0건·다른 분류뿐) 아무것도 안 바꾼다. 번역 전에 limit 로 자른다 — 번역 호출 수는 그대로.
     const koText = queryKo || (HANGUL_RE.test(queryRaw) ? queryRaw : null);
-    const extra = koText && Date.now() - startedAt <= EXTRA_SEARCH_UNTIL_MS ? extraSearchFor(koText, picked, koRows) : null;
+    const extra = koText && Date.now() - startedAt <= EXTRA_SEARCH_UNTIL_MS ? extraSearchFor(koText, queryRaw, picked, koRows) : null;
     if (extra) {
       const found = await searchNaverLocal(extra.query, { display: 5, timeoutMs: EXTRA_SEARCH_TIMEOUT_MS });
       const raised = (found || []).map(toRow).filter((it) => it.category.startsWith(extra.category)).slice(0, EXTRA_ROWS_MAX);
       if (raised.length > 0) {
-        const rest = extra.category === '숙박' ? picked : [...picked.filter((it) => !isTownOffice(it)), ...picked.filter(isTownOffice)];
+        // 나머지 줄: 호텔 검색이면 있던 숙박 줄이 먼저(영어 검색에만 나온 맞는 호텔이 5줄 화면에서 잘리지 않게), 거리 검색이면 주민센터가 맨 뒤.
+        const front = extra.category === '숙박' ? isLodging : (it) => !isTownOffice(it);
+        const rest = [...picked.filter(front), ...picked.filter((it) => !front(it))];
         picked = uniqueRows([...raised, ...rest]).slice(0, limit);
         queryKo = koText;
       }
