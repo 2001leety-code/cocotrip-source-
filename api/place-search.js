@@ -76,11 +76,10 @@ const squash = (s) => String(s || '').replace(/\s+/g, '');
 // rows = 화면에 나갈 줄, koRows = 한글 검색 결과만. 숙박 줄이 있는지는 koRows 로 본다 — 외국어 그대로 찾은 결과에는 이름만 비슷한
 // 다른 호텔이 끼어든다(2026-12-19 실측: "Lotte Hotel Seoul" 10줄의 8번째가 프레지던트 호텔이라 롯데호텔을 안 찾았다).
 function extraSearchFor(koText, typed, rows, koRows) {
-  const hasLodging = koRows.some(isLodging);
-  // 친 이름 그대로인 곳이 있으면(호텔 안 식당 이름, 영문 상호 등) 그 줄을 첫 줄로 둔다.
-  const hasExactName = rows.some((it) => [koText, typed].some((q) => squash(it.name).toLowerCase() === squash(q).toLowerCase()));
-  if (LODGING_RE.test(koText) && !koText.includes('숙박') && !hasLodging && !hasExactName) {
-    return { query: `${koText} 숙박`, category: '숙박' };
+  if (LODGING_RE.test(koText)) { // 숙박을 찾는 검색은 거리 검색으로 넘어가지 않는다
+    // 친 이름 그대로인 곳이 있으면(호텔 안 식당 이름, 영문 상호 등) 더 찾지 않는다.
+    const hasExactName = rows.some((it) => [koText, typed].some((q) => squash(it.name).toLowerCase() === squash(q).toLowerCase()));
+    return koText.includes('숙박') || koRows.some(isLodging) || hasExactName ? null : { query: `${koText} 숙박`, category: '숙박' };
   }
   if (rows.length > 0 && isTownOffice(rows[0]) && !/주민센터|행정복지센터|동사무소|구청|시청|거리$|\d동$/.test(koText)) {
     return { query: `${koText}거리`, category: '여행,명소' };
@@ -249,10 +248,9 @@ export default async function handler(req, res) {
       const found = await searchNaverLocal(extra.query, { display: 5, timeoutMs: EXTRA_SEARCH_TIMEOUT_MS });
       const raised = (found || []).map(toRow).filter((it) => it.category.startsWith(extra.category)).slice(0, EXTRA_ROWS_MAX);
       if (raised.length > 0) {
-        // 나머지 줄: 호텔 검색이면 있던 숙박 줄이 먼저(영어 검색에만 나온 맞는 호텔이 5줄 화면에서 잘리지 않게), 거리 검색이면 주민센터가 맨 뒤.
-        const front = extra.category === '숙박' ? isLodging : (it) => !isTownOffice(it);
-        const rest = [...picked.filter(front), ...picked.filter((it) => !front(it))];
-        picked = uniqueRows([...raised, ...rest]).slice(0, limit);
+        // 올린 줄 다음(5줄 화면은 2줄만 남는다): 호텔 검색 = 예전 첫 줄 → 있던 숙박 줄 → 나머지, 거리 검색 = 주민센터가 맨 뒤.
+        const front = extra.category === '숙박' ? [...picked.slice(0, 1), ...picked.filter(isLodging)] : picked.filter((it) => !isTownOffice(it));
+        picked = uniqueRows([...raised, ...front, ...picked]).slice(0, limit);
         queryKo = koText;
       }
     }
