@@ -1,5 +1,7 @@
 // 2026-12-16: 회원 cart 주문 자식 읽기 전용 조회 — 합성 자료만.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => state.db }));
 vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: async () => state.auth }));
@@ -329,5 +331,23 @@ describe('loadOwnedCartBookings predicates', () => {
     const want = Array.from({ length: MAX_OWNED_CART_ORDERS }, (_, k) => `${name(total - 1 - k)}__L0`);
     expect(got).toEqual(want);
     expect(calls.refs).not.toContain(`used_paypal_orders/${name(0)}`);
+  });
+});
+
+// 2026-12-18: without this composite index the query throws in production and my-bookings drops every cart line silently.
+describe('cart_orders owner index', () => {
+  it('firestore.indexes.json declares the index the owner query needs', () => {
+    const src = readFileSync(resolve(process.cwd(), 'api/_shared/owned-cart-bookings.js'), 'utf8');
+    expect(src).toMatch(/collection\('cart_orders'\)\s*\.where\('ownerUid', '==', uid\)\s*\.where\('status', '==', 'captured'\)\s*\.orderBy\('capturedAt', 'desc'\)/);
+    const { indexes } = JSON.parse(readFileSync(resolve(process.cwd(), 'firestore.indexes.json'), 'utf8'));
+    expect(indexes).toContainEqual({
+      collectionGroup: 'cart_orders',
+      queryScope: 'COLLECTION',
+      fields: [
+        { fieldPath: 'ownerUid', order: 'ASCENDING' },
+        { fieldPath: 'status', order: 'ASCENDING' },
+        { fieldPath: 'capturedAt', order: 'DESCENDING' },
+      ],
+    });
   });
 });

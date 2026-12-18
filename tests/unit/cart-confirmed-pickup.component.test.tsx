@@ -7,6 +7,7 @@ import { CartConfirmedPickups } from '../../src/components/CartConfirmedPickups'
 import { MEETING_POINT_UI } from '../../src/lib/meetingPoint';
 import { cartPickupTime, cartPickupLabel } from '../../src/lib/cartPickupTime';
 import { buildCharterCartItem } from '../../src/components/charter/charterCartItem';
+import { originCodeLabel } from '../../src/components/charter/destinationDisplayLabels';
 void React;
 
 afterEach(cleanup);
@@ -160,5 +161,17 @@ describe('cart vehicle pickup time', () => {
     expect(ridesOf([ride('tour_hourly', '14:30', 'Inline booking from plan p1 | Time: 10:00')])[0].ride).toEqual({ time: '14:30 KST', place: 'Test Hotel V' });
     expect(ridesOf([ride('tour_hourly', 'x', 'Inline booking from plan p1 | Time: 10:00')])[0].ride.time).toBe('10:00 KST');
     expect(['ko', 'en', 'ja', 'zh', 'fr'].map(cartPickupLabel)).toEqual(['픽업 시간', 'Pickup time', 'お迎え時間', '接送时间', 'Pickup time']);
+  });
+
+  it('cart ride built from an origin code shows the customer place name, never the internal code', () => {
+    const resolved = { payable: true, productType: 'charter_seoul_city', priceKRW: 100000, passengers: 2 } as never;
+    const item = buildCharterCartItem({ vehicle: 'staria', startDate: '2099-01-02', origin: 'SEL_METRO', pickupTime: '10:00' } as never, resolved)!;
+    expect(item.booking.pickupLocation).toBe('SEL_METRO');
+    for (const lang of ['ko', 'en', 'ja', 'zh'] as const) {
+      const [row] = cartPickupsForOrder(snapshotCartPickups('ORD-P', [item], lang), 'ORD-P');
+      expect(row.ride.place).toBe(originCodeLabel('SEL_METRO', lang, 'SEL_METRO'));
+      expect(row.ride.place).not.toMatch(/SEL_METRO/);
+    }
+    expect(ridesOf([ride('tour_test', '09:00')])[0].ride.place).toBe('Test Hotel V');
   });
 });

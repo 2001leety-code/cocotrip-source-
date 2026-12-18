@@ -94,6 +94,8 @@ export function snapshotPickup(orderID: unknown, input: PickupInput): PickupSnap
     let place = text(input.pickupLocation);
     if (wizard) place = wizardPlace(wizard, input.airport, str(input.lang), itinerary);
     else if (isRide && AIRPORT_CODES.includes(place.toUpperCase())) place = wizardPlace({ origin: place }, input.airport, str(input.lang), itinerary);
+    // 2026-12-18: cart rides keep the origin CODE (SEL_METRO, BUS_METRO, TAE…) — show the customer name, as the review screen does.
+    else if (isCartRideProduct(productType) && /^[A-Z][A-Z0-9_]*$/.test(place)) place = wizardPlace({ origin: place }, input.airport, str(input.lang), itinerary);
 
     const dispatch = (isRide || wizard) && !/^tour/i.test(productType)
       ? sameDayDispatchNotice(str(input.dateStart) || str(wizard?.startDate), str(input.lang))
