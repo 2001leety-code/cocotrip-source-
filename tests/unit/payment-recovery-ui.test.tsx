@@ -81,6 +81,47 @@ async function approveSingle(onPaymentSuccess = vi.fn(), productType = 'airport_
 }
 
 describe('PayPalBookingButton — pending pointer and same-order reconcile', () => {
+  function renderPickup() {
+    render(<PayPalBookingButton productType="airport_seoul_central" pickupTime="00:05" pickupLocation="ICN Terminal One" passengers={2} priceKRW={135000} lang="en" p={{ paypalBookBtn: 'Book now', paypalRetry: 'Retry' }} />);
+  }
+
+  it('final capture shows the chosen pickup time in KST and the pickup location', async () => {
+    route({ '/api/createPaypalOrder': () => createOk, '/api/capturePaypalOrder': () => final('ORD-1') });
+    renderPickup();
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    await act(async () => { await buttons[0].onApprove({ orderID: 'ORD-1' }); });
+    expect(await screen.findByText(/Booking confirmed!/i)).toBeInTheDocument();
+    expect(screen.getByText(/00:05 KST/)).toBeInTheDocument();
+    expect(screen.getByText(/ICN Terminal One/)).toBeInTheDocument();
+  });
+
+  it('pending capture hides pickup details until Check this order reconciles the same order as final', async () => {
+    let captures = 0;
+    route({ '/api/createPaypalOrder': () => createOk, '/api/capturePaypalOrder': () => (captures++ === 0 ? pending('ORD-1') : final('ORD-1')) });
+    renderPickup();
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    await act(async () => { await buttons[0].onApprove({ orderID: 'ORD-1' }); });
+    const check = await screen.findByText('Check this order');
+    expect(screen.queryByText(/00:05 KST/)).toBeNull();
+    expect(screen.queryByText(/ICN Terminal One/)).toBeNull();
+    fireEvent.click(check);
+    expect(await screen.findByText(/Booking confirmed!/i)).toBeInTheDocument();
+    expect(captures).toBe(2);
+    expect(screen.getByText(/00:05 KST/)).toBeInTheDocument();
+    expect(screen.getByText(/ICN Terminal One/)).toBeInTheDocument();
+  });
+
+  it('a restored pointer for another order confirms without leaking the current form pickup time or location', async () => {
+    localStorage.setItem(recoveryKey('single'), JSON.stringify({ orderID: 'ORD-9', flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType: 'airport_seoul_central', updatedAt: 1 }));
+    route({ '/api/createPaypalOrder': () => createOk, '/api/capturePaypalOrder': () => final('ORD-9') });
+    renderPickup();
+    fireEvent.click(await screen.findByText('Check this order'));
+    expect(await screen.findByText(/Booking confirmed!/i)).toBeInTheDocument();
+    expect(screen.queryByText(/00:05/)).toBeNull();
+    expect(screen.queryByText(/ICN Terminal One/)).toBeNull();
+  });
   it('writes the pointer before capture; a 202 recovery answer is never success: no callback, no conversion, create/retry/QR hidden', async () => {
     let pointerAtCapture: string | null = null;
     route({

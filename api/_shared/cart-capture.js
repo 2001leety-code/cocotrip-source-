@@ -1,6 +1,8 @@
 import { toMinorUnits } from './paypal-capture-verify.js';
-import { bookingVehicleFromSnapshot } from './charter-extras.js';
+import { bookingVehicleFromSnapshot, isCharterExtrasProduct } from './charter-extras.js';
+import { hhmm } from './pickup-time.js';
 import { cleanPickupText } from './booking-contact.js';
+import { cartAirportDetails } from './cart-ride-details.js';
 
 /**
  * 새 주문은 저장한 라인 USD를 사용한다. 이전 주문은 확정된 부모 USD를 원화 비율로
@@ -71,7 +73,12 @@ export function buildCartChildBookings(orderID, snapshot, base = {}) {
     if (veh.cleared) console.warn('[cart-capture] vehicle claim without server-priced vehicle → cleared:', childOrderID, String(b.vehicleType).slice(0, 20));
     const vehicleType = veh.vehicle || '';
     // 2026-12-12 (운영자 결정 C): 스냅샷(cart_orders)은 원문 그대로 두고 읽는 이곳에서 한 번 지워 두 곳에 쓴다.
-    const pickupLocation = cleanPickupText(b.pickupLocation);
+    const cleaned = cleanPickupText(b.pickupLocation);
+    // 2026-12-16: 이전 장바구니의 글자 그대로 'CUSTOM' 은 장소가 아니다 → 빈 값(주소를 지어내지 않음).
+    const pickupLocation = /^custom$/i.test(String(cleaned || '').trim()) ? '' : cleaned;
+    const pickupTime = isCharterExtrasProduct(line.productType) ? hhmm(b.pickupTime) : null;
+    // 2026-12-16: 공항 짐·터미널 — 받은 객체를 펼치지 않고 airport_ 짐(터미널은 ICN 만)·유효 값만 새로 만든다.
+    const airport = cartAirportDetails(line.productType, pickupLocation, b.airport);
 
     // booking-processor 로 보낼 payload (capturePaypalOrder processorPayload 와 동형).
     const processorPayload = {
@@ -83,6 +90,8 @@ export function buildCartChildBookings(orderID, snapshot, base = {}) {
       tourDate: b.dateStart || '',
       paxCount: b.passengers || 1,
       pickupLocation,
+      ...(pickupTime ? { pickupTime } : {}),
+      ...(airport ? { airport } : {}),
       vehicleType,
       memo: b.memo || '',
       userEmail: base.userEmail || '',
@@ -111,6 +120,8 @@ export function buildCartChildBookings(orderID, snapshot, base = {}) {
       tourDate: b.dateStart || '',
       paxCount: b.passengers || 1,
       pickupLocation,
+      ...(pickupTime ? { pickupTime } : {}),
+      ...(airport ? { airport: structuredClone(airport) } : {}),
       vehicleType,
       memo: b.memo || '',
     };

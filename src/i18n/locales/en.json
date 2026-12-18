@@ -2399,7 +2399,7 @@
     "childSeat": "Child seat",
     "notes": "Notes (optional)",
     "notesPlaceholder": "e.g. flight number, special requests",
-    "nightWarn": "Night-time — {pct}% surcharge",
+    "nightWarn": "The {pct}% night surcharge applies only to the vehicle fare.",
     "payBlock": "Pre-pay (PayPal)",
     "payVehicleLine": "Vehicle (tolls·parking incl.)",
     "receiptTitle": "Quote",

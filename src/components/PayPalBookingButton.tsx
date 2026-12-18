@@ -21,6 +21,8 @@ import { charterCheckoutExpectedUsd, charterUsdFromKrw } from '@/lib/charterUsd'
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
 import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
 import type { Language } from '@/i18n';
+import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } from '@/lib/confirmedPickup';
+import { ConfirmedPickupRows } from './ConfirmedPickupRows';
 import { resolvePrepayErrorMessage, resolveCaptureErrorMessage } from '@/pages/PlannerPage/hooks/errorMessages';
 import { auth as firebaseAuth } from '@/lib/firebase-auth';
 import { readEstimateConsentUpdate, type EstimateConsentUpdate } from '@/lib/estimateConsent';
@@ -152,6 +154,7 @@ interface RateInfo {
 }
 
 interface SuccessData {
+  ride?: PickupRide | null;
   orderID: string;
   payerName: string;
   payerEmail: string;
@@ -210,6 +213,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   const [showPaypal,  setShowPaypal]  = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [successData, setSuccessData] = useState<SuccessData | null>(null);
+  const pickupRef = useRef<PickupSnapshot | null>(null);
   // 🔴 무결성 불일치 = 예약 미확정(PAYMENT_REVIEW). 성공/실패와 구분되는 제3의 상태.
   //   paymentCaptured=false 면 돈이 실제로 안 빠진 경우(DECLINED 등) — 문구를 달리해야 한다.
   const [paymentReview, setPaymentReview] = useState<{ orderID: string; captureID: string; paymentCaptured: boolean } | null>(null);
@@ -290,7 +294,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         await onPaymentSuccess(orderID);
         return;
       }
-      setSuccessData({ orderID, payerName: result.payerName || '', payerEmail: result.payerEmail || '', bookerName: result.bookerName || '', bookerEmail: result.bookerEmail || '', amount: result.amount || '' });
+      setSuccessData({ orderID, payerName: result.payerName || '', payerEmail: result.payerEmail || '', bookerName: result.bookerName || '', bookerEmail: result.bookerEmail || '', amount: result.amount || '', ride: pickupForOrder(pickupRef.current, orderID) });
       setShowSuccess(true); setShowPaypal(false); setRateInfo(null);
       return;
     }
@@ -905,6 +909,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         if (currentUid() !== checkoutStartUid) throw new Error(aiBlockedMessage());
       }
       orderKeyRef.current = keyAtClick;
+      pickupRef.current = snapshotPickup(d.orderID, { productType, pickupTime, pickupLocation, itineraryData, memo, airport, lang, dateStart });
       setRateInfo(d);
       setPaypalReady(true);
       // GA4 begin_checkout: 주문 생성 성공 → 결제창 진입 시점. "결제진입→구매" 전환율 측정(GA_ID 미설정 시 no-op).
@@ -1048,6 +1053,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
                   <span className="text-white/80">{dateStart}{dateEnd && dateEnd !== dateStart ? ` ~ ${dateEnd}` : ''}</span>
                 </div>
               )}
+              <ConfirmedPickupRows ride={successData.ride} lang={lang} />
               <div className="flex justify-between items-center text-sm border-t border-white/[0.06] pt-3">
                 <span className="text-white/55">{cl.amount}</span>
                 <span className="text-xl font-bold text-emerald-400">${successData.amount} USD</span>

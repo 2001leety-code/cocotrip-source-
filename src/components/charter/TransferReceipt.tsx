@@ -33,7 +33,7 @@ function Row({ label, value, accent }: { label: string; value: string; accent?: 
   );
 }
 
-export function TransferReceipt({ originKey, destKey, tripType = 'oneway', vehicle, routeKm, options, language = 'en' }: {
+export function TransferReceipt({ originKey, destKey, tripType = 'oneway', vehicle, routeKm, options, sameDayNotice, language = 'en' }: {
   originKey: string;
   destKey: string;
   tripType?: TripType;
@@ -42,6 +42,7 @@ export function TransferReceipt({ originKey, destKey, tripType = 'oneway', vehic
   routeKm?: number | null;
   // 🔴 2026-07-18: 옵션·야간할증 — 청구(charter-extras) 가산분 표시용.
   options?: WizardState['options'];
+  sameDayNotice?: string;
   language?: Lang;
 }) {
   const curatedKRW = typeof routeKm === 'number' && routeKm > 0
@@ -70,7 +71,7 @@ export function TransferReceipt({ originKey, destKey, tripType = 'oneway', vehic
       <div className="border-t border-white/10 my-2" />
       <Row label={lbl('total')} value={KRW(grandTotal)} accent="muted" />
       <Row label={lbl('pay_usd')} value={`$${Math.round(grandTotal / CHARTER_USD_FIX_RATE).toLocaleString('en-US')}`} accent="bold" />
-      <p className="charter-funnel-note charter-funnel-note-neutral mt-3 text-xs text-white/45">ℹ️ {lbl('note')}</p>
+      <p className="charter-funnel-note charter-funnel-note-neutral mt-3 text-xs text-white/45">ℹ️ {sameDayNotice || lbl('note')}</p>
     </div>
   );
 }

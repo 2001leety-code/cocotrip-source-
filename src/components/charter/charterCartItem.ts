@@ -10,6 +10,9 @@ import { charterUsdFromKrw } from '@/lib/charterUsd';
 import type { ResolvedPayment } from './resolveProductType';
 import type { WizardState } from './types';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
+import { hhmm } from '../../../api/_shared/pickup-time.js';
+import { deriveNightFromPickup } from '@/lib/charterExtras';
+import { cartAirportDetails, cartPickupText } from '../../../api/_shared/cart-ride-details.js';
 
 export interface CharterCartItem {
   id: string;
@@ -36,9 +39,19 @@ export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayme
     || (state.service === 'multi_day' && state.endDate && state.startDate
       ? Math.max(1, Math.round((new Date(state.endDate).getTime() - new Date(state.startDate).getTime()) / 86_400_000) + 1)
       : 1);
-  const origin = state.origin || state.originCustom || '';
+  // 2026-12-17: id 에는 출발지 코드만(코드 없으면 빈 값) — 직접 입력 주소 원문은 id 에 넣지 않음.
+  const origin = state.origin || '';
   const dest = state.destinationKey || state.destinationCustom || '';
-  const routeLabel = origin && dest ? `${origin} → ${dest}` : (origin || dest || resolved.productType);
+  // 2026-12-16: 직접 입력(CUSTOM)은 정리한 주소 → 주소 칸 → 이름 순으로 실제 장소. 아는 출발지는 코드 그대로(낡은 직접 입력 무시).
+  //   id·originKey·destKey 는 그대로(주소를 키에 넣지 않음).
+  const { originName, originAddress } = state as WizardState & { originName?: unknown; originAddress?: unknown };
+  const place = state.origin && state.origin !== 'CUSTOM'
+    ? state.origin
+    : cartPickupText(state.originCustom) || cartPickupText(originAddress) || cartPickupText(originName);
+  const routeLabel = place && dest ? `${place} → ${dest}` : (place || dest || resolved.productType);
+  // 2026-12-17: 공항 상품만 짐(모든 공항), 터미널은 ICN 만. 다른 서비스에 남은 짐·터미널·항공편은 버림.
+  const isAirport = resolved.productType.startsWith('airport_');
+  const airport = cartAirportDetails(resolved.productType, place, state.airport);
 
   // 2026-06-11: 검수 화면 일관성(운영자) — 투어처럼 풍부한 memo(경로·차종·항공편·연락처·메모)로
   //   번호 리스트 표시. 구조적 booking 필드와 일부 중복은 투어 포맷과 동일. memo 는 가격 키 아님(P311 무관).
@@ -47,8 +60,8 @@ export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayme
     resolved.passengers ? `${resolved.passengers} pax` : '',
     `Vehicle: ${vehicle}`,
     state.startDate ? `Date: ${state.startDate}` : '',
-    state.airport?.terminal ? `Terminal: ${state.airport.terminal}` : '',
-    state.airport?.flightNumber ? `Flight: ${state.airport.flightNumber}` : '',
+    airport?.terminal ? `Terminal: ${airport.terminal}` : '',
+    isAirport && state.airport?.flightNumber ? `Flight: ${state.airport.flightNumber}` : '',
     state.customerName ? `Name: ${state.customerName}` : '',
     state.customerPhone ? `Phone: ${state.customerPhone}` : '',
     state.customerMessenger ? `Messenger: ${state.customerMessenger}` : '',
@@ -56,6 +69,9 @@ export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayme
     // 2026-11-22 처리방침: 만 14세 미만 동반·보호자 동의(여부·시각·문구 판). 가격 키 아님.
     guardianMemoLine(opts.guardian),
   ].filter(Boolean).join(' | ');
+
+  // 2026-12-16: 고객이 고른 픽업 시각만(유효할 때). 비거나 틀리면 키 없음 — 임의 09:00·현재 시각·memo 대체 금지.
+  const pickupTime = hhmm(state.pickupTime);
 
   // ⚠️ backend resolveLineItemKrw 가 읽는 키만 신뢰됨 (priceKRW 는 표시 전용 = 재계산 시 무시).
   const booking: CartItemBooking = {
@@ -68,7 +84,9 @@ export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayme
     destKey: resolved.destKey || undefined,
     vehicle,
     tripType: resolved.tripType,
-    pickupLocation: origin,
+    pickupLocation: place,
+    ...(pickupTime ? { pickupTime } : {}),
+    ...(airport ? { airport } : {}),
     vehicleType: vehicle,
     memo,
     // 🔴 2026-07-18 옵션 청구 fix — backend resolve-line-item(charter-extras)이 spec 으로 재계산 가산.
@@ -84,9 +102,11 @@ export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayme
   // vehicle/tripType/durationDays 포함: 같은 경로·날짜·인원이라도 차종·편도왕복·박수가 다르면 별개 항목.
   // 2026-07-18: 옵션이 가격에 반영되면서 옵션 조합도 키에 포함 — 옵션만 다른 재담기가 조용히
   // 무시되지 않도록 (g=가이드 p=픽켓 s=카시트 n=야간).
+  // 2026-12-16: 유효 시각이 있으면 n 은 시각으로(낡은 options.night 무시) — 같은 시각이 id 둘로 갈리지 않게. 가격·options 불변.
   const o = booking.options || {};
-  const optSig = `g${o.licensedGuide ? 1 : 0}p${o.airportPicket ? 1 : 0}s${o.childSeat ? 1 : 0}n${o.night ? 1 : 0}`;
-  const id = `charter-${resolved.productType}-${origin}-${dest}-${state.startDate || ''}-${state.paxCount || ''}-${vehicle || ''}-${resolved.tripType || ''}-${durationDays || ''}-${optSig}`;
+  const night = pickupTime ? deriveNightFromPickup(pickupTime) : o.night;
+  const optSig = `g${o.licensedGuide ? 1 : 0}p${o.airportPicket ? 1 : 0}s${o.childSeat ? 1 : 0}n${night ? 1 : 0}`;
+  const id = `charter-${resolved.productType}-${origin}-${dest}-${state.startDate || ''}-${state.paxCount || ''}-${vehicle || ''}-${resolved.tripType || ''}-${durationDays || ''}-${optSig}${pickupTime ? `-${pickupTime.replace(':', '')}` : ''}`;
   const displayName = state.startDate ? `${routeLabel} (${state.startDate})` : routeLabel;
 
   return { id, booking, displayName, priceKRW: resolved.priceKRW, priceUSD: charterUsdFromKrw(resolved.priceKRW) };

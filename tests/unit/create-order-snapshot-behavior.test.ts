@@ -168,3 +168,27 @@ describe('🔴 createPaypalOrder — 스냅샷 실패 = fail-closed', () => {
     expect(slotLockCalls).toBe(0);
   });
 });
+
+// 운영자 승인: 야간 20% 는 차량 요금(₩124,800)에만 붙고 옵션(가이드·피켓·카시트)에는 안 붙는다.
+describe('createPaypalOrder — 야간할증은 차량 요금에만 (airport_seoul_central staria_9)', () => {
+  const ALL = { licensedGuide: true, airportPicket: true, childSeat: true };
+  it.each([
+    ['17:59', { childSeat: true }, 144_800, '107.00'],
+    ['18:00', { childSeat: true }, 169_760, '126.00'],
+    ['17:59', ALL, 464_800, '344.00'],
+    ['18:00', ALL, 489_760, '363.00'],
+  ])('pickup %s %o → expectedKRW %i / $%s, PayPal 금액 = 스냅샷', async (pickupTime, options, krw, usd) => {
+    const out = await callHandler({ method: 'POST', headers: {}, body: {
+      productType: 'airport_seoul_central', vehicle: 'staria_9', passengers: 2, dateStart: FUTURE_START, pickupTime, options } });
+    expect(out.statusCode).toBe(200);
+    expect(snapshotWrites).toHaveLength(1);
+    const snap = snapshotWrites[0].data;
+    expect(snap.expectedKRW).toBe(krw);
+    expect(snap.expectedUSD).toBe(usd);
+    expect(snap.expectedCurrency).toBe('USD');
+    const calls = (global.fetch as unknown as { mock: { calls: [string, { body: string }][] } }).mock.calls;
+    const create = calls.filter(([url]) => String(url).endsWith('/v2/checkout/orders'));
+    expect(create).toHaveLength(1);
+    expect(JSON.parse(create[0][1].body).purchase_units[0].amount).toEqual({ currency_code: 'USD', value: usd });
+  });
+});

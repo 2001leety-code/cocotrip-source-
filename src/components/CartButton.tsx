@@ -14,7 +14,10 @@ import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
 import { isCartEnabled, type CartItemBooking } from '@/lib/cart-types';
 import { cartDisplayUsd } from '@/lib/cart-display';
+import { charterRideDetailsChanged } from '@/lib/cart-storage';
+import { cartPickupTime, cartPickupLabel, cartAddedLabel } from '@/lib/cartPickupTime';
 // CartCheckout 는 결제 진입(showCheckout) 시에만 필요 → lazy split (main 번들 환원, size-limit 130KB).
+const CartRideTitle = lazy(() => import('./CartRideTitle'));
 const CartCheckout = lazy(() => import('./CartCheckout').then((m) => ({ default: m.CartCheckout })));
 
 interface CartAddProps {
@@ -36,10 +39,12 @@ export function CartAddButton(props: CartAddProps) {
 }
 
 function CartAddButtonInner({ id, booking, displayName, thumbnailUrl, priceKRW, priceUSD, className, compact }: CartAddProps) {
-  const { add, remove, isInCart } = useCart();
+  const { add, remove, isInCart, items } = useCart();
   const { t } = useLanguage();
   const c = (t as { cart?: Record<string, string> }).cart || {};
-  const inCart = isInCart(id);
+  // 같은 차터 id 라도 탑승 세부가 바뀌었으면 '담기'(교체)로 보여 준다 — 제거 아님.
+  const existing = Array.isArray(items) ? items.find(i => i.id === id) : undefined;
+  const inCart = isInCart(id) && !(existing && charterRideDetailsChanged(existing, { id, booking }));
 
   const handleClick = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -93,7 +98,7 @@ export function CartPanel({ onOpen }: { onOpen?: () => void } = {}) {
 function CartPanelInner({ onOpen }: { onOpen?: () => void }) {
   const { items, remove, clear, loading } = useCart();
   const { user } = useAuth();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const c = (t as { cart?: Record<string, string> }).cart || {};
   const [isOpen, setIsOpen] = useState(false);
   const [showCheckout, setShowCheckout] = useState(false);
@@ -184,13 +189,20 @@ function CartPanelInner({ onOpen }: { onOpen?: () => void }) {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex-1 min-w-0">
-                        <p className="text-white text-sm font-medium truncate customer-cart-item-name">{item.displayName}</p>
+                        <p className="text-white text-sm font-medium break-words customer-cart-item-name">
+                          {item.displayName?.includes(' → ') || item.booking?.memo?.startsWith('Charter: ')
+                            ? <Suspense fallback="…"><CartRideTitle name={item.displayName} lang={language} /></Suspense>
+                            : item.displayName}
+                        </p>
+                        {cartPickupTime(item.booking) ? <p className="text-white/60 text-xs customer-cart-item-pickup">{cartPickupLabel(language)}: {cartPickupTime(item.booking)} KST</p> : null}
                         <div className="flex items-center gap-2 mt-1.5">
                           {cartDisplayUsd(item) !== null ? (
                             <span className="text-[#C4956A] font-semibold text-sm customer-cart-price">${cartDisplayUsd(item)}</span>
                           ) : null}
-                          <span className="text-white/55 text-[10px] uppercase tracking-wider customer-cart-meta">
-                            {item.booking ? item.booking.productType : ''}
+                          <span className="text-white/55 text-[10px] customer-cart-meta">
+                            {item.booking?.passengers && t.charterWizard?.maxUnit
+                              ? `${item.booking.passengers}${language === 'en' ? ' ' : ''}${t.charterWizard.maxUnit}`
+                              : null}
                           </span>
                         </div>
                       </div>
@@ -204,7 +216,7 @@ function CartPanelInner({ onOpen }: { onOpen?: () => void }) {
                     </div>
                     <div className="mt-2 flex items-center gap-1.5 text-white/55 text-[10px] customer-cart-meta">
                       <Calendar size={10} />
-                      <span>{new Date(item.addedAt).toLocaleDateString()}</span>
+                      <span>{cartPickupTime(item.booking) && `${cartAddedLabel(language)} `}{new Date(item.addedAt).toLocaleDateString()}</span>
                     </div>
                   </div>
                 ))}

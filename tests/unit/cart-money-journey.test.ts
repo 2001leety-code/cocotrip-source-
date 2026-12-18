@@ -55,6 +55,43 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
+it('charter cart: two pickup times on the same day survive create → capture → replay', async () => {
+  const items = ['18:00', '18:30'].map((pickupTime, i) => ({
+    id: `demo-${i}`,
+    displayName: 'Test vehicle',
+    priceKRW: 169760,
+    booking: {
+      productType: 'airport_seoul_central', passengers: 2, vehicle: 'staria_9',
+      dateStart: '2099-06-15', dateEnd: '2099-06-15', pickupTime,
+      options: { childSeat: true, night: false },
+    },
+  }));
+
+  const created = await call(createCartOrder, { items });
+  expect(created.status).toBe(200);
+  const snapshot = state.db.__get('cart_orders/' + ORDER);
+  expect(snapshot.lines[0].booking.pickupTime).toBe('18:00');
+  expect(snapshot.lines[1].booking.pickupTime).toBe('18:30');
+  expect(snapshot.lines[0].amountKRW).toBe(169760);
+  expect(snapshot.lines[1].amountKRW).toBe(169760);
+  expect(snapshot.usdAmount).toBe('252.00');
+
+  const captured = await call(captureCartOrder, { orderID: ORDER });
+  expect(captured.status).toBe(200);
+  const check = () => ['18:00', '18:30'].forEach((t, i) => {
+    const doc = state.db.__get('bookings/' + ORDER + '__L' + i);
+    expect(doc.pickupTime).toBe(t);
+    expect('tourTime' in doc).toBe(false);
+    expect('userEmail' in doc).toBe(false);
+  });
+  check();
+
+  const replay = await call(captureCartOrder, { orderID: ORDER });
+  expect(replay.json.replayed).toBe(true);
+  check();
+  expect(state.calls.filter(url => url.endsWith('/capture'))).toHaveLength(1);
+});
+
 it.each([1, 2])('keeps the captured USD equal to the %i private-tour booking amounts', async (count) => {
   const created = await call(createCartOrder, { items: Array.from({ length: count }, (_, i) => item(`item-${i}`)), userEmail: 'guest@example.invalid' });
   expect(created.status, JSON.stringify(created.json)).toBe(200);

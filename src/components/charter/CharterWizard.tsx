@@ -17,6 +17,7 @@ import { originCodeLabel, resolveDestinationKeyLabel } from './destinationDispla
 import { INITIAL_WIZARD_STATE } from './types';
 import { BUS_SUMMARY_HEAD } from './vehicleInfo';
 import type { WizardState } from './types';
+import { charterEndDateSuffix } from './charterDateSummary';
 import { Step1Origin } from './Step1Origin';
 import { getWizardI18n, serviceModeLabel } from './wizard-i18n';
 import { isValidInternationalPhone } from '@/lib/phone-validation';
@@ -158,6 +159,17 @@ function vehicleSummaryLabel(vehicle: WizardState['vehicle'], lang: 'ko' | 'en' 
   return VEHICLE_TYPES[vehicle]?.name[lang] ?? vehicle;
 }
 
+// 종료일 정리: 여러 날 전세는 종료일이 출발일보다 이르면, 공항 픽업은 종료일이 없으므로 종료일만 비운다
+function clearInvalidEndDate(s: WizardState): WizardState {
+  if (s.service === 'multi_day' && s.startDate && s.endDate && s.endDate < s.startDate) {
+    return { ...s, endDate: '' };
+  }
+  if (s.service === 'airport_transfer' && s.endDate) {
+    return { ...s, endDate: '' };
+  }
+  return s;
+}
+
 export function CharterWizard({ initialState, onComplete, language = 'en' }: CharterWizardProps) {
   // 2026-05-10 (B9-35 잔여): 마운트 시 24h 이내 미완 snapshot 있으면 modal 노출.
   // initialState (caller 가 명시 prefill) 이 있으면 snapshot 무시 — caller intent 우선.
@@ -176,7 +188,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
     const filtered = Object.fromEntries(
       Object.entries(initialState ?? {}).filter(([, v]) => v !== undefined),
     );
-    return { ...INITIAL_WIZARD_STATE, ...filtered };
+    return clearInvalidEndDate({ ...INITIAL_WIZARD_STATE, ...filtered });
   });
   const [currentStep, setCurrentStep] = useState(1);
   // user — 6단계 가입 유도 카드 노출 판단(!user) + 프로필 prefill. (구 로그인 게이트는 2026-06-19 제거)
@@ -231,7 +243,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
   // 누르기 전까지 원본 snapshot 유지. WizardForm/index.tsx 와 동일 패턴.
   useWizardPersistence<CharterSnapshotValues>(
     resumeOpen ? 'charter_paused' : 'charter',
-    { state, manualKm },
+    { state: clearInvalidEndDate(state), manualKm },
     currentStep,
   );
 
@@ -258,7 +270,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
 
   function handleResumeContinue() {
     if (!initialSnap) { setResumeOpen(false); return; }
-    setState(initialSnap.state);
+    setState(clearInvalidEndDate(initialSnap.state));
     setManualKm(initialSnap.manualKm);
     // CRITICAL-2 fix (2026-06-29, SMS 인증 제거 2026-06-30): Step6(결제) 복원 금지 — 약관 동의는
     //   비저장이라 resume 시 false. Step6 직행하면 case6 게이트(약관)에 막히지만, 사용자가 Step5 로
@@ -273,7 +285,11 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
   }
 
   const patch = useCallback((p: Partial<WizardState>) => {
-    setState(prev => ({ ...prev, ...p }));
+    setState(prev => {
+      const next = { ...prev, ...p };
+      // 종료일 직접 입력 중에는 지우지 않는다 (입력 완료 시 blur 에서 처리)
+      return 'startDate' in p || 'service' in p ? clearInvalidEndDate(next) : next;
+    });
   }, []);
 
   // Bus 는 InquiryForm 진행 — wizard 내 결제 X. (staria/staria_9/sprinter 는 결제/견적 경로.)
@@ -317,6 +333,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
         }
         if (state.service === 'multi_day') {
           if (!state.endDate) return false;
+          if (state.startDate && state.endDate < state.startDate) return false;
           if (!state.lodgingLocation) return false;
         }
         return true;
@@ -401,7 +418,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
       },
     {
       label: language === 'ko' ? '일정' : language === 'ja' ? '日程' : language === 'zh' ? '日期' : 'Date',
-      value: compactValue(`${state.startDate ?? ''}${state.pickupTime ? ` ${state.pickupTime}` : ''}`, '-'),
+      value: compactValue(`${state.startDate || ''}${state.pickupTime ? ` ${state.pickupTime}` : ''}${charterEndDateSuffix(state)}`, '-'),
     },
   ];
   // 🔧 2026-07-18 재점검: USD 표시는 실제 청구 공식(고정환율 1400 + 정수 반올림 = createPaypalOrder

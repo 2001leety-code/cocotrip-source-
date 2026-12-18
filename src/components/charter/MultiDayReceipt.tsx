@@ -21,11 +21,17 @@ const L: Record<string, Record<Lang, string>> = {
   discount:  { ko: '할인', en: 'Discount', ja: '割引', zh: '折扣' },
   discountNote: { ko: '3일 이상', en: '3+ days', ja: '3日以上', zh: '3天以上' },
   total:     { ko: '총액', en: 'Total', ja: '合計', zh: '总额' },
-  note:      {
-    ko: '출발 3일 전 전담 기사 배차. 식사·입장료·고객 숙박은 별도.',
-    en: 'Dedicated driver assigned 3 days before departure. Meals/admission/your lodging excluded.',
-    ja: '出発3日前に専任ドライバーをご案内。食事・入場料・お客様の宿泊は別途。',
-    zh: '出发前3天安排专属司机。餐食·门票·客人住宿另计。',
+  dispatch:  {
+    ko: '출발 3일 전 전담 기사 배차.',
+    en: 'Dedicated driver assigned 3 days before departure.',
+    ja: '出発3日前に専任ドライバーをご案内。',
+    zh: '出发前3天安排专属司机。',
+  },
+  excluded:  {
+    ko: '식사·입장료·고객 숙박은 별도.',
+    en: 'Meals/admission/your lodging excluded.',
+    ja: '食事・入場料・お客様の宿泊は別途。',
+    zh: '餐食·门票·客人住宿另计。',
   },
 };
 
@@ -39,7 +45,7 @@ function Row({ label, value, accent }: { label: string; value: string; accent?: 
   );
 }
 
-export function MultiDayReceipt({ originKey, destKey, vehicle, durationDays, routeKm, options, language = 'en' }: {
+export function MultiDayReceipt({ originKey, destKey, vehicle, durationDays, routeKm, options, sameDayNotice, language = 'en' }: {
   originKey?: string | null;
   destKey?: string | null;
   vehicle: string;
@@ -48,6 +54,7 @@ export function MultiDayReceipt({ originKey, destKey, vehicle, durationDays, rou
   routeKm?: number | null;
   // 🔴 2026-07-18: 옵션·야간할증 — 청구(charter-extras) 가산분을 영수증에도 표시 (표시가==청구가).
   options?: WizardState['options'];
+  sameDayNotice?: string;
   language?: Lang;
 }) {
   const km = typeof routeKm === 'number' && routeKm > 0
@@ -79,7 +86,7 @@ export function MultiDayReceipt({ originKey, destKey, vehicle, durationDays, rou
       )}
       {extras.totalKRW > 0 && <div className="border-t border-white/10 my-2" />}
       <Row label={lbl('total')} value={KRW(grandTotal)} accent="bold" />
-      <p className="charter-funnel-note charter-funnel-note-neutral mt-3 text-xs text-white/45">ℹ️ {lbl('note')}</p>
+      <p className="charter-funnel-note charter-funnel-note-neutral mt-3 text-xs text-white/45">ℹ️ {sameDayNotice ? `${sameDayNotice} ${lbl('excluded')}` : `${lbl('dispatch')} ${lbl('excluded')}`}</p>
     </div>
   );
 }

@@ -13,7 +13,8 @@
  *   - 모든 차종(staria/staria_9/sprinter): licensedGuide 옵션 선택 시에만 english_guide_per_day 가산.
  *     (2026-12-07 운영자: 스프린터 가이드도 선택. 예전 sprinter 자동 guide_required 가산은 없앰.)
  *   - airportPicket / childSeat: 선택 시 정액 가산.
- *   - night: (코어 + 옵션합) × night_surcharge_percent% 반올림.
+ *   - night: 코어(차량 운임)만 × night_surcharge_percent% 반올림. 옵션(가이드·픽켓·카시트)은
+ *     할증 없이 정액으로 총액에 한 번만 더한다 (2026-12-15 운영자 결정).
  *   - 옵션 값은 boolean 만 신뢰 (문자열 'true' 등 위조 입력은 false 취급 — 과청구 방지 방향).
  */
 
@@ -85,7 +86,7 @@ export function sanitizeCharterOptions(raw) {
 /**
  * 옵션·야간할증 KRW 산출.
  * @param {object} SPEC     pricing_spec.json
- * @param {number} coreKrw  코어 상품가 (야간할증 기준액에 포함)
+ * @param {number} coreKrw  코어 상품가 (야간할증 기준액 = 이 값만, 옵션 제외)
  * @param {{vehicle?:string, options?:object}} input
  * @returns {{addons:Array<{key:string, amountKRW:number}>, addonsKRW:number, surchargeKRW:number, totalKRW:number}}
  */
@@ -107,7 +108,7 @@ export function charterExtrasKrw(SPEC, coreKrw, input) {
 
   const addonsKRW = addons.reduce((s, a) => s + a.amountKRW, 0);
   const nightPct = ec.night_surcharge_percent || 20;
-  const surchargeKRW = opt.night ? Math.round((core + addonsKRW) * (nightPct / 100)) : 0;
+  const surchargeKRW = opt.night ? Math.round(core * (nightPct / 100)) : 0;
 
   return { addons, addonsKRW, surchargeKRW, totalKRW: addonsKRW + surchargeKRW };
 }

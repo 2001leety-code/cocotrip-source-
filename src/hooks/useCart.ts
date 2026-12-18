@@ -45,11 +45,16 @@ export function useCart() {
         const colRef = collection(db, 'users', uid, 'cart');
 
         // 게스트 cart → 로그인 머지 (1회, 멱등). writer = Firestore setDoc 주입.
-        void mergeGuestCart((item) => setDoc(
-          doc(db, 'users', uid, 'cart', item.id),
-          { ...stripUndefined(item), serverAddedAt: serverTimestamp() },
-          { merge: true },
-        ));
+        // 차터는 booking 맵을 통째 교체(mergeFields) — merge:true 면 지운 짐/터미널이 남는다.
+        void mergeGuestCart((item) => {
+          const data = { ...stripUndefined(item), serverAddedAt: serverTimestamp() };
+          const charter = typeof item.id === 'string' && item.id.startsWith('charter-')
+            && !!item.booking && typeof item.booking.productType === 'string';
+          return setDoc(
+            doc(db, 'users', uid, 'cart', item.id), data,
+            charter ? { mergeFields: Object.keys(data) } : { merge: true },
+          );
+        });
 
         unsubscribe = onSnapshot(colRef, (snap) => {
           if (cancelled) return;

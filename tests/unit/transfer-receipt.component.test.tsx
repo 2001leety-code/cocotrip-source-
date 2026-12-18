@@ -8,10 +8,44 @@ import React from 'react';
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
 import { TransferReceipt } from '../../src/components/charter/TransferReceipt';
+import { MultiDayReceipt } from '../../src/components/charter/MultiDayReceipt';
 
 void React;
 
 describe('TransferReceipt — 편도/왕복 영수증 표시', () => {
+  const SAME_DAY: Record<'ko' | 'en' | 'ja' | 'zh', string> = {
+    ko: '배차가 확정되는 대로 안내드립니다.',
+    en: 'We’ll let you know as soon as your driver is confirmed.',
+    ja: '配車が確定次第、お知らせします。',
+    zh: '车辆安排确认后，我们会立即通知您。',
+  };
+  const EXCLUDED: Record<'ko' | 'en' | 'ja' | 'zh', string> = {
+    ko: '식사·입장료',
+    en: 'Meals/admission',
+    ja: '食事・入場料',
+    zh: '餐食·门票',
+  };
+  const THREE_DAY = /3일 전|3 days before|3日前|3天安排/;
+
+  it.each(['ko', 'en', 'ja', 'zh'] as const)('%s: sameDayNotice replaces the 3-day notice; omitted keeps it; multi-day exclusions stay', (language) => {
+    const transferSame = render(<TransferReceipt originKey="SEL_METRO" destKey="BUSAN" tripType="oneway" vehicle="staria" language={language} sameDayNotice={SAME_DAY[language]} />).container;
+    expect(transferSame.textContent).toContain(SAME_DAY[language]);
+    expect(transferSame.textContent).not.toMatch(THREE_DAY);
+
+    const transferDefault = render(<TransferReceipt originKey="SEL_METRO" destKey="BUSAN" tripType="oneway" vehicle="staria" language={language} />).container;
+    expect(transferDefault.textContent).toMatch(THREE_DAY);
+    expect(transferDefault.textContent).not.toContain(SAME_DAY[language]);
+
+    const multiSame = render(<MultiDayReceipt originKey="SEL_METRO" destKey="BUSAN" vehicle="staria" language={language} durationDays={2} sameDayNotice={SAME_DAY[language]} />).container;
+    expect(multiSame.textContent).toContain(SAME_DAY[language]);
+    expect(multiSame.textContent).not.toMatch(THREE_DAY);
+    expect(multiSame.textContent).toContain(EXCLUDED[language]);
+
+    const multiDefault = render(<MultiDayReceipt originKey="SEL_METRO" destKey="BUSAN" vehicle="staria" language={language} durationDays={2} />).container;
+    expect(multiDefault.textContent).toMatch(THREE_DAY);
+    expect(multiDefault.textContent).not.toContain(SAME_DAY[language]);
+    expect(multiDefault.textContent).toContain(EXCLUDED[language]);
+  });
   it('SEL_METRO→BUSAN 편도 staria 7인 → 총액 608,950 (608,000+캡틴33,000=641,000 −5%)', () => {
     const { container } = render(
       <TransferReceipt originKey="SEL_METRO" destKey="BUSAN" tripType="oneway" vehicle="staria" language="ko" />,

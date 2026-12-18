@@ -2399,7 +2399,7 @@
     "childSeat": "チャイルドシート",
     "notes": "ご要望（任意）",
     "notesPlaceholder": "例: フライト番号、特記事項",
-    "nightWarn": "夜間時間帯 — {pct}%割増",
+    "nightWarn": "夜間は車両料金にのみ{pct}%の割増料金がかかります。",
     "payBlock": "事前決済（PayPal）",
     "payVehicleLine": "車両料金（料金所·駐車場込み）",
     "receiptTitle": "見積書",
