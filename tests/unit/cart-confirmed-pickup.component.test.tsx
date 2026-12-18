@@ -172,6 +172,11 @@ describe('cart vehicle pickup time', () => {
       expect(row.ride.place).toBe(originCodeLabel('SEL_METRO', lang, 'SEL_METRO'));
       expect(row.ride.place).not.toMatch(/SEL_METRO/);
     }
-    expect(ridesOf([ride('tour_test', '09:00')])[0].ride.place).toBe('Test Hotel V');
+    // tours keep the customer text as typed; unknown all-caps names and CUSTOM never turn into a city
+    const placed = (productType: string, pickupLocation: string) =>
+      cartPickupsForOrder(snapshotCartPickups('ORD-Q', [{ displayName: 'T', booking: { productType, pickupLocation, memo: '' } }], 'ko'), 'ORD-Q')[0]?.ride.place;
+    expect(placed('tour_test', 'SEL_METRO')).toBe('SEL_METRO');
+    expect(placed('charter_seoul_city', 'LOTTE')).toBe('LOTTE');
+    expect(placed('charter_seoul_city', 'CUSTOM')).toBeUndefined();
   });
 });
