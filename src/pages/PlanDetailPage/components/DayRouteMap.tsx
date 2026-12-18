@@ -24,6 +24,7 @@ import { segmentTiringReasons } from '../lib/routeInsight';
 import { chunkPath, pointsToSegments, stepsToSegments, type RoutePoint, type TransitStepLike } from '@/lib/routeSegments';
 import { naverMapDirectionsUrl, NAVER_DIRECTIONS_MAX_STOPS } from '@/lib/naverMap';
 import { CARTO_VOYAGER_URL, CARTO_TILE_OPTIONS } from '@/lib/basemap';
+import { canUseWebGL, startRouteMap } from '@/lib/maps/mapRules';
 
 interface DayRouteMapProps {
   stops: PlanStop[];
@@ -143,6 +144,8 @@ export function DayRouteMap({ stops, routeScopeKey = '' }: DayRouteMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const domId = useId().replace(/[:]/g, '');
   const [failedIdentity, setFailedIdentity] = useState<string | null>(null);
+  // 2026-12-10 MapLibre 길. WebGL 이 없거나(jsdom 포함) 새 엔진이 실패하면 true → 아래 Leaflet 길 그대로.
+  const [legacy, setLegacy] = useState(() => !canUseWebGL());
   const labels = mapLabels(language);
   const points = toMapPoints(stops);
   const enoughPoints = points.length >= 2;
@@ -268,8 +271,20 @@ export function DayRouteMap({ stops, routeScopeKey = '' }: DayRouteMapProps) {
     segments: segments.map(segment => [segment.path, segment.color, segment.dashed, segment.label, segment.board]),
   });
 
+  // 새 길만 지도 글자 언어가 바뀌면 다시 만든다(Leaflet 길의 의존성은 그대로).
+  const engineKey = legacy ? '' : language;
+
   useEffect(() => {
     if (!enoughPoints || !containerRef.current) return;
+
+    // ===== MAP PROVIDER (MapLibre, 2026-12-10) — 실패하면 legacy=true 로 아래 Leaflet 길 =====
+    if (!legacy) {
+      return startRouteMap(containerRef.current, {
+        language,
+        pins: points.map((p) => ({ lat: p.lat, lng: p.lng, order: p.order, label: p.label, time: p.time })),
+        segments,
+      }, () => setLegacy(true));
+    }
 
     let cancelled = false;
     // Holds the live map instance so cleanup can dispose it. `any` is scoped to
@@ -420,7 +435,7 @@ export function DayRouteMap({ stops, routeScopeKey = '' }: DayRouteMapProps) {
     };
     // points is derived from stops; re-init when the stop set changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enoughPoints, routeIdentity, renderSignature]);
+  }, [enoughPoints, routeIdentity, renderSignature, legacy, engineKey]);
 
   // Graceful no-op: fewer than 2 mappable stops, or the map library failed.
   if (!enoughPoints || failedIdentity === routeIdentity) return null;
@@ -471,6 +486,7 @@ export function DayRouteMap({ stops, routeScopeKey = '' }: DayRouteMapProps) {
         <div
           id={`day-route-map-${domId}`}
           ref={containerRef}
+          data-map-engine={legacy ? 'leaflet' : 'maplibre'}
           className="w-full"
           style={{ height: 240, zIndex: 0 }}
         />

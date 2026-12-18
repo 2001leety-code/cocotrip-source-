@@ -12,6 +12,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { loadNaverMaps, getNaver, naverMapSearchUrl, naverMapDirectionsUrl, onNaverAuthFailure, naverAuthFailed } from '@/lib/naverMap';
+import { useLanguage } from '@/hooks/useLanguage';
 
 interface RoutePoint {
   lat: number;
@@ -42,6 +43,7 @@ const ROLE_LABEL: Record<string, string> = { origin: '출발', waypoint: '경유
 
 export function MoodRouteMap({ origin, waypoints, destination, route, accent, inputBg, inputBorder, textDim }: MoodRouteMapProps) {
   const clientId = import.meta.env.VITE_NCP_MAP_CLIENT_ID as string | undefined;
+  const { language } = useLanguage();
   const mapRef = useRef<HTMLDivElement | null>(null);
   const [loadResult, setLoadResult] = useState<{ route: RouteData; status: 'ready' | 'error' } | null>(null);
   const [previousRoute, setPreviousRoute] = useState(route);
@@ -60,7 +62,7 @@ export function MoodRouteMap({ origin, waypoints, destination, route, accent, in
   useEffect(() => {
     if (!clientId || !hasRoute || authFailed || !route) return;
     let cancelled = false;
-    loadNaverMaps(clientId)
+    loadNaverMaps(clientId, language)
       .then(() => {
         if (cancelled || !mapRef.current) return;
         const naver = getNaver();

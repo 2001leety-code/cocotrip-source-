@@ -238,7 +238,7 @@ for (const { viewport, lang } of CASES) {
       // Two-day fixture renders one route map per day; the Day 1 map comes first.
       await expect(page.getByTestId('day-route-map')).toHaveCount(2);
       await expect(page.getByTestId('day-route-map').first()).toBeVisible();
-      const firstStop = page.getByRole('button', { name: new RegExp(copy[lang].stop) }).first();
+      const firstStop = page.getByRole('button', { name: new RegExp(copy[lang].stop) }).and(page.locator('[aria-expanded]')).first();
       await expect(firstStop).toBeVisible();
       const timeWidth = await firstStop.locator('.plan-night-stop-time').evaluate((el) => el.getBoundingClientRect().width);
       expect(Math.round(timeWidth)).toBeGreaterThanOrEqual(56);
@@ -256,7 +256,7 @@ for (const { viewport, lang } of CASES) {
       // Day 2 is real content, not a phantom tab.
       await dayTabs.nth(1).click();
       await expect(dayTabs.nth(1)).toHaveAttribute('aria-selected', 'true');
-      await expect(page.getByRole('button', { name: new RegExp(copy[lang].day2Stop) }).first()).toBeVisible();
+      await expect(page.getByRole('button', { name: new RegExp(copy[lang].day2Stop) }).and(page.locator('[aria-expanded]')).first()).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 
       if (viewport.label === '390' && lang === 'ko') {
@@ -268,7 +268,7 @@ for (const { viewport, lang } of CASES) {
         }
         // Synthetic Day2 reservation block: heading and note both stay >= 14px.
         // StopCard body starts collapsed, so expand the Day2 stop first.
-        await page.getByRole('button', { name: new RegExp(copy[lang].day2Stop) }).first().click();
+        await page.getByRole('button', { name: new RegExp(copy[lang].day2Stop) }).and(page.locator('[aria-expanded]')).first().click();
         const reservation = root.locator('.plan-night-stop-body > [class*="border-l-2"]').filter({ hasText: 'Synthetic local test note' }).first();
         await expect(reservation).toContainText('Synthetic local test note');
         await expect(reservation.locator('> p').filter({ hasText: 'Synthetic local test note' })).toBeVisible();
@@ -303,7 +303,7 @@ for (const { viewport, lang } of CASES) {
         expect(ring.outline || ring.shadow).toBe(true);
         // Reduced motion: the tab and stop carry no ongoing transition/animation.
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        const stop = page.getByRole('button', { name: new RegExp(copy[lang].day2Stop) }).first();
+        const stop = page.getByRole('button', { name: new RegExp(copy[lang].day2Stop) }).and(page.locator('[aria-expanded]')).first();
         for (const el of [focusedTab, stop]) {
           const motion = await el.evaluate((node) => ({ running: node.getAnimations().filter((a) => a.playState === 'running').length, duration: Math.max(...getComputedStyle(node).transitionDuration.split(',').map((d) => parseFloat(d) || 0)) }));
           expect(motion.running).toBe(0);

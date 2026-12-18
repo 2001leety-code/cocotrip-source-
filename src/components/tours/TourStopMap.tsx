@@ -12,6 +12,7 @@ import type { TourStop, I18nString } from '@/data/tours';
 import type { Language } from '@/i18n';
 import type { CourseStop } from '@/pages/PlannerPage/components/courseBuilder/courseOps';
 import { countStopsWithCoords, MIN_STOPS_FOR_MAP } from '@/lib/tourStopCoords';
+import { pinPhotoPath } from '@/lib/maps/mapRules';
 
 // CourseMiniMap 은 Leaflet 을 자체 chunk 로 로드한다 → lazy 로 감싸 투어 상세 초기 번들 무영향.
 const CourseMiniMap = lazy(() =>
@@ -37,6 +38,17 @@ function toCourseStops(stops: TourStop[], lang: Language): CourseStop[] {
   }));
 }
 
+/**
+ * 핀 사진 = 정류장 목록 썸네일과 같은 주소(새 크기를 굽지 않는다) 가운데 허용된 것만.
+ * 주소 고르기는 resolvePhotoUrl(사진 크기 지정 없음)과 같은 순서 — 그 파일은 Firebase 를 끌고 와서 옮겨 적었다.
+ */
+function stopPinPhoto(photo: TourStop['photo']): string | null {
+  if (!photo) return null;
+  if (typeof photo === 'string') return pinPhotoPath(photo);
+  if (photo.url && photo.url.startsWith('http')) return null; // 어드민 업로드 = 허용 규칙 밖
+  return pinPhotoPath(photo.legacy_public_path || photo.url);
+}
+
 interface TourStopMapProps {
   stops: TourStop[];
   language: Language;
@@ -57,6 +69,8 @@ export function TourStopMap({ stops, language, title, showStopTimes = true }: To
         <CourseMiniMap
           stops={toCourseStops(showStopTimes ? stops : stops.map((stop) => ({ ...stop, time: '' })), language)}
           title={title}
+          language={language}
+          stopPhotos={stops.map((stop) => stopPinPhoto(stop.photo))}
         />
       </Suspense>
     </div>

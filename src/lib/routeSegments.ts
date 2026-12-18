@@ -93,7 +93,7 @@ export interface RoutePoint {
 }
 
 /** 실경로 좌표가 없는 구간을 메우는 직선의 색 (힘든 구간은 앰버). */
-const FALLBACK_HARD_COLOR = '#FFB020';
+export const FALLBACK_HARD_COLOR = '#FFB020';
 
 /**
  * 지점 열 → 그릴 세그먼트 열. 구간에 실경로가 없으면 직선(점선)으로 메운다.
