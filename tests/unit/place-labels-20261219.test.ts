@@ -147,6 +147,9 @@ describe('voucher PDF (English)', () => {
       { product: 'airport_seoul_central', pickupLocation: 'ICN' },
       { productType: 'combo_airport_nami', product: undefined, pickupLocation: '' },
       { product: 'charter_transfer', pickupLocation: 'ICN', airport: { terminal: 'T1' } },
+      // 공항에서 바로 다른 도시로 · 1박 이상 · 견적 결제 = 공항 상품 코드도 공항 칸도 없다
+      ...['charter_transfer', 'charter_multiday', 'charter_custom_estimate'].map((product) => ({ product, pickupLocation: 'ICN' })),
+      ...Object.keys(AIRPORTS_CATALOG).map((pickupLocation) => ({ product: 'charter_transfer', pickupLocation })),
     ]) {
       setContent.mockClear();
       expect(await voucher(b)).not.toMatch(/hotel lobby/i);

@@ -103,10 +103,12 @@ export function productCode(booking) {
 // 차·기사가 없는 상품(AI 플래너) — 처리기 ensurePaidAiBenefits 와 같은 판정. 메일·PDF 바우처가 같이 쓴다.
 export const isNoRideBooking = (booking) => /^ai_planner/.test(productCode(booking));
 
-// 공항 예약 = 상품 코드(airport_·combo_airport_) 또는 공항 칸이 온 예약. 손님이 적은 편명 등이 없어도 공항이다.
+// 공항 예약 = 상품 코드(airport_·combo_airport_) 또는 공항 칸이 온 예약 또는 픽업이 공항 코드(ICN 같은 대문자 3자 — 인천공항에서 바로 강릉).
+// 손님이 적은 편명 등이 없어도 공항이다.
 // 메일·PDF 바우처가 같이 쓴다: 빈 픽업을 "호텔 로비"로 안 채우고, 호텔 로비 이름표 안내를 안 낸다(운영자 기본값 2026-12-13).
 export const isAirportBooking = (booking) => /^(?:combo_)?airport(?:_|$)/.test(productCode(booking))
-  || (!!booking && !!booking.airport && typeof booking.airport === 'object' && !Array.isArray(booking.airport));
+  || (!!booking && !!booking.airport && typeof booking.airport === 'object' && !Array.isArray(booking.airport))
+  || /^[A-Z]{3}$/.test(String((booking && booking.pickupLocation) || '').trim());
 
 // 정해진 집합 장소에서 만나는 상품(서울 나이트투어 = 명동역 3번 출구 작은 공원, src/data/tours.ts 집합 정류지).
 // 메일·PDF 바우처가 손님 호텔 픽업·호텔 로비 이름표 대신 집합 장소를 보여 준다(2026-12-14 운영자 문구 승인).
