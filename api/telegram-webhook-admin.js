@@ -238,6 +238,15 @@ export default async function handler(req, res) {
     console.warn(`[${BOT_TAG}-webhook] quick-book sweep 실패 (무시):`, err.message);
   }
 
+  // 편집한 글은 읽지 않는다. 말없이 넘기면 고쳐진 줄 알고 앞 확인 단추를 눌러 고치기 전 시각·요금으로 예약된다.
+  if (isQuickBookForm(body.edited_message?.text)) {
+    await sendBotMessage(botToken, parsed.chatId,
+      `⚠️ 편집한 글은 읽지 않습니다. 고친 양식을 <b>새 글</b>로 다시 보내 주세요.\n` +
+      `앞에 온 확인 글은 고치기 전 값입니다. 그 글에서는 ✏️ 수정을 눌러 주세요.`);
+    res.status(200).json({ ok: true });
+    return;
+  }
+
   // 답장을 건 채 보낸 예약 양식은 전달도 예약도 안 한다 — 문의 손님에게 다른 손님의 이름·전화가 갈 수 있다.
   // 어느 글에 건 답장인지 가리지 않는다(문의 매핑을 못 읽어도 안전하게).
   if (parsed.replyToMessageId && mayHoldQuickBook(parsed.text)) {

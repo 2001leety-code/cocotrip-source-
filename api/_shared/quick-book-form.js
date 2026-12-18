@@ -59,8 +59,11 @@ const LINE = /^([^:：]*)[:：](.*)$/;
 const labelOf = (line) => clean(LINE.exec(line)?.[1]).replace(/\s+/g, '');
 
 export const isQuickBookForm = (text) => /^\s*예약\s*:/.test(clean(text));
-/** 답장으로 친 명령 — 앞에 안 보이는 글자가 있거나 한글이 풀려 있어도 손님에게 보낼 말이 아니다. */
-export const isCommandText = (text) => /^\s*(?:\/|(?:검색|찾기)[\s:])/.test(clean(text));
+/**
+ * 답장으로 친 명령 — 앞에 안 보이는 글자가 있거나 한글이 풀려 있어도 손님에게 보낼 말이 아니다.
+ * 한글 명령은 뒤에 손님 정보를 적는 것만. "예약 …"·"환불 …"은 보통 답장("예약 확인되었습니다")이라 넣지 않는다.
+ */
+export const isCommandText = (text) => /^\s*(?:\/|(?:검색|찾기|(?:이슈|cs)\s?추가)[\s:])/i.test(clean(text));
 // 답장 막기용. 뒤의 여섯은 봇의 "예약 상세" 글에 나오는 칸.
 const FIELD = new RegExp(`(${[...LABELS, '고객', '이메일', '전화번호', '픽업', '드롭', '투어일'].join('|')}):`, 'g');
 // 줄 맨 앞의 손님 정보 칸은 하나만 있어도 막는다("기사 연락처: …"처럼 줄 안에 있으면 괜찮다).
@@ -183,6 +186,10 @@ export function parseQuickBookForm(text, now = new Date()) {
   const child = !raw['아동'] && /(아동|소아|어린이|유아|아이)\s*\d+(?!\s*(?:\d|세|살|개월))/.exec(clean(Object.values(raw).join('\n')));
   if (child) problems.push(`아동: 비어 있는데 다른 칸에 "${child[0]}"이(가) 있습니다. 아동 칸에 숫자로 적어 주세요 (없으면 0)`);
 
+  const cap = PASSENGER_CAP[vehicle]; // 버스는 정원을 따로 정한다
+  const pax = adultCount + childCount;
+  if (pax > cap) problems.push(`성인: ${raw['차종']}에는 손님 ${cap}명까지 탑니다 (지금 아동 포함 ${pax}명). 차종을 바꾸거나 차마다 따로 적어 주세요`);
+
   const bags = luggage.small + luggage.medium + luggage.large;
   if (bags > MAX_LUGGAGE) problems.push(`짐: 모두 ${bags}개 — 최대 ${MAX_LUGGAGE}개까지 됩니다`);
 
@@ -252,7 +259,7 @@ const DETOUR = /경유|들[러렀렸르리]|거쳐|거치|왕복|아님|아니|�
 const MEMO_DETOUR = /경유|들[러렀렸르리]|거쳐|하차|왕복|추가|[2-9두세]\s*곳/;
 // 공항이동·셔틀의 웹 값은 한 곳 ↔ 한 곳이다 — "명동 / 여의도", "강릉 속초"는 두 곳.
 const SPOTS = /^(명동|홍대|종로|용산|강남|잠실|강릉|속초|수원|용인)/;
-const JOIN = /[/,&+·]|(?:^|\s)(?:및|그리고)(?=\s)|(?<=[가-힣)]\s*)[-–—~](?=\s*[가-힣(])|(?<=\s)[-–—~](?=\s)/;
+const JOIN = /[/,&+·]|(?:^|\s)(?:및|그리고)(?=\s)|(?<=[가-힣])(?:과|와|이랑|랑|하고)\s+|(?<=[가-힣)]\s*)[-–—~](?=\s*[가-힣(])|(?<=\s)[-–—~](?=\s)/;
 const oneSpot = (place) => !JOIN.test(place)
   && new Set(wordsOf(place).map((w) => SPOTS.exec(w)).filter(Boolean).map((m) => m[1])).size <= 1;
 // 시·도와 시 이름(뒤쪽 = 대부분 어느 구역에도 없는 도시). "청주 강남"·"춘천시청 앞 명동"이 서울 값이 되지 않게 한다.
@@ -347,7 +354,6 @@ export function quoteQuickBook(data, spec = loadPricingSpec()) {
   if (DETOUR.test(data.from) || DETOUR.test(data.to) || MEMO_DETOUR.test(data.notes || '')) return null;
   if (data.service === 'day_tour' && /\d\s*시간/.test(data.notes || '')) return null; // 정해진 시간과 다를 수 있다
   const pax = data.adultCount + data.childCount;
-  if (pax > PASSENGER_CAP[data.vehicle]) return null;
   if (data.service.startsWith('kpop_shuttle_') && pax > spec.kpop_shuttle.max_passengers) return null;
   const product = data.service === 'airport_transfer' ? airportProduct(spec, data)
     : data.service === 'day_tour' ? tourProduct(spec, data)
