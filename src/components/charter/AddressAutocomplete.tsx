@@ -497,7 +497,7 @@ export function AddressAutocomplete({
                             {it.roadAddress || it.address}
                           </p>
                           {it.category && (
-                            <p className="text-[10px] text-white/40 mt-0.5 truncate">{it.category}</p>
+                            <p className="text-xs text-white/55 mt-0.5 truncate">{it.category}</p>
                           )}
                         </div>
                       </button>
@@ -521,7 +521,7 @@ export function AddressAutocomplete({
                 {selected.roadAddress || selected.address}
               </p>
               {selected.category && (
-                <p className="text-[10px] text-white/45 mt-0.5 truncate">{selected.category}</p>
+                <p className="text-xs text-white/65 mt-0.5 truncate">{selected.category}</p>
               )}
             </div>
           </div>

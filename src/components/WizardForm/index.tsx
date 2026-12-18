@@ -404,6 +404,7 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
   // 2026-05-09 (B9-37): revision 으로 진입 시 plan.input 핵심 필드 prefill.
   // 첫 마운트 1회만 — 사용자가 이후 수정한 값을 덮어쓰지 않게 deps=[].
   // mainCityKey 매핑: regions[0] 가 cityKey('seoul') 또는 i18n cityName('서울') 양쪽 다 지원.
+  // 2026-12-19: 이름은 만든 때의 언어다 → 네 언어 이름 표로도 찾는다(못 찾으면 키가 비어 서울로 나갔다).
   useEffect(() => {
     if (!initialValues) return;
     const iv = initialValues;
@@ -411,7 +412,7 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
       const r0 = iv.regions[0];
       const r0Lower = String(r0).toLowerCase().trim();
       const chip = CITY_CHIPS.find(c => c.key === r0Lower) ||
-                   CITY_CHIPS.find(c => getCityName(c.key) === r0);
+                   CITY_CHIPS.find(c => getCityName(c.key) === r0 || c.key === cityNameToZoneKey(r0));
       if (chip) {
         // 마운트 1회 prefill(initialValues 복원). 이 effect 는 한 번만 돌고 자기 deps 를
         // 바꾸지 않는다 — 루프가 생기지 않는다.
@@ -584,6 +585,19 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
   // 초기값 animate:false = 첫 렌더에는 애니메이션 없음(기존 `initial={false}` 동작 유지).
   const [shownStep, setShownStep] = useState({ step, animate: false });
   if (shownStep.step !== step) setShownStep({ step, animate: !noStepAnim });
+
+  // 2026-12-19 web-10-03: 고른 도시는 표시 이름으로 들고 있다 → 번역 표(p)가 바뀌거나 다른 언어로 저장된 이어 하기를
+  // 복원하면 이름을 지금 언어로 고친다(위와 같은 렌더 중 상태 조정). 안 고치면 칩이 풀려 보이고 이름 비교(toggleCity·
+  // isCitySelected)가 어긋난다.
+  // 🔴 새 이름이 같은 키로 되돌아갈 때만 고친다 — 첫 도시 이름에서 나온 area 가 결제 지문에 들어간다
+  //    (잠금: tests/unit/city-label-fingerprint-lock.test.ts). 키·요청 칸은 건드리지 않는다.
+  function relabelCity(name: string): string {
+    const key = cityNameToZoneKey(name);
+    const label = key ? getCityName(key) : name;
+    return key && cityNameToZoneKey(label) === key ? label : name;
+  }
+  if (relabelCity(mainCity) !== mainCity) setMainCity(relabelCity(mainCity));
+  if (extraCities.some((name) => relabelCity(name) !== name)) setExtraCities(extraCities.map(relabelCity));
 
   // 애니메이션이 멈춘 환경(비가시 탭)에서 요소가 첫 프레임(opacity 0, x 16)에 갇히지 않게
   // 안전 시간이 지나면 클래스를 걷어내 기본 상태로 되돌린다. 보이는 탭에선 이미 끝나 있어 무변화.
@@ -827,7 +841,7 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
   function buildSnapshotSummary(s: PlannerSnapshotValues | null): string {
     if (!s) return '';
     const parts: string[] = [];
-    if (s.mainCity) parts.push(s.mainCity);
+    if (s.mainCity) parts.push(relabelCity(s.mainCity));
     if (s.dateRangeFrom && s.dateRangeTo) {
       // 2026-08-24 (planner-trust-course): parseDateOnly, not `new Date(string)` —
       // same UTC-midnight-vs-local-midnight bug as the resume/revision restores above.

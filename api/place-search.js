@@ -60,9 +60,37 @@ let lastGoodSource = null;
 
 // 2026-12-09 묶음 1: 네이버는 한글 색인이라 외국어를 그대로 물으면 엉뚱한 곳이 나온다("Wolsongjeong" → 고성 식당).
 // 외국어 화면 + 검색어에 한글 없음 + (영문 4자 이상 또는 한자·가나 2자 이상) 일 때만 한글 검색어로 한 번 더 찾는다.
+const HANGUL_RE = /[가-힯ᄀ-ᇿ㄰-㆏]/; // 한글 음절·자모 (translator.js HANGUL_RE 와 같은 범위)
 function wantsKoreanQuery(q, lang) {
-  if (lang === 'ko' || /[가-힯ᄀ-ᇿ㄰-㆏]/.test(q)) return false; // 한글 음절·자모 (translator.js HANGUL_RE 와 같은 범위)
+  if (lang === 'ko' || HANGUL_RE.test(q)) return false;
   return (q.match(/[A-Za-z]/g) || []).length >= 4 || (q.match(/[぀-ヿㇰ-ㇿ一-鿿]/g) || []).length >= 2; // 가나·한자
+}
+
+// 2026-12-19 web-10-03: 운영 실측 — "롯데호텔" 은 호텔 안 식당만, "명동"·"이태원" 은 주민센터가 첫 줄로 온다.
+// 맞는 줄이 없을 때만 낱말을 붙여 한 번 더 찾는다 → { query, category: 앞에 올릴 분류의 앞부분 }, 필요 없으면 null.
+// "스테이"는 일부러 뺐다("스테이크"에 걸린다). 강남 → 강남구청, 홍대 → 홍익대학교는 이 규칙으로 안 고친다.
+const LODGING_RE = /호텔|리조트|게스트하우스|호스텔|모텔|펜션|레지던스|민박|숙소/;
+const isTownOffice = (it) => it.category.includes('행정복지센터');
+function extraSearchFor(koText, rows) {
+  if (LODGING_RE.test(koText) && !koText.includes('숙박') && !rows.some((it) => it.category.startsWith('숙박'))) {
+    return { query: `${koText} 숙박`, category: '숙박' };
+  }
+  if (rows.length > 0 && isTownOffice(rows[0]) && !/주민센터|행정복지센터|동사무소|구청|시청|거리$/.test(koText)) {
+    return { query: `${koText}거리`, category: '여행,명소' };
+  }
+  return null;
+}
+const EXTRA_SEARCH_UNTIL_MS = 6000; // 시작 뒤 이 시간이 지났으면 더 찾지 않는다(maxDuration 15초 안)
+const EXTRA_SEARCH_TIMEOUT_MS = 2500;
+const EXTRA_ROWS_MAX = 3; // limit=5 로 부르는 화면에서도 예전 첫 줄이 남게
+
+// searchNaverLocal 한 줄 → 응답 줄 모양.
+const toRow = (k) => ({ name: k.title, address: k.address, roadAddress: k.roadAddress, category: k.category, tel: '', lat: k.lat, lng: k.lng });
+const keyOf = (it) => `${it.name}|${it.lat}|${it.lng}`;
+// 같은 곳(이름+좌표)은 먼저 나온 줄 한 번만.
+function uniqueRows(rows) {
+  const seen = new Set();
+  return rows.filter((it) => !seen.has(keyOf(it)) && seen.add(keyOf(it)));
 }
 
 // 네이버 주소는 끝에 " " + 가게 이름이 붙는 일이 많다(`…사직로 161 경복궁`). 그 이름을 뗀 앞부분 — 없으면 null.
@@ -77,6 +105,7 @@ function addressWithoutName(address, name) {
 }
 
 export default async function handler(req, res) {
+  const startedAt = Date.now();
   if (req.method === 'OPTIONS') {
     res.writeHead(200, CORS);
     return res.end();
@@ -187,16 +216,8 @@ export default async function handler(req, res) {
     if (koQuery) {
       const koItems = await searchNaverLocal(koQuery, { display: limit, timeoutMs: 3000 });
       if (Array.isArray(koItems) && koItems.length > 0) {
-        const seen = new Set();
-        const merged = [];
-        const koRows = koItems.map((k) => ({ name: k.title, address: k.address, roadAddress: k.roadAddress, category: k.category, tel: '', lat: k.lat, lng: k.lng }));
-        const keyOf = (it) => `${it.name}|${it.lat}|${it.lng}`;
-        for (const it of [...koRows, ...rawOut]) {
-          const key = keyOf(it);
-          if (seen.has(key)) continue;
-          seen.add(key);
-          merged.push(it);
-        }
+        const koRows = koItems.map(toRow);
+        const merged = uniqueRows([...koRows, ...rawOut]);
         // 자르기 전에 줄을 세운다(2026-12-09 미리보기 실측: 호텔을 한글로 찾으면 "호텔 안 식당" 5줄이 앞을 채워 진짜 호텔 줄이 잘렸다).
         //   ① 이름이 한글 검색어와 같은 줄(띄어쓰기 무시) ② 두 검색이 다 준 줄 ③ 나머지.
         //   sort 는 안정 정렬 → 같은 등급 안에서는 원래 순서(한글 검색 결과가 앞).
@@ -210,6 +231,20 @@ export default async function handler(req, res) {
         };
         picked = merged.sort((a, b) => rank(a) - rank(b)).slice(0, limit);
         queryKo = koQuery;
+      }
+    }
+
+    // 2026-12-19 web-10-03: 숙박 줄이 없거나 주민센터가 첫 줄이면 한 번 더 찾아 맞는 분류만 앞에 올린다(규칙 = extraSearchFor).
+    // 올릴 줄이 없으면(실패·0건·다른 분류뿐) 아무것도 안 바꾼다. 번역 전에 limit 로 자른다 — 번역 호출 수는 그대로.
+    const koText = queryKo || (HANGUL_RE.test(queryRaw) ? queryRaw : null);
+    const extra = koText && Date.now() - startedAt <= EXTRA_SEARCH_UNTIL_MS ? extraSearchFor(koText, picked) : null;
+    if (extra) {
+      const found = await searchNaverLocal(extra.query, { display: 5, timeoutMs: EXTRA_SEARCH_TIMEOUT_MS });
+      const raised = (found || []).map(toRow).filter((it) => it.category.startsWith(extra.category)).slice(0, EXTRA_ROWS_MAX);
+      if (raised.length > 0) {
+        const rest = extra.category === '숙박' ? picked : [...picked.filter((it) => !isTownOffice(it)), ...picked.filter(isTownOffice)];
+        picked = uniqueRows([...raised, ...rest]).slice(0, limit);
+        queryKo = koText;
       }
     }
 
@@ -269,7 +304,8 @@ export default async function handler(req, res) {
       // 동일 query 5분 cache — 사용자 재입력 비용 절감
       'Cache-Control': 'public, max-age=300',
     });
-    // queryKo = 한글 검색 결과를 실제로 썼을 때만(화면 정렬이 이 글자로 맞춘다). lang=ko 응답은 예전과 같다.
+    // queryKo = 서버가 줄을 다시 세웠을 때만(한글 검색 결과를 썼거나 숙박·거리 줄을 올렸다 — lang=ko 도).
+    // 이 칸이 있으면 화면은 다시 줄 세우지 않는다(src/lib/placeSearch.ts orderPlaceResults). 안 바꿨으면 예전 응답 그대로.
     return res.end(JSON.stringify(queryKo ? { items: out, lang, queryKo } : { items: out, lang }));
   } catch (e) {
     console.error('[place-search] fetch error:', e?.message || e);
