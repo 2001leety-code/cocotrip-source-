@@ -478,8 +478,8 @@ const TOURS_RAW: Tour[] = [
         tip: {
           ko: '추천 식당 — 한식왕비집(한우갈비탕), 토속촌(삼계탕). 점심 1인 ₩15,000~25,000.',
           en: 'Recommended — Hansik Wangbi (hanwoo galbitang), Tosokchon (samgyetang). Lunch ₩15,000-25,000 per person.',
-          ja: 'おすすめ — 한식왕비집（韓牛カルビ湯）、토속촌（参鶏湯）。ランチ1人₩15,000～25,000。',
-          zh: '推荐餐厅 — 한식왕비집（韩牛排骨汤）、토속촌（参鸡汤）。午餐人均 ₩15,000-25,000。',
+          ja: 'おすすめ — Hansik Wangbi（韓牛カルビ湯）、Tosokchon（参鶏湯）。ランチ1人₩15,000～25,000。',
+          zh: '推荐餐厅 — Hansik Wangbi（韩牛排骨汤）、Tosokchon（参鸡汤）。午餐人均 ₩15,000-25,000。',
         },
         transit_from_prev: { method: 'walk', minutes: 8, distance_km: 0.6 },
       },
@@ -1154,7 +1154,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     { time: '16:30', name: { ko: '춘천 닭갈비 골목', en: 'Chuncheon Dakgalbi Alley', ja: '春川タッカルビ通り', zh: '春川炒鸡排街' }, stay_min: 90,
     lat: 37.8793, lng: 127.7272,
       description: { ko: '춘천 명동 닭갈비 거리. 매콤한 닭갈비와 막국수 결합 메뉴.', en: 'Chuncheon Myeongdong dakgalbi alley — spicy chicken stir-fry with makguksu.', ja: '春川明洞タッカルビ通り。タッカルビとマッククス。', zh: '春川明洞炒鸡排街。辣味鸡排配荞麦冷面。' },
-      entry_fee_krw: 0, tip: { ko: '1인 ₩14,000~18,000. 춘천 닭갈비1번지·우성닭갈비 추천.', en: '₩14-18k pp. Chuncheon Dakgalbi 1st St., Useong recommended.', ja: '1人₩14,000~18,000。춘천닭갈비1번지·우성推奨。', zh: '人均₩14-18k。推荐春川炒鸡排1号街、又圣等。' },
+      entry_fee_krw: 0, tip: { ko: '1인 ₩14,000~18,000. 춘천 닭갈비1번지·우성닭갈비 추천.', en: '₩14-18k pp. Chuncheon Dakgalbi 1st St., Useong recommended.', ja: '1人₩14,000~18,000。Chuncheon Dakgalbi 1st St.、Useong推奨。', zh: '人均₩14-18k。推荐春川炒鸡排1号街、又圣等。' },
       transit_from_prev: { method: 'car', minutes: 30, distance_km: 22 } },
   ],
 
@@ -1171,7 +1171,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     { time: '13:30', name: { ko: '점심 — 경주 한정식', en: 'Lunch — Gyeongju Hanjeongsik', ja: 'ランチ — 慶州韓定食', zh: '午餐 — 庆州韩定食' }, stay_min: 75,
     lat: 35.8123, lng: 129.3063,
       description: { ko: '신라 궁중요리 컨셉의 한정식. 보리굴비·황남빵 디저트.', en: 'Hanjeongsik in Silla royal cuisine style. Boriguibi and Hwangnam-bbang dessert.', ja: '新羅宮中料理風の韓定食。麦塩漬け·黄南パン。', zh: '新罗宫廷料理风格韩定食。麦盐渍鱼·黄南面包。' },
-      entry_fee_krw: 0, tip: { ko: '1인 ₩30,000~50,000. 명승가, 큰가야 한정식 추천.', en: '₩30-50k pp. Myeongseunga or Keun Gaya recommended.', ja: '1人₩30,000~50,000。Myeongseunga, Keun Gaya推奨。', zh: '人均₩30-50k。推荐明胜家、큰가야等。' },
+      entry_fee_krw: 0, tip: { ko: '1인 ₩30,000~50,000. 명승가, 큰가야 한정식 추천.', en: '₩30-50k pp. Myeongseunga or Keun Gaya recommended.', ja: '1人₩30,000~50,000。Myeongseunga, Keun Gaya推奨。', zh: '人均₩30-50k。推荐明胜家、Keun Gaya等。' },
       transit_from_prev: { method: 'car', minutes: 18, distance_km: 9 } },
     { time: '15:00', name: { ko: '대릉원·천마총', en: 'Daereungwon & Cheonmachong', ja: '大陵苑·天馬塚', zh: '大陵苑·天马冢' }, stay_min: 90,
     lat: 35.83895, lng: 129.21193,
