@@ -71,8 +71,11 @@ function wantsKoreanQuery(q, lang) {
 // "스테이"는 일부러 뺐다("스테이크"에 걸린다). 강남 → 강남구청, 홍대 → 홍익대학교는 이 규칙으로 안 고친다.
 const LODGING_RE = /호텔|리조트|게스트하우스|호스텔|모텔|펜션|레지던스|민박|숙소/;
 const isTownOffice = (it) => it.category.includes('행정복지센터');
+const squash = (s) => String(s || '').replace(/\s+/g, '');
 function extraSearchFor(koText, rows) {
-  if (LODGING_RE.test(koText) && !koText.includes('숙박') && !rows.some((it) => it.category.startsWith('숙박'))) {
+  // 친 이름 그대로인 곳이 있으면(호텔 안 식당 이름 등) 그 줄을 첫 줄로 둔다.
+  const fits = (it) => it.category.startsWith('숙박') || squash(it.name) === squash(koText);
+  if (LODGING_RE.test(koText) && !koText.includes('숙박') && !rows.some(fits)) {
     return { query: `${koText} 숙박`, category: '숙박' };
   }
   if (rows.length > 0 && isTownOffice(rows[0]) && !/주민센터|행정복지센터|동사무소|구청|시청|거리$/.test(koText)) {
@@ -80,7 +83,7 @@ function extraSearchFor(koText, rows) {
   }
   return null;
 }
-const EXTRA_SEARCH_UNTIL_MS = 6000; // 시작 뒤 이 시간이 지났으면 더 찾지 않는다(maxDuration 15초 안)
+const EXTRA_SEARCH_UNTIL_MS = 4000; // 시작 뒤 이 시간이 지났으면 더 찾지 않는다: 4 + 더 찾기 2.5 + 번역 8 < maxDuration 15초
 const EXTRA_SEARCH_TIMEOUT_MS = 2500;
 const EXTRA_ROWS_MAX = 3; // limit=5 로 부르는 화면에서도 예전 첫 줄이 남게
 
@@ -221,7 +224,6 @@ export default async function handler(req, res) {
         // 자르기 전에 줄을 세운다(2026-12-09 미리보기 실측: 호텔을 한글로 찾으면 "호텔 안 식당" 5줄이 앞을 채워 진짜 호텔 줄이 잘렸다).
         //   ① 이름이 한글 검색어와 같은 줄(띄어쓰기 무시) ② 두 검색이 다 준 줄 ③ 나머지.
         //   sort 는 안정 정렬 → 같은 등급 안에서는 원래 순서(한글 검색 결과가 앞).
-        const squash = (s) => String(s || '').replace(/\s+/g, '');
         const koKeys = new Set(koRows.map(keyOf));
         const rawKeys = new Set(rawOut.map(keyOf));
         const rank = (it) => {

@@ -117,6 +117,14 @@ describe('언어를 바꿔도 고른 도시가 그대로다', () => {
     expect(sent).toMatchObject({ cityKey: key, cityKeys: [key] });
   });
 
+  it('(바) 예전 판이 도시 키 없이 저장한 이어 하기 → 이름으로 키를 되찾아 부산으로 요청한다', async () => {
+    localStorage.setItem('cocotrip:wizard:planner', JSON.stringify({ values: { ...SNAPSHOT, mainCity: '부산', mainCityKey: '', extraCities: [] }, step: 1, ts: Date.now() }));
+    const { container, onSubmit } = renderWizard();
+    fireEvent.click(await screen.findByRole('button', { name: /Continue/ }));
+    const { sent } = await submitFromReview(container, onSubmit);
+    expect(sent).toMatchObject({ regions: ['Busan'], cityKey: 'busan', cityKeys: ['busan'] });
+  });
+
   // 결제 지문의 area 는 첫 도시 이름에서 나온다 → 키로 되돌아가지 않는 이름으로는 절대 바꾸지 않는다.
   it('(라) 표에 없는 이름은 그대로 · 새 언어의 이름이 키로 안 돌아가면 옛 이름 그대로', async () => {
     const names = ja.planner as unknown as Record<string, string>;

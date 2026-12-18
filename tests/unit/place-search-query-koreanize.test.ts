@@ -1261,10 +1261,17 @@ describe('E. place-search — 숙박·거리를 한 번 더 찾아 앞에 올리
     expect(queriesSent()).toEqual(['이태원 호텔', '이태원 호텔 숙박']);
   });
 
+  it('10. 호텔 안 식당 이름을 정확히 침 → 그 줄이 있으면 호텔을 더 찾아 올리지 않는다', async () => {
+    naverReturns({ '서울신라호텔 라연': SHILLA.filter((r) => r.title === '서울신라호텔 라연'), '서울신라호텔 라연 숙박': SHILLA });
+    const { body } = await search('서울신라호텔 라연', 'ko', '5');
+    expect(queriesSent()).toEqual(['서울신라호텔 라연']);
+    expect(names(body)[0]).toBe('서울신라호텔 라연');
+  });
+
   // 시간 상한: 첫 검색이 느렸으면 더 찾지 않는다(maxDuration 15초 안). 더 찾는 검색은 2.5초에 끊는다.
   it.each([
-    [5900, ['롯데호텔', '롯데호텔 숙박']],
-    [6100, ['롯데호텔']],
+    [3900, ['롯데호텔', '롯데호텔 숙박']],
+    [4100, ['롯데호텔']], // 외국어 화면은 뒤에 번역 8초가 더 있다: 4 + 2.5 + 8 < 15
   ])('9. 첫 검색에 %ims → 보낸 검색어 %j', async (ms, sent) => {
     vi.useFakeTimers({ toFake: ['Date'] });
     naverReturns({ 롯데호텔: LOTTE, '롯데호텔 숙박': LOTTE_STAY });

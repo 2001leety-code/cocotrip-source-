@@ -614,7 +614,9 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
     // 기존 snapshot 파싱 안전).
     setReservationStatus(v.reservationStatus ?? null);
     setMainCity(v.mainCity ?? '');
-    setMainCityKey(v.mainCityKey ?? '');
+    // 키 없이 저장된 옛 이어 하기(다른 언어로 다시 만들기)는 이름으로 키를 되찾는다 — 빈 키는 서울로 나간다.
+    const restoredMainKey = v.mainCityKey || cityNameToZoneKey(v.mainCity) || '';
+    setMainCityKey(restoredMainKey);
     setExtraCities(Array.isArray(v.extraCities) ? v.extraCities : []);
     setSelectedActivities(Array.isArray(v.selectedActivities) ? v.selectedActivities : []);
     setFreeText(v.freeText ?? '');
@@ -676,9 +678,8 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
     } else {
       // legacy snapshot: { recommendedZone: 'myeongdong' } — Record 로 lift.
       const legacyZone = (v as unknown as { recommendedZone?: string }).recommendedZone;
-      const legacyMainKey = v.mainCityKey || '';
-      if (legacyZone && legacyMainKey) {
-        setRecommendedZones({ [legacyMainKey]: legacyZone });
+      if (legacyZone && restoredMainKey) {
+        setRecommendedZones({ [restoredMainKey]: legacyZone });
       } else {
         setRecommendedZones({});
       }
