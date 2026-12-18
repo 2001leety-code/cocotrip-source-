@@ -362,16 +362,20 @@ export function quoteQuickBook(data, spec = loadPricingSpec()) {
       : data.service.startsWith('kpop_shuttle_') ? kpopProduct(spec, data)
         : null; // 다일투어는 웹도 거리로 따로 견적
   if (!product) return null;
+  // K팝 편도는 웹 K팝 창에서만 팔고 그 값에는 야간 할증이 없다. 왕복은 그 창(없음)과 차량 예약 화면(+20%)이 달라 밤에는 하나로 정해지지 않는다.
+  const oneway = data.service === 'kpop_shuttle_oneway';
+  const night = !oneway && deriveNightFromPickup(data.time) === true;
+  if (night && data.service === 'kpop_shuttle_roundtrip') return null;
   const krw = resolveLineItemKrw(spec, {
     productType: product.productType,
     vehicle: data.vehicle,
     passengers: pax,
-    pickupTime: data.time,
+    pickupTime: oneway ? '' : data.time,
     options: {
       licensedGuide: data.options.includes('guide'),
       airportPicket: data.options.includes('picket'),
       childSeat: data.options.includes('childseat'),
     },
   });
-  return krw > 0 ? { krw, label: product.label, night: deriveNightFromPickup(data.time) === true } : null;
+  return krw > 0 ? { krw, label: product.label, night } : null;
 }

@@ -188,6 +188,22 @@ describe('견적 = 웹 손님 화면 총액', () => {
     expect(krw({ ...over, 도착: '고양종합운동장' })).toBeNull();
   });
 
+  it('K팝 셔틀 밤: 편도는 웹이 야간 할증 없이 판다, 왕복은 웹 창과 차량 예약 화면 값이 달라 값 없음', () => {
+    const trip = { 서비스: 'K팝셔틀 편도', 출발: '고척스카이돔', 도착: '홍대' };
+    for (const 시각 of ['14:00', '18:00', '22:00', '05:59']) {
+      expect(quoteQuickBook(parse({ ...trip, 시각, 아동: '', 옵션: '' }).data), 시각).toMatchObject({ krw: 2 * spec.kpop_shuttle.price_one_way, night: false });
+    }
+    const round = { ...trip, 서비스: 'K팝셔틀 왕복' };
+    for (const 시각 of ['06:00', '17:59']) expect(krw({ ...round, 시각 }), 시각).toBe(2 * spec.kpop_shuttle.price_round_trip);
+    for (const 시각 of ['18:00', '05:59']) expect(krw({ ...round, 시각 }), 시각).toBeNull();
+    // 웹 K팝 창 두 곳은 시각을 보내지 않는다 — 보내기 시작하면 위 규칙을 다시 정한다
+    for (const file of ['KpopShuttleBanner', 'KpopConcertPopup']) {
+      const button = /<PayPalBookingButton[\s\S]*?\/>/.exec(readFileSync(resolve(`src/components/${file}.tsx`), 'utf8'))![0];
+      expect(button, file).toContain('kpop_shuttle_oneway');
+      expect(button, file).not.toMatch(/pickupTime|options=/);
+    }
+  });
+
   it('웹에 고정 값이 없거나 하나로 정해지지 않으면 값 없음(추측 안 함)', () => {
     const none: Array<Record<string, string>> = [
       { 차종: '버스' }, { 서비스: '다일투어' }, { 서비스: 'K팝셔틀 왕복', 차종: '버스', 도착: '고척스카이돔' },
