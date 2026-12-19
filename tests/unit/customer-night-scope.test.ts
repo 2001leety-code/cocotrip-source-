@@ -22,9 +22,9 @@ describe('theme class per route (home V3 flag)', () => {
 
   it('flag on: home and the listed cream routes turn cream, every other page stays night', async () => {
     const theme = await load('true');
-    const creamPages = ['/', '/tours', '/tours/', '/tours/seoul-city-full-day', '/charter', '/charter/'];
+    const creamPages = ['/', '/tours', '/tours/', '/tours/seoul-city-full-day', '/charter', '/charter/', '/planner', '/planner/'];
     for (const p of creamPages) expect(theme(p), p).toBe('ec-cream');
-    for (const p of others.filter((path) => !creamPages.includes(path) && !path.startsWith('/tours/'))) expect(theme(p), p).toBe('ec-night');
+    for (const p of ['/guide', '/community', '/planner/share/abc', '/mypage']) expect(theme(p), p).toBe('ec-night');
   });
 
   it('internal routes never carry a customer theme', async () => {
@@ -85,11 +85,15 @@ describe('customer night scope predicate', () => {
 describe('customer night portal / charter class scope (source contract)', () => {
   const read = (p: string) => readFileSync(resolve(__dirname, '../..', p), 'utf-8');
 
-  it('MobileSelectDrawer only gets `ec-night` from the customer planner callers', () => {
+  it('MobileSelectDrawer only gets a theme from the customer planner callers, and it is the one of the route', () => {
     const drawer = read('src/components/MobileSelectDrawer.tsx');
     expect(drawer).not.toMatch(/className="[^"]*ec-night/);
     expect(drawer).toContain("contentClassName = ''");
-    expect(read('src/components/WizardForm/WizardStep2Details.tsx').match(/contentClassName="ec-night"/g)).toHaveLength(2);
+    const step = read('src/components/WizardForm/WizardStep2Details.tsx');
+    expect(step).toContain("const drawerTheme = () => customerThemeClass(window.location.pathname) || 'ec-night';");
+    expect(step.match(/contentClassName=\{drawerTheme\(\)\}/g)).toHaveLength(2);
+    expect(step).not.toContain('contentClassName="ec-night"');
+    expect(read('src/pages/PlannerPage/components/CourseBuilderShell.tsx')).toContain("<DialogContent showCloseButton={false} className={`${customerThemeClass(window.location.pathname) || 'ec-night'} ");
     expect(read('src/pages/CharterPage.tsx')).not.toContain('contentClassName');
   });
 

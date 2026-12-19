@@ -8,8 +8,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  */
 const ROOT = resolve(__dirname, '../..');
 const read = (p: string) => readFileSync(resolve(ROOT, p), 'utf-8');
-const code = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
-const SHEETS = ['cream-chrome', 'page-head', 'cream-tours', 'cream-tour-detail', 'cream-wishlist', 'cream-charter-funnel'].map((name) => `src/styles/${name}.css`);
+/** Comments out, and the class or style text an attribute selector looks for: a sheet paints neither. */
+const code = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\*='[^']*'/g, "*=''");
+const keyframes = /@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})*\s*\}/g;
+const SHEETS = ['cream-chrome', 'page-head', 'cream-tours', 'cream-tour-detail', 'cream-wishlist', 'cream-charter-funnel', 'cream-planner'].map((name) => `src/styles/${name}.css`);
 const HOME = code(read('src/styles/home-v3-base.css'));
 /** Commas inside :is(…:lang(…)) belong to one selector, so they go before the list is split. */
 function selectorList(list: string): string[] {
@@ -21,7 +23,7 @@ const COLOUR =/#[0-9a-f]{3,8}\b|(?:rgb|hsl)a?\([^)]*\)/gi;
 
 describe('cream page sheets', () => {
   it.each(SHEETS)('%s: every rule is scoped to .ec-cream', (file) => {
-    const selectors = [...code(read(file)).matchAll(/(?:^|[{};])\s*([^@{};]+?)\s*\{/g)]
+    const selectors = [...code(read(file)).replace(keyframes, '').matchAll(/(?:^|[{};])\s*([^@{};]+?)\s*\{/g)]
       .flatMap((m) => selectorList(m[1]));
     expect(selectors.length).toBeGreaterThan(10);
     expect(selectors.filter((s) => !s.includes('.ec-cream'))).toEqual([]);

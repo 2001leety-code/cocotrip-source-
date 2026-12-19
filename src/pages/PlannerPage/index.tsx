@@ -27,12 +27,14 @@ import { AIIntroModal } from '@/components/AIIntroModal';
 // /planner reuses — imported here so a direct /planner visit has them too.
 import '@/styles/home-dope.css';
 import '@/styles/editorial-planner.css';
+import { PlannerCreamHead } from './components/PlannerCreamHead'; // after the two night sheets
 import { PAGE_STYLE } from './constants';
 import { pickPlannerCopy } from './plannerCopy';
 import { focusAndReveal } from '@/lib/motion';
 import { PlannerBriefNotes, PlannerEvidence } from './components/PlannerMasthead';
 import { PlannerWorkspaceRail } from './components/PlannerWorkspaceRail';
 import { usePlannerHandlers } from './hooks/usePlannerHandlers';
+import { usePlannerCream } from './hooks/usePlannerCream';
 import { resolveErrorMessage } from './hooks/errorMessages';
 import { TriviaLoadingAnimation } from './components/TriviaLoadingAnimation';
 import { QuickPreviewCard } from './components/QuickPreviewCard';
@@ -179,6 +181,8 @@ export default function PlannerPage() {
     ? resolveErrorMessage(planErrorCode, planError, (p as { errors?: Record<string, string> }).errors)
     : null;
 
+  const cream = usePlannerCream(status);
+
   // Notify-on-ready: fire OS notification + haptic when generation finishes.
   // Track previous status so we only fire once per transition (not on every
   // re-render where status === 'quickSuccess').
@@ -258,15 +262,10 @@ export default function PlannerPage() {
       <Header language={language} t={t} onLanguageChange={changeLanguage} />
 
       <main className={`planner-main ${isMobile ? 'px-4 pb-6' : 'ec-container-wide pb-10'}`}>
+        {cream && <PlannerCreamHead copy={c} language={language} modes={MODES} selectedMode={plannerMode} showModes={status === 'idle'} showLede={!splitWorkspace} onModeChange={setPlannerMode} />}
         <AiPlanIssuanceNoticePanel uid={authUser?.uid} p={p} />
         <div className={`planner-workspace ${splitWorkspace ? 'is-split' : ''}`}>
-          <PlannerWorkspaceRail
-            copy={c}
-            modes={MODES}
-            selectedMode={plannerMode}
-            showModes={status === 'idle'}
-            onModeChange={setPlannerMode}
-          />
+          {!cream && <PlannerWorkspaceRail copy={c} modes={MODES} selectedMode={plannerMode} showModes={status === 'idle'} onModeChange={setPlannerMode} />}
 
           <div className="planner-stage">
             {/* 🔴 2026-07-30: 가격을 여기서 **처음** 밝힌다.
