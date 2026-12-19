@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpDown,
@@ -31,7 +31,23 @@ import { ResponsiveTourImage } from '@/components/ResponsiveTourImage';
 import { Header } from '@/sections/Header';
 import { Footer } from '@/sections/Footer';
 import { isToursPath, useToursCloudMotion } from '@/lib/toursBackgroundMotion';
+import { customerThemeClass } from '@/lib/customerNight';
+import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
 import '@/styles/editorial-tours-catalog.css';
+import '@/lib/creamFonts';
+import '@/styles/cream-page.css';
+import '@/styles/cream-tours.css';
+
+/** Cream head. Same photograph and crop as the approved picture; sources in public/page-heads/ASSET-SOURCES.md. */
+const HEAD_PHOTO: HeadPhoto = {
+  src: '/page-heads/bukchon-1280.webp',
+  srcSet: '/page-heads/bukchon-480.webp 480w, /page-heads/bukchon-828.webp 828w, /page-heads/bukchon-1280.webp 1280w, /page-heads/bukchon-1920.webp 1920w, /page-heads/bukchon-2560.webp 2560w',
+  width: 7000,
+  height: 4672,
+  focus390: '50% 45%',
+  focus1280: '50% 45%',
+  kogl: true,
+};
 
 type SortKey = 'default' | 'price-asc' | 'price-desc';
 type DurationKey = 'All' | 'Day' | 'Short' | 'Long';
@@ -293,7 +309,9 @@ export default function ToursPage() {
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
   const routeLocation = useLocation();
   const mastheadRef = useRef<HTMLElement>(null);
-  const cloudMotion = useToursCloudMotion(mastheadRef, isToursPath(routeLocation.pathname));
+  // Cream (home V3 switch on): photo head instead of the cloud band, so nothing to move.
+  const cream = customerThemeClass(routeLocation.pathname) === 'ec-cream';
+  const cloudMotion = useToursCloudMotion(mastheadRef, !cream && isToursPath(routeLocation.pathname));
 
   const hotelCityMap: Partial<Record<TourRegion, string>> = {
     Seoul: 'seoul',
@@ -599,6 +617,40 @@ export default function ToursPage() {
 
   const seasonTip = SEASON_TIPS[currentSeason(new Date().getMonth() + 1)];
   const featuredTour = getToursByRegion('All')[0];
+  const featured = featuredTour && (
+    <aside className="tours-catalog-featured" aria-label={tl.catalogueSectionLabel}>
+      <p className="ec-eyebrow">{tl.catalogueSectionLabel}</p>
+      <Link
+        to={`/tours/${featuredTour.slug}`}
+        className="tour-catalog-card-link tours-catalog-featured-link"
+      >
+        <ResponsiveTourImage
+          source={featuredTour.thumbnail} sizes="(min-width: 1100px) 350px, 32vw" fallbackWidth={384} wideFrom={981}
+          alt={featuredTour.title[language] || featuredTour.title.en}
+          loading="lazy"
+          decoding="async"
+        />
+        <span className="tours-catalog-featured-copy">
+          <strong>{featuredTour.title[language] || featuredTour.title.en}</strong>
+          <span>{tl.featuredActionLabel}<ChevronRight aria-hidden /></span>
+        </span>
+      </Link>
+    </aside>
+  );
+  // Cream phone: the trust facts and the season note follow the first tour, so the first price
+  // is inside the first screen. From 768px up they keep their place above the list (cream-tours.css).
+  const notes = cream && (
+    <section className="tours-catalog-notes" aria-label={tl.trustLabel}>
+      <p className="ec-eyebrow">{tl.trustLabel}</p>
+      <ul>
+        {trustFacts.map(({ icon: Icon, label, sub }) => (
+          <li key={label}><Icon aria-hidden /><span><strong>{label}</strong>{sub}</span></li>
+        ))}
+      </ul>
+      <p className="ec-eyebrow">{tl.seasonLabel}</p>
+      <p><span aria-hidden>{seasonTip.emoji} </span>{seasonTip[language] || seasonTip.en}</p>
+    </section>
+  );
 
   return (
     <div
@@ -609,36 +661,25 @@ export default function ToursPage() {
       <Header language={language} t={t} onLanguageChange={changeLanguage} />
 
       <main>
-        <header ref={mastheadRef} className="ec-container tours-catalog-masthead">
-          <div className="tours-catalog-cloud" aria-hidden="true" data-motion={cloudMotion.running ? 'running' : 'paused'}>
-            <span className="tours-catalog-cloud-image" />
-          </div>
-          <div className="tours-catalog-masthead-copy">
-            <p className="ec-eyebrow">{tl.catalogueLabel}</p>
-            <h1 className="ec-display">{tl.pageTitle}</h1>
-            <p className="ec-body ec-measure tours-catalog-deck">{tl.pageSubtitle}</p>
-          </div>
-          {featuredTour && (
-            <aside className="tours-catalog-featured" aria-label={tl.catalogueSectionLabel}>
-              <p className="ec-eyebrow">{tl.catalogueSectionLabel}</p>
-              <Link
-                to={`/tours/${featuredTour.slug}`}
-                className="tour-catalog-card-link tours-catalog-featured-link"
-              >
-                <ResponsiveTourImage
-                  source={featuredTour.thumbnail} sizes="(min-width: 1100px) 350px, 32vw" fallbackWidth={384} wideFrom={981}
-                  alt={featuredTour.title[language] || featuredTour.title.en}
-                  loading="lazy"
-                  decoding="async"
-                />
-                <span className="tours-catalog-featured-copy">
-                  <strong>{featuredTour.title[language] || featuredTour.title.en}</strong>
-                  <span>{tl.featuredActionLabel}<ChevronRight aria-hidden /></span>
-                </span>
-              </Link>
-            </aside>
-          )}
-        </header>
+        {cream ? (
+          <PageHead language={language} photo={HEAD_PHOTO} aside={featured}>
+            <p className="ph-eyebrow">{tl.catalogueLabel}</p>
+            <h1 className="ph-title">{tl.pageTitle}</h1>
+            <p className="ph-lead">{tl.pageSubtitle}</p>
+          </PageHead>
+        ) : (
+          <header ref={mastheadRef} className="ec-container tours-catalog-masthead">
+            <div className="tours-catalog-cloud" aria-hidden="true" data-motion={cloudMotion.running ? 'running' : 'paused'}>
+              <span className="tours-catalog-cloud-image" />
+            </div>
+            <div className="tours-catalog-masthead-copy">
+              <p className="ec-eyebrow">{tl.catalogueLabel}</p>
+              <h1 className="ec-display">{tl.pageTitle}</h1>
+              <p className="ec-body ec-measure tours-catalog-deck">{tl.pageSubtitle}</p>
+            </div>
+            {featured}
+          </header>
+        )}
 
         <section className="tours-catalog-trust" aria-labelledby="tours-trust-title">
           <div className="ec-container">
@@ -742,13 +783,15 @@ export default function ToursPage() {
 
         <section ref={resultsSectionRef} style={{ scrollMarginTop: 72 }} className="ec-container tours-catalog-results" aria-labelledby="tours-results-title">
           {/* 라벨은 말줄임 상자 밖 형제로 둔다 — line-clamp 안에 sr-only 를 섞으면 본문이 잘렸다. */}
-          <div className="tours-catalog-season-mobile">
-            <span className="sr-only">{tl.seasonLabel}</span>
-            <span aria-hidden>{seasonTip.emoji}</span>
-            <p data-testid="tours-season-mobile-text" className="tours-catalog-season-mobile-text">
-              {seasonTip[language] || seasonTip.en}
-            </p>
-          </div>
+          {!cream && (
+            <div className="tours-catalog-season-mobile">
+              <span className="sr-only">{tl.seasonLabel}</span>
+              <span aria-hidden>{seasonTip.emoji}</span>
+              <p data-testid="tours-season-mobile-text" className="tours-catalog-season-mobile-text">
+                {seasonTip[language] || seasonTip.en}
+              </p>
+            </div>
+          )}
 
           <div className="tours-catalog-results-heading">
             <div>
@@ -771,10 +814,16 @@ export default function ToursPage() {
                   </button>
                 )}
               />
+              {notes}
             </div>
           ) : (
             <div data-testid="tours-grid" className="tours-catalog-grid">
-              {visibleTours.map((tour) => <TourCard key={tour.id} tour={tour} language={language} />)}
+              {visibleTours.map((tour, index) => (
+                <Fragment key={tour.id}>
+                  <TourCard tour={tour} language={language} />
+                  {index === 0 && notes}
+                </Fragment>
+              ))}
             </div>
           )}
         </section>
@@ -790,11 +839,14 @@ export default function ToursPage() {
           </div>
           <div data-testid="tours-region-rail" className="tours-catalog-region-rail">
             {TOUR_REGIONS.filter((region) => region.key !== 'All').map(({ key, label }) => {
-              const count = getToursByRegion(key).length;
+              const regionTours = getToursByRegion(key);
+              const count = regionTours.length;
               if (count === 0) return null;
               const isActive = activeRegion === key;
               const regionLabel = label[language] || label.en;
               const image = REGION_IMAGE[key];
+              // Cream: a region without its own picture shows its first tour's, instead of an empty tile.
+              const tourImage = cream ? regionTours[0].thumbnail : undefined;
               return (
                 <button
                   type="button"
@@ -803,7 +855,7 @@ export default function ToursPage() {
                   aria-pressed={isActive}
                   className="tours-catalog-region-card"
                 >
-                  {image ? <ResponsiveTourImage source={image} sizes={TOUR_REGION_IMAGE_SIZES} fallbackWidth={192} profile="region" alt="" loading="lazy" decoding="async" /> : <span className="tours-catalog-region-placeholder" aria-hidden />}
+                  {image ? <ResponsiveTourImage source={image} sizes={TOUR_REGION_IMAGE_SIZES} fallbackWidth={192} profile="region" alt="" loading="lazy" decoding="async" /> : tourImage ? <ResponsiveTourImage source={tourImage} sizes={TOUR_REGION_IMAGE_SIZES} fallbackWidth={192} alt="" loading="lazy" decoding="async" /> : <span className="tours-catalog-region-placeholder" aria-hidden />}
                   <span className="tours-catalog-region-copy">
                     <strong>{regionLabel}</strong>
                     <small>{count} {tl.toursUnit}</small>

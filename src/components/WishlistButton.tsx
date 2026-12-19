@@ -8,6 +8,7 @@ import { Heart, X, Calendar, Trash2, ShoppingBag, ChevronRight } from 'lucide-re
 import { useWishlist } from '@/hooks/useWishlist';
 import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
+import '@/styles/cream-wishlist.css';
 
 /**
  * 위시리스트 아이템 → 상세 경로. 저장 href 우선, 없으면 상품 목록 폴백.
@@ -114,7 +115,7 @@ export function WishlistPanel() {
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm">
           <div
             ref={panelRef}
-            className="absolute right-0 top-0 h-full w-full max-w-sm bg-[#0c1220] border-l border-white/10 shadow-2xl animate-slide-in-right overflow-y-auto"
+            className="wishlist-panel absolute right-0 top-0 h-full w-full max-w-sm bg-[#0c1220] border-l border-white/10 shadow-2xl animate-slide-in-right overflow-y-auto"
           >
             {/* 헤더 */}
             <div className="sticky top-0 bg-[#0c1220]/95 backdrop-blur-sm border-b border-white/10 p-4 flex items-center justify-between">
