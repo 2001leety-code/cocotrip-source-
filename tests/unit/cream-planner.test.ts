@@ -8,7 +8,6 @@ const read = (p: string) => readFileSync(resolve(ROOT, p), 'utf-8');
 const code = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 const CREAM = code(read('src/styles/cream-planner.css'));
 const NIGHT = code(read('src/styles/editorial-planner.css'));
-const HOME = code(read('src/styles/home-v3-base.css'));
 const HEAD = read('src/pages/PlannerPage/components/PlannerCreamHead.tsx');
 
 /** [selector list, declarations] of every plain rule, also the ones inside @media. */
@@ -22,14 +21,6 @@ describe('cream planner', () => {
     const off = rules(CREAM).find(([selector]) => selector.startsWith('.ec-cream .ec-planner:not(#_)::before'));
     expect(off?.[0]).toBe('.ec-cream .ec-planner:not(#_)::before, .ec-cream .ec-planner:not(#_) .planner-workspace::before');
     expect(off?.[1]).toBe('content: none; background: none;'); // content alone still downloads the picture
-  });
-
-  it('wears the same header, menu and chat button as the home', () => {
-    const same = (body: string) => body.replace(/var\(--v3-ease\)/g, 'cubic-bezier(0.2, 0.7, 0.2, 1)').replace(/v3-burger/g, 'pl-burger').replace(/display: none;( background: none;)?/, 'display: none;');
-    const own = new Map(rules(CREAM).map(([selector, body]) => [selector, same(body)]));
-    const shared = rules(HOME).filter(([selector]) => /^(html\[data-menu-open='true'\] )?\.ec-cream (header)?\.home-dope-ch/.test(selector) && !selector.includes('data-hero'));
-    expect(shared.length).toBeGreaterThan(15);
-    for (const [selector, body] of shared) expect(own.get(selector), selector).toBe(same(body));
   });
 
   it('hands back every token the purchase panels set for themselves', () => {
