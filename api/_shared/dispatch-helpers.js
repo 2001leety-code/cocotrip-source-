@@ -23,6 +23,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { computeExpiryDate } from './dispatch-sweep.js';
 import { bookingPickupTime } from './pickup-time.js';
 import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoWithoutPickup } from './booking-details.js';
+import { productDisplayLabel } from './pricing.js';
 
 /**
  * 처리방침 제3·7조 "렌터카 회사·기사에게 준 정보 = 운행 끝난 뒤 1개월".
@@ -55,6 +56,42 @@ function buildDispatchText(orderID, booking) {
     (memo ? `\n메모: ${esc(memo)}\n` : '') +
     `\n10분 내 응답 부탁드립니다.\n${DISPATCH_RETENTION_NOTICE}`
   );
+}
+
+// 손님 메모에 섞인 이메일·전화번호 꼴을 가린다. 숫자 9개 이상만 전화로 본다(날짜 2027-03-04 = 8개는 그대로).
+const maskContact = (text) => String(text)
+  .replace(/[^\s@|]+@[^\s@|]+\.[^\s@|]+/g, '(연락처 생략)')
+  .replace(/\+?\d[\d\s().-]{7,}\d/g, (m) => (m.replace(/\D/g, '').length >= 9 ? '(연락처 생략)' : m));
+
+/**
+ * 운영자가 카카오톡에 붙여 보내는 배차 글(평문). 텔레그램 글과 같은 줄이고, 손님 이름·연락처·메신저 ID 는 넣지 않는다
+ * (처리방침 제7조 제공 항목). dispatchMemo 는 운영자가 직접 쓴 글이라 그대로 둔다.
+ */
+export function buildDispatchShareText(orderID, booking, dispatchMemo) {
+  const b = booking || {};
+  const pickupTime = bookingPickupTime(b);
+  const meeting = isMeetingPointBooking(b);
+  const { terminal, flightNumber, luggage } = (b.airport && typeof b.airport === 'object') ? b.airport : {};
+  const bags = ['small', 'medium', 'large'].reduce((n, k) => n + (Number(luggage?.[k]) || 0), 0);
+  const airport = [terminal && `터미널 ${terminal}`, flightNumber && `편명 ${flightNumber}`, bags && `짐 ${bags}개`].filter(Boolean).join(' · ');
+  // 'Messenger: …' 조각 = 예약 창이 메모에 잇는 손님 메신저 ID.
+  const memo = maskContact((meeting ? memoWithoutPickup(b.memo) : String(b.memo || ''))
+    .split(' | ').filter((part) => !/^Messenger: /.test(part)).join(' | '));
+  return [
+    '새 배차 요청',
+    `예약번호: ${b.bookingRef || orderID}`,
+    `상품: ${productDisplayLabel(b.product || b.productType)}`,
+    `날짜: ${b.tourDate || '-'}`,
+    pickupTime && `시간: ${pickupTime}`,
+    `인원: ${b.paxCount || '?'}명`,
+    meeting ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})` : `픽업: ${b.pickupLocation || '-'}`,
+    b.dropoffLocation && `드롭오프: ${b.dropoffLocation}`,
+    airport && `공항: ${airport}`,
+    memo && `메모: ${memo}`,
+    dispatchMemo && `전달 사항: ${dispatchMemo}`,
+    '',
+    DISPATCH_RETENTION_NOTICE,
+  ].filter((line) => line || line === '').join('\n');
 }
 
 /**
