@@ -129,7 +129,7 @@ const DATE: Record<PolicyLang, string> = {
 const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; articles: PolicyArticle[] }> = {
   en: {
     pageTitle: 'Privacy Policy',
-    changeSummary: "Articles 5 and 6: added Discord Inc., which receives booking, dispatch, payment and inquiry notifications for the 'Company' operator (names, contact details, email addresses, addresses and requests are not sent). Article 7: a dispatch request can be sent to one or several rental car companies, and the company that accepts it handles the booking. The items provided now include the vehicle type, the time of use and, for airport transfers, the flight number, terminal and number of bags. Dispatch requests are sent through a messenger such as KakaoTalk, and the receiving company and driver are asked to delete the booking details within 1 month after the ride ends. The sentence saying that booking details are removed from the driver's chat when the driver accepts or declines has been taken out, and the policy now says the conversation may also remain on that messenger company's servers.",
+    changeSummary: "Articles 5 and 6: added Discord Inc., which receives booking, dispatch, payment and inquiry notifications for the 'Company' operator (names, contact details, email addresses, addresses and requests are not sent). Article 7: a dispatch request can be sent to one or several rental car companies, and the company that accepts it handles the booking. The items provided now include the vehicle type, the time of use, for airport transfers, the flight number, terminal and number of bags, and, when the driver holds a name sign, the name on it. Dispatch requests are sent through a messenger such as KakaoTalk, and the receiving company and driver are asked to delete the booking details within 1 month after the ride ends. The sentence saying that booking details are removed from the driver's chat when the driver accepts or declines has been taken out, and the policy now says the conversation may also remain on that messenger company's servers.",
     articles: [
       {
         title: 'Article 1 (Collected Personal Information)',
@@ -269,7 +269,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           'Recipients: The rental car companies that receive the dispatch request for your booking, and their drivers. A dispatch request can be sent to one or several rental car companies, and the company that accepts it handles the booking. Contact us to learn the name of the company assigned to your booking.',
           'Purpose: Providing the vehicle service you booked, such as pickup and transfers',
-          'Items: Booking number, product, vehicle type, date and time of use, number of travelers, pickup and drop-off places, (for airport transfers) flight number, terminal and number of bags, requests',
+          'Items: Booking number, product, vehicle type, date and time of use, number of travelers, pickup and drop-off places, (for airport transfers) flight number, terminal and number of bags, (when the driver holds a name sign) the name on the sign, given only to the driver who takes the booking, requests',
           "Retention and use period: 1 month after the ride ends. A dispatch request is sent through a messenger such as KakaoTalk, and the 'Company' asks the receiving company and driver to delete the booking details within 1 month after the ride ends. The conversation may also remain on that messenger company's servers.",
           'You may refuse to consent, but if you refuse, you cannot book a vehicle.',
         ],
@@ -333,7 +333,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: 'Article 12 (Changes to This Privacy Policy)',
         body: `This Privacy Policy applies from ${DATE.en}. If it changes, the change will be announced on this page from 7 days before it takes effect, and the previous version will remain available on this page.`,
         list: [
-          `${DATE.en}: Articles 5 and 6 — added Discord Inc., which receives booking, dispatch, payment and inquiry notifications for the 'Company' operator (names, contact details, email addresses, addresses and requests are not sent). Article 7 — a dispatch request can be sent to one or several rental car companies; the items provided now include the vehicle type, the time of use and, for airport transfers, the flight number, terminal and number of bags; dispatch requests are sent through a messenger such as KakaoTalk, and the receiving company and driver are asked to delete the booking details within 1 month after the ride ends. The sentence saying that booking details are removed from the driver's chat when the driver accepts or declines has been taken out, and the policy now says the conversation may also remain on that messenger company's servers.`,
+          `${DATE.en}: Articles 5 and 6 — added Discord Inc., which receives booking, dispatch, payment and inquiry notifications for the 'Company' operator (names, contact details, email addresses, addresses and requests are not sent). Article 7 — a dispatch request can be sent to one or several rental car companies; the items provided now include the vehicle type, the time of use, for airport transfers, the flight number, terminal and number of bags, and, when the driver holds a name sign, the name on it; dispatch requests are sent through a messenger such as KakaoTalk, and the receiving company and driver are asked to delete the booking details within 1 month after the ride ends. The sentence saying that booking details are removed from the driver's chat when the driver accepts or declines has been taken out, and the policy now says the conversation may also remain on that messenger company's servers.`,
           `${formatPolicyDate('2026-12-17', 'en')}: Article 3 — added the retention periods for trip preparation details in bookings of paid AI itineraries and for recovery copies of AI itineraries deleted by the 'Company'; Article 4 — added how long database backups and deleted files are kept; Article 6 — the Google LLC row now refers to these periods. Articles 5 and 6 — added the use of AI to sort inquiries and emails and to draft replies, and the items passed for it. Articles 1, 3, 5 and 6 — added WhatsApp support (messages received in the 24 hours after the start message): the items collected, the retention periods, the company that carries the messages (USA) and the use of AI to draft replies. Articles 5 and 6 — added the companies that deliver the map background images (CARTO, and OpenFreeMap for the new background) and what they receive. Articles 1, 5 and 6 — added how the links and shop names you paste are used to find must-visit places. Added to Articles 5 and 6 the company that sends automatic emails such as booking emails (Resend, USA), the company that forwards emails sent to the 'Company' domain addresses (Namecheap, USA), and the items each receives. Article 6 — added the pickup or start time (if chosen) and the estimate-based pricing reconciliation notice (estimate-priced bookings only) to the Google Wallet pass items. Articles 1 and 2 — added the accommodation code from a partner accommodation's QR card or link (saved with a booking and its payment record and used only to settle the referral fee). Article 9 — added the internal management plan for personal information, and that the Google accounts used to sign in to the administrator screens have 2-step verification turned on.`,
           `${formatPolicyDate('2026-11-30', 'en')}: Added the articles on destruction, entrustment, overseas transfer, provision to third parties, data subject rights, safety measures, cookies and changes to this policy, and completed the collected items, purposes and retention periods. The Protection Officer article moved from Article 4 to Article 11.`,
           "Previous version: Open 'View the previous Privacy Policy' at the bottom of this page.",
@@ -343,7 +343,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ko: {
     pageTitle: '개인정보처리방침',
-    changeSummary: "제5·6조: '회사' 운영자에게 예약·배차·결제·문의 알림을 전달하는 Discord Inc.를 새로 넣었습니다(이름·연락처·이메일·주소·요청사항은 보내지 않음). 제7조: 배차 요청을 한 곳 또는 여러 렌터카 회사에 보낼 수 있고 수락한 회사가 그 예약을 맡습니다. 제공 항목에 차종, 이용 시각과, 공항 이동 시 항공편명·터미널·짐 개수를 더했습니다. 배차 요청은 카카오톡 같은 메신저로 전달하며, 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청합니다. 기사가 수락하거나 거절하면 기사의 대화창에서 예약 정보가 지워진다는 문장은 뺐고, 대화가 그 메신저 회사의 서버에도 남을 수 있다고 적었습니다.",
+    changeSummary: "제5·6조: '회사' 운영자에게 예약·배차·결제·문의 알림을 전달하는 Discord Inc.를 새로 넣었습니다(이름·연락처·이메일·주소·요청사항은 보내지 않음). 제7조: 배차 요청을 한 곳 또는 여러 렌터카 회사에 보낼 수 있고 수락한 회사가 그 예약을 맡습니다. 제공 항목에 차종, 이용 시각과, 공항 이동 시 항공편명·터미널·짐 개수, 기사가 이름 피켓을 드는 경우 피켓에 적을 이름을 더했습니다. 배차 요청은 카카오톡 같은 메신저로 전달하며, 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청합니다. 기사가 수락하거나 거절하면 기사의 대화창에서 예약 정보가 지워진다는 문장은 뺐고, 대화가 그 메신저 회사의 서버에도 남을 수 있다고 적었습니다.",
     articles: [
       {
         title: '제1조 (수집하는 개인정보 항목)',
@@ -483,7 +483,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           '제공받는 자: 배차 요청을 받은 렌터카 회사와 그 회사 기사. 배차 요청은 한 곳 또는 여러 렌터카 회사에 보낼 수 있고, 수락한 회사가 그 예약을 맡습니다. 배정된 회사 이름은 문의하시면 알려 드립니다.',
           '제공 목적: 픽업·이동 등 예약한 차량 서비스 제공',
-          '제공 항목: 예약 번호, 상품, 차종, 이용 날짜와 시각, 인원, 픽업·하차 장소, (공항 이동 시) 항공편명·터미널·짐 개수, 요청사항',
+          '제공 항목: 예약 번호, 상품, 차종, 이용 날짜와 시각, 인원, 픽업·하차 장소, (공항 이동 시) 항공편명·터미널·짐 개수, (기사가 이름 피켓을 드는 경우) 예약을 맡은 기사에게만 피켓에 적을 이름, 요청사항',
           '보유 및 이용 기간: 운행이 끝난 뒤 1개월. 배차 요청은 카카오톡 같은 메신저로 전달하며, 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청합니다. 대화는 그 메신저 회사의 서버에도 남을 수 있습니다.',
           '동의를 거부할 수 있으나, 거부하면 차량 예약을 이용할 수 없습니다.',
         ],
@@ -547,7 +547,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '제12조 (개인정보처리방침의 변경)',
         body: `이 개인정보처리방침은 ${DATE.ko}부터 적용됩니다. 내용이 바뀌면 시행 7일 전부터 이 화면에 미리 알리고, 이전 판도 이 화면에서 볼 수 있게 두겠습니다.`,
         list: [
-          `${DATE.ko}: 제5·6조에 '회사' 운영자에게 예약·배차·결제·문의 알림을 전달하는 Discord Inc.를 새로 넣었습니다(이름·연락처·이메일·주소·요청사항은 보내지 않음). 제7조에서 배차 요청을 한 곳 또는 여러 렌터카 회사에 보낼 수 있다고 고치고, 제공 항목에 차종, 이용 시각과 공항 이동 시 항공편명·터미널·짐 개수를 더했으며, 배차 요청은 카카오톡 같은 메신저로 전달하고 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청한다고 적었습니다. 기사가 수락하거나 거절하면 기사의 대화창에서 예약 정보가 지워진다는 문장은 뺐고, 대화가 그 메신저 회사의 서버에도 남을 수 있다고 적었습니다.`,
+          `${DATE.ko}: 제5·6조에 '회사' 운영자에게 예약·배차·결제·문의 알림을 전달하는 Discord Inc.를 새로 넣었습니다(이름·연락처·이메일·주소·요청사항은 보내지 않음). 제7조에서 배차 요청을 한 곳 또는 여러 렌터카 회사에 보낼 수 있다고 고치고, 제공 항목에 차종, 이용 시각과 공항 이동 시 항공편명·터미널·짐 개수, 기사가 이름 피켓을 드는 경우 피켓에 적을 이름을 더했으며, 배차 요청은 카카오톡 같은 메신저로 전달하고 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청한다고 적었습니다. 기사가 수락하거나 거절하면 기사의 대화창에서 예약 정보가 지워진다는 문장은 뺐고, 대화가 그 메신저 회사의 서버에도 남을 수 있다고 적었습니다.`,
           `${formatPolicyDate('2026-12-17', 'ko')}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보와 '회사'가 지운 AI 여행 일정의 복구용 사본의 보관 기간을, 제4조에 데이터베이스 백업과 지운 파일의 보관 기간을 더했습니다. 제6조 표의 Google LLC 줄에도 같은 내용을 적었습니다. 제5조와 제6조에 문의·메일 분류와 답장 초안 작성에 AI를 쓰는 것과 그때 넘기는 항목을 더했습니다. 제1조·제3조·제5조·제6조에 WhatsApp 상담(상담 시작 글을 보낸 뒤 24시간 동안 받는 글)의 수집 항목과 보관 기간, 글을 주고받는 업체(미국), 답장 초안에 AI를 쓰는 것을 더했습니다. 제5조와 제6조에 지도 바탕 그림을 보내는 업체(CARTO, 새 바탕 그림은 OpenFreeMap)와 그 업체가 받는 항목을 더했습니다. 제1조·제5조·제6조에 꼭 갈 곳을 찾으려고 손님이 붙여 넣은 링크와 가게 이름을 쓰는 방법을 더했습니다. 제5조와 제6조에 예약 안내 메일 등 자동 메일을 보내는 업체(Resend, 미국)와 '회사' 도메인 메일 주소로 온 메일을 전달하는 업체(Namecheap, 미국), 그리고 각 업체가 받는 항목을 더했습니다. 제6조 구글 지갑 줄의 항목에 픽업·출발 시각(고른 경우)과 추정가 정산 안내(추정가로 결제한 예약만)를 더했습니다. 제1조·제2조에 제휴 숙소 QR 카드·링크의 숙소 코드(예약·결제 기록과 함께 저장, 소개비 정산에만 씀)를 더했습니다. 제9조에 개인정보 내부관리계획과, 관리자 화면 로그인에 쓰는 구글 계정에 2단계 인증을 켜 둔 것을 더했습니다.`,
           `${formatPolicyDate('2026-11-30', 'ko')}: 개인정보 파기, 처리 위탁, 국외 이전, 제3자 제공, 정보주체의 권리, 안전성 확보 조치, 쿠키, 처리방침 변경 조항을 새로 넣고, 수집 항목·처리 목적·보관 기간을 보완했습니다. 보호책임자 조항은 제4조에서 제11조로 옮겼습니다.`,
           "이전 판: 이 화면 아래의 '이전 개인정보처리방침 보기'를 열면 볼 수 있습니다.",
@@ -557,7 +557,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ja: {
     pageTitle: 'プライバシーポリシー',
-    changeSummary: "第5条・第6条：当社の運営者への予約・配車・決済・お問い合わせの通知を受け取るDiscord Inc.を追加しました（氏名・連絡先・メールアドレス・住所・リクエストは送信しません）。第7条：配車依頼は1社または複数のレンタカー会社に送ることができ、承諾した会社がそのご予約を担当します。提供項目に車種、利用の時刻と、空港送迎の場合はフライト番号・ターミナル・荷物の数を加えました。配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに、運行終了から1か月以内に予約情報を削除するよう依頼します。ドライバーが承諾または辞退したときに予約情報がドライバーのチャットから削除されるという記載は削除し、会話がそのメッセンジャー会社のサーバーにも残ることがあると記載しました。",
+    changeSummary: "第5条・第6条：当社の運営者への予約・配車・決済・お問い合わせの通知を受け取るDiscord Inc.を追加しました（氏名・連絡先・メールアドレス・住所・リクエストは送信しません）。第7条：配車依頼は1社または複数のレンタカー会社に送ることができ、承諾した会社がそのご予約を担当します。提供項目に車種、利用の時刻と、空港送迎の場合はフライト番号・ターミナル・荷物の数、ドライバーがネームボードを持つ場合はボードに書くお名前を加えました。配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに、運行終了から1か月以内に予約情報を削除するよう依頼します。ドライバーが承諾または辞退したときに予約情報がドライバーのチャットから削除されるという記載は削除し、会話がそのメッセンジャー会社のサーバーにも残ることがあると記載しました。",
     articles: [
       {
         title: '第1条（収集する個人情報）',
@@ -697,7 +697,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           '提供先：配車依頼を受け取ったレンタカー会社とその会社のドライバー。配車依頼は1社または複数のレンタカー会社に送ることができ、承諾した会社がそのご予約を担当します。担当する会社の名称は、お問い合わせいただければお知らせします。',
           '提供目的：送迎・移動など、ご予約の車両サービスの提供',
-          '提供項目：予約番号、商品、車種、利用日と時刻、人数、乗車・降車場所、（空港送迎の場合）フライト番号・ターミナル・荷物の数、リクエスト',
+          '提供項目：予約番号、商品、車種、利用日と時刻、人数、乗車・降車場所、（空港送迎の場合）フライト番号・ターミナル・荷物の数、（ドライバーがネームボードを持つ場合）予約を担当するドライバーにのみ、ボードに書くお名前、リクエスト',
           '保有・利用期間：運行終了から1か月。配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに、運行終了から1か月以内に予約情報を削除するよう依頼します。会話はそのメッセンジャー会社のサーバーにも残ることがあります。',
           '同意を拒否することができますが、拒否された場合は車両のご予約をご利用いただけません。',
         ],
@@ -761,7 +761,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第12条（プライバシーポリシーの変更）',
         body: `本プライバシーポリシーは${DATE.ja}から適用されます。内容が変更される場合は、施行の7日前からこのページでお知らせし、以前の版もこのページでご覧いただけるようにします。`,
         list: [
-          `${DATE.ja}：第5条・第6条に、当社の運営者への予約・配車・決済・お問い合わせの通知を受け取るDiscord Inc.を追加しました（氏名・連絡先・メールアドレス・住所・リクエストは送信しません）。第7条で、配車依頼は1社または複数のレンタカー会社に送ることができると改め、提供項目に車種、利用の時刻と、空港送迎の場合のフライト番号・ターミナル・荷物の数を加え、配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに運行終了から1か月以内に予約情報を削除するよう依頼すると記載しました。ドライバーが承諾または辞退したときに予約情報がドライバーのチャットから削除されるという記載は削除し、会話がそのメッセンジャー会社のサーバーにも残ることがあると記載しました。`,
+          `${DATE.ja}：第5条・第6条に、当社の運営者への予約・配車・決済・お問い合わせの通知を受け取るDiscord Inc.を追加しました（氏名・連絡先・メールアドレス・住所・リクエストは送信しません）。第7条で、配車依頼は1社または複数のレンタカー会社に送ることができると改め、提供項目に車種、利用の時刻と、空港送迎の場合のフライト番号・ターミナル・荷物の数、ドライバーがネームボードを持つ場合のボードに書くお名前を加え、配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに運行終了から1か月以内に予約情報を削除するよう依頼すると記載しました。ドライバーが承諾または辞退したときに予約情報がドライバーのチャットから削除されるという記載は削除し、会話がそのメッセンジャー会社のサーバーにも残ることがあると記載しました。`,
           `${formatPolicyDate('2026-12-17', 'ja')}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報と、当社が削除したAI旅行プランの復元用のコピーの保管期間を、第4条にデータベースのバックアップと削除したファイルの保管期間を加えました。第6条の表のGoogle LLCの行にも同じ内容を記載しました。第5条と第6条に、お問い合わせ・メールの分類と返信の下書き作成にAIを使うことと、その際に渡す項目を加えました。第1条・第3条・第5条・第6条に、WhatsApp相談（開始メッセージを送った後の24時間に受け付けるメッセージ）の収集項目と保管期間、メッセージをやり取りする事業者（米国）、返信の下書き作成にAIを使うことを加えました。第5条と第6条に、地図の背景画像を送る事業者（CARTO、新しい背景はOpenFreeMap）と、その事業者が受け取る項目を加えました。第1条・第5条・第6条に、必ず行く場所を探すためにお客様が貼り付けたリンクと店名を使う方法を加えました。第5条と第6条に、予約案内メールなどの自動メールを送信する事業者（Resend、米国）と、当社ドメインのメールアドレス宛てのメールを転送する事業者（Namecheap、米国）、そして各事業者が受け取る項目を加えました。第6条のGoogleウォレットの行の項目に、お迎え・出発の時刻（選んだ場合）と見積もりベース料金の精算のご案内（見積もり料金のご予約のみ）を加えました。第1条・第2条に、提携宿泊施設のQRカード・リンクの宿泊施設コード（予約・決済の記録と一緒に保存し、紹介料の精算にのみ使う）を加えました。第9条に、個人情報の内部管理計画と、管理者画面へのログインに使うGoogleアカウントで2段階認証を有効にしていることを加えました。`,
           `${formatPolicyDate('2026-11-30', 'ja')}：個人情報の破棄、処理の委託、国外移転、第三者提供、情報主体の権利、安全性確保措置、Cookie、ポリシー変更の条項を追加し、収集項目・利用目的・保管期間を補いました。個人情報保護責任者の条項は第4条から第11条に移りました。`,
           '以前の版：このページ下部の「以前のプライバシーポリシーを見る」を開くとご覧いただけます。',
@@ -771,7 +771,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   zh: {
     pageTitle: '隐私政策',
-    changeSummary: "第五条、第六条：新增接收本公司运营者的预订、派车、付款及咨询通知的Discord Inc.（不发送姓名、联系方式、电子邮箱、地址及需求）。第七条：派车请求可以发送给一家或多家租车公司，由接受请求的公司负责该预订；提供项目增加了车型、使用时间，机场接送时还包括航班号、航站楼、行李件数；派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。删除了司机接受或拒绝派车请求时预订信息将从司机聊天窗口中删除的表述，并写明对话也可能保留在该即时通讯软件公司的服务器上。",
+    changeSummary: "第五条、第六条：新增接收本公司运营者的预订、派车、付款及咨询通知的Discord Inc.（不发送姓名、联系方式、电子邮箱、地址及需求）。第七条：派车请求可以发送给一家或多家租车公司，由接受请求的公司负责该预订；提供项目增加了车型、使用时间，机场接送时还包括航班号、航站楼、行李件数，司机举接机牌时还包括接机牌上的姓名；派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。删除了司机接受或拒绝派车请求时预订信息将从司机聊天窗口中删除的表述，并写明对话也可能保留在该即时通讯软件公司的服务器上。",
     articles: [
       {
         title: '第一条（收集的个人信息）',
@@ -911,7 +911,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           '接收方：收到您预订派车请求的租车公司及其司机。派车请求可以发送给一家或多家租车公司，由接受请求的公司负责该预订。如需了解被指派公司的名称，请与我们联系。',
           '提供目的：提供接送、出行等您预订的车辆服务',
-          '提供项目：预订编号、产品、车型、使用日期及时间、人数、上车及下车地点、（机场接送时）航班号、航站楼、行李件数、需求',
+          '提供项目：预订编号、产品、车型、使用日期及时间、人数、上车及下车地点、（机场接送时）航班号、航站楼、行李件数、（司机举接机牌时）仅向负责该预订的司机提供接机牌上的姓名、需求',
           '保留及使用期限：行驶结束后1个月。派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。对话也可能保留在该即时通讯软件公司的服务器上。',
           '您可以拒绝同意，但拒绝后将无法预订车辆。',
         ],
@@ -975,7 +975,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第十二条（隐私政策的变更）',
         body: `本隐私政策自${DATE.zh}起施行。如有变更，将自施行前7日起在本页面提前告知，并在本页面保留以往版本供查阅。`,
         list: [
-          `${DATE.zh}：在第五条和第六条中新增接收本公司运营者的预订、派车、付款及咨询通知的Discord Inc.（不发送姓名、联系方式、电子邮箱、地址及需求）。第七条改为派车请求可以发送给一家或多家租车公司，提供项目增加了车型、使用时间，机场接送时还包括航班号、航站楼、行李件数，并写明派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。删除了司机接受或拒绝派车请求时预订信息将从司机聊天窗口中删除的表述，并写明对话也可能保留在该即时通讯软件公司的服务器上。`,
+          `${DATE.zh}：在第五条和第六条中新增接收本公司运营者的预订、派车、付款及咨询通知的Discord Inc.（不发送姓名、联系方式、电子邮箱、地址及需求）。第七条改为派车请求可以发送给一家或多家租车公司，提供项目增加了车型、使用时间，机场接送时还包括航班号、航站楼、行李件数，司机举接机牌时还包括接机牌上的姓名，并写明派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。删除了司机接受或拒绝派车请求时预订信息将从司机聊天窗口中删除的表述，并写明对话也可能保留在该即时通讯软件公司的服务器上。`,
           `${formatPolicyDate('2026-12-17', 'zh')}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息及本公司删除的AI行程的恢复用副本的保存期限，并在第四条中新增数据库备份及已删除文件的保存期限，同时在第六条表中的Google LLC一行注明相同内容。并在第五条和第六条中新增使用AI对咨询及邮件进行分类并撰写回复草稿的内容及为此传送的项目。并在第一条、第三条、第五条和第六条中新增WhatsApp咨询（发送开始消息后24小时内接收的消息）的收集项目及保存期限、传送消息的企业（美国）以及使用AI撰写回复草稿的内容。并在第五条和第六条中新增提供地图底图图片的企业（CARTO，新底图为OpenFreeMap）及其接收的项目。并在第一条、第五条、第六条中新增为查找必去地点而使用您粘贴的链接和店名的方式。并在第五条和第六条中新增发送预订通知邮件等自动邮件的企业（Resend，美国）、转发发送至本公司域名邮箱的邮件的企业（Namecheap，美国）及各企业接收的项目。在第六条Google钱包一行的项目中新增接送或出发时间（如已选择）及预估价结算说明（仅限按预估价支付的预订）。并在第一条、第二条中新增合作住宿二维码卡片或链接中的住宿代码（与预订及付款记录一起保存，仅用于结算介绍费）。并在第九条中新增个人信息内部管理计划，以及用于登录管理员页面的Google账号已开启两步验证的内容。`,
           `${formatPolicyDate('2026-11-30', 'zh')}：新增个人信息销毁、处理委托、跨境转移、向第三方提供、信息主体权利、安全保障措施、Cookie及政策变更条款，并补充了收集项目、处理目的和保存期限。个人信息保护负责人条款由第四条移至第十一条。`,
           '以往版本：打开本页面底部的"查看以往版本的隐私政策"即可查阅。',

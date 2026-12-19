@@ -238,11 +238,11 @@ describe('privacy policy page', () => {
 
   // 2026-12-27 revision (2026-12-19): Discord gets operator alerts without anything that identifies the customer, and dispatch
   // requests go through a messenger the 'Company' cannot delete from. The notice, articles 5-7 and article 12 all say it.
-  const MESSENGER: Record<PolicyLang, { messenger: string; notSent: string; flight: string; gone: string; items: string }> = {
-    en: { messenger: 'through a messenger such as KakaoTalk', notSent: 'names, contact details, email addresses, addresses and requests are not sent', flight: '(for airport transfers) flight number, terminal and number of bags', gone: "removed from the driver's chat", items: 'Booking number, PayPal order number, product, date and time of use, number of travelers, vehicle type, payment and refund amounts, booking and payment status' },
-    ko: { messenger: '카카오톡 같은 메신저로 전달하', notSent: '이름·연락처·이메일·주소·요청사항은 보내지 않음', flight: '(공항 이동 시) 항공편명·터미널·짐 개수', gone: '기사의 대화창에서 지워집니다', items: '예약 번호, PayPal 주문 번호, 상품, 이용 날짜·시각, 인원, 차종, 결제·환불 금액, 예약·결제 처리 상태' },
-    ja: { messenger: 'カカオトークなどのメッセンジャーで送り', notSent: '氏名・連絡先・メールアドレス・住所・リクエストは送信しません', flight: '（空港送迎の場合）フライト番号・ターミナル・荷物の数', gone: 'ドライバーのチャットから削除されます', items: '予約番号、PayPal注文番号、商品、利用日と時刻、人数、車種、決済・返金の金額、予約・決済の処理状況' },
-    zh: { messenger: '通过KakaoTalk等即时通讯软件发送', notSent: '不发送姓名、联系方式、电子邮箱、地址及需求', flight: '（机场接送时）航班号、航站楼、行李件数', gone: '从司机的聊天窗口中删除', items: '预订编号、PayPal订单号、产品、使用日期及时间、人数、车型、付款及退款金额、预订及付款的处理状态' },
+  const MESSENGER: Record<PolicyLang, { messenger: string; notSent: string; flight: string; sign: string; signNote: string; gone: string; items: string }> = {
+    en: { messenger: 'through a messenger such as KakaoTalk', notSent: 'names, contact details, email addresses, addresses and requests are not sent', flight: '(for airport transfers) flight number, terminal and number of bags', sign: '(when the driver holds a name sign) the name on the sign, given only to the driver who takes the booking', signNote: 'when the driver holds a name sign, the name on it', gone: "removed from the driver's chat", items: 'Booking number, PayPal order number, product, date and time of use, number of travelers, vehicle type, payment and refund amounts, booking and payment status' },
+    ko: { messenger: '카카오톡 같은 메신저로 전달하', notSent: '이름·연락처·이메일·주소·요청사항은 보내지 않음', flight: '(공항 이동 시) 항공편명·터미널·짐 개수', sign: '(기사가 이름 피켓을 드는 경우) 예약을 맡은 기사에게만 피켓에 적을 이름', signNote: '기사가 이름 피켓을 드는 경우 피켓에 적을 이름', gone: '기사의 대화창에서 지워집니다', items: '예약 번호, PayPal 주문 번호, 상품, 이용 날짜·시각, 인원, 차종, 결제·환불 금액, 예약·결제 처리 상태' },
+    ja: { messenger: 'カカオトークなどのメッセンジャーで送り', notSent: '氏名・連絡先・メールアドレス・住所・リクエストは送信しません', flight: '（空港送迎の場合）フライト番号・ターミナル・荷物の数', sign: '（ドライバーがネームボードを持つ場合）予約を担当するドライバーにのみ、ボードに書くお名前', signNote: 'ドライバーがネームボードを持つ場合', gone: 'ドライバーのチャットから削除されます', items: '予約番号、PayPal注文番号、商品、利用日と時刻、人数、車種、決済・返金の金額、予約・決済の処理状況' },
+    zh: { messenger: '通过KakaoTalk等即时通讯软件发送', notSent: '不发送姓名、联系方式、电子邮箱、地址及需求', flight: '（机场接送时）航班号、航站楼、行李件数', sign: '（司机举接机牌时）仅向负责该预订的司机提供接机牌上的姓名', signNote: '司机举接机牌时还包括接机牌上的姓名', gone: '从司机的聊天窗口中删除', items: '预订编号、PayPal订单号、产品、使用日期及时间、人数、车型、付款及退款金额、预订及付款的处理状态' },
   };
   it.each(LANGS)('%s: Discord alerts and messenger dispatch are in articles 5 to 7, the notice and article 12', (lang) => {
     vi.setSystemTime(EFFECTIVE - 1000);
@@ -257,9 +257,11 @@ describe('privacy policy page', () => {
     expect(discord[0].querySelectorAll('td')[3].textContent).toBe(t.items);
     expect(text('article-7')).toContain(t.messenger);
     expect(text('article-7')).toContain(t.flight);
+    expect(text('article-7')).toContain(t.sign); // the tour confirmation mail promises a name sign (noteSign in api/_send-email.js)
     expect(text('article-7')).not.toContain(t.gone);
     for (const place of [document.querySelector('[role="note"]')!.textContent!, text('article-12')]) {
       expect(place).toContain('Discord Inc.');
+      expect(place).toContain(t.signNote);
       expect(place).toContain(t.messenger);
     }
   });
