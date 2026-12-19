@@ -9,7 +9,7 @@ import { Header } from '@/sections/Header';
 import { PromoBanner } from '@/components/PromoBanner';
 import { PromoPopup } from '@/components/PromoPopup';
 import { isLinkHubPath } from '@/lib/linkInBio';
-import { isCustomerNightPath } from '@/lib/customerNight';
+import { customerThemeClass } from '@/lib/customerNight';
 import '@/styles/customer-night.css';
 // Home — one responsive Editorial Concierge tree (2026-08-10). Lazy: it pulls
 // tours.ts (~92 KB raw) + the example-plan data, which must not enter the eager
@@ -808,7 +808,7 @@ function App() {
 function CustomerNightScope({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   return (
-    <div className={isCustomerNightPath(pathname) ? 'ec-night' : undefined} style={{ display: 'contents' }}>
+    <div className={customerThemeClass(pathname)} style={{ display: 'contents' }}>
       {children}
     </div>
   );

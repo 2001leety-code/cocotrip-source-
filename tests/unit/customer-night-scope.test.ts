@@ -1,7 +1,38 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isCustomerNightPath, isHomeChromePath } from '@/lib/customerNight';
+
+describe('theme class per route (home V3 flag)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+  const load = async (env: string) => {
+    vi.resetModules();
+    vi.stubEnv('VITE_FEATURE_HOME_V3', env);
+    return (await import('@/lib/customerNight')).customerThemeClass;
+  };
+  const others = ['/planner', '/tours', '/tours/seoul-city-full-day', '/charter', '/guide'];
+
+  it('flag off: home stays night like every customer route', async () => {
+    const theme = await load('');
+    for (const p of ['/', ...others]) expect(theme(p), p).toBe('ec-night');
+  });
+
+  it('flag on: only home turns cream', async () => {
+    const theme = await load('true');
+    expect(theme('/')).toBe('ec-cream');
+    for (const p of others) expect(theme(p), p).toBe('ec-night');
+  });
+
+  it('internal routes never carry a customer theme', async () => {
+    for (const env of ['', 'true']) {
+      const theme = await load(env);
+      for (const p of ['/admin', '/admin/x', '/mood/x']) expect(theme(p), p).toBeUndefined();
+    }
+  });
+});
 
 describe('home chrome predicate (Home + exact /planner only)', () => {
   it('matches Home and the exact planner entry', () => {

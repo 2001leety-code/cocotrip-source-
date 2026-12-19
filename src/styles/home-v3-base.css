@@ -1,0 +1,640 @@
+/*
+ * Home V3, package 1 — first screen, V3 button, first tour, and the cream clothes of the
+ * parts that stay (header, menu, tab bar, chat, cookie notice, footer, current sections).
+ *
+ * Loaded only with src/sections/home/v3/HomeV3.tsx and scoped to `.ec-cream`
+ * (customer-cream.css), so the live home and every other route never see these rules.
+ * Sizes follow the approved page: outputs/design-update-20261219/대화정리-홈V3-원본.md.
+ */
+
+.ec-cream {
+  --v3-gut: clamp(20px, 3vw, 48px);
+  --v3-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* Italiana and Delafield are Latin only; Korean, Japanese and Chinese fall to the sans chain. */
+  --v3-deco: Italiana, 'Bodoni Moda', Georgia, 'Noto Sans KR', 'Noto Sans JP', 'Noto Sans SC', sans-serif;
+  --v3-hand: 'Mrs Saint Delafield', cursive;
+}
+
+@media (max-width: 767px) {
+  .ec-cream { --v3-gut: 18px; }
+}
+
+/* The spacer behind the phone tab bar continues the footer. */
+.ec-cream .h-\[72px\] { background: var(--ecp-umber); }
+html:has(.ec-cream)::-webkit-scrollbar-track { background: #e8dfd4; }
+html:has(.ec-cream)::-webkit-scrollbar-thumb { background: #6e5e4a; }
+
+.ec-cream .ec-root.home-dope { background-color: var(--ecp-cream); color: var(--ecp-charcoal); }
+.ec-cream .home-dope-chrome.ec-root { color: var(--ec-text-primary); }
+.ec-cream .ec-container-wide { max-width: none; padding-inline: var(--v3-gut); }
+
+.ec-cream .ec-root :focus-visible,
+.ec-cream .home-dope-chrome:focus-visible,
+.ec-cream .home-dope-chat-panel :focus-visible {
+  outline: 3px solid var(--ecp-charcoal);
+  outline-offset: 3px;
+}
+
+/* ═══ First screen ════════════════════════════════════════════════════════ */
+
+.v3-hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: space-between;
+  /* 44px = the sign-up offer bar above the header. */
+  min-height: clamp(640px, calc(100svh - 44px), 920px);
+  margin-top: calc(var(--home-dope-header-h) * -1 - 1px); /* 1px = header rule */
+  background: var(--ecp-charcoal-deep);
+  color: #fff;
+  overflow: hidden;
+}
+
+.home-dope--with-strip .v3-hero { margin-top: 0; }
+
+/* Watched by HeroFilm: the header turns cream once this has gone under it. */
+.v3-hero__top { position: absolute; top: 0; left: 0; width: 1px; height: 144px; }
+
+.v3-film {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--ecp-charcoal-deep) url('/home-v3/CocoTrip-A-poster.jpg') 50% 50% / cover no-repeat;
+}
+
+.v3-film video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 50%;
+}
+
+.v3-film__scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(14, 13, 12, 0.82) 0%, rgba(14, 13, 12, 0.66) 32%, rgba(14, 13, 12, 0.22) 62%, rgba(14, 13, 12, 0) 80%),
+    /* Top: a little deeper than the approved page, whose header had fewer and larger words. */
+    linear-gradient(180deg, rgba(14, 13, 12, 0.62) 0%, rgba(14, 13, 12, 0.52) 9%, rgba(14, 13, 12, 0) 26%, rgba(14, 13, 12, 0) 74%, rgba(14, 13, 12, 0.45) 100%);
+}
+
+/* Title and text are two rows of one grid: on a low screen the page gets taller, they never overlap. */
+.v3-hero__title { max-width: 1000px; padding: clamp(84px, 14.6svh, 118px) var(--v3-gut) 0; }
+.v3-hero__body { max-width: 780px; padding: 16px var(--v3-gut) clamp(48px, calc(40svh - 208px), 112px); }
+
+.v3-hero__eyebrow {
+  margin: 0 0 22px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.v3-hero__h1 {
+  margin: 0;
+  font-family: var(--v3-deco);
+  font-size: clamp(60px, min(8.6vw, 14.2svh), 150px);
+  font-weight: 400;
+  line-height: 0.84;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  text-shadow: 0 2px 28px rgba(0, 0, 0, 0.4);
+}
+
+.v3-hero__h1 > span { display: block; white-space: nowrap; }
+
+.v3-hero__h1 > .v3-hero__accent {
+  margin: -0.16em 0 0 0.6em;
+  color: var(--ecp-cream);
+  font-family: var(--v3-hand);
+  font-size: clamp(58px, min(7.4vw, 12.2svh), 124px);
+  line-height: 1;
+  text-transform: none;
+  text-shadow: 0 2px 20px rgba(0, 0, 0, 0.45);
+}
+
+.v3-hero__lead {
+  max-width: 520px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.55;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.5);
+}
+
+.v3-hero__go { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+
+.v3-hero__group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  max-width: 560px;
+  margin: 18px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.3);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.v3-hero__group a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.ec-cream .v3-hero :focus-visible { outline-color: #fff; }
+
+.v3-film__controls {
+  position: absolute;
+  right: var(--v3-gut);
+  bottom: 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.v3-film__credits {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 99px;
+  background: rgba(14, 13, 12, 0.55);
+  font-size: 13px;
+}
+
+.v3-film__toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 50%;
+  background: rgba(14, 13, 12, 0.55);
+  color: #fff;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .v3-film__credits:hover,
+  .v3-film__toggle:hover { background: rgba(14, 13, 12, 0.8); }
+}
+
+/* Phone: the same picture as on a desktop — film edge to edge, title and clear buttons on it,
+   and the tab bar as glass over it (see "Tab bar" below). */
+@media (max-width: 767px) {
+  .v3-hero {
+    grid-template-rows: minmax(0, 1fr) auto;
+    min-height: max(540px, calc(100svh - 49px)); /* 49px = the sign-up offer bar, two lines here */
+  }
+
+  .v3-film { background-position: 20% 50%; }
+  /* Moon and tower do not fit one phone-wide crop, so the crop slides with the film: FilmLayer
+     writes --film-x (filmCrop.ts), read like an object-position. A transform moves on the
+     compositor alone; at rest, without script or with reduced motion it stays at 20%. */
+  .v3-film video {
+    right: auto;
+    width: auto;
+    max-width: none;
+    aspect-ratio: 16 / 9;
+    transform: translateX(calc(var(--film-x, 0.2) * (100vw - 100%)));
+    will-change: transform;
+  }
+
+  /* Behind the header only. The dark behind the words belongs to the text blocks below, so it
+     stays behind them on every phone height. */
+  .v3-film__scrim { background: linear-gradient(180deg, rgba(14, 13, 12, 0.62) 0, rgba(14, 13, 12, 0.54) 52px, rgba(14, 13, 12, 0) 132px); }
+
+  .v3-hero__title {
+    align-self: end;
+    max-width: none;
+    padding: 72px var(--v3-gut) 14px;
+    background: linear-gradient(180deg, rgba(14, 13, 12, 0) 0, rgba(14, 13, 12, 0.46) 72px, rgba(14, 13, 12, 0.62) 100%);
+  }
+  .v3-hero__title .v3-hero__eyebrow { display: none; }
+  .v3-hero__h1 { font-size: 58px; }
+  .v3-hero__h1 > .v3-hero__accent { font-size: 62px; }
+
+  .v3-hero__body {
+    display: flex;
+    flex-direction: column;
+    max-width: none;
+    padding: 4px var(--v3-gut) calc(56px + 66px + env(safe-area-inset-bottom, 0px)); /* tab bar + film controls */
+    background: linear-gradient(180deg, rgba(14, 13, 12, 0.62) 0, rgba(14, 13, 12, 0.8) 100%);
+  }
+
+  /* Buttons come first, so the cookie notice of a first visit stays below them. */
+  .v3-hero__go { order: -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 16px; }
+  .v3-hero__lead { max-width: none; font-size: 15px; line-height: 1.5; }
+  .v3-hero__group { margin-top: 10px; padding-top: 4px; border-top: 0; }
+  .v3-film__controls { right: 14px; bottom: calc(56px + 14px + env(safe-area-inset-bottom, 0px)); }
+}
+
+@media (max-width: 370px) {
+  .v3-hero__h1 { font-size: 52px; }
+  .v3-hero__h1 > .v3-hero__accent { font-size: 56px; }
+}
+
+/* ═══ V3 button (V3Button.tsx) ════════════════════════════════════════════ */
+
+.v3-btn {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 10px 18px;
+  overflow: hidden;
+  border: 1px solid;
+  border-radius: 8px;
+  font-size: 16px;
+  line-height: 1.2;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.v3-btn--dark {
+  --fill: rgba(255, 255, 255, 0.16);
+  border-color: rgba(59, 58, 56, 0.5);
+  background: rgba(59, 58, 56, 0.8);
+  color: #fff;
+}
+
+.v3-btn--light {
+  --fill: rgba(59, 58, 56, 0.09);
+  border-color: rgba(59, 58, 56, 0.14);
+  background: rgba(244, 239, 231, 0.66);
+  color: var(--ecp-charcoal);
+  -webkit-backdrop-filter: blur(10px) saturate(1.1);
+  backdrop-filter: blur(10px) saturate(1.1);
+}
+
+/* First-screen buttons: almost clear, just enough to read as buttons. */
+.v3-btn--hero {
+  --fill: rgba(255, 255, 255, 0.2);
+  min-height: 52px;
+  padding: 12px 22px;
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-weight: 700;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+.v3-btn--hero.v3-btn--primary { border-color: rgba(255, 255, 255, 0.9); background: rgba(255, 255, 255, 0.12); }
+
+@media (max-width: 767px) {
+  .v3-btn--hero { --fill: rgba(255, 255, 255, 0.24); padding: 8px 4px; font-size: 14px; text-align: center; }
+  .v3-btn--hero .v3-btn__arrow { display: none; }
+}
+
+@media (max-width: 370px) {
+  .v3-btn--hero { font-size: 13px; }
+}
+
+/* 1. wash */
+.v3-btn::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: calc(var(--ey, 50%) - var(--rd, 300px) / 2);
+  left: calc(var(--ex, 50%) - var(--rd, 300px) / 2);
+  width: var(--rd, 300px);
+  height: var(--rd, 300px);
+  border-radius: 50%;
+  background: var(--fill);
+  transform: scale(0);
+  transition: transform 0.5s var(--v3-ease);
+  pointer-events: none;
+}
+
+/* 2. label roll */
+.v3-btn__label { display: block; overflow: hidden; transition: transform 0.12s; }
+.v3-btn__label > span { position: relative; display: block; padding: 0.12em 0; transition: transform 0.45s var(--v3-ease); }
+.v3-btn__label > span::after { content: attr(data-t); position: absolute; top: 100%; left: 0; width: 100%; padding: 0.12em 0; }
+
+/* 3. arrow swap */
+.v3-btn__arrow { position: relative; display: block; flex: none; width: 14px; height: 14px; overflow: hidden; transition: transform 0.12s; }
+.v3-btn__arrow svg { display: block; transition: transform 0.45s var(--v3-ease); }
+.v3-btn__arrow svg + svg { position: absolute; inset: 0; }
+.v3-btn__arrow[data-arrow='out'] { --go: translate(115%, -115%); --from: translate(-115%, 115%); }
+.v3-btn__arrow[data-arrow='in'] { --go: translateX(130%); --from: translateX(-130%); }
+.v3-btn__arrow svg + svg { transform: var(--from); }
+
+@media (hover: hover) {
+  .v3-btn:hover::before { transform: scale(1); }
+  .v3-btn:hover .v3-btn__label > span { transform: translateY(-100%); }
+  .v3-btn:hover .v3-btn__arrow svg:first-child { transform: var(--go); }
+  .v3-btn:hover .v3-btn__arrow svg + svg { transform: none; }
+}
+
+/* 4. press */
+.v3-btn:active .v3-btn__label,
+.v3-btn:active .v3-btn__arrow { transform: scale(0.95); }
+
+/* 5. tap ring */
+.v3-btn[data-tap]::before { animation: v3-tap 0.5s var(--v3-ease) both; }
+.v3-btn[data-tap] .v3-btn__arrow svg:first-child { animation: v3-arrow-go 0.4s var(--v3-ease) both; }
+.v3-btn[data-tap] .v3-btn__arrow svg + svg { animation: v3-arrow-come 0.4s var(--v3-ease) both; }
+
+@keyframes v3-tap {
+  0% { transform: scale(0.05); opacity: 1; }
+  60% { opacity: 0.9; }
+  100% { transform: scale(1); opacity: 0; }
+}
+@keyframes v3-arrow-go { to { transform: var(--go); } }
+@keyframes v3-arrow-come { from { transform: var(--from); } to { transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .v3-btn::before { inset: 0; width: 100%; height: 100%; border-radius: 0; transform: none; opacity: 0; transition: none; }
+  .v3-btn:hover::before,
+  .v3-btn[data-tap]::before { opacity: 1; animation: none; }
+  .v3-btn .v3-btn__label,
+  .v3-btn .v3-btn__label > span,
+  .v3-btn .v3-btn__arrow,
+  .v3-btn .v3-btn__arrow svg { transform: none !important; animation: none !important; }
+  .v3-btn .v3-btn__arrow svg + svg { display: none; }
+}
+
+/* ═══ First real tour ═════════════════════════════════════════════════════ */
+
+.v3-first {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(24px, 5vw, 80px);
+  padding: clamp(28px, 5vw, 72px) var(--v3-gut);
+}
+
+.v3-first__photo { display: block; overflow: hidden; border-radius: 4px; }
+.v3-first__photo img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; object-position: 50% 94%; /* the upright palace photo: the two visitors whole, not cut at the neck */ transition: transform 0.9s var(--v3-ease); }
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .v3-first__photo:hover img { transform: scale(1.05); }
+}
+
+.v3-first__title {
+  margin: 14px 0 0;
+  font-family: var(--v3-deco);
+  font-size: clamp(44px, 4.6vw, 72px);
+  font-weight: 400;
+  line-height: 0.95;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.v3-first__price { margin: 18px 0 22px; font-size: 17px; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 900px) {
+  .v3-first { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ═══ Sections that stay, in cream ════════════════════════════════════════ */
+
+.home-v3 .ec-eyebrow { font-size: 14px; font-weight: 700; line-height: 1.3; letter-spacing: 0.05em; }
+
+.ec-cream .home-dope .ec-h2,
+.ec-cream .home-dope .ec-h3 { font-family: var(--v3-deco); letter-spacing: 0; text-wrap: balance; }
+.ec-cream .home-dope .ec-h2 { font-size: clamp(36px, 4vw, 60px); line-height: 1; }
+.ec-cream .home-dope .ec-h3 { font-size: clamp(30px, 2.8vw, 42px); line-height: 1.05; }
+
+/* CJK letters fill their box: smaller, with room between lines. */
+html:is([lang='ko'], [lang='ja'], [lang='zh']) .v3-first__title { font-size: clamp(32px, 3.4vw, 52px); line-height: 1.2; }
+html:is([lang='ko'], [lang='ja'], [lang='zh']) .ec-cream .home-dope .ec-h2 { font-size: clamp(27px, 3vw, 42px); line-height: 1.25; }
+html:is([lang='ko'], [lang='ja'], [lang='zh']) .ec-cream .home-dope .ec-h3 { font-size: clamp(23px, 2.2vw, 32px); line-height: 1.3; }
+/* Italiana draws the figure 1 like a dotless i, which reads as a typo inside "(1일)" or "（1日）". */
+html:is([lang='ko'], [lang='ja'], [lang='zh']) .ec-cream :is(.v3-first__title, .ec-h2, .ec-h3, .home-dope-row__title) { font-family: var(--ecp-font-sans); }
+/* Korean breaks between words. Japanese and Chinese have no spaces and must break anywhere,
+   but a Japanese line must not start with a long-vowel mark. */
+html[lang='ko'] .ec-cream :is(.v3-hero__lead, .v3-first__title, .ec-h2, .ec-h3) { word-break: keep-all; }
+html[lang='ja'] .ec-cream :is(.v3-hero__lead, .v3-first__title, .ec-h2, .ec-h3) { line-break: strict; word-break: auto-phrase; }
+
+/* Names inside a card stay in the text font. */
+.ec-cream .home-dope article .ec-h3 { font-family: var(--ecp-font-sans); font-size: 18px; font-weight: 700; line-height: 1.3; }
+
+.ec-cream .home-dope .ec-btn { border-radius: 8px; }
+.ec-cream .home-dope .ec-btn-secondary { border-color: var(--ec-button-secondary-line); }
+.ec-cream .home-dope .home-dope-textlink { color: var(--ecp-charcoal); font-size: 15px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+
+.home-v3 .home-dope-proof > div { padding-top: clamp(28px, 4vw, 56px); }
+.ec-cream .home-dope .home-dope-proof__card,
+.ec-cream .home-dope .home-dope-details { border-color: var(--ec-line); border-radius: 4px; background: #fff; }
+
+.ec-cream .home-dope .home-dope-rows__list { gap: 0; border-top: 1px solid var(--ec-line-strong); }
+.ec-cream .home-dope .home-dope-row {
+  padding-inline: 0;
+  border: 0;
+  border-bottom: 1px solid var(--ec-line-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ecp-charcoal);
+}
+.ec-cream .home-dope .home-dope-row__title { font-family: var(--v3-deco); letter-spacing: 0.01em; }
+.ec-cream .home-dope .home-dope-row__desc { opacity: 1; color: var(--ecp-taupe); }
+
+.ec-cream .home-dope .home-dope-tab { border-color: var(--ecp-taupe); border-radius: 8px; }
+.ec-cream .home-dope .home-dope-tab[aria-selected='true'] { border-color: var(--ecp-charcoal); background: var(--ecp-charcoal); color: #fff; }
+
+.ec-cream .home-dope .home-dope-leg-note,
+.ec-cream .home-dope .home-dope-leg__icon,
+.ec-cream .home-dope .home-dope-leg__label { color: var(--ecp-taupe); }
+.ec-cream .home-dope .home-dope-leg { border-left-color: var(--ecp-sage); background: var(--ec-brand-wash); }
+.ec-cream .home-dope .home-dope-leg__route,
+.ec-cream .home-dope .home-dope-leg__link { color: var(--ecp-charcoal); }
+
+/* City links (HomeV3.tsx) */
+.v3-cities { padding-bottom: clamp(48px, 5vw, 72px); }
+.v3-cities ul { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
+.v3-city {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 4px 16px 4px 4px;
+  border: 1px solid var(--ec-line-strong);
+  border-radius: 8px;
+  font-size: 16px;
+  transition: border-color 0.2s;
+}
+.v3-city img { width: 36px; height: 36px; border-radius: 5px; object-fit: cover; }
+.v3-city--other { padding-left: 16px; }
+@media (hover: hover) { .v3-city:hover { border-color: var(--ecp-charcoal); } }
+
+/* Film sources, directly above the footer and in its colours */
+.v3-credits {
+  padding: 40px var(--v3-gut) 28px;
+  background: var(--ecp-umber);
+  color: var(--ecp-umber-text);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 80px;
+}
+.v3-credits h2 { margin: 0 0 6px; color: #fff; font-size: 15px; font-weight: 700; }
+.v3-credits p { margin: 0; max-width: 90ch; }
+.v3-credits a { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ═══ Header ══════════════════════════════════════════════════════════════ */
+
+@media (max-width: 767px) {
+  .ec-cream header.home-dope-chrome > .ec-container-wide { padding-inline: 14px; }
+}
+
+/* Over the film: clear, white text. Both header tokens are set because Header.tsx switches
+   from one to the other at 20px of scroll. Not while the menu is open (the menu is cream). */
+html[data-hero-top]:not([data-menu-open='true']) .ec-cream header.home-dope-chrome {
+  --ec-shell-bg: transparent;
+  --ec-surface-shell-solid: transparent;
+  --ec-surface-page: rgba(255, 255, 255, 0.14);
+  --ec-text-primary: #fff;
+  --ec-text-secondary: #fff;
+  --ec-text-muted: #fff;
+  --ec-brand: #fff;
+  --ec-notice: #f3d9a4;
+  --ec-line: transparent;
+  --ec-line-strong: rgba(255, 255, 255, 0.55);
+  color: #fff;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-hero-top]:not([data-menu-open='true']) .ec-cream header.home-dope-chrome :focus-visible { outline-color: #fff; }
+html[data-hero-top]:not([data-menu-open='true']) .ec-cream header.home-dope-chrome .ec-btn {
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+html[data-hero-top]:not([data-menu-open='true']) .ec-cream header.home-dope-chrome .ec-btn-primary {
+  border-color: rgba(255, 255, 255, 0.9);
+  background: rgba(14, 13, 12, 0.25); /* dark glass: a white one fell to 3.9:1 over a bright sky */
+}
+
+.ec-cream header.home-dope-chrome .ec-btn { border-radius: 8px; }
+
+.ec-cream header.home-dope-chrome nav {
+  padding: 4px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.ec-cream header.home-dope-chrome nav a { border-radius: 8px; color: inherit; font-weight: 700; letter-spacing: 0.02em; }
+
+/* Menu button: three drawn lines in a round glass button; they fold into an X. */
+.ec-cream .home-dope-chrome button:has(> .home-dope-burger) {
+  width: 48px;
+  height: 48px;
+  border: 1px solid color-mix(in srgb, currentColor 38%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: var(--ec-text-primary);
+}
+.ec-cream .home-dope-chrome .home-dope-burger { width: 18px; height: 12px; }
+.ec-cream .home-dope-chrome .home-dope-burger > span,
+.ec-cream .home-dope-chrome .home-dope-burger::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 18px;
+  height: 1.6px;
+  margin-top: -0.8px;
+  border-radius: 2px;
+  background: currentColor;
+  transition: transform 0.25s var(--v3-ease);
+}
+.ec-cream .home-dope-chrome .home-dope-burger > span:first-child { transform: translateY(-5px); }
+.ec-cream .home-dope-chrome .home-dope-burger > span:last-child { transform: translateY(5px); }
+@media (hover: hover) {
+  .ec-cream .home-dope-chrome button:has(> .home-dope-burger):hover { background: color-mix(in srgb, currentColor 22%, transparent); }
+  .ec-cream .home-dope-chrome button:hover > .home-dope-burger[data-open='false'] > span:first-child { transform: translateY(-5px) scaleX(0.62); transform-origin: left; }
+  .ec-cream .home-dope-chrome button:hover > .home-dope-burger[data-open='false'] > span:last-child { transform: translateY(5px) scaleX(0.62); transform-origin: right; }
+}
+.ec-cream .home-dope-chrome button:active > .home-dope-burger[data-open='false'] > span:first-child { transform: translateY(-2px); }
+.ec-cream .home-dope-chrome button:active > .home-dope-burger[data-open='false'] > span:last-child { transform: translateY(2px); }
+.ec-cream .home-dope-chrome .home-dope-burger[data-open='true']::before { transform: scaleX(0); }
+.ec-cream .home-dope-chrome .home-dope-burger[data-open='true'] > span { top: 50%; }
+.ec-cream .home-dope-chrome .home-dope-burger[data-open='true'] > span:first-child { transform: rotate(45deg); animation: v3-burger-top 0.42s var(--v3-ease); }
+.ec-cream .home-dope-chrome .home-dope-burger[data-open='true'] > span:last-child { transform: rotate(-45deg); animation: v3-burger-bottom 0.42s var(--v3-ease); }
+@keyframes v3-burger-top { from { transform: translateY(-5px); } 45% { transform: translateY(0); } }
+@keyframes v3-burger-bottom { from { transform: translateY(5px); } 45% { transform: translateY(0); } }
+
+/* Menu: plain cream sheet instead of the night sky picture. */
+.ec-cream .home-dope-chrome.home-dope-menu::before { display: none; }
+/* While it is open the page body is fixed, so the sticky header would sit below the offer bar
+   (over the sign-in card) or scroll away with the page. Pinned, it meets the sheet's top edge. */
+html[data-menu-open='true'] .ec-cream header.home-dope-chrome { position: fixed; inset: 0 0 auto; }
+
+/* The app-wide purple focus glow, replaced on the two cream surfaces that take focus themselves. */
+.ec-cream[role='menu']:focus { outline: none !important; border-color: var(--ec-line-strong) !important; box-shadow: var(--ec-shadow-overlay) !important; }
+.ec-cream .home-dope-chat-panel .home-dope-chat__input:focus { outline: 2px solid var(--ecp-charcoal) !important; outline-offset: 1px; border-color: var(--ecp-charcoal) !important; box-shadow: none !important; }
+
+/* ═══ Tab bar ═════════════════════════════════════════════════════════════ */
+
+/* Dark glass while the first screen shows, cream after it. Dark enough for the white labels
+   also when cream content is already passing under it. !important: MobileBottomNav.tsx sets the
+   background inline. */
+html[data-hero-inview] .ec-cream .mobile-bottom-nav {
+  --ec-brand: #fff;
+  --ec-text-muted: rgba(255, 255, 255, 0.86);
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(14, 13, 12, 0.62) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  backdrop-filter: blur(14px) saturate(1.1);
+}
+html[data-hero-inview] .ec-cream .mobile-bottom-nav [aria-current] > span[aria-hidden] { height: 3px; }
+html[data-hero-inview] .ec-cream .mobile-bottom-nav :focus-visible { outline-color: #fff; outline-offset: -3px; }
+
+/* ═══ Chat, cookie notice, footer ═════════════════════════════════════════ */
+
+html[data-hero-inview] .ec-cream .home-dope-chat-trigger[aria-expanded='false'] { visibility: hidden; pointer-events: none; }
+.ec-cream .home-dope-chrome.home-dope-chat-trigger { border-radius: 50%; border-color: var(--ecp-taupe); background: var(--ecp-cream); box-shadow: 0 6px 18px rgba(43, 42, 40, 0.18); }
+.ec-cream .home-dope-chrome.home-dope-chat-panel { box-shadow: var(--ec-shadow-overlay); }
+.ec-cream .home-dope-chat-panel .home-dope-chat__bubble:not(.home-dope-chat__bubble--user),
+.ec-cream .home-dope-chat-panel .home-dope-chat__chip,
+.ec-cream .home-dope-chat-panel .home-dope-chat__faq-item,
+.ec-cream .home-dope-chat-panel .home-dope-chat__loading { background: #fff; }
+.ec-cream .home-dope-chat-panel .home-dope-chat__bubble--admin { border-left-color: var(--ec-notice); }
+.ec-cream .home-dope-chat-panel .home-dope-chat__staff { color: var(--ec-notice); }
+.ec-cream .home-dope-chat-panel .home-dope-chat__gate-error { color: var(--ec-critical); }
+.ec-cream .home-dope-chat-panel .home-dope-chat__faq { box-shadow: var(--ec-shadow-overlay); }
+
+/* Cookie notice: only the card, no bar across the page, so the film and its buttons stay free.
+   Same text, same buttons, same sizes. */
+.ec-cream [role='region'].ec-no-print.fixed { background: transparent; pointer-events: none; }
+.ec-cream [role='region'].ec-no-print.fixed > div { pointer-events: auto; border-color: var(--ec-line-strong); }
+@media (min-width: 768px) {
+  /* Left of the chat button's corner. */
+  .ec-cream [role='region'].ec-no-print.fixed > div { max-width: min(42rem, calc(100vw - 100px)); margin: 0; }
+}
+@media (min-width: 1000px) {
+  /* Right half, above the film controls and the chat button. */
+  .ec-cream [role='region'].ec-no-print.fixed > div { max-width: 440px; margin: 0 8px 80px auto; }
+}
+
+.ec-cream footer.home-dope-chrome {
+  --ec-surface-page: var(--ecp-umber);
+  --ec-surface-raised: transparent;
+  --ec-surface-sunken: var(--ecp-umber);
+  --ec-text-primary: #fff;
+  --ec-text-secondary: var(--ecp-umber-text);
+  --ec-text-muted: var(--ecp-umber-text);
+  --ec-text-faint: var(--ecp-umber-text);
+  --ec-brand: #fff;
+  --ec-line: rgba(207, 197, 184, 0.25);
+  --ec-line-strong: rgba(207, 197, 184, 0.4);
+  --ec-button-secondary-fg: #fff;
+  --ec-button-secondary-line: rgba(207, 197, 184, 0.6);
+}
+.ec-cream footer.home-dope-chrome :focus-visible,
+.ec-cream .v3-credits :focus-visible { outline-color: #fff; }

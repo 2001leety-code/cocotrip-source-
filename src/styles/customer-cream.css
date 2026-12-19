@@ -1,0 +1,107 @@
+/*
+ * Customer cream look — approved home V3 (operator 2026-12-18), design update 2026-12-19.
+ *
+ * Same idea as customer-night.css: one scope class that only re-points the `--ec-*`
+ * role tokens. Screens read the tokens, so moving a route from `ec-night` to `ec-cream`
+ * (src/lib/customerNight.ts) is what recolours it. Home is the first route.
+ *
+ * `.home-dope` / `.home-dope-chrome` set the night palette on their own elements, so the
+ * scope is repeated for them; `.ec-cream.home-dope-chrome` is the header's Radix menu,
+ * which portals to <body> and carries both classes itself.
+ *
+ * Sage is decoration only: as text it is 3.1:1 on cream and 2.7:1 on sand.
+ */
+
+.ec-cream {
+  --ecp-cream: #f4efe7;
+  --ecp-sand: #e8dfd4;
+  --ecp-charcoal: #3b3a38;
+  --ecp-charcoal-deep: #2b2a28;
+  --ecp-taupe: #6e5e4a;
+  --ecp-sage: #6f8f86;
+  --ecp-sage-light: #b9cec6;
+  --ecp-umber: #44423f;
+  --ecp-umber-text: #cfc5b8;
+}
+
+.ec-cream,
+.ec-cream .home-dope,
+.ec-cream .home-dope-chrome,
+.ec-cream.home-dope-chrome {
+  --ec-surface-page: var(--ecp-cream);
+  --ec-surface-raised: var(--ecp-white);
+  --ec-surface-sunken: var(--ecp-sand);
+  --ec-surface-shell: rgba(244, 239, 231, 0.95);
+  --ec-surface-shell-solid: var(--ecp-cream);
+  --ec-surface-inverse: var(--ecp-charcoal-deep);
+
+  --ec-text-primary: var(--ecp-charcoal);
+  --ec-text-secondary: var(--ecp-charcoal);
+  --ec-text-muted: var(--ecp-taupe);
+  --ec-text-faint: var(--ecp-taupe);
+  --ec-text-on-brand: var(--ecp-white);
+  --ec-text-on-inverse: var(--ecp-cream);
+
+  --ec-line: rgba(59, 58, 56, 0.14);
+  --ec-line-strong: rgba(59, 58, 56, 0.25);
+  --ec-line-contrast: var(--ecp-taupe);
+
+  --ec-brand: var(--ecp-charcoal);
+  --ec-brand-hover: var(--ecp-charcoal-deep);
+  --ec-brand-wash: rgba(111, 143, 134, 0.1);
+
+  --ec-success: var(--ecp-green-700);
+  --ec-critical: var(--ecp-red-700);
+  --ec-notice: var(--ecp-amber-700);
+
+  --ec-shadow-raise: none;
+  --ec-shadow-overlay: 0 18px 44px rgba(43, 42, 40, 0.18);
+  --ec-focus-ring: 0 0 0 2px var(--ecp-cream), 0 0 0 5px var(--ecp-charcoal);
+
+  /* component tokens: computed once on :root in editorial.css, so repeated here */
+  --ec-button-radius: var(--ec-radius-md);
+  --ec-button-primary-bg: var(--ecp-charcoal);
+  --ec-button-primary-bg-hover: var(--ecp-charcoal-deep);
+  --ec-button-primary-fg: var(--ecp-white);
+  --ec-button-secondary-fg: var(--ecp-charcoal);
+  --ec-button-secondary-line: var(--ecp-taupe);
+  --ec-card-bg: var(--ecp-white);
+  --ec-card-line: rgba(59, 58, 56, 0.14);
+  --ec-card-radius: var(--ec-radius-sm);
+  --ec-shell-bg: rgba(244, 239, 231, 0.95);
+  --ec-shell-line: rgba(59, 58, 56, 0.14);
+  --ec-shell-blur: 10px;
+  --ec-field-bg: var(--ecp-white);
+  --ec-field-line: var(--ecp-taupe);
+
+  --ec-option-bg: var(--ecp-white);
+  --ec-option-line: var(--ecp-taupe);
+  --ec-option-line-hover: var(--ecp-charcoal);
+  --ec-option-bg-selected: rgba(111, 143, 134, 0.1);
+  --ec-option-line-selected: var(--ecp-charcoal);
+  --ec-steprail-track: rgba(59, 58, 56, 0.25);
+  --ec-steprail-fill: var(--ecp-charcoal);
+
+  /* Latin letters and figures in Lato; Korean, Japanese and Chinese glyphs fall through
+     to the fonts already on the device. */
+  --ecp-font-sans: Lato, Inter, 'Noto Sans JP', 'Noto Sans SC', 'Noto Sans KR', system-ui, sans-serif;
+}
+
+/* <html class="dark"> is fixed for the whole app; native controls follow the light surface here. */
+.ec-cream .ec-root,
+.ec-cream.ec-root {
+  color-scheme: light;
+}
+
+/* Menu content in a portal carries the scope itself. */
+.ec-cream[data-radix-menu-content],
+.ec-cream[role='menu'] {
+  background: var(--ec-surface-raised);
+  color: var(--ec-text-primary);
+  border-color: var(--ec-line-strong);
+  color-scheme: light;
+}
+
+.ec-cream[role='menu'] {
+  font-family: var(--ecp-font-sans);
+}

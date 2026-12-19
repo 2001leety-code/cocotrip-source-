@@ -1,3 +1,5 @@
+import { HOME_V3 } from '@/lib/homeV3Flag';
+
 /**
  * Customer routes that wear the approved v3 night look (src/styles/customer-night.css).
  *
@@ -30,6 +32,15 @@ const CUSTOMER_NIGHT_PREFIXES = [
 export function isCustomerNightPath(pathname: string): boolean {
   if (pathname === '/') return true;
   return CUSTOMER_NIGHT_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
+/**
+ * Theme scope class of a route. Home is cream (src/styles/customer-cream.css) while the
+ * V3 switch is on; every other customer route is night; admin, /mood and DEV get none.
+ */
+export function customerThemeClass(pathname: string): 'ec-cream' | 'ec-night' | undefined {
+  if (HOME_V3 && pathname === '/') return 'ec-cream';
+  return isCustomerNightPath(pathname) ? 'ec-night' : undefined;
 }
 
 /**

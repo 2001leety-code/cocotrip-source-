@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, lazy, Suspense, useSyncExternalStore, useId } from 'react';
-import { isCustomerNightPath, isHomeChromePath } from '@/lib/customerNight';
+import { customerThemeClass, isHomeChromePath } from '@/lib/customerNight';
 import { Menu, X, MessageCircle, Globe, ChevronDown, ChevronRight, User, FileText, Headphones, Map, Package, LogOut, LogIn, Check, Search, ShieldCheck, Gift, Heart, Clock } from 'lucide-react';
 import {
   DropdownMenu,
@@ -154,8 +154,9 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
   // Every other route keeps the shared night shell.
   const isHomeChrome = isHomeChromePath(location.pathname);
   const homeChrome = isHomeChrome ? ' home-dope-chrome' : '';
-  // Radix menus portal to <body>, outside App's `.ec-night` scope — carry it on the content.
-  const nightPortal = isCustomerNightPath(location.pathname) ? ' ec-night' : '';
+  // Radix menus portal to <body>, outside App's theme scope (`.ec-night` / `.ec-cream`) — carry it on the content.
+  const themeClass = customerThemeClass(location.pathname);
+  const nightPortal = themeClass ? ` ${themeClass}` : '';
   // Presentation only: home between 768–1279 collapses the nav into the full-screen
   // menu. `isMobile` still drives every control, handler and permission below.
   const compactHeader = isCompactViewport && isHomeChrome;
