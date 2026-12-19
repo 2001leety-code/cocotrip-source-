@@ -78,8 +78,8 @@ const DATE: Record<PolicyLang, string> = {
 //    QR = 예약 번호·카드 번호 = 주문 번호의 해시로 바꾸는 켜기 준비 코드 둘 다에 맞게 썼다.
 //    링크가 길어 카드를 '회사' 서버에서 미리 만드는 길(REST)로 바꾸면 손님이 누르기 전에 구글로 간다 →
 //    제6조 시기·방법, 제7조 구글 지갑 줄, 제6조 거부 안내가 틀려지므로 처리방침부터 고친다.
-// 🔴 운영에 설정이 없어 꺼져 있다(2026-11-20, 설정 이름만 확인): 알림을 디스코드로도 보내는 길(api/_shared/notify.js, DISCORD_WEBHOOK_URL).
-//    켜기 전에 제5·6조에 4개 언어로 먼저 넣는다.
+// 🔴 알림을 디스코드로도 보내는 길(api/_shared/notify.js, DISCORD_WEBHOOK_URL) = 제5·6·12조에 4개 언어로 넣었다(이 판, 2026-12-27 시행).
+//    이 길은 이 판 시행일 뒤에 켠다. 손님을 알 수 있는 값(이름·연락처·이메일·주소·요청사항)은 빼고 보낸다(api/_shared/notify.js).
 // 🔴 WhatsApp 상담 받은편지함(api/whatsapp-inbox-webhook.js) = 제1·3·5·6·12조에 4개 언어로 넣었다(2026-12-08, 2026-12-17 판).
 //    사실의 근거(코드): 시작·끝 낱말 = whatsapp-support-sessions.js supportCommand(정확히 'COCOTRIP SUPPORT START' /
 //    'COCOTRIP SUPPORT STOP' 또는 'STOP'), 시작 글 자체·같은 초의 글은 저장 안 함. 글이 아닌 메시지 = whatsapp-inbox.js 가
@@ -91,7 +91,7 @@ const DATE: Record<PolicyLang, string> = {
 //    그 PR 이 운영에 나가기 전에는 이 글이 실제(2시간)보다 길게 적힌 상태다. 시간을 바꾸면 제1조 상담 안내 줄과 changeSummary 부터 고친다.
 //    Meta(WhatsApp)는 '회사' 대신 글을 주고받는 일만 하므로 텔레그램과 같이 위탁(제5조)·국외 이전(제6조)으로 썼다(구글 지갑처럼
 //    자기 서비스에 쓴다고 밝힌 근거를 보지 못함). AI 에 넘기는 항목 = 글 원문과 같은 상담의 앞선 글(전화번호를 넘기면 제6조부터 고친다).
-//    운영자 알림(텔레그램·디스코드 복사)에는 글·전화번호를 넣지 않는다 — 넣으면 제6조 텔레그램 줄부터 고친다.
+//    운영자 알림(텔레그램·디스코드 복사)에는 글·전화번호를 넣지 않는다 — 넣으면 제6조 텔레그램·디스코드 줄부터 고친다.
 // 🔴 제5·6조 "문의·메일 분류와 답장 초안 작성" = Brain(로컬)이 AI 에 보내는 칸 기준. 운영자 확정 2026-12-07.
 //    문의 분석·답장 초안 = 문의 글 전체 · 메일 분류·메일 답장 초안 = 보낸 사람(이름·이메일 주소)·제목·내용 앞부분 ·
 //    CS 초안 = 고객 이름(없으면 이메일)·문의 내용·메모 · 여러 언어 틀 = 문의 원문. 자동 발송 길은 없다(답장은 사람이 단추로 보냄).
@@ -129,7 +129,7 @@ const DATE: Record<PolicyLang, string> = {
 const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; articles: PolicyArticle[] }> = {
   en: {
     pageTitle: 'Privacy Policy',
-    changeSummary: "Article 3: trip preparation details in bookings of paid AI itineraries are kept for 180 days after payment (if the booking records a trip date, until that or 1 month after the trip ends, whichever is later). Recovery copies of AI itineraries deleted by the 'Company' are kept for 30 days after deletion. Article 4: daily database backups for failure recovery are kept for 7 days. Files you uploaded remain restorable for 7 days after they are deleted. Articles 5 and 6: AI (Claude first, Gemini when Claude is unavailable) is also used to sort inquiries and emails and to draft replies; the sender's name and email address and the content of the inquiry or email are passed to it. Articles 1, 3, 5 and 6: If you agree on the WhatsApp support page and send the start message, the messages you send in the next 24 hours are kept until 30 days after the support chat is closed. These messages pass through WhatsApp (a Meta company, USA) servers, AI may be used to draft replies, and replies are sent only after the operator has checked them. Articles 5 and 6: The background images (map tiles) of the maps on tour, itinerary, trip planner, shared route and partner portal pages are loaded by your browser from CARTO (USA), and from OpenFreeMap (a company in Hungary; its requests may pass through Cloudflare, USA) once these maps switch to their new background. They receive your access IP, browser information and the map area you are viewing, but not your name or contact details. Articles 1, 5 and 6 (must-visit places): when you paste a TikTok, YouTube, Instagram or Google Maps link or type a shop name while planning, the 'Company' servers read the link's public preview, AI (Claude first, Gemini when Claude is unavailable) finds the places named in that text, and Naver is searched for those places. Your name and contact details are not sent, and the link and text you paste are not stored. Only the places you add are saved with your itinerary. Articles 5 and 6: added the company that sends automatic emails such as booking emails (Resend, USA) and the company that forwards emails sent to the 'Company' domain addresses (@cocotripkr.com) to the 'Company' Gmail (Namecheap, USA), with the items each receives. Article 6: the Google Wallet pass items now include the pickup or start time (if chosen) and the estimate-based pricing reconciliation notice (estimate-priced bookings only). Articles 1 and 2: If you book, or try to pay for a booking, after opening the site from a partner accommodation's QR card or a link it gave you, the accommodation code in it is saved with that booking and its payment record (whether or not you accept cookies; it contains nothing that identifies you, and the 'Company' does not store it on your device) and used only to settle the referral fee with that accommodation.",
+    changeSummary: "Articles 5 and 6: added Discord Inc., which receives booking, dispatch, payment and inquiry notifications for the 'Company' operator (names, contact details, email addresses, addresses and requests are not sent). Article 7: a dispatch request can be sent to one or several rental car companies, and the company that accepts it handles the booking. The items provided now include the vehicle type, the time of use, for airport transfers, the flight number, terminal and number of bags, and, when the driver holds a name sign, the name on it. Dispatch requests are sent through a messenger such as KakaoTalk, and the receiving company and driver are asked to delete the booking details within 1 month after the ride ends. The sentence saying that booking details are removed from the driver's chat when the driver accepts or declines has been taken out, and the policy now says the conversation may also remain on that messenger company's servers.",
     articles: [
       {
         title: 'Article 1 (Collected Personal Information)',
@@ -220,6 +220,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'Inngest Inc.: Finishing work after AI itinerary planning',
           'Functional Software, Inc. (Sentry): Checking service errors',
           "Telegram Messenger Inc.: Sending booking, dispatch, payment, inquiry and community post review notifications to the 'Company' operator, relaying website chat consultations, and sending dispatch requests to rental car companies and drivers",
+          "Discord Inc.: Sending booking, dispatch, payment and inquiry notifications to the 'Company' operator (names, contact details, email addresses, addresses and requests are not sent)",
           'WhatsApp LLC (a Meta company): Receiving WhatsApp support messages and sending replies (WhatsApp Business Platform)',
           'PostHog Inc.: Visit analytics (with consent)',
           'Plus Five Five, Inc. (Resend): Sending automatic emails such as booking emails',
@@ -242,6 +243,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['Inngest Inc. (600 California St, Suite 1200, San Francisco, CA 94109, USA · hello@inngest.com)', 'USA', 'Sent over the network after an AI itinerary is created', 'Name, email address, member ID, trip details (dates, cities, number of travelers, accommodation address, arrival and departure airports, flight times, dietary requirements, travel preferences, requests), must-visit places you add (place name, address and map location), the AI itinerary, PayPal order number, coupon code', 'Finishing work after AI itinerary planning', "After processing, as set in the recipient's own policy"],
             ['Functional Software, Inc. (Sentry) (compliance@sentry.io)', 'Stored in Germany (Frankfurt); the company is in the USA', 'Sent over the network when an error occurs', 'Error details, address of the page where the error occurred, device and browser information, access IP information, member ID and account email address in some error reports', 'Checking service errors', "As set in the recipient's own policy"],
             ['Telegram Messenger Inc. (EU representative EDPO request form: edpo.com/telegram-gdpr-data-request)', 'Not stated in its privacy policy', 'Sent over the network when a notification or chat message is sent', 'Name, email address, phone number, WhatsApp ID, booking number and details (product, date, number of travelers, vehicle), pickup and drop-off places, flight number, terminal and number of bags, notes and requests, payment amount, coupon and PayPal transaction ID, quote inquiries (original and translation), website chat conversations, partner portal bookings (booker email address, date and route), title and author email address of community posts held for review', "Sending booking, dispatch, payment, inquiry and community post review notifications to the 'Company' operator, relaying website chat consultations, and sending dispatch requests to rental car companies and drivers", 'The periods in Article 3'],
+            ['Discord Inc. (privacy@discord.com)', 'USA', 'Sent over the network when a notification is created', 'Booking number, PayPal order number, product, date and time of use, number of travelers, vehicle type, payment and refund amounts, booking and payment status', "Sending booking, dispatch, payment and inquiry notifications to the 'Company' operator", 'The periods in Article 3'],
             ['WhatsApp LLC (a Meta company) (privacy contact: whatsapp.com/legal/privacy-policy)', 'USA', "Sent over the network through WhatsApp (Meta) servers when you send a WhatsApp support message and when the 'Company' sends a reply", 'WhatsApp phone number, support messages and replies, time sent', 'Receiving WhatsApp support messages and sending replies (WhatsApp Business Platform)', "After processing, as set in the recipient's own policy"],
             ['PostHog Inc. (privacy@posthog.com)', 'USA', 'Sent over the network when you visit, after you consent in the cookie notice', 'Pages visited, device and browser information, cookie ID, access IP information', 'Visit analytics', "As set in the recipient's own policy"],
             ['CartoDB Inc. — CARTO (legal@carto.com)', 'USA', "Sent from your browser over the network when a map on a tour, itinerary, trip planner, shared route or partner portal page is shown (the 'Company' servers do not send it)", 'Access IP address, browser information, the map area you are viewing', 'Showing the map background images (map tiles)', 'CARTO removes the last part of the IP address before storing these records and keeps them for 30 days'],
@@ -265,10 +267,10 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: 'Article 7 (Provision of Personal Information to Third Parties)',
         body: "The 'Company' provides personal information to third parties only when you consent or when the law specifically allows it. When you book a vehicle, the 'Company' asks for your consent and provides personal information as follows.",
         list: [
-          'Recipients: The rental car company that accepts the dispatch request for your booking, and its drivers. The dispatch request is sent to several rental car companies, and the company that accepts it handles the booking. Contact us to learn the name of the company assigned to your booking.',
+          'Recipients: The rental car companies that receive the dispatch request for your booking, and their drivers. A dispatch request can be sent to one or several rental car companies, and the company that accepts it handles the booking. Contact us to learn the name of the company assigned to your booking.',
           'Purpose: Providing the vehicle service you booked, such as pickup and transfers',
-          'Items: Booking number, product, date of use, number of travelers, pickup and drop-off places, requests',
-          "Retention and use period: 1 month after the ride ends. The booking details in a dispatch request are removed from the driver's chat when the driver accepts or declines it, or when it ends unanswered.",
+          'Items: Booking number, product, vehicle type, date and time of use, number of travelers, pickup and drop-off places, (for airport transfers) flight number, terminal and number of bags, (when the driver holds a name sign) the name on the sign, given only to the driver who takes the booking, requests',
+          "Retention and use period: 1 month after the ride ends. A dispatch request is sent through a messenger such as KakaoTalk, and the 'Company' asks the receiving company and driver to delete the booking details within 1 month after the ride ends. The conversation may also remain on that messenger company's servers.",
           'You may refuse to consent, but if you refuse, you cannot book a vehicle.',
         ],
         footer: "Google Wallet pass: provided to Google LLC (USA) only if you press 'Add to Google Wallet' in the booking confirmation email. Google may also use this information to provide and improve its own services, so this is a provision rather than entrustment; the items, purpose and period are those in the Google Wallet row of the Article 6 table. Not pressing it does not limit your use of the service.",
@@ -331,7 +333,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: 'Article 12 (Changes to This Privacy Policy)',
         body: `This Privacy Policy applies from ${DATE.en}. If it changes, the change will be announced on this page from 7 days before it takes effect, and the previous version will remain available on this page.`,
         list: [
-          `${DATE.en}: Article 3 — added the retention periods for trip preparation details in bookings of paid AI itineraries and for recovery copies of AI itineraries deleted by the 'Company'; Article 4 — added how long database backups and deleted files are kept; Article 6 — the Google LLC row now refers to these periods. Articles 5 and 6 — added the use of AI to sort inquiries and emails and to draft replies, and the items passed for it. Articles 1, 3, 5 and 6 — added WhatsApp support (messages received in the 24 hours after the start message): the items collected, the retention periods, the company that carries the messages (USA) and the use of AI to draft replies. Articles 5 and 6 — added the companies that deliver the map background images (CARTO, and OpenFreeMap for the new background) and what they receive. Articles 1, 5 and 6 — added how the links and shop names you paste are used to find must-visit places. Added to Articles 5 and 6 the company that sends automatic emails such as booking emails (Resend, USA), the company that forwards emails sent to the 'Company' domain addresses (Namecheap, USA), and the items each receives. Article 6 — added the pickup or start time (if chosen) and the estimate-based pricing reconciliation notice (estimate-priced bookings only) to the Google Wallet pass items. Articles 1 and 2 — added the accommodation code from a partner accommodation's QR card or link (saved with a booking and its payment record and used only to settle the referral fee). Article 9 — added the internal management plan for personal information, and that the Google accounts used to sign in to the administrator screens have 2-step verification turned on.`,
+          `${DATE.en}: Articles 5 and 6 — added Discord Inc., which receives booking, dispatch, payment and inquiry notifications for the 'Company' operator (names, contact details, email addresses, addresses and requests are not sent). Article 7 — a dispatch request can be sent to one or several rental car companies; the items provided now include the vehicle type, the time of use, for airport transfers, the flight number, terminal and number of bags, and, when the driver holds a name sign, the name on it; dispatch requests are sent through a messenger such as KakaoTalk, and the receiving company and driver are asked to delete the booking details within 1 month after the ride ends. The sentence saying that booking details are removed from the driver's chat when the driver accepts or declines has been taken out, and the policy now says the conversation may also remain on that messenger company's servers.`,
+          `${formatPolicyDate('2026-12-17', 'en')}: Article 3 — added the retention periods for trip preparation details in bookings of paid AI itineraries and for recovery copies of AI itineraries deleted by the 'Company'; Article 4 — added how long database backups and deleted files are kept; Article 6 — the Google LLC row now refers to these periods. Articles 5 and 6 — added the use of AI to sort inquiries and emails and to draft replies, and the items passed for it. Articles 1, 3, 5 and 6 — added WhatsApp support (messages received in the 24 hours after the start message): the items collected, the retention periods, the company that carries the messages (USA) and the use of AI to draft replies. Articles 5 and 6 — added the companies that deliver the map background images (CARTO, and OpenFreeMap for the new background) and what they receive. Articles 1, 5 and 6 — added how the links and shop names you paste are used to find must-visit places. Added to Articles 5 and 6 the company that sends automatic emails such as booking emails (Resend, USA), the company that forwards emails sent to the 'Company' domain addresses (Namecheap, USA), and the items each receives. Article 6 — added the pickup or start time (if chosen) and the estimate-based pricing reconciliation notice (estimate-priced bookings only) to the Google Wallet pass items. Articles 1 and 2 — added the accommodation code from a partner accommodation's QR card or link (saved with a booking and its payment record and used only to settle the referral fee). Article 9 — added the internal management plan for personal information, and that the Google accounts used to sign in to the administrator screens have 2-step verification turned on.`,
           `${formatPolicyDate('2026-11-30', 'en')}: Added the articles on destruction, entrustment, overseas transfer, provision to third parties, data subject rights, safety measures, cookies and changes to this policy, and completed the collected items, purposes and retention periods. The Protection Officer article moved from Article 4 to Article 11.`,
           "Previous version: Open 'View the previous Privacy Policy' at the bottom of this page.",
         ],
@@ -340,7 +343,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ko: {
     pageTitle: '개인정보처리방침',
-    changeSummary: "제3조: 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보는 결제한 날부터 180일 동안 보관합니다(예약에 여행 날짜가 적혀 있으면 여행이 끝난 날부터 1개월과 견주어 늦은 날까지). '회사'가 지운 AI 여행 일정의 복구용 사본은 지운 날부터 30일 동안 보관합니다. 제4조: 장애 복구용 데이터베이스 백업은 매일 만들어 7일 동안 보관합니다. 손님이 올린 파일은 지운 뒤에도 7일 동안 되살릴 수 있는 상태로 남습니다. 제5조·제6조: 문의·메일을 분류하고 답장 초안을 쓰는 데에도 AI(Claude 먼저, 쓸 수 없을 때 Gemini)를 쓰며, 이때 보낸 사람 이름·이메일 주소와 문의·메일 내용을 넘깁니다. 제1조·제3조·제5조·제6조: WhatsApp 상담 안내 화면에서 동의하고 상담 시작 글을 보내면, 그 뒤 24시간 동안 보낸 글을 받아 두고 상담 처리를 마친 뒤 30일 동안 보관합니다. 이 글은 WhatsApp(Meta 계열, 미국) 서버를 거쳐 오가며, 답장 초안을 쓰는 데 AI를 쓸 수 있고, 답장은 운영자가 확인한 뒤에만 보냅니다. 제5조·제6조: 투어·여행 일정·여행 플래너·공유한 경로·협력사 포털 화면에 나오는 지도의 바탕 그림(지도 조각)은 손님의 브라우저가 CARTO(미국)에서 불러오고, 새 바탕 그림으로 바꾼 뒤에는 OpenFreeMap(헝가리 회사, 요청이 Cloudflare(미국)를 거칠 수 있음)에서 불러옵니다. 이 업체들은 접속 IP·브라우저 정보·보고 있는 지도 범위를 받고, 이름·연락처는 받지 않습니다. 제1조·제5조·제6조(꼭 갈 곳): 일정을 만들며 틱톡·유튜브·인스타그램·구글 지도 링크를 붙여 넣거나 가게 이름을 적으면, '회사' 서버가 그 링크의 공개 미리보기를 읽고, AI(먼저 Claude, 쓸 수 없을 때 Gemini)가 그 글에서 장소 이름을 찾으며, 찾은 장소를 네이버에서 검색합니다. 이름·연락처는 보내지 않고, 붙여 넣은 링크와 글은 저장하지 않습니다. 손님이 넣은 장소만 일정과 함께 저장합니다. 제5조·제6조: 예약 안내 메일 등 자동 메일을 보내는 업체(Resend, 미국)와 '회사' 도메인 메일 주소(@cocotripkr.com)로 온 메일을 '회사' Gmail로 전달하는 업체(Namecheap, 미국), 각 업체가 받는 항목을 더했습니다. 제6조: 구글 지갑 카드 항목에 픽업·출발 시각(고른 경우)과 추정가 정산 안내(추정가로 결제한 예약만)를 더했습니다. 제1조·제2조: 제휴 숙소의 QR 카드나 숙소가 알려 준 링크로 사이트를 열어 예약하거나 결제를 시도하면, 그 안의 숙소 코드를 그 예약·결제 기록과 함께 저장하고(쿠키 동의와 관계없음, 손님을 알아볼 수 있는 정보가 없고 손님 기기에는 저장하지 않음) 그 숙소와 소개비를 정산하는 데에만 씁니다.",
+    changeSummary: "제5·6조: '회사' 운영자에게 예약·배차·결제·문의 알림을 전달하는 Discord Inc.를 새로 넣었습니다(이름·연락처·이메일·주소·요청사항은 보내지 않음). 제7조: 배차 요청을 한 곳 또는 여러 렌터카 회사에 보낼 수 있고 수락한 회사가 그 예약을 맡습니다. 제공 항목에 차종, 이용 시각과, 공항 이동 시 항공편명·터미널·짐 개수, 기사가 이름 피켓을 드는 경우 피켓에 적을 이름을 더했습니다. 배차 요청은 카카오톡 같은 메신저로 전달하며, 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청합니다. 기사가 수락하거나 거절하면 기사의 대화창에서 예약 정보가 지워진다는 문장은 뺐고, 대화가 그 메신저 회사의 서버에도 남을 수 있다고 적었습니다.",
     articles: [
       {
         title: '제1조 (수집하는 개인정보 항목)',
@@ -431,6 +434,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'Inngest Inc.: AI 여행 일정 작성 후 마무리 작업 처리',
           'Functional Software, Inc.(Sentry): 서비스 오류 확인',
           "Telegram Messenger Inc.: '회사' 운영자에게 예약·배차·결제·문의·커뮤니티 글 검토 알림 전달, 사이트 채팅 상담 중계, 렌터카 회사·기사에게 배차 요청 전달",
+          "Discord Inc.: '회사' 운영자에게 예약·배차·결제·문의 알림 전달(이름·연락처·이메일·주소·요청사항은 보내지 않음)",
           'WhatsApp LLC(Meta 계열): WhatsApp 상담 글 받기와 답장 보내기(WhatsApp Business 플랫폼)',
           'PostHog Inc.: 방문 통계(동의한 경우)',
           'Plus Five Five, Inc.(Resend): 예약 안내 메일 등 자동 메일 발송',
@@ -453,6 +457,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['Inngest Inc. (600 California St, Suite 1200, San Francisco, CA 94109, USA · hello@inngest.com)', '미국', 'AI 여행 일정을 만든 뒤 네트워크로 전송', '이름, 이메일, 회원 번호, 여행 정보(날짜·도시·인원·숙소 주소·도착·출발 공항·항공편 시각·식이 조건·여행 취향·요청사항), 꼭 갈 곳으로 넣은 장소(이름·주소·지도 위치), AI가 만든 여행 일정, PayPal 주문 번호, 쿠폰 코드', 'AI 여행 일정 작성 후 마무리 작업', '처리 후 업체 방침에 따른 기간'],
             ['Functional Software, Inc.(Sentry) (compliance@sentry.io)', '독일(프랑크푸르트)에 저장 · 회사는 미국', '오류가 날 때 네트워크로 전송', '오류 내용, 오류가 난 화면 주소, 기기·브라우저 정보, 접속 IP 정보, 일부 오류 기록의 회원 번호·계정 이메일', '서비스 오류 확인', '업체 방침에 따른 기간'],
             ['Telegram Messenger Inc. (EU 대리인 EDPO 문의 양식: edpo.com/telegram-gdpr-data-request)', '처리방침에 나라를 밝히지 않음', '알림·채팅이 생길 때 네트워크로 전송', '성명, 이메일, 전화번호, WhatsApp 아이디, 예약 번호와 내용(상품·날짜·인원·차종), 픽업·하차 장소, 항공편명·터미널·짐 개수, 메모·요청사항, 결제 금액·쿠폰·PayPal 거래 번호, 견적 문의 내용(원문과 번역), 사이트 채팅 대화, 협력사 포털 예약(예약자 이메일·날짜·경로), 검토가 필요한 커뮤니티 글의 제목·작성자 이메일', "'회사' 운영자에게 예약·배차·결제·문의·커뮤니티 글 검토 알림 전달, 사이트 채팅 상담 중계, 렌터카 회사·기사에게 배차 요청 전달", '제3조의 기간'],
+            ['Discord Inc. (privacy@discord.com)', '미국', '알림이 생길 때 네트워크로 전송', '예약 번호, PayPal 주문 번호, 상품, 이용 날짜·시각, 인원, 차종, 결제·환불 금액, 예약·결제 처리 상태', "'회사' 운영자에게 예약·배차·결제·문의 알림 전달", '제3조의 기간'],
             ['WhatsApp LLC (Meta 계열) (개인정보 문의: whatsapp.com/legal/privacy-policy)', '미국', "손님이 WhatsApp 상담 글을 보낼 때와 '회사'가 답장을 보낼 때 WhatsApp(Meta) 서버를 거쳐 네트워크로 전송", 'WhatsApp 전화번호, 상담 글과 답장 내용, 보낸 시각', 'WhatsApp 상담 글 받기와 답장 보내기(WhatsApp Business 플랫폼)', '처리 후 업체 방침에 따른 기간'],
             ['PostHog Inc. (privacy@posthog.com)', '미국', '쿠키 안내에서 동의하신 뒤 방문할 때 네트워크로 전송', '방문한 화면, 기기·브라우저 정보, 쿠키 아이디, 접속 IP 정보', '방문 통계', '업체 방침에 따른 기간'],
             ['CartoDB Inc. — CARTO (legal@carto.com)', '미국', "투어·여행 일정·여행 플래너·공유한 경로·협력사 포털 화면의 지도가 보일 때 손님의 브라우저에서 네트워크로 전송('회사' 서버가 따로 보내지는 않음)", '접속 IP 주소, 브라우저 정보, 보고 있는 지도 범위', '지도 바탕 그림(지도 조각) 표시', 'CARTO가 IP 주소 끝부분을 지운 뒤 30일 동안 보관'],
@@ -476,10 +481,10 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '제7조 (개인정보의 제3자 제공)',
         body: "'회사'는 정보주체가 동의한 경우나 법률에 특별한 규정이 있는 경우 등에만 개인정보를 제3자에게 제공합니다. 차량을 예약할 때 동의를 받아 아래와 같이 제공합니다.",
         list: [
-          '제공받는 자: 배차를 수락한 렌터카 회사와 그 회사 기사. 배차 요청은 여러 렌터카 회사에 함께 보내고, 수락한 회사가 그 예약을 맡습니다. 배정된 회사 이름은 문의하시면 알려 드립니다.',
+          '제공받는 자: 배차 요청을 받은 렌터카 회사와 그 회사 기사. 배차 요청은 한 곳 또는 여러 렌터카 회사에 보낼 수 있고, 수락한 회사가 그 예약을 맡습니다. 배정된 회사 이름은 문의하시면 알려 드립니다.',
           '제공 목적: 픽업·이동 등 예약한 차량 서비스 제공',
-          '제공 항목: 예약 번호, 상품, 이용 날짜, 인원, 픽업·하차 장소, 요청사항',
-          '보유 및 이용 기간: 운행이 끝난 뒤 1개월. 배차 요청 메시지의 예약 정보는 기사가 수락하거나 거절할 때, 또는 답이 없어 요청이 끝날 때 기사의 대화창에서 지워집니다.',
+          '제공 항목: 예약 번호, 상품, 차종, 이용 날짜와 시각, 인원, 픽업·하차 장소, (공항 이동 시) 항공편명·터미널·짐 개수, (기사가 이름 피켓을 드는 경우) 예약을 맡은 기사에게만 피켓에 적을 이름, 요청사항',
+          '보유 및 이용 기간: 운행이 끝난 뒤 1개월. 배차 요청은 카카오톡 같은 메신저로 전달하며, 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청합니다. 대화는 그 메신저 회사의 서버에도 남을 수 있습니다.',
           '동의를 거부할 수 있으나, 거부하면 차량 예약을 이용할 수 없습니다.',
         ],
         footer: "구글 지갑 카드: 손님이 예약 확인 메일의 'Add to Google Wallet' 버튼을 누르는 경우에만 Google LLC(미국)에 제공합니다. 구글은 이 정보를 자기 서비스 제공·개선에도 쓸 수 있어 위탁이 아닌 제공이며, 제공 항목·목적·기간은 제6조 표의 구글 지갑 줄과 같습니다. 누르지 않아도 서비스 이용에 제한이 없습니다.",
@@ -542,7 +547,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '제12조 (개인정보처리방침의 변경)',
         body: `이 개인정보처리방침은 ${DATE.ko}부터 적용됩니다. 내용이 바뀌면 시행 7일 전부터 이 화면에 미리 알리고, 이전 판도 이 화면에서 볼 수 있게 두겠습니다.`,
         list: [
-          `${DATE.ko}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보와 '회사'가 지운 AI 여행 일정의 복구용 사본의 보관 기간을, 제4조에 데이터베이스 백업과 지운 파일의 보관 기간을 더했습니다. 제6조 표의 Google LLC 줄에도 같은 내용을 적었습니다. 제5조와 제6조에 문의·메일 분류와 답장 초안 작성에 AI를 쓰는 것과 그때 넘기는 항목을 더했습니다. 제1조·제3조·제5조·제6조에 WhatsApp 상담(상담 시작 글을 보낸 뒤 24시간 동안 받는 글)의 수집 항목과 보관 기간, 글을 주고받는 업체(미국), 답장 초안에 AI를 쓰는 것을 더했습니다. 제5조와 제6조에 지도 바탕 그림을 보내는 업체(CARTO, 새 바탕 그림은 OpenFreeMap)와 그 업체가 받는 항목을 더했습니다. 제1조·제5조·제6조에 꼭 갈 곳을 찾으려고 손님이 붙여 넣은 링크와 가게 이름을 쓰는 방법을 더했습니다. 제5조와 제6조에 예약 안내 메일 등 자동 메일을 보내는 업체(Resend, 미국)와 '회사' 도메인 메일 주소로 온 메일을 전달하는 업체(Namecheap, 미국), 그리고 각 업체가 받는 항목을 더했습니다. 제6조 구글 지갑 줄의 항목에 픽업·출발 시각(고른 경우)과 추정가 정산 안내(추정가로 결제한 예약만)를 더했습니다. 제1조·제2조에 제휴 숙소 QR 카드·링크의 숙소 코드(예약·결제 기록과 함께 저장, 소개비 정산에만 씀)를 더했습니다. 제9조에 개인정보 내부관리계획과, 관리자 화면 로그인에 쓰는 구글 계정에 2단계 인증을 켜 둔 것을 더했습니다.`,
+          `${DATE.ko}: 제5·6조에 '회사' 운영자에게 예약·배차·결제·문의 알림을 전달하는 Discord Inc.를 새로 넣었습니다(이름·연락처·이메일·주소·요청사항은 보내지 않음). 제7조에서 배차 요청을 한 곳 또는 여러 렌터카 회사에 보낼 수 있다고 고치고, 제공 항목에 차종, 이용 시각과 공항 이동 시 항공편명·터미널·짐 개수, 기사가 이름 피켓을 드는 경우 피켓에 적을 이름을 더했으며, 배차 요청은 카카오톡 같은 메신저로 전달하고 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청한다고 적었습니다. 기사가 수락하거나 거절하면 기사의 대화창에서 예약 정보가 지워진다는 문장은 뺐고, 대화가 그 메신저 회사의 서버에도 남을 수 있다고 적었습니다.`,
+          `${formatPolicyDate('2026-12-17', 'ko')}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보와 '회사'가 지운 AI 여행 일정의 복구용 사본의 보관 기간을, 제4조에 데이터베이스 백업과 지운 파일의 보관 기간을 더했습니다. 제6조 표의 Google LLC 줄에도 같은 내용을 적었습니다. 제5조와 제6조에 문의·메일 분류와 답장 초안 작성에 AI를 쓰는 것과 그때 넘기는 항목을 더했습니다. 제1조·제3조·제5조·제6조에 WhatsApp 상담(상담 시작 글을 보낸 뒤 24시간 동안 받는 글)의 수집 항목과 보관 기간, 글을 주고받는 업체(미국), 답장 초안에 AI를 쓰는 것을 더했습니다. 제5조와 제6조에 지도 바탕 그림을 보내는 업체(CARTO, 새 바탕 그림은 OpenFreeMap)와 그 업체가 받는 항목을 더했습니다. 제1조·제5조·제6조에 꼭 갈 곳을 찾으려고 손님이 붙여 넣은 링크와 가게 이름을 쓰는 방법을 더했습니다. 제5조와 제6조에 예약 안내 메일 등 자동 메일을 보내는 업체(Resend, 미국)와 '회사' 도메인 메일 주소로 온 메일을 전달하는 업체(Namecheap, 미국), 그리고 각 업체가 받는 항목을 더했습니다. 제6조 구글 지갑 줄의 항목에 픽업·출발 시각(고른 경우)과 추정가 정산 안내(추정가로 결제한 예약만)를 더했습니다. 제1조·제2조에 제휴 숙소 QR 카드·링크의 숙소 코드(예약·결제 기록과 함께 저장, 소개비 정산에만 씀)를 더했습니다. 제9조에 개인정보 내부관리계획과, 관리자 화면 로그인에 쓰는 구글 계정에 2단계 인증을 켜 둔 것을 더했습니다.`,
           `${formatPolicyDate('2026-11-30', 'ko')}: 개인정보 파기, 처리 위탁, 국외 이전, 제3자 제공, 정보주체의 권리, 안전성 확보 조치, 쿠키, 처리방침 변경 조항을 새로 넣고, 수집 항목·처리 목적·보관 기간을 보완했습니다. 보호책임자 조항은 제4조에서 제11조로 옮겼습니다.`,
           "이전 판: 이 화면 아래의 '이전 개인정보처리방침 보기'를 열면 볼 수 있습니다.",
         ],
@@ -551,7 +557,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ja: {
     pageTitle: 'プライバシーポリシー',
-    changeSummary: "第3条：お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報は、決済日から180日間保管します（予約に旅行日が記録されている場合は、旅行終了日から1か月と比べて遅い日まで）。当社が削除したAI旅行プランの復元用のコピーは、削除した日から30日間保管します。第4条：障害復旧用のデータベースのバックアップは毎日作成し、7日間保管します。お客様がアップロードしたファイルは、削除後も7日間は復元できる状態で残ります。第5条・第6条：お問い合わせ・メールの分類と返信の下書き作成にもAI（Claudeを優先、使えない場合はGemini）を使い、その際、送信者の氏名・メールアドレスとお問い合わせ・メールの内容を渡します。第1条・第3条・第5条・第6条：WhatsApp相談の案内ページで同意して開始メッセージを送ると、その後24時間に送られたメッセージを受け付け、相談の対応完了から30日間保管します。これらのメッセージはWhatsApp（Metaグループ、米国）のサーバーを経由してやり取りされ、返信の下書き作成にAIを使うことがあり、返信は運営者が確認した後にのみ送ります。第5条・第6条：ツアー・旅行プラン・旅行プランナー・共有されたルート・協力会社ポータルのページに表示される地図の背景画像（地図タイル）は、お客様のブラウザがCARTO（米国）から読み込み、新しい背景に切り替えた後はOpenFreeMap（ハンガリーの会社。リクエストがCloudflare（米国）を経由することがあります）から読み込みます。これらの事業者は接続IPアドレス・ブラウザ情報・閲覧中の地図の範囲を受け取り、氏名・連絡先は受け取りません。第1条・第5条・第6条（必ず行く場所）：旅行プランの作成中にTikTok・YouTube・Instagram・Googleマップのリンクを貼り付けるか店名を入力すると、当社のサーバーがそのリンクの公開プレビューを読み取り、AI（Claudeを優先し、使えない場合はGemini）がその文章から場所の名前を探し、見つかった場所をNaverで検索します。氏名・連絡先は送らず、貼り付けたリンクと文章は保存しません。お客様が入れた場所のみ旅行プランと一緒に保存します。第5条・第6条：予約案内メールなどの自動メールを送信する事業者（Resend、米国）と、当社ドメインのメールアドレス（@cocotripkr.com）宛てのメールを当社のGmailへ転送する事業者（Namecheap、米国）、各事業者が受け取る項目を加えました。第6条：Googleウォレットのカードの項目に、お迎え・出発の時刻（選んだ場合）と見積もりベース料金の精算のご案内（見積もり料金のご予約のみ）を加えました。第1条・第2条：提携宿泊施設のQRカードまたは宿泊施設から案内されたリンクからサイトを開いて予約するか、支払いを試みると、そこに含まれる宿泊施設コードをその予約・決済の記録と一緒に保存し（Cookieへの同意の有無にかかわらず。お客様を特定できる情報は含まれず、お客様の端末には保存しません）、その宿泊施設との紹介料の精算にのみ使います。",
+    changeSummary: "第5条・第6条：当社の運営者への予約・配車・決済・お問い合わせの通知を受け取るDiscord Inc.を追加しました（氏名・連絡先・メールアドレス・住所・リクエストは送信しません）。第7条：配車依頼は1社または複数のレンタカー会社に送ることができ、承諾した会社がそのご予約を担当します。提供項目に車種、利用の時刻と、空港送迎の場合はフライト番号・ターミナル・荷物の数、ドライバーがネームボードを持つ場合はボードに書くお名前を加えました。配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに、運行終了から1か月以内に予約情報を削除するよう依頼します。ドライバーが承諾または辞退したときに予約情報がドライバーのチャットから削除されるという記載は削除し、会話がそのメッセンジャー会社のサーバーにも残ることがあると記載しました。",
     articles: [
       {
         title: '第1条（収集する個人情報）',
@@ -642,6 +648,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'Inngest Inc.：AIによる旅行プラン作成後の仕上げ処理',
           'Functional Software, Inc.（Sentry）：サービスエラーの確認',
           'Telegram Messenger Inc.：当社の運営者への予約・配車・決済・お問い合わせ・コミュニティ投稿の確認の通知、サイトのチャット相談の中継、レンタカー会社・ドライバーへの配車依頼の送信',
+          'Discord Inc.：当社の運営者への予約・配車・決済・お問い合わせの通知の送信（氏名・連絡先・メールアドレス・住所・リクエストは送信しません）',
           'WhatsApp LLC（Metaグループ）：WhatsApp相談メッセージの受信と返信の送信（WhatsApp Business Platform）',
           'PostHog Inc.：訪問統計（同意した場合）',
           'Plus Five Five, Inc.（Resend）：予約案内メールなどの自動メールの送信',
@@ -664,6 +671,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['Inngest Inc.（600 California St, Suite 1200, San Francisco, CA 94109, USA・hello@inngest.com）', '米国', 'AIの旅行プラン作成後にネットワークで送信', '氏名、メールアドレス、会員番号、旅行情報（日程・都市・人数・宿泊先の住所・到着・出発空港・フライト時刻・食事制限・旅行の好み・リクエスト）、「必ず行く場所」に入れた場所（名前・住所・地図上の位置）、AIが作成した旅行プラン、PayPal注文番号、クーポンコード', 'AIによる旅行プラン作成後の仕上げ処理', '処理後、移転先の方針で定める期間'],
             ['Functional Software, Inc.（Sentry）（compliance@sentry.io）', 'ドイツ（フランクフルト）で保存・会社は米国', 'エラー発生時にネットワークで送信', 'エラーの内容、エラーが発生したページのアドレス、端末・ブラウザ情報、接続IPアドレス、一部のエラー記録に含まれる会員番号・アカウントのメールアドレス', 'サービスエラーの確認', '移転先の方針で定める期間'],
             ['Telegram Messenger Inc.（EU代理人EDPOの問い合わせフォーム：edpo.com/telegram-gdpr-data-request）', 'プライバシーポリシーに国の記載なし', '通知・チャットの発生時にネットワークで送信', '氏名、メールアドレス、電話番号、WhatsApp ID、予約番号と予約内容（商品・日付・人数・車種）、乗車・降車場所、フライト番号・ターミナル・荷物の数、メモ・リクエスト、決済金額・クーポン・PayPal取引番号、見積もりのお問い合わせ内容（原文と翻訳）、サイトのチャットの会話、協力会社ポータルの予約（予約者のメールアドレス・日付・ルート）、確認が必要なコミュニティ投稿のタイトル・投稿者のメールアドレス', '当社の運営者への予約・配車・決済・お問い合わせ・コミュニティ投稿の確認の通知、サイトのチャット相談の中継、レンタカー会社・ドライバーへの配車依頼の送信', '第3条の期間'],
+            ['Discord Inc.（privacy@discord.com）', '米国', '通知の発生時にネットワークで送信', '予約番号、PayPal注文番号、商品、利用日と時刻、人数、車種、決済・返金の金額、予約・決済の処理状況', '当社の運営者への予約・配車・決済・お問い合わせの通知の送信', '第3条の期間'],
             ['WhatsApp LLC（Metaグループ）（個人情報の問い合わせ：whatsapp.com/legal/privacy-policy）', '米国', 'お客様がWhatsApp相談メッセージを送るとき、および当社が返信を送るときに、WhatsApp（Meta）のサーバーを経由してネットワークで送信', 'WhatsAppの電話番号、相談メッセージと返信の内容、送信時刻', 'WhatsApp相談メッセージの受信と返信の送信（WhatsApp Business Platform）', '処理後、移転先の方針で定める期間'],
             ['PostHog Inc.（privacy@posthog.com）', '米国', 'Cookieのお知らせで同意した後、訪問時にネットワークで送信', '閲覧したページ、端末・ブラウザ情報、Cookie ID、接続IPアドレス', '訪問統計', '移転先の方針で定める期間'],
             ['CartoDB Inc. — CARTO（legal@carto.com）', '米国', 'ツアー・旅行プラン・旅行プランナー・共有されたルート・協力会社ポータルのページの地図が表示されるときに、お客様のブラウザからネットワークで送信（当社のサーバーから送ることはありません）', '接続IPアドレス、ブラウザ情報、閲覧中の地図の範囲', '地図の背景画像（地図タイル）の表示', 'CARTOがIPアドレスの末尾を削除したうえで30日間保管'],
@@ -687,10 +695,10 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第7条（個人情報の第三者提供）',
         body: '当社は、お客様の同意がある場合や法律に特別の定めがある場合などに限り、個人情報を第三者に提供します。車両のご予約時に同意をいただき、以下のとおり提供します。',
         list: [
-          '提供先：配車依頼を承諾したレンタカー会社とその会社のドライバー。配車依頼は複数のレンタカー会社に同時に送り、承諾した会社がそのご予約を担当します。担当する会社の名称は、お問い合わせいただければお知らせします。',
+          '提供先：配車依頼を受け取ったレンタカー会社とその会社のドライバー。配車依頼は1社または複数のレンタカー会社に送ることができ、承諾した会社がそのご予約を担当します。担当する会社の名称は、お問い合わせいただければお知らせします。',
           '提供目的：送迎・移動など、ご予約の車両サービスの提供',
-          '提供項目：予約番号、商品、利用日、人数、乗車・降車場所、リクエスト',
-          '保有・利用期間：運行終了から1か月。配車依頼メッセージの予約情報は、ドライバーが承諾または辞退したとき、または応答がなく依頼が終了したときに、ドライバーのチャットから削除されます。',
+          '提供項目：予約番号、商品、車種、利用日と時刻、人数、乗車・降車場所、（空港送迎の場合）フライト番号・ターミナル・荷物の数、（ドライバーがネームボードを持つ場合）予約を担当するドライバーにのみ、ボードに書くお名前、リクエスト',
+          '保有・利用期間：運行終了から1か月。配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに、運行終了から1か月以内に予約情報を削除するよう依頼します。会話はそのメッセンジャー会社のサーバーにも残ることがあります。',
           '同意を拒否することができますが、拒否された場合は車両のご予約をご利用いただけません。',
         ],
         footer: 'Googleウォレットのカード：予約確認メールの「Add to Google Wallet」ボタンを押した場合にのみGoogle LLC（米国）に提供します。Googleはこの情報を自社サービスの提供・改善にも使うことがあるため委託ではなく提供であり、提供項目・目的・期間は第6条の表のGoogleウォレットの行と同じです。押さなくてもサービスのご利用に制限はありません。',
@@ -753,7 +761,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第12条（プライバシーポリシーの変更）',
         body: `本プライバシーポリシーは${DATE.ja}から適用されます。内容が変更される場合は、施行の7日前からこのページでお知らせし、以前の版もこのページでご覧いただけるようにします。`,
         list: [
-          `${DATE.ja}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報と、当社が削除したAI旅行プランの復元用のコピーの保管期間を、第4条にデータベースのバックアップと削除したファイルの保管期間を加えました。第6条の表のGoogle LLCの行にも同じ内容を記載しました。第5条と第6条に、お問い合わせ・メールの分類と返信の下書き作成にAIを使うことと、その際に渡す項目を加えました。第1条・第3条・第5条・第6条に、WhatsApp相談（開始メッセージを送った後の24時間に受け付けるメッセージ）の収集項目と保管期間、メッセージをやり取りする事業者（米国）、返信の下書き作成にAIを使うことを加えました。第5条と第6条に、地図の背景画像を送る事業者（CARTO、新しい背景はOpenFreeMap）と、その事業者が受け取る項目を加えました。第1条・第5条・第6条に、必ず行く場所を探すためにお客様が貼り付けたリンクと店名を使う方法を加えました。第5条と第6条に、予約案内メールなどの自動メールを送信する事業者（Resend、米国）と、当社ドメインのメールアドレス宛てのメールを転送する事業者（Namecheap、米国）、そして各事業者が受け取る項目を加えました。第6条のGoogleウォレットの行の項目に、お迎え・出発の時刻（選んだ場合）と見積もりベース料金の精算のご案内（見積もり料金のご予約のみ）を加えました。第1条・第2条に、提携宿泊施設のQRカード・リンクの宿泊施設コード（予約・決済の記録と一緒に保存し、紹介料の精算にのみ使う）を加えました。第9条に、個人情報の内部管理計画と、管理者画面へのログインに使うGoogleアカウントで2段階認証を有効にしていることを加えました。`,
+          `${DATE.ja}：第5条・第6条に、当社の運営者への予約・配車・決済・お問い合わせの通知を受け取るDiscord Inc.を追加しました（氏名・連絡先・メールアドレス・住所・リクエストは送信しません）。第7条で、配車依頼は1社または複数のレンタカー会社に送ることができると改め、提供項目に車種、利用の時刻と、空港送迎の場合のフライト番号・ターミナル・荷物の数、ドライバーがネームボードを持つ場合のボードに書くお名前を加え、配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに運行終了から1か月以内に予約情報を削除するよう依頼すると記載しました。ドライバーが承諾または辞退したときに予約情報がドライバーのチャットから削除されるという記載は削除し、会話がそのメッセンジャー会社のサーバーにも残ることがあると記載しました。`,
+          `${formatPolicyDate('2026-12-17', 'ja')}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報と、当社が削除したAI旅行プランの復元用のコピーの保管期間を、第4条にデータベースのバックアップと削除したファイルの保管期間を加えました。第6条の表のGoogle LLCの行にも同じ内容を記載しました。第5条と第6条に、お問い合わせ・メールの分類と返信の下書き作成にAIを使うことと、その際に渡す項目を加えました。第1条・第3条・第5条・第6条に、WhatsApp相談（開始メッセージを送った後の24時間に受け付けるメッセージ）の収集項目と保管期間、メッセージをやり取りする事業者（米国）、返信の下書き作成にAIを使うことを加えました。第5条と第6条に、地図の背景画像を送る事業者（CARTO、新しい背景はOpenFreeMap）と、その事業者が受け取る項目を加えました。第1条・第5条・第6条に、必ず行く場所を探すためにお客様が貼り付けたリンクと店名を使う方法を加えました。第5条と第6条に、予約案内メールなどの自動メールを送信する事業者（Resend、米国）と、当社ドメインのメールアドレス宛てのメールを転送する事業者（Namecheap、米国）、そして各事業者が受け取る項目を加えました。第6条のGoogleウォレットの行の項目に、お迎え・出発の時刻（選んだ場合）と見積もりベース料金の精算のご案内（見積もり料金のご予約のみ）を加えました。第1条・第2条に、提携宿泊施設のQRカード・リンクの宿泊施設コード（予約・決済の記録と一緒に保存し、紹介料の精算にのみ使う）を加えました。第9条に、個人情報の内部管理計画と、管理者画面へのログインに使うGoogleアカウントで2段階認証を有効にしていることを加えました。`,
           `${formatPolicyDate('2026-11-30', 'ja')}：個人情報の破棄、処理の委託、国外移転、第三者提供、情報主体の権利、安全性確保措置、Cookie、ポリシー変更の条項を追加し、収集項目・利用目的・保管期間を補いました。個人情報保護責任者の条項は第4条から第11条に移りました。`,
           '以前の版：このページ下部の「以前のプライバシーポリシーを見る」を開くとご覧いただけます。',
         ],
@@ -762,7 +771,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   zh: {
     pageTitle: '隐私政策',
-    changeSummary: "第三条：付款后获得的AI行程的预订中的旅行准备信息，保存至付款之日起180日（预订中记有旅行日期的，与旅行结束之日起1个月相比，以较晚者为准）。本公司删除的AI行程的恢复用副本，保存至删除之日起30日。第四条：用于故障恢复的数据库备份每日生成，保存7日。您上传的文件在删除后7日内仍处于可恢复状态。第五条、第六条：咨询及邮件的分类与回复草稿的撰写也使用AI（优先使用Claude，无法使用时为Gemini），届时会传送发件人姓名、电子邮箱以及咨询或邮件的内容。第一条、第三条、第五条、第六条：在WhatsApp咨询说明页面同意并发送开始消息后，本公司接收此后24小时内您发送的消息，并保存至咨询处理完毕后30日。这些消息经由WhatsApp（Meta旗下，美国）服务器传送，撰写回复草稿时可能使用AI，回复仅在运营者确认后发送。第五条、第六条：旅游、行程、行程规划、共享路线及合作方门户页面中显示的地图底图图片（地图瓦片）由您的浏览器从CARTO（美国）加载，换用新底图后改从OpenFreeMap（匈牙利公司，请求可能经由Cloudflare（美国））加载。这些企业会收到您的访问IP、浏览器信息及所浏览的地图范围，但不会收到您的姓名及联系方式。第一条、第五条、第六条（必去地点）：制定行程时粘贴TikTok、YouTube、Instagram或Google地图链接或输入店名后，本公司服务器会读取该链接的公开预览，AI（优先使用Claude，无法使用时为Gemini）从该文字中查找地点名称，并在Naver上搜索找到的地点。不发送姓名及联系方式，也不保存您粘贴的链接和文字。仅将您加入的地点与行程一起保存。第五条、第六条：新增发送预订通知邮件等自动邮件的企业（Resend，美国）、将发送至本公司域名邮箱（@cocotripkr.com）的邮件转发至本公司Gmail的企业（Namecheap，美国）及各企业接收的项目。第六条：Google钱包卡片的项目中新增接送或出发时间（如已选择）及预估价结算说明（仅限按预估价支付的预订）。第一条、第二条：通过合作住宿的二维码卡片或住宿提供的链接打开网站并预订或尝试付款时，其中的住宿代码将与该预订及付款记录一起保存（与是否同意Cookie无关；该代码不含可识别您身份的信息，本公司也不会将其保存在您的设备上），且仅用于与该住宿结算介绍费。",
+    changeSummary: "第五条、第六条：新增接收本公司运营者的预订、派车、付款及咨询通知的Discord Inc.（不发送姓名、联系方式、电子邮箱、地址及需求）。第七条：派车请求可以发送给一家或多家租车公司，由接受请求的公司负责该预订；提供项目增加了车型、使用时间，机场接送时还包括航班号、航站楼、行李件数，司机举接机牌时还包括接机牌上的姓名；派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。删除了司机接受或拒绝派车请求时预订信息将从司机聊天窗口中删除的表述，并写明对话也可能保留在该即时通讯软件公司的服务器上。",
     articles: [
       {
         title: '第一条（收集的个人信息）',
@@ -853,6 +862,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'Inngest Inc.：AI行程制定后的收尾处理',
           'Functional Software, Inc.（Sentry）：服务错误排查',
           'Telegram Messenger Inc.：向本公司运营者发送预订、派车、付款、咨询及社区帖子审核通知，中转网站聊天咨询，向租车公司及司机发送派车请求',
+          'Discord Inc.：向本公司运营者发送预订、派车、付款及咨询通知（不发送姓名、联系方式、电子邮箱、地址及需求）',
           'WhatsApp LLC（Meta旗下）：接收WhatsApp咨询消息及发送回复（WhatsApp Business Platform）',
           'PostHog Inc.：访问统计（经同意时）',
           'Plus Five Five, Inc.（Resend）：发送预订通知邮件等自动邮件',
@@ -875,6 +885,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['Inngest Inc.（600 California St, Suite 1200, San Francisco, CA 94109, USA；hello@inngest.com）', '美国', '生成AI行程后通过网络传输', '姓名、电子邮箱、会员编号、行程信息（日期、城市、人数、住宿地址、到达及出发机场、航班时间、饮食限制、旅行偏好、需求）、加入“必去地点”的地点（名称、地址、地图位置）、AI生成的行程、PayPal订单号、优惠券代码', 'AI行程制定后的收尾处理', '处理后按接收方政策规定的期限'],
             ['Functional Software, Inc.（Sentry）（compliance@sentry.io）', '存储于德国（法兰克福）；公司位于美国', '发生错误时通过网络传输', '错误内容、发生错误的页面地址、设备及浏览器信息、访问IP信息、部分错误记录中的会员编号及账号电子邮箱', '服务错误排查', '按接收方政策规定的期限'],
             ['Telegram Messenger Inc.（欧盟代表EDPO的申请表单：edpo.com/telegram-gdpr-data-request）', '其隐私政策未载明国家', '发送通知或聊天消息时通过网络传输', '姓名、电子邮箱、电话号码、WhatsApp账号、预订编号及预订内容（产品、日期、人数、车型）、上车及下车地点、航班号、航站楼及行李件数、备注及需求、付款金额、优惠券及PayPal交易编号、报价咨询内容（原文及译文）、网站聊天对话、合作方门户的预订（预订人电子邮箱、日期及路线）、待审核社区帖子的标题及作者电子邮箱', '向本公司运营者发送预订、派车、付款、咨询及社区帖子审核通知，中转网站聊天咨询，向租车公司及司机发送派车请求', '第三条规定的期限'],
+            ['Discord Inc.（privacy@discord.com）', '美国', '产生通知时通过网络传输', '预订编号、PayPal订单号、产品、使用日期及时间、人数、车型、付款及退款金额、预订及付款的处理状态', '向本公司运营者发送预订、派车、付款及咨询通知', '第三条规定的期限'],
             ['WhatsApp LLC（Meta旗下）（个人信息咨询：whatsapp.com/legal/privacy-policy）', '美国', '您发送WhatsApp咨询消息时及本公司发送回复时，经由WhatsApp（Meta）服务器通过网络传输', 'WhatsApp电话号码、咨询消息及回复内容、发送时间', '接收WhatsApp咨询消息及发送回复（WhatsApp Business Platform）', '处理后按接收方政策规定的期限'],
             ['PostHog Inc.（privacy@posthog.com）', '美国', '在Cookie提示中同意后访问时通过网络传输', '浏览的页面、设备及浏览器信息、Cookie ID、访问IP信息', '访问统计', '按接收方政策规定的期限'],
             ['CartoDB Inc. — CARTO（legal@carto.com）', '美国', '显示旅游、行程、行程规划、共享路线及合作方门户页面中的地图时，从您的浏览器通过网络传输（本公司服务器不会另行发送）', '访问IP地址、浏览器信息、所浏览的地图范围', '显示地图底图图片（地图瓦片）', 'CARTO删除IP地址末段后保存30日'],
@@ -898,10 +909,10 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第七条（向第三方提供个人信息）',
         body: '本公司仅在您同意或法律有特别规定等情形下向第三方提供个人信息。预订车辆时，本公司在征得您同意后按以下方式提供。',
         list: [
-          '接收方：接受您预订派车请求的租车公司及其司机。派车请求会同时发送给多家租车公司，由接受请求的公司负责该预订。如需了解被指派公司的名称，请与我们联系。',
+          '接收方：收到您预订派车请求的租车公司及其司机。派车请求可以发送给一家或多家租车公司，由接受请求的公司负责该预订。如需了解被指派公司的名称，请与我们联系。',
           '提供目的：提供接送、出行等您预订的车辆服务',
-          '提供项目：预订编号、产品、使用日期、人数、上车及下车地点、需求',
-          '保留及使用期限：行驶结束后1个月。司机接受或拒绝派车请求时，或请求因无人回应而结束时，派车消息中的预订信息将从司机的聊天窗口中删除。',
+          '提供项目：预订编号、产品、车型、使用日期及时间、人数、上车及下车地点、（机场接送时）航班号、航站楼、行李件数、（司机举接机牌时）仅向负责该预订的司机提供接机牌上的姓名、需求',
+          '保留及使用期限：行驶结束后1个月。派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。对话也可能保留在该即时通讯软件公司的服务器上。',
           '您可以拒绝同意，但拒绝后将无法预订车辆。',
         ],
         footer: 'Google钱包卡：仅在您点击预订确认邮件中的"Add to Google Wallet"按钮时向Google LLC（美国）提供。Google也可能将这些信息用于提供和改进其自身服务，因此属于提供而非委托，提供的项目、目的及期限与第六条表中Google钱包一行相同。不点击也不影响您使用服务。',
@@ -964,7 +975,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第十二条（隐私政策的变更）',
         body: `本隐私政策自${DATE.zh}起施行。如有变更，将自施行前7日起在本页面提前告知，并在本页面保留以往版本供查阅。`,
         list: [
-          `${DATE.zh}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息及本公司删除的AI行程的恢复用副本的保存期限，并在第四条中新增数据库备份及已删除文件的保存期限，同时在第六条表中的Google LLC一行注明相同内容。并在第五条和第六条中新增使用AI对咨询及邮件进行分类并撰写回复草稿的内容及为此传送的项目。并在第一条、第三条、第五条和第六条中新增WhatsApp咨询（发送开始消息后24小时内接收的消息）的收集项目及保存期限、传送消息的企业（美国）以及使用AI撰写回复草稿的内容。并在第五条和第六条中新增提供地图底图图片的企业（CARTO，新底图为OpenFreeMap）及其接收的项目。并在第一条、第五条、第六条中新增为查找必去地点而使用您粘贴的链接和店名的方式。并在第五条和第六条中新增发送预订通知邮件等自动邮件的企业（Resend，美国）、转发发送至本公司域名邮箱的邮件的企业（Namecheap，美国）及各企业接收的项目。在第六条Google钱包一行的项目中新增接送或出发时间（如已选择）及预估价结算说明（仅限按预估价支付的预订）。并在第一条、第二条中新增合作住宿二维码卡片或链接中的住宿代码（与预订及付款记录一起保存，仅用于结算介绍费）。并在第九条中新增个人信息内部管理计划，以及用于登录管理员页面的Google账号已开启两步验证的内容。`,
+          `${DATE.zh}：在第五条和第六条中新增接收本公司运营者的预订、派车、付款及咨询通知的Discord Inc.（不发送姓名、联系方式、电子邮箱、地址及需求）。第七条改为派车请求可以发送给一家或多家租车公司，提供项目增加了车型、使用时间，机场接送时还包括航班号、航站楼、行李件数，司机举接机牌时还包括接机牌上的姓名，并写明派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。删除了司机接受或拒绝派车请求时预订信息将从司机聊天窗口中删除的表述，并写明对话也可能保留在该即时通讯软件公司的服务器上。`,
+          `${formatPolicyDate('2026-12-17', 'zh')}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息及本公司删除的AI行程的恢复用副本的保存期限，并在第四条中新增数据库备份及已删除文件的保存期限，同时在第六条表中的Google LLC一行注明相同内容。并在第五条和第六条中新增使用AI对咨询及邮件进行分类并撰写回复草稿的内容及为此传送的项目。并在第一条、第三条、第五条和第六条中新增WhatsApp咨询（发送开始消息后24小时内接收的消息）的收集项目及保存期限、传送消息的企业（美国）以及使用AI撰写回复草稿的内容。并在第五条和第六条中新增提供地图底图图片的企业（CARTO，新底图为OpenFreeMap）及其接收的项目。并在第一条、第五条、第六条中新增为查找必去地点而使用您粘贴的链接和店名的方式。并在第五条和第六条中新增发送预订通知邮件等自动邮件的企业（Resend，美国）、转发发送至本公司域名邮箱的邮件的企业（Namecheap，美国）及各企业接收的项目。在第六条Google钱包一行的项目中新增接送或出发时间（如已选择）及预估价结算说明（仅限按预估价支付的预订）。并在第一条、第二条中新增合作住宿二维码卡片或链接中的住宿代码（与预订及付款记录一起保存，仅用于结算介绍费）。并在第九条中新增个人信息内部管理计划，以及用于登录管理员页面的Google账号已开启两步验证的内容。`,
           `${formatPolicyDate('2026-11-30', 'zh')}：新增个人信息销毁、处理委托、跨境转移、向第三方提供、信息主体权利、安全保障措施、Cookie及政策变更条款，并补充了收集项目、处理目的和保存期限。个人信息保护负责人条款由第四条移至第十一条。`,
           '以往版本：打开本页面底部的"查看以往版本的隐私政策"即可查阅。',
         ],

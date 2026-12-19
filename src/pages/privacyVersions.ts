@@ -22,10 +22,14 @@
  *    2026-12-17 revision (operator 2026-12-13 "그냥 당겨도 된다": these rows get less than 7 days' notice, knowingly).
  *    The date stays 2026-12-17. LINK_PLACES_OPEN_DATE here and in api/link-places.js is the same day; at the next change
  *    do not touch it. #1563 keeps its server switch off until this revision applies.
+ *    2026-12-19: the 2026-12-17 text is frozen as privacy20261217.ts. The new revision (Discord notifications in articles 5 and 6;
+ *    dispatch requests to one or several rental car companies by a messenger such as KakaoTalk, items and retention in article 7)
+ *    takes effect 2026-12-27 (release 2026-12-20 in Korea + 7 days). LINK_PLACES_OPEN_DATE stays 2026-12-17 (see below).
  */
 import { PRIVACY_20261130 } from './privacy20261130';
+import { PRIVACY_20261217 } from './privacy20261217';
 
-export const PRIVACY_EFFECTIVE_DATE = '2026-12-17';
+export const PRIVACY_EFFECTIVE_DATE = '2026-12-27';
 
 const LOCALES = { en: 'en-US', ko: 'ko-KR', ja: 'ja-JP', zh: 'zh-CN' } as const;
 export type PolicyLang = keyof typeof LOCALES;
@@ -259,6 +263,7 @@ export const PREVIOUS_PRIVACY = {
 
 /** Older versions, newest first. Each applied until the day before `nextEffective` (Korea time). */
 export const PREVIOUS_VERSIONS = [
-  { nextEffective: PRIVACY_EFFECTIVE_DATE, text: PRIVACY_20261130 },
+  { nextEffective: PRIVACY_EFFECTIVE_DATE, text: PRIVACY_20261217 },
+  { nextEffective: '2026-12-17', text: PRIVACY_20261130 },
   { nextEffective: '2026-11-30', text: PREVIOUS_PRIVACY },
 ];
