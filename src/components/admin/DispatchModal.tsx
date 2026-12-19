@@ -224,7 +224,7 @@ export default function DispatchModal({ booking, getIdToken, onClose }: Props) {
                   {shareNotice}
                 </div>
               )}
-              <p className="text-xs text-gray-400">보낸 뒤 아래에 기사님을 적고 저장해 주세요.</p>
+              <p className="text-xs text-gray-400">손님 이름과 연락처를 뺀 글입니다. 고칠 때도 넣지 말아 주세요. 보낸 뒤에는 아래에 기사님을 적고 저장해 주세요.</p>
             </>
           )}
         </div>

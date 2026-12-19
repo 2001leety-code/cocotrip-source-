@@ -119,7 +119,7 @@ describe('DispatchModal — 카카오톡 배차', () => {
     fireEvent.click(screen.getByRole('button', { name: /카톡으로 보내기/ }));
     await screen.findByText('글을 복사했습니다. 카톡 대화방에 붙여 넣으세요.');
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(SERVER_TEXT);
-    expect(screen.getByText('보낸 뒤 아래에 기사님을 적고 저장해 주세요.')).toBeTruthy();
+    expect(screen.getByText(/손님 이름과 연락처를 뺀 글입니다.*아래에 기사님을 적고 저장해 주세요/)).toBeTruthy();
     expect(api.calls.some((c) => c.action === 'dispatch-manual')).toBe(false); // 공유해도 자동 저장 없음
   });
 

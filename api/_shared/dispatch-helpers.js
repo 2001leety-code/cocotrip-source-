@@ -22,8 +22,8 @@ import { initAdminDb } from './firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { computeExpiryDate } from './dispatch-sweep.js';
 import { bookingPickupTime } from './pickup-time.js';
-import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoWithoutPickup } from './booking-details.js';
-import { productDisplayLabel } from './pricing.js';
+import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoDetails, memoWithoutPickup } from './booking-details.js';
+import { loadPricingSpec, productDisplayLabel } from './pricing.js';
 
 /**
  * 처리방침 제3·7조 "렌터카 회사·기사에게 준 정보 = 운행 끝난 뒤 1개월".
@@ -63,9 +63,40 @@ const maskContact = (text) => String(text)
   .replace(/[^\s@|]+@[^\s@|]+\.[^\s@|]+/g, '(연락처 생략)')
   .replace(/\+?\d[\d\s().-]{7,}\d/g, (m) => (m.replace(/\D/g, '').length >= 9 ? '(연락처 생략)' : m));
 
+const VEHICLE_KO = { staria: '스타리아', staria_9: '스타리아 9인승', sprinter: '스프린터', bus: '버스' };
+const DRIVER_LANG_KO = { EN: '영어', JA: '일본어', ZH: '중국어', KO: '한국어' };
+// 예약 창이 요청사항('Notes: …') 뒤에 잇는 조각 — 여기서 손님 글이 끝난다.
+const AFTER_NOTES = /^(?:Terms agreed|Marketing|Child under 14|Guardian consent|Slot): /;
+
 /**
- * 운영자가 카카오톡에 붙여 보내는 배차 글(평문). 텔레그램 글과 같은 줄이고, 손님 이름·연락처·메신저 ID 는 넣지 않는다
- * (처리방침 제7조 제공 항목). dispatchMemo 는 운영자가 직접 쓴 글이라 그대로 둔다.
+ * 예약 메모에서 기사에게 필요한 것만 고른다. 뺄 것이 아니라 남길 것을 정해 두어, 메모에 섞인 손님 이름·전화·메신저·
+ * 보호자 동의 줄(charterCartItem.ts·TourBookingDialog.tsx)과 앞으로 새로 생길 조각은 저절로 빠진다.
+ * 관리자가 손으로 넣은 예약(createdBy 'admin', AdminCalendar)의 메모는 운영자가 쓴 글이라 통째로 요청사항으로 본다.
+ */
+function driverRequestLines(b) {
+  const memo = String(b.memo || '');
+  const parts = memo.split(' | ');
+  const from = parts.findIndex((p) => p.startsWith('Notes: '));
+  const rest = from < 0 ? [] : parts.slice(from);
+  const end = rest.findIndex((p) => AFTER_NOTES.test(p));
+  const notes = b.createdBy === 'admin' ? memo : (end < 0 ? rest : rest.slice(0, end)).join(' | ').slice('Notes: '.length);
+  const { driverLanguage, addOns = [], hanbokCount } = memoDetails(memo) || {};
+  const tour = /^Tour: (.+)$/.exec(parts[0]);
+  const addOnNames = addOns.map((id) => loadPricingSpec().addons.items.find((a) => a.id === id).labels.ko);
+  const asked = [maskContact(notes).trim(), b.requireCarSeat && '카시트', b.requirePicket && '이름 피켓'].filter(Boolean).join(' · ');
+  return [
+    tour && `투어: ${tour[1]}`,
+    driverLanguage && `기사 언어: ${DRIVER_LANG_KO[driverLanguage]}`,
+    addOnNames.length > 0 && `추가 선택: ${addOnNames.join(', ')}`,
+    hanbokCount && `한복: ${hanbokCount}명`,
+    asked && `요청사항: ${asked}`,
+  ];
+}
+
+/**
+ * 운영자가 카카오톡에 붙여 보내는 배차 글(평문). 손님 이름·연락처·메신저 ID 는 넣지 않는다 — 줄을 더하려면 처리방침 제7조
+ * 제공 항목(예약 번호·상품·차종·이용 날짜와 시각·인원·장소·편명/터미널/짐·요청사항)부터 본다.
+ * dispatchMemo 는 운영자가 직접 쓴 글이라 그대로 둔다.
  */
 export function buildDispatchShareText(orderID, booking, dispatchMemo) {
   const b = booking || {};
@@ -74,24 +105,21 @@ export function buildDispatchShareText(orderID, booking, dispatchMemo) {
   const { terminal, flightNumber, luggage } = (b.airport && typeof b.airport === 'object') ? b.airport : {};
   const bags = ['small', 'medium', 'large'].reduce((n, k) => n + (Number(luggage?.[k]) || 0), 0);
   const airport = [terminal && `터미널 ${terminal}`, flightNumber && `편명 ${flightNumber}`, bags && `짐 ${bags}개`].filter(Boolean).join(' · ');
-  // 'Messenger: …' 조각 = 예약 창이 메모에 잇는 손님 메신저 ID.
-  const memo = maskContact((meeting ? memoWithoutPickup(b.memo) : String(b.memo || ''))
-    .split(' | ').filter((part) => !/^Messenger: /.test(part)).join(' | '));
   return [
     '새 배차 요청',
     `예약번호: ${b.bookingRef || orderID}`,
     `상품: ${productDisplayLabel(b.product || b.productType)}`,
+    b.vehicleType && `차종: ${VEHICLE_KO[b.vehicleType] || b.vehicleType}`,
     `날짜: ${b.tourDate || '-'}`,
     pickupTime && `시간: ${pickupTime}`,
     `인원: ${b.paxCount || '?'}명`,
     meeting ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})` : `픽업: ${b.pickupLocation || '-'}`,
     b.dropoffLocation && `드롭오프: ${b.dropoffLocation}`,
     airport && `공항: ${airport}`,
-    memo && `메모: ${memo}`,
+    ...driverRequestLines(b),
     dispatchMemo && `전달 사항: ${dispatchMemo}`,
-    '',
-    DISPATCH_RETENTION_NOTICE,
-  ].filter((line) => line || line === '').join('\n');
+    `\n${DISPATCH_RETENTION_NOTICE}`,
+  ].filter(Boolean).join('\n');
 }
 
 /**
