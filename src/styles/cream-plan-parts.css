@@ -122,7 +122,8 @@
 
 /* One corner for every card and cell of the page, the booking cards' own. */
 .ec-cream .plan-part.rounded-2xl,
-.ec-cream .plan-part :is(.rounded-2xl, .rounded-xl, .rounded-lg):not(.plan-part-tile) { border-radius: var(--ec-card-radius); }
+:is(.ec-cream .plan-part, .ec-cream.plan-part-modal) :is(.rounded-3xl, .rounded-2xl, .rounded-xl, .rounded-lg):not(.plan-part-tile) { border-radius: var(--ec-card-radius); }
+:is(.ec-cream .plan-part, .ec-cream.plan-part-modal) button:is(.rounded-2xl, .rounded-xl, .rounded-lg):not(.plan-part-tile) { border-radius: var(--ec-button-radius); }
 
 /* Second button of the inquiry card: outlined like the page's other second buttons. */
 .ec-cream .plan-part button[class*='bg-violet-'] { border: 1px solid var(--ec-button-secondary-line); background-color: var(--ec-surface-raised); }
