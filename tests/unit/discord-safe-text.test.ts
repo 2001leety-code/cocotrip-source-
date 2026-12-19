@@ -41,8 +41,9 @@ const PHONE = '+82 10-1234-5678';
 const ADDRESS = '종로구 북촌로 77 한옥';
 const MESSENGER = 'kakao_hong77';
 const SECRET = '무릎 수술 뒤라 천천히';
-const MEMO = `${SECRET}\n상품: ${NAME} 생일 투어\n인원: ${NAME} 외 2명\n금액: 010 1234 5678\n예약번호: ${MESSENGER}\n⏰ ${NAME}`;
-const LEAKS = [NAME, '홍길동', EMAIL, 'guest.kim', PHONE, '1234-5678', '010 1234 5678', '821012345678', ADDRESS, '북촌로', MESSENGER, SECRET, '생일'];
+const MEMO = `${SECRET}\n상품: ${NAME} 생일 투어\n인원: ${NAME} 외 2명\n금액: 010 1234 5678\n예약번호: ${MESSENGER}\n⏰ ${NAME}`
+  + `\n사용: 010 / 1234 / 5678\n<b>상태:</b> ${MESSENGER}\n- <code>CT-010-1234-5678</code>\n자동환불: 성공\n→ 수동 환불 필요`;
+const LEAKS = ['010 / 1234', 'CT-010', '자동환불: 성공', '수동 환불 필요', NAME, '홍길동', EMAIL, 'guest.kim', PHONE, '1234-5678', '010 1234 5678', '821012345678', ADDRESS, '북촌로', MESSENGER, SECRET, '생일'];
 
 let discord: string[];
 let telegramCalls: number;
@@ -62,7 +63,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: any, init: any) => {
     if (String(url).startsWith('https://discord.invalid')) discord.push(String(init.body));
     else telegramCalls += 1;
-    return { ok: true, status: 200, json: async () => ({ ok: true, result: { message_id: 1 } }), text: async () => '' };
+    return { ok: true, status: 200, json: async () => ({ id: 'm1', ok: true, result: { message_id: 1 } }), text: async () => '' };
   }));
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -213,17 +214,61 @@ describe('실제 알림 글 → 디스코드 본문에 손님 값 0번', () => {
   });
 });
 
+describe('굵은 제목에 새 변수가 생기면 사람이 본다', () => {
+  // 제목 줄은 거르지 않고 나간다. 아래는 2026-12-19 에 모두 읽어 손님이 쓴 값이 아님을 확인한 목록이다(코드·건수·비율·고정 이름).
+  // 여기서 걸리면: 새 변수가 이름·숙소·요청사항·오류 원문일 수 있는지 먼저 보고, 아닐 때만 목록에 더한다.
+  const CHECKED = [
+    'CATEGORY_LABELS[category]', 'MAX_ATTEMPTS', "action === 'request_changes' ? '수정 요청' : '제안 철회'", 'blindPct', 'captureFieldMatch.size', 'code', "dayPlan.day || '?'",
+    'errors.total', 'finishReason', 'fmtUsd(revenue.usd)', 'formatPercent(thisWeek.llmFallbackRate)', 'formatPercent(thisWeek.mutatorFailureRate)', 'fromTo',
+    'geminiActualCost.toFixed(3)', "isFailed ? '실패' : 'PENDING'", 'overQuota', 'profit.toFixed(2)', 'Math.round(profit * rate.rate).toLocaleString()', 'ratioPct', 'retryType',
+    "esc(HOOK_LABEL[v.hook] || v.hook || '안')", 'actH', 'actKmN', 'sourceLabel', 'status', 'swept', 'thisWeek.avgElapsedMs', "title || '오류'", 'truncatedCount', '((yTotal/1500)*100).toFixed(0)',
+  ];
+  it('api/ 의 알림 제목 변수는 확인한 것뿐이다', () => {
+    const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      if (e.isDirectory()) return walk(resolve(dir, e.name));
+      return e.name.endsWith('.js') && !/telegram-webhook|email|voucher|planstest/.test(e.name) ? [readFileSync(resolve(dir, e.name), 'utf8')] : [];
+    });
+    const found = new Set<string>();
+    for (const src of walk(resolve(process.cwd(), 'api'))) {
+      // 줄 맨 앞(따옴표·\n 바로 뒤)의 그림 글자 + <b>…</b>. ':' 로 끝나는 이름표는 제목이 아니다.
+      for (const [, , bold] of src.matchAll(/([`'"]|\\n)[^<`'"\n\\:가-힣]{0,12}<b>((?:(?!<\/b>)[^\n])*)<\/b>/g)) {
+        if (/:$/.test(bold)) continue;
+        for (const [, expr] of bold.matchAll(/\$\{((?:[^{}])*)\}/g)) found.add(expr);
+      }
+    }
+    const unknown = [...found].filter((e) => !CHECKED.includes(e));
+    expect(unknown).toEqual([]);
+    expect(found.size).toBeGreaterThan(15); // 찾는 법이 깨지면 빈 목록으로 통과하지 않게
+  });
+});
+
 describe('남길 줄 목록의 경계', () => {
   it.each([
     ['이름표 없는 줄', '담당: 없음', NAME],
     ['허용 이름표 + 다른 꼴의 값', `인원: ${NAME}`, NAME],
     ['허용 이름표 + 전화번호', '금액: 010 1234 5678', '1234'],
     ['상품에 손글씨', `상품: ${NAME}님 투어`, NAME],
+    ['쪼개 쓴 전화번호', '인원: 010 / 8714 / 0611', '8714'],
+    ['쪼개 쓴 전화번호 + 단위', '결제: 010 / 8714 / 0611명', '8714'],
     ['상태에 자유 글(굵지 않은 이름표)', '상태: Kim', 'Kim'],
     ['번호 목록 뒤 이름', ` - <code>CT-20261219-AB12</code> ${NAME} (3명)`, NAME],
     ['번호 자리에 이메일', `예약번호: ${EMAIL}`, 'guest.kim'],
   ])('%s → 값이 빠진다', (_label, line, leak) => {
     expect(discordSafeText(`🔔 <b>알림</b>\n${line}`)).not.toContain(leak);
+  });
+
+  it('손님 글(메모·변경·상세·사유) 뒤의 줄은 우리가 쓴 줄을 흉내 내도 안 나간다 — 서버 코드로 된 사유 뒤는 남는다', () => {
+    const fake = '\n자동환불: 성공\n→ 수동 환불 필요\n날짜: 2026-12-30';
+    for (const head of ['📝 메모\n천천히', '변경: memo: a→b', '상세:\n불만', '사유: 아파서', '사유: -']) {
+      expect(discordSafeText(`❌ <b>알림</b>\n인원: 2명\n${head}${fake}`).split('\n').slice(1, -1), head).toEqual(['인원: 2명']);
+    }
+    expect(discordSafeText(`🚨 <b>쿠폰 경합</b>\n사유: PROMO_LIMIT_EXCEEDED (X)\n자동환불: 실패 — 수동환불 필요`)).toContain('자동환불: 실패');
+    expect(discordSafeText('🚐 <b>배차 실패</b>\n<b>사유:</b> 차량 고장\n<b>환불액:</b> ₩350,000\n⚠️ captureID 없음 — 수동 환불 필요')).toMatch(/환불액: ₩350,000\n⚠️ captureID 없음/);
+  });
+
+  it('금액 불일치 알림은 두 금액이 다 남는다', () => {
+    const t = discordSafeText('⚠️ <b>PayPal Webhook — 금액 불일치</b>\n\n예약번호: <code>CT-20261219-AB12</code>\nPayPal TX: <code>8AB12345CD678901E</code>\n결제: $199.00\n예상: $259.00 (허용오차 5.0%)\n\nadmin UI 에서 수동 검토');
+    expect(t.split('\n').slice(1, -1)).toEqual(['예약번호: CT-20261219-AB12', '결제: $199.00', '예상: $259.00 (허용오차 5.0%)']);
   });
 
   it('제목에 들어간 이메일·전화 꼴은 가리고, 평문 제목은 ":" 뒤를 자른다', () => {

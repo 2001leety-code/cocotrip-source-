@@ -37,10 +37,10 @@ beforeEach(() => {
     VERCEL_ENV: 'production', VERCEL_URL: 'unit.vercel.app', INTERNAL_API_TOKEN: 'secret-tok', PAYPAL_WEBHOOK_ID: 'LIVE-WH-ID',
     DISCORD_WEBHOOK_URL: 'https://discord.invalid/hook', OPERATOR_ALERT_PRIMARY: 'discord',
   });
-  discord = []; telegram = []; discordStatus = 204;
+  discord = []; telegram = []; discordStatus = 200;
   vi.stubGlobal('fetch', vi.fn(async (url: any, init: any) => {
     const u = String(url);
-    if (u.startsWith('https://discord.invalid')) { discord.push(JSON.parse(init.body).content); return { ok: discordStatus < 300, status: discordStatus, json: async () => null, text: async () => '' }; }
+    if (u.startsWith('https://discord.invalid')) { discord.push(JSON.parse(init.body).content); return { ok: discordStatus < 300, status: discordStatus, json: async () => (discordStatus < 300 ? { id: 'm1' } : null), text: async () => '' }; }
     if (u.startsWith('https://api.telegram.org')) telegram.push(u);
     return { ok: true, status: 200, json: async () => ({ ok: true, verification_status: 'SUCCESS' }), text: async () => '' };
   }));
@@ -86,7 +86,7 @@ describe('booking-processor', () => {
     discordStatus = 404;
     await run();
     expect(db.__get(PATH)).not.toHaveProperty('telegramPaymentSentAtState');
-    discordStatus = 204;
+    discordStatus = 200;
     expect(await run()).toBe('ok');
     expect(discord).toHaveLength(4);
   });
@@ -122,7 +122,7 @@ describe('paypal-webhook — 미결제로 닫은 주문에 결제 완료', () =>
   it('디스코드가 안 받으면 503 → 다시 왔을 때 보내고 기록한다', async () => {
     discordStatus = 404;
     expect((await fire('txn-3')).code).toBe(503);
-    discordStatus = 204;
+    discordStatus = 200;
     expect((await fire('txn-3')).code).toBe(200);
     expect((await fire('txn-4')).code).toBe(200);
     expect(discord).toHaveLength(2);

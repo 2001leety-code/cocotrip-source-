@@ -23,10 +23,13 @@ const saved: Record<string, string | undefined> = {};
 let warn: ReturnType<typeof vi.spyOn>;
 let calls: { to: 'discord' | 'telegram'; body: any }[];
 let discordReply: (n: number) => any;
+let telegramReply: (n: number) => any;
+let urls: string[];
 
 const reply = (status: number, body: any = null, headers: Record<string, string> = {}) => ({
   ok: status >= 200 && status < 300, status, headers: { get: (k: string) => headers[k.toLowerCase()] || null }, json: async () => { if (body === null) throw new Error('no body'); return body; },
 });
+const saved200 = () => reply(200, { id: 'm1' }); // wait=true 일 때 디스코드가 돌려주는 글 번호
 const to = (name: string) => calls.filter((c) => c.to === name);
 const text = `🔔 <b>알림</b>\n날짜: 2026-12-30`;
 
@@ -37,12 +40,15 @@ beforeEach(() => {
   process.env.TELEGRAM_BOT_TOKEN = 'fake-token';
   process.env.TELEGRAM_CHAT_ID = '123';
   calls = [];
-  discordReply = () => reply(204);
+  urls = [];
+  discordReply = saved200;
+  telegramReply = () => reply(200, { ok: true, result: { message_id: 7 } });
   vi.stubGlobal('fetch', vi.fn(async (url: any, init: any) => {
     const kind = String(url).startsWith('https://discord.invalid') ? 'discord' : 'telegram';
     calls.push({ to: kind, body: JSON.parse(init.body) });
+    urls.push(String(url));
     if (kind === 'discord') return discordReply(to('discord').length);
-    return reply(200, { ok: true, result: { message_id: 7 } });
+    return telegramReply(to('telegram').length);
   }));
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -56,8 +62,16 @@ afterEach(() => {
 });
 
 describe('sendDiscord — 결과를 돌려준다', () => {
-  it('2xx = sent, 주소 없음 = skipped(요청 0번)', async () => {
+  it('글 번호가 와야 sent, 주소 없음 = skipped(요청 0번)', async () => {
     expect(await sendDiscord(text)).toEqual({ ok: true, delivery: 'sent' });
+    expect(urls).toEqual([`${HOOK}?wait=true`]);
+    process.env.DISCORD_WEBHOOK_URL = `${HOOK}?thread_id=9&wait=false`;
+    await sendDiscord(text);
+    expect(urls[1]).toBe(`${HOOK}?thread_id=9&wait=true`);
+    for (const noId of [reply(204), reply(200, {})]) { // 저장했는지 모른다
+      discordReply = () => noId;
+      expect(await sendDiscord(text)).toEqual({ ok: false, delivery: 'unknown', error: 'discord_no_message_id' });
+    }
     delete process.env.DISCORD_WEBHOOK_URL;
     calls = [];
     expect(await sendDiscord(text)).toEqual({ ok: false, delivery: 'skipped', error: 'no_webhook_url' });
@@ -73,15 +87,34 @@ describe('sendDiscord — 결과를 돌려준다', () => {
   it.each([
     ['본문 retry_after(초)', { retry_after: 0.5 }, {}, 500],
     ['머리글 Retry-After(초)', null, { 'retry-after': '1' }, 1000],
-    ['길어도 2초', { retry_after: 60 }, {}, 2000],
+    ['2초까지는 기다린다', { retry_after: 2 }, {}, 2000],
   ])('429: %s 만큼 기다렸다 한 번 더', async (_l, body, headers, waitMs) => {
     vi.useFakeTimers();
-    discordReply = (n) => (n === 1 ? reply(429, body, headers as any) : reply(204));
+    discordReply = (n) => (n === 1 ? reply(429, body, headers as any) : saved200());
     const p = sendDiscord(text);
     await vi.advanceTimersByTimeAsync(waitMs - 1);
     expect(to('discord')).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(await p).toEqual({ ok: true, delivery: 'sent' });
+    expect(to('discord')).toHaveLength(2);
+  });
+
+  it('429 가 2초보다 더 기다리라면 다시 보내지 않고 바로 rejected', async () => {
+    discordReply = () => reply(429, { retry_after: 60 });
+    expect(await sendDiscord(text)).toMatchObject({ ok: false, delivery: 'rejected' });
+    expect(to('discord')).toHaveLength(1);
+  });
+
+  it('첫 답이 늦은 429 여도 합쳐서 5초를 안 넘는다', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn((_u: any, init: any) => new Promise((resolve, reject) => {
+      calls.push({ to: 'discord', body: null });
+      const t = to('discord').length === 1 ? setTimeout(() => resolve(reply(429, { retry_after: 0.5 })), 3000) : undefined;
+      init.signal.addEventListener('abort', () => { clearTimeout(t); reject(Object.assign(new Error('aborted'), { name: 'AbortError' })); });
+    })));
+    const p = sendDiscord(text);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await p).toMatchObject({ ok: false, delivery: 'unknown' });
     expect(to('discord')).toHaveLength(2);
   });
 
@@ -107,7 +140,7 @@ describe('sendDiscord — 결과를 돌려준다', () => {
   });
 
   it.each([[500, 'unknown'], [404, 'unknown']])('두 번째 조각이 %i → sent 가 아니다(앞 조각은 이미 갔으므로 %s)', async (status, delivery) => {
-    discordReply = (n) => reply(n === 1 ? 204 : status);
+    discordReply = (n) => (n === 1 ? saved200() : reply(status));
     const long = `<b>목록</b>\n${Array.from({ length: 150 }, (_, i) => ` - <code>CT-20261219-${1000 + i}</code> 이름`).join('\n')}`;
     expect(await sendDiscord(long)).toMatchObject({ ok: false, delivery });
     expect(to('discord')).toHaveLength(2);
@@ -130,6 +163,15 @@ describe('기본값 = 지금과 똑같다', () => {
     expect(to('telegram')).toHaveLength(2);
   });
 
+  it('지금 운영처럼 두 값이 다 없으면 디스코드 0번, 텔레그램만 — 시간 제한도 안 붙는다', async () => {
+    delete process.env.DISCORD_WEBHOOK_URL;
+    expect(await notify('booking', text)).toMatchObject({ ok: true, delivery: 'sent', messageId: 7 });
+    await sendPlainOperatorAlert('🟡 [예약 변경]\nCT-20261219-AB12');
+    expect(to('discord')).toHaveLength(0);
+    expect(to('telegram').map((c) => c.body.text)).toEqual([text, '🟡 [예약 변경]\nCT-20261219-AB12']);
+    for (const [, init] of vi.mocked(fetch).mock.calls) expect(init).not.toHaveProperty('signal');
+  });
+
   it('텔레그램 설정이 없을 때의 결과도 그대로: skipped / 오류 던짐 / no_token_or_chat', async () => {
     delete process.env.TELEGRAM_BOT_TOKEN;
     expect(await notify('booking', text)).toEqual({ ok: false, channel: 'booking', error: 'no_token_or_chat', delivery: 'skipped' });
@@ -139,6 +181,13 @@ describe('기본값 = 지금과 똑같다', () => {
 
   it('긴 글은 텔레그램에 지금과 같은 조각으로 나뉘고 notifyLong 은 첫 조각 결과를 돌려준다', async () => {
     const long = `<b>제목</b>\n${'가'.repeat(9000)}`;
+    telegramReply = (n) => (n === 1 ? reply(200, { ok: true, result: { message_id: 11 } }) : reply(400, { ok: false, description: 'x' }));
+    expect(await notifyLong('admin', long)).toMatchObject({ ok: true, delivery: 'sent', messageId: 11 });
+    telegramReply = (n) => (n === 1 ? reply(400, { ok: false, description: 'x' }) : reply(200, { ok: true, result: { message_id: 12 } }));
+    calls = [];
+    expect(await notifyLong('admin', long)).toMatchObject({ ok: false, delivery: 'rejected' });
+    telegramReply = () => reply(200, { ok: true, result: { message_id: 7 } });
+    calls = [];
     expect(await notifyLong('admin', long)).toMatchObject({ ok: true, delivery: 'sent' });
     expect(to('telegram').map((c) => c.body.text).join('')).toBe(long);
     expect(to('telegram')).toHaveLength(3);
@@ -176,6 +225,21 @@ describe('OPERATOR_ALERT_PRIMARY=discord', () => {
     expect(await notifyOperator('refund', text)).toEqual({ ok: true, category: 'refund', messageId: 7 });
     expect(await sendMessage(text)).toEqual({ ok: true, result: { message_id: 7 } });
     expect(to('telegram')).toHaveLength(3);
+  });
+
+  it.each([['unknown', 500], ['rejected', 404]])('디스코드 %s + 텔레그램도 거절 → 디스코드가 몰랐으면 끝까지 unknown(다시 보내면 겹친다)', async (delivery, status) => {
+    discordReply = () => reply(status);
+    telegramReply = () => reply(400, { ok: false, description: 'blocked' });
+    expect(await notify('booking', text)).toMatchObject({ ok: false, channel: 'booking', delivery });
+    const plainError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await sendPlainOperatorAlert('🟡 [예약 변경]\nCT-20261219-AB12');
+    expect(plainError).toHaveBeenCalledWith('[notify:plain] 운영자 알림 실패:', 'unknown');
+  });
+
+  it('대신 보내는 텔레그램에는 시간 제한이 붙는다(디스코드가 이미 시간을 썼다)', async () => {
+    discordReply = () => reply(500);
+    await notify('booking', text);
+    expect(vi.mocked(fetch).mock.calls.at(-1)![1]).toHaveProperty('signal');
   });
 
   it.each([['rejected', 404], ['unknown', 500], ['skipped', 0]])('%s + 텔레그램 설정 없음 → 디스코드 결과 그대로', async (delivery, status) => {

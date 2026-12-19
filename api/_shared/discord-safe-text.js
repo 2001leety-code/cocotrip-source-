@@ -19,7 +19,7 @@ const REF = /^(?:(?:CT|ADMIN-BYPASS|MANUAL|TEST)-[\w-]{3,60}|(?=\w*[A-Z])(?=\w*\
 // 숫자·날짜·금액·건수만 있는 줄.
 const STAT_LABELS = [
   '날짜', '시간', '인원', '일수', 'pax', '대상일', '답할 수 있는 마감',
-  '금액', '결제 금액', '원화 환산', '환불액', '이번 환불', '누적 환불', '사용', '직전',
+  '금액', '결제 금액', '결제', '예상', '원화 환산', '환불액', '이번 환불', '누적 환불', '사용', '직전',
   '대상', '발송', '발송 성공', '이미 발송됨', '스킵', '수신거부 스킵', '이미 전환', '오류', '건수', '오늘 발송',
   'WhatsApp 새 상담 글', 'D-0', 'D-1', 'D-2', 'D-3',
   '수동 환불 대상', '미답변 CS 티켓', '미응답 plan 신고', '가입 쿠폰 0건 회원', 'booking-processor 처리 누락',
@@ -31,7 +31,7 @@ const STAT_LABELS = [
   '남은 공연', '마지막 공연까지', '지난 공연',
 ];
 const STAT_LABEL_SET = new Set(STAT_LABELS);
-const STAT_WORDS = 'USD|KRW|KST|ms|건|명|회|개|원|일|시간|분|오전|오후|미정|없음|매출|수수료|무료한도|환율|기준|현재|변화'
+const STAT_WORDS = 'USD|KRW|KST|ms|허용오차|건|명|회|개|원|일|시간|분|오전|오후|미정|없음|매출|수수료|무료한도|환율|기준|현재|변화'
   + '|심각|높음|보통|낮음|결제 전환|리뷰요청 발송|이번달|지난주|운영원장|플랜|목록 생략';
 const STAT = new RegExp(`^(?:[\\d\\s.,:$₩%()/|·~→↑↓×+=≈✅✓—–-]|${STAT_WORDS})+$`);
 // "신규 문의 3건" 처럼 쌍점 없는 줄. 긴 이름표부터 맞춘다.
@@ -83,7 +83,10 @@ function isStat(value) {
   if (!/\d|미정/.test(value) || !STAT.test(value)) return false;
   // 날짜·시각을 뺀 나머지에 전화번호만 한 숫자가 남으면 버린다.
   const rest = value.replace(/20\d\d[-./]\s?\d{1,2}[-./]\s?\d{1,2}/g, '|').replace(/\d{1,2}:\d{2}(?::\d{2})?/g, '|');
-  return maskContact(rest) === rest;
+  if (maskContact(rest) !== rest) return false;
+  // "010 / 8714 / 0611" 처럼 쪼개 쓴 번호: 금액·단위가 붙은 수를 빼고도 숫자가 7개 이상이면 버린다.
+  const loose = rest.replace(/[$₩]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![\d.])(?:0|[1-9]\d*)\.\d+(?![\d.])|\d+\s?(?:USD|KRW|ms|건|명|회|개|원|일|시간|분|%)/g, '|');
+  return loose.replace(/\D/g, '').length < 7;
 }
 
 function plain(html) {
@@ -99,6 +102,11 @@ function safeTitle({ raw, text }) {
   const head = end >= 0 ? plain(raw.slice(0, end)) : text.split(/[:→]|\s\S+=/)[0];
   return maskContact(head).replace(/\*/g, '').trim().slice(0, 150);
 }
+
+// 손님이 쓴 글이 시작되는 줄: 배차 메모 · 예약 변경 내용 · 신고 상세 · 취소 사유 · 오류 알림의 origin 뒤(요청에서 온 값). 모두 그 글의 마지막 칸이라 여기서부터 끝까지 버린다 —
+// 줄을 바꿔 "자동환불: 성공" 이나 "인원: …" 을 적으면 우리가 쓴 줄처럼 보이기 때문이다.
+// '사유: COUPON_…' 처럼 서버 코드로 시작하는 사유는 아니다(뒤에 환불 안내가 온다). 관리자 글은 이름표가 굵다(<b>사유:</b>).
+const CUSTOMER_TEXT = /^(?:📝 메모$|변경:|상세:|origin: (?:test|customer)$|사유:(?! [A-Z][A-Z0-9_]{3,}(?:\s|$)))/;
 
 /**
  * @param {string} html 텔레그램용 알림 글(HTML 또는 평문)
@@ -122,7 +130,8 @@ export function discordSafeText(html) {
     if (value) out.push(`${label}: ${value}`);
   };
 
-  lines.slice(1).forEach((line, i) => {
+  const customerAt = lines.findIndex((l) => CUSTOMER_TEXT.test(l.raw.trim()));
+  lines.slice(1, customerAt > 0 ? customerAt : undefined).forEach((line, i) => {
     const { raw, text } = line;
     if (FIXED_LINES.has(text)) { out.push(text); return; }
 

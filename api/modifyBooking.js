@@ -323,7 +323,8 @@ export default async function handler(req, res) {
         .map(([k, v]) => `${k}: ${booking[k]}→${v}`)
         .join(', ');
       const mergedAirport = metaChanges.airport === undefined ? booking.airport : metaChanges.airport;
-      notifyTelegram(
+      // 응답을 먼저 보내면 서버가 멈춰 알림이 중간에 끊길 수 있다 → 끝나기를 기다린다(실패해도 오류를 던지지 않음).
+      await notifyTelegram(
         `🟡 [예약 변경]\n${booking.bookingRef || bookingID}\n고객: ${requestedBy}\n변경: ${summary || '(공항 정보만)'}` +
         airportPlainLine(mergedAirport)
       );
@@ -449,7 +450,7 @@ export default async function handler(req, res) {
     const seatLine = bindingState.kind === 'ok'
       ? `좌석 이전: ${bindingState.binding.tourId} / ${bindingState.binding.slotId} / ${bindingState.binding.pax}명`
       : '좌석: 슬롯 없음(차터)';
-    notifyTelegram(
+    const operatorAlert = notifyTelegram( // 메일과 나란히 보내고 응답 전에 기다린다
       `🟡 [예약 날짜 변경]\n${refLabel}\n고객: ${requestedBy}\n날짜: ${booking.tourDate} → ${newDate}\n${seatLine}\n⚠️ 시트 수동 갱신 필요`
     );
 
@@ -495,6 +496,7 @@ export default async function handler(req, res) {
     } else if (!mail.sent && !isNotificationSuppressed(mail)) {
       console.warn('[modifyBooking] change email failed (member):', mail.error);
     }
+    await operatorAlert;
 
     return send(res, 200, _ok({
       bookingID,
