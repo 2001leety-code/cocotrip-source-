@@ -35,11 +35,28 @@ export function stampPrerenderRoute(html, route) {
 // 2026-12-20: 사진 위에 머리말이 얹히는 쪽(크림 새 디자인)은 그 표시를 굽기 HTML 에도 적는다. 없으면 앱이 뜰 때까지
 // 머리말이 크림색이었다가 투명하게 바뀌고, 홈에서는 대화 단추가 나왔다 사라진다. 앱의 첫 커밋이 떼고(src/main.tsx RevealRoot)
 // 그 뒤로는 화면이 스스로 붙인다(useHeadMarks.ts · HeroFilm.tsx). 스위치가 꺼진 화면에는 두 이름이 없어 아무 일도 없다.
+//
+// 앱이 뜨기 전에 손님이 내리거나, 쪽 가운데에서 새로 고치면 흰 글자가 크림 바탕에 놓인다(느린 4G 에서 1.5~2초).
+// 그래서 표시를 붙인 HTML 에만 짧은 스크립트를 같이 넣는다: 화면과 같은 기준(머리 높이 64px)으로 붙였다 뗀다.
+// 앱이 화면을 바꿔 그리면 잰 요소가 사라지므로 거기서 그만둔다. 다른 주소의 HTML 이면 index.html 이 이미 표시를 뗐다.
+const HERO_MARKS_SCRIPT = `<script>(function () {
+  var root = document.documentElement, top = document.querySelector('.v3-hero__top, .ph-mark'), hero = document.querySelector('.v3-hero');
+  if (!top || !root.hasAttribute('data-hero-top')) return;
+  function under(el) { return el.getBoundingClientRect().bottom > 64; }
+  function update() {
+    if (!top.isConnected) return removeEventListener('scroll', update);
+    root.toggleAttribute('data-hero-top', under(top));
+    if (hero) root.toggleAttribute('data-hero-inview', under(hero));
+  }
+  addEventListener('scroll', update, { passive: true });
+  update();
+})()</script>`;
+
 export function stampHeroMarks(html) {
   if (typeof html !== 'string') return html;
   const has = (name) => new RegExp(`\\sclass="(?:[^"]*\\s)?${name}(?:\\s[^"]*)?"`).test(html);
   // ph-mark 만 있고 page-head 가 없는 쪽 = 투어 상세(어두운 띠를 스스로 만든다, HeadMark.tsx).
   const photo = has('page-head--overlay') || (has('ph-mark') && !has('page-head'));
   const marks = has('v3-hero') ? ' data-hero-top="" data-hero-inview=""' : photo ? ' data-hero-top=""' : '';
-  return marks ? html.replace(/<html\b/i, () => `<html${marks}`) : html;
+  return marks ? html.replace(/<html\b/i, () => `<html${marks}`).replace(/<\/body>/i, () => `${HERO_MARKS_SCRIPT}</body>`) : html;
 }

@@ -107,9 +107,9 @@ function RevealRoot() {
     document.getElementById('cc-route-mismatch')?.remove();
     // A page with a head of its own sets or clears the marks itself (useHeadMarks.ts, HeroFilm.tsx); taken away
     // here first, the header would fade to cream and back.
-    if (document.querySelector('.v3-hero, .ph-mark')) return;
-    document.documentElement.removeAttribute('data-hero-top');
-    document.documentElement.removeAttribute('data-hero-inview');
+    const root = document.documentElement;
+    if (!document.querySelector('.v3-hero, .ph-mark')) root.removeAttribute('data-hero-top');
+    if (!document.querySelector('.v3-hero')) root.removeAttribute('data-hero-inview');
   }, []);
   return null;
 }

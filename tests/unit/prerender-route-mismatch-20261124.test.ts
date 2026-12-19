@@ -75,18 +75,9 @@ describe('stampHeroMarks: a static page with the header on its photo says so', (
 
   it('the marks go with the first commit of the app, and at once when the html belongs to another address', () => {
     const main = read('src/main.tsx');
-    expect(main).toMatch(/document\.documentElement\.removeAttribute\('data-hero-top'\);\s*document\.documentElement\.removeAttribute\('data-hero-inview'\);/);
-    // ...but not when the page that mounts has a photo head of its own: it keeps the marks, the header does not blink.
-    const owner = main.match(/if \(document\.querySelector\('([^']+)'\)\) return;\s*document\.documentElement\.removeAttribute\('data-hero-top'\)/)?.[1] || '';
-    const owns = (inner: string) => {
-      const doc = document.implementation.createHTMLDocument();
-      doc.body.innerHTML = inner;
-      return doc.querySelector(owner) !== null;
-    };
-    expect(owns('<section class="v3-hero"></section>')).toBe(true);
-    expect(owns('<header class="page-head"><span class="ph-mark"></span></header>')).toBe(true); // useHeadMarks sets or clears
-    expect(owns('<main><span class="ph-mark"></span></main>')).toBe(true); // tour detail
-    expect(owns('<main class="ec-root"></main>')).toBe(false);
+    // ...but not when the page that mounts has a head of its own: that one sets or clears them, the header does not blink.
+    expect(main).toContain("if (!document.querySelector('.v3-hero, .ph-mark')) root.removeAttribute('data-hero-top');");
+    expect(main).toContain("if (!document.querySelector('.v3-hero')) root.removeAttribute('data-hero-inview');");
     const html = document.documentElement;
     const mark = () => { html.setAttribute('data-hero-top', ''); html.setAttribute('data-hero-inview', ''); };
     mark();
@@ -97,6 +88,49 @@ describe('stampHeroMarks: a static page with the header on its photo says so', (
     expect([html.hasAttribute('data-hero-top'), html.hasAttribute('data-hero-inview')]).toEqual([true, true]);
     html.removeAttribute('data-hero-top');
     html.removeAttribute('data-hero-inview');
+  });
+});
+
+describe('the static page keeps the header readable until the app is there', () => {
+  const html = document.documentElement;
+  const marks = () => [html.hasAttribute('data-hero-top'), html.hasAttribute('data-hero-inview')];
+  /** Runs the script stampHeroMarks puts into the page; returns a setter for where the head ends on screen. */
+  const start = (body: string, marked = true) => {
+    const script = stampHeroMarks(`<html><body>${body}</body></html>`).match(/<script>([\s\S]*)<\/script><\/body>/)?.[1] || '';
+    document.body.innerHTML = body;
+    if (marked) { html.setAttribute('data-hero-top', ''); if (body.includes('v3-hero')) html.setAttribute('data-hero-inview', ''); }
+    let bottom = 500;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ bottom }) as DOMRect);
+    new Function(script)();
+    return (to: number) => { bottom = to; window.dispatchEvent(new Event('scroll')); };
+  };
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+    window.dispatchEvent(new Event('scroll')); // the script lets go of its listener
+    html.removeAttribute('data-hero-top');
+    html.removeAttribute('data-hero-inview');
+  });
+
+  it('follows the scroll like the app does, and stops when the app has replaced the page', () => {
+    const scroll = start('<div class="v3-hero"><span class="v3-hero__top"></span></div>');
+    expect(marks()).toEqual([true, true]);
+    scroll(40);
+    expect(marks()).toEqual([false, false]);
+    scroll(300);
+    expect(marks()).toEqual([true, true]);
+    document.body.innerHTML = '';
+    scroll(40);
+    expect(marks()).toEqual([true, true]); // the app's business now
+  });
+
+  it('a photo head never sets the film mark; a page of another address is left alone', () => {
+    const scroll = start('<span class="ph-mark"></span>');
+    scroll(40);
+    expect(marks()).toEqual([false, false]);
+    document.body.innerHTML = '';
+    start('<span class="ph-mark"></span>', false);
+    expect(marks()).toEqual([false, false]);
   });
 });
 
