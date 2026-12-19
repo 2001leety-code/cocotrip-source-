@@ -10,7 +10,7 @@
 .ec-cream {
   --cream-gut: clamp(20px, 3vw, 48px);
   /* Italiana is Latin only; Korean, Japanese and Chinese fall to the sans chain. */
-  --cream-deco: Italiana, 'Bodoni Moda', Georgia, 'Noto Sans KR', 'Noto Sans JP', 'Noto Sans SC', sans-serif;
+  --cream-deco: Italiana, 'Italiana Wait', 'Italiana Wait Android', 'Bodoni Moda', Georgia, 'Noto Sans KR', 'Noto Sans JP', 'Noto Sans SC', sans-serif;
 }
 
 @media (max-width: 767px) {

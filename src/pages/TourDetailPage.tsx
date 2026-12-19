@@ -52,6 +52,7 @@ import type { I18nString, DriverLanguage, TourPhoto } from '@/data/tours';
 import type { Language, Translations } from '@/i18n';
 import { HOME_V3 } from '@/lib/homeV3Flag';
 import { HeadMark } from '@/components/page-head/HeadMark';
+import { galleryPhoto } from './galleryPhoto';
 import '@/lib/creamFonts';
 import '@/styles/editorial-tour-detail.css';
 import '@/styles/cream-page.css';
@@ -634,9 +635,7 @@ function ImageGallery({ images, photos, title, isNight, language, emptyLabel, ni
           aria-hidden={i !== current}
         >
           <img
-            src={slide.src}
-            srcSet={slide.srcSet}
-            sizes={slide.srcSet ? '100vw' : undefined}
+            {...galleryPhoto(slide, i)}
             alt={`${title} ${i + 1}`}
             loading={i === 0 ? 'eager' : 'lazy'}
           />

@@ -12,6 +12,16 @@
  * Sage is decoration only: as text it is 3.1:1 on cream and 2.7:1 on sand.
  */
 
+/* Lato and Italiana arrive after the first text. Until then a font of the device stands in, scaled
+   to the same average width (measured on our own texts, 2026-12-20), so lines break where they
+   will break and nothing moves. A device without the named font skips the face. */
+@font-face { font-family: 'Lato Wait'; src: local('Arial'); font-weight: 400; size-adjust: 96.4%; ascent-override: 102.4%; descent-override: 22.1%; line-gap-override: 0%; }
+@font-face { font-family: 'Lato Wait'; src: local('Arial Bold'), local('Arial-BoldMT'); font-weight: 700; size-adjust: 93.6%; ascent-override: 105.4%; descent-override: 22.8%; line-gap-override: 0%; }
+@font-face { font-family: 'Lato Wait Android'; src: local('Roboto'); font-weight: 400; size-adjust: 97%; ascent-override: 101.8%; descent-override: 22%; line-gap-override: 0%; }
+@font-face { font-family: 'Lato Wait Android'; src: local('Roboto Bold'), local('Roboto-Bold'); font-weight: 700; size-adjust: 99.8%; ascent-override: 98.9%; descent-override: 21.3%; line-gap-override: 0%; }
+@font-face { font-family: 'Italiana Wait'; src: local('Georgia'); size-adjust: 94.9%; }
+@font-face { font-family: 'Italiana Wait Android'; src: local('Noto Serif'); size-adjust: 89.2%; }
+
 .ec-cream {
   --ecp-cream: #f4efe7;
   --ecp-sand: #e8dfd4;
@@ -84,7 +94,7 @@
 
   /* Latin letters and figures in Lato; Korean, Japanese and Chinese glyphs fall through
      to the fonts already on the device. */
-  --ecp-font-sans: Lato, Inter, 'Noto Sans JP', 'Noto Sans SC', 'Noto Sans KR', system-ui, sans-serif;
+  --ecp-font-sans: Lato, 'Lato Wait', 'Lato Wait Android', Inter, 'Noto Sans JP', 'Noto Sans SC', 'Noto Sans KR', system-ui, sans-serif;
 }
 
 /* <html class="dark"> is fixed for the whole app; native controls follow the light surface here. */

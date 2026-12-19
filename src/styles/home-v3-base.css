@@ -11,7 +11,7 @@
   --v3-gut: clamp(20px, 3vw, 48px);
   --v3-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   /* Italiana and Delafield are Latin only; Korean, Japanese and Chinese fall to the sans chain. */
-  --v3-deco: Italiana, 'Bodoni Moda', Georgia, 'Noto Sans KR', 'Noto Sans JP', 'Noto Sans SC', sans-serif;
+  --v3-deco: Italiana, 'Italiana Wait', 'Italiana Wait Android', 'Bodoni Moda', Georgia, 'Noto Sans KR', 'Noto Sans JP', 'Noto Sans SC', sans-serif;
   --v3-hand: 'Mrs Saint Delafield', cursive;
 }
 
