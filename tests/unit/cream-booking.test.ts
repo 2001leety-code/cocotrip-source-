@@ -41,9 +41,9 @@ describe('cream-booking.css', () => {
     expect(css('cream-booking')).toContain("span[style*='rgb(126, 226, 156)']");
   });
 
-  it('does not push the icons of the booking dialog down on phones', () => {
-    // lucide icons carry aria-hidden too; the 8px belongs to the step bar only.
-    expect(readFileSync('src/index.css', 'utf-8')).toMatch(/\.cocotrip-mobile-booking-dialog \[aria-hidden="true"\]:not\(svg\) \{\s*margin-top: 8px !important;/);
+  it('does not push the icons and tick boxes of the booking dialog down on phones', () => {
+    // They carry aria-hidden too; the 8px belongs to the step bar in the header only.
+    expect(readFileSync('src/index.css', 'utf-8')).toMatch(/\.cocotrip-mobile-booking-dialog \[data-slot="dialog-header"\] > \[aria-hidden="true"\] \{\s*margin-top: 8px !important;/);
   });
 
   it('starts every selector with the cream class', () => {
