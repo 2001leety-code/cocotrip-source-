@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
+import { HOME_V3 } from '@/lib/homeV3Flag';
 
 /** fade 안전 해제 시간 — CSS 애니메이션(0.18s)보다 넉넉히 길게. */
 const FADE_SAFETY_MS = 400;
@@ -34,14 +35,14 @@ export function RouteTransition({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const navigationType = useNavigationType();
 
-  // A new page starts at its top. Back and forward (POP) keep the browser's own position, the
+  // Home V3 look only: a new page starts at its top. Back and forward (POP) keep the browser's own position, the
   // first load and a change of only the query or hash do not move, and HashScroll goes on to its
   // target afterwards. `instant` because html has a smooth scroll-behavior.
   const scrolledFor = useRef(pathname);
   useLayoutEffect(() => {
     if (scrolledFor.current === pathname) return;
     scrolledFor.current = pathname;
-    if (navigationType !== 'POP') window.scrollTo({ top: 0, behavior: 'instant' });
+    if (HOME_V3 && navigationType !== 'POP') window.scrollTo({ top: 0, behavior: 'instant' });
   }, [pathname, navigationType]);
 
   // 지금 그리고 있는 경로 + fade 여부. 렌더 중 상태 조정(React 공식 패턴)이라

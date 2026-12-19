@@ -1,5 +1,6 @@
 import '@/styles/home-dope.css';
 import { lazy } from 'react';
+import { preload } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
@@ -77,7 +78,12 @@ export function HomeEditorial() {
     </div>
   );
 
-  if (HOME_V3) return <HomeV3 copy={copy} lang={lang} regions={regions} specimenId={SPECIMEN_ID} strip={strip} />;
+  if (HOME_V3) {
+    // The film's poster (home-v3-base.css) is the largest paint: asked for here, not in FilmLayer,
+    // so it does not wait for the HomeV3 chunk.
+    preload('/home-v3/CocoTrip-A-poster.jpg', { as: 'image', fetchPriority: 'high' });
+    return <HomeV3 copy={copy} lang={lang} regions={regions} specimenId={SPECIMEN_ID} strip={strip} />;
+  }
 
   return (
     <main className={`ec-root home-dope${nextTrip ? ' home-dope--with-strip' : ''}`}>

@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { preload } from 'react-dom';
 import { phoneCropAt } from './filmCrop';
 
 /**
  * Film A behind the V3 first screen. Same loading rules as the live home's SkyLayer:
  *   - the poster is the CSS background, so it shows before, instead of and after the video;
- *     a high-priority preload makes it the fast largest paint;
+ *     a high-priority preload (../index.tsx) makes it the fast largest paint;
  *   - the video is added only after the page `load` event, and never for reduced motion,
  *     Save-Data or 3G and slower;
  *   - video and button carry `data-prerender-strip`, so the static HTML never holds a video;
@@ -14,7 +13,6 @@ import { phoneCropAt } from './filmCrop';
  * visitor paused it.
  */
 const FILM = '/home-v3/CocoTrip-A.mp4';
-const POSTER = '/home-v3/CocoTrip-A-poster.jpg';
 const SLOW_CONNECTIONS = new Set(['slow-2g', '2g', '3g']);
 
 function wantsStill(): boolean {
@@ -37,7 +35,6 @@ interface Props {
 }
 
 export function FilmLayer({ playLabel, pauseLabel, children }: Props) {
-  preload(POSTER, { as: 'image', fetchPriority: 'high' });
   const [video, setVideo] = useState(() => !wantsStill());
   const [loaded, setLoaded] = useState(pageLoaded);
   const [playing, setPlaying] = useState(false);

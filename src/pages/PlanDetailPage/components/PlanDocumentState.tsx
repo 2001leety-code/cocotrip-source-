@@ -28,13 +28,16 @@ export function PlanDocumentState({
   const testId = `plan-detail-${kind}`;
   const card = useRef<HTMLElement>(null);
   // Cream look: a reader further down the page has to learn that the wait ended, so the
-  // "taking longer than expected" card comes into view with its refresh button focused.
+  // "taking longer than expected" card comes into view with its refresh button focused. Only when
+  // a wait ends: a plan that opens as partial leaves the page where it is.
+  const waited = useRef(busy);
   const late = HOME_V3 && kind === 'partial' && !busy;
   useEffect(() => {
-    if (!late) return;
+    if (busy) waited.current = true;
+    if (!late || !waited.current) return;
     card.current?.scrollIntoView({ behavior: 'instant', block: 'nearest' });
     card.current?.querySelector('button')?.focus({ preventScroll: true });
-  }, [late]);
+  }, [late, busy]);
 
   if (kind === 'loading') {
     return (

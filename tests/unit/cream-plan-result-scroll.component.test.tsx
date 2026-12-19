@@ -52,4 +52,10 @@ describe('cream plan result', () => {
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Refresh page' }));
   });
+
+  it('a plan that opens as partial does not move the page', () => {
+    render(<PlanDocumentState kind="partial" ui={{}} action={<button type="button">Refresh page</button>} />);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(document.body);
+  });
 });

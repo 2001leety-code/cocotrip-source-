@@ -1345,7 +1345,7 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
         does: [
           '沿石柱上方的崖顶小路漫步',
           '清晨登上火山口山峰，迎接第一缕光',
-          '沿海岸公路自驾，在海景最美的地方随时停车',
+          '沿海岸公路驱车，在海景最美的地方随时停车',
         ],
         cta: '在行程规划里安排济州行程',
         whatsappLink: '或通过 WhatsApp 咨询济州',

@@ -38,7 +38,7 @@ describe('flag', () => {
 
   it('the live home only reaches V3 through the flag and a lazy chunk', () => {
     const home = read('src/sections/home/index.tsx');
-    expect(home).toContain('if (HOME_V3) return <HomeV3');
+    expect(home).toMatch(/if \(HOME_V3\) \{[\s\S]{0,400}return <HomeV3 /);
     expect(home).toContain("lazy(() => import('./v3/HomeV3')");
     expect(home).not.toMatch(/from '\.\/v3\//);
     for (const file of ['src/App.tsx', 'src/main.tsx', 'src/index.css', 'src/sections/Header.tsx']) {
@@ -98,7 +98,7 @@ describe('V3 components', () => {
 
   it('film: poster first, video after load, none of it in the static page', () => {
     const src = read(`${V3}/FilmLayer.tsx`);
-    expect(src).toContain("preload(POSTER, { as: 'image', fetchPriority: 'high' })");
+    expect(read('src/sections/home/index.tsx')).toContain("preload('/home-v3/CocoTrip-A-poster.jpg', { as: 'image', fetchPriority: 'high' })");
     expect(src).toContain("window.addEventListener('load', onLoad, { once: true })");
     expect(src).toContain('prefers-reduced-motion: reduce');
     expect(src).toContain('saveData === true');

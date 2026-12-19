@@ -19,6 +19,9 @@ import { MemoryRouter, Routes, Route, Link, useLocation, useNavigate } from 'rea
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
+const look = vi.hoisted(() => ({ v3: true }));
+vi.mock('@/lib/homeV3Flag', () => ({ get HOME_V3() { return look.v3; } }));
+
 vi.hoisted(() => {
   (globalThis as unknown as { requestAnimationFrame: unknown }).requestAnimationFrame = () => 0;
   (globalThis as unknown as { cancelAnimationFrame: unknown }).cancelAnimationFrame = () => {};
@@ -169,6 +172,16 @@ describe('새 페이지의 스크롤 자리', () => {
     fireEvent.click(screen.getByText('back'));
     expect(container.textContent).toContain('Alpha screen');
     expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('새 디자인을 끄면 지금 사이트처럼 자리를 건드리지 않는다', () => {
+    look.v3 = false;
+    const scrollTo = vi.fn();
+    vi.stubGlobal('scrollTo', scrollTo);
+    render(<MemoryRouter initialEntries={['/alpha']}><SiblingRoutes /></MemoryRouter>);
+    fireEvent.click(screen.getByText('go beta'));
+    look.v3 = true;
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 });
 

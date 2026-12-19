@@ -263,7 +263,8 @@
 .ec-cream:not(#_) .customer-tour-addon-toggle:not(#_) .customer-tour-addon-mark { border: 1.5px solid var(--ec-option-line) !important; background: var(--ec-surface-raised) !important; }
 .ec-cream:not(#_) .customer-booking-body button[aria-pressed='true'] > div:first-child[class*='w-5'],
 .ec-cream:not(#_) .customer-tour-addon-toggle:not(#_)[aria-pressed='true'] .customer-tour-addon-mark { border-color: var(--ec-brand) !important; background: var(--ec-brand) !important; }
-.ec-cream:not(#_) .customer-booking-body button[aria-pressed] > div:first-child[class*='w-5'] svg { color: var(--ecp-white) !important; }
+.ec-cream:not(#_) .customer-booking-body button[aria-pressed] > div:first-child[class*='w-5'] svg,
+.ec-cream:not(#_) .customer-booking-body .customer-tour-addon-mark svg { color: var(--ecp-white) !important; }
 /* Surcharge, reduction, refund share: named in the component, see --booking-* there */
 /* Slot price: SlotPicker.tsx writes #FFD250 and #7EE29C inline; the browser reads them back as rgb. */
 .ec-cream:not(#_).cocotrip-mobile-booking-dialog span[style*='rgb(255, 210, 80)'] { color: var(--ec-notice) !important; }
