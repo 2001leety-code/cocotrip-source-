@@ -27,13 +27,14 @@ import { AIIntroModal } from '@/components/AIIntroModal';
 // /planner reuses — imported here so a direct /planner visit has them too.
 import '@/styles/home-dope.css';
 import '@/styles/editorial-planner.css';
-import { PlannerCreamHead, usePlannerCream } from './components/PlannerCreamHead'; // after the two night sheets
+import { PlannerCreamHead } from './components/PlannerCreamHead'; // after the two night sheets
 import { PAGE_STYLE } from './constants';
 import { pickPlannerCopy } from './plannerCopy';
 import { focusAndReveal } from '@/lib/motion';
 import { PlannerBriefNotes, PlannerEvidence } from './components/PlannerMasthead';
 import { PlannerWorkspaceRail } from './components/PlannerWorkspaceRail';
 import { usePlannerHandlers } from './hooks/usePlannerHandlers';
+import { usePlannerCream } from './hooks/usePlannerCream';
 import { resolveErrorMessage } from './hooks/errorMessages';
 import { TriviaLoadingAnimation } from './components/TriviaLoadingAnimation';
 import { QuickPreviewCard } from './components/QuickPreviewCard';

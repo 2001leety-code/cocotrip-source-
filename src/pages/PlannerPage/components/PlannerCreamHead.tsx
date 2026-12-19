@@ -1,11 +1,7 @@
-// Cream look (home V3 switch): the planner's photo head and its one scroll rule.
+// Cream look (home V3 switch): the planner's photo head.
 // Imported by ../index.tsx after the night sheets, so the cream sheets load after them;
 // every rule in them starts with `.ec-cream`.
-import { useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
 import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
-import { customerThemeClass } from '@/lib/customerNight';
-import { focusAndReveal } from '@/lib/motion';
 import type { Language } from '@/i18n';
 import type { PlannerCopy } from '../plannerCopy';
 import '@/lib/creamFonts';
@@ -22,25 +18,6 @@ const HEAD_PHOTO: HeadPhoto = {
   focus1280: '50% 45%',
   kogl: true,
 };
-
-/**
- * Whether this visit is cream. While it is, the result takes the form's place, so the page moves
- * to its top and focus lands on its title. A revision submit swaps the content without any scroll
- * of its own (handleRevisionSubmit).
- */
-export function usePlannerCream(status: string): boolean {
-  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
-  useEffect(() => {
-    if (!cream || status !== 'quickSuccess') return;
-    const result = document.getElementById('planner-quick-result');
-    const title = result?.querySelector<HTMLElement>('h2, h3');
-    if (!result || !title) return;
-    title.tabIndex = -1;
-    focusAndReveal(title);
-    result.scrollIntoView({ behavior: 'auto', block: 'start' });
-  }, [cream, status]);
-  return cream;
-}
 
 type ModeKey = 'ai' | 'course';
 
