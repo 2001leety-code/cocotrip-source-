@@ -22,7 +22,7 @@ vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: (req: any) =
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => db }));
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: FakeFieldValue }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn(async () => undefined) }));
-vi.mock('../../api/_shared/notify.js', () => ({ sendPlainOperatorAlert: vi.fn(async () => undefined) }));
+vi.mock('../../api/_shared/notify.js', async (original) => ({ ...(await original() as object), sendPlainOperatorAlert: vi.fn(async () => undefined) }));
 vi.mock('../../api/_shared/telegram-throttle.js', () => ({ throttledTelegramAlert: (args: any) => alertSpy(args) }));
 vi.mock('../../api/_shared/booking-change-emails.js', () => ({ sendBookingChangeEmail: (args: any) => mailSpy(args) }));
 vi.mock('../../api/_shared/booking-manage-token.js', async () => {
@@ -453,6 +453,15 @@ describe('date change — tour seat transfer', () => {
     expect(db.__get(PATH)!.manageLinkPending).toMatchObject({ version: 1 });
     expect(alertSpy).toHaveBeenCalledTimes(1);
     expect(alertSpy.mock.calls[0][0]).toMatchObject({ key: `manage-link-mail-failed-${ID}-1`, channel: 'admin', severity: 'high' });
+  });
+
+  // 2026-12-19 검토: 응답을 먼저 보내면 함수가 얼어 "메일 재전달 필요" 알림이 사라질 수 있다.
+  it('mail failure → the answer waits for the admin alert to finish', async () => {
+    mailSpy.mockResolvedValue({ sent: false, voucherAttached: false, error: 'smtp down' });
+    let alertDone = false;
+    alertSpy.mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => { alertDone = true; resolve({ ok: true }); }, 50)));
+    expect((await call(guestChange())).statusCode).toBe(200);
+    expect(alertDone).toBe(true);
   });
 
   it('pending clear is version-conditional — a newer change’s pending is not removed', async () => {

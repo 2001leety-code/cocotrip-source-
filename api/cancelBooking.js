@@ -92,7 +92,7 @@ async function sendRefundTelegram({ bookingRef, productType, paxCount, tourDate,
     `상품: ${escHtml(productType)} · ${paxCount}명 · ${escHtml(tourDate)}\n` +
     `고객: ${escHtml(userEmail)}\n` +
     `환불액: <b>$${refundUSD} (${refundPercent}%)</b>\n` +
-    `사유: ${escHtml(reason) || '-'}`;
+    `고객 사유: ${escHtml(reason) || '-'}`;
   // (2) dispatch 채널 — 배차에서 빼라는 알림 (운행 정보 포함)
   const route = [pickupLocation, dropoffLocation].filter(Boolean).join(' → ') || '-';
   const dispatchMsg =
@@ -101,7 +101,7 @@ async function sendRefundTelegram({ bookingRef, productType, paxCount, tourDate,
     `상품: ${escHtml(productType)} · ${paxCount}명\n` +
     `날짜: ${escHtml(tourDate)}\n` +
     `경로: ${escHtml(route)}\n` +
-    `사유: ${escHtml(reason) || '-'}` +
+    `고객 사유: ${escHtml(reason) || '-'}` +
     airportPlainLine(airport);
 
   // (3) operator A 채널 — admin 본인 즉시 가시성 (PR-G). booking 봇 분리 운영 중에도 메인 봇으로
@@ -110,7 +110,7 @@ async function sendRefundTelegram({ bookingRef, productType, paxCount, tourDate,
     `💸 환불 처리 — <code>${escHtml(bookingRef)}</code>\n` +
     `${escHtml(userEmail)}\n` +
     `$${refundUSD} (${refundPercent}%)\n` +
-    `사유: ${escHtml(reason) || '-'}\n` +
+    `고객 사유: ${escHtml(reason) || '-'}\n` +
     `→ /admin/refunds 에서 확인`;
 
   // PR #457 (Audit Y-H13 — 2026-05-16): inspect Promise.allSettled results.

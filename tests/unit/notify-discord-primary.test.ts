@@ -163,13 +163,12 @@ describe('기본값 = 지금과 똑같다', () => {
     expect(to('telegram')).toHaveLength(2);
   });
 
-  it('지금 운영처럼 두 값이 다 없으면 디스코드 0번, 텔레그램만 — 시간 제한도 안 붙는다', async () => {
+  it('지금 운영처럼 두 값이 다 없으면 디스코드 0번, 텔레그램만', async () => {
     delete process.env.DISCORD_WEBHOOK_URL;
     expect(await notify('booking', text)).toMatchObject({ ok: true, delivery: 'sent', messageId: 7 });
     await sendPlainOperatorAlert('🟡 [예약 변경]\nCT-20261219-AB12');
     expect(to('discord')).toHaveLength(0);
     expect(to('telegram').map((c) => c.body.text)).toEqual([text, '🟡 [예약 변경]\nCT-20261219-AB12']);
-    for (const [, init] of vi.mocked(fetch).mock.calls) expect(init).not.toHaveProperty('signal');
   });
 
   it('텔레그램 설정이 없을 때의 결과도 그대로: skipped / 오류 던짐 / no_token_or_chat', async () => {
@@ -236,10 +235,27 @@ describe('OPERATOR_ALERT_PRIMARY=discord', () => {
     expect(plainError).toHaveBeenCalledWith('[notify:plain] 운영자 알림 실패:', 'unknown');
   });
 
-  it('대신 보내는 텔레그램에는 시간 제한이 붙는다(디스코드가 이미 시간을 썼다)', async () => {
-    discordReply = () => reply(500);
-    await notify('booking', text);
-    expect(vi.mocked(fetch).mock.calls.at(-1)![1]).toHaveProperty('signal');
+  it.each([
+    ['notify', () => notify('booking', text)],
+    ['notifyLong', () => notifyLong('booking', `<b>제목</b>\n${'가'.repeat(9000)}`)],
+    ['notifyOperator', () => notifyOperator('refund', text)],
+    ['sendMessage', () => sendMessage(text).catch((e: Error) => ({ ok: false, delivery: 'unknown', thrown: e.message }))],
+  ])('%s: 대신 보내는 텔레그램이 답이 없으면 5초 뒤 unknown 으로 끝난다', async (_n, send) => {
+    vi.useFakeTimers();
+    discordReply = () => reply(404);
+    telegramReply = () => new Promise(() => {});
+    let done: any;
+    void send().then((r: any) => { done = r; });
+    await vi.advanceTimersByTimeAsync(4900);
+    expect(done).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(done).toMatchObject({ ok: false, delivery: 'unknown' });
+  });
+
+  it('잘못된 웹훅 주소 = 나간 적 없음(rejected), 요청 0번', async () => {
+    process.env.DISCORD_WEBHOOK_URL = 'not a url';
+    expect(await sendDiscord(text)).toEqual({ ok: false, delivery: 'rejected', error: 'discord_bad_url' });
+    expect(to('discord')).toHaveLength(0);
   });
 
   it.each([['rejected', 404], ['unknown', 500], ['skipped', 0]])('%s + 텔레그램 설정 없음 → 디스코드 결과 그대로', async (delivery, status) => {

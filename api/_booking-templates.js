@@ -23,7 +23,7 @@ export function cancelTelegramMsg({ bookingRef, productType, paxCount, tourDate,
     `상품: ${productType} · ${paxCount}명 · ${tourDate}\n` +
     `고객: ${userEmail}\n` +
     `환불: $${refundUSD} (${refundPercent}%)\n` +
-    `사유: ${reason || '-'}` +
+    `고객 사유: ${reason || '-'}` +
     airportPlainLine(airport)
   );
 }

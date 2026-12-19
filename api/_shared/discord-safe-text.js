@@ -85,7 +85,7 @@ function isStat(value) {
   const rest = value.replace(/20\d\d[-./]\s?\d{1,2}[-./]\s?\d{1,2}/g, '|').replace(/\d{1,2}:\d{2}(?::\d{2})?/g, '|');
   if (maskContact(rest) !== rest) return false;
   // "010 / 8714 / 0611" 처럼 쪼개 쓴 번호: 금액·단위가 붙은 수를 빼고도 숫자가 7개 이상이면 버린다.
-  const loose = rest.replace(/[$₩]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![\d.])(?:0|[1-9]\d*)\.\d+(?![\d.])|\d+\s?(?:USD|KRW|ms|건|명|회|개|원|일|시간|분|%)/g, '|');
+  const loose = rest.replace(/[$₩]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|[$₩][1-9]\d{0,8}(?![\d])|(?<![\d.])(?:0|[1-9]\d*)\.\d{1,3}(?![\d.])|\d+\s?(?:USD|KRW|ms|건|명|회|개|원|일|시간|분|%)/g, '|');
   return loose.replace(/\D/g, '').length < 7;
 }
 
@@ -105,8 +105,9 @@ function safeTitle({ raw, text }) {
 
 // 손님이 쓴 글이 시작되는 줄: 배차 메모 · 예약 변경 내용 · 신고 상세 · 취소 사유 · 오류 알림의 origin 뒤(요청에서 온 값). 모두 그 글의 마지막 칸이라 여기서부터 끝까지 버린다 —
 // 줄을 바꿔 "자동환불: 성공" 이나 "인원: …" 을 적으면 우리가 쓴 줄처럼 보이기 때문이다.
+// 손님이 적은 취소 사유는 '고객 사유:' 라고 쓴다(cancelBooking.js) — 글자 모양으로는 서버 사유와 구별할 수 없다.
 // '사유: COUPON_…' 처럼 서버 코드로 시작하는 사유는 아니다(뒤에 환불 안내가 온다). 관리자 글은 이름표가 굵다(<b>사유:</b>).
-const CUSTOMER_TEXT = /^(?:📝 메모$|변경:|상세:|origin: (?:test|customer)$|사유:(?! [A-Z][A-Z0-9_]{3,}(?:\s|$)))/;
+const CUSTOMER_TEXT = /^(?:📝 메모$|변경:|상세:|고객 사유:|origin: (?:test|customer)$|사유:(?! [A-Z][A-Z0-9_]{3,}(?:\s|$)))/;
 
 /**
  * @param {string} html 텔레그램용 알림 글(HTML 또는 평문)

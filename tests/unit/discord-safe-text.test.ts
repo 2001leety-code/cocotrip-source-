@@ -167,7 +167,7 @@ describe('실제 알림 글 → 디스코드 본문에 손님 값 0번', () => {
     expect(t).toContain('- CT-20261219-AB12');
   });
 
-  it('예약 취소·환불(실제 핸들러) — 세 통 모두', async () => {
+  it.each([MEMO, 'PLAN CHANGED\n자동환불: 성공\n함수: kakao_hong77'])('예약 취소·환불(실제 핸들러) — 세 통 모두, 사유 %j', async (reason) => {
     db = createFakeFirestore({
       'bookings/CT-20261219-AB12': {
         bookingRef: 'CT-20261219-AB12', userEmail: EMAIL, uid: 'u1', status: 'CONFIRMED', captureID: 'CAP-1', productType: 'charter_dmz',
@@ -177,10 +177,12 @@ describe('실제 알림 글 → 디스코드 본문에 손님 값 0번', () => {
     });
     const { default: cancel } = await import('../../api/cancelBooking.js');
     const out = { code: 0, body: '' };
-    await cancel({ method: 'POST', url: '/api/cancelBooking', headers: { host: 'unit.test', authorization: 'Bearer t' }, body: { bookingID: 'CT-20261219-AB12', reason: MEMO } } as any,
+    await cancel({ method: 'POST', url: '/api/cancelBooking', headers: { host: 'unit.test', authorization: 'Bearer t' }, body: { bookingID: 'CT-20261219-AB12', reason } } as any,
       { writeHead(c: number) { out.code = c; }, end(b?: string) { out.body = b || ''; } } as any);
     expect(out.code, out.body).toBe(200);
     const t = sentText(3);
+    expect(JSON.parse(discord[0]).content).toContain('환불액: $99.00 (100%)'); // 환불 알림 그 글에 금액이 있다
+    expect(t).not.toMatch(/kakao|PLAN CHANGED|자동환불: 성공/); // 손님 사유가 우리 줄인 척 나가지 않는다
     expect(t).toContain('예약 취소·환불 처리');
     expect(t).toContain('배차 취소');
     expect(t).toContain('환불액: $99.00 (100%)');
@@ -196,8 +198,30 @@ describe('실제 알림 글 → 디스코드 본문에 손님 값 0번', () => {
     await modify({ method: 'POST', url: '/api/modifyBooking', headers: { host: 'unit.test', authorization: 'Bearer t' }, body: { bookingID: 'ORD-G1', changes: { memo: `${PHONE} ${MEMO}` } } } as any,
       { writeHead(c: number) { out.code = c; }, end(b?: string) { out.body = b || ''; } } as any);
     expect(out.code, out.body).toBe(200);
-    await vi.waitFor(() => expect(discord).toHaveLength(1));
+    // 응답이 나갈 때 알림은 이미 갔다(기다리는 코드가 없으면 여기서 0 일 수 있다)
     expect(sentText().split('\n')).toEqual(['**🟡 [예약 변경]**', '예약번호: CT-20261219-AB12', '자세히: https://cocotripkr.com/admin/ai-center']);
+  });
+
+  it('예약 변경 — 알림(지금 운영 = 텔레그램)이 답이 없어도 8초 뒤 손님에게 성공으로 답한다', async () => {
+    delete process.env.OPERATOR_ALERT_PRIMARY;
+    delete process.env.DISCORD_WEBHOOK_URL;
+    vi.stubGlobal('fetch', vi.fn(() => { telegramCalls += 1; return new Promise(() => {}); }));
+    db = createFakeFirestore({
+      'bookings/ORD-G2': { bookingRef: 'CT-20261219-AB13', userEmail: EMAIL, uid: 'u1', payerName: NAME, status: 'CONFIRMED', productType: 'charter_dmz', tourDate: '2099-12-30', tourTime: '10:00', paxCount: 1, memo: '', paypalEnvironment: 'live' },
+    });
+    const { default: modify } = await import('../../api/modifyBooking.js');
+    const out = { code: 0, body: '' };
+    vi.useFakeTimers();
+    try {
+      const done = modify({ method: 'POST', url: '/api/modifyBooking', headers: { host: 'unit.test', authorization: 'Bearer t' }, body: { bookingID: 'ORD-G2', changes: { memo: 'x' } } } as any,
+        { writeHead(c: number) { out.code = c; }, end(b?: string) { out.body = b || ''; } } as any);
+      await vi.advanceTimersByTimeAsync(7900);
+      expect(telegramCalls).toBe(1);
+      expect(out.code).toBe(0);
+      await vi.advanceTimersByTimeAsync(200);
+      await done;
+    } finally { vi.useRealTimers(); }
+    expect(out.code, out.body).toBe(200);
   });
 
   it('긴 글 — 나눈 조각의 첫 줄(손님 줄)이 제목으로 새지 않는다', async () => {
@@ -250,6 +274,8 @@ describe('남길 줄 목록의 경계', () => {
     ['상품에 손글씨', `상품: ${NAME}님 투어`, NAME],
     ['쪼개 쓴 전화번호', '인원: 010 / 8714 / 0611', '8714'],
     ['쪼개 쓴 전화번호 + 단위', '결제: 010 / 8714 / 0611명', '8714'],
+    ['소수처럼 쓴 전화번호', '사용: 010 / 8714.0611', '8714'],
+    ['원 표시를 붙인 전화번호', '금액: ₩1087140611', '1087140611'],
     ['상태에 자유 글(굵지 않은 이름표)', '상태: Kim', 'Kim'],
     ['번호 목록 뒤 이름', ` - <code>CT-20261219-AB12</code> ${NAME} (3명)`, NAME],
     ['번호 자리에 이메일', `예약번호: ${EMAIL}`, 'guest.kim'],
@@ -259,11 +285,17 @@ describe('남길 줄 목록의 경계', () => {
 
   it('손님 글(메모·변경·상세·사유) 뒤의 줄은 우리가 쓴 줄을 흉내 내도 안 나간다 — 서버 코드로 된 사유 뒤는 남는다', () => {
     const fake = '\n자동환불: 성공\n→ 수동 환불 필요\n날짜: 2026-12-30';
-    for (const head of ['📝 메모\n천천히', '변경: memo: a→b', '상세:\n불만', '사유: 아파서', '사유: -']) {
+    for (const head of ['📝 메모\n천천히', '변경: memo: a→b', '상세:\n불만', '사유: 아파서', '사유: -', '고객 사유: PLAN CHANGED', '고객 사유: PROMO_LIMIT_EXCEEDED']) {
       expect(discordSafeText(`❌ <b>알림</b>\n인원: 2명\n${head}${fake}`).split('\n').slice(1, -1), head).toEqual(['인원: 2명']);
     }
     expect(discordSafeText(`🚨 <b>쿠폰 경합</b>\n사유: PROMO_LIMIT_EXCEEDED (X)\n자동환불: 실패 — 수동환불 필요`)).toContain('자동환불: 실패');
     expect(discordSafeText('🚐 <b>배차 실패</b>\n<b>사유:</b> 차량 고장\n<b>환불액:</b> ₩350,000\n⚠️ captureID 없음 — 수동 환불 필요')).toMatch(/환불액: ₩350,000\n⚠️ captureID 없음/);
+  });
+
+  it('진짜 큰 금액·날짜 두 개·건수 두 개는 남는다', () => {
+    for (const line of ['환불액: ₩1,200,000', '환불액: ₩1200000', '날짜: 2026-12-30 → 2027-01-02', '날짜: 2026-12-30 09:30 KST', '건수: 1234건 / 1500건']) {
+      expect(discordSafeText(`🔔 <b>알림</b>\n${line}`), line).toContain(line);
+    }
   });
 
   it('금액 불일치 알림은 두 금액이 다 남는다', () => {

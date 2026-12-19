@@ -47,7 +47,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── 디스코드 (2026-06-15 미러, 2026-12-19 결과·주 길 스위치) ──
 
-const DISCORD_BUDGET_MS = 5000; // 다시 보내기까지 합친 시간. 15초 안에 끝나야 하는 견적 문의에서도 텔레그램으로 대신 보낼 틈을 남긴다.
+/** ms 안에 안 끝나면 late 를 돌려준다(하던 일은 그대로 둔다). 알림이 늦다고 부른 일까지 멈추지 않게. */
+export function within(ms, promise, late) {
+  let timer;
+  return Promise.race([promise, new Promise((resolve) => { timer = setTimeout(() => resolve(late), ms); })]).finally(() => clearTimeout(timer));
+}
+
+const DISCORD_BUDGET_MS = 5000; // 한 조각을 다시 보내기까지 합친 시간. 15초 안에 끝나야 하는 견적 문의에서도 텔레그램으로 대신 보낼 틈을 남긴다.
 
 /**
  * 웹훅 1번. 429 는 알려 준 시간만큼(2초까지만) 기다렸다 한 번만 다시 — 더 기다리라면 바로 rejected(대신 보내기로 넘긴다).
@@ -55,6 +61,13 @@ const DISCORD_BUDGET_MS = 5000; // 다시 보내기까지 합친 시간. 15초 �
  * 주소가 비밀이라 오류 원문은 남기지 않는다.
  */
 async function postDiscord(url, content) {
+  let target;
+  try {
+    target = new URL(url);
+    target.searchParams.set('wait', 'true');
+  } catch {
+    return { ok: false, delivery: 'rejected', error: 'discord_bad_url' }; // 요청이 나간 적 없다
+  }
   const started = Date.now();
   for (let attempt = 0; ; attempt++) {
     let waitMs;
@@ -62,8 +75,6 @@ async function postDiscord(url, content) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), Math.min(4000, DISCORD_BUDGET_MS - (Date.now() - started)));
     try {
-      const target = new URL(url);
-      target.searchParams.set('wait', 'true');
       const res = await fetch(target.href, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -129,7 +140,7 @@ export function operatorAlertPrimary(envSource = process.env) {
  *   telegram: 디스코드 사본을 병렬로 시작(텔레그램 지연 0), 끝날 때 완료 보장(서버리스 drop 방지). 텔레그램 결과를 그대로 돌려준다.
  *   discord : 텔레그램을 부르지 않고 디스코드 결과를 돌려준다. 안 갔거나 모르면 텔레그램 설정이 살아 있는 동안 대신 보낸다.
  *             둘 다 실패했는데 디스코드가 unknown 이었으면 끝까지 unknown 이다 — 텔레그램이 거절했다고 "안 갔다"가 되면 같은 알림이 또 간다.
- * @param {{ discordText: string|null, telegramReady: boolean, telegram: (signal?: AbortSignal) => Promise<any> }} args
+ * @param {{ discordText: string|null, telegramReady: boolean, telegram: () => Promise<any> }} args
  */
 export async function deliverOperatorAlert({ discordText, telegramReady, telegram }) {
   if (isPreviewSuppressed('telegram')) return operatorSuppressedReceipt('telegram');
@@ -144,7 +155,8 @@ export async function deliverOperatorAlert({ discordText, telegramReady, telegra
   const result = await sendDiscord(discordText);
   if (result.ok || !telegramReady) return result;
   console.warn('[notify:discord] 실패 → 텔레그램으로 대신 보냄:', result.delivery);
-  const backup = await telegram(AbortSignal.timeout(5000)); // 이미 최대 5초를 썼다 — 대신 보내기에만 시간 제한
+  // 이미 디스코드에 시간을 썼다 — 대신 보내기는 5초까지만 기다린다(긴 글·어느 봇이든 여기 한 곳에서).
+  const backup = await within(5000, telegram(), { ok: false, delivery: 'unknown', error: 'telegram_timeout' });
   return backup && backup.ok === false && result.delivery === 'unknown' ? { ...backup, delivery: 'unknown' } : backup;
 }
 
@@ -156,13 +168,12 @@ export async function sendPlainOperatorAlert(text) {
   const result = await deliverOperatorAlert({
     discordText: text,
     telegramReady,
-    telegram: async (signal) => {
+    telegram: async () => {
       if (!telegramReady) return { ok: false, delivery: 'skipped' };
       const res = await fetch(`${TELEGRAM_API}/bot${token}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ chat_id: chatId, text }),
-        ...(signal ? { signal } : {}),
       });
       return { ok: res.ok, delivery: res.ok ? 'sent' : 'unknown' };
     },
@@ -238,7 +249,7 @@ function resolveToken(channel) {
  */
 export async function notify(channel, text, options = {}) {
   if (isPreviewSuppressed('telegram')) return operatorSuppressedReceipt('telegram', channel);
-  return deliverNotify(channel, text, options, (signal) => sendTelegram(channel, text, options, signal));
+  return deliverNotify(channel, text, options, () => sendTelegram(channel, text, options));
 }
 
 async function deliverNotify(channel, text, options, telegram) {
@@ -250,7 +261,7 @@ async function deliverNotify(channel, text, options, telegram) {
   return { channel, ...result };
 }
 
-async function sendTelegram(channel, text, options, signal) {
+async function sendTelegram(channel, text, options) {
   const token = resolveToken(channel);
   // 2026-07-11 (3단계-A): options.chatId — 테스트 알림 분리 채널(TELEGRAM_TEST_CHAT_ID) 용
   const chatId = options.chatId || process.env.TELEGRAM_CHAT_ID;
@@ -280,7 +291,6 @@ async function sendTelegram(channel, text, options, signal) {
       disable_web_page_preview: true,
       ...(options.replyMarkup ? { reply_markup: options.replyMarkup } : {}),
     }),
-    ...(signal ? { signal } : {}),
   });
 
   try {
