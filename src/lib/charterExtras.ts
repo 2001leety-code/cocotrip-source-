@@ -94,6 +94,17 @@ export function charterAddonLabel(key: string, language: string | null | undefin
   return entry ? entry[lang] : (fallback || key);
 }
 
+/**
+ * 돈을 낸 선택 항목을 예약 메모에 한 조각으로 남긴다. 서버는 options 를 값 계산에만 쓰고 저장하지 않아서,
+ * 이 조각이 없으면 운영자도 기사도 손님이 가이드·팻말·카시트를 산 것을 모른다(2026-12-19).
+ * 투어 예약창의 'Add-ons: …' 와 같은 머리 — 확인 메일의 "요청 받음" 줄도 이 머리를 읽는다. 가격 키 아님.
+ */
+export function charterAddOnMemo(options: WizardState['options'] | null | undefined): string {
+  const o = options || {};
+  const keys = [o.licensedGuide === true && 'licensed_guide', o.airportPicket === true && 'airport_picket', o.childSeat === true && 'child_seat'].filter(Boolean);
+  return keys.length ? `Add-ons: ${keys.join(', ')}` : '';
+}
+
 /** createPaypalOrder body.options 페이로드 — boolean true 만 전달 (서버 sanitize 와 동형). */
 export function charterOptionsBody(options: WizardState['options'] | null | undefined): {
   licensedGuide: boolean; airportPicket: boolean; childSeat: boolean; night: boolean;
