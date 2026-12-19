@@ -150,12 +150,12 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
   const isAdmin = !!(user?.email && ADMIN_EMAIL && user.email.toLowerCase() === ADMIN_EMAIL);
   const location = useLocation();
   const navigate = useNavigate();
-  // Home and the exact /planner entry wear Home's chrome (home-dope.css).
-  // Every other route keeps the shared night shell.
-  const isHomeChrome = isHomeChromePath(location.pathname);
-  const homeChrome = isHomeChrome ? ' home-dope-chrome' : '';
   // Radix menus portal to <body>, outside App's theme scope (`.ec-night` / `.ec-cream`) — carry it on the content.
   const themeClass = customerThemeClass(location.pathname);
+  // Home, the exact /planner entry (home-dope.css) and every cream page (its own sheet) wear
+  // Home's chrome. Every other route keeps the shared night shell.
+  const isHomeChrome = isHomeChromePath(location.pathname) || themeClass === 'ec-cream';
+  const homeChrome = isHomeChrome ? ' home-dope-chrome' : '';
   const nightPortal = themeClass ? ` ${themeClass}` : '';
   // Presentation only: home between 768–1279 collapses the nav into the full-screen
   // menu. `isMobile` still drives every control, handler and permission below.

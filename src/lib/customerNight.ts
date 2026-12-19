@@ -48,7 +48,7 @@ export function customerThemeClass(pathname: string): 'ec-cream' | 'ec-night' | 
 /**
  * Routes that wear Home's own chrome (header/menu/footer from home-dope.css):
  * Home and the exact Planner entry only. `/planner/share/*` and every other
- * night route keep the shared night shell.
+ * night route keep the shared night shell. Cream pages wear it too, by theme (Header.tsx).
  */
 export function isHomeChromePath(pathname: string): boolean {
   return pathname === '/' || pathname === '/planner';
