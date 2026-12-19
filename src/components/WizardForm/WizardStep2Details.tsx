@@ -21,6 +21,10 @@ import { CITY_NAME_BY_KEY } from './zoneHelpers';
 import { calcVehicleCount } from '@/lib/luggageVehicle';
 import { HotelSuggestInput } from './HotelSuggestInput';
 import { formatDateOnly, kstTodayISO, kstTomorrowLocalDate } from './dateOnly';
+import { customerThemeClass } from '@/lib/customerNight';
+
+/** The select drawer is drawn on <body>, outside the page's theme scope, so it carries the route's scope itself. */
+const drawerTheme = () => customerThemeClass(window.location.pathname) || 'ec-night';
 
 const ZoneRecommender = lazy(() =>
   import('./ZoneRecommender').then(m => ({ default: m.ZoneRecommender })),
@@ -578,7 +582,7 @@ export function WizardStep2Details(props: Step2Props) {
                 label: opt.label,
               }))}
               icon={<Plane className="w-4 h-4 text-ec-ink-3" />}
-              contentClassName="ec-night"
+              contentClassName={drawerTheme()}
             />
           </div>
         </div>
@@ -605,7 +609,7 @@ export function WizardStep2Details(props: Step2Props) {
                 label: opt.label,
               }))}
               icon={<Plane className="w-4 h-4 text-ec-ink-3" />}
-              contentClassName="ec-night"
+              contentClassName={drawerTheme()}
             />
           </div>
           {departureTerminal && departureTerminal !== arrivalTerminal && (

@@ -40,6 +40,7 @@ import { CoursePlaceSearch, type CoursePlacePick } from './courseBuilder/CourseP
 import { CourseMiniMap } from './courseBuilder/CourseMiniMap';
 import type { TransitStepLike } from '@/lib/routeSegments';
 import { fillPrice } from '@/lib/aiPlannerPrice';
+import { customerThemeClass } from '@/lib/customerNight';
 import { trackCourseBuilderEvent, type CourseBuilderSource } from './courseBuilder/courseBuilderAnalytics';
 
 // ── i18n (4-lang 컴포넌트 로컬 — AddressAutocomplete 패턴) ───────────────
@@ -908,7 +909,8 @@ export function CourseBuilderShell() {
           Escape 닫기·트리거로 포커스 복귀는 프리미티브가 보장 — 여기서는 초기 포커스
           (제목 입력)·실제 form submit·필수값·busy state·44px 닫기 버튼만 배선한다. */}
       <Dialog open={showSave} onOpenChange={(open) => { if (!open) setShowSave(false); }}>
-        <DialogContent showCloseButton={false} className="ec-night max-w-xs border-ec-line bg-ec-raised text-ec-ink">
+        {/* Drawn on <body>, outside the page's theme scope: it carries the route's scope itself. */}
+        <DialogContent showCloseButton={false} className={`${customerThemeClass(window.location.pathname) || 'ec-night'} max-w-xs border-ec-line bg-ec-raised text-ec-ink`}>
           <button
             type="button"
             onClick={() => setShowSave(false)}
