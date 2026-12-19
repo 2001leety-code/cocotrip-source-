@@ -14,7 +14,8 @@ import { initSentry } from './lib/sentry'
 import { captureStayCodeFromUrl } from './lib/stayCode'
 import { startPrerenderReadySignal } from './lib/prerenderReady.mjs'
 import { exposeBuildIdentifier, exposeNavigationDiagnostic } from './lib/buildIdentity'
-import { whenFullCssLoaded } from './lib/fullCssReady'
+import { whenFullCssLoaded, whenPageCodeLoaded } from './lib/fullCssReady'
+import { loadPage } from './lib/firstPage'
 import { HOME_V3 } from './lib/homeV3Flag'
 
 // 공개 커밋 식별자만 노출한다. 고객 데이터·비밀값은 포함하지 않고 화면에도 표시하지 않는다.
@@ -99,14 +100,23 @@ if (hasAnalyticsConsent()) {
 }
 
 // 굽기 HTML 이 다른 주소용이면 index.html 의 짧은 스크립트가 본문(#root main)을 숨겨 둔다(홈 HTML 이 /mypage 등으로 내려간 경우).
-// 앱의 첫 화면이 붙은 그 커밋에서(그리기 전) 푼다.
+// 앱의 첫 화면이 붙은 그 커밋에서(그리기 전) 푼다. 굽기 HTML 이 달고 온 머리말 표시도 같이 뗀다(prerender-strip.mjs stampHeroMarks).
+// 앞에 있는 형제라 <App /> 안의 화면이 제 표시를 붙이기 전에 돈다.
 function RevealRoot() {
-  useLayoutEffect(() => { document.getElementById('cc-route-mismatch')?.remove(); }, []);
+  useLayoutEffect(() => {
+    document.getElementById('cc-route-mismatch')?.remove();
+    // The page's own head keeps the marks of the static page up to date (useHeadMarks.ts, HeroFilm.tsx); taken
+    // away here first, the header would fade to cream and back.
+    if (document.querySelector('.v3-hero, .page-head--overlay, .ph-mark:not(.page-head *)')) return;
+    document.documentElement.removeAttribute('data-hero-top');
+    document.documentElement.removeAttribute('data-hero-inview');
+  }, []);
   return null;
 }
 
 // 굽기 HTML 은 기본 스타일을 막지 않고 받는다 — 다 받기 전에 그리면 굽기에 없던 요소가 밀린다(lib/fullCssReady.ts).
-void whenFullCssLoaded().then(() => {
+// 새 디자인은 그 쪽의 코드까지 받은 뒤에 그린다 — 굽기 화면과 앱 사이에 회색 자리표시가 끼지 않는다.
+void Promise.all([whenFullCssLoaded(), HOME_V3 && whenPageCodeLoaded(() => loadPage(location.pathname))]).then(() => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <RevealRoot />

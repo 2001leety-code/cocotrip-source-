@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { normalizeRoutePath, stampPrerenderRoute } from '../../scripts/lib/prerender-strip.mjs';
+import { normalizeRoutePath, stampHeroMarks, stampPrerenderRoute } from '../../scripts/lib/prerender-strip.mjs';
 
 // 2026-11-24: routes that are not prerendered (/mypage, /my-plans/…, /booking/manage, /s/…) are served
 // the prerendered HOME html by Vercel's rewrite, so the home page showed until the app replaced it.
@@ -57,7 +57,47 @@ describe('stampPrerenderRoute', () => {
   });
 
   it('vite.config.ts stamps every prerendered route in postProcess', () => {
-    expect(read('vite.config.ts')).toMatch(/renderedRoute\.html = stampPrerenderRoute\(stripPrerenderOnlyTags\(renderedRoute\.html\), renderedRoute\.originalRoute\)/);
+    expect(read('vite.config.ts')).toMatch(/renderedRoute\.html = stampPrerenderRoute\(stampHeroMarks\(stripPrerenderOnlyTags\(renderedRoute\.html\)\), renderedRoute\.originalRoute\)/);
+  });
+});
+
+describe('stampHeroMarks: a static page with the header on its photo says so', () => {
+  const page = (cls: string) => `<!DOCTYPE html><html lang="en"><body><div class="${cls}"></div></body></html>`;
+
+  it('marks the new home and the photo heads, nothing else', () => {
+    expect(stampHeroMarks(page('ec-cream v3-hero'))).toContain('<html data-hero-top="" data-hero-inview="" lang="en">');
+    expect(stampHeroMarks(page('page-head page-head--overlay'))).toContain('<html data-hero-top="" lang="en">');
+    expect(stampHeroMarks(page('ph-mark'))).toContain('<html data-hero-top="" lang="en">'); // tour detail
+    const noOverlay = '<html><header class="page-head"><span class="ph-mark"></span></header></html>';
+    expect(stampHeroMarks(noOverlay)).toBe(noOverlay);
+    for (const cls of ['home-dope-hero', 'page-head', 'v3-hero__top', 'xv3-hero']) expect(stampHeroMarks(page(cls)), cls).toBe(page(cls));
+  });
+
+  it('the marks go with the first commit of the app, and at once when the html belongs to another address', () => {
+    const main = read('src/main.tsx');
+    expect(main).toMatch(/document\.documentElement\.removeAttribute\('data-hero-top'\);\s*document\.documentElement\.removeAttribute\('data-hero-inview'\);/);
+    // ...but not when the page that mounts has a photo head of its own: it keeps the marks, the header does not blink.
+    const owner = main.match(/if \(document\.querySelector\('([^']+)'\)\) return;\s*document\.documentElement\.removeAttribute\('data-hero-top'\)/)?.[1] || '';
+    const owns = (inner: string) => {
+      const doc = document.implementation.createHTMLDocument();
+      doc.body.innerHTML = inner;
+      return doc.querySelector(owner) !== null;
+    };
+    expect(owns('<section class="v3-hero"></section>')).toBe(true);
+    expect(owns('<header class="page-head page-head--overlay"><span class="ph-mark"></span></header>')).toBe(true);
+    expect(owns('<main><span class="ph-mark"></span></main>')).toBe(true); // tour detail
+    expect(owns('<header class="page-head"><span class="ph-mark"></span></header>')).toBe(false);
+    expect(owns('<main class="ec-root"></main>')).toBe(false);
+    const html = document.documentElement;
+    const mark = () => { html.setAttribute('data-hero-top', ''); html.setAttribute('data-hero-inview', ''); };
+    mark();
+    runGuard('/', '/mypage');
+    expect([html.hasAttribute('data-hero-top'), html.hasAttribute('data-hero-inview')]).toEqual([false, false]);
+    mark();
+    runGuard('/', '/');
+    expect([html.hasAttribute('data-hero-top'), html.hasAttribute('data-hero-inview')]).toEqual([true, true]);
+    html.removeAttribute('data-hero-top');
+    html.removeAttribute('data-hero-inview');
   });
 });
 

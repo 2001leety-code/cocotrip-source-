@@ -14,13 +14,14 @@ import { ItinerarySpecimen } from './ItinerarySpecimen';
 import { ClosingSections } from './ClosingSections';
 import { RegionLinks, type RegionLink } from './RegionLinks';
 import { HOME_V3 } from '@/lib/homeV3Flag';
+import { page } from '@/lib/firstPage';
 
 /** The film's poster is the largest paint: asked for below, not in FilmLayer, so it does not wait for the HomeV3
  *  chunk. An upright phone loads only the part it shows (15 KB, not 38); same query in home-v3-base.css. */
 const UPRIGHT_PHONE = '(max-width: 767px) and (max-aspect-ratio: 5/8)';
 
 // Home V3 (2026-12-19) waits behind its flag in a chunk of its own.
-const HomeV3 = lazy(() => import('./v3/HomeV3').then((m) => ({ default: m.HomeV3 })));
+const HomeV3 = lazy(page('home-v3', () => import('./v3/HomeV3').then((m) => ({ default: m.HomeV3 }))));
 
 /**
  * Home — Korea Editorial Concierge (2026-08-10).

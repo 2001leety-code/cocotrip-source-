@@ -31,3 +31,15 @@ export function stampPrerenderRoute(html, route) {
   const value = normalizeRoutePath(route).replace(/[&"<>]/g, (c) => `&#${c.charCodeAt(0)};`);
   return html.replace(/<html\b/i, () => `<html ${PRERENDER_ROUTE_ATTR}="${value}"`);
 }
+
+// 2026-12-20: 사진 위에 머리말이 얹히는 쪽(크림 새 디자인)은 그 표시를 굽기 HTML 에도 적는다. 없으면 앱이 뜰 때까지
+// 머리말이 크림색이었다가 투명하게 바뀌고, 홈에서는 대화 단추가 나왔다 사라진다. 앱의 첫 커밋이 떼고(src/main.tsx RevealRoot)
+// 그 뒤로는 화면이 스스로 붙인다(useHeadMarks.ts · HeroFilm.tsx). 스위치가 꺼진 화면에는 두 이름이 없어 아무 일도 없다.
+export function stampHeroMarks(html) {
+  if (typeof html !== 'string') return html;
+  const has = (name) => new RegExp(`\\sclass="(?:[^"]*\\s)?${name}(?:\\s[^"]*)?"`).test(html);
+  // ph-mark 만 있고 page-head 가 없는 쪽 = 투어 상세(어두운 띠를 스스로 만든다, HeadMark.tsx).
+  const photo = has('page-head--overlay') || (has('ph-mark') && !has('page-head'));
+  const marks = has('v3-hero') ? ' data-hero-top="" data-hero-inview=""' : photo ? ' data-hero-top=""' : '';
+  return marks ? html.replace(/<html\b/i, () => `<html${marks}`) : html;
+}

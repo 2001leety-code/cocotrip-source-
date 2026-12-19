@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { CRITICAL_CSS_OPTIONS, collapseClassWhitespace, criticalCssPlugin, hoistHighPriorityImagePreloads, inlineCriticalCss } from '../../scripts/lib/critical-css.mjs';
-import { whenFullCssLoaded } from '../../src/lib/fullCssReady';
+import { whenFullCssLoaded, whenPageCodeLoaded } from '../../src/lib/fullCssReady';
 import { SkyLayer } from '../../src/sections/home/SkyLayer';
 void React;
 
@@ -160,6 +160,79 @@ describe('criticalCssPlugin', () => {
   });
 });
 
+describe('whenPageCodeLoaded', () => {
+  const noPage = () => undefined;
+  const pageWith = (files: string[]) => {
+    const doc = document.implementation.createHTMLDocument();
+    for (const file of files) {
+      const link = doc.createElement('link');
+      link.rel = 'modulepreload';
+      link.href = `https://x.test${file}`;
+      doc.head.append(link);
+    }
+    return doc;
+  };
+
+  it('waits for every file the static page names; a failed one does not hold the page', async () => {
+    const asked: string[] = [];
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => { release = resolve; });
+    const done = vi.fn();
+    const wait = whenPageCodeLoaded(noPage, pageWith(['/a.js', '/b.js']), 60_000, (file) => {
+      asked.push(file);
+      return file.endsWith('/a.js') ? Promise.reject(new Error('offline')) : slow;
+    }).then(done);
+    await Promise.resolve();
+    expect(asked).toEqual(['https://x.test/a.js', 'https://x.test/b.js']);
+    expect(done).not.toHaveBeenCalled();
+    release();
+    await wait;
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+
+  it('never past the cap, and not at all without such files or when the html belongs to another address', async () => {
+    vi.useFakeTimers();
+    const capped = vi.fn();
+    void whenPageCodeLoaded(noPage, pageWith(['/a.js']), 4000, () => new Promise(() => {})).then(capped);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(capped).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+    const load = vi.fn();
+    await whenPageCodeLoaded(noPage, pageWith([]), 60_000, load);
+    const other = pageWith(['/a.js']);
+    const style = other.createElement('style');
+    style.id = 'cc-route-mismatch';
+    other.head.append(style);
+    await whenPageCodeLoaded(noPage, other, 60_000, load);
+    expect(load).not.toHaveBeenCalled();
+  });
+});
+
+describe('firstPage', () => {
+  it('a page asked for before the first render is drawn at once, without the placeholder', async () => {
+    const { loadPage, page } = await import('../../src/lib/firstPage');
+    const load = vi.fn(async () => ({ default: () => <h1>Tour</h1> }));
+    const Page = React.lazy(page('/tours/:slug', load));
+    const Other = React.lazy(page('/other', async () => ({ default: () => <h1>Other</h1> })));
+    const waits = vi.fn(() => null);
+    const Wait = () => waits();
+    await loadPage('/tours/seoul-city-full-day/');
+    render(<React.Suspense fallback={<Wait />}><Page /></React.Suspense>);
+    expect(document.querySelector('h1')?.textContent).toBe('Tour');
+    expect(waits).not.toHaveBeenCalled();
+    expect(load).toHaveBeenCalledTimes(1);
+    cleanup();
+    render(<React.Suspense fallback={<Wait />}><Other /></React.Suspense>); // not asked for: as before
+    expect(waits).toHaveBeenCalled();
+    expect(loadPage('/nowhere')).toBeUndefined();
+  });
+
+  it('every page with a photo head is wrapped in App.tsx', () => {
+    const app = read('src/App.tsx');
+    for (const route of ['/', '/planner', '/charter', '/tours', '/tours/:slug']) expect(app, route).toContain(`lazy(page('${route}', `);
+  });
+});
+
 describe('whenFullCssLoaded', () => {
   afterEach(() => {
     document.head.innerHTML = '';
@@ -251,6 +324,6 @@ describe('wiring', () => {
   });
 
   it('mounts React only after the full stylesheet', () => {
-    expect(read('src/main.tsx')).toMatch(/whenFullCssLoaded\(\)\.then\(\(\) => \{\s*createRoot\(/);
+    expect(read('src/main.tsx')).toMatch(/Promise\.all\(\[whenFullCssLoaded\(\), HOME_V3 && whenPageCodeLoaded\(\(\) => loadPage\(location\.pathname\)\)\]\)\.then\(\(\) => \{\s*createRoot\(/);
   });
 });

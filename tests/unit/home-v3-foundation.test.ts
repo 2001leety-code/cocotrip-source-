@@ -39,7 +39,7 @@ describe('flag', () => {
   it('the live home only reaches V3 through the flag and a lazy chunk', () => {
     const home = read('src/sections/home/index.tsx');
     expect(home).toMatch(/if \(HOME_V3\) \{[\s\S]{0,400}return <HomeV3 /);
-    expect(home).toContain("lazy(() => import('./v3/HomeV3')");
+    expect(home).toContain("lazy(page('home-v3', () => import('./v3/HomeV3')");
     expect(home).not.toMatch(/from '\.\/v3\//);
     // Asked for together with the home chunk, after it (sheet order), and only with the flag on.
     expect(read('src/App.tsx')).toMatch(/const home = import\('@\/sections\/home'\);[\s\S]{0,300}if \(HOME_V3\) import\('@\/sections\/home\/v3\/HomeV3'\)/);

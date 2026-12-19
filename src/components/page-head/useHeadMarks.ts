@@ -8,8 +8,8 @@ const HEADER_PX = 64;
  * text (cream-chrome.css). Same mark as the home's HeroFilm.tsx, so the two cannot differ.
  * `data-hero-inview` stays off on purpose: that one also turns the tab bar to dark glass
  * and hides the chat button, which belongs to the film only.
- * Without the mark the header is cream with dark text, readable anywhere; that is also
- * what the static (prerendered) page gets.
+ * Without the mark the header is cream with dark text, readable anywhere. The static page
+ * gets its mark from scripts/lib/prerender-strip.mjs; not from here, where it would be lost.
  */
 export function useHeadMarks(mark: RefObject<HTMLElement | null>, overlay: boolean) {
   useLayoutEffect(() => {

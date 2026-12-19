@@ -13,8 +13,8 @@ const HEADER_PX = 64;
  *   `data-hero-top`     the header lies on the film: transparent, white text
  *   `data-hero-inview`  the first screen is visible: the closed chat button stays away
  *                       from the three buttons
- * Without the marks the header is cream with dark text, which is readable anywhere; that
- * is also what the static (prerendered) page gets.
+ * Without the marks the header is cream with dark text, which is readable anywhere. The static
+ * page gets its marks from scripts/lib/prerender-strip.mjs.
  */
 function useHeroMarks(hero: RefObject<HTMLElement | null>, top: RefObject<HTMLElement | null>, overlay: boolean) {
   useLayoutEffect(() => {
