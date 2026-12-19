@@ -22,8 +22,6 @@
 /* The spacer behind the phone tab bar continues the footer. This and the full-width container
    are for the home alone: this file stays loaded when the visitor goes on to another cream page. */
 .ec-cream:where(:has(.home-v3)) .h-\[72px\] { background: var(--ecp-umber); }
-html:has(.ec-cream)::-webkit-scrollbar-track { background: #e8dfd4; }
-html:has(.ec-cream)::-webkit-scrollbar-thumb { background: #6e5e4a; }
 
 .ec-cream .ec-root.home-dope { background-color: var(--ecp-cream); color: var(--ecp-charcoal); }
 .ec-cream .home-dope-chrome.ec-root { color: var(--ec-text-primary); }

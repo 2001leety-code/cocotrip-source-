@@ -15,6 +15,7 @@ import { captureStayCodeFromUrl } from './lib/stayCode'
 import { startPrerenderReadySignal } from './lib/prerenderReady.mjs'
 import { exposeBuildIdentifier, exposeNavigationDiagnostic } from './lib/buildIdentity'
 import { whenFullCssLoaded } from './lib/fullCssReady'
+import { HOME_V3 } from './lib/homeV3Flag'
 
 // 공개 커밋 식별자만 노출한다. 고객 데이터·비밀값은 포함하지 않고 화면에도 표시하지 않는다.
 // 운영 점검은 html[data-cocotrip-build] 또는 meta[name="cocotrip-build"]를 읽는다.
@@ -74,6 +75,9 @@ window.addEventListener('unhandledrejection', (e) => {
     console.warn('[Firestore] Suppressed unhandled rejection — safe to ignore');
   }
 });
+
+// The phone paints its address bar in this colour; index.html still carries the old purple.
+if (HOME_V3) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#2b2a28');
 
 // ── 분석 도구 초기화 — **쿠키 동의 후에만** (2026-07-30) ──
 // 🔴 이전에는 여기서 무조건 켰다. 쿠키 배너는 localStorage 에 값만 쓰고 아무것도

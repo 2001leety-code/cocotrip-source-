@@ -67,6 +67,19 @@ describe('cream page sheets', () => {
   });
 });
 
+describe('parts a screenshot leaves out', () => {
+  it('paints every scroll bar, selected text, the ground and the address bar without purple or navy', () => {
+    const sheet = code(read('src/styles/customer-cream.css'));
+    // Dialogs portal to <body>: the bar inside them needs the descendant form, not only <html>'s own.
+    for (const part of ['track', 'thumb']) {
+      expect(sheet).toMatch(new RegExp(`html:has\\(\\.ec-cream\\)::-webkit-scrollbar-${part},\\s*html:has\\(\\.ec-cream\\) ::-webkit-scrollbar-${part} \\{ background: #`));
+    }
+    expect(sheet).toMatch(/html:has\(\.ec-cream\) ::selection \{ background: #3b3a38;/);
+    expect(sheet).toMatch(/html:has\(#root \.ec-cream\) :is\(body, #root\) \{ background: #f4efe7; \}/);
+    expect(read('src/main.tsx')).toMatch(/if \(HOME_V3\) document\.querySelector\('meta\[name="theme-color"\]'\)/);
+  });
+});
+
 describe('the live page carries none of it', () => {
   it('the first-paint files import no cream sheet, no page head and no cream font', () => {
     for (const file of ['src/App.tsx', 'src/main.tsx', 'src/index.css', 'src/sections/Header.tsx', 'src/lib/customerNight.ts', 'src/lib/creamRoutes.ts']) {

@@ -17,10 +17,6 @@
   .ec-cream { --cream-gut: 18px; }
 }
 
-/* The scrollbar sits on <html>, outside the scope's tokens: the home's two values as they are. */
-html:has(.ec-cream)::-webkit-scrollbar-track { background: #e8dfd4; }
-html:has(.ec-cream)::-webkit-scrollbar-thumb { background: #6e5e4a; }
-
 .ec-cream .ec-root :focus-visible {
   outline: 3px solid var(--ecp-charcoal);
   outline-offset: 3px;
