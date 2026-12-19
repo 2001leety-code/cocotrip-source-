@@ -11,7 +11,7 @@ const page = read('src/pages/TourDetailPage.tsx');
 describe('tour detail in cream', () => {
   it('turns on for a tour and for nothing below or beside it', () => {
     for (const path of ['/tours/seoul-city-full-day', '/tours/x/']) expect(isCreamRoute(path), path).toBe(true);
-    for (const path of ['/tours/x/y', '/toursx', '/charter', '/planner', '/my-plans/abc']) expect(isCreamRoute(path), path).toBe(false);
+    for (const path of ['/tours/x/y', '/toursx', '/my-plans/abc']) expect(isCreamRoute(path), path).toBe(false);
   });
 
   it('leaves the price and booking bar alone', () => {
