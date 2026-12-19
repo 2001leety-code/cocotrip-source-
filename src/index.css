@@ -871,7 +871,7 @@ html[data-menu-open="true"] .early-bird-banner {
     line-height: 1.18 !important;
   }
 
-  .cocotrip-mobile-booking-dialog [aria-hidden="true"] {
+  .cocotrip-mobile-booking-dialog [aria-hidden="true"]:not(svg) {
     margin-top: 8px !important;
   }
 

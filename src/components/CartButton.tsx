@@ -16,9 +16,15 @@ import { isCartEnabled, type CartItemBooking } from '@/lib/cart-types';
 import { cartDisplayUsd } from '@/lib/cart-display';
 import { charterRideDetailsChanged } from '@/lib/cart-storage';
 import { cartPickupTime, cartPickupLabel, cartAddedLabel } from '@/lib/cartPickupTime';
+import { customerThemeClass } from '@/lib/customerNight';
+import { HOME_V3 } from '@/lib/homeV3Flag';
 // CartCheckout 는 결제 진입(showCheckout) 시에만 필요 → lazy split (main 번들 환원, size-limit 130KB).
 const CartRideTitle = lazy(() => import('./CartRideTitle'));
 const CartCheckout = lazy(() => import('./CartCheckout').then((m) => ({ default: m.CartCheckout })));
+// This file is in the first-paint bundle: the cream clothes are fetched only while the V3 look is on.
+if (HOME_V3) void import('@/styles/cream-booking.css');
+/** Windows on <body> stand outside the page's theme box: cream pages hand the class on, every other page adds nothing. */
+const creamScope = () => (customerThemeClass(window.location.pathname) === 'ec-cream' ? ' ec-cream' : '');
 
 interface CartAddProps {
   id: string;
@@ -114,6 +120,17 @@ function CartPanelInner({ onOpen }: { onOpen?: () => void }) {
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [isOpen]);
 
+  // Cream: list and checkout each start at the top of the panel with focus on its title (scroll list no. 9).
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const checkoutOnScreen = useRef(showCheckout);
+  useEffect(() => {
+    if (checkoutOnScreen.current === showCheckout) return;
+    checkoutOnScreen.current = showCheckout;
+    if (!isOpen || !creamScope()) return;
+    panelRef.current?.scrollTo?.({ top: 0 });
+    titleRef.current?.focus({ preventScroll: true });
+  }, [showCheckout, isOpen]);
+
   return (
     <>
       {/* 트리거 (헤더 아이콘) */}
@@ -134,7 +151,7 @@ function CartPanelInner({ onOpen }: { onOpen?: () => void }) {
           position:fixed 가 갇혀 화면 전체를 못 덮고 본문이 잘리던 사고 방지 (2026-06-11). */}
       {isOpen && createPortal(
         // Use the existing full-screen modal layer, above header and mobile booking chrome.
-        <div className="fixed inset-0 z-[10000] bg-black/50 backdrop-blur-sm">
+        <div className={`fixed inset-0 z-[10000] bg-black/50 backdrop-blur-sm${creamScope()}`}>
           <div
             ref={panelRef}
             className="absolute right-0 top-0 h-full w-full max-w-sm bg-[#0c1220] border-l border-white/10 shadow-2xl animate-slide-in-right overflow-y-auto customer-cart-panel"
@@ -142,7 +159,7 @@ function CartPanelInner({ onOpen }: { onOpen?: () => void }) {
             <div className="sticky top-0 z-10 bg-[#0c1220]/95 backdrop-blur-sm border-b border-white/10 p-4 flex items-center justify-between customer-cart-header">
               <div className="flex items-center gap-2">
                 <ShoppingCart size={18} className="text-[#7C5CFC] customer-cart-icon" />
-                <h2 className="text-white font-semibold text-lg customer-cart-title">{c.title || 'Cart'}</h2>
+                <h2 ref={titleRef} tabIndex={creamScope() ? -1 : undefined} className="text-white font-semibold text-lg customer-cart-title">{c.title || 'Cart'}</h2>
                 <span className="text-white/55 text-sm">({items.length})</span>
               </div>
               <button onClick={() => setIsOpen(false)} aria-label={t.a11y?.close || 'Close'} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center p-1.5 rounded-lg hover:bg-white/10">

@@ -35,6 +35,11 @@ import { useAuth } from '@/hooks/useAuth';
 import type { Tour, DriverLanguage } from '@/data/tours';
 import { translations, type Language } from '@/i18n';
 import { loadWizardSnapshot, useWizardPersistence } from '@/hooks/useWizardPersistence';
+import { customerThemeClass } from '@/lib/customerNight';
+import '@/styles/cream-booking.css';
+
+/** Windows on <body> stand outside the page's theme box: cream pages hand the class on, every other page adds nothing. */
+const creamScope = () => (customerThemeClass(window.location.pathname) === 'ec-cream' ? ' ec-cream' : '');
 
 // PR-F (2026-06-01): FEATURE_TOUR_BOOKING_MINIMAL + isTourStep2Complete →
 //   src/components/tours/tourBookingValidation.ts 로 분리 (firebase-free 순수 모듈, CI fix:
@@ -536,17 +541,28 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
     }
   }, [dialogEverOpened, step, step2Complete]);
 
+  // Cream: a new step starts at the top of the dialog with focus on its title (scroll list nos. 8 and 18).
+  const stepTitleRef = useRef<HTMLParagraphElement>(null);
+  const stepOnScreen = useRef(step);
+  useEffect(() => {
+    if (stepOnScreen.current === step) return;
+    stepOnScreen.current = step;
+    if (!creamScope()) return;
+    stepTitleRef.current?.closest('[role="dialog"]')?.scrollTo?.({ top: 0 });
+    stepTitleRef.current?.focus({ preventScroll: true });
+  }, [step]);
+
   return (
     <Dialog onOpenChange={(open) => { if (open) setDialogEverOpened(true); }}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent
-        className="cocotrip-mobile-booking-dialog max-w-md mx-auto max-h-[85vh] overflow-y-auto"
+        className={`cocotrip-mobile-booking-dialog max-w-md mx-auto max-h-[85vh] overflow-y-auto${creamScope()}`}
         data-tour-step={step}
         style={{ background: 'linear-gradient(180deg, #0f0820 0%, #0a0512 100%)', border: '1px solid rgba(182,104,252,0.20)', color: 'white' }}
       >
         <DialogHeader>
           <DialogTitle className="text-[15px] font-black">{labels.title}</DialogTitle>
-          <p className="text-[10px] text-white/45 uppercase tracking-widest mt-1">
+          <p ref={stepTitleRef} tabIndex={creamScope() ? -1 : undefined} className="text-[10px] text-white/45 uppercase tracking-widest mt-1">
             {step === 1 ? labels.step1Title : labels.step2Title}
           </p>
           <div className="flex items-center gap-1 mt-2" aria-hidden="true">
@@ -611,7 +627,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                 </button>
               </PopoverTrigger>
               <PopoverContent
-                className="cocotrip-mobile-booking-popover p-0 w-auto"
+                className={`cocotrip-mobile-booking-popover p-0 w-auto${creamScope()}`}
                 align="start"
                 style={{ background: '#0f0820', border: '1px solid rgba(182,104,252,0.25)' }}
               >

@@ -40,6 +40,8 @@
 }
 
 :is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *):is([class*='text-[#FBBC05]'], [class*='text-amber-'], [class*='text-yellow-']) { color: var(--ec-notice); }
+/* Rating: the star keeps the colour, the figure is ink (amber on sand is a hair under 4.5:1). */
+.ec-cream .plan-part span[class*='text-yellow-'] { color: var(--ec-text-primary); }
 :is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *)[class*='text-emerald-'] { color: var(--ec-success); }
 :is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *):is([class*='text-rose-'], [class*='text-red-']) { color: var(--ec-critical); }
 
@@ -117,6 +119,14 @@
 .ec-cream .plan-part .plan-part-aff :is(svg, span) { color: inherit; }
 .ec-cream .plan-part .plan-part-aff:hover { border-color: var(--ec-text-primary); background: var(--ec-brand-wash); }
 .ec-cream .plan-part .plan-part-aff:focus-visible { outline: 2px solid var(--ec-focus-ring); outline-offset: 2px; }
+
+/* One corner for every card and cell of the page, the booking cards' own. */
+.ec-cream .plan-part.rounded-2xl,
+.ec-cream .plan-part :is(.rounded-2xl, .rounded-xl, .rounded-lg):not(.plan-part-tile) { border-radius: var(--ec-card-radius); }
+
+/* Second button of the inquiry card: outlined like the page's other second buttons. */
+.ec-cream .plan-part button[class*='bg-violet-'] { border: 1px solid var(--ec-button-secondary-line); background-color: var(--ec-surface-raised); }
+.ec-cream .plan-part button[class*='bg-violet-']:hover { border-color: var(--ec-text-primary); background-color: var(--ec-brand-wash); }
 
 /* Cards: ink text, no coloured shadow. */
 .ec-cream .plan-part [class*='shadow-['] { box-shadow: none; }
