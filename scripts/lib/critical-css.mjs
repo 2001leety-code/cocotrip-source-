@@ -55,7 +55,26 @@ class BundleBeasties extends Beasties {
 /** HTML 하나를 처리한다. `bundle` = Rollup 번들(파일 이름 → { type: 'asset', source }). */
 export async function inlineCriticalCss(html, bundle) {
   const out = await new BundleBeasties(bundle).process(collapseClassWhitespace(html));
-  return hoistHighPriorityImagePreloads(dropBeastiesMarker(out));
+  return hoistHighPriorityImagePreloads(addLocalFontFaces(dropBeastiesMarker(out), bundle));
+}
+
+/**
+ * 기기 글꼴로만 된 @font-face(src 가 전부 local()) 를 첫 화면 스타일에 되살린다 (2026-12-20).
+ * beasties 는 @font-face 를 모두 뺀다. 내려받는 글꼴은 그게 맞지만, "글꼴이 오기 전 자리 맞춤" 글꼴이 빠지면
+ * 글자가 처음에 다른 폭으로 그려졌다가 스타일 파일이 오는 순간 밀린다(투어 상세 CLS 0.19, 느린 4G).
+ * 이 HTML 의 첫 화면 스타일이 이름을 부르는 글꼴만 넣으므로 다른 쪽은 한 글자도 바뀌지 않는다.
+ */
+export function addLocalFontFaces(html, bundle) {
+  const used = (html.match(/<style\b[^>]*>[\s\S]*?<\/style>/g) || []).join('');
+  const faces = new Set();
+  for (const asset of Object.values(bundle)) {
+    if (asset.type !== 'asset' || !asset.fileName.endsWith('.css')) continue;
+    for (const [face, body] of String(asset.source).matchAll(/@font-face\s*\{([^}]*)\}/g)) {
+      const name = /font-family:\s*["']?([^;"']+)/.exec(body)?.[1].trim();
+      if (name && body.includes('local(') && !body.includes('url(') && used.includes(name)) faces.add(face);
+    }
+  }
+  return faces.size ? html.replace('</head>', () => `<style>${[...faces].join('')}</style></head>`) : html;
 }
 
 /**
@@ -79,12 +98,15 @@ const HIGH_IMAGE_PRELOAD = /<link\b(?=[^>]*\brel="preload")(?=[^>]*\bas="image")
  * 높은 순서 그림 미리 받기(SkyLayer 의 하늘 그림 = 홈 LCP)를 <head> 맨 앞(charset 바로 뒤)으로 옮긴다.
  * React 는 이 줄을 자바스크립트 미리 받기 20여 개 뒤에 넣는다. 그 자리면 망을 나눠 쓰느라 17KB 그림이 4초 걸렸다.
  * 실측(11/24, 느린 4G): 홈 LCP 4.75 → 1.74초.
+ * 크기별 사진 목록(imagesrcset)이나 화면 조건(media)이 있으면 viewport 줄 뒤에 둔다 (2026-12-20). 그 앞이면 휴대폰이 화면 폭을 980px 로 알고
+ * PC 용 큰 사진을 받은 다음 제 크기를 또 받는다.
  */
 export function hoistHighPriorityImagePreloads(html) {
   const tags = html.match(HIGH_IMAGE_PRELOAD);
   if (!tags) return html;
   const rest = html.replace(HIGH_IMAGE_PRELOAD, '');
-  const anchor = /<meta\b[^>]*\bcharset=[^>]*>/i.exec(rest) || /<head\b[^>]*>/i.exec(rest);
+  const viewport = tags.some((tag) => /\b(?:imagesrcset|media)=/i.test(tag)) && /<meta\b[^>]*\bname="viewport"[^>]*>/i.exec(rest);
+  const anchor = viewport || /<meta\b[^>]*\bcharset=[^>]*>/i.exec(rest) || /<head\b[^>]*>/i.exec(rest);
   if (!anchor) return html;
   const at = anchor.index + anchor[0].length;
   return rest.slice(0, at) + tags.join('') + rest.slice(at);

@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react';
-import { preload } from 'react-dom';
 import { CalendarDays, CalendarRange, MapPin, Route, Users } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -111,8 +110,6 @@ export function PlanDocumentMasthead({ plan, status, ui, regionNames = {} }: Pla
   // Cream look (home V3 switch): the shared photo head; no sky picture, film or glass card.
   if (HOME_V3) {
     const photo = planHeadPhoto(input);
-    // Asked for while the long document below is still rendering, not after it.
-    if (photo) preload(photo.src, { as: 'image', imageSrcSet: photo.srcSet, imageSizes: '100vw', fetchPriority: 'high' });
     return (
       <div data-testid="plan-document-masthead" className="plan-cream-head">
         <PageHead language={language} photo={photo}>

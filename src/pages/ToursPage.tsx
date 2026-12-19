@@ -820,7 +820,7 @@ export default function ToursPage() {
             <div data-testid="tours-grid" className="tours-catalog-grid">
               {visibleTours.map((tour, index) => (
                 <Fragment key={tour.id}>
-                  <TourCard tour={tour} language={language} />
+                  <TourCard tour={tour} language={language} onFirstScreen={cream && index === 0} />
                   {index === 0 && notes}
                 </Fragment>
               ))}

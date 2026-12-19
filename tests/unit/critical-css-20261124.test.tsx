@@ -66,6 +66,12 @@ describe('inlineCriticalCss', () => {
     expect(hoistHighPriorityImagePreloads('<head></head>')).toBe('<head></head>');
   });
 
+  it('puts a preload with a size list behind the viewport line, which the phone needs to pick a size', () => {
+    const meta = '<meta charset="UTF-8"><meta name="viewport" content="width=device-width">';
+    const tag = '<link rel="preload" as="image" imagesrcset="/a-480.webp 480w" fetchpriority="high">';
+    expect(hoistHighPriorityImagePreloads(`<head>${meta}<script src="/a.js"></script>${tag}</head>`)).toBe(`<head>${meta}${tag}<script src="/a.js"></script></head>`);
+  });
+
   it('finds the charset in other spellings, else falls back to just inside <head>', () => {
     const poster = '<link rel="preload" href="/p.jpg" as="image" fetchpriority="high">';
     const selfClosing = hoistHighPriorityImagePreloads(`<head><meta charset='utf-8' /><link rel="modulepreload" href="/a.js">${poster}</head>`);
@@ -88,6 +94,17 @@ describe('inlineCriticalCss', () => {
     // Merged, b's rules would sit ahead of a's whole file once a lands first and win ties they should lose.
     expect(order.indexOf('style:.b-used{color:pink}')).toBeGreaterThan(order.indexOf('LINK:/assets/a.css'));
     expect(order.indexOf('style:.b-used{color:pink}')).toBeLessThan(order.indexOf('LINK:/assets/b.css'));
+  });
+
+  it('brings back the faces made of device fonts, only those the page names', async () => {
+    const faces = '@font-face{font-family:X Wait;src:local("Arial");size-adjust:96%}@font-face{font-family:Other Wait;src:local("Georgia")}';
+    const css = { type: 'asset', fileName: 'assets/a.css', source: `.used-font{font-family:X,X Wait}@font-face{font-family:X;src:url(/x.ttf)}${faces}` };
+    const out = await inlineCriticalCss(page('<p class="used-font">a</p>'), { 'assets/a.css': css });
+    const head = out.slice(0, out.indexOf('</head>'));
+    expect(head).toContain('@font-face{font-family:X Wait;src:local("Arial");size-adjust:96%}');
+    expect(head).not.toContain('Other Wait');
+    expect(head).not.toContain('url(/x.ttf)');
+    expect(await inlineCriticalCss(page('<p class="used">a</p>'), { 'assets/a.css': css })).not.toContain('@font-face');
   });
 
   it('keeps the high-priority preload, never the print-media trick', () => {

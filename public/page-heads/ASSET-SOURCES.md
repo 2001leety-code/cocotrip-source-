@@ -20,3 +20,5 @@ The photo follows the plan's first region (`src/pages/PlanDetailPage/lib/planHea
 - Gyeongju: `/hero-gyeongju.webp` (5464x3640): Gyochon Village, 김지호, photo no. McL7ma. Copies `/page-heads/gyeongju-<width>.webp` (31 to 418 KB): rows 1092 to 3640, the bright sky cut away.
 - Ganghwa: `/region-ganghwa.webp` (7008x4672): Ganghwa Island, 천준교, photo no. CbVKL2. Copies `/page-heads/ganghwa-<width>.webp` (13 to 157 KB), resized only.
 - Paju: `/파주_dmz/파주 (4).jpg` (5472x3648): Imjingak, the Imjin River railway bridge, 이범수, photo no. rn85la. Copies `/page-heads/paju-<width>.webp` (40 to 520 KB): rows 511 to 3429, part of the white sky cut away.
+
+`bukchon-828`, `gyeongju-828`, `paju-828` and `staria-960` (the sizes phones load) were saved again on 2026-12-20 from the largest copy at WebP quality 45 to 55: same size in pixels, 14 to 46% fewer bytes.

@@ -18,6 +18,8 @@ const DRIVER_LANG_LABEL: Record<DriverLanguage, string> = { en: 'EN', ja: 'JA', 
 interface TourCardProps {
   tour: Tour;
   language: Language;
+  /** Already on the first screen: its photo does not wait for the scripts. */
+  onFirstScreen?: boolean;
 }
 
 function txt(field: I18nString, language: Language): string {
@@ -80,7 +82,7 @@ function imageCountLabel(count: number, language: Language): string {
   return `${count} images`;
 }
 
-export function TourCard({ tour, language }: TourCardProps) {
+export function TourCard({ tour, language, onFirstScreen }: TourCardProps) {
   const title = txt(tour.title, language);
   const summary = txt(tour.summary, language);
   const vehicle = VEHICLE_LABEL[tour.vehicleType];
@@ -126,7 +128,7 @@ export function TourCard({ tour, language }: TourCardProps) {
     <article className="tour-catalog-card group">
       <Link to={`/tours/${tour.slug}`} className="tour-catalog-card-link">
         <div className="tour-card-media tour-catalog-card-media">
-        <ResponsiveTourImage source={tour.thumbnail} sizes={TOUR_CARD_IMAGE_SIZES} wideFrom={1200} alt={title} loading="lazy" decoding="async" />
+        <ResponsiveTourImage source={tour.thumbnail} sizes={TOUR_CARD_IMAGE_SIZES} wideFrom={1200} alt={title} loading={onFirstScreen ? 'eager' : 'lazy'} decoding="async" />
 
         <div className="tour-catalog-card-badges">
           {isNight && (

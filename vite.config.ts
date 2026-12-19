@@ -17,6 +17,10 @@ import { devApiProxyBypass } from "./scripts/lib/dev-api-proxy-bypass.mjs"
 import { stripPrerenderOnlyTags, stampPrerenderRoute } from "./scripts/lib/prerender-strip.mjs"
 import { criticalCssPlugin } from "./scripts/lib/critical-css.mjs"
 
+// The Vercel preview of the design branch is built with the new look on, static pages included, so it can
+// be tried on a phone without ?homeV3=1. No other branch matches. Goes when the switch is turned on.
+if (process.env.VERCEL_GIT_COMMIT_REF === 'feat/home-v3-design') process.env.VITE_FEATURE_HOME_V3 = 'true';
+
 // PRERENDER=1 빌드에서만 사용.
 const PRERENDER_ROUTES = [...INDEXABLE_ROUTES];
 const BUILD_IDENTIFIER = resolveBuildIdentifier(process.env);

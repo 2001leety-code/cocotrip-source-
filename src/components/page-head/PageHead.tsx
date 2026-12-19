@@ -1,4 +1,5 @@
 import { useRef, type CSSProperties, type ReactNode } from 'react';
+import { preload } from 'react-dom';
 import { KoglPhotoCredit } from '@/components/tours/KoglPhotoCredit';
 import type { Language } from '@/i18n';
 import { useHeadMarks } from './useHeadMarks';
@@ -36,6 +37,9 @@ interface Props {
 export function PageHead({ language, photo, overlay = true, aside, children }: Props) {
   const mark = useRef<HTMLSpanElement>(null);
   useHeadMarks(mark, overlay);
+  // The largest paint of every page with a head: in the static HTML this line moves to the very front
+  // (scripts/lib/critical-css.mjs), ahead of two dozen scripts.
+  if (photo) preload(photo.src, { as: 'image', imageSrcSet: photo.srcSet, imageSizes: '100vw', fetchPriority: 'high' });
   return (
     <>
       <header className={`page-head${overlay ? ' page-head--overlay' : ''}`}>

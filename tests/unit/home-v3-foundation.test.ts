@@ -100,12 +100,18 @@ describe('V3 components', () => {
 
   it('film: poster first, video after load, none of it in the static page', () => {
     const src = read(`${V3}/FilmLayer.tsx`);
-    expect(read('src/sections/home/index.tsx')).toContain("preload('/home-v3/CocoTrip-A-poster.jpg', { as: 'image', fetchPriority: 'high' })");
+    const home = read('src/sections/home/index.tsx');
+    const css = read('src/styles/home-v3-base.css');
+    const phone = /const UPRIGHT_PHONE = '([^']+)'/.exec(home)?.[1];
+    expect(home).toContain("preload('/home-v3/CocoTrip-A-poster-phone.webp', { as: 'image', media: UPRIGHT_PHONE, fetchPriority: 'high' })");
+    expect(home).toContain("preload('/home-v3/CocoTrip-A-poster.webp', { as: 'image', media: `not all and ${UPRIGHT_PHONE}`, fetchPriority: 'high' })");
+    // Same query in both places, or a phone would load both pictures.
+    expect(css.replace(/\r/g, '')).toContain(`@media ${phone} {\n  .v3-film { background-image: url('/home-v3/CocoTrip-A-poster-phone.webp'); }`);
     expect(src).toContain("window.addEventListener('load', onLoad, { once: true })");
     expect(src).toContain('prefers-reduced-motion: reduce');
     expect(src).toContain('saveData === true');
     expect(src.match(/data-prerender-strip=""/g)).toHaveLength(2);
-    expect(read('src/styles/home-v3-base.css')).toContain("url('/home-v3/CocoTrip-A-poster.jpg')");
+    expect(css).toContain("url('/home-v3/CocoTrip-A-poster.webp')");
   });
 
   it('phone crop follows the agreed stops, eased, and never leaves the film', async () => {

@@ -1,3 +1,4 @@
+import { preload } from 'react-dom';
 import { HOME_V3 } from '@/lib/homeV3Flag';
 import { responsiveTourImage } from '@/lib/responsiveTourImage';
 
@@ -13,10 +14,12 @@ export function galleryPhoto(slide: Slide, index: number) {
   const copies = HOME_V3 && !slide.srcSet ? responsiveTourImage(slide.src, '').srcSet : undefined;
   // 2560w ranks the original above its copies; it only guides the choice, the box sets the size.
   const srcSet = copies ? `${copies}, ${encodeURI(slide.src)} 2560w` : slide.srcSet;
+  const sizes = copies ? '(min-width: 1280px) 1184px, 100vw' : srcSet && '100vw';
+  if (HOME_V3 && index === 0) preload(slide.src, { as: 'image', imageSrcSet: srcSet, imageSizes: sizes, fetchPriority: 'high' });
   return {
     src: slide.src,
     srcSet,
-    sizes: copies ? '(min-width: 1280px) 1184px, 100vw' : srcSet && '100vw',
+    sizes,
     ...(HOME_V3 && { fetchPriority: index === 0 ? 'high' as const : 'low' as const }),
   };
 }

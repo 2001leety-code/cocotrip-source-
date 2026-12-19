@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { REGION_IDS, regionPath } from '../../src/data/regions';
 import { HOME_V3_COPY } from '../../src/sections/home/v3/homeV3Copy';
@@ -83,15 +83,27 @@ describe('film of the first screen', () => {
     expect(container.querySelector('button')).not.toBeNull();
   });
 
-  it.each([['slow line', { effectiveType: '3g' }, false], ['data saver', { saveData: true, effectiveType: '4g' }, false], ['reduced motion', { effectiveType: '4g' }, true]] as const)('stays a picture: %s', (_, line, still) => {
+  it.each([['slow line', { effectiveType: '3g' }, false], ['2g', { effectiveType: '2g' }, false], ['slow 2g', { effectiveType: 'slow-2g' }, false], ['data saver', { saveData: true, effectiveType: '4g' }, false], ['reduced motion', { effectiveType: '4g' }, true]] as const)('stays a picture: %s', (_, line, still) => {
     connection = line;
     reduced = still;
     expect(film().querySelector('video, button')).toBeNull();
   });
 
-  it.each(LANGS)('%s: the button has a spoken name', (lang) => {
-    const name = film(lang).querySelector('button')?.getAttribute('aria-label') || '';
+  it.each(LANGS)('%s: the button has a spoken name, for play and for pause', (lang) => {
+    const container = film(lang);
+    const label = () => container.querySelector('button')?.getAttribute('aria-label') || '';
+    const name = label();
     expect(name).toBe(HOME_V3_COPY[lang].hero.video.play);
     expect(name.trim().length).toBeGreaterThan(1);
+    fireEvent.playing(container.querySelector('video')!);
+    expect(label()).toBe(HOME_V3_COPY[lang].hero.video.pause);
+    fireEvent.pause(container.querySelector('video')!);
+    expect(label()).toBe(name);
+  });
+
+  it('marks video and button so that the static page leaves them out', () => {
+    const container = film();
+    expect(container.querySelector('video')?.closest('[data-prerender-strip]')).not.toBeNull();
+    expect(container.querySelector('button')?.closest('[data-prerender-strip]')).not.toBeNull();
   });
 });

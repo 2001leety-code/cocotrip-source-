@@ -4,6 +4,8 @@
   - Moonrise over Seoul with N Seoul Tower: 권오철 「서울 도심 월출」, Korea Copyright Commission Gongu Madang, https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?menuNo=200026&wrtSn=13300314 , CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Excerpted, resized, muted, fades added. Attribution must stay visible on the site.
   - Other scenes: Paul Bill / Pexels 29240313, YounStudios / Pixabay 341180, RafterJr72 / Pixabay 23258.
 - `CocoTrip-A-poster.jpg` (80,631 bytes; sha256 `5a1d85c7…d1fb9751`): frame of the film at 10.4 s (the moonrise scene, same CC BY 4.0 credit), taken from the poster embedded in the approved V3 file.
+- `CocoTrip-A-poster.webp` (38,876 bytes; sha256 `2959c187…277a5634`): the same picture, same size in pixels, saved as WebP (quality 70) so the first screen arrives sooner. This is the one the page shows; the JPG stays as the original.
+- `CocoTrip-A-poster-phone.webp` (14,992 bytes, 360x540; sha256 `24c35c4b…f6e5985f`): columns 120 to 480 of that picture, the part an upright phone shows.
 
 ## Photos of the sections — 2026-12-19
 

@@ -59,7 +59,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: var(--ecp-charcoal-deep) url('/home-v3/CocoTrip-A-poster.jpg') 50% 50% / cover no-repeat;
+  background: var(--ecp-charcoal-deep) url('/home-v3/CocoTrip-A-poster.webp') 50% 50% / cover no-repeat;
 }
 
 .v3-film video {
@@ -237,6 +237,12 @@
   .v3-hero__lead { max-width: none; font-size: 15px; line-height: 1.5; }
   .v3-hero__group { margin-top: 10px; padding-top: 4px; border-top: 0; }
   .v3-film__controls { right: 14px; bottom: calc(56px + 14px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* Columns 120 to 480 of the poster: at 20% it shows the very same part as the full picture, on any
+   phone narrower than 2:3. Asked for early in src/sections/home/index.tsx with the same query. */
+@media (max-width: 767px) and (max-aspect-ratio: 5/8) {
+  .v3-film { background-image: url('/home-v3/CocoTrip-A-poster-phone.webp'); }
 }
 
 @media (max-width: 370px) {
