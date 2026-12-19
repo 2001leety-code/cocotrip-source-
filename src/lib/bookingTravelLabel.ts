@@ -67,5 +67,6 @@ export function reviewMemo(b: CartItemBooking, displayName: string): string {
   ].filter(Boolean).join(' | ');
   if (memo === prefix) return '';
   if (!memo.startsWith(prefix + ' | ')) return memo;
-  return memo.slice(prefix.length + 3).replace(/^Notes: /, '');
+  // 'Add-ons: …' 는 우리가 붙인 코드 이름 조각 — 손님 화면에는 안 보인다.
+  return memo.slice(prefix.length + 3).replace(/^Add-ons: [a-z_]+(?:, [a-z_]+)*(?: \| |$)/, '').replace(/^Notes: /, '');
 }

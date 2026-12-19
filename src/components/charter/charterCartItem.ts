@@ -11,7 +11,7 @@ import type { ResolvedPayment } from './resolveProductType';
 import type { WizardState } from './types';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { hhmm } from '../../../api/_shared/pickup-time.js';
-import { deriveNightFromPickup } from '@/lib/charterExtras';
+import { charterAddOnMemo, deriveNightFromPickup } from '@/lib/charterExtras';
 import { cartAirportDetails, cartPickupText } from '../../../api/_shared/cart-ride-details.js';
 
 export interface CharterCartItem {
@@ -75,6 +75,7 @@ export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayme
     `Vehicle: ${vehicle}`,
     state.startDate ? `Date: ${state.startDate}` : '',
     airport?.terminal ? `Terminal: ${airport.terminal}` : '',
+    charterAddOnMemo(state.options),
     isAirport && state.airport?.flightNumber ? `Flight: ${state.airport.flightNumber}` : '',
     state.customerName ? `Name: ${state.customerName}` : '',
     state.customerPhone ? `Phone: ${state.customerPhone}` : '',
