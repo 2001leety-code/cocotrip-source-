@@ -79,6 +79,9 @@ window.addEventListener('unhandledrejection', (e) => {
 
 // The phone paints its address bar in this colour; index.html still carries the old purple.
 if (HOME_V3) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#2b2a28');
+// Selected text. Bare on purpose: with anything before ::selection the browser works out a second style for every
+// element (+0.8 s for a long itinerary on a slow phone).
+if (HOME_V3) document.head.insertAdjacentHTML('beforeend', '<style>::selection{background:#3b3a38;color:#fff}</style>');
 
 // ── 분석 도구 초기화 — **쿠키 동의 후에만** (2026-07-30) ──
 // 🔴 이전에는 여기서 무조건 켰다. 쿠키 배너는 localStorage 에 값만 쓰고 아무것도

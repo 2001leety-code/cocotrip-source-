@@ -117,6 +117,7 @@ describe('the static page keeps the header readable until the app is there', () 
     expect(marks()).toEqual([true, true]);
     scroll(40);
     expect(marks()).toEqual([false, false]);
+    expect((window as Window & { __heroScrolled?: boolean }).__heroScrolled).toBe(true); // useHeadMarks.ts asks for it
     scroll(300);
     expect(marks()).toEqual([true, true]);
     document.body.innerHTML = '';

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import type { HomeV3Copy } from './homeV3Copy';
+import { staticPageIsScrolled } from '@/components/page-head/useHeadMarks';
 import { FilmLayer } from './FilmLayer';
 import { V3Button } from './V3Button';
 import { GROUPS_ID } from './sections/Road';
@@ -27,7 +28,8 @@ function useHeroMarks(hero: RefObject<HTMLElement | null>, top: RefObject<HTMLEl
       if (el === heroEl) root.toggleAttribute('data-hero-inview', visible);
       else root.toggleAttribute('data-hero-top', visible && overlay);
     };
-    // Measured once now, so the first paint does not wait for the observer.
+    // Set first, measured after, like useHeadMarks.ts: one pass over the page, not two.
+    if (!staticPageIsScrolled()) [heroEl, topEl].forEach((el) => mark(el, true));
     for (const el of [heroEl, topEl]) {
       const r = el.getBoundingClientRect();
       mark(el, r.bottom > HEADER_PX && r.top < window.innerHeight);

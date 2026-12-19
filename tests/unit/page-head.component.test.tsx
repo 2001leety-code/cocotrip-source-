@@ -65,6 +65,27 @@ describe('PageHead: header mark', () => {
     rect.mockRestore();
   });
 
+  it('marks before it measures, so the browser works the page out once; after a scrolled static page it does not mark first', () => {
+    const seen: boolean[] = [];
+    let bottom = 120;
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => {
+      seen.push(root.hasAttribute('data-hero-top'));
+      return { bottom } as DOMRect;
+    });
+    const first = render(<PageHead language="en"><h1>Title</h1></PageHead>);
+    expect(seen[0]).toBe(true);
+    first.unmount();
+    (window as { __heroScrolled?: boolean }).__heroScrolled = true;
+    bottom = -900;
+    seen.length = 0;
+    const scrolled = render(<PageHead language="en"><h1>Title</h1></PageHead>);
+    expect(seen[0]).toBe(false);
+    expect(root.hasAttribute('data-hero-top')).toBe(false);
+    expect('__heroScrolled' in window).toBe(false); // asked once: the next page starts at its top
+    scrolled.unmount();
+    rect.mockRestore();
+  });
+
   it('stays off without overlay and while prerendering', () => {
     const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ bottom: 120 } as DOMRect);
     root.setAttribute('data-hero-top', ''); // brought by the static page

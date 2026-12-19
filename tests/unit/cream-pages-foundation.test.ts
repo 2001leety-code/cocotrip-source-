@@ -74,7 +74,8 @@ describe('parts a screenshot leaves out', () => {
     for (const part of ['track', 'thumb']) {
       expect(sheet).toMatch(new RegExp(`html:has\\(\\.ec-cream\\)::-webkit-scrollbar-${part},\\s*html:has\\(\\.ec-cream\\) ::-webkit-scrollbar-${part} \\{ background: #`));
     }
-    expect(sheet).toMatch(/html:has\(\.ec-cream\) ::selection \{ background: #3b3a38;/);
+    expect(read('src/main.tsx')).toContain("if (HOME_V3) document.head.insertAdjacentHTML('beforeend', '<style>::selection{background:#3b3a38;color:#fff}</style>')");
+    expect(sheet).not.toMatch(/::selection/); // a scoped one costs a second style for every element
     expect(sheet).toMatch(/html:has\(#root \.ec-cream\) :is\(body, #root\) \{ background: #f4efe7; \}/);
     expect(read('src/main.tsx')).toMatch(/if \(HOME_V3\) document\.querySelector\('meta\[name="theme-color"\]'\)/);
   });

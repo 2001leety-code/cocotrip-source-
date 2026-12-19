@@ -45,8 +45,10 @@ const HERO_MARKS_SCRIPT = `<script>(function () {
   function under(el) { return el.getBoundingClientRect().bottom > 64; }
   function update() {
     if (!top.isConnected) return removeEventListener('scroll', update);
-    root.toggleAttribute('data-hero-top', under(top));
-    if (hero) root.toggleAttribute('data-hero-inview', under(hero));
+    var onTop = under(top), inView = hero && under(hero);
+    window.__heroScrolled = !onTop; // the app asks for it once (useHeadMarks.ts)
+    root.toggleAttribute('data-hero-top', onTop);
+    if (hero) root.toggleAttribute('data-hero-inview', inView);
   }
   addEventListener('scroll', update, { passive: true });
   update();
