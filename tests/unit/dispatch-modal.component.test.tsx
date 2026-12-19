@@ -122,7 +122,7 @@ describe('DispatchModal — 카카오톡 배차', () => {
     fireEvent.click(button(textArea(), /카톡으로 보내기/));
     await screen.findByText('글을 복사했습니다. 카톡 대화방에 붙여 넣으세요.');
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(SERVER_TEXT);
-    expect(screen.getByText(/손님 이름과 연락처를 뺀 글입니다.*아래에 기사님을 적고 저장해 주세요/)).toBeTruthy();
+    expect(screen.getByText(/다 잡지는 못합니다.*지우고 보내 주세요.*아래에 기사님을 적고 저장해 주세요/)).toBeTruthy();
     expect(api.calls.some((c) => c.action === 'dispatch-manual')).toBe(false); // 공유해도 자동 저장 없음
   });
 
@@ -135,7 +135,7 @@ describe('DispatchModal — 카카오톡 배차', () => {
     expect(button(roomArea(), /카톡으로 보내기/).disabled).toBe(true);
     expect(button(roomArea(), '복사').disabled).toBe(true);
     expect(button(textArea(), /카톡으로 보내기/).disabled).toBe(false);
-    screen.getByText('글 속의 (가격)을 채우면 보낼 수 있습니다.');
+    screen.getByText('글 속의 (가격) 자리를 채우면 보낼 수 있습니다.');
 
     fireEvent.change(roomArea(), { target: { value: ROOM_TEXT.replace('명동', '명동역') } });
     fireEvent.change(screen.getByLabelText(/기사님 가격/), { target: { value: '8만0' } });

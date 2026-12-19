@@ -107,7 +107,7 @@ function seed() {
   return {
     bookings: {
       'b-old': { ...PAYMENT, status: 'CONFIRMED', tourDate: '2026-10-01', tourEndDate: '2026-10-03', createdAt: ts('2026-09-20T10:00:00'),
-        customerPhone: '+82-10-0000-0000', pickupLocation: 'Test Hotel', flightNumber: 'KE001', memo: 'Messenger: wa-test', itineraryData: { day1: 'x' }, driverChatId: 42 },
+        customerPhone: '+82-10-0000-0000', pickupLocation: 'Test Hotel', flightNumber: 'KE001', memo: 'Messenger: wa-test', dispatchMemo: '손님 연락처', itineraryData: { day1: 'x' }, driverChatId: 42 },
       'b-recent': { ...PAYMENT, status: 'CONFIRMED', tourDate: '2026-10-20', tourEndDate: '2026-10-22', memo: 'm' }, // 11/23 부터
       'b-refund': { ...PAYMENT, status: 'REFUND_PENDING', tourDate: '2026-09-01', memo: 'm' },
       'b-noend': { ...PAYMENT, status: 'CONFIRMED', tourDate: '2026-10-10', memo: 'm' }, // 끝날 모름 → 10/24 → 11/25 부터
@@ -323,7 +323,7 @@ describe('스위치 켬 = 지움', () => {
     const result = await run(fake, ENV);
     expect(result).toMatchObject({ ok: true, mode: 'delete' });
     const b = fake.col('bookings').get('b-old')!;
-    for (const key of ['customerPhone', 'pickupLocation', 'flightNumber', 'memo', 'itineraryData']) expect(b).not.toHaveProperty(key);
+    for (const key of ['customerPhone', 'pickupLocation', 'flightNumber', 'memo', 'dispatchMemo', 'itineraryData']) expect(b).not.toHaveProperty(key);
     expect(b).toHaveProperty('driverChatId', 42); // 기사 배정 = 기사별 매출(/sales)용, 손님 정보 아님
     expect(b).toMatchObject({ ...PAYMENT, status: 'CONFIRMED', tourDate: '2026-10-01', tourEndDate: '2026-10-03', privacyRetention: { version: 1, scrubbedAtMs: NOW } });
     expect(b.createdAt).toBeInstanceOf(Ts); // Timestamp 뭉개지지 않음

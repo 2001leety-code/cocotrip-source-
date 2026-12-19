@@ -51,19 +51,18 @@ const CORS_METHODS = 'POST, OPTIONS';
 const VALID_ACTIONS = new Set(['dispatch', 'dispatch-text', 'dispatch-manual']);
 
 /** 손님 일정이 이미 없는 예약 — 기사에게 배차 글이 나가면 안 된다. */
-const isClosedBooking = (b) => [b.adminStatus, b.status].some((s) => /^(cancell?ed|refunded)$/i.test(String(s || '')));
+// 취소 도중(CANCELING)·환불 결과 모름(REFUND_UNKNOWN)·환불 대기도 닫힌 것으로 본다. 일부 환불(PARTIALLY_REFUNDED)은 일정이 남아 있다.
+const isClosedBooking = (b) => [b.adminStatus, b.status].some((s) => /^(?:cancel|refund)/i.test(String(s || '')));
 
 /** 배차 메모·운행 종료·추가 비용 — 'dispatch' 와 'dispatch-manual' 이 같이 쓴다. */
 function dispatchExtras({ dispatchMemo, actualEndAt, extraCost }) {
   const updates = {};
   if (dispatchMemo != null) updates.dispatchMemo = String(dispatchMemo);
   if (actualEndAt) {
-    try {
-      updates.actualEndAt = new Date(actualEndAt);
-    } catch (e) {
-      // ISO 파싱 실패 시 string 그대로 저장 (admin UI 가 input type=datetime-local 사용)
-      updates.actualEndAt = String(actualEndAt);
-    }
+    // datetime-local 은 시간대가 없다 → 한국 시각으로 읽는다(서버는 UTC 라 그냥 읽으면 9시간 밀린다). 못 읽는 글은 그대로 적는다.
+    const local = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(actualEndAt);
+    const at = new Date(local ? `${actualEndAt}:00+09:00` : actualEndAt);
+    updates.actualEndAt = Number.isNaN(at.getTime()) ? String(actualEndAt) : at;
   }
   if (extraCost != null) {
     const n = Number(extraCost);
@@ -142,7 +141,7 @@ export default async function handler(req, res) {
       await ref.update({
         driver: driverName,
         driverName,
-        ...(driverVehicle ? { driverVehicle, vehicleType: driverVehicle } : {}),
+        ...(driverVehicle ? { driverVehicle } : {}), // vehicleType 은 손님이 산 차종이라 건드리지 않는다
         driverChatId: FieldValue.delete(), // 앞서 텔레그램 기사로 배차했으면 그 번호가 새 기사 것으로 읽힌다(후기 기사 집계)
         dispatchedTo: { name: driverName },
         dispatchedVia: 'messenger',
@@ -195,7 +194,6 @@ export default async function handler(req, res) {
         driverName: driver.name || '',
         driverVehicle: driver.vehicle || '',
         driver: driver.name || '',          // 기존 필드 호환 (AdminCalendar 표시용)
-        vehicleType: driver.vehicle || booking.vehicleType || '',
         dispatchedAt: FieldValue.serverTimestamp(),
         dispatchedBy: 'admin',
         dispatchedByUid: adminUid,

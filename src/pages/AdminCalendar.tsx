@@ -52,7 +52,6 @@ interface Booking {
   /** 수동 예약 추가 창 전용 입력값 (선택) — 기사 배차 글에 쓰인다. */
   pickupTime?: string;
   dropoffLocation?: string;
-  customerPhone?: string;
   requireCarSeat?: boolean;
   requirePicket?: boolean;
   actualEndTime?: string;
@@ -112,6 +111,7 @@ interface FirestoreBooking {
   requireCarSeat?: boolean;
   requirePicket?: boolean;
   actualEndTime?: string;
+  actualEndAt?: { toDate?: () => Date } | string;
   overtimeCost?: number;
   totalCollected?: number;
   tourDuration?: number;
@@ -125,6 +125,12 @@ interface FirestoreBooking {
     status?: string;
     create_time?: string;
   };
+}
+
+/** 배차 창이 적은 운행 끝난 시각 → 한국 시각 "YYYY-MM-DDTHH:mm" (입력 칸에 그대로 다시 들어가는 꼴) */
+function kstLocal(at: FirestoreBooking['actualEndAt']): string {
+  const d = at && typeof at === 'object' ? at.toDate?.() : undefined;
+  return d ? new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 16) : '';
 }
 
 function mapFirestoreToBooking(id: string, data: FirestoreBooking): Booking {
@@ -151,7 +157,7 @@ function mapFirestoreToBooking(id: string, data: FirestoreBooking): Booking {
     memo: data.memo || '',
     requireCarSeat: !!data.requireCarSeat,
     requirePicket: !!data.requirePicket,
-    actualEndTime: data.actualEndTime || '',
+    actualEndTime: kstLocal(data.actualEndAt) || data.actualEndTime || '',
     overtimeCost: data.overtimeCost || 0,
     totalCollected: data.totalCollected || 0,
     tourDuration: data.tourDuration,
@@ -413,7 +419,6 @@ export default function AdminCalendar() {
           pickupLocation: formData.pickup || '',
           ...(formData.pickupTime ? { pickupTime: formData.pickupTime } : {}),
           ...(formData.dropoffLocation?.trim() ? { dropoffLocation: formData.dropoffLocation.trim() } : {}),
-          ...(formData.customerPhone?.trim() ? { customerPhone: formData.customerPhone.trim() } : {}),
           vehicleType: formData.vehicle || '',
           driver: formData.driver || '',
           memo: formData.memo || '',
@@ -694,7 +699,7 @@ export default function AdminCalendar() {
                               <div className="space-y-1.5 text-xs">
                                 <div className="flex justify-between text-gray-400">
                                   <span>실제 종료 시간:</span>
-                                  <span className="font-medium text-gray-300">{booking.actualEndTime || '-'}</span>
+                                  <span className="font-medium text-gray-300">{booking.actualEndTime?.replace('T', ' ') || '-'}</span>
                                 </div>
                                 <div className="flex justify-between text-gray-400">
                                   <span>초과 시간(OT) 정산:</span>
@@ -853,15 +858,9 @@ export default function AdminCalendar() {
                         <input type="text" placeholder="예: 인천공항 T1 / 명동 L7 호텔" value={formData.pickup || ''} onChange={e => setFormData({...formData, pickup: e.target.value})} className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white focus:outline-none focus:border-[#FBBF24] min-h-[44px]" />
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                        <div>
-                          <label htmlFor="manual-pickup-time" className="block text-sm font-medium text-gray-400 mb-1">픽업 시각 <span className="text-gray-500 text-xs">(선택)</span></label>
-                          <input id="manual-pickup-time" type="time" value={formData.pickupTime || ''} onChange={e => setFormData({...formData, pickupTime: e.target.value})} className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white focus:outline-none focus:border-[#FBBF24] min-h-[44px]" />
-                        </div>
-                        <div>
-                          <label htmlFor="manual-customer-phone" className="block text-sm font-medium text-gray-400 mb-1">손님 전화 <span className="text-gray-500 text-xs">(선택)</span></label>
-                          <input id="manual-customer-phone" type="tel" value={formData.customerPhone || ''} onChange={e => setFormData({...formData, customerPhone: e.target.value})} className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white focus:outline-none focus:border-[#FBBF24] min-h-[44px]" />
-                        </div>
+                      <div>
+                        <label htmlFor="manual-pickup-time" className="block text-sm font-medium text-gray-400 mb-1">픽업 시각 <span className="text-gray-500 text-xs">(선택)</span></label>
+                        <input id="manual-pickup-time" type="time" value={formData.pickupTime || ''} onChange={e => setFormData({...formData, pickupTime: e.target.value})} className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white focus:outline-none focus:border-[#FBBF24] min-h-[44px]" />
                       </div>
 
                       <div>

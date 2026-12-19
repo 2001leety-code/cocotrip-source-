@@ -12,7 +12,7 @@ export interface DispatchModalBooking {
   tourName: string;
   date: string;
   driver?: string;
-  vehicle?: string;
+  driverVehicle?: string;
   dispatchMemo?: string;
   actualEndTime?: string;
   extraCost?: number;
@@ -44,10 +44,10 @@ async function callApi(getIdToken: () => Promise<string>, body: Record<string, u
   return json;
 }
 
-/** 고칠 수 있는 글 하나 + 카톡으로 보내기·복사. 아직 안 채운 자리 "(가격)"·"(지역)" 이 있으면 못 보낸다. */
+/** 고칠 수 있는 글 하나 + 카톡으로 보내기·복사. 아직 안 채운 자리("(가격)"·"(지역)"·"(내릴 곳)" 들)가 있으면 못 보낸다. */
 function ShareBox({ id, label, rows, text, onChange, hint }: { id: string; label: string; rows: number; text: string; onChange: (v: string) => void; hint: string }) {
   const [notice, setNotice] = useState<string | null>(null);
-  const missing = /\((가격|지역|시간|날짜|인원)\)/.exec(text)?.[1];
+  const missing = /\((가격|지역|시간|날짜|인원|상품|이름|픽업 장소|내릴 곳)\)/.exec(text)?.[1];
   const blocked = !text.trim() || Boolean(missing);
 
   const copyText = async () => {
@@ -96,7 +96,7 @@ function ShareBox({ id, label, rows, text, onChange, hint }: { id: string; label
           복사
         </button>
       </div>
-      {missing && <p className="text-xs text-amber-300">글 속의 ({missing})을 채우면 보낼 수 있습니다.</p>}
+      {missing && <p className="text-xs text-amber-300">글 속의 ({missing}) 자리를 채우면 보낼 수 있습니다.</p>}
       {notice && (
         <div role="status" className="text-sm p-3 rounded-lg border bg-emerald-500/10 border-emerald-500/30 text-emerald-300">
           {notice}
@@ -116,7 +116,7 @@ export default function DispatchModal({ booking, getIdToken, onClose }: Props) {
   const [price, setPrice] = useState('');
 
   const [driverName, setDriverName] = useState(booking.driver || '');
-  const [driverVehicle, setDriverVehicle] = useState(booking.vehicle || '');
+  const [driverVehicle, setDriverVehicle] = useState(booking.driverVehicle || '');
   const [dispatchMemo, setDispatchMemo] = useState(booking.dispatchMemo || '');
   const [actualEndAt, setActualEndAt] = useState(booking.actualEndTime || '');
   const [extraCost, setExtraCost] = useState(booking.extraCost ? String(booking.extraCost) : '');
@@ -154,7 +154,7 @@ export default function DispatchModal({ booking, getIdToken, onClose }: Props) {
   const changePrice = (value: string) => {
     const digits = value.replace(/\D/g, '').slice(0, 4);
     setPrice(digits);
-    setRoomText((t) => t.replace(/(?:\(가격\)|\d+)k/, `${digits || '(가격)'}k`));
+    setRoomText((t) => t.replace(/(?:\(가격\)|\d+)k(?=[무후])/, `${digits || '(가격)'}k`));
   };
 
   const retryText = () => {
@@ -213,7 +213,7 @@ export default function DispatchModal({ booking, getIdToken, onClose }: Props) {
               <Send className="w-5 h-5 text-emerald-400" />
               배차 상세 입력
             </h2>
-            <p className="text-xs text-gray-500 mt-1">
+            <p className="text-xs text-gray-400 mt-1">
               <code className="bg-[#0a0b14] px-1.5 py-0.5 rounded">{booking.id}</code>
               {' · '}{booking.tourName}{' · '}{booking.date}
             </p>
@@ -226,7 +226,7 @@ export default function DispatchModal({ booking, getIdToken, onClose }: Props) {
         {/* 기사님께 보낼 글 둘 */}
         <div className="space-y-5 mb-5">
           {textState === 'loading' && (
-            <div className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-gray-500 text-sm flex items-center gap-2">
+            <div className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-gray-400 text-sm flex items-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin" />
               배차 글을 불러오는 중...
             </div>
@@ -242,7 +242,7 @@ export default function DispatchModal({ booking, getIdToken, onClose }: Props) {
           {textState === 'ready' && (
             <>
               <div className="space-y-2">
-                <label htmlFor="dispatch-price" className="block text-sm font-medium text-gray-300">기사님 가격 <span className="text-gray-500 text-xs">(천 원 · 8만 원이면 80)</span></label>
+                <label htmlFor="dispatch-price" className="block text-sm font-medium text-gray-300">기사님 가격 <span className="text-gray-400 text-xs">(천 원 · 8만 원이면 80)</span></label>
                 <input id="dispatch-price" type="text" inputMode="numeric" placeholder="80" value={price} onChange={(e) => changePrice(e.target.value)} className={INPUT} />
               </div>
               <ShareBox
@@ -259,7 +259,7 @@ export default function DispatchModal({ booking, getIdToken, onClose }: Props) {
                 rows={12}
                 text={text}
                 onChange={setText}
-                hint="손님 이름과 연락처를 뺀 글입니다. 고칠 때도 넣지 말아 주세요. 보낸 뒤에는 아래에 기사님을 적고 저장해 주세요."
+                hint="전화번호·이메일 꼴은 자동으로 가리지만 다 잡지는 못합니다. 픽업·요청사항은 손님이 쓴 글이라, 번호·이름·메신저 아이디가 남아 있으면 지우고 보내 주세요. 보낸 뒤에는 아래에 기사님을 적고 저장해 주세요."
               />
             </>
           )}
@@ -275,7 +275,7 @@ export default function DispatchModal({ booking, getIdToken, onClose }: Props) {
             </div>
             <div>
               <label htmlFor="dispatch-vehicle" className="block text-sm font-medium text-gray-300 mb-1.5">
-                차량 <span className="text-gray-500 text-xs">(선택)</span>
+                차량 <span className="text-gray-400 text-xs">(선택)</span>
               </label>
               <input id="dispatch-vehicle" type="text" value={driverVehicle} onChange={(e) => setDriverVehicle(e.target.value)} className={INPUT} />
             </div>
@@ -283,7 +283,7 @@ export default function DispatchModal({ booking, getIdToken, onClose }: Props) {
 
           <div>
             <label htmlFor="dispatch-memo" className="block text-sm font-medium text-gray-300 mb-1.5">
-              배차 메모 <span className="text-gray-500 text-xs">(선택 · 우리만 보는 메모)</span>
+              배차 메모 <span className="text-gray-400 text-xs">(선택 · 우리만 보는 메모)</span>
             </label>
             <textarea
               id="dispatch-memo"
@@ -298,13 +298,13 @@ export default function DispatchModal({ booking, getIdToken, onClose }: Props) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label htmlFor="dispatch-end" className="block text-sm font-medium text-gray-300 mb-1.5">
-                실제 종료 시간 <span className="text-gray-500 text-xs">(운영 후)</span>
+                실제 종료 시간 <span className="text-gray-400 text-xs">(운영 후)</span>
               </label>
               <input id="dispatch-end" type="datetime-local" value={actualEndAt} onChange={(e) => setActualEndAt(e.target.value)} className={INPUT} />
             </div>
             <div>
               <label htmlFor="dispatch-cost" className="block text-sm font-medium text-gray-300 mb-1.5">
-                추가 비용 <span className="text-gray-500 text-xs">(원)</span>
+                추가 비용 <span className="text-gray-400 text-xs">(원)</span>
               </label>
               <input
                 id="dispatch-cost"
