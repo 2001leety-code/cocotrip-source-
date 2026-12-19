@@ -22,7 +22,7 @@ vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: (req: any) =
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => db }));
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: FakeFieldValue }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn(async () => undefined) }));
-vi.mock('../../api/_shared/notify.js', () => ({ sendDiscord: vi.fn(async () => undefined) }));
+vi.mock('../../api/_shared/notify.js', () => ({ sendPlainOperatorAlert: vi.fn(async () => undefined) }));
 vi.mock('../../api/_shared/telegram-throttle.js', () => ({ throttledTelegramAlert: (args: any) => alertSpy(args) }));
 vi.mock('../../api/_shared/booking-change-emails.js', () => ({ sendBookingChangeEmail: (args: any) => mailSpy(args) }));
 vi.mock('../../api/_shared/booking-manage-token.js', async () => {

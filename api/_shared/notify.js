@@ -40,64 +40,128 @@ const CHANNEL_ENV = {
 
 const TELEGRAM_API = 'https://api.telegram.org';
 
-// ── 디스코드 미러 (2026-06-15) ──
-// DISCORD_WEBHOOK_URL 설정 시, 텔레그램과 별개로 모든 알림을 디스코드 채널에도 전송.
-// 미설정(기본)이면 no-op → 기존 동작 byte-identical. 텔레그램 HTML → 디스코드 마크다운 변환.
-function htmlToDiscord(html) {
-  return String(html || '')
-    .replace(/<b>|<strong>/gi, '**').replace(/<\/b>|<\/strong>/gi, '**')
-    .replace(/<i>|<em>/gi, '*').replace(/<\/i>|<\/em>/gi, '*')
-    .replace(/<\/?code>/gi, String.fromCharCode(96)) // 96 = backtick for <code> tag (P91 lint: no literal backtick)
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
-}
-
 import { isPreviewSuppressed, operatorSuppressedReceipt } from './preview-notification-policy.js';
+import { discordSafeText } from './discord-safe-text.js';
 
-export async function sendDiscord(text) {
-  if (isPreviewSuppressed('discord')) return operatorSuppressedReceipt('discord');
-  const url = process.env.DISCORD_WEBHOOK_URL;
-  if (!url) return; // 미설정 = no-op (기존 동작 무변화)
-  const content = htmlToDiscord(text);
-  for (let i = 0; i < content.length; i += 1900) {
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ── 디스코드 (2026-06-15 미러, 2026-12-19 결과·주 길 스위치) ──
+
+/** 웹훅 1번. 429 는 알려 준 시간만큼(길어도 2초) 기다렸다 한 번만 다시. 주소가 비밀이라 오류 원문은 남기지 않는다. */
+async function postDiscord(url, content) {
+  for (let attempt = 0; ; attempt++) {
+    let waitMs;
+    // 4초 타임아웃 — 디스코드가 느려도 중요한 텔레그램 알림(예약/결제)이 지연되지 않게.
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
     try {
-      // 4초 타임아웃 — 디스코드가 느려도 중요한 텔레그램 알림(예약/결제)이 지연되지 않게.
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 4000);
-      try {
-        await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: content.slice(i, i + 1900) || '​' }),
-          signal: ctrl.signal,
-        });
-      } finally {
-        clearTimeout(timer);
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
+        signal: ctrl.signal,
+      });
+      if (res.ok) return { ok: true, delivery: 'sent' };
+      const status = Number(res.status);
+      if (status !== 429 || attempt > 0) {
+        return { ok: false, delivery: status >= 400 && status < 500 ? 'rejected' : 'unknown', error: `discord_http_${status}` };
       }
+      const data = await res.json().catch(() => null);
+      const seconds = Number((data && data.retry_after) || (res.headers && res.headers.get('retry-after')) || 1);
+      waitMs = Math.min(Math.max(Number.isFinite(seconds) ? seconds : 1, 0) * 1000, 2000);
     } catch (err) {
-      console.warn('[notify:discord] webhook failed:', err.message);
-      break;
+      return { ok: false, delivery: 'unknown', error: `discord_${(err && err.name) || 'error'}` };
+    } finally {
+      clearTimeout(timer);
     }
-    if (i + 1900 < content.length) await new Promise((r) => setTimeout(r, 300));
+    await sleep(waitMs);
   }
 }
 
 /**
- * Discord mirror payload policy.
+ * 디스코드로 보낸다. 손님 정보는 여기서 빠진다(discord-safe-text.js) — 직접 부르는 곳도 모두 지난다.
+ * @returns {Promise<{ ok: boolean, delivery: 'sent'|'skipped'|'rejected'|'unknown', error?: string }>} 뜻은 notify() 의 delivery 와 같다.
+ */
+export async function sendDiscord(text) {
+  if (isPreviewSuppressed('discord')) return operatorSuppressedReceipt('discord');
+  const url = process.env.DISCORD_WEBHOOK_URL;
+  if (!url) return { ok: false, delivery: 'skipped', error: 'no_webhook_url' };
+  const content = discordSafeText(text);
+  for (let i = 0; i < content.length; i += 1900) {
+    if (i > 0) await sleep(300);
+    const part = await postDiscord(url, content.slice(i, i + 1900));
+    if (!part.ok) {
+      console.warn('[notify:discord] webhook failed:', part.delivery, part.error);
+      // 앞 조각이 이미 갔으면 "안 갔다(rejected)"가 아니다 → 다시 보내면 겹치므로 unknown.
+      return i > 0 ? { ...part, delivery: 'unknown' } : part;
+    }
+  }
+  return { ok: true, delivery: 'sent' };
+}
+
+/** 운영자 알림의 주 길. OPERATOR_ALERT_PRIMARY=discord 일 때만 디스코드, 없거나 모르는 값이면 텔레그램. */
+export function operatorAlertPrimary(envSource = process.env) {
+  return String(envSource.OPERATOR_ALERT_PRIMARY || '').trim().toLowerCase() === 'discord' ? 'discord' : 'telegram';
+}
+
+/**
+ * 운영자 알림 한 건을 주 길로 보낸다 — 스위치를 보는 유일한 곳.
+ *   telegram: 디스코드 사본을 병렬로 시작(텔레그램 지연 0), 끝날 때 완료 보장(서버리스 drop 방지). 텔레그램 결과를 그대로 돌려준다.
+ *   discord : 텔레그램을 부르지 않고 디스코드 결과를 돌려준다. 안 갔거나 모르면 텔레그램 설정이 살아 있는 동안 대신 보낸다.
+ * @param {{ discordText: string|null, telegramReady: boolean, telegram: () => Promise<any> }} args
+ */
+export async function deliverOperatorAlert({ discordText, telegramReady, telegram }) {
+  if (isPreviewSuppressed('telegram')) return operatorSuppressedReceipt('telegram');
+  if (operatorAlertPrimary() !== 'discord') {
+    const mirror = discordText ? sendDiscord(discordText) : Promise.resolve();
+    try {
+      return await telegram();
+    } finally {
+      await mirror.catch(() => {});
+    }
+  }
+  const result = await sendDiscord(discordText);
+  if (result.ok || !telegramReady) return result;
+  console.warn('[notify:discord] 실패 → 텔레그램으로 대신 보냄:', result.delivery);
+  return telegram();
+}
+
+/** 기본 봇으로 가는 평문 한 통(예약 변경·크론 요약) — 결과를 보지 않는 호출처용. */
+export async function sendPlainOperatorAlert(text) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHAT_ID;
+  const telegramReady = Boolean(token && chatId);
+  await deliverOperatorAlert({
+    discordText: text,
+    telegramReady,
+    telegram: async () => {
+      if (!telegramReady) return;
+      await fetch(`${TELEGRAM_API}/bot${token}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, text }),
+      });
+    },
+  });
+}
+
+/**
+ * Discord payload policy.
  *
  * Customer inquiries can contain names, contact details, booking context, or
  * free-form sensitive text. They are therefore excluded from the generic
  * Discord mirror unless the operator explicitly enables the channel. Even
  * when enabled, Discord receives only a fixed pointer with no inquiry body.
+ * When Discord is the primary channel the pointer is always sent (otherwise
+ * the inquiry alert would silently disappear).
  *
  * Vercel env opt-in: DISCORD_MIRROR_INQUIRY_ENABLED=true
  */
 export function discordMirrorText(channel, text, envSource = process.env) {
   if (channel !== 'inquiry') return text;
   const enabled = String(envSource.DISCORD_MIRROR_INQUIRY_ENABLED || '').trim().toLowerCase() === 'true';
-  if (!enabled) return null;
-  return '🔒 **고객 문의 도착**\n민감정보 보호를 위해 본문은 생략했습니다. Telegram 문의 채널 또는 관리자 화면에서 확인하세요.';
+  if (!enabled && operatorAlertPrimary(envSource) !== 'discord') return null;
+  return '🔒 <b>고객 문의 도착</b>\n본문은 생략했습니다.';
 }
 
 // PR #451 (Audit Z-H13 — 2026-05-16): Telegram sendMessage hard-caps text at
@@ -145,108 +209,116 @@ function resolveToken(channel) {
  *     skipped  = 토큰/chat_id 미설정 — 아무것도 보내지 않았다
  *     rejected = Telegram 이 HTTP 4xx + ok:false 로 거절 — 보내지지 않았다(재시도 가능)
  *     unknown  = HTTP 5xx·fetch 예외·JSON 파싱 실패 등 — 전달됐는지 모른다(재발송 금지)
+ *   OPERATOR_ALERT_PRIMARY=discord 면 디스코드 결과를 같은 네 값으로 돌려준다(messageId 없음).
  */
 export async function notify(channel, text, options = {}) {
   if (isPreviewSuppressed('telegram')) return operatorSuppressedReceipt('telegram', channel);
-  // 디스코드 미러: DISCORD_WEBHOOK_URL 설정 시 텔레그램과 "병렬"로 디스코드에도 전송(미설정=no-op).
-  // 병렬 시작(await 안 함) → 텔레그램이 디스코드를 기다리지 않음(지연 0) → finally 에서 완료 보장(서버리스 drop 방지).
-  const discordText = discordMirrorText(channel, text);
-  const discordMirror = discordText ? sendDiscord(discordText) : Promise.resolve();
+  return deliverNotify(channel, text, options, () => sendTelegram(channel, text, options));
+}
+
+async function deliverNotify(channel, text, options, telegram) {
+  const result = await deliverOperatorAlert({
+    discordText: discordMirrorText(channel, text),
+    telegramReady: Boolean(resolveToken(channel) && (options.chatId || process.env.TELEGRAM_CHAT_ID)),
+    telegram,
+  });
+  return { channel, ...result };
+}
+
+async function sendTelegram(channel, text, options) {
+  const token = resolveToken(channel);
+  // 2026-07-11 (3단계-A): options.chatId — 테스트 알림 분리 채널(TELEGRAM_TEST_CHAT_ID) 용
+  const chatId = options.chatId || process.env.TELEGRAM_CHAT_ID;
+
+  if (!token || !chatId) {
+    console.warn(`[notify:${channel}] 토큰 또는 chat_id 미설정 — skip`);
+    return { ok: false, channel, error: 'no_token_or_chat', delivery: 'skipped' };
+  }
+
+  const channelEnv = CHANNEL_ENV[channel];
+  const isFallback = channelEnv && !process.env[channelEnv];
+
+  // PR #451 (Z-H13): hard-cap text at Telegram's 4096-char limit.
+  // Truncating is better than silent-dropping the alert.
+  const { text: safeText, truncated, originalLength } = safeTruncateForTelegram(text);
+  if (truncated) {
+    console.warn(`[notify:${channel}] text truncated for Telegram 4096-cap: ${originalLength} → ${safeText.length} chars`);
+  }
+
+  const send = (withParseMode) => fetch(`${TELEGRAM_API}/bot${token}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text: safeText,
+      ...(withParseMode ? { parse_mode: options.parseMode || 'HTML' } : {}),
+      disable_web_page_preview: true,
+      ...(options.replyMarkup ? { reply_markup: options.replyMarkup } : {}),
+    }),
+  });
+
   try {
-    const token = resolveToken(channel);
-    // 2026-07-11 (3단계-A): options.chatId — 테스트 알림 분리 채널(TELEGRAM_TEST_CHAT_ID) 용
-    const chatId = options.chatId || process.env.TELEGRAM_CHAT_ID;
-
-    if (!token || !chatId) {
-      console.warn(`[notify:${channel}] 토큰 또는 chat_id 미설정 — skip`);
-      return { ok: false, channel, error: 'no_token_or_chat', delivery: 'skipped' };
-    }
-
-    const channelEnv = CHANNEL_ENV[channel];
-    const isFallback = channelEnv && !process.env[channelEnv];
-
-    // PR #451 (Z-H13): hard-cap text at Telegram's 4096-char limit.
-    // Truncating is better than silent-dropping the alert.
-    const { text: safeText, truncated, originalLength } = safeTruncateForTelegram(text);
-    if (truncated) {
-      console.warn(`[notify:${channel}] text truncated for Telegram 4096-cap: ${originalLength} → ${safeText.length} chars`);
-    }
-
-    const send = (withParseMode) => fetch(`${TELEGRAM_API}/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: safeText,
-        ...(withParseMode ? { parse_mode: options.parseMode || 'HTML' } : {}),
-        disable_web_page_preview: true,
-        ...(options.replyMarkup ? { reply_markup: options.replyMarkup } : {}),
-      }),
-    });
-
+    let res = await send(true);
+    let data;
     try {
-      let res = await send(true);
-      let data;
+      data = await res.json();
+    } catch (parseErr) {
+      // 요청은 나갔는데 응답을 못 읽었다 — 전달 여부 미상.
+      console.error(`[notify:${channel}] Telegram response unreadable:`, parseErr.message);
+      return { ok: false, channel, error: `unreadable_response: ${parseErr.message}`, delivery: 'unknown' };
+    }
+    // 2026-10-26: 본문의 이스케이프 안 된 `<`(예: "0% < 30%") 때문에 HTML 파싱 거절 → 알림 자체가 운영자에게 안 갔다.
+    //   그 거절(4xx ok:false + "can't parse entities")만 같은 텍스트를 평문(parse_mode 없이)으로 1회 재전송.
+    //   다른 4xx 는 재시도하지 않는다. 재전송도 실패하면 아래 기존 거절 경로 그대로.
+    if (data && data.ok === false && Number(res.status) >= 400 && Number(res.status) < 500
+        && /can't parse entities/i.test(String(data.description || ''))) {
+      console.warn(`[notify:${channel}] parse-entities fallback → plain text`);
+      res = await send(false);
       try {
         data = await res.json();
       } catch (parseErr) {
-        // 요청은 나갔는데 응답을 못 읽었다 — 전달 여부 미상.
         console.error(`[notify:${channel}] Telegram response unreadable:`, parseErr.message);
         return { ok: false, channel, error: `unreadable_response: ${parseErr.message}`, delivery: 'unknown' };
       }
-      // 2026-10-26: 본문의 이스케이프 안 된 `<`(예: "0% < 30%") 때문에 HTML 파싱 거절 → 알림 자체가 운영자에게 안 갔다.
-      //   그 거절(4xx ok:false + "can't parse entities")만 같은 텍스트를 평문(parse_mode 없이)으로 1회 재전송.
-      //   다른 4xx 는 재시도하지 않는다. 재전송도 실패하면 아래 기존 거절 경로 그대로.
-      if (data && data.ok === false && Number(res.status) >= 400 && Number(res.status) < 500
-          && /can't parse entities/i.test(String(data.description || ''))) {
-        console.warn(`[notify:${channel}] parse-entities fallback → plain text`);
-        res = await send(false);
-        try {
-          data = await res.json();
-        } catch (parseErr) {
-          console.error(`[notify:${channel}] Telegram response unreadable:`, parseErr.message);
-          return { ok: false, channel, error: `unreadable_response: ${parseErr.message}`, delivery: 'unknown' };
-        }
-        if (data && data.ok) {
-          return { ok: true, channel, fallback: isFallback, messageId: data.result?.message_id, delivery: 'sent', truncated, fallbackPlain: true };
-        }
+      if (data && data.ok) {
+        return { ok: true, channel, fallback: isFallback, messageId: data.result?.message_id, delivery: 'sent', truncated, fallbackPlain: true };
       }
-      if (!data || !data.ok) {
-        const description = data && data.description;
-        console.error(`[notify:${channel}] Telegram error:`, description);
-        const httpStatus = Number(res.status);
-        // 거절 = Telegram 이 ok:false 를 **명시**한 4xx 만. 4xx + null/{}/{ok:null} 은 전달 여부 미상(unknown).
-        const rejected = Boolean(data && data.ok === false) && httpStatus >= 400 && httpStatus < 500;
-        return { ok: false, channel, error: description, delivery: rejected ? 'rejected' : 'unknown' };
-      }
-      // result.message_id를 호출자가 알 수 있어야 추후 reply_to_message 매핑 가능
-      return { ok: true, channel, fallback: isFallback, messageId: data.result?.message_id, delivery: 'sent', truncated };
-    } catch (err) {
-      console.error(`[notify:${channel}] fetch failed:`, err.message);
-      return { ok: false, channel, error: err.message, delivery: 'unknown' };
     }
-  } finally {
-    await discordMirror.catch(() => {}); // 모든 반환 경로에서 디스코드 완료 보장(텔레그램은 이미 끝난 뒤)
+    if (!data || !data.ok) {
+      const description = data && data.description;
+      console.error(`[notify:${channel}] Telegram error:`, description);
+      const httpStatus = Number(res.status);
+      // 거절 = Telegram 이 ok:false 를 **명시**한 4xx 만. 4xx + null/{}/{ok:null} 은 전달 여부 미상(unknown).
+      const rejected = Boolean(data && data.ok === false) && httpStatus >= 400 && httpStatus < 500;
+      return { ok: false, channel, error: description, delivery: rejected ? 'rejected' : 'unknown' };
+    }
+    // result.message_id를 호출자가 알 수 있어야 추후 reply_to_message 매핑 가능
+    return { ok: true, channel, fallback: isFallback, messageId: data.result?.message_id, delivery: 'sent', truncated };
+  } catch (err) {
+    console.error(`[notify:${channel}] fetch failed:`, err.message);
+    return { ok: false, channel, error: err.message, delivery: 'unknown' };
   }
 }
 
 /**
- * 긴 메시지 4096자 분할 전송.
+ * 긴 메시지 4096자 분할 전송(텔레그램 한도). 디스코드에는 나누기 전 글로 한 번만 —
+ * 조각의 첫 줄은 제목이 아니라 손님 줄일 수 있다.
  */
 export async function notifyLong(channel, text, options = {}) {
   if (isPreviewSuppressed('telegram')) return operatorSuppressedReceipt('telegram', channel);
   const MAX = 4096;
   if (text.length <= MAX) return notify(channel, text, options);
 
-  // 2026-10-23: 첫 조각의 결과(delivery 포함)를 돌려준다 — 재발송 판단은 첫 조각 기준.
-  let first = null;
-  for (let i = 0; i < text.length; i += MAX) {
-    const part = text.slice(i, i + MAX);
-    const partResult = await notify(channel, part, options);
-    if (!first) first = partResult;
-    if (i + MAX < text.length) await new Promise((resolve) => setTimeout(resolve, 300));
-  }
-  return first;
+  return deliverNotify(channel, text, options, async () => {
+    // 2026-10-23: 첫 조각의 결과(delivery 포함)를 돌려준다 — 재발송 판단은 첫 조각 기준.
+    let first = null;
+    for (let i = 0; i < text.length; i += MAX) {
+      const partResult = await sendTelegram(channel, text.slice(i, i + MAX), options);
+      if (!first) first = partResult;
+      if (i + MAX < text.length) await sleep(300);
+    }
+    return first;
+  });
 }
 
 /**

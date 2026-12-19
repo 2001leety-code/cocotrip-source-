@@ -17,7 +17,7 @@ import { isNotificationSuppressed, isPreviewSuppressed, operatorSuppressedReceip
  */
 import { Buffer } from 'buffer';
 import { sendEmail } from '../_send-email.js';
-import { sendDiscord } from '../_shared/notify.js';
+import { sendPlainOperatorAlert } from '../_shared/notify.js';
 
 async function getDb() {
   if (process.env.VERCEL_ENV === 'preview') {
@@ -143,15 +143,8 @@ export function buildReviewEmail(booking, lang) {
 async function sendOperatorSummary({ targetDate, sentCount, skippedCount, errorCount, dryRun }) {
   if (isPreviewSuppressed('telegram')) return operatorSuppressedReceipt('telegram', 'operator-summary');
   try {
-    const token = process.env.TELEGRAM_BOT_TOKEN;
-    const chatId = process.env.TELEGRAM_CHAT_ID;
-    if (!token || !chatId) return;
     const msg = `🌸 [리뷰 요청 발송${dryRun ? ' · DRYRUN' : ''}]\n대상일(투어): ${targetDate}\n발송: ${sentCount}건\n스킵: ${skippedCount}건\n오류: ${errorCount}건`;
-    await sendDiscord(msg); // 디스코드 미러 (DISCORD_WEBHOOK_URL 설정 시)
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text: msg }),
-    });
+    await sendPlainOperatorAlert(msg); // 텔레그램 설정이 없어도 디스코드로는 간다
   } catch (err) {
     console.error('[review-request] telegram skipped:', err.message);
   }

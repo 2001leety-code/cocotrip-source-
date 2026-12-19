@@ -15,6 +15,18 @@
 > 목적: **"코드는 다 만들었는데 손님에겐 안 보이는 기능"** 을 한 장에 모아 켜기/지우기를 결정한다.
 > 근거: 2026-07-25 미사용 자산 감사(4차원 48건) + **Vercel API 실조회** + prod 실물 프로브.
 
+## 2026-12-19 추가 — 운영자 알림 주 길 (텔레그램 → 디스코드, `api/_shared/notify.js`)
+
+| 키 | 종류 | 기본값(미설정) | 뜻 |
+|---|---|---|---|
+| `OPERATOR_ALERT_PRIMARY` | env (서버 전용, 🌐Vercel Production) | `telegram` | `discord` = 운영자 알림을 디스코드로만 보낸다(못 보내면 텔레그램 설정이 살아 있는 동안 텔레그램으로 대신). 없거나 다른 값이면 지금처럼 텔레그램. 되돌리기 = 값을 지우고 다시 배포 |
+| `DISCORD_WEBHOOK_URL` | env 🔐Sensitive (서버 전용, 🌐Vercel Production, 운영자가 직접 붙여 넣기) | 없음 | 디스코드 채널 웹훅 주소. 넣으면 텔레그램 알림의 사본이 디스코드로도 간다. 🔴 처리방침에 디스코드 줄이 **시행된 뒤**에만 넣는다 |
+| `DISCORD_MIRROR_INQUIRY_ENABLED` | env | 꺼짐 | `true` = 텔레그램이 주 길일 때도 "문의가 왔다"는 한 줄을 디스코드로 보낸다(채팅·견적 문의). `OPERATOR_ALERT_PRIMARY=discord` 면 이 값과 상관없이 늘 보낸다 |
+
+- 디스코드에는 손님 이름·연락처·이메일·주소·메모·사유·오류 원문이 안 간다. 남길 줄 목록 = `api/_shared/discord-safe-text.js`(목록에 없는 줄은 저절로 빠짐).
+- 켜는 순서: 처리방침 시행 → `DISCORD_WEBHOOK_URL` → 다시 배포(둘 다 받으며 비교) → `OPERATOR_ALERT_PRIMARY=discord` → 다시 배포. 🔴 `TELEGRAM_*` 값을 먼저 지우지 말 것 — 결제 알림이 `skipped` 가 되어 PayPal 이 같은 일을 계속 다시 보낸다.
+- Preview 는 두 길 모두 늘 막혀 있다(`preview-notification-policy.js`). Preview·Development 에 "빠졌다"며 넣지 말 것.
+
 ## 2026-10-13 추가 — LLM 공급자 전환 (Gemini → Claude, `api/_shared/llm/`)
 
 | 키 | 종류 | 기본값(미설정) | 뜻 |

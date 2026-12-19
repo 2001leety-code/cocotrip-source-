@@ -29,6 +29,7 @@
  *   둘 다 dedicated 키 등록되면 Inquiry 봇이 별도 채널로 보낸다. 미설정 시 운영자 채널 폴백.
  */
 import { isPreviewSuppressed, operatorSuppressedReceipt } from './_shared/preview-notification-policy.js';
+import { deliverOperatorAlert, discordMirrorText } from './_shared/notify.js';
 import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
@@ -77,7 +78,16 @@ function resolveInquiryChannel() {
 
 async function notifyInquiry(text) {
   if (isPreviewSuppressed('telegram')) return operatorSuppressedReceipt('telegram', 'inquiry');
-  const { token, chatId, tokenSource, chatSource } = resolveInquiryChannel();
+  const channel = resolveInquiryChannel();
+  return deliverOperatorAlert({
+    // 디스코드에는 "문의가 왔다"는 고정 한 줄만 — 본문·이름·연락처는 넘기지 않는다.
+    discordText: discordMirrorText('inquiry', text) && '📩 <b>새 견적 문의 도착</b>',
+    telegramReady: Boolean(channel.token && channel.chatId),
+    telegram: () => postInquiryTelegram(text, channel),
+  });
+}
+
+async function postInquiryTelegram(text, { token, chatId, tokenSource, chatSource }) {
   if (!token || !chatId) {
     console.warn('[inquiry-submit] InquiryCHAT_BOT not configured — token:', tokenSource, 'chat:', chatSource);
     return { ok: false, error: 'no_token_or_chat' };

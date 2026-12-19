@@ -27,7 +27,7 @@ import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { captureError } from './_shared/sentry.js';
 import { isPreviewSuppressed, operatorSuppressedReceipt, isNotificationSuppressed } from './_shared/preview-notification-policy.js';
-import { sendDiscord } from './_shared/notify.js';
+import { sendPlainOperatorAlert } from './_shared/notify.js';
 import {
   resolveBookingAccess, isGuestManagedBooking, verifyGuestManageToken, matchGuestEnvironment,
   currentDeployment,
@@ -92,20 +92,10 @@ function getDb() {
 
 async function notifyTelegram(msg) {
   if (isPreviewSuppressed('telegram')) return operatorSuppressedReceipt('telegram', 'telegram');
-  const discordMirror = sendDiscord(msg); // 디스코드 미러 (병렬 — 텔레그램/예약수정 응답 지연 0)
   try {
-    const token  = process.env.TELEGRAM_BOT_TOKEN;
-    const chatId = process.env.TELEGRAM_CHAT_ID;
-    if (!token || !chatId) return;
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text: msg }),
-    });
+    await sendPlainOperatorAlert(msg);
   } catch (err) {
     console.error('[modifyBooking] telegram skipped:', err.message);
-  } finally {
-    await discordMirror.catch(() => {});
   }
 }
 

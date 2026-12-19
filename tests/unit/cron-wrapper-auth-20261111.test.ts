@@ -16,7 +16,7 @@ vi.mock('firebase-admin/firestore', () => ({
   FieldValue: { serverTimestamp: vi.fn() },
 }));
 vi.mock('../../api/_send-email.js', () => ({ sendEmail: mocks.email }));
-vi.mock('../../api/_shared/notify.js', () => ({ sendDiscord: mocks.discord, notify: mocks.notify }));
+vi.mock('../../api/_shared/notify.js', () => ({ sendPlainOperatorAlert: mocks.discord, notify: mocks.notify }));
 vi.mock('../../api/_telegram.js', () => ({ sendLongMessage: mocks.longMessage, sendErrorAlert: mocks.errorAlert }));
 vi.mock('../../api/_shared/telegram-throttle.js', () => ({ throttledTelegramAlert: mocks.throttle }));
 vi.mock('../../api/_google-sheets.js', () => ({
