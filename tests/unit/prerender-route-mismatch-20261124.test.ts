@@ -84,9 +84,8 @@ describe('stampHeroMarks: a static page with the header on its photo says so', (
       return doc.querySelector(owner) !== null;
     };
     expect(owns('<section class="v3-hero"></section>')).toBe(true);
-    expect(owns('<header class="page-head page-head--overlay"><span class="ph-mark"></span></header>')).toBe(true);
+    expect(owns('<header class="page-head"><span class="ph-mark"></span></header>')).toBe(true); // useHeadMarks sets or clears
     expect(owns('<main><span class="ph-mark"></span></main>')).toBe(true); // tour detail
-    expect(owns('<header class="page-head"><span class="ph-mark"></span></header>')).toBe(false);
     expect(owns('<main class="ec-root"></main>')).toBe(false);
     const html = document.documentElement;
     const mark = () => { html.setAttribute('data-hero-top', ''); html.setAttribute('data-hero-inview', ''); };

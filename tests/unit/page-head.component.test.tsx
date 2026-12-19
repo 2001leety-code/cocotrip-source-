@@ -67,6 +67,7 @@ describe('PageHead: header mark', () => {
 
   it('stays off without overlay and while prerendering', () => {
     const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ bottom: 120 } as DOMRect);
+    root.setAttribute('data-hero-top', ''); // brought by the static page
     const { container, unmount } = render(<PageHead language="en" overlay={false}><h1>Title</h1></PageHead>);
     expect(root.hasAttribute('data-hero-top')).toBe(false);
     expect(container.querySelector('.page-head--overlay')).toBeNull();

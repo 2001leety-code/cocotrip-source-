@@ -105,9 +105,9 @@ if (hasAnalyticsConsent()) {
 function RevealRoot() {
   useLayoutEffect(() => {
     document.getElementById('cc-route-mismatch')?.remove();
-    // The page's own head keeps the marks of the static page up to date (useHeadMarks.ts, HeroFilm.tsx); taken
-    // away here first, the header would fade to cream and back.
-    if (document.querySelector('.v3-hero, .page-head--overlay, .ph-mark:not(.page-head *)')) return;
+    // A page with a head of its own sets or clears the marks itself (useHeadMarks.ts, HeroFilm.tsx); taken away
+    // here first, the header would fade to cream and back.
+    if (document.querySelector('.v3-hero, .ph-mark')) return;
     document.documentElement.removeAttribute('data-hero-top');
     document.documentElement.removeAttribute('data-hero-inview');
   }, []);

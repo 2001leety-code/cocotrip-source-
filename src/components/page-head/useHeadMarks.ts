@@ -15,8 +15,12 @@ export function useHeadMarks(mark: RefObject<HTMLElement | null>, overlay: boole
   useLayoutEffect(() => {
     const el = mark.current;
     const prerendering = (window as Window & { __PRERENDER_INJECTED?: boolean }).__PRERENDER_INJECTED === true;
-    if (!el || !overlay || prerendering || typeof IntersectionObserver === 'undefined') return;
+    if (!el || prerendering) return;
     const root = document.documentElement;
+    if (!overlay || typeof IntersectionObserver === 'undefined') {
+      root.removeAttribute('data-hero-top'); // the static page may have brought one
+      return;
+    }
     const set = (visible: boolean) => root.toggleAttribute('data-hero-top', visible);
     // Measured once now, so the first paint does not wait for the observer.
     set(el.getBoundingClientRect().bottom > HEADER_PX);
