@@ -11,6 +11,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
+import { HOME_V3 } from '@/lib/homeV3Flag';
 import { getPlanDetailDict } from '../types';
 import type { Slide } from '../lib/buildSlides';
 import { formatDayLabel } from '../lib/dayLabel';
@@ -98,8 +99,17 @@ export function SectionTabs({ slides, current, onJump }: SectionTabsProps) {
     // 활성 섹션이 "실제로 바뀐" 경우에만 세로 포함 스크롤. 첫 관측(마운트)과
     // 같은 키로 effect 가 다시 도는 경우(StrictMode 이중 호출)는 아래 가로 정렬만.
     if (prevKey !== null && prevKey !== activeKey) {
-      active.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-      return;
+      // Cream look: a new day starts at its top. The strip is sticky, so the section below it
+      // tells where it would rest; a reader who is already above that point is not moved.
+      const strip = list.parentElement;
+      const section = strip?.nextElementSibling;
+      if (!HOME_V3 || !strip || !section) {
+        active.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        return;
+      }
+      const rest = parseFloat(getComputedStyle(strip).top) || 0;
+      const top = section.getBoundingClientRect().top + window.scrollY - strip.offsetHeight - rest;
+      if (window.scrollY > top) window.scrollTo({ top, behavior: 'instant' });
     }
     // 컨테이너의 scrollLeft 만 옮긴다 — 문서 세로 스크롤은 발생할 수 없다.
     // #slide-N 딥링크로 첫 활성 탭이 0번이 아닐 때도 센터링은 유지된다.

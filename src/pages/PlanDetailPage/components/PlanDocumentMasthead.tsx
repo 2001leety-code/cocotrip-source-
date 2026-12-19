@@ -1,9 +1,16 @@
 import { useSyncExternalStore } from 'react';
+import { preload } from 'react-dom';
 import { CalendarDays, CalendarRange, MapPin, Route, Users } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { SkyLayer } from '@/sections/home/SkyLayer';
 import { pickHomeCopy, type HomeLang } from '@/sections/home/homeCopy';
+import { HOME_V3 } from '@/lib/homeV3Flag';
+import { PageHead } from '@/components/page-head/PageHead';
+import '@/lib/creamFonts';
+import '@/styles/cream-page.css';
+import '@/styles/cream-plan-result.css';
+import { planHeadPhoto } from '../lib/planHeadPhoto';
 import type { PlanDocument, PlanDay } from '../types';
 import { countVisibleStops } from '../lib/planStats';
 import type { PlanDocumentStatus } from '../lib/planStats';
@@ -100,6 +107,32 @@ export function PlanDocumentMasthead({ plan, status, ui, regionNames = {} }: Pla
     { icon: Users, label: ui.planStatTravelers, value: travelers || '—' },
     { icon: CalendarRange, label: ui.documentStartDate, value: formatPlanStartDate(input.startDate, language) || '—' },
   ];
+
+  // Cream look (home V3 switch): the shared photo head; no sky picture, film or glass card.
+  if (HOME_V3) {
+    const photo = planHeadPhoto(input);
+    // Asked for while the long document below is still rendering, not after it.
+    if (photo) preload(photo.src, { as: 'image', imageSrcSet: photo.srcSet, imageSizes: '100vw', fetchPriority: 'high' });
+    return (
+      <div data-testid="plan-document-masthead" className="plan-cream-head">
+        <PageHead language={language} photo={photo}>
+          <div className="plan-cream-line">
+            <p className="ph-eyebrow">{ui.documentEyebrow}</p>
+            <span className="plan-night-status" data-testid={`plan-document-status-${status}`}>{statusLabel}</span>
+          </div>
+          <h1 className="ph-title">{title}</h1>
+          {region && <p className="ph-lead" data-testid="plan-document-region">{region}</p>}
+          <dl className="plan-night-facts plan-cream-facts">
+            {stats.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{String(value)}</dd></div>)}
+          </dl>
+        </PageHead>
+        <div className="ec-container plan-cream-notes">
+          <p>{ui.documentIntro}</p>
+          <p>{ui.documentRouteNote}</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <header data-testid="plan-document-masthead" className="plan-night-masthead border-b border-ec-line bg-ec-raised">
