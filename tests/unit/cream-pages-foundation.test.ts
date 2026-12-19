@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const ROOT = resolve(__dirname, '../..');
 const read = (p: string) => readFileSync(resolve(ROOT, p), 'utf-8');
 const code = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
-const SHEETS = ['cream-chrome', 'page-head', 'cream-tours'].map((name) => `src/styles/${name}.css`);
+const SHEETS = ['cream-chrome', 'page-head', 'cream-tours', 'cream-tour-detail', 'cream-wishlist'].map((name) => `src/styles/${name}.css`);
 const HOME = code(read('src/styles/home-v3-base.css'));
 /** Commas inside :is(…:lang(…)) belong to one selector, so they go before the list is split. */
 function selectorList(list: string): string[] {
@@ -28,10 +28,11 @@ describe('cream page sheets', () => {
   });
 
   it.each(SHEETS)('%s: a written-out colour is one the home already uses', (file) => {
-    const colours = code(read(file)).match(COLOUR) || [];
+    // [class*='…#hex…'] only names a night colour in the markup; it sets none.
+    const colours = code(read(file)).replace(/\[class\*='[^']*'\]/g, '[class]').match(COLOUR) || [];
     const unknown = colours.filter((c) => !HOME.includes(c) && !/^rgba\(14, 13, 12, 0(\.25)?\)$/.test(c));
     expect(unknown).toEqual([]);
-    if (file.endsWith('cream-tours.css')) expect(colours).toEqual([]);
+    if (!/cream-chrome|page-head/.test(file)) expect(colours).toEqual([]);
   });
 
   it('hold no cloud picture, no blanket transition, and a gradient only as the veil', () => {

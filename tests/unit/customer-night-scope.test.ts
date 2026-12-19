@@ -22,8 +22,8 @@ describe('theme class per route (home V3 flag)', () => {
 
   it('flag on: home and the listed cream routes turn cream, every other page stays night', async () => {
     const theme = await load('true');
-    for (const p of ['/', '/tours', '/tours/']) expect(theme(p), p).toBe('ec-cream');
-    for (const p of others.filter((path) => path !== '/tours')) expect(theme(p), p).toBe('ec-night');
+    for (const p of ['/', '/tours', '/tours/', '/tours/seoul-city-full-day']) expect(theme(p), p).toBe('ec-cream');
+    for (const p of others.filter((path) => !path.startsWith('/tours'))) expect(theme(p), p).toBe('ec-night');
   });
 
   it('internal routes never carry a customer theme', async () => {

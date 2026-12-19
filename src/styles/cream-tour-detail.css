@@ -1,0 +1,206 @@
+/*
+ * Tour detail in cream (src/pages/TourDetailPage.tsx): a photo stage. From the offer bar to
+ * the photo credit the page is one dark band; the header, the guide line and the gallery
+ * stand in it and the photos carry no veil. Below it everything is cream.
+ *
+ * Order, sizes and places are those of editorial-tour-detail.css, which stays as it is. The
+ * bar at the bottom of the screen (price and main button) has no rule here on purpose: it
+ * changes through the role tokens only.
+ */
+
+/* The header sits in a box of its own height here, so `sticky` had nowhere to go: it left with
+   the page and the section tabs stopped 64px below an empty edge. Without the box it follows. */
+.ec-cream .tour-detail-editorial > .ec-root:first-child { display: contents; }
+
+/* ═══ Dark band ═══ the mark (HeadMark.tsx) reads the two measures, as inside .page-head */
+
+.ec-cream .tour-detail-nonpayment > .ec-container-wide {
+  --ph-header: var(--ec-shell-height);
+  --ph-pad-top: 10px;
+  position: relative;
+}
+
+.ec-cream .tour-detail-breadcrumb,
+.ec-cream .tour-detail-stage {
+  background: var(--ecp-charcoal-deep);
+  /* Not a shadow: it carries the band to both screen edges without making the page wider. */
+  box-shadow: 0 0 0 100vmax var(--ecp-charcoal-deep);
+  clip-path: inset(0 -100vmax);
+}
+
+/* Pulled up under the sticky header; 1px = the header's rule. The guide line itself stays put. */
+.ec-cream .tour-detail-breadcrumb {
+  margin-top: calc(var(--ph-header) * -1 - 1px);
+  padding-top: calc(var(--ph-header) + 1px + 20px);
+}
+
+/* Words on the band. Not for the gallery: its empty box is sand with dark words. */
+.ec-cream .tour-detail-breadcrumb,
+.ec-cream .tour-detail-stage > :not(.tour-detail-gallery) {
+  --ec-text-primary: var(--ecp-white);
+  --ec-text-secondary: var(--ecp-white);
+  --ec-text-muted: var(--ecp-white);
+}
+.ec-cream .tour-detail-breadcrumb a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.ec-cream :is(.tour-detail-breadcrumb, .tour-detail-stage) :focus-visible { outline-color: var(--ecp-white); box-shadow: none; }
+/* The band cuts at its own box, so the ring of its links stays inside them, clear of the words. */
+.ec-cream .tour-detail-breadcrumb a { margin-inline: -8px; padding-inline: 8px; }
+.ec-cream .tour-detail-breadcrumb a:focus-visible { outline-offset: -3px; }
+
+/* ═══ On the photo ═══ each thing brings its own veil */
+
+.ec-cream :is(.tour-detail-gallery-control, .tour-detail-gallery-badge, .tour-detail-gallery-count) {
+  border-color: color-mix(in srgb, var(--ecp-white) 55%, transparent);
+  background: var(--ph-veil-text);
+  color: var(--ecp-white);
+}
+.ec-cream .tour-detail-gallery-badge svg { color: var(--ecp-white); }
+.ec-cream .tour-detail-gallery-control { transition-property: background-color, border-color, transform; }
+.ec-cream .tour-detail-gallery-control:hover { border-color: var(--ecp-white); background: var(--ph-veil-edge); }
+
+.ec-cream .tour-detail-gallery-dots::before {
+  content: '';
+  position: absolute;
+  inset: 10px 8px;
+  border-radius: var(--ec-radius-pill);
+  background: var(--ph-veil-text);
+}
+.ec-cream .tour-detail-gallery-dot { position: relative; }
+.ec-cream .tour-detail-gallery-dot-mark { border-color: transparent; background: color-mix(in srgb, var(--ecp-white) 55%, transparent); }
+.ec-cream .tour-detail-gallery-dot[aria-current='true'] .tour-detail-gallery-dot-mark { border-color: transparent; background: var(--ecp-white); }
+
+.ec-cream .tour-detail-gallery-empty { color: var(--ec-text-primary); }
+
+/* ═══ Name and sections ═══ a tour's name comes from the data and may hold a 1, which
+   Italiana draws like an i, so it is in the text font; the page's own headings as on /tours. */
+
+/* Room under the band's edge; nothing above or in the bar moves. */
+.ec-cream .tour-detail-masthead { padding-top: 32px; }
+@media (max-width: 767px) {
+  .ec-cream .tour-detail-masthead { padding-top: 20px; }
+}
+
+.ec-cream .tour-detail-masthead .ec-display {
+  font-family: var(--ecp-font-sans);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.ec-cream .tour-detail-masthead .ec-display:lang(ko) { word-break: keep-all; }
+
+.ec-cream .tour-detail-editorial main .ec-h2 { font-family: var(--ecp-font-sans); font-weight: 700; letter-spacing: 0; }
+@media (min-width: 768px) {
+  .ec-cream .tour-detail-nonpayment > .ec-container-wide { --ph-header: var(--ec-shell-height-md); --ph-pad-top: 32px; }
+  .ec-cream .tour-detail-editorial main .ec-h2:not(:lang(ko), :lang(ja), :lang(zh)) { font-family: var(--cream-deco); font-size: 28px; font-weight: 400; }
+}
+@media (max-width: 767px) {
+  .ec-cream .tour-detail-breadcrumb { padding-top: calc(var(--ph-header) + 1px + 8px); }
+}
+
+/* The first heading touched the line of the tabs. */
+.ec-cream .tour-detail-content-grid { padding-top: 28px; }
+
+/* Section tabs: words with a line under the chosen one, no pills. */
+.ec-cream .tour-detail-nonpayment > .ec-container-wide > nav.sticky .ec-chip {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ec-text-muted);
+}
+.ec-cream .tour-detail-nonpayment > .ec-container-wide > nav.sticky .ec-chip:hover { color: var(--ec-text-primary); }
+.ec-cream .tour-detail-nonpayment > .ec-container-wide > nav.sticky .ec-chip[aria-current='true'] {
+  box-shadow: inset 0 -2px 0 var(--ec-brand);
+  color: var(--ec-text-primary);
+  font-weight: 700;
+}
+
+/* Cards: white, one thin line; hotel button as a second button, the main one is in the bar. */
+.ec-cream .tour-detail-hotel-card { border-color: var(--ec-line); }
+.ec-cream .tour-detail-hotel-card:hover { border-color: var(--ec-text-primary); }
+.ec-cream .tour-detail-hotel-action {
+  border: 1px solid var(--ec-button-secondary-line);
+  border-radius: var(--ec-radius-md);
+  background: transparent;
+  color: var(--ec-button-secondary-fg);
+}
+.ec-cream .tour-detail-hotel-rating strong { color: var(--ec-text-primary); }
+/* No picture: the data holds booking-site icons and city photos, none of the hotel itself. */
+.ec-cream .tour-detail-hotel-media { height: auto; padding: 16px 16px 0; background: transparent; }
+.ec-cream .tour-detail-hotel-media > :is(img, .tour-detail-hotel-fallback) { display: none; }
+.ec-cream .tour-detail-hotel-badge { position: static; }
+.ec-cream .tour-detail-hotel-body { padding-top: 10px; }
+.ec-cream .tour-detail-map-link { border-radius: var(--ec-radius-md); }
+.ec-cream .tour-detail-partial {
+  margin-bottom: 20px;
+  padding: 16px;
+  border: 1px solid var(--ec-line);
+  border-radius: var(--ec-radius-sm);
+  background: var(--ec-surface-raised);
+}
+
+/* The route panel (TourRouteSummary.tsx), the first box of the itinerary. */
+.ec-cream #itinerary > section.bg-ec-sunken { background: var(--ec-surface-raised); }
+
+/* The route map keeps its own light colours and the photo pins; numbers and line are ink here.
+   mapEngine.ts reads --ec-brand for the dashed line, so this one token carries both. */
+.ec-cream .tour-detail-stop-map .ec-route-map { --ec-brand: var(--ecp-charcoal); --ec-brand-hover: var(--ecp-charcoal-deep); }
+.ec-cream .tour-detail-stop-map .leaflet-overlay-pane path { stroke: var(--ecp-charcoal); }
+
+/* ═══ Wide screens ═══ the text used two thirds of the page and left the right side empty.
+   Same order and words: what fits side by side stands side by side, long lines stay short. */
+@media (min-width: 1100px) {
+  .ec-cream .tour-detail-article {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 48px;
+  }
+  .ec-cream .tour-detail-article > * { grid-column: 1 / -1; min-width: 0; }
+  .ec-cream .tour-detail-article > #highlights { grid-column: 1; }
+  .ec-cream .tour-detail-article > #overview { grid-column: 2; border-top: 0; padding-top: 0; }
+  .ec-cream .tour-detail-article :is(p, li) { max-width: 58ch; }
+
+  /* Itinerary: route panel beside the map, then the stops two by two. */
+  .ec-cream #itinerary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+  .ec-cream #itinerary > * { grid-column: 1 / -1; min-width: 0; }
+  .ec-cream #itinerary > section:has(+ .tour-detail-stop-map) { grid-column: 1; }
+  .ec-cream #itinerary > section + .tour-detail-stop-map { grid-column: 2; }
+  .ec-cream #itinerary > section + .tour-detail-stop-map > div { display: flex; height: 100%; flex-direction: column; margin-bottom: 0; }
+  .ec-cream #itinerary > section + .tour-detail-stop-map > div > div:last-child { flex: 1; }
+  .ec-cream #itinerary > section + .tour-detail-stop-map [data-map-engine] { position: absolute; inset: 0; min-height: 100%; }
+
+  .ec-cream #itinerary > div:has(> div > .tour-detail-stop-card) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
+  .ec-cream #itinerary > div > div:has(> .tour-detail-stop-card) { display: flex; flex-direction: column; justify-content: flex-end; margin: 0; }
+  .ec-cream #itinerary > div > div > .tour-detail-stop-card { flex: 1; }
+  .ec-cream #itinerary > div:has(> div > .tour-detail-stop-card) > :not(:has(> .tour-detail-stop-card)),
+  .ec-cream #itinerary > div > div:nth-child(odd):has(> .tour-detail-stop-card):not(:has(~ div > .tour-detail-stop-card)) { grid-column: 1 / -1; }
+
+  /* Scenes: the photo takes the larger part, left and right in turn as before. */
+  .ec-cream .tour-detail-scene:not([data-no-photo]) { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 48px; }
+  .ec-cream .tour-detail-scene:not([data-no-photo]):nth-child(even) { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .ec-cream .tour-detail-scene-photo { aspect-ratio: 3 / 2; }
+
+  /* Refund: the table and its notes side by side, so a percentage stays near its line. */
+  .ec-cream #cancellation > .tour-detail-include-card { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; align-items: start; }
+  .ec-cream #cancellation > .tour-detail-include-card > ul { margin-top: 8px; }
+}
+
+/* The other tours wear the card of /tours, and end with their content (see cream-tours.css). */
+.ec-cream .tour-detail-related-grid .tour-catalog-card {
+  border: 1px solid var(--ec-line);
+  border-radius: var(--ec-card-radius);
+  background: var(--ec-surface-raised);
+}
+.ec-cream .tour-detail-related-grid .tour-catalog-card-media { border-radius: calc(var(--ec-card-radius) - 1px) calc(var(--ec-card-radius) - 1px) 0 0; }
+.ec-cream .tour-detail-related-grid .tour-catalog-card-body { flex: 1 1 auto; height: auto; padding: 14px 16px 16px; }
+@media (min-width: 768px) {
+  .ec-cream .tour-detail-related-grid .tour-catalog-card-media { flex: none; aspect-ratio: 9 / 4; }
+}
+@media (hover: hover) {
+  .ec-cream .tour-detail-related-grid .tour-catalog-card:hover { border-color: var(--ec-text-primary); }
+}
+
+/* Message panels are white cards; the message inside paints the page colour over them. */
+.ec-cream :is(.tour-detail-state-panel, .tour-detail-empty-itinerary) > .ec-root { background: transparent; }
+
+/* Waiting: sand shapes that hold still. */
+.ec-cream .tour-detail-loading-grid .animate-pulse { animation: none; }

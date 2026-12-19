@@ -77,6 +77,48 @@
   .ec-cream .tours-catalog-empty .tours-catalog-notes { padding: 16px 20px 20px; border-top: 1px solid var(--ec-line); }
 }
 
+/* ═══ Inquiry window (TourInquireModal.tsx) ═══ opened from this page only. It writes its night
+   colours out, some as inline styles and some phone rules with !important: hence the ones here. */
+.ec-cream .cocotrip-mobile-modal-backdrop { background: color-mix(in srgb, var(--ecp-charcoal-deep) 60%, transparent) !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal {
+  border-color: var(--ec-line-strong) !important;
+  background: var(--ec-surface-raised) !important;
+  box-shadow: none !important;
+  color: var(--ec-text-primary) !important;
+  color-scheme: light;
+}
+.ec-cream .cocotrip-mobile-inquiry-modal > div.sticky { border-color: var(--ec-line) !important; background: var(--ec-surface-raised) !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal > div.sticky [class*='text-white'] { color: var(--ec-text-primary) !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal > div.sticky p[class*='text-white/'] { color: var(--ec-text-muted) !important; }
+.ec-cream .cocotrip-mobile-modal-backdrop .cocotrip-mobile-inquiry-modal * { color: var(--ec-text-primary) !important; }
+.ec-cream .cocotrip-mobile-modal-backdrop .cocotrip-mobile-inquiry-modal :is(label, [class*='text-white/55'], [class*='text-white/50'], [class*='text-white/35']) { color: var(--ec-text-muted) !important; }
+.ec-cream .cocotrip-mobile-modal-backdrop .cocotrip-mobile-inquiry-modal :is([class*='text-red-'], [class*='text-red-'] *) { color: var(--ec-critical) !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal :is(input, select, textarea) { border-color: var(--ec-field-line) !important; background: var(--ec-field-bg) !important; box-shadow: none !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal :is(input, select, textarea):focus { border-color: var(--ec-brand) !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal ::placeholder { color: var(--ec-text-muted) !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal button[aria-pressed] {
+  border: 1px solid var(--ec-option-line) !important;
+  border-radius: var(--ec-radius-sm);
+  background: var(--ec-option-bg) !important;
+  color: var(--ec-text-primary) !important;
+}
+.ec-cream .cocotrip-mobile-inquiry-modal button[aria-pressed='true'] {
+  border-color: var(--ec-option-line-selected) !important;
+  background: var(--ec-option-bg-selected) !important;
+  box-shadow: inset 0 0 0 1px var(--ec-option-line-selected);
+  font-weight: 700;
+}
+.ec-cream .cocotrip-mobile-inquiry-modal button[type='submit'] { background: var(--ec-button-primary-bg) !important; box-shadow: none !important; }
+.ec-cream .cocotrip-mobile-modal-backdrop .cocotrip-mobile-inquiry-modal button[type='submit'],
+.ec-cream .cocotrip-mobile-modal-backdrop .cocotrip-mobile-inquiry-modal button[type='submit'] svg { color: var(--ec-button-primary-fg) !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal button[type='submit']:hover { background: var(--ec-button-primary-bg-hover) !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal button[type='submit']:disabled { background: var(--ec-surface-sunken) !important; opacity: 1; }
+.ec-cream .cocotrip-mobile-modal-backdrop .cocotrip-mobile-inquiry-modal button[type='submit']:disabled,
+.ec-cream .cocotrip-mobile-modal-backdrop .cocotrip-mobile-inquiry-modal button[type='submit']:disabled svg { color: var(--ec-text-muted) !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal .text-center > button { border: 1px solid var(--ec-button-secondary-line); background: transparent !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal .text-center > div { background: var(--ec-brand-wash); }
+.ec-cream .cocotrip-mobile-modal-backdrop .cocotrip-mobile-inquiry-modal .text-center svg { color: var(--ec-success) !important; }
+
 /* The "Moving clouds" switch that Header.tsx adds on /tours has nothing to switch here. */
 .ec-cream[role='menu'] > [role='separator']:has(~ [role='menuitemcheckbox']),
 .ec-cream[role='menu'] > [role='separator']:has(~ [role='menuitemcheckbox']) ~ *,
