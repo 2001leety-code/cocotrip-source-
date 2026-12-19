@@ -1,0 +1,508 @@
+/*
+ * Charter booking page in cream (src/pages/CharterNewPage.tsx, /charter). Colours come from the
+ * role tokens. editorial-charter-funnel.css speaks to the night look only, so its readable sizes
+ * and line breaks are repeated here. Amounts, order and every text stay the page's own.
+ *
+ * The steps paint with white-on-dark utilities, so inside <main> a family of utilities is mapped
+ * to a role instead of listing every element. PayPal blue and WhatsApp green are brand colours
+ * and are put back at the end of each block that would touch them.
+ */
+
+.ec-cream .ec-charter {
+  --charter-ground: var(--ec-surface-page);
+  --charter-bar-bg: var(--ec-surface-page);
+  --charter-bar-blur: none;
+  --charter-bar-line: var(--ec-line-strong);
+  --charter-bar-amount: var(--ec-text-primary);
+  --charter-bar-note: var(--ec-text-muted);
+  --charter-bar-note-size: 12px;
+  --charter-bar-radius: var(--ec-button-radius);
+  --charter-bar-go-bg: var(--ec-button-primary-bg);
+  --charter-bar-go-fg: var(--ec-button-primary-fg);
+  --charter-bar-off-bg: var(--ec-surface-sunken);
+  --charter-bar-off-fg: var(--ec-text-muted);
+  color: var(--ec-text-primary);
+  font-family: var(--ecp-font-sans);
+  color-scheme: light;
+}
+
+/* customer-night.css sets the night values on these two by name; take the page's again. */
+.ec-cream .ec-charter :is(.cocotrip-mobile-booking-form, .cocotrip-mobile-paypal) {
+  --ec-surface-page: inherit;
+  --ec-surface-raised: inherit;
+  --ec-surface-sunken: inherit;
+  --ec-text-primary: inherit;
+  --ec-text-secondary: inherit;
+  --ec-text-muted: inherit;
+  --ec-text-faint: inherit;
+  --ec-line: inherit;
+  --ec-line-strong: inherit;
+  --ec-line-contrast: inherit;
+  --ec-brand: inherit;
+  --ec-brand-hover: inherit;
+  --ec-brand-wash: inherit;
+  --ec-success: inherit;
+  --ec-critical: inherit;
+  --ec-notice: inherit;
+  --ec-focus-ring: inherit;
+  --ec-button-radius: inherit;
+  --ec-button-primary-bg: inherit;
+  --ec-button-primary-bg-hover: inherit;
+  --ec-button-primary-fg: inherit;
+  --ec-button-secondary-fg: inherit;
+  --ec-button-secondary-line: inherit;
+  --ec-card-bg: inherit;
+  --ec-card-line: inherit;
+  --ec-card-radius: inherit;
+  --ec-field-bg: inherit;
+  --ec-field-line: inherit;
+}
+
+/* ═══ Head: back link alone on its line, the mark below it ═══ */
+
+.ec-cream .ec-charter .ph-inner { max-width: 72rem; padding-inline: 16px; }
+.ec-cream .ec-charter .charter-funnel-back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  min-height: 44px;
+  color: var(--ecp-white);
+  font-size: 14px;
+  text-decoration: none;
+}
+.ec-cream .ec-charter .charter-funnel-back:hover { text-decoration: underline; text-underline-offset: 4px; }
+.ec-cream .ec-charter .page-head .charter-funnel-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  margin: 12px 0 8px;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--ecp-white) 55%, transparent);
+  border-radius: var(--ec-radius-sm);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ec-cream .ec-charter .page-head :is(.charter-funnel-back, .charter-funnel-badge) svg { width: 14px; height: 14px; flex: none; }
+.ec-cream .ec-charter .page-head .ph-title:focus { outline: none; }
+.ec-cream .ec-charter .page-head .ph-btn { border-color: color-mix(in srgb, var(--ecp-white) 55%, transparent); color: var(--ecp-white); }
+@media (max-width: 767px) {
+  .ec-cream .ec-charter .page-head { --ph-pad-top: 4px; }
+  .ec-cream .ec-charter .page-head .charter-funnel-badge { margin-bottom: 6px; }
+  .ec-cream .ec-charter .page-head .ph-actions { margin-top: 10px; }
+  .ec-cream .ec-charter .page-head .ph-btn { min-height: 44px; padding-block: 6px; }
+}
+@media (min-width: 640px) {
+  .ec-cream .ec-charter .ph-inner { padding-inline: 32px; }
+}
+/* The pickup search box belongs inside the first 1280x800 screen. */
+@media (min-width: 768px) {
+  .ec-cream .ec-charter .page-head { --ph-pad-top: 12px; --ph-pad-bottom: 20px; }
+  .ec-cream .ec-charter .page-head .charter-funnel-badge { margin-top: 12px; }
+  .ec-cream .ec-charter .page-head .ph-title { margin-top: 0; }
+  .ec-cream .ec-charter .page-head .ph-lead { margin-top: 8px; }
+  .ec-cream .ec-charter .page-head .ph-actions { margin-top: 14px; }
+  .ec-cream .ec-charter main .charter-funnel-wizard { padding-top: 20px; }
+  .ec-cream .ec-charter main .charter-funnel-step-nav { margin-bottom: 14px; padding: 10px 20px; }
+  .ec-cream .ec-charter main .charter-funnel-step-nav > div:last-child { margin-top: 2px; }
+  .ec-cream .ec-charter main .charter-funnel-step-panel { padding: 24px; }
+  .ec-cream .ec-charter main .charter-funnel-step-panel > div:first-child { margin-bottom: 18px; }
+}
+
+/* ═══ Page: white-on-dark utilities to roles ═══ */
+
+.ec-cream .ec-charter main [class*='text-white'] { color: var(--ec-text-primary); }
+.ec-cream .ec-charter main [class*='text-white/3'],
+.ec-cream .ec-charter main [class*='text-white/4'],
+.ec-cream .ec-charter main [class*='text-white/5'],
+.ec-cream .ec-charter main [class*='text-white/6'],
+.ec-cream .ec-charter main [class*='text-white/7'] { color: var(--ec-text-muted); }
+.ec-cream .ec-charter main [class*='text-amber-'] { color: var(--ec-notice); }
+.ec-cream .ec-charter main [class*='text-emerald-'] { color: var(--ec-success); }
+.ec-cream .ec-charter main [class*='text-red-']:not([class*='hover:text-red-']) { color: var(--ec-critical); }
+.ec-cream .ec-charter main [class*='border-white/'] { border-color: var(--ec-line); }
+.ec-cream .ec-charter main [class*='divide-white/'] > * { border-color: var(--ec-line); }
+.ec-cream .ec-charter main [class*='bg-white/'] { background-color: var(--ec-surface-raised); }
+.ec-cream .ec-charter main [class*='bg-black/1'] { background-color: transparent; }
+
+/* Boxes that were violet: sage wash with a thin line, no picture, no glow. */
+.ec-cream .ec-charter main :where(div, p, span)[class*='B668FC'] {
+  border-color: var(--ec-line-strong);
+  background-color: var(--ec-brand-wash);
+  background-image: none;
+  box-shadow: none;
+}
+.ec-cream .ec-charter main :where(p, span, a, button, svg)[class*='text-['] { color: var(--ec-text-primary); }
+.ec-cream .ec-charter main :where(p, span)[class*='text-['][class*='text-white/'] { color: var(--ec-text-muted); }
+.ec-cream .ec-charter main :where(p, span)[class*='text-['][class*='text-amber-'] { color: var(--ec-notice); }
+.ec-cream .ec-charter main :where(p, span)[class*='text-['][class*='text-emerald-'] { color: var(--ec-success); }
+.ec-cream .ec-charter main svg[class*='00D28C'] { color: var(--ec-success); }
+.ec-cream .ec-charter main svg[class*='C4956A'] { color: var(--ec-notice); }
+
+/* Fields */
+.ec-cream .ec-charter main :is(input:not([type='checkbox']):not([type='radio']), textarea, select) {
+  min-height: 44px;
+  border: 1px solid var(--ec-field-line);
+  border-radius: var(--ec-radius-md);
+  background-color: var(--ec-field-bg);
+  color: var(--ec-text-primary);
+  font-size: 16px;
+  color-scheme: light !important;
+}
+.ec-cream .ec-charter main :is(input, textarea)::placeholder { color: var(--ec-text-muted); opacity: 1; }
+.ec-cream .ec-charter main input:is([type='checkbox'], [type='radio']) { accent-color: var(--ec-brand) !important; }
+
+.ec-cream .ec-charter main :is(a, button, input, textarea, select):focus-visible {
+  outline: 2px solid var(--ec-brand);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* ═══ Wizard panels ═══ */
+
+.ec-cream .ec-charter main :is(.charter-funnel-step-nav, .charter-funnel-step-panel, .charter-funnel-summary-panel) {
+  border-color: var(--ec-card-line);
+  border-radius: var(--ec-card-radius);
+  background-color: var(--ec-surface-raised);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.ec-cream .ec-charter main .charter-funnel-step-badge {
+  padding-inline: 0;
+  border: 0;
+  background: none;
+  color: var(--ec-text-primary);
+  font-size: 12px;
+}
+.ec-cream .ec-charter main .charter-funnel-trust-chips { font-size: 14px; }
+.ec-cream .ec-charter main .charter-funnel-step-heading {
+  font-family: var(--cream-deco);
+  font-size: clamp(24px, 6.2vw, 28px);
+  font-weight: 400;
+  line-height: 1.15;
+}
+.ec-cream .ec-charter main .charter-funnel-step-help { font-size: 14px; line-height: 1.5; }
+.ec-cream .ec-charter main .charter-funnel-caption { font-size: 12px; line-height: 1.4; }
+@media (min-width: 768px) {
+  .ec-cream .ec-charter main .charter-funnel-step-heading { font-size: clamp(30px, 3vw, 34px); }
+  .ec-cream .ec-charter main .charter-funnel-step-help { font-size: 15px; }
+}
+.ec-cream .ec-charter main .charter-funnel-step-heading:is(:lang(ko), :lang(ja), :lang(zh)) {
+  font-family: var(--ecp-font-sans);
+  font-size: clamp(22px, 2.4vw, 28px);
+  font-weight: 700;
+}
+
+/* Where you are: filled = this step, ringed tick = done, thin ring = to come. */
+.ec-cream .ec-charter .coco-stepper-line { background: var(--ec-steprail-track); }
+.ec-cream .ec-charter .coco-stepper-line.is-done { background: var(--ec-steprail-fill); }
+.ec-cream .ec-charter .coco-stepper-dot {
+  border-color: var(--ec-line-contrast);
+  background: var(--ec-surface-raised);
+  color: var(--ec-text-muted);
+  font-size: 12px;
+}
+.ec-cream .ec-charter .coco-stepper-dot.is-done { border-color: var(--ec-steprail-fill); background: var(--ec-brand-wash); color: var(--ec-text-primary); }
+.ec-cream .ec-charter .coco-stepper-dot.is-active { border-color: var(--ec-steprail-fill); background: var(--ec-steprail-fill); color: var(--ec-text-on-brand); box-shadow: none; }
+
+/* Cards to choose from */
+.ec-cream .ec-charter main .charter-funnel-step-body button[aria-pressed],
+.ec-cream .ec-charter main .charter-funnel-option {
+  position: relative;
+  border-color: var(--ec-option-line);
+  border-radius: var(--ec-radius-md);
+  background: var(--ec-option-bg);
+  color: var(--ec-text-primary);
+  box-shadow: none;
+  transition: border-color var(--ec-duration-base) var(--ec-ease-standard), background-color var(--ec-duration-base) var(--ec-ease-standard);
+}
+.ec-cream .ec-charter main .charter-funnel-step-body button[aria-pressed='true'],
+.ec-cream .ec-charter main .charter-funnel-option[aria-pressed='true'] {
+  border-color: var(--ec-option-line-selected);
+  background: var(--ec-option-bg-selected);
+  box-shadow: inset 0 0 0 1px var(--ec-option-line-selected);
+}
+@media (hover: hover) {
+  .ec-cream .ec-charter main .charter-funnel-step-body button[aria-pressed]:hover,
+  .ec-cream .ec-charter main .charter-funnel-option:hover { border-color: var(--ec-option-line-hover); }
+}
+.ec-cream .ec-charter main .charter-funnel-step-body button[aria-pressed='true']:not(.charter-funnel-option-label)::after,
+.ec-cream .ec-charter main .charter-funnel-option[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 14px;
+  height: 14px;
+  background: var(--ec-option-line-selected);
+  clip-path: polygon(14% 46%, 0 61%, 39% 96%, 100% 22%, 84% 8%, 37% 66%);
+}
+.ec-cream .ec-charter main .charter-funnel-option { padding-right: 32px; }
+.ec-cream .ec-charter main .charter-funnel-option > span:first-child {
+  border-color: transparent;
+  background: var(--ec-surface-sunken);
+  color: var(--ec-text-primary);
+}
+.ec-cream .ec-charter main .charter-funnel-option span[class*='truncate'] { font-size: 14px; line-height: 1.35; }
+.ec-cream .ec-charter main .charter-funnel-option :is(.charter-funnel-option-title, .charter-funnel-option-sub) { font-size: 14px; line-height: 1.35; }
+.ec-cream .ec-charter main .charter-funnel-option-label { line-height: 1.4; }
+.ec-cream .ec-charter main .charter-funnel-option-label > span:first-child { border-color: var(--ec-option-line); background: var(--ec-surface-raised); }
+.ec-cream .ec-charter main .charter-funnel-option-label[aria-pressed='true'] > span:first-child { border-color: var(--ec-brand); background: var(--ec-brand); }
+.ec-cream .ec-charter main .charter-funnel-step-body .charter-funnel-badge { font-size: 12px; }
+
+/* Buttons */
+.ec-cream .ec-charter main .charter-funnel-action { min-height: 48px; border-radius: var(--ec-button-radius); font-size: 16px; font-weight: 700; }
+.ec-cream .ec-charter main [style*='ec-button']:not(:disabled):hover { --ec-button-primary-bg: var(--ec-button-primary-bg-hover); }
+.ec-cream .ec-charter main [style*='ec-button']:disabled {
+  --ec-button-primary-bg: var(--ec-surface-sunken);
+  --ec-button-primary-fg: var(--ec-text-muted);
+  opacity: 1;
+}
+/* Brand buttons keep white words: WhatsApp green, and PayPal blue = rgb(0, 112, 186). */
+.ec-cream .ec-charter main .charter-funnel-action[class*='25D366'],
+.ec-cream .ec-charter main .charter-funnel-action[style*=' 112'] { color: var(--ecp-white); }
+.ec-cream .ec-charter main .charter-funnel-action-secondary,
+.ec-cream .ec-charter main .charter-funnel-kpop > div > a,
+.ec-cream .ec-charter main button:not([aria-pressed])[class*='border-['][class*='B668FC'],
+.ec-cream .ec-charter main button[class*='border-white/']:not([aria-pressed]):not([class*='rounded-full']) {
+  min-height: 44px;
+  border: 1px solid var(--ec-button-secondary-line);
+  border-radius: var(--ec-button-radius);
+  background: var(--ec-surface-raised);
+  color: var(--ec-button-secondary-fg);
+  font-size: 14px;
+}
+@media (hover: hover) {
+  .ec-cream .ec-charter main .charter-funnel-action-secondary:hover,
+  .ec-cream .ec-charter main .charter-funnel-kpop > div > a:hover,
+  .ec-cream .ec-charter main button[class*='border-white/']:not([aria-pressed]):hover { border-color: var(--ec-text-primary); background: var(--ec-brand-wash); }
+}
+.ec-cream .ec-charter main :is(.charter-funnel-link-action, .charter-funnel-edit-back, .charter-funnel-row-edit) { min-height: 44px; color: var(--ec-text-primary); font-size: 14px; }
+.ec-cream .ec-charter main :is(.charter-funnel-link-action, .charter-funnel-edit-back) { text-decoration: underline; text-underline-offset: 4px; }
+
+/* Phone bar: cream, one line on top, the button like every main button. PayPal step stays blue. */
+.ec-cream .ec-charter main .m-cta { box-shadow: none; transition: opacity var(--ec-duration-fast) var(--ec-ease-standard); }
+.ec-cream .ec-charter main .m-cta:active { transform: none; opacity: 0.85; }
+.ec-cream .ec-charter main [class~='active:scale-[0.99]']:active { transform: none; }
+
+/* Summary beside the steps: white, divided by thin lines. */
+.ec-cream .ec-charter main .charter-funnel-summary-panel > div { border-color: var(--ec-line); background: var(--ec-surface-raised); }
+.ec-cream .ec-charter main .charter-funnel-summary-panel > div:first-child > .charter-funnel-caption { color: var(--ec-text-muted); }
+.ec-cream .ec-charter main .charter-funnel-summary-panel > div:last-child { padding-block: 8px; }
+.ec-cream .ec-charter main .charter-funnel-summary-row {
+  margin: 0;
+  padding: 12px 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--ec-surface-raised);
+}
+.ec-cream .ec-charter main .charter-funnel-summary-row + .charter-funnel-summary-row { border-top: 1px solid var(--ec-line); }
+.ec-cream .ec-charter main .charter-funnel-summary-row > p:last-child {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+.ec-cream .ec-charter main aside .sticky > div:not(.charter-funnel-summary-panel):not(.grid),
+.ec-cream .ec-charter main .charter-funnel-summary-note-card {
+  border-color: var(--ec-card-line);
+  border-radius: var(--ec-card-radius);
+  background: var(--ec-surface-raised);
+}
+.ec-cream .ec-charter main .charter-funnel-summary-note-value { font-size: 14px; }
+.ec-cream .ec-charter main :is(.charter-funnel-summary-note-caption, .charter-funnel-cutoff-neutral) { font-size: 14px; line-height: 1.5; }
+
+/* ═══ Steps: readable sizes the night sheet gives ═══ */
+
+.ec-cream .ec-charter main .charter-funnel-note { font-size: 14px; line-height: 1.55; }
+.ec-cream .ec-charter main .charter-funnel-note-neutral { color: var(--ec-text-muted); }
+.ec-cream .ec-charter main .charter-funnel-body { font-size: 14px; line-height: 1.6; }
+.ec-cream .ec-charter main .charter-funnel-heading { font-size: 20px; line-height: 1.25; }
+.ec-cream .ec-charter main .charter-funnel-field-label { color: var(--ec-text-primary); font-size: 14px; line-height: 1.4; }
+.ec-cream .ec-charter main .charter-funnel-field-help { font-size: 14px; line-height: 1.5; }
+.ec-cream .ec-charter main .charter-funnel-value { font-size: 14px; }
+.ec-cream .ec-charter main :where(div, p)[class*='rounded-xl'],
+.ec-cream .ec-charter main :where(div:not(.charter-funnel-summary-row, .charter-funnel-summary-note-card), p)[class*='rounded-2xl'] { border-radius: var(--ec-radius-md); }
+.ec-cream .ec-charter main .charter-funnel-option > p:first-child { font-size: 14px; }
+/* Round people mark of step 4, the same sand tile as on the cards */
+.ec-cream .ec-charter main .charter-funnel-step-body div[class*='D8C0FF'] { background-color: var(--ec-surface-sunken); color: var(--ec-text-primary); }
+.ec-cream .ec-charter main .charter-funnel-step-body div[class*='D8C0FF'] > svg { color: inherit; }
+/* 9 and 10px words of step 4 */
+.ec-cream .ec-charter main .charter-funnel-step-body :is(.charter-funnel-value + p, span[class*='text-[10px]'], [role='group'] > p[class*='text-[10px]']) { font-size: 13px; }
+/* index.css fades everything disabled; here "not yet" is sand and taupe, still readable. */
+.ec-cream .ec-charter main .coco-stepper-hit,
+.ec-cream .ec-charter main button:disabled:not([style*=' 112']) { opacity: 1; }
+.ec-cream .ec-charter main .charter-funnel-step-body button:disabled { border-color: var(--ec-line-strong); background: var(--ec-surface-sunken); color: var(--ec-text-muted) !important; }
+/* The booker form brings its own cards: no box around the boxes. */
+.ec-cream .ec-charter main .charter-funnel-step-body div:has(> .cocotrip-mobile-booking-form) { padding: 0; border: 0; }
+
+/* Address search (also inside step 3) */
+.ec-cream .ec-charter main div[class*='1a1a1a'] {
+  border-color: var(--ec-line-strong);
+  border-radius: var(--ec-radius-md);
+  background-color: var(--ec-surface-raised);
+  box-shadow: var(--ec-shadow-overlay);
+}
+@media (hover: hover) {
+  .ec-cream .ec-charter main div[class*='1a1a1a'] li > button:hover { background-color: var(--ec-brand-wash); }
+}
+.ec-cream .ec-charter main div[class*='bg-black/30'] { background-color: var(--ec-surface-sunken); }
+.ec-cream .ec-charter main div[class*='bg-black/40'] { background-color: color-mix(in srgb, var(--ecp-cream) 70%, transparent); }
+
+/* ═══ Quote, receipts, inquiry ═══ */
+
+.ec-cream .ec-charter main .charter-funnel-receipt {
+  border-color: var(--ec-line-strong);
+  border-radius: var(--ec-card-radius);
+  background: var(--ec-surface-raised);
+  box-shadow: none;
+}
+.ec-cream .ec-charter main .charter-funnel-receipt-total { border-top: 1px dashed var(--ec-line-strong); }
+.ec-cream .ec-charter main .charter-funnel-receipt-heading { font-size: 18px; line-height: 1.3; }
+.ec-cream .ec-charter main .charter-funnel-receipt-row-label { padding-inline-end: 12px; font-size: 15px; line-height: 1.45; text-wrap: balance; }
+.ec-cream .ec-charter main .charter-funnel-receipt-row-value { font-size: 15px; font-variant-numeric: tabular-nums; }
+.ec-cream .ec-charter main :is(.charter-funnel-receipt-row-label, .charter-funnel-total-label):lang(ko) { word-break: keep-all; overflow-wrap: break-word; }
+.ec-cream .ec-charter main .charter-funnel-receipt-row-label:lang(ja) { word-break: auto-phrase; }
+.ec-cream .ec-charter main .charter-funnel-quote-chips { font-size: 14px; }
+.ec-cream .ec-charter main .charter-funnel-quote-document > div[class*='rounded-'] { border-radius: var(--ec-radius-md); }
+.ec-cream .ec-charter main .charter-funnel-inquiry-status:focus { outline: none; }
+
+/* ═══ Payment review ═══ */
+
+.ec-cream .ec-charter main .charter-funnel-payment-summary {
+  border-color: var(--ec-line-strong);
+  border-radius: var(--ec-card-radius);
+  background: var(--ec-surface-raised);
+}
+.ec-cream .ec-charter main .charter-funnel-payment .charter-funnel-row { align-items: flex-start; }
+.ec-cream .ec-charter main .charter-funnel-payment .charter-funnel-row-label { font-size: 14px; letter-spacing: 0.04em; }
+.ec-cream .ec-charter main .charter-funnel-payment .charter-funnel-row-value {
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+  font-size: 14px;
+  text-align: right;
+}
+.ec-cream .ec-charter main .charter-funnel-payment .charter-funnel-total-label { font-size: 15px; }
+.ec-cream .ec-charter main .charter-funnel-payment .charter-funnel-link-row { font-size: 14px; }
+.ec-cream .ec-charter main .charter-funnel-payment .charter-funnel-link-row > a { padding-block: 12px; color: var(--ec-text-primary); }
+
+/* Settlement consent: the amber warning box stays, its words turn dark enough to read. */
+.ec-cream .ec-charter main :is(.charter-funnel-legal-disclaimer, .charter-funnel-legal-notice, .charter-funnel-legal-label-text) { font-size: 14px; line-height: 1.55; }
+.ec-cream .ec-charter main .charter-funnel-legal-label { min-height: 44px; }
+
+/* PayPal panel. index.css repaints it on phones with !important, so these carry it too. */
+.ec-cream .ec-charter main .cocotrip-mobile-paypal [class*='text-white'] { color: var(--ec-text-primary) !important; }
+.ec-cream .ec-charter main .cocotrip-mobile-paypal [class*='text-white/'] { color: var(--ec-text-muted) !important; }
+.ec-cream .ec-charter main .cocotrip-mobile-paypal [class*='border-white'] { border-color: var(--ec-line) !important; }
+.ec-cream .ec-charter main .cocotrip-mobile-paypal [class*='B668FC'] { color: var(--ec-text-primary) !important; }
+/* Blue booking button: white words, as on the other pages. */
+.ec-cream .ec-charter main .cocotrip-mobile-paypal > button[style*=' 112'],
+.ec-cream .ec-charter main .cocotrip-mobile-paypal > button[style*=' 112'] span { color: var(--ecp-white) !important; }
+.ec-cream .ec-charter main .cocotrip-mobile-paypal > button > .flex-col > span:last-child { font-size: 13px; line-height: 1.4; }
+
+/* Edit-one-answer window */
+.ec-cream .ec-charter main .charter-funnel-payment > .fixed > div { border-color: var(--ec-line); border-radius: var(--ec-radius-md); background: var(--ec-surface-raised); box-shadow: var(--ec-shadow-overlay); }
+.ec-cream .ec-charter main .charter-funnel-payment > .fixed button:not([aria-label]) { min-height: 44px; border-radius: var(--ec-button-radius); }
+.ec-cream .ec-charter main .charter-funnel-payment > .fixed button[class*='7C5CFC'] { background: var(--ec-button-primary-bg); color: var(--ec-button-primary-fg); }
+.ec-cream .ec-charter main .charter-funnel-payment > .fixed button[class*='bg-white/']:not([aria-label]) { border: 1px solid var(--ec-button-secondary-line); color: var(--ec-button-secondary-fg); }
+
+/* ═══ Booker details (shared form, inline colours; repainted on phones by index.css) ═══ */
+
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form,
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form * { color: var(--ec-text-primary) !important; }
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form { padding-inline: 0 !important; }
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form [style*='color: rgba'][style*=' 0.3'],
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form [style*='color: rgba'][style*=' 0.4'],
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form [style*='color: rgba'][style*=' 0.5'] { color: var(--ec-text-muted) !important; }
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form [style*='color: rgb'][style*=' 210'],
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form [style*='color: rgb'][style*=' 158'],
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form [class*='text-emerald-'] { color: var(--ec-success) !important; }
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form [style*='color: rgb'][style*=' 107'],
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form [style*='color: rgb'][style*=' 180'],
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form [class*='text-red-'] { color: var(--ec-critical) !important; }
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form [class*='text-amber-'] { color: var(--ec-notice) !important; }
+
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form [style*='border'] { border-color: var(--ec-line) !important; }
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form :is(div, label, span)[style*='background'] { background: var(--ec-surface-raised) !important; box-shadow: none !important; }
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form > div > div {
+  border-color: var(--ec-line) !important;
+  border-radius: var(--ec-radius-md) !important;
+  background: var(--ec-surface-raised) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form div[style*='height: 1px'] { background: var(--ec-line) !important; }
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form span[style*='width: 32px'] { border-color: transparent !important; background: var(--ec-surface-sunken) !important; }
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form :is(input:not([type='checkbox']):not([type='radio']), textarea, select, button[aria-haspopup]) {
+  border-color: var(--ec-field-line) !important;
+  border-radius: var(--ec-radius-md) !important;
+  background-color: var(--ec-field-bg) !important;
+  box-shadow: none !important;
+}
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form :is(input, textarea)::placeholder { color: var(--ec-text-muted) !important; opacity: 1; }
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form input { box-shadow: none !important; }
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form label { font-size: 14px !important; }
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form button > span[aria-hidden] { opacity: 1 !important; font-size: 12px !important; }
+.ec-cream .ec-charter main .cocotrip-mobile-booking-form button[style*='50%'] { border-color: var(--ec-button-secondary-line) !important; }
+
+/* ═══ Below the wizard ═══ */
+
+/* index.css leaves 80px under the footer for the bottom menu, but the app already adds a dark
+   strip there (72px, App.tsx): the gap showed the page colour between two dark parts. */
+.ec-cream .ec-charter.m-page { padding-bottom: 0; }
+
+.ec-cream .ec-charter main .charter-funnel-kpop > div,
+.ec-cream .ec-charter main .charter-funnel-kpop div[style*='border'] {
+  border-color: var(--ec-line) !important;
+  border-radius: var(--ec-card-radius);
+  background: var(--ec-surface-raised) !important;
+  box-shadow: none !important;
+}
+.ec-cream .ec-charter main .charter-funnel-kpop > div > a { background: var(--ec-surface-raised) !important; }
+.ec-cream .ec-charter main .charter-funnel-kpop > div > a:hover { transform: none; }
+.ec-cream .ec-charter main .charter-funnel-kpop .absolute { background: var(--ec-brand) !important; color: var(--ec-text-on-brand); }
+.ec-cream .ec-charter main .charter-funnel-kpop button[aria-pressed='true'][class*='border-['] { border-color: var(--ec-option-line-selected); background: var(--ec-option-bg-selected); }
+
+.ec-cream .ec-charter main .charter-funnel-service-information .charter-funnel-service-body { font-size: 15px; line-height: 1.7; }
+.ec-cream .ec-charter main .charter-funnel-service-information .charter-funnel-service-heading {
+  font-family: var(--cream-deco);
+  font-size: clamp(22px, 2.6vw, 26px);
+  font-weight: 400;
+  line-height: 1.2;
+}
+.ec-cream .ec-charter main .charter-funnel-service-information .charter-funnel-service-heading:is(:lang(ko), :lang(ja), :lang(zh)) {
+  font-family: var(--ecp-font-sans);
+  font-size: clamp(20px, 2.2vw, 24px);
+  font-weight: 700;
+}
+
+/* ═══ "How charter booking works" window: in a portal on <body>, carries the scope itself ═══ */
+
+.ec-cream.charter-intro {
+  --charter-intro-veil: color-mix(in srgb, var(--ecp-charcoal-deep) 60%, transparent);
+  --charter-intro-blur: none;
+  --charter-intro-card: var(--ec-surface-raised);
+  --charter-intro-tile: var(--ec-surface-sunken);
+  --charter-intro-line: var(--ec-line-strong);
+  --charter-intro-go: var(--ec-button-primary-bg);
+  --charter-intro-call: var(--ec-brand-wash);
+  font-family: var(--ecp-font-sans);
+  color-scheme: light;
+}
+.ec-cream.charter-intro > div { border-radius: var(--ec-radius-md); box-shadow: var(--ec-shadow-overlay); }
+.ec-cream.charter-intro :is(h2, p, svg) { color: var(--ec-text-primary); }
+.ec-cream.charter-intro p[class*='text-white/'] { color: var(--ec-text-muted); font-size: 14px; }
+.ec-cream.charter-intro [class*='text-amber-'],
+.ec-cream.charter-intro [class*='text-amber-'] svg { color: var(--ec-notice); font-size: 14px; }
+.ec-cream.charter-intro [class*='rounded-xl'] { border-radius: var(--ec-radius-md); }
+.ec-cream.charter-intro button[aria-label] { top: 4px; right: 4px; display: grid; place-items: center; width: 44px; height: 44px; }
+.ec-cream.charter-intro button:not([aria-label]) { min-height: 48px; color: var(--ec-button-primary-fg); font-size: 16px; }
+.ec-cream.charter-intro button:focus-visible { outline: 2px solid var(--ec-brand); outline-offset: 2px; }

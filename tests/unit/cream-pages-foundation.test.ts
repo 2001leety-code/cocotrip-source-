@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const ROOT = resolve(__dirname, '../..');
 const read = (p: string) => readFileSync(resolve(ROOT, p), 'utf-8');
 const code = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
-const SHEETS = ['cream-chrome', 'page-head', 'cream-tours', 'cream-tour-detail', 'cream-wishlist'].map((name) => `src/styles/${name}.css`);
+const SHEETS = ['cream-chrome', 'page-head', 'cream-tours', 'cream-tour-detail', 'cream-wishlist', 'cream-charter-funnel'].map((name) => `src/styles/${name}.css`);
 const HOME = code(read('src/styles/home-v3-base.css'));
 /** Commas inside :is(…:lang(…)) belong to one selector, so they go before the list is split. */
 function selectorList(list: string): string[] {
