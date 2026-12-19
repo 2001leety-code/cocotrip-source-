@@ -151,7 +151,9 @@
 }
 .ec-cream .ph-btn:active::before { opacity: 0.19; transition: none; }
 
-.ec-cream .page-head :focus-visible { outline: 3px solid var(--ecp-white); outline-offset: 3px; box-shadow: none; }
+/* :not(#_): the charcoal ring in cream-chrome.css and home-v3-base.css weighs the same without it, and which
+   of those sheets comes last depends on the pages visited before. */
+.ec-cream:not(#_) .page-head :focus-visible { outline: 3px solid var(--ecp-white); outline-offset: 3px; box-shadow: none; }
 
 @media (min-width: 768px) {
   .ec-cream .page-head {

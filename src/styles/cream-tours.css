@@ -118,8 +118,3 @@
 .ec-cream .cocotrip-mobile-inquiry-modal .text-center > button { border: 1px solid var(--ec-button-secondary-line); background: transparent !important; }
 .ec-cream .cocotrip-mobile-inquiry-modal .text-center > div { background: var(--ec-brand-wash); }
 .ec-cream .cocotrip-mobile-modal-backdrop .cocotrip-mobile-inquiry-modal .text-center svg { color: var(--ec-success) !important; }
-
-/* The "Moving clouds" switch that Header.tsx adds on /tours has nothing to switch here. */
-.ec-cream[role='menu'] > [role='separator']:has(~ [role='menuitemcheckbox']),
-.ec-cream[role='menu'] > [role='separator']:has(~ [role='menuitemcheckbox']) ~ *,
-.ec-cream [role='dialog'] div:has(> label > input[type='checkbox'][class*='accent-']) { display: none; }

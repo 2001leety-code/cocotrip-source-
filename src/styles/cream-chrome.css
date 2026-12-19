@@ -240,3 +240,8 @@ html:has(.ec-cream)::-webkit-scrollbar-thumb { background: #6e5e4a; }
   --ec-button-secondary-line: color-mix(in srgb, var(--ecp-umber-text) 60%, transparent);
 }
 .ec-cream footer.ec-no-print :focus-visible { outline-color: var(--ecp-white); }
+
+/* The "Moving clouds" switch that Header.tsx adds on /tours has nothing to switch here. */
+.ec-cream[role='menu'] > [role='separator']:has(~ [role='menuitemcheckbox']),
+.ec-cream[role='menu'] > [role='separator']:has(~ [role='menuitemcheckbox']) ~ *,
+.ec-cream .home-dope-menu div:has(> label > input[type='checkbox'][class*='accent-']) { display: none; }

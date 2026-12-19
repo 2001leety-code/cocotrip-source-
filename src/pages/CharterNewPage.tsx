@@ -107,7 +107,7 @@ export default function CharterNewPage() {
       {cream ? (
         <PageHead language={language} photo={CHARTER_HEAD_PHOTO}>
           <Link to="/" className="charter-funnel-back"><ArrowLeft aria-hidden="true" />{backLabel}</Link>
-          <div className="charter-funnel-badge"><Sparkles aria-hidden="true" /> {completedState ? i18n.heroBadgePayment : i18n.heroBadgeNew}</div>
+          <div className="charter-funnel-badge">{completedState ? i18n.heroBadgePayment : i18n.heroBadgeNew}</div>
           <h1 ref={titleRef} tabIndex={-1} className="ph-title">{completedState ? i18n.heroTitlePayment : i18n.heroTitleWizard}</h1>
           <p className="ph-lead">{completedState ? i18n.heroSubtitlePayment : i18n.heroSubtitleWizard}</p>
           {!completedState && <div className="ph-actions"><CharterIntroModal /></div>}

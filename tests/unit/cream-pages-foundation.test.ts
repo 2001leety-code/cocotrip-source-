@@ -37,6 +37,15 @@ describe('cream page sheets', () => {
     if (!/cream-chrome|page-head/.test(file)) expect(colours).toEqual([]);
   });
 
+  it('the white focus ring on a dark photo outweighs the charcoal ring of the page', () => {
+    // Both charcoal rules are (0,3,0); which sheet comes last depends on the pages visited before.
+    const css = ['page-head', 'cream-tour-detail', 'home-v3-base'].map((f) => code(readFileSync(`src/styles/${f}.css`, 'utf8'))).join('\n');
+    const white = [...css.matchAll(/([^{}]*:focus-visible)\s*\{[^}]*outline(?:-color)?:[^;}]*(?:#fff|--ecp-white)/g)].map((m) => m[1].trim().split(',\n').pop()!);
+    expect(white.length).toBeGreaterThanOrEqual(4);
+    // Naming an element or a html[data-…] state outweighs it too.
+    expect(white.filter((s) => !/:not\(#_\)|^html\[|\b(?:header|footer)\./.test(s))).toEqual([]);
+  });
+
   it('hold no cloud picture, no blanket transition, and a gradient only as the veil', () => {
     for (const file of SHEETS) {
       const css = code(read(file));

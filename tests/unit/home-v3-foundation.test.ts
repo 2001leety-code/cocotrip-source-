@@ -41,6 +41,8 @@ describe('flag', () => {
     expect(home).toMatch(/if \(HOME_V3\) \{[\s\S]{0,400}return <HomeV3 /);
     expect(home).toContain("lazy(() => import('./v3/HomeV3')");
     expect(home).not.toMatch(/from '\.\/v3\//);
+    // Asked for together with the home chunk, after it (sheet order), and only with the flag on.
+    expect(read('src/App.tsx')).toMatch(/const home = import\('@\/sections\/home'\);[\s\S]{0,300}if \(HOME_V3\) import\('@\/sections\/home\/v3\/HomeV3'\)/);
     for (const file of ['src/App.tsx', 'src/main.tsx', 'src/index.css', 'src/sections/Header.tsx']) {
       expect(read(file), file).not.toMatch(/home-v3-base|customer-cream\.css/);
     }

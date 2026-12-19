@@ -151,7 +151,9 @@ html:has(.ec-cream)::-webkit-scrollbar-thumb { background: #6e5e4a; }
   text-underline-offset: 4px;
 }
 
-.ec-cream .v3-hero :focus-visible { outline-color: #fff; }
+/* :not(#_): the charcoal ring in cream-chrome.css and home-v3-base.css weighs the same without it, and which
+   of those sheets comes last depends on the pages visited before. */
+.ec-cream:not(#_) .v3-hero :focus-visible { outline-color: #fff; }
 
 .v3-film__controls {
   position: absolute;
@@ -619,4 +621,4 @@ html[data-hero-inview] .ec-cream .home-dope-chat-trigger[aria-expanded='false'] 
   --ec-button-secondary-line: rgba(207, 197, 184, 0.6);
 }
 .ec-cream footer.home-dope-chrome :focus-visible,
-.ec-cream .v3-credits :focus-visible { outline-color: #fff; }
+.ec-cream:not(#_) .v3-credits :focus-visible { outline-color: #fff; }

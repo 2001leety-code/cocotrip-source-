@@ -42,7 +42,7 @@
   --ec-text-muted: var(--ecp-white);
 }
 .ec-cream .tour-detail-breadcrumb a:hover { text-decoration: underline; text-underline-offset: 4px; }
-.ec-cream :is(.tour-detail-breadcrumb, .tour-detail-stage) :focus-visible { outline-color: var(--ecp-white); box-shadow: none; }
+.ec-cream:not(#_) :is(.tour-detail-breadcrumb, .tour-detail-stage) :focus-visible { outline-color: var(--ecp-white); box-shadow: none; }
 /* The band cuts at its own box, so the ring of its links stays inside them, clear of the words. */
 .ec-cream .tour-detail-breadcrumb a { margin-inline: -8px; padding-inline: 8px; }
 .ec-cream .tour-detail-breadcrumb a:focus-visible { outline-offset: -3px; }

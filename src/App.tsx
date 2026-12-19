@@ -19,9 +19,16 @@ import '@/styles/customer-night.css';
 // FeatureOverview / TrustBadges / SeasonalBanner / MobileHome) still exist on
 // disk — other pages and unit tests reference them — and retire with the pages
 // converted in the next PR. Nothing routes to them from here any more.
-const HomeEditorial = lazy(() => import('@/sections/home').then(m => ({ default: m.HomeEditorial })));
+const HomeEditorial = lazy(() => {
+  const home = import('@/sections/home');
+  // Home V3 is a chunk inside that chunk: asked for at the same time, and after it so that its style
+  // sheet stays behind home-dope.css. A failed request is asked for again by the lazy() in home.
+  if (HOME_V3) import('@/sections/home/v3/HomeV3').catch(() => {});
+  return home.then(m => ({ default: m.HomeEditorial }));
+});
 import { Footer } from '@/sections/Footer';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { HOME_V3 } from '@/lib/homeV3Flag';
 const RegionDetail = lazy(() => import('@/pages/RegionDetail').then(m => ({ default: m.RegionDetail })));
 // Booking 레거시 페이지 — /booking 라우트는 /tours로 redirect (북마크 호환).
 // BookingPageWrapper + Booking lazy import는 PR #197에서 제거됨.
