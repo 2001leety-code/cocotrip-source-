@@ -13,7 +13,9 @@ import { describe, expect, it } from 'vitest';
 
 const root = resolve(__dirname, '../..');
 const src = readFileSync(join(root, 'src/pages/Privacy.tsx'), 'utf-8');
-const count = (needle: string) => src.split(needle).length - 1;
+// The 2026-12-17 revision announced the map companies; its notice is frozen with that version, not in the current one.
+const announced = readFileSync(join(root, 'src/pages/privacy20261217.ts'), 'utf-8');
+const count = (needle: string, text = src) => text.split(needle).length - 1;
 
 const LINES = {
   en: {
@@ -83,7 +85,9 @@ const NAMED: Array<[RegExp, string]> = [
 
 describe('privacy policy: map background companies', () => {
   it.each(Object.entries(LINES))('%s: CARTO now, OpenFreeMap next, what they receive, Cloudflare, two article 6 rows, refusal, notice, history', (_lang, t) => {
-    for (const line of Object.values(t)) expect(count(line), line).toBe(1);
+    const { notice, ...current } = t;
+    for (const line of Object.values(current)) expect(count(line), line).toBe(1);
+    expect(count(notice, announced), notice).toBe(1);
   });
 
   it('every map tile host in the site is a company the policy names', () => {
