@@ -11,7 +11,7 @@ const read = (p: string) => readFileSync(resolve(ROOT, p), 'utf-8');
 /** Comments out, and the class or style text an attribute selector looks for: a sheet paints neither. */
 const code = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\*='[^']*'/g, "*=''");
 const keyframes = /@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})*\s*\}/g;
-const SHEETS = ['cream-chrome', 'page-head', 'cream-tours', 'cream-tour-detail', 'cream-wishlist', 'cream-charter-funnel', 'cream-planner'].map((name) => `src/styles/${name}.css`);
+const SHEETS = ['cream-chrome', 'page-head', 'cream-tours', 'cream-tour-detail', 'cream-wishlist', 'cream-charter-funnel', 'cream-planner', 'cream-booking'].map((name) => `src/styles/${name}.css`);
 const HOME = code(read('src/styles/home-v3-base.css'));
 /** Commas inside :is(…:lang(…)) belong to one selector, so they go before the list is split. */
 function selectorList(list: string): string[] {

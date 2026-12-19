@@ -5,6 +5,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { ShieldCheck } from 'lucide-react';
 import type { Language } from '@/i18n';
 import { COL_HEADERS, ROWS, HEADING, NOTES } from './refundPolicyData';
+import { customerThemeClass } from '@/lib/customerNight';
+import '@/styles/cream-booking.css';
+
+/** Windows on <body> stand outside the page's theme box: cream pages hand the class on, every other page adds nothing. */
+const creamScope = () => (customerThemeClass(window.location.pathname) === 'ec-cream' ? ' ec-cream' : '');
 
 export function RefundPolicyModal({ language, trigger }: { language: Language; trigger: React.ReactNode }) {
   const headers = COL_HEADERS[language] || COL_HEADERS.en;
@@ -16,7 +21,7 @@ export function RefundPolicyModal({ language, trigger }: { language: Language; t
     <Dialog>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent
-        className="cocotrip-mobile-refund-modal max-w-md mx-auto"
+        className={`cocotrip-mobile-refund-modal max-w-md mx-auto${creamScope()}`}
         style={{
           background: 'linear-gradient(180deg, #0f0820 0%, #0a0512 100%)',
           border: '1px solid rgba(182,104,252,0.20)',
@@ -41,7 +46,7 @@ export function RefundPolicyModal({ language, trigger }: { language: Language; t
             {rows.map(([label, pct], i) => (
               <tr key={i} className="border-b border-white/[0.04]">
                 <td className="py-2.5 text-white/70">{label}</td>
-                <td className="text-right py-2.5 font-bold tabular-nums" style={{ color: pct === '100%' ? '#7ee29c' : '#f97373' }}>
+                <td className="text-right py-2.5 font-bold tabular-nums" style={{ color: pct === '100%' ? 'var(--booking-good, rgb(126, 226, 156))' : 'var(--booking-bad, rgb(249, 115, 115))' }}>
                   {pct}
                 </td>
               </tr>

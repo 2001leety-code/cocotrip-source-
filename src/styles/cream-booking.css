@@ -1,0 +1,429 @@
+/*
+ * Booking and payment windows in cream: tour booking dialog with its calendar and slots, refund
+ * dialog, payment button with coupon, waiting and result panels, cart panel with its checkout,
+ * booking card of the plan result. Clothes only: words, amounts, order, conditions and handlers
+ * are the components' own.
+ *
+ * Windows drawn on <body> carry `ec-cream` themselves; the others stand inside a cream page. So a
+ * rule reads `.ec-cream X:is(<windows> *)`: X inside one of the windows, wherever it is drawn.
+ *
+ * !important is needed throughout: the components paint with inline styles, and index.css
+ * repaints them white, navy and violet on phones with !important.
+ * PayPal blue (inline rgb(0, 112, 186)) keeps its colour with white words.
+ */
+
+/* ═══ Tokens ═══ customer-night.css sets the night values on these by name. Same values as
+   customer-cream.css (cream-booking.test.ts compares them). */
+.ec-cream.cocotrip-mobile-booking-dialog,
+.ec-cream :is(.cocotrip-mobile-booking-form, .cocotrip-mobile-paypal, .cocotrip-mobile-paypal-success, .customer-paypal-review-panel, .customer-paypal-qr, .customer-cart-panel, .cocotrip-mobile-cart-checkout) {
+  --ec-night-serif: var(--ecp-font-sans);
+  --ec-surface-page: var(--ecp-cream);
+  --ec-surface-raised: var(--ecp-white);
+  --ec-surface-sunken: var(--ecp-sand);
+  --ec-surface-shell-solid: var(--ecp-cream);
+  --ec-surface-inverse: var(--ecp-charcoal-deep);
+  --ec-text-primary: var(--ecp-charcoal);
+  --ec-text-secondary: var(--ecp-charcoal);
+  --ec-text-muted: var(--ecp-taupe);
+  --ec-text-faint: var(--ecp-taupe);
+  --ec-text-on-brand: var(--ecp-white);
+  --ec-text-on-inverse: var(--ecp-cream);
+  --ec-line: color-mix(in srgb, var(--ecp-charcoal) 14%, transparent);
+  --ec-line-strong: color-mix(in srgb, var(--ecp-charcoal) 25%, transparent);
+  --ec-line-contrast: var(--ecp-taupe);
+  --ec-brand: var(--ecp-charcoal);
+  --ec-brand-hover: var(--ecp-charcoal-deep);
+  --ec-brand-wash: color-mix(in srgb, var(--ecp-sage) 10%, transparent);
+  --ec-success: var(--ecp-green-700);
+  --ec-critical: var(--ecp-red-700);
+  --ec-notice: var(--ecp-amber-700);
+  --ec-shadow-raise: none;
+  --ec-shadow-overlay: 0 18px 44px color-mix(in srgb, var(--ecp-charcoal-deep) 18%, transparent);
+  --ec-focus-ring: 0 0 0 2px var(--ecp-cream), 0 0 0 5px var(--ecp-charcoal);
+  --ec-button-radius: var(--ec-radius-md);
+  --ec-button-primary-bg: var(--ecp-charcoal);
+  --ec-button-primary-bg-hover: var(--ecp-charcoal-deep);
+  --ec-button-primary-fg: var(--ecp-white);
+  --ec-button-secondary-fg: var(--ecp-charcoal);
+  --ec-button-secondary-line: var(--ecp-taupe);
+  --ec-card-bg: var(--ecp-white);
+  --ec-card-line: color-mix(in srgb, var(--ecp-charcoal) 14%, transparent);
+  --ec-card-radius: var(--ec-radius-sm);
+  --ec-field-bg: var(--ecp-white);
+  --ec-field-line: var(--ecp-taupe);
+}
+
+/* ═══ Windows ═══ white sheet, thin line, quiet shadow */
+.ec-cream:is(.cocotrip-mobile-booking-dialog, .cocotrip-mobile-booking-popover, .cocotrip-mobile-refund-modal),
+.ec-cream :is(.cocotrip-mobile-paypal-success, .customer-paypal-review-panel) {
+  border-color: var(--ec-line-strong) !important;
+  border-radius: var(--ec-radius-md) !important;
+  background: var(--ec-surface-raised) !important;
+  box-shadow: var(--ec-shadow-overlay) !important;
+  color: var(--ec-text-primary) !important;
+  font-family: var(--ecp-font-sans);
+  color-scheme: light;
+}
+.ec-cream.cocotrip-mobile-modal-backdrop {
+  background: color-mix(in srgb, var(--ecp-charcoal-deep) 70%, transparent) !important;
+  backdrop-filter: none !important;
+}
+
+/* ═══ Families ═══ the white-on-dark utilities of these windows, each to its role */
+.ec-cream :is([class^='text-white'], [class*=' text-white']):is(.cocotrip-mobile-booking-dialog *, .cocotrip-mobile-booking-popover *, .cocotrip-mobile-refund-modal *, .cocotrip-mobile-modal-backdrop *, .customer-cart-panel *, .cocotrip-mobile-paypal *, .customer-paypal-fallback *, .customer-inline-booking *) { color: var(--ec-text-primary) !important; }
+.ec-cream :is([class^='text-white/'], [class*=' text-white/']):is(.cocotrip-mobile-booking-dialog *, .cocotrip-mobile-booking-popover *, .cocotrip-mobile-refund-modal *, .cocotrip-mobile-modal-backdrop *, .customer-cart-panel *, .cocotrip-mobile-paypal *, .customer-paypal-fallback *, .customer-inline-booking *) { color: var(--ec-text-muted) !important; }
+.ec-cream :is([class^='bg-white/'], [class*=' bg-white/']):is(.cocotrip-mobile-booking-dialog *, .cocotrip-mobile-refund-modal *, .cocotrip-mobile-modal-backdrop *, .customer-cart-panel *, .cocotrip-mobile-paypal *, .customer-paypal-fallback *, .customer-inline-booking *) { background: var(--ec-surface-raised) !important; }
+.ec-cream :is([class^='border-white'], [class*=' border-white']):is(.cocotrip-mobile-booking-dialog *, .cocotrip-mobile-refund-modal *, .cocotrip-mobile-modal-backdrop *, .customer-cart-panel *, .cocotrip-mobile-paypal *, .customer-paypal-fallback *, .customer-inline-booking *) { border-color: var(--ec-line) !important; }
+.ec-cream :is([class*='text-[#B668FC]'], [class*='text-[#7C5CFC]'], [class*='text-[#C4956A]'], [class*='text-[#3CB6FF]'], [class*='text-[#B9A4FF]']):is(.cocotrip-mobile-booking-dialog *, .cocotrip-mobile-modal-backdrop *, .customer-cart-panel *, .cocotrip-mobile-paypal *, .customer-paypal-fallback *, .customer-inline-booking *) { color: var(--ec-text-primary) !important; }
+.ec-cream :is([class*='border-[#7C5CFC]/'], [class*='border-[#B668FC]/']):is(.cocotrip-mobile-modal-backdrop *, .customer-cart-panel *, .cocotrip-mobile-paypal *, .customer-inline-booking *) { border-color: var(--ec-line-strong) !important; }
+.ec-cream :is([class*='bg-[#7C5CFC]/'], [class*='bg-[#B668FC]/'], [class*='bg-[#0070BA]/']):is(.cocotrip-mobile-booking-dialog *, .cocotrip-mobile-modal-backdrop *, .customer-cart-panel *, .cocotrip-mobile-paypal *, .customer-paypal-fallback *, .customer-inline-booking *) { background: var(--ec-surface-sunken) !important; }
+/* The card's accent words, before the status words: amber and green only name its kind there. */
+.ec-cream .customer-inline-booking :is([class*='text-amber-'], [class*='text-emerald-']) { color: var(--ec-text-primary) !important; }
+.ec-cream [class*='text-amber-']:is(.cocotrip-mobile-booking-dialog *, .cocotrip-mobile-modal-backdrop *, .customer-cart-panel *, .cocotrip-mobile-paypal, .cocotrip-mobile-paypal *, .customer-paypal-fallback *) { color: var(--ec-notice) !important; }
+.ec-cream [class*='text-red-']:is(.cocotrip-mobile-booking-dialog *, .cocotrip-mobile-modal-backdrop *, .customer-cart-panel *, .cocotrip-mobile-paypal *, .customer-paypal-fallback *) { color: var(--ec-critical) !important; }
+.ec-cream [class*='text-emerald-']:is(.cocotrip-mobile-booking-dialog *, .cocotrip-mobile-modal-backdrop *, .customer-cart-panel *, .cocotrip-mobile-paypal *, .customer-paypal-fallback *) { color: var(--ec-success) !important; }
+.ec-cream [class*='border-amber-']:is(.cocotrip-mobile-modal-backdrop *, .customer-cart-panel *, .cocotrip-mobile-booking-dialog *, .cocotrip-mobile-paypal, .customer-paypal-fallback *) { border-color: var(--ec-notice) !important; }
+.ec-cream [class*='border-red-']:is(.cocotrip-mobile-booking-dialog *, .cocotrip-mobile-paypal *, .customer-paypal-fallback *) { border-color: var(--ec-critical) !important; }
+.ec-cream :is([class*='text-[10'], [class*='text-[11'], [class*='text-[12'], [class*='text-[13'], [class~='text-xs']):is(.cocotrip-mobile-booking-dialog *, .cocotrip-mobile-refund-modal *, .cocotrip-mobile-modal-backdrop *, .customer-cart-panel *, .cocotrip-mobile-paypal *, .customer-paypal-fallback *, .customer-inline-booking *) { font-size: 14px; line-height: 1.5; }
+.ec-cream :is([class*='rounded-xl'], [class*='rounded-2xl'], [class*='rounded-lg']):is(.cocotrip-mobile-booking-dialog *, .cocotrip-mobile-modal-backdrop *, .customer-cart-panel *, .cocotrip-mobile-paypal, .cocotrip-mobile-paypal *, .customer-paypal-fallback *, .customer-inline-booking *) { border-radius: var(--ec-radius-md) !important; }
+/* Spinners: an ink arc */
+.ec-cream .animate-spin[class*='border-']:is(.customer-cart-panel *, .cocotrip-mobile-paypal *) { border-color: var(--ec-line-strong) !important; border-top-color: var(--ec-brand) !important; }
+
+/* From here on `:not(#_)` lifts a rule over the families above and over the phone repaint in index.css. */
+
+/* ═══ Buttons ═══ */
+
+/* Main */
+.ec-cream:not(#_) .cocotrip-mobile-booking-footer > :is(button, a),
+.ec-cream:not(#_) .customer-inline-booking > button,
+.ec-cream:not(#_) .customer-paypal-qr .customer-paypal-qr-primary,
+.ec-cream:not(#_) .cocotrip-mobile-paypal-success a[style*='linear-gradient'],
+.ec-cream:not(#_) :is(.customer-paypal-review-panel, .customer-paypal-recovery, .cocotrip-mobile-cart-checkout) [class*='bg-[#7C5CFC]'] {
+  min-height: 48px !important;
+  border-radius: var(--ec-button-radius) !important;
+  background: var(--ec-button-primary-bg) !important;
+  box-shadow: none !important;
+  color: var(--ec-button-primary-fg) !important;
+  font-size: 16px !important;
+  font-weight: 700;
+  opacity: 1;
+}
+.ec-cream:not(#_) .customer-cart-panel .customer-cart-checkout { color: var(--ec-button-primary-fg) !important; }
+@media (hover: hover) {
+  .ec-cream:not(#_) .cocotrip-mobile-booking-footer > :is(button, a):hover,
+  .ec-cream:not(#_) .customer-inline-booking > button:hover,
+  .ec-cream:not(#_) .customer-paypal-qr .customer-paypal-qr-primary:hover,
+  .ec-cream:not(#_) .cocotrip-mobile-paypal-success a[style*='linear-gradient']:hover,
+  .ec-cream:not(#_) :is(.customer-paypal-review-panel, .customer-paypal-recovery, .cocotrip-mobile-cart-checkout) [class*='bg-[#7C5CFC]']:hover { background: var(--ec-button-primary-bg-hover) !important; }
+}
+/* Not yet: sand with taupe words, still readable */
+.ec-cream:not(#_) .cocotrip-mobile-booking-footer button[class*='cursor-not-allowed']:not(.cocotrip-mobile-paypal *),
+.ec-cream:not(#_) .cocotrip-mobile-booking-footer > button:disabled,
+.ec-cream:not(#_) .customer-inline-booking > button:disabled,
+.ec-cream:not(#_) .customer-paypal-qr .customer-paypal-qr-primary:disabled,
+.ec-cream:not(#_) :is(.customer-paypal-recovery, .cocotrip-mobile-cart-checkout) [class*='bg-[#7C5CFC]']:disabled {
+  border-color: transparent !important;
+  background: var(--ec-surface-sunken) !important;
+  color: var(--ec-text-muted) !important;
+  opacity: 1;
+}
+
+/* Second */
+.ec-cream:not(#_) .cocotrip-mobile-booking-footer .cocotrip-tour-booking-back,
+.ec-cream:not(#_) .cocotrip-mobile-booking-footer :is(.cocotrip-mobile-paypal, .customer-paypal-fallback) + button,
+.ec-cream:not(#_) .cocotrip-mobile-paypal-success :is(a, button)[class*='border-white'],
+.ec-cream:not(#_) .customer-paypal-review-panel a,
+.ec-cream:not(#_) .customer-paypal-recovery a,
+.ec-cream:not(#_) .customer-paypal-error > button,
+.ec-cream:not(#_) .customer-paypal-qr .customer-paypal-qr-secondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px !important;
+  border: 1px solid var(--ec-button-secondary-line) !important;
+  border-radius: var(--ec-button-radius) !important;
+  background: var(--ec-surface-raised) !important;
+  color: var(--ec-button-secondary-fg) !important;
+  font-size: 14px;
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .ec-cream:not(#_) .cocotrip-mobile-booking-footer :is(.cocotrip-tour-booking-back, .cocotrip-mobile-paypal + button, .customer-paypal-fallback + button):hover,
+  .ec-cream:not(#_) .cocotrip-mobile-paypal-success :is(a, button)[class*='border-white']:hover,
+  .ec-cream:not(#_) .customer-paypal-review-panel a:hover,
+  .ec-cream:not(#_) .customer-paypal-recovery a:hover,
+  .ec-cream:not(#_) .customer-paypal-error > button:hover,
+  .ec-cream:not(#_) .customer-paypal-qr .customer-paypal-qr-secondary:hover { border-color: var(--ec-text-primary) !important; background: var(--ec-brand-wash) !important; }
+}
+
+.ec-cream:not(#_) .cocotrip-mobile-booking-footer > :is(button, a) :is(svg, svg *) { color: inherit !important; }
+/* Without a label ("try again" gets none from the tour dialog) the button shows a round arrow. */
+.ec-cream:not(#_) .customer-paypal-error button:empty::before { content: '\21BB'; font-size: 18px; line-height: 1; }
+.ec-cream:not(#_) .customer-paypal-error > .flex > button { min-width: 44px; min-height: 44px; }
+
+/* PayPal blue: white words on it, the colour is the component's own. */
+.ec-cream:not(#_) .cocotrip-mobile-paypal > button[style*=' 112'],
+.ec-cream:not(#_) .cocotrip-mobile-paypal > button[style*=' 112'] span[class] { color: var(--ecp-white) !important; }
+.ec-cream:not(#_) .cocotrip-mobile-paypal > button[style*=' 112'] .animate-spin { border-color: color-mix(in srgb, var(--ecp-white) 30%, transparent) !important; border-top-color: var(--ecp-white) !important; }
+/* The operator's own test button */
+.ec-cream:not(#_) .cocotrip-mobile-paypal > button[style*='linear-gradient'] { background: var(--ec-notice) !important; color: var(--ecp-white) !important; }
+
+/* Keyboard focus: one ink ring */
+.ec-cream:not(#_) :is(a, button, input, select, textarea):focus-visible:is(.cocotrip-mobile-booking-dialog *, .cocotrip-mobile-booking-popover *, .cocotrip-mobile-refund-modal *, .cocotrip-mobile-modal-backdrop *, .customer-cart-panel *, .cocotrip-mobile-paypal *, .customer-paypal-fallback *, .customer-inline-booking *) {
+  outline: 3px solid var(--ec-brand) !important;
+  outline-offset: 2px !important;
+  box-shadow: none !important;
+}
+
+/* Choices: white with a taupe line; chosen = ink line, sage wash and the component's own tick. */
+.ec-cream:not(#_) .customer-booking-body button[aria-pressed],
+.ec-cream:not(#_) .customer-inline-booking :is(.space-y-2, .grid) > button,
+.ec-cream:not(#_) .cocotrip-mobile-paypal :is(li > button, button[aria-expanded]) {
+  min-height: 44px;
+  border: 1px solid var(--ec-option-line) !important;
+  border-radius: var(--ec-radius-sm) !important;
+  background: var(--ec-option-bg) !important;
+  box-shadow: none !important;
+  color: var(--ec-text-primary) !important;
+}
+@media (hover: hover) {
+  .ec-cream:not(#_) .customer-booking-body button[aria-pressed]:not(:disabled):hover,
+  .ec-cream:not(#_) .customer-inline-booking :is(.space-y-2, .grid) > button:hover,
+  .ec-cream:not(#_) .cocotrip-mobile-paypal :is(li > button, button[aria-expanded]):hover { border-color: var(--ec-option-line-hover) !important; }
+}
+.ec-cream:not(#_) .customer-booking-body button[aria-pressed='true'],
+.ec-cream:not(#_) .customer-inline-booking :is(button[class~='ring-2'], button[class*='border-current']) {
+  border-color: var(--ec-option-line-selected) !important;
+  background: var(--ec-option-bg-selected) !important;
+  box-shadow: inset 0 0 0 1px var(--ec-option-line-selected) !important;
+  font-weight: 700;
+}
+.ec-cream:not(#_) .customer-booking-body button[aria-pressed]:disabled {
+  border-color: var(--ec-line) !important;
+  background: var(--ec-surface-sunken) !important;
+  color: var(--ec-text-muted) !important;
+  opacity: 1;
+}
+
+/* ═══ Tour booking dialog ═══ */
+
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog {
+  --tour-booking-chrome-bg: var(--ecp-white);
+  --tour-booking-field-bg: var(--ecp-white);
+  --tour-booking-field-fg: var(--ecp-charcoal);
+  --tour-booking-field-placeholder: var(--ecp-taupe);
+}
+.ec-cream:not(#_):is(.cocotrip-mobile-booking-dialog, .cocotrip-mobile-refund-modal) [data-slot='dialog-title'] { font-size: 20px; font-weight: 700; line-height: 1.25; }
+.ec-cream:not(#_):is(.cocotrip-mobile-booking-dialog, .cocotrip-mobile-refund-modal) > [data-slot='dialog-close'] { color: var(--ec-text-primary); opacity: 1; }
+/* Title of the step */
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog [data-slot='dialog-header'] > p {
+  color: var(--ec-text-primary) !important;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog [data-slot='dialog-header'] > p:focus { outline: none; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog [data-slot='dialog-header'] span[class*='h-1'] { background: var(--ec-steprail-track) !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog [data-slot='dialog-header'] span[class*='B9A4FF'] { background: var(--ec-steprail-fill) !important; }
+
+.ec-cream:not(#_) .customer-booking-body p[class*='uppercase'] { color: var(--ec-text-primary) !important; font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.ec-cream:not(#_) .customer-booking-body button[class*='rounded-full'] {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--ec-button-secondary-line) !important;
+  background: var(--ec-surface-raised) !important;
+}
+.ec-cream:not(#_) .customer-booking-body button[class*='rounded-full'] svg { color: var(--ec-text-primary) !important; }
+/* Date: a field; with a reason written under it, the line turns to the warning colour. */
+.ec-cream:not(#_) .customer-booking-body button[aria-labelledby] {
+  box-shadow: none !important;
+  border: 1px solid var(--ec-field-line) !important;
+  border-radius: var(--ec-radius-md) !important;
+  background: var(--ec-field-bg) !important;
+  color: var(--ec-text-primary) !important;
+  font-size: 16px;
+}
+.ec-cream:not(#_) .customer-booking-body button[aria-labelledby] * { color: inherit !important; }
+.ec-cream:not(#_) .customer-booking-body button[aria-labelledby]:has(+ p) { border-color: var(--ec-critical) !important; }
+.ec-cream:not(#_) .customer-booking-body button[aria-labelledby] + p { color: var(--ec-critical) !important; font-weight: 600; }
+/* Boxes without a button role: one thin line */
+.ec-cream:not(#_) .customer-booking-body div[class*='rounded-xl'][style] { border: 1px solid var(--ec-line) !important; background: var(--ec-surface-raised) !important; color: var(--ec-text-primary) !important; }
+.ec-cream:not(#_) .customer-booking-body .h-px { background: var(--ec-line) !important; }
+.ec-cream:not(#_) .customer-booking-body .customer-booking-total > span { color: var(--ec-text-primary) !important; }
+.ec-cream:not(#_) .customer-booking-body .customer-booking-total > span[style] { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* "(₩350,000)" beside the dollars */
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog small { font-size: 12px; }
+/* "Base price" of a slot */
+.ec-cream:not(#_) .customer-booking-body button [style*=' 0.55)'] { color: var(--ec-text-muted) !important; }
+
+/* Marks: add-on box and slot circle, filled with a white tick when chosen */
+.ec-cream:not(#_) .customer-booking-body button[aria-pressed] > div:first-child[class*='w-5'],
+.ec-cream:not(#_) .customer-tour-addon-toggle:not(#_) .customer-tour-addon-mark { border: 1.5px solid var(--ec-option-line) !important; background: var(--ec-surface-raised) !important; }
+.ec-cream:not(#_) .customer-booking-body button[aria-pressed='true'] > div:first-child[class*='w-5'],
+.ec-cream:not(#_) .customer-tour-addon-toggle:not(#_)[aria-pressed='true'] .customer-tour-addon-mark { border-color: var(--ec-brand) !important; background: var(--ec-brand) !important; }
+.ec-cream:not(#_) .customer-booking-body button[aria-pressed] > div:first-child[class*='w-5'] svg { color: var(--ecp-white) !important; }
+/* Surcharge, reduction, refund share: named in the component, see --booking-* there */
+/* Slot price: SlotPicker.tsx writes #FFD250 and #7EE29C inline; the browser reads them back as rgb. */
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog span[style*='rgb(255, 210, 80)'] { color: var(--ec-notice) !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog span[style*='rgb(126, 226, 156)'] { color: var(--ec-success) !important; }
+.ec-cream:not(#_) [style*='--booking-good'] { color: var(--ec-success) !important; }
+.ec-cream:not(#_) [style*='--booking-bad'] { color: var(--ec-critical) !important; }
+
+/* Bottom of the dialog */
+.ec-cream:not(#_) .cocotrip-mobile-booking-footer { border-top: 1px solid var(--ec-line) !important; background: var(--ec-surface-raised) !important; }
+/* "Cancelled automatically" notice */
+.ec-cream:not(#_) .cocotrip-mobile-booking-footer div > p[style] { border: 1px solid var(--ec-line-strong) !important; background: var(--ec-surface-raised) !important; color: var(--ec-text-primary) !important; }
+
+/* Phone: the veil behind is the navy of index.css; a warm one lies over it */
+@media (max-width: 768px) {
+  .ec-cream:not(#_):is(.cocotrip-mobile-booking-dialog, .cocotrip-mobile-refund-modal) { box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--ecp-charcoal-deep) 45%, transparent) !important; }
+}
+
+/* Calendar: seven equal cells a finger can hit */
+.ec-cream:not(#_).cocotrip-mobile-booking-popover [data-slot='calendar'] { --cell-size: 40px; }
+.ec-cream:not(#_).cocotrip-mobile-booking-popover table { width: 280px; }
+.ec-cream:not(#_).cocotrip-mobile-booking-popover :is(th, td) { flex: 1 0 40px; width: 40px; text-align: center; }
+.ec-cream:not(#_).cocotrip-mobile-booking-popover td button { width: 40px; height: 40px; box-shadow: none !important; }
+@media (max-height: 720px) {
+  .ec-cream:not(#_).cocotrip-mobile-booking-popover [data-slot='calendar'] { --cell-size: 36px; }
+  .ec-cream:not(#_).cocotrip-mobile-booking-popover div:has(> table) { gap: 4px; }
+  .ec-cream:not(#_).cocotrip-mobile-booking-popover tbody tr { margin-top: 2px; }
+  .ec-cream:not(#_).cocotrip-mobile-booking-popover :is(td, td button) { height: 36px; aspect-ratio: auto; }
+}
+.ec-cream:not(#_).cocotrip-mobile-booking-popover button { background-color: transparent; color: var(--ec-text-primary) !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-popover td[data-disabled='true'] { opacity: 1; }
+.ec-cream:not(#_).cocotrip-mobile-booking-popover button:disabled { color: var(--ec-text-muted) !important; opacity: 0.7; text-decoration: line-through; }
+.ec-cream:not(#_).cocotrip-mobile-booking-popover [class*='B668FC'] { border-radius: var(--ec-radius-sm); background: var(--ec-option-bg-selected); }
+.ec-cream:not(#_).cocotrip-mobile-booking-popover button[data-selected-single='true'] { border-radius: var(--ec-radius-sm); background: var(--ec-brand) !important; color: var(--ec-text-on-brand) !important; }
+@media (hover: hover) {
+  .ec-cream:not(#_).cocotrip-mobile-booking-popover button:not(:disabled, [data-selected-single='true']):hover { background-color: var(--ec-brand-wash); }
+}
+
+/* ═══ Booker details inside the dialog ═══ the shared form: no boxes inside the box, lines only */
+
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form,
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form * { color: var(--ec-text-primary) !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form { gap: 0 !important; padding: 0 !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form [style*='color: rgba'][style*=' 0.3'],
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form [style*='color: rgba'][style*=' 0.4'],
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form [style*='color: rgba'][style*=' 0.5'] { color: var(--ec-text-muted) !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form [style*='color: rgb'][style*=' 210'] { color: var(--ec-success) !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form [style*='color: rgb'][style*=' 107'],
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form [class*='text-red-'] { color: var(--ec-critical) !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form [class*='text-amber-'] { color: var(--ec-notice) !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form [style*='border'] { border-color: var(--ec-line) !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form :is(div, label, span)[style*='background'] { background: var(--ec-surface-raised) !important; box-shadow: none !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form > div { gap: 0 !important; min-width: 0 !important; max-width: none !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form > div > div {
+  padding: 20px 0 !important;
+  border: 0 !important;
+  border-top: 1px solid var(--ec-line) !important;
+  border-radius: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form > div:first-child > div:first-child { padding-top: 4px !important; border-top: 0 !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form div[style*='height: 1px'] { background: var(--ec-line) !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form span[style*='width: 32px'] { border-color: transparent !important; background: var(--ec-surface-sunken) !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form :is(input:not([type='checkbox']):not([type='radio']), textarea, select, button[aria-haspopup]) {
+  border-color: var(--ec-field-line) !important;
+  border-radius: var(--ec-radius-md) !important;
+  background-color: var(--ec-field-bg) !important;
+  box-shadow: none !important;
+}
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form input { box-shadow: none !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form :is(input, textarea)::placeholder { color: var(--ec-text-muted) !important; opacity: 1; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form label { font-size: 14px !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form [style*='uppercase'] { letter-spacing: 0 !important; text-transform: none !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form input[type='checkbox'] { accent-color: var(--ec-brand) !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form button > span[aria-hidden] { opacity: 1 !important; font-size: 12px !important; }
+.ec-cream:not(#_).cocotrip-mobile-booking-dialog .cocotrip-mobile-booking-form img { border-radius: var(--ec-radius-sm) !important; }
+
+/* ═══ Refund dialog ═══ */
+
+.ec-cream:not(#_).cocotrip-mobile-refund-modal [data-slot='dialog-title'] { padding-right: 32px; font-size: 18px; text-align: left; }
+.ec-cream:not(#_).cocotrip-mobile-refund-modal svg[style] { color: var(--ecp-sage) !important; }
+.ec-cream:not(#_).cocotrip-mobile-refund-modal { width: calc(100vw - 32px) !important; }
+.ec-cream:not(#_).cocotrip-mobile-refund-modal :is(table, thead, tr) { border-color: var(--ec-line) !important; background: none !important; }
+.ec-cream:not(#_).cocotrip-mobile-refund-modal td { font-size: 15px; }
+.ec-cream:not(#_).cocotrip-mobile-refund-modal td:first-child { color: var(--ec-text-primary) !important; }
+.ec-cream:not(#_).cocotrip-mobile-refund-modal > [data-slot='dialog-close'] { top: 4px; right: 4px; display: grid; place-items: center; width: 44px; height: 44px; }
+
+/* ═══ Payment button and its panels ═══ */
+
+.ec-cream:not(#_) .cocotrip-mobile-paypal [style*='linear-gradient']:not(button) { background: var(--ec-brand-wash) !important; }
+.ec-cream:not(#_) .cocotrip-mobile-paypal [style*='linear-gradient'] [style*='linear-gradient'] { background: var(--ec-surface-sunken) !important; }
+.ec-cream:not(#_) .customer-paypal-promo-applied { border-color: var(--ec-success) !important; background: var(--ec-surface-raised) !important; }
+.ec-cream:not(#_) .customer-paypal-error :is(p, button):not(#_) { font-size: 14px; }
+.ec-cream:not(#_) .customer-paypal-recovery :is(p, span, a) { font-size: 14px; line-height: 1.5; }
+.ec-cream:not(#_) .customer-paypal-recovery > .flex { flex-wrap: wrap; }
+
+/* The panel grows a little after it has scrolled itself into view: leave room for its buttons. */
+.ec-cream:not(#_) .customer-paypal-recovery { scroll-margin-bottom: 64px; }
+
+/* Result windows */
+.ec-cream:not(#_) :is(.cocotrip-mobile-paypal-success, .customer-paypal-review-panel) .customer-paypal-heading { font-family: var(--ecp-font-sans); font-size: 24px; font-weight: 700; line-height: 1.25; letter-spacing: 0; }
+.ec-cream:not(#_) .cocotrip-mobile-paypal-success > div[style*='linear-gradient'] { background: none !important; }
+.ec-cream:not(#_) .cocotrip-mobile-paypal-success div[class*='bg-gradient-to-tr'] { background: var(--ec-success); box-shadow: none; }
+.ec-cream:not(#_) .cocotrip-mobile-paypal-success div[class*='bg-gradient-to-tr'] svg { color: var(--ecp-white) !important; }
+.ec-cream:not(#_) .cocotrip-mobile-paypal-success span[class*='font-mono'] { background: var(--ec-surface-sunken) !important; color: var(--ec-text-primary) !important; }
+.ec-cream:not(#_) .cocotrip-mobile-paypal-success :is(.justify-between, .gap-3) > span:last-child { color: var(--ec-text-primary) !important; }
+.ec-cream:not(#_) .cocotrip-mobile-paypal-success .justify-between > span[class*='text-emerald-'] { color: var(--ec-success) !important; }
+.ec-cream:not(#_) .cocotrip-mobile-paypal-success div[class*='bg-emerald-500/'] { border-color: var(--ec-line-strong) !important; background: var(--ec-brand-wash); }
+.ec-cream:not(#_) .cocotrip-mobile-paypal-success p[class*='uppercase'] { letter-spacing: 0; text-transform: none; }
+.ec-cream:not(#_) :is(.cocotrip-mobile-paypal-success, .customer-cart-panel) button[class*='1a1a1a'] { min-height: 44px; border: 1px solid var(--ec-button-secondary-line); }
+
+/* Pay by QR; the "reported" and "check first" boxes keep their green and amber line */
+.ec-cream:not(#_) .customer-paypal-qr[style*='linear-gradient'] { background: var(--ec-surface-raised) !important; }
+.ec-cream:not(#_) .customer-paypal-qr input { box-shadow: none !important; min-height: 44px; border-color: var(--ec-field-line) !important; background: var(--ec-field-bg) !important; font-size: 16px; }
+.ec-cream:not(#_) .customer-paypal-qr input::placeholder { color: var(--ec-text-muted) !important; }
+
+/* ═══ Cart panel ═══ cream ground, white cards */
+
+.ec-cream:not(#_):has(> .customer-cart-panel) { background: color-mix(in srgb, var(--ecp-charcoal-deep) 50%, transparent); backdrop-filter: none; }
+.ec-cream:not(#_) .customer-cart-panel {
+  border-left-color: var(--ec-line-strong) !important;
+  background: var(--ec-surface-page);
+  box-shadow: var(--ec-shadow-overlay);
+  font-family: var(--ecp-font-sans);
+  color-scheme: light;
+}
+.ec-cream:not(#_) .customer-cart-panel .customer-cart-header { border-bottom-color: var(--ec-line-strong) !important; background: var(--ec-surface-page); backdrop-filter: none; }
+.ec-cream:not(#_) .customer-cart-panel .customer-cart-title { font-weight: 700; letter-spacing: 0; }
+.ec-cream:not(#_) .customer-cart-panel .customer-cart-title:focus { outline: none; }
+.ec-cream:not(#_) .customer-cart-panel div:has(> .customer-cart-note) { border-color: var(--ec-line-strong) !important; background: var(--ec-surface-raised) !important; }
+.ec-cream:not(#_) .customer-cart-panel :is(.customer-cart-item, .customer-checkout-item) { border-color: var(--ec-card-line) !important; border-radius: var(--ec-card-radius) !important; }
+.ec-cream:not(#_) .customer-cart-panel .customer-cart-price { font-weight: 700; }
+.ec-cream:not(#_) .customer-cart-panel .customer-cart-remove { opacity: 1; }
+.ec-cream:not(#_) .customer-cart-panel .cocotrip-mobile-cart-checkout { background: none !important; box-shadow: none !important; color: var(--ec-text-primary) !important; }
+.ec-cream:not(#_) .customer-cart-panel :is(.customer-checkout-title, .customer-checkout-state-title) { font-weight: 700; letter-spacing: 0; }
+.ec-cream:not(#_) .customer-cart-panel .customer-checkout-back { border-radius: var(--ec-button-radius); color: var(--ec-text-primary) !important; text-decoration: underline; text-underline-offset: 4px; }
+
+/* ═══ Booking card of the plan result ═══ */
+
+.ec-cream:not(#_) .customer-inline-booking { border-color: var(--ec-card-line) !important; border-radius: var(--ec-card-radius); background: var(--ec-card-bg) !important; }
+.ec-cream:not(#_) .customer-inline-booking > .flex:first-child > div:first-child { border-color: transparent; background: var(--ec-surface-sunken); color: var(--ec-text-primary); }
+.ec-cream:not(#_) .customer-inline-booking > .flex:first-child > div:first-child svg { color: var(--ec-text-primary) !important; }
+.ec-cream:not(#_) .customer-inline-booking > .flex:first-child > span { border-color: var(--ec-line-strong) !important; }
+.ec-cream:not(#_) .customer-inline-booking :is(input, select) {
+  min-height: 44px;
+  border-color: var(--ec-field-line) !important;
+  background: var(--ec-field-bg) !important;
+  box-shadow: none !important;
+  color-scheme: light;
+  font-size: 16px !important;
+}
+.ec-cream:not(#_) .customer-inline-booking input::placeholder { color: var(--ec-text-muted) !important; opacity: 1; }
+/* Date and time side by side, under each other when the card is narrow */
+.ec-cream:not(#_) .customer-inline-booking .flex:has(> input[type='date']) { flex-wrap: wrap; }
+.ec-cream:not(#_) .customer-inline-booking input[type='date'] { min-width: 150px; }
+.ec-cream:not(#_) .customer-inline-booking input[type='time'] { flex: 0 1 auto; width: 140px; }
+/* Cases: the count under its name, so the two small buttons can be pressed */
+.ec-cream:not(#_) .customer-inline-booking .grid-cols-3 > div { flex-direction: column; gap: 2px; }
+.ec-cream:not(#_) .customer-inline-booking .grid-cols-3 > div button { width: 32px; height: 44px; color: var(--ec-text-primary) !important; font-size: 18px; }
+@media (max-width: 480px) {
+  .ec-cream:not(#_) .customer-inline-booking > .grid-cols-2:has(input[type='date']) { grid-template-columns: minmax(0, 1fr); }
+}
