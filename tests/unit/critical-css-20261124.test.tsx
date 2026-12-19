@@ -3,7 +3,7 @@ import React from 'react';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, waitFor } from '@testing-library/react';
 import { CRITICAL_CSS_OPTIONS, collapseClassWhitespace, criticalCssPlugin, hoistHighPriorityImagePreloads, inlineCriticalCss } from '../../scripts/lib/critical-css.mjs';
 import { whenFullCssLoaded, whenPageCodeLoaded } from '../../src/lib/fullCssReady';
 import { SkyLayer } from '../../src/sections/home/SkyLayer';
@@ -225,6 +225,18 @@ describe('firstPage', () => {
     render(<React.Suspense fallback={<Wait />}><Other /></React.Suspense>); // not asked for: as before
     expect(waits).toHaveBeenCalled();
     expect(loadPage('/nowhere')).toBeUndefined();
+  });
+
+  it('a page that failed to arrive early is asked for again by lazy()', async () => {
+    const { loadPage, page } = await import('../../src/lib/firstPage');
+    const load = vi.fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ default: () => <h1>Charter</h1> });
+    const Page = React.lazy(page('/charter', load as () => Promise<{ default: () => React.JSX.Element }>));
+    await expect(loadPage('/charter')).rejects.toThrow('offline');
+    render(<React.Suspense fallback={null}><Page /></React.Suspense>);
+    await waitFor(() => expect(document.querySelector('h1')?.textContent).toBe('Charter'));
+    expect(load).toHaveBeenCalledTimes(2);
   });
 
   it('every page with a photo head is wrapped in App.tsx', () => {

@@ -7,13 +7,16 @@
  */
 const pages = new Map<string, () => Promise<unknown>>();
 
-/** Wraps the loader of a lazy() page: asked for once, and known by its route. */
+/** Wraps the loader of a lazy() page: asked for once, known by its route, and asked for again if it failed. */
 export function page<T>(route: string, load: () => Promise<T>): () => Promise<T> {
   let asked: Promise<T> | undefined;
   let ready: { module: T } | undefined;
   const ask = () => (asked ||= load().then((module) => {
     ready = { module };
     return module;
+  }, (error) => {
+    asked = undefined;
+    throw error;
   }));
   pages.set(route, ask);
   // A settled promise still answers one tick later, and React shows the placeholder for that tick (at least
