@@ -1,0 +1,107 @@
+/*
+ * Header, menus, cookie notice and footer of every cream page outside the home.
+ *
+ * The values are the home's (home-v3-base.css), repeated because that file loads with the
+ * home chunk only: a visitor who opens /tours directly must see the same page as one who
+ * comes from the home. Both files can be loaded at once, in either order, so selectors here
+ * stay weaker than the home's twins (`:where`) and the home always keeps its own rule.
+ */
+
+.ec-cream {
+  --cream-gut: clamp(20px, 3vw, 48px);
+  /* Italiana is Latin only; Korean, Japanese and Chinese fall to the sans chain. */
+  --cream-deco: Italiana, 'Bodoni Moda', Georgia, 'Noto Sans KR', 'Noto Sans JP', 'Noto Sans SC', sans-serif;
+}
+
+@media (max-width: 767px) {
+  .ec-cream { --cream-gut: 18px; }
+}
+
+/* The scrollbar sits on <html>, outside the scope's tokens: the home's two values as they are. */
+html:has(.ec-cream)::-webkit-scrollbar-track { background: #e8dfd4; }
+html:has(.ec-cream)::-webkit-scrollbar-thumb { background: #6e5e4a; }
+
+.ec-cream .ec-root :focus-visible {
+  outline: 3px solid var(--ecp-charcoal);
+  outline-offset: 3px;
+}
+
+/* ═══ Width ═══ the home runs its header and footer edge to edge; its rule for that also
+   reaches page content once the home has been visited, so the content width is set again. */
+.ec-cream :where(header, footer).ec-no-print .ec-container-wide { max-width: none; padding-inline: var(--cream-gut); }
+.ec-cream main:where(:not(.home-dope)) .ec-container-wide { max-width: var(--ec-container-wide); padding-inline: var(--ec-gutter); }
+
+@media (max-width: 767px) {
+  .ec-cream :where(header).ec-no-print .ec-container-wide { padding-inline: 14px; }
+}
+
+/* ═══ Header on the head photo ═══ both header tokens are set because Header.tsx switches
+   from one to the other at 20px of scroll. Not while the menu is open (the menu is cream). */
+:where(html[data-hero-top]:not([data-menu-open='true'])) .ec-cream header.ec-no-print {
+  --ec-shell-bg: transparent;
+  --ec-surface-shell-solid: transparent;
+  --ec-surface-page: color-mix(in srgb, var(--ecp-white) 14%, transparent);
+  --ec-text-primary: var(--ecp-white);
+  --ec-text-secondary: var(--ecp-white);
+  --ec-text-muted: var(--ecp-white);
+  --ec-brand: var(--ecp-white);
+  --ec-notice: var(--ecp-white);
+  --ec-line: transparent;
+  --ec-line-strong: color-mix(in srgb, var(--ecp-white) 55%, transparent);
+  color: var(--ecp-white);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+:where(html[data-hero-top]:not([data-menu-open='true'])) .ec-cream header.ec-no-print :focus-visible { outline-color: var(--ecp-white); }
+:where(html[data-hero-top]:not([data-menu-open='true'])) .ec-cream header.ec-no-print .ec-btn {
+  border-color: color-mix(in srgb, var(--ecp-white) 55%, transparent);
+  background: color-mix(in srgb, var(--ecp-white) 6%, transparent);
+  color: var(--ecp-white);
+}
+:where(html[data-hero-top]:not([data-menu-open='true'])) .ec-cream header.ec-no-print .ec-btn-primary {
+  border-color: color-mix(in srgb, var(--ecp-white) 90%, transparent);
+  background: rgba(14, 13, 12, 0.25); /* dark glass, as on the home */
+}
+
+/* While the menu is open the body is fixed, so a sticky header would sit below the offer bar
+   or scroll away with the page. Pinned, it meets the sheet's top edge. */
+:where(html[data-menu-open='true']) .ec-cream header.ec-no-print { position: fixed; inset: 0 0 auto; }
+
+/* The app-wide purple focus glow on a menu that takes focus itself. */
+.ec-cream[role='menu']:focus {
+  outline: none !important;
+  border-color: var(--ec-line-strong) !important;
+  box-shadow: var(--ec-shadow-overlay) !important;
+}
+
+/* ═══ Cookie notice ═══ only the card, no bar across the page. Same text, buttons, sizes. */
+.ec-cream [role='region'].ec-no-print.fixed { background: transparent; pointer-events: none; }
+.ec-cream [role='region'].ec-no-print.fixed > div { pointer-events: auto; border-color: var(--ec-line-strong); }
+@media (min-width: 768px) {
+  .ec-cream [role='region'].ec-no-print.fixed > div { max-width: min(42rem, calc(100vw - 100px)); margin: 0; }
+}
+@media (min-width: 1000px) {
+  .ec-cream [role='region'].ec-no-print.fixed > div { max-width: 440px; margin: 0 8px 80px auto; }
+}
+
+/* ═══ Tour card ═══ Lato comes in 400 and 700 only, so the card's 500 name fell to the weight
+   of its summary. Here, not in one page's file, so the card is the same on every cream page. */
+.ec-cream .tour-catalog-card h3 { font-weight: 700; }
+
+/* ═══ Footer ═══ and the spacer behind the phone tab bar that continues it */
+.ec-cream > .h-\[72px\] { background: var(--ecp-umber); }
+.ec-cream :where(footer).ec-no-print {
+  --ec-surface-page: var(--ecp-umber);
+  --ec-surface-raised: transparent;
+  --ec-surface-sunken: var(--ecp-umber);
+  --ec-text-primary: var(--ecp-white);
+  --ec-text-secondary: var(--ecp-umber-text);
+  --ec-text-muted: var(--ecp-umber-text);
+  --ec-text-faint: var(--ecp-umber-text);
+  --ec-brand: var(--ecp-white);
+  --ec-line: color-mix(in srgb, var(--ecp-umber-text) 25%, transparent);
+  --ec-line-strong: color-mix(in srgb, var(--ecp-umber-text) 40%, transparent);
+  --ec-button-secondary-fg: var(--ecp-white);
+  --ec-button-secondary-line: color-mix(in srgb, var(--ecp-umber-text) 60%, transparent);
+}
+.ec-cream footer.ec-no-print :focus-visible { outline-color: var(--ecp-white); }

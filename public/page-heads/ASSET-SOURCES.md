@@ -1,0 +1,7 @@
+# Page head photos — 2026-12-20
+
+Photos behind the heads of the cream pages (`src/components/page-head/PageHead.tsx`). Size copies go in this folder; their originals stay where they are.
+
+- `/tours`: `/Type1_북촌한옥마을_라이브스튜디오_dJ6Ara.jpg` (7000x4672, already in `public/`, not changed): Bukchon Hanok Village, 라이브스튜디오, photo no. dJ6Ara, Korea Tourism Organization (한국관광콘텐츠랩, https://conlab.visitkorea.or.kr), KOGL Type 1 as its file name says. The credit line must stay visible under the head (`kogl: true`).
+
+The page loads smaller copies of that photo: `/page-heads/bukchon-480.webp`, `/page-heads/bukchon-828.webp`, `/page-heads/bukchon-1280.webp`, `/page-heads/bukchon-1920.webp`, `/page-heads/bukchon-2560.webp` (33 to 447 KB, resized only, made 2026-12-20). The original is 2.98 MB.

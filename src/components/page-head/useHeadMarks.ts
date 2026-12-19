@@ -1,0 +1,33 @@
+import { useLayoutEffect, type RefObject } from 'react';
+
+/** Part of the screen the sticky header covers. */
+const HEADER_PX = 64;
+
+/**
+ * `data-hero-top` on <html> while the header lies on the head photo: transparent, white
+ * text (cream-chrome.css). Same mark as the home's HeroFilm.tsx, so the two cannot differ.
+ * `data-hero-inview` stays off on purpose: that one also turns the tab bar to dark glass
+ * and hides the chat button, which belongs to the film only.
+ * Without the mark the header is cream with dark text, readable anywhere; that is also
+ * what the static (prerendered) page gets.
+ */
+export function useHeadMarks(mark: RefObject<HTMLElement | null>, overlay: boolean) {
+  useLayoutEffect(() => {
+    const el = mark.current;
+    const prerendering = (window as Window & { __PRERENDER_INJECTED?: boolean }).__PRERENDER_INJECTED === true;
+    if (!el || !overlay || prerendering || typeof IntersectionObserver === 'undefined') return;
+    const root = document.documentElement;
+    const set = (visible: boolean) => root.toggleAttribute('data-hero-top', visible);
+    // Measured once now, so the first paint does not wait for the observer.
+    set(el.getBoundingClientRect().bottom > HEADER_PX);
+    const io = new IntersectionObserver(
+      (entries) => entries.forEach((entry) => set(entry.isIntersecting)),
+      { rootMargin: `-${HEADER_PX}px 0px 0px 0px` },
+    );
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      root.removeAttribute('data-hero-top');
+    };
+  }, [mark, overlay]);
+}
