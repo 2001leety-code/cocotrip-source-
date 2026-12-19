@@ -12,7 +12,7 @@
  *   3. 기사봇으로 [수락/거절] 인라인 키보드 발송 (sendDispatchToDriver 재사용)
  *   4. 어드민 채널에 "✅ 배차 완료" 알림
  *
- * Action: 'dispatch-text' — 읽기만. 카카오톡에 붙여 보낼 배차 글(평문)을 돌려준다.
+ * Action: 'dispatch-text' — 읽기만. 카카오톡에 붙여 보낼 글 둘을 돌려준다: roomText(단체방용 짧은 글) · text(맡은 기사님용).
  * Action: 'dispatch-manual' — 기사 이름(글)만 받아 배차를 적는다. 텔레그램·drivers 모음을 쓰지 않는다.
  *   Body: { orderID, action, driverName, driverVehicle?, dispatchMemo?, actualEndAt?, extraCost? }
  *
@@ -36,7 +36,7 @@ import { verifyAdminToken } from './_shared/admin-auth.js';
 import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
-import { buildDispatchShareText, sendDispatchToDriver } from './_shared/dispatch-helpers.js';
+import { buildDispatchRoomText, buildDispatchShareText, sendDispatchToDriver } from './_shared/dispatch-helpers.js';
 import { notify } from './_shared/notify.js';
 import { productDisplayLabel } from './_shared/pricing.js';
 import { buildAdminJsonCors } from './_shared/cors.js';
@@ -131,7 +131,7 @@ export default async function handler(req, res) {
       }
       if (action === 'dispatch-text') {
         res.writeHead(200, JSON_HEADERS);
-        return res.end(JSON.stringify({ ok: true, data: { text: buildDispatchShareText(orderID, snap.data(), dispatchMemo) } }));
+        return res.end(JSON.stringify({ ok: true, data: { roomText: buildDispatchRoomText(snap.data()), text: buildDispatchShareText(orderID, snap.data(), dispatchMemo) } }));
       }
       const driverName = String(body.driverName || '').trim().slice(0, 60);
       const driverVehicle = String(body.driverVehicle || '').trim().slice(0, 60);

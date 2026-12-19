@@ -9,7 +9,7 @@ import DispatchModal, { type DispatchModalBooking } from '@/components/admin/Dis
  */
 const FAKE_BOOKING: DispatchModalBooking = {
   id: 'CT-PREVIEW-1',
-  tourName: 'seoul-city',
+  tourName: 'airport_pickup',
   date: '2027-03-04',
   driver: '',
   vehicle: '',
@@ -18,15 +18,28 @@ const FAKE_BOOKING: DispatchModalBooking = {
   extraCost: 0,
 };
 
+// api/_shared/dispatch-helpers.js 가 이 가짜 공항 예약으로 실제로 만든 두 글(2026-12-19).
 const FAKE_TEXT = [
-  '[코코트립 배차]',
+  '새 배차 요청',
   '예약번호: CT-PREVIEW-1',
+  '상품: 공항 픽업/이동',
+  '차종: 스타리아',
   '날짜: 2027-03-04',
-  '시간: 09:00',
-  '인원: 2명',
-  '픽업: Lotte Hotel Myeongdong',
+  '시간: 10:30',
+  '인원: 3명',
+  '픽업: ICN',
+  '드롭오프: Sample Hotel, Myeong-dong',
+  '공항: 터미널 T1 · 편명 KE000 · 짐 5개',
+  '추가 선택: 이름 피켓, 카시트',
+  '요청사항: 유모차 1대 있습니다',
   '',
-  '(가짜 글 — 미리보기용)',
+  '운행이 끝나면 1개월 안에 이 예약 정보를 지워 주세요.',
+].join('\n');
+const FAKE_ROOM_TEXT = [
+  '3/4 인공픽업 / 피켓',
+  '오전 10:30 픽업',
+  '인공 > 명동',
+  '3명 / 5캐리어 / (가격)k무',
 ].join('\n');
 
 function jsonResponse(status: number, body: unknown) {
@@ -50,7 +63,7 @@ export default function DispatchModalDevHarness() {
         textCalls += 1;
         if (scenario === 'text-fail' && textCalls <= 2) // 개발 모드(StrictMode)는 처음에 두 번 부른다
           return jsonResponse(500, { ok: false, error: '가짜 서버 오류', code: 'FAKE' });
-        return jsonResponse(200, { ok: true, data: { text: FAKE_TEXT } });
+        return jsonResponse(200, { ok: true, data: { text: FAKE_TEXT, roomText: FAKE_ROOM_TEXT } });
       }
       if (scenario === 'closed') return jsonResponse(409, { ok: false, error: '취소·환불된 예약이라 배차할 수 없습니다', code: 'BOOKING_CLOSED' });
       return jsonResponse(200, { ok: true, data: { orderID: body.orderID, driverName: body.driverName } });

@@ -26,7 +26,7 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({
 }));
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'ts', delete: () => 'DEL' } }));
 
-import { buildDispatchShareText, DISPATCH_RETENTION_NOTICE } from '../../api/_shared/dispatch-helpers.js';
+import { buildDispatchRoomText, buildDispatchShareText, DISPATCH_RETENTION_NOTICE } from '../../api/_shared/dispatch-helpers.js';
 import handler from '../../api/admin-update-booking.js';
 import { buildCharterCartItem } from '../../src/components/charter/charterCartItem';
 
@@ -40,7 +40,7 @@ const TOUR = {
 };
 
 async function post(body: Record<string, unknown>) {
-  const out = { status: 0, json: {} as { ok?: boolean; code?: string; data?: { text?: string } } };
+  const out = { status: 0, json: {} as { ok?: boolean; code?: string; data?: { text?: string; roomText?: string } } };
   const res = { writeHead: (s: number) => { out.status = s; }, end: (t?: string) => { out.json = t ? JSON.parse(t) : {}; } };
   await handler({ method: 'POST', headers: {}, body }, res);
   return out;
@@ -103,11 +103,58 @@ describe('카카오톡 배차 글', () => {
   });
 });
 
+// 대표님이 단체방에 올리는 꼴(2026-12-19): 제목 / 시각 / 길 / 인원·짐·가격. 무 = 수수료 없음.
+describe('단체방에 올리는 짧은 글', () => {
+  const PICKUP = {
+    ...CUSTOMER, bookingRef: 'CT-TEST-9', productType: 'airport_pickup', tourDate: '2026-12-19', pickupTime: '10:30', paxCount: 3, vehicleType: 'staria',
+    pickupLocation: 'ICN', dropoffLocation: 'Lotte Hotel Seoul, 30 Eulji-ro, Myeong-dong', airport: { terminal: 'T1', flightNumber: 'KE123', luggage: { small: 2, medium: 1, large: 2 } },
+    memo: 'Add-ons: airport_picket, child_seat | Name: MINSU TESTER | Phone: +82 10-1234-5678 | Notes: 천천히 운전해 주세요',
+  };
+
+  it('공항 픽업 = 네 줄', () => {
+    expect(buildDispatchRoomText(PICKUP).split('\n')).toEqual(['12/19 인공픽업 / 피켓', '오전 10:30 픽업', '인공 > 명동', '3명 / 5캐리어 / (가격)k무']);
+  });
+
+  it('공항 샌딩 · 새벽 · 짐차 이름', () => {
+    expect(buildDispatchRoomText({ ...PICKUP, memo: '', airport: undefined, vehicleType: 'sprinter', pickupTime: '04:20', pickupLocation: '서울 송파구 올림픽로 300 잠실 롯데월드타워', dropoffLocation: 'Gimpo International Airport' }).split('\n'))
+      .toEqual(['12/19 김공샌딩 / 스프린터', '새벽 04:20 출발', '잠실 > 김공', '3명 / (가격)k무']);
+  });
+
+  it('하루 투어와 집합 장소 상품', () => {
+    const day = buildDispatchRoomText(TOUR).split('\n');
+    expect(day[0].startsWith('3/4 ')).toBe(true);
+    expect(day.slice(1)).toEqual(['오전 09:00 출발', '명동', '2명 / (가격)k무']);
+    expect(buildDispatchRoomText({ ...TOUR, productType: 'tour_seoul_night', pickupLocation: 'Some Hotel' }).split('\n')[2]).toBe('명동');
+  });
+
+  it('모르는 장소는 (지역), 주소는 구까지만 — 호텔 이름을 그대로 올리지 않는다', () => {
+    expect(buildDispatchRoomText({ ...PICKUP, dropoffLocation: 'Hidden Guesthouse 12-3' })).toContain('인공 > (지역)');
+    expect(buildDispatchRoomText({ ...PICKUP, dropoffLocation: '서울 성동구 왕십리로 1' })).toContain('인공 > 성동구');
+    // 예약 창이 주소 대신 남기는 지역 코드(charterPickupPlace·charterDropoffPlace)
+    expect(buildDispatchRoomText({ ...PICKUP, productType: 'charter_seoul_suburb', pickupLocation: 'SEOUL', dropoffLocation: 'GAPYEONG' })).toContain('서울 > 가평');
+    expect(buildDispatchRoomText({ ...PICKUP, pickupLocation: '仁川国際空港', dropoffLocation: 'SEL_METRO' })).toContain('인공 > 서울');
+    expect(buildDispatchRoomText({ ...PICKUP, pickupLocation: '', dropoffLocation: '' })).toContain('\n(지역)\n');
+    expect(buildDispatchRoomText({})).toContain('(날짜)');
+  });
+
+  it('예약번호·이름·연락처·편명·터미널·호텔 이름·요청사항이 한 번도 안 나온다', () => {
+    const text = buildDispatchRoomText(PICKUP);
+    for (const secret of ['CT-TEST', 'MINSU', 'PAYER', '1234-5678', 'example.test', 'KE123', 'T1', 'Lotte', 'Eulji', '천천히', 'Name', 'Phone']) expect(text).not.toContain(secret);
+  });
+
+  it('맡은 기사님 글에는 전세에서 돈 낸 선택 항목이 나온다', () => {
+    const lines = buildDispatchShareText('X', { ...PICKUP, memo: `Add-ons: licensed_guide, airport_picket, child_seat | ${PICKUP.memo.split(' | ').slice(1).join(' | ')}` }).split('\n');
+    expect(lines).toContain('추가 선택: 면허 가이드, 이름 피켓, 카시트');
+    expect(lines).toContain('요청사항: 천천히 운전해 주세요');
+  });
+});
+
 describe('admin-update-booking 카카오톡 배차', () => {
   it('dispatch-text 는 읽기만 한다', async () => {
     const r = await post({ orderID: 'O1', action: 'dispatch-text', dispatchMemo: '주차장 B1' });
     expect(r.status).toBe(200);
     expect(r.json.data?.text).toContain('전달 사항: 주차장 B1');
+    expect(r.json.data?.roomText).toContain('(가격)k무');
     expect(h.update).not.toHaveBeenCalled();
   });
 

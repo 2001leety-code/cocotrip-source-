@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Loader2, Send, X, Copy, MessageCircle } from 'lucide-react';
 import { copyTextWithFallback } from '@/lib/moodBookingShare';
@@ -44,12 +44,76 @@ async function callApi(getIdToken: () => Promise<string>, body: Record<string, u
   return json;
 }
 
+/** 고칠 수 있는 글 하나 + 카톡으로 보내기·복사. 아직 안 채운 자리 "(가격)"·"(지역)" 이 있으면 못 보낸다. */
+function ShareBox({ id, label, rows, text, onChange, hint }: { id: string; label: string; rows: number; text: string; onChange: (v: string) => void; hint: string }) {
+  const [notice, setNotice] = useState<string | null>(null);
+  const missing = /\((가격|지역|시간|날짜|인원)\)/.exec(text)?.[1];
+  const blocked = !text.trim() || Boolean(missing);
+
+  const copyText = async () => {
+    const ok = await copyTextWithFallback(text);
+    setNotice(ok
+      ? '글을 복사했습니다. 카톡 대화방에 붙여 넣으세요.'
+      : '복사하지 못했습니다. 글 칸을 눌러 직접 복사해 주세요.');
+  };
+
+  // 누른 순간 바로 share 를 부른다 (아이폰은 await 뒤에는 공유창을 막는다 → 여기서 서버를 부르지 않는다).
+  const share = async () => {
+    setNotice(null);
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ text });
+        return;
+      } catch (err) {
+        if ((err as { name?: string } | null)?.name === 'AbortError') return; // 공유창을 그냥 닫음
+        // 다른 오류는 복사로 넘어간다
+      }
+    }
+    await copyText();
+  };
+
+  return (
+    <div className="space-y-2">
+      <label htmlFor={id} className="block text-sm font-medium text-gray-300">{label}</label>
+      <textarea id={id} rows={rows} value={text} onChange={(e) => onChange(e.target.value)} className={`${INPUT} resize-y`} />
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={share}
+          disabled={blocked}
+          className="flex-1 py-3 bg-yellow-400 hover:bg-yellow-300 disabled:opacity-50 text-black font-bold rounded-lg transition-colors flex items-center justify-center gap-2 min-h-[44px]"
+        >
+          <MessageCircle className="w-5 h-5" />
+          카톡으로 보내기
+        </button>
+        <button
+          type="button"
+          onClick={copyText}
+          disabled={blocked}
+          className="px-4 py-3 bg-gray-800 hover:bg-gray-700 disabled:opacity-50 rounded-lg text-white text-sm transition-colors flex items-center gap-1.5 min-h-[44px]"
+        >
+          <Copy className="w-4 h-4" />
+          복사
+        </button>
+      </div>
+      {missing && <p className="text-xs text-amber-300">글 속의 ({missing})을 채우면 보낼 수 있습니다.</p>}
+      {notice && (
+        <div role="status" className="text-sm p-3 rounded-lg border bg-emerald-500/10 border-emerald-500/30 text-emerald-300">
+          {notice}
+        </div>
+      )}
+      <p className="text-xs text-gray-400">{hint}</p>
+    </div>
+  );
+}
+
 export default function DispatchModal({ booking, getIdToken, onClose }: Props) {
   const [text, setText] = useState('');
   const [textState, setTextState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [textError, setTextError] = useState('');
   const [loadKey, setLoadKey] = useState(0);
-  const [shareNotice, setShareNotice] = useState<string | null>(null);
+  const [roomText, setRoomText] = useState('');
+  const [price, setPrice] = useState('');
 
   const [driverName, setDriverName] = useState(booking.driver || '');
   const [driverVehicle, setDriverVehicle] = useState(booking.vehicle || '');
@@ -72,6 +136,8 @@ export default function DispatchModal({ booking, getIdToken, onClose }: Props) {
       .then((json) => {
         if (cancelled) return;
         setText(String(json.data?.text || ''));
+        setRoomText(String(json.data?.roomText || ''));
+        setPrice('');
         setTextState('ready');
       })
       .catch((err) => {
@@ -84,33 +150,17 @@ export default function DispatchModal({ booking, getIdToken, onClose }: Props) {
 
   useEffect(() => () => { if (closeTimer.current) clearTimeout(closeTimer.current); }, []);
 
+  // 가격 칸에 적으면 단체방 글의 "(가격)k무" 자리만 바꾼다 — 손으로 고친 다른 글자는 그대로.
+  const changePrice = (value: string) => {
+    const digits = value.replace(/\D/g, '').slice(0, 4);
+    setPrice(digits);
+    setRoomText((t) => t.replace(/(?:\(가격\)|\d+)k/, `${digits || '(가격)'}k`));
+  };
+
   const retryText = () => {
     setTextState('loading');
     setTextError('');
     setLoadKey((k) => k + 1);
-  };
-
-  const copyText = useCallback(async () => {
-    const ok = await copyTextWithFallback(text);
-    setShareNotice(ok
-      ? '글을 복사했습니다. 카톡 대화방에 붙여 넣으세요.'
-      : '복사하지 못했습니다. 글 칸을 눌러 직접 복사해 주세요.');
-  }, [text]);
-
-  // 누른 순간 바로 share 를 부른다 (아이폰은 await 뒤에는 공유창을 막는다 → 여기서 서버를 부르지 않는다).
-  const handleShare = async () => {
-    if (!text) return;
-    setShareNotice(null);
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ text });
-        return;
-      } catch (err) {
-        if ((err as { name?: string } | null)?.name === 'AbortError') return; // 공유창을 그냥 닫음
-        // 다른 오류는 복사로 넘어간다
-      }
-    }
-    await copyText();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -173,9 +223,8 @@ export default function DispatchModal({ booking, getIdToken, onClose }: Props) {
           </button>
         </div>
 
-        {/* 기사님께 보낼 글 */}
-        <div className="space-y-3 mb-5">
-          <label htmlFor="dispatch-text" className="block text-sm font-medium text-gray-300">기사님께 보낼 글</label>
+        {/* 기사님께 보낼 글 둘 */}
+        <div className="space-y-5 mb-5">
           {textState === 'loading' && (
             <div className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-gray-500 text-sm flex items-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -192,39 +241,26 @@ export default function DispatchModal({ booking, getIdToken, onClose }: Props) {
           )}
           {textState === 'ready' && (
             <>
-              <textarea
-                id="dispatch-text"
-                rows={9}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                className={`${INPUT} resize-y`}
-              />
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={handleShare}
-                  disabled={!text}
-                  className="flex-1 py-3 bg-yellow-400 hover:bg-yellow-300 disabled:opacity-50 text-black font-bold rounded-lg transition-colors flex items-center justify-center gap-2 min-h-[44px]"
-                >
-                  <MessageCircle className="w-5 h-5" />
-                  카톡으로 보내기
-                </button>
-                <button
-                  type="button"
-                  onClick={copyText}
-                  disabled={!text}
-                  className="px-4 py-3 bg-gray-800 hover:bg-gray-700 disabled:opacity-50 rounded-lg text-white text-sm transition-colors flex items-center gap-1.5 min-h-[44px]"
-                >
-                  <Copy className="w-4 h-4" />
-                  복사
-                </button>
+              <div className="space-y-2">
+                <label htmlFor="dispatch-price" className="block text-sm font-medium text-gray-300">기사님 가격 <span className="text-gray-500 text-xs">(천 원 · 8만 원이면 80)</span></label>
+                <input id="dispatch-price" type="text" inputMode="numeric" placeholder="80" value={price} onChange={(e) => changePrice(e.target.value)} className={INPUT} />
               </div>
-              {shareNotice && (
-                <div role="status" className="text-sm p-3 rounded-lg border bg-emerald-500/10 border-emerald-500/30 text-emerald-300">
-                  {shareNotice}
-                </div>
-              )}
-              <p className="text-xs text-gray-400">손님 이름과 연락처를 뺀 글입니다. 고칠 때도 넣지 말아 주세요. 보낸 뒤에는 아래에 기사님을 적고 저장해 주세요.</p>
+              <ShareBox
+                id="dispatch-room-text"
+                label="단체방에 올릴 글"
+                rows={4}
+                text={roomText}
+                onChange={setRoomText}
+                hint="예약번호·호텔 이름·편명은 뺐습니다. 무 = 수수료 없음. 나중에 주는 돈이면 '후.무'로 고쳐 주세요."
+              />
+              <ShareBox
+                id="dispatch-text"
+                label="맡은 기사님께만 보낼 글"
+                rows={12}
+                text={text}
+                onChange={setText}
+                hint="손님 이름과 연락처를 뺀 글입니다. 고칠 때도 넣지 말아 주세요. 보낸 뒤에는 아래에 기사님을 적고 저장해 주세요."
+              />
             </>
           )}
         </div>

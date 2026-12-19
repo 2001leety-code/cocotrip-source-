@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DispatchModal from '@/components/admin/DispatchModal';
 
 void React;
 
 const SERVER_TEXT = '[코코트립 배차]\n예약번호: CT-T-1\n픽업: Lotte Hotel';
+const ROOM_TEXT = '12/19 인공픽업 / 피켓\n오전 10:30 픽업\n인공 > 명동\n3명 / 5캐리어 / (가격)k무';
 const BOOKING = { id: 'CT-T-1', tourName: 'seoul-city', date: '2027-03-04' };
 
 const api = vi.hoisted(() => ({ calls: [] as Array<Record<string, unknown>>, manual: null as null | (() => Response | Promise<Response>) }));
@@ -21,7 +22,7 @@ function installFetch() {
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => {
     const body = JSON.parse(init.body);
     api.calls.push(body);
-    if (body.action === 'dispatch-text') return json(200, { ok: true, data: { text: SERVER_TEXT } });
+    if (body.action === 'dispatch-text') return json(200, { ok: true, data: { text: SERVER_TEXT, roomText: ROOM_TEXT } });
     return api.manual ? api.manual() : json(200, { ok: true, data: {} });
   }));
 }
@@ -32,7 +33,9 @@ function renderModal(onClose = vi.fn()) {
   return onClose;
 }
 
-const textArea = () => screen.getByLabelText('기사님께 보낼 글') as HTMLTextAreaElement;
+const textArea = () => screen.getByLabelText('맡은 기사님께만 보낼 글') as HTMLTextAreaElement;
+const roomArea = () => screen.getByLabelText('단체방에 올릴 글') as HTMLTextAreaElement;
+const button = (area: HTMLTextAreaElement, name: RegExp | string) => within(area.parentElement!).getByRole('button', { name }) as HTMLButtonElement;
 const loaded = () => waitFor(() => expect(textArea().value).toBe(SERVER_TEXT));
 
 beforeEach(() => {
@@ -67,7 +70,7 @@ describe('DispatchModal — 카카오톡 배차', () => {
     vi.stubGlobal('fetch', vi.fn(async (_u: string, init: { body: string }) => {
       api.calls.push(JSON.parse(init.body));
       if (first) { first = false; return json(500, { ok: false, error: '서버 오류', code: 'X' }); }
-      return json(200, { ok: true, data: { text: SERVER_TEXT } });
+      return json(200, { ok: true, data: { text: SERVER_TEXT, roomText: ROOM_TEXT } });
     }));
     renderModal();
     await screen.findByText(/배차 글을 불러오지 못했습니다: 서버 오류/);
@@ -82,7 +85,7 @@ describe('DispatchModal — 카카오톡 배차', () => {
     renderModal();
     await loaded();
     fireEvent.change(textArea(), { target: { value: '고친 글' } });
-    fireEvent.click(screen.getByRole('button', { name: /카톡으로 보내기/ }));
+    fireEvent.click(button(textArea(), /카톡으로 보내기/));
     expect(share).toHaveBeenCalledTimes(1);
     expect(share).toHaveBeenCalledWith({ text: '고친 글' });
     await act(async () => {});
@@ -95,7 +98,7 @@ describe('DispatchModal — 카카오톡 배차', () => {
     Object.defineProperty(navigator, 'share', { value: share, configurable: true, writable: true });
     renderModal();
     await loaded();
-    fireEvent.click(screen.getByRole('button', { name: /카톡으로 보내기/ }));
+    fireEvent.click(button(textArea(), /카톡으로 보내기/));
     await act(async () => {});
     expect(share).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/복사했습니다|복사하지 못/)).toBeNull();
@@ -108,7 +111,7 @@ describe('DispatchModal — 카카오톡 배차', () => {
     Object.defineProperty(navigator, 'share', { value: share, configurable: true, writable: true });
     renderModal();
     await loaded();
-    fireEvent.click(screen.getByRole('button', { name: /카톡으로 보내기/ }));
+    fireEvent.click(button(textArea(), /카톡으로 보내기/));
     await screen.findByText('글을 복사했습니다. 카톡 대화방에 붙여 넣으세요.');
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(SERVER_TEXT);
   });
@@ -116,11 +119,37 @@ describe('DispatchModal — 카카오톡 배차', () => {
   it('share 가 없으면 글을 복사하고 안내를 보여 준다 (작은 복사 단추도 같다)', async () => {
     renderModal();
     await loaded();
-    fireEvent.click(screen.getByRole('button', { name: /카톡으로 보내기/ }));
+    fireEvent.click(button(textArea(), /카톡으로 보내기/));
     await screen.findByText('글을 복사했습니다. 카톡 대화방에 붙여 넣으세요.');
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(SERVER_TEXT);
     expect(screen.getByText(/손님 이름과 연락처를 뺀 글입니다.*아래에 기사님을 적고 저장해 주세요/)).toBeTruthy();
     expect(api.calls.some((c) => c.action === 'dispatch-manual')).toBe(false); // 공유해도 자동 저장 없음
+  });
+
+  it('단체방 글은 가격을 적어야 보낼 수 있고, 고친 글자는 남고 가격 자리만 바뀐다', async () => {
+    const share = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true, writable: true });
+    renderModal();
+    await loaded();
+    expect(roomArea().value).toBe(ROOM_TEXT);
+    expect(button(roomArea(), /카톡으로 보내기/).disabled).toBe(true);
+    expect(button(roomArea(), '복사').disabled).toBe(true);
+    expect(button(textArea(), /카톡으로 보내기/).disabled).toBe(false);
+    screen.getByText('글 속의 (가격)을 채우면 보낼 수 있습니다.');
+
+    fireEvent.change(roomArea(), { target: { value: ROOM_TEXT.replace('명동', '명동역') } });
+    fireEvent.change(screen.getByLabelText(/기사님 가격/), { target: { value: '8만0' } });
+    expect(roomArea().value).toBe('12/19 인공픽업 / 피켓\n오전 10:30 픽업\n인공 > 명동역\n3명 / 5캐리어 / 80k무');
+    fireEvent.change(screen.getByLabelText(/기사님 가격/), { target: { value: '90' } });
+    expect(roomArea().value).toContain('5캐리어 / 90k무');
+    fireEvent.click(button(roomArea(), /카톡으로 보내기/));
+    expect(share).toHaveBeenCalledWith({ text: roomArea().value });
+
+    fireEvent.change(screen.getByLabelText(/기사님 가격/), { target: { value: '' } });
+    expect(roomArea().value).toContain('(가격)k무');
+    expect(button(roomArea(), /카톡으로 보내기/).disabled).toBe(true);
+    await act(async () => {});
+    expect(api.calls).toHaveLength(1); // 가격은 서버로 안 간다
   });
 
   it('기사 이름 없이는 저장하지 않는다', async () => {
