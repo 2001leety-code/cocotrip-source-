@@ -859,12 +859,12 @@ export default function AdminCalendar() {
                       </div>
 
                       <div>
-                        <label htmlFor="manual-pickup-time" className="block text-sm font-medium text-gray-400 mb-1">픽업 시각 <span className="text-gray-500 text-xs">(선택)</span></label>
+                        <label htmlFor="manual-pickup-time" className="block text-sm font-medium text-gray-400 mb-1">픽업 시각 <span className="text-gray-400 text-xs">(선택)</span></label>
                         <input id="manual-pickup-time" type="time" value={formData.pickupTime || ''} onChange={e => setFormData({...formData, pickupTime: e.target.value})} className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white focus:outline-none focus:border-[#FBBF24] min-h-[44px]" />
                       </div>
 
                       <div>
-                        <label htmlFor="manual-dropoff" className="block text-sm font-medium text-gray-400 mb-1">내릴 곳 <span className="text-gray-500 text-xs">(선택)</span></label>
+                        <label htmlFor="manual-dropoff" className="block text-sm font-medium text-gray-400 mb-1">내릴 곳 <span className="text-gray-400 text-xs">(선택)</span></label>
                         <input id="manual-dropoff" type="text" placeholder="예: 인천공항 T2 / 호텔 이름" value={formData.dropoffLocation || ''} onChange={e => setFormData({...formData, dropoffLocation: e.target.value})} className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white focus:outline-none focus:border-[#FBBF24] min-h-[44px]" />
                       </div>
 
