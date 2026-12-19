@@ -147,7 +147,7 @@ describe('not suppressed outside preview', () => {
       expect(r.delivery).toBe('sent');
       const urls = fetchedUrls();
       expect(urls.some((u) => u.includes('/sendMessage'))).toBe(true);
-      expect(urls).toContain('https://discord.invalid/hook');
+      expect(urls).toContain('https://discord.invalid/hook?wait=true');
     });
   }
 

@@ -7,7 +7,7 @@
  * CONTEXT: CocoTripKR 자동화 유틸리티
  */
 
-import { notify, sendDiscord } from './_shared/notify.js';
+import { notify, deliverOperatorAlert } from './_shared/notify.js';
 import { isPreviewSuppressed, operatorSuppressedReceipt } from './_shared/preview-notification-policy.js';
 import { productDisplayLabel } from './_shared/pricing.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
@@ -24,46 +24,55 @@ const TELEGRAM_API = 'https://api.telegram.org';
  */
 export async function sendMessage(text, options = {}) {
   if (isPreviewSuppressed('telegram')) return operatorSuppressedReceipt('telegram');
-  // 디스코드 미러 (DISCORD_WEBHOOK_URL 설정 시). 텔레그램과 병렬 — 지연 0, finally 에서 완료 보장.
-  const discordMirror = sendDiscord(text);
-  try {
-    const botToken = process.env.TELEGRAM_BOT_TOKEN;
-    const chatId = process.env.TELEGRAM_CHAT_ID;
+  return deliver(text, () => postTelegram(text, options));
+}
 
-    if (!botToken || !chatId) {
-      console.error('[telegram] TELEGRAM_BOT_TOKEN 또는 TELEGRAM_CHAT_ID 미설정');
-      throw new Error('Telegram 환경변수가 설정되지 않았습니다.');
-    }
+/** 주 길 스위치(notify.js). 디스코드가 주 길인데 못 보냈고 대신 보낼 텔레그램도 없으면 지금처럼 오류를 던진다. */
+async function deliver(text, telegram) {
+  const result = await deliverOperatorAlert({
+    discordText: text,
+    telegramReady: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
+    telegram,
+  });
+  if (result && result.delivery && !result.ok) throw new Error(`Discord 전송 실패: ${result.error}`);
+  return result;
+}
 
-    const payload = {
-      chat_id: chatId,
-      text,
-      parse_mode: options.parseMode || 'HTML',  // HTML 파싱 (굵게, 이탤릭 등)
-      disable_web_page_preview: true,
-      ...options,
-    };
+async function postTelegram(text, options = {}) {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHAT_ID;
 
-    const res = await fetch(`${TELEGRAM_API}/bot${botToken}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-
-    const data = await res.json();
-    if (!data.ok) {
-      console.error('[telegram] 전송 실패:', data);
-      throw new Error(`Telegram 전송 실패: ${data.description}`);
-    }
-
-    console.log('[telegram] 메시지 전송 성공, message_id:', data.result?.message_id);
-    return data;
-  } finally {
-    await discordMirror.catch(() => {});
+  if (!botToken || !chatId) {
+    console.error('[telegram] TELEGRAM_BOT_TOKEN 또는 TELEGRAM_CHAT_ID 미설정');
+    throw new Error('Telegram 환경변수가 설정되지 않았습니다.');
   }
+
+  const payload = {
+    chat_id: chatId,
+    text,
+    parse_mode: options.parseMode || 'HTML',  // HTML 파싱 (굵게, 이탤릭 등)
+    disable_web_page_preview: true,
+    ...options,
+  };
+
+  const res = await fetch(`${TELEGRAM_API}/bot${botToken}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  const data = await res.json();
+  if (!data.ok) {
+    console.error('[telegram] 전송 실패:', data);
+    throw new Error(`Telegram 전송 실패: ${data.description}`);
+  }
+
+  console.log('[telegram] 메시지 전송 성공, message_id:', data.result?.message_id);
+  return data;
 }
 
 /**
- * 긴 메시지를 4096자 단위로 분할 전송
+ * 긴 메시지를 4096자 단위로 분할 전송 (디스코드에는 나누기 전 글로 한 번만 — notifyLong 과 같은 까닭)
  * @param {string} text
  */
 export async function sendLongMessage(text) {
@@ -76,11 +85,13 @@ export async function sendLongMessage(text) {
   for (let i = 0; i < text.length; i += MAX_LEN) {
     parts.push(text.slice(i, i + MAX_LEN));
   }
-  for (const part of parts) {
-    await sendMessage(part);
-    // 연속 메시지 사이 짧은 딜레이
-    await new Promise((r) => setTimeout(r, 300));
-  }
+  return deliver(text, async () => {
+    for (const part of parts) {
+      await postTelegram(part);
+      // 연속 메시지 사이 짧은 딜레이
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  });
 }
 
 /**

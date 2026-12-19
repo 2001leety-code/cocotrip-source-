@@ -27,7 +27,7 @@ import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { captureError } from './_shared/sentry.js';
 import { isPreviewSuppressed, operatorSuppressedReceipt, isNotificationSuppressed } from './_shared/preview-notification-policy.js';
-import { sendDiscord } from './_shared/notify.js';
+import { sendPlainOperatorAlert, within } from './_shared/notify.js';
 import {
   resolveBookingAccess, isGuestManagedBooking, verifyGuestManageToken, matchGuestEnvironment,
   currentDeployment,
@@ -92,20 +92,11 @@ function getDb() {
 
 async function notifyTelegram(msg) {
   if (isPreviewSuppressed('telegram')) return operatorSuppressedReceipt('telegram', 'telegram');
-  const discordMirror = sendDiscord(msg); // 디스코드 미러 (병렬 — 텔레그램/예약수정 응답 지연 0)
   try {
-    const token  = process.env.TELEGRAM_BOT_TOKEN;
-    const chatId = process.env.TELEGRAM_CHAT_ID;
-    if (!token || !chatId) return;
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text: msg }),
-    });
+    // 예약은 이미 바뀌었다 — 알림이 느려도 8초까지만 기다리고 손님에게 성공으로 답한다.
+    await within(8000, sendPlainOperatorAlert(msg));
   } catch (err) {
     console.error('[modifyBooking] telegram skipped:', err.message);
-  } finally {
-    await discordMirror.catch(() => {});
   }
 }
 
@@ -333,7 +324,8 @@ export default async function handler(req, res) {
         .map(([k, v]) => `${k}: ${booking[k]}→${v}`)
         .join(', ');
       const mergedAirport = metaChanges.airport === undefined ? booking.airport : metaChanges.airport;
-      notifyTelegram(
+      // 응답을 먼저 보내면 서버가 멈춰 알림이 중간에 끊길 수 있다 → 끝나기를 기다린다(실패해도 오류를 던지지 않음).
+      await notifyTelegram(
         `🟡 [예약 변경]\n${booking.bookingRef || bookingID}\n고객: ${requestedBy}\n변경: ${summary || '(공항 정보만)'}` +
         airportPlainLine(mergedAirport)
       );
@@ -459,9 +451,9 @@ export default async function handler(req, res) {
     const seatLine = bindingState.kind === 'ok'
       ? `좌석 이전: ${bindingState.binding.tourId} / ${bindingState.binding.slotId} / ${bindingState.binding.pax}명`
       : '좌석: 슬롯 없음(차터)';
-    notifyTelegram(
+    const operatorAlerts = [notifyTelegram( // 메일과 나란히 보내고 응답 전에 기다린다
       `🟡 [예약 날짜 변경]\n${refLabel}\n고객: ${requestedBy}\n날짜: ${booking.tourDate} → ${newDate}\n${seatLine}\n⚠️ 시트 수동 갱신 필요`
-    );
+    )];
 
     const manageUrl = isGuest ? `${publicSiteOrigin()}/booking/manage#t=${newToken}` : null;
     // 메일 언어 = 요청 본문(지금 화면 언어) → 예약 저장 언어 → en. 예약 문서엔 language 가 없던 기간이 있다.
@@ -494,17 +486,18 @@ export default async function handler(req, res) {
           console.warn('[modifyBooking] manageLinkPending clear failed (non-fatal):', markErr.message);
         }
       } else if (!isNotificationSuppressed(mail)) {
-        throttledTelegramAlert({
+        operatorAlerts.push(throttledTelegramAlert({
           key: `manage-link-mail-failed-${bookingID}-${nextVersion}`,
           channel: 'admin',
           severity: 'high',
           message: `⚠️ <b>날짜 변경 — 새 관리 링크 메일 실패</b>\n<code>${refLabel}</code>\n날짜: ${booking.tourDate} → ${newDate}\n→ 손님 화면에는 새 링크가 반영됨. 메일 재전달 필요(manageLinkPending v${nextVersion}).`,
           context: { bookingID, version: nextVersion, error: mail.error || null },
-        }).catch(() => {});
+        }).catch(() => {}));
       }
     } else if (!mail.sent && !isNotificationSuppressed(mail)) {
       console.warn('[modifyBooking] change email failed (member):', mail.error);
     }
+    await within(8000, Promise.all(operatorAlerts)); // 응답 뒤에는 함수가 얼어 못 나갈 수 있다 · 알림이 늦어도 손님 답은 8초 안에
 
     return send(res, 200, _ok({
       bookingID,

@@ -21,7 +21,7 @@ const sendEmailMock = vi.fn();
 vi.mock('../../api/_send-email.js', () => ({ sendEmail: (...a: any[]) => sendEmailMock(...a) }));
 
 const sendDiscordMock = vi.fn();
-vi.mock('../../api/_shared/notify.js', () => ({ sendDiscord: (...a: any[]) => sendDiscordMock(...a) }));
+vi.mock('../../api/_shared/notify.js', () => ({ sendPlainOperatorAlert: (...a: any[]) => sendDiscordMock(...a) }));
 
 const isOptedOutMock = vi.fn();
 const buildUnsubUrlMock = vi.fn();

@@ -20,7 +20,7 @@ import { isNotificationSuppressed, isPreviewSuppressed, operatorSuppressedReceip
 
 import { Buffer } from 'buffer';
 import { sendEmail } from '../_send-email.js';
-import { sendDiscord } from '../_shared/notify.js';
+import { sendPlainOperatorAlert } from '../_shared/notify.js';
 import { escapeHtml } from '../_shared/escape.js';
 import { customerServiceLabel } from '../_shared/customer-labels.js';
 import { customerPickupLabel } from '../_shared/place-labels.js';
@@ -286,21 +286,13 @@ export function buildReminderEmail(booking, lang) {
 async function sendOperatorSummary({ targetDate, sentCount, skippedCount, errorCount }) {
   if (isPreviewSuppressed('telegram')) return operatorSuppressedReceipt('telegram', 'operator-summary');
   try {
-    const token = process.env.TELEGRAM_BOT_TOKEN;
-    const chatId = process.env.TELEGRAM_CHAT_ID;
-    if (!token || !chatId) return;
     const msg =
       `🔔 [환불 reminder 발송 — D-4]\n` +
       `대상일: ${targetDate}\n` +
       `발송 성공: ${sentCount}건\n` +
       `이미 발송됨: ${skippedCount}건\n` +
       `오류: ${errorCount}건`;
-    await sendDiscord(msg); // 디스코드 미러 (DISCORD_WEBHOOK_URL 설정 시)
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text: msg }),
-    });
+    await sendPlainOperatorAlert(msg); // 텔레그램 설정이 없어도 디스코드로는 간다
   } catch (err) {
     console.error('[refund-reminder] telegram skipped:', err.message);
   }

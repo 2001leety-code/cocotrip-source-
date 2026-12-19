@@ -22,7 +22,7 @@ import { verifyCronRequest } from '../_shared/cron-auth.js';
 import { initAdminDb } from '../_shared/firebase-admin.js';
 import { sendEmail } from '../_send-email.js';
 import { isNotificationSuppressed, isPreviewSuppressed, operatorSuppressedReceipt } from '../_shared/preview-notification-policy.js';
-import { sendDiscord } from '../_shared/notify.js';
+import { sendPlainOperatorAlert } from '../_shared/notify.js';
 import { isMarketingOptedOut, buildUnsubscribeUrl } from '../_shared/marketing-optout.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -117,15 +117,8 @@ export function buildRecoveryEmail(lead, unsubscribeUrl) {
 async function sendOperatorSummary({ matchedCount, sentCount, optOutSkipCount, convertedCount, errorCount, dryRun }) {
   if (isPreviewSuppressed('telegram')) return operatorSuppressedReceipt('telegram', 'operator-summary');
   try {
-    const token = process.env.TELEGRAM_BOT_TOKEN;
-    const chatId = process.env.TELEGRAM_CHAT_ID;
     const msg = `📧 [미리보기 이탈 회복${dryRun ? ' · DRYRUN' : ''}]\n대상: ${matchedCount}건\n발송: ${sentCount}건\n수신거부 스킵: ${optOutSkipCount}건\n이미 전환: ${convertedCount}건\n오류: ${errorCount}건`;
-    await sendDiscord(msg);
-    if (!token || !chatId) return;
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text: msg }),
-    });
+    await sendPlainOperatorAlert(msg);
   } catch (err) {
     console.error('[preview-lead-recovery] telegram skipped:', err.message);
   }
