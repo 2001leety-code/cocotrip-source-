@@ -7,7 +7,17 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { RegionSeoInfo } from '@/components/region/RegionSeoInfo';
 import { CITY_CHIPS } from '@/components/WizardForm/data';
 import { REGION_IDS, regionPath } from '@/data/regions';
+import { gallerySrcSet } from '@/lib/galleryImage';
 import '@/styles/editorial-region.css';
+
+// Match the grid in editorial-region.css (breakpoints 900px and 640px).
+const HERO_SIZES = '(min-width: 1200px) 642px, (min-width: 901px) calc(55.5vw - 24px), calc(100vw - 40px)';
+const GALLERY_SIZES = '(max-width: 640px) calc(50vw - 24px), (max-width: 900px) calc(33.4vw - 22px), (max-width: 1359px) calc(25vw - 19px), 321px';
+/** The first photo is two columns wide; the sixth is two columns wide above 900px. */
+const GALLERY_WIDE_SIZES: Record<number, string> = {
+  0: '(max-width: 640px) calc(100vw - 40px), (max-width: 900px) calc(66.7vw - 31px), (max-width: 1359px) calc(50vw - 26px), 654px',
+  5: '(max-width: 640px) calc(50vw - 24px), (max-width: 900px) calc(33.4vw - 22px), (max-width: 1359px) calc(50vw - 26px), 654px',
+};
 
 const regionImages: Record<string, string[]> = {
   ganghwa: [
@@ -233,7 +243,7 @@ export function RegionDetail() {
                   </p>
                 </div>
                 <figure className="region-editorial-hero-media">
-                  <img src={images[0] || '/region-seoul.jpg'} alt={regionData.title} />
+                  <img src={images[0] || '/region-seoul.jpg'} srcSet={gallerySrcSet(images[0])} sizes={HERO_SIZES} alt={regionData.title} fetchPriority="high" />
                 </figure>
               </div>
             </section>
@@ -268,7 +278,7 @@ export function RegionDetail() {
                 <div className="region-editorial-gallery">
                   {galleryImages.map((image, index) => (
                     <figure key={image}>
-                      <img src={image} alt={`${regionData.title} ${t.regionDetail?.gallery || 'gallery'} ${index + 1}`} loading="lazy" />
+                      <img src={image} srcSet={gallerySrcSet(image)} sizes={GALLERY_WIDE_SIZES[index] || GALLERY_SIZES} alt={`${regionData.title} ${t.regionDetail?.gallery || 'gallery'} ${index + 1}`} loading="lazy" decoding="async" />
                     </figure>
                   ))}
                 </div>

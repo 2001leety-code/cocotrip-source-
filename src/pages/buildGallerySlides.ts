@@ -5,9 +5,11 @@
  * 가 생성한 400/800/1600 webp variants 를 보유하는데, 갤러리가 tour.images
  * (string[]) 만 소비해 buildPhotoSrcSet 이 죽은 코드였다. photos[] 가 있으면
  * 우선 사용(Tour 타입 계약: "images[] 보다 우선"), 없으면 legacy images[]
- * 그대로 — 정적 투어(variants 없음)는 srcSet 이 omit 되어 동작 무변.
+ * 그대로. variants 가 없는 로컬 사진은 두 갈래 모두 작은 사본 목록(galleryImage)에서
+ * srcSet 을 찾고, 목록에 없는 사진은 srcSet 이 omit 되어 원본 그대로다.
  */
 import type { TourPhoto } from '@/data/tours';
+import { gallerySrcSet } from '@/lib/galleryImage';
 import { buildPhotoSrcSet, resolvePhotoUrl } from '@/lib/tours-firestore';
 import { isKoglType1Photo } from '@/lib/koglPhotos';
 
@@ -20,12 +22,12 @@ export interface GallerySlide {
 
 export function buildGallerySlides(images: string[], photos?: TourPhoto[]): GallerySlide[] {
   if (photos && photos.length > 0) {
-    return photos.map((photo) => ({
-      src: resolvePhotoUrl(photo, '800'),
-      srcSet: buildPhotoSrcSet(photo),
-    }));
+    return photos.map((photo) => {
+      const src = resolvePhotoUrl(photo, '800');
+      return { src, srcSet: buildPhotoSrcSet(photo) || gallerySrcSet(src) };
+    });
   }
-  return images.map((src) => ({ src }));
+  return images.map((src) => ({ src, srcSet: gallerySrcSet(src) }));
 }
 
 /**
