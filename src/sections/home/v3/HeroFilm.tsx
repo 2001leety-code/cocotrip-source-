@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { whatsappUrl } from '@/lib/contact';
 import type { HomeV3Copy } from './homeV3Copy';
 import { FilmLayer } from './FilmLayer';
 import { V3Button } from './V3Button';
+import { GROUPS_ID } from './sections/Road';
 
 /** Part of the screen the sticky header covers. */
 const HEADER_PX = 64;
@@ -77,7 +77,7 @@ export function HeroFilm({ copy, overlay }: Props) {
         </nav>
         <p className="v3-hero__group">
           {h.groupLead}{' '}
-          <a href={whatsappUrl(copy.group.greeting.group)} target="_blank" rel="noopener noreferrer">{h.groupLink}</a>
+          <a href={`#${GROUPS_ID}`}>{h.groupLink}</a>
         </p>
       </div>
       {/* Last in the document so the three buttons come first with the keyboard. */}

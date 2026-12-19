@@ -1,21 +1,26 @@
 import '@/styles/customer-cream.css';
 import '@/styles/home-v3-base.css';
+import '@/styles/home-v3-sections.css';
+import '@/styles/home-v3-motion.css';
 import { Fragment, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ResponsiveTourImage } from '@/components/ResponsiveTourImage';
+import { KoglPhotoCredit } from '@/components/tours/KoglPhotoCredit';
 import { HOME_CITIES, type HomeCopy, type HomeLang } from '../homeCopy';
-import { ServiceRows } from '../ServiceRows';
 import { ItinerarySpecimen } from '../ItinerarySpecimen';
 import { RegionLinks, type RegionLink } from '../RegionLinks';
 import { ClosingSections } from '../ClosingSections';
 import { pickHomeV3Copy, type HomeV3Copy } from './homeV3Copy';
 import { HeroFilm } from './HeroFilm';
 import { FirstTours } from './FirstTours';
+import { IdeaAndMoods, Routes, Ways } from './sections/Discover';
+import { Drivers, Experiences, PlanBand, RoadAndGroups } from './sections/Road';
 
 /**
- * Home V3 (approved 2026-12-18), behind `HOME_V3`. Package 1 of 4: the film first screen
- * and the first real tour are new; every other section is the live home's own component in
- * cream clothes, so no link is lost while the later packages replace them one by one.
+ * Home V3 (approved 2026-12-18), behind `HOME_V3`. The sections of the approved page, plus
+ * the parts of the live home it did not have: three real tours with prices, the sample day,
+ * the city and region links, reviews and guide. Those keep their own components in cream
+ * clothes, so no link is lost.
  */
 
 // The three V3 fonts load with this chunk, the way src/main.tsx loads Fraunces, so no
@@ -32,7 +37,7 @@ if (typeof document !== 'undefined' && !(window as Window & { __PRERENDER_INJECT
 /** The city links of the live hero, kept on the page now that the hero is a film. */
 function CityRow({ copy, lang }: { copy: HomeCopy; lang: HomeLang }) {
   return (
-    <nav className="v3-cities ec-container-wide" aria-label={copy.hero.pickCity}>
+    <nav className="v3-cities" aria-label={copy.hero.pickCity}>
       <p className="ec-eyebrow">{copy.hero.pickCity}</p>
       <ul>
         {HOME_CITIES.map((city) => (
@@ -57,8 +62,11 @@ function fillNodes(template: string, nodes: Record<string, ReactNode>): ReactNod
   return template.split(/\{(\w+)\}/).map((part, i) => <Fragment key={i}>{i % 2 ? nodes[part] : part}</Fragment>);
 }
 
-/** Film sources. The moonrise clip is CC BY 4.0: author, title, source and licence must stay readable. */
-function FilmCredits({ credits }: { credits: HomeV3Copy['credits'] }) {
+/**
+ * Film and photo sources (public/home-v3/ASSET-SOURCES.md). The moonrise clip is CC BY 4.0 and
+ * the street photos CC BY-SA 4.0: author, source and licence must stay readable.
+ */
+function Credits({ credits, lang }: { credits: HomeV3Copy['credits']; lang: HomeLang }) {
   return (
     <section id="credits" className="v3-credits" aria-labelledby="film-credits">
       <h2 id="film-credits">{credits.heading}</h2>
@@ -82,6 +90,17 @@ function FilmCredits({ credits }: { credits: HomeV3Copy['credits'] }) {
           list: 'Paul Bill / Pexels 29240313 · YounStudios / Pixabay 341180 · RafterJr72 / Pixabay 23258',
         })}
       </p>
+      <h2 id="photo-credits">{credits.photosHeading}</h2>
+      <KoglPhotoCredit language={lang} />
+      <p>
+        {fillNodes(credits.photos, {
+          author: 'Basile Morin / Wikimedia Commons',
+          license: (
+            <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>
+          ),
+          concert: 'Unsplash',
+        })}
+      </p>
     </section>
   );
 }
@@ -102,12 +121,17 @@ export function HomeV3({ copy, lang, regions, specimenId, strip }: Props) {
       {strip}
       <HeroFilm copy={v3} overlay={!strip} />
       <FirstTours copy={copy} v3={v3} lang={lang} />
-      <ServiceRows copy={copy} />
-      <CityRow copy={copy} lang={lang} />
+      <IdeaAndMoods v3={v3} lang={lang} />
+      <Routes v3={v3} lang={lang} />
       <ItinerarySpecimen copy={copy} lang={lang} id={specimenId} />
+      <Ways v3={v3} cities={<CityRow copy={copy} lang={lang} />} />
+      <Experiences v3={v3} lang={lang} />
+      <Drivers v3={v3} />
+      <RoadAndGroups v3={v3} />
       <RegionLinks copy={copy} regions={regions} />
       <ClosingSections copy={copy} />
-      <FilmCredits credits={v3.credits} />
+      <PlanBand v3={v3} />
+      <Credits credits={v3.credits} lang={lang} />
     </main>
   );
 }

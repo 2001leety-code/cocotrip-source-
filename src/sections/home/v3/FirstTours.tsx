@@ -35,7 +35,7 @@ export function FirstTours({ copy, v3, lang }: Props) {
   return (
     <>
       <section className="v3-first" aria-label={v3.firstTour.sectionAria}>
-        <Link to={path} className="v3-first__photo">
+        <Link to={path} className="v3-first__photo v3-rise">
           <ResponsiveTourImage
             source={tour.thumbnail} sizes={FIRST_IMAGE_SIZES} fallbackWidth={960}
             alt={title}
@@ -45,7 +45,7 @@ export function FirstTours({ copy, v3, lang }: Props) {
             height={640}
           />
         </Link>
-        <div>
+        <div className="v3-rise">
           <p className="ec-eyebrow">{v3.firstTour.eyebrow}</p>
           <h2 className="v3-first__title">{title}</h2>
           <p className="v3-first__price">{price}</p>

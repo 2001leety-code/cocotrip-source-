@@ -97,6 +97,9 @@ export interface HomeV3Copy {
     };
   };
 
+  /** Photos that stand beside text. Photos inside a link have no text of their own. */
+  photoAlt: { seoul: string; encore: string; busan: string; car: string };
+
   ways: {
     eyebrow: string;
     titleLines: string[];
@@ -193,6 +196,9 @@ export interface HomeV3Copy {
     sourceLink: string;
     /** `{list}` = the other footage credits (kept in code, they are ids and names). */
     other: string;
+    photosHeading: string;
+    /** `{author}` `{license}` `{concert}` — names stay as written by the source. */
+    photos: string;
   };
 }
 
@@ -319,6 +325,12 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
         autumn: { kicker: 'Any region · planner', title: 'Plan an Autumn Route', alt: 'Traditional Korean hall among red autumn trees' },
         bukchon: { kicker: 'Seoul · tour', alt: 'Narrow hanok alley with stairs in Bukchon' },
       },
+    },
+    photoAlt: {
+      seoul: 'Quiet street with tiled eaves and trees in Seoul',
+      encore: 'Crowd in front of a brightly lit concert stage',
+      busan: 'Colourful houses of Gamcheon Culture Village in Busan',
+      car: 'Brown seats inside a Staria van',
     },
     ways: {
       eyebrow: 'How we travel',
@@ -495,6 +507,8 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
       moonrise: 'Opening film edited for CocoTrip. Seoul moonrise footage: {author}, 「{title}」, {publisher} ({source}), licensed under {license}; excerpted, resized, muted and faded.',
       sourceLink: 'source',
       other: 'Other footage: {list}.',
+      photosHeading: 'Photo credits',
+      photos: 'Seoul street photos: {author}, {license}, cropped. Concert photo: {concert}. Vehicle photos: CocoTrip.',
     },
   },
 
@@ -598,6 +612,12 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
         autumn: { kicker: '어느 지역이든 · 플래너', title: '가을 여행 일정 짜기', alt: '붉게 물든 가을 나무 사이의 한국 전통 건물' },
         bukchon: { kicker: '서울 · 투어', alt: '북촌의 계단이 있는 좁은 한옥 골목' },
       },
+    },
+    photoAlt: {
+      seoul: '기와 처마와 나무가 이어지는 서울의 조용한 거리',
+      encore: '환하게 밝힌 공연 무대 앞의 관객들',
+      busan: '부산 감천문화마을의 알록달록한 집들',
+      car: '갈색 좌석이 있는 스타리아 실내',
     },
     ways: {
       eyebrow: '여행하는 방법',
@@ -774,6 +794,8 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
       moonrise: '오프닝 영상은 코코트립이 편집했습니다. 서울 월출 장면: {author}, 「{title}」, {publisher}({source}), {license} 라이선스. 발췌·크기 조정·무음·페이드 처리.',
       sourceLink: '출처',
       other: '그 밖의 영상: {list}.',
+      photosHeading: '사진 출처',
+      photos: '서울 거리 사진: {author}, {license}, 일부를 잘라 씀. 공연 사진: {concert}. 차량 사진: 코코트립.',
     },
   },
 
@@ -877,6 +899,12 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
         autumn: { kicker: 'どの地域でも・プランナー', title: '秋のルートを組む', alt: '紅葉した木々に囲まれた韓国の伝統建築' },
         bukchon: { kicker: 'ソウル・ツアー', alt: '北村の階段がある細い韓屋の路地' },
       },
+    },
+    photoAlt: {
+      seoul: '瓦の軒と木々が続くソウルの静かな通り',
+      encore: '明るく照らされたステージの前に集まる観客',
+      busan: '釜山・甘川文化村の色とりどりの家々',
+      car: '茶色のシートが並ぶスターリアの車内',
     },
     ways: {
       eyebrow: '旅のスタイル',
@@ -1053,6 +1081,8 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
       moonrise: 'オープニング映像はCocoTripが編集しました。ソウルの月の出の映像：{author}、「{title}」、{publisher}（{source}）、{license}でライセンス。抜粋、サイズ調整、消音、フェード処理を行っています。',
       sourceLink: '出典',
       other: 'その他の映像：{list}。',
+      photosHeading: '写真クレジット',
+      photos: 'ソウルの通りの写真：{author}、{license}、一部を切り抜いて使用。コンサートの写真：{concert}。車両の写真：CocoTrip。',
     },
   },
 
@@ -1156,6 +1186,12 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
         autumn: { kicker: '任意地区 · 行程规划', title: '规划秋日路线', alt: '红色秋叶环绕的韩国传统殿宇' },
         bukchon: { kicker: '首尔 · 旅游', alt: '北村带台阶的狭窄韩屋小巷' },
       },
+    },
+    photoAlt: {
+      seoul: '首尔一条有瓦檐和绿树的安静街道',
+      encore: '明亮舞台前的演唱会观众',
+      busan: '釜山甘川文化村的彩色房屋',
+      car: 'Staria 车内的棕色座椅',
     },
     ways: {
       eyebrow: '出行方式',
@@ -1332,6 +1368,8 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
       moonrise: '开场视频由 CocoTrip 剪辑。首尔月出画面：{author}，「{title}」，{publisher}（{source}），依据 {license} 授权；经节选、调整尺寸、静音和淡入淡出处理。',
       sourceLink: '来源',
       other: '其他画面：{list}。',
+      photosHeading: '照片来源',
+      photos: '首尔街道照片：{author}，{license}，有裁剪。演唱会照片：{concert}。车辆照片：CocoTrip。',
     },
   },
 };

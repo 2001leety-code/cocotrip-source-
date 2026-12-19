@@ -415,7 +415,7 @@ html:is([lang='ko'], [lang='ja'], [lang='zh']) .v3-first__title { font-size: cla
 html:is([lang='ko'], [lang='ja'], [lang='zh']) .ec-cream .home-dope .ec-h2 { font-size: clamp(27px, 3vw, 42px); line-height: 1.25; }
 html:is([lang='ko'], [lang='ja'], [lang='zh']) .ec-cream .home-dope .ec-h3 { font-size: clamp(23px, 2.2vw, 32px); line-height: 1.3; }
 /* Italiana draws the figure 1 like a dotless i, which reads as a typo inside "(1일)" or "（1日）". */
-html:is([lang='ko'], [lang='ja'], [lang='zh']) .ec-cream :is(.v3-first__title, .ec-h2, .ec-h3, .home-dope-row__title) { font-family: var(--ecp-font-sans); }
+html:is([lang='ko'], [lang='ja'], [lang='zh']) .ec-cream :is(.v3-first__title, .ec-h2, .ec-h3) { font-family: var(--ecp-font-sans); }
 /* Korean breaks between words. Japanese and Chinese have no spaces and must break anywhere,
    but a Japanese line must not start with a long-vowel mark. */
 html[lang='ko'] .ec-cream :is(.v3-hero__lead, .v3-first__title, .ec-h2, .ec-h3) { word-break: keep-all; }
@@ -432,18 +432,6 @@ html[lang='ja'] .ec-cream :is(.v3-hero__lead, .v3-first__title, .ec-h2, .ec-h3) 
 .ec-cream .home-dope .home-dope-proof__card,
 .ec-cream .home-dope .home-dope-details { border-color: var(--ec-line); border-radius: 4px; background: #fff; }
 
-.ec-cream .home-dope .home-dope-rows__list { gap: 0; border-top: 1px solid var(--ec-line-strong); }
-.ec-cream .home-dope .home-dope-row {
-  padding-inline: 0;
-  border: 0;
-  border-bottom: 1px solid var(--ec-line-strong);
-  border-radius: 0;
-  background: transparent;
-  color: var(--ecp-charcoal);
-}
-.ec-cream .home-dope .home-dope-row__title { font-family: var(--v3-deco); letter-spacing: 0.01em; }
-.ec-cream .home-dope .home-dope-row__desc { opacity: 1; color: var(--ecp-taupe); }
-
 .ec-cream .home-dope .home-dope-tab { border-color: var(--ecp-taupe); border-radius: 8px; }
 .ec-cream .home-dope .home-dope-tab[aria-selected='true'] { border-color: var(--ecp-charcoal); background: var(--ecp-charcoal); color: #fff; }
 
@@ -454,25 +442,7 @@ html[lang='ja'] .ec-cream :is(.v3-hero__lead, .v3-first__title, .ec-h2, .ec-h3) 
 .ec-cream .home-dope .home-dope-leg__route,
 .ec-cream .home-dope .home-dope-leg__link { color: var(--ecp-charcoal); }
 
-/* City links (HomeV3.tsx) */
-.v3-cities { padding-bottom: clamp(48px, 5vw, 72px); }
-.v3-cities ul { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
-.v3-city {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 46px;
-  padding: 4px 16px 4px 4px;
-  border: 1px solid var(--ec-line-strong);
-  border-radius: 8px;
-  font-size: 16px;
-  transition: border-color 0.2s;
-}
-.v3-city img { width: 36px; height: 36px; border-radius: 5px; object-fit: cover; }
-.v3-city--other { padding-left: 16px; }
-@media (hover: hover) { .v3-city:hover { border-color: var(--ecp-charcoal); } }
-
-/* Film sources, directly above the footer and in its colours */
+/* Film and photo sources, directly above the footer and in its colours */
 .v3-credits {
   padding: 40px var(--v3-gut) 28px;
   background: var(--ecp-umber);

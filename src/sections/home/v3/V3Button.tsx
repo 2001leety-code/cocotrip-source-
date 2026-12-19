@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, type AnchorHTMLAttributes, type MouseEvent, type PointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 
 /**
@@ -43,6 +43,7 @@ function Arrow({ path }: { path: string }) {
 const ARROW_PATH = { out: 'M7 17L17 7M9 7h8v8', in: 'M5 12h14M13 6l6 6-6 6' };
 
 interface Props {
+  /** A route (`/tours`), a place on this page (`#groups`) or an outside address (new tab). */
   to: string;
   label: string;
   /** `hero` sits on the film (phone: on the sand panel), `dark` and `light` on the page. */
@@ -68,31 +69,36 @@ export function V3Button({ to, label, tone, primary, arrow = 'out' }: Props) {
     if (e.pointerType === 'mouse') setOrigin(e.currentTarget, e.clientX, e.clientY);
   };
 
-  return (
-    <Link
-      to={to}
-      aria-label={label}
-      className={`v3-btn v3-btn--${tone}${primary ? ' v3-btn--primary' : ''}`}
-      onPointerEnter={onMouseEdge}
-      onPointerLeave={onMouseEdge}
-      onPointerDown={(e) => {
-        if (!e.isPrimary || e.button !== 0 || e.pointerType === 'mouse') return;
-        setOrigin(e.currentTarget, e.clientX, e.clientY);
-        tap(e.currentTarget);
-      }}
-      onPointerCancel={(e) => e.currentTarget.removeAttribute('data-tap')} // a swipe only scrolls
-      onClick={(e: MouseEvent<HTMLAnchorElement>) => {
-        if (e.detail !== 0) return; // 0 = keyboard: the ring starts in the middle
-        e.currentTarget.style.removeProperty('--ex');
-        e.currentTarget.style.removeProperty('--ey');
-        tap(e.currentTarget);
-      }}
-    >
+  const props: AnchorHTMLAttributes<HTMLAnchorElement> = {
+    'aria-label': label,
+    className: `v3-btn v3-btn--${tone}${primary ? ' v3-btn--primary' : ''}`,
+    onPointerEnter: onMouseEdge,
+    onPointerLeave: onMouseEdge,
+    onPointerDown: (e) => {
+      if (!e.isPrimary || e.button !== 0 || e.pointerType === 'mouse') return;
+      setOrigin(e.currentTarget, e.clientX, e.clientY);
+      tap(e.currentTarget);
+    },
+    onPointerCancel: (e) => e.currentTarget.removeAttribute('data-tap'), // a swipe only scrolls
+    onClick: (e: MouseEvent<HTMLAnchorElement>) => {
+      if (e.detail !== 0) return; // 0 = keyboard: the ring starts in the middle
+      e.currentTarget.style.removeProperty('--ex');
+      e.currentTarget.style.removeProperty('--ey');
+      tap(e.currentTarget);
+    },
+  };
+
+  const inside = (
+    <>
       <span className="v3-btn__label"><span data-t={label}>{label}</span></span>
       <span className="v3-btn__arrow" data-arrow={arrow} aria-hidden="true">
         <Arrow path={ARROW_PATH[arrow]} />
         <Arrow path={ARROW_PATH[arrow]} />
       </span>
-    </Link>
+    </>
   );
+
+  if (to.startsWith('/')) return <Link to={to} {...props}>{inside}</Link>;
+  if (to.startsWith('#')) return <a href={to} {...props}>{inside}</a>;
+  return <a href={to} target="_blank" rel="noopener noreferrer" {...props}>{inside}</a>;
 }
