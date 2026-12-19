@@ -126,3 +126,6 @@ html:has(.ec-cream) ::-webkit-scrollbar-thumb { background: #6e5e4a; }
 html:has(.ec-cream) ::selection { background: #3b3a38; color: #fff; }
 html:has(#root .ec-cream),
 html:has(#root .ec-cream) :is(body, #root) { background: #f4efe7; }
+
+/* The sign-up strip is charcoal, as dark as the ring of the page, and its link fills the strip. */
+.ec-cream:not(#_) .promo-banner :focus-visible { outline: 3px solid var(--ecp-white); outline-offset: -3px; box-shadow: none; }

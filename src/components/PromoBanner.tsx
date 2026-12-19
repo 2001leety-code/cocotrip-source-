@@ -140,7 +140,7 @@ export function PromoBanner() {
     //   문구·CTA·추적·로직은 무변경 — COPY 는 서버(api/_shared/promo-config.js)와
     //   동일성 테스트로 묶여 있어 여기서 손대면 그 테스트가 깨진다.
     <div
-      className="ec-root ec-no-print relative w-full"
+      className="promo-banner ec-root ec-no-print relative w-full"
       style={{ background: 'var(--ec-surface-inverse)', color: 'var(--ec-text-on-inverse)' }}
       role="region"
       aria-label="Promotion"
