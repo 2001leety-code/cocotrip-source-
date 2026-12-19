@@ -62,8 +62,8 @@ export function AccommodationRecommendation({
   const links = buildAccommodationLinks(name, area || region);
 
   return (
-    <div className="mb-6 rounded-2xl overflow-hidden border border-emerald-500/20"
-      style={{ background: 'linear-gradient(135deg, rgba(16,185,129,0.08), rgba(20,184,166,0.05))' }}>
+    <div className="mb-6 rounded-2xl overflow-hidden border border-emerald-500/20 plan-part"
+      style={{ background: 'var(--plan-part-card, linear-gradient(135deg, rgba(16,185,129,0.08), rgba(20,184,166,0.05)))' }}>
       <div className="px-5 py-4">
         <p className="text-[13px] uppercase tracking-widest text-emerald-300/80 font-semibold mb-3 flex items-center gap-1.5">
           <Sparkles className="w-3.5 h-3.5" />
@@ -124,8 +124,8 @@ export function AccommodationRecommendation({
                   product: 'hotel', placement: 'plan_lodging_recommendation',
                   language, city: String(area || region).toLowerCase(),
                 })}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[14px] font-bold text-white transition-all hover:opacity-90 active:scale-95"
-                style={{ background: lk.color || '#0073E6' }}>
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[14px] font-bold text-white transition-all hover:opacity-90 active:scale-95 plan-part-aff"
+                style={{ background: `var(--plan-part-aff, ${lk.color || '#0073E6'})` }}>
                 {lk.label} {'→'}
               </a>
             ))}

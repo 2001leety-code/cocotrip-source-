@@ -11,6 +11,7 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, RefreshCw } from 'lucide-react';
+import { customerThemeClass } from '@/lib/customerNight';
 
 export type ReasonChip =
   | 'food_not_match'
@@ -184,7 +185,7 @@ export function RevisionReasonModal({ open, onClose, onSubmit, language }: Props
   // z-50 → z-[60] 으로 상향 (다른 floating 요소 충돌 방지).
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+      className={`fixed inset-0 z-[60] flex items-center justify-center p-4${customerThemeClass(window.location.pathname) === 'ec-cream' ? ' ec-cream plan-part-modal' : ''}`}
       style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}
       onClick={handleClose}
       role="dialog"
@@ -248,8 +249,8 @@ export function RevisionReasonModal({ open, onClose, onSubmit, language }: Props
           <button
             type="button"
             onClick={handleRegenerate}
-            className="flex-[2] py-3 rounded-xl text-white font-bold text-sm flex items-center justify-center gap-2 min-h-[44px]"
-            style={{ background: 'linear-gradient(135deg, #f59e0b, #B668FC)' }}
+            className="flex-[2] py-3 rounded-xl text-white font-bold text-sm flex items-center justify-center gap-2 min-h-[44px] plan-part-go"
+            style={{ background: 'var(--plan-part-go, linear-gradient(135deg, #f59e0b, #B668FC))' }}
           >
             <RefreshCw className="w-4 h-4" />
             {labels.regenerateBtn}

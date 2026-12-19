@@ -99,7 +99,7 @@ export function CharterBanner({ days, plan }: CharterBannerProps) {
   const waUrl = `https://wa.me/821087140611?text=${encodeURIComponent(prefillText)}`;
 
   return (
-    <div className="mb-6 rounded-2xl overflow-hidden border border-cyan-500/25" style={{ background: 'linear-gradient(135deg, rgba(6,182,212,0.08), rgba(59,130,246,0.05))' }}>
+    <div className="mb-6 rounded-2xl overflow-hidden border border-cyan-500/25 plan-part" style={{ background: 'var(--plan-part-card, linear-gradient(135deg, rgba(6,182,212,0.08), rgba(59,130,246,0.05)))' }}>
       <div className="px-5 py-4 border-b border-cyan-500/20">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -128,8 +128,8 @@ export function CharterBanner({ days, plan }: CharterBannerProps) {
         </div>
         <button
           type="button" onClick={() => setInquireOpen(true)}
-          className="block w-full py-3.5 rounded-xl text-center text-sm font-bold text-white transition-all hover:opacity-90 min-h-[44px]"
-          style={{ background: 'linear-gradient(135deg, #06b6d4, #3b82f6)', boxShadow: '0 4px 20px rgba(6,182,212,0.3)' }}>
+          className="block w-full py-3.5 rounded-xl text-center text-sm font-bold text-white transition-all hover:opacity-90 min-h-[44px] plan-part-go"
+          style={{ background: 'var(--plan-part-go, linear-gradient(135deg, #06b6d4, #3b82f6))', boxShadow: 'var(--plan-part-go-shadow, 0 4px 20px rgba(6,182,212,0.3))' }}>
           {p.adCharterCtaInApp || 'Request quote in-app'} {'\u2192'}
         </button>
         <a href={waUrl} target="_blank" rel="noopener noreferrer"

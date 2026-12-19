@@ -181,10 +181,10 @@ export function AirportToLodgingGuide({ plan }: Props) {
   // 한국어 사용자는 단순화 — 한국인은 공항 교통 잘 알고, 디테일 본문 길면 짜증 (사용자 피드백).
   if (lang === 'ko') {
     return (
-      <div className="mb-6 rounded-2xl p-4 bg-white/[0.03] border border-white/[0.06]">
+      <div className="mb-6 rounded-2xl p-4 bg-white/[0.03] border border-white/[0.06] plan-part">
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-            style={{ background: BRAND.gradient.primary }}>
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 plan-part-tile"
+            style={{ background: `var(--plan-part-tile, ${BRAND.gradient.primary})` }}>
             <Train className="w-5 h-5 text-white" />
           </div>
           <div className="min-w-0 flex-1">
@@ -207,12 +207,12 @@ export function AirportToLodgingGuide({ plan }: Props) {
   const recBadge = REC_BADGE[lang];
 
   return (
-    <div className="mb-6 rounded-2xl overflow-hidden border border-white/[0.08]"
-      style={{ background: 'linear-gradient(135deg, rgba(124,92,252,0.10), rgba(96,165,250,0.06))' }}>
+    <div className="mb-6 rounded-2xl overflow-hidden border border-white/[0.08] plan-part"
+      style={{ background: 'var(--plan-part-card, linear-gradient(135deg, rgba(124,92,252,0.10), rgba(96,165,250,0.06)))' }}>
       <div className="px-4 pt-4 pb-3">
         <div className="flex items-center gap-2.5 mb-1">
-          <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-            style={{ background: BRAND.gradient.primary }}>
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 plan-part-tile"
+            style={{ background: `var(--plan-part-tile, ${BRAND.gradient.primary})` }}>
             <Train className="w-5 h-5 text-white" />
           </div>
           <div className="min-w-0">
@@ -258,13 +258,13 @@ export function AirportToLodgingGuide({ plan }: Props) {
               }`}
             >
               {isRec && (
-                <span className="absolute -top-1.5 right-2 px-2 py-0.5 rounded text-[11px] font-bold text-black"
-                  style={{ background: '#FBBC05' }}>
+                <span className="absolute -top-1.5 right-2 px-2 py-0.5 rounded text-[11px] font-bold text-black plan-part-star"
+                  style={{ background: 'var(--plan-part-star, #FBBC05)' }}>
                   ★ {recBadge}
                 </span>
               )}
               <div className="flex items-center gap-2 mb-1.5">
-                <Icon className="w-4 h-4 shrink-0" style={{ color: opt.iconColor }} />
+                <Icon className="w-4 h-4 shrink-0" style={{ color: `var(--plan-part-ink, ${opt.iconColor})` }} />
                 <p className="text-[14px] font-bold text-white truncate">{labels[opt.key]}</p>
               </div>
               <div className="flex items-baseline gap-2 mb-1">
@@ -274,7 +274,7 @@ export function AirportToLodgingGuide({ plan }: Props) {
               <p className="text-[13px] text-white/70 leading-snug">{notes[opt.noteKey]}</p>
               {opt.ctaTo && (
                 <div className="mt-2 inline-flex items-center gap-1 text-[13px] font-semibold"
-                  style={{ color: opt.iconColor }}>
+                  style={{ color: `var(--plan-part-ink, ${opt.iconColor})` }}>
                   {labels[opt.key]} <ArrowRight className="w-3 h-3" />
                 </div>
               )}
@@ -298,7 +298,7 @@ export function AirportToLodgingGuide({ plan }: Props) {
           <Link to="/charter"
             onClick={() => trackAdClick('charter', 'preTrip:airportToLodging:footer', '/charter')}
             className="flex items-center justify-center gap-1.5 w-full py-2 rounded-xl text-[14px] font-semibold text-white/85"
-            style={{ background: 'rgba(124,92,252,0.18)', border: '1px solid rgba(124,92,252,0.30)' }}>
+            style={{ background: 'var(--plan-part-tint, rgba(124,92,252,0.18))', border: 'var(--plan-part-edge, 1px solid rgba(124,92,252,0.30))' }}>
             <Sparkles className="w-3.5 h-3.5" />
             {lang === 'en' && 'Skip the wait — book a private charter'}
             {lang === 'ja' && '待ち時間ゼロ — 専用車を予約'}

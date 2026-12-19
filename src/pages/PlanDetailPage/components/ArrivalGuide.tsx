@@ -87,17 +87,17 @@ export function ArrivalGuide({ guide }: { guide: ArrivalGuideData }) {
   const RecIcon = recMeta?.icon || Train;
 
   return (
-    <section className="mb-6">
+    <section className="mb-6 plan-part">
       {/* Header — bold gradient bar */}
       <button onClick={() => setOpen(!open)}
         className="w-full flex items-center justify-between rounded-2xl px-5 py-4 transition-all hover:scale-[1.005]"
         style={{
-          background: 'linear-gradient(135deg, rgba(124,92,252,0.18), rgba(96,165,250,0.10))',
-          border: '1px solid rgba(124,92,252,0.30)',
+          background: 'var(--plan-part-card, linear-gradient(135deg, rgba(124,92,252,0.18), rgba(96,165,250,0.10)))',
+          border: 'var(--plan-part-edge, 1px solid rgba(124,92,252,0.30))',
         }}>
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-            style={{ background: BRAND.gradient.primary }}>
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 plan-part-tile"
+            style={{ background: `var(--plan-part-tile, ${BRAND.gradient.primary})` }}>
             <Plane className="w-5 h-5 text-white" />
           </div>
           <div className="text-left">
@@ -115,7 +115,7 @@ export function ArrivalGuide({ guide }: { guide: ArrivalGuideData }) {
         {/* HERO: Public transit route — only shown if RouteAgent provided ODsay data AND charter wasn't recommended */}
         {route && rec?.key !== 'cocotrip_charter' && (
           <div className="mb-4 rounded-2xl overflow-hidden"
-            style={{ background: 'linear-gradient(135deg, rgba(124,92,252,0.12), rgba(234,83,126,0.08))', border: '1px solid rgba(124,92,252,0.30)' }}>
+            style={{ background: 'var(--plan-part-card, linear-gradient(135deg, rgba(124,92,252,0.12), rgba(234,83,126,0.08)))', border: 'var(--plan-part-edge, 1px solid rgba(124,92,252,0.30))' }}>
             <div className="px-4 pt-4 pb-3">
               <div className="flex items-center gap-2 mb-2">
                 <Sparkles className="w-3.5 h-3.5 text-[#FBBC05]" />
@@ -123,8 +123,8 @@ export function ArrivalGuide({ guide }: { guide: ArrivalGuideData }) {
               </div>
               <div className="flex items-center gap-3 mb-1">
                 <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
-                  style={{ background: `${recMeta?.color || '#7C5CFC'}33` }}>
-                  <RecIcon className="w-5 h-5" style={{ color: recMeta?.color || '#7C5CFC' }} />
+                  style={{ background: `var(--plan-part-tint, ${recMeta?.color || '#7C5CFC'}33)` }}>
+                  <RecIcon className="w-5 h-5" style={{ color: `var(--plan-part-ink, ${recMeta?.color || '#7C5CFC'})` }} />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-[15px] font-bold text-white">{recMeta?.label || ui.toHotel || 'To Hotel'}</p>
@@ -148,7 +148,7 @@ export function ArrivalGuide({ guide }: { guide: ArrivalGuideData }) {
         {/* Vertical timeline of arrival steps */}
         <div className="relative pl-2">
           {/* Vertical connector line */}
-          <div className="absolute left-[19px] top-3 bottom-3 w-px bg-gradient-to-b from-[#7C5CFC]/40 via-[#7C5CFC]/15 to-transparent" />
+          <div className="absolute left-[19px] top-3 bottom-3 w-px bg-gradient-to-b from-[#7C5CFC]/40 via-[#7C5CFC]/15 to-transparent plan-part-rule" />
 
           <div className="space-y-2.5">
             {(guide.steps || []).map((step: ArrivalStep, i: number) => {
@@ -157,8 +157,8 @@ export function ArrivalGuide({ guide }: { guide: ArrivalGuideData }) {
               return (
                 <div key={i} className="relative bg-white/[0.04] border border-white/[0.07] rounded-xl p-3.5">
                   <div className="flex items-start gap-3">
-                    <div className="relative z-10 w-9 h-9 rounded-full flex items-center justify-center shrink-0 shadow-lg"
-                      style={{ background: BRAND.gradient.primary }}>
+                    <div className="relative z-10 w-9 h-9 rounded-full flex items-center justify-center shrink-0 shadow-lg plan-part-tile"
+                      style={{ background: `var(--plan-part-tile, ${BRAND.gradient.primary})` }}>
                       <Icon className="w-[18px] h-[18px] text-white" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -198,12 +198,12 @@ export function ArrivalGuide({ guide }: { guide: ArrivalGuideData }) {
                                   <div key={key}
                                     className={`relative rounded-lg px-2.5 py-2 border ${isRec ? 'border-[#FBBC05]/50 bg-[#FBBC05]/[0.08]' : 'border-white/[0.06] bg-white/[0.04]'}`}>
                                     {isRec && (
-                                      <span className="absolute -top-1.5 right-1.5 px-1 py-0.5 rounded text-[11px] font-bold text-black" style={{ background: '#FBBC05' }}>
+                                      <span className="absolute -top-1.5 right-1.5 px-1 py-0.5 rounded text-[11px] font-bold text-black plan-part-star" style={{ background: 'var(--plan-part-star, #FBBC05)' }}>
                                         ★
                                       </span>
                                     )}
                                     <div className="flex items-center gap-1.5 mb-1">
-                                      <TIcon className="w-3 h-3" style={{ color: meta?.color || '#7C5CFC' }} />
+                                      <TIcon className="w-3 h-3" style={{ color: `var(--plan-part-ink, ${meta?.color || '#7C5CFC'})` }} />
                                       <p className="text-[12px] font-semibold text-white/80 uppercase">{meta?.label || key.replace(/_/g, ' ')}</p>
                                     </div>
                                     <p className="text-[13px] font-bold text-white">{formatKRW(val?.price_krw || val?.est_price_krw || 0)}</p>
