@@ -32,6 +32,7 @@ import { createPortal } from 'react-dom';
 import { Car, MapPin, Clock, MessageCircle, AlertTriangle, X, HelpCircle } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { CHARTER_VEHICLE_CUTOFF_HOURS } from '@/lib/bookingCutoff';
+import { customerThemeClass } from '@/lib/customerNight';
 
 /** 번역 문구의 `{h}` 를 실제 마감 시간으로 채운다. 키가 없으면 영어 기본문에도 같은 규칙 적용. */
 function withCutoffHours(text: string): string {
@@ -54,12 +55,13 @@ export function CharterIntroModal() {
   }
 
   // 트리거 — 화면을 막지 않는 인라인 버튼. 위저드는 뒤에서 그대로 조작 가능하다.
+  // `ph-btn` 은 크림 머리(page-head.css, `.ec-cream` 안)에서만 규칙이 있다.
   const trigger = (
     <button
       type="button"
       onClick={() => setOpen(true)}
       data-testid="charter-how-it-works"
-      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-xs text-white/70 transition-colors hover:border-[#B668FC]/40 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B668FC]/70"
+      className="ph-btn inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-xs text-white/70 transition-colors hover:border-[#B668FC]/40 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B668FC]/70"
     >
       <HelpCircle size={14} className="shrink-0" />
       {openLabel}
@@ -67,6 +69,10 @@ export function CharterIntroModal() {
   );
 
   if (!open) return trigger;
+
+  // 크림 쪽에서는 창이 body 로 나가므로 범위 클래스를 창이 직접 들고 간다. 아래 인라인 색의
+  // `--charter-intro-*` 는 그 범위(cream-charter-funnel.css)에만 있어 밤 쪽에서는 옛 값이 그대로 쓰인다.
+  const cream = customerThemeClass(window.location.pathname) === 'ec-cream';
 
   // 열려 있는 동안에도 트리거는 DOM 에 남긴다 — 닫은 뒤 버튼이 사라지면 다시 열 수 없다.
   //
@@ -83,8 +89,8 @@ export function CharterIntroModal() {
       {trigger}
       {createPortal(
       <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
-      style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(4px)' }}
+      className={`fixed inset-0 z-[9999] flex items-center justify-center p-4${cream ? ' ec-cream charter-intro' : ''}`}
+      style={{ background: 'var(--charter-intro-veil, rgba(0,0,0,0.65))', backdropFilter: 'var(--charter-intro-blur, blur(4px))' }}
       onClick={handleClose}
       role="dialog"
       aria-modal="true"
@@ -92,7 +98,7 @@ export function CharterIntroModal() {
     >
       <div
         className="relative w-full max-w-md rounded-2xl overflow-hidden shadow-2xl max-h-[90vh] overflow-y-auto"
-        style={{ background: 'linear-gradient(135deg, #1a1b2e 0%, #16213e 60%, #0f3460 100%)' }}
+        style={{ background: 'var(--charter-intro-card, linear-gradient(135deg, #1a1b2e 0%, #16213e 60%, #0f3460 100%))' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close button */}
@@ -108,7 +114,7 @@ export function CharterIntroModal() {
         {/* Header */}
         <div className="pt-8 pb-4 px-6 text-center">
           <div className="flex justify-center mb-3">
-            <div className="rounded-full p-3" style={{ background: 'rgba(124,92,252,0.25)' }}>
+            <div className="rounded-full p-3" style={{ background: 'var(--charter-intro-tile, rgba(124,92,252,0.25))' }}>
               <Car className="text-[#a78bfa]" size={32} />
             </div>
           </div>
@@ -125,7 +131,7 @@ export function CharterIntroModal() {
           {/* Step 1 */}
           <div
             className="flex items-start gap-3 rounded-xl px-4 py-3"
-            style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(124,92,252,0.3)' }}
+            style={{ background: 'var(--charter-intro-card, rgba(255,255,255,0.07))', border: '1px solid var(--charter-intro-line, rgba(124,92,252,0.3))' }}
           >
             <MapPin className="text-[#7c5cfc] shrink-0 mt-0.5" size={20} />
             <div className="flex-1 min-w-0">
@@ -141,7 +147,7 @@ export function CharterIntroModal() {
           {/* Step 2 */}
           <div
             className="flex items-start gap-3 rounded-xl px-4 py-3"
-            style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(124,92,252,0.3)' }}
+            style={{ background: 'var(--charter-intro-card, rgba(255,255,255,0.07))', border: '1px solid var(--charter-intro-line, rgba(124,92,252,0.3))' }}
           >
             <Car className="text-[#7c5cfc] shrink-0 mt-0.5" size={20} />
             <div className="flex-1 min-w-0">
@@ -157,7 +163,7 @@ export function CharterIntroModal() {
           {/* Step 3 */}
           <div
             className="flex items-start gap-3 rounded-xl px-4 py-3"
-            style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(124,92,252,0.3)' }}
+            style={{ background: 'var(--charter-intro-card, rgba(255,255,255,0.07))', border: '1px solid var(--charter-intro-line, rgba(124,92,252,0.3))' }}
           >
             <Clock className="text-[#7c5cfc] shrink-0 mt-0.5" size={20} />
             <div className="flex-1 min-w-0">
@@ -175,8 +181,8 @@ export function CharterIntroModal() {
         <div
           className="mx-6 mt-4 rounded-xl px-4 py-3"
           style={{
-            background: 'linear-gradient(135deg, rgba(255,107,157,0.18), rgba(182,104,252,0.18))',
-            border: '1px solid rgba(255,107,157,0.45)',
+            background: 'var(--charter-intro-call, linear-gradient(135deg, rgba(255,107,157,0.18), rgba(182,104,252,0.18)))',
+            border: '1px solid var(--charter-intro-line, rgba(255,107,157,0.45))',
           }}
         >
           <div className="flex items-start gap-2.5">
@@ -206,7 +212,7 @@ export function CharterIntroModal() {
             onClick={handleClose}
             type="button"
             className="w-full rounded-xl py-3 font-semibold text-white text-sm transition-opacity hover:opacity-90 active:opacity-75"
-            style={{ background: 'linear-gradient(135deg, #7c5cfc, #6d28d9)' }}
+            style={{ background: 'var(--charter-intro-go, linear-gradient(135deg, #7c5cfc, #6d28d9))' }}
           >
             {c.charterIntroClose ?? 'Got it'}
           </button>

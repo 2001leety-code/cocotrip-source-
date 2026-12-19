@@ -677,15 +677,15 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
         // 2026-10-07 customer night: 모바일 차터도 다크 셸이므로 바도 다크(#0a0b14 + 헤어라인 + 라벤더 CTA).
         // 가격 표기·핸들러·게이트는 무변경. 결제 진입 버튼은 PayPal 인지색(#0070BA) 유지.
         return (
-          <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 1100, padding: '12px 16px calc(12px + env(safe-area-inset-bottom))', background: 'rgba(10,11,20,0.94)', backdropFilter: 'blur(20px)', borderTop: '1px solid rgba(255,255,255,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 1100, padding: '12px 16px calc(12px + env(safe-area-inset-bottom))', background: 'var(--charter-bar-bg, rgba(10,11,20,0.94))', backdropFilter: 'var(--charter-bar-blur, blur(20px))', borderTop: '1px solid var(--charter-bar-line, rgba(255,255,255,0.12))', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <div style={{ minWidth: 0 }}>
               {stickyAmountKRW != null ? (
                 <>
-                  <div style={{ fontSize: 18, fontWeight: 900, lineHeight: 1.1, color: '#ffffff' }}>{`${stickyUsdFixed} USD`}</div>
-                  <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.68)' }}>{`₩${stickyAmountKRW.toLocaleString('ko-KR')} KRW`}</div>
+                  <div style={{ fontSize: 18, fontWeight: 900, lineHeight: 1.1, color: 'var(--charter-bar-amount, #ffffff)' }}>{`${stickyUsdFixed} USD`}</div>
+                  <div style={{ fontSize: 'var(--charter-bar-note-size, 11px)', color: 'var(--charter-bar-note, rgba(255,255,255,0.68))' }}>{`₩${stickyAmountKRW.toLocaleString('ko-KR')} KRW`}</div>
                 </>
               ) : (
-                <div style={{ fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,0.68)' }}>{`${currentStep} / 6`}</div>
+                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--charter-bar-note, rgba(255,255,255,0.68))' }}>{`${currentStep} / 6`}</div>
               )}
             </div>
             <button
@@ -693,7 +693,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
               disabled={barDisabled}
               onClick={barOnClick}
               className={barDisabled ? undefined : 'm-cta'}
-              style={{ flex: '0 0 auto', minWidth: 150, padding: '14px 20px', border: 'none', borderRadius: 999, background: barDisabled ? 'rgba(201,184,255,0.12)' : (isPayStep ? '#0070BA' : '#c9b8ff'), color: barDisabled ? 'rgba(255,255,255,0.35)' : (isPayStep ? '#fff' : '#0a0b14'), fontSize: 15, fontWeight: 900, cursor: barDisabled ? 'not-allowed' : 'pointer' }}
+              style={{ flex: '0 0 auto', minWidth: 150, padding: '14px 20px', border: 'none', borderRadius: 'var(--charter-bar-radius, 999px)', background: barDisabled ? 'var(--charter-bar-off-bg, rgba(201,184,255,0.12))' : (isPayStep ? '#0070BA' : 'var(--charter-bar-go-bg, #c9b8ff)'), color: barDisabled ? 'var(--charter-bar-off-fg, rgba(255,255,255,0.35))' : (isPayStep ? '#fff' : 'var(--charter-bar-go-fg, #0a0b14)'), fontSize: 15, fontWeight: 900, cursor: barDisabled ? 'not-allowed' : 'pointer' }}
             >
               {barLabel}
             </button>
