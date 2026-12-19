@@ -127,7 +127,7 @@ export function RecommendedRestaurants({
   };
 
   return (
-    <section className="mb-6 sm:mb-8">
+    <section className="mb-6 sm:mb-8 plan-part">
       <div className="mb-3 px-1">
         <h2 className="text-[16px] sm:text-lg font-bold text-white leading-tight">
           {labelTitle || 'Must-visit restaurants nearby'}

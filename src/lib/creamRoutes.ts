@@ -8,6 +8,7 @@ const CREAM_ROUTES = [
   /^\/tours\/[^/]+\/?$/,
   /^\/charter\/?$/,
   /^\/planner\/?$/,
+  /^\/my-plans\/[^/]+\/?$/,
 ];
 
 export function isCreamRoute(pathname: string): boolean {

@@ -20,7 +20,7 @@ export function FlightAd({ arrivalAirport }: FlightAdProps) {
 
   return (
     <AffiliateCard payload={{ product: 'flight', placement: 'plan_pretrip', language }}
-      className="rounded-2xl overflow-hidden border border-indigo-500/20 mt-6" style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(139,92,246,0.05))' }}>
+      className="rounded-2xl overflow-hidden border border-indigo-500/20 mt-6 plan-part" style={{ background: 'var(--plan-part-card, linear-gradient(135deg, rgba(99,102,241,0.08), rgba(139,92,246,0.05)))' }}>
       <div className="px-5 py-4 flex items-center gap-3">
         <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 bg-indigo-500/20 border border-indigo-500/30">
           <Plane className="w-5 h-5 text-indigo-400" />
@@ -32,8 +32,8 @@ export function FlightAd({ arrivalAirport }: FlightAdProps) {
       </div>
       <div className="px-5 pb-4">
         <a href={link.url} target="_blank" rel="noopener noreferrer sponsored" onClick={() => trackAffiliateClick({ product: 'flight', placement: 'plan_pretrip', language })}
-          className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold text-white transition-all hover:opacity-90 hover:scale-[1.02] min-h-[44px]"
-          style={{ background: '#0073E6', boxShadow: '0 4px 16px rgba(0,115,230,0.25)' }}>
+          className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold text-white transition-all hover:opacity-90 hover:scale-[1.02] min-h-[44px] plan-part-aff"
+          style={{ background: 'var(--plan-part-aff, #0073E6)', boxShadow: 'var(--plan-part-aff-shadow, 0 4px 16px rgba(0,115,230,0.25))' }}>
           {link.label} {'\u2192'}
         </a>
       </div>

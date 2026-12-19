@@ -35,7 +35,7 @@ export function SlideProgress({ current, total, onDotClick, slides }: SlideProgr
             className="h-full rounded-full transition-all duration-300 ease-out"
             style={{
               width: `${pct}%`,
-              background: BRAND.gradient.primaryHorizontal,
+              background: `var(--plan-part-fill, ${BRAND.gradient.primaryHorizontal})`,
             }}
           />
         </div>
@@ -53,10 +53,10 @@ export function SlideProgress({ current, total, onDotClick, slides }: SlideProgr
         const dotWidth = isActive ? 20 : isAd ? 4 : 6;
         const dotHeight = isActive ? 6 : isAd ? 4 : 6;
         const dotBg = isActive
-          ? BRAND.gradient.primaryHorizontal
+          ? `var(--plan-part-fill, ${BRAND.gradient.primaryHorizontal})`
           : isAd
-            ? 'rgba(255,255,255,0.20)'
-            : 'rgba(255,255,255,0.35)';
+            ? 'var(--plan-part-track, rgba(255,255,255,0.20))'
+            : 'var(--plan-part-track, rgba(255,255,255,0.35))';
         return (
           <button
             key={i}

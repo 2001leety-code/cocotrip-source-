@@ -12,6 +12,7 @@ import { X, Send, Loader2, AlertCircle, Check } from 'lucide-react';
 import { authFetch } from '@/lib/authFetch';
 import { useLanguage } from '@/hooks/useLanguage';
 import type { PlanDay, PlanDocument } from '../../types';
+import { customerThemeClass } from '@/lib/customerNight';
 
 // 2026-07-17: 전체 영어 하드코딩이던 모달 4언어화 (컴포넌트 로컬 사전 — 레포 관례).
 const INQUIRE_STR = {
@@ -213,7 +214,7 @@ export function CharterInquireModal({ open, onClose, plan, days, recommendedTour
   };
 
   return createPortal((
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-3" onClick={onClose}>
+    <div className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-3${customerThemeClass(window.location.pathname) === 'ec-cream' ? ' ec-cream plan-part-modal' : ''}`} onClick={onClose}>
       <div
         ref={dialogRef}
         tabIndex={-1}
@@ -285,8 +286,8 @@ export function CharterInquireModal({ open, onClose, plan, days, recommendedTour
             )}
             <button
               type="submit" disabled={submitting}
-              className="w-full min-h-[44px] py-3 rounded-xl text-white font-bold text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
-              style={{ background: 'linear-gradient(135deg,#06b6d4,#3b82f6)' }}
+              className="w-full min-h-[44px] py-3 rounded-xl text-white font-bold text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 plan-part-go"
+              style={{ background: 'var(--plan-part-go, linear-gradient(135deg,#06b6d4,#3b82f6))' }}
             >
               {submitting ? <><Loader2 className="w-4 h-4 animate-spin" /> {M.sending}</> : <><Send className="w-4 h-4" /> {M.submit}</>}
             </button>

@@ -18,8 +18,8 @@ export function EsimAd() {
 
   return (
     <AffiliateCard payload={{ product: 'esim', placement: 'plan_pretrip', language }}
-      className="rounded-2xl overflow-hidden border border-[#B668FC]/25 mt-6"
-      style={{ background: 'linear-gradient(135deg, rgba(182,104,252,0.08), rgba(255,107,157,0.05))' }}>
+      className="rounded-2xl overflow-hidden border border-[#B668FC]/25 mt-6 plan-part"
+      style={{ background: 'var(--plan-part-card, linear-gradient(135deg, rgba(182,104,252,0.08), rgba(255,107,157,0.05)))' }}>
       <div className="px-5 py-4 flex items-center gap-3">
         <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 bg-[#B668FC]/20 border border-[#B668FC]/30">
           <Phone className="w-5 h-5 text-[#B668FC]" />
@@ -31,8 +31,8 @@ export function EsimAd() {
       </div>
       <div className="px-5 pb-4">
         <a href={url} target="_blank" rel="noopener noreferrer sponsored" onClick={() => trackAffiliateClick({ product: 'esim', placement: 'plan_pretrip', language })}
-          className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold text-white transition-all hover:opacity-90 hover:scale-[1.02] active:scale-95 min-h-[44px]"
-          style={{ background: '#0073E6', boxShadow: '0 4px 16px rgba(0,115,230,0.25)' }}>
+          className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold text-white transition-all hover:opacity-90 hover:scale-[1.02] active:scale-95 min-h-[44px] plan-part-aff"
+          style={{ background: 'var(--plan-part-aff, #0073E6)', boxShadow: 'var(--plan-part-aff-shadow, 0 4px 16px rgba(0,115,230,0.25))' }}>
           {t.planner?.esimCta || 'Get eSIM on Trip.com'} {'→'}
         </a>
       </div>

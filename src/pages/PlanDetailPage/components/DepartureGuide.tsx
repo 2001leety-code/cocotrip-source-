@@ -73,16 +73,16 @@ export function DepartureGuide({ guide, plan }: DepartureGuideProps) {
   const charterRec = route?.recommended_option?.key === 'cocotrip_charter' ? route.recommended_option : undefined;
 
   return (
-    <section className="mb-6">
+    <section className="mb-6 plan-part">
       <button onClick={() => setOpen(!open)}
         className="w-full flex items-center justify-between rounded-2xl px-5 py-4 transition-all hover:scale-[1.005]"
         style={{
-          background: 'linear-gradient(135deg, rgba(234,83,126,0.15), rgba(251,146,60,0.08))',
-          border: '1px solid rgba(234,83,126,0.30)',
+          background: 'var(--plan-part-card, linear-gradient(135deg, rgba(234,83,126,0.15), rgba(251,146,60,0.08)))',
+          border: 'var(--plan-part-edge, 1px solid rgba(234,83,126,0.30))',
         }}>
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-            style={{ background: 'linear-gradient(135deg,#EA537E,#FB923C)' }}>
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 plan-part-tile"
+            style={{ background: 'var(--plan-part-tile, linear-gradient(135deg,#EA537E,#FB923C))' }}>
             <Plane className="w-5 h-5 text-white rotate-45" />
           </div>
           <div className="text-left">
@@ -107,7 +107,7 @@ export function DepartureGuide({ guide, plan }: DepartureGuideProps) {
         {/* HERO 1: ODsay 정상 데이터 → 항상 우선 표시 */}
         {hasOdsayData && route && (
           <div className="mb-4 rounded-2xl overflow-hidden"
-            style={{ background: 'linear-gradient(135deg, rgba(234,83,126,0.10), rgba(251,146,60,0.06))', border: '1px solid rgba(234,83,126,0.25)' }}>
+            style={{ background: 'var(--plan-part-card, linear-gradient(135deg, rgba(234,83,126,0.10), rgba(251,146,60,0.06)))', border: 'var(--plan-part-edge, 1px solid rgba(234,83,126,0.25))' }}>
             <div className="px-4 pt-4 pb-2">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-pink-400/25">
@@ -138,7 +138,7 @@ export function DepartureGuide({ guide, plan }: DepartureGuideProps) {
         {/* HERO 2: ODsay 실패 → graceful 메시지 + Gemini fallback instruction */}
         {odsayFailed && (
           <div className="mb-4 rounded-2xl overflow-hidden"
-            style={{ background: 'linear-gradient(135deg, rgba(234,83,126,0.10), rgba(251,146,60,0.06))', border: '1px solid rgba(251,146,60,0.30)' }}>
+            style={{ background: 'var(--plan-part-card, linear-gradient(135deg, rgba(234,83,126,0.10), rgba(251,146,60,0.06)))', border: 'var(--plan-part-edge, 1px solid rgba(251,146,60,0.30))' }}>
             <div className="px-4 pt-4 pb-3">
               <div className="flex items-start gap-3">
                 <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-amber-400/25">
@@ -179,7 +179,7 @@ export function DepartureGuide({ guide, plan }: DepartureGuideProps) {
         {/* HERO 3: route 객체 자체 없음 (구 plan / Gemini만) → Gemini text 또는 안내 */}
         {!route && (
           <div className="mb-4 rounded-2xl overflow-hidden"
-            style={{ background: 'linear-gradient(135deg, rgba(234,83,126,0.10), rgba(251,146,60,0.06))', border: '1px solid rgba(234,83,126,0.25)' }}>
+            style={{ background: 'var(--plan-part-card, linear-gradient(135deg, rgba(234,83,126,0.10), rgba(251,146,60,0.06)))', border: 'var(--plan-part-edge, 1px solid rgba(234,83,126,0.25))' }}>
             <div className="px-4 pt-4 pb-3">
               <div className="flex items-start gap-3">
                 <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-pink-400/25">
@@ -224,7 +224,7 @@ export function DepartureGuide({ guide, plan }: DepartureGuideProps) {
         {/* 2026-11-19: hidden on a dawn charter pick — the airport bus is not running then. */}
         {hubKey && busInfo && hubLabel && !charterRec?.dawn && (
           <div className="mb-4 rounded-2xl overflow-hidden"
-            style={{ background: 'linear-gradient(135deg, rgba(52,211,153,0.10), rgba(96,165,250,0.06))', border: '1px solid rgba(52,211,153,0.30)' }}>
+            style={{ background: 'var(--plan-part-card, linear-gradient(135deg, rgba(52,211,153,0.10), rgba(96,165,250,0.06)))', border: 'var(--plan-part-edge, 1px solid rgba(52,211,153,0.30))' }}>
             <div className="px-4 pt-4 pb-3">
               <div className="flex items-start gap-3">
                 <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-emerald-400/25">
@@ -235,8 +235,8 @@ export function DepartureGuide({ guide, plan }: DepartureGuideProps) {
                     <p className="text-[15px] font-bold text-white">
                       {ui.directBusTitle || 'Airport Bus (Direct)'} {busInfo.busNo}
                     </p>
-                    <span className="px-2 py-0.5 rounded text-[12px] font-bold text-black"
-                      style={{ background: '#34d399' }}>
+                    <span className="px-2 py-0.5 rounded text-[12px] font-bold text-black plan-part-star"
+                      style={{ background: 'var(--plan-part-star, #34d399)' }}>
                       ★ {ui.directBusBadge || 'No transfer'}
                     </span>
                   </div>

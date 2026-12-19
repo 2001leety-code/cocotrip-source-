@@ -34,14 +34,14 @@ export function TripHighlights({ plan, language }: { plan: PlanDocument; languag
   const label = LABEL[language] || LABEL.en;
 
   return (
-    <section className="plan-mobile-summary mx-auto max-w-[430px] px-4 pt-1 pb-2">
+    <section className="plan-mobile-summary mx-auto max-w-[430px] px-4 pt-1 pb-2 plan-part">
       <p className="mb-2 text-[13px] font-black text-[#17163d]">{label}</p>
       <div className="flex gap-2.5 overflow-x-auto pb-1 scrollbar-hide">
         {picks.map((s, i) => (
           <div
             key={i}
             className="w-[136px] shrink-0 overflow-hidden rounded-2xl bg-white shadow-[0_10px_24px_rgba(48,39,118,0.08)]"
-            style={{ border: '1px solid rgba(124,92,255,0.14)' }}
+            style={{ border: 'var(--plan-part-edge, 1px solid rgba(124,92,255,0.14))' }}
           >
             <div
               aria-hidden="true"

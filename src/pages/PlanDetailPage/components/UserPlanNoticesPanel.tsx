@@ -72,7 +72,7 @@ export function UserPlanNoticesPanel({ qualityWarnings }: Props) {
       className="max-w-4xl mx-auto px-4 mt-8"
       data-testid="user-plan-notices-panel"
     >
-      <div className="rounded-2xl border border-purple-400/20 bg-gradient-to-br from-purple-500/[0.06] to-pink-500/[0.04] p-4">
+      <div className="plan-part rounded-2xl border border-purple-400/20 bg-gradient-to-br from-purple-500/[0.06] to-pink-500/[0.04] p-4">
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
