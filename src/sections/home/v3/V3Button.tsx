@@ -1,5 +1,6 @@
 import { useEffect, useRef, type AnchorHTMLAttributes, type MouseEvent, type PointerEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { OPENED_HERE } from './details';
 
 /**
  * The approved V3 button: one link with five motions, all drawn in CSS
@@ -43,7 +44,7 @@ function Arrow({ path }: { path: string }) {
 const ARROW_PATH = { out: 'M7 17L17 7M9 7h8v8', in: 'M5 12h14M13 6l6 6-6 6' };
 
 interface Props {
-  /** A route (`/tours`), a place on this page (`#groups`) or an outside address (new tab). */
+  /** A route (`/tours`), a place on this page (`#groups`), a detail panel (`?detail=…`) or an outside address (new tab). */
   to: string;
   label: string;
   /** `hero` sits on the film (phone: on the sand panel), `dark` and `light` on the page. */
@@ -99,6 +100,7 @@ export function V3Button({ to, label, tone, primary, arrow = 'out' }: Props) {
   );
 
   if (to.startsWith('/')) return <Link to={to} {...props}>{inside}</Link>;
+  if (to.startsWith('?')) return <Link to={to} state={OPENED_HERE} aria-haspopup="dialog" {...props}>{inside}</Link>;
   if (to.startsWith('#')) return <a href={to} {...props}>{inside}</a>;
   return <a href={to} target="_blank" rel="noopener noreferrer" {...props}>{inside}</a>;
 }

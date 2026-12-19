@@ -14,9 +14,9 @@ No photo was added for V3. Every file below was already in `public/`; the paths 
 | `/blog-images/2026/korea-health-bukchon-1.webp` | Seoul lane at dusk | Basile Morin, Wikimedia Commons | CC BY-SA 4.0 | guide `2026-korea-health-guide-pharmacies` |
 | `/blog-images/2026/korea-health-bukchon-2.webp` | Seoul street by day | Basile Morin, Wikimedia Commons | CC BY-SA 4.0 | same guide |
 | `/Type1_닭갈비_스튜디오 4cats_1kgkR7.webp` | Dakgalbi | 스튜디오 4cats, Korea Tourism Organization | KOGL Type 1 | file name |
-| `/blog-images/2026/jeju-no-car-1.webp` | Gwangchigi beach, Jeju | 정희준, Korea Tourism Organization | KOGL type not written down: check before launch | guide `2026-jeju-island-without-car-whats` |
-| `/blog-images/2026/jeju-no-car-2.webp` | Seongsan, Jeju | 황성훈, Korea Tourism Organization | KOGL type not written down: check before launch | same guide |
-| `/blog-images/2026/kpop-big4-seoul.webp` | Concert crowd | Unsplash, photographer not written down: check before launch | Unsplash License | guide `kpop-big-4-hq-tour` |
+| `/blog-images/2026/jeju-no-car-1.webp` | Gwangchigi beach, Jeju | 정희준, Korea Tourism Organization | KOGL Type 1 (the photo API of Phoko Korea, https://www.data.go.kr/data/15101914/openapi.do, says its photos are Type 1; checked 2026-12-20) | guide `2026-jeju-island-without-car-whats` |
+| `/blog-images/2026/jeju-no-car-2.webp` | Seongsan, Jeju | 황성훈, Korea Tourism Organization | KOGL Type 1 (the photo API of Phoko Korea, https://www.data.go.kr/data/15101914/openapi.do, says its photos are Type 1; checked 2026-12-20) | same guide |
+| `/blog-images/2026/kpop-big4-seoul.webp` | Concert crowd | Unsplash, photographer not written down (the licence does not require the name) | Unsplash License | guide `kpop-big-4-hq-tour` |
 | `/Type1_부산 감천문화마을_신민정_4nYtmh.webp` | Gamcheon, Busan | 신민정, Korea Tourism Organization | KOGL Type 1 | file name |
 | `/Type1_명동거리_김형민_C5a39r.webp` | Myeongdong at night | 김형민, Korea Tourism Organization | KOGL Type 1 | file name |
 | `/J7FqPa_서울 밤도깨비 야시장(1).webp` | Night market at Banpo | 이범수, Korea Tourism Organization | KOGL Type 1 | `docs/TOUR-STOP-PHOTO-KOGL.md`, `src/lib/koglPhotos.ts` |

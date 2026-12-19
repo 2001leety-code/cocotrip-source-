@@ -2,6 +2,7 @@ import '@/styles/customer-cream.css';
 import '@/styles/home-v3-base.css';
 import '@/styles/home-v3-sections.css';
 import '@/styles/home-v3-motion.css';
+import '@/styles/home-v3-panels.css';
 import { Fragment, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ResponsiveTourImage } from '@/components/ResponsiveTourImage';
@@ -15,6 +16,7 @@ import { HeroFilm } from './HeroFilm';
 import { FirstTours } from './FirstTours';
 import { IdeaAndMoods, Routes, Ways } from './sections/Discover';
 import { Drivers, Experiences, PlanBand, RoadAndGroups } from './sections/Road';
+import { DetailPanel } from './DetailPanel';
 
 /**
  * Home V3 (approved 2026-12-18), behind `HOME_V3`. The sections of the approved page, plus
@@ -121,7 +123,7 @@ export function HomeV3({ copy, lang, regions, specimenId, strip }: Props) {
       {strip}
       <HeroFilm copy={v3} overlay={!strip} />
       <FirstTours copy={copy} v3={v3} lang={lang} />
-      <IdeaAndMoods v3={v3} lang={lang} />
+      <IdeaAndMoods v3={v3} />
       <Routes v3={v3} lang={lang} />
       <ItinerarySpecimen copy={copy} lang={lang} id={specimenId} />
       <Ways v3={v3} cities={<CityRow copy={copy} lang={lang} />} />
@@ -132,6 +134,7 @@ export function HomeV3({ copy, lang, regions, specimenId, strip }: Props) {
       <ClosingSections copy={copy} />
       <PlanBand v3={v3} />
       <Credits credits={v3.credits} lang={lang} />
+      <DetailPanel v3={v3} lang={lang} />
     </main>
   );
 }

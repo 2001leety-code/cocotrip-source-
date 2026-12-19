@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { TOURS } from '@/data/tours';
 import { whatsappUrl } from '@/lib/contact';
 import type { HomeLang } from '../../homeCopy';
+import { OPENED_HERE, tourPage, useDetail } from '../details';
 import type { HomeV3Copy } from '../homeV3Copy';
 import { V3Button } from '../V3Button';
 import { DecoTitle, V3Photo } from './parts';
@@ -10,29 +10,23 @@ import { PHOTOS } from './photos';
 
 /**
  * The idea and moods, example routes, three ways to start — in the order of the approved page.
- *
- * Cards that open a detail panel in the approved page go to the real page of that panel's
- * "next step" until the panels exist (package 4).
+ * A link made by `detailTo` opens a detail panel (DetailPanel.tsx); all others leave the page.
  */
 interface Props {
   v3: HomeV3Copy;
   lang: HomeLang;
 }
 
-const tourPage = (id: string, lang: HomeLang) => {
-  const tour = TOURS.find((item) => item.id === id);
-  return tour ? { to: `/tours/${tour.slug}`, title: tour.title[lang] || tour.title.en } : null;
-};
-
 /** One line from the top right to the bottom middle, with a loop: the road of the approved page. */
 const ROAD = 'M1395,40 C1392,160 1400,260 1372,300 C1344,340 1296,300 1308,250 C1320,200 1372,250 1362,330 C1350,450 1240,520 1120,560 C1030,590 1000,640 1010,760 C1020,900 900,1000 830,1120 C790,1190 770,1300 760,1400';
 
-export function IdeaAndMoods({ v3, lang }: Props) {
+export function IdeaAndMoods({ v3 }: { v3: HomeV3Copy }) {
+  const { detailTo } = useDetail();
   const m = v3.moods;
   const cards = [
-    { key: 'old', to: tourPage('tour-seoul-city', lang)?.to || '/tours', photo: PHOTOS.bukchonLane },
-    { key: 'taste', to: '/planner?prefillRegions=seoul,busan', photo: PHOTOS.dakgalbi },
-    { key: 'sea', to: '/planner?prefillRegions=jeju', photo: PHOTOS.seongsanSea },
+    { key: 'old', photo: PHOTOS.bukchonLane },
+    { key: 'taste', photo: PHOTOS.dakgalbi },
+    { key: 'sea', photo: PHOTOS.seongsanSea },
   ] as const;
 
   return (
@@ -61,11 +55,11 @@ export function IdeaAndMoods({ v3, lang }: Props) {
       </div>
 
       <ul className="v3-moods">
-        {cards.map(({ key, to, photo }) => {
+        {cards.map(({ key, photo }) => {
           const item = m.items[key];
           return (
             <li key={key} className="v3-slow">
-              <Link to={to} className="v3-mood">
+              <Link to={detailTo(key)} state={OPENED_HERE} aria-haspopup="dialog" className="v3-mood">
                 <V3Photo photo={photo} sizes="(min-width: 901px) 28vw, 100vw" focus={key === 'sea' ? '50% 36%' : undefined} />
                 <h3 className="v3-mood__title" lang="en">
                   {item.deco.map((line) => <span key={line}>{line} </span>)}
@@ -89,21 +83,23 @@ export function IdeaAndMoods({ v3, lang }: Props) {
 }
 
 export function Routes({ v3, lang }: Props) {
+  const { detailTo } = useDetail();
   const r = v3.routes;
   const rows = [
-    { key: 'seoul', to: '/planner?prefillRegions=seoul', arrow: 'in', photo: PHOTOS.seoulStreet },
+    { key: 'seoul', to: detailTo('seoul'), arrow: 'in', photo: PHOTOS.seoulStreet },
     { key: 'encore', to: whatsappUrl(v3.group.greeting.concert), arrow: 'out', photo: PHOTOS.concert },
-    { key: 'busan', to: '/planner?prefillRegions=busan', arrow: 'in', photo: PHOTOS.gamcheon },
+    { key: 'busan', to: detailTo('busan'), arrow: 'in', photo: PHOTOS.gamcheon },
   ] as const;
 
   const busan = tourPage('tour-busan-day', lang);
   const night = tourPage('tour-seoul-night', lang);
   const city = tourPage('tour-seoul-city', lang);
   const [beforeTour, afterTour] = r.busanTour.body.split('{tour}');
+  const panel = { state: OPENED_HERE, 'aria-haspopup': 'dialog' } as const;
   const small = [
-    { to: '/planner?prefillRegions=jeju', title: r.small.jeju.title, kicker: r.small.jeju.kicker, photo: PHOTOS.seongsanBeach },
+    { to: detailTo('sea'), ...panel, title: r.small.jeju.title, kicker: r.small.jeju.kicker, photo: PHOTOS.seongsanBeach },
     ...(night ? [{ ...night, kicker: r.small.night.kicker, photo: PHOTOS.myeongdongNight }] : []),
-    { to: '/planner?prefillRegions=seoul', title: r.small.river.title, kicker: r.small.river.kicker, photo: PHOTOS.banpoNight },
+    { to: detailTo('seoul'), ...panel, title: r.small.river.title, kicker: r.small.river.kicker, photo: PHOTOS.banpoNight },
     { to: '/planner', title: r.small.autumn.title, kicker: r.small.autumn.kicker, photo: PHOTOS.bulguksaAutumn },
     ...(city ? [{ ...city, kicker: r.small.bukchon.kicker, photo: PHOTOS.bukchonLane }] : []),
   ];
@@ -148,12 +144,12 @@ export function Routes({ v3, lang }: Props) {
       )}
 
       <ul className="v3-small">
-        {small.map((card) => (
-          <li key={card.title}>
-            <Link to={card.to} className="v3-zoom">
-              <V3Photo photo={card.photo} sizes="18vw" />
-              <span className="v3-small__kicker">{card.kicker}</span>
-              <span className="v3-small__title">{card.title}</span>
+        {small.map(({ title, kicker, photo, ...link }) => (
+          <li key={title}>
+            <Link {...link} className="v3-zoom">
+              <V3Photo photo={photo} sizes="18vw" />
+              <span className="v3-small__kicker">{kicker}</span>
+              <span className="v3-small__title">{title}</span>
             </Link>
           </li>
         ))}

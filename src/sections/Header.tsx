@@ -216,28 +216,22 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
 
   // Lock body scroll when mobile menu open (iOS 호환) + signal other components
   useEffect(() => {
-    if (isMobileMenuOpen) {
-      const scrollY = window.scrollY;
-      document.documentElement.dataset.menuOpen = 'true';
-      document.body.style.overflow = 'hidden';
-      document.body.style.position = 'fixed';
-      document.body.style.width = '100%';
-      document.body.style.top = `-${scrollY}px`;
-    } else {
-      const scrollY = document.body.style.top;
-      delete document.documentElement.dataset.menuOpen;
-      document.body.style.overflow = '';
-      document.body.style.position = '';
-      document.body.style.width = '';
-      document.body.style.top = '';
-      if (scrollY) window.scrollTo(0, parseInt(scrollY || '0') * -1);
-    }
+    if (!isMobileMenuOpen) return;
+    const scrollY = window.scrollY;
+    const openedOn = window.location.pathname;
+    document.documentElement.dataset.menuOpen = 'true';
+    document.body.style.overflow = 'hidden';
+    document.body.style.position = 'fixed';
+    document.body.style.width = '100%';
+    document.body.style.top = `-${scrollY}px`;
     return () => {
       delete document.documentElement.dataset.menuOpen;
       document.body.style.overflow = '';
       document.body.style.position = '';
       document.body.style.width = '';
       document.body.style.top = '';
+      // A fixed body stands at 0: put the reader back, unless a menu link has changed the page.
+      if (window.location.pathname === openedOn) window.scrollTo({ top: scrollY, behavior: 'instant' });
     };
   }, [isMobileMenuOpen]);
 

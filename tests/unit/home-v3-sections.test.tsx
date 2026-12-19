@@ -10,7 +10,7 @@ import { HOME_V3_COPY } from '@/sections/home/v3/homeV3Copy';
 import { IdeaAndMoods, Routes, Ways } from '@/sections/home/v3/sections/Discover';
 import { Drivers, Experiences, GROUPS_ID, PlanBand, RoadAndGroups } from '@/sections/home/v3/sections/Road';
 import { PHOTOS } from '@/sections/home/v3/sections/photos';
-import { filterSupportedRegions } from '@/components/WizardForm/cityKeys';
+import { DETAILS } from '@/sections/home/v3/details';
 
 vi.stubGlobal('React', React); // vitest compiles JSX the classic way here
 
@@ -23,7 +23,7 @@ const page = (lang: (typeof LANGS)[number]) => {
   const v3 = HOME_V3_COPY[lang];
   return renderToStaticMarkup(
     <MemoryRouter>
-      <IdeaAndMoods v3={v3} lang={lang} />
+      <IdeaAndMoods v3={v3} />
       <Routes v3={v3} lang={lang} />
       <Ways v3={v3} cities={null} />
       <Experiences v3={v3} lang={lang} />
@@ -36,17 +36,14 @@ const page = (lang: (typeof LANGS)[number]) => {
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, '&'));
 
 describe('links', () => {
-  it('keep the three ways in, the planner cities, real tours and the group section', () => {
+  it('keep the three ways in, the detail panels, real tours and the group section', () => {
     const links = hrefs(page('en'));
     for (const to of ['/planner', '/tours', '/charter', `#${GROUPS_ID}`]) expect(links).toContain(to);
+    for (const id of Object.values(DETAILS)) expect(links).toContain(`/?detail=${id}`);
     expect(page('en')).toContain(`id="${GROUPS_ID}"`);
     const tours = links.filter((to) => to.startsWith('/tours/'));
     expect(tours.length).toBeGreaterThan(0);
     for (const to of tours) expect(TOURS.map((tour) => `/tours/${tour.slug}`)).toContain(to);
-    for (const to of links.filter((link) => link.includes('prefillRegions='))) {
-      const value = to.split('prefillRegions=')[1];
-      expect(filterSupportedRegions(value), to).toEqual(value.split(','));
-    }
   });
 
   it('send WhatsApp questions to the one published number with the greeting of the page language', () => {
@@ -102,6 +99,7 @@ describe('photos', () => {
     for (const link of html.match(/<a [\s\S]*?<\/a>/g) as string[]) {
       for (const img of link.match(/<img [^>]*>/g) || []) expect(img).toContain('alt=""');
     }
-    for (const alt of Object.values(HOME_V3_COPY.en.photoAlt)) expect(html).toContain(`alt="${alt}"`);
+    const { seoul, encore, busan, car } = HOME_V3_COPY.en.photoAlt; // the others belong to the panels
+    for (const alt of [seoul, encore, busan, car]) expect(html).toContain(`alt="${alt}"`);
   });
 });

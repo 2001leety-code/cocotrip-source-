@@ -19,14 +19,15 @@
   .ec-cream { --v3-gut: 18px; }
 }
 
-/* The spacer behind the phone tab bar continues the footer. */
-.ec-cream .h-\[72px\] { background: var(--ecp-umber); }
+/* The spacer behind the phone tab bar continues the footer. This and the full-width container
+   are for the home alone: this file stays loaded when the visitor goes on to another cream page. */
+.ec-cream:where(:has(.home-v3)) .h-\[72px\] { background: var(--ecp-umber); }
 html:has(.ec-cream)::-webkit-scrollbar-track { background: #e8dfd4; }
 html:has(.ec-cream)::-webkit-scrollbar-thumb { background: #6e5e4a; }
 
 .ec-cream .ec-root.home-dope { background-color: var(--ecp-cream); color: var(--ecp-charcoal); }
 .ec-cream .home-dope-chrome.ec-root { color: var(--ec-text-primary); }
-.ec-cream .ec-container-wide { max-width: none; padding-inline: var(--v3-gut); }
+.ec-cream:where(:has(.home-v3)) .ec-container-wide { max-width: none; padding-inline: var(--v3-gut); }
 
 .ec-cream .ec-root :focus-visible,
 .ec-cream .home-dope-chrome:focus-visible,
@@ -241,6 +242,17 @@ html:has(.ec-cream)::-webkit-scrollbar-thumb { background: #6e5e4a; }
 @media (max-width: 370px) {
   .v3-hero__h1 { font-size: 52px; }
   .v3-hero__h1 > .v3-hero__accent { font-size: 56px; }
+}
+
+/* A phone held sideways: a smaller title, and the three buttons stand above the tab bar. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .v3-hero { grid-template-rows: auto minmax(0, 1fr); min-height: calc(100svh - 44px); }
+  .v3-hero__title { align-self: start; padding: 62px var(--v3-gut) 8px; }
+  .v3-hero__title .v3-hero__eyebrow { display: none; }
+  .v3-hero__h1 { font-size: clamp(32px, 11svh, 48px); }
+  .v3-hero__h1 > .v3-hero__accent { font-size: clamp(34px, 11.6svh, 51px); }
+  .v3-hero__body { display: flex; flex-direction: column; }
+  .v3-hero__go { order: -1; margin: 0 0 16px; }
 }
 
 /* ═══ V3 button (V3Button.tsx) ════════════════════════════════════════════ */

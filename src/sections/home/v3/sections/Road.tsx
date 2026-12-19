@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
-import { TOURS } from '@/data/tours';
 import { CONTACT_EMAIL, mailtoUrl, whatsappUrl } from '@/lib/contact';
 import type { HomeLang } from '../../homeCopy';
+import { OPENED_HERE, tourPage, useDetail } from '../details';
 import { fillV3, type HomeV3Copy } from '../homeV3Copy';
 import { V3Button } from '../V3Button';
 import { DecoTitle, V3Photo } from './parts';
@@ -12,17 +12,16 @@ import { PHOTOS } from './photos';
 export const GROUPS_ID = 'groups';
 
 export function Experiences({ v3, lang }: { v3: HomeV3Copy; lang: HomeLang }) {
+  const { detailTo } = useDetail();
   const e = v3.experiences;
   const moods = v3.moods.items;
-  const city = TOURS.find((tour) => tour.id === 'tour-seoul-city');
-  const night = TOURS.find((tour) => tour.id === 'tour-seoul-night');
+  const night = tourPage('tour-seoul-night', lang);
+  const panel = { state: OPENED_HERE, 'aria-haspopup': 'dialog' } as const;
   const cards = [
-    { key: 'palaces', to: city ? `/tours/${city.slug}` : '/tours', under: moods.old.name, photo: PHOTOS.gyeongbokgung },
-    { key: 'coast', to: '/planner?prefillRegions=jeju', under: moods.sea.name, photo: PHOTOS.seongsanBeach },
-    { key: 'food', to: '/planner?prefillRegions=seoul,busan', under: moods.taste.name, photo: PHOTOS.dakgalbi },
-    ...(night
-      ? [{ key: 'night' as const, to: `/tours/${night.slug}`, under: night.title[lang] || night.title.en, photo: PHOTOS.myeongdongNight }]
-      : []),
+    { key: 'palaces', link: { to: detailTo('old'), ...panel }, under: moods.old.name, photo: PHOTOS.gyeongbokgung },
+    { key: 'coast', link: { to: detailTo('sea'), ...panel }, under: moods.sea.name, photo: PHOTOS.seongsanBeach },
+    { key: 'food', link: { to: detailTo('taste'), ...panel }, under: moods.taste.name, photo: PHOTOS.dakgalbi },
+    ...(night ? [{ key: 'night' as const, link: { to: night.to }, under: night.title, photo: PHOTOS.myeongdongNight }] : []),
   ] as const;
 
   return (
@@ -35,7 +34,7 @@ export function Experiences({ v3, lang }: { v3: HomeV3Copy; lang: HomeLang }) {
       <ul className="v3-exp__list">
         {cards.map((card) => (
           <li key={card.key} className="v3-slow">
-            <Link to={card.to} className="v3-zoom">
+            <Link {...card.link} className="v3-zoom">
               <span className="v3-exp__frame"><V3Photo photo={card.photo} sizes="30vw" /></span>
               <span className="v3-exp__label">{e.items[card.key].label} <span>· {card.under}</span></span>
             </Link>

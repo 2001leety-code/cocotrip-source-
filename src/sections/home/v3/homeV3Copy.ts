@@ -98,7 +98,7 @@ export interface HomeV3Copy {
   };
 
   /** Photos that stand beside text. Photos inside a link have no text of their own. */
-  photoAlt: { seoul: string; encore: string; busan: string; car: string };
+  photoAlt: { seoul: string; encore: string; busan: string; car: string; old: string; taste: string; sea: string };
 
   ways: {
     eyebrow: string;
@@ -331,6 +331,9 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
       encore: 'Crowd in front of a brightly lit concert stage',
       busan: 'Colourful houses of Gamcheon Culture Village in Busan',
       car: 'Brown seats inside a Staria van',
+      old: 'Lane between tiled-roof houses in Seoul at dusk',
+      taste: 'Dakgalbi, spicy stir-fried chicken with vegetables',
+      sea: 'Beach at Seongsan on Jeju',
     },
     ways: {
       eyebrow: 'How we travel',
@@ -618,6 +621,9 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
       encore: '환하게 밝힌 공연 무대 앞의 관객들',
       busan: '부산 감천문화마을의 알록달록한 집들',
       car: '갈색 좌석이 있는 스타리아 실내',
+      old: '해 질 무렵 기와집 사이로 난 서울의 골목',
+      taste: '채소와 함께 매콤하게 볶은 닭갈비',
+      sea: '제주 성산의 바닷가',
     },
     ways: {
       eyebrow: '여행하는 방법',
@@ -905,6 +911,9 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
       encore: '明るく照らされたステージの前に集まる観客',
       busan: '釜山・甘川文化村の色とりどりの家々',
       car: '茶色のシートが並ぶスターリアの車内',
+      old: '夕暮れどき、瓦屋根の家の間を通るソウルの路地',
+      taste: '野菜と一緒に辛く炒めたタッカルビ',
+      sea: '済州・城山の海辺',
     },
     ways: {
       eyebrow: '旅のスタイル',
@@ -1192,6 +1201,9 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
       encore: '明亮舞台前的演唱会观众',
       busan: '釜山甘川文化村的彩色房屋',
       car: 'Staria 车内的棕色座椅',
+      old: '黄昏时分，首尔瓦房之间的小巷',
+      taste: '和蔬菜一起炒的香辣鸡排',
+      sea: '济州城山的海边',
     },
     ways: {
       eyebrow: '出行方式',
