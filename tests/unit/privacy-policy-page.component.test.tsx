@@ -58,11 +58,11 @@ describe('privacy policy page', () => {
   // for records on the 'Company' servers (errors and change requests; request limits and auto-reply checks);
   // 2026-12-04 added recovery copies of AI itineraries the 'Company' deleted; 2026-12-08 added two WhatsApp support rows
   // (messages and replies; status and not-accepted-number records) and the WhatsApp LLC overseas transfer row;
-  // 2026-12-10 added the two map background rows (CARTO, OpenFreeMap).
-  it.each(LANGS)('%s: retention table 25 × 2, overseas transfer table 15 × 6', (lang) => {
+  // 2026-12-10 added the two map background rows (CARTO, OpenFreeMap); 2026-12-27 revision added the Discord row.
+  it.each(LANGS)('%s: retention table 25 × 2, overseas transfer table 16 × 6', (lang) => {
     show(lang);
     expect(cellsPerRow(3)).toEqual(Array(25).fill(2));
-    expect(cellsPerRow(6)).toEqual(Array(15).fill(6));
+    expect(cellsPerRow(6)).toEqual(Array(16).fill(6));
     expect(document.querySelectorAll('#article-6 thead th[scope="col"]')).toHaveLength(6);
     // A table wider than the screen scrolls inside its own box; the box takes keyboard focus and is named by its article.
     const box = document.querySelector('#article-6 [role="region"]')!;
@@ -83,7 +83,7 @@ describe('privacy policy page', () => {
     expect(document.querySelector('table')).toBeNull();
     expect(document.querySelectorAll('#article-3 dl')).toHaveLength(25);
     const cards = document.querySelectorAll('#article-6 dl');
-    expect(cards).toHaveLength(15);
+    expect(cards).toHaveLength(16);
     expect([...cards[0].querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
       '이전받는 자(연락처)', '이전되는 나라', '이전 시기·방법', '이전 항목', '이용 목적', '보유·이용 기간',
     ]);
@@ -106,14 +106,15 @@ describe('privacy policy page', () => {
     expect(document.getElementById('privacy-previous')).not.toBeNull();
   });
 
-  // Newest first: the 2026-11-30 version (12 articles, opened by the notice), then the one before it (4).
+  // Newest first: the 2026-12-17 version (opened by the notice), the 2026-11-30 version (12 articles each), then the one before them (4).
   it.each(LANGS)('%s: every previous version keeps its articles and says until when it applied', (lang) => {
     show(lang);
     const versions = [...document.querySelectorAll('details')];
-    expect(versions.map((d) => d.querySelectorAll('h3').length)).toEqual([12, 4]);
+    expect(versions.map((d) => d.querySelectorAll('h3').length)).toEqual([12, 12, 4]);
     expect(versions[0].id).toBe('privacy-previous');
     expect(versions[0].querySelector('summary')!.textContent).toContain(formatPolicyDate(PRIVACY_EFFECTIVE_DATE, lang, -1));
-    expect(versions[1].querySelector('summary')!.textContent).toContain(formatPolicyDate('2026-11-29', lang));
+    expect(versions[1].querySelector('summary')!.textContent).toContain(formatPolicyDate('2026-12-16', lang));
+    expect(versions[2].querySelector('summary')!.textContent).toContain(formatPolicyDate('2026-11-29', lang));
     expect(document.getElementById('article-12')!.textContent).toContain(formatPolicyDate(PRIVACY_EFFECTIVE_DATE, lang));
   });
 
@@ -142,16 +143,13 @@ describe('privacy policy page', () => {
       noCopy: '您要求删除（第八条）而删除的行程，不保留恢复用副本',
     },
   };
-  it.each(LANGS)('%s: one retention row keeps deleted-itinerary copies 30 days (none on a deletion request); notice and history name it', (lang) => {
+  it.each(LANGS)('%s: one retention row keeps deleted-itinerary copies 30 days (none on a deletion request); history names it', (lang) => {
     show(lang);
     const t = DELETED_COPY[lang];
     const rows = [...document.querySelectorAll('#article-3 tbody tr')].map((tr) => tr.textContent || '');
     const copy = rows.filter((row) => row.includes(t.row));
     expect(copy).toHaveLength(1);
     for (const part of [t.period, t.held, t.noCopy]) expect(copy[0]).toContain(part);
-    const note = document.querySelector('[role="note"]')!.textContent!;
-    expect(note).toContain(t.row);
-    expect(note).toContain(t.period);
     expect(document.getElementById('article-12')!.textContent!.toLowerCase()).toContain(t.row.toLowerCase());
   });
 
@@ -187,12 +185,11 @@ describe('privacy policy page', () => {
       method: '以无法恢复的方式删除（备份及您上传的文件，在下一项所述7日届满之后）',
     },
   };
-  it.each(LANGS)('%s: article 4 states the 7-day database backup and re-deletion after a restore; the notice names it', (lang) => {
+  it.each(LANGS)('%s: article 4 states the 7-day database backup and re-deletion after a restore', (lang) => {
     show(lang);
     const article4 = document.getElementById('article-4')!.textContent!;
     expect(article4).toContain(BACKUP[lang].item);
     expect(article4).toContain(BACKUP[lang].again);
-    expect(document.querySelector('[role="note"]')!.textContent).toContain(BACKUP[lang].note);
   });
 
   it.each(LANGS)('%s: deleted uploaded files stay restorable 7 days, are never restored after a period end or deletion request; article 6 and 12 name it', (lang) => {
@@ -206,7 +203,6 @@ describe('privacy policy page', () => {
     // "the next item" must stay the backup item: nothing may come between the method line and it.
     const items = [...document.querySelectorAll('#article-4 li')].map((li) => li.textContent || '');
     expect(items[items.findIndex((item) => item.includes(t.method)) + 1]).toContain(t.item);
-    expect(document.querySelector('[role="note"]')!.textContent).toContain(t.filesNote);
     // Only the first Google LLC row (data storage) carries the extra 7 days.
     const lastCells = [...document.querySelectorAll('#article-6 tbody tr')].map((tr) => tr.querySelectorAll('td')[5].textContent || '');
     expect(lastCells[0]).toContain(t.transfer);
@@ -215,36 +211,54 @@ describe('privacy policy page', () => {
   });
 
   // 2026-12-17 revision (was 2026-12-10): paid AI planner bookings keep trip preparation details 180 days after payment (PR #1533).
-  it.each(LANGS)('%s: the trip preparation row, the notice and the history all carry the 180-day planner rule', (lang) => {
+  it.each(LANGS)('%s: the trip preparation row carries the 180-day planner rule and the history is newest first', (lang) => {
     vi.setSystemTime(EFFECTIVE - 1000);
     show(lang);
     expect(document.querySelector('#article-3 tbody tr')!.textContent).toContain('180');
-    expect(document.querySelector('[role="note"]')!.textContent).toContain('180');
     const history = document.getElementById('article-12')!.textContent!;
     expect(history).toContain(formatPolicyDate('2026-11-30', lang));
     expect(history.indexOf(formatPolicyDate(PRIVACY_EFFECTIVE_DATE, lang))).toBeLessThan(history.indexOf(formatPolicyDate('2026-11-30', lang)));
   });
 
-  // Must-visit revision (2026-12-09): the notice names it, says the pasted link and text are not stored and that only the
-  // places you add are saved; article 12 lists it in the 2026-12-17 line (operator 2026-12-13), before the 2026-11-30 line.
-  // Never "added to the itinerary".
-  const MUST_VISIT: Record<PolicyLang, { notice: string; saved: string; history: string }> = {
-    en: { notice: 'must-visit places', saved: 'Only the places you add are saved with your itinerary', history: 'used to find must-visit places' },
-    ko: { notice: '꼭 갈 곳', saved: '손님이 넣은 장소만 일정과 함께 저장합니다', history: '꼭 갈 곳을 찾으려고' },
-    ja: { notice: '必ず行く場所', saved: 'お客様が入れた場所のみ旅行プランと一緒に保存します', history: '必ず行く場所を探すために' },
-    zh: { notice: '必去地点', saved: '仅将您加入的地点与行程一起保存', history: '为查找必去地点' },
+  // Must-visit revision (2026-12-09): article 12 lists it in the 2026-12-17 line (operator 2026-12-13), before the 2026-11-30 line.
+  const MUST_VISIT: Record<PolicyLang, { history: string }> = {
+    en: { history: 'used to find must-visit places' },
+    ko: { history: '꼭 갈 곳을 찾으려고' },
+    ja: { history: '必ず行く場所を探すために' },
+    zh: { history: '为查找必去地点' },
   };
-  it.each(LANGS)('%s: the notice and article 12 name the must-visit link revision', (lang) => {
+  it.each(LANGS)('%s: article 12 names the must-visit link revision in the 2026-12-17 line', (lang) => {
     vi.setSystemTime(EFFECTIVE - 1000);
     show(lang);
-    const note = document.querySelector('[role="note"]')!.textContent!;
-    expect(note).toContain(MUST_VISIT[lang].notice);
-    expect(note).toContain(MUST_VISIT[lang].saved);
-    expect(note).not.toMatch(/일정에 넣어|added to your itinerary|旅行プランに入れます|加进行程/);
     const history = document.getElementById('article-12')!.textContent!;
-    const first = history.indexOf(`${formatPolicyDate(PRIVACY_EFFECTIVE_DATE, lang)}`);
+    const first = history.indexOf(formatPolicyDate('2026-12-17', lang));
     expect(history.indexOf(MUST_VISIT[lang].history)).toBeGreaterThan(first);
     expect(history.indexOf(MUST_VISIT[lang].history)).toBeLessThan(history.indexOf(formatPolicyDate('2026-11-30', lang)));
+  });
+
+  // 2026-12-27 revision (2026-12-19): Discord gets operator alerts without anything that identifies the customer, and dispatch
+  // requests go through a messenger the 'Company' cannot delete from. The notice, articles 5-7 and article 12 all say it.
+  const MESSENGER: Record<PolicyLang, { messenger: string; notSent: string; flight: string; gone: string }> = {
+    en: { messenger: 'through a messenger such as KakaoTalk', notSent: 'names, contact details, email addresses, addresses and requests are not sent', flight: '(for airport transfers) flight number, terminal and number of bags', gone: "removed from the driver's chat" },
+    ko: { messenger: '카카오톡 같은 메신저로 전달하', notSent: '이름·연락처·이메일·주소·요청사항은 보내지 않음', flight: '(공항 이동 시) 항공편명·터미널·짐 개수', gone: '기사의 대화창에서 지워집니다' },
+    ja: { messenger: 'カカオトークなどのメッセンジャーで送り', notSent: '氏名・連絡先・メールアドレス・住所・リクエストは送信しません', flight: '（空港送迎の場合）フライト番号・ターミナル・荷物の数', gone: 'ドライバーのチャットから削除されます' },
+    zh: { messenger: '通过KakaoTalk等即时通讯软件发送', notSent: '不发送姓名、联系方式、电子邮箱、地址及需求', flight: '（机场接送时）航班号、航站楼、行李件数', gone: '从司机的聊天窗口中删除' },
+  };
+  it.each(LANGS)('%s: Discord alerts and messenger dispatch are in articles 5 to 7, the notice and article 12', (lang) => {
+    vi.setSystemTime(EFFECTIVE - 1000);
+    show(lang);
+    const t = MESSENGER[lang];
+    const text = (id: string) => document.getElementById(id)!.textContent!;
+    expect(text('article-5')).toContain('Discord Inc.');
+    expect(text('article-5')).toContain(t.notSent);
+    expect([...document.querySelectorAll('#article-6 tbody tr')].filter((tr) => tr.textContent!.includes('Discord Inc.'))).toHaveLength(1);
+    expect(text('article-7')).toContain(t.messenger);
+    expect(text('article-7')).toContain(t.flight);
+    expect(text('article-7')).not.toContain(t.gone);
+    for (const place of [document.querySelector('[role="note"]')!.textContent!, text('article-12')]) {
+      expect(place).toContain('Discord Inc.');
+      expect(place).toContain(t.messenger);
+    }
   });
 
   it.each(LANGS)('%s: the cookie article links to the overseas transfer article', (lang) => {

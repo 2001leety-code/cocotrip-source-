@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { LINK_PLACES_OPEN_DATE, PREVIOUS_PRIVACY, PREVIOUS_VERSIONS, PRIVACY_EFFECTIVE_DATE, formatPolicyDate, isRevisionPending } from '../../src/pages/privacyVersions';
 import { LINK_PLACES_OPEN_DATE as SERVER_LINK_PLACES_OPEN_DATE } from '../../api/link-places.js';
 import { PRIVACY_20261130 } from '../../src/pages/privacy20261130';
+import { PRIVACY_20261217 } from '../../src/pages/privacy20261217';
 
 const read = (p: string) => readFileSync(resolve(__dirname, '../..', p), 'utf-8');
 const src = read('src/pages/Privacy.tsx');
@@ -161,7 +162,7 @@ describe('privacy policy articles', () => {
     expect(count(items)).toBe(1);
     expect(count(footer)).toBe(1);
     expect(count(saved)).toBe(2);
-    expect(count(notStored)).toBe(2);
+    expect(count(notStored)).toBe(1); // the article 5 footer; the notice that also said it is in the frozen 2026-12-17 text
   });
 
   // #1555 revision bundle (2026-12-12), one place each per language unless said otherwise:
@@ -207,8 +208,9 @@ describe('privacy policy articles', () => {
     ['ko', "제휴 숙소의 QR 카드나 숙소가 알려 준 링크로 사이트를 열어 예약하거나 결제를 시도한 경우: 카드나 링크에 들어 있는 숙소 코드. 이 코드에는 손님을 알아볼 수 있는 정보가 들어 있지 않습니다. 쿠키 동의와 관계없이 그 예약·결제 기록과 함께 저장되어 제3조의 계약·결제 기록과 같은 기간 동안 보관하며, 그 숙소와 소개비를 정산하는 데에만 씁니다. 숙소에는 그 코드로 들어온 예약 건수만 알립니다. 코드는 손님 기기에 저장하지 않습니다.", "제1조·제2조: 제휴 숙소의 QR 카드나 숙소가 알려 준 링크로 사이트를 열어 예약하거나 결제를 시도하면, 그 안의 숙소 코드를 그 예약·결제 기록과 함께 저장하고(쿠키 동의와 관계없음, 손님을 알아볼 수 있는 정보가 없고 손님 기기에는 저장하지 않음) 그 숙소와 소개비를 정산하는 데에만 씁니다.", "제1조·제2조에 제휴 숙소 QR 카드·링크의 숙소 코드(예약·결제 기록과 함께 저장, 소개비 정산에만 씀)를 더했습니다."],
     ['ja', "提携宿泊施設のQRカードまたは宿泊施設から案内されたリンクからサイトを開いて予約した場合、または支払いを試みた場合：カードまたはリンクに含まれる宿泊施設コード。このコードにはお客様を特定できる情報は含まれません。Cookieへの同意の有無にかかわらずその予約・決済の記録と一緒に保存し、第3条の契約・決済の記録と同じ期間保管し、その宿泊施設との紹介料の精算にのみ使います。宿泊施設には、そのコードから入った予約の件数のみを伝えます。コードはお客様の端末には保存しません。", "第1条・第2条：提携宿泊施設のQRカードまたは宿泊施設から案内されたリンクからサイトを開いて予約するか、支払いを試みると、そこに含まれる宿泊施設コードをその予約・決済の記録と一緒に保存し（Cookieへの同意の有無にかかわらず。お客様を特定できる情報は含まれず、お客様の端末には保存しません）、その宿泊施設との紹介料の精算にのみ使います。", "第1条・第2条に、提携宿泊施設のQRカード・リンクの宿泊施設コード（予約・決済の記録と一緒に保存し、紹介料の精算にのみ使う）を加えました。"],
     ['zh', "通过合作住宿的二维码卡片或住宿提供的链接打开网站并预订或尝试付款时：卡片或链接中包含的住宿代码。该代码不含任何可识别您身份的信息。无论您是否同意Cookie，该代码都会与该预订及付款记录一起保存，保存期限与第三条的合同及付款记录相同，且仅用于与该住宿结算介绍费。本公司向该住宿告知的仅为通过其代码产生的预订数量。本公司不会将该代码保存在您的设备上。", "第一条、第二条：通过合作住宿的二维码卡片或住宿提供的链接打开网站并预订或尝试付款时，其中的住宿代码将与该预订及付款记录一起保存（与是否同意Cookie无关；该代码不含可识别您身份的信息，本公司也不会将其保存在您的设备上），且仅用于与该住宿结算介绍费。", "并在第一条、第二条中新增合作住宿二维码卡片或链接中的住宿代码（与预订及付款记录一起保存，仅用于结算介绍费）。"],
-  ])('partner accommodation code: article 1, notice and article 12 (%s)', (_lang, item, notice, history) => {
-    for (const line of [item, notice, history]) expect(count(line), line).toBe(1);
+  ])('partner accommodation code: article 1, the 2026-12-17 notice and article 12 (%s)', (_lang, item, notice, history) => {
+    for (const line of [item, history]) expect(count(line), line).toBe(1);
+    expect(JSON.stringify(PRIVACY_20261217)).toContain(JSON.stringify(notice).slice(1, -1));
   });
 
   // Article 2 referral-fee purpose (operator 2026-12-12 "넣음": #1563's monthly table looks at the booking's site language and
@@ -231,11 +233,10 @@ describe('privacy policy articles', () => {
     expect(folders).toEqual(['reviews', 'free_claims', 'tours', 'community']);
   });
 
-  // Checked 2026-11-20 (setting names only, no values): production has no DISCORD_WEBHOOK_URL, so api/_shared/notify.js
-  // copies no alert to Discord. Setting it would send every operator alert there too, so add Discord Inc. (USA) to
-  // articles 5 and 6 first. Telegram's privacy policy names no country.
+  // Telegram's privacy policy names no country. Discord Inc. (USA) is in articles 5 and 6 since the 2026-12-27 revision: it gets
+  // operator alerts with everything that identifies the customer left out (api/_shared/notify.js sendDiscord).
   it('names no recipient the service does not use and no country the recipient does not state', () => {
-    expect(src).not.toMatch(/Discord|telegram\.org\/support|Arab Emirates|아랍에미리트|アラブ首長国連邦|阿拉伯联合酋长国/);
+    expect(src).not.toMatch(/telegram\.org\/support|Arab Emirates|아랍에미리트|アラブ首長国連邦|阿拉伯联合酋长国/);
   });
 
   it.each(MESSENGERS)('%s is named as a messenger company in every language', (name) => {
@@ -267,8 +268,10 @@ describe('privacy policy articles', () => {
     const sha = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
     expect(sha(PREVIOUS_PRIVACY)).toBe('669b4a436e716a3c');
     expect(sha(PRIVACY_20261130)).toBe('69dfe433c612058f');
-    expect(PREVIOUS_VERSIONS.map((v) => v.nextEffective)).toEqual([PRIVACY_EFFECTIVE_DATE, '2026-11-30']);
-    expect(PREVIOUS_VERSIONS.map((v) => v.text)).toEqual([PRIVACY_20261130, PREVIOUS_PRIVACY]);
+    // 2026-12-17 text (origin/main b79ca794 Privacy.tsx CONTENT with its date), frozen when the 2026-12-27 revision was made.
+    expect(sha(PRIVACY_20261217)).toBe('35230c4eb1b42d1f');
+    expect(PREVIOUS_VERSIONS.map((v) => v.nextEffective)).toEqual([PRIVACY_EFFECTIVE_DATE, '2026-12-17', '2026-11-30']);
+    expect(PREVIOUS_VERSIONS.map((v) => v.text)).toEqual([PRIVACY_20261217, PRIVACY_20261130, PREVIOUS_PRIVACY]);
   });
 
   // The must-visit rows are in the 2026-12-17 revision (operator 2026-12-13), the one right after the 11/30 text. Opening
