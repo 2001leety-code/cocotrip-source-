@@ -88,6 +88,24 @@ describe('buildGallerySlides — legacy images[] 폴백 (정적 투어 무영향
   });
 });
 
+describe('buildGallerySlides — 로컬 사진의 작은 사본 (두 갈래 모두)', () => {
+  const LOCAL = '/hero-gyeongju.webp';
+  const COPIES = /^\/gallery-images\/\S+-480\.webp 480w, /;
+
+  it('images[] 와 variants 없는 photos[] 둘 다 srcSet 이 붙고 src 는 원본 그대로', () => {
+    const photos = [{ url: LOCAL, legacy_public_path: LOCAL }] as TourPhoto[];
+    for (const [slide] of [buildGallerySlides([LOCAL]), buildGallerySlides([], photos)]) {
+      expect(slide.src).toBe(LOCAL);
+      expect(slide.srcSet).toMatch(COPIES);
+    }
+  });
+
+  it('variants 가 있으면 variants 가 먼저다', () => {
+    const photos = [{ url: LOCAL, legacy_public_path: LOCAL, variants: { '400': 'https://s/400.webp' } }] as TourPhoto[];
+    expect(buildGallerySlides([], photos)[0].srcSet).toBe('https://s/400.webp 400w');
+  });
+});
+
 // 2026-12-12 web-10-14: 갤러리 출처 줄은 갤러리가 실제로 그리는 원천(buildGallerySlides 와 같은 규칙)으로 판정.
 describe('galleryHasKoglPhoto — buildGallerySlides 와 같은 원천 규칙', () => {
   const KOGL = '/Type1_광장시장_한국관광공사 이범수_84cpaa(1).jpg';

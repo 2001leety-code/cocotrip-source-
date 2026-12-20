@@ -93,8 +93,10 @@ describe('sitemap ↔ 색인 manifest 일치', () => {
   it('lastmod 는 실제 콘텐츠 변경일만 반영하고 수정하지 않은 페이지의 날짜는 유지한다', () => {
     const changed = [
       '/guide',
+      '/guide/2026-korea-winter-guide-skiing-ice',
       '/guide/gyeongju-koreas-open-air-museum-guide',
       '/guide/how-weak-won-makes-korea-cheaper-for',
+      '/guide/kpop-big-4-hq-tour-seoul-hybe-sm-jyp-yg',
       '/guide/best-temple-stays-in-korea-2026-guide',
       '/guide/korea-sim-card-vs-esim-vs-pocket-wifi',
       '/guide/seoul-k-beauty-shopping-2026-olive',
@@ -130,14 +132,19 @@ describe('sitemap ↔ 색인 manifest 일치', () => {
       '/region/gyeongju',
       '/region/jeonju',
     ]);
-    expect(lastmods).toEqual(changed.map((url) => [
-      url,
-      updatedOnOctober5.has(new URL(url).pathname) ? '2026-10-05' : '2026-08-29',
-    ]));
+    const updatedOnDecember20 = new Set([
+      '/guide/2026-korea-winter-guide-skiing-ice',
+      '/guide/kpop-big-4-hq-tour-seoul-hybe-sm-jyp-yg',
+    ]);
+    const dateOf = (path: string) => {
+      if (updatedOnDecember20.has(path)) return '2026-12-20';
+      return updatedOnOctober5.has(path) ? '2026-10-05' : '2026-08-29';
+    };
+    expect(lastmods).toEqual(changed.map((url) => [url, dateOf(new URL(url).pathname)]));
 
-    for (const guide of guidesIndex.filter((item) => updatedOnOctober5.has(`/guide/${item.slug}`))) {
+    for (const guide of guidesIndex.filter((item) => dateOf(`/guide/${item.slug}`) !== '2026-08-29')) {
       const document = JSON.parse(read('src', 'content', 'guides', `${guide.slug}.json`));
-      expect(guide.updated).toBe('2026-10-05');
+      expect(guide.updated).toBe(dateOf(`/guide/${guide.slug}`));
       expect(document.updated).toBe(guide.updated);
     }
   });
