@@ -132,6 +132,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// 2026-12-20: 장바구니 손님 — 일반 메일 주소·영문 이름이어도 받은 화면 언어로 메일·PDF 를 만든다. 없으면 예전처럼 짐작(여기선 en).
+it.each([['ja', 'ja'], ['zh', 'zh'], ['ko', 'ko'], [undefined, 'en']])('requested language %s → mail and PDF in %s', async (language, expected) => {
+  seed();
+  await run({ language });
+  expect(seen.templateArgs.map((a) => a[2])).toEqual([expected]);
+  expect(seen.confirm.map((a) => a[6])).toEqual([expected]);
+  expect(seen.pdf.map((b) => b.language)).toEqual([expected]);
+});
+
 describe('booking-processor — 예약자(폼) 이름·이메일 (결정 d)', () => {
   it('시트·PDF·지갑·기본 템플릿 메일·텔레그램 두 알림이 모두 폼 이름·이메일, 문서의 PayPal 값은 그대로', async () => {
     seed();

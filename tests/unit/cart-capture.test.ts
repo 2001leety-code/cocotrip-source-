@@ -76,6 +76,15 @@ describe('buildCartChildBookings — 라인 child + fan-out', () => {
     expect(out[0].bookingDoc.captureID).toBe('CAP1');
     expect(out[0].bookingDoc.pickupLocation).toBe('명동');
   });
+  it('손님 언어 — 아는 네 가지만 예약 문서와 처리기 값에, 더럽혀진 기록 값은 열쇠째 없음', () => {
+    for (const language of ['ko', 'en', 'ja', 'zh']) for (const c of buildCartChildBookings('ORD9', { ...snapshot, language }, {})) {
+      expect([c.bookingDoc.language, c.processorPayload.language]).toEqual([language, language]);
+    }
+    for (const language of [undefined, null, '', 'fr', 'KO', '__proto__', 1, {}, ['ko']]) for (const c of buildCartChildBookings('ORD9', { ...snapshot, language } as never, {})) {
+      expect(c.bookingDoc).not.toHaveProperty('language');
+      expect(c.processorPayload).not.toHaveProperty('language');
+    }
+  });
   it('픽업 칸 링크·길이 막기(운영자 결정 C) — 예약 문서와 처리기 값 둘 다, 스냅샷은 그대로', () => {
     const raw = '명동 https://evil.example/pay www.evil.example ' + 'a'.repeat(300);
     const snap = { ...snapshot, lines: [{ ...snapshot.lines[0], booking: { ...snapshot.lines[0].booking, pickupLocation: raw } }, snapshot.lines[1]] };

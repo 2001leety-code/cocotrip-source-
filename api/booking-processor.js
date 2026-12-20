@@ -541,7 +541,7 @@ const originalHandler = async (event) => {
       || isCustomEstimateProduct((storedBooking && storedBooking.productType) || product),
   };
 
-  // 2026-07-17: 고객이 결제한 화면의 실제 UI 언어를 우선 사용. 미전달(구 클라이언트·cart 경로)
+  // 2026-07-17: 고객이 결제한 화면의 실제 UI 언어를 우선 사용. 미전달(구 클라이언트·2026-12-20 이전 장바구니 주문)
   // 이면 기존 휴리스틱(이메일 도메인·이름 문자) 폴백 — gmail 일본인이 영어 이메일 받던 갭 해소.
   const VALID_LANGS = new Set(['en', 'ko', 'ja', 'zh']);
   const language = VALID_LANGS.has(requestedLanguage) ? requestedLanguage : detectLanguage(payerEmail, payerName);

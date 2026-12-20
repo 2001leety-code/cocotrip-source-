@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-const state = vi.hoisted(() => ({ db: null, calls: [], charged: '', captureOverride: null }));
+const state = vi.hoisted(() => ({ db: null, calls: [], processor: [], processorStatus: 200, charged: '', captureOverride: null }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => state.db }));
 vi.mock('firebase-admin/firestore', async () => {
   const { FieldValue } = await import('../../tests/helpers/fake-firestore.js');
@@ -39,7 +39,7 @@ beforeEach(() => {
     const writes = [];
     return { set(ref, data, options) { writes.push(() => ref.set(data, options)); }, async commit() { for (const write of writes) await write(); } };
   };
-  state.calls = []; state.charged = ''; state.captureOverride = null; cookieJar = '';
+  state.calls = []; state.processor = []; state.processorStatus = 200; state.charged = ''; state.captureOverride = null; cookieJar = '';
   vi.stubGlobal('fetch', vi.fn(async (input, init = {}) => {
     const url = String(input); state.calls.push(url);
     if (url === 'https://paypal.invalid/v2/checkout/orders') {
@@ -49,7 +49,10 @@ beforeEach(() => {
     if (url === `https://paypal.invalid/v2/checkout/orders/${ORDER}/capture`) {
       return new Response(JSON.stringify({ id: ORDER, status: 'COMPLETED', payer: { email_address: 'guest@example.invalid', name: { given_name: 'Synthetic' } }, purchase_units: [{ payments: { captures: [{ id: 'CAP-SYNTHETIC', status: 'COMPLETED', amount: { value: state.captureOverride || state.charged, currency_code: 'USD' } }] } }] }), { status: 200 });
     }
-    if (url === 'https://cocotripkr.com/api/booking-processor') return new Response(JSON.stringify({ ok: true, data: { outcome: 'completed' } }), { status: 200 });
+    if (url === 'https://cocotripkr.com/api/booking-processor') {
+      state.processor.push(JSON.parse(init.body));
+      return new Response(JSON.stringify(state.processorStatus === 200 ? { ok: true, data: { outcome: 'completed' } } : { ok: false }), { status: state.processorStatus });
+    }
     throw new Error(`Blocked unexpected boundary: ${url}`);
   }));
 });
@@ -203,4 +206,52 @@ it('keeps an older cart total and allocates its rounding difference exactly', as
   expect(state.db.__get(`bookings/${ORDER}__L0`).amountUSD).toBe('235.50');
   expect(state.db.__get(`bookings/${ORDER}__L1`).amountUSD).toBe('235.50');
   expect(state.db.__get(`bookings/${ORDER}__L0`).capturedExchangeRate).toBe(1400);
+});
+
+// 2026-12-20: 장바구니 확인 메일도 손님이 보던 화면 언어로 — 주문 기록이 언어를 담고 자식 예약·처리기가 그대로 쓴다.
+const bought = async (body, capture = {}) => {
+  const created = await call(createCartOrder, { items: [item('a'), item('b')], ...body });
+  expect(created.status, JSON.stringify(created.json)).toBe(200);
+  const captured = await call(captureCartOrder, { orderID: ORDER, ...capture });
+  expect(captured.status, JSON.stringify(captured.json)).toBe(200);
+  return [0, 1].map((i) => state.db.__get(`bookings/${ORDER}__L${i}`));
+};
+
+it.each(['ko', 'en', 'ja', 'zh'])('carries the guest language %s from create to both bookings and both processor calls, once', async (language) => {
+  // 주문을 만든 뒤 화면 언어를 바꿔 결제해도 주문 때 언어가 남는다(복구·재시도와 같은 값).
+  const children = await bought({ language }, { language: language === 'zh' ? 'ko' : 'zh' });
+  expect(state.db.__get(`cart_orders/${ORDER}`).language).toBe(language);
+  expect(children.map((c) => c.language)).toEqual([language, language]);
+  expect(children.some((c) => 'userEmail' in c)).toBe(false);
+  expect(state.processor.map((p) => p.language)).toEqual([language, language]);
+  const replay = await call(captureCartOrder, { orderID: ORDER, language: 'zh' });
+  expect(replay.json.replayed).toBe(true);
+  expect(state.calls.filter(url => url.endsWith('/capture'))).toHaveLength(1);
+  expect(state.processor).toHaveLength(2);
+});
+
+it.each([['missing', undefined], ['fr', 'fr'], ['prototype', '__proto__'], ['object', {}], ['array', ['ko']], ['empty', ''], ['number', 123], ['null', null], ['capitals', 'KO']])(
+  'an unusable language (%s) never blocks or changes the payment and leaves no language behind', async (_name, language) => {
+    const children = await bought(language === undefined ? {} : { language }, { language: 'ja' });
+    expect(state.db.__get(`cart_orders/${ORDER}`).language).toBeNull();
+    for (const row of [...children, ...state.processor]) expect('language' in row).toBe(false);
+    expect(state.processor).toHaveLength(2);
+    expect(state.charged).toBe('518.00');
+    expect(children.map((c) => c.amountUSD)).toEqual(['259.00', '259.00']);
+  });
+
+it('the language changes no amount', async () => {
+  const children = await bought({ language: 'ja' });
+  expect(state.charged).toBe('518.00');
+  expect(state.db.__get(`cart_orders/${ORDER}`).usdAmount).toBe('518.00');
+  expect(children.map((c) => c.amountUSD)).toEqual(['259.00', '259.00']);
+});
+
+it('a failed processor call keeps the language for the retry', async () => {
+  state.processorStatus = 500;
+  await bought({ language: 'ja' });
+  for (const i of [0, 1]) {
+    const retry = state.db.__get(`pending_processor_retries/${ORDER}__L${i}`);
+    expect(retry).toMatchObject({ status: 'pending', lastFailureReason: 'http-500', payload: { language: 'ja' } });
+  }
 });
