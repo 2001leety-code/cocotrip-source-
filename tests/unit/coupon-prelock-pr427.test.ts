@@ -139,8 +139,8 @@ describe('PR #427 CY4 — coupon-fail releases the order lock so the user can re
     const couponCatchIdx = src.indexOf('catch (couponErr)');
     const section = src.slice(couponCatchIdx, couponCatchIdx + 2500);
     expect(section).toMatch(/res\.writeHead\(\s*409/);
-    // r21: releaseTransient = claim release with proof, record delete without proof
-    expect(section).toMatch(/!COUPON_REJECTIONS\.includes\(code\)[\s\S]*releaseTransient\(\)[\s\S]*res\.writeHead\(503/);
+    // r21: releaseTransient = claim release with proof, record delete without proof (2026-12-20: + the coupon this order reserved)
+    expect(section).toMatch(/!COUPON_REJECTIONS\.includes\(code\)[\s\S]*releaseTransient\(_snapDiscount === undefined \? null : couponLockRef\)[\s\S]*res\.writeHead\(503/);
   });
 });
 
