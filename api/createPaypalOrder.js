@@ -13,7 +13,7 @@ import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { isPastCutoff, getCutoffHours } from './_shared/booking-cutoff.js';
 import { checkAiPlannerCouponPolicy, isAiPlannerProduct } from './_shared/ai-planner-policy.js';
 import { checkPlannerOrderInput, normalizePrepayInput, loadPrepayFoodIndex, prepaySnapshotFields, isPrepayCheckedProduct } from './_shared/prepay-coverage.js';
-import { acquireSlotLock, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
+import { acquireSlotLock, fetchServerSlotCapacity, releaseSlotLock } from './_shared/slot-capacity.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { resolveMultiDayCheckoutKrw, multiDayListBaseKrw, captainPremiumKrw, packageVehicleKrw } from './_shared/charter-multiday-price.js';
 import { verifyCouponForCharge } from './_shared/coupon-charge.js';
@@ -429,8 +429,17 @@ export default async function handler(req, res) {
       }
     }
 
+    // 🔴 2026-12-20: 서버가 이 주문에서 **실제로 깎은 것** 하나(없으면 null). 주문 스냅샷에 저장하고, capture 는 쿠폰 소진·
+    //   프로모 집계를 이 값으로만 정한다(capture 때 로그인이 풀렸거나 쿠폰이 적용 안 된 주문에서 어긋나지 않게).
+    //   쿠폰 주인 = 같은 스냅샷의 ownerUid(아래에서 같은 사람일 때만 적용).
+    let appliedDiscount = null;
+    const krwBeforeDiscount = krwAmount;
+
     // v2 ON 시 EARLY50 비활성 (운영자 2026-06-07 '일단 끄기'). OFF 시 현행 20%.
-    if (!discountV2 && promoCode === 'EARLY50') krwAmount = Math.round(krwAmount * 0.8);
+    if (!discountV2 && promoCode === 'EARLY50') {
+      krwAmount = Math.round(krwAmount * 0.8);
+      appliedDiscount = { kind: 'promo', promoCode: 'EARLY50' };
+    }
 
     // v2: 개인 쿠폰을 실제 청구가에 적용 (표시=청구). 검증 실패=정가(안전).
     // ⚠️ discountV2 게이트 유지 필수 — capturePaypalOrder 의 쿠폰 소진(isUsed pre-lock)도 같은
@@ -441,15 +450,22 @@ export default async function handler(req, res) {
     // minOrderUSD(발급 조건): 할인 전 주문액 미달 시 미적용(정가) — 표시단(applyPromoCode)도 동일 강제.
     let fixedCoupon = null;
     if (discountV2 && couponDocId && couponUserId && !isAiPlanner) {
-      const cv = await verifyCouponForCharge(initAdminDb('createPaypalOrder-coupon'), couponUserId, couponDocId, productType);
+      // 🔴 2026-12-20: 쿠폰 주인이 로그인한 주문만 깎는다. capture 가 스냅샷을 믿고 쿠폰을 소진하므로 소유 확인은 여기서 끝낸다
+      //   (안 하면 남의 쿠폰을 소진시킬 수 있다 — capture 의 2026-06-19 IDOR 가드와 같은 규칙).
+      //   번호 형식 = capture 와 해제 쪽이 받는 형식(안 맞으면 나중에 해제가 안 된다).
+      const cv = ownerUid === couponUserId && /^[A-Za-z0-9_-]{1,128}$/.test(String(couponDocId))
+        ? await verifyCouponForCharge(initAdminDb('createPaypalOrder-coupon'), couponUserId, couponDocId, productType)
+        : { valid: false };
       const _minUsd = cv.valid ? (cv.minOrderUSD || 0) : 0;
       const _minOk = _minUsd <= 0 || krwAmount >= _minUsd * ((SPEC && SPEC.charter_usd_fix_rate) || 1350);
       if (cv.valid && !_minOk) {
         console.warn('[createPaypalOrder] coupon below minOrderUSD — 미적용(정가):', couponDocId, `$${_minUsd}`);
       } else if (cv.valid && cv.kind === 'fixed') {
         fixedCoupon = cv;
+        appliedDiscount = { kind: 'fixed', couponDocId };
       } else if (cv.valid) {
         krwAmount = Math.round(krwAmount * (1 - cv.discountPct / 100));
+        appliedDiscount = { kind: 'percent', couponDocId };
         console.log('[createPaypalOrder] coupon applied:', couponDocId, cv.discountPct + '%');
       }
     }
@@ -479,6 +495,7 @@ export default async function handler(req, res) {
     //   결제한 슬롯의 pending 이 sweep 으로 풀려 오버부킹이 됐다. cart 형제 경로는 이미
     //   cart_orders 스냅샷의 라인 booking 을 신뢰원으로 쓴다 — 같은 계약을 단건에도 적용.
     let slotBooking = null;
+    let slotLockId = null;
     if (verifiedSlotPricing && tourSlotId && tourId && bookingDate && Number.isFinite(slotCapacity) && slotCapacity > 0) {
       const adminDb = initAdminDb('createPaypalOrder');
       if (!adminDb) {
@@ -488,6 +505,7 @@ export default async function handler(req, res) {
         // Capacity and price modifier both come from the one trusted source read above.
         // acquireSlotLock still performs the transactional live availability check.
         const effectiveCapacity = verifiedSlotPricing.capacity;
+        slotLockId = `PRELOCK-${Date.now()}-${tourSlotId}`;
         try {
           await acquireSlotLock({
             adminDb,
@@ -499,7 +517,7 @@ export default async function handler(req, res) {
             // 실제 PayPal orderId 는 아직 없음. capturePaypalOrder 가 confirmSlotLock
             // 호출 시 같은 slot+date 의 active pending 을 자동 소비 (orderId 매칭
             // 없이도 capacity 검증 + counter 갱신). pre-PayPal 식별자로 임시 사용.
-            orderId: `PRELOCK-${Date.now()}-${tourSlotId}`,
+            orderId: slotLockId,
           });
           // 잠금이 성립한 뒤에만 바인딩을 만든다 — 잠기지 않은 좌석을 capture 가 확정하면 안 된다.
           // 정원은 위 서버 재확인값(effectiveCapacity). readSlotFields 가 읽는 필드명과 동일 shape.
@@ -546,12 +564,24 @@ export default async function handler(req, res) {
       ? fixedUsd.toFixed(2)
       : (roundUsdWhole ? Math.round(_usdRaw) : _usdRaw).toFixed(2);
 
+    // 2026-12-20: 할인 상한·달러 반올림 뒤 청구액(USD)이 할인 전과 같으면 깎은 것이 없다 → 쿠폰을 쓰지 않은 주문으로 남긴다
+    //   (₩66,150 에 ₩500 쿠폰 = 전후 모두 $49 → 쿠폰만 사라지던 길).
+    if (appliedDiscount) {
+      const _krwBefore = discountV2 ? applyTotalDiscountCap(krwBeforeDiscount, listBaseKrw, TOTAL_DISCOUNT_CAP_PCT) : krwBeforeDiscount;
+      if (fixedUsd != null || Math.round(_krwBefore / usdToKrw) === Number(usdAmount)) appliedDiscount = null;
+    }
+
     // 프론트가 기대한 금액을 함께 보냈다면 서버 산정치와 대조한다(표시가≠청구가 차단).
     //   불일치면 결제를 만들지 않는다 — 손님이 본 금액과 다른 금액이 승인되는 일을 막는다.
     if (expectedUSD != null) {
       const clientUsd = Number(expectedUSD);
       if (!Number.isFinite(clientUsd) || Math.abs(clientUsd - Number(usdAmount)) > 0.005) {
         console.warn('[createPaypalOrder] client/server amount mismatch:', { productType, clientUsd: expectedUSD, serverUsd: usdAmount });
+        // 주문을 안 만들므로 방금 잡은 자리도 바로 푼다(안 풀면 다시 시도하는 같은 손님이 10분간 매진 안내를 받는다). 실패 = TTL 이 푼다.
+        if (slotBooking) {
+          await releaseSlotLock({ adminDb: initAdminDb('createPaypalOrder'), tourId, date: bookingDate, slotId: tourSlotId, orderId: slotLockId })
+            .catch((e) => console.warn('[createPaypalOrder] slot release after mismatch failed:', e.message));
+        }
         res.writeHead(409, JSON_CORS);
         return res.end(JSON.stringify(_err(
           `표시 금액과 청구 금액이 다릅니다 (화면 $${expectedUSD} / 서버 $${usdAmount}). 새로고침 후 다시 시도해주세요.`,
@@ -609,6 +639,8 @@ export default async function handler(req, res) {
         //   this browser only, plus the verified owner uid (guest = null). Never the secret itself.
         recoveryDigest: checkoutCapability.digest,
         ownerUid: ownerUid || null,
+        // 🔴 2026-12-20: 실제로 깎은 할인. 모든 새 주문에 쓴다(null = 안 깎음, 칸 없음 = 이 변경 전 주문).
+        appliedDiscount,
         // 🔴 B6-1: AI 플래너 결제 전 검사를 통과한 서버 정규 입력·지문(다른 상품은 필드 없음).
         ...(prepayFields || {}),
         createdAt: new Date().toISOString(),

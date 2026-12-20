@@ -72,7 +72,7 @@ beforeEach(() => {
   effects.store.db = db.db;
   db.rows.set(`paypal_order_snapshots/${ORDER}`, {
     productType: 'airport_seoul_central', expectedUSD: '100.00', expectedKRW: 135000, expectedCurrency: 'USD', usdRate: 1350,
-    passengers: 2, dateStart: '2026-12-01', recoveryDigest: cap.digest, ownerUid: 'owner-uid',
+    passengers: 2, dateStart: '2026-12-01', recoveryDigest: cap.digest, ownerUid: 'buyer-uid',
   });
   provider = providerFetch([]);
   vi.stubGlobal('fetch', provider.impl);
@@ -145,6 +145,7 @@ describe('6 — unproven exceptions before the POST; coupon id format', () => {
     expect(db.rows.has(LOCK)).toBe(false);
   });
   it('an unexpected exception after the claim (unproven) → fixed-text 500 and the record is deleted (no stranger input left)', async () => {
+    db.rows.set(`paypal_order_snapshots/${ORDER}`, { ...db.rows.get(`paypal_order_snapshots/${ORDER}`), ownerUid: null }); // 2026-12-20: made without sign-in — another member never opens an attempt on an owned order
     effects.discountV2 = true;
     const realCollection = db.db.collection.bind(db.db);
     db.db.collection = ((name: string) => { if (name === 'users') throw new Error('Value for argument "documentPath" must point to a document'); return realCollection(name); }) as typeof db.db.collection;

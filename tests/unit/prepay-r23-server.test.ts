@@ -145,6 +145,7 @@ describe('r23-3 — the "posted" write before the POST fails (noPost)', () => {
   });
   it('unproven with a coupon: the coupon it pre-locked is released in the same delete', async () => {
     effects.discountV2 = true;
+    db.rows.set(`paypal_order_snapshots/${ORDER}`, { ...db.rows.get(`paypal_order_snapshots/${ORDER}`), ownerUid: null }); // 2026-12-20: made without sign-in — another member never opens an attempt on an owned order
     db.rows.set('users/attacker/coupons/C9', { isUsed: false });
     let atFailure: unknown = null;
     db.failNextMatching((path, value) => {

@@ -114,8 +114,8 @@ describe('PR #427 CY4 — coupon-fail releases the order lock so the user can re
   it('coupon catch block voids the used_paypal_orders lock (failure = UNKNOWN)', () => {
     const couponCatchIdx = src.indexOf('catch (couponErr)');
     expect(couponCatchIdx).toBeGreaterThan(-1);
-    const section = src.slice(couponCatchIdx, couponCatchIdx + 1500);
-    expect(section).toMatch(/voidOrUnknown\(`coupon-\$\{code\}`\)/);
+    const section = src.slice(couponCatchIdx, couponCatchIdx + 2200);
+    expect(section).toMatch(/voidOrUnknown\(`coupon-\$\{code\}`, couponLockRef\)/);
     expect(section).toMatch(/return unknownResponse\(\)/);
   });
 

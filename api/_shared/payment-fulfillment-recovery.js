@@ -115,6 +115,15 @@ export function isSameOrderProven({ req, flow, orderID, snapshot, verifiedUid })
   return !!verifiedUid && !!ownerUid && verifiedUid === ownerUid;
 }
 
+/**
+ * The order belongs to one member and the request is signed in as ANOTHER one (no sign-in is not another member).
+ * Such a request is only ever a same-order check: it opens no attempt, its input is never saved, and the answer
+ * carries no payer / booker name or e-mail.
+ */
+export function isOtherMember(snapshot, verifiedUid) {
+  return !!(snapshot && snapshot.ownerUid && verifiedUid && snapshot.ownerUid !== verifiedUid);
+}
+
 /** Snapshots created before capabilities existed carry neither field (deliberate legacy boundary). */
 export function isLegacyOpenSnapshot(snapshot) {
   return !(snapshot && (snapshot.recoveryDigest || snapshot.ownerUid));
@@ -248,8 +257,10 @@ export function validateIntent(intent) {
 /*
  * r22 intentProven: stored in the SAME write as the intent — did the request that wrote this input carry same-order proof?
  *   (missing = false). A same-order check (no input of its own) never replays an unproven input (see capture handlers).
+ * 2026-12-20 adoptLegacy=false (another member's request): a stale record without an input is not filled with this request's
+ *   input — it keeps the old duplicate answer, nothing is written.
  */
-export async function acquirePaymentAttempt({ db, orderID, flow, environment, requestKey, intent, userEmail = '', product = '', nowMs = Date.now(), createIfMissing = true, allowRecovery = true, intentProven = false }) {
+export async function acquirePaymentAttempt({ db, orderID, flow, environment, requestKey, intent, userEmail = '', product = '', nowMs = Date.now(), createIfMissing = true, allowRecovery = true, intentProven = false, adoptLegacy = true }) {
   if (!db) throw new Error('Firestore unavailable');
   const ref = db.collection(USED_ORDERS_COLLECTION).doc(orderID);
   const claimToken = randomUUID();
@@ -275,7 +286,7 @@ export async function acquirePaymentAttempt({ db, orderID, flow, environment, re
     if (!lock.intent) {
       // Legacy lock (pre-recovery deploy): captured or fresh pending keeps the old duplicate answer.
       const stale = lock.status === 'pending' && lock.createdAtMs && (nowMs - Number(lock.createdAtMs)) > LEGACY_STALE_MS;
-      if (lock.status === 'captured' || !stale) return { kind: 'duplicate', lock };
+      if (lock.status === 'captured' || !stale || !adoptLegacy) return { kind: 'duplicate', lock };
       const adopted = { ...lock, flow, environment, requestKey, intent, intentProven: intentProven === true, captureState: 'posted', claimToken, claimUntil: nowMs + CLAIM_LEASE_MS, stages: lock.stages || {} };
       tx.set(ref, adopted, { merge: true });
       return { kind: 'claimed', attempt: { ref, db, claimToken, lock: adopted, recovering: true } };
