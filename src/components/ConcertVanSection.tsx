@@ -69,18 +69,19 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
   const c = t.concertVan;
   const board = concertVanBoarding(language);
 
-  // While an order is open or a payment is being confirmed the clock of THAT show stands still (`paying`): the last pickup closing must
-  // not take the button away before it can answer. The order API checks the closing time itself. Every other show goes by the running clock.
-  const [pay, setPay] = useState<ConcertVanPayState>({ held: false, locked: false, krw: 0, usd: 0 });
+  // The clock stands still only while an order is being made, charged or checked: the form is locked and the list is away then, and what
+  // the guest is paying for must not close under it. An order that is merely open closes with its show: the server would not charge it any more.
+  const [pay, setPay] = useState<ConcertVanPayState>({ locked: false, krw: 0, usd: 0 });
   const [now, setNow] = useState(() => new Date());
   const onPay = useCallback((state: ConcertVanPayState) => {
     setPay(state);
-    if (!state.held) setNow(new Date()); // the clock runs again: what closed meanwhile goes now, not up to a minute later
+    if (!state.locked) setNow(new Date()); // the clock runs again: what closed meanwhile goes now, not up to a minute later
   }, []);
   useEffect(() => {
+    if (pay.locked) return;
     const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [pay.locked]);
 
   const shows = useMemo(() => getUpcomingConcerts(), []);
   const [pickedMonth, setMonth] = useState('');
@@ -145,10 +146,7 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
     revealStepTop(body.current);
   }, [browsing, showId]);
 
-  const [paying, setPaying] = useState<{ showId: string; at: Date } | null>(null);
-  if (pay.held !== !!paying) setPaying(pay.held ? { showId, at: now } : null);
-  const clockOf = (id: string) => (paying && paying.showId === id ? paying.at : now);
-  const rows = shows.map((show) => ({ show, open: openDays(show, clockOf(show.id)) }));
+  const rows = shows.map((show) => ({ show, open: openDays(show, now) }));
   const months = [...new Set(rows.flatMap(({ show, open }) => (open.length ? open : show.dates).map((d) => d.slice(0, 7))))].sort();
   const month = months.includes(pickedMonth) ? pickedMonth : ''; // the last show of that month may have closed on the open page
   const monthRows = rows.filter(({ show, open }) => !month || (open.length ? open : show.dates).some((d) => d.startsWith(month)));
@@ -160,7 +158,7 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
   const show = selected?.show;
   const showTime = show && date ? show.startTimes[date] : '';
   const dayOpen = !!selected && selected.open.includes(date);
-  const times = show && dayOpen ? concertVanPickupTimes(show.venueKey, date, showTime, clockOf(show.id)) : [];
+  const times = show && dayOpen ? concertVanPickupTimes(show.venueKey, date, showTime, now) : [];
   const roundtripClosed = dayOpen && times.length === 0;
   const ride = option === ROUNDTRIP && roundtripClosed ? '' : option;
   const roundtrip = ride === ROUNDTRIP;

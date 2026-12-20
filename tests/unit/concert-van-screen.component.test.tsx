@@ -364,7 +364,7 @@ describe('while a payment is being confirmed', () => {
     expect(document.querySelector('.cv-form')?.hasAttribute('inert')).toBe(false);
   });
 
-  it('back at the list with an order open: another show closes on time, the one being paid stays open to go back to', async () => {
+  it('an open order keeps no show open: every one closes on time, and the order of a closed one can no longer be charged', async () => {
     vi.useRealTimers();
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date('2027-01-01T07:59:00Z') }); // 16:59 in Korea: Fixture Two (2 January 17:00) has one minute left
     await show();
@@ -375,10 +375,13 @@ describe('while a payment is being confirmed', () => {
     act(() => { vi.advanceTimersByTime(3 * 60_000); });
     expect(row('Fixture Two')).toBeDisabled();
     act(() => { vi.advanceTimersByTime(5 * 60 * 60_000); }); // 22:02: Fixture Four itself (21:00) is past its line
-    expect(row('Fixture Four'), 'its order is still open').toBeEnabled();
+    expect(row('Fixture Four')).toBeDisabled();
+    fake.authFetch.mockClear();
+    await act(() => buttons[0].onApprove({ orderID: 'ORD-1' }));
+    expect(fake.authFetch).not.toHaveBeenCalled();
   });
 
-  it('a payment without an answer: another show chosen meanwhile goes by the running clock', async () => {
+  it('a payment without an answer stops no clock: what closed is closed, and the payment can still be checked', async () => {
     vi.useRealTimers();
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date('2026-12-30T11:59:00Z') }); // Fixture Five, 31 December 21:00: one minute left
     await show();
@@ -392,6 +395,11 @@ describe('while a payment is being confirmed', () => {
     const [closed, open] = days();
     expect(closed).toBeDisabled();
     expect(open).toBeEnabled();
+    act(() => { vi.advanceTimersByTime(2 * 24 * 60 * 60_000); }); // 1 January 21:02: Fixture One (2 January 18:00) and Fixture Five are closed too
+    expect(open).toBeDisabled();
+    answer(200, final());
+    fireEvent.click(button('Check this order'));
+    expect(factsIn(await screen.findByRole('dialog'))).toContain('Concert: Fixture One — Fixture One Tour');
   });
 
   it('the guest is back at the list when the payment is approved: the form with the payment message returns', async () => {
@@ -437,8 +445,12 @@ describe('while a payment is being confirmed', () => {
     fireEvent.click(await complete(ROUND, 'Fixture One', 0, '14:30'));
     await waitFor(() => expect(buttons.length).toBeGreaterThan(0));
     vi.setSystemTime(new Date('2027-01-01T05:31:00Z')); // 14:31 in Korea, the day before
-    answer(409, { ok: false, code: 'PAYMENT_NOT_CAPTURED', paymentStatus: 'NOT_CAPTURED', orderID: 'ORD-1', error: 'SERVER TEXT', preCaptureCode: 'BOOKING_CLOSED' });
-    await act(() => buttons[buttons.length - 1].onApprove({ orderID: 'ORD-1' }));
+    let reply: () => void = () => {}; // like a real network: the answer comes after the page has shown that it is waiting
+    fake.authFetch.mockImplementation(() => new Promise((done) => { reply = () => done({ ok: false, status: 409, json: async () => ({ ok: false, code: 'PAYMENT_NOT_CAPTURED', paymentStatus: 'NOT_CAPTURED', orderID: 'ORD-1', error: 'SERVER TEXT', preCaptureCode: 'BOOKING_CLOSED' }) }); }));
+    let captured: Promise<void> = Promise.resolve();
+    act(() => { captured = buttons[buttons.length - 1].onApprove({ orderID: 'ORD-1' }); });
+    expect(document.querySelector('.cv-form')?.hasAttribute('inert')).toBe(true);
+    await act(async () => { reply(); await captured; });
     const pickups = screen.getByLabelText(c.pickup) as HTMLSelectElement;
     await waitFor(() => expect([...pickups.options].map((o) => o.value)).toEqual(['', '15:00', '15:30', '16:00', '16:30']));
     expect(pickups.value).toBe('');
