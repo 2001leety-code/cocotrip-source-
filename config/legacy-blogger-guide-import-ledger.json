@@ -7,22 +7,22 @@
     {
       "sourceUrl": "https://cocotripkr.blogspot.com/2026/08/jeonju-markets-food-guide-2024-ultimate.html",
       "slug": "jeonju-markets-food-guide-2024-ultimate",
-      "title": "Jeonju Markets & Food Guide 2024: Ultimate First-Timer's Guide",
-      "contentSha256": "8e71f6bc2ec9acd3788f6f728d6e9b8c75d110d11925797d069ffa4b2d3af0ee",
+      "title": "Jeonju Markets & Food Guide: Ultimate First-Timer's Guide",
+      "contentSha256": "a96f52f0194258d9cc0d5eb581681b938a93e16b3997e79e9af251a3b2c5e1a5",
       "decision": "hold",
-      "recordedBy": "migration-safety-audit",
-      "recordedAt": "2026-08-23T00:00:00+09:00",
-      "reason": "Repeated market/food theme and title year does not match the 2026 publication date; requires a new review before import."
+      "recordedBy": "claude-content-review",
+      "recordedAt": "2026-12-20T17:41:16+09:00",
+      "reason": "Re-read in full after the 2026-12-20 blog correction; not importable. Title year is fixed, but the text sends guests to Nambu Market night stalls without saying the night market runs on Fridays and Saturdays only. Prices and the KTX departure station are unverified. Repeated market/food theme."
     },
     {
       "sourceUrl": "https://cocotripkr.blogspot.com/2026/08/gyeongju-markets-food-first-timers.html",
       "slug": "gyeongju-markets-food-first-timers",
       "title": "Gyeongju Markets & Food: A First-Timer's Guide (2026)",
-      "contentSha256": "95e745a31f4295ba29d8020459484c5c493ed02734cf87930b86f2397dd02f31",
+      "contentSha256": "85c7ef54cfd0e0680f4f4eaf548f2f9c4ed7b95a0a3e8ac462d6ea140f65f17d",
       "decision": "hold",
-      "recordedBy": "migration-safety-audit",
-      "recordedAt": "2026-08-23T00:00:00+09:00",
-      "reason": "Repeated market/food theme; requires a new review before import."
+      "recordedBy": "claude-content-review",
+      "recordedAt": "2026-12-20T17:41:16+09:00",
+      "reason": "Re-read in full after the 2026-12-20 blog correction; not importable. Wrong route: it says Jungang Market is a 10-15 minute walk from the KTX Gyeongju Station, but that station is in Geoncheon-eup outside downtown and needs a bus or taxi. Seorabeol Traditional Market (서라벌전통시장) was not found in a web search. Repeated market/food theme."
     },
     {
       "sourceUrl": "https://cocotripkr.blogspot.com/2026/08/best-seoul-markets-for-first-time.html",
@@ -37,22 +37,22 @@
     {
       "sourceUrl": "https://cocotripkr.blogspot.com/2026/08/jecheon-markets-food-guide-2024-your.html",
       "slug": "jecheon-markets-food-guide-2024-your",
-      "title": "Jecheon Markets & Food Guide 2024: Your First-Timer's Guide",
-      "contentSha256": "989932b17dd97f0143d626937b77277f2fe51c424cc7cbc83fd55fe0fd29070f",
+      "title": "Jecheon Markets & Food Guide: Your First-Timer's Guide",
+      "contentSha256": "6ad517aa26c8bc0b71c6347991e8bf5c847e9fdee2fb78b220198cac2d5406c3",
       "decision": "hold",
-      "recordedBy": "migration-safety-audit",
-      "recordedAt": "2026-08-23T00:00:00+09:00",
-      "reason": "Repeated market/food theme and title year does not match the 2026 publication date; requires a new review before import."
+      "recordedBy": "claude-content-review",
+      "recordedAt": "2026-12-20T17:41:16+09:00",
+      "reason": "Re-read in full after the 2026-12-20 blog correction; not importable. Title year is fixed, but the main stop, Nonggong Market (농공단지시장), was not found in a web search, so its night hours, dakgalbi and bus 12 are unverified too. Market name pending confirmation. Repeated market/food theme."
     },
     {
       "sourceUrl": "https://cocotripkr.blogspot.com/2026/08/mokpo-markets-food-guide-2024-first.html",
       "slug": "mokpo-markets-food-guide-2024-first",
-      "title": "Mokpo Markets & Food Guide 2024: First Timer's Guide",
-      "contentSha256": "a1ff02e2e90bdfb8a5fd6ed639ec0251588e49af57e1ae2b0684a362e866e492",
+      "title": "Mokpo Markets & Food Guide: First Timer's Guide",
+      "contentSha256": "c97af49a1070505ba1d417eebf4b2ca050833af2e3684996deb16b8415c975fc",
       "decision": "hold",
-      "recordedBy": "migration-safety-audit",
-      "recordedAt": "2026-08-23T00:00:00+09:00",
-      "reason": "Repeated market/food theme and title year does not match the 2026 publication date; requires a new review before import."
+      "recordedBy": "claude-content-review",
+      "recordedAt": "2026-12-20T17:41:16+09:00",
+      "reason": "Re-read in full after the 2026-12-20 blog correction; not importable. Title year is fixed, but Gatbawi Market (갓바위시장) and Yeongsan Market (영산시장) are not on the Mokpo city market list, Roha Art Village was not found, and the text describes a subway line although Mokpo Station is a Honam Line railway station. Market names pending confirmation. Repeated market/food theme."
     },
     {
       "sourceUrl": "https://cocotripkr.blogspot.com/2026/08/yeosu-food-market-guide-2026-what-first.html",
@@ -68,31 +68,31 @@
       "sourceUrl": "https://cocotripkr.blogspot.com/2026/08/daejeon-markets-your-first-timers-food.html",
       "slug": "daejeon-markets-your-first-timers-food",
       "title": "Daejeon Markets: Your First-Timer's Food Guide 2026",
-      "contentSha256": "33ff1ca75e22450e83282acdb52800c08f64f44416966cbe1f164fac5113f304",
+      "contentSha256": "05e09f93fa78158cb90e8e1495a260240611d29e5940f55e181c12b401b65bbb",
       "decision": "hold",
-      "recordedBy": "migration-safety-audit",
-      "recordedAt": "2026-08-23T00:00:00+09:00",
-      "reason": "Repeated market/food theme; requires a new review before import."
+      "recordedBy": "claude-content-review",
+      "recordedAt": "2026-12-20T17:41:16+09:00",
+      "reason": "Re-read in full after the 2026-12-20 blog correction; not importable. The main stop, Sungeon Hyanggun Market (선견향군시장), was not found in a web search, and Orun Market (오정시장) was not found as a food market near Jungang-ro Station; the market found in Ojeong-dong is a wholesale market in Daedeok-gu. Market names pending confirmation. Repeated market/food theme."
     },
     {
       "sourceUrl": "https://cocotripkr.blogspot.com/2026/08/gangneung-markets-your-first-timers.html",
       "slug": "gangneung-markets-your-first-timers",
       "title": "Gangneung Markets: Your First-Timer's Foodie Guide (2026)",
-      "contentSha256": "34c7fb804e2358609c8b8ac7570f28a802c8a93f7d82f82ad8c320bdbcece2c7",
+      "contentSha256": "8f7381ac5236e9e1cb8630c27b9950073c37f58f32591461a64c2e6042a88e3f",
       "decision": "hold",
-      "recordedBy": "migration-safety-audit",
-      "recordedAt": "2026-08-23T00:00:00+09:00",
-      "reason": "Repeated market/food theme; requires a new review before import."
+      "recordedBy": "claude-content-review",
+      "recordedAt": "2026-12-20T17:41:16+09:00",
+      "reason": "Re-read in full after the 2026-12-20 blog correction; not importable. Gyeongpo Market was not found in a web search, the Jumunjin bus numbers (2 or 7) are unverified, the KTX is described as a subway line, and the planner is said to give \"verified spots\". Repeated market/food theme."
     },
     {
       "sourceUrl": "https://cocotripkr.blogspot.com/2026/08/incheon-markets-for-first-timers-2026.html",
       "slug": "incheon-markets-for-first-timers-2026",
       "title": "Incheon Markets for First-Timers 2026: Your Foodie Guide",
-      "contentSha256": "c37746d5f7308d32e06902983b61798e00f02c563269200bd9cbf37cd9579dbd",
+      "contentSha256": "eb27f2ad6621b6e2ac599f3833d7e015dff7dbc0e3045ca008877230645b4070",
       "decision": "hold",
-      "recordedBy": "migration-safety-audit",
-      "recordedAt": "2026-08-23T00:00:00+09:00",
-      "reason": "Repeated market/food theme; requires a new review before import."
+      "recordedBy": "claude-content-review",
+      "recordedAt": "2026-12-20T17:41:16+09:00",
+      "reason": "Re-read in full after the 2026-12-20 blog correction; not importable. Wrong transit: Soraepogu and Sinpo stations are on the Suin-Bundang Line, not Line 1 or Incheon Line 1. The Free Market (자유시장) by Dongincheon Station appears to be Songhyeon Free Market, whose demolition began in December 2025. Repeated market/food theme."
     },
     {
       "sourceUrl": "https://cocotripkr.blogspot.com/2026/08/is-korea-safe-for-solo-travelers-2026.html",
