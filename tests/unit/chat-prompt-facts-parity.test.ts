@@ -46,7 +46,7 @@ describe('chat SYSTEM_PROMPT — 가격은 pricing_spec.json SSOT 와 항상 일
     expect(chatSrc).not.toContain(`${krw(pricingSpec.kpop_shuttle.price_one_way)}/person`);
     expect(chatSrc).not.toContain(`${krw(pricingSpec.kpop_shuttle.price_round_trip)}/person`);
     expect(chatSrc).not.toMatch(/shuttle bookable/);
-    expect(chatSrc).toContain('K-pop concert shuttle: not on sale online right now');
+    expect(chatSrc).toMatch(/K-pop concert shuttle: not on sale online right now\..*WhatsApp and do not send them to the charter page/);
   });
 
   it('카시트 추가요금이 SSOT extra_charges.child_seat_per_trip 와 일치', () => {
