@@ -23,7 +23,7 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({
     get: async () => ({ exists: false, data: () => ({}) }),
   }) }) }),
 }));
-vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ verifyIdToken: async (token: string) => ({ uid: token }) }) }));
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ verifyIdToken: async (token: string) => ({ uid: token, email: `${token}@Example.invalid` }) }) }));
 vi.mock('firebase-admin/app', () => ({ getApps: () => [{}] }));
 vi.mock('../../api/_shared/paypal.js', () => ({
   getPaypalAccessToken: async () => ({ accessToken: 'tok', baseUrl: 'https://paypal.invalid' }), resolveIsSandbox: () => true,
@@ -61,6 +61,12 @@ beforeEach(() => {
   global.fetch = vi.fn(async () => ({ ok: true, status: 201, json: async () => ({ id: 'FXORDER', status: 'CREATED' }) })) as never;
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+
+it('the order copy keeps the member who ordered, from the sign-in and not from the request', async () => {
+  await create(orderBody('seoul', RETURN, {}, { userEmail: 'other@example.invalid' }), { authorization: 'Bearer m1' });
+  await create(orderBody('seoul', RETURN, {}, { userEmail: 'other@example.invalid' }));
+  expect(state.snapshots).toMatchObject([{ ownerUid: 'm1', ownerEmail: 'm1@example.invalid' }, { ownerUid: null, ownerEmail: '' }]);
+});
 
 describe('amount: screen = PayPal = snapshot', () => {
   it.each(Object.keys(SHOW_BY_ZONE).flatMap((zone) => OPTIONS.map((code) => [zone, code] as const)))('%s / %s', async (zone, code) => {

@@ -186,7 +186,7 @@ export function concertVanBookingFields(snapshot) {
   const timesOk = code === CONCERT_VAN_RETURN ? pickupTime === '' && !!concertVan && tourTime === concertVan.showTime : !!hhmm(pickupTime) && tourTime === pickupTime;
   if (!validFacts(concertVan) || dateStart !== concertVan.showDate || !timesOk || ![pickupLocation, dropoffLocation, customerPhone].every((s) => text(s) !== '')
     || !(Number.isInteger(passengers) && passengers > 0 && passengers <= 7) || vehicle !== vanFor(passengers)) return false;
-  return { concertVan, tourDate: dateStart, tourTime, pickupTime, pickupLocation, dropoffLocation, customerPhone, paxCount: passengers, vehicleType: vehicle };
+  return { concertVan, tourDate: dateStart, tourTime, pickupTime, pickupLocation, dropoffLocation, customerPhone, paxCount: passengers, vehicleType: vehicle, ownerEmail: text(snapshot.ownerEmail) };
 }
 
 /** Facts for the lines below. null = another product; facts null = a van booking without usable concert data. */

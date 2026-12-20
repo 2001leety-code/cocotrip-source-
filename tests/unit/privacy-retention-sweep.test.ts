@@ -1160,7 +1160,7 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
   it('공연 전용 밴 주문 사본의 호텔·전화: 낸 주문 = 공연 뒤 1개월, 안 낸 주문 = 만든 날 + 1개월 (2026-12-20)', async () => {
     const van = (dateEnd: string, created = '2026-10-01T09:58:00') => ({
       productType: 'concert_van_return', expectedUSD: '89.00', dateStart: dateEnd, dateEnd, createdAt: new Date(kst(created)).toISOString(),
-      tourTime: '18:00', pickupTime: '', pickupLocation: 'KSPO DOME', dropoffLocation: 'H, 서울 중구 1', customerPhone: '+00 000', concertVan: { venueKey: 'kspo-dome' },
+      tourTime: '18:00', pickupTime: '', pickupLocation: 'KSPO DOME', dropoffLocation: 'H, 서울 중구 1', customerPhone: '+00 000', ownerEmail: 'v@example.test', concertVan: { venueKey: 'kspo-dome' },
     });
     const db = data();
     const doc = (tourDate: string) => ({ status: 'CONFIRMED', productType: 'concert_van_return', tourDate, createdAt: ts('2026-10-01T10:00:00') });
@@ -1175,7 +1175,7 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
     await run(fake, DEL);
     const snaps = fake.col('paypal_order_snapshots');
     for (const id of ['V-past', 'V-unpaid']) {
-      for (const key of ['pickupLocation', 'dropoffLocation', 'customerPhone']) expect(snaps.get(id), `${id} ${key}`).not.toHaveProperty(key);
+      for (const key of ['pickupLocation', 'dropoffLocation', 'customerPhone', 'ownerEmail']) expect(snaps.get(id), `${id} ${key}`).not.toHaveProperty(key);
       expect(snaps.get(id)).toMatchObject({ expectedUSD: '89.00', tourTime: '18:00', concertVan: { venueKey: 'kspo-dome' } });
     }
     for (const id of ['V-soon', 'V-open', 'V-new']) expect(snaps.get(id), id).toHaveProperty('customerPhone');

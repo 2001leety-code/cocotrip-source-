@@ -13,7 +13,7 @@ vi.mock('firebase-admin/firestore', async () => {
   const { TS } = await import('./helpers/payment-recovery-fixture');
   return { FieldValue: { serverTimestamp: () => TS } };
 });
-vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ verifyIdToken: async (token: string) => ({ uid: token, email: `${token}@Example.invalid`, email_verified: !token.startsWith('unproven') }) }) }));
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ verifyIdToken: async (token: string) => ({ uid: token, email: `${token}@signed-in.invalid` }) }) }));
 vi.mock('firebase-admin/app', () => ({ getApps: () => [{}] }));
 vi.mock('../../api/_shared/paypal.js', () => ({ getPaypalAccessToken: async () => { effects.duringLogin(); return { accessToken: 'tok', baseUrl: 'https://paypal.invalid' }; }, resolveIsSandbox: () => false }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => effects.store.db }));
@@ -46,7 +46,7 @@ function seed(code: VanCode, extra: Record<string, unknown> = {}) {
   const { tourTime, pickupTime, pickupLocation, dropoffLocation, customerPhone, concertVan } = vanBooking(code);
   db.rows.set(`paypal_order_snapshots/${ORDER}`, {
     productType: code, expectedUSD: '74.00', expectedKRW: 100_000, expectedCurrency: 'USD', usdRate: 1350, vehicle: 'staria', passengers: 4, durationDays: null,
-    dateStart: '2027-01-02', dateEnd: '2027-01-02', slotBooking: null, recoveryDigest: cap.digest, ownerUid: null,
+    dateStart: '2027-01-02', dateEnd: '2027-01-02', slotBooking: null, recoveryDigest: cap.digest, ownerUid: null, ownerEmail: '',
     tourTime, pickupTime, pickupLocation, dropoffLocation, customerPhone, concertVan, ...extra,
   });
 }
@@ -255,33 +255,33 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     expect(JSON.stringify(seen.body)).not.toMatch(/payerName|bookerName|bookerEmail|@/);
   });
 
-  it('the e-mail and the account of a request that did not make the order are not tied to its hotel and phone', async () => {
-    const mails = { bookerEmail: 'other@example.invalid', bookerFirstName: 'OTHER', bookerLastName: 'GUEST' };
-    seed(code);
+  it.each([
+    ['the owner', { authorization: 'Bearer owner-1' }],
+    ['nobody signed in, the browser that ordered', {}],
+    ['nobody signed in, another browser', { cookie: '' }],
+  ])('a member ordered, paid by %s → the booking is the member\'s, the address written in the request is nobody\'s', async (_who, headers) => {
+    seed(code, { ownerUid: 'owner-1', ownerEmail: 'owner-1@example.invalid' });
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
-    expect((await call({ ...LIES, ...mails }, { cookie: '', authorization: 'Bearer someone-else' })).status).toBe(200);
-    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ userEmail: '', uid: null, bookerEmail: '', bookerFirstName: '', bookerLastName: '' });
-
-    db = memoryDb();
-    effects.store.db = db.db;
-    seed(code, { ownerUid: 'owner-1' });
-    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
-    expect((await call(LIES, { cookie: '', authorization: 'Bearer owner-1' })).status).toBe(200);
-    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ userEmail: 'owner-1@example.invalid', uid: 'owner-1' }); // the address of the sign-in, not the one in the request
-
-    db = memoryDb();
-    effects.store.db = db.db;
-    seed(code);
-    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
-    expect((await call()).status).toBe(200);
-    expect(db.rows.get(`bookings/${ORDER}`), 'signed out: an address in the request is nobody we know').toMatchObject({ userEmail: '', uid: null });
+    const paid = await call({ ...LIES, bookerEmail: 'other@example.invalid', bookerFirstName: 'OTHER', bookerLastName: 'GUEST' }, headers);
+    expect(paid.status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ userEmail: 'owner-1@example.invalid', uid: 'owner-1', bookerEmail: '', bookerFirstName: '', bookerLastName: '' });
+    expect(/payerEmail/.test(JSON.stringify(paid.body)), 'the payer is shown to the owner only').toBe('authorization' in headers);
   });
 
-  it('a member whose e-mail was never confirmed: the account is kept, the address is not', async () => {
-    seed(code, { ownerUid: 'unproven-1' });
-    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
-    expect((await call(LIES, { authorization: 'Bearer unproven-1' })).status).toBe(200);
-    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ userEmail: '', uid: 'unproven-1' });
+  it('made signed out: only the first answer to the browser that ordered shows the payer', async () => {
+    const shown = async (headers = {}) => JSON.stringify((await call({ orderID: ORDER, reconcile: true }, headers)).body);
+    for (const [headers, fails, first] of [[{}, 0, true], [{ cookie: '' }, 0, false], [{ authorization: 'Bearer first-1' }, 3, false]] as const) {
+      db = memoryDb();
+      effects.store.db = db.db;
+      seed(code);
+      provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
+      for (let n = 0; n < fails; n++) db.failNext('bookings/');
+      const paid = await call(LIES, headers);
+      expect(paid.status).toBe(fails ? 202 : 200);
+      expect(/payerEmail/.test(JSON.stringify(paid.body))).toBe(first);
+      for (const asks of [{}, { authorization: 'Bearer second-2' }]) expect(await shown(asks), 'asked again, also by the next person at this browser').not.toMatch(/payerName|payerEmail|bookerName|bookerEmail|@/);
+      expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ userEmail: '', uid: null });
+    }
   });
 
   it('an order made signed out stays a guest booking, whoever is signed in at this browser when it is paid', async () => {

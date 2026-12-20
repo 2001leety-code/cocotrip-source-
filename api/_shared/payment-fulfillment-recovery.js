@@ -149,6 +149,12 @@ export function isSameOrderAuthorized(args) {
 }
 
 export async function verifyBearerUid(authHeader) {
+  const member = await verifyBearerMember(authHeader);
+  return member && member.uid;
+}
+
+/** The signed-in member { uid, email } from ONE check of the sign-in, or null. email = the address "My bookings" looks for ('' when the sign-in has none). */
+export async function verifyBearerMember(authHeader) {
   const match = /^Bearer\s+(.+)$/.exec(authHeader || '');
   if (!match) return null;
   try {
@@ -159,7 +165,7 @@ export async function verifyBearerUid(authHeader) {
       : undefined;
     if (process.env.VERCEL_ENV === 'preview' ? !app : !getApps().length) return null;
     const decoded = await getAuth(app).verifyIdToken(match[1], true);
-    return decoded.uid || null;
+    return decoded.uid ? { uid: decoded.uid, email: String(decoded.email || '').toLowerCase().trim() } : null;
   } catch {
     return null;
   }

@@ -58,7 +58,7 @@ async function verifyTokenEmail(authHeader) {
       : undefined;
     if (process.env.VERCEL_ENV === 'preview' ? !app : !getApps().length) return null;
     const decoded = await getAuth(app).verifyIdToken(m[1], true);
-    return (decoded.email_verified === true && (decoded.email || '').toLowerCase().trim()) || null;
+    return (decoded.email || '').toLowerCase().trim() || null;
   } catch {
     return null;
   }
@@ -316,12 +316,9 @@ export default async function handler(req, res) {
       res.writeHead(403, JSON_CORS);
       return res.end(JSON.stringify(_err('The original checkout session is required for this order', 'RECOVERY_AUTH_REQUIRED')));
     }
-    // 공연 전용 밴 예약에는 주문 사본의 호텔·전화가 들어간다 → 예약의 회원 = 주문을 만들 때 로그인한 회원뿐. 결제할 때 로그인한 사람은 잇지 않는다
-    //   (로그인 없이 만든 주문은 끝까지 비회원 예약). 이메일도 그 회원의 확인된 로그인 값만 쓴다(요청에 적힌 값은 버림).
-    if (_snapVan) {
-      if (!_snapOwnerUid || verifiedBuyerUid !== _snapOwnerUid) verifiedBuyerUid = null;
-      userEmail = (verifiedBuyerUid && await verifyTokenEmail(req.headers?.authorization)) || '';
-    }
+    // 공연 전용 밴 예약에는 주문 사본의 호텔·전화가 들어간다 → 예약의 회원도 주문 사본에서 온다(주문을 만들 때 로그인한 회원, 없으면 비회원 예약).
+    //   누가 결제하든 바뀌지 않고, 요청에 적힌 이메일은 버린다.
+    if (_snapVan) { verifiedBuyerUid = _snapOwnerUid; userEmail = _snapVan.ownerEmail; }
     if (_otherMember && !_sameOrderProven) {
       // Neither the owner nor the browser that made the order: one answer, whether or not a record exists yet. "Not captured"
       //   would clear the screen's pointer while the owner's own capture may still be on its way → a second payment.
@@ -1481,8 +1478,8 @@ export default async function handler(req, res) {
       // 2026-12-11 ①: cleaned booker (form) values for the confirmation screen ('' → screen shows the payer).
       //   Live answer to the paying caller only; the replay record below stays contact-free.
       //   2026-12-20: a member's contact data goes to that member's verified sign-in only.
-      //   Concert van: paid by a request that did not make the order → its account is not kept, so nobody is shown that payer later.
-      ...(mustHideContact(_recoverySnapshot, _askerUid, intent) || (_snapVan && attempt.recovering && attempt.lock.intentProven === false) ? {} : {
+      //   Concert van made signed out: who paid is not kept, so only the first answer to the browser that ordered shows the payer.
+      ...(mustHideContact(_recoverySnapshot, _askerUid, intent) || (_snapVan && !_snapOwnerUid && (attempt.recovering || !_sameOrderProven)) ? {} : {
         payerEmail,
         payerName,
         bookerName: joinContactName(bookerLastName, bookerFirstName),

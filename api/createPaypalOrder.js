@@ -35,7 +35,7 @@ import { buildEstimateConsentRecord } from './_shared/estimate-consent.js';
 // 🔴 2026-07-18 차터 옵션 미청구 fix: 옵션(면허가이드 30만 등)·야간할증이 표시 총액에만 있고
 //   청구에서 통째로 빠지던 돈버그. 프론트 미러 = src/lib/charterExtras.ts (P311).
 import { isCharterExtrasProduct, charterExtrasKrw, sanitizeCharterOptions, deriveNightFromPickup, isBasePriceVehicle } from './_shared/charter-extras.js';
-import { findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerUid } from './_shared/payment-fulfillment-recovery.js';
+import { findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerMember } from './_shared/payment-fulfillment-recovery.js';
 
 export const maxDuration = 30;
 export const config = { runtime: 'nodejs' };
@@ -230,7 +230,8 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(_err(offSale, 'PRODUCT_NOT_ON_SALE')));
     }
     const checkoutCapability = newCheckoutCapability();
-    const ownerUid = await verifyBearerUid(req.headers && req.headers.authorization);
+    const owner = await verifyBearerMember(req.headers && req.headers.authorization);
+    const ownerUid = owner && owner.uid;
 
     // 🔴 2026-12-20 공연 전용 밴: 값·공연장·공연 시작·마감·예약 글을 모두 서버가 정한다(concert-van.js).
     //   아래 공통 길에는 서버 값만 넘긴다 — 요청의 날짜·시각·차종·슬롯·옵션은 이 상품에서 읽지 않는다.
@@ -671,8 +672,8 @@ export default async function handler(req, res) {
         // 🔴 B6-1: AI 플래너 결제 전 검사를 통과한 서버 정규 입력·지문(다른 상품은 필드 없음).
         ...(prepayFields || {}),
         // 🔴 2026-12-20 공연 전용 밴: 예약 문서의 시각·장소·전화·공연 정보는 이 값에서만 온다(capture body 불신).
-        //   호텔·전화는 맨 위 칸 — privacy-retention-sweep.js 가 지우는 칸 이름과 같다.
-        ...(van ? van.snapshot : {}),
+        //   호텔·전화·회원 이메일은 맨 위 칸 — privacy-retention-sweep.js 가 지우는 칸 이름과 같다.
+        ...(van ? { ...van.snapshot, ownerEmail: (owner && owner.email) || '' } : {}),
         createdAt: new Date().toISOString(),
       });
     } catch (_snapErr) {

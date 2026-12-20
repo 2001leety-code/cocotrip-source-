@@ -721,7 +721,7 @@ export async function privacyRetentionSweepTask({ env = process.env, now = Date.
       ['payment_reviews', () => sweepPaymentCopy(run, 'payment_reviews',
         database.collection('payment_reviews').where('createdAt', '<=', cutoffDate(run, MONTH)), 'createdAt', ['bookingPayload'],
         d => (d.resolvedAt === null || d.resolvedAt === undefined ? 'heldUnresolved' : null))],
-      // 주문 사본(결제 근거)은 남기고 플래너 입력과 여행 준비 칸(공연 전용 밴의 호텔·전화, 2026-12-20)만. 만든 시각 = ISO 글자(createPaypalOrder.js) → 글자로 비교.
+      // 주문 사본(결제 근거)은 남기고 플래너 입력과 여행 준비 칸(공연 전용 밴의 호텔·전화·회원 이메일, 2026-12-20)만. 만든 시각 = ISO 글자(createPaypalOrder.js) → 글자로 비교.
       // 결제 시도가 안 끝난 주문(검토·격리 중)은 used_paypal_orders 사본처럼 남긴다.
       // 공연 전용 밴 주문인데 결제 시도 기록이 없으면 = 결제 안 함 → 결제 전 장바구니처럼 만든 날 + 1개월.
       // ponytail: 결제 안 된 플래너 주문은 예약 문서가 없어 만든 날 + 180일 — 1개월로 줄이려면 잠금 문서 없음 = 미결제로 볼 것.
@@ -731,7 +731,7 @@ export async function privacyRetentionSweepTask({ env = process.env, now = Date.
           const lock = await database.collection('used_paypal_orders').doc(id).get();
           if (lock.exists) return usedOrderHold(lock.data() || {}, id);
           return d.concertVan ? UNPAID : null;
-        }, [PREPAY_INPUT_KEY, ...R.PAYMENT_COPY_TRIP_KEYS])],
+        }, [PREPAY_INPUT_KEY, 'ownerEmail', ...R.PAYMENT_COPY_TRIP_KEYS])],
       ['cart_orders', () => sweepCartOrders(run)],
       ['mood_bookings', () => sweepMoodBookings(run)],
       ['mood_booking_change_idempotency', () => sweepMoodIdempotency(run)],
