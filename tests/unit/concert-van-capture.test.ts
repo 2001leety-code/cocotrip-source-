@@ -36,6 +36,7 @@ const LIES = {
   orderID: ORDER, product: 'charter_busan', tourDate: '2030-05-05', tourTime: '03:00', pickupTime: '03:00', pickupLocation: 'Wrong place', dropoffLocation: 'https://example.invalid/wrong',
   paxCount: 1, vehicleType: 'bus', customerPhone: '+99 999 999 9999', memo: 'Tour: Wrong | Notes: wrong venue', itineraryData: { wizard: { pickupTime: '03:00' } },
   airport: { terminal: 'T1', flightNumber: 'XX999' }, concertVan: { venue: 'Wrong venue' }, userEmail: 'buyer@example.invalid', language: 'ja',
+  marketingConsent: true, marketingConsentAt: '2026-12-25T03:00:00.000Z', // this screen never asks for it
 };
 
 /** The show of vanBooking() as it stands in the concert list. */
@@ -264,7 +265,7 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
     const paid = await call({ ...LIES, bookerEmail: 'other@example.invalid', bookerFirstName: 'OTHER', bookerLastName: 'GUEST' }, headers);
     expect(paid.status).toBe(200);
-    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ userEmail: 'owner-1@example.invalid', uid: 'owner-1', bookerEmail: '', bookerFirstName: '', bookerLastName: '' });
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ userEmail: 'owner-1@example.invalid', uid: 'owner-1', bookerEmail: '', bookerFirstName: '', bookerLastName: '', marketingConsent: false, marketingConsentAt: '' });
     expect(/payerEmail/.test(JSON.stringify(paid.body)), 'the payer is shown to the owner only').toBe('authorization' in headers);
   });
 

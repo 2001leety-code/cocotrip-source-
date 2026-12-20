@@ -171,6 +171,17 @@ describe('the button waits for every answer', () => {
 });
 
 describe('closed days', () => {
+  it('the last show of the chosen month closes on the open page: back to all months, never an empty list', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date('2026-12-30T11:59:00Z') }); // 31 December 21:00 is 24 hours and a minute away
+    await show();
+    fireEvent.click(button('Dec 2026'));
+    expect(document.querySelectorAll('.cv-row')).toHaveLength(1);
+    act(() => { vi.advanceTimersByTime(3 * 60_000); });
+    expect(screen.queryByRole('button', { name: 'Dec 2026' })).toBeNull();
+    expect(button(c.allMonths)).toHaveAttribute('aria-pressed', 'true');
+    expect(document.querySelectorAll('.cv-row').length).toBeGreaterThan(1);
+  });
+
   it('a day less than 24 hours away says so and cannot be chosen; the one left is chosen already', async () => {
     await show();
     fireEvent.click(row('Fixture Five')); // 31 December 21:00 is 23 hours away, 1 January 09:00 is 35

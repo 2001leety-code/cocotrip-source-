@@ -84,7 +84,7 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
   }, [pay.held]);
 
   const shows = useMemo(() => getUpcomingConcerts(), []);
-  const [month, setMonth] = useState('');
+  const [pickedMonth, setMonth] = useState('');
   const [allRows, setAllRows] = useState(false);
   const [showId, setShowId] = useState('');
   const [browsing, setBrowsing] = useState(true);
@@ -148,6 +148,7 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
 
   const rows = shows.map((show) => ({ show, open: openDays(show, now) }));
   const months = [...new Set(rows.flatMap(({ show, open }) => (open.length ? open : show.dates).map((d) => d.slice(0, 7))))].sort();
+  const month = months.includes(pickedMonth) ? pickedMonth : ''; // the last show of that month may have closed on the open page
   const monthRows = rows.filter(({ show, open }) => !month || (open.length ? open : show.dates).some((d) => d.startsWith(month)));
   const visibleRows = allRows ? monthRows : monthRows.slice(0, FIRST_ROWS);
   const openAbove = visibleRows.filter(({ open }) => open.length > 0).length;

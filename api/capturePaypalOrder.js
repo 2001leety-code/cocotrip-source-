@@ -245,6 +245,8 @@ export default async function handler(req, res) {
             airport = null;
             emptiedPlaces = [];
             bookerLastName = bookerFirstName = bookerEmail = ''; // 이 화면은 묻지 않는 칸 — 확인 메일은 PayPal 이메일로만 간다
+            marketingConsent = false; // 이것도 묻지 않는다 — 요청에 적힌 동의를 주문한 회원의 동의로 남기지 않는다
+            marketingConsentAt = '';
           }
           if (_s.expectedUSD != null) _snapExpectedUSD = _s.expectedUSD;
           if (Number.isSafeInteger(_s.expectedKRW) && _s.expectedKRW > 0) _snapExpectedKRW = _s.expectedKRW;
