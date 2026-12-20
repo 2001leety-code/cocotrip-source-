@@ -606,12 +606,6 @@ export default async function handler(req, res) {
     //     · POST 했거나 결과 불명(posted/unknown/복구) → 조회. COMPLETED = 결제 기록·복구(새 capture POST 금지 —
     //       reconcileCapture forbidPost). PayPal 명시적 종결(VOIDED)만 미결제 증명 → 정리·NOT_CAPTURED.
     //       그 밖(APPROVED·PAYER_ACTION_REQUIRED·조회 불명 …) = 기록 유지 + captureState 'unknown' + 운영자 알림 + 202.
-    const VAN_CLOSED = { status: 409, code: 'BOOKING_CLOSED', message: 'Online booking for this concert has closed. You were not charged.' };
-    // 공연 전용 밴: 주문은 마감 전에 만들고 결제를 마감 뒤에 확정하면, 막 결제한 손님이 환불을 못 받는다 → 같은 길로 거절(청구 0).
-    //   PayPal 로그인까지 기다린 뒤 여기서 본다(기다리는 동안 마감이 지날 수 있다). 이미 결제된 주문의 조회·복구는 아래가 그대로 이어 간다.
-    if (_snapVan && isPastCutoff(_snapVan.tourDate, _snapVan.tourTime, product)) {
-      preCaptureBlock = VAN_CLOSED;
-    }
     let forbidCapturePost = false;
     let preCaptureLookup = null;
     const lock = attempt.lock || {};
@@ -629,7 +623,7 @@ export default async function handler(req, res) {
         ...(preCaptureBlock.details ? { details: preCaptureBlock.details } : {}),
       }));
     };
-    if (preCaptureBlock && !lock.captureVerified) {
+    if (preCaptureBlock && !(attempt.lock && attempt.lock.captureVerified)) {
       const lookup = neverPosted ? null : await fetchPaypalOrder({ baseUrl: PAYPAL_BASE_URL, accessToken, orderID });
       if (lookup && lookup.state === 'captured') {
         console.warn('[capturePaypalOrder] pre-capture block after a completed capture — recording payment, no new POST:', orderID, preCaptureBlock.code);
@@ -777,13 +771,6 @@ export default async function handler(req, res) {
       }
     }
 
-    // 공연 전용 밴: 기록·쿠폰 처리에도 시간이 걸린다 → 청구 직전에 마감을 한 번 더 본다. 청구를 보낸 적 없는 주문만, 잡아 둔 쿠폰도 같이 푼다.
-    if (_snapVan && neverPosted && !lock.captureVerified && isPastCutoff(_snapVan.tourDate, _snapVan.tourTime, product)) {
-      preCaptureBlock = VAN_CLOSED;
-      if (!(await voidOrUnknown(preCaptureBlock.code, couponLockRef))) return unknownResponse();
-      return answerBlocked();
-    }
-
     // 2. Capture / reconcile. Existing or unknown attempts GET the order first; a fresh attempt POSTs
     //    under the exclusive claim with the stable idempotency key. Timeout / 5xx / bad JSON keep the
     //    order lock AND the coupon reservation (UNKNOWN, 202). Only provider-proven nonpayment releases.
@@ -804,13 +791,20 @@ export default async function handler(req, res) {
       return { status: captureRes.status, body, parseError };
     };
     preCapture.attempt = null; // from here a capture POST may be sent — never delete the record on an exception
-    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: forbidCapturePost, lookup: preCaptureLookup });
+    // 공연 전용 밴: 주문은 마감 전에 만들고 청구가 마감 뒤면, 막 결제한 손님이 환불을 못 받는다 → 청구하지 않는다.
+    //   보는 자리는 여기 하나뿐(청구 바로 앞). 앞에서 보면 그 뒤의 기다림마다 마감이 지날 수 있다.
+    const refuseCharge = () => (_snapVan && isPastCutoff(_snapVan.tourDate, _snapVan.tourTime, product) ? 'BOOKING_CLOSED' : null);
+    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: forbidCapturePost, lookup: preCaptureLookup, refuseCharge });
     if (reconciled.state === 'not_captured') {
       // PR #427 (CY4): capture never happened — r20: the order is voided (or, without proof, its attempt deleted) AND the
       //   coupon reserved by it released in ONE transaction: a voided order can never keep the coupon (isUsed/pendingCapture).
       //   A failed transaction changes neither (UNKNOWN keeps both reservations).
       if (!(await voidOrUnknown(reconciled.reason, couponLockRef))) return unknownResponse();
       console.warn('[capturePaypalOrder] capture not completed:', orderID, reconciled.reason);
+      if (reconciled.refused) {
+        preCaptureBlock = { status: 409, code: reconciled.reason, message: 'Online booking for this concert has closed. You were not charged.' };
+        return answerBlocked();
+      }
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(notCapturedResponse({ orderID, flow: 'single', reason: reconciled.reason })));
     }

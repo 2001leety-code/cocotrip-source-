@@ -23,6 +23,8 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({
     get: async () => ({ exists: false, data: () => ({}) }),
   }) }) }),
 }));
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ verifyIdToken: async (token: string) => ({ uid: token }) }) }));
+vi.mock('firebase-admin/app', () => ({ getApps: () => [{}] }));
 vi.mock('../../api/_shared/paypal.js', () => ({
   getPaypalAccessToken: async () => ({ accessToken: 'tok', baseUrl: 'https://paypal.invalid' }), resolveIsSandbox: () => true,
 }));
@@ -35,15 +37,15 @@ const { default: createPaypalOrder } = await import('../../api/createPaypalOrder
 const { evaluateRefundPolicy } = await import('../../api/_refund-policy.js');
 
 const paypalOrders = () => (global.fetch as unknown as { mock: { calls: [string, { body: string }][] } }).mock.calls.map(([, init]) => JSON.parse(init.body).purchase_units[0]);
-async function create(body: unknown) {
+async function create(body: unknown, headers = {}) {
   const out = { status: 0, text: '' };
-  await createPaypalOrder({ method: 'POST', headers: {}, body }, {
+  await createPaypalOrder({ method: 'POST', headers, body }, {
     writeHead: (code: number) => { out.status = code; }, end: (text?: string) => { out.text = text || ''; },
   });
   return { status: out.status, body: JSON.parse(out.text) };
 }
-async function refused(body: unknown, status: number, code: string) {
-  const out = await create(body);
+async function refused(body: unknown, status: number, code: string, headers = {}) {
+  const out = await create(body, headers);
   expect(out, JSON.stringify(body)).toMatchObject({ status, body: { ok: false, code } });
   expect(global.fetch, 'no PayPal order').not.toHaveBeenCalled();
   expect(state.snapshots, 'no snapshot').toHaveLength(0);
@@ -92,8 +94,11 @@ describe('amount: screen = PayPal = snapshot', () => {
     state.coupon = { valid: true, kind: 'percent', discountPct: 5 };
     const krw = Math.round(tablePrice('goyang', ROUND) * 0.95);
     const coupon = { couponDocId: 'c', couponUserId: 'u' };
-    await refused(orderBody('goyang', ROUND, {}, coupon), 409, 'AMOUNT_MISMATCH');
-    expect((await create(orderBody('goyang', ROUND, {}, { ...coupon, expectedUSD: usdOf(krw) }))).status).toBe(200);
+    const lowered = orderBody('goyang', ROUND, {}, { ...coupon, expectedUSD: usdOf(krw) });
+    await refused(lowered, 409, 'AMOUNT_MISMATCH'); // not signed in as the coupon's owner → full price → the screen's amount is wrong
+    const owner = { authorization: 'Bearer u' };
+    await refused(orderBody('goyang', ROUND, {}, coupon), 409, 'AMOUNT_MISMATCH', owner);
+    expect((await create(lowered, owner)).status).toBe(200);
     expect(state.snapshots[0]).toMatchObject({ expectedKRW: krw, expectedUSD: `${usdOf(krw)}.00` });
   });
 });

@@ -19,7 +19,7 @@ import { tourSlotBody, SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
 import { fillPrice } from '@/lib/aiPlannerPrice';
 import { charterCheckoutExpectedUsd, charterUsdFromKrw } from '@/lib/charterUsd';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
-import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
+import { usePaymentRecovery, answerWithin, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
 import type { Language } from '@/i18n';
 import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } from '@/lib/confirmedPickup';
 import { ConfirmedPickupRows } from './ConfirmedPickupRows';
@@ -254,6 +254,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   //   the next order the same key, and the first order's still-open PayPal window would be charged as well.
   const openOrderRef = useRef<string | null>(null);
   useEffect(() => () => { openOrderRef.current = null; }, []); // screen closed → its window may not charge next to a newly opened one
+  const bookClicks = useRef(0); // which click a PayPal window belongs to
   const captureInFlight = useRef(false);
   // 2026-12-11 ②: screen mirror of captureInFlight (a ref does not re-render). Shows the wait notice in the
   //   yellow panel only while the capture request is actually running — not for a pointer restored after reload.
@@ -685,6 +686,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     if (orderKeyRef.current !== checkoutKey) return; // C-2: never render buttons for an order made for other inputs
 
     buttonsRendered.current = true;
+    const bookClick = bookClicks.current;
 
     const sharedConfig = {
       // 모바일 호환: 주문은 미리 생성됨 → ID만 동기 반환 (async 금지 — 모바일 팝업 차단 방지)
@@ -715,7 +717,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           // 버그헌트 2026-06-19 IDOR fix: 쿠폰 소유자 검증용 토큰 전송(authFetch — 로그인 시 자동
           //   Bearer 첨부, 게스트는 헤더 없이 진행). 백엔드가 토큰 uid===couponUserId 확인.
           const askedAs = currentUid();
-          const res = await authFetch('/api/capturePaypalOrder', {
+          const { json } = await answerWithin(() => authFetch('/api/capturePaypalOrder', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -758,8 +760,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
               //   금액/capture/멱등성 무관 — 이메일 생성 언어에만 사용).
               ...(lang ? { language: lang } : {}),
             }),
-          });
-          const json = await res.json();
+          }));
           if (import.meta.env.DEV) {
             console.log('[PayPal onApprove] capture result:', JSON.stringify(json));
           }
@@ -783,10 +784,10 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       },
       // After a cancel or an error this window may not take money any more. Closing the window early fires both (paypal-js #613).
       onCancel: () => {
-        // A late cancel/error of an older window must not close the newer order; a cancelled order is never charged.
+        // A late cancel/error of an older window must not close the newer order, or replace why that one failed; a cancelled order is never charged.
         //   Closing the window early can fire BOTH onError ("Detected popup close") and onCancel (paypal-js issue 613). The guest
         //   must read the cancel sentence either way: cancel is still heard after an error, an error after a cancel is not.
-        if (orderRequestInFlight.current || (openOrderRef.current && openOrderRef.current !== rateInfo.orderID)) return;
+        if (bookClick !== bookClicks.current) return;
         openOrderRef.current = null;
         setShowPaypal(false);
         buttonsRendered.current = false;
@@ -847,6 +848,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     const keyAtClick = checkoutKey; // C-2: the values this create request carries
     orderRequestInFlight.current = true;
     openOrderRef.current = null; // while the new order is being made, no earlier window may take money
+    bookClicks.current += 1;
     setError(null);
     setVanRefusal(null);
     setNotice(null);
@@ -876,7 +878,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       if (aiScoped) {
         if (!canStartRef.current || !safeCanStart(canStartRef.current) || currentUid() !== checkoutStartUid) throw new Error(aiBlockedMessage());
       }
-      const res = await authFetch('/api/createPaypalOrder', {
+      const { res, json } = await answerWithin(() => authFetch('/api/createPaypalOrder', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(concertVan ? {
@@ -922,8 +924,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           //   동의 시각을 클라가 보내지 않는 이유: 위조·시계 오차가 근거를 무의미하게 만든다.
           ...(estimateConsent ? { estimateConsent: { agreed: estimateConsent.agreed === true, policyVersion: estimateConsent.policyVersion } } : {}),
         }),
-      });
-      const json = await res.json();
+      }));
       const d = json.data;
       // 공연 전용 밴: 모든 거절을 이 상품의 문구로(채팅 창은 안 연다). 앞 결제가 안 끝난 경우만 아래 공통 길로 간다.
       if (concertVan && (!res.ok || !json.ok) && json.code !== 'PAYMENT_RECOVERY_PENDING') {
@@ -1001,7 +1002,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     } catch (err) {
       console.error('[PayPal handleBookClick] catch:', err);
       const msg = err instanceof Error ? err.message : JSON.stringify(err);
-      setError(msg);
+      setError((err instanceof Error && err.name === 'TimeoutError' && p.paypalError) || msg);
     } finally {
       orderRequestInFlight.current = false;
       setLoading(false);
@@ -1032,7 +1033,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   const recoveryHeadRef = useRef<HTMLParagraphElement | null>(null);
   const recoveryPanelSeen = useRef<boolean | null>(null);
   useLayoutEffect(() => {
-    const panel = recoveryPanelRef.current;
+    // A panel inside a hidden form has not been shown yet: it speaks once the form is back.
+    const panel = recoveryPanelRef.current?.closest('[hidden]') ? null : recoveryPanelRef.current;
     const before = recoveryPanelSeen.current;
     recoveryPanelSeen.current = !!panel;
     if (!panel || before !== false) return;

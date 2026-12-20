@@ -96,13 +96,28 @@ export function classifyCaptureResponse(json: Record<string, unknown> | null, or
   return { kind: 'error', message: typeof json.error === 'string' ? json.error : 'Payment failed', ...(typeof json.code === 'string' ? { code: json.code } : {}) };
 }
 
+/**
+ * A payment request that never answers must not keep the form locked: sign-in token, request and body together get 75 seconds
+ *   (the server itself stops at 60). A later answer is dropped; the order itself is settled by the same-order check.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- same type as Response.json()
+export async function answerWithin(send: () => Promise<Response>, ms = 75_000): Promise<{ res: Response; json: any }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      send().then(async (res) => ({ res, json: await res.json() })),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('No answer in time. Please try again.'), { name: 'TimeoutError' })), ms); }),
+    ]);
+  } finally { clearTimeout(timer); }
+}
+
 /** Same-order check through the existing capture endpoint: body is {orderID, reconcile:true} only. Network errors stay pending. */
 export async function reconcilePayment(flow: PaymentFlow, orderID: string): Promise<CaptureOutcome> {
   try {
-    const res = await authFetch(flow === 'cart' ? '/api/captureCartOrder' : '/api/capturePaypalOrder', {
+    const { json } = await answerWithin(() => authFetch(flow === 'cart' ? '/api/captureCartOrder' : '/api/capturePaypalOrder', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderID, reconcile: true }),
-    });
-    return classifyCaptureResponse(await res.json(), orderID);
+    }));
+    return classifyCaptureResponse(json, orderID);
   } catch {
     return { kind: 'pending', status: 'CAPTURE_UNKNOWN' };
   }

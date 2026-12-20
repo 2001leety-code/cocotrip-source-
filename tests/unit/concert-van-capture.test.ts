@@ -142,6 +142,47 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     }
   });
 
+  it('booking closes while the attempt is being written, right before the charge → not charged', async () => {
+    seed(code);
+    at(line - 1000);
+    db.failNextMatching((path, value) => { if (path === `used_paypal_orders/${ORDER}` && value?.captureState === 'posted') vi.setSystemTime(line + 1000); return false; });
+    expect(await call()).toMatchObject({ status: 409, body: { code: 'PAYMENT_NOT_CAPTURED', preCaptureCode: 'BOOKING_CLOSED' } });
+    expect(provider.calls).toHaveLength(0);
+  });
+
+  it('closing the order fails once → the next check closes it and frees the coupon', async () => {
+    const coupon = 'users/guest/coupons/cp1';
+    const guest = { authorization: 'Bearer guest' };
+    effects.coupons.mockReturnValue(true);
+    seed(code, { ownerUid: 'guest', appliedDiscount: { kind: 'percent', couponDocId: 'cp1' } });
+    db.rows.set(coupon, { isUsed: false });
+    at(line - 1000);
+    db.failNextMatching((path, value) => { if (path === coupon && value?.isUsed === true) vi.setSystemTime(line + 1000); return false; });
+    db.failNextMatching((path, value) => path === coupon && value?.isUsed === false);
+    expect(await call(LIES, guest)).toMatchObject({ status: 202 });
+    expect(db.rows.get(coupon)).toMatchObject({ isUsed: true });
+    at(line + 600_000); // the first request's claim has run out
+    provider.push({ method: 'GET', reply: { status: 200, body: { id: ORDER, status: 'APPROVED' } } });
+    expect(await call({ orderID: ORDER, reconcile: true }, guest)).toMatchObject({ status: 409, body: { preCaptureCode: 'BOOKING_CLOSED' } });
+    expect(db.rows.get(coupon)).toMatchObject({ isUsed: false });
+    expect(provider.calls.map((c) => c.method), 'never charged').toEqual(['GET']);
+  });
+
+  it('an earlier charge without an answer: after closing nothing new is charged, and money that did arrive is booked', async () => {
+    seed(code);
+    at(line - 1000);
+    provider.push({ method: 'POST', throwName: 'TimeoutError' });
+    expect((await call()).status).toBe(202);
+    at(line + 600_000);
+    provider.push({ method: 'GET', reply: { status: 200, body: { id: ORDER, status: 'APPROVED' } } });
+    expect(await call()).toMatchObject({ status: 202, body: { paymentStatus: 'CAPTURE_UNKNOWN' } });
+    at(line + 1_200_000);
+    provider.push({ method: 'GET', reply: { status: 200, body: completedOrder(ORDER, '74.00') } });
+    expect((await call()).status).toBe(200);
+    expect(provider.calls.map((c) => c.method)).toEqual(['POST', 'GET', 'GET']);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject(expectedDoc(code));
+  });
+
   it('money already taken before closing: the booking is still written afterwards', async () => {
     seed(code);
     at(line - 1000);

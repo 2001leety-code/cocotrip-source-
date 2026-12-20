@@ -236,6 +236,79 @@ describe('C-2 — checkout inputs change while the PayPal buttons are open', () 
     expect(screen.getByText('Book now')).toBeInTheDocument();
   });
 
+  it('a late cancel of the older window does not replace why the next order failed', async () => {
+    let n = 0;
+    route({ '/api/createPaypalOrder': () => (++n === 1 ? created('ORD-1') : { ok: false, code: 'SLOT_FULL', error: 'Slot full' }) });
+    const view = render(shuttle('oneway'));
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    view.rerender(shuttle('roundtrip'));
+    fireEvent.click(await screen.findByText('Book now'));
+    expect(await screen.findByText('full')).toBeInTheDocument();
+    act(() => { buttons[0].onCancel(); });
+    expect(screen.getByText('full')).toBeInTheDocument();
+    expect(screen.queryByText('Payment cancelled.')).toBeNull();
+  });
+
+  it('a payment confirmation that never answers unlocks the form after the limit; a later answer changes nothing', async () => {
+    let answer: (v: unknown) => void = () => {};
+    let asked = 0;
+    route({
+      '/api/createPaypalOrder': () => created('ORD-1'),
+      '/api/capturePaypalOrder': (b) => { if (b.reconcile) { asked += 1; return new Promise(() => {}); } return new Promise((r) => { answer = r; }); },
+    });
+    render(shuttle('oneway'));
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    vi.useFakeTimers();
+    try {
+      act(() => { void buttons[0].onApprove({ orderID: 'ORD-1' }); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(74_000); });
+      expect(screen.getByRole('status')).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+      const check = () => screen.getByRole('button', { name: /check/i });
+      expect(check()).toBeEnabled();
+      await act(async () => { answer(final('ORD-1')); await vi.advanceTimersByTimeAsync(10); });
+      expect(screen.queryByText('Pay Er')).toBeNull();
+      expect(localStorage.getItem(recoveryKey('single'))).toContain('ORD-1');
+      fireEvent.click(check());
+      await act(async () => { await vi.advanceTimersByTimeAsync(76_000); });
+      expect(asked).toBe(1);
+      expect(check(), 'the check itself gives up too').toBeEnabled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('an order request that never answers gives the button back; the order that arrives later opens no window', async () => {
+    let answer: (v: unknown) => void = () => {};
+    route({ '/api/createPaypalOrder': () => new Promise((r) => { answer = r; }) });
+    render(shuttle('oneway'));
+    await act(async () => { fireEvent.click(screen.getByText('Book now')); });
+    vi.useFakeTimers();
+    try {
+      // The request started on the real clock: start it again on the fake one.
+      cleanup();
+      render(shuttle('oneway'));
+      await act(async () => { fireEvent.click(screen.getByText('Book now')); await vi.advanceTimersByTimeAsync(76_000); });
+      expect(screen.getByText(/No answer in time/)).toBeInTheDocument();
+      expect(screen.getByText('Book now')).toBeEnabled();
+      await act(async () => { answer(created('ORD-1')); await vi.advanceTimersByTimeAsync(10); });
+      expect(buttons).toHaveLength(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a payment notice that appeared in a hidden form is shown once the form is back', async () => {
+    route({ '/api/createPaypalOrder': () => created('ORD-1'), '/api/capturePaypalOrder': (b) => pendingCapture(String(b.orderID)) });
+    const form = (hidden: boolean) => <div hidden={hidden}>{shuttle('oneway')}</div>;
+    const view = render(form(false));
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    view.rerender(form(true));
+    await act(async () => { await buttons[0].onApprove({ orderID: 'ORD-1' }); });
+    expect(document.activeElement).toBe(document.body);
+    view.rerender(form(false));
+    expect(view.container.contains(document.activeElement)).toBe(true);
+  });
+
   it('cart: window closed early, error then cancel → no technical sentence, the same order is still payable', async () => {
     route({ '/api/createCartOrder': () => ({ ok: true, data: { orderID: 'CART-1', usdAmount: '100.00', totalKRW: 135000 } }), '/api/captureCartOrder': (b) => final(String(b.orderID)) });
     render(<CartCheckout onClose={vi.fn()} />);

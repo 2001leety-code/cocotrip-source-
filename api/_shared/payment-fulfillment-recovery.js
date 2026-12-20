@@ -581,7 +581,12 @@ export async function fetchPaypalOrder({ baseUrl, accessToken, orderID, timeoutM
  * `forbidPost` (a pre-capture refusal was decided): recovery of an already-paid result only — the order is looked up
  * (or `lookup` is reused) and an APPROVED order answers unknown; postCapture is never called.
  */
-export async function reconcileCapture({ attempt, orderID, baseUrl, accessToken, postCapture, forbidPost = false, lookup: priorLookup = null }) {
+/**
+ * `refuseCharge()` (optional): a code = do not charge now. Asked after the last wait, directly before the charge; and once before the
+ *   'posted' write, so an order refused there still reads as never sent if closing it fails and is tried again later.
+ *   Nothing was ever sent for this order → 'not_captured' + refused (the caller closes it). An earlier charge may still land → unknown.
+ */
+export async function reconcileCapture({ attempt, orderID, baseUrl, accessToken, postCapture, forbidPost = false, lookup: priorLookup = null, refuseCharge = null }) {
   const lock = attempt.lock || {};
   if (lock.captureVerified) return { state: 'captured', verified: lock.captureVerified, source: 'store' };
   const lookupFirst = forbidPost || attempt.recovering || lock.captureState === 'posted' || lock.captureState === 'unknown';
@@ -600,11 +605,22 @@ export async function reconcileCapture({ attempt, orderID, baseUrl, accessToken,
     if (lookup.state !== 'approved') return { ...lookup, source: 'get' };
     if (forbidPost) return { state: 'unknown', reason: 'capture-forbidden-approved', noPost: true, source: 'get' };
   }
+  const refusal = () => {
+    const code = refuseCharge ? refuseCharge() : null;
+    if (!code) return null;
+    return lock.captureState === 'posted' || lock.captureState === 'unknown'
+      ? { state: 'unknown', reason: `${code}-after-post`, source: 'get' }
+      : { state: 'not_captured', reason: code, refused: true };
+  };
+  const refusedEarly = refusal();
+  if (refusedEarly) return refusedEarly;
   try {
     await updateAttempt(attempt, { captureState: 'posted', capturePostedAtMs: Date.now() });
   } catch (error) {
     return { state: 'unknown', reason: `intent-write-${error.code || 'failed'}`, noPost: true };
   }
+  const refusedNow = refusal();
+  if (refusedNow) return refusedNow;
   let classified;
   try {
     classified = classifyCaptureResponse(await postCapture(), orderID);
