@@ -24,6 +24,8 @@ function response(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
+const CONFIRM: Record<string, string> = { ko: '내용 확인 — 결제 진행', en: 'Confirm & pay', ja: '確認して支払う', zh: '确认并付款' };
+
 describe('CartCheckout duplicate-click guard', () => {
   beforeEach(() => {
     localStorage.setItem('cocotrip_lang', 'en');
@@ -57,5 +59,15 @@ describe('CartCheckout duplicate-click guard', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByText('synthetic retry failure')).toBeTruthy());
     expect(vi.mocked(fetch).mock.calls.every(([url]) => url === '/api/createCartOrder')).toBe(true);
+  });
+
+  it.each(['ko', 'en', 'ja', 'zh'])('tells the server the language on screen (%s), so the mail can use it', async (language) => {
+    localStorage.setItem('cocotrip_lang', language);
+    render(<LanguageProvider><CartCheckout onClose={() => {}} /></LanguageProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: CONFIRM[language] }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    expect(url).toBe('/api/createCartOrder');
+    expect(JSON.parse(String(init?.body)).language).toBe(language);
   });
 });

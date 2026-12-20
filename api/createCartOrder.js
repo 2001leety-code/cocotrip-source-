@@ -250,6 +250,8 @@ export default async function handler(req, res) {
           })),
           recoveryDigest: checkoutCapability.digest,
           ownerUid: ownerUid || null,
+          // 2026-12-20: 손님이 보던 화면 언어(확인 메일·후속 메일 언어). 주문 기록에 두어야 끊긴 결제를 다시 처리해도 같은 언어로 나간다.
+          language: ['ko', 'en', 'ja', 'zh'].includes(body.language) ? body.language : null,
           createdAt: FieldValue.serverTimestamp(),
         });
       } else {

@@ -57,6 +57,8 @@ export function buildCartChildBookings(orderID, snapshot, base = {}) {
   if (!orderID || !snapshot || !Array.isArray(snapshot.lines)) return [];
   const rate = (snapshot.usdRate && snapshot.usdRate > 0) ? snapshot.usdRate : 1350;
   const amountsUSD = cartLineUsdAmounts(snapshot);
+  // 2026-12-20: 손님 화면 언어. 없으면(옛 주문·옛 탭) 열쇠를 안 넣어 booking-processor 가 지금처럼 짐작한다.
+  const language = ['ko', 'en', 'ja', 'zh'].includes(snapshot.language) ? snapshot.language : null;
   return snapshot.lines.map((line, i) => {
     const lineId = line.lineId || `L${i}`;
     const childOrderID = `${orderID}__${lineId}`;
@@ -96,6 +98,7 @@ export function buildCartChildBookings(orderID, snapshot, base = {}) {
       memo: b.memo || '',
       userEmail: base.userEmail || '',
       bookingRef: childOrderID,
+      ...(language ? { language } : {}),
     };
 
     // bookings/{childOrderID} child doc (capturePaypalOrder bookingDocPayload 와 동형 +
@@ -124,6 +127,7 @@ export function buildCartChildBookings(orderID, snapshot, base = {}) {
       ...(airport ? { airport: structuredClone(airport) } : {}),
       vehicleType,
       memo: b.memo || '',
+      ...(language ? { language } : {}),
     };
 
     return { lineId, childOrderID, retryDocId: childOrderID, amountKRW, bookingDoc, processorPayload };
