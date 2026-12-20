@@ -71,7 +71,7 @@ const COPY: Record<Lang, {
     coverage: ({ cities, cityCount, diets }) => [
       `도시 ${cityCount}곳 — ${cities}. 여러 도시를 옮겨 다니는 일정도 됩니다.`,
       `식사 제약 — ${diets} 를 선택하면 그 조건에 맞는 식당만 일정에 들어갑니다.`,
-      '언어 4개 — 영어·한국어·일본어·중국어. 화면만이 아니라 일정 내용과 PDF 도 고른 언어로 나옵니다.',
+      '언어 3개 — 영어·일본어·중국어. 화면만이 아니라 일정 내용과 PDF 도 고른 언어로 나옵니다.',
     ],
     processTitle: '만드는 순서',
     process: [
@@ -88,7 +88,7 @@ const COPY: Record<Lang, {
       ['일정에 실제 교통편이 들어가나요?', '들어갑니다. 두 장소 사이를 지하철 몇 호선·어느 버스로 가는지, 어디서 갈아타는지, 몇 분 걸리는지가 일정에 붙습니다. 마지막 도보 구간은 지도로 그려 드립니다.'],
       ['할랄이나 비건 식당도 찾아주나요?', `찾아 드립니다. ${diets} 중에서 고르면 그 조건에 맞는 식당만 일정에 들어갑니다.`],
       ['어느 도시를 다루나요?', `${cityCount}곳입니다. 여러 도시를 옮겨 다니는 일정도 만들 수 있고, 도시 사이 이동 시간도 일정에 넣어 계산합니다.`],
-      ['한국어를 못해도 쓸 수 있나요?', '쓸 수 있습니다. 영어·한국어·일본어·중국어로 제공하며, 화면만이 아니라 일정 내용과 PDF 까지 고른 언어로 나옵니다.'],
+      ['한국어를 못해도 쓸 수 있나요?', '쓸 수 있습니다. 영어·일본어·중국어로 제공하며, 화면만이 아니라 일정 내용과 PDF 까지 고른 언어로 나옵니다.'],
     ],
   },
   en: {
@@ -117,7 +117,7 @@ const COPY: Record<Lang, {
     coverage: ({ cities, cityCount, diets }) => [
       `${cityCount} cities — ${cities}. Multi-city trips are supported.`,
       `Dietary needs — pick ${diets} and only restaurants meeting that requirement enter the plan.`,
-      'Four languages — English, Korean, Japanese and Chinese. Not just the interface: the itinerary itself and the PDF come back in the language you chose.',
+      'Three languages — English, Japanese and Chinese. Not just the interface: the itinerary itself and the PDF come back in the language you chose.',
     ],
     processTitle: 'How it works',
     process: [
@@ -134,7 +134,7 @@ const COPY: Record<Lang, {
       ['Does the plan include real transport directions?', 'Yes. Each pair of stops is connected by an actual subway or bus route, with the transfer point and the duration, plus a walking map for the final stretch.'],
       ['Can it find halal or vegan restaurants?', `Yes. Choose from ${diets} and only restaurants meeting that requirement enter the itinerary.`],
       ['Which cities are covered?', `${cityCount} cities. Multi-city trips are supported, and the travel time between cities is scheduled rather than assumed.`],
-      ['Can I use it without speaking Korean?', 'Yes. It is available in English, Korean, Japanese and Chinese, and the itinerary and PDF come back in the language you chose, not just the interface.'],
+      ['Can I use it without speaking Korean?', 'Yes. It is available in English, Japanese and Chinese, and the itinerary and PDF come back in the language you chose, not just the interface.'],
     ],
   },
   ja: {
@@ -163,7 +163,7 @@ const COPY: Record<Lang, {
     coverage: ({ cities, cityCount, diets }) => [
       `都市 ${cityCount} か所 — ${cities}。複数都市を移動する旅程にも対応します。`,
       `食事の制限 — ${diets} を選ぶと、その条件に合う店だけが旅程に入ります。`,
-      '4言語 — 英語・韓国語・日本語・中国語。画面だけでなく、旅程の内容と PDF も選んだ言語で出ます。',
+      '3言語 — 英語・日本語・中国語。画面だけでなく、旅程の内容と PDF も選んだ言語で出ます。',
     ],
     processTitle: '作成の流れ',
     process: [
@@ -180,7 +180,7 @@ const COPY: Record<Lang, {
       ['旅程に実際の交通案内は入りますか？', '入ります。2地点の間を地下鉄何号線・どのバスで行くか、どこで乗り換えるか、何分かかるかが旅程に付きます。最後の徒歩区間は地図で示します。'],
       ['ハラールやヴィーガンの店も探せますか？', `探せます。${diets} から選ぶと、その条件に合う店だけが旅程に入ります。`],
       ['どの都市に対応していますか？', `${cityCount} か所です。複数都市を移動する旅程も作成でき、都市間の移動時間も旅程に入れて計算します。`],
-      ['韓国語が話せなくても使えますか？', '使えます。英語・韓国語・日本語・中国語で提供し、画面だけでなく旅程の内容と PDF まで選んだ言語で出ます。'],
+      ['韓国語が話せなくても使えますか？', '使えます。英語・日本語・中国語で提供し、画面だけでなく旅程の内容と PDF まで選んだ言語で出ます。'],
     ],
   },
   zh: {
@@ -209,7 +209,7 @@ const COPY: Record<Lang, {
     coverage: ({ cities, cityCount, diets }) => [
       `${cityCount} 个城市 — ${cities}。也支持多城市往返的行程。`,
       `饮食限制 — 选择 ${diets}，只有符合该条件的餐厅才会进入行程。`,
-      '四种语言 — 英文、韩文、日文、中文。不只是界面，行程内容和 PDF 也用你选的语言输出。',
+      '三种语言 — 英文、日文、中文。不只是界面，行程内容和 PDF 也用你选的语言输出。',
     ],
     processTitle: '制作流程',
     process: [
@@ -226,7 +226,7 @@ const COPY: Record<Lang, {
       ['行程里包含真实的交通指引吗？', '包含。两个地点之间坐几号线地铁或哪路公交、在哪里换乘、需要多少分钟，都会写进行程，最后的步行段还会画地图。'],
       ['能找清真或纯素餐厅吗？', `可以。从 ${diets} 中选择，只有符合该条件的餐厅才会进入行程。`],
       ['覆盖哪些城市？', `${cityCount} 个。支持多城市行程，城市之间的移动时间也会排进行程计算。`],
-      ['不会韩语也能用吗？', '可以。提供英文、韩文、日文、中文，并且不只是界面，行程内容和 PDF 也用你选的语言输出。'],
+      ['不会韩语也能用吗？', '可以。提供英文、日文、中文，并且不只是界面，行程内容和 PDF 也用你选的语言输出。'],
     ],
   },
 };

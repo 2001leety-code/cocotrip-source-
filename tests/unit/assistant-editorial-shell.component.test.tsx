@@ -16,6 +16,7 @@ const trackChatOpenMock = vi.hoisted(() => vi.fn());
 vi.mock('../../src/hooks/useLanguage', () => ({
   useLanguage: () => ({
     language: languageState.language,
+    languages: ['en', 'ko', 'ja', 'zh'], // what the admin sees; guests' three: korean-admin-only.component.test.tsx
     changeLanguage: languageState.changeLanguage,
   }),
 }));

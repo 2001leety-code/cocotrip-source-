@@ -7,7 +7,7 @@ import { MemoryRouter } from 'react-router-dom';
 import WhatsAppSupportPage from '../../src/pages/WhatsAppSupportPage';
 import { WHATSAPP_SUPPORT_START, WHATSAPP_SUPPORT_STOP, WHATSAPP_SUPPORT_URL, whatsappSupportCopy } from '../../src/lib/whatsappSupportCopy';
 void React;
-const languageState = vi.hoisted(() => ({ language: 'ko' as 'ko' | 'en' | 'ja' | 'zh', changeLanguage: vi.fn() }));
+const languageState = vi.hoisted(() => ({ language: 'ko' as 'ko' | 'en' | 'ja' | 'zh', languages: ['en', 'ko', 'ja', 'zh'], changeLanguage: vi.fn() }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => languageState }));
 vi.mock('@/hooks/usePageMeta', () => ({ usePageMeta: vi.fn() }));
 beforeEach(() => { languageState.language = 'ko'; languageState.changeLanguage.mockReset(); vi.stubGlobal('fetch', vi.fn()); });

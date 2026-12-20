@@ -49,7 +49,6 @@ import '@/styles/editorial-community.css';
  * 번역 = 원탭(Gemini, 언어당 1회 캐시). 작성 = 로그인 필수 + 연락처 유도 감지 시 운영자 검토.
  */
 
-const LANGUAGES: Language[] = ['en', 'ko', 'ja', 'zh'];
 const LANGUAGE_SHORT: Record<Language, string> = { en: 'EN', ko: '한', ja: '日', zh: '中' };
 const LANGUAGE_NAME: Record<Language, string> = { en: 'English', ko: '한국어', ja: '日本語', zh: '中文' };
 
@@ -326,8 +325,8 @@ function CommunityBrand({ compact = false }: { compact?: boolean }) {
 }
 
 function LanguageButton() {
-  const { language, changeLanguage } = useLanguage();
-  const nextLanguage = () => changeLanguage(LANGUAGES[(LANGUAGES.indexOf(language) + 1) % LANGUAGES.length]);
+  const { language, languages, changeLanguage } = useLanguage();
+  const nextLanguage = () => changeLanguage(languages[(languages.indexOf(language) + 1) % languages.length]);
   return (
     <button type="button" className="community-icon-button community-language-button" onClick={nextLanguage} title={LANGUAGE_NAME[language]} aria-label={`${LANGUAGE_SHORT[language]} (${LANGUAGE_NAME[language]})`}>
       <Globe2 size={18} />

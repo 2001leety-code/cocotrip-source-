@@ -168,7 +168,7 @@ const COPY: Record<Lang, {
       ]);
       rows.push([
         '한국어를 못해도 되나요?',
-        '됩니다. 기사가 영어로 안내하고, 투어에 따라 일본어·중국어도 가능합니다. 화면과 일정은 영어·한국어·일본어·중국어로 제공합니다.',
+        '됩니다. 기사가 영어로 안내하고, 투어에 따라 일본어·중국어도 가능합니다. 화면과 일정은 영어·일본어·중국어로 제공합니다.',
       ]);
       rows.push([
         '요금에 무엇이 포함되나요?',
@@ -233,7 +233,7 @@ const COPY: Record<Lang, {
       ]);
       rows.push([
         'Do I need to speak Korean?',
-        'No. The driver guides in English, and some tours also offer Japanese and Chinese. The site and itineraries come in English, Korean, Japanese and Chinese.',
+        'No. The driver guides in English, and some tours also offer Japanese and Chinese. The site and itineraries come in English, Japanese and Chinese.',
       ]);
       rows.push([
         'What does the price include?',
@@ -298,7 +298,7 @@ const COPY: Record<Lang, {
       ]);
       rows.push([
         '韓国語が話せなくても大丈夫ですか？',
-        '大丈夫です。ドライバーが英語でご案内し、ツアーによっては日本語・中国語も対応します。画面と旅程は英語・韓国語・日本語・中国語でご利用いただけます。',
+        '大丈夫です。ドライバーが英語でご案内し、ツアーによっては日本語・中国語も対応します。画面と旅程は英語・日本語・中国語でご利用いただけます。',
       ]);
       rows.push([
         '料金には何が含まれますか？',
@@ -363,7 +363,7 @@ const COPY: Record<Lang, {
       ]);
       rows.push([
         '不会韩语也可以吗？',
-        '可以。司机用英语讲解，部分行程还提供日语和中文。网站和行程提供英文、韩文、日文、中文。',
+        '可以。司机用英语讲解，部分行程还提供日语和中文。网站和行程提供英文、日文、中文。',
       ]);
       rows.push([
         '费用包含哪些？',

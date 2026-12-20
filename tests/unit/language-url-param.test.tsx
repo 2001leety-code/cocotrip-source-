@@ -45,8 +45,9 @@ describe('?lang= 으로 들어온 손님', () => {
     expect(track).not.toHaveBeenCalled();
   });
 
-  it.each(['xx', 'zh-CN', ''])('?lang=%s(지원 안 함) → 저장값 그대로', (value) => {
+  it.each(['xx', 'zh-CN', ''])('?lang=%s(지원 안 함) → 저장값 그대로 (관리자 브라우저의 ko)', (value) => {
     window.localStorage.setItem(CUSTOMER_KEY, 'ko');
+    window.localStorage.setItem('cocotrip_admin_confirmed', '1');
     expect(openAt(`/?lang=${value}`)).toHaveTextContent('ko');
     expect(window.localStorage.getItem(CUSTOMER_KEY)).toBe('ko');
   });

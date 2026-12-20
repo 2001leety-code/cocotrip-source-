@@ -24,6 +24,7 @@ import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { koreanMeansAdminBrowser } from './lib/koreanAdminBrowser.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -269,6 +270,7 @@ async function main() {
         deviceScaleFactor: 1,
         ignoreHTTPSErrors: true,
       });
+      await ctx.addInitScript(koreanMeansAdminBrowser);
       // Set language before any page loads
       await ctx.addInitScript((l) => {
         try { localStorage.setItem('cocotrip_lang', l); } catch (e) { /* noop */ }

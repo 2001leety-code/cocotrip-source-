@@ -70,7 +70,7 @@
     "tourCta": "투어 보기",
     "plannerTitle": "여행 플래너",
     "plannerLine1": "AI가 맞춤 일정을 자동으로 생성",
-    "plannerLine2": "{price} · 즉시 · 4개 언어 지원",
+    "plannerLine2": "{price} · 즉시 · 3개 언어 지원",
     "plannerCta": "일정 만들기"
   },
   "hero": {
@@ -1241,7 +1241,7 @@
     "airport_pickup_select_hint": "위에서 목적지를 선택하면 바로 결제할 수 있습니다",
     "featureItinerary": "검증된 한국 코스",
     "featureRestaurant": "검증된 맛집 (4.5★+, 리뷰 50+)",
-    "featurePhoto": "사진 가이드 (4개 언어)",
+    "featurePhoto": "사진 가이드 (3개 언어)",
     "featureTransit": "실제 대중교통 + T-money",
     "featureNoHallucination": "실재 한국 DB로 검증",
     "vpNoHallucinationTitle": "실재 한국 DB 검증",
@@ -1311,7 +1311,7 @@
     "optionAdesc": "결제 즉시 전체 일정 받기",
     "optionAfeature1": "✓ 분 단위 일정표 + 지하철 안내",
     "optionAfeature2": "✓ 검증된 맛집 (4.5★+, 리뷰 50+)",
-    "optionAfeature3": "✓ 사진 가이드 (4개 언어)",
+    "optionAfeature3": "✓ 사진 가이드 (3개 언어)",
     "optionAfeature4": "✓ 구간별 실제 대중교통 + T-money",
     "optionAfeature5": "✓ 실재 한국 DB로 검증 — 가짜 장소 없음",
     "optionAfeatureRevision": "무료 재생성 2회 포함 — 맘에 안 들면 다시!",

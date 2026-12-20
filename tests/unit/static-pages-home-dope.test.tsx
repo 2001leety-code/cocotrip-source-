@@ -13,7 +13,7 @@ void React;
 
 // Static pages on Home's vocabulary (2026-10-11). The restyle may only change wrappers:
 // hrefs, the single h1 and the legal wording are pinned to what the pages rendered before.
-const languageState = vi.hoisted(() => ({ language: 'ko' as 'ko' | 'en' | 'ja' | 'zh', t: {}, changeLanguage: vi.fn() }));
+const languageState = vi.hoisted(() => ({ language: 'ko' as 'ko' | 'en' | 'ja' | 'zh', languages: ['en', 'ko', 'ja', 'zh'], t: {}, changeLanguage: vi.fn() }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => languageState }));
 vi.mock('@/hooks/usePageMeta', () => ({ usePageMeta: vi.fn() }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));

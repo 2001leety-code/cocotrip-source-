@@ -137,6 +137,8 @@ Firestore INTERNAL ASSERTION errors are globally suppressed in `src/main.tsx` L1
 
 **Detection** (`src/hooks/useLanguage.ts`):
 - localStorage key `cocotrip_lang` → navigator.languages → `'en'` default
+- **Korean is admin-only (2026-12-20).** Guests get en/ja/zh. Korean works on `/admin*`, `/mood*`, the four policy pages, and everywhere in a browser where Firebase has confirmed the admin (localStorage mark `cocotrip_admin_confirmed`, written and removed by `RouteLanguageProvider`). The one place that decides is `src/lib/languageAccess.ts`; menus read `useLanguage().languages`.
+- A saved `ko` is ignored, not deleted, where Korean is not allowed. Korean picked by a guest on a policy page is not saved and ends on the way out.
 - Cross-tab sync via `storage` event
 - `<html lang>` attribute kept in sync
 - PostHog `language_switched` event fires on actual change

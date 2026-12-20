@@ -12,9 +12,13 @@ import { WHATSAPP_SUPPORT_START, WHATSAPP_SUPPORT_STOP, WHATSAPP_SUPPORT_URL, wh
 const SUPPORT_DIGITS = new URL(WHATSAPP_SUPPORT_URL).pathname.slice(1);
 const SUPPORT_NUMBER = `+${SUPPORT_DIGITS.slice(0, 2)} ${SUPPORT_DIGITS.slice(2, 4)}-${SUPPORT_DIGITS.slice(4, 8)}-${SUPPORT_DIGITS.slice(8)}`;
 
+const LANGUAGE_LABELS: { code: Language; label: string }[] = [
+  { code: 'ko', label: '한국어' }, { code: 'en', label: 'English' }, { code: 'ja', label: '日本語' }, { code: 'zh', label: '中文' },
+];
+
 // 2026-10-11: Home 어휘(하늘 히어로 + 패스 카드 1장). 동의 전 링크 비활성·언어 변경 시 동의 해제는 그대로.
 export default function WhatsAppSupportPage() {
-  const { language, changeLanguage } = useLanguage();
+  const { language, languages, changeLanguage } = useLanguage();
   const copy = whatsappSupportCopy[language] || whatsappSupportCopy.en;
   const consentId = useId();
   const [consentedLanguage, setConsentedLanguage] = useState<Language | null>(null);
@@ -33,7 +37,7 @@ export default function WhatsAppSupportPage() {
             <label className="flex min-h-[44px] items-center gap-2 text-xs text-white/80">
               {copy.language}
               <select value={language} onChange={event => { setConsentedLanguage(null); changeLanguage(event.target.value as Language); }} className="min-h-[44px] rounded-xl border border-white/30 bg-bg-card px-2 text-sm text-white">
-                <option value="ko">한국어</option><option value="en">English</option><option value="ja">日本語</option><option value="zh">中文</option>
+                {LANGUAGE_LABELS.filter(({ code }) => languages.includes(code)).map(({ code, label }) => <option key={code} value={code}>{label}</option>)}
               </select>
             </label>
           </div>

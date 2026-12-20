@@ -4,6 +4,7 @@
  *        (tests/visual/plan-detail-mobile.spec.ts P244 패턴 재사용). 비용: 0 (LLM 호출 없음). */
 import { readFileSync, mkdirSync, readdirSync, statSync } from 'fs';
 import path from 'path';
+import { koreanMeansAdminBrowser } from './lib/koreanAdminBrowser.mjs';
 
 for (const file of ['.env', '.env.admin.local', '.env.test.local']) {
   try {
@@ -50,6 +51,7 @@ const puppeteer = (await import('puppeteer-core')).default;
 const b = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--no-sandbox'] });
 const page = await b.newPage();
 await page.setViewport({ width: 1280, height: 900 });
+await page.evaluateOnNewDocument(koreanMeansAdminBrowser); // 로그인 확인 전 첫 화면부터 한국어
 await page.evaluateOnNewDocument((s, k) => {
   try {
     localStorage.setItem(`firebase:authUser:${k}:[DEFAULT]`, JSON.stringify(s));

@@ -11,6 +11,8 @@ import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/posthog', () => ({ track: vi.fn() }));
+vi.mock('@/lib/firebase-auth', () => ({ auth: {} }));
+vi.mock('firebase/auth', () => ({ onAuthStateChanged: () => () => {} }));
 
 import { RouteLanguageProvider } from '@/components/RouteLanguageProvider';
 import { useLanguage } from '@/hooks/useLanguage';

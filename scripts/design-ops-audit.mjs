@@ -10,6 +10,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { koreanMeansAdminBrowser } from './lib/koreanAdminBrowser.mjs';
 import {
   DEFAULT_DESIGN_BASE_URL,
   assertReadonlyDesignTarget,
@@ -782,6 +783,7 @@ async function auditOne(browser, options, manifest, surface, lang, viewport, run
     ignoreHTTPSErrors: false,
     extraHTTPHeaders: { DNT: '1' },
   });
+  await context.addInitScript(koreanMeansAdminBrowser);
   await context.addInitScript(({ language, storageKey }) => {
     try {
       localStorage.setItem(storageKey, language);

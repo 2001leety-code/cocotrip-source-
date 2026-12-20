@@ -242,6 +242,8 @@ test.describe('CocoTrip AI Planner Full Flow', () => {
     const results: Record<string, boolean> = {};
 
     for (const lang of languages) {
+      // ?lang=ko works in the admin's browser only; a stored ko makes this one that (scripts/lib/koreanAdminBrowser.mjs).
+      if (lang === 'ko') await page.evaluate(() => localStorage.setItem('cocotrip_lang', 'ko'));
       await page.goto(`/planner?lang=${lang}`);
       await page.waitForLoadState('load');
       await page.screenshot({

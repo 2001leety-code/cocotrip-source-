@@ -59,7 +59,6 @@ const REGIONS = [
 ] as const;
 
 // 언어 전환 사이클 (전역 Header 없이 렌더되므로 v2 자체에서 언어 전환 제공)
-const LANG_CYCLE: Language[] = ['en', 'ko', 'ja', 'zh'];
 const LANG_LABEL: Record<Language, string> = { en: 'EN', ko: '한', ja: '日', zh: '中' };
 // P1 (2026-07-14): 언어 셀렉터 — 순환 버튼 대신 이름 있는 드롭다운 메뉴(발견성↑).
 // 트리거 버튼 외형은 기존과 픽셀 동일(홈 above-fold visual baseline 무변경) —
@@ -75,7 +74,7 @@ const CARD_BORDER = COCO.cardBorder;
 const CARD_SHADOW = COCO.cardShadow;
 
 export default function MobileHomeV2() {
-  const { language, t, changeLanguage } = useLanguage();
+  const { language, languages, t, changeLanguage } = useLanguage();
   const { user } = useAuth();
   const navigate = useNavigate();
   const m = t.mobileHomeV2;
@@ -196,7 +195,7 @@ export default function MobileHomeV2() {
                   className="absolute right-0 top-[calc(100%+6px)] z-50 w-36 overflow-hidden rounded-2xl bg-white py-1"
                   style={{ border: CARD_BORDER, boxShadow: '0 12px 30px rgba(48,39,118,0.18)' }}
                 >
-                  {LANG_CYCLE.map((lng) => {
+                  {languages.map((lng) => {
                     const active = lng === language;
                     return (
                       <button
