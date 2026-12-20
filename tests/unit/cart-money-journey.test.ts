@@ -218,7 +218,8 @@ const bought = async (body, capture = {}) => {
 };
 
 it.each(['ko', 'en', 'ja', 'zh'])('carries the guest language %s from create to both bookings and both processor calls, once', async (language) => {
-  const children = await bought({ language });
+  // 주문을 만든 뒤 화면 언어를 바꿔 결제해도 주문 때 언어가 남는다(복구·재시도와 같은 값).
+  const children = await bought({ language }, { language: language === 'zh' ? 'ko' : 'zh' });
   expect(state.db.__get(`cart_orders/${ORDER}`).language).toBe(language);
   expect(children.map((c) => c.language)).toEqual([language, language]);
   expect(children.some((c) => 'userEmail' in c)).toBe(false);
@@ -251,6 +252,6 @@ it('a failed processor call keeps the language for the retry', async () => {
   await bought({ language: 'ja' });
   for (const i of [0, 1]) {
     const retry = state.db.__get(`pending_processor_retries/${ORDER}__L${i}`);
-    expect(retry.payload.language).toBe('ja');
+    expect(retry).toMatchObject({ status: 'pending', lastFailureReason: 'http-500', payload: { language: 'ja' } });
   }
 });
