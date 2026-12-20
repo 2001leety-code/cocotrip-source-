@@ -20,6 +20,8 @@ export type PaymentRecovery = {
   productType?: string;
   /** What was ordered, in the guest's words (concert van: show, venue, day, ride) — the form beside the notice may show something else by now. */
   label?: string;
+  /** Who saw that label when ordering (member id, '' = signed out). Another person at this browser does not see it. */
+  labelFor?: string;
   updatedAt: number;
 };
 export type CaptureOutcome =
@@ -44,7 +46,7 @@ function parsePointer(raw: string | null): PaymentRecovery | null {
       orderID: value.orderID, flow, review: value.review === true, authRequired: value.authRequired === true,
       paymentStatus: value.paymentStatus === 'CAPTURED' ? 'CAPTURED' : value.paymentStatus === 'NOT_CAPTURED' ? 'NOT_CAPTURED' : 'CAPTURE_UNKNOWN',
       productType: typeof value.productType === 'string' ? value.productType : undefined,
-      ...(typeof value.label === 'string' && value.label ? { label: value.label.slice(0, 300) } : {}),
+      ...(typeof value.label === 'string' && value.label ? { label: value.label.slice(0, 300), labelFor: String(value.labelFor || '') } : {}),
       updatedAt: Number(value.updatedAt) || 0,
     };
   } catch {
@@ -120,7 +122,7 @@ export function usePaymentRecovery(flow: PaymentFlow) {
     const prior = pendingRef.current && pendingRef.current.orderID === value.orderID ? pendingRef.current : null;
     const next: PaymentRecovery = {
       ...value, updatedAt: Date.now(),
-      ...(prior ? { flow: prior.flow, productType: prior.productType || value.productType, ...(prior.label ? { label: prior.label } : {}) } : {}),
+      ...(prior ? { flow: prior.flow, productType: prior.productType || value.productType, ...(prior.label ? { label: prior.label, labelFor: prior.labelFor } : {}) } : {}),
     };
     pendingRef.current = next;
     setRecovery(next);

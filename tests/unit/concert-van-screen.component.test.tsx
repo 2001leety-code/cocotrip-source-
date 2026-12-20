@@ -15,14 +15,14 @@ import { checkConcertVanOrder } from '../../api/_shared/concert-van.js';
 import { getCutoffHours } from '../../api/_shared/booking-cutoff.js';
 import { concertVanBoarding } from '../../src/data/concertVan';
 
-const fake = vi.hoisted(() => ({ language: 'en', t: {} as Record<string, unknown>, concerts: [] as unknown[], authFetch: vi.fn(), coupons: [] as unknown[] }));
+const fake = vi.hoisted(() => ({ language: 'en', t: {} as Record<string, unknown>, concerts: [] as unknown[], authFetch: vi.fn(), coupons: [] as unknown[], user: null as { uid: string } | null }));
 vi.mock('@/data/kpopConcerts', () => ({ getUpcomingConcerts: () => fake.concerts }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: fake.language, t: fake.t }) }));
 vi.mock('@/lib/authFetch', () => ({ authFetch: fake.authFetch }));
 vi.mock('@/lib/posthog', () => ({ track: vi.fn() }));
 vi.mock('@/lib/analytics', () => ({ trackPaidConversion: vi.fn(), trackBeginCheckout: vi.fn(), getAttributionSnapshot: () => null }));
 vi.mock('@/hooks/useLoyalty', () => ({ useLoyalty: () => ({ activeCoupons: fake.coupons }) }));
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: fake.user }) }));
 vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: vi.fn(), auth: { currentUser: null } }));
 vi.mock('@/lib/firebase', () => ({ auth: {}, db: {} }));
 vi.mock('@/lib/haptic', () => ({ haptic: vi.fn() }));
@@ -83,6 +83,7 @@ beforeEach(() => {
   localStorage.clear();
   fake.concerts = CONCERTS;
   fake.coupons = [];
+  fake.user = null;
   buttons = [];
   answer(200, created);
   vi.stubEnv('VITE_PAYPAL_CLIENT_ID', 'offline-client');
@@ -226,6 +227,21 @@ describe('choosing another show', () => {
     fireEvent.click(days()[1]);
     expect((screen.getByLabelText(c.pickup) as HTMLSelectElement).value).toBe('');
     expect(book).toBeDisabled();
+  });
+
+  it('a coupon too small to change the dollars: the same won in the total and on the button, no struck-through price in the total', async () => {
+    fake.coupons = [{ id: 'cp', code: 'FIXTURE', type: 'percent', value: 5, expiresAt: '2099-01-01', productScope: 'all' }];
+    await show();
+    const book = await complete(RETURN);
+    const full = tablePrice('seoul', RETURN);
+    fake.authFetch.mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, data: { valid: true, discountedPrice: full - 100, savedAmount: 100, discountRate: 0.001, couponDocId: 'doc', userId: 'u' } }) }));
+    fireEvent.click(button(/coupon/i));
+    fireEvent.click(await screen.findByText(/5%/, { selector: 'span' }));
+    const won = `₩${(full - 100).toLocaleString('ko-KR')}`;
+    await waitFor(() => expect(book.textContent).toContain(won));
+    const total = document.querySelector('.cv-total') as HTMLElement;
+    expect(total.textContent).toContain(won);
+    expect(total.querySelector('s')).toBeNull();
   });
 
   it('a coupon worked out for the old price is dropped with it', async () => {
@@ -391,9 +407,9 @@ describe('while a payment is being confirmed', () => {
   });
 
   it('an unfinished payment names its own concert, also when the form shows another one and after a reload', async () => {
-    const label = `Fixture One · KSPO DOME · 2027-01-02 18:00 · ${'RIDE'}`;
     const first = await show();
-    fireEvent.click(await complete(RETURN));
+    const label = `Fixture One · KSPO DOME · 2027-01-02 18:00 · ${c.roundtrip}, ${c.pickup} 14:30`;
+    fireEvent.click(await complete(ROUND, 'Fixture One', 0, '14:30'));
     await waitFor(() => expect(buttons.length).toBeGreaterThan(0));
     answer(202, { ok: false, code: 'PAYMENT_RECOVERY_PENDING', finalized: false, orderID: 'ORD-1', paymentStatus: 'CAPTURE_UNKNOWN' });
     await act(() => buttons[buttons.length - 1].onApprove({ orderID: 'ORD-1' }));
@@ -401,8 +417,16 @@ describe('while a payment is being confirmed', () => {
       if (reload) { first.unmount(); await show(); } else fireEvent.click(button(c.change));
       fireEvent.click(row('Fixture Two'));
       fireEvent.click(button(new RegExp(`^${c.roundtrip}`)));
-      expect(await screen.findByText(label.replace('RIDE', c.return), {}, { timeout: 15_000 })).toBeTruthy();
+      expect(await screen.findByText(label, {}, { timeout: 15_000 })).toBeTruthy();
     }
+    // Someone else signs in at this browser: the warning stays, the other person's concert does not.
+    cleanup();
+    fake.user = { uid: 'another-member' };
+    await show();
+    fireEvent.click(row('Fixture Two'));
+    fireEvent.click(button(new RegExp(`^${c.roundtrip}`)));
+    expect(await screen.findByRole('button', { name: 'Check this order' }, { timeout: 15_000 })).toBeTruthy();
+    expect(screen.queryByText(label)).toBeNull();
   });
 
   it('a refusal at that moment goes away as soon as another pickup time is chosen', async () => {

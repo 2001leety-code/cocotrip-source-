@@ -207,9 +207,9 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
   it.each([
     ['an earlier start', [{ ...SHOW, startTimes: { '2027-01-02': '17:00' } }], 'CONCERT_CHANGED'],
     ['another venue', [{ ...SHOW, venueKey: 'kspo-dome' }], 'CONCERT_CHANGED'],
-    ['the day taken off', [{ ...SHOW, dates: [], startTimes: {} }], 'CONCERT_CHANGED'],
-    ['switched off', [{ ...SHOW, shuttleAvailable: false }], 'CONCERT_CHANGED'],
-    ['the show gone', [], 'CONCERT_CHANGED'],
+    ['the day taken off', [{ ...SHOW, dates: [], startTimes: {} }], 'CONCERT_NOT_FOUND'],
+    ['switched off', [{ ...SHOW, shuttleAvailable: false }], 'CONCERT_NOT_FOUND'],
+    ['the show gone', [], 'CONCERT_NOT_FOUND'],
     ['an unreadable list', null, 'CONCERT_DATA_UNAVAILABLE'],
   ])('%s after the order was made → not charged; a charge already started is finished', async (_name, concerts, reason) => {
     seed(code);
@@ -231,14 +231,26 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     expect(db.rows.has(`bookings/${ORDER}`)).toBe(false);
   });
 
-  it('the order copy breaks while a charge has no answer yet → asked again, never charged again', async () => {
+  it.each(['COMPLETED', 'APPROVED'])('the order copy breaks while a charge has no answer yet, PayPal says %s → the booking is whole all the same', async (status) => {
     seed(code);
     provider.push({ method: 'POST', throwName: 'TimeoutError' });
     expect((await call()).status).toBe(202);
     delete (db.rows.get(`paypal_order_snapshots/${ORDER}`) as Record<string, unknown>).pickupLocation;
-    notPaidYet();
-    expect((await call({ orderID: ORDER, reconcile: true })).status).toBe(202);
-    expect(asked()).toEqual(['POST', 'GET']);
+    if (status === 'COMPLETED') provider.push({ method: 'GET', reply: { status: 200, body: completedOrder(ORDER, '74.00') } });
+    else { notPaidYet(); provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } }); }
+    expect(await call({ orderID: ORDER, reconcile: true })).toMatchObject({ status: 200, body: { data: { concertVan: { artist: 'Fixture One' } } } });
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject(expectedDoc(code));
+  });
+
+  it('paid from a browser that did not make the order, the booking could not be saved: the maker sees the ride, not the payer', async () => {
+    seed(code);
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
+    for (let i = 0; i < 3; i++) db.failNext('bookings/');
+    expect((await call(LIES, { cookie: '', authorization: 'Bearer someone-else' })).status).toBe(202);
+    const seen = await call({ orderID: ORDER, reconcile: true });
+    expect(seen).toMatchObject({ status: 200, body: { data: { concertVan: { artist: 'Fixture One' } } } });
+    expect(Object.keys((seen.body as { data: object }).data)).not.toEqual(expect.arrayContaining(['payerEmail']));
+    expect(JSON.stringify(seen.body)).not.toMatch(/payerName|bookerName|bookerEmail|@/);
   });
 
   it('the e-mail and the account of a request that did not make the order are not tied to its hotel and phone', async () => {

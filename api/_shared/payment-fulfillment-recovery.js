@@ -182,7 +182,7 @@ export function pendingPaymentResponse({ orderID, flow, paymentStatus, inProgres
 }
 
 /** Product rules that refuse a first charge (refuseCharge below), stored with the closed order as they are. */
-const CHARGE_REFUSALS = ['BOOKING_CLOSED', 'CONCERT_CHANGED', 'CONCERT_DATA_UNAVAILABLE'];
+const CHARGE_REFUSALS = ['BOOKING_CLOSED', 'CONCERT_NOT_FOUND', 'CONCERT_CHANGED', 'CONCERT_DATA_UNAVAILABLE'];
 /** Why the charge was refused before anything was sent to PayPal, out of the reason stored with the closed order ('coupon-COUPON_REVOKED'). */
 const refusalCode = (reason) => (CHARGE_REFUSALS.includes(reason) ? reason : (/^coupon-(COUPON_[A-Z_]+)$/.exec(reason || '') || [])[1]);
 

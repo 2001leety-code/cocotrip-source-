@@ -165,7 +165,7 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
   const wantsRoundtrip = option === ROUNDTRIP; // what the guest chose: a pickup that closes only switches the button off, so the reason beside it stays
   // From the first chosen ride on the button stays mounted (a round trip that closes only switches it off): it may hold an open order.
   const price = show && option ? concertVanPrice(show.venueKey, option) : null;
-  const total = price && pay.krw > 0 && pay.krw < price.krw && pay.usd < price.usd ? pay : price; // with a coupon: what PayPal will really take
+  const total = price && pay.krw > 0 && pay.krw < price.krw ? pay : price; // with a coupon: what PayPal will really take
   // The driver reads Korean: the order carries the Korean name and address, the screen shows the guest's own.
   const hotelName = hotel ? hotel.originalName || hotel.name : '';
   const hotelAddress = hotel ? hotel.originalAddress || hotel.address : '';
@@ -348,7 +348,7 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
                 <>
                   <p className="cv-total">
                     <span className="cv-label">{c.total}</span>
-                    {total !== price && <s>{usd(price.usd)} USD</s>}
+                    {total.usd < price.usd && <s>{usd(price.usd)} USD</s>}
                     <strong>{usd(total.usd)} USD</strong>
                     <span>{krw(total.krw)}</span>
                     {people > 1 && <small>{fill(c.perPerson, usd(Math.round(total.usd / people)))}</small>}
@@ -373,7 +373,7 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
                       pickupTime={wantsRoundtrip ? pickup : ''}
                       userEmail={userEmail}
                       onVanState={onPay}
-                      vanLabel={[show.artist, venueOf(show), `${date} ${showTime}`, wantsRoundtrip ? c.roundtrip : c.return].join(' · ')}
+                      vanLabel={[show.artist, venueOf(show), `${date} ${showTime}`, wantsRoundtrip ? `${c.roundtrip}, ${c.pickup} ${pickup}` : c.return].join(' · ')}
                       vanRows={(booked) => [...concertVanBookedRows(booked, language), [c.ride, booked.roundtrip ? c.roundtrip : c.return]]}
                       concertVan={{ concertId: show.id, showDate: date, showTime, venueKey: show.venueKey, hotelName, hotelAddress, phone: phoneNumber, ...(wantsRoundtrip ? { pickupTime: pickup } : {}) }}
                     />

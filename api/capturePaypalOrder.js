@@ -412,6 +412,7 @@ export default async function handler(req, res) {
           attribution: bookingAttribution || null,
           bookerLastName, bookerFirstName, bookerEmail,
           stayCode: bookingStayCode || null,
+          ...(_snapVan ? { van: { concertVan: _snapVan.concertVan, pickupTime: _snapVan.pickupTime } } : {}), // with the rest of this input: the whole van booking
           bodyClaimsSlot: _bodyClaimsSlot, bodySlot: { tourId: tourId || null, tourSlotId: tourSlotId || null, bookingDate: bookingDate || null, slotCapacity: slotCapacity || null },
         },
         uid: verifiedBuyerUid || null,
@@ -691,6 +692,7 @@ export default async function handler(req, res) {
       verifiedBuyerUid = saved.uid || null;
       bookingAttribution = saved.body.attribution || null;
       bookingStayCode = sanitizeStayCode(saved.body.stayCode);
+      if (saved.body.van) _snapVan = { ...saved.body.van, tourDate, tourTime }; // also when the order copy broke after the charge had started
       couponDocId = saved.coupon ? saved.coupon.couponDocId : null;
       couponUserId = saved.coupon ? saved.coupon.couponUserId : null;
       _couponOwnerVerified = !!saved.coupon;
@@ -793,9 +795,8 @@ export default async function handler(req, res) {
     };
     preCapture.attempt = null; // from here a capture POST may be sent — never delete the record on an exception
     // 공연 전용 밴: 주문은 마감 전에 만들고 청구가 마감 뒤면, 막 결제한 손님이 환불을 못 받는다 → 청구하지 않는다. 보는 자리는 청구 바로 앞 하나뿐.
-    //   그 사이 공연이 바뀌었거나 판매를 멈췄어도 같다. 이미 시작한 청구는 끝까지 처리하되, 사본을 쓸 수 없으면 다시 보내지 않는다.
+    //   그 사이 공연이 바뀌었거나 판매를 멈췄어도 같다. 이미 시작한 청구는 저장된 입력으로 끝까지 처리한다.
     const refuseCharge = _snapVan === null ? null : () => concertVanChargeRefusal(_snapVan, loadConcerts());
-    if (_snapVan === false && (attempt.lock || {}).captureState !== 'none') forbidCapturePost = true;
     const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: forbidCapturePost, lookup: preCaptureLookup, refuseCharge });
     if (reconciled.state === 'not_captured') {
       // PR #427 (CY4): capture never happened — r20: the order is voided (or, without proof, its attempt deleted) AND the
@@ -1478,7 +1479,8 @@ export default async function handler(req, res) {
       // 2026-12-11 ①: cleaned booker (form) values for the confirmation screen ('' → screen shows the payer).
       //   Live answer to the paying caller only; the replay record below stays contact-free.
       //   2026-12-20: a member's contact data goes to that member's verified sign-in only.
-      ...(mustHideContact(_recoverySnapshot, _askerUid, intent) ? {} : {
+      //   Concert van: paid by a request that did not make the order → its account is not kept, so nobody is shown that payer later.
+      ...(mustHideContact(_recoverySnapshot, _askerUid, intent) || (_snapVan && attempt.recovering && attempt.lock.intentProven === false) ? {} : {
         payerEmail,
         payerName,
         bookerName: joinContactName(bookerLastName, bookerFirstName),

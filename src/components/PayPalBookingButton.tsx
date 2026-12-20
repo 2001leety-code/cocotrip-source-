@@ -717,7 +717,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         captureInFlight.current = true;
         setCapturing(true);
         // Pointer first — if the capture request vanishes (tab close, network), the order is still known.
-        rememberRef.current({ orderID: data.orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType, ...(vanLabel ? { label: vanLabel } : {}) });
+        rememberRef.current({ orderID: data.orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType, ...(vanLabel ? { label: vanLabel, labelFor: currentUid() || '' } : {}) });
         try {
           // PR-J fix: 글로벌 프로모 코드 (COCO5/COCO10/EARLY50) 사용량 increment 는
           // capturePaypalOrder runTransaction (L176-194) 가 처리. 여기서 promoCode 를
@@ -1253,7 +1253,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         </div>
         {notice && <p role="status" className="text-xs text-amber-200">{notice}</p>}
         <div className="flex justify-between text-xs text-white/70"><span>{rc.order}</span><span className="font-mono text-white/90">{recovery.orderID}</span></div>
-        {recovery.label && <p className="text-xs text-white/90">{recovery.label}</p>}
+        {concertVan && recovery.label && !recovery.authRequired && recovery.labelFor === (authUserId || '') && <p className="text-xs text-white/90">{recovery.label}</p>}
         {error && <p className="text-xs text-red-300">{error}</p>}
         <div className="flex gap-2">
           <button type="button" onClick={checkSameOrder} disabled={reconciling || (!!concertVan && capturing) || recovery.authRequired === true}
