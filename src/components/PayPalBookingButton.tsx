@@ -353,7 +353,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     if (fresh) {
       const evidenceFor = currentUid();
       const evidence = await reconcilePayment('single', orderID);
-      if (evidence.kind === 'not_captured' && !(concertVan && evidence.code)) { clearRecovery(orderID); return; }
+      if (evidence.kind === 'not_captured' && !(concertVan && evidence.code)) { clearRecovery(orderID); if (evidence.seatGone) setError(rc.seatGone); return; }
       if (evidence.kind === 'not_captured') setError(null);
       if (evidence.kind === 'not_captured' || evidence.kind === 'final' || evidence.kind === 'review' || evidence.kind === 'refunded') { await applyCaptureOutcome(evidence, orderID, false, evidenceFor); return; }
     }

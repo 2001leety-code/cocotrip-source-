@@ -148,7 +148,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     if (fresh) {
       const evidenceForGuest = !auth.currentUser;
       const evidence = await reconcilePayment('cart', orderId);
-      if (evidence.kind === 'not_captured') { clearRecovery(orderId); return; }
+      if (evidence.kind === 'not_captured') { clearRecovery(orderId); if (evidence.seatGone) setError(rc.seatGone); return; }
       if (evidence.kind === 'final' || evidence.kind === 'review' || evidence.kind === 'refunded') { await applyOutcome(evidence, orderId, false, evidenceForGuest); return; }
     }
     remember({ orderID: orderId, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false });

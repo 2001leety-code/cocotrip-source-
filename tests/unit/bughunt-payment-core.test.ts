@@ -56,6 +56,7 @@ describe('버그 #2 — 쿠폰 소진은 FEATURE_DISCOUNT_V2 로 게이트 (crea
   it('couponLockRef 생성이 discountV2 게이트 + 소유자 검증(IDOR)으로 보호된다', () => {
     // 핵심 회귀 가드: couponLockRef 삼항이 (1) discountV2(v2 OFF면 null → 소진 스킵) +
     //   (2) _couponOwnerVerified(버그헌트 #1 IDOR — 토큰 uid===couponUserId)를 포함해야 함.
+    //   2026-12-20: 할인 기록(appliedDiscount)이 있는 새 주문은 켜짐/꺼짐 값이 아니라 그 기록이 discountV2 를 정한다(useOrderDiscount).
     //   discountV2 빠지면 v2 OFF인데 쿠폰 소진(표시≠청구). 소유자검증 빠지면 타인 쿠폰 강제소진.
     expect(captureSrc).toMatch(
       /const\s+couponLockRef\s*=\s*\(\s*discountV2\s*&&\s*couponDocId\s*&&\s*couponUserId/,
