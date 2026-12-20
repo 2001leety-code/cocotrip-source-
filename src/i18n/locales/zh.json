@@ -2758,7 +2758,7 @@
       "CONCERT_NOT_FOUND": "这场演出已停止预订。请选择其他日期或其他演唱会。",
       "INVALID_PASSENGERS": "每车可乘1至7人。人数更多？",
       "MISSING_EXPECTED_AMOUNT": "价格未能加载。请刷新页面后重试。",
-      "BOOKING_CLOSED": "该行程的在线预订已截止。您尚未被扣款。请选择其他日期。",
+      "BOOKING_CLOSED": "该行程的在线预订已截止。您尚未被扣款。请选择仍可预订的时间、行程或其他日期。",
       "INVALID_HOTEL": "请从搜索结果中选择首尔市内、带详细地址的酒店。酒店不在首尔？",
       "INVALID_PHONE": "请输入带国家区号的电话号码，例如 +86。",
       "INVALID_PICKUP_TIME": "这场演出不能选择该接车时间。请选择其他时间。",

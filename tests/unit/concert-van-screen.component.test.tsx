@@ -303,7 +303,7 @@ describe('refusals of the order API', () => {
 });
 
 describe('while a payment is being confirmed', () => {
-  const final = (orderID = 'ORD-1', showDate = '2027-01-02', roundtrip = true) => ({ ok: true, finalized: true, data: { orderID, concertVan: { showDate, roundtrip }, amount: '163.00', payerName: 'P', payerEmail: 'p@example.invalid' } });
+  const final = (orderID = 'ORD-1', showDate = '2027-01-02', roundtrip = true) => ({ ok: true, finalized: true, data: { orderID, concertVan: { artist: 'Fixture One', title: 'Fixture One Tour', showTime: '18:00', venue: 'KSPO DOME', venueKo: 'KSPO DOME', showDate, roundtrip }, amount: '163.00', payerName: 'P', payerEmail: 'p@example.invalid' } });
 
   it('the last pickup may close meanwhile: the form stays, cannot be changed, and the confirmation shows the day that was paid', async () => {
     vi.useRealTimers();
@@ -364,6 +364,38 @@ describe('while a payment is being confirmed', () => {
     expect(locked()).toBe(false);
   });
 
+  it('a pickup that has just closed leaves the list at once, the reason stays until the guest chooses another one', async () => {
+    await show();
+    fireEvent.click(await complete(ROUND, 'Fixture One', 0, '14:30'));
+    await waitFor(() => expect(buttons.length).toBeGreaterThan(0));
+    vi.setSystemTime(new Date('2027-01-01T05:31:00Z')); // 14:31 in Korea, the day before
+    answer(409, { ok: false, code: 'PAYMENT_NOT_CAPTURED', paymentStatus: 'NOT_CAPTURED', orderID: 'ORD-1', error: 'SERVER TEXT', preCaptureCode: 'BOOKING_CLOSED' });
+    await act(() => buttons[buttons.length - 1].onApprove({ orderID: 'ORD-1' }));
+    const pickups = screen.getByLabelText(c.pickup) as HTMLSelectElement;
+    await waitFor(() => expect([...pickups.options].map((o) => o.value)).toEqual(['', '15:00', '15:30', '16:00', '16:30']));
+    expect(pickups.value).toBe('');
+    expect(screen.getByText(c.errors.BOOKING_CLOSED)).toBeTruthy();
+    expect(await pay()).toBeDisabled();
+    fireEvent.change(pickups, { target: { value: '15:30' } });
+    expect(screen.queryByText(c.errors.BOOKING_CLOSED)).toBeNull();
+    expect(await pay()).toBeEnabled();
+  });
+
+  it('an unfinished payment names its own concert, also when the form shows another one and after a reload', async () => {
+    const label = `Fixture One · KSPO DOME · 2027-01-02 18:00 · ${'RIDE'}`;
+    const first = await show();
+    fireEvent.click(await complete(RETURN));
+    await waitFor(() => expect(buttons.length).toBeGreaterThan(0));
+    answer(202, { ok: false, code: 'PAYMENT_RECOVERY_PENDING', finalized: false, orderID: 'ORD-1', paymentStatus: 'CAPTURE_UNKNOWN' });
+    await act(() => buttons[buttons.length - 1].onApprove({ orderID: 'ORD-1' }));
+    for (const reload of [false, true]) {
+      if (reload) { first.unmount(); await show(); } else fireEvent.click(button(c.change));
+      fireEvent.click(row('Fixture Two'));
+      fireEvent.click(button(new RegExp(`^${c.roundtrip}`)));
+      expect(await screen.findByText(label.replace('RIDE', c.return), {}, { timeout: 15_000 })).toBeTruthy();
+    }
+  });
+
   it('a refusal at that moment goes away as soon as another pickup time is chosen', async () => {
     await show();
     fireEvent.click(await complete(ROUND, 'Fixture One', 0, '14:30'));
@@ -378,7 +410,7 @@ describe('while a payment is being confirmed', () => {
 
 describe('an order that is no longer the open one', () => {
   const PICKUP_STEP = 'Your driver will be waiting at the pickup location';
-  const final = (orderID: string, showDate: string, roundtrip: boolean) => ({ ok: true, finalized: true, data: { orderID, concertVan: { showDate, roundtrip }, amount: '163.00' } });
+  const final = (orderID: string, showDate: string, roundtrip: boolean) => ({ ok: true, finalized: true, data: { orderID, concertVan: { artist: 'Fixture One', title: 'Fixture One Tour', showTime: '18:00', venue: 'KSPO DOME', venueKo: 'KSPO DOME', showDate, roundtrip }, amount: '163.00' } });
   const captures = () => fake.authFetch.mock.calls.filter(([url]) => url === '/api/capturePaypalOrder');
   const reply = (createdID: string, capture: unknown) => fake.authFetch.mockImplementation(async (url: string) => ({
     ok: true, status: 200, json: async () => (url === '/api/createPaypalOrder' ? { ...created, data: { ...created.data, orderID: createdID } } : capture),
@@ -451,7 +483,8 @@ describe('an order that is no longer the open one', () => {
     reply('', final('ORD-9', '2027-01-03', true));
     fireEvent.click(await screen.findByRole('button', { name: 'Check this order' }, { timeout: 15_000 }));
     const dialog = await screen.findByRole('dialog');
-    expect(dialog.textContent).toContain('2027-01-03');
+    expect(dialog.textContent).toContain('2027-01-03 18:00');
+    for (const fact of ['Fixture One Tour', 'KSPO DOME', c.roundtrip]) expect(dialog.textContent, 'what was really booked').toContain(fact);
     expect(dialog.textContent, 'the hotel pickup step').toContain(PICKUP_STEP);
   });
 

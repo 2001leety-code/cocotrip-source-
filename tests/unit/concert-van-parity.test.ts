@@ -64,7 +64,9 @@ describe('screen = server', () => {
 
 describe('deploy', () => {
   it('vercel ships the concert list with the order function, and still ships the food index', () => {
-    const { includeFiles } = JSON.parse(read('vercel.json')).functions['api/createPaypalOrder.js'];
+    const { functions } = JSON.parse(read('vercel.json'));
+    const { includeFiles } = functions['api/createPaypalOrder.js'];
+    expect(functions['api/capturePaypalOrder.js'].includeFiles, 'the charge reads the list again').toBe(includeFiles);
     expect(includeFiles).toBe('{api/_food_index.json,src/data/kpopConcerts.json}');
     for (const path of includeFiles.slice(1, -1).split(',')) expect(read(path).length, path).toBeGreaterThan(0);
   });

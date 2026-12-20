@@ -170,8 +170,8 @@ describe('refused before any PayPal order', () => {
   });
 
   it('phone with country code (or a Korean number) needed', async () => {
-    for (const phone of [undefined, '', '123', '1 555 010 0000', 'call me', '+', '+00 000 0000 <b>', `+${'0'.repeat(16)}`]) await refused(orderBody('seoul', RETURN, { phone }), 400, 'INVALID_PHONE');
-    for (const phone of ['+00-0000-0000', '000-0000-0000', '+00 (00) 0000 0000']) expect((await create(orderBody('seoul', RETURN, { phone }))).status, phone).toBe(200);
+    for (const phone of [undefined, '', '123', '1 555 010 0000', 'call me', '+', '+00 000 0000 <b>', `+${'0'.repeat(16)}`, '090-0000-0000', '000-0000-0000']) await refused(orderBody('seoul', RETURN, { phone }), 400, 'INVALID_PHONE');
+    for (const phone of ['+00-0000-0000', '010-0000-0000', '02-000-0000', '+00 (00) 0000 0000']) expect((await create(orderBody('seoul', RETURN, { phone }))).status, phone).toBe(200);
   });
 
   it('round trip pickup: inside the zone window only', async () => {

@@ -181,7 +181,7 @@ export function pendingPaymentResponse({ orderID, flow, paymentStatus, inProgres
 }
 
 /** The seats this order would be charged for are gone (acquireSlotLock) — the only reasons that refuse a charge over a seat. */
-const CHARGE_REFUSALS = ['SLOT_FULL', 'DATE_UNAVAILABLE', 'BOOKING_CLOSED'];
+const CHARGE_REFUSALS = ['SLOT_FULL', 'DATE_UNAVAILABLE', 'BOOKING_CLOSED', 'CONCERT_CHANGED', 'CONCERT_DATA_UNAVAILABLE'];
 const CLOSED_TEXT = 'Online booking for this ride has closed. You were not charged.';
 
 export function notCapturedResponse({ orderID, flow, reason }) {

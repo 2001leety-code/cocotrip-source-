@@ -79,11 +79,11 @@ function hotelText(name, address) {
   return text(name).length <= 200 && text(address).length <= 200 && cleanPickupText(hotel) === hotel ? hotel : '';
 }
 
-/** A number we can call: "+country code …" or a Korean number starting with 0. */
+/** A number we can call: "+country code …" or a Korean number starting with 0 (090… without a country code is a phone in Japan, not here). */
 function phoneText(value) {
   const phone = text(value).normalize('NFKC').trim();
   const digits = phone.replace(/\D/g, '').length;
-  return /^[+0][\d ()-]+$/.test(phone) && digits >= 7 && digits <= 15 ? phone : '';
+  return /^(?:\+|0(?:1|2|[3-6]\d|[57]0))[\d ()-]+$/.test(phone) && digits >= 7 && digits <= 15 ? phone : '';
 }
 
 /**
@@ -150,6 +150,20 @@ export function checkConcertVanOrder({ spec, concerts, body, now = new Date() })
       },
     },
   };
+}
+
+/**
+ * Why an ordered van may no longer be charged for the first time, or null. The guest saw and agreed to the copy; the show may have moved,
+ * been switched off or reached its closing time since. Not asked again once a charge was started.
+ */
+export function concertVanChargeRefusal(fields, concerts, now = new Date()) {
+  if (!fields || isPastCutoff(fields.tourDate, fields.tourTime, CONCERT_VAN_RETURN, undefined, now)) return 'BOOKING_CLOSED';
+  if (!Array.isArray(concerts)) return 'CONCERT_DATA_UNAVAILABLE';
+  const { concertId, showDate, showTime, venueKey } = fields.concertVan;
+  const concert = concerts.find((c) => c && c.id === concertId);
+  const stands = !!concert && concert.shuttleAvailable === true && Array.isArray(concert.dates) && concert.dates.includes(showDate)
+    && hhmm(own(concert.startTimes, showDate)) === showTime && concert.venueKey === venueKey;
+  return stands ? null : 'CONCERT_CHANGED';
 }
 
 const validFacts = (v) => !!v && typeof v === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(v.showDate) && !!hhmm(v.showTime)

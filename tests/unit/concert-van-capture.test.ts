@@ -7,7 +7,8 @@ import { memoryDb, fakeRes, providerFetch, completedOrder, type MemoryDb } from 
 import { HOTEL, PHONE, RETURN, ROUND, vanBooking, type VanCode } from './helpers/concert-van-fixture';
 import { newCheckoutCapability, checkoutCookie } from '../../api/_shared/payment-fulfillment-recovery.js';
 
-const effects = vi.hoisted(() => ({ store: { db: null as MemoryDb | null }, processor: vi.fn(), duringLogin: vi.fn(), coupons: vi.fn(() => false), notifyOperator: vi.fn(async () => {}) }));
+const effects = vi.hoisted(() => ({ store: { db: null as MemoryDb | null }, processor: vi.fn(), duringLogin: vi.fn(), coupons: vi.fn(() => false), notifyOperator: vi.fn(async () => {}), concerts: null as unknown }));
+vi.mock('../../api/_shared/concert-list.js', () => ({ loadConcerts: () => effects.concerts }));
 vi.mock('firebase-admin/firestore', async () => {
   const { TS } = await import('./helpers/payment-recovery-fixture');
   return { FieldValue: { serverTimestamp: () => TS } };
@@ -37,6 +38,8 @@ const LIES = {
   airport: { terminal: 'T1', flightNumber: 'XX999' }, concertVan: { venue: 'Wrong venue' }, userEmail: 'buyer@example.invalid', language: 'ja',
 };
 
+/** The show of vanBooking() as it stands in the concert list. */
+const SHOW = { id: 'fx', venueKey: 'gocheok-sky-dome', dates: ['2027-01-02'], startTimes: { '2027-01-02': '18:00' }, shuttleAvailable: true };
 let db: ReturnType<typeof memoryDb>;
 let provider: ReturnType<typeof providerFetch>;
 function seed(code: VanCode, extra: Record<string, unknown> = {}) {
@@ -57,6 +60,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(Date.parse('2026-12-25T12:00:00+09:00')); // the show is on 2 January 2027: booking is open
   effects.coupons.mockReturnValue(false);
+  effects.concerts = [SHOW];
   db = memoryDb();
   effects.store.db = db.db;
   provider = providerFetch([]);
@@ -72,7 +76,7 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
   it('booking document = snapshot, not the capture request', async () => {
     seed(code);
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
-    const booked = { showDate: '2027-01-02', roundtrip: code === ROUND };
+    const booked = { artist: 'Fixture One', venue: 'Gocheok Sky Dome', showDate: '2027-01-02', showTime: '18:00', roundtrip: code === ROUND };
     expect(await call()).toMatchObject({ status: 200, body: { data: { concertVan: booked } } });
     expect(await call(), 'asked again, e.g. after a reload').toMatchObject({ status: 200, body: { data: { concertVan: booked } } });
     const doc = db.rows.get(`bookings/${ORDER}`)!;
@@ -198,6 +202,58 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     effects.duringLogin.mockImplementationOnce(() => { db.rows.set(`used_paypal_orders/${ORDER}`, { status: 'void_not_captured', captureState: 'not_captured', reason: 'BOOKING_CLOSED', flow: 'single' }); });
     notPaidYet();
     expect(await call({ orderID: ORDER, reconcile: true })).toMatchObject({ status: 409, body: { preCaptureCode: 'BOOKING_CLOSED' } });
+  });
+
+  it.each([
+    ['an earlier start', [{ ...SHOW, startTimes: { '2027-01-02': '17:00' } }], 'CONCERT_CHANGED'],
+    ['another venue', [{ ...SHOW, venueKey: 'kspo-dome' }], 'CONCERT_CHANGED'],
+    ['the day taken off', [{ ...SHOW, dates: [], startTimes: {} }], 'CONCERT_CHANGED'],
+    ['switched off', [{ ...SHOW, shuttleAvailable: false }], 'CONCERT_CHANGED'],
+    ['the show gone', [], 'CONCERT_CHANGED'],
+    ['an unreadable list', null, 'CONCERT_DATA_UNAVAILABLE'],
+  ])('%s after the order was made → not charged; a charge already started is finished', async (_name, concerts, reason) => {
+    seed(code);
+    provider.push({ method: 'POST', throwName: 'TimeoutError' });
+    expect((await call()).status).toBe(202);
+    effects.concerts = concerts;
+    notPaidYet();
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
+    expect((await call({ orderID: ORDER, reconcile: true })).status, 'started before the change').toBe(200);
+
+    db = memoryDb();
+    effects.store.db = db.db;
+    seed(code);
+    provider = providerFetch([]);
+    vi.stubGlobal('fetch', provider.impl);
+    notPaidYet();
+    expect(await call()).toMatchObject({ status: 409, body: { code: 'PAYMENT_NOT_CAPTURED', preCaptureCode: reason } });
+    expect(asked()).not.toContain('POST');
+    expect(db.rows.has(`bookings/${ORDER}`)).toBe(false);
+  });
+
+  it('the order copy breaks while a charge has no answer yet → asked again, never charged again', async () => {
+    seed(code);
+    provider.push({ method: 'POST', throwName: 'TimeoutError' });
+    expect((await call()).status).toBe(202);
+    delete (db.rows.get(`paypal_order_snapshots/${ORDER}`) as Record<string, unknown>).pickupLocation;
+    notPaidYet();
+    expect((await call({ orderID: ORDER, reconcile: true })).status).toBe(202);
+    expect(asked()).toEqual(['POST', 'GET']);
+  });
+
+  it('the e-mail and the account of a request that did not make the order are not tied to its hotel and phone', async () => {
+    const mails = { bookerEmail: 'other@example.invalid', bookerFirstName: 'OTHER', bookerLastName: 'GUEST' };
+    seed(code);
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
+    expect((await call({ ...LIES, ...mails }, { cookie: '', authorization: 'Bearer someone-else' })).status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ userEmail: '', uid: null, bookerEmail: '', bookerFirstName: '', bookerLastName: '' });
+
+    db = memoryDb();
+    effects.store.db = db.db;
+    seed(code, { ownerUid: 'owner-1' });
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
+    expect((await call(LIES, { cookie: '', authorization: 'Bearer owner-1' })).status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ userEmail: 'buyer@example.invalid', uid: 'owner-1' });
   });
 
   it('an order copy without hotel and phone is never charged, by a same-order check neither', async () => {

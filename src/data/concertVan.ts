@@ -54,6 +54,12 @@ export function concertVanBoarding(language: string): string {
   return rows[rows.length - 1][1];
 }
 
+/** The show of a booking as the server answered it: concert, start, venue — the rows of the confirmation mail. */
+export type ConcertVanBooked = { artist: string; title: string; showDate: string; showTime: string; venue: string; venueKo: string; roundtrip: boolean };
+export function concertVanBookedRows(booked: ConcertVanBooked, language: string): [string, string][] {
+  return concertVanGuestRows({ productType: 'concert_van_return', concertVan: booked }, language).slice(0, 3) as [string, string][];
+}
+
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
 /** Hotel pickups a guest can still choose: every half hour inside the range, without the ones already closed. [] = no round trip. */

@@ -26,6 +26,7 @@ import { applyTotalDiscountCap, TOTAL_DISCOUNT_CAP_PCT } from './_shared/total-d
 import { getRuntimeFlags } from './_shared/runtime-flags.js';
 import { fixedUsdPriceFor } from './_shared/usd-rate-policy.js';
 import { checkConcertVanOrder, isConcertVanProduct } from './_shared/concert-van.js';
+import { loadConcerts } from './_shared/concert-list.js';
 import { customerServiceLabel } from './_shared/customer-labels.js';
 // charter_custom_estimate (zone-fallback 추정가 즉시결제) SSOT — 상수/판별을 pricing.js 에서
 // 직접 import 해 sanity range 가 어드민/스캔(admin-scan-suspect-bookings.js) 과 단일 source 로 유지.
@@ -60,19 +61,6 @@ try {
 } catch (err) {
   SPEC_LOAD_ERROR = err.message;
   console.error('[createPaypalOrder] spec load failed:', err.message);
-}
-
-// ── 공연 목록(공연 전용 밴만 읽는다) ── vercel.json includeFiles 가 이 함수에 같이 싣는다.
-//   못 읽으면 null → 이 상품만 503. 다른 상품 주문은 이 파일을 열지 않으므로 그대로 된다.
-function loadConcerts() {
-  for (const root of [join(__dirname, '..'), process.cwd()]) {
-    try {
-      return JSON.parse(readFileSync(join(root, 'src', 'data', 'kpopConcerts.json'), 'utf-8'));
-    } catch (err) {
-      console.error('[createPaypalOrder] concert list not readable:', err.message);
-    }
-  }
-  return null;
 }
 
 // ── productType → 가격 해석 ──

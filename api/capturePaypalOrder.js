@@ -21,8 +21,8 @@ import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payme
 import { internalApiBase } from './_shared/internal-base-url.js';
 import { loadPricingSpec } from './_shared/pricing.js';
 import { bookingVehicleFromSnapshot } from './_shared/charter-extras.js';
-import { concertVanBookingFields } from './_shared/concert-van.js';
-import { isPastCutoff } from './_shared/booking-cutoff.js';
+import { concertVanBookingFields, concertVanChargeRefusal } from './_shared/concert-van.js';
+import { loadConcerts } from './_shared/concert-list.js';
 import {
   isSameOrderProven, isOtherMember, mustHideContact, lockPaymentStatus, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, recordTerminalBeforeRefund, markRefundCompleted, provenFullRefundID,
@@ -245,6 +245,7 @@ export default async function handler(req, res) {
             itineraryData = null;
             airport = null;
             emptiedPlaces = [];
+            bookerLastName = bookerFirstName = bookerEmail = ''; // 이 화면은 묻지 않는 칸 — 확인 메일은 PayPal 이메일로만 간다
           }
           if (_s.expectedUSD != null) _snapExpectedUSD = _s.expectedUSD;
           if (Number.isSafeInteger(_s.expectedKRW) && _s.expectedKRW > 0) _snapExpectedKRW = _s.expectedKRW;
@@ -319,6 +320,8 @@ export default async function handler(req, res) {
       res.writeHead(403, JSON_CORS);
       return res.end(JSON.stringify(_err('The original checkout session is required for this order', 'RECOVERY_AUTH_REQUIRED')));
     }
+    // 공연 전용 밴 예약에는 주문 사본의 호텔·전화가 들어간다 → 이 주문을 만든 브라우저도 주인도 아닌 요청의 이메일·계정에는 잇지 않는다.
+    if (_snapVan && !_sameOrderProven) { userEmail = ''; verifiedBuyerUid = null; }
     if (_otherMember && !_sameOrderProven) {
       // Neither the owner nor the browser that made the order: one answer, whether or not a record exists yet. "Not captured"
       //   would clear the screen's pointer while the owner's own capture may still be on its way → a second payment.
@@ -796,7 +799,9 @@ export default async function handler(req, res) {
     };
     preCapture.attempt = null; // from here a capture POST may be sent — never delete the record on an exception
     // 공연 전용 밴: 주문은 마감 전에 만들고 청구가 마감 뒤면, 막 결제한 손님이 환불을 못 받는다 → 청구하지 않는다. 보는 자리는 청구 바로 앞 하나뿐.
-    const refuseCharge = () => (_snapVan === false || (_snapVan && isPastCutoff(_snapVan.tourDate, _snapVan.tourTime, product)) ? 'BOOKING_CLOSED' : null);
+    //   그 사이 공연이 바뀌었거나 판매를 멈췄어도 같다. 이미 시작한 청구는 끝까지 처리하되, 사본을 쓸 수 없으면 다시 보내지 않는다.
+    const refuseCharge = _snapVan === null ? null : () => concertVanChargeRefusal(_snapVan, loadConcerts());
+    if (_snapVan === false && (attempt.lock || {}).captureState !== 'none') forbidCapturePost = true;
     const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: forbidCapturePost, lookup: preCaptureLookup, seats: _seats, refuseCharge });
     if (reconciled.state === 'not_captured') {
       // PR #427 (CY4): capture never happened — r20: the order is voided (or, without proof, its attempt deleted) AND the
@@ -1472,7 +1477,7 @@ export default async function handler(req, res) {
 
     // 4. 결제·예약 확정 응답. 후속 실패는 durable queue가 별도로 재처리한다.
     // Concert van: what was booked, for the confirmation screen. In both answers, so a check after a reload shows it too.
-    const vanAnswer = _snapVan ? { concertVan: { showDate: _snapVan.tourDate, roundtrip: _snapVan.pickupTime !== '' } } : {};
+    const vanAnswer = _snapVan ? { concertVan: { ..._snapVan.concertVan, roundtrip: _snapVan.pickupTime !== '' } } : {};
     const successBody = _ok({
       orderID,
       ...vanAnswer,

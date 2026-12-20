@@ -149,7 +149,7 @@
     },
     "api/capturePaypalOrder.js": {
       "maxDuration": 60,
-      "includeFiles": "api/_food_index.json"
+      "includeFiles": "{api/_food_index.json,src/data/kpopConcerts.json}"
     },
     "api/createPaypalOrder.js": {
       "includeFiles": "{api/_food_index.json,src/data/kpopConcerts.json}"

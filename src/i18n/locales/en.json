@@ -2758,7 +2758,7 @@
       "CONCERT_NOT_FOUND": "This show is no longer on sale. Please choose another day or another concert.",
       "INVALID_PASSENGERS": "One van takes 1 to 7 people. Is your group bigger?",
       "MISSING_EXPECTED_AMOUNT": "The price did not load. Please reload this page and try again.",
-      "BOOKING_CLOSED": "Online booking for this ride has closed. You have not been charged. Please choose another day.",
+      "BOOKING_CLOSED": "Online booking for this ride has closed. You have not been charged. Please choose a time or ride that is still open, or another day.",
       "INVALID_HOTEL": "We need a hotel in Seoul with its full street address. Please pick it from the search list. Is your hotel outside Seoul?",
       "INVALID_PHONE": "Please enter your phone number with its country code, for example +1.",
       "INVALID_PICKUP_TIME": "This pickup time does not work for this show. Please choose another time.",

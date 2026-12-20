@@ -22,6 +22,7 @@ import { GuestSignupNudge } from '@/components/GuestSignupNudge';
 import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
 import type { Language } from '@/i18n';
 import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } from '@/lib/confirmedPickup';
+import type { ConcertVanBooked } from '@/data/concertVan';
 import { ConfirmedPickupRows } from './ConfirmedPickupRows';
 import { customerThemeClass } from '@/lib/customerNight';
 import '@/styles/cream-booking.css';
@@ -153,6 +154,10 @@ interface Props {
   concertVan?: { concertId: string; showDate: string; showTime: string; venueKey: string; hotelName: string; hotelAddress: string; phone: string; pickupTime?: string };
   /** Concert van: what the section around the button must know. `held` = an order is open or unresolved (the clock must not take the form away), `locked` = the payment is being confirmed. */
   onVanState?: (state: ConcertVanPayState) => void;
+  /** Concert van: this order in one line, kept with an unfinished payment (the form may show another concert by then). */
+  vanLabel?: string;
+  /** Concert van: the rows of the confirmation, from the booking the server answered. */
+  vanRows?: (booked: ConcertVanBooked) => [string, string][];
 }
 
 interface RateInfo {
@@ -168,8 +173,8 @@ export interface ConcertVanPayState { held: boolean; locked: boolean; krw: numbe
 interface SuccessData {
   askedAs: string | null; // member who asked for this answer
   ride?: PickupRide | null;
-  /** Concert van: the day and the ride the server booked, also after a reload. */
-  van?: { showDate: string; roundtrip: boolean };
+  /** Concert van: the show and the ride the server booked, also after a reload. */
+  van?: ConcertVanBooked;
   orderID: string;
   payerName: string;
   payerEmail: string;
@@ -196,7 +201,7 @@ const TEST_ACCOUNTS: string[] = ['2001leety@gmail.com'];
 function currentUid(): string | null { return firebaseAuth.currentUser?.uid || null; }
 function safeCanStart(fn: () => boolean): boolean { try { return fn() === true; } catch { return false; } }
 
-export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
+export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, vanLabel, vanRows, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
   // 슬롯 정원 4필드 — create/capture 두 요청에 **같은 값**이 실려야 pending → confirmed 가 이어진다.
   // 한 번만 계산해 두 곳에서 공유(한쪽만 고치는 사고 방지).
   const slotFields = tourSlotBody({ tourId, tourSlotId, bookingDate, slotCapacity });
@@ -236,7 +241,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   const [error,       setError]       = useState<string | null>(null);
   // 2026-12-14: 서버가 옛 동의 판을 거절함 → "다시 시도" = 페이지 새로 고침, QR 결제 길은 숨김(새 글에 동의 전엔 결제 길 없음).
   const [consentStale, setConsentStale] = useState(false);
-  // 공연 전용 밴: 서버가 거절한 이유. 그 요청의 값(checkoutKey)에 묶여, 손님이 무엇이든 고치면 저절로 사라진다.
+  // 공연 전용 밴: 서버가 거절한 이유. 그때 손님이 고른 값(vanAnswers)에 묶여, 손님이 무엇이든 고치면 저절로 사라진다.
   // key null = about an earlier order: shown whatever the form says now.
   const [vanRefusal, setVanRefusal] = useState<{ key: string | null; text: string } | null>(null);
   const [rateInfo,    setRateInfo]    = useState<RateInfo | null>(null);
@@ -340,7 +345,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       const own = (p.vanErrors as Record<string, string> | undefined)?.[outcome.code || ''];
       // Concert van: tied to the answers of this order, so choosing anything else clears it. An order made for other answers is named.
       const sameAnswers = openOrderRef.current === orderID && orderKeyRef.current === checkoutKey;
-      if (concertVan && own) setVanRefusal(sameAnswers ? { key: checkoutKey, text: own } : { key: null, text: `PayPal ${orderID}: ${own}` });
+      if (concertVan && own) setVanRefusal(sameAnswers ? { key: vanAnswers, text: own } : { key: null, text: `PayPal ${orderID}: ${own}` });
       else setError(outcome.seatGone ? rc.seatGone : outcome.message);
       return;
     }
@@ -549,6 +554,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     ]);
   } catch { /* ponytail: unserialisable input → key stays '' and the open order is kept (pre-fix behaviour) */ }
 
+  // What the guest chose, without `disabled`: a pickup that closes by itself must not take the reason away with it.
+  const vanAnswers = concertVan ? JSON.stringify([productType, passengers, lang, promoApplied, concertVan]) : '';
+
   // Layout effect: the section shows the discounted total in the same frame as this button.
   const vanLocked = loading || capturing || reconciling; // an order is being made, charged or checked: its answers must not change
   const vanHeld = showPaypal || vanLocked || !!recovery || showSuccess || !!paymentReview;
@@ -705,7 +713,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         captureInFlight.current = true;
         setCapturing(true);
         // Pointer first — if the capture request vanishes (tab close, network), the order is still known.
-        rememberRef.current({ orderID: data.orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType });
+        rememberRef.current({ orderID: data.orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType, ...(vanLabel ? { label: vanLabel } : {}) });
         try {
           // PR-J fix: 글로벌 프로모 코드 (COCO5/COCO10/EARLY50) 사용량 increment 는
           // capturePaypalOrder runTransaction (L176-194) 가 처리. 여기서 promoCode 를
@@ -817,7 +825,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     itineraryData, lang, marketingConsent, memo, onPaymentSuccess, p.paypalCancel,
     p.paypalError, p.prepayErrors, passengers, pickupLocation, priceKRW, productType, promoApplied,
     promoCode, rateInfo, recovery, showPaypal, paypalReady, slotFields, termsAgreed, userEmail,
-    vehicleType, qrSession, checkoutKey,
+    vehicleType, qrSession, checkoutKey, vanLabel,
   ]);
 
   // ── SDK 준비 대기 헬퍼 ─────────────────────────────────────────
@@ -931,7 +939,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       // 공연 전용 밴: 모든 거절을 이 상품의 문구로(채팅 창은 안 연다). 앞 결제가 안 끝난 경우만 아래 공통 길로 간다.
       if (concertVan && (!res.ok || !json.ok) && json.code !== 'PAYMENT_RECOVERY_PENDING') {
         const texts = (p.vanErrors || {}) as Record<string, string>;
-        setVanRefusal({ key: keyAtClick, text: Object.prototype.hasOwnProperty.call(texts, json.code) ? texts[json.code] : texts.OTHER });
+        setVanRefusal({ key: vanAnswers, text: Object.prototype.hasOwnProperty.call(texts, json.code) ? texts[json.code] : texts.OTHER });
         return;
       }
       // PR-R (2026-05-08): BOOKING_CLOSED → 토스트 + ChatWidget 자동 오픈
@@ -1105,7 +1113,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     const cl = CONFIRM_LABELS[lang] ?? CONFIRM_LABELS.en;
     // Concert private van: the same rule sentences as under the form, in the mail and on the voucher.
     const nextSteps = concertVan ? [cl.step1, cl.step2, ...(successData.van?.roundtrip ? [cl.step3] : []), String(p.vanBoard || '')] : [cl.step1, cl.step2, cl.step3];
-    const serviceDate = concertVan ? successData.van?.showDate : dateStart;
+    const serviceDate = concertVan ? '' : dateStart;
+    const bookedRows = successData.van && vanRows ? vanRows(successData.van) : [];
     const closeSuccess = () => { setShowSuccess(false); setSuccessData(null); setRateInfo(null); };
     
     return (
@@ -1146,6 +1155,12 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
                   <span className="text-white/80">{serviceDate}{dateEnd && dateEnd !== dateStart ? ` ~ ${dateEnd}` : ''}</span>
                 </div>
               )}
+              {bookedRows.map(([label, value]) => (
+                <div key={label} className="flex justify-between items-start text-sm gap-3">
+                  <span className="text-white/55 shrink-0">{label}</span>
+                  <span className="text-white/80 text-right min-w-0 break-words [overflow-wrap:anywhere]">{value}</span>
+                </div>
+              ))}
               <ConfirmedPickupRows ride={successData.ride} lang={lang} />
               <div className="flex justify-between items-center text-sm border-t border-white/[0.06] pt-3">
                 <span className="text-white/55">{cl.amount}</span>
@@ -1233,6 +1248,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         </div>
         {notice && <p role="status" className="text-xs text-amber-200">{notice}</p>}
         <div className="flex justify-between text-xs text-white/70"><span>{rc.order}</span><span className="font-mono text-white/90">{recovery.orderID}</span></div>
+        {recovery.label && <p className="text-xs text-white/90">{recovery.label}</p>}
         {error && <p className="text-xs text-red-300">{error}</p>}
         <div className="flex gap-2">
           <button type="button" onClick={checkSameOrder} disabled={reconciling || (!!concertVan && capturing) || recovery.authRequired === true}
@@ -1526,7 +1542,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         </button>
       )}
 
-      {concertVan && vanRefusal && (vanRefusal.key === null || vanRefusal.key === checkoutKey) && (
+      {concertVan && vanRefusal && (vanRefusal.key === null || vanRefusal.key === vanAnswers) && (
         <div role="alert" className="rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 customer-paypal-error">
           <p className="text-sm text-red-300">{vanRefusal.text}</p>
           <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{String(p.vanContact || 'WhatsApp')}</a>

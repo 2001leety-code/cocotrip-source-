@@ -16,7 +16,7 @@ export type VanTable = {
 export const SPEC = JSON.parse(readFileSync(resolve(process.cwd(), 'api/_pricing_spec.json'), 'utf8')) as Record<string, unknown> & { concert_van: VanTable };
 
 const concert = (id: string, artist: string, venueKey: string, startTimes: Record<string, string>) => ({
-  id, artist, tourName: `${artist} Tour`, venueKey, dates: Object.keys(startTimes), startTimes, shuttleAvailable: true,
+  id, artist, tourName: `${artist} Tour`, venueKey, venue: SPEC.concert_van?.venues[venueKey]?.name_en, dates: Object.keys(startTimes), startTimes, shuttleAvailable: true,
 });
 export const CONCERTS = [
   concert('fx-seoul', 'Fixture One', 'kspo-dome', { '2027-01-02': '18:00', '2027-01-03': '17:00' }),
