@@ -49,19 +49,34 @@ function parsePointer(raw: string | null): PaymentRecovery | null {
   }
 }
 
+// localStorage full → the pointer goes to this tab's sessionStorage, which survives a reload. The newer one counts.
+const STORES = [() => localStorage, () => sessionStorage];
+
 export function readPaymentRecovery(flow: PaymentFlow): PaymentRecovery | null {
-  try { return parsePointer(localStorage.getItem(recoveryKey(flow))); } catch { return null; }
+  let newest: PaymentRecovery | null = null;
+  for (const store of STORES) {
+    try {
+      const found = parsePointer(store().getItem(recoveryKey(flow)));
+      if (found && (!newest || found.updatedAt > newest.updatedAt)) newest = found;
+    } catch { /* storage off */ }
+  }
+  return newest;
 }
 
 export function writePaymentRecovery(value: PaymentRecovery): boolean {
-  try { localStorage.setItem(recoveryKey(value.flow), JSON.stringify(value)); return true; } catch { return false; }
+  for (const store of STORES) {
+    try { store().setItem(recoveryKey(value.flow), JSON.stringify(value)); return true; } catch { /* full or off */ }
+  }
+  return false;
 }
 
 export function removePaymentRecovery(flow: PaymentFlow, orderID: string): void {
-  try {
-    const current = readPaymentRecovery(flow);
-    if (current && current.orderID === orderID) localStorage.removeItem(recoveryKey(flow));
-  } catch { /* stale pointer is safe to reconcile again */ }
+  for (const store of STORES) {
+    try {
+      const current = parsePointer(store().getItem(recoveryKey(flow)));
+      if (current && current.orderID === orderID) store().removeItem(recoveryKey(flow));
+    } catch { /* stale pointer is safe to reconcile again */ }
+  }
 }
 
 export function isFinalPayment(json: Record<string, unknown>, orderID: string): boolean {

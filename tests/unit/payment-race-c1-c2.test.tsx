@@ -39,7 +39,7 @@ vi.mock('react-router-dom', async () => {
 
 import { PayPalBookingButton } from '../../src/components/PayPalBookingButton';
 import { CartCheckout } from '../../src/components/CartCheckout';
-import { recoveryCopy, recoveryKey } from '../../src/lib/paymentRecovery';
+import { readPaymentRecovery, recoveryCopy, recoveryKey, removePaymentRecovery } from '../../src/lib/paymentRecovery';
 
 type ButtonsConfig = { createOrder: () => string; onApprove: (data: { orderID: string }) => Promise<void>; onCancel: (data?: unknown) => void; onError: (err: Error) => void };
 const buttons: ButtonsConfig[] = [];
@@ -74,6 +74,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.auth.currentUser = null;
   localStorage.clear();
+  sessionStorage.clear();
   buttons.length = 0;
   vi.stubEnv('VITE_PAYPAL_CLIENT_ID', 'offline-client');
   (window as unknown as { paypal: unknown }).paypal = { Buttons: (cfg: ButtonsConfig) => { buttons.push(cfg); return { render: () => {}, isEligible: () => true }; }, FUNDING: {} };
@@ -268,6 +269,97 @@ describe('C-2 — checkout inputs change while the PayPal buttons are open', () 
     expect(screen.getByText('Coupon could not be applied.')).toBeInTheDocument();
     expect(screen.queryByText(/COUPON_ALREADY_USED/)).toBeNull();
     expect(localStorage.getItem(recoveryKey('single'))).toBeNull();
+  });
+
+  /** Approves ORD-1; the capture answer is held back until `answer` is called. */
+  async function approveAndWait(ui: React.ReactElement) {
+    let reply: (v: unknown) => void = () => {};
+    route({
+      '/api/createPaypalOrder': () => created('ORD-1'),
+      '/api/capturePaypalOrder': (b) => (b.reconcile ? final('ORD-1') : new Promise((r) => { reply = r; })),
+    });
+    const view = render(ui);
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    let approved: Promise<void> = Promise.resolve();
+    await act(async () => { approved = buttons[0].onApprove({ orderID: 'ORD-1' }); });
+    return { view, answer: (value: unknown) => act(async () => { reply(value); await approved; }) };
+  }
+  const check = () => act(async () => { fireEvent.click(screen.getByText(recoveryCopy('en').check)); });
+
+  it('the window is closed during the wait, the booking is confirmed afterwards → opened again it checks that order, no second payment', async () => {
+    const { view, answer } = await approveAndWait(shuttle('oneway'));
+    view.unmount();
+    await answer(final('ORD-1'));
+    expect(mocks.paid).toHaveBeenCalledTimes(1); // the conversion is still counted, once
+
+    render(shuttle('oneway'));
+    expect(screen.queryByText('Book now')).toBeNull();
+    await check();
+    expect(screen.getByText(/ORD-1/)).toBeInTheDocument();
+    expect(localStorage.getItem(recoveryKey('single'))).toBeNull(); // seen → gone
+    expect(calls('/api/createPaypalOrder')).toHaveLength(1);
+    expect(mocks.paid).toHaveBeenCalledTimes(1);
+  });
+
+  it('the window stays open → the confirmed screen shows and the pointer is gone (as before)', async () => {
+    const { answer } = await approveAndWait(shuttle('oneway'));
+    await answer(final('ORD-1'));
+    expect(screen.getByText(/ORD-1/)).toBeInTheDocument();
+    expect(localStorage.getItem(recoveryKey('single'))).toBeNull();
+  });
+
+  it('a check of another product\'s order is closed before the answer → its pointer stays', async () => {
+    let reply: (v: unknown) => void = () => {};
+    route({ '/api/capturePaypalOrder': () => new Promise((r) => { reply = r; }) });
+    pointer({ orderID: 'ORD-9', productType: 'seoul_city_tour' });
+    const view = render(shuttle('oneway'));
+    await check();
+    view.unmount();
+    await act(async () => { reply(final('ORD-9')); });
+    expect(localStorage.getItem(recoveryKey('single'))).toContain('ORD-9');
+  });
+
+  it.each([true, false, 'known-complete'] as const)('AI planner closed during the wait (its page answers %s) → the page gets the order, no pointer is left to lock the planner or a tour', async (decision) => {
+    const onPaymentSuccess = vi.fn();
+    const planner = () => <PayPalBookingButton productType="ai-planner-full" passengers={1} dateStart="" dateEnd="" priceKRW={9900} lang="en" p={P} onPaymentSuccess={onPaymentSuccess} onVerifiedPayPalFinal={() => decision} />;
+    const { view, answer } = await approveAndWait(planner());
+    view.unmount();
+    await answer(final('ORD-1'));
+    expect(onPaymentSuccess).toHaveBeenCalledTimes(decision === true ? 1 : 0);
+    for (const next of [planner(), shuttle('oneway')]) {
+      render(next);
+      expect(screen.getByText('Book now')).toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  it('localStorage is full → the order is remembered in this tab and survives a reload', async () => {
+    const real = Storage.prototype.setItem;
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (this === localStorage) throw new DOMException('full', 'QuotaExceededError');
+      real.call(this, key, value);
+    });
+    try {
+      await approveAndWait(shuttle('oneway'));
+      cleanup(); // reload before the answer
+      render(shuttle('oneway'));
+      expect(screen.queryByText('Book now')).toBeNull();
+      await check();
+      expect(screen.getByText(/ORD-1/)).toBeInTheDocument();
+      expect(sessionStorage.getItem(recoveryKey('single'))).toBeNull();
+      cleanup();
+      render(shuttle('oneway'));
+      expect(screen.getByText('Book now')).toBeInTheDocument();
+    } finally { full.mockRestore(); }
+  });
+
+  it('an older order left in this tab never hides the newer one', () => {
+    sessionStorage.setItem(recoveryKey('single'), JSON.stringify({ orderID: 'ORD-OLD', flow: 'single', updatedAt: 1 }));
+    localStorage.setItem(recoveryKey('single'), JSON.stringify({ orderID: 'ORD-NEW', flow: 'single', updatedAt: 2 }));
+    expect(readPaymentRecovery('single')).toMatchObject({ orderID: 'ORD-NEW' });
+    removePaymentRecovery('single', 'ORD-NEW');
+    expect(readPaymentRecovery('single')).toMatchObject({ orderID: 'ORD-OLD' });
   });
 
   it('a window left open by a closed booking screen is never charged (single and cart)', async () => {
