@@ -12,6 +12,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LINK_PLACES_OPEN_DATE, PREVIOUS_PRIVACY, PREVIOUS_VERSIONS, PRIVACY_EFFECTIVE_DATE, formatPolicyDate, isRevisionPending } from '../../src/pages/privacyVersions';
 import { LINK_PLACES_OPEN_DATE as SERVER_LINK_PLACES_OPEN_DATE } from '../../api/link-places.js';
+import { VISIT_COUNT_START } from '../../src/lib/visitCount';
 import { PRIVACY_20261130 } from '../../src/pages/privacy20261130';
 import { PRIVACY_20261217 } from '../../src/pages/privacy20261217';
 
@@ -282,6 +283,40 @@ describe('privacy policy articles', () => {
     expect(start).toBe('2026-12-17');
     expect(LINK_PLACES_OPEN_DATE).toBe(start);
     expect(SERVER_LINK_PLACES_OPEN_DATE).toBe(start);
+  });
+
+  // Visit counting without cookies (Vercel Web Analytics). At the next revision PRIVACY_EFFECTIVE_DATE moves on: write
+  // '2026-12-27' here then, and leave VISIT_COUNT_START alone.
+  it('visit counting starts on the day the revision that covers it takes effect', () => {
+    expect(VISIT_COUNT_START).toBe(PRIVACY_EFFECTIVE_DATE);
+  });
+
+  // Facts: src/lib/visitCount.ts (no storage, names only, dismissed/revoked = off, European time zone = only after consent).
+  it.each([
+    ['en', ['uses no cookies', 'stores nothing on your device', 'type and version', 'on which page and where on it', 'after 24 hours', 'are not sent', 'no longer counted', "time zone is in Europe, they are counted only after you consent"]],
+    ['ko', ['쿠키를 쓰지 않고', '기기에 아무것도 저장하지 않습니다', '종류와 버전', '누른 화면과 자리', '24시간 뒤', '보내지 않습니다', '그 뒤로는 세지 않고', '기기 시간대가 유럽이면 동의하신 뒤에만 셉니다']],
+    ['ja', ['Cookieを使わず', '端末には何も保存しません', '種類とバージョン', '押されたページと位置', '24時間後', '送信しません', 'それ以降は数えず', 'タイムゾーンがヨーロッパの場合は、同意した後にのみ数えます']],
+    ['zh', ['不使用Cookie', '不在您的设备上保存任何内容', '类型及版本', '所在页面和位置', '24小时后', '不发送', '此后将不再计数', '时区在欧洲，仅在您同意后才会计数']],
+  ] as const)('article 10 says how visits are counted without cookies (%s)', (_lang, facts) => {
+    const line = src.split(/\r?\n/).find((l) => /\(Vercel Web Analytics\):|（Vercel Web Analytics）：/.test(l) && l.includes(facts[0]) && l.includes(facts[4]));
+    expect(line).toBeTruthy();
+    for (const fact of facts) expect(line).toContain(fact);
+  });
+
+  // What the card promises: the start day, "until you press <dismiss>", and the European time zone rule.
+  it.each([
+    ['en', 'From December 27, 2026,', (b: string) => `until you press ${b}`, "if your device's time zone is in Europe, only after you accept"],
+    ['ko', '2026년 12월 27일부터', (b: string) => `'${b}'를 누르기 전까지`, '기기 시간대가 유럽이면 동의하신 뒤에만'],
+    ['ja', '2026年12月27日から', (b: string) => `「${b}」を押すまで`, '端末のタイムゾーンがヨーロッパの場合は同意した後のみ'],
+    ['zh', '自2026年12月27日起', (b: string) => `在您点击「${b}」之前`, '如果您设备的时区在欧洲，仅在您同意后'],
+  ] as const)('the cookie card says from when until when visits are counted without cookies (%s)', (lang, day, until, europe) => {
+    expect(VISIT_COUNT_START).toBe('2026-12-27');
+    const card = cookieBanner(lang);
+    for (const text of [card.bodyShort, card.bodyBefore]) {
+      for (const part of [day, until(card.dismiss)]) expect(text).toContain(part);
+    }
+    // the rule is the device's time zone, not where the visitor is; the phone text leaves it to the policy
+    expect(card.bodyBefore).toContain(europe);
   });
 
   it('the upcoming-change notice runs until the effective date begins in Korea (UTC+9)', () => {

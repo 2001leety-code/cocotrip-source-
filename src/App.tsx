@@ -149,6 +149,7 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 // ChatFAB 제거됨 — 텔레그램 봇으로 대체
 import { trackPageView, initWhatsAppTracking, initBlogTracking, initUtmCapture } from '@/lib/analytics';
 import { capturePageView as posthogPageView } from '@/lib/posthog';
+import { countPage } from '@/lib/visitCount';
 import { signalAppReady } from '@/lib/appReady';
 import { HashScroll } from '@/components/HashScroll';
 
@@ -292,6 +293,7 @@ function PageViewTracker() {
   useEffect(() => {
     trackPageView(location.pathname);
     void posthogPageView(location.pathname);
+    countPage(location.pathname); // 쿠키 없는 방문 수 — 세도 되는지는 visitCount.ts 가 정한다
   }, [location.pathname]);
   return null;
 }

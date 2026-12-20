@@ -357,6 +357,7 @@ export function ChatWidget({ language, hideTrigger }: ChatWidgetProps) {
 
           {/* WhatsApp 링크 */}
           <div
+            data-cta-place="chat"
             {...skin('home-dope-chat__wa', {
               padding: '6px 14px',
               borderTop: '1px solid rgba(255,255,255,0.07)',

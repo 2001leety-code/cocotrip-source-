@@ -15,6 +15,7 @@ import { track as posthogTrack, type PostHogEventName } from './posthog';
 import { hasAnalyticsConsent, onConsentChange, type ConsentState } from './consent';
 import { stripUnsafeProps, safePagePath, safePageLocation, safeReferrer } from './analyticsProps';
 import { queuePending, drainPending, clearPending } from './analyticsQueue';
+import { countClick, countSource } from './visitCount';
 
 /** 대기열 도착지 이름 — GA4. */
 const GA_SINK = 'ga4';
@@ -238,7 +239,25 @@ export function initWhatsAppTracking() {
     const el = e.target as HTMLElement | null;
     const link = el && el.closest ? (el.closest('a[href*="wa.me"]') as HTMLAnchorElement | null) : null;
     if (link) trackEvent('whatsapp_click', { page_path: window.location.pathname });
+    if (el instanceof Element) countCtaClick(el, !!link);
   }, { capture: true });
+}
+
+/**
+ * 같은 클릭을 쿠키 없는 방문 수(visitCount.ts)에도 한 건 넘긴다. GA4·PostHog 에는 새 이름을 만들지 않는다.
+ * 견적 = `data-cta="quote"` 이거나 본문에서 /charter 로 가는 사이트 안 링크(머리말·꼬리말·메뉴 제외).
+ * WhatsApp 이면서 견적인 링크는 WhatsApp 한 건이다.
+ */
+function countCtaClick(el: Element, isWhatsApp: boolean): void {
+  if (el.closest(':disabled')) return;
+  const link = el.closest<HTMLAnchorElement>('a[href]');
+  const isQuote = !!el.closest('[data-cta="quote"]')
+    || (!!link && link.origin === window.location.origin && /^\/charter\/*$/.test(link.pathname)
+      && !link.closest('header, footer, nav'));
+  if (!isWhatsApp && !isQuote) return;
+  const place = el.closest<HTMLElement>('[data-cta-place]')?.dataset.ctaPlace
+    || (el.closest('header') ? 'header' : el.closest('footer') ? 'footer' : el.closest('[role="dialog"]') ? 'dialog' : 'body');
+  countClick(isWhatsApp ? 'whatsapp_click' : 'quote_click', place);
 }
 
 // One delegated listener covers desktop, mobile, and footer links even when
@@ -350,6 +369,7 @@ export function initUtmCapture() {
   let utm: Record<string, string> = {};
   try { utm = readUrlUtm(); } catch { return; }
   if (Object.keys(utm).length > 0) memoryUtm = utm;
+  countSource(utm); // 쿠키 없는 방문 수 — 이미 거른 값만, 기기에는 저장하지 않는다
   if (!hasAnalyticsConsent()) {
     // 아직 동의가 없다 — 기기에는 아무것도 남기지 않는다. 이미 남아 있던 값도 지운다.
     purgeStoredUtm();
@@ -417,9 +437,10 @@ export function getAttributionSnapshot(): { first?: Record<string, string>; last
 export function trackChatOpen(page?: string) {
   trackEvent('chat_open', { page_path: page || (typeof window !== 'undefined' ? window.location.pathname : '') });
 }
-/** Book Now CTA 클릭. */
+/** Book Now CTA 클릭 (투어 상세 본문의 예약 단추 하나가 부른다). */
 export function trackBookNow(productType?: string) {
   trackEvent('book_now_click', { product_type: productType || '' });
+  countClick('book_click', 'body');
 }
 /** 예약 날짜 선택 완료. */
 export function trackDateSelect(productType?: string) {

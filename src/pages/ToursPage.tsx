@@ -877,6 +877,7 @@ export default function ToursPage() {
             <button
               type="button"
               data-testid="tours-inquire-cta"
+              data-cta="quote"
               onClick={() => {
                 trackEvent('tour_custom_inquiry_open', { region: activeRegion });
                 setInquireOpen(true);
