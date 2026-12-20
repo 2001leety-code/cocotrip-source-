@@ -70,7 +70,7 @@ export function sendPlanReadyNotifications({
     sendNotificationEmail({
       email, guestName,
       tourTitle: itinerary.tour_title || `${guestName}'s Korea Itinerary`,
-      planId, planUrl,
+      planId, planUrl, orderId,
     }).catch((e) => console.warn('[planner] Email error:', e.message));
     recordLeadToSheets({ email, guestName, area, styles, pax, planId })
       .catch((e) => console.warn('[planner] Sheets error:', e.message));

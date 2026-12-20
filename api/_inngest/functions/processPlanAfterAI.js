@@ -472,6 +472,7 @@ export const processPlanAfterAI = inngest.createFunction(
         tourTitle: itinAfterBackfill.tour_title || `${ctx.guestName}'s Korea Itinerary`,
         planId,
         planUrl,
+        orderId: ctx.body?.paypalOrderId,
       }).catch((e) => logger.warn(`[P220] email error: ${e.message}`));
 
       recordLeadToSheets({

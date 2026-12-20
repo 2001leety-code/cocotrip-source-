@@ -24,6 +24,7 @@ import { buildSystemPrompt, logPromptMetrics, buildRevisionInstruction } from '.
 import { loadFoodIndex, runGeminiPipeline } from './geminiPipeline.js';
 import { initAdminDb } from './firestoreAdmin.js';
 import { enforcePaymentAndRevision } from './paymentGate.js';
+import { isAutomatedCheckOrderId } from '../_shared/admin-bypass-detector.js';
 import { createIssuanceContext } from '../_shared/plan-issuance.js';
 import { runHandlerFailureCleanup } from './planCloseout.js';
 import { recoverCouponPlan } from './planPersister.js';
@@ -468,7 +469,7 @@ export default async function handler(req, res) {
       const debug = buildAdminDebug({ gate, plannerMode: PLANNER_MODE, abDecision, identifierForBucketing, blockModeUsed, blocksUsed, useStreaming, itinerary });
       res.writeHead(200, { ...CORS, 'Content-Type': 'application/json' });
       res.end(JSON.stringify(_ok({
-        planId, planUrl, firestoreSaved: true, emailSent: !!email && !isPreviewSuppressed('email'), itinerary,
+        planId, planUrl, firestoreSaved: true, emailSent: !!email && !isAutomatedCheckOrderId(body.paypalOrderId) && !isPreviewSuppressed('email'), itinerary,
         ...(isPreviewSuppressed('email') ? { emailDelivery: emailSuppressedReceipt() } : {}),
         pricing: { vehicle, vehicleLabel: VEHICLE_LABELS[vehicle] || VEHICLE_LABELS.staria_8, priceKRW, priceUSD, currency: 'KRW' },
         ...(debug ? { _debug: debug } : {}),

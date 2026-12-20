@@ -8,6 +8,7 @@ import {
   emailSuppressedReceipt,
   sheetsSuppressedReceipt,
 } from '../../api/_shared/preview-notification-policy.js';
+import { isAutomatedCheckOrderId } from '../../api/_shared/admin-bypass-detector.js';
 import {
   STEP,
   stepFromClaimReason,
@@ -239,6 +240,8 @@ async function runResponse(email: string) {
     _ok: (d: unknown): unknown => ({ success: true, data: d }),
     planId: 'p1', planUrl: 'u', email,
     vehicle: 'staria_8', VEHICLE_LABELS: { staria_8: 'Staria' }, priceKRW: 1, priceUSD: 1,
+    body: {},
+    isAutomatedCheckOrderId,
     isPreviewSuppressed,
     emailSuppressedReceipt,
   };
