@@ -284,6 +284,21 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ userEmail: '', uid: 'unproven-1' });
   });
 
+  it('an order made signed out stays a guest booking, whoever is signed in at this browser when it is paid', async () => {
+    seed(code);
+    // The first member starts the payment and PayPal cannot be reached: a record without a charge is left behind.
+    effects.duringLogin.mockImplementationOnce(() => { throw new Error('PayPal sign-in unreachable'); });
+    expect((await call(LIES, { authorization: 'Bearer first-1' })).status).not.toBe(200);
+    expect(provider.calls, 'nothing was charged').toHaveLength(0);
+    expect(db.rows.get(`used_paypal_orders/${ORDER}`)).toMatchObject({ captureState: 'none', intent: { uid: null } });
+    vi.setSystemTime(Date.now() + 10 * 60_000); // the first request no longer holds the order
+    provider.push({ method: 'GET', reply: { status: 200, body: { id: ORDER, status: 'APPROVED' } } });
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
+    expect((await call(LIES, { authorization: 'Bearer second-2' })).status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ userEmail: '', uid: null });
+    expect(JSON.stringify([...db.rows.entries()])).not.toMatch(/first-1|second-2/);
+  });
+
   it('PayPal took another amount: the operator gets the whole ride to book by hand', async () => {
     seed(code);
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '70.00') } });

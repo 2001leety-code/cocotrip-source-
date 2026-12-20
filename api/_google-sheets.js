@@ -211,8 +211,8 @@ export async function appendBooking(booking) {
     now,                                    // A: 예약일시
     booking.customerName || '',             // B: 고객명
     booking.customerEmail || '',            // C: 이메일
-    // USER_ENTERED 라 "+82 10-…" 이 수식으로 계산된다 → 앞에 ' 를 붙여 글자로 둔다(시트에는 안 보임).
-    String(booking.customerPhone || '').replace(/^(?=[=+\-@])/, "'"), // D: 전화번호
+    // USER_ENTERED 라 "+82 10-…" 은 수식으로 계산되고 "01012345678" 은 숫자가 되어 첫 0 이 사라진다 → 앞에 ' 를 붙여 글자로 둔다(시트에는 안 보임).
+    String(booking.customerPhone || '').replace(/^(?=[=+\-@0])/, "'"), // D: 전화번호
     booking.product || '',                  // E: 상품
     booking.tourDate || '',                 // F: 투어날짜
     booking.pickupLocation || '',           // G: 출발지

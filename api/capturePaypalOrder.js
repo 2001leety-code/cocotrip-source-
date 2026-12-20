@@ -316,11 +316,11 @@ export default async function handler(req, res) {
       res.writeHead(403, JSON_CORS);
       return res.end(JSON.stringify(_err('The original checkout session is required for this order', 'RECOVERY_AUTH_REQUIRED')));
     }
-    // 공연 전용 밴 예약에는 주문 사본의 호텔·전화가 들어간다 → 이 주문을 만든 브라우저도 주인도 아닌 요청의 이메일·계정에는 잇지 않는다.
-    //   회원 이메일은 요청에 적힌 값이 아니라 로그인 확인 값만 쓴다(없으면 비움).
+    // 공연 전용 밴 예약에는 주문 사본의 호텔·전화가 들어간다 → 예약의 회원 = 주문을 만들 때 로그인한 회원뿐. 결제할 때 로그인한 사람은 잇지 않는다
+    //   (로그인 없이 만든 주문은 끝까지 비회원 예약). 이메일도 그 회원의 확인된 로그인 값만 쓴다(요청에 적힌 값은 버림).
     if (_snapVan) {
-      userEmail = (_sameOrderProven && await verifyTokenEmail(req.headers?.authorization)) || '';
-      if (!_sameOrderProven) verifiedBuyerUid = null;
+      if (!_snapOwnerUid || verifiedBuyerUid !== _snapOwnerUid) verifiedBuyerUid = null;
+      userEmail = (verifiedBuyerUid && await verifyTokenEmail(req.headers?.authorization)) || '';
     }
     if (_otherMember && !_sameOrderProven) {
       // Neither the owner nor the browser that made the order: one answer, whether or not a record exists yet. "Not captured"
