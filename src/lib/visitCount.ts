@@ -60,6 +60,16 @@ const FIXED_PAGES = [
   '/community/new', '/guide', '/about', '/terms', '/privacy', '/account-deletion', '/travel-terms',
 ];
 
+const DETAIL_PAGE = /^\/(tours|region|guide)\/[^/]+$/;
+/**
+ * 우리가 공개한 상세 주소(seoRoutes.ts). 목록에 없는 주소에는 이름·번호가 적혀 있을 수 있어 묶음 이름으로만 센다.
+ * 첫 화면 묶음을 키우지 않게 따로 받는다. 받기 전이거나 못 받으면 전부 묶음 이름.
+ */
+let published: readonly string[] | undefined;
+export async function loadPublished(): Promise<void> {
+  published = await import('./seoRoutes').then((m) => m.INDEXABLE_ROUTES, () => []);
+}
+
 /** 쿼리·해시·끝 빗금을 뗀 주소. */
 const cleanPath = (pathname?: string) => safePagePath(pathname).replace(/\/+$/, '') || '/';
 
@@ -71,8 +81,9 @@ export function visitPageName(pathname: string): string | null {
   const path = cleanPath(pathname);
   // safePagePath 는 못 읽는 주소도 '/' 로 돌려준다 — 진짜 홈일 때만 홈으로 센다.
   if (path === '/' && !/^\/+(?:[?#]|$)/.test(pathname)) return null;
-  if (/(?:\d-?){9}/.test(path)) return null; // 전화·예약 번호처럼 긴 숫자 (공개 주소에는 없다)
-  if (FIXED_PAGES.includes(path) || /^\/(?:tours|region|guide)\/[a-z0-9-]{1,80}$/.test(path)) return path;
+  if (FIXED_PAGES.includes(path) || published?.includes(path)) return path;
+  const detail = DETAIL_PAGE.exec(path);
+  if (detail) return `/${detail[1]}/:slug`;
   if (/^\/my-plans\/[^/]+$/.test(path)) return '/my-plans/:planId';
   if (/^\/s\/[^/]+$/.test(path)) return '/s/:id';
   if (/^\/community\/post\/[^/]+$/.test(path)) return '/community/post/:postId';
@@ -125,6 +136,10 @@ let lastPath = '';
 export function countPage(pathname?: string): void {
   const path = cleanPath(pathname);
   if (path === lastPath) return;
+  if (!published && DETAIL_PAGE.test(path)) {
+    void loadPublished().then(() => countPage(path));
+    return;
+  }
   lastPath = send('pageview', (page) => ({ path: page, route: page }), pathname) ? path : '';
 }
 

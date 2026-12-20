@@ -23,6 +23,8 @@
  */
 
 const STORAGE_KEY = 'cocotrip_cookie_consent';
+/** 저장소에 못 적은 거절만 남기는 쿠키 (아래 setConsent). */
+const REFUSAL_COOKIE = `${STORAGE_KEY}=dismissed`;
 /** 같은 탭 안에서 배너 선택을 즉시 반영하기 위한 이벤트(스토리지 이벤트는 다른 탭에서만 뜬다). */
 const CHANGE_EVENT = 'cocotrip:consent-change';
 
@@ -56,11 +58,14 @@ export function consentGeneration(): number {
   return generation;
 }
 
-/** 저장소만 읽는다. 접근 자체가 막히면(예외) 'unset'. */
+/** 저장된 선택만 읽는다. 저장소에 없으면 거절 쿠키, 둘 다 없거나 막히면 'unset'. */
 function readStored(): ConsentState {
   try {
     const v = window.localStorage.getItem(STORAGE_KEY);
-    return isConsentState(v) ? v : 'unset';
+    if (isConsentState(v)) return v;
+  } catch { /* 접근 자체가 막힘 */ }
+  try {
+    return document.cookie.split('; ').includes(REFUSAL_COOKIE) ? 'dismissed' : 'unset';
   } catch {
     return 'unset';
   }
@@ -100,6 +105,11 @@ export function setConsent(state: ConsentChoice): void {
     window.localStorage.setItem(STORAGE_KEY, state);
   } catch {
     // 저장이 막혀도 이번 세션은 memoryState + 아래 이벤트로 정상 동작한다.
+    // 다음에 열 때: 전에 적힌 '동의'가 되살아나지 않게 지우고, 거절이면 쿠키로 남긴다(저장 공간이 가득 찬 경우).
+    try { window.localStorage.removeItem(STORAGE_KEY); } catch { /* 접근 자체가 막힘 */ }
+    try {
+      if (state !== 'accepted') document.cookie = `${REFUSAL_COOKIE}; Max-Age=31536000; Path=/; SameSite=Lax`;
+    } catch { /* 쿠키도 막힘 */ }
   }
   window.dispatchEvent(new CustomEvent<ConsentState>(CHANGE_EVENT, { detail: state }));
 }
@@ -121,7 +131,7 @@ export function onConsentChange(fn: (state: ConsentState) => void): () => void {
   };
   const otherTab = (e: Event) => {
     // 다른 값(언어 등)의 변경은 무시 — 저장이 막혀 메모리에만 있는 '닫기'가 빈 값으로 덮이지 않게.
-    if (e instanceof StorageEvent && e.key && e.key !== STORAGE_KEY) return;
+    if (e instanceof StorageEvent && e.key !== null && e.key !== STORAGE_KEY) return;
     // 다른 탭의 변경이 진실 — 메모리를 저장소 값으로 다시 맞춘다.
     // 세대 증가는 여기서 하지 않는다. 아래 모듈 리스너가 storage 이벤트당 정확히 1회 올린다.
     memoryState = readStored();
@@ -149,7 +159,7 @@ export function onConsentChange(fn: (state: ConsentState) => void): () => void {
  */
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('storage', (e) => {
-    if (e instanceof StorageEvent && e.key && e.key !== STORAGE_KEY) return;
+    if (e instanceof StorageEvent && e.key !== null && e.key !== STORAGE_KEY) return;
     generation += 1;
   });
 }

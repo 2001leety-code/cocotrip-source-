@@ -6,6 +6,7 @@
  */
 import { readFileSync } from 'fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { INDEXABLE_ROUTES } from '../../src/lib/seoRoutes';
 import { isAnalyticsUrl } from '../e2e/fixtures/analytics-network-guard';
 
 const posthogTrack = vi.fn();
@@ -34,7 +35,7 @@ const undoListeners = () => cleanups.splice(0).reverse().forEach((undo) => undo(
 
 // 판정·이름 시험이 쓰는 사본 — 이 사본의 동의 듣기는 바로 떼어 아래 전송 시험에 끼지 않게 한다.
 trackListeners(window);
-const { VISIT_COUNT_START, canCountVisit, visitPageName } = await import('../../src/lib/visitCount');
+const { VISIT_COUNT_START, canCountVisit, loadPublished, visitPageName } = await import('../../src/lib/visitCount');
 undoListeners();
 
 function setTimeZone(timeZone: string) {
@@ -70,6 +71,7 @@ beforeEach(() => {
   delete window.gtag;
   posthogTrack.mockClear();
   goTo('/');
+  document.cookie = `${CONSENT_KEY}=; Max-Age=0; Path=/`;
 });
 
 afterEach(() => {
@@ -132,11 +134,17 @@ describe('화면 이름 — 아는 공개 화면만', () => {
     }
   });
 
-  it('공개 이름은 그대로, 번호는 묶음 이름으로 (한 번 더 거쳐도 같다)', () => {
-    for (const page of ['/tours/seoul-city-full-day', '/region/busan', '/guide/4-seoul-cafes']) {
-      expect(visitPageName(page)).toBe(page);
-    }
+  it('공개한 상세 주소만 그대로, 나머지 상세·번호는 묶음 이름으로 (한 번 더 거쳐도 같다)', async () => {
+    expect(visitPageName('/tours/seoul-city-full-day')).toBe('/tours/:slug'); // 목록을 받기 전
+    await loadPublished();
+    for (const page of INDEXABLE_ROUTES) expect(visitPageName(page)).toBe(page);
+    expect(INDEXABLE_ROUTES).toContain('/tours/seoul-city-full-day');
     for (const [address, name] of [
+      ['/tours/jane-doe', '/tours/:slug'],
+      ['/tours/010-1234-5678', '/tours/:slug'],
+      ['/tours/Seoul-City', '/tours/:slug'],
+      ['/guide/821012345678', '/guide/:slug'],
+      ['/region/jane-doe?x=1', '/region/:slug'],
       ['/my-plans/AbC123_x', '/my-plans/:planId'],
       ['/s/AbC123?token=SECRET', '/s/:id'],
       ['/community/post/AbC123/', '/community/post/:postId'],
@@ -150,7 +158,7 @@ describe('화면 이름 — 아는 공개 화면만', () => {
     for (const address of [
       '/admin', '/admin/payments', '/booking', '/booking/manage', '/booking/manage#t=SECRET', '/mood', '/mood/dev-ui',
       '/dev/transit-test', '/preview/icons', '/cart', '/mypage', '/my-plans', '/my-plans/', '/nope', '/a@b.com', '/jane.doe@example.com',
-      '/tours/010-1234-5678', '/guide/821012345678', '/tours/jane@example.com', '/tours/jane%40example.com', '/tours/Seoul-City', `/tours/${'a'.repeat(81)}`, '/tours/a/b',
+      '/tours/a/b',
       '/region/', '/Tours', '/ADMIN', '/my-plans/a/b', '/s/a/b', '/community/post', '/community/post/a/b',
       '/https://example.com/?x=1', '/x://y',
     ]) {
@@ -165,6 +173,7 @@ describe('스크립트와 전송', () => {
     expect(scriptTags()).toBe(0);
     countPage('/');
     countPage('/tours/seoul-night-tour');
+    await vi.waitFor(() => expect(sent()).toHaveLength(2)); // 상세 화면은 공개 목록을 받은 뒤에 센다
     expect(scriptTags()).toBe(1);
     expect(document.querySelector<HTMLScriptElement>('script')!.getAttribute('src')).toBe('/_vercel/insights/script.js');
     expect(document.querySelector('script')!.getAttribute('data-disable-auto-track')).toBe('1');
@@ -265,14 +274,18 @@ describe('스크립트와 전송', () => {
     });
   }
 
-  it('저장이 안 된 닫기: 다른 탭이 상관없는 값을 바꿔도 다시 세지 않는다', async () => {
+  it('저장이 안 된 닫기: 다른 탭이 상관없는 값을 바꿔도, 다음에 다시 열어도 세지 않는다', async () => {
+    localStorage.setItem(CONSENT_KEY, 'accepted');
     const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
     try {
       const { countPage, setConsent } = await load();
       countPage('/');
       setConsent('dismissed');
-      window.dispatchEvent(new StorageEvent('storage', { key: 'cocotrip_lang', newValue: 'ja' }));
+      for (const key of ['cocotrip_lang', '']) window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'ja' }));
       countPage('/tours');
+      const again = await load();
+      expect(again.readConsent()).toBe('dismissed'); // 전에 적힌 '동의'가 되살아나지 않는다
+      again.countPage('/tours');
       expect(sent()).toHaveLength(1);
     } finally {
       full.mockRestore();
@@ -390,7 +403,8 @@ describe('단추 클릭 — 한 번 누르면 많아야 한 건', () => {
 
   it('투어 예약 단추 = GA book_now_click 한 건 + 방문 수 book_click 한 건', async () => {
     goTo('/tours/seoul-night-tour?utm_source=x');
-    const { trackBookNow, gaNames } = await loadWithGa();
+    const { trackBookNow, gaNames, loadPublished } = await loadWithGa();
+    await loadPublished();
     trackBookNow('tour');
     expect(gaNames()).toEqual(['book_now_click']);
     expect(sent()).toEqual(counted('book_click', 'body', '/tours/seoul-night-tour'));
