@@ -332,7 +332,7 @@ describe('🔴 capturePaypalOrder — 위조된 capture body 는 슬롯 확정�
     expect(confirmCalls[0].adminDb).toBe(dbHolder.db);
     const confirmArgs = Object.fromEntries(Object.entries(confirmCalls[0]).filter(([key]) => key !== 'adminDb'));
     expect(Object.keys(confirmArgs).sort()).toEqual(['capacity', 'date', 'lockId', 'orderId', 'pax', 'slotId', 'tourId']);
-    expect(confirmArgs.lockId).toBeNull(); // 2026-12-20: 주문이 저장한 임시 좌석 번호만 — 이 주문엔 없으므로 null(body 에서 오지 않는다)
+    expect(confirmArgs.lockId).toBe(confirmArgs.orderId); // 2026-12-20: 임시 좌석 번호를 저장하지 않은 주문 = 주문 번호(body 의 좌석 값에서 오지 않는다)
     const flat = JSON.stringify(confirmArgs);
     expect(flat).not.toContain(FORGED_SLOT.tourId);
     expect(flat).not.toContain(FORGED_SLOT.tourSlotId);

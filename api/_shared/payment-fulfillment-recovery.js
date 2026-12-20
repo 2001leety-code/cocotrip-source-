@@ -19,7 +19,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { toMinorUnits } from './paypal-capture-verify.js';
 import { retryQueuePayload } from './retry-payload.js';
-import { acquireSlotLock, releaseSlotLock } from './slot-capacity.js';
+import { acquireSlotLock, keepPaidSeat, releaseSlotLock } from './slot-capacity.js';
 
 export const USED_ORDERS_COLLECTION = 'used_paypal_orders';
 export const RETRIES_COLLECTION = 'pending_processor_retries';
@@ -400,11 +400,13 @@ export async function markVoidConflictAlerted({ db, orderID, nowMs = Date.now() 
   await db.collection(USED_ORDERS_COLLECTION).doc(orderID).set({ voidConflict: { alertedAtMs: nowMs } }, { merge: true });
 }
 
-export async function updateAttempt(attempt, patch) {
+/** `unmark` = seats whose charge mark goes in the same transaction (reconcileCapture). */
+export async function updateAttempt(attempt, patch, { unmark = [] } = {}) {
   await attempt.db.runTransaction(async (tx) => {
     const snap = await tx.get(attempt.ref);
     if (!snap.exists || (snap.data() || {}).claimToken !== attempt.claimToken) throw codedError('Payment claim changed', 'CLAIM_LOST');
     tx.set(attempt.ref, omitUndefined(patch), { merge: true });
+    await Promise.all(unmark.map((seat) => releaseSlotLock({ ...seat, adminDb: attempt.db, tx, chargeOnly: true })));
   });
 }
 
@@ -446,7 +448,7 @@ export async function releaseAttemptClaim(attempt) {
  *   r20 opts.releaseCoupon: coupon doc reserved for THIS order — released in the same transaction (only while it is
  *     still reserved by this orderID), so a voided order can never keep a coupon isUsed/pendingCapture.
  *   2026-12-20: a payment under review (reviewQuarantined) was captured — it is never discarded, so its seats stay too.
- *     `slotLocks` = the seats this order holds, freed with the tombstone only (closeUnpaid), never by a mere delete.
+ *     `slotLocks` = the seats this order holds: freed with the tombstone (closeUnpaid); a mere delete only takes their charge mark off.
  */
 export async function discardAttempt(attempt, reason = 'not_captured', { voidOrder = true, releaseCoupon = null, slotLocks = [] } = {}) {
   await attempt.db.runTransaction(async (tx) => {
@@ -461,6 +463,7 @@ export async function discardAttempt(attempt, reason = 'not_captured', { voidOrd
     } else {
       tx.delete(attempt.ref);
       freeCoupon(tx, releaseCoupon, coupon, attempt.ref.id);
+      await Promise.all(slotLocks.map((seat) => releaseSlotLock({ ...seat, adminDb: attempt.db, tx, chargeOnly: true })));
     }
   });
 }
@@ -502,9 +505,11 @@ export async function resolveAbsentAttempt({ db, orderID, flow, environment, pro
   }
   if (lookup.state !== 'approved' && lookup.state !== 'not_captured') return unknown(lookup.reason || 'lookup-unknown');
   let outcome;
+  let closedFor; // why another request closed it meanwhile
   try {
     outcome = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
+      closedFor = snap.exists ? (snap.data() || {}).reason : undefined;
       if (snap.exists) return isVoidTombstone(snap.data() || {}) ? 'voided' : 'attempt-appeared';
       const paid = await paidWithoutRecord(tx, db, orderID, flow);
       if (paid) return paid;
@@ -516,7 +521,7 @@ export async function resolveAbsentAttempt({ db, orderID, flow, environment, pro
     return unknown('void-write-failed'); // r22 S3: never a 500 with Firestore text; nothing written → the next check retries
   }
   if (outcome === 'booked') return received('booked-but-paypal-says-not-paid');
-  return outcome === 'voided' ? { status: 409, body: orderVoidedResponse({ orderID, flow }) } : unknown(outcome);
+  return outcome === 'voided' ? { status: 409, body: orderVoidedResponse({ orderID, flow, reason: closedFor }) } : unknown(outcome);
 }
 
 export async function finalizeAttempt(attempt, patch = {}) {
@@ -588,24 +593,29 @@ export async function fetchPaypalOrder({ baseUrl, accessToken, orderID, timeoutM
  * 2026-12-20 — the ONE place that decides how long a seat belongs to an order being charged. `seats` = the seats this order holds
  * ({tourId, date, slotId, pax, capacity, orderId: its own hold number}):
  *   before every charge  each seat is checked against everybody else's and marked (acquireSlotLock forCharge); no seat → no charge
- *   maybe or surely paid the mark stays, whatever else fails, until the booking confirms the seat (or the order is closed)
- *   surely not paid      the mark goes, the hold is again what it was before the charge
+ *   no answer yet        the mark stays, 72 hours from the charge
+ *   surely paid          72 hours again from the moment it is known (keepPaidSeat), until the booking confirms the seat
+ *   surely not paid      the caller's discardAttempt takes the mark off (or frees the seat) in the transaction that closes or deletes the record
+ *   never sent           here: mark off and 'none' written back in one transaction — the note "about to charge" may have been stored
+ *                        although its answer got lost, and must not read as "maybe paid"
+ * So a seat and its record never say different things, and nothing is taken off outside this attempt's claim.
  * `sent` in the answer = a capture request of this order may have reached PayPal, now or before. Only then may a handler record
  * 'unknown': an order that was never sent stays closable however often PayPal or the store does not answer.
  */
 export async function reconcileCapture({ attempt, seats = [], ...request }) {
   const lock = attempt.lock || {};
-  if (lock.captureVerified) return { state: 'captured', verified: lock.captureVerified, source: 'store' };
-  const marked = { seats: false };
-  const result = { sent: lock.captureState !== 'none', ...(await lookUpOrCharge({ attempt, seats, marked, ...request })) };
-  if (marked.seats && (result.state === 'not_captured' || (result.state === 'unknown' && !result.sent))) {
-    await Promise.all(seats.map((s) => releaseSlotLock({ ...s, adminDb: attempt.db, chargeOnly: true })))
-      .catch((error) => console.warn('[payment-recovery] charge mark not removed from the seats (it runs out by itself):', request.orderID, error.message));
+  const result = lock.captureVerified ? { state: 'captured', verified: lock.captureVerified, source: 'store' }
+    : { sent: lock.captureState !== 'none', ...(await lookUpOrCharge({ attempt, seats, ...request })) };
+  const warn = (error) => console.warn('[payment-recovery] seat mark not updated — the next check tries again:', request.orderID, error.message);
+  if (result.state === 'captured' && result.source !== 'post') { // 'post' = marked a moment ago
+    for (const seat of seats) await keepPaidSeat({ ...seat, adminDb: attempt.db, orderId: request.orderID, lockId: seat.orderId }).catch(warn);
+  } else if (result.state === 'unknown' && !result.sent) {
+    await updateAttempt(attempt, { captureState: 'none' }, { unmark: seats }).catch(warn);
   }
   return result;
 }
 
-async function lookUpOrCharge({ attempt, seats, marked, orderID, baseUrl, accessToken, postCapture, forbidPost = false, lookup: priorLookup = null }) {
+async function lookUpOrCharge({ attempt, seats, orderID, baseUrl, accessToken, postCapture, forbidPost = false, lookup: priorLookup = null }) {
   const lock = attempt.lock || {};
   const lookupFirst = forbidPost || attempt.recovering || lock.captureState === 'posted' || lock.captureState === 'unknown';
   const mayHavePosted = lock.captureState === 'posted' || lock.captureState === 'unknown';
@@ -624,7 +634,6 @@ async function lookUpOrCharge({ attempt, seats, marked, orderID, baseUrl, access
     if (forbidPost) return { state: 'unknown', reason: 'capture-forbidden-approved', noPost: true, source: 'get' };
   }
   try {
-    marked.seats = true;
     for (const seat of seats) await acquireSlotLock({ ...seat, adminDb: attempt.db, forCharge: true }); // one by one: two lines can share a session
   } catch (error) {
     // Only an order that was never sent to PayPal can be closed over a seat — and PayPal is asked first (an older record may be lost).

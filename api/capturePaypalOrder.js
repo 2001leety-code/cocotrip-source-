@@ -251,7 +251,8 @@ export default async function handler(req, res) {
     }
     // 5필드 전부 갖춘 바인딩만 통과(cart 형제 경로와 같은 헬퍼 — 반쪽 잠금 금지). 없으면 null.
     const _snapSlot = readSlotFields(_snapSlotBooking);
-    const _snapSlotLockId = (_snapSlotLocks[0] && _snapSlotLocks[0].orderId) || null; // null = an order stored before this change
+    // 2026-12-20: 이 주문이 잡은 자리. 번호를 적어 두지 않던 옛 주문은 주문 번호를 쓴다. 청구 전후에 어떻게 되는지는 reconcileCapture 가 정한다.
+    const _seats = _snapSlot ? [{ ..._snapSlot, orderId: (_snapSlotLocks[0] && _snapSlotLocks[0].orderId) || orderID }] : [];
     // 클라가 슬롯 예약이라 주장했는가 — 바인딩이 없을 때 "비슬롯 상품(정상)" 과 "바인딩 유실/위조"
     // 를 구분하는 신호로만 쓴다. 이 값이 confirm 인자로 흘러가면 안 된다.
     const _bodyClaimsSlot = !!(tourId && tourSlotId && bookingDate);
@@ -449,7 +450,7 @@ export default async function handler(req, res) {
         // 2026-12-20: the lost record may have reserved the coupon this order was charged with (older orders: unchanged).
         releaseCoupon: _snapDiscount && couponDocId && couponUserId
           ? dbForLock.collection('users').doc(couponUserId).collection('coupons').doc(couponDocId) : null,
-        slotLocks: _snapSlotLocks,
+        slotLocks: _seats,
         lookupOrder: async () => {
           const token = await getPaypalAccessToken(_isSandboxCapture);
           return fetchPaypalOrder({ baseUrl: token.baseUrl, accessToken: token.accessToken, orderID });
@@ -551,7 +552,7 @@ export default async function handler(req, res) {
     //   r20: only a request WITH same-order proof writes the tombstone; without proof the attempt is just deleted (r18) —
     //   knowing an orderID must not let anyone void someone else's order. releaseCoupon = same transaction.
     const voidOrUnknown = async (reason, releaseCoupon = null) => {
-      try { await discardAttempt(attempt, reason, { voidOrder: _sameOrderProven, releaseCoupon, slotLocks: _snapSlotLocks }); } catch (voidErr) {
+      try { await discardAttempt(attempt, reason, { voidOrder: _sameOrderProven, releaseCoupon, slotLocks: _seats }); } catch (voidErr) {
         console.warn('[capturePaypalOrder] void tombstone not written — answering UNKNOWN:', orderID, voidErr.message);
         return false;
       }
@@ -747,7 +748,11 @@ export default async function handler(req, res) {
           `<code>${orderID}</code>\n사유: ${code}\n쿠폰: ${couponDocId} (uid ${couponUserId.slice(0, 8)})\n→ capture 전 차단 — 환불 불필요`
         ).catch((alertErr) => console.error('[capturePaypalOrder] operator alert failed:', alertErr.message));
           res.writeHead(409, JSON_CORS);
-          return res.end(JSON.stringify(_err(`Coupon unavailable: ${code}`, code)));
+          const refusal = `Coupon unavailable: ${code}`;
+          if (_snapDiscount === undefined) return res.end(JSON.stringify(_err(refusal, code)));
+          // 2026-12-20: not charged, and this order is closed — said the way the screen understands it. Without cookie and sign-in it
+          //   cannot ask again (403) and would keep "checking your payment" in the way of a new order.
+          return res.end(JSON.stringify({ ...notCapturedResponse({ orderID, flow: 'single', reason: code }), error: refusal, preCaptureCode: code }));
         }
       }
     }
@@ -772,8 +777,7 @@ export default async function handler(req, res) {
       return { status: captureRes.status, body, parseError };
     };
     preCapture.attempt = null; // from here a capture POST may be sent — never delete the record on an exception
-    const seats = _snapSlot && _snapSlotLockId ? [{ ..._snapSlot, orderId: _snapSlotLockId }] : []; // 이 주문이 잡은 자리 — 청구 전후는 reconcileCapture 가 정한다
-    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: forbidCapturePost, lookup: preCaptureLookup, seats });
+    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: forbidCapturePost, lookup: preCaptureLookup, seats: _seats });
     if (reconciled.state === 'not_captured') {
       // PR #427 (CY4): capture never happened — r20: the order is voided (or, without proof, its attempt deleted) AND the
       //   coupon reserved by it released in ONE transaction: a voided order can never keep the coupon (isUsed/pendingCapture).
@@ -790,7 +794,7 @@ export default async function handler(req, res) {
       //   Only a record that never POSTed ('none' at claim — the claim guard in discardAttempt keeps that true): an older
       //   'posted'/'unknown' record may have a POST in flight.
       try {
-        await discardAttempt(attempt, 'post-not-sent', { voidOrder: false, releaseCoupon: couponLockRef });
+        await discardAttempt(attempt, 'post-not-sent', { voidOrder: false, releaseCoupon: couponLockRef, slotLocks: _seats });
         // r24: main 과 같은 202 CAPTURE_UNKNOWN 모양 — 화면엔 기존 '확인 중' 패널만(빨간 503 문구 없음). 기록 삭제·쿠폰 해제는 위 그대로.
         return unknownResponse();
       } catch (delErr) {
@@ -1107,17 +1111,12 @@ export default async function handler(req, res) {
     //   확정되고 결제한 슬롯은 sweep 으로 풀렸다. cart 형제 경로(captureCartOrder)는 이미
     //   cart_orders 스냅샷 라인에서 readSlotFields 로 읽는다 — 같은 계약을 단건에도 맞춘다.
     // Stage markers: a started/completed/failed slot stage is never re-run on replay. Started-but-unfinished = quarantined.
-    //   2026-12-20: a seat with its own hold number is confirmed once however often it is asked (confirmSlotLock), so a lost
-    //   marker no longer skips it — skipping finished the booking without a seat. Older orders have no number: skipped + alert.
+    //   2026-12-20: one hold is confirmed once however often it is asked (confirmSlotLock), so a lost marker no longer skips it —
+    //   skipping finished the booking without a seat.
     let slotStageClaimed = false;
     if (bookingWriteOk && _snapSlot && !stages.slot) {
-      try { await markStage('slot', { state: 'started' }); slotStageClaimed = true; } catch (e) {
-        if (_snapSlotLockId) slotStageClaimed = true;
-        else {
-          console.error('[capturePaypalOrder] slot stage marker failed — confirm skipped (ambiguity guard):', e.message);
-          await throttledTelegramAlert({ key: `slot-confirm-STAGE_MARK_FAILED-${orderID}`, channel: 'admin', severity: 'high', message: `⚠️ <b>슬롯 confirm 보류 — 단계 기록 실패</b>\n<b>OrderID:</b> <code>${orderID}</code>\n→ 수동 좌석 확정 검토.`, context: { orderID } }).catch(() => {});
-        }
-      }
+      await markStage('slot', { state: 'started' }).catch(() => {});
+      slotStageClaimed = true;
     } else if (bookingWriteOk && _snapSlot && stages.slot && stages.slot.state === 'started') {
       await throttledTelegramAlert({ key: `slot-confirm-AMBIGUOUS-${orderID}`, channel: 'admin', severity: 'high', message: `⚠️ <b>슬롯 confirm 결과 불명 (이전 시도 중단) — 재실행 안 함</b>\n<b>OrderID:</b> <code>${orderID}</code>\n→ tour_availability 수동 확인.`, context: { orderID } }).catch(() => {});
     }
@@ -1162,7 +1161,7 @@ export default async function handler(req, res) {
             pax: _snapSlot.pax,
             capacity: effectiveCapacity,
             orderId: orderID,
-            lockId: _snapSlotLockId, // 이 주문이 잡은 자리만 확정으로 바꾼다
+            lockId: _seats[0].orderId, // 이 주문이 잡은 자리만 확정으로 바꾼다
           });
           console.log('[capturePaypalOrder] slot confirmed:', { tourId: _snapSlot.tourId, date: _snapSlot.date, slot: _snapSlot.slotId, pax: _snapSlot.pax });
           await markStage('slot', { state: 'completed' }).catch(() => {});

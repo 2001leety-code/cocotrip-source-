@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryDb, fakeRes, providerFetch, completedOrder, type MemoryDb, type Row } from './helpers/payment-recovery-fixture';
-import { newCheckoutCapability, checkoutCookie } from '../../api/_shared/payment-fulfillment-recovery.js';
+import { newCheckoutCapability, checkoutCookie, resolveAbsentAttempt } from '../../api/_shared/payment-fulfillment-recovery.js';
 
 const effects = vi.hoisted(() => ({
   store: { db: null as MemoryDb | null },
@@ -269,7 +269,9 @@ describe('capturePaypalOrder uses up exactly the discount the order was charged 
     provider.push(approved(OTHER));
     const second = await capture({ ...captureBody, orderID: OTHER });
     expect(second.status).toBe(409);
-    expect(second.body).toMatchObject({ code: 'COUPON_ALREADY_USED' });
+    // No cookie and no sign-in: the screen cannot ask again, so this answer itself has to say "not charged" about this order.
+    expect(second.body).toMatchObject({ code: 'PAYMENT_NOT_CAPTURED', paymentStatus: 'NOT_CAPTURED', orderID: OTHER, preCaptureCode: 'COUPON_ALREADY_USED', error: 'Coupon unavailable: COUPON_ALREADY_USED' });
+    expect(db.rows.has(`used_paypal_orders/${OTHER}`)).toBe(false);
     expect(posts()).toBe(1);
     expect(row(COUPON)).toMatchObject({ usedOrderID: ORDER });
     expect(db.rows.has(`bookings/${OTHER}`)).toBe(false);
@@ -294,7 +296,7 @@ describe('capturePaypalOrder uses up exactly the discount the order was charged 
     provider.push(approved());
     const out = await capture(captureBody, { cookie });
     expect(out.status).toBe(409);
-    expect(out.body).toMatchObject({ code: 'COUPON_REVOKED' });
+    expect(out.body).toMatchObject({ code: 'PAYMENT_NOT_CAPTURED', preCaptureCode: 'COUPON_REVOKED' });
     expect(posts()).toBe(0);
     expect(row(LOCK)).toMatchObject({ captureState: 'not_captured' });
     expect(row(COUPON)).toMatchObject({ isUsed: false, usedOrderID: null, pendingCapture: false, isRevoked: true });
@@ -506,7 +508,7 @@ describe('capturePaypalOrder — another signed-in member only checks the order'
   });
   it('with the cookie, nothing captured yet → never charged, order closed, its seats free, a new order is possible', async () => {
     const held = { tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-x-S1' };
-    seedOrder({ appliedDiscount: APPLIED, slotLocks: [held] });
+    seedOrder({ appliedDiscount: APPLIED, slotLocks: [held], slotBooking: { tourId: 'T1', tourSlotId: 'S1', bookingDate: '2027-03-01', slotCapacity: 7, passengers: 2 } });
     provider.push(approved());
     const out = await capture(asB, { cookie, ...bearer(B) });
     expect(out.status).toBe(409);
@@ -644,7 +646,9 @@ describe('captureCartOrder — the same account rule', () => {
   });
   it('another member with the cookie, nothing captured → never charged, order closed, its seats free', async () => {
     const held = { tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'CART-PRELOCK-x-0-S1' };
-    db.rows.set(`cart_orders/${ORDER}`, { ...row(`cart_orders/${ORDER}`), slotLocks: [held] });
+    const booked = { tourId: 'T1', tourSlotId: 'S1', bookingDate: '2027-03-01', slotCapacity: 7, passengers: 2 };
+    const cartRow = row(`cart_orders/${ORDER}`);
+    db.rows.set(`cart_orders/${ORDER}`, { ...cartRow, slotLocks: [{ ...held, lineId: 'L0' }], lines: (cartRow.lines as Row[]).map((l) => ({ ...l, lineId: 'L0', booking: { ...(l.booking as Row), ...booked } })) });
     provider.push(approved());
     const out = await cart({ userEmail: 'b@example.invalid' }, { cookie: cartCookie, ...bearer(B) });
     expect(out.status).toBe(409);
@@ -713,8 +717,8 @@ describe('a paid order turns its OWN held seats into confirmed seats, never anot
   const slotBooking = { tourId: 'T1', tourSlotId: 'S1', bookingDate: '2027-03-01', slotCapacity: 7, passengers: 2 };
 
   it('single: older seats of another guest stay held, the refund ledger keeps the PayPal order id', async () => {
-    held({ 'PRELOCK-b': { count: 1, expiresAt: past() }, 'PRELOCK-c': { count: 2, expiresAt: new Date(Date.now() + 60_000).toISOString() }, 'PRELOCK-a': { count: 2, expiresAt: soon() } });
-    seedOrder({ appliedDiscount: null, slotBooking, slotLocks: [{ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-a' }] });
+    held({ 'PRELOCK-b': { count: 1, expiresAt: past() }, 'PRELOCK-c': { count: 2, expiresAt: new Date(Date.now() + 60_000).toISOString() }, 'PRELOCK-00000000-a': { count: 2, expiresAt: soon() } });
+    seedOrder({ appliedDiscount: null, slotBooking, slotLocks: [{ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-00000000-a' }] });
     provider.push(paid());
     expect((await capture(captureBody, { cookie })).status).toBe(200);
     expect(confirmed()).toBe(2);
@@ -723,10 +727,10 @@ describe('a paid order turns its OWN held seats into confirmed seats, never anot
   });
   it('cart: each line uses its own seats, the refund ledger holds both lines', async () => {
     vi.stubEnv('FEATURE_CART', 'true');
-    held({ 'PRELOCK-c': { count: 2, expiresAt: new Date(Date.now() + 60_000).toISOString() }, 'CART-a': { count: 2, expiresAt: soon() }, 'CART-b': { count: 2, expiresAt: soon() } });
+    held({ 'PRELOCK-c': { count: 2, expiresAt: new Date(Date.now() + 60_000).toISOString() }, 'CART-PRELOCK-00000000-a': { count: 2, expiresAt: soon() }, 'CART-PRELOCK-00000000-b': { count: 2, expiresAt: soon() } });
     db.rows.set(`cart_orders/${ORDER}`, {
       orderID: ORDER, status: 'created', totalKRW: 135000, usdAmount: '100.00', usdRate: 1350, recoveryDigest: cap.digest, ownerUid: A,
-      slotLocks: ['a', 'b'].map((x, i) => ({ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: `CART-${x}`, lineId: `L${i}` })),
+      slotLocks: ['a', 'b'].map((x, i) => ({ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: `CART-PRELOCK-00000000-${x}`, lineId: `L${i}` })),
       lines: ['L0', 'L1'].map((lineId) => ({ lineId, productType: 'tour_seoul_night', amountKRW: 67500, amountUSD: '50.00', booking: { ...slotBooking, dateStart: '2027-03-01' } })),
     });
     provider.push(paid());
@@ -737,8 +741,8 @@ describe('a paid order turns its OWN held seats into confirmed seats, never anot
   });
   it.each(['single', 'cart'].flatMap((flow) => ['CREATED', 'VOIDED', 'APPROVED'].map((status) => [flow, status])))('%s: payment under review, PayPal now answers %s → seats, coupon and record stay, no new charge', async (flow, status) => {
     vi.stubEnv('FEATURE_CART', 'true');
-    const slotLocks = [{ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-a', lineId: 'L0' }];
-    held({ 'PRELOCK-a': { count: 2, expiresAt: soon() } });
+    const slotLocks = [{ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-00000000-a', lineId: 'L0' }];
+    held({ 'PRELOCK-00000000-a': { count: 2, expiresAt: soon() } });
     if (flow === 'single') seedOrder({ appliedDiscount: APPLIED, slotBooking, slotLocks });
     else db.rows.set(`cart_orders/${ORDER}`, { orderID: ORDER, status: 'payment_review', totalKRW: 135000, usdAmount: '100.00', usdRate: 1350, recoveryDigest: cap.digest, ownerUid: A, slotLocks,
       lines: [{ lineId: 'L0', productType: 'tour_seoul_night', amountKRW: 135000, amountUSD: '100.00', booking: { ...slotBooking, dateStart: '2027-03-01' } }] });
@@ -758,7 +762,7 @@ describe('a paid order turns its OWN held seats into confirmed seats, never anot
   /** The review document was saved, but the request stopped before the order's own record got its mark. */
   it.each(['single', 'cart'].flatMap((flow) => ['VOIDED', 'APPROVED'].map((status) => [flow, status])))('%s: review saved but not marked on the record, PayPal now answers %s → still under review', async (flow, status) => {
     vi.stubEnv('FEATURE_CART', 'true');
-    const slotLocks = [{ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-a', lineId: 'L0' }];
+    const slotLocks = [{ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-00000000-a', lineId: 'L0' }];
     if (flow === 'single') seedOrder({ appliedDiscount: APPLIED, slotBooking, slotLocks });
     else db.rows.set(`cart_orders/${ORDER}`, { orderID: ORDER, status: 'payment_review', totalKRW: 135000, usdAmount: '100.00', usdRate: 1350, recoveryDigest: cap.digest, ownerUid: A, slotLocks,
       lines: [{ lineId: 'L0', productType: 'tour_seoul_night', amountKRW: 135000, amountUSD: '100.00', booking: { ...slotBooking, dateStart: '2027-03-01' } }] });
@@ -776,7 +780,7 @@ describe('a paid order turns its OWN held seats into confirmed seats, never anot
   });
   it.each(['single', 'cart'].flatMap((flow) => ['check', 'payment'].flatMap((kind) => ['VOIDED', 'APPROVED', 'COMPLETED'].map((status) => [flow, kind, status]))))('%s %s: review saved, attempt record lost, PayPal answers %s → no charge, nothing closed, seats and coupon untouched', async (flow, kind, status) => {
     vi.stubEnv('FEATURE_CART', 'true');
-    const slotLocks = [{ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-a', lineId: 'L0' }];
+    const slotLocks = [{ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-00000000-a', lineId: 'L0' }];
     if (flow === 'single') seedOrder({ appliedDiscount: APPLIED, slotBooking, slotLocks });
     else db.rows.set(`cart_orders/${ORDER}`, { orderID: ORDER, status: 'payment_review', totalKRW: 135000, usdAmount: '100.00', usdRate: 1350, recoveryDigest: cap.digest, ownerUid: A, slotLocks,
       lines: [{ lineId: 'L0', productType: 'tour_seoul_night', amountKRW: 135000, amountUSD: '100.00', booking: { ...slotBooking, dateStart: '2027-03-01' } }] });
@@ -800,7 +804,7 @@ describe('a paid order turns its OWN held seats into confirmed seats, never anot
   /** Closing an order, giving its coupon back and freeing its seats are one write: all of it or nothing, nothing in between. */
   it.each(['single', 'cart'].flatMap((flow) => ['record lost', 'record there'].flatMap((record) => ['works', 'fails'].map((write) => [flow, record, write]))))('%s, %s: closing as unpaid %s → order, coupon and seats change together', async (flow, record, write) => {
     vi.stubEnv('FEATURE_CART', 'true');
-    const slotLocks = [{ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-a', lineId: 'L0' }];
+    const slotLocks = [{ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-00000000-a', lineId: 'L0' }];
     if (flow === 'single') seedOrder({ appliedDiscount: APPLIED, slotBooking, slotLocks });
     else db.rows.set(`cart_orders/${ORDER}`, { orderID: ORDER, status: 'created', totalKRW: 135000, usdAmount: '100.00', usdRate: 1350, recoveryDigest: cap.digest, ownerUid: A, slotLocks,
       lines: [{ lineId: 'L0', productType: 'tour_seoul_night', amountKRW: 135000, amountUSD: '100.00', booking: { ...slotBooking, dateStart: '2027-03-01' } }] });
@@ -826,7 +830,7 @@ describe('a paid order turns its OWN held seats into confirmed seats, never anot
   /** The booking (cart: the order) was stored together with its capture number, then the attempt record was lost. */
   const bookedThenLost = (flow: string, booking: Row = {}) => {
     vi.stubEnv('FEATURE_CART', 'true');
-    const slotLocks = [{ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-a', lineId: 'L0' }];
+    const slotLocks = [{ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-00000000-a', lineId: 'L0' }];
     db.rows.set(DAY, { tourId: 'T1', date: '2027-03-01', status: 'available', slot_bookings: { S1: 2 }, slot_confirmed: { S1: { [ORDER]: { count: 2 } } } });
     if (flow === 'single') {
       seedOrder({ appliedDiscount: APPLIED, slotBooking, slotLocks });
@@ -892,9 +896,9 @@ describe('a paid order turns its OWN held seats into confirmed seats, never anot
   });
   it('a hold given back inside the caller\'s transaction is written with that transaction', async () => {
     const { releaseSlotLock } = await vi.importActual<Record<'releaseSlotLock', (args: Row) => Promise<unknown>>>('../../api/_shared/slot-capacity.js');
-    held({ 'PRELOCK-a': { count: 2, expiresAt: soon() }, 'PRELOCK-b': { count: 1, expiresAt: soon() } });
+    held({ 'PRELOCK-00000000-a': { count: 2, expiresAt: soon() }, 'PRELOCK-b': { count: 1, expiresAt: soon() } });
     await db.db.runTransaction(async (tx) => {
-      await releaseSlotLock({ adminDb: db.db, tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-a', tx });
+      await releaseSlotLock({ adminDb: db.db, tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-00000000-a', tx });
       expect(active()).toHaveLength(2);
     });
     expect(active()).toEqual([['PRELOCK-b', 1]]);
@@ -933,10 +937,10 @@ describe('a paid order turns its OWN held seats into confirmed seats, never anot
   it('own hold expired before a late booking repair → nobody else loses seats, and the session is not shown emptier than it is', async () => {
     const { confirmSlotLock, acquireSlotLock, releaseSlotLock } = await vi.importActual<Record<'confirmSlotLock' | 'acquireSlotLock' | 'releaseSlotLock', (args: Row) => Promise<unknown>>>('../../api/_shared/slot-capacity.js');
     const base = { adminDb: db.db, tourId: 'T1', date: '2027-03-01', slotId: 'S1', capacity: 3 };
-    held({ 'PRELOCK-a': { count: 1, expiresAt: past() } });
+    held({ 'PRELOCK-00000000-a': { count: 1, expiresAt: past() } });
     await acquireSlotLock({ ...base, pax: 1, orderId: 'PRELOCK-b' });
     await acquireSlotLock({ ...base, pax: 1, orderId: 'PRELOCK-c' });
-    await confirmSlotLock({ ...base, pax: 1, orderId: 'ORDER-A', lockId: 'PRELOCK-a' });
+    await confirmSlotLock({ ...base, pax: 1, orderId: 'ORDER-A', lockId: 'PRELOCK-00000000-a' });
     await releaseSlotLock({ ...base, orderId: 'PRELOCK-c' });
     await expect(acquireSlotLock({ ...base, pax: 2, orderId: 'PRELOCK-d' })).rejects.toMatchObject({ code: 'SLOT_FULL' });
     await confirmSlotLock({ ...base, pax: 1, orderId: 'ORDER-B', lockId: 'PRELOCK-b' });
@@ -966,7 +970,7 @@ describe('a seat for every charge, and a charge only with a seat', () => {
       lines: [{ lineId: 'L0', productType: 'tour_seoul_night', amountKRW: 135000, amountUSD: '100.00', booking: { ...oneSeat, dateStart: '2027-03-01' } }], ...extra });
   };
   const pay = (flow: string, body: Row = captureBody) => call(flow === 'single' ? captureHandler : cartHandler, body, bearer(A));
-  let real: Record<'acquireSlotLock' | 'releaseSlotLock' | 'confirmSlotLock', SeatFn>;
+  let real: Record<'acquireSlotLock' | 'releaseSlotLock' | 'confirmSlotLock' | 'sweepExpiredPending' | 'keepPaidSeat', SeatFn>;
   beforeEach(async () => {
     vi.stubEnv('FEATURE_CART', 'true');
     real = await vi.importActual('../../api/_shared/slot-capacity.js');
@@ -1115,39 +1119,126 @@ describe('a seat for every charge, and a charge only with a seat', () => {
     // That answer got lost on the way: the next check gives the same reason, not a general "not completed".
     expect((await pay(flow, { orderID: ORDER, reconcile: true })).body).toMatchObject({ evidence: 'order_voided', preCaptureCode: 'SLOT_FULL' });
   });
-  it('an order stored without its own hold number → charged as before, no seat check', async () => {
-    order('single', { slotLocks: [] });
-    holds({ count: 1, expiresAt: until(-1000) });
+  // Orders stored before this change: their hold carries a number nobody wrote down.
+  const OLD_HOLD = 'PRELOCK-1771234567890-S1';
+  const oldOrder = (flow: string, extra: Row = {}) => order(flow, { slotLocks: undefined, ...extra });
+  it.each([['single', -1000], ['cart', -1000], ['single', 60_000], ['cart', 60_000]])('%s: an order stored without a hold number, its hold has %i ms left → charged, one seat', async (flow, left) => {
+    oldOrder(flow);
+    db.rows.set(DAY, { tourId: 'T1', date: '2027-03-01', status: 'available', slot_pending: { S1: { [OLD_HOLD]: { count: 1, expiresAt: until(left) } } } });
+    provider.push(paid());
+    expect((await pay(flow)).status).toBe(200);
+    expect(taken()).toBe(1);
+    // Its nameless hold is gone as well: a second seat could be sold at once, not only when that hold runs out.
+    await real.acquireSlotLock({ adminDb: db.db, ...seat, pax: 1, capacity: 2, orderId: THEIRS });
+  });
+  it('an old order and another old order in the middle of its charge → each keeps its own seat', async () => {
+    oldOrder('single', { slotBooking: { ...oneSeat, slotCapacity: 2 } });
+    effects.capacity.mockResolvedValue({ ok: true, capacity: 2, priceModifierKrw: 0 });
+    db.rows.set(DAY, { tourId: 'T1', date: '2027-03-01', status: 'available', slot_pending: {} });
+    await real.acquireSlotLock({ adminDb: db.db, ...seat, pax: 1, capacity: 2, orderId: 'OTHER-OLD-ORDER', forCharge: true });
     provider.push(paid());
     expect((await pay('single')).status).toBe(200);
-    expect(effects.slotAcquire).not.toHaveBeenCalled();
+    expect(session().slot_pending.S1['OTHER-OLD-ORDER'].count).toBe(1);
+    await expect(real.acquireSlotLock({ adminDb: db.db, ...seat, pax: 1, capacity: 2, orderId: THEIRS })).rejects.toMatchObject({ code: 'SLOT_FULL' });
+  });
+  it.each([['single', 60_000], ['cart', 60_000], ['single', -1000], ['cart', -1000]])('%s: such an order never takes the seat of a guest being charged (that hold has %i ms left)', async (flow, left) => {
+    oldOrder(flow);
+    db.rows.set(DAY, { tourId: 'T1', date: '2027-03-01', status: 'available', slot_pending: { S1: { [THEIRS]: { count: 1, expiresAt: until(left), chargeUntil: until(60 * 60_000) } } } });
+    provider.push(approved());
+    expect((await pay(flow)).body).toMatchObject({ preCaptureCode: 'SLOT_FULL' });
+    expect(posts()).toBe(0);
+    await real.confirmSlotLock({ adminDb: db.db, ...seat, pax: 1, capacity: 1, orderId: 'THEIR-ORDER', lockId: THEIRS });
     expect(taken()).toBe(1);
+  });
+  it.each(['single', 'cart'])('%s: two such orders, one seat → the second one is not charged', async (flow) => {
+    oldOrder(flow);
+    db.rows.set(DAY, { tourId: 'T1', date: '2027-03-01', status: 'available', slot_pending: {} });
+    await real.acquireSlotLock({ adminDb: db.db, ...seat, pax: 1, capacity: 1, orderId: 'OTHER-OLD-ORDER', forCharge: true });
+    provider.push(approved());
+    expect((await pay(flow)).body).toMatchObject({ preCaptureCode: 'SLOT_FULL' });
+    expect(posts()).toBe(0);
+  });
+
+  it.each([['single', 'blackout'], ['cart', 'blackout'], ['single', 'fully_booked'], ['cart', 'fully_booked']])('%s: the operator closed the day (%s) while the guest was paying → not charged', async (flow, status) => {
+    order(flow);
+    holds({ count: 1, expiresAt: until(5 * 60_000) });
+    db.rows.set(DAY, { ...session(), status });
+    provider.push(approved());
+    expect((await pay(flow)).body).toMatchObject({ code: 'PAYMENT_NOT_CAPTURED', preCaptureCode: 'DATE_UNAVAILABLE' });
+    expect(posts()).toBe(0);
+  });
+
+  it.each(['single', 'cart'])('%s: the payment is found only after 71 hours 59 minutes and the booking cannot be stored → the paid seat is kept for another 72 hours', async (flow) => {
+    order(flow);
+    holds({ count: 1, expiresAt: until(60_000) });
+    provider.push({ method: 'POST', reply: { status: 503, body: { name: 'SERVICE_UNAVAILABLE' } } });
+    expect((await pay(flow)).status).toBe(202);
+    vi.setSystemTime(Date.now() + 72 * 3600_000 - 60_000);
+    provider.push({ method: 'GET', reply: { status: 200, body: completedOrder(ORDER, '100.00') } });
+    for (let i = 0; i < 3; i += 1) db.failNextMatching((path) => path.startsWith('bookings/'));
+    expect((await pay(flow, { orderID: ORDER, reconcile: true })).body).toMatchObject({ paymentStatus: 'CAPTURED' });
+    vi.setSystemTime(Date.now() + 71 * 3600_000);
+    await real.sweepExpiredPending({ adminDb: db.db, tourId: seat.tourId, date: seat.date });
+    await expect(resale()).rejects.toMatchObject({ code: 'SLOT_FULL' });
+    expect((await pay(flow, { orderID: ORDER, reconcile: true })).status).toBe(200);
+    expect(taken()).toBe(1);
+    // Asked once more after the seat was confirmed: still one seat, nothing held on top of it.
+    await real.keepPaidSeat({ adminDb: db.db, ...seat, pax: 1, orderId: ORDER, lockId: MINE });
+    expect(session().slot_pending.S1[MINE].count).toBe(0);
+  });
+
+  const unmarks = (path: string, value: Row | undefined) => path === DAY && JSON.stringify(value || {}).includes('"chargeUntil":null');
+  it.each(['single', 'cart'])('%s: card declined without cookie or sign-in, and the seat cannot be given back → the record is not deleted either (both or nothing)', async (flow) => {
+    order(flow, { ownerUid: null });
+    holds({ count: 1, expiresAt: until(-1000) });
+    provider.push({ method: 'POST', reply: { status: 422, body: { name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'INSTRUMENT_DECLINED' }] } } });
+    db.failNextMatching(unmarks);
+    expect((await call(flow === 'single' ? captureHandler : cartHandler, captureBody)).status).toBe(202);
+    expect(db.rows.has(LOCK)).toBe(true);
+    await expect(resale()).rejects.toMatchObject({ code: 'SLOT_FULL' });
+  });
+  it.each(['single', 'cart'])('%s: the note "about to charge" was stored but its answer got lost, nothing sent → never "maybe paid", the next check closes it when the seat is gone', async (flow) => {
+    order(flow);
+    holds({ count: 1, expiresAt: until(1000) });
+    const run = db.db.runTransaction;
+    let lost = false;
+    db.db.runTransaction = (async (cb: never) => {
+      const out = await run(cb);
+      if (!lost && db.rows.get(LOCK)?.captureState === 'posted') { lost = true; throw new Error('answer lost'); }
+      return out;
+    }) as typeof run;
+    expect((await pay(flow)).status).toBe(202);
+    expect(lost).toBe(true);
+    expect(posts()).toBe(0);
+    expect(row(LOCK)).toMatchObject({ captureState: 'none' });
+    vi.setSystemTime(Date.now() + 2000);
+    await resale();
+    provider.push(approved());
+    expect((await pay(flow, { orderID: ORDER, reconcile: true })).body).toMatchObject({ code: 'PAYMENT_NOT_CAPTURED', preCaptureCode: 'SLOT_FULL' });
+  });
+  it('another request closed the order over the seat while this check was asking PayPal → the same reason', async () => {
+    const out = await resolveAbsentAttempt({ db: db.db, orderID: ORDER, flow: 'single', environment: 'live', proven: true, lookupOrder: async () => {
+      db.rows.set(LOCK, { status: 'void_not_captured', captureState: 'not_captured', reason: 'SLOT_FULL' });
+      return { state: 'approved' };
+    } } as never);
+    expect(out.body).toMatchObject({ evidence: 'order_voided', preCaptureCode: 'SLOT_FULL' });
   });
 
   const startedMark = (key: string) => (path: string, value: Row | undefined) => {
     const stage = ((value?.stages || {}) as Record<string, { state?: string }>)[key];
     return path === LOCK && stage?.state === 'started';
   };
-  it.each([['single', 'slot'], ['cart', 'slot_L0']])('%s: the "seat confirmation started" mark cannot be written → the seat is confirmed all the same, exactly once', async (flow, key) => {
-    order(flow);
-    holds({ count: 1, expiresAt: until(60_000) });
+  it.each([['single', 'slot', MINE], ['cart', 'slot_L0', MINE], ['single', 'slot', ORDER], ['cart', 'slot_L0', `${ORDER}-L0`]])('%s: the "seat confirmation started" mark (%s) cannot be written → the seat is confirmed all the same, exactly once (hold %s)', async (flow, key, lockId) => {
+    if (lockId === MINE) order(flow); else oldOrder(flow);
+    db.rows.set(DAY, { tourId: 'T1', date: '2027-03-01', status: 'available', slot_pending: { S1: { [lockId === MINE ? MINE : OLD_HOLD]: { count: 1, expiresAt: until(60_000) } } } });
     provider.push(paid());
     db.failNextMatching(startedMark(key));
     expect((await pay(flow)).status).toBe(200);
     expect(taken()).toBe(1);
     // Once more for the same order and hold (a check after the finished mark was lost, too): nothing is added.
-    await real.confirmSlotLock({ adminDb: db.db, ...seat, pax: 1, capacity: 1, orderId: ORDER, lockId: MINE });
+    await real.confirmSlotLock({ adminDb: db.db, ...seat, pax: 1, capacity: 1, orderId: ORDER, lockId });
     expect(taken()).toBe(1);
     expect(session().slot_confirmed?.S1[ORDER]).toMatchObject({ count: 1 });
-  });
-  it.each(['single', 'cart'])('%s: the same for an order without its own hold number → not confirmed twice by mistake, but the operator hears of it', async (flow) => {
-    order(flow, { slotLocks: [] });
-    holds({ count: 1, expiresAt: until(60_000) });
-    provider.push(paid());
-    db.failNextMatching(startedMark(flow === 'single' ? 'slot' : 'slot_L0'));
-    expect((await pay(flow)).status).toBe(200);
-    expect(taken()).toBe(0);
-    expect(effects.alert).toHaveBeenCalledWith(expect.objectContaining({ key: expect.stringContaining(ORDER), channel: 'admin' }));
   });
   it('two lines of one order in the same session are two confirmations; a refunded seat is never confirmed again', async () => {
     const { releaseConfirmedSlot } = await vi.importActual<Record<string, SeatFn>>('../../api/_shared/slot-capacity.js');

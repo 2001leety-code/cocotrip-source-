@@ -331,7 +331,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     if (fresh) {
       const evidenceFor = currentUid();
       const evidence = await reconcilePayment('single', orderID);
-      if (evidence.kind === 'not_captured') { clearRecovery(orderID); return; }
+      if (evidence.kind === 'not_captured') { clearRecovery(orderID); if (evidence.seatGone) setError(rc.seatGone); return; }
       if (evidence.kind === 'final' || evidence.kind === 'review' || evidence.kind === 'refunded') { await applyCaptureOutcome(evidence, orderID, false, evidenceFor); return; }
     }
     remember({ orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType });
