@@ -1,0 +1,232 @@
+/*
+ * Account pages in cream: sign-in wall (CreamSignIn.tsx), phone sign-in window, /mypage,
+ * /my-plans and the shared course /s/:id. Colours come from the role tokens; the sheets
+ * editorial-auth-required, -mypage, -my-plans and -shared-course stay as they are for the
+ * night look. What the two tabs "My Bookings" hold inside is dressed by cream-booking-manage.css.
+ */
+
+/* The spacer behind the phone tab bar continues the footer (cream-chrome.css); these two screens have none. */
+.ec-cream:has(.signin-cream, .mypage-editorial) > .h-\[72px\] { background: var(--ec-surface-page); }
+
+/* ═══ Sign-in wall ═══ the site header is not on this screen, so the head lies on the top edge */
+
+.ec-cream .signin-cream { min-height: 100dvh; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.ec-cream .signin-cream--loading { display: grid; place-items: center; }
+
+.ec-cream .signin-cream-body { display: grid; gap: 24px; padding-top: 16px; }
+.ec-cream .signin-cream .auth-required-action--phone { background-color: var(--ec-surface-raised); }
+.ec-cream .signin-cream .auth-required-action { border-radius: var(--ec-button-radius); font-size: 16px; }
+.ec-cream .signin-cream .auth-required-card-heading h2 { font-size: 20px; font-weight: 700; letter-spacing: 0; }
+.ec-cream .signin-cream .auth-required-privacy { font-size: 14px; }
+
+.ec-cream .signin-cream-benefits { margin: 0; padding: 0; border-bottom: 1px solid var(--ec-line-strong); list-style: none; }
+.ec-cream .signin-cream-benefits li {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding-block: 12px;
+  border-top: 1px solid var(--ec-line-strong);
+  line-height: 1.45;
+}
+
+@media (max-width: 767px) {
+  .ec-cream .signin-cream .auth-required-card { padding: 20px; }
+  .ec-cream .signin-cream .auth-required-actions { margin-top: 20px; }
+}
+@media (min-width: 768px) {
+  .ec-cream .signin-cream-body { grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 64px; align-items: center; padding-top: 32px; }
+  .ec-cream .signin-cream .auth-required-card { padding: 32px; }
+}
+
+/* ═══ Phone sign-in window ═══ also opened from the site header and the planner */
+
+.ec-cream.phone-signin-backdrop { z-index: 10020; background: color-mix(in srgb, var(--ecp-charcoal-deep) 60%, transparent); }
+.ec-cream .phone-signin {
+  width: 100%;
+  max-width: 400px;
+  max-height: 86vh;
+  overflow-y: auto;
+  padding: 24px;
+  border: 1px solid var(--ec-line-strong);
+  border-radius: var(--ec-radius-lg);
+  background: var(--ec-surface-raised);
+}
+.ec-cream .phone-signin h2 { margin: 0 0 16px; color: var(--ec-text-primary); font-size: 20px; line-height: 1.3; }
+.ec-cream .phone-signin label { color: var(--ec-text-primary); font-size: 14px; }
+.ec-cream .phone-signin :is(input, select),
+.ec-cream .phone-signin .flex > span {
+  min-height: 48px;
+  border: 1px solid var(--ec-field-line);
+  border-radius: var(--ec-radius-sm);
+  background-color: var(--ec-field-bg);
+  color: var(--ec-text-primary);
+  font-size: 16px;
+}
+.ec-cream .phone-signin .flex > span { display: inline-flex; align-items: center; background-color: var(--ec-surface-page); }
+.ec-cream .phone-signin input { min-width: 0; }
+.ec-cream .phone-signin ::placeholder { color: var(--ec-text-muted); }
+.ec-cream .phone-signin .customer-phone-help { color: var(--ec-text-muted); font-size: 13px; line-height: 1.45; }
+.ec-cream .phone-signin > p { color: var(--ec-critical); }
+.ec-cream .phone-signin :is(.customer-phone-back, .customer-phone-close) {
+  min-height: 44px;
+  border: 1px solid var(--ec-button-secondary-line);
+  border-radius: var(--ec-button-radius);
+  color: var(--ec-button-secondary-fg);
+  font-size: 15px;
+  font-weight: 700;
+}
+@media (hover: hover) {
+  .ec-cream .phone-signin :is(.customer-phone-back, .customer-phone-close):hover { border-color: var(--ec-text-primary); color: var(--ec-text-primary); }
+}
+
+/* ═══ Page frame ═══ the head runs edge to edge; everything under it keeps the width of its words */
+
+.ec-cream :is(.mypage-editorial-main, .my-plans-editorial-main, .shared-course-main) { width: 100%; padding: 0 0 80px; }
+.ec-cream :is(.mypage-editorial-main, .my-plans-editorial-main, .shared-course-main) > :not(.page-head, .ph-credit) {
+  width: min(100% - 2 * var(--ec-gutter), var(--ec-container) - 2 * var(--ec-gutter));
+  margin-inline: auto;
+}
+.ec-cream :is(.mypage-editorial, .my-plans-editorial, .shared-course-app) .ec-btn { min-width: 44px; min-height: 44px; }
+
+/* Empty and error blocks are white cards, as the filled ones. */
+.ec-cream .mypage-editorial-main > [role='tabpanel'] > .ec-root {
+  border: 1px solid var(--ec-line);
+  border-radius: var(--ec-radius-sm);
+  background: var(--ec-surface-raised);
+}
+.ec-cream :is(.my-plans-editorial-state, .shared-course-state) > .ec-root { background: transparent; }
+.ec-cream :is(.my-plans-editorial-state, .shared-course-state) { border-radius: var(--ec-radius-sm); }
+
+/* ═══ My page ═══ */
+
+.ec-cream .page-head .mypage-editorial-back { margin-bottom: 4px; }
+.ec-cream .page-head .mypage-editorial-profile { --mypage-tier: var(--ecp-white); padding: 0; border: 0; background: transparent; }
+/* The letters of the title font reach below a 1.07 line, and the phone cuts a long name. */
+.ec-cream .page-head .mypage-editorial-name { margin-top: 0; overflow-wrap: anywhere; line-height: 1.2; }
+.ec-cream .page-head .mypage-editorial-email { margin-top: 0; font-size: 15px; line-height: 1.4; }
+.ec-cream .page-head .mypage-editorial-badges { min-height: 28px; }
+.ec-cream .page-head :is(.mypage-editorial-tier, .mypage-editorial-benefit-chip) {
+  border-color: color-mix(in srgb, var(--ecp-white) 55%, transparent);
+  background: transparent;
+  color: var(--ecp-white);
+  font-weight: 700;
+}
+.ec-cream .page-head :is(.mypage-editorial-tier, .mypage-editorial-coins) { font-size: 14px; }
+
+.ec-cream .mypage-editorial-tab { font-size: 15px; }
+.ec-cream .mypage-editorial-main > :is([role='tabpanel'], [aria-busy]) { margin-top: 20px; }
+
+/* Small print of the night page: 9 to 11px there. */
+.ec-cream :is(.mypage-editorial-benefits-label, .mypage-editorial-section-label, .mypage-editorial-nexttrip-eyebrow, .mypage-editorial-stat-label, .mypage-editorial-stat-sub, .mypage-editorial-plan-date, .mypage-editorial-redeem-note, .mypage-editorial-redeem-bonus, .mypage-editorial-coupon-used, .mypage-editorial-wishlist-type) { font-size: 12px; }
+.ec-cream :is(.mypage-editorial-plan-title, .mypage-editorial-wishlist-name, .mypage-editorial-adcard-title, .mypage-editorial-adcard-body, .mypage-editorial-inline-link, .mypage-editorial-review-link, .mypage-editorial-review-delete, .mypage-editorial-nexttrip-date, .mypage-editorial-weather) { font-size: 14px; }
+.ec-cream :is(.mypage-editorial-nav-item, .mypage-editorial-coupon-label, .mypage-editorial-log-desc) { font-size: 15px; }
+
+.ec-cream :is(.mypage-editorial-nexttrip, .mypage-editorial-redeem, .mypage-editorial-adcard) { border-color: var(--ec-line); border-radius: var(--ec-radius-sm); }
+.ec-cream .mypage-editorial-nav { border-radius: var(--ec-radius-sm); }
+
+/* A choice that is out of reach stays readable: sand ground instead of a faded card. */
+.ec-cream .mypage-editorial-redeem-option { border-color: var(--ec-option-line); }
+.ec-cream .mypage-editorial-redeem-option:disabled { border-color: var(--ec-line); background: var(--ec-surface-sunken); opacity: 1; }
+.ec-cream .mypage-editorial-redeem-option:disabled .mypage-editorial-redeem-value { color: var(--ec-text-muted); }
+
+.ec-cream .mypage-editorial-wallet-tabs { flex-wrap: wrap; }
+.ec-cream .mypage-editorial-wallet-tab { border-color: var(--ec-button-secondary-line); border-radius: var(--ec-radius-md); font-size: 14px; }
+.ec-cream .mypage-editorial-wallet-tab.is-active { border-color: var(--ec-brand); }
+
+.ec-cream .mypage-editorial-coupon.is-inactive { background: transparent; opacity: 1; }
+.ec-cream .mypage-editorial-coupon.is-inactive :is(.mypage-editorial-coupon-label, .mypage-editorial-coupon-value) { color: var(--ec-text-muted); }
+/* "Use coupon" is a main button; the WhatsApp link next to an unclear coupon keeps its green. */
+.ec-cream .mypage-editorial-coupon-cta { border-radius: var(--ec-button-radius); color: var(--ec-button-primary-fg); font-size: 15px; }
+.ec-cream .mypage-editorial-coupon-cta:not([href*='wa.me']) { background: var(--ec-button-primary-bg); }
+
+.ec-cream .mypage-editorial-review-stars .is-filled { color: var(--ec-notice); }
+
+/* The frame around "My Bookings" and "My Courses" was a dark box inside a light page. */
+.ec-cream .mypage-editorial-legacy-panel {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ec-text-primary);
+  color-scheme: light;
+}
+
+@media (max-width: 767px) {
+  .ec-cream .mypage-editorial-tabs { margin-top: 4px; }
+}
+@media (min-width: 768px) {
+  .ec-cream .page-head .mypage-editorial-benefits { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; grid-column: 2; margin-top: -8px; padding: 0; border: 0; }
+  .ec-cream .page-head .mypage-editorial-benefit-list { margin: 0; }
+  .ec-cream .mypage-editorial-tabs { margin-top: 20px; }
+  .ec-cream .mypage-editorial-main > :is([role='tabpanel'], [aria-busy]) { margin-top: 28px; }
+  .ec-cream .mypage-editorial-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ec-cream .mypage-editorial-wishlist-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .ec-cream .mypage-editorial-wishlist-cover { height: 150px; }
+  .ec-cream .mypage-editorial-plan-card { width: 240px; }
+  .ec-cream .mypage-editorial-plan-cover { height: 120px; }
+  .ec-cream .mypage-editorial-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; overflow: visible; border: 0; background: transparent; }
+  .ec-cream .mypage-editorial-nav-item,
+  .ec-cream .mypage-editorial-nav-item:first-child { border: 1px solid var(--ec-line); border-radius: var(--ec-radius-sm); background: var(--ec-surface-raised); }
+}
+@media (hover: hover) {
+  .ec-cream .mypage-editorial-nav-item:hover { border-color: var(--ec-text-primary); }
+}
+
+/* ═══ My courses (MyCoursesTab.tsx) ═══ */
+
+.ec-cream .mycourses-empty,
+.ec-cream .mycourses-card { border: 1px solid var(--ec-line); border-radius: var(--ec-radius-sm); background: var(--ec-surface-raised); }
+.ec-cream .mycourses-empty { display: grid; justify-items: start; gap: 20px; padding: 28px 24px; }
+.ec-cream .mycourses-card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 16px; }
+.ec-cream .mycourses-mark { display: grid; flex: none; width: 40px; height: 40px; place-items: center; border: 1px solid var(--ec-line-strong); border-radius: var(--ec-radius-sm); background: var(--ec-surface-page); }
+.ec-cream .mycourses-title { overflow: hidden; font-size: 16px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.ec-cream .mycourses-meta { display: flex; align-items: center; gap: 6px; margin-top: 2px; color: var(--ec-text-muted); font-size: 13px; }
+.ec-cream .mycourses-del { width: 44px; padding: 0; }
+@media (max-width: 767px) {
+  /* Name on the first line, the two buttons on the second. */
+  .ec-cream .mycourses-card > :last-child { width: 100%; }
+  .ec-cream .mycourses-card > :last-child > .ec-btn-primary { flex: 1; }
+}
+
+/* ═══ My plans ═══ */
+
+.ec-cream .page-head .my-plans-editorial-account { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-top: 8px; padding: 0; border: 0; }
+.ec-cream .page-head .my-plans-editorial-account dd { margin: 0; font-size: 14px; font-weight: 700; }
+
+.ec-cream .my-plans-editorial-tabs { margin-top: 20px; }
+.ec-cream .my-plans-editorial-tab { font-size: 15px; }
+.ec-cream .my-plans-editorial-panel { padding-top: 24px; }
+.ec-cream .my-plans-editorial-search input { border-color: var(--ec-field-line); background: var(--ec-field-bg); }
+.ec-cream .my-plans-editorial-search input::-webkit-search-cancel-button { filter: grayscale(1); } /* the browser's own x is blue */
+.ec-cream .my-plans-editorial-grid { margin-top: 20px; }
+.ec-cream .my-plans-editorial-card { border-radius: var(--ec-radius-sm); }
+.ec-cream .my-plans-editorial-card h2 { font-size: 18px; font-weight: 700; letter-spacing: 0; }
+.ec-cream .my-plans-editorial-card:hover { background: var(--ec-surface-raised); }
+.ec-cream .my-plans-editorial-meta { font-size: 14px; }
+.ec-cream .my-plans-bookings-boundary { margin-top: 24px; padding: 0; background: transparent; color: var(--ec-text-primary); }
+
+@media (max-width: 767px) {
+  .ec-cream .my-plans-editorial-tabs { margin-top: 4px; }
+  .ec-cream .my-plans-editorial-panel { padding-top: 16px; }
+  .ec-cream .my-plans-editorial-grid { gap: 12px; margin-top: 16px; }
+  .ec-cream .my-plans-editorial-card { min-height: 148px; padding: 18px 48px 18px 18px; }
+}
+
+/* ═══ Shared course ═══ dark band without a photo */
+
+.ec-cream .page-head .shared-course-title-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: 0 16px; margin: 0; }
+.ec-cream .page-head .shared-course-summary { margin: 0; font-size: 15px; }
+
+.ec-cream :is(.shared-course-document, .shared-course-state) { margin-top: 24px; }
+.ec-cream .shared-course-partial { border-color: var(--ec-line); border-left: 3px solid var(--ec-critical); background: var(--ec-surface-raised); }
+.ec-cream .shared-course-day-tabs button { border-radius: var(--ec-radius-md); font-size: 15px; font-weight: 700; }
+.ec-cream .shared-course-day-count,
+.ec-cream .shared-course-stop-meta span { font-size: 12px; }
+.ec-cream .shared-course-stop-card { border-radius: var(--ec-radius-sm); }
+.ec-cream .shared-course-stop-body h2 { font-weight: 700; letter-spacing: 0; }
+.ec-cream .shared-course-stop-body > p { font-size: 15px; }
+.ec-cream .shared-course-map-links a { border-radius: var(--ec-button-radius); font-size: 14px; }
+.ec-cream .shared-course-map [class*='text-[11px]'] { font-size: 12px; }
+/* Straight lines between the stops; a real route never reaches this page, so no line colour carries a meaning. */
+.ec-cream .shared-course-map .leaflet-overlay-pane path { stroke: var(--ecp-charcoal); }
+.ec-cream .shared-course-handoff { border-color: var(--ec-line); border-radius: var(--ec-radius-sm); }

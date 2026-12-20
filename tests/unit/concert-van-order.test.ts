@@ -95,7 +95,7 @@ describe('amount: screen = PayPal = snapshot', () => {
     const krw = Math.round(tablePrice('goyang', ROUND) * 0.95);
     const coupon = { couponDocId: 'c', couponUserId: 'u' };
     const lowered = orderBody('goyang', ROUND, {}, { ...coupon, expectedUSD: usdOf(krw) });
-    await refused(lowered, 409, 'AMOUNT_MISMATCH'); // not signed in as the coupon's owner → full price → the screen's amount is wrong
+    await refused(lowered, 409, 'COUPON_NOT_APPLIED'); // not signed in as the coupon's owner
     const owner = { authorization: 'Bearer u' };
     await refused(orderBody('goyang', ROUND, {}, coupon), 409, 'AMOUNT_MISMATCH', owner);
     expect((await create(lowered, owner)).status).toBe(200);

@@ -1,16 +1,11 @@
 /**
  * Pages that wear the cream look while the home V3 switch is on (customerNight.ts asks).
- * A page joins only after its own package: cream clothes over a page that still has night
- * colours inside are unreadable. In the first-paint bundle, so keep it to the patterns.
+ * Since 2026-12-20 that is every guest page, an unknown address included. Admin, /mood and the DEV
+ * harnesses keep their own surfaces; the two account harnesses show guest pages without signing in.
+ * In the first-paint bundle, so keep it small.
  */
-const CREAM_ROUTES = [
-  /^\/tours\/?$/,
-  /^\/tours\/[^/]+\/?$/,
-  /^\/charter\/?$/,
-  /^\/planner\/?$/,
-  /^\/my-plans\/[^/]+\/?$/,
-];
+const OWN_SURFACE = /^\/(?:admin|mood|preview|dev(?!\/(?:mypage|my-plans)-editorial\/?$))(?:\/|$)/i;
 
 export function isCreamRoute(pathname: string): boolean {
-  return CREAM_ROUTES.some((route) => route.test(pathname));
+  return !OWN_SURFACE.test(pathname);
 }

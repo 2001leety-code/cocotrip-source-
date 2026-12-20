@@ -55,12 +55,14 @@ describe('createCartOrder — unresolved earlier checkout blocks a new order (cr
     expect(db.rows.has('cart_orders/OFFLINE-NEW-CART')).toBe(false);
   });
 
-  it('a cookie whose secret does not match the stored digest is not this browser\'s order; durable / finalized / resolved-review attempts do not block', async () => {
+  it('a cookie whose secret does not match the stored digest is not this browser\'s order; finalized / resolved-review attempts do not block, a booked but unfinished one does', async () => {
     db.rows.set(`used_paypal_orders/${OLD}`, { status: 'pending', flow: 'single', intent: { body: {} }, captureState: 'unknown' });
     db.rows.set(`paypal_order_snapshots/${OLD}`, { recoveryDigest: newCheckoutCapability().digest });
     expect((await call({ cookie: singleCookie })).status).toBe(200);
     db.rows.set(`paypal_order_snapshots/${OLD}`, { recoveryDigest: cap.digest });
     db.rows.set(`used_paypal_orders/${OLD}`, { status: 'captured', flow: 'single', intent: { body: {} }, bookingDurable: true });
+    expect((await call({ cookie: singleCookie })).status).toBe(409); // 2026-12-21: no final answer yet — the cart screen would take a second payment
+    db.rows.set(`used_paypal_orders/${OLD}`, { status: 'captured', flow: 'single', intent: { body: {} }, bookingDurable: true, finalized: true });
     expect((await call({ cookie: singleCookie })).status).toBe(200);
     db.rows.set(`used_paypal_orders/${OLD}`, { status: 'captured', flow: 'single', intent: { body: {} }, reviewQuarantined: true });
     db.rows.set(`payment_reviews/${OLD}`, { resolvedAt: null });

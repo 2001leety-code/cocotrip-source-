@@ -211,6 +211,12 @@ export function createFakeFirestore(seed = {}, options = {}) {
       await ref.set(data);
       return ref;
     },
+    count() {
+      return { get: async () => {
+        const { size } = await this.get();
+        return { data: () => ({ count: size }) };
+      } };
+    },
     where: (field, op, value) => {
       if (op !== '==' && op !== '<=') throw new Error(`fake-firestore: unsupported operator ${op}`);
       return collectionApi(col, [...filters, { field, op, value }], order, max, after);

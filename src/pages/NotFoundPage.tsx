@@ -1,14 +1,31 @@
 import { useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useLanguage } from '@/hooks/useLanguage';
 import { Header } from '@/sections/Header';
 import { Footer } from '@/sections/Footer';
 import { usePageMeta } from '@/hooks/usePageMeta';
+import { customerThemeClass } from '@/lib/customerNight';
+import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
 import { NOT_FOUND_COPY, NOT_FOUND_EDITORIAL_CSS } from '@/lib/notFoundEditorial.js';
+import '@/lib/creamFonts';
+import '@/styles/cream-page.css';
+import '@/styles/cream-info.css';
+
+/** Cream head: Imjingak, Paju (sources: public/page-heads/ASSET-SOURCES.md). */
+const HEAD_PHOTO: HeadPhoto = {
+  src: '/page-heads/paju-1280.webp',
+  srcSet: [480, 828, 1280, 1920, 2560].map((w) => `/page-heads/paju-${w}.webp ${w}w`).join(', '),
+  width: 2560,
+  height: 1365,
+  focus390: '50% 50%',
+  focus1280: '50% 0%',
+  kogl: true,
+};
 
 export default function NotFoundPage() {
   const { language, t, changeLanguage } = useLanguage();
   const copy = NOT_FOUND_COPY[language] || NOT_FOUND_COPY.en;
+  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
 
   usePageMeta({
     title: copy.title,
@@ -32,6 +49,29 @@ export default function NotFoundPage() {
       else tag.content = prev;
     };
   }, []);
+
+  if (cream) {
+    // The night sheet and its body:has(.not-found-editorial--app) tokens stay out of the cream page.
+    return (
+      <>
+        <Header language={language} t={t} onLanguageChange={changeLanguage} />
+        <main className="ec-root info-notfound" data-testid="not-found-editorial" role="main" aria-labelledby="not-found-title">
+          <PageHead language={language} photo={HEAD_PHOTO}>
+            <p className="ph-eyebrow">{copy.eyebrow}</p>
+            <div className="info-notfound__figure" aria-hidden="true">404</div>
+            <h1 className="ph-title" id="not-found-title">{copy.title}</h1>
+            <p className="ph-lead">{copy.subtitle}</p>
+            <nav className="ph-actions" aria-label={copy.recoveryLabel}>
+              <Link className="ph-btn" data-recovery-link to="/">{copy.home}</Link>
+              <Link className="ph-btn" data-recovery-link to="/tours">{copy.tours}</Link>
+              <Link className="ph-btn" data-recovery-link to="/charter">{copy.charter}</Link>
+            </nav>
+          </PageHead>
+        </main>
+        <Footer t={t} />
+      </>
+    );
+  }
 
   return (
     <>

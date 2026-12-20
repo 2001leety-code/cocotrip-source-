@@ -4,6 +4,8 @@ import { setUpRecaptchaVerifier, signInWithPhone, verifyPhoneCode } from '@/lib/
 // 국가번호 SSOT — PhoneSignInModal(로그인 전화인증) + BookingInfoForm(예약폼 국가번호) 공유.
 // 동일 배열 import 로 전환했을 뿐 동작 무변경 (회귀 0).
 import { COUNTRIES, DEFAULT_DIAL_BY_LANG, flagOf } from '@/lib/country-dials';
+import { customerThemeClass } from '@/lib/customerNight';
+import '@/styles/cream-account.css';
 
 // PR #390 (2026-05-13): Firebase Phone Auth 2-step modal — 외국인 sign-in 옵션
 // 일환. LINE OIDC 는 Identity Platform 업그레이드 필요로 보류, Phone 우선 활성.
@@ -104,6 +106,8 @@ interface Props {
 
 export function PhoneSignInModal({ language, onClose, onSuccess }: Props) {
   const text = TEXT[language] ?? TEXT.en;
+  // Cream drops the old class names: index.css and customer-night.css paint those with !important.
+  const cream = customerThemeClass(window.location.pathname) === 'ec-cream';
   const [step, setStep] = useState<1 | 2>(1);
   // PR #399: 국가 dial code (E.164 prefix) — default 는 사용자 언어 기반.
   // 사용자가 dropdown 으로 변경 가능 (외국인은 본인 국가 dial 선택).
@@ -221,13 +225,13 @@ export function PhoneSignInModal({ language, onClose, onSuccess }: Props) {
 
   return (
     <div
-      className="cocotrip-mobile-modal-backdrop fixed inset-0 z-[9999] flex items-center justify-center p-4"
-      style={{ background: 'rgba(0,0,0,0.7)' }}
+      className={`${cream ? 'ec-cream phone-signin-backdrop' : 'cocotrip-mobile-modal-backdrop'} fixed inset-0 z-[9999] flex items-center justify-center p-4`}
+      style={cream ? undefined : { background: 'rgba(0,0,0,0.7)' }}
       onClick={handleClose}
     >
       <div
-        className="cocotrip-mobile-phone-modal w-full max-w-sm rounded-2xl p-6"
-        style={{ background: '#0f1220', border: '1px solid rgba(124,92,252,0.25)' }}
+        className={cream ? 'phone-signin ec-root' : 'cocotrip-mobile-phone-modal w-full max-w-sm rounded-2xl p-6'}
+        style={cream ? undefined : { background: '#0f1220', border: '1px solid rgba(124,92,252,0.25)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="text-lg font-bold text-white mb-4 customer-phone-title">{text.title}</h2>
@@ -244,10 +248,10 @@ export function PhoneSignInModal({ language, onClose, onSuccess }: Props) {
               onChange={(e) => setDialCode(e.target.value)}
               className="w-full px-3 py-2.5 rounded-lg bg-white/10 text-white border border-white/15 focus:border-purple-400 outline-none appearance-none cursor-pointer"
               disabled={loading}
-              style={{ backgroundImage: 'url("data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'12\' height=\'12\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%23ffffff\' stroke-width=\'2\'><polyline points=\'6 9 12 15 18 9\'/></svg>")', backgroundRepeat: 'no-repeat', backgroundPosition: 'right 10px center', paddingRight: '32px' }}
+              style={{ backgroundImage: 'url("data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'12\' height=\'12\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'' + (cream ? '%233b3a38' : '%23ffffff') + '\' stroke-width=\'2\'><polyline points=\'6 9 12 15 18 9\'/></svg>")', backgroundRepeat: 'no-repeat', backgroundPosition: 'right 10px center', paddingRight: '32px' }}
             >
               {COUNTRIES.map((c) => (
-                <option key={c.code} value={c.dial} style={{ background: '#0f1220', color: '#fff' }}>
+                <option key={c.code} value={c.dial} style={cream ? undefined : { background: '#0f1220', color: '#fff' }}>
                   {flagOf(c.code)} {c.name[language] ?? c.name.en} (+{c.dial})
                 </option>
               ))}
@@ -276,8 +280,8 @@ export function PhoneSignInModal({ language, onClose, onSuccess }: Props) {
               type="button"
               onClick={handleSendCode}
               disabled={loading || !nationalNumber}
-              className="w-full py-3 rounded-xl font-bold transition-all disabled:opacity-50"
-              style={{ background: 'linear-gradient(135deg, #7C5CFC, #EA537E)', color: '#fff' }}
+              className={cream ? 'ec-btn ec-btn-primary w-full' : 'w-full py-3 rounded-xl font-bold transition-all disabled:opacity-50'}
+              style={cream ? undefined : { background: 'linear-gradient(135deg, #7C5CFC, #EA537E)', color: '#fff' }}
             >
               {loading ? text.step1Loading : text.step1Submit}
             </button>
@@ -306,8 +310,8 @@ export function PhoneSignInModal({ language, onClose, onSuccess }: Props) {
               type="button"
               onClick={handleVerifyCode}
               disabled={loading || code.length !== 6}
-              className="w-full py-3 rounded-xl font-bold transition-all disabled:opacity-50"
-              style={{ background: 'linear-gradient(135deg, #7C5CFC, #EA537E)', color: '#fff' }}
+              className={cream ? 'ec-btn ec-btn-primary w-full' : 'w-full py-3 rounded-xl font-bold transition-all disabled:opacity-50'}
+              style={cream ? undefined : { background: 'linear-gradient(135deg, #7C5CFC, #EA537E)', color: '#fff' }}
             >
               {loading ? text.step2Loading : text.step2Submit}
             </button>

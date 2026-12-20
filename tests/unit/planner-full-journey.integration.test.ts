@@ -10,6 +10,7 @@ const boundary = vi.hoisted(() => ({
   db: null as ReturnType<typeof createFakeFirestore> | null,
   generate: vi.fn(),
   createTransport: vi.fn(),
+  roles: [] as string[],
   sendMail: vi.fn(),
   sheetsAppend: vi.fn(),
   sheets: vi.fn(),
@@ -19,7 +20,7 @@ const boundary = vi.hoisted(() => ({
 
 vi.mock('firebase-admin/app', () => ({ getApps: () => [{}], initializeApp: vi.fn(), cert: vi.fn() }));
 vi.mock('firebase-admin/auth', () => ({
-  getAuth: () => ({ verifyIdToken: async () => ({ uid: 'synthetic-planner-user', email: 'planner-test@example.invalid', email_verified: true }) }),
+  getAuth: () => ({ verifyIdToken: async () => ({ uid: 'synthetic-planner-user', email: 'planner-test@example.invalid', email_verified: true, roles: boundary.roles }) }),
 }));
 vi.mock('firebase-admin/firestore', () => ({
   FieldValue: {
@@ -40,7 +41,7 @@ vi.mock('@google/generative-ai', () => ({
       return {
         generateContent: boundary.generate,
         generateContentStream: async () => ({
-          stream: (async function* () { yield { text: () => '' }; })(),
+          stream: (async function* () { yield { text: () => JSON.stringify(generated) }; })(),
           response: Promise.resolve({ usageMetadata: {} }),
         }),
       };
@@ -127,6 +128,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  boundary.roles = [];
   boundary.sendEvent.mockReset().mockResolvedValue({ ids: ['synthetic-event'] });
   restoreDbBoundary();
   restoreDbBoundary = () => {};
@@ -191,6 +193,23 @@ async function runPlanner(body: Record<string, unknown>) {
   return { ...res, json: JSON.parse(res.payload) };
 }
 
+function enableWorker(streaming = true) {
+  for (const [key, value] of Object.entries({ INNGEST_EVENT_KEY: 'synthetic-event', INNGEST_SIGNING_KEY: 'synthetic-signing', VERCEL_ENV: 'production', PLANNER_INNGEST_ENABLED: 'true', PLANNER_INNGEST_WORKER_SYNCED: 'true' })) vi.stubEnv(key, value);
+  if (streaming) {
+    vi.stubEnv('PLANNER_STREAMING_ENABLED', 'true');
+    vi.stubEnv('PLANNER_STREAMING_EARLY_RESPONSE', 'true');
+  }
+}
+
+async function finishWorker() {
+  expect(boundary.sendEvent).toHaveBeenCalledTimes(1);
+  const event = JSON.parse(JSON.stringify(boundary.sendEvent.mock.calls[0][0]));
+  expect(event.name).toBe('plan/ai.complete');
+  const { processPlanAfterAI } = await import('../../api/_inngest/functions/processPlanAfterAI.js');
+  const runWorker = processPlanAfterAI as unknown as (args: { event: unknown; logger: Console; step: { run: (name: string, fn: () => Promise<unknown>) => Promise<unknown> } }) => Promise<unknown>;
+  await runWorker({ event, logger: console, step: { run: async (_name, fn) => fn() } });
+}
+
 describe('full planner journey: real handler → route/post-response → persist → read', () => {
   it('saves a generated plan and reads the same Firestore document through get-plan', async () => {
     const result = await runPlanner(requestBody());
@@ -236,20 +255,12 @@ describe('full planner journey: real handler → route/post-response → persist
   it.each([false, true])('stores published block selection through full handler; worker=%s', async (worker) => {
     for (const block of [nampo, haeundae, seomyeon]) boundary.db?.__set(`zone_courses/${block.id}`, { ...block, status: 'published' });
     vi.stubEnv('PLANNER_BLOCK_MODE', 'enabled');
-    if (worker) {
-      for (const [key, value] of Object.entries({ INNGEST_EVENT_KEY: 'synthetic-event', INNGEST_SIGNING_KEY: 'synthetic-signing', VERCEL_ENV: 'production', PLANNER_INNGEST_ENABLED: 'true', PLANNER_INNGEST_WORKER_SYNCED: 'true' })) vi.stubEnv(key, value);
-    }
+    if (worker) enableWorker(false);
     boundary.generate.mockResolvedValue({ response: { text: () => JSON.stringify({ day_selections: [{ day: 1, block_id: haeundae.id }] }), usageMetadata: {} } });
     const result = await runPlanner(requestBody());
     expect(result.statusCode).toBe(200);
-    if (worker) {
-      expect(boundary.sendEvent).toHaveBeenCalledTimes(1);
-      const event = boundary.sendEvent.mock.calls[0][0];
-      expect(event.name).toBe('plan/ai.complete');
-      const { processPlanAfterAI } = await import('../../api/_inngest/functions/processPlanAfterAI.js');
-      const runWorker = processPlanAfterAI as unknown as (args: { event: unknown; logger: Console; step: { run: (name: string, fn: () => Promise<unknown>) => Promise<unknown> } }) => Promise<unknown>;
-      await runWorker({ event, logger: console, step: { run: async (_name, fn) => fn() } });
-    } else expect(boundary.sendEvent).not.toHaveBeenCalled();
+    if (worker) await finishWorker();
+    else expect(boundary.sendEvent).not.toHaveBeenCalled();
     const stored = boundary.db?.__get(`plans/${result.json.data.planId}`);
     expect(stored).toMatchObject({ status: 'ready', plannerMode: 'block_mode', verifiedHistoryUid: 'synthetic-planner-user', blocksUsed: [haeundae.id] });
     expect(boundary.generate).toHaveBeenCalledTimes(1);
@@ -257,6 +268,55 @@ describe('full planner journey: real handler → route/post-response → persist
     await getPlanHandler({ method: 'GET', query: { planId: stored?.planId, token: stored?.accessToken } }, readRes);
     expect(readRes.statusCode).toBe(200);
     expect(JSON.parse(readRes.payload).plan).toEqual(stored);
+  });
+
+  it.each(['VALIDATE', 'REGRESSION', 'E2E', 'CUSTOMER', 'COUPON'].flatMap(kind =>
+    [false, true].map(worker => ({ kind, worker })),
+  ))('ready mail and issuance: $kind worker=$worker', async ({ kind, worker }) => {
+    // Same synthetic contact for both customer and check orders. The role comes only from verified claims.
+    // COUPON: a guest let in by a free coupon gets the mail even if the body still carries a check order number.
+    const check = !['CUSTOMER', 'COUPON'].includes(kind);
+    const coupon = kind === 'COUPON';
+    if (coupon) boundary.db?.__set('users/synthetic-planner-user/coupons/free', { code: 'SYNTHETIC-FREE', productScope: 'ai-plan', type: 'free', isUsed: false, maxDays: 3 });
+    if (check) boundary.roles = ['health-check'];
+    if (worker) enableWorker();
+    const result = await runPlanner({
+      ...requestBody(), guestName: 'RegressionSuite', email: 'planner-test@example.invalid',
+      ...(check ? { paypalOrderId: 'ADMIN-BYPASS-' + kind + '-offline' } : {}),
+      ...(coupon ? { paypalOrderId: 'ADMIN-BYPASS-REGRESSION-offline', aiCouponCode: 'SYNTHETIC-FREE' } : {}),
+    });
+    expect(result.statusCode).toBe(200);
+    const { planId, emailSent } = result.json.data;
+    if (worker) await finishWorker();
+    else {
+      expect(boundary.sendEvent).not.toHaveBeenCalled();
+    }
+    expect(planId).toBeTruthy();
+    const plan = boundary.db?.__get('plans/' + planId);
+    expect(plan).toMatchObject({ status: 'ready', planId });
+    const read = response();
+    await getPlanHandler({ method: 'GET', query: { planId, token: plan?.accessToken } }, read);
+    expect(read.statusCode).toBe(200);
+    expect(JSON.parse(read.payload).plan).toEqual(plan);
+    await vi.waitFor(() => expect(boundary.sheetsAppend).toHaveBeenCalledTimes(1));
+    // Let all fire-and-forget work settle, including the lazy nodemailer import.
+    await vi.dynamicImportSettled();
+    if (!worker) expect(emailSent).toBe(!check);
+    expect(boundary.createTransport).toHaveBeenCalledTimes(check ? 0 : 1);
+    expect(boundary.sendMail).toHaveBeenCalledTimes(check ? 0 : 1);
+    if (!check) expect(boundary.sendMail).toHaveBeenCalledWith(expect.objectContaining({
+      to: 'planner-test@example.invalid',
+      subject: 'Your CocoTrip Plan: Synthetic Busan day',
+      html: expect.stringContaining('https://cocotripkr.com/my-plans/' + planId + '?token=' + plan?.accessToken),
+    }));
+  });
+
+  it('sends ordinary order mail even if the verified account has the check role', async () => {
+    boundary.roles = ['health-check'];
+    const result = await runPlanner(requestBody());
+    expect(result.statusCode).toBe(200);
+    expect(result.json.data.emailSent).toBe(true);
+    await vi.waitFor(() => expect(boundary.sendMail).toHaveBeenCalledTimes(1));
   });
 
   it('generation failure returns failure and creates no plan document', async () => {

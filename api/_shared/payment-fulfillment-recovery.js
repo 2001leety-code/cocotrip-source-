@@ -19,7 +19,6 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { toMinorUnits } from './paypal-capture-verify.js';
 import { retryQueuePayload } from './retry-payload.js';
-import { acquireSlotLock, keepPaidSeat, releaseSlotLock } from './slot-capacity.js';
 
 export const USED_ORDERS_COLLECTION = 'used_paypal_orders';
 export const RETRIES_COLLECTION = 'pending_processor_retries';
@@ -129,9 +128,11 @@ export function isOtherMember(snapshot, verifiedUid) {
  * May the answer carry the payer / booker name and e-mail? A member's order: only for that member, proven by the sign-in.
  * "No sign-in" is not enough — the browser also sends none when it cannot fetch the token of ANOTHER signed-in member
  * (src/lib/authFetch.ts). Payment and booking go on as before; only the answer leaves the contact data out.
+ * An order made without sign-in belongs to the member who signed in to pay it (`intent` = the saved input), if there is one.
  */
-export function mustHideContact(snapshot, verifiedUid) {
-  return !!(snapshot && snapshot.ownerUid) && snapshot.ownerUid !== verifiedUid;
+export function mustHideContact(snapshot, verifiedUid, intent) {
+  const owner = (snapshot && snapshot.ownerUid) || (intent && intent.uid);
+  return !!owner && owner !== verifiedUid;
 }
 
 /** Snapshots created before capabilities existed carry neither field (deliberate legacy boundary). */
@@ -180,16 +181,17 @@ export function pendingPaymentResponse({ orderID, flow, paymentStatus, inProgres
   };
 }
 
-/** The seats this order would be charged for are gone (acquireSlotLock) — the only reasons that refuse a charge over a seat. */
-const CHARGE_REFUSALS = ['SLOT_FULL', 'DATE_UNAVAILABLE', 'BOOKING_CLOSED', 'CONCERT_CHANGED', 'CONCERT_DATA_UNAVAILABLE'];
-const CLOSED_TEXT = 'Online booking for this ride has closed. You were not charged.';
+/** Product rules that refuse a first charge (refuseCharge below), stored with the closed order as they are. */
+const CHARGE_REFUSALS = ['BOOKING_CLOSED', 'CONCERT_CHANGED', 'CONCERT_DATA_UNAVAILABLE'];
+/** Why the charge was refused before anything was sent to PayPal, out of the reason stored with the closed order ('coupon-COUPON_REVOKED'). */
+const refusalCode = (reason) => (CHARGE_REFUSALS.includes(reason) ? reason : (/^coupon-(COUPON_[A-Z_]+)$/.exec(reason || '') || [])[1]);
 
 export function notCapturedResponse({ orderID, flow, reason }) {
   return {
     ok: false, code: 'PAYMENT_NOT_CAPTURED', orderID, flow,
     paymentStatus: 'NOT_CAPTURED', finalized: false, retryable: true,
-    error: reason === 'BOOKING_CLOSED' ? CLOSED_TEXT : `Payment was not completed (${reason || 'declined'}). You can start a new payment.`,
-    ...(CHARGE_REFUSALS.includes(reason) ? { preCaptureCode: reason } : {}), // the screen says it in the guest's language
+    error: `Payment was not completed (${reason || 'declined'}). You can start a new payment.`,
+    ...(refusalCode(reason) ? { preCaptureCode: refusalCode(reason) } : {}), // the screen says it in the guest's language
   };
 }
 
@@ -230,7 +232,7 @@ function freeCoupon(tx, ref, snap, orderID) {
 /**
  * 2026-12-20: what still says "this order was paid" when its attempt record is gone: 'under-review' (review document) or 'booked'
  * (the booking / cart order, stored together with its capture number). Without this a lost record looked like a brand-new
- * payment: seats confirmed twice, a given-back coupon taken again, a paid order closed as unpaid.
+ * payment: a given-back coupon taken again, a paid order closed as unpaid or confirmed twice.
  */
 async function paidWithoutRecord(tx, db, orderID, flow) {
   if ((await tx.get(db.collection('payment_reviews').doc(orderID))).exists) return 'under-review';
@@ -239,21 +241,20 @@ async function paidWithoutRecord(tx, db, orderID, flow) {
 }
 
 /**
- * 2026-12-20: the ONE place that closes an order for good as unpaid. Tombstone, the order's reserved coupon and its held seats
- * (else the same guest reads "full" for 10 minutes) are written by the SAME transaction that checked the record: all or nothing,
- * nothing can arrive in between. A failed write = the order is not closed (callers answer UNKNOWN).
+ * 2026-12-20: the ONE place that closes an order for good as unpaid. Tombstone and the order's reserved coupon are written by the
+ * SAME transaction that checked the record: both or nothing, nothing can arrive in between. A failed write = the order is not
+ * closed (callers answer UNKNOWN). Held seats are not touched: they run out after their 10 minutes, as for every closed order.
  */
-async function closeUnpaid(tx, { db, ref, flow, environment, reason, nowMs = Date.now(), couponRef = null, couponSnap = null, slotLocks }) {
+function closeUnpaid(tx, { ref, flow, environment, reason, nowMs = Date.now(), couponRef = null, couponSnap = null }) {
   tx.set(ref, voidTombstone({ flow, environment, reason, nowMs }));
   freeCoupon(tx, couponRef, couponSnap, ref.id);
-  await Promise.all((Array.isArray(slotLocks) ? slotLocks : []).map((l) => releaseSlotLock({ ...l, adminDb: db, tx })));
 }
 
 /** Same answer for a new capture and a same-order check of a voided order: final nonpayment, never a booking. */
 export function orderVoidedResponse({ orderID, flow, reason }) {
   return {
     ...notCapturedResponse({ orderID, flow, reason }), retryable: false, evidence: 'order_voided',
-    error: reason === 'BOOKING_CLOSED' ? CLOSED_TEXT : 'Payment was not completed. You can start a new payment.',
+    error: 'Payment was not completed. You can start a new payment.',
   };
 }
 
@@ -261,9 +262,14 @@ export function lockPaymentStatus(lock) {
   return lock && (lock.captureVerified || lock.status === 'captured') ? 'CAPTURED' : 'CAPTURE_UNKNOWN';
 }
 
-/** True when this attempt still needs the customer to stay on the same order before paying anything else. */
+/**
+ * True when this attempt still needs the customer to stay on the same order before paying anything else.
+ * 2026-12-21: a stored booking (bookingDurable) is not enough — until the order is finalized the guest was only told "payment
+ * received, still checking" or got no answer at all, and could pay for the same thing again on the other screen (single / cart).
+ * The same-order check finishes the order and opens the way.
+ */
 export function isCheckoutUnresolved(lock, review) {
-  if (!lock || lock.finalized === true || lock.bookingDurable === true) return false;
+  if (!lock || lock.finalized === true) return false;
   if (lock.captureState === 'not_captured') return false;
   if (lock.reviewQuarantined === true) return !(review && review.resolvedAt != null);
   return true;
@@ -401,13 +407,11 @@ export async function markVoidConflictAlerted({ db, orderID, nowMs = Date.now() 
   await db.collection(USED_ORDERS_COLLECTION).doc(orderID).set({ voidConflict: { alertedAtMs: nowMs } }, { merge: true });
 }
 
-/** `unmark` = seats whose charge mark goes in the same transaction (reconcileCapture). */
-export async function updateAttempt(attempt, patch, { unmark = [] } = {}) {
+export async function updateAttempt(attempt, patch) {
   await attempt.db.runTransaction(async (tx) => {
     const snap = await tx.get(attempt.ref);
     if (!snap.exists || (snap.data() || {}).claimToken !== attempt.claimToken) throw codedError('Payment claim changed', 'CLAIM_LOST');
     tx.set(attempt.ref, omitUndefined(patch), { merge: true });
-    await Promise.all(unmark.map((seat) => releaseSlotLock({ ...seat, adminDb: attempt.db, tx, chargeOnly: true })));
   });
 }
 
@@ -448,10 +452,9 @@ export async function releaseAttemptClaim(attempt) {
  *     merely knows the orderID must not void someone else's order. The tombstone is for proven requests only.
  *   r20 opts.releaseCoupon: coupon doc reserved for THIS order — released in the same transaction (only while it is
  *     still reserved by this orderID), so a voided order can never keep a coupon isUsed/pendingCapture.
- *   2026-12-20: a payment under review (reviewQuarantined) was captured — it is never discarded, so its seats stay too.
- *     `slotLocks` = the seats this order holds: freed with the tombstone (closeUnpaid); a mere delete only takes their charge mark off.
+ *   2026-12-20: a payment under review (reviewQuarantined) was captured — it is never discarded.
  */
-export async function discardAttempt(attempt, reason = 'not_captured', { voidOrder = true, releaseCoupon = null, slotLocks = [] } = {}) {
+export async function discardAttempt(attempt, reason = 'not_captured', { voidOrder = true, releaseCoupon = null } = {}) {
   await attempt.db.runTransaction(async (tx) => {
     const snap = await tx.get(attempt.ref);
     const coupon = releaseCoupon ? await tx.get(releaseCoupon) : null;
@@ -460,11 +463,10 @@ export async function discardAttempt(attempt, reason = 'not_captured', { voidOrd
       throw codedError('Attempt cannot be discarded', 'CLAIM_LOST');
     }
     if (voidOrder) {
-      await closeUnpaid(tx, { db: attempt.db, ref: attempt.ref, flow: lock.flow, environment: lock.environment, reason, couponRef: releaseCoupon, couponSnap: coupon, slotLocks });
+      closeUnpaid(tx, { ref: attempt.ref, flow: lock.flow, environment: lock.environment, reason, couponRef: releaseCoupon, couponSnap: coupon });
     } else {
       tx.delete(attempt.ref);
       freeCoupon(tx, releaseCoupon, coupon, attempt.ref.id);
-      await Promise.all(slotLocks.map((seat) => releaseSlotLock({ ...seat, adminDb: attempt.db, tx, chargeOnly: true })));
     }
   });
 }
@@ -478,11 +480,11 @@ export async function discardAttempt(attempt, reason = 'not_captured', { voidOrd
  *   the order is already booked with a capture number (2026-12-20) → "payment received" (202) + operator check, no tombstone
  * `proven` = same-order proof (cookie/owner). Unproven legacy-open snapshots never write a tombstone.
  * `lookupOrder()` (handler-supplied: OAuth + fetchPaypalOrder) may throw → unknown.
- * `releaseCoupon` / `slotLocks` (2026-12-20): the coupon this order was charged with (the lost record may have reserved it) and
- *   the seats it holds — given back together with the tombstone (closeUnpaid).
+ * `releaseCoupon` (2026-12-20): the coupon this order was charged with (the lost record may have reserved it) — given back
+ *   together with the tombstone (closeUnpaid).
  * @returns {Promise<{status:number, body:object, alert?:string}>}
  */
-export async function resolveAbsentAttempt({ db, orderID, flow, environment, proven, lookupOrder, releaseCoupon = null, slotLocks = [], nowMs = Date.now() }) {
+export async function resolveAbsentAttempt({ db, orderID, flow, environment, proven, lookupOrder, releaseCoupon = null, nowMs = Date.now() }) {
   const unknown = (reason) => ({ status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURE_UNKNOWN' }), reason });
   const received = (alert) => ({ status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURED' }), alert });
   if (!proven) return { status: 409, body: { ...notCapturedResponse({ orderID, flow, reason: 'no_attempt_record' }), evidence: 'no_attempt_record' } };
@@ -515,7 +517,7 @@ export async function resolveAbsentAttempt({ db, orderID, flow, environment, pro
       const paid = await paidWithoutRecord(tx, db, orderID, flow);
       if (paid) return paid;
       const coupon = releaseCoupon ? await tx.get(releaseCoupon) : null;
-      await closeUnpaid(tx, { db, ref, flow, environment, reason: 'no_attempt_record', nowMs, couponRef: releaseCoupon, couponSnap: coupon, slotLocks });
+      closeUnpaid(tx, { ref, flow, environment, reason: 'no_attempt_record', nowMs, couponRef: releaseCoupon, couponSnap: coupon });
       return 'voided';
     });
   } catch {
@@ -591,35 +593,25 @@ export async function fetchPaypalOrder({ baseUrl, accessToken, orderID, timeoutM
  * `forbidPost` (a pre-capture refusal was decided): recovery of an already-paid result only — the order is looked up
  * (or `lookup` is reused) and an APPROVED order answers unknown; postCapture is never called.
  *
- * 2026-12-20 — the ONE place that decides how long a seat belongs to an order being charged. `seats` = the seats this order holds
- * ({tourId, date, slotId, pax, capacity, orderId: its own hold number}):
- *   before every charge  each seat is checked against everybody else's and marked (acquireSlotLock forCharge); no seat → no charge
- *   no answer yet        the mark stays, 72 hours from the charge
- *   surely paid          72 hours again from the moment it is known (keepPaidSeat), until the booking confirms the seat
- *   surely not paid      the caller's discardAttempt takes the mark off (or frees the seat) in the transaction that closes or deletes the record
- *   never sent           here: mark off and 'none' written back in one transaction — the note "about to charge" may have been stored
- *                        although its answer got lost, and must not read as "maybe paid"
- * So a seat and its record never say different things, and nothing is taken off outside this attempt's claim.
- * `sent` in the answer = a capture request of this order may have reached PayPal, now or before. Only then may a handler record
- * 'unknown': an order that was never sent stays closable however often PayPal or the store does not answer.
- * `refuseCharge()` (optional) names a reason not to charge any more (booking closed). Asked once, right before the order is marked as
- *   sent for the FIRST time. A charge that was started in time is finished like any other (same request id; PayPal keeps the guest's
- *   approval for 3 hours): refusing it later would leave order and coupon open for good.
+ * 2026-12-20 `sent` in the answer = a capture request of this order may have reached PayPal, now or before. Only then may a handler
+ * record 'unknown': an order that was never sent stays closable however often PayPal does not answer. The note "about to charge"
+ * may have been stored although its answer got lost — nothing was sent, so 'none' is written back here.
+ * `refuseCharge()` (optional) names a reason not to charge any more (concert van: booking closed, show changed). Asked once, right before
+ *   the order is marked as sent for the FIRST time. A charge that was started in time is finished like any other (same request id;
+ *   PayPal keeps the guest's approval for 3 hours): refusing it later would leave order and coupon open for good.
  */
-export async function reconcileCapture({ attempt, seats = [], ...request }) {
+export async function reconcileCapture({ attempt, ...request }) {
   const lock = attempt.lock || {};
-  const result = lock.captureVerified ? { state: 'captured', verified: lock.captureVerified, source: 'store' }
-    : { sent: lock.captureState !== 'none', ...(await lookUpOrCharge({ attempt, seats, ...request })) };
-  const warn = (error) => console.warn('[payment-recovery] seat mark not updated — the next check tries again:', request.orderID, error.message);
-  if (result.state === 'captured' && result.source !== 'post') { // 'post' = marked a moment ago
-    for (const seat of seats) await keepPaidSeat({ ...seat, adminDb: attempt.db, orderId: request.orderID, lockId: seat.orderId }).catch(warn);
-  } else if (result.state === 'unknown' && !result.sent) {
-    await updateAttempt(attempt, { captureState: 'none' }, { unmark: seats }).catch(warn);
+  if (lock.captureVerified) return { state: 'captured', verified: lock.captureVerified, source: 'store' };
+  const result = { sent: lock.captureState !== 'none', ...(await lookUpOrCharge({ attempt, ...request })) };
+  if (result.state === 'unknown' && !result.sent) {
+    await updateAttempt(attempt, { captureState: 'none' })
+      .catch((error) => console.warn('[payment-recovery] "never sent" not written back:', request.orderID, error.message));
   }
   return result;
 }
 
-async function lookUpOrCharge({ attempt, seats, orderID, baseUrl, accessToken, postCapture, forbidPost = false, lookup: priorLookup = null, refuseCharge = null }) {
+async function lookUpOrCharge({ attempt, orderID, baseUrl, accessToken, postCapture, forbidPost = false, lookup: priorLookup = null, refuseCharge = null }) {
   const lock = attempt.lock || {};
   const lookupFirst = forbidPost || attempt.recovering || lock.captureState === 'posted' || lock.captureState === 'unknown';
   const mayHavePosted = lock.captureState === 'posted' || lock.captureState === 'unknown';
@@ -637,16 +629,12 @@ async function lookUpOrCharge({ attempt, seats, orderID, baseUrl, accessToken, p
     if (lookup.state !== 'approved') return { ...lookup, source: 'get' };
     if (forbidPost) return { state: 'unknown', reason: 'capture-forbidden-approved', noPost: true, source: 'get' };
   }
-  try {
-    for (const seat of seats) await acquireSlotLock({ ...seat, adminDb: attempt.db, forCharge: true }); // one by one: two lines can share a session
-    const refusal = refuseCharge && !mayHavePosted ? refuseCharge() : null;
-    if (refusal) throw codedError('This order may not be charged any more', refusal);
-  } catch (error) {
-    // Only an order that was never sent to PayPal can be closed over a seat or the closing time — and PayPal is asked first (an older record may be lost).
-    if (!CHARGE_REFUSALS.includes(error.code) || lock.captureState !== 'none') return { state: 'unknown', reason: `seats-${error.code || 'unavailable'}`, noPost: true };
+  const refusal = refuseCharge && !mayHavePosted ? refuseCharge() : null;
+  if (refusal) {
+    // Never sent to PayPal, so the order can be closed — but PayPal is asked first (an older record may be lost).
     const lookup = lookupFirst ? null : await fetchPaypalOrder({ baseUrl, accessToken, orderID });
     if (lookup && (lookup.state === 'captured' || lookup.state === 'unknown')) return { ...lookup, noPost: true };
-    return { state: 'not_captured', reason: error.code };
+    return { state: 'not_captured', reason: refusal };
   }
   try {
     await updateAttempt(attempt, { captureState: 'posted', capturePostedAtMs: Date.now() });

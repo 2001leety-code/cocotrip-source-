@@ -110,11 +110,11 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     seed(code);
     at(line + 1);
     notPaidYet();
-    expect(await call()).toMatchObject({ status: 409, body: { preCaptureCode: 'BOOKING_CLOSED', error: expect.stringMatching(/closed/) } });
+    expect(await call()).toMatchObject({ status: 409, body: { code: 'PAYMENT_NOT_CAPTURED', preCaptureCode: 'BOOKING_CLOSED' } });
     expect(asked(), 'PayPal was never asked to take money').toEqual(['GET']);
     expect(db.rows.has(`bookings/${ORDER}`)).toBe(false);
     // The guest whose first answer got lost asks again: the same reason, not "start a new payment".
-    expect(await call({ orderID: ORDER, reconcile: true })).toMatchObject({ status: 409, body: { preCaptureCode: 'BOOKING_CLOSED', error: expect.stringMatching(/closed/) } });
+    expect(await call({ orderID: ORDER, reconcile: true })).toMatchObject({ status: 409, body: { code: 'PAYMENT_NOT_CAPTURED', preCaptureCode: 'BOOKING_CLOSED' } });
 
     db = memoryDb();
     effects.store.db = db.db;

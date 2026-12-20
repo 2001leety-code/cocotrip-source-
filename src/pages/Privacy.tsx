@@ -2,6 +2,11 @@ import '@/styles/home-dope.css';
 import '@/styles/home-dope-static.css';
 import type { ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
+import { customerThemeClass } from '@/lib/customerNight';
+import { PageHead } from '@/components/page-head/PageHead';
+import '@/lib/creamFonts';
+import '@/styles/cream-page.css';
+import '@/styles/cream-info.css';
 import { Header } from '@/sections/Header';
 import { Footer } from '@/sections/Footer';
 import { CookieSettings } from '@/components/CookieSettings';
@@ -1052,15 +1057,15 @@ const PageSection = ({ index, title, chip, wide, children }: { index: number; ti
 );
 
 /** Table of contents in Home's service-row vocabulary; each row anchors to its article. */
-const LegalToc = ({ label, titles }: { label: string; titles: string[] }) => (
-  <nav aria-label={label} className="home-dope-services home-dope-rows mt-10">
-    <ul className="home-dope-rows__list">
+const LegalToc = ({ label, titles, cream }: { label: string; titles: string[]; cream: boolean }) => (
+  <nav aria-label={label} className={cream ? 'info-toc' : 'home-dope-services home-dope-rows mt-10'}>
+    <ul className={cream ? 'info-toc__list' : 'home-dope-rows__list'}>
       {titles.map((title, i) => (
         <li key={i}>
-          <a href={`#article-${i + 1}`} className="home-dope-row">
-            <span className="home-dope-row__title">{num(i)}</span>
-            <span className="home-dope-row__desc font-semibold">{title}</span>
-            <ArrowRight className="home-dope-row__arrow" aria-hidden />
+          <a href={`#article-${i + 1}`} className={cream ? 'info-toc__row' : 'home-dope-row'}>
+            <span className={cream ? 'info-toc__num' : 'home-dope-row__title'}>{num(i)}</span>
+            <span className={cream ? 'info-toc__title' : 'home-dope-row__desc font-semibold'}>{title}</span>
+            <ArrowRight className={cream ? 'info-toc__arrow' : 'home-dope-row__arrow'} aria-hidden />
           </a>
         </li>
       ))}
@@ -1069,15 +1074,15 @@ const LegalToc = ({ label, titles }: { label: string; titles: string[] }) => (
 );
 
 /** Desktop: a real table (a wide one scrolls inside its own box). Phone: one card per row, labelled by the header. */
-const PolicyTable = ({ table, isMobile, label }: { table: PolicyTableData; isMobile: boolean; label: string }) =>
+const PolicyTable = ({ table, isMobile, label, cream }: { table: PolicyTableData; isMobile: boolean; label: string; cream: boolean }) =>
   isMobile ? (
     <div className="space-y-3">
       {table.rows.map((row, r) => (
         <dl key={r} className="space-y-2 rounded-xl border border-ec-line p-4">
           {row.map((cell, c) => (
             <div key={c}>
-              <dt className="text-[12px] font-semibold text-white/70">{table.head[c]}</dt>
-              <dd className="mt-0.5 text-white/55">{cell}</dd>
+              <dt className={cream ? 'text-[12px] font-semibold' : 'text-[12px] font-semibold text-white/70'}>{table.head[c]}</dt>
+              <dd className={cream ? 'mt-0.5' : 'mt-0.5 text-white/55'}>{cell}</dd>
             </div>
           ))}
         </dl>
@@ -1109,8 +1114,8 @@ const PolicyTable = ({ table, isMobile, label }: { table: PolicyTableData; isMob
 /** 4칸 넘는 표가 있는 조항은 글 폭 제한(62ch)을 풀어 표를 넓게 보인다 — 지금 판·이전 판 같이. */
 const isWide = (a: PolicyArticle) => (a.table?.head.length || 0) > 3;
 
-const ArticleBody = ({ a, isMobile }: { a: PolicyArticle; isMobile: boolean }) => {
-  const muted = isMobile ? 'text-white/55' : '';
+const ArticleBody = ({ a, isMobile, cream }: { a: PolicyArticle; isMobile: boolean; cream: boolean }) => {
+  const muted = isMobile && !cream ? 'text-white/55' : '';
   return (
     <>
       <p>{a.body}</p>
@@ -1119,7 +1124,7 @@ const ArticleBody = ({ a, isMobile }: { a: PolicyArticle; isMobile: boolean }) =
           {a.list.map((item, i) => <li key={i}>{item}</li>)}
         </ul>
       )}
-      {a.table && <PolicyTable table={a.table} isMobile={isMobile} label={a.title} />}
+      {a.table && <PolicyTable table={a.table} isMobile={isMobile} label={a.title} cream={cream} />}
       {a.contacts && (
         <ul className={`list-none space-y-2 ${muted}`}>
           {a.contacts.map((c, i) => <li key={i}><strong>{c.label}:</strong> {c.value}</li>)}
@@ -1155,18 +1160,27 @@ export default function Privacy() {
     description: t.pageMeta?.privacy?.description || 'CocoTrip privacy policy — how we collect, use and protect your personal information.',
   });
 
+  // window, not useLocation: privacy-policy-page.component.test.tsx draws this page outside a router.
+  const cream = customerThemeClass(typeof window === 'undefined' ? '' : window.location.pathname) === 'ec-cream';
+
   return (
-    <div className={isMobile ? 'm-page' : 'min-h-screen bg-[#0a0b14]'}>
+    <div className={cream ? 'info-legal min-h-screen' : isMobile ? 'm-page' : 'min-h-screen bg-[#0a0b14]'}>
       <Header language={language} t={t} onLanguageChange={changeLanguage} />
-      <main className="ec-root home-dope home-dope--static" lang={language}>
-        <section className="border-b border-ec-line bg-ec-sunken">
-          <div className="ec-container-wide py-12 md:py-16">
-            <p className="ec-eyebrow home-dope-eyebrow">{labels.kicker} · {content.pageTitle}</p>
-            <h1 className="ec-h2 mt-4">{content.pageTitle}</h1>
+      <main className={cream ? 'ec-root info-legal__main' : 'ec-root home-dope home-dope--static'} lang={language}>
+        {cream && (
+          <PageHead language={language}>
+            <p className="ph-eyebrow">{labels.kicker} · {content.pageTitle}</p>
+            <h1 className="ph-title">{content.pageTitle}</h1>
+          </PageHead>
+        )}
+        <section className={cream ? 'info-legal__top' : 'border-b border-ec-line bg-ec-sunken'}>
+          <div className={cream ? 'ec-container-wide' : 'ec-container-wide py-12 md:py-16'}>
+            {!cream && <p className="ec-eyebrow home-dope-eyebrow">{labels.kicker} · {content.pageTitle}</p>}
+            {!cream && <h1 className="ec-h2 mt-4">{content.pageTitle}</h1>}
 
             {/* 개정 예정 안내 — 시행일(한국 시간) 전까지만 보인다. 운영자 결정 2026-11-20: 운영 반영일 + 7일에 시행, 그동안 미리 알림. */}
             {pending && (
-              <div role="note" className="mt-6 max-w-4xl rounded-xl border border-[#B668FC]/40 bg-[#B668FC]/10 p-4 text-[14px] leading-relaxed text-ec-ink-2">
+              <div role="note" className={cream ? 'info-legal__note' : 'mt-6 max-w-4xl rounded-xl border border-[#B668FC]/40 bg-[#B668FC]/10 p-4 text-[14px] leading-relaxed text-ec-ink-2'}>
                 <p className="font-semibold text-ec-ink">{labels.noticeTitle}</p>
                 <p className="mt-1">{labels.notice(DATE[lang])}</p>
                 <p className="mt-1 whitespace-pre-line">{labels.changes} {content.changeSummary}</p>
@@ -1181,16 +1195,16 @@ export default function Privacy() {
                 모바일 홈·About 도 마찬가지). 개인정보 처리방침은 쿠키 배너와 모든 푸터가 링크하는
                 곳이라, 여기 두면 어느 화면에서든 도달할 수 있다. */}
             <div className="mt-6 flex">
-              <CookieSettings className="inline-flex min-h-[44px] items-center rounded-xl border border-[#B668FC]/40 bg-[#B668FC]/10 px-4 text-[13px] font-semibold text-white hover:bg-[#B668FC]/20 transition-colors" />
+              <CookieSettings className={cream ? 'info-legal__cookie' : 'inline-flex min-h-[44px] items-center rounded-xl border border-[#B668FC]/40 bg-[#B668FC]/10 px-4 text-[13px] font-semibold text-white hover:bg-[#B668FC]/20 transition-colors'} />
             </div>
-            <LegalToc label={content.pageTitle} titles={content.articles.map((a) => a.title)} />
+            <LegalToc label={content.pageTitle} titles={content.articles.map((a) => a.title)} cream={cream} />
           </div>
         </section>
         <div className="ec-container-wide py-12 md:py-16">
           <article className="ec-card max-w-4xl p-0">
             {content.articles.map((a, idx) => (
               <PageSection key={idx} index={idx} title={a.title} chip={labels.article} wide={isWide(a)}>
-                <ArticleBody a={a} isMobile={isMobile} />
+                <ArticleBody a={a} isMobile={isMobile} cream={cream} />
               </PageSection>
             ))}
           </article>
@@ -1205,7 +1219,7 @@ export default function Privacy() {
                 <section key={i} className="mt-6 border-t border-ec-line pt-6">
                   <h3 className="ec-h3">{a.title}</h3>
                   <div className={`ec-body mt-4 space-y-4 text-ec-ink-2 ${isWide(a) ? '' : 'max-w-[62ch]'}`}>
-                    <ArticleBody a={a} isMobile={isMobile} />
+                    <ArticleBody a={a} isMobile={isMobile} cream={cream} />
                   </div>
                 </section>
               ))}

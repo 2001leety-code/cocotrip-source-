@@ -14,6 +14,9 @@ import { GuideArticleBody, type GuideArticleStatus } from '@/sections/guide/Guid
 import { pickRelatedGuides } from '@/sections/guide/relatedGuides';
 import guidesIndex from '@/content/guides/_index.json';
 import '@/styles/guide-editorial.css';
+import '@/lib/creamFonts';
+import '@/styles/cream-page.css';
+import '@/styles/cream-browse.css';
 
 /**
  * 여행 가이드 — blogspot 15+편을 우리 도메인으로 이식 (2026-08-01, 유입 확보 묶음 C).

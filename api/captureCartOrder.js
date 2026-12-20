@@ -85,15 +85,6 @@ export default async function handler(req, res) {
       res.writeHead(400, JSON_CORS);
       return res.end(JSON.stringify(_err('Cart snapshot has no lines', 'EMPTY_SNAPSHOT')));
     }
-    // 2026-12-20: the seats this order holds, one per slot line. Orders stored before the hold number was written down use
-    //   their own line number. What happens to them before and after the charge is decided in reconcileCapture.
-    const seatOf = (line) => {
-      const slot = readSlotFields(line && line.booking);
-      if (!slot) return null;
-      const stored = (Array.isArray(snapshot.slotLocks) ? snapshot.slotLocks : []).find((l) => l.lineId === line.lineId);
-      return { ...slot, orderId: (stored && stored.orderId) || `${orderID}-${line.lineId || 'L0'}` };
-    };
-    const seats = snapshot.lines.map(seatOf).filter(Boolean);
     try {
       cartLineUsdAmounts(snapshot);
     } catch {
@@ -109,7 +100,6 @@ export default async function handler(req, res) {
     const sameOrderProven = isSameOrderProven({ req, flow: 'cart', orderID, snapshot, verifiedUid });
     // 2026-12-20: signed in as another member than the order's owner = same-order check only (same rule as the single flow).
     const otherMember = isOtherMember(snapshot, verifiedUid);
-    const hideContact = mustHideContact(snapshot, verifiedUid);
     const reconcileOnly = body.reconcile === true || otherMember;
     if (body.reconcile === true && !sameOrderProven && !isLegacyOpenSnapshot(snapshot)) {
       res.writeHead(403, JSON_CORS);
@@ -146,7 +136,7 @@ export default async function handler(req, res) {
     //   r22: also the end of a same-order check that refused to replay an unproven input.
     const answerAbsent = async () => {
       const out = await resolveAbsentAttempt({
-        db, orderID, flow: 'cart', environment: isSandbox ? 'sandbox' : 'live', proven: sameOrderProven, slotLocks: seats,
+        db, orderID, flow: 'cart', environment: isSandbox ? 'sandbox' : 'live', proven: sameOrderProven,
         lookupOrder: async () => {
           const token = await getPaypalAccessToken(isSandbox);
           return fetchPaypalOrder({ baseUrl: token.baseUrl, accessToken: token.accessToken, orderID });
@@ -264,11 +254,11 @@ export default async function handler(req, res) {
       return { status: captureRes.status, body, parseError };
     };
     preCapture.attempt = null; // from here a capture POST may be sent
-    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, seats });
+    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture });
     if (reconciled.state === 'not_captured') {
       // r19: tombstone (claim-checked). A failed void is never answered NOT_CAPTURED — UNKNOWN keeps the lock.
       //   r20: tombstone only with same-order proof; without it the attempt is just deleted (orderID alone voids nothing).
-      try { await discardAttempt(attempt, reconciled.reason, { voidOrder: sameOrderProven, slotLocks: seats }); } catch (voidErr) {
+      try { await discardAttempt(attempt, reconciled.reason, { voidOrder: sameOrderProven }); } catch (voidErr) {
         console.warn('[captureCartOrder] void tombstone not written — answering UNKNOWN:', orderID, voidErr.message);
         res.writeHead(202, JSON_CORS);
         return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN' })));
@@ -280,7 +270,7 @@ export default async function handler(req, res) {
       // r23: nothing was sent to PayPal ('posted' write failed) — an unproven request's record is deleted, not kept as 'unknown'.
       //   Only a record that never POSTed ('none' at claim); an older 'posted'/'unknown' record may have a POST in flight.
       try {
-        await discardAttempt(attempt, 'post-not-sent', { voidOrder: false, slotLocks: seats });
+        await discardAttempt(attempt, 'post-not-sent', { voidOrder: false });
         // r24: main 과 같은 202 CAPTURE_UNKNOWN 모양(화면엔 기존 '확인 중' 패널만). 기록 삭제는 위 그대로.
         res.writeHead(202, JSON_CORS);
         return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN' })));
@@ -451,7 +441,7 @@ export default async function handler(req, res) {
     //   실패해도 응답은 성공이다 — 돈은 이미 캡처됐고 예약도 확정됐다. 운영자 알림으로 남긴다.
     if (batchOk) {
       for (const line of snapshot.lines) {
-        const slot = seatOf(line);
+        const slot = readSlotFields(line && line.booking);
         if (!slot) continue;
         const stageKey = `slot_${line.lineId || 'L0'}`;
         if (stages[stageKey]) {
@@ -461,8 +451,12 @@ export default async function handler(req, res) {
           continue;
         }
         try {
-          // 2026-12-20: own seats (lockId) are confirmed once however often it is asked, so a lost marker does not skip them.
-          await markStage(stageKey, { state: 'started' }).catch(() => {});
+          await markStage(stageKey, { state: 'started' });
+        } catch (markErr) {
+          console.error('[captureCartOrder] slot stage marker failed — confirm skipped (ambiguity guard):', markErr.message);
+          continue;
+        }
+        try {
           await confirmSlotLock({
             adminDb: db,
             tourId: slot.tourId,
@@ -471,7 +465,6 @@ export default async function handler(req, res) {
             pax: slot.pax,
             capacity: slot.capacity,
             orderId: orderID,
-            lockId: slot.orderId, // this line's own seats
           });
           console.log('[captureCartOrder] slot confirmed:', { orderID, tourId: slot.tourId, date: slot.date, slot: slot.slotId, pax: slot.pax });
           await markStage(stageKey, { state: 'completed' }).catch(() => {});
@@ -480,7 +473,7 @@ export default async function handler(req, res) {
           console.error('[captureCartOrder] slot confirm failed:', code, slotErr.message);
           await markStage(stageKey, { state: 'failed', code }).catch(() => {});
           await throttledTelegramAlert({
-            key: `cart-slot-confirm-${code}-${orderID}-${stageKey}`, // per order and line: another paid order must not hide this one
+            key: `cart-slot-confirm-${code}`,
             channel: 'admin',
             severity: 'critical',
             message: [
@@ -537,7 +530,7 @@ export default async function handler(req, res) {
 
     // 6. 응답 (+ minimal replay record for later authorized same-order calls — no contact data).
     const successBody = _ok({
-      orderID, captureID, ...(hideContact ? {} : { payerEmail, payerName }),
+      orderID, captureID, ...(mustHideContact(snapshot, verifiedUid, attempt.recovering && !beforePost ? attempt.lock.intent : intent) ? {} : { payerEmail, payerName }),
       lineCount: children.length,
       amount: capturedUsd, currency: 'USD',
       message: '장바구니 예약이 확정되었습니다. 상품별 확인 이메일을 발송 중입니다.',

@@ -340,6 +340,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       if (fresh) { clearRecovery(orderID); setError(rc.authRequired); setShowPaypal(false); buttonsRendered.current = false; return; }
       remember({ orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, authRequired: true, productType }); setShowPaypal(false); setRateInfo(null); return;
     }
+    // A fresh answer was put into the guest's language by onApprove already; a later check brings the reason along.
+    const refusal = outcome.kind === 'not_captured' && !fresh && !qrSession && resolvePrepayErrorMessage(outcome.code, p.prepayErrors as Record<string, string> | undefined);
     if (outcome.kind === 'not_captured') {
       clearRecovery(orderID); setShowPaypal(false); buttonsRendered.current = false;
       const own = (p.vanErrors as Record<string, string> | undefined)?.[outcome.code || ''];
@@ -348,7 +350,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       if (concertVan && own) {
         setRateInfo(null); // this order is over: its closing is no "your details changed"
         setVanRefusal(sameAnswers ? { key: vanAnswers, text: own } : { key: null, text: `PayPal ${orderID}: ${own}` });
-      } else setError(outcome.seatGone ? rc.seatGone : outcome.message);
+      } else setError(refusal || outcome.message);
       return;
     }
     // Server-proven full refund: terminal, not a booking — no success, no conversion; payment controls return.
@@ -360,7 +362,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     if (fresh) {
       const evidenceFor = currentUid();
       const evidence = await reconcilePayment('single', orderID);
-      if (evidence.kind === 'not_captured' && !(concertVan && evidence.code)) { clearRecovery(orderID); if (evidence.seatGone) setError(rc.seatGone); return; }
+      if (evidence.kind === 'not_captured' && !(concertVan && evidence.code)) { clearRecovery(orderID); return; }
       if (evidence.kind === 'not_captured') setError(null);
       if (evidence.kind === 'not_captured' || evidence.kind === 'final' || evidence.kind === 'review' || evidence.kind === 'refunded') { await applyCaptureOutcome(evidence, orderID, false, evidenceFor); return; }
     }
@@ -941,7 +943,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       // 공연 전용 밴: 모든 거절을 이 상품의 문구로(채팅 창은 안 연다). 앞 결제가 안 끝난 경우만 아래 공통 길로 간다.
       if (concertVan && (!res.ok || !json.ok) && json.code !== 'PAYMENT_RECOVERY_PENDING') {
         const texts = (p.vanErrors || {}) as Record<string, string>;
-        setVanRefusal({ key: vanAnswers, text: Object.prototype.hasOwnProperty.call(texts, json.code) ? texts[json.code] : texts.OTHER });
+        const couponHint = resolvePrepayErrorMessage(json.code, p.prepayErrors as Record<string, string> | undefined);
+        setVanRefusal({ key: vanAnswers, text: Object.prototype.hasOwnProperty.call(texts, json.code) ? texts[json.code] : couponHint || texts.OTHER });
         return;
       }
       // PR-R (2026-05-08): BOOKING_CLOSED → 토스트 + ChatWidget 자동 오픈

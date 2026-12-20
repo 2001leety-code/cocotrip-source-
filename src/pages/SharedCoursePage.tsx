@@ -1,5 +1,5 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { CalendarDays, ExternalLink, ListPlus } from 'lucide-react';
 
 import { EcEmpty, EcError, EcLoading } from '@/components/ui/states';
@@ -17,7 +17,12 @@ import {
   type CourseDraft,
   type CourseStop,
 } from './PlannerPage/components/courseBuilder/courseOps';
+import { customerThemeClass } from '@/lib/customerNight';
+import { PageHead } from '@/components/page-head/PageHead';
 import '@/styles/editorial-shared-course.css';
+import '@/lib/creamFonts';
+import '@/styles/cream-page.css';
+import '@/styles/cream-account.css';
 
 type Language = 'ko' | 'en' | 'ja' | 'zh';
 type SharedCourseState = 'loading' | 'ready' | 'empty' | 'error' | 'not-found';
@@ -478,18 +483,31 @@ export default function SharedCoursePage() {
     );
   };
 
+  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
+
   return (
     <div className="shared-course-app ec-root min-h-screen">
       <Header language={language} t={globalCopy} onLanguageChange={changeLanguage} />
       <main className="shared-course-main">
-        <header className="shared-course-masthead">
-          <p className="ec-eyebrow">{copy.eyebrow}</p>
-          <div className="shared-course-title-row">
-            <h1 className="ec-display">{copy.title}</h1>
-            {summary && <span className="shared-course-summary">{summary}</span>}
-          </div>
-          <p className="ec-body ec-measure">{copy.intro}</p>
-        </header>
+        {cream ? (
+          <PageHead language={activeLanguage}>
+            <p className="ph-eyebrow">{copy.eyebrow}</p>
+            <div className="shared-course-title-row">
+              <h1 className="ph-title">{copy.title}</h1>
+              {summary && <span className="shared-course-summary">{summary}</span>}
+            </div>
+            <p className="ph-lead">{copy.intro}</p>
+          </PageHead>
+        ) : (
+          <header className="shared-course-masthead">
+            <p className="ec-eyebrow">{copy.eyebrow}</p>
+            <div className="shared-course-title-row">
+              <h1 className="ec-display">{copy.title}</h1>
+              {summary && <span className="shared-course-summary">{summary}</span>}
+            </div>
+            <p className="ec-body ec-measure">{copy.intro}</p>
+          </header>
+        )}
         {renderState()}
       </main>
       <Footer t={globalCopy} />

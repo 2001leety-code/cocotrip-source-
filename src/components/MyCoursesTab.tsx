@@ -7,9 +7,10 @@
  *
  * i18n = 컴포넌트 로컬 4-lang (코스 빌더와 동일 패턴). compact 카드 문법.
  */
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { CalendarDays, ListPlus, MapPin, Trash2 } from 'lucide-react';
 
+import { customerThemeClass } from '@/lib/customerNight';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useItinerary, type Itinerary } from '@/hooks/useItinerary';
 import { fromItinerarySlots, persistDraft } from '@/pages/PlannerPage/components/courseBuilder/courseOps';
@@ -41,9 +42,41 @@ const I18N: Record<Lang, Record<string, string>> = {
 };
 
 const CARD = 'rounded-xl border border-white/10 bg-white/[0.035] sm:rounded-2xl';
+const PAINT = { background: 'linear-gradient(135deg,#B668FC,#FF6B9D)' };
+
+/** Class names per look; the `mycourses-` ones are set in cream-account.css. */
+const NIGHT = {
+  loading: 'text-sm text-white/50',
+  empty: `${CARD} p-5 text-center`,
+  emptyText: 'text-sm leading-relaxed text-white/55',
+  build: 'mt-4 inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-[12px] font-black text-white',
+  card: `${CARD} flex items-center gap-3 p-3 sm:p-3.5`,
+  mark: 'grid h-9 w-9 shrink-0 place-items-center rounded-xl',
+  pin: 'h-4 w-4 text-[#B668FC]',
+  title: 'truncate text-[13px] font-black text-white sm:text-[14px]',
+  meta: 'mt-0.5 flex items-center gap-1 text-[10.5px] text-white/40',
+  open: 'rounded-lg px-3 py-2 text-[11px] font-black text-white sm:rounded-xl',
+  del: 'rounded-lg border border-white/[0.10] p-2 text-white/35 hover:text-rose-300 sm:rounded-xl',
+};
+const CREAM: typeof NIGHT = {
+  loading: 'ec-body-sm',
+  empty: 'mycourses-empty',
+  emptyText: 'ec-body-sm',
+  build: 'ec-btn ec-btn-primary',
+  card: 'mycourses-card',
+  mark: 'mycourses-mark',
+  pin: 'h-4 w-4',
+  title: 'mycourses-title',
+  meta: 'mycourses-meta',
+  open: 'ec-btn ec-btn-primary',
+  del: 'ec-btn ec-btn-secondary mycourses-del',
+};
 
 export function MyCoursesTab() {
   const navigate = useNavigate();
+  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
+  const look = cream ? CREAM : NIGHT;
+  const paint = cream ? undefined : PAINT;
   const { language } = useLanguage();
   const t = I18N[asLang(language)];
   const { itineraries, loading, deleteItinerary } = useItinerary();
@@ -54,17 +87,17 @@ export function MyCoursesTab() {
     navigate('/planner?mode=course');
   };
 
-  if (loading) return <p className="text-sm text-white/50">{t.loading}</p>;
+  if (loading) return <p className={look.loading}>{t.loading}</p>;
 
   if (!itineraries.length) {
     return (
-      <div className={`${CARD} p-5 text-center`}>
-        <p className="text-sm leading-relaxed text-white/55">{t.empty}</p>
+      <div className={look.empty}>
+        <p className={look.emptyText}>{t.empty}</p>
         <button
           type="button"
           onClick={() => navigate('/planner?mode=course')}
-          className="mt-4 inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-[12px] font-black text-white"
-          style={{ background: 'linear-gradient(135deg,#B668FC,#FF6B9D)' }}
+          className={look.build}
+          style={paint}
         >
           <ListPlus className="h-4 w-4" /> {t.goBuild}
         </button>
@@ -77,13 +110,13 @@ export function MyCoursesTab() {
       {itineraries.map((it) => {
         const stops = it.days.reduce((n, d) => n + d.slots.length, 0);
         return (
-          <div key={it.id} className={`${CARD} flex items-center gap-3 p-3 sm:p-3.5`}>
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl" style={{ background: 'rgba(182,104,252,0.15)' }}>
-              <MapPin className="h-4 w-4 text-[#B668FC]" />
+          <div key={it.id} className={look.card}>
+            <span className={look.mark} style={cream ? undefined : { background: 'rgba(182,104,252,0.15)' }}>
+              <MapPin className={look.pin} />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-black text-white sm:text-[14px]">{it.title}</p>
-              <p className="mt-0.5 flex items-center gap-1 text-[10.5px] text-white/40">
+              <p className={look.title}>{it.title}</p>
+              <p className={look.meta}>
                 <CalendarDays className="h-3 w-3" />
                 {it.startDate}{it.endDate && it.endDate !== it.startDate ? ` ~ ${it.endDate}` : ''}
                 {' · '}{it.days.length}{t.days} · {stops}{t.stops}
@@ -93,8 +126,8 @@ export function MyCoursesTab() {
               <button
                 type="button"
                 onClick={() => handleOpen(it)}
-                className="rounded-lg px-3 py-2 text-[11px] font-black text-white sm:rounded-xl"
-                style={{ background: 'linear-gradient(135deg,#B668FC,#FF6B9D)' }}
+                className={look.open}
+                style={paint}
               >
                 {t.open}
               </button>
@@ -102,7 +135,7 @@ export function MyCoursesTab() {
                 type="button"
                 aria-label={t.del}
                 onClick={() => { if (window.confirm(t.delConfirm)) void deleteItinerary(it.id); }}
-                className="rounded-lg border border-white/[0.10] p-2 text-white/35 hover:text-rose-300 sm:rounded-xl"
+                className={look.del}
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>

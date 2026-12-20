@@ -1,7 +1,13 @@
 import '@/styles/home-dope.css';
 import '@/styles/home-dope-static.css';
 import type { ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
+import { customerThemeClass } from '@/lib/customerNight';
+import { PageHead } from '@/components/page-head/PageHead';
+import '@/lib/creamFonts';
+import '@/styles/cream-page.css';
+import '@/styles/cream-info.css';
 import { Header } from '@/sections/Header';
 import { Footer } from '@/sections/Footer';
 import { useLanguage } from '@/hooks/useLanguage';
@@ -139,15 +145,15 @@ const PageSection = ({ index, title, chip, children }: { index: number; title: s
 );
 
 /** Table of contents in Home's service-row vocabulary; each row anchors to its article. */
-const LegalToc = ({ label, titles }: { label: string; titles: string[] }) => (
-  <nav aria-label={label} className="home-dope-services home-dope-rows mt-10">
-    <ul className="home-dope-rows__list">
+const LegalToc = ({ label, titles, cream }: { label: string; titles: string[]; cream: boolean }) => (
+  <nav aria-label={label} className={cream ? 'info-toc' : 'home-dope-services home-dope-rows mt-10'}>
+    <ul className={cream ? 'info-toc__list' : 'home-dope-rows__list'}>
       {titles.map((title, i) => (
         <li key={i}>
-          <a href={`#article-${i + 1}`} className="home-dope-row">
-            <span className="home-dope-row__title">{num(i)}</span>
-            <span className="home-dope-row__desc font-semibold">{title}</span>
-            <ArrowRight className="home-dope-row__arrow" aria-hidden />
+          <a href={`#article-${i + 1}`} className={cream ? 'info-toc__row' : 'home-dope-row'}>
+            <span className={cream ? 'info-toc__num' : 'home-dope-row__title'}>{num(i)}</span>
+            <span className={cream ? 'info-toc__title' : 'home-dope-row__desc font-semibold'}>{title}</span>
+            <ArrowRight className={cream ? 'info-toc__arrow' : 'home-dope-row__arrow'} aria-hidden />
           </a>
         </li>
       ))}
@@ -166,15 +172,23 @@ export default function Terms() {
     description: t.pageMeta?.terms?.description ||'CocoTrip terms of service — booking, payment, cancellation and refund policies.',
   });
 
+  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
+
   return (
-    <div className={isMobile ? 'm-page' : 'min-h-screen bg-[#0a0b14]'}>
+    <div className={cream ? 'info-legal min-h-screen' : isMobile ? 'm-page' : 'min-h-screen bg-[#0a0b14]'}>
       <Header language={language} t={t} onLanguageChange={changeLanguage} />
-      <main className="ec-root home-dope home-dope--static" lang={language}>
-        <section className="border-b border-ec-line bg-ec-sunken">
-          <div className="ec-container-wide py-12 md:py-16">
-            <p className="ec-eyebrow home-dope-eyebrow">{labels.kicker} · {content.pageTitle}</p>
-            <h1 className="ec-h2 mt-4">{content.pageTitle}</h1>
-            <LegalToc label={content.pageTitle} titles={content.articles.map((a) => a.title)} />
+      <main className={cream ? 'ec-root info-legal__main' : 'ec-root home-dope home-dope--static'} lang={language}>
+        {cream && (
+          <PageHead language={language}>
+            <p className="ph-eyebrow">{labels.kicker} · {content.pageTitle}</p>
+            <h1 className="ph-title">{content.pageTitle}</h1>
+          </PageHead>
+        )}
+        <section className={cream ? 'info-legal__top' : 'border-b border-ec-line bg-ec-sunken'}>
+          <div className={cream ? 'ec-container-wide' : 'ec-container-wide py-12 md:py-16'}>
+            {!cream && <p className="ec-eyebrow home-dope-eyebrow">{labels.kicker} · {content.pageTitle}</p>}
+            {!cream && <h1 className="ec-h2 mt-4">{content.pageTitle}</h1>}
+            <LegalToc label={content.pageTitle} titles={content.articles.map((a) => a.title)} cream={cream} />
           </div>
         </section>
         <div className="ec-container-wide py-12 md:py-16">
@@ -185,7 +199,7 @@ export default function Terms() {
                   <p key={pIdx}>{paragraph}</p>
                 ))}
                 {'list' in article && (article as ArticleData & { list?: string[] }).list && (
-                  <ul className={`list-disc list-inside space-y-2 ${isMobile ? 'text-white/75' : ''}`}>
+                  <ul className={`list-disc list-inside space-y-2 ${isMobile && !cream ? 'text-white/75' : ''}`}>
                     {((article as ArticleData & { list?: string[] }).list!).map((item: string, i: number) => (
                       <li key={i}>{item}</li>
                     ))}

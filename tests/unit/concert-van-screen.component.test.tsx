@@ -279,6 +279,14 @@ describe('refusals of the order API', () => {
     window.removeEventListener('cocotrip:open-chat', chat);
   });
 
+  it('a coupon the server does not take: the coupon is named, not "try again in a minute"', async () => {
+    await show();
+    const book = await complete(RETURN);
+    answer(409, { ok: false, code: 'COUPON_NOT_APPLIED', error: 'SERVER TEXT' });
+    fireEvent.click(book);
+    expect(await screen.findByText((fake.t.planner as { prepayErrors: Record<string, string> }).prepayErrors.COUPON_NOT_APPLIED)).toBeTruthy();
+  });
+
   it('an unknown answer gets the general sentence, not the server text', async () => {
     await show();
     const book = await complete(RETURN);

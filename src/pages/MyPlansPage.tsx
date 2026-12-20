@@ -21,7 +21,15 @@ import { Header } from '@/sections/Header';
 import { Footer } from '@/sections/Footer';
 import { MyBookingsTab } from '@/components/MyBookingsTab';
 import { EcLoading, EcEmpty, EcError, EcSkeleton } from '@/components/ui/states';
+import { customerThemeClass } from '@/lib/customerNight';
+import { PageHead } from '@/components/page-head/PageHead';
+import { planHeadPhoto } from '@/pages/PlanDetailPage/lib/planHeadPhoto';
 import '@/styles/editorial-my-plans.css';
+import '@/lib/creamFonts';
+import '@/styles/cream-page.css';
+import '@/styles/cream-account.css';
+
+const HEAD_PHOTO = planHeadPhoto({ destination: 'gyeongju' });
 
 interface PlanRef {
   id: string;
@@ -323,25 +331,38 @@ export default function MyPlansPage() {
       .some((value) => String(value || '').toLowerCase().includes(keyword)))
     : plans;
   const accountName = user?.displayName || user?.email || 'CocoTrip';
+  const cream = customerThemeClass(pathname) === 'ec-cream';
+  const account = (
+    <dl className="my-plans-editorial-account">
+      <dt>{copy.accountLabel}</dt>
+      <dd>{accountName}</dd>
+    </dl>
+  );
 
   return (
     <div className="my-plans-editorial ec-root min-h-screen">
       <Header language={language} t={t} onLanguageChange={changeLanguage} />
       <main className="my-plans-editorial-main" data-testid="my-plans-library">
-        <section className="my-plans-editorial-masthead" aria-labelledby="my-plans-title">
-          <div className="my-plans-editorial-heading">
-            <span className="my-plans-editorial-mark" aria-hidden><Plane /></span>
-            <div>
-              <p className="ec-eyebrow">{copy.eyebrow}</p>
-              <h1 id="my-plans-title" className="ec-h1">{p.my_plans || 'My Plans'}</h1>
-              <p className="ec-body my-plans-editorial-subtitle">{copy.subtitle}</p>
+        {cream ? (
+          <PageHead language={language} photo={HEAD_PHOTO}>
+            <p className="ph-eyebrow">{copy.eyebrow}</p>
+            <h1 id="my-plans-title" className="ph-title">{p.my_plans || 'My Plans'}</h1>
+            <p className="ph-lead">{copy.subtitle}</p>
+            {account}
+          </PageHead>
+        ) : (
+          <section className="my-plans-editorial-masthead" aria-labelledby="my-plans-title">
+            <div className="my-plans-editorial-heading">
+              <span className="my-plans-editorial-mark" aria-hidden><Plane /></span>
+              <div>
+                <p className="ec-eyebrow">{copy.eyebrow}</p>
+                <h1 id="my-plans-title" className="ec-h1">{p.my_plans || 'My Plans'}</h1>
+                <p className="ec-body my-plans-editorial-subtitle">{copy.subtitle}</p>
+              </div>
             </div>
-          </div>
-          <dl className="my-plans-editorial-account">
-            <dt>{copy.accountLabel}</dt>
-            <dd>{accountName}</dd>
-          </dl>
-        </section>
+            {account}
+          </section>
+        )}
 
         <div className="my-plans-editorial-tabs" role="tablist" aria-label={copy.viewsLabel}>
           {([
