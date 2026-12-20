@@ -174,7 +174,7 @@
 /* The chosen hotel looks like every other chosen thing here. One we cannot serve does not. */
 .concert-van .cv-hotel [class*='border-emerald'] { border-color: var(--ec-option-line-selected) !important; background: var(--ec-option-bg-selected) !important; }
 /* Not the filled Yes button: it carries its own colours, and would get ink words on ink. */
-.concert-van .cv-hotel :is(svg[class*='text-emerald'], button:not([style*='ec-button'])) { color: var(--ec-text-primary) !important; }
+.concert-van .cv-hotel :is(svg[class*='text-emerald'], button:not([style*='--ec-button-primary-bg'])) { color: var(--ec-text-primary) !important; }
 .concert-van .cv-hotel[data-invalid] [class*='border-emerald'] { border-color: var(--ec-critical) !important; background: none !important; }
 .concert-van .cv-hotel[data-invalid] svg[class*='text-emerald'] { display: none; }
 body[data-concert-van] .charter-mobile-bar { display: none !important; }
