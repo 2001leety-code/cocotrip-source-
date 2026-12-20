@@ -9,7 +9,6 @@ import {
   AIRPORT_TRANSFER_PRICES,
   DAILY_TOUR_PRICES,
   DISTANCE_MATRIX,
-  KPOP_SHUTTLE,
 } from '../../src/data/charterPricing';
 import { matrixDestinationLabel } from '../../src/components/charter/destinationDisplayLabels';
 
@@ -88,23 +87,6 @@ const MATRIX_TITLES = {
     GYEONGJU: '庆州', JEONJU: '全州', ANDONG: '安东', YEOSU: '丽水',
     DAMYANG: '潭阳', DAEGU: '大邱', GAPYEONG: '加平·南怡岛', CHUNCHEON: '春川',
   },
-} as const;
-
-const KPOP_TITLES = {
-  ja: [
-    'インスパイア・アリーナ',
-    '蚕室オリンピック主競技場',
-    'KSPO DOME（体操競技場）',
-    '高尺スカイドーム',
-    '水原ワールドカップ競技場',
-  ],
-  zh: [
-    'INSPIRE综艺馆',
-    '蚕室奥林匹克主体育场',
-    'KSPO巨蛋（体操竞技场）',
-    '高尺天空巨蛋',
-    '水原世界杯体育场',
-  ],
 } as const;
 
 function renderStep3(
@@ -190,20 +172,6 @@ describe('/charter Step3 목적지 카드 — 가격 자료와 표시 언어 분
     for (const key of destinationKeys) {
       expect(matrixDestinationLabel(key, language)).not.toBe(key);
     }
-  });
-
-  it.each(['ja', 'zh'] as const)('%s: 공연장 이름과 위치가 영어 원문으로 되돌아가지 않는다', (language) => {
-    const { titles, container, unmount } = renderStep3(language, {
-      origin: 'SEL_METRO',
-      service: 'kpop_shuttle',
-    });
-    const text = container.textContent || '';
-    expect(titles).toEqual(KPOP_TITLES[language]);
-    for (const venue of KPOP_SHUTTLE.venues) {
-      expect(text).not.toContain(venue.nameEn);
-      expect(text).not.toContain(venue.locationEn);
-    }
-    unmount();
   });
 
   it('현지화된 긴 이름은 두 줄까지 보이고 선택 키는 가격 자료의 원래 key다', () => {

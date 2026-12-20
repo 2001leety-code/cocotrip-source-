@@ -2,6 +2,7 @@
 // 2026-05-07 정책 B: matrix miss → Geocoding 우선. Bus/VIP 차량은 가격 카드 대신 InquiryForm.
 // 2026-05-10 (B9-35 잔여): wizard 진행 자동 저장 + 24h 이내 재진입 시 ResumeWizardModal.
 import { lazy, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { isOldConcertLink } from './charterQueryPrefill';
 import { ChevronLeft, ChevronRight, Clock3, CreditCard, Loader2, MapPin, ShieldCheck, Sparkles } from 'lucide-react';
 import { CocoStepper } from '@/components/coco/CocoUI';
 import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
@@ -170,18 +171,22 @@ function clearInvalidEndDate(s: WizardState): WizardState {
   return s;
 }
 
+// 2026-12-20: 이제 안 파는 K-pop 셔틀로 저장된 견적은 이어 갈 상품이 없다 → 없는 것으로 본다(새 값이 곧 덮는다).
+function loadCharterSnapshot() {
+  const snap = loadWizardSnapshot<CharterSnapshotValues>('charter');
+  return (snap?.values?.state?.service as string | undefined) === 'kpop_shuttle' ? null : snap;
+}
+
 export function CharterWizard({ initialState, onComplete, language = 'en' }: CharterWizardProps) {
   // 2026-05-10 (B9-35 잔여): 마운트 시 24h 이내 미완 snapshot 있으면 modal 노출.
   // initialState (caller 가 명시 prefill) 이 있으면 snapshot 무시 — caller intent 우선.
   const initialSnap = useMemo<CharterSnapshotValues | null>(() => {
     if (initialState && Object.keys(initialState).length > 0) return null;
-    const snap = loadWizardSnapshot<CharterSnapshotValues>('charter');
-    return snap?.values ?? null;
+    return loadCharterSnapshot()?.values || null;
   }, [initialState]);
   const initialSnapStep = useMemo<number>(() => {
     if (initialState && Object.keys(initialState).length > 0) return 1;
-    const snap = loadWizardSnapshot<CharterSnapshotValues>('charter');
-    return snap?.step ?? 1;
+    return loadCharterSnapshot()?.step || 1;
   }, [initialState]);
 
   const [state, setState] = useState<WizardState>(() => {
@@ -357,6 +362,14 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
   //   this, so restoring a saved charter does not move the page.
   const stepTopRef = useRef<HTMLElement>(null);
   const revealOnStepRef = useRef(false);
+  // 공연 전용 밴 링크(/charter#concert-van)로 온 손님에게는 저장된 견적을 바로 묻지 않는다 — 견적 화면까지 올라왔을 때 묻는다.
+  const [atConcert, setAtConcert] = useState(() => window.location.hash === '#concert-van' || isOldConcertLink(new URLSearchParams(window.location.search)));
+  useEffect(() => {
+    if (!atConcert) return;
+    const reached = () => { if ((stepTopRef.current?.getBoundingClientRect().bottom || 0) > window.innerHeight / 2) setAtConcert(false); };
+    window.addEventListener('scroll', reached, { passive: true });
+    return () => window.removeEventListener('scroll', reached);
+  }, [atConcert]);
   const moveToStep = (n: number) => {
     if (n !== currentStep) revealOnStepRef.current = true;
     setCurrentStep(n);
@@ -677,7 +690,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
         // 2026-10-07 customer night: 모바일 차터도 다크 셸이므로 바도 다크(#0a0b14 + 헤어라인 + 라벤더 CTA).
         // 가격 표기·핸들러·게이트는 무변경. 결제 진입 버튼은 PayPal 인지색(#0070BA) 유지.
         return (
-          <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 1100, padding: '12px 16px calc(12px + env(safe-area-inset-bottom))', background: 'var(--charter-bar-bg, rgba(10,11,20,0.94))', backdropFilter: 'var(--charter-bar-blur, blur(20px))', borderTop: '1px solid var(--charter-bar-line, rgba(255,255,255,0.12))', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <div className="charter-mobile-bar" style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 1100, padding: '12px 16px calc(12px + env(safe-area-inset-bottom))', background: 'var(--charter-bar-bg, rgba(10,11,20,0.94))', backdropFilter: 'var(--charter-bar-blur, blur(20px))', borderTop: '1px solid var(--charter-bar-line, rgba(255,255,255,0.12))', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <div style={{ minWidth: 0 }}>
               {stickyAmountKRW != null ? (
                 <>
@@ -702,7 +715,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
       })()}
 
       <ResumeWizardModal
-        open={resumeOpen}
+        open={resumeOpen && !atConcert}
         summary={resumeSummary}
         onContinue={handleResumeContinue}
         onRestart={handleResumeRestart}

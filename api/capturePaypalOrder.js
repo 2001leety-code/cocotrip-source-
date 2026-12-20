@@ -22,6 +22,7 @@ import { internalApiBase } from './_shared/internal-base-url.js';
 import { loadPricingSpec } from './_shared/pricing.js';
 import { bookingVehicleFromSnapshot } from './_shared/charter-extras.js';
 import { concertVanBookingFields } from './_shared/concert-van.js';
+import { isPastCutoff } from './_shared/booking-cutoff.js';
 import {
   isSameOrderProven, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, recordTerminalBeforeRefund, markRefundCompleted, provenFullRefundID,
@@ -412,6 +413,12 @@ export default async function handler(req, res) {
         console.error('[capturePaypalOrder] pre-capture check failed (treated as a refusal, retry later):', orderID, checkErr.message);
         preCaptureBlock = { status: 503, code: checkErr.code === 'PREPAY_CHECK_UNAVAILABLE' ? checkErr.code : 'ORDER_CHECK_UNAVAILABLE', message: 'Could not verify the order right now — please retry', unavailable: true };
       }
+    }
+
+    // 공연 전용 밴: 주문은 마감 전에 만들고 결제를 마감 뒤에 확정하면, 막 결제한 손님이 환불을 못 받는다 → 같은 길로 거절(청구 0).
+    //   이미 PayPal 에서 결제된 주문의 조회·복구는 아래 상태기계가 그대로 이어 간다.
+    if (_snapVan && isPastCutoff(_snapVan.tourDate, _snapVan.tourTime, product)) {
+      preCaptureBlock = { status: 409, code: 'BOOKING_CLOSED', message: 'Online booking for this concert has closed. You were not charged.' };
     }
 
     // 1.5 Attempt record = the old used_paypal_orders lock, now carrying the intent + exclusive claim.
@@ -919,7 +926,7 @@ export default async function handler(req, res) {
       bookingRef: orderID,
       orderID,
       captureID,
-      userEmail: (userEmail || '').toLowerCase(),
+      userEmail: String(userEmail || '').toLowerCase(), // String(): a non-text value must not throw after the money moved
       // 검증된 Firebase 토큰 uid (게스트 결제는 null). 포인트 원장의 유일한 uid 출처.
       uid: verifiedBuyerUid || null,
       payerEmail,

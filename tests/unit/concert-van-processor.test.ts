@@ -22,12 +22,12 @@ vi.mock('../../api/_exchange-rate.js', () => ({ getUsdToKrwRaw: vi.fn(async () =
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => db }));
 const { default: handler } = await import('../../api/booking-processor.js');
 
-async function run(product: string, doc: Record<string, unknown>) {
+async function run(product: typeof RETURN | typeof ROUND, doc: Record<string, unknown>) {
   db = createFakeFirestore({ 'bookings/ORD-VAN-1': {
     ...doc, bookingRef: 'ORD-VAN-1', paymentVerified: true, captureID: 'CAP', amountUSD: '74.00', amountKRW: 100_000, capturedExchangeRate: 1350, payerEmail: 'p@example.invalid', payerName: 'P', paypalEnvironment: 'sandbox',
   } });
   const out = { status: 0, body: null as any };
-  const { tourDate, pickupLocation, dropoffLocation, paxCount, vehicleType, customerPhone } = vanBooking(RETURN);
+  const { tourDate, pickupLocation, dropoffLocation, paxCount, vehicleType, customerPhone } = vanBooking(product);
   await handler({ method: 'POST', headers: { 'x-internal-token': 'secret-tok' }, body: {
     orderID: 'ORD-VAN-1', payerEmail: 'p@example.invalid', payerName: 'P', amount: '74.00', product, tourDate, pickupLocation, dropoffLocation, paxCount, vehicleType, customerPhone, memo: '', language: 'en',
   } } as any, { setHeader() {}, status(c: number) { out.status = c; return this; }, json(b: any) { out.body = b; return this; }, end() { return this; } } as any);
@@ -52,7 +52,8 @@ it('return: mail, voucher, sheet and driver alert get the concert facts and an e
 });
 
 it('round trip: the hotel pickup time is passed on', async () => {
-  await run(ROUND, vanBooking(ROUND));
+  expect((await run(ROUND, vanBooking(ROUND))).status).toBe(200);
+  expect(sent.map((s) => s.to)).toEqual(expect.arrayContaining(['mail', 'voucher', 'sheet', 'dispatch']));
   for (const { to, booking } of sent) expect(booking, to).toMatchObject({ pickupTime: '14:30' });
 });
 

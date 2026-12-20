@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, AlertTriangle, Clock, User, Loader2 } from 'lucide-react';
 import { collection, query, where, onSnapshot, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { concertVanDriverLines, concertVanName } from '@/lib/concertVanAdmin';
 
 interface DispatchEntry {
   id: string;
@@ -11,6 +12,7 @@ interface DispatchEntry {
   tourName: string;
   startTime: number;
   endTime: number;
+  timeText?: string;
   status: 'driving' | 'standby' | 'break' | 'off';
   customer: string;
   pax: number;
@@ -34,6 +36,9 @@ interface BookingDoc {
   vehicleType?: string;
   status?: string;
   adminStatus?: string;
+  tourTime?: string;
+  pickupTime?: string;
+  concertVan?: Record<string, string>;
 }
 
 const HOURS = Array.from({ length: 17 }, (_, i) => i + 6); // 06:00 ~ 22:00
@@ -46,8 +51,10 @@ const STATUS_STYLE: Record<string, { bg: string; label: string }> = {
 };
 
 // productType으로 운행 시간대 추정 (예약 schema에 startHour 없는 경우)
-function inferTimeRange(productType: string): { start: number; end: number } {
+function inferTimeRange({ productType = '', tourTime }: BookingDoc): { start: number; end: number } {
   if (!productType) return { start: 9, end: 18 };
+  // 공연 전용 밴: 시작은 예약에 적힌 호텔 픽업(왕복) 또는 공연 시작(귀가만)부터, 끝은 화면 끝(공연 뒤 귀가)까지 — 겹침 검사가 저녁을 비었다고 보지 않게.
+  if (concertVanName(productType)) return { start: Math.min(22, Math.max(6, Number((tourTime || '18').slice(0, 2)) || 18)), end: 23 };
   if (productType.startsWith('airport')) return { start: 9, end: 11 };
   if (productType.startsWith('kpop')) return { start: 18, end: 22 };
   if (productType.startsWith('ai_planner')) return { start: 9, end: 21 };
@@ -134,15 +141,16 @@ export default function DispatchTimeline() {
     return drivers.map((d) => {
       const driverBookings = bookings.filter((b) => b.driver === d.name);
       const entries: DispatchEntry[] = driverBookings.map((b) => {
-        const range = inferTimeRange(b.productType || '');
+        const range = inferTimeRange(b);
         return {
           id: b.id,
           driver: d.name,
           vehicle: b.vehicleType || d.vehicle || '-',
           bookingId: b.id,
-          tourName: b.productType || '예약',
+          tourName: concertVanName(b.productType) || b.productType || '예약',
           startTime: range.start,
           endTime: range.end,
+          timeText: concertVanDriverLines(b)[0], // 공연 전용 밴: "호텔 픽업: …" 또는 "공연 시작: …" — 귀가만의 시각이 픽업으로 읽히지 않게
           status: 'driving',
           customer: b.bookerName || b.payerName || '-',
           pax: b.paxCount || 0,
@@ -257,7 +265,7 @@ export default function DispatchTimeline() {
                     <div className="absolute bottom-full left-0 mb-1 bg-gray-900 border border-gray-700 rounded-lg p-2 text-xs text-gray-200 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-30 shadow-xl">
                       <div className="font-bold text-white mb-1">{entry.tourName}</div>
                       <div>{entry.customer} ({entry.pax}명)</div>
-                      <div className="flex items-center gap-1 mt-0.5"><Clock className="w-3 h-3" />{entry.startTime}:00 ~ {entry.endTime}:00</div>
+                      <div className="flex items-center gap-1 mt-0.5"><Clock className="w-3 h-3" />{entry.timeText || `${entry.startTime}:00 ~ ${entry.endTime}:00`}</div>
                       <div className="text-gray-400">{entry.vehicle} | {entry.bookingId}</div>
                       {hasConflict && <div className="text-red-400 mt-1 font-bold">차량 충돌 발생</div>}
                     </div>

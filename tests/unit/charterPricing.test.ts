@@ -691,7 +691,7 @@ describe('B-CHT12 — Bus 협의 (가격 숫자 노출 차단) + staria_9 결제
   });
 
   it('옛 kpop_shuttle 은 위저드에서 결제 안 됨 + 값 없음 (2026-12-20, 공연 전용 밴은 공연 화면에서)', () => {
-    const state = { ...baseState, vehicle: 'staria_9' as const, service: 'kpop_shuttle' as const };
+    const state = { ...baseState, vehicle: 'staria_9' as const, service: 'kpop_shuttle' as unknown as typeof baseState.service }; // saved by an old screen
     expect(resolveProductType(state)).toMatchObject({ payable: false, priceKRW: null, productType: null });
     expect(calculateQuote(state)).toMatchObject({ needsCustomQuote: true, vehicleChargeKRW: 0 });
   });

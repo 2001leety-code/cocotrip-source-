@@ -200,18 +200,6 @@ export const EXTRA_CHARGES = {
   vatPercent: (spec.extra_charges as Record<string, unknown>).vat_percent as number | undefined,
 };
 
-// ────────────────────────────────────────
-// 옛 K-pop 셔틀 — 위저드 카드의 공연장 이름만 (값 없음: 파는 것은 공연 전용 밴, concertVan.ts)
-// ────────────────────────────────────────
-export const KPOP_SHUTTLE = {
-  venues: (spec.kpop_shuttle.venues as Array<{
-    name_ko: string; name_en: string; location_ko: string; location_en: string;
-  }>).map(v => ({
-    name: v.name_ko, nameEn: v.name_en,
-    location: v.location_ko, locationEn: v.location_en,
-  })),
-};
-
 // 전세차량 기본 요금 (공항 픽업 편도)
 export const CHARTER_BASE_PRICE = spec.charter_base_price;
 

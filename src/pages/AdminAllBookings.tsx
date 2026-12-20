@@ -22,6 +22,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, RefreshCw, Calendar, Loader2 } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
 import { usePageMeta } from '@/hooks/usePageMeta';
+import { concertVanName } from '@/lib/concertVanAdmin';
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
@@ -363,7 +364,7 @@ export default function AdminAllBookings() {
                     )}
                     <div className="min-w-0">
                       <p className="text-white font-semibold text-sm truncate">
-                        {b.label}
+                        {concertVanName(b.label) || b.label}
                         {b.isTest && <span className="ml-1.5 text-[10px] font-bold text-amber-300">🧪</span>}
                       </p>
                       {b.detail && <p className="text-[11px] text-white/45 truncate">{b.detail}</p>}

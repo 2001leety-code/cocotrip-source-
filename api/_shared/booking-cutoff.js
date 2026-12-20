@@ -6,8 +6,8 @@
  *      공항 픽업/샌딩 · 편도/왕복 이동 · 다일 · 시간제 · K-pop 셔틀 · 위저드 맞춤견적
  *  - 투어(코스·기사·가이드가 붙는 상품): 출발 **8시간** 전 마감
  *      서울 시내/근교 · DMZ · 강원 · 스키 · 경주/전주 · 부산 데이투어 등
- *  - 공연 전용 밴(concert_van_*, 운영자 2026-12-20): **공연 시작** 24시간 전 마감 — 귀가·왕복 같음.
- *      시작 시각은 서버가 공연 목록에서 찾아 넘긴다(concert-van.js). 옛 K-pop 셔틀은 이제 안 판다.
+ *  - 공연 전용 밴(concert_van_*, 운영자 2026-12-20): 왕복 = **호텔 픽업**, 귀가 = **공연 시작** 24시간 전 마감(무료 취소가 끝나는 때와 같다).
+ *      시각은 서버가 정해 넘긴다(concert-van.js). 옛 K-pop 셔틀은 이제 안 판다.
  *  - bus / vip (협의 폼): 검증 X — InquiryForm 별도 endpoint
  *  - AI 플래너: 검증 X — 디지털 상품, 출발 일정 무관 (호출부가 isAiPlannerProduct 로 skip)
  *
@@ -32,7 +32,7 @@
 export const CHARTER_VEHICLE_CUTOFF_HOURS = 1;
 /** 투어 마감 (시간). 코스·기사·가이드 준비가 필요한 상품. */
 export const TOUR_CUTOFF_HOURS = 8;
-/** 공연 전용 밴 마감 (시간, 공연 시작 기준). */
+/** 공연 전용 밴 마감 (시간). 왕복 = 호텔 픽업, 귀가 = 공연 시작 기준. */
 export const CONCERT_VAN_CUTOFF_HOURS = 24;
 
 /**

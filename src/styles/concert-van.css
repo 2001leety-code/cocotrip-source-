@@ -1,0 +1,231 @@
+/*
+ * Concert Private Van section on /charter (src/components/ConcertVanSection.tsx).
+ * Colours, corners and lines are the page's role tokens only, so one sheet serves the night and the cream look.
+ */
+
+.concert-van { margin-top: 16px; scroll-margin-top: 92px; color: var(--ec-text-primary); }
+/* Words stand on the page, what a guest works with stands on cards — as in the quote above it. */
+.concert-van :is(.cv-browse, .cv-form, .cv-summary) {
+  min-width: 0;
+  padding: 20px 16px;
+  border: 1px solid var(--ec-card-line);
+  border-radius: var(--ec-card-radius);
+  background: var(--ec-surface-raised);
+}
+.concert-van :is(h2, h3, p, ul, fieldset, legend) { margin: 0; padding: 0; border: 0; }
+.concert-van ul { list-style: none; }
+.concert-van :is([data-cv-list], [data-cv-show]):focus { outline: none; }
+.concert-van :is(button, a, input, select):focus-visible { outline: 2px solid var(--ec-brand); outline-offset: 2px; }
+
+/* ── Words ── */
+.concert-van .cv-head { max-width: 44rem; }
+.concert-van .cv-title { font-family: var(--ec-night-serif, inherit); font-size: clamp(26px, 7vw, 34px); font-weight: 400; line-height: 1.15; }
+.ec-cream .concert-van .cv-title { font-family: var(--cream-deco); }
+.concert-van .cv-title:is(:lang(ko), :lang(ja), :lang(zh)) { font-family: inherit; font-size: clamp(23px, 6vw, 30px); font-weight: 700; }
+.concert-van .cv-lead { margin-top: 10px; font-size: 16px; line-height: 1.55; color: var(--ec-text-primary); }
+.concert-van .cv-text { font-size: 14px; line-height: 1.5; color: var(--ec-text-secondary); overflow-wrap: anywhere; }
+.concert-van .cv-note { margin-top: 6px; font-size: 14px; line-height: 1.5; color: var(--ec-text-muted); }
+.concert-van .cv-label,
+.concert-van .cv-hotel label {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ec-text-primary);
+}
+.concert-van .cv-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: var(--ec-text-primary);
+}
+/* Inside a sentence the link keeps its 44px touch height without pushing the lines apart. */
+.concert-van :is(.cv-ask, .cv-alert) .cv-link { display: inline; padding-block: 12px; }
+.concert-van .cv-alert { margin-top: 8px; font-size: 14px; line-height: 1.5; color: var(--ec-critical); }
+.concert-van .cv-body { margin-top: 20px; scroll-margin-top: 84px; }
+
+/* ── Find the show ── */
+.concert-van .cv-months { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.concert-van .cv-chip {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--ec-option-line);
+  border-radius: var(--ec-radius-md);
+  background: var(--ec-option-bg);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ec-text-primary);
+}
+.concert-van :is(.cv-chip, .cv-choice, .cv-row, .cv-more, .cv-stepper button) {
+  transition: background-color var(--ec-duration-fast) var(--ec-ease-standard), border-color var(--ec-duration-fast) var(--ec-ease-standard);
+}
+.concert-van :is(.cv-chip, .cv-choice)[aria-pressed='true'] { border-color: var(--ec-option-line-selected); background: var(--ec-option-bg-selected); }
+.concert-van :is(.cv-chip, .cv-choice, .cv-row, .cv-more, .cv-stepper button):active:not(:disabled) { opacity: 0.85; }
+@media (hover: hover) {
+  .concert-van :is(.cv-chip, .cv-choice, .cv-stepper button):not(:disabled):not([aria-pressed='true']):hover { border-color: var(--ec-option-line-hover); }
+  .concert-van .cv-row:not(:disabled):hover { background: var(--ec-brand-wash); }
+  .concert-van .cv-more:hover { border-color: var(--ec-text-primary); background: var(--ec-brand-wash); }
+}
+
+.concert-van .cv-list { margin-top: 16px; border-top: 1px solid var(--ec-line); }
+.concert-van .cv-list > li { border-bottom: 1px solid var(--ec-line); }
+.concert-van .cv-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'name days' 'tour tour' 'venue venue' 'area price';
+  gap: 2px 12px;
+  width: 100%;
+  padding: 14px 0;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ec-text-muted);
+}
+.concert-van .cv-row[aria-current] { background: var(--ec-option-bg-selected); }
+.concert-van .cv-row-name { grid-area: name; font-size: 17px; font-weight: 700; line-height: 1.35; color: var(--ec-text-primary); }
+.concert-van .cv-row-tour { grid-area: tour; overflow-wrap: anywhere; }
+.concert-van .cv-row-venue { grid-area: venue; }
+.concert-van .cv-row-area { grid-area: area; }
+.concert-van .cv-row-days { grid-area: days; align-self: center; font-weight: 600; text-align: right; color: var(--ec-text-primary); }
+.concert-van .cv-row-days small { display: block; font-size: 13px; font-weight: 400; color: var(--ec-text-muted); }
+.concert-van .cv-row-price { grid-area: price; align-self: end; white-space: nowrap; font-weight: 600; text-align: right; color: var(--ec-text-primary); }
+.concert-van .cv-row:disabled { cursor: not-allowed; }
+.concert-van .cv-row:disabled span { color: var(--ec-text-muted); }
+.concert-van .cv-more {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 16px;
+  border: 1px solid var(--ec-button-secondary-line);
+  border-radius: var(--ec-button-radius);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ec-button-secondary-fg);
+}
+
+/* ── Fill the ride ── */
+.concert-van .cv-book { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.concert-van .cv-book[hidden] { display: none; }
+.concert-van .cv-show { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 4px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--ec-line); }
+.concert-van .cv-show-name { font-size: 20px; font-weight: 700; line-height: 1.3; }
+.concert-van .cv-step { min-width: 0; margin-top: 24px; }
+.concert-van :is(.cv-days, .cv-rides) { display: grid; gap: 8px; margin-top: 10px; }
+.concert-van .cv-days { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+.concert-van .cv-choice {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-height: 56px;
+  padding: 10px 12px;
+  border: 1px solid var(--ec-option-line);
+  border-radius: var(--ec-radius-md);
+  background: var(--ec-option-bg);
+  text-align: left;
+  color: var(--ec-text-primary);
+}
+.concert-van :is(.cv-choice, .cv-row):disabled { opacity: 1 !important; } /* "Booking closed" has to be readable */
+.concert-van .cv-choice:disabled { cursor: not-allowed; border-style: dashed; background: none; }
+.concert-van .cv-choice:disabled :is(.cv-choice-name, .cv-choice-price, b) { color: var(--ec-text-muted); }
+.concert-van .cv-choice-name { font-size: 15px; font-weight: 700; line-height: 1.4; }
+.concert-van .cv-choice-note { font-size: 14px; line-height: 1.45; color: var(--ec-text-muted); }
+.concert-van .cv-ride { padding: 14px; }
+.concert-van .cv-choice-price { margin-top: 8px; font-size: 14px; }
+.concert-van .cv-choice-price b { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.concert-van .cv-choice-price small { display: block; font-size: 14px; color: var(--ec-text-muted); }
+
+.concert-van .cv-people { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.concert-van .cv-stepper { display: flex; flex: none; align-items: center; gap: 4px; }
+.concert-van .cv-stepper button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--ec-option-line);
+  border-radius: var(--ec-radius-md);
+  background: var(--ec-option-bg);
+  color: var(--ec-text-primary);
+}
+.concert-van .cv-stepper button:disabled { cursor: not-allowed; opacity: 0.4; }
+.concert-van .cv-stepper svg { width: 18px; height: 18px; }
+.concert-van .cv-stepper output { min-width: 40px; font-size: 18px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+
+.concert-van .cv-field {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+  padding: 0 14px;
+  border: 1px solid var(--ec-field-line);
+  border-radius: var(--ec-radius-md);
+  background-color: var(--ec-field-bg);
+  font-size: 16px;
+  color: var(--ec-text-primary);
+}
+.concert-van .cv-field[aria-invalid='true'] { border-color: var(--ec-critical); }
+.concert-van .cv-select { display: grid; position: relative; margin-top: 10px; }
+.concert-van .cv-select select { appearance: none; margin-top: 0; padding-right: 40px; }
+/* 10px + the empty edge of the icon = the 14px of the text on the left. */
+.concert-van .cv-select svg { position: absolute; top: 50%; right: 10px; width: 18px; height: 18px; margin-top: -9px; color: var(--ec-text-muted); pointer-events: none; }
+.concert-van .cv-hotel label { color: var(--ec-text-primary) !important; }
+/* The chosen hotel looks like every other chosen thing here. One we cannot serve does not. */
+.concert-van .cv-hotel [class*='border-emerald'] { border-color: var(--ec-option-line-selected) !important; background: var(--ec-option-bg-selected) !important; }
+.concert-van .cv-hotel :is(svg[class*='text-emerald'], button) { color: var(--ec-text-primary) !important; }
+.concert-van .cv-hotel[data-invalid] [class*='border-emerald'] { border-color: var(--ec-critical) !important; background: none !important; }
+.concert-van .cv-hotel[data-invalid] svg[class*='text-emerald'] { display: none; }
+body[data-concert-van] .charter-mobile-bar { display: none !important; }
+/* The chosen hotel is what the driver goes to: show all of its name and address. */
+.concert-van .cv-hotel .truncate { overflow: visible; white-space: normal; }
+.concert-van select.cv-field option { background: var(--ec-surface-raised); color: var(--ec-text-primary); }
+.concert-van .cv-field:disabled { opacity: 0.5; }
+
+/* ── Price and payment ── */
+.concert-van .cv-facts { font-size: 14px; line-height: 1.6; color: var(--ec-text-secondary); }
+.concert-van .cv-facts li:first-child { font-weight: 700; color: var(--ec-text-primary); }
+.concert-van .cv-total { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 12px; margin: 16px 0 10px; }
+.concert-van .cv-total .cv-label { font-size: 15px; }
+.concert-van .cv-total strong { font-size: 26px; font-weight: 700; line-height: 1.2; text-align: right; font-variant-numeric: tabular-nums; }
+.concert-van .cv-total > span:nth-of-type(2) { grid-column: 2; font-size: 15px; text-align: right; color: var(--ec-text-secondary); }
+.concert-van .cv-total small { grid-column: 2; font-size: 13px; text-align: right; color: var(--ec-text-muted); }
+.concert-van .cv-missing { margin-top: 12px; font-size: 14px; line-height: 1.5; color: var(--ec-text-primary); }
+.concert-van .cv-pay { margin-top: 16px; }
+/* index.css repaints the PayPal panel on phones for a white sheet, with !important. Here it stands on the page's own panel. */
+.concert-van .cocotrip-mobile-paypal [class*='text-white'] { color: var(--ec-text-primary) !important; }
+.concert-van .cocotrip-mobile-paypal [class*='text-white/'] { color: var(--ec-text-muted) !important; }
+.concert-van .cocotrip-mobile-paypal [class*='bg-white/'] { background: var(--ec-option-bg) !important; }
+.concert-van .cocotrip-mobile-paypal [class*='border-white/'] { border-color: var(--ec-option-line) !important; }
+.concert-van .cocotrip-mobile-paypal [class*='text-red-'] { color: var(--ec-critical) !important; }
+.concert-van .cocotrip-mobile-paypal [class*='text-amber-'] { color: var(--ec-notice) !important; }
+.concert-van .cocotrip-mobile-paypal > button[style*=' 112'],
+.concert-van .cocotrip-mobile-paypal > button[style*=' 112'] span { color: #fff !important; }
+.concert-van .cocotrip-mobile-paypal > button > .flex-col > span:last-child { font-size: 13px; }
+
+.concert-van .cv-rules { padding-top: 8px; }
+.concert-van .cv-rules ul { margin-top: 8px; padding-left: 18px; list-style: disc; }
+.concert-van .cv-rules li { margin-top: 6px; font-size: 14px; line-height: 1.6; color: var(--ec-text-secondary); }
+.concert-van .cv-ask { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--ec-line); font-size: 14px; line-height: 1.5; color: var(--ec-text-secondary); }
+
+@media (min-width: 640px) {
+  .concert-van { margin: 56px 16px 0; } /* the side edges of the quote's cards */
+  .concert-van :is(.cv-browse, .cv-form, .cv-summary) { padding: 24px; }
+  .concert-van .cv-rides { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 900px) {
+  .concert-van .cv-more { width: auto; padding: 0 24px; }
+  .concert-van .cv-row {
+    grid-template-columns: 148px minmax(0, 1.5fr) minmax(0, 1fr) 150px;
+    grid-template-areas: 'days name venue price' 'days tour area price';
+    gap: 2px 24px;
+    align-items: baseline;
+    padding: 14px 8px;
+  }
+  .concert-van .cv-row-days { align-self: start; padding-top: 2px; text-align: left; }
+  .concert-van .cv-row-venue { color: var(--ec-text-primary); }
+  .concert-van .cv-row-price { align-self: center; }
+  .concert-van .cv-book { grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; }
+  .concert-van .cv-summary { position: sticky; top: 84px; align-self: start; }
+  .concert-van .cv-rules { grid-column: 1 / -1; }
+}

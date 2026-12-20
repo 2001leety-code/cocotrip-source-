@@ -4,7 +4,6 @@ import { useEffect, useMemo } from 'react';
 import {
   AIRPORT_TRANSFER_PRICES,
   DAILY_TOUR_PRICES,
-  KPOP_SHUTTLE,
   DISTANCE_MATRIX,
 } from '@/data/charterPricing';
 import type { WizardState } from './types';
@@ -16,7 +15,6 @@ import { translations } from '@/i18n';
 import {
   airportDestinationLabel,
   dayTourDestinationLabel,
-  kpopVenueLabel,
   matrixDestinationLabel,
 } from './destinationDisplayLabels';
 // 어느 출발지에서 어떤 카드가 보이는지 정하는 표(순수 파일 — 화면 파일은 부품만 내보낸다).
@@ -136,17 +134,6 @@ export function Step3Destination({ state, patch, language = 'en' }: Props) {
         const v = matrix[k];
         const destKey = k.split('→')[1];
         list.push({ key: destKey, title: matrixDestinationLabel(destKey, language), sub: `${v.km}km · ~${v.hours}h` });
-      }
-    } else if (state.service === 'kpop_shuttle') {
-      for (const venue of KPOP_SHUTTLE.venues) {
-        const display = kpopVenueLabel(
-          venue.nameEn,
-          venue.name,
-          venue.locationEn,
-          venue.location,
-          language,
-        );
-        list.push({ key: venue.name, title: display.title, sub: display.sub });
       }
     }
     return list;

@@ -119,12 +119,12 @@ describe('결제 요약 2곳 — destinationKey 를 raw 로 보여주지 않고 
 
 // 2026-10-24: CharterWizard 요약의 서비스·출발 행도 raw 키(airport_transfer · ICN · SEL_METRO)를 보이지 않는다.
 describe('CharterWizard 요약 — 서비스·출발 행 4개 언어 (raw 키 미노출)', () => {
-  const SERVICES = ['airport_transfer', 'day_tour', 'multi_day', 'kpop_shuttle', 'transfer'];
+  const SERVICES = ['airport_transfer', 'day_tour', 'multi_day', 'transfer'];
   const ORIGINS = ['ICN', 'GMP', 'PUS', 'CJU', 'TAE', 'CJJ', 'MWX', 'KWJ', 'RSU', 'USN', 'SEL_METRO', 'BUS_METRO'];
 
-  it.each(LANGS)('%s: 서비스 5종이 Step2 카드 라벨로 보인다 (키·밑줄 미노출)', (lang) => {
+  it.each(LANGS)('%s: 서비스 4종이 Step2 카드 라벨로 보인다 (키·밑줄 미노출)', (lang) => {
     const step2 = getWizardI18n(lang);
-    const expected = [step2.svcAirport, step2.svcDayTour, step2.svcMultiDay, step2.svcKpop, step2.svcTransfer];
+    const expected = [step2.svcAirport, step2.svcDayTour, step2.svcMultiDay, step2.svcTransfer];
     SERVICES.forEach((key, i) => {
       const label = serviceModeLabel(key, lang);
       expect(label, key).toBe(expected[i]);
@@ -160,9 +160,9 @@ describe('CharterWizard 요약 — 서비스·출발 행 4개 언어 (raw 키 �
   });
 
   // 2026-10-24 r2: 결제 패널(CharterNewPage PaymentPanel)도 같은 두 함수 — 로컬 SERVICE_LABEL('intercity' 키 → 'transfer' raw 노출) 제거.
-  it.each(LANGS)('%s: 결제 패널 서비스 5종 — transfer 포함 raw 값 미노출 (serviceModeLabel)', (lang) => {
+  it.each(LANGS)('%s: 결제 패널 서비스 4종 — transfer 포함 raw 값 미노출 (serviceModeLabel)', (lang) => {
     const step2 = getWizardI18n(lang);
-    const expected = [step2.svcAirport, step2.svcDayTour, step2.svcMultiDay, step2.svcKpop, step2.svcTransfer];
+    const expected = [step2.svcAirport, step2.svcDayTour, step2.svcMultiDay, step2.svcTransfer];
     SERVICES.forEach((key, i) => {
       const label = serviceModeLabel(key, lang) || '-';
       expect(label, key).toBe(expected[i]); // Step2 카드 라벨 그대로(폴백 아님)

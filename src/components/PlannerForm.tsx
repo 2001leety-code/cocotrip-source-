@@ -17,7 +17,7 @@ const CATEGORIES = [
 
 const KPOP_DETAILS = [
   'BTS 성지', 'aespa·NewJeans', 'HYBE 인사이트', 'SM·YG·JYP 투어',
-  '뮤직쇼 관람', '홍대 K-pop 클럽', '콘서트 셔틀',
+  '뮤직쇼 관람', '홍대 K-pop 클럽', '공연 전용 밴',
   'K-드라마 촬영지', '아이돌 카페', '굿즈 쇼핑(덕후)',
 ];
 

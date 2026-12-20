@@ -17,6 +17,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
+import { concertVanDriverLines, concertVanName } from '@/lib/concertVanAdmin';
 
 // --- Types ---
 type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'blocked';
@@ -48,6 +49,8 @@ interface Booking {
   extraCost?: number;
   memo?: string;
   pickup?: string;
+  /** 공연 전용 밴만: 기사 배차 글과 같은 줄(호텔 픽업 · 공연 시작 · 공연장 · 호텔). 귀가만은 픽업 시각이 없다. */
+  vanLines?: string[];
   requireCarSeat?: boolean;
   requirePicket?: boolean;
   actualEndTime?: string;
@@ -94,6 +97,9 @@ interface FirestoreBooking {
   adminStatus?: string;       // admin-overridden status (pending/confirmed/completed)
   tourDate?: string;
   pickupLocation?: string;
+  dropoffLocation?: string;
+  pickupTime?: string;
+  concertVan?: Record<string, string>;
   vehicleType?: string;
   driver?: string;
   driverChatId?: number;
@@ -132,7 +138,8 @@ function mapFirestoreToBooking(id: string, data: FirestoreBooking): Booking {
     date: (data.tourDate || '').slice(0, 10),
     customer: data.bookerName || data.payerName || data.userEmail || '-',
     pax: Number(data.paxCount || 0),
-    tourName: data.productType || '예약',
+    tourName: concertVanName(data.productType) || data.productType || '예약',
+    vanLines: concertVanDriverLines(data),
     status,
     pickup: data.pickupLocation || '',
     price: priceUSD || 0,
@@ -723,7 +730,9 @@ export default function AdminCalendar() {
                             </div>
                             <div className="flex items-center gap-2">
                               <MapPin className="w-4 h-4 text-gray-500" />
-                              <span>{booking.pickup || '미지정'}</span>
+                              {booking.vanLines?.length
+                                ? <span className="min-w-0 break-words">{booking.vanLines.map((line) => <span key={line} className="block">{line}</span>)}</span>
+                                : <span>{booking.pickup || '미지정'}</span>}
                             </div>
                             {(booking.tourDuration || booking.extraCharge) && (
                               <div className="flex items-center gap-2 text-gray-400 mt-1 bg-[#0a0b14] p-2 rounded-lg">

@@ -186,8 +186,8 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
   let receiptIsPackage = false;
 
   if (!isInquiryOnly(vehicle)) {
-    if (mode === 'kpop_shuttle') {
-      // 2026-12-20: 옛 셔틀 값은 없어졌다. 공연은 공연 화면의 전용 밴으로만 판다(서버도 옛 코드 주문을 거절).
+    if ((mode as string) === 'kpop_shuttle') {
+      // 2026-12-20: 이제 안 파는 상품 — 옛 화면이 저장한 값이 들어와도 다른 상품의 값으로 흘러가지 않게 한다(값 없음).
       needsCustomQuote = true;
     } else if (mode === 'airport_transfer') {
       // 1. 권역 정의 (AIRPORT_TRANSFER_PRICES) 우선
@@ -324,9 +324,8 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
     // 옵션/할증(야간·멀티데이 할인) 전에 가산. 표시가==청구가(P311): 백엔드(createPaypalOrder/
     // charter-multiday-price/tour-price)도 동일 SSOT 로 가산. 9인승(staria_9)=0.
     //   ⚠️ transfer 는 위 calcTransferQuote 가 자체적으로 프리미엄을 포함하므로 여기서 제외(중복 방지).
-    //   ⚠️ kpop_shuttle 은 차량 단일 정액 셔틀 상품(백엔드 vehicle 무관)이라 프리미엄 미적용.
     const captainPremium = CAPTAIN_PREMIUM_KRW[vehicle] ?? 0;
-    if (captainPremium > 0 && vehicleChargeKRW > 0 && mode !== 'transfer' && mode !== 'kpop_shuttle') {
+    if (captainPremium > 0 && vehicleChargeKRW > 0 && mode !== 'transfer') {
       vehicleChargeKRW += captainPremium;
     }
   }
@@ -447,7 +446,6 @@ function hasSpecOrMatrixPrice(state: WizardState): boolean {
   if (!state.service) return false;
   const vehicle = state.vehicle;
   if (!vehicle || isInquiryOnly(vehicle)) return false;
-  if (state.service === 'kpop_shuttle') return true;
   if (state.service === 'airport_transfer' && state.destinationKey && AIRPORT_TRANSFER_PRICES[state.destinationKey]) return true;
   if (state.service === 'day_tour' && state.destinationKey && DAILY_TOUR_PRICES[state.destinationKey]) return true;
   if (state.origin) {

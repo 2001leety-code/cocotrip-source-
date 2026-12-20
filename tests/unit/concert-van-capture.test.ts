@@ -2,7 +2,7 @@
  * capturePaypalOrder + concert private van: the booking document and the processor payload come from the order snapshot,
  * whatever the capture request says. Everything external is faked (same set-up as payment-recovery-capture-single).
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryDb, fakeRes, providerFetch, completedOrder, type MemoryDb } from './helpers/payment-recovery-fixture';
 import { HOTEL, PHONE, RETURN, ROUND, vanBooking, type VanCode } from './helpers/concert-van-fixture';
 import { newCheckoutCapability, checkoutCookie } from '../../api/_shared/payment-fulfillment-recovery.js';
@@ -61,6 +61,8 @@ beforeEach(() => {
   effects.processor.mockResolvedValue({ ok: true, status: 200, outcome: 'completed' });
 });
 
+afterEach(() => { vi.useRealTimers(); });
+
 const expectedDoc = (code: VanCode) => ({ ...vanBooking(code), paxCount: 4, amountUSD: '74.00', amountKRW: 100_000 });
 
 describe.each([RETURN, ROUND] as const)('%s', (code) => {
@@ -86,6 +88,44 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     expect((await call({ ...LIES, memo: 'other', tourDate: '2031-01-01' })).status).toBe(200);
     expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject(expectedDoc(code));
     expect(provider.calls).toHaveLength(1);
+  });
+
+  // 24 h before: return = the 18:00 show, round trip = the 14:30 pickup, both 2 January KST.
+  const line = Date.parse(code === RETURN ? '2027-01-01T18:00:00+09:00' : '2027-01-01T14:30:00+09:00');
+  const at = (ms: number) => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(ms); };
+
+  it('approved in time but confirmed after booking closed → not charged, no booking; at the line it still goes through', async () => {
+    seed(code);
+    at(line + 1);
+    expect(await call()).toMatchObject({ status: 409, body: { preCaptureCode: 'BOOKING_CLOSED' } });
+    expect(provider.calls, 'PayPal was never asked to take money').toHaveLength(0);
+    expect(db.rows.has(`bookings/${ORDER}`)).toBe(false);
+
+    db = memoryDb();
+    effects.store.db = db.db;
+    seed(code);
+    at(line);
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
+    expect((await call()).status).toBe(200);
+  });
+
+  it('money already taken before closing: the booking is still written afterwards', async () => {
+    seed(code);
+    at(line - 1000);
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
+    for (let i = 0; i < 3; i++) db.failNext('bookings/');
+    expect((await call()).status).toBe(202);
+    at(line + 3_600_000);
+    expect((await call()).status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject(expectedDoc(code));
+    expect(provider.calls).toHaveLength(1);
+  });
+
+  it('an e-mail that is not text cannot break the booking after the payment', async () => {
+    seed(code);
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
+    expect((await call({ ...LIES, userEmail: 123 })).status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ userEmail: '123' });
   });
 
   it('a snapshot without usable concert data is refused before the money moves', async () => {

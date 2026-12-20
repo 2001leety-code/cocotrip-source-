@@ -82,7 +82,7 @@ export function HeroCards({ t }: HeroCardsProps) {
             <div className={BLUR_BLOB} />
             <div className={ICON_WRAP}><Car className={ICON_CLS} /></div>
             <h3 className={TITLE_CLS}>{hc.charterTitle || '전세차량 예약'}</h3>
-            <p className={LINE1_CLS}>{hc.charterLine1 || '공항 픽업 · 일일 투어 · K-pop 셔틀'}</p>
+            <p className={LINE1_CLS}>{hc.charterLine1 || '공항 픽업 · 일일 투어 · 공연 전용 밴'}</p>
             <p className={LINE2_CLS}>{hc.charterLine2 || '전용 차량 즉시 견적'}</p>
             <div className={CTA_CLS}>
               <span>{hc.charterCta || '견적 요청하기'}</span>

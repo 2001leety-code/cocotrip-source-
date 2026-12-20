@@ -139,11 +139,6 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
     };
   }
 
-  // 옛 K-pop 셔틀은 이제 안 판다(2026-12-20) — 공연은 공연 화면의 전용 밴으로만. 서버도 옛 코드 주문을 거절한다.
-  if (state.service === 'kpop_shuttle') {
-    return { productType: null, priceKRW: null, passengers: pax, payable: false, reason: '공연 전용 밴은 공연 화면에서 예약' };
-  }
-
   // 도시간 transfer(편도/왕복 1회 이동) 즉시결제 (2026-06-02). VITE_FEATURE_TRANSFER_CHECKOUT(프론트) +
   // FEATURE_TRANSFER_CHECKOUT(백엔드) 둘 다 ON. 매트릭스 매칭 + staria/sprinter. 가격 = calcTransferQuote
   // (편도 km×1500 / 왕복 ×2, 쿠폰 5%/10% + VAT) = backend SSOT (P311). service='transfer' 는 항상 여기서 종료.

@@ -103,7 +103,7 @@ export function checkConcertVanOrder({ spec, concerts, body, now = new Date() })
   if (!show || !krw) return refuse('CONCERT_NOT_FOUND', 'This concert date is not available. Please choose a date from the list.');
 
   const { passengers } = body;
-  if (!Number.isInteger(passengers) || passengers < 1 || passengers > spec.concert_van.max_passengers) {
+  if (!Number.isInteger(passengers) || passengers < 1 || !(passengers <= spec.concert_van.max_passengers)) {
     return refuse('INVALID_PASSENGERS', `One van takes 1 to ${spec.concert_van.max_passengers} people`);
   }
   if (typeof body.expectedUSD !== 'number' || !(body.expectedUSD > 0)) return refuse('MISSING_EXPECTED_AMOUNT', 'The displayed amount is missing. Please refresh and try again.');
@@ -192,15 +192,15 @@ export function concertVanDriverLines(booking) {
     `공연장: ${venueKo}`,
     `공연: ${artist} — ${title}`,
     `호텔: ${b.hotel}`,
-    `${b.roundTrip ? '돌아오는 길' : '귀가'}: 공연이 끝난 뒤 공연장에서 탑승`,
+    `${b.roundTrip ? '돌아오는 길' : '귀가'}: 공연이 끝난 뒤 공연장에서 탑승 (끝나고 60분까지 대기)`,
   ];
 }
 
 const GUEST = {
-  en: { concert: 'Concert', start: 'Show starts', venue: 'Venue', back: 'Ride back', time: (t) => `${t} (Korea time)`, board: 'Board at the venue after the show ends.' },
-  ja: { concert: '公演', start: '開演', venue: '会場', back: 'お帰り', time: (t) => `${t}（韓国時間）`, board: '終演後、会場でご乗車いただきます。' },
-  zh: { concert: '演出', start: '开演时间', venue: '场馆', back: '返程', time: (t) => `${t}（韩国时间）`, board: '演出结束后在场馆上车。' },
-  ko: { concert: '공연', start: '공연 시작', venue: '공연장', back: '귀가', time: (t) => `${t} (한국 시간)`, board: '공연이 끝난 뒤 공연장에서 탑승합니다.' },
+  en: { concert: 'Concert', start: 'Show starts', venue: 'Venue', back: 'Ride back', time: (t) => `${t} (Korea time)`, board: 'Board at the venue after the show ends. The driver waits for up to 60 minutes after the end of the show.' },
+  ja: { concert: '公演', start: '開演', venue: '会場', back: 'お帰り', time: (t) => `${t}（韓国時間）`, board: '終演後、会場でご乗車いただきます。ドライバーは終演から60分までお待ちします。' },
+  zh: { concert: '演出', start: '开演时间', venue: '场馆', back: '返程', time: (t) => `${t}（韩国时间）`, board: '演出结束后在场馆上车，司机最多等候至散场后60分钟。' },
+  ko: { concert: '공연', start: '공연 시작', venue: '공연장', back: '귀가', time: (t) => `${t} (한국 시간)`, board: '공연이 끝난 뒤 공연장에서 탑승합니다. 기사는 공연이 끝나고 60분까지 기다립니다.' },
 };
 
 /** Guest rows [label, value] for the confirmation mail and the voucher, next to their pickup / destination rows (not escaped). [] for other products. */

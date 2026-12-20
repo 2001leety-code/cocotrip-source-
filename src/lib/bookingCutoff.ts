@@ -13,7 +13,7 @@
 export const CHARTER_VEHICLE_CUTOFF_HOURS = 1;
 /** 투어 마감 (시간). 코스·기사·가이드 준비가 필요한 상품. */
 export const TOUR_CUTOFF_HOURS = 8;
-/** 공연 전용 밴 마감 (시간). 기준은 픽업이 아니라 **공연 시작** — 화면은 src/data/concertVan.ts 로 본다. */
+/** 공연 전용 밴 마감 (시간). 왕복 = 호텔 픽업, 귀가 = 공연 시작 기준 — 화면은 src/data/concertVan.ts 로 본다. */
 export const CONCERT_VAN_CUTOFF_HOURS = 24;
 
 /**

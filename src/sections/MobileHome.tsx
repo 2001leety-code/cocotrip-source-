@@ -92,7 +92,7 @@ export function MobileHome({ t: _t }: MobileHomeProps) {
   const svcButtons = [
     { icon: Car, label: m.svcCharter || 'Charter', sub: m.svcCharterSub || 'Vehicle', link: '/charter', color: '#B668FC' },
     { icon: Sparkles, label: m.svcPlanner || 'Trip Planner', sub: m.svcPlannerSub || 'Itinerary', link: '/planner', color: '#FF6B9D' },
-    { icon: Music2, label: m.svcKpop || 'K-pop', sub: m.svcKpopSub || 'Shuttle', link: '/charter', color: '#C850C0' },
+    { icon: Music2, label: m.svcKpop || 'K-pop', sub: m.svcKpopSub || 'Concert van', link: '/charter#concert-van', color: '#C850C0' },
   ];
 
   const trustBadges = [

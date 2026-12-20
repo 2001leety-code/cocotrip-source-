@@ -137,7 +137,6 @@ const DevTransitTest = import.meta.env.DEV
 import { MobileBottomNav, MobileBottomSpacer } from '@/components/MobileBottomNav';
 import { CommandPaletteProvider } from '@/components/CommandPalette';
 // 비-critical UI는 lazy로 분리해서 first paint 줄임 (Suspense fallback=null 허용 — popup/toast는 보이지 않다가 로드 완료되면 등장).
-// KpopConcertPopup 플로팅 배너 제거 (운영자 지시 2026-07-03) — 재활성화 시 lazy import + <KpopConcertPopup /> 복원
 const ChatWidget = lazy(() => import('@/components/ChatWidget').then(m => ({ default: m.ChatWidget })));
 const PWAUpdatePrompt = lazy(() => import('@/components/PWAUpdatePrompt').then(m => ({ default: m.PWAUpdatePrompt })));
 const CookieBanner = lazy(() => import('@/components/CookieBanner'));
@@ -169,7 +168,7 @@ function HomePage() {
 
   usePageMeta({
     title: t.pageMeta?.home?.title ||'CocoTrip — Premium Korea Travel',
-    description: t.pageMeta?.home?.description ||'Private tours, charter vehicles, custom Korea itineraries built from real local routes, your city, dates & trip style. Airport pickup, K-pop shuttle, day tours across Seoul, Busan, Gyeongju & more.',
+    description: t.pageMeta?.home?.description ||'Private tours, charter vehicles, custom Korea itineraries built from real local routes, your city, dates & trip style. Airport pickup, concert private van, day tours across Seoul, Busan, Gyeongju & more.',
     ogImage: '/hero-seoul-real.webp',
   });
 
@@ -231,7 +230,6 @@ function GlobalWidgets() {
       {/* PageViewTracker 는 App 레벨로 옮겼다 — 여기 두면 위 `/mood` early-return 에 막혀
           계측이 통째로 죽는다(2026-08-05). 상세는 App.tsx 의 마운트 지점 주석. */}
 
-      {/* KpopConcertPopup 플로팅 배너 — 운영자 지시로 제거 (2026-07-03). 컴포넌트·차터 kpop 탭 섹션은 유지 */}
       {!isBareLanding && <MobileBottomNav />}
       <Suspense fallback={null}>
         <CookieBanner />

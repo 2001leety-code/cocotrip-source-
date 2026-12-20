@@ -1,0 +1,309 @@
+// @vitest-environment jsdom
+/**
+ * Concert Private Van section (/charter#concert-van) with the real payment button, offline.
+ * Locks what costs a guest money or a ride: the exact order body, the shown price = expectedUSD, nothing left over from
+ * another show, closed days, hotels outside Seoul, and a sentence to act on for every refusal of the order API.
+ */
+import React from 'react';
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { loadLocale, type Language } from '../../src/i18n';
+import { CONCERTS, HOTEL_ADDRESS, HOTEL_NAME, PHONE, RETURN, ROUND, SPEC, tablePrice, usdOf } from './helpers/concert-van-fixture';
+import { checkConcertVanOrder } from '../../api/_shared/concert-van.js';
+import { getCutoffHours } from '../../api/_shared/booking-cutoff.js';
+import { concertVanBoarding } from '../../src/data/concertVan';
+
+const fake = vi.hoisted(() => ({ language: 'en', t: {} as Record<string, unknown>, concerts: [] as unknown[], authFetch: vi.fn(), coupons: [] as unknown[] }));
+vi.mock('@/data/kpopConcerts', () => ({ getUpcomingConcerts: () => fake.concerts }));
+vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: fake.language, t: fake.t }) }));
+vi.mock('@/lib/authFetch', () => ({ authFetch: fake.authFetch }));
+vi.mock('@/lib/posthog', () => ({ track: vi.fn() }));
+vi.mock('@/lib/analytics', () => ({ trackPaidConversion: vi.fn(), trackBeginCheckout: vi.fn(), getAttributionSnapshot: () => null }));
+vi.mock('@/hooks/useLoyalty', () => ({ useLoyalty: () => ({ activeCoupons: fake.coupons }) }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: vi.fn(), auth: { currentUser: null } }));
+vi.mock('@/lib/firebase', () => ({ auth: {}, db: {} }));
+vi.mock('@/lib/haptic', () => ({ haptic: vi.fn() }));
+vi.mock('@/lib/connectEmail', () => ({ blockCouponForMissingEmail: () => false }));
+vi.mock('@/lib/discountFlags', () => ({ discountV2Enabled: () => true }));
+vi.mock('@/components/GuestSignupNudge', () => ({ GuestSignupNudge: () => null }));
+vi.mock('../../src/components/PayPalQrPanel', () => ({ PayPalQrPanel: () => <div>QR PANEL</div> }));
+// The real search box has its own tests; here a hotel is one tap. Korean original kept apart from what the guest reads, as the real one does.
+vi.mock('@/components/charter/AddressAutocomplete', () => ({
+  AddressAutocomplete: ({ value, onChange, label }: { value?: { name: string }; onChange: (v: unknown) => void; label: string }) => (
+    <div>
+      <span>{label}</span>
+      {value ? <p>{value.name}</p> : null}
+      <button type="button" onClick={() => onChange({ name: 'Guest Name Hotel', address: 'Guest address', lat: 0, lng: 0, originalName: HOTEL_NAME, originalAddress: HOTEL_ADDRESS })}>pick Seoul</button>
+      <button type="button" onClick={() => onChange({ name: 'Busan Hotel', address: 'Busan', lat: 0, lng: 0, originalName: '가상 호텔', originalAddress: '부산광역시 해운대구 가상로 2' })}>pick Busan</button>
+    </div>
+  ),
+}));
+
+import { ConcertVanSection } from '../../src/components/ConcertVanSection';
+
+type Copy = { [key: string]: string } & { errors: Record<string, string> };
+let c: Copy;
+let buttons: Array<{ createOrder: () => string; onApprove: (d: { orderID: string }) => Promise<void> }>;
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const pay = async () => (await screen.findByText(String((fake.t.planner as Record<string, string>).paypalBookBtn), {}, { timeout: 15_000 })).closest('button') as HTMLButtonElement;
+const row = (artist: string) => screen.getByText(artist, { selector: '.cv-row-name' }).closest('button') as HTMLButtonElement;
+const days = () => [...document.querySelectorAll<HTMLButtonElement>('.cv-days button')];
+const bodies = () => fake.authFetch.mock.calls.filter(([url]) => url === '/api/createPaypalOrder').map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+const answer = (status: number, json: unknown) => fake.authFetch.mockImplementation(async () => ({ ok: status < 300, status, json: async () => json }));
+const created = { ok: true, data: { orderID: 'ORD-1', usdAmount: '1.00', krwAmount: 1, currentRate: 1350, displayKRW: '', displayUSD: '' } };
+
+async function show(language: Language = 'en') {
+  fake.language = language;
+  fake.t = await loadLocale(language) as unknown as Record<string, unknown>;
+  c = fake.t.concertVan as Copy;
+  return render(<MemoryRouter initialEntries={['/charter']}><ConcertVanSection userEmail="" /></MemoryRouter>);
+}
+function typePhone(value = PHONE) {
+  const input = screen.getByLabelText(c.phone);
+  fireEvent.change(input, { target: { value } });
+  fireEvent.blur(input);
+}
+/** Fixture One (Seoul): first day, ride, hotel, phone and for the round trip a pickup time. */
+async function complete(ride: typeof RETURN | typeof ROUND, artist = 'Fixture One', day = 0, pickup = '16:00') {
+  fireEvent.click(row(artist));
+  if (days().length > 1) fireEvent.click(days()[day]);
+  fireEvent.click(button(new RegExp(`^${ride === ROUND ? c.roundtrip : c.return}`)));
+  fireEvent.click(button('pick Seoul'));
+  if (ride === ROUND) fireEvent.change(screen.getByLabelText(c.pickup), { target: { value: pickup } });
+  typePhone();
+  return pay();
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T13:00:00Z') }); // 22:00 on 30 December in Korea
+  vi.clearAllMocks();
+  localStorage.clear();
+  fake.concerts = CONCERTS;
+  fake.coupons = [];
+  buttons = [];
+  answer(200, created);
+  vi.stubEnv('VITE_PAYPAL_CLIENT_ID', 'offline-client');
+  (window as unknown as { paypal: unknown }).paypal = { Buttons: (cfg: (typeof buttons)[number]) => { buttons.push(cfg); return { render: () => {}, isEligible: () => true }; }, FUNDING: {} };
+});
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllEnvs(); });
+
+vi.setConfig({ testTimeout: 30_000 }); // the payment button loads on demand; a busy PC is slow at that
+
+describe('order body', () => {
+  it('return: exactly the agreed fields, the shown dollars as expectedUSD, and the server accepts it', async () => {
+    await show();
+    const book = await complete(RETURN);
+    expect(book).toBeEnabled();
+    const dollars = usdOf(tablePrice('seoul', RETURN));
+    expect(document.querySelector('.cv-total strong')?.textContent).toBe(`$${dollars} USD`);
+    fireEvent.click(book);
+    await waitFor(() => expect(bodies()).toHaveLength(1));
+    const body = bodies()[0];
+    expect(body).toEqual({
+      productType: RETURN, passengers: 2, expectedUSD: dollars, language: 'en',
+      concertVan: { concertId: 'fx-seoul', showDate: '2027-01-02', hotelName: HOTEL_NAME, hotelAddress: HOTEL_ADDRESS, phone: PHONE },
+    });
+    expect(checkConcertVanOrder({ spec: SPEC, concerts: CONCERTS, body, now: new Date() }).ok).toBe(true);
+  });
+
+  it('round trip: the same with the pickup time; people change neither the price nor the won', async () => {
+    await show();
+    const book = await complete(ROUND);
+    const total = document.querySelector('.cv-total strong')?.textContent;
+    for (let n = 2; n < 7; n += 1) fireEvent.click(button(c.more));
+    expect(button(c.more)).toBeDisabled();
+    expect(document.querySelector('.cv-total strong')?.textContent).toBe(total);
+    fireEvent.click(book);
+    await waitFor(() => expect(bodies()).toHaveLength(1));
+    const body = bodies()[0];
+    expect(body).toEqual({
+      productType: ROUND, passengers: 7, expectedUSD: usdOf(tablePrice('seoul', ROUND)), language: 'en',
+      concertVan: { concertId: 'fx-seoul', showDate: '2027-01-02', hotelName: HOTEL_NAME, hotelAddress: HOTEL_ADDRESS, phone: PHONE, pickupTime: '16:00' },
+    });
+    expect(checkConcertVanOrder({ spec: SPEC, concerts: CONCERTS, body, now: new Date() }).ok).toBe(true);
+  });
+
+  it('every pickup time on offer is one the server accepts', async () => {
+    await show();
+    await complete(ROUND);
+    const times = [...screen.getByLabelText(c.pickup).querySelectorAll('option')].map((o) => o.value).filter(Boolean);
+    expect(times.length).toBeGreaterThan(5);
+    for (const pickupTime of times) {
+      const body = { productType: ROUND, passengers: 2, expectedUSD: 1, concertVan: { concertId: 'fx-seoul', showDate: '2027-01-02', hotelName: HOTEL_NAME, hotelAddress: HOTEL_ADDRESS, phone: PHONE, pickupTime } };
+      expect(checkConcertVanOrder({ spec: SPEC, concerts: CONCERTS, body, now: new Date() }).ok, pickupTime).toBe(true);
+    }
+  });
+});
+
+describe('the button waits for every answer', () => {
+  it('says what is missing and sends nothing until it is there', async () => {
+    await show();
+    fireEvent.click(row('Fixture One'));
+    fireEvent.click(button(new RegExp(`^${c.roundtrip}`)));
+    const book = await pay();
+    expect(book).toBeDisabled();
+    for (const name of [c.day, c.hotel, c.pickup, c.phone]) expect(document.querySelector('.cv-missing')?.textContent).toContain(name);
+    fireEvent.click(book);
+    expect(bodies()).toHaveLength(0);
+  });
+
+  it('a hotel outside Seoul or a number without its country code is explained and cannot be paid', async () => {
+    await show();
+    const book = await complete(RETURN);
+    expect(book).toBeEnabled();
+    fireEvent.click(button('pick Busan'));
+    const alert = screen.getByText((_, el) => el?.className === 'cv-alert' && !!el.textContent?.startsWith(c.errors.INVALID_HOTEL));
+    expect(within(alert).getByRole('link').getAttribute('href')).toContain('wa.me');
+    expect(book).toBeDisabled();
+    fireEvent.click(button('pick Seoul'));
+    expect(book).toBeEnabled();
+    typePhone('555 0100');
+    expect(screen.getByText(c.errors.INVALID_PHONE)).toBeTruthy();
+    expect(book).toBeDisabled();
+  });
+});
+
+describe('closed days', () => {
+  it('a day less than 24 hours away says so and cannot be chosen; the one left is chosen already', async () => {
+    await show();
+    fireEvent.click(row('Fixture Five')); // 31 December 21:00 is 23 hours away, 1 January 09:00 is 35
+    const [closed, open] = days();
+    expect(closed).toBeDisabled();
+    expect(closed.textContent).toContain(c.closed);
+    expect(open).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('a round trip whose pickups are all closed is off while the return is still on sale', async () => {
+    vi.setSystemTime(new Date('2027-01-01T08:00:00Z')); // 17:00 the day before an 18:00 show; the last pickup (16:30) is past
+    await show();
+    fireEvent.click(row('Fixture One'));
+    fireEvent.click(days()[0]);
+    expect(button(new RegExp(`^${c.roundtrip}`))).toBeDisabled();
+    expect(screen.getByText(c.roundtripClosed)).toBeTruthy();
+    expect(button(new RegExp(`^${c.return}`))).toBeEnabled();
+  });
+
+  it('concerts switched off, without a start time or at an unknown venue cannot be opened; no concert at all leads to WhatsApp', async () => {
+    const view = await show();
+    fireEvent.click(button(c.showAll.replace('{n}', String(CONCERTS.length))));
+    for (const artist of ['Fixture Six', 'Fixture Seven', 'Fixture Eight']) expect(row(artist)).toBeDisabled();
+    view.unmount();
+    fake.concerts = [];
+    await show();
+    expect(screen.getByText(c.empty)).toBeTruthy();
+    expect(screen.getByRole('link', { name: c.whatsapp }).getAttribute('href')).toContain('wa.me');
+  });
+});
+
+describe('choosing another show', () => {
+  it('leaves no old day, pickup time, price or refusal behind', async () => {
+    await show();
+    const book = await complete(ROUND);
+    answer(409, { ok: false, code: 'AMOUNT_MISMATCH' });
+    fireEvent.click(book);
+    expect(await screen.findByText(c.errors.AMOUNT_MISMATCH)).toBeTruthy();
+
+    fireEvent.click(button(c.change));
+    fireEvent.click(row('Fixture Two')); // one day only, another price zone
+    expect(screen.queryByText(c.errors.AMOUNT_MISMATCH)).toBeNull();
+    expect(days()).toHaveLength(1);
+    expect((screen.getByLabelText(c.pickup) as HTMLSelectElement).value).toBe('');
+    expect(await pay()).toBeDisabled();
+    expect(document.querySelector('.cv-total strong')?.textContent).toBe(`$${usdOf(tablePrice('goyang', ROUND))} USD`);
+
+    fireEvent.click(button(c.change));
+    fireEvent.click(row('Fixture One'));
+    expect(days().some((d) => d.getAttribute('aria-pressed') === 'true')).toBe(false);
+  });
+
+  it('another day clears the pickup time', async () => {
+    await show();
+    const book = await complete(ROUND);
+    expect(book).toBeEnabled();
+    fireEvent.click(days()[1]);
+    expect((screen.getByLabelText(c.pickup) as HTMLSelectElement).value).toBe('');
+    expect(book).toBeDisabled();
+  });
+
+  it('a coupon worked out for the old price is dropped with it', async () => {
+    fake.coupons = [{ id: 'cp', code: 'FIXTURE', type: 'percent', value: 5, expiresAt: '2099-01-01', productScope: 'all' }];
+    await show();
+    const book = await complete(RETURN);
+    const full = tablePrice('seoul', RETURN);
+    fake.authFetch.mockImplementation(async (url: string) => ({ ok: true, status: 200, json: async () => (url === '/api/applyPromoCode'
+      ? { ok: true, data: { valid: true, discountedPrice: full * 0.95, savedAmount: full * 0.05, discountRate: 0.05, couponDocId: 'doc', userId: 'u' } } : created) }));
+    fireEvent.click(button(/coupon/i));
+    fireEvent.click(await screen.findByText(/5%/, { selector: 'span' }));
+    await waitFor(() => expect(book.textContent).toContain(`$${usdOf(full * 0.95)} USD`));
+    fireEvent.click(button(new RegExp(`^${c.roundtrip}`)));
+    fireEvent.change(screen.getByLabelText(c.pickup), { target: { value: '16:00' } });
+    const next = await pay();
+    expect(next.textContent).toContain(`$${usdOf(tablePrice('seoul', ROUND))} USD`);
+    fireEvent.click(next);
+    await waitFor(() => expect(bodies()).toHaveLength(1));
+    expect(bodies()[0].expectedUSD).toBe(usdOf(tablePrice('seoul', ROUND)));
+    expect(Object.keys(bodies()[0])).not.toContain('couponDocId');
+    expect(Object.keys(bodies()[0])).not.toContain('promoCode');
+  });
+});
+
+describe('refusals of the order API', () => {
+  const codes = [...new Set([...readFileSync('api/_shared/concert-van.js', 'utf8').matchAll(/refuse\('([A-Z_]+)'/g)].map((m) => m[1]))].concat('AMOUNT_MISMATCH');
+
+  it('every code the product rules can answer is in the list', () => {
+    expect(codes.length).toBeGreaterThanOrEqual(10);
+  });
+
+  it.each(codes)('%s: its own sentence, a WhatsApp way out, no QR payment and no chat window', async (code) => {
+    await show();
+    const chat = vi.fn();
+    window.addEventListener('cocotrip:open-chat', chat);
+    const book = await complete(RETURN);
+    answer(400, { ok: false, code, error: 'SERVER TEXT' });
+    fireEvent.click(book);
+    expect(c.errors[code], code).toBeTruthy();
+    const alert = (await screen.findByText(c.errors[code])).parentElement as HTMLElement;
+    expect(alert.getAttribute('role')).toBe('alert');
+    expect(within(alert).getByRole('link').getAttribute('href')).toContain('wa.me');
+    expect(screen.queryByText(/SERVER TEXT|QR/)).toBeNull();
+    expect(chat).not.toHaveBeenCalled();
+    window.removeEventListener('cocotrip:open-chat', chat);
+  });
+
+  it('an unknown answer gets the general sentence, not the server text', async () => {
+    await show();
+    const book = await complete(RETURN);
+    answer(500, { ok: false, code: 'constructor', error: 'SERVER TEXT' });
+    fireEvent.click(book);
+    expect(await screen.findByText(c.errors.OTHER)).toBeTruthy();
+  });
+
+  it('approved in time but confirmed after closing: the guest reads in their language that nothing was charged; another ride clears it', async () => {
+    await show('ja');
+    fireEvent.click(await complete(RETURN));
+    await waitFor(() => expect(buttons.length).toBeGreaterThan(0));
+    answer(409, { ok: false, code: 'PAYMENT_NOT_CAPTURED', paymentStatus: 'NOT_CAPTURED', orderID: 'ORD-1', error: 'SERVER TEXT', preCaptureCode: 'BOOKING_CLOSED' });
+    await act(() => buttons[buttons.length - 1].onApprove({ orderID: 'ORD-1' }));
+    expect(await screen.findByText(c.errors.BOOKING_CLOSED)).toBeTruthy();
+    expect(c.errors.BOOKING_CLOSED).toContain('お支払いは行われていません');
+    expect(screen.queryByText(/SERVER TEXT|QR/)).toBeNull();
+    fireEvent.click(button(new RegExp(`^${c.roundtrip}`)));
+    expect(screen.queryByText(c.errors.BOOKING_CLOSED)).toBeNull();
+  });
+});
+
+describe('words', () => {
+  it.each(['en', 'ja', 'zh', 'ko'] as const)('%s: the three rules stand under the form, with the real 24 hours and the boarding sentence of the mail', async (language) => {
+    await show(language);
+    fireEvent.click(row('Fixture One'));
+    const list = [...document.querySelectorAll('.cv-rules li')].map((li) => li.textContent);
+    expect(list).toEqual([c.cutoff, c.cancelled, concertVanBoarding(language)]);
+    for (const code of [RETURN, ROUND]) expect(c.cutoff).toContain(String(getCutoffHours(code)));
+    expect(list[2]).toContain('60');
+    expect(document.body.textContent).not.toMatch(/shuttle|シャトル|班车|接驳|셔틀/i);
+    expect(Object.keys(c.errors).sort()).toEqual(Object.keys((await loadLocale('en') as unknown as { concertVan: Copy }).concertVan.errors).sort());
+  });
+});

@@ -10,7 +10,7 @@
  * fix: buildCharterPrefill 은 값이 실제로 있는 키만 반환 → 빈 진입은 {} (length 0).
  */
 import { describe, it, expect } from 'vitest';
-import { buildCharterPrefill } from '../../src/components/charter/charterQueryPrefill';
+import { buildCharterPrefill, isOldConcertLink } from '../../src/components/charter/charterQueryPrefill';
 
 // URLSearchParams 호환 stub.
 const P = (q: Record<string, string>) => new URLSearchParams(q);
@@ -25,6 +25,14 @@ describe('buildCharterPrefill — resume modal 억제 버그 차단', () => {
     // 무효 origin + 무효 service + 빈 pax → 아무 키도 안 채움.
     expect(Object.keys(buildCharterPrefill(P({ origin: 'ZZZ', service: 'nonsense' }))).length).toBe(0);
     expect(Object.keys(buildCharterPrefill(P({ pax: 'abc' }))).length).toBe(0);
+  });
+
+  it('옛 K-pop 링크는 위저드를 채우지 않는다 (공연 전용 밴 자리로 간다)', () => {
+    for (const q of [{ service: 'kpop_shuttle' }, { tour: 'kpop_shuttle' }, { service: 'kpop_shuttle', destination: 'jamsil', pax: '2' }]) {
+      expect(isOldConcertLink(P(q))).toBe(true);
+      expect(buildCharterPrefill(P(q))).toEqual({});
+    }
+    expect(isOldConcertLink(P({ service: 'day_tour' }))).toBe(false);
   });
 
   it('유효 origin 1개만 → { origin } (length 1)', () => {
