@@ -355,10 +355,11 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     remember({ orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType });
   }
   async function checkSameOrder() {
-    if (!recovery || reconciling) return;
+    if (!recovery || reconciling || (concertVan && captureInFlight.current)) return; // van: the charge itself is still answering
     setNotice(null);
     setReconciling(true);
-    try { await applyCaptureOutcome(await reconcilePayment(recovery.flow, recovery.orderID), recovery.orderID, false); }
+    // The latest handler: the form may have changed while we waited.
+    try { const outcome = await reconcilePayment(recovery.flow, recovery.orderID); await applyOutcomeRef.current(outcome, recovery.orderID, false); }
     finally { setReconciling(false); }
   }
   // Latest-callback refs for the PayPal Buttons effect: the SDK config captured once at render time must
@@ -476,6 +477,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     if (!code.trim()) return;
     // 이메일 없는 회원은 서버 쿠폰 검증을 통과할 수 없다 → API 대신 구글 계정 연결 안내(금액·주문 로직 무변경).
     if (blockCouponForMissingEmail(authUser)) return;
+    if (concertVan && (orderRequestInFlight.current || captureInFlight.current)) return; // the order is being made at the shown total
     setPromoLoading(true);
     setPromoError(null);
     try {
@@ -540,10 +542,11 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   } catch { /* ponytail: unserialisable input → key stays '' and the open order is kept (pre-fix behaviour) */ }
 
   // Layout effect: the section shows the discounted total in the same frame as this button.
-  const vanHeld = showPaypal || capturing || !!recovery || showSuccess || !!paymentReview;
+  const vanLocked = loading || capturing || reconciling; // an order is being made, charged or checked: its answers must not change
+  const vanHeld = showPaypal || vanLocked || !!recovery || showSuccess || !!paymentReview;
   useLayoutEffect(() => {
-    onVanState?.({ held: vanHeld, locked: capturing, krw: effectiveKRW, usd: checkoutAmountUSD });
-  }, [onVanState, vanHeld, capturing, effectiveKRW, checkoutAmountUSD]);
+    onVanState?.({ held: vanHeld, locked: vanLocked, krw: effectiveKRW, usd: checkoutAmountUSD });
+  }, [onVanState, vanHeld, vanLocked, effectiveKRW, checkoutAmountUSD]);
 
   // ── PayPal SDK 동적 로드 ─────────────────────────────────────────
   // 2026-05-03 사용자 신고: prod에서 SDK timeout 발생 + "다시 시도" 버튼이 실제로
@@ -676,6 +679,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
 
     buttonsRendered.current = true;
 
+    // A late cancel or error of an older window must not touch the order that is open, or being made, now.
+    const endedByNewerOrder = () => orderRequestInFlight.current || (!!openOrderRef.current && openOrderRef.current.orderID !== rateInfo.orderID);
     const sharedConfig = {
       // 모바일 호환: 주문은 미리 생성됨 → ID만 동기 반환 (async 금지 — 모바일 팝업 차단 방지)
       createOrder: () => {
@@ -771,13 +776,18 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           setCapturing(false);
         }
       },
+      // After a cancel or an error this window may not take money any more. Closing the window early fires both (paypal-js #613).
       onCancel: () => {
+        if (endedByNewerOrder()) return;
+        openOrderRef.current = null;
         setShowPaypal(false);
         buttonsRendered.current = false;
         setError(p.paypalCancel ?? null);
       },
       onError: (err: unknown) => {
         console.error('[PayPal SDK] onError:', err);
+        if (openOrderRef.current?.orderID !== rateInfo.orderID) return; // also after its own cancel: that sentence stays
+        openOrderRef.current = null;
         void posthogTrack('payment_failed', { planType: productType, reason: 'sdk_error' });
         setError(err instanceof Error ? err.message : JSON.stringify(err));
         setShowPaypal(false);
@@ -828,6 +838,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     let attemptId = "";
     const keyAtClick = checkoutKey; // C-2: the values this create request carries
     orderRequestInFlight.current = true;
+    openOrderRef.current = null; // from here an earlier window may not take money
     setError(null);
     setVanRefusal(null);
     setNotice(null);
@@ -1208,7 +1219,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         <div className="flex justify-between text-xs text-white/70"><span>{rc.order}</span><span className="font-mono text-white/90">{recovery.orderID}</span></div>
         {error && <p className="text-xs text-red-300">{error}</p>}
         <div className="flex gap-2">
-          <button type="button" onClick={checkSameOrder} disabled={reconciling || recovery.authRequired === true}
+          <button type="button" onClick={checkSameOrder} disabled={reconciling || (!!concertVan && capturing) || recovery.authRequired === true}
             className="flex-1 min-h-[40px] rounded-lg text-sm font-semibold bg-[#7C5CFC] text-white disabled:opacity-50">{reconciling ? rc.checking : rc.check}</button>
           <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="flex-1 min-h-[40px] py-2 rounded-lg border border-white/15 text-white/70 text-sm text-center">{rc.contact}</a>
         </div>
@@ -1280,7 +1291,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           backend stays unchanged. The legacy promoCode state is still
           populated downstream for purchase metadata back-compat. */}
       {showCouponPicker && !showPaypal && !promoApplied && (
-        <div>
+        <div inert={!!concertVan && loading}>
           <button
             type="button"
             onClick={() => { haptic('tap'); setPickerOpen(o => !o); }}

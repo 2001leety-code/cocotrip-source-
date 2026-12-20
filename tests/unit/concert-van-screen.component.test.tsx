@@ -46,7 +46,7 @@ import { ConcertVanSection } from '../../src/components/ConcertVanSection';
 
 type Copy = { [key: string]: string } & { errors: Record<string, string> };
 let c: Copy;
-let buttons: Array<{ createOrder: () => string; onApprove: (d: { orderID: string }) => Promise<void> }>;
+let buttons: Array<{ createOrder: () => string; onApprove: (d: { orderID: string }) => Promise<void>; onCancel: () => void; onError: (e: unknown) => void }>;
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const pay = async () => (await screen.findByText(String((fake.t.planner as Record<string, string>).paypalBookBtn), {}, { timeout: 15_000 })).closest('button') as HTMLButtonElement;
 const row = (artist: string) => screen.getByText(artist, { selector: '.cv-row-name' }).closest('button') as HTMLButtonElement;
@@ -326,6 +326,44 @@ describe('while a payment is being confirmed', () => {
     expect(document.querySelector('.cv-form')?.hasAttribute('inert')).toBe(false);
   });
 
+  it('the guest is back at the list when the payment is approved: the form with the payment message returns', async () => {
+    await show();
+    fireEvent.click(await complete(RETURN));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    fireEvent.click(button(c.change));
+    expect(document.querySelector('.cv-book')?.hasAttribute('hidden')).toBe(true);
+    let reply: () => void = () => {};
+    fake.authFetch.mockImplementation(() => new Promise((done) => { reply = () => done({ ok: false, status: 202, json: async () => ({ ok: false, code: 'PAYMENT_RECOVERY_PENDING', finalized: false, orderID: 'ORD-1', paymentStatus: 'CAPTURE_UNKNOWN' }) }); }));
+    act(() => { void buttons[0].onApprove({ orderID: 'ORD-1' }); });
+    expect(document.querySelector('.cv-browse')).toBeNull();
+    await act(async () => { reply(); });
+    expect(document.querySelector('.cv-browse')).toBeNull();
+    expect(document.querySelector('.cv-book')?.hasAttribute('hidden')).toBe(false);
+    expect(button('Check this order')).toBeEnabled();
+  });
+
+  it('nothing can be changed, and the order cannot be checked twice, while it is being made, charged or checked', async () => {
+    const locked = () => document.querySelector('.cv-form')?.hasAttribute('inert');
+    const waiting: Array<(json: unknown) => void> = [];
+    fake.authFetch.mockImplementation(() => new Promise((done) => { waiting.push((json) => done({ ok: true, status: 200, json: async () => json })); }));
+    const next = async (json: unknown) => { await waitFor(() => expect(waiting).toHaveLength(1)); await act(async () => { waiting.shift()!(json); }); };
+    await show();
+    fireEvent.click(await complete(RETURN));
+    expect(locked(), 'being made').toBe(true);
+    await next(created);
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    expect(locked(), 'PayPal window open: another choice drops the order').toBe(false);
+    act(() => { void buttons[0].onApprove({ orderID: 'ORD-1' }); });
+    expect(locked(), 'being charged').toBe(true);
+    expect(button('Check this order')).toBeDisabled();
+    await next({ ok: false, code: 'PAYMENT_RECOVERY_PENDING', finalized: false, orderID: 'ORD-1', paymentStatus: 'CAPTURE_UNKNOWN' });
+    expect(locked()).toBe(false);
+    fireEvent.click(button('Check this order'));
+    expect(locked(), 'being checked').toBe(true);
+    await next({ ok: false, code: 'PAYMENT_RECOVERY_PENDING', finalized: false, orderID: 'ORD-1', paymentStatus: 'CAPTURE_UNKNOWN' });
+    expect(locked()).toBe(false);
+  });
+
   it('a refusal at that moment goes away as soon as another pickup time is chosen', async () => {
     await show();
     fireEvent.click(await complete(ROUND, 'Fixture One', 0, '14:30'));
@@ -339,6 +377,7 @@ describe('while a payment is being confirmed', () => {
 });
 
 describe('an order that is no longer the open one', () => {
+  const PICKUP_STEP = 'Your driver will be waiting at the pickup location';
   const final = (orderID: string, showDate: string, roundtrip: boolean) => ({ ok: true, finalized: true, data: { orderID, concertVan: { showDate, roundtrip }, amount: '163.00' } });
   const captures = () => fake.authFetch.mock.calls.filter(([url]) => url === '/api/capturePaypalOrder');
   const reply = (createdID: string, capture: unknown) => fake.authFetch.mockImplementation(async (url: string) => ({
@@ -360,6 +399,33 @@ describe('an order that is no longer the open one', () => {
     expect(captures()).toHaveLength(1);
     await act(() => buttons[0].onApprove({ orderID: 'ORD-1' }));
     expect(captures()).toHaveLength(1);
+  });
+
+  it.each(['onCancel', 'onError'] as const)('%s of an older window leaves the newer order alone; its own window can no longer charge', async (end) => {
+    await show();
+    fireEvent.click(await complete(ROUND, 'Fixture One', 0, '16:00'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    fireEvent.change(screen.getByLabelText(c.pickup), { target: { value: '15:30' } });
+    reply('ORD-2', final('ORD-2', '2027-01-02', true));
+    fireEvent.click(await pay());
+    await waitFor(() => expect(buttons).toHaveLength(2));
+    const label = String((fake.t.planner as Record<string, string>).paypalBookBtn);
+    act(() => buttons[0][end](new Error('LATE')));
+    expect(screen.queryByText(label), 'the newer PayPal window is still there').toBeNull();
+    expect(screen.queryByText('LATE')).toBeNull();
+    act(() => buttons[1][end](new Error('OWN')));
+    expect(screen.getByText(label)).toBeTruthy();
+    await act(() => buttons[1].onApprove({ orderID: 'ORD-2' }));
+    expect(captures()).toHaveLength(0);
+  });
+
+  it.each([['onError', 'onCancel'], ['onCancel', 'onError']] as const)('the window closed early fires %s and %s: the guest reads the cancel sentence, not the technical one', async (first, second) => {
+    await show();
+    fireEvent.click(await complete(RETURN));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    act(() => { for (const end of [first, second]) buttons[0][end](new Error('Detected popup close')); });
+    expect(screen.getByText(String((fake.t.planner as Record<string, string>).paypalCancel))).toBeTruthy();
+    expect(screen.queryByText('Detected popup close')).toBeNull();
   });
 
   it('a day without a round trip chosen while a round trip order is open: the order is dropped, the form goes on working', async () => {
@@ -386,7 +452,32 @@ describe('an order that is no longer the open one', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Check this order' }, { timeout: 15_000 }));
     const dialog = await screen.findByRole('dialog');
     expect(dialog.textContent).toContain('2027-01-03');
-    expect(dialog.textContent, 'the hotel pickup step').toMatch(/driver/i);
+    expect(dialog.textContent, 'the hotel pickup step').toContain(PICKUP_STEP);
+  });
+
+  it('a return ride is never told to wait for the driver at a pickup point', async () => {
+    await show();
+    fireEvent.click(await complete(RETURN));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    reply('', final('ORD-1', '2027-01-02', false));
+    await act(() => buttons[0].onApprove({ orderID: 'ORD-1' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('2027-01-02');
+    expect(dialog.textContent).not.toContain(PICKUP_STEP);
+  });
+
+  it('the pickup time changed while an order is being checked: the refusal still names that order', async () => {
+    await show();
+    fireEvent.click(await complete(ROUND, 'Fixture One', 0, '14:30'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    answer(202, { ok: false, code: 'PAYMENT_RECOVERY_PENDING', finalized: false, orderID: 'ORD-1', paymentStatus: 'CAPTURE_UNKNOWN' });
+    await act(() => buttons[0].onApprove({ orderID: 'ORD-1' }));
+    let refuse: () => void = () => {};
+    fake.authFetch.mockImplementation(() => new Promise((done) => { refuse = () => done({ ok: false, status: 409, json: async () => ({ ok: false, code: 'PAYMENT_NOT_CAPTURED', paymentStatus: 'NOT_CAPTURED', orderID: 'ORD-1', error: 'SERVER TEXT', preCaptureCode: 'BOOKING_CLOSED' }) }); }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Check this order' }));
+    fireEvent.change(screen.getByLabelText(c.pickup), { target: { value: '15:30' } });
+    await act(async () => { refuse(); });
+    expect(await screen.findByText(`PayPal ORD-1: ${c.errors.BOOKING_CLOSED}`)).toBeTruthy();
   });
 
   it('an earlier order refused after the form was changed is named by its number, not taken for the new pickup time', async () => {
@@ -438,15 +529,18 @@ describe('a coupon that is still being worked out', () => {
     expect(document.querySelector('.cv-total strong')?.textContent).toBe(`$${usdOf(full * 0.95)} USD`);
   });
 
-  it('an answer that comes while the full price is being charged does not change the total', async () => {
+  it('a coupon cannot be picked while the order is being made at the full price', async () => {
     await show();
-    fireEvent.click(await complete(RETURN));
+    const book = await complete(RETURN);
+    fireEvent.click(button(/coupon/i));
+    const card = await screen.findByText(/5%/, { selector: 'span' });
+    fireEvent.click(book);
+    expect(card.closest('[inert]')).toBeTruthy();
+    fireEvent.click(card);
     await waitFor(() => expect(bodies()).toHaveLength(1));
-    await choose();
     await act(async () => { order(); });
     await waitFor(() => expect(buttons).toHaveLength(1));
-    act(() => { void buttons[0].onApprove({ orderID: 'ORD-1' }); });
-    await act(async () => { coupon(); });
+    expect(fake.authFetch.mock.calls.filter(([url]) => url === '/api/applyPromoCode')).toHaveLength(0);
     expect(document.querySelector('.cv-total strong')?.textContent).toBe(`$${usdOf(full)} USD`);
   });
 });

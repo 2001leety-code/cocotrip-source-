@@ -553,19 +553,30 @@ export default async function handler(req, res) {
     //     · POST 했거나 결과 불명(posted/unknown/복구) → 조회. COMPLETED = 결제 기록·복구(새 capture POST 금지 —
     //       reconcileCapture forbidPost). PayPal 명시적 종결(VOIDED)만 미결제 증명 → 정리·NOT_CAPTURED.
     //       그 밖(APPROVED·PAYER_ACTION_REQUIRED·조회 불명 …) = 기록 유지 + captureState 'unknown' + 운영자 알림 + 202.
+    const VAN_CLOSED = { status: 409, code: 'BOOKING_CLOSED', message: 'Online booking for this concert has closed. You were not charged.' };
     // 공연 전용 밴: 주문은 마감 전에 만들고 결제를 마감 뒤에 확정하면, 막 결제한 손님이 환불을 못 받는다 → 같은 길로 거절(청구 0).
     //   PayPal 로그인까지 기다린 뒤 여기서 본다(기다리는 동안 마감이 지날 수 있다). 이미 결제된 주문의 조회·복구는 아래가 그대로 이어 간다.
     if (_snapVan && isPastCutoff(_snapVan.tourDate, _snapVan.tourTime, product)) {
-      preCaptureBlock = { status: 409, code: 'BOOKING_CLOSED', message: 'Online booking for this concert has closed. You were not charged.' };
+      preCaptureBlock = VAN_CLOSED;
     }
     let forbidCapturePost = false;
     let preCaptureLookup = null;
-    if (preCaptureBlock && !(attempt.lock && attempt.lock.captureVerified)) {
-      const lock = attempt.lock || {};
-      // r4: captureState 'none' = POST 한 적 없음(reconcileCapture 는 POST 전에 'posted' 를 커밋하고, 옛 작업자는 claimToken 이
-      //   바뀌어 'posted' 를 쓸 수 없다 — CLAIM_LOST). 복구 중인 기록이어도 'none' 이면 정리할 수 있다.
-      const neverPosted = lock.captureState === 'none'
-        || (!attempt.recovering && lock.captureState !== 'posted' && lock.captureState !== 'unknown');
+    const lock = attempt.lock || {};
+    // r4: captureState 'none' = POST 한 적 없음(reconcileCapture 는 POST 전에 'posted' 를 커밋하고, 옛 작업자는 claimToken 이
+    //   바뀌어 'posted' 를 쓸 수 없다 — CLAIM_LOST). 복구 중인 기록이어도 'none' 이면 정리할 수 있다.
+    const neverPosted = lock.captureState === 'none'
+      || (!attempt.recovering && lock.captureState !== 'posted' && lock.captureState !== 'unknown');
+    const answerBlocked = () => {
+      // 돈이 움직이지 않았음을 증명하는 기존 '미결제' 응답 모양 — 클라 복구 포인터가 풀리고 새 결제가 가능하다.
+      //   preCaptureCode 로 사유(커버리지 불가·출발일·옛 주문)를 알려 손님 언어 안내를 고르게 한다.
+      res.writeHead(preCaptureBlock.status, JSON_CORS);
+      return res.end(JSON.stringify({
+        ...notCapturedResponse({ orderID, flow: 'single', reason: preCaptureBlock.code }),
+        error: preCaptureBlock.message, preCaptureCode: preCaptureBlock.code,
+        ...(preCaptureBlock.details ? { details: preCaptureBlock.details } : {}),
+      }));
+    };
+    if (preCaptureBlock && !lock.captureVerified) {
       const lookup = neverPosted ? null : await fetchPaypalOrder({ baseUrl: PAYPAL_BASE_URL, accessToken, orderID });
       if (lookup && lookup.state === 'captured') {
         console.warn('[capturePaypalOrder] pre-capture block after a completed capture — recording payment, no new POST:', orderID, preCaptureBlock.code);
@@ -594,14 +605,7 @@ export default async function handler(req, res) {
         }
         if (!(await voidOrUnknown(preCaptureBlock.code))) return unknownResponse();
         console.warn('[capturePaypalOrder] AI planner pre-capture block — no capture:', orderID, preCaptureBlock.code, preCaptureBlock.details || '');
-        // 돈이 움직이지 않았음을 증명하는 기존 '미결제' 응답 모양 — 클라 복구 포인터가 풀리고 새 결제가 가능하다.
-        //   preCaptureCode 로 사유(커버리지 불가·출발일·옛 주문)를 알려 손님 언어 안내를 고르게 한다.
-        res.writeHead(preCaptureBlock.status, JSON_CORS);
-        return res.end(JSON.stringify({
-          ...notCapturedResponse({ orderID, flow: 'single', reason: preCaptureBlock.code }),
-          error: preCaptureBlock.message, preCaptureCode: preCaptureBlock.code,
-          ...(preCaptureBlock.details ? { details: preCaptureBlock.details } : {}),
-        }));
+        return answerBlocked();
       }
     }
     if (beforePost && !_reconcileOnly) {
@@ -699,6 +703,13 @@ export default async function handler(req, res) {
           return res.end(JSON.stringify(_err(`Coupon unavailable: ${code}`, code)));
         }
       }
+    }
+
+    // 공연 전용 밴: 기록·쿠폰 처리에도 시간이 걸린다 → 청구 직전에 마감을 한 번 더 본다. 청구를 보낸 적 없는 주문만, 잡아 둔 쿠폰도 같이 푼다.
+    if (_snapVan && neverPosted && !lock.captureVerified && isPastCutoff(_snapVan.tourDate, _snapVan.tourTime, product)) {
+      preCaptureBlock = VAN_CLOSED;
+      if (!(await voidOrUnknown(preCaptureBlock.code, couponLockRef))) return unknownResponse();
+      return answerBlocked();
     }
 
     // 2. Capture / reconcile. Existing or unknown attempts GET the order first; a fresh attempt POSTs

@@ -7,7 +7,7 @@ import { memoryDb, fakeRes, providerFetch, completedOrder, type MemoryDb } from 
 import { HOTEL, PHONE, RETURN, ROUND, vanBooking, type VanCode } from './helpers/concert-van-fixture';
 import { newCheckoutCapability, checkoutCookie } from '../../api/_shared/payment-fulfillment-recovery.js';
 
-const effects = vi.hoisted(() => ({ store: { db: null as MemoryDb | null }, processor: vi.fn(), duringLogin: vi.fn(), notifyOperator: vi.fn(async () => {}) }));
+const effects = vi.hoisted(() => ({ store: { db: null as MemoryDb | null }, processor: vi.fn(), duringLogin: vi.fn(), coupons: vi.fn(() => false), notifyOperator: vi.fn(async () => {}) }));
 vi.mock('firebase-admin/firestore', async () => {
   const { TS } = await import('./helpers/payment-recovery-fixture');
   return { FieldValue: { serverTimestamp: () => TS } };
@@ -22,7 +22,7 @@ vi.mock('../../api/_shared/booking-processor-trigger.js', () => ({ triggerBookin
 vi.mock('../../api/_shared/telegram-throttle.js', () => ({ throttledTelegramAlert: vi.fn(async () => {}) }));
 vi.mock('../../api/_shared/operator-alerts.js', () => ({ notifyOperator: effects.notifyOperator }));
 vi.mock('../../api/_shared/notify.js', () => ({ notify: vi.fn(async () => {}) }));
-vi.mock('../../api/_shared/feature-flag.js', () => ({ featureEnabled: () => false }));
+vi.mock('../../api/_shared/feature-flag.js', () => ({ featureEnabled: () => effects.coupons() }));
 vi.mock('../../api/_shared/internal-base-url.js', () => ({ internalApiBase: () => 'https://offline.invalid', vercelBypassHeaders: () => ({}) }));
 
 import handler from '../../api/capturePaypalOrder.js';
@@ -47,13 +47,14 @@ function seed(code: VanCode, extra: Record<string, unknown> = {}) {
     tourTime, pickupTime, pickupLocation, dropoffLocation, customerPhone, concertVan, ...extra,
   });
 }
-async function call(body: Record<string, unknown> = LIES) {
+async function call(body: Record<string, unknown> = LIES, headers: Record<string, string> = {}) {
   const res = fakeRes();
-  await handler({ method: 'POST', body, headers: { cookie } }, res);
+  await handler({ method: 'POST', body, headers: { cookie, ...headers } }, res);
   return res.state;
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  effects.coupons.mockReturnValue(false);
   db = memoryDb();
   effects.store.db = db.db;
   provider = providerFetch([]);
@@ -117,6 +118,28 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     effects.duringLogin.mockImplementationOnce(() => { vi.setSystemTime(line + 1000); });
     expect(await call()).toMatchObject({ status: 409, body: { preCaptureCode: 'BOOKING_CLOSED' } });
     expect(provider.calls).toHaveLength(0);
+  });
+
+  it('booking closes while the coupon is being reserved → not charged, and the coupon is free again', async () => {
+    const coupon = 'users/guest/coupons/cp1';
+    const withCoupon = () => call({ ...LIES, couponDocId: 'cp1', couponUserId: 'guest' }, { authorization: 'Bearer guest' });
+    effects.coupons.mockReturnValue(true);
+    for (const closes of [true, false]) {
+      db = memoryDb();
+      effects.store.db = db.db;
+      seed(code, { ownerUid: 'guest' });
+      db.rows.set(coupon, { isUsed: false });
+      at(line - 1000);
+      let reserved = false;
+      db.failNextMatching((path, value) => { if (path === coupon && value?.isUsed === true) { reserved = true; if (closes) vi.setSystemTime(line + 1000); } return false; });
+      if (!closes) provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
+      const answer = await withCoupon();
+      expect(reserved, 'the coupon step ran').toBe(true);
+      expect(answer).toMatchObject(closes ? { status: 409, body: { code: 'PAYMENT_NOT_CAPTURED', preCaptureCode: 'BOOKING_CLOSED' } } : { status: 200 });
+      expect(provider.calls).toHaveLength(closes ? 0 : 1);
+      expect(db.rows.get(coupon)).toMatchObject({ isUsed: !closes });
+      expect(db.rows.has(`bookings/${ORDER}`)).toBe(!closes);
+    }
   });
 
   it('money already taken before closing: the booking is still written afterwards', async () => {

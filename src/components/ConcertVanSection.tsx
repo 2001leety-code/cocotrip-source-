@@ -128,6 +128,9 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
     };
   }, []);
 
+  // A payment that is being settled speaks inside the form: never leave it behind the list.
+  if (pay.locked && browsing) setBrowsing(false);
+
   // List and form replace each other: take the focus, and the page, to the top of what is new.
   const body = useRef<HTMLDivElement>(null);
   const swapped = useRef(false);
@@ -198,7 +201,7 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
 
       <div ref={body} className="cv-body">
         {(browsing || !show) && (
-          <div className="cv-browse" inert={pay.locked}>
+          <div className="cv-browse">
             <h3 data-cv-list tabIndex={-1} className="cv-label">{c.find}</h3>
             {rows.length === 0 ? <p className="cv-text">{c.empty}</p> : (
               <>
