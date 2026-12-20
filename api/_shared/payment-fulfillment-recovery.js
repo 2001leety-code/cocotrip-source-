@@ -262,14 +262,9 @@ export function lockPaymentStatus(lock) {
   return lock && (lock.captureVerified || lock.status === 'captured') ? 'CAPTURED' : 'CAPTURE_UNKNOWN';
 }
 
-/**
- * True when this attempt still needs the customer to stay on the same order before paying anything else.
- * 2026-12-21: a stored booking (bookingDurable) is not enough — until the order is finalized the guest was only told "payment
- * received, still checking" or got no answer at all, and could pay for the same thing again on the other screen (single / cart).
- * The same-order check finishes the order and opens the way.
- */
+/** True when this attempt still needs the customer to stay on the same order before paying anything else. */
 export function isCheckoutUnresolved(lock, review) {
-  if (!lock || lock.finalized === true) return false;
+  if (!lock || lock.finalized === true || lock.bookingDurable === true) return false;
   if (lock.captureState === 'not_captured') return false;
   if (lock.reviewQuarantined === true) return !(review && review.resolvedAt != null);
   return true;

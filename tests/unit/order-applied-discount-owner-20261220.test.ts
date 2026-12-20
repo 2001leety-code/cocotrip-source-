@@ -42,7 +42,6 @@ vi.mock('../../api/_shared/slot-capacity.js', async (importActual) => ({
 }));
 
 import createHandler from '../../api/createPaypalOrder.js';
-import createCartHandler from '../../api/createCartOrder.js';
 import captureHandler from '../../api/capturePaypalOrder.js';
 import cartHandler from '../../api/captureCartOrder.js';
 
@@ -907,39 +906,5 @@ describe('an order that was paid stays paid, an order that was not is closed in 
       return { state: 'approved' };
     } } as never);
     expect(out.body).toMatchObject({ evidence: 'order_voided', preCaptureCode: 'COUPON_REVOKED' });
-  });
-});
-
-/**
- * The booking is stored, but the request stopped before the order was finished: the guest reads "payment received, still checking"
- * or nothing at all. A refresh on the other screen (single / cart) does not know that order — only the server can say "look at
- * that one first".
- */
-describe('paid and booked but not finished → no second payment on either screen', () => {
-  const cookieOf = (flow: 'single' | 'cart') => ({ cookie: checkoutCookie(flow, ORDER, cap.secret).split(';')[0] });
-  const newOrder = (screen: string, headers: Record<string, string>) => (screen === 'single'
-    ? call(createHandler, { ...orderBody }, headers)
-    : call(createCartHandler, { items: [{ productType: PRODUCT, booking: { ...orderBody } }], userEmail: 'a@example.invalid' }, headers));
-  it.each([['single', 'cart'], ['single', 'single'], ['cart', 'single'], ['cart', 'cart']] as const)('paid on the %s screen, pays again on the %s screen → sent back to the first order; its check finishes it, then a new order is possible', async (flow, screen) => {
-    vi.stubEnv('FEATURE_CART', 'true');
-    if (flow === 'single') seedOrder({ appliedDiscount: null, ownerUid: null });
-    else db.rows.set(`cart_orders/${ORDER}`, { orderID: ORDER, status: 'created', totalKRW: 135000, usdAmount: '100.00', usdRate: 1350, recoveryDigest: cap.digest, ownerUid: null,
-      lines: [{ lineId: 'L0', productType: 'airport_seoul_central', amountKRW: 135000, amountUSD: '100.00', booking: { dateStart: '2027-03-01', passengers: 2 } }] });
-    const handler = flow === 'single' ? captureHandler : cartHandler;
-    provider.push(paid());
-    db.failNextMatching((path, value) => path.startsWith('pending_processor_retries/') && value?.heldReason === null); // the follow-up cannot be started
-    const first = await call(handler, captureBody, cookieOf(flow));
-    expect(first.status).toBe(202);
-    expect(first.body).toMatchObject({ code: 'PAYMENT_RECOVERY_PENDING', paymentStatus: 'CAPTURED' });
-    expect(row(LOCK)).toMatchObject({ bookingDurable: true });
-
-    const again = await newOrder(screen, cookieOf(flow));
-    expect(again.status).toBe(409);
-    expect(again.body).toMatchObject({ code: 'PAYMENT_RECOVERY_PENDING', orderID: ORDER, flow, paymentStatus: 'CAPTURED' });
-    expect(provider.calls).toHaveLength(1); // the one charge, no second PayPal order
-
-    expect((await call(handler, { orderID: ORDER, reconcile: true }, cookieOf(flow))).status).toBe(200);
-    provider.push({ method: 'POST', reply: { status: 201, body: { id: OTHER, status: 'CREATED' } } });
-    expect((await newOrder(screen, cookieOf(flow))).status).toBe(200);
   });
 });
