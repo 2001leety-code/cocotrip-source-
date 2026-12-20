@@ -378,6 +378,22 @@ describe('while a payment is being confirmed', () => {
     expect(row('Fixture Four'), 'its order is still open').toBeEnabled();
   });
 
+  it('a payment without an answer: another show chosen meanwhile goes by the running clock', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date('2026-12-30T11:59:00Z') }); // Fixture Five, 31 December 21:00: one minute left
+    await show();
+    fireEvent.click(await complete(RETURN, 'Fixture One'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    fake.authFetch.mockResolvedValue({ ok: false, status: 202, json: async () => ({ ok: false, code: 'PAYMENT_RECOVERY_PENDING', finalized: false, orderID: 'ORD-1', paymentStatus: 'CAPTURE_UNKNOWN' }) });
+    await act(() => buttons[0].onApprove({ orderID: 'ORD-1' }));
+    act(() => { vi.advanceTimersByTime(3 * 60_000); });
+    fireEvent.click(button(c.change));
+    fireEvent.click(row('Fixture Five'));
+    const [closed, open] = days();
+    expect(closed).toBeDisabled();
+    expect(open).toBeEnabled();
+  });
+
   it('the guest is back at the list when the payment is approved: the form with the payment message returns', async () => {
     await show();
     fireEvent.click(await complete(RETURN));
