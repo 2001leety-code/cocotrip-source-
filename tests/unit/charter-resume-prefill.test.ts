@@ -45,6 +45,11 @@ describe('buildCharterPrefill — resume modal 억제 버그 차단', () => {
     expect(buildCharterPrefill(P({ tour: 'multi_day' }))).toEqual({ service: 'multi_day' });
   });
 
+  it('이제 안 파는 K-pop 셔틀 링크(service·tour) → {} — 투어로 잘못 들어가지 않는다', () => {
+    expect(buildCharterPrefill(P({ service: 'kpop_shuttle', origin: 'ICN', pax: '2' }))).toEqual({});
+    expect(buildCharterPrefill(P({ tour: 'kpop_shuttle' }))).toEqual({});
+  });
+
   it('destination 우선 (destination > destinationKey)', () => {
     expect(buildCharterPrefill(P({ destination: 'seoul-central', destinationKey: 'busan' })))
       .toEqual({ destinationKey: 'seoul-central' });

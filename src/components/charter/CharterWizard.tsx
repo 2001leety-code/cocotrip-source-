@@ -170,18 +170,22 @@ function clearInvalidEndDate(s: WizardState): WizardState {
   return s;
 }
 
+// 2026-12-20: 이제 안 파는 K-pop 셔틀로 저장된 견적은 이어 갈 상품이 없다 → 없는 것으로 본다(새 값이 곧 덮는다).
+function loadCharterSnapshot() {
+  const snap = loadWizardSnapshot<CharterSnapshotValues>('charter');
+  return (snap?.values?.state?.service as string | undefined) === 'kpop_shuttle' ? null : snap;
+}
+
 export function CharterWizard({ initialState, onComplete, language = 'en' }: CharterWizardProps) {
   // 2026-05-10 (B9-35 잔여): 마운트 시 24h 이내 미완 snapshot 있으면 modal 노출.
   // initialState (caller 가 명시 prefill) 이 있으면 snapshot 무시 — caller intent 우선.
   const initialSnap = useMemo<CharterSnapshotValues | null>(() => {
     if (initialState && Object.keys(initialState).length > 0) return null;
-    const snap = loadWizardSnapshot<CharterSnapshotValues>('charter');
-    return snap?.values ?? null;
+    return loadCharterSnapshot()?.values || null;
   }, [initialState]);
   const initialSnapStep = useMemo<number>(() => {
     if (initialState && Object.keys(initialState).length > 0) return 1;
-    const snap = loadWizardSnapshot<CharterSnapshotValues>('charter');
-    return snap?.step ?? 1;
+    return loadCharterSnapshot()?.step || 1;
   }, [initialState]);
 
   const [state, setState] = useState<WizardState>(() => {
