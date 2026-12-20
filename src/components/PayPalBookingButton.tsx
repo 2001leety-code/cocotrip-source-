@@ -236,6 +236,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   const [notice, setNotice] = useState<string | null>(null);
   // checkoutKey the open PayPal order was created for (C-2).
   const orderKeyRef = useRef<string | null>(null);
+  // 2026-12-20: the one order that may still be charged. checkoutKey alone is not enough: inputs changed and changed back give
+  //   the next order the same key, and the first order's still-open PayPal window would be charged as well.
+  const openOrderRef = useRef<string | null>(null);
   const captureInFlight = useRef(false);
   // 2026-12-11 ②: screen mirror of captureInFlight (a ref does not re-render). Shows the wait notice in the
   //   yellow panel only while the capture request is actually running — not for a pointer restored after reload.
@@ -645,7 +648,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       },
       onApprove: async (data: { orderID: string }) => {
         // C-2: an order dropped for changed inputs is never captured, even if the SDK still calls back.
-        if (captureInFlight.current || orderKeyRef.current !== checkoutKey) return;
+        if (captureInFlight.current || orderKeyRef.current !== checkoutKey || openOrderRef.current !== data.orderID) return;
         captureInFlight.current = true;
         setCapturing(true);
         // Pointer first — if the capture request vanishes (tab close, network), the order is still known.
@@ -914,6 +917,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         if (currentUid() !== checkoutStartUid) throw new Error(aiBlockedMessage());
       }
       orderKeyRef.current = keyAtClick;
+      openOrderRef.current = d.orderID;
       pickupRef.current = snapshotPickup(d.orderID, { productType, pickupTime, pickupLocation, itineraryData, memo, airport, lang, dateStart });
       setRateInfo(d);
       setPaypalReady(true);

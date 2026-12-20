@@ -62,6 +62,7 @@ const final = (orderID: string) => ({ ok: true, finalized: true, data: { orderID
 const pendingCapture = (orderID: string) => ({ ok: false, code: 'PAYMENT_RECOVERY_PENDING', orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', finalized: false });
 const P = { paypalBookBtn: 'Book now', paypalRetry: 'Retry' };
 const INPUT_CHANGED = /booking details changed/i;
+const CART_CONFIRM = 'Confirm & pay';
 const OTHER_ORDER = /different booking than this page/i;
 function pointer(value: Record<string, unknown>, flow: 'single' | 'cart' = 'single') {
   localStorage.setItem(recoveryKey(flow), JSON.stringify({ flow, paymentStatus: 'CAPTURE_UNKNOWN', review: false, updatedAt: 1, ...value }));
@@ -143,6 +144,43 @@ describe('C-2 — checkout inputs change while the PayPal buttons are open', () 
     await act(async () => { await buttons[0].onApprove({ orderID: 'ORD-1' }); });
     expect(calls('/api/capturePaypalOrder')).toHaveLength(0);
     expect(localStorage.getItem(recoveryKey('single'))).toBeNull();
+  });
+
+  it('two windows for the same answers: only the newest order can be charged, the older window never', async () => {
+    let n = 0;
+    route({ '/api/createPaypalOrder': () => created(`ORD-${++n}`), '/api/capturePaypalOrder': (b) => final(String(b.orderID)) });
+    const view = render(shuttle('oneway'));
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    // Change an answer and change it back → the second order carries exactly the first order's values.
+    view.rerender(shuttle('roundtrip'));
+    expect(await screen.findByText('Book now')).toBeInTheDocument();
+    view.rerender(shuttle('oneway'));
+    fireEvent.click(await screen.findByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(2));
+    await act(async () => { await buttons[0].onApprove({ orderID: 'ORD-1' }); });
+    expect(calls('/api/capturePaypalOrder')).toHaveLength(0);
+    expect(localStorage.getItem(recoveryKey('single'))).toBeNull();
+    await act(async () => { await buttons[1].onApprove({ orderID: 'ORD-2' }); });
+    await act(async () => { await buttons[0].onApprove({ orderID: 'ORD-1' }); });
+    expect(calls('/api/capturePaypalOrder').map((b) => b.orderID)).toEqual(['ORD-2']);
+  });
+
+  it('cart: a window left from before a PayPal error is never charged once a new order exists', async () => {
+    let n = 0;
+    route({ '/api/createCartOrder': () => ({ ok: true, data: { orderID: `CART-${++n}`, usdAmount: '100.00', totalKRW: 135000 } }), '/api/captureCartOrder': (b) => final(String(b.orderID)) });
+    render(<CartCheckout onClose={vi.fn()} />);
+    const book = () => screen.findByRole('button', { name: CART_CONFIRM });
+    fireEvent.click(await book());
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    act(() => { (buttons[0] as unknown as { onError: (e: Error) => void }).onError(new Error('popup')); });
+    fireEvent.click(await book());
+    await waitFor(() => expect(buttons).toHaveLength(2));
+    await act(async () => { await buttons[0].onApprove({ orderID: 'CART-1' }); });
+    expect(calls('/api/captureCartOrder')).toHaveLength(0);
+    await act(async () => { await buttons[1].onApprove({ orderID: 'CART-2' }); });
+    await act(async () => { await buttons[0].onApprove({ orderID: 'CART-1' }); });
+    expect(calls('/api/captureCartOrder').map((b) => b.orderID)).toEqual(['CART-2']);
   });
 
   it('product switched while the capture is in flight → final shows the neutral notice, never the new product confirmation', async () => {

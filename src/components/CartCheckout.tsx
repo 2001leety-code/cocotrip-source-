@@ -107,6 +107,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
   // 2026-12-09 C-1: neutral line when a single (non-cart) order checked here turns out final — the cart is kept.
   const [notice, setNotice] = useState<string | null>(null);
   const captureInFlight = useRef(false);
+  const openOrderRef = useRef<string | null>(null); // the one order that may still be charged (an older PayPal window can stay open)
   // 2026-12-11 ②: screen mirror of captureInFlight — the wait notice shows only while the capture request runs
   //   (the recovery panel below replaces the old 'processing' spinner as soon as the pointer is written).
   const [capturing, setCapturing] = useState(false);
@@ -172,6 +173,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         setStatus('idle');
       } else if (json.ok && json.data && json.data.orderID) {
         setOrderID(json.data.orderID);
+        openOrderRef.current = json.data.orderID;
         cartPickupRef.current = snapshotCartPickups(json.data.orderID, items, language);
         setTotal({ usd: json.data.usdAmount, krw: json.data.totalKRW });
         setStatus('ready');
@@ -235,7 +237,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     pp.Buttons({
       createOrder: () => orderID,
       onApprove: async (data: { orderID: string }) => {
-        if (captureInFlight.current) return;
+        if (captureInFlight.current || openOrderRef.current !== data.orderID) return;
         captureInFlight.current = true;
         setCapturing(true);
         remember({ orderID: data.orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false });
