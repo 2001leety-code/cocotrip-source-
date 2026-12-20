@@ -21,7 +21,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { classifyCaptureResponse, discardAttempt } from '../../api/_shared/payment-fulfillment-recovery.js';
+import { classifyCaptureResponse, couponStateFor, discardAttempt } from '../../api/_shared/payment-fulfillment-recovery.js';
 
 const src = readFileSync(
   resolve(process.cwd(), 'api/capturePaypalOrder.js'),
@@ -66,8 +66,13 @@ describe('PR #427 CY4 — coupon is pre-locked before capture', () => {
   });
 
   it('coupon lock checks isUsed === true and rejects with COUPON_ALREADY_USED', () => {
-    expect(src).toMatch(/data\.isUsed\s*===\s*true/);
-    expect(src).toMatch(/COUPON_ALREADY_USED/);
+    // 2026-12-20: the check moved to the one function that decides what a coupon is to an order.
+    expect(src).toMatch(/couponStateFor\(data, orderID\)[\s\S]{0,160}state === 'other'[\s\S]{0,160}COUPON_ALREADY_USED/);
+    expect(couponStateFor({ isUsed: true, usedOrderID: 'ANOTHER' }, 'MINE')).toBe('other');
+    expect(couponStateFor({ isUsed: true }, 'MINE')).toBe('other'); // spent outside an order
+    expect(couponStateFor({ isUsed: true, usedOrderID: 'MINE', pendingCapture: true }, 'MINE')).toBe('held');
+    expect(couponStateFor({ isUsed: true, usedOrderID: 'MINE', pendingCapture: false }, 'MINE')).toBe('spent');
+    expect(couponStateFor({ isUsed: false, usedOrderID: null }, 'MINE')).toBe('free');
   });
 
   it('coupon lock sets pendingCapture: true for in-flight state', () => {
@@ -114,8 +119,8 @@ describe('PR #427 CY4 — coupon-fail releases the order lock so the user can re
   it('coupon catch block voids the used_paypal_orders lock (failure = UNKNOWN)', () => {
     const couponCatchIdx = src.indexOf('catch (couponErr)');
     expect(couponCatchIdx).toBeGreaterThan(-1);
-    const section = src.slice(couponCatchIdx, couponCatchIdx + 1500);
-    expect(section).toMatch(/voidOrUnknown\(`coupon-\$\{code\}`\)/);
+    const section = src.slice(couponCatchIdx, couponCatchIdx + 3260);
+    expect(section).toMatch(/voidOrUnknown\(`coupon-\$\{code\}`, _snapDiscount === undefined \? null : couponLockRef\)/);
     expect(section).toMatch(/return unknownResponse\(\)/);
   });
 
@@ -137,10 +142,10 @@ describe('PR #427 CY4 — coupon-fail releases the order lock so the user can re
   // r20: only a business rejection (COUPON_ALREADY_USED …) is final (409); infrastructure errors are 503 + claim release.
   it('coupon catch block returns 409 for a business rejection and 503 (claim released, no Firestore text) for a transient error', () => {
     const couponCatchIdx = src.indexOf('catch (couponErr)');
-    const section = src.slice(couponCatchIdx, couponCatchIdx + 2500);
+    const section = src.slice(couponCatchIdx, couponCatchIdx + 3260);
     expect(section).toMatch(/res\.writeHead\(\s*409/);
-    // r21: releaseTransient = claim release with proof, record delete without proof
-    expect(section).toMatch(/!COUPON_REJECTIONS\.includes\(code\)[\s\S]*releaseTransient\(\)[\s\S]*res\.writeHead\(503/);
+    // r21: releaseTransient = claim release with proof, record delete without proof (2026-12-20: + the coupon this order reserved)
+    expect(section).toMatch(/!COUPON_REJECTIONS\.includes\(code\)[\s\S]*releaseTransient\(_snapDiscount === undefined \? null : couponLockRef\)[\s\S]*res\.writeHead\(503/);
   });
 });
 

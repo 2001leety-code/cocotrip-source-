@@ -24,7 +24,7 @@ export type CaptureOutcome =
   | { kind: 'final'; data: Record<string, unknown> }
   | { kind: 'pending'; status: PaymentStatus }
   | { kind: 'review'; captured: boolean; captureID: string }
-  | { kind: 'not_captured'; message: string }
+  | { kind: 'not_captured'; message: string; code?: string } // code = why nothing was charged (server preCaptureCode)
   | { kind: 'refunded'; message: string; refundID: string }
   | { kind: 'auth_required' }
   | { kind: 'error'; message: string; code?: string };
@@ -78,7 +78,7 @@ export function classifyCaptureResponse(json: Record<string, unknown> | null, or
   if (!json || typeof json !== 'object') return { kind: 'pending', status: 'CAPTURE_UNKNOWN' };
   if (isFinalPayment(json, orderID)) return { kind: 'final', data: (json.data as Record<string, unknown>) || {} };
   if (json.code === 'PAYMENT_NOT_CAPTURED' && json.paymentStatus === 'NOT_CAPTURED' && json.orderID === orderID) {
-    return { kind: 'not_captured', message: typeof json.error === 'string' ? json.error : 'Payment was not completed.' };
+    return { kind: 'not_captured', message: typeof json.error === 'string' ? json.error : 'Payment was not completed.', ...(typeof json.preCaptureCode === 'string' ? { code: json.preCaptureCode } : {}) };
   }
   // Server-proven full refund of THIS order (terminal, never a booking success). Any missing field — e.g. a
   // legacy promo 409 or a refund still pending — falls through and keeps the pointer.

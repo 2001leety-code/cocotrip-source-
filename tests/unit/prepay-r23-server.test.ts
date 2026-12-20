@@ -145,6 +145,7 @@ describe('r23-3 — the "posted" write before the POST fails (noPost)', () => {
   });
   it('unproven with a coupon: the coupon it pre-locked is released in the same delete', async () => {
     effects.discountV2 = true;
+    db.rows.set(`paypal_order_snapshots/${ORDER}`, { ...db.rows.get(`paypal_order_snapshots/${ORDER}`), ownerUid: null }); // 2026-12-20: made without sign-in — another member never opens an attempt on an owned order
     db.rows.set('users/attacker/coupons/C9', { isUsed: false });
     let atFailure: unknown = null;
     db.failNextMatching((path, value) => {
@@ -159,20 +160,21 @@ describe('r23-3 — the "posted" write before the POST fails (noPost)', () => {
     expect(db.rows.get('users/attacker/coupons/C9')).toMatchObject({ isUsed: false });
     expect(posts()).toBe(0);
   });
-  it('proven (cookie): unchanged — 202 UNKNOWN, record kept as unknown, no POST', async () => {
+  // 2026-12-20: nothing was sent, so the record stays 'none' (was 'unknown' = "maybe paid", which no later check could close).
+  it('proven (cookie): 202 UNKNOWN, record kept as never sent, no POST', async () => {
     failPostedWrite();
     const out = await call(body);
     expect(out.status).toBe(202);
     expect(out.body).toMatchObject({ code: 'PAYMENT_RECOVERY_PENDING', paymentStatus: 'CAPTURE_UNKNOWN' });
-    expect(db.rows.get(LOCK)).toMatchObject({ captureState: 'unknown', intentProven: true });
+    expect(db.rows.get(LOCK)).toMatchObject({ captureState: 'none', intentProven: true });
     expect(posts()).toBe(0);
   });
-  it('the delete itself fails → the existing UNKNOWN path (202, record kept)', async () => {
+  it('the delete itself fails → the existing UNKNOWN path (202, record kept as never sent: a later check deletes the unproven input)', async () => {
     failPostedWrite();
     db.failNextMatching((path, value) => path === LOCK && value === undefined);
     const out = await call(body, {});
     expect(out.status).toBe(202);
-    expect(db.rows.get(LOCK)).toMatchObject({ captureState: 'unknown' });
+    expect(db.rows.get(LOCK)).toMatchObject({ captureState: 'none', intentProven: false });
   });
   // The delete branch also requires captureState 'none' at claim (an older 'posted' record may have a POST in flight); an
   //   unproven request never takes over an existing record in the first place — both entry points leave it untouched.

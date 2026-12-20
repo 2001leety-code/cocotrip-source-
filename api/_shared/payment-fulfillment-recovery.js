@@ -115,6 +115,26 @@ export function isSameOrderProven({ req, flow, orderID, snapshot, verifiedUid })
   return !!verifiedUid && !!ownerUid && verifiedUid === ownerUid;
 }
 
+/**
+ * The order belongs to one member and the request is signed in as ANOTHER one (no sign-in is not another member).
+ * Such a request is only ever a same-order check: it opens no attempt, its input is never saved, and the answer
+ * carries no payer / booker name or e-mail.
+ */
+export function isOtherMember(snapshot, verifiedUid) {
+  return !!(snapshot && snapshot.ownerUid && verifiedUid && snapshot.ownerUid !== verifiedUid);
+}
+
+/**
+ * May the answer carry the payer / booker name and e-mail? A member's order: only for that member, proven by the sign-in.
+ * "No sign-in" is not enough — the browser also sends none when it cannot fetch the token of ANOTHER signed-in member
+ * (src/lib/authFetch.ts). Payment and booking go on as before; only the answer leaves the contact data out.
+ * An order made without sign-in belongs to the member who signed in to pay it (`intent` = the saved input), if there is one.
+ */
+export function mustHideContact(snapshot, verifiedUid, intent) {
+  const owner = (snapshot && snapshot.ownerUid) || (intent && intent.uid);
+  return !!owner && owner !== verifiedUid;
+}
+
 /** Snapshots created before capabilities existed carry neither field (deliberate legacy boundary). */
 export function isLegacyOpenSnapshot(snapshot) {
   return !(snapshot && (snapshot.recoveryDigest || snapshot.ownerUid));
@@ -161,11 +181,15 @@ export function pendingPaymentResponse({ orderID, flow, paymentStatus, inProgres
   };
 }
 
+/** Why the charge was refused before anything was sent to PayPal, out of the reason stored with the closed order ('coupon-COUPON_REVOKED'). */
+const refusalCode = (reason) => (/^coupon-(COUPON_[A-Z_]+)$/.exec(reason || '') || [])[1];
+
 export function notCapturedResponse({ orderID, flow, reason }) {
   return {
     ok: false, code: 'PAYMENT_NOT_CAPTURED', orderID, flow,
     paymentStatus: 'NOT_CAPTURED', finalized: false, retryable: true,
     error: `Payment was not completed (${reason || 'declined'}). You can start a new payment.`,
+    ...(refusalCode(reason) ? { preCaptureCode: refusalCode(reason) } : {}), // the screen says it in the guest's language
   };
 }
 
@@ -183,10 +207,51 @@ function voidTombstone({ flow, environment, reason, nowMs }) {
   });
 }
 
+/**
+ * 2026-12-20: the ONE place that says what a coupon is to an order. Taking, spending and giving back all follow this answer:
+ *   'free'  nobody has it               → may be taken
+ *   'held'  reserved by this order      → may be spent (after a verified capture) or given back (order not paid)
+ *   'spent' this order was paid with it → never touched again (`pendingCapture` goes false only after a capture)
+ *   'other' reserved or spent by another order
+ */
+export function couponStateFor(coupon, orderID) {
+  if (!coupon || coupon.isUsed !== true) return 'free';
+  if (coupon.usedOrderID !== orderID) return 'other';
+  return coupon.pendingCapture === false ? 'spent' : 'held';
+}
+
+/** `snap` was read in the same transaction. */
+function freeCoupon(tx, ref, snap, orderID) {
+  if (snap && snap.exists && couponStateFor(snap.data(), orderID) === 'held') {
+    tx.update(ref, { isUsed: false, usedAt: null, usedOrderID: null, pendingCapture: false });
+  }
+}
+
+/**
+ * 2026-12-20: what still says "this order was paid" when its attempt record is gone: 'under-review' (review document) or 'booked'
+ * (the booking / cart order, stored together with its capture number). Without this a lost record looked like a brand-new
+ * payment: a given-back coupon taken again, a paid order closed as unpaid or confirmed twice.
+ */
+async function paidWithoutRecord(tx, db, orderID, flow) {
+  if ((await tx.get(db.collection('payment_reviews').doc(orderID))).exists) return 'under-review';
+  const own = await tx.get(db.collection(flow === 'cart' ? SNAPSHOT_COLLECTION.cart : 'bookings').doc(orderID));
+  return own.exists && (own.data() || {}).captureID ? 'booked' : null;
+}
+
+/**
+ * 2026-12-20: the ONE place that closes an order for good as unpaid. Tombstone and the order's reserved coupon are written by the
+ * SAME transaction that checked the record: both or nothing, nothing can arrive in between. A failed write = the order is not
+ * closed (callers answer UNKNOWN). Held seats are not touched: they run out after their 10 minutes, as for every closed order.
+ */
+function closeUnpaid(tx, { ref, flow, environment, reason, nowMs = Date.now(), couponRef = null, couponSnap = null }) {
+  tx.set(ref, voidTombstone({ flow, environment, reason, nowMs }));
+  freeCoupon(tx, couponRef, couponSnap, ref.id);
+}
+
 /** Same answer for a new capture and a same-order check of a voided order: final nonpayment, never a booking. */
-export function orderVoidedResponse({ orderID, flow }) {
+export function orderVoidedResponse({ orderID, flow, reason }) {
   return {
-    ...notCapturedResponse({ orderID, flow }), retryable: false, evidence: 'order_voided',
+    ...notCapturedResponse({ orderID, flow, reason }), retryable: false, evidence: 'order_voided',
     error: 'Payment was not completed. You can start a new payment.',
   };
 }
@@ -248,8 +313,15 @@ export function validateIntent(intent) {
 /*
  * r22 intentProven: stored in the SAME write as the intent — did the request that wrote this input carry same-order proof?
  *   (missing = false). A same-order check (no input of its own) never replays an unproven input (see capture handlers).
+ * 2026-12-20 adoptLegacy=false (another member's request): a stale record without an input is not filled with this request's
+ *   input — it keeps the old duplicate answer, nothing is written.
+ * 2026-12-20: the review document and the record's `reviewQuarantined` mark are two separate writes (an operator alert is sent
+ *   in between). A request that stopped there left a paid order looking merely 'posted'. Taking the record over therefore reads
+ *   the review document too and writes the missing mark together with the claim, so every later step sees it. When the record
+ *   is gone altogether but the order is under review or already booked (paidWithoutRecord): no new attempt ('absent' —
+ *   resolveAbsentAttempt asks PayPal and never voids it).
  */
-export async function acquirePaymentAttempt({ db, orderID, flow, environment, requestKey, intent, userEmail = '', product = '', nowMs = Date.now(), createIfMissing = true, allowRecovery = true, intentProven = false }) {
+export async function acquirePaymentAttempt({ db, orderID, flow, environment, requestKey, intent, userEmail = '', product = '', nowMs = Date.now(), createIfMissing = true, allowRecovery = true, intentProven = false, adoptLegacy = true }) {
   if (!db) throw new Error('Firestore unavailable');
   const ref = db.collection(USED_ORDERS_COLLECTION).doc(orderID);
   const claimToken = randomUUID();
@@ -257,11 +329,15 @@ export async function acquirePaymentAttempt({ db, orderID, flow, environment, re
     const snap = await tx.get(ref);
     const lock = snap.exists ? snap.data() || {} : null;
     if (isVoidTombstone(lock)) return { kind: 'voided', lock };
-    if (!lock && !createIfMissing) return { kind: 'absent' };
+    const underReview = async () => (await tx.get(db.collection('payment_reviews').doc(orderID))).exists;
+    const reviewMark = async () => (lock.reviewQuarantined === true || await underReview() ? { reviewQuarantined: true } : {});
     // Any existing record is a recovery/replay: without positive same-order proof nothing is adopted,
     // re-claimed or revealed (allowRecovery=false => generic 'unauthorized', zero writes).
     if (lock && !allowRecovery) return { kind: 'unauthorized' };
     if (!lock) {
+      const paid = await paidWithoutRecord(tx, db, orderID, flow);
+      if (paid && !allowRecovery) return { kind: 'unauthorized' };
+      if (paid || !createIfMissing) return { kind: 'absent' };
       const fresh = {
         status: 'pending', createdAt: new Date(nowMs).toISOString(), createdAtMs: nowMs, userEmail, product: product || 'unknown',
         flow, environment, requestKey, intent, intentProven: intentProven === true, captureState: 'none', claimToken, claimUntil: nowMs + CLAIM_LEASE_MS, stages: {},
@@ -275,14 +351,15 @@ export async function acquirePaymentAttempt({ db, orderID, flow, environment, re
     if (!lock.intent) {
       // Legacy lock (pre-recovery deploy): captured or fresh pending keeps the old duplicate answer.
       const stale = lock.status === 'pending' && lock.createdAtMs && (nowMs - Number(lock.createdAtMs)) > LEGACY_STALE_MS;
-      if (lock.status === 'captured' || !stale) return { kind: 'duplicate', lock };
-      const adopted = { ...lock, flow, environment, requestKey, intent, intentProven: intentProven === true, captureState: 'posted', claimToken, claimUntil: nowMs + CLAIM_LEASE_MS, stages: lock.stages || {} };
+      if (lock.status === 'captured' || !stale || !adoptLegacy) return { kind: 'duplicate', lock };
+      const adopted = { ...lock, flow, environment, requestKey, intent, intentProven: intentProven === true, captureState: 'posted', claimToken, claimUntil: nowMs + CLAIM_LEASE_MS, stages: lock.stages || {}, ...(await reviewMark()) };
       tx.set(ref, adopted, { merge: true });
       return { kind: 'claimed', attempt: { ref, db, claimToken, lock: adopted, recovering: true } };
     }
     if (Number(lock.claimUntil) > nowMs) return { kind: 'in_progress', lock };
-    tx.set(ref, { claimToken, claimUntil: nowMs + CLAIM_LEASE_MS }, { merge: true });
-    return { kind: 'claimed', attempt: { ref, db, claimToken, lock: { ...lock, claimToken }, recovering: true } };
+    const mark = await reviewMark();
+    tx.set(ref, { claimToken, claimUntil: nowMs + CLAIM_LEASE_MS, ...mark }, { merge: true });
+    return { kind: 'claimed', attempt: { ref, db, claimToken, lock: { ...lock, claimToken, ...mark }, recovering: true } };
   });
 }
 
@@ -351,9 +428,7 @@ export async function replaceAttemptIntent(attempt, { intent, userEmail, product
       ? attempt.db.collection('users').doc(prev.couponUserId).collection('coupons').doc(prev.couponDocId) : null;
     const prevSnap = prevRef ? await tx.get(prevRef) : null;
     tx.update(attempt.ref, omitUndefined({ intent, userEmail, product, intentProven: intentProven === true }));
-    if (prevSnap && prevSnap.exists && (prevSnap.data() || {}).usedOrderID === attempt.ref.id) {
-      tx.update(prevRef, { isUsed: false, usedAt: null, usedOrderID: null, pendingCapture: false });
-    }
+    freeCoupon(tx, prevRef, prevSnap, attempt.ref.id);
   });
 }
 
@@ -370,19 +445,21 @@ export async function releaseAttemptClaim(attempt) {
  *     merely knows the orderID must not void someone else's order. The tombstone is for proven requests only.
  *   r20 opts.releaseCoupon: coupon doc reserved for THIS order — released in the same transaction (only while it is
  *     still reserved by this orderID), so a voided order can never keep a coupon isUsed/pendingCapture.
+ *   2026-12-20: a payment under review (reviewQuarantined) was captured — it is never discarded.
  */
 export async function discardAttempt(attempt, reason = 'not_captured', { voidOrder = true, releaseCoupon = null } = {}) {
   await attempt.db.runTransaction(async (tx) => {
     const snap = await tx.get(attempt.ref);
     const coupon = releaseCoupon ? await tx.get(releaseCoupon) : null;
     const lock = snap.exists ? snap.data() || {} : null;
-    if (!lock || lock.claimToken !== attempt.claimToken || lock.captureVerified || lock.bookingDurable || lock.finalized === true) {
+    if (!lock || lock.claimToken !== attempt.claimToken || lock.captureVerified || lock.bookingDurable || lock.finalized === true || lock.reviewQuarantined === true) {
       throw codedError('Attempt cannot be discarded', 'CLAIM_LOST');
     }
-    if (voidOrder) tx.set(attempt.ref, voidTombstone({ flow: lock.flow, environment: lock.environment, reason, nowMs: Date.now() }));
-    else tx.delete(attempt.ref);
-    if (coupon && coupon.exists && (coupon.data() || {}).usedOrderID === attempt.ref.id) {
-      tx.update(releaseCoupon, { isUsed: false, usedAt: null, usedOrderID: null, pendingCapture: false });
+    if (voidOrder) {
+      closeUnpaid(tx, { ref: attempt.ref, flow: lock.flow, environment: lock.environment, reason, couponRef: releaseCoupon, couponSnap: coupon });
+    } else {
+      tx.delete(attempt.ref);
+      freeCoupon(tx, releaseCoupon, coupon, attempt.ref.id);
     }
   });
 }
@@ -392,13 +469,17 @@ export async function discardAttempt(attempt, reason = 'not_captured', { voidOrd
  * about to start), so PayPal is read first (GET — never a capture):
  *   captured                 → no tombstone; "payment received, do not pay again" (202) + operator check
  *   approved / not_captured  → tombstone only if the record is STILL absent in the transaction → order_voided (409)
- *   lookup failed / unknown, or a record appeared meanwhile → UNKNOWN (202), no tombstone
+ *   lookup failed / unknown, a record appeared meanwhile, or the payment is under review → UNKNOWN (202), no tombstone
+ *   the order is already booked with a capture number (2026-12-20) → "payment received" (202) + operator check, no tombstone
  * `proven` = same-order proof (cookie/owner). Unproven legacy-open snapshots never write a tombstone.
  * `lookupOrder()` (handler-supplied: OAuth + fetchPaypalOrder) may throw → unknown.
+ * `releaseCoupon` (2026-12-20): the coupon this order was charged with (the lost record may have reserved it) — given back
+ *   together with the tombstone (closeUnpaid).
  * @returns {Promise<{status:number, body:object, alert?:string}>}
  */
-export async function resolveAbsentAttempt({ db, orderID, flow, environment, proven, lookupOrder, nowMs = Date.now() }) {
+export async function resolveAbsentAttempt({ db, orderID, flow, environment, proven, lookupOrder, releaseCoupon = null, nowMs = Date.now() }) {
   const unknown = (reason) => ({ status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURE_UNKNOWN' }), reason });
+  const received = (alert) => ({ status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURED' }), alert });
   if (!proven) return { status: 409, body: { ...notCapturedResponse({ orderID, flow, reason: 'no_attempt_record' }), evidence: 'no_attempt_record' } };
   let lookup;
   try { lookup = await lookupOrder(); } catch (error) { lookup = { state: 'unknown', reason: `lookup-${(error && error.code) || 'failed'}` }; }
@@ -409,28 +490,34 @@ export async function resolveAbsentAttempt({ db, orderID, flow, environment, pro
     let now;
     try { now = await ref.get(); } catch {
       // r21: the re-read failed — never a 500 with the Firestore text: payment received (do not pay again) + a conservative alert.
-      return { status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURED' }), alert: 'reread-failed' };
+      return received('reread-failed');
     }
     const lock = now.exists ? now.data() || {} : null;
     if (lock && lock.finalized === true && lock.finalResponse && lock.finalResponse.body) {
       return { status: lock.finalResponse.status || 200, body: { ...lock.finalResponse.body, replayed: true } };
     }
     if (lock) return { status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: lockPaymentStatus(lock), inProgress: Number(lock.claimUntil) > nowMs }) };
-    return { status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURED' }), alert: 'captured-without-attempt-record' };
+    return received('captured-without-attempt-record');
   }
   if (lookup.state !== 'approved' && lookup.state !== 'not_captured') return unknown(lookup.reason || 'lookup-unknown');
   let outcome;
+  let closedFor; // why another request closed it meanwhile
   try {
     outcome = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
-      if (snap.exists) return isVoidTombstone(snap.data() || {}) ? 'voided' : 'exists';
-      tx.set(ref, voidTombstone({ flow, environment, reason: 'no_attempt_record', nowMs }));
+      closedFor = snap.exists ? (snap.data() || {}).reason : undefined;
+      if (snap.exists) return isVoidTombstone(snap.data() || {}) ? 'voided' : 'attempt-appeared';
+      const paid = await paidWithoutRecord(tx, db, orderID, flow);
+      if (paid) return paid;
+      const coupon = releaseCoupon ? await tx.get(releaseCoupon) : null;
+      closeUnpaid(tx, { ref, flow, environment, reason: 'no_attempt_record', nowMs, couponRef: releaseCoupon, couponSnap: coupon });
       return 'voided';
     });
   } catch {
     return unknown('void-write-failed'); // r22 S3: never a 500 with Firestore text; nothing written → the next check retries
   }
-  return outcome === 'voided' ? { status: 409, body: orderVoidedResponse({ orderID, flow }) } : unknown('attempt-appeared');
+  if (outcome === 'booked') return received('booked-but-paypal-says-not-paid');
+  return outcome === 'voided' ? { status: 409, body: orderVoidedResponse({ orderID, flow, reason: closedFor }) } : unknown(outcome);
 }
 
 export async function finalizeAttempt(attempt, patch = {}) {
@@ -498,18 +585,36 @@ export async function fetchPaypalOrder({ baseUrl, accessToken, orderID, timeoutM
  * `postCapture()` is supplied by the handler (keeps the PayPal-Request-Id literal there) and returns {status, body, parseError}.
  * `forbidPost` (a pre-capture refusal was decided): recovery of an already-paid result only — the order is looked up
  * (or `lookup` is reused) and an APPROVED order answers unknown; postCapture is never called.
+ *
+ * 2026-12-20 `sent` in the answer = a capture request of this order may have reached PayPal, now or before. Only then may a handler
+ * record 'unknown': an order that was never sent stays closable however often PayPal does not answer. The note "about to charge"
+ * may have been stored although its answer got lost — nothing was sent, so 'none' is written back here.
  */
-export async function reconcileCapture({ attempt, orderID, baseUrl, accessToken, postCapture, forbidPost = false, lookup: priorLookup = null }) {
+export async function reconcileCapture({ attempt, ...request }) {
   const lock = attempt.lock || {};
   if (lock.captureVerified) return { state: 'captured', verified: lock.captureVerified, source: 'store' };
+  const result = { sent: lock.captureState !== 'none', ...(await lookUpOrCharge({ attempt, ...request })) };
+  if (result.state === 'unknown' && !result.sent) {
+    await updateAttempt(attempt, { captureState: 'none' })
+      .catch((error) => console.warn('[payment-recovery] "never sent" not written back:', request.orderID, error.message));
+  }
+  return result;
+}
+
+async function lookUpOrCharge({ attempt, orderID, baseUrl, accessToken, postCapture, forbidPost = false, lookup: priorLookup = null }) {
+  const lock = attempt.lock || {};
   const lookupFirst = forbidPost || attempt.recovering || lock.captureState === 'posted' || lock.captureState === 'unknown';
+  const mayHavePosted = lock.captureState === 'posted' || lock.captureState === 'unknown';
   if (lookupFirst) {
     const lookup = priorLookup || await fetchPaypalOrder({ baseUrl, accessToken, orderID });
     // r19: after a POST that was (or may have been) sent, CREATED/SAVED/PAYER_ACTION_REQUIRED is not final — a stalled
     //   old worker may still POST. Only VOIDED is final nonpayment there; everything else stays unknown (no tombstone).
-    const mayHavePosted = lock.captureState === 'posted' || lock.captureState === 'unknown';
     if (mayHavePosted && lookup.state === 'not_captured' && lookup.reason !== 'order-VOIDED') {
       return { state: 'unknown', reason: `${lookup.reason || 'not-captured'}-after-post`, source: 'get' };
+    }
+    // 2026-12-20: PayPal showed money for this order once (payment under review) — an answer that says otherwise proves nothing.
+    if (lock.reviewQuarantined === true && lookup.state !== 'captured') {
+      return { state: 'unknown', reason: `${lookup.reason || lookup.state}-under-review`, source: 'get' };
     }
     if (lookup.state !== 'approved') return { ...lookup, source: 'get' };
     if (forbidPost) return { state: 'unknown', reason: 'capture-forbidden-approved', noPost: true, source: 'get' };
@@ -527,9 +632,9 @@ export async function reconcileCapture({ attempt, orderID, baseUrl, accessToken,
   }
   if (classified.state === 'already_captured') {
     const lookup = await fetchPaypalOrder({ baseUrl, accessToken, orderID });
-    return lookup.state === 'captured' ? { ...lookup, source: 'get' } : { state: 'unknown', reason: 'already-captured-unverified' };
+    return lookup.state === 'captured' ? { ...lookup, source: 'get' } : { state: 'unknown', reason: 'already-captured-unverified', sent: true };
   }
-  return { ...classified, source: 'post' };
+  return { ...classified, source: 'post', sent: true };
 }
 
 export function summarizeVerifiedCapture({ verdict, capture, payerEmail, payerName, amountValue, captureID }) {

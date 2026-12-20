@@ -72,6 +72,9 @@ vi.mock('../../api/_shared/paypal.js', () => ({
   resolveIsSandbox: () => true,
 }));
 vi.mock('../../api/_exchange-rate.js', () => ({ getUsdToKrwRaw: async () => 1400 }));
+// The bearer token names the signed-in member: a coupon lowers the charge only for its signed-in owner (2026-12-20).
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ verifyIdToken: async () => ({ uid: 'synthetic-tour-guest' }) }) }));
+vi.mock('firebase-admin/app', () => ({ getApps: () => [{}] }));
 
 import { TOURS } from '../../src/data/tours';
 import { getTourPriceKRW, getTourProductType } from '../../src/data/tours';
@@ -99,20 +102,20 @@ function mockRes() {
   };
 }
 
-async function callServerWithUiBody(body: Record<string, unknown>) {
+async function callServerWithUiBody(body: Record<string, unknown>, headers: Record<string, string> = {}) {
   const res = mockRes();
-  await createPaypalOrder({ method: 'POST', headers: {}, body }, res);
+  await createPaypalOrder({ method: 'POST', headers, body }, res);
   return res.out;
 }
 
-async function runActualCreateHandlerWithBody(body: Record<string, unknown>) {
+async function runActualCreateHandlerWithBody(body: Record<string, unknown>, uiHeaders?: HeadersInit) {
   const actualBody = { ...body };
   serverState.clientBodies.push(actualBody);
   if (serverState.mismatchNextExpectedUsd) {
     serverState.mismatchNextExpectedUsd = false;
     actualBody.expectedUSD = Number(actualBody.expectedUSD) + 1;
   }
-  const out = await callServerWithUiBody(actualBody);
+  const out = await callServerWithUiBody(actualBody, Object.fromEntries(new Headers(uiHeaders).entries()));
   return new Response(out.body, { status: out.statusCode });
 }
 
@@ -185,7 +188,7 @@ beforeEach(() => {
   requestHandler = async (url, init) => {
     if (url !== '/api/createPaypalOrder') throw new Error(`Blocked unexpected browser URL: ${url}`);
     const body = JSON.parse(String(init?.body));
-    return await runActualCreateHandlerWithBody(body);
+    return await runActualCreateHandlerWithBody(body, init?.headers); // the UI's own headers (sign-in included)
   };
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);

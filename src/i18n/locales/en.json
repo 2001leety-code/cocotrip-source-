@@ -627,7 +627,8 @@
       "PREPAY_INPUT_MISMATCH": "These trip details (cities, dietary needs, dates) differ from the paid order. Please try again with the trip details you paid for.",
       "PREPAY_INPUT_INVALID": "We couldn't read your trip details (cities, dietary needs, dates), so payment was not started. Please check your answers and try again.",
       "PREPAY_DATE_TOO_SOON": "The trip must start tomorrow or later. You have not been charged — please change the date and try again.",
-      "PREPAY_CHECK_UNAVAILABLE": "Travel checks are temporarily unavailable, so payment was not started. Please try again later."
+      "PREPAY_CHECK_UNAVAILABLE": "Travel checks are temporarily unavailable, so payment was not started. Please try again later.",
+      "COUPON_NOT_APPLIED": "This coupon could not be applied, so payment was not started. Refresh the page and try again, or book without the coupon."
     },
     "retry": "Try Again",
     "loginRequired": "Sign in to pay",

@@ -76,11 +76,12 @@ describe('r23-3 cart — the "posted" write before the POST fails', () => {
     expect(out.body).toMatchObject({ code: 'PAYMENT_RECOVERY_PENDING', paymentStatus: 'CAPTURE_UNKNOWN', flow: 'cart' });
     expect(db.rows.has(LOCK)).toBe(false);
   });
-  it('proven (cookie): unchanged — 202 UNKNOWN, record kept as unknown', async () => {
+  // 2026-12-20: nothing was sent, so the record stays 'none' (was 'unknown' = "maybe paid", which no later check could close).
+  it('proven (cookie): 202 UNKNOWN, record kept as never sent', async () => {
     const out = await call({ orderID: ORDER, userEmail: 'buyer@example.invalid' });
     expect(out.status).toBe(202);
     expect(out.body).toMatchObject({ code: 'PAYMENT_RECOVERY_PENDING', paymentStatus: 'CAPTURE_UNKNOWN' });
-    expect(db.rows.get(LOCK)).toMatchObject({ captureState: 'unknown' });
+    expect(db.rows.get(LOCK)).toMatchObject({ status: 'pending', captureState: 'none' });
     expect(provider.calls).toHaveLength(0);
   });
 });

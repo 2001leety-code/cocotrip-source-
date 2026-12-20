@@ -429,8 +429,17 @@ export default async function handler(req, res) {
       }
     }
 
+    // 🔴 2026-12-20: 서버가 이 주문에서 **실제로 깎은 것** 하나(없으면 null). 주문 스냅샷에 저장하고, capture 는 쿠폰 소진·
+    //   프로모 집계를 이 값으로만 정한다(capture 때 로그인이 풀렸거나 쿠폰이 적용 안 된 주문에서 어긋나지 않게).
+    //   쿠폰 주인 = 같은 스냅샷의 ownerUid(아래에서 같은 사람일 때만 적용).
+    let appliedDiscount = null;
+    const krwBeforeDiscount = krwAmount;
+
     // v2 ON 시 EARLY50 비활성 (운영자 2026-06-07 '일단 끄기'). OFF 시 현행 20%.
-    if (!discountV2 && promoCode === 'EARLY50') krwAmount = Math.round(krwAmount * 0.8);
+    if (!discountV2 && promoCode === 'EARLY50') {
+      krwAmount = Math.round(krwAmount * 0.8);
+      appliedDiscount = { kind: 'promo', promoCode: 'EARLY50' };
+    }
 
     // v2: 개인 쿠폰을 실제 청구가에 적용 (표시=청구). 검증 실패=정가(안전).
     // ⚠️ discountV2 게이트 유지 필수 — capturePaypalOrder 의 쿠폰 소진(isUsed pre-lock)도 같은
@@ -441,15 +450,23 @@ export default async function handler(req, res) {
     // minOrderUSD(발급 조건): 할인 전 주문액 미달 시 미적용(정가) — 표시단(applyPromoCode)도 동일 강제.
     let fixedCoupon = null;
     if (discountV2 && couponDocId && couponUserId && !isAiPlanner) {
-      const cv = await verifyCouponForCharge(initAdminDb('createPaypalOrder-coupon'), couponUserId, couponDocId, productType);
+      // 🔴 2026-12-20: 쿠폰 주인이 로그인한 주문만 깎는다. capture 가 스냅샷을 믿고 쿠폰을 소진하므로 소유 확인은 여기서 끝낸다
+      //   (안 하면 남의 쿠폰을 소진시킬 수 있다 — capture 의 2026-06-19 IDOR 가드와 같은 규칙).
+      //   번호 형식 = capture 와 해제 쪽이 받는 형식(안 맞으면 나중에 해제가 안 된다).
+      const couponIsOwners = ownerUid === couponUserId && /^[A-Za-z0-9_-]{1,128}$/.test(String(couponDocId));
+      const cv = couponIsOwners
+        ? await verifyCouponForCharge(initAdminDb('createPaypalOrder-coupon'), couponUserId, couponDocId, productType)
+        : { valid: false };
       const _minUsd = cv.valid ? (cv.minOrderUSD || 0) : 0;
       const _minOk = _minUsd <= 0 || krwAmount >= _minUsd * ((SPEC && SPEC.charter_usd_fix_rate) || 1350);
       if (cv.valid && !_minOk) {
         console.warn('[createPaypalOrder] coupon below minOrderUSD — 미적용(정가):', couponDocId, `$${_minUsd}`);
       } else if (cv.valid && cv.kind === 'fixed') {
         fixedCoupon = cv;
+        appliedDiscount = { kind: 'fixed', couponDocId };
       } else if (cv.valid) {
         krwAmount = Math.round(krwAmount * (1 - cv.discountPct / 100));
+        appliedDiscount = { kind: 'percent', couponDocId };
         console.log('[createPaypalOrder] coupon applied:', couponDocId, cv.discountPct + '%');
       }
     }
@@ -462,6 +479,20 @@ export default async function handler(req, res) {
         console.log('[createPaypalOrder] total-discount cap 10% → floored', krwAmount, '→', cappedKrw);
         krwAmount = cappedKrw;
       }
+    }
+
+    // 고정 KRW 상품은 SSOT 정책 고정환율(1350)로 USD를 만든다. AI 플래너는 $9.90 native USD를
+    //   유지하되 스냅샷의 참고 환율도 정책값으로 기록한다(결제액은 KRW 환산을 사용하지 않음).
+    const usdToKrw = (SPEC && SPEC.charter_usd_fix_rate) || 1350;
+
+    // 🔴 2026-12-20: 쿠폰·코드가 왔는데(= 적용된 화면) 서버는 하나도 못 깎았고, 화면 금액이 정가가 아니거나 안 온 주문 → 할인가를 본
+    //   손님에게 정가를 청구하지 않게 여기서 멈춘다. 좌석을 잡기 전이라 다시 시도하는 손님이 자기 자리에 막히지 않는다.
+    //   까닭은 여럿이다: 로그인 만료, 다른 기기에서 이미 쓴 쿠폰, 만료, 조회 장애. 화면 금액이 정가면(최소 주문액 미달 등) 그대로 간다.
+    if (discountV2 && (couponDocId || promoCode) && !isAiPlanner && !appliedDiscount
+      && (expectedUSD == null || Number(expectedUSD) !== Math.round(krwAmount / usdToKrw))) {
+      console.warn('[createPaypalOrder] discount shown but not applied — order refused');
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(_err('This coupon could not be applied, so payment was not started. Refresh the page and try again, or book without the coupon.', 'COUPON_NOT_APPLIED')));
     }
 
     // P108 (2026-05-20): 슬롯 사용 투어 pre-lock — body 에 tourId/tourSlotId/
@@ -517,9 +548,6 @@ export default async function handler(req, res) {
       }
     }
 
-    // 고정 KRW 상품은 SSOT 정책 고정환율(1350)로 USD를 만든다. AI 플래너는 $9.90 native USD를
-    //   유지하되 스냅샷의 참고 환율도 정책값으로 기록한다(결제액은 KRW 환산을 사용하지 않음).
-    const usdToKrw = (SPEC && SPEC.charter_usd_fix_rate) || 1350;
     const roundUsdWhole = !isAiPlanner; // AI 는 $9.90 native USD, 다른 고정 KRW 상품은 정수 달러.
     // 정액(fixed) 쿠폰 차감 (2026-07-18 fix) — 관리자 발급 바우처(₩50,000 등). 정률 프로모의
     // 10% 상한과 별개 정책이라 cap 미적용. USD 쿠폰은 이 주문과 동일 환율로 환산(표시=청구 동형).
@@ -545,6 +573,16 @@ export default async function handler(req, res) {
     const usdAmount = fixedUsd != null
       ? fixedUsd.toFixed(2)
       : (roundUsdWhole ? Math.round(_usdRaw) : _usdRaw).toFixed(2);
+
+    // 2026-12-20: 할인 상한·달러 반올림 뒤 청구액(USD)이 할인 전과 같으면 깎은 것이 없다 → 쿠폰을 쓰지 않은 주문으로 남긴다
+    //   (₩66,150 에 ₩500 쿠폰 = 전후 모두 $49 → 쿠폰만 사라지던 길).
+    if (appliedDiscount) {
+      const _krwBefore = discountV2 ? applyTotalDiscountCap(krwBeforeDiscount, listBaseKrw, TOTAL_DISCOUNT_CAP_PCT) : krwBeforeDiscount;
+      if (fixedUsd != null || Math.round(_krwBefore / usdToKrw) === Number(usdAmount)) {
+        appliedDiscount = null;
+        krwAmount = _krwBefore; // 예약·장부의 원화 금액도 안 깎은 값으로
+      }
+    }
 
     // 프론트가 기대한 금액을 함께 보냈다면 서버 산정치와 대조한다(표시가≠청구가 차단).
     //   불일치면 결제를 만들지 않는다 — 손님이 본 금액과 다른 금액이 승인되는 일을 막는다.
@@ -609,6 +647,8 @@ export default async function handler(req, res) {
         //   this browser only, plus the verified owner uid (guest = null). Never the secret itself.
         recoveryDigest: checkoutCapability.digest,
         ownerUid: ownerUid || null,
+        // 🔴 2026-12-20: 실제로 깎은 할인. 모든 새 주문에 쓴다(null = 안 깎음, 칸 없음 = 이 변경 전 주문).
+        appliedDiscount,
         // 🔴 B6-1: AI 플래너 결제 전 검사를 통과한 서버 정규 입력·지문(다른 상품은 필드 없음).
         ...(prepayFields || {}),
         createdAt: new Date().toISOString(),

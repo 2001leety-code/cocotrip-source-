@@ -159,6 +159,7 @@ interface RateInfo {
 }
 
 interface SuccessData {
+  askedAs: string | null; // member who asked for this answer
   ride?: PickupRide | null;
   orderID: string;
   payerName: string;
@@ -236,6 +237,10 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   const [notice, setNotice] = useState<string | null>(null);
   // checkoutKey the open PayPal order was created for (C-2).
   const orderKeyRef = useRef<string | null>(null);
+  // 2026-12-20: the one order that may still be charged. checkoutKey alone is not enough: inputs changed and changed back give
+  //   the next order the same key, and the first order's still-open PayPal window would be charged as well.
+  const openOrderRef = useRef<string | null>(null);
+  useEffect(() => () => { openOrderRef.current = null; }, []); // screen closed → its window may not charge next to a newly opened one
   const captureInFlight = useRef(false);
   // 2026-12-11 ②: screen mirror of captureInFlight (a ref does not re-render). Shows the wait notice in the
   //   yellow panel only while the capture request is actually running — not for a pointer restored after reload.
@@ -257,7 +262,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   function aiBlockedMessage(): string {
     return blockedMsgRef.current || 'Please check your existing AI order before starting another payment.';
   }
-  async function applyCaptureOutcome(outcome: CaptureOutcome, orderID: string, fresh: boolean) {
+  async function applyCaptureOutcome(outcome: CaptureOutcome, orderID: string, fresh: boolean, askedAs: string | null) {
     if (outcome.kind === 'final') {
       // 2026-12-09 C-1: a restored order of another product / flow is never this screen's booking — no confirmed
       //   overlay, no success callback; planner / cart orders keep their pointer for their own screen.
@@ -299,7 +304,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         await onPaymentSuccess(orderID);
         return;
       }
-      setSuccessData({ orderID, payerName: result.payerName || '', payerEmail: result.payerEmail || '', bookerName: result.bookerName || '', bookerEmail: result.bookerEmail || '', amount: result.amount || '', ride: pickupForOrder(pickupRef.current, orderID) });
+      setSuccessData({ askedAs, orderID, payerName: result.payerName || '', payerEmail: result.payerEmail || '', bookerName: result.bookerName || '', bookerEmail: result.bookerEmail || '', amount: result.amount || '', ride: pickupForOrder(pickupRef.current, orderID) });
       setShowSuccess(true); setShowPaypal(false); setRateInfo(null);
       return;
     }
@@ -316,7 +321,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       if (fresh) { clearRecovery(orderID); setError(rc.authRequired); setShowPaypal(false); buttonsRendered.current = false; return; }
       remember({ orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, authRequired: true, productType }); setShowPaypal(false); setRateInfo(null); return;
     }
-    if (outcome.kind === 'not_captured') { clearRecovery(orderID); setError(outcome.message); setShowPaypal(false); buttonsRendered.current = false; return; }
+    // A fresh answer was put into the guest's language by onApprove already; a later check brings the reason along.
+    const refusal = outcome.kind === 'not_captured' && !fresh && !qrSession && resolvePrepayErrorMessage(outcome.code, p.prepayErrors as Record<string, string> | undefined);
+    if (outcome.kind === 'not_captured') { clearRecovery(orderID); setError(refusal || outcome.message); setShowPaypal(false); buttonsRendered.current = false; return; }
     // Server-proven full refund: terminal, not a booking — no success, no conversion; payment controls return.
     if (outcome.kind === 'refunded') { clearRecovery(orderID); setError(outcome.message); setShowPaypal(false); setRateInfo(null); buttonsRendered.current = false; return; }
     // Generic failure: an error code alone never proves the provider was not called. Keep the pointer; on a
@@ -324,9 +331,10 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     void posthogTrack('payment_failed', { planType: productType, reason: 'capture_rejected' });
     setError(resolveCaptureErrorMessage(outcome.code, p.errors as Record<string, string> | undefined) || outcome.message); setShowPaypal(false); buttonsRendered.current = false;
     if (fresh) {
+      const evidenceFor = currentUid();
       const evidence = await reconcilePayment('single', orderID);
       if (evidence.kind === 'not_captured') { clearRecovery(orderID); return; }
-      if (evidence.kind === 'final' || evidence.kind === 'review' || evidence.kind === 'refunded') { await applyCaptureOutcome(evidence, orderID, false); return; }
+      if (evidence.kind === 'final' || evidence.kind === 'review' || evidence.kind === 'refunded') { await applyCaptureOutcome(evidence, orderID, false, evidenceFor); return; }
     }
     remember({ orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType });
   }
@@ -334,7 +342,11 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     if (!recovery || reconciling) return;
     setNotice(null);
     setReconciling(true);
-    try { await applyCaptureOutcome(await reconcilePayment(recovery.flow, recovery.orderID), recovery.orderID, false); }
+    try {
+      const askedAs = currentUid();
+      const outcome = await reconcilePayment(recovery.flow, recovery.orderID);
+      await applyOutcomeRef.current(outcome, recovery.orderID, false, askedAs); // judged against the form as it is now, not at the click
+    }
     finally { setReconciling(false); }
   }
   // Latest-callback refs for the PayPal Buttons effect: the SDK config captured once at render time must
@@ -645,7 +657,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       },
       onApprove: async (data: { orderID: string }) => {
         // C-2: an order dropped for changed inputs is never captured, even if the SDK still calls back.
-        if (captureInFlight.current || orderKeyRef.current !== checkoutKey) return;
+        if (captureInFlight.current || orderKeyRef.current !== checkoutKey || openOrderRef.current !== data.orderID) return;
         captureInFlight.current = true;
         setCapturing(true);
         // Pointer first — if the capture request vanishes (tab close, network), the order is still known.
@@ -660,6 +672,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           }
           // 버그헌트 2026-06-19 IDOR fix: 쿠폰 소유자 검증용 토큰 전송(authFetch — 로그인 시 자동
           //   Bearer 첨부, 게스트는 헤더 없이 진행). 백엔드가 토큰 uid===couponUserId 확인.
+          const askedAs = currentUid();
           const res = await authFetch('/api/capturePaypalOrder', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -715,7 +728,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
             const hint = resolvePrepayErrorMessage(json.preCaptureCode, p.prepayErrors as Record<string, string> | undefined);
             if (hint) json.error = qrSession ? recoveryCopy(lang).warn : hint;
           }
-          await applyOutcomeRef.current(classifyCaptureResponse(json, data.orderID), data.orderID, true);
+          await applyOutcomeRef.current(classifyCaptureResponse(json, data.orderID), data.orderID, true, askedAs);
         } catch (captureErr) {
           console.error('[PayPal onApprove] result unknown (pointer kept):', captureErr);
           rememberRef.current({ orderID: data.orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType });
@@ -727,12 +740,19 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         }
       },
       onCancel: () => {
+        // A late cancel/error of an older window must not close the newer order; a cancelled order is never charged.
+        //   Closing the window early can fire BOTH onError ("Detected popup close") and onCancel (paypal-js issue 613). The guest
+        //   must read the cancel sentence either way: cancel is still heard after an error, an error after a cancel is not.
+        if (orderRequestInFlight.current || (openOrderRef.current && openOrderRef.current !== rateInfo.orderID)) return;
+        openOrderRef.current = null;
         setShowPaypal(false);
         buttonsRendered.current = false;
         setError(p.paypalCancel ?? null);
       },
       onError: (err: unknown) => {
         console.error('[PayPal SDK] onError:', err);
+        if (openOrderRef.current !== rateInfo.orderID) return;
+        openOrderRef.current = null;
         void posthogTrack('payment_failed', { planType: productType, reason: 'sdk_error' });
         setError(err instanceof Error ? err.message : JSON.stringify(err));
         setShowPaypal(false);
@@ -783,6 +803,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     let attemptId = "";
     const keyAtClick = checkoutKey; // C-2: the values this create request carries
     orderRequestInFlight.current = true;
+    openOrderRef.current = null; // while the new order is being made, no earlier window may take money
     setError(null);
     setNotice(null);
     setLoading(true);
@@ -914,6 +935,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         if (currentUid() !== checkoutStartUid) throw new Error(aiBlockedMessage());
       }
       orderKeyRef.current = keyAtClick;
+      openOrderRef.current = d.orderID;
       pickupRef.current = snapshotPickup(d.orderID, { productType, pickupTime, pickupLocation, itineraryData, memo, airport, lang, dateStart });
       setRateInfo(d);
       setPaypalReady(true);
@@ -1011,6 +1033,10 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   }
 
   if (showSuccess && successData) {
+    // A member's name and e-mail are for that member only: the account can change while the answer is on its way or the screen is open.
+    const contact = !successData.askedAs || successData.askedAs === currentUid() ? successData : null;
+    const bookedName = contact && (contact.bookerName || contact.payerName);
+    const bookedEmail = contact && (contact.bookerEmail || contact.payerEmail);
     const CONFIRM_LABELS: Record<string, Record<string, string>> = {
       ko: { title: '예약이 확정되었습니다!', subtitle: '예약 확인 이메일이 발송됩니다.', orderNo: '주문 번호', payer: '예약자', amount: '결제 금액', date: '이용 날짜', next: '다음 단계', step1: '확인 이메일을 확인하세요', step2: '카카오톡/WhatsApp/LINE으로 기사 정보를 보내드립니다', step3: '이용 당일 기사가 픽업 장소에서 대기합니다', cancelPolicy: '투어 24시간 전까지 무료 취소 (100% 환불)', close: '확인', contact: '문의하기', viewBooking: '예약 내역 보기' },
       en: { title: 'Booking Confirmed!', subtitle: 'A confirmation email will be sent shortly.', orderNo: 'Order No.', payer: 'Booked by', amount: 'Amount Paid', date: 'Service Date', next: 'Next Steps', step1: 'Check your confirmation email', step2: 'Driver details will be sent via WhatsApp/LINE', step3: 'Your driver will be waiting at the pickup location', cancelPolicy: 'Free cancellation up to 24 hours before your tour (100% refund)', close: 'Done', contact: 'Contact Us', viewBooking: 'View Booking' },
@@ -1040,16 +1066,16 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
                 <span className="text-white/55">{cl.orderNo}</span>
                 <span className="font-mono text-white/80 text-xs bg-white/5 px-2 py-1 rounded-lg">{successData.orderID}</span>
               </div>
-              {(successData.bookerName || successData.payerName) && (
+              {bookedName && (
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-white/55">{cl.payer}</span>
-                  <span className="text-white/80">{successData.bookerName || successData.payerName}</span>
+                  <span className="text-white/80">{bookedName}</span>
                 </div>
               )}
-              {(successData.bookerEmail || successData.payerEmail) && (
+              {bookedEmail && (
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-white/55">Email</span>
-                  <span className="text-white/80 text-xs">{successData.bookerEmail || successData.payerEmail}</span>
+                  <span className="text-white/80 text-xs">{bookedEmail}</span>
                 </div>
               )}
               {dateStart && (
@@ -1093,7 +1119,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
             <div className="px-6 pb-4">
               <GuestSignupNudge
                 language={lang as Language}
-                email={successData.payerEmail || userEmail || null}
+                email={contact ? contact.payerEmail || userEmail || null : null}
                 onGoogleLogin={handleGuestSignup}
                 authLoading={signupLoading}
                 authError={signupError}
