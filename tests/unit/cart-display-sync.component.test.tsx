@@ -12,7 +12,7 @@ vi.mock('@/hooks/useGuestSignup', () => ({ useGuestSignup: () => ({ signupLoadin
 vi.mock('@/lib/firebase-auth', () => ({ auth: { currentUser: null } }));
 vi.mock('@/lib/authFetch', () => ({ authFetch: mocks.authFetch }));
 vi.mock('@/lib/paymentRecovery', () => ({
-  usePaymentRecovery: () => ({ recovery: null, remember: vi.fn(), clearRecovery: vi.fn(), askOtherScreen: async () => null }),
+  usePaymentRecovery: () => ({ recovery: null, remember: vi.fn(), clearRecovery: vi.fn() }),
   recoveryCopy: () => ({}), recoveryHeadline: vi.fn(), reconcilePayment: vi.fn(), classifyCaptureResponse: vi.fn(),
 }));
 import { useCart } from '@/hooks/useCart';
@@ -85,7 +85,7 @@ it('pins review lines during creation and after ready when another tab changes t
   paypalWindow.paypal = { Buttons: (config: { onError: (error: unknown) => void }) => { buttonConfig = config; return { render: () => {} }; } };
   try {
     render(<CartCheckout onClose={() => {}} />);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirm & pay' })); });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm & pay' }));
     act(() => setLocalCart([{ ...tour, id: 'later-item', displayName: 'Later item', priceUSD: 100 }]));
     expect(screen.getByText('Test charter')).toBeTruthy();
     expect(screen.getByText('$342.00')).toBeTruthy();
@@ -102,7 +102,7 @@ it('pins review lines during creation and after ready when another tab changes t
     expect(screen.getByText('Later item')).toBeTruthy();
     expect(screen.getByText('$100.00')).toBeTruthy();
     expect(screen.queryByText(/342.00/)).toBeNull();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirm & pay' })); });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm & pay' }));
     expect(screen.getByText('$100.00')).toBeTruthy();
     expect(screen.queryByText(/342.00/)).toBeNull();
     expect(mocks.authFetch).toHaveBeenCalledTimes(2);

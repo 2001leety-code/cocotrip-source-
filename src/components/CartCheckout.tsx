@@ -26,7 +26,7 @@ import { snapshotCartPickups, cartPickupsForOrder, type CartPickupSnapshot, type
 import { CartConfirmedPickups } from '@/components/CartConfirmedPickups';
 import { bookingPlace, bookingRoute, bookingVehicle, cartReviewDetails } from '@/lib/bookingTravelLabel';
 import { cartPickupTime, cartPickupLabel } from '@/lib/cartPickupTime';
-import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, type CaptureOutcome } from '@/lib/paymentRecovery';
+import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
 
 type PaypalButtonsApi = { Buttons: (cfg: Record<string, unknown>) => { render: (sel: string) => void } };
 function getPaypal(): PaypalButtonsApi | undefined {
@@ -104,7 +104,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
   const orderRequestInFlight = useRef(false);
   // 🔴 2026-10-10 payment recovery (cart): pointer before capture, duplicate guard, same-order reconcile via
   //   /api/captureCartOrder {orderID}. The cart stays intact while pending; it is cleared only on durable success.
-  const { recovery, pendingRef, remember, clearRecovery, leaveToItsScreen, askOtherScreen } = usePaymentRecovery('cart');
+  const { recovery, pendingRef, remember, clearRecovery } = usePaymentRecovery('cart');
   // 2026-12-09 C-1: neutral line when a single (non-cart) order checked here turns out final — the cart is kept.
   const [notice, setNotice] = useState<string | null>(null);
   const captureInFlight = useRef(false);
@@ -123,7 +123,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     const held = pendingRef.current || recovery;
     const foreign = !fresh && !!held && held.orderID === orderId && isForeignPointer(held, 'cart');
     if (outcome.kind === 'final' && foreign && held) {
-      leaveToItsScreen(held);
+      if (!foreignPointerStays(held)) clearRecovery(orderId);
       setNotice(rc.otherOrder); setStatus('idle'); return;
     }
     if (outcome.kind === 'final') {
@@ -169,8 +169,6 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     setSubmittedItems(items);
     setStatus('creating'); setError(null); setNotice(null);
     try {
-      const otherOrder = await askOtherScreen(language);
-      if (otherOrder) { setNotice(otherOrder); setStatus('idle'); return; }
       const res = await authFetch('/api/createCartOrder', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ items, userEmail: user?.email || '', language: lng }),

@@ -49,6 +49,7 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') { res.writeHead(200, CORS); return res.end(); }
   if (req.method !== 'POST') { res.writeHead(405, JSON_CORS); return res.end(JSON.stringify(_err('Method not allowed', 'METHOD_NOT_ALLOWED'))); }
 
+  // 🔴 켜기 전에 docs/KNOWN-RISKS.md §12 "장바구니를 켜기(FEATURE_CART) 전에 꼭 고칠 일"을 먼저 고친다.
   if (!featureEnabled(process.env.FEATURE_CART)) {
     res.writeHead(404, JSON_CORS);
     return res.end(JSON.stringify(_err('Cart checkout not enabled', 'CART_DISABLED')));

@@ -18,8 +18,6 @@ export type PaymentRecovery = {
   review: boolean;
   authRequired?: boolean;
   productType?: string;
-  /** The guest read the result on the OTHER screen (cart ↔ single). Only the order's own screen still has work to do with it. */
-  told?: boolean;
   updatedAt: number;
 };
 export type CaptureOutcome =
@@ -29,7 +27,7 @@ export type CaptureOutcome =
   | { kind: 'not_captured'; message: string; code?: string } // code = why nothing was charged (server preCaptureCode)
   | { kind: 'refunded'; message: string; refundID: string }
   | { kind: 'auth_required' }
-  | { kind: 'error'; message: string; code?: string; temporary?: boolean }; // temporary = the server itself failed (5xx), it says nothing about the order
+  | { kind: 'error'; message: string; code?: string };
 
 export const recoveryKey = (flow: PaymentFlow) => `cocotrip:payment-recovery:${flow}`;
 const FLOWS: PaymentFlow[] = ['single', 'cart'];
@@ -44,7 +42,6 @@ function parsePointer(raw: string | null): PaymentRecovery | null {
       orderID: value.orderID, flow, review: value.review === true, authRequired: value.authRequired === true,
       paymentStatus: value.paymentStatus === 'CAPTURED' ? 'CAPTURED' : value.paymentStatus === 'NOT_CAPTURED' ? 'NOT_CAPTURED' : 'CAPTURE_UNKNOWN',
       productType: typeof value.productType === 'string' ? value.productType : undefined,
-      ...(value.told === true ? { told: true } : {}),
       updatedAt: Number(value.updatedAt) || 0,
     };
   } catch {
@@ -105,8 +102,7 @@ export async function reconcilePayment(flow: PaymentFlow, orderID: string): Prom
     const res = await authFetch(flow === 'cart' ? '/api/captureCartOrder' : '/api/capturePaypalOrder', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderID, reconcile: true }),
     });
-    const outcome = classifyCaptureResponse(await res.json(), orderID);
-    return outcome.kind === 'error' && res.status >= 500 ? { ...outcome, temporary: true } : outcome;
+    return classifyCaptureResponse(await res.json(), orderID);
   } catch {
     return { kind: 'pending', status: 'CAPTURE_UNKNOWN' };
   }
@@ -134,37 +130,11 @@ export function usePaymentRecovery(flow: PaymentFlow) {
     pendingRef.current = null;
     setRecovery(null);
   }, []);
-  /** A final order of another screen: the guest was told here, so this screen is free again — unless that order uses this screen's own storage key. */
-  const leaveToItsScreen = useCallback((pointer: PaymentRecovery) => {
-    if (!foreignPointerStays(pointer)) { removePaymentRecovery(pointer.flow, pointer.orderID); clearRecovery(pointer.orderID); return; }
-    if (pointer.flow === flow) return; // writing the next order here would erase it
-    writePaymentRecovery({ ...pointer, told: true });
-    if (pendingRef.current && pendingRef.current.orderID === pointer.orderID) { pendingRef.current = null; setRecovery(null); }
-  }, [flow, clearRecovery]);
-  /**
-   * 2026-12-21, asked right before a NEW order: the other screen (cart ↔ single) may have an order whose answer never reached the
-   * guest. The server can have finished that booking long ago and blocks nothing then — only this browser knows the guest was not
-   * told, and would let them pay for the same thing twice. Returns the sentence to show instead of a new order, or null to go on.
-   * Every answer about the order counts as told, once: an order that can never be finished must not close this screen for good.
-   */
-  const askOtherScreen = useCallback(async (language: string): Promise<string | null> => {
-    const other = readPaymentRecovery(flow === 'cart' ? 'single' : 'cart');
-    if (!other || other.told) return null;
-    const copy = recoveryCopy(language);
-    const outcome = await reconcilePayment(other.flow, other.orderID);
-    if (outcome.kind === 'not_captured') { removePaymentRecovery(other.flow, other.orderID); return null; }
-    if (outcome.kind === 'refunded') { removePaymentRecovery(other.flow, other.orderID); return outcome.message; }
-    const unknown = `${copy.unknown} — ${copy.warn}`;
-    if ((outcome.kind === 'pending' && outcome.status !== 'CAPTURED') || (outcome.kind === 'error' && outcome.temporary)) return unknown; // the next click asks again
-    if (outcome.kind === 'final') leaveToItsScreen(other); else writePaymentRecovery({ ...other, told: true });
-    if (outcome.kind === 'auth_required') return copy.authRequired;
-    return outcome.kind === 'error' || (outcome.kind === 'review' && !outcome.captured) ? unknown : copy.otherOrder;
-  }, [flow, leaveToItsScreen]);
   useEffect(() => {
     const sync = (event: StorageEvent) => {
       if (event.key && !FLOWS.some((f) => recoveryKey(f) === event.key)) return;
       const next = parsePointer(event.newValue);
-      if (next && !(next.told && next.flow !== flow)) { pendingRef.current = next; setRecovery(next); return; }
+      if (next) { pendingRef.current = next; setRecovery(next); return; }
       // Removal by another tab counts only for the same order (that tab saw a definitive server answer).
       const previous = parsePointer(event.oldValue);
       if (previous && pendingRef.current && pendingRef.current.orderID === previous.orderID) { pendingRef.current = null; setRecovery(null); }
@@ -172,7 +142,7 @@ export function usePaymentRecovery(flow: PaymentFlow) {
     window.addEventListener('storage', sync);
     return () => window.removeEventListener('storage', sync);
   }, [flow]);
-  return { recovery, pendingRef, remember, clearRecovery, leaveToItsScreen, askOtherScreen };
+  return { recovery, pendingRef, remember, clearRecovery };
 }
 
 const isAiPlannerType = (productType?: string) => !!productType && (productType.startsWith('ai-planner') || productType.startsWith('ai_planner'));

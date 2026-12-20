@@ -19,7 +19,7 @@ import { tourSlotBody, SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
 import { fillPrice } from '@/lib/aiPlannerPrice';
 import { charterCheckoutExpectedUsd, charterUsdFromKrw } from '@/lib/charterUsd';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
-import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, type CaptureOutcome } from '@/lib/paymentRecovery';
+import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
 import type { Language } from '@/i18n';
 import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } from '@/lib/confirmedPickup';
 import { ConfirmedPickupRows } from './ConfirmedPickupRows';
@@ -232,7 +232,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   // 🔴 2026-10-10 payment recovery: pointer persisted BEFORE capture; synchronous duplicate guard; the same
   //   order is reconciled through the capture endpoint ({orderID} only). Cleared only on durable success or
   //   provider-proven nonpayment. While present: no new order, no SDK reload, no QR fallback.
-  const { recovery, pendingRef, remember, clearRecovery, leaveToItsScreen, askOtherScreen } = usePaymentRecovery('single');
+  const { recovery, pendingRef, remember, clearRecovery } = usePaymentRecovery('single');
   // Neutral (non-error) line: another product's confirmed order (C-1) or an open order reset by changed inputs (C-2).
   const [notice, setNotice] = useState<string | null>(null);
   // checkoutKey the open PayPal order was created for (C-2).
@@ -269,7 +269,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       //   Also covers a fresh capture whose screen product was switched while the capture was in flight.
       const held = pendingRef.current || recovery;
       if (held && held.orderID === orderID && isForeignPointer(held, 'single', productType)) {
-        leaveToItsScreen(held);
+        if (!foreignPointerStays(held)) clearRecovery(orderID);
         setNotice(rc.otherOrder); setShowPaypal(false); setRateInfo(null);
         return;
       }
@@ -816,8 +816,6 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       currency: 'KRW',
     });
     try {
-      const otherOrder = await askOtherScreen(lang);
-      if (otherOrder) { setNotice(otherOrder); return; }
       if (aiScoped) {
         attemptId = newAiCheckoutAttemptId();
         onAiCheckoutStarted?.(attemptId, checkoutStartUid);
@@ -1493,9 +1491,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           {!consentStale && productType !== 'charter_custom_estimate' && <button
             type="button"
             disabled={promoLoading}
-            onClick={async () => {
-              const otherOrder = await askOtherScreen(lang); // a QR transfer is a new payment as well
-              if (otherOrder) { setNotice(otherOrder); return; }
+            onClick={() => {
               setQrDiscountCleared(promoApplied);
               setPromoCode('');
               setPromoApplied(false);
