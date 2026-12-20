@@ -151,7 +151,7 @@ interface Props {
   /** 공연 전용 밴(concert_van_*). 있으면 주문 요청에 이 상품의 칸만 보낸다(api/_shared/concert-van.js checkConcertVanOrder).
    *  거절 문구 = p.vanErrors[서버 코드], 막혔을 때 길 = p.vanContact(WhatsApp) — 이 상품은 QR·수동 결제가 없다. */
   concertVan?: { concertId: string; showDate: string; showTime: string; venueKey: string; hotelName: string; hotelAddress: string; phone: string; pickupTime?: string };
-  /** Concert van: what the section around the button must know. `locked` = an order is being made, charged or checked (its answers and the clock must stand still), `notice` = what happened to the last order, for when the form is hidden. */
+  /** Concert van: what the section around the button must know. `open` = the PayPal window of an order is open, `locked` = an order is being made, charged or checked (its answers and the clock must stand still). */
   onVanState?: (state: ConcertVanPayState) => void;
   /** Concert van: this order as [name, value] rows, for the notice of an unfinished payment and the confirmation (the form may show another concert by then). */
   vanFacts?: [string, string][];
@@ -165,7 +165,7 @@ interface RateInfo {
   orderID: string;
 }
 
-export interface ConcertVanPayState { locked: boolean; notice: string; krw: number; usd: number }
+export interface ConcertVanPayState { open: boolean; locked: boolean; krw: number; usd: number }
 
 interface SuccessData {
   askedAs: string | null; // member who asked for this answer
@@ -576,8 +576,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   // Layout effect: the section shows the discounted total in the same frame as this button.
   const vanLocked = loading || capturing || reconciling; // an order is being made, charged or checked: its answers must not change
   useLayoutEffect(() => {
-    onVanState?.({ locked: vanLocked, notice: notice || '', krw: effectiveKRW, usd: checkoutAmountUSD });
-  }, [onVanState, vanLocked, notice, effectiveKRW, checkoutAmountUSD]);
+    onVanState?.({ open: showPaypal, locked: vanLocked, krw: effectiveKRW, usd: checkoutAmountUSD });
+  }, [onVanState, showPaypal, vanLocked, effectiveKRW, checkoutAmountUSD]);
 
   // ── PayPal SDK 동적 로드 ─────────────────────────────────────────
   // 2026-05-03 사용자 신고: prod에서 SDK timeout 발생 + "다시 시도" 버튼이 실제로

@@ -71,10 +71,16 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
 
   // The clock stands still only while an order is being made, charged or checked: the form is locked and the list is away then, and what
   // the guest is paying for must not close under it. An order that is merely open closes with its show: the server would not charge it any more.
-  const [pay, setPay] = useState<ConcertVanPayState>({ locked: false, notice: '', krw: 0, usd: 0 });
+  const [pay, setPay] = useState<ConcertVanPayState>({ open: false, locked: false, krw: 0, usd: 0 });
   const [now, setNow] = useState(() => new Date());
+  const [browsing, setBrowsing] = useState(true);
+  const payOpen = useRef(false);
+  const swapped = useRef(false);
   const onPay = useCallback((state: ConcertVanPayState) => {
     setPay(state);
+    // The PayPal window of this form has ended (its show closed, cancelled, failed): what became of it stands in the form, so leave the list.
+    if (payOpen.current && !state.open) { setBrowsing(false); swapped.current = true; }
+    payOpen.current = state.open;
     if (!state.locked) setNow(new Date()); // the clock runs again: what closed meanwhile goes now, not up to a minute later
   }, []);
   useEffect(() => {
@@ -87,7 +93,6 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
   const [pickedMonth, setMonth] = useState('');
   const [allRows, setAllRows] = useState(false);
   const [showId, setShowId] = useState('');
-  const [browsing, setBrowsing] = useState(true);
   const [date, setDate] = useState('');
   const [option, setOption] = useState<ConcertVanOption | ''>('');
   const [pickup, setPickup] = useState('');
@@ -137,7 +142,6 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
 
   // List and form replace each other: take the focus, and the page, to the top of what is new.
   const body = useRef<HTMLDivElement>(null);
-  const swapped = useRef(false);
   useEffect(() => {
     if (!swapped.current) return;
     swapped.current = false;
@@ -209,8 +213,6 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
       <div ref={body} className="cv-body">
         {(browsing || !show) && (
           <div className="cv-browse">
-            {/* The form is hidden behind this list: an order closed meanwhile (its show closed) must still say that nothing was charged. */}
-            {pay.notice && <p role="status" className="cv-missing">{pay.notice}</p>}
             <h3 data-cv-list tabIndex={-1} className="cv-label">{c.find}</h3>
             {rows.length === 0 ? <p className="cv-text">{c.empty}</p> : (
               <>

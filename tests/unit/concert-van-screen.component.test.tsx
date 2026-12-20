@@ -375,12 +375,15 @@ describe('while a payment is being confirmed', () => {
     act(() => { vi.advanceTimersByTime(3 * 60_000); });
     expect(row('Fixture Two')).toBeDisabled();
     act(() => { vi.advanceTimersByTime(5 * 60 * 60_000); }); // 22:02: Fixture Four itself (21:00) is past its line
-    expect(row('Fixture Four')).toBeDisabled();
-    const list = document.querySelector('.cv-browse') as HTMLElement;
-    expect(list.querySelector('[role="status"]')?.textContent, 'the form is hidden: the list says it').toContain('You have not been charged');
+    expect(document.querySelector('.cv-browse'), 'the form is back with what became of the order').toBeNull();
+    expect(document.querySelector('.cv-book')?.hasAttribute('hidden')).toBe(false);
+    expect(screen.getByText(/You have not been charged/)).toBeVisible();
+    expect(days()[0]).toBeDisabled();
     fake.authFetch.mockClear();
     await act(() => buttons[0].onApprove({ orderID: 'ORD-1' }));
     expect(fake.authFetch).not.toHaveBeenCalled();
+    fireEvent.click(button(c.change));
+    expect(row('Fixture Four')).toBeDisabled();
   });
 
   it('a payment without an answer stops no clock: what closed is closed, and the payment can still be checked', async () => {
