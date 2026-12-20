@@ -152,7 +152,7 @@
       "includeFiles": "api/_food_index.json"
     },
     "api/createPaypalOrder.js": {
-      "includeFiles": "api/_food_index.json"
+      "includeFiles": "{api/_food_index.json,src/data/kpopConcerts.json}"
     },
     "api/manual-payment-request.js": {
       "includeFiles": "api/_food_index.json"

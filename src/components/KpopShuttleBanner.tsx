@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useMemo } from 'react';
 import { Music, MapPin, Calendar, ExternalLink, Star, Minus, Plus, ArrowRight, Info } from 'lucide-react';
-import { getUpcomingConcerts } from '@/data/kpopConcerts';
+import { getUpcomingConcerts, type KpopConcert } from '@/data/kpopConcerts';
 import { useLanguage } from '@/hooks/useLanguage';
 import { PayConsentNote } from '@/components/booking/PayConsentNote';
 
@@ -10,12 +10,16 @@ interface Props {
   p: Record<string, string | undefined>;
 }
 
+// This screen sold the old per-person shuttle. Concert data no longer carries those prices, so it shows its empty state until the concert van screen replaces it.
+type OldShuttleConcert = KpopConcert & { pickupPoints: string[]; pickupPointsKo: string[]; oneWayPrice: number; roundTripPrice: number };
+const isOldShuttle = (c: KpopConcert): c is OldShuttleConcert => 'oneWayPrice' in c;
+
 const SEL = 'bg-[#7C5CFC]/20 border-[#7C5CFC]/50 text-white';
 const UNSEL = 'bg-white/[0.04] border-white/[0.08] text-white/70 hover:border-white/20';
 
 export function KpopShuttleBanner({ p }: Props) {
   const { language, t: globalT } = useLanguage();
-  const concerts = useMemo(() => getUpcomingConcerts(), []);
+  const concerts = useMemo(() => getUpcomingConcerts().filter(isOldShuttle), []);
   const t = ((globalT as Record<string, unknown>).ads as Record<string, Record<string, string>> | undefined)?.kpopShuttle ?? {} as Record<string, string>;
   const lk = ({ ko: 'ko', en: 'en', ja: 'en', zh: 'en' } as const)[language] ?? 'en'; // concert data: ko/en only; ja/zh → en fallback
 

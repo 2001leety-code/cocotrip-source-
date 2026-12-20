@@ -58,6 +58,13 @@ describe('booking cutoff — 상수·분류 패리티 (서버 ↔ 프론트)', (
     }
   });
 
+  it('공연 전용 밴은 양쪽 모두 24시간 (공연 시작 기준)', () => {
+    for (const p of ['concert_van_return', 'concert_van_roundtrip', 'concert-van-return']) {
+      expect(getCutoffHours(p), `front:${p}`).toBe(24);
+      expect(serverGetCutoffHours(p), `server:${p}`).toBe(24);
+    }
+  });
+
   it('투어 상품은 양쪽 모두 8시간', () => {
     for (const p of TOUR_PRODUCTS) {
       expect(isCharterVehicleProduct(p), `front:${p}`).toBe(false);

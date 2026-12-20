@@ -23,6 +23,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { computeExpiryDate } from './dispatch-sweep.js';
 import { bookingPickupTime } from './pickup-time.js';
 import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoWithoutPickup } from './booking-details.js';
+import { concertVanDriverLines } from './concert-van.js';
 
 /**
  * 처리방침 제3·7조 "렌터카 회사·기사에게 준 정보 = 운행 끝난 뒤 1개월".
@@ -39,6 +40,7 @@ function buildDispatchText(orderID, booking) {
   const pickupTime = bookingPickupTime(booking);
   // 집합 장소 상품: 메모의 'Pickup: 손님 호텔' 조각은 기사 글에서 뺀다(저장 메모는 그대로).
   const memo = isMeetingPointBooking(booking) ? memoWithoutPickup(booking.memo) : booking.memo;
+  const van = concertVanDriverLines(booking); // 공연 전용 밴: 픽업·드롭오프 대신 공연 시작·공연장·호텔 줄
   // 2026-10-26: parse_mode HTML 직접 발송 — 동적 값은 escapeTelegram (고객 메모의 '<'·'&' 로 발송 실패 방지).
   return (
     `<b>새 배차 요청</b>\n` +
@@ -50,8 +52,8 @@ function buildDispatchText(orderID, booking) {
     // 집합 장소 상품(서울 나이트투어): 손님 메일·바우처와 같은 집합 장소·시각 — 손님 호텔로 가지 않게(2026-12-14).
     (isMeetingPointBooking(booking)
       ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})\n`
-      : `픽업: ${esc(booking.pickupLocation || '-')}\n`) +
-    (booking.dropoffLocation ? `드롭오프: ${esc(booking.dropoffLocation)}\n` : '') +
+      : van.length ? `${esc(van.join('\n'))}\n` : `픽업: ${esc(booking.pickupLocation || '-')}\n`) +
+    (booking.dropoffLocation && !van.length ? `드롭오프: ${esc(booking.dropoffLocation)}\n` : '') +
     (memo ? `\n메모: ${esc(memo)}\n` : '') +
     `\n10분 내 응답 부탁드립니다.\n${DISPATCH_RETENTION_NOTICE}`
   );

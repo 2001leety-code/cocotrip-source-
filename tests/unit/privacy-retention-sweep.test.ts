@@ -1157,6 +1157,30 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
     expect(result.counts.paypal_order_snapshots).toEqual({ due: 2, applied: 2, heldPaid: 2, heldBookingStatus: 1, heldUnfinished: 1 });
   });
 
+  it('공연 전용 밴 주문 사본의 호텔·전화: 낸 주문 = 공연 뒤 1개월, 안 낸 주문 = 만든 날 + 1개월 (2026-12-20)', async () => {
+    const van = (dateEnd: string, created = '2026-10-01T09:58:00') => ({
+      productType: 'concert_van_return', expectedUSD: '89.00', dateStart: dateEnd, dateEnd, createdAt: new Date(kst(created)).toISOString(),
+      tourTime: '18:00', pickupTime: '', pickupLocation: 'KSPO DOME', dropoffLocation: 'H, 서울 중구 1', customerPhone: '+00 000', concertVan: { venueKey: 'kspo-dome' },
+    });
+    const db = data();
+    const doc = (tourDate: string) => ({ status: 'CONFIRMED', productType: 'concert_van_return', tourDate, createdAt: ts('2026-10-01T10:00:00') });
+    Object.assign(db.bookings, { 'V-past': doc('2026-10-10'), 'V-soon': doc('2027-05-21') });
+    Object.assign(db.used_paypal_orders, {
+      'V-past': { createdAtMs: kst('2026-10-01T09:59:00'), finalized: true }, 'V-soon': { createdAtMs: kst('2026-10-01T09:59:00'), finalized: true },
+      'V-open': { createdAtMs: kst('2026-10-01T09:59:00'), finalized: false },
+    });
+    const fake = makeDb({ ...db, paypal_order_snapshots: {
+      'V-past': van('2026-10-10'), 'V-soon': van('2027-05-21'), 'V-unpaid': van('2027-05-21'), 'V-open': van('2026-10-10'), 'V-new': van('2027-05-21', '2026-11-10T09:58:00'),
+    } });
+    await run(fake, DEL);
+    const snaps = fake.col('paypal_order_snapshots');
+    for (const id of ['V-past', 'V-unpaid']) {
+      for (const key of ['pickupLocation', 'dropoffLocation', 'customerPhone']) expect(snaps.get(id), `${id} ${key}`).not.toHaveProperty(key);
+      expect(snaps.get(id)).toMatchObject({ expectedUSD: '89.00', tourTime: '18:00', concertVan: { venueKey: 'kspo-dome' } });
+    }
+    for (const id of ['V-soon', 'V-open', 'V-new']) expect(snaps.get(id), id).toHaveProperty('customerPhone');
+  });
+
   it('장부 "미정" 줄: AI 플래너 예약이 결제 180일 지났으면 비우고, 아니면·다른 상품·주문 번호 없음은 남김', async () => {
     // 실제 플래너 줄 꼴: 전화·출발·도착(D·G·H)은 비고 R열(17) 메모에 이메일이 든다(booking-processor.js → _google-sheets.js).
     const row = (orderId: string) => ['2026. 5. 1.', 'Name', 'b@example.test', '', 'AI Planner', '미정', '', '', '', '', '', '', '', orderId, '확정', '', '', 'memo b@example.test'];

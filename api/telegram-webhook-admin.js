@@ -31,6 +31,7 @@ import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { sendDispatchToDriver, broadcastDispatchToDrivers, DISPATCH_RETENTION_NOTICE } from './_shared/dispatch-helpers.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoWithoutPickup } from './_shared/booking-details.js';
+import { concertVanDriverLines, isConcertVanReturn } from './_shared/concert-van.js';
 import { isUnassigned } from './_crons/dispatch-reminder.js';
 import { bookingGuestName } from './_shared/booking-contact.js';
 import { morningBriefingTask } from './_crons/morning-briefing.js';
@@ -726,6 +727,7 @@ export async function handleDispatchCommand(botToken, p) {
   const pickupTime = bookingPickupTime(booking);
   // 집합 장소 상품: 메모의 'Pickup: 손님 호텔' 조각은 기사 글에서 뺀다(자동 배차 글과 같게, 저장 메모는 그대로).
   const memo = isMeetingPointBooking(booking) ? memoWithoutPickup(booking.memo) : booking.memo;
+  const van = concertVanDriverLines(booking); // 공연 전용 밴 — 자동 배차 글(dispatch-helpers)과 같은 줄
   const dispatchText =
     `<b>새 배차 요청</b>\n` +
     `예약번호: <code>${escapeHtmlLocal(orderID)}</code>\n` +
@@ -736,8 +738,8 @@ export async function handleDispatchCommand(botToken, p) {
     // 집합 장소 상품(서울 나이트투어): 자동 배차 글(dispatch-helpers)과 같은 집합 줄 — 손님 호텔로 가지 않게.
     (isMeetingPointBooking(booking)
       ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})\n`
-      : `픽업: ${escapeHtmlLocal(booking.pickupLocation || '-')}\n`) +
-    (booking.dropoffLocation ? `드롭오프: ${escapeHtmlLocal(booking.dropoffLocation)}\n` : '') +
+      : van.length ? `${escapeHtmlLocal(van.join('\n'))}\n` : `픽업: ${escapeHtmlLocal(booking.pickupLocation || '-')}\n`) +
+    (booking.dropoffLocation && !van.length ? `드롭오프: ${escapeHtmlLocal(booking.dropoffLocation)}\n` : '') +
     (memo ? `\n메모: ${escapeHtmlLocal(memo)}\n` : '') +
     `\n10분 내 응답 부탁드립니다.\n${DISPATCH_RETENTION_NOTICE}`;
 
@@ -1152,20 +1154,21 @@ async function handleBookingDetailCommand(botToken, p) {
   const b = snap.data();
   const status = b.adminStatus || b.status || '-';
   const shownEmail = b.bookerEmail || b.userEmail || b.payerEmail || b.customerEmail || '-';
+  const van = concertVanDriverLines(b);
   const lines = [
     `<b>예약 상세</b> <code>${snap.id}</code>`,
     ``,
     `상태: <b>${status}</b>`,
     `상품: ${b.productType || '-'}`,
-    `투어일: ${b.tourDate || '-'}${b.tourTime ? ' ' + b.tourTime : ''}`,
+    // 공연 전용 밴 귀가의 tourTime 은 공연 시작 시각(환불 기준) — 출발 시각으로 보이지 않게 아래 공연 줄에만 쓴다.
+    `투어일: ${b.tourDate || '-'}${b.tourTime && !van.length ? ' ' + b.tourTime : ''}`,
     `인원: ${b.paxCount || '?'}명`,
     `고객: ${escapeHtmlLocal(bookingGuestName(b) || '-')}`,
     `연락처: ${b.customerPhone || b.phone || '-'}`,
     `이메일: ${escapeHtmlLocal(shownEmail)}`,
     // 폼 이메일이 따로 있으면 결제(PayPal) 주소도 보인다 — 관리(취소) 링크·환불이 가는 곳.
     b.payerEmail && String(b.payerEmail).trim().toLowerCase() !== String(shownEmail).trim().toLowerCase() ? `PayPal: ${escapeHtmlLocal(b.payerEmail)}` : null,
-    `픽업: ${b.pickupLocation || '-'}`,
-    `드롭: ${b.dropoffLocation || '-'}`,
+    ...(van.length ? [escapeHtmlLocal(van.join('\n'))] : [`픽업: ${b.pickupLocation || '-'}`, `드롭: ${b.dropoffLocation || '-'}`]),
     b.flightNumber ? `항공편: ${b.flightNumber}` : null,
     `금액: ${usdText(b)}`,
     b.memo ? `메모: ${String(b.memo).slice(0, 300)}` : null,
@@ -1243,7 +1246,7 @@ async function handleUpcomingCommand(botToken, p) {
     if (b.tourDate !== curDate) { curDate = b.tourDate; lines.push(`<b>${curDate}</b>`); }
     const driverInfo = b.driver ? `🚗 ${b.driver}` : '⚠️ 미배차';
     lines.push(
-      ` <code>${b.id.slice(0, 18)}</code> ${b.tourTime || ''}\n` +
+      ` <code>${b.id.slice(0, 18)}</code> ${isConcertVanReturn(b) ? '공연 시작 ' : ''}${b.tourTime || ''}\n` +
       `   ${b.productType || '-'} · ${b.paxCount || '?'}명 · ${escapeHtmlLocal(bookingGuestName(b) || '-')} · ${driverInfo}\n` +
       `   픽업: ${b.pickupLocation || '-'}`
     );

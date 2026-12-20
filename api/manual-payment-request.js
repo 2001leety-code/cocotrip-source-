@@ -34,6 +34,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { notify } from './_shared/notify.js';
 import { confirmBookingAsPaid } from './_shared/booking-confirm.js';
 import { cleanPickupText } from './_shared/booking-contact.js';
+import { isConcertVanProduct } from './_shared/concert-van.js';
 import { checkIpRateLimit, getClientIp } from './_shared/ip-rate-limit.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { isPrepayCheckedProduct, checkPlannerOrderInput, normalizePrepayInput, checkPrepayCoverage, loadPrepayFoodIndex, prepaySnapshotFields } from './_shared/prepay-coverage.js';
@@ -152,6 +153,11 @@ export default async function handler(req, res) {
     if (!productType) {
       res.writeHead(400, JSON_HEADERS);
       return res.end(JSON.stringify(_err('productType required', 'MISSING_PRODUCT')));
+    }
+    // 공연 전용 밴은 서버가 값·공연·시각을 정하는 PayPal 주문으로만 판다(여기는 화면이 보낸 값을 저장한다).
+    if (isConcertVanProduct(productType)) {
+      res.writeHead(400, JSON_HEADERS);
+      return res.end(JSON.stringify(_err('This product can only be paid through PayPal checkout', 'PAYPAL_CHECKOUT_ONLY')));
     }
     if (!customerEmail || !String(customerEmail).includes('@')) {
       res.writeHead(400, JSON_HEADERS);

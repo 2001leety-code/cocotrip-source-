@@ -332,21 +332,6 @@ function tourProduct(spec, data) {
   return productType ? { productType, label: `${name_ko} · ${hours}시간` } : null;
 }
 
-function kpopProduct(spec, data) {
-  // 한쪽은 가격표의 공연장 이름과 똑같고, 다른 쪽은 가격표의 픽업 장소(명동·홍대 …)일 때만.
-  const { venues, pickup_points_ko } = spec.kpop_shuttle;
-  const venueOf = (place) => venues.find((v) => {
-    const aliases = [v.name_ko.replace(/[()]/g, ''), ...v.name_ko.split(/[()]/)].map(squash).filter(Boolean);
-    const words = wordsOf(place); // 앞에 적은 지역은 그 공연장이 있는 곳일 때만 뺀다("인천 체조경기장"은 KSPO돔이 아니다)
-    return [words, words.filter((w) => !v.location_ko.split(' ').includes(w))].some((ws) => aliases.includes(ws.join('')));
-  });
-  const pickup = { points: { regions: ['서울'], words: pickup_points_ko } };
-  const ends = [[data.from, data.to], [data.to, data.from]].filter(([place, other]) => venueOf(place) && oneSpot(other)
-    && pickup_points_ko.filter((point) => names(wordsOf(other).filter((w) => !w.endsWith('구')), [point])).length === 1 && onlyZone(other, pickup));
-  return ends.length === 1
-    ? { productType: data.service, label: `K팝 셔틀 ${data.service.endsWith('oneway') ? '편도' : '왕복'} · ${venueOf(ends[0][0]).name_ko}` } : null;
-}
-
 /**
  * 웹 손님 총액과 같은 견적(옵션·야간 20% 포함). 웹에 고정 가격이 없으면 null — 추측하지 않는다.
  * @returns {{krw: number, label: string, night: boolean}|null}
@@ -356,21 +341,16 @@ export function quoteQuickBook(data, spec = loadPricingSpec()) {
   if (DETOUR.test(data.from) || DETOUR.test(data.to) || MEMO_DETOUR.test(data.notes || '')) return null;
   if (data.service === 'day_tour' && /\d\s*시간/.test(data.notes || '')) return null; // 정해진 시간과 다를 수 있다
   const pax = data.adultCount + data.childCount;
-  if (data.service.startsWith('kpop_shuttle_') && pax > spec.kpop_shuttle.max_passengers) return null;
   const product = data.service === 'airport_transfer' ? airportProduct(spec, data)
     : data.service === 'day_tour' ? tourProduct(spec, data)
-      : data.service.startsWith('kpop_shuttle_') ? kpopProduct(spec, data)
-        : null; // 다일투어는 웹도 거리로 따로 견적
+      : null; // 다일투어는 웹도 거리로 따로 견적. K팝 공연은 웹이 공연·날짜로 파는 전용 밴이라(2026-12-20) 이 양식으로 값이 정해지지 않는다.
   if (!product) return null;
-  // K팝 편도는 웹 K팝 창에서만 팔고 그 값에는 야간 할증이 없다. 왕복은 그 창(없음)과 차량 예약 화면(+20%)이 달라 밤에는 하나로 정해지지 않는다.
-  const oneway = data.service === 'kpop_shuttle_oneway';
-  const night = !oneway && deriveNightFromPickup(data.time) === true;
-  if (night && data.service === 'kpop_shuttle_roundtrip') return null;
+  const night = deriveNightFromPickup(data.time) === true;
   const krw = resolveLineItemKrw(spec, {
     productType: product.productType,
     vehicle: data.vehicle,
     passengers: pax,
-    pickupTime: oneway ? '' : data.time,
+    pickupTime: data.time,
     options: {
       licensedGuide: data.options.includes('guide'),
       airportPicket: data.options.includes('picket'),

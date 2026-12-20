@@ -1,10 +1,17 @@
-// K-pop 콘서트 셔틀 대상 공연 목록.
+// 공연 전용 밴(Concert Private Van)을 파는 공연 목록.
+//
+// 🔴 이미 올린 공연의 날짜·시작 시각·공연장(venueKey)을 고치거나 지우기 전에, 그 공연 예약이 있는지 먼저 찾는다
+//    (bookings 의 concertVan.concertId). 예약 문서·손님 메일·기사 글은 주문 때 값으로 남으므로, 고치면 그 손님에게 따로 알려야 한다.
+// 🔴 값은 여기 쓰지 않는다 — pricing_spec.json concert_van (공연장 → 구역 → 값). venueKey 는 그 표의 venues 열쇠다.
+// 🔴 startTimes = 날짜마다 한국 시각 "HH:MM". 시작 시각이 공식으로 나오지 않은 공연은 넣지 않는다(서버가 마감·픽업·환불 기준으로 쓴다).
+//    sourceUrl = 날짜·시각·공연장을 확인한 곳. shuttleAvailable: false = 그 공연만 판매 중지. soldOut = 공연 표 매진 표시(밴 판매와 무관).
 //
 // ⚠️ 데이터 SSOT = `kpopConcerts.json` (이 파일은 타입 + 조회 헬퍼만).
 //    JSON 을 별도 파일로 둔 이유: 서버리스 크론(api/_crons/kpop-calendar-check.js)이
 //    같은 파일을 fs 로 읽어 "남은 공연 소진" 을 감시한다. .ts 안에 배열을 박으면
 //    백엔드가 못 읽어 데이터가 2벌로 갈라진다 (pricing_spec 2벌 전례).
-//    → vercel.json 의 cron-runner includeFiles 로 이 JSON 이 함수 번들에 포함된다.
+//    주문 함수(api/createPaypalOrder.js)도 같은 파일에서 공연장·시작 시각을 찾는다.
+//    → vercel.json 의 cron-runner·createPaypalOrder includeFiles 로 이 JSON 이 함수 번들에 포함된다.
 //
 // 갱신 방법: kpopConcerts.json 만 고치면 프론트·크론 양쪽에 동시 반영.
 //    매월 1일 크론이 잔여 공연 수를 세어 부족하면 운영자 텔레그램으로 알린다.
@@ -14,26 +21,26 @@ export interface KpopConcert {
   id: string;
   artist: string;
   tourName: string;
+  /** pricing_spec.json concert_van.venues 의 열쇠. */
+  venueKey: string;
   venue: string;
   venueKo: string;
   location: string;
   locationKo: string;
   dates: string[];
+  /** 날짜 → 공연 시작 "HH:MM" (한국 시각). dates 와 날짜가 똑같다. */
+  startTimes: Record<string, string>;
   dateDisplay: string;
   dateDisplayKo: string;
   shuttleAvailable: boolean;
-  pickupPoints: string[];
-  pickupPointsKo: string[];
-  oneWayPrice: number;
-  roundTripPrice: number;
-  note: string;
-  noteKo: string;
   naverMapUrl: string;
   highlight: boolean;
   soldOut: boolean;
+  sourceUrl: string;
 }
 
-export const KPOP_CONCERTS: KpopConcert[] = rawConcerts as KpopConcert[];
+// JSON 의 startTimes 는 공연마다 열쇠가 달라 TS 가 넓은 합집합으로 읽는다 → unknown 을 거친다. 꼴은 concert-van-concerts-data.test.ts 가 잠근다.
+export const KPOP_CONCERTS: KpopConcert[] = rawConcerts as unknown as KpopConcert[];
 
 /**
  * KST 기준 오늘 00:00 의 **실제** epoch(ms) — "지난 공연" 판정의 기준선.

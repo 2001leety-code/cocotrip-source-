@@ -32,7 +32,8 @@ describe('prepay food index availability', () => {
   it('all three payment functions explicitly include the restaurant file', () => {
     const config = JSON.parse(readFileSync('vercel.json', 'utf8'));
     for (const file of ['createPaypalOrder', 'capturePaypalOrder', 'manual-payment-request']) {
-      expect(config.functions[`api/${file}.js`].includeFiles).toBe('api/_food_index.json');
+      // 2026-12-20: createPaypalOrder 는 공연 목록도 같이 싣는다({a,b} 꼴).
+      expect(config.functions[`api/${file}.js`].includeFiles.replace(/[{}]/g, '').split(',')).toContain('api/_food_index.json');
     }
     expect(config.functions['api/capturePaypalOrder.js'].maxDuration).toBe(60);
   });

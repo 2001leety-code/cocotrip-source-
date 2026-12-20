@@ -82,13 +82,13 @@ async function checkGlobalPromoLimit(db, code) {
 
 // productType (예: charter_seoul_city, charter_busan, charter_custom_estimate,
 // tour-package_X, ai_planner_full, ai-planner-quick, airport_seoul_central,
-// kpop_shuttle_oneway, combo_airport_seoul) → coupon.productScope (예: 'charter',
+// concert_van_return, combo_airport_seoul) → coupon.productScope (예: 'charter',
 // 'tour-package', 'ai_planner', 'both') 매칭.
 //
 // 정책 (2026-05-05):
 //  - productScope 미지정 (legacy 쿠폰) → 모든 productType 허용 (backward compat)
 //  - productScope='both' → charter + tour-package 허용 (AI 플래너 reject)
-//  - productScope='charter' → charter_*, combo_airport_*, kpop_shuttle_*, airport_*
+//  - productScope='charter' → charter_*, combo_airport_*, concert_van_*, airport_*
 //    중 charter / 차터 호환 productType 만 허용
 //  - productScope='tour-package' → tour-package_* 만 허용
 //  - productScope='ai_planner' → ai_planner_*, ai-planner-* 만 허용
@@ -106,7 +106,7 @@ function couponMatchesProduct(productScope, productType) {
     return pt.startsWith('charter_') ||
            pt.startsWith('combo_airport_') ||
            pt.startsWith('airport_') ||
-           pt.startsWith('kpop_shuttle_') ||
+           pt.startsWith('concert_van_') ||
            pt === 'tour_seoul_night' ||
            pt.startsWith('tour_package');
   }
@@ -114,7 +114,7 @@ function couponMatchesProduct(productScope, productType) {
     return pt.startsWith('charter_') ||
            pt.startsWith('combo_airport_') ||
            pt.startsWith('airport_') ||
-           pt.startsWith('kpop_shuttle_') ||
+           pt.startsWith('concert_van_') ||
            pt === 'tour_seoul_night';
   }
   if (scope === 'tour_package' || scope === 'tour-package') {

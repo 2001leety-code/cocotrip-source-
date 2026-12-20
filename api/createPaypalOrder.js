@@ -24,6 +24,8 @@ import { fetchTmapCarRouteKm, extractRouteCoords } from './_tmap_car_route.js';
 import { applyTotalDiscountCap, TOTAL_DISCOUNT_CAP_PCT } from './_shared/total-discount-cap.js';
 import { getRuntimeFlags } from './_shared/runtime-flags.js';
 import { fixedUsdPriceFor } from './_shared/usd-rate-policy.js';
+import { checkConcertVanOrder, isConcertVanProduct } from './_shared/concert-van.js';
+import { customerServiceLabel } from './_shared/customer-labels.js';
 // charter_custom_estimate (zone-fallback 추정가 즉시결제) SSOT — 상수/판별을 pricing.js 에서
 // 직접 import 해 sanity range 가 어드민/스캔(admin-scan-suspect-bookings.js) 과 단일 source 로 유지.
 // 하드코딩 시 범위가 drift 되어 한쪽만 바뀌면 정산/차단 기준 불일치 발생.
@@ -57,6 +59,19 @@ try {
 } catch (err) {
   SPEC_LOAD_ERROR = err.message;
   console.error('[createPaypalOrder] spec load failed:', err.message);
+}
+
+// ── 공연 목록(공연 전용 밴만 읽는다) ── vercel.json includeFiles 가 이 함수에 같이 싣는다.
+//   못 읽으면 null → 이 상품만 503. 다른 상품 주문은 이 파일을 열지 않으므로 그대로 된다.
+function loadConcerts() {
+  for (const root of [join(__dirname, '..'), process.cwd()]) {
+    try {
+      return JSON.parse(readFileSync(join(root, 'src', 'data', 'kpopConcerts.json'), 'utf-8'));
+    } catch (err) {
+      console.error('[createPaypalOrder] concert list not readable:', err.message);
+    }
+  }
+  return null;
 }
 
 // ── productType → 가격 해석 ──
@@ -112,16 +127,7 @@ function resolveKrwAmount(productType, passengers, durationDays, vehicle) {
     return Math.round(product.unit_price_usd * pax * rate);
   }
 
-  // K-pop 셔틀 — 인원수 곱셈 (one-way / round-trip 자체가 일자 무관)
-  if (normalized === 'kpop_shuttle_oneway' || normalized === 'kpop_shuttle_roundtrip') {
-    // 🔴 가격 가드: passengers 를 양의 정수로 정규화 — 소수(0.5→비례 과소청구)·음수(음수
-    //   금액)·0·NaN 차단. (이전 `passengers || 1` 은 0.5·음수를 truthy 로 통과시켰음.)
-    const pax = Math.max(1, Math.floor(Number(passengers) || 1));
-    return pax * (normalized === 'kpop_shuttle_oneway'
-      ? SPEC.kpop_shuttle.price_one_way
-      : SPEC.kpop_shuttle.price_round_trip);
-  }
-
+  // 공연 전용 밴(concert_van_*)은 여기 없다 — 값은 공연장이 정하므로 handler 가 concert-van.js 로 따로 센다.
   // 차터/투어 — daily price × 일수.
   // P100 (2026-05-19) fix: 기존엔 `× durationDays` 누락 → multi-day charter 가
   // 1-day 가격으로 결제됨 → 운영자 4-day 무료 손해 (Seoul 5-day = 4×330k 손해).
@@ -196,7 +202,8 @@ export default async function handler(req, res) {
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
     body = body || {};
 
-    const { productType, passengers = 1, dateStart = '', dateEnd = '', pickupTime = '', durationDays, language = 'en', promoCode, userEmail = '', couponDocId, couponUserId, expectedUSD } = body;
+    let { productType, passengers = 1, dateStart = '', dateEnd = '', durationDays } = body;
+    const { pickupTime = '', language = 'en', promoCode, userEmail = '', couponDocId, couponUserId, expectedUSD } = body;
     if (!productType) { res.writeHead(400, JSON_CORS); return res.end(JSON.stringify(_err('productType is required', 'MISSING_FIELDS'))); }
 
     // AI 플래너 = 디지털 상품 — 모든 쿠폰/프로모 reject (운영자 정책 2026-05-05).
@@ -228,6 +235,23 @@ export default async function handler(req, res) {
     const checkoutCapability = newCheckoutCapability();
     const ownerUid = await verifyBearerUid(req.headers && req.headers.authorization);
 
+    // 🔴 2026-12-20 공연 전용 밴: 값·공연장·공연 시작·마감·예약 글을 모두 서버가 정한다(concert-van.js).
+    //   아래 공통 길에는 서버 값만 넘긴다 — 요청의 날짜·시각·차종·슬롯·옵션은 이 상품에서 읽지 않는다.
+    let van = null;
+    if (isConcertVanProduct(productType)) {
+      const checked = checkConcertVanOrder({ spec: SPEC, concerts: loadConcerts(), body });
+      if (!checked.ok) {
+        console.warn('[createPaypalOrder] concert van refused → no PayPal order:', checked.code);
+        res.writeHead(checked.status, JSON_CORS);
+        return res.end(JSON.stringify({ ..._err(checked.error, checked.code), ...(checked.cutoffHours ? { cutoffHours: checked.cutoffHours } : {}) }));
+      }
+      van = checked.order;
+      ({ productType, passengers } = van);
+      dateStart = van.showDate;
+      dateEnd = van.showDate;
+      durationDays = undefined;
+    }
+
     // 🔴 2026-10-26 B6-1: AI 플래너(풀) — 결제 전 식이 커버리지 서버 확인. 플래너 입력을 서버가 다시 정규화하고
     //   생성 단계와 같은 게이트로 검사한다. 실패하면 PayPal 주문을 만들지 않는다(돈이 움직이기 전, 재시도 안전).
     //   통과한 정규 입력·지문은 아래 snapshot 에 저장 → capture 직전 재검사·ai-planner-full 입력 대조의 근거.
@@ -249,7 +273,8 @@ export default async function handler(req, res) {
     // (2026-07-28 운영자: 상품군 분리 — 전세차량 1h / 투어 8h. 옛 "전 상품 12h 통일"은 폐기)
     // - AI 플래너 = 디지털 상품 — 마감 검증 X (즉시 생성, 출발 일정 무관)
     // - charter_custom_estimate: dateStart + pickupTime 있으면 검증 (없으면 skip — 협의 폼)
-    if (!isAiPlanner && dateStart) {
+    // - 공연 전용 밴: 위에서 공연 시작 시각으로 이미 검증
+    if (!isAiPlanner && !van && dateStart) {
       try {
         if (isPastCutoff(dateStart, pickupTime, productType, durationDays)) {
           const cutoffHours = getCutoffHours(productType, durationDays);
@@ -283,7 +308,7 @@ export default async function handler(req, res) {
     const discountV2 = featureEnabled(process.env.FEATURE_DISCOUNT_V2);
     // 7인승 캡틴시트 프리미엄(staria +33,000) 가산용 — 프론트 PayPalBookingButton 이 charter 결제 시 body.vehicle 전달.
     // staria_9/sprinter/미전달 = +0 (기존 동작 보존). resolveKrwAmount 만 사용(공항/당일패키지 경로); 다른 경로는 자체 spec 조회.
-    const bodyVehicle = typeof body.vehicle === 'string' ? body.vehicle.trim() : undefined;
+    const bodyVehicle = van ? van.vehicle : typeof body.vehicle === 'string' ? body.vehicle.trim() : undefined;
 
     // FEATURE_CHARTER_WAYPOINTS (경유지 경로기반 가격, 운영자 e2e 후 ON): 플래그 ON + body.routeCoords
     //   (origin/dest 좌표) 있으면 서버가 TMAP 자동차경로로 총 주행거리(경유지 반영)를 직접 재조회(P311,
@@ -308,7 +333,9 @@ export default async function handler(req, res) {
     let krwAmount;
     // 추정가 상품의 정산조건 동의 기록(서버가 만든 것만 저장한다). 다른 상품은 null.
     let estimateConsentRecord = null;
-    if (productType === 'charter_multiday') {
+    if (van) {
+      krwAmount = van.krw;
+    } else if (productType === 'charter_multiday') {
       krwAmount = resolveMultiDayCheckoutKrw(SPEC, body, featureEnabled(process.env.FEATURE_MULTIDAY_CHECKOUT), { discountV2, routeKm });
     } else if (productType === 'tour_hourly') {
       // 투어 시간제(기본 9h + 거리추가 + 오버타임) — VAT·쿠폰 전 순수가. 플래그 OFF 기본(현행 권역 고정가 유지).
@@ -360,7 +387,7 @@ export default async function handler(req, res) {
 
     // Resolve a selected slot once from the trusted tour record before applying discounts.
     // The slot modifier participates in the quoted KRW total; client-supplied values are ignored.
-    const tourSlotId = typeof body.tourSlotId === 'string' ? body.tourSlotId.trim() : '';
+    const tourSlotId = !van && typeof body.tourSlotId === 'string' ? body.tourSlotId.trim() : '';
     const tourId = typeof body.tourId === 'string' ? body.tourId.trim() : '';
     const bookingDate = typeof body.bookingDate === 'string' ? body.bookingDate.trim() : dateStart;
     const slotCapacity = Number(body.slotCapacity);
@@ -550,13 +577,17 @@ export default async function handler(req, res) {
       }
     }
 
+    // 공연 전용 밴은 손님이 PayPal 에서 보는 글에도 손님용 상품 이름을 쓴다(PayPal 한도 127자).
+    const description = van
+      ? Array.from(`CocoTrip | ${customerServiceLabel({ product: productType }, language)} | ${dateStart} | ${passengers} pax | ${van.artist}`).slice(0, 127).join('')
+      : `CocoTrip | ${productType} | ${dateStart}~${dateEnd} | ${passengers}명`;
     const { accessToken, baseUrl } = await getPaypalAccessToken(isSandbox);
     const orderRes = await fetch(`${baseUrl}/v2/checkout/orders`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         intent: 'CAPTURE',
-        purchase_units: [{ amount: { currency_code: 'USD', value: usdAmount }, description: `CocoTrip | ${productType} | ${dateStart}~${dateEnd} | ${passengers}명` }],
+        purchase_units: [{ amount: { currency_code: 'USD', value: usdAmount }, description }],
       }),
     });
     const order = await orderRes.json();
@@ -602,6 +633,9 @@ export default async function handler(req, res) {
         ownerUid: ownerUid || null,
         // 🔴 B6-1: AI 플래너 결제 전 검사를 통과한 서버 정규 입력·지문(다른 상품은 필드 없음).
         ...(prepayFields || {}),
+        // 🔴 2026-12-20 공연 전용 밴: 예약 문서의 시각·장소·전화·공연 정보는 이 값에서만 온다(capture body 불신).
+        //   호텔·전화는 맨 위 칸 — privacy-retention-sweep.js 가 지우는 칸 이름과 같다.
+        ...(van ? van.snapshot : {}),
         createdAt: new Date().toISOString(),
       });
     } catch (_snapErr) {

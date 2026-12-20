@@ -31,15 +31,15 @@ const DAY_MS = 86400000;
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 /** 마지막 공연일이 이 날짜인 항목이 딱 1건 있다 — 경계 재료. */
-const BOUNDARY_DATE = '2026-08-08';
+const BOUNDARY_DATE = '2027-04-17';
 
-/** KST 2026-08-09 00:00:00.000 — 경계 정각. */
-const KST_MIDNIGHT = '2026-08-08T15:00:00.000Z';
-/** 그 1ms 전 = KST 2026-08-08 23:59:59.999 — 경계 공연이 한국에서 아직 오늘. */
-const KST_JUST_BEFORE = '2026-08-08T14:59:59.999Z';
+/** KST 2027-04-18 00:00:00.000 — 경계 정각. */
+const KST_MIDNIGHT = '2027-04-17T15:00:00.000Z';
+/** 그 1ms 전 = KST 2027-04-17 23:59:59.999 — 경계 공연이 한국에서 아직 오늘. */
+const KST_JUST_BEFORE = '2027-04-17T14:59:59.999Z';
 
 const ZONES = ['UTC', 'Asia/Seoul', 'America/New_York'];
-const MOMENTS = [KST_JUST_BEFORE, KST_MIDNIGHT, '2026-08-09T02:00:00.000Z'];
+const MOMENTS = [KST_JUST_BEFORE, KST_MIDNIGHT, '2027-04-18T02:00:00.000Z'];
 
 const ORIGINAL_TZ = process.env.TZ;
 
@@ -85,7 +85,7 @@ afterEach(() => { vi.useRealTimers(); restoreTz(); });
 afterAll(restoreTz);
 
 describe('오늘 경계는 KST 자정의 실제 epoch 다', () => {
-  it('데이터 전제: 마지막 공연일이 2026-08-08 인 공연이 정확히 1건', () => {
+  it('데이터 전제: 마지막 공연일이 2027-04-17 인 공연이 정확히 1건', () => {
     const onBoundary = (rawConcerts as { dates: string[] }[])
       .filter(c => c.dates[c.dates.length - 1] === BOUNDARY_DATE);
     expect(onBoundary.length, '경계 재료가 사라지면 아래 기대값을 다시 계산해야 한다').toBe(1);
@@ -115,8 +115,8 @@ describe('오늘 경계는 KST 자정의 실제 epoch 다', () => {
   }
 
   it.each(ZONES)('[%s] 오늘 KST 달력일의 첫 밀리초도 경계 이상이다', (tz) => {
-    at(tz, '2026-08-09T02:00:00.000Z', () => {  // KST 2026-08-09 11:00
-      const firstMsOfKstToday = Date.parse('2026-08-09T00:00:00+09:00');
+    at(tz, '2027-04-18T02:00:00.000Z', () => {  // KST 2027-04-18 11:00
+      const firstMsOfKstToday = Date.parse('2027-04-18T00:00:00+09:00');
       expect(
         firstMsOfKstToday,
         '경계가 KST 자정보다 뒤면, 종료 시각을 "그 날 00:00" 으로 바꾸는 순간 당일 공연이 사라진다',
@@ -169,7 +169,7 @@ describe('runwayDays = KST 달력일 차이', () => {
     .reduce((a, b) => (b > a ? b : a));
 
   it('KST 오늘부터 마지막 공연일까지의 날짜 수와 같다', async () => {
-    const want = kstDaysBetween('2026-08-09', maxLastDate);
+    const want = kstDaysBetween('2027-04-18', maxLastDate);
     const r = await atAsync('UTC', KST_MIDNIGHT, () => kpopCalendarTask(true));
     expect(r.statusCode).toBe(200);
     expect(Number.isInteger(want), '오라클이 정수가 아니면 날짜 데이터가 깨진 것').toBe(true);
@@ -177,7 +177,7 @@ describe('runwayDays = KST 달력일 차이', () => {
   });
 
   it('KST 자정 1ms 전에는 하루 더 남아 있다', async () => {
-    const want = kstDaysBetween('2026-08-08', maxLastDate);
+    const want = kstDaysBetween('2027-04-17', maxLastDate);
     const r = await atAsync('UTC', KST_JUST_BEFORE, () => kpopCalendarTask(true));
     expect(r.body.runwayDays, 'KST 자정을 넘길 때 정확히 1 줄어야 한다').toBe(want);
   });

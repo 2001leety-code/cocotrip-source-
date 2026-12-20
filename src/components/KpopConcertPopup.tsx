@@ -1,12 +1,16 @@
 import { useState, useMemo } from 'react';
 import { X, Music, Calendar, MapPin, ExternalLink, Star, Minus, Plus, Info, ArrowRight } from 'lucide-react';
-import { getUpcomingConcerts } from '@/data/kpopConcerts';
+import { getUpcomingConcerts, type KpopConcert } from '@/data/kpopConcerts';
 import { PayConsentNote } from '@/components/booking/PayConsentNote';
 import { PayPalBookingButton } from '@/components/PayPalBookingButton';
 import { useLanguage } from '@/hooks/useLanguage';
 
 const SEL  = 'border-[rgba(124,92,252,0.6)] bg-[rgba(124,92,252,0.15)] text-[#A78BFA]';
 const UNSEL = 'border-white/10 bg-white/[0.04] text-white/55 hover:border-white/25 hover:text-white/80';
+
+// This popup sold the old per-person shuttle. Concert data no longer carries those prices, so it stays hidden until the concert van screen replaces it.
+type OldShuttleConcert = KpopConcert & { pickupPoints: string[]; pickupPointsKo: string[]; oneWayPrice: number; roundTripPrice: number };
+const isOldShuttle = (c: KpopConcert): c is OldShuttleConcert => 'oneWayPrice' in c;
 
 export function KpopConcertPopup() {
   const { language, t: globalT } = useLanguage();
@@ -20,7 +24,7 @@ export function KpopConcertPopup() {
   const [tripType, setTripType] = useState<'oneway' | 'roundtrip'>('oneway');
   const [pax, setPax] = useState(2);
 
-  const concerts = useMemo(() => getUpcomingConcerts(), []);
+  const concerts = useMemo(() => getUpcomingConcerts().filter(isOldShuttle), []);
   const selected = concerts.find(c => c.id === selectedId) ||null;
   const unitPrice = tripType === 'oneway'
     ? (selected?.oneWayPrice ||35000)

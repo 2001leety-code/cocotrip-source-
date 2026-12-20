@@ -12,12 +12,13 @@ type Finding = { kind?: string; orderID?: string; key?: string; severity?: strin
 
 // 2026-06-10 수정팀(운영 감시원) — 순수 체크 머지 전 검증($0). 발견만, 수정 자동 X.
 const SPEC = JSON.parse(readFileSync(join(process.cwd(), 'api/_pricing_spec.json'), 'utf-8'));
-const PROD = 'kpop_shuttle_oneway';
-const LIST = resolveKrwAmount(SPEC, PROD, 2, 1); // pax2 = 70000
+const PROD = 'airport_seoul_central';
+const LIST = resolveKrwAmount(SPEC, PROD, 2, 1);
 
 describe('priceAuditKind — 감사 범위 분류', () => {
-  it('krw_fixed: airport/combo/kpop / usd_primary: ai_planner / unsupported: transfer·multiday', () => {
-    expect(priceAuditKind('kpop_shuttle_oneway')).toBe('krw_fixed');
+  it('krw_fixed: airport/combo/공연 전용 밴 / usd_primary: ai_planner / unsupported: transfer·multiday·옛 kpop', () => {
+    expect(priceAuditKind('concert_van_return')).toBe('krw_fixed');
+    expect(priceAuditKind('kpop_shuttle_oneway')).toBe('unsupported');
     expect(priceAuditKind('airport_seoul-central')).toBe('krw_fixed');
     expect(priceAuditKind('ai_planner_full')).toBe('usd_primary');
     expect(priceAuditKind('charter_seoul_city')).toBe('duration_dependent'); // day_tour
@@ -47,7 +48,7 @@ describe('checkPaymentInvariants — 단방향 오과금 + 무결성', () => {
     expect(r.findings.find((f: Finding) => f.orderID === 'o2')).toBeUndefined();
     expect(r.findings.find((f: Finding) => f.orderID === 'o3')).toBeUndefined();
   });
-  it('multiday/ai_planner = 사각지대(blindspot 2), 감사 3건(kpop)', () => {
+  it('multiday/ai_planner = 사각지대(blindspot 2), 감사 3건', () => {
     expect(r.blindspot).toBe(2);
     expect(r.audited).toBe(3);
   });

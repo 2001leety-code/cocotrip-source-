@@ -16,7 +16,6 @@ import {
   AIRPORT_TRANSFER_PRICES,
   DAILY_TOUR_PRICES,
   EXTRA_CHARGES,
-  KPOP_SHUTTLE,
   DISTANCE_MATRIX,
   SERVICE_CONFIG,
   ATTRACTION_FEES,
@@ -188,12 +187,8 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
 
   if (!isInquiryOnly(vehicle)) {
     if (mode === 'kpop_shuttle') {
-      // 🔴 2026-07-18 표시≠청구 fix: 청구(resolveProductType/createPaypalOrder)는 인원 × 왕복단가
-      // (pax × price_round_trip)인데 견적은 차량 단일가(pricePerVehicle 260,000)를 보여줬다 —
-      // 2인이면 표시 260,000 vs 청구 130,000. 청구 공식으로 통일.
-      vehicleChargeKRW = Math.max(1, Math.floor(state.paxCount || 1)) * KPOP_SHUTTLE.priceRoundTrip;
-      source = 'package';
-      receiptIsPackage = true;
+      // 2026-12-20: 옛 셔틀 값은 없어졌다. 공연은 공연 화면의 전용 밴으로만 판다(서버도 옛 코드 주문을 거절).
+      needsCustomQuote = true;
     } else if (mode === 'airport_transfer') {
       // 1. 권역 정의 (AIRPORT_TRANSFER_PRICES) 우선
       if (state.destinationKey && AIRPORT_TRANSFER_PRICES[state.destinationKey]) {

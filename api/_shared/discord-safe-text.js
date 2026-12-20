@@ -6,7 +6,7 @@
  * 제목(첫 줄)은 남는다 → 알림 글을 새로 쓸 때 첫 줄에 손님 이름·자유 글을 넣지 말 것.
  * 줄을 더할 때 = 이름표만이 아니라 값이 손님 글일 수 있는지도 본다(메모 안에 "인원: …" 이 들어 있을 수 있다).
  */
-import { productDisplayLabel } from './pricing.js';
+import { loadPricingSpec, productDisplayLabel } from './pricing.js';
 
 // 예약 번호는 주소에 넣지 않는다. owner-notification-policy.js OWNER_PUSH_URL 과 같은 화면.
 const ADMIN_LINE = '자세히: https://cocotripkr.com/admin/ai-center';
@@ -29,6 +29,7 @@ const STAT_LABELS = [
   '어제 방문자', '신규 문의', '생성된 plan', '평균 quality score', '사용자 신고', 'CS 티켓', '에러 로그',
   '총 modify 요청', '총 요청', '폴백 발생', 'mutator 실패', 'LLM 폴백률', 'Mutator 실패율', '평균 elapsed',
   '남은 공연', '마지막 공연까지', '지난 공연',
+  '공연 시작', '호텔 픽업', // 공연 전용 밴 배차 글 — 날짜·시각만. 호텔·공연 이름 줄은 목록에 없어 빠진다.
 ];
 const STAT_LABEL_SET = new Set(STAT_LABELS);
 const STAT_WORDS = 'USD|KRW|KST|ms|허용오차|건|명|회|개|원|일|시간|분|오전|오후|미정|없음|매출|수수료|무료한도|환율|기준|현재|변화'
@@ -61,7 +62,7 @@ export const FIXED_LINES = new Set([
 const PRODUCT_CODE = /^(?:ai_planner|charter|tour|planner|cart|코코트립 서비스)(?:[_-][a-z0-9_-]+)?$/;
 const PRODUCT_KEYS = [
   'ai_planner_full', 'charter_custom_estimate', 'charter_multiday', 'charter_transfer', 'tour_hourly', 'cart',
-  'kpop_shuttle_oneway', 'kpop_shuttle_roundtrip', 'charter_seoul_city', 'charter_seoul_suburb', 'charter_dmz',
+  'kpop_shuttle_oneway', 'kpop_shuttle_roundtrip', 'concert_van_return', 'concert_van_roundtrip', 'charter_seoul_city', 'charter_seoul_suburb', 'charter_dmz',
   'charter_gangwon', 'charter_ski', 'charter_gyeongju', 'charter_busan', 'combo_airport_seoul', 'combo_airport_nami',
   'combo_airport_dmz', 'combo_airport_gangwon', 'combo_airport_busan', 'airport_', 'combo_', 'charter_', 'kpop_',
 ];
@@ -69,6 +70,12 @@ function safeProduct(value) {
   const label = productDisplayLabel(value);
   if (label !== value) return label; // 아는 상품 코드
   return PRODUCT_CODE.test(value) || PRODUCT_KEYS.some((k) => productDisplayLabel(k) === value) ? value : '';
+}
+
+// 공연장 이름은 가격표(concert_van.venues)에 있는 것만 — 손님이 쓴 글은 같은 이름표여도 빠진다.
+function safeVenue(value) {
+  const table = (loadPricingSpec() || {}).concert_van;
+  return table && Object.values(table.venues).some((v) => v.name_ko === value) ? value : '';
 }
 
 // ── 이메일·전화 꼴 가리기 ──
@@ -177,6 +184,7 @@ export function discordSafeText(html) {
         return;
       }
       if (label === '차종') { add(label, VEHICLE.test(value) ? value : ''); return; }
+      if (label === '공연장') { add(label, safeVenue(value)); return; }
       if (CODE_LABELS.has(key) && raw.includes('<b>')) { add(label, CODE.test(value) ? value : ''); return; }
       if (label === '함수') { add(label, /^[\w-]+$/.test(value) ? value : ''); return; }
     }

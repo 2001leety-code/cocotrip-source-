@@ -181,26 +181,9 @@ describe('견적 = 웹 손님 화면 총액', () => {
     }
   });
 
-  it('K팝 셔틀 = 웹 1인 요금 × 인원(아동 포함), 공연장이 가격표에 있을 때만', () => {
-    const over = { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '고척 스카이돔', 성인: '3', 아동: '1' };
-    expect(krw(over)).toBe(web({ service: 'kpop_shuttle', vehicle: 'staria_9', paxCount: 4, pickupTime: '14:00' }));
-    expect(krw({ ...over, 서비스: 'K팝셔틀 편도' })).toBe(4 * spec.kpop_shuttle.price_one_way);
-    expect(krw({ ...over, 도착: '고양종합운동장' })).toBeNull();
-  });
-
-  it('K팝 셔틀 밤: 편도는 웹이 야간 할증 없이 판다, 왕복은 웹 창과 차량 예약 화면 값이 달라 값 없음', () => {
-    const trip = { 서비스: 'K팝셔틀 편도', 출발: '고척스카이돔', 도착: '홍대' };
-    for (const 시각 of ['14:00', '18:00', '22:00', '05:59']) {
-      expect(quoteQuickBook(parse({ ...trip, 시각, 아동: '', 옵션: '' }).data), 시각).toMatchObject({ krw: 2 * spec.kpop_shuttle.price_one_way, night: false });
-    }
-    const round = { ...trip, 서비스: 'K팝셔틀 왕복' };
-    for (const 시각 of ['06:00', '17:59']) expect(krw({ ...round, 시각 }), 시각).toBe(2 * spec.kpop_shuttle.price_round_trip);
-    for (const 시각 of ['18:00', '05:59']) expect(krw({ ...round, 시각 }), 시각).toBeNull();
-    // 웹 K팝 창 두 곳은 시각을 보내지 않는다 — 보내기 시작하면 위 규칙을 다시 정한다
-    for (const file of ['KpopShuttleBanner', 'KpopConcertPopup']) {
-      const button = /<PayPalBookingButton[\s\S]*?\/>/.exec(readFileSync(resolve(`src/components/${file}.tsx`), 'utf8'))![0];
-      expect(button, file).toContain('kpop_shuttle_oneway');
-      expect(button, file).not.toMatch(/pickupTime|options=/);
+  it('K팝 셔틀 = 값 없음 (2026-12-20: 웹은 공연·날짜로 고르는 전용 밴만 판다 — 이 양식에는 공연이 없다)', () => {
+    for (const 서비스 of ['K팝셔틀 왕복', 'K팝셔틀 편도']) for (const 시각 of ['14:00', '22:00']) {
+      for (const 도착 of ['고척 스카이돔', 'KSPO돔 (체조경기장)', '고양종합운동장']) expect(krw({ 서비스, 출발: '홍대', 도착, 시각 }), `${서비스} ${도착}`).toBeNull();
     }
   });
 
@@ -243,9 +226,9 @@ describe('견적 = 웹 손님 화면 총액', () => {
 
   it('구역 표가 가격표·웹 공항 표·투어 출발지 표와 어긋나지 않는다', () => {
     expect(PASSENGER_CAP).toEqual(Object.fromEntries((['staria', 'staria_9', 'sprinter'] as const).map((v) => [v, vehiclePassengerCap(v)])));
-    expect(krw({ 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: 'KSPO돔 (체조경기장)' })).not.toBeNull();
+
     expect(krw({ 서비스: '당일투어', 출발: '인천 공항 T1', 도착: '서울 시내' })).toBe(web({ service: 'day_tour', destinationKey: 'seoul-city', vehicle: 'staria_9', pickupTime: '14:00' }));
-    for (const 도착 of ['서울 잠실올림픽주경기장', '인천 인스파이어 아레나', '수원 월드컵경기장']) expect(krw({ 서비스: 'K팝셔틀 왕복', 출발: '명동 롯데호텔', 도착 }), 도착).not.toBeNull();
+
     for (const 도착 of ['파주 임진각', '전주 한옥마을', '수원 화성', '서울 근교']) expect(krw({ 서비스: '당일투어', 출발: '명동', 도착 }), 도착).not.toBeNull();
     const mine = Object.entries<any>(AIRPORT_ZONES).flatMap(([airport, zones]) => Object.keys(zones).map((key) => [key, airport]));
     const theirs = Object.keys(spec.airport_transfer_prices).filter((k) => k !== 'comment').map((key) => [key, AIRPORT_PRODUCT_ORIGIN[key] || 'ICN']);

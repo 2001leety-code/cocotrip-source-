@@ -21,6 +21,7 @@ import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payme
 import { internalApiBase } from './_shared/internal-base-url.js';
 import { loadPricingSpec } from './_shared/pricing.js';
 import { bookingVehicleFromSnapshot } from './_shared/charter-extras.js';
+import { concertVanBookingFields } from './_shared/concert-van.js';
 import {
   isSameOrderProven, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, recordTerminalBeforeRefund, markRefundCompleted, provenFullRefundID,
@@ -204,6 +205,7 @@ export default async function handler(req, res) {
     let _snapRecoveryDigest = null;
     let _snapOwnerUid = null;
     let _snapPrepayInput = null; // 🔴 B6-1: createPaypalOrder 가 검사·저장한 AI 플래너 정규 입력(없으면 옛 주문)
+    let _snapVan = null; // 공연 전용 밴: 주문 때 서버가 정한 예약 값(다른 상품은 null)
     try {
       const _snapDb = _db; // 위 cross-flow 가드에서 확보한 인스턴스 재사용 (initAdminDb 는 싱글톤 반환).
       if (_snapDb) {
@@ -226,6 +228,20 @@ export default async function handler(req, res) {
           const _veh = bookingVehicleFromSnapshot(_s, vehicleType);
           if (_veh.cleared) console.warn('[capturePaypalOrder] vehicle claim without server-priced vehicle → cleared:', orderID, String(vehicleType).slice(0, 20));
           vehicleType = _veh.vehicle;
+          // 🔴 2026-12-20 공연 전용 밴: 날짜·시각·장소·인원·전화 = 스냅샷 값뿐. capture body 의 같은 칸과 메모·일정은 버린다.
+          //   intent(아래)보다 앞이라 다시 시도에도 같은 값이 쓰인다. 쓸 수 없는 스냅샷이면 돈이 움직이기 전에 거절한다.
+          _snapVan = concertVanBookingFields(_s);
+          if (_snapVan === false) {
+            res.writeHead(409, JSON_CORS);
+            return res.end(JSON.stringify(_err('Order details could not be verified. Please create a new order.', 'INVALID_ORDER_SNAPSHOT')));
+          }
+          if (_snapVan) {
+            ({ tourDate, tourTime, pickupLocation, dropoffLocation, customerPhone, paxCount, vehicleType } = _snapVan);
+            memo = '';
+            itineraryData = null;
+            airport = null;
+            emptiedPlaces = [];
+          }
           if (_s.expectedUSD != null) _snapExpectedUSD = _s.expectedUSD;
           if (Number.isSafeInteger(_s.expectedKRW) && _s.expectedKRW > 0) _snapExpectedKRW = _s.expectedKRW;
           if (Number.isFinite(_s.usdRate) && _s.usdRate > 0) _snapUsdRate = _s.usdRate;
@@ -925,6 +941,8 @@ export default async function handler(req, res) {
       paxCount: paxCount || 0,
       vehicleType: vehicleType || '',
       customerPhone: customerPhone || '',
+      // 공연 전용 밴: 귀가만 = pickupTime ''(공연 시작을 픽업 시각으로 읽지 않게). 기사 글·메일·바우처가 concertVan 을 읽는다.
+      ...(_snapVan ? { pickupTime: _snapVan.pickupTime, concertVan: _snapVan.concertVan } : {}),
       couponApplied: !!couponApplied,
       memo: memo || '',
       // 2026-06-30 트립닷컴식 예약정보 — 약관동의 메타. 결제 로직 무관, 추적용 보존 (SMS 본인인증 제거 운영자).

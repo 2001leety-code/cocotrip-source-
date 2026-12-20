@@ -39,6 +39,7 @@ import { sendBookingChangeEmail } from './_shared/booking-change-emails.js';
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
 import { customerServiceLabel } from './_shared/customer-labels.js';
+import { isConcertVanProduct } from './_shared/concert-van.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -255,6 +256,10 @@ export default async function handler(req, res) {
     const productType = String(booking.productType || '');
     if (productType.startsWith('ai-planner')) {
       return send(res, 403, _err('AI Plans are digital products and cannot be modified.', 'NO_MODIFY_DIGITAL'));
+    }
+    // 공연 전용 밴의 날짜는 공연이 정한다(공연장·시작 시각·값이 날짜에 묶임) → 온라인 변경 없음, WhatsApp 으로 안내.
+    if (hasDate && isConcertVanProduct(productType)) {
+      return send(res, 409, _err('The date of a Concert Private Van is fixed to the show. Please message us on WhatsApp (+82-10-8714-0611).', 'CONCERT_VAN_DATE_FIXED'));
     }
     // 변경 가능 시점 (현재 투어일 24시간 전까지)
     // PR #426 (Audit CY3 — 2026-05-14): pass tourTime so the modify window

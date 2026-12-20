@@ -1,6 +1,6 @@
 // resolveProductType — wizard state → PayPal productType 매핑 + 가격
 // createPaypalOrder.js의 CHARTER_MAP/COMBO_MAP와 1:1로 동기화됨.
-import { AIRPORT_TRANSFER_PRICES, DAILY_TOUR_PRICES, KPOP_SHUTTLE, CAPTAIN_PREMIUM_KRW, dayTourVehicleKrw } from '@/data/charterPricing';
+import { AIRPORT_TRANSFER_PRICES, DAILY_TOUR_PRICES, CAPTAIN_PREMIUM_KRW, dayTourVehicleKrw } from '@/data/charterPricing';
 import { calcMultiDayCharterKrw, lookupMatrixKm } from '@/lib/multidayQuote';
 import { calcTourQuote, captainPremiumKrwFor as tourCaptainPremiumKrwFor } from '@/lib/tourQuote';
 import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
@@ -139,18 +139,9 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
     };
   }
 
-  // K-pop 셔틀 — 왕복 기본, per-vehicle 가격 (createPaypalOrder.js는 인원수 × 단가지만 위저드는 차량 단일가 사용)
+  // 옛 K-pop 셔틀은 이제 안 판다(2026-12-20) — 공연은 공연 화면의 전용 밴으로만. 서버도 옛 코드 주문을 거절한다.
   if (state.service === 'kpop_shuttle') {
-    // 운영자 P0-Q4 (2026-05-12): Bus 가격 숨김.
-    if (vehicle === 'bus') {
-      return { productType: null, priceKRW: null, passengers: pax, payable: false, reason: 'Bus 별도 견적 (협의)' };
-    }
-    return {
-      productType: 'kpop_shuttle_roundtrip',
-      priceKRW: pax * KPOP_SHUTTLE.priceRoundTrip,
-      passengers: pax,
-      payable: true,
-    };
+    return { productType: null, priceKRW: null, passengers: pax, payable: false, reason: '공연 전용 밴은 공연 화면에서 예약' };
   }
 
   // 도시간 transfer(편도/왕복 1회 이동) 즉시결제 (2026-06-02). VITE_FEATURE_TRANSFER_CHECKOUT(프론트) +

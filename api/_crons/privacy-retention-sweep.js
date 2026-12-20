@@ -113,6 +113,8 @@ async function scan(run, target, query, orderField, onDoc) {
  * 지문(prepayFingerprint)은 남긴다 — 지우면 발급 검사가 옛 주문으로 보고 새 입력을 다시 고정한다(paymentGate.js).
  */
 const PREPAY_INPUT_KEY = 'prepayInput';
+/** hold() 의 답: 결제를 시도한 적 없는 주문 사본(만든 지 1개월 지남) → 여행 날짜를 기다리지 않고 비운다. */
+const UNPAID = 'unpaid';
 const topLevelPaths = (data, keys) => keys.filter(key => data && data[key] !== undefined).map(key => [key]);
 const alreadyMarked = d => Number(d?.privacyRetention?.version) >= R.RETENTION_VERSION;
 
@@ -165,7 +167,7 @@ async function sweepPendingBookings(run) {
 
 /**
  * 결제 기록 안 사본 — 문서는 남긴다(used_paypal_orders 는 이중 결제 잠금). 문서 번호 = PayPal 주문 번호.
- * hold(data, id) = 건너뛸 이유 또는 null. 끝날 = 사본 날짜와 예약 문서의 지금 날짜 중 늦은 날
+ * hold(data, id) = 건너뛸 이유 또는 null(또는 UNPAID). 끝날 = 사본 날짜와 예약 문서의 지금 날짜 중 늦은 날
  * (손님이 날짜를 뒤로 옮기면 modifyBooking.js 는 예약 문서만 바꾸고 사본은 옛 날짜로 둔다).
  */
 async function sweepPaymentCopy(run, T, query, orderField, under, hold, keys = R.PAYMENT_COPY_TRIP_KEYS) {
@@ -173,7 +175,7 @@ async function sweepPaymentCopy(run, T, query, orderField, under, hold, keys = R
     const paths = R.findKeyPaths(d, keys, { under, maxDepth: 1 });
     if (!paths.length) return run.tally(T, 'alreadyClean');
     const reason = await hold(d, doc.id);
-    if (reason) return run.tally(T, reason);
+    if (reason && reason !== UNPAID) return run.tally(T, reason);
     const body = under.reduce((node, key) => (node && typeof node === 'object' ? node[key] : undefined), d) || {};
     const booking = await findBookingByOrderId(run, doc.id);
     // 환불·취소 진행 중인 예약은 예약 문서도 남기므로 그 결제 사본도 남긴다.
@@ -181,7 +183,7 @@ async function sweepPaymentCopy(run, T, query, orderField, under, hold, keys = R
     const end = R.tripEndYmd(null, [R.tripEndYmd(body.tourDate, [await snapshotEnd(run.db, doc.id)]),
       booking ? await bookingEndYmd(run, booking.id, booking.data) : null]);
     // 예약 문서가 없으면(예약 쓰기 실패·검토 건) 사본의 상품·만든 시각으로 본다(AI 플래너 결제일 규칙).
-    const state = R.bookingRetentionState(end, booking?.data
+    const state = reason === UNPAID && !booking ? 'due' : R.bookingRetentionState(end, booking?.data
       || { productType: body.productType || body.product, createdAt: d.createdAtMs || d.createdAt }, run.nowMs);
     if (state !== 'due') return run.tally(T, state);
     if (run.claim(T)) await scrubPaths(run, T, doc.ref, paths);
@@ -719,15 +721,17 @@ export async function privacyRetentionSweepTask({ env = process.env, now = Date.
       ['payment_reviews', () => sweepPaymentCopy(run, 'payment_reviews',
         database.collection('payment_reviews').where('createdAt', '<=', cutoffDate(run, MONTH)), 'createdAt', ['bookingPayload'],
         d => (d.resolvedAt === null || d.resolvedAt === undefined ? 'heldUnresolved' : null))],
-      // 주문 사본(결제 근거)은 남기고 플래너 입력만. 만든 시각 = ISO 글자(createPaypalOrder.js) → 글자로 비교.
+      // 주문 사본(결제 근거)은 남기고 플래너 입력과 여행 준비 칸(공연 전용 밴의 호텔·전화, 2026-12-20)만. 만든 시각 = ISO 글자(createPaypalOrder.js) → 글자로 비교.
       // 결제 시도가 안 끝난 주문(검토·격리 중)은 used_paypal_orders 사본처럼 남긴다.
-      // ponytail: 결제 안 된 주문도 예약 문서가 없어 만든 날 + 180일 — 1개월로 줄이려면 잠금 문서 없음 = 미결제로 볼 것.
+      // 공연 전용 밴 주문인데 결제 시도 기록이 없으면 = 결제 안 함 → 결제 전 장바구니처럼 만든 날 + 1개월.
+      // ponytail: 결제 안 된 플래너 주문은 예약 문서가 없어 만든 날 + 180일 — 1개월로 줄이려면 잠금 문서 없음 = 미결제로 볼 것.
       ['paypal_order_snapshots', () => sweepPaymentCopy(run, 'paypal_order_snapshots',
         database.collection('paypal_order_snapshots').where('createdAt', '<=', cutoffDate(run, MONTH).toISOString()), 'createdAt', [],
-        async (_d, id) => {
+        async (d, id) => {
           const lock = await database.collection('used_paypal_orders').doc(id).get();
-          return lock.exists ? usedOrderHold(lock.data() || {}, id) : null;
-        }, [PREPAY_INPUT_KEY])],
+          if (lock.exists) return usedOrderHold(lock.data() || {}, id);
+          return d.concertVan ? UNPAID : null;
+        }, [PREPAY_INPUT_KEY, ...R.PAYMENT_COPY_TRIP_KEYS])],
       ['cart_orders', () => sweepCartOrders(run)],
       ['mood_bookings', () => sweepMoodBookings(run)],
       ['mood_booking_change_idempotency', () => sweepMoodIdempotency(run)],

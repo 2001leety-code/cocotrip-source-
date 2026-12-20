@@ -78,13 +78,13 @@
       "description_en": "Overnight long-haul tour · Lodging booked separately by customer"
     },
     "kpop_shuttle": {
-      "label_ko": "K-pop 콘서트 셔틀",
-      "label_en": "K-pop Concert Shuttle",
+      "label_ko": "공연 전용 밴",
+      "label_en": "Concert Private Van",
       "show_meals": false,
       "show_attractions": false,
       "default_vehicle": "staria",
-      "description_ko": "공연장 왕복 셔틀 · 공연 종료까지 기사 대기",
-      "description_en": "Venue round-trip shuttle · Driver waits until show ends"
+      "description_ko": "공연 뒤 귀가 또는 왕복 · 차 1대 값",
+      "description_en": "Return after the show or round trip · Price per van"
     }
   },
   "airports": {
@@ -618,23 +618,7 @@
     }
   },
   "kpop_shuttle": {
-    "price_one_way": 35000,
-    "price_round_trip": 65000,
-    "max_passengers": 8,
-    "price_per_vehicle": 260000,
-    "vehicle_type": "staria",
-    "includes_ko": [
-      "호텔 픽업",
-      "공연장 이동",
-      "공연 후 귀환",
-      "24시간 기사 대기"
-    ],
-    "includes_en": [
-      "Hotel pickup",
-      "Venue transfer",
-      "Post-show return",
-      "24h driver standby"
-    ],
+    "comment": "옛 K-pop 셔틀 — 이제 안 판다(2026-12-20). 위저드 카드가 공연장 이름만 읽는다. 위저드에서 카드를 빼면 이 칸도 지운다.",
     "venues": [
       {
         "name_ko": "인스파이어 아레나",
@@ -666,19 +650,91 @@
         "location_ko": "수원",
         "location_en": "Suwon"
       }
-    ],
-    "pickup_points_ko": [
-      "명동",
-      "홍대",
-      "강남역",
-      "동대문"
-    ],
-    "pickup_points_en": [
-      "Myeongdong",
-      "Hongdae",
-      "Gangnam Stn.",
-      "Dongdaemun"
     ]
+  },
+  "concert_van": {
+    "comment": "공연 전용 밴 (운영자 2026-12-20): 차 1대 값, 1~7명 같은 값. 구역은 공연장(venues)이 정하고 손님은 공연만 고른다. 귀가 = 공연 뒤 호텔로, 왕복 = 호텔 픽업 + 귀가. 야간·가이드·피켓·카시트 추가 없음, 쿠폰은 됨. 값을 바꿀 때 여기만 고친다(화면·주문·감시가 모두 이 표를 읽음, api/_shared/concert-van.js). 마감 24시간 = booking-cutoff.js.",
+    "vehicle_type": "staria",
+    "max_passengers": 7,
+    "pickup_max_lead_minutes": 360,
+    "zones": {
+      "seoul": {
+        "name_ko": "서울",
+        "price_return": 120000,
+        "price_roundtrip": 220000,
+        "pickup_min_lead_minutes": 90
+      },
+      "goyang": {
+        "name_ko": "고양",
+        "price_return": 130000,
+        "price_roundtrip": 250000,
+        "pickup_min_lead_minutes": 120
+      },
+      "incheon_city": {
+        "name_ko": "인천 시내",
+        "price_return": 150000,
+        "price_roundtrip": 270000,
+        "pickup_min_lead_minutes": 120
+      },
+      "inspire": {
+        "name_ko": "영종도 인스파이어",
+        "price_return": 180000,
+        "price_roundtrip": 330000,
+        "pickup_min_lead_minutes": 150
+      }
+    },
+    "venues": {
+      "kspo-dome": {
+        "zone": "seoul",
+        "name_en": "KSPO DOME",
+        "name_ko": "KSPO DOME(올림픽체조경기장)"
+      },
+      "gocheok-sky-dome": {
+        "zone": "seoul",
+        "name_en": "Gocheok Sky Dome",
+        "name_ko": "고척스카이돔"
+      },
+      "ticketlink-live-arena": {
+        "zone": "seoul",
+        "name_en": "Ticketlink Live Arena",
+        "name_ko": "티켓링크 라이브 아레나(올림픽공원 핸드볼경기장)"
+      },
+      "hwajeong-tiger-dome": {
+        "zone": "seoul",
+        "name_en": "Korea University Hwajeong Tiger Dome",
+        "name_ko": "고려대학교 화정체육관"
+      },
+      "kbs-arena": {
+        "zone": "seoul",
+        "name_en": "KBS Arena",
+        "name_ko": "KBS 아레나"
+      },
+      "kintex": {
+        "zone": "goyang",
+        "name_en": "KINTEX",
+        "name_ko": "킨텍스"
+      },
+      "goyang-stadium": {
+        "zone": "goyang",
+        "name_en": "Goyang Stadium",
+        "name_ko": "고양종합운동장"
+      },
+      "namdong-gymnasium": {
+        "zone": "incheon_city",
+        "name_en": "Namdong Gymnasium",
+        "name_ko": "남동체육관"
+      },
+      "munhak-stadium": {
+        "zone": "incheon_city",
+        "name_en": "Munhak Stadium",
+        "name_ko": "문학경기장"
+      },
+      "inspire-arena": {
+        "zone": "inspire",
+        "name_en": "NAVER ARENA at INSPIRE",
+        "name_ko": "네이버 아레나(인스파이어)"
+      }
+    }
   },
   "combo_packages": {
     "comment": "공항 픽업 + 당일 투어 콤보. 가격 = (airport_key.priceKRW + tour_key.priceKRW) × (1 - effective_discount/100). 패키지별 discount_percent override 가능 — 부산 콤보는 5% (운영자 결정 2026-05-13), 그 외 10%.",

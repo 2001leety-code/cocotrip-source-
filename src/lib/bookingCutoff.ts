@@ -13,6 +13,8 @@
 export const CHARTER_VEHICLE_CUTOFF_HOURS = 1;
 /** 투어 마감 (시간). 코스·기사·가이드 준비가 필요한 상품. */
 export const TOUR_CUTOFF_HOURS = 8;
+/** 공연 전용 밴 마감 (시간). 기준은 픽업이 아니라 **공연 시작** — 화면은 src/data/concertVan.ts 로 본다. */
+export const CONCERT_VAN_CUTOFF_HOURS = 24;
 
 /**
  * 전세차량(=차량 배차형) 상품 집합. 없으면 투어(더 엄격한 8h)로 본다.
@@ -42,6 +44,7 @@ export function isCharterVehicleProduct(productType: string | null | undefined):
 
 /** 상품별 마감 시간(시간 단위). */
 export function getCutoffHours(productType: string | null | undefined): number {
+  if (normalizeProductType(productType).startsWith('concert_van_')) return CONCERT_VAN_CUTOFF_HOURS;
   return isCharterVehicleProduct(productType) ? CHARTER_VEHICLE_CUTOFF_HOURS : TOUR_CUTOFF_HOURS;
 }
 

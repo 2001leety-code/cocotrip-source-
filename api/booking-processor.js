@@ -41,6 +41,7 @@ import { createWalletPass }   from './_create-wallet-pass.js';
 import { loadPricingSpec, isCustomEstimateProduct } from './_shared/pricing.js';
 import { bookingDocKeysOf } from './_shared/retry-payload.js';
 import { customerServiceLabel } from './_shared/customer-labels.js';
+import { isConcertVanProduct } from './_shared/concert-van.js';
 import { buildManageLinkEmail } from './_shared/booking-manage-link-emails.js';
 import { bookingGuestName, cleanPickupText } from './_shared/booking-contact.js';
 import {
@@ -438,6 +439,13 @@ const originalHandler = async (event) => {
     }
   }
 
+  // 2026-12-20 공연 전용 밴: 공연장·공연 시작은 예약 문서에만 있다. 없으면 틀린 안내를 보내지 않고 다시 시도하게 한다.
+  const concertVan = (storedBooking && storedBooking.concertVan) || null;
+  if (isConcertVanProduct(product) && !concertVan) {
+    console.warn('[booking-processor] 공연 전용 밴인데 예약 문서·공연 정보 없음 — 재시도:', orderID);
+    return respond(503, _err('Booking record unavailable for a concert van — please retry', 'BOOKING_DOC_UNAVAILABLE'));
+  }
+
   // PR #452 (Audit Z-H9): malformed `amount` (e.g. 'abc') previously NaN-
   // propagated through KRW conversion + booking record + loyalty earn,
   // surfacing as $NaN in Sheets / email / voucher and silent loss of
@@ -536,6 +544,7 @@ const originalHandler = async (event) => {
     couponApplied: couponApplied || '없음',
     memo: enhancedMemo,
     airport: airport || null,
+    concertVan,
     // 2026-12-14 (web-10-12): 추정가 상품이면 글에 표식이 없어도 참 — 결제 첫 메일·바우처·지갑·옛 재시도 문서 모두 한 곳에서.
     requiresReconciliation: !!requiresReconciliation || !!(storedBooking && storedBooking.requiresReconciliation)
       || isCustomEstimateProduct((storedBooking && storedBooking.productType) || product),
