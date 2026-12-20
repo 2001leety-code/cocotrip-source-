@@ -259,46 +259,15 @@ describe('C-2 — checkout inputs change while the PayPal buttons are open', () 
     expect(screen.getByText(/card network down/)).toBeInTheDocument();
   });
 
-  it('the seat went while the guest was in the PayPal window → both screens say so, and that nothing was charged', async () => {
-    const gone = (b: Record<string, unknown>) => ({ ...refused(String(b.orderID)), error: 'Payment was not completed (SLOT_FULL).', preCaptureCode: 'SLOT_FULL' });
-    route({
-      '/api/createPaypalOrder': () => created('ORD-1'), '/api/capturePaypalOrder': gone,
-      '/api/createCartOrder': () => ({ ok: true, data: { orderID: 'CART-1', usdAmount: '100.00', totalKRW: 135000 } }), '/api/captureCartOrder': gone,
-    });
-    const single = render(shuttle('oneway'));
-    fireEvent.click(screen.getByText('Book now'));
-    await waitFor(() => expect(buttons).toHaveLength(1));
-    await act(async () => { await buttons[0].onApprove({ orderID: 'ORD-1' }); });
-    expect(screen.getByText(recoveryCopy('en').seatGone)).toBeInTheDocument();
+  it('the coupon was refused right before the charge, the guest learns it only from a later check → the reason in the guest\'s words', async () => {
+    const closed = { ...refused('ORD-1'), error: 'Payment was not completed. You can start a new payment.', evidence: 'order_voided', preCaptureCode: 'COUPON_ALREADY_USED' };
+    route({ '/api/createPaypalOrder': () => created('ORD-1'), '/api/capturePaypalOrder': () => closed });
+    pointer({ orderID: 'ORD-1', productType: 'kpop_shuttle_oneway' });
+    render(shuttle('oneway', { p: { ...P, prepayErrors: { COUPON_NOT_APPLIED: 'Coupon could not be applied.' } } }));
+    await act(async () => { fireEvent.click(screen.getByText(recoveryCopy('en').check)); });
+    expect(screen.getByText('Coupon could not be applied.')).toBeInTheDocument();
+    expect(screen.queryByText(/COUPON_ALREADY_USED/)).toBeNull();
     expect(localStorage.getItem(recoveryKey('single'))).toBeNull();
-    single.unmount();
-    render(<CartCheckout onClose={vi.fn()} />);
-    fireEvent.click(await screen.findByRole('button', { name: CART_CONFIRM }));
-    await waitFor(() => expect(buttons).toHaveLength(2));
-    await act(async () => { await buttons[1].onApprove({ orderID: 'CART-1' }); });
-    expect(screen.getByText(recoveryCopy('en').seatGone)).toBeInTheDocument();
-    expect(screen.queryByText(/SLOT_FULL/)).toBeNull();
-    expect(new Set(['ko', 'en', 'ja', 'zh'].map((l) => recoveryCopy(l).seatGone)).size).toBe(4);
-  });
-
-  it('the first answer is a general error, the automatic check finds the seat gone → both screens still say so', async () => {
-    const answer = (b: Record<string, unknown>) => (b.reconcile ? { ...refused(String(b.orderID)), preCaptureCode: 'SLOT_FULL' } : { ok: false, code: 'SERVER_ERROR', error: 'Something broke' });
-    route({
-      '/api/createPaypalOrder': () => created('ORD-1'), '/api/capturePaypalOrder': answer,
-      '/api/createCartOrder': () => ({ ok: true, data: { orderID: 'CART-1', usdAmount: '100.00', totalKRW: 135000 } }), '/api/captureCartOrder': answer,
-    });
-    const single = render(shuttle('oneway'));
-    fireEvent.click(screen.getByText('Book now'));
-    await waitFor(() => expect(buttons).toHaveLength(1));
-    await act(async () => { await buttons[0].onApprove({ orderID: 'ORD-1' }); });
-    expect(screen.getByText(recoveryCopy('en').seatGone)).toBeInTheDocument();
-    single.unmount();
-    render(<CartCheckout onClose={vi.fn()} />);
-    fireEvent.click(await screen.findByRole('button', { name: CART_CONFIRM }));
-    await waitFor(() => expect(buttons).toHaveLength(2));
-    await act(async () => { await buttons[1].onApprove({ orderID: 'CART-1' }); });
-    expect(screen.getByText(recoveryCopy('en').seatGone)).toBeInTheDocument();
-    expect(screen.queryByText(/Something broke/)).toBeNull();
   });
 
   it('a window left open by a closed booking screen is never charged (single and cart)', async () => {

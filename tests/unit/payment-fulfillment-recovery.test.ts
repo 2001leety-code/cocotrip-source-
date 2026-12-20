@@ -210,7 +210,10 @@ describe('payment-fulfillment-recovery helper (offline)', () => {
     rows.set('cart_orders/K1', { recoveryDigest: newCheckoutCapability().digest });
     expect(await findUnfinishedCheckout({ db, req })).toBeNull();
     rows.set('cart_orders/K1', { recoveryDigest: cap.digest });
+    // 2026-12-21: booked but not finished = the guest has no final answer yet → still blocked; finished → free again.
     rows.set('used_paypal_orders/K1', { status: 'captured', intent, bookingDurable: true });
+    expect(await findUnfinishedCheckout({ db, req })).toMatchObject({ code: 'PAYMENT_RECOVERY_PENDING', orderID: 'K1', paymentStatus: 'CAPTURED' });
+    rows.set('used_paypal_orders/K1', { status: 'captured', intent, bookingDurable: true, finalized: true });
     expect(await findUnfinishedCheckout({ db, req })).toBeNull();
     await expect(findUnfinishedCheckout({ db: null, req })).rejects.toThrow(/unavailable/);
   });

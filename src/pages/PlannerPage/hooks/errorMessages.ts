@@ -14,6 +14,10 @@ const PREPAY_ERROR_KEY: Record<string, string> = {
   PLANNER_DATE_TOO_SOON: 'PREPAY_DATE_TOO_SOON',
   PREPAY_CHECK_UNAVAILABLE: 'PREPAY_CHECK_UNAVAILABLE',
   COUPON_NOT_APPLIED: 'COUPON_NOT_APPLIED',
+  // The coupon was refused right before the charge (capturePaypalOrder): nothing was paid, same sentence.
+  COUPON_NOT_FOUND: 'COUPON_NOT_APPLIED',
+  COUPON_REVOKED: 'COUPON_NOT_APPLIED',
+  COUPON_ALREADY_USED: 'COUPON_NOT_APPLIED',
 };
 
 /** Use only before payment; generation errors must not claim that no payment occurred. */

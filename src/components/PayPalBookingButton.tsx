@@ -321,7 +321,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       if (fresh) { clearRecovery(orderID); setError(rc.authRequired); setShowPaypal(false); buttonsRendered.current = false; return; }
       remember({ orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, authRequired: true, productType }); setShowPaypal(false); setRateInfo(null); return;
     }
-    if (outcome.kind === 'not_captured') { clearRecovery(orderID); setError(outcome.seatGone ? rc.seatGone : outcome.message); setShowPaypal(false); buttonsRendered.current = false; return; }
+    // A fresh answer was put into the guest's language by onApprove already; a later check brings the reason along.
+    const refusal = outcome.kind === 'not_captured' && !fresh && !qrSession && resolvePrepayErrorMessage(outcome.code, p.prepayErrors as Record<string, string> | undefined);
+    if (outcome.kind === 'not_captured') { clearRecovery(orderID); setError(refusal || outcome.message); setShowPaypal(false); buttonsRendered.current = false; return; }
     // Server-proven full refund: terminal, not a booking — no success, no conversion; payment controls return.
     if (outcome.kind === 'refunded') { clearRecovery(orderID); setError(outcome.message); setShowPaypal(false); setRateInfo(null); buttonsRendered.current = false; return; }
     // Generic failure: an error code alone never proves the provider was not called. Keep the pointer; on a
@@ -331,7 +333,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     if (fresh) {
       const evidenceFor = currentUid();
       const evidence = await reconcilePayment('single', orderID);
-      if (evidence.kind === 'not_captured') { clearRecovery(orderID); if (evidence.seatGone) setError(rc.seatGone); return; }
+      if (evidence.kind === 'not_captured') { clearRecovery(orderID); return; }
       if (evidence.kind === 'final' || evidence.kind === 'review' || evidence.kind === 'refunded') { await applyCaptureOutcome(evidence, orderID, false, evidenceFor); return; }
     }
     remember({ orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType });
