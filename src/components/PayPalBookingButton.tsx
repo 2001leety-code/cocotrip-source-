@@ -348,7 +348,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       // Concert van: tied to the answers of this order, so choosing anything else clears it. An order made for other answers is named.
       const sameAnswers = openOrderRef.current === orderID && orderKeyRef.current === checkoutKey;
       if (concertVan && own) setVanRefusal(sameAnswers ? { key: checkoutKey, text: own } : { key: null, text: `PayPal ${orderID}: ${own}` });
-      else setError(outcome.message);
+      else setError(outcome.seatGone ? rc.seatGone : outcome.message);
       return;
     }
     // Server-proven full refund: terminal, not a booking — no success, no conversion; payment controls return.
@@ -829,7 +829,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     itineraryData, lang, marketingConsent, memo, onPaymentSuccess, p.paypalCancel,
     p.paypalError, p.prepayErrors, passengers, pickupLocation, priceKRW, productType, promoApplied,
     promoCode, rateInfo, recovery, showPaypal, paypalReady, slotFields, termsAgreed, userEmail,
-    vehicleType, qrSession, checkoutKey,
+    vehicleType, qrSession, checkoutKey, pendingRef,
   ]);
 
   // ── SDK 준비 대기 헬퍼 ─────────────────────────────────────────

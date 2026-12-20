@@ -140,7 +140,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       if (fresh) { clearRecovery(orderId); setError(rc.authRequired); setStatus('error'); return; }
       remember({ orderID: orderId, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false, authRequired: true }); setStatus('idle'); return;
     }
-    if (outcome.kind === 'not_captured') { clearRecovery(orderId); setError(outcome.message); setStatus('error'); return; }
+    if (outcome.kind === 'not_captured') { clearRecovery(orderId); setError(outcome.seatGone ? rc.seatGone : outcome.message); setStatus('error'); return; }
     // Server-proven full refund: terminal, not a booking — the cart is kept, no success state.
     if (outcome.kind === 'refunded') { clearRecovery(orderId); setError(outcome.message); setStatus('error'); return; }
     // Generic error: keep the pointer unless the server gives durable evidence of no capture.

@@ -19,7 +19,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { toMinorUnits } from './paypal-capture-verify.js';
 import { retryQueuePayload } from './retry-payload.js';
-import { releaseSlotLock } from './slot-capacity.js';
+import { acquireSlotLock, releaseSlotLock } from './slot-capacity.js';
 
 export const USED_ORDERS_COLLECTION = 'used_paypal_orders';
 export const RETRIES_COLLECTION = 'pending_processor_retries';
@@ -180,11 +180,16 @@ export function pendingPaymentResponse({ orderID, flow, paymentStatus, inProgres
   };
 }
 
+/** The seats this order would be charged for are gone (acquireSlotLock) — the only reasons that refuse a charge over a seat. */
+const CHARGE_REFUSALS = ['SLOT_FULL', 'DATE_UNAVAILABLE', 'BOOKING_CLOSED'];
+const CLOSED_TEXT = 'Online booking for this ride has closed. You were not charged.';
+
 export function notCapturedResponse({ orderID, flow, reason }) {
   return {
     ok: false, code: 'PAYMENT_NOT_CAPTURED', orderID, flow,
     paymentStatus: 'NOT_CAPTURED', finalized: false, retryable: true,
-    error: `Payment was not completed (${reason || 'declined'}). You can start a new payment.`,
+    error: reason === 'BOOKING_CLOSED' ? CLOSED_TEXT : `Payment was not completed (${reason || 'declined'}). You can start a new payment.`,
+    ...(CHARGE_REFUSALS.includes(reason) ? { preCaptureCode: reason } : {}), // the screen says it in the guest's language
   };
 }
 
@@ -245,10 +250,10 @@ async function closeUnpaid(tx, { db, ref, flow, environment, reason, nowMs = Dat
 }
 
 /** Same answer for a new capture and a same-order check of a voided order: final nonpayment, never a booking. */
-export function orderVoidedResponse({ orderID, flow }) {
+export function orderVoidedResponse({ orderID, flow, reason }) {
   return {
-    ...notCapturedResponse({ orderID, flow }), retryable: false, evidence: 'order_voided',
-    error: 'Payment was not completed. You can start a new payment.',
+    ...notCapturedResponse({ orderID, flow, reason }), retryable: false, evidence: 'order_voided',
+    error: reason === 'BOOKING_CLOSED' ? CLOSED_TEXT : 'Payment was not completed. You can start a new payment.',
   };
 }
 
@@ -580,21 +585,37 @@ export async function fetchPaypalOrder({ baseUrl, accessToken, orderID, timeoutM
  * `postCapture()` is supplied by the handler (keeps the PayPal-Request-Id literal there) and returns {status, body, parseError}.
  * `forbidPost` (a pre-capture refusal was decided): recovery of an already-paid result only — the order is looked up
  * (or `lookup` is reused) and an APPROVED order answers unknown; postCapture is never called.
+ *
+ * 2026-12-20 — the ONE place that decides how long a seat belongs to an order being charged. `seats` = the seats this order holds
+ * ({tourId, date, slotId, pax, capacity, orderId: its own hold number}):
+ *   before every charge  each seat is checked against everybody else's and marked (acquireSlotLock forCharge); no seat → no charge
+ *   maybe or surely paid the mark stays, whatever else fails, until the booking confirms the seat (or the order is closed)
+ *   surely not paid      the mark goes, the hold is again what it was before the charge
+ * `sent` in the answer = a capture request of this order may have reached PayPal, now or before. Only then may a handler record
+ * 'unknown': an order that was never sent stays closable however often PayPal or the store does not answer.
+ * `refuseCharge()` (optional) names a reason not to charge any more (booking closed). Asked once, right before the order is marked as
+ *   sent; like a missing seat it only closes an order that was never sent. The charge itself may take 25 s, so a second look is no gain.
  */
-/**
- * `refuseCharge()` (optional): a code = do not charge now. Asked after the last wait, directly before the charge; and once before the
- *   'posted' write, so an order refused there still reads as never sent if closing it fails and is tried again later.
- *   Nothing was ever sent for this order → 'not_captured' + refused (the caller closes it). An earlier charge may still land → unknown.
- */
-export async function reconcileCapture({ attempt, orderID, baseUrl, accessToken, postCapture, forbidPost = false, lookup: priorLookup = null, refuseCharge = null }) {
+export async function reconcileCapture({ attempt, seats = [], ...request }) {
   const lock = attempt.lock || {};
   if (lock.captureVerified) return { state: 'captured', verified: lock.captureVerified, source: 'store' };
+  const marked = { seats: false };
+  const result = { sent: lock.captureState !== 'none', ...(await lookUpOrCharge({ attempt, seats, marked, ...request })) };
+  if (marked.seats && (result.state === 'not_captured' || (result.state === 'unknown' && !result.sent))) {
+    await Promise.all(seats.map((s) => releaseSlotLock({ ...s, adminDb: attempt.db, chargeOnly: true })))
+      .catch((error) => console.warn('[payment-recovery] charge mark not removed from the seats (it runs out by itself):', request.orderID, error.message));
+  }
+  return result;
+}
+
+async function lookUpOrCharge({ attempt, seats, marked, orderID, baseUrl, accessToken, postCapture, forbidPost = false, lookup: priorLookup = null, refuseCharge = null }) {
+  const lock = attempt.lock || {};
   const lookupFirst = forbidPost || attempt.recovering || lock.captureState === 'posted' || lock.captureState === 'unknown';
+  const mayHavePosted = lock.captureState === 'posted' || lock.captureState === 'unknown';
   if (lookupFirst) {
     const lookup = priorLookup || await fetchPaypalOrder({ baseUrl, accessToken, orderID });
     // r19: after a POST that was (or may have been) sent, CREATED/SAVED/PAYER_ACTION_REQUIRED is not final — a stalled
     //   old worker may still POST. Only VOIDED is final nonpayment there; everything else stays unknown (no tombstone).
-    const mayHavePosted = lock.captureState === 'posted' || lock.captureState === 'unknown';
     if (mayHavePosted && lookup.state === 'not_captured' && lookup.reason !== 'order-VOIDED') {
       return { state: 'unknown', reason: `${lookup.reason || 'not-captured'}-after-post`, source: 'get' };
     }
@@ -605,22 +626,23 @@ export async function reconcileCapture({ attempt, orderID, baseUrl, accessToken,
     if (lookup.state !== 'approved') return { ...lookup, source: 'get' };
     if (forbidPost) return { state: 'unknown', reason: 'capture-forbidden-approved', noPost: true, source: 'get' };
   }
-  const refusal = () => {
-    const code = refuseCharge ? refuseCharge() : null;
-    if (!code) return null;
-    return lock.captureState === 'posted' || lock.captureState === 'unknown'
-      ? { state: 'unknown', reason: `${code}-after-post`, source: 'get' }
-      : { state: 'not_captured', reason: code, refused: true };
-  };
-  const refusedEarly = refusal();
-  if (refusedEarly) return refusedEarly;
+  try {
+    marked.seats = true;
+    for (const seat of seats) await acquireSlotLock({ ...seat, adminDb: attempt.db, forCharge: true }); // one by one: two lines can share a session
+    const refusal = refuseCharge ? refuseCharge() : null;
+    if (refusal) throw codedError('This order may not be charged any more', refusal);
+  } catch (error) {
+    // Only an order that was never sent to PayPal can be closed over a seat or the closing time — and PayPal is asked first (an older record may be lost).
+    if (!CHARGE_REFUSALS.includes(error.code) || lock.captureState !== 'none') return { state: 'unknown', reason: `seats-${error.code || 'unavailable'}`, noPost: true };
+    const lookup = lookupFirst ? null : await fetchPaypalOrder({ baseUrl, accessToken, orderID });
+    if (lookup && (lookup.state === 'captured' || lookup.state === 'unknown')) return { ...lookup, noPost: true };
+    return { state: 'not_captured', reason: error.code };
+  }
   try {
     await updateAttempt(attempt, { captureState: 'posted', capturePostedAtMs: Date.now() });
   } catch (error) {
     return { state: 'unknown', reason: `intent-write-${error.code || 'failed'}`, noPost: true };
   }
-  const refusedNow = refusal();
-  if (refusedNow) return refusedNow;
   let classified;
   try {
     classified = classifyCaptureResponse(await postCapture(), orderID);
@@ -629,9 +651,9 @@ export async function reconcileCapture({ attempt, orderID, baseUrl, accessToken,
   }
   if (classified.state === 'already_captured') {
     const lookup = await fetchPaypalOrder({ baseUrl, accessToken, orderID });
-    return lookup.state === 'captured' ? { ...lookup, source: 'get' } : { state: 'unknown', reason: 'already-captured-unverified' };
+    return lookup.state === 'captured' ? { ...lookup, source: 'get' } : { state: 'unknown', reason: 'already-captured-unverified', sent: true };
   }
-  return { ...classified, source: 'post' };
+  return { ...classified, source: 'post', sent: true };
 }
 
 export function summarizeVerifiedCapture({ verdict, capture, payerEmail, payerName, amountValue, captureID }) {

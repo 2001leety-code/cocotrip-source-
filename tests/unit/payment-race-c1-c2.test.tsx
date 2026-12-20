@@ -39,7 +39,7 @@ vi.mock('react-router-dom', async () => {
 
 import { PayPalBookingButton } from '../../src/components/PayPalBookingButton';
 import { CartCheckout } from '../../src/components/CartCheckout';
-import { recoveryKey } from '../../src/lib/paymentRecovery';
+import { recoveryCopy, recoveryKey } from '../../src/lib/paymentRecovery';
 
 type ButtonsConfig = { createOrder: () => string; onApprove: (data: { orderID: string }) => Promise<void>; onCancel: (data?: unknown) => void; onError: (err: Error) => void };
 const buttons: ButtonsConfig[] = [];
@@ -358,6 +358,28 @@ describe('C-2 — checkout inputs change while the PayPal buttons are open', () 
     expect(screen.queryByText(/Detected popup close/)).toBeNull();
     act(() => { buttons[0].createOrder(); buttons[0].onError(new Error('card network down')); });
     expect(screen.getByText(/card network down/)).toBeInTheDocument();
+  });
+
+  it('the seat went while the guest was in the PayPal window → both screens say so, and that nothing was charged', async () => {
+    const gone = (b: Record<string, unknown>) => ({ ...refused(String(b.orderID)), error: 'Payment was not completed (SLOT_FULL).', preCaptureCode: 'SLOT_FULL' });
+    route({
+      '/api/createPaypalOrder': () => created('ORD-1'), '/api/capturePaypalOrder': gone,
+      '/api/createCartOrder': () => ({ ok: true, data: { orderID: 'CART-1', usdAmount: '100.00', totalKRW: 135000 } }), '/api/captureCartOrder': gone,
+    });
+    const single = render(shuttle('oneway'));
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    await act(async () => { await buttons[0].onApprove({ orderID: 'ORD-1' }); });
+    expect(screen.getByText(recoveryCopy('en').seatGone)).toBeInTheDocument();
+    expect(localStorage.getItem(recoveryKey('single'))).toBeNull();
+    single.unmount();
+    render(<CartCheckout onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: CART_CONFIRM }));
+    await waitFor(() => expect(buttons).toHaveLength(2));
+    await act(async () => { await buttons[1].onApprove({ orderID: 'CART-1' }); });
+    expect(screen.getByText(recoveryCopy('en').seatGone)).toBeInTheDocument();
+    expect(screen.queryByText(/SLOT_FULL/)).toBeNull();
+    expect(new Set(['ko', 'en', 'ja', 'zh'].map((l) => recoveryCopy(l).seatGone)).size).toBe(4);
   });
 
   it('a window left open by a closed booking screen is never charged (single and cart)', async () => {

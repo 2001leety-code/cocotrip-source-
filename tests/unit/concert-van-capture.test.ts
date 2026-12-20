@@ -96,13 +96,19 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
   // 24 h before: return = the 18:00 show, round trip = the 14:30 pickup, both 2 January KST.
   const line = Date.parse(code === RETURN ? '2027-01-01T18:00:00+09:00' : '2027-01-01T14:30:00+09:00');
   const at = (ms: number) => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(ms); };
+  // Before an order is closed for good PayPal is asked once whether it was paid after all.
+  const notPaidYet = () => provider.push({ method: 'GET', reply: { status: 200, body: { id: ORDER, status: 'APPROVED' } } });
+  const asked = () => provider.calls.map((c) => c.method);
 
   it('approved in time but confirmed after booking closed → not charged, no booking; at the line it still goes through', async () => {
     seed(code);
     at(line + 1);
-    expect(await call()).toMatchObject({ status: 409, body: { preCaptureCode: 'BOOKING_CLOSED' } });
-    expect(provider.calls, 'PayPal was never asked to take money').toHaveLength(0);
+    notPaidYet();
+    expect(await call()).toMatchObject({ status: 409, body: { preCaptureCode: 'BOOKING_CLOSED', error: expect.stringMatching(/closed/) } });
+    expect(asked(), 'PayPal was never asked to take money').toEqual(['GET']);
     expect(db.rows.has(`bookings/${ORDER}`)).toBe(false);
+    // The guest whose first answer got lost asks again: the same reason, not "start a new payment".
+    expect(await call({ orderID: ORDER, reconcile: true })).toMatchObject({ status: 409, body: { preCaptureCode: 'BOOKING_CLOSED', error: expect.stringMatching(/closed/) } });
 
     db = memoryDb();
     effects.store.db = db.db;
@@ -116,8 +122,9 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     seed(code);
     at(line - 1000);
     effects.duringLogin.mockImplementationOnce(() => { vi.setSystemTime(line + 1000); });
+    notPaidYet();
     expect(await call()).toMatchObject({ status: 409, body: { preCaptureCode: 'BOOKING_CLOSED' } });
-    expect(provider.calls).toHaveLength(0);
+    expect(asked()).toEqual(['GET']);
   });
 
   it('booking closes while the coupon is being reserved → not charged, and the coupon is free again', async () => {
@@ -132,25 +139,18 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
       at(line - 1000);
       let reserved = false;
       db.failNextMatching((path, value) => { if (path === coupon && value?.isUsed === true) { reserved = true; if (closes) vi.setSystemTime(line + 1000); } return false; });
-      if (!closes) provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
+      provider.calls.length = 0;
+      if (closes) notPaidYet(); else provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
       const answer = await withCoupon();
       expect(reserved, 'the coupon step ran').toBe(true);
       expect(answer).toMatchObject(closes ? { status: 409, body: { code: 'PAYMENT_NOT_CAPTURED', preCaptureCode: 'BOOKING_CLOSED' } } : { status: 200 });
-      expect(provider.calls).toHaveLength(closes ? 0 : 1);
+      expect(asked()).toEqual([closes ? 'GET' : 'POST']);
       expect(db.rows.get(coupon)).toMatchObject({ isUsed: !closes });
       expect(db.rows.has(`bookings/${ORDER}`)).toBe(!closes);
     }
   });
 
-  it('booking closes while the attempt is being written, right before the charge → not charged', async () => {
-    seed(code);
-    at(line - 1000);
-    db.failNextMatching((path, value) => { if (path === `used_paypal_orders/${ORDER}` && value?.captureState === 'posted') vi.setSystemTime(line + 1000); return false; });
-    expect(await call()).toMatchObject({ status: 409, body: { code: 'PAYMENT_NOT_CAPTURED', preCaptureCode: 'BOOKING_CLOSED' } });
-    expect(provider.calls).toHaveLength(0);
-  });
-
-  it('closing the order fails once → the next check closes it and frees the coupon', async () => {
+  it('closing the order fails, then PayPal does not answer → a later check still closes it and frees the coupon', async () => {
     const coupon = 'users/guest/coupons/cp1';
     const guest = { authorization: 'Bearer guest' };
     effects.coupons.mockReturnValue(true);
@@ -159,13 +159,17 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     at(line - 1000);
     db.failNextMatching((path, value) => { if (path === coupon && value?.isUsed === true) vi.setSystemTime(line + 1000); return false; });
     db.failNextMatching((path, value) => path === coupon && value?.isUsed === false);
+    notPaidYet();
     expect(await call(LIES, guest)).toMatchObject({ status: 202 });
     expect(db.rows.get(coupon)).toMatchObject({ isUsed: true });
     at(line + 600_000); // the first request's claim has run out
-    provider.push({ method: 'GET', reply: { status: 200, body: { id: ORDER, status: 'APPROVED' } } });
+    provider.push({ method: 'GET', throwName: 'TimeoutError' });
+    expect(await call({ orderID: ORDER, reconcile: true }, guest)).toMatchObject({ status: 202 });
+    at(line + 1_200_000);
+    notPaidYet();
     expect(await call({ orderID: ORDER, reconcile: true }, guest)).toMatchObject({ status: 409, body: { preCaptureCode: 'BOOKING_CLOSED' } });
     expect(db.rows.get(coupon)).toMatchObject({ isUsed: false });
-    expect(provider.calls.map((c) => c.method), 'never charged').toEqual(['GET']);
+    expect(asked(), 'never charged').toEqual(['GET', 'GET', 'GET']);
   });
 
   it('an earlier charge without an answer: after closing nothing new is charged, and money that did arrive is booked', async () => {

@@ -131,7 +131,7 @@ export default async function handler(req, res) {
     });
     if (acquired.kind === 'voided') {
       res.writeHead(409, JSON_CORS);
-      return res.end(JSON.stringify(orderVoidedResponse({ orderID, flow: 'cart' })));
+      return res.end(JSON.stringify(orderVoidedResponse({ orderID, flow: 'cart', reason: (acquired.lock || {}).reason })));
     }
     // r19: read PayPal, then void in a transaction only if the record is still absent (resolveAbsentAttempt).
     //   r22: also the end of a same-order check that refused to replay an unproven input.
@@ -255,7 +255,9 @@ export default async function handler(req, res) {
       return { status: captureRes.status, body, parseError };
     };
     preCapture.attempt = null; // from here a capture POST may be sent
-    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture });
+    const ownLockId = (line) => ((Array.isArray(snapshot.slotLocks) ? snapshot.slotLocks : []).find((l) => l.lineId === line.lineId) || {}).orderId || null;
+    const seats = snapshot.lines.map((line) => ({ ...readSlotFields(line && line.booking), orderId: line && ownLockId(line) })).filter((s) => s.tourId && s.orderId);
+    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, seats });
     if (reconciled.state === 'not_captured') {
       // r19: tombstone (claim-checked). A failed void is never answered NOT_CAPTURED — UNKNOWN keeps the lock.
       //   r20: tombstone only with same-order proof; without it the attempt is just deleted (orderID alone voids nothing).
@@ -281,7 +283,7 @@ export default async function handler(req, res) {
     }
     if (reconciled.state !== 'captured') {
       console.error('[captureCartOrder] capture result UNKNOWN — lock retained:', orderID, reconciled.reason);
-      await updateAttempt(attempt, { captureState: 'unknown', lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now() }).catch(() => {});
+      await updateAttempt(attempt, { ...(reconciled.sent ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now() }).catch(() => {});
       await releaseAttemptClaim(attempt);
       await throttledTelegramAlert({
         key: `cart-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',
@@ -451,13 +453,11 @@ export default async function handler(req, res) {
           }
           continue;
         }
+        const lockId = ownLockId(line);
         try {
-          await markStage(stageKey, { state: 'started' });
-        } catch (markErr) {
-          console.error('[captureCartOrder] slot stage marker failed — confirm skipped (ambiguity guard):', markErr.message);
-          continue;
-        }
-        try {
+          // 2026-12-20: own seats (lockId) are confirmed once however often it is asked, so a lost marker does not skip them.
+          //   An order without the number is still not confirmed then — and the operator is told below.
+          await markStage(stageKey, { state: 'started' }).catch((markErr) => { if (!lockId) throw markErr; });
           await confirmSlotLock({
             adminDb: db,
             tourId: slot.tourId,
@@ -466,7 +466,7 @@ export default async function handler(req, res) {
             pax: slot.pax,
             capacity: slot.capacity,
             orderId: orderID,
-            lockId: ((Array.isArray(snapshot.slotLocks) ? snapshot.slotLocks : []).find((l) => l.lineId === line.lineId) || {}).orderId || null, // this line's own seats
+            lockId, // this line's own seats
           });
           console.log('[captureCartOrder] slot confirmed:', { orderID, tourId: slot.tourId, date: slot.date, slot: slot.slotId, pax: slot.pax });
           await markStage(stageKey, { state: 'completed' }).catch(() => {});
@@ -475,7 +475,7 @@ export default async function handler(req, res) {
           console.error('[captureCartOrder] slot confirm failed:', code, slotErr.message);
           await markStage(stageKey, { state: 'failed', code }).catch(() => {});
           await throttledTelegramAlert({
-            key: `cart-slot-confirm-${code}`,
+            key: `cart-slot-confirm-${code}-${orderID}-${stageKey}`, // per order and line: another paid order must not hide this one
             channel: 'admin',
             severity: 'critical',
             message: [
