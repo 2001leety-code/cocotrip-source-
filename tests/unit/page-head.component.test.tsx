@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { PageHead } from '@/components/page-head/PageHead';
+import { HeroFilm } from '@/sections/home/v3/HeroFilm';
+import { HOME_V3_COPY } from '@/sections/home/v3/homeV3Copy';
 
 void React;
 
@@ -84,6 +86,15 @@ describe('PageHead: header mark', () => {
     expect('__heroScrolled' in window).toBe(false); // asked once: the next page starts at its top
     scrolled.unmount();
     rect.mockRestore();
+  });
+
+  it('a browser without IntersectionObserver loses the marks the static page brought, on the home too', () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    root.setAttribute('data-hero-top', '');
+    root.setAttribute('data-hero-inview', '');
+    const home = render(<MemoryRouter><HeroFilm copy={HOME_V3_COPY.en} overlay /></MemoryRouter>);
+    expect([root.hasAttribute('data-hero-top'), root.hasAttribute('data-hero-inview')]).toEqual([false, false]);
+    home.unmount();
   });
 
   it('stays off without overlay and while prerendering', () => {

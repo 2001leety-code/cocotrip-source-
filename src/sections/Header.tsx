@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, lazy, Suspense, useSyncExternalStore, useId } from 'react';
 import { customerThemeClass, isHomeChromePath } from '@/lib/customerNight';
+import { HOME_V3 } from '@/lib/homeV3Flag';
 import { Menu, X, MessageCircle, Globe, ChevronDown, ChevronRight, User, FileText, Headphones, Map, Package, LogOut, LogIn, Check, Search, ShieldCheck, Gift, Heart, Clock } from 'lucide-react';
 import {
   DropdownMenu,
@@ -230,8 +231,9 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
       document.body.style.position = '';
       document.body.style.width = '';
       document.body.style.top = '';
-      // A fixed body stands at 0: put the reader back, unless a menu link has changed the page.
-      if (window.location.pathname === openedOn) window.scrollTo({ top: scrollY, behavior: 'instant' });
+      // A fixed body stands at 0: put the reader back, unless a menu link has changed the page. Behind the switch:
+      // today's site lands at the top (its own restore read `body.top` after it was cleared).
+      if (HOME_V3 && window.location.pathname === openedOn) window.scrollTo({ top: scrollY, behavior: 'instant' });
     };
   }, [isMobileMenuOpen]);
 

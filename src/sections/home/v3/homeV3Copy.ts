@@ -396,7 +396,7 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
         { title: 'Pick a starting point', body: 'Plan the days in the trip planner, choose a ready-made tour, or price a private car.' },
         { title: 'Shape the route', body: 'Tell us who is travelling and what matters to you. Questions go to us on WhatsApp or email.' },
         { title: 'Check, then book', body: 'Each booking page shows what’s included and its terms. Read them there before you pay.' },
-        { title: 'Meet your driver', body: 'Your driver meets you at the agreed pickup point, and the day runs at your pace.' },
+        { title: 'Meet your driver', body: 'With a tour or a private car, your driver meets you at the agreed pickup point, and the day runs at your pace.' },
       ],
     },
     group: {
@@ -497,7 +497,7 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
           { title: 'Temple and beach.', text: 'Haedong Yonggungsa, a temple on the rocks by the sea, then Haeundae Beach and a walk around Dongbaek Island.' },
         ],
         cta: 'Plan your Busan days in the trip planner',
-        charterLink: 'or get a private car quote for these days',
+        charterLink: 'or get a private car quote',
         separate: {
           eyebrow: 'Separate from this example',
           body: 'CocoTrip also runs the {tour}, a one-day private tour. Its stops, inclusions and price are on the tour page.',
@@ -686,7 +686,7 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
         { title: '시작할 길 고르기', body: '여행 플래너로 일정을 짜거나, 준비된 투어를 고르거나, 전세차량 요금을 확인해 보세요.' },
         { title: '경로 다듬기', body: '누구와 함께 가는지, 무엇이 중요한지 알려 주세요. 궁금한 점은 WhatsApp이나 이메일로 보내 주시면 됩니다.' },
         { title: '확인하고 예약하기', body: '각 예약 페이지에 포함 사항과 이용 조건이 나와 있습니다. 결제하기 전에 꼭 읽어 보세요.' },
-        { title: '기사님 만나기', body: '약속한 픽업 장소에서 기사님을 만나면, 하루는 여러분의 속도대로 흘러갑니다.' },
+        { title: '기사님 만나기', body: '투어나 전세차량을 예약했다면 약속한 픽업 장소에서 기사님을 만나고, 하루는 여러분의 속도대로 흘러갑니다.' },
       ],
     },
     group: {
@@ -787,7 +787,7 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
           { title: '사찰과 해변.', text: '바닷가 바위 위에 자리한 해동용궁사, 이어서 해운대 해변과 동백섬 산책.' },
         ],
         cta: '여행 플래너로 부산 일정 짜기',
-        charterLink: '또는 이 일정으로 전세차량 견적 받기',
+        charterLink: '또는 전세차량 견적 받기',
         separate: {
           eyebrow: '이 예시와는 별개입니다',
           body: '코코트립은 하루짜리 프라이빗 투어 {tour}도 운영합니다. 방문지, 포함 사항, 가격은 투어 페이지에 있습니다.',
@@ -976,7 +976,7 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
         { title: '入口を選ぶ', body: '旅行プランナーで日程を組む、用意されたツアーを選ぶ、貸切車の料金を確かめる。' },
         { title: 'ルートを整える', body: '同行者と大切にしたいことをお知らせください。ご質問はWhatsAppまたはメールで承ります。' },
         { title: '確認してから予約', body: '各予約ページに含まれる内容とご利用条件が記載されています。お支払いの前にご確認ください。' },
-        { title: 'ドライバーと合流', body: '約束した集合場所でドライバーと合流し、一日はあなたのペースで進みます。' },
+        { title: 'ドライバーと合流', body: 'ツアーや貸切車をご予約の場合は、約束した集合場所でドライバーと合流し、一日はあなたのペースで進みます。' },
       ],
     },
     group: {
@@ -996,7 +996,7 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
       groups: {
         eyebrow: '団体',
         deco: DECO.groups,
-        body: '日程と人数をお知らせいただければ、プランに合った車両をご用意します。',
+        body: '日程と人数をお知らせいただければ、プランに合う車両をご提案します。',
         cta: '団体のお問い合わせ',
       },
       start: {
@@ -1077,7 +1077,7 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
           { title: '寺と浜辺。', text: '海辺の岩場に建つ海東龍宮寺を訪れ、その後は海雲台ビーチと冬柏島の散策。' },
         ],
         cta: 'プランナーで釜山の日程を組む',
-        charterLink: 'またはこの日程で貸切車の見積もりを取る',
+        charterLink: 'または貸切車の見積もりを取る',
         separate: {
           eyebrow: 'このモデルルートとは別のものです',
           body: 'CocoTripでは、一日のプライベートツアー「{tour}」も運営しています。訪問先、含まれる内容、料金はツアーページに載っています。',
@@ -1266,7 +1266,7 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
         { title: '选择起点', body: '用行程规划安排每一天，或选择现成的一日游，或查看包车报价。' },
         { title: '完善路线', body: '告诉我们同行的人和你看重的事。有疑问可通过 WhatsApp 或邮件联系我们。' },
         { title: '先确认，再预订', body: '每个预订页面都会列出包含内容和条款，付款前请先阅读。' },
-        { title: '与司机会合', body: '司机会在约定的上车地点等你，这一天按你的节奏进行。' },
+        { title: '与司机会合', body: '预订了一日游或包车时，司机会在约定的上车地点等你，这一天按你的节奏进行。' },
       ],
     },
     group: {
@@ -1367,7 +1367,7 @@ export const HOME_V3_COPY: Record<HomeV3Lang, HomeV3Copy> = {
           { title: '寺庙与海滩。', text: '先去建在海边岩石上的海东龙宫寺，再到海云台海滩，并在冬柏岛散步。' },
         ],
         cta: '在行程规划里安排釜山行程',
-        charterLink: '或为这几天获取包车报价',
+        charterLink: '或获取包车报价',
         separate: {
           eyebrow: '与此示例无关',
           body: 'CocoTrip 还提供一日私人行程“{tour}”。停留地点、包含内容和价格都在行程页面上。',

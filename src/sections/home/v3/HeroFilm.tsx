@@ -22,8 +22,13 @@ function useHeroMarks(hero: RefObject<HTMLElement | null>, top: RefObject<HTMLEl
     const heroEl = hero.current;
     const topEl = top.current;
     const prerendering = (window as Window & { __PRERENDER_INJECTED?: boolean }).__PRERENDER_INJECTED === true;
-    if (!heroEl || !topEl || prerendering || typeof IntersectionObserver === 'undefined') return;
+    if (!heroEl || !topEl || prerendering) return;
     const root = document.documentElement;
+    if (typeof IntersectionObserver === 'undefined') { // the static page has brought both marks
+      root.removeAttribute('data-hero-inview');
+      root.removeAttribute('data-hero-top');
+      return;
+    }
     const mark = (el: Element, visible: boolean) => {
       if (el === heroEl) root.toggleAttribute('data-hero-inview', visible);
       else root.toggleAttribute('data-hero-top', visible && overlay);

@@ -121,6 +121,7 @@
 .ec-cream:not(#_) .cocotrip-mobile-booking-footer > button:disabled,
 .ec-cream:not(#_) .customer-inline-booking > button:disabled,
 .ec-cream:not(#_) .customer-paypal-qr .customer-paypal-qr-primary:disabled,
+.ec-cream:not(#_) .customer-paypal-error > button:disabled,
 .ec-cream:not(#_) :is(.customer-paypal-recovery, .cocotrip-mobile-cart-checkout) [class*='bg-[#7C5CFC]']:disabled {
   border-color: transparent !important;
   background: var(--ec-surface-sunken) !important;
@@ -152,7 +153,7 @@
   .ec-cream:not(#_) .cocotrip-mobile-paypal-success :is(a, button)[class*='border-white']:hover,
   .ec-cream:not(#_) .customer-paypal-review-panel a:hover,
   .ec-cream:not(#_) .customer-paypal-recovery a:hover,
-  .ec-cream:not(#_) .customer-paypal-error > button:hover,
+  .ec-cream:not(#_) .customer-paypal-error > button:enabled:hover,
   .ec-cream:not(#_) .customer-paypal-qr .customer-paypal-qr-secondary:hover { border-color: var(--ec-text-primary) !important; background: var(--ec-brand-wash) !important; }
 }
 

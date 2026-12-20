@@ -5,7 +5,7 @@
  * cream-booking.css cannot drift from customer-cream.css.
  */
 import { createElement } from 'react';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -42,8 +42,25 @@ describe('cream-booking.css', () => {
   });
 
   it('does not push the icons and tick boxes of the booking dialog down on phones', () => {
-    // They carry aria-hidden too; the 8px belongs to the step bar in the header only.
-    expect(readFileSync('src/index.css', 'utf-8')).toMatch(/\.cocotrip-mobile-booking-dialog \[data-slot="dialog-header"\] > \[aria-hidden="true"\] \{\s*margin-top: 8px !important;/);
+    // They carry aria-hidden too; the 8px belongs to the step bar in the header only. Switch off: as it was, on all of them.
+    const sheet = readFileSync('src/index.css', 'utf-8');
+    expect(sheet).toMatch(/\.cocotrip-mobile-booking-dialog:where\(:not\(\.ec-cream\)\) \[aria-hidden="true"\],\s*\.ec-cream\.cocotrip-mobile-booking-dialog \[data-slot="dialog-header"\] > \[aria-hidden="true"\] \{\s*margin-top: 8px !important;/);
+  });
+
+  it('shows the QR button under a PayPal error as not ready while it is off', () => {
+    const sheet = css('cream-booking');
+    expect(sheet).toMatch(/\.customer-paypal-error > button:disabled,[^{}]*\{[^}]*background: var\(--ec-surface-sunken\)/);
+    expect(sheet).not.toMatch(/\.customer-paypal-error > button:hover/);
+  });
+
+  it('puts the reader back after the menu only behind the switch', () => {
+    expect(src('sections/Header.tsx')).toMatch(/if \(HOME_V3 && window\.location\.pathname === openedOn\) window\.scrollTo/);
+  });
+
+  it('never uses the ring token, a shadow, as a colour', () => {
+    for (const file of readdirSync('src/styles').filter((name) => name.endsWith('.css'))) {
+      expect(css(file.slice(0, -4)), file).not.toMatch(/(?:outline|outline-color|border|color)\s*:[^;{}]*var\(--ec-focus-ring\)/);
+    }
   });
 
   it('starts every selector with the cream class', () => {
