@@ -321,7 +321,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       if (fresh) { clearRecovery(orderID); setError(rc.authRequired); setShowPaypal(false); buttonsRendered.current = false; return; }
       remember({ orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, authRequired: true, productType }); setShowPaypal(false); setRateInfo(null); return;
     }
-    if (outcome.kind === 'not_captured') { clearRecovery(orderID); setError(outcome.message); setShowPaypal(false); buttonsRendered.current = false; return; }
+    if (outcome.kind === 'not_captured') { clearRecovery(orderID); setError(outcome.seatGone ? rc.seatGone : outcome.message); setShowPaypal(false); buttonsRendered.current = false; return; }
     // Server-proven full refund: terminal, not a booking — no success, no conversion; payment controls return.
     if (outcome.kind === 'refunded') { clearRecovery(orderID); setError(outcome.message); setShowPaypal(false); setRateInfo(null); buttonsRendered.current = false; return; }
     // Generic failure: an error code alone never proves the provider was not called. Keep the pointer; on a

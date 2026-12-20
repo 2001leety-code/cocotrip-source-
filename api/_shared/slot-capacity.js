@@ -185,10 +185,12 @@ export function summarizeSlot(data, slotId, now = Date.now()) {
  * @param {number} args.capacity    슬롯 정원 (tour.slots[].capacity 또는 tour.maxPax)
  * @param {string} args.orderId     PayPal order id (또는 pre-PayPal 식별자)
  * @param {Date}   [args.now]       (테스트용)
+ * @param {boolean} [args.renew]    2026-12-20: 청구 직전 재확인 — orderId = 이 주문이 이미 잡은 번호. 자리가 살아 있으면 시간만 늘리고
+ *   (인원은 다시 더하지 않는다, 확정석만으로 이미 찼으면 거부), 만료됐으면 **남은 정원 안에서** 다시 잡는다. 못 잡으면 청구하지 않는다.
  * @returns {Promise<{ ok: true, remaining: number }>}
- * @throws  Error { code: 'SLOT_FULL'|'SLOT_INVALID_PAX' }
+ * @throws  Error { code: 'SLOT_FULL'|'DATE_UNAVAILABLE'|'SLOT_INVALID_PAX' }
  */
-export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capacity, orderId, now }) {
+export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capacity, orderId, now, renew = false }) {
   if (!Number.isFinite(pax) || pax <= 0) {
     const e = new Error(`Invalid pax: ${pax}`);
     e.code = 'SLOT_INVALID_PAX';
@@ -200,16 +202,18 @@ export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capa
   return adminDb.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const data = snap.exists ? snap.data() : { tourId, date, status: 'available' };
+    const stillHeld = renew && !isPendingExpired(normalizeSlotPendingEntry(data.slot_pending?.[slotId])[orderId], nowMs);
 
     // status 'fully_booked'/'blackout' 인 일자는 슬롯 무관 차단.
-    if (data.status === 'fully_booked' || data.status === 'blackout') {
+    if (!stillHeld && (data.status === 'fully_booked' || data.status === 'blackout')) {
       const e = new Error(`Date ${date} is ${data.status}`);
       e.code = 'DATE_UNAVAILABLE';
       throw e;
     }
 
     const summary = summarizeSlot(data, slotId, nowMs);
-    if (summary.total + pax > capacity) {
+    const others = stillHeld ? summary.confirmed : summary.total;
+    if (others + pax > capacity) {
       const e = new Error(
         `Slot full: requested=${pax}, confirmed=${summary.confirmed}, pending=${summary.pending}, capacity=${capacity}`,
       );
@@ -227,7 +231,7 @@ export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capa
       if (!isPendingExpired(entry, nowMs)) nextEntries[eid] = entry;
     }
     const key = orderId || LEGACY_ENTRY_KEY;
-    const baseCount = nextEntries[key] && !isPendingExpired(nextEntries[key], nowMs)
+    const baseCount = !stillHeld && nextEntries[key] && !isPendingExpired(nextEntries[key], nowMs)
       ? Number(nextEntries[key].count || 0)
       : 0;
     nextEntries[key] = {
@@ -244,7 +248,7 @@ export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capa
       updatedAt: new Date(nowMs).toISOString(),
     }, { merge: true });
 
-    return { ok: true, remaining: capacity - (summary.total + pax) };
+    return { ok: true, remaining: capacity - (others + pax) };
   });
 }
 
@@ -257,6 +261,7 @@ export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capa
  *   그 자리가 이미 만료됐으면 아무 것도 차감하지 않는다 — 남의 임시 좌석을 가져가면 그만큼 자리가 남은 것으로 계산돼
  *   이미 잡아 둔 손님이 돈을 내고도 자리를 못 받는다. 정원 판정(확정석 + 내 인원)은 전과 같다(돈은 이미 받은 뒤).
  *   없으면(번호를 저장하지 않던 옛 주문) 전과 같다. 확정 원장의 키는 언제나 orderId(환불·취소가 이 키로 찾는다).
+ *   원장이 확정한 lockId 를 기억한다(locks) → **같은 자리는 몇 번을 불러도 한 번만** 확정된다(환불로 풀린 뒤에도 다시 확정하지 않음).
  *
  * @param {object} args  same shape as acquireSlotLock + lockId
  * @returns {Promise<{ ok: true, confirmed: number }>}
@@ -276,6 +281,8 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
     const data = snap.exists ? snap.data() : { tourId, date, status: 'available' };
 
     const confirmed = Number(data.slot_bookings?.[slotId] || 0);
+    const confirmedLocks = data.slot_confirmed?.[slotId]?.[orderId || LEGACY_ENTRY_KEY]?.locks || {};
+    if (lockId && confirmedLocks[lockId]) return { ok: true, confirmed };
 
     // 버그#18: slot_pending 을 orderId 별 엔트리로 정규화(옛 단일 엔트리도 처리).
     const rawSlotPending = data.slot_pending?.[slotId];
@@ -320,6 +327,7 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
       // 재확정(해제 후 같은 orderId 로 다시 확정)에서 옛 해제표시가 남지 않게 명시 초기화.
       // Firestore merge 는 중첩 키를 지우지 못하므로 null 로 덮는다.
       releasedAt: null,
+      ...(lockId ? { locks: { ...confirmedLocks, [lockId]: true } } : {}),
     };
     slotConfirmed[slotId] = confirmLedger;
 
@@ -687,7 +695,7 @@ export async function transferConfirmedSlot({
       date: toDate,
       status: to.status || 'available',
       slot_bookings: { [slotId]: confirmedTo + pax },
-      slot_confirmed: { [slotId]: { [orderId]: { count: pax, at: nowIso, releasedAt: null } } },
+      slot_confirmed: { [slotId]: { [orderId]: { count: pax, at: nowIso, releasedAt: null, ...(fromEntry.locks ? { locks: fromEntry.locks } : {}) } } },
       updatedAt: nowIso,
     }, { merge: true });
     tx.set(snapshotRef, {

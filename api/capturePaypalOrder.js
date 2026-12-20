@@ -5,7 +5,7 @@
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { checkAiPlannerCouponPolicy } from './_shared/ai-planner-policy.js';
-import { confirmSlotLock, fetchServerSlotCapacity, readSlotFields } from './_shared/slot-capacity.js';
+import { acquireSlotLock, confirmSlotLock, fetchServerSlotCapacity, readSlotFields } from './_shared/slot-capacity.js';
 import { incrementGlobalPromoUsage, KNOWN_GLOBAL_PROMO_CODES } from './_shared/global-promo.js';
 import { refundPaypalCapture } from './_shared/paypal-refund.js';
 import { triggerBookingProcessor } from './_shared/booking-processor-trigger.js';
@@ -251,6 +251,7 @@ export default async function handler(req, res) {
     }
     // 5필드 전부 갖춘 바인딩만 통과(cart 형제 경로와 같은 헬퍼 — 반쪽 잠금 금지). 없으면 null.
     const _snapSlot = readSlotFields(_snapSlotBooking);
+    const _snapSlotLockId = (_snapSlotLocks[0] && _snapSlotLocks[0].orderId) || null; // null = an order stored before this change
     // 클라가 슬롯 예약이라 주장했는가 — 바인딩이 없을 때 "비슬롯 상품(정상)" 과 "바인딩 유실/위조"
     // 를 구분하는 신호로만 쓴다. 이 값이 confirm 인자로 흘러가면 안 된다.
     const _bodyClaimsSlot = !!(tourId && tourSlotId && bookingDate);
@@ -771,7 +772,10 @@ export default async function handler(req, res) {
       return { status: captureRes.status, body, parseError };
     };
     preCapture.attempt = null; // from here a capture POST may be sent — never delete the record on an exception
-    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: forbidCapturePost, lookup: preCaptureLookup });
+    // 2026-12-20: 청구 직전에 이 주문의 자리를 다시 확인한다 — 10분이 지나 남이 잡은 자리까지 팔면, 돈 낸 두 사람 중 한 사람이 자리를 잃는다.
+    const holdSeats = _snapSlot && _snapSlotLockId
+      ? () => acquireSlotLock({ ..._snapSlot, adminDb: dbForLock, orderId: _snapSlotLockId, renew: true }) : null;
+    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: forbidCapturePost, lookup: preCaptureLookup, holdSeats });
     if (reconciled.state === 'not_captured') {
       // PR #427 (CY4): capture never happened — r20: the order is voided (or, without proof, its attempt deleted) AND the
       //   coupon reserved by it released in ONE transaction: a voided order can never keep the coupon (isUsed/pendingCapture).
@@ -797,7 +801,7 @@ export default async function handler(req, res) {
     }
     if (reconciled.state !== 'captured') {
       console.error('[capturePaypalOrder] capture result UNKNOWN — reservations retained:', orderID, reconciled.reason);
-      await updateAttempt(attempt, { captureState: 'unknown', lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now() }).catch(() => {});
+      await updateAttempt(attempt, { ...(reconciled.source === 'seats' ? {} : { captureState: 'unknown' }), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now() }).catch(() => {});
       await releaseAttemptClaim(attempt);
       await throttledTelegramAlert({
         key: `single-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',
@@ -809,14 +813,20 @@ export default async function handler(req, res) {
     }
     // PR #427 (CY4): finalise coupon — clear the pendingCapture flag so the
     // coupon is unambiguously "spent" rather than "in-flight".
-    //   Orders without `appliedDiscount` only (unchanged); newer orders do it after the capture was verified, below.
-    if (couponLockRef && _snapDiscount === undefined) {
+    //   2026-12-20: only the coupon THIS order holds — after a refund it can already belong to the guest's next order.
+    const spendCoupon = async () => {
+      if (!couponLockRef) return;
       try {
-        await couponLockRef.update({ pendingCapture: false });
+        await dbForLock.runTransaction(async (tx) => {
+          const held = await tx.get(couponLockRef);
+          if (held.exists && couponStateFor(held.data(), orderID) === 'held') tx.update(couponLockRef, { pendingCapture: false });
+        });
       } catch (e) {
         console.warn('[capturePaypalOrder] coupon finalise failed:', e.message);
       }
-    }
+    };
+    //   Orders without `appliedDiscount` here (as before); newer orders after the capture was verified, below.
+    if (_snapDiscount === undefined) await spendCoupon();
 
     const capture = reconciled.capture || null;
     const _stored = reconciled.verified || null;
@@ -922,18 +932,8 @@ export default async function handler(req, res) {
     }
 
     // 2026-12-20: finalise the coupon of an order that stored its discount — only after the capture itself was verified (a
-    //   declined / mismatching capture ended above, its coupon stays reserved for the operator), and only the coupon THIS
-    //   order holds (recovery may go on after a failed pre-lock).
-    if (couponLockRef && _snapDiscount !== undefined) {
-      try {
-        await dbForLock.runTransaction(async (tx) => {
-          const held = await tx.get(couponLockRef);
-          if (held.exists && couponStateFor(held.data(), orderID) === 'held') tx.update(couponLockRef, { pendingCapture: false });
-        });
-      } catch (e) {
-        console.warn('[capturePaypalOrder] coupon finalise failed:', e.message);
-      }
-    }
+    //   declined / mismatching capture ended above, its coupon stays reserved for the operator).
+    if (_snapDiscount !== undefined) await spendCoupon();
 
     // PayPal capture 응답에서 민감정보 없는 필드만 추려서 Firestore에 보존 (디버깅 + 운영자 매칭용).
     const rawCapturePayload = {
@@ -1108,13 +1108,17 @@ export default async function handler(req, res) {
     //   create 가 잠근 슬롯과 묶여 있지 않아 capture 때 값을 갈아끼우면 결제하지 않은 슬롯이
     //   확정되고 결제한 슬롯은 sweep 으로 풀렸다. cart 형제 경로(captureCartOrder)는 이미
     //   cart_orders 스냅샷 라인에서 readSlotFields 로 읽는다 — 같은 계약을 단건에도 맞춘다.
-    // Stage markers: a started/completed/failed slot stage is never re-run on replay (confirm is not
-    //   order-idempotent — re-running would consume capacity twice). Started-but-unfinished = quarantined.
+    // Stage markers: a started/completed/failed slot stage is never re-run on replay. Started-but-unfinished = quarantined.
+    //   2026-12-20: a seat with its own hold number is confirmed once however often it is asked (confirmSlotLock), so a lost
+    //   marker no longer skips it — skipping finished the booking without a seat. Older orders have no number: skipped + alert.
     let slotStageClaimed = false;
     if (bookingWriteOk && _snapSlot && !stages.slot) {
       try { await markStage('slot', { state: 'started' }); slotStageClaimed = true; } catch (e) {
-        console.error('[capturePaypalOrder] slot stage marker failed — confirm skipped (ambiguity guard):', e.message);
-        await throttledTelegramAlert({ key: `slot-confirm-STAGE_MARK_FAILED-${orderID}`, channel: 'admin', severity: 'high', message: `⚠️ <b>슬롯 confirm 보류 — 단계 기록 실패</b>\n<b>OrderID:</b> <code>${orderID}</code>\n→ 수동 좌석 확정 검토.`, context: { orderID } }).catch(() => {});
+        if (_snapSlotLockId) slotStageClaimed = true;
+        else {
+          console.error('[capturePaypalOrder] slot stage marker failed — confirm skipped (ambiguity guard):', e.message);
+          await throttledTelegramAlert({ key: `slot-confirm-STAGE_MARK_FAILED-${orderID}`, channel: 'admin', severity: 'high', message: `⚠️ <b>슬롯 confirm 보류 — 단계 기록 실패</b>\n<b>OrderID:</b> <code>${orderID}</code>\n→ 수동 좌석 확정 검토.`, context: { orderID } }).catch(() => {});
+        }
       }
     } else if (bookingWriteOk && _snapSlot && stages.slot && stages.slot.state === 'started') {
       await throttledTelegramAlert({ key: `slot-confirm-AMBIGUOUS-${orderID}`, channel: 'admin', severity: 'high', message: `⚠️ <b>슬롯 confirm 결과 불명 (이전 시도 중단) — 재실행 안 함</b>\n<b>OrderID:</b> <code>${orderID}</code>\n→ tour_availability 수동 확인.`, context: { orderID } }).catch(() => {});
@@ -1160,7 +1164,7 @@ export default async function handler(req, res) {
             pax: _snapSlot.pax,
             capacity: effectiveCapacity,
             orderId: orderID,
-            lockId: (_snapSlotLocks[0] && _snapSlotLocks[0].orderId) || null, // 이 주문이 잡은 자리만 확정으로 바꾼다
+            lockId: _snapSlotLockId, // 이 주문이 잡은 자리만 확정으로 바꾼다
           });
           console.log('[capturePaypalOrder] slot confirmed:', { tourId: _snapSlot.tourId, date: _snapSlot.date, slot: _snapSlot.slotId, pax: _snapSlot.pax });
           await markStage('slot', { state: 'completed' }).catch(() => {});
