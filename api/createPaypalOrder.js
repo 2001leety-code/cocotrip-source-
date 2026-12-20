@@ -198,6 +198,8 @@ export default async function handler(req, res) {
 
     const { productType, passengers = 1, dateStart = '', dateEnd = '', pickupTime = '', durationDays, language = 'en', promoCode, userEmail = '', couponDocId, couponUserId, expectedUSD } = body;
     if (!productType) { res.writeHead(400, JSON_CORS); return res.end(JSON.stringify(_err('productType is required', 'MISSING_FIELDS'))); }
+    // 옛 1인 값 K-pop 셔틀은 2026-12-20 부터 새 주문을 받지 않는다(운영자). 이미 만든 주문의 결제 확정은 주문 사본으로 그대로 된다.
+    if (/^kpop[_-]shuttle/i.test(String(productType))) { res.writeHead(400, JSON_CORS); return res.end(JSON.stringify(_err('K-pop shuttle bookings are closed right now. Please message us on WhatsApp.', 'PRODUCT_NOT_ON_SALE'))); }
 
     // AI 플래너 = 디지털 상품 — 모든 쿠폰/프로모 reject (운영자 정책 2026-05-05).
     // PR #433 (Y-H10): policy 를 api/_shared/ai-planner-policy.js 로 추출 →

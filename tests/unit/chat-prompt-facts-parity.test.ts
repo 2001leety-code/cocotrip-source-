@@ -42,14 +42,10 @@ describe('chat SYSTEM_PROMPT — 실존한 적 없는 옛 오답 문구 부재',
 });
 
 describe('chat SYSTEM_PROMPT — 가격은 pricing_spec.json SSOT 와 항상 일치', () => {
-  it('K-pop 셔틀 편도가가 SSOT price_one_way 와 일치', () => {
-    const oneWay = krw(pricingSpec.kpop_shuttle.price_one_way);
-    expect(chatSrc).toContain(oneWay);
-  });
-
-  it('K-pop 셔틀 왕복가가 SSOT price_round_trip 와 일치', () => {
-    const roundTrip = krw(pricingSpec.kpop_shuttle.price_round_trip);
-    expect(chatSrc).toContain(roundTrip);
+  it('이제 안 파는 K-pop 셔틀 값(편도·왕복)은 말하지 않는다', () => {
+    expect(chatSrc).not.toContain(`${krw(pricingSpec.kpop_shuttle.price_one_way)}/person`);
+    expect(chatSrc).not.toContain(`${krw(pricingSpec.kpop_shuttle.price_round_trip)}/person`);
+    expect(chatSrc).not.toMatch(/shuttle bookable/);
   });
 
   it('카시트 추가요금이 SSOT extra_charges.child_seat_per_trip 와 일치', () => {

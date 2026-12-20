@@ -110,6 +110,13 @@ describe('CharterWizard deferred steps', () => {
     expect(screen.queryByText('Step 3')).toBeNull();
   });
 
+  it('does not offer to continue an estimate for the K-pop shuttle, which is no longer sold', () => {
+    fixture.snapshot = { values: { state: { origin: 'SEL_METRO', service: 'kpop_shuttle', paxCount: 2, vehicle: 'staria' }, manualKm: null }, step: 5 };
+    renderWizard();
+    expect(screen.queryByRole('button', { name: 'Continue saved charter' })).toBeNull();
+    expect(screen.getByText('Step 1 origin')).toBeTruthy();
+  });
+
   it('restores at step 5, keeps the consent gate, and passes consent into payment completion', async () => {
     fixture.snapshot = {
       values: {
