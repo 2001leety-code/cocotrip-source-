@@ -345,8 +345,10 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       const own = (p.vanErrors as Record<string, string> | undefined)?.[outcome.code || ''];
       // Concert van: tied to the answers of this order, so choosing anything else clears it. An order made for other answers is named.
       const sameAnswers = openOrderRef.current === orderID && orderKeyRef.current === checkoutKey;
-      if (concertVan && own) setVanRefusal(sameAnswers ? { key: vanAnswers, text: own } : { key: null, text: `PayPal ${orderID}: ${own}` });
-      else setError(outcome.seatGone ? rc.seatGone : outcome.message);
+      if (concertVan && own) {
+        setRateInfo(null); // this order is over: its closing is no "your details changed"
+        setVanRefusal(sameAnswers ? { key: vanAnswers, text: own } : { key: null, text: `PayPal ${orderID}: ${own}` });
+      } else setError(outcome.seatGone ? rc.seatGone : outcome.message);
       return;
     }
     // Server-proven full refund: terminal, not a booking — no success, no conversion; payment controls return.

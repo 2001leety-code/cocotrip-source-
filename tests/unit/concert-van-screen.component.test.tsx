@@ -376,6 +376,7 @@ describe('while a payment is being confirmed', () => {
     expect(pickups.value).toBe('');
     expect(screen.getByText(c.errors.BOOKING_CLOSED)).toBeTruthy();
     expect(await pay()).toBeDisabled();
+    expect(screen.queryByText(/details changed/), 'one reason, not two').toBeNull();
     fireEvent.change(pickups, { target: { value: '15:30' } });
     expect(screen.queryByText(c.errors.BOOKING_CLOSED)).toBeNull();
     expect(await pay()).toBeEnabled();
