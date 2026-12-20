@@ -6,6 +6,7 @@
  * api/_pricing_spec.json을 런타임에 읽는다. 기존 PRODUCT_PRICES 하드코딩 제거됨.
  */
 import { Buffer } from 'buffer';
+import { randomUUID } from 'crypto';
 import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
@@ -505,7 +506,8 @@ export default async function handler(req, res) {
         // Capacity and price modifier both come from the one trusted source read above.
         // acquireSlotLock still performs the transactional live availability check.
         const effectiveCapacity = verifiedSlotPricing.capacity;
-        slotLockId = `PRELOCK-${Date.now()}-${tourSlotId}`;
+        // 주문마다 다른 번호 — 시각만 쓰면 같은 순간의 두 주문이 한 칸을 나눠 써서, 한쪽을 풀 때 다른 손님 자리까지 풀린다.
+        slotLockId = `PRELOCK-${randomUUID()}-${tourSlotId}`;
         try {
           await acquireSlotLock({
             adminDb,
@@ -568,7 +570,10 @@ export default async function handler(req, res) {
     //   (₩66,150 에 ₩500 쿠폰 = 전후 모두 $49 → 쿠폰만 사라지던 길).
     if (appliedDiscount) {
       const _krwBefore = discountV2 ? applyTotalDiscountCap(krwBeforeDiscount, listBaseKrw, TOTAL_DISCOUNT_CAP_PCT) : krwBeforeDiscount;
-      if (fixedUsd != null || Math.round(_krwBefore / usdToKrw) === Number(usdAmount)) appliedDiscount = null;
+      if (fixedUsd != null || Math.round(_krwBefore / usdToKrw) === Number(usdAmount)) {
+        appliedDiscount = null;
+        krwAmount = _krwBefore; // 예약·장부의 원화 금액도 안 깎은 값으로
+      }
     }
 
     // 프론트가 기대한 금액을 함께 보냈다면 서버 산정치와 대조한다(표시가≠청구가 차단).
@@ -635,6 +640,8 @@ export default async function handler(req, res) {
         // 🔴 F2: 서버가 실제로 잠근 슬롯(정원 = 서버 재확인값). 슬롯 없는 상품은 null.
         //   capturePaypalOrder 의 confirmSlotLock 은 이 값만 쓴다(capture body 불신).
         slotBooking,
+        // 2026-12-20: 위 자리를 잡은 임시 번호 — 결제 없이 영구히 닫힌 주문의 자리만 capture 가 바로 푼다.
+        slotLocks: slotBooking ? [{ tourId, date: bookingDate, slotId: tourSlotId, orderId: slotLockId }] : [],
         // 🔴 Same-order authority for capture/recovery: sha256 of the HttpOnly capability secret handed to
         //   this browser only, plus the verified owner uid (guest = null). Never the secret itself.
         recoveryDigest: checkoutCapability.digest,

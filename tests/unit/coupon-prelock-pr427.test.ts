@@ -115,7 +115,7 @@ describe('PR #427 CY4 — coupon-fail releases the order lock so the user can re
     const couponCatchIdx = src.indexOf('catch (couponErr)');
     expect(couponCatchIdx).toBeGreaterThan(-1);
     const section = src.slice(couponCatchIdx, couponCatchIdx + 2200);
-    expect(section).toMatch(/voidOrUnknown\(`coupon-\$\{code\}`, couponLockRef\)/);
+    expect(section).toMatch(/voidOrUnknown\(`coupon-\$\{code\}`, _snapDiscount === undefined \? null : couponLockRef\)/);
     expect(section).toMatch(/return unknownResponse\(\)/);
   });
 

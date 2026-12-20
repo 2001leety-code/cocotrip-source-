@@ -5,7 +5,7 @@
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { checkAiPlannerCouponPolicy } from './_shared/ai-planner-policy.js';
-import { confirmSlotLock, fetchServerSlotCapacity, readSlotFields } from './_shared/slot-capacity.js';
+import { confirmSlotLock, fetchServerSlotCapacity, readSlotFields, releaseSlotLock } from './_shared/slot-capacity.js';
 import { incrementGlobalPromoUsage, KNOWN_GLOBAL_PROMO_CODES } from './_shared/global-promo.js';
 import { refundPaypalCapture } from './_shared/paypal-refund.js';
 import { triggerBookingProcessor } from './_shared/booking-processor-trigger.js';
@@ -22,7 +22,7 @@ import { internalApiBase } from './_shared/internal-base-url.js';
 import { loadPricingSpec } from './_shared/pricing.js';
 import { bookingVehicleFromSnapshot } from './_shared/charter-extras.js';
 import {
-  isSameOrderProven, isOtherMember, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
+  isSameOrderProven, isOtherMember, mustHideContact, lockPaymentStatus, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, recordTerminalBeforeRefund, markRefundCompleted, provenFullRefundID,
   makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
@@ -201,6 +201,7 @@ export default async function handler(req, res) {
     let _snapUsdRate = null;
     let _snapEstimateConsent = null;
     let _snapSlotBooking = null;
+    let _snapSlotLocks = []; // 2026-12-20: 이 주문이 잡은 임시 좌석 번호(옛 주문 = 빈 목록)
     let _snapRecoveryDigest = null;
     let _snapOwnerUid = null;
     let _snapDiscount; // 2026-12-20: 주문 때 실제로 깎은 할인. undefined = 이 칸이 생기기 전 주문(옛 규칙), null = 안 깎음
@@ -235,6 +236,7 @@ export default async function handler(req, res) {
           if (_s.estimateConsent) _snapEstimateConsent = _s.estimateConsent;
           // 🔴 F2: 슬롯 확정의 유일한 근거. 없으면 아래에서 confirm 을 포기한다(body 로 대체 금지).
           if (_s.slotBooking) _snapSlotBooking = _s.slotBooking;
+          if (Array.isArray(_s.slotLocks)) _snapSlotLocks = _s.slotLocks;
           if (_s.recoveryDigest) _snapRecoveryDigest = _s.recoveryDigest;
           if (_s.ownerUid) _snapOwnerUid = _s.ownerUid;
           if (_s.appliedDiscount !== undefined) _snapDiscount = _s.appliedDiscount;
@@ -261,7 +263,8 @@ export default async function handler(req, res) {
     // 동일 helper 호출로 양 endpoint 정책 통일.
     // r22: coupon id format checked BEFORE any attempt record exists — an id like 'x/y' makes the Firestore SDK throw while
     //   building the coupon path (after the record was created). Coupon ids are Firestore auto ids / slugs.
-    if (couponDocId != null && couponDocId !== '' && !/^[A-Za-z0-9_-]{1,128}$/.test(String(couponDocId))) {
+    //   2026-12-20: an order that knows its own discount ignores the coupon in this request, so its format refuses nothing.
+    if (_snapDiscount === undefined && couponDocId != null && couponDocId !== '' && !/^[A-Za-z0-9_-]{1,128}$/.test(String(couponDocId))) {
       res.writeHead(400, JSON_CORS);
       return res.end(JSON.stringify(_err('Coupon is invalid', 'COUPON_INVALID')));
     }
@@ -286,15 +289,21 @@ export default async function handler(req, res) {
     const _recoverySnapshot = { recoveryDigest: _snapRecoveryDigest, ownerUid: _snapOwnerUid };
     const _sameOrderProven = isSameOrderProven({ req, flow: 'single', orderID, snapshot: _recoverySnapshot, verifiedUid: verifiedBuyerUid });
     // 🔴 2026-12-20: an order made by member A with a request signed in as member B is handled as a same-order check —
-    //   no new attempt, A's saved input only, no contact data in the answer. Without the checkout cookie: an existing record
-    //   keeps the generic 409 DUPLICATE_ORDER (the screen must not drop its pointer), no record = not captured.
-    //   No sign-in at all stays an ordinary first capture (2026-10-20 decision above).
+    //   no new attempt, A's saved input only, no contact data in the answer. No sign-in at all stays an ordinary first
+    //   capture (2026-10-20 decision above).
     const _otherMember = isOtherMember(_recoverySnapshot, verifiedBuyerUid);
+    const _hideContact = mustHideContact({ req, snapshot: _recoverySnapshot, verifiedUid: verifiedBuyerUid });
     // Same-order reconcile ({orderID, reconcile:true}): never starts a new attempt from a bare orderID.
     const _reconcileOnly = body.reconcile === true || _otherMember;
     if (body.reconcile === true && !_sameOrderProven && !isLegacyOpenSnapshot(_recoverySnapshot)) {
       res.writeHead(403, JSON_CORS);
       return res.end(JSON.stringify(_err('The original checkout session is required for this order', 'RECOVERY_AUTH_REQUIRED')));
+    }
+    if (_otherMember && !_sameOrderProven) {
+      // Neither the owner nor the browser that made the order: one answer, whether or not a record exists yet. "Not captured"
+      //   would clear the screen's pointer while the owner's own capture may still be on its way → a second payment.
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(_err('Order already processed', 'DUPLICATE_ORDER')));
     }
 
     // 1. Environment. P314 (2026-05-30): sandbox e2e 토글. capture = 실제 돈 빠지는 곳 → resolveIsSandbox
@@ -431,6 +440,9 @@ export default async function handler(req, res) {
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(orderVoidedResponse({ orderID, flow: 'single' })));
     }
+    // 2026-12-20: the order was closed for good without a payment → its seats are free at once (else the same guest reads "full"
+    //   for 10 minutes). Best effort: the TTL frees them anyway.
+    const releaseSeats = () => Promise.allSettled(_snapSlotLocks.map(async (l) => releaseSlotLock({ ...l, adminDb: dbForLock })));
     // r19: "no record right now" is not proof — read PayPal, then void in a transaction only if still absent.
     //   r22: also the end of a same-order check that refused to replay an unproven input (record deleted first, below).
     const answerAbsent = async () => {
@@ -448,6 +460,7 @@ export default async function handler(req, res) {
           context: { orderID, reason: out.alert },
         }).catch(() => {});
       }
+      if (out.body.evidence === 'order_voided') await releaseSeats();
       res.writeHead(out.status, JSON_CORS);
       return res.end(JSON.stringify(out.body));
     };
@@ -505,6 +518,20 @@ export default async function handler(req, res) {
     // r21: 아직 PayPal 에 capture POST 를 보낸 적 없는 기록(captureState 'none')을 이어받은 요청 = 새 시도 — 쿠폰 거절은 종결,
     //   (전체 capture 요청이면) intent 는 지금 요청 것. "복구 중엔 쿠폰 실패여도 계속"은 posted/unknown(돈이 잡혔을 수 있음)에만.
     const beforePost = !!attempt.recovering && (attempt.lock || {}).captureState === 'none';
+    // 🔴 2026-12-20: a record written before this change can hold ANOTHER member's input. It is never replayed — no new charge,
+    //   no booking under that member. Nothing sent to PayPal yet: the owner's full request replaces it, a check deletes it (both
+    //   below). Otherwise the record stays as it is and the operator decides.
+    const _savedByOther = !!attempt.recovering && isOtherMember(_recoverySnapshot, attempt.lock.intent && attempt.lock.intent.uid);
+    if (_savedByOther && !beforePost) {
+      await releaseAttemptClaim(attempt);
+      await throttledTelegramAlert({
+        key: `single-other-member-${orderID}`, channel: 'admin', severity: 'critical',
+        message: [`🚨 <b>단건 — 주문한 회원과 결제 기록의 회원이 다름</b>`, `<b>OrderID:</b> <code>${orderID}</code>`, '→ 이 기록은 자동으로 더 진행하지 않음(새 청구·새 예약 없음). PayPal 결제 여부와 예약 기록을 보고 수동 처리.'].join('\n'),
+        context: { orderID },
+      }).catch(() => {});
+      res.writeHead(202, JSON_CORS);
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: lockPaymentStatus(attempt.lock) })));
+    }
     // r21: 일시 오류(OAuth·사전 확인·쿠폰 인프라) — 증명 있는 요청은 claim 만 해제(같은 주문 재시도), 증명 없는 요청은 기록 삭제
     //   (orderID 만 아는 사람의 입력이 남아 주인 결제에 재사용되지 않고, 쿠키 없는 손님도 같은 주문을 다시 시도할 수 있다).
     const releaseTransient = async () => {
@@ -522,10 +549,12 @@ export default async function handler(req, res) {
     //   r20: only a request WITH same-order proof writes the tombstone; without proof the attempt is just deleted (r18) —
     //   knowing an orderID must not let anyone void someone else's order. releaseCoupon = same transaction.
     const voidOrUnknown = async (reason, releaseCoupon = null) => {
-      try { await discardAttempt(attempt, reason, { voidOrder: _sameOrderProven, releaseCoupon }); return true; } catch (voidErr) {
+      try { await discardAttempt(attempt, reason, { voidOrder: _sameOrderProven, releaseCoupon }); } catch (voidErr) {
         console.warn('[capturePaypalOrder] void tombstone not written — answering UNKNOWN:', orderID, voidErr.message);
         return false;
       }
+      if (_sameOrderProven) await releaseSeats();
+      return true;
     };
     const unknownResponse = () => {
       res.writeHead(202, JSON_CORS);
@@ -537,9 +566,10 @@ export default async function handler(req, res) {
     //   A failed delete = UNKNOWN. posted/unknown records are never deleted (they never reach this branch).
     //   r23: only an EXPLICIT false is unproven — a record written before r22 (no field) is replayed exactly like main does.
     //   The coupon this record's input reserved is released in the same transaction (only while still held by this orderID).
-    if (beforePost && _reconcileOnly && attempt.lock.intentProven === false) {
-      const savedCoupon = attempt.lock.intent && attempt.lock.intent.coupon;
-      const savedCouponRef = savedCoupon && /^[A-Za-z0-9_-]{1,128}$/.test(String(savedCoupon.couponDocId)) && /^[A-Za-z0-9_-]{1,128}$/.test(String(savedCoupon.couponUserId))
+    //   2026-12-20: an order that knows its own discount releases exactly that coupon (its ids were checked at order creation).
+    if (beforePost && _reconcileOnly && (attempt.lock.intentProven === false || _savedByOther)) {
+      const savedCoupon = _snapDiscount !== undefined ? (couponDocId ? { couponDocId, couponUserId } : null) : attempt.lock.intent && attempt.lock.intent.coupon;
+      const savedCouponRef = savedCoupon && (_snapDiscount !== undefined || (/^[A-Za-z0-9_-]{1,128}$/.test(String(savedCoupon.couponDocId)) && /^[A-Za-z0-9_-]{1,128}$/.test(String(savedCoupon.couponUserId))))
         ? dbForLock.collection('users').doc(savedCoupon.couponUserId).collection('coupons').doc(savedCoupon.couponDocId) : null;
       try { await discardAttempt(attempt, 'unproven-intent', { voidOrder: false, releaseCoupon: savedCouponRef }); } catch (delErr) {
         console.warn('[capturePaypalOrder] unproven input not deleted — answering UNKNOWN:', orderID, delErr.message);
@@ -693,8 +723,8 @@ export default async function handler(req, res) {
           return res.end(JSON.stringify(_err('Could not reserve the coupon right now — please retry', 'COUPON_CHECK_UNAVAILABLE')));
         } else {
           // capture 0회 — 쿠폰 사업 규칙 거절만 최종: 이 주문은 묘비(증명 없는 요청이면 기록 삭제), 다시 결제 = 새 주문. 실패 = UNKNOWN.
-          //   2026-12-20: 앞선 시도가 이미 선점해 둔 쿠폰(예: 그 뒤 취소됨)이면 같이 해제한다(이 주문이 잡은 것만).
-          if (!(await voidOrUnknown(`coupon-${code}`, couponLockRef))) return unknownResponse();
+          //   2026-12-20: 앞선 시도가 이미 선점해 둔 쿠폰(예: 그 뒤 취소됨)이면 같이 해제한다(이 주문이 잡은 것만, 옛 주문은 전과 같게).
+          if (!(await voidOrUnknown(`coupon-${code}`, _snapDiscount === undefined ? null : couponLockRef))) return unknownResponse();
         // 운영자 알림 — 쿠폰 race 발생을 인지 (수동 환불 불필요 — capture 안 일어났음).
         notifyOperator('coupon-race',
           `<code>${orderID}</code>\n사유: ${code}\n쿠폰: ${couponDocId} (uid ${couponUserId.slice(0, 8)})\n→ capture 전 차단 — 환불 불필요`
@@ -761,6 +791,17 @@ export default async function handler(req, res) {
       res.writeHead(202, JSON_CORS);
       return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN' })));
     }
+    // PR #427 (CY4): finalise coupon — clear the pendingCapture flag so the
+    // coupon is unambiguously "spent" rather than "in-flight".
+    //   Orders without `appliedDiscount` only (unchanged); newer orders do it after the capture was verified, below.
+    if (couponLockRef && _snapDiscount === undefined) {
+      try {
+        await couponLockRef.update({ pendingCapture: false });
+      } catch (e) {
+        console.warn('[capturePaypalOrder] coupon finalise failed:', e.message);
+      }
+    }
+
     const capture = reconciled.capture || null;
     const _stored = reconciled.verified || null;
     // 필드 추출 + 누락 시 명시 로그 (LIVE 응답 누락이 admin 로그 미노출의 첫 번째 원인 후보).
@@ -864,11 +905,10 @@ export default async function handler(req, res) {
       })));
     }
 
-    // PR #427 (CY4): finalise coupon — clear the pendingCapture flag so the
-    // coupon is unambiguously "spent" rather than "in-flight".
-    //   2026-12-20: only after the capture itself was verified (a declined / mismatching capture ended above, its coupon stays
-    //   reserved for the operator), and only the coupon THIS order holds (recovery may go on after a failed pre-lock).
-    if (couponLockRef) {
+    // 2026-12-20: finalise the coupon of an order that stored its discount — only after the capture itself was verified (a
+    //   declined / mismatching capture ended above, its coupon stays reserved for the operator), and only the coupon THIS
+    //   order holds (recovery may go on after a failed pre-lock).
+    if (couponLockRef && _snapDiscount !== undefined) {
       try {
         await dbForLock.runTransaction(async (tx) => {
           const held = await tx.get(couponLockRef);
@@ -984,7 +1024,7 @@ export default async function handler(req, res) {
       // 🕒 PayPal 리스크 홀드/eCheck = 자금 정산 대기. 예약은 확정하되 정산 확인이 필요함을 남긴다.
       paymentPending: !!(_verdict && _verdict.pending),
       processorStatus: 'pending',
-      purchaseCouponsEnabled: discountV2 === true,
+      purchaseCouponsEnabled: featureEnabled(process.env.FEATURE_DISCOUNT_V2), // 새 쿠폰 발급은 지금 스위치만 본다
       rawCapturePayload,
       // P1 (2026-07-11): 장기 유입 귀속 — first/last UTM 스냅샷 (화이트리스트 통과분만, PII 없음).
       // 유효 데이터 없으면 필드 생략. 어떤 실패도 결제/기록을 막지 않음(sanitize 는 throw 안 함).
@@ -1395,8 +1435,8 @@ export default async function handler(req, res) {
       orderID,
       // 2026-12-11 ①: cleaned booker (form) values for the confirmation screen ('' → screen shows the payer).
       //   Live answer to the paying caller only; the replay record below stays contact-free.
-      //   2026-12-20: another signed-in member never sees the owner's contact data.
-      ...(_otherMember ? {} : {
+      //   2026-12-20: another signed-in member (or a sign-in we could not verify) never sees the owner's contact data.
+      ...(_hideContact ? {} : {
         payerEmail,
         payerName,
         bookerName: joinContactName(bookerLastName, bookerFirstName),

@@ -124,6 +124,15 @@ export function isOtherMember(snapshot, verifiedUid) {
   return !!(snapshot && snapshot.ownerUid && verifiedUid && snapshot.ownerUid !== verifiedUid);
 }
 
+/**
+ * May the answer carry the payer / booker name and e-mail? Not for another member, and not when a sign-in was sent but could
+ * not be verified (revoked, Firebase outage): that is not "no sign-in", it may be another member. Payment itself goes on as before.
+ */
+export function mustHideContact({ req, snapshot, verifiedUid }) {
+  const unverifiedSignIn = !verifiedUid && !!(req && req.headers && req.headers.authorization);
+  return isOtherMember(snapshot, verifiedUid) || (unverifiedSignIn && !!(snapshot && snapshot.ownerUid));
+}
+
 /** Snapshots created before capabilities existed carry neither field (deliberate legacy boundary). */
 export function isLegacyOpenSnapshot(snapshot) {
   return !(snapshot && (snapshot.recoveryDigest || snapshot.ownerUid));

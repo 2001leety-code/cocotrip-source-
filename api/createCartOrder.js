@@ -7,6 +7,7 @@
  * ⚠️ flag OFF(FEATURE_CART) = 404 (현행 무영향). 실 캡처 없음(주문 생성까지) — 돈 안 빠짐.
  *    captureCartOrder(PR2d)가 캡처 + 합계 재검증 + 예약 fan-out.
  */
+import { randomUUID } from 'crypto';
 import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
@@ -171,7 +172,7 @@ export default async function handler(req, res) {
       }
       // 실제 PayPal orderId 는 아직 없다 — 단건 경로와 같은 PRELOCK 식별자 방식.
       // captureCartOrder 의 confirmSlotLock 이 같은 slot+date 의 active pending 을 소비한다.
-      const lockOrderId = `CART-PRELOCK-${Date.now()}-${i}-${slot.slotId}`;
+      const lockOrderId = `CART-PRELOCK-${randomUUID()}-${i}-${slot.slotId}`;
       try {
         await acquireSlotLock({
           adminDb: slotDb,
@@ -248,6 +249,8 @@ export default async function handler(req, res) {
             amountUSD: lineUsdAmounts[i],
             booking: l.booking,
           })),
+          // 2026-12-20: 이 주문이 잡은 임시 좌석 번호 — 결제 없이 영구히 닫힌 주문의 자리만 captureCartOrder 가 바로 푼다.
+          slotLocks: slotLocks.map(({ tourId, date, slotId, orderId }) => ({ tourId, date, slotId, orderId })),
           recoveryDigest: checkoutCapability.digest,
           ownerUid: ownerUid || null,
           // 2026-12-20: 손님이 보던 화면 언어(확인 메일·후속 메일 언어). 주문 기록에 두어야 끊긴 결제를 다시 처리해도 같은 언어로 나간다.

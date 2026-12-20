@@ -121,7 +121,8 @@ describe('S1 — intentProven is written with the input; a same-order check neve
     expect(provider.calls).toHaveLength(0);
   });
   it('a POSTED unproven record is never deleted — the normal recovery (GET → recorded payment) runs', async () => {
-    db.rows.set(LOCK, noneLock({ intentProven: false, captureState: 'posted' }));
+    // 2026-12-20: written without a sign-in (uid null) — another member's input goes to the operator instead (order-applied-discount-owner-20261220)
+    db.rows.set(LOCK, noneLock({ intentProven: false, captureState: 'posted', intent: { ...noneLock().intent, uid: null } }));
     provider.push({ method: 'GET', reply: { status: 200, body: completedOrder(ORDER, '100.00') } });
     const out = await call({ orderID: ORDER, reconcile: true });
     expect(out.status).toBe(200);
