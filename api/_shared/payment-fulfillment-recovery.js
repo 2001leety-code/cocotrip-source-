@@ -125,12 +125,12 @@ export function isOtherMember(snapshot, verifiedUid) {
 }
 
 /**
- * May the answer carry the payer / booker name and e-mail? Not for another member, and not when a sign-in was sent but could
- * not be verified (revoked, Firebase outage): that is not "no sign-in", it may be another member. Payment itself goes on as before.
+ * May the answer carry the payer / booker name and e-mail? A member's order: only for that member, proven by the sign-in.
+ * "No sign-in" is not enough — the browser also sends none when it cannot fetch the token of ANOTHER signed-in member
+ * (src/lib/authFetch.ts). Payment and booking go on as before; only the answer leaves the contact data out.
  */
-export function mustHideContact({ req, snapshot, verifiedUid }) {
-  const unverifiedSignIn = !verifiedUid && !!(req && req.headers && req.headers.authorization);
-  return isOtherMember(snapshot, verifiedUid) || (unverifiedSignIn && !!(snapshot && snapshot.ownerUid));
+export function mustHideContact(snapshot, verifiedUid) {
+  return !!(snapshot && snapshot.ownerUid) && snapshot.ownerUid !== verifiedUid;
 }
 
 /** Snapshots created before capabilities existed carry neither field (deliberate legacy boundary). */
@@ -270,7 +270,8 @@ export function validateIntent(intent) {
  *   input — it keeps the old duplicate answer, nothing is written.
  * 2026-12-20: the review document and the record's `reviewQuarantined` mark are two separate writes (an operator alert is sent
  *   in between). A request that stopped there left a paid order looking merely 'posted'. Taking the record over therefore reads
- *   the review document too and writes the missing mark together with the claim, so every later step sees it.
+ *   the review document too and writes the missing mark together with the claim, so every later step sees it. Same when the
+ *   record is gone altogether: no new attempt ('absent' — resolveAbsentAttempt asks PayPal and never voids it).
  */
 export async function acquirePaymentAttempt({ db, orderID, flow, environment, requestKey, intent, userEmail = '', product = '', nowMs = Date.now(), createIfMissing = true, allowRecovery = true, intentProven = false, adoptLegacy = true }) {
   if (!db) throw new Error('Firestore unavailable');
@@ -280,12 +281,15 @@ export async function acquirePaymentAttempt({ db, orderID, flow, environment, re
     const snap = await tx.get(ref);
     const lock = snap.exists ? snap.data() || {} : null;
     if (isVoidTombstone(lock)) return { kind: 'voided', lock };
-    if (!lock && !createIfMissing) return { kind: 'absent' };
-    const reviewMark = async () => (lock.reviewQuarantined === true || (await tx.get(db.collection('payment_reviews').doc(orderID))).exists ? { reviewQuarantined: true } : {});
+    const underReview = async () => (await tx.get(db.collection('payment_reviews').doc(orderID))).exists;
+    const reviewMark = async () => (lock.reviewQuarantined === true || await underReview() ? { reviewQuarantined: true } : {});
     // Any existing record is a recovery/replay: without positive same-order proof nothing is adopted,
     // re-claimed or revealed (allowRecovery=false => generic 'unauthorized', zero writes).
     if (lock && !allowRecovery) return { kind: 'unauthorized' };
     if (!lock) {
+      const reviewed = await underReview();
+      if (reviewed && !allowRecovery) return { kind: 'unauthorized' };
+      if (reviewed || !createIfMissing) return { kind: 'absent' };
       const fresh = {
         status: 'pending', createdAt: new Date(nowMs).toISOString(), createdAtMs: nowMs, userEmail, product: product || 'unknown',
         flow, environment, requestKey, intent, intentProven: intentProven === true, captureState: 'none', claimToken, claimUntil: nowMs + CLAIM_LEASE_MS, stages: {},
@@ -418,7 +422,7 @@ export async function discardAttempt(attempt, reason = 'not_captured', { voidOrd
  * about to start), so PayPal is read first (GET — never a capture):
  *   captured                 → no tombstone; "payment received, do not pay again" (202) + operator check
  *   approved / not_captured  → tombstone only if the record is STILL absent in the transaction → order_voided (409)
- *   lookup failed / unknown, or a record appeared meanwhile → UNKNOWN (202), no tombstone
+ *   lookup failed / unknown, a record appeared meanwhile, or the payment is under review → UNKNOWN (202), no tombstone
  * `proven` = same-order proof (cookie/owner). Unproven legacy-open snapshots never write a tombstone.
  * `lookupOrder()` (handler-supplied: OAuth + fetchPaypalOrder) may throw → unknown.
  * @returns {Promise<{status:number, body:object, alert?:string}>}
@@ -449,14 +453,15 @@ export async function resolveAbsentAttempt({ db, orderID, flow, environment, pro
   try {
     outcome = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
-      if (snap.exists) return isVoidTombstone(snap.data() || {}) ? 'voided' : 'exists';
+      if (snap.exists) return isVoidTombstone(snap.data() || {}) ? 'voided' : 'attempt-appeared';
+      if ((await tx.get(db.collection('payment_reviews').doc(orderID))).exists) return 'under-review';
       tx.set(ref, voidTombstone({ flow, environment, reason: 'no_attempt_record', nowMs }));
       return 'voided';
     });
   } catch {
     return unknown('void-write-failed'); // r22 S3: never a 500 with Firestore text; nothing written → the next check retries
   }
-  return outcome === 'voided' ? { status: 409, body: orderVoidedResponse({ orderID, flow }) } : unknown('attempt-appeared');
+  return outcome === 'voided' ? { status: 409, body: orderVoidedResponse({ orderID, flow }) } : unknown(outcome);
 }
 
 export async function finalizeAttempt(attempt, patch = {}) {

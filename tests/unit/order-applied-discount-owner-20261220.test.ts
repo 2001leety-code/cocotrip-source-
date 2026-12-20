@@ -382,6 +382,7 @@ describe('capturePaypalOrder uses up exactly the discount the order was charged 
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00', 'CAP-D', 'DECLINED') } });
     expect((await capture({ ...captureBody, ...ids }, { cookie, ...bearer(A) })).body).toMatchObject({ bookingStatus: 'PAYMENT_REVIEW' });
     expect(row(COUPON)).toMatchObject({ isUsed: true, usedOrderID: ORDER, pendingCapture: false });
+    db.rows.delete(`payment_reviews/${ORDER}`);
     seedAttempt('none');
     const revoked = { type: 'percent', value: 5, isUsed: true, usedOrderID: ORDER, pendingCapture: true, isRevoked: true };
     db.rows.set(COUPON, { ...revoked });
@@ -490,12 +491,15 @@ describe('capturePaypalOrder — another signed-in member only checks the order'
     expect((await capture({ orderID: ORDER, reconcile: true }, { cookie, ...bearer('member:1') })).body).toMatchObject({ code: 'PAYMENT_NOT_CAPTURED' });
     expect(row(path)).toMatchObject({ isUsed: false, usedOrderID: null, pendingCapture: false });
   });
-  it('a sign-in that could not be verified is not "no sign-in": the booking is finished, but no contact data goes back', async () => {
+  it.each<[string, Record<string, string>]>([
+    ['sign-in could not be verified', bearer('unverifiable')],
+    ['browser could not fetch the sign-in of whoever is logged in now (no header at all)', {}],
+  ])('%s → the booking is finished, but no contact data goes back', async (_name, signIn) => {
     seedOrder({ appliedDiscount: null });
     provider.push(paid());
     for (let i = 0; i < 3; i += 1) db.failNext('bookings/');
     expect((await capture(asA, { cookie, ...bearer(A) })).status).toBe(202);
-    const out = await capture({ orderID: ORDER, reconcile: true }, { cookie, ...bearer('unverifiable') });
+    const out = await capture({ orderID: ORDER, reconcile: true }, { cookie, ...signIn });
     expect(out.status).toBe(200);
     contactFree(out.body);
     expect(row(`bookings/${ORDER}`)).toMatchObject({ uid: A, userEmail: 'a@example.invalid' });
@@ -538,7 +542,10 @@ describe('capturePaypalOrder — another signed-in member only checks the order'
   it('unchanged: first capture without any sign-in, the owner\'s own capture, and an order made without sign-in', async () => {
     seedOrder({ appliedDiscount: null });
     provider.push(paid());
-    expect((await capture(asA)).body).toMatchObject({ ok: true, data: { payerEmail: 'payer@example.invalid' } });
+    const unsigned = await capture(asA);
+    expect(unsigned.body).toMatchObject({ ok: true, finalized: true, data: { orderID: ORDER } });
+    contactFree(unsigned.body); // a member's order: the booking is made, the contact data waits for that member's sign-in
+    expect(row(`bookings/${ORDER}`)).toMatchObject({ payerEmail: 'payer@example.invalid' });
     seedOrder({ appliedDiscount: null }, OTHER);
     provider.push(paid(OTHER));
     const own = await capture({ ...asA, orderID: OTHER }, bearer(A));
@@ -590,9 +597,9 @@ describe('captureCartOrder — the same account rule', () => {
     expect(db.rows.has(`carts/${ORDER}`)).toBe(false);
     expect(effects.alert).toHaveBeenCalledWith(expect.objectContaining({ key: `cart-other-member-${ORDER}` }));
   });
-  it('a sign-in that could not be verified gets no contact data', async () => {
+  it.each<[string, Record<string, string>]>([['not verifiable', bearer('unverifiable')], ['not sent', {}]])('sign-in %s → no contact data in the answer', async (_name, signIn) => {
     provider.push(paid());
-    const out = await cart({ userEmail: 'a@example.invalid' }, { cookie: cartCookie, ...bearer('unverifiable') });
+    const out = await cart({ userEmail: 'a@example.invalid' }, { cookie: cartCookie, ...signIn });
     expect(out.body).toMatchObject({ ok: true });
     contactFree(out.body);
   });
@@ -623,7 +630,9 @@ describe('captureCartOrder — the same account rule', () => {
       db.rows.delete(LOCK);
       db.rows.set(`cart_orders/${ORDER}`, { ...order });
       provider.push(paid());
-      expect((await cart({ userEmail: 'a@example.invalid' }, headers as Record<string, string>)).body).toMatchObject({ ok: true, data: { payerEmail: 'payer@example.invalid' } });
+      const out = await cart({ userEmail: 'a@example.invalid' }, headers as Record<string, string>);
+      expect(out.body).toMatchObject({ ok: true, finalized: true, data: { orderID: ORDER } });
+      if ('authorization' in headers) expect(out.body).toMatchObject({ data: { payerEmail: 'payer@example.invalid' } });
     }
   });
 });
@@ -698,6 +707,29 @@ describe('a paid order turns its OWN held seats into confirmed seats, never anot
     expect(row(LOCK)).toMatchObject({ status: 'pending', reviewQuarantined: true });
     expect(effects.slotRelease).not.toHaveBeenCalled();
     expect(row(COUPON)).toMatchObject({ isUsed: true, usedOrderID: ORDER });
+  });
+  it.each(['single', 'cart'].flatMap((flow) => ['check', 'payment'].flatMap((kind) => ['VOIDED', 'APPROVED', 'COMPLETED'].map((status) => [flow, kind, status]))))('%s %s: review saved, attempt record lost, PayPal answers %s → no charge, nothing closed, seats and coupon untouched', async (flow, kind, status) => {
+    vi.stubEnv('FEATURE_CART', 'true');
+    const slotLocks = [{ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-a', lineId: 'L0' }];
+    if (flow === 'single') seedOrder({ appliedDiscount: APPLIED, slotBooking, slotLocks });
+    else db.rows.set(`cart_orders/${ORDER}`, { orderID: ORDER, status: 'payment_review', totalKRW: 135000, usdAmount: '100.00', usdRate: 1350, recoveryDigest: cap.digest, ownerUid: A, slotLocks,
+      lines: [{ lineId: 'L0', productType: 'tour_seoul_night', amountKRW: 135000, amountUSD: '100.00', booking: { ...slotBooking, dateStart: '2027-03-01' } }] });
+    const free = { type: 'percent', value: 5, isUsed: false, usedOrderID: null, pendingCapture: false };
+    db.rows.set(COUPON, { ...free });
+    db.rows.set(`payment_reviews/${ORDER}`, { orderID: ORDER, flow, resolvedAt: null });
+    provider.push({ method: 'GET', reply: { status: 200, body: status === 'COMPLETED' ? completedOrder(ORDER, '100.00') : { id: ORDER, status } } });
+    const body = kind === 'check' ? { orderID: ORDER, reconcile: true } : { ...captureBody, ...ids };
+    const handler = flow === 'single' ? captureHandler : cartHandler;
+    const out = await call(handler, body, bearer(A));
+    expect(out.status).toBe(202);
+    expect(out.body).toMatchObject({ code: 'PAYMENT_RECOVERY_PENDING' });
+    // Without proof of the same order the answer says nothing and PayPal is not asked.
+    const stranger = await call(handler, { ...captureBody }, {});
+    expect(stranger.body).toMatchObject({ code: 'DUPLICATE_ORDER' });
+    expect(posts()).toBe(0);
+    expect(db.rows.has(LOCK)).toBe(false);
+    expect(effects.slotRelease).not.toHaveBeenCalled();
+    expect(row(COUPON)).toEqual(free);
   });
   it.each<[string, Row]>([['a new order', { appliedDiscount: APPLIED }], ['an order from before this change', {}]])('%s under review whose coupon the operator gave back → a check never takes it again', async (_name, extra) => {
     seedOrder(extra);

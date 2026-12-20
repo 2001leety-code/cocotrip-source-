@@ -100,7 +100,7 @@ export default async function handler(req, res) {
     const sameOrderProven = isSameOrderProven({ req, flow: 'cart', orderID, snapshot, verifiedUid });
     // 2026-12-20: signed in as another member than the order's owner = same-order check only (same rule as the single flow).
     const otherMember = isOtherMember(snapshot, verifiedUid);
-    const hideContact = mustHideContact({ req, snapshot, verifiedUid });
+    const hideContact = mustHideContact(snapshot, verifiedUid);
     const reconcileOnly = body.reconcile === true || otherMember;
     if (body.reconcile === true && !sameOrderProven && !isLegacyOpenSnapshot(snapshot)) {
       res.writeHead(403, JSON_CORS);

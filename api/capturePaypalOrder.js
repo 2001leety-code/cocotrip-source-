@@ -292,7 +292,7 @@ export default async function handler(req, res) {
     //   no new attempt, A's saved input only, no contact data in the answer. No sign-in at all stays an ordinary first
     //   capture (2026-10-20 decision above).
     const _otherMember = isOtherMember(_recoverySnapshot, verifiedBuyerUid);
-    const _hideContact = mustHideContact({ req, snapshot: _recoverySnapshot, verifiedUid: verifiedBuyerUid });
+    const _hideContact = mustHideContact(_recoverySnapshot, verifiedBuyerUid);
     // Same-order reconcile ({orderID, reconcile:true}): never starts a new attempt from a bare orderID.
     const _reconcileOnly = body.reconcile === true || _otherMember;
     if (body.reconcile === true && !_sameOrderProven && !isLegacyOpenSnapshot(_recoverySnapshot)) {
@@ -1441,7 +1441,7 @@ export default async function handler(req, res) {
       orderID,
       // 2026-12-11 ①: cleaned booker (form) values for the confirmation screen ('' → screen shows the payer).
       //   Live answer to the paying caller only; the replay record below stays contact-free.
-      //   2026-12-20: another signed-in member (or a sign-in we could not verify) never sees the owner's contact data.
+      //   2026-12-20: a member's contact data goes to that member's verified sign-in only.
       ...(_hideContact ? {} : {
         payerEmail,
         payerName,

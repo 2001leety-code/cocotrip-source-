@@ -483,10 +483,12 @@ describe('capturePaypalOrder — pre-capture refusals never create a record', ()
 
 describe('capturePaypalOrder — booker (form) name/email, 2026-12-11 decisions ①·c', () => {
   const booker = { bookerLastName: 'HONG', bookerFirstName: 'GILDONG', bookerEmail: ' Booker@Example.Invalid ' };
+  // 2026-12-20: a member's contact data is answered to that member's sign-in only (the cookie alone is not enough).
+  const owner = { cookie, authorization: 'Bearer owner-uid' };
 
   it('cleaned booker fields land next to the unchanged PayPal payer and userEmail; the live answer carries them, the replay record does not', async () => {
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
-    const first = await call({ ...baseBody, ...booker });
+    const first = await call({ ...baseBody, ...booker }, owner);
     expect(first.status).toBe(200);
     expect(first.body.data).toMatchObject({ payerEmail: 'payer@example.invalid', payerName: 'Pay Er', bookerName: 'HONG GILDONG', bookerEmail: 'booker@example.invalid' });
     expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({
@@ -504,7 +506,7 @@ describe('capturePaypalOrder — booker (form) name/email, 2026-12-11 decisions 
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
     db.failNext('bookings/'); db.failNext('bookings/'); db.failNext('bookings/');
     expect((await call({ ...baseBody, ...booker })).status).toBe(202);
-    const retry = await call({ ...baseBody, bookerLastName: 'EVIL', bookerFirstName: 'SWAP', bookerEmail: 'attacker@example.invalid' });
+    const retry = await call({ ...baseBody, bookerLastName: 'EVIL', bookerFirstName: 'SWAP', bookerEmail: 'attacker@example.invalid' }, owner);
     expect(retry.status).toBe(200);
     expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ bookerName: 'HONG GILDONG', bookerEmail: 'booker@example.invalid' });
     expect(retry.body.data).toMatchObject({ bookerName: 'HONG GILDONG', bookerEmail: 'booker@example.invalid' });
@@ -517,7 +519,7 @@ describe('capturePaypalOrder — booker (form) name/email, 2026-12-11 decisions 
     const lock = db.rows.get(LOCK);
     const { bookerLastName: _l, bookerFirstName: _f, bookerEmail: _e, ...oldBody } = lock.intent.body;
     db.rows.set(LOCK, { ...lock, intent: { ...lock.intent, body: oldBody } });
-    const retry = await call({ ...baseBody, ...booker });
+    const retry = await call({ ...baseBody, ...booker }, owner);
     expect(retry.status).toBe(200);
     expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ bookerLastName: '', bookerFirstName: '', bookerName: '', bookerEmail: '' });
     expect(retry.body.data).toMatchObject({ bookerName: '', bookerEmail: '' });
