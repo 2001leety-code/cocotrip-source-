@@ -210,6 +210,9 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(_err(aiPlannerGate.error, aiPlannerGate.code)));
     }
     const isAiPlanner = isAiPlannerProduct(productType);
+    // 옛 1인 값 K-pop 셔틀은 2026-12-20 부터 새 주문을 받지 않는다(운영자). 옛 화면에는 이 글만 닿는다.
+    const offSale = /^kpop[_-]shuttle/i.test(String(productType))
+      ? 'K-pop shuttle bookings are closed right now. Please do not send a payment. Message us on WhatsApp.' : '';
 
     // 🔴 2026-10-10 recovery contract: while an earlier capture in THIS browser (either flow) is unresolved,
     //   no new order may be created — the customer must reconcile the same order first. Cookie present but
@@ -223,7 +226,13 @@ export default async function handler(req, res) {
     } catch (recoveryErr) {
       console.error('[createPaypalOrder] unfinished-checkout check failed → order creation blocked (fail-closed):', recoveryErr.message);
       res.writeHead(503, JSON_CORS);
-      return res.end(JSON.stringify(_err('Could not verify earlier payments right now — please retry', 'RECOVERY_CHECK_UNAVAILABLE')));
+      return res.end(JSON.stringify(_err(offSale || 'Could not verify earlier payments right now — please retry', 'RECOVERY_CHECK_UNAVAILABLE')));
+    }
+    // 끝나지 않은 결제 안내(위)가 먼저다. 이미 만든 주문의 결제 확정은 주문 사본으로 그대로 되고,
+    //   이미 QR 로 보낸 돈의 신고(manual-payment-request)도 계속 받는다.
+    if (offSale) {
+      res.writeHead(400, JSON_CORS);
+      return res.end(JSON.stringify(_err(offSale, 'PRODUCT_NOT_ON_SALE')));
     }
     const checkoutCapability = newCheckoutCapability();
     const ownerUid = await verifyBearerUid(req.headers && req.headers.authorization);

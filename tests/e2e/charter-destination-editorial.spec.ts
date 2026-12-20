@@ -7,7 +7,6 @@ type PricingSpec = {
   airport_transfer_prices: Record<string, unknown>;
   daily_tour_prices: Record<string, unknown>;
   distance_matrix: Record<string, { km?: number } | string>;
-  kpop_shuttle: { venues: unknown[] };
 };
 
 const PRICING_SPEC = JSON.parse(
@@ -70,11 +69,6 @@ const SERVICE_EXPECTATIONS = {
     ja: ['江陵', '大邱'],
     zh: ['江陵', '大邱'],
   },
-  kpop_shuttle: {
-    count: 5,
-    ja: ['インスパイア・アリーナ', '水原ワールドカップ競技場'],
-    zh: ['INSPIRE综艺馆', '水原世界杯体育场'],
-  },
 } as const;
 
 function escapeRegExp(value: string): string {
@@ -103,7 +97,7 @@ async function openStep3(
   page: Page,
   language: Language,
   origin: 'ICN' | 'SEL_METRO',
-  service: 'airport_transfer' | 'day_tour' | 'multi_day' | 'kpop_shuttle',
+  service: 'airport_transfer' | 'day_tour' | 'multi_day',
 ) {
   await page.goto('/charter', { waitUntil: 'domcontentloaded' });
   await page.locator(`button[data-origin-code="${origin}"]`).click();
@@ -216,18 +210,16 @@ test.describe('/charter Step3 표시 언어와 반응형 계약', () => {
   }
 
   for (const language of ['ja', 'zh'] as const) {
-    test(`390px · ${language} · 당일/장거리/K-pop 표시 언어`, async ({ page }, testInfo) => {
+    test(`390px · ${language} · 당일/장거리 표시 언어`, async ({ page }, testInfo) => {
       test.skip(testInfo.project.name !== 'Desktop Chrome', '뷰포트를 직접 지정하는 단일 프로젝트 검사');
       await page.setViewportSize({ width: 390, height: 844 });
       await installLanguage(page, language);
 
-      for (const service of ['day_tour', 'multi_day', 'kpop_shuttle'] as const) {
+      for (const service of ['day_tour', 'multi_day'] as const) {
         await openStep3(page, language, 'SEL_METRO', service);
         const expectation = SERVICE_EXPECTATIONS[service];
         const expectedCount = service === 'day_tour'
           ? DAY_TOUR_DESTINATION_COUNT
-          : service === 'kpop_shuttle'
-          ? PRICING_SPEC.kpop_shuttle.venues.length
           : Object.entries(PRICING_SPEC.distance_matrix).filter(([key, value]) =>
               key.startsWith('SEL_METRO→') && typeof value !== 'string' && (value.km || 0) >= 100,
             ).length;
