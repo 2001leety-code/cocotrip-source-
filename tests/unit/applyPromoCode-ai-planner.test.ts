@@ -16,6 +16,9 @@ vi.mock('../../api/_shared/paypal.js', () => ({
   getPaypalAccessToken: async () => ({ accessToken: 'synthetic-token', baseUrl: 'https://paypal.invalid' }),
   resolveIsSandbox: () => true,
 }));
+// The bearer token names the signed-in member: a coupon lowers the charge only for its signed-in owner (2026-12-20).
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ verifyIdToken: async () => ({ uid: 'synthetic-user' }) }) }));
+vi.mock('firebase-admin/app', () => ({ getApps: () => [{}] }));
 
 import handler from '../../api/applyPromoCode.js';
 import createPaypalOrder from '../../api/createPaypalOrder.js';
@@ -181,7 +184,7 @@ describe('applyPromoCode AI planner coupon policy', () => {
       })) as typeof fetch;
       const orderRes = makeResponse();
       await createPaypalOrder({
-        method: 'POST', headers: {},
+        method: 'POST', headers: { authorization: 'Bearer synthetic-token' },
         body: {
           productType: 'tour_seoul_night', passengers: 1, dateStart: '2099-12-24',
           couponDocId: 'synthetic-coupon', couponUserId: 'synthetic-user',

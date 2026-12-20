@@ -68,7 +68,7 @@ beforeEach(() => {
   effects.store.db = db.db;
   db.rows.set(`paypal_order_snapshots/${ORDER}`, {
     productType: 'airport_seoul_central', expectedUSD: '100.00', expectedKRW: 135000, expectedCurrency: 'USD', usdRate: 1350,
-    passengers: 2, dateStart: '2026-12-01', recoveryDigest: cap.digest, ownerUid: 'owner-uid',
+    passengers: 2, dateStart: '2026-12-01', recoveryDigest: cap.digest, ownerUid: 'buyer-uid',
     prepayInput: { version: 1, startDate: '2099-12-01' }, prepayInputVersion: 1,
   });
   provider = providerFetch([]);
@@ -96,7 +96,7 @@ describe('r20-1 — only a request with same-order proof can void an order', () 
   });
   it('with the authenticated owner (no cookie) → tombstone', async () => {
     provider.push({ method: 'POST', reply: { status: 422, body: { details: [{ issue: 'INSTRUMENT_DECLINED' }] } } });
-    await call(body, { authorization: 'Bearer owner-uid' });
+    await call(body, { authorization: 'Bearer buyer-uid' });
     expect(db.rows.get(LOCK)).toMatchObject({ status: 'void_not_captured' });
   });
 });
@@ -239,6 +239,7 @@ describe('r21-2 — taking over a record that never POSTed (captureState none) i
 describe('r21-3 — an unproven request\'s temporary failure deletes its record', () => {
   it('planted-intent: a stranger (no cookie) hits a coupon infrastructure error → 503 and the record is deleted; the owner then pays with HIS data', async () => {
     effects.discountV2 = true;
+    db.rows.set(`paypal_order_snapshots/${ORDER}`, { ...db.rows.get(`paypal_order_snapshots/${ORDER}`), ownerUid: null }); // 2026-12-20: made without sign-in — another member never opens an attempt on an owned order
     db.rows.set('users/attacker/coupons/X', { isUsed: false });
     db.failNext('users/attacker/coupons/X');
     const stranger = await call({ ...body, memo: 'planted', userEmail: 'attacker@evil.invalid', couponDocId: 'X', couponUserId: 'attacker' }, { authorization: 'Bearer attacker' });

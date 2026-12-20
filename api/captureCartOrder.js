@@ -27,7 +27,7 @@ import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payme
 import { internalApiBase } from './_shared/internal-base-url.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import {
-  isSameOrderProven, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
+  isSameOrderProven, isOtherMember, mustHideContact, lockPaymentStatus, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
   resolveAbsentAttempt, orderVoidedResponse, fetchPaypalOrder, replaceAttemptIntent,
@@ -98,10 +98,18 @@ export default async function handler(req, res) {
     // must still be able to pay (2026-10-20 payments review). Legacy snapshots (no digest/owner) stay open.
     const verifiedUid = await verifyBearerUid(req.headers && req.headers.authorization);
     const sameOrderProven = isSameOrderProven({ req, flow: 'cart', orderID, snapshot, verifiedUid });
-    const reconcileOnly = body.reconcile === true;
-    if (reconcileOnly && !sameOrderProven && !isLegacyOpenSnapshot(snapshot)) {
+    // 2026-12-20: signed in as another member than the order's owner = same-order check only (same rule as the single flow).
+    const otherMember = isOtherMember(snapshot, verifiedUid);
+    const hideContact = mustHideContact(snapshot, verifiedUid);
+    const reconcileOnly = body.reconcile === true || otherMember;
+    if (body.reconcile === true && !sameOrderProven && !isLegacyOpenSnapshot(snapshot)) {
       res.writeHead(403, JSON_CORS);
       return res.end(JSON.stringify(_err('The original checkout session is required for this order', 'RECOVERY_AUTH_REQUIRED')));
+    }
+    if (otherMember && !sameOrderProven) {
+      // One answer whether or not a record exists yet — see capturePaypalOrder (a "not captured" could start a second payment).
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(_err('Order already processed', 'DUPLICATE_ORDER')));
     }
 
     const isSandbox = resolveIsSandbox();
@@ -119,6 +127,7 @@ export default async function handler(req, res) {
     const acquired = await acquirePaymentAttempt({
       db, orderID, flow: 'cart', environment: isSandbox ? 'sandbox' : 'live', requestKey: `${orderID}-cart-cap`, intent, userEmail, product: 'cart',
       createIfMissing: !reconcileOnly, allowRecovery: sameOrderProven, intentProven: sameOrderProven, // r22 S1
+      adoptLegacy: !otherMember,
     });
     if (acquired.kind === 'voided') {
       res.writeHead(409, JSON_CORS);
@@ -128,7 +137,7 @@ export default async function handler(req, res) {
     //   r22: also the end of a same-order check that refused to replay an unproven input.
     const answerAbsent = async () => {
       const out = await resolveAbsentAttempt({
-        db, orderID, flow: 'cart', environment: isSandbox ? 'sandbox' : 'live', proven: sameOrderProven,
+        db, orderID, flow: 'cart', environment: isSandbox ? 'sandbox' : 'live', proven: sameOrderProven, slotLocks: snapshot.slotLocks,
         lookupOrder: async () => {
           const token = await getPaypalAccessToken(isSandbox);
           return fetchPaypalOrder({ baseUrl: token.baseUrl, accessToken: token.accessToken, orderID });
@@ -191,8 +200,20 @@ export default async function handler(req, res) {
     //   POST 전 기록을 지우고 absent 경로(PayPal GET → 묘비/결제됨/UNKNOWN)로 끝낸다. 삭제 실패 = UNKNOWN.
     const noPostYet = !!attempt.recovering && (attempt.lock || {}).captureState === 'none';
     const beforePost = noPostYet && !reconcileOnly;
+    // 🔴 2026-12-20: a record written before this change can hold ANOTHER member's input — never replayed (same rule as the single flow).
+    const savedByOther = !!attempt.recovering && isOtherMember(snapshot, attempt.lock.intent && attempt.lock.intent.uid);
+    if (savedByOther && !noPostYet) {
+      await releaseAttemptClaim(attempt);
+      await throttledTelegramAlert({
+        key: `cart-other-member-${orderID}`, channel: 'admin', severity: 'critical',
+        message: [`🚨 <b>CART — 주문한 회원과 결제 기록의 회원이 다름</b>`, `<b>OrderID:</b> <code>${orderID}</code>`, '→ 이 기록은 자동으로 더 진행하지 않음(새 청구·새 예약 없음). PayPal 결제 여부와 예약 기록을 보고 수동 처리.'].join('\n'),
+        context: { orderID },
+      }).catch(() => {});
+      res.writeHead(202, JSON_CORS);
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: lockPaymentStatus(attempt.lock) })));
+    }
     //   r23: only an EXPLICIT false is unproven (pre-r22 records without the field replay like main). Cart inputs carry no coupon.
-    if (noPostYet && reconcileOnly && attempt.lock.intentProven === false) {
+    if (noPostYet && reconcileOnly && (attempt.lock.intentProven === false || savedByOther)) {
       try { await discardAttempt(attempt, 'unproven-intent', { voidOrder: false }); } catch (delErr) {
         console.warn('[captureCartOrder] unproven input not deleted — answering UNKNOWN:', orderID, delErr.message);
         return unknownResponse();
@@ -238,7 +259,7 @@ export default async function handler(req, res) {
     if (reconciled.state === 'not_captured') {
       // r19: tombstone (claim-checked). A failed void is never answered NOT_CAPTURED — UNKNOWN keeps the lock.
       //   r20: tombstone only with same-order proof; without it the attempt is just deleted (orderID alone voids nothing).
-      try { await discardAttempt(attempt, reconciled.reason, { voidOrder: sameOrderProven }); } catch (voidErr) {
+      try { await discardAttempt(attempt, reconciled.reason, { voidOrder: sameOrderProven, slotLocks: snapshot.slotLocks }); } catch (voidErr) {
         console.warn('[captureCartOrder] void tombstone not written — answering UNKNOWN:', orderID, voidErr.message);
         res.writeHead(202, JSON_CORS);
         return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN' })));
@@ -318,7 +339,7 @@ export default async function handler(req, res) {
           db, serverTimestamp: FieldValue.serverTimestamp(),
           flow: 'cart', orderID, verdict, capture,
           expectedAmountMinor: expectedMinor, expectedCurrency: 'USD',
-          userEmail, payerEmail,
+          userEmail: savedEmail, payerEmail,
           // 운영자 해결에 필요 — cart 는 라인 구성이 스냅샷에 있으므로 참조만 남긴다.
           bookingPayload: { snapshotRef: `cart_orders/${orderID}`, lineCount: Array.isArray(snapshot.lines) ? snapshot.lines.length : 0, totalKRW: snapshot.totalKRW ?? null },
         });
@@ -445,6 +466,7 @@ export default async function handler(req, res) {
             pax: slot.pax,
             capacity: slot.capacity,
             orderId: orderID,
+            lockId: ((Array.isArray(snapshot.slotLocks) ? snapshot.slotLocks : []).find((l) => l.lineId === line.lineId) || {}).orderId || null, // this line's own seats
           });
           console.log('[captureCartOrder] slot confirmed:', { orderID, tourId: slot.tourId, date: slot.date, slot: slot.slotId, pax: slot.pax });
           await markStage(stageKey, { state: 'completed' }).catch(() => {});
@@ -510,7 +532,7 @@ export default async function handler(req, res) {
 
     // 6. 응답 (+ minimal replay record for later authorized same-order calls — no contact data).
     const successBody = _ok({
-      orderID, captureID, payerEmail, payerName,
+      orderID, captureID, ...(hideContact ? {} : { payerEmail, payerName }),
       lineCount: children.length,
       amount: capturedUsd, currency: 'USD',
       message: '장바구니 예약이 확정되었습니다. 상품별 확인 이메일을 발송 중입니다.',

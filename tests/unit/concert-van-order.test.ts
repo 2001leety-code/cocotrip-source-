@@ -187,8 +187,8 @@ describe('refused before any PayPal order', () => {
 
   it('old shuttle codes cannot be ordered', async () => {
     for (const productType of ['kpop_shuttle_oneway', 'kpop_shuttle_roundtrip', 'kpop-shuttle-oneway']) {
-      await refused({ productType, passengers: 2, dateStart: '2027-01-02', dateEnd: '2027-01-02', pickupTime: '14:00', expectedUSD: 52 }, 400, 'INVALID_PRODUCT');
-      await refused(orderBody('seoul', RETURN, {}, { productType }), 400, 'INVALID_PRODUCT');
+      await refused({ productType, passengers: 2, dateStart: '2027-01-02', dateEnd: '2027-01-02', pickupTime: '14:00', expectedUSD: 52 }, 400, 'PRODUCT_NOT_ON_SALE');
+      await refused(orderBody('seoul', RETURN, {}, { productType }), 400, 'PRODUCT_NOT_ON_SALE');
     }
   });
 });

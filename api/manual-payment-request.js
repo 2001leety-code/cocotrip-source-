@@ -155,8 +155,8 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(_err('productType required', 'MISSING_PRODUCT')));
     }
     // 공연 전용 밴은 서버가 값·공연·시각을 정하는 PayPal 주문으로만 판다(여기는 화면이 보낸 값을 저장한다).
-    //   옛 1인 값 셔틀(kpop_shuttle_*)은 이제 안 판다 — 이 길로도 새 신청을 받지 않는다.
-    if (isConcertVanProduct(productType) || /^kpop[_-]shuttle/i.test(String(productType))) {
+    //   옛 1인 값 셔틀은 새 주문만 막는다(createPaypalOrder). 이미 QR 로 보낸 돈의 신고는 여기서 계속 받는다.
+    if (isConcertVanProduct(productType)) {
       res.writeHead(400, JSON_HEADERS);
       return res.end(JSON.stringify(_err('This product can only be paid through PayPal checkout', 'PAYPAL_CHECKOUT_ONLY')));
     }

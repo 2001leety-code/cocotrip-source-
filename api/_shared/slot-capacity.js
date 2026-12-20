@@ -44,6 +44,8 @@ const PENDING_TTL_MS = 10 * 60 * 1000; // 10분 — PayPal capture 평균 + safe
 // 하위호환: orderId 없는 옛 단일 엔트리를 식별하는 합성 키. acquire 가 새로
 // 쓰는 엔트리는 항상 실제(또는 PRELOCK) orderId 키를 사용하므로 충돌 없음.
 const LEGACY_ENTRY_KEY = '__legacy__';
+// 2026-12-20: 주문이 자기 자리 번호를 저장하는 새 주문의 임시 번호(UUID). 그 전 번호는 시각(숫자 13자리)이었다.
+const OWNED_LOCK_ID = /^(CART-)?PRELOCK-[0-9a-f]{8}-/;
 
 /**
  * pending 항목이 expired 인지 확인. expiresAt 미설정/잘못된 값은 expired 로 간주.
@@ -251,11 +253,16 @@ export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capa
  * order capture 성공 후 호출. pending 만료된 경우 (cron sweep 이 reverted) 도
  * capacity 재검증 후 confirmed 만 +pax (lock 없이도 동작; 일관성 우선).
  *
- * @param {object} args  same shape as acquireSlotLock + paxConfirmed
+ * 2026-12-20 lockId = 주문이 저장한 자기 임시 좌석 번호(acquire 때의 PRELOCK-*). 있으면 **그 자리만** 확정으로 바꾼다.
+ *   그 자리가 이미 만료됐으면 아무 것도 차감하지 않는다 — 남의 임시 좌석을 가져가면 그만큼 자리가 남은 것으로 계산돼
+ *   이미 잡아 둔 손님이 돈을 내고도 자리를 못 받는다. 정원 판정(확정석 + 내 인원)은 전과 같다(돈은 이미 받은 뒤).
+ *   없으면(번호를 저장하지 않던 옛 주문) 전과 같다. 확정 원장의 키는 언제나 orderId(환불·취소가 이 키로 찾는다).
+ *
+ * @param {object} args  same shape as acquireSlotLock + lockId
  * @returns {Promise<{ ok: true, confirmed: number }>}
  * @throws  Error { code: 'SLOT_FULL_AT_CAPTURE' } (드물지만 lock 만료 + 다른 confirmed 가 채워졌을 때)
  */
-export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capacity, orderId, now }) {
+export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capacity, orderId, lockId = null, now }) {
   if (!Number.isFinite(pax) || pax <= 0) {
     const e = new Error(`Invalid pax: ${pax}`);
     e.code = 'SLOT_INVALID_PAX';
@@ -274,13 +281,14 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
     const rawSlotPending = data.slot_pending?.[slotId];
     const entries = normalizeSlotPendingEntry(rawSlotPending);
     const myKey = orderId || LEGACY_ENTRY_KEY;
-    const myEntry = entries[myKey];
+    const pendingKey = lockId || myKey;
+    const myEntry = entries[pendingKey];
     // 우리 lock = 같은 orderId 키의 유효 pending. 이 경로면 우리 pax 가 이미
     // pending 에 포함돼 있어 capacity check 무조건 통과 — confirmed += pax 하고
     // 우리 엔트리만 -pax(주문별 격리 → 다른 주문 pending 잔류 누수 방지).
     const ourPending = !!myEntry && !isPendingExpired(myEntry, nowMs);
 
-    if (!ourPending) {
+    if (!ourPending || lockId) {
       // lock 잃었음(만료/sweep) 또는 orderId 키 불일치(정상 PRELOCK 흐름:
       // acquire 는 PRELOCK-* 키, capture 는 실제 PayPal orderId) — 재검증.
       // 기존 동작 보존: confirmed + pax 만으로 capacity 판정.
@@ -325,13 +333,15 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
       if (!isPendingExpired(entry, nowMs)) nextEntries[eid] = { ...entry };
     }
     if (ourPending) {
-      const remaining = Math.max(0, Number(nextEntries[myKey].count || 0) - pax);
-      if (remaining > 0) nextEntries[myKey].count = remaining;
-      else delete nextEntries[myKey];
-    } else {
+      const remaining = Math.max(0, Number(nextEntries[pendingKey].count || 0) - pax);
+      if (remaining > 0) nextEntries[pendingKey].count = remaining;
+      else delete nextEntries[pendingKey];
+    } else if (!lockId) {
       // 활성 pending 을 만료 임박 순(가장 오래된 lock 먼저)으로 pax 소비.
+      //   2026-12-20: 새 주문의 자리(번호에 UUID)는 건드리지 않는다 — 그 자리는 주문마다 자기 것만 확정하고, 결제 없이 닫히면
+      //   바로 풀린다. 옛 주문이 먼저 가져가면 자리가 남은 것으로 계산돼, 자리를 잡아 둔 다른 손님이 돈을 내고도 못 받는다.
       let toConsume = pax;
-      const ordered = Object.entries(nextEntries).sort(
+      const ordered = Object.entries(nextEntries).filter(([eid]) => !OWNED_LOCK_ID.test(eid)).sort(
         (a, b) => Date.parse(a[1].expiresAt || '') - Date.parse(b[1].expiresAt || ''),
       );
       for (const [eid, entry] of ordered) {
@@ -472,20 +482,23 @@ export function resolveSlotCapacityFromTour(tourData, slotId) {
  *   확정석 되돌리기는 취소·환불이 **실제로 성공**한 뒤에만 허용되며 별도 함수다
  *   → releaseConfirmedSlot (확정 원장 slot_confirmed 가 증명하는 만큼만).
  *
- * @param {object} args {adminDb, tourId, date, slotId, orderId, now?}
+ * @param {object} args {adminDb, tourId, date, slotId, orderId, now?, tx?} tx = write inside the caller's transaction
  * @returns {Promise<{ok:true}>}
  */
-export async function releaseSlotLock({ adminDb, tourId, date, slotId, orderId, now }) {
+export async function releaseSlotLock({ adminDb, tourId, date, slotId, orderId, now, tx }) {
   const nowMs = (now instanceof Date ? now.getTime() : Date.now());
   const key = orderId || LEGACY_ENTRY_KEY;
-  await adminDb.doc(`tour_availability/${tourId}/dates/${date}`).set({
+  const ref = adminDb.doc(`tour_availability/${tourId}/dates/${date}`);
+  const freed = {
     slot_pending: {
       [slotId]: {
         [key]: { count: 0, expiresAt: new Date(nowMs - 1000).toISOString() },
       },
     },
     updatedAt: new Date(nowMs).toISOString(),
-  }, { merge: true });
+  };
+  if (tx) tx.set(ref, freed, { merge: true });
+  else await ref.set(freed, { merge: true });
   return { ok: true };
 }
 

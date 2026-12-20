@@ -749,6 +749,11 @@ export default async function handler(req, res) {
             return res.end(JSON.stringify({ ok: true, status: 'payment_review' }));
           }
         }
+        // 2026-12-20: "captured, but the booking write failed" also ends here on purpose. The attempt record is enough to finish
+        //   that booking without another charge, and the guest's same-order check does it when the guest comes back
+        //   (capturePaypalOrder reconcile). Not started from this webhook: it has no same-order proof, the event usually lands
+        //   while the capture still holds its 120 s claim, and the rest (slot, promo refund, processor) can outlast this
+        //   function's 30 s. Operator alert instead.
         console.warn('[paypal-webhook] no bookingRef in memo — manual review:', eventId);
         await logWebhookEvent({
           db: adminDb, environment: verifiedEnvironment, eventId, eventType,
