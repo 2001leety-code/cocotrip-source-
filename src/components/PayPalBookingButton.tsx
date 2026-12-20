@@ -239,6 +239,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   // 2026-12-20: the one order that may still be charged. checkoutKey alone is not enough: inputs changed and changed back give
   //   the next order the same key, and the first order's still-open PayPal window would be charged as well.
   const openOrderRef = useRef<string | null>(null);
+  useEffect(() => () => { openOrderRef.current = null; }, []); // screen closed → its window may not charge next to a newly opened one
   const captureInFlight = useRef(false);
   // 2026-12-11 ②: screen mirror of captureInFlight (a ref does not re-render). Shows the wait notice in the
   //   yellow panel only while the capture request is actually running — not for a pointer restored after reload.
@@ -337,7 +338,10 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     if (!recovery || reconciling) return;
     setNotice(null);
     setReconciling(true);
-    try { await applyCaptureOutcome(await reconcilePayment(recovery.flow, recovery.orderID), recovery.orderID, false); }
+    try {
+      const outcome = await reconcilePayment(recovery.flow, recovery.orderID);
+      await applyOutcomeRef.current(outcome, recovery.orderID, false); // judged against the form as it is now, not at the click
+    }
     finally { setReconciling(false); }
   }
   // Latest-callback refs for the PayPal Buttons effect: the SDK config captured once at render time must
@@ -730,12 +734,17 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         }
       },
       onCancel: () => {
+        // A late cancel/error of an older window must not close the newer order; a cancelled order is never charged.
+        if (openOrderRef.current !== rateInfo.orderID) return;
+        openOrderRef.current = null;
         setShowPaypal(false);
         buttonsRendered.current = false;
         setError(p.paypalCancel ?? null);
       },
       onError: (err: unknown) => {
         console.error('[PayPal SDK] onError:', err);
+        if (openOrderRef.current !== rateInfo.orderID) return;
+        openOrderRef.current = null;
         void posthogTrack('payment_failed', { planType: productType, reason: 'sdk_error' });
         setError(err instanceof Error ? err.message : JSON.stringify(err));
         setShowPaypal(false);
@@ -786,6 +795,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     let attemptId = "";
     const keyAtClick = checkoutKey; // C-2: the values this create request carries
     orderRequestInFlight.current = true;
+    openOrderRef.current = null; // while the new order is being made, no earlier window may take money
     setError(null);
     setNotice(null);
     setLoading(true);

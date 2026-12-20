@@ -108,6 +108,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
   const [notice, setNotice] = useState<string | null>(null);
   const captureInFlight = useRef(false);
   const openOrderRef = useRef<string | null>(null); // the one order that may still be charged (an older PayPal window can stay open)
+  useEffect(() => () => { openOrderRef.current = null; }, []); // screen closed → its window may not charge next to a newly opened one
   // 2026-12-11 ②: screen mirror of captureInFlight — the wait notice shows only while the capture request runs
   //   (the recovery panel below replaces the old 'processing' spinner as soon as the pointer is written).
   const [capturing, setCapturing] = useState(false);
@@ -160,6 +161,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
   async function createOrder() {
     if (orderRequestInFlight.current || recovery) return;
     orderRequestInFlight.current = true;
+    openOrderRef.current = null; // while the new order is being made, no earlier window may take money
     setSubmittedItems(items);
     setStatus('creating'); setError(null); setNotice(null);
     try {
@@ -174,6 +176,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       } else if (json.ok && json.data && json.data.orderID) {
         setOrderID(json.data.orderID);
         openOrderRef.current = json.data.orderID;
+        rendered.current = false; // a refused payment removed the old buttons with the check panel — this order needs its own
         cartPickupRef.current = snapshotCartPickups(json.data.orderID, items, language);
         setTotal({ usd: json.data.usdAmount, krw: json.data.totalKRW });
         setStatus('ready');
@@ -258,8 +261,10 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
           setCapturing(false);
         }
       },
-      onCancel: () => { setStatus('ready'); rendered.current = false; },
-      onError: (err: unknown) => { setError(err instanceof Error ? err.message : String(err)); setStatus('error'); rendered.current = false; },
+      // A late cancel/error of an older window must not touch the newer order. After a cancel the same buttons stay on screen for
+      //   the same order, so (unlike the single button) that order stays chargeable.
+      onCancel: () => { if (openOrderRef.current !== orderID) return; setStatus('ready'); rendered.current = false; },
+      onError: (err: unknown) => { if (openOrderRef.current !== orderID) return; openOrderRef.current = null; setError(err instanceof Error ? err.message : String(err)); setStatus('error'); rendered.current = false; },
       style: { layout: 'vertical', color: 'blue', shape: 'rect', label: 'pay' },
     }).render('#cart-paypal-btn');
   }, [orderID, paypalReady]); // eslint-disable-line react-hooks/exhaustive-deps
