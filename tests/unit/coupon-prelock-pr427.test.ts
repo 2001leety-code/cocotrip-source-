@@ -114,7 +114,7 @@ describe('PR #427 CY4 — coupon-fail releases the order lock so the user can re
   it('coupon catch block voids the used_paypal_orders lock (failure = UNKNOWN)', () => {
     const couponCatchIdx = src.indexOf('catch (couponErr)');
     expect(couponCatchIdx).toBeGreaterThan(-1);
-    const section = src.slice(couponCatchIdx, couponCatchIdx + 2200);
+    const section = src.slice(couponCatchIdx, couponCatchIdx + 3260);
     expect(section).toMatch(/voidOrUnknown\(`coupon-\$\{code\}`, _snapDiscount === undefined \? null : couponLockRef\)/);
     expect(section).toMatch(/return unknownResponse\(\)/);
   });
@@ -137,7 +137,7 @@ describe('PR #427 CY4 — coupon-fail releases the order lock so the user can re
   // r20: only a business rejection (COUPON_ALREADY_USED …) is final (409); infrastructure errors are 503 + claim release.
   it('coupon catch block returns 409 for a business rejection and 503 (claim released, no Firestore text) for a transient error', () => {
     const couponCatchIdx = src.indexOf('catch (couponErr)');
-    const section = src.slice(couponCatchIdx, couponCatchIdx + 2500);
+    const section = src.slice(couponCatchIdx, couponCatchIdx + 3260);
     expect(section).toMatch(/res\.writeHead\(\s*409/);
     // r21: releaseTransient = claim release with proof, record delete without proof (2026-12-20: + the coupon this order reserved)
     expect(section).toMatch(/!COUPON_REJECTIONS\.includes\(code\)[\s\S]*releaseTransient\(_snapDiscount === undefined \? null : couponLockRef\)[\s\S]*res\.writeHead\(503/);

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({ authFetch: vi.fn() }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ t: {}, language: 'en' }) }));
 vi.mock('@/hooks/useGuestSignup', () => ({ useGuestSignup: () => ({ signupLoading: false, signupError: null, handleGuestSignup: vi.fn() }) }));
+vi.mock('@/lib/firebase-auth', () => ({ auth: { currentUser: null } }));
 vi.mock('@/lib/authFetch', () => ({ authFetch: mocks.authFetch }));
 vi.mock('@/lib/paymentRecovery', () => ({
   usePaymentRecovery: () => ({ recovery: null, remember: vi.fn(), clearRecovery: vi.fn() }),

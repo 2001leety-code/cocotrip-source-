@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryDb, fakeRes, providerFetch, completedOrder, type MemoryDb, type Row } from './helpers/payment-recovery-fixture';
-import { newCheckoutCapability, checkoutCookie } from '../../api/_shared/payment-fulfillment-recovery.js';
+import { newCheckoutCapability, checkoutCookie, quarantineVoidedCapture } from '../../api/_shared/payment-fulfillment-recovery.js';
 
 const effects = vi.hoisted(() => ({
   store: { db: null as MemoryDb | null },
@@ -265,6 +265,7 @@ describe('capturePaypalOrder uses up exactly the discount the order was charged 
     seedOrder({ appliedDiscount: APPLIED }, OTHER);
     provider.push(paid());
     expect((await capture(captureBody, { cookie })).status).toBe(200);
+    provider.push(approved(OTHER));
     const second = await capture({ ...captureBody, orderID: OTHER });
     expect(second.status).toBe(409);
     expect(second.body).toMatchObject({ code: 'COUPON_ALREADY_USED' });
@@ -289,11 +290,64 @@ describe('capturePaypalOrder uses up exactly the discount the order was charged 
     seedOrder({ appliedDiscount: APPLIED });
     seedAttempt('none');
     db.rows.set(COUPON, { type: 'percent', value: 5, isUsed: true, usedOrderID: ORDER, pendingCapture: true, isRevoked: true });
+    provider.push(approved());
     const out = await capture(captureBody, { cookie });
     expect(out.status).toBe(409);
     expect(out.body).toMatchObject({ code: 'COUPON_REVOKED' });
-    expect(provider.calls).toHaveLength(0);
+    expect(posts()).toBe(0);
+    expect(row(LOCK)).toMatchObject({ captureState: 'not_captured' });
     expect(row(COUPON)).toMatchObject({ isUsed: false, usedOrderID: null, pendingCapture: false, isRevoked: true });
+  });
+  it.each<[string, Record<string, string>]>([['signed in', bearer(A)], ['signed out, same browser', { cookie }]])('paid and booked, attempt record lost, coupon withdrawn since, %s → PayPal is asked first: never "not paid", no second charge', async (_who, who) => {
+    seedOrder({ appliedDiscount: APPLIED });
+    const used = { type: 'percent', value: 5, isUsed: true, usedOrderID: ORDER, pendingCapture: false, isRevoked: true };
+    db.rows.set(COUPON, { ...used });
+    const booked = { orderID: ORDER, status: 'PAID', uid: A, memo: 'AS BOOKED' };
+    db.rows.set(`bookings/${ORDER}`, { ...booked });
+    // PayPal does not answer: nothing is closed and nothing says "not paid".
+    provider.push({ method: 'GET', reply: { status: 500, body: {} } });
+    const first = await capture({ ...captureBody, ...ids }, who);
+    expect(first.status).toBe(202);
+    expect(first.body).toMatchObject({ code: 'PAYMENT_RECOVERY_PENDING', paymentStatus: 'CAPTURE_UNKNOWN' });
+    provider.push({ method: 'GET', reply: { status: 200, body: completedOrder(ORDER, '100.00') } });
+    const second = await capture({ ...captureBody, ...ids }, who);
+    expect(second.status).toBe(200);
+    expect(second.body).toMatchObject({ finalized: true });
+    expect(posts()).toBe(0);
+    expect(row(LOCK)).toMatchObject({ status: 'captured', finalized: true });
+    expect(row(`bookings/${ORDER}`)).toMatchObject(booked);
+    expect(row(COUPON)).toEqual(used);
+  });
+  it('attempt record lost after the coupon was reserved, PayPal says not paid → the coupon goes back together with the closing', async () => {
+    seedOrder({ appliedDiscount: APPLIED });
+    db.rows.set(COUPON, { type: 'percent', value: 5, isUsed: true, usedOrderID: ORDER, pendingCapture: true });
+    provider.push({ method: 'GET', reply: { status: 200, body: { id: ORDER, status: 'VOIDED' } } });
+    const out = await capture({ orderID: ORDER, reconcile: true }, { cookie });
+    expect(out.body).toMatchObject({ code: 'PAYMENT_NOT_CAPTURED', evidence: 'order_voided' });
+    expect(row(COUPON)).toMatchObject({ isUsed: false, usedOrderID: null, pendingCapture: false });
+  });
+  it.each<[string, Row, string]>([['another order holds the coupon', { appliedDiscount: APPLIED }, 'ELSE'], ['an order from before this change', {}, ORDER]])('same, but %s → the coupon is not touched', async (_name, extra, holder) => {
+    seedOrder(extra);
+    const reserved = { type: 'percent', value: 5, isUsed: true, usedOrderID: holder, pendingCapture: true };
+    db.rows.set(COUPON, { ...reserved });
+    provider.push({ method: 'GET', reply: { status: 200, body: { id: ORDER, status: 'VOIDED' } } });
+    expect((await capture({ ...ids, orderID: ORDER, reconcile: true }, bearer(A))).body).toMatchObject({ evidence: 'order_voided' });
+    expect(row(COUPON)).toEqual(reserved);
+  });
+  it.each(['true', 'false'])('booked but never marked finished, then refunded and the coupon given back (switch %s) → a check never takes the coupon again', async (flag) => {
+    vi.stubEnv('FEATURE_DISCOUNT_V2', flag);
+    seedOrder({ appliedDiscount: APPLIED });
+    provider.push(paid());
+    db.failNextMatching((path, value) => path === LOCK && !!value && value.finalized === true);
+    expect((await capture(captureBody, { cookie })).status).toBe(200);
+    expect(row(LOCK).finalized).not.toBe(true);
+    db.rows.set(LOCK, { ...row(LOCK), claimUntil: 0 });
+    db.rows.set(`bookings/${ORDER}`, { ...row(`bookings/${ORDER}`), status: 'REFUNDED' });
+    const free = { type: 'percent', value: 5, isUsed: false, usedAt: null, usedOrderID: null, pendingCapture: false };
+    db.rows.set(COUPON, { ...free });
+    await capture({ orderID: ORDER, reconcile: true }, { cookie });
+    expect(posts()).toBe(1);
+    expect(row(COUPON)).toEqual(free);
   });
   it('unknown result, coupon lost since, PayPal says only approved → no new charge at the discounted price', async () => {
     seedOrder({ appliedDiscount: APPLIED });
@@ -450,7 +504,7 @@ describe('capturePaypalOrder — another signed-in member only checks the order'
     expect(row(COUPON)).toEqual({ type: 'percent', value: 5, isUsed: false });
     expect(JSON.stringify([...db.rows.values()])).not.toContain('b@example.invalid');
     expect(effects.slotRelease).toHaveBeenCalledTimes(1);
-    expect(effects.slotRelease).toHaveBeenCalledWith(expect.objectContaining(held));
+    expect(effects.slotRelease).toHaveBeenCalledWith(expect.objectContaining({ ...held, tx: expect.anything() }));
   });
   /** What the code before this change could leave behind: A's order, B's input in the attempt record. */
   const seedBsRecord = (captureState: string) => db.rows.set(LOCK, {
@@ -718,7 +772,7 @@ describe('a paid order turns its OWN held seats into confirmed seats, never anot
     db.rows.set(COUPON, { ...free });
     db.rows.set(`payment_reviews/${ORDER}`, { orderID: ORDER, flow, resolvedAt: null });
     provider.push({ method: 'GET', reply: { status: 200, body: status === 'COMPLETED' ? completedOrder(ORDER, '100.00') : { id: ORDER, status } } });
-    const body = kind === 'check' ? { orderID: ORDER, reconcile: true } : { ...captureBody, ...ids };
+    const body = kind === 'check' ? { orderID: ORDER, reconcile: true } : { ...captureBody, ...(flow === 'single' ? ids : {}) }; // the cart takes no coupon
     const handler = flow === 'single' ? captureHandler : cartHandler;
     const out = await call(handler, body, bearer(A));
     expect(out.status).toBe(202);
@@ -730,6 +784,37 @@ describe('a paid order turns its OWN held seats into confirmed seats, never anot
     expect(db.rows.has(LOCK)).toBe(false);
     expect(effects.slotRelease).not.toHaveBeenCalled();
     expect(row(COUPON)).toEqual(free);
+  });
+  it.each(['single', 'cart'].flatMap((flow) => ['record lost', 'record there'].map((record) => [flow, record])))('%s, %s: proof of payment arrives right after the order was closed → its seats stay held', async (flow, record) => {
+    vi.stubEnv('FEATURE_CART', 'true');
+    const slotLocks = [{ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-a', lineId: 'L0' }];
+    if (flow === 'single') seedOrder({ appliedDiscount: null, slotBooking, slotLocks });
+    else db.rows.set(`cart_orders/${ORDER}`, { orderID: ORDER, status: 'created', totalKRW: 135000, usdAmount: '100.00', usdRate: 1350, recoveryDigest: cap.digest, ownerUid: A, slotLocks,
+      lines: [{ lineId: 'L0', productType: 'tour_seoul_night', amountKRW: 135000, amountUSD: '100.00', booking: { ...slotBooking, dateStart: '2027-03-01' } }] });
+    if (record === 'record there') db.rows.set(LOCK, { status: 'pending', captureState: 'unknown', flow, environment: 'live', intentProven: true, claimUntil: 0, stages: {}, intent: { version: 1, body: { ...captureBody }, uid: A, coupon: null } });
+    const run = db.db.runTransaction;
+    let late = true;
+    db.db.runTransaction = async (cb) => {
+      const result = await run(cb);
+      if (late && db.rows.has(LOCK) && row(LOCK).captureState === 'not_captured') {
+        late = false;
+        await quarantineVoidedCapture({ db: db.db, orderID: ORDER, captureID: 'CAP-1', amountValue: '100.00', currency: 'USD', eventId: 'WH-1', environment: 'live' });
+      }
+      return result;
+    };
+    provider.push({ method: 'GET', reply: { status: 200, body: { id: ORDER, status: 'VOIDED' } } });
+    await call(flow === 'single' ? captureHandler : cartHandler, { orderID: ORDER, reconcile: true }, bearer(A));
+    expect(row(LOCK)).toMatchObject({ reviewQuarantined: true, voidConflict: { captureID: 'CAP-1' } });
+    expect(effects.slotRelease).not.toHaveBeenCalled();
+  });
+  it('a hold given back inside the caller\'s transaction is written with that transaction', async () => {
+    const { releaseSlotLock } = await vi.importActual<Record<'releaseSlotLock', (args: Row) => Promise<unknown>>>('../../api/_shared/slot-capacity.js');
+    held({ 'PRELOCK-a': { count: 2, expiresAt: soon() }, 'PRELOCK-b': { count: 1, expiresAt: soon() } });
+    await db.db.runTransaction(async (tx) => {
+      await releaseSlotLock({ adminDb: db.db, tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-a', tx });
+      expect(active()).toHaveLength(2);
+    });
+    expect(active()).toEqual([['PRELOCK-b', 1]]);
   });
   it.each<[string, Row]>([['a new order', { appliedDiscount: APPLIED }], ['an order from before this change', {}]])('%s under review whose coupon the operator gave back → a check never takes it again', async (_name, extra) => {
     seedOrder(extra);

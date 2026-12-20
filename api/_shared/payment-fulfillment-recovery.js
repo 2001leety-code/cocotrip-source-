@@ -19,6 +19,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { toMinorUnits } from './paypal-capture-verify.js';
 import { retryQueuePayload } from './retry-payload.js';
+import { releaseSlotLock } from './slot-capacity.js';
 
 export const USED_ORDERS_COLLECTION = 'used_paypal_orders';
 export const RETRIES_COLLECTION = 'pending_processor_retries';
@@ -201,6 +202,31 @@ function voidTombstone({ flow, environment, reason, nowMs }) {
   });
 }
 
+/** Gives a coupon back, only while it is still reserved by this order. `snap` was read in the same transaction. */
+function freeCoupon(tx, ref, snap, orderID) {
+  if (snap && snap.exists && (snap.data() || {}).usedOrderID === orderID) {
+    tx.update(ref, { isUsed: false, usedAt: null, usedOrderID: null, pendingCapture: false });
+  }
+}
+
+/**
+ * 2026-12-20: an order closed for good without a payment frees its held seats at once (else the same guest reads "full" for
+ * 10 minutes). The record is read in the same transaction: proof of payment that arrived after the closing
+ * (quarantineVoidedCapture) keeps the seats. Best effort — the hold runs out by itself anyway.
+ */
+export async function releaseVoidedSeats({ db, orderID, slotLocks }) {
+  if (!Array.isArray(slotLocks) || slotLocks.length === 0) return;
+  try {
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(db.collection(USED_ORDERS_COLLECTION).doc(orderID));
+      if (!isVoidTombstone(snap.exists ? snap.data() : null)) return;
+      await Promise.all(slotLocks.map((l) => releaseSlotLock({ ...l, adminDb: db, tx })));
+    });
+  } catch (error) {
+    console.warn('[payment-recovery] held seats not released (they run out by themselves):', orderID, error.message);
+  }
+}
+
 /** Same answer for a new capture and a same-order check of a voided order: final nonpayment, never a booking. */
 export function orderVoidedResponse({ orderID, flow }) {
   return {
@@ -380,9 +406,7 @@ export async function replaceAttemptIntent(attempt, { intent, userEmail, product
       ? attempt.db.collection('users').doc(prev.couponUserId).collection('coupons').doc(prev.couponDocId) : null;
     const prevSnap = prevRef ? await tx.get(prevRef) : null;
     tx.update(attempt.ref, omitUndefined({ intent, userEmail, product, intentProven: intentProven === true }));
-    if (prevSnap && prevSnap.exists && (prevSnap.data() || {}).usedOrderID === attempt.ref.id) {
-      tx.update(prevRef, { isUsed: false, usedAt: null, usedOrderID: null, pendingCapture: false });
-    }
+    freeCoupon(tx, prevRef, prevSnap, attempt.ref.id);
   });
 }
 
@@ -411,9 +435,7 @@ export async function discardAttempt(attempt, reason = 'not_captured', { voidOrd
     }
     if (voidOrder) tx.set(attempt.ref, voidTombstone({ flow: lock.flow, environment: lock.environment, reason, nowMs: Date.now() }));
     else tx.delete(attempt.ref);
-    if (coupon && coupon.exists && (coupon.data() || {}).usedOrderID === attempt.ref.id) {
-      tx.update(releaseCoupon, { isUsed: false, usedAt: null, usedOrderID: null, pendingCapture: false });
-    }
+    freeCoupon(tx, releaseCoupon, coupon, attempt.ref.id);
   });
 }
 
@@ -425,9 +447,11 @@ export async function discardAttempt(attempt, reason = 'not_captured', { voidOrd
  *   lookup failed / unknown, a record appeared meanwhile, or the payment is under review → UNKNOWN (202), no tombstone
  * `proven` = same-order proof (cookie/owner). Unproven legacy-open snapshots never write a tombstone.
  * `lookupOrder()` (handler-supplied: OAuth + fetchPaypalOrder) may throw → unknown.
+ * `releaseCoupon` (2026-12-20): the coupon this order was charged with — given back together with the tombstone, as in
+ *   discardAttempt (the lost record may have reserved it).
  * @returns {Promise<{status:number, body:object, alert?:string}>}
  */
-export async function resolveAbsentAttempt({ db, orderID, flow, environment, proven, lookupOrder, nowMs = Date.now() }) {
+export async function resolveAbsentAttempt({ db, orderID, flow, environment, proven, lookupOrder, releaseCoupon = null, nowMs = Date.now() }) {
   const unknown = (reason) => ({ status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURE_UNKNOWN' }), reason });
   if (!proven) return { status: 409, body: { ...notCapturedResponse({ orderID, flow, reason: 'no_attempt_record' }), evidence: 'no_attempt_record' } };
   let lookup;
@@ -455,7 +479,9 @@ export async function resolveAbsentAttempt({ db, orderID, flow, environment, pro
       const snap = await tx.get(ref);
       if (snap.exists) return isVoidTombstone(snap.data() || {}) ? 'voided' : 'attempt-appeared';
       if ((await tx.get(db.collection('payment_reviews').doc(orderID))).exists) return 'under-review';
+      const coupon = releaseCoupon ? await tx.get(releaseCoupon) : null;
       tx.set(ref, voidTombstone({ flow, environment, reason: 'no_attempt_record', nowMs }));
+      freeCoupon(tx, releaseCoupon, coupon, orderID);
       return 'voided';
     });
   } catch {

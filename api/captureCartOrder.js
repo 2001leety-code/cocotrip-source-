@@ -21,7 +21,7 @@ import { triggerBookingProcessor } from './_shared/booking-processor-trigger.js'
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { notify } from './_shared/notify.js';
 import { buildCartChildBookings, cartLineUsdAmounts } from './_shared/cart-capture.js';
-import { confirmSlotLock, readSlotFields, releaseSlotLock } from './_shared/slot-capacity.js';
+import { confirmSlotLock, readSlotFields } from './_shared/slot-capacity.js';
 import { toMinorUnits, verifyCaptureIntegrity } from './_shared/paypal-capture-verify.js';
 import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payment-review.js';
 import { internalApiBase } from './_shared/internal-base-url.js';
@@ -30,7 +30,7 @@ import {
   isSameOrderProven, isOtherMember, mustHideContact, lockPaymentStatus, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
-  resolveAbsentAttempt, orderVoidedResponse, fetchPaypalOrder, replaceAttemptIntent,
+  resolveAbsentAttempt, orderVoidedResponse, fetchPaypalOrder, replaceAttemptIntent, releaseVoidedSeats,
 } from './_shared/payment-fulfillment-recovery.js';
 
 export const maxDuration = 60;
@@ -133,8 +133,7 @@ export default async function handler(req, res) {
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(orderVoidedResponse({ orderID, flow: 'cart' })));
     }
-    // Order closed for good without a payment → its seats are free at once (same as the single flow). Best effort: the TTL frees them anyway.
-    const releaseSeats = () => Promise.allSettled((Array.isArray(snapshot.slotLocks) ? snapshot.slotLocks : []).map(async (l) => releaseSlotLock({ ...l, adminDb: db })));
+    const releaseSeats = () => releaseVoidedSeats({ db, orderID, slotLocks: snapshot.slotLocks });
     // r19: read PayPal, then void in a transaction only if the record is still absent (resolveAbsentAttempt).
     //   r22: also the end of a same-order check that refused to replay an unproven input.
     const answerAbsent = async () => {

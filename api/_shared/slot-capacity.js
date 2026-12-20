@@ -482,20 +482,23 @@ export function resolveSlotCapacityFromTour(tourData, slotId) {
  *   확정석 되돌리기는 취소·환불이 **실제로 성공**한 뒤에만 허용되며 별도 함수다
  *   → releaseConfirmedSlot (확정 원장 slot_confirmed 가 증명하는 만큼만).
  *
- * @param {object} args {adminDb, tourId, date, slotId, orderId, now?}
+ * @param {object} args {adminDb, tourId, date, slotId, orderId, now?, tx?} tx = write inside the caller's transaction
  * @returns {Promise<{ok:true}>}
  */
-export async function releaseSlotLock({ adminDb, tourId, date, slotId, orderId, now }) {
+export async function releaseSlotLock({ adminDb, tourId, date, slotId, orderId, now, tx }) {
   const nowMs = (now instanceof Date ? now.getTime() : Date.now());
   const key = orderId || LEGACY_ENTRY_KEY;
-  await adminDb.doc(`tour_availability/${tourId}/dates/${date}`).set({
+  const ref = adminDb.doc(`tour_availability/${tourId}/dates/${date}`);
+  const freed = {
     slot_pending: {
       [slotId]: {
         [key]: { count: 0, expiresAt: new Date(nowMs - 1000).toISOString() },
       },
     },
     updatedAt: new Date(nowMs).toISOString(),
-  }, { merge: true });
+  };
+  if (tx) tx.set(ref, freed, { merge: true });
+  else await ref.set(freed, { merge: true });
   return { ok: true };
 }
 

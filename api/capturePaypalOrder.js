@@ -5,7 +5,7 @@
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { checkAiPlannerCouponPolicy } from './_shared/ai-planner-policy.js';
-import { confirmSlotLock, fetchServerSlotCapacity, readSlotFields, releaseSlotLock } from './_shared/slot-capacity.js';
+import { confirmSlotLock, fetchServerSlotCapacity, readSlotFields } from './_shared/slot-capacity.js';
 import { incrementGlobalPromoUsage, KNOWN_GLOBAL_PROMO_CODES } from './_shared/global-promo.js';
 import { refundPaypalCapture } from './_shared/paypal-refund.js';
 import { triggerBookingProcessor } from './_shared/booking-processor-trigger.js';
@@ -27,7 +27,7 @@ import {
   makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
   buildFullRefundProof, readFullRefundProof, fullRefundProofMatchesCapture, fetchPaypalOrder,
-  resolveAbsentAttempt, orderVoidedResponse, replaceAttemptIntent,
+  resolveAbsentAttempt, orderVoidedResponse, replaceAttemptIntent, releaseVoidedSeats,
 } from './_shared/payment-fulfillment-recovery.js';
 import { checkPrepayCoverage, loadPrepayFoodIndex, isPrepayCheckedProduct, startDateTooSoon, PREPAY_INPUT_VERSION } from './_shared/prepay-coverage.js';
 import { cleanContactName, cleanContactEmail, joinContactName, cleanPickupText, emptiedPlaceNames } from './_shared/booking-contact.js';
@@ -440,14 +440,15 @@ export default async function handler(req, res) {
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(orderVoidedResponse({ orderID, flow: 'single' })));
     }
-    // 2026-12-20: the order was closed for good without a payment → its seats are free at once (else the same guest reads "full"
-    //   for 10 minutes). Best effort: the TTL frees them anyway.
-    const releaseSeats = () => Promise.allSettled(_snapSlotLocks.map(async (l) => releaseSlotLock({ ...l, adminDb: dbForLock })));
+    const releaseSeats = () => releaseVoidedSeats({ db: dbForLock, orderID, slotLocks: _snapSlotLocks });
     // r19: "no record right now" is not proof — read PayPal, then void in a transaction only if still absent.
     //   r22: also the end of a same-order check that refused to replay an unproven input (record deleted first, below).
     const answerAbsent = async () => {
       const out = await resolveAbsentAttempt({
         db: dbForLock, orderID, flow: 'single', environment: _environment, proven: _sameOrderProven,
+        // 2026-12-20: the lost record may have reserved the coupon this order was charged with (older orders: unchanged).
+        releaseCoupon: _snapDiscount && couponDocId && couponUserId
+          ? dbForLock.collection('users').doc(couponUserId).collection('coupons').doc(couponDocId) : null,
         lookupOrder: async () => {
           const token = await getPaypalAccessToken(_isSandboxCapture);
           return fetchPaypalOrder({ baseUrl: token.baseUrl, accessToken: token.accessToken, orderID });
@@ -685,9 +686,9 @@ export default async function handler(req, res) {
       ? dbForLock.collection('users').doc(couponUserId)
           .collection('coupons').doc(couponDocId)
       : null;
-    // 2026-12-20: 결제 검토로 넘어간 주문은 쿠폰을 새로 잡지 않는다 — 이미 잡은 것은 그대로 있고, 담당자가 돌려준 쿠폰을
-    //   "같은 주문 확인" 한 번이 다시 가져가면 안 된다.
-    if (couponLockRef && attempt.lock.reviewQuarantined !== true) {
+    // 2026-12-20: 결제가 이미 확인됐거나 결제 검토로 넘어간 주문은 쿠폰을 새로 잡지 않는다 — 결제 전에 잡은 것은 그대로 있고,
+    //   담당자가 (환불하면서) 돌려준 쿠폰을 "같은 주문 확인" 한 번이 다시 가져가면 안 된다.
+    if (couponLockRef && attempt.lock.reviewQuarantined !== true && !attempt.lock.captureVerified) {
       try {
         await dbForLock.runTransaction(async (tx) => {
           const snap = await tx.get(couponLockRef);
@@ -712,7 +713,14 @@ export default async function handler(req, res) {
       } catch (couponErr) {
         const code = couponErr.message || 'UNKNOWN';
         console.warn('[capturePaypalOrder] coupon pre-lock failed:', code, '| orderID:', orderID);
-        if (attempt.recovering && !beforePost) {
+        const maybePosted = attempt.recovering && !beforePost;
+        // 2026-12-20: "no payment sent" is only what THIS record says — an earlier record of a paid order can be lost. An order that
+        //   knows its discount asks PayPal before a refused coupon closes it for good (older orders: unchanged).
+        const lookup = !maybePosted && _snapDiscount !== undefined && COUPON_REJECTIONS.includes(code)
+          ? await fetchPaypalOrder({ baseUrl: PAYPAL_BASE_URL, accessToken, orderID }) : null;
+        const alreadyPaid = !!lookup && lookup.state === 'captured';
+        if (alreadyPaid) preCaptureLookup = lookup;
+        if (maybePosted || alreadyPaid) {
           // Money may already be captured (posted/unknown) — never abandon the order over a coupon; operator decides.
           //   r21: a record that never POSTed is a new attempt — its coupon errors follow the fresh rules below.
           //   2026-12-20: an order charged with this coupon's discount only finishes a payment already made — no new POST
@@ -726,6 +734,9 @@ export default async function handler(req, res) {
           await releaseTransient(_snapDiscount === undefined ? null : couponLockRef);
           res.writeHead(503, JSON_CORS);
           return res.end(JSON.stringify(_err('Could not reserve the coupon right now — please retry', 'COUPON_CHECK_UNAVAILABLE')));
+        } else if (lookup && lookup.state === 'unknown') {
+          await releaseTransient(couponLockRef);
+          return unknownResponse(); // paid or not is not known: nothing closed, no "pay again" — the next check asks again
         } else {
           // capture 0회 — 쿠폰 사업 규칙 거절만 최종: 이 주문은 묘비(증명 없는 요청이면 기록 삭제), 다시 결제 = 새 주문. 실패 = UNKNOWN.
           //   2026-12-20: 앞선 시도가 이미 선점해 둔 쿠폰(예: 그 뒤 취소됨)이면 같이 해제한다(이 주문이 잡은 것만, 옛 주문은 전과 같게).

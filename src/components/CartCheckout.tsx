@@ -12,6 +12,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useCart } from '@/hooks/useCart';
 import { useAuth } from '@/hooks/useAuth';
+import { auth } from '@/lib/firebase-auth';
 import { useLanguage } from '@/hooks/useLanguage';
 import type { CartItem, CartItemBooking } from '@/lib/cart-types';
 import { cartDisplayUsd, cartDisplayTotalUsd } from '@/lib/cart-display';
@@ -117,7 +118,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
   // 2026-10-24: 결제 성공 화면 게스트 → 회원 전환 넛지 (PayPalBookingButton 과 같은 훅). 결제 상태와 별개.
   const { signupLoading, signupError, handleGuestSignup } = useGuestSignup();
   const [payerEmail, setPayerEmail] = useState<string | null>(null);
-  async function applyOutcome(outcome: CaptureOutcome, orderId: string, fresh: boolean) {
+  async function applyOutcome(outcome: CaptureOutcome, orderId: string, fresh: boolean, asGuest: boolean) {
     // C-1: a restored single order (another tab / create-409) is not this cart: never clear the cart for it.
     const held = pendingRef.current || recovery;
     const foreign = !fresh && !!held && held.orderID === orderId && isForeignPointer(held, 'cart');
@@ -127,7 +128,8 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     }
     if (outcome.kind === 'final') {
       // 표시 전용 — 서버 확정 응답(captureCartOrder data.payerEmail)의 결제자 이메일.
-      setPayerEmail(typeof outcome.data.payerEmail === 'string' && outcome.data.payerEmail ? outcome.data.payerEmail : null);
+      //   Only guests see it. An answer a member asked for can arrive after the sign-out: that address is not shown.
+      setPayerEmail(asGuest && typeof outcome.data.payerEmail === 'string' && outcome.data.payerEmail ? outcome.data.payerEmail : null);
       setConfirmedRides(cartPickupsForOrder(cartPickupRef.current, orderId));
       clearRecovery(orderId); setStatus('success'); await clear(); return;
     }
@@ -144,9 +146,10 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     // Generic error: keep the pointer unless the server gives durable evidence of no capture.
     setError(outcome.message); setStatus('error');
     if (fresh) {
+      const evidenceForGuest = !auth.currentUser;
       const evidence = await reconcilePayment('cart', orderId);
       if (evidence.kind === 'not_captured') { clearRecovery(orderId); return; }
-      if (evidence.kind === 'final' || evidence.kind === 'review' || evidence.kind === 'refunded') { await applyOutcome(evidence, orderId, false); return; }
+      if (evidence.kind === 'final' || evidence.kind === 'review' || evidence.kind === 'refunded') { await applyOutcome(evidence, orderId, false, evidenceForGuest); return; }
     }
     remember({ orderID: orderId, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false });
   }
@@ -154,7 +157,8 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     if (!recovery || reconciling) return;
     setNotice(null);
     setReconciling(true);
-    try { await applyOutcome(await reconcilePayment(recovery.flow, recovery.orderID), recovery.orderID, false); } finally { setReconciling(false); }
+    const asGuest = !auth.currentUser;
+    try { await applyOutcome(await reconcilePayment(recovery.flow, recovery.orderID), recovery.orderID, false, asGuest); } finally { setReconciling(false); }
   }
 
   // 1) 주문 생성 — 결제 직전 backend SSOT 재계산 (client priceKRW 무시).
@@ -237,8 +241,9 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     const pp = getPaypal();
     if (!orderID || !paypalReady || rendered.current || !pp) return;
     rendered.current = true;
+    let cancelled = false; // this window was closed by the guest — an error it still fires afterwards says nothing new
     pp.Buttons({
-      createOrder: () => orderID,
+      createOrder: () => { cancelled = false; return orderID; },
       onApprove: async (data: { orderID: string }) => {
         if (captureInFlight.current || openOrderRef.current !== data.orderID) return;
         captureInFlight.current = true;
@@ -246,13 +251,14 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         remember({ orderID: data.orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false });
         setStatus('processing');
         try {
+          const asGuest = !auth.currentUser;
           const res = await authFetch('/api/captureCartOrder', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ orderID: data.orderID, userEmail: user?.email || '' }),
           });
           // 🔴 review / recovery-pending are neither success nor failure (double-charge guard); only a durable
           //   finalized answer for this orderID clears the pointer and the cart. Exceptions stay pending.
-          await applyOutcome(classifyCaptureResponse(await res.json(), data.orderID), data.orderID, true);
+          await applyOutcome(classifyCaptureResponse(await res.json(), data.orderID), data.orderID, true, asGuest);
         } catch {
           remember({ orderID: data.orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false });
           setStatus('idle');
@@ -262,10 +268,10 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         }
       },
       // A late cancel/error of an older window must not touch the newer order. Unlike the single button, a cancel keeps the same
-      //   buttons on screen for the same order, also when the closed window fired onError first (paypal-js issue 613) — so neither
+      //   buttons on screen for the same order, also when the closed window fired onError as well (paypal-js issue 613) — so neither
       //   ends the order here; only asking for a new one does.
-      onCancel: () => { if (openOrderRef.current !== orderID) return; setError(null); setStatus('ready'); rendered.current = false; },
-      onError: (err: unknown) => { if (openOrderRef.current !== orderID) return; setError(err instanceof Error ? err.message : String(err)); setStatus('error'); rendered.current = false; },
+      onCancel: () => { if (openOrderRef.current !== orderID) return; cancelled = true; setError(null); setStatus('ready'); rendered.current = false; },
+      onError: (err: unknown) => { if (cancelled || openOrderRef.current !== orderID) return; setError(err instanceof Error ? err.message : String(err)); setStatus('error'); rendered.current = false; },
       style: { layout: 'vertical', color: 'blue', shape: 'rect', label: 'pay' },
     }).render('#cart-paypal-btn');
   }, [orderID, paypalReady]); // eslint-disable-line react-hooks/exhaustive-deps

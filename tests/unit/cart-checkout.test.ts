@@ -14,7 +14,7 @@ describe('cart PR2e — CartCheckout 결제 흐름', () => {
   it('createCartOrder → PayPal → captureCartOrder 연결', () => {
     expect(src).toMatch(/\/api\/createCartOrder/);
     expect(src).toMatch(/\/api\/captureCartOrder/);
-    expect(src).toMatch(/createOrder:\s*\(\)\s*=>\s*orderID/);
+    expect(src).toMatch(/createOrder:\s*\(\)\s*=>\s*\{[^}]*return orderID; \}/);
     expect(src).toMatch(/onApprove/);
   });
   it('성공 시 cart clear', () => {
