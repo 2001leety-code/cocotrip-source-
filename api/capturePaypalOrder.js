@@ -27,7 +27,7 @@ import {
   makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
   buildFullRefundProof, readFullRefundProof, fullRefundProofMatchesCapture, fetchPaypalOrder,
-  resolveAbsentAttempt, orderVoidedResponse, replaceAttemptIntent, releaseVoidedSeats,
+  resolveAbsentAttempt, orderVoidedResponse, replaceAttemptIntent, couponStateFor,
 } from './_shared/payment-fulfillment-recovery.js';
 import { checkPrepayCoverage, loadPrepayFoodIndex, isPrepayCheckedProduct, startDateTooSoon, PREPAY_INPUT_VERSION } from './_shared/prepay-coverage.js';
 import { cleanContactName, cleanContactEmail, joinContactName, cleanPickupText, emptiedPlaceNames } from './_shared/booking-contact.js';
@@ -440,7 +440,6 @@ export default async function handler(req, res) {
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(orderVoidedResponse({ orderID, flow: 'single' })));
     }
-    const releaseSeats = () => releaseVoidedSeats({ db: dbForLock, orderID, slotLocks: _snapSlotLocks });
     // r19: "no record right now" is not proof — read PayPal, then void in a transaction only if still absent.
     //   r22: also the end of a same-order check that refused to replay an unproven input (record deleted first, below).
     const answerAbsent = async () => {
@@ -449,6 +448,7 @@ export default async function handler(req, res) {
         // 2026-12-20: the lost record may have reserved the coupon this order was charged with (older orders: unchanged).
         releaseCoupon: _snapDiscount && couponDocId && couponUserId
           ? dbForLock.collection('users').doc(couponUserId).collection('coupons').doc(couponDocId) : null,
+        slotLocks: _snapSlotLocks,
         lookupOrder: async () => {
           const token = await getPaypalAccessToken(_isSandboxCapture);
           return fetchPaypalOrder({ baseUrl: token.baseUrl, accessToken: token.accessToken, orderID });
@@ -461,7 +461,6 @@ export default async function handler(req, res) {
           context: { orderID, reason: out.alert },
         }).catch(() => {});
       }
-      if (out.body.evidence === 'order_voided') await releaseSeats();
       res.writeHead(out.status, JSON_CORS);
       return res.end(JSON.stringify(out.body));
     };
@@ -551,11 +550,10 @@ export default async function handler(req, res) {
     //   r20: only a request WITH same-order proof writes the tombstone; without proof the attempt is just deleted (r18) —
     //   knowing an orderID must not let anyone void someone else's order. releaseCoupon = same transaction.
     const voidOrUnknown = async (reason, releaseCoupon = null) => {
-      try { await discardAttempt(attempt, reason, { voidOrder: _sameOrderProven, releaseCoupon }); } catch (voidErr) {
+      try { await discardAttempt(attempt, reason, { voidOrder: _sameOrderProven, releaseCoupon, slotLocks: _snapSlotLocks }); } catch (voidErr) {
         console.warn('[capturePaypalOrder] void tombstone not written — answering UNKNOWN:', orderID, voidErr.message);
         return false;
       }
-      if (_sameOrderProven) await releaseSeats();
       return true;
     };
     const unknownResponse = () => {
@@ -695,10 +693,12 @@ export default async function handler(req, res) {
           if (!snap.exists) throw new Error('COUPON_NOT_FOUND');
           const data = snap.data() || {};
           if (data.isRevoked === true) throw new Error('COUPON_REVOKED');
-          if (data.isUsed === true && data.usedOrderID !== orderID) {
+          const state = couponStateFor(data, orderID);
+          if (state === 'other') {
             // 다른 orderID 가 이미 점유. 같은 orderID 면 idempotent 재시도로 간주.
             throw new Error('COUPON_ALREADY_USED');
           }
+          if (state === 'spent') return; // this order was already paid with it — never "in flight" again
           tx.update(couponLockRef, {
             isUsed: true,
             usedAt: FieldValue.serverTimestamp(),
@@ -928,7 +928,7 @@ export default async function handler(req, res) {
       try {
         await dbForLock.runTransaction(async (tx) => {
           const held = await tx.get(couponLockRef);
-          if (held.exists && (held.data() || {}).usedOrderID === orderID) tx.update(couponLockRef, { pendingCapture: false });
+          if (held.exists && couponStateFor(held.data(), orderID) === 'held') tx.update(couponLockRef, { pendingCapture: false });
         });
       } catch (e) {
         console.warn('[capturePaypalOrder] coupon finalise failed:', e.message);

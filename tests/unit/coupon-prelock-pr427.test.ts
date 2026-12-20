@@ -21,7 +21,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { classifyCaptureResponse, discardAttempt } from '../../api/_shared/payment-fulfillment-recovery.js';
+import { classifyCaptureResponse, couponStateFor, discardAttempt } from '../../api/_shared/payment-fulfillment-recovery.js';
 
 const src = readFileSync(
   resolve(process.cwd(), 'api/capturePaypalOrder.js'),
@@ -66,8 +66,13 @@ describe('PR #427 CY4 — coupon is pre-locked before capture', () => {
   });
 
   it('coupon lock checks isUsed === true and rejects with COUPON_ALREADY_USED', () => {
-    expect(src).toMatch(/data\.isUsed\s*===\s*true/);
-    expect(src).toMatch(/COUPON_ALREADY_USED/);
+    // 2026-12-20: the check moved to the one function that decides what a coupon is to an order.
+    expect(src).toMatch(/couponStateFor\(data, orderID\)[\s\S]{0,160}state === 'other'[\s\S]{0,160}COUPON_ALREADY_USED/);
+    expect(couponStateFor({ isUsed: true, usedOrderID: 'ANOTHER' }, 'MINE')).toBe('other');
+    expect(couponStateFor({ isUsed: true }, 'MINE')).toBe('other'); // spent outside an order
+    expect(couponStateFor({ isUsed: true, usedOrderID: 'MINE', pendingCapture: true }, 'MINE')).toBe('held');
+    expect(couponStateFor({ isUsed: true, usedOrderID: 'MINE', pendingCapture: false }, 'MINE')).toBe('spent');
+    expect(couponStateFor({ isUsed: false, usedOrderID: null }, 'MINE')).toBe('free');
   });
 
   it('coupon lock sets pendingCapture: true for in-flight state', () => {

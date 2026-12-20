@@ -30,7 +30,7 @@ import {
   isSameOrderProven, isOtherMember, mustHideContact, lockPaymentStatus, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
-  resolveAbsentAttempt, orderVoidedResponse, fetchPaypalOrder, replaceAttemptIntent, releaseVoidedSeats,
+  resolveAbsentAttempt, orderVoidedResponse, fetchPaypalOrder, replaceAttemptIntent,
 } from './_shared/payment-fulfillment-recovery.js';
 
 export const maxDuration = 60;
@@ -133,12 +133,11 @@ export default async function handler(req, res) {
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(orderVoidedResponse({ orderID, flow: 'cart' })));
     }
-    const releaseSeats = () => releaseVoidedSeats({ db, orderID, slotLocks: snapshot.slotLocks });
     // r19: read PayPal, then void in a transaction only if the record is still absent (resolveAbsentAttempt).
     //   r22: also the end of a same-order check that refused to replay an unproven input.
     const answerAbsent = async () => {
       const out = await resolveAbsentAttempt({
-        db, orderID, flow: 'cart', environment: isSandbox ? 'sandbox' : 'live', proven: sameOrderProven,
+        db, orderID, flow: 'cart', environment: isSandbox ? 'sandbox' : 'live', proven: sameOrderProven, slotLocks: snapshot.slotLocks,
         lookupOrder: async () => {
           const token = await getPaypalAccessToken(isSandbox);
           return fetchPaypalOrder({ baseUrl: token.baseUrl, accessToken: token.accessToken, orderID });
@@ -151,7 +150,6 @@ export default async function handler(req, res) {
           context: { orderID, reason: out.alert },
         }).catch(() => {});
       }
-      if (out.body.evidence === 'order_voided') await releaseSeats();
       res.writeHead(out.status, JSON_CORS);
       return res.end(JSON.stringify(out.body));
     };
@@ -261,12 +259,11 @@ export default async function handler(req, res) {
     if (reconciled.state === 'not_captured') {
       // r19: tombstone (claim-checked). A failed void is never answered NOT_CAPTURED — UNKNOWN keeps the lock.
       //   r20: tombstone only with same-order proof; without it the attempt is just deleted (orderID alone voids nothing).
-      try { await discardAttempt(attempt, reconciled.reason, { voidOrder: sameOrderProven }); } catch (voidErr) {
+      try { await discardAttempt(attempt, reconciled.reason, { voidOrder: sameOrderProven, slotLocks: snapshot.slotLocks }); } catch (voidErr) {
         console.warn('[captureCartOrder] void tombstone not written — answering UNKNOWN:', orderID, voidErr.message);
         res.writeHead(202, JSON_CORS);
         return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN' })));
       }
-      if (sameOrderProven) await releaseSeats();
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(notCapturedResponse({ orderID, flow: 'cart', reason: reconciled.reason })));
     }

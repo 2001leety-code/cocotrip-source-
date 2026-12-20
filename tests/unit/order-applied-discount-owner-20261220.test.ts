@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryDb, fakeRes, providerFetch, completedOrder, type MemoryDb, type Row } from './helpers/payment-recovery-fixture';
-import { newCheckoutCapability, checkoutCookie, quarantineVoidedCapture } from '../../api/_shared/payment-fulfillment-recovery.js';
+import { newCheckoutCapability, checkoutCookie } from '../../api/_shared/payment-fulfillment-recovery.js';
 
 const effects = vi.hoisted(() => ({
   store: { db: null as MemoryDb | null },
@@ -785,27 +785,98 @@ describe('a paid order turns its OWN held seats into confirmed seats, never anot
     expect(effects.slotRelease).not.toHaveBeenCalled();
     expect(row(COUPON)).toEqual(free);
   });
-  it.each(['single', 'cart'].flatMap((flow) => ['record lost', 'record there'].map((record) => [flow, record])))('%s, %s: proof of payment arrives right after the order was closed → its seats stay held', async (flow, record) => {
+  /** Closing an order, giving its coupon back and freeing its seats are one write: all of it or nothing, nothing in between. */
+  it.each(['single', 'cart'].flatMap((flow) => ['record lost', 'record there'].flatMap((record) => ['works', 'fails'].map((write) => [flow, record, write]))))('%s, %s: closing as unpaid %s → order, coupon and seats change together', async (flow, record, write) => {
     vi.stubEnv('FEATURE_CART', 'true');
     const slotLocks = [{ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-a', lineId: 'L0' }];
-    if (flow === 'single') seedOrder({ appliedDiscount: null, slotBooking, slotLocks });
+    if (flow === 'single') seedOrder({ appliedDiscount: APPLIED, slotBooking, slotLocks });
     else db.rows.set(`cart_orders/${ORDER}`, { orderID: ORDER, status: 'created', totalKRW: 135000, usdAmount: '100.00', usdRate: 1350, recoveryDigest: cap.digest, ownerUid: A, slotLocks,
       lines: [{ lineId: 'L0', productType: 'tour_seoul_night', amountKRW: 135000, amountUSD: '100.00', booking: { ...slotBooking, dateStart: '2027-03-01' } }] });
-    if (record === 'record there') db.rows.set(LOCK, { status: 'pending', captureState: 'unknown', flow, environment: 'live', intentProven: true, claimUntil: 0, stages: {}, intent: { version: 1, body: { ...captureBody }, uid: A, coupon: null } });
-    const run = db.db.runTransaction;
-    let late = true;
-    db.db.runTransaction = async (cb) => {
-      const result = await run(cb);
-      if (late && db.rows.has(LOCK) && row(LOCK).captureState === 'not_captured') {
-        late = false;
-        await quarantineVoidedCapture({ db: db.db, orderID: ORDER, captureID: 'CAP-1', amountValue: '100.00', currency: 'USD', eventId: 'WH-1', environment: 'live' });
-      }
-      return result;
-    };
+    const coupon = { type: 'percent', value: 5, isUsed: true, usedOrderID: ORDER, pendingCapture: true };
+    db.rows.set(COUPON, { ...coupon });
+    if (record === 'record there') db.rows.set(LOCK, { status: 'pending', captureState: 'unknown', flow, environment: 'live', intentProven: true, claimUntil: 0, stages: {},
+      intent: { version: 1, body: { ...captureBody }, uid: A, coupon: flow === 'single' ? { couponDocId: 'CA', couponUserId: A } : null } });
+    let closedBeforeSeats = null as boolean | null;
+    effects.slotRelease.mockImplementationOnce(async () => {
+      closedBeforeSeats = db.rows.has(LOCK) && row(LOCK).captureState === 'not_captured';
+      if (write === 'fails') throw new Error('UNAVAILABLE');
+      return { ok: true };
+    });
     provider.push({ method: 'GET', reply: { status: 200, body: { id: ORDER, status: 'VOIDED' } } });
-    await call(flow === 'single' ? captureHandler : cartHandler, { orderID: ORDER, reconcile: true }, bearer(A));
-    expect(row(LOCK)).toMatchObject({ reviewQuarantined: true, voidConflict: { captureID: 'CAP-1' } });
+    const out = await call(flow === 'single' ? captureHandler : cartHandler, { orderID: ORDER, reconcile: true }, bearer(A));
+    expect(closedBeforeSeats).toBe(false);
+    expect(out.status).toBe(write === 'works' ? 409 : 202);
+    expect(out.body).toMatchObject({ code: write === 'works' ? 'PAYMENT_NOT_CAPTURED' : 'PAYMENT_RECOVERY_PENDING' });
+    expect(db.rows.has(LOCK) && row(LOCK).captureState === 'not_captured').toBe(write === 'works');
+    expect(row(COUPON)).toMatchObject(write === 'works' && flow === 'single' ? { isUsed: false, usedOrderID: null } : coupon);
+    expect(posts()).toBe(0);
+  });
+  /** The booking (cart: the order) was stored together with its capture number, then the attempt record was lost. */
+  const bookedThenLost = (flow: string, booking: Row = {}) => {
+    vi.stubEnv('FEATURE_CART', 'true');
+    const slotLocks = [{ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-a', lineId: 'L0' }];
+    db.rows.set(DAY, { tourId: 'T1', date: '2027-03-01', status: 'available', slot_bookings: { S1: 2 }, slot_confirmed: { S1: { [ORDER]: { count: 2 } } } });
+    if (flow === 'single') {
+      seedOrder({ appliedDiscount: APPLIED, slotBooking, slotLocks });
+      db.rows.set(`bookings/${ORDER}`, { orderID: ORDER, captureID: 'CAP-1', status: 'CONFIRMED', uid: A, ...booking });
+    } else db.rows.set(`cart_orders/${ORDER}`, { orderID: ORDER, status: 'captured', captureID: 'CAP-1', totalKRW: 135000, usdAmount: '100.00', usdRate: 1350, recoveryDigest: cap.digest, ownerUid: A, slotLocks,
+      lines: [{ lineId: 'L0', productType: 'tour_seoul_night', amountKRW: 135000, amountUSD: '100.00', booking: { ...slotBooking, dateStart: '2027-03-01' } }] });
+  };
+  it.each(['single', 'cart'].flatMap((flow) => ['check', 'payment'].flatMap((kind) => ['VOIDED', 'APPROVED', 'COMPLETED'].map((status) => [flow, kind, status]))))('%s %s: booked, attempt record lost, PayPal answers %s → seats, coupon and booking untouched, operator told, no charge', async (flow, kind, status) => {
+    bookedThenLost(flow);
+    const used = { type: 'percent', value: 5, isUsed: true, isRevoked: true, usedOrderID: ORDER, pendingCapture: false };
+    db.rows.set(COUPON, { ...used });
+    const before = structuredClone(row(DAY));
+    provider.push({ method: 'GET', reply: { status: 200, body: status === 'COMPLETED' ? completedOrder(ORDER, '100.00') : { id: ORDER, status } } });
+    const body = kind === 'check' ? { orderID: ORDER, reconcile: true } : { ...captureBody, ...(flow === 'single' ? ids : {}) };
+    const out = await call(flow === 'single' ? captureHandler : cartHandler, body, bearer(A));
+    expect(out.status).toBe(202);
+    expect(out.body).toMatchObject({ code: 'PAYMENT_RECOVERY_PENDING', paymentStatus: 'CAPTURED' });
+    expect(posts()).toBe(0);
+    expect(row(DAY)).toEqual(before);
+    expect(row(COUPON)).toEqual(used);
+    expect(db.rows.has(LOCK)).toBe(false);
     expect(effects.slotRelease).not.toHaveBeenCalled();
+    expect(effects.alert).toHaveBeenCalledWith(expect.objectContaining({ key: `${flow}-absent-captured-${ORDER}`, severity: 'critical' }));
+  });
+  it('booked, refunded and the coupon given back, attempt record lost → a full payment request never takes the coupon again', async () => {
+    bookedThenLost('single', { status: 'REFUNDED' });
+    const free = { type: 'percent', value: 5, isUsed: false, usedAt: null, usedOrderID: null, pendingCapture: false };
+    db.rows.set(COUPON, { ...free });
+    provider.push({ method: 'GET', throwName: 'TimeoutError' });
+    expect((await capture({ ...captureBody, ...ids }, bearer(A))).status).toBe(202);
+    expect(row(COUPON)).toEqual(free);
+    expect(posts()).toBe(0);
+  });
+  it.each(['single', 'cart'])('%s: booked, attempt record lost, a request without any proof → nothing asked, nothing written', async (flow) => {
+    bookedThenLost(flow);
+    const used = { type: 'percent', value: 5, isUsed: true, usedOrderID: ORDER, pendingCapture: false };
+    db.rows.set(COUPON, { ...used });
+    const out = await call(flow === 'single' ? captureHandler : cartHandler, { ...captureBody }, {});
+    expect(out.status).toBe(409);
+    expect(out.body).toMatchObject({ code: 'DUPLICATE_ORDER' });
+    expect(provider.calls).toHaveLength(0);
+    expect(row(COUPON)).toEqual(used);
+    expect(db.rows.has(LOCK)).toBe(false);
+  });
+  it('coupon already spent by this paid order, booking and record missing → never free again, never "in flight" again', async () => {
+    seedOrder({ appliedDiscount: APPLIED });
+    const used = { type: 'percent', value: 5, isUsed: true, usedOrderID: ORDER, pendingCapture: false };
+    db.rows.set(COUPON, { ...used });
+    // The coupon cannot be read once; the request carries no proof, so its record is deleted.
+    const run = db.db.runTransaction;
+    let down = true;
+    db.db.runTransaction = (cb) => run((tx) => cb({ ...tx, get: async (ref) => {
+      if (down && ref.path === COUPON) { down = false; throw new Error('UNAVAILABLE'); }
+      return tx.get(ref);
+    } }));
+    expect((await capture({ ...captureBody })).status).toBe(503);
+    expect(down).toBe(false);
+    expect(db.rows.has(LOCK)).toBe(false);
+    expect(row(COUPON)).toEqual(used);
+    provider.push({ method: 'POST', throwName: 'TimeoutError' });
+    expect((await capture({ ...captureBody, ...ids }, bearer(A))).status).toBe(202);
+    expect(row(COUPON)).toEqual(used);
   });
   it('a hold given back inside the caller\'s transaction is written with that transaction', async () => {
     const { releaseSlotLock } = await vi.importActual<Record<'releaseSlotLock', (args: Row) => Promise<unknown>>>('../../api/_shared/slot-capacity.js');

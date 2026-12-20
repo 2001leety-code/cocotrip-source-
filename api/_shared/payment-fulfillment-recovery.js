@@ -202,29 +202,46 @@ function voidTombstone({ flow, environment, reason, nowMs }) {
   });
 }
 
-/** Gives a coupon back, only while it is still reserved by this order. `snap` was read in the same transaction. */
+/**
+ * 2026-12-20: the ONE place that says what a coupon is to an order. Taking, spending and giving back all follow this answer:
+ *   'free'  nobody has it               → may be taken
+ *   'held'  reserved by this order      → may be spent (after a verified capture) or given back (order not paid)
+ *   'spent' this order was paid with it → never touched again (`pendingCapture` goes false only after a capture)
+ *   'other' reserved or spent by another order
+ */
+export function couponStateFor(coupon, orderID) {
+  if (!coupon || coupon.isUsed !== true) return 'free';
+  if (coupon.usedOrderID !== orderID) return 'other';
+  return coupon.pendingCapture === false ? 'spent' : 'held';
+}
+
+/** `snap` was read in the same transaction. */
 function freeCoupon(tx, ref, snap, orderID) {
-  if (snap && snap.exists && (snap.data() || {}).usedOrderID === orderID) {
+  if (snap && snap.exists && couponStateFor(snap.data(), orderID) === 'held') {
     tx.update(ref, { isUsed: false, usedAt: null, usedOrderID: null, pendingCapture: false });
   }
 }
 
 /**
- * 2026-12-20: an order closed for good without a payment frees its held seats at once (else the same guest reads "full" for
- * 10 minutes). The record is read in the same transaction: proof of payment that arrived after the closing
- * (quarantineVoidedCapture) keeps the seats. Best effort — the hold runs out by itself anyway.
+ * 2026-12-20: what still says "this order was paid" when its attempt record is gone: 'under-review' (review document) or 'booked'
+ * (the booking / cart order, stored together with its capture number). Without this a lost record looked like a brand-new
+ * payment: seats confirmed twice, a given-back coupon taken again, a paid order closed as unpaid.
  */
-export async function releaseVoidedSeats({ db, orderID, slotLocks }) {
-  if (!Array.isArray(slotLocks) || slotLocks.length === 0) return;
-  try {
-    await db.runTransaction(async (tx) => {
-      const snap = await tx.get(db.collection(USED_ORDERS_COLLECTION).doc(orderID));
-      if (!isVoidTombstone(snap.exists ? snap.data() : null)) return;
-      await Promise.all(slotLocks.map((l) => releaseSlotLock({ ...l, adminDb: db, tx })));
-    });
-  } catch (error) {
-    console.warn('[payment-recovery] held seats not released (they run out by themselves):', orderID, error.message);
-  }
+async function paidWithoutRecord(tx, db, orderID, flow) {
+  if ((await tx.get(db.collection('payment_reviews').doc(orderID))).exists) return 'under-review';
+  const own = await tx.get(db.collection(flow === 'cart' ? SNAPSHOT_COLLECTION.cart : 'bookings').doc(orderID));
+  return own.exists && (own.data() || {}).captureID ? 'booked' : null;
+}
+
+/**
+ * 2026-12-20: the ONE place that closes an order for good as unpaid. Tombstone, the order's reserved coupon and its held seats
+ * (else the same guest reads "full" for 10 minutes) are written by the SAME transaction that checked the record: all or nothing,
+ * nothing can arrive in between. A failed write = the order is not closed (callers answer UNKNOWN).
+ */
+async function closeUnpaid(tx, { db, ref, flow, environment, reason, nowMs = Date.now(), couponRef = null, couponSnap = null, slotLocks }) {
+  tx.set(ref, voidTombstone({ flow, environment, reason, nowMs }));
+  freeCoupon(tx, couponRef, couponSnap, ref.id);
+  await Promise.all((Array.isArray(slotLocks) ? slotLocks : []).map((l) => releaseSlotLock({ ...l, adminDb: db, tx })));
 }
 
 /** Same answer for a new capture and a same-order check of a voided order: final nonpayment, never a booking. */
@@ -296,8 +313,9 @@ export function validateIntent(intent) {
  *   input — it keeps the old duplicate answer, nothing is written.
  * 2026-12-20: the review document and the record's `reviewQuarantined` mark are two separate writes (an operator alert is sent
  *   in between). A request that stopped there left a paid order looking merely 'posted'. Taking the record over therefore reads
- *   the review document too and writes the missing mark together with the claim, so every later step sees it. Same when the
- *   record is gone altogether: no new attempt ('absent' — resolveAbsentAttempt asks PayPal and never voids it).
+ *   the review document too and writes the missing mark together with the claim, so every later step sees it. When the record
+ *   is gone altogether but the order is under review or already booked (paidWithoutRecord): no new attempt ('absent' —
+ *   resolveAbsentAttempt asks PayPal and never voids it).
  */
 export async function acquirePaymentAttempt({ db, orderID, flow, environment, requestKey, intent, userEmail = '', product = '', nowMs = Date.now(), createIfMissing = true, allowRecovery = true, intentProven = false, adoptLegacy = true }) {
   if (!db) throw new Error('Firestore unavailable');
@@ -313,9 +331,9 @@ export async function acquirePaymentAttempt({ db, orderID, flow, environment, re
     // re-claimed or revealed (allowRecovery=false => generic 'unauthorized', zero writes).
     if (lock && !allowRecovery) return { kind: 'unauthorized' };
     if (!lock) {
-      const reviewed = await underReview();
-      if (reviewed && !allowRecovery) return { kind: 'unauthorized' };
-      if (reviewed || !createIfMissing) return { kind: 'absent' };
+      const paid = await paidWithoutRecord(tx, db, orderID, flow);
+      if (paid && !allowRecovery) return { kind: 'unauthorized' };
+      if (paid || !createIfMissing) return { kind: 'absent' };
       const fresh = {
         status: 'pending', createdAt: new Date(nowMs).toISOString(), createdAtMs: nowMs, userEmail, product: product || 'unknown',
         flow, environment, requestKey, intent, intentProven: intentProven === true, captureState: 'none', claimToken, claimUntil: nowMs + CLAIM_LEASE_MS, stages: {},
@@ -424,8 +442,9 @@ export async function releaseAttemptClaim(attempt) {
  *   r20 opts.releaseCoupon: coupon doc reserved for THIS order — released in the same transaction (only while it is
  *     still reserved by this orderID), so a voided order can never keep a coupon isUsed/pendingCapture.
  *   2026-12-20: a payment under review (reviewQuarantined) was captured — it is never discarded, so its seats stay too.
+ *     `slotLocks` = the seats this order holds, freed with the tombstone only (closeUnpaid), never by a mere delete.
  */
-export async function discardAttempt(attempt, reason = 'not_captured', { voidOrder = true, releaseCoupon = null } = {}) {
+export async function discardAttempt(attempt, reason = 'not_captured', { voidOrder = true, releaseCoupon = null, slotLocks = [] } = {}) {
   await attempt.db.runTransaction(async (tx) => {
     const snap = await tx.get(attempt.ref);
     const coupon = releaseCoupon ? await tx.get(releaseCoupon) : null;
@@ -433,9 +452,12 @@ export async function discardAttempt(attempt, reason = 'not_captured', { voidOrd
     if (!lock || lock.claimToken !== attempt.claimToken || lock.captureVerified || lock.bookingDurable || lock.finalized === true || lock.reviewQuarantined === true) {
       throw codedError('Attempt cannot be discarded', 'CLAIM_LOST');
     }
-    if (voidOrder) tx.set(attempt.ref, voidTombstone({ flow: lock.flow, environment: lock.environment, reason, nowMs: Date.now() }));
-    else tx.delete(attempt.ref);
-    freeCoupon(tx, releaseCoupon, coupon, attempt.ref.id);
+    if (voidOrder) {
+      await closeUnpaid(tx, { db: attempt.db, ref: attempt.ref, flow: lock.flow, environment: lock.environment, reason, couponRef: releaseCoupon, couponSnap: coupon, slotLocks });
+    } else {
+      tx.delete(attempt.ref);
+      freeCoupon(tx, releaseCoupon, coupon, attempt.ref.id);
+    }
   });
 }
 
@@ -445,14 +467,16 @@ export async function discardAttempt(attempt, reason = 'not_captured', { voidOrd
  *   captured                 → no tombstone; "payment received, do not pay again" (202) + operator check
  *   approved / not_captured  → tombstone only if the record is STILL absent in the transaction → order_voided (409)
  *   lookup failed / unknown, a record appeared meanwhile, or the payment is under review → UNKNOWN (202), no tombstone
+ *   the order is already booked with a capture number (2026-12-20) → "payment received" (202) + operator check, no tombstone
  * `proven` = same-order proof (cookie/owner). Unproven legacy-open snapshots never write a tombstone.
  * `lookupOrder()` (handler-supplied: OAuth + fetchPaypalOrder) may throw → unknown.
- * `releaseCoupon` (2026-12-20): the coupon this order was charged with — given back together with the tombstone, as in
- *   discardAttempt (the lost record may have reserved it).
+ * `releaseCoupon` / `slotLocks` (2026-12-20): the coupon this order was charged with (the lost record may have reserved it) and
+ *   the seats it holds — given back together with the tombstone (closeUnpaid).
  * @returns {Promise<{status:number, body:object, alert?:string}>}
  */
-export async function resolveAbsentAttempt({ db, orderID, flow, environment, proven, lookupOrder, releaseCoupon = null, nowMs = Date.now() }) {
+export async function resolveAbsentAttempt({ db, orderID, flow, environment, proven, lookupOrder, releaseCoupon = null, slotLocks = [], nowMs = Date.now() }) {
   const unknown = (reason) => ({ status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURE_UNKNOWN' }), reason });
+  const received = (alert) => ({ status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURED' }), alert });
   if (!proven) return { status: 409, body: { ...notCapturedResponse({ orderID, flow, reason: 'no_attempt_record' }), evidence: 'no_attempt_record' } };
   let lookup;
   try { lookup = await lookupOrder(); } catch (error) { lookup = { state: 'unknown', reason: `lookup-${(error && error.code) || 'failed'}` }; }
@@ -463,14 +487,14 @@ export async function resolveAbsentAttempt({ db, orderID, flow, environment, pro
     let now;
     try { now = await ref.get(); } catch {
       // r21: the re-read failed — never a 500 with the Firestore text: payment received (do not pay again) + a conservative alert.
-      return { status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURED' }), alert: 'reread-failed' };
+      return received('reread-failed');
     }
     const lock = now.exists ? now.data() || {} : null;
     if (lock && lock.finalized === true && lock.finalResponse && lock.finalResponse.body) {
       return { status: lock.finalResponse.status || 200, body: { ...lock.finalResponse.body, replayed: true } };
     }
     if (lock) return { status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: lockPaymentStatus(lock), inProgress: Number(lock.claimUntil) > nowMs }) };
-    return { status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURED' }), alert: 'captured-without-attempt-record' };
+    return received('captured-without-attempt-record');
   }
   if (lookup.state !== 'approved' && lookup.state !== 'not_captured') return unknown(lookup.reason || 'lookup-unknown');
   let outcome;
@@ -478,15 +502,16 @@ export async function resolveAbsentAttempt({ db, orderID, flow, environment, pro
     outcome = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (snap.exists) return isVoidTombstone(snap.data() || {}) ? 'voided' : 'attempt-appeared';
-      if ((await tx.get(db.collection('payment_reviews').doc(orderID))).exists) return 'under-review';
+      const paid = await paidWithoutRecord(tx, db, orderID, flow);
+      if (paid) return paid;
       const coupon = releaseCoupon ? await tx.get(releaseCoupon) : null;
-      tx.set(ref, voidTombstone({ flow, environment, reason: 'no_attempt_record', nowMs }));
-      freeCoupon(tx, releaseCoupon, coupon, orderID);
+      await closeUnpaid(tx, { db, ref, flow, environment, reason: 'no_attempt_record', nowMs, couponRef: releaseCoupon, couponSnap: coupon, slotLocks });
       return 'voided';
     });
   } catch {
     return unknown('void-write-failed'); // r22 S3: never a 500 with Firestore text; nothing written → the next check retries
   }
+  if (outcome === 'booked') return received('booked-but-paypal-says-not-paid');
   return outcome === 'voided' ? { status: 409, body: orderVoidedResponse({ orderID, flow }) } : unknown(outcome);
 }
 
