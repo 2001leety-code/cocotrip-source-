@@ -79,15 +79,16 @@ function hotelText(name, address) {
   return text(name).length <= 200 && text(address).length <= 200 && cleanPickupText(hotel) === hotel ? hotel : '';
 }
 
+/** Complete Korean numbers as dialled at home: mobile 010 + 8 digits, Seoul 02 + 7 or 8, other areas 0xx + 7 or 8, internet 070 + 8, personal 050x + 7 or 8. */
+const KOREAN_PHONE = /^0(?:10\d{8}|2\d{7,8}|[3-6]\d{8,9}|50\d{9}|70\d{8})$/;
+
 /** A number we can call: "+country code …" or a Korean number starting with 0 (090… without a country code is a phone in Japan, not here). */
 function phoneText(value) {
   const phone = text(value).normalize('NFKC').trim();
-  const digits = phone.replace(/\D/g, '').replace(/^820/, '82'); // "+82 (0)10 …"
-  if (!/^(?:\+|0(?:1|2|[3-6]\d|[57]0))[\d ()-]+$/.test(phone)) return '';
-  // A Korean mobile is 010 + 8 digits (+82 10 + 8); other Korean numbers have 9 to 11 digits.
-  const enough = digits.startsWith('010') ? digits.length === 11 : digits.startsWith('8210') ? digits.length === 12
-    : digits.length >= 8 && digits.length <= (digits[0] === '0' && phone[0] !== '+' ? 11 : 15);
-  return enough ? phone : '';
+  if (!/^\+?[\d ()-]+$/.test(phone)) return '';
+  const digits = phone.replace(/\D/g, '');
+  if (phone[0] === '+' && !digits.startsWith('82')) return digits.length >= 8 && digits.length <= 15 ? phone : '';
+  return KOREAN_PHONE.test(phone[0] === '+' ? digits.replace(/^820?/, '0') : digits) ? phone : ''; // "+82 10 …" and "+82 (0)10 …" are 010 …
 }
 
 /** 7 guests need the 9-seat Staria (same rule as vehiclePassengerCap in vehicleInfo.ts). The price does not change. */
@@ -184,7 +185,7 @@ export function concertVanBookingFields(snapshot) {
   const { concertVan, tourTime, pickupTime, pickupLocation, dropoffLocation, customerPhone, passengers, vehicle, dateStart } = snapshot;
   const timesOk = code === CONCERT_VAN_RETURN ? pickupTime === '' && !!concertVan && tourTime === concertVan.showTime : !!hhmm(pickupTime) && tourTime === pickupTime;
   if (!validFacts(concertVan) || dateStart !== concertVan.showDate || !timesOk || ![pickupLocation, dropoffLocation, customerPhone].every((s) => text(s) !== '')
-    || !(Number.isInteger(passengers) && passengers > 0) || vehicle !== vanFor(passengers)) return false;
+    || !(Number.isInteger(passengers) && passengers > 0 && passengers <= 7) || vehicle !== vanFor(passengers)) return false;
   return { concertVan, tourDate: dateStart, tourTime, pickupTime, pickupLocation, dropoffLocation, customerPhone, paxCount: passengers, vehicleType: vehicle };
 }
 

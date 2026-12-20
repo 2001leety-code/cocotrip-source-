@@ -76,9 +76,11 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
   it('booking document = snapshot, not the capture request', async () => {
     seed(code);
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
-    const booked = { artist: 'Fixture One', venue: 'Gocheok Sky Dome', showDate: '2027-01-02', showTime: '18:00', roundtrip: code === ROUND };
-    expect(await call()).toMatchObject({ status: 200, body: { data: { concertVan: booked } } });
-    expect(await call(), 'asked again, e.g. after a reload').toMatchObject({ status: 200, body: { data: { concertVan: booked } } });
+    for (const when of ['first answer', 'asked again, e.g. after a reload']) {
+      const { status, body } = await call();
+      expect(status, when).toBe(200);
+      expect(JSON.stringify(body), `${when}: no concert, hotel or phone in any answer, whoever asks (the browser that ordered knows them)`).not.toMatch(/concertVan|Fixture|Gocheok|2027|\+\d/);
+    }
     const doc = db.rows.get(`bookings/${ORDER}`)!;
     expect(doc).toMatchObject(expectedDoc(code));
     expect(JSON.stringify(doc)).not.toMatch(/Wrong|wrong|999 999|XX999|03:00|2030/);
@@ -238,33 +240,19 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     delete (db.rows.get(`paypal_order_snapshots/${ORDER}`) as Record<string, unknown>).pickupLocation;
     if (status === 'COMPLETED') provider.push({ method: 'GET', reply: { status: 200, body: completedOrder(ORDER, '74.00') } });
     else { notPaidYet(); provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } }); }
-    expect(await call({ orderID: ORDER, reconcile: true })).toMatchObject({ status: 200, body: { data: { concertVan: { artist: 'Fixture One' } } } });
+    expect(await call({ orderID: ORDER, reconcile: true })).toMatchObject({ status: 200, body: { finalized: true } });
     expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject(expectedDoc(code));
   });
 
-  it('paid from a browser that did not make the order, the booking could not be saved: the maker sees the ride, not the payer', async () => {
+  it('paid from a browser that did not make the order, the booking could not be saved: the maker does not see the payer', async () => {
     seed(code);
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
     for (let i = 0; i < 3; i++) db.failNext('bookings/');
     expect((await call(LIES, { cookie: '', authorization: 'Bearer someone-else' })).status).toBe(202);
     const seen = await call({ orderID: ORDER, reconcile: true });
-    expect(seen).toMatchObject({ status: 200, body: { data: { concertVan: { artist: 'Fixture One' } } } });
+    expect(seen).toMatchObject({ status: 200, body: { finalized: true } });
     expect(Object.keys((seen.body as { data: object }).data)).not.toEqual(expect.arrayContaining(['payerEmail']));
     expect(JSON.stringify(seen.body)).not.toMatch(/payerName|bookerName|bookerEmail|@/);
-  });
-
-  it.each([0, 3])('a member paid, then another member asks at the same browser (booking writes failed: %i): booked, but not which concert', async (failures) => {
-    seed(code, { ownerUid: 'owner-1' });
-    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
-    for (let i = 0; i < failures; i++) db.failNext('bookings/');
-    expect((await call(LIES, { authorization: 'Bearer owner-1' })).status).toBe(failures ? 202 : 200);
-    const asks = (uid: string) => call({ orderID: ORDER, reconcile: true }, { authorization: `Bearer ${uid}` });
-    for (let i = 0; i < 2; i++) {
-      const other = await asks('another-member');
-      expect(other).toMatchObject({ status: 200, body: { finalized: true, data: { orderID: ORDER } } });
-      expect(JSON.stringify(other.body)).not.toMatch(/concertVan|Fixture|payerEmail|2027/);
-    }
-    expect(await asks('owner-1')).toMatchObject({ status: 200, body: { data: { concertVan: { artist: 'Fixture One' } } } });
   });
 
   it('the e-mail and the account of a request that did not make the order are not tied to its hotel and phone', async () => {

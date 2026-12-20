@@ -54,10 +54,9 @@ export function concertVanBoarding(language: string): string {
   return rows[rows.length - 1][1];
 }
 
-/** The show of a booking as the server answered it: concert, start, venue — the rows of the confirmation mail. */
-export type ConcertVanBooked = { artist: string; title: string; showDate: string; showTime: string; venue: string; venueKo: string; roundtrip: boolean };
-export function concertVanBookedRows(booked: ConcertVanBooked, language: string): [string, string][] {
-  return concertVanGuestRows({ productType: 'concert_van_return', concertVan: booked }, language).slice(0, 3) as [string, string][];
+/** Concert, start and venue as the confirmation mail writes them (its first three rows). */
+export function concertVanFacts(show: { artist: string; title: string; showDate: string; showTime: string; venue: string }, language: string): [string, string][] {
+  return concertVanGuestRows({ productType: 'concert_van_return', concertVan: { ...show, venueKo: show.venue } }, language).slice(0, 3) as [string, string][];
 }
 
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));

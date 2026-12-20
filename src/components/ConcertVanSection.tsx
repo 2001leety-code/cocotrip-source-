@@ -10,7 +10,7 @@ import { useLocation } from 'react-router-dom';
 import { ChevronDown, Minus, Plus } from 'lucide-react';
 import { getUpcomingConcerts, type KpopConcert } from '@/data/kpopConcerts';
 import {
-  CONCERT_VAN_MAX_PASSENGERS, concertVanArea, concertVanBoarding, concertVanBookedRows, concertVanPickupTimes, concertVanPrice,
+  CONCERT_VAN_MAX_PASSENGERS, concertVanArea, concertVanBoarding, concertVanFacts, concertVanPickupTimes, concertVanPrice,
   isConcertVanClosed, isConcertVanHotel, isConcertVanPhone, type ConcertVanOption,
 } from '@/data/concertVan';
 import { useLanguage } from '@/hooks/useLanguage';
@@ -95,6 +95,12 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
   const [hotel, setHotel] = useState<AddressResult | null>(null);
   const [phone, setPhone] = useState('');
   const [phoneLeft, setPhoneLeft] = useState(false);
+  // Another member signs in on the open page: hotel and phone belong to the one before. Signing in as a guest keeps what was typed.
+  const [member, setMember] = useState(userEmail);
+  if (member !== userEmail) {
+    setMember(userEmail);
+    if (member) { setHotel(null); setPhone(''); setPhoneLeft(false); }
+  }
 
   // Arriving from a link to this section. The wizard above loads in parts and pushes the section down,
   // so stay on it until the guest does something, or three seconds pass.
@@ -373,8 +379,10 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
                       pickupTime={wantsRoundtrip ? pickup : ''}
                       userEmail={userEmail}
                       onVanState={onPay}
-                      vanLabel={[show.artist, venueOf(show), `${date} ${showTime}`, wantsRoundtrip ? `${c.roundtrip}, ${c.pickup} ${pickup}` : c.return].join('\n')}
-                      vanRows={(booked) => [...concertVanBookedRows(booked, language), [c.ride, booked.roundtrip ? c.roundtrip : c.return]]}
+                      vanFacts={[
+                        ...concertVanFacts({ artist: show.artist, title: show.tourName, venue: venueOf(show), showDate: date, showTime }, language),
+                        [c.ride, wantsRoundtrip ? c.roundtrip : c.return], ...(wantsRoundtrip ? [[c.pickup, `${pickup} KST`] as [string, string]] : []),
+                      ]}
                       concertVan={{ concertId: show.id, showDate: date, showTime, venueKey: show.venueKey, hotelName, hotelAddress, phone: phoneNumber, ...(wantsRoundtrip ? { pickupTime: pickup } : {}) }}
                     />
                   </Suspense>

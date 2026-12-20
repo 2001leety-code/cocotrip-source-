@@ -22,7 +22,6 @@ import { GuestSignupNudge } from '@/components/GuestSignupNudge';
 import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
 import type { Language } from '@/i18n';
 import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } from '@/lib/confirmedPickup';
-import type { ConcertVanBooked } from '@/data/concertVan';
 import { ConfirmedPickupRows } from './ConfirmedPickupRows';
 import { customerThemeClass } from '@/lib/customerNight';
 import '@/styles/cream-booking.css';
@@ -154,10 +153,8 @@ interface Props {
   concertVan?: { concertId: string; showDate: string; showTime: string; venueKey: string; hotelName: string; hotelAddress: string; phone: string; pickupTime?: string };
   /** Concert van: what the section around the button must know. `held` = an order is open or unresolved (the clock must not take the form away), `locked` = the payment is being confirmed. */
   onVanState?: (state: ConcertVanPayState) => void;
-  /** Concert van: this order in one line, kept with an unfinished payment (the form may show another concert by then). */
-  vanLabel?: string;
-  /** Concert van: the rows of the confirmation, from the booking the server answered. */
-  vanRows?: (booked: ConcertVanBooked) => [string, string][];
+  /** Concert van: this order as [name, value] rows. Kept in this browser with the payment (the form may show another concert by then), for the notice and the confirmation. */
+  vanFacts?: [string, string][];
 }
 
 interface RateInfo {
@@ -173,8 +170,9 @@ export interface ConcertVanPayState { held: boolean; locked: boolean; krw: numbe
 interface SuccessData {
   askedAs: string | null; // member who asked for this answer
   ride?: PickupRide | null;
-  /** Concert van: the show and the ride the server booked, also after a reload. */
-  van?: ConcertVanBooked;
+  /** Concert van: what was ordered, also after a reload. */
+  facts: [string, string][];
+  productType: string;
   orderID: string;
   payerName: string;
   payerEmail: string;
@@ -201,7 +199,16 @@ const TEST_ACCOUNTS: string[] = ['2001leety@gmail.com'];
 function currentUid(): string | null { return firebaseAuth.currentUser?.uid || null; }
 function safeCanStart(fn: () => boolean): boolean { try { return fn() === true; } catch { return false; } }
 
-export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, vanLabel, vanRows, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
+function FactRows({ facts, className = '' }: { facts: [string, string][]; className?: string }) {
+  return facts.map(([name, value]) => (
+    <div key={name} className={`flex justify-between items-start gap-3 ${className}`}>
+      <span className="text-white/55 shrink-0">{name}</span>
+      <span className="text-white/80 text-right min-w-0 break-words [overflow-wrap:anywhere]">{value}</span>
+    </div>
+  ));
+}
+
+export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, vanFacts, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
   // 슬롯 정원 4필드 — create/capture 두 요청에 **같은 값**이 실려야 pending → confirmed 가 이어진다.
   // 한 번만 계산해 두 곳에서 공유(한쪽만 고치는 사고 방지).
   const slotFields = tourSlotBody({ tourId, tourSlotId, bookingDate, slotCapacity });
@@ -293,7 +300,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         return;
       }
       clearRecovery(orderID);
-      const result = outcome.data as { payerName?: string; payerEmail?: string; bookerName?: string; bookerEmail?: string; amount?: string; concertVan?: SuccessData['van'] };
+      const result = outcome.data as { payerName?: string; payerEmail?: string; bookerName?: string; bookerEmail?: string; amount?: string };
+      const facts = held && held.orderID === orderID && held.facts && held.factsFor === (currentUid() || '') ? held.facts : [];
       if (fresh) {
         void posthogTrack('payment_completed', { planType: productType, amount: priceKRW, currency: 'KRW' });
         trackPaidConversion({ transactionId: orderID, productType, value: checkoutAmountUSD, currency: 'USD' });
@@ -323,7 +331,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         await onPaymentSuccess(orderID);
         return;
       }
-      setSuccessData({ askedAs, orderID, payerName: result.payerName || '', payerEmail: result.payerEmail || '', bookerName: result.bookerName || '', bookerEmail: result.bookerEmail || '', amount: result.amount || '', ride: pickupForOrder(pickupRef.current, orderID), van: result.concertVan });
+      setSuccessData({ askedAs, orderID, payerName: result.payerName || '', payerEmail: result.payerEmail || '', bookerName: result.bookerName || '', bookerEmail: result.bookerEmail || '', amount: result.amount || '', ride: concertVan && !facts.length ? null : pickupForOrder(pickupRef.current, orderID), facts, productType });
       setShowSuccess(true); setShowPaypal(false); setRateInfo(null);
       return;
     }
@@ -384,13 +392,14 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   // and could re-trigger capture/reconcile work).
   const applyOutcomeRef = useRef(applyCaptureOutcome);
   const rememberRef = useRef(remember);
+  const vanFactsRef = useRef(vanFacts);
   // 2026-12-11 ①: booker (form) values read by onApprove at capture time. Not in checkoutKey or the button
   //   effect deps, so editing them never closes/re-renders the PayPal window; the ref keeps them current.
   const bookerRef = useRef({ bookerLastName, bookerFirstName, bookerEmail });
   useLayoutEffect(() => {
     bookerRef.current = { bookerLastName, bookerFirstName, bookerEmail };
   }, [bookerLastName, bookerFirstName, bookerEmail]);
-  useEffect(() => { applyOutcomeRef.current = applyCaptureOutcome; rememberRef.current = remember; });
+  useEffect(() => { applyOutcomeRef.current = applyCaptureOutcome; rememberRef.current = remember; vanFactsRef.current = vanFacts; });
   // SDK 차단/로드 실패 시 사용자가 paypal.me QR fallback 으로 전환 가능. error 발생 시
   // [QR 로 결제] 버튼 노출 → 클릭 시 PayPalQrPanel 렌더.
   const [useFallback, setUseFallback] = useState(false);
@@ -717,7 +726,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         captureInFlight.current = true;
         setCapturing(true);
         // Pointer first — if the capture request vanishes (tab close, network), the order is still known.
-        rememberRef.current({ orderID: data.orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType, ...(vanLabel ? { label: vanLabel, labelFor: currentUid() || '' } : {}) });
+        rememberRef.current({ orderID: data.orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType, ...(vanFactsRef.current ? { facts: vanFactsRef.current, factsFor: currentUid() || '' } : {}) });
         try {
           // PR-J fix: 글로벌 프로모 코드 (COCO5/COCO10/EARLY50) 사용량 increment 는
           // capturePaypalOrder runTransaction (L176-194) 가 처리. 여기서 promoCode 를
@@ -829,7 +838,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     itineraryData, lang, marketingConsent, memo, onPaymentSuccess, p.paypalCancel,
     p.paypalError, p.prepayErrors, passengers, pickupLocation, priceKRW, productType, promoApplied,
     promoCode, rateInfo, recovery, showPaypal, paypalReady, slotFields, termsAgreed, userEmail,
-    vehicleType, qrSession, checkoutKey, vanLabel,
+    vehicleType, qrSession, checkoutKey,
   ]);
 
   // ── SDK 준비 대기 헬퍼 ─────────────────────────────────────────
@@ -1117,9 +1126,10 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     };
     const cl = CONFIRM_LABELS[lang] ?? CONFIRM_LABELS.en;
     // Concert private van: the same rule sentences as under the form, in the mail and on the voucher.
-    const nextSteps = concertVan ? [cl.step1, cl.step2, ...(successData.van?.roundtrip ? [cl.step3] : []), String(p.vanBoard || '')] : [cl.step1, cl.step2, cl.step3];
+    const nextSteps = concertVan ? [cl.step1, cl.step2, ...(successData.productType === 'concert_van_roundtrip' ? [cl.step3] : []), String(p.vanBoard || '')] : [cl.step1, cl.step2, cl.step3];
     const serviceDate = concertVan ? '' : dateStart;
-    const bookedRows = successData.van && vanRows ? vanRows(successData.van) : [];
+    // Concert van: the rows carry the pickup time already, and like the name they are for the one who ordered.
+    const bookedRide = !concertVan ? successData.ride : contact?.ride && { ...contact.ride, time: undefined };
     const closeSuccess = () => { setShowSuccess(false); setSuccessData(null); setRateInfo(null); };
     
     return (
@@ -1160,13 +1170,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
                   <span className="text-white/80">{serviceDate}{dateEnd && dateEnd !== dateStart ? ` ~ ${dateEnd}` : ''}</span>
                 </div>
               )}
-              {bookedRows.map(([label, value]) => (
-                <div key={label} className="flex justify-between items-start text-sm gap-3">
-                  <span className="text-white/55 shrink-0">{label}</span>
-                  <span className="text-white/80 text-right min-w-0 break-words [overflow-wrap:anywhere]">{value}</span>
-                </div>
-              ))}
-              <ConfirmedPickupRows ride={successData.ride} lang={lang} />
+              {contact && <FactRows facts={contact.facts} className="text-sm" />}
+              <ConfirmedPickupRows ride={bookedRide} lang={lang} />
               <div className="flex justify-between items-center text-sm border-t border-white/[0.06] pt-3">
                 <span className="text-white/55">{cl.amount}</span>
                 <span className="text-xl font-bold text-emerald-400">${successData.amount} USD</span>
@@ -1253,7 +1258,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         </div>
         {notice && <p role="status" className="text-xs text-amber-200">{notice}</p>}
         <div className="flex justify-between text-xs text-white/70"><span>{rc.order}</span><span className="font-mono text-white/90">{recovery.orderID}</span></div>
-        {concertVan && recovery.label && !recovery.authRequired && recovery.labelFor === (authUserId || '') && <p className="text-xs text-white/90 whitespace-pre-line">{recovery.label}</p>}
+        {concertVan && recovery.facts && !recovery.authRequired && recovery.factsFor === (authUserId || '') && <FactRows facts={recovery.facts} className="text-xs" />}
         {error && <p className="text-xs text-red-300">{error}</p>}
         <div className="flex gap-2">
           <button type="button" onClick={checkSameOrder} disabled={reconciling || (!!concertVan && capturing) || recovery.authRequired === true}
