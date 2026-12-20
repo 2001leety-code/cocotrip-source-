@@ -303,11 +303,17 @@ describe('privacy policy articles', () => {
     for (const fact of facts) expect(line).toContain(fact);
   });
 
-  it('the cookie card says pressing dismiss also refuses visit counting, in every language', () => {
-    for (const [lang, quoted] of QUOTES) {
-      const card = cookieBanner(lang);
-      const button = lang === 'en' ? card.dismiss : lang === 'zh' ? `「${card.dismiss}」` : quoted(card.dismiss);
-      for (const text of [card.bodyShort, card.bodyBefore]) expect(text, lang).toContain(button);
+  // What the card promises: the start day, "unless you press <dismiss>", and the European rule.
+  it.each([
+    ['en', 'December 27', (b: string) => `unless you press ${b}`, 'in Europe, only after you accept'],
+    ['ko', '12월 27일부터', (b: string) => `'${b}'를 누르지 않으면`, '유럽은 동의하신 뒤에만'],
+    ['ja', '12月27日から', (b: string) => `「${b}」を押さない限り`, 'ヨーロッパでは同意した後のみ'],
+    ['zh', '自12月27日起', (b: string) => `除非您点击「${b}」`, '欧洲仅在您同意后'],
+  ] as const)('the cookie card says when and unless what visits are counted without cookies (%s)', (lang, day, unless, europe) => {
+    expect(VISIT_COUNT_START).toBe('2026-12-27');
+    const card = cookieBanner(lang);
+    for (const text of [card.bodyShort, card.bodyBefore]) {
+      for (const part of [day, unless(card.dismiss), europe]) expect(text).toContain(part);
     }
   });
 

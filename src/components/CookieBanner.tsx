@@ -58,16 +58,16 @@ export default function CookieBanner() {
           <div className="flex-1 min-w-0">
             <p className="text-[13px] sm:text-[14px] leading-relaxed text-ec-ink-2">
               {/* 2026-11-21 처리방침: "계속 쓰면 동의로 간주" 금지 — '동의'를 눌러야 통계가 켜진다(lib/consent.ts).
-                  쿠키 없는 방문 수(lib/visitCount.ts)는 '닫기' 뒤로 안 센다 — 그 규칙을 바꾸면 이 글부터 고친다.
+                  쿠키 없는 방문 수(lib/visitCount.ts)의 시작일·'닫기'·유럽 규칙을 바꾸면 이 글부터 고친다.
                   통계 업체·나라 = 처리방침 제6조(국외 이전) 표. */}
               <span className="sm:hidden">
-                {cb?.bodyShort || 'Visit analytics with cookies turn on only after you press Accept. If you press Dismiss, we do not count visits without cookies either.'}{' '}
+                {cb?.bodyShort || 'Visit analytics with cookies turn on only after you press Accept. From December 27, we count visits without cookies unless you press Dismiss (in Europe, only after you accept).'}{' '}
                 <a href="/privacy" className={linkCls}>{footer?.privacy || 'Privacy Policy'}</a>
                 {' · '}
                 <a href={PROVIDERS_HREF} className={linkCls}>{cb?.providersLink || 'Privacy Policy Article 6'}</a>
               </span>
               <span className="hidden sm:inline">
-                {cb?.bodyBefore || 'We use cookies. Visit analytics with cookies (GA4, PostHog) turn on only after you press Accept. If you press Dismiss, we do not count visits without cookies either. Booking and payment work either way. See our '}
+                {cb?.bodyBefore || 'We use cookies. Visit analytics with cookies (GA4, PostHog) turn on only after you press Accept. From December 27, we count visits without cookies unless you press Dismiss (in Europe, only after you accept). Booking and payment work either way. See our '}
                 <a href="/privacy" className={linkCls}>{footer?.privacy || 'Privacy Policy'}</a>
                 {cb?.bodyMiddle || '; the analytics companies and their countries are listed in '}
                 <a href={PROVIDERS_HREF} className={linkCls}>{cb?.providersLink || 'Privacy Policy Article 6'}</a>

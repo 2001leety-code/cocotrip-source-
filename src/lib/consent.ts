@@ -66,6 +66,19 @@ function readStored(): ConsentState {
   }
 }
 
+/**
+ * 저장해 둔 선택을 읽을 수 있는가. 못 읽는 브라우저의 'unset' 은 "아직 안 고름"이 아니라 "모름"이다 —
+ * '닫기'를 누른 손님일 수 있으므로, 'unset' 에도 무언가를 하는 코드(visitCount.ts)는 먼저 이것을 묻는다.
+ */
+export function canReadStoredConsent(): boolean {
+  try {
+    window.localStorage.getItem(STORAGE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function readConsent(): ConsentState {
   if (typeof window === 'undefined') return 'unset';
   // 메모리 우선: 저장이 막힌 브라우저에서도 이번 세션의 선택이 유지된다.

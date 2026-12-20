@@ -1561,12 +1561,12 @@
     "contact": "WhatsApp咨询"
   },
   "cookieBanner": {
-    "bodyBefore": "我们使用Cookie。只有在您点击「同意」后才会开启使用Cookie的访问分析（GA4、PostHog）。点击「关闭」后，我们也不会进行不使用Cookie的访问计数。不同意也可以正常预订和付款。详情请见",
+    "bodyBefore": "我们使用Cookie。只有在您点击「同意」后才会开启使用Cookie的访问分析（GA4、PostHog）。自12月27日起，除非您点击「关闭」，我们会在不使用Cookie的情况下统计访问次数（欧洲仅在您同意后）。不同意也可以正常预订和付款。详情请见",
     "bodyMiddle": "，分析服务商及所在国家见",
     "providersLink": "隐私政策第6条",
     "bodyProviders": "。如需请求删除数据，请联系 ",
     "bodyAfter": "。",
-    "bodyShort": "只有在您点击「同意」后才会开启使用Cookie的访问分析。点击「关闭」后，我们也不会进行不使用Cookie的访问计数。",
+    "bodyShort": "只有在您点击「同意」后才会开启使用Cookie的访问分析。自12月27日起，除非您点击「关闭」，我们会在不使用Cookie的情况下统计访问次数（欧洲仅在您同意后）。",
     "accept": "同意",
     "dismiss": "关闭",
     "settingsLink": "Cookie 与分析设置",

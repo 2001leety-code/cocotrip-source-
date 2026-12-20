@@ -99,7 +99,7 @@ describe('세도 되는가 — 판정 표', () => {
   it('이름이 Europe/ 로 시작하지 않는 유럽과 못 읽은 시간대도 동의 뒤에만 센다', () => {
     for (const timeZone of [
       'Asia/Nicosia', 'Asia/Famagusta', 'Atlantic/Reykjavik', 'Atlantic/Canary', 'Atlantic/Madeira', 'Atlantic/Azores',
-      'Atlantic/Faroe', 'Atlantic/Faeroe', 'Africa/Ceuta', 'Arctic/Longyearbyen', 'CET', 'EET', 'WET', 'UTC', '', undefined as unknown as string,
+      'Atlantic/Faroe', 'Atlantic/Faeroe', 'Africa/Ceuta', 'Arctic/Longyearbyen', 'Atlantic/Jan_Mayen', 'CET', 'EET', 'WET', 'UTC', 'Etc/UTC', 'Etc/GMT-1', 'Etc/Unknown', '', undefined as unknown as string,
     ]) {
       expect(canCountVisit({ ...ok, timeZone }), timeZone).toBe(false);
       expect(canCountVisit({ ...ok, timeZone, consent: 'accepted' }), timeZone).toBe(true);
@@ -223,6 +223,21 @@ describe('스크립트와 전송', () => {
     countPage('/');
     setConsent('accepted');
     expect(sent()).toHaveLength(1);
+  });
+
+  it('저장소를 못 읽는 브라우저: 고르지 않은 상태로 보이면 안 세고(전에 닫기를 눌렀을 수 있다), 동의하면 센다', async () => {
+    const blocked = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new DOMException('denied', 'SecurityError'); });
+    try {
+      const { countPage, countClick, setConsent } = await load();
+      countPage('/');
+      countClick('whatsapp_click', 'body');
+      expect(scriptTags()).toBe(0);
+      expect(window.vaq).toBeUndefined();
+      setConsent('accepted');
+      expect(sent()).toHaveLength(1);
+    } finally {
+      blocked.mockRestore();
+    }
   });
 
   for (const choice of ['dismissed', 'revoked'] as const) {

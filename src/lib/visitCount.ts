@@ -5,7 +5,7 @@
  * 그 전에는 스크립트 태그도 대기 줄도 없다. 손님 기기에는 아무것도 저장하지 않는다.
  * 여기서 난 오류는 밖으로 내보내지 않는다 — 예약 단추가 같은 클릭에서 부른다.
  */
-import { onConsentChange, readConsent, type ConsentState } from './consent';
+import { canReadStoredConsent, onConsentChange, readConsent, type ConsentState } from './consent';
 import { safePagePath } from './analyticsProps';
 
 declare global {
@@ -28,12 +28,12 @@ const PRODUCTION_HOSTS = ['cocotripkr.com', 'www.cocotripkr.com'];
 /** 이름이 `Europe/` 로 시작하지 않는 유럽 시간대. */
 const EUROPE_ELSEWHERE = [
   'Asia/Nicosia', 'Asia/Famagusta', 'Atlantic/Reykjavik', 'Atlantic/Canary', 'Atlantic/Madeira',
-  'Atlantic/Azores', 'Atlantic/Faroe', 'Atlantic/Faeroe', 'Africa/Ceuta', 'Arctic/Longyearbyen',
+  'Atlantic/Azores', 'Atlantic/Faroe', 'Atlantic/Faeroe', 'Atlantic/Jan_Mayen', 'Africa/Ceuta', 'Arctic/Longyearbyen',
 ];
 
 /**
  * 지금 세도 되는가. 닫기(`dismissed`)·철회(`revoked`)는 언제나 안 센다.
- * 유럽 시간대는 '동의' 뒤에만 — 못 읽거나 지역/도시 꼴이 아니면(CET·EET·UTC 등) 유럽으로 본다(안 세는 쪽).
+ * 유럽 시간대는 '동의' 뒤에만 — 못 읽거나 지역/도시 꼴이 아니면(CET·UTC·Etc/… 등) 유럽으로 본다(안 세는 쪽).
  */
 export function canCountVisit({ now, hostname, consent, timeZone }: {
   now: Date;
@@ -43,14 +43,16 @@ export function canCountVisit({ now, hostname, consent, timeZone }: {
 }): boolean {
   if (!(now.getTime() >= START_MS) || !PRODUCTION_HOSTS.includes(hostname)) return false;
   if (consent === 'accepted') return true;
-  const european = !timeZone?.includes('/') || timeZone.startsWith('Europe/') || EUROPE_ELSEWHERE.includes(timeZone);
+  const european = !timeZone?.includes('/') || /^(?:Europe|Etc)\//.test(timeZone) || EUROPE_ELSEWHERE.includes(timeZone);
   return consent === 'unset' && !european;
 }
 
 function allowedNow(): boolean {
+  const consent = readConsent();
+  if (consent === 'unset' && !canReadStoredConsent()) return false; // 전에 '닫기'를 눌렀는지 알 수 없다
   let timeZone = '';
   try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* 빈 값 = 유럽으로 본다 */ }
-  return canCountVisit({ now: new Date(), hostname: window.location.hostname, consent: readConsent(), timeZone });
+  return canCountVisit({ now: new Date(), hostname: window.location.hostname, consent, timeZone });
 }
 
 const FIXED_PAGES = [
