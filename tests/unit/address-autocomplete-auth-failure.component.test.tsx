@@ -2,6 +2,7 @@
 // 네이버 지도 인증 실패(키·도메인 거절)를 주소 칸이 알아채 "Mini map unavailable" 을 보이는지.
 // 모듈 깃발(authFailed)이 다른 시험으로 새지 않도록 이 시험만 따로 둔다.
 import React from 'react';
+import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AddressAutocomplete } from '../../src/components/charter/AddressAutocomplete';
@@ -86,5 +87,20 @@ describe('address mini map — SDK auth failure', () => {
     await act(async () => {});
     act(() => { w.navermap_authFailure!(); });
     expect(screen.getByRole('link', { name: 'View on Naver Map' })).toHaveAttribute('href', searchUrl(query));
+  });
+
+  it('in the concert van section the Yes button keeps its own word colour, not the one of its background', async () => {
+    const sheet = document.head.appendChild(document.createElement('style'));
+    sheet.textContent = readFileSync('src/styles/concert-van.css', 'utf8');
+    render(<div className="concert-van"><div className="cv-hotel"><AddressAutocomplete {...props} /></div></div>);
+    await search('Seoul');
+    fireEvent.click(screen.getByRole('button', { name: /Seoul Station/ }));
+    await act(async () => {});
+    // jsdom drops !important and lets inline colours win, unlike a browser: count the word colours of this sheet that reach each button.
+    const forced = (name: string) => [...sheet.sheet!.cssRules].filter((rule): rule is CSSStyleRule =>
+      'selectorText' in rule && Boolean((rule as CSSStyleRule).style.color) && screen.getByRole('button', { name }).matches((rule as CSSStyleRule).selectorText)).length;
+    expect(forced('Re-enter')).toBe(1);
+    expect(forced('Yes')).toBe(0);
+    sheet.remove();
   });
 });
