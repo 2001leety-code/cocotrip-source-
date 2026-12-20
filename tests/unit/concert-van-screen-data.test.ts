@@ -29,7 +29,7 @@ describe('rules in words', () => {
   it('hotel and phone: the screen gives the answer of the order check', () => {
     expect(isConcertVanHotel('Fixture Hotel', '서울특별시 중구 가상로 1')).toBe(true);
     for (const [name, address] of [['', '서울특별시 중구 가상로 1'], ['Fixture Hotel', '서울특별시 중구'], ['Fixture Hotel', '부산광역시 해운대구 가상로 2'], ['Fixture Hotel', '1 Gasang-ro, Jung-gu, Seoul']]) expect(isConcertVanHotel(name, address), address).toBe(false);
-    for (const phone of ['+00 000 000 0000', '010-0000-0000']) expect(isConcertVanPhone(phone), phone).toBe(true);
+    for (const phone of ['+999 000 000 000', '010-0000-0000']) expect(isConcertVanPhone(phone), phone).toBe(true);
     for (const phone of ['', '555 0100', '+1', 'call me']) expect(isConcertVanPhone(phone), phone).toBe(false);
   });
 

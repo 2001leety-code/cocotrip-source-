@@ -153,7 +153,7 @@ interface Props {
   concertVan?: { concertId: string; showDate: string; showTime: string; venueKey: string; hotelName: string; hotelAddress: string; phone: string; pickupTime?: string };
   /** Concert van: what the section around the button must know. `held` = an order is open or unresolved (the clock must not take the form away), `locked` = the payment is being confirmed. */
   onVanState?: (state: ConcertVanPayState) => void;
-  /** Concert van: this order as [name, value] rows, for the notice of an unfinished payment and the confirmation (the form may show another concert by then). See keepFacts. */
+  /** Concert van: this order as [name, value] rows, for the notice of an unfinished payment and the confirmation (the form may show another concert by then). */
   vanFacts?: [string, string][];
 }
 
@@ -199,23 +199,6 @@ const TEST_ACCOUNTS: string[] = ['2001leety@gmail.com'];
 function currentUid(): string | null { return firebaseAuth.currentUser?.uid || null; }
 function safeCanStart(fn: () => boolean): boolean { try { return fn() === true; } catch { return false; } }
 
-// Concert van: which concert an order was for. The server names it in no answer; only this tab keeps it, for the person who ordered
-//   (member id, '' = signed out). Signing out leaves the page, closing the tab ends it: the next person never reads it.
-const FACTS_KEY = 'cocotrip:concert-van-order';
-interface KeptFacts { orderID: string; uid: string; facts: [string, string][] }
-let keptFacts: KeptFacts | null = null; // storage full or off → at least until a reload
-function keepFacts(orderID: string, facts: [string, string][]) {
-  keptFacts = { orderID, uid: currentUid() || '', facts };
-  try { sessionStorage.setItem(FACTS_KEY, JSON.stringify(keptFacts)); } catch { /* see keptFacts */ }
-}
-function readFacts(orderID: string, uid: string): [string, string][] {
-  try {
-    const wanted = (kept: KeptFacts | null) => !!kept && kept.orderID === orderID && kept.uid === uid;
-    const kept = wanted(keptFacts) ? keptFacts : JSON.parse(sessionStorage.getItem(FACTS_KEY) || 'null') as KeptFacts | null;
-    return kept && wanted(kept) ? kept.facts.map(([name, value]) => [String(name), String(value)]) : [];
-  } catch { return []; }
-}
-
 function FactRows({ facts, className = '' }: { facts: [string, string][]; className?: string }) {
   return facts.map(([name, value]) => (
     <div key={name} className={`flex justify-between items-start gap-3 ${className}`}>
@@ -259,6 +242,10 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   const [showSuccess, setShowSuccess] = useState(false);
   const [successData, setSuccessData] = useState<SuccessData | null>(null);
   const pickupRef = useRef<PickupSnapshot | null>(null);
+  // Concert van: the facts of the open order, taken like pickupRef when it is made, with the member who asked for it. Only this open form knows them: no answer of the server
+  //   and no storage names the concert. After a reload the notice shows the order number, as for every product; the mail has the rest.
+  const [orderFacts, setOrderFacts] = useState<{ orderID: string; uid: string; facts: [string, string][] } | null>(null);
+  const factsOf = (orderID: string) => orderFacts && orderFacts.orderID === orderID && (!orderFacts.uid || orderFacts.uid === currentUid()) ? orderFacts.facts : [];
   // 🔴 무결성 불일치 = 예약 미확정(PAYMENT_REVIEW). 성공/실패와 구분되는 제3의 상태.
   //   paymentCaptured=false 면 돈이 실제로 안 빠진 경우(DECLINED 등) — 문구를 달리해야 한다.
   const [paymentReview, setPaymentReview] = useState<{ orderID: string; captureID: string; paymentCaptured: boolean } | null>(null);
@@ -318,7 +305,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       }
       clearRecovery(orderID);
       const result = outcome.data as { payerName?: string; payerEmail?: string; bookerName?: string; bookerEmail?: string; amount?: string };
-      const facts = concertVan ? readFacts(orderID, currentUid() || '') : [];
+      const facts = factsOf(orderID);
       if (fresh) {
         void posthogTrack('payment_completed', { planType: productType, amount: priceKRW, currency: 'KRW' });
         trackPaidConversion({ transactionId: orderID, productType, value: checkoutAmountUSD, currency: 'USD' });
@@ -409,14 +396,13 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   // and could re-trigger capture/reconcile work).
   const applyOutcomeRef = useRef(applyCaptureOutcome);
   const rememberRef = useRef(remember);
-  const vanFactsRef = useRef(vanFacts);
   // 2026-12-11 ①: booker (form) values read by onApprove at capture time. Not in checkoutKey or the button
   //   effect deps, so editing them never closes/re-renders the PayPal window; the ref keeps them current.
   const bookerRef = useRef({ bookerLastName, bookerFirstName, bookerEmail });
   useLayoutEffect(() => {
     bookerRef.current = { bookerLastName, bookerFirstName, bookerEmail };
   }, [bookerLastName, bookerFirstName, bookerEmail]);
-  useEffect(() => { applyOutcomeRef.current = applyCaptureOutcome; rememberRef.current = remember; vanFactsRef.current = vanFacts; });
+  useEffect(() => { applyOutcomeRef.current = applyCaptureOutcome; rememberRef.current = remember; });
   // SDK 차단/로드 실패 시 사용자가 paypal.me QR fallback 으로 전환 가능. error 발생 시
   // [QR 로 결제] 버튼 노출 → 클릭 시 PayPalQrPanel 렌더.
   const [useFallback, setUseFallback] = useState(false);
@@ -744,7 +730,6 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         setCapturing(true);
         // Pointer first — if the capture request vanishes (tab close, network), the order is still known.
         rememberRef.current({ orderID: data.orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType });
-        if (vanFactsRef.current) keepFacts(data.orderID, vanFactsRef.current);
         try {
           // PR-J fix: 글로벌 프로모 코드 (COCO5/COCO10/EARLY50) 사용량 increment 는
           // capturePaypalOrder runTransaction (L176-194) 가 처리. 여기서 promoCode 를
@@ -884,6 +869,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     const aiScoped = typeof canStart === 'function';
     if (canStart && !safeCanStart(canStart)) { setError(aiBlockedMessage()); return; }
     const checkoutStartUid = aiScoped ? currentUid() : null;
+    const orderedBy = currentUid() || '';
     let attemptId = "";
     const keyAtClick = checkoutKey; // C-2: the values this create request carries
     orderRequestInFlight.current = true;
@@ -1035,6 +1021,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       orderKeyRef.current = keyAtClick;
       openOrderRef.current = d.orderID;
       pickupRef.current = snapshotPickup(d.orderID, { productType, pickupTime, pickupLocation, itineraryData, memo, airport, lang, dateStart });
+      if (vanFacts) setOrderFacts({ orderID: d.orderID, uid: orderedBy, facts: vanFacts });
       setRateInfo(d);
       setPaypalReady(true);
       // GA4 begin_checkout: 주문 생성 성공 → 결제창 진입 시점. "결제진입→구매" 전환율 측정(GA_ID 미설정 시 no-op).
@@ -1276,7 +1263,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         </div>
         {notice && <p role="status" className="text-xs text-amber-200">{notice}</p>}
         <div className="flex justify-between text-xs text-white/70"><span>{rc.order}</span><span className="font-mono text-white/90">{recovery.orderID}</span></div>
-        {concertVan && !recovery.authRequired && <div className="space-y-2 empty:hidden"><FactRows facts={readFacts(recovery.orderID, authUserId || '')} className="text-xs" /></div>}
+        {concertVan && !recovery.authRequired && <div className="space-y-2 empty:hidden"><FactRows facts={factsOf(recovery.orderID)} className="text-xs" /></div>}
         {error && <p className="text-xs text-red-300">{error}</p>}
         <div className="flex gap-2">
           <button type="button" onClick={checkSameOrder} disabled={reconciling || (!!concertVan && capturing) || recovery.authRequired === true}

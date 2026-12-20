@@ -84,7 +84,6 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T13:00:00Z') }); // 22:00 on 30 December in Korea
   vi.clearAllMocks();
   localStorage.clear();
-  sessionStorage.clear();
   fake.concerts = CONCERTS;
   fake.coupons = [];
   fake.user = null;
@@ -410,22 +409,19 @@ describe('while a payment is being confirmed', () => {
     expect(await pay()).toBeEnabled();
   });
 
-  it('an unfinished payment names its own concert, also when the form shows another one and after a reload', async () => {
-    const first = await show();
+  it('an unfinished payment names its own concert, also when the form shows another one by then', async () => {
+    await show();
     const facts = ['Concert: Fixture One — Fixture One Tour', 'Show starts: 2027-01-02 18:00 (Korea time)', 'Venue: KSPO DOME', `${c.ride}: ${c.roundtrip}`, `${c.pickup}: 14:30 KST`];
     const notice = () => factsIn(document.querySelector('.customer-paypal-recovery'));
     fireEvent.click(await complete(ROUND, 'Fixture One', 0, '14:30'));
     await waitFor(() => expect(buttons.length).toBeGreaterThan(0));
     answer(202, { ok: false, code: 'PAYMENT_RECOVERY_PENDING', finalized: false, orderID: 'ORD-1', paymentStatus: 'CAPTURE_UNKNOWN' });
     await act(() => buttons[buttons.length - 1].onApprove({ orderID: 'ORD-1' }));
-    for (const reload of [false, true]) {
-      if (reload) { first.unmount(); await show(); } else fireEvent.click(button(c.change));
-      fireEvent.click(row('Fixture Two'));
-      fireEvent.click(button(new RegExp(`^${c.roundtrip}`)));
-      await screen.findByRole('button', { name: 'Check this order' }, { timeout: 15_000 });
-      expect(notice()).toEqual(expect.arrayContaining(facts));
-    }
-    // The answer of the server names no concert: the confirmation shows what this browser kept, not what the form shows now.
+    fireEvent.click(button(c.change));
+    fireEvent.click(row('Fixture Two'));
+    fireEvent.click(button(new RegExp(`^${c.roundtrip}`)));
+    expect(notice()).toEqual(expect.arrayContaining(facts));
+    // The answer of the server names no concert: the confirmation shows what was ordered, not what the form shows now.
     answer(200, final());
     fireEvent.click(button('Check this order'));
     const dialog = await screen.findByRole('dialog');
@@ -440,9 +436,8 @@ describe('while a payment is being confirmed', () => {
     await waitFor(() => expect(buttons.length).toBeGreaterThan(0));
     answer(202, { ok: false, code: 'PAYMENT_RECOVERY_PENDING', finalized: false, orderID: 'ORD-1', paymentStatus: 'CAPTURE_UNKNOWN' });
     await act(() => buttons[0].onApprove({ orderID: 'ORD-1' }));
-    expect(JSON.stringify({ ...localStorage }), 'what outlives the tab names the order, not the concert').toMatch(/^(?!.*(Fixture|KSPO|14:30)).*ORD-1/);
-    // Signing out leaves the page (Header.tsx); another member signs in and opens it again in the same tab.
-    first.unmount();
+    expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }]), 'what outlives the page names the order, not the concert').toMatch(/^(?!.*(Fixture|KSPO|14:30)).*ORD-1/);
+    first.unmount(); // signing out leaves the page (Header.tsx)
     for (const user of [null, { uid: 'two' }]) {
       cleanup();
       fake.user = user;
@@ -472,18 +467,6 @@ describe('while a payment is being confirmed', () => {
     first.rerender(page('two@example.invalid'));
     expect(dialog()).toContain('ORD-1');
     expect(dialog()).not.toMatch(/Fixture One|Guest Name Hotel|14:30|p@example/);
-  });
-
-  it('broken facts in the tab storage: the notice is still there', async () => {
-    for (const facts of [undefined, 'x', [1, ['a']], {}]) {
-      cleanup();
-      localStorage.setItem('cocotrip:payment-recovery:single', JSON.stringify({ orderID: 'ORD-1', flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType: ROUND, updatedAt: 1 }));
-      sessionStorage.setItem('cocotrip:concert-van-order', JSON.stringify({ orderID: 'ORD-1', uid: '', facts }));
-      await show();
-      fireEvent.click(row('Fixture Two'));
-      fireEvent.click(button(new RegExp(`^${c.roundtrip}`)));
-      expect(await screen.findByRole('button', { name: 'Check this order' }, { timeout: 15_000 })).toBeTruthy();
-    }
   });
 
   it('a refusal at that moment goes away as soon as another pickup time is chosen', async () => {
@@ -565,18 +548,17 @@ describe('an order that is no longer the open one', () => {
     expect(await pay()).toBeEnabled();
   });
 
-  it('checked again after a reload: the confirmation still shows the day and the hotel pickup step', async () => {
+  it('checked again after a reload: confirmed with the order number and the hotel pickup step, no concert of the form taken for the booked one', async () => {
     localStorage.setItem('cocotrip:payment-recovery:single', JSON.stringify({ orderID: 'ORD-9', flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType: ROUND, updatedAt: 1 }));
-    sessionStorage.setItem('cocotrip:concert-van-order', JSON.stringify({ orderID: 'ORD-9', uid: '', facts: [['Concert', 'Fixture One — Fixture One Tour'], ['Show starts', '2027-01-03 18:00 (Korea time)']] }));
     await show();
     fireEvent.click(row('Fixture One'));
     fireEvent.click(button(new RegExp(`^${c.roundtrip}`)));
     reply('', final('ORD-9'));
     fireEvent.click(await screen.findByRole('button', { name: 'Check this order' }, { timeout: 15_000 }));
     const dialog = await screen.findByRole('dialog');
-    expect(dialog.textContent).toContain('2027-01-03 18:00');
-    expect(dialog.textContent, 'what was really booked').toContain('Fixture One Tour');
+    expect(dialog.textContent).toContain('ORD-9');
     expect(dialog.textContent, 'the hotel pickup step').toContain(PICKUP_STEP);
+    expect(dialog.textContent).not.toMatch(/Fixture|KSPO|2027/);
   });
 
   it('a return ride is never told to wait for the driver at a pickup point', async () => {

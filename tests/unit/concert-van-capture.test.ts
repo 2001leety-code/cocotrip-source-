@@ -13,7 +13,7 @@ vi.mock('firebase-admin/firestore', async () => {
   const { TS } = await import('./helpers/payment-recovery-fixture');
   return { FieldValue: { serverTimestamp: () => TS } };
 });
-vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ verifyIdToken: async (token: string) => ({ uid: token, email: `${token}@Example.invalid` }) }) }));
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ verifyIdToken: async (token: string) => ({ uid: token, email: `${token}@Example.invalid`, email_verified: !token.startsWith('unproven') }) }) }));
 vi.mock('firebase-admin/app', () => ({ getApps: () => [{}] }));
 vi.mock('../../api/_shared/paypal.js', () => ({ getPaypalAccessToken: async () => { effects.duringLogin(); return { accessToken: 'tok', baseUrl: 'https://paypal.invalid' }; }, resolveIsSandbox: () => false }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => effects.store.db }));
@@ -275,6 +275,13 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
     expect((await call()).status).toBe(200);
     expect(db.rows.get(`bookings/${ORDER}`), 'signed out: an address in the request is nobody we know').toMatchObject({ userEmail: '', uid: null });
+  });
+
+  it('a member whose e-mail was never confirmed: the account is kept, the address is not', async () => {
+    seed(code, { ownerUid: 'unproven-1' });
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
+    expect((await call(LIES, { authorization: 'Bearer unproven-1' })).status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ userEmail: '', uid: 'unproven-1' });
   });
 
   it('PayPal took another amount: the operator gets the whole ride to book by hand', async () => {

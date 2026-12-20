@@ -87,7 +87,7 @@ function phoneText(value) {
   const phone = text(value).normalize('NFKC').trim();
   if (!/^\+?[\d ()-]+$/.test(phone)) return '';
   const digits = phone.replace(/\D/g, '');
-  if (phone[0] === '+' && !digits.startsWith('82')) return digits.length >= 8 && digits.length <= 15 ? phone : '';
+  if (phone[0] === '+' && !digits.startsWith('82')) return /^[1-9]\d{7,14}$/.test(digits) ? phone : ''; // no country code starts with 0
   return KOREAN_PHONE.test(phone[0] === '+' ? digits.replace(/^820?/, '0') : digits) ? phone : ''; // "+82 10 …" and "+82 (0)10 …" are 010 …
 }
 

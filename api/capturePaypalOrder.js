@@ -58,7 +58,7 @@ async function verifyTokenEmail(authHeader) {
       : undefined;
     if (process.env.VERCEL_ENV === 'preview' ? !app : !getApps().length) return null;
     const decoded = await getAuth(app).verifyIdToken(m[1], true);
-    return (decoded.email || '').toLowerCase().trim() || null;
+    return (decoded.email_verified === true && (decoded.email || '').toLowerCase().trim()) || null;
   } catch {
     return null;
   }

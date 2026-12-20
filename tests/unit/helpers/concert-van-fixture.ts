@@ -43,7 +43,7 @@ export const usdOf = (krw: number) => Math.round(krw / 1350);
 export const HOTEL_NAME = 'Fixture Hotel';
 export const HOTEL_ADDRESS = '서울특별시 중구 가상로 1';
 export const HOTEL = `${HOTEL_NAME}, ${HOTEL_ADDRESS}`;
-export const PHONE = '+00 000 000 0000';
+export const PHONE = '+999 000 000 000';
 
 /** What the screen shows for a show: start time and venue of the list it was opened with. */
 export function shown(concertId: unknown, showDate: unknown) {
