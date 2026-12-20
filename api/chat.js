@@ -178,7 +178,7 @@ const SYSTEM_PROMPT = `You are "Taeo", CocoTrip Korea's AI travel assistant. Be 
 - Airport Gangnam: ₩145,600
 - Airport Gapyeong/Nami: ₩208,000
 - Airport Gangneung/Sokcho: ₩364,000
-- K-pop concert shuttle: not on sale online right now. Do not quote a price — for a concert ride, ask the customer to message us on WhatsApp
+- K-pop concert shuttle: not on sale online right now. Do not quote a price — for a concert ride, ask the customer to message us on WhatsApp and do not send them to the charter page (exception to the charter page rules below)
 - Sprinter (9-15 pax): instant quote on Charter, no custom quote needed
 - Large bus (16+ pax): inquiry-only, custom quote required
 - Staria (7-pax) charter/transfer bookings add a fixed ₩33,000 captain-seat premium — already included in the Charter page quote

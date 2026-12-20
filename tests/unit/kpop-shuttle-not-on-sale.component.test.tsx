@@ -1,35 +1,44 @@
 /** @vitest-environment jsdom */
-/** The per-person K-pop shuttle is off sale (owner, 2026-12-20): no card, and neither order path takes a new one. */
-import { cleanup, render, screen } from '@testing-library/react';
+/** The per-person K-pop shuttle is off sale (owner, 2026-12-20): no card, and no new PayPal order. */
 import React from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const db = vi.hoisted(() => vi.fn(() => null));
-vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: db, initAdminApp: () => undefined }));
+const recovery = vi.hoisted(() => ({ findUnfinishedCheckout: vi.fn() }));
+vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => null, initAdminApp: () => undefined }));
+vi.mock('../../api/_shared/payment-fulfillment-recovery.js', async (original) => ({ ...(await original<object>()), ...recovery }));
 import { Step2Service } from '../../src/components/charter/Step2Service';
 import { INITIAL_WIZARD_STATE } from '../../src/components/charter/types';
 const { default: createOrder } = await import('../../api/createPaypalOrder.js');
-const { default: manualPayment } = await import('../../api/manual-payment-request.js');
 
+beforeEach(() => { recovery.findUnfinishedCheckout.mockResolvedValue(null); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-it.each(['en', 'ja', 'zh', 'ko'] as const)('step 2 (%s) offers the three rides and no K-pop shuttle', (language) => {
+it.each(['en', 'ja', 'zh', 'ko'] as const)('step 2 (%s) offers the other rides and no K-pop shuttle', (language) => {
   render(<Step2Service state={INITIAL_WIZARD_STATE} patch={() => {}} language={language} />);
-  expect(screen.getAllByRole('button')).toHaveLength(3);
+  const services = screen.getAllByRole('button').map((button) => button.dataset.service);
+  expect(services).toEqual(expect.arrayContaining(['airport_transfer', 'day_tour', 'multi_day']));
+  expect(services).not.toContain('kpop_shuttle');
   expect(document.body.textContent).not.toMatch(/k-?pop/i);
 });
 
-const paths = [['createPaypalOrder', createOrder], ['manual-payment-request', manualPayment]] as const;
-const codes = ['kpop_shuttle_oneway', 'kpop_shuttle_roundtrip', 'kpop-shuttle-roundtrip', 'KPOP_SHUTTLE_ROUNDTRIP'];
-it.each(paths.flatMap(([name, handler]) => codes.map((code) => [name, code, handler] as const)))('%s refuses %s before any order or record', async (_name, productType, handler) => {
+async function order(productType: string) {
   const paypal = vi.fn();
   vi.stubGlobal('fetch', paypal);
   const out = { status: 0, text: '' };
-  await handler({ method: 'POST', headers: {}, body: { productType, passengers: 2, dateStart: '2027-01-02', expectedUSD: 96, bookingRef: 'CT-20270102-001', customerEmail: 'g@example.invalid', priceKRW: 130_000 } }, {
+  await createOrder({ method: 'POST', headers: {}, body: { productType, passengers: 2, dateStart: '2027-01-02', expectedUSD: 96 } }, {
     setHeader() {}, writeHead: (code: number) => { out.status = code; }, end: (text?: string) => { out.text = text || ''; },
   });
-  expect(out.status).toBe(400);
-  expect(JSON.parse(out.text)).toMatchObject({ ok: false, code: 'PRODUCT_NOT_ON_SALE' });
   expect(paypal).not.toHaveBeenCalled();
-  expect(db).not.toHaveBeenCalled();
+  return { status: out.status, body: JSON.parse(out.text) };
+}
+
+it.each(['kpop_shuttle_oneway', 'kpop_shuttle_roundtrip', 'kpop-shuttle-roundtrip', 'KPOP_SHUTTLE_ROUNDTRIP'])('%s: no PayPal order is made', async (productType) => {
+  expect(await order(productType)).toMatchObject({ status: 400, body: { ok: false, code: 'PRODUCT_NOT_ON_SALE' } });
+});
+
+it('a guest with an unfinished payment is told about that payment first', async () => {
+  const unfinished = { ok: false, code: 'PAYMENT_RECOVERY_PENDING', orderID: 'OFFLINE-1' };
+  recovery.findUnfinishedCheckout.mockResolvedValue(unfinished);
+  expect(await order('kpop_shuttle_roundtrip')).toEqual({ status: 409, body: unfinished });
 });

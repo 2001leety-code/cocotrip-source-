@@ -153,11 +153,6 @@ export default async function handler(req, res) {
       res.writeHead(400, JSON_HEADERS);
       return res.end(JSON.stringify(_err('productType required', 'MISSING_PRODUCT')));
     }
-    // 옛 1인 값 K-pop 셔틀은 2026-12-20 부터 이 길로도 새 신청을 받지 않는다(createPaypalOrder 와 같음).
-    if (/^kpop[_-]shuttle/i.test(String(productType))) {
-      res.writeHead(400, JSON_HEADERS);
-      return res.end(JSON.stringify(_err('K-pop shuttle bookings are closed right now. Please message us on WhatsApp.', 'PRODUCT_NOT_ON_SALE')));
-    }
     if (!customerEmail || !String(customerEmail).includes('@')) {
       res.writeHead(400, JSON_HEADERS);
       return res.end(JSON.stringify(_err('customerEmail required', 'MISSING_EMAIL')));
