@@ -92,8 +92,7 @@ describe('PR #446 W-H18 — NotFoundPage SEO + UX', () => {
   });
 
   it('falls back to en when language is unknown (defensive)', () => {
-    expect(notFoundSrc).toMatch(/resolveNotFoundLanguage\(language\)/);
-    expect(notFoundSrc).toMatch(/NOT_FOUND_COPY\[lang\]\s*\|\|\s*NOT_FOUND_COPY\.en/);
+    expect(notFoundSrc).toMatch(/NOT_FOUND_COPY\[language\]\s*\|\|\s*NOT_FOUND_COPY\.en/);
   });
 
   it('sets aria-labelledby on <main> for screen readers', () => {

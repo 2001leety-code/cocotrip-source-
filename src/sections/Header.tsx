@@ -15,6 +15,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { Language, Translations } from '@/i18n';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useAuth } from '@/hooks/useAuth';
+import { useLanguage } from '@/hooks/useLanguage';
 import { auth, signInWithGoogle } from '@/lib/firebase-auth';
 import { signOut } from 'firebase/auth';
 import { LoyaltyBadge } from '@/components/LoyaltyBadge';
@@ -56,7 +57,7 @@ interface HeaderProps {
   onLanguageChange: (lang: Language) => void;
 }
 
-const languages = [
+const LANGUAGE_LABELS: { code: Language; label: string; short: string }[] = [
   { code: 'ko', label: '한국어', short: 'KO' },
   { code: 'en', label: 'English', short: 'EN' },
   { code: 'ja', label: '日本語', short: 'JA' },
@@ -146,6 +147,8 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const isMobile = useIsMobile();
+  const { languages: allowedLanguages } = useLanguage();
+  const languages = LANGUAGE_LABELS.filter((l) => allowedLanguages.includes(l.code));
   const isCompactViewport = useIsCompactViewport();
   const { user } = useAuth();
   const isAdmin = !!(user?.email && ADMIN_EMAIL && user.email.toLowerCase() === ADMIN_EMAIL);
@@ -203,7 +206,7 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
 
   const handleLangChange = (code: Language) => {
     onLanguageChange(code);
-    const label = languages.find(l => l.code === code)?.label || code;
+    const label = LANGUAGE_LABELS.find(l => l.code === code)?.label || code;
     setLangToast(label);
     if (langToastTimer.current) clearTimeout(langToastTimer.current);
     langToastTimer.current = setTimeout(() => setLangToast(null), 2000);
@@ -299,7 +302,7 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
   ];
 
   const isActive = (path: string) => location.pathname === path;
-  const languageShort = languages.find((l) => l.code === language)?.short || 'EN';
+  const languageShort = LANGUAGE_LABELS.find((l) => l.code === language)?.short || 'EN';
   const isTours = isToursPath(location.pathname);
   const toursCopy = TOURS_BACKGROUND_COPY[language] || TOURS_BACKGROUND_COPY.en;
   // 공유 플랜(고객 제안서, /my-plans/{id}?shared=1)에서는 앱 chrome(BETA·검색·Wishlist·Cart) 숨김 —
@@ -460,7 +463,7 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
                 {languages.map((lang) => (
                   <DropdownMenuItem
                     key={lang.code}
-                    onClick={() => handleLangChange(lang.code as Language)}
+                    onClick={() => handleLangChange(lang.code)}
                     className={`${POPOVER_ITEM_CLS} justify-between ${language === lang.code ? 'text-ec-brand font-semibold' : ''}`}
                   >
                     <span>{lang.label}</span>
@@ -701,7 +704,7 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
                 {languages.map((lang) => (
                   <button
                     key={lang.code}
-                    onClick={() => { handleLangChange(lang.code as Language); }}
+                    onClick={() => { handleLangChange(lang.code); }}
                     aria-pressed={language === lang.code}
                     className={`min-h-[44px] px-4 rounded-ec-sm text-[13px] font-semibold border transition-colors duration-ec-base ease-ec-standard ${
                       language === lang.code

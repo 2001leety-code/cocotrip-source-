@@ -442,6 +442,14 @@ async function openContext(browser, run, cell, extra) {
       localStorage.setItem('cocotrip_lang', lang);
       localStorage.setItem('coco_promo_banner_dismissed_v1', 'true');
       localStorage.setItem('cocotrip_cookie_consent', 'dismissed');
+      // Korean customer pages are the admin's view. Same as ../lib/koreanAdminBrowser.mjs, written out because the
+      // offline guard pins this file and its inputs by name.
+      if (lang === 'ko') {
+        const read = Storage.prototype.getItem;
+        Storage.prototype.getItem = function getItem(key) {
+          return key === 'cocotrip_admin_confirmed' ? '1' : read.call(this, key);
+        };
+      }
     } catch { /* storage unavailable: language falls back, html lang check records it */ }
   }, { origin: base.origin, lang: cell.lang });
 

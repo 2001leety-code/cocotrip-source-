@@ -1,6 +1,7 @@
 import { Component, type ReactNode, type ErrorInfo } from 'react';
 import { MessageCircle } from 'lucide-react';
-import { translations, type Language } from '@/i18n';
+import { translations } from '@/i18n';
+import { customerLanguage, isKoreanAllowed } from '@/lib/languageAccess';
 import { captureException } from '@/lib/sentry';
 import { EcError } from '@/components/ui/states';
 
@@ -12,15 +13,6 @@ interface State {
   hasError: boolean;
   error: Error | null;
   componentStack: string | null;
-}
-
-/** Detect language from localStorage (same logic as useLanguage hook) */
-function detectLang(): Language {
-  try {
-    const saved = window.localStorage.getItem('cocotrip_lang') as Language | null;
-    if (saved && ['ko', 'en', 'ja', 'zh'].includes(saved)) return saved;
-  } catch { /* ignore */ }
-  return 'en';
 }
 
 /**
@@ -67,7 +59,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
-      const lang = detectLang();
+      const lang = customerLanguage(isKoreanAllowed(window.location.pathname));
       const t = translations[lang].errorBoundary;
       const isDev = import.meta.env.DEV;
 

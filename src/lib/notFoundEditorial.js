@@ -1,4 +1,6 @@
-export const NOT_FOUND_LANGUAGES = Object.freeze(['en', 'ko', 'ja', 'zh']);
+// The server cannot know who the admin is, so its page has no Korean: no KO link, and `?lang=ko` falls through to the
+// browser's language. NOT_FOUND_COPY.ko stays for the app's own 404 (src/pages/NotFoundPage.tsx), where the admin reads it.
+export const NOT_FOUND_LANGUAGES = Object.freeze(['en', 'ja', 'zh']);
 
 export const NOT_FOUND_COPY = Object.freeze({
   en: Object.freeze({

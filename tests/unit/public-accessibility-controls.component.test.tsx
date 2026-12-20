@@ -23,6 +23,7 @@ vi.mock('../../src/components/PwaInstallButton', () => ({ PwaInstallButton: () =
 vi.mock('../../src/components/charter/AddressAutocomplete', () => ({ AddressAutocomplete: () => null }));
 
 import { Header } from '../../src/sections/Header';
+import { LanguageProvider } from '../../src/hooks/useLanguage';
 import { CapabilityLedger } from '../../src/sections/home/CapabilityLedger';
 import { CocoStepper } from '../../src/components/coco/CocoUI';
 import { Step1Origin } from '../../src/components/charter/Step1Origin';
@@ -48,6 +49,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 const LANGS: Language[] = ['ko', 'en', 'ja', 'zh'];
@@ -77,7 +79,8 @@ describe('public header accessible names', () => {
     const t = await loadLocale('en');
     const onLanguageChange = vi.fn();
     const user = userEvent.setup();
-    render(<MemoryRouter><Header language="en" t={t} onLanguageChange={onLanguageChange} /></MemoryRouter>);
+    localStorage.setItem('cocotrip_admin_confirmed', '1'); // Korean is in the admin's menu only
+    render(<MemoryRouter><LanguageProvider><Header language="en" t={t} onLanguageChange={onLanguageChange} /></LanguageProvider></MemoryRouter>);
     screen.getByRole('button', { name: `EN · ${t.nav.language}` }).focus();
     await user.keyboard('{Enter}');
     const korean = screen.getByRole('menuitem', { name: '한국어' });

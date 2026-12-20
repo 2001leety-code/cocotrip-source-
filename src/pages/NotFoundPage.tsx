@@ -4,16 +4,11 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { Header } from '@/sections/Header';
 import { Footer } from '@/sections/Footer';
 import { usePageMeta } from '@/hooks/usePageMeta';
-import {
-  NOT_FOUND_COPY,
-  NOT_FOUND_EDITORIAL_CSS,
-  resolveNotFoundLanguage,
-} from '@/lib/notFoundEditorial.js';
+import { NOT_FOUND_COPY, NOT_FOUND_EDITORIAL_CSS } from '@/lib/notFoundEditorial.js';
 
 export default function NotFoundPage() {
   const { language, t, changeLanguage } = useLanguage();
-  const lang = resolveNotFoundLanguage(language) as keyof typeof NOT_FOUND_COPY;
-  const copy = NOT_FOUND_COPY[lang] || NOT_FOUND_COPY.en;
+  const copy = NOT_FOUND_COPY[language] || NOT_FOUND_COPY.en;
 
   usePageMeta({
     title: copy.title,

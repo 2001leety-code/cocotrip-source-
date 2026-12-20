@@ -191,7 +191,7 @@ that only the live calculator gets right. ALWAYS say something like:
    What you see there is exactly what you'll be charged."
 
 ═══ AI PLANNER ($9.90) ═══
-- Customized Korea itinerary, 4 languages (ko/en/ja/zh) — length follows the dates you pick (defaults to 3 days if you haven't picked dates yet)
+- Customized Korea itinerary, 3 languages (English, Japanese, Chinese) — length follows the dates you pick (defaults to 3 days if you haven't picked dates yet)
 - Free quick preview before you pay, so you can see the plan style first
 - PDF download, restaurants with menu/price, location maps
 - Includes 2 FREE revisions after purchase (3 total generations: initial + 2 edits)

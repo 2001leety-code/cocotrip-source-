@@ -1084,7 +1084,7 @@ const MENU_HREFS = [
 ];
 for (const language of LANGUAGES) {
   for (const width of [390, 1024]) {
-    test(`${language} ${width} home menu keeps every link, 44px targets, 4 languages and no overflow`, async ({ page }) => {
+    test(`${language} ${width} home menu keeps every link, 44px targets, its languages and no overflow`, async ({ page }) => {
       const { pageErrors } = await setupPage(page, language);
       await page.setViewportSize({ width, height: 900 });
       await gotoHome(page);
@@ -1093,7 +1093,7 @@ for (const language of LANGUAGES) {
       await expect(dialog).toBeVisible();
 
       for (const href of MENU_HREFS) await expect(dialog.locator(`a[href="${href}"]`).first()).toBeAttached();
-      await expect(dialog.locator('button[aria-pressed]')).toHaveCount(4);
+      await expect(dialog.locator('button[aria-pressed]')).toHaveCount(language === 'ko' ? 4 : 3); // Korean: admin only
       await expect(dialog.locator('button[aria-pressed="true"]')).toHaveCount(1);
 
       const small = await dialog.evaluate((el) => [...el.querySelectorAll('a, button')]

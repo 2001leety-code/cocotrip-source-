@@ -59,8 +59,8 @@ test('language switch triggers translation and blocks PDF', async ({ page }) => 
     await desktopLangBtn.click();
 
     // Select a different language
-    const targetLang = originalLang === 'EN' ? 'KO' : 'EN';
-    const langOption = page.locator(`[data-lang="${targetLang}"], button:has-text("${targetLang === 'EN' ? 'English' : '한국어'}")`).first();
+    const targetLang = originalLang === 'EN' ? 'JA' : 'EN';
+    const langOption = page.locator(`[data-lang="${targetLang}"], button:has-text("${targetLang === 'EN' ? 'English' : '日本語'}")`).first();
 
     if (await langOption.isVisible()) {
       await langOption.click();
@@ -73,7 +73,7 @@ test('language switch triggers translation and blocks PDF', async ({ page }) => 
 
     if (await langSelector.isVisible()) {
       const currentVal = await langSelector.inputValue();
-      const targetVal = currentVal === 'en' ? 'ko' : 'en';
+      const targetVal = currentVal === 'en' ? 'ja' : 'en';
       await langSelector.selectOption(targetVal);
       await page.waitForTimeout(1000);
     }

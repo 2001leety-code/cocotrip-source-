@@ -181,6 +181,8 @@ for (const viewport of VIEWPORTS) {
         });
       }
 
+      // The server page has no Korean (it cannot know the admin): ?lang=ko falls through to the browser's English.
+      const serverLanguage = language === 'ko' ? 'en' : language;
       const serverPath = usesRemoteServer()
         ? `/not-a-real-page-editorial-${viewport.label}-${language}?lang=${language}`
         : `/not-found-server-fixture?lang=${language}`;
@@ -188,11 +190,11 @@ for (const viewport of VIEWPORTS) {
       const serverResponse = await page.goto(serverPath, { waitUntil: 'domcontentloaded' });
       expect(serverResponse?.status()).toBe(404);
       expect(serverResponse?.headers()['x-robots-tag']).toBe('noindex, nofollow');
-      expect(serverResponse?.headers()['content-language']).toBe(language);
+      expect(serverResponse?.headers()['content-language']).toBe(serverLanguage);
       expect(serverResponse?.headers().vary).toContain('Accept-Language');
       await expect(page.getByTestId('not-found-server')).toBeVisible();
-      await expect(page.getByRole('heading', { level: 1, name: COPY[language] })).toBeVisible();
-      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      await expect(page.getByRole('heading', { level: 1, name: COPY[serverLanguage] })).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('lang', serverLanguage);
       await expect(page.locator('[data-recovery-link]')).toHaveCount(3);
       await assertEditorialGeometry(page);
       await assertVisibleFocus(page);

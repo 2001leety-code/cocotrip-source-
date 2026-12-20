@@ -129,7 +129,7 @@ function GoogleMark() {
 }
 
 export default function AssistantPage() {
-  const { language, changeLanguage } = useLanguage();
+  const { language, languages, changeLanguage } = useLanguage();
   const [searchParams] = useSearchParams();
   const fixture = import.meta.env.DEV ? getAssistantFixture(searchParams.get('__fixture')) : null;
   const session = useChatSession(language, fixture === null);
@@ -217,7 +217,7 @@ export default function AssistantPage() {
             </div>
           </div>
           <div className="assistant-editorial-languages" role="group" aria-label={ui.chooseLanguage}>
-            {LANG_CHIPS.map((chip) => (
+            {LANG_CHIPS.filter((chip) => languages.includes(chip.code)).map((chip) => (
               <button
                 key={chip.code}
                 type="button"

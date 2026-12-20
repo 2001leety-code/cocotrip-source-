@@ -31,6 +31,7 @@ import {
   assertNoPaidApiAttempts,
   installPaidApiGuard,
 } from './paid-api-network-guard';
+import { koreanMeansAdminBrowser } from '../../../scripts/lib/koreanAdminBrowser.mjs';
 
 export { ANALYTICS_HOSTS, isAnalyticsUrl } from './analytics-network-guard';
 export type { AnalyticsTraffic } from './analytics-network-guard';
@@ -45,6 +46,8 @@ export const test = base.extend<{ analytics: AnalyticsTraffic }>({
   context: async ({ context }, provide) => {
     const analytics = await installAnalyticsGuard(context);
     const paidApi = await installPaidApiGuard(context);
+    // 한국어 = 관리자 전용(2026-12-20). 스펙이 ko 를 저장하면 관리자 브라우저로 본다 — 한국어 화면 검사는 그대로 남는다.
+    await context.addInitScript(koreanMeansAdminBrowser);
     trafficByContext.set(context, analytics);
     await provide(context);
     trafficByContext.delete(context);

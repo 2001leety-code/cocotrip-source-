@@ -10,7 +10,7 @@ const state = vi.hoisted(() => ({
  uiUnsub:vi.fn(), completionUnsub:vi.fn(), throwCompletion:false, refs:[] as unknown[],
 }));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:state.user,loading:false})}));
-vi.mock('@/hooks/useLanguage',async()=>{const {default:en}=await import('@/i18n/locales/en.json');return {useLanguage:()=>({language:state.language,t:en,changeLanguage:vi.fn()})};});
+vi.mock('@/hooks/useLanguage',async()=>{const {default:en}=await import('@/i18n/locales/en.json');return {useLanguage:()=>({languages:['en','ja','zh'],language:state.language,t:en,changeLanguage:vi.fn()})};});
 vi.mock('@/hooks/useWishlist',()=>({useWishlist:()=>({toggle:vi.fn(),isWishlisted:()=>false,items:[],loading:false})}));
 vi.mock('@/lib/firebase',()=>({db:{}}));
 vi.mock('@/lib/firebase-auth',()=>({auth:{get currentUser(){return state.user;}}}));

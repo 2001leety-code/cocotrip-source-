@@ -70,7 +70,7 @@
     "tourCta": "ツアーを見る",
     "plannerTitle": "旅行プランナー",
     "plannerLine1": "AIがカスタム旅程を自動生成",
-    "plannerLine2": "{price} · 即時 · 4言語対応",
+    "plannerLine2": "{price} · 即時 · 3言語対応",
     "plannerCta": "旅程を作成"
   },
   "hero": {
@@ -1241,7 +1241,7 @@
     "airport_pickup_select_hint": "上から目的地を選択すると決済できます",
     "featureItinerary": "検証済み韓国コース",
     "featureRestaurant": "厳選レストラン (4.5★+、口コミ50件以上)",
-    "featurePhoto": "フォトガイド (4言語対応)",
+    "featurePhoto": "フォトガイド (3言語対応)",
     "featureTransit": "実際の公共交通 + T-money",
     "featureNoHallucination": "実在の韓国データで照合",
     "vpNoHallucinationTitle": "実在の韓国データで照合",
@@ -1311,7 +1311,7 @@
     "optionAdesc": "今すぐ支払って完全な旅程を受け取る",
     "optionAfeature1": "✓ 分単位のスケジュール + 地下鉄案内",
     "optionAfeature2": "✓ 厳選レストラン (4.5★+、口コミ50件以上)",
-    "optionAfeature3": "✓ フォトガイド (4言語対応)",
+    "optionAfeature3": "✓ フォトガイド (3言語対応)",
     "optionAfeature4": "✓ 全区間リアルタイム交通 + T-money",
     "optionAfeature5": "✓ 実在する韓国DBで検証済み — 架空スポットなし",
     "optionAfeatureRevision": "無料再生成2回付き — 不満なら再作成！",

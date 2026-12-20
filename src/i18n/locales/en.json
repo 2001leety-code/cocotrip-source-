@@ -70,7 +70,7 @@
     "tourCta": "Browse Tours",
     "plannerTitle": "Travel Planner",
     "plannerLine1": "AI generates your custom itinerary",
-    "plannerLine2": "{price} · Instant · 4 languages",
+    "plannerLine2": "{price} · Instant · 3 languages",
     "plannerCta": "Plan my trip"
   },
   "hero": {
@@ -1241,7 +1241,7 @@
     "airport_pickup_select_hint": "Select a destination above to proceed with payment",
     "featureItinerary": "Verified Korean course",
     "featureRestaurant": "Verified restaurants (4.5★+, 50+ reviews)",
-    "featurePhoto": "Photo guides (4 languages)",
+    "featurePhoto": "Photo guides (3 languages)",
     "featureTransit": "Real transit + T-money guide",
     "featureNoHallucination": "Checked vs real Korean data",
     "vpNoHallucinationTitle": "Real Korean DB checked",
@@ -1311,7 +1311,7 @@
     "optionAdesc": "Pay now and get your full itinerary instantly",
     "optionAfeature1": "✓ Minute-by-minute schedule with subway directions",
     "optionAfeature2": "✓ Verified restaurants (4.5★+, 50+ reviews)",
-    "optionAfeature3": "✓ Photo guides (4 languages)",
+    "optionAfeature3": "✓ Photo guides (3 languages)",
     "optionAfeature4": "✓ Real transit every leg + T-money",
     "optionAfeature5": "✓ Checked vs real Korean data — no fake places",
     "optionAfeatureRevision": "2 Free Revisions — not perfect? Tweak & regenerate!",

@@ -17,9 +17,9 @@ type MockResponse = {
   end: (body?: string) => void;
 };
 
+// No Korean: the server cannot know who the admin is (korean-admin-only.component.test.tsx, ?lang=ko).
 const EXPECTED = {
   en: 'Page not found',
-  ko: '페이지를 찾을 수 없습니다',
   ja: 'ページが見つかりません',
   zh: '页面未找到',
 } as const;
@@ -55,7 +55,7 @@ describe('standalone editorial 404 response', () => {
     expect(response.body).toContain(title);
     expect(response.body).toContain('data-testid="not-found-server"');
     expect(response.body.match(/data-recovery-link/g)).toHaveLength(3);
-    expect(response.body.match(/data-language-link/g)).toHaveLength(4);
+    expect(response.body.match(/data-language-link/g)).toHaveLength(3);
     expect(response.body).not.toMatch(/gradient|backdrop-filter|filter:\s*blur/i);
   });
 

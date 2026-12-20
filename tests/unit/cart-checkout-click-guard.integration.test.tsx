@@ -63,6 +63,7 @@ describe('CartCheckout duplicate-click guard', () => {
 
   it.each(['ko', 'en', 'ja', 'zh'])('tells the server the language on screen (%s), so the mail can use it', async (language) => {
     localStorage.setItem('cocotrip_lang', language);
+    if (language === 'ko') localStorage.setItem('cocotrip_admin_confirmed', '1'); // 손님 화면의 한국어 = 관리자만
     render(<LanguageProvider><CartCheckout onClose={() => {}} /></LanguageProvider>);
     fireEvent.click(await screen.findByRole('button', { name: CONFIRM[language] }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
