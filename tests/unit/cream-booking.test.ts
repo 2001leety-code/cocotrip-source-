@@ -107,8 +107,8 @@ describe('the cream class on windows outside the page', () => {
   it('is absent with the look off', async () => {
     expect(await refund('/tours/seoul-city-full-day')).not.toMatch(/ec-cream|ec-night/);
   });
-  it('is absent on a page that is not cream yet', async () => {
-    expect(await refund('/ops/charter?homeV3=1')).not.toMatch(/ec-cream|ec-night/);
+  it('is absent on an admin page', async () => {
+    expect(await refund('/admin/calendar?homeV3=1')).not.toMatch(/ec-cream|ec-night/);
   });
 });
 

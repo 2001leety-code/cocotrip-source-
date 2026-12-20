@@ -20,17 +20,17 @@ describe('theme class per route (home V3 flag)', () => {
     for (const p of ['/', ...others]) expect(theme(p), p).toBe('ec-night');
   });
 
-  it('flag on: home and the listed cream routes turn cream, every other page stays night', async () => {
+  it('flag on: every guest page turns cream, an unknown address and the two account harnesses included', async () => {
     const theme = await load('true');
-    const creamPages = ['/', '/tours', '/tours/', '/tours/seoul-city-full-day', '/charter', '/charter/', '/planner', '/planner/'];
+    const creamPages = ['/', ...others, '/charter/', '/planner/share/abc', '/my-plans', '/my-plans/abc', '/mypage', '/booking/manage', '/s/abc', '/region/seoul', '/map', '/assistant',
+      '/community/post/x', '/guide/x', '/about', '/terms', '/privacy', '/travel-terms', '/links', '/whatsapp-support', '/account-deletion', '/no-such-page', '/administration', '/dev/mypage-editorial', '/dev/my-plans-editorial/'];
     for (const p of creamPages) expect(theme(p), p).toBe('ec-cream');
-    for (const p of ['/guide', '/community', '/planner/share/abc', '/mypage']) expect(theme(p), p).toBe('ec-night');
   });
 
   it('internal routes never carry a customer theme', async () => {
     for (const env of ['', 'true']) {
       const theme = await load(env);
-      for (const p of ['/admin', '/admin/x', '/mood/x']) expect(theme(p), p).toBeUndefined();
+      for (const p of ['/admin', '/admin/x', '/Admin/x', '/mood', '/mood/x', '/dev/transit-test', '/dev/mypage-editorial/x', '/preview/mobile-home']) expect(theme(p), p).toBeUndefined();
     }
   });
 });
