@@ -376,6 +376,8 @@ describe('while a payment is being confirmed', () => {
     expect(row('Fixture Two')).toBeDisabled();
     act(() => { vi.advanceTimersByTime(5 * 60 * 60_000); }); // 22:02: Fixture Four itself (21:00) is past its line
     expect(row('Fixture Four')).toBeDisabled();
+    const list = document.querySelector('.cv-browse') as HTMLElement;
+    expect(list.querySelector('[role="status"]')?.textContent, 'the form is hidden: the list says it').toContain('You have not been charged');
     fake.authFetch.mockClear();
     await act(() => buttons[0].onApprove({ orderID: 'ORD-1' }));
     expect(fake.authFetch).not.toHaveBeenCalled();

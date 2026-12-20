@@ -71,7 +71,7 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
 
   // The clock stands still only while an order is being made, charged or checked: the form is locked and the list is away then, and what
   // the guest is paying for must not close under it. An order that is merely open closes with its show: the server would not charge it any more.
-  const [pay, setPay] = useState<ConcertVanPayState>({ locked: false, krw: 0, usd: 0 });
+  const [pay, setPay] = useState<ConcertVanPayState>({ locked: false, notice: '', krw: 0, usd: 0 });
   const [now, setNow] = useState(() => new Date());
   const onPay = useCallback((state: ConcertVanPayState) => {
     setPay(state);
@@ -209,6 +209,8 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
       <div ref={body} className="cv-body">
         {(browsing || !show) && (
           <div className="cv-browse">
+            {/* The form is hidden behind this list: an order closed meanwhile (its show closed) must still say that nothing was charged. */}
+            {pay.notice && <p role="status" className="cv-missing">{pay.notice}</p>}
             <h3 data-cv-list tabIndex={-1} className="cv-label">{c.find}</h3>
             {rows.length === 0 ? <p className="cv-text">{c.empty}</p> : (
               <>
