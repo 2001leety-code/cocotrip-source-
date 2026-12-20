@@ -25,6 +25,9 @@
  *    2026-12-19: the 2026-12-17 text is frozen as privacy20261217.ts. The new revision (Discord notifications in articles 5 and 6;
  *    dispatch requests to one or several rental car companies by a messenger such as KakaoTalk, items and retention in article 7)
  *    takes effect 2026-12-27 (release 2026-12-20 in Korea + 7 days). LINK_PLACES_OPEN_DATE stays 2026-12-17 (see below).
+ *    2026-12-20: visit counting without cookies (Vercel Web Analytics; articles 5, 6, 10, 12) joined this same pending revision
+ *    (operator 2026-12-20). It must be live on 2026-12-20 in Korea, else it misses the 7 days. VISIT_COUNT_START in
+ *    src/lib/visitCount.ts is the same day, written out there; at the next change do not touch it.
  */
 import { PRIVACY_20261130 } from './privacy20261130';
 import { PRIVACY_20261217 } from './privacy20261217';

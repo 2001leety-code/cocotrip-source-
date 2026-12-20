@@ -111,7 +111,7 @@ export function RoadAndGroups({ v3 }: { v3: HomeV3Copy }) {
             <p>{g.body}</p>
             <div className="v3-groups__ways">
               <V3Button to={whatsappUrl(g.greeting.group)} label={g.whatsappCta} tone="dark" />
-              <a className="v3-ul" href={mailtoUrl(g.emailSubject)}>{fillV3(g.emailLink, { email: CONTACT_EMAIL })}</a>
+              <a className="v3-ul" data-cta="quote" href={mailtoUrl(g.emailSubject)}>{fillV3(g.emailLink, { email: CONTACT_EMAIL })}</a>
             </div>
           </div>
         </div>

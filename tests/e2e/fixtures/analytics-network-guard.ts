@@ -10,11 +10,15 @@ export const ANALYTICS_HOSTS: readonly string[] = [
   'posthog.com',
 ];
 
-/** URL의 호스트가 분석 서비스 자체이거나 그 하위 도메인인지 확인한다. */
+/** 쿠키 없는 방문 수(Vercel)는 우리 호스트의 이 경로로 나간다 — 호스트 목록으로는 안 걸린다. */
+const VISIT_COUNT_PATH = '/_vercel/insights/';
+
+/** URL이 분석 서비스(그 하위 도메인 포함)나 방문 수 세기 경로인지 확인한다. */
 export function isAnalyticsUrl(url: string): boolean {
   try {
-    const hostname = new URL(url).hostname.toLowerCase();
-    return ANALYTICS_HOSTS.some((host) => hostname === host || hostname.endsWith(`.${host}`));
+    const { hostname, pathname } = new URL(url);
+    return pathname.startsWith(VISIT_COUNT_PATH)
+      || ANALYTICS_HOSTS.some((host) => hostname === host || hostname.endsWith(`.${host}`));
   } catch {
     return false;
   }
@@ -48,8 +52,8 @@ export async function installAnalyticsGuard(context: BrowserContext): Promise<An
   context.on('requestfinished', recordEscaped);
   context.on('requestfailed', recordEscaped);
 
-  for (const host of ANALYTICS_HOSTS) {
-    await context.route(`**${host}/**`, (route) => {
+  for (const target of [...ANALYTICS_HOSTS.map((host) => `${host}/`), VISIT_COUNT_PATH]) {
+    await context.route(`**${target}**`, (route) => {
       const request = route.request();
       if (!isAnalyticsUrl(request.url())) return route.fallback();
       blockedRequests.add(request);

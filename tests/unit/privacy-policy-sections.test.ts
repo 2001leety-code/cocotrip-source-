@@ -12,6 +12,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LINK_PLACES_OPEN_DATE, PREVIOUS_PRIVACY, PREVIOUS_VERSIONS, PRIVACY_EFFECTIVE_DATE, formatPolicyDate, isRevisionPending } from '../../src/pages/privacyVersions';
 import { LINK_PLACES_OPEN_DATE as SERVER_LINK_PLACES_OPEN_DATE } from '../../api/link-places.js';
+import { VISIT_COUNT_START } from '../../src/lib/visitCount';
 import { PRIVACY_20261130 } from '../../src/pages/privacy20261130';
 import { PRIVACY_20261217 } from '../../src/pages/privacy20261217';
 
@@ -282,6 +283,32 @@ describe('privacy policy articles', () => {
     expect(start).toBe('2026-12-17');
     expect(LINK_PLACES_OPEN_DATE).toBe(start);
     expect(SERVER_LINK_PLACES_OPEN_DATE).toBe(start);
+  });
+
+  // Visit counting without cookies (Vercel Web Analytics). At the next revision PRIVACY_EFFECTIVE_DATE moves on: write
+  // '2026-12-27' here then, and leave VISIT_COUNT_START alone.
+  it('visit counting starts on the day the revision that covers it takes effect', () => {
+    expect(VISIT_COUNT_START).toBe(PRIVACY_EFFECTIVE_DATE);
+  });
+
+  // Facts: src/lib/visitCount.ts (no storage, names only, dismissed/revoked = off, European time zone = only after consent).
+  it.each([
+    ['en', ['uses no cookies', 'stores nothing on your device', 'after 24 hours', 'are not sent', 'no longer counted', "time zone is in Europe, they are counted only after you consent"]],
+    ['ko', ['쿠키를 쓰지 않고', '기기에 아무것도 저장하지 않으며', '24시간 뒤', '보내지 않습니다', '그 뒤로는 세지 않고', '기기 시간대가 유럽이면 동의하신 뒤에만 셉니다']],
+    ['ja', ['Cookieを使わず', '端末には何も保存せず', '24時間後', '送信しません', 'それ以降は数えず', 'タイムゾーンがヨーロッパの場合は、同意した後にのみ数えます']],
+    ['zh', ['不使用Cookie', '不在您的设备上保存任何内容', '24小时后', '不发送', '此后将不再计数', '时区在欧洲，仅在您同意后才会计数']],
+  ] as const)('article 10 says how visits are counted without cookies (%s)', (_lang, facts) => {
+    const line = src.split(/\r?\n/).find((l) => /\(Vercel Web Analytics\):|（Vercel Web Analytics）：/.test(l) && l.includes(facts[0]) && l.includes(facts[2]));
+    expect(line).toBeTruthy();
+    for (const fact of facts) expect(line).toContain(fact);
+  });
+
+  it('the cookie card names the dismiss button that stops visit counting, in every language', () => {
+    for (const [lang, quoted] of QUOTES) {
+      const card = cookieBanner(lang);
+      const button = lang === 'en' ? card.dismiss : lang === 'zh' ? `「${card.dismiss}」` : quoted(card.dismiss);
+      for (const text of [card.bodyShort, card.bodyBefore]) expect(text, lang).toContain(button);
+    }
   });
 
   it('the upcoming-change notice runs until the effective date begins in Korea (UTC+9)', () => {

@@ -126,10 +126,12 @@ const DATE: Record<PolicyLang, string> = {
 //    (Astra 2026-12-13, 총괄 OK). 맞춤 토큰 길 없애기 = 내부관리계획 할 일 3번. 관리자 계정에 비밀번호·다른 로그인을 붙이거나 2단계 인증을 끄면 이 줄부터 고친다.
 //    자동 검사 계정(이메일·비밀번호, 역할 health-check, 2026-11-21)은 관리자 화면(AdminRoute 의 VITE_ADMIN_EMAIL·firestore.rules)에 못 들어가고,
 //    읽기 관리자 API 2곳만 쓴다(admin-ai-ops-center = 원본 상태만, admin-quality-summary = 지역별 집계·오류 항목, 플랜 id 목록은 비움). 이 역할에 화면·개인정보를 열면 제9조부터 고친다.
+// 2026-12-27 판에 더함(12/20): 쿠키를 쓰지 않는 방문 수 세기(Vercel Web Analytics)를 제5·6·10·12조에 넣었다. 사실의 근거 = src/lib/visitCount.ts (시작일·동의·유럽 시간대 규칙).
+// 🔴 visitCount.ts 의 규칙이나 보내는 항목을 바꾸면 제5·6·10조 글부터 먼저 고친다. VISIT_COUNT_START = 이 판의 시행일(privacyVersions.ts PRIVACY_EFFECTIVE_DATE).
 const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; articles: PolicyArticle[] }> = {
   en: {
     pageTitle: 'Privacy Policy',
-    changeSummary: "Articles 5 and 6: added Discord Inc., which receives booking, dispatch, payment and inquiry notifications for the 'Company' operator (names, contact details, email addresses, addresses and requests are not sent). Article 7: a dispatch request can be sent to one or several rental car companies, and the company that accepts it handles the booking. The items provided now include the vehicle type, the time of use, for airport transfers, the flight number, terminal and number of bags, and, when the driver holds a name sign, the name on it. Dispatch requests are sent through a messenger such as KakaoTalk, and the receiving company and driver are asked to delete the booking details within 1 month after the ride ends. The sentence saying that booking details are removed from the driver's chat when the driver accepts or declines has been taken out, and the policy now says the conversation may also remain on that messenger company's servers.",
+    changeSummary: "Articles 5 and 6: added Discord Inc., which receives booking, dispatch, payment and inquiry notifications for the 'Company' operator (names, contact details, email addresses, addresses and requests are not sent). Article 7: a dispatch request can be sent to one or several rental car companies, and the company that accepts it handles the booking. The items provided now include the vehicle type, the time of use, for airport transfers, the flight number, terminal and number of bags, and, when the driver holds a name sign, the name on it. Dispatch requests are sent through a messenger such as KakaoTalk, and the receiving company and driver are asked to delete the booking details within 1 month after the ride ends. The sentence saying that booking details are removed from the driver's chat when the driver accepts or declines has been taken out, and the policy now says the conversation may also remain on that messenger company's servers. Articles 5, 6 and 10: added visit counting without cookies (Vercel Web Analytics). It counts the pages you visit, where you came from, country, region and city, the type of device and browser, and presses of the contact, quote and booking buttons. If you dismiss the cookie notice or do not allow it in the settings, visits are no longer counted, and if your device's time zone is in Europe, they are counted only after you consent. Articles 6 and 10: the items collected for visit analytics, when you consent, now name the buttons you press and the steps you reach.",
     articles: [
       {
         title: 'Article 1 (Collected Personal Information)',
@@ -215,7 +217,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           'Google LLC: Member sign-in, storage of booking and itinerary information and review photos, booking emails, booking records and usage trend statistics (Google Sheets), AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, drafting replies to WhatsApp support messages, sorting inquiries and emails and drafting replies, finding the places named in links or shop names you paste (Gemini, when Claude is unavailable), visit analytics (with consent)',
           'Anthropic PBC: AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, drafting replies to WhatsApp support messages, sorting inquiries and emails and drafting replies, finding the places named in links or shop names you paste (Claude, used first)',
-          'Vercel Inc.: Operation of the website and servers',
+          'Vercel Inc.: Operation of the website and servers, counting visits without cookies',
           'PayPal Pte. Ltd.: Payment processing and refunds',
           'Inngest Inc.: Finishing work after AI itinerary planning',
           'Functional Software, Inc. (Sentry): Checking service errors',
@@ -230,7 +232,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
       },
       {
         title: 'Article 6 (Overseas Transfer of Personal Information)',
-        body: "To provide its services, the 'Company' transfers personal information overseas as follows. Transfers needed to carry out your contract are made by disclosing them in this Privacy Policy under Article 28-8 (1) 3 (a) of the Personal Information Protection Act. Visit analytics (Google Analytics, PostHog) are transferred only if you consent in the cookie notice. The Google Wallet pass is transferred only when you press its button in the booking confirmation email.",
+        body: "To provide its services, the 'Company' transfers personal information overseas as follows. Transfers needed to carry out your contract are made by disclosing them in this Privacy Policy under Article 28-8 (1) 3 (a) of the Personal Information Protection Act. Visit analytics (Google Analytics, PostHog) are transferred only if you consent in the cookie notice. The Google Wallet pass is transferred only when you press its button in the booking confirmation email. Visit counting without cookies (Vercel) is done by the company that runs our website; if you dismiss the cookie notice or do not allow it in the settings, nothing more is transferred, and if your device's time zone is in Europe, it is transferred only after you consent.",
         table: {
           head: ['Recipient (contact)', 'Country', 'When and how', 'Items', 'Purpose', 'Retention and use period'],
           rows: [
@@ -238,14 +240,14 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['Anthropic PBC (privacy@anthropic.com)', 'USA', 'Sent over the network when AI features are used', 'Name, trip details (dates, cities, number of travelers, accommodation address, flight times, dietary requirements, requests), AI chat conversations, inquiry text and community posts to be translated, partner portal schedule text, inquiries and emails to be sorted or answered with a draft reply (sender name and email address, subject and content, including customer support requests and their notes), WhatsApp support messages to be answered with a draft reply (the message you sent and earlier messages in the same support chat), the links and text you paste (video titles, descriptions and captions) and shop names you type','AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, drafting replies to WhatsApp support messages, sorting inquiries and emails and drafting replies, finding the places named in links or shop names you paste (Claude, used first). Customer information is not used to train AI.', "After processing, as set in the recipient's own policy"],
             ['Google LLC — Gemini (googlekrsupport@google.com)', 'USA', 'Sent over the network when Claude is unavailable', 'The same items as Claude', 'AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, drafting replies to WhatsApp support messages, sorting inquiries and emails and drafting replies, finding the places named in links or shop names you paste (paid connection). Customer information is not used to train AI.', "After processing, as set in the recipient's own policy"],
             ['Google LLC — Google Wallet (googlekrsupport@google.com)', 'USA (Google states only that it processes data on servers in many countries)', "Sent from your browser over the network when you press 'Add to Google Wallet' in the booking confirmation email (the 'Company' servers do not send it to Google Wallet)", 'Name, booking number, product name, number of travelers, travel date, pickup or start time (if chosen), the estimate-based pricing reconciliation notice (estimate-priced bookings only), and the QR code and pass ID made from the booking number or the PayPal order number', 'Saving and showing the mobile booking pass in your Google Wallet. Under the Google Wallet API terms of service, Google may also use the information it receives to provide and improve its services.', "As set in the recipient's own policy"],
-            ['Vercel Inc. (privacy@vercel.com)', 'USA (servers in Washington, D.C.)', 'Sent over the network when you use the service', 'Personal information exchanged while using the service, access records (IP address, etc.)', 'Operation of the website and servers', "After processing, as set in the recipient's own policy"],
+            ['Vercel Inc. (privacy@vercel.com)', 'USA (servers in Washington, D.C.)', 'Sent over the network when you use the service', 'Personal information exchanged while using the service, access records (IP address, etc.), visit counting items (Article 10)', 'Operation of the website and servers, counting visits without cookies', "After processing, as set in the recipient's own policy"],
             ['PayPal Pte. Ltd. (agent in Korea: PayPal Korea Services LLC, 27F & 30F Trade Tower, 511 Yeongdong-daero, Gangnam-gu, Seoul, +82-2-737-5775, skrprivacy@paypal.com)', 'Singapore', 'Sent over the network when you pay or get a refund', 'Payment amount, order details (product, dates, number of travelers), refund details', 'Payment processing and refunds', "The periods in Article 3 (records PayPal keeps under its own legal duties follow PayPal's policy)"],
             ['Inngest Inc. (600 California St, Suite 1200, San Francisco, CA 94109, USA · hello@inngest.com)', 'USA', 'Sent over the network after an AI itinerary is created', 'Name, email address, member ID, trip details (dates, cities, number of travelers, accommodation address, arrival and departure airports, flight times, dietary requirements, travel preferences, requests), must-visit places you add (place name, address and map location), the AI itinerary, PayPal order number, coupon code', 'Finishing work after AI itinerary planning', "After processing, as set in the recipient's own policy"],
             ['Functional Software, Inc. (Sentry) (compliance@sentry.io)', 'Stored in Germany (Frankfurt); the company is in the USA', 'Sent over the network when an error occurs', 'Error details, address of the page where the error occurred, device and browser information, access IP information, member ID and account email address in some error reports', 'Checking service errors', "As set in the recipient's own policy"],
             ['Telegram Messenger Inc. (EU representative EDPO request form: edpo.com/telegram-gdpr-data-request)', 'Not stated in its privacy policy', 'Sent over the network when a notification or chat message is sent', 'Name, email address, phone number, WhatsApp ID, booking number and details (product, date, number of travelers, vehicle), pickup and drop-off places, flight number, terminal and number of bags, notes and requests, payment amount, coupon and PayPal transaction ID, quote inquiries (original and translation), website chat conversations, partner portal bookings (booker email address, date and route), title and author email address of community posts held for review', "Sending booking, dispatch, payment, inquiry and community post review notifications to the 'Company' operator, relaying website chat consultations, and sending dispatch requests to rental car companies and drivers", 'The periods in Article 3'],
             ['Discord Inc. (privacy@discord.com)', 'USA', 'Sent over the network when a notification is created', 'Booking number, PayPal order number, product, date and time of use, number of travelers, vehicle type, payment and refund amounts, booking and payment status', "Sending booking, dispatch, payment and inquiry notifications to the 'Company' operator", 'The periods in Article 3'],
             ['WhatsApp LLC (a Meta company) (privacy contact: whatsapp.com/legal/privacy-policy)', 'USA', "Sent over the network through WhatsApp (Meta) servers when you send a WhatsApp support message and when the 'Company' sends a reply", 'WhatsApp phone number, support messages and replies, time sent', 'Receiving WhatsApp support messages and sending replies (WhatsApp Business Platform)', "After processing, as set in the recipient's own policy"],
-            ['PostHog Inc. (privacy@posthog.com)', 'USA', 'Sent over the network when you visit, after you consent in the cookie notice', 'Pages visited, device and browser information, cookie ID, access IP information', 'Visit analytics', "As set in the recipient's own policy"],
+            ['PostHog Inc. (privacy@posthog.com)', 'USA', 'Sent over the network when you visit, after you consent in the cookie notice', 'Pages visited, buttons pressed and steps reached, device and browser information, cookie ID, access IP information', 'Visit analytics', "As set in the recipient's own policy"],
             ['CartoDB Inc. — CARTO (legal@carto.com)', 'USA', "Sent from your browser over the network when a map on a tour, itinerary, trip planner, shared route or partner portal page is shown (the 'Company' servers do not send it)", 'Access IP address, browser information, the map area you are viewing', 'Showing the map background images (map tiles)', 'CARTO removes the last part of the IP address before storing these records and keeps them for 30 days'],
             ['Hyperknot Software Kft. — OpenFreeMap (info@openfreemap.org)', 'Server country not stated (the company is in Hungary); requests may pass through Cloudflare, Inc. (USA)', "Sent from your browser over the network when the same maps are shown, once they switch to OpenFreeMap (the 'Company' servers do not send it)", 'Access IP address, browser information, the map area you are viewing', 'Showing the new map background images (map tiles) of the same maps', 'As set by the recipient (its terms of service state no period)'],
             ['Plus Five Five, Inc. — Resend (support@resend.com)', 'USA', 'Sent over the network when an email is sent', 'Your email address (the address the email is sent to) and the email content (name, phone number, booking number, payment transaction number, product, date, party size, pickup and drop-off locations, vehicle, amount paid, flight number, terminal and luggage count (airport bookings), requests you wrote, itinerary, voucher file, booking management and Google Wallet links, change, cancellation and refund notices, settlement details, replies to inquiries, etc.)', 'Sending automatic emails such as booking emails', "Sending records are kept for 30 days on the free plan (otherwise for the period set in Resend's own policy)"],
@@ -253,7 +255,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           ],
         },
         contacts: [
-          { label: 'How to refuse and its effect', value: "You can refuse the overseas transfer by emailing the Protection Officer in Article 11. However, the companies above are essential for sign-in, booking, payment, itinerary planning and showing maps, so if you refuse, you cannot use those services. Google Wallet data is not transferred unless you press the button in the email, and not pressing it does not limit your use of the service. WhatsApp support data is not transferred unless you message us on WhatsApp. A message sent without the start message still passes through WhatsApp (Meta) servers and reaches the 'Company' server, but it is not stored. You can also contact us by email. You can refuse visit analytics (Google Analytics, PostHog) at any time in 'Cookie & analytics settings', and refusing does not limit your use of the service. Data goes to Namecheap only if you email a 'Company' domain address (@cocotripkr.com). You can email the 'Company' Gmail address (cocotripkr@gmail.com) instead, and doing so does not limit your use of the service." },
+          { label: 'How to refuse and its effect', value: "You can refuse the overseas transfer by emailing the Protection Officer in Article 11. However, the companies above are essential for sign-in, booking, payment, itinerary planning and showing maps, so if you refuse, you cannot use those services. Google Wallet data is not transferred unless you press the button in the email, and not pressing it does not limit your use of the service. WhatsApp support data is not transferred unless you message us on WhatsApp. A message sent without the start message still passes through WhatsApp (Meta) servers and reaches the 'Company' server, but it is not stored. You can also contact us by email. You can refuse visit analytics (Google Analytics, PostHog) at any time in 'Cookie & analytics settings', and refusing does not limit your use of the service. You can refuse visit counting without cookies in the same settings. Data goes to Namecheap only if you email a 'Company' domain address (@cocotripkr.com). You can email the 'Company' Gmail address (cocotripkr@gmail.com) instead, and doing so does not limit your use of the service." },
         ],
         footer: "Messengers: The 'Company' contacts you through the messenger you choose. Your conversations stay on that messenger company's servers, and that company's privacy policy applies.",
         footerList: [
@@ -306,11 +308,12 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         body: "The 'Company' uses cookies and browser storage to remember information needed for the service and to measure visits. A cookie is a small piece of information that a website sends to your browser and that is stored on your device.",
         list: [
           'Essential storage: Remembers your sign-in, the itinerary and cart you are working on, and your language and cookie settings. It is needed to use the service, so it is used regardless of your cookie settings.',
-          "Visit analytics (Google Analytics, PostHog): Collects the pages you visit, how you arrived, and device and browser information to improve the service. It is used only if you choose 'Accept' in the cookie notice.",
+          "Visit analytics (Google Analytics, PostHog): Collects the pages you visit, how you arrived, the buttons you press and the steps you reach, and device and browser information to improve the service. It is used only if you choose 'Accept' in the cookie notice.",
+          "Visit counting (Vercel Web Analytics): Counts the time and page of a visit, where you came from (the address of the other site, the name of a promotion link), country, region and city, the type of device, operating system and browser, and presses of the contact, quote and booking buttons. It uses no cookies and stores nothing on your device, and the value made from the request to tell visits apart is deleted after 24 hours. Names, contact details, booking contents and itinerary numbers are not sent. If you dismiss the cookie notice or do not allow it in the settings, visits are no longer counted, and if your device's time zone is in Europe, they are counted only after you consent.",
         ],
         footer: 'How to refuse:',
         footerList: [
-          "Use 'Cookie & analytics settings' at the top of this page to allow or refuse visit analytics, or to withdraw your consent, at any time.",
+          "Use 'Cookie & analytics settings' at the top of this page to allow or refuse visit analytics and visit counting, or to withdraw your consent, at any time.",
           'You can refuse or delete cookies in your web browser settings. If you also block essential storage, some features such as sign-in may not work.',
         ],
         seeAlso: { text: 'The companies that run visit analytics and their countries are listed in Article 6 (Overseas Transfer of Personal Information).', href: '#article-6' },
@@ -333,7 +336,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: 'Article 12 (Changes to This Privacy Policy)',
         body: `This Privacy Policy applies from ${DATE.en}. If it changes, the change will be announced on this page from 7 days before it takes effect, and the previous version will remain available on this page.`,
         list: [
-          `${DATE.en}: Articles 5 and 6 — added Discord Inc., which receives booking, dispatch, payment and inquiry notifications for the 'Company' operator (names, contact details, email addresses, addresses and requests are not sent). Article 7 — a dispatch request can be sent to one or several rental car companies; the items provided now include the vehicle type, the time of use, for airport transfers, the flight number, terminal and number of bags, and, when the driver holds a name sign, the name on it; dispatch requests are sent through a messenger such as KakaoTalk, and the receiving company and driver are asked to delete the booking details within 1 month after the ride ends. The sentence saying that booking details are removed from the driver's chat when the driver accepts or declines has been taken out, and the policy now says the conversation may also remain on that messenger company's servers.`,
+          `${DATE.en}: Articles 5 and 6 — added Discord Inc., which receives booking, dispatch, payment and inquiry notifications for the 'Company' operator (names, contact details, email addresses, addresses and requests are not sent). Article 7 — a dispatch request can be sent to one or several rental car companies; the items provided now include the vehicle type, the time of use, for airport transfers, the flight number, terminal and number of bags, and, when the driver holds a name sign, the name on it; dispatch requests are sent through a messenger such as KakaoTalk, and the receiving company and driver are asked to delete the booking details within 1 month after the ride ends. The sentence saying that booking details are removed from the driver's chat when the driver accepts or declines has been taken out, and the policy now says the conversation may also remain on that messenger company's servers. Articles 5, 6 and 10: added visit counting without cookies (Vercel Web Analytics). It counts the pages you visit, where you came from, country, region and city, the type of device and browser, and presses of the contact, quote and booking buttons. If you dismiss the cookie notice or do not allow it in the settings, visits are no longer counted, and if your device's time zone is in Europe, they are counted only after you consent. Articles 6 and 10: the items collected for visit analytics, when you consent, now name the buttons you press and the steps you reach.`,
           `${formatPolicyDate('2026-12-17', 'en')}: Article 3 — added the retention periods for trip preparation details in bookings of paid AI itineraries and for recovery copies of AI itineraries deleted by the 'Company'; Article 4 — added how long database backups and deleted files are kept; Article 6 — the Google LLC row now refers to these periods. Articles 5 and 6 — added the use of AI to sort inquiries and emails and to draft replies, and the items passed for it. Articles 1, 3, 5 and 6 — added WhatsApp support (messages received in the 24 hours after the start message): the items collected, the retention periods, the company that carries the messages (USA) and the use of AI to draft replies. Articles 5 and 6 — added the companies that deliver the map background images (CARTO, and OpenFreeMap for the new background) and what they receive. Articles 1, 5 and 6 — added how the links and shop names you paste are used to find must-visit places. Added to Articles 5 and 6 the company that sends automatic emails such as booking emails (Resend, USA), the company that forwards emails sent to the 'Company' domain addresses (Namecheap, USA), and the items each receives. Article 6 — added the pickup or start time (if chosen) and the estimate-based pricing reconciliation notice (estimate-priced bookings only) to the Google Wallet pass items. Articles 1 and 2 — added the accommodation code from a partner accommodation's QR card or link (saved with a booking and its payment record and used only to settle the referral fee). Article 9 — added the internal management plan for personal information, and that the Google accounts used to sign in to the administrator screens have 2-step verification turned on.`,
           `${formatPolicyDate('2026-11-30', 'en')}: Added the articles on destruction, entrustment, overseas transfer, provision to third parties, data subject rights, safety measures, cookies and changes to this policy, and completed the collected items, purposes and retention periods. The Protection Officer article moved from Article 4 to Article 11.`,
           "Previous version: Open 'View the previous Privacy Policy' at the bottom of this page.",
@@ -343,7 +346,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ko: {
     pageTitle: '개인정보처리방침',
-    changeSummary: "제5·6조: '회사' 운영자에게 예약·배차·결제·문의 알림을 전달하는 Discord Inc.를 새로 넣었습니다(이름·연락처·이메일·주소·요청사항은 보내지 않음). 제7조: 배차 요청을 한 곳 또는 여러 렌터카 회사에 보낼 수 있고 수락한 회사가 그 예약을 맡습니다. 제공 항목에 차종, 이용 시각과, 공항 이동 시 항공편명·터미널·짐 개수, 기사가 이름 피켓을 드는 경우 피켓에 적을 이름을 더했습니다. 배차 요청은 카카오톡 같은 메신저로 전달하며, 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청합니다. 기사가 수락하거나 거절하면 기사의 대화창에서 예약 정보가 지워진다는 문장은 뺐고, 대화가 그 메신저 회사의 서버에도 남을 수 있다고 적었습니다.",
+    changeSummary: "제5·6조: '회사' 운영자에게 예약·배차·결제·문의 알림을 전달하는 Discord Inc.를 새로 넣었습니다(이름·연락처·이메일·주소·요청사항은 보내지 않음). 제7조: 배차 요청을 한 곳 또는 여러 렌터카 회사에 보낼 수 있고 수락한 회사가 그 예약을 맡습니다. 제공 항목에 차종, 이용 시각과, 공항 이동 시 항공편명·터미널·짐 개수, 기사가 이름 피켓을 드는 경우 피켓에 적을 이름을 더했습니다. 배차 요청은 카카오톡 같은 메신저로 전달하며, 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청합니다. 기사가 수락하거나 거절하면 기사의 대화창에서 예약 정보가 지워진다는 문장은 뺐고, 대화가 그 메신저 회사의 서버에도 남을 수 있다고 적었습니다. 제5·6·10조: 쿠키를 쓰지 않는 방문 수 세기(Vercel Web Analytics)를 새로 넣었습니다. 방문한 화면, 들어온 곳, 나라·지역·도시, 기기·브라우저 종류, 문의·견적·예약 단추를 누른 일을 셉니다. 쿠키 안내를 닫거나 설정에서 허용하지 않으시면 그 뒤로는 세지 않고, 기기 시간대가 유럽이면 동의하신 뒤에만 셉니다. 제6·10조: 동의하신 경우에 모으는 방문 통계 항목에 누른 단추와 진행 단계를 적었습니다.",
     articles: [
       {
         title: '제1조 (수집하는 개인정보 항목)',
@@ -429,7 +432,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           'Google LLC: 회원 로그인, 예약·일정 정보와 후기 사진 저장, 예약 안내 메일 발송, 예약 관리 장부와 이용 동향 통계(구글 시트), AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, WhatsApp 상담 답장 초안 작성, 문의·메일 분류와 답장 초안 작성, 손님이 붙여 넣은 링크·가게 이름에서 장소 찾기(Claude를 쓸 수 없을 때 Gemini), 방문 통계(동의한 경우)',
           'Anthropic PBC: AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, WhatsApp 상담 답장 초안 작성, 문의·메일 분류와 답장 초안 작성, 손님이 붙여 넣은 링크·가게 이름에서 장소 찾기(Claude, 먼저 사용)',
-          'Vercel Inc.: 웹사이트와 서버 운영',
+          'Vercel Inc.: 웹사이트와 서버 운영, 쿠키를 쓰지 않는 방문 수 세기',
           'PayPal Pte. Ltd.: 결제 처리 및 환불',
           'Inngest Inc.: AI 여행 일정 작성 후 마무리 작업 처리',
           'Functional Software, Inc.(Sentry): 서비스 오류 확인',
@@ -444,7 +447,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
       },
       {
         title: '제6조 (개인정보의 국외 이전)',
-        body: "'회사'는 서비스 제공을 위해 아래와 같이 개인정보를 국외로 이전합니다. 계약 이행에 필요한 이전은 「개인정보 보호법」 제28조의8 제1항 제3호 가목에 따라 이 처리방침에 공개하여 하고, 방문 통계(Google Analytics·PostHog)는 쿠키 안내에서 동의하신 경우에만 이전하고, 구글 지갑 카드는 손님이 예약 확인 메일의 버튼을 누를 때에만 이전합니다.",
+        body: "'회사'는 서비스 제공을 위해 아래와 같이 개인정보를 국외로 이전합니다. 계약 이행에 필요한 이전은 「개인정보 보호법」 제28조의8 제1항 제3호 가목에 따라 이 처리방침에 공개하여 하고, 방문 통계(Google Analytics·PostHog)는 쿠키 안내에서 동의하신 경우에만 이전하고, 구글 지갑 카드는 손님이 예약 확인 메일의 버튼을 누를 때에만 이전합니다. 쿠키를 쓰지 않는 방문 수 세기(Vercel)는 웹사이트 운영을 맡긴 업체가 함께 하며, 쿠키 안내를 닫거나 설정에서 허용하지 않으시면 그 뒤로는 이전하지 않고, 기기 시간대가 유럽이면 동의하신 뒤에만 이전합니다.",
         table: {
           head: ['이전받는 자(연락처)', '이전되는 나라', '이전 시기·방법', '이전 항목', '이용 목적', '보유·이용 기간'],
           rows: [
@@ -452,14 +455,14 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['Anthropic PBC (privacy@anthropic.com)', '미국', 'AI 기능을 쓸 때 네트워크로 전송', '이름, 여행 정보(날짜·도시·인원·숙소 주소·항공편 시각·식이 조건·요청사항), AI 상담 대화, 번역할 문의 내용과 커뮤니티 글, 협력사 포털 일정 글, 분류하거나 답장 초안을 쓰는 문의·메일(보낸 사람 이름·이메일 주소, 제목, 내용. 고객 지원 문의와 그 메모 포함), 답장 초안을 쓰는 WhatsApp 상담 글(손님이 보낸 글과 같은 상담의 앞선 글), 손님이 붙여 넣은 링크·글(영상 제목·설명·캡션)과 적은 가게 이름','AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, WhatsApp 상담 답장 초안 작성, 문의·메일 분류와 답장 초안 작성, 손님이 붙여 넣은 링크·가게 이름에서 장소 찾기(Claude, 먼저 사용). 손님 정보를 AI 학습에 쓰지 않습니다.', '처리 후 업체 방침에 따른 기간'],
             ['Google LLC — Gemini (googlekrsupport@google.com)', '미국', 'Claude를 쓸 수 없을 때 네트워크로 전송', 'Claude와 같은 항목', 'AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, WhatsApp 상담 답장 초안 작성, 문의·메일 분류와 답장 초안 작성, 손님이 붙여 넣은 링크·가게 이름에서 장소 찾기(유료 연결). 손님 정보를 AI 학습에 쓰지 않습니다.', '처리 후 업체 방침에 따른 기간'],
             ['Google LLC — 구글 지갑 (googlekrsupport@google.com)', '미국 (구글은 세계 여러 나라의 서버에서 처리한다고만 밝힘)', "손님이 예약 확인 메일의 'Add to Google Wallet' 버튼을 누를 때 손님의 브라우저에서 네트워크로 전송('회사' 서버가 구글 지갑으로 따로 보내지는 않음)", '이름, 예약 번호, 상품명, 인원, 여행 날짜, 픽업·출발 시각(고른 경우), 추정가 정산 안내(추정가로 결제한 예약만), 예약 번호나 PayPal 주문 번호로 만든 QR 코드와 카드 식별 번호', '모바일 예약 확인 카드를 손님의 구글 지갑에 저장하고 보여 줌. 구글은 Google Wallet API 이용약관에 따라 받은 정보를 자기 서비스 제공·개선에도 쓸 수 있습니다.', '업체 방침에 따른 기간'],
-            ['Vercel Inc. (privacy@vercel.com)', '미국 (서버: 워싱턴 D.C.)', '서비스를 이용할 때 네트워크로 전송', '서비스 이용 중 주고받는 개인정보, 접속 기록(IP 주소 등)', '웹사이트와 서버 운영', '처리 후 업체 방침에 따른 기간'],
+            ['Vercel Inc. (privacy@vercel.com)', '미국 (서버: 워싱턴 D.C.)', '서비스를 이용할 때 네트워크로 전송', '서비스 이용 중 주고받는 개인정보, 접속 기록(IP 주소 등), 방문 수 세기 항목(제10조)', '웹사이트와 서버 운영, 쿠키를 쓰지 않는 방문 수 세기', '처리 후 업체 방침에 따른 기간'],
             ['PayPal Pte. Ltd. (국내대리인: PayPal Korea Services LLC, 서울 강남구 영동대로 511 트레이드타워 27·30층, 02-737-5775, skrprivacy@paypal.com)', '싱가포르', '결제·환불할 때 네트워크로 전송', '결제 금액, 주문 내용(상품·날짜·인원), 환불 내용', '결제 처리 및 환불', '제3조의 기간(PayPal이 법에 따라 따로 보관하는 기록은 PayPal 방침에 따름)'],
             ['Inngest Inc. (600 California St, Suite 1200, San Francisco, CA 94109, USA · hello@inngest.com)', '미국', 'AI 여행 일정을 만든 뒤 네트워크로 전송', '이름, 이메일, 회원 번호, 여행 정보(날짜·도시·인원·숙소 주소·도착·출발 공항·항공편 시각·식이 조건·여행 취향·요청사항), 꼭 갈 곳으로 넣은 장소(이름·주소·지도 위치), AI가 만든 여행 일정, PayPal 주문 번호, 쿠폰 코드', 'AI 여행 일정 작성 후 마무리 작업', '처리 후 업체 방침에 따른 기간'],
             ['Functional Software, Inc.(Sentry) (compliance@sentry.io)', '독일(프랑크푸르트)에 저장 · 회사는 미국', '오류가 날 때 네트워크로 전송', '오류 내용, 오류가 난 화면 주소, 기기·브라우저 정보, 접속 IP 정보, 일부 오류 기록의 회원 번호·계정 이메일', '서비스 오류 확인', '업체 방침에 따른 기간'],
             ['Telegram Messenger Inc. (EU 대리인 EDPO 문의 양식: edpo.com/telegram-gdpr-data-request)', '처리방침에 나라를 밝히지 않음', '알림·채팅이 생길 때 네트워크로 전송', '성명, 이메일, 전화번호, WhatsApp 아이디, 예약 번호와 내용(상품·날짜·인원·차종), 픽업·하차 장소, 항공편명·터미널·짐 개수, 메모·요청사항, 결제 금액·쿠폰·PayPal 거래 번호, 견적 문의 내용(원문과 번역), 사이트 채팅 대화, 협력사 포털 예약(예약자 이메일·날짜·경로), 검토가 필요한 커뮤니티 글의 제목·작성자 이메일', "'회사' 운영자에게 예약·배차·결제·문의·커뮤니티 글 검토 알림 전달, 사이트 채팅 상담 중계, 렌터카 회사·기사에게 배차 요청 전달", '제3조의 기간'],
             ['Discord Inc. (privacy@discord.com)', '미국', '알림이 생길 때 네트워크로 전송', '예약 번호, PayPal 주문 번호, 상품, 이용 날짜·시각, 인원, 차종, 결제·환불 금액, 예약·결제 처리 상태', "'회사' 운영자에게 예약·배차·결제·문의 알림 전달", '제3조의 기간'],
             ['WhatsApp LLC (Meta 계열) (개인정보 문의: whatsapp.com/legal/privacy-policy)', '미국', "손님이 WhatsApp 상담 글을 보낼 때와 '회사'가 답장을 보낼 때 WhatsApp(Meta) 서버를 거쳐 네트워크로 전송", 'WhatsApp 전화번호, 상담 글과 답장 내용, 보낸 시각', 'WhatsApp 상담 글 받기와 답장 보내기(WhatsApp Business 플랫폼)', '처리 후 업체 방침에 따른 기간'],
-            ['PostHog Inc. (privacy@posthog.com)', '미국', '쿠키 안내에서 동의하신 뒤 방문할 때 네트워크로 전송', '방문한 화면, 기기·브라우저 정보, 쿠키 아이디, 접속 IP 정보', '방문 통계', '업체 방침에 따른 기간'],
+            ['PostHog Inc. (privacy@posthog.com)', '미국', '쿠키 안내에서 동의하신 뒤 방문할 때 네트워크로 전송', '방문한 화면, 누른 단추와 진행 단계, 기기·브라우저 정보, 쿠키 아이디, 접속 IP 정보', '방문 통계', '업체 방침에 따른 기간'],
             ['CartoDB Inc. — CARTO (legal@carto.com)', '미국', "투어·여행 일정·여행 플래너·공유한 경로·협력사 포털 화면의 지도가 보일 때 손님의 브라우저에서 네트워크로 전송('회사' 서버가 따로 보내지는 않음)", '접속 IP 주소, 브라우저 정보, 보고 있는 지도 범위', '지도 바탕 그림(지도 조각) 표시', 'CARTO가 IP 주소 끝부분을 지운 뒤 30일 동안 보관'],
             ['Hyperknot Software Kft. — OpenFreeMap (info@openfreemap.org)', '서버 나라를 밝히지 않음(회사는 헝가리) · 요청이 Cloudflare, Inc.(미국)를 거칠 수 있음', "같은 지도를 OpenFreeMap으로 바꾼 뒤, 그 지도가 보일 때 손님의 브라우저에서 네트워크로 전송('회사' 서버가 따로 보내지는 않음)", '접속 IP 주소, 브라우저 정보, 보고 있는 지도 범위', '같은 지도의 새 바탕 그림(지도 조각) 표시', '업체가 정한 기간(이용 약관에 기간을 밝히지 않음)'],
             ['Plus Five Five, Inc. — Resend (support@resend.com)', '미국', '메일을 보낼 때 네트워크로 전송', '받는 사람 이메일 주소, 메일 내용(이름, 전화번호, 예약 번호·결제 거래 번호·상품·날짜·인원·타는 곳·내리는 곳·차량·결제 금액, 항공편 번호·터미널·짐 개수(공항 예약), 손님이 적은 요청 메모, 여행 일정, 바우처 파일, 예약 관리·구글 지갑 링크, 변경·취소·환불 안내, 정산 내역, 문의 답장 등)', '예약 안내 메일 등 자동 메일 발송', '업체가 발송 기록을 30일 보관(무료 요금 기준, 그 밖은 업체 방침에 따른 기간)'],
@@ -467,7 +470,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           ],
         },
         contacts: [
-          { label: '이전 거부 방법 및 효과', value: "제11조의 보호책임자에게 이메일로 국외 이전을 거부할 수 있습니다. 다만 위 업체들은 로그인·예약·결제·일정 작성·지도 표시에 꼭 필요하여, 거부하시면 해당 서비스를 이용하실 수 없습니다. 구글 지갑은 메일의 버튼을 누르지 않으면 이전되지 않고, 누르지 않아도 서비스 이용에 제한이 없습니다. WhatsApp 상담은 WhatsApp으로 글을 보내지 않으면 이전되지 않습니다. 상담 시작 글 없이 보낸 글도 WhatsApp(Meta) 서버를 거쳐 '회사' 서버에 닿지만 저장하지 않습니다. 이메일로도 문의하실 수 있습니다. 방문 통계(Google Analytics·PostHog)는 '쿠키·분석 설정'에서 언제든 거부할 수 있으며, 거부해도 서비스 이용에 제한이 없습니다. '회사' 도메인 메일 주소(@cocotripkr.com)로 메일을 보내지 않으면 Namecheap으로 이전되지 않습니다. '회사' Gmail 주소(cocotripkr@gmail.com)로 보내시면 되고, 서비스 이용에 제한이 없습니다." },
+          { label: '이전 거부 방법 및 효과', value: "제11조의 보호책임자에게 이메일로 국외 이전을 거부할 수 있습니다. 다만 위 업체들은 로그인·예약·결제·일정 작성·지도 표시에 꼭 필요하여, 거부하시면 해당 서비스를 이용하실 수 없습니다. 구글 지갑은 메일의 버튼을 누르지 않으면 이전되지 않고, 누르지 않아도 서비스 이용에 제한이 없습니다. WhatsApp 상담은 WhatsApp으로 글을 보내지 않으면 이전되지 않습니다. 상담 시작 글 없이 보낸 글도 WhatsApp(Meta) 서버를 거쳐 '회사' 서버에 닿지만 저장하지 않습니다. 이메일로도 문의하실 수 있습니다. 방문 통계(Google Analytics·PostHog)는 '쿠키·분석 설정'에서 언제든 거부할 수 있으며, 거부해도 서비스 이용에 제한이 없습니다. 쿠키를 쓰지 않는 방문 수 세기도 같은 설정에서 거부할 수 있습니다. '회사' 도메인 메일 주소(@cocotripkr.com)로 메일을 보내지 않으면 Namecheap으로 이전되지 않습니다. '회사' Gmail 주소(cocotripkr@gmail.com)로 보내시면 되고, 서비스 이용에 제한이 없습니다." },
         ],
         footer: "연락용 메신저: '회사'는 손님이 고른 메신저로 연락드립니다. 대화는 그 메신저 회사의 서버에 남고, 그 회사의 개인정보처리방침이 적용됩니다.",
         footerList: [
@@ -520,11 +523,12 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         body: "'회사'는 서비스 이용에 필요한 정보를 기억하고 방문 통계를 내기 위해 쿠키와 브라우저 저장소를 사용합니다. 쿠키는 웹사이트가 이용자의 브라우저에 보내 기기에 저장되는 작은 정보입니다.",
         list: [
           '꼭 필요한 저장: 로그인 상태, 작성 중인 여행 일정과 장바구니, 언어와 쿠키 설정을 기억합니다. 서비스 이용에 꼭 필요하므로 쿠키 설정과 관계없이 사용합니다.',
-          "방문 통계(Google Analytics·PostHog): 방문한 화면, 유입 경로, 기기·브라우저 정보를 모아 서비스 개선에 씁니다. 쿠키 안내에서 '동의'를 누른 경우에만 사용합니다.",
+          "방문 통계(Google Analytics·PostHog): 방문한 화면, 유입 경로, 누른 단추와 진행 단계, 기기·브라우저 정보를 모아 서비스 개선에 씁니다. 쿠키 안내에서 '동의'를 누른 경우에만 사용합니다.",
+          "방문 수 세기(Vercel Web Analytics): 방문한 시각과 화면, 들어온 곳(다른 사이트 주소, 홍보 링크 이름), 나라·지역·도시, 기기·운영체제·브라우저 종류, 문의·견적·예약 단추를 누른 일을 셉니다. 쿠키를 쓰지 않고 기기에 아무것도 저장하지 않으며, 접속 정보로 만든 방문 구별 값은 24시간 뒤 지워집니다. 이름, 연락처, 예약 내용, 일정 번호는 보내지 않습니다. 쿠키 안내를 닫거나 설정에서 허용하지 않으시면 그 뒤로는 세지 않고, 기기 시간대가 유럽이면 동의하신 뒤에만 셉니다.",
         ],
         footer: '거부 방법:',
         footerList: [
-          "이 페이지 위쪽의 '쿠키·분석 설정'에서 방문 통계를 언제든 허용하거나 거부하고, 동의를 철회할 수 있습니다.",
+          "이 페이지 위쪽의 '쿠키·분석 설정'에서 방문 통계와 방문 수 세기를 언제든 허용하거나 거부하고, 동의를 철회할 수 있습니다.",
           '웹 브라우저 설정에서 쿠키 저장을 거부하거나 저장된 쿠키를 지울 수 있습니다. 다만 꼭 필요한 저장까지 막으면 로그인 등 일부 기능을 쓰지 못할 수 있습니다.',
         ],
         seeAlso: { text: '방문 통계를 하는 업체와 그 나라는 제6조(개인정보의 국외 이전)에서 볼 수 있습니다.', href: '#article-6' },
@@ -547,7 +551,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '제12조 (개인정보처리방침의 변경)',
         body: `이 개인정보처리방침은 ${DATE.ko}부터 적용됩니다. 내용이 바뀌면 시행 7일 전부터 이 화면에 미리 알리고, 이전 판도 이 화면에서 볼 수 있게 두겠습니다.`,
         list: [
-          `${DATE.ko}: 제5·6조에 '회사' 운영자에게 예약·배차·결제·문의 알림을 전달하는 Discord Inc.를 새로 넣었습니다(이름·연락처·이메일·주소·요청사항은 보내지 않음). 제7조에서 배차 요청을 한 곳 또는 여러 렌터카 회사에 보낼 수 있다고 고치고, 제공 항목에 차종, 이용 시각과 공항 이동 시 항공편명·터미널·짐 개수, 기사가 이름 피켓을 드는 경우 피켓에 적을 이름을 더했으며, 배차 요청은 카카오톡 같은 메신저로 전달하고 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청한다고 적었습니다. 기사가 수락하거나 거절하면 기사의 대화창에서 예약 정보가 지워진다는 문장은 뺐고, 대화가 그 메신저 회사의 서버에도 남을 수 있다고 적었습니다.`,
+          `${DATE.ko}: 제5·6조에 '회사' 운영자에게 예약·배차·결제·문의 알림을 전달하는 Discord Inc.를 새로 넣었습니다(이름·연락처·이메일·주소·요청사항은 보내지 않음). 제7조에서 배차 요청을 한 곳 또는 여러 렌터카 회사에 보낼 수 있다고 고치고, 제공 항목에 차종, 이용 시각과 공항 이동 시 항공편명·터미널·짐 개수, 기사가 이름 피켓을 드는 경우 피켓에 적을 이름을 더했으며, 배차 요청은 카카오톡 같은 메신저로 전달하고 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청한다고 적었습니다. 기사가 수락하거나 거절하면 기사의 대화창에서 예약 정보가 지워진다는 문장은 뺐고, 대화가 그 메신저 회사의 서버에도 남을 수 있다고 적었습니다. 제5·6·10조: 쿠키를 쓰지 않는 방문 수 세기(Vercel Web Analytics)를 새로 넣었습니다. 방문한 화면, 들어온 곳, 나라·지역·도시, 기기·브라우저 종류, 문의·견적·예약 단추를 누른 일을 셉니다. 쿠키 안내를 닫거나 설정에서 허용하지 않으시면 그 뒤로는 세지 않고, 기기 시간대가 유럽이면 동의하신 뒤에만 셉니다. 제6·10조: 동의하신 경우에 모으는 방문 통계 항목에 누른 단추와 진행 단계를 적었습니다.`,
           `${formatPolicyDate('2026-12-17', 'ko')}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보와 '회사'가 지운 AI 여행 일정의 복구용 사본의 보관 기간을, 제4조에 데이터베이스 백업과 지운 파일의 보관 기간을 더했습니다. 제6조 표의 Google LLC 줄에도 같은 내용을 적었습니다. 제5조와 제6조에 문의·메일 분류와 답장 초안 작성에 AI를 쓰는 것과 그때 넘기는 항목을 더했습니다. 제1조·제3조·제5조·제6조에 WhatsApp 상담(상담 시작 글을 보낸 뒤 24시간 동안 받는 글)의 수집 항목과 보관 기간, 글을 주고받는 업체(미국), 답장 초안에 AI를 쓰는 것을 더했습니다. 제5조와 제6조에 지도 바탕 그림을 보내는 업체(CARTO, 새 바탕 그림은 OpenFreeMap)와 그 업체가 받는 항목을 더했습니다. 제1조·제5조·제6조에 꼭 갈 곳을 찾으려고 손님이 붙여 넣은 링크와 가게 이름을 쓰는 방법을 더했습니다. 제5조와 제6조에 예약 안내 메일 등 자동 메일을 보내는 업체(Resend, 미국)와 '회사' 도메인 메일 주소로 온 메일을 전달하는 업체(Namecheap, 미국), 그리고 각 업체가 받는 항목을 더했습니다. 제6조 구글 지갑 줄의 항목에 픽업·출발 시각(고른 경우)과 추정가 정산 안내(추정가로 결제한 예약만)를 더했습니다. 제1조·제2조에 제휴 숙소 QR 카드·링크의 숙소 코드(예약·결제 기록과 함께 저장, 소개비 정산에만 씀)를 더했습니다. 제9조에 개인정보 내부관리계획과, 관리자 화면 로그인에 쓰는 구글 계정에 2단계 인증을 켜 둔 것을 더했습니다.`,
           `${formatPolicyDate('2026-11-30', 'ko')}: 개인정보 파기, 처리 위탁, 국외 이전, 제3자 제공, 정보주체의 권리, 안전성 확보 조치, 쿠키, 처리방침 변경 조항을 새로 넣고, 수집 항목·처리 목적·보관 기간을 보완했습니다. 보호책임자 조항은 제4조에서 제11조로 옮겼습니다.`,
           "이전 판: 이 화면 아래의 '이전 개인정보처리방침 보기'를 열면 볼 수 있습니다.",
@@ -557,7 +561,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ja: {
     pageTitle: 'プライバシーポリシー',
-    changeSummary: "第5条・第6条：当社の運営者への予約・配車・決済・お問い合わせの通知を受け取るDiscord Inc.を追加しました（氏名・連絡先・メールアドレス・住所・リクエストは送信しません）。第7条：配車依頼は1社または複数のレンタカー会社に送ることができ、承諾した会社がそのご予約を担当します。提供項目に車種、利用の時刻と、空港送迎の場合はフライト番号・ターミナル・荷物の数、ドライバーがネームボードを持つ場合はボードに書くお名前を加えました。配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに、運行終了から1か月以内に予約情報を削除するよう依頼します。ドライバーが承諾または辞退したときに予約情報がドライバーのチャットから削除されるという記載は削除し、会話がそのメッセンジャー会社のサーバーにも残ることがあると記載しました。",
+    changeSummary: "第5条・第6条：当社の運営者への予約・配車・決済・お問い合わせの通知を受け取るDiscord Inc.を追加しました（氏名・連絡先・メールアドレス・住所・リクエストは送信しません）。第7条：配車依頼は1社または複数のレンタカー会社に送ることができ、承諾した会社がそのご予約を担当します。提供項目に車種、利用の時刻と、空港送迎の場合はフライト番号・ターミナル・荷物の数、ドライバーがネームボードを持つ場合はボードに書くお名前を加えました。配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに、運行終了から1か月以内に予約情報を削除するよう依頼します。ドライバーが承諾または辞退したときに予約情報がドライバーのチャットから削除されるという記載は削除し、会話がそのメッセンジャー会社のサーバーにも残ることがあると記載しました。第5条・第6条・第10条：Cookieを使わない訪問数のカウント（Vercel Web Analytics）を追加しました。閲覧したページ、訪問元、国・地域・都市、端末・ブラウザの種類、お問い合わせ・見積もり・予約ボタンが押されたことを数えます。Cookieのお知らせを閉じるか、設定で許可しない場合は、それ以降は数えず、端末のタイムゾーンがヨーロッパの場合は、同意した後にのみ数えます。第6条・第10条：同意した場合に収集する訪問統計の項目に、押したボタンと到達した手順を記載しました。",
     articles: [
       {
         title: '第1条（収集する個人情報）',
@@ -643,7 +647,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           'Google LLC：会員ログイン、予約・旅行プラン情報とレビュー写真の保存、予約案内メールの送信、予約管理台帳と利用動向の統計（Googleスプレッドシート）、AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、WhatsApp相談の返信の下書き作成、お問い合わせ・メールの分類と返信の下書き作成、お客様が貼り付けたリンク・店名からの場所の検索（Claudeが使えない場合のGemini）、訪問統計（同意した場合）',
           'Anthropic PBC：AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、WhatsApp相談の返信の下書き作成、お問い合わせ・メールの分類と返信の下書き作成、お客様が貼り付けたリンク・店名からの場所の検索（Claude、優先して使用）',
-          'Vercel Inc.：ウェブサイトとサーバーの運用',
+          'Vercel Inc.：ウェブサイトとサーバーの運用、Cookieを使わない訪問数のカウント',
           'PayPal Pte. Ltd.：決済処理および返金',
           'Inngest Inc.：AIによる旅行プラン作成後の仕上げ処理',
           'Functional Software, Inc.（Sentry）：サービスエラーの確認',
@@ -658,7 +662,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
       },
       {
         title: '第6条（個人情報の国外移転）',
-        body: '当社は、サービス提供のため、以下のとおり個人情報を国外へ移転しています。契約の履行に必要な移転は、韓国「個人情報保護法」第28条の8第1項第3号イ（本ポリシーでの公開）に基づいて行い、訪問統計（Google Analytics・PostHog）はCookieのお知らせで同意した場合にのみ、Googleウォレットのカードはお客様が予約確認メールのボタンを押したときにのみ移転します。',
+        body: '当社は、サービス提供のため、以下のとおり個人情報を国外へ移転しています。契約の履行に必要な移転は、韓国「個人情報保護法」第28条の8第1項第3号イ（本ポリシーでの公開）に基づいて行い、訪問統計（Google Analytics・PostHog）はCookieのお知らせで同意した場合にのみ、Googleウォレットのカードはお客様が予約確認メールのボタンを押したときにのみ移転します。Cookieを使わない訪問数のカウント（Vercel）は、ウェブサイトの運用を委託している事業者が行います。Cookieのお知らせを閉じるか、設定で許可しない場合は、それ以降は移転せず、端末のタイムゾーンがヨーロッパの場合は、同意した後にのみ移転します。',
         table: {
           head: ['移転先（連絡先）', '移転先の国', '移転の時期・方法', '移転する項目', '利用目的', '保有・利用期間'],
           rows: [
@@ -666,14 +670,14 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['Anthropic PBC（privacy@anthropic.com）', '米国', 'AI機能の利用時にネットワークで送信', '氏名、旅行情報（日程・都市・人数・宿泊先の住所・フライト時刻・食事制限・リクエスト）、AIチャットの会話内容、翻訳するお問い合わせ内容とコミュニティ投稿、協力会社ポータルの日程文、分類または返信の下書き作成の対象となるお問い合わせ・メール（送信者の氏名・メールアドレス、件名、内容。カスタマーサポートへのお問い合わせとそのメモを含む）、返信の下書きを作成するWhatsApp相談メッセージ（お客様が送ったメッセージと同じ相談の以前のメッセージ）、お客様が貼り付けたリンク・文章（動画のタイトル・説明・キャプション）と入力した店名','AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、WhatsApp相談の返信の下書き作成、お問い合わせ・メールの分類と返信の下書き作成、お客様が貼り付けたリンク・店名からの場所の検索（Claude、優先して使用）。お客様の情報をAIの学習に使いません。', '処理後、移転先の方針で定める期間'],
             ['Google LLC — Gemini（googlekrsupport@google.com）', '米国', 'Claudeが使えない場合にネットワークで送信', 'Claudeと同じ項目', 'AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、WhatsApp相談の返信の下書き作成、お問い合わせ・メールの分類と返信の下書き作成、お客様が貼り付けたリンク・店名からの場所の検索（有料接続）。お客様の情報をAIの学習に使いません。', '処理後、移転先の方針で定める期間'],
             ['Google LLC — Googleウォレット（googlekrsupport@google.com）', '米国（Googleは世界各国のサーバーで処理するとのみ説明しています）', '予約確認メールの「Add to Google Wallet」ボタンを押したときに、お客様のブラウザからネットワークで送信（当社のサーバーからGoogleウォレットへ送ることはありません）', '氏名、予約番号、商品名、人数、旅行日、お迎え・出発の時刻（選んだ場合）、見積もりベース料金の精算のご案内（見積もり料金のご予約のみ）、予約番号またはPayPal注文番号から作るQRコードとカードの識別番号', 'モバイル予約確認カードをお客様のGoogleウォレットに保存・表示。GoogleはGoogle Wallet APIの利用規約に基づき、受け取った情報を自社サービスの提供・改善にも使うことがあります。', '移転先の方針で定める期間'],
-            ['Vercel Inc.（privacy@vercel.com）', '米国（サーバー：ワシントンD.C.）', 'サービス利用時にネットワークで送信', 'サービス利用中にやり取りされる個人情報、アクセス記録（IPアドレスなど）', 'ウェブサイトとサーバーの運用', '処理後、移転先の方針で定める期間'],
+            ['Vercel Inc.（privacy@vercel.com）', '米国（サーバー：ワシントンD.C.）', 'サービス利用時にネットワークで送信', 'サービス利用中にやり取りされる個人情報、アクセス記録（IPアドレスなど）、訪問数のカウントの項目（第10条）', 'ウェブサイトとサーバーの運用、Cookieを使わない訪問数のカウント', '処理後、移転先の方針で定める期間'],
             ['PayPal Pte. Ltd.（韓国内の代理人：PayPal Korea Services LLC、ソウル特別市江南区永東大路511 トレードタワー27・30階、+82-2-737-5775、skrprivacy@paypal.com）', 'シンガポール', '決済・返金時にネットワークで送信', '決済金額、注文内容（商品・日付・人数）、返金内容', '決済処理および返金', '第3条の期間（PayPalが法令により別途保管する記録はPayPalの方針による）'],
             ['Inngest Inc.（600 California St, Suite 1200, San Francisco, CA 94109, USA・hello@inngest.com）', '米国', 'AIの旅行プラン作成後にネットワークで送信', '氏名、メールアドレス、会員番号、旅行情報（日程・都市・人数・宿泊先の住所・到着・出発空港・フライト時刻・食事制限・旅行の好み・リクエスト）、「必ず行く場所」に入れた場所（名前・住所・地図上の位置）、AIが作成した旅行プラン、PayPal注文番号、クーポンコード', 'AIによる旅行プラン作成後の仕上げ処理', '処理後、移転先の方針で定める期間'],
             ['Functional Software, Inc.（Sentry）（compliance@sentry.io）', 'ドイツ（フランクフルト）で保存・会社は米国', 'エラー発生時にネットワークで送信', 'エラーの内容、エラーが発生したページのアドレス、端末・ブラウザ情報、接続IPアドレス、一部のエラー記録に含まれる会員番号・アカウントのメールアドレス', 'サービスエラーの確認', '移転先の方針で定める期間'],
             ['Telegram Messenger Inc.（EU代理人EDPOの問い合わせフォーム：edpo.com/telegram-gdpr-data-request）', 'プライバシーポリシーに国の記載なし', '通知・チャットの発生時にネットワークで送信', '氏名、メールアドレス、電話番号、WhatsApp ID、予約番号と予約内容（商品・日付・人数・車種）、乗車・降車場所、フライト番号・ターミナル・荷物の数、メモ・リクエスト、決済金額・クーポン・PayPal取引番号、見積もりのお問い合わせ内容（原文と翻訳）、サイトのチャットの会話、協力会社ポータルの予約（予約者のメールアドレス・日付・ルート）、確認が必要なコミュニティ投稿のタイトル・投稿者のメールアドレス', '当社の運営者への予約・配車・決済・お問い合わせ・コミュニティ投稿の確認の通知、サイトのチャット相談の中継、レンタカー会社・ドライバーへの配車依頼の送信', '第3条の期間'],
             ['Discord Inc.（privacy@discord.com）', '米国', '通知の発生時にネットワークで送信', '予約番号、PayPal注文番号、商品、利用日と時刻、人数、車種、決済・返金の金額、予約・決済の処理状況', '当社の運営者への予約・配車・決済・お問い合わせの通知の送信', '第3条の期間'],
             ['WhatsApp LLC（Metaグループ）（個人情報の問い合わせ：whatsapp.com/legal/privacy-policy）', '米国', 'お客様がWhatsApp相談メッセージを送るとき、および当社が返信を送るときに、WhatsApp（Meta）のサーバーを経由してネットワークで送信', 'WhatsAppの電話番号、相談メッセージと返信の内容、送信時刻', 'WhatsApp相談メッセージの受信と返信の送信（WhatsApp Business Platform）', '処理後、移転先の方針で定める期間'],
-            ['PostHog Inc.（privacy@posthog.com）', '米国', 'Cookieのお知らせで同意した後、訪問時にネットワークで送信', '閲覧したページ、端末・ブラウザ情報、Cookie ID、接続IPアドレス', '訪問統計', '移転先の方針で定める期間'],
+            ['PostHog Inc.（privacy@posthog.com）', '米国', 'Cookieのお知らせで同意した後、訪問時にネットワークで送信', '閲覧したページ、押したボタンと到達した手順、端末・ブラウザ情報、Cookie ID、接続IPアドレス', '訪問統計', '移転先の方針で定める期間'],
             ['CartoDB Inc. — CARTO（legal@carto.com）', '米国', 'ツアー・旅行プラン・旅行プランナー・共有されたルート・協力会社ポータルのページの地図が表示されるときに、お客様のブラウザからネットワークで送信（当社のサーバーから送ることはありません）', '接続IPアドレス、ブラウザ情報、閲覧中の地図の範囲', '地図の背景画像（地図タイル）の表示', 'CARTOがIPアドレスの末尾を削除したうえで30日間保管'],
             ['Hyperknot Software Kft. — OpenFreeMap（info@openfreemap.org）', 'サーバーの国の記載なし（会社はハンガリー）。リクエストがCloudflare, Inc.（米国）を経由することがあります', '同じ地図をOpenFreeMapに切り替えた後、その地図が表示されるときに、お客様のブラウザからネットワークで送信（当社のサーバーから送ることはありません）', '接続IPアドレス、ブラウザ情報、閲覧中の地図の範囲', '同じ地図の新しい背景画像（地図タイル）の表示', '移転先が定める期間（利用規約に期間の記載なし）'],
             ['Plus Five Five, Inc. — Resend（support@resend.com）', '米国', 'メールを送るときにネットワークで送信', '受信者のメールアドレス、メールの内容（お名前、電話番号、予約番号・決済取引番号・商品・日付・人数・乗車場所・降車場所・車両・お支払い金額、便名・ターミナル・お荷物の数（空港送迎のご予約）、お客様が記入したご要望、旅行プラン、バウチャーファイル、予約管理・Googleウォレットのリンク、変更・キャンセル・返金のご案内、精算の内訳、お問い合わせへの返信など）', '予約案内メールなどの自動メールの送信', '送信記録を30日間保管（無料プランの場合。それ以外は移転先が定める期間）'],
@@ -681,7 +685,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           ],
         },
         contacts: [
-          { label: '移転の拒否方法および効果', value: '第11条の保護責任者へのメールで国外移転を拒否できます。ただし、上記の事業者はログイン・予約・決済・旅行プラン作成・地図の表示に欠かせないため、拒否された場合は該当サービスをご利用いただけません。Googleウォレットは、メールのボタンを押さなければ移転されず、押さなくてもサービスのご利用に制限はありません。WhatsApp相談は、WhatsAppでメッセージを送らなければ移転されません。開始メッセージなしで送られたメッセージもWhatsApp（Meta）のサーバーを経由して当社のサーバーに届きますが、保存しません。メールでもお問い合わせいただけます。訪問統計（Google Analytics・PostHog）は「Cookie・分析設定」からいつでも拒否でき、拒否してもサービスの利用に制限はありません。当社ドメインのメールアドレス（@cocotripkr.com）にメールを送らなければ、Namecheapには移転されません。当社のGmailアドレス（cocotripkr@gmail.com）にお送りいただければ、サービスのご利用に制限はありません。' },
+          { label: '移転の拒否方法および効果', value: '第11条の保護責任者へのメールで国外移転を拒否できます。ただし、上記の事業者はログイン・予約・決済・旅行プラン作成・地図の表示に欠かせないため、拒否された場合は該当サービスをご利用いただけません。Googleウォレットは、メールのボタンを押さなければ移転されず、押さなくてもサービスのご利用に制限はありません。WhatsApp相談は、WhatsAppでメッセージを送らなければ移転されません。開始メッセージなしで送られたメッセージもWhatsApp（Meta）のサーバーを経由して当社のサーバーに届きますが、保存しません。メールでもお問い合わせいただけます。訪問統計（Google Analytics・PostHog）は「Cookie・分析設定」からいつでも拒否でき、拒否してもサービスの利用に制限はありません。Cookieを使わない訪問数のカウントも同じ設定から拒否できます。当社ドメインのメールアドレス（@cocotripkr.com）にメールを送らなければ、Namecheapには移転されません。当社のGmailアドレス（cocotripkr@gmail.com）にお送りいただければ、サービスのご利用に制限はありません。' },
         ],
         footer: '連絡用メッセンジャー：当社は、お客様が選んだメッセンジャーでご連絡します。会話はそのメッセンジャー会社のサーバーに残り、その会社のプライバシーポリシーが適用されます。',
         footerList: [
@@ -734,11 +738,12 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         body: '当社は、サービスの利用に必要な情報を記憶し、訪問統計をとるために、Cookieとブラウザのストレージを使用します。Cookieとは、ウェブサイトがお客様のブラウザに送信し、端末に保存される小さな情報です。',
         list: [
           '必須の保存：ログイン状態、作成中の旅行プランとカート、言語とCookie設定を記憶します。サービスの利用に欠かせないため、Cookie設定にかかわらず使用します。',
-          '訪問統計（Google Analytics・PostHog）：閲覧したページ、流入経路、端末・ブラウザ情報を収集し、サービスの改善に使います。Cookieのお知らせで「同意する」を選んだ場合にのみ使用します。',
+          '訪問統計（Google Analytics・PostHog）：閲覧したページ、流入経路、押したボタンと到達した手順、端末・ブラウザ情報を収集し、サービスの改善に使います。Cookieのお知らせで「同意する」を選んだ場合にのみ使用します。',
+          '訪問数のカウント（Vercel Web Analytics）：訪問した時刻とページ、訪問元（他のサイトのアドレス、プロモーション用リンクの名前）、国・地域・都市、端末・OS・ブラウザの種類、お問い合わせ・見積もり・予約ボタンが押されたことを数えます。Cookieを使わず、端末には何も保存せず、接続情報から作る訪問の識別値は24時間後に削除されます。氏名、連絡先、予約内容、プラン番号は送信しません。Cookieのお知らせを閉じるか、設定で許可しない場合は、それ以降は数えず、端末のタイムゾーンがヨーロッパの場合は、同意した後にのみ数えます。',
         ],
         footer: '拒否の方法：',
         footerList: [
-          'このページ上部の「Cookie・分析設定」から、訪問統計の許可・拒否や同意の撤回をいつでも行えます。',
+          'このページ上部の「Cookie・分析設定」から、訪問統計と訪問数のカウントの許可・拒否や同意の撤回をいつでも行えます。',
           'ウェブブラウザの設定でCookieの保存を拒否したり、保存されたCookieを削除したりできます。ただし、必須の保存まで拒否すると、ログインなど一部の機能がご利用いただけない場合があります。',
         ],
         seeAlso: { text: '訪問統計を行う事業者とその国は、第6条（個人情報の国外移転）でご確認いただけます。', href: '#article-6' },
@@ -761,7 +766,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第12条（プライバシーポリシーの変更）',
         body: `本プライバシーポリシーは${DATE.ja}から適用されます。内容が変更される場合は、施行の7日前からこのページでお知らせし、以前の版もこのページでご覧いただけるようにします。`,
         list: [
-          `${DATE.ja}：第5条・第6条に、当社の運営者への予約・配車・決済・お問い合わせの通知を受け取るDiscord Inc.を追加しました（氏名・連絡先・メールアドレス・住所・リクエストは送信しません）。第7条で、配車依頼は1社または複数のレンタカー会社に送ることができると改め、提供項目に車種、利用の時刻と、空港送迎の場合のフライト番号・ターミナル・荷物の数、ドライバーがネームボードを持つ場合のボードに書くお名前を加え、配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに運行終了から1か月以内に予約情報を削除するよう依頼すると記載しました。ドライバーが承諾または辞退したときに予約情報がドライバーのチャットから削除されるという記載は削除し、会話がそのメッセンジャー会社のサーバーにも残ることがあると記載しました。`,
+          `${DATE.ja}：第5条・第6条に、当社の運営者への予約・配車・決済・お問い合わせの通知を受け取るDiscord Inc.を追加しました（氏名・連絡先・メールアドレス・住所・リクエストは送信しません）。第7条で、配車依頼は1社または複数のレンタカー会社に送ることができると改め、提供項目に車種、利用の時刻と、空港送迎の場合のフライト番号・ターミナル・荷物の数、ドライバーがネームボードを持つ場合のボードに書くお名前を加え、配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに運行終了から1か月以内に予約情報を削除するよう依頼すると記載しました。ドライバーが承諾または辞退したときに予約情報がドライバーのチャットから削除されるという記載は削除し、会話がそのメッセンジャー会社のサーバーにも残ることがあると記載しました。第5条・第6条・第10条：Cookieを使わない訪問数のカウント（Vercel Web Analytics）を追加しました。閲覧したページ、訪問元、国・地域・都市、端末・ブラウザの種類、お問い合わせ・見積もり・予約ボタンが押されたことを数えます。Cookieのお知らせを閉じるか、設定で許可しない場合は、それ以降は数えず、端末のタイムゾーンがヨーロッパの場合は、同意した後にのみ数えます。第6条・第10条：同意した場合に収集する訪問統計の項目に、押したボタンと到達した手順を記載しました。`,
           `${formatPolicyDate('2026-12-17', 'ja')}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報と、当社が削除したAI旅行プランの復元用のコピーの保管期間を、第4条にデータベースのバックアップと削除したファイルの保管期間を加えました。第6条の表のGoogle LLCの行にも同じ内容を記載しました。第5条と第6条に、お問い合わせ・メールの分類と返信の下書き作成にAIを使うことと、その際に渡す項目を加えました。第1条・第3条・第5条・第6条に、WhatsApp相談（開始メッセージを送った後の24時間に受け付けるメッセージ）の収集項目と保管期間、メッセージをやり取りする事業者（米国）、返信の下書き作成にAIを使うことを加えました。第5条と第6条に、地図の背景画像を送る事業者（CARTO、新しい背景はOpenFreeMap）と、その事業者が受け取る項目を加えました。第1条・第5条・第6条に、必ず行く場所を探すためにお客様が貼り付けたリンクと店名を使う方法を加えました。第5条と第6条に、予約案内メールなどの自動メールを送信する事業者（Resend、米国）と、当社ドメインのメールアドレス宛てのメールを転送する事業者（Namecheap、米国）、そして各事業者が受け取る項目を加えました。第6条のGoogleウォレットの行の項目に、お迎え・出発の時刻（選んだ場合）と見積もりベース料金の精算のご案内（見積もり料金のご予約のみ）を加えました。第1条・第2条に、提携宿泊施設のQRカード・リンクの宿泊施設コード（予約・決済の記録と一緒に保存し、紹介料の精算にのみ使う）を加えました。第9条に、個人情報の内部管理計画と、管理者画面へのログインに使うGoogleアカウントで2段階認証を有効にしていることを加えました。`,
           `${formatPolicyDate('2026-11-30', 'ja')}：個人情報の破棄、処理の委託、国外移転、第三者提供、情報主体の権利、安全性確保措置、Cookie、ポリシー変更の条項を追加し、収集項目・利用目的・保管期間を補いました。個人情報保護責任者の条項は第4条から第11条に移りました。`,
           '以前の版：このページ下部の「以前のプライバシーポリシーを見る」を開くとご覧いただけます。',
@@ -771,7 +776,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   zh: {
     pageTitle: '隐私政策',
-    changeSummary: "第五条、第六条：新增接收本公司运营者的预订、派车、付款及咨询通知的Discord Inc.（不发送姓名、联系方式、电子邮箱、地址及需求）。第七条：派车请求可以发送给一家或多家租车公司，由接受请求的公司负责该预订；提供项目增加了车型、使用时间，机场接送时还包括航班号、航站楼、行李件数，司机举接机牌时还包括接机牌上的姓名；派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。删除了司机接受或拒绝派车请求时预订信息将从司机聊天窗口中删除的表述，并写明对话也可能保留在该即时通讯软件公司的服务器上。",
+    changeSummary: "第五条、第六条：新增接收本公司运营者的预订、派车、付款及咨询通知的Discord Inc.（不发送姓名、联系方式、电子邮箱、地址及需求）。第七条：派车请求可以发送给一家或多家租车公司，由接受请求的公司负责该预订；提供项目增加了车型、使用时间，机场接送时还包括航班号、航站楼、行李件数，司机举接机牌时还包括接机牌上的姓名；派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。删除了司机接受或拒绝派车请求时预订信息将从司机聊天窗口中删除的表述，并写明对话也可能保留在该即时通讯软件公司的服务器上。第五条、第六条、第十条：新增不使用Cookie的访问计数（Vercel Web Analytics）。对浏览的页面、访问来源、国家、地区和城市、设备和浏览器的类型，以及联系、报价和预订按钮被点击的情况进行计数。如果您关闭Cookie提示或在设置中不允许，此后将不再计数，且如果您设备的时区在欧洲，仅在您同意后才会计数。第六条、第十条：在经同意时收集的访问统计项目中，新增点击的按钮及到达的步骤。",
     articles: [
       {
         title: '第一条（收集的个人信息）',
@@ -857,7 +862,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           'Google LLC：会员登录、预订及行程信息与评价照片的存储、预订通知邮件发送、预订管理台账及使用趋势统计（Google表格）、AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、撰写WhatsApp咨询的回复草稿、咨询及邮件的分类与回复草稿的撰写、从您粘贴的链接或店名中查找地点（无法使用Claude时使用Gemini）、访问统计（经同意时）',
           'Anthropic PBC：AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、撰写WhatsApp咨询的回复草稿、咨询及邮件的分类与回复草稿的撰写、从您粘贴的链接或店名中查找地点（Claude，优先使用）',
-          'Vercel Inc.：网站及服务器运营',
+          'Vercel Inc.：网站及服务器运营、不使用Cookie的访问计数',
           'PayPal Pte. Ltd.：支付处理及退款',
           'Inngest Inc.：AI行程制定后的收尾处理',
           'Functional Software, Inc.（Sentry）：服务错误排查',
@@ -872,7 +877,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
       },
       {
         title: '第六条（个人信息的跨境转移）',
-        body: '为提供服务，本公司将个人信息转移至境外，具体如下。履行合同所需的转移，依据韩国《个人信息保护法》第28条之8第1款第3项第1目（在本隐私政策中公开）进行；访问统计（Google Analytics、PostHog）仅在您于Cookie提示中同意后转移；Google钱包卡仅在您点击预订确认邮件中的按钮时转移。',
+        body: '为提供服务，本公司将个人信息转移至境外，具体如下。履行合同所需的转移，依据韩国《个人信息保护法》第28条之8第1款第3项第1目（在本隐私政策中公开）进行；访问统计（Google Analytics、PostHog）仅在您于Cookie提示中同意后转移；Google钱包卡仅在您点击预订确认邮件中的按钮时转移。不使用Cookie的访问计数（Vercel）由本公司委托运营网站的企业进行；如果您关闭Cookie提示或在设置中不允许，此后将不再转移，且如果您设备的时区在欧洲，仅在您同意后才会转移。',
         table: {
           head: ['接收方（联系方式）', '转移国家', '转移时间及方式', '转移项目', '使用目的', '保留及使用期限'],
           rows: [
@@ -880,14 +885,14 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['Anthropic PBC（privacy@anthropic.com）', '美国', '使用AI功能时通过网络传输', '姓名、行程信息（日期、城市、人数、住宿地址、航班时间、饮食限制、需求）、AI聊天对话内容、需翻译的咨询内容及社区帖子、合作方门户的日程文本、需分类或撰写回复草稿的咨询及邮件（发件人姓名及电子邮箱、标题、内容，含客户支持咨询及其备注）、需撰写回复草稿的WhatsApp咨询消息（您发送的消息及同一咨询中之前的消息）、您粘贴的链接和文字（视频标题、说明及帖子文案）以及您输入的店名','AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、撰写WhatsApp咨询的回复草稿、咨询及邮件的分类与回复草稿的撰写、从您粘贴的链接或店名中查找地点（Claude，优先使用）。不将客户信息用于AI训练。', '处理后按接收方政策规定的期限'],
             ['Google LLC — Gemini（googlekrsupport@google.com）', '美国', '无法使用Claude时通过网络传输', '与Claude相同的项目', 'AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、撰写WhatsApp咨询的回复草稿、咨询及邮件的分类与回复草稿的撰写、从您粘贴的链接或店名中查找地点（付费连接）。不将客户信息用于AI训练。', '处理后按接收方政策规定的期限'],
             ['Google LLC — Google钱包（googlekrsupport@google.com）', '美国（Google仅说明其在世界多个国家的服务器上处理数据）', '您点击预订确认邮件中的"Add to Google Wallet"按钮时，从您的浏览器通过网络传输（本公司服务器不会向Google钱包另行发送）', '姓名、预订编号、产品名称、人数、旅行日期、接送或出发时间（如已选择）、预估价结算说明（仅限按预估价支付的预订），以及根据预订编号或PayPal订单编号生成的二维码和卡片识别编号', '将移动端预订确认卡保存并显示在您的Google钱包中。根据Google Wallet API服务条款，Google也可能将收到的信息用于提供和改进其服务。', '按接收方政策规定的期限'],
-            ['Vercel Inc.（privacy@vercel.com）', '美国（服务器：华盛顿特区）', '使用服务时通过网络传输', '使用服务过程中传输的个人信息、访问记录（IP地址等）', '网站及服务器运营', '处理后按接收方政策规定的期限'],
+            ['Vercel Inc.（privacy@vercel.com）', '美国（服务器：华盛顿特区）', '使用服务时通过网络传输', '使用服务过程中传输的个人信息、访问记录（IP地址等）、访问计数项目（第十条）', '网站及服务器运营、不使用Cookie的访问计数', '处理后按接收方政策规定的期限'],
             ['PayPal Pte. Ltd.（韩国境内代理人：PayPal Korea Services LLC，首尔特别市江南区永东大路511 Trade Tower 27、30层，+82-2-737-5775，skrprivacy@paypal.com）', '新加坡', '付款及退款时通过网络传输', '付款金额、订单内容（产品、日期、人数）、退款内容', '支付处理及退款', '第三条规定的期限（PayPal依法另行保存的记录按PayPal的政策处理）'],
             ['Inngest Inc.（600 California St, Suite 1200, San Francisco, CA 94109, USA；hello@inngest.com）', '美国', '生成AI行程后通过网络传输', '姓名、电子邮箱、会员编号、行程信息（日期、城市、人数、住宿地址、到达及出发机场、航班时间、饮食限制、旅行偏好、需求）、加入“必去地点”的地点（名称、地址、地图位置）、AI生成的行程、PayPal订单号、优惠券代码', 'AI行程制定后的收尾处理', '处理后按接收方政策规定的期限'],
             ['Functional Software, Inc.（Sentry）（compliance@sentry.io）', '存储于德国（法兰克福）；公司位于美国', '发生错误时通过网络传输', '错误内容、发生错误的页面地址、设备及浏览器信息、访问IP信息、部分错误记录中的会员编号及账号电子邮箱', '服务错误排查', '按接收方政策规定的期限'],
             ['Telegram Messenger Inc.（欧盟代表EDPO的申请表单：edpo.com/telegram-gdpr-data-request）', '其隐私政策未载明国家', '发送通知或聊天消息时通过网络传输', '姓名、电子邮箱、电话号码、WhatsApp账号、预订编号及预订内容（产品、日期、人数、车型）、上车及下车地点、航班号、航站楼及行李件数、备注及需求、付款金额、优惠券及PayPal交易编号、报价咨询内容（原文及译文）、网站聊天对话、合作方门户的预订（预订人电子邮箱、日期及路线）、待审核社区帖子的标题及作者电子邮箱', '向本公司运营者发送预订、派车、付款、咨询及社区帖子审核通知，中转网站聊天咨询，向租车公司及司机发送派车请求', '第三条规定的期限'],
             ['Discord Inc.（privacy@discord.com）', '美国', '产生通知时通过网络传输', '预订编号、PayPal订单号、产品、使用日期及时间、人数、车型、付款及退款金额、预订及付款的处理状态', '向本公司运营者发送预订、派车、付款及咨询通知', '第三条规定的期限'],
             ['WhatsApp LLC（Meta旗下）（个人信息咨询：whatsapp.com/legal/privacy-policy）', '美国', '您发送WhatsApp咨询消息时及本公司发送回复时，经由WhatsApp（Meta）服务器通过网络传输', 'WhatsApp电话号码、咨询消息及回复内容、发送时间', '接收WhatsApp咨询消息及发送回复（WhatsApp Business Platform）', '处理后按接收方政策规定的期限'],
-            ['PostHog Inc.（privacy@posthog.com）', '美国', '在Cookie提示中同意后访问时通过网络传输', '浏览的页面、设备及浏览器信息、Cookie ID、访问IP信息', '访问统计', '按接收方政策规定的期限'],
+            ['PostHog Inc.（privacy@posthog.com）', '美国', '在Cookie提示中同意后访问时通过网络传输', '浏览的页面、点击的按钮及到达的步骤、设备及浏览器信息、Cookie ID、访问IP信息', '访问统计', '按接收方政策规定的期限'],
             ['CartoDB Inc. — CARTO（legal@carto.com）', '美国', '显示旅游、行程、行程规划、共享路线及合作方门户页面中的地图时，从您的浏览器通过网络传输（本公司服务器不会另行发送）', '访问IP地址、浏览器信息、所浏览的地图范围', '显示地图底图图片（地图瓦片）', 'CARTO删除IP地址末段后保存30日'],
             ['Hyperknot Software Kft. — OpenFreeMap（info@openfreemap.org）', '未载明服务器所在国家（公司位于匈牙利）；请求可能经由Cloudflare, Inc.（美国）', '同一地图换用OpenFreeMap后，显示该地图时从您的浏览器通过网络传输（本公司服务器不会另行发送）', '访问IP地址、浏览器信息、所浏览的地图范围', '显示同一地图的新底图图片（地图瓦片）', '按接收方规定的期限（其服务条款未载明期限）'],
             ['Plus Five Five, Inc. — Resend（support@resend.com）', '美国', '发送邮件时通过网络传输', '收件人电子邮箱地址及邮件内容（姓名、电话号码、预订编号、支付交易编号、产品、日期、人数、上车地点、下车地点、车辆、支付金额、航班号、航站楼及行李件数（机场接送预订）、您填写的需求备注、行程、凭证文件、预订管理及Google钱包链接、变更、取消及退款通知、结算明细、咨询回复等）', '发送预订通知邮件等自动邮件', '发送记录保存30日（免费方案；其他按接收方规定的期限）'],
@@ -895,7 +900,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           ],
         },
         contacts: [
-          { label: '拒绝转移的方法及后果', value: '您可通过电子邮件联系第十一条的保护负责人，拒绝个人信息跨境转移。但上述企业是登录、预订、付款、制定行程及显示地图所必需的，拒绝后将无法使用相关服务。Google钱包仅在您点击邮件中的按钮时才会转移，不点击也不影响您使用服务。WhatsApp咨询仅在您通过WhatsApp发送消息时才会转移。未发送开始消息而发来的消息同样会经由WhatsApp（Meta）服务器到达本公司服务器，但不予保存。您也可以通过电子邮件咨询。访问统计（Google Analytics、PostHog）可随时在"Cookie 与分析设置"中拒绝，拒绝后不影响服务的使用。仅在您向本公司域名邮箱（@cocotripkr.com）发送邮件时才会转移至Namecheap。您可改为发送至本公司Gmail邮箱（cocotripkr@gmail.com），不影响您使用服务。' },
+          { label: '拒绝转移的方法及后果', value: '您可通过电子邮件联系第十一条的保护负责人，拒绝个人信息跨境转移。但上述企业是登录、预订、付款、制定行程及显示地图所必需的，拒绝后将无法使用相关服务。Google钱包仅在您点击邮件中的按钮时才会转移，不点击也不影响您使用服务。WhatsApp咨询仅在您通过WhatsApp发送消息时才会转移。未发送开始消息而发来的消息同样会经由WhatsApp（Meta）服务器到达本公司服务器，但不予保存。您也可以通过电子邮件咨询。访问统计（Google Analytics、PostHog）可随时在"Cookie 与分析设置"中拒绝，拒绝后不影响服务的使用。不使用Cookie的访问计数也可在同一设置中拒绝。仅在您向本公司域名邮箱（@cocotripkr.com）发送邮件时才会转移至Namecheap。您可改为发送至本公司Gmail邮箱（cocotripkr@gmail.com），不影响您使用服务。' },
         ],
         footer: '联系用即时通讯软件：本公司通过您选择的即时通讯软件与您联系。对话内容保存在该软件公司的服务器上，并适用该公司的隐私政策。',
         footerList: [
@@ -948,11 +953,12 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         body: '本公司使用Cookie及浏览器存储来记住使用服务所需的信息并进行访问统计。Cookie是网站发送至您的浏览器并保存在您设备上的少量信息。',
         list: [
           '必要存储：记住您的登录状态、正在制定的行程和购物车以及语言和Cookie设置。此类存储为使用服务所必需，因此与Cookie设置无关。',
-          '访问统计（Google Analytics、PostHog）：收集浏览的页面、访问来源以及设备和浏览器信息，用于改进服务。仅在您于Cookie提示中选择"同意"时使用。',
+          '访问统计（Google Analytics、PostHog）：收集浏览的页面、访问来源、点击的按钮及到达的步骤，以及设备和浏览器信息，用于改进服务。仅在您于Cookie提示中选择"同意"时使用。',
+          '访问计数（Vercel Web Analytics）：对访问的时间和页面、访问来源（其他网站的地址、推广链接的名称）、国家、地区和城市、设备、操作系统和浏览器的类型，以及联系、报价和预订按钮被点击的情况进行计数。不使用Cookie，也不在您的设备上保存任何内容，由访问信息生成的用于区分访问的值会在24小时后删除。不发送姓名、联系方式、预订内容和行程编号。如果您关闭Cookie提示或在设置中不允许，此后将不再计数；如果您设备的时区在欧洲，仅在您同意后才会计数。',
         ],
         footer: '拒绝方法：',
         footerList: [
-          '您可随时在本页顶部的"Cookie 与分析设置"中允许或拒绝访问统计，或撤回同意。',
+          '您可随时在本页顶部的"Cookie 与分析设置"中允许或拒绝访问统计和访问计数，或撤回同意。',
           '您可以在浏览器设置中拒绝保存Cookie或删除已保存的Cookie。但如果连必要存储也加以阻止，登录等部分功能可能无法使用。',
         ],
         seeAlso: { text: '提供访问统计服务的企业及其所在国家，请参阅第六条（个人信息的跨境转移）。', href: '#article-6' },
@@ -975,7 +981,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第十二条（隐私政策的变更）',
         body: `本隐私政策自${DATE.zh}起施行。如有变更，将自施行前7日起在本页面提前告知，并在本页面保留以往版本供查阅。`,
         list: [
-          `${DATE.zh}：在第五条和第六条中新增接收本公司运营者的预订、派车、付款及咨询通知的Discord Inc.（不发送姓名、联系方式、电子邮箱、地址及需求）。第七条改为派车请求可以发送给一家或多家租车公司，提供项目增加了车型、使用时间，机场接送时还包括航班号、航站楼、行李件数，司机举接机牌时还包括接机牌上的姓名，并写明派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。删除了司机接受或拒绝派车请求时预订信息将从司机聊天窗口中删除的表述，并写明对话也可能保留在该即时通讯软件公司的服务器上。`,
+          `${DATE.zh}：在第五条和第六条中新增接收本公司运营者的预订、派车、付款及咨询通知的Discord Inc.（不发送姓名、联系方式、电子邮箱、地址及需求）。第七条改为派车请求可以发送给一家或多家租车公司，提供项目增加了车型、使用时间，机场接送时还包括航班号、航站楼、行李件数，司机举接机牌时还包括接机牌上的姓名，并写明派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。删除了司机接受或拒绝派车请求时预订信息将从司机聊天窗口中删除的表述，并写明对话也可能保留在该即时通讯软件公司的服务器上。第五条、第六条、第十条：新增不使用Cookie的访问计数（Vercel Web Analytics）。对浏览的页面、访问来源、国家、地区和城市、设备和浏览器的类型，以及联系、报价和预订按钮被点击的情况进行计数。如果您关闭Cookie提示或在设置中不允许，此后将不再计数，且如果您设备的时区在欧洲，仅在您同意后才会计数。第六条、第十条：在经同意时收集的访问统计项目中，新增点击的按钮及到达的步骤。`,
           `${formatPolicyDate('2026-12-17', 'zh')}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息及本公司删除的AI行程的恢复用副本的保存期限，并在第四条中新增数据库备份及已删除文件的保存期限，同时在第六条表中的Google LLC一行注明相同内容。并在第五条和第六条中新增使用AI对咨询及邮件进行分类并撰写回复草稿的内容及为此传送的项目。并在第一条、第三条、第五条和第六条中新增WhatsApp咨询（发送开始消息后24小时内接收的消息）的收集项目及保存期限、传送消息的企业（美国）以及使用AI撰写回复草稿的内容。并在第五条和第六条中新增提供地图底图图片的企业（CARTO，新底图为OpenFreeMap）及其接收的项目。并在第一条、第五条、第六条中新增为查找必去地点而使用您粘贴的链接和店名的方式。并在第五条和第六条中新增发送预订通知邮件等自动邮件的企业（Resend，美国）、转发发送至本公司域名邮箱的邮件的企业（Namecheap，美国）及各企业接收的项目。在第六条Google钱包一行的项目中新增接送或出发时间（如已选择）及预估价结算说明（仅限按预估价支付的预订）。并在第一条、第二条中新增合作住宿二维码卡片或链接中的住宿代码（与预订及付款记录一起保存，仅用于结算介绍费）。并在第九条中新增个人信息内部管理计划，以及用于登录管理员页面的Google账号已开启两步验证的内容。`,
           `${formatPolicyDate('2026-11-30', 'zh')}：新增个人信息销毁、处理委托、跨境转移、向第三方提供、信息主体权利、安全保障措施、Cookie及政策变更条款，并补充了收集项目、处理目的和保存期限。个人信息保护负责人条款由第四条移至第十一条。`,
           '以往版本：打开本页面底部的"查看以往版本的隐私政策"即可查阅。',

@@ -237,7 +237,7 @@ export function InquiryForm({ vehicle, state, language }: Props) {
         </div>
       )}
 
-      <button type="submit" disabled={!valid || status === 'sending'}
+      <button type="submit" data-cta="quote" disabled={!valid || status === 'sending'}
         className="charter-funnel-action w-full py-3 rounded-xl text-sm font-bold text-white disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-all"
         style={{ background: 'var(--ec-button-primary-bg, #c9b8ff)', color: 'var(--ec-button-primary-fg, #0a0b14)' }}>
         {status === 'sending' ? (
