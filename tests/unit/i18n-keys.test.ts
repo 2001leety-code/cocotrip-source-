@@ -55,4 +55,9 @@ describe('i18n 키 일치 검증', () => {
     });
     expect(emptyKeys, `Empty values found: ${emptyKeys.join(', ')}`).toHaveLength(0);
   });
+
+  it('줄바꿈이 \\n 글자 그대로 손님에게 보이지 않는다', () => {
+    const shown = Object.entries({ ko, ...langs }).filter(([, data]) => JSON.stringify(data).includes('\\\\n')).map(([name]) => name);
+    expect(shown).toEqual([]);
+  });
 });

@@ -8,6 +8,7 @@ import {
   emailSuppressedReceipt,
   sheetsSuppressedReceipt,
 } from '../../api/_shared/preview-notification-policy.js';
+import { isAutomatedCheckOrderId } from '../../api/_shared/admin-bypass-detector.js';
 import {
   STEP,
   stepFromClaimReason,
@@ -232,13 +233,15 @@ async function runResponse(email: string) {
   const deps: Record<string, unknown> = {
     streamingResponseSent: false,
     buildAdminDebug: (): null => null,
-    gate: null, PLANNER_MODE: 'x', abDecision: null, identifierForBucketing: null,
+    gate: { isAdminBypass: false }, PLANNER_MODE: 'x', abDecision: null, identifierForBucketing: null,
     blockModeUsed: null, blocksUsed: null, useStreaming: false, itinerary: { days: [] },
     res: { writeHead(): void { /* */ }, end(s: string): void { body = s; } },
     CORS: {},
     _ok: (d: unknown): unknown => ({ success: true, data: d }),
     planId: 'p1', planUrl: 'u', email,
     vehicle: 'staria_8', VEHICLE_LABELS: { staria_8: 'Staria' }, priceKRW: 1, priceUSD: 1,
+    body: {},
+    isAutomatedCheckOrderId,
     isPreviewSuppressed,
     emailSuppressedReceipt,
   };
