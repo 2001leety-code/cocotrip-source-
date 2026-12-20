@@ -114,6 +114,7 @@ interface Props {
 function showSent(el: HTMLDivElement | null) {
   if (!el?.closest('.ec-cream')) return;
   el.scrollIntoView({ block: 'center', behavior: 'instant' });
+  el.tabIndex = -1;
   el.focus({ preventScroll: true });
 }
 
@@ -179,7 +180,7 @@ export function InquiryForm({ vehicle, state, language }: Props) {
 
   if (status === 'success') {
     return (
-      <div ref={showSent} tabIndex={-1} className="charter-funnel-inquiry-status rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-7 text-center">
+      <div ref={showSent} className="charter-funnel-inquiry-status rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-7 text-center">
         <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto mb-3" />
         <p className="text-lg text-emerald-100 font-bold [.cocotrip-mobile-charter_&]:text-emerald-800">{s.successToast}</p>
       </div>

@@ -47,6 +47,12 @@ describe('cream-booking.css', () => {
     expect(sheet).toMatch(/\.cocotrip-mobile-booking-dialog:where\(:not\(\.ec-cream\)\) \[aria-hidden="true"\],\s*\.ec-cream\.cocotrip-mobile-booking-dialog \[data-slot="dialog-header"\] > \[aria-hidden="true"\] \{\s*margin-top: 8px !important;/);
   });
 
+  it('leaves the wishlist of today alone: no rule without the cream class', () => {
+    const rules = [...css('cream-wishlist').replace(/@media[^{]+\{/g, '').matchAll(/([^{}]+)\{[^}]*\}/g)];
+    expect(rules.length).toBeGreaterThan(5);
+    for (const [, list] of rules) for (const one of list.split(/,(?![^(]*\))/)) expect(one).toContain('.ec-cream');
+  });
+
   it('shows the QR button under a PayPal error as not ready while it is off', () => {
     const sheet = css('cream-booking');
     expect(sheet).toMatch(/\.customer-paypal-error > button:disabled,[^{}]*\{[^}]*background: var\(--ec-surface-sunken\)/);
@@ -54,7 +60,7 @@ describe('cream-booking.css', () => {
   });
 
   it('puts the reader back after the menu only behind the switch', () => {
-    expect(src('sections/Header.tsx')).toMatch(/if \(HOME_V3 && window\.location\.pathname === openedOn\) window\.scrollTo/);
+    expect(src('sections/Header.tsx')).toMatch(/if \(HOME_V3 && here\(\) === openedOn\) window\.scrollTo/);
   });
 
   it('never uses the ring token, a shadow, as a colour', () => {

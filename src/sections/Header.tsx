@@ -219,7 +219,8 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
   useEffect(() => {
     if (!isMobileMenuOpen) return;
     const scrollY = window.scrollY;
-    const openedOn = window.location.pathname;
+    const here = () => window.location.pathname + window.location.search; // the account tabs differ in ?tab= only
+    const openedOn = here();
     document.documentElement.dataset.menuOpen = 'true';
     document.body.style.overflow = 'hidden';
     document.body.style.position = 'fixed';
@@ -233,7 +234,7 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
       document.body.style.top = '';
       // A fixed body stands at 0: put the reader back, unless a menu link has changed the page. Behind the switch:
       // today's site lands at the top (its own restore read `body.top` after it was cleared).
-      if (HOME_V3 && window.location.pathname === openedOn) window.scrollTo({ top: scrollY, behavior: 'instant' });
+      if (HOME_V3 && here() === openedOn) window.scrollTo({ top: scrollY, behavior: 'instant' });
     };
   }, [isMobileMenuOpen]);
 
