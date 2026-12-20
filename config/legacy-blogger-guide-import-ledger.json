@@ -12,7 +12,7 @@
       "decision": "hold",
       "recordedBy": "claude-content-review",
       "recordedAt": "2026-12-20T17:41:16+09:00",
-      "reason": "Re-read in full after the 2026-12-20 blog correction; not importable. Title year is fixed, but the text sends guests to Nambu Market night stalls without saying the night market runs on Fridays and Saturdays only. Prices and the KTX departure station are unverified. Repeated market/food theme."
+      "reason": "Re-read in full after the 2026-12-20 blog correction; not importable. Title year is fixed, but the text says Nambu Market food stalls pick up in the evening without separating ordinary stalls from the night market, which runs on Fridays and Saturdays only. Prices and the KTX departure station are unverified. Repeated market/food theme."
     },
     {
       "sourceUrl": "https://cocotripkr.blogspot.com/2026/08/gyeongju-markets-food-first-timers.html",
@@ -22,7 +22,7 @@
       "decision": "hold",
       "recordedBy": "claude-content-review",
       "recordedAt": "2026-12-20T17:41:16+09:00",
-      "reason": "Re-read in full after the 2026-12-20 blog correction; not importable. Wrong route: it says Jungang Market is a 10-15 minute walk from the KTX Gyeongju Station, but that station is in Geoncheon-eup outside downtown and needs a bus or taxi. Seorabeol Traditional Market (서라벌전통시장) was not found in a web search. Repeated market/food theme."
+      "reason": "Re-read in full after the 2026-12-20 blog correction; not importable. Wrong route: it says Jungang Market is a 10-15 minute walk from the KTX Gyeongju Station, but that station is in Geoncheon-eup outside downtown; the right transfer is still to be confirmed. Seorabeol Traditional Market (서라벌전통시장) was not found in a web search. Repeated market/food theme."
     },
     {
       "sourceUrl": "https://cocotripkr.blogspot.com/2026/08/best-seoul-markets-for-first-time.html",
@@ -92,7 +92,7 @@
       "decision": "hold",
       "recordedBy": "claude-content-review",
       "recordedAt": "2026-12-20T17:41:16+09:00",
-      "reason": "Re-read in full after the 2026-12-20 blog correction; not importable. Wrong transit: Soraepogu and Sinpo stations are on the Suin-Bundang Line, not Line 1 or Incheon Line 1. The Free Market (자유시장) by Dongincheon Station appears to be Songhyeon Free Market, whose demolition began in December 2025. Repeated market/food theme."
+      "reason": "Re-read in full after the 2026-12-20 blog correction; not importable. Wrong transit: Soraepogu and Sinpo stations are on the Suin-Bundang Line, not Line 1 or Incheon Line 1. The Free Market (자유시장) by Dongincheon Station appears to be Songhyeon Free Market, where a ceremony starting a phased demolition was held on 2025-12-08; whether stalls still trade is unconfirmed. Repeated market/food theme."
     },
     {
       "sourceUrl": "https://cocotripkr.blogspot.com/2026/08/is-korea-safe-for-solo-travelers-2026.html",
