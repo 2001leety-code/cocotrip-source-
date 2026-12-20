@@ -240,9 +240,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   // 2026-12-20: the one order that may still be charged. checkoutKey alone is not enough: inputs changed and changed back give
   //   the next order the same key, and the first order's still-open PayPal window would be charged as well.
   const openOrderRef = useRef<string | null>(null);
-  const onScreen = useRef(true); // false once this booking window is closed
-  // screen closed → its window may not charge next to a newly opened one
-  useEffect(() => { onScreen.current = true; return () => { onScreen.current = false; openOrderRef.current = null; }; }, []);
+  useEffect(() => () => { openOrderRef.current = null; }, []); // screen closed → its window may not charge next to a newly opened one
   const captureInFlight = useRef(false);
   // 2026-12-11 ②: screen mirror of captureInFlight (a ref does not re-render). Shows the wait notice in the
   //   yellow panel only while the capture request is actually running — not for a pointer restored after reload.
@@ -271,14 +269,11 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       //   Also covers a fresh capture whose screen product was switched while the capture was in flight.
       const held = pendingRef.current || recovery;
       if (held && held.orderID === orderID && isForeignPointer(held, 'single', productType)) {
-        if (onScreen.current && !foreignPointerStays(held)) clearRecovery(orderID);
+        if (!foreignPointerStays(held)) clearRecovery(orderID);
         setNotice(rc.otherOrder); setShowPaypal(false); setRateInfo(null);
         return;
       }
-      // A paid order's pointer goes when the guest has seen the result, not when the answer arrives: closed during the wait, it stays, and
-      //   the next booking window opens with the same-order check instead of a second payment. With onPaymentSuccess the page behind
-      //   this button shows the result and has its own hold (AI planner), so there the pointer goes as before.
-      if (onScreen.current || onPaymentSuccess) clearRecovery(orderID);
+      clearRecovery(orderID);
       const result = outcome.data as { payerName?: string; payerEmail?: string; bookerName?: string; bookerEmail?: string; amount?: string };
       if (fresh) {
         void posthogTrack('payment_completed', { planType: productType, amount: priceKRW, currency: 'KRW' });
