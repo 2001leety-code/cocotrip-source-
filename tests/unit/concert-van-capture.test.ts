@@ -54,6 +54,8 @@ async function call(body: Record<string, unknown> = LIES, headers: Record<string
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.parse('2026-12-25T12:00:00+09:00')); // the show is on 2 January 2027: booking is open
   effects.coupons.mockReturnValue(false);
   db = memoryDb();
   effects.store.db = db.db;
@@ -172,19 +174,41 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     expect(asked(), 'never charged').toEqual(['GET', 'GET', 'GET']);
   });
 
-  it('an earlier charge without an answer: after closing nothing new is charged, and money that did arrive is booked', async () => {
+  it('a charge that was started in time is finished after closing, once: order and coupon never stay open for good', async () => {
     seed(code);
     at(line - 1000);
     provider.push({ method: 'POST', throwName: 'TimeoutError' });
     expect((await call()).status).toBe(202);
     at(line + 600_000);
-    provider.push({ method: 'GET', reply: { status: 200, body: { id: ORDER, status: 'APPROVED' } } });
-    expect(await call()).toMatchObject({ status: 202, body: { paymentStatus: 'CAPTURE_UNKNOWN' } });
-    at(line + 1_200_000);
-    provider.push({ method: 'GET', reply: { status: 200, body: completedOrder(ORDER, '74.00') } });
-    expect((await call()).status).toBe(200);
-    expect(provider.calls.map((c) => c.method)).toEqual(['POST', 'GET', 'GET']);
+    notPaidYet();
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
+    expect((await call({ orderID: ORDER, reconcile: true })).status).toBe(200);
+    expect(asked()).toEqual(['POST', 'GET', 'POST']);
     expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject(expectedDoc(code));
+    // A month later hotel and phone are gone from the order copy: the guest can still read the result, nothing new is charged.
+    const copy = db.rows.get(`paypal_order_snapshots/${ORDER}`) as Record<string, unknown>;
+    for (const key of ['pickupLocation', 'dropoffLocation', 'customerPhone']) delete copy[key];
+    expect((await call({ orderID: ORDER, reconcile: true })).status).toBe(200);
+    expect(asked()).toHaveLength(3);
+  });
+
+  it('closed by another request while a check was asking PayPal → the check tells the same reason', async () => {
+    seed(code);
+    at(line + 1000);
+    effects.duringLogin.mockImplementationOnce(() => { db.rows.set(`used_paypal_orders/${ORDER}`, { status: 'void_not_captured', captureState: 'not_captured', reason: 'BOOKING_CLOSED', flow: 'single' }); });
+    notPaidYet();
+    expect(await call({ orderID: ORDER, reconcile: true })).toMatchObject({ status: 409, body: { preCaptureCode: 'BOOKING_CLOSED' } });
+  });
+
+  it('an order copy without hotel and phone is never charged, by a same-order check neither', async () => {
+    seed(code);
+    at(line - 1000);
+    for (const key of ['pickupLocation', 'dropoffLocation', 'customerPhone']) delete (db.rows.get(`paypal_order_snapshots/${ORDER}`) as Record<string, unknown>)[key];
+    expect(await call()).toMatchObject({ status: 409, body: { code: 'INVALID_ORDER_SNAPSHOT' } });
+    notPaidYet();
+    expect((await call({ orderID: ORDER, reconcile: true })).status).toBe(409);
+    expect(asked()).not.toContain('POST');
+    expect(db.rows.has(`bookings/${ORDER}`)).toBe(false);
   });
 
   it('money already taken before closing: the booking is still written afterwards', async () => {

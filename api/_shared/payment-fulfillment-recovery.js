@@ -503,10 +503,12 @@ export async function resolveAbsentAttempt({ db, orderID, flow, environment, pro
   }
   if (lookup.state !== 'approved' && lookup.state !== 'not_captured') return unknown(lookup.reason || 'lookup-unknown');
   let outcome;
+  let closedFor; // another request closed it meanwhile: the guest hears that reason
   try {
     outcome = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
-      if (snap.exists) return isVoidTombstone(snap.data() || {}) ? 'voided' : 'attempt-appeared';
+      if (snap.exists && isVoidTombstone(snap.data() || {})) { closedFor = snap.data().reason; return 'voided'; }
+      if (snap.exists) return 'attempt-appeared';
       const paid = await paidWithoutRecord(tx, db, orderID, flow);
       if (paid) return paid;
       const coupon = releaseCoupon ? await tx.get(releaseCoupon) : null;
@@ -517,7 +519,7 @@ export async function resolveAbsentAttempt({ db, orderID, flow, environment, pro
     return unknown('void-write-failed'); // r22 S3: never a 500 with Firestore text; nothing written → the next check retries
   }
   if (outcome === 'booked') return received('booked-but-paypal-says-not-paid');
-  return outcome === 'voided' ? { status: 409, body: orderVoidedResponse({ orderID, flow }) } : unknown(outcome);
+  return outcome === 'voided' ? { status: 409, body: orderVoidedResponse({ orderID, flow, reason: closedFor }) } : unknown(outcome);
 }
 
 export async function finalizeAttempt(attempt, patch = {}) {
@@ -594,7 +596,8 @@ export async function fetchPaypalOrder({ baseUrl, accessToken, orderID, timeoutM
  * `sent` in the answer = a capture request of this order may have reached PayPal, now or before. Only then may a handler record
  * 'unknown': an order that was never sent stays closable however often PayPal or the store does not answer.
  * `refuseCharge()` (optional) names a reason not to charge any more (booking closed). Asked once, right before the order is marked as
- *   sent; like a missing seat it only closes an order that was never sent. The charge itself may take 25 s, so a second look is no gain.
+ *   sent for the FIRST time. A charge that was started in time is finished like any other (same request id; PayPal keeps the guest's
+ *   approval for 3 hours): refusing it later would leave order and coupon open for good.
  */
 export async function reconcileCapture({ attempt, seats = [], ...request }) {
   const lock = attempt.lock || {};
@@ -629,7 +632,7 @@ async function lookUpOrCharge({ attempt, seats, marked, orderID, baseUrl, access
   try {
     marked.seats = true;
     for (const seat of seats) await acquireSlotLock({ ...seat, adminDb: attempt.db, forCharge: true }); // one by one: two lines can share a session
-    const refusal = refuseCharge ? refuseCharge() : null;
+    const refusal = refuseCharge && !mayHavePosted ? refuseCharge() : null;
     if (refusal) throw codedError('This order may not be charged any more', refusal);
   } catch (error) {
     // Only an order that was never sent to PayPal can be closed over a seat or the closing time — and PayPal is asked first (an older record may be lost).

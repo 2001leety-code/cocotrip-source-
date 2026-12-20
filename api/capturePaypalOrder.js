@@ -233,8 +233,9 @@ export default async function handler(req, res) {
           vehicleType = _veh.vehicle;
           // 🔴 2026-12-20 공연 전용 밴: 날짜·시각·장소·인원·전화 = 스냅샷 값뿐. capture body 의 같은 칸과 메모·일정은 버린다.
           //   intent(아래)보다 앞이라 다시 시도에도 같은 값이 쓰인다. 쓸 수 없는 스냅샷이면 돈이 움직이기 전에 거절한다.
+          //   같은 주문 확인은 막지 않는다: 호텔·전화는 공연 한 달 뒤 지워지지만 이미 끝난 주문의 답은 읽을 수 있어야 한다(새 청구는 아래 refuseCharge 가 막음).
           _snapVan = concertVanBookingFields(_s);
-          if (_snapVan === false) {
+          if (_snapVan === false && body.reconcile !== true) {
             res.writeHead(409, JSON_CORS);
             return res.end(JSON.stringify(_err('Order details could not be verified. Please create a new order.', 'INVALID_ORDER_SNAPSHOT')));
           }
@@ -793,7 +794,7 @@ export default async function handler(req, res) {
     };
     preCapture.attempt = null; // from here a capture POST may be sent — never delete the record on an exception
     // 공연 전용 밴: 주문은 마감 전에 만들고 청구가 마감 뒤면, 막 결제한 손님이 환불을 못 받는다 → 청구하지 않는다. 보는 자리는 청구 바로 앞 하나뿐.
-    const refuseCharge = () => (_snapVan && isPastCutoff(_snapVan.tourDate, _snapVan.tourTime, product) ? 'BOOKING_CLOSED' : null);
+    const refuseCharge = () => (_snapVan === false || (_snapVan && isPastCutoff(_snapVan.tourDate, _snapVan.tourTime, product)) ? 'BOOKING_CLOSED' : null);
     const seats = _snapSlot && _snapSlotLockId ? [{ ..._snapSlot, orderId: _snapSlotLockId }] : []; // 이 주문이 잡은 자리 — 청구 전후는 reconcileCapture 가 정한다
     const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: forbidCapturePost, lookup: preCaptureLookup, seats, refuseCharge });
     if (reconciled.state === 'not_captured') {

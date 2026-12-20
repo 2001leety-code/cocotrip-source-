@@ -97,33 +97,13 @@ export function classifyCaptureResponse(json: Record<string, unknown> | null, or
   return { kind: 'error', message: typeof json.error === 'string' ? json.error : 'Payment failed', ...(typeof json.code === 'string' ? { code: json.code } : {}) };
 }
 
-/** The server itself stops at 60 seconds; after this long no answer is coming in a normal way. */
-export const ANSWER_LIMIT_MS = 75_000;
-
-/**
- * For requests that take no money (new order, same-order check): sign-in token, request and body together get the limit, then the
- *   request is aborted, so a late answer cannot bring a checkout cookie that replaces a newer order's. Never for the charge itself:
- *   its late answer may be the only one a guest gets.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- same type as Response.json()
-export async function answerWithin(send: (signal: AbortSignal) => Promise<Response>, ms = ANSWER_LIMIT_MS): Promise<{ res: Response; json: any }> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const stop = new AbortController();
-  try {
-    return await Promise.race([
-      send(stop.signal).then(async (res) => ({ res, json: await res.json() })),
-      new Promise<never>((_, reject) => { timer = setTimeout(() => { reject(Object.assign(new Error('No answer in time. Please try again.'), { name: 'TimeoutError' })); stop.abort(); }, ms); }),
-    ]);
-  } finally { clearTimeout(timer); }
-}
-
 /** Same-order check through the existing capture endpoint: body is {orderID, reconcile:true} only. Network errors stay pending. */
 export async function reconcilePayment(flow: PaymentFlow, orderID: string): Promise<CaptureOutcome> {
   try {
-    const { json } = await answerWithin((signal) => authFetch(flow === 'cart' ? '/api/captureCartOrder' : '/api/capturePaypalOrder', {
-      signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderID, reconcile: true }),
-    }));
-    return classifyCaptureResponse(json, orderID);
+    const res = await authFetch(flow === 'cart' ? '/api/captureCartOrder' : '/api/capturePaypalOrder', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderID, reconcile: true }),
+    });
+    return classifyCaptureResponse(await res.json(), orderID);
   } catch {
     return { kind: 'pending', status: 'CAPTURE_UNKNOWN' };
   }
