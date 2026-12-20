@@ -184,7 +184,7 @@ export default async function handler(req, res) {
           orderId: lockOrderId,
         });
         slotLocks.push({
-          adminDb: slotDb, tourId: slot.tourId, date: slot.date, slotId: slot.slotId, orderId: lockOrderId,
+          adminDb: slotDb, tourId: slot.tourId, date: slot.date, slotId: slot.slotId, orderId: lockOrderId, lineId: `L${i}`,
         });
       } catch (slotErr) {
         const code = slotErr.code || 'SLOT_LOCK_FAILED';
@@ -249,8 +249,8 @@ export default async function handler(req, res) {
             amountUSD: lineUsdAmounts[i],
             booking: l.booking,
           })),
-          // 2026-12-20: 이 주문이 잡은 임시 좌석 번호 — 결제 없이 영구히 닫힌 주문의 자리만 captureCartOrder 가 바로 푼다.
-          slotLocks: slotLocks.map(({ tourId, date, slotId, orderId }) => ({ tourId, date, slotId, orderId })),
+          // 2026-12-20: 이 주문이 잡은 임시 좌석 번호 — captureCartOrder 가 이 자리만 확정하고, 결제 없이 영구히 닫힌 주문이면 바로 푼다.
+          slotLocks: slotLocks.map(({ tourId, date, slotId, orderId, lineId }) => ({ tourId, date, slotId, orderId, lineId })),
           recoveryDigest: checkoutCapability.digest,
           ownerUid: ownerUid || null,
           // 2026-12-20: 손님이 보던 화면 언어(확인 메일·후속 메일 언어). 주문 기록에 두어야 끊긴 결제를 다시 처리해도 같은 언어로 나간다.

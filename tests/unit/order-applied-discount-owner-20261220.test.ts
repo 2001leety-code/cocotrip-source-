@@ -323,6 +323,32 @@ describe('capturePaypalOrder uses up exactly the discount the order was charged 
     expect(out.body).toMatchObject({ code: 'PAYMENT_NOT_CAPTURED' });
     expect(row(path)).toMatchObject({ isUsed: false, usedOrderID: null, pendingCapture: false });
   });
+  it('coupon reservation stored but its answer lost, no sign-in and no cookie → record deleted AND coupon released', async () => {
+    seedOrder({ appliedDiscount: APPLIED });
+    const commit = db.db.runTransaction;
+    let lost = false;
+    db.db.runTransaction = (async (cb: never) => {
+      const result = await commit(cb);
+      if (!lost && row(COUPON).isUsed === true) { lost = true; throw new Error('DEADLINE_EXCEEDED'); }
+      return result;
+    }) as typeof db.db.runTransaction;
+    const out = await capture(captureBody);
+    expect(out.status).toBe(503);
+    expect(out.body).toMatchObject({ code: 'COUPON_CHECK_UNAVAILABLE' });
+    expect(lost).toBe(true);
+    expect(provider.calls).toHaveLength(0);
+    expect(db.rows.has(LOCK)).toBe(false);
+    expect(row(COUPON)).toMatchObject({ isUsed: false, usedOrderID: null, pendingCapture: false });
+  });
+  it('from the real order to the real payment: discounted price charged, then exactly that coupon used, sign-in gone in between', async () => {
+    provider.push({ method: 'POST', reply: { status: 201, body: { id: ORDER, status: 'CREATED' } } });
+    expect((await call(createHandler, { ...orderBody, ...ids }, bearer(A))).status).toBe(200);
+    vi.stubEnv('FEATURE_DISCOUNT_V2', 'false');
+    provider.push(paid(ORDER, row(SNAP).expectedUSD as string));
+    expect((await capture(captureBody)).status).toBe(200);
+    expect(row(COUPON)).toMatchObject({ isUsed: true, usedOrderID: ORDER, pendingCapture: false });
+    expect(row(`bookings/${ORDER}`)).toMatchObject({ couponApplied: true });
+  });
   it('order made before this field: a review still marks the coupon used, a revoked coupon still stays reserved', async () => {
     seedOrder();
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00', 'CAP-D', 'DECLINED') } });
@@ -425,6 +451,16 @@ describe('capturePaypalOrder — another signed-in member only checks the order'
     provider.push(approved(), paid());
     expect((await capture(asA, { cookie, ...bearer(A) })).status).toBe(200);
     expect(row(`bookings/${ORDER}`)).toMatchObject({ uid: A, userEmail: 'a@example.invalid', memo: 'A MEMO' });
+  });
+  it('the same record with B\'s coupon, B\'s member id has unusual characters → the coupon goes back with the record', async () => {
+    const path = 'users/member:1/coupons/CB';
+    db.rows.set(path, { type: 'percent', value: 5, isUsed: true, usedOrderID: ORDER, pendingCapture: true });
+    seedOrder();
+    seedBsRecord('none');
+    db.rows.set(LOCK, { ...row(LOCK), intent: { version: 1, body: { ...asB }, uid: 'member:1', coupon: { couponDocId: 'CB', couponUserId: 'member:1' } } });
+    provider.push(approved());
+    expect((await capture({ orderID: ORDER, reconcile: true }, { cookie, ...bearer('member:1') })).body).toMatchObject({ code: 'PAYMENT_NOT_CAPTURED' });
+    expect(row(path)).toMatchObject({ isUsed: false, usedOrderID: null, pendingCapture: false });
   });
   it('a sign-in that could not be verified is not "no sign-in": the booking is finished, but no contact data goes back', async () => {
     seedOrder({ appliedDiscount: null });
@@ -561,5 +597,53 @@ describe('captureCartOrder — the same account rule', () => {
       provider.push(paid());
       expect((await cart({ userEmail: 'a@example.invalid' }, headers as Record<string, string>)).body).toMatchObject({ ok: true, data: { payerEmail: 'payer@example.invalid' } });
     }
+  });
+});
+
+describe('a paid order turns its OWN held seats into confirmed seats, never another guest\'s', () => {
+  const DAY = 'tour_availability/T1/dates/2027-03-01';
+  const soon = () => new Date(Date.now() + 5 * 60_000).toISOString();
+  const past = () => new Date(Date.now() - 1000).toISOString();
+  const held = (pending: Row) => db.rows.set(DAY, { tourId: 'T1', date: '2027-03-01', status: 'available', slot_pending: { S1: pending } });
+  const active = () => Object.entries((row(DAY).slot_pending as Record<string, Row>).S1 as Record<string, Row>).filter(([, e]) => Number(e.count) > 0).map(([id, e]) => [id, e.count]);
+  const confirmed = () => (row(DAY).slot_bookings as Row).S1;
+  const slotBooking = { tourId: 'T1', tourSlotId: 'S1', bookingDate: '2027-03-01', slotCapacity: 7, passengers: 2 };
+
+  it('single: older seats of another guest stay held, the refund ledger keeps the PayPal order id', async () => {
+    held({ 'PRELOCK-b': { count: 1, expiresAt: past() }, 'PRELOCK-c': { count: 2, expiresAt: new Date(Date.now() + 60_000).toISOString() }, 'PRELOCK-a': { count: 2, expiresAt: soon() } });
+    seedOrder({ appliedDiscount: null, slotBooking, slotLocks: [{ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'PRELOCK-a' }] });
+    provider.push(paid());
+    expect((await capture(captureBody, { cookie })).status).toBe(200);
+    expect(confirmed()).toBe(2);
+    expect(active()).toEqual([['PRELOCK-c', 2]]);
+    expect((row(DAY).slot_confirmed as Record<string, Row>).S1).toHaveProperty(ORDER);
+  });
+  it('cart: each line uses its own lock', async () => {
+    vi.stubEnv('FEATURE_CART', 'true');
+    held({ 'PRELOCK-c': { count: 2, expiresAt: new Date(Date.now() + 60_000).toISOString() }, 'CART-a': { count: 2, expiresAt: soon() } });
+    db.rows.set(`cart_orders/${ORDER}`, {
+      orderID: ORDER, status: 'created', totalKRW: 135000, usdAmount: '100.00', usdRate: 1350, recoveryDigest: cap.digest, ownerUid: A,
+      slotLocks: [{ tourId: 'T1', date: '2027-03-01', slotId: 'S1', orderId: 'CART-a', lineId: 'L0' }],
+      lines: [{ lineId: 'L0', productType: 'tour_seoul_night', amountKRW: 135000, amountUSD: '100.00', booking: { ...slotBooking, dateStart: '2027-03-01' } }],
+    });
+    provider.push(paid());
+    expect((await call(cartHandler, { orderID: ORDER, userEmail: 'a@example.invalid' }, bearer(A))).status).toBe(200);
+    expect(confirmed()).toBe(2);
+    expect(active()).toEqual([['PRELOCK-c', 2]]);
+  });
+  it('own hold expired before a late booking repair → nobody else loses seats, and the session is not shown emptier than it is', async () => {
+    const { confirmSlotLock, acquireSlotLock, releaseSlotLock } = await vi.importActual<Record<'confirmSlotLock' | 'acquireSlotLock' | 'releaseSlotLock', (args: Row) => Promise<unknown>>>('../../api/_shared/slot-capacity.js');
+    const base = { adminDb: db.db, tourId: 'T1', date: '2027-03-01', slotId: 'S1', capacity: 3 };
+    held({ 'PRELOCK-a': { count: 1, expiresAt: past() } });
+    await acquireSlotLock({ ...base, pax: 1, orderId: 'PRELOCK-b' });
+    await acquireSlotLock({ ...base, pax: 1, orderId: 'PRELOCK-c' });
+    await confirmSlotLock({ ...base, pax: 1, orderId: 'ORDER-A', lockId: 'PRELOCK-a' });
+    await releaseSlotLock({ ...base, orderId: 'PRELOCK-c' });
+    await expect(acquireSlotLock({ ...base, pax: 2, orderId: 'PRELOCK-d' })).rejects.toMatchObject({ code: 'SLOT_FULL' });
+    await confirmSlotLock({ ...base, pax: 1, orderId: 'ORDER-B', lockId: 'PRELOCK-b' });
+    expect(confirmed()).toBe(2);
+    // The seats really are gone → a paid late order still ends in the operator's alert, as before.
+    await confirmSlotLock({ ...base, pax: 1, orderId: 'ORDER-E', lockId: 'PRELOCK-e' });
+    await expect(confirmSlotLock({ ...base, pax: 1, orderId: 'ORDER-F', lockId: 'PRELOCK-f' })).rejects.toMatchObject({ code: 'SLOT_FULL_AT_CAPTURE' });
   });
 });

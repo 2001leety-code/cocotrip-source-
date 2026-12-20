@@ -251,11 +251,16 @@ export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capa
  * order capture 성공 후 호출. pending 만료된 경우 (cron sweep 이 reverted) 도
  * capacity 재검증 후 confirmed 만 +pax (lock 없이도 동작; 일관성 우선).
  *
- * @param {object} args  same shape as acquireSlotLock + paxConfirmed
+ * 2026-12-20 lockId = 주문이 저장한 자기 임시 좌석 번호(acquire 때의 PRELOCK-*). 있으면 **그 자리만** 확정으로 바꾼다.
+ *   그 자리가 이미 만료됐으면 아무 것도 차감하지 않는다 — 남의 임시 좌석을 가져가면 그만큼 자리가 남은 것으로 계산돼
+ *   이미 잡아 둔 손님이 돈을 내고도 자리를 못 받는다. 정원 판정(확정석 + 내 인원)은 전과 같다(돈은 이미 받은 뒤).
+ *   없으면(번호를 저장하지 않던 옛 주문) 전과 같다. 확정 원장의 키는 언제나 orderId(환불·취소가 이 키로 찾는다).
+ *
+ * @param {object} args  same shape as acquireSlotLock + lockId
  * @returns {Promise<{ ok: true, confirmed: number }>}
  * @throws  Error { code: 'SLOT_FULL_AT_CAPTURE' } (드물지만 lock 만료 + 다른 confirmed 가 채워졌을 때)
  */
-export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capacity, orderId, now }) {
+export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capacity, orderId, lockId = null, now }) {
   if (!Number.isFinite(pax) || pax <= 0) {
     const e = new Error(`Invalid pax: ${pax}`);
     e.code = 'SLOT_INVALID_PAX';
@@ -274,13 +279,14 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
     const rawSlotPending = data.slot_pending?.[slotId];
     const entries = normalizeSlotPendingEntry(rawSlotPending);
     const myKey = orderId || LEGACY_ENTRY_KEY;
-    const myEntry = entries[myKey];
+    const pendingKey = lockId || myKey;
+    const myEntry = entries[pendingKey];
     // 우리 lock = 같은 orderId 키의 유효 pending. 이 경로면 우리 pax 가 이미
     // pending 에 포함돼 있어 capacity check 무조건 통과 — confirmed += pax 하고
     // 우리 엔트리만 -pax(주문별 격리 → 다른 주문 pending 잔류 누수 방지).
     const ourPending = !!myEntry && !isPendingExpired(myEntry, nowMs);
 
-    if (!ourPending) {
+    if (!ourPending || lockId) {
       // lock 잃었음(만료/sweep) 또는 orderId 키 불일치(정상 PRELOCK 흐름:
       // acquire 는 PRELOCK-* 키, capture 는 실제 PayPal orderId) — 재검증.
       // 기존 동작 보존: confirmed + pax 만으로 capacity 판정.
@@ -325,10 +331,10 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
       if (!isPendingExpired(entry, nowMs)) nextEntries[eid] = { ...entry };
     }
     if (ourPending) {
-      const remaining = Math.max(0, Number(nextEntries[myKey].count || 0) - pax);
-      if (remaining > 0) nextEntries[myKey].count = remaining;
-      else delete nextEntries[myKey];
-    } else {
+      const remaining = Math.max(0, Number(nextEntries[pendingKey].count || 0) - pax);
+      if (remaining > 0) nextEntries[pendingKey].count = remaining;
+      else delete nextEntries[pendingKey];
+    } else if (!lockId) {
       // 활성 pending 을 만료 임박 순(가장 오래된 lock 먼저)으로 pax 소비.
       let toConsume = pax;
       const ordered = Object.entries(nextEntries).sort(

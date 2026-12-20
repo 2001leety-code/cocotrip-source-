@@ -534,9 +534,10 @@ export default async function handler(req, res) {
     }
     // r21: 일시 오류(OAuth·사전 확인·쿠폰 인프라) — 증명 있는 요청은 claim 만 해제(같은 주문 재시도), 증명 없는 요청은 기록 삭제
     //   (orderID 만 아는 사람의 입력이 남아 주인 결제에 재사용되지 않고, 쿠키 없는 손님도 같은 주문을 다시 시도할 수 있다).
-    const releaseTransient = async () => {
+    //   2026-12-20 releaseCoupon: 쿠폰 선점이 저장됐는데 응답만 끊긴 경우 — 기록을 지울 때 이 주문이 잡은 쿠폰도 같이 푼다.
+    const releaseTransient = async (releaseCoupon = null) => {
       if (_sameOrderProven) { await releaseAttemptClaim(attempt); return; }
-      try { await discardAttempt(attempt, 'transient', { voidOrder: false }); } catch { await releaseAttemptClaim(attempt); }
+      try { await discardAttempt(attempt, 'transient', { voidOrder: false, releaseCoupon }); } catch { await releaseAttemptClaim(attempt); }
     };
     let accessToken; let PAYPAL_BASE_URL;
     try {
@@ -566,10 +567,12 @@ export default async function handler(req, res) {
     //   A failed delete = UNKNOWN. posted/unknown records are never deleted (they never reach this branch).
     //   r23: only an EXPLICIT false is unproven — a record written before r22 (no field) is replayed exactly like main does.
     //   The coupon this record's input reserved is released in the same transaction (only while still held by this orderID).
-    //   2026-12-20: an order that knows its own discount releases exactly that coupon (its ids were checked at order creation).
+    //   2026-12-20: an order that knows its own discount releases exactly that coupon. There, and for another member's record, any
+    //   member id that fits a document path is accepted (a Firebase uid may hold other characters).
     if (beforePost && _reconcileOnly && (attempt.lock.intentProven === false || _savedByOther)) {
       const savedCoupon = _snapDiscount !== undefined ? (couponDocId ? { couponDocId, couponUserId } : null) : attempt.lock.intent && attempt.lock.intent.coupon;
-      const savedCouponRef = savedCoupon && (_snapDiscount !== undefined || (/^[A-Za-z0-9_-]{1,128}$/.test(String(savedCoupon.couponDocId)) && /^[A-Za-z0-9_-]{1,128}$/.test(String(savedCoupon.couponUserId))))
+      const uidFormat = _snapDiscount !== undefined || _savedByOther ? /^[^/]{1,128}$/ : /^[A-Za-z0-9_-]{1,128}$/;
+      const savedCouponRef = savedCoupon && /^[A-Za-z0-9_-]{1,128}$/.test(String(savedCoupon.couponDocId)) && uidFormat.test(String(savedCoupon.couponUserId))
         ? dbForLock.collection('users').doc(savedCoupon.couponUserId).collection('coupons').doc(savedCoupon.couponDocId) : null;
       try { await discardAttempt(attempt, 'unproven-intent', { voidOrder: false, releaseCoupon: savedCouponRef }); } catch (delErr) {
         console.warn('[capturePaypalOrder] unproven input not deleted — answering UNKNOWN:', orderID, delErr.message);
@@ -718,7 +721,7 @@ export default async function handler(req, res) {
         } else if (!COUPON_REJECTIONS.includes(code)) {
           // r20: Firestore/네트워크 등 일시 오류 = 미결제 증거 아님 — 묘비 없음, 원문은 응답에 넣지 않는다.
           //   r21: 증명 있으면 claim 해제(같은 주문 재시도), 없으면 기록 삭제(releaseTransient).
-          await releaseTransient();
+          await releaseTransient(_snapDiscount === undefined ? null : couponLockRef);
           res.writeHead(503, JSON_CORS);
           return res.end(JSON.stringify(_err('Could not reserve the coupon right now — please retry', 'COUPON_CHECK_UNAVAILABLE')));
         } else {
@@ -1144,6 +1147,7 @@ export default async function handler(req, res) {
             pax: _snapSlot.pax,
             capacity: effectiveCapacity,
             orderId: orderID,
+            lockId: (_snapSlotLocks[0] && _snapSlotLocks[0].orderId) || null, // 이 주문이 잡은 자리만 확정으로 바꾼다
           });
           console.log('[capturePaypalOrder] slot confirmed:', { tourId: _snapSlot.tourId, date: _snapSlot.date, slot: _snapSlot.slotId, pax: _snapSlot.pax });
           await markStage('slot', { state: 'completed' }).catch(() => {});

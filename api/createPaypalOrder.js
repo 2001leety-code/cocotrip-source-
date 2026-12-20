@@ -640,7 +640,7 @@ export default async function handler(req, res) {
         // 🔴 F2: 서버가 실제로 잠근 슬롯(정원 = 서버 재확인값). 슬롯 없는 상품은 null.
         //   capturePaypalOrder 의 confirmSlotLock 은 이 값만 쓴다(capture body 불신).
         slotBooking,
-        // 2026-12-20: 위 자리를 잡은 임시 번호 — 결제 없이 영구히 닫힌 주문의 자리만 capture 가 바로 푼다.
+        // 2026-12-20: 위 자리를 잡은 임시 번호 — capture 가 이 자리만 확정하고, 결제 없이 영구히 닫힌 주문이면 바로 푼다.
         slotLocks: slotBooking ? [{ tourId, date: bookingDate, slotId: tourSlotId, orderId: slotLockId }] : [],
         // 🔴 Same-order authority for capture/recovery: sha256 of the HttpOnly capability secret handed to
         //   this browser only, plus the verified owner uid (guest = null). Never the secret itself.
