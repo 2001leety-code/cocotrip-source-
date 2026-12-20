@@ -33,7 +33,7 @@ const EUROPE_ELSEWHERE = [
 
 /**
  * 지금 세도 되는가. 닫기(`dismissed`)·철회(`revoked`)는 언제나 안 센다.
- * 유럽 시간대는 '동의' 뒤에만 — 시간대를 못 읽으면 유럽으로 본다(안 세는 쪽).
+ * 유럽 시간대는 '동의' 뒤에만 — 못 읽거나 지역/도시 꼴이 아니면(CET·EET·UTC 등) 유럽으로 본다(안 세는 쪽).
  */
 export function canCountVisit({ now, hostname, consent, timeZone }: {
   now: Date;
@@ -43,7 +43,7 @@ export function canCountVisit({ now, hostname, consent, timeZone }: {
 }): boolean {
   if (!(now.getTime() >= START_MS) || !PRODUCTION_HOSTS.includes(hostname)) return false;
   if (consent === 'accepted') return true;
-  const european = !timeZone || timeZone.startsWith('Europe/') || EUROPE_ELSEWHERE.includes(timeZone);
+  const european = !timeZone?.includes('/') || timeZone.startsWith('Europe/') || EUROPE_ELSEWHERE.includes(timeZone);
   return consent === 'unset' && !european;
 }
 
@@ -55,14 +55,14 @@ function allowedNow(): boolean {
 
 const FIXED_PAGES = [
   '/', '/tours', '/charter', '/planner', '/map', '/assistant', '/links', '/whatsapp-support', '/community',
-  '/community/new', '/guide', '/about', '/terms', '/privacy', '/account-deletion', '/travel-terms', '/mypage', '/my-plans',
+  '/community/new', '/guide', '/about', '/terms', '/privacy', '/account-deletion', '/travel-terms',
 ];
 
 /** 쿼리·해시·끝 빗금을 뗀 주소. */
 const cleanPath = (pathname?: string) => safePagePath(pathname).replace(/\/+$/, '') || '/';
 
 /**
- * 보낼 화면 이름. **아는 공개 화면만** 통과하고 나머지(관리자·예약 확인·/mood·모르는 주소)는 null = 안 보냄.
+ * 보낼 화면 이름. **아는 공개 화면만** 통과하고 나머지(관리자·예약 확인·내 예약·내 일정 목록·/mood·모르는 주소)는 null = 안 보냄.
  * 번호가 든 주소는 번호 대신 묶음 이름을 쓴다. 묶음 이름을 다시 넣어도 같은 값이다(`beforeSend` 가 한 번 더 거친다).
  */
 export function visitPageName(pathname: string): string | null {

@@ -61,13 +61,13 @@ export default function CookieBanner() {
                   쿠키 없는 방문 수(lib/visitCount.ts)는 '닫기' 뒤로 안 센다 — 그 규칙을 바꾸면 이 글부터 고친다.
                   통계 업체·나라 = 처리방침 제6조(국외 이전) 표. */}
               <span className="sm:hidden">
-                {cb?.bodyShort || 'Visit analytics with cookies turn on only after you press Accept. Visit counting without cookies stops when you press Dismiss.'}{' '}
+                {cb?.bodyShort || 'Visit analytics with cookies turn on only after you press Accept. If you press Dismiss, we do not count visits without cookies either.'}{' '}
                 <a href="/privacy" className={linkCls}>{footer?.privacy || 'Privacy Policy'}</a>
                 {' · '}
                 <a href={PROVIDERS_HREF} className={linkCls}>{cb?.providersLink || 'Privacy Policy Article 6'}</a>
               </span>
               <span className="hidden sm:inline">
-                {cb?.bodyBefore || 'We use cookies. Visit analytics with cookies (GA4, PostHog) turn on only after you press Accept. Visit counting without cookies stops when you press Dismiss. Booking and payment work either way. See our '}
+                {cb?.bodyBefore || 'We use cookies. Visit analytics with cookies (GA4, PostHog) turn on only after you press Accept. If you press Dismiss, we do not count visits without cookies either. Booking and payment work either way. See our '}
                 <a href="/privacy" className={linkCls}>{footer?.privacy || 'Privacy Policy'}</a>
                 {cb?.bodyMiddle || '; the analytics companies and their countries are listed in '}
                 <a href={PROVIDERS_HREF} className={linkCls}>{cb?.providersLink || 'Privacy Policy Article 6'}</a>

@@ -293,17 +293,17 @@ describe('privacy policy articles', () => {
 
   // Facts: src/lib/visitCount.ts (no storage, names only, dismissed/revoked = off, European time zone = only after consent).
   it.each([
-    ['en', ['uses no cookies', 'stores nothing on your device', 'after 24 hours', 'are not sent', 'no longer counted', "time zone is in Europe, they are counted only after you consent"]],
-    ['ko', ['쿠키를 쓰지 않고', '기기에 아무것도 저장하지 않으며', '24시간 뒤', '보내지 않습니다', '그 뒤로는 세지 않고', '기기 시간대가 유럽이면 동의하신 뒤에만 셉니다']],
-    ['ja', ['Cookieを使わず', '端末には何も保存せず', '24時間後', '送信しません', 'それ以降は数えず', 'タイムゾーンがヨーロッパの場合は、同意した後にのみ数えます']],
-    ['zh', ['不使用Cookie', '不在您的设备上保存任何内容', '24小时后', '不发送', '此后将不再计数', '时区在欧洲，仅在您同意后才会计数']],
+    ['en', ['uses no cookies', 'stores nothing on your device', 'type and version', 'on which page and where on it', 'after 24 hours', 'are not sent', 'no longer counted', "time zone is in Europe, they are counted only after you consent"]],
+    ['ko', ['쿠키를 쓰지 않고', '기기에 아무것도 저장하지 않습니다', '종류와 버전', '누른 화면과 자리', '24시간 뒤', '보내지 않습니다', '그 뒤로는 세지 않고', '기기 시간대가 유럽이면 동의하신 뒤에만 셉니다']],
+    ['ja', ['Cookieを使わず', '端末には何も保存しません', '種類とバージョン', '押されたページと位置', '24時間後', '送信しません', 'それ以降は数えず', 'タイムゾーンがヨーロッパの場合は、同意した後にのみ数えます']],
+    ['zh', ['不使用Cookie', '不在您的设备上保存任何内容', '类型及版本', '所在页面和位置', '24小时后', '不发送', '此后将不再计数', '时区在欧洲，仅在您同意后才会计数']],
   ] as const)('article 10 says how visits are counted without cookies (%s)', (_lang, facts) => {
-    const line = src.split(/\r?\n/).find((l) => /\(Vercel Web Analytics\):|（Vercel Web Analytics）：/.test(l) && l.includes(facts[0]) && l.includes(facts[2]));
+    const line = src.split(/\r?\n/).find((l) => /\(Vercel Web Analytics\):|（Vercel Web Analytics）：/.test(l) && l.includes(facts[0]) && l.includes(facts[4]));
     expect(line).toBeTruthy();
     for (const fact of facts) expect(line).toContain(fact);
   });
 
-  it('the cookie card names the dismiss button that stops visit counting, in every language', () => {
+  it('the cookie card says pressing dismiss also refuses visit counting, in every language', () => {
     for (const [lang, quoted] of QUOTES) {
       const card = cookieBanner(lang);
       const button = lang === 'en' ? card.dismiss : lang === 'zh' ? `「${card.dismiss}」` : quoted(card.dismiss);

@@ -99,7 +99,7 @@ describe('세도 되는가 — 판정 표', () => {
   it('이름이 Europe/ 로 시작하지 않는 유럽과 못 읽은 시간대도 동의 뒤에만 센다', () => {
     for (const timeZone of [
       'Asia/Nicosia', 'Asia/Famagusta', 'Atlantic/Reykjavik', 'Atlantic/Canary', 'Atlantic/Madeira', 'Atlantic/Azores',
-      'Atlantic/Faroe', 'Atlantic/Faeroe', 'Africa/Ceuta', 'Arctic/Longyearbyen', '', undefined as unknown as string,
+      'Atlantic/Faroe', 'Atlantic/Faeroe', 'Africa/Ceuta', 'Arctic/Longyearbyen', 'CET', 'EET', 'WET', 'UTC', '', undefined as unknown as string,
     ]) {
       expect(canCountVisit({ ...ok, timeZone }), timeZone).toBe(false);
       expect(canCountVisit({ ...ok, timeZone, consent: 'accepted' }), timeZone).toBe(true);
@@ -124,7 +124,7 @@ describe('화면 이름 — 아는 공개 화면만', () => {
   it('고정 화면은 그대로, 끝 빗금은 같은 화면', () => {
     for (const page of [
       '/', '/tours', '/charter', '/planner', '/map', '/assistant', '/links', '/whatsapp-support', '/community',
-      '/community/new', '/guide', '/about', '/terms', '/privacy', '/account-deletion', '/travel-terms', '/mypage', '/my-plans',
+      '/community/new', '/guide', '/about', '/terms', '/privacy', '/account-deletion', '/travel-terms',
     ]) {
       expect(visitPageName(page)).toBe(page);
       expect(visitPageName(`${page}/`)).toBe(page);
@@ -149,7 +149,7 @@ describe('화면 이름 — 아는 공개 화면만', () => {
   it('나머지는 보내지 않는다', () => {
     for (const address of [
       '/admin', '/admin/payments', '/booking', '/booking/manage', '/booking/manage#t=SECRET', '/mood', '/mood/dev-ui',
-      '/dev/transit-test', '/preview/icons', '/cart', '/nope', '/a@b.com', '/jane.doe@example.com',
+      '/dev/transit-test', '/preview/icons', '/cart', '/mypage', '/my-plans', '/my-plans/', '/nope', '/a@b.com', '/jane.doe@example.com',
       '/tours/jane@example.com', '/tours/jane%40example.com', '/tours/Seoul-City', `/tours/${'a'.repeat(81)}`, '/tours/a/b',
       '/region/', '/Tours', '/ADMIN', '/my-plans/a/b', '/s/a/b', '/community/post', '/community/post/a/b',
       '/https://example.com/?x=1', '/x://y',
@@ -211,7 +211,8 @@ describe('스크립트와 전송', () => {
     const { countPage, setConsent } = await load();
     countPage('/charter');
     expect(scriptTags()).toBe(0);
-    setConsent('accepted');
+    setConsent('accepted'); // 여기서 저절로 센다 — 화면을 다시 부르지 않는다
+    expect(sent()).toHaveLength(1);
     countPage('/charter');
     expect(scriptTags()).toBe(1);
     expect(sent()).toEqual([['pageview', { path: '/charter', route: '/charter' }]]);

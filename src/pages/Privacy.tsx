@@ -131,7 +131,7 @@ const DATE: Record<PolicyLang, string> = {
 const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; articles: PolicyArticle[] }> = {
   en: {
     pageTitle: 'Privacy Policy',
-    changeSummary: "Articles 5 and 6: added Discord Inc., which receives booking, dispatch, payment and inquiry notifications for the 'Company' operator (names, contact details, email addresses, addresses and requests are not sent). Article 7: a dispatch request can be sent to one or several rental car companies, and the company that accepts it handles the booking. The items provided now include the vehicle type, the time of use, for airport transfers, the flight number, terminal and number of bags, and, when the driver holds a name sign, the name on it. Dispatch requests are sent through a messenger such as KakaoTalk, and the receiving company and driver are asked to delete the booking details within 1 month after the ride ends. The sentence saying that booking details are removed from the driver's chat when the driver accepts or declines has been taken out, and the policy now says the conversation may also remain on that messenger company's servers. Articles 5, 6 and 10: added visit counting without cookies (Vercel Web Analytics). It counts the pages you visit, where you came from, country, region and city, the type of device and browser, and presses of the contact, quote and booking buttons. If you dismiss the cookie notice or do not allow it in the settings, visits are no longer counted, and if your device's time zone is in Europe, they are counted only after you consent. Articles 6 and 10: the items collected for visit analytics, when you consent, now name the buttons you press and the steps you reach.",
+    changeSummary: `Articles 5 and 6: added Discord Inc., which receives booking, dispatch, payment and inquiry notifications for the 'Company' operator (names, contact details, email addresses, addresses and requests are not sent). Article 7: a dispatch request can be sent to one or several rental car companies, and the company that accepts it handles the booking. The items provided now include the vehicle type, the time of use, for airport transfers, the flight number, terminal and number of bags, and, when the driver holds a name sign, the name on it. Dispatch requests are sent through a messenger such as KakaoTalk, and the receiving company and driver are asked to delete the booking details within 1 month after the ride ends. The sentence saying that booking details are removed from the driver's chat when the driver accepts or declines has been taken out, and the policy now says the conversation may also remain on that messenger company's servers.\nAdded to this notice on ${formatPolicyDate('2026-12-20', 'en')} — Articles 5, 6 and 10: added visit counting without cookies (Vercel Web Analytics). It counts the pages you visit, where you came from, country, region and city, the type of device and browser, and presses of the contact, quote and booking buttons. If you dismiss the cookie notice or do not allow it in the settings, visits are no longer counted, and if your device's time zone is in Europe, they are counted only after you consent. Articles 6 and 10: the items collected for visit analytics, when you consent, now name the buttons you press and the steps you reach.`,
     articles: [
       {
         title: 'Article 1 (Collected Personal Information)',
@@ -309,7 +309,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           'Essential storage: Remembers your sign-in, the itinerary and cart you are working on, and your language and cookie settings. It is needed to use the service, so it is used regardless of your cookie settings.',
           "Visit analytics (Google Analytics, PostHog): Collects the pages you visit, how you arrived, the buttons you press and the steps you reach, and device and browser information to improve the service. It is used only if you choose 'Accept' in the cookie notice.",
-          "Visit counting (Vercel Web Analytics): Counts the time and page of a visit, where you came from (the address of the other site, the name of a promotion link), country, region and city, the type of device, operating system and browser, and presses of the contact, quote and booking buttons. It uses no cookies and stores nothing on your device, and the value made from the request to tell visits apart is deleted after 24 hours. Names, contact details, booking contents and itinerary numbers are not sent. If you dismiss the cookie notice or do not allow it in the settings, visits are no longer counted, and if your device's time zone is in Europe, they are counted only after you consent.",
+          "Visit counting (Vercel Web Analytics): Counts the time and page of a visit, where you came from (the address of the other site, the name of a promotion link), country, region and city, the type of device, the type and version of the operating system and browser, and presses of the contact, quote and booking buttons (on which page and where on it). It uses no cookies and stores nothing on your device. Visits are told apart by a value made from the request, and the provider automatically discards this visitor session after 24 hours. Names, contact details, booking contents and itinerary numbers are not sent. If you dismiss the cookie notice or do not allow it in the settings, visits are no longer counted, and if your device's time zone is in Europe, they are counted only after you consent.",
         ],
         footer: 'How to refuse:',
         footerList: [
@@ -346,7 +346,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ko: {
     pageTitle: '개인정보처리방침',
-    changeSummary: "제5·6조: '회사' 운영자에게 예약·배차·결제·문의 알림을 전달하는 Discord Inc.를 새로 넣었습니다(이름·연락처·이메일·주소·요청사항은 보내지 않음). 제7조: 배차 요청을 한 곳 또는 여러 렌터카 회사에 보낼 수 있고 수락한 회사가 그 예약을 맡습니다. 제공 항목에 차종, 이용 시각과, 공항 이동 시 항공편명·터미널·짐 개수, 기사가 이름 피켓을 드는 경우 피켓에 적을 이름을 더했습니다. 배차 요청은 카카오톡 같은 메신저로 전달하며, 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청합니다. 기사가 수락하거나 거절하면 기사의 대화창에서 예약 정보가 지워진다는 문장은 뺐고, 대화가 그 메신저 회사의 서버에도 남을 수 있다고 적었습니다. 제5·6·10조: 쿠키를 쓰지 않는 방문 수 세기(Vercel Web Analytics)를 새로 넣었습니다. 방문한 화면, 들어온 곳, 나라·지역·도시, 기기·브라우저 종류, 문의·견적·예약 단추를 누른 일을 셉니다. 쿠키 안내를 닫거나 설정에서 허용하지 않으시면 그 뒤로는 세지 않고, 기기 시간대가 유럽이면 동의하신 뒤에만 셉니다. 제6·10조: 동의하신 경우에 모으는 방문 통계 항목에 누른 단추와 진행 단계를 적었습니다.",
+    changeSummary: `제5·6조: '회사' 운영자에게 예약·배차·결제·문의 알림을 전달하는 Discord Inc.를 새로 넣었습니다(이름·연락처·이메일·주소·요청사항은 보내지 않음). 제7조: 배차 요청을 한 곳 또는 여러 렌터카 회사에 보낼 수 있고 수락한 회사가 그 예약을 맡습니다. 제공 항목에 차종, 이용 시각과, 공항 이동 시 항공편명·터미널·짐 개수, 기사가 이름 피켓을 드는 경우 피켓에 적을 이름을 더했습니다. 배차 요청은 카카오톡 같은 메신저로 전달하며, 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청합니다. 기사가 수락하거나 거절하면 기사의 대화창에서 예약 정보가 지워진다는 문장은 뺐고, 대화가 그 메신저 회사의 서버에도 남을 수 있다고 적었습니다.\n${formatPolicyDate('2026-12-20', 'ko')}에 이 예고에 더한 내용 — 제5·6·10조: 쿠키를 쓰지 않는 방문 수 세기(Vercel Web Analytics)를 새로 넣었습니다. 방문한 화면, 들어온 곳, 나라·지역·도시, 기기·브라우저 종류, 문의·견적·예약 단추를 누른 일을 셉니다. 쿠키 안내를 닫거나 설정에서 허용하지 않으시면 그 뒤로는 세지 않고, 기기 시간대가 유럽이면 동의하신 뒤에만 셉니다. 제6·10조: 동의하신 경우에 모으는 방문 통계 항목에 누른 단추와 진행 단계를 적었습니다.`,
     articles: [
       {
         title: '제1조 (수집하는 개인정보 항목)',
@@ -524,7 +524,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           '꼭 필요한 저장: 로그인 상태, 작성 중인 여행 일정과 장바구니, 언어와 쿠키 설정을 기억합니다. 서비스 이용에 꼭 필요하므로 쿠키 설정과 관계없이 사용합니다.',
           "방문 통계(Google Analytics·PostHog): 방문한 화면, 유입 경로, 누른 단추와 진행 단계, 기기·브라우저 정보를 모아 서비스 개선에 씁니다. 쿠키 안내에서 '동의'를 누른 경우에만 사용합니다.",
-          "방문 수 세기(Vercel Web Analytics): 방문한 시각과 화면, 들어온 곳(다른 사이트 주소, 홍보 링크 이름), 나라·지역·도시, 기기·운영체제·브라우저 종류, 문의·견적·예약 단추를 누른 일을 셉니다. 쿠키를 쓰지 않고 기기에 아무것도 저장하지 않으며, 접속 정보로 만든 방문 구별 값은 24시간 뒤 지워집니다. 이름, 연락처, 예약 내용, 일정 번호는 보내지 않습니다. 쿠키 안내를 닫거나 설정에서 허용하지 않으시면 그 뒤로는 세지 않고, 기기 시간대가 유럽이면 동의하신 뒤에만 셉니다.",
+          "방문 수 세기(Vercel Web Analytics): 방문한 시각과 화면, 들어온 곳(다른 사이트 주소, 홍보 링크 이름), 나라·지역·도시, 기기 종류, 운영체제·브라우저의 종류와 버전, 문의·견적·예약 단추를 누른 일(누른 화면과 자리)을 셉니다. 쿠키를 쓰지 않고 기기에 아무것도 저장하지 않습니다. 방문은 접속 정보로 만든 값으로 구별하며, 업체가 이 방문 구별 정보를 24시간 뒤 자동으로 버립니다. 이름, 연락처, 예약 내용, 일정 번호는 보내지 않습니다. 쿠키 안내를 닫거나 설정에서 허용하지 않으시면 그 뒤로는 세지 않고, 기기 시간대가 유럽이면 동의하신 뒤에만 셉니다.",
         ],
         footer: '거부 방법:',
         footerList: [
@@ -561,7 +561,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ja: {
     pageTitle: 'プライバシーポリシー',
-    changeSummary: "第5条・第6条：当社の運営者への予約・配車・決済・お問い合わせの通知を受け取るDiscord Inc.を追加しました（氏名・連絡先・メールアドレス・住所・リクエストは送信しません）。第7条：配車依頼は1社または複数のレンタカー会社に送ることができ、承諾した会社がそのご予約を担当します。提供項目に車種、利用の時刻と、空港送迎の場合はフライト番号・ターミナル・荷物の数、ドライバーがネームボードを持つ場合はボードに書くお名前を加えました。配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに、運行終了から1か月以内に予約情報を削除するよう依頼します。ドライバーが承諾または辞退したときに予約情報がドライバーのチャットから削除されるという記載は削除し、会話がそのメッセンジャー会社のサーバーにも残ることがあると記載しました。第5条・第6条・第10条：Cookieを使わない訪問数のカウント（Vercel Web Analytics）を追加しました。閲覧したページ、訪問元、国・地域・都市、端末・ブラウザの種類、お問い合わせ・見積もり・予約ボタンが押されたことを数えます。Cookieのお知らせを閉じるか、設定で許可しない場合は、それ以降は数えず、端末のタイムゾーンがヨーロッパの場合は、同意した後にのみ数えます。第6条・第10条：同意した場合に収集する訪問統計の項目に、押したボタンと到達した手順を記載しました。",
+    changeSummary: `第5条・第6条：当社の運営者への予約・配車・決済・お問い合わせの通知を受け取るDiscord Inc.を追加しました（氏名・連絡先・メールアドレス・住所・リクエストは送信しません）。第7条：配車依頼は1社または複数のレンタカー会社に送ることができ、承諾した会社がそのご予約を担当します。提供項目に車種、利用の時刻と、空港送迎の場合はフライト番号・ターミナル・荷物の数、ドライバーがネームボードを持つ場合はボードに書くお名前を加えました。配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに、運行終了から1か月以内に予約情報を削除するよう依頼します。ドライバーが承諾または辞退したときに予約情報がドライバーのチャットから削除されるという記載は削除し、会話がそのメッセンジャー会社のサーバーにも残ることがあると記載しました。\n${formatPolicyDate('2026-12-20', 'ja')}にこのお知らせへ追加した内容 — 第5条・第6条・第10条：Cookieを使わない訪問数のカウント（Vercel Web Analytics）を追加しました。閲覧したページ、訪問元、国・地域・都市、端末・ブラウザの種類、お問い合わせ・見積もり・予約ボタンが押されたことを数えます。Cookieのお知らせを閉じるか、設定で許可しない場合は、それ以降は数えず、端末のタイムゾーンがヨーロッパの場合は、同意した後にのみ数えます。第6条・第10条：同意した場合に収集する訪問統計の項目に、押したボタンと到達した手順を記載しました。`,
     articles: [
       {
         title: '第1条（収集する個人情報）',
@@ -739,7 +739,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           '必須の保存：ログイン状態、作成中の旅行プランとカート、言語とCookie設定を記憶します。サービスの利用に欠かせないため、Cookie設定にかかわらず使用します。',
           '訪問統計（Google Analytics・PostHog）：閲覧したページ、流入経路、押したボタンと到達した手順、端末・ブラウザ情報を収集し、サービスの改善に使います。Cookieのお知らせで「同意する」を選んだ場合にのみ使用します。',
-          '訪問数のカウント（Vercel Web Analytics）：訪問した時刻とページ、訪問元（他のサイトのアドレス、プロモーション用リンクの名前）、国・地域・都市、端末・OS・ブラウザの種類、お問い合わせ・見積もり・予約ボタンが押されたことを数えます。Cookieを使わず、端末には何も保存せず、接続情報から作る訪問の識別値は24時間後に削除されます。氏名、連絡先、予約内容、プラン番号は送信しません。Cookieのお知らせを閉じるか、設定で許可しない場合は、それ以降は数えず、端末のタイムゾーンがヨーロッパの場合は、同意した後にのみ数えます。',
+          '訪問数のカウント（Vercel Web Analytics）：訪問した時刻とページ、訪問元（他のサイトのアドレス、プロモーション用リンクの名前）、国・地域・都市、端末の種類、OS・ブラウザの種類とバージョン、お問い合わせ・見積もり・予約ボタンが押されたこと（押されたページと位置）を数えます。Cookieを使わず、端末には何も保存しません。訪問は接続情報から作る値で識別し、事業者がこの訪問の識別情報を24時間後に自動的に破棄します。氏名、連絡先、予約内容、プラン番号は送信しません。Cookieのお知らせを閉じるか、設定で許可しない場合は、それ以降は数えず、端末のタイムゾーンがヨーロッパの場合は、同意した後にのみ数えます。',
         ],
         footer: '拒否の方法：',
         footerList: [
@@ -776,7 +776,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   zh: {
     pageTitle: '隐私政策',
-    changeSummary: "第五条、第六条：新增接收本公司运营者的预订、派车、付款及咨询通知的Discord Inc.（不发送姓名、联系方式、电子邮箱、地址及需求）。第七条：派车请求可以发送给一家或多家租车公司，由接受请求的公司负责该预订；提供项目增加了车型、使用时间，机场接送时还包括航班号、航站楼、行李件数，司机举接机牌时还包括接机牌上的姓名；派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。删除了司机接受或拒绝派车请求时预订信息将从司机聊天窗口中删除的表述，并写明对话也可能保留在该即时通讯软件公司的服务器上。第五条、第六条、第十条：新增不使用Cookie的访问计数（Vercel Web Analytics）。对浏览的页面、访问来源、国家、地区和城市、设备和浏览器的类型，以及联系、报价和预订按钮被点击的情况进行计数。如果您关闭Cookie提示或在设置中不允许，此后将不再计数，且如果您设备的时区在欧洲，仅在您同意后才会计数。第六条、第十条：在经同意时收集的访问统计项目中，新增点击的按钮及到达的步骤。",
+    changeSummary: `第五条、第六条：新增接收本公司运营者的预订、派车、付款及咨询通知的Discord Inc.（不发送姓名、联系方式、电子邮箱、地址及需求）。第七条：派车请求可以发送给一家或多家租车公司，由接受请求的公司负责该预订；提供项目增加了车型、使用时间，机场接送时还包括航班号、航站楼、行李件数，司机举接机牌时还包括接机牌上的姓名；派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。删除了司机接受或拒绝派车请求时预订信息将从司机聊天窗口中删除的表述，并写明对话也可能保留在该即时通讯软件公司的服务器上。\n${formatPolicyDate('2026-12-20', 'zh')}在本通知中补充的内容 — 第五条、第六条、第十条：新增不使用Cookie的访问计数（Vercel Web Analytics）。对浏览的页面、访问来源、国家、地区和城市、设备和浏览器的类型，以及联系、报价和预订按钮被点击的情况进行计数。如果您关闭Cookie提示或在设置中不允许，此后将不再计数，且如果您设备的时区在欧洲，仅在您同意后才会计数。第六条、第十条：在经同意时收集的访问统计项目中，新增点击的按钮及到达的步骤。`,
     articles: [
       {
         title: '第一条（收集的个人信息）',
@@ -954,7 +954,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           '必要存储：记住您的登录状态、正在制定的行程和购物车以及语言和Cookie设置。此类存储为使用服务所必需，因此与Cookie设置无关。',
           '访问统计（Google Analytics、PostHog）：收集浏览的页面、访问来源、点击的按钮及到达的步骤，以及设备和浏览器信息，用于改进服务。仅在您于Cookie提示中选择"同意"时使用。',
-          '访问计数（Vercel Web Analytics）：对访问的时间和页面、访问来源（其他网站的地址、推广链接的名称）、国家、地区和城市、设备、操作系统和浏览器的类型，以及联系、报价和预订按钮被点击的情况进行计数。不使用Cookie，也不在您的设备上保存任何内容，由访问信息生成的用于区分访问的值会在24小时后删除。不发送姓名、联系方式、预订内容和行程编号。如果您关闭Cookie提示或在设置中不允许，此后将不再计数；如果您设备的时区在欧洲，仅在您同意后才会计数。',
+          '访问计数（Vercel Web Analytics）：对访问的时间和页面、访问来源（其他网站的地址、推广链接的名称）、国家、地区和城市、设备类型、操作系统和浏览器的类型及版本，以及联系、报价和预订按钮被点击的情况（所在页面和位置）进行计数。不使用Cookie，也不在您的设备上保存任何内容。访问通过由访问信息生成的值加以区分，服务商会在24小时后自动丢弃该访问识别信息。不发送姓名、联系方式、预订内容和行程编号。如果您关闭Cookie提示或在设置中不允许，此后将不再计数；如果您设备的时区在欧洲，仅在您同意后才会计数。',
         ],
         footer: '拒绝方法：',
         footerList: [
@@ -1169,7 +1169,7 @@ export default function Privacy() {
               <div role="note" className="mt-6 max-w-4xl rounded-xl border border-[#B668FC]/40 bg-[#B668FC]/10 p-4 text-[14px] leading-relaxed text-ec-ink-2">
                 <p className="font-semibold text-ec-ink">{labels.noticeTitle}</p>
                 <p className="mt-1">{labels.notice(DATE[lang])}</p>
-                <p className="mt-1">{labels.changes} {content.changeSummary}</p>
+                <p className="mt-1 whitespace-pre-line">{labels.changes} {content.changeSummary}</p>
                 <a href="#privacy-previous" onClick={openPrevious} className="inline-flex min-h-[44px] items-center font-semibold text-ec-ink underline underline-offset-4">
                   {labels.previous}
                 </a>
