@@ -19,7 +19,7 @@ import { tourSlotBody, SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
 import { fillPrice } from '@/lib/aiPlannerPrice';
 import { charterCheckoutExpectedUsd, charterUsdFromKrw } from '@/lib/charterUsd';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
-import { usePaymentRecovery, answerWithin, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
+import { usePaymentRecovery, answerWithin, ANSWER_LIMIT_MS, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
 import type { Language } from '@/i18n';
 import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } from '@/lib/confirmedPickup';
 import { ConfirmedPickupRows } from './ConfirmedPickupRows';
@@ -256,6 +256,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   useEffect(() => () => { openOrderRef.current = null; }, []); // screen closed → its window may not charge next to a newly opened one
   const bookClicks = useRef(0); // which click a PayPal window belongs to
   const captureInFlight = useRef(false);
+  const captureRun = useRef(0); // which charge the two "in flight" marks belong to
+  const confirmedOrders = useRef(new Set<string>()); // orders this screen has already shown as paid
   // 2026-12-11 ②: screen mirror of captureInFlight (a ref does not re-render). Shows the wait notice in the
   //   yellow panel only while the capture request is actually running — not for a pointer restored after reload.
   const [capturing, setCapturing] = useState(false);
@@ -277,7 +279,12 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     return blockedMsgRef.current || 'Please check your existing AI order before starting another payment.';
   }
   async function applyCaptureOutcome(outcome: CaptureOutcome, orderID: string, fresh: boolean, askedAs: string | null) {
+    // The charge and a same-order check can both answer, in any order. Once one of them settled the order (its pointer is gone),
+    //   only money that was taken after all still counts: nothing puts the order back to "checking", no booking is confirmed twice.
+    if (pendingRef.current?.orderID !== orderID && (!['final', 'review'].includes(outcome.kind) || confirmedOrders.current.has(orderID))) return;
     if (outcome.kind === 'final') {
+      confirmedOrders.current.add(orderID);
+      openOrderRef.current = null; // a window opened meanwhile for another order must not take money too
       // 2026-12-09 C-1: a restored order of another product / flow is never this screen's booking — no confirmed
       //   overlay, no success callback; planner / cart orders keep their pointer for their own screen.
       //   Also covers a fresh capture whose screen product was switched while the capture was in flight.
@@ -704,6 +711,10 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         if (captureInFlight.current || orderKeyRef.current !== checkoutKey || openOrderRef.current !== data.orderID) return;
         captureInFlight.current = true;
         setCapturing(true);
+        const run = ++captureRun.current;
+        const answering = () => { if (captureRun.current === run) { captureInFlight.current = false; setCapturing(false); } };
+        // No answer for this long: the guest may check the order. The charge keeps listening, its late answer still counts.
+        const unlock = setTimeout(answering, ANSWER_LIMIT_MS);
         // Pointer first — if the capture request vanishes (tab close, network), the order is still known.
         rememberRef.current({ orderID: data.orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType });
         try {
@@ -717,7 +728,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           // 버그헌트 2026-06-19 IDOR fix: 쿠폰 소유자 검증용 토큰 전송(authFetch — 로그인 시 자동
           //   Bearer 첨부, 게스트는 헤더 없이 진행). 백엔드가 토큰 uid===couponUserId 확인.
           const askedAs = currentUid();
-          const { json } = await answerWithin(() => authFetch('/api/capturePaypalOrder', {
+          const res = await authFetch('/api/capturePaypalOrder', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -760,7 +771,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
               //   금액/capture/멱등성 무관 — 이메일 생성 언어에만 사용).
               ...(lang ? { language: lang } : {}),
             }),
-          }));
+          });
+          const json = await res.json();
           if (import.meta.env.DEV) {
             console.log('[PayPal onApprove] capture result:', JSON.stringify(json));
           }
@@ -774,12 +786,13 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           await applyOutcomeRef.current(classifyCaptureResponse(json, data.orderID), data.orderID, true, askedAs);
         } catch (captureErr) {
           console.error('[PayPal onApprove] result unknown (pointer kept):', captureErr);
+          if (pendingRef.current?.orderID !== data.orderID) return; // the same-order check already settled it
           rememberRef.current({ orderID: data.orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType });
           setShowPaypal(false);
           setRateInfo(null);
         } finally {
-          captureInFlight.current = false;
-          setCapturing(false);
+          clearTimeout(unlock);
+          answering();
         }
       },
       // After a cancel or an error this window may not take money any more. Closing the window early fires both (paypal-js #613).
@@ -878,7 +891,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       if (aiScoped) {
         if (!canStartRef.current || !safeCanStart(canStartRef.current) || currentUid() !== checkoutStartUid) throw new Error(aiBlockedMessage());
       }
-      const { res, json } = await answerWithin(() => authFetch('/api/createPaypalOrder', {
+      const { res, json } = await answerWithin((signal) => authFetch('/api/createPaypalOrder', {
+        signal,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(concertVan ? {

@@ -137,6 +137,7 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
   useEffect(() => {
     if (!swapped.current) return;
     swapped.current = false;
+    if (document.activeElement?.closest('.customer-paypal-recovery')) return; // a payment notice that just appeared in the form goes first
     body.current?.querySelector<HTMLElement>(browsing ? '[data-cv-list]' : '[data-cv-show]')?.focus({ preventScroll: true });
     revealStepTop(body.current);
   }, [browsing, showId]);

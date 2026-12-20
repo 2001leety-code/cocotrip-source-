@@ -26,7 +26,7 @@ import { snapshotCartPickups, cartPickupsForOrder, type CartPickupSnapshot, type
 import { CartConfirmedPickups } from '@/components/CartConfirmedPickups';
 import { bookingPlace, bookingRoute, bookingVehicle, cartReviewDetails } from '@/lib/bookingTravelLabel';
 import { cartPickupTime, cartPickupLabel } from '@/lib/cartPickupTime';
-import { usePaymentRecovery, answerWithin, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
+import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
 
 type PaypalButtonsApi = { Buttons: (cfg: Record<string, unknown>) => { render: (sel: string) => void } };
 function getPaypal(): PaypalButtonsApi | undefined {
@@ -169,10 +169,11 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     setSubmittedItems(items);
     setStatus('creating'); setError(null); setNotice(null);
     try {
-      const { json } = await answerWithin(() => authFetch('/api/createCartOrder', {
+      const res = await authFetch('/api/createCartOrder', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ items, userEmail: user?.email || '', language: lng }),
-      }));
+      });
+      const json = await res.json();
       if (json.code === 'PAYMENT_RECOVERY_PENDING' && typeof json.orderID === 'string') {
         remember({ orderID: json.orderID, flow: json.flow === 'single' ? 'single' : 'cart', paymentStatus: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', review: false, ...(typeof json.productType === 'string' ? { productType: json.productType } : {}) });
         setStatus('idle');
@@ -251,13 +252,13 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         setStatus('processing');
         try {
           const asGuest = !auth.currentUser;
-          const { json } = await answerWithin(() => authFetch('/api/captureCartOrder', {
+          const res = await authFetch('/api/captureCartOrder', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ orderID: data.orderID, userEmail: user?.email || '' }),
-          }));
+          });
           // 🔴 review / recovery-pending are neither success nor failure (double-charge guard); only a durable
           //   finalized answer for this orderID clears the pointer and the cart. Exceptions stay pending.
-          await applyOutcome(classifyCaptureResponse(json, data.orderID), data.orderID, true, asGuest);
+          await applyOutcome(classifyCaptureResponse(await res.json(), data.orderID), data.orderID, true, asGuest);
         } catch {
           remember({ orderID: data.orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false });
           setStatus('idle');

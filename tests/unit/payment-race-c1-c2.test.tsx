@@ -250,7 +250,7 @@ describe('C-2 — checkout inputs change while the PayPal buttons are open', () 
     expect(screen.queryByText('Payment cancelled.')).toBeNull();
   });
 
-  it('a payment confirmation that never answers unlocks the form after the limit; a later answer changes nothing', async () => {
+  it('a payment confirmation that never answers can be checked after the limit; its late answer still confirms the booking, once', async () => {
     let answer: (v: unknown) => void = () => {};
     let asked = 0;
     route({
@@ -268,14 +268,41 @@ describe('C-2 — checkout inputs change while the PayPal buttons are open', () 
       await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
       const check = () => screen.getByRole('button', { name: /check/i });
       expect(check()).toBeEnabled();
-      await act(async () => { answer(final('ORD-1')); await vi.advanceTimersByTimeAsync(10); });
-      expect(screen.queryByText('Pay Er')).toBeNull();
-      expect(localStorage.getItem(recoveryKey('single'))).toContain('ORD-1');
       fireEvent.click(check());
       await act(async () => { await vi.advanceTimersByTimeAsync(76_000); });
       expect(asked).toBe(1);
       expect(check(), 'the check itself gives up too').toBeEnabled();
+      fireEvent.click(check());
+      await act(async () => { answer(final('ORD-1')); await vi.advanceTimersByTimeAsync(10); });
+      expect(screen.getAllByText(/Pay Er/).length).toBeGreaterThan(0);
+      expect(localStorage.getItem(recoveryKey('single'))).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(76_000); });
+      expect(localStorage.getItem(recoveryKey('single')), 'the check that gives up afterwards does not bring the order back').toBeNull();
+      expect(mocks.paid).toHaveBeenCalledTimes(1);
     } finally { vi.useRealTimers(); }
+  });
+
+  it('the check confirms first: the charge that breaks off or answers later neither reopens the order nor confirms it again', async () => {
+    for (const late of ['breaks off', 'confirms', 'pending'] as const) {
+      cleanup(); localStorage.clear(); buttons.length = 0; mocks.paid.mockClear();
+      let settle: () => void = () => {};
+      route({
+        '/api/createPaypalOrder': () => created('ORD-1'),
+        '/api/capturePaypalOrder': (b) => (b.reconcile ? final('ORD-1') : new Promise((resolve, reject) => {
+          settle = () => (late === 'breaks off' ? reject(new Error('network')) : resolve(late === 'confirms' ? final('ORD-1') : pendingCapture('ORD-1')));
+        })),
+      });
+      render(shuttle('oneway'));
+      fireEvent.click(screen.getByText('Book now'));
+      await waitFor(() => expect(buttons).toHaveLength(1));
+      act(() => { void buttons[0].onApprove({ orderID: 'ORD-1' }); });
+      fireEvent.click(await screen.findByRole('button', { name: /check/i }));
+      expect((await screen.findAllByText(/Pay Er/)).length, late).toBeGreaterThan(0);
+      await act(async () => { settle(); });
+      expect(localStorage.getItem(recoveryKey('single')), late).toBeNull();
+      expect(screen.getAllByText(/Pay Er/).length, late).toBeGreaterThan(0);
+      expect(mocks.paid, late).not.toHaveBeenCalled(); // a same-order check never counts a sale; the late answer must not either
+    }
   });
 
   it('an order request that never answers gives the button back; the order that arrives later opens no window', async () => {
@@ -290,7 +317,8 @@ describe('C-2 — checkout inputs change while the PayPal buttons are open', () 
       render(shuttle('oneway'));
       await act(async () => { fireEvent.click(screen.getByText('Book now')); await vi.advanceTimersByTimeAsync(76_000); });
       expect(screen.getByText(/No answer in time/)).toBeInTheDocument();
-      expect(screen.getByText('Book now')).toBeEnabled();
+      expect(screen.getByRole('button', { name: /Book now/ })).toBeEnabled();
+      expect(mocks.authFetch.mock.calls.at(-1)?.[1]?.signal?.aborted, 'no late cookie may replace a newer order’s').toBe(true);
       await act(async () => { answer(created('ORD-1')); await vi.advanceTimersByTimeAsync(10); });
       expect(buttons).toHaveLength(0);
     } finally { vi.useRealTimers(); }
