@@ -36,7 +36,8 @@ for (const [, source] of tours.matchAll(/\bthumbnail: '(\/[^']+)'/g)) add(source
 for (const [, list] of tours.matchAll(/\bimages: \[([^\]]*)\]/g)) for (const source of paths(list)) add(source, LARGE);
 const regionBlock = read('src/pages/RegionDetail.tsx').match(/const regionImages[^=]*= \{([\s\S]*?)\n\};/)[1];
 for (const [, list] of regionBlock.matchAll(/\w+: \[([^\]]*)\]/g)) {
-  paths(list).forEach((source, index) => add(source, index === 0 ? LARGE : SMALL));
+  // Shown wide on /region: the head photo (0) and the two double-width gallery photos (1, 6).
+  paths(list).forEach((source, index) => add(source, [0, 1, 6].includes(index) ? LARGE : SMALL));
 }
 
 mkdirSync(outputRoot, { recursive: true });
