@@ -390,13 +390,14 @@ export async function releaseAttemptClaim(attempt) {
  *     merely knows the orderID must not void someone else's order. The tombstone is for proven requests only.
  *   r20 opts.releaseCoupon: coupon doc reserved for THIS order — released in the same transaction (only while it is
  *     still reserved by this orderID), so a voided order can never keep a coupon isUsed/pendingCapture.
+ *   2026-12-20: a payment under review (reviewQuarantined) was captured — it is never discarded, so its seats stay too.
  */
 export async function discardAttempt(attempt, reason = 'not_captured', { voidOrder = true, releaseCoupon = null } = {}) {
   await attempt.db.runTransaction(async (tx) => {
     const snap = await tx.get(attempt.ref);
     const coupon = releaseCoupon ? await tx.get(releaseCoupon) : null;
     const lock = snap.exists ? snap.data() || {} : null;
-    if (!lock || lock.claimToken !== attempt.claimToken || lock.captureVerified || lock.bookingDurable || lock.finalized === true) {
+    if (!lock || lock.claimToken !== attempt.claimToken || lock.captureVerified || lock.bookingDurable || lock.finalized === true || lock.reviewQuarantined === true) {
       throw codedError('Attempt cannot be discarded', 'CLAIM_LOST');
     }
     if (voidOrder) tx.set(attempt.ref, voidTombstone({ flow: lock.flow, environment: lock.environment, reason, nowMs: Date.now() }));
@@ -530,6 +531,10 @@ export async function reconcileCapture({ attempt, orderID, baseUrl, accessToken,
     const mayHavePosted = lock.captureState === 'posted' || lock.captureState === 'unknown';
     if (mayHavePosted && lookup.state === 'not_captured' && lookup.reason !== 'order-VOIDED') {
       return { state: 'unknown', reason: `${lookup.reason || 'not-captured'}-after-post`, source: 'get' };
+    }
+    // 2026-12-20: PayPal showed money for this order once (payment under review) — an answer that says otherwise proves nothing.
+    if (lock.reviewQuarantined === true && lookup.state !== 'captured') {
+      return { state: 'unknown', reason: `${lookup.reason || lookup.state}-under-review`, source: 'get' };
     }
     if (lookup.state !== 'approved') return { ...lookup, source: 'get' };
     if (forbidPost) return { state: 'unknown', reason: 'capture-forbidden-approved', noPost: true, source: 'get' };

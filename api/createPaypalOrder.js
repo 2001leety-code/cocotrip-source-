@@ -454,7 +454,15 @@ export default async function handler(req, res) {
       // 🔴 2026-12-20: 쿠폰 주인이 로그인한 주문만 깎는다. capture 가 스냅샷을 믿고 쿠폰을 소진하므로 소유 확인은 여기서 끝낸다
       //   (안 하면 남의 쿠폰을 소진시킬 수 있다 — capture 의 2026-06-19 IDOR 가드와 같은 규칙).
       //   번호 형식 = capture 와 해제 쪽이 받는 형식(안 맞으면 나중에 해제가 안 된다).
-      const cv = ownerUid === couponUserId && /^[A-Za-z0-9_-]{1,128}$/.test(String(couponDocId))
+      const couponIsOwners = ownerUid === couponUserId && /^[A-Za-z0-9_-]{1,128}$/.test(String(couponDocId));
+      // 주인 확인이 안 됐고(로그인 만료·확인 장애) 화면 금액도 안 왔으면 아래 금액 대조가 못 막는다 → 할인가를 본 손님에게 정가를
+      //   청구하지 않게 여기서 멈춘다(좌석·PayPal 주문 전, 다시 시도 안전). 화면 금액이 왔으면 AMOUNT_MISMATCH 가 막는다.
+      if (!couponIsOwners && expectedUSD == null) {
+        console.warn('[createPaypalOrder] coupon owner not confirmed and no displayed amount — order refused');
+        res.writeHead(503, JSON_CORS);
+        return res.end(JSON.stringify(_err('Could not reserve the coupon right now — please retry', 'COUPON_CHECK_UNAVAILABLE')));
+      }
+      const cv = couponIsOwners
         ? await verifyCouponForCharge(initAdminDb('createPaypalOrder-coupon'), couponUserId, couponDocId, productType)
         : { valid: false };
       const _minUsd = cv.valid ? (cv.minOrderUSD || 0) : 0;
