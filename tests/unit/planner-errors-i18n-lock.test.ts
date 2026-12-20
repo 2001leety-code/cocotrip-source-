@@ -84,6 +84,11 @@ describe('Error localization lock — all 4 locales complete', () => {
     expect(before).toBeTruthy();
     expect(before).not.toBe(locale.planner.errors.PREPAY_CHECK_UNAVAILABLE);
   });
+  it('a coupon that could not be applied is explained in each language', () => {
+    const texts = [en, ko, ja, zh].map((locale) => resolvePrepayErrorMessage('COUPON_NOT_APPLIED', locale.planner.prepayErrors));
+    expect(texts.every(Boolean)).toBe(true);
+    expect(new Set(texts).size).toBe(4);
+  });
   const enErrors = en.planner?.errors || {};
   const koErrors = ko.planner?.errors || {};
   const jaErrors = ja.planner?.errors || {};

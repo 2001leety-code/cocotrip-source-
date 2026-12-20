@@ -627,7 +627,8 @@
       "PREPAY_INPUT_MISMATCH": "行程信息（城市、饮食、日期）与已付款订单不一致。请按付款时的行程重试。",
       "PREPAY_INPUT_INVALID": "无法确认您的行程信息（城市、饮食、日期），因此未开始付款。请检查后重试。",
       "PREPAY_DATE_TOO_SOON": "出发日期须为明天或之后。您尚未被扣款 — 请更改日期后重试。",
-      "PREPAY_CHECK_UNAVAILABLE": "目前无法核实旅行信息，因此尚未开始付款。请稍后重试。"
+      "PREPAY_CHECK_UNAVAILABLE": "目前无法核实旅行信息，因此尚未开始付款。请稍后重试。",
+      "COUPON_NOT_APPLIED": "优惠券未能使用，因此尚未开始付款。请刷新页面后重试，或不使用优惠券直接预订。"
     },
     "retry": "重新尝试",
     "loginRequired": "登录后可付款",

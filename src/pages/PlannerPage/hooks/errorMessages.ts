@@ -13,6 +13,7 @@ const PREPAY_ERROR_KEY: Record<string, string> = {
   PLANNER_INPUT_CONFLICT: 'PREPAY_INPUT_INVALID',
   PLANNER_DATE_TOO_SOON: 'PREPAY_DATE_TOO_SOON',
   PREPAY_CHECK_UNAVAILABLE: 'PREPAY_CHECK_UNAVAILABLE',
+  COUPON_NOT_APPLIED: 'COUPON_NOT_APPLIED',
 };
 
 /** Use only before payment; generation errors must not claim that no payment occurred. */

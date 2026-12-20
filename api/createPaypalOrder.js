@@ -455,13 +455,6 @@ export default async function handler(req, res) {
       //   (안 하면 남의 쿠폰을 소진시킬 수 있다 — capture 의 2026-06-19 IDOR 가드와 같은 규칙).
       //   번호 형식 = capture 와 해제 쪽이 받는 형식(안 맞으면 나중에 해제가 안 된다).
       const couponIsOwners = ownerUid === couponUserId && /^[A-Za-z0-9_-]{1,128}$/.test(String(couponDocId));
-      // 주인 확인이 안 됐고(로그인 만료·확인 장애) 화면 금액도 안 왔으면 아래 금액 대조가 못 막는다 → 할인가를 본 손님에게 정가를
-      //   청구하지 않게 여기서 멈춘다(좌석·PayPal 주문 전, 다시 시도 안전). 화면 금액이 왔으면 AMOUNT_MISMATCH 가 막는다.
-      if (!couponIsOwners && expectedUSD == null) {
-        console.warn('[createPaypalOrder] coupon owner not confirmed and no displayed amount — order refused');
-        res.writeHead(503, JSON_CORS);
-        return res.end(JSON.stringify(_err('Could not reserve the coupon right now — please retry', 'COUPON_CHECK_UNAVAILABLE')));
-      }
       const cv = couponIsOwners
         ? await verifyCouponForCharge(initAdminDb('createPaypalOrder-coupon'), couponUserId, couponDocId, productType)
         : { valid: false };
@@ -477,6 +470,14 @@ export default async function handler(req, res) {
         appliedDiscount = { kind: 'percent', couponDocId };
         console.log('[createPaypalOrder] coupon applied:', couponDocId, cv.discountPct + '%');
       }
+    }
+    // 🔴 2026-12-20: 화면은 할인을 보여 줬는데(쿠폰·코드가 왔다 = 적용된 화면) 서버는 하나도 못 깎았고, 화면 금액도 안 와서 아래
+    //   금액 대조가 못 막는 주문 → 할인가를 본 손님에게 정가를 청구하지 않게 여기서 멈춘다(좌석·PayPal 주문 전).
+    //   까닭은 여럿이다: 로그인 만료, 다른 기기에서 이미 쓴 쿠폰, 만료, 조회 장애. 화면 금액이 왔으면 AMOUNT_MISMATCH 가 막는다.
+    if (discountV2 && (couponDocId || promoCode) && !isAiPlanner && !appliedDiscount && expectedUSD == null) {
+      console.warn('[createPaypalOrder] discount shown but not applied, no displayed amount — order refused');
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(_err('This coupon could not be applied, so payment was not started. Refresh the page and try again, or book without the coupon.', 'COUPON_NOT_APPLIED')));
     }
 
     // 🔴 총 할인 상한 10% (운영자 정책 "딜+쿠폰 최대 10%"): 딜+쿠폰 합산이 정가 10% 를 넘으면

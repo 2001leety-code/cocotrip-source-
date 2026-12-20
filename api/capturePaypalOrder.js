@@ -685,7 +685,9 @@ export default async function handler(req, res) {
       ? dbForLock.collection('users').doc(couponUserId)
           .collection('coupons').doc(couponDocId)
       : null;
-    if (couponLockRef) {
+    // 2026-12-20: 결제 검토로 넘어간 주문은 쿠폰을 새로 잡지 않는다 — 이미 잡은 것은 그대로 있고, 담당자가 돌려준 쿠폰을
+    //   "같은 주문 확인" 한 번이 다시 가져가면 안 된다.
+    if (couponLockRef && attempt.lock.reviewQuarantined !== true) {
       try {
         await dbForLock.runTransaction(async (tx) => {
           const snap = await tx.get(couponLockRef);

@@ -268,6 +268,9 @@ export function validateIntent(intent) {
  *   (missing = false). A same-order check (no input of its own) never replays an unproven input (see capture handlers).
  * 2026-12-20 adoptLegacy=false (another member's request): a stale record without an input is not filled with this request's
  *   input — it keeps the old duplicate answer, nothing is written.
+ * 2026-12-20: the review document and the record's `reviewQuarantined` mark are two separate writes (an operator alert is sent
+ *   in between). A request that stopped there left a paid order looking merely 'posted'. Taking the record over therefore reads
+ *   the review document too and writes the missing mark together with the claim, so every later step sees it.
  */
 export async function acquirePaymentAttempt({ db, orderID, flow, environment, requestKey, intent, userEmail = '', product = '', nowMs = Date.now(), createIfMissing = true, allowRecovery = true, intentProven = false, adoptLegacy = true }) {
   if (!db) throw new Error('Firestore unavailable');
@@ -278,6 +281,7 @@ export async function acquirePaymentAttempt({ db, orderID, flow, environment, re
     const lock = snap.exists ? snap.data() || {} : null;
     if (isVoidTombstone(lock)) return { kind: 'voided', lock };
     if (!lock && !createIfMissing) return { kind: 'absent' };
+    const reviewMark = async () => (lock.reviewQuarantined === true || (await tx.get(db.collection('payment_reviews').doc(orderID))).exists ? { reviewQuarantined: true } : {});
     // Any existing record is a recovery/replay: without positive same-order proof nothing is adopted,
     // re-claimed or revealed (allowRecovery=false => generic 'unauthorized', zero writes).
     if (lock && !allowRecovery) return { kind: 'unauthorized' };
@@ -296,13 +300,14 @@ export async function acquirePaymentAttempt({ db, orderID, flow, environment, re
       // Legacy lock (pre-recovery deploy): captured or fresh pending keeps the old duplicate answer.
       const stale = lock.status === 'pending' && lock.createdAtMs && (nowMs - Number(lock.createdAtMs)) > LEGACY_STALE_MS;
       if (lock.status === 'captured' || !stale || !adoptLegacy) return { kind: 'duplicate', lock };
-      const adopted = { ...lock, flow, environment, requestKey, intent, intentProven: intentProven === true, captureState: 'posted', claimToken, claimUntil: nowMs + CLAIM_LEASE_MS, stages: lock.stages || {} };
+      const adopted = { ...lock, flow, environment, requestKey, intent, intentProven: intentProven === true, captureState: 'posted', claimToken, claimUntil: nowMs + CLAIM_LEASE_MS, stages: lock.stages || {}, ...(await reviewMark()) };
       tx.set(ref, adopted, { merge: true });
       return { kind: 'claimed', attempt: { ref, db, claimToken, lock: adopted, recovering: true } };
     }
     if (Number(lock.claimUntil) > nowMs) return { kind: 'in_progress', lock };
-    tx.set(ref, { claimToken, claimUntil: nowMs + CLAIM_LEASE_MS }, { merge: true });
-    return { kind: 'claimed', attempt: { ref, db, claimToken, lock: { ...lock, claimToken }, recovering: true } };
+    const mark = await reviewMark();
+    tx.set(ref, { claimToken, claimUntil: nowMs + CLAIM_LEASE_MS, ...mark }, { merge: true });
+    return { kind: 'claimed', attempt: { ref, db, claimToken, lock: { ...lock, claimToken, ...mark }, recovering: true } };
   });
 }
 

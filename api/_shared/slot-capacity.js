@@ -44,6 +44,8 @@ const PENDING_TTL_MS = 10 * 60 * 1000; // 10분 — PayPal capture 평균 + safe
 // 하위호환: orderId 없는 옛 단일 엔트리를 식별하는 합성 키. acquire 가 새로
 // 쓰는 엔트리는 항상 실제(또는 PRELOCK) orderId 키를 사용하므로 충돌 없음.
 const LEGACY_ENTRY_KEY = '__legacy__';
+// 2026-12-20: 주문이 자기 자리 번호를 저장하는 새 주문의 임시 번호(UUID). 그 전 번호는 시각(숫자 13자리)이었다.
+const OWNED_LOCK_ID = /^(CART-)?PRELOCK-[0-9a-f]{8}-/;
 
 /**
  * pending 항목이 expired 인지 확인. expiresAt 미설정/잘못된 값은 expired 로 간주.
@@ -336,8 +338,10 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
       else delete nextEntries[pendingKey];
     } else if (!lockId) {
       // 활성 pending 을 만료 임박 순(가장 오래된 lock 먼저)으로 pax 소비.
+      //   2026-12-20: 새 주문의 자리(번호에 UUID)는 건드리지 않는다 — 그 자리는 주문마다 자기 것만 확정하고, 결제 없이 닫히면
+      //   바로 풀린다. 옛 주문이 먼저 가져가면 자리가 남은 것으로 계산돼, 자리를 잡아 둔 다른 손님이 돈을 내고도 못 받는다.
       let toConsume = pax;
-      const ordered = Object.entries(nextEntries).sort(
+      const ordered = Object.entries(nextEntries).filter(([eid]) => !OWNED_LOCK_ID.test(eid)).sort(
         (a, b) => Date.parse(a[1].expiresAt || '') - Date.parse(b[1].expiresAt || ''),
       );
       for (const [eid, entry] of ordered) {
