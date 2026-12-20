@@ -270,16 +270,20 @@ describe('full planner journey: real handler → route/post-response → persist
     expect(JSON.parse(readRes.payload).plan).toEqual(stored);
   });
 
-  it.each(['VALIDATE', 'REGRESSION', 'E2E', 'CUSTOMER'].flatMap(kind =>
+  it.each(['VALIDATE', 'REGRESSION', 'E2E', 'CUSTOMER', 'COUPON'].flatMap(kind =>
     [false, true].map(worker => ({ kind, worker })),
   ))('ready mail and issuance: $kind worker=$worker', async ({ kind, worker }) => {
     // Same synthetic contact for both customer and check orders. The role comes only from verified claims.
-    const check = kind !== 'CUSTOMER';
+    // COUPON: a guest let in by a free coupon gets the mail even if the body still carries a check order number.
+    const check = !['CUSTOMER', 'COUPON'].includes(kind);
+    const coupon = kind === 'COUPON';
+    if (coupon) boundary.db?.__set('users/synthetic-planner-user/coupons/free', { code: 'SYNTHETIC-FREE', productScope: 'ai-plan', type: 'free', isUsed: false, maxDays: 3 });
     if (check) boundary.roles = ['health-check'];
     if (worker) enableWorker();
     const result = await runPlanner({
       ...requestBody(), guestName: 'RegressionSuite', email: 'planner-test@example.invalid',
       ...(check ? { paypalOrderId: 'ADMIN-BYPASS-' + kind + '-offline' } : {}),
+      ...(coupon ? { paypalOrderId: 'ADMIN-BYPASS-REGRESSION-offline', aiCouponCode: 'SYNTHETIC-FREE' } : {}),
     });
     expect(result.statusCode).toBe(200);
     const { planId, emailSent } = result.json.data;

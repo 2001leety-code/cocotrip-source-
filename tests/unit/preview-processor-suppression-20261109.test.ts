@@ -233,7 +233,7 @@ async function runResponse(email: string) {
   const deps: Record<string, unknown> = {
     streamingResponseSent: false,
     buildAdminDebug: (): null => null,
-    gate: null, PLANNER_MODE: 'x', abDecision: null, identifierForBucketing: null,
+    gate: { isAdminBypass: false }, PLANNER_MODE: 'x', abDecision: null, identifierForBucketing: null,
     blockModeUsed: null, blocksUsed: null, useStreaming: false, itinerary: { days: [] },
     res: { writeHead(): void { /* */ }, end(s: string): void { body = s; } },
     CORS: {},

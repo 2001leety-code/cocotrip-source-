@@ -286,7 +286,8 @@ describe('_index.json 파생 필드 ↔ 실제 본문 (드리프트 잠금)', ()
   it('본문 사진은 전부 원본 크기(width·height)를 갖는다', () => {
     for (const g of guidesIndex) {
       for (const img of docOf(g.slug).html.match(/<img[^>]*>/g) || []) {
-        expect(img, `${g.slug} image without size`).toMatch(/ width="[1-9]\d*" height="[1-9]\d*"/);
+        // 네 자리까지만: guideHtmlPolicy 가 더 큰 숫자를 지운다.
+        expect(img, `${g.slug} image without size`).toMatch(/ width="[1-9]\d{0,3}" height="[1-9]\d{0,3}"/);
       }
     }
   });

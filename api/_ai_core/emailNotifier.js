@@ -7,9 +7,10 @@ import { isAutomatedCheckOrderId } from '../_shared/admin-bypass-detector.js';
 import { kstMonth } from '../_shared/privacy-retention.js';
 import { sheetsCredentials } from '../_google-sheets.js';
 
-export async function sendNotificationEmail({ email, guestName, tourTitle, planId, planUrl, orderId }) {
-  // 자동 검사 주문(paymentGate 를 통과한 ADMIN-BYPASS-REGRESSION- 등)은 받는 사람이 없다 — 텔레그램 알림과 같은 기준으로 생략.
-  if (isAutomatedCheckOrderId(orderId)) return { skipped: 'automated-check' };
+export async function sendNotificationEmail({ email, guestName, tourTitle, planId, planUrl, orderId, isAdminBypass }) {
+  // 자동 검사 주문(ADMIN-BYPASS-REGRESSION- 등)은 받는 사람이 없는 주소라 반송만 쌓인다.
+  // 쿠폰·수정 요청은 주문번호를 검사하지 않고 통과하므로(paymentGate) 번호만 보지 않고 우회 통과 여부도 본다.
+  if (isAdminBypass === true && isAutomatedCheckOrderId(orderId)) return { skipped: 'automated-check' };
   if (isPreviewSuppressed('email')) return emailSuppressedReceipt();
   const gmailUser = (process.env.GMAIL_USER || '').trim();
   const gmailPass = (process.env.GMAIL_APP_PASSWORD || '').trim();
