@@ -261,10 +261,11 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
           setCapturing(false);
         }
       },
-      // A late cancel/error of an older window must not touch the newer order. After a cancel the same buttons stay on screen for
-      //   the same order, so (unlike the single button) that order stays chargeable.
-      onCancel: () => { if (openOrderRef.current !== orderID) return; setStatus('ready'); rendered.current = false; },
-      onError: (err: unknown) => { if (openOrderRef.current !== orderID) return; openOrderRef.current = null; setError(err instanceof Error ? err.message : String(err)); setStatus('error'); rendered.current = false; },
+      // A late cancel/error of an older window must not touch the newer order. Unlike the single button, a cancel keeps the same
+      //   buttons on screen for the same order, also when the closed window fired onError first (paypal-js issue 613) — so neither
+      //   ends the order here; only asking for a new one does.
+      onCancel: () => { if (openOrderRef.current !== orderID) return; setError(null); setStatus('ready'); rendered.current = false; },
+      onError: (err: unknown) => { if (openOrderRef.current !== orderID) return; setError(err instanceof Error ? err.message : String(err)); setStatus('error'); rendered.current = false; },
       style: { layout: 'vertical', color: 'blue', shape: 'rect', label: 'pay' },
     }).render('#cart-paypal-btn');
   }, [orderID, paypalReady]); // eslint-disable-line react-hooks/exhaustive-deps

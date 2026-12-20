@@ -41,7 +41,7 @@ import { PayPalBookingButton } from '../../src/components/PayPalBookingButton';
 import { CartCheckout } from '../../src/components/CartCheckout';
 import { recoveryKey } from '../../src/lib/paymentRecovery';
 
-type ButtonsConfig = { createOrder: () => string; onApprove: (data: { orderID: string }) => Promise<void>; onCancel: () => void; onError: (err: Error) => void };
+type ButtonsConfig = { createOrder: () => string; onApprove: (data: { orderID: string }) => Promise<void>; onCancel: (data?: unknown) => void; onError: (err: Error) => void };
 const buttons: ButtonsConfig[] = [];
 function json(url: string, body: unknown) {
   const value = (body || {}) as { ok?: boolean; code?: string };
@@ -61,7 +61,7 @@ const created = (orderID: string) => ({ ok: true, data: { orderID, usdAmount: '1
 const final = (orderID: string) => ({ ok: true, finalized: true, data: { orderID, amount: '100.00', currency: 'USD', payerName: 'Pay Er', payerEmail: 'payer@example.invalid' } });
 const refused = (orderID: string) => ({ ok: false, code: 'PAYMENT_NOT_CAPTURED', orderID, paymentStatus: 'NOT_CAPTURED', finalized: false, error: 'declined' });
 const pendingCapture = (orderID: string) => ({ ok: false, code: 'PAYMENT_RECOVERY_PENDING', orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', finalized: false });
-const P = { paypalBookBtn: 'Book now', paypalRetry: 'Retry' };
+const P = { paypalBookBtn: 'Book now', paypalRetry: 'Retry', paypalCancel: 'Payment cancelled.' };
 const INPUT_CHANGED = /booking details changed/i;
 const CART_CONFIRM = 'Confirm & pay';
 const OTHER_ORDER = /different booking than this page/i;
@@ -222,6 +222,29 @@ describe('C-2 — checkout inputs change while the PayPal buttons are open', () 
     expect(await screen.findByText('Book now')).toBeInTheDocument();
     await act(async () => { await buttons[1].onApprove({ orderID: 'ORD-2' }); });
     expect(calls('/api/capturePaypalOrder')).toHaveLength(0);
+  });
+
+  it.each([['error first', ['onError', 'onCancel']], ['cancel first', ['onCancel', 'onError']]] as const)('window closed early, PayPal fires both callbacks (%s) → the guest reads the cancel sentence', async (_name, order) => {
+    route({ '/api/createPaypalOrder': () => created('ORD-1') });
+    render(shuttle('oneway'));
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    for (const name of order) act(() => { buttons[0][name](new Error('Detected popup close')); });
+    expect(screen.getByText('Payment cancelled.')).toBeInTheDocument();
+    expect(screen.queryByText(/Detected popup close/)).toBeNull();
+    expect(screen.getByText('Book now')).toBeInTheDocument();
+  });
+
+  it('cart: window closed early, error then cancel → no technical sentence, the same order is still payable', async () => {
+    route({ '/api/createCartOrder': () => ({ ok: true, data: { orderID: 'CART-1', usdAmount: '100.00', totalKRW: 135000 } }), '/api/captureCartOrder': (b) => final(String(b.orderID)) });
+    render(<CartCheckout onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: CART_CONFIRM }));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    act(() => { buttons[0].onError(new Error('Detected popup close')); });
+    act(() => { buttons[0].onCancel(); });
+    expect(screen.queryByText(/Detected popup close/)).toBeNull();
+    await act(async () => { await buttons[0].onApprove({ orderID: 'CART-1' }); });
+    expect(calls('/api/captureCartOrder').map((b) => b.orderID)).toEqual(['CART-1']);
   });
 
   it('a window left open by a closed booking screen is never charged (single and cart)', async () => {

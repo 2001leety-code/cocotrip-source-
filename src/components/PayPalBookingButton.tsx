@@ -735,7 +735,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       },
       onCancel: () => {
         // A late cancel/error of an older window must not close the newer order; a cancelled order is never charged.
-        if (openOrderRef.current !== rateInfo.orderID) return;
+        //   Closing the window early can fire BOTH onError ("Detected popup close") and onCancel (paypal-js issue 613). The guest
+        //   must read the cancel sentence either way: cancel is still heard after an error, an error after a cancel is not.
+        if (orderRequestInFlight.current || (openOrderRef.current && openOrderRef.current !== rateInfo.orderID)) return;
         openOrderRef.current = null;
         setShowPaypal(false);
         buttonsRendered.current = false;
