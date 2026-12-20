@@ -281,6 +281,16 @@ describe('_index.json 파생 필드 ↔ 실제 본문 (드리프트 잠금)', ()
     }
   });
 
+  // 크기 값이 없으면 사진이 도착할 때 아래 글이 400px 넘게 밀린다(1280px 심카드 글 실측 CLS 0.31).
+  // 새 글을 넣다 여기서 걸리면 <img> 에 원본 픽셀 크기를 width·height 로 적는다.
+  it('본문 사진은 전부 원본 크기(width·height)를 갖는다', () => {
+    for (const g of guidesIndex) {
+      for (const img of docOf(g.slug).html.match(/<img[^>]*>/g) || []) {
+        expect(img, `${g.slug} image without size`).toMatch(/ width="[1-9]\d*" height="[1-9]\d*"/);
+      }
+    }
+  });
+
   it('본문에 이미지가 없으면 image 키 자체가 없다 (빈 문자열·플레이스홀더 금지)', () => {
     for (const g of guidesIndex) {
       if (g.image === undefined) continue;
