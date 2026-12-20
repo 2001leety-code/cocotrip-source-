@@ -25,6 +25,7 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => dbImp
 
 // @ts-expect-error — ESM .js (Vercel serverless 모듈)
 import { handleAccept, handleReject } from '../../api/telegram-webhook-driver.js';
+import { RETURN, ROUND, vanBooking } from './helpers/concert-van-fixture';
 
 // 상태 저장 firestore mock — dispatch_messages(여러 건 id별) + bookings 1건 in-memory.
 // runTransaction 은 콜백 동기 실행(순차 호출 = 첫 commit 후 둘째가 갱신 상태를 본다 → 가드 검증).
@@ -143,5 +144,20 @@ describe('dispatch reject 경합 — runTransaction (accepted 덮어쓰기 차�
     dbImpl = w.db;
     await handleReject('tok', { chatId: 222, callbackId: 'cbR' }, w.dispatchRef('d2'), drvB, 'ord1');
     expect(w.getBooking()).toBeNull();
+  });
+});
+
+describe('공연 전용 밴 수락 글', () => {
+  it.each([[RETURN, 2], [ROUND, 7]] as const)('%s: 수락한 뒤에도 공연장과 공연 뒤 탑승 안내가 남는다', async (code, paxCount) => {
+    const world = makeWorld({ ...vanBooking(code), paxCount });
+    dbImpl = world.db;
+    callBotMock.mockReset();
+    await handleAccept('tok', { callbackId: 'cb', chatId: 111 }, world.dispatchRef('d1'), { ...drvA, telegramMessageId: 9 }, 'ORD');
+    const text = callBotMock.mock.calls.find(([, method]) => method === 'editMessageText')![2].text;
+    expect(text).toContain('고척스카이돔');
+    expect(text).toContain('공연이 끝난 뒤 공연장에서 탑승');
+    expect(text.includes('호텔 픽업: 2027-01-02 14:30')).toBe(code === ROUND);
+    expect(text.includes('9인승 필요')).toBe(paxCount === 7);
+    expect(text).not.toContain('당일 정시에 픽업 장소');
   });
 });

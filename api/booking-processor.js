@@ -440,7 +440,9 @@ const originalHandler = async (event) => {
   }
 
   // 2026-12-20 공연 전용 밴: 공연장·공연 시작은 예약 문서에만 있다. 없으면 틀린 안내를 보내지 않고 다시 시도하게 한다.
+  //   호텔·공연장·전화번호도 예약 문서 값만 쓴다 — 다시 보내는 글의 값이 어긋나면 기사가 반대 방향으로 간다.
   const concertVan = (storedBooking && storedBooking.concertVan) || null;
+  if (concertVan) ({ pickupLocation, dropoffLocation, customerPhone } = storedBooking);
   if (isConcertVanProduct(product) && !concertVan) {
     console.warn('[booking-processor] 공연 전용 밴인데 예약 문서·공연 정보 없음 — 재시도:', orderID);
     return respond(503, _err('Booking record unavailable for a concert van — please retry', 'BOOKING_DOC_UNAVAILABLE'));

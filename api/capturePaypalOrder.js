@@ -415,12 +415,6 @@ export default async function handler(req, res) {
       }
     }
 
-    // 공연 전용 밴: 주문은 마감 전에 만들고 결제를 마감 뒤에 확정하면, 막 결제한 손님이 환불을 못 받는다 → 같은 길로 거절(청구 0).
-    //   이미 PayPal 에서 결제된 주문의 조회·복구는 아래 상태기계가 그대로 이어 간다.
-    if (_snapVan && isPastCutoff(_snapVan.tourDate, _snapVan.tourTime, product)) {
-      preCaptureBlock = { status: 409, code: 'BOOKING_CLOSED', message: 'Online booking for this concert has closed. You were not charged.' };
-    }
-
     // 1.5 Attempt record = the old used_paypal_orders lock, now carrying the intent + exclusive claim.
     const _environment = _isSandboxCapture ? 'sandbox' : 'live';
     const acquired = await acquirePaymentAttempt({
@@ -559,6 +553,11 @@ export default async function handler(req, res) {
     //     · POST 했거나 결과 불명(posted/unknown/복구) → 조회. COMPLETED = 결제 기록·복구(새 capture POST 금지 —
     //       reconcileCapture forbidPost). PayPal 명시적 종결(VOIDED)만 미결제 증명 → 정리·NOT_CAPTURED.
     //       그 밖(APPROVED·PAYER_ACTION_REQUIRED·조회 불명 …) = 기록 유지 + captureState 'unknown' + 운영자 알림 + 202.
+    // 공연 전용 밴: 주문은 마감 전에 만들고 결제를 마감 뒤에 확정하면, 막 결제한 손님이 환불을 못 받는다 → 같은 길로 거절(청구 0).
+    //   PayPal 로그인까지 기다린 뒤 여기서 본다(기다리는 동안 마감이 지날 수 있다). 이미 결제된 주문의 조회·복구는 아래가 그대로 이어 간다.
+    if (_snapVan && isPastCutoff(_snapVan.tourDate, _snapVan.tourTime, product)) {
+      preCaptureBlock = { status: 409, code: 'BOOKING_CLOSED', message: 'Online booking for this concert has closed. You were not charged.' };
+    }
     let forbidCapturePost = false;
     let preCaptureLookup = null;
     if (preCaptureBlock && !(attempt.lock && attempt.lock.captureVerified)) {
@@ -926,7 +925,7 @@ export default async function handler(req, res) {
       bookingRef: orderID,
       orderID,
       captureID,
-      userEmail: String(userEmail || '').toLowerCase(), // String(): a non-text value must not throw after the money moved
+      userEmail: typeof userEmail === 'string' ? userEmail.toLowerCase() : '', // a non-text value must not throw after the money moved
       // 검증된 Firebase 토큰 uid (게스트 결제는 null). 포인트 원장의 유일한 uid 출처.
       uid: verifiedBuyerUid || null,
       payerEmail,

@@ -239,3 +239,9 @@ describe('the concert file', () => {
     for (const key of ['concertVan', 'tourTime', 'pickupTime', 'pickupLocation', 'dropoffLocation', 'customerPhone']) expect(state.snapshots[0], key).not.toHaveProperty(key);
   });
 });
+
+it('a page opened before the show moved: new start time or venue → nothing is charged until the guest reloads', async () => {
+  for (const code of OPTIONS) {
+    for (const old of [{ showTime: '19:00' }, { venueKey: 'gocheok-sky-dome' }, { showTime: undefined }]) await refused(orderBody('seoul', code, old), 409, 'CONCERT_CHANGED');
+  }
+});

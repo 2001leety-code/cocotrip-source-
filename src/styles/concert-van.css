@@ -187,6 +187,8 @@ body[data-concert-van] .charter-mobile-bar { display: none !important; }
 .concert-van .cv-facts li:first-child { font-weight: 700; color: var(--ec-text-primary); }
 .concert-van .cv-total { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 12px; margin: 16px 0 10px; }
 .concert-van .cv-total .cv-label { font-size: 15px; }
+.concert-van .cv-total :is(s, strong) { grid-column: 2; text-align: right; }
+.concert-van .cv-total s { font-size: 15px; color: var(--ec-text-muted); }
 .concert-van .cv-total strong { font-size: 26px; font-weight: 700; line-height: 1.2; text-align: right; font-variant-numeric: tabular-nums; }
 .concert-van .cv-total > span:nth-of-type(2) { grid-column: 2; font-size: 15px; text-align: right; color: var(--ec-text-secondary); }
 .concert-van .cv-total small { grid-column: 2; font-size: 13px; text-align: right; color: var(--ec-text-muted); }

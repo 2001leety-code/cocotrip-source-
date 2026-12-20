@@ -104,7 +104,7 @@ describe('order body', () => {
     const body = bodies()[0];
     expect(body).toEqual({
       productType: RETURN, passengers: 2, expectedUSD: dollars, language: 'en',
-      concertVan: { concertId: 'fx-seoul', showDate: '2027-01-02', hotelName: HOTEL_NAME, hotelAddress: HOTEL_ADDRESS, phone: PHONE },
+      concertVan: { concertId: 'fx-seoul', showDate: '2027-01-02', showTime: '18:00', venueKey: 'kspo-dome', hotelName: HOTEL_NAME, hotelAddress: HOTEL_ADDRESS, phone: PHONE },
     });
     expect(checkConcertVanOrder({ spec: SPEC, concerts: CONCERTS, body, now: new Date() }).ok).toBe(true);
   });
@@ -121,7 +121,7 @@ describe('order body', () => {
     const body = bodies()[0];
     expect(body).toEqual({
       productType: ROUND, passengers: 7, expectedUSD: usdOf(tablePrice('seoul', ROUND)), language: 'en',
-      concertVan: { concertId: 'fx-seoul', showDate: '2027-01-02', hotelName: HOTEL_NAME, hotelAddress: HOTEL_ADDRESS, phone: PHONE, pickupTime: '16:00' },
+      concertVan: { concertId: 'fx-seoul', showDate: '2027-01-02', showTime: '18:00', venueKey: 'kspo-dome', hotelName: HOTEL_NAME, hotelAddress: HOTEL_ADDRESS, phone: PHONE, pickupTime: '16:00' },
     });
     expect(checkConcertVanOrder({ spec: SPEC, concerts: CONCERTS, body, now: new Date() }).ok).toBe(true);
   });
@@ -132,7 +132,7 @@ describe('order body', () => {
     const times = [...screen.getByLabelText(c.pickup).querySelectorAll('option')].map((o) => o.value).filter(Boolean);
     expect(times.length).toBeGreaterThan(5);
     for (const pickupTime of times) {
-      const body = { productType: ROUND, passengers: 2, expectedUSD: 1, concertVan: { concertId: 'fx-seoul', showDate: '2027-01-02', hotelName: HOTEL_NAME, hotelAddress: HOTEL_ADDRESS, phone: PHONE, pickupTime } };
+      const body = { productType: ROUND, passengers: 2, expectedUSD: 1, concertVan: { concertId: 'fx-seoul', showDate: '2027-01-02', showTime: '18:00', venueKey: 'kspo-dome', hotelName: HOTEL_NAME, hotelAddress: HOTEL_ADDRESS, phone: PHONE, pickupTime } };
       expect(checkConcertVanOrder({ spec: SPEC, concerts: CONCERTS, body, now: new Date() }).ok, pickupTime).toBe(true);
     }
   });
@@ -238,10 +238,16 @@ describe('choosing another show', () => {
     fireEvent.click(button(/coupon/i));
     fireEvent.click(await screen.findByText(/5%/, { selector: 'span' }));
     await waitFor(() => expect(book.textContent).toContain(`$${usdOf(full * 0.95)} USD`));
+    const total = document.querySelector('.cv-total') as HTMLElement;
+    expect(total.querySelector('strong')?.textContent, 'the total is what PayPal takes').toBe(`$${usdOf(full * 0.95)} USD`);
+    expect(total.querySelector('s')?.textContent).toBe(`$${usdOf(full)} USD`);
+    expect(total.textContent).toContain(`₩${(full * 0.95).toLocaleString('ko-KR')}`);
     fireEvent.click(button(new RegExp(`^${c.roundtrip}`)));
     fireEvent.change(screen.getByLabelText(c.pickup), { target: { value: '16:00' } });
     const next = await pay();
     expect(next.textContent).toContain(`$${usdOf(tablePrice('seoul', ROUND))} USD`);
+    expect(total.querySelector('s')).toBeNull();
+    expect(total.querySelector('strong')?.textContent).toBe(`$${usdOf(tablePrice('seoul', ROUND))} USD`);
     fireEvent.click(next);
     await waitFor(() => expect(bodies()).toHaveLength(1));
     expect(bodies()[0].expectedUSD).toBe(usdOf(tablePrice('seoul', ROUND)));
@@ -289,8 +295,44 @@ describe('refusals of the order API', () => {
     await act(() => buttons[buttons.length - 1].onApprove({ orderID: 'ORD-1' }));
     expect(await screen.findByText(c.errors.BOOKING_CLOSED)).toBeTruthy();
     expect(c.errors.BOOKING_CLOSED).toContain('お支払いは行われていません');
+    expect(screen.getByText(c.errors.BOOKING_CLOSED).parentElement?.getAttribute('role'), 'read out').toBe('alert');
     expect(screen.queryByText(/SERVER TEXT|QR/)).toBeNull();
     fireEvent.click(button(new RegExp(`^${c.roundtrip}`)));
+    expect(screen.queryByText(c.errors.BOOKING_CLOSED)).toBeNull();
+  });
+});
+
+describe('while a payment is being confirmed', () => {
+  const final = { ok: true, finalized: true, orderID: 'ORD-1', captureID: 'CAP-1', bookingStatus: 'CONFIRMED', paymentStatus: 'CAPTURED', data: { orderID: 'ORD-1', amount: '163.00', payerName: 'P', payerEmail: 'p@example.invalid' } };
+
+  it('the last pickup may close meanwhile: the form stays, cannot be changed, and the confirmation shows the day that was paid', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date('2027-01-01T07:29:00Z') }); // 16:29 in Korea, one minute before the last pickup (16:30) closes
+    await show();
+    fireEvent.click(await complete(ROUND, 'Fixture One', 0, '16:30'));
+    await waitFor(() => expect(buttons.length).toBeGreaterThan(0));
+    let reply: (json: unknown) => void = () => {};
+    fake.authFetch.mockImplementation(() => new Promise((done) => { reply = (json) => done({ ok: true, status: 200, json: async () => json }); }));
+    let captured: Promise<void> = Promise.resolve();
+    act(() => { captured = buttons[buttons.length - 1].onApprove({ orderID: 'ORD-1' }); });
+    expect(document.querySelector('.cv-form')?.hasAttribute('inert')).toBe(true);
+    act(() => { vi.advanceTimersByTime(10 * 60_000); });
+    expect((screen.getByLabelText(c.pickup) as HTMLSelectElement).value).toBe('16:30');
+    await act(async () => { reply(final); await captured; });
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('2027-01-02');
+    expect(dialog.textContent).toContain('ORD-1');
+    expect(document.querySelector('.cv-form')?.hasAttribute('inert')).toBe(false);
+  });
+
+  it('a refusal at that moment goes away as soon as another pickup time is chosen', async () => {
+    await show();
+    fireEvent.click(await complete(ROUND, 'Fixture One', 0, '14:30'));
+    await waitFor(() => expect(buttons.length).toBeGreaterThan(0));
+    answer(409, { ok: false, code: 'PAYMENT_NOT_CAPTURED', paymentStatus: 'NOT_CAPTURED', orderID: 'ORD-1', error: 'SERVER TEXT', preCaptureCode: 'BOOKING_CLOSED' });
+    await act(() => buttons[buttons.length - 1].onApprove({ orderID: 'ORD-1' }));
+    expect(await screen.findByText(c.errors.BOOKING_CLOSED)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(c.pickup), { target: { value: '15:30' } });
     expect(screen.queryByText(c.errors.BOOKING_CLOSED)).toBeNull();
   });
 });

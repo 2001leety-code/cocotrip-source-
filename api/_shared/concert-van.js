@@ -88,7 +88,7 @@ function phoneText(value) {
 
 /**
  * Checks a create-order request. Reads from the request: productType, passengers, expectedUSD (presence only — the amount is
- * compared after coupons) and `concertVan` { concertId, showDate, hotelName, hotelAddress, pickupTime (round trip), phone }.
+ * compared after coupons) and `concertVan` { concertId, showDate, showTime and venueKey as shown, hotelName, hotelAddress, pickupTime (round trip), phone }.
  * @returns {{ok: true, order: object} | {ok: false, status: number, code: string, error: string, cutoffHours?: number}}
  */
 export function checkConcertVanOrder({ spec, concerts, body, now = new Date() }) {
@@ -101,6 +101,8 @@ export function checkConcertVanOrder({ spec, concerts, body, now = new Date() })
   const show = findShow(spec, concerts, input.concertId, input.showDate);
   const krw = show && concertVanKrw(spec, show.venueKey, productType);
   if (!show || !krw) return refuse('CONCERT_NOT_FOUND', 'This concert date is not available. Please choose a date from the list.');
+  // The page may have been open since before the show moved: the guest must see the new time or venue before paying.
+  if (input.showTime !== show.showTime || input.venueKey !== show.venueKey) return refuse('CONCERT_CHANGED', 'The start time or the venue of this concert has changed. Please reload the page.', 409);
 
   const { passengers } = body;
   if (!Number.isInteger(passengers) || passengers < 1 || !(passengers <= spec.concert_van.max_passengers)) {
@@ -161,7 +163,7 @@ export function concertVanBookingFields(snapshot) {
   const code = concertVanCode(snapshot && snapshot.productType);
   if (!code) return null;
   const { concertVan, tourTime, pickupTime, pickupLocation, dropoffLocation, customerPhone, passengers, vehicle, dateStart } = snapshot;
-  const timesOk = code === CONCERT_VAN_RETURN ? pickupTime === '' && !!hhmm(tourTime) : !!hhmm(pickupTime) && tourTime === pickupTime;
+  const timesOk = code === CONCERT_VAN_RETURN ? pickupTime === '' && !!concertVan && tourTime === concertVan.showTime : !!hhmm(pickupTime) && tourTime === pickupTime;
   if (!validFacts(concertVan) || dateStart !== concertVan.showDate || !timesOk || ![pickupLocation, dropoffLocation, customerPhone].every((s) => text(s) !== '')) return false;
   return { concertVan, tourDate: dateStart, tourTime, pickupTime, pickupLocation, dropoffLocation, customerPhone, paxCount: passengers, vehicleType: text(vehicle) };
 }
@@ -191,6 +193,7 @@ export function concertVanDriverLines(booking) {
     `공연 시작: ${showDate} ${showTime} (한국 시간)`,
     `공연장: ${venueKo}`,
     `공연: ${artist} — ${title}`,
+    ...(Number(booking.paxCount) > 6 ? ['차량: 9인승 필요 (7명)'] : []),
     `호텔: ${b.hotel}`,
     `${b.roundTrip ? '돌아오는 길' : '귀가'}: 공연이 끝난 뒤 공연장에서 탑승 (끝나고 60분까지 대기)`,
   ];

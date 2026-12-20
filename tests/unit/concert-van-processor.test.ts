@@ -27,7 +27,9 @@ async function run(product: typeof RETURN | typeof ROUND, doc: Record<string, un
     ...doc, bookingRef: 'ORD-VAN-1', paymentVerified: true, captureID: 'CAP', amountUSD: '74.00', amountKRW: 100_000, capturedExchangeRate: 1350, payerEmail: 'p@example.invalid', payerName: 'P', paypalEnvironment: 'sandbox',
   } });
   const out = { status: 0, body: null as any };
-  const { tourDate, pickupLocation, dropoffLocation, paxCount, vehicleType, customerPhone } = vanBooking(product);
+  // The request names the two places the wrong way round and another phone: only the booking document counts.
+  const { tourDate, pickupLocation: dropoffLocation, dropoffLocation: pickupLocation, paxCount, vehicleType } = vanBooking(product);
+  const customerPhone = '+99 999 999 9999';
   await handler({ method: 'POST', headers: { 'x-internal-token': 'secret-tok' }, body: {
     orderID: 'ORD-VAN-1', payerEmail: 'p@example.invalid', payerName: 'P', amount: '74.00', product, tourDate, pickupLocation, dropoffLocation, paxCount, vehicleType, customerPhone, memo: '', language: 'en',
   } } as any, { setHeader() {}, status(c: number) { out.status = c; return this; }, json(b: any) { out.body = b; return this; }, end() { return this; } } as any);
@@ -48,13 +50,14 @@ it('return: mail, voucher, sheet and driver alert get the concert facts and an e
   const doc = vanBooking(RETURN);
   expect((await run(RETURN, doc)).status).toBe(200);
   expect(sent.map((s) => s.to)).toEqual(expect.arrayContaining(['mail', 'voucher', 'sheet', 'dispatch']));
-  for (const { to, booking } of sent) expect(booking, to).toMatchObject({ concertVan: doc.concertVan, pickupTime: '' });
+  for (const { to, booking } of sent) expect(booking, to).toMatchObject({ concertVan: doc.concertVan, pickupTime: '', pickupLocation: doc.pickupLocation, dropoffLocation: doc.dropoffLocation, customerPhone: doc.customerPhone });
 });
 
 it('round trip: the hotel pickup time is passed on', async () => {
-  expect((await run(ROUND, vanBooking(ROUND))).status).toBe(200);
+  const doc = vanBooking(ROUND);
+  expect((await run(ROUND, doc)).status).toBe(200);
   expect(sent.map((s) => s.to)).toEqual(expect.arrayContaining(['mail', 'voucher', 'sheet', 'dispatch']));
-  for (const { to, booking } of sent) expect(booking, to).toMatchObject({ pickupTime: '14:30' });
+  for (const { to, booking } of sent) expect(booking, to).toMatchObject({ pickupTime: '14:30', pickupLocation: doc.pickupLocation, dropoffLocation: doc.dropoffLocation, customerPhone: doc.customerPhone });
 });
 
 it('a van booking document without concert facts → retry later, nothing sent', async () => {

@@ -45,14 +45,21 @@ export const HOTEL_ADDRESS = '서울특별시 중구 가상로 1';
 export const HOTEL = `${HOTEL_NAME}, ${HOTEL_ADDRESS}`;
 export const PHONE = '+00 000 000 0000';
 
+/** What the screen shows for a show: start time and venue of the list it was opened with. */
+export function shown(concertId: unknown, showDate: unknown) {
+  const show = CONCERTS.find((c) => c.id === concertId);
+  return { showTime: show && (show.startTimes as Record<string, string>)[String(showDate)], venueKey: show && show.venueKey };
+}
+
 /** A valid create-order body for a zone and option; `van` changes the product fields, `over` the top level. */
 export function orderBody(zone: string, code: VanCode, van: Record<string, unknown> = {}, over: Record<string, unknown> = {}) {
   const { pickupTime, ...show } = SHOW_BY_ZONE[zone];
+  const picked = { ...show, ...van } as { concertId: unknown; showDate: unknown };
   return {
     productType: code, passengers: 2, language: 'en',
     expectedUSD: SPEC.concert_van ? usdOf(tablePrice(zone, code)) : 1,
     concertVan: {
-      ...show, hotelName: HOTEL_NAME, hotelAddress: HOTEL_ADDRESS, phone: PHONE,
+      ...show, ...shown(picked.concertId, picked.showDate), hotelName: HOTEL_NAME, hotelAddress: HOTEL_ADDRESS, phone: PHONE,
       ...(code === ROUND ? { pickupTime } : {}), ...van,
     },
     ...over,

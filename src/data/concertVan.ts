@@ -39,7 +39,7 @@ const refusal = (van: Record<string, string>): string | undefined => {
     spec, concerts: [SHOW], now: new Date(0),
     body: {
       productType: 'concert_van_return', passengers: 1, expectedUSD: 1,
-      concertVan: { concertId: SHOW.id, showDate: SHOW.dates[0], hotelName: 'ask', hotelAddress: '서울특별시 중구 1', phone: '+00 000 000 0000', ...van },
+      concertVan: { concertId: SHOW.id, showDate: SHOW.dates[0], showTime: '18:00', venueKey: SHOW.venueKey, hotelName: 'ask', hotelAddress: '서울특별시 중구 1', phone: '+00 000 000 0000', ...van },
     },
   }) as { ok: boolean; code?: string };
   return result.code;

@@ -7,14 +7,14 @@ import { memoryDb, fakeRes, providerFetch, completedOrder, type MemoryDb } from 
 import { HOTEL, PHONE, RETURN, ROUND, vanBooking, type VanCode } from './helpers/concert-van-fixture';
 import { newCheckoutCapability, checkoutCookie } from '../../api/_shared/payment-fulfillment-recovery.js';
 
-const effects = vi.hoisted(() => ({ store: { db: null as MemoryDb | null }, processor: vi.fn(), notifyOperator: vi.fn(async () => {}) }));
+const effects = vi.hoisted(() => ({ store: { db: null as MemoryDb | null }, processor: vi.fn(), duringLogin: vi.fn(), notifyOperator: vi.fn(async () => {}) }));
 vi.mock('firebase-admin/firestore', async () => {
   const { TS } = await import('./helpers/payment-recovery-fixture');
   return { FieldValue: { serverTimestamp: () => TS } };
 });
 vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ verifyIdToken: async (token: string) => ({ uid: token }) }) }));
 vi.mock('firebase-admin/app', () => ({ getApps: () => [{}] }));
-vi.mock('../../api/_shared/paypal.js', () => ({ getPaypalAccessToken: async () => ({ accessToken: 'tok', baseUrl: 'https://paypal.invalid' }), resolveIsSandbox: () => false }));
+vi.mock('../../api/_shared/paypal.js', () => ({ getPaypalAccessToken: async () => { effects.duringLogin(); return { accessToken: 'tok', baseUrl: 'https://paypal.invalid' }; }, resolveIsSandbox: () => false }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => effects.store.db }));
 vi.mock('../../api/_shared/global-promo.js', () => ({ incrementGlobalPromoUsage: vi.fn(async () => ({ ok: true })), KNOWN_GLOBAL_PROMO_CODES: [] }));
 vi.mock('../../api/_shared/paypal-refund.js', () => ({ refundPaypalCapture: vi.fn(async () => ({ ok: true, final: true })) }));
@@ -109,6 +109,14 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     expect((await call()).status).toBe(200);
   });
 
+  it('booking closes while we wait for PayPal → not charged', async () => {
+    seed(code);
+    at(line - 1000);
+    effects.duringLogin.mockImplementationOnce(() => { vi.setSystemTime(line + 1000); });
+    expect(await call()).toMatchObject({ status: 409, body: { preCaptureCode: 'BOOKING_CLOSED' } });
+    expect(provider.calls).toHaveLength(0);
+  });
+
   it('money already taken before closing: the booking is still written afterwards', async () => {
     seed(code);
     at(line - 1000);
@@ -125,13 +133,13 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     seed(code);
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
     expect((await call({ ...LIES, userEmail: 123 })).status).toBe(200);
-    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ userEmail: '123' });
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ userEmail: '' });
   });
 
   it('a snapshot without usable concert data is refused before the money moves', async () => {
     const good = vanBooking(code);
     const broken: Record<string, unknown>[] = [{ concertVan: undefined }, { concertVan: 'x' }, { concertVan: { ...good.concertVan, venue: '' } }, { concertVan: { ...good.concertVan, showTime: '' } },
-      { concertVan: { ...good.concertVan, showDate: '' } }, { tourTime: '' }, { pickupLocation: '' }, { dropoffLocation: '' }, { pickupTime: code === RETURN ? '14:30' : '' }];
+      { concertVan: { ...good.concertVan, showDate: '' } }, { tourTime: '' }, { pickupLocation: '' }, { dropoffLocation: '' }, { pickupTime: code === RETURN ? '14:30' : '' }, { tourTime: '19:00' }];
     for (const extra of broken) {
       seed(code, extra);
       expect(await call(), JSON.stringify(extra)).toMatchObject({ status: 409, body: { ok: false, code: 'INVALID_ORDER_SNAPSHOT' } });

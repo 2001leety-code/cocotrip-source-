@@ -18,6 +18,7 @@ import { revealStepTop } from '@/lib/motion';
 import { AddressAutocomplete, type AddressResult } from '@/components/charter/AddressAutocomplete';
 import { isOldConcertLink } from '@/components/charter/charterQueryPrefill';
 import { PayConsentNote } from '@/components/booking/PayConsentNote';
+import type { ConcertVanPayState } from '@/components/PayPalBookingButton';
 import type { Language } from '@/i18n';
 import '@/styles/concert-van.css';
 
@@ -68,11 +69,15 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
   const c = t.concertVan;
   const board = concertVanBoarding(language);
 
+  // While an order is open or a payment is being confirmed the clock stands still: the last pickup closing must not take
+  // the button away before it can answer. The order API checks the closing time itself.
+  const [pay, setPay] = useState<ConcertVanPayState>({ held: false, locked: false, krw: 0, usd: 0 });
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
+    if (pay.held) return;
     const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [pay.held]);
 
   const shows = useMemo(() => getUpcomingConcerts(), []);
   const [month, setMonth] = useState('');
@@ -137,6 +142,7 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
   const months = [...new Set(rows.flatMap(({ show, open }) => (open.length ? open : show.dates).map((d) => d.slice(0, 7))))].sort();
   const monthRows = rows.filter(({ show, open }) => !month || (open.length ? open : show.dates).some((d) => d.startsWith(month)));
   const visibleRows = allRows ? monthRows : monthRows.slice(0, FIRST_ROWS);
+  const openAbove = visibleRows.filter(({ open }) => open.length > 0).length;
   const monthFormat = dateFormat(language, { month: 'short', year: 'numeric' });
 
   const selected = rows.find(({ show }) => show.id === showId);
@@ -149,6 +155,7 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
   const roundtrip = ride === ROUNDTRIP;
   const pickupTime = roundtrip && times.includes(pickup) ? pickup : '';
   const price = show && ride ? concertVanPrice(show.venueKey, ride) : null;
+  const total = price && pay.krw > 0 && pay.krw < price.krw ? pay : price; // with a coupon: what PayPal will really take
   // The driver reads Korean: the order carries the Korean name and address, the screen shows the guest's own.
   const hotelName = hotel ? hotel.originalName || hotel.name : '';
   const hotelAddress = hotel ? hotel.originalAddress || hotel.address : '';
@@ -162,7 +169,8 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
 
   // Another show or day never keeps an old day or pickup time. The price follows the show and the ride by itself.
   function chooseShow(id: string, open: string[]) {
-    if (id !== showId) {
+    // A day of another month than the one just filtered would stay chosen unseen.
+    if (id !== showId || !date.startsWith(month)) {
       setShowId(id);
       setDate(open.length === 1 ? open[0] : '');
       setPickup('');
@@ -219,7 +227,10 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
                   })}
                 </ul>
                 {visibleRows.length < monthRows.length && (
-                  <button type="button" className="cv-more" onClick={() => setAllRows(true)}>{fill(c.showAll, monthRows.length)}</button>
+                  <button type="button" className="cv-more" onClick={() => {
+                    setAllRows(true);
+                    requestAnimationFrame(() => body.current?.querySelectorAll<HTMLElement>('.cv-row:enabled')[openAbove]?.focus()); // this button is gone by then
+                  }}>{fill(c.showAll, monthRows.length)}</button>
                 )}
               </>
             )}
@@ -229,7 +240,7 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
         {/* Hidden, not removed, while the guest looks at the list again: a payment that is being confirmed must still be able to answer. */}
         {show && selected && (
           <div className="cv-book" hidden={browsing}>
-            <div className="cv-form">
+            <div className="cv-form" inert={pay.locked}>
               <div className="cv-show">
                 <div>
                   <h3 data-cv-show tabIndex={-1} className="cv-show-name">{show.artist}</h3>
@@ -320,13 +331,14 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
                 {dayOpen && <li>{dateFormat(language, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' }).format(calendarDay(date))} · {fill(c.starts, showTime)}</li>}
                 {ride && <li>{roundtrip ? c.roundtrip : c.return}{pickupTime && ` · ${c.pickup} ${pickupTime}`}</li>}
               </ul>
-              {price && ride && (
+              {price && total && ride && (
                 <>
                   <p className="cv-total">
                     <span className="cv-label">{c.total}</span>
-                    <strong>{usd(price.usd)} USD</strong>
-                    <span>{krw(price.krw)}</span>
-                    {people > 1 && <small>{fill(c.perPerson, usd(Math.round(price.usd / people)))}</small>}
+                    {total !== price && <s>{usd(price.usd)} USD</s>}
+                    <strong>{usd(total.usd)} USD</strong>
+                    <span>{krw(total.krw)}</span>
+                    {people > 1 && <small>{fill(c.perPerson, usd(Math.round(total.usd / people)))}</small>}
                   </p>
                   <p className="cv-text">{c.included}</p>
                 </>
@@ -347,7 +359,8 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
                       pickupLocation={roundtrip ? hotel?.name || '' : venueOf(show)}
                       pickupTime={pickupTime}
                       userEmail={userEmail}
-                      concertVan={{ concertId: show.id, showDate: date, hotelName, hotelAddress, phone: phoneNumber, ...(roundtrip ? { pickupTime } : {}) }}
+                      onVanState={setPay}
+                      concertVan={{ concertId: show.id, showDate: date, showTime, venueKey: show.venueKey, hotelName, hotelAddress, phone: phoneNumber, ...(roundtrip ? { pickupTime } : {}) }}
                     />
                   </Suspense>
                   <PayConsentNote className="cv-note" />
