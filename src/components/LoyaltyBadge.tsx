@@ -6,6 +6,7 @@ import { Coins, Gift, ChevronRight } from 'lucide-react';
 import { useLoyalty, type TierType } from '@/hooks/useLoyalty';
 import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
+import { customerThemeClass } from '@/lib/customerNight';
 import { formatCouponLabel, formatCouponValue } from '@/lib/couponPresentation';
 import { useState } from 'react';
 
@@ -25,6 +26,76 @@ export function LoyaltyBadge() {
   if (!user || loading || !loyalty) return null;
 
   const config = TIER_CONFIG[loyalty.tier];
+
+  // Cream pages: role tokens only, because this file comes with the header and can bring no sheet along. The
+  // button takes the header's colours (white on a head photo); the card names the scope again and is always light.
+  if (customerThemeClass(window.location.pathname) === 'ec-cream') {
+    const row = 'flex items-center justify-between gap-3 border-b border-ec-line p-4';
+    const label = 'text-xs text-ec-ink-3';
+    return (
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => setExpanded(!expanded)}
+          aria-expanded={expanded}
+          className="flex min-h-[44px] items-center gap-2 rounded-ec-sm border border-ec-line-2 px-3 text-ec-ink"
+        >
+          <span className="text-sm">{config.icon}</span>
+          <span className="text-xs font-bold">{loyalty.tier}</span>
+          <span className="flex items-center gap-1 text-xs font-bold">
+            <Coins size={12} aria-hidden />
+            {loyalty.tripCoins.toLocaleString()}
+          </span>
+          <ChevronRight size={12} aria-hidden className={expanded ? 'rotate-90' : ''} />
+        </button>
+
+        {expanded && (
+          <div className="ec-cream ec-root absolute right-0 top-full z-50 mt-2 w-72 overflow-hidden rounded-ec-sm border border-ec-line-2 text-ec-ink shadow-ec-overlay">
+            <div className="bg-ec-raised">
+              <div className={row}>
+                <div>
+                  <p className={label}>Membership Tier</p>
+                  <p className="mt-0.5 text-lg font-bold">{config.icon} {loyalty.tier}</p>
+                </div>
+                <div className="text-right">
+                  <p className={label}>Earn Rate</p>
+                  <p className="font-bold">{(loyalty.earnRate * 100).toFixed(1)}%</p>
+                </div>
+              </div>
+              <div className={row}>
+                <span className="flex items-center gap-2 text-sm"><Coins size={16} aria-hidden />Trip Coins</span>
+                <div className="text-right">
+                  <p className="text-lg font-bold">{loyalty.tripCoins.toLocaleString()}</p>
+                  <p className={label}>≈ ${coinsToUSD(loyalty.tripCoins)}</p>
+                </div>
+              </div>
+              {activeCoupons.length > 0 && (
+                <div className="border-b border-ec-line p-4">
+                  <p className={`flex items-center gap-2 ${label}`}><Gift size={14} aria-hidden />Available Coupons ({activeCoupons.length})</p>
+                  {activeCoupons.slice(0, 3).map(c => (
+                    <div key={c.id} className="mt-2 flex items-center justify-between gap-3 rounded-ec-xs border border-ec-line bg-ec-page px-3 py-2 text-xs">
+                      <span>{formatCouponLabel(c, language)}</span>
+                      <span className="shrink-0 font-bold">{formatCouponValue(c, language)}{c.type === 'percent' ? ' OFF' : ''}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-3 p-4 text-center">
+                <div>
+                  <p className={label}>Total Spent</p>
+                  <p className="text-sm font-bold">${loyalty.totalSpentUSD.toFixed(0)}</p>
+                </div>
+                <div>
+                  <p className={label}>Bookings</p>
+                  <p className="text-sm font-bold">{loyalty.bookingCount}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="relative">

@@ -45,7 +45,6 @@ const COPY: Record<Lang, {
       '공항 픽업·샌딩 — 인천·김포·부산·제주 공항과 숙소 사이 편도 이동. 도착 로비에서 기사가 대기합니다.',
       '당일 전세 투어 — 8~10시간 동안 차량과 기사를 하루 단위로 씁니다. 일정은 손님이 정합니다.',
       '1박 이상 장거리 — 여러 도시를 이동하는 일정. 숙박은 손님이 직접 예약합니다.',
-      'K-pop 콘서트 셔틀 — 공연장 왕복. 공연이 끝날 때까지 기사가 대기합니다.',
     ],
     pricingTitle: '가격은 어떻게 정해지나',
     pricing: ({ icnSeoulPrice, nightPct, usdRate }) => [
@@ -91,7 +90,6 @@ const COPY: Record<Lang, {
       'Airport transfer — one-way between Incheon, Gimpo, Busan or Jeju airport and your accommodation. Your driver waits in the arrivals hall.',
       'Full-day charter tour — car and driver for 8-10 hours. You decide the itinerary.',
       'Multi-day intercity — routes across several cities. You book your own lodging.',
-      'K-pop concert shuttle — round trip to the venue. The driver waits until the show ends.',
     ],
     pricingTitle: 'How pricing works',
     pricing: ({ icnSeoulPrice, nightPct, usdRate }) => [
@@ -137,7 +135,6 @@ const COPY: Record<Lang, {
       '空港送迎 — 仁川・金浦・釜山・済州の空港と宿泊先の片道送迎。到着ロビーでドライバーがお待ちします。',
       '一日チャーターツアー — 8〜10時間、車とドライバーを貸し切ります。行程はお客様が決めます。',
       '1泊以上の長距離 — 複数都市を移動する行程。宿泊はお客様ご自身の予約です。',
-      'K-POPコンサートシャトル — 会場往復。公演終了までドライバーが待機します。',
     ],
     pricingTitle: '料金の決まり方',
     pricing: ({ icnSeoulPrice, nightPct, usdRate }) => [
@@ -183,7 +180,6 @@ const COPY: Record<Lang, {
       '机场接送 — 仁川、金浦、釜山、济州机场与住处之间的单程接送。司机在到达大厅等候。',
       '当日包车游 — 8至10小时包用车辆与司机，行程由您决定。',
       '多日长途 — 跨城市行程。住宿由您自行预订。',
-      'K-pop 演唱会接送 — 场馆往返，司机等到演出结束。',
     ],
     pricingTitle: '价格如何计算',
     pricing: ({ icnSeoulPrice, nightPct, usdRate }) => [

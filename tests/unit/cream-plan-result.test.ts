@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isCreamRoute } from '@/lib/creamRoutes';
 
 /** Plan result in cream: head and body. The rules every cream sheet obeys are in cream-pages-foundation.test.ts. */
 const read = (p: string) => readFileSync(resolve(__dirname, '../..', p), 'utf-8').replace(/\r/g, '');
@@ -14,11 +13,6 @@ const OLD_START = HEAD.indexOf('    <header data-testid="plan-document-masthead"
 const creamBranch = HEAD.slice(HEAD.indexOf('  if (HOME_V3) {'), OLD_START);
 
 describe('plan result in cream', () => {
-  it('turns on for one plan, not for the list, a shared plan or anything below', () => {
-    for (const path of ['/my-plans/abc', '/my-plans/abc/']) expect(isCreamRoute(path), path).toBe(true);
-    for (const path of ['/my-plans', '/my-plans/', '/my-plans/a/b', '/s/abc']) expect(isCreamRoute(path), path).toBe(false);
-  });
-
   it('switch off: the night masthead is letter for letter the one from before', () => {
     expect(createHash('sha256').update(HEAD.slice(OLD_START)).digest('hex')).toBe('107c0fc8936ffc6cb7d7b88295109f66b78b955d5f1ef42c8319d90bc3d6193e');
   });

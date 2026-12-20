@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isCreamRoute } from '@/lib/creamRoutes';
 
 /** Tour detail in cream. The rules every cream sheet obeys are in cream-pages-foundation.test.ts. */
 const read = (p: string) => readFileSync(resolve(__dirname, '../..', p), 'utf-8');
@@ -9,11 +8,6 @@ const css = read('src/styles/cream-tour-detail.css').replace(/\/\*[\s\S]*?\*\//g
 const page = read('src/pages/TourDetailPage.tsx');
 
 describe('tour detail in cream', () => {
-  it('turns on for a tour and for nothing below or beside it', () => {
-    for (const path of ['/tours/seoul-city-full-day', '/tours/x/']) expect(isCreamRoute(path), path).toBe(true);
-    for (const path of ['/tours/x/y', '/toursx', '/my-plans']) expect(isCreamRoute(path), path).toBe(false);
-  });
-
   it('leaves the price and booking bar alone', () => {
     expect(css).not.toContain('tour-detail-booking');
     expect(css).not.toContain('data-testid');

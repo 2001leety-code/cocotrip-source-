@@ -1,12 +1,28 @@
 import '@/styles/home-dope.css';
 import '@/styles/home-dope-static.css';
 import { useId, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { MessageCircle } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import type { Language } from '@/i18n';
 import { WHATSAPP_SUPPORT_START, WHATSAPP_SUPPORT_STOP, WHATSAPP_SUPPORT_URL, whatsappSupportCopy } from '@/lib/whatsappSupportCopy';
+import { customerThemeClass } from '@/lib/customerNight';
+import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
+import '@/lib/creamFonts';
+import '@/styles/cream-page.css';
+import '@/styles/cream-info.css';
+
+/** Cream head: Ganghwa Island, same file and crop as the plan head (sources: public/page-heads/ASSET-SOURCES.md). */
+const HEAD_PHOTO: HeadPhoto = {
+  src: '/page-heads/ganghwa-1280.webp',
+  srcSet: [480, 828, 1280, 1920, 2560].map((w) => `/page-heads/ganghwa-${w}.webp ${w}w`).join(', '),
+  width: 2560,
+  height: 1707,
+  focus390: '50% 50%',
+  focus1280: '50% 45%',
+  kogl: true,
+};
 
 /** The number already inside WHATSAPP_SUPPORT_URL, shown as "+82 10-8714-0611". */
 const SUPPORT_DIGITS = new URL(WHATSAPP_SUPPORT_URL).pathname.slice(1);
@@ -25,6 +41,67 @@ export default function WhatsAppSupportPage() {
   const consented = consentedLanguage === language;
   const [, serifWord = '', rest = copy.title] = copy.title.match(/^(WhatsApp)\s*(.*)$/) || [];
   usePageMeta({ title: copy.title, description: copy.description });
+  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
+
+  if (cream) {
+    return <main className="ec-root info-wa min-h-screen" lang={language}>
+      {/* No site header on this page: its own bar, with the language picker, stays visible. */}
+      <div className="ec-container info-wa__bar">
+        <Link to="/" className="info-wa__back">{copy.back}</Link>
+        <label className="info-wa__lang">
+          {copy.language}
+          <select value={language} onChange={event => { setConsentedLanguage(null); changeLanguage(event.target.value as Language); }}>
+            {LANGUAGE_LABELS.filter(({ code }) => languages.includes(code)).map(({ code, label }) => <option key={code} value={code}>{label}</option>)}
+          </select>
+        </label>
+      </div>
+      <PageHead language={language} photo={HEAD_PHOTO} overlay={false}>
+        <p className="ph-eyebrow">{copy.duration}</p>
+        <h1 className="ph-title">{copy.title}</h1>
+        <p className="ph-lead">{copy.description}</p>
+      </PageHead>
+
+      <div className="ec-container"><div className="info-card info-card--narrow">
+        <p className="info-card__title">
+          <MessageCircle className="h-4 w-4 shrink-0" aria-hidden />
+          {copy.linksTitle}
+        </p>
+        <div className="info-wa__text">
+          <p>{copy.scope}</p>
+          <p className="info-wa__strong">{copy.history}</p>
+          <p>{copy.privacyBoundary}</p>
+          <details className="info-wa__more">
+            <summary>{copy.more}</summary>
+            <p>{copy.transport}</p>
+          </details>
+          <div className="info-wa__stop">
+            <h2>{copy.stopTitle}</h2>
+            <p>{copy.stop}</p>
+            <code>{WHATSAPP_SUPPORT_STOP}</code>
+          </div>
+          <p>{copy.instruction}</p>
+          <code className="info-wa__start">{WHATSAPP_SUPPORT_START}</code>
+        </div>
+        <div>
+          <p className="info-card__label">WhatsApp</p>
+          <p className="info-card__value ec-figure">{SUPPORT_NUMBER}</p>
+        </div>
+        <div className="info-wa__consent">
+          <label htmlFor={consentId} className="info-wa__check">
+            <input id={consentId} type="checkbox" checked={consented} onChange={event => setConsentedLanguage(event.target.checked ? language : null)} />
+            <span>{copy.consent}</span>
+          </label>
+          <a role="link" href={consented ? WHATSAPP_SUPPORT_URL : undefined} target="_blank" rel="noopener noreferrer" aria-disabled={!consented} tabIndex={consented ? 0 : -1}
+            onClick={event => { if (!consented) event.preventDefault(); }}
+            className={`info-btn ${consented ? 'info-btn--primary' : 'info-btn--off'}`}>
+            {copy.open}
+          </a>
+          {!consented && <p className="info-card__note">{copy.unchecked}</p>}
+          <p className="info-card__note">{copy.manual}</p>
+        </div>
+      </div></div>
+    </main>;
+  }
 
   return <main className="ec-root home-dope home-dope--static min-h-screen pb-28">
     <section className="home-dope-hero" lang={language}>

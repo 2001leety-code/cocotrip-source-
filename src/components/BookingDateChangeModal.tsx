@@ -17,6 +17,11 @@ import { kstDatePlusDays, newRequestId } from '@/lib/bookingDateChange';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
+import { customerThemeClass } from '@/lib/customerNight';
+import '@/styles/cream-booking-manage.css';
+
+/** Drawn on <body>, outside the page's theme box: cream pages hand the class on, every other page adds nothing. */
+const creamScope = () => (customerThemeClass(window.location.pathname) === 'ec-cream' ? ' ec-cream' : '');
 
 export type DateChangeAuth = { kind: 'member' } | { kind: 'guest'; manageToken: string };
 
@@ -143,7 +148,7 @@ export function BookingDateChangeModal({
           const el = returnFocusTo && returnFocusTo();
           if (el) el.focus();
         }}
-        className="customer-booking-date-change-modal max-w-md gap-0 p-0 overflow-hidden rounded-2xl border-[#7C5CFC]/30 bg-[#0f1628] text-white"
+        className={`customer-booking-date-change-modal max-w-md gap-0 p-0 overflow-hidden rounded-2xl border-[#7C5CFC]/30 bg-[#0f1628] text-white${creamScope()}`}
       >
         <DialogHeader className="flex-row items-center justify-between gap-2 px-5 py-4 border-b border-white/5 text-left">
           <DialogTitle className="text-white font-bold text-base flex items-center gap-2">

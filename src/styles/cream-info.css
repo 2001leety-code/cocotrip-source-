@@ -1,0 +1,203 @@
+/*
+ * Information pages in cream (package A, design update 2026-12-20): /about, /links, /whatsapp-support,
+ * the 404 page, /terms, /travel-terms, /privacy, /account-deletion. Pages with a head use
+ * src/components/page-head/PageHead.tsx; the legal pages have a dark band and no photo.
+ * The legal texts are not touched here: this sheet only draws the list of articles and the frame.
+ */
+
+/* ═══ Cards on /links and /whatsapp-support ═══ */
+
+.ec-cream .info-card {
+  display: grid;
+  gap: 16px;
+  margin: 16px 0 40px;
+  padding: 20px;
+  border: 1px solid var(--ec-card-line);
+  border-radius: var(--ec-card-radius);
+  background: var(--ec-card-bg);
+  color: var(--ec-text-primary);
+}
+.ec-cream .info-card p { margin: 0; }
+.ec-cream .info-card--narrow { max-width: 720px; }
+.ec-cream .info-card__col { display: grid; gap: 16px; align-content: start; }
+@media (min-width: 768px) {
+  .ec-cream .info-card--split { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 40px; padding: 28px; }
+}
+.ec-cream .info-card__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ec-cream .info-card__title { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.ec-cream .info-card__handle,
+.ec-cream .info-card__label { color: var(--ec-text-muted); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.ec-cream .info-card__value { font-size: 22px; line-height: 1.2; }
+.ec-cream .info-card__note { color: var(--ec-text-muted); font-size: 13px; line-height: 1.5; }
+.ec-cream .info-card__start { font-family: var(--cream-deco); font-size: 24px; line-height: 1.1; }
+.ec-cream .info-card__mail {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ec-text-primary);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.ec-cream .info-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ec-cream .info-chips li { padding: 4px 10px; border: 1px solid var(--ec-line-strong); border-radius: var(--ec-radius-sm); font-size: 13px; }
+
+.ec-cream .info-stops { margin: 0; padding: 0; list-style: none; }
+.ec-cream .info-stops a {
+  display: block;
+  min-height: 44px;
+  padding-block: 12px;
+  border-top: 1px solid var(--ec-line);
+  color: var(--ec-text-primary);
+  font-weight: 700;
+  text-decoration: none;
+}
+.ec-cream .info-stops__sub { display: block; margin-top: 2px; color: var(--ec-text-muted); font-size: 13px; font-weight: 400; line-height: 1.45; }
+@media (hover: hover) {
+  .ec-cream .info-stops a:hover { text-decoration: underline; text-underline-offset: 4px; }
+}
+
+.ec-cream .info-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 18px;
+  border: 1px solid var(--ec-button-primary-bg);
+  border-radius: var(--ec-button-radius);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+}
+.ec-cream .info-btn--primary { background: var(--ec-button-primary-bg); color: var(--ec-button-primary-fg); }
+@media (hover: hover) {
+  .ec-cream .info-btn--primary:hover { background: var(--ec-button-primary-bg-hover); }
+}
+/* aria-disabled has a blanket opacity in the old sheets; this state is drawn plain instead. */
+.ec-cream .info-btn--off { border-color: var(--ec-line-strong); background: var(--ec-surface-raised); color: var(--ec-text-muted); cursor: not-allowed; opacity: 1; }
+
+/* No site header on /links: the head sits at the very top of the screen. */
+.ec-cream .info-links .page-head { --ph-pad-top: 28px; }
+
+/* Phone: the two photo buttons stand in one column, one width and one height. */
+.ec-cream .info-links .ph-actions { display: grid; grid-template-columns: max-content; grid-auto-rows: 1fr; justify-content: start; }
+@media (min-width: 768px) {
+  .ec-cream .info-links .ph-actions { display: flex; }
+}
+
+/* ═══ Body of the pages with a head: same left line and width as the head's words ═══ */
+
+.ec-cream :is(.info-about, .info-deletion, .info-legal) main .ec-container-wide { max-width: var(--ec-container); }
+
+/* Section titles in the title font, as on the tour list; the 18px card titles stay in the text font. */
+.ec-cream .info-about main h2.ec-h2 { font-family: var(--cream-deco); font-weight: 400; letter-spacing: 0; }
+.ec-cream .info-about main h2.ec-h2:is(:lang(ko), :lang(ja), :lang(zh)) { font-family: var(--ecp-font-sans); font-weight: 700; }
+
+/* ═══ /whatsapp-support ═══ */
+
+.ec-cream .info-wa__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; padding-block: 4px; }
+.ec-cream .info-wa__back { display: inline-flex; align-items: center; min-height: 44px; color: var(--ec-text-primary); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.ec-cream .info-wa__lang { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--ec-text-primary); font-size: 13px; }
+.ec-cream .info-wa__lang select {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--ec-field-line);
+  border-radius: var(--ec-radius-sm);
+  background: var(--ec-field-bg);
+  color: var(--ec-text-primary);
+  font-size: 14px;
+}
+.ec-cream .info-wa__text { display: grid; gap: 12px; font-size: 15px; line-height: 1.6; }
+.ec-cream .info-wa__text p { margin: 0; }
+.ec-cream .info-wa__strong { font-weight: 700; }
+.ec-cream .info-wa__more { border: 1px solid var(--ec-line-strong); border-radius: var(--ec-radius-sm); }
+.ec-cream .info-wa__more summary { display: flex; align-items: center; min-height: 44px; padding: 8px 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.ec-cream .info-wa__more p { padding: 0 12px 12px; color: var(--ec-text-muted); font-size: 13px; line-height: 1.6; }
+.ec-cream .info-wa__stop { padding: 16px; border: 1px solid var(--ec-line-strong); border-radius: var(--ec-radius-sm); background: var(--ec-surface-sunken); }
+.ec-cream .info-wa__stop h2 { margin: 0; font-size: 15px; font-weight: 700; }
+.ec-cream .info-wa__stop p { margin-top: 8px; }
+.ec-cream .info-wa__stop code { display: block; margin-top: 8px; overflow-wrap: anywhere; font-weight: 700; }
+.ec-cream .info-wa__start { display: block; overflow-wrap: anywhere; color: var(--ec-text-muted); font-size: 13px; }
+.ec-cream .info-wa__consent { display: grid; gap: 12px; }
+.ec-cream .info-wa__check {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 44px;
+  padding: 12px;
+  border: 1px solid var(--ec-line-strong);
+  border-radius: var(--ec-radius-sm);
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.ec-cream .info-wa__check input { flex: none; width: 20px; height: 20px; margin-top: 2px; accent-color: var(--ec-brand); }
+
+/* ═══ 404 ═══ */
+
+.ec-cream .info-notfound__figure { display: none; margin-top: 8px; font-family: var(--cream-deco); font-size: clamp(56px, 7vw, 88px); line-height: 1; }
+@media (min-width: 768px) {
+  .ec-cream .info-notfound__figure { display: block; }
+}
+
+/* ═══ Legal pages: dark band on top, list of articles, white article card ═══ */
+
+.ec-cream .info-legal__top { padding-block: 20px 0; }
+.ec-cream .info-toc { margin: 0; }
+.ec-cream .info-toc__list { display: grid; margin: 0; padding: 0; border-top: 1px solid var(--ec-line); list-style: none; }
+.ec-cream .info-toc__row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--ec-line);
+  color: var(--ec-text-primary);
+  text-decoration: none;
+}
+.ec-cream .info-toc__num { color: var(--ec-text-muted); font-size: 14px; font-weight: 700; }
+.ec-cream .info-toc__title { font-weight: 700; }
+.ec-cream .info-toc__arrow { width: 16px; height: 16px; color: var(--ec-text-muted); }
+@media (hover: hover) {
+  .ec-cream .info-toc__row:hover .info-toc__title { text-decoration: underline; text-underline-offset: 4px; }
+}
+@media (min-width: 768px) {
+  .ec-cream .info-toc__list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
+}
+
+.ec-cream .info-legal__note {
+  max-width: 56rem;
+  margin: 0 0 16px;
+  padding: 16px;
+  border: 1px solid var(--ec-line-strong);
+  border-left: 4px solid var(--ec-notice);
+  border-radius: var(--ec-radius-sm);
+  background: var(--ec-surface-raised);
+  color: var(--ec-text-primary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.ec-cream .info-legal__note a { color: var(--ec-text-primary); }
+.ec-cream .info-legal__cookie {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 16px;
+  padding: 0 16px;
+  border: 1px solid var(--ec-button-secondary-line);
+  border-radius: var(--ec-radius-md);
+  background: transparent;
+  color: var(--ec-text-primary);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .ec-cream .info-legal__cookie:hover { border-color: var(--ec-text-primary); }
+}

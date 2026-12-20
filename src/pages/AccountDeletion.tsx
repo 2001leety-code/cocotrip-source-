@@ -1,10 +1,15 @@
 import { ArrowRight, Mail, ShieldCheck } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useLanguage } from '@/hooks/useLanguage';
 import { usePageMeta } from '@/hooks/usePageMeta';
+import { customerThemeClass } from '@/lib/customerNight';
+import { PageHead } from '@/components/page-head/PageHead';
 import { Header } from '@/sections/Header';
 import { Footer } from '@/sections/Footer';
 import { pickAccountDeletionCopy } from './accountDeletionCopy';
+import '@/lib/creamFonts';
+import '@/styles/cream-page.css';
+import '@/styles/cream-info.css';
 
 const SUPPORT_EMAIL = 'cocotripkr@gmail.com';
 const REQUEST_SUBJECT = '[CocoTrip] Account deletion request';
@@ -13,6 +18,7 @@ const REQUEST_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(REQ
 export default function AccountDeletion() {
   const { language, t, changeLanguage } = useLanguage();
   const copy = pickAccountDeletionCopy(language);
+  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
 
   usePageMeta({
     title: copy.title,
@@ -21,10 +27,17 @@ export default function AccountDeletion() {
   });
 
   return (
-    <div className="ec-root min-h-screen customer-account-deletion">
+    <div className={cream ? 'ec-root min-h-screen info-deletion' : 'ec-root min-h-screen customer-account-deletion'}>
       <Header language={language} t={t} onLanguageChange={changeLanguage} />
 
       <main>
+        {cream ? (
+          <PageHead language={language}>
+            <p className="ph-eyebrow">{copy.eyebrow}</p>
+            <h1 className="ph-title">{copy.title}</h1>
+            <p className="ph-lead">{copy.lede}</p>
+          </PageHead>
+        ) : (
         <section className="border-b border-ec-line">
           <div className="ec-container-wide py-10 md:py-14">
             <p className="ec-eyebrow">{copy.eyebrow}</p>
@@ -32,10 +45,11 @@ export default function AccountDeletion() {
             <p className="ec-body ec-measure mt-5">{copy.lede}</p>
           </div>
         </section>
+        )}
 
         <section className="border-b border-ec-line bg-ec-sunken">
           <div className="ec-container-wide py-10 md:py-14">
-            <div className="max-w-3xl rounded-ec-md border border-ec-line-2 bg-ec-raised p-5 md:p-7 customer-document-card">
+            <div className={cream ? 'max-w-3xl rounded-ec-md border border-ec-line-2 bg-ec-raised p-5 md:p-7' : 'max-w-3xl rounded-ec-md border border-ec-line-2 bg-ec-raised p-5 md:p-7 customer-document-card'}>
               <div className="flex items-center gap-3">
                 <Mail className="h-5 w-5 text-ec-brand" aria-hidden />
                 <h2 className="ec-h3">{copy.howTitle}</h2>

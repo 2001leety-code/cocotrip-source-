@@ -1,0 +1,319 @@
+/*
+ * Bookings in cream: /booking/manage (BookingManagePage.tsx) with its cancel dialog, the date change
+ * dialog (BookingDateChangeModal.tsx), and the bookings tab of /mypage and /my-plans (MyBookingsTab.tsx)
+ * with its windows: details, change, cancel, review. Clothes only: words, amounts, rules and handlers
+ * are the components' own.
+ *
+ * The tab and the date dialog write their night colours out as classes. They are replaced here by
+ * family, so the markup is the same in both looks. !important stands only where a component paints with
+ * an inline style: the gradient buttons and the review window (ReviewSubmitModal.tsx).
+ * `:not(#_)` lifts a rule over the utilities' own hover, focus and dark variants.
+ */
+
+/* ═══ /booking/manage ═══ */
+
+/* The band holds one line and no photo, so it is as tall as that line. */
+.ec-cream .page-head:has(+ .booking-manage) { --ph-pad-top: 16px; --ph-pad-bottom: 24px; min-height: 0; }
+
+.ec-cream .booking-manage { padding-block: 16px 80px; }
+.ec-cream .booking-manage-card {
+  padding: 20px;
+  border: 1px solid var(--ec-line);
+  border-radius: var(--ec-radius-sm);
+  background: var(--ec-surface-raised);
+}
+/* The help line closes every state. */
+.ec-cream .booking-manage-card > p:last-child { color: var(--ec-text-muted); }
+.ec-cream .booking-manage-card > [role='status'] {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--ec-brand);
+  background: var(--ec-brand-wash);
+  font-size: 15px;
+}
+
+.ec-cream .booking-manage-rows { margin: -10px 0 0; }
+.ec-cream .booking-manage-rows > div {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding-block: 9px;
+  border-bottom: 1px solid var(--ec-line);
+}
+.ec-cream .booking-manage-rows dt { color: var(--ec-text-muted); line-height: 1.45; }
+.ec-cream .booking-manage-rows dd { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+
+.ec-cream .booking-manage-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.ec-cream .booking-manage-actions:empty { display: none; }
+.ec-cream .booking-manage-actions > * { margin: 0; }
+.ec-cream .booking-manage-actions > p { flex: 1 0 100%; }
+.ec-cream .booking-manage-actions > .ec-btn { flex: 1 1 0; min-width: 132px; padding: 8px 12px; line-height: 1.25; }
+
+@media (min-width: 768px) {
+  .ec-cream .page-head:has(+ .booking-manage) { --ph-pad-top: 28px; --ph-pad-bottom: 36px; }
+  .ec-cream .booking-manage { padding-top: 28px; }
+  .ec-cream .booking-manage-card { padding: 28px; }
+  /* Two columns; the last line of an odd number takes the whole width. */
+  .ec-cream .booking-manage-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; }
+  .ec-cream .booking-manage-rows > div { grid-template-columns: 128px minmax(0, 1fr); padding-block: 12px; }
+  .ec-cream .booking-manage-rows > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .ec-cream .booking-manage-actions > .ec-btn { flex: none; padding-inline: 24px; }
+}
+
+/* ═══ Bookings tab: tokens ═══ customer-night.css sets the night values on this box by name; every one
+   goes back to the page. */
+.ec-cream .customer-bookings-root {
+  --ec-night-serif: inherit;
+  --ec-surface-page: inherit;
+  --ec-surface-raised: inherit;
+  --ec-surface-sunken: inherit;
+  --ec-surface-shell: inherit;
+  --ec-surface-shell-solid: inherit;
+  --ec-surface-inverse: inherit;
+  --ec-text-primary: inherit;
+  --ec-text-secondary: inherit;
+  --ec-text-muted: inherit;
+  --ec-text-faint: inherit;
+  --ec-text-on-brand: inherit;
+  --ec-text-on-inverse: inherit;
+  --ec-line: inherit;
+  --ec-line-strong: inherit;
+  --ec-line-contrast: inherit;
+  --ec-brand: inherit;
+  --ec-brand-hover: inherit;
+  --ec-brand-wash: inherit;
+  --ec-success: inherit;
+  --ec-critical: inherit;
+  --ec-notice: inherit;
+  --ec-shadow-raise: inherit;
+  --ec-shadow-overlay: inherit;
+  --ec-focus-ring: inherit;
+  --ec-button-radius: inherit;
+  --ec-button-primary-bg: inherit;
+  --ec-button-primary-bg-hover: inherit;
+  --ec-button-primary-fg: inherit;
+  --ec-button-secondary-fg: inherit;
+  --ec-button-secondary-line: inherit;
+  --ec-card-bg: inherit;
+  --ec-card-line: inherit;
+  --ec-card-radius: inherit;
+  --ec-shell-bg: inherit;
+  --ec-shell-line: inherit;
+  --ec-shell-blur: inherit;
+  --ec-field-bg: inherit;
+  --ec-field-line: inherit;
+  color: var(--ec-text-primary);
+}
+
+/* ═══ Families ═══ the colours written for a dark ground, each to its role */
+.ec-cream :is([class^='text-white'], [class*=' text-white']):is(.customer-bookings-root *, .customer-booking-date-change-modal *) { color: var(--ec-text-primary); }
+.ec-cream :is([class^='text-white/'], [class*=' text-white/']):is(.customer-bookings-root *, .customer-booking-date-change-modal *) { color: var(--ec-text-muted); }
+.ec-cream :is([class*='text-white/8'], [class*='text-[#B668FC]'], [class*='text-[#C4956A]'], [class*='text-yellow-2']):is(.customer-bookings-root *, .customer-booking-date-change-modal *) { color: var(--ec-text-primary); }
+.ec-cream [class*='text-emerald-']:is(.customer-bookings-root *) { color: var(--ec-success); }
+.ec-cream [class*='text-amber-']:is(.customer-bookings-root *, .customer-booking-date-change-modal *) { color: var(--ec-notice); }
+.ec-cream [class*='text-red-']:is(.customer-bookings-root *, .customer-booking-date-change-modal *) { color: var(--ec-critical); }
+.ec-cream [class*='border-white/']:is(.customer-bookings-root *, .customer-booking-date-change-modal *) { border-color: var(--ec-line); }
+/* Notes of 10 to 13px */
+.ec-cream :is([class*='text-[1'], [class~='text-xs']):is(.customer-bookings-root *, .customer-booking-date-change-modal *) { font-size: 14px; font-style: normal; line-height: 1.5; }
+.ec-cream [class~='uppercase']:is(.customer-bookings-root *, .customer-booking-date-change-modal *) { font-size: 14px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.ec-cream [class~='font-mono']:is(.customer-bookings-root *) { font-family: inherit; font-variant-numeric: tabular-nums; }
+.ec-cream svg[class*='fill-yellow-']:is(.customer-bookings-root *) { color: var(--ec-notice); fill: var(--ec-notice); }
+
+/* ═══ Cards and states ═══ */
+
+.ec-cream .customer-bookings-root .customer-bookings-title { font-weight: 700; letter-spacing: 0; }
+.ec-cream .customer-bookings-root .customer-booking-card { border-color: var(--ec-line); }
+.ec-cream .customer-bookings-root .customer-booking-card-title { font-weight: 700; }
+/* On a narrow phone the booking number and the refund rate go to the next line in one piece. */
+.ec-cream .customer-bookings-root .customer-booking-card :is(p, div:has(> .customer-booking-badge)):is([class~='flex']) { flex-wrap: wrap; row-gap: 2px; }
+.ec-cream .customer-bookings-root .customer-booking-badge + span { white-space: nowrap; }
+@media (hover: hover) {
+  .ec-cream .customer-bookings-root .customer-booking-card:hover { border-color: var(--ec-text-primary); }
+}
+
+/* The words carry the state, the colour repeats it. */
+.ec-cream .customer-bookings-root .customer-booking-badge {
+  flex: none;
+  border-color: color-mix(in srgb, currentColor 40%, transparent);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* BookingStatusTimeline.tsx */
+.ec-cream .customer-booking-timeline [class*='bg-emerald-'] { background: var(--ec-success); }
+.ec-cream .customer-booking-timeline [class*='bg-white/'] { background: var(--ec-line-strong); }
+.ec-cream .customer-booking-timeline-canceled [class*='bg-red-'] { background: var(--ec-critical); }
+
+.ec-cream :is(.customer-bookings-empty, .customer-bookings-connect-email, .customer-bookings-error) {
+  padding: 28px 20px;
+  border: 1px solid var(--ec-line);
+  border-radius: var(--ec-radius-sm);
+  background: var(--ec-surface-raised);
+}
+.ec-cream .customer-bookings-error { padding: 20px; color: var(--ec-critical); font-size: 16px; }
+.ec-cream :is(.customer-bookings-empty, .customer-bookings-connect-email) > svg { color: var(--ec-text-muted); opacity: 1; }
+.ec-cream :is(.customer-bookings-empty, .customer-bookings-connect-email) > p:first-of-type { font-size: 16px; line-height: 1.5; }
+.ec-cream .customer-bookings-empty > p:first-of-type { font-weight: 700; }
+.ec-cream .customer-bookings-loading > .animate-spin { border-color: var(--ec-brand); border-top-color: transparent; }
+
+/* ═══ Windows ═══ white sheet over the page, its header and the phone tab bar (z 200) */
+
+.ec-cream:not(#_) .customer-bookings-root > .fixed {
+  z-index: 210;
+  margin: 0;
+  background: color-mix(in srgb, var(--ecp-charcoal-deep) 60%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ec-cream:not(#_):is(.customer-booking-date-change-modal, .booking-cancel-dialog) { z-index: 210; }
+/* Its own width class drops the 16px the dialog keeps from the screen edge. */
+.ec-cream:not(#_).customer-booking-date-change-modal { max-width: min(28rem, calc(100% - 32px)); }
+/* Its shade is a neighbour drawn on <body>, without the cream class. */
+[data-slot$='dialog-overlay']:has(~ .ec-cream:is(.customer-booking-date-change-modal, .booking-cancel-dialog)) { z-index: 205; }
+
+.ec-cream:not(#_) .customer-bookings-root > .fixed > div,
+.ec-cream:not(#_):is(.customer-booking-date-change-modal, .booking-cancel-dialog) {
+  max-height: calc(100dvh - 32px);
+  border: 1px solid var(--ec-line-strong);
+  border-radius: var(--ec-radius-lg);
+  background: var(--ec-surface-raised);
+  box-shadow: var(--ec-shadow-overlay);
+  color: var(--ec-text-primary);
+  font-family: var(--ecp-font-sans);
+  color-scheme: light;
+}
+/* The details scroll inside their own frame. */
+.ec-cream:not(#_) .customer-bookings-root > .fixed > div:not(.customer-booking-detail-modal),
+.ec-cream:not(#_):is(.customer-booking-date-change-modal, .booking-cancel-dialog) { overflow-y: auto; }
+.ec-cream:not(#_) .customer-bookings-root > .fixed > div[style] { border-color: var(--ec-line-strong) !important; background: var(--ec-surface-raised) !important; }
+
+.ec-cream:not(#_) .customer-bookings-root > .fixed h3,
+.ec-cream:not(#_):is(.customer-booking-date-change-modal, .booking-cancel-dialog) [data-slot$='dialog-title'] {
+  min-width: 0;
+  color: var(--ec-text-primary);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.ec-cream:not(#_).booking-cancel-dialog [data-slot='alert-dialog-description'] { color: var(--ec-text-primary); font-size: 15px; line-height: 1.5; text-align: left; }
+.ec-cream:not(#_).booking-cancel-dialog > p { color: var(--ec-text-muted); }
+.ec-cream:not(#_).booking-cancel-dialog > label { margin: 0 0 -8px; color: var(--ec-text-primary); }
+
+/* Close in the corner: 44px to touch, no taller than the title row */
+.ec-cream:not(#_) .customer-bookings-root > .fixed [class*='border-b'] > button,
+.ec-cream:not(#_).customer-booking-date-change-modal [class*='border-b'] > button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -8px -12px -8px 0;
+  color: var(--ec-text-primary);
+}
+
+.ec-cream:not(#_) .customer-bookings-root > .fixed :is(input, textarea),
+.ec-cream:not(#_):is(.customer-booking-date-change-modal, .booking-cancel-dialog) :is(input, textarea) {
+  min-height: 48px;
+  border: 1px solid var(--ec-field-line);
+  border-radius: var(--ec-radius-sm);
+  background: var(--ec-field-bg);
+  color: var(--ec-text-primary);
+  font-size: 16px;
+}
+.ec-cream:not(#_) .customer-bookings-root > .fixed textarea[style] { border-color: var(--ec-field-line) !important; background: var(--ec-field-bg) !important; }
+.ec-cream .customer-bookings-root ::placeholder { color: var(--ec-text-muted); opacity: 1; }
+
+/* ═══ Buttons ═══ `:where` keeps the second look light, so the special cases below win. */
+
+.ec-cream:not(#_) :where(.customer-bookings-root :is(.customer-booking-action, .customer-booking-card a, .fixed button[class*='rounded-']:not([class*='rounded-full']))),
+.ec-cream:not(#_):where(.customer-booking-date-change-modal) :where(button[class*='rounded-']),
+.ec-cream:not(#_):where(.booking-cancel-dialog) :where(button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: auto;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--ec-button-secondary-line);
+  border-radius: var(--ec-button-radius);
+  background: var(--ec-surface-raised);
+  box-shadow: none;
+  color: var(--ec-button-secondary-fg);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+  opacity: 1;
+}
+@media (hover: hover) {
+  .ec-cream:not(#_) :where(.customer-bookings-root :is(.customer-booking-action, .customer-booking-card a, .fixed button[class*='rounded-']:not([class*='rounded-full']))):hover,
+  .ec-cream:not(#_):where(.customer-booking-date-change-modal) :where(button[class*='rounded-']):hover,
+  .ec-cream:not(#_):where(.booking-cancel-dialog) :where(button):hover { border-color: var(--ec-text-primary); }
+}
+
+/* Main: "save", "change date", "yes, cancel". In the details "cancel" only opens the question, so it is a second one. */
+.ec-cream:not(#_) .customer-bookings-root > .fixed button[style*='linear-gradient'],
+.ec-cream:not(#_).customer-booking-date-change-modal button[style*='linear-gradient'],
+.ec-cream:not(#_).booking-cancel-dialog .ec-btn-primary {
+  border-color: var(--ec-button-primary-bg);
+  background: var(--ec-button-primary-bg) !important;
+  color: var(--ec-button-primary-fg);
+}
+.ec-cream:not(#_) .customer-bookings-root > .fixed > .customer-booking-detail-modal button[style*='linear-gradient'] {
+  border-color: var(--ec-button-secondary-line);
+  background: var(--ec-surface-raised) !important;
+  color: var(--ec-button-secondary-fg);
+}
+
+/* Not now: sand with taupe words, still readable. The last one answers with the reason when pressed. */
+.ec-cream:not(#_) .customer-bookings-root > .fixed button[class*='rounded-']:disabled:disabled,
+.ec-cream:not(#_).customer-booking-date-change-modal button[class*='rounded-']:disabled:disabled,
+.ec-cream:not(#_).booking-cancel-dialog button:disabled:disabled,
+.ec-cream:not(#_) .customer-bookings-root .customer-booking-action:disabled,
+.ec-cream:not(#_) .customer-bookings-root > .fixed > .customer-booking-detail-modal button[class~='cursor-not-allowed'] {
+  border-color: transparent;
+  background: var(--ec-surface-sunken) !important;
+  color: var(--ec-text-muted);
+  opacity: 1;
+}
+
+/* A row of three or a long answer goes to a second line instead of breaking inside a button. */
+.ec-cream:not(#_) .customer-bookings-root :is(.customer-booking-detail-modal, .customer-booking-cancel-modal) > div:last-child { flex-wrap: wrap; }
+.ec-cream:not(#_) .customer-bookings-root :is(.customer-booking-detail-modal, .customer-booking-cancel-modal) > div:last-child > button { flex: 1 1 auto; white-space: nowrap; }
+
+/* ═══ Details, change, date change, review ═══ the rest of each */
+
+.ec-cream:not(#_) .customer-bookings-root .customer-booking-detail-modal a { min-height: 44px; }
+.ec-cream:not(#_) .customer-bookings-root .customer-booking-detail-label { padding-top: 0; line-height: 20px; } /* on one line with its value */
+.ec-cream:not(#_) .customer-bookings-root .customer-booking-cancel-modal p { font-size: 15px; }
+
+/* Terminal: T1, T2, none. A column is never narrower than its word. */
+.ec-cream:not(#_) .customer-bookings-root .customer-booking-modify-modal button { white-space: nowrap; }
+.ec-cream:not(#_) .customer-bookings-root .customer-booking-modify-modal .grid { grid-template-columns: repeat(3, minmax(max-content, 1fr)); }
+.ec-cream:not(#_) .customer-bookings-root .customer-booking-modify-modal .grid > button { border-color: var(--ec-option-line); }
+.ec-cream:not(#_) .customer-bookings-root .customer-booking-modify-modal .grid > button[class*=' bg-[#B668FC]/15'] {
+  border-color: var(--ec-option-line-selected);
+  background: var(--ec-option-bg-selected);
+  box-shadow: inset 0 0 0 1px var(--ec-option-line-selected);
+}
+
+.ec-cream:not(#_).customer-booking-date-change-modal [role='alert'] button { min-height: 44px; color: var(--ec-text-primary); font-weight: 700; text-underline-offset: 4px; }
+
+/* Stars, and the note about coins */
+.ec-cream:not(#_) .customer-bookings-root > .fixed button[class^='p-1'] { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
+.ec-cream:not(#_) .customer-bookings-root > .fixed div:has(> button[class^='p-1']) { flex-wrap: wrap; }
+.ec-cream:not(#_) .customer-bookings-root > .fixed div[style*='255, 215'] { border-color: var(--ec-line) !important; background: var(--ec-surface-sunken) !important; }
+
+/* ═══ Keyboard focus ═══ one ink ring; none on the boxes that only receive the reader after a reload */
+.ec-cream:not(#_) :is(.customer-bookings-root, .booking-manage-card) :focus-visible,
+.ec-cream:not(#_):is(.customer-booking-date-change-modal, .booking-cancel-dialog) :focus-visible {
+  outline: 3px solid var(--ec-brand);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+.ec-cream:not(#_) :is(.customer-bookings-root, .booking-manage-card):focus-visible,
+.ec-cream:not(#_) .booking-manage-card > [role='status']:focus-visible { outline: none; box-shadow: none; }

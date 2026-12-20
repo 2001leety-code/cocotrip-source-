@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Bot, MessageCircle, Send } from 'lucide-react';
 import type { Language } from '@/i18n';
 import { useLanguage } from '@/hooks/useLanguage';
@@ -18,7 +18,11 @@ import {
   FAQ_QUICK_REPLIES,
 } from '@/hooks/useChatSession';
 import type { ChatMessage } from '@/hooks/useChatSession';
+import { customerThemeClass } from '@/lib/customerNight';
 import '@/styles/editorial-assistant.css';
+import '@/lib/creamFonts';
+import '@/styles/cream-page.css';
+import '@/styles/cream-browse.css';
 
 // 2026-08-18 퍼널 감사 1번: 로그인 벽 제거 — 'signed-out' 전면 게이트 픽스처를
 // 'guest-gated'(무료 3문답 소진 → 컴포저 자리 로그인 카드)로 교체.
@@ -131,12 +135,15 @@ function GoogleMark() {
 export default function AssistantPage() {
   const { language, languages, changeLanguage } = useLanguage();
   const [searchParams] = useSearchParams();
+  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
   const fixture = import.meta.env.DEV ? getAssistantFixture(searchParams.get('__fixture')) : null;
   const session = useChatSession(language, fixture === null);
   const [input, setInput] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
+  // Cream look: the buttons are drawn without their leading emoji; what a click sends is unchanged.
+  const plain = (text: string) => (cream ? text.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '') : text);
   const ui = ASSISTANT_UI[language];
   const login = LOGIN_CHAT_TEXT[language];
   const gate = GUEST_GATE_TEXT[language];
@@ -198,7 +205,7 @@ export default function AssistantPage() {
 
   return (
     <div
-      className="ec-root assistant-editorial-page"
+      className={cream ? 'ec-root assistant-editorial-page assistant-cream' : 'ec-root assistant-editorial-page'}
       data-testid="assistant-editorial-shell"
       data-state={pageState}
     >
@@ -275,7 +282,7 @@ export default function AssistantPage() {
                             disabled={visibleLoading || guestGated}
                             className="assistant-editorial-quick-question"
                           >
-                            {question}
+                            {plain(question)}
                           </button>
                         ))}
                       </div>
@@ -345,7 +352,7 @@ export default function AssistantPage() {
                     disabled={visibleLoading || guestGated}
                     className="assistant-editorial-faq"
                   >
-                    {faq.label}
+                    {plain(faq.label)}
                   </button>
                 ))}
               </div>
@@ -356,7 +363,7 @@ export default function AssistantPage() {
                 className="assistant-editorial-whatsapp"
               >
                 <MessageCircle aria-hidden="true" size={18} />
-                <span>{WHATSAPP_TEXT[language]}</span>
+                <span>{plain(WHATSAPP_TEXT[language])}</span>
               </a>
             </aside>
           </div>
