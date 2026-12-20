@@ -11,7 +11,8 @@ vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ t: {}, language: '
 vi.mock('@/hooks/useGuestSignup', () => ({ useGuestSignup: () => ({ signupLoading: false, signupError: null, handleGuestSignup: vi.fn() }) }));
 vi.mock('@/lib/firebase-auth', () => ({ auth: { currentUser: null } }));
 vi.mock('@/lib/authFetch', () => ({ authFetch: mocks.authFetch }));
-vi.mock('@/lib/paymentRecovery', () => ({
+vi.mock('@/lib/paymentRecovery', async (original) => ({
+  answerWithin: (await original<typeof import('../../src/lib/paymentRecovery')>()).answerWithin,
   usePaymentRecovery: () => ({ recovery: null, remember: vi.fn(), clearRecovery: vi.fn() }),
   recoveryCopy: () => ({}), recoveryHeadline: vi.fn(), reconcilePayment: vi.fn(), classifyCaptureResponse: vi.fn(),
 }));
