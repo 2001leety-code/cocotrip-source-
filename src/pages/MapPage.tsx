@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { collection, doc, getDoc, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { ChevronRight, LogIn, Map as MapIcon, Package, Sparkles, TriangleAlert } from 'lucide-react';
 import { db } from '@/lib/firebase';
@@ -10,9 +10,25 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { Header } from '@/sections/Header';
 import { Footer } from '@/sections/Footer';
 import { EcLoading, EcEmpty, EcError } from '@/components/ui/states';
+import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
+import { customerThemeClass } from '@/lib/customerNight';
 import { DayRouteMap } from '@/pages/PlanDetailPage/components/DayRouteMap';
 import type { PlanDay, PlanStop } from '@/pages/PlanDetailPage/types';
 import '@/styles/editorial-map.css';
+import '@/lib/creamFonts';
+import '@/styles/cream-page.css';
+import '@/styles/cream-browse.css';
+
+/** Cream head: Ganghwa Island, same file and crop as the plan head (sources: public/page-heads/ASSET-SOURCES.md). */
+const HEAD_PHOTO: HeadPhoto = {
+  src: '/page-heads/ganghwa-1280.webp',
+  srcSet: [480, 828, 1280, 1920, 2560].map((w) => `/page-heads/ganghwa-${w}.webp ${w}w`).join(', '),
+  width: 2560,
+  height: 1707,
+  focus390: '50% 50%',
+  focus1280: '50% 45%',
+  kogl: true,
+};
 
 interface PlanRef {
   id: string;
@@ -244,6 +260,7 @@ export default function MapPage() {
   const { user } = useAuth();
   const { language, t, changeLanguage } = useLanguage();
   const [searchParams] = useSearchParams();
+  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
   const fixture = import.meta.env.DEV ? getMapFixture(searchParams.get('__fixture')) : null;
   const mapLanguage = (language in MAP_I18N ? language : 'en') as MapLanguage;
   const copy = MAP_I18N[mapLanguage];
@@ -420,12 +437,24 @@ export default function MapPage() {
 
   return (
     <div
-      className="ec-root map-editorial-page"
+      className={cream ? 'ec-root map-editorial-page map-cream' : 'ec-root map-editorial-page'}
       data-testid="map-editorial-shell"
       data-state={pageState}
     >
       <Header language={language} t={t} onLanguageChange={changeLanguage} />
       <main className="map-editorial-main">
+        {cream ? (
+          <>
+            <PageHead language={language} photo={HEAD_PHOTO}>
+              <p className="ph-eyebrow">{copy.eyebrow}</p>
+              <h1 id="map-editorial-title" className="ph-title">{copy.title}</h1>
+              <p className="ph-lead">{copy.subtitle}</p>
+            </PageHead>
+            <section className="map-cream-intro ec-container" aria-labelledby="map-editorial-title">
+              <p className="ec-body map-editorial-introduction">{copy.introduction}</p>
+            </section>
+          </>
+        ) : (
         <section className="map-editorial-masthead ec-container-wide" aria-labelledby="map-editorial-title">
           <div className="map-editorial-heading-mark" aria-hidden="true">
             <MapIcon size={25} />
@@ -437,6 +466,7 @@ export default function MapPage() {
           </div>
           <p className="ec-body map-editorial-introduction">{copy.introduction}</p>
         </section>
+        )}
 
         <div className="map-editorial-content ec-container-wide">
           {pageState === 'signed-out' && (

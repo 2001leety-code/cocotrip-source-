@@ -1,7 +1,10 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { EcEmpty } from '@/components/ui/states';
+import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
+import { useLanguage } from '@/hooks/useLanguage';
+import { customerThemeClass } from '@/lib/customerNight';
 import { fill, readingMinutes, type GuideCopy, type GuideMeta } from './guideCopy';
 
 /**
@@ -17,6 +20,17 @@ import { fill, readingMinutes, type GuideCopy, type GuideMeta } from './guideCop
  * with no picture, no topics or no word count renders without that element —
  * there is no placeholder frame and no invented "0 min read".
  */
+
+/** Cream head: the palace roofs, the same cut as the planner head (sources: public/page-heads/ASSET-SOURCES.md). */
+const HEAD_PHOTO: HeadPhoto = {
+  src: '/page-heads/gyeongbokgung-1280.webp',
+  srcSet: [480, 828, 1280, 1920, 2560].map((w) => `/page-heads/gyeongbokgung-${w}.webp ${w}w`).join(', '),
+  width: 2560,
+  height: 1537,
+  focus390: '50% 30%',
+  focus1280: '50% 45%',
+  kogl: true,
+};
 
 interface Props {
   copy: GuideCopy;
@@ -77,6 +91,8 @@ function Meta({ copy, guide }: { copy: GuideCopy; guide: GuideMeta }) {
 
 export function GuideIndexBody({ copy, guides }: Props) {
   const c = copy.index;
+  const { language } = useLanguage();
+  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
   const [lead, ...rest] = guides;
   // The masthead counts what is actually published and dates itself from the
   // most recently updated guide. Neither number is written down anywhere.
@@ -87,7 +103,23 @@ export function GuideIndexBody({ copy, guides }: Props) {
     .at(-1);
 
   return (
-    <main className="ec-root guide-index-editorial">
+    <main className={cream ? 'ec-root guide-index-editorial guide-cream' : 'ec-root guide-index-editorial'}>
+      {cream ? (
+        <>
+          <PageHead language={language} photo={HEAD_PHOTO}>
+            <p className="ph-eyebrow">{c.title}</p>
+            <h1 className="ph-title">{c.heading}</h1>
+            <p className="ph-lead">{c.lede}</p>
+          </PageHead>
+          {latestUpdated && (
+            <div className="ec-container">
+              <p className="ec-figure guide-cream-count">
+                {fill(c.count, { n: String(guides.length), date: latestUpdated })}
+              </p>
+            </div>
+          )}
+        </>
+      ) : (
       <section className="border-b border-ec-line">
         <div className="ec-container-wide py-10 md:py-14">
           <p className="ec-eyebrow">{c.title}</p>
@@ -100,6 +132,7 @@ export function GuideIndexBody({ copy, guides }: Props) {
           )}
         </div>
       </section>
+      )}
 
       {guides.length === 0 ? (
         <div className="ec-container-wide">

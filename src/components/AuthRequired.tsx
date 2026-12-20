@@ -2,7 +2,10 @@ import { useState, useCallback, useEffect, lazy, Suspense, type ReactNode } from
 import { useAuth } from '@/hooks/useAuth';
 import { signInWithGoogle, signInWithLine, handleRedirectResult } from '@/lib/firebase-auth';
 import { useLanguage } from '@/hooks/useLanguage';
+import { customerThemeClass } from '@/lib/customerNight';
 import '@/styles/editorial-auth-required.css';
+// This file is in the first paint of every page: the cream frame, its sheet and its fonts stay behind this import.
+const CreamSignIn = lazy(() => import('@/components/CreamSignIn'));
 // P317 (2026-05-30): lazy-load phone sign-in modal (firebase phone auth) —
 // keep it out of eager bundles; the chunk loads only when the user opens it.
 const PhoneSignInModal = lazy(() =>
@@ -152,6 +155,94 @@ export function AuthRequired({ children }: { children: ReactNode }) {
   const visibleLoading = fixture === 'loading' || (!fixture && (loading || redirectChecking));
   const visibleUser = fixture ? null : user;
   const visibleError = fixture === 'error' ? text.previewError : error;
+  const cream = customerThemeClass(window.location.pathname) === 'ec-cream';
+
+  // The buttons and what they do are the same in both looks; only the frame around them differs.
+  const card = (
+    <section className="auth-required-card" aria-labelledby="auth-required-methods-title">
+      <div className="auth-required-card-heading">
+        <span className="auth-required-card-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM5 21a7 7 0 0114 0" />
+          </svg>
+        </span>
+        <div>
+          <p className="ec-eyebrow">{text.account}</p>
+          <h2 id="auth-required-methods-title">{text.methods}</h2>
+        </div>
+      </div>
+
+      <div className="auth-required-actions">
+        <button
+          type="button"
+          onClick={handleGoogle}
+          disabled={googleLoading}
+          className="auth-required-action auth-required-action--google"
+        >
+          <svg className="auth-required-provider-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+          </svg>
+          <span>{googleLoading ? text.loading : text.google}</span>
+        </button>
+
+        {LINE_ENABLED && (
+          <button
+            type="button"
+            onClick={handleLine}
+            disabled={lineLoading}
+            className="auth-required-action auth-required-action--line"
+          >
+            <svg className="auth-required-provider-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2C6.477 2 2 5.78 2 10.444c0 4.18 3.553 7.683 8.354 8.348.325.07.768.214.88.491.1.252.066.647.032.901l-.142.852c-.044.252-.2.987.865.538 1.066-.449 5.751-3.387 7.844-5.797C20.97 14.171 22 12.434 22 10.444 22 5.78 17.523 2 12 2zM8.072 13.108H6.116c-.286 0-.518-.232-.518-.519V8.781c0-.287.232-.519.518-.519.286 0 .519.232.519.519v3.29h1.437c.287 0 .519.232.519.518 0 .287-.232.519-.519.519zm2.057 0c-.287 0-.519-.232-.519-.519V8.781c0-.287.232-.519.519-.519.286 0 .518.232.518.519v3.808c0 .287-.232.519-.518.519zm4.575 0c-.215 0-.4-.13-.477-.323L13.014 10.7v1.889c0 .287-.232.519-.518.519-.287 0-.519-.232-.519-.519V8.781c0-.222.142-.42.355-.493.213-.075.45-.012.595.156.018.022 1.227 1.658 1.255 1.694l1.226 2.103V8.781c0-.287.232-.519.519-.519.286 0 .518.232.518.519v3.808c0 .287-.232.519-.518.519zm3.158-2.434c.287 0 .519.232.519.518 0 .287-.232.519-.519.519h-1.437v.879h1.437c.287 0 .519.232.519.518 0 .287-.232.519-.519.519H16.31c-.286 0-.518-.232-.518-.519V8.781c0-.287.232-.519.518-.519h1.956c.286 0 .518.232.518.519 0 .286-.232.518-.518.518H16.83v.876h1.437z"/>
+            </svg>
+            <span>{lineLoading ? text.loading : text.line}</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={handlePhone}
+          className="auth-required-action auth-required-action--phone"
+        >
+          <svg className="auth-required-provider-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.95.68l1.5 4.49a1 1 0 01-.5 1.21l-2.26 1.13a11 11 0 005.52 5.52l1.13-2.26a1 1 0 011.21-.5l4.49 1.5a1 1 0 01.68.95V19a2 2 0 01-2 2h-1C9.72 21 3 14.28 3 6V5z" />
+          </svg>
+          <span>{text.phone}</span>
+        </button>
+      </div>
+
+      {visibleError && <p className="auth-required-error" role="alert">{visibleError}</p>}
+      <p className="auth-required-privacy">{text.privacy}</p>
+    </section>
+  );
+  const phoneModal = phoneModalOpen && (
+    <Suspense fallback={null}>
+      <PhoneSignInModal
+        language={copyLanguage}
+        onClose={() => setPhoneModalOpen(false)}
+      />
+    </Suspense>
+  );
+
+  if (cream && (visibleLoading || !visibleUser)) {
+    return (
+      <>
+        <Suspense fallback={<div className="ec-root min-h-screen" role="status" aria-busy="true"><span className="sr-only">{text.checking}</span></div>}>
+          <CreamSignIn
+            language={copyLanguage}
+            state={visibleLoading ? 'loading' : visibleError ? 'error' : 'signed-out'}
+            text={text}
+          >
+            {card}
+          </CreamSignIn>
+        </Suspense>
+        {!visibleLoading && phoneModal}
+      </>
+    );
+  }
 
   // Firebase auth 초기화 OR redirect 처리 중엔 스피너 표시
   if (visibleLoading) {
@@ -197,74 +288,10 @@ export function AuthRequired({ children }: { children: ReactNode }) {
             </ul>
           </section>
 
-          <section className="auth-required-card" aria-labelledby="auth-required-methods-title">
-            <div className="auth-required-card-heading">
-              <span className="auth-required-card-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM5 21a7 7 0 0114 0" />
-                </svg>
-              </span>
-              <div>
-                <p className="ec-eyebrow">{text.account}</p>
-                <h2 id="auth-required-methods-title">{text.methods}</h2>
-              </div>
-            </div>
-
-            <div className="auth-required-actions">
-              <button
-                type="button"
-                onClick={handleGoogle}
-                disabled={googleLoading}
-                className="auth-required-action auth-required-action--google"
-              >
-                <svg className="auth-required-provider-icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-                </svg>
-                <span>{googleLoading ? text.loading : text.google}</span>
-              </button>
-
-              {LINE_ENABLED && (
-                <button
-                  type="button"
-                  onClick={handleLine}
-                  disabled={lineLoading}
-                  className="auth-required-action auth-required-action--line"
-                >
-                  <svg className="auth-required-provider-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <path d="M12 2C6.477 2 2 5.78 2 10.444c0 4.18 3.553 7.683 8.354 8.348.325.07.768.214.88.491.1.252.066.647.032.901l-.142.852c-.044.252-.2.987.865.538 1.066-.449 5.751-3.387 7.844-5.797C20.97 14.171 22 12.434 22 10.444 22 5.78 17.523 2 12 2zM8.072 13.108H6.116c-.286 0-.518-.232-.518-.519V8.781c0-.287.232-.519.518-.519.286 0 .519.232.519.519v3.29h1.437c.287 0 .519.232.519.518 0 .287-.232.519-.519.519zm2.057 0c-.287 0-.519-.232-.519-.519V8.781c0-.287.232-.519.519-.519.286 0 .518.232.518.519v3.808c0 .287-.232.519-.518.519zm4.575 0c-.215 0-.4-.13-.477-.323L13.014 10.7v1.889c0 .287-.232.519-.518.519-.287 0-.519-.232-.519-.519V8.781c0-.222.142-.42.355-.493.213-.075.45-.012.595.156.018.022 1.227 1.658 1.255 1.694l1.226 2.103V8.781c0-.287.232-.519.519-.519.286 0 .518.232.518.519v3.808c0 .287-.232.519-.518.519zm3.158-2.434c.287 0 .519.232.519.518 0 .287-.232.519-.519.519h-1.437v.879h1.437c.287 0 .519.232.519.518 0 .287-.232.519-.519.519H16.31c-.286 0-.518-.232-.518-.519V8.781c0-.287.232-.519.518-.519h1.956c.286 0 .518.232.518.519 0 .286-.232.518-.518.518H16.83v.876h1.437z"/>
-                  </svg>
-                  <span>{lineLoading ? text.loading : text.line}</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={handlePhone}
-                className="auth-required-action auth-required-action--phone"
-              >
-                <svg className="auth-required-provider-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.95.68l1.5 4.49a1 1 0 01-.5 1.21l-2.26 1.13a11 11 0 005.52 5.52l1.13-2.26a1 1 0 011.21-.5l4.49 1.5a1 1 0 01.68.95V19a2 2 0 01-2 2h-1C9.72 21 3 14.28 3 6V5z" />
-                </svg>
-                <span>{text.phone}</span>
-              </button>
-            </div>
-
-            {visibleError && <p className="auth-required-error" role="alert">{visibleError}</p>}
-            <p className="auth-required-privacy">{text.privacy}</p>
-          </section>
+          {card}
         </div>
 
-        {phoneModalOpen && (
-          <Suspense fallback={null}>
-            <PhoneSignInModal
-              language={copyLanguage}
-              onClose={() => setPhoneModalOpen(false)}
-            />
-          </Suspense>
-        )}
+        {phoneModal}
       </main>
     );
   }

@@ -15,6 +15,7 @@ import { authFetch, authDownload } from '@/lib/authFetch';
 import { toast } from 'sonner';
 import { BookingDateChangeModal } from '@/components/BookingDateChangeModal';
 import { bookingDisplayTime } from '@/lib/bookingDisplayTime';
+import '@/styles/cream-booking-manage.css';
 
 interface Booking {
   id: string;
@@ -833,7 +834,7 @@ function StatusBadge({ status, i18n }: { status: string; i18n: ReturnType<typeof
   };
   const entry = map[status] ?? { label: status, color: 'text-white/50', bg: 'bg-white/5 border-white/10' };
   return (
-    <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${entry.color} ${entry.bg}`}>
+    <span className={`customer-booking-badge inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${entry.color} ${entry.bg}`}>
       {status === 'CONFIRMED' && <Check size={9} />}
       {entry.label}
     </span>

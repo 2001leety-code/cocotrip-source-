@@ -1,6 +1,9 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { EcEmpty, EcError, EcLoading } from '@/components/ui/states';
+import { PageHead } from '@/components/page-head/PageHead';
+import { useLanguage } from '@/hooks/useLanguage';
+import { customerThemeClass } from '@/lib/customerNight';
 import { sanitizeGuideHtml } from '@/lib/sanitizeGuideHtml';
 import { fill, readingMinutes, type GuideCopy, type GuideDoc, type GuideMeta } from './guideCopy';
 
@@ -39,16 +42,41 @@ interface Props {
 
 export function GuideArticleBody({ copy, status, doc, words, onRetry, related = [] }: Props) {
   const c = copy.article;
+  const { language } = useLanguage();
+  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
   const minutes = readingMinutes(words);
   const safeHtml = doc ? sanitizeGuideHtml(doc.html) : '';
 
   return (
-    <main className="ec-root guide-document-editorial min-h-screen">
+    <main className={cream ? 'ec-root guide-document-editorial guide-cream min-h-screen' : 'ec-root guide-document-editorial min-h-screen'}>
+      {cream && (
+        <PageHead language={language}>
+          {status === 'ready' && doc ? (
+            <>
+              {doc.labels.length > 0 && <p className="ph-eyebrow">{doc.labels[0]}</p>}
+              <h1 className="ph-title guide-cream-title">{doc.title}</h1>
+              {doc.updated && <p className="ph-lead">{fill(c.updated, { date: doc.updated })}</p>}
+            </>
+          ) : (
+            <h1 className="ph-title">{copy.index.title}</h1>
+          )}
+          {/* "Not found" below carries the same button. */}
+          {status !== 'missing' && (
+            <div className="ph-actions">
+              <Link to="/guide" className="ph-btn">
+                <ArrowLeft className="h-4 w-4" aria-hidden />
+                {c.back}
+              </Link>
+            </div>
+          )}
+        </PageHead>
+      )}
       <div className="ec-container py-8 md:py-12">
         {/* One measured column, centred once the container is wider than it.
             Left-aligned it leaves ~470px of blank paper down one side at 1440,
             which reads as an unfinished page rather than an editorial one. */}
-        <div className="mx-auto max-w-[46rem]">
+        <div className={cream ? 'guide-cream-column' : 'mx-auto max-w-[46rem]'}>
+          {!cream && (
           <Link
             to="/guide"
             className="ec-btn ec-btn-quiet -ml-3 inline-flex text-[14px] font-semibold text-ec-brand"
@@ -56,12 +84,13 @@ export function GuideArticleBody({ copy, status, doc, words, onRetry, related = 
             <ArrowLeft className="h-4 w-4" aria-hidden />
             {c.back}
           </Link>
+          )}
 
           {/* Before the article arrives — and on the two screens that never get
               one — the page still needs a top-level name, or the document has
               an h2 with nothing above it. The article's own h1 replaces this
               once the text is here. */}
-          {status !== 'ready' && <h1 className="sr-only">{copy.index.title}</h1>}
+          {!cream && status !== 'ready' && <h1 className="sr-only">{copy.index.title}</h1>}
 
           {status === 'loading' && <EcLoading label={c.loading} lines={8} className="mt-8" />}
 
@@ -90,14 +119,14 @@ export function GuideArticleBody({ copy, status, doc, words, onRetry, related = 
               nav 스모크가 로딩·404·에러 화면과 구분하는 근거다(스타일 클래스로
               짚다가 `.guide-article` → `.ec-prose` 개편에서 조용히 끊겼다). */}
           {status === 'ready' && doc && (
-            <article className="mt-6" data-testid="guide-article">
-              {doc.labels.length > 0 && <p className="ec-eyebrow text-ec-brand">{doc.labels[0]}</p>}
-              <h1 className="ec-h2 mt-3 text-[clamp(26px,3.4vw,40px)]">{doc.title}</h1>
+            <article className={cream ? undefined : 'mt-6'} data-testid="guide-article">
+              {!cream && doc.labels.length > 0 && <p className="ec-eyebrow text-ec-brand">{doc.labels[0]}</p>}
+              {!cream && <h1 className="ec-h2 mt-3 text-[clamp(26px,3.4vw,40px)]">{doc.title}</h1>}
 
               {/* Byline: what we measured, where the text came from, and in what
                   language it is written. Anything we do not have is left out. */}
-              <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-ec-line py-3">
-                {doc.updated && (
+              <div className={cream ? 'flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ec-line pb-3' : 'mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-ec-line py-3'}>
+                {!cream && doc.updated && (
                   <span className="ec-figure text-[12px] font-semibold text-ec-ink-3">
                     {fill(c.updated, { date: doc.updated })}
                   </span>
