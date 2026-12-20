@@ -8,6 +8,7 @@
  * state 토큰을 교체한다(해시·URL 에는 다시 쓰지 않는다) — 날짜 변경이 버전을 올려 옛 토큰은 더 이상 통하지 않는다.
  */
 import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useLanguage } from '@/hooks/useLanguage';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { Header } from '@/sections/Header';
@@ -26,6 +27,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { PageHead } from '@/components/page-head/PageHead';
+import { customerThemeClass } from '@/lib/customerNight';
+import '@/lib/creamFonts';
+import '@/styles/cream-page.css';
+import '@/styles/cream-booking-manage.css';
 
 type ManagedBooking = {
   bookingID: string;
@@ -192,21 +198,54 @@ export default function BookingManagePage() {
     [copy.bmEmail, booking.maskedEmail],
   ].filter(([, v]) => Boolean(v)) as [string, string][] : [];
 
+  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
+  const actions = booking && (
+    <>
+      {booking.canRefund ? (
+        <button
+          type="button"
+          className="ec-btn ec-btn-secondary mt-6 min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ec-brand"
+          onClick={() => setConfirmOpen(true)}
+        >
+          {copy.bmCancelCta}
+        </button>
+      ) : (
+        booking.status === 'CONFIRMED' && <p className="ec-body-sm mt-6 text-ec-ink-2">{copy.bmNoRefund}</p>
+      )}
+      {booking.canModify && (
+        <button
+          ref={dateChangeBtnRef}
+          type="button"
+          className="ec-btn ec-btn-secondary mt-3 ml-0 sm:ml-3 min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ec-brand"
+          onClick={() => { setDateNotice(''); setDateChangeOpen(true); }}
+        >
+          {t.bookingDateChange.bdcButton}
+        </button>
+      )}
+    </>
+  );
+
   return (
     <div className="ec-root min-h-screen">
       <meta name="referrer" content="no-referrer" />
       <Header language={language} t={t} onLanguageChange={changeLanguage} />
 
       <main>
-        <section className="border-b border-ec-line">
-          <div className="ec-container-wide py-10 md:py-14">
-            <h1 className="ec-h2 max-w-[24ch] text-[clamp(26px,3.4vw,40px)]">{copy.bmTitle}</h1>
-          </div>
-        </section>
+        {cream ? (
+          <PageHead language={language}>
+            <h1 className="ph-title">{copy.bmTitle}</h1>
+          </PageHead>
+        ) : (
+          <section className="border-b border-ec-line">
+            <div className="ec-container-wide py-10 md:py-14">
+              <h1 className="ec-h2 max-w-[24ch] text-[clamp(26px,3.4vw,40px)]">{copy.bmTitle}</h1>
+            </div>
+          </section>
+        )}
 
-        <section className="border-b border-ec-line bg-ec-sunken">
-          <div className="ec-container-wide py-10 md:py-14">
-            <div ref={bookingAreaRef} tabIndex={-1} className="max-w-2xl rounded-ec-md border border-ec-line-2 bg-ec-raised p-5 md:p-7 focus:outline-none" aria-live="polite">
+        <section className={cream ? 'booking-manage' : 'border-b border-ec-line bg-ec-sunken'}>
+          <div className={cream ? 'ec-container' : 'ec-container-wide py-10 md:py-14'}>
+            <div ref={bookingAreaRef} tabIndex={-1} className={cream ? 'booking-manage-card' : 'max-w-2xl rounded-ec-md border border-ec-line-2 bg-ec-raised p-5 md:p-7 focus:outline-none'} aria-live="polite">
               {phase === 'loading' && <p className="ec-body">{copy.bmLoading}</p>}
               {phase === 'invalid' && <p className="ec-body">{copy.bmInvalid}</p>}
               {phase === 'error' && (
@@ -233,9 +272,9 @@ export default function BookingManagePage() {
 
               {phase === 'ready' && booking && (
                 <>
-                  <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-[max-content_1fr]">
+                  <dl className={cream ? 'booking-manage-rows' : 'grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-[max-content_1fr]'}>
                     {rows.map(([k, v]) => (
-                      <div key={k} className="contents">
+                      <div key={k} className={cream ? undefined : 'contents'}>
                         <dt className="ec-body-sm text-ec-ink-2">{k}</dt>
                         <dd className="ec-body break-words">{v}</dd>
                       </div>
@@ -245,27 +284,7 @@ export default function BookingManagePage() {
                     <p className="ec-body-sm mt-4 text-ec-ink-2">{t.mypage.estimateBadge}</p>
                   )}
 
-                  {booking.canRefund ? (
-                    <button
-                      type="button"
-                      className="ec-btn ec-btn-secondary mt-6 min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ec-brand"
-                      onClick={() => setConfirmOpen(true)}
-                    >
-                      {copy.bmCancelCta}
-                    </button>
-                  ) : (
-                    booking.status === 'CONFIRMED' && <p className="ec-body-sm mt-6 text-ec-ink-2">{copy.bmNoRefund}</p>
-                  )}
-                  {booking.canModify && (
-                    <button
-                      ref={dateChangeBtnRef}
-                      type="button"
-                      className="ec-btn ec-btn-secondary mt-3 ml-0 sm:ml-3 min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ec-brand"
-                      onClick={() => { setDateNotice(''); setDateChangeOpen(true); }}
-                    >
-                      {t.bookingDateChange.bdcButton}
-                    </button>
-                  )}
+                  {cream ? <div className="booking-manage-actions">{actions}</div> : actions}
                 </>
               )}
 
@@ -276,7 +295,7 @@ export default function BookingManagePage() {
       </main>
 
       <AlertDialog open={confirmOpen} onOpenChange={(open) => { if (!submitting) setConfirmOpen(open); }}>
-        <AlertDialogContent>
+        <AlertDialogContent className={cream ? 'booking-cancel-dialog ec-cream' : undefined}>
           <AlertDialogHeader>
             <AlertDialogTitle>{copy.bmConfirmTitle}</AlertDialogTitle>
             <AlertDialogDescription>

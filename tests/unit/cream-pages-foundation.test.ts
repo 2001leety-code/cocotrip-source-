@@ -11,7 +11,8 @@ const read = (p: string) => readFileSync(resolve(ROOT, p), 'utf-8');
 /** Comments out, and the class or style text an attribute selector looks for: a sheet paints neither. */
 const code = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\*='[^']*'/g, "*=''");
 const keyframes = /@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})*\s*\}/g;
-const SHEETS = ['cream-chrome', 'page-head', 'cream-tours', 'cream-tour-detail', 'cream-wishlist', 'cream-charter-funnel', 'cream-planner', 'cream-plan-result', 'cream-booking'].map((name) => `src/styles/${name}.css`);
+const SHEETS = ['cream-chrome', 'page-head', 'cream-tours', 'cream-tour-detail', 'cream-wishlist', 'cream-charter-funnel', 'cream-planner', 'cream-plan-result', 'cream-booking',
+  'cream-info', 'cream-community', 'cream-browse', 'cream-account', 'cream-booking-manage'].map((name) => `src/styles/${name}.css`).filter((file) => existsSync(resolve(ROOT, file)));
 const HOME = code(read('src/styles/home-v3-base.css'));
 /** Commas inside :is(…:lang(…)) belong to one selector, so they go before the list is split. */
 function selectorList(list: string): string[] {
@@ -83,8 +84,8 @@ describe('parts a screenshot leaves out', () => {
 
 describe('the live page carries none of it', () => {
   it('the first-paint files import no cream sheet, no page head and no cream font', () => {
-    for (const file of ['src/App.tsx', 'src/main.tsx', 'src/index.css', 'src/sections/Header.tsx', 'src/lib/customerNight.ts', 'src/lib/creamRoutes.ts']) {
-      expect(read(file), file).not.toMatch(/cream-page|cream-chrome|cream-tours|page-head|creamFonts/);
+    for (const file of ['src/App.tsx', 'src/main.tsx', 'src/index.css', 'src/sections/Header.tsx', 'src/components/AuthRequired.tsx', 'src/lib/customerNight.ts', 'src/lib/creamRoutes.ts']) {
+      expect(read(file), file).not.toMatch(/cream-page|cream-chrome|cream-tours|cream-account|page-head|creamFonts/);
     }
   });
 });

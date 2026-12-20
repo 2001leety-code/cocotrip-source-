@@ -1,11 +1,27 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { Header } from '@/sections/Header';
 import { Footer } from '@/sections/Footer';
 import { usePageMeta } from '@/hooks/usePageMeta';
+import { customerThemeClass } from '@/lib/customerNight';
+import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
 import { pickHomeCopy, type HomeLang } from '@/sections/home/homeCopy';
 import { pickAboutCopy } from './aboutCopy';
+import '@/lib/creamFonts';
+import '@/styles/cream-page.css';
+import '@/styles/cream-info.css';
+
+/** Cream head: Banpo Bridge, same file and crop as the plan head (sources: public/page-heads/ASSET-SOURCES.md). */
+const HEAD_PHOTO: HeadPhoto = {
+  src: '/page-heads/banpo-1280.webp',
+  srcSet: [480, 828, 1280, 1920, 2560].map((w) => `/page-heads/banpo-${w}.webp ${w}w`).join(', '),
+  width: 2560,
+  height: 1707,
+  focus390: '30% 50%',
+  focus1280: '50% 45%',
+  kogl: true,
+};
 
 /**
  * /about — 회사 소개 (2026-08-23 전면 교체).
@@ -30,6 +46,7 @@ export default function About() {
   const copy = pickAboutCopy(lang);
   const home = pickHomeCopy(lang);
   const footer = t.footer;
+  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
 
   usePageMeta({
     title: t.pageMeta?.about?.title || 'About CocoTrip',
@@ -65,11 +82,27 @@ export default function About() {
   ];
 
   return (
-    <div className="ec-root min-h-screen customer-about">
+    <div className={cream ? 'ec-root min-h-screen info-about' : 'ec-root min-h-screen customer-about'}>
       <Header language={language} t={t} onLanguageChange={changeLanguage} />
 
       <main className="ec-root">
         {/* ── 이름 · 이 페이지가 담는 것 · 검증 가능한 한 줄 ── */}
+        {cream ? (
+          <>
+            <PageHead language={language} photo={HEAD_PHOTO}>
+              <p className="ph-eyebrow">{copy.eyebrow}</p>
+              <h1 className="ph-title">{t.about?.heading || 'About COCOTRIP'}</h1>
+              <p className="ph-lead">{copy.lede}</p>
+            </PageHead>
+            <section className="border-b border-ec-line">
+              <div className="ec-container-wide py-8 md:py-10">
+                <p className="ec-body-sm border-l-2 border-ec-brand pl-4 text-ec-ink-2">
+                  {home.ledger.trustLine}
+                </p>
+              </div>
+            </section>
+          </>
+        ) : (
         <section className="border-b border-ec-line">
           <div className="ec-container-wide py-12 md:py-16">
             <p className="ec-eyebrow">{copy.eyebrow}</p>
@@ -82,6 +115,7 @@ export default function About() {
             </p>
           </div>
         </section>
+        )}
 
         {/* ── 우리가 운영하는 것 세 가지. 문구는 홈과 같은 원천이라 두 화면이 어긋날 수 없다. ── */}
         <section className="border-b border-ec-line">

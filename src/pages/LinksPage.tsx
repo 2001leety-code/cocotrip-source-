@@ -9,6 +9,22 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { whatsappSupportCopy } from '@/lib/whatsappSupportCopy';
 import { SkyLayer } from '@/sections/home/SkyLayer';
 import { pickHomeCopy } from '@/sections/home/homeCopy';
+import { customerThemeClass } from '@/lib/customerNight';
+import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
+import '@/lib/creamFonts';
+import '@/styles/cream-page.css';
+import '@/styles/cream-info.css';
+
+/** Cream head: Bukchon, same photograph and crop as the tour list (sources: public/page-heads/ASSET-SOURCES.md). */
+const HEAD_PHOTO: HeadPhoto = {
+  src: '/page-heads/bukchon-1280.webp',
+  srcSet: [480, 828, 1280, 1920, 2560].map((w) => `/page-heads/bukchon-${w}.webp ${w}w`).join(', '),
+  width: 7000,
+  height: 4672,
+  focus390: '50% 45%',
+  focus1280: '50% 45%',
+  kogl: true,
+};
 
 /**
  * SNS 프로필의 "link in bio" 목적지 (2026-08-17).
@@ -73,6 +89,7 @@ export default function LinksPage() {
   const supportCopy = whatsappSupportCopy[language];
   const sky = pickHomeCopy(language).hero.sky;
   const [planner, tours] = DESTINATIONS;
+  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
   const href = (destination: Destination) =>
     buildLinkHubDestination(destination.path, search, destination.content);
 
@@ -82,6 +99,65 @@ export default function LinksPage() {
       'Plan a Korea trip in minutes with a free AI itinerary, or book a private tour or charter vehicle.',
     ogImage: '/hero-hanok-real.webp',
   });
+
+  if (cream) {
+    return (
+      <main className="ec-root info-links min-h-screen">
+        <PageHead language={language} photo={HEAD_PHOTO} overlay={false}>
+          <p className="ph-eyebrow">{EYEBROW[language] || EYEBROW.en}</p>
+          <h1 className="ph-title" lang="en">Korea trips planned in minutes</h1>
+          <p className="ph-lead" lang="en">
+            Plan a Korea trip in minutes with a free AI itinerary, or book a private tour or charter vehicle.
+          </p>
+          <div className="ph-actions" lang="en">
+            <a href={href(planner)} className="ph-btn">
+              {planner.title}
+              <ArrowRight className="h-4 w-4" aria-hidden />
+            </a>
+            <a href={href(tours)} className="ph-btn">{tours.title}</a>
+          </div>
+        </PageHead>
+
+        <div className="ec-container">
+          <div className="info-card info-card--split">
+            <div className="info-card__col">
+              <div className="info-card__head">
+                <p className="info-card__title">
+                  <Plane className="h-4 w-4 shrink-0" aria-hidden />
+                  CocoTrip
+                </p>
+                <span className="info-card__handle">@cocotripkr</span>
+              </div>
+              <ul className="info-chips" lang="en">
+                {CHIPS.map((chip) => <li key={chip}>{chip}</li>)}
+              </ul>
+              <nav aria-label="CocoTrip links" lang="en">
+                <ol className="info-stops">
+                  {DESTINATIONS.map((destination, i) => (
+                    <li key={destination.content}>
+                      <a href={href(destination)}>
+                        <span className="ec-figure">{String(i + 1).padStart(2, '0')}</span> {destination.title}
+                        <span className="info-stops__sub">{destination.subtitle}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ol>
+              </nav>
+            </div>
+            <div className="info-card__col">
+              <p className="info-card__start" lang="en">WhatsApp · Email</p>
+              <a href="/whatsapp-support" className="info-btn info-btn--primary">
+                {supportCopy.linksTitle}
+                <ArrowRight className="h-4 w-4" aria-hidden />
+              </a>
+              <p className="info-card__note">{supportCopy.linksSubtitle}</p>
+              <a href="mailto:cocotripkr@gmail.com" className="info-card__mail">cocotripkr@gmail.com</a>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="ec-root home-dope home-dope--static min-h-screen">

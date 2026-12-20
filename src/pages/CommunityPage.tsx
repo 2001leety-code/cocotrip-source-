@@ -40,7 +40,28 @@ import type { Language } from '@/i18n';
 import { trackEvent } from '@/lib/analytics';
 import { track as posthogTrack } from '@/lib/posthog';
 import { EcEmpty, EcError, EcLoading } from '@/components/ui/states';
+import { customerThemeClass } from '@/lib/customerNight';
+import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
 import '@/styles/editorial-community.css';
+import '@/lib/creamFonts';
+import '@/styles/cream-page.css';
+import '@/styles/cream-community.css';
+
+/** Cream head of the feed: same photograph as the tour list; sources in public/page-heads/ASSET-SOURCES.md. */
+const HEAD_PHOTO: HeadPhoto = {
+  src: '/page-heads/bukchon-1280.webp',
+  srcSet: '/page-heads/bukchon-480.webp 480w, /page-heads/bukchon-828.webp 828w, /page-heads/bukchon-1280.webp 1280w, /page-heads/bukchon-1920.webp 1920w, /page-heads/bukchon-2560.webp 2560w',
+  width: 7000,
+  height: 4672,
+  focus390: '50% 45%',
+  focus1280: '50% 45%',
+  kogl: true,
+};
+
+/** True while the cream look is on for this address (home V3 switch). The admin screen is never cream. */
+function useCream(): boolean {
+  return customerThemeClass(useLocation().pathname) === 'ec-cream';
+}
 
 /**
  * 커뮤니티 — UIUX 가이드 P9 실전화 (2026-07-12).
@@ -686,7 +707,24 @@ function PostCard({ post, expanded = false, onDeleted }: { post: ApiPost; expand
   );
 }
 
-function CommunityLayout({ children, active = 'feed', backTo }: { children: React.ReactNode; active?: 'feed' | 'explore' | 'create' | 'alerts' | 'profile'; backTo?: string }) {
+function CommunityLayout({ children, active = 'feed', backTo, head }: { children: React.ReactNode; active?: 'feed' | 'explore' | 'create' | 'alerts' | 'profile'; backTo?: string; head?: React.ReactNode }) {
+  const cream = useCream();
+  if (cream) {
+    // Cream: <main> holds the photo head (feed only) and the three columns, so the head is inside the landmark.
+    return (
+      <div className="community-app ec-root">
+        <CommunityHeader backTo={backTo} />
+        <main className="community-cream-main">
+          {head}
+          <div className="community-layout">
+            <CommunityRail active={active} />
+            <div className="community-main">{children}</div>
+            <RightRail />
+          </div>
+        </main>
+      </div>
+    );
+  }
   return (
     <div className="community-app ec-root">
       <CommunityHeader backTo={backTo} />
@@ -731,6 +769,7 @@ export default function CommunityPage() {
   // (요청 2배 + 목록이 로딩으로 되돌아가는 깜빡임).
   const { user, loading: authLoading } = useAuth();
   const copy = COPY[language];
+  const cream = useCream();
   const location = useLocation();
   const params = new URLSearchParams(location.search);
   const requestedView = params.get('tab');
@@ -798,15 +837,29 @@ export default function CommunityPage() {
   }, [posts, topic, searchQ]);
 
   return (
-    <CommunityLayout active={activeRail}>
+    <CommunityLayout active={activeRail} head={cream && requestedView !== 'alerts' ? (
+      // Keeps the old title row's class: route-transition.component.test.tsx waits for it and checks it is gone after a click.
+      <div className="community-intro">
+        <PageHead language={language} photo={HEAD_PHOTO} overlay={false}>
+          <p className="ph-eyebrow">{copy.togetherEyebrow}</p>
+          <h1 className="ph-title">{copy.community}</h1>
+          <p className="ph-lead">{copy.exploreKorea}</p>
+          <div className="ph-actions">
+            <Link to="/community/new" className="ph-btn" aria-label={copy.write}><PenLine size={17} aria-hidden />{copy.write}</Link>
+          </div>
+        </PageHead>
+      </div>
+    ) : undefined}>
       {requestedView === 'alerts' ? (
         <CommunityAlertsView copy={copy} />
       ) : (
         <>
-          <section className="community-intro">
-            <div><span className="community-eyebrow"><Sparkles size={14} />{copy.togetherEyebrow}</span><h1>{copy.community}</h1><p>{copy.exploreKorea}</p></div>
-            <Link to="/community/new" className="community-primary-button" aria-label={copy.write}><PenLine size={17} />{copy.write}</Link>
-          </section>
+          {!cream && (
+            <section className="community-intro">
+              <div><span className="community-eyebrow"><Sparkles size={14} />{copy.togetherEyebrow}</span><h1>{copy.community}</h1><p>{copy.exploreKorea}</p></div>
+              <Link to="/community/new" className="community-primary-button" aria-label={copy.write}><PenLine size={17} />{copy.write}</Link>
+            </section>
+          )}
           <section className="community-mobile-topics md:hidden">
             <div className="community-section-title"><span>{copy.categories}</span><SlidersHorizontal size={17} /></div>
             <div className="community-topic-scroll">
@@ -856,6 +909,7 @@ type ApiNotification = { id: string; type: 'reply' | 'like'; postId: string; pos
 
 function CommunityAlertsView({ copy }: { copy: Copy }) {
   const { user } = useAuth();
+  const cream = useCream();
   const [items, setItems] = useState<ApiNotification[] | null>(null);
   const [error, setError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -915,7 +969,7 @@ function CommunityAlertsView({ copy }: { copy: Copy }) {
       {user && items !== null && !error && items.length > 0 && (
         <div className="community-alert-list">
           {items.map((n) => (
-            <Link to={`/community/post/${n.postId}`} key={n.id} className="community-alert-row" style={!n.read ? { background: 'rgba(124,92,255,0.06)' } : undefined}>
+            <Link to={`/community/post/${n.postId}`} key={n.id} className={cream && !n.read ? 'community-alert-row is-unread' : 'community-alert-row'} style={!cream && !n.read ? { background: 'rgba(124,92,255,0.06)' } : undefined}>
               <span className={`community-alert-icon is-${n.type === 'like' ? 'pink' : 'purple'}`}>
                 {n.type === 'like' ? <Heart size={18} /> : <MessageCircle size={18} />}
               </span>
@@ -937,6 +991,7 @@ function CommunityAlertsView({ copy }: { copy: Copy }) {
 
 // ── 글 상세 + 댓글 ──
 export function CommunityPostPage() {
+  const cream = useCream();
   const { language } = useLanguage();
   // authLoading 을 기다린다 — 안 기다리면 비로그인으로 받고 다시 받는다(요청 2배 + 깜빡임).
   const { user, loading: authLoading } = useAuth();
@@ -1067,11 +1122,11 @@ export function CommunityPostPage() {
               </div>
             ) : (
               <div className="community-reply-box" style={{ justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 13, color: '#6E6A8F' }}>{copy.loginRequired}</span>
+                <span className={cream ? 'community-login-note' : undefined} style={cream ? undefined : { fontSize: 13, color: '#6E6A8F' }}>{copy.loginRequired}</span>
                 <Link to="/mypage" className="community-primary-button">{copy.goLogin}</Link>
               </div>
             )}
-            {replyNotice && <p style={{ fontSize: 12.5, color: '#7C5CFF', marginTop: 8 }}>{replyNotice}</p>}
+            {replyNotice && <p className={cream ? 'community-reply-notice' : undefined} style={cream ? undefined : { fontSize: 12.5, color: '#7C5CFF', marginTop: 8 }}>{replyNotice}</p>}
             {replies.map((item) => <CommentCard key={item.id} postId={post.id} comment={item} onDeleted={load} />)}
           </section>
         </>

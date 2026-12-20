@@ -9,7 +9,7 @@ import {
   Map as MapIcon, FileText, History, Globe, Ticket, Timer, CloudSun, Sparkles,
   UserRoundX,
 } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
@@ -24,7 +24,15 @@ import { Header } from '@/sections/Header';
 import { MyBookingsTab } from '@/components/MyBookingsTab';
 import { MyCoursesTab } from '@/components/MyCoursesTab';
 import { EcLoading, EcEmpty, EcError } from '@/components/ui/states';
+import { customerThemeClass } from '@/lib/customerNight';
+import { PageHead } from '@/components/page-head/PageHead';
+import { planHeadPhoto } from '@/pages/PlanDetailPage/lib/planHeadPhoto';
 import '@/styles/editorial-mypage.css';
+import '@/lib/creamFonts';
+import '@/styles/cream-page.css';
+import '@/styles/cream-account.css';
+
+const HEAD_PHOTO = planHeadPhoto({ destination: 'gyeongju' });
 
 // '내 코스' 탭 라벨 — 컴포넌트 로컬 4-lang (글로벌 locale JSON 무접촉)
 const COURSES_TAB_LABEL: Record<string, string> = { ko: '내 코스', en: 'My Courses', ja: 'マイコース', zh: '我的行程' };
@@ -364,15 +372,72 @@ export default function MyPage() {
     document.getElementById(`mypage-tab-${nextTab.id}`)?.focus();
   };
 
+  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
+  const homeLink = (
+    <Link to="/" className="mypage-editorial-back">
+      <ArrowLeft size={16} /> {mp.home || 'Home'}
+    </Link>
+  );
+  // 프로필 + 등급: 밤 화면은 카드, 크림 화면은 사진 머리 안에 놓인다.
+  // On the photo it also stands while the account loads; the tier is not known yet, so it is left out.
+  const tierKnown = !(cream && loading);
+  const profile = (
+    <div className="mypage-editorial-profile" data-tier={tier.toLowerCase()}>
+      <div className="mypage-editorial-avatar">
+        {user?.photoURL ? (
+          <img src={user.photoURL} alt={user.displayName || 'Profile'} />
+        ) : (
+          <span aria-hidden>{tierKnown && TIER_EMOJI[tier]}</span>
+        )}
+      </div>
+      <div className="min-w-0">
+        <h1 className={`${cream ? 'ph-title' : 'ec-h3'} mypage-editorial-name`}>{user?.displayName || mp.traveler || 'Traveler'}</h1>
+        <p className="mypage-editorial-email">{user?.email}</p>
+        <div className="mypage-editorial-badges">
+          {tierKnown && (
+            <>
+              <span className="mypage-editorial-tier">
+                {TIER_EMOJI[tier]} {tier}
+              </span>
+              <span className="mypage-editorial-coins">
+                <Coins size={14} aria-hidden />
+                <strong>{(loyalty?.tripCoins || 0).toLocaleString()}</strong>
+                {mp.coinsLabel || 'coins'}
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* 등급 혜택 */}
+      {tierKnown && (
+        <div className="mypage-editorial-benefits">
+          <p className="mypage-editorial-benefits-label">
+            {(mp.tierBenefits || '{tier} Benefits').replace('{tier}', tier)}
+          </p>
+          <div className="mypage-editorial-benefit-list">
+            {tierBenefits(language, tier).map((b, i) => (
+              <span key={i} className="mypage-editorial-benefit-chip">
+                {b}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className={`mypage-editorial ec-root${fixture ? ' is-fixture' : ''}`} data-testid="mypage-editorial-shell">
       <Header language={language} t={t} onLanguageChange={changeLanguage} />
 
       <main className="mypage-editorial-main">
-        {/* 뒤로 */}
-        <Link to="/" className="mypage-editorial-back">
-          <ArrowLeft size={16} /> {mp.home || 'Home'}
-        </Link>
+        {cream ? (
+          <PageHead language={language} photo={HEAD_PHOTO}>
+            {homeLink}
+            {profile}
+          </PageHead>
+        ) : homeLink}
 
         {loading ? (
           <div data-testid="mypage-loading" aria-busy="true">
@@ -380,44 +445,7 @@ export default function MyPage() {
           </div>
         ) : (
           <>
-            {/* 프로필 + 등급 카드 */}
-            <div className="mypage-editorial-profile" data-tier={tier.toLowerCase()}>
-              <div className="mypage-editorial-avatar">
-                {user?.photoURL ? (
-                  <img src={user.photoURL} alt={user.displayName || 'Profile'} />
-                ) : (
-                  <span aria-hidden>{TIER_EMOJI[tier]}</span>
-                )}
-              </div>
-              <div className="min-w-0">
-                <h1 className="ec-h3 mypage-editorial-name">{user?.displayName || mp.traveler || 'Traveler'}</h1>
-                <p className="mypage-editorial-email">{user?.email}</p>
-                <div className="mypage-editorial-badges">
-                  <span className="mypage-editorial-tier">
-                    {TIER_EMOJI[tier]} {tier}
-                  </span>
-                  <span className="mypage-editorial-coins">
-                    <Coins size={14} aria-hidden />
-                    <strong>{(loyalty?.tripCoins || 0).toLocaleString()}</strong>
-                    {mp.coinsLabel || 'coins'}
-                  </span>
-                </div>
-              </div>
-
-              {/* 등급 혜택 */}
-              <div className="mypage-editorial-benefits">
-                <p className="mypage-editorial-benefits-label">
-                  {(mp.tierBenefits || '{tier} Benefits').replace('{tier}', tier)}
-                </p>
-                <div className="mypage-editorial-benefit-list">
-                  {tierBenefits(language, tier).map((b, i) => (
-                    <span key={i} className="mypage-editorial-benefit-chip">
-                      {b}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
+            {!cream && profile}
 
             {/* 탭 네비 */}
             <div className="mypage-editorial-tabs" role="tablist" aria-label={uiCopy.tabsLabel} ref={tablistRef}>

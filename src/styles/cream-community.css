@@ -1,0 +1,107 @@
+/*
+ * Community in cream (src/pages/CommunityPage.tsx): feed, post, compose, alerts. editorial-community.css
+ * already points its colours at the --ec-* role tokens; this sheet holds what the tokens cannot say: the
+ * photo head of the feed, the markup's own purple and pink, buttons, and distances. Every rule starts with
+ * .ec-cream, so the night look and the admin screen (/admin/community, never cream) stay as they were.
+ */
+
+/* ═══ Head of the feed ═══ */
+
+.ec-cream .community-cream-main { display: block; }
+/* The wrapper still wears the old title row's class; its flex, height and padding are not wanted here. */
+.ec-cream .community-cream-main > .community-intro { display: block; min-height: 0; padding: 0; }
+.ec-cream .community-cream-main .page-head { min-height: 0; --ph-pad-top: 16px; }
+.ec-cream .community-cream-main .ph-credit { padding-top: 8px; }
+.ec-cream .community-cream-main > .community-intro + .community-layout { padding-top: 16px; }
+.ec-cream .community-cream-main .ph-btn { min-height: 44px; }
+
+/* editorial-community.css styles `.community-intro h1` and `p` (weight, size, spacing) with more weight than
+   page-head.css; the head's own values are restated here, one rule per size. */
+.ec-cream .community-cream-main .community-intro .ph-title { font-size: 27px; font-weight: 400; line-height: 1.07; letter-spacing: 0; }
+.ec-cream .community-cream-main .community-intro .ph-title:is(:lang(ko), :lang(ja), :lang(zh)) { font-size: 24px; line-height: 1.25; }
+.ec-cream .community-cream-main .community-intro .ph-eyebrow { margin: 0; }
+.ec-cream .community-cream-main .community-intro .ph-lead { max-width: none; margin: 4px 0 0; font-size: 15px; line-height: 1.4; }
+@media (min-width: 768px) {
+  .ec-cream .community-cream-main .community-intro .ph-title { margin-top: 10px; font-size: clamp(32px, 3vw, 40px); line-height: 1.15; }
+  .ec-cream .community-cream-main .community-intro .ph-title:is(:lang(ko), :lang(ja), :lang(zh)) { font-size: clamp(28px, 2.6vw, 34px); line-height: 1.25; }
+  .ec-cream .community-cream-main .community-intro .ph-lead { margin-top: 12px; font-size: 16px; line-height: 1.55; }
+}
+
+/* The head, the header and the columns share one left edge (the columns are 1240px wide, a container 1200px). */
+.ec-cream .community-cream-main .page-head .ec-container,
+.ec-cream .community-cream-main .ph-credit { max-width: 1240px; }
+
+@media (min-width: 768px) {
+  .ec-cream .community-cream-main .page-head { --ph-pad-top: 28px; --ph-pad-bottom: 28px; min-height: 220px; }
+  /* The header and the left rail already carry "Create post". */
+  .ec-cream .community-cream-main .ph-actions { display: none; }
+}
+
+/* The language label beside the compose title is a label, not a control: as tall as a text chip. */
+.ec-cream .community-app .community-compose-heading > span { min-height: 32px; height: 32px; padding-block: 0; }
+
+/* ═══ Small print: muted ink instead of the lavender greys (3:1 on cream) ═══ */
+
+.ec-cream .community-app .community-eyebrow,
+.ec-cream .community-app .community-author span,
+.ec-cream .community-app .community-translate-button small,
+.ec-cream .community-app .community-trend small,
+.ec-cream .community-app .community-person small,
+.ec-cream .community-app .community-comment header span,
+.ec-cream .community-app .community-comment-actions button,
+.ec-cream .community-app .community-alert-row small,
+.ec-cream .community-app .community-upload-button small,
+.ec-cream .community-app .community-field-counter { color: var(--ec-text-muted); font-size: 12px; }
+
+.ec-cream .community-app .community-bottom-nav a { color: var(--ec-text-muted); }
+.ec-cream .community-app .community-bottom-nav a.is-active { color: var(--ec-brand); }
+
+/* Hairlines in the line token (the base sheet draws them lavender). */
+.ec-cream .community-app :is(.community-post-actions, .community-trend, .community-comment, .community-alert-row, .community-product-links, .community-product-links a + a) { border-color: var(--ec-line); }
+.ec-cream .community-app .community-product-links a:hover { background: var(--ec-brand-wash); }
+.ec-cream .community-app .community-reply-box { border-color: var(--ec-line-strong); background: var(--ec-surface-sunken); }
+.ec-cream .community-app .community-post-actions .is-liked,
+.ec-cream .community-app .community-post-actions .is-liked:hover { background: var(--ec-surface-sunken); color: var(--ec-critical); }
+
+.ec-cream .community-app :is(.community-search input, .community-reply-box input, .community-field)::placeholder { color: var(--ec-text-muted); }
+
+/* Commenters wore green; every avatar is ink now. */
+.ec-cream .community-app .community-avatar { background: var(--ec-brand); color: var(--ec-text-on-brand); }
+
+/* Large titles in the title font, as on the tour list; CJK stays in the text font. */
+.ec-cream .community-app :is(.community-compose-heading h1, .community-intro h1:not(.ph-title)) { font-family: var(--cream-deco); font-weight: 400; letter-spacing: 0; }
+.ec-cream .community-app :is(.community-compose-heading h1, .community-intro h1:not(.ph-title)):is(:lang(ko), :lang(ja), :lang(zh)) { font-family: var(--ecp-font-sans); font-weight: 700; }
+
+/* ═══ Buttons: one ink fill, thin outline for the rest ═══ */
+
+.ec-cream .community-app .community-primary-button {
+  min-height: 44px;
+  border: 1px solid var(--ec-button-primary-bg);
+  background: var(--ec-button-primary-bg);
+  box-shadow: none;
+  color: var(--ec-button-primary-fg);
+}
+.ec-cream .community-app .community-primary-button:hover { background: var(--ec-button-primary-bg-hover); box-shadow: none; }
+.ec-cream .community-app .community-primary-button:disabled { border-color: var(--ec-line-strong); background: var(--ec-surface-sunken); color: var(--ec-text-muted); }
+.ec-cream .community-app .community-secondary-button { min-height: 44px; border-color: var(--ec-button-secondary-line); color: var(--ec-text-primary); }
+
+/* ═══ Report dialog and photo attachment ═══ */
+
+.ec-cream .community-app .community-sheet-backdrop { background: color-mix(in srgb, var(--ecp-charcoal-deep) 60%, transparent); }
+.ec-cream .community-app .community-sheet { box-shadow: var(--ec-shadow-overlay); }
+.ec-cream .community-app .community-sheet-handle { background: var(--ec-line-contrast); }
+.ec-cream .community-app .community-photo-thumb { border-color: var(--ec-line); }
+.ec-cream .community-app .community-photo-thumb button { background: var(--ecp-charcoal-deep); color: var(--ecp-white); }
+
+/* ═══ Alerts ═══ */
+
+.ec-cream .community-app .community-alert-row strong { color: var(--ec-text-primary); }
+.ec-cream .community-alert-row.is-unread { background: var(--ec-brand-wash); box-shadow: inset 3px 0 0 var(--ec-brand); }
+.ec-cream .community-alert-icon { background: var(--ec-surface-sunken); color: var(--ec-text-primary); }
+.ec-cream .community-alert-icon.is-pink { background: var(--ec-surface-sunken); color: var(--ec-critical); }
+.ec-cream .community-alert-icon.is-green { background: var(--ec-surface-sunken); color: var(--ec-success); }
+
+/* ═══ Post: sign-in note and result of a comment (inline colours in the off look) ═══ */
+
+.ec-cream .community-login-note { color: var(--ec-text-muted); font-size: 13px; }
+.ec-cream .community-reply-notice { margin-top: 8px; color: var(--ec-notice); font-size: 13px; font-weight: 700; }

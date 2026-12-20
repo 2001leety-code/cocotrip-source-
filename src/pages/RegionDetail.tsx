@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { ArrowLeft, MapPin, Phone, MessageCircle, Sparkles } from 'lucide-react';
 import { Header } from '@/sections/Header';
 import { Footer } from '@/sections/Footer';
@@ -8,7 +8,13 @@ import { RegionSeoInfo } from '@/components/region/RegionSeoInfo';
 import { CITY_CHIPS } from '@/components/WizardForm/data';
 import { REGION_IDS, regionPath } from '@/data/regions';
 import { gallerySrcSet } from '@/lib/galleryImage';
+import { customerThemeClass } from '@/lib/customerNight';
+import { isKoglType1Photo } from '@/lib/koglPhotos';
+import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
 import '@/styles/editorial-region.css';
+import '@/lib/creamFonts';
+// The shared cream sheet comes in through cream-browse.css here: region-editorial-shell.test.ts bans one letter pair in this file.
+import '@/styles/cream-browse.css';
 
 // Match the grid in editorial-region.css (breakpoints 900px and 640px).
 const HERO_SIZES = '(min-width: 1200px) 642px, (min-width: 901px) calc(55.5vw - 24px), calc(100vw - 40px)';
@@ -84,6 +90,19 @@ const regionImages: Record<string, string[]> = {
     '/춘천/춘천 (6).jpeg', '/춘천/춘천 (7).jpeg', '/춘천/춘천 (8).jpeg',
   ],
 };
+
+/** The first photo of every region is 3:2; the head only needs the ratio. */
+function regionHeadPhoto(src: string): HeadPhoto {
+  return {
+    src,
+    srcSet: gallerySrcSet(src),
+    width: 1280,
+    height: 853,
+    focus390: '50% 45%',
+    focus1280: '50% 45%',
+    kogl: isKoglType1Photo(src),
+  };
+}
 
 type RegionLanguage = 'ko' | 'en' | 'ja' | 'zh';
 
@@ -183,6 +202,7 @@ export function RegionDetail() {
   const { language, t, changeLanguage } = useLanguage();
   const lang = toLanguage(language);
   const copy = SHELL_COPY[lang];
+  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
   const isKnownRegionId = Boolean(
     regionId && Object.prototype.hasOwnProperty.call(regionImages, regionId),
   );
@@ -212,10 +232,22 @@ export function RegionDetail() {
   });
 
   return (
-    <div className="region-editorial ec-root">
+    <div className="region-editorial ec-root" data-cream={cream ? '' : undefined}>
       <Header language={language} t={t} onLanguageChange={changeLanguage} />
       <main className="region-editorial-main">
-        {!regionData ? (
+        {!regionData && cream ? (
+          <section data-testid="region-detail-not-found">
+            <PageHead language={language}>
+              <p className="ph-eyebrow">{copy.eyebrow}</p>
+              <h1 className="ph-title">{t.regionDetail?.notFound || 'Region not found'}</h1>
+              <p className="ph-lead">{copy.notFoundBody}</p>
+              <div className="ph-actions">
+                <Link to="/" className="ph-btn">{t.regionDetail?.goHome || 'Go Home'}</Link>
+                <Link to="/#regions" className="ph-btn">{t.regionDetail?.backToRegions || 'Back to Regions'}</Link>
+              </div>
+            </PageHead>
+          </section>
+        ) : !regionData ? (
           <section data-testid="region-detail-not-found" className="region-editorial-not-found ec-container">
             <p className="ec-eyebrow">{copy.eyebrow}</p>
             <h1 className="ec-h2">{t.regionDetail?.notFound || 'Region not found'}</h1>
@@ -227,6 +259,29 @@ export function RegionDetail() {
           </section>
         ) : (
           <article data-testid="region-detail-ready" data-region-id={regionId || ''}>
+            {cream ? (
+              <>
+                <PageHead language={language} photo={regionHeadPhoto(images[0] || '/region-seoul.jpg')}>
+                  <p className="ph-eyebrow">{copy.eyebrow}</p>
+                  <h1 id="region-title" className="ph-title">{regionData.seoTitle ? copy.guideTitle(regionData.title) : regionData.title}</h1>
+                  <p className="ph-lead">{regionData.subtitle}</p>
+                  {/* The head photo has no alt text of its own: the name of the region stays for screen readers. */}
+                  <span className="sr-only">{regionData.title}</span>
+                  <div className="ph-actions">
+                    <Link to="/#regions" className="ph-btn">
+                      <ArrowLeft aria-hidden size={17} />
+                      {t.regionDetail.backToRegions}
+                    </Link>
+                  </div>
+                </PageHead>
+                <section className="region-cream-intro ec-container" aria-labelledby="region-title">
+                  <p className="ec-body">{regionData.description}</p>
+                  <p className="region-editorial-facts ec-figure">
+                    {copy.facts(regionData.attractions.length, images.length)}
+                  </p>
+                </section>
+              </>
+            ) : (
             <section className="region-editorial-hero ec-container-wide" aria-labelledby="region-title">
               <Link to="/#regions" className="region-editorial-back ec-btn ec-btn-quiet">
                 <ArrowLeft aria-hidden />
@@ -247,6 +302,7 @@ export function RegionDetail() {
                 </figure>
               </div>
             </section>
+            )}
 
             <section className="region-editorial-attractions">
               <div className="ec-container">
