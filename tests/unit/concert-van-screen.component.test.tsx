@@ -364,6 +364,20 @@ describe('while a payment is being confirmed', () => {
     expect(document.querySelector('.cv-form')?.hasAttribute('inert')).toBe(false);
   });
 
+  it('back at the list with an order open: another show closes on time, the one being paid stays open to go back to', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date('2027-01-01T07:59:00Z') }); // 16:59 in Korea: Fixture Two (2 January 17:00) has one minute left
+    await show();
+    fireEvent.click(await complete(RETURN, 'Fixture Four'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    fireEvent.click(button(c.change));
+    expect(row('Fixture Two')).toBeEnabled();
+    act(() => { vi.advanceTimersByTime(3 * 60_000); });
+    expect(row('Fixture Two')).toBeDisabled();
+    act(() => { vi.advanceTimersByTime(5 * 60 * 60_000); }); // 22:02: Fixture Four itself (21:00) is past its line
+    expect(row('Fixture Four'), 'its order is still open').toBeEnabled();
+  });
+
   it('the guest is back at the list when the payment is approved: the form with the payment message returns', async () => {
     await show();
     fireEvent.click(await complete(RETURN));
