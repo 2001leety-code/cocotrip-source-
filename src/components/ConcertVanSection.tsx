@@ -154,7 +154,8 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
   const ride = option === ROUNDTRIP && roundtripClosed ? '' : option;
   const roundtrip = ride === ROUNDTRIP;
   const pickupTime = roundtrip && times.includes(pickup) ? pickup : '';
-  const price = show && ride ? concertVanPrice(show.venueKey, ride) : null;
+  // From the first chosen ride on the button stays mounted (a round trip that closes only switches it off): it may hold an open order.
+  const price = show && option ? concertVanPrice(show.venueKey, option) : null;
   const total = price && pay.krw > 0 && pay.krw < price.krw ? pay : price; // with a coupon: what PayPal will really take
   // The driver reads Korean: the order carries the Korean name and address, the screen shows the guest's own.
   const hotelName = hotel ? hotel.originalName || hotel.name : '';
@@ -197,7 +198,7 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
 
       <div ref={body} className="cv-body">
         {(browsing || !show) && (
-          <div className="cv-browse">
+          <div className="cv-browse" inert={pay.locked}>
             <h3 data-cv-list tabIndex={-1} className="cv-label">{c.find}</h3>
             {rows.length === 0 ? <p className="cv-text">{c.empty}</p> : (
               <>
@@ -229,7 +230,10 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
                 {visibleRows.length < monthRows.length && (
                   <button type="button" className="cv-more" onClick={() => {
                     setAllRows(true);
-                    requestAnimationFrame(() => body.current?.querySelectorAll<HTMLElement>('.cv-row:enabled')[openAbove]?.focus()); // this button is gone by then
+                    requestAnimationFrame(() => { // this button is gone by then
+                      const firstNew = body.current?.querySelectorAll<HTMLElement>('.cv-row:enabled')[openAbove];
+                      if (firstNew) firstNew.focus(); else body.current?.querySelector<HTMLElement>('[data-cv-list]')?.focus({ preventScroll: true });
+                    });
                   }}>{fill(c.showAll, monthRows.length)}</button>
                 )}
               </>
@@ -344,11 +348,11 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
                 </>
               )}
               {missing.length > 0 && <p className="cv-missing" role="status">{fill(c.missing, missing.join(' · '))}</p>}
-              {price && ride && (
+              {price && option && (
                 <div className="cv-pay">
                   <Suspense fallback={<p role="status" className="cv-note">{t.planner.loading}</p>}>
                     <PayPalBookingButton
-                      productType={ride}
+                      productType={option}
                       passengers={people}
                       dateStart={date}
                       priceKRW={price.krw}

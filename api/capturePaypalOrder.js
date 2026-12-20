@@ -1384,8 +1384,11 @@ export default async function handler(req, res) {
     }
 
     // 4. 결제·예약 확정 응답. 후속 실패는 durable queue가 별도로 재처리한다.
+    // Concert van: what was booked, for the confirmation screen. In both answers, so a check after a reload shows it too.
+    const vanAnswer = _snapVan ? { concertVan: { showDate: _snapVan.tourDate, roundtrip: _snapVan.pickupTime !== '' } } : {};
     const successBody = _ok({
       orderID,
+      ...vanAnswer,
       payerEmail,
       payerName,
       // 2026-12-11 ①: cleaned booker (form) values for the confirmation screen ('' → screen shows the payer).
@@ -1401,7 +1404,7 @@ export default async function handler(req, res) {
     // Minimal replay record (no contact data) for later same-order calls from the authorized caller.
     await finalizeAttempt(attempt, {
       finalOutcome: 'confirmed', processorOutcome: processorResult.outcome || 'retryable',
-      finalResponse: { status: 200, body: { ok: true, finalized: true, data: { orderID, amount, currency: 'USD', processorOutcome: processorResult.outcome || 'retryable', message: 'Booking confirmed.' } } },
+      finalResponse: { status: 200, body: { ok: true, finalized: true, data: { orderID, ...vanAnswer, amount, currency: 'USD', processorOutcome: processorResult.outcome || 'retryable', message: 'Booking confirmed.' } } },
     }).catch((finalizeErr) => { console.error('[capturePaypalOrder] finalize marker failed (booking durable; replay-safe):', finalizeErr.message); });
     res.writeHead(200, JSON_CORS);
     res.end(JSON.stringify(successBody));

@@ -303,7 +303,7 @@ describe('refusals of the order API', () => {
 });
 
 describe('while a payment is being confirmed', () => {
-  const final = { ok: true, finalized: true, orderID: 'ORD-1', captureID: 'CAP-1', bookingStatus: 'CONFIRMED', paymentStatus: 'CAPTURED', data: { orderID: 'ORD-1', amount: '163.00', payerName: 'P', payerEmail: 'p@example.invalid' } };
+  const final = (orderID = 'ORD-1', showDate = '2027-01-02', roundtrip = true) => ({ ok: true, finalized: true, data: { orderID, concertVan: { showDate, roundtrip }, amount: '163.00', payerName: 'P', payerEmail: 'p@example.invalid' } });
 
   it('the last pickup may close meanwhile: the form stays, cannot be changed, and the confirmation shows the day that was paid', async () => {
     vi.useRealTimers();
@@ -316,9 +316,10 @@ describe('while a payment is being confirmed', () => {
     let captured: Promise<void> = Promise.resolve();
     act(() => { captured = buttons[buttons.length - 1].onApprove({ orderID: 'ORD-1' }); });
     expect(document.querySelector('.cv-form')?.hasAttribute('inert')).toBe(true);
+    expect(button(c.change).closest('[inert]'), 'the way to another show is locked too').toBeTruthy();
     act(() => { vi.advanceTimersByTime(10 * 60_000); });
     expect((screen.getByLabelText(c.pickup) as HTMLSelectElement).value).toBe('16:30');
-    await act(async () => { reply(final); await captured; });
+    await act(async () => { reply(final()); await captured; });
     const dialog = await screen.findByRole('dialog');
     expect(dialog.textContent).toContain('2027-01-02');
     expect(dialog.textContent).toContain('ORD-1');
@@ -334,6 +335,119 @@ describe('while a payment is being confirmed', () => {
     expect(await screen.findByText(c.errors.BOOKING_CLOSED)).toBeTruthy();
     fireEvent.change(screen.getByLabelText(c.pickup), { target: { value: '15:30' } });
     expect(screen.queryByText(c.errors.BOOKING_CLOSED)).toBeNull();
+  });
+});
+
+describe('an order that is no longer the open one', () => {
+  const final = (orderID: string, showDate: string, roundtrip: boolean) => ({ ok: true, finalized: true, data: { orderID, concertVan: { showDate, roundtrip }, amount: '163.00' } });
+  const captures = () => fake.authFetch.mock.calls.filter(([url]) => url === '/api/capturePaypalOrder');
+  const reply = (createdID: string, capture: unknown) => fake.authFetch.mockImplementation(async (url: string) => ({
+    ok: true, status: 200, json: async () => (url === '/api/createPaypalOrder' ? { ...created, data: { ...created.data, orderID: createdID } } : capture),
+  }));
+
+  it('two windows for the same answers: the older one is never charged, before or after the newer one', async () => {
+    await show();
+    fireEvent.click(await complete(ROUND, 'Fixture One', 0, '16:00'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    fireEvent.change(screen.getByLabelText(c.pickup), { target: { value: '15:30' } });
+    fireEvent.change(screen.getByLabelText(c.pickup), { target: { value: '16:00' } });
+    reply('ORD-2', final('ORD-2', '2027-01-02', true));
+    fireEvent.click(await pay());
+    await waitFor(() => expect(buttons).toHaveLength(2));
+    await act(() => buttons[0].onApprove({ orderID: 'ORD-1' }));
+    expect(captures()).toHaveLength(0);
+    await act(() => buttons[1].onApprove({ orderID: 'ORD-2' }));
+    expect(captures()).toHaveLength(1);
+    await act(() => buttons[0].onApprove({ orderID: 'ORD-1' }));
+    expect(captures()).toHaveLength(1);
+  });
+
+  it('a day without a round trip chosen while a round trip order is open: the order is dropped, the form goes on working', async () => {
+    vi.setSystemTime(new Date('2027-01-01T08:00:00Z')); // 17:00 in Korea: tomorrow's pickups are closed, tomorrow's return ride is not
+    await show();
+    fireEvent.click(await complete(ROUND, 'Fixture One', 1, '14:30'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    fireEvent.click(days()[0]);
+    expect(screen.getByText(c.roundtripClosed)).toBeTruthy();
+    expect(await pay(), 'the button is there, switched off').toBeDisabled();
+    await act(() => buttons[0].onApprove({ orderID: 'ORD-1' }));
+    expect(captures()).toHaveLength(0);
+    expect(document.querySelector('[inert]')).toBeNull();
+    fireEvent.click(button(new RegExp(`^${c.return}`)));
+    expect(await pay()).toBeEnabled();
+  });
+
+  it('checked again after a reload: the confirmation still shows the day and the hotel pickup step', async () => {
+    localStorage.setItem('cocotrip:payment-recovery:single', JSON.stringify({ orderID: 'ORD-9', flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType: ROUND, updatedAt: 1 }));
+    await show();
+    fireEvent.click(row('Fixture One'));
+    fireEvent.click(button(new RegExp(`^${c.roundtrip}`)));
+    reply('', final('ORD-9', '2027-01-03', true));
+    fireEvent.click(await screen.findByRole('button', { name: 'Check this order' }, { timeout: 15_000 }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('2027-01-03');
+    expect(dialog.textContent, 'the hotel pickup step').toMatch(/driver/i);
+  });
+
+  it('an earlier order refused after the form was changed is named by its number, not taken for the new pickup time', async () => {
+    await show();
+    fireEvent.click(await complete(ROUND, 'Fixture One', 0, '14:30'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    answer(202, { ok: false, code: 'PAYMENT_RECOVERY_PENDING', finalized: false, orderID: 'ORD-1', paymentStatus: 'CAPTURE_UNKNOWN' });
+    await act(() => buttons[0].onApprove({ orderID: 'ORD-1' }));
+    fireEvent.change(screen.getByLabelText(c.pickup), { target: { value: '15:30' } });
+    answer(409, { ok: false, code: 'PAYMENT_NOT_CAPTURED', paymentStatus: 'NOT_CAPTURED', orderID: 'ORD-1', error: 'SERVER TEXT', preCaptureCode: 'BOOKING_CLOSED' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Check this order' }));
+    const alert = (await screen.findByText(`PayPal ORD-1: ${c.errors.BOOKING_CLOSED}`)).parentElement as HTMLElement;
+    expect(alert.getAttribute('role')).toBe('alert');
+    expect(screen.queryByText(/SERVER TEXT/)).toBeNull();
+  });
+
+  it('a failed confirmation that turns out to be a refusal says so instead of the general error', async () => {
+    await show();
+    fireEvent.click(await complete(RETURN));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    fake.authFetch.mockImplementation(async (_url: string, init: RequestInit) => ({ ok: false, status: 500, json: async () => (JSON.parse(String(init.body)).reconcile
+      ? { ok: false, code: 'PAYMENT_NOT_CAPTURED', paymentStatus: 'NOT_CAPTURED', orderID: 'ORD-1', error: 'SERVER TEXT', preCaptureCode: 'BOOKING_CLOSED' } : { ok: false, code: 'X', error: 'GENERAL' }) }));
+    await act(() => buttons[0].onApprove({ orderID: 'ORD-1' }));
+    expect(await screen.findByText(c.errors.BOOKING_CLOSED)).toBeTruthy();
+    expect(screen.queryByText(/GENERAL|SERVER TEXT/)).toBeNull();
+  });
+});
+
+describe('a coupon that is still being worked out', () => {
+  const full = tablePrice('seoul', RETURN);
+  const discount = { ok: true, data: { valid: true, discountedPrice: full * 0.95, savedAmount: full * 0.05, discountRate: 0.05, couponDocId: 'doc', userId: 'u' } };
+  let coupon: () => void;
+  let order: () => void;
+  beforeEach(() => {
+    fake.coupons = [{ id: 'cp', code: 'FIXTURE', type: 'percent', value: 5, expiresAt: '2099-01-01', productScope: 'all' }];
+    fake.authFetch.mockImplementation((url: string) => (url === '/api/applyPromoCode'
+      ? new Promise((done) => { coupon = () => done({ ok: true, status: 200, json: async () => discount }); })
+      : url === '/api/capturePaypalOrder' ? new Promise(() => {}) : new Promise((done) => { order = () => done({ ok: true, status: 200, json: async () => created }); })));
+  });
+  const choose = async () => { fireEvent.click(button(/coupon/i)); fireEvent.click(await screen.findByText(/5%/, { selector: 'span' })); };
+
+  it('nothing can be booked at the old price meanwhile', async () => {
+    await show();
+    const book = await complete(RETURN);
+    await choose();
+    expect(book).toBeDisabled();
+    await act(async () => { coupon(); });
+    expect(book).toBeEnabled();
+    expect(document.querySelector('.cv-total strong')?.textContent).toBe(`$${usdOf(full * 0.95)} USD`);
+  });
+
+  it('an answer that comes while the full price is being charged does not change the total', async () => {
+    await show();
+    fireEvent.click(await complete(RETURN));
+    await waitFor(() => expect(bodies()).toHaveLength(1));
+    await choose();
+    await act(async () => { order(); });
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    act(() => { void buttons[0].onApprove({ orderID: 'ORD-1' }); });
+    await act(async () => { coupon(); });
+    expect(document.querySelector('.cv-total strong')?.textContent).toBe(`$${usdOf(full)} USD`);
   });
 });
 

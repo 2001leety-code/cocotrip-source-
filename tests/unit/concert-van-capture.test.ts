@@ -69,7 +69,9 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
   it('booking document = snapshot, not the capture request', async () => {
     seed(code);
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
-    expect((await call()).status).toBe(200);
+    const booked = { showDate: '2027-01-02', roundtrip: code === ROUND };
+    expect(await call()).toMatchObject({ status: 200, body: { data: { concertVan: booked } } });
+    expect(await call(), 'asked again, e.g. after a reload').toMatchObject({ status: 200, body: { data: { concertVan: booked } } });
     const doc = db.rows.get(`bookings/${ORDER}`)!;
     expect(doc).toMatchObject(expectedDoc(code));
     expect(JSON.stringify(doc)).not.toMatch(/Wrong|wrong|999 999|XX999|03:00|2030/);

@@ -163,12 +163,12 @@ interface RateInfo {
   orderID: string;
 }
 
-interface VanOrder { orderID: string; date: string; roundtrip: boolean }
 export interface ConcertVanPayState { held: boolean; locked: boolean; krw: number; usd: number }
 
 interface SuccessData {
   ride?: PickupRide | null;
-  van?: VanOrder;
+  /** Concert van: the day and the ride the server booked, also after a reload. */
+  van?: { showDate: string; roundtrip: boolean };
   orderID: string;
   payerName: string;
   payerEmail: string;
@@ -229,8 +229,6 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   const [showSuccess, setShowSuccess] = useState(false);
   const [successData, setSuccessData] = useState<SuccessData | null>(null);
   const pickupRef = useRef<PickupSnapshot | null>(null);
-  // Concert van: day and ride of the order that was made, for its confirmation. The form may show another day by then.
-  const vanOrderRef = useRef<VanOrder | null>(null);
   // 🔴 무결성 불일치 = 예약 미확정(PAYMENT_REVIEW). 성공/실패와 구분되는 제3의 상태.
   //   paymentCaptured=false 면 돈이 실제로 안 빠진 경우(DECLINED 등) — 문구를 달리해야 한다.
   const [paymentReview, setPaymentReview] = useState<{ orderID: string; captureID: string; paymentCaptured: boolean } | null>(null);
@@ -238,7 +236,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   // 2026-12-14: 서버가 옛 동의 판을 거절함 → "다시 시도" = 페이지 새로 고침, QR 결제 길은 숨김(새 글에 동의 전엔 결제 길 없음).
   const [consentStale, setConsentStale] = useState(false);
   // 공연 전용 밴: 서버가 거절한 이유. 그 요청의 값(checkoutKey)에 묶여, 손님이 무엇이든 고치면 저절로 사라진다.
-  const [vanRefusal, setVanRefusal] = useState<{ key: string; text: string } | null>(null);
+  // key null = about an earlier order: shown whatever the form says now.
+  const [vanRefusal, setVanRefusal] = useState<{ key: string | null; text: string } | null>(null);
   const [rateInfo,    setRateInfo]    = useState<RateInfo | null>(null);
   const buttonsRendered = useRef(false);
   const orderRequestInFlight = useRef(false);
@@ -250,6 +249,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   const [notice, setNotice] = useState<string | null>(null);
   // checkoutKey the open PayPal order was created for (C-2).
   const orderKeyRef = useRef<string | null>(null);
+  // The one order that may still be charged, with its inputs. Same inputs again = same key, so the key alone lets an older window through.
+  const openOrderRef = useRef<{ orderID: string; key: string } | null>(null);
   const captureInFlight = useRef(false);
   // 2026-12-11 ②: screen mirror of captureInFlight (a ref does not re-render). Shows the wait notice in the
   //   yellow panel only while the capture request is actually running — not for a pointer restored after reload.
@@ -283,7 +284,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         return;
       }
       clearRecovery(orderID);
-      const result = outcome.data as { payerName?: string; payerEmail?: string; bookerName?: string; bookerEmail?: string; amount?: string };
+      const result = outcome.data as { payerName?: string; payerEmail?: string; bookerName?: string; bookerEmail?: string; amount?: string; concertVan?: SuccessData['van'] };
       if (fresh) {
         void posthogTrack('payment_completed', { planType: productType, amount: priceKRW, currency: 'KRW' });
         trackPaidConversion({ transactionId: orderID, productType, value: checkoutAmountUSD, currency: 'USD' });
@@ -313,7 +314,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         await onPaymentSuccess(orderID);
         return;
       }
-      setSuccessData({ orderID, payerName: result.payerName || '', payerEmail: result.payerEmail || '', bookerName: result.bookerName || '', bookerEmail: result.bookerEmail || '', amount: result.amount || '', ride: pickupForOrder(pickupRef.current, orderID), van: vanOrderRef.current?.orderID === orderID ? vanOrderRef.current : undefined });
+      setSuccessData({ orderID, payerName: result.payerName || '', payerEmail: result.payerEmail || '', bookerName: result.bookerName || '', bookerEmail: result.bookerEmail || '', amount: result.amount || '', ride: pickupForOrder(pickupRef.current, orderID), van: result.concertVan });
       setShowSuccess(true); setShowPaypal(false); setRateInfo(null);
       return;
     }
@@ -333,8 +334,10 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     if (outcome.kind === 'not_captured') {
       clearRecovery(orderID); setShowPaypal(false); buttonsRendered.current = false;
       const own = (p.vanErrors as Record<string, string> | undefined)?.[outcome.code || ''];
-      // Concert van: tied to the answers of this order, so choosing anything else clears it.
-      if (concertVan && own) setVanRefusal({ key: checkoutKey, text: own }); else setError(outcome.message);
+      // Concert van: tied to the answers of this order, so choosing anything else clears it. An order made for other answers is named.
+      const sameAnswers = openOrderRef.current?.orderID === orderID && openOrderRef.current.key === checkoutKey;
+      if (concertVan && own) setVanRefusal(sameAnswers ? { key: checkoutKey, text: own } : { key: null, text: `PayPal ${orderID}: ${own}` });
+      else setError(outcome.message);
       return;
     }
     // Server-proven full refund: terminal, not a booking — no success, no conversion; payment controls return.
@@ -345,8 +348,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     setError(resolveCaptureErrorMessage(outcome.code, p.errors as Record<string, string> | undefined) || outcome.message); setShowPaypal(false); buttonsRendered.current = false;
     if (fresh) {
       const evidence = await reconcilePayment('single', orderID);
-      if (evidence.kind === 'not_captured') { clearRecovery(orderID); return; }
-      if (evidence.kind === 'final' || evidence.kind === 'review' || evidence.kind === 'refunded') { await applyCaptureOutcome(evidence, orderID, false); return; }
+      if (evidence.kind === 'not_captured' && !(concertVan && evidence.code)) { clearRecovery(orderID); return; }
+      if (evidence.kind === 'not_captured') setError(null);
+      if (evidence.kind === 'not_captured' || evidence.kind === 'final' || evidence.kind === 'review' || evidence.kind === 'refunded') { await applyCaptureOutcome(evidence, orderID, false); return; }
     }
     remember({ orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType });
   }
@@ -484,6 +488,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       });
       const json = await res.json();
       if (vanKeyRef.current !== vanKey) return; // the discount was worked out for another show or ride
+      if (concertVan && captureInFlight.current) return; // too late: the full price is being charged
       const d = json.data;
       if (d?.valid) {
         setDiscountedKRW(d.discountedPrice);
@@ -684,7 +689,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       },
       onApprove: async (data: { orderID: string }) => {
         // C-2: an order dropped for changed inputs is never captured, even if the SDK still calls back.
-        if (captureInFlight.current || orderKeyRef.current !== checkoutKey) return;
+        //   Nor is an older order once a newer one was made, even for the same inputs: that would be a second payment.
+        if (captureInFlight.current || orderKeyRef.current !== checkoutKey || openOrderRef.current?.orderID !== data.orderID) return;
         captureInFlight.current = true;
         setCapturing(true);
         // Pointer first — if the capture request vanishes (tab close, network), the order is still known.
@@ -966,7 +972,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       }
       orderKeyRef.current = keyAtClick;
       pickupRef.current = snapshotPickup(d.orderID, { productType, pickupTime, pickupLocation, itineraryData, memo, airport, lang, dateStart });
-      vanOrderRef.current = concertVan ? { orderID: d.orderID, date: dateStart, roundtrip: !!concertVan.pickupTime } : null;
+      openOrderRef.current = { orderID: d.orderID, key: keyAtClick };
       setRateInfo(d);
       setPaypalReady(true);
       // GA4 begin_checkout: 주문 생성 성공 → 결제창 진입 시점. "결제진입→구매" 전환율 측정(GA_ID 미설정 시 no-op).
@@ -1072,7 +1078,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     const cl = CONFIRM_LABELS[lang] ?? CONFIRM_LABELS.en;
     // Concert private van: the same rule sentences as under the form, in the mail and on the voucher.
     const nextSteps = concertVan ? [cl.step1, cl.step2, ...(successData.van?.roundtrip ? [cl.step3] : []), String(p.vanBoard || '')] : [cl.step1, cl.step2, cl.step3];
-    const serviceDate = concertVan ? successData.van?.date : dateStart;
+    const serviceDate = concertVan ? successData.van?.showDate : dateStart;
     const closeSuccess = () => { setShowSuccess(false); setSuccessData(null); setRateInfo(null); };
     
     return (
@@ -1397,7 +1403,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         /* 초기 예약 버튼 */
         <button
           type="button"
-          disabled={loading || disabled || consentStale}
+          disabled={loading || disabled || consentStale || (!!concertVan && promoLoading)}
           onClick={handleBookClick}
           className="w-full rounded-xl text-white font-medium transition-all duration-200 hover:opacity-90 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed"
           style={{ background: '#0070BA', padding: '13px 20px' }}>
@@ -1493,7 +1499,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         </button>
       )}
 
-      {concertVan && vanRefusal && vanRefusal.key === checkoutKey && (
+      {concertVan && vanRefusal && (vanRefusal.key === null || vanRefusal.key === checkoutKey) && (
         <div role="alert" className="rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 customer-paypal-error">
           <p className="text-sm text-red-300">{vanRefusal.text}</p>
           <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{String(p.vanContact || 'WhatsApp')}</a>
