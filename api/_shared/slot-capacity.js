@@ -40,6 +40,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 const PENDING_TTL_MS = 10 * 60 * 1000; // 10분 — PayPal capture 평균 + safety margin
+// 2026-12-20: 청구를 시작한 주문의 자리(chargeUntil)는 10분이 지나도 팔지 않는다 — 돈을 냈는데 예약 저장이 늦어지거나 결과를 아직
+//   모르는 동안 다른 손님에게 팔리면, 둘 다 돈을 내고 한 명은 자리를 잃는다. 안 낸 것이 확실해지면 바로 뗀다(reconcileCapture).
+//   72시간 = 그 사이 운영자가 긴급 알림을 보고 처리할 시간. 끝내 아무도 확인하지 않은 주문이 자리를 영영 막지는 않는다.
+const CHARGE_TTL_MS = 72 * 60 * 60 * 1000;
 
 // 하위호환: orderId 없는 옛 단일 엔트리를 식별하는 합성 키. acquire 가 새로
 // 쓰는 엔트리는 항상 실제(또는 PRELOCK) orderId 키를 사용하므로 충돌 없음.
@@ -49,15 +53,15 @@ const OWNED_LOCK_ID = /^(CART-)?PRELOCK-[0-9a-f]{8}-/;
 
 /**
  * pending 항목이 expired 인지 확인. expiresAt 미설정/잘못된 값은 expired 로 간주.
- * @param {{ expiresAt?: string, count?: number } | undefined} entry
+ *   2026-12-20: 청구를 시작한 자리는 chargeUntil 까지 산다 — 자리의 수명을 정하는 곳은 여기 하나다.
+ * @param {{ expiresAt?: string, chargeUntil?: string|null, count?: number } | undefined} entry
  * @param {number} now
  * @returns {boolean}
  */
 export function isPendingExpired(entry, now = Date.now()) {
   if (!entry) return true;
-  const exp = entry.expiresAt ? Date.parse(entry.expiresAt) : NaN;
-  if (!Number.isFinite(exp)) return true;
-  return exp <= now;
+  const until = (at) => (at ? Date.parse(at) || 0 : 0);
+  return Math.max(until(entry.expiresAt), until(entry.chargeUntil)) <= now;
 }
 
 /**
@@ -185,12 +189,12 @@ export function summarizeSlot(data, slotId, now = Date.now()) {
  * @param {number} args.capacity    슬롯 정원 (tour.slots[].capacity 또는 tour.maxPax)
  * @param {string} args.orderId     PayPal order id (또는 pre-PayPal 식별자)
  * @param {Date}   [args.now]       (테스트용)
- * @param {boolean} [args.renew]    2026-12-20: 청구 직전 재확인 — orderId = 이 주문이 이미 잡은 번호. 자리가 살아 있으면 시간만 늘리고
- *   (인원은 다시 더하지 않는다, 확정석만으로 이미 찼으면 거부), 만료됐으면 **남은 정원 안에서** 다시 잡는다. 못 잡으면 청구하지 않는다.
+ * @param {boolean} [args.forCharge] 2026-12-20: 청구 직전 재확인 — orderId = 이 주문이 이미 잡은 번호. 자기 자리만 빼고 **모두** 세어 자리가
+ *   있을 때만 청구 표시(chargeUntil)를 붙인다. 없으면 throw = 청구하지 않는다. expiresAt 은 그대로 둔다(표시를 떼면 청구 전 상태로 돌아간다).
  * @returns {Promise<{ ok: true, remaining: number }>}
  * @throws  Error { code: 'SLOT_FULL'|'DATE_UNAVAILABLE'|'SLOT_INVALID_PAX' }
  */
-export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capacity, orderId, now, renew = false }) {
+export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capacity, orderId, now, forCharge = false }) {
   if (!Number.isFinite(pax) || pax <= 0) {
     const e = new Error(`Invalid pax: ${pax}`);
     e.code = 'SLOT_INVALID_PAX';
@@ -202,17 +206,18 @@ export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capa
   return adminDb.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const data = snap.exists ? snap.data() : { tourId, date, status: 'available' };
-    const stillHeld = renew && !isPendingExpired(normalizeSlotPendingEntry(data.slot_pending?.[slotId])[orderId], nowMs);
+    const own = forCharge ? normalizeSlotPendingEntry(data.slot_pending?.[slotId])[orderId] : null;
+    const ownCount = isPendingExpired(own, nowMs) ? 0 : Number(own.count || 0);
 
     // status 'fully_booked'/'blackout' 인 일자는 슬롯 무관 차단.
-    if (!stillHeld && (data.status === 'fully_booked' || data.status === 'blackout')) {
+    if (!ownCount && (data.status === 'fully_booked' || data.status === 'blackout')) {
       const e = new Error(`Date ${date} is ${data.status}`);
       e.code = 'DATE_UNAVAILABLE';
       throw e;
     }
 
     const summary = summarizeSlot(data, slotId, nowMs);
-    const others = stillHeld ? summary.confirmed : summary.total;
+    const others = summary.total - ownCount;
     if (others + pax > capacity) {
       const e = new Error(
         `Slot full: requested=${pax}, confirmed=${summary.confirmed}, pending=${summary.pending}, capacity=${capacity}`,
@@ -231,10 +236,14 @@ export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capa
       if (!isPendingExpired(entry, nowMs)) nextEntries[eid] = entry;
     }
     const key = orderId || LEGACY_ENTRY_KEY;
-    const baseCount = !stillHeld && nextEntries[key] && !isPendingExpired(nextEntries[key], nowMs)
+    const baseCount = nextEntries[key] && !isPendingExpired(nextEntries[key], nowMs)
       ? Number(nextEntries[key].count || 0)
       : 0;
-    nextEntries[key] = {
+    nextEntries[key] = forCharge ? {
+      count: pax,
+      expiresAt: own?.expiresAt || new Date(nowMs).toISOString(),
+      chargeUntil: new Date(nowMs + CHARGE_TTL_MS).toISOString(),
+    } : {
       count: baseCount + pax,
       expiresAt: new Date(nowMs + PENDING_TTL_MS).toISOString(),
     };
@@ -490,17 +499,18 @@ export function resolveSlotCapacityFromTour(tourData, slotId) {
  *   확정석 되돌리기는 취소·환불이 **실제로 성공**한 뒤에만 허용되며 별도 함수다
  *   → releaseConfirmedSlot (확정 원장 slot_confirmed 가 증명하는 만큼만).
  *
- * @param {object} args {adminDb, tourId, date, slotId, orderId, now?, tx?} tx = write inside the caller's transaction
+ * @param {object} args {adminDb, tourId, date, slotId, orderId, now?, tx?, chargeOnly?} tx = write inside the caller's transaction ·
+ *   chargeOnly = 청구 표시만 뗀다(forCharge 의 반대) — 자리는 청구 전에 남아 있던 시간만큼만 산다.
  * @returns {Promise<{ok:true}>}
  */
-export async function releaseSlotLock({ adminDb, tourId, date, slotId, orderId, now, tx }) {
+export async function releaseSlotLock({ adminDb, tourId, date, slotId, orderId, now, tx, chargeOnly = false }) {
   const nowMs = (now instanceof Date ? now.getTime() : Date.now());
   const key = orderId || LEGACY_ENTRY_KEY;
   const ref = adminDb.doc(`tour_availability/${tourId}/dates/${date}`);
   const freed = {
     slot_pending: {
       [slotId]: {
-        [key]: { count: 0, expiresAt: new Date(nowMs - 1000).toISOString() },
+        [key]: chargeOnly ? { chargeUntil: null } : { count: 0, expiresAt: new Date(nowMs - 1000).toISOString() },
       },
     },
     updatedAt: new Date(nowMs).toISOString(),

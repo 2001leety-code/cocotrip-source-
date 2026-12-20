@@ -5,7 +5,7 @@
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { checkAiPlannerCouponPolicy } from './_shared/ai-planner-policy.js';
-import { acquireSlotLock, confirmSlotLock, fetchServerSlotCapacity, readSlotFields } from './_shared/slot-capacity.js';
+import { confirmSlotLock, fetchServerSlotCapacity, readSlotFields } from './_shared/slot-capacity.js';
 import { incrementGlobalPromoUsage, KNOWN_GLOBAL_PROMO_CODES } from './_shared/global-promo.js';
 import { refundPaypalCapture } from './_shared/paypal-refund.js';
 import { triggerBookingProcessor } from './_shared/booking-processor-trigger.js';
@@ -439,7 +439,7 @@ export default async function handler(req, res) {
     if (acquired.kind === 'voided') {
       // r19 tombstone: proven nonpayment, permanently closed — same answer for a new capture and a check, zero provider calls.
       res.writeHead(409, JSON_CORS);
-      return res.end(JSON.stringify(orderVoidedResponse({ orderID, flow: 'single' })));
+      return res.end(JSON.stringify(orderVoidedResponse({ orderID, flow: 'single', reason: (acquired.lock || {}).reason })));
     }
     // r19: "no record right now" is not proof — read PayPal, then void in a transaction only if still absent.
     //   r22: also the end of a same-order check that refused to replay an unproven input (record deleted first, below).
@@ -772,10 +772,8 @@ export default async function handler(req, res) {
       return { status: captureRes.status, body, parseError };
     };
     preCapture.attempt = null; // from here a capture POST may be sent — never delete the record on an exception
-    // 2026-12-20: 청구 직전에 이 주문의 자리를 다시 확인한다 — 10분이 지나 남이 잡은 자리까지 팔면, 돈 낸 두 사람 중 한 사람이 자리를 잃는다.
-    const holdSeats = _snapSlot && _snapSlotLockId
-      ? () => acquireSlotLock({ ..._snapSlot, adminDb: dbForLock, orderId: _snapSlotLockId, renew: true }) : null;
-    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: forbidCapturePost, lookup: preCaptureLookup, holdSeats });
+    const seats = _snapSlot && _snapSlotLockId ? [{ ..._snapSlot, orderId: _snapSlotLockId }] : []; // 이 주문이 잡은 자리 — 청구 전후는 reconcileCapture 가 정한다
+    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: forbidCapturePost, lookup: preCaptureLookup, seats });
     if (reconciled.state === 'not_captured') {
       // PR #427 (CY4): capture never happened — r20: the order is voided (or, without proof, its attempt deleted) AND the
       //   coupon reserved by it released in ONE transaction: a voided order can never keep the coupon (isUsed/pendingCapture).
@@ -801,7 +799,7 @@ export default async function handler(req, res) {
     }
     if (reconciled.state !== 'captured') {
       console.error('[capturePaypalOrder] capture result UNKNOWN — reservations retained:', orderID, reconciled.reason);
-      await updateAttempt(attempt, { ...(reconciled.source === 'seats' ? {} : { captureState: 'unknown' }), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now() }).catch(() => {});
+      await updateAttempt(attempt, { ...(reconciled.sent ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now() }).catch(() => {});
       await releaseAttemptClaim(attempt);
       await throttledTelegramAlert({
         key: `single-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',

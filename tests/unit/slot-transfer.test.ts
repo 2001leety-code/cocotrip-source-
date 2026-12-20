@@ -10,6 +10,7 @@ import { describe, it, expect } from 'vitest';
 import { createFakeFirestore, makeBarrier } from '../helpers/fake-firestore.js';
 import {
   transferConfirmedSlot,
+  confirmSlotLock,
   releaseSlotForCanceledOrder,
   fetchServerSlotCapacity,
   fetchOrderSlotBindingState,
@@ -258,5 +259,19 @@ describe('capacity helpers', () => {
     await expect(fetchOrderSlotBindingState({ adminDb: db, orderId: 'D' })).resolves.toEqual({
       kind: 'ok', binding: { tourId: TOUR, date: FROM, slotId: SLOT, capacity: 8, pax: 2 },
     });
+  });
+});
+
+describe('2026-12-20: the hold an order confirmed counts once, also after a date change', () => {
+  it.each([['old date', FROM, 0], ['new date', TO, 2]])('a late repeat of the confirmation on the %s adds no seat', async (_name, date, mine) => {
+    const lockId = 'PRELOCK-3f0c9f5e-0000-4000-8000-000000000001-tour_a';
+    const base = seed();
+    const db = createFakeFirestore({ ...base, [P.from]: { ...base[P.from], slot_confirmed: { [SLOT]: { [ORDER]: { count: 2, at: 'T0', releasedAt: null, locks: { [lockId]: true } } } } } });
+    expect(await run(db)).toMatchObject({ ok: true });
+    const seats = () => (db.__dump() as Record<string, any>)[date === FROM ? P.from : P.to];
+    const before = seats().slot_bookings[SLOT];
+    await confirmSlotLock({ adminDb: db, tourId: TOUR, date, slotId: SLOT, pax: 2, capacity: 8, orderId: ORDER, lockId, now: NOW });
+    expect(seats().slot_bookings[SLOT]).toBe(before);
+    if (mine) expect(seats().slot_confirmed[SLOT][ORDER].count).toBe(mine);
   });
 });

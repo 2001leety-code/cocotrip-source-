@@ -21,7 +21,7 @@ import { triggerBookingProcessor } from './_shared/booking-processor-trigger.js'
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { notify } from './_shared/notify.js';
 import { buildCartChildBookings, cartLineUsdAmounts } from './_shared/cart-capture.js';
-import { acquireSlotLock, confirmSlotLock, readSlotFields } from './_shared/slot-capacity.js';
+import { confirmSlotLock, readSlotFields } from './_shared/slot-capacity.js';
 import { toMinorUnits, verifyCaptureIntegrity } from './_shared/paypal-capture-verify.js';
 import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payment-review.js';
 import { internalApiBase } from './_shared/internal-base-url.js';
@@ -131,7 +131,7 @@ export default async function handler(req, res) {
     });
     if (acquired.kind === 'voided') {
       res.writeHead(409, JSON_CORS);
-      return res.end(JSON.stringify(orderVoidedResponse({ orderID, flow: 'cart' })));
+      return res.end(JSON.stringify(orderVoidedResponse({ orderID, flow: 'cart', reason: (acquired.lock || {}).reason })));
     }
     // r19: read PayPal, then void in a transaction only if the record is still absent (resolveAbsentAttempt).
     //   r22: also the end of a same-order check that refused to replay an unproven input.
@@ -255,16 +255,9 @@ export default async function handler(req, res) {
       return { status: captureRes.status, body, parseError };
     };
     preCapture.attempt = null; // from here a capture POST may be sent
-    // 2026-12-20: every line's own seats are checked again right before the charge (same rule as the single flow).
     const ownLockId = (line) => ((Array.isArray(snapshot.slotLocks) ? snapshot.slotLocks : []).find((l) => l.lineId === line.lineId) || {}).orderId || null;
-    const holdSeats = async () => {
-      for (const line of snapshot.lines) {
-        const slot = readSlotFields(line && line.booking);
-        const lockId = slot && ownLockId(line);
-        if (lockId) await acquireSlotLock({ ...slot, adminDb: db, orderId: lockId, renew: true });
-      }
-    };
-    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, holdSeats });
+    const seats = snapshot.lines.map((line) => ({ ...readSlotFields(line && line.booking), orderId: line && ownLockId(line) })).filter((s) => s.tourId && s.orderId);
+    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, seats });
     if (reconciled.state === 'not_captured') {
       // r19: tombstone (claim-checked). A failed void is never answered NOT_CAPTURED — UNKNOWN keeps the lock.
       //   r20: tombstone only with same-order proof; without it the attempt is just deleted (orderID alone voids nothing).
@@ -290,7 +283,7 @@ export default async function handler(req, res) {
     }
     if (reconciled.state !== 'captured') {
       console.error('[captureCartOrder] capture result UNKNOWN — lock retained:', orderID, reconciled.reason);
-      await updateAttempt(attempt, { ...(reconciled.source === 'seats' ? {} : { captureState: 'unknown' }), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now() }).catch(() => {});
+      await updateAttempt(attempt, { ...(reconciled.sent ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now() }).catch(() => {});
       await releaseAttemptClaim(attempt);
       await throttledTelegramAlert({
         key: `cart-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',
