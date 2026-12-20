@@ -230,7 +230,7 @@ export function AuthRequired({ children }: { children: ReactNode }) {
   if (cream && (visibleLoading || !visibleUser)) {
     return (
       <>
-        <Suspense fallback={<div className="ec-root min-h-screen" role="status" aria-busy="true"><span className="sr-only">{text.checking}</span></div>}>
+        <Suspense fallback={<div className="ec-root flex min-h-screen items-center justify-center p-6 text-center" role="status" aria-busy="true">{text.checking}</div>}>
           <CreamSignIn
             language={copyLanguage}
             state={visibleLoading ? 'loading' : visibleError ? 'error' : 'signed-out'}
