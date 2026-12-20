@@ -172,6 +172,7 @@ describe('스크립트와 전송', () => {
     const { countPage } = await load();
     expect(scriptTags()).toBe(0);
     countPage('/');
+    goTo('/tours/seoul-night-tour');
     countPage('/tours/seoul-night-tour');
     await vi.waitFor(() => expect(sent()).toHaveLength(2)); // 상세 화면은 공개 목록을 받은 뒤에 센다
     expect(scriptTags()).toBe(1);
@@ -274,9 +275,22 @@ describe('스크립트와 전송', () => {
     });
   }
 
+  it('공개 목록을 받는 사이에 떠난 상세 화면은 세지 않고, 떠난 뒤의 화면도 한 번만 센다', async () => {
+    const { countPage, loadPublished, setConsent } = await load();
+    goTo('/tours/seoul-night-tour');
+    countPage('/tours/seoul-night-tour');
+    goTo('/');
+    countPage('/');
+    await loadPublished();
+    await new Promise((done) => setTimeout(done, 0));
+    setConsent('accepted');
+    expect(sent()).toEqual([['pageview', { path: '/', route: '/' }]]);
+  });
+
   it('저장이 안 된 닫기: 다른 탭이 상관없는 값을 바꿔도, 다음에 다시 열어도 세지 않는다', async () => {
     localStorage.setItem(CONSENT_KEY, 'accepted');
     const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+    const stuck = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new DOMException('denied', 'SecurityError'); });
     try {
       const { countPage, setConsent } = await load();
       countPage('/');
@@ -287,8 +301,14 @@ describe('스크립트와 전송', () => {
       expect(again.readConsent()).toBe('dismissed'); // 전에 적힌 '동의'가 되살아나지 않는다
       again.countPage('/tours');
       expect(sent()).toHaveLength(1);
+      // 옛 '동의'가 저장소에 남아 있어도 거절이 이기고, 다시 동의하면 풀린다
+      expect(localStorage.getItem(CONSENT_KEY)).toBe('accepted');
+      again.setConsent('accepted');
+      expect(again.readConsent()).toBe('accepted');
+      expect(document.cookie).not.toContain(CONSENT_KEY);
     } finally {
       full.mockRestore();
+      stuck.mockRestore();
     }
   });
 

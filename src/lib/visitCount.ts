@@ -137,7 +137,8 @@ export function countPage(pathname?: string): void {
   const path = cleanPath(pathname);
   if (path === lastPath) return;
   if (!published && DETAIL_PAGE.test(path)) {
-    void loadPublished().then(() => countPage(path));
+    // 받는 사이에 떠난 화면은 세지 않는다 (지금 화면의 기록을 덮거나, 떠난 뒤의 동의로 세지 않게).
+    void loadPublished().then(() => { if (cleanPath(window.location.pathname) === path) countPage(path); });
     return;
   }
   lastPath = send('pageview', (page) => ({ path: page, route: page }), pathname) ? path : '';
