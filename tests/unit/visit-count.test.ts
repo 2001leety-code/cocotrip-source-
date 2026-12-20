@@ -150,7 +150,7 @@ describe('화면 이름 — 아는 공개 화면만', () => {
     for (const address of [
       '/admin', '/admin/payments', '/booking', '/booking/manage', '/booking/manage#t=SECRET', '/mood', '/mood/dev-ui',
       '/dev/transit-test', '/preview/icons', '/cart', '/mypage', '/my-plans', '/my-plans/', '/nope', '/a@b.com', '/jane.doe@example.com',
-      '/tours/jane@example.com', '/tours/jane%40example.com', '/tours/Seoul-City', `/tours/${'a'.repeat(81)}`, '/tours/a/b',
+      '/tours/010-1234-5678', '/guide/821012345678', '/tours/jane@example.com', '/tours/jane%40example.com', '/tours/Seoul-City', `/tours/${'a'.repeat(81)}`, '/tours/a/b',
       '/region/', '/Tours', '/ADMIN', '/my-plans/a/b', '/s/a/b', '/community/post', '/community/post/a/b',
       '/https://example.com/?x=1', '/x://y',
     ]) {
@@ -264,6 +264,20 @@ describe('스크립트와 전송', () => {
       expect(beforeSend()({ type: 'event', url: 'https://cocotripkr.com/tours' })).toBeNull();
     });
   }
+
+  it('저장이 안 된 닫기: 다른 탭이 상관없는 값을 바꿔도 다시 세지 않는다', async () => {
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+    try {
+      const { countPage, setConsent } = await load();
+      countPage('/');
+      setConsent('dismissed');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'cocotrip_lang', newValue: 'ja' }));
+      countPage('/tours');
+      expect(sent()).toHaveLength(1);
+    } finally {
+      full.mockRestore();
+    }
+  });
 
   it('beforeSend 는 ? 와 # 을 늘 지우고 같은 화면 이름을 쓴다', async () => {
     const { countPage } = await load();

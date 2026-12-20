@@ -71,6 +71,7 @@ export function visitPageName(pathname: string): string | null {
   const path = cleanPath(pathname);
   // safePagePath 는 못 읽는 주소도 '/' 로 돌려준다 — 진짜 홈일 때만 홈으로 센다.
   if (path === '/' && !/^\/+(?:[?#]|$)/.test(pathname)) return null;
+  if (/(?:\d-?){9}/.test(path)) return null; // 전화·예약 번호처럼 긴 숫자 (공개 주소에는 없다)
   if (FIXED_PAGES.includes(path) || /^\/(?:tours|region|guide)\/[a-z0-9-]{1,80}$/.test(path)) return path;
   if (/^\/my-plans\/[^/]+$/.test(path)) return '/my-plans/:planId';
   if (/^\/s\/[^/]+$/.test(path)) return '/s/:id';

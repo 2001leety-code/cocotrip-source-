@@ -303,18 +303,20 @@ describe('privacy policy articles', () => {
     for (const fact of facts) expect(line).toContain(fact);
   });
 
-  // What the card promises: the start day, "unless you press <dismiss>", and the European rule.
+  // What the card promises: the start day, "until you press <dismiss>", and the European time zone rule.
   it.each([
-    ['en', 'December 27', (b: string) => `unless you press ${b}`, 'in Europe, only after you accept'],
-    ['ko', '12월 27일부터', (b: string) => `'${b}'를 누르지 않으면`, '유럽은 동의하신 뒤에만'],
-    ['ja', '12月27日から', (b: string) => `「${b}」を押さない限り`, 'ヨーロッパでは同意した後のみ'],
-    ['zh', '自12月27日起', (b: string) => `除非您点击「${b}」`, '欧洲仅在您同意后'],
-  ] as const)('the cookie card says when and unless what visits are counted without cookies (%s)', (lang, day, unless, europe) => {
+    ['en', 'From December 27, 2026,', (b: string) => `until you press ${b}`, "if your device's time zone is in Europe, only after you accept"],
+    ['ko', '2026년 12월 27일부터', (b: string) => `'${b}'를 누르기 전까지`, '기기 시간대가 유럽이면 동의하신 뒤에만'],
+    ['ja', '2026年12月27日から', (b: string) => `「${b}」を押すまで`, '端末のタイムゾーンがヨーロッパの場合は同意した後のみ'],
+    ['zh', '自2026年12月27日起', (b: string) => `在您点击「${b}」之前`, '如果您设备的时区在欧洲，仅在您同意后'],
+  ] as const)('the cookie card says from when until when visits are counted without cookies (%s)', (lang, day, until, europe) => {
     expect(VISIT_COUNT_START).toBe('2026-12-27');
     const card = cookieBanner(lang);
     for (const text of [card.bodyShort, card.bodyBefore]) {
-      for (const part of [day, unless(card.dismiss), europe]) expect(text).toContain(part);
+      for (const part of [day, until(card.dismiss)]) expect(text).toContain(part);
     }
+    // the rule is the device's time zone, not where the visitor is; the phone text leaves it to the policy
+    expect(card.bodyBefore).toContain(europe);
   });
 
   it('the upcoming-change notice runs until the effective date begins in Korea (UTC+9)', () => {

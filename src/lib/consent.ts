@@ -119,7 +119,9 @@ export function onConsentChange(fn: (state: ConsentState) => void): () => void {
     }
     fn(readConsent());
   };
-  const otherTab = () => {
+  const otherTab = (e: Event) => {
+    // 다른 값(언어 등)의 변경은 무시 — 저장이 막혀 메모리에만 있는 '닫기'가 빈 값으로 덮이지 않게.
+    if (e instanceof StorageEvent && e.key && e.key !== STORAGE_KEY) return;
     // 다른 탭의 변경이 진실 — 메모리를 저장소 값으로 다시 맞춘다.
     // 세대 증가는 여기서 하지 않는다. 아래 모듈 리스너가 storage 이벤트당 정확히 1회 올린다.
     memoryState = readStored();
