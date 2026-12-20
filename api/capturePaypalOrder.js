@@ -503,6 +503,8 @@ export default async function handler(req, res) {
           replayBody = { ...replayBody, orderID, finalized: true, paymentStatus: 'REFUNDED', refundID: proof.refundIDs.join('+') };
         }
       }
+      // Concert van: another member at the browser that made the order learns that it is booked, not which concert.
+      if (replayBody.data && mustHideContact(_recoverySnapshot, _askerUid, acquired.lock.intent)) replayBody.data = { ...replayBody.data, concertVan: undefined };
       res.writeHead(stored.status || 200, JSON_CORS);
       return res.end(JSON.stringify(replayBody));
     }
@@ -1473,14 +1475,15 @@ export default async function handler(req, res) {
     // 4. 결제·예약 확정 응답. 후속 실패는 durable queue가 별도로 재처리한다.
     // Concert van: what was booked, for the confirmation screen. In both answers, so a check after a reload shows it too.
     const vanAnswer = _snapVan ? { concertVan: { ..._snapVan.concertVan, roundtrip: _snapVan.pickupTime !== '' } } : {};
+    const anotherMember = mustHideContact(_recoverySnapshot, _askerUid, intent);
     const successBody = _ok({
       orderID,
-      ...vanAnswer,
+      ...(anotherMember ? {} : vanAnswer),
       // 2026-12-11 ①: cleaned booker (form) values for the confirmation screen ('' → screen shows the payer).
       //   Live answer to the paying caller only; the replay record below stays contact-free.
       //   2026-12-20: a member's contact data goes to that member's verified sign-in only.
       //   Concert van: paid by a request that did not make the order → its account is not kept, so nobody is shown that payer later.
-      ...(mustHideContact(_recoverySnapshot, _askerUid, intent) || (_snapVan && attempt.recovering && attempt.lock.intentProven === false) ? {} : {
+      ...(anotherMember || (_snapVan && attempt.recovering && attempt.lock.intentProven === false) ? {} : {
         payerEmail,
         payerName,
         bookerName: joinContactName(bookerLastName, bookerFirstName),

@@ -408,7 +408,7 @@ describe('while a payment is being confirmed', () => {
 
   it('an unfinished payment names its own concert, also when the form shows another one and after a reload', async () => {
     const first = await show();
-    const label = `Fixture One · KSPO DOME · 2027-01-02 18:00 · ${c.roundtrip}, ${c.pickup} 14:30`;
+    const label = `Fixture One KSPO DOME 2027-01-02 18:00 ${c.roundtrip}, ${c.pickup} 14:30`;
     fireEvent.click(await complete(ROUND, 'Fixture One', 0, '14:30'));
     await waitFor(() => expect(buttons.length).toBeGreaterThan(0));
     answer(202, { ok: false, code: 'PAYMENT_RECOVERY_PENDING', finalized: false, orderID: 'ORD-1', paymentStatus: 'CAPTURE_UNKNOWN' });

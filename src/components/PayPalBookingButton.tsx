@@ -1255,7 +1255,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         </div>
         {notice && <p role="status" className="text-xs text-amber-200">{notice}</p>}
         <div className="flex justify-between text-xs text-white/70"><span>{rc.order}</span><span className="font-mono text-white/90">{recovery.orderID}</span></div>
-        {concertVan && recovery.label && !recovery.authRequired && recovery.labelFor === (authUserId || '') && <p className="text-xs text-white/90">{recovery.label}</p>}
+        {concertVan && recovery.label && !recovery.authRequired && recovery.labelFor === (authUserId || '') && <p className="text-xs text-white/90 whitespace-pre-line">{recovery.label}</p>}
         {error && <p className="text-xs text-red-300">{error}</p>}
         <div className="flex gap-2">
           <button type="button" onClick={checkSameOrder} disabled={reconciling || (!!concertVan && capturing) || recovery.authRequired === true}

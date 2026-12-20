@@ -373,7 +373,7 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
                       pickupTime={wantsRoundtrip ? pickup : ''}
                       userEmail={userEmail}
                       onVanState={onPay}
-                      vanLabel={[show.artist, venueOf(show), `${date} ${showTime}`, wantsRoundtrip ? `${c.roundtrip}, ${c.pickup} ${pickup}` : c.return].join(' · ')}
+                      vanLabel={[show.artist, venueOf(show), `${date} ${showTime}`, wantsRoundtrip ? `${c.roundtrip}, ${c.pickup} ${pickup}` : c.return].join('\n')}
                       vanRows={(booked) => [...concertVanBookedRows(booked, language), [c.ride, booked.roundtrip ? c.roundtrip : c.return]]}
                       concertVan={{ concertId: show.id, showDate: date, showTime, venueKey: show.venueKey, hotelName, hotelAddress, phone: phoneNumber, ...(wantsRoundtrip ? { pickupTime: pickup } : {}) }}
                     />

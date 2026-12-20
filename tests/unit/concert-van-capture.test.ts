@@ -253,6 +253,20 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     expect(JSON.stringify(seen.body)).not.toMatch(/payerName|bookerName|bookerEmail|@/);
   });
 
+  it.each([0, 3])('a member paid, then another member asks at the same browser (booking writes failed: %i): booked, but not which concert', async (failures) => {
+    seed(code, { ownerUid: 'owner-1' });
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
+    for (let i = 0; i < failures; i++) db.failNext('bookings/');
+    expect((await call(LIES, { authorization: 'Bearer owner-1' })).status).toBe(failures ? 202 : 200);
+    const asks = (uid: string) => call({ orderID: ORDER, reconcile: true }, { authorization: `Bearer ${uid}` });
+    for (let i = 0; i < 2; i++) {
+      const other = await asks('another-member');
+      expect(other).toMatchObject({ status: 200, body: { finalized: true, data: { orderID: ORDER } } });
+      expect(JSON.stringify(other.body)).not.toMatch(/concertVan|Fixture|payerEmail|2027/);
+    }
+    expect(await asks('owner-1')).toMatchObject({ status: 200, body: { data: { concertVan: { artist: 'Fixture One' } } } });
+  });
+
   it('the e-mail and the account of a request that did not make the order are not tied to its hotel and phone', async () => {
     const mails = { bookerEmail: 'other@example.invalid', bookerFirstName: 'OTHER', bookerLastName: 'GUEST' };
     seed(code);

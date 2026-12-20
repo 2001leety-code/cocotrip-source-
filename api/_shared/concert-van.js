@@ -82,13 +82,16 @@ function hotelText(name, address) {
 /** A number we can call: "+country code …" or a Korean number starting with 0 (090… without a country code is a phone in Japan, not here). */
 function phoneText(value) {
   const phone = text(value).normalize('NFKC').trim();
-  const digits = phone.replace(/\D/g, '');
+  const digits = phone.replace(/\D/g, '').replace(/^820/, '82'); // "+82 (0)10 …"
   if (!/^(?:\+|0(?:1|2|[3-6]\d|[57]0))[\d ()-]+$/.test(phone)) return '';
   // A Korean mobile is 010 + 8 digits (+82 10 + 8); other Korean numbers have 9 to 11 digits.
   const enough = digits.startsWith('010') ? digits.length === 11 : digits.startsWith('8210') ? digits.length === 12
     : digits.length >= 8 && digits.length <= (digits[0] === '0' && phone[0] !== '+' ? 11 : 15);
   return enough ? phone : '';
 }
+
+/** 7 guests need the 9-seat Staria (same rule as vehiclePassengerCap in vehicleInfo.ts). The price does not change. */
+const vanFor = (passengers) => (passengers > 6 ? 'staria_9' : 'staria');
 
 /**
  * Checks a create-order request. Reads from the request: productType, passengers, expectedUSD (presence only — the amount is
@@ -141,8 +144,7 @@ export function checkConcertVanOrder({ spec, concerts, body, now = new Date() })
     ok: true,
     order: {
       productType, krw, passengers, showDate: show.showDate, artist: show.artist,
-      // 7 guests need the 9-seat Staria (same rule as vehiclePassengerCap in vehicleInfo.ts). The price does not change.
-      vehicle: passengers > 6 ? 'staria_9' : 'staria',
+      vehicle: vanFor(passengers),
       // Order snapshot fields. Hotel and phone stay top-level: the retention sweep clears these keys, and only top-level ones.
       snapshot: {
         tourTime,
@@ -181,7 +183,8 @@ export function concertVanBookingFields(snapshot) {
   if (!code) return null;
   const { concertVan, tourTime, pickupTime, pickupLocation, dropoffLocation, customerPhone, passengers, vehicle, dateStart } = snapshot;
   const timesOk = code === CONCERT_VAN_RETURN ? pickupTime === '' && !!concertVan && tourTime === concertVan.showTime : !!hhmm(pickupTime) && tourTime === pickupTime;
-  if (!validFacts(concertVan) || dateStart !== concertVan.showDate || !timesOk || ![pickupLocation, dropoffLocation, customerPhone, vehicle].every((s) => text(s) !== '') || !(Number.isInteger(passengers) && passengers > 0)) return false;
+  if (!validFacts(concertVan) || dateStart !== concertVan.showDate || !timesOk || ![pickupLocation, dropoffLocation, customerPhone].every((s) => text(s) !== '')
+    || !(Number.isInteger(passengers) && passengers > 0) || vehicle !== vanFor(passengers)) return false;
   return { concertVan, tourDate: dateStart, tourTime, pickupTime, pickupLocation, dropoffLocation, customerPhone, paxCount: passengers, vehicleType: vehicle };
 }
 
