@@ -317,7 +317,11 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(_err('The original checkout session is required for this order', 'RECOVERY_AUTH_REQUIRED')));
     }
     // 공연 전용 밴 예약에는 주문 사본의 호텔·전화가 들어간다 → 이 주문을 만든 브라우저도 주인도 아닌 요청의 이메일·계정에는 잇지 않는다.
-    if (_snapVan && !_sameOrderProven) { userEmail = ''; verifiedBuyerUid = null; }
+    //   회원 이메일은 요청에 적힌 값이 아니라 로그인 확인 값만 쓴다(없으면 비움).
+    if (_snapVan) {
+      userEmail = (_sameOrderProven && await verifyTokenEmail(req.headers?.authorization)) || '';
+      if (!_sameOrderProven) verifiedBuyerUid = null;
+    }
     if (_otherMember && !_sameOrderProven) {
       // Neither the owner nor the browser that made the order: one answer, whether or not a record exists yet. "Not captured"
       //   would clear the screen's pointer while the owner's own capture may still be on its way → a second payment.
@@ -910,6 +914,7 @@ export default async function handler(req, res) {
             productType: product || '', tourDate: tourDate || '', tourTime: tourTime || '',
             paxCount: paxCount || 0, pickupLocation: pickupLocation || '', dropoffLocation: dropoffLocation || '',
             vehicleType: vehicleType || '', airport: airport || null,
+            ...(_snapVan ? { concertVan: _snapVan.concertVan, pickupTime: _snapVan.pickupTime, customerPhone } : {}),
             // 🔴 F2: 운영자 해결 화면은 **결제된** 슬롯을 봐야 한다 — body 주장이 아니라 스냅샷 바인딩.
             tourId: (_snapSlot && _snapSlot.tourId) || null,
             tourSlotId: (_snapSlot && _snapSlot.slotId) || null,

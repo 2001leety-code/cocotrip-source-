@@ -13,7 +13,7 @@ vi.mock('firebase-admin/firestore', async () => {
   const { TS } = await import('./helpers/payment-recovery-fixture');
   return { FieldValue: { serverTimestamp: () => TS } };
 });
-vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ verifyIdToken: async (token: string) => ({ uid: token }) }) }));
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ verifyIdToken: async (token: string) => ({ uid: token, email: `${token}@Example.invalid` }) }) }));
 vi.mock('firebase-admin/app', () => ({ getApps: () => [{}] }));
 vi.mock('../../api/_shared/paypal.js', () => ({ getPaypalAccessToken: async () => { effects.duringLogin(); return { accessToken: 'tok', baseUrl: 'https://paypal.invalid' }; }, resolveIsSandbox: () => false }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => effects.store.db }));
@@ -267,7 +267,23 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     seed(code, { ownerUid: 'owner-1' });
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
     expect((await call(LIES, { cookie: '', authorization: 'Bearer owner-1' })).status).toBe(200);
-    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ userEmail: 'buyer@example.invalid', uid: 'owner-1' });
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ userEmail: 'owner-1@example.invalid', uid: 'owner-1' }); // the address of the sign-in, not the one in the request
+
+    db = memoryDb();
+    effects.store.db = db.db;
+    seed(code);
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '74.00') } });
+    expect((await call()).status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}`), 'signed out: an address in the request is nobody we know').toMatchObject({ userEmail: '', uid: null });
+  });
+
+  it('PayPal took another amount: the operator gets the whole ride to book by hand', async () => {
+    seed(code);
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '70.00') } });
+    expect((await call()).status).toBe(202);
+    const { concertVan, pickupTime, customerPhone } = vanBooking(code);
+    expect(db.rows.get(`payment_reviews/${ORDER}`)).toMatchObject({ bookingPayload: { concertVan, pickupTime, customerPhone } });
+    expect(db.rows.has(`bookings/${ORDER}`)).toBe(false);
   });
 
   it('an order copy without hotel and phone is never charged, by a same-order check neither', async () => {

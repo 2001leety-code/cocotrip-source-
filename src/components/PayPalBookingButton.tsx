@@ -153,7 +153,7 @@ interface Props {
   concertVan?: { concertId: string; showDate: string; showTime: string; venueKey: string; hotelName: string; hotelAddress: string; phone: string; pickupTime?: string };
   /** Concert van: what the section around the button must know. `held` = an order is open or unresolved (the clock must not take the form away), `locked` = the payment is being confirmed. */
   onVanState?: (state: ConcertVanPayState) => void;
-  /** Concert van: this order as [name, value] rows. Kept in this browser with the payment (the form may show another concert by then), for the notice and the confirmation. */
+  /** Concert van: this order as [name, value] rows, for the notice of an unfinished payment and the confirmation (the form may show another concert by then). See keepFacts. */
   vanFacts?: [string, string][];
 }
 
@@ -198,6 +198,23 @@ const TEST_ACCOUNTS: string[] = ['2001leety@gmail.com'];
 
 function currentUid(): string | null { return firebaseAuth.currentUser?.uid || null; }
 function safeCanStart(fn: () => boolean): boolean { try { return fn() === true; } catch { return false; } }
+
+// Concert van: which concert an order was for. The server names it in no answer; only this tab keeps it, for the person who ordered
+//   (member id, '' = signed out). Signing out leaves the page, closing the tab ends it: the next person never reads it.
+const FACTS_KEY = 'cocotrip:concert-van-order';
+interface KeptFacts { orderID: string; uid: string; facts: [string, string][] }
+let keptFacts: KeptFacts | null = null; // storage full or off → at least until a reload
+function keepFacts(orderID: string, facts: [string, string][]) {
+  keptFacts = { orderID, uid: currentUid() || '', facts };
+  try { sessionStorage.setItem(FACTS_KEY, JSON.stringify(keptFacts)); } catch { /* see keptFacts */ }
+}
+function readFacts(orderID: string, uid: string): [string, string][] {
+  try {
+    const wanted = (kept: KeptFacts | null) => !!kept && kept.orderID === orderID && kept.uid === uid;
+    const kept = wanted(keptFacts) ? keptFacts : JSON.parse(sessionStorage.getItem(FACTS_KEY) || 'null') as KeptFacts | null;
+    return kept && wanted(kept) ? kept.facts.map(([name, value]) => [String(name), String(value)]) : [];
+  } catch { return []; }
+}
 
 function FactRows({ facts, className = '' }: { facts: [string, string][]; className?: string }) {
   return facts.map(([name, value]) => (
@@ -301,7 +318,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       }
       clearRecovery(orderID);
       const result = outcome.data as { payerName?: string; payerEmail?: string; bookerName?: string; bookerEmail?: string; amount?: string };
-      const facts = held && held.orderID === orderID && held.facts && held.factsFor === (currentUid() || '') ? held.facts : [];
+      const facts = concertVan ? readFacts(orderID, currentUid() || '') : [];
       if (fresh) {
         void posthogTrack('payment_completed', { planType: productType, amount: priceKRW, currency: 'KRW' });
         trackPaidConversion({ transactionId: orderID, productType, value: checkoutAmountUSD, currency: 'USD' });
@@ -726,7 +743,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         captureInFlight.current = true;
         setCapturing(true);
         // Pointer first — if the capture request vanishes (tab close, network), the order is still known.
-        rememberRef.current({ orderID: data.orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType, ...(vanFactsRef.current ? { facts: vanFactsRef.current, factsFor: currentUid() || '' } : {}) });
+        rememberRef.current({ orderID: data.orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType });
+        if (vanFactsRef.current) keepFacts(data.orderID, vanFactsRef.current);
         try {
           // PR-J fix: 글로벌 프로모 코드 (COCO5/COCO10/EARLY50) 사용량 increment 는
           // capturePaypalOrder runTransaction (L176-194) 가 처리. 여기서 promoCode 를
@@ -1258,7 +1276,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         </div>
         {notice && <p role="status" className="text-xs text-amber-200">{notice}</p>}
         <div className="flex justify-between text-xs text-white/70"><span>{rc.order}</span><span className="font-mono text-white/90">{recovery.orderID}</span></div>
-        {concertVan && recovery.facts && !recovery.authRequired && recovery.factsFor === (authUserId || '') && <div className="space-y-2"><FactRows facts={recovery.facts} className="text-xs" /></div>}
+        {concertVan && !recovery.authRequired && <div className="space-y-2 empty:hidden"><FactRows facts={readFacts(recovery.orderID, authUserId || '')} className="text-xs" /></div>}
         {error && <p className="text-xs text-red-300">{error}</p>}
         <div className="flex gap-2">
           <button type="button" onClick={checkSameOrder} disabled={reconciling || (!!concertVan && capturing) || recovery.authRequired === true}

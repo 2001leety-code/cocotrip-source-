@@ -95,12 +95,6 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
   const [hotel, setHotel] = useState<AddressResult | null>(null);
   const [phone, setPhone] = useState('');
   const [phoneLeft, setPhoneLeft] = useState(false);
-  // Another member signs in on the open page: hotel and phone belong to the one before. Signing in as a guest keeps what was typed.
-  const [member, setMember] = useState(userEmail);
-  if (member !== userEmail) {
-    setMember(userEmail);
-    if (member) { setHotel(null); setPhone(''); setPhoneLeft(false); }
-  }
 
   // Arriving from a link to this section. The wizard above loads in parts and pushes the section down,
   // so stay on it until the guest does something, or three seconds pass.

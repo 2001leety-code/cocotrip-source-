@@ -79,8 +79,8 @@ function hotelText(name, address) {
   return text(name).length <= 200 && text(address).length <= 200 && cleanPickupText(hotel) === hotel ? hotel : '';
 }
 
-/** Complete Korean numbers as dialled at home: mobile 010 + 8 digits, Seoul 02 + 7 or 8, other areas 0xx + 7 or 8, internet 070 + 8, personal 050x + 7 or 8. */
-const KOREAN_PHONE = /^0(?:10\d{8}|2\d{7,8}|[3-6]\d{8,9}|50\d{9}|70\d{8})$/;
+/** Complete Korean numbers as dialled at home: mobile 010 + 8 digits, Seoul 02 + 7 or 8, other areas 031 … 064 + 7 or 8, internet 070 + 8, personal 050x + 7 or 8. */
+const KOREAN_PHONE = /^0(?:10\d{8}|2\d{7,8}|(?:3[1-3]|4[1-4]|5[1-5]|6[1-4])\d{7,8}|50\d{8,9}|70\d{8})$/;
 
 /** A number we can call: "+country code …" or a Korean number starting with 0 (090… without a country code is a phone in Japan, not here). */
 function phoneText(value) {

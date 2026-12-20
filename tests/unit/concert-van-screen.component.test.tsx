@@ -84,6 +84,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T13:00:00Z') }); // 22:00 on 30 December in Korea
   vi.clearAllMocks();
   localStorage.clear();
+  sessionStorage.clear();
   fake.concerts = CONCERTS;
   fake.coupons = [];
   fake.user = null;
@@ -432,29 +433,30 @@ describe('while a payment is being confirmed', () => {
     expect(dialog.textContent).not.toContain('Fixture Two');
   });
 
-  it('someone else at this browser: the warning stays, the concert, the hotel and the phone of the one before do not', async () => {
+  it('someone else at this browser: the warning stays, the concert of the one before does not', async () => {
     fake.user = { uid: 'one' };
     const first = await show('en', 'one@example.invalid');
     fireEvent.click(await complete(ROUND, 'Fixture One', 0, '14:30'));
     await waitFor(() => expect(buttons.length).toBeGreaterThan(0));
-    let reply: () => void = () => {};
-    fake.authFetch.mockImplementation(() => new Promise((done) => { reply = () => done({ ok: false, status: 202, json: async () => ({ ok: false, code: 'PAYMENT_RECOVERY_PENDING', finalized: false, orderID: 'ORD-1', paymentStatus: 'CAPTURE_UNKNOWN' }) }); }));
-    let captured: Promise<void> = Promise.resolve();
-    act(() => { captured = buttons[0].onApprove({ orderID: 'ORD-1' }); });
-    // The account changes while the payment is on its way, on the open page.
-    fake.user = { uid: 'two' };
-    first.rerender(page('two@example.invalid'));
-    expect(screen.queryByText('Guest Name Hotel')).toBeNull();
-    expect((screen.getByLabelText(c.phone) as HTMLInputElement).value).toBe('');
-    await act(async () => { reply(); await captured; });
-    const seen = () => document.body.textContent!.includes('Fixture One Tour') && document.querySelector('.customer-paypal-recovery, [role="dialog"]')!.textContent!.includes('Fixture One');
-    expect(button('Check this order')).toBeEnabled();
-    expect(seen()).toBe(false);
+    answer(202, { ok: false, code: 'PAYMENT_RECOVERY_PENDING', finalized: false, orderID: 'ORD-1', paymentStatus: 'CAPTURE_UNKNOWN' });
+    await act(() => buttons[0].onApprove({ orderID: 'ORD-1' }));
+    expect(JSON.stringify({ ...localStorage }), 'what outlives the tab names the order, not the concert').toMatch(/^(?!.*(Fixture|KSPO|14:30)).*ORD-1/);
+    // Signing out leaves the page (Header.tsx); another member signs in and opens it again in the same tab.
+    first.unmount();
+    for (const user of [null, { uid: 'two' }]) {
+      cleanup();
+      fake.user = user;
+      await show();
+      fireEvent.click(row('Fixture Two'));
+      fireEvent.click(button(new RegExp(`^${c.roundtrip}`)));
+      await screen.findByRole('button', { name: 'Check this order' }, { timeout: 15_000 });
+      expect(document.querySelector('.customer-paypal-recovery')!.textContent).not.toMatch(/Fixture|KSPO|14:30/);
+    }
     answer(200, final());
     fireEvent.click(button('Check this order'));
     const dialog = await screen.findByRole('dialog');
     expect(dialog.textContent).toContain('ORD-1');
-    expect(dialog.textContent).not.toMatch(/Fixture One|Guest Name Hotel|KSPO|2027/);
+    expect(dialog.textContent).not.toMatch(/Fixture|Guest Name Hotel|KSPO|14:30/);
   });
 
   it('the confirmation is open when the account changes: name, concert and pickup go', async () => {
@@ -472,10 +474,11 @@ describe('while a payment is being confirmed', () => {
     expect(dialog()).not.toMatch(/Fixture One|Guest Name Hotel|14:30|p@example/);
   });
 
-  it('a pointer saved without facts, or with broken ones, still shows the notice', async () => {
+  it('broken facts in the tab storage: the notice is still there', async () => {
     for (const facts of [undefined, 'x', [1, ['a']], {}]) {
       cleanup();
-      localStorage.setItem('cocotrip:payment-recovery:single', JSON.stringify({ orderID: 'ORD-1', flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType: ROUND, updatedAt: 1, facts }));
+      localStorage.setItem('cocotrip:payment-recovery:single', JSON.stringify({ orderID: 'ORD-1', flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType: ROUND, updatedAt: 1 }));
+      sessionStorage.setItem('cocotrip:concert-van-order', JSON.stringify({ orderID: 'ORD-1', uid: '', facts }));
       await show();
       fireEvent.click(row('Fixture Two'));
       fireEvent.click(button(new RegExp(`^${c.roundtrip}`)));
@@ -563,7 +566,8 @@ describe('an order that is no longer the open one', () => {
   });
 
   it('checked again after a reload: the confirmation still shows the day and the hotel pickup step', async () => {
-    localStorage.setItem('cocotrip:payment-recovery:single', JSON.stringify({ orderID: 'ORD-9', flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType: ROUND, updatedAt: 1, factsFor: '', facts: [['Concert', 'Fixture One — Fixture One Tour'], ['Show starts', '2027-01-03 18:00 (Korea time)']] }));
+    localStorage.setItem('cocotrip:payment-recovery:single', JSON.stringify({ orderID: 'ORD-9', flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType: ROUND, updatedAt: 1 }));
+    sessionStorage.setItem('cocotrip:concert-van-order', JSON.stringify({ orderID: 'ORD-9', uid: '', facts: [['Concert', 'Fixture One — Fixture One Tour'], ['Show starts', '2027-01-03 18:00 (Korea time)']] }));
     await show();
     fireEvent.click(row('Fixture One'));
     fireEvent.click(button(new RegExp(`^${c.roundtrip}`)));
