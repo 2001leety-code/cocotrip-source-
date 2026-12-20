@@ -1,7 +1,7 @@
 // CharterNewPage — 위저드 기반 신규 차터 견적/예약 플로우.
 // wizard.onComplete → 결제 패널 전환 (PayPalBookingButton 또는 WhatsApp 견적 요청)
-import { lazy, Suspense, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Sparkles, MessageCircle, Pencil } from 'lucide-react';
 import { Header } from '@/sections/Header';
 import { Footer } from '@/sections/Footer';
@@ -34,7 +34,23 @@ import { ESTIMATE_POLICY_VERSION, type EstimateConsentUpdate } from '@/lib/estim
 import { saveWizardSnapshot } from '@/hooks/useWizardPersistence';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { originCodeLabel, resolveDestinationKeyLabel } from '@/components/charter/destinationDisplayLabels';
+import { customerThemeClass } from '@/lib/customerNight';
+import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
+import '@/lib/creamFonts';
 import '@/styles/editorial-charter-funnel.css';
+import '@/styles/cream-page.css';
+import '@/styles/cream-charter-funnel.css';
+
+// Our own van, cut above the number plate (public/page-heads/ASSET-SOURCES.md).
+const CHARTER_HEAD_PHOTO: HeadPhoto = {
+  src: '/page-heads/staria-1050.webp',
+  srcSet: '/page-heads/staria-640.webp 640w, /page-heads/staria-960.webp 960w, /page-heads/staria-1050.webp 1050w',
+  width: 1050,
+  height: 532,
+  focus390: '50% 40%',
+  focus1280: '50% 25%',
+  kogl: false,
+};
 
 const PayPalBookingButton = lazy(() => import('@/components/PayPalBookingButton').then(({ PayPalBookingButton }) => ({ default: PayPalBookingButton })));
 const RefundPolicyModal = lazy(() => import('@/components/tours/RefundPolicyModal').then(({ RefundPolicyModal }) => ({ default: RefundPolicyModal })));
@@ -57,6 +73,22 @@ export default function CharterNewPage() {
 
   const i18n = getWizardI18n(language);
 
+  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
+  const backLabel = ((t as Record<string, unknown>).charterPage as Record<string, string> | undefined)?.backToHome || 'Home';
+
+  // Cream page: the payment panel replaces the long wizard, so start at its top with the focus
+  // on the title, and the same on the way back (scroll list no. 10). Night stays as it was.
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const paying = completedState !== null;
+  const wasPaying = useRef(paying);
+  useEffect(() => {
+    if (cream && wasPaying.current !== paying) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      titleRef.current?.focus({ preventScroll: true });
+    }
+    wasPaying.current = paying;
+  }, [cream, paying]);
+
   // ── Query prefill ──
   // 지원 포맷:
   //   /charter?origin=ICN&service=airport_transfer&destinationKey=seoul-central
@@ -69,13 +101,22 @@ export default function CharterNewPage() {
   return (
     // 2026-10-07 customer night: 모바일도 라이트 셸(cocotrip-mobile-charter) 대신 데스크톱과 같은 다크 위저드.
     // `.ec-charter` 는 customer-night.css 의 차터 전용 팔레트 매핑 스코프 — 표현만, 로직 무변경.
-    <div className={`ec-charter ${isMobile ? 'm-page' : 'min-h-screen'}`} style={{ background: '#0a0b14' }}>
+    <div className={`ec-charter ${isMobile ? 'm-page' : 'min-h-screen'}`} style={{ background: 'var(--charter-ground, #0a0b14)' }}>
       <Header language={language} t={t} onLanguageChange={changeLanguage} />
 
+      {cream ? (
+        <PageHead language={language} photo={CHARTER_HEAD_PHOTO}>
+          <Link to="/" className="charter-funnel-back"><ArrowLeft aria-hidden="true" />{backLabel}</Link>
+          <div className="charter-funnel-badge">{completedState ? i18n.heroBadgePayment : i18n.heroBadgeNew}</div>
+          <h1 ref={titleRef} tabIndex={-1} className="ph-title">{completedState ? i18n.heroTitlePayment : i18n.heroTitleWizard}</h1>
+          <p className="ph-lead">{completedState ? i18n.heroSubtitlePayment : i18n.heroSubtitleWizard}</p>
+          {!completedState && <div className="ph-actions"><CharterIntroModal /></div>}
+        </PageHead>
+      ) : (
       <section className="charter-funnel-introduction px-4 pb-3 pt-3 text-white sm:px-0 sm:pb-8 sm:pt-24" style={{ background: '#0a0b14' }}>
         <div className="mx-auto max-w-6xl px-4 py-4 sm:py-0">
           <Link to="/" className="charter-funnel-back mb-3 inline-flex items-center gap-1.5 text-xs text-white/55 transition-colors hover:text-white/60 sm:mb-5">
-            <ArrowLeft className="w-3.5 h-3.5" />{((t as Record<string, unknown>).charterPage as Record<string, string> | undefined)?.backToHome ?? 'Home'}
+            <ArrowLeft className="w-3.5 h-3.5" />{backLabel}
           </Link>
           <div className="charter-funnel-badge mb-2 inline-flex items-center gap-1.5 rounded-full border border-[#B668FC]/35 bg-[#B668FC]/08 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#B668FC] sm:mb-4 sm:px-3 sm:text-[11px]">
             <Sparkles className="w-3.5 h-3.5" /> {completedState ? i18n.heroBadgePayment : i18n.heroBadgeNew}
@@ -91,6 +132,7 @@ export default function CharterNewPage() {
           {!completedState && <div className="mt-3"><CharterIntroModal /></div>}
         </div>
       </section>
+      )}
 
       <main className={`mx-auto max-w-6xl px-4 ${isMobile ? 'pb-8' : 'pb-20'}`}>
         {!completedState ? (
@@ -125,7 +167,7 @@ export default function CharterNewPage() {
             차터와 같은 성격(차량+기사)의 상품이므로 위저드 아래에 별도 섹션으로 노출한다.
             공연이 0건이면 배너가 스스로 안내 문구를 렌더한다(무음 아님). */}
         {!completedState && (
-          <section className="mt-10">
+          <section className="charter-funnel-kpop mt-10">
             <KpopShuttleBanner p={(t as unknown as { planner?: Record<string, string | undefined> }).planner ?? {}} />
           </section>
         )}

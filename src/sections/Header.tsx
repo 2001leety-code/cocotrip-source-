@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, lazy, Suspense, useSyncExternalStore, useId } from 'react';
-import { isCustomerNightPath, isHomeChromePath } from '@/lib/customerNight';
+import { customerThemeClass, isHomeChromePath } from '@/lib/customerNight';
+import { HOME_V3 } from '@/lib/homeV3Flag';
 import { Menu, X, MessageCircle, Globe, ChevronDown, ChevronRight, User, FileText, Headphones, Map, Package, LogOut, LogIn, Check, Search, ShieldCheck, Gift, Heart, Clock } from 'lucide-react';
 import {
   DropdownMenu,
@@ -150,12 +151,13 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
   const isAdmin = !!(user?.email && ADMIN_EMAIL && user.email.toLowerCase() === ADMIN_EMAIL);
   const location = useLocation();
   const navigate = useNavigate();
-  // Home and the exact /planner entry wear Home's chrome (home-dope.css).
-  // Every other route keeps the shared night shell.
-  const isHomeChrome = isHomeChromePath(location.pathname);
+  // Radix menus portal to <body>, outside App's theme scope (`.ec-night` / `.ec-cream`) — carry it on the content.
+  const themeClass = customerThemeClass(location.pathname);
+  // Home, the exact /planner entry (home-dope.css) and every cream page (its own sheet) wear
+  // Home's chrome. Every other route keeps the shared night shell.
+  const isHomeChrome = isHomeChromePath(location.pathname) || themeClass === 'ec-cream';
   const homeChrome = isHomeChrome ? ' home-dope-chrome' : '';
-  // Radix menus portal to <body>, outside App's `.ec-night` scope — carry it on the content.
-  const nightPortal = isCustomerNightPath(location.pathname) ? ' ec-night' : '';
+  const nightPortal = themeClass ? ` ${themeClass}` : '';
   // Presentation only: home between 768–1279 collapses the nav into the full-screen
   // menu. `isMobile` still drives every control, handler and permission below.
   const compactHeader = isCompactViewport && isHomeChrome;
@@ -215,28 +217,24 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
 
   // Lock body scroll when mobile menu open (iOS 호환) + signal other components
   useEffect(() => {
-    if (isMobileMenuOpen) {
-      const scrollY = window.scrollY;
-      document.documentElement.dataset.menuOpen = 'true';
-      document.body.style.overflow = 'hidden';
-      document.body.style.position = 'fixed';
-      document.body.style.width = '100%';
-      document.body.style.top = `-${scrollY}px`;
-    } else {
-      const scrollY = document.body.style.top;
-      delete document.documentElement.dataset.menuOpen;
-      document.body.style.overflow = '';
-      document.body.style.position = '';
-      document.body.style.width = '';
-      document.body.style.top = '';
-      if (scrollY) window.scrollTo(0, parseInt(scrollY || '0') * -1);
-    }
+    if (!isMobileMenuOpen) return;
+    const scrollY = window.scrollY;
+    const here = () => window.location.pathname + window.location.search; // the account tabs differ in ?tab= only
+    const openedOn = here();
+    document.documentElement.dataset.menuOpen = 'true';
+    document.body.style.overflow = 'hidden';
+    document.body.style.position = 'fixed';
+    document.body.style.width = '100%';
+    document.body.style.top = `-${scrollY}px`;
     return () => {
       delete document.documentElement.dataset.menuOpen;
       document.body.style.overflow = '';
       document.body.style.position = '';
       document.body.style.width = '';
       document.body.style.top = '';
+      // A fixed body stands at 0: put the reader back, unless a menu link has changed the page. Behind the switch:
+      // today's site lands at the top (its own restore read `body.top` after it was cleared).
+      if (HOME_V3 && here() === openedOn) window.scrollTo({ top: scrollY, behavior: 'instant' });
     };
   }, [isMobileMenuOpen]);
 

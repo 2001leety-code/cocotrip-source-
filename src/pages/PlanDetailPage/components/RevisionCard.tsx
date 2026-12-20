@@ -102,8 +102,8 @@ export function RevisionCard({ plan, planId, token }: RevisionCardProps) {
     if (typeof plan.revisionOf === 'string' && plan.revisionOf) {
       const R = REVISION_RESULT_LABELS[lang];
       return (
-        <div className="mt-8 rounded-2xl overflow-hidden border border-white/10"
-          style={{ background: 'rgba(255,255,255,0.03)' }}>
+        <div className="mt-8 rounded-2xl overflow-hidden border border-white/10 plan-part"
+          style={{ background: 'var(--plan-part-card, rgba(255,255,255,0.03))' }}>
           <div className="px-5 py-4 text-center">
             <div className="flex items-center justify-center gap-2 mb-2">
               <RefreshCw className="w-4 h-4 text-white/40" />
@@ -123,8 +123,8 @@ export function RevisionCard({ plan, planId, token }: RevisionCardProps) {
     // Show exhausted-state card
     const L = EXHAUSTED_LABELS[lang];
     return (
-      <div className="mt-8 rounded-2xl overflow-hidden border border-white/10"
-        style={{ background: 'rgba(255,255,255,0.03)' }}>
+      <div className="mt-8 rounded-2xl overflow-hidden border border-white/10 plan-part"
+        style={{ background: 'var(--plan-part-card, rgba(255,255,255,0.03))' }}>
         <div className="px-5 py-4 text-center">
           <div className="flex items-center justify-center gap-2 mb-2">
             <Lock className="w-4 h-4 text-white/40" />
@@ -285,8 +285,8 @@ export function RevisionCard({ plan, planId, token }: RevisionCardProps) {
 
   return (
     <>
-      <div className="mt-8 rounded-2xl overflow-hidden border border-amber-500/20"
-        style={{ background: 'linear-gradient(135deg, rgba(251,191,36,0.06), rgba(182,104,252,0.04))' }}>
+      <div className="mt-8 rounded-2xl overflow-hidden border border-amber-500/20 plan-part"
+        style={{ background: 'var(--plan-part-card, linear-gradient(135deg, rgba(251,191,36,0.06), rgba(182,104,252,0.04)))' }}>
         <div className="px-5 py-5 text-center">
           <div className="flex items-center justify-center gap-2 mb-2">
             <Sparkles className="w-5 h-5 text-amber-400" />
@@ -310,10 +310,10 @@ export function RevisionCard({ plan, planId, token }: RevisionCardProps) {
               setModalOpen(true);
             }}
             aria-label={lbl.cta}
-            className="w-full min-h-[48px] py-3.5 rounded-xl text-sm font-bold text-white flex items-center justify-center gap-2 transition-all hover:scale-[1.02] active:scale-95 relative z-[1]"
+            className="w-full min-h-[48px] py-3.5 rounded-xl text-sm font-bold text-white flex items-center justify-center gap-2 transition-all hover:scale-[1.02] active:scale-95 relative z-[1] plan-part-go"
             style={{
-              background: 'linear-gradient(135deg, #f59e0b, #B668FC)',
-              boxShadow: '0 4px 20px rgba(245,158,11,0.25)',
+              background: 'var(--plan-part-go, linear-gradient(135deg, #f59e0b, #B668FC))',
+              boxShadow: 'var(--plan-part-go-shadow, 0 4px 20px rgba(245,158,11,0.25))',
               touchAction: 'manipulation',  // 더블탭 줌 무시 → 첫 탭 즉시 인식
               WebkitTapHighlightColor: 'transparent',
             }}

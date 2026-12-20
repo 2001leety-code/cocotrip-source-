@@ -1,0 +1,243 @@
+/*
+ * Header, menus, cookie notice and footer of every cream page outside the home.
+ *
+ * The values are the home's (home-v3-base.css), repeated because that file loads with the
+ * home chunk only: a visitor who opens /tours directly must see the same page as one who
+ * comes from the home. Both files can be loaded at once, in either order, so selectors here
+ * stay weaker than the home's twins (`:where`) and the home always keeps its own rule.
+ */
+
+.ec-cream {
+  --cream-gut: clamp(20px, 3vw, 48px);
+  /* Italiana is Latin only; Korean, Japanese and Chinese fall to the sans chain. */
+  --cream-deco: Italiana, 'Italiana Wait', 'Italiana Wait Android', 'Bodoni Moda', Georgia, 'Noto Sans KR', 'Noto Sans JP', 'Noto Sans SC', sans-serif;
+}
+
+@media (max-width: 767px) {
+  .ec-cream { --cream-gut: 18px; }
+}
+
+.ec-cream .ec-root :focus-visible {
+  outline: 3px solid var(--ecp-charcoal);
+  outline-offset: 3px;
+}
+
+/* ═══ Width ═══ the home runs its header and footer edge to edge; its rule for that also
+   reaches page content once the home has been visited, so the content width is set again. */
+.ec-cream :where(header, footer).ec-no-print .ec-container-wide { max-width: none; padding-inline: var(--cream-gut); }
+.ec-cream main:where(:not(.home-dope)) .ec-container-wide { max-width: var(--ec-container-wide); padding-inline: var(--ec-gutter); }
+
+@media (max-width: 767px) {
+  .ec-cream :where(header).ec-no-print .ec-container-wide { padding-inline: 14px; }
+}
+
+/* ═══ Header shape ═══ the home's: menu in a hairline frame, round button with three lines.
+   Selectors and values are exactly those of home-v3-base.css (cream-chrome.test.ts compares). */
+.ec-cream .home-dope-chrome.ec-root { color: var(--ec-text-primary); }
+.ec-cream .home-dope-chrome:focus-visible { outline: 3px solid var(--ecp-charcoal); outline-offset: 3px; }
+
+.ec-cream header.home-dope-chrome .ec-btn { border-radius: 8px; }
+.ec-cream header.home-dope-chrome nav {
+  padding: 4px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.ec-cream header.home-dope-chrome nav a { border-radius: 8px; color: inherit; font-weight: 700; letter-spacing: 0.02em; }
+
+/* Menu button: three drawn lines in a round glass button; they fold into an X. */
+.ec-cream .home-dope-chrome button:has(> .home-dope-burger) {
+  width: 48px;
+  height: 48px;
+  border: 1px solid color-mix(in srgb, currentColor 38%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: var(--ec-text-primary);
+}
+.ec-cream :where(.home-dope-burger) { position: relative; display: block; }
+.ec-cream .home-dope-chrome .home-dope-burger { width: 18px; height: 12px; }
+.ec-cream .home-dope-chrome .home-dope-burger > span,
+.ec-cream .home-dope-chrome .home-dope-burger::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 18px;
+  height: 1.6px;
+  margin-top: -0.8px;
+  border-radius: 2px;
+  background: currentColor;
+  transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+/* Not on the home: its sheets load in one order. Here home-dope.css can come after this file (tours,
+   then planner), and its `span:first-child { top: 0 }` weighs the same as the rule above. */
+.ec-cream .home-dope-chrome .home-dope-burger[data-open] > span { top: 50%; }
+.ec-cream .home-dope-chrome .home-dope-burger > span:first-child { transform: translateY(-5px); }
+.ec-cream .home-dope-chrome .home-dope-burger > span:last-child { transform: translateY(5px); }
+@media (hover: hover) {
+  .ec-cream .home-dope-chrome button:has(> .home-dope-burger):hover { background: color-mix(in srgb, currentColor 22%, transparent); }
+  .ec-cream .home-dope-chrome button:hover > .home-dope-burger[data-open='false'] > span:first-child { transform: translateY(-5px) scaleX(0.62); transform-origin: left; }
+  .ec-cream .home-dope-chrome button:hover > .home-dope-burger[data-open='false'] > span:last-child { transform: translateY(5px) scaleX(0.62); transform-origin: right; }
+}
+.ec-cream .home-dope-chrome button:active > .home-dope-burger[data-open='false'] > span:first-child { transform: translateY(-2px); }
+.ec-cream .home-dope-chrome button:active > .home-dope-burger[data-open='false'] > span:last-child { transform: translateY(2px); }
+.ec-cream .home-dope-chrome .home-dope-burger[data-open='true']::before { transform: scaleX(0); }
+.ec-cream .home-dope-chrome .home-dope-burger[data-open='true'] > span { top: 50%; }
+.ec-cream .home-dope-chrome .home-dope-burger[data-open='true'] > span:first-child { transform: rotate(45deg); animation: cream-burger-top 0.42s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.ec-cream .home-dope-chrome .home-dope-burger[data-open='true'] > span:last-child { transform: rotate(-45deg); animation: cream-burger-bottom 0.42s cubic-bezier(0.2, 0.7, 0.2, 1); }
+@keyframes cream-burger-top { from { transform: translateY(-5px); } 45% { transform: translateY(0); } }
+@keyframes cream-burger-bottom { from { transform: translateY(5px); } 45% { transform: translateY(0); } }
+
+/* ═══ Header on the head photo ═══ both header tokens are set because Header.tsx switches
+   from one to the other at 20px of scroll. Not while the menu is open (the menu is cream). */
+:where(html[data-hero-top]:not([data-menu-open='true'])) .ec-cream header.ec-no-print {
+  --ec-shell-bg: transparent;
+  --ec-surface-shell-solid: transparent;
+  --ec-surface-page: color-mix(in srgb, var(--ecp-white) 14%, transparent);
+  --ec-text-primary: var(--ecp-white);
+  --ec-text-secondary: var(--ecp-white);
+  --ec-text-muted: var(--ecp-white);
+  --ec-brand: var(--ecp-white);
+  --ec-notice: #f3d9a4; /* as on the home: its rule reaches this header too once it is loaded */
+  --ec-line: transparent;
+  --ec-line-strong: color-mix(in srgb, var(--ecp-white) 55%, transparent);
+  color: var(--ecp-white);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+:where(html[data-hero-top]:not([data-menu-open='true'])) .ec-cream header.ec-no-print :focus-visible { outline-color: var(--ecp-white); }
+:where(html[data-hero-top]:not([data-menu-open='true'])) .ec-cream header.ec-no-print .ec-btn {
+  border-color: color-mix(in srgb, var(--ecp-white) 55%, transparent);
+  background: color-mix(in srgb, var(--ecp-white) 6%, transparent);
+  color: var(--ecp-white);
+}
+:where(html[data-hero-top]:not([data-menu-open='true'])) .ec-cream header.ec-no-print .ec-btn-primary {
+  border-color: color-mix(in srgb, var(--ecp-white) 90%, transparent);
+  background: rgba(14, 13, 12, 0.25); /* dark glass, as on the home */
+}
+
+/* While the menu is open the body is fixed, so a sticky header would sit below the offer bar
+   or scroll away with the page. Pinned, it meets the sheet's top edge. */
+:where(html[data-menu-open='true']) .ec-cream header.ec-no-print { position: fixed; inset: 0 0 auto; }
+
+/* ═══ Full-screen menu ═══ a plain cream sheet, no sky picture. The arrangement below is the
+   home's, rule for rule and in the same order, from home-dope.css. That file is 2,199 lines of
+   the night home, so a page that only needs its menu does not load it; cream-chrome.test.ts
+   keeps the two alike. */
+.ec-cream .home-dope-chrome.home-dope-menu::before { display: none; background: none; }
+
+.ec-cream .home-dope-rail-compact { margin-left: auto; }
+.ec-cream .home-dope-menu-compact { padding-top: 4rem; }
+
+/* Entry only: close stays instant (the panel unmounts). */
+.ec-cream .home-dope-menu__body { position: relative; animation: cream-menu-in 220ms ease-out both; }
+.ec-cream .home-dope-menu__main nav > a { animation: cream-menu-in 220ms ease-out both; }
+.ec-cream .home-dope-menu__main nav > a:nth-child(2) { animation-delay: 30ms; }
+.ec-cream .home-dope-menu__main nav > a:nth-child(3) { animation-delay: 60ms; }
+.ec-cream .home-dope-menu__main nav > a:nth-child(4) { animation-delay: 90ms; }
+.ec-cream .home-dope-menu__main nav > a:nth-child(n + 5) { animation-delay: 120ms; }
+@keyframes cream-menu-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .ec-cream .home-dope-menu__body,
+  .ec-cream .home-dope-menu__main nav > a { animation: none; }
+}
+
+.ec-cream .home-dope-menu__body .ec-eyebrow { margin-bottom: 8px; }
+.ec-cream .home-dope-menu__body .ec-rule { margin-bottom: 0; }
+
+.ec-cream .home-dope-menu__account > * { margin-bottom: 24px; }
+
+.ec-cream .home-dope-menu__main nav > a { min-height: 56px; padding-block: 10px; }
+.ec-cream .home-dope-menu__main nav > a > span > svg { display: none; }
+.ec-cream .home-dope-menu__main nav > a > span > span { font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
+
+.ec-cream .home-dope-menu__groups { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 20px; margin-top: 28px; }
+.ec-cream .home-dope-menu__groups > div { margin-top: 0; min-width: 0; }
+.ec-cream .home-dope-menu__groups a { min-height: 44px; padding-block: 8px; }
+.ec-cream .home-dope-menu__groups a > span { gap: 8px; min-width: 0; }
+.ec-cream .home-dope-menu__groups a > span > svg { width: 16px; height: 16px; flex-shrink: 0; }
+.ec-cream .home-dope-menu__groups a > span > span { font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
+.ec-cream .home-dope-menu__groups a > svg { display: none; }
+
+.ec-cream .home-dope-menu__admin { margin-top: 28px; }
+.ec-cream .home-dope-menu__admin a { min-height: 44px; padding-block: 8px; }
+
+.ec-cream .home-dope-menu__strip { margin-top: 32px; padding-top: 4px; border-top: 1px solid var(--ec-line); }
+.ec-cream .home-dope-menu__strip > div { margin-top: 20px; }
+.ec-cream .home-dope-menu__strip a,
+.ec-cream .home-dope-menu__strip button { min-height: 44px; }
+.ec-cream .home-dope-menu__strip > div > a { padding-block: 8px; }
+.ec-cream .home-dope-menu__strip > div > a > span:not(.ml-auto) { font-size: 14px; }
+.ec-cream .home-dope-menu__strip button[aria-pressed] { min-width: 44px; padding-inline: 14px; }
+.ec-cream .home-dope-menu__strip > div:not(:last-child) > button { padding-block: 8px; }
+
+/* Copyright + legal on one wrapping line; legal links get 44px hit rows. */
+.ec-cream .home-dope-menu__strip > div:last-child { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; padding-top: 12px; }
+.ec-cream .home-dope-menu__strip > div:last-child > p { text-align: left; }
+.ec-cream .home-dope-menu__strip > div:last-child > div { margin-top: 0; flex-wrap: wrap; gap: 0 12px; }
+.ec-cream .home-dope-menu__strip > div:last-child a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; padding-inline: 2px; }
+
+@media (min-width: 768px) {
+  .ec-cream .home-dope-menu__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    grid-template-areas: 'main account' 'main groups' 'main admin' 'strip strip';
+    grid-template-rows: auto auto 1fr auto;
+    column-gap: 32px;
+    align-content: start;
+    max-width: 1040px;
+    margin-inline: auto;
+    padding-inline: 32px;
+  }
+  .ec-cream .home-dope-menu__account { grid-area: account; }
+  .ec-cream .home-dope-menu__main { grid-area: main; }
+  .ec-cream .home-dope-menu__groups { grid-area: groups; margin-top: 0; }
+  .ec-cream .home-dope-menu__admin { grid-area: admin; }
+  .ec-cream .home-dope-menu__strip { grid-area: strip; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; column-gap: 32px; align-items: start; }
+  .ec-cream .home-dope-menu__strip > div:last-child { grid-column: 1 / -1; }
+  .ec-cream .home-dope-menu__main nav > a > span > span { font-size: 22px; }
+}
+
+/* The app-wide purple focus glow on a menu that takes focus itself. */
+.ec-cream[role='menu']:focus {
+  outline: none !important;
+  border-color: var(--ec-line-strong) !important;
+  box-shadow: var(--ec-shadow-overlay) !important;
+}
+
+/* ═══ Cookie notice ═══ only the card, no bar across the page. Same text, buttons, sizes. */
+.ec-cream [role='region'].ec-no-print.fixed { background: transparent; pointer-events: none; }
+.ec-cream [role='region'].ec-no-print.fixed > div { pointer-events: auto; border-color: var(--ec-line-strong); }
+@media (min-width: 768px) {
+  .ec-cream [role='region'].ec-no-print.fixed > div { max-width: min(42rem, calc(100vw - 100px)); margin: 0; }
+}
+@media (min-width: 1000px) {
+  .ec-cream [role='region'].ec-no-print.fixed > div { max-width: 440px; margin: 0 8px 80px auto; }
+}
+
+/* ═══ Tour card ═══ Lato comes in 400 and 700 only, so the card's 500 name fell to the weight
+   of its summary. Here, not in one page's file, so the card is the same on every cream page. */
+.ec-cream .tour-catalog-card h3 { font-weight: 700; }
+
+/* ═══ Footer ═══ and the spacer behind the phone tab bar that continues it */
+.ec-cream > .h-\[72px\] { background: var(--ecp-umber); }
+.ec-cream :where(footer).ec-no-print {
+  --ec-surface-page: var(--ecp-umber);
+  --ec-surface-raised: transparent;
+  --ec-surface-sunken: var(--ecp-umber);
+  --ec-text-primary: var(--ecp-white);
+  --ec-text-secondary: var(--ecp-umber-text);
+  --ec-text-muted: var(--ecp-umber-text);
+  --ec-text-faint: var(--ecp-umber-text);
+  --ec-brand: var(--ecp-white);
+  --ec-line: color-mix(in srgb, var(--ecp-umber-text) 25%, transparent);
+  --ec-line-strong: color-mix(in srgb, var(--ecp-umber-text) 40%, transparent);
+  --ec-button-secondary-fg: var(--ecp-white);
+  --ec-button-secondary-line: color-mix(in srgb, var(--ecp-umber-text) 60%, transparent);
+}
+.ec-cream footer.ec-no-print :focus-visible { outline-color: var(--ecp-white); }
+
+/* The "Moving clouds" switch that Header.tsx adds on /tours has nothing to switch here. */
+.ec-cream[role='menu'] > [role='separator']:has(~ [role='menuitemcheckbox']),
+.ec-cream[role='menu'] > [role='separator']:has(~ [role='menuitemcheckbox']) ~ *,
+.ec-cream .home-dope-menu div:has(> label > input[type='checkbox'][class*='accent-']) { display: none; }

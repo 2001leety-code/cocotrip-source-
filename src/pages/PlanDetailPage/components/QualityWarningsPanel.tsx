@@ -68,7 +68,7 @@ export function QualityWarningsPanel({
   const totalItems = warnings.reduce((s, w) => s + (w.items?.length || 0), 0);
 
   return (
-    <div className="max-w-4xl mx-auto px-4 mt-8" data-testid="quality-warnings-panel">
+    <div className="max-w-4xl mx-auto px-4 mt-8 plan-part" data-testid="quality-warnings-panel">
       <div className="rounded-2xl border border-amber-400/30 bg-amber-400/5 p-4">
         <button
           type="button"

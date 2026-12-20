@@ -1,0 +1,8 @@
+/*
+ * Entry of a cream page (design update 2026-12-19): import it at the top of the page file,
+ * not inside PageHead, so loading and error states that draw no head are cream as well.
+ * The page's own clothes (cream-tours.css …) are imported by the page after this one.
+ */
+@import './customer-cream.css';
+@import './cream-chrome.css';
+@import './page-head.css';

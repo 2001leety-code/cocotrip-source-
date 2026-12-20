@@ -170,7 +170,9 @@ describe('responsive image browser attributes', () => {
   it('changes only image delivery attributes at each original consumer', () => {
     const card = text('src/components/tours/TourCard.tsx');
     expect(card).toContain('source={tour.thumbnail} sizes={TOUR_CARD_IMAGE_SIZES} wideFrom={1200}');
-    expect(card).toContain('alt={title} loading="lazy" decoding="async"');
+    expect(card).toContain("alt={title} loading={onFirstScreen ? 'eager' : 'lazy'} decoding=\"async\"");
+    // Only the first card of the cream list is on the first screen; everything else stays lazy.
+    expect(text('src/pages/ToursPage.tsx')).toContain('onFirstScreen={cream && index === 0}');
     expect(card).toContain('to={`/tours/${tour.slug}`}');
     const service = text('src/sections/home/ServiceModules.tsx');
     expect(service).toContain('source="/hero-banpo.webp" sizes={HOME_FEATURE_IMAGE_SIZES} wideFrom={1024}');

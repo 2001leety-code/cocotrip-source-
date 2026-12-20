@@ -32,6 +32,7 @@ import { useState, lazy, Suspense } from 'react';
 import { Calendar, Users, Check, ChevronRight, Loader2 } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { PayConsentNote } from '@/components/booking/PayConsentNote';
+import '@/styles/cream-booking.css';
 
 // 결제 — PayPalBookingButton (PayPal Smart Buttons) + SDK 차단 시 paypal.me QR fallback 통합 (5/7 복구).
 // 클릭 시점에만 lazy 로드.
@@ -262,7 +263,7 @@ export function InlineBookingCard({
 
   return (
     <div
-      className="mb-6 rounded-2xl p-5 transition-all"
+      className="mb-6 rounded-2xl p-5 transition-all customer-inline-booking"
       style={{
         background: `linear-gradient(135deg, ${a.bg}, rgba(10,16,32,0.95))`,
         border: `1px solid ${a.border}`,

@@ -15,9 +15,12 @@
 import React, { Suspense, lazy } from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { MemoryRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, Link, useLocation, useNavigate } from 'react-router-dom';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
+
+const look = vi.hoisted(() => ({ v3: true }));
+vi.mock('@/lib/homeV3Flag', () => ({ get HOME_V3() { return look.v3; } }));
 
 vi.hoisted(() => {
   (globalThis as unknown as { requestAnimationFrame: unknown }).requestAnimationFrame = () => 0;
@@ -147,6 +150,39 @@ afterEach(() => {
     stubbedRoutes = {};
     expect(unexpected).toEqual([]);
   }
+});
+
+describe('새 페이지의 스크롤 자리', () => {
+  it('새 페이지는 맨 위에서 시작하고, 첫 로드·물음표 뒤만 바뀜·뒤로 가기는 자리를 건드리지 않는다', () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal('scrollTo', scrollTo);
+    function Browser() {
+      const navigate = useNavigate();
+      return <><button onClick={() => navigate(-1)}>back</button><Link to="/beta?tab=2#part">same page</Link></>;
+    }
+    const { container } = render(<MemoryRouter initialEntries={['/alpha']}><Browser /><SiblingRoutes /></MemoryRouter>);
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText('go beta'));
+    expect(container.textContent).toContain('Beta screen');
+    expect(scrollTo.mock.calls).toEqual([[{ top: 0, behavior: 'instant' }]]);
+
+    fireEvent.click(screen.getByText('same page'));
+    fireEvent.click(screen.getByText('back'));
+    fireEvent.click(screen.getByText('back'));
+    expect(container.textContent).toContain('Alpha screen');
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('새 디자인을 끄면 지금 사이트처럼 자리를 건드리지 않는다', () => {
+    look.v3 = false;
+    const scrollTo = vi.fn();
+    vi.stubGlobal('scrollTo', scrollTo);
+    render(<MemoryRouter initialEntries={['/alpha']}><SiblingRoutes /></MemoryRouter>);
+    fireEvent.click(screen.getByText('go beta'));
+    look.v3 = true;
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
 });
 
 describe('라우트 전환은 애니메이션 프레임에 의존하지 않는다 (rAF 죽은 백그라운드 탭)', () => {

@@ -17,7 +17,7 @@ export function CarRentalAd({ region }: CarRentalAdProps) {
 
   return (
     <AffiliateCard payload={{ product: 'car', placement: 'plan_outro_extras', language, city: region.toLowerCase() }}
-      className="rounded-2xl overflow-hidden border border-emerald-500/20 mt-6" style={{ background: 'linear-gradient(135deg, rgba(16,185,129,0.08), rgba(6,182,212,0.05))' }}>
+      className="rounded-2xl overflow-hidden border border-emerald-500/20 mt-6 plan-part" style={{ background: 'var(--plan-part-card, linear-gradient(135deg, rgba(16,185,129,0.08), rgba(6,182,212,0.05)))' }}>
       <div className="px-5 py-4 flex items-center gap-3">
         <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 bg-emerald-500/20 border border-emerald-500/30">
           <Car className="w-5 h-5 text-emerald-400" />
@@ -29,8 +29,8 @@ export function CarRentalAd({ region }: CarRentalAdProps) {
       </div>
       <div className="px-5 pb-4">
         <a href={carLink.url} target="_blank" rel="noopener noreferrer sponsored" onClick={() => trackAffiliateClick({ product: 'car', placement: 'plan_outro_extras', language, city: region.toLowerCase() })}
-          className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold text-white transition-all hover:opacity-90 hover:scale-[1.02] min-h-[44px]"
-          style={{ background: '#0073E6', boxShadow: '0 4px 16px rgba(0,115,230,0.25)' }}>
+          className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold text-white transition-all hover:opacity-90 hover:scale-[1.02] min-h-[44px] plan-part-aff"
+          style={{ background: 'var(--plan-part-aff, #0073E6)', boxShadow: 'var(--plan-part-aff-shadow, 0 4px 16px rgba(0,115,230,0.25))' }}>
           {carLink.label} {'\u2192'}
         </a>
       </div>

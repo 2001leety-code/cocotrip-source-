@@ -221,6 +221,9 @@
           if (!route) return;
           var path = location.pathname.replace(/\/index\.html$/, '/').replace(/(.)\/+$/, '$1');
           if (path === route) return;
+          // 남의 사진 위에 얹혀 있던 머리말이라 글자가 흰색이다 — 사진을 숨기므로 표시도 뗀다(prerender-strip.mjs stampHeroMarks).
+          document.documentElement.removeAttribute('data-hero-top');
+          document.documentElement.removeAttribute('data-hero-inview');
           var style = document.createElement('style');
           style.id = 'cc-route-mismatch';
           var bare = /^\/(mood|admin|community)/.test(path) || path === '/links' || path === '/whatsapp-support' ||

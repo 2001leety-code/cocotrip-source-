@@ -1,0 +1,137 @@
+/*
+ * Plan result parts in cream (src/pages/PlanDetailPage/components: arrival, lodging, departure,
+ * highlights, budget, ads, revision, share ...). Colours, borders and shadows only; every number,
+ * text, link and handler stays the part's own.
+ *
+ * Two ways in, both under .ec-cream so the page without the flag keeps its old colours:
+ *  1. Inline colours read `var(--plan-part-*, <old value>)`. The tokens below are set only here.
+ *  2. Class colours (white-on-dark, violet, cyan ...) are mapped by family inside the part's own
+ *     root class `plan-part`. Portal dialogs carry `ec-cream plan-part-modal` themselves because
+ *     they leave the page wrapper (same way as CharterIntroModal).
+ * No gradient, no purple/pink/blue/navy. Affiliate links are secondary (ink outline).
+ */
+
+.ec-cream {
+  --plan-part-card: var(--ec-surface-raised);
+  --plan-part-edge: 1px solid var(--ec-line);
+  --plan-part-tile: var(--ec-button-primary-bg);
+  --plan-part-tint: var(--ec-surface-sunken);
+  --plan-part-ink: var(--ec-text-primary);
+  --plan-part-star: var(--ec-notice);
+  --plan-part-go: var(--ec-button-primary-bg);
+  --plan-part-go-shadow: none;
+  --plan-part-aff: transparent;
+  --plan-part-aff-shadow: none;
+  --plan-part-fill: var(--ec-button-primary-bg);
+  --plan-part-track: var(--ec-line-strong);
+}
+
+/* ═══ Class colours by family ═══ */
+
+:is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *):is(
+  [class*='text-white'],
+  [class*='text-[#7C5CFC]'], [class*='text-[#B9A4FF]'], [class*='text-[#B668FC]'],
+  [class*='text-cyan-'], [class*='text-blue-'], [class*='text-indigo-'], [class*='text-violet-'],
+  [class*='text-purple-'], [class*='text-pink-'], [class*='text-orange-']
+) { color: var(--ec-text-primary); }
+
+:is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *)[class*='text-white/']:not([class*='text-white/8']):not([class*='text-white/9']) {
+  color: var(--ec-text-muted);
+}
+
+:is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *):is([class*='text-[#FBBC05]'], [class*='text-amber-'], [class*='text-yellow-']) { color: var(--ec-notice); }
+/* Rating: the star keeps the colour, the figure is ink (amber on sand is a hair under 4.5:1). */
+.ec-cream .plan-part span[class*='text-yellow-'] { color: var(--ec-text-primary); }
+:is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *)[class*='text-emerald-'] { color: var(--ec-success); }
+:is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *):is([class*='text-rose-'], [class*='text-red-']) { color: var(--ec-critical); }
+
+/* A cell is white with a hairline, on the page and inside a card alike; only tints become sand. */
+:is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *)[class*='bg-white/'] { background-color: var(--ec-surface-raised); }
+.ec-cream .plan-part .h-1[class*='bg-white/'] { background-color: var(--ec-line-strong); }
+:is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *):is(
+  [class*='bg-[#7C5CFC]'], [class*='bg-[#B668FC]'], [class*='bg-[#FBBC05]'],
+  [class*='bg-cyan-'], [class*='bg-blue-'], [class*='bg-indigo-'], [class*='bg-violet-'],
+  [class*='bg-emerald-'], [class*='bg-rose-'], [class*='bg-yellow-'], [class*='bg-amber-']
+) { background-color: var(--ec-surface-sunken); }
+.ec-cream .plan-part [class*='bg-black/20'] { background-color: var(--ec-surface-raised); }
+/* The part's own card, when its root carries the tint (inquiry card, seasonal banner). */
+.ec-cream .plan-part.rounded-2xl { background-color: var(--ec-surface-raised); }
+
+:is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *):is(
+  [class*='border-white/'], [class*='border-[#7C5CFC]'], [class*='border-[#B668FC]'], [class*='border-[#FBBC05]'],
+  [class*='border-cyan-'], [class*='border-blue-'], [class*='border-indigo-'], [class*='border-violet-'],
+  [class*='border-emerald-'], [class*='border-rose-'], [class*='border-purple-'], [class*='border-pink-'],
+  [class*='border-orange-'], [class*='border-yellow-'], [class*='border-amber-']
+) { border-color: var(--ec-line); }
+:is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *):is(a, button, label)[class*='border-'] { border-color: var(--ec-line-strong); }
+
+:is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *):is([class*='ring-cyan-'], [class*='ring-violet-']) {
+  --tw-ring-color: var(--ec-brand);
+}
+:is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *)[class*='accent-['] { accent-color: var(--ec-brand); }
+:is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *)[class*='placeholder:text-white']::placeholder { color: var(--ec-text-muted); }
+
+/* Inputs and text areas on the white card: white face, line border, readable focus. */
+:is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *):is(input, textarea, select) {
+  background-color: var(--ec-field-bg);
+  border-color: var(--ec-field-line);
+  color: var(--ec-text-primary);
+}
+:is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *):is(input, textarea, select):focus-visible {
+  outline: 2px solid var(--ec-brand);
+  outline-offset: 2px;
+}
+
+/* Highlights strip: its violet-tinted light colours become ink, taupe and sand. */
+.ec-cream .plan-part [class*='text-[#17163d]'] { color: var(--ec-text-primary); }
+.ec-cream .plan-part [class*='text-[#7b719f]'] { color: var(--ec-text-muted); }
+.ec-cream .plan-part [class*='bg-[#efeafc]'] { background-color: var(--ec-surface-sunken); }
+
+/* Dark card faces and gradient fills in the dialogs and the timeline rule. */
+:is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *):is([class*='bg-gradient-'], [class*='bg-[#0f1117]']) {
+  background-image: none;
+  background-color: var(--ec-surface-raised);
+}
+.ec-cream .plan-part .plan-part-rule { background-color: var(--ec-line-strong); }
+.ec-cream.plan-part-modal [class*='shadow-'] { box-shadow: var(--ec-shadow-overlay); }
+
+/* ═══ Pieces that stay light-on-dark ═══ */
+
+/* Icon tile in solid ink: its glyph is white, not ink. */
+.ec-cream .plan-part .plan-part-tile,
+.ec-cream .plan-part .plan-part-tile :is(svg, span) { color: var(--ec-button-primary-fg); }
+
+/* Small badge on the recommended option: white text on the notice colour. */
+.ec-cream .plan-part .plan-part-star { color: var(--ec-button-primary-fg); }
+
+/* Main action of a card or dialog: solid ink, no shadow. */
+:is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *).plan-part-go,
+:is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *).plan-part-go :is(svg, span) { color: var(--ec-button-primary-fg); }
+:is(.ec-cream .plan-part, .ec-cream .plan-part *, .ec-cream.plan-part-modal, .ec-cream.plan-part-modal *).plan-part-go:hover:not(:disabled) { background: var(--ec-button-primary-bg-hover); }
+
+/* Affiliate links: secondary, ink outline, 44px high. */
+.ec-cream .plan-part .plan-part-aff {
+  min-height: 44px;
+  border: 1px solid var(--ec-button-secondary-line);
+  border-radius: var(--ec-button-radius);
+  color: var(--ec-button-secondary-fg);
+}
+.ec-cream .plan-part .plan-part-aff :is(svg, span) { color: inherit; }
+.ec-cream .plan-part .plan-part-aff:hover { border-color: var(--ec-text-primary); background: var(--ec-brand-wash); }
+.ec-cream .plan-part .plan-part-aff:focus-visible { outline: 2px solid var(--ec-brand); outline-offset: 2px; }
+
+/* One corner for every card and cell of the page, the booking cards' own. */
+.ec-cream .plan-part.rounded-2xl,
+:is(.ec-cream .plan-part, .ec-cream.plan-part-modal) :is(.rounded-3xl, .rounded-2xl, .rounded-xl, .rounded-lg):not(.plan-part-tile) { border-radius: var(--ec-card-radius); }
+:is(.ec-cream .plan-part, .ec-cream.plan-part-modal) button:is(.rounded-2xl, .rounded-xl, .rounded-lg):not(.plan-part-tile) { border-radius: var(--ec-button-radius); }
+
+/* Second button of the inquiry card: outlined like the page's other second buttons. */
+.ec-cream .plan-part button[class*='bg-violet-'] { border: 1px solid var(--ec-button-secondary-line); background-color: var(--ec-surface-raised); }
+.ec-cream .plan-part button[class*='bg-violet-']:hover { border-color: var(--ec-text-primary); background-color: var(--ec-brand-wash); }
+
+/* Cards: ink text, no coloured shadow. */
+.ec-cream .plan-part [class*='shadow-['] { box-shadow: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ec-cream .plan-part * { transition: none; }
+}

@@ -1,0 +1,105 @@
+/*
+ * Home V3, package 4 — detail panels (DetailPanel.tsx): photo on top, words below. A phone gets
+ * the whole screen, a desktop the same sheet in the middle with the words in two columns.
+ * The sheet sits in a portal on <body> and carries the cream scope itself.
+ */
+
+/* Over the shared dialog's own look (src/components/ui/dialog.tsx). The phone tab bar is z 200. */
+[data-slot='dialog-content'].v3-panel.ec-cream {
+  inset: 0;
+  z-index: 210;
+  display: block;
+  width: auto;
+  max-width: 1080px;
+  height: fit-content;
+  max-height: calc(100dvh - 2 * clamp(24px, 4vw, 56px));
+  margin: auto;
+  padding: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 4px;
+  background: var(--ecp-cream);
+  color: var(--ecp-charcoal);
+  box-shadow: none;
+  font-family: var(--ecp-font-sans);
+  transform: none;
+  animation: none;
+}
+
+/* Tab bar, cookie notice and chat float above every dialog and cannot be used while one is open. */
+body:has(> .v3-panel) :is(.ec-no-print.fixed, .home-dope-chat-trigger, .home-dope-chat-panel) { visibility: hidden; }
+
+.v3-panel :focus-visible { outline: 3px solid var(--ecp-charcoal); outline-offset: 3px; }
+
+/* A strip without height that stays at the top edge while the sheet scrolls. */
+.v3-panel__bar { position: sticky; z-index: 2; top: 0; height: 0; }
+.v3-panel .v3-panel__bar > .v3-panel__close {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top, 0px));
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid rgba(59, 58, 56, 0.2);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ecp-charcoal);
+  cursor: pointer;
+}
+
+.v3-panel .v3-photo { height: clamp(200px, 40dvh, 400px); }
+
+.v3-panel__body { display: grid; grid-template: 'head list' auto 'next list' 1fr / minmax(0, 0.9fr) minmax(0, 1.1fr); column-gap: clamp(32px, 5vw, 64px); padding: 44px 76px 48px 48px; /* right: the close button never covers a word */ }
+.v3-panel__head { grid-area: head; }
+.v3-panel__list { grid-area: list; }
+.v3-panel__next { grid-area: next; }
+
+.v3-panel .ec-eyebrow,
+.v3-panel h3 { color: var(--ecp-taupe); font-family: inherit; font-size: 14px; font-weight: 700; line-height: 1.3; letter-spacing: 0.05em; text-transform: uppercase; }
+.v3-panel__tag { width: fit-content; padding: 4px 10px; border-radius: 8px; background: #fff; color: var(--ecp-taupe); font-size: 14px; font-weight: 700; }
+.v3-panel .v3-panel__title { margin: 12px 0 16px; font-family: var(--v3-deco); font-size: clamp(44px, 5vw, 64px); font-weight: 400; line-height: 0.95; text-transform: uppercase; text-wrap: balance; }
+.v3-panel .v3-panel__intro { color: inherit; font-size: 17px; line-height: 1.6; }
+
+.v3-panel__list h3 { margin: 0 0 10px; }
+.v3-panel__list ul + h3 { margin-top: 28px; }
+.v3-panel__list :is(ul, ol) { margin: 0; padding: 0; border-bottom: 1px solid var(--ec-line); list-style: none; }
+.v3-panel__list li { padding: 11px 0; border-top: 1px solid var(--ec-line); font-size: 16px; line-height: 1.6; }
+.v3-panel__list li > b { display: block; font-size: 17px; }
+.v3-panel__day { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; }
+/* Sans: Italiana draws the figure 1 like a dotless i. */
+.v3-panel__list .v3-panel__day > b { font-family: inherit; font-size: 20px; font-weight: 700; line-height: 1.3; }
+
+.v3-panel__next { display: flex; flex-direction: column; align-items: flex-start; align-self: start; gap: 12px; margin-top: 28px; padding: 22px; border-radius: 4px; background: #fff; }
+.v3-panel__next > p:not(.ec-eyebrow) { font-size: 15px; line-height: 1.55; }
+.v3-panel__separate { width: 100%; margin-top: 6px; padding-top: 18px; border-top: 1px solid var(--ec-line); }
+.v3-panel__separate > p:not(.ec-eyebrow) { margin: 8px 0 14px; font-size: 16px; line-height: 1.6; }
+.v3-panel .v3-btn { text-align: left; }
+/* On white the see-through ink of the home button reads as a grey, switched-off one. */
+.v3-panel .v3-btn--dark { background: var(--ecp-charcoal); }
+/* A link of two lines: an ordinary underline, not the short centred line. */
+.v3-panel .v3-ul { text-decoration: underline; text-underline-offset: 4px; }
+.v3-panel .v3-ul::after { content: none; }
+
+/* Translated names: the device's own letters, smaller, with room between lines. */
+html:is([lang='ko'], [lang='ja'], [lang='zh']) .v3-panel .v3-panel__title { font-family: inherit; font-size: clamp(32px, 3.6vw, 46px); line-height: 1.25; }
+html:is([lang='ko'], [lang='ja'], [lang='zh']) .v3-panel .v3-panel__day > b { font-family: inherit; font-size: 19px; line-height: 1.4; }
+html[lang='ko'] .v3-panel { word-break: keep-all; }
+html[lang='ja'] .v3-panel { line-break: strict; word-break: auto-phrase; }
+
+@media (max-width: 900px) {
+  [data-slot='dialog-content'].v3-panel.ec-cream { max-width: none; height: 100dvh; max-height: none; border-radius: 0; }
+  .v3-panel .v3-photo { height: auto; max-height: 45dvh; aspect-ratio: 16 / 10; }
+  .v3-panel__body { display: block; padding: 26px 18px calc(28px + env(safe-area-inset-bottom, 0px)); }
+  .v3-panel__list { margin-top: 28px; }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .v3-panel__close svg { transition: transform 0.35s var(--v3-ease); }
+  .v3-panel__close:hover svg { transform: rotate(90deg); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot='dialog-content'].v3-panel.ec-cream { animation: v3-panel-in 0.45s var(--v3-ease); }
+}
+@keyframes v3-panel-in { from { opacity: 0; transform: translateY(14px); } }

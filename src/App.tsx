@@ -9,7 +9,7 @@ import { Header } from '@/sections/Header';
 import { PromoBanner } from '@/components/PromoBanner';
 import { PromoPopup } from '@/components/PromoPopup';
 import { isLinkHubPath } from '@/lib/linkInBio';
-import { isCustomerNightPath } from '@/lib/customerNight';
+import { customerThemeClass } from '@/lib/customerNight';
 import '@/styles/customer-night.css';
 // Home — one responsive Editorial Concierge tree (2026-08-10). Lazy: it pulls
 // tours.ts (~92 KB raw) + the example-plan data, which must not enter the eager
@@ -19,9 +19,20 @@ import '@/styles/customer-night.css';
 // FeatureOverview / TrustBadges / SeasonalBanner / MobileHome) still exist on
 // disk — other pages and unit tests reference them — and retire with the pages
 // converted in the next PR. Nothing routes to them from here any more.
-const HomeEditorial = lazy(() => import('@/sections/home').then(m => ({ default: m.HomeEditorial })));
+const HomeEditorial = lazy(page('/', () => {
+  const home = import('@/sections/home');
+  // Home V3 is a chunk inside that chunk: asked for at the same time, and after it so that its style
+  // sheet stays behind home-dope.css. A failed request is asked for again by the lazy() in home.
+  if (HOME_V3) import('@/sections/home/v3/HomeV3').catch(() => {});
+  return home.then(async m => {
+    if (HOME_V3) await loadPage('home-v3')?.catch(() => {});
+    return { default: m.HomeEditorial };
+  });
+}));
 import { Footer } from '@/sections/Footer';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { HOME_V3 } from '@/lib/homeV3Flag';
+import { loadPage, page } from '@/lib/firstPage';
 const RegionDetail = lazy(() => import('@/pages/RegionDetail').then(m => ({ default: m.RegionDetail })));
 // Booking 레거시 페이지 — /booking 라우트는 /tours로 redirect (북마크 호환).
 // BookingPageWrapper + Booking lazy import는 PR #197에서 제거됨.
@@ -57,7 +68,7 @@ const AdminZoneCourses = lazy(() => import('@/pages/AdminZoneCourses'));
 const AdminZoneCourseEditor = lazy(() => import('@/pages/AdminZoneCourseEditor'));
 const AdminIntentClassifier = lazy(() => import('@/pages/AdminIntentClassifier'));
 const AdminPromoStats = lazy(() => import('@/pages/AdminPromoStats'));
-const PlannerPage = lazy(() => import('@/pages/PlannerPage'));
+const PlannerPage = lazy(page('/planner', () => import('@/pages/PlannerPage')));
 const MobileHomeV2 = lazy(() => import('@/pages/MobileHomeV2'));
 // V2 목업 프리뷰 3종 + 아이콘 시트 — 로컬 검수 전용 (2026-07-19: DEV 게이트로 prod 제외.
 // 다크 목업이 운영 경로와 혼동되는 것 방지 + prod 번들에서 chunk 자체 제거).
@@ -74,7 +85,7 @@ const CommunityPostPage = lazy(() => import('@/pages/CommunityPage').then(m => (
 const CommunityComposePage = lazy(() => import('@/pages/CommunityPage').then(m => ({ default: m.CommunityComposePage })));
 const CommunityModerationPage = lazy(() => import('@/pages/CommunityPage').then(m => ({ default: m.CommunityModerationPage })));
 import { AdminRoute } from '@/components/AdminRoute';
-const CharterNewPage = lazy(() => import('@/pages/CharterNewPage'));
+const CharterNewPage = lazy(page('/charter', () => import('@/pages/CharterNewPage')));
 const MyPage = lazy(() => import('@/pages/MyPage'));
 import { EcRouteFallback } from '@/components/ui/states';
 const MyPlansPage = lazy(() => import('@/pages/MyPlansPage'));
@@ -111,8 +122,8 @@ function lazyRetry(importFn: () => Promise<{ default: React.ComponentType }>) {
 }
 const PlanDetailPage = lazyRetry(() => import('@/pages/PlanDetailPage'));
 const SharedCoursePage = lazy(() => import('@/pages/SharedCoursePage')); // 코스 빌더 공유 수신 /s/:id (2026-07-04)
-const ToursPage = lazy(() => import('@/pages/ToursPage'));
-const TourDetailPage = lazy(() => import('@/pages/TourDetailPage'));
+const ToursPage = lazy(page('/tours', () => import('@/pages/ToursPage')));
+const TourDetailPage = lazy(page('/tours/:slug', () => import('@/pages/TourDetailPage')));
 // SNS 프로필의 "link in bio" 목적지. 링크는 API 로 못 바꾸니 바이오엔 이 경로만 고정한다.
 const LinksPage = lazy(() => import('@/pages/LinksPage'));
 const WhatsAppSupportPage = lazy(() => import('@/pages/WhatsAppSupportPage'));
@@ -145,7 +156,9 @@ function RouteFallback({ ground }: { ground?: 'paper' | 'legacy' }) {
   const { t } = useLanguage();
   const { pathname } = useLocation();
   const isAdmin = pathname === '/admin' || pathname.startsWith('/admin/');
-  return <EcRouteFallback label={isAdmin ? '화면을 불러오는 중입니다' : t.a11y?.loadingPage || 'Loading page'} ground={ground} />;
+  // A cream page waits on cream: the legacy ground is near black.
+  const cream = customerThemeClass(pathname) === 'ec-cream';
+  return <EcRouteFallback label={isAdmin ? '화면을 불러오는 중입니다' : t.a11y?.loadingPage || 'Loading page'} ground={cream ? undefined : ground} />;
 }
 const ROUTE_FALLBACK = <RouteFallback />;
 const LEGACY_ROUTE_FALLBACK = <RouteFallback ground="legacy" />;
@@ -808,7 +821,7 @@ function App() {
 function CustomerNightScope({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   return (
-    <div className={isCustomerNightPath(pathname) ? 'ec-night' : undefined} style={{ display: 'contents' }}>
+    <div className={customerThemeClass(pathname)} style={{ display: 'contents' }}>
       {children}
     </div>
   );

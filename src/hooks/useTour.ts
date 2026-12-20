@@ -16,6 +16,7 @@ import { useSearchParams } from 'react-router-dom';
 import type { Tour } from '@/data/tours';
 import { getTourBySlug } from '@/data/tours';
 import { fetchTourBySlug, fetchDraft } from '@/lib/tours-firestore';
+import { HOME_V3 } from '@/lib/homeV3Flag';
 
 interface TourLoadState {
   tour: Tour | undefined;
@@ -94,11 +95,11 @@ export function useTour(slug: string | undefined): UseTourState {
   const [requestKey, setRequestKey] = useState(0);
   const retry = useCallback(() => setRequestKey((key) => key + 1), []);
 
-  const [state, setState] = useState<TourLoadState>({
-    tour: undefined,
-    loading: !!slug,
-    error: null,
-    source: undefined,
+  const [state, setState] = useState<TourLoadState>(() => {
+    // 새 디자인: 코드에 있는 투어는 첫 장면부터 그린다. 아래 1)이 같은 값을 한 박자 뒤에 넣어서, 다 나와 있던
+    // 굽기 화면이 "불러오는 중"으로 바뀌었다가 돌아왔다. Firestore 조회와 그 뒤 순서는 그대로다.
+    const tour = HOME_V3 && slug ? getTourBySlug(slug) : undefined;
+    return { tour, loading: !!slug, error: null, source: tour && 'static' };
   });
 
   useEffect(() => {

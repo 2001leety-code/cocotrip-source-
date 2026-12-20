@@ -24,7 +24,7 @@ export function BudgetTable({ budget, tMoney }: { budget: BudgetRow[]; tMoney: n
   const ui = getPlanDetailUI(t);
   const [open, setOpen] = useState(false);
   return (
-    <section className="mb-5 sm:mb-6">
+    <section className="mb-5 sm:mb-6 plan-part">
       <button onClick={() => setOpen(!open)} className="w-full flex items-center justify-between bg-white/[0.04] border border-white/[0.08] rounded-2xl px-4 py-3 sm:px-5 sm:py-4 min-h-[44px]">
         <div className="flex items-center gap-2.5 sm:gap-3">
           <Wallet className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-[#7C5CFC]" />

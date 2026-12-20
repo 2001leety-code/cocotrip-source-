@@ -1,0 +1,292 @@
+/*
+ * Trip planner in cream (src/pages/PlannerPage/index.tsx). Colours come from the role tokens
+ * of customer-cream.css; this file holds what the tokens cannot say: no cloud pictures, white
+ * cards, the title font, the place of the cards beside the photo head, and the header shape
+ * this page shares with the home. editorial-planner.css stays as it is for the night look.
+ *
+ * That sheet keys its rules on :has() chains up to six classes deep. `:not(#_)` matches every
+ * element and only lifts a cream rule above them; rules without it lose to callers on purpose.
+ */
+
+.ec-cream .ec-planner {
+  --ec-night-serif: var(--cream-deco); /* the question titles read this one token */
+  --pl-gut: var(--cream-gut);
+}
+/* Italiana is Latin only and draws a 1 like a dotless i, which Korean, Japanese and Chinese titles show. */
+.ec-cream .ec-planner:is(:lang(ko), :lang(ja), :lang(zh)) { --ec-night-serif: var(--ecp-font-sans); }
+
+/* ═══ Page: head edge to edge, the rest inside the page width ═══ */
+
+.ec-cream .ec-planner .planner-main { max-width: none; padding-inline: 0; }
+.ec-cream .ec-planner .planner-main > :not(.page-head, .ph-credit) {
+  --pl-width: min(100% - 2 * var(--pl-gut), var(--ec-container-wide));
+  width: var(--pl-width);
+  margin-inline: auto;
+}
+.ec-cream .ec-planner .planner-main > .ph-credit { margin-top: 0; }
+.ec-cream .ec-planner :is(.page-head .ph-inner, .ph-credit) {
+  max-width: calc(var(--ec-container-wide) + 2 * var(--pl-gut));
+  padding-inline: var(--pl-gut);
+}
+.ec-cream .ec-planner > section .ec-container-wide {
+  max-width: calc(var(--ec-container-wide) + 2 * var(--pl-gut));
+  padding-inline: var(--pl-gut);
+}
+
+/* Two mode buttons side by side, equal width. */
+.ec-cream .ec-planner .ph-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 420px; }
+.ec-cream .ec-planner .ph-btn { padding-inline: 8px; }
+
+.ec-cream .ec-planner .planner-workspace { padding-top: 0; }
+.ec-cream .ec-planner:not(#_) .planner-workspace { grid-template-columns: minmax(0, 1fr); }
+
+@media (max-width: 767px) {
+  .ec-cream .ec-planner { --pl-gut: 16px; }
+  .ec-cream .ec-planner .planner-main > .ph-credit + * { margin-top: 8px; }
+}
+
+/* Beside the head: the cards start on the photo, in the right column. The box covers that
+   column only, so the buttons and the photo credit on the left stay free to press. */
+@media (min-width: 1024px) {
+  .ec-cream .ec-planner .page-head .ph-copy { max-width: calc((100vw - 2 * var(--pl-gut) - 48px) * 3.5 / 12); }
+  .ec-cream .ec-planner .planner-main > .planner-workspace.is-split {
+    width: calc((var(--pl-width) - 48px) * 8.5 / 12);
+    margin-right: calc((100% - var(--pl-width)) / 2);
+  }
+  .ec-cream .ec-planner .planner-main > .ph-credit + .planner-workspace.is-split { margin-top: -222px; } /* 202 on the photo + 20 credit line */
+}
+
+/* ═══ No cloud pictures, no veil, no blur ═══ */
+
+/* `content: none` alone still downloads the picture, so the background goes too. */
+.ec-cream .ec-planner:not(#_)::before,
+.ec-cream .ec-planner:not(#_) .planner-workspace::before { content: none; background: none; }
+.ec-cream .ec-planner:not(#_) .wizard-stage > div:first-child > :is(h2, p) { text-shadow: none; }
+
+/* ═══ Two white cards: prices, question ═══ the same on every step */
+
+.ec-cream .ec-planner:not(#_) .planner-stage {
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ec-cream .ec-planner:not(#_) :is(.planner-price, .planner-question) {
+  margin-inline: 0;
+  border: 1px solid var(--ec-line-strong);
+  border-radius: var(--ec-card-radius);
+  background: var(--ec-surface-raised);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ec-cream .ec-planner:not(#_) .planner-price { padding: 12px 16px; }
+.ec-cream .ec-planner:not(#_) .planner-question { padding: 12px 16px 16px; }
+@media (min-width: 768px) {
+  .ec-cream .ec-planner:not(#_) .planner-price { padding: 14px 24px; }
+  .ec-cream .ec-planner:not(#_) .planner-question { padding: 24px 32px 28px; }
+}
+/* Ticket notches, barcode and tear lines of the night look */
+.ec-cream .ec-planner:not(#_) :is(.planner-stage, .planner-price, .planner-question, .wizard-dest-ticket__price)::before,
+.ec-cream .ec-planner:not(#_) :is(.planner-stage, .planner-price, .planner-question, .wizard-dest-ticket__price)::after { content: none; }
+.ec-cream .ec-planner .wizard-dest-ticket__barcode { display: none; }
+.ec-cream .ec-planner .wizard-res-stub { padding-top: 0; border-top: 0; }
+.ec-cream .ec-planner:not(#_) .wizard-dest-ticket {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ec-cream .ec-planner:not(#_) .wizard-dest-ticket__price { margin-inline: 0; padding-inline: 0; border-top: 1px solid var(--ec-line-strong); }
+
+/* Phone: the first question, its choices and Continue fit above the tab bar (390x844, offer bar open). */
+@media (max-width: 767px) {
+  .ec-cream .ec-planner:not(#_) .planner-price { padding-block: 10px; }
+  .ec-cream .ec-planner:not(#_) .ai-planner-pricing-note > ul > li { padding-block: 1px; }
+  .ec-cream .ec-planner:not(#_) .ai-planner-pricing-note > p:not(.ec-eyebrow) { margin-top: 4px; }
+  .ec-cream .ec-planner:not(#_) .planner-question { padding-top: 4px; }
+  .ec-cream .ec-planner:not(#_) .planner-question .w-full > .mb-5 { margin-bottom: 4px; }
+  .ec-cream .ec-planner:not(#_) .wizard-res-row { min-height: 52px; }
+}
+
+/* Steps: the one you are on is underlined, the ones you cannot open yet are muted but legible. */
+.ec-cream .ec-planner .ec-steptick.opacity-40 { opacity: 1; color: var(--ec-text-muted); }
+.ec-cream .ec-planner .ec-steptick .ec-figure { font-size: 13px; }
+.ec-cream .ec-planner .ec-steptick[aria-current='step'] { box-shadow: inset 0 -2px 0 var(--ec-brand); font-weight: 700; }
+
+/* ═══ Question titles ═══ */
+
+.ec-cream .ec-planner:not(#_) .planner-question .wizard-step-viewport :is(.wizard-res-ticket, .wizard-stage) > h2,
+.ec-cream .ec-planner:not(#_) .planner-question .wizard-step-viewport :is(.wizard-res-ticket, .wizard-stage) > div:first-child > h2 {
+  font-family: var(--ec-night-serif);
+  font-size: 25px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+.ec-cream .ec-planner:not(#_):lang(ko) .planner-question .wizard-step-viewport h2 { word-break: keep-all; }
+@media (min-width: 768px) {
+  .ec-cream .ec-planner:not(#_) .planner-question .wizard-step-viewport :is(.wizard-res-ticket, .wizard-stage) > h2,
+  .ec-cream .ec-planner:not(#_) .planner-question .wizard-step-viewport :is(.wizard-res-ticket, .wizard-stage) > div:first-child > h2 { font-size: 30px; }
+}
+
+/* Diet notice and consent: the warning colour was 4.497:1 on sand, 5.5:1 on cream. */
+.ec-cream .ec-planner .wizard-stage--food { --ec-surface-sunken: var(--ecp-cream); }
+
+/* ═══ Choices ═══ picked = ink line, sage wash and the check mark that is already there */
+
+.ec-cream .ec-planner .wizard-res-row__mark { border-color: var(--ec-line-contrast); }
+.ec-cream .ec-planner:not(#_) .wizard-res-row:is(:hover, .is-selected) { background: var(--ec-option-bg-selected); }
+
+.ec-cream .ec-planner:not(#_) .wizard-stage .ec-option {
+  border-radius: var(--ec-option-radius);
+  box-shadow: none;
+}
+.ec-cream .ec-planner:not(#_) .wizard-stage :is(.wizard-city-grid, .wizard-pick-grid) > .ec-option:not([aria-pressed='true']) {
+  border-color: var(--ec-option-line);
+  background-color: var(--ec-option-bg);
+}
+.ec-cream .ec-planner:not(#_) .wizard-stage .ec-option[aria-pressed='true'] {
+  border-color: var(--ec-option-line-selected);
+  background-color: var(--ec-option-bg-selected);
+  color: var(--ec-text-primary);
+  box-shadow: inset 0 0 0 1px var(--ec-option-line-selected);
+}
+@media (hover: hover) {
+  .ec-cream .ec-planner:not(#_) .wizard-stage .ec-option:not([aria-pressed='true'], :disabled):hover { border-color: var(--ec-option-line-hover); background-color: var(--ec-option-bg); }
+}
+.ec-cream .ec-planner:not(#_) .wizard-stage .ec-option.flex-col { display: flex; } /* name above its note: "Half-day4h" ran together */
+.ec-cream .ec-planner:not(#_) .wizard-city-grid > .ec-option .wizard-city-name { color: var(--ec-text-primary); }
+.ec-cream .ec-planner:not(#_) .wizard-city-grid > .ec-option .wizard-city-main { border-radius: var(--ec-radius-xs); background: var(--ec-brand); color: var(--ec-text-on-brand); }
+.ec-cream .ec-planner:not(#_) .wizard-city-grid > .ec-option > span > svg { background: var(--ec-brand); color: var(--ec-text-on-brand); }
+.ec-cream .ec-planner:not(#_) .wizard-quick-start__summary { border-color: var(--ec-option-line); border-radius: var(--ec-radius-md); background: none; }
+
+/* Continue with something missing jumps to it: stop below the fixed header, with the note above it in view. */
+.ec-cream .ec-planner .wizard-step-viewport .scroll-mt-4 { scroll-margin-top: 152px; }
+
+/* ═══ Main button ═══ ink, 8px; never stops under the phone tab bar when focus or a jump brings it in */
+
+.ec-cream .ec-planner:not(#_) .wizard-res-ticket .wizard-res-cta {
+  border-color: transparent;
+  border-radius: var(--ec-button-radius);
+  background: var(--ec-button-primary-bg);
+  color: var(--ec-button-primary-fg);
+}
+@media (hover: hover) {
+  .ec-cream .ec-planner:not(#_) .wizard-res-ticket .wizard-res-cta:hover { background: var(--ec-button-primary-bg-hover); }
+}
+.ec-cream .ec-planner .planner-question .ec-btn { min-height: 48px; }
+@media (max-width: 767px) {
+  .ec-cream .ec-planner .planner-question .ec-btn { scroll-margin-bottom: calc(72px + env(safe-area-inset-bottom)); }
+}
+
+/* ═══ Below the card ═══ one list of fold-outs, page wide; only the sentences stop at about 70 characters */
+
+.ec-cream .ec-planner .planner-mode-more { margin-top: 32px; border-top: 1px solid var(--ec-line); }
+.ec-cream .ec-planner .planner-mode-more > summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  color: var(--ec-text-primary);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+  list-style: none;
+}
+.ec-cream .ec-planner .planner-mode-more > summary::-webkit-details-marker { display: none; }
+.ec-cream .ec-planner .planner-mode-more > summary::after { margin-left: 0; font-size: 20px; font-weight: 400; line-height: 1; }
+.ec-cream .ec-planner .planner-mode-more[open] > summary::after { content: '＋'; transform: rotate(45deg); }
+.ec-cream .ec-planner .planner-mode-more > p { padding: 2px 0 20px; max-width: 70ch; }
+.ec-cream .ec-planner .planner-mode-more + .planner-brief-notes { margin-top: 0; border-top: 0; }
+.ec-cream .ec-planner .planner-seo-info { margin-top: 32px; padding-top: 0; border-top: 0; }
+.ec-cream .ec-planner .planner-seo-info > .ec-measure { max-width: none; }
+.ec-cream .ec-planner .planner-disclosure-body :is(.ec-body, dt) { max-width: 70ch; }
+
+/* ═══ First-visit dialog ═══ the titles already begin with their number, so the one beside them goes */
+.ec-cream [aria-labelledby='ai-intro-title'] ol > li > .ec-figure { display: none; }
+
+/* ═══ Drawers and dialogs drawn on <body> ═══ */
+.ec-cream :is([data-slot='drawer-title'], [data-slot='dialog-title']) { color: var(--ec-text-primary); }
+/* Above the phone tab bar (z 200), which hid the last choice of the list. */
+.ec-cream[data-slot='drawer-content'] { z-index: 210; }
+
+/* ═══ Own-places builder ═══ its 9 to 11px notes */
+.ec-cream .ec-planner:not(#_) .planner-stage :is([class*='text-[9'], [class*='text-[10'], [class*='text-[11']) { font-size: 13px; }
+
+/* ═══ Result ═══ stops clear of the fixed header when the page moves to it */
+
+.ec-cream .ec-planner [id='planner-quick-result'] { scroll-margin-top: 84px; }
+
+/* ═══ Purchase card ═══ customer-night.css sets the night tokens on these panels themselves, so they
+   stay dark inside a cream page. Handing every token back to the page turns them cream; words,
+   prices, order and buttons are the components' own. */
+.ec-cream .ec-planner :is(.customer-planner-purchase, .cocotrip-mobile-paypal, .customer-paypal-qr) {
+  --ec-night-serif: inherit;
+  --ec-surface-page: inherit;
+  --ec-surface-raised: inherit;
+  --ec-surface-sunken: inherit;
+  --ec-surface-shell: inherit;
+  --ec-surface-shell-solid: inherit;
+  --ec-surface-inverse: inherit;
+  --ec-text-primary: inherit;
+  --ec-text-secondary: inherit;
+  --ec-text-muted: inherit;
+  --ec-text-faint: inherit;
+  --ec-text-on-brand: inherit;
+  --ec-text-on-inverse: inherit;
+  --ec-line: inherit;
+  --ec-line-strong: inherit;
+  --ec-line-contrast: inherit;
+  --ec-brand: inherit;
+  --ec-brand-hover: inherit;
+  --ec-brand-wash: inherit;
+  --ec-success: inherit;
+  --ec-critical: inherit;
+  --ec-notice: inherit;
+  --ec-shadow-raise: inherit;
+  --ec-shadow-overlay: inherit;
+  --ec-focus-ring: inherit;
+  --ec-button-radius: inherit;
+  --ec-button-primary-bg: inherit;
+  --ec-button-primary-bg-hover: inherit;
+  --ec-button-primary-fg: inherit;
+  --ec-button-secondary-fg: inherit;
+  --ec-button-secondary-line: inherit;
+  --ec-card-bg: inherit;
+  --ec-card-line: inherit;
+  --ec-card-radius: inherit;
+  --ec-shell-bg: inherit;
+  --ec-shell-line: inherit;
+  --ec-shell-blur: inherit;
+  --ec-field-bg: inherit;
+  --ec-field-line: inherit;
+}
+.ec-cream .ec-planner .customer-purchase-title { font-family: var(--ecp-font-sans); font-weight: 600; }
+
+/* The coupon picker and the pay button paint with fixed white and violet utilities. Same parts,
+   page colours. !important: index.css repaints them navy and violet on phones that way.
+   The PayPal button keeps its blue with white text. */
+.ec-cream .ec-planner:not(#_) .cocotrip-mobile-paypal [class*='text-white'] { color: var(--ec-text-primary) !important; }
+.ec-cream .ec-planner:not(#_) .cocotrip-mobile-paypal [class*='text-white/'] { color: var(--ec-text-muted) !important; }
+.ec-cream .ec-planner:not(#_) .cocotrip-mobile-paypal [class*='bg-white/'] { background: var(--ec-surface-raised) !important; }
+.ec-cream .ec-planner:not(#_) .cocotrip-mobile-paypal [class*='border-white'] { border-color: var(--ec-line-strong) !important; }
+.ec-cream .ec-planner:not(#_) .cocotrip-mobile-paypal :is([class*='text-[#B668FC]'], [class*='text-[#7C5CFC]']) { color: var(--ec-brand) !important; }
+.ec-cream .ec-planner:not(#_) .cocotrip-mobile-paypal [class*='border-[#'] { border-color: var(--ec-line-strong); }
+.ec-cream .ec-planner:not(#_) .cocotrip-mobile-paypal :is([class*='bg-[#B668FC]/'], [class*='bg-[#7C5CFC]/']) { background: var(--ec-brand-wash); }
+.ec-cream .ec-planner:not(#_) .cocotrip-mobile-paypal [style*='linear-gradient']:not(button) { background: var(--ec-brand-wash) !important; }
+.ec-cream .ec-planner:not(#_) .cocotrip-mobile-paypal [class*='text-amber-'] { color: var(--ec-notice) !important; }
+.ec-cream .ec-planner:not(#_) .cocotrip-mobile-paypal [class*='text-red-'] { color: var(--ec-critical) !important; }
+.ec-cream .ec-planner:not(#_) .cocotrip-mobile-paypal [class*='text-emerald-'] { color: var(--ec-success) !important; }
+.ec-cream .ec-planner:not(#_) .cocotrip-mobile-paypal :is([class*='text-[10'], [class*='text-[11']) { font-size: 13px; }
+.ec-cream .ec-planner:not(#_) .cocotrip-mobile-paypal :is(button, a)[class*='bg-[#7C5CFC]']:not([class*='bg-[#7C5CFC]/']) { background: var(--ec-button-primary-bg); color: var(--ec-button-primary-fg) !important; }
+.ec-cream .ec-planner:not(#_) .cocotrip-mobile-paypal button[style*='rgb(0, 112, 186)'],
+.ec-cream .ec-planner:not(#_) .cocotrip-mobile-paypal button[style*='rgb(0, 112, 186)'] [class*='text-'] { color: var(--ec-text-on-brand) !important; }

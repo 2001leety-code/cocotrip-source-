@@ -1,0 +1,56 @@
+/*
+ * Home V3, package 3 — scroll motion (plan chapter 14): sections rise, photos run a little
+ * slower than the page, and the dotted road is uncovered on desktop.
+ *
+ * Everything is tied to the scroll position, in CSS alone, and moves only transform and
+ * opacity. The resting state is the finished page: with reduced motion, without script and in
+ * a browser that has no scroll timelines, every word and photo simply stands in place.
+ *
+ * An ancestor with `overflow: hidden` would become the timeline's scroller and freeze it at
+ * its start (transparent), so the V3 sections use `overflow: clip`.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) and (animation-range: entry 0% cover 26%) {
+    .v3-rise {
+      animation: v3-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 26%;
+    }
+
+    @media (min-width: 901px) {
+      .v3-slow {
+        animation: v3-slow linear both;
+        animation-timeline: view();
+        animation-range: cover;
+      }
+
+      /* How far each photo travels: neighbours differ, so the row loosens while it passes. */
+      .v3-slow { --slow: 36px; }
+      .v3-moods > .v3-slow:nth-child(2),
+      .v3-exp__list > .v3-slow:nth-child(2) { --slow: 130px; }
+      .v3-moods > .v3-slow:nth-child(3),
+      .v3-exp__list > .v3-slow:nth-child(3),
+      .v3-onroad__photo.v3-slow { --slow: 80px; }
+
+      /* The road: the outer frame slides down while the drawing inside slides up by the same
+         amount. The line itself stands still and is uncovered from the top. */
+      .v3-idea { view-timeline: --v3-idea block; }
+      .v3-road > div {
+        overflow: clip;
+        animation: v3-road-frame linear both;
+        animation-timeline: --v3-idea;
+        animation-range: entry 10% exit 35%;
+      }
+      .v3-road svg {
+        animation: v3-road-line linear both;
+        animation-timeline: --v3-idea;
+        animation-range: entry 10% exit 35%;
+      }
+    }
+  }
+}
+
+@keyframes v3-rise { from { opacity: 0; transform: translateY(56px); } }
+@keyframes v3-slow { from { transform: translateY(var(--slow)); } to { transform: translateY(calc(var(--slow) * -1)); } }
+@keyframes v3-road-frame { from { transform: translateY(-100%); } }
+@keyframes v3-road-line { from { transform: translateY(100%); } }

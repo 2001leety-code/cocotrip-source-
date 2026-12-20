@@ -1,0 +1,121 @@
+/*
+ * Tour list in cream (src/pages/ToursPage.tsx). Colours come from the role tokens; this file
+ * only holds what the tokens cannot say: title font, outlines, the phone order and its
+ * distances (the first price belongs inside the first screen). editorial-tours-catalog.css
+ * stays as it is for the night look.
+ */
+
+/* ═══ Head: the first tour beside the words, on its own dark ground ═══ */
+
+.ec-cream .tours-catalog-featured {
+  overflow: hidden;
+  gap: 0;
+  border-radius: var(--ec-radius-sm);
+  background: var(--ph-veil-text);
+}
+.ec-cream .tours-catalog-featured > .ec-eyebrow { padding: 12px 16px; }
+.ec-cream .tours-catalog-featured-link { border-radius: 0; }
+.ec-cream .tours-catalog-featured-link:hover { transform: none; }
+/* The frame cuts what stands outside it; as heavy as the ring of page-head.css, which sets the offset too. */
+.ec-cream:not(#_) .page-head .tours-catalog-featured-link:focus-visible { outline-offset: -3px; }
+.ec-cream .tours-catalog-featured-copy { gap: 4px; padding: 12px 16px 8px; }
+@media (hover: hover) {
+  .ec-cream .tours-catalog-featured-link:hover .tours-catalog-featured-copy > span { text-decoration: underline; text-underline-offset: 4px; }
+}
+
+/* ═══ Page ═══ */
+
+.ec-cream .tours-catalog-trust { border-top: 0; }
+
+.ec-cream .tours-catalog-filter-trigger,
+.ec-cream .tours-catalog-chip { border-color: var(--ec-button-secondary-line); }
+.ec-cream .tours-catalog-chip { border-radius: var(--ec-radius-md); }
+.ec-cream .tours-catalog-chip[aria-pressed='true'] { border-color: var(--ec-brand); }
+
+@media (hover: hover) {
+  .ec-cream .tours-catalog-filter-trigger:hover,
+  .ec-cream .tours-catalog-grid > .tour-catalog-card:hover { border-color: var(--ec-text-primary); }
+}
+
+/* From 768px up the card body was as tall as the whole card, photo included: an empty band
+   above the bottom row, and the 3:2 photo squeezed to 9:4. The body takes what is left now,
+   the photo keeps the shape it was shown in, and the bottom rows of a line still meet. */
+@media (min-width: 768px) {
+  .ec-cream .tours-catalog-grid .tour-catalog-card-media { flex: none; aspect-ratio: 9 / 4; }
+  .ec-cream .tours-catalog-grid .tour-catalog-card-body { flex: 1 1 auto; height: auto; }
+
+  /* Same distance from the photo credit to "Before you book" as between the sections below. */
+  .ec-cream .tours-catalog-editorial .ph-credit { padding-top: 12px; }
+  .ec-cream .tours-catalog-trust { padding-top: 44px; }
+}
+
+/* "Before you book" and the season note after the first tour; phone only. */
+.ec-cream .tours-catalog-notes { display: none; }
+
+/* Large titles in the title font; the 18px phone headings stay in the text font. */
+.ec-cream .tours-catalog-concierge .ec-h2 { font-family: var(--cream-deco); font-weight: 400; letter-spacing: 0; }
+@media (min-width: 768px) {
+  .ec-cream .tours-catalog-editorial .ec-h2 { font-family: var(--cream-deco); font-weight: 400; letter-spacing: 0; }
+}
+.ec-cream .tours-catalog-editorial .ec-h2:is(:lang(ko), :lang(ja), :lang(zh)) { font-family: var(--ecp-font-sans); }
+
+@media (max-width: 767px) {
+  .ec-cream .tours-catalog-editorial main > :is(.tours-catalog-trust, .tours-catalog-season) { display: none; }
+
+  .ec-cream .tours-catalog-filter-section { padding-block: 8px 0; }
+  .ec-cream .tours-catalog-filter-bar { min-height: 44px; margin-top: 0; padding: 0; }
+  .ec-cream .tours-catalog-results { padding-top: 10px; }
+  .ec-cream .tours-catalog-results-heading { padding-bottom: 6px; }
+  .ec-cream .tours-catalog-results-heading .ec-h2 { font-weight: 400; }
+
+  .ec-cream .tours-catalog-notes { display: grid; gap: 12px; color: var(--ec-text-primary); font-size: 14px; line-height: 1.45; }
+  .ec-cream .tours-catalog-notes ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; padding: 0; list-style: none; }
+  .ec-cream .tours-catalog-notes li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; }
+  .ec-cream .tours-catalog-notes li svg { width: 16px; height: 16px; margin-top: 2px; color: var(--ec-text-muted); }
+  .ec-cream .tours-catalog-notes strong { display: block; font-weight: 700; }
+  .ec-cream .tours-catalog-notes .ec-eyebrow + p { margin: 0; }
+  .ec-cream .tours-catalog-notes ul + .ec-eyebrow { margin-top: 8px; }
+  .ec-cream .tours-catalog-empty .tours-catalog-notes { padding: 16px 20px 20px; border-top: 1px solid var(--ec-line); }
+}
+
+/* ═══ Inquiry window (TourInquireModal.tsx) ═══ opened from this page only. It writes its night
+   colours out, some as inline styles and some phone rules with !important: hence the ones here. */
+.ec-cream .cocotrip-mobile-modal-backdrop { background: color-mix(in srgb, var(--ecp-charcoal-deep) 60%, transparent) !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal {
+  border-color: var(--ec-line-strong) !important;
+  background: var(--ec-surface-raised) !important;
+  box-shadow: none !important;
+  color: var(--ec-text-primary) !important;
+  color-scheme: light;
+}
+.ec-cream .cocotrip-mobile-inquiry-modal > div.sticky { border-color: var(--ec-line) !important; background: var(--ec-surface-raised) !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal > div.sticky [class*='text-white'] { color: var(--ec-text-primary) !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal > div.sticky p[class*='text-white/'] { color: var(--ec-text-muted) !important; }
+.ec-cream .cocotrip-mobile-modal-backdrop .cocotrip-mobile-inquiry-modal * { color: var(--ec-text-primary) !important; }
+.ec-cream .cocotrip-mobile-modal-backdrop .cocotrip-mobile-inquiry-modal :is(label, [class*='text-white/55'], [class*='text-white/50'], [class*='text-white/35']) { color: var(--ec-text-muted) !important; }
+.ec-cream .cocotrip-mobile-modal-backdrop .cocotrip-mobile-inquiry-modal :is([class*='text-red-'], [class*='text-red-'] *) { color: var(--ec-critical) !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal :is(input, select, textarea) { border-color: var(--ec-field-line) !important; background: var(--ec-field-bg) !important; box-shadow: none !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal :is(input, select, textarea):focus { border-color: var(--ec-brand) !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal ::placeholder { color: var(--ec-text-muted) !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal button[aria-pressed] {
+  border: 1px solid var(--ec-option-line) !important;
+  border-radius: var(--ec-radius-sm);
+  background: var(--ec-option-bg) !important;
+  color: var(--ec-text-primary) !important;
+}
+.ec-cream .cocotrip-mobile-inquiry-modal button[aria-pressed='true'] {
+  border-color: var(--ec-option-line-selected) !important;
+  background: var(--ec-option-bg-selected) !important;
+  box-shadow: inset 0 0 0 1px var(--ec-option-line-selected);
+  font-weight: 700;
+}
+.ec-cream .cocotrip-mobile-inquiry-modal button[type='submit'] { background: var(--ec-button-primary-bg) !important; box-shadow: none !important; }
+.ec-cream .cocotrip-mobile-modal-backdrop .cocotrip-mobile-inquiry-modal button[type='submit'],
+.ec-cream .cocotrip-mobile-modal-backdrop .cocotrip-mobile-inquiry-modal button[type='submit'] svg { color: var(--ec-button-primary-fg) !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal button[type='submit']:hover { background: var(--ec-button-primary-bg-hover) !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal button[type='submit']:disabled { background: var(--ec-surface-sunken) !important; opacity: 1; }
+.ec-cream .cocotrip-mobile-modal-backdrop .cocotrip-mobile-inquiry-modal button[type='submit']:disabled,
+.ec-cream .cocotrip-mobile-modal-backdrop .cocotrip-mobile-inquiry-modal button[type='submit']:disabled svg { color: var(--ec-text-muted) !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal .text-center > button { border: 1px solid var(--ec-button-secondary-line); background: transparent !important; }
+.ec-cream .cocotrip-mobile-inquiry-modal .text-center > div { background: var(--ec-brand-wash); }
+.ec-cream .cocotrip-mobile-modal-backdrop .cocotrip-mobile-inquiry-modal .text-center svg { color: var(--ec-success) !important; }

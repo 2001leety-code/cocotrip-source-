@@ -11,6 +11,7 @@ import { trackShare } from '@/lib/analytics';
 import { authFetch } from '@/lib/authFetch';
 import { toast } from 'sonner';
 import type { PlanDocument } from '../types';
+import '@/styles/cream-plan-parts.css';
 import { getPlanDetailDict } from '../types';
 
 interface ShareButtonProps {
@@ -106,7 +107,7 @@ export function ShareButton({ planId, plan, isOwner }: ShareButtonProps) {
   };
 
   return (
-    <div className="mt-4 space-y-3">
+    <div className="mt-4 space-y-3 plan-part">
       {/* Public/Private Toggle - owner only */}
       {isOwner && (
         <div className="flex items-center justify-between bg-white/[0.04] border border-white/[0.08] rounded-2xl p-4">

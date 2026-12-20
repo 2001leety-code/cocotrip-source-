@@ -1,3 +1,6 @@
+import { isCreamRoute } from '@/lib/creamRoutes';
+import { HOME_V3 } from '@/lib/homeV3Flag';
+
 /**
  * Customer routes that wear the approved v3 night look (src/styles/customer-night.css).
  *
@@ -33,9 +36,19 @@ export function isCustomerNightPath(pathname: string): boolean {
 }
 
 /**
+ * Theme scope class of a route. Home and the pages in creamRoutes.ts are cream
+ * (src/styles/customer-cream.css) while the V3 switch is on; every other customer route is
+ * night; admin, /mood and DEV get none.
+ */
+export function customerThemeClass(pathname: string): 'ec-cream' | 'ec-night' | undefined {
+  if (HOME_V3 && (pathname === '/' || isCreamRoute(pathname))) return 'ec-cream';
+  return isCustomerNightPath(pathname) ? 'ec-night' : undefined;
+}
+
+/**
  * Routes that wear Home's own chrome (header/menu/footer from home-dope.css):
  * Home and the exact Planner entry only. `/planner/share/*` and every other
- * night route keep the shared night shell.
+ * night route keep the shared night shell. Cream pages wear it too, by theme (Header.tsx).
  */
 export function isHomeChromePath(pathname: string): boolean {
   return pathname === '/' || pathname === '/planner';

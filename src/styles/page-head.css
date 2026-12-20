@@ -1,0 +1,183 @@
+/*
+ * PageHead (src/components/page-head/PageHead.tsx): photo, dark veil, white words.
+ *
+ * The veil is the home film's own (home-v3-base.css, .v3-film__scrim): same colour, same
+ * strengths, locked by tests/unit/cream-pages-foundation.test.ts. Only here may a cream page
+ * use a gradient or a written-out colour. White text needs 0.57 or more over a white photo
+ * to reach 4.5:1, so words stay where the veil is 0.66 or deeper.
+ */
+
+.ec-cream {
+  --ph-veil-edge: rgba(14, 13, 12, 0.82);
+  --ph-veil-text: rgba(14, 13, 12, 0.66);
+  --ph-veil-side: rgba(14, 13, 12, 0.22);
+  --ph-veil-top: rgba(14, 13, 12, 0.62);
+  --ph-veil-top-low: rgba(14, 13, 12, 0.52);
+  --ph-veil-none: rgba(14, 13, 12, 0);
+}
+
+.ec-cream .page-head {
+  /* Tokens first: everything inside, also the page's own links and icons, reads white. */
+  --ec-text-primary: var(--ecp-white);
+  --ec-text-secondary: var(--ecp-white);
+  --ec-text-muted: var(--ecp-white);
+  --ec-brand: var(--ecp-white);
+  --ph-header: var(--ec-shell-height);
+  --ph-pad-top: 10px;
+  --ph-pad-bottom: 12px;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: center;
+  min-height: 184px;
+  padding-block: var(--ph-pad-top) var(--ph-pad-bottom);
+  background: var(--ecp-charcoal-deep);
+  color: var(--ecp-white);
+}
+
+/* Pulled up under the sticky header; 1px = the header's rule. */
+.ec-cream .page-head--overlay {
+  margin-top: calc(var(--ph-header) * -1 - 1px);
+  padding-top: calc(var(--ph-header) + var(--ph-pad-top));
+}
+
+/* Watched by useHeadMarks: the header turns cream just before the words would go under it. */
+.ec-cream .ph-mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: calc(var(--ph-header) + var(--ph-pad-top) + 8px);
+}
+
+.ec-cream .ph-photo {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--ph-focus-390, 50% 50%);
+}
+
+/* Phone and tablet: the words use the whole width, so the veil does too. */
+.ec-cream .page-head::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(180deg, var(--ph-veil-top) 0, var(--ph-veil-top-low) 72px, var(--ph-veil-none) 208px),
+    linear-gradient(0deg, var(--ph-veil-text), var(--ph-veil-text));
+}
+
+.ec-cream .ph-inner { display: grid; gap: 24px; }
+
+.ec-cream .ph-eyebrow {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ec-cream .ph-title {
+  margin: 4px 0 0;
+  font-family: var(--cream-deco);
+  font-size: 27px;
+  font-weight: 400;
+  line-height: 1.07;
+  text-wrap: balance;
+}
+
+.ec-cream .ph-lead { margin: 4px 0 0; font-size: 15px; line-height: 1.4; }
+
+/* CJK letters fill their box, and Italiana draws a 1 like a dotless i: text font, one step smaller. */
+.ec-cream :is(.ph-title:lang(ko), .ph-title:lang(ja), .ph-title:lang(zh)) {
+  font-family: var(--ecp-font-sans);
+  font-size: 24px;
+  line-height: 1.25;
+}
+.ec-cream :is(.ph-title, .ph-lead):lang(ko) { word-break: keep-all; }
+.ec-cream :is(.ph-title, .ph-lead):lang(ja) { line-break: strict; word-break: auto-phrase; }
+
+.ec-cream .ph-credit { padding-top: 4px; }
+.ec-cream .ph-credit p { line-height: 16px; }
+
+/* Clear buttons on the photo: a soft tint and the press, nothing that moves. */
+.ec-cream .ph-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+
+.ec-cream .ph-btn {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 18px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--ecp-white) 55%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ecp-white) 6%, transparent);
+  color: var(--ecp-white);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ec-cream .ph-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--ecp-white);
+  opacity: 0;
+  transition: opacity var(--ec-duration-base) var(--ec-ease-standard);
+}
+
+/* Chosen: deeper line and tint; say it in the markup too (aria-pressed / aria-current). */
+.ec-cream .ph-btn:is([aria-pressed='true'], [aria-current], [aria-selected='true']) {
+  border-color: color-mix(in srgb, var(--ecp-white) 90%, transparent);
+  background: color-mix(in srgb, var(--ecp-white) 12%, transparent);
+}
+
+@media (hover: hover) {
+  .ec-cream .ph-btn:hover::before { opacity: 0.15; }
+}
+.ec-cream .ph-btn:active::before { opacity: 0.19; transition: none; }
+
+/* :not(#_): the charcoal ring in cream-chrome.css and home-v3-base.css weighs the same without it, and which
+   of those sheets comes last depends on the pages visited before. */
+.ec-cream:not(#_) .page-head :focus-visible { outline: 3px solid var(--ecp-white); outline-offset: 3px; box-shadow: none; }
+
+@media (min-width: 768px) {
+  .ec-cream .page-head {
+    --ph-header: var(--ec-shell-height-md);
+    --ph-pad-top: 32px;
+    --ph-pad-bottom: 32px;
+    min-height: 300px;
+  }
+  .ec-cream .ph-photo { object-position: var(--ph-focus-1280, 50% 50%); }
+  .ec-cream .ph-title { margin-top: 10px; font-size: clamp(32px, 3vw, 40px); line-height: 1.15; }
+  .ec-cream :is(.ph-title:lang(ko), .ph-title:lang(ja), .ph-title:lang(zh)) { font-size: clamp(28px, 2.6vw, 34px); line-height: 1.25; }
+  .ec-cream .ph-lead { margin-top: 12px; font-size: 16px; line-height: 1.55; }
+  .ec-cream .ph-actions { margin-top: 20px; }
+}
+
+@media (min-width: 981px) {
+  /* Words left, photo open to the right. --ph-text-end is where the words stop: the veil
+     holds 0.66 up to there. A page with a longer title sets its own. */
+  .ec-cream .page-head { --ph-text-end: 55%; }
+  .ec-cream .page-head::after {
+    background:
+      linear-gradient(180deg, var(--ph-veil-top) 0, var(--ph-veil-top-low) 72px, var(--ph-veil-none) 208px),
+      linear-gradient(90deg, var(--ph-veil-edge) 0, var(--ph-veil-text) var(--ph-text-end), var(--ph-veil-side) 100%);
+  }
+  .ec-cream .ph-inner { grid-template-columns: minmax(0, 1fr) auto; gap: 48px; align-items: center; }
+  .ec-cream .ph-copy { max-width: min(610px, calc(55vw - var(--ec-gutter))); }
+}

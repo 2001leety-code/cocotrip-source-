@@ -50,7 +50,13 @@ import { pickTourDetailEditorialCopy } from './tourDetailEditorialCopy';
 import { TOUR_REGIONS, getRelatedTours } from '@/data/tours';
 import type { I18nString, DriverLanguage, TourPhoto } from '@/data/tours';
 import type { Language, Translations } from '@/i18n';
+import { HOME_V3 } from '@/lib/homeV3Flag';
+import { HeadMark } from '@/components/page-head/HeadMark';
+import { galleryPhoto } from './galleryPhoto';
+import '@/lib/creamFonts';
 import '@/styles/editorial-tour-detail.css';
+import '@/styles/cream-page.css';
+import '@/styles/cream-tour-detail.css';
 
 function TourDetailShell({
   language,
@@ -317,6 +323,7 @@ export default function TourDetailPage() {
     <TourDetailShell language={language} t={t} onLanguageChange={changeLanguage} withBar>
       <main className="ec-root tour-detail-nonpayment" data-testid="tour-detail-nonpayment">
         <div className="ec-container-wide">
+          {HOME_V3 && <HeadMark />}
           <nav className="tour-detail-breadcrumb" aria-label={copy.documentLabel}>
             <Link to="/tours"><ArrowLeft className="h-4 w-4" />{backLabel}</Link>
             <ChevronRight className="h-4 w-4" aria-hidden />
@@ -628,9 +635,7 @@ function ImageGallery({ images, photos, title, isNight, language, emptyLabel, ni
           aria-hidden={i !== current}
         >
           <img
-            src={slide.src}
-            srcSet={slide.srcSet}
-            sizes={slide.srcSet ? '100vw' : undefined}
+            {...galleryPhoto(slide, i)}
             alt={`${title} ${i + 1}`}
             loading={i === 0 ? 'eager' : 'lazy'}
           />

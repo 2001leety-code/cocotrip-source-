@@ -23,6 +23,8 @@ import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recovery
 import type { Language } from '@/i18n';
 import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } from '@/lib/confirmedPickup';
 import { ConfirmedPickupRows } from './ConfirmedPickupRows';
+import { customerThemeClass } from '@/lib/customerNight';
+import '@/styles/cream-booking.css';
 import { resolvePrepayErrorMessage, resolveCaptureErrorMessage } from '@/pages/PlannerPage/hooks/errorMessages';
 import { auth as firebaseAuth } from '@/lib/firebase-auth';
 import { readEstimateConsentUpdate, type EstimateConsentUpdate } from '@/lib/estimateConsent';
@@ -34,6 +36,9 @@ import { readAiCheckoutScope, rememberAiCheckoutScope, newAiCheckoutAttemptId, t
 const PayPalQrPanel = lazy(() =>
   import('./PayPalQrPanel').then((m) => ({ default: m.PayPalQrPanel })),
 );
+
+/** Windows on <body> stand outside the page's theme box: cream pages hand the class on, every other page adds nothing. */
+const creamScope = () => (customerThemeClass(window.location.pathname) === 'ec-cream' ? ' ec-cream' : '');
 
 /** PayPal 결제 컴포넌트에서 사용하는 i18n 키 */
 interface BookingDict {
@@ -973,7 +978,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     const closeReview = () => { setPaymentReview(null); setShowPaypal(false); setError(null); };
     return (
       <DialogPrimitive.Root open onOpenChange={(open) => { if (!open) closeReview(); }}><DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="cocotrip-mobile-modal-backdrop fixed inset-0 z-[10030] flex overflow-y-auto p-4" style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}>
+      <DialogPrimitive.Overlay className={`cocotrip-mobile-modal-backdrop fixed inset-0 z-[10030] flex overflow-y-auto p-4${creamScope()}`} style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}>
         <DialogPrimitive.Content onOpenAutoFocus={focusResultTitle} onInteractOutside={keepResultOpen} className="m-auto w-full max-w-md bg-gradient-to-b from-[#0f1628] to-[#0a0f1a] rounded-3xl border border-amber-400/30 overflow-hidden customer-paypal-review-panel">
           <div className="px-6 pt-8 pb-6 text-center">
             <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-amber-500/20 border border-amber-400/40 flex items-center justify-center">
@@ -1017,7 +1022,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     
     return (
       <DialogPrimitive.Root open onOpenChange={(open) => { if (!open) closeSuccess(); }}><DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="cocotrip-mobile-modal-backdrop fixed inset-0 z-[10030] flex overflow-y-auto p-4" style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}>
+      <DialogPrimitive.Overlay className={`cocotrip-mobile-modal-backdrop fixed inset-0 z-[10030] flex overflow-y-auto p-4${creamScope()}`} style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}>
         <DialogPrimitive.Content onOpenAutoFocus={focusResultTitle} onInteractOutside={keepResultOpen} className="cocotrip-mobile-paypal-success m-auto w-full max-w-md bg-gradient-to-b from-[#0f1628] to-[#0a0f1a] rounded-3xl border border-[#7C5CFC]/30 shadow-[0_0_60px_rgba(124,92,252,0.15)] overflow-hidden animate-[fade-slide-up_0.4s_ease-out] customer-paypal-success-panel">
           {/* Header with gradient */}
           <div className="relative px-6 pt-8 pb-6 text-center" style={{ background: 'linear-gradient(180deg, rgba(124,92,252,0.15) 0%, transparent 100%)' }}>
@@ -1163,7 +1168,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
 
   if (useFallback) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-3 customer-paypal-fallback">
       {qrDiscountCleared && <p role="status" className="text-xs text-amber-200">{pl.qrDiscount}</p>}
       <Suspense
         fallback={

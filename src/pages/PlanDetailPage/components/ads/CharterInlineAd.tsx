@@ -240,7 +240,7 @@ export function CharterInlineAd({ region, defaultDate, defaultPax, planId, plan 
       <InlineBookingCard
         title={h.title}
         subtitle={`${hoursSummary(filtered, lang)} · ${h.subtitle}\n${h.pickupNote}`}
-        icon={<Car className="w-6 h-6 text-[#B9A4FF]" />}
+        icon={<Car className="w-6 h-6 text-[#B9A4FF]" style={{ color: 'var(--plan-part-ink, #B9A4FF)' }} />}
         accent="violet"
         options={options}
         defaultDate={defaultDate}
@@ -253,7 +253,7 @@ export function CharterInlineAd({ region, defaultDate, defaultPax, planId, plan 
       {inquiryQuote && (
         <section
           aria-label={q.title}
-          className="-mt-3 mb-6 rounded-2xl border border-violet-400/20 bg-violet-500/[0.06] p-4"
+          className="-mt-3 mb-6 rounded-2xl border border-violet-400/20 bg-violet-500/[0.06] p-4 plan-part"
         >
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-violet-400/25 bg-violet-400/10">

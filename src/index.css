@@ -871,7 +871,9 @@ html[data-menu-open="true"] .early-bird-banner {
     line-height: 1.18 !important;
   }
 
-  .cocotrip-mobile-booking-dialog [aria-hidden="true"] {
+  /* Meant for the step bar, but it also pushes down every icon and tick box. The cream dialog has it right. */
+  .cocotrip-mobile-booking-dialog:where(:not(.ec-cream)) [aria-hidden="true"],
+  .ec-cream.cocotrip-mobile-booking-dialog [data-slot="dialog-header"] > [aria-hidden="true"] {
     margin-top: 8px !important;
   }
 

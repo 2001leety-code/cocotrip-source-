@@ -73,7 +73,7 @@ export function ReportPlanModal({ open, onClose, planId, userEmail = '', languag
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 plan-part" style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}>
       <div className="plan-night-report w-full max-w-md rounded-2xl border border-white/10 shadow-2xl p-6">
         {success ? (
           <>

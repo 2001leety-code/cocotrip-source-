@@ -82,6 +82,8 @@ describe('키보드 접근성', () => {
     expect(HEADER).toMatch(/document\.body\.style\.overflow = 'hidden'/);
     // cleanup on unmount — otherwise a route change mid-menu leaves the page frozen
     expect(HEADER).toMatch(/return \(\) => \{\s*delete document\.documentElement\.dataset\.menuOpen/);
+    // the lock puts the page at 0: the same cleanup brings the reader back, only while the page is the same one
+    expect(HEADER).toMatch(/here\(\) === openedOn\) window\.scrollTo\(\{ top: scrollY, behavior: 'instant' \}\)/);
   });
 
   it('포커스 링은 :focus-visible 로만 나타난다', () => {

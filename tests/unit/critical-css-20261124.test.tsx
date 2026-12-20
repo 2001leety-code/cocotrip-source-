@@ -3,9 +3,9 @@ import React from 'react';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, waitFor } from '@testing-library/react';
 import { CRITICAL_CSS_OPTIONS, collapseClassWhitespace, criticalCssPlugin, hoistHighPriorityImagePreloads, inlineCriticalCss } from '../../scripts/lib/critical-css.mjs';
-import { whenFullCssLoaded } from '../../src/lib/fullCssReady';
+import { whenFullCssLoaded, whenPageCodeLoaded } from '../../src/lib/fullCssReady';
 import { SkyLayer } from '../../src/sections/home/SkyLayer';
 void React;
 
@@ -66,6 +66,12 @@ describe('inlineCriticalCss', () => {
     expect(hoistHighPriorityImagePreloads('<head></head>')).toBe('<head></head>');
   });
 
+  it('puts a preload with a size list behind the viewport line, which the phone needs to pick a size', () => {
+    const meta = '<meta charset="UTF-8"><meta name="viewport" content="width=device-width">';
+    const tag = '<link rel="preload" as="image" imagesrcset="/a-480.webp 480w" fetchpriority="high">';
+    expect(hoistHighPriorityImagePreloads(`<head>${meta}<script src="/a.js"></script>${tag}</head>`)).toBe(`<head>${meta}${tag}<script src="/a.js"></script></head>`);
+  });
+
   it('finds the charset in other spellings, else falls back to just inside <head>', () => {
     const poster = '<link rel="preload" href="/p.jpg" as="image" fetchpriority="high">';
     const selfClosing = hoistHighPriorityImagePreloads(`<head><meta charset='utf-8' /><link rel="modulepreload" href="/a.js">${poster}</head>`);
@@ -88,6 +94,17 @@ describe('inlineCriticalCss', () => {
     // Merged, b's rules would sit ahead of a's whole file once a lands first and win ties they should lose.
     expect(order.indexOf('style:.b-used{color:pink}')).toBeGreaterThan(order.indexOf('LINK:/assets/a.css'));
     expect(order.indexOf('style:.b-used{color:pink}')).toBeLessThan(order.indexOf('LINK:/assets/b.css'));
+  });
+
+  it('brings back the faces made of device fonts, only those the page names', async () => {
+    const faces = '@font-face{font-family:X Wait;src:local("Arial");size-adjust:96%}@font-face{font-family:Other Wait;src:local("Georgia")}';
+    const css = { type: 'asset', fileName: 'assets/a.css', source: `.used-font{font-family:X,X Wait}@font-face{font-family:X;src:url(/x.ttf)}${faces}` };
+    const out = await inlineCriticalCss(page('<p class="used-font">a</p>'), { 'assets/a.css': css });
+    const head = out.slice(0, out.indexOf('</head>'));
+    expect(head).toContain('@font-face{font-family:X Wait;src:local("Arial");size-adjust:96%}');
+    expect(head).not.toContain('Other Wait');
+    expect(head).not.toContain('url(/x.ttf)');
+    expect(await inlineCriticalCss(page('<p class="used">a</p>'), { 'assets/a.css': css })).not.toContain('@font-face');
   });
 
   it('keeps the high-priority preload, never the print-media trick', () => {
@@ -140,6 +157,91 @@ describe('criticalCssPlugin', () => {
     expect(bundle['tours\\index.html'].source).toContain('rel="preload"');
     expect(bundle['other.html'].source).toBe(html);
     expect(bundle['assets/a.css'].source).toBe(CSS);
+  });
+});
+
+describe('whenPageCodeLoaded', () => {
+  const noPage = () => undefined;
+  const pageWith = (files: string[]) => {
+    const doc = document.implementation.createHTMLDocument();
+    for (const file of files) {
+      const link = doc.createElement('link');
+      link.rel = 'modulepreload';
+      link.href = `https://x.test${file}`;
+      doc.head.append(link);
+    }
+    return doc;
+  };
+
+  it('waits for every file the static page names; a failed one does not hold the page', async () => {
+    const asked: string[] = [];
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => { release = resolve; });
+    const done = vi.fn();
+    const wait = whenPageCodeLoaded(noPage, pageWith(['/a.js', '/b.js']), 60_000, (file) => {
+      asked.push(file);
+      return file.endsWith('/a.js') ? Promise.reject(new Error('offline')) : slow;
+    }).then(done);
+    await Promise.resolve();
+    expect(asked).toEqual(['https://x.test/a.js', 'https://x.test/b.js']);
+    expect(done).not.toHaveBeenCalled();
+    release();
+    await wait;
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+
+  it('never past the cap, and not at all without such files or when the html belongs to another address', async () => {
+    vi.useFakeTimers();
+    const capped = vi.fn();
+    void whenPageCodeLoaded(noPage, pageWith(['/a.js']), 4000, () => new Promise(() => {})).then(capped);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(capped).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+    const load = vi.fn();
+    await whenPageCodeLoaded(noPage, pageWith([]), 60_000, load);
+    const other = pageWith(['/a.js']);
+    const style = other.createElement('style');
+    style.id = 'cc-route-mismatch';
+    other.head.append(style);
+    await whenPageCodeLoaded(noPage, other, 60_000, load);
+    expect(load).not.toHaveBeenCalled();
+  });
+});
+
+describe('firstPage', () => {
+  it('a page asked for before the first render is drawn at once, without the placeholder', async () => {
+    const { loadPage, page } = await import('../../src/lib/firstPage');
+    const load = vi.fn(async () => ({ default: () => <h1>Tour</h1> }));
+    const Page = React.lazy(page('/tours/:slug', load));
+    const Other = React.lazy(page('/other', async () => ({ default: () => <h1>Other</h1> })));
+    const waits = vi.fn(() => null);
+    const Wait = () => waits();
+    await loadPage('/tours/seoul-city-full-day/');
+    render(<React.Suspense fallback={<Wait />}><Page /></React.Suspense>);
+    expect(document.querySelector('h1')?.textContent).toBe('Tour');
+    expect(waits).not.toHaveBeenCalled();
+    expect(load).toHaveBeenCalledTimes(1);
+    cleanup();
+    render(<React.Suspense fallback={<Wait />}><Other /></React.Suspense>); // not asked for: as before
+    expect(waits).toHaveBeenCalled();
+    expect(loadPage('/nowhere')).toBeUndefined();
+  });
+
+  it('a page that failed to arrive early is asked for again by lazy()', async () => {
+    const { loadPage, page } = await import('../../src/lib/firstPage');
+    const load = vi.fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ default: () => <h1>Charter</h1> });
+    const Page = React.lazy(page('/charter', load as () => Promise<{ default: () => React.JSX.Element }>));
+    await expect(loadPage('/charter')).rejects.toThrow('offline');
+    render(<React.Suspense fallback={null}><Page /></React.Suspense>);
+    await waitFor(() => expect(document.querySelector('h1')?.textContent).toBe('Charter'));
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('every page with a photo head is wrapped in App.tsx', () => {
+    const app = read('src/App.tsx');
+    for (const route of ['/', '/planner', '/charter', '/tours', '/tours/:slug']) expect(app, route).toContain(`lazy(page('${route}', `);
   });
 });
 
@@ -234,6 +336,6 @@ describe('wiring', () => {
   });
 
   it('mounts React only after the full stylesheet', () => {
-    expect(read('src/main.tsx')).toMatch(/whenFullCssLoaded\(\)\.then\(\(\) => \{\s*createRoot\(/);
+    expect(read('src/main.tsx')).toMatch(/Promise\.all\(\[whenFullCssLoaded\(\), HOME_V3 && whenPageCodeLoaded\(\(\) => loadPage\(location\.pathname\)\)\]\)\.then\(\(\) => \{\s*createRoot\(/);
   });
 });

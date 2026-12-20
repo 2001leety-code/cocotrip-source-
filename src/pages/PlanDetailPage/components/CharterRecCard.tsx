@@ -34,16 +34,16 @@ export function CharterRecCard({ rec }: { rec: CharterRecommendation }) {
   const ui = getPlanDetailUI(t);
   const recReason = recReasonFor(rec, language);
   return (
-    <div className="mb-4 rounded-2xl overflow-hidden"
-      style={{ background: 'linear-gradient(135deg, rgba(234,83,126,0.18), rgba(124,92,252,0.12))', border: '1px solid rgba(234,83,126,0.40)' }}>
+    <div className="mb-4 rounded-2xl overflow-hidden plan-part"
+      style={{ background: 'var(--plan-part-card, linear-gradient(135deg, rgba(234,83,126,0.18), rgba(124,92,252,0.12)))', border: 'var(--plan-part-edge, 1px solid rgba(234,83,126,0.40))' }}>
       <div className="p-4">
         <div className="flex items-center gap-2 mb-2.5">
           <Sparkles className="w-3.5 h-3.5 text-[#FBBC05]" />
           <span className="text-[12px] font-bold uppercase tracking-wider text-[#FBBC05]">{ui.recommended || 'Recommended'}</span>
         </div>
         <div className="flex items-center gap-3 mb-2">
-          <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 shadow-lg"
-            style={{ background: BRAND.gradient.primary }}>
+          <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 shadow-lg plan-part-tile"
+            style={{ background: `var(--plan-part-tile, ${BRAND.gradient.primary})` }}>
             <Car className="w-6 h-6 text-white" />
           </div>
           <div className="flex-1 min-w-0">
@@ -70,8 +70,8 @@ export function CharterRecCard({ rec }: { rec: CharterRecommendation }) {
         )}
         <Link
           to={rec.cta_link || '/charter'}
-          className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl text-[13px] font-bold text-white transition-all hover:scale-[1.01] min-h-[44px]"
-          style={{ background: BRAND.gradient.primary, boxShadow: '0 4px 16px rgba(124,92,252,0.35)' }}
+          className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl text-[13px] font-bold text-white transition-all hover:scale-[1.01] min-h-[44px] plan-part-go"
+          style={{ background: `var(--plan-part-go, ${BRAND.gradient.primary})`, boxShadow: 'var(--plan-part-go-shadow, 0 4px 16px rgba(124,92,252,0.35))' }}
         >
           {ui.bookCharter || 'Book Charter'} <ArrowRight className="w-4 h-4" />
         </Link>

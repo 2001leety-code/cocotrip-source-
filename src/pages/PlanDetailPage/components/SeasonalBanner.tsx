@@ -42,7 +42,7 @@ export function SeasonalBanner({ plan }: SeasonalBannerProps = {}) {
   const pickLang = <T,>(m: { ko: T; en: T; ja: T; zh: T }): T => m[language as 'ko' | 'en' | 'ja' | 'zh'] || m.en;
 
   return (
-    <div className={`mt-8 rounded-2xl overflow-hidden border ${SEASON_BORDER[season]}`} style={{ background: SEASON_GRADIENT[season] }}>
+    <div className={`mt-8 rounded-2xl overflow-hidden border plan-part ${SEASON_BORDER[season]}`} style={{ background: `var(--plan-part-card, ${SEASON_GRADIENT[season]})` }}>
       <div className="px-5 py-5">
         <div className="flex items-center gap-2 mb-1">
           <span className="text-lg">{sd.emoji}</span>

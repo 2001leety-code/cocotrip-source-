@@ -1,0 +1,37 @@
+/*
+ * Saved tours in cream: the heart on a card and the panel the header opens
+ * (src/components/WishlistButton.tsx). The component writes its night colours out, so they are
+ * replaced here by the marks it already carries.
+ *
+ * Raw `--ecp-*` colours on purpose: the panel is a child of the header, and while the header
+ * lies on a head photo its role tokens are white.
+ */
+
+/* A saved heart: filled, in ink. */
+.ec-cream svg[class*='fill-[#EA537E]'] { color: var(--ecp-charcoal); fill: var(--ecp-charcoal); }
+
+/* The count on the header's heart sat white on white over a head photo. */
+html[data-hero-top]:not([data-menu-open='true']) .ec-cream header.ec-no-print .bg-ec-brand { color: var(--ecp-charcoal); }
+
+/* The blurred header would hold the fixed panel inside its own 64px once the page is scrolled. */
+.ec-cream header.ec-no-print:has(.wishlist-panel) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+.ec-cream .wishlist-panel {
+  border-color: var(--ecp-sand);
+  background: var(--ecp-cream);
+  color-scheme: light;
+}
+.ec-cream .wishlist-panel * { border-color: var(--ecp-sand); color: var(--ecp-charcoal); }
+.ec-cream .wishlist-panel :is([class*='text-white/55'], [class*='text-white/50']),
+.ec-cream .wishlist-panel [class*='text-white/50'] svg { color: var(--ecp-taupe); }
+.ec-cream .wishlist-panel > .sticky { background: var(--ecp-cream); }
+.ec-cream .wishlist-panel button:hover { background: var(--ecp-sand); }
+
+/* Sign-in hint, saved tours */
+.ec-cream .wishlist-panel [class*='bg-[#7C5CFC]/10'],
+.ec-cream .wishlist-panel .group { background: var(--ecp-white); }
+.ec-cream .wishlist-panel .group:hover { border-color: var(--ecp-charcoal); }
+.ec-cream .wishlist-panel [class*='text-red-400'] { color: var(--ecp-red-700); }
+.ec-cream .wishlist-panel .animate-spin { border-color: var(--ecp-charcoal) transparent var(--ecp-charcoal) var(--ecp-charcoal); }
+
+.ec-cream header.ec-no-print .wishlist-panel :focus-visible { outline-color: var(--ecp-charcoal); }

@@ -35,3 +35,26 @@ export function whenFullCssLoaded(doc: Document = document, maxWaitMs = 4000): P
     }
   });
 }
+
+/**
+ * 굽기 화면을 걷기 전에 그 쪽의 코드까지 받는다 (2026-12-20, 새 디자인에서만 부른다).
+ * 쪽마다 코드가 따로라, 앱이 먼저 그리면 다 나와 있던 화면이 회색 자리표시로 바뀌었다가 다시 나온다(느린 4G 에서 1~2초).
+ * 굽기 HTML 이 적어 둔 파일(modulepreload)과 이 주소의 쪽(firstPage.ts)을 다 받아 두면 lazy() 가 기다릴 것이 없다.
+ * 다른 주소의 굽기 화면이면(본문을 숨긴 상태) 기다리지 않는다. 늦거나 실패해도 상한 뒤에는 그린다.
+ */
+export function whenPageCodeLoaded(
+  page: () => Promise<unknown> | undefined,
+  doc: Document = document,
+  maxWaitMs = 4000,
+  load: (file: string) => Promise<unknown> = (file) => import(/* @vite-ignore */ file),
+): Promise<void> {
+  const files = Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]'), (link) => link.href);
+  if (files.length === 0 || doc.getElementById('cc-route-mismatch')) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, maxWaitMs);
+    void Promise.allSettled([page(), ...files.map(load)]).then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
