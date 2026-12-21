@@ -328,12 +328,8 @@ export function validateIntent(intent) {
  *   the review document too and writes the missing mark together with the claim, so every later step sees it. When the record
  *   is gone altogether but the order is under review or already booked (paidWithoutRecord): no new attempt ('absent' —
  *   resolveAbsentAttempt asks PayPal and never voids it).
- * 2026-12-21 requireDoc: a fresh record is made only while this document (the order copy the input was read from) still
- *   exists, read in the same transaction ('gone' otherwise, nothing written). The privacy sweep deletes an unpaid concert-van
- *   order copy a month on and reads this record in its own transaction, so a request that read the copy just before can never
- *   store its hotel and phone again afterwards.
  */
-export async function acquirePaymentAttempt({ db, orderID, flow, environment, requestKey, intent, userEmail = '', product = '', nowMs = Date.now(), createIfMissing = true, allowRecovery = true, intentProven = false, adoptLegacy = true, requireDoc = null }) {
+export async function acquirePaymentAttempt({ db, orderID, flow, environment, requestKey, intent, userEmail = '', product = '', nowMs = Date.now(), createIfMissing = true, allowRecovery = true, intentProven = false, adoptLegacy = true }) {
   if (!db) throw new Error('Firestore unavailable');
   const ref = db.collection(USED_ORDERS_COLLECTION).doc(orderID);
   const claimToken = randomUUID();
@@ -350,7 +346,6 @@ export async function acquirePaymentAttempt({ db, orderID, flow, environment, re
       const paid = await paidWithoutRecord(tx, db, orderID, flow);
       if (paid && !allowRecovery) return { kind: 'unauthorized' };
       if (paid || !createIfMissing) return { kind: 'absent' };
-      if (requireDoc && !(await tx.get(requireDoc)).exists) return { kind: 'gone' };
       const fresh = {
         status: 'pending', createdAt: new Date(nowMs).toISOString(), createdAtMs: nowMs, userEmail, product: product || 'unknown',
         flow, environment, requestKey, intent, intentProven: intentProven === true, captureState: 'none', claimToken, claimUntil: nowMs + CLAIM_LEASE_MS, stages: {},

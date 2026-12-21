@@ -121,15 +121,6 @@ describe('payment-fulfillment-recovery helper (offline)', () => {
     expect((await acquirePaymentAttempt({ db, ...base, intent, nowMs: 400_000 })).kind).toBe('finalized');
   });
 
-  it('a fresh record is made only while the order copy it was read from is still there (privacy sweep, 2026-12-21)', async () => {
-    const { db, rows } = memoryDb();
-    const requireDoc = db.collection('paypal_order_snapshots').doc('OFFLINE-ORDER');
-    expect((await acquirePaymentAttempt({ db, ...base, intent, nowMs: 1000, requireDoc })).kind).toBe('gone');
-    expect(rows.has('used_paypal_orders/OFFLINE-ORDER')).toBe(false);
-    rows.set('paypal_order_snapshots/OFFLINE-ORDER', { productType: 'fixture' });
-    expect((await acquirePaymentAttempt({ db, ...base, intent, nowMs: 1000, requireDoc })).kind).toBe('claimed');
-  });
-
   it('without same-order proof an existing record is neither adopted nor re-claimed; a reconcile never creates a record', async () => {
     const { db, rows } = memoryDb();
     expect((await acquirePaymentAttempt({ db, ...base, intent, nowMs: 1, createIfMissing: false })).kind).toBe('absent');

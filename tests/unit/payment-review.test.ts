@@ -240,8 +240,7 @@ describe('capture 핸들러 — 불일치 시 후속처리 차단 (source 가드
       // pending 분기가 격리 분기보다 먼저 판정돼야 한다.
       // (import 줄이 아니라 실제 호출부 기준 — indexOf('recordPaymentReview') 는 import 에 먼저 걸림.)
       const pendIdx = src.indexOf('.pending');
-      // 격리 = PayPal 결제 결과(capture)를 넘기는 호출. 2026-12-21: 우리 기록 없이 결제된 주문의 검토 기록(answerAbsent)은 이 분기가 아니다.
-      const quarantineIdx = src.search(/recordPaymentReview\(\{[^}]*\bcapture,/);
+      const quarantineIdx = src.indexOf('recordPaymentReview({');
       expect(pendIdx).toBeGreaterThan(-1);
       expect(quarantineIdx).toBeGreaterThan(-1);
       expect(pendIdx, `${name}: pending 을 격리보다 먼저 판정해야 함`).toBeLessThan(quarantineIdx);

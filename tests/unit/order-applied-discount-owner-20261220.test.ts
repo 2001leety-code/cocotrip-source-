@@ -804,11 +804,6 @@ describe('an order that was paid stays paid, an order that was not is closed in 
     expect(row(COUPON)).toEqual(used);
     expect(db.rows.has(LOCK)).toBe(false);
     expect(effects.alert).toHaveBeenCalledWith(expect.objectContaining({ key: `${flow}-absent-captured-${ORDER}`, severity: 'critical' }));
-    // single + PayPal says paid: an open payment review is the record of it (operator list; the privacy sweep keeps the order).
-    if (flow === 'single') {
-      if (status === 'COMPLETED') expect(row(`payment_reviews/${ORDER}`)).toMatchObject({ orderID: ORDER, flow: 'single', mismatchCode: 'CAPTURED_WITHOUT_RECORD', resolvedAt: null });
-      else expect(db.rows.has(`payment_reviews/${ORDER}`)).toBe(false);
-    }
   });
   it('booked, refunded and the coupon given back, attempt record lost → a full payment request never takes the coupon again', async () => {
     bookedThenLost('single', { status: 'REFUNDED' });

@@ -28,8 +28,8 @@
  *    2026-12-20: visit counting without cookies (Vercel Web Analytics; articles 5, 6, 10, 12) joined this same pending revision
  *    (operator 2026-12-20). It must be live on 2026-12-20 in Korea, else it misses the 7 days. VISIT_COUNT_START in
  *    src/lib/visitCount.ts is the same day, written out there; at the next change do not touch it.
- *    2026-12-21: unpaid Concert Private Van orders (hotel name and address, phone number; article 3, same row as unpaid cart
- *    orders) joined this same pending revision when the van opened with the new design (operator 2026-12-21: opening before
+ *    2026-12-21: unpaid Concert Private Van orders (hotel name and address, phone number; article 3, own row: until 1 month after the show,
+ *    operator 2026-12-21) joined this same pending revision when the van opened with the new design (operator 2026-12-21: opening before
  *    7 days of notice, knowingly, like 2026-12-13). The date stays 2026-12-27 because VISIT_COUNT_START and the cookie notice
  *    already promise it; that row gets 6 days of notice.
  */
