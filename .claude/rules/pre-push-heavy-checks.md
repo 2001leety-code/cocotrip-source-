@@ -41,5 +41,7 @@ PR 설명의 Test plan 에 실제로 돌린 것과 결과를 적는다: 예) `vi
 
 ## 빠진 것을 잡는 장치
 
-- 월요일 GitHub 실행이 실패하면 그 주에 합쳐진 PR 을 의심한다. 검사 대상은 `scripts/ci/find-main-preview.sh` 가 고른 "이미 main 에 들어간 커밋의 가장 최근 Preview 배포"(보통 마지막으로 합쳐진 PR) 이다.
+- 월요일 GitHub 실행은 `scripts/ci/find-main-preview.sh` 가 고른 "이미 main 에 들어간 커밋의 가장 최근 Preview 배포" 하나를 본다 — 보통 마지막으로 합쳐진 PR 이다.
+  - **main 전체를 보는 게 아니다.** 그 PR 가지가 main 을 받아오지 않았으면, 같은 주에 먼저 합쳐진 다른 PR 의 화면·PDF 변경은 이 실행에 안 들어 있다. 그래서 push 전 검사가 빠지면 안 된다.
+  - 실패하면 그 PR 부터 의심하고, 그 주에 합쳐진 화면·PDF PR 은 각 PR 미리보기 주소로 수동 실행해 좁힌다.
 - 바로 확인이 필요하면 Actions 탭에서 `PR Visual Regression` 을 base_url 과 함께 수동 실행한다.

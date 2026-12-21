@@ -4,18 +4,20 @@
 // 사용: node scripts/ci/static-serve.mjs <dist 절대경로> [port]
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { join, extname, normalize } from 'node:path';
+import { join, extname, normalize, resolve, sep } from 'node:path';
 
-const root = process.argv[2];
+const root = process.argv[2] ? resolve(process.argv[2]) : '';
 if (!root) { console.error('usage: static-serve.mjs <dist> [port]'); process.exit(2); }
 const port = Number(process.argv[3] || 5199);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ico': 'image/x-icon', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json', '.xml': 'application/xml' };
 
 http.createServer(async (req, res) => {
-  const url = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  let url;
+  try { url = decodeURIComponent(new URL(req.url, 'http://x').pathname); }
+  catch { res.writeHead(400); return res.end(); }
   if (url.startsWith('/api/')) { res.writeHead(503, { 'content-type': 'application/json' }); return res.end('{"error":"offline-mock"}'); }
   let file = normalize(join(root, url));
-  if (!file.startsWith(root)) { res.writeHead(403); return res.end(); }
+  if (file !== root && !file.startsWith(root + sep)) { res.writeHead(403); return res.end(); }
   try {
     const s = await stat(file);
     if (s.isDirectory()) file = join(file, 'index.html');

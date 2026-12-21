@@ -27,8 +27,12 @@ fi
 node scripts/ci/static-serve.mjs "$WORK/dist" "$PORT" >"$WORK/serve.log" 2>&1 &
 SRV=$!
 trap 'kill "$SRV" 2>/dev/null; rm -rf "$WORK"' EXIT
+up=""
 for _ in $(seq 1 30); do
-  curl -fs -o /dev/null "http://127.0.0.1:$PORT/" && break
+  if curl -fs -o /dev/null "http://127.0.0.1:$PORT/"; then up=1; break; fi
   sleep 0.5
 done
+if [ -z "$up" ]; then
+  echo "[visual-local] local server did not start on 127.0.0.1:$PORT:"; cat "$WORK/serve.log"; exit 1
+fi
 BASE_URL="http://127.0.0.1:$PORT" npx playwright test --config=playwright.visual.config.ts --trace off "$@"

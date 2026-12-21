@@ -202,16 +202,22 @@ FAKE_GH_SETUP='
 
 # Case 19: 토큰 있음 + main fetch 성공 + docs-only → skip (토큰 경로로 base 를 찾았다)
 run_case "token fetch main + docs-only → skip" 0 "$FAKE_GH_SETUP"'
-  GH=$(mktemp -d)
+  GH="$PWD/.git/fake-gh"; mkdir -p "$GH"
   mkdir -p docs && echo "x" > docs/a.md && git add . && git commit -q -m "init"
   fake_github "$GH"
   echo "y" > docs/a.md && git add . && git commit -q -m "docs"
   export VERCEL_IGNORE_GITHUB_TOKEN="tok-SHOULD-NOT-LEAK-19"
 '
+# 19 가 익명 fallback 이 아니라 토큰 경로로 통과했는지, 그리고 토큰이 출력에 없는지 (출력은 다음 case 가 덮어쓴다).
+if grep -q "token main fetch failed" /tmp/vci-out || grep -q "SHOULD-NOT-LEAK" /tmp/vci-out; then
+  echo "  FAIL: case 19 used the anonymous fallback or leaked the token"; TOTAL=$((TOTAL+1)); FAIL=$((FAIL+1))
+else
+  echo "  PASS: case 19 took the token path, token not in output"; TOTAL=$((TOTAL+1)); PASS=$((PASS+1))
+fi
 
 # Case 20: 토큰 없음 (지금 운영과 같음) + 익명 fetch 성공 + code → build
 run_case "anonymous fetch main + code → build" 1 "$FAKE_GH_SETUP"'
-  GH=$(mktemp -d)
+  GH="$PWD/.git/fake-gh"; mkdir -p "$GH"
   mkdir -p src && echo "x" > src/a.ts && git add . && git commit -q -m "init"
   fake_github "$GH"
   echo "y" > src/a.ts && git add . && git commit -q -m "code"
