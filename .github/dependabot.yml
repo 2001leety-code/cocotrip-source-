@@ -3,9 +3,9 @@ updates:
   # npm dependencies — group security + minor/patch into batched PRs
   - package-ecosystem: 'npm'
     directory: '/'
+    # 2026-12-21 Actions 사용 시간 줄이기: weekly → monthly (매월 1일). 보안 업데이트 PR 은 이 일정과 별개로 바로 열린다.
     schedule:
-      interval: 'weekly'
-      day: 'monday'
+      interval: 'monthly'
       time: '02:00'
       timezone: 'Asia/Seoul'
     open-pull-requests-limit: 5
@@ -33,6 +33,11 @@ updates:
       # pipeline opt-in — recheck quarterly.
       - dependency-name: 'firebase'
         update-types: ['version-update:semver-minor']
+      # @playwright/test pinned at 1.62.1 (PR #1617, 2026-12-21): scripts/offline/browser-native-rules.cjs
+      # (sha256-pinned, guard.cjs checks PLAYWRIGHT_VERSION) allowlists the exact 1.62.1 ffmpeg recorder argv.
+      # 1.66 records VP9 with per-run argv. Bump only together with a reviewed rules update.
+      - dependency-name: '@playwright/test'
+        update-types: ['version-update:semver-minor', 'version-update:semver-patch']
     commit-message:
       prefix: 'chore(deps)'
       prefix-development: 'chore(deps-dev)'
@@ -42,8 +47,7 @@ updates:
   - package-ecosystem: 'github-actions'
     directory: '/'
     schedule:
-      interval: 'weekly'
-      day: 'monday'
+      interval: 'monthly' # 2026-12-21 Actions 사용 시간 줄이기: weekly → monthly
     open-pull-requests-limit: 3
     ignore:
       # Major bumps require manual review (workflow may break: deprecated inputs,

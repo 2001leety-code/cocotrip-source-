@@ -6,7 +6,7 @@ name: Legacy Guide Import Audit
 # 이 workflow 는 글을 쓰거나 커밋하거나 Blogger 를 수정하지 않는다.
 on:
   schedule:
-    - cron: '20 1 * * *' # KST 10:20
+    - cron: '20 1 * * 1' # 월요일 KST 10:20 (2026-12-21 Actions 사용 시간 줄이기: 매일 → 주 1회)
   workflow_dispatch:
 
 permissions:

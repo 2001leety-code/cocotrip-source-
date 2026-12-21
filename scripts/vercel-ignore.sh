@@ -50,6 +50,7 @@ is_commit_reachable() {
 # → Vercel clone 에는 remote 자체가 없어서 origin/main 이 영영 안 잡히고, `git fetch origin` 은
 #   exit 128 로 죽는다. 그래서 owner/slug 로 URL 을 직접 만들어 익명 fetch 한다 (public repo).
 # repo 가 private 로 바뀌거나 GitHub 장애면 fetch 실패 → base 없음 → build (fail-safe).
+# private 에서도 스킵 판단을 살리려면 VERCEL_IGNORE_GITHUB_TOKEN (아래) 을 Vercel 에 넣는다.
 resolve_main_ref() {
   if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
     echo "origin/main"
@@ -57,10 +58,27 @@ resolve_main_ref() {
   fi
   # stdout 은 ref 이름 전용 — 진단은 stderr 로 (Vercel 빌드 로그에 같이 남는다).
   if [ -n "$VERCEL_GIT_REPO_OWNER" ] && [ -n "$VERCEL_GIT_REPO_SLUG" ]; then
+    local url="https://github.com/${VERCEL_GIT_REPO_OWNER}/${VERCEL_GIT_REPO_SLUG}.git"
+    # 2026-12-21 비공개 대비 (Actions 사용 시간 줄이기 PR): 운영자가 Vercel 환경변수
+    # VERCEL_IGNORE_GITHUB_TOKEN (이 저장소 Contents 읽기 전용 토큰) 을 넣어 두면 그 토큰으로 fetch 한다.
+    # 없으면 지금처럼 익명 fetch. 토큰은 argv·URL·로그에 남기지 않는다 — git 의 GIT_CONFIG_* 환경변수로
+    # extraheader 만 건네고, 출력은 전부 버린다. 실패하면 아래 익명 → 그것도 실패하면 build (fail-safe).
+    # GIT_TERMINAL_PROMPT=0: 비공개 저장소에 익명 fetch 할 때 자격 증명 입력을 기다리며 멈추지 않게 한다.
+    if [ -n "$VERCEL_IGNORE_GITHUB_TOKEN" ]; then
+      local basic
+      basic=$(printf 'x-access-token:%s' "$VERCEL_IGNORE_GITHUB_TOKEN" | base64 | tr -d '\n')
+      if GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1 \
+          GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+          GIT_CONFIG_VALUE_0="Authorization: Basic ${basic}" \
+          git fetch --quiet --depth=50 "$url" main >/dev/null 2>&1; then
+        echo "FETCH_HEAD"
+        return 0
+      fi
+      echo "[ignore] token main fetch failed → 익명 fetch 시도" >&2
+    fi
     # --depth=50: PR 분기점이 main 최근 50커밋 안에 있으면 merge-base 성립.
     # 그보다 오래된 브랜치면 merge-base 불발 → build (fail-safe) 로 떨어진다.
-    if git fetch --quiet --depth=50 \
-        "https://github.com/${VERCEL_GIT_REPO_OWNER}/${VERCEL_GIT_REPO_SLUG}.git" main >/dev/null 2>&1; then
+    if GIT_TERMINAL_PROMPT=0 git fetch --quiet --depth=50 "$url" main >/dev/null 2>&1; then
       echo "FETCH_HEAD"
       return 0
     fi
