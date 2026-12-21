@@ -138,7 +138,9 @@ describe('r3 new-4 — the failure code survives the real Inngest StepError seri
   ])('%s → serializeError → JSON → StepError → failureCodeOf', (code, make) => {
     const wire = JSON.parse(JSON.stringify(serializeError(make())));
     const stepErr = new StepError('routeEnrich', wire);
-    expect(stepErr.code).toBeUndefined(); // SDK 는 최상위 code 를 복사하지 않는다(원인)
+    // inngest 4.27 까지는 최상위 code 를 복사하지 않았고(원인), 4.28 부터는 같은 code 를 복사한다.
+    // 어느 쪽이든 최상위 값은 "없음" 또는 "같은 코드" 뿐이어야 하고, failureCodeOf 는 같은 허용 코드를 찾아야 한다.
+    expect([undefined, code]).toContain(stepErr.code);
     expect(failureCodeOf(stepErr)).toBe(code);
   });
   it('only allow-listed codes are stored', () => {
