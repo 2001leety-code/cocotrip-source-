@@ -15,11 +15,23 @@ on:
     #   기본 types(opened·synchronize·reopened)엔 Draft→Ready 이벤트가 없어 Ready 로 바꿔도 다시 안 돌았다.
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
-  # docs/test/yml-only PR 도 통과시키되, scripts/sdk-urls-manifest.json 또는
-  # src/components/PayPalBookingButton.tsx 변경 시는 반드시 실행되도록 paths-ignore 사용 안 함.
+    # 2026-12-21 운영자 승인 ("진행해 줘", Actions 사용 시간 줄이기): 이 검사는 main 필수 검사가 아니어서
+    # (필수 = unit·bundle-size·mistake-lint·smoke) PayPal SDK 주소를 만드는 파일이 바뀔 때만 돈다 (한 달 약 175분 → 수 분).
+    # 클라우드 세션은 PayPal client id 가 없어 이 검사를 대신 돌릴 수 없다(SKIP 만 나옴) — 그래서 끄지 않고 범위만 좁힌다.
+    # 새 파일이 SDK 주소를 만들면 scripts/sdk-urls-manifest.json 의 source_files 와 여기 paths 에 같이 넣는다.
+    paths:
+      - 'src/components/PayPalBookingButton.tsx'
+      - 'src/components/CartCheckout.tsx'
+      - 'scripts/sdk-urls-manifest.json'
+      - 'scripts/preflight-sdk-urls.mjs'
+      - '.github/workflows/pr-sdk-preflight.yml'
+  # PayPal 쪽 규칙이 바뀌는 것도 잡도록 주 1회 main 에서 한 번 (약 1분).
+  schedule:
+    - cron: '55 2 * * 1' # 월요일 KST 11:55
+  workflow_dispatch:
 
 concurrency:
-  group: pr-sdk-preflight-${{ github.head_ref }}
+  group: pr-sdk-preflight-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -27,7 +39,7 @@ permissions:
 
 jobs:
   sdk-preflight:
-    if: github.event.pull_request.draft == false
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 3
 

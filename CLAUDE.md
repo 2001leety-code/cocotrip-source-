@@ -44,6 +44,8 @@ npm run verify:all   # 실제 build(check:types 별칭) + mojibake + unit
 
 표면별(스크린/PDF/이메일/공유·OG) 정밀 검증 → Skill `verify-web`·`verify-surfaces`(규모별 빠른/전체 모드).
 
+**push 전 무거운 검사:** visual·pdf-golden 은 GitHub 이 PR 마다 돌리지 않는다(주 1회 main 만, 운영자 2026-12-21). 화면·PDF 를 바꿨으면 push 하는 세션이 직접 돌린다 → `.claude/rules/pre-push-heavy-checks.md`.
+
 **미검증은 미검증이라 보고한다.** 외부 인증(구글 로그인)·실결제(PayPal)·크롤러 OG·실기기 PWA는 오프라인으로 증명 불가 → "미검증 — 운영자 확인 필요"로 분리. "됐다 가정" 금지.
 
 **배포 전 체크:**
