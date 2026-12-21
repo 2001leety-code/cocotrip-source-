@@ -18,9 +18,9 @@
     "gzip": true
   },
   {
-    "name": "Vendor: React (eager — react + react-dom + react-router-dom)",
+    "name": "Vendor: React (eager — react + react-dom + react-router-dom). 2026-12-21 dependabot #1613 react/react-dom 19.2.9→19.3.1 (PR #1617, 운영자 승인 '한도 85KB로'): 80→85 KB. 실측 74.72→83.43 KB, 증가분 +8.7 KB 는 전부 react-dom 자체 성장(client.production gzip 95.8→111.7 KB)·우리 코드 0. ~1.5 KB 마진 = Windows↔Linux gzip 차 방지선.",
     "path": "dist/assets/vendor-react-*.js",
-    "limit": "80 KB",
+    "limit": "85 KB",
     "gzip": true
   },
   {
