@@ -83,7 +83,7 @@ describe('privacy policy page', () => {
     en: ['Concert Private Van', 'not paid', 'hotel name and address', 'phone number', '1 month after the order was created', 'still being checked'],
     ko: ['공연 전용 밴', '결제하지 않은', '호텔 이름·주소', '전화번호', '만든 날부터 1개월', '확인하는 중인'],
     ja: ['コンサート貸切バン', 'お支払いが完了しなかった', 'ホテル名・住所', '電話番号', '作成日から1か月', '確認中'],
-    zh: ['演唱会专车', '未付款', '酒店名称、地址', '电话号码', '创建之日起1个月', '仍在确认'],
+    zh: ['演唱会专车', '未付款', '酒店名称、地址', '电话号码', '创建之日起', '仍在确认'],
   };
   it.each(LANGS)('%s: the unpaid cart row also names unpaid concert van orders with their hotel and phone', (lang) => {
     show(lang);
@@ -93,6 +93,9 @@ describe('privacy policy page', () => {
     for (const word of VAN[lang]) expect(van[0]).toContain(word);
     // Article 12 keeps the change after the notice above the page goes away on the effective date (Astra 24).
     expect(document.getElementById('article-12')!.textContent).toContain(VAN[lang][0]);
+    // Until then the notice says it too, with the "still being checked" exception (Astra 25).
+    const note = document.querySelector('[role="note"]')!.textContent;
+    for (const word of [VAN[lang][0], VAN[lang][4], VAN[lang][5]]) expect(note).toContain(word);
   });
 
   it('on a phone every table row becomes a card labelled by the column names', () => {

@@ -113,8 +113,6 @@ async function scan(run, target, query, orderField, onDoc) {
  * 지문(prepayFingerprint)은 남긴다 — 지우면 발급 검사가 옛 주문으로 보고 새 입력을 다시 고정한다(paymentGate.js).
  */
 const PREPAY_INPUT_KEY = 'prepayInput';
-/** hold() 의 답: 결제를 시도한 적 없는 주문 사본(만든 지 1개월 지남) → 여행 날짜를 기다리지 않고 비운다. */
-const UNPAID = 'unpaid';
 const topLevelPaths = (data, keys) => keys.filter(key => data && data[key] !== undefined).map(key => [key]);
 const alreadyMarked = d => Number(d?.privacyRetention?.version) >= R.RETENTION_VERSION;
 
@@ -167,31 +165,20 @@ async function sweepPendingBookings(run) {
 
 /**
  * 결제 기록 안 사본 — 문서는 남긴다(used_paypal_orders 는 이중 결제 잠금). 문서 번호 = PayPal 주문 번호.
- * hold(data, id) = 건너뛸 이유 또는 null(또는 UNPAID). 끝날 = 사본 날짜와 예약 문서의 지금 날짜 중 늦은 날
+ * hold(data, id) = 건너뛸 이유 또는 null. before(doc, d, paths) 가 true 면 그 문서는 before 가 끝냈다. 끝날 = 사본 날짜와 예약 문서의 지금 날짜 중 늦은 날
  * (손님이 날짜를 뒤로 옮기면 modifyBooking.js 는 예약 문서만 바꾸고 사본은 옛 날짜로 둔다).
  */
-async function sweepPaymentCopy(run, T, query, orderField, under, hold, keys = R.PAYMENT_COPY_TRIP_KEYS, { deleteUnpaid = null } = {}) {
+async function sweepPaymentCopy(run, T, query, orderField, under, hold, keys = R.PAYMENT_COPY_TRIP_KEYS, { before = null } = {}) {
   await scan(run, T, query, orderField, async (doc, d) => {
     const paths = R.findKeyPaths(d, keys, { under, maxDepth: 1 });
-    if (!paths.length && !deleteUnpaid?.(d)) return run.tally(T, 'alreadyClean');
+    if (before && await before(doc, d, paths)) return;
+    if (!paths.length) return run.tally(T, 'alreadyClean');
     const reason = await hold(d, doc.id);
-    if (reason && reason !== UNPAID) return run.tally(T, reason);
+    if (reason) return run.tally(T, reason);
     const body = under.reduce((node, key) => (node && typeof node === 'object' ? node[key] : undefined), d) || {};
     const booking = await findBookingByOrderId(run, doc.id);
     // 환불·취소 진행 중인 예약은 예약 문서도 남기므로 그 결제 사본도 남긴다.
     if (booking && !R.bookingSettled(booking.data.status)) return run.tally(T, 'heldBookingStatus');
-    // 결제하지 않은 주문(공연 전용 밴) = 결제 전 장바구니와 같은 규칙: 만든 날 + 1개월(달력). 쿼리 범위(28일)로 정하지 않는다.
-    //   deleteUnpaid 면 문서째 지운다(회원 번호·할인·인원도 같이) — 결제 시도 기록(used_paypal_orders)은 이중 결제 잠금이라 칸만 비운다.
-    if (reason === UNPAID && !booking) {
-      const base = R.msToKstYmd(d.createdAtMs || d.createdAt);
-      if (!base) return run.tally(T, 'noDate');
-      if (!R.isDue(base, MONTH, run.nowMs)) return run.tally(T, 'notYet');
-      if (!run.claim(T)) return;
-      if (!deleteUnpaid?.(d)) return scrubPaths(run, T, doc.ref, paths);
-      await doc.ref.delete();
-      return run.tally(T, 'applied');
-    }
-    if (!paths.length) return run.tally(T, 'alreadyClean');
     const end = R.tripEndYmd(null, [R.tripEndYmd(body.tourDate, [await snapshotEnd(run.db, doc.id)]),
       booking ? await bookingEndYmd(run, booking.id, booking.data) : null]);
     // 예약 문서가 없으면(예약 쓰기 실패·검토 건) 사본의 상품·만든 시각으로 본다(AI 플래너 결제일 규칙).
@@ -200,6 +187,64 @@ async function sweepPaymentCopy(run, T, query, orderField, under, hold, keys = R
     if (state !== 'due') return run.tally(T, state);
     if (run.claim(T)) await scrubPaths(run, T, doc.ref, paths);
   });
+}
+
+/**
+ * 공연 전용 밴 주문 하나의 결제 상태. reader = 그냥 읽기({ get: r => r.get() }) 또는 트랜잭션.
+ * 'booked' = 예약 있음 · 'review' = 결제 검토 문서 있음(held = 아직 안 끝남) · 'attempt' = 돈이 나갔을 수 있는 결제 시도 ·
+ * 'unpaid' = 예약·검토가 없고 결제 시도 기록이 없거나 돈을 안 가져간 것이 확실(무효 표시 void_not_captured 포함).
+ * 결제 복구(payment-fulfillment-recovery.js paidWithoutRecord)도 검토 문서와 예약을 결제 증거로 본다.
+ */
+async function vanPaymentState(run, reader, id) {
+  const col = name => run.db.collection(name);
+  const [lock, review, direct, byField] = await Promise.all([
+    reader.get(col('used_paypal_orders').doc(id)),
+    reader.get(col('payment_reviews').doc(id)),
+    id.includes('/') ? null : reader.get(col('bookings').doc(id)),
+    reader.get(col('bookings').where('orderID', '==', id).limit(1)),
+  ]);
+  if (direct?.exists || !byField.empty) return { kind: 'booked' };
+  if (review.exists) {
+    const resolvedAt = (review.data() || {}).resolvedAt;
+    return resolvedAt === null || resolvedAt === undefined ? { kind: 'review', held: 'heldPaymentReview' } : { kind: 'review' };
+  }
+  const attempt = lock.exists ? lock.data() || {} : null;
+  if (attempt && !R.attemptTookNoMoney(attempt)) return { kind: 'attempt' };
+  return { kind: 'unpaid', lock: attempt && { ref: col('used_paypal_orders').doc(id), data: attempt } };
+}
+
+/**
+ * 결제하지 않은 공연 전용 밴 주문(처리방침 제3조, 2026-12-21) = 결제 전 장바구니(sweepUnpaidCart)와 같은 규칙:
+ * 주문을 만든 날 + 1개월(달력). 그때 주문 사본은 문서째 지우고(회원 번호·할인·인원 함께), 같은 번호의 결제 시도 기록은
+ * 이중 결제 잠금이라 남기되 입력 사본의 연락처·호텔과 회원 이메일 두 곳을 같은 순간에 비운다(기준일도 주문의 만든 날 하나).
+ * 판정과 쓰기는 한 트랜잭션 — 그 사이 늦은 결제 통지가 시도 기록·검토·예약을 바꾸면 다시 읽혀 멈춘다(heldChanged).
+ * @returns {Promise<boolean>} true = 여기서 끝냄. false = 낸 주문이거나 돈이 나갔을 수 있음 → 보통 길(공연 끝 + 1개월).
+ */
+async function sweepUnpaidVan(run, T, doc, d) {
+  const base = R.msToKstYmd(d.createdAt);
+  if (!base) return false;
+  // 낸 주문의 끝날(공연 + 1개월)은 만든 날 + 1개월보다 늦다 → 그 전이면 어느 쪽이든 아직.
+  if (!R.isDue(base, MONTH, run.nowMs)) { run.tally(T, 'notYet'); return true; }
+  const seen = await vanPaymentState(run, { get: ref => ref.get() }, doc.id);
+  if (seen.kind !== 'unpaid') {
+    if (!seen.held) return false;
+    run.tally(T, seen.held);
+    return true;
+  }
+  if (!run.claim(T)) return true;
+  const outcome = await run.db.runTransaction(async tx => {
+    const now = await vanPaymentState(run, tx, doc.id);
+    if (now.kind !== 'unpaid') return 'heldChanged';
+    tx.delete(doc.ref);
+    if (now.lock) {
+      const paths = R.findKeyPaths(now.lock.data, [...R.PAYMENT_COPY_TRIP_KEYS, 'userEmail'], { under: ['intent', 'body'], maxDepth: 1 });
+      if (now.lock.data.userEmail !== undefined) paths.push(['userEmail']);
+      if (paths.length) tx.update(now.lock.ref, ...paths.flatMap(path => [new FieldPath(...path), FieldValue.delete()]), 'privacyRetention', marker(run));
+    }
+    return 'applied';
+  });
+  run.tally(T, outcome);
+  return true;
 }
 
 /**
@@ -729,24 +774,21 @@ export async function privacyRetentionSweepTask({ env = process.env, now = Date.
       ['pending_bookings', () => sweepPendingBookings(run)],
       ['used_paypal_orders', () => sweepPaymentCopy(run, 'used_paypal_orders',
         database.collection('used_paypal_orders').where('createdAtMs', '<=', cutoffMs(run, MONTH)), 'createdAtMs', ['intent', 'body'],
-        // 공연 전용 밴 결제 시도인데 돈을 안 가져간 것이 확실하면 = 결제 안 한 주문(만든 날 + 1개월), 공연 날짜를 기다리지 않는다.
-        (d, id) => (d.intent?.body?.van && R.attemptTookNoMoney(d) ? UNPAID : usedOrderHold(d, id)))],
+        usedOrderHold)],
       ['payment_reviews', () => sweepPaymentCopy(run, 'payment_reviews',
         database.collection('payment_reviews').where('createdAt', '<=', cutoffDate(run, MONTH)), 'createdAt', ['bookingPayload'],
         d => (d.resolvedAt === null || d.resolvedAt === undefined ? 'heldUnresolved' : null))],
       // 주문 사본(결제 근거)은 남기고 플래너 입력과 여행 준비 칸(공연 전용 밴의 호텔·전화·회원 이메일, 2026-12-20)만. 만든 시각 = ISO 글자(createPaypalOrder.js) → 글자로 비교.
       // 결제 시도가 안 끝난 주문(검토·격리 중)은 used_paypal_orders 사본처럼 남긴다.
-      // 공연 전용 밴 주문인데 결제 시도 기록이 없거나 돈을 안 가져간 것이 확실하면 = 결제 안 함 → 결제 전 장바구니처럼
-      // 만든 날 + 1개월에 문서째 지운다(처리방침 제3조 "결제하지 않은 장바구니·공연 전용 밴 주문", 2026-12-21).
+      // 결제하지 않은 공연 전용 밴 주문 = sweepUnpaidVan(만든 날 + 1개월에 문서째). 이미 비운 낸 주문(표시 있음·칸 없음)은 다시 읽지 않는다.
       // ponytail: 결제 안 된 플래너 주문은 예약 문서가 없어 만든 날 + 180일 — 1개월로 줄이려면 잠금 문서 없음 = 미결제로 볼 것.
       ['paypal_order_snapshots', () => sweepPaymentCopy(run, 'paypal_order_snapshots',
         database.collection('paypal_order_snapshots').where('createdAt', '<=', cutoffDate(run, MONTH).toISOString()), 'createdAt', [],
         async (d, id) => {
           const lock = await database.collection('used_paypal_orders').doc(id).get();
-          if (!lock.exists) return d.concertVan ? UNPAID : null;
-          const attempt = lock.data() || {};
-          return d.concertVan && R.attemptTookNoMoney(attempt) ? UNPAID : usedOrderHold(attempt, id);
-        }, [PREPAY_INPUT_KEY, 'ownerEmail', ...R.PAYMENT_COPY_TRIP_KEYS], { deleteUnpaid: d => Boolean(d.concertVan) })],
+          return lock.exists ? usedOrderHold(lock.data() || {}, id) : null;
+        }, [PREPAY_INPUT_KEY, 'ownerEmail', ...R.PAYMENT_COPY_TRIP_KEYS],
+        { before: (doc, d, paths) => (d.concertVan && (paths.length || !alreadyMarked(d)) ? sweepUnpaidVan(run, 'paypal_order_snapshots', doc, d) : false) })],
       ['cart_orders', () => sweepCartOrders(run)],
       ['mood_bookings', () => sweepMoodBookings(run)],
       ['mood_booking_change_idempotency', () => sweepMoodIdempotency(run)],

@@ -92,7 +92,20 @@ function makeDb(seed: Record<string, Record<string, Data>> = {}, { failOn = '', 
     const refs: { delete(): Promise<void> }[] = [];
     return { delete: (r: { delete(): Promise<void> }) => { refs.push(r); }, async commit() { if (failBatch) throw new Error('batch boom secret@example.test'); for (const r of refs) await r.delete(); } };
   };
-  return { db: { collection: (name: string) => query(name), batch }, store, writes, col, storage };
+  // Transaction: reads go through, writes wait for the end (Firestore: all reads before writes). beforeTx = a change that lands
+  // between the sweep's first look and its transaction (a late PayPal notice): it runs when a transaction first reads that path.
+  const tx = { beforeTx: null as null | { path: string; change: () => void } };
+  const runTransaction = async (fn: (t: any) => Promise<unknown>) => {
+    const pending: (() => Promise<void>)[] = [];
+    const result = await fn({
+      get: (r: any) => { if (tx.beforeTx && r.path === tx.beforeTx.path) { tx.beforeTx.change(); tx.beforeTx = null; } return r.get(); },
+      delete: (r: any) => { pending.push(() => r.delete()); },
+      update: (r: any, ...args: unknown[]) => { pending.push(() => r.update(...args)); },
+    });
+    for (const write of pending) await write();
+    return result;
+  };
+  return { db: { collection: (name: string) => query(name), batch, runTransaction }, store, writes, col, storage, tx };
 }
 
 const BUCKET = 'proj.firebasestorage.app';
@@ -1163,9 +1176,10 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
       tourTime: '18:00', pickupTime: '', pickupLocation: 'KSPO DOME', dropoffLocation: 'H, 서울 중구 1', customerPhone: '+00 000', ownerEmail: 'v@example.test',
       ownerUid: 'u1', recoveryDigest: 'sha256:r', appliedDiscount: null, concertVan: { venueKey: 'kspo-dome' },
     });
-    const attempt = (extra: Record<string, unknown>) => ({
-      createdAtMs: kst('2026-10-01T09:59:00'),
-      intent: { body: { product: 'concert_van_return', tourDate: '2027-05-21', customerPhone: '+00 000', dropoffLocation: 'H, 서울 중구 1', van: { concertVan: { venueKey: 'kspo-dome' } } } },
+    // An attempt record that still holds its input (an odd form; a normal unpaid close leaves a void mark with no input).
+    const attempt = (extra: Record<string, unknown>, created = '2026-10-01T09:59:00') => ({
+      createdAtMs: kst(created), userEmail: 'v@example.test',
+      intent: { body: { product: 'concert_van_return', tourDate: '2027-05-21', customerPhone: '+00 000', dropoffLocation: 'H, 서울 중구 1', userEmail: 'v@example.test', van: { concertVan: { venueKey: 'kspo-dome' } } } },
       ...extra,
     });
     const db = data();
@@ -1176,28 +1190,42 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
       'V-open': { createdAtMs: kst('2026-10-01T09:59:00'), finalized: false },
       // Payment failed, no money taken (Astra 24 #2): unpaid, not "the show + 1 month".
       'V-failed': attempt({ finalized: true, captureState: 'not_captured' }),
+      // The normal unpaid close: a void mark with no input.
+      'V-void': { status: 'void_not_captured', captureState: 'not_captured', reason: 'not_captured', claimUntil: 0 },
       // not_captured but a capture id: money may have moved and no booking was written → kept until the show + 1 month.
       'V-maybe': attempt({ finalized: true, captureState: 'not_captured', captureID: 'CAP-1' }),
+      // Ordered at 23:59, payment tried at 00:01 the next day: both go on the order's day (Astra 25 #4).
+      'V-midnight': attempt({ finalized: true, captureState: 'not_captured' }, '2026-10-21T00:01:00'),
+      'V-race': attempt({ finalized: true, captureState: 'not_captured' }),
     });
+    // No attempt record, but a payment review is open: money may have moved (Astra 25 #1).
+    Object.assign(db.payment_reviews, { 'V-review': { createdAt: ts('2026-10-01T10:00:00'), resolvedAt: null } });
     const fake = makeDb({ ...db, paypal_order_snapshots: {
       'V-past': van('2026-10-10'), 'V-soon': van('2027-05-21'), 'V-unpaid': van('2027-05-21'), 'V-open': van('2026-10-10'), 'V-new': van('2027-05-21', '2026-11-10T09:58:00'),
       // 29 days old on 11/21: inside the 28-day query, but a calendar month runs to 11/24 (Astra 24 #1).
       'V-29days': van('2027-05-21', '2026-10-23T10:00:00'),
-      'V-failed': van('2027-05-21'), 'V-maybe': van('2027-05-21'),
+      'V-failed': van('2027-05-21'), 'V-void': van('2027-05-21'), 'V-maybe': van('2027-05-21'), 'V-review': van('2027-05-21'),
+      'V-midnight': van('2027-05-21', '2026-10-20T23:59:00'), 'V-race': van('2027-05-21'),
     } });
-    await run(fake, DEL);
+    // Between the first look and the transaction, a late PayPal notice puts V-race under review (Astra 25 #2).
+    fake.tx.beforeTx = { path: 'used_paypal_orders/V-race', change: () => { fake.col('used_paypal_orders').get('V-race')!.reviewQuarantined = true; } };
+    const result = await run(fake, DEL);
     const snaps = fake.col('paypal_order_snapshots');
     for (const key of ['pickupLocation', 'dropoffLocation', 'customerPhone', 'ownerEmail']) expect(snaps.get('V-past'), key).not.toHaveProperty(key);
     expect(snaps.get('V-past')).toMatchObject({ expectedUSD: '89.00', tourTime: '18:00', concertVan: { venueKey: 'kspo-dome' } });
     // Unpaid = the whole order goes, member number and recovery value too (Astra 24 #3), like an unpaid cart order.
-    for (const id of ['V-unpaid', 'V-failed']) expect(snaps.has(id), id).toBe(false);
-    for (const id of ['V-soon', 'V-open', 'V-new', 'V-29days', 'V-maybe']) expect(snaps.get(id), id).toHaveProperty('customerPhone');
-    // The failed attempt stays as the double-payment lock, without the hotel and phone; the maybe-paid one keeps them.
+    for (const id of ['V-unpaid', 'V-failed', 'V-void', 'V-midnight']) expect(snaps.has(id), id).toBe(false);
+    for (const id of ['V-soon', 'V-open', 'V-new', 'V-29days', 'V-maybe', 'V-review', 'V-race']) expect(snaps.get(id), id).toHaveProperty('customerPhone');
+    // The failed attempts stay as double-payment locks, without the hotel, phone and member email; the maybe-paid one keeps them.
     const locks = fake.col('used_paypal_orders');
-    expect(locks.get('V-failed')).toMatchObject({ captureState: 'not_captured', intent: { body: { tourDate: '2027-05-21' } } });
-    expect(locks.get('V-failed')).not.toHaveProperty('intent.body.customerPhone');
-    expect(locks.get('V-failed')).not.toHaveProperty('intent.body.dropoffLocation');
+    for (const id of ['V-failed', 'V-midnight']) {
+      expect(locks.get(id), id).toMatchObject({ captureState: 'not_captured', intent: { body: { tourDate: '2027-05-21' } } });
+      for (const path of ['intent.body.customerPhone', 'intent.body.dropoffLocation', 'intent.body.userEmail', 'userEmail']) expect(locks.get(id), `${id} ${path}`).not.toHaveProperty(path);
+    }
+    expect(locks.get('V-void')).toEqual({ status: 'void_not_captured', captureState: 'not_captured', reason: 'not_captured', claimUntil: 0 });
     expect(locks.get('V-maybe')).toHaveProperty('intent.body.customerPhone');
+    expect(locks.get('V-race')).toHaveProperty('intent.body.customerPhone');
+    expect(result.counts.paypal_order_snapshots).toMatchObject({ heldPaymentReview: 1, heldChanged: 1 });
   });
 
   it('장부 "미정" 줄: AI 플래너 예약이 결제 180일 지났으면 비우고, 아니면·다른 상품·주문 번호 없음은 남김', async () => {
