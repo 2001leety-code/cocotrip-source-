@@ -78,6 +78,21 @@ describe('privacy policy page', () => {
     expect(withYears[0]).toContain(COMPLAINTS[lang].handled);
   });
 
+  // 2026-12-21: an unpaid Concert Private Van order keeps the hotel and phone for 1 month (privacy-retention-sweep.js), like an unpaid cart order.
+  const VAN: Record<PolicyLang, string[]> = {
+    en: ['Concert Private Van', 'hotel name and address', 'phone number', '1 month'],
+    ko: ['공연 전용 밴', '호텔 이름·주소', '전화번호', '1개월'],
+    ja: ['コンサート貸切バン', 'ホテル名・住所', '電話番号', '1か月'],
+    zh: ['演唱会专车', '酒店名称、地址', '电话号码', '1个月'],
+  };
+  it.each(LANGS)('%s: the unpaid cart row also names unpaid concert van orders with their hotel and phone', (lang) => {
+    show(lang);
+    const rows = [...document.querySelectorAll('#article-3 tbody tr')].map((tr) => tr.textContent || '');
+    const van = rows.filter((row) => row.includes(VAN[lang][0]));
+    expect(van).toHaveLength(1);
+    for (const word of VAN[lang]) expect(van[0]).toContain(word);
+  });
+
   it('on a phone every table row becomes a card labelled by the column names', () => {
     show('ko', true);
     expect(document.querySelector('table')).toBeNull();

@@ -133,10 +133,11 @@ const DATE: Record<PolicyLang, string> = {
 //    읽기 관리자 API 2곳만 쓴다(admin-ai-ops-center = 원본 상태만, admin-quality-summary = 지역별 집계·오류 항목, 플랜 id 목록은 비움). 이 역할에 화면·개인정보를 열면 제9조부터 고친다.
 // 2026-12-27 판에 더함(12/20): 쿠키를 쓰지 않는 방문 수 세기(Vercel Web Analytics)를 제5·6·10·12조에 넣었다. 사실의 근거 = src/lib/visitCount.ts (시작일·동의·유럽 시간대 규칙).
 // 🔴 visitCount.ts 의 규칙이나 보내는 항목을 바꾸면 제5·6·10조 글부터 먼저 고친다. VISIT_COUNT_START = 이 판의 시행일(privacyVersions.ts PRIVACY_EFFECTIVE_DATE).
+// 2026-12-27 판에 더함(12/21): 제3조 결제하지 않은 장바구니 줄에 공연 전용 밴 주문(호텔 이름·주소·전화번호)을 넣었다. 사실의 근거 = api/_crons/privacy-retention-sweep.js paypal_order_snapshots(concertVan, 결제 시도 없으면 만든 날 + 1개월).
 const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; articles: PolicyArticle[] }> = {
   en: {
     pageTitle: 'Privacy Policy',
-    changeSummary: `Articles 5 and 6: added Discord Inc., which receives booking, dispatch, payment and inquiry notifications for the 'Company' operator (names, contact details, email addresses, addresses and requests are not sent). Article 7: a dispatch request can be sent to one or several rental car companies, and the company that accepts it handles the booking. The items provided now include the vehicle type, the time of use, for airport transfers, the flight number, terminal and number of bags, and, when the driver holds a name sign, the name on it. Dispatch requests are sent through a messenger such as KakaoTalk, and the receiving company and driver are asked to delete the booking details within 1 month after the ride ends. The sentence saying that booking details are removed from the driver's chat when the driver accepts or declines has been taken out, and the policy now says the conversation may also remain on that messenger company's servers.\nAdded to this notice on ${formatPolicyDate('2026-12-20', 'en')} — Articles 5, 6 and 10: added visit counting without cookies (Vercel Web Analytics). It counts the pages you visit, where you came from, country, region and city, the type of device and browser, and presses of the contact, quote and booking buttons. If you dismiss the cookie notice or do not allow it in the settings, visits are no longer counted, and if your device's time zone is in Europe, they are counted only after you consent. Articles 6 and 10: the items collected for visit analytics, when you consent, now name the buttons you press and the steps you reach.`,
+    changeSummary: `Articles 5 and 6: added Discord Inc., which receives booking, dispatch, payment and inquiry notifications for the 'Company' operator (names, contact details, email addresses, addresses and requests are not sent). Article 7: a dispatch request can be sent to one or several rental car companies, and the company that accepts it handles the booking. The items provided now include the vehicle type, the time of use, for airport transfers, the flight number, terminal and number of bags, and, when the driver holds a name sign, the name on it. Dispatch requests are sent through a messenger such as KakaoTalk, and the receiving company and driver are asked to delete the booking details within 1 month after the ride ends. The sentence saying that booking details are removed from the driver's chat when the driver accepts or declines has been taken out, and the policy now says the conversation may also remain on that messenger company's servers.\nAdded to this notice on ${formatPolicyDate('2026-12-20', 'en')} — Articles 5, 6 and 10: added visit counting without cookies (Vercel Web Analytics). It counts the pages you visit, where you came from, country, region and city, the type of device and browser, and presses of the contact, quote and booking buttons. If you dismiss the cookie notice or do not allow it in the settings, visits are no longer counted, and if your device's time zone is in Europe, they are counted only after you consent. Articles 6 and 10: the items collected for visit analytics, when you consent, now name the buttons you press and the steps you reach.\nAdded to this notice on ${formatPolicyDate('2026-12-21', 'en')} — Article 3: Concert Private Van orders that were not paid for are kept like unpaid cart orders, for 1 month after the order was created. For the van they also hold the hotel name and address and the phone number.`,
     articles: [
       {
         title: 'Article 1 (Collected Personal Information)',
@@ -187,7 +188,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ["Recovery copies of AI itineraries deleted by the 'Company' (kept so an itinerary deleted by mistake can be restored)", '30 days after deletion (copies of itineraries with a complaint still being handled: until it is handled). No recovery copy is kept of an itinerary deleted because its retention period ended or because you asked for its deletion (Article 8). Database backups are described in Article 4'],
             ['Free AI itinerary applications (email address, flight and hotel booking numbers, travel dates, receipt files)', '1 month after the application is approved or rejected (applications not yet handled: until they are handled)'],
             ['Requests reporting a PayPal QR payment that was not confirmed as received (email address, phone number and booking details)', '1 month after the request'],
-            ['Cart orders that were not paid for (booking details entered at checkout)', '1 month after the order was created (orders whose payment is still being checked: until the check is finished)'],
+            ['Cart and Concert Private Van orders that were not paid for (booking details entered at checkout; for the van, also the hotel name and address and the phone number)', '1 month after the order was created (orders whose payment is still being checked: until the check is finished)'],
             ["Contract and payment records (booking number, product, amount, dates, booker's name and email address)", '5 years (Article 6 of the Enforcement Decree of the E-Commerce Act)'],
             ['Records of consumer complaints or dispute handling', '3 years (Article 6 of the Enforcement Decree of the E-Commerce Act). Complaints or disputes still being handled: until they are handled'],
             ['Records of labeling and advertising', '6 months (Article 6 of the Enforcement Decree of the E-Commerce Act)'],
@@ -351,7 +352,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ko: {
     pageTitle: '개인정보처리방침',
-    changeSummary: `제5·6조: '회사' 운영자에게 예약·배차·결제·문의 알림을 전달하는 Discord Inc.를 새로 넣었습니다(이름·연락처·이메일·주소·요청사항은 보내지 않음). 제7조: 배차 요청을 한 곳 또는 여러 렌터카 회사에 보낼 수 있고 수락한 회사가 그 예약을 맡습니다. 제공 항목에 차종, 이용 시각과, 공항 이동 시 항공편명·터미널·짐 개수, 기사가 이름 피켓을 드는 경우 피켓에 적을 이름을 더했습니다. 배차 요청은 카카오톡 같은 메신저로 전달하며, 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청합니다. 기사가 수락하거나 거절하면 기사의 대화창에서 예약 정보가 지워진다는 문장은 뺐고, 대화가 그 메신저 회사의 서버에도 남을 수 있다고 적었습니다.\n${formatPolicyDate('2026-12-20', 'ko')}에 이 예고에 더한 내용 — 제5·6·10조: 쿠키를 쓰지 않는 방문 수 세기(Vercel Web Analytics)를 새로 넣었습니다. 방문한 화면, 들어온 곳, 나라·지역·도시, 기기·브라우저 종류, 문의·견적·예약 단추를 누른 일을 셉니다. 쿠키 안내를 닫거나 설정에서 허용하지 않으시면 그 뒤로는 세지 않고, 기기 시간대가 유럽이면 동의하신 뒤에만 셉니다. 제6·10조: 동의하신 경우에 모으는 방문 통계 항목에 누른 단추와 진행 단계를 적었습니다.`,
+    changeSummary: `제5·6조: '회사' 운영자에게 예약·배차·결제·문의 알림을 전달하는 Discord Inc.를 새로 넣었습니다(이름·연락처·이메일·주소·요청사항은 보내지 않음). 제7조: 배차 요청을 한 곳 또는 여러 렌터카 회사에 보낼 수 있고 수락한 회사가 그 예약을 맡습니다. 제공 항목에 차종, 이용 시각과, 공항 이동 시 항공편명·터미널·짐 개수, 기사가 이름 피켓을 드는 경우 피켓에 적을 이름을 더했습니다. 배차 요청은 카카오톡 같은 메신저로 전달하며, 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청합니다. 기사가 수락하거나 거절하면 기사의 대화창에서 예약 정보가 지워진다는 문장은 뺐고, 대화가 그 메신저 회사의 서버에도 남을 수 있다고 적었습니다.\n${formatPolicyDate('2026-12-20', 'ko')}에 이 예고에 더한 내용 — 제5·6·10조: 쿠키를 쓰지 않는 방문 수 세기(Vercel Web Analytics)를 새로 넣었습니다. 방문한 화면, 들어온 곳, 나라·지역·도시, 기기·브라우저 종류, 문의·견적·예약 단추를 누른 일을 셉니다. 쿠키 안내를 닫거나 설정에서 허용하지 않으시면 그 뒤로는 세지 않고, 기기 시간대가 유럽이면 동의하신 뒤에만 셉니다. 제6·10조: 동의하신 경우에 모으는 방문 통계 항목에 누른 단추와 진행 단계를 적었습니다.\n${formatPolicyDate('2026-12-21', 'ko')}에 이 예고에 더한 내용 — 제3조: 결제하지 않은 공연 전용 밴 주문도 결제하지 않은 장바구니 주문처럼 만든 날부터 1개월 보관합니다. 공연 전용 밴 주문에는 호텔 이름·주소와 전화번호도 들어 있습니다.`,
     articles: [
       {
         title: '제1조 (수집하는 개인정보 항목)',
@@ -402,7 +403,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ["'회사'가 지운 AI 여행 일정의 복구용 사본(잘못 지운 일정을 되살리기 위해 보관)", '지운 날부터 30일 (처리 중인 불만 신고가 있는 일정의 사본은 처리를 마칠 때까지). 보관 기간이 끝났거나 정보주체가 삭제를 요구해(제8조) 지우는 일정은 복구용 사본을 남기지 않습니다(데이터베이스 백업은 제4조)'],
             ['무료 AI 일정 신청(이메일, 항공·호텔 예약 번호, 여행 날짜, 영수증 파일)', '승인·거절한 날부터 1개월 (처리 전인 신청은 처리를 마칠 때까지)'],
             ['PayPal QR로 결제했다고 알린 신청 중 입금이 확인되지 않은 것(이메일·전화번호·예약 내용)', '신청한 날부터 1개월'],
-            ['결제하지 않은 장바구니 주문(결제 화면에 넣은 예약 내용)', '만든 날부터 1개월 (결제가 되었는지 확인하는 중인 주문은 확인을 마칠 때까지)'],
+            ['결제하지 않은 장바구니·공연 전용 밴 주문(결제 화면에 넣은 예약 내용. 공연 전용 밴은 호텔 이름·주소와 전화번호 포함)', '만든 날부터 1개월 (결제가 되었는지 확인하는 중인 주문은 확인을 마칠 때까지)'],
             ['계약·결제 기록(예약 번호, 상품, 금액, 날짜, 예약자 이름·이메일)', '5년 (전자상거래법 시행령 제6조)'],
             ['소비자 불만 또는 분쟁 처리 기록', '3년 (전자상거래법 시행령 제6조). 처리 중인 불만·분쟁은 처리를 마칠 때까지'],
             ['표시·광고에 관한 기록', '6개월 (전자상거래법 시행령 제6조)'],
@@ -566,7 +567,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ja: {
     pageTitle: 'プライバシーポリシー',
-    changeSummary: `第5条・第6条：当社の運営者への予約・配車・決済・お問い合わせの通知を受け取るDiscord Inc.を追加しました（氏名・連絡先・メールアドレス・住所・リクエストは送信しません）。第7条：配車依頼は1社または複数のレンタカー会社に送ることができ、承諾した会社がそのご予約を担当します。提供項目に車種、利用の時刻と、空港送迎の場合はフライト番号・ターミナル・荷物の数、ドライバーがネームボードを持つ場合はボードに書くお名前を加えました。配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに、運行終了から1か月以内に予約情報を削除するよう依頼します。ドライバーが承諾または辞退したときに予約情報がドライバーのチャットから削除されるという記載は削除し、会話がそのメッセンジャー会社のサーバーにも残ることがあると記載しました。\n${formatPolicyDate('2026-12-20', 'ja')}にこのお知らせへ追加した内容 — 第5条・第6条・第10条：Cookieを使わない訪問数のカウント（Vercel Web Analytics）を追加しました。閲覧したページ、訪問元、国・地域・都市、端末・ブラウザの種類、お問い合わせ・見積もり・予約ボタンが押されたことを数えます。Cookieのお知らせを閉じるか、設定で許可しない場合は、それ以降は数えず、端末のタイムゾーンがヨーロッパの場合は、同意した後にのみ数えます。第6条・第10条：同意した場合に収集する訪問統計の項目に、押したボタンと到達した手順を記載しました。`,
+    changeSummary: `第5条・第6条：当社の運営者への予約・配車・決済・お問い合わせの通知を受け取るDiscord Inc.を追加しました（氏名・連絡先・メールアドレス・住所・リクエストは送信しません）。第7条：配車依頼は1社または複数のレンタカー会社に送ることができ、承諾した会社がそのご予約を担当します。提供項目に車種、利用の時刻と、空港送迎の場合はフライト番号・ターミナル・荷物の数、ドライバーがネームボードを持つ場合はボードに書くお名前を加えました。配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに、運行終了から1か月以内に予約情報を削除するよう依頼します。ドライバーが承諾または辞退したときに予約情報がドライバーのチャットから削除されるという記載は削除し、会話がそのメッセンジャー会社のサーバーにも残ることがあると記載しました。\n${formatPolicyDate('2026-12-20', 'ja')}にこのお知らせへ追加した内容 — 第5条・第6条・第10条：Cookieを使わない訪問数のカウント（Vercel Web Analytics）を追加しました。閲覧したページ、訪問元、国・地域・都市、端末・ブラウザの種類、お問い合わせ・見積もり・予約ボタンが押されたことを数えます。Cookieのお知らせを閉じるか、設定で許可しない場合は、それ以降は数えず、端末のタイムゾーンがヨーロッパの場合は、同意した後にのみ数えます。第6条・第10条：同意した場合に収集する訪問統計の項目に、押したボタンと到達した手順を記載しました。\n${formatPolicyDate('2026-12-21', 'ja')}にこのお知らせへ追加した内容 — 第3条：お支払いが完了しなかったコンサート貸切バンの注文も、カートの注文と同じく作成日から1か月保管します。コンサート貸切バンの注文には、ホテル名・住所と電話番号も含まれます。`,
     articles: [
       {
         title: '第1条（収集する個人情報）',
@@ -617,7 +618,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['当社が削除したAI旅行プランの復元用のコピー（誤って削除したプランを元に戻すために保管）', '削除した日から30日（対応中の苦情があるプランのコピーは、対応を終えるまで）。保管期間の終了、または削除の請求（第8条）により削除するプランは、復元用のコピーを残しません（データベースのバックアップは第4条）'],
             ['無料AI旅行プランのお申し込み（メールアドレス、航空券・ホテルの予約番号、旅行の日程、領収書のファイル）', '承認・却下した日から1か月（未対応のお申し込みは、対応を終えるまで）'],
             ['PayPal QRで支払ったとお知らせいただいた申込のうち、入金が確認できなかったもの（メールアドレス・電話番号・予約内容）', '申し込んだ日から1か月'],
-            ['お支払いが完了しなかったカートの注文（決済画面で入力した予約内容）', '作成日から1か月（お支払いの有無を確認中の注文は、確認を終えるまで）'],
+            ['お支払いが完了しなかったカート・コンサート貸切バンの注文（決済画面で入力した予約内容。コンサート貸切バンはホテル名・住所と電話番号を含む）', '作成日から1か月（お支払いの有無を確認中の注文は、確認を終えるまで）'],
             ['契約・決済の記録（予約番号、商品、金額、日付、予約者の氏名・メールアドレス）', '5年（電子商取引法施行令第6条）'],
             ['消費者の苦情または紛争処理に関する記録', '3年（電子商取引法施行令第6条）。対応中の苦情・紛争は、対応を終えるまで'],
             ['表示・広告に関する記録', '6か月（電子商取引法施行令第6条）'],
@@ -781,7 +782,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   zh: {
     pageTitle: '隐私政策',
-    changeSummary: `第五条、第六条：新增接收本公司运营者的预订、派车、付款及咨询通知的Discord Inc.（不发送姓名、联系方式、电子邮箱、地址及需求）。第七条：派车请求可以发送给一家或多家租车公司，由接受请求的公司负责该预订；提供项目增加了车型、使用时间，机场接送时还包括航班号、航站楼、行李件数，司机举接机牌时还包括接机牌上的姓名；派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。删除了司机接受或拒绝派车请求时预订信息将从司机聊天窗口中删除的表述，并写明对话也可能保留在该即时通讯软件公司的服务器上。\n${formatPolicyDate('2026-12-20', 'zh')}在本通知中补充的内容 — 第五条、第六条、第十条：新增不使用Cookie的访问计数（Vercel Web Analytics）。对浏览的页面、访问来源、国家、地区和城市、设备和浏览器的类型，以及联系、报价和预订按钮被点击的情况进行计数。如果您关闭Cookie提示或在设置中不允许，此后将不再计数，且如果您设备的时区在欧洲，仅在您同意后才会计数。第六条、第十条：在经同意时收集的访问统计项目中，新增点击的按钮及到达的步骤。`,
+    changeSummary: `第五条、第六条：新增接收本公司运营者的预订、派车、付款及咨询通知的Discord Inc.（不发送姓名、联系方式、电子邮箱、地址及需求）。第七条：派车请求可以发送给一家或多家租车公司，由接受请求的公司负责该预订；提供项目增加了车型、使用时间，机场接送时还包括航班号、航站楼、行李件数，司机举接机牌时还包括接机牌上的姓名；派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。删除了司机接受或拒绝派车请求时预订信息将从司机聊天窗口中删除的表述，并写明对话也可能保留在该即时通讯软件公司的服务器上。\n${formatPolicyDate('2026-12-20', 'zh')}在本通知中补充的内容 — 第五条、第六条、第十条：新增不使用Cookie的访问计数（Vercel Web Analytics）。对浏览的页面、访问来源、国家、地区和城市、设备和浏览器的类型，以及联系、报价和预订按钮被点击的情况进行计数。如果您关闭Cookie提示或在设置中不允许，此后将不再计数，且如果您设备的时区在欧洲，仅在您同意后才会计数。第六条、第十条：在经同意时收集的访问统计项目中，新增点击的按钮及到达的步骤。\n${formatPolicyDate('2026-12-21', 'zh')}在本通知中补充的内容 — 第三条：未付款的演唱会专车订单与未付款的购物车订单一样，自创建之日起保留1个月。演唱会专车订单还包括酒店名称、地址和电话号码。`,
     articles: [
       {
         title: '第一条（收集的个人信息）',
@@ -832,7 +833,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['本公司删除的AI行程的恢复用副本（为恢复误删的行程而保存）', '删除之日起30日（有尚在处理中的投诉的行程的副本，保留至处理完毕为止）。因保存期限届满或您要求删除（第八条）而删除的行程，不保留恢复用副本（数据库备份见第四条）'],
             ['免费AI行程申请（电子邮箱、机票及酒店预订编号、旅行日期、收据文件）', '批准或拒绝之日起1个月（尚未处理的申请，保留至处理完毕为止）'],
             ['告知已通过PayPal二维码付款但未确认到账的申请（电子邮箱、电话号码及预订内容）', '申请之日起1个月'],
-            ['未付款的购物车订单（在结账页面填写的预订内容）', '创建之日起1个月（仍在确认是否已付款的订单，保留至确认完毕为止）'],
+            ['未付款的购物车及演唱会专车订单（在结账页面填写的预订内容；演唱会专车还包括酒店名称、地址和电话号码）', '创建之日起1个月（仍在确认是否已付款的订单，保留至确认完毕为止）'],
             ['合同及付款记录（预订编号、产品、金额、日期、预订人姓名及电子邮箱）', '5年（电子商务法施行令第6条）'],
             ['消费者投诉或争议处理记录', '3年（电子商务法施行令第6条）。尚在处理中的投诉或争议，保留至处理完毕为止'],
             ['标示及广告记录', '6个月（电子商务法施行令第6条）'],
