@@ -80,11 +80,12 @@ describe('privacy policy page', () => {
 
   // 2026-12-21: an unpaid Concert Private Van order keeps the hotel and phone for 1 month (privacy-retention-sweep.js), like an unpaid cart order.
   const CART: Record<PolicyLang, string> = { en: 'Cart orders that were not paid for', ko: '결제하지 않은 장바구니 주문', ja: 'お支払いが完了しなかったカートの注文', zh: '未付款的购物车订单' };
+  const CART_PERIOD: Record<PolicyLang, string> = { en: '1 month after the order was created', ko: '만든 날부터 1개월', ja: '作成日から1か月', zh: '创建之日起1个月' };
   const VAN: Record<PolicyLang, string[]> = {
-    en: ['Concert Private Van', 'not paid', 'hotel name and address', 'phone number', '1 month after the show date', 'still being checked'],
-    ko: ['공연 전용 밴', '결제하지 않은', '호텔 이름·주소', '전화번호', '공연 날부터 1개월', '확인하는 중인'],
-    ja: ['コンサート貸切バン', 'お支払いが完了しなかった', 'ホテル名・住所', '電話番号', '公演日から1か月', '確認中'],
-    zh: ['演唱会专车', '未付款', '酒店名称、地址', '电话号码', '演出之日起1个月', '仍在确认'],
+    en: ['Concert Private Van', 'not paid', 'hotel name and address', 'phone number', '1 month after the show date', 'still being checked', 'member email'],
+    ko: ['공연 전용 밴', '결제하지 않은', '호텔 이름·주소', '전화번호', '공연 날부터 1개월', '확인하는 중인', '회원 이메일'],
+    ja: ['コンサート貸切バン', 'お支払いが完了しなかった', 'ホテル名・住所', '電話番号', '公演日から1か月', '確認中', 'メールアドレス'],
+    zh: ['演唱会专车', '未付款', '酒店名称、地址', '电话号码', '演出之日起1个月', '仍在确认', '电子邮箱'],
   };
   it.each(LANGS)('%s: unpaid concert van orders have their own row: hotel and phone until 1 month after the show (operator 2026-12-21)', (lang) => {
     show(lang);
@@ -94,11 +95,12 @@ describe('privacy policy page', () => {
     for (const word of VAN[lang]) expect(van[0]).toContain(word);
     // Article 12 keeps the change after the notice above the page goes away on the effective date (Astra 24).
     const history = document.getElementById('article-12')!.textContent;
-    for (const word of [VAN[lang][0], VAN[lang][4], VAN[lang][5]]) expect(history).toContain(word);
+    for (const word of [VAN[lang][0], VAN[lang][4], VAN[lang][5], VAN[lang][6]]) expect(history).toContain(word);
     // The unpaid cart row stays as it was: 1 month after the order was created, no van in it.
     const cart = rows.filter((row) => row.includes(CART[lang]));
     expect(cart).toHaveLength(1);
     expect(cart[0]).not.toContain(VAN[lang][0]);
+    for (const word of [CART_PERIOD[lang], VAN[lang][5]]) expect(cart[0]).toContain(word);
     // Until then the notice says it too, with the "still being checked" exception (Astra 25).
     const note = document.querySelector('[role="note"]')!.textContent;
     for (const word of [VAN[lang][0], VAN[lang][4], VAN[lang][5]]) expect(note).toContain(word);

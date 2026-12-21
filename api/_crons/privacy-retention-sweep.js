@@ -172,9 +172,14 @@ async function sweepPaymentCopy(run, T, query, orderField, under, hold, keys = R
   await scan(run, T, query, orderField, async (doc, d) => {
     const paths = R.findKeyPaths(d, keys, { under, maxDepth: 1 });
     if (!paths.length) return run.tally(T, 'alreadyClean');
+    const body = under.reduce((node, key) => (node && typeof node === 'object' ? node[key] : undefined), d) || {};
+    // 사본 자신의 날짜로 아직 기한 전이면 결제·예약을 읽지 않고 넘긴다(Astra 29): 아래 끝날은 이 날짜를 포함한 가장 늦은 날이라
+    // 이 날짜보다 앞설 수 없다(주문 사본의 끝날 = 이 문서의 dateEnd). 공연이 먼 밴 주문이 매일 조회를 반복해 시간 몫을 먹고
+    // 기한 지난 주문까지 못 가는 일을 막는다. 날짜가 없거나 이미 기한이 지났으면 아래 확인을 그대로 한다.
+    const known = R.tripEndYmd(null, [body.tourDate, T === 'paypal_order_snapshots' ? d.dateEnd : null]);
+    if (known && !R.isDue(known, MONTH, run.nowMs)) return run.tally(T, 'notYet');
     const reason = await hold(d, doc.id);
     if (reason) return run.tally(T, reason);
-    const body = under.reduce((node, key) => (node && typeof node === 'object' ? node[key] : undefined), d) || {};
     const booking = await findBookingByOrderId(run, doc.id);
     // 환불·취소 진행 중인 예약은 예약 문서도 남기므로 그 결제 사본도 남긴다.
     if (booking && !R.bookingSettled(booking.data.status)) return run.tally(T, 'heldBookingStatus');
