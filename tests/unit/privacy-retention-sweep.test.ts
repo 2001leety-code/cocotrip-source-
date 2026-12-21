@@ -773,8 +773,8 @@ describe('실패·시간·인증', () => {
     } };
     const result = await run(fake, DEL, { clock: () => t, db });
     expect(result).toMatchObject({ ok: true, code: 'RETENTION_COMPLETED', timedOut: false, writes: baseline.writes });
-    // 다시 볼 때 b-old 는 이미 비워져 alreadyClean — 첫 번 applied 1 + 다시 본 applied 1
-    expect(result.counts.bookings).toEqual({ ...baseline.counts.bookings, due: baseline.counts.bookings.due - 1, alreadyClean: baseline.counts.bookings.alreadyClean + 1 });
+    // 다시 볼 때 멈춘 곳(b-noend) 뒤부터 이어 본다(Astra 30) — b-old 를 다시 세지 않아 셈이 한 번에 끝낸 것과 같다
+    expect(result.counts.bookings).toEqual(baseline.counts.bookings);
     expect(result.counts.bookings.applied).toBe(baseline.counts.bookings.applied);
     expect(dataOnly(fake.store)).toEqual(dataOnly(base.store));
   });
@@ -837,7 +837,7 @@ describe('실패·시간·인증', () => {
     expect(result.counts.mood_bookings).toEqual(baseline.counts.mood_bookings);
   });
 
-  it('첫 번에 문서 오류가 난 대상이 다시 봐도 그 문서 전에 멈추면 오류를 되살린다 (검토 B-3)', async () => {
+  it('첫 번에 문서 오류가 난 대상은 다시 볼 때 멈춘 곳부터 이어 보고 첫 번 오류를 그대로 둔다 (검토 B-3 · Astra 30)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const data = seed();
     data.bookings['b-a0'] = { status: 'CONFIRMED', tourDate: '2026-08-01', memo: 'm' }; // 끝날 없음 → 결제 스냅샷 읽음
@@ -855,9 +855,10 @@ describe('실패·시간·인증', () => {
       } }; } };
     } };
     const result = await run(fake, {}, { clock: () => t, db });
-    expect(reads).toBe(3); // 다시 봤고, b-a0 에서 또 멈춤
-    expect(result).toMatchObject({ ok: false, code: 'RETENTION_REVIEW_REQUIRED', timedOut: true });
-    expect(result.counts.bookings).toMatchObject({ docError: 1, timedOut: 1 });
+    expect(reads).toBe(2); // 다시 볼 때 b-a0 을 다시 읽지 않는다(b-noend 뒤부터)
+    expect(result).toMatchObject({ ok: false, code: 'RETENTION_REVIEW_REQUIRED', timedOut: false });
+    expect(result.counts.bookings).toMatchObject({ docError: 1 });
+    expect(result.counts.bookings).not.toHaveProperty('timedOut');
     expect(JSON.stringify(warn.mock.calls)).not.toContain('example.test');
     warn.mockRestore();
   });
@@ -1206,6 +1207,47 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
     expect(result.counts.paypal_order_snapshots).toEqual({ notYet: 1, due: 1, applied: 1 });
     expect(fake.col('paypal_order_snapshots').get('V-far')).toHaveProperty('customerPhone');
     expect(fake.col('paypal_order_snapshots').get('V-done')).not.toHaveProperty('customerPhone');
+  });
+
+  describe('시간 몫에 걸려도 기한 지난 주문 사본까지 간다 (Astra 30)', () => {
+    const van = (dateEnd: string, created: string) => ({ productType: 'concert_van_return', dateStart: dateEnd, dateEnd, createdAt: new Date(kst(created)).toISOString(),
+      customerPhone: '+00 000', dropoffLocation: 'H, 서울 중구 1', concertVan: { venueKey: 'kspo-dome' } });
+    // 날짜 없는 AI 플래너 주문 = 결제 180일 전이라 매일 heldPaid (예약 찾기 조회를 한다).
+    const planner = (created: string) => ({ productType: 'ai-planner-full', createdAt: new Date(kst(created)).toISOString(), prepayInput: { diets: ['halal'] } });
+    /** bookings 문서 읽기 한 번에 ms 만큼 시계를 민다(골라 낸 주문 번호만). */
+    const slowBookings = (fake: ReturnType<typeof makeDb>, clock: { t: number }, slow: (id: string) => number) => {
+      const collection = fake.db.collection;
+      fake.db.collection = (name: string) => {
+        const q = collection(name);
+        if (name !== 'bookings') return q;
+        return { ...q, doc: (id: string) => { const r = q.doc(id); return { ...r, get: async () => { clock.t += slow(id); return r.get(); } }; } };
+      };
+    };
+
+    it('마지막 문서에서 시간이 다 돼 못 지웠으면 멈춘 것으로 세고 다시 봐서 지운다', async () => {
+      const fake = makeDb({ paypal_order_snapshots: { 'V-last': van('2026-10-10', '2026-10-01T09:58:00') } });
+      const clock = { t: 0 };
+      slowBookings(fake, clock, () => 2_000); // 첫 몫(약 1.7초)을 넘김 → claim 이 시간 때문에 못 씀
+      const result = await run(fake, DEL, { clock: () => clock.t });
+      expect(result).toMatchObject({ ok: true, code: 'RETENTION_COMPLETED', timedOut: false });
+      expect(result.counts.paypal_order_snapshots).toEqual({ due: 1, applied: 1 }); // 첫 번 due·deferred 를 두 번 세지 않음
+      expect(fake.col('paypal_order_snapshots').get('V-last')).not.toHaveProperty('customerPhone');
+    });
+
+    it('다시 볼 때 멈춘 곳부터 이어 봐서 앞 주문 조회에 시간을 다시 쓰지 않는다', async () => {
+      const snaps: Record<string, Data> = {};
+      for (const n of [1, 2, 3, 4, 5]) snaps[`P-${n}`] = planner(`2026-09-0${n}T10:00:00`);
+      snaps['V-due'] = van('2026-10-10', '2026-10-01T09:58:00');
+      const fake = makeDb({ paypal_order_snapshots: snaps });
+      const clock = { t: 0 };
+      // 플래너 주문 하나 = 6초. 처음부터 다시 읽으면 남은 29초에 P-1~P-5(30초)를 다 못 읽고 V-due 에 못 간다.
+      slowBookings(fake, clock, (id) => (id.startsWith('P-') ? 6_000 : 0));
+      const result = await run(fake, DEL, { clock: () => clock.t });
+      expect(result).toMatchObject({ ok: true, code: 'RETENTION_COMPLETED', timedOut: false });
+      expect(result.counts.paypal_order_snapshots).toEqual({ heldPaid: 5, due: 1, applied: 1 });
+      expect(fake.col('paypal_order_snapshots').get('V-due')).not.toHaveProperty('customerPhone');
+      expect(fake.col('paypal_order_snapshots').get('P-1')).toHaveProperty('prepayInput');
+    });
   });
 
   it('장부 "미정" 줄: AI 플래너 예약이 결제 180일 지났으면 비우고, 아니면·다른 상품·주문 번호 없음은 남김', async () => {

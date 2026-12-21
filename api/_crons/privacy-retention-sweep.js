@@ -52,8 +52,10 @@ function makeRun({ db, nowMs, mode, clock }) {
     outOfTime: () => clock() > run.targetDeadline,
     /** 시간 몫을 다 써서 멈춘 대상 — 끝까지 못 봤으니 그 대상이 채우는 목록(heldMoodDates 등)도 믿지 않는다. */
     stopped: new Set(),
-    /** 시간 몫을 다 써서 멈춤 — 그 대상 개수는 빠진 것이지 0 이 아니다. */
-    stop(target) { run.stopped.add(target); run.tally(target, 'timedOut'); },
+    /** 멈춘 대상 → { after: 마지막으로 끝낸 문서(null = 첫 문서 전), before: 보다 멈춘 문서 전의 셈 } — 다시 보기는 그 뒤부터(scan, retryStopped). */
+    resume: {},
+    /** 시간 몫을 다 써서 멈춤 — 그 대상 개수는 빠진 것이지 0 이 아니다. 한 번 멈춘 대상은 한 번만 센다. */
+    stop(target) { if (run.stopped.has(target)) return; run.stopped.add(target); run.tally(target, 'timedOut'); },
     tally(target, key, n = 1) { const c = (counts[target] ||= {}); c[key] = (c[key] || 0) + n; },
     /** 지울 것 하나를 센다. 실제로 써도 되면 true(삭제 모드 + 하루 상한·시간 안). 속도 제한 표는 따로 센 상한. */
     claim(target, { rateLimit = false } = {}) {
@@ -61,7 +63,9 @@ function makeRun({ db, nowMs, mode, clock }) {
       if (mode !== 'delete') return false;
       const key = rateLimit ? 'rateLimitWrites' : 'writes';
       const cap = rateLimit ? RATE_LIMIT_DAILY_CAP : DAILY_WRITE_CAP;
-      if (run[key] >= cap || run.outOfTime()) { run.tally(target, 'deferred'); return false; }
+      if (run[key] >= cap) { run.tally(target, 'deferred'); return false; }
+      // 시간 때문에 못 쓴 것은 그 대상을 멈춘 것으로 센다 — 마지막 문서였어도 다시 보기에 들어가고 결과가 PARTIAL 이 되게(Astra 30).
+      if (run.outOfTime()) { run.tally(target, 'deferred'); run.stop(target); return false; }
       run[key] += 1;
       return true;
     },
@@ -90,22 +94,41 @@ async function scrubPaths(run, target, ref, paths) {
 
 /**
  * 범위 쿼리를 끝까지 넘겨 본다. 문서 하나가 오류를 내도 그 문서만 건너뛴다(docError).
- * ponytail: 매일 전체 훑기 — 지난 문서가 수만 건이 되면 커서 저장으로 바꿀 것.
+ * 시간 몫에 걸려 멈추면 마지막으로 끝낸 문서를 run.resume 에 남기고, 같은 실행의 다시 보기는 그 뒤부터 본다(Astra 30:
+ * 처음부터 다시 읽으면 앞 문서들 조회에 남은 시간을 다 써 기한 지난 뒤 문서까지 못 간다). 문서를 보던 중에 멈추면
+ * (claim 이 시간 때문에 못 씀) 그 문서 전의 셈을 같이 남긴다 — 다시 보기가 그 셈으로 되돌리고 그 문서부터 다시 본다.
+ * ponytail: 날을 넘는 커서는 없다 — 매일 처음부터 훑는다. 지난 문서가 수만 건이 되면 커서 저장으로 바꿀 것.
  */
 async function scan(run, target, query, orderField, onDoc) {
-  let last = null;
+  let last = run.resume[target]?.after || null;
+  delete run.resume[target];
+  const pause = before => { run.resume[target] = { after: last, before }; run.stop(target); };
   for (;;) {
-    if (run.outOfTime()) return run.stop(target);
+    if (run.outOfTime()) return pause();
     let q = query.orderBy(orderField).limit(PAGE);
     if (last) q = q.startAfter(last);
     const snap = await q.get();
     for (const doc of snap.docs) {
-      if (run.outOfTime()) return run.stop(target);
+      if (run.outOfTime()) return pause();
+      const before = countsOf(run, target);
       try { await onDoc(doc, doc.data() || {}); } catch (error) { docFailed(run, target, error); }
+      if (run.stopped.has(target)) return pause(before);
+      last = doc;
     }
     if (snap.docs.length < PAGE) return;
-    last = snap.docs[snap.docs.length - 1];
   }
+}
+
+const countNames = target => [target, ...(TALLIES_INTO[target] || [])];
+const countsOf = (run, target) => countNames(target).map(name => ({ ...(run.counts[name] || {}) }));
+/** 보던 문서의 셈만 되돌린다 — 이미 한 쓰기·오류·멈춤 셈은 둔다. 다시 보기가 그 문서를 다시 센다(두 번 세지 않게). */
+function restoreCounts(run, target, before) {
+  countNames(target).forEach((name, i) => {
+    const now = run.counts[name] || {};
+    const next = { ...before[i] };
+    for (const key of [...DONE_KEYS, ...ERROR_KEYS, 'timedOut']) { if (now[key]) next[key] = now[key]; else delete next[key]; }
+    if (Object.keys(next).length) run.counts[name] = next; else delete run.counts[name];
+  });
 }
 
 /**
@@ -657,6 +680,17 @@ async function retryStopped(run, jobs, until) {
   if (!(share > Math.max(...again.filter(([target]) => stopped.has(target)).map(([target]) => run.shares[target] || 0)))) return;
   const firstErrors = new Map();
   for (const [target] of again) {
+    // 멈춘 곳을 아는 대상은 그 뒤부터 이어 본다 — 앞에서 센 것·오류는 그대로 두고 멈춤 셈만 지운다(Astra 30).
+    // 기다리는 대상이 멈췄으면(일정 메모 ← 협력사 예약) 그 목록 없이 센 것이라 처음부터 다시 본다.
+    const paused = run.resume[target];
+    if (paused && !stopped.has(WAITS_FOR[target])) {
+      if (paused.before) restoreCounts(run, target, paused.before); // 다시 볼 문서의 첫 셈(due·deferred)은 지운다 — 두 번 세지 않게
+      const c = run.counts[target];
+      if (c) { delete c.timedOut; if (!Object.keys(c).length) delete run.counts[target]; }
+      run.stopped.delete(target);
+      continue;
+    }
+    delete run.resume[target];
     const before = run.counts[target] || {};
     if (run.errors.includes(target)) firstErrors.set(target, before);
     for (const name of [target, ...(TALLIES_INTO[target] || [])]) {
