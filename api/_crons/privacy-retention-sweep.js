@@ -191,23 +191,27 @@ async function sweepPaymentCopy(run, T, query, orderField, under, hold, keys = R
 
 /**
  * 공연 전용 밴 주문 하나의 결제 상태. reader = 그냥 읽기({ get: r => r.get() }) 또는 트랜잭션.
- * 'booked' = 예약 있음 · 'review' = 결제 검토 문서 있음(held = 아직 안 끝남) · 'attempt' = 돈이 나갔을 수 있는 결제 시도 ·
- * 'unpaid' = 예약·검토가 없고 결제 시도 기록이 없거나 돈을 안 가져간 것이 확실(무효 표시 void_not_captured 포함).
+ * 'review' = 결제 검토 문서 있음(held = 아직 안 끝남 — 예약이 있어도 먼저) · 'booked' = 예약 있음 ·
+ * 'captured' = PayPal 이 결제 끝남을 알린 통지 기록(paypal-webhook.js 가 detail.paypalOrderId 를 남기는 곳 = 결제 끝남 둘뿐) ·
+ * 'attempt' = 돈이 나갔을 수 있는 결제 시도 · 'unpaid' = 위가 다 없고 결제 시도 기록이 없거나 돈을 안 가져간 것이 확실(무효 표시 포함).
  * 결제 복구(payment-fulfillment-recovery.js paidWithoutRecord)도 검토 문서와 예약을 결제 증거로 본다.
+ * 만든 지 1개월 된 주문은 PayPal 에서 더 결제될 수 없다(주문은 만든 뒤 3시간, 늘려도 72시간 안에만 결제 — PayPal Orders v2 문서).
  */
 async function vanPaymentState(run, reader, id) {
   const col = name => run.db.collection(name);
-  const [lock, review, direct, byField] = await Promise.all([
+  const [lock, review, direct, byField, captured] = await Promise.all([
     reader.get(col('used_paypal_orders').doc(id)),
     reader.get(col('payment_reviews').doc(id)),
     id.includes('/') ? null : reader.get(col('bookings').doc(id)),
     reader.get(col('bookings').where('orderID', '==', id).limit(1)),
+    reader.get(col('paypal_webhook_log').where('detail.paypalOrderId', '==', id).limit(1)),
   ]);
-  if (direct?.exists || !byField.empty) return { kind: 'booked' };
   if (review.exists) {
     const resolvedAt = (review.data() || {}).resolvedAt;
     return resolvedAt === null || resolvedAt === undefined ? { kind: 'review', held: 'heldPaymentReview' } : { kind: 'review' };
   }
+  if (direct?.exists || !byField.empty) return { kind: 'booked' };
+  if (!captured.empty) return { kind: 'captured' };
   const attempt = lock.exists ? lock.data() || {} : null;
   if (attempt && !R.attemptTookNoMoney(attempt)) return { kind: 'attempt' };
   return { kind: 'unpaid', lock: attempt && { ref: col('used_paypal_orders').doc(id), data: attempt } };
@@ -216,7 +220,8 @@ async function vanPaymentState(run, reader, id) {
 /**
  * 결제하지 않은 공연 전용 밴 주문(처리방침 제3조, 2026-12-21) = 결제 전 장바구니(sweepUnpaidCart)와 같은 규칙:
  * 주문을 만든 날 + 1개월(달력). 그때 주문 사본은 문서째 지우고(회원 번호·할인·인원 함께), 같은 번호의 결제 시도 기록은
- * 이중 결제 잠금이라 남기되 입력 사본의 연락처·호텔과 회원 이메일 두 곳을 같은 순간에 비운다(기준일도 주문의 만든 날 하나).
+ * 이중 결제 잠금이라 남기되 입력 사본의 연락처·호텔, 회원 이메일 두 곳, 회원 번호(intent.uid)와 쿠폰 표시(intent.coupon)를
+ * 같은 순간에 비운다(기준일도 주문의 만든 날 하나). 돈을 안 가져간 시도라 쿠폰은 닫을 때 이미 풀렸다(closeUnpaid).
  * 판정과 쓰기는 한 트랜잭션 — 그 사이 늦은 결제 통지가 시도 기록·검토·예약을 바꾸면 다시 읽혀 멈춘다(heldChanged).
  * @returns {Promise<boolean>} true = 여기서 끝냄. false = 낸 주문이거나 돈이 나갔을 수 있음 → 보통 길(공연 끝 + 1개월).
  */
@@ -239,10 +244,12 @@ async function sweepUnpaidVan(run, T, doc, d) {
     if (now.lock) {
       const paths = R.findKeyPaths(now.lock.data, [...R.PAYMENT_COPY_TRIP_KEYS, 'userEmail'], { under: ['intent', 'body'], maxDepth: 1 });
       if (now.lock.data.userEmail !== undefined) paths.push(['userEmail']);
+      for (const key of ['uid', 'coupon']) if (now.lock.data.intent?.[key] !== undefined) paths.push(['intent', key]);
       if (paths.length) tx.update(now.lock.ref, ...paths.flatMap(path => [new FieldPath(...path), FieldValue.delete()]), 'privacyRetention', marker(run));
     }
     return 'applied';
   });
+  if (outcome !== 'applied') run.writes -= 1; // nothing written: give the day's write back
   run.tally(T, outcome);
   return true;
 }
@@ -774,7 +781,12 @@ export async function privacyRetentionSweepTask({ env = process.env, now = Date.
       ['pending_bookings', () => sweepPendingBookings(run)],
       ['used_paypal_orders', () => sweepPaymentCopy(run, 'used_paypal_orders',
         database.collection('used_paypal_orders').where('createdAtMs', '<=', cutoffMs(run, MONTH)), 'createdAtMs', ['intent', 'body'],
-        usedOrderHold)],
+        // 돈을 안 가져간 공연 전용 밴 시도의 입력 사본은 주문 사본 단계(sweepUnpaidVan)가 주문과 한 번에 비운다 — 여기서 먼저 비우지 않는다.
+        async (d, id) => {
+          if (d.intent?.body?.van && R.attemptTookNoMoney(d)
+            && (await database.collection('paypal_order_snapshots').doc(id).get()).exists) return 'heldForOrder';
+          return usedOrderHold(d, id);
+        })],
       ['payment_reviews', () => sweepPaymentCopy(run, 'payment_reviews',
         database.collection('payment_reviews').where('createdAt', '<=', cutoffDate(run, MONTH)), 'createdAt', ['bookingPayload'],
         d => (d.resolvedAt === null || d.resolvedAt === undefined ? 'heldUnresolved' : null))],
