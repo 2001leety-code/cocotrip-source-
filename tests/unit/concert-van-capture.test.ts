@@ -339,6 +339,22 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ userEmail: '' });
   });
 
+  it('the order copy is deleted by the privacy sweep after it was read: no attempt record with the hotel and phone, no charge', async () => {
+    seed(RETURN);
+    const real = db.db.runTransaction.bind(db.db);
+    let first = true;
+    db.db.runTransaction = ((cb: (tx: unknown) => Promise<unknown>) => real(async (tx: unknown) => {
+      if (first) { first = false; db.rows.delete(`paypal_order_snapshots/${ORDER}`); }
+      return cb(tx);
+    })) as typeof db.db.runTransaction;
+    const out = await call();
+    expect(out.status).toBe(409);
+    expect(out.body).toMatchObject({ code: 'NO_ORDER_SNAPSHOT' });
+    expect(db.rows.has(`used_paypal_orders/${ORDER}`)).toBe(false);
+    expect(provider.calls).toHaveLength(0);
+    expect(effects.duringLogin).not.toHaveBeenCalled();
+  });
+
   it('a snapshot without usable concert data is refused before the money moves', async () => {
     const good = vanBooking(code);
     const broken: Record<string, unknown>[] = [{ concertVan: undefined }, { concertVan: 'x' }, { concertVan: { ...good.concertVan, venue: '' } }, { concertVan: { ...good.concertVan, showTime: '' } },

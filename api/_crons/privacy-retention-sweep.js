@@ -192,7 +192,8 @@ async function sweepPaymentCopy(run, T, query, orderField, under, hold, keys = R
 /**
  * 공연 전용 밴 주문 하나의 결제 상태. reader = 그냥 읽기({ get: r => r.get() }) 또는 트랜잭션.
  * 'review' = 결제 검토 문서 있음(held = 아직 안 끝남 — 예약이 있어도 먼저) · 'booked' = 예약 있음 ·
- * 'captured' = PayPal 이 결제 끝남을 알린 통지 기록(paypal-webhook.js 가 detail.paypalOrderId 를 남기는 곳 = 결제 끝남 둘뿐) ·
+ * 'captured' = PayPal 이 결제 끝남을 알린 통지 기록(paypal-webhook.js 가 detail.paypalOrderId 를 남기는 세 곳 = 모두 결제 끝남:
+ *   예약 확정 뒤 통지 · 무효 표시 뒤 결제 · 예약 번호 없는 결제 — 마지막은 저장 실패 시 PayPal 재전송) ·
  * 'attempt' = 돈이 나갔을 수 있는 결제 시도 · 'unpaid' = 위가 다 없고 결제 시도 기록이 없거나 돈을 안 가져간 것이 확실(무효 표시 포함).
  * 결제 복구(payment-fulfillment-recovery.js paidWithoutRecord)도 검토 문서와 예약을 결제 증거로 본다.
  * 만든 지 1개월 된 주문은 PayPal 에서 더 결제될 수 없다(주문은 만든 뒤 3시간, 늘려도 72시간 안에만 결제 — PayPal Orders v2 문서).
@@ -237,18 +238,24 @@ async function sweepUnpaidVan(run, T, doc, d) {
     return true;
   }
   if (!run.claim(T)) return true;
-  const outcome = await run.db.runTransaction(async tx => {
-    const now = await vanPaymentState(run, tx, doc.id);
-    if (now.kind !== 'unpaid') return 'heldChanged';
-    tx.delete(doc.ref);
-    if (now.lock) {
-      const paths = R.findKeyPaths(now.lock.data, [...R.PAYMENT_COPY_TRIP_KEYS, 'userEmail'], { under: ['intent', 'body'], maxDepth: 1 });
-      if (now.lock.data.userEmail !== undefined) paths.push(['userEmail']);
-      for (const key of ['uid', 'coupon']) if (now.lock.data.intent?.[key] !== undefined) paths.push(['intent', key]);
-      if (paths.length) tx.update(now.lock.ref, ...paths.flatMap(path => [new FieldPath(...path), FieldValue.delete()]), 'privacyRetention', marker(run));
-    }
-    return 'applied';
-  });
+  let outcome;
+  try {
+    outcome = await run.db.runTransaction(async tx => {
+      const now = await vanPaymentState(run, tx, doc.id);
+      if (now.kind !== 'unpaid') return 'heldChanged';
+      tx.delete(doc.ref);
+      if (now.lock) {
+        const paths = R.findKeyPaths(now.lock.data, [...R.PAYMENT_COPY_TRIP_KEYS, 'userEmail'], { under: ['intent', 'body'], maxDepth: 1 });
+        if (now.lock.data.userEmail !== undefined) paths.push(['userEmail']);
+        for (const key of ['uid', 'coupon']) if (now.lock.data.intent?.[key] !== undefined) paths.push(['intent', key]);
+        if (paths.length) tx.update(now.lock.ref, ...paths.flatMap(path => [new FieldPath(...path), FieldValue.delete()]), 'privacyRetention', marker(run));
+      }
+      return 'applied';
+    });
+  } catch (error) {
+    run.writes -= 1; // the transaction wrote nothing: give the day's write back
+    throw error;
+  }
   if (outcome !== 'applied') run.writes -= 1; // nothing written: give the day's write back
   run.tally(T, outcome);
   return true;
@@ -782,9 +789,11 @@ export async function privacyRetentionSweepTask({ env = process.env, now = Date.
       ['used_paypal_orders', () => sweepPaymentCopy(run, 'used_paypal_orders',
         database.collection('used_paypal_orders').where('createdAtMs', '<=', cutoffMs(run, MONTH)), 'createdAtMs', ['intent', 'body'],
         // 돈을 안 가져간 공연 전용 밴 시도의 입력 사본은 주문 사본 단계(sweepUnpaidVan)가 주문과 한 번에 비운다 — 여기서 먼저 비우지 않는다.
+        // 그 단계가 맡는 것은 결제 안 한 주문뿐: 예약·결제 통지·검토가 있으면 보통 길(공연 끝 + 1개월)로 여기서 비운다.
         async (d, id) => {
           if (d.intent?.body?.van && R.attemptTookNoMoney(d)
-            && (await database.collection('paypal_order_snapshots').doc(id).get()).exists) return 'heldForOrder';
+            && (await database.collection('paypal_order_snapshots').doc(id).get()).exists
+            && (await vanPaymentState(run, { get: ref => ref.get() }, id)).kind === 'unpaid') return 'heldForOrder';
           return usedOrderHold(d, id);
         })],
       ['payment_reviews', () => sweepPaymentCopy(run, 'payment_reviews',

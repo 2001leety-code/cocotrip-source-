@@ -1199,6 +1199,8 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
       'V-race': attempt({ finalized: true, captureState: 'not_captured' }),
       // The show was long ago: the attempt job must not clear its copy before the order step does both (Astra 26 #4).
       'V-oldshow': attempt({ finalized: true, captureState: 'not_captured' }, '2026-10-01T09:59:00', '2026-10-10'),
+      // The same, but PayPal said the order was paid: a paid order, so this copy goes by the show + 1 month, not held for good (Astra 27 #1).
+      'V-paidhook': attempt({ finalized: true, captureState: 'not_captured' }, '2026-10-01T09:59:00', '2026-10-10'),
     });
     // A booking the operator made while a payment review is still open: the review wins (Astra 26 #5).
     Object.assign(db.bookings, { 'V-booked-review': doc('2026-10-10') });
@@ -1211,10 +1213,13 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
       'V-29days': van('2027-05-21', '2026-10-23T10:00:00'),
       'V-failed': van('2027-05-21'), 'V-void': van('2027-05-21'), 'V-maybe': van('2027-05-21'), 'V-review': van('2027-05-21'),
       'V-midnight': van('2027-05-21', '2026-10-20T23:59:00'), 'V-race': van('2027-05-21'),
-      'V-oldshow': van('2026-10-10'), 'V-booked-review': van('2026-10-10'), 'V-hook': van('2027-05-21'),
+      'V-oldshow': van('2026-10-10'), 'V-booked-review': van('2026-10-10'), 'V-hook': van('2027-05-21'), 'V-paidhook': van('2026-10-10'),
     },
     // PayPal said this order was paid, but no attempt record or booking is left (Astra 26 #2): a paid order, not an unpaid one.
-    paypal_webhook_log: { 'WH-1': { status: 'unmatched', detail: { reason: 'no_booking_ref', paypalOrderId: 'V-hook' } } } });
+    paypal_webhook_log: {
+      'WH-1': { status: 'unmatched', detail: { reason: 'no_booking_ref', paypalOrderId: 'V-hook' } },
+      'WH-2': { status: 'unmatched', detail: { reason: 'no_booking_ref', paypalOrderId: 'V-paidhook' } },
+    } });
     // Between the first look and the transaction, a late PayPal notice puts V-race under review (Astra 25 #2).
     fake.tx.beforeTx = { path: 'used_paypal_orders/V-race', change: () => { fake.col('used_paypal_orders').get('V-race')!.reviewQuarantined = true; } };
     const result = await run(fake, DEL);
@@ -1234,6 +1239,10 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
     expect(locks.get('V-void')).toEqual({ status: 'void_not_captured', captureState: 'not_captured', reason: 'not_captured', claimUntil: 0 });
     expect(locks.get('V-maybe')).toHaveProperty('intent.body.customerPhone');
     expect(locks.get('V-race')).toHaveProperty('intent.body.customerPhone');
+    // Paid by PayPal's word, show + 1 month passed: the order copy stays (paid) without hotel and phone, and so does the attempt's.
+    expect(snaps.get('V-paidhook')).toMatchObject({ expectedUSD: '89.00' });
+    expect(snaps.get('V-paidhook')).not.toHaveProperty('customerPhone');
+    for (const path of ['intent.body.customerPhone', 'intent.body.dropoffLocation']) expect(locks.get('V-paidhook'), path).not.toHaveProperty(path);
     expect(result.counts.paypal_order_snapshots).toMatchObject({ heldPaymentReview: 2, heldChanged: 1 });
     expect(result.counts.used_paypal_orders).toMatchObject({ heldForOrder: 4 });
   });

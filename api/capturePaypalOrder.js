@@ -457,7 +457,13 @@ export default async function handler(req, res) {
       intent, userEmail, product: product || 'unknown', createIfMissing: !_reconcileOnly, allowRecovery: _sameOrderProven,
       intentProven: _sameOrderProven, // r22 S1: who wrote this input
       adoptLegacy: !_otherMember,
+      // 2026-12-21: a concert-van order copy is deleted a month on when unpaid (privacy sweep) — never store its input after that.
+      requireDoc: _snapVan ? dbForLock.collection('paypal_order_snapshots').doc(orderID) : null,
     });
+    if (acquired.kind === 'gone') {
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(_err('Order details are missing. Please create a new order.', 'NO_ORDER_SNAPSHOT')));
+    }
     if (acquired.kind === 'voided') {
       // r19 tombstone: proven nonpayment, permanently closed — same answer for a new capture and a check, zero provider calls.
       res.writeHead(409, JSON_CORS);
@@ -476,10 +482,23 @@ export default async function handler(req, res) {
           return fetchPaypalOrder({ baseUrl: token.baseUrl, accessToken: token.accessToken, orderID });
         },
       });
+      // 2026-12-21: PayPal says paid and no record of ours does → an open payment review: the operator's list, and the evidence
+      //   the privacy sweep reads before it deletes an "unpaid" order a month on. Failure = said in the alert (operator by hand).
+      let reviewNote = '';
+      if (out.alert === 'captured-without-attempt-record') {
+        try {
+          await recordPaymentReview({
+            db: dbForLock, serverTimestamp: FieldValue.serverTimestamp(), flow: 'single', orderID,
+            verdict: { code: 'CAPTURED_WITHOUT_RECORD', detail: 'PayPal reports a completed capture but no attempt record exists' },
+          });
+        } catch (reviewErr) {
+          reviewNote = ` · 검토 기록 저장 실패(${String(reviewErr && reviewErr.message).slice(0, 80)})`;
+        }
+      }
       if (out.alert) {
         await throttledTelegramAlert({
           key: `single-absent-captured-${orderID}`, channel: 'admin', severity: 'critical',
-          message: [`🚨 <b>단건 — 시도 기록 없이 PayPal 결제 완료</b>`, `<b>OrderID:</b> <code>${orderID}</code>`, `<b>사유:</b> ${out.alert}`, '→ 기록 유실·옛 주문(또는 기록 재확인 실패 — reread-failed). 묘비 안 씀, 손님에겐 "결제 접수 — 다시 결제 금지". PayPal·시도 기록 확인 후 수동 예약/환불 판단.'].join('\n'),
+          message: [`🚨 <b>단건 — 시도 기록 없이 PayPal 결제 완료</b>`, `<b>OrderID:</b> <code>${orderID}</code>`, `<b>사유:</b> ${out.alert}${reviewNote}`, '→ 기록 유실·옛 주문(또는 기록 재확인 실패 — reread-failed). 묘비 안 씀, 손님에겐 "결제 접수 — 다시 결제 금지". PayPal·시도 기록 확인 후 수동 예약/환불 판단.'].join('\n'),
           context: { orderID, reason: out.alert },
         }).catch(() => {});
       }

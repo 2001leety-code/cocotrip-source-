@@ -92,6 +92,19 @@ describe('A6 — verified CAPTURED webhook for a voided order', () => {
     expect(r.json).toMatchObject({ status: 'unmatched' });
   });
 
+  it('a capture event without booking whose record cannot be saved → 5xx so PayPal sends it again, no alert yet', async () => {
+    db = createFakeFirestore({});
+    const realCollection = db.collection.bind(db);
+    db.collection = (name: string) => {
+      const col = realCollection(name);
+      if (name !== 'paypal_webhook_log') return col;
+      return { ...col, doc: (id: string) => ({ ...col.doc(id), set: async () => { throw new Error('offline'); } }) };
+    };
+    const r = await fire('txn-r19-unmatched');
+    expect(r.statusCode).toBeGreaterThanOrEqual(500);
+    expect(notifySpy).not.toHaveBeenCalled();
+  });
+
   it('a tombstone from the other environment is left alone', async () => {
     const mem = memoryDb();
     mem.rows.set(`used_paypal_orders/${ORDER}`, { ...TOMB, environment: 'sandbox' });

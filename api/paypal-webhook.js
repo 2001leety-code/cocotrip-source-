@@ -755,11 +755,17 @@ export default async function handler(req, res) {
         //   while the capture still holds its 120 s claim, and the rest (slot, promo refund, processor) can outlast this
         //   function's 30 s. Operator alert instead.
         console.warn('[paypal-webhook] no bookingRef in memo — manual review:', eventId);
-        await logWebhookEvent({
-          db: adminDb, environment: verifiedEnvironment, eventId, eventType,
-          status: 'unmatched',
-          detail: { reason: 'no_booking_ref', amountUSD, currency, paypalTxId, paypalOrderId },
-        });
+        // 2026-12-21: this record is the only trace of a payment nobody booked (the privacy sweep reads it before deleting an
+        //   "unpaid" concert-van order) — a failed write is answered 5xx so PayPal sends the event again, before any alert.
+        try {
+          await logWebhookEventStrict({
+            db: adminDb, environment: verifiedEnvironment, eventId, eventType,
+            status: 'unmatched',
+            detail: { reason: 'no_booking_ref', amountUSD, currency, paypalTxId, paypalOrderId },
+          });
+        } catch (e) {
+          return respondRetryable(res, 'unmatched_log_write_failed', e.message);
+        }
         await alertAdmin(
           '⚠️ <b>PayPal Webhook — bookingRef 미매칭</b>\n\n' +
           `PayPal TX: <code>${paypalTxId}</code>\n` +
