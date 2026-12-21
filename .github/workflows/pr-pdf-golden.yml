@@ -13,15 +13,8 @@ name: PR PDF Golden (Vercel Preview)
 
 on:
   deployment_status:
-  pull_request:
-    paths:
-      - '.github/**'
-      - '**/*.md'
-      - 'docs/**'
-      - '.agent/**'
-      - '.claude/**'
-      - 'tests/**'
-      - 'scripts/**'
+  # 2026-12-21: PR 용 "빈 통과" 실행(pull_request)을 뺐다 — 이 검사는 main 필수 검사가 아니고(필수 = unit·bundle-size·mistake-lint·smoke),
+  # 시험·스크립트가 섞인 PR 마다 1분씩 돌아 한 달 약 160분을 썼다. 미리보기 배포 뒤 실제 검사는 그대로.
 
 concurrency:
   group: pr-pdf-golden-${{ github.event.deployment.ref || github.head_ref || github.ref }}
@@ -33,7 +26,6 @@ permissions:
 jobs:
   pdf-golden:
     if: |
-      github.event_name == 'pull_request' ||
       (github.event_name == 'deployment_status' &&
        github.event.deployment_status.state == 'success' &&
        github.event.deployment.environment == 'Preview' &&
@@ -42,12 +34,6 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      - name: Auto-pass — workflow/docs-only PR (no preview deploy)
-        if: github.event_name == 'pull_request'
-        run: |
-          echo "::notice::PR matches Vercel-ignored paths — no preview deployment expected."
-          echo "::notice::Auto-pass to satisfy branch protection 'pdf-golden' required check."
-
       - name: Checkout PR head (use deployment ref)
         if: github.event_name == 'deployment_status'
         uses: actions/checkout@v4
