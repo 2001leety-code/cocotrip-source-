@@ -248,7 +248,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         if (captureInFlight.current || openOrderRef.current !== data.orderID) return;
         captureInFlight.current = true;
         setCapturing(true);
-        remember({ orderID: data.orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false });
+        remember({ orderID: data.orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false }, { start: true });
         setStatus('processing');
         try {
           const asGuest = !auth.currentUser;

@@ -19,7 +19,7 @@ import { tourSlotBody, SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
 import { fillPrice } from '@/lib/aiPlannerPrice';
 import { charterCheckoutExpectedUsd, charterUsdFromKrw } from '@/lib/charterUsd';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
-import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
+import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, canOfferNewBooking, NEW_BOOKING_AFTER_MS, type CaptureOutcome } from '@/lib/paymentRecovery';
 import type { Language } from '@/i18n';
 import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } from '@/lib/confirmedPickup';
 import { ConfirmedPickupRows } from './ConfirmedPickupRows';
@@ -264,6 +264,11 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   const { recovery, pendingRef, remember, clearRecovery } = usePaymentRecovery('single');
   // Neutral (non-error) line: another product's confirmed order (C-1) or an open order reset by changed inputs (C-2).
   const [notice, setNotice] = useState<string | null>(null);
+  // 2026-12-22 payment record: the server says this browser already paid for the same kind of booking. Held for the inputs
+  //   and the member it was asked for; any change drops it (the next click asks the server again). Never stored.
+  const [paidQuestion, setPaidQuestion] = useState<{ key: string; uid: string; ack: string; dates: string[]; refundPending: boolean } | null>(null);
+  // Re-render once the 10-minute wait before "book again" (refused check) is over.
+  const [, setWaitTick] = useState(0);
   // checkoutKey the open PayPal order was created for (C-2).
   const orderKeyRef = useRef<string | null>(null);
   // 2026-12-20: the one order that may still be charged. checkoutKey alone is not enough: inputs changed and changed back give
@@ -570,6 +575,12 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     ]);
   } catch { /* ponytail: unserialisable input → key stays '' and the open order is kept (pre-fix behaviour) */ }
 
+  // 2026-12-22: a paid-same question belongs to the inputs and the member it was asked for — any change drops it.
+  const askerUid = authUserId || '';
+  useEffect(() => {
+    if (paidQuestion && (paidQuestion.key !== checkoutKey || paidQuestion.uid !== askerUid)) setPaidQuestion(null);
+  }, [paidQuestion, checkoutKey, askerUid]);
+
   // What the guest chose, without `disabled`: a pickup that closes by itself must not take the reason away with it.
   const vanAnswers = concertVan ? JSON.stringify([productType, passengers, lang, promoApplied, concertVan]) : '';
 
@@ -701,6 +712,15 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     setShowPaypal(false); setRateInfo(null); setNotice(rc.inputChanged);
   }, [checkoutKey, rateInfo, recovery, rc.inputChanged]);
 
+  // 2026-12-22: a refused check (403) offers "book again" only 10 minutes after the charge started — re-render then.
+  useEffect(() => {
+    if (!recovery || recovery.authRequired !== true || !recovery.startedAt) return;
+    const left = recovery.startedAt + NEW_BOOKING_AFTER_MS - Date.now();
+    if (left <= 0) return;
+    const timer = window.setTimeout(() => setWaitTick((n) => n + 1), left + 50);
+    return () => window.clearTimeout(timer);
+  }, [recovery]);
+
   // ── PayPal Buttons 렌더링 ────────────────────────────────────────
   useEffect(() => {
     if (recovery) return;
@@ -728,7 +748,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         captureInFlight.current = true;
         setCapturing(true);
         // Pointer first — if the capture request vanishes (tab close, network), the order is still known.
-        rememberRef.current({ orderID: data.orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType });
+        //   2026-12-22: the start of a charge is the only answer that may replace another order's pointer.
+        rememberRef.current({ orderID: data.orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType }, { start: true });
         try {
           // PR-J fix: 글로벌 프로모 코드 (COCO5/COCO10/EARLY50) 사용량 increment 는
           // capturePaypalOrder runTransaction (L176-194) 가 처리. 여기서 promoCode 를
@@ -858,7 +879,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   }
 
   // ── 버튼 클릭 핸들러 — SDK 대기 + 주문 생성 + PayPal 버튼 표시 ──
-  async function handleBookClick() {
+  async function handleBookClick(paidSameAck?: string) {
     if (aiIssuanceHaltedRef.current) return;
     // 🔴 P0-2: 게이트는 **여기**에도 있어야 한다. CTA 의 disabled 속성만 믿으면 프로그램적 호출
     //   (개발자도구·자동화)로 그대로 주문이 만들어진다. 서버도 fail-closed 지만, 여기서 막아야
@@ -871,6 +892,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     const orderedBy = currentUid() || '';
     let attemptId = "";
     const keyAtClick = checkoutKey; // C-2: the values this create request carries
+    const askedBy = askerUid;
+    setPaidQuestion(null);
     orderRequestInFlight.current = true;
     openOrderRef.current = null; // while the new order is being made, no earlier window may take money
     bookClicks.current += 1;
@@ -911,8 +934,11 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           ...(couponDocId ? { couponDocId, couponUserId } : {}),
           ...(promoApplied ? { promoCode } : {}),
           concertVan,
+          // 2026-12-22: this screen can show the "already paid" question; the ack answers it once.
+          askPaidSame: true, ...(paidSameAck ? { paidSameAck } : {}),
         } : {
           productType, passengers, dateStart, dateEnd, language: lang,
+          askPaidSame: true, ...(paidSameAck ? { paidSameAck } : {}),
           ...(productType.toLowerCase().replace(/-/g, '_') === 'ai_planner_full' && plannerInput ? { plannerInput } : {}),
           userEmail,
           // 표시가==청구가 대조용 (서버가 불일치 시 409).
@@ -952,6 +978,12 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       });
       const json = await res.json();
       const d = json.data;
+      // 🔴 2026-12-22 결제 기록: 이 브라우저가 같은 상품을 이미 결제함 → 주문 없이 한 번 묻는다(막지 않는다). 공연 밴도 같다.
+      if (!res.ok && json.code === 'ALREADY_PAID_SAME' && typeof json.ack === 'string') {
+        const dates = Array.isArray(json.dates) ? json.dates.filter((x: unknown): x is string => typeof x === 'string') : [];
+        setPaidQuestion({ key: keyAtClick, uid: askedBy, ack: json.ack, dates, refundPending: json.refundPending === true });
+        return;
+      }
       // 공연 전용 밴: 모든 거절을 이 상품의 문구로(채팅 창은 안 연다). 앞 결제가 안 끝난 경우만 아래 공통 길로 간다.
       if (concertVan && (!res.ok || !json.ok) && json.code !== 'PAYMENT_RECOVERY_PENDING') {
         const texts = (p.vanErrors || {}) as Record<string, string>;
@@ -1257,7 +1289,12 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
               <Loader2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0 mt-px animate-spin motion-reduce:animate-none" />{rc.waiting}
             </p>
           )}
-          <p className="text-xs text-white/70">{rc.detail}</p>
+          {recovery.authRequired ? (
+            <>
+              <p className="text-xs text-white/70">{rc.authSignIn}</p>
+              <p className="text-xs text-white/70">{rc.authPaypal}</p>
+            </>
+          ) : <p className="text-xs text-white/70">{rc.detail}</p>}
           <p className="text-xs text-amber-300">{rc.warn}</p>
         </div>
         {notice && <p role="status" className="text-xs text-amber-200">{notice}</p>}
@@ -1265,10 +1302,18 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         {concertVan && !recovery.authRequired && <div className="space-y-2 empty:hidden"><FactRows facts={factsOf(recovery.orderID)} className="text-xs" /></div>}
         {error && <p className="text-xs text-red-300">{error}</p>}
         <div className="flex gap-2">
-          <button type="button" onClick={checkSameOrder} disabled={reconciling || (!!concertVan && capturing) || recovery.authRequired === true}
+          {/* 2026-12-22: a refused check (403) keeps this button — the guest may sign in to the paying account and check again. */}
+          <button type="button" onClick={checkSameOrder} disabled={reconciling || (!!concertVan && capturing)}
             className="flex-1 min-h-[40px] rounded-lg text-sm font-semibold bg-[#7C5CFC] text-white disabled:opacity-50">{reconciling ? rc.checking : rc.check}</button>
           <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="flex-1 min-h-[40px] py-2 rounded-lg border border-white/15 text-white/70 text-sm text-center">{rc.contact}</a>
         </div>
+        {/* 2026-12-22: a guest who cannot prove the order was locked out of this browser for good. After the 10-minute wait (and only
+             when the order is not known as paid or under review, and no charge runs here) the guest may drop it themselves. */}
+        {canOfferNewBooking(recovery, capturing || captureInFlight.current) && !isForeignPointer(recovery, 'single', productType) && (
+          <button type="button" disabled={reconciling}
+            onClick={() => { const orderID = recovery.orderID; clearRecovery(orderID); setError(null); setNotice(null); setShowPaypal(false); setRateInfo(null); buttonsRendered.current = false; }}
+            className="w-full min-h-[40px] rounded-lg border border-white/25 text-sm text-white/85 disabled:opacity-50">{rc.newBooking}</button>
+        )}
       </div>
     );
   }
@@ -1456,12 +1501,24 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
             </div>
           )}
         </div>
+      ) : paidQuestion ? (
+        /* 2026-12-22 결제 기록: 같은 종류를 이미 결제한 브라우저 — 한 번 묻는다. 결제·QR 새 송금 버튼은 숨긴다. */
+        <div role="status" className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 space-y-2 customer-paypal-paid-same">
+          <p className="text-sm font-semibold text-amber-200">{rc.paidSame}</p>
+          {paidQuestion.dates.length > 0 && <p className="text-xs text-white/80">{rc.paidDate}: {paidQuestion.dates.join(', ')}</p>}
+          {paidQuestion.refundPending && <p className="text-xs text-white/70">{rc.paidRefund}</p>}
+          <div className="flex gap-2">
+            <Link to="/my-plans?tab=bookings" className="flex-1 min-h-[40px] py-2 rounded-lg text-sm font-semibold text-center bg-[#7C5CFC] text-white">{rc.viewBookings}</Link>
+            <button type="button" disabled={loading || disabled || consentStale || (!!concertVan && promoLoading)} onClick={() => handleBookClick(paidQuestion.ack)}
+              className="flex-1 min-h-[40px] rounded-lg border border-white/25 text-sm text-white/85 disabled:opacity-50">{loading ? rc.checking : rc.bookAgain}</button>
+          </div>
+        </div>
       ) : (
         /* 초기 예약 버튼 */
         <button
           type="button"
           disabled={loading || disabled || consentStale || (!!concertVan && promoLoading)}
-          onClick={handleBookClick}
+          onClick={() => handleBookClick()}
           className="w-full rounded-xl text-white font-medium transition-all duration-200 hover:opacity-90 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed"
           style={{ background: '#0070BA', padding: '13px 20px' }}>
           {loading ? (
@@ -1588,7 +1645,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           </div>
           {/* QR(paypal.me) 길은 추정가 동의를 검사·기록하지 않는다 → 추정가는 QR 을 내지 않는다(동의 없이·옛 글로 송금 방지). 막힌 손님은 결제 화면의 WhatsApp 길. */}
           {concertVan && <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{String(p.vanContact || 'WhatsApp')}</a>}
-          {!consentStale && !concertVan && productType !== 'charter_custom_estimate' && <button
+          {!consentStale && !concertVan && !paidQuestion && productType !== 'charter_custom_estimate' && <button
             type="button"
             disabled={promoLoading}
             onClick={() => {

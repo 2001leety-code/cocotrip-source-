@@ -194,9 +194,9 @@ describe('화면 게이트 — 동의 전에는 결제 불가', () => {
     // 화면 속성만 잠그면 프로그램적 호출로 뚫린다 → 핸들러 첫 줄에서 막아야 한다.
     // 2026-10-10 recovery rewrite: guard `disabled || orderRequestInFlight.current` → same guard + `|| recovery` (unresolved payment also blocks a new order); consent gate still first statement.
     // 2026-12-14: + `consentStale` (옛 판 거절 뒤 서버가 지금 판을 못 줬으면 다시 체크해도 같은 옛 판 → 잠금).
-    expect(btn).toMatch(/async function handleBookClick\(\) \{[\s\S]{0,400}if \(disabled \|\| consentStale \|\| orderRequestInFlight\.current \|\| recovery\) return;/);
+    expect(btn).toMatch(/async function handleBookClick\((?:paidSameAck\?: string)?\) \{[\s\S]{0,400}if \(disabled \|\| consentStale \|\| orderRequestInFlight\.current \|\| recovery\) return;/);
     // the consent gate comes before any order-creation side effect in the handler
-    const h = btn.indexOf('async function handleBookClick()');
+    const h = btn.indexOf('async function handleBookClick('); // 2026-12-22: takes the optional paid-same ack
     const gate = btn.indexOf('if (disabled || consentStale || orderRequestInFlight.current || recovery) return;', h);
     expect(gate).toBeGreaterThan(h);
     expect(btn.slice(h, gate)).not.toMatch(/setLoading\(|authFetch\(|orderRequestInFlight\.current = true/);

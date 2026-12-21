@@ -301,6 +301,69 @@ export async function findUnfinishedCheckout({ db, req }) {
   return null;
 }
 
+/*
+ * 2026-12-22 payment record (KNOWN-RISKS §14): this browser already PAID for the same product → ask once, never block.
+ *   Runs only after findUnfinishedCheckout found nothing unresolved in ANY cookie entry (an unresolved order still blocks first),
+ *   and only for screens that say they can show the question (old screens keep the old behaviour).
+ *   Proof = the single-flow cookie entry matches the order's digest. Paid = bookings/{order} carries a capture number and is not
+ *   finished as refunded / cancelled. The answer carries an `ack` (hash of every matching cookie entry, secrets included: it cannot
+ *   be turned back into an order number) and, per order, the service date only when the order's member is the one asking.
+ *   "Book again" resends that ack; a different set of paid orders (another payment finished meanwhile) gives another ack → asked again.
+ */
+const PAID_SAME_DONE = ['REFUNDED', 'CANCELLED', 'CANCELED'];
+const normalProduct = (value) => String(value || '').trim().toLowerCase().replace(/-/g, '_');
+const isPlannerProduct = (value) => normalProduct(value).startsWith('ai_planner');
+
+export function paidSameAck(productType, entries) {
+  const parts = entries.map((entry) => `${entry.orderID}.${entry.secret}`).sort();
+  return sha256(`paid-same|${normalProduct(productType)}|${parts.join('|')}`);
+}
+
+export function paidSameResponse({ ack, dates, refundPending }) {
+  return {
+    ok: false, code: 'ALREADY_PAID_SAME', ack, dates, refundPending,
+    error: 'This browser already paid for the same kind of booking. Check your booking confirmation e-mail before booking again.',
+  };
+}
+
+/** The 409 answer, or null (not asked / nothing paid / acknowledged with the current ack). Read failure throws RECOVERY_CHECK_UNAVAILABLE. */
+export async function findPaidSameProduct({ db, req, productType, verifiedUid, canAsk, ack }) {
+  if (canAsk !== true || !productType || isPlannerProduct(productType)) return null;
+  const entries = readCheckoutEntries(req, 'single');
+  if (!entries.length) return null;
+  if (!db) throw codedError('Payment recovery storage unavailable', 'RECOVERY_CHECK_UNAVAILABLE');
+  const wanted = normalProduct(productType);
+  const matched = [];
+  const dates = [];
+  let refundPending = false;
+  for (const proof of entries) {
+    let snapshot; let booking;
+    try {
+      const snap = await db.collection(SNAPSHOT_COLLECTION.single).doc(proof.orderID).get();
+      snapshot = snap.exists ? snap.data() || {} : null;
+      if (!snapshot || !capabilityMatches(proof.secret, snapshot.recoveryDigest)) continue;
+      if (normalProduct(snapshot.productType) !== wanted) continue;
+      const bookingSnap = await db.collection('bookings').doc(proof.orderID).get();
+      booking = bookingSnap.exists ? bookingSnap.data() || {} : null;
+    } catch (error) {
+      throw codedError(`Paid-order check failed: ${error.message}`, 'RECOVERY_CHECK_UNAVAILABLE');
+    }
+    if (!booking || !booking.captureID) continue;
+    const status = String(booking.status || '').toUpperCase();
+    if (PAID_SAME_DONE.includes(status)) continue;
+    matched.push(proof);
+    // Facts of the order (date, refund state) only for the order's own member; anyone else gets the bare question.
+    if (mustHideContact(snapshot, verifiedUid, { uid: booking.uid })) continue;
+    if (/REFUND|CANCEL/.test(status)) refundPending = true;
+    const date = String(snapshot.dateStart || booking.tourDate || '').slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && !dates.includes(date)) dates.push(date);
+  }
+  if (!matched.length) return null;
+  const current = paidSameAck(productType, matched);
+  if (typeof ack === 'string' && /^[a-f0-9]{64}$/.test(ack) && timingSafeEqual(Buffer.from(ack, 'hex'), Buffer.from(current, 'hex'))) return null;
+  return paidSameResponse({ ack: current, dates: dates.sort(), refundPending });
+}
+
 // ── Attempt record ───────────────────────────────────────────────────────────
 export function validateIntent(intent) {
   const cleaned = omitUndefined(JSON.parse(JSON.stringify(omitUndefined(intent))));

@@ -107,7 +107,7 @@ describe('order body', () => {
     await waitFor(() => expect(bodies()).toHaveLength(1));
     const body = bodies()[0];
     expect(body).toEqual({
-      productType: RETURN, passengers: 2, expectedUSD: dollars, language: 'en',
+      productType: RETURN, passengers: 2, expectedUSD: dollars, language: 'en', askPaidSame: true, // 2026-12-22: this screen can show the "already paid" question
       concertVan: { concertId: 'fx-seoul', showDate: '2027-01-02', showTime: '18:00', venueKey: 'kspo-dome', hotelName: HOTEL_NAME, hotelAddress: HOTEL_ADDRESS, phone: PHONE },
     });
     expect(checkConcertVanOrder({ spec: SPEC, concerts: CONCERTS, body, now: new Date() }).ok).toBe(true);
@@ -124,7 +124,7 @@ describe('order body', () => {
     await waitFor(() => expect(bodies()).toHaveLength(1));
     const body = bodies()[0];
     expect(body).toEqual({
-      productType: ROUND, passengers: 7, expectedUSD: usdOf(tablePrice('seoul', ROUND)), language: 'en',
+      productType: ROUND, passengers: 7, expectedUSD: usdOf(tablePrice('seoul', ROUND)), language: 'en', askPaidSame: true,
       concertVan: { concertId: 'fx-seoul', showDate: '2027-01-02', showTime: '18:00', venueKey: 'kspo-dome', hotelName: HOTEL_NAME, hotelAddress: HOTEL_ADDRESS, phone: PHONE, pickupTime: '16:00' },
     });
     expect(checkConcertVanOrder({ spec: SPEC, concerts: CONCERTS, body, now: new Date() }).ok).toBe(true);

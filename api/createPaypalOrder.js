@@ -35,7 +35,7 @@ import { buildEstimateConsentRecord } from './_shared/estimate-consent.js';
 // 🔴 2026-07-18 차터 옵션 미청구 fix: 옵션(면허가이드 30만 등)·야간할증이 표시 총액에만 있고
 //   청구에서 통째로 빠지던 돈버그. 프론트 미러 = src/lib/charterExtras.ts (P311).
 import { isCharterExtrasProduct, charterExtrasKrw, sanitizeCharterOptions, deriveNightFromPickup, isBasePriceVehicle } from './_shared/charter-extras.js';
-import { findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerMember } from './_shared/payment-fulfillment-recovery.js';
+import { findUnfinishedCheckout, findPaidSameProduct, newCheckoutCapability, checkoutCookie, verifyBearerMember } from './_shared/payment-fulfillment-recovery.js';
 
 export const maxDuration = 30;
 export const config = { runtime: 'nodejs' };
@@ -252,6 +252,24 @@ export default async function handler(req, res) {
       dateStart = van.showDate;
       dateEnd = van.showDate;
       durationDays = undefined;
+    }
+
+    // 🔴 2026-12-22 결제 기록(KNOWN-RISKS 14번): 이 브라우저가 같은 상품을 이미 결제했으면 새 주문 전에 한 번 묻는다(막지 않는다).
+    //   위의 안 끝난 결제 막기가 먼저다. 묻는 화면(askPaidSame)만 묻고, "한 번 더 예약"은 서버가 준 확인값(paidSameAck)을 붙여 다시 온다.
+    //   읽지 못하면 주문을 만들지 않는다(돈은 아직 안 움직였다, 다시 시도 안전).
+    try {
+      const paidSame = await findPaidSameProduct({
+        db: initAdminDb('createPaypalOrder-paid-same'), req, productType, verifiedUid: ownerUid,
+        canAsk: body.askPaidSame === true, ack: typeof body.paidSameAck === 'string' ? body.paidSameAck : '',
+      });
+      if (paidSame) {
+        res.writeHead(409, JSON_CORS);
+        return res.end(JSON.stringify(paidSame));
+      }
+    } catch (paidErr) {
+      console.error('[createPaypalOrder] paid-same check failed → order creation blocked (fail-closed):', paidErr.message);
+      res.writeHead(503, JSON_CORS);
+      return res.end(JSON.stringify(_err('Could not verify earlier payments right now — please retry', 'RECOVERY_CHECK_UNAVAILABLE')));
     }
 
     // 🔴 2026-10-26 B6-1: AI 플래너(풀) — 결제 전 식이 커버리지 서버 확인. 플래너 입력을 서버가 다시 정규화하고
