@@ -106,6 +106,9 @@ const AdminAiOpsCenterDevHarness = import.meta.env.DEV
 const PwaUpdateDevHarness = import.meta.env.DEV
   ? lazy(() => import('@/pages/PwaUpdateDevHarness'))
   : null;
+const DispatchModalDevHarness = import.meta.env.DEV
+  ? lazy(() => import('@/pages/DispatchModalDevHarness'))
+  : null;
 
 // Retry dynamic import — if chunk is stale after deploy, force one page reload
 function lazyRetry(importFn: () => Promise<{ default: React.ComponentType }>) {
@@ -327,6 +330,7 @@ function AnimatedRoutes() {
               {MobileIconsPreview && <Route path="/preview/icons" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><MobileIconsPreview /></Suspense>} />}
               {AdminAiOpsCenterDevHarness && <Route path="/admin/preview-ai-center" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><AdminAiOpsCenterDevHarness /></Suspense>} />}
               {PwaUpdateDevHarness && <Route path="/admin/preview-pwa-update" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><PwaUpdateDevHarness /></Suspense>} />}
+              {DispatchModalDevHarness && <Route path="/admin/preview-dispatch-modal" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><DispatchModalDevHarness /></Suspense>} />}
             </>
           )}
           <Route

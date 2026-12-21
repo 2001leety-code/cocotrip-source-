@@ -154,6 +154,7 @@ export const BOOKING_TRIP_KEYS = Object.freeze([
   'customerPhone', 'pickupLocation', 'dropoffLocation', 'hotelAddress',
   'airport', 'terminal', 'flightNumber', 'luggage', 'luggageSmall', 'luggageMedium', 'luggageLarge', 'luggageTotal',
   'memo', 'notes', 'itineraryData',
+  'dispatchMemo', // 운영자 자유 글 — 손님 정보가 적힐 수 있다
 ]);
 /**
  * 결제 기록 안 사본(used_paypal_orders.intent.body, payment_reviews.bookingPayload, cart_orders.lines[].booking).
