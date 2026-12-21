@@ -48,6 +48,11 @@ export default defineConfig({
     storageState: process.env.VERCEL_AUTOMATION_BYPASS_SECRET
       ? 'tests/.auth/vercel-bypass.json'
       : undefined,
+    // 2026-12-21 클라우드 push 전 검사(scripts/visual-local.sh): 클라우드 컨테이너엔 고정된 Playwright 1.62.1 용
+    // 브라우저가 없고 다른 빌드가 미리 깔려 있다. 재설치하지 않고 그 경로를 env 로만 건넨다. 미설정이면 기본 동작 그대로.
+    ...(process.env.PW_CHROMIUM_EXECUTABLE
+      ? { launchOptions: { executablePath: process.env.PW_CHROMIUM_EXECUTABLE } }
+      : {}),
   },
   globalSetup: './tests/global-setup.ts',
   projects: [

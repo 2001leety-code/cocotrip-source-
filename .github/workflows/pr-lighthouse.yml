@@ -5,7 +5,8 @@ name: PR Lighthouse (Vercel Preview)
 # Existing assertion policy stays in .lighthouserc.json; no errors are soft-passed.
 
 on:
-  deployment_status:
+  # 2026-12-21 Actions 사용 시간 줄이기: 미리보기 배포마다 자동 실행(21일 231회·342분)을 끄고 수동 실행만 남긴다.
+  # 필수 검사가 아니고 bundle-size 관문은 그대로다. 측정이 필요하면 Actions 탭에서 deployment_id 로 실행.
   workflow_dispatch:
     inputs:
       deployment_id:

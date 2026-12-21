@@ -189,6 +189,57 @@ run_case "multi-commit docs-only PR + origin/main reachable → skip" 0 '
   echo "z" > docs/b.md && git add . && git commit -q -m "docs: more"
 '
 
+# Case 19~21: origin/main 없는 Vercel clone + github.com 에서 main 을 fetch 하는 경로 (2026-12-21 비공개 대비).
+# 실제 github.com 대신 GIT_CONFIG_GLOBAL 의 url.insteadOf 로 로컬 bare 저장소를 가리킨다 (네트워크 0).
+# fake_github <dir> — 현재 저장소 main 을 bare 로 복사하고 https://github.com/o/r.git 을 그쪽으로 돌린다.
+FAKE_GH_SETUP='
+  fake_github() {
+    git clone -q --bare . "$1/r.git"
+    printf "[url \"file://%s/r.git\"]\n\tinsteadOf = https://github.com/o/r.git\n" "$1" > "$1/gitconfig"
+    export GIT_CONFIG_GLOBAL="$1/gitconfig" VERCEL_GIT_REPO_OWNER=o VERCEL_GIT_REPO_SLUG=r
+  }
+'
+
+# Case 19: 토큰 있음 + main fetch 성공 + docs-only → skip (토큰 경로로 base 를 찾았다)
+run_case "token fetch main + docs-only → skip" 0 "$FAKE_GH_SETUP"'
+  GH="$PWD/.git/fake-gh"; mkdir -p "$GH"
+  mkdir -p docs && echo "x" > docs/a.md && git add . && git commit -q -m "init"
+  fake_github "$GH"
+  echo "y" > docs/a.md && git add . && git commit -q -m "docs"
+  export VERCEL_IGNORE_GITHUB_TOKEN="tok-SHOULD-NOT-LEAK-19"
+'
+# 19 가 익명 fallback 이 아니라 토큰 경로로 통과했는지, 그리고 토큰이 출력에 없는지 (출력은 다음 case 가 덮어쓴다).
+if grep -q "token main fetch failed" /tmp/vci-out || grep -q "SHOULD-NOT-LEAK" /tmp/vci-out; then
+  echo "  FAIL: case 19 used the anonymous fallback or leaked the token"; TOTAL=$((TOTAL+1)); FAIL=$((FAIL+1))
+else
+  echo "  PASS: case 19 took the token path, token not in output"; TOTAL=$((TOTAL+1)); PASS=$((PASS+1))
+fi
+
+# Case 20: 토큰 없음 (지금 운영과 같음) + 익명 fetch 성공 + code → build
+run_case "anonymous fetch main + code → build" 1 "$FAKE_GH_SETUP"'
+  GH="$PWD/.git/fake-gh"; mkdir -p "$GH"
+  mkdir -p src && echo "x" > src/a.ts && git add . && git commit -q -m "init"
+  fake_github "$GH"
+  echo "y" > src/a.ts && git add . && git commit -q -m "code"
+  unset VERCEL_IGNORE_GITHUB_TOKEN
+'
+
+# Case 21: 토큰 있음 + fetch 전부 실패 (비공개인데 토큰 틀림·GitHub 장애) → build (fail-safe)
+run_case "token set + fetch fails → build (fail-safe)" 1 '
+  mkdir -p docs && echo "x" > docs/a.md && git add . && git commit -q -m "init"
+  echo "y" > docs/a.md && git add . && git commit -q -m "docs"
+  printf "[url \"file:///nonexistent-vci/r.git\"]\n\tinsteadOf = https://github.com/o/r.git\n" > "$PWD/.git/gc-21"
+  export GIT_CONFIG_GLOBAL="$PWD/.git/gc-21" VERCEL_GIT_REPO_OWNER=o VERCEL_GIT_REPO_SLUG=r
+  export VERCEL_IGNORE_GITHUB_TOKEN="tok-SHOULD-NOT-LEAK-21"
+'
+if grep -q "SHOULD-NOT-LEAK" /tmp/vci-out; then
+  echo "  FAIL: token leaked into vercel-ignore output"
+  TOTAL=$((TOTAL+1)); FAIL=$((FAIL+1))
+else
+  echo "  PASS: token not in vercel-ignore output"
+  TOTAL=$((TOTAL+1)); PASS=$((PASS+1))
+fi
+
 # Summary
 echo
 echo "== Summary =="

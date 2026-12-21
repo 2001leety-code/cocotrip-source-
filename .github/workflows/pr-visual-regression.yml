@@ -13,7 +13,11 @@ name: PR Visual Regression (Vercel Preview)
 # soft-pass (continue-on-error) 처리 → 운영자 baseline commit 후부터 strict.
 
 on:
-  deployment_status:
+  # 2026-12-21 운영자 승인 ("진행해 줘"): 미리보기 배포마다 돌던 자동 실행(deployment_status, 한 달 약 510분)을 끄고
+  # 주 1회 main 기준 실행 + 수동 실행만 남긴다. PR 단계 검사는 클라우드 세션이 push 전에 돌린다
+  # (.claude/rules/pre-push-heavy-checks.md). 필수 검사(unit·bundle-size·mistake-lint·smoke)는 그대로.
+  schedule:
+    - cron: '40 2 * * 1' # 월요일 KST 11:40
   # 2026-08-10 (#1272 P2): tests-only 푸시는 Vercel 이 프리뷰 빌드를 스킵하므로
   # deployment_status 가 영원히 오지 않고, 아래 pull_request auto-pass 만 남아
   # "실행 없는 초록" 이 된다. 그럴 때 **같은 앱 번들의 기존 프리뷰 URL** 을 주고
@@ -25,17 +29,8 @@ on:
         description: '검증 대상 preview URL (같은 앱 번들의 기존 배포)'
         required: true
         type: string
-  # docs/test/script/workflow only PR 도 통과시키기 위해 pull_request fallback.
-  # pr-i18n-smoke 와 동일 paths 패턴.
-  pull_request:
-    paths:
-      - '.github/**'
-      - '**/*.md'
-      - 'docs/**'
-      - '.agent/**'
-      - '.claude/**'
-      - 'tests/**'
-      - 'scripts/**'
+  # 2026-12-21: PR 용 "빈 통과" 실행(pull_request)을 뺐다 — 이 검사는 main 필수 검사가 아니고(필수 = unit·bundle-size·mistake-lint·smoke),
+  # 시험·스크립트가 섞인 PR 마다 1분씩 돌아 한 달 약 160분을 썼다. 미리보기 배포 뒤 실제 검사는 그대로.
 
 concurrency:
   group: pr-visual-regression-${{ github.event.deployment.ref || github.head_ref || github.ref }}
@@ -43,16 +38,13 @@ concurrency:
 
 permissions:
   contents: read
+  deployments: read
 
 jobs:
   visual:
     if: |
-      github.event_name == 'pull_request' ||
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'deployment_status' &&
-       github.event.deployment_status.state == 'success' &&
-       github.event.deployment.environment == 'Preview' &&
-       github.event.deployment.creator.login == 'vercel[bot]')
+      github.event_name == 'schedule'
     # 2026-10-23: ubuntu-latest(=26.04 전환) 에서 chromium 설치가 7분 타임아웃·exit 100 으로 실패(#1448) — #1447 과 같은 이유로 고정.
     runs-on: ubuntu-24.04
     # 2026-08-19: 10 → 18 분 상향. 배경: pr-i18n-smoke 의 자매 job(`smoke`)이
@@ -65,17 +57,23 @@ jobs:
     timeout-minutes: 18
 
     steps:
-      - name: Auto-pass — workflow/docs-only PR (no preview deploy)
-        if: github.event_name == 'pull_request'
-        run: |
-          echo "::notice::PR matches Vercel-ignored paths — no preview deployment expected."
-          echo "::notice::Auto-pass to satisfy branch protection 'visual' required check."
+      # 주 1회 실행: 이미 main 에 들어간 커밋의 가장 최근 Preview 배포를 찾는다 (scripts/ci/find-main-preview.sh).
+      - name: Checkout main (finder script)
+        if: github.event_name == 'schedule'
+        uses: actions/checkout@v4
 
-      - name: Checkout PR head (use deployment ref)
+      - name: Find newest preview of a commit already in main
+        if: github.event_name == 'schedule'
+        id: mainpreview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/find-main-preview.sh
+
+      - name: Checkout tested commit
         if: github.event_name != 'pull_request'
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.deployment.ref || github.ref }}
+          ref: ${{ steps.mainpreview.outputs.sha || github.ref }}
 
       - name: Setup Node.js
         if: github.event_name != 'pull_request'
@@ -146,7 +144,7 @@ jobs:
         # baseline commit 후에는 이 continue-on-error 제거 (strict 모드).
         continue-on-error: ${{ steps.baseline-check.outputs.snapshot_dirs == '0' }}
         env:
-          BASE_URL: ${{ inputs.base_url || github.event.deployment_status.target_url }}
+          BASE_URL: ${{ inputs.base_url || steps.mainpreview.outputs.url }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           # P244: Firebase auth inject 용 — 미설정 시 unauthenticated 상태로 진행
           # (window.__pageReady 가 error state 에서도 emit → 테스트는 항상 settle).

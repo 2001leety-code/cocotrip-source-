@@ -11,7 +11,7 @@ P93 (모바일 section 탭 horizontal overflow) 같은 layout 회귀가 사용�
   - `landing-mobile.spec.ts` — landing (/) 모바일 회귀 (P93)
   - `plan-detail-mobile.spec.ts` — PlanDetailPage 문서 셸의 overflow·44px·상태 검증 + 현재 화면 artifact
 - `tests/visual/*-snapshots/` — baseline PNG (Linux/chromium 기반)
-- `.github/workflows/pr-visual-regression.yml` — Vercel preview deploy 후 자동 비교
+- `.github/workflows/pr-visual-regression.yml` — 월요일 주 1회 main 기준 + 수동 실행 (2026-12-21 부터, 아래 참고)
 
 ## 왜
 
@@ -21,7 +21,7 @@ P92 (PDF cut-off) / P93 (모바일 탭 overflow) 같은 시각 영역 회귀는 
 
 ### CI (자동)
 
-`pr-visual-regression.yml` 가 Vercel preview deploy success 시 자동 실행. 픽셀 비교 spec은 baseline과 대조하고, PlanDetailPage처럼 데이터 의존성이 큰 spec은 route fixture로 같은 화면을 만든 뒤 구조·치수 assertion을 실행한다.
+2026-12-21 부터 `pr-visual-regression.yml` 은 미리보기 배포마다 돌지 않는다(Actions 사용 시간 줄이기, 운영자 승인). 월요일에 이미 main 에 들어간 커밋의 최근 Preview 배포(`scripts/ci/find-main-preview.sh`)로 한 번 돌고, 필요하면 base_url 로 수동 실행한다. PR 단계 확인은 push 하는 세션이 `scripts/visual-local.sh` 로 한다 — `.claude/rules/pre-push-heavy-checks.md`. 픽셀 비교 spec은 baseline과 대조하고, PlanDetailPage처럼 데이터 의존성이 큰 spec은 route fixture로 같은 화면을 만든 뒤 구조·치수 assertion을 실행한다.
 
 ### 로컬 (baseline 생성 / 의도적 UI 변경 시)
 
