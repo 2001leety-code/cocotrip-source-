@@ -1157,10 +1157,16 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
     expect(result.counts.paypal_order_snapshots).toEqual({ due: 2, applied: 2, heldPaid: 2, heldBookingStatus: 1, heldUnfinished: 1 });
   });
 
-  it('공연 전용 밴 주문 사본의 호텔·전화: 낸 주문 = 공연 뒤 1개월, 안 낸 주문 = 만든 날 + 1개월 (2026-12-20)', async () => {
+  it('공연 전용 밴 주문 사본의 호텔·전화: 낸 주문 = 공연 뒤 1개월, 안 낸 주문 = 만든 날 + 1개월에 문서째 (2026-12-20·21)', async () => {
     const van = (dateEnd: string, created = '2026-10-01T09:58:00') => ({
       productType: 'concert_van_return', expectedUSD: '89.00', dateStart: dateEnd, dateEnd, createdAt: new Date(kst(created)).toISOString(),
-      tourTime: '18:00', pickupTime: '', pickupLocation: 'KSPO DOME', dropoffLocation: 'H, 서울 중구 1', customerPhone: '+00 000', ownerEmail: 'v@example.test', concertVan: { venueKey: 'kspo-dome' },
+      tourTime: '18:00', pickupTime: '', pickupLocation: 'KSPO DOME', dropoffLocation: 'H, 서울 중구 1', customerPhone: '+00 000', ownerEmail: 'v@example.test',
+      ownerUid: 'u1', recoveryDigest: 'sha256:r', appliedDiscount: null, concertVan: { venueKey: 'kspo-dome' },
+    });
+    const attempt = (extra: Record<string, unknown>) => ({
+      createdAtMs: kst('2026-10-01T09:59:00'),
+      intent: { body: { product: 'concert_van_return', tourDate: '2027-05-21', customerPhone: '+00 000', dropoffLocation: 'H, 서울 중구 1', van: { concertVan: { venueKey: 'kspo-dome' } } } },
+      ...extra,
     });
     const db = data();
     const doc = (tourDate: string) => ({ status: 'CONFIRMED', productType: 'concert_van_return', tourDate, createdAt: ts('2026-10-01T10:00:00') });
@@ -1168,17 +1174,30 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
     Object.assign(db.used_paypal_orders, {
       'V-past': { createdAtMs: kst('2026-10-01T09:59:00'), finalized: true }, 'V-soon': { createdAtMs: kst('2026-10-01T09:59:00'), finalized: true },
       'V-open': { createdAtMs: kst('2026-10-01T09:59:00'), finalized: false },
+      // Payment failed, no money taken (Astra 24 #2): unpaid, not "the show + 1 month".
+      'V-failed': attempt({ finalized: true, captureState: 'not_captured' }),
+      // not_captured but a capture id: money may have moved and no booking was written → kept until the show + 1 month.
+      'V-maybe': attempt({ finalized: true, captureState: 'not_captured', captureID: 'CAP-1' }),
     });
     const fake = makeDb({ ...db, paypal_order_snapshots: {
       'V-past': van('2026-10-10'), 'V-soon': van('2027-05-21'), 'V-unpaid': van('2027-05-21'), 'V-open': van('2026-10-10'), 'V-new': van('2027-05-21', '2026-11-10T09:58:00'),
+      // 29 days old on 11/21: inside the 28-day query, but a calendar month runs to 11/24 (Astra 24 #1).
+      'V-29days': van('2027-05-21', '2026-10-23T10:00:00'),
+      'V-failed': van('2027-05-21'), 'V-maybe': van('2027-05-21'),
     } });
     await run(fake, DEL);
     const snaps = fake.col('paypal_order_snapshots');
-    for (const id of ['V-past', 'V-unpaid']) {
-      for (const key of ['pickupLocation', 'dropoffLocation', 'customerPhone', 'ownerEmail']) expect(snaps.get(id), `${id} ${key}`).not.toHaveProperty(key);
-      expect(snaps.get(id)).toMatchObject({ expectedUSD: '89.00', tourTime: '18:00', concertVan: { venueKey: 'kspo-dome' } });
-    }
-    for (const id of ['V-soon', 'V-open', 'V-new']) expect(snaps.get(id), id).toHaveProperty('customerPhone');
+    for (const key of ['pickupLocation', 'dropoffLocation', 'customerPhone', 'ownerEmail']) expect(snaps.get('V-past'), key).not.toHaveProperty(key);
+    expect(snaps.get('V-past')).toMatchObject({ expectedUSD: '89.00', tourTime: '18:00', concertVan: { venueKey: 'kspo-dome' } });
+    // Unpaid = the whole order goes, member number and recovery value too (Astra 24 #3), like an unpaid cart order.
+    for (const id of ['V-unpaid', 'V-failed']) expect(snaps.has(id), id).toBe(false);
+    for (const id of ['V-soon', 'V-open', 'V-new', 'V-29days', 'V-maybe']) expect(snaps.get(id), id).toHaveProperty('customerPhone');
+    // The failed attempt stays as the double-payment lock, without the hotel and phone; the maybe-paid one keeps them.
+    const locks = fake.col('used_paypal_orders');
+    expect(locks.get('V-failed')).toMatchObject({ captureState: 'not_captured', intent: { body: { tourDate: '2027-05-21' } } });
+    expect(locks.get('V-failed')).not.toHaveProperty('intent.body.customerPhone');
+    expect(locks.get('V-failed')).not.toHaveProperty('intent.body.dropoffLocation');
+    expect(locks.get('V-maybe')).toHaveProperty('intent.body.customerPhone');
   });
 
   it('장부 "미정" 줄: AI 플래너 예약이 결제 180일 지났으면 비우고, 아니면·다른 상품·주문 번호 없음은 남김', async () => {
