@@ -142,6 +142,31 @@ describe('order body', () => {
   });
 });
 
+describe('another member on the same device', () => {
+  it('signing out or in as someone else empties the hotel and phone; a guest who signs in keeps them (Astra full review)', async () => {
+    const view = await show('en', 'a@example.test');
+    fireEvent.click(row('Fixture One'));
+    if (days().length > 1) fireEvent.click(days()[0]);
+    fireEvent.click(button(new RegExp(`^${c.return}`)));
+    fireEvent.click(button('pick Seoul'));
+    typePhone();
+    expect(screen.getByText('Guest Name Hotel')).toBeTruthy();
+    view.rerender(page('b@example.test'));
+    expect(screen.queryByText('Guest Name Hotel')).toBeNull();
+    expect((screen.getByLabelText(c.phone) as HTMLInputElement).value).toBe('');
+    fireEvent.click(button('pick Seoul'));
+    typePhone();
+    view.rerender(page(''));
+    expect(screen.queryByText('Guest Name Hotel')).toBeNull();
+    expect((screen.getByLabelText(c.phone) as HTMLInputElement).value).toBe('');
+    fireEvent.click(button('pick Seoul'));
+    typePhone();
+    view.rerender(page('c@example.test')); // a guest signing in is the same person
+    expect(screen.getByText('Guest Name Hotel')).toBeTruthy();
+    expect((screen.getByLabelText(c.phone) as HTMLInputElement).value).not.toBe('');
+  });
+});
+
 describe('the button waits for every answer', () => {
   it('says what is missing and sends nothing until it is there', async () => {
     await show();

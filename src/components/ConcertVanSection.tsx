@@ -100,6 +100,14 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
   const [hotel, setHotel] = useState<AddressResult | null>(null);
   const [phone, setPhone] = useState('');
   const [phoneLeft, setPhoneLeft] = useState(false);
+  // Another member on this device, or signed out: the last member's hotel and phone leave the form (the hotel box is remade, so
+  // half-typed text goes too). A guest who signs in keeps what they typed — same person. Any pending order and its re-check stay.
+  const [formRound, setFormRound] = useState(0);
+  const lastMember = useRef(userEmail);
+  useEffect(() => {
+    if (lastMember.current && lastMember.current !== userEmail) { setHotel(null); setPhone(''); setPhoneLeft(false); setFormRound((n) => n + 1); }
+    lastMember.current = userEmail;
+  }, [userEmail]);
 
   // Arriving from a link to this section. The wizard above loads in parts and pushes the section down,
   // so stay on it until the guest does something, or three seconds pass.
@@ -313,7 +321,7 @@ export function ConcertVanSection({ userEmail }: { userEmail: string }) {
               </div>
 
               <div className="cv-step cv-hotel" data-invalid={(hotel && !hotelOk) || undefined}>
-                <AddressAutocomplete id="cv-hotel" label={c.hotel} placeholder={c.hotelPlaceholder} language={language} value={hotel || undefined} onChange={setHotel} />
+                <AddressAutocomplete key={formRound} id="cv-hotel" label={c.hotel} placeholder={c.hotelPlaceholder} language={language} value={hotel || undefined} onChange={setHotel} />
                 {hotel && !hotelOk
                   ? <p className="cv-alert" role="alert">{c.errors.INVALID_HOTEL} {whatsapp}</p>
                   : <p className="cv-note">{roundtrip ? c.hotelRoundtripNote : c.hotelReturnNote}</p>}
