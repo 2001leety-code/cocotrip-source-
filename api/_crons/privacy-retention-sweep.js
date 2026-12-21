@@ -52,7 +52,7 @@ function makeRun({ db, nowMs, mode, clock }) {
     outOfTime: () => clock() > run.targetDeadline,
     /** 시간 몫을 다 써서 멈춘 대상 — 끝까지 못 봤으니 그 대상이 채우는 목록(heldMoodDates 등)도 믿지 않는다. */
     stopped: new Set(),
-    /** 멈춘 대상 → { after: 마지막으로 끝낸 문서(null = 첫 문서 전), before: 보다 멈춘 문서 전의 셈 } — 다시 보기는 그 뒤부터(scan, retryStopped). */
+    /** 멈춘 대상 → { after: 마지막으로 끝낸 문서(null = 첫 문서 전), redo: { 보다 멈춘 문서 번호: 그 문서의 첫 셈 } } — 다시 보기는 그 뒤부터(scan, retryStopped). */
     resume: {},
     /** 시간 몫을 다 써서 멈춤 — 그 대상 개수는 빠진 것이지 0 이 아니다. 한 번 멈춘 대상은 한 번만 센다. */
     stop(target) { if (run.stopped.has(target)) return; run.stopped.add(target); run.tally(target, 'timedOut'); },
@@ -97,16 +97,21 @@ async function scrubPaths(run, target, ref, paths) {
  * 범위 쿼리를 끝까지 넘겨 본다. 문서 하나가 오류를 내도 그 문서만 건너뛴다(docError).
  * 시간 몫에 걸려 멈추면 마지막으로 끝낸 문서를 run.resume 에 남기고, 같은 실행의 다시 보기는 그 뒤부터 본다(Astra 30:
  * 처음부터 다시 읽으면 앞 문서들 조회에 남은 시간을 다 써 기한 지난 뒤 문서까지 못 간다). 문서를 보던 중에 멈추면
- * (claim 이 시간 때문에 못 씀) 그 문서 전의 셈을 같이 남긴다 — 다시 보기는 그 문서부터 보고, 실제로 그 문서를 볼 때 셈을 되돌린다.
+ * (claim 이 시간 때문에 못 씀) 그 문서 번호와 그 문서가 더한 셈을 남긴다 — 다시 보기는 그 문서부터 보고, 실제로 그 문서를 볼 때만 그 셈을 뺀다.
  * ponytail: 날을 넘는 커서는 없다 — 매일 처음부터 훑는다. 지난 문서가 수만 건이 되면 커서 저장으로 바꿀 것.
  */
 async function scan(run, target, query, orderField, onDoc) {
   const entry = run.resume[target];
   let last = entry?.after || null;
-  // 보다 멈춘 문서의 첫 셈 — 그 문서를 실제로 다시 볼 때 되돌린다. 그 전에 또 멈추면 첫 셈(due·deferred)을 그대로 남긴다(Astra 31).
-  let redo = entry?.before || null;
+  // 보다 멈춘 문서마다 그 문서가 더한 첫 셈 — 그 문서를 실제로 다시 볼 때만 뺀다. 그 전에 또 멈추거나 앞에 새 문서가
+  // 끼어 그것을 먼저 봐도 첫 셈(due·deferred)은 남는다(Astra 31·32). ponytail: 그 사이 지워진 문서의 첫 셈은 남는다(세기만 많음).
+  const redo = { ...(entry?.redo || {}) };
   delete run.resume[target];
-  const pause = before => { run.resume[target] = { after: last, before: before || redo }; run.stop(target); };
+  const pause = (doc, before) => {
+    if (doc) redo[doc.id] = addedCounts(before, countsOf(run, target));
+    run.resume[target] = { after: last, redo };
+    run.stop(target);
+  };
   for (;;) {
     if (run.outOfTime()) return pause();
     let q = query.orderBy(orderField).limit(PAGE);
@@ -114,10 +119,10 @@ async function scan(run, target, query, orderField, onDoc) {
     const snap = await q.get();
     for (const doc of snap.docs) {
       if (run.outOfTime()) return pause();
-      if (redo) { restoreCounts(run, target, redo); redo = null; }
+      if (redo[doc.id]) { dropCounts(run, target, redo[doc.id]); delete redo[doc.id]; }
       const before = countsOf(run, target);
       try { await onDoc(doc, doc.data() || {}); } catch (error) { docFailed(run, target, error); }
-      if (run.stopped.has(target)) return pause(before);
+      if (run.stopped.has(target)) return pause(doc, before);
       last = doc;
     }
     if (snap.docs.length < PAGE) return;
@@ -126,13 +131,20 @@ async function scan(run, target, query, orderField, onDoc) {
 
 const countNames = target => [target, ...(TALLIES_INTO[target] || [])];
 const countsOf = (run, target) => countNames(target).map(name => ({ ...(run.counts[name] || {}) }));
-/** 보던 문서의 셈만 되돌린다 — 이미 한 쓰기·오류·멈춤 셈은 둔다. 다시 보기가 그 문서를 다시 센다(두 번 세지 않게). */
-function restoreCounts(run, target, before) {
+const KEPT_KEYS = () => [...DONE_KEYS, ...ERROR_KEYS, 'timedOut'];
+/** 문서 하나가 더한 셈(after − before) — 이미 한 쓰기·오류·멈춤 셈은 빼지 않으니 넣지 않는다. */
+function addedCounts(before, after) {
+  return after.map((now, i) => Object.fromEntries(Object.entries(now)
+    .filter(([key, n]) => !KEPT_KEYS().includes(key) && n > (before[i][key] || 0))
+    .map(([key, n]) => [key, n - (before[i][key] || 0)])));
+}
+/** 다시 보는 문서의 첫 셈을 뺀다 — 이번에 다시 센다(두 번 세지 않게). */
+function dropCounts(run, target, added) {
   countNames(target).forEach((name, i) => {
-    const now = run.counts[name] || {};
-    const next = { ...before[i] };
-    for (const key of [...DONE_KEYS, ...ERROR_KEYS, 'timedOut']) { if (now[key]) next[key] = now[key]; else delete next[key]; }
-    if (Object.keys(next).length) run.counts[name] = next; else delete run.counts[name];
+    const c = run.counts[name];
+    if (!c) return;
+    for (const [key, n] of Object.entries(added[i] || {})) { c[key] = (c[key] || 0) - n; if (c[key] <= 0) delete c[key]; }
+    if (!Object.keys(c).length) delete run.counts[name];
   });
 }
 
@@ -687,17 +699,18 @@ async function retryStopped(run, jobs, until) {
   //   뒤에서 큰 몫을 받은 대상(일정 메모)의 몫은 견주지 않는다 — 멈춘 대상의 첫 몫만.
   const lead = target => (stopped.has(WAITS_FOR[target]) ? WAITS_FOR[target] : target);
   const resumable = target => Boolean(run.resume[target]) && !stopped.has(WAITS_FOR[target]);
+  //   남은 시간이 모자라면 가장 많이 드는 묶음 하나만 빼고 다시 나눈다 — 한꺼번에 빼면 들어갈 수 있던 묶음까지 빠진다(Astra 32).
+  const need = group => {
+    const members = again.filter(([target]) => lead(target) === group && stopped.has(target));
+    return members.every(([target]) => resumable(target)) ? 0 : Math.max(...members.map(([target]) => run.shares[target] || 0));
+  };
   for (;;) {
     if (!again.length) return;
     const share = (until - run.clock()) / again.length;
-    const fits = group => {
-      const members = again.filter(([target]) => lead(target) === group && stopped.has(target));
-      if (members.every(([target]) => resumable(target))) return share > 0;
-      return share > Math.max(...members.map(([target]) => run.shares[target] || 0));
-    };
-    const keep = again.filter(([target]) => fits(lead(target)));
-    if (keep.length === again.length) break;
-    again = keep;
+    const short = [...new Set(again.map(([target]) => lead(target)))].filter(group => !(share > need(group)));
+    if (!short.length) break;
+    const drop = short.reduce((a, b) => (need(b) > need(a) ? b : a));
+    again = again.filter(([target]) => lead(target) !== drop);
   }
   const firstErrors = new Map();
   for (const [target] of again) {

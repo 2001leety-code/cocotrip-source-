@@ -1293,6 +1293,58 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
       expect(fake.col('paypal_order_snapshots').get('V-last')).toHaveProperty('customerPhone');
     });
 
+    it('다시 보는 사이 앞에 새 문서가 끼어 그것만 보고 또 멈춰도 멈췄던 문서의 첫 셈은 남는다 (Astra 32)', async () => {
+      const fake = makeDb({ paypal_order_snapshots: { 'V-last': van('2026-10-10', '2026-10-01T09:58:00') } });
+      const clock = { t: 0 };
+      // V-last 예약 찾기 2초 → 첫 몫에서 못 지움(due·deferred). 그 사이 더 앞선 주문 A 가 들어옴.
+      // 다시 보기: A 를 먼저 읽음(예약 찾기 34초) → V-last 전에 또 멈춤.
+      slowBookings(fake, clock, (id) => {
+        if (id === 'V-last' && !fake.col('paypal_order_snapshots').has('A')) fake.col('paypal_order_snapshots').set('A', planner('2026-09-01T10:00:00'));
+        return id === 'V-last' ? 2_000 : id === 'A' ? 34_000 : 0;
+      });
+      const result = await run(fake, DEL, { clock: () => clock.t });
+      expect(result).toMatchObject({ code: 'RETENTION_PARTIAL', timedOut: true });
+      expect(result.counts.paypal_order_snapshots).toEqual({ heldPaid: 1, due: 1, deferred: 1, timedOut: 1 });
+      expect(fake.col('paypal_order_snapshots').get('V-last')).toHaveProperty('customerPhone');
+    });
+
+    it('남은 시간이 모자라면 가장 많이 드는 묶음 하나만 빼고 나머지는 다시 본다 (Astra 32)', async () => {
+      const row = ['2026. 9. 1.', 'Name', 'b@example.test', '+00 000', 'Concert Van', '2026-10-01', 'H', 'KSPO', '', '', '', '', '', 'S-1', '확정', '', '', ''];
+      const sheets = () => ({
+        BOOKING_SHEET_TRIP_COLUMNS: { D: 3, G: 6, H: 7, R: 17 }, LEADS_IDENTIFYING_COLUMNS: { B: 1, C: 2, G: 6 },
+        readRetentionSheetRows: vi.fn(async (tab: string) => (tab === 'bookings' ? [['head'], row] : [])),
+        writeRetentionSheetCells: vi.fn(async () => undefined),
+      });
+      const env = { ...DEL, VERCEL_ENV: 'production' };
+      const baseline = await run(makeDb(seed()), env, { sheets: sheets() });
+      const fake = makeDb(seed());
+      const clock = { t: 0 };
+      type Chain = { [k: string]: (...args: unknown[]) => unknown };
+      const slowChain = (q: Chain, onGet: () => void): Chain => ({ ...q,
+        where: (...a) => slowChain(q.where(...a) as Chain, onGet), orderBy: (...a) => slowChain(q.orderBy(...a) as Chain, onGet),
+        limit: (...a) => slowChain(q.limit(...a) as Chain, onGet), startAfter: (...a) => slowChain(q.startAfter(...a) as Chain, onGet),
+        get: async () => { onGet(); return q.get(); } });
+      // 대상 30개(운영). 협력사 예약(7번째, 몫 35÷24≈1.5초): 첫 변경 이력 읽기 5초 → 멈춤(이어 보기).
+      // 일정 메모(20번째, 몫 30÷11≈2.7초): 첫 읽기 3초 → 멈춤(협력사 예약이 멈춰 처음부터 다시 봄).
+      // 예약 장부(29번째, 몫 27÷2=13.5초): 예약 찾기 20초 → 멈춤. 남은 7초 ÷ 3 = 2.3초는 둘 다 모자람 —
+      // 장부(13.5초)만 빼면 7 ÷ 2 = 3.5초 > 2.7초라 협력사 예약·일정 메모는 다시 볼 수 있다.
+      let moodSlow = true;
+      let notesSlow = true;
+      const collection = fake.db.collection;
+      fake.db.collection = (name: string) => {
+        const c = collection(name);
+        if (name === 'mood_booking_change_events') return slowChain(c, () => { if (moodSlow) { moodSlow = false; clock.t += 5_000; } });
+        if (name === 'mood_schedule_notes') return slowChain(c, () => { if (notesSlow) { notesSlow = false; clock.t += 3_000; } });
+        if (name === 'bookings') return { ...c, doc: (id: string) => { const r = c.doc(id); return { ...r, get: async () => { if (id === 'S-1') clock.t += 20_000; return r.get(); } }; } };
+        return c;
+      };
+      const result = await run(fake, env, { clock: () => clock.t, sheets: sheets() });
+      expect(result).toMatchObject({ ok: true, code: 'RETENTION_PARTIAL', timedOut: true });
+      expect(result.counts.sheet_bookings).toMatchObject({ timedOut: 1 });
+      expect(result.counts.mood_bookings).toEqual(baseline.counts.mood_bookings);
+      expect(result.counts.mood_schedule_notes).toEqual(baseline.counts.mood_schedule_notes); // heldMoodUnknown 아님
+    });
+
     it('다시 볼 때 멈춘 곳부터 이어 봐서 앞 주문 조회에 시간을 다시 쓰지 않는다', async () => {
       const snaps: Record<string, Data> = {};
       for (const n of [1, 2, 3, 4, 5]) snaps[`P-${n}`] = planner(`2026-09-0${n}T10:00:00`);
