@@ -65,7 +65,8 @@ function makeRun({ db, nowMs, mode, clock }) {
       const cap = rateLimit ? RATE_LIMIT_DAILY_CAP : DAILY_WRITE_CAP;
       if (run[key] >= cap) { run.tally(target, 'deferred'); return false; }
       // 시간 때문에 못 쓴 것은 그 대상을 멈춘 것으로 센다 — 마지막 문서였어도 다시 보기에 들어가고 결과가 PARTIAL 이 되게(Astra 30).
-      if (run.outOfTime()) { run.tally(target, 'deferred'); run.stop(target); return false; }
+      // 다른 이름으로 세는 셈(cart_orders_unpaid 등)은 그 셈을 하는 작업(cart_orders)을 멈춘다 — 다시 보기는 작업 이름으로 고른다(Astra 31).
+      if (run.outOfTime()) { run.tally(target, 'deferred'); run.stop(JOB_OF[target] || target); return false; }
       run[key] += 1;
       return true;
     },
@@ -96,13 +97,16 @@ async function scrubPaths(run, target, ref, paths) {
  * 범위 쿼리를 끝까지 넘겨 본다. 문서 하나가 오류를 내도 그 문서만 건너뛴다(docError).
  * 시간 몫에 걸려 멈추면 마지막으로 끝낸 문서를 run.resume 에 남기고, 같은 실행의 다시 보기는 그 뒤부터 본다(Astra 30:
  * 처음부터 다시 읽으면 앞 문서들 조회에 남은 시간을 다 써 기한 지난 뒤 문서까지 못 간다). 문서를 보던 중에 멈추면
- * (claim 이 시간 때문에 못 씀) 그 문서 전의 셈을 같이 남긴다 — 다시 보기가 그 셈으로 되돌리고 그 문서부터 다시 본다.
+ * (claim 이 시간 때문에 못 씀) 그 문서 전의 셈을 같이 남긴다 — 다시 보기는 그 문서부터 보고, 실제로 그 문서를 볼 때 셈을 되돌린다.
  * ponytail: 날을 넘는 커서는 없다 — 매일 처음부터 훑는다. 지난 문서가 수만 건이 되면 커서 저장으로 바꿀 것.
  */
 async function scan(run, target, query, orderField, onDoc) {
-  let last = run.resume[target]?.after || null;
+  const entry = run.resume[target];
+  let last = entry?.after || null;
+  // 보다 멈춘 문서의 첫 셈 — 그 문서를 실제로 다시 볼 때 되돌린다. 그 전에 또 멈추면 첫 셈(due·deferred)을 그대로 남긴다(Astra 31).
+  let redo = entry?.before || null;
   delete run.resume[target];
-  const pause = before => { run.resume[target] = { after: last, before }; run.stop(target); };
+  const pause = before => { run.resume[target] = { after: last, before: before || redo }; run.stop(target); };
   for (;;) {
     if (run.outOfTime()) return pause();
     let q = query.orderBy(orderField).limit(PAGE);
@@ -110,6 +114,7 @@ async function scan(run, target, query, orderField, onDoc) {
     const snap = await q.get();
     for (const doc of snap.docs) {
       if (run.outOfTime()) return pause();
+      if (redo) { restoreCounts(run, target, redo); redo = null; }
       const before = countsOf(run, target);
       try { await onDoc(doc, doc.data() || {}); } catch (error) { docFailed(run, target, error); }
       if (run.stopped.has(target)) return pause(before);
@@ -660,6 +665,8 @@ async function runTargets(run, jobs, until = run.deadline) {
 const WAITS_FOR = Object.freeze({ mood_schedule_notes: 'mood_bookings' });
 /** 한 대상의 훑기 안에서 다른 이름으로 세는 셈 — 그 대상을 다시 보면 이것도 같이 지우고 다시 센다. */
 const TALLIES_INTO = Object.freeze({ bookings: ['dispatch_messages'], cart_orders: ['cart_orders_unpaid'] });
+/** 셈 이름 → 그 셈을 하는 작업(멈춤·다시 보기는 작업 이름으로). */
+const JOB_OF = Object.freeze(Object.fromEntries(Object.entries(TALLIES_INTO).flatMap(([job, names]) => names.map(name => [name, job]))));
 /** 다시 볼 때 남기는 셈 = 이미 한 쓰기. 나머지 셈(due 등)은 지우고 처음부터 다시 센다 — 두 번 세지 않게. */
 const DONE_KEYS = Object.freeze(['applied', 'childrenDeleted', 'receiptFilesDeleted']);
 /** 다시 봐도 또 멈춰 오류 난 문서까지 못 갔으면 첫 번 오류를 되살린다 — 오류를 시간 몫으로 덮지 않게. */
@@ -673,18 +680,30 @@ const ERROR_KEYS = Object.freeze(['docError', 'error']);
  */
 async function retryStopped(run, jobs, until) {
   const stopped = new Set(run.stopped);
-  const again = jobs.filter(([target]) => stopped.has(target) || stopped.has(WAITS_FOR[target]));
-  if (!again.length) return;
-  const share = (until - run.clock()) / again.length;
-  // 멈춘 대상의 첫 몫과만 견준다 — 뒤에서 큰 몫을 받은 대상(일정 메모)까지 넣으면 꼭 필요한 재시도를 건너뛴다.
-  if (!(share > Math.max(...again.filter(([target]) => stopped.has(target)).map(([target]) => run.shares[target] || 0)))) return;
+  let again = jobs.filter(([target]) => stopped.has(target) || stopped.has(WAITS_FOR[target]));
+  // 대상마다 따로 고른다(Astra 31: 하나가 조건을 못 넘으면 전부 건너뛰던 것). 기다리는 대상(일정 메모)은 앞 대상과 한 묶음.
+  //   멈춘 곳부터 이어 보는 묶음 = 남은 시간이 조금이라도 있으면 다시 본다(앞에서 본 것을 다시 읽지 않으니 늘 나아간다).
+  //   처음부터 다시 보는 묶음 = 새 몫이 멈춘 대상의 첫 몫보다 길 때만 — 아니면 첫 셈이 더 많이 본 것이라 그대로 둔다.
+  //   뒤에서 큰 몫을 받은 대상(일정 메모)의 몫은 견주지 않는다 — 멈춘 대상의 첫 몫만.
+  const lead = target => (stopped.has(WAITS_FOR[target]) ? WAITS_FOR[target] : target);
+  const resumable = target => Boolean(run.resume[target]) && !stopped.has(WAITS_FOR[target]);
+  for (;;) {
+    if (!again.length) return;
+    const share = (until - run.clock()) / again.length;
+    const fits = group => {
+      const members = again.filter(([target]) => lead(target) === group && stopped.has(target));
+      if (members.every(([target]) => resumable(target))) return share > 0;
+      return share > Math.max(...members.map(([target]) => run.shares[target] || 0));
+    };
+    const keep = again.filter(([target]) => fits(lead(target)));
+    if (keep.length === again.length) break;
+    again = keep;
+  }
   const firstErrors = new Map();
   for (const [target] of again) {
     // 멈춘 곳을 아는 대상은 그 뒤부터 이어 본다 — 앞에서 센 것·오류는 그대로 두고 멈춤 셈만 지운다(Astra 30).
     // 기다리는 대상이 멈췄으면(일정 메모 ← 협력사 예약) 그 목록 없이 센 것이라 처음부터 다시 본다.
-    const paused = run.resume[target];
-    if (paused && !stopped.has(WAITS_FOR[target])) {
-      if (paused.before) restoreCounts(run, target, paused.before); // 다시 볼 문서의 첫 셈(due·deferred)은 지운다 — 두 번 세지 않게
+    if (resumable(target)) {
       const c = run.counts[target];
       if (c) { delete c.timedOut; if (!Object.keys(c).length) delete run.counts[target]; }
       run.stopped.delete(target);

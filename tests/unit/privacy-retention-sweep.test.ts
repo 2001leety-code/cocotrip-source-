@@ -58,11 +58,12 @@ function makeDb(seed: Record<string, Record<string, Data>> = {}, { failOn = '', 
     const docs = entries.map(([id, data]) => ({ id, ref: ref(path, id), data: () => data }));
     return { docs, size: docs.length, empty: docs.length === 0 };
   };
-  const query = (path: string, filters: [string, string, unknown][] = [], order: any = '', lim = 0, after = ''): any => ({
+  const query = (path: string, filters: [string, string, unknown][] = [], order: any = '', lim = 0, after: any = null): any => ({
     where: (f: string, op: string, v: unknown) => query(path, [...filters, [f, op, v]], order, lim, after),
     orderBy: (f: any) => query(path, filters, f, lim, after),
     limit: (n: number) => query(path, filters, order, n, after),
-    startAfter: (doc: { id: string }) => query(path, filters, order, lim, doc.id),
+    // Like Firestore startAfter(snapshot): after the snapshot's (order value, id) — also when that document is gone (Astra 31).
+    startAfter: (doc: { id: string; data?: () => Data }) => query(path, filters, order, lim, doc),
     select: () => query(path, filters, order, lim, after),
     doc: (id: string) => ref(path, id),
     async get() {
@@ -74,7 +75,11 @@ function makeDb(seed: Record<string, Record<string, Data>> = {}, { failOn = '', 
         return kind(have) === kind(v) && num(have) <= num(v);
       }));
       if (order) rows.sort((a, b) => { const x = order === DOC_ID ? a[0] : num(a[1][order]); const y = order === DOC_ID ? b[0] : num(b[1][order]); return x < y ? -1 : x > y ? 1 : a[0] < b[0] ? -1 : 1; });
-      if (after) rows = rows.slice(rows.findIndex(([id]) => id === after) + 1);
+      if (after) {
+        const keyOf = (id: string, d: Data) => (order === DOC_ID ? id : num(d[order]));
+        const a = keyOf(after.id, after.data ? after.data() : {});
+        rows = rows.filter(([id, d]) => { const k = keyOf(id, d); return k > a || (k === a && id > after.id); });
+      }
       if (lim) rows = rows.slice(0, lim);
       return snapOf(path, rows);
     },
@@ -779,7 +784,8 @@ describe('실패·시간·인증', () => {
     expect(dataOnly(fake.store)).toEqual(dataOnly(base.store));
   });
 
-  it('남은 시간이 첫 몫보다 짧으면 다시 보지 않고 첫 셈을 둔다', async () => {
+  it('이어 보는 대상은 남은 시간이 첫 몫보다 짧아도 멈춘 곳부터 다시 봐서 끝낸다 (Astra 31 — 처음부터 보는 장부는 새 시험이 봄)', async () => {
+    const baseline = await run(makeDb(seed()));
     let t = 0;
     const fake = makeDb(seed());
     // 첫 스냅샷 읽기에서 34초 → 개인정보 몫(35초)이 1초 남음 = 첫 몫(약 1.25초)보다 짧음
@@ -790,8 +796,8 @@ describe('실패·시간·인증', () => {
       return { ...c, doc: (id: string) => { const r = c.doc(id); return { ...r, get: async () => { if (slow) { slow = false; t += 34_000; } return r.get(); } }; } };
     } };
     const result = await run(fake, {}, { clock: () => t, db });
-    expect(result).toMatchObject({ code: 'RETENTION_PARTIAL', timedOut: true });
-    expect(result.counts.bookings).toMatchObject({ timedOut: 1, heldStatus: 1, alreadyClean: 1 }); // 첫 셈 그대로(지워지지 않음)
+    expect(result).toMatchObject({ code: 'RETENTION_COMPLETED', timedOut: false });
+    expect(result.counts.bookings).toEqual(baseline.counts.bookings); // 남은 1초로 멈춘 곳 뒤부터 끝까지 — 두 번 세지 않음
   });
 
   it('장바구니를 다시 보면 결제 전 장바구니 셈(cart_orders_unpaid)도 한 번만 (검토 B-1)', async () => {
@@ -1232,6 +1238,59 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
       expect(result).toMatchObject({ ok: true, code: 'RETENTION_COMPLETED', timedOut: false });
       expect(result.counts.paypal_order_snapshots).toEqual({ due: 1, applied: 1 }); // 첫 번 due·deferred 를 두 번 세지 않음
       expect(fake.col('paypal_order_snapshots').get('V-last')).not.toHaveProperty('customerPhone');
+    });
+
+    it('장바구니: 시간이 다 돼 못 지운 미결제 장바구니도 다시 봐서 지운다 (Astra 31)', async () => {
+      const fake = makeDb({ cart_orders: { 'C-1': { status: 'created', createdAt: ts('2026-10-01T10:00:00'), lines: [] } }, used_paypal_orders: { 'C-1': { captureState: 'not_captured' } } });
+      const clock = { t: 0 };
+      const collection = fake.db.collection;
+      fake.db.collection = (name: string) => {
+        const q = collection(name);
+        if (name !== 'used_paypal_orders') return q;
+        return { ...q, doc: (id: string) => { const r = q.doc(id); return { ...r, get: async () => { if (id === 'C-1') clock.t += 2_000; return r.get(); } }; } };
+      };
+      const result = await run(fake, DEL, { clock: () => clock.t });
+      expect(result).toMatchObject({ ok: true, code: 'RETENTION_COMPLETED', timedOut: false });
+      expect(result.counts.cart_orders_unpaid).toEqual({ due: 1, applied: 1 });
+      expect(fake.col('cart_orders').has('C-1')).toBe(false);
+    });
+
+    it('다시 보기는 대상마다 고른다 — 처음부터 봐야 하는 장부가 빠져도 이어 보는 주문 사본은 다시 본다 (Astra 31)', async () => {
+      const fake = makeDb({ paypal_order_snapshots: { 'P-1': planner('2026-09-01T10:00:00'), 'V-due': van('2026-10-10', '2026-10-01T09:58:00') } });
+      const clock = { t: 0 };
+      // 플래너 주문 2초 → 주문 사본이 첫 몫에서 멈춤. 장부 줄의 예약 찾기 17초 → 장부도 멈춤.
+      // 남은 16초 ÷ 2 = 8초 < 장부 첫 몫 16.5초: 장부는 빼고, 주문 사본은 남은 시간 전부로 이어 본다.
+      slowBookings(fake, clock, (id) => (id === 'P-1' ? 2_000 : id === 'S-1' ? 17_000 : 0));
+      const row = ['2026. 9. 1.', 'Name', 'b@example.test', '+00 000', 'Concert Van', '2026-10-01', 'H', 'KSPO', '', '', '', '', '', 'S-1', '확정', '', '', ''];
+      const sheets = {
+        BOOKING_SHEET_TRIP_COLUMNS: { D: 3, G: 6, H: 7, R: 17 }, LEADS_IDENTIFYING_COLUMNS: { B: 1, C: 2, G: 6 },
+        readRetentionSheetRows: vi.fn(async (tab: string) => (tab === 'bookings' ? [['head'], row] : [])),
+        writeRetentionSheetCells: vi.fn(async () => undefined),
+      };
+      const result = await run(fake, { ...DEL, VERCEL_ENV: 'production' }, { clock: () => clock.t, sheets });
+      expect(result).toMatchObject({ ok: true, code: 'RETENTION_PARTIAL', timedOut: true });
+      expect(result.counts.sheet_bookings).toMatchObject({ due: 1, deferred: 1, timedOut: 1 });
+      expect(fake.col('paypal_order_snapshots').get('V-due')).not.toHaveProperty('customerPhone');
+      expect(result.counts.paypal_order_snapshots).toEqual({ heldPaid: 1, due: 1, applied: 1 });
+    });
+
+    it('보다 멈춘 문서를 다시 보기 전에 또 멈추면 첫 셈(due·deferred)을 남긴다 (Astra 31)', async () => {
+      const fake = makeDb({ paypal_order_snapshots: { 'V-last': van('2026-10-10', '2026-10-01T09:58:00') } });
+      const clock = { t: 0 };
+      slowBookings(fake, clock, () => 2_000);
+      // 주문 사본 쿼리: 두 번째(다시 보기) 장 읽기에 34초 → 그 문서를 다시 보기 전에 멈춤
+      let pages = 0;
+      type Chain = { [k: string]: (...args: unknown[]) => unknown };
+      const slowChain = (q: Chain): Chain => ({ ...q,
+        where: (...a) => slowChain(q.where(...a) as Chain), orderBy: (...a) => slowChain(q.orderBy(...a) as Chain),
+        limit: (...a) => slowChain(q.limit(...a) as Chain), startAfter: (...a) => slowChain(q.startAfter(...a) as Chain),
+        get: async () => { pages += 1; if (pages === 2) clock.t += 34_000; return q.get(); } });
+      const collection = fake.db.collection;
+      fake.db.collection = (name: string) => (name === 'paypal_order_snapshots' ? slowChain(collection(name)) : collection(name));
+      const result = await run(fake, DEL, { clock: () => clock.t });
+      expect(result).toMatchObject({ code: 'RETENTION_PARTIAL', timedOut: true });
+      expect(result.counts.paypal_order_snapshots).toEqual({ due: 1, deferred: 1, timedOut: 1 });
+      expect(fake.col('paypal_order_snapshots').get('V-last')).toHaveProperty('customerPhone');
     });
 
     it('다시 볼 때 멈춘 곳부터 이어 봐서 앞 주문 조회에 시간을 다시 쓰지 않는다', async () => {
