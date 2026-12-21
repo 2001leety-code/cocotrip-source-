@@ -691,6 +691,7 @@ const ERROR_KEYS = Object.freeze(['docError', 'error']);
  * alreadyClean·없음으로 지나간다. 새 몫이 첫 몫보다 길 때만 — 아니면 첫 셈이 더 많이 본 것이라 그대로 둔다.
  */
 async function retryStopped(run, jobs, until) {
+  if (!(until - run.clock() > 0)) return; // 시간이 이미 다 됐으면 고르지도 않는다 — 음수 몫끼리 견주다 다시 읽지 않게(Astra 33)
   const stopped = new Set(run.stopped);
   let again = jobs.filter(([target]) => stopped.has(target) || stopped.has(WAITS_FOR[target]));
   // 대상마다 따로 고른다(Astra 31: 하나가 조건을 못 넘으면 전부 건너뛰던 것). 기다리는 대상(일정 메모)은 앞 대상과 한 묶음.

@@ -1338,9 +1338,11 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
         if (name === 'bookings') return { ...c, doc: (id: string) => { const r = c.doc(id); return { ...r, get: async () => { if (id === 'S-1') clock.t += 20_000; return r.get(); } }; } };
         return c;
       };
-      const result = await run(fake, env, { clock: () => clock.t, sheets: sheets() });
+      const sheetFake = sheets();
+      const result = await run(fake, env, { clock: () => clock.t, sheets: sheetFake });
       expect(result).toMatchObject({ ok: true, code: 'RETENTION_PARTIAL', timedOut: true });
       expect(result.counts.sheet_bookings).toMatchObject({ timedOut: 1 });
+      expect(sheetFake.readRetentionSheetRows.mock.calls.filter(([tab]) => tab === 'bookings')).toHaveLength(1); // 장부는 다시 읽지 않음
       expect(result.counts.mood_bookings).toEqual(baseline.counts.mood_bookings);
       expect(result.counts.mood_schedule_notes).toEqual(baseline.counts.mood_schedule_notes); // heldMoodUnknown 아님
     });
