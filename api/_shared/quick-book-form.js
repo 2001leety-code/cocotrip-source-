@@ -64,10 +64,11 @@ export const isQuickBookForm = (text) => /^\s*예약\s*:/.test(clean(text));
  * 한글 명령은 뒤에 손님 정보를 적는 것만. "예약 …"·"환불 …"은 보통 답장("예약 확인되었습니다")이라 넣지 않는다.
  */
 export const isCommandText = (text) => /^\s*(?:\/|(?:검색|찾기|(?:이슈|cs)\s*추가)[\s:])/i.test(clean(text));
-// 답장 막기용. 뒤의 여섯은 봇의 "예약 상세" 글에 나오는 칸.
-const FIELD = new RegExp(`(${[...LABELS, '고객', '이메일', '전화번호', '픽업', '드롭', '투어일'].join('|')}):`, 'g');
+// 답장 막기용. 뒤의 칸들은 봇의 "예약 상세" 글에 나오는 칸(공연 전용 밴 = 공연장·호텔·호텔 픽업, concert-van.js).
+// '공연 시작'은 넣지 않는다 — 공연장과 시작 시각만 알려 주는 답장은 손님 정보가 아니다.
+const FIELD = new RegExp(`(${[...LABELS, '고객', '이메일', '전화번호', '픽업', '드롭', '투어일', '공연장', '호텔', '호텔픽업'].join('|')}):`, 'g');
 // 줄 맨 앞의 손님 정보 칸은 하나만 있어도 막는다("기사 연락처: …"처럼 줄 안에 있으면 괜찮다).
-const PERSONAL = /(손님|고객|예약자)(님|명)?(이름|성함|연락처|전화|전화번호|번호|이메일|메일|메모|정보)?:|(^|\n)[^\p{L}\n]*(성함|이름|연락처|전화|전화번호|이메일|숙소|메모):/u;
+const PERSONAL = /(손님|고객|예약자)(님|명)?(이름|성함|연락처|전화|전화번호|번호|이메일|메일|메모|정보)?:|(^|\n)[^\p{L}\n]*(성함|이름|연락처|전화|전화번호|이메일|숙소|호텔|호텔픽업|메모):/u;
 // 봇이 운영자에게만 보여 주는 글(예약 확인·상세·검색·운행 목록)에 나오는 말.
 const BOT_TEXT = /예약:|📋예약확인|👤|검색결과|다가오는운행|미배정|미배차|대기중배차|미응답문의|이메일발송실패|받는사람|읽지못한줄|\d건\)|ADMIN-QUICK/;
 /** 답장에 다른 손님 정보가 들었을 만한 글인가 — 예약 양식이거나 봇 글을 복사한 것. */
@@ -332,21 +333,6 @@ function tourProduct(spec, data) {
   return productType ? { productType, label: `${name_ko} · ${hours}시간` } : null;
 }
 
-function kpopProduct(spec, data) {
-  // 한쪽은 가격표의 공연장 이름과 똑같고, 다른 쪽은 가격표의 픽업 장소(명동·홍대 …)일 때만.
-  const { venues, pickup_points_ko } = spec.kpop_shuttle;
-  const venueOf = (place) => venues.find((v) => {
-    const aliases = [v.name_ko.replace(/[()]/g, ''), ...v.name_ko.split(/[()]/)].map(squash).filter(Boolean);
-    const words = wordsOf(place); // 앞에 적은 지역은 그 공연장이 있는 곳일 때만 뺀다("인천 체조경기장"은 KSPO돔이 아니다)
-    return [words, words.filter((w) => !v.location_ko.split(' ').includes(w))].some((ws) => aliases.includes(ws.join('')));
-  });
-  const pickup = { points: { regions: ['서울'], words: pickup_points_ko } };
-  const ends = [[data.from, data.to], [data.to, data.from]].filter(([place, other]) => venueOf(place) && oneSpot(other)
-    && pickup_points_ko.filter((point) => names(wordsOf(other).filter((w) => !w.endsWith('구')), [point])).length === 1 && onlyZone(other, pickup));
-  return ends.length === 1
-    ? { productType: data.service, label: `K팝 셔틀 ${data.service.endsWith('oneway') ? '편도' : '왕복'} · ${venueOf(ends[0][0]).name_ko}` } : null;
-}
-
 /**
  * 웹 손님 총액과 같은 견적(옵션·야간 20% 포함). 웹에 고정 가격이 없으면 null — 추측하지 않는다.
  * @returns {{krw: number, label: string, night: boolean}|null}
@@ -356,21 +342,16 @@ export function quoteQuickBook(data, spec = loadPricingSpec()) {
   if (DETOUR.test(data.from) || DETOUR.test(data.to) || MEMO_DETOUR.test(data.notes || '')) return null;
   if (data.service === 'day_tour' && /\d\s*시간/.test(data.notes || '')) return null; // 정해진 시간과 다를 수 있다
   const pax = data.adultCount + data.childCount;
-  if (data.service.startsWith('kpop_shuttle_') && pax > spec.kpop_shuttle.max_passengers) return null;
   const product = data.service === 'airport_transfer' ? airportProduct(spec, data)
     : data.service === 'day_tour' ? tourProduct(spec, data)
-      : data.service.startsWith('kpop_shuttle_') ? kpopProduct(spec, data)
-        : null; // 다일투어는 웹도 거리로 따로 견적
+      : null; // 다일투어는 웹도 거리로 따로 견적. K팝 공연은 웹이 공연·날짜로 파는 전용 밴이라(2026-12-20) 이 양식으로 값이 정해지지 않는다.
   if (!product) return null;
-  // K팝 편도는 웹 K팝 창에서만 팔고 그 값에는 야간 할증이 없다. 왕복은 그 창(없음)과 차량 예약 화면(+20%)이 달라 밤에는 하나로 정해지지 않는다.
-  const oneway = data.service === 'kpop_shuttle_oneway';
-  const night = !oneway && deriveNightFromPickup(data.time) === true;
-  if (night && data.service === 'kpop_shuttle_roundtrip') return null;
+  const night = deriveNightFromPickup(data.time) === true;
   const krw = resolveLineItemKrw(spec, {
     productType: product.productType,
     vehicle: data.vehicle,
     passengers: pax,
-    pickupTime: oneway ? '' : data.time,
+    pickupTime: data.time,
     options: {
       licensedGuide: data.options.includes('guide'),
       airportPicket: data.options.includes('picket'),

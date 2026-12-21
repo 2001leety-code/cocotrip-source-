@@ -12,6 +12,7 @@ import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-l
 import { bookingShowsReconciliation } from './_shared/pricing.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isNoRideBooking } from './_shared/booking-details.js';
+import { isConcertVanProduct } from './_shared/concert-van.js';
 import { AUTH_REQUIRED_MESSAGE, verifyGuestManageToken, matchGuestBooking } from './_shared/booking-access.js';
 
 export const maxDuration = 15;
@@ -68,10 +69,11 @@ export default async function handler(req, res) {
       && !productType.startsWith('ai-planner')
       && booking.provider !== 'braintree'
       && Boolean(booking.captureID);
-    // 날짜 변경(②b) — 24h 전까지, 확정 예약만. cart 자식·AI 플래너는 변경 대상이 아니다.
+    // 날짜 변경(②b) — 24h 전까지, 확정 예약만. cart 자식·AI 플래너·공연 전용 밴(공연 날짜 고정)은 변경 대상이 아니다.
     const canModify = Boolean(policy.canModify)
       && booking.status === 'CONFIRMED'
       && !booking.parentOrderID
+      && !isConcertVanProduct(productType)
       && !productType.startsWith('ai-planner');
 
     return send(res, 200, {

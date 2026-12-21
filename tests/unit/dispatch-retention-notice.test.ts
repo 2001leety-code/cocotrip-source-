@@ -39,6 +39,6 @@ describe('배차 글 — 운행 끝나면 1개월 안에 지워 달라는 한 �
     const admin = read('api/telegram-webhook-admin.js');
     expect(admin).toContain('`\\n10분 내 응답 부탁드립니다.\\n${DISPATCH_RETENTION_NOTICE}`');
     const driver = read('api/telegram-webhook-driver.js');
-    expect(driver).toContain('`당일 정시에 픽업 장소에서 대기해 주세요.\\n${DISPATCH_RETENTION_NOTICE}`');
+    expect(driver).toContain("'당일 정시에 픽업 장소에서 대기해 주세요.'}\\n${DISPATCH_RETENTION_NOTICE}`"); // a concert van has its own lines there, the notice follows either way
   });
 });

@@ -12,7 +12,7 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { CharterWizard } from '@/components/charter/CharterWizard';
 import { CharterIntroModal } from '@/components/CharterIntroModal';
 import { CharterSeoInfo } from '@/components/charter/CharterSeoInfo';
-import { KpopShuttleBanner } from '@/components/KpopShuttleBanner';
+import { ConcertVanSection } from '@/components/ConcertVanSection';
 import { resolveProductType } from '@/components/charter/resolveProductType';
 import { buildCharterCartItem, charterDropoffPlace, charterPickupPlace } from '@/components/charter/charterCartItem';
 import { CartAddButton } from '@/components/CartButton';
@@ -38,6 +38,7 @@ import { customerThemeClass } from '@/lib/customerNight';
 import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
 import '@/lib/creamFonts';
 import '@/styles/editorial-charter-funnel.css';
+import { CONCERT_VAN_ON } from '@/lib/concertVanFlag';
 import '@/styles/cream-page.css';
 import '@/styles/cream-charter-funnel.css';
 
@@ -160,17 +161,9 @@ export default function CharterNewPage() {
           </Suspense>
         )}
 
-        {/* K-pop 콘서트 셔틀 — 2026-07-25 이식.
-            이전에는 이 상품이 `/charter-legacy`(CharterPage)에만 있었는데, 그 페이지는
-            ① AuthRequired 로 로그인 벽 뒤에 있고 ② 그리로 가는 링크가 DEV 전용이라
-            **prod 손님에게는 도달 경로가 0** 이었다(URL 직접 입력 외 불가).
-            차터와 같은 성격(차량+기사)의 상품이므로 위저드 아래에 별도 섹션으로 노출한다.
-            공연이 0건이면 배너가 스스로 안내 문구를 렌더한다(무음 아님). */}
-        {!completedState && (
-          <section className="charter-funnel-kpop mt-10">
-            <KpopShuttleBanner p={(t as unknown as { planner?: Record<string, string | undefined> }).planner ?? {}} />
-          </section>
-        )}
+        {/* 공연 전용 밴 (2026-12-20) — 이 상품을 파는 곳은 여기 하나(/charter#concert-van). 위저드와 값·규칙이 다른 별도 상품이다. */}
+        {/* 꺼짐이 기본(운영자 2026-12-21) — VITE_FEATURE_CONCERT_VAN=true 일 때만 보인다(src/lib/concertVanFlag.ts). */}
+        {CONCERT_VAN_ON && !completedState && <ConcertVanSection userEmail={user?.email || ''} />}
 
         {/* 공개 정보(서비스·가격 기준·차량·예약 절차·FAQ·사업자 정보) — 2026-07-30.
             위저드는 상호작용이라 무JS 크롤러에게 보이지 않는다. `/charter` 를 sitemap·프리렌더에

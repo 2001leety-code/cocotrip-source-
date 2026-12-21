@@ -210,7 +210,7 @@ export function serviceModeLabel(service: string | null | undefined, language: s
   const i18n = getWizardI18n(language);
   const labels: Record<string, string> = {
     airport_transfer: i18n.svcAirport, day_tour: i18n.svcDayTour, multi_day: i18n.svcMultiDay,
-    kpop_shuttle: i18n.svcKpop, transfer: i18n.svcTransfer,
+    transfer: i18n.svcTransfer,
   };
   return labels[service] || service.replace(/_/g, ' ');
 }

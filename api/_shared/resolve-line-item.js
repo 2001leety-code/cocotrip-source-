@@ -59,14 +59,7 @@ export function resolveKrwAmount(SPEC, productType, passengers, durationDays, ve
     return usd === null ? null : usd * (SPEC.charter_usd_fix_rate || 1350);
   }
 
-  if (normalized === 'kpop_shuttle_oneway' || normalized === 'kpop_shuttle_roundtrip') {
-    // 🔴 가격 가드 (createPaypalOrder.js 정본 미러): passengers 를 양의 정수로 정규화 —
-    //   소수(0.5→과소청구)·음수·0·NaN 차단. FEATURE_CART 활성화 시 cart 도 동일 보호.
-    const pax = Math.max(1, Math.floor(Number(passengers) || 1));
-    return pax * (normalized === 'kpop_shuttle_oneway'
-      ? SPEC.kpop_shuttle.price_one_way
-      : SPEC.kpop_shuttle.price_round_trip);
-  }
+  // 옛 K-pop 셔틀·공연 전용 밴(concert_van_*)은 장바구니로 안 판다 → 아래 null(결제 불가 상품).
 
   // 차터/투어 — daily price × 일수 (P100: ×durationDays 필수).
   if (CHARTER_MAP[normalized]) {

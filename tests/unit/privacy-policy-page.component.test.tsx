@@ -59,9 +59,9 @@ describe('privacy policy page', () => {
   // 2026-12-04 added recovery copies of AI itineraries the 'Company' deleted; 2026-12-08 added two WhatsApp support rows
   // (messages and replies; status and not-accepted-number records) and the WhatsApp LLC overseas transfer row;
   // 2026-12-10 added the two map background rows (CARTO, OpenFreeMap); 2026-12-27 revision added the Discord row.
-  it.each(LANGS)('%s: retention table 25 × 2, overseas transfer table 16 × 6', (lang) => {
+  it.each(LANGS)('%s: retention table 26 × 2, overseas transfer table 16 × 6', (lang) => {
     show(lang);
-    expect(cellsPerRow(3)).toEqual(Array(25).fill(2));
+    expect(cellsPerRow(3)).toEqual(Array(26).fill(2));
     expect(cellsPerRow(6)).toEqual(Array(16).fill(6));
     expect(document.querySelectorAll('#article-6 thead th[scope="col"]')).toHaveLength(6);
     // A table wider than the screen scrolls inside its own box; the box takes keyboard focus and is named by its article.
@@ -78,10 +78,38 @@ describe('privacy policy page', () => {
     expect(withYears[0]).toContain(COMPLAINTS[lang].handled);
   });
 
+  // 2026-12-21: an unpaid Concert Private Van order keeps the hotel and phone for 1 month (privacy-retention-sweep.js), like an unpaid cart order.
+  const CART: Record<PolicyLang, string> = { en: 'Cart orders that were not paid for', ko: '결제하지 않은 장바구니 주문', ja: 'お支払いが完了しなかったカートの注文', zh: '未付款的购物车订单' };
+  const CART_PERIOD: Record<PolicyLang, string> = { en: '1 month after the order was created', ko: '만든 날부터 1개월', ja: '作成日から1か月', zh: '创建之日起1个月' };
+  const VAN: Record<PolicyLang, string[]> = {
+    en: ['Concert Private Van', 'not paid', 'hotel name and address', 'phone number', '1 month after the show date', 'still being checked', 'member email'],
+    ko: ['공연 전용 밴', '결제하지 않은', '호텔 이름·주소', '전화번호', '공연 날부터 1개월', '확인하는 중인', '회원 이메일'],
+    ja: ['コンサート貸切バン', 'お支払いが完了しなかった', 'ホテル名・住所', '電話番号', '公演日から1か月', '確認中', 'メールアドレス'],
+    zh: ['演唱会专车', '未付款', '酒店名称、地址', '电话号码', '演出之日起1个月', '仍在确认', '电子邮箱'],
+  };
+  it.each(LANGS)('%s: unpaid concert van orders have their own row: hotel and phone until 1 month after the show (operator 2026-12-21)', (lang) => {
+    show(lang);
+    const rows = [...document.querySelectorAll('#article-3 tbody tr')].map((tr) => tr.textContent || '');
+    const van = rows.filter((row) => row.includes(VAN[lang][0]));
+    expect(van).toHaveLength(1);
+    for (const word of VAN[lang]) expect(van[0]).toContain(word);
+    // Article 12 keeps the change after the notice above the page goes away on the effective date (Astra 24).
+    const history = document.getElementById('article-12')!.textContent;
+    for (const word of [VAN[lang][0], VAN[lang][4], VAN[lang][5], VAN[lang][6]]) expect(history).toContain(word);
+    // The unpaid cart row stays as it was: 1 month after the order was created, no van in it.
+    const cart = rows.filter((row) => row.includes(CART[lang]));
+    expect(cart).toHaveLength(1);
+    expect(cart[0]).not.toContain(VAN[lang][0]);
+    for (const word of [CART_PERIOD[lang], VAN[lang][5]]) expect(cart[0]).toContain(word);
+    // Until then the notice says it too, with the "still being checked" exception (Astra 25).
+    const note = document.querySelector('[role="note"]')!.textContent;
+    for (const word of [VAN[lang][0], VAN[lang][4], VAN[lang][5]]) expect(note).toContain(word);
+  });
+
   it('on a phone every table row becomes a card labelled by the column names', () => {
     show('ko', true);
     expect(document.querySelector('table')).toBeNull();
-    expect(document.querySelectorAll('#article-3 dl')).toHaveLength(25);
+    expect(document.querySelectorAll('#article-3 dl')).toHaveLength(26);
     const cards = document.querySelectorAll('#article-6 dl');
     expect(cards).toHaveLength(16);
     expect([...cards[0].querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([

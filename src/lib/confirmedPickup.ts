@@ -86,7 +86,7 @@ export function snapshotPickup(orderID: unknown, input: PickupInput): PickupSnap
     if (isMeetingPointProduct(productType)) return Object.freeze({ orderID: id, meeting: true as const });
     const itinerary = obj(input.itineraryData);
     const wizard = obj(itinerary?.wizard);
-    const isRide = /^(airport|charter)_/i.test(productType);
+    const isRide = /^(airport|charter|concert_van)_/i.test(productType);
 
     let t = time(bookingPickupTime({ itineraryData: itinerary, memo: input.memo }));
     if (!t && !wizard && isRide) t = time(input.pickupTime);

@@ -181,26 +181,9 @@ describe('견적 = 웹 손님 화면 총액', () => {
     }
   });
 
-  it('K팝 셔틀 = 웹 1인 요금 × 인원(아동 포함), 공연장이 가격표에 있을 때만', () => {
-    const over = { 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: '고척 스카이돔', 성인: '3', 아동: '1' };
-    expect(krw(over)).toBe(web({ service: 'kpop_shuttle', vehicle: 'staria_9', paxCount: 4, pickupTime: '14:00' }));
-    expect(krw({ ...over, 서비스: 'K팝셔틀 편도' })).toBe(4 * spec.kpop_shuttle.price_one_way);
-    expect(krw({ ...over, 도착: '고양종합운동장' })).toBeNull();
-  });
-
-  it('K팝 셔틀 밤: 편도는 웹이 야간 할증 없이 판다, 왕복은 웹 창과 차량 예약 화면 값이 달라 값 없음', () => {
-    const trip = { 서비스: 'K팝셔틀 편도', 출발: '고척스카이돔', 도착: '홍대' };
-    for (const 시각 of ['14:00', '18:00', '22:00', '05:59']) {
-      expect(quoteQuickBook(parse({ ...trip, 시각, 아동: '', 옵션: '' }).data), 시각).toMatchObject({ krw: 2 * spec.kpop_shuttle.price_one_way, night: false });
-    }
-    const round = { ...trip, 서비스: 'K팝셔틀 왕복' };
-    for (const 시각 of ['06:00', '17:59']) expect(krw({ ...round, 시각 }), 시각).toBe(2 * spec.kpop_shuttle.price_round_trip);
-    for (const 시각 of ['18:00', '05:59']) expect(krw({ ...round, 시각 }), 시각).toBeNull();
-    // 웹 K팝 창 두 곳은 시각을 보내지 않는다 — 보내기 시작하면 위 규칙을 다시 정한다
-    for (const file of ['KpopShuttleBanner', 'KpopConcertPopup']) {
-      const button = /<PayPalBookingButton[\s\S]*?\/>/.exec(readFileSync(resolve(`src/components/${file}.tsx`), 'utf8'))![0];
-      expect(button, file).toContain('kpop_shuttle_oneway');
-      expect(button, file).not.toMatch(/pickupTime|options=/);
+  it('K팝 셔틀 = 값 없음 (2026-12-20: 웹은 공연·날짜로 고르는 전용 밴만 판다 — 이 양식에는 공연이 없다)', () => {
+    for (const 서비스 of ['K팝셔틀 왕복', 'K팝셔틀 편도']) for (const 시각 of ['14:00', '22:00']) {
+      for (const 도착 of ['고척 스카이돔', 'KSPO돔 (체조경기장)', '고양종합운동장']) expect(krw({ 서비스, 출발: '홍대', 도착, 시각 }), `${서비스} ${도착}`).toBeNull();
     }
   });
 
@@ -243,9 +226,9 @@ describe('견적 = 웹 손님 화면 총액', () => {
 
   it('구역 표가 가격표·웹 공항 표·투어 출발지 표와 어긋나지 않는다', () => {
     expect(PASSENGER_CAP).toEqual(Object.fromEntries((['staria', 'staria_9', 'sprinter'] as const).map((v) => [v, vehiclePassengerCap(v)])));
-    expect(krw({ 서비스: 'K팝셔틀 왕복', 출발: '홍대', 도착: 'KSPO돔 (체조경기장)' })).not.toBeNull();
+
     expect(krw({ 서비스: '당일투어', 출발: '인천 공항 T1', 도착: '서울 시내' })).toBe(web({ service: 'day_tour', destinationKey: 'seoul-city', vehicle: 'staria_9', pickupTime: '14:00' }));
-    for (const 도착 of ['서울 잠실올림픽주경기장', '인천 인스파이어 아레나', '수원 월드컵경기장']) expect(krw({ 서비스: 'K팝셔틀 왕복', 출발: '명동 롯데호텔', 도착 }), 도착).not.toBeNull();
+
     for (const 도착 of ['파주 임진각', '전주 한옥마을', '수원 화성', '서울 근교']) expect(krw({ 서비스: '당일투어', 출발: '명동', 도착 }), 도착).not.toBeNull();
     const mine = Object.entries<any>(AIRPORT_ZONES).flatMap(([airport, zones]) => Object.keys(zones).map((key) => [key, airport]));
     const theirs = Object.keys(spec.airport_transfer_prices).filter((k) => k !== 'comment').map((key) => [key, AIRPORT_PRODUCT_ORIGIN[key] || 'ICN']);
@@ -339,6 +322,8 @@ describe('빠른예약 — 봇 길', () => {
     const spread = fill().normalize('NFD');
     for (const text of [fill(), '  예약 ： \n손님: 가나다', '예약\u3000：\n손님: 가나다', '\u200b예약:\n손님: 가나다', spread, fill().slice(4), `확인해 주세요\n${fill()}`,
       '📋 예약: 1월 3일 가나다 명동 출발', '손 님: 가나다\n연 락 처 : +84 90 000 0000', '확인 부탁해요. 예약: 손님: 가나다', '참고 손님: 가나다 / 연락처: +84 90 000 0000', '확인 부탁해요\n예약:\n손님: 가나다', '손님: 가나다\n연락처: +84 90 000 0000', '📋 예약 확인\n\n👤 가나다', '예약 확인\n📅 2027-01-03 (일) 14:00\n👤 가나다  +84 90 000 0000', '👤 가나다', '손님: 가나다\n전화번호: 010-0000-0000', '전화번호: 010-0000-0000', '손님 이름: 가나다 / 연락처: 010-0000-0000', '📝 메모: 가나다 010-0000-0000', '손님 연락처: 010-0000-0000', '🏨 숙소: 모모호텔 502호 가나다', '손님=가나다\n연락처=010-0000-0000', '• 읽지 못한 줄: 전화번호', '2027-01-03 예약 (2건)\n● CT-1\n  day_tour · 2명 | 기사\n  가나다 · $100.00', '고객 전화번호: 010-0000-0000',
+      // 공연 전용 밴 예약 상세(concertVanDriverLines) 일부만 복사한 것 (Astra 전체 검토)
+      '호텔: 모모호텔, 서울 중구 1', '🏨 호텔 픽업: 2027-01-03 18:00 (한국 시간)', '공연장: KSPO DOME / 호텔: 모모호텔', '공연 시작: 2027-01-03 19:00 (한국 시간)\n공연장: KSPO DOME\n호텔: 모모호텔',
       '⚠️ 고객 이메일 발송 실패\n받는 사람: a@example.test\n예약번호: CT-1', '검색 결과\nADMIN-QUICK-1 · 2027-01-03\n  가나다', '고객: 가나다\n연락처: +84 90 000 0000\n이메일: a@example.test']) {
       m.sendBotMessage.mockClear();
       const res = await say(text, { reply_to_message: { message_id: 3 } });
@@ -367,8 +352,8 @@ describe('빠른예약 — 봇 길', () => {
     for (const text of ['검색 가나다', '찾기 010-0000-0000', '검색 가나다\n010-0000-0000', '검색: 가나다', '\u200b검색 가나다', '검색 가나다'.normalize('NFD'), '\u200b/search 가나다',
       '이슈추가 CT-20260502-123 high 가나다 010-0000-0000 픽업 변경', '이슈 추가 CT-1 high 가나다', '이슈  추가 CT-1 high 가나다', 'CS추가 CT-1 high 가나다']) await say(text, { reply_to_message: { message_id: 3 } });
     expect(m.relay).not.toHaveBeenCalled();
-    for (const text of ['예약 확인되었습니다', '환불 처리해 드리겠습니다', '기사 연락처: 010-0000-0000', '고객센터: 010-0000-0000', '고객님, 10:30에 뵙겠습니다', '고객님, 픽업 시간: 10:30', '이슈 확인했습니다']) await say(text, { reply_to_message: { message_id: 3 } });
-    expect(m.relay).toHaveBeenCalledTimes(7);
+    for (const text of ['예약 확인되었습니다', '환불 처리해 드리겠습니다', '기사 연락처: 010-0000-0000', '고객센터: 010-0000-0000', '고객님, 10:30에 뵙겠습니다', '고객님, 픽업 시간: 10:30', '이슈 확인했습니다', '공연장: KSPO DOME, 공연 시작: 19:00']) await say(text, { reply_to_message: { message_id: 3 } });
+    expect(m.relay).toHaveBeenCalledTimes(8);
   });
 
   it('확정 → 예약 1건(친 이름 그대로, 영문 이름 칸 없음) + 임시 문서 지움', async () => {

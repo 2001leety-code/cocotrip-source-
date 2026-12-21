@@ -21,6 +21,8 @@ import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payme
 import { internalApiBase } from './_shared/internal-base-url.js';
 import { loadPricingSpec } from './_shared/pricing.js';
 import { bookingVehicleFromSnapshot } from './_shared/charter-extras.js';
+import { concertVanBookingFields, concertVanChargeRefusal } from './_shared/concert-van.js';
+import { loadConcerts } from './_shared/concert-list.js';
 import {
   isSameOrderProven, isOtherMember, mustHideContact, lockPaymentStatus, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, recordTerminalBeforeRefund, markRefundCompleted, provenFullRefundID,
@@ -205,6 +207,7 @@ export default async function handler(req, res) {
     let _snapOwnerUid = null;
     let _snapDiscount; // 2026-12-20: 주문 때 실제로 깎은 할인. undefined = 이 칸이 생기기 전 주문(옛 규칙), null = 안 깎음
     let _snapPrepayInput = null; // 🔴 B6-1: createPaypalOrder 가 검사·저장한 AI 플래너 정규 입력(없으면 옛 주문)
+    let _snapVan = null; // 공연 전용 밴: 주문 때 서버가 정한 예약 값(다른 상품은 null)
     try {
       const _snapDb = _db; // 위 cross-flow 가드에서 확보한 인스턴스 재사용 (initAdminDb 는 싱글톤 반환).
       if (_snapDb) {
@@ -227,6 +230,24 @@ export default async function handler(req, res) {
           const _veh = bookingVehicleFromSnapshot(_s, vehicleType);
           if (_veh.cleared) console.warn('[capturePaypalOrder] vehicle claim without server-priced vehicle → cleared:', orderID, String(vehicleType).slice(0, 20));
           vehicleType = _veh.vehicle;
+          // 🔴 2026-12-20 공연 전용 밴: 날짜·시각·장소·인원·전화 = 스냅샷 값뿐. capture body 의 같은 칸과 메모·일정은 버린다.
+          //   intent(아래)보다 앞이라 다시 시도에도 같은 값이 쓰인다. 쓸 수 없는 스냅샷이면 돈이 움직이기 전에 거절한다.
+          //   같은 주문 확인은 막지 않는다: 호텔·전화는 공연 한 달 뒤 지워지지만 이미 끝난 주문의 답은 읽을 수 있어야 한다(새 청구는 아래 refuseCharge 가 막음).
+          _snapVan = concertVanBookingFields(_s);
+          if (_snapVan === false && body.reconcile !== true) {
+            res.writeHead(409, JSON_CORS);
+            return res.end(JSON.stringify(_err('Order details could not be verified. Please create a new order.', 'INVALID_ORDER_SNAPSHOT')));
+          }
+          if (_snapVan) {
+            ({ tourDate, tourTime, pickupLocation, dropoffLocation, customerPhone, paxCount, vehicleType } = _snapVan);
+            memo = '';
+            itineraryData = null;
+            airport = null;
+            emptiedPlaces = [];
+            bookerLastName = bookerFirstName = bookerEmail = ''; // 이 화면은 묻지 않는 칸 — 확인 메일은 PayPal 이메일로만 간다
+            marketingConsent = false; // 이것도 묻지 않는다 — 요청에 적힌 동의를 주문한 회원의 동의로 남기지 않는다
+            marketingConsentAt = '';
+          }
           if (_s.expectedUSD != null) _snapExpectedUSD = _s.expectedUSD;
           if (Number.isSafeInteger(_s.expectedKRW) && _s.expectedKRW > 0) _snapExpectedKRW = _s.expectedKRW;
           if (Number.isFinite(_s.usdRate) && _s.usdRate > 0) _snapUsdRate = _s.usdRate;
@@ -297,6 +318,9 @@ export default async function handler(req, res) {
       res.writeHead(403, JSON_CORS);
       return res.end(JSON.stringify(_err('The original checkout session is required for this order', 'RECOVERY_AUTH_REQUIRED')));
     }
+    // 공연 전용 밴 예약에는 주문 사본의 호텔·전화가 들어간다 → 예약의 회원도 주문 사본에서 온다(주문을 만들 때 로그인한 회원, 없으면 비회원 예약).
+    //   누가 결제하든 바뀌지 않고, 요청에 적힌 이메일은 버린다.
+    if (_snapVan) { verifiedBuyerUid = _snapOwnerUid; userEmail = _snapVan.ownerEmail; }
     if (_otherMember && !_sameOrderProven) {
       // Neither the owner nor the browser that made the order: one answer, whether or not a record exists yet. "Not captured"
       //   would clear the screen's pointer while the owner's own capture may still be on its way → a second payment.
@@ -391,6 +415,7 @@ export default async function handler(req, res) {
           attribution: bookingAttribution || null,
           bookerLastName, bookerFirstName, bookerEmail,
           stayCode: bookingStayCode || null,
+          ...(_snapVan ? { van: { concertVan: _snapVan.concertVan, pickupTime: _snapVan.pickupTime } } : {}), // with the rest of this input: the whole van booking
           bodyClaimsSlot: _bodyClaimsSlot, bodySlot: { tourId: tourId || null, tourSlotId: tourSlotId || null, bookingDate: bookingDate || null, slotCapacity: slotCapacity || null },
         },
         uid: verifiedBuyerUid || null,
@@ -670,6 +695,7 @@ export default async function handler(req, res) {
       verifiedBuyerUid = saved.uid || null;
       bookingAttribution = saved.body.attribution || null;
       bookingStayCode = sanitizeStayCode(saved.body.stayCode);
+      if (saved.body.van) _snapVan = { ...saved.body.van, tourDate, tourTime }; // also when the order copy broke after the charge had started
       couponDocId = saved.coupon ? saved.coupon.couponDocId : null;
       couponUserId = saved.coupon ? saved.coupon.couponUserId : null;
       _couponOwnerVerified = !!saved.coupon;
@@ -771,7 +797,10 @@ export default async function handler(req, res) {
       return { status: captureRes.status, body, parseError };
     };
     preCapture.attempt = null; // from here a capture POST may be sent — never delete the record on an exception
-    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: forbidCapturePost, lookup: preCaptureLookup });
+    // 공연 전용 밴: 주문은 마감 전에 만들고 청구가 마감 뒤면, 막 결제한 손님이 환불을 못 받는다 → 청구하지 않는다. 보는 자리는 청구 바로 앞 하나뿐.
+    //   그 사이 공연이 바뀌었거나 판매를 멈췄어도 같다. 이미 시작한 청구는 저장된 입력으로 끝까지 처리한다.
+    const refuseCharge = _snapVan === null ? null : () => concertVanChargeRefusal(_snapVan, loadConcerts());
+    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: forbidCapturePost, lookup: preCaptureLookup, refuseCharge });
     if (reconciled.state === 'not_captured') {
       // PR #427 (CY4): capture never happened — r20: the order is voided (or, without proof, its attempt deleted) AND the
       //   coupon reserved by it released in ONE transaction: a voided order can never keep the coupon (isUsed/pendingCapture).
@@ -884,6 +913,7 @@ export default async function handler(req, res) {
             productType: product || '', tourDate: tourDate || '', tourTime: tourTime || '',
             paxCount: paxCount || 0, pickupLocation: pickupLocation || '', dropoffLocation: dropoffLocation || '',
             vehicleType: vehicleType || '', airport: airport || null,
+            ...(_snapVan ? { concertVan: _snapVan.concertVan, pickupTime: _snapVan.pickupTime, customerPhone } : {}),
             // 🔴 F2: 운영자 해결 화면은 **결제된** 슬롯을 봐야 한다 — body 주장이 아니라 스냅샷 바인딩.
             tourId: (_snapSlot && _snapSlot.tourId) || null,
             tourSlotId: (_snapSlot && _snapSlot.slotId) || null,
@@ -986,7 +1016,7 @@ export default async function handler(req, res) {
       bookingRef: orderID,
       orderID,
       captureID,
-      userEmail: (userEmail || '').toLowerCase(),
+      userEmail: typeof userEmail === 'string' ? userEmail.toLowerCase() : '', // a non-text value must not throw after the money moved
       // 검증된 Firebase 토큰 uid (게스트 결제는 null). 포인트 원장의 유일한 uid 출처.
       uid: verifiedBuyerUid || null,
       payerEmail,
@@ -1008,6 +1038,8 @@ export default async function handler(req, res) {
       paxCount: paxCount || 0,
       vehicleType: vehicleType || '',
       customerPhone: customerPhone || '',
+      // 공연 전용 밴: 귀가만 = pickupTime ''(공연 시작을 픽업 시각으로 읽지 않게). 기사 글·메일·바우처가 concertVan 을 읽는다.
+      ...(_snapVan ? { pickupTime: _snapVan.pickupTime, concertVan: _snapVan.concertVan } : {}),
       couponApplied: !!couponApplied,
       memo: memo || '',
       // 2026-06-30 트립닷컴식 예약정보 — 약관동의 메타. 결제 로직 무관, 추적용 보존 (SMS 본인인증 제거 운영자).
@@ -1448,7 +1480,8 @@ export default async function handler(req, res) {
       // 2026-12-11 ①: cleaned booker (form) values for the confirmation screen ('' → screen shows the payer).
       //   Live answer to the paying caller only; the replay record below stays contact-free.
       //   2026-12-20: a member's contact data goes to that member's verified sign-in only.
-      ...(mustHideContact(_recoverySnapshot, _askerUid, intent) ? {} : {
+      //   Concert van made signed out: who paid is not kept, so only the first answer to the browser that ordered shows the payer.
+      ...(mustHideContact(_recoverySnapshot, _askerUid, intent) || (_snapVan && !_snapOwnerUid && (attempt.recovering || !_sameOrderProven)) ? {} : {
         payerEmail,
         payerName,
         bookerName: joinContactName(bookerLastName, bookerFirstName),

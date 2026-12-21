@@ -53,16 +53,15 @@ describe('백엔드 parity — booking 으로 resolveLineItemKrw 가격>0 (P311 
     const item = buildCharterCartItem(st({ service: 'airport_transfer', destinationKey: firstAirportKey }), rp({ productType: pt, priceKRW: 1, payable: true }))!;
     expect(resolveLineItemKrw(SPEC, item.booking)).toBeGreaterThan(0);
   });
-  it('kpop_shuttle_roundtrip: passengers 로 가격>0', () => {
+  it('옛 kpop 셔틀 줄이 담긴 장바구니(브라우저에 남은 것)는 값 없음', () => {
     const item = buildCharterCartItem(st({ service: 'kpop_shuttle' }), rp({ productType: 'kpop_shuttle_roundtrip', priceKRW: 1, payable: true, passengers: 2 }))!;
-    const krw = resolveLineItemKrw(SPEC, item.booking);
-    expect(krw).toBeGreaterThan(0);
-    expect(krw).toBe(2 * SPEC.kpop_shuttle.price_round_trip); // passengers × 단가 (변조 차단 확정)
+    expect(resolveLineItemKrw(SPEC, item.booking)).toBeNull();
+    expect(computeCartTotalKrw(SPEC, [{ id: item.id, booking: item.booking, displayName: item.displayName, addedAt: 1 }], {}).ok).toBe(false);
   });
-  it('computeCartTotalKrw: airport+kpop 합산 ok', () => {
+  it('computeCartTotalKrw: airport+투어 합산 ok', () => {
     const pt = `airport_${String(firstAirportKey).replace(/-/g, '_')}`;
     const a = buildCharterCartItem(st({ service: 'airport_transfer', destinationKey: firstAirportKey }), rp({ productType: pt, priceKRW: 1, payable: true }))!;
-    const b = buildCharterCartItem(st({ service: 'kpop_shuttle' }), rp({ productType: 'kpop_shuttle_roundtrip', priceKRW: 1, payable: true, passengers: 2 }))!;
+    const b = buildCharterCartItem(st({ service: 'day_tour' }), rp({ productType: 'charter_seoul_city', priceKRW: 1, payable: true, passengers: 2 }))!;
     const r = computeCartTotalKrw(SPEC, [
       { id: a.id, booking: a.booking, displayName: a.displayName, addedAt: 1 },
       { id: b.id, booking: b.booking, displayName: b.displayName, addedAt: 2 },

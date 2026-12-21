@@ -6,7 +6,7 @@
  *   → JSON SSOT + 매월 1일 감시 크론(api/_crons/kpop-calendar-check.js) 도입.
  *
  * 이 테스트가 지키는 것:
- *   1. 데이터 무결성 — 필수 필드·날짜 형식·가격·지도 URL
+ *   1. 데이터 무결성 — 필수 필드·날짜 형식·지도 URL (공연 시작 시각·공연장·값 = concert-van-concerts-data.test.ts)
  *   2. SSOT 1벌 — 프론트(.ts)가 크론과 **같은 JSON** 을 본다 (2벌 갈라짐 방지)
  *   3. 감시견 생존 — 크론이 실제 파일을 실제로 읽어낸다 (경로/번들 깨지면 실패)
  *   4. 임계값 동작 — 목록이 마르면 needsUpdate 가 켜진다
@@ -15,8 +15,7 @@ import { describe, it, expect } from 'vitest';
 import rawConcerts from '../../src/data/kpopConcerts.json';
 import { KPOP_CONCERTS, getUpcomingConcerts } from '../../src/data/kpopConcerts';
 import { kpopCalendarTask, splitByDate } from '../../api/_crons/kpop-calendar-check.js';
-import frontSpec from '../../src/data/pricing_spec.json';
-import backSpec from '../../api/_pricing_spec.json';
+
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -26,7 +25,7 @@ describe('kpopConcerts 데이터 무결성', () => {
     expect(rawConcerts.length).toBeGreaterThan(0);
   });
 
-  it('필수 필드·날짜 형식·가격·지도 URL 이 모두 유효하다', () => {
+  it('필수 필드·날짜 형식·지도 URL 이 모두 유효하다', () => {
     for (const c of KPOP_CONCERTS) {
       expect(c.id, 'id').toBeTruthy();
       expect(c.artist, `${c.id}.artist`).toBeTruthy();
@@ -42,15 +41,7 @@ describe('kpopConcerts 데이터 무결성', () => {
       const sorted = [...c.dates].sort();
       expect(c.dates, `${c.id} 날짜 오름차순`).toEqual(sorted);
 
-      expect(c.oneWayPrice, `${c.id}.oneWayPrice`).toBeGreaterThan(0);
-      expect(c.roundTripPrice, `${c.id}.roundTripPrice`).toBeGreaterThan(0);
       expect(c.naverMapUrl, `${c.id}.naverMapUrl`).toMatch(/^https:\/\//);
-
-      // 셔틀 운행한다고 표시했으면 픽업 장소가 반드시 있어야 한다(빈 목록 노출 방지).
-      if (c.shuttleAvailable) {
-        expect(c.pickupPoints.length, `${c.id} 픽업(EN)`).toBeGreaterThan(0);
-        expect(c.pickupPointsKo.length, `${c.id} 픽업(KO)`).toBeGreaterThan(0);
-      }
     }
   });
 
@@ -60,27 +51,7 @@ describe('kpopConcerts 데이터 무결성', () => {
   });
 });
 
-describe('🔴 표시가 == 청구가 (K-pop 셔틀)', () => {
-  // 배너는 공연 데이터의 oneWayPrice/roundTripPrice 를 곱해 **표시**하는데,
-  // 백엔드(createPaypalOrder.js:104-110)는 공연과 무관하게 **항상 pricing_spec 의
-  // kpop_shuttle 값**으로 청구한다. 둘이 어긋나면 손님이 본 금액과 실제 결제액이 달라진다.
-  // 2026-07-25: K-pop 셔틀을 로그인 없는 /charter 에 노출하면서 이 가드를 세운다.
-  const ow = (frontSpec as { kpop_shuttle: { price_one_way: number } }).kpop_shuttle.price_one_way;
-  const rt = (frontSpec as { kpop_shuttle: { price_round_trip: number } }).kpop_shuttle.price_round_trip;
-
-  it('프론트 spec 과 백엔드 spec 의 셔틀 요금이 같다', () => {
-    const b = (backSpec as { kpop_shuttle: { price_one_way: number; price_round_trip: number } }).kpop_shuttle;
-    expect(b.price_one_way).toBe(ow);
-    expect(b.price_round_trip).toBe(rt);
-  });
-
-  it('모든 공연의 표시가가 spec 청구가와 일치한다', () => {
-    for (const c of KPOP_CONCERTS) {
-      expect(c.oneWayPrice, `${c.id} 편도 표시가≠청구가`).toBe(ow);
-      expect(c.roundTripPrice, `${c.id} 왕복 표시가≠청구가`).toBe(rt);
-    }
-  });
-});
+// 표시가 == 청구가: 공연 데이터에는 이제 값이 없다 → concert-van-parity.test.ts 가 화면 값 = 서버 값을 잠근다.
 
 describe('SSOT — 프론트와 크론이 같은 파일을 본다', () => {
   it('KPOP_CONCERTS 가 kpopConcerts.json 과 동일하다', () => {

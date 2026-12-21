@@ -21,8 +21,8 @@ import { describe, it, expect, afterAll, afterEach, vi } from 'vitest';
 import { getUpcomingConcerts } from '../../src/data/kpopConcerts';
 import { kpopCalendarTask } from '../../api/_crons/kpop-calendar-check.js';
 
-/** 마지막 공연일이 2026-08-08 인 항목이 딱 1건 있다 — 이 테스트의 경계 재료. */
-const BOUNDARY_DATE = '2026-08-08';
+/** 마지막 공연일이 2027-04-17 인 항목이 딱 1건 있다 — 이 테스트의 경계 재료. */
+const BOUNDARY_DATE = '2027-04-17';
 
 /** 손님 브라우저가 있을 법한 시간대. 한국(+9)·UTC(0)·미주(음수)·+14 극단까지. */
 const ZONES = ['UTC', 'Asia/Seoul', 'America/New_York', 'Europe/London', 'Pacific/Kiritimati'];
@@ -46,29 +46,29 @@ afterEach(() => { vi.useRealTimers(); process.env.TZ = ORIGINAL_TZ; });
 afterAll(() => { process.env.TZ = ORIGINAL_TZ; });
 
 describe('getUpcomingConcerts — 판정 기준은 KST (손님 시간대 아님)', () => {
-  it('데이터 전제: 마지막 공연일이 2026-08-08 인 공연이 정확히 1건', async () => {
+  it('데이터 전제: 마지막 공연일이 2027-04-17 인 공연이 정확히 1건', async () => {
     const { KPOP_CONCERTS } = await import('../../src/data/kpopConcerts');
     const onBoundary = KPOP_CONCERTS.filter(c => c.dates[c.dates.length - 1] === BOUNDARY_DATE);
     expect(onBoundary.length, '경계 재료가 사라지면 아래 기대값을 다시 계산해야 한다').toBe(1);
   });
 
-  // 2026-08-08T14:59:00Z = KST 2026-08-08 23:59 — 경계 공연이 **한국에서 아직 오늘**.
+  // 2027-04-17T14:59:00Z = KST 2027-04-17 23:59 — 경계 공연이 **한국에서 아직 오늘**.
   it.each(ZONES)('[%s] KST 23:59 에는 당일 공연이 아직 남아 있다', (tz) => {
-    const all = at(tz, '2026-08-08T14:59:00Z', () => getUpcomingConcerts());
+    const all = at(tz, '2027-04-17T14:59:00Z', () => getUpcomingConcerts());
     expect(all.some(c => c.dates[c.dates.length - 1] === BOUNDARY_DATE),
       `${tz}: 한국에서 오늘인 공연이 목록에서 빠졌다`).toBe(true);
   });
 
-  // 2026-08-08T15:17:19Z = KST 2026-08-09 00:17 — CI 가 실제로 실패한 그 순간.
+  // 2027-04-17T15:17:19Z = KST 2027-04-18 00:17 — CI 가 실제로 실패한 그 시각(날짜만 지금 데이터에 맞춤).
   it.each(ZONES)('[%s] KST 자정을 넘기면 어제 공연이 빠진다', (tz) => {
-    const all = at(tz, '2026-08-08T15:17:19Z', () => getUpcomingConcerts());
+    const all = at(tz, '2027-04-17T15:17:19Z', () => getUpcomingConcerts());
     expect(all.some(c => c.dates[c.dates.length - 1] === BOUNDARY_DATE),
       `${tz}: 한국에서 끝난 공연이 아직 남아 있다`).toBe(false);
   });
 
   it.each(ZONES)('[%s] 같은 순간에 시간대가 달라도 결과 수가 같다', (tz) => {
-    const seoul = at('Asia/Seoul', '2026-08-08T15:17:19Z', () => getUpcomingConcerts().length);
-    const here = at(tz, '2026-08-08T15:17:19Z', () => getUpcomingConcerts().length);
+    const seoul = at('Asia/Seoul', '2027-04-17T15:17:19Z', () => getUpcomingConcerts().length);
+    const here = at(tz, '2027-04-17T15:17:19Z', () => getUpcomingConcerts().length);
     expect(here, `${tz}: 손님 시간대에 따라 목록이 달라진다`).toBe(seoul);
   });
 });
@@ -76,7 +76,7 @@ describe('getUpcomingConcerts — 판정 기준은 KST (손님 시간대 아님)
 describe('크론 == 프론트 (시간대 무관)', () => {
   // kpop-calendar-watchdog.test.ts 의 같은 가드가 **UTC 러너에서만** 깨졌다.
   // 여기서는 시간대·시각을 고정해 두 구현이 언제나 같은 답을 내는지 못 박는다.
-  const MOMENTS = ['2026-08-08T14:59:00Z', '2026-08-08T15:17:19Z', '2026-08-09T02:00:00Z'];
+  const MOMENTS = ['2027-04-17T14:59:00Z', '2027-04-17T15:17:19Z', '2027-04-18T02:00:00Z'];
 
   for (const tz of ZONES) {
     for (const iso of MOMENTS) {

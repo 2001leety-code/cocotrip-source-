@@ -54,10 +54,8 @@ describe('P100 — Charter multi-day pricing', () => {
     expect(src).toMatch(/normalized\s*===\s*['"]ai_planner_full['"][\s\S]{0,80}AI_PLANNER_FULL_KRW/);
   });
 
-  it('kpop_shuttle 은 passengers 곱셈만 (durationDays X)', () => {
-    // 2026-06-13: passengers 정규화(Math.floor(Number(passengers)…)) 추가 — 여전히
-    // passengers 곱셈(durationDays 무관)이고 소수/음수 과소청구만 차단.
-    expect(src).toMatch(/kpop_shuttle_oneway[\s\S]{0,260}Math\.floor\(Number\(passengers\)[\s\S]{0,160}price_one_way/);
+  it('공연 전용 밴은 일수를 안 쓴다 (날짜 하나, 차 1대 값)', () => {
+    expect(src).toMatch(/van = checked\.order;[\s\S]{0,200}durationDays = undefined;/);
   });
 
   it('회귀 방지: durationDays 누락 시그너처 부재 + vehicle 4번째 인자 포함', () => {

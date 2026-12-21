@@ -17,8 +17,8 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { WizardState, LodgingLocation, VehicleType, QuoteBreakdown } from './types';
 import { charterEndDateSuffix } from './charterDateSummary';
-import { EXTRA_CHARGES, KPOP_SHUTTLE } from '@/data/charterPricing';
-import { kpopVenueLabel, resolveDestinationKeyLabel } from './destinationDisplayLabels';
+import { EXTRA_CHARGES } from '@/data/charterPricing';
+import { resolveDestinationKeyLabel } from './destinationDisplayLabels';
 import { BUS_INQUIRY_NOTE } from './vehicleInfo';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
 import { getWizardI18n, paxWithUnit } from './wizard-i18n';
@@ -199,13 +199,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
   const totalStr = subtotalKRW > 0 ? formatKRW(subtotalKRW) : '—';
   const usdStr = subtotalKRW > 0 ? formatCharterUSD(subtotalKRW) : '';
   const baseStr = baseChargeKRW > 0 ? formatKRW(baseChargeKRW) : '—';
-  // 5단계 요약 제목 — 내부 이름(seoul-central)·한글 이름 대신 화면 언어 이름. K-pop 은 공연장 이름.
-  const kpopVenue = state.service === 'kpop_shuttle'
-    ? KPOP_SHUTTLE.venues.find((v) => v.name === state.destinationKey)
-    : undefined;
-  const kpopTitle = kpopVenue
-    ? kpopVenueLabel(kpopVenue.nameEn, kpopVenue.name, kpopVenue.locationEn, kpopVenue.location, langCode).title
-    : '';
+  // 5단계 요약 제목 — 내부 이름(seoul-central)·한글 이름 대신 화면 언어 이름.
 
   // 🔧 2026-07-18: 결제 정보 카드 내역 행 — 이전엔 기본요금 1줄+총액만 렌더돼 옵션(면허가이드
   //   ₩300,000 등)·야간할증·멀티데이 할인이 총액에 숨은 채 "₩124,800 인데 총액 ₩424,800" 처럼
@@ -443,7 +437,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
       <div className="rounded-[24px] border border-white/10 bg-white/[0.025] p-3 sm:p-4">
         <BookingInfoForm
           eyebrow={i18n.step5}
-          title={state.destName || kpopTitle || resolveDestinationKeyLabel(state.destinationKey, language, state.destinationCustom)}
+          title={state.destName || resolveDestinationKeyLabel(state.destinationKey, language, state.destinationCustom)}
           dateText={state.startDate ? `${state.startDate}${pickup ? ` ${pickup}` : ''}${charterEndDateSuffix(state)}` : '-'}
           paxText={paxWithUnit(state.paxCount, i18n.maxUnit)}
           isAirport={isAirport}

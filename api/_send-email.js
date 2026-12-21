@@ -23,6 +23,7 @@ import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-l
 import { customerPickupLabel, customerDropoffLabel } from './_shared/place-labels.js';
 import { MAIL_COLOR as C, MAIL_FONT, MAIL_FONT_MONO } from './_shared/mail-theme.js';
 import { memoWithoutAirportNote, memoHasCustomerRequest, productCode, isNoRideBooking, isAirportBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_NOTES } from './_shared/booking-details.js';
+import { concertVanGuestRows, isConcertVanReturn } from './_shared/concert-van.js';
 import { RECONCILIATION_NOTICE } from './_shared/estimate-consent.js';
 import { checkGmailQuota, incrementGmailSentCount, GMAIL_QUOTA_EXCEEDED } from './_shared/gmail-quota.js';
 import { isPreviewSuppressed, isPreviewEmailSuppressedFor, emailSuppressedReceipt } from './_shared/preview-notification-policy.js';
@@ -503,6 +504,7 @@ function confirmationFacts(booking, lang) {
     const luggage = luggageLine(air.luggage);
     if (luggage) details.push([L.luggage, luggage]);
   }
+  details.push(...concertVanGuestRows(booking, lang));
   const date = oneLine(str(booking.tourDate)).trim();
   // 2026-12-19: 저장 코드(SEL_METRO 등)는 손님 언어 이름으로. 'CUSTOM' 만 저장된 옛 예약은 줄을 뺀다(호텔 로비로 안 채움).
   const rawPickup = oneLine(str(booking.pickupLocation)).trim();
@@ -524,6 +526,8 @@ function confirmationFacts(booking, lang) {
     flight: !noRide && FLIGHT_RE.test(flight) ? flight : '',
     terminal: !noRide && TERMINAL_RE.test(terminal) ? terminal : '',
     isAirport,
+    // 공연 전용 밴 귀가: 호텔 픽업이 없다 → "픽업 10분 전 준비"·"호텔 로비 이름 피켓" 안내를 뺀다(탑승 안내는 요약의 귀가 줄).
+    noHotelPickup: isConcertVanReturn(booking),
     guests: booking.paxCount ? L.guestCount(booking.paxCount) : '-',
     asked: !noRide && memoHasCustomerRequest(tourMemo),
     paid: `$${booking.amountUSD || '0'} USD`,
@@ -597,7 +601,7 @@ ${rowsTable(f.details.map(([k, v], i, all) => `<tr><td width="40%" valign="top" 
   // 나이트투어는 이름 피켓 대신 집합 장소 안내(공항 칸이 붙어 와도).
   // 나이트투어는 픽업이 없다 → "픽업 전에"·"픽업 시간 10분 전" 대신 집합 장소용 두 줄.
   // 2026-12-14 (운영자 결정 B): 손님이 요청(추가 옵션·한복·요청사항 글)을 남긴 예약 = 글 없는 "요청 받음" 한 줄. 손님 글은 싣지 않는다.
-  const notes = f.noRide ? [] : [f.asked ? L.requestReceived : null, f.meetAt ? L.driverInfoMeet : L.driverInfo, f.meetAt ? L.noteReadyMeet : L.noteReady, f.meetAt ? L.noteMeet : f.isAirport ? null : L.noteSign, hasPdf ? L.notePdf : null].filter(Boolean);
+  const notes = f.noRide ? [] : [f.asked ? L.requestReceived : null, f.meetAt ? L.driverInfoMeet : L.driverInfo, f.meetAt ? L.noteReadyMeet : f.noHotelPickup ? null : L.noteReady, f.meetAt ? L.noteMeet : f.isAirport || f.noHotelPickup ? null : L.noteSign, hasPdf ? L.notePdf : null].filter(Boolean);
   const before = notes.length ? `
 ${cell('32px 20px 0 20px')}
 <p style="margin:0 0 4px 0;font-size:18px;line-height:24px;font-weight:700;">${L.beforeTitle}</p>

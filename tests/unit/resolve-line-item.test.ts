@@ -20,16 +20,11 @@ describe('resolveKrwAmount — 정본 복제 correctness', () => {
   it('ai_planner_full reference KRW = 13365 at policy rate 1350 (fixed USD remains $9.90)', () => {
     expect(resolveKrwAmount(SPEC, 'ai_planner_full', 1, 1)).toBe(13_365);
   });
-  it('kpop_shuttle = pax × price', () => {
-    expect(resolveKrwAmount(SPEC, 'kpop_shuttle_oneway', 3, 1)).toBe(3 * SPEC.kpop_shuttle.price_one_way);
-  });
-  it('kpop_shuttle passengers sanitize — 소수/음수/0/NaN → 1 (과소청구·음수 차단)', () => {
-    const unit = SPEC.kpop_shuttle.price_one_way;
-    expect(resolveKrwAmount(SPEC, 'kpop_shuttle_oneway', 0.5, 1)).toBe(unit);   // 소수 → 1
-    expect(resolveKrwAmount(SPEC, 'kpop_shuttle_oneway', -2, 1)).toBe(unit);    // 음수 → 1
-    expect(resolveKrwAmount(SPEC, 'kpop_shuttle_oneway', 0, 1)).toBe(unit);     // 0 → 1
-    expect(resolveKrwAmount(SPEC, 'kpop_shuttle_oneway', NaN, 1)).toBe(unit);   // NaN → 1
-    expect(resolveKrwAmount(SPEC, 'kpop_shuttle_roundtrip', 2.9, 1)).toBe(2 * SPEC.kpop_shuttle.price_round_trip); // floor
+  it('옛 kpop_shuttle·공연 전용 밴 = null (장바구니로 안 판다, 2026-12-20)', () => {
+    for (const code of ['kpop_shuttle_oneway', 'kpop_shuttle_roundtrip', 'concert_van_return', 'concert_van_roundtrip']) {
+      expect(resolveKrwAmount(SPEC, code, 2, 1), code).toBeNull();
+      expect(computeCartTotalKrw(SPEC, [{ booking: { productType: code, passengers: 2 } }], {}).ok, code).toBe(false);
+    }
   });
   it('charter × durationDays (P100) + hyphen 정규화', () => {
     const daily = SPEC.daily_tour_prices['seoul-city'].priceKRW;
@@ -120,8 +115,8 @@ describe('computeCartTotalKrw — 합산 + 거부 (P311)', () => {
 });
 
 describe('createPaypalOrder — passenger sanitize + 음수금액 가드 (소스 가드)', () => {
-  it('kpop passengers 를 Math.max(1, Math.floor(Number)) 로 정규화 (소수/음수 과소청구 차단)', () => {
-    expect(createOrderSrc).toMatch(/Math\.max\(1,\s*Math\.floor\(Number\(passengers\)\s*\|\|\s*1\)\)/);
+  it('인원 × 1인 요금 공식이 남아 있지 않다 (옛 kpop 셔틀 삭제, 공연 전용 밴 인원 검사 = concert-van-order.test.ts)', () => {
+    expect(createOrderSrc).not.toMatch(/SPEC\.kpop_shuttle/);
   });
   it('음수/0/NaN 금액 차단: if (!(krwAmount > 0))', () => {
     expect(createOrderSrc).toMatch(/!\(krwAmount\s*>\s*0\)/);

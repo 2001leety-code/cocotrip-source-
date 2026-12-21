@@ -201,7 +201,7 @@ describe('화면 게이트 — 동의 전에는 결제 불가', () => {
     expect(gate).toBeGreaterThan(h);
     expect(btn.slice(h, gate)).not.toMatch(/setLoading\(|authFetch\(|orderRequestInFlight\.current = true/);
     // 2026-12-14: 손님 결제 버튼 = + consentStale (관리자 시험 버튼의 `loading || disabled` 와 헷갈리지 않게 손님 버튼 줄을 잠근다)
-    expect(btn).toMatch(/\/\* 초기 예약 버튼 \*\/\s*<button\s*type="button"\s*disabled=\{loading \|\| disabled \|\| consentStale\}/);
+    expect(btn).toMatch(/\/\* 초기 예약 버튼 \*\/\s*<button\s*type="button"\s*disabled=\{loading \|\| disabled \|\| consentStale\b/);
   });
 });
 

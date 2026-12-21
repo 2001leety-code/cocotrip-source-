@@ -22,10 +22,10 @@ export const WELCOME: Record<Language, string> = {
 };
 
 export const QUICK_QUESTIONS: Record<Language, string[]> = {
-  ko: ['투어 가격이 궁금해요', '공항 픽업 있나요?', 'K-pop 셔틀 정보', '예약 방법'],
-  en: ['Tour prices?', 'Airport pickup?', 'K-pop shuttle?', 'How to book?'],
-  ja: ['ツアー料金は？', '空港送迎は？', 'K-popシャトル？', '予約方法は？'],
-  zh: ['旅游价格？', '机场接送？', 'K-pop班车？', '如何预订？'],
+  ko: ['투어 가격이 궁금해요', '공항 픽업 있나요?', '공연 전용 밴이 뭔가요?', '예약 방법'],
+  en: ['Tour prices?', 'Airport pickup?', 'Van to a concert?', 'How to book?'],
+  ja: ['ツアー料金は？', '空港送迎は？', 'コンサート送迎は？', '予約方法は？'],
+  zh: ['旅游价格？', '机场接送？', '演唱会专车？', '如何预订？'],
 };
 
 export const PLACEHOLDER: Record<Language, string> = {
@@ -74,7 +74,7 @@ export const FAQ_QUICK_REPLIES: Record<Language, { id: string; label: string; q:
   ko: [
     { id: 'price', label: '💰 투어 가격', q: '투어 가격 알려주세요' },
     { id: 'airport', label: '✈️ 공항 픽업', q: '공항 픽업 가능한가요?' },
-    { id: 'kpop', label: '🎤 K-pop 셔틀', q: 'K-pop 콘서트 셔틀 정보 알려주세요' },
+    { id: 'kpop', label: '🎤 공연 전용 밴', q: '공연 전용 밴은 얼마이고 어떻게 예약하나요?' },
     { id: 'refund', label: '💵 환불 정책', q: '환불 정책이 어떻게 되나요?' },
     { id: 'planner', label: '🗺️ AI 플래너', q: 'AI 플래너 무엇이고 가격이 얼마인가요?' },
     { id: 'food', label: '🍽️ 할랄/비건', q: '할랄/비건 식당 안내해 주시나요?' },
@@ -88,7 +88,7 @@ export const FAQ_QUICK_REPLIES: Record<Language, { id: string; label: string; q:
   en: [
     { id: 'price', label: '💰 Tour prices', q: 'How much are your tours?' },
     { id: 'airport', label: '✈️ Airport pickup', q: 'Do you offer airport pickup?' },
-    { id: 'kpop', label: '🎤 K-pop shuttle', q: 'Tell me about K-pop concert shuttles' },
+    { id: 'kpop', label: '🎤 Concert van', q: 'How much is the Concert Private Van and how do I book it?' },
     { id: 'refund', label: '💵 Refund policy', q: 'What is your refund policy?' },
     { id: 'planner', label: '🗺️ AI Planner', q: 'What is the AI Planner and how much?' },
     { id: 'food', label: '🍽️ Halal/vegan', q: 'Do you support halal or vegan options?' },
@@ -102,7 +102,7 @@ export const FAQ_QUICK_REPLIES: Record<Language, { id: string; label: string; q:
   ja: [
     { id: 'price', label: '💰 ツアー料金', q: 'ツアーの料金を教えてください' },
     { id: 'airport', label: '✈️ 空港送迎', q: '空港送迎は可能ですか？' },
-    { id: 'kpop', label: '🎤 K-popシャトル', q: 'K-popコンサートシャトルの情報を教えて' },
+    { id: 'kpop', label: '🎤 貸切バン', q: 'コンサート貸切バンの料金と予約方法を教えてください' },
     { id: 'refund', label: '💵 返金規定', q: '返金規定はどうなっていますか？' },
     { id: 'planner', label: '🗺️ AIプランナー', q: 'AIプランナーとは？料金は？' },
     { id: 'food', label: '🍽️ ハラール/ビーガン', q: 'ハラールやビーガンに対応していますか？' },
@@ -116,7 +116,7 @@ export const FAQ_QUICK_REPLIES: Record<Language, { id: string; label: string; q:
   zh: [
     { id: 'price', label: '💰 旅游价格', q: '请告诉我旅游价格' },
     { id: 'airport', label: '✈️ 机场接送', q: '可以提供机场接送吗？' },
-    { id: 'kpop', label: '🎤 K-pop班车', q: '请告诉我K-pop演唱会班车信息' },
+    { id: 'kpop', label: '🎤 演唱会专车', q: '演唱会专车多少钱？怎么预订？' },
     { id: 'refund', label: '💵 退款政策', q: '退款政策是什么？' },
     { id: 'planner', label: '🗺️ AI规划师', q: 'AI规划师是什么？价格多少？' },
     { id: 'food', label: '🍽️ 清真/素食', q: '是否支持清真或素食？' },

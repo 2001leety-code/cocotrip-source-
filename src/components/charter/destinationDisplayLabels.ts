@@ -76,29 +76,6 @@ const MATRIX_DESTINATION_LABELS: Record<string, LocalizedLabel> = {
   HALLASAN: { ko: '한라산', en: 'Hallasan', ja: '漢拏山', zh: '汉拿山' },
 };
 
-const KPOP_VENUE_LABELS: Record<string, { name: JaZhLabel; location: JaZhLabel }> = {
-  'Inspire Arena': {
-    name: { ja: 'インスパイア・アリーナ', zh: 'INSPIRE综艺馆' },
-    location: { ja: '仁川・永宗島', zh: '仁川永宗岛' },
-  },
-  'Jamsil Olympic Stadium': {
-    name: { ja: '蚕室オリンピック主競技場', zh: '蚕室奥林匹克主体育场' },
-    location: { ja: 'ソウル・松坡', zh: '首尔松坡' },
-  },
-  'KSPO Dome': {
-    name: { ja: 'KSPO DOME（体操競技場）', zh: 'KSPO巨蛋（体操竞技场）' },
-    location: { ja: 'ソウル・松坡', zh: '首尔松坡' },
-  },
-  'Gocheok Sky Dome': {
-    name: { ja: '高尺スカイドーム', zh: '高尺天空巨蛋' },
-    location: { ja: 'ソウル・九老', zh: '首尔九老' },
-  },
-  'Suwon World Cup Stadium': {
-    name: { ja: '水原ワールドカップ競技場', zh: '水原世界杯体育场' },
-    location: { ja: '水原', zh: '水原' },
-  },
-};
-
 function jaZhLabel(
   labels: Record<string, JaZhLabel>,
   key: string,
@@ -193,20 +170,4 @@ export function originCodeLabel(
   const entry = (AIRPORTS_CATALOG as Record<string, CatalogEntry>)[code] || (CITIES_CATALOG as Record<string, CatalogEntry>)[code];
   if (entry) return localizedOriginName(code, language, entry.name_ko, entry.name_en);
   return resolveDestinationKeyLabel(code, language, fallback);
-}
-
-export function kpopVenueLabel(
-  englishName: string,
-  koreanName: string,
-  englishLocation: string,
-  koreanLocation: string,
-  language: CharterLanguage,
-): { title: string; sub: string } {
-  if (language === 'ko') return { title: koreanName, sub: koreanLocation };
-  if (language === 'en') return { title: englishName, sub: englishLocation };
-  const localized = KPOP_VENUE_LABELS[englishName];
-  return {
-    title: localized?.name[language] || englishName,
-    sub: localized?.location[language] || englishLocation,
-  };
 }

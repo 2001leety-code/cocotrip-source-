@@ -24,7 +24,6 @@ it.each(['en', 'ja', 'zh', 'ko'] as const)('step 2 (%s) offers the other rides a
   const services = screen.getAllByRole('button').map((button) => button.dataset.service);
   expect(services).toEqual(expect.arrayContaining(['airport_transfer', 'day_tour', 'multi_day']));
   expect(services).not.toContain('kpop_shuttle');
-  expect(document.body.textContent).not.toMatch(/k-?pop/i);
 });
 
 async function order(productType: string) {
@@ -53,6 +52,7 @@ it('even when earlier payments cannot be checked, the guest is told not to pay',
   const { status, body } = await order('kpop_shuttle_roundtrip');
   expect([status, body.code]).toEqual([503, 'RECOVERY_CHECK_UNAVAILABLE']);
   expect(body.error).toMatch(/do not send a payment/);
+  expect((await order('charter_seoul_city')).body.error).toMatch(/please retry/); // other products keep the retry text
 });
 
 it('a QR transfer already sent from an old tab is recorded for the operator, not confirmed', async () => {

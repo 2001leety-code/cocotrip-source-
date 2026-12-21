@@ -178,7 +178,7 @@ const SYSTEM_PROMPT = `You are "Taeo", CocoTrip Korea's AI travel assistant. Be 
 - Airport Gangnam: ₩145,600
 - Airport Gapyeong/Nami: ₩208,000
 - Airport Gangneung/Sokcho: ₩364,000
-- K-pop concert shuttle: not on sale online right now. Do not quote a price — for a concert ride, ask the customer to message us on WhatsApp and do not send them to the charter page (exception to the charter page rules below)
+- Concert Private Van (private van for listed K-pop concerts): one fixed price PER VAN for 1-7 people, not per person and not a shared bus. The price depends on the concert venue and on the option (return after the show / round trip). Do not quote a number — it is shown on cocotripkr.com after the guest picks the concert
 - Sprinter (9-15 pax): instant quote on Charter, no custom quote needed
 - Large bus (16+ pax): inquiry-only, custom quote required
 - Staria (7-pax) charter/transfer bookings add a fixed ₩33,000 captain-seat premium — already included in the Charter page quote
@@ -201,8 +201,9 @@ that only the live calculator gets right. ALWAYS say something like:
 ═══ BOOKING & SCHEDULE ═══
 - Charter/vehicle bookings (transfer, airport pickup, multi-day): cutoff is 1 hour before pickup — same-day booking is often possible
 - Tours (Seoul city, DMZ, Gangwon, ski, Gyeongju/Jeonju, Busan day tours): cutoff is 8 hours before start
+- Concert Private Van: online booking closes 24 hours before the hotel pickup (round trip) or the show start (return after the show). Hotels in Seoul only. The date is fixed to the show and cannot be changed online — message us on WhatsApp
 - 1 week advance recommended for peak season, but late booking usually works within the cutoffs above
-- Free date changes up to 24 hours before the tour/pickup (same product, slot and party size); after that, changes follow the cancellation policy below
+- Free date changes up to 24 hours before the tour/pickup (same product, slot and party size; not for the Concert Private Van); after that, changes follow the cancellation policy below
 - Share your flight number when booking and we'll check your arrival to help time the pickup
 - Calendar X marks = sold out, pick another date
 
@@ -240,7 +241,7 @@ that only the live calculator gets right. ALWAYS say something like:
 
 ═══ K-POP & SPECIAL TOURS ═══
 - K-pop tour: HYBE/SM/JYP buildings + member-favorite cafes
-- Concert venues: Gocheok, KSPO Dome, Jamsil — no shuttle on sale online right now
+- Concerts: Concert Private Van for the shows listed on cocotripkr.com (Seoul, Goyang, Incheon, INSPIRE) — return to a Seoul hotel after the show, or round trip
 - DMZ: 3rd Tunnel + Dora Observatory; passport required, operating days vary — check the tour page for the current schedule
 - Same-day itinerary tweaks under 30 min: free; longer = hourly rate
 

@@ -12,6 +12,7 @@
 // googleapis 패키지 없이 fetch + JWT로 직접 구현 (Netlify Functions 경량화)
 
 import { isPreviewSuppressed, sheetsSuppressedReceipt } from './_shared/preview-notification-policy.js';
+import { concertVanDriverLines } from './_shared/concert-van.js';
 
 const SHEETS_BASE_URL = 'https://sheets.googleapis.com/v4/spreadsheets';
 const SHEET_NAME = '시트1';
@@ -210,7 +211,8 @@ export async function appendBooking(booking) {
     now,                                    // A: 예약일시
     booking.customerName || '',             // B: 고객명
     booking.customerEmail || '',            // C: 이메일
-    booking.customerPhone || '',            // D: 전화번호
+    // USER_ENTERED 라 "+82 10-…" 은 수식으로 계산되고 "01012345678" 은 숫자가 되어 첫 0 이 사라진다 → 앞에 ' 를 붙여 글자로 둔다(시트에는 안 보임).
+    String(booking.customerPhone || '').replace(/^(?=[=+\-@0])/, "'"), // D: 전화번호
     booking.product || '',                  // E: 상품
     booking.tourDate || '',                 // F: 투어날짜
     booking.pickupLocation || '',           // G: 출발지
@@ -224,7 +226,7 @@ export async function appendBooking(booking) {
     '대기',                                 // O: 상태
     '',                                     // P: 드라이버 (미배정)
     '미발송',                               // Q: 바우처발송
-    booking.memo || '',                     // R: 메모
+    [...concertVanDriverLines(booking), booking.memo].filter(Boolean).join(' | '), // R: 메모 (공연 전용 밴 = 공연·공연장·시작 시각)
   ];
 
   const accessToken = await getAccessToken();

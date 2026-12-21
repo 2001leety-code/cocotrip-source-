@@ -122,6 +122,8 @@ export function productDisplayLabel(productType) {
     cart:                    '장바구니 (다건 예약)',
     kpop_shuttle_oneway:     'K팝 셔틀 (편도)',
     kpop_shuttle_roundtrip:  'K팝 셔틀 (왕복)',
+    concert_van_return:      '공연 전용 밴 (공연 뒤 귀가)',
+    concert_van_roundtrip:   '공연 전용 밴 (왕복)',
     charter_seoul_city:      '전세 투어 (서울 시내)',
     charter_seoul_suburb:    '전세 투어 (서울 근교)',
     charter_dmz:             '전세 투어 (DMZ)',
@@ -171,14 +173,6 @@ export function resolveKrwAmount(productType, passengers) {
   // charter_custom_estimate — body의 customAmountKRW 사용. 호출처가 직접 처리하므로
   // 여기선 null 반환 (호출처가 isCustomEstimateProduct로 분기 후 별도 처리).
   if (normalized === CUSTOM_ESTIMATE_PRODUCT) return null;
-
-  // K-pop 셔틀 — 인원수 곱셈
-  if (normalized === 'kpop_shuttle_oneway') {
-    return (passengers || 1) * spec.kpop_shuttle.price_one_way;
-  }
-  if (normalized === 'kpop_shuttle_roundtrip') {
-    return (passengers || 1) * spec.kpop_shuttle.price_round_trip;
-  }
 
   // 당일 전세 투어
   if (CHARTER_MAP[normalized]) {

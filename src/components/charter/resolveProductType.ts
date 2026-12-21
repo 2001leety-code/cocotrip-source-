@@ -1,6 +1,6 @@
 // resolveProductType — wizard state → PayPal productType 매핑 + 가격
 // createPaypalOrder.js의 CHARTER_MAP/COMBO_MAP와 1:1로 동기화됨.
-import { AIRPORT_TRANSFER_PRICES, DAILY_TOUR_PRICES, KPOP_SHUTTLE, CAPTAIN_PREMIUM_KRW, dayTourVehicleKrw } from '@/data/charterPricing';
+import { AIRPORT_TRANSFER_PRICES, DAILY_TOUR_PRICES, CAPTAIN_PREMIUM_KRW, dayTourVehicleKrw } from '@/data/charterPricing';
 import { calcMultiDayCharterKrw, lookupMatrixKm } from '@/lib/multidayQuote';
 import { calcTourQuote, captainPremiumKrwFor as tourCaptainPremiumKrwFor } from '@/lib/tourQuote';
 import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
@@ -136,20 +136,6 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
       passengers: pax,
       // staria/staria_9/sprinter 즉시결제. 2026-12-07: 서버가 같은 차량값(고정값 우선, 없으면 × 배수)을 직접 센다.
       payable: vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter',
-    };
-  }
-
-  // K-pop 셔틀 — 왕복 기본, per-vehicle 가격 (createPaypalOrder.js는 인원수 × 단가지만 위저드는 차량 단일가 사용)
-  if (state.service === 'kpop_shuttle') {
-    // 운영자 P0-Q4 (2026-05-12): Bus 가격 숨김.
-    if (vehicle === 'bus') {
-      return { productType: null, priceKRW: null, passengers: pax, payable: false, reason: 'Bus 별도 견적 (협의)' };
-    }
-    return {
-      productType: 'kpop_shuttle_roundtrip',
-      priceKRW: pax * KPOP_SHUTTLE.priceRoundTrip,
-      passengers: pax,
-      payable: true,
     };
   }
 

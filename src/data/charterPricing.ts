@@ -200,25 +200,6 @@ export const EXTRA_CHARGES = {
   vatPercent: (spec.extra_charges as Record<string, unknown>).vat_percent as number | undefined,
 };
 
-// ────────────────────────────────────────
-// K-pop 콘서트 셔틀 요금
-// ────────────────────────────────────────
-export const KPOP_SHUTTLE = {
-  priceOneWay: spec.kpop_shuttle.price_one_way,
-  priceRoundTrip: spec.kpop_shuttle.price_round_trip,
-  maxPassengers: spec.kpop_shuttle.max_passengers,
-  pricePerVehicle: spec.kpop_shuttle.price_per_vehicle,
-  vehicleType: spec.vehicles.staria.name_ko,
-  includes: spec.kpop_shuttle.includes_ko as string[],
-  venues: (spec.kpop_shuttle.venues as Array<{
-    name_ko: string; name_en: string; location_ko: string; location_en: string;
-  }>).map(v => ({
-    name: v.name_ko, nameEn: v.name_en,
-    location: v.location_ko, locationEn: v.location_en,
-  })),
-  pickupPoints: spec.kpop_shuttle.pickup_points_ko as string[],
-};
-
 // 전세차량 기본 요금 (공항 픽업 편도)
 export const CHARTER_BASE_PRICE = spec.charter_base_price;
 

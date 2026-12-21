@@ -16,6 +16,7 @@ import { wttrLangParam, pickWeatherDesc, pickWeatherIcon } from '@/lib/weatherDe
 import type { Translations } from '@/i18n';
 import { ExampleItinerariesSection } from './ExampleItinerariesSection';
 import { formatAiPlannerUsd } from '@/lib/aiPlannerPrice';
+import { CONCERT_VAN_ON } from '@/lib/concertVanFlag';
 
 interface MobileHomeProps {
   t: Translations;
@@ -92,7 +93,8 @@ export function MobileHome({ t: _t }: MobileHomeProps) {
   const svcButtons = [
     { icon: Car, label: m.svcCharter || 'Charter', sub: m.svcCharterSub || 'Vehicle', link: '/charter', color: '#B668FC' },
     { icon: Sparkles, label: m.svcPlanner || 'Trip Planner', sub: m.svcPlannerSub || 'Itinerary', link: '/planner', color: '#FF6B9D' },
-    { icon: Music2, label: m.svcKpop || 'K-pop', sub: m.svcKpopSub || 'Shuttle', link: '/charter', color: '#C850C0' },
+    // 공연 전용 밴이 꺼져 있으면(기본, src/lib/concertVanFlag.ts) 카드도 없다.
+    ...(CONCERT_VAN_ON ? [{ icon: Music2, label: m.svcKpop || 'K-pop', sub: m.svcKpopSub || 'Concert van', link: '/charter#concert-van', color: '#C850C0' }] : []),
   ];
 
   const trustBadges = [
@@ -240,7 +242,7 @@ export function MobileHome({ t: _t }: MobileHomeProps) {
 
       {/* SERVICE BUTTONS — taller cards, calmer (no float/glow), better
           touch target. Hover-only subtle border highlight. */}
-      <section className="grid grid-cols-3 gap-3 px-4 mt-5">
+      <section className={`grid ${svcButtons.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} gap-3 px-4 mt-5`}>
         {svcButtons.map((svc) => {
           const Icon = svc.icon;
           return (

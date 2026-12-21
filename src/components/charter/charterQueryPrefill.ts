@@ -10,7 +10,7 @@ import type { WizardState, OriginCode, ServiceMode } from './types';
 export const VALID_ORIGINS: OriginCode[] = ['ICN','GMP','PUS','CJU','TAE','CJJ','MWX','KWJ','RSU','USN','SEL_METRO','BUS_METRO','CUSTOM'];
 export const VALID_SERVICES: ServiceMode[] = ['airport_transfer','day_tour','multi_day','transfer'];
 
-/** Links shared while the wizard still sold the K-pop shuttle: they open the wizard empty. */
+/** Links shared while the wizard still sold the K-pop shuttle: they open the concert van section (ConcertVanSection), not the wizard. */
 const OLD_CONCERT = 'kpop_shuttle';
 
 // URLSearchParams 또는 { get(key) } 형태면 무엇이든 받는다 (테스트 용이성).

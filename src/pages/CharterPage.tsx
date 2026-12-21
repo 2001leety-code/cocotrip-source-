@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { MessageCircle, Mail, ArrowLeft, Car, Bus, AlertTriangle, Check, Clock, Sparkles, Plane, Luggage, Timer } from 'lucide-react';
+import { MessageCircle, Mail, ArrowLeft, ArrowRight, Car, Bus, AlertTriangle, Check, Clock, Sparkles, Plane, Luggage, Timer } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '@/hooks/useLanguage';
 import { PayConsentNote } from '@/components/booking/PayConsentNote';
@@ -16,10 +16,10 @@ import {
 } from '@/data/charterPricing';
 import { CalendarPicker } from '@/components/PlannerForm';
 import { PayPalBookingButton } from '@/components/PayPalBookingButton';
-import { KpopShuttleBanner } from '@/components/KpopShuttleBanner';
 import { CharterIntroModal } from '@/components/CharterIntroModal';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { MobileSelectDrawer } from '@/components/MobileSelectDrawer';
+import { CONCERT_VAN_ON } from '@/lib/concertVanFlag';
 
 // ── 타입 ──────────────────────────────────────────────
 type VehicleType = 'staria' | 'sprinter' | 'bus';
@@ -63,7 +63,7 @@ export default function CharterPage() {
 
   usePageMeta({
     title: t.pageMeta?.charter?.title ?? 'Charter Vehicle — Airport Pickup & Day Tours',
-    description: t.pageMeta?.charter?.description ?? 'Book private charter vehicles in Korea. Airport transfers, day tours, K-pop concert shuttles. Hyundai Staria, Sprinter, Bus available.',
+    description: t.pageMeta?.charter?.description || 'Book private charter vehicles in Korea. Airport transfers, day tours, concert private vans. Hyundai Staria, Sprinter, Bus available.',
     ogImage: '/hero-seoul-real.webp',
   });
 
@@ -152,7 +152,7 @@ export default function CharterPage() {
     { id: 'airport',  label: c.serviceAirport ?? '공항 픽업/샌딩' },
     { id: 'daily',    label: c.serviceDaily ?? '일일 투어' },
     { id: 'multiday', label: c.serviceMultiday ?? '다일 투어' },
-    { id: 'kpop',     label: c.serviceKpop ?? 'K-pop 셔틀' },
+    ...(CONCERT_VAN_ON ? [{ id: 'kpop', label: c.serviceKpop || '공연 전용 밴' }] : []),
     { id: 'other',    label: c.serviceOther ?? '기타 문의' },
   ];
 
@@ -183,7 +183,7 @@ export default function CharterPage() {
           <h1 className={`customer-charter-title text-2xl sm:text-3xl font-bold leading-tight mb-2 ${isMobile ? 'm-shimmer-text' : 'text-white'}`}>
             {c.heroTitle ?? '코코트립 전세차량 견적'}
           </h1>
-          <p className="text-white/50 text-sm customer-charter-lead">{c.heroSubtitle ?? '공항 픽업 · 일일 투어 · K-pop 셔틀 · 단체 투어'}</p>
+          <p className="text-white/50 text-sm customer-charter-lead">{c.heroSubtitle || '공항 픽업 · 일일 투어 · 공연 전용 밴 · 단체 투어'}</p>
           {/* 이용 방법은 자동으로 띄우지 않고 원하는 사람만 연다 (2026-08-01, CharterIntroModal 주석 참조). */}
           <div className="mt-3"><CharterIntroModal /></div>
         </div>
@@ -254,8 +254,12 @@ export default function CharterPage() {
           </div>
         </div>
 
-        {/* ── K-pop 셔틀 배너 (단독 표시) ── */}
-        {service === 'kpop' && <KpopShuttleBanner p={p} />}
+        {/* ── 공연 전용 밴: 파는 곳은 /charter 의 공연 칸 하나 ── */}
+        {service === 'kpop' && (
+          <Link to="/charter#concert-van" className="flex min-h-[44px] items-center justify-between gap-3 rounded-xl border border-white/15 px-4 py-3 text-sm font-medium text-white">
+            {t.concertVan.title}<ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+          </Link>
+        )}
 
         {/* ── 3. 상세 정보 (K-pop 아닐 때만 표시) ── */}
         {service !== 'kpop' && (
@@ -336,8 +340,6 @@ export default function CharterPage() {
               </div>
             </div>
           )}
-
-          {/* K-pop 셔틀 섹션은 위 KpopShuttleBanner로 대체됨 */}
 
           {/* 다일 / 기타 안내 */}
           {(service === 'multiday' || service === 'other') && (

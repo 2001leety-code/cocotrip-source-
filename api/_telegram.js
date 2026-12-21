@@ -13,6 +13,8 @@ import { productDisplayLabel } from './_shared/pricing.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME } from './_shared/booking-details.js';
+import { concertVanDriverLines } from './_shared/concert-van.js';
+import { escapeTelegram } from './_shared/escape.js';
 
 const TELEGRAM_API = 'https://api.telegram.org';
 
@@ -175,6 +177,8 @@ export async function sendDispatchAlert(booking) {
     : [booking.pickupLocation, booking.dropoffLocation].filter(Boolean).join(' → ') || '-';
   // 손님 바우처·메일에 찍히는 시각과 같은 값(HH:MM 꼴만 통과). 없으면 줄 없음.
   const pickupTime = bookingPickupTime(booking);
+  // 공연 전용 밴: 경로 한 줄 대신 공연 시작·공연장·호텔 줄(기사 배차 글과 같은 줄).
+  const van = concertVanDriverLines(booking);
 
   const msg = `🚐 <b>신규 배차 요청</b>
 
@@ -186,7 +190,7 @@ export async function sendDispatchAlert(booking) {
 날짜: <b>${booking.tourDate || '-'}</b>${pickupTime ? `\n시간: <b>${pickupTime}</b>` : ''}
 인원: ${booking.paxCount || '-'}명
 차종: ${booking.vehicleType || '-'}
-경로: ${route}${airportSectionHtml(booking.airport)}${booking.memo ? `\n\n📝 메모\n${booking.memo}` : ''}
+${van.length ? escapeTelegram(van.join('\n')) : `경로: ${route}`}${airportSectionHtml(booking.airport)}${booking.memo ? `\n\n📝 메모\n${booking.memo}` : ''}
 
 ⏰ ${kst}`;
 

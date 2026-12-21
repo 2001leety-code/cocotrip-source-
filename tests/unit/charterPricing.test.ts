@@ -187,14 +187,14 @@ function couponMatchesProduct(productScope: string | null | undefined, productTy
     return pt.startsWith('charter_') ||
            pt.startsWith('combo_airport_') ||
            pt.startsWith('airport_') ||
-           pt.startsWith('kpop_shuttle_') ||
+           pt.startsWith('concert_van_') ||
            pt.startsWith('tour_package');
   }
   if (scope === 'charter') {
     return pt.startsWith('charter_') ||
            pt.startsWith('combo_airport_') ||
            pt.startsWith('airport_') ||
-           pt.startsWith('kpop_shuttle_');
+           pt.startsWith('concert_van_');
   }
   if (scope === 'tour_package' || scope === 'tour-package') {
     return pt.startsWith('tour_package');
@@ -690,14 +690,10 @@ describe('B-CHT12 — Bus 협의 (가격 숫자 노출 차단) + staria_9 결제
     expect(resolved.productType).toBeNull();
   });
 
-  it('staria_9 + kpop_shuttle → payable=true (셔틀 정액, 캡틴 미적용)', () => {
-    const resolved = resolveProductType({
-      ...baseState,
-      vehicle: 'staria_9',
-      service: 'kpop_shuttle',
-    });
-    expect(resolved.payable).toBe(true);
-    expect(resolved.priceKRW).toBeGreaterThan(0);
+  it('옛 kpop_shuttle 은 위저드에서 결제 안 됨 + 값 없음 (2026-12-20, 공연 전용 밴은 공연 화면에서)', () => {
+    const state = { ...baseState, vehicle: 'staria_9' as const, service: 'kpop_shuttle' as unknown as typeof baseState.service }; // saved by an old screen
+    expect(resolveProductType(state)).toMatchObject({ payable: false, priceKRW: null, productType: null });
+    expect(calculateQuote(state)).toMatchObject({ needsCustomQuote: true, vehicleChargeKRW: 0 });
   });
 
   it('Bus + airport_transfer calculateQuote → needsCustomQuote=true + vehicleChargeKRW=0', () => {

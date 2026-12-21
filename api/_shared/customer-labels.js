@@ -28,6 +28,8 @@ const PRODUCTS = {
   charter_busan: n('부산 데이 차터', 'Busan Day Charter', '釜山デイチャーター', '釜山一日包车'),
   kpop_shuttle_oneway: n('K-pop 셔틀 (편도)', 'K-pop Shuttle (One-way)', 'K-popシャトル(片道)', 'K-pop班车 (单程)'),
   kpop_shuttle_roundtrip: n('K-pop 셔틀 (왕복)', 'K-pop Shuttle (Round-trip)', 'K-popシャトル(往復)', 'K-pop班车 (往返)'),
+  concert_van_return: n('공연 전용 밴 (공연 뒤 귀가)', 'Concert Private Van (Return after the show)', 'コンサート貸切バン（帰りのみ）', '演唱会专车（散场返程）'),
+  concert_van_roundtrip: n('공연 전용 밴 (왕복)', 'Concert Private Van (Round trip)', 'コンサート貸切バン（往復）', '演唱会专车（往返）'),
   combo_airport_seoul: n('서울 콤보 패키지', 'Seoul Combo Package', 'ソウルコンボパッケージ', '首尔组合套餐'),
   combo_airport_nami: n('서울 + 남이섬 콤보', 'Seoul + Nami Combo', 'ソウル + 南怡島コンボ', '首尔 + 南怡岛组合'),
   combo_airport_dmz: n('DMZ 콤보', 'DMZ Combo', 'DMZコンボ', 'DMZ 套餐'),

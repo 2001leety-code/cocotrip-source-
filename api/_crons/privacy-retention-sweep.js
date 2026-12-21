@@ -52,8 +52,14 @@ function makeRun({ db, nowMs, mode, clock }) {
     outOfTime: () => clock() > run.targetDeadline,
     /** 시간 몫을 다 써서 멈춘 대상 — 끝까지 못 봤으니 그 대상이 채우는 목록(heldMoodDates 등)도 믿지 않는다. */
     stopped: new Set(),
-    /** 시간 몫을 다 써서 멈춤 — 그 대상 개수는 빠진 것이지 0 이 아니다. */
-    stop(target) { run.stopped.add(target); run.tally(target, 'timedOut'); },
+    /** 멈춘 대상 → { from: 마지막으로 끝낸 자리(null = 첫 문서 전), until·wrap, redo: { 보다 멈춘 문서 번호: 그 문서의 첫 셈 } } — 다시 보기는 그 뒤부터(scan, retryStopped). */
+    resume: {},
+    /** 어제 멈춘 자리(상태 문서 cursors) — 오늘 첫 훑기는 그 뒤부터 보고 처음으로 돌아가 그 자리까지(scan). */
+    cursors: {},
+    /** 오늘 멈춘 자리 — 상태 문서에 남겨 내일 이어 본다. 한 바퀴를 다 돌았거나 오류 난 대상은 없음(내일 처음부터). */
+    nextCursors: {},
+    /** 시간 몫을 다 써서 멈춤 — 그 대상 개수는 빠진 것이지 0 이 아니다. 한 번 멈춘 대상은 한 번만 센다. */
+    stop(target) { if (run.stopped.has(target)) return; run.stopped.add(target); run.tally(target, 'timedOut'); },
     tally(target, key, n = 1) { const c = (counts[target] ||= {}); c[key] = (c[key] || 0) + n; },
     /** 지울 것 하나를 센다. 실제로 써도 되면 true(삭제 모드 + 하루 상한·시간 안). 속도 제한 표는 따로 센 상한. */
     claim(target, { rateLimit = false } = {}) {
@@ -61,7 +67,10 @@ function makeRun({ db, nowMs, mode, clock }) {
       if (mode !== 'delete') return false;
       const key = rateLimit ? 'rateLimitWrites' : 'writes';
       const cap = rateLimit ? RATE_LIMIT_DAILY_CAP : DAILY_WRITE_CAP;
-      if (run[key] >= cap || run.outOfTime()) { run.tally(target, 'deferred'); return false; }
+      if (run[key] >= cap) { run.tally(target, 'deferred'); return false; }
+      // 시간 때문에 못 쓴 것은 그 대상을 멈춘 것으로 센다 — 마지막 문서였어도 다시 보기에 들어가고 결과가 PARTIAL 이 되게(Astra 30).
+      // 다른 이름으로 세는 셈(cart_orders_unpaid 등)은 그 셈을 하는 작업(cart_orders)을 멈춘다 — 다시 보기는 작업 이름으로 고른다(Astra 31).
+      if (run.outOfTime()) { run.tally(target, 'deferred'); run.stop(JOB_OF[target] || target); return false; }
       run[key] += 1;
       return true;
     },
@@ -90,22 +99,95 @@ async function scrubPaths(run, target, ref, paths) {
 
 /**
  * 범위 쿼리를 끝까지 넘겨 본다. 문서 하나가 오류를 내도 그 문서만 건너뛴다(docError).
- * ponytail: 매일 전체 훑기 — 지난 문서가 수만 건이 되면 커서 저장으로 바꿀 것.
+ * 시간 몫에 걸려 멈추면 마지막으로 끝낸 문서를 run.resume 에 남기고, 같은 실행의 다시 보기는 그 뒤부터 본다(Astra 30:
+ * 처음부터 다시 읽으면 앞 문서들 조회에 남은 시간을 다 써 기한 지난 뒤 문서까지 못 간다). 문서를 보던 중에 멈추면
+ * (claim 이 시간 때문에 못 씀) 그 문서 번호와 그 문서가 더한 셈을 남긴다 — 다시 보기는 그 문서부터 보고, 실제로 그 문서를 볼 때만 그 셈을 뺀다.
+ *
+ * 날을 넘는 이어 보기(전체 검토 2026-12-21, 운영자 "밴 켜기 전에"): 멈춘 자리를 상태 문서(cursors)에 남기고, 다음 날은
+ * 그 뒤부터 끝까지 본 다음 처음으로 돌아가 그 자리까지 본다. 앞쪽에 오래 남는 문서(확인 안 끝난 결제 사본 등)가 많아
+ * 하루 몫을 다 먹어도 날마다 앞으로 나아가니, 뒤쪽 문서가 매일 같은 곳에서 멈춰 기한을 넘기지 않는다.
+ * 한 바퀴를 다 돌면 자리를 지운다(다음 날은 처음부터). carry=false(속도 제한 표)는 남기지 않는다 — 범위 안 문서가 모두 기한이 지나 늘 지우며 나아간다.
  */
-async function scan(run, target, query, orderField, onDoc) {
-  let last = null;
+async function scan(run, target, query, orderField, onDoc, { carry = true } = {}) {
+  const byId = typeof orderField !== 'string';
+  const ordered = byId ? query.orderBy(orderField) : query.orderBy(orderField).orderBy(FieldPath.documentId());
+  const entry = run.resume[target];
+  const saved = carry && !entry ? run.cursors[target] : null;
+  // from = 여기부터(doc = 같은 실행에서 끝낸 문서, at/after = 어제 멈춘 자리), until = 처음으로 돌아간 뒤 여기까지, wrap = 끝에 닿으면 처음으로 돌아가 여기까지.
+  let from = entry ? entry.from : saved;
+  let until = entry ? entry.until : null;
+  let wrap = entry ? entry.wrap : saved;
+  // 보다 멈춘 문서마다 그 문서가 더한 첫 셈 — 그 문서를 실제로 다시 볼 때만 뺀다. 그 전에 또 멈추거나 앞에 새 문서가
+  // 끼어 그것을 먼저 봐도 첫 셈(due·deferred)은 남는다(Astra 31·32). ponytail: 그 사이 지워진 문서의 첫 셈은 남는다(세기만 많음).
+  const redo = { ...(entry?.redo || {}) };
+  delete run.resume[target];
+  if (carry) delete run.nextCursors[target];
+  const pause = (doc, before) => {
+    if (doc) redo[doc.id] = addedCounts(before, countsOf(run, target));
+    run.resume[target] = { from, until, wrap, redo };
+    const next = carry && from ? (from.doc ? cursorOf(from.doc, orderField) : from) : null;
+    if (next) run.nextCursors[target] = next;
+    run.stop(target);
+  };
   for (;;) {
-    if (run.outOfTime()) return run.stop(target);
-    let q = query.orderBy(orderField).limit(PAGE);
-    if (last) q = q.startAfter(last);
+    if (run.outOfTime()) return pause();
+    let q = ordered.limit(PAGE);
+    if (from) q = from.doc ? q.startAfter(from.doc) : from.at ? q.startAt(...from.at) : q.startAfter(...from.after);
+    if (until) q = until.at ? q.endBefore(...until.at) : q.endAt(...until.after);
     const snap = await q.get();
     for (const doc of snap.docs) {
-      if (run.outOfTime()) return run.stop(target);
+      if (run.outOfTime()) return pause();
+      if (redo[doc.id]) { dropCounts(run, target, redo[doc.id]); delete redo[doc.id]; }
+      const before = countsOf(run, target);
       try { await onDoc(doc, doc.data() || {}); } catch (error) { docFailed(run, target, error); }
+      if (run.stopped.has(target)) return pause(doc, before);
+      from = { doc };
     }
-    if (snap.docs.length < PAGE) return;
-    last = snap.docs[snap.docs.length - 1];
+    if (snap.docs.length < PAGE) {
+      if (!wrap) return;
+      // 어제 자리 뒤를 끝까지 봤다 → 처음으로 돌아가 그 자리까지.
+      from = null; until = wrap; wrap = null;
+    }
   }
+}
+
+/**
+ * 다음 날 이어 볼 자리. 날짜(YYYY-MM-DD)처럼 같은 값이 많은 칸·문서 번호 순은 문서 번호까지 남기고(그 뒤부터),
+ * 시각 칸은 시각만 남긴다(그 시각부터, 같은 시각 문서는 한 번 더 봄) — 문서 번호가 이메일 해시인 표(preview_leads)의
+ * 번호를 지운 뒤에도 상태 문서에 남기지 않게.
+ */
+const COARSE_ORDER = Object.freeze(['tourDate', 'dateStart', 'date', 'month']);
+/** 상태 문서에서 읽은 자리 — 꼴이 맞는 것만(at 값 하나, after 값 하나~둘). 이상한 것은 버리고 처음부터. */
+function savedCursors(saved) {
+  const ok = c => c && typeof c === 'object'
+    && ((Array.isArray(c.at) && c.at.length === 1 && c.at[0] != null && !c.after)
+      || (Array.isArray(c.after) && c.after.length >= 1 && c.after.length <= 2 && c.after.every(v => v != null) && !c.at));
+  return Object.fromEntries(Object.entries(saved).filter(([, c]) => ok(c)).map(([t, c]) => [t, c.at ? { at: c.at } : { after: c.after }]));
+}
+function cursorOf(doc, orderField) {
+  if (typeof orderField !== 'string') return { after: [doc.id] };
+  const value = (doc.data() || {})[orderField];
+  if (value === undefined || value === null) return null; // 범위 쿼리라 늘 있지만, 없으면 남기지 않는다(다음 날 처음부터)
+  return COARSE_ORDER.includes(orderField) ? { after: [value, doc.id] } : { at: [value] };
+}
+
+const countNames = target => [target, ...(TALLIES_INTO[target] || [])];
+const countsOf = (run, target) => countNames(target).map(name => ({ ...(run.counts[name] || {}) }));
+const KEPT_KEYS = () => [...DONE_KEYS, ...ERROR_KEYS, 'timedOut'];
+/** 문서 하나가 더한 셈(after − before) — 이미 한 쓰기·오류·멈춤 셈은 빼지 않으니 넣지 않는다. */
+function addedCounts(before, after) {
+  return after.map((now, i) => Object.fromEntries(Object.entries(now)
+    .filter(([key, n]) => !KEPT_KEYS().includes(key) && n > (before[i][key] || 0))
+    .map(([key, n]) => [key, n - (before[i][key] || 0)])));
+}
+/** 다시 보는 문서의 첫 셈을 뺀다 — 이번에 다시 센다(두 번 세지 않게). */
+function dropCounts(run, target, added) {
+  countNames(target).forEach((name, i) => {
+    const c = run.counts[name];
+    if (!c) return;
+    for (const [key, n] of Object.entries(added[i] || {})) { c[key] = (c[key] || 0) - n; if (c[key] <= 0) delete c[key]; }
+    if (!Object.keys(c).length) delete run.counts[name];
+  });
 }
 
 /**
@@ -172,9 +254,14 @@ async function sweepPaymentCopy(run, T, query, orderField, under, hold, keys = R
   await scan(run, T, query, orderField, async (doc, d) => {
     const paths = R.findKeyPaths(d, keys, { under, maxDepth: 1 });
     if (!paths.length) return run.tally(T, 'alreadyClean');
+    const body = under.reduce((node, key) => (node && typeof node === 'object' ? node[key] : undefined), d) || {};
+    // 사본 자신의 날짜로 아직 기한 전이면 결제·예약을 읽지 않고 넘긴다(Astra 29): 아래 끝날은 이 날짜를 포함한 가장 늦은 날이라
+    // 이 날짜보다 앞설 수 없다(주문 사본의 끝날 = 이 문서의 dateEnd). 공연이 먼 밴 주문이 매일 조회를 반복해 시간 몫을 먹고
+    // 기한 지난 주문까지 못 가는 일을 막는다. 날짜가 없거나 이미 기한이 지났으면 아래 확인을 그대로 한다.
+    const known = R.tripEndYmd(null, [body.tourDate, T === 'paypal_order_snapshots' ? d.dateEnd : null]);
+    if (known && !R.isDue(known, MONTH, run.nowMs)) return run.tally(T, 'notYet');
     const reason = await hold(d, doc.id);
     if (reason) return run.tally(T, reason);
-    const body = under.reduce((node, key) => (node && typeof node === 'object' ? node[key] : undefined), d) || {};
     const booking = await findBookingByOrderId(run, doc.id);
     // 환불·취소 진행 중인 예약은 예약 문서도 남기므로 그 결제 사본도 남긴다.
     if (booking && !R.bookingSettled(booking.data.status)) return run.tally(T, 'heldBookingStatus');
@@ -388,7 +475,7 @@ async function sweepRateLimitDocs(run, T, { query, orderField, period, baseOf })
       if (!run.claim(T, { rateLimit: true })) return;
       refs.push(doc.ref);
       if (refs.length >= PAGE) await flush();
-    });
+    }, { carry: false });
   } finally {
     await flush(); // 다음 장 읽기가 실패해도 이미 센 것은 지운다(오류는 그대로 위로)
   }
@@ -632,6 +719,8 @@ async function runTargets(run, jobs, until = run.deadline) {
 const WAITS_FOR = Object.freeze({ mood_schedule_notes: 'mood_bookings' });
 /** 한 대상의 훑기 안에서 다른 이름으로 세는 셈 — 그 대상을 다시 보면 이것도 같이 지우고 다시 센다. */
 const TALLIES_INTO = Object.freeze({ bookings: ['dispatch_messages'], cart_orders: ['cart_orders_unpaid'] });
+/** 셈 이름 → 그 셈을 하는 작업(멈춤·다시 보기는 작업 이름으로). */
+const JOB_OF = Object.freeze(Object.fromEntries(Object.entries(TALLIES_INTO).flatMap(([job, names]) => names.map(name => [name, job]))));
 /** 다시 볼 때 남기는 셈 = 이미 한 쓰기. 나머지 셈(due 등)은 지우고 처음부터 다시 센다 — 두 번 세지 않게. */
 const DONE_KEYS = Object.freeze(['applied', 'childrenDeleted', 'receiptFilesDeleted']);
 /** 다시 봐도 또 멈춰 오류 난 문서까지 못 갔으면 첫 번 오류를 되살린다 — 오류를 시간 몫으로 덮지 않게. */
@@ -644,14 +733,39 @@ const ERROR_KEYS = Object.freeze(['docError', 'error']);
  * alreadyClean·없음으로 지나간다. 새 몫이 첫 몫보다 길 때만 — 아니면 첫 셈이 더 많이 본 것이라 그대로 둔다.
  */
 async function retryStopped(run, jobs, until) {
+  if (!(until - run.clock() > 0)) return; // 시간이 이미 다 됐으면 고르지도 않는다 — 음수 몫끼리 견주다 다시 읽지 않게(Astra 33)
   const stopped = new Set(run.stopped);
-  const again = jobs.filter(([target]) => stopped.has(target) || stopped.has(WAITS_FOR[target]));
-  if (!again.length) return;
-  const share = (until - run.clock()) / again.length;
-  // 멈춘 대상의 첫 몫과만 견준다 — 뒤에서 큰 몫을 받은 대상(일정 메모)까지 넣으면 꼭 필요한 재시도를 건너뛴다.
-  if (!(share > Math.max(...again.filter(([target]) => stopped.has(target)).map(([target]) => run.shares[target] || 0)))) return;
+  let again = jobs.filter(([target]) => stopped.has(target) || stopped.has(WAITS_FOR[target]));
+  // 대상마다 따로 고른다(Astra 31: 하나가 조건을 못 넘으면 전부 건너뛰던 것). 기다리는 대상(일정 메모)은 앞 대상과 한 묶음.
+  //   멈춘 곳부터 이어 보는 묶음 = 남은 시간이 조금이라도 있으면 다시 본다(앞에서 본 것을 다시 읽지 않으니 늘 나아간다).
+  //   처음부터 다시 보는 묶음 = 새 몫이 멈춘 대상의 첫 몫보다 길 때만 — 아니면 첫 셈이 더 많이 본 것이라 그대로 둔다.
+  //   뒤에서 큰 몫을 받은 대상(일정 메모)의 몫은 견주지 않는다 — 멈춘 대상의 첫 몫만.
+  const lead = target => (stopped.has(WAITS_FOR[target]) ? WAITS_FOR[target] : target);
+  const resumable = target => Boolean(run.resume[target]) && !stopped.has(WAITS_FOR[target]);
+  //   남은 시간이 모자라면 가장 많이 드는 묶음 하나만 빼고 다시 나눈다 — 한꺼번에 빼면 들어갈 수 있던 묶음까지 빠진다(Astra 32).
+  const need = group => {
+    const members = again.filter(([target]) => lead(target) === group && stopped.has(target));
+    return members.every(([target]) => resumable(target)) ? 0 : Math.max(...members.map(([target]) => run.shares[target] || 0));
+  };
+  for (;;) {
+    if (!again.length) return;
+    const share = (until - run.clock()) / again.length;
+    const short = [...new Set(again.map(([target]) => lead(target)))].filter(group => !(share > need(group)));
+    if (!short.length) break;
+    const drop = short.reduce((a, b) => (need(b) > need(a) ? b : a));
+    again = again.filter(([target]) => lead(target) !== drop);
+  }
   const firstErrors = new Map();
   for (const [target] of again) {
+    // 멈춘 곳을 아는 대상은 그 뒤부터 이어 본다 — 앞에서 센 것·오류는 그대로 두고 멈춤 셈만 지운다(Astra 30).
+    // 기다리는 대상이 멈췄으면(일정 메모 ← 협력사 예약) 그 목록 없이 센 것이라 처음부터 다시 본다.
+    if (resumable(target)) {
+      const c = run.counts[target];
+      if (c) { delete c.timedOut; if (!Object.keys(c).length) delete run.counts[target]; }
+      run.stopped.delete(target);
+      continue;
+    }
+    delete run.resume[target];
     const before = run.counts[target] || {};
     if (run.errors.includes(target)) firstErrors.set(target, before);
     for (const name of [target, ...(TALLIES_INTO[target] || [])]) {
@@ -702,6 +816,12 @@ export async function privacyRetentionSweepTask({ env = process.env, now = Date.
     const database = db || (await import('../_shared/firebase-admin.js')).initAdminDb('privacy-retention');
     if (!database) return { ok: false, code: 'RETENTION_DB_UNAVAILABLE' };
     const run = makeRun({ db: database, nowMs, mode, clock });
+    // 어제 멈춘 자리. 못 읽으면 처음부터(전과 같음) — 이어 보기가 막혀도 훑기는 돈다.
+    try {
+      const last = await database.collection('privacy_retention_state').doc('last').get();
+      const saved = last.exists ? (last.data() || {}).cursors : null;
+      if (saved && typeof saved === 'object' && !Array.isArray(saved)) run.cursors = savedCursors(saved);
+    } catch { /* 처음부터 */ }
     const ctx = { complainedPlanIds: null };
     const loadSheets = async () => sheets || import('../_google-sheets.js');
     const usedOrderHold = async (d, id) => {
@@ -719,15 +839,16 @@ export async function privacyRetentionSweepTask({ env = process.env, now = Date.
       ['payment_reviews', () => sweepPaymentCopy(run, 'payment_reviews',
         database.collection('payment_reviews').where('createdAt', '<=', cutoffDate(run, MONTH)), 'createdAt', ['bookingPayload'],
         d => (d.resolvedAt === null || d.resolvedAt === undefined ? 'heldUnresolved' : null))],
-      // 주문 사본(결제 근거)은 남기고 플래너 입력만. 만든 시각 = ISO 글자(createPaypalOrder.js) → 글자로 비교.
+      // 주문 사본(결제 근거)은 남기고 플래너 입력과 여행 준비 칸(공연 전용 밴의 호텔·전화·회원 이메일, 2026-12-20)만. 만든 시각 = ISO 글자(createPaypalOrder.js) → 글자로 비교.
       // 결제 시도가 안 끝난 주문(검토·격리 중)은 used_paypal_orders 사본처럼 남긴다.
-      // ponytail: 결제 안 된 주문도 예약 문서가 없어 만든 날 + 180일 — 1개월로 줄이려면 잠금 문서 없음 = 미결제로 볼 것.
+      // 공연 전용 밴 주문은 낸 것·안 낸 것 모두 공연 날(dateEnd) + 1개월(처리방침 제3조, 대표님 12/21 결정) — 위 공통 길 그대로.
+      // ponytail: 결제 안 된 플래너 주문은 예약 문서가 없어 만든 날 + 180일 — 1개월로 줄이려면 잠금 문서 없음 = 미결제로 볼 것.
       ['paypal_order_snapshots', () => sweepPaymentCopy(run, 'paypal_order_snapshots',
         database.collection('paypal_order_snapshots').where('createdAt', '<=', cutoffDate(run, MONTH).toISOString()), 'createdAt', [],
-        async (_d, id) => {
+        async (d, id) => {
           const lock = await database.collection('used_paypal_orders').doc(id).get();
           return lock.exists ? usedOrderHold(lock.data() || {}, id) : null;
-        }, [PREPAY_INPUT_KEY])],
+        }, [PREPAY_INPUT_KEY, 'ownerEmail', ...R.PAYMENT_COPY_TRIP_KEYS])],
       ['cart_orders', () => sweepCartOrders(run)],
       ['mood_bookings', () => sweepMoodBookings(run)],
       ['mood_booking_change_idempotency', () => sweepMoodIdempotency(run)],
@@ -757,7 +878,7 @@ export async function privacyRetentionSweepTask({ env = process.env, now = Date.
       ok, code: ok ? (timedOut ? 'RETENTION_PARTIAL' : 'RETENTION_COMPLETED') : 'RETENTION_REVIEW_REQUIRED',
       mode, version: R.RETENTION_VERSION, writes: run.writes, rateLimitWrites: run.rateLimitWrites, timedOut, counts: run.counts,
     };
-    await database.collection('privacy_retention_state').doc('last').set({ ...result, checkedAtMs: now() });
+    await database.collection('privacy_retention_state').doc('last').set({ ...result, checkedAtMs: now(), cursors: run.nextCursors });
     return result;
   } catch { return { ok: false, code: 'RETENTION_UNAVAILABLE' }; }
 }

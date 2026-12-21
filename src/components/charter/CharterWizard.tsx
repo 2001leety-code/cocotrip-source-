@@ -2,6 +2,7 @@
 // 2026-05-07 정책 B: matrix miss → Geocoding 우선. Bus/VIP 차량은 가격 카드 대신 InquiryForm.
 // 2026-05-10 (B9-35 잔여): wizard 진행 자동 저장 + 24h 이내 재진입 시 ResumeWizardModal.
 import { lazy, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { isOldConcertLink } from './charterQueryPrefill';
 import { ChevronLeft, ChevronRight, Clock3, CreditCard, Loader2, MapPin, ShieldCheck, Sparkles } from 'lucide-react';
 import { CocoStepper } from '@/components/coco/CocoUI';
 import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
@@ -37,6 +38,7 @@ import { revealStepTop } from '@/lib/motion';
 //   숫자는 정책 상수에서 파생한다 — 하드코딩 재발은 booking-cutoff-parity 테스트가 막는다.
 import { CHARTER_VEHICLE_CUTOFF_HOURS, getCutoffHours } from '@/lib/bookingCutoff';
 import type { GuardianConsent } from '@/lib/guardianConsent';
+import { CONCERT_VAN_ON } from '@/lib/concertVanFlag';
 
 const Step2Service = lazy(() => import('./Step2Service').then(({ Step2Service }) => ({ default: Step2Service })));
 const Step3Destination = lazy(() => import('./Step3Destination').then(({ Step3Destination }) => ({ default: Step3Destination })));
@@ -361,6 +363,14 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
   //   this, so restoring a saved charter does not move the page.
   const stepTopRef = useRef<HTMLElement>(null);
   const revealOnStepRef = useRef(false);
+  // 공연 전용 밴 링크(/charter#concert-van)로 온 손님에게는 저장된 견적을 바로 묻지 않는다 — 견적 화면까지 올라왔을 때 묻는다.
+  const [atConcert, setAtConcert] = useState(() => CONCERT_VAN_ON && (window.location.hash === '#concert-van' || isOldConcertLink(new URLSearchParams(window.location.search))));
+  useEffect(() => {
+    if (!atConcert) return;
+    const reached = () => { if ((stepTopRef.current?.getBoundingClientRect().bottom || 0) > window.innerHeight / 2) setAtConcert(false); };
+    window.addEventListener('scroll', reached, { passive: true });
+    return () => window.removeEventListener('scroll', reached);
+  }, [atConcert]);
   const moveToStep = (n: number) => {
     if (n !== currentStep) revealOnStepRef.current = true;
     setCurrentStep(n);
@@ -681,7 +691,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
         // 2026-10-07 customer night: 모바일 차터도 다크 셸이므로 바도 다크(#0a0b14 + 헤어라인 + 라벤더 CTA).
         // 가격 표기·핸들러·게이트는 무변경. 결제 진입 버튼은 PayPal 인지색(#0070BA) 유지.
         return (
-          <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 1100, padding: '12px 16px calc(12px + env(safe-area-inset-bottom))', background: 'var(--charter-bar-bg, rgba(10,11,20,0.94))', backdropFilter: 'var(--charter-bar-blur, blur(20px))', borderTop: '1px solid var(--charter-bar-line, rgba(255,255,255,0.12))', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <div className="charter-mobile-bar" style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 1100, padding: '12px 16px calc(12px + env(safe-area-inset-bottom))', background: 'var(--charter-bar-bg, rgba(10,11,20,0.94))', backdropFilter: 'var(--charter-bar-blur, blur(20px))', borderTop: '1px solid var(--charter-bar-line, rgba(255,255,255,0.12))', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <div style={{ minWidth: 0 }}>
               {stickyAmountKRW != null ? (
                 <>
@@ -706,7 +716,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
       })()}
 
       <ResumeWizardModal
-        open={resumeOpen}
+        open={resumeOpen && !atConcert}
         summary={resumeSummary}
         onContinue={handleResumeContinue}
         onRestart={handleResumeRestart}

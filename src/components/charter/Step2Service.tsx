@@ -1,7 +1,8 @@
-// Step 2: 서비스 유형 선택 — i18n 사전 기반. 1인 값 K-pop 셔틀은 2026-12-20 부터 안 판다(운영자) → 카드 없음.
-import { Plane, MapIcon, Mountain, ArrowLeftRight } from 'lucide-react';
+// Step 2: 서비스 유형 선택 — i18n 사전 기반. 공연 전용 밴은 위저드가 팔지 않는다: 아래 공연 칸으로 보내는 링크 한 장.
+import { Plane, MapIcon, Mountain, Music2, ArrowLeftRight, ArrowDown } from 'lucide-react';
 import type { WizardState, ServiceMode } from './types';
 import { getWizardI18n } from './wizard-i18n';
+import { CONCERT_VAN_ON } from '@/lib/concertVanFlag';
 
 interface Props {
   state: WizardState;
@@ -49,6 +50,20 @@ export function Step2Service({ state, patch, language = 'en' }: Props) {
           </button>
         );
       })}
+      {CONCERT_VAN_ON && <a
+        href="#concert-van"
+        data-testid="charter-concert-link"
+        className="charter-funnel-option group flex min-h-[48px] items-center gap-2 rounded-xl border border-white/10 bg-white/[0.035] px-2.5 py-1.5 text-left transition-all hover:border-[#B668FC]/40 hover:bg-white/[0.055] sm:min-h-[118px] sm:items-start sm:gap-4 sm:rounded-2xl sm:p-4"
+      >
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.035] text-white/45 group-hover:text-white/70 sm:h-11 sm:w-11 sm:rounded-2xl">
+          <Music2 className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
+        </span>
+        <span className="min-w-0 flex-1 pt-0.5">
+          <span className="charter-funnel-option-title block text-xs font-bold leading-tight text-white/82 sm:text-[15px]">{i18n.svcKpop}</span>
+          <span className="mt-0.5 block truncate text-[9px] leading-relaxed text-white/55 sm:mt-2 sm:line-clamp-2 sm:text-xs">{i18n.svcKpopDesc}</span>
+        </span>
+        <ArrowDown className="h-4 w-4 shrink-0 self-center text-white/55" aria-hidden="true" />
+      </a>}
     </div>
   );
 }

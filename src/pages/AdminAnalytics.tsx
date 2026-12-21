@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
+import { CONCERT_VAN_NAMES } from '@/lib/concertVanAdmin';
 
 // 원화는 **참고 환산** — 매출 화면과 같은 값(/api/admin-sales 응답 최상위 exchangeRate)만 쓴다(2026-10-23, PR-4).
 //   이전엔 src/lib/exchange-rate.ts 의 USD_TO_KRW(= pricing_spec policy_krw_per_usd || 1350, 고정)를 써서
@@ -71,6 +72,7 @@ const PRODUCT_LABELS: Record<string, string> = {
   combo_airport_dmz:      '콤보 (공항+DMZ)',
   combo_airport_gangwon:  '콤보 (공항+강원)',
   combo_airport_busan:    '콤보 (공항+부산)',
+  ...CONCERT_VAN_NAMES,
   kpop_shuttle_oneway:    'K-pop 셔틀 (편도)',
   kpop_shuttle_roundtrip: 'K-pop 셔틀 (왕복)',
 };
@@ -81,6 +83,7 @@ function categorizeProduct(productType: string): string {
   if (productType.startsWith('charter')) return '전세차량 (Charter)';
   if (productType.startsWith('airport')) return '공항 픽업';
   if (productType.startsWith('combo')) return '콤보 패키지';
+  if (productType in CONCERT_VAN_NAMES) return '공연 전용 밴';
   if (productType.startsWith('kpop')) return 'K-pop 셔틀';
   return '기타';
 }
@@ -90,6 +93,7 @@ const CATEGORY_COLORS: Record<string, string> = {
   '전세차량 (Charter)': 'bg-blue-500',
   '공항 픽업': 'bg-emerald-500',
   '콤보 패키지': 'bg-amber-500',
+  '공연 전용 밴': 'bg-teal-500',
   'K-pop 셔틀': 'bg-pink-500',
   '기타': 'bg-gray-500',
 };

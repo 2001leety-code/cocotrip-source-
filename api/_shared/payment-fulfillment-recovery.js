@@ -149,6 +149,12 @@ export function isSameOrderAuthorized(args) {
 }
 
 export async function verifyBearerUid(authHeader) {
+  const member = await verifyBearerMember(authHeader);
+  return member && member.uid;
+}
+
+/** The signed-in member { uid, email } from ONE check of the sign-in, or null. email = the address "My bookings" looks for ('' when the sign-in has none). */
+export async function verifyBearerMember(authHeader) {
   const match = /^Bearer\s+(.+)$/.exec(authHeader || '');
   if (!match) return null;
   try {
@@ -159,7 +165,7 @@ export async function verifyBearerUid(authHeader) {
       : undefined;
     if (process.env.VERCEL_ENV === 'preview' ? !app : !getApps().length) return null;
     const decoded = await getAuth(app).verifyIdToken(match[1], true);
-    return decoded.uid || null;
+    return decoded.uid ? { uid: decoded.uid, email: String(decoded.email || '').toLowerCase().trim() } : null;
   } catch {
     return null;
   }
@@ -181,8 +187,10 @@ export function pendingPaymentResponse({ orderID, flow, paymentStatus, inProgres
   };
 }
 
+/** Product rules that refuse a first charge (refuseCharge below), stored with the closed order as they are. */
+const CHARGE_REFUSALS = ['BOOKING_CLOSED', 'CONCERT_NOT_FOUND', 'CONCERT_CHANGED', 'CONCERT_DATA_UNAVAILABLE'];
 /** Why the charge was refused before anything was sent to PayPal, out of the reason stored with the closed order ('coupon-COUPON_REVOKED'). */
-const refusalCode = (reason) => (/^coupon-(COUPON_[A-Z_]+)$/.exec(reason || '') || [])[1];
+const refusalCode = (reason) => (CHARGE_REFUSALS.includes(reason) ? reason : (/^coupon-(COUPON_[A-Z_]+)$/.exec(reason || '') || [])[1]);
 
 export function notCapturedResponse({ orderID, flow, reason }) {
   return {
@@ -589,6 +597,9 @@ export async function fetchPaypalOrder({ baseUrl, accessToken, orderID, timeoutM
  * 2026-12-20 `sent` in the answer = a capture request of this order may have reached PayPal, now or before. Only then may a handler
  * record 'unknown': an order that was never sent stays closable however often PayPal does not answer. The note "about to charge"
  * may have been stored although its answer got lost — nothing was sent, so 'none' is written back here.
+ * `refuseCharge()` (optional) names a reason not to charge any more (concert van: booking closed, show changed). Asked once, right before
+ *   the order is marked as sent for the FIRST time. A charge that was started in time is finished like any other (same request id;
+ *   PayPal keeps the guest's approval for 3 hours): refusing it later would leave order and coupon open for good.
  */
 export async function reconcileCapture({ attempt, ...request }) {
   const lock = attempt.lock || {};
@@ -601,7 +612,7 @@ export async function reconcileCapture({ attempt, ...request }) {
   return result;
 }
 
-async function lookUpOrCharge({ attempt, orderID, baseUrl, accessToken, postCapture, forbidPost = false, lookup: priorLookup = null }) {
+async function lookUpOrCharge({ attempt, orderID, baseUrl, accessToken, postCapture, forbidPost = false, lookup: priorLookup = null, refuseCharge = null }) {
   const lock = attempt.lock || {};
   const lookupFirst = forbidPost || attempt.recovering || lock.captureState === 'posted' || lock.captureState === 'unknown';
   const mayHavePosted = lock.captureState === 'posted' || lock.captureState === 'unknown';
@@ -618,6 +629,13 @@ async function lookUpOrCharge({ attempt, orderID, baseUrl, accessToken, postCapt
     }
     if (lookup.state !== 'approved') return { ...lookup, source: 'get' };
     if (forbidPost) return { state: 'unknown', reason: 'capture-forbidden-approved', noPost: true, source: 'get' };
+  }
+  const refusal = refuseCharge && !mayHavePosted ? refuseCharge() : null;
+  if (refusal) {
+    // Never sent to PayPal, so the order can be closed — but PayPal is asked first (an older record may be lost).
+    const lookup = lookupFirst ? null : await fetchPaypalOrder({ baseUrl, accessToken, orderID });
+    if (lookup && (lookup.state === 'captured' || lookup.state === 'unknown')) return { ...lookup, noPost: true };
+    return { state: 'not_captured', reason: refusal };
   }
   try {
     await updateAttempt(attempt, { captureState: 'posted', capturePostedAtMs: Date.now() });

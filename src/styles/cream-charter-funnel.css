@@ -266,7 +266,6 @@
 .ec-cream .ec-charter main .charter-funnel-action[class*='25D366'],
 .ec-cream .ec-charter main .charter-funnel-action[style*=' 112'] { color: var(--ecp-white); }
 .ec-cream .ec-charter main .charter-funnel-action-secondary,
-.ec-cream .ec-charter main .charter-funnel-kpop > div > a,
 .ec-cream .ec-charter main button:not([aria-pressed])[class*='border-['][class*='B668FC'],
 .ec-cream .ec-charter main button[class*='border-white/']:not([aria-pressed]):not([class*='rounded-full']) {
   min-height: 44px;
@@ -278,7 +277,6 @@
 }
 @media (hover: hover) {
   .ec-cream .ec-charter main .charter-funnel-action-secondary:hover,
-  .ec-cream .ec-charter main .charter-funnel-kpop > div > a:hover,
   .ec-cream .ec-charter main button[class*='border-white/']:not([aria-pressed]):hover { border-color: var(--ec-text-primary); background: var(--ec-brand-wash); }
 }
 .ec-cream .ec-charter main :is(.charter-funnel-link-action, .charter-funnel-edit-back, .charter-funnel-row-edit) { min-height: 44px; color: var(--ec-text-primary); font-size: 14px; }
@@ -458,18 +456,6 @@
 /* index.css leaves 80px under the footer for the bottom menu, but the app already adds a dark
    strip there (72px, App.tsx): the gap showed the page colour between two dark parts. */
 .ec-cream .ec-charter.m-page { padding-bottom: 0; }
-
-.ec-cream .ec-charter main .charter-funnel-kpop > div,
-.ec-cream .ec-charter main .charter-funnel-kpop div[style*='border'] {
-  border-color: var(--ec-line) !important;
-  border-radius: var(--ec-card-radius);
-  background: var(--ec-surface-raised) !important;
-  box-shadow: none !important;
-}
-.ec-cream .ec-charter main .charter-funnel-kpop > div > a { background: var(--ec-surface-raised) !important; }
-.ec-cream .ec-charter main .charter-funnel-kpop > div > a:hover { transform: none; }
-.ec-cream .ec-charter main .charter-funnel-kpop .absolute { background: var(--ec-brand) !important; color: var(--ec-text-on-brand); }
-.ec-cream .ec-charter main .charter-funnel-kpop button[aria-pressed='true'][class*='border-['] { border-color: var(--ec-option-line-selected); background: var(--ec-option-bg-selected); }
 
 .ec-cream .ec-charter main .charter-funnel-service-information .charter-funnel-service-body { font-size: 15px; line-height: 1.7; }
 .ec-cream .ec-charter main .charter-funnel-service-information .charter-funnel-service-heading {

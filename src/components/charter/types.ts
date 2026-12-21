@@ -7,7 +7,7 @@ export type OriginCode =
   | 'SEL_METRO' | 'BUS_METRO' | 'CUSTOM';
 
 // 'transfer' = 도시간 1회 이동(편도/왕복, 숙박 없음). 2026-06-02 추가 — multi_day(여러 날 동행)와 별개.
-export type ServiceMode = 'airport_transfer' | 'day_tour' | 'multi_day' | 'kpop_shuttle' | 'transfer';
+export type ServiceMode = 'airport_transfer' | 'day_tour' | 'multi_day' | 'transfer';
 
 // 차종 4종 (2026-06-30): staria=프리미엄 비즈니스(캡틴시트), staria_9=9인승, sprinter=중형단체, bus=대형단체.
 //   staria/staria_9 = 즉시결제 가능, sprinter = 가이드 선택(2026-12-07), bus = 협의.

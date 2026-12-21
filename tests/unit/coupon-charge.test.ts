@@ -16,11 +16,11 @@ function mockDb(couponData: any): any {
 }
 
 describe('couponMatchesProduct — scope (applyPromoCode mirror)', () => {
-  it('charter scope → charter/airport/combo/kpop 허용, tour 거부', () => {
+  it('charter scope → charter/airport/combo/공연 전용 밴 허용, tour 거부', () => {
     expect(couponMatchesProduct('charter', 'charter_busan')).toBe(true);
     expect(couponMatchesProduct('charter', 'airport_seoul_central')).toBe(true);
     expect(couponMatchesProduct('charter', 'combo_airport_seoul')).toBe(true);
-    expect(couponMatchesProduct('charter', 'kpop_shuttle_oneway')).toBe(true);
+    expect(couponMatchesProduct('charter', 'concert_van_return')).toBe(true);
     expect(couponMatchesProduct('charter', 'tour_package_seoul')).toBe(false);
     expect(couponMatchesProduct('charter', 'tour_seoul_night')).toBe(true);
     expect(couponMatchesProduct('charter', 'tour_seoul_day')).toBe(false);

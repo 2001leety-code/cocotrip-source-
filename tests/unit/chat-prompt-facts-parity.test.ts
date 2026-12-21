@@ -12,6 +12,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pricingSpec from '../../src/data/pricing_spec.json';
+import { CONCERT_VAN_CUTOFF_HOURS } from '../../api/_shared/booking-cutoff.js';
 
 const chatSrc = readFileSync(join(process.cwd(), 'api', 'chat.js'), 'utf8');
 
@@ -32,6 +33,9 @@ describe('chat SYSTEM_PROMPT — 실존한 적 없는 옛 오답 문구 부재',
     'Minimum 24 hours advance',
     'Child seats free',
     '00:00-06:00',
+    'K-pop shuttle', // 2026-12-20: 1인 요금 셔틀은 없어지고 차 1대 값 공연 전용 밴이 됐다
+    '35,000/person',
+    '65,000/person',
   ];
 
   for (const banned of bannedStrings) {
@@ -42,11 +46,11 @@ describe('chat SYSTEM_PROMPT — 실존한 적 없는 옛 오답 문구 부재',
 });
 
 describe('chat SYSTEM_PROMPT — 가격은 pricing_spec.json SSOT 와 항상 일치', () => {
-  it('이제 안 파는 K-pop 셔틀 값(편도·왕복)은 말하지 않는다', () => {
-    expect(chatSrc).not.toContain(`${krw(pricingSpec.kpop_shuttle.price_one_way)}/person`);
-    expect(chatSrc).not.toContain(`${krw(pricingSpec.kpop_shuttle.price_round_trip)}/person`);
-    expect(chatSrc).not.toMatch(/shuttle bookable/);
-    expect(chatSrc).toMatch(/K-pop concert shuttle: not on sale online right now\..*WhatsApp and do not send them to the charter page/);
+  it('공연 전용 밴: 차 1대 값·공연 시작(왕복은 픽업) 24시간 전 마감이라 말하고 금액은 적지 않는다(값표는 한 곳)', () => {
+    const lines = chatSrc.split('\n').filter((line) => line.includes('Concert Private Van'));
+    expect(lines.join('\n')).toMatch(/PER VAN/);
+    expect(lines.join('\n')).toMatch(new RegExp(`closes ${CONCERT_VAN_CUTOFF_HOURS} hours before the hotel pickup \\(round trip\\) or the show start`));
+    expect(lines.join('\n')).not.toMatch(/₩|\$\d/);
   });
 
   it('카시트 추가요금이 SSOT extra_charges.child_seat_per_trip 와 일치', () => {

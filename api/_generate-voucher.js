@@ -28,6 +28,7 @@ import { bookingPickupTime } from './_shared/pickup-time.js';
 import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-labels.js';
 import { customerPickupLabel, customerDropoffLabel } from './_shared/place-labels.js';
 import { isNoRideBooking, isAirportBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_VOUCHER_NOTE, MEETING_POINT_VOUCHER_READY, MEETING_POINT_VOUCHER_DRIVER } from './_shared/booking-details.js';
+import { concertVanGuestRows, isConcertVanReturn } from './_shared/concert-van.js';
 import { pdfFontFamily, pdfLang } from './_shared/pdf-fonts.js';
 
 const VOUCHER_VEHICLES = new Set(['Hyundai Staria', 'Sprinter', 'Bus']);
@@ -75,7 +76,10 @@ function buildVoucherHtml(booking, qrDataUrl) {
       ${meetAt
         ? `<tr><td class="label">Meeting Point</td><td class="value">${MEETING_POINT.en.place}</td></tr>`
         : pickupLocation && `<tr><td class="label">Pickup</td><td class="value">${pickupLocation}</td></tr>`}
-      <tr><td class="label">Destination</td><td class="value">${dropoffLocation}</td></tr>`;
+      <tr><td class="label">Destination</td><td class="value">${dropoffLocation}</td></tr>${concertVanGuestRows(booking, 'en').map(([k, v]) => `
+      <tr><td class="label">${escapeHtml(k)}</td><td class="value">${escapeHtml(v)}</td></tr>`).join('')}`;
+  // 공연 전용 밴 귀가: 픽업 시각도 호텔 로비 만남도 없다 → 그 두 안내를 뺀다(탑승 안내는 위 Ride back 줄).
+  const noHotelPickup = isConcertVanReturn(booking);
   const driverRows = noRide ? '' : `
     <div class="label">Driver Details</div>
     <div class="contact">${meetAt ? MEETING_POINT_VOUCHER_DRIVER : "Your assigned driver's details will be sent to you before pickup via KakaoTalk/WhatsApp/LINE."}</div>`;
@@ -250,9 +254,9 @@ function buildVoucherHtml(booking, qrDataUrl) {
   <div class="notes-qr">
     <div class="notes">
       <h3>IMPORTANT NOTES</h3>
-      <ul>${noRide ? '' : `
+      <ul>${noRide || noHotelPickup ? '' : `
         <li>${meetAt ? MEETING_POINT_VOUCHER_READY : 'Please be ready 10 minutes before pickup time'}</li>`}
-        <li>Contact CocoTrip via WhatsApp if needed</li>${noRide || (isAirport && !meetAt) ? '' : `
+        <li>Contact CocoTrip via WhatsApp if needed</li>${noRide || noHotelPickup || (isAirport && !meetAt) ? '' : `
         <li>${meetAt ? MEETING_POINT_VOUCHER_NOTE : 'Driver will hold a sign with your name at hotel lobby'}</li>`}
       </ul>
     </div>

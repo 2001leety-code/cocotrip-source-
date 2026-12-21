@@ -8,10 +8,12 @@
  *  - 쿠폰은 가격을 깎기만 함 → **단방향 검사**: 청구 > 정가 = 명백한 오과금(쿠폰 무관). 청구 < 정가는 쿠폰 가능성 → flag 안 함.
  *  - durationDays/originKey/applied-discount 미저장 → ai_planner_full(USD primary)·day_tour(durationDays)·
  *    transfer/multiday/tour_hourly 는 v1 가격감사 불가 = "감사 사각지대"로 카운트만(v2: booking 에 quoted price 저장 후).
- *  - 감사 가능 = KRW 고정가(airport_/combo_/kpop_shuttle_). resolveKrwAmount(SSOT) **import**(복제 금지=오과금 재발 함정 회피).
+ *  - 감사 가능 = KRW 고정가(airport_/combo_/공연 전용 밴). 주문이 쓰는 값 함수(SSOT) **import**(복제 금지=오과금 재발 함정 회피).
+ *  - 옛 K-pop 셔틀 예약은 값표가 없어져 감사 못 함(사각지대로 카운트만, 헛경보 없음).
  */
 import { resolveKrwAmount, CHARTER_MAP } from './resolve-line-item.js';
 import { isAdminBypassBooking, isOperatorTestEmail } from './admin-bypass-detector.js';
+import { concertVanKrw, isConcertVanProduct } from './concert-van.js';
 
 export const PRICE_TOLERANCE_RATIO = 0.02; // 청구가가 정가의 +2% 초과면 오과금 (USD↔KRW 라운딩 흡수)
 
@@ -20,7 +22,7 @@ export function priceAuditKind(productType) {
   const n = String(productType || '').replace(/-/g, '_');
   if (n === 'ai_planner_full') return 'usd_primary';        // $9.90 USD primary → KRW 비교 부정확
   if (CHARTER_MAP[n]) return 'duration_dependent';          // day_tour × durationDays(미저장)
-  if (n.startsWith('airport_') || n.startsWith('combo_') || n.startsWith('kpop_shuttle')) return 'krw_fixed';
+  if (n.startsWith('airport_') || n.startsWith('combo_') || isConcertVanProduct(n)) return 'krw_fixed';
   return 'unsupported';                                       // transfer/multiday/tour_hourly (입력 미저장)
 }
 
@@ -40,7 +42,10 @@ export function checkPaymentInvariants(bookingDocs = [], SPEC, opts = {}) {
     const kind = priceAuditKind(b.productType);
     if (kind !== 'krw_fixed') { blindspot++; continue; }
     // 2026-12-07: 차종을 넘겨야 스프린터 공항(기본가 × 2) 예약이 "정가 초과"로 잘못 울리지 않는다. 모르는 차종 = null → 감시 못 함.
-    const listKrw = resolveKrwAmount(SPEC, b.productType, b.paxCount || 1, 1, b.vehicleType || undefined);
+    // 공연 전용 밴 = 예약에 남은 공연장의 차 1대 값(공연 정보가 없으면 null → 감시 못 함).
+    const listKrw = isConcertVanProduct(b.productType)
+      ? concertVanKrw(SPEC, (b.concertVan || {}).venueKey, b.productType)
+      : resolveKrwAmount(SPEC, b.productType, b.paxCount || 1, 1, b.vehicleType || undefined);
     if (listKrw == null || listKrw <= 0) { blindspot++; continue; }
     audited++;
     const krw = Number(b.amountKRW) || 0;
