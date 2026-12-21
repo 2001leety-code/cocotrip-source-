@@ -58,13 +58,22 @@ function makeDb(seed: Record<string, Record<string, Data>> = {}, { failOn = '', 
     const docs = entries.map(([id, data]) => ({ id, ref: ref(path, id), data: () => data }));
     return { docs, size: docs.length, empty: docs.length === 0 };
   };
-  const query = (path: string, filters: [string, string, unknown][] = [], order: any = '', lim = 0, after: any = null): any => ({
-    where: (f: string, op: string, v: unknown) => query(path, [...filters, [f, op, v]], order, lim, after),
-    orderBy: (f: any) => query(path, filters, f, lim, after),
-    limit: (n: number) => query(path, filters, order, n, after),
-    // Like Firestore startAfter(snapshot): after the snapshot's (order value, id) — also when that document is gone (Astra 31).
-    startAfter: (doc: { id: string; data?: () => Data }) => query(path, filters, order, lim, doc),
-    select: () => query(path, filters, order, lim, after),
+  // Bounds like Firestore cursors: startAfter(snapshot) = after the snapshot's (order value, id), also when that document is gone (Astra 31);
+  // startAt/startAfter/endAt/endBefore(...values) = (order value[, id]) — fewer values compare only the order value.
+  type Bound = { op: 'startAt' | 'startAfter' | 'endAt' | 'endBefore'; values: unknown[] };
+  const query = (path: string, filters: [string, string, unknown][] = [], order: any = '', lim = 0, bounds: Bound[] = []): any => {
+    const bound = (op: Bound['op']) => (...args: any[]) => {
+      const doc = args.length === 1 && args[0] && typeof args[0] === 'object' && 'id' in args[0] && !(args[0] instanceof Ts) ? args[0] : null;
+      const values = doc ? (order === DOC_ID ? [doc.id] : [(doc.data ? doc.data() : {})[order], doc.id]) : args;
+      return query(path, filters, order, lim, [...bounds, { op, values }]);
+    };
+    return {
+    where: (f: string, op: string, v: unknown) => query(path, [...filters, [f, op, v]], order, lim, bounds),
+    // A second orderBy (document id) is the tie-break Firestore applies anyway.
+    orderBy: (f: any) => query(path, filters, order || f, lim, bounds),
+    limit: (n: number) => query(path, filters, order, n, bounds),
+    startAt: bound('startAt'), startAfter: bound('startAfter'), endAt: bound('endAt'), endBefore: bound('endBefore'),
+    select: () => query(path, filters, order, lim, bounds),
     doc: (id: string) => ref(path, id),
     async get() {
       if (failOn && path === failOn) throw new Error('boom secret@example.test');
@@ -75,15 +84,26 @@ function makeDb(seed: Record<string, Record<string, Data>> = {}, { failOn = '', 
         return kind(have) === kind(v) && num(have) <= num(v);
       }));
       if (order) rows.sort((a, b) => { const x = order === DOC_ID ? a[0] : num(a[1][order]); const y = order === DOC_ID ? b[0] : num(b[1][order]); return x < y ? -1 : x > y ? 1 : a[0] < b[0] ? -1 : 1; });
-      if (after) {
-        const keyOf = (id: string, d: Data) => (order === DOC_ID ? id : num(d[order]));
-        const a = keyOf(after.id, after.data ? after.data() : {});
-        rows = rows.filter(([id, d]) => { const k = keyOf(id, d); return k > a || (k === a && id > after.id); });
+      const keyOf = (id: string, d: Data) => (order === DOC_ID ? [id] : [num(d[order]), id]);
+      const cmp = (key: unknown[], values: unknown[]) => {
+        for (let i = 0; i < values.length; i += 1) {
+          const x = key[i]; const y = i === 0 && order !== DOC_ID ? num(values[i]) : values[i];
+          if ((x as any) < (y as any)) return -1;
+          if ((x as any) > (y as any)) return 1;
+        }
+        return 0;
+      };
+      for (const { op, values } of bounds) {
+        rows = rows.filter(([id, d]) => {
+          const c = cmp(keyOf(id, d), values);
+          return op === 'startAt' ? c >= 0 : op === 'startAfter' ? c > 0 : op === 'endAt' ? c <= 0 : c < 0;
+        });
       }
       if (lim) rows = rows.slice(0, lim);
       return snapOf(path, rows);
     },
-  });
+    };
+  };
   // 가짜 Storage — 지운 파일도 writes 에 남겨 "세기만이면 아무것도 안 바꿈"을 같이 본다.
   const storage = {
     fail: false,
@@ -1360,6 +1380,90 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
       expect(result.counts.paypal_order_snapshots).toEqual({ heldPaid: 5, due: 1, applied: 1 });
       expect(fake.col('paypal_order_snapshots').get('V-due')).not.toHaveProperty('customerPhone');
       expect(fake.col('paypal_order_snapshots').get('P-1')).toHaveProperty('prepayInput');
+    });
+
+    describe('다음 날은 멈춘 자리부터 이어 본다 (전체 검토 2026-12-21, 운영자 "밴 켜기 전에")', () => {
+      const state = (fake: ReturnType<typeof makeDb>) => fake.col('privacy_retention_state').get('last') as Record<string, any>;
+
+      it('앞쪽에 확인할 주문 사본이 하루 몫보다 많아도 다음 날 뒤쪽 기한 지난 밴 주문까지 간다', async () => {
+        // 플래너 주문 60개(하나 = 예약 찾기 1초) 뒤에 기한 지난 밴 주문 하나. 하루 35초로는 60개를 다 못 본다.
+        const docs: Record<string, Data> = {};
+        for (let i = 0; i < 60; i += 1) docs[`P-${String(i).padStart(2, '0')}`] = planner(`2026-09-01T10:${String(i).padStart(2, '0')}:00`);
+        docs['V-due'] = van('2026-10-10', '2026-10-01T09:58:00');
+        const fake = makeDb({ paypal_order_snapshots: docs });
+        const clock = { t: 0 };
+        slowBookings(fake, clock, (id) => (id.startsWith('P-') ? 1_000 : 0));
+
+        const day1 = await run(fake, DEL, { clock: () => clock.t });
+        expect(day1).toMatchObject({ code: 'RETENTION_PARTIAL', timedOut: true });
+        expect(fake.col('paypal_order_snapshots').get('V-due')).toHaveProperty('customerPhone'); // 첫날은 못 감(검토가 든 경우)
+        const cursor = state(fake).cursors.paypal_order_snapshots;
+        expect(cursor).toEqual({ at: [expect.stringMatching(/^2026-09-01T/)] }); // 시각만 남김
+
+        clock.t = 0;
+        const day2 = await run(fake, DEL, { clock: () => clock.t, now: () => NOW + 86_400_000 });
+        expect(fake.col('paypal_order_snapshots').get('V-due')).not.toHaveProperty('customerPhone');
+        expect(day2.counts.paypal_order_snapshots).toMatchObject({ due: 1, applied: 1 });
+        // 매일 처음부터였다면 둘째 날도 같은 자리에서 멈춘다 — 이어 보니 그 자리 앞의 주문은 아직 안 봤다.
+        expect(day2.counts.paypal_order_snapshots.heldPaid).toBeLessThan(60);
+      });
+
+      it('어제 자리 뒤를 끝까지 보고 처음으로 돌아가 그 자리까지 본다 — 한 문서도 두 번 세지 않고, 다 돌면 자리를 지운다', async () => {
+        const fake = makeDb({
+          paypal_order_snapshots: {
+            'V-a': van('2026-10-10', '2026-10-01T09:00:00'), 'V-b': van('2026-10-10', '2026-10-01T10:00:00'),
+            'V-c': van('2026-10-10', '2026-10-01T10:00:00'), 'V-d': van('2026-10-10', '2026-10-01T11:00:00'),
+          },
+          bookings: {
+            'b-1': { status: 'CONFIRMED', tourDate: '2026-10-01', tourEndDate: '2026-10-01', customerPhone: '+00 000' },
+            'b-2': { status: 'CONFIRMED', tourDate: '2026-10-01', tourEndDate: '2026-10-01', customerPhone: '+00 000' },
+            'b-3': { status: 'CONFIRMED', tourDate: '2026-10-02', tourEndDate: '2026-10-02', customerPhone: '+00 000' },
+          },
+          privacy_retention_state: { last: { cursors: {
+            // 시각 칸: 그 시각부터(같은 시각인 V-b·V-c 둘 다 오늘 앞쪽에서 봄). 날짜 칸: 그 문서 뒤부터.
+            paypal_order_snapshots: { at: [new Date(kst('2026-10-01T10:00:00')).toISOString()] },
+            bookings: { after: ['2026-10-01', 'b-1'] },
+          } } },
+        });
+        const result = await run(fake, DEL);
+        expect(result).toMatchObject({ ok: true, code: 'RETENTION_COMPLETED' });
+        for (const id of ['V-a', 'V-b', 'V-c', 'V-d']) expect(fake.col('paypal_order_snapshots').get(id), id).not.toHaveProperty('customerPhone');
+        for (const id of ['b-1', 'b-2', 'b-3']) expect(fake.col('bookings').get(id), id).not.toHaveProperty('customerPhone');
+        expect(result.counts.paypal_order_snapshots).toEqual({ due: 4, applied: 4 });
+        expect(result.counts.bookings).toEqual({ due: 3, applied: 3 });
+        expect(state(fake).cursors).toEqual({});
+      });
+
+      it('상태 문서에 이메일 해시 문서 번호를 남기지 않는다 (preview_leads = 시각만)', async () => {
+        const leads = { [`${'a'.repeat(64)}`]: { lastSeenAtMs: kst('2026-09-01T00:00:00') }, [`${'b'.repeat(64)}`]: { lastSeenAtMs: kst('2026-09-02T00:00:00') } };
+        const fake = makeDb({ preview_leads: leads });
+        const clock = { t: 0 };
+        let seen = 0;
+        const collection = fake.db.collection;
+        // 첫 문서는 끝내고, 둘째 문서부터 시간이 다 됨 → 첫 문서 뒤에서 멈춤.
+        fake.db.collection = (name: string) => {
+          const q = collection(name);
+          if (name !== 'preview_leads') return q;
+          const wrap = (c: any): any => ({ ...c, where: (...a: any[]) => wrap(c.where(...a)), orderBy: (...a: any[]) => wrap(c.orderBy(...a)),
+            limit: (...a: any[]) => wrap(c.limit(...a)), startAt: (...a: any[]) => wrap(c.startAt(...a)), startAfter: (...a: any[]) => wrap(c.startAfter(...a)),
+            get: async () => { const snap = await c.get(); return { ...snap, docs: snap.docs.map((d: any) => ({ ...d, data: () => { seen += 1; if (seen === 2) clock.t += 60_000; return d.data(); } })) }; } });
+          return wrap(q);
+        };
+        await run(fake, DEL, { clock: () => clock.t });
+        const saved = state(fake).cursors;
+        expect(saved.preview_leads).toEqual({ at: [kst('2026-09-01T00:00:00')] });
+        expect(JSON.stringify(saved)).not.toMatch(/a{64}|b{64}/);
+      });
+
+      it('상태 문서의 자리가 이상하면 버리고 처음부터 본다', async () => {
+        const fake = makeDb({
+          paypal_order_snapshots: { 'V-a': van('2026-10-10', '2026-10-01T09:00:00') },
+          privacy_retention_state: { last: { cursors: { paypal_order_snapshots: { at: [] }, bookings: 'x', cart_orders: { after: [null] } } } },
+        });
+        const result = await run(fake, DEL);
+        expect(result).toMatchObject({ ok: true, code: 'RETENTION_COMPLETED' });
+        expect(fake.col('paypal_order_snapshots').get('V-a')).not.toHaveProperty('customerPhone');
+      });
     });
   });
 

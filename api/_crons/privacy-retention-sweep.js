@@ -52,8 +52,12 @@ function makeRun({ db, nowMs, mode, clock }) {
     outOfTime: () => clock() > run.targetDeadline,
     /** 시간 몫을 다 써서 멈춘 대상 — 끝까지 못 봤으니 그 대상이 채우는 목록(heldMoodDates 등)도 믿지 않는다. */
     stopped: new Set(),
-    /** 멈춘 대상 → { after: 마지막으로 끝낸 문서(null = 첫 문서 전), redo: { 보다 멈춘 문서 번호: 그 문서의 첫 셈 } } — 다시 보기는 그 뒤부터(scan, retryStopped). */
+    /** 멈춘 대상 → { from: 마지막으로 끝낸 자리(null = 첫 문서 전), until·wrap, redo: { 보다 멈춘 문서 번호: 그 문서의 첫 셈 } } — 다시 보기는 그 뒤부터(scan, retryStopped). */
     resume: {},
+    /** 어제 멈춘 자리(상태 문서 cursors) — 오늘 첫 훑기는 그 뒤부터 보고 처음으로 돌아가 그 자리까지(scan). */
+    cursors: {},
+    /** 오늘 멈춘 자리 — 상태 문서에 남겨 내일 이어 본다. 한 바퀴를 다 돌았거나 오류 난 대상은 없음(내일 처음부터). */
+    nextCursors: {},
     /** 시간 몫을 다 써서 멈춤 — 그 대상 개수는 빠진 것이지 0 이 아니다. 한 번 멈춘 대상은 한 번만 센다. */
     stop(target) { if (run.stopped.has(target)) return; run.stopped.add(target); run.tally(target, 'timedOut'); },
     tally(target, key, n = 1) { const c = (counts[target] ||= {}); c[key] = (c[key] || 0) + n; },
@@ -98,24 +102,38 @@ async function scrubPaths(run, target, ref, paths) {
  * 시간 몫에 걸려 멈추면 마지막으로 끝낸 문서를 run.resume 에 남기고, 같은 실행의 다시 보기는 그 뒤부터 본다(Astra 30:
  * 처음부터 다시 읽으면 앞 문서들 조회에 남은 시간을 다 써 기한 지난 뒤 문서까지 못 간다). 문서를 보던 중에 멈추면
  * (claim 이 시간 때문에 못 씀) 그 문서 번호와 그 문서가 더한 셈을 남긴다 — 다시 보기는 그 문서부터 보고, 실제로 그 문서를 볼 때만 그 셈을 뺀다.
- * ponytail: 날을 넘는 커서는 없다 — 매일 처음부터 훑는다. 지난 문서가 수만 건이 되면 커서 저장으로 바꿀 것.
+ *
+ * 날을 넘는 이어 보기(전체 검토 2026-12-21, 운영자 "밴 켜기 전에"): 멈춘 자리를 상태 문서(cursors)에 남기고, 다음 날은
+ * 그 뒤부터 끝까지 본 다음 처음으로 돌아가 그 자리까지 본다. 앞쪽에 오래 남는 문서(확인 안 끝난 결제 사본 등)가 많아
+ * 하루 몫을 다 먹어도 날마다 앞으로 나아가니, 뒤쪽 문서가 매일 같은 곳에서 멈춰 기한을 넘기지 않는다.
+ * 한 바퀴를 다 돌면 자리를 지운다(다음 날은 처음부터). carry=false(속도 제한 표)는 남기지 않는다 — 범위 안 문서가 모두 기한이 지나 늘 지우며 나아간다.
  */
-async function scan(run, target, query, orderField, onDoc) {
+async function scan(run, target, query, orderField, onDoc, { carry = true } = {}) {
+  const byId = typeof orderField !== 'string';
+  const ordered = byId ? query.orderBy(orderField) : query.orderBy(orderField).orderBy(FieldPath.documentId());
   const entry = run.resume[target];
-  let last = entry?.after || null;
+  const saved = carry && !entry ? run.cursors[target] : null;
+  // from = 여기부터(doc = 같은 실행에서 끝낸 문서, at/after = 어제 멈춘 자리), until = 처음으로 돌아간 뒤 여기까지, wrap = 끝에 닿으면 처음으로 돌아가 여기까지.
+  let from = entry ? entry.from : saved;
+  let until = entry ? entry.until : null;
+  let wrap = entry ? entry.wrap : saved;
   // 보다 멈춘 문서마다 그 문서가 더한 첫 셈 — 그 문서를 실제로 다시 볼 때만 뺀다. 그 전에 또 멈추거나 앞에 새 문서가
   // 끼어 그것을 먼저 봐도 첫 셈(due·deferred)은 남는다(Astra 31·32). ponytail: 그 사이 지워진 문서의 첫 셈은 남는다(세기만 많음).
   const redo = { ...(entry?.redo || {}) };
   delete run.resume[target];
+  if (carry) delete run.nextCursors[target];
   const pause = (doc, before) => {
     if (doc) redo[doc.id] = addedCounts(before, countsOf(run, target));
-    run.resume[target] = { after: last, redo };
+    run.resume[target] = { from, until, wrap, redo };
+    const next = carry && from ? (from.doc ? cursorOf(from.doc, orderField) : from) : null;
+    if (next) run.nextCursors[target] = next;
     run.stop(target);
   };
   for (;;) {
     if (run.outOfTime()) return pause();
-    let q = query.orderBy(orderField).limit(PAGE);
-    if (last) q = q.startAfter(last);
+    let q = ordered.limit(PAGE);
+    if (from) q = from.doc ? q.startAfter(from.doc) : from.at ? q.startAt(...from.at) : q.startAfter(...from.after);
+    if (until) q = until.at ? q.endBefore(...until.at) : q.endAt(...until.after);
     const snap = await q.get();
     for (const doc of snap.docs) {
       if (run.outOfTime()) return pause();
@@ -123,10 +141,34 @@ async function scan(run, target, query, orderField, onDoc) {
       const before = countsOf(run, target);
       try { await onDoc(doc, doc.data() || {}); } catch (error) { docFailed(run, target, error); }
       if (run.stopped.has(target)) return pause(doc, before);
-      last = doc;
+      from = { doc };
     }
-    if (snap.docs.length < PAGE) return;
+    if (snap.docs.length < PAGE) {
+      if (!wrap) return;
+      // 어제 자리 뒤를 끝까지 봤다 → 처음으로 돌아가 그 자리까지.
+      from = null; until = wrap; wrap = null;
+    }
   }
+}
+
+/**
+ * 다음 날 이어 볼 자리. 날짜(YYYY-MM-DD)처럼 같은 값이 많은 칸·문서 번호 순은 문서 번호까지 남기고(그 뒤부터),
+ * 시각 칸은 시각만 남긴다(그 시각부터, 같은 시각 문서는 한 번 더 봄) — 문서 번호가 이메일 해시인 표(preview_leads)의
+ * 번호를 지운 뒤에도 상태 문서에 남기지 않게.
+ */
+const COARSE_ORDER = Object.freeze(['tourDate', 'dateStart', 'date', 'month']);
+/** 상태 문서에서 읽은 자리 — 꼴이 맞는 것만(at 값 하나, after 값 하나~둘). 이상한 것은 버리고 처음부터. */
+function savedCursors(saved) {
+  const ok = c => c && typeof c === 'object'
+    && ((Array.isArray(c.at) && c.at.length === 1 && c.at[0] != null && !c.after)
+      || (Array.isArray(c.after) && c.after.length >= 1 && c.after.length <= 2 && c.after.every(v => v != null) && !c.at));
+  return Object.fromEntries(Object.entries(saved).filter(([, c]) => ok(c)).map(([t, c]) => [t, c.at ? { at: c.at } : { after: c.after }]));
+}
+function cursorOf(doc, orderField) {
+  if (typeof orderField !== 'string') return { after: [doc.id] };
+  const value = (doc.data() || {})[orderField];
+  if (value === undefined || value === null) return null; // 범위 쿼리라 늘 있지만, 없으면 남기지 않는다(다음 날 처음부터)
+  return COARSE_ORDER.includes(orderField) ? { after: [value, doc.id] } : { at: [value] };
 }
 
 const countNames = target => [target, ...(TALLIES_INTO[target] || [])];
@@ -433,7 +475,7 @@ async function sweepRateLimitDocs(run, T, { query, orderField, period, baseOf })
       if (!run.claim(T, { rateLimit: true })) return;
       refs.push(doc.ref);
       if (refs.length >= PAGE) await flush();
-    });
+    }, { carry: false });
   } finally {
     await flush(); // 다음 장 읽기가 실패해도 이미 센 것은 지운다(오류는 그대로 위로)
   }
@@ -774,6 +816,12 @@ export async function privacyRetentionSweepTask({ env = process.env, now = Date.
     const database = db || (await import('../_shared/firebase-admin.js')).initAdminDb('privacy-retention');
     if (!database) return { ok: false, code: 'RETENTION_DB_UNAVAILABLE' };
     const run = makeRun({ db: database, nowMs, mode, clock });
+    // 어제 멈춘 자리. 못 읽으면 처음부터(전과 같음) — 이어 보기가 막혀도 훑기는 돈다.
+    try {
+      const last = await database.collection('privacy_retention_state').doc('last').get();
+      const saved = last.exists ? (last.data() || {}).cursors : null;
+      if (saved && typeof saved === 'object' && !Array.isArray(saved)) run.cursors = savedCursors(saved);
+    } catch { /* 처음부터 */ }
     const ctx = { complainedPlanIds: null };
     const loadSheets = async () => sheets || import('../_google-sheets.js');
     const usedOrderHold = async (d, id) => {
@@ -830,7 +878,7 @@ export async function privacyRetentionSweepTask({ env = process.env, now = Date.
       ok, code: ok ? (timedOut ? 'RETENTION_PARTIAL' : 'RETENTION_COMPLETED') : 'RETENTION_REVIEW_REQUIRED',
       mode, version: R.RETENTION_VERSION, writes: run.writes, rateLimitWrites: run.rateLimitWrites, timedOut, counts: run.counts,
     };
-    await database.collection('privacy_retention_state').doc('last').set({ ...result, checkedAtMs: now() });
+    await database.collection('privacy_retention_state').doc('last').set({ ...result, checkedAtMs: now(), cursors: run.nextCursors });
     return result;
   } catch { return { ok: false, code: 'RETENTION_UNAVAILABLE' }; }
 }
