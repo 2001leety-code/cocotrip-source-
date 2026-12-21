@@ -59,8 +59,22 @@ beforeEach(() => {
   state.snapshots.length = 0;
   state.coupon = null;
   global.fetch = vi.fn(async () => ({ ok: true, status: 201, json: async () => ({ id: 'FXORDER', status: 'CREATED' }) })) as never;
+  vi.stubEnv('CONCERT_VAN_ENABLED', 'true'); // the server switch is off by default — the tests below sell with it on
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+
+describe('server switch CONCERT_VAN_ENABLED (operator 2026-12-21: off by default)', () => {
+  it.each([[undefined], [''], ['1'], ['TRUE'], ['yes'], [' true']])('%s → refused before any PayPal order', async (value) => {
+    if (value === undefined) delete process.env.CONCERT_VAN_ENABLED; else vi.stubEnv('CONCERT_VAN_ENABLED', value);
+    for (const code of OPTIONS) await refused(orderBody('seoul', code), 400, 'PRODUCT_NOT_ON_SALE');
+  });
+  it('only exactly "true" sells', async () => {
+    const out = await create(orderBody('seoul', RETURN));
+    expect(out.status).toBe(200);
+    expect(global.fetch, 'PayPal order').toHaveBeenCalledTimes(1);
+    expect(state.snapshots).toHaveLength(1);
+  });
+});
 
 it('the order copy keeps the member who ordered, from the sign-in and not from the request', async () => {
   await create(orderBody('seoul', RETURN, {}, { userEmail: 'other@example.invalid' }), { authorization: 'Bearer m1' });

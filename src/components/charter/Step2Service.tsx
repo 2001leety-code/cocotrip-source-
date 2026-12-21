@@ -2,6 +2,7 @@
 import { Plane, MapIcon, Mountain, Music2, ArrowLeftRight, ArrowDown } from 'lucide-react';
 import type { WizardState, ServiceMode } from './types';
 import { getWizardI18n } from './wizard-i18n';
+import { CONCERT_VAN_ON } from '@/lib/concertVanFlag';
 
 interface Props {
   state: WizardState;
@@ -49,7 +50,7 @@ export function Step2Service({ state, patch, language = 'en' }: Props) {
           </button>
         );
       })}
-      <a
+      {CONCERT_VAN_ON && <a
         href="#concert-van"
         data-testid="charter-concert-link"
         className="charter-funnel-option group flex min-h-[48px] items-center gap-2 rounded-xl border border-white/10 bg-white/[0.035] px-2.5 py-1.5 text-left transition-all hover:border-[#B668FC]/40 hover:bg-white/[0.055] sm:min-h-[118px] sm:items-start sm:gap-4 sm:rounded-2xl sm:p-4"
@@ -62,7 +63,7 @@ export function Step2Service({ state, patch, language = 'en' }: Props) {
           <span className="mt-0.5 block truncate text-[9px] leading-relaxed text-white/55 sm:mt-2 sm:line-clamp-2 sm:text-xs">{i18n.svcKpopDesc}</span>
         </span>
         <ArrowDown className="h-4 w-4 shrink-0 self-center text-white/55" aria-hidden="true" />
-      </a>
+      </a>}
     </div>
   );
 }

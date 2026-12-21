@@ -38,6 +38,7 @@ import { customerThemeClass } from '@/lib/customerNight';
 import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
 import '@/lib/creamFonts';
 import '@/styles/editorial-charter-funnel.css';
+import { CONCERT_VAN_ON } from '@/lib/concertVanFlag';
 import '@/styles/cream-page.css';
 import '@/styles/cream-charter-funnel.css';
 
@@ -161,7 +162,8 @@ export default function CharterNewPage() {
         )}
 
         {/* 공연 전용 밴 (2026-12-20) — 이 상품을 파는 곳은 여기 하나(/charter#concert-van). 위저드와 값·규칙이 다른 별도 상품이다. */}
-        {!completedState && <ConcertVanSection userEmail={user?.email || ''} />}
+        {/* 꺼짐이 기본(운영자 2026-12-21) — VITE_FEATURE_CONCERT_VAN=true 일 때만 보인다(src/lib/concertVanFlag.ts). */}
+        {CONCERT_VAN_ON && !completedState && <ConcertVanSection userEmail={user?.email || ''} />}
 
         {/* 공개 정보(서비스·가격 기준·차량·예약 절차·FAQ·사업자 정보) — 2026-07-30.
             위저드는 상호작용이라 무JS 크롤러에게 보이지 않는다. `/charter` 를 sitemap·프리렌더에

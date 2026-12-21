@@ -206,8 +206,12 @@ export default async function handler(req, res) {
     }
     const isAiPlanner = isAiPlannerProduct(productType);
     // 옛 1인 값 K-pop 셔틀은 2026-12-20 부터 새 주문을 받지 않는다(운영자). 옛 화면에는 이 글만 닿는다.
+    // 공연 전용 밴은 서버 스위치 CONCERT_VAN_ENABLED='true' 일 때만 새 주문을 받는다(운영자 2026-12-21, 기본 꺼짐).
+    //   화면 스위치(VITE_FEATURE_CONCERT_VAN)와 같이 켠다. 이미 만든 주문의 결제 확정은 아래 주석처럼 그대로 된다.
     const offSale = /^kpop[_-]shuttle/i.test(String(productType))
-      ? 'K-pop shuttle bookings are closed right now. Please do not send a payment. Message us on WhatsApp.' : '';
+      ? 'K-pop shuttle bookings are closed right now. Please do not send a payment. Message us on WhatsApp.'
+      : isConcertVanProduct(productType) && process.env.CONCERT_VAN_ENABLED !== 'true'
+        ? 'Concert Private Van bookings are not open yet. Please do not send a payment. Message us on WhatsApp.' : '';
 
     // 🔴 2026-10-10 recovery contract: while an earlier capture in THIS browser (either flow) is unresolved,
     //   no new order may be created — the customer must reconcile the same order first. Cookie present but

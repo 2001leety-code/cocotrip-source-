@@ -19,6 +19,7 @@ import { PayPalBookingButton } from '@/components/PayPalBookingButton';
 import { CharterIntroModal } from '@/components/CharterIntroModal';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { MobileSelectDrawer } from '@/components/MobileSelectDrawer';
+import { CONCERT_VAN_ON } from '@/lib/concertVanFlag';
 
 // ── 타입 ──────────────────────────────────────────────
 type VehicleType = 'staria' | 'sprinter' | 'bus';
@@ -151,7 +152,7 @@ export default function CharterPage() {
     { id: 'airport',  label: c.serviceAirport ?? '공항 픽업/샌딩' },
     { id: 'daily',    label: c.serviceDaily ?? '일일 투어' },
     { id: 'multiday', label: c.serviceMultiday ?? '다일 투어' },
-    { id: 'kpop',     label: c.serviceKpop || '공연 전용 밴' },
+    ...(CONCERT_VAN_ON ? [{ id: 'kpop', label: c.serviceKpop || '공연 전용 밴' }] : []),
     { id: 'other',    label: c.serviceOther ?? '기타 문의' },
   ];
 

@@ -38,6 +38,7 @@ import { revealStepTop } from '@/lib/motion';
 //   숫자는 정책 상수에서 파생한다 — 하드코딩 재발은 booking-cutoff-parity 테스트가 막는다.
 import { CHARTER_VEHICLE_CUTOFF_HOURS, getCutoffHours } from '@/lib/bookingCutoff';
 import type { GuardianConsent } from '@/lib/guardianConsent';
+import { CONCERT_VAN_ON } from '@/lib/concertVanFlag';
 
 const Step2Service = lazy(() => import('./Step2Service').then(({ Step2Service }) => ({ default: Step2Service })));
 const Step3Destination = lazy(() => import('./Step3Destination').then(({ Step3Destination }) => ({ default: Step3Destination })));
@@ -363,7 +364,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
   const stepTopRef = useRef<HTMLElement>(null);
   const revealOnStepRef = useRef(false);
   // 공연 전용 밴 링크(/charter#concert-van)로 온 손님에게는 저장된 견적을 바로 묻지 않는다 — 견적 화면까지 올라왔을 때 묻는다.
-  const [atConcert, setAtConcert] = useState(() => window.location.hash === '#concert-van' || isOldConcertLink(new URLSearchParams(window.location.search)));
+  const [atConcert, setAtConcert] = useState(() => CONCERT_VAN_ON && (window.location.hash === '#concert-van' || isOldConcertLink(new URLSearchParams(window.location.search))));
   useEffect(() => {
     if (!atConcert) return;
     const reached = () => { if ((stepTopRef.current?.getBoundingClientRect().bottom || 0) > window.innerHeight / 2) setAtConcert(false); };
