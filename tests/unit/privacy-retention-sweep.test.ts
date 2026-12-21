@@ -1434,6 +1434,32 @@ describe('날짜 없는 AI 플래너 결제 = 결제일 + 180일에 비움 (운�
         expect(state(fake).cursors).toEqual({});
       });
 
+      it('처음으로 돌아간 뒤 멈추면 그 자리를 남기고, 같은 실행의 다시 보기도 어제 자리를 넘지 않는다', async () => {
+        const docs: Record<string, Data> = {};
+        for (let i = 0; i < 60; i += 1) docs[`P-${String(i).padStart(2, '0')}`] = planner(`2026-09-01T10:${String(i).padStart(2, '0')}:00`);
+        docs['V-due'] = van('2026-10-10', '2026-10-01T09:58:00');
+        const vAt = docs['V-due'].createdAt as string;
+        const fake = makeDb({ paypal_order_snapshots: docs, privacy_retention_state: { last: { cursors: { paypal_order_snapshots: { at: [vAt] } } } } });
+        const clock = { t: 0 };
+        const seen: string[] = [];
+        slowBookings(fake, clock, (id) => { seen.push(id); return id.startsWith('P-') ? 1_000 : 0; });
+        const day1 = await run(fake, DEL, { clock: () => clock.t });
+        // 어제 자리(V-due)부터: V-due 를 먼저 비우고, 처음으로 돌아가 플래너 주문을 보다 멈춤.
+        expect(fake.col('paypal_order_snapshots').get('V-due')).not.toHaveProperty('customerPhone');
+        expect(day1.counts.paypal_order_snapshots).toMatchObject({ due: 1, applied: 1, timedOut: 1 });
+        const held = day1.counts.paypal_order_snapshots.heldPaid;
+        expect(held).toBeGreaterThan(0);
+        expect(held).toBeLessThan(60);
+        expect(new Set(seen.filter((id) => id.startsWith('P-'))).size).toBe(held); // 다시 보기도 같은 문서를 두 번 보지 않음
+        const cursor = state(fake).cursors.paypal_order_snapshots;
+        expect(cursor.at[0] < vAt).toBe(true); // 앞쪽 플래너 주문 자리
+        // 다음 날은 그 자리부터 — 남은 플래너 주문과 V-due 를 보고 처음으로 돌아가 그 자리까지.
+        clock.t = 0; seen.length = 0;
+        await run(fake, DEL, { clock: () => clock.t, now: () => NOW + 86_400_000 });
+        // 처음 본 플래너 주문 = 어제 마지막으로 끝낸 것(시각 자리는 그 시각부터라 한 번 더 봄) — 처음(P-00)부터가 아니다.
+        expect(seen.find((id) => id.startsWith('P-'))).toBe(`P-${String(held - 1).padStart(2, '0')}`);
+      });
+
       it('상태 문서에 이메일 해시 문서 번호를 남기지 않는다 (preview_leads = 시각만)', async () => {
         const leads = { [`${'a'.repeat(64)}`]: { lastSeenAtMs: kst('2026-09-01T00:00:00') }, [`${'b'.repeat(64)}`]: { lastSeenAtMs: kst('2026-09-02T00:00:00') } };
         const fake = makeDb({ preview_leads: leads });
