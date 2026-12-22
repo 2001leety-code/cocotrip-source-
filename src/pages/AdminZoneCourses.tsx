@@ -183,7 +183,7 @@ export default function AdminZoneCourses() {
               <button
                 type="button"
                 onClick={() => navigate('/admin/zone-courses/new')}
-                className="mt-3 text-violet-200 underline"
+                className="mt-1 min-h-[44px] px-3 text-violet-200 underline"
               >
                 첫 코스 작성하기
               </button>

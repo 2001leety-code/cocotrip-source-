@@ -157,7 +157,7 @@ function AiTranslateButton({
       type="button"
       onClick={onClick}
       disabled={translating}
-      className="text-xs font-bold text-violet-200 hover:text-white flex items-center gap-0.5 disabled:opacity-50"
+      className="min-h-[44px] px-1 text-xs font-bold text-violet-200 hover:text-white flex items-center gap-0.5 disabled:opacity-50"
       title="ko → en/ja/zh 자동 번역 (Gemini)"
     >
       {translating ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
@@ -217,7 +217,7 @@ export function I18nField({
           <button
             type="button"
             onClick={() => setExpanded((e) => !e)}
-            className="text-xs text-slate-300 hover:text-violet-200 flex items-center gap-0.5"
+            className="min-h-[44px] px-1 text-xs text-slate-300 hover:text-violet-200 flex items-center gap-0.5"
           >
             <Languages className="w-3 h-3" />
             {expanded ? '접기' : '4언어'}
@@ -288,7 +288,7 @@ export function I18nTextarea({
           <button
             type="button"
             onClick={() => setExpanded((e) => !e)}
-            className="text-xs text-slate-300 hover:text-violet-200 flex items-center gap-0.5"
+            className="min-h-[44px] px-1 text-xs text-slate-300 hover:text-violet-200 flex items-center gap-0.5"
           >
             <Languages className="w-3 h-3" />
             {expanded ? '접기' : '4언어'}

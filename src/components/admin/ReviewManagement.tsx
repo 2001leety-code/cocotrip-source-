@@ -474,7 +474,7 @@ export default function ReviewManagement() {
                         {t.status !== 'resolved' && (
                           <button
                             onClick={() => advanceTicketStatus(t)}
-                            className="text-xs text-[#FBBF24] hover:underline flex items-center gap-0.5"
+                            className="min-h-[44px] px-2 -mr-2 text-[13px] font-semibold text-violet-200 hover:underline flex items-center gap-0.5"
                           >
                             {t.status === 'open' ? '처리 시작' : '해결 완료'} <ArrowRight className="w-3 h-3" />
                           </button>

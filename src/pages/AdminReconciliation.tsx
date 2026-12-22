@@ -332,7 +332,7 @@ export default function AdminReconciliation() {
                         <button
                           type="button"
                           onClick={() => handleReplayOne(b)}
-                          className="text-xs text-violet-200 hover:underline inline-flex items-center gap-1"
+                          className="min-h-[44px] min-w-[72px] justify-center text-xs text-violet-200 hover:underline inline-flex items-center gap-1"
                         >
                           <ExternalLink className="w-3 h-3" /> 알림 재전송
                         </button>

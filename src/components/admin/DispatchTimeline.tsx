@@ -186,12 +186,12 @@ export default function DispatchTimeline() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3 bg-[#181b22] border border-white/[0.08] rounded-xl p-2">
-          <button onClick={() => setDateOffset((d) => d - 1)} className="p-1.5 hover:bg-gray-800 rounded-lg transition-colors"><ChevronLeft className="w-4 h-4" /></button>
+          <button onClick={() => setDateOffset((d) => d - 1)} aria-label="전날" className="flex h-11 w-11 items-center justify-center hover:bg-gray-800 rounded-lg transition-colors"><ChevronLeft className="w-4 h-4" /></button>
           <span className="text-sm font-semibold min-w-[100px] text-center flex items-center gap-1.5 justify-center">
             {dateStr}
             {loading && <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />}
           </span>
-          <button onClick={() => setDateOffset((d) => d + 1)} className="p-1.5 hover:bg-gray-800 rounded-lg transition-colors"><ChevronRight className="w-4 h-4" /></button>
+          <button onClick={() => setDateOffset((d) => d + 1)} aria-label="다음 날" className="flex h-11 w-11 items-center justify-center hover:bg-gray-800 rounded-lg transition-colors"><ChevronRight className="w-4 h-4" /></button>
         </div>
         {conflicts.size > 0 && (
           <div className="flex items-center gap-2 text-red-400 text-sm font-medium bg-red-500/10 border border-red-500/20 px-3 py-1.5 rounded-lg">

@@ -177,11 +177,11 @@ export default function AdminClaims() {
   const handleAction = useCallback(async (collectionName: string, id: string, email: string, status: ReviewAction) => {
     let rejectReason: string | null = null;
     if (status === 'rejected') {
-      const reason = window.prompt(`${email} 의 신청을 거절하시겠습니까?\n\n거절 사유 (audit log 에 저장됨, 비워도 됨):`, '');
+      const reason = window.prompt(`${email} 의 신청을 거절할까요?\n\n거절 이유를 적어 두면 기록에 남습니다(비워도 됩니다).`, '');
       if (reason === null) return; // cancelled
       rejectReason = reason.trim() || null;
     } else {
-      const ok = window.confirm(`${email} 의 신청을 승인하시겠습니까?\n\n승인 처리됩니다. 실제 플랜·토큰 발송은 기존 follow-up 프로세스로 진행하세요.`);
+      const ok = window.confirm(`${email} 의 신청을 승인할까요?\n\n승인으로만 표시되고, 플랜은 자동으로 나가지 않습니다. 플랜은 따로 보내 주세요.`);
       if (!ok) return;
     }
     setBusyId(id);
