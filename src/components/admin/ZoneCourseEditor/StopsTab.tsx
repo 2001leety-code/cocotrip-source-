@@ -93,15 +93,15 @@ function StopCard({
         </span>
         <div className="flex items-center gap-1">
           <button type="button" onClick={() => onMove(-1)} disabled={index === 0}
-            className="p-1 rounded hover:bg-white/10 disabled:opacity-30">
+            aria-label="위로" className="flex h-11 w-11 items-center justify-center rounded hover:bg-white/10 disabled:opacity-30">
             <ChevronUp className="w-3.5 h-3.5 text-slate-300" />
           </button>
           <button type="button" onClick={() => onMove(1)} disabled={index === totalCount - 1}
-            className="p-1 rounded hover:bg-white/10 disabled:opacity-30">
+            aria-label="아래로" className="flex h-11 w-11 items-center justify-center rounded hover:bg-white/10 disabled:opacity-30">
             <ChevronDown className="w-3.5 h-3.5 text-slate-300" />
           </button>
           <button type="button" onClick={onRemove}
-            className="p-1 rounded hover:bg-rose-400/15">
+            aria-label="지우기" className="flex h-11 w-11 items-center justify-center rounded hover:bg-rose-400/15">
             <Trash2 className="w-3.5 h-3.5 text-rose-300" />
           </button>
         </div>

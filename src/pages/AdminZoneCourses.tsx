@@ -15,6 +15,7 @@ import {
   fetchZoneCoursesList, type ZoneCourseDoc, type ZoneCourseStatus,
 } from '@/lib/zone-courses-firestore';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { adminErrorText } from '@/lib/adminErrorText';
 
 const CITY_FILTERS: Array<ZoneCourseCity | 'all'> = [
   'all',
@@ -63,6 +64,7 @@ export default function AdminZoneCourses() {
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
   const [items, setItems] = useState<ZoneCourseDoc[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [previousAuthLoading, setPreviousAuthLoading] = useState(authLoading);
   if (previousAuthLoading !== authLoading) {
@@ -77,7 +79,9 @@ export default function AdminZoneCourses() {
     try {
       const list = await fetchZoneCoursesList({ city: cityFilter, source: sourceFilter });
       setItems(list);
+      setLoadError(null);
     } catch (err) {
+      setLoadError(adminErrorText(err));
       toast.error(`불러오기 실패: ${err instanceof Error ? err.message : 'unknown'}`);
     } finally {
       setLoading(false);
@@ -88,9 +92,9 @@ export default function AdminZoneCourses() {
     if (authLoading) return;
     let cancelled = false;
     void fetchZoneCoursesList({ city: cityFilter, source: sourceFilter })
-      .then((list) => { if (!cancelled) setItems(list); })
+      .then((list) => { if (!cancelled) { setItems(list); setLoadError(null); } })
       .catch((err) => {
-        if (!cancelled) toast.error(`불러오기 실패: ${err instanceof Error ? err.message : 'unknown'}`);
+        if (!cancelled) { setLoadError(adminErrorText(err)); toast.error(`불러오기 실패: ${adminErrorText(err)}`); }
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -176,6 +180,12 @@ export default function AdminZoneCourses() {
         <div className="bg-[#181b22] rounded-2xl border border-white/[0.08] overflow-hidden">
           {loading ? (
             <div className="p-12 text-center text-slate-400 text-sm">불러오는 중...</div>
+          ) : loadError ? (
+            <div role="alert" className="p-6 text-center text-sm">
+              <p className="font-semibold text-rose-200">지역 코스를 불러오지 못했습니다.</p>
+              <p className="mt-1 text-[13px] text-slate-300">코스가 없다는 뜻이 아닙니다. {loadError}</p>
+              <button type="button" onClick={reload} className="mt-3 min-h-[44px] rounded-lg border border-rose-300/30 px-4 font-semibold text-rose-100">다시 불러오기</button>
+            </div>
           ) : items.length === 0 ? (
             <div className="p-12 text-center text-slate-400 text-sm">
               등록된 지역 코스가 없습니다.

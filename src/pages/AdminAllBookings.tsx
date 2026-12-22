@@ -105,6 +105,11 @@ function formatKRW(n: number): string {
   return `₩${(Number(n) || 0).toLocaleString('ko-KR')}`;
 }
 
+/** 서버는 원화 금액이 없는 PayPal·무드 예약도 0 으로 준다. 그것을 ₩0 이라고 말하지 않는다 (무료쿠폰 ₩0 은 pending 에만 있다). */
+function bookingKRW(b: { kind: string; amountKRW: number }): string {
+  return Number(b.amountKRW) || b.kind === 'pending' ? formatKRW(b.amountKRW) : '원화 금액 없음';
+}
+
 /** 배차 실패 취소 사유 분류 — 값은 백엔드 DISPATCH_CANCEL_CATEGORIES 와 1:1. */
 type CancelCategory = 'no_vehicle' | 'no_driver' | 'customer_request' | 'other';
 const CANCEL_CATEGORY_OPTIONS: { key: CancelCategory; label: string }[] = [
@@ -343,11 +348,11 @@ export default function AdminAllBookings() {
                     {isPaypal && usd ? (
                       <span className="text-sm font-bold text-white">
                         {usd}
-                        <span className="text-xs text-slate-400 ml-1">{formatKRW(b.amountKRW)}</span>
+                        <span className="text-xs text-slate-400 ml-1">{bookingKRW(b)}</span>
                       </span>
                     ) : (
                       <span className="text-sm font-bold text-white">
-                        {formatKRW(b.amountKRW)}
+                        {bookingKRW(b)}
                         {usd && <span className="text-xs text-slate-400 ml-1">{usd}</span>}
                       </span>
                     )}
@@ -531,7 +536,7 @@ function DispatchCancelModal({
         <div>
           <h2 className="text-white font-bold text-[15px]">{isPaypal ? '취소 + 전액 환불 (PayPal)' : '배차 실패 취소'}</h2>
           <p className="text-xs text-slate-400 mt-1">
-            {booking.label} · {booking.bookingRef} · {isPaypal && usd ? `${usd} (${formatKRW(booking.amountKRW)})` : formatKRW(booking.amountKRW)}
+            {booking.label} · {booking.bookingRef} · {isPaypal && usd ? `${usd} (${bookingKRW(booking)})` : bookingKRW(booking)}
           </p>
         </div>
 

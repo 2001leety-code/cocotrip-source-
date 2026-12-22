@@ -4,7 +4,7 @@
 // Phase 5 (2026-05-20): 각 lang 옆 ✨ 작은 버튼 — 그 lang 을 source 로 → 나머지
 //   3 lang 자동 채움 (역방향 / cross-lang). GYG/Klook 영문 import + 외주 일본인/
 //   중국인 운영자 시나리오. Phase 4 의 header AI 번역 버튼은 그대로 (ko→others).
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Languages, Sparkles, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { I18nString } from '@/data/tours';
@@ -61,6 +61,9 @@ function useAiTranslate(
 ) {
   const { user } = useAuth();
   const [translating, setTranslating] = useState(false);
+  // 번역을 기다리는 동안 고친 글이 옛 값으로 되돌아가지 않게, 답이 왔을 때의 최신 값에 합친다.
+  const latest = useRef({ value, onChange });
+  useEffect(() => { latest.current = { value, onChange }; });
 
   const run = async () => {
     if (!user) {
@@ -83,15 +86,17 @@ function useAiTranslate(
         context,
         targets: [...targets],
       });
-      const next = { ...value };
+      const now = latest.current.value;
+      const next = { ...now };
       let filled = 0;
       for (const lang of targets) {
-        if (typeof result[lang] === 'string') {
+        // 기다리는 동안 직접 고친 칸은 그대로 둔다.
+        if (typeof result[lang] === 'string' && (now[lang] || '') === (value[lang] || '')) {
           next[lang] = result[lang]!;
           filled += 1;
         }
       }
-      onChange(next);
+      latest.current.onChange(next);
       toast.success(`AI 번역 완료 (${filled}/${targets.length} 언어)`);
     } catch (err) {
       toast.error(`번역 실패: ${err instanceof Error ? err.message : 'unknown'}`);
@@ -126,15 +131,17 @@ function useAiTranslate(
         { lang: sourceLang, text: sourceText },
         { context, targets: [...targets] },
       );
-      const next = { ...value };
+      const now = latest.current.value;
+      const next = { ...now };
       let filled = 0;
       for (const lang of targets) {
-        if (typeof result[lang] === 'string') {
+        // 기다리는 동안 직접 고친 칸은 그대로 둔다.
+        if (typeof result[lang] === 'string' && (now[lang] || '') === (value[lang] || '')) {
           next[lang] = result[lang]!;
           filled += 1;
         }
       }
-      onChange(next);
+      latest.current.onChange(next);
       toast.success(`AI 번역 완료 (${LANG_NAMES[sourceLang]} → ${filled}/${targets.length})`);
     } catch (err) {
       toast.error(`번역 실패: ${err instanceof Error ? err.message : 'unknown'}`);
@@ -184,7 +191,7 @@ function LangSparkleButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="shrink-0 p-1 rounded text-violet-200 hover:bg-violet-400/25 disabled:opacity-30 disabled:hover:bg-transparent"
+      className="shrink-0 flex h-11 w-11 items-center justify-center rounded text-violet-200 hover:bg-violet-400/25 disabled:opacity-30 disabled:hover:bg-transparent"
       title={title}
       aria-label={title}
     >

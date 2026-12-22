@@ -146,15 +146,15 @@ export function StopsTab({ draft, tourId, onChange }: Props) {
             <span className="text-xs font-bold text-slate-200">Stop {i + 1}</span>
             <div className="flex items-center gap-1">
               <button type="button" onClick={() => move(i, -1)} disabled={i === 0}
-                className="p-1 rounded hover:bg-white/10 disabled:opacity-30">
+                aria-label="위로" className="flex h-11 w-11 items-center justify-center rounded hover:bg-white/10 disabled:opacity-30">
                 <ChevronUp className="w-3.5 h-3.5 text-slate-300" />
               </button>
               <button type="button" onClick={() => move(i, 1)} disabled={i === stops.length - 1}
-                className="p-1 rounded hover:bg-white/10 disabled:opacity-30">
+                aria-label="아래로" className="flex h-11 w-11 items-center justify-center rounded hover:bg-white/10 disabled:opacity-30">
                 <ChevronDown className="w-3.5 h-3.5 text-slate-300" />
               </button>
               <button type="button" onClick={() => remove(i)}
-                className="p-1 rounded hover:bg-rose-400/15">
+                aria-label="지우기" className="flex h-11 w-11 items-center justify-center rounded hover:bg-rose-400/15">
                 <Trash2 className="w-3.5 h-3.5 text-rose-300" />
               </button>
             </div>

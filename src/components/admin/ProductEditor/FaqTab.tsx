@@ -87,14 +87,14 @@ export function FaqTab({ draft, onChange }: Props) {
             <span className="text-xs font-bold text-slate-200">Q&A {idx + 1}</span>
             <div className="flex items-center gap-1">
               <button type="button" onClick={() => move(faq.id, -1)} disabled={idx === 0}
-                className="p-1 rounded hover:bg-white/10 disabled:opacity-30">
+                aria-label="위로" className="flex h-11 w-11 items-center justify-center rounded hover:bg-white/10 disabled:opacity-30">
                 <ChevronUp className="w-3.5 h-3.5 text-slate-300" />
               </button>
               <button type="button" onClick={() => move(faq.id, 1)} disabled={idx === sorted.length - 1}
-                className="p-1 rounded hover:bg-white/10 disabled:opacity-30">
+                aria-label="아래로" className="flex h-11 w-11 items-center justify-center rounded hover:bg-white/10 disabled:opacity-30">
                 <ChevronDown className="w-3.5 h-3.5 text-slate-300" />
               </button>
-              <button type="button" onClick={() => remove(faq.id)} className="p-1 rounded hover:bg-rose-400/15">
+              <button type="button" onClick={() => remove(faq.id)} aria-label="지우기" className="flex h-11 w-11 items-center justify-center rounded hover:bg-rose-400/15">
                 <Trash2 className="w-3.5 h-3.5 text-rose-300" />
               </button>
             </div>

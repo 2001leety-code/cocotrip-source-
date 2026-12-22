@@ -257,7 +257,7 @@ function PhotoThumb({
         alt={altText(photo.alt, language)}
         className="w-full h-full object-cover"
       />
-      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/50 transition-all opacity-0 group-hover:opacity-100">
+      <div className="absolute inset-0 bg-black/40 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
         <div className="absolute inset-0 flex flex-col justify-between p-2">
           <div className="flex justify-between">
             <span className="px-1.5 py-0.5 rounded bg-black/60 text-white text-xs font-bold">
@@ -268,7 +268,7 @@ function PhotoThumb({
                 type="button"
                 onClick={onMoveUp}
                 disabled={index === 0}
-                className="p-1 rounded bg-[#181b22] hover:bg-white/10 disabled:opacity-40"
+                className="flex h-11 w-11 items-center justify-center rounded bg-[#181b22] hover:bg-white/10 disabled:opacity-40"
                 title="앞으로"
               >
                 <ChevronUp className="w-3 h-3 text-slate-200" />
@@ -277,7 +277,7 @@ function PhotoThumb({
                 type="button"
                 onClick={onMoveDown}
                 disabled={index === total - 1}
-                className="p-1 rounded bg-[#181b22] hover:bg-white/10 disabled:opacity-40"
+                className="flex h-11 w-11 items-center justify-center rounded bg-[#181b22] hover:bg-white/10 disabled:opacity-40"
                 title="뒤로"
               >
                 <ChevronDown className="w-3 h-3 text-slate-200" />
@@ -288,15 +288,15 @@ function PhotoThumb({
             <button
               type="button"
               onClick={onEditAlt}
-              className="p-1.5 rounded-lg bg-[#181b22] hover:bg-white/10"
-              title="Alt 편집"
+              className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#181b22] hover:bg-white/10"
+              title="사진 설명 고치기"
             >
               <Edit2 className="w-3 h-3 text-slate-200" />
             </button>
             <button
               type="button"
               onClick={onDelete}
-              className="p-1.5 rounded-lg bg-[#181b22] hover:bg-rose-400/15"
+              className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#181b22] hover:bg-rose-400/15"
               title="삭제"
             >
               <Trash2 className="w-3 h-3 text-rose-300" />

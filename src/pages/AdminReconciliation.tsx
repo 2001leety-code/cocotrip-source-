@@ -4,7 +4,7 @@
 // 엔드포인트를 UI 로 wrap. 어드민이 ① 알림 누락 의심 booking 일괄 복구, ② estimate
 // 결제 booking 정산 대상 리스트 확인 가능.
 import { useEffect, useState, useCallback } from 'react';
-import { RefreshCw, AlertTriangle, Send, ExternalLink, Loader2 } from 'lucide-react';
+import { AlertTriangle, Send, ExternalLink, Loader2 } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
@@ -228,28 +228,20 @@ export default function AdminReconciliation() {
               <AlertTriangle className="w-5 h-5 text-amber-300" />
               <h2 className="text-lg font-bold text-white">빠진 처리가 있는 예약</h2>
             </div>
-            <button
-              type="button"
-              onClick={fetchCandidates}
-              disabled={scanLoading}
-              className="flex items-center gap-1.5 min-h-[44px] px-3 text-[13px] font-semibold text-violet-200 bg-violet-400/15 rounded-lg hover:bg-violet-400/25 transition-colors disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${scanLoading ? 'animate-spin' : ''}`} />
-              새로고침
-            </button>
           </div>
-          <div className="text-xs text-slate-300 mb-4 space-y-0.5">
+          {scanSucceeded && <div className="text-xs text-slate-300 mb-4 space-y-0.5">
             {/* 2026-10-23 (PR-4): 판정 = 처리기 필수 단계(시트·확인메일·적립) 기록 + 재시도 문서. 텔레그램은 따로 표시. provider 무관. */}
             <p>확정된 최근 예약 {scanned}건 중 시트 기록·확인 메일·적립이 <b>실패</b>했거나 <b>결과를 알 수 없는</b> 예약입니다. 만든 지 24시간이 안 된 처리 중 예약과 시험 결제는 뺐습니다.</p>
             <p>기간: {rangeSince} ~ {rangeUntil}</p>
             <p>모두 <strong>{candidates.length}건</strong> (실패 {failedCount} · 결과 모름 {unknownCount})</p>
-          </div>
+          </div>}
 
-          {failedCount > 0 && (
+          {/* 다시 읽지 못했으면 옛 후보로 일괄 재처리하지 않는다. */}
+          {scanSucceeded && !scanError && failedCount > 0 && (
             <button
               type="button"
               onClick={handleReplayAll}
-              disabled={replayLoading}
+              disabled={replayLoading || scanLoading}
               className="flex min-h-[44px] items-center gap-2 rounded-lg bg-violet-600 px-4 text-white text-sm font-bold rounded-lg hover:opacity-90 disabled:opacity-50"
             >
               {replayLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
@@ -271,7 +263,7 @@ export default function AdminReconciliation() {
             </div>
           ) : !scanSucceeded ? (
             <div className="p-12 text-center text-slate-400 text-sm">
-              "새로고침" 버튼을 눌러 스캔을 시작하세요.
+              오른쪽 위 새로고침을 눌러 확인을 시작하세요.
             </div>
           ) : candidates.length === 0 ? (
             // 조회 한도 안의 결과일 뿐 — "모두 정상" 이라고 단정하지 않는다.
