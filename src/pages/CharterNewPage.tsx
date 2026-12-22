@@ -16,7 +16,7 @@ import { CharterSeoInfo } from '@/components/charter/CharterSeoInfo';
 import { ConcertVanSection } from '@/components/ConcertVanSection';
 import { resolveProductType } from '@/components/charter/resolveProductType';
 import { buildCharterCartItem, charterDropoffPlace, charterPickupPlace } from '@/components/charter/charterCartItem';
-import { charterAddressIsDropoff, charterAirportDetails, charterGuestMemo } from '@/components/charter/charterGuestMemo';
+import { charterAirportDetails, charterGuestMemo } from '@/components/charter/charterGuestMemo';
 import { CartAddButton } from '@/components/CartButton';
 import { isFeatureFlagOn } from '@/lib/featureFlag';
 import { EditFieldModal } from '@/components/charter/ReviewEditModals';
@@ -290,7 +290,7 @@ function PaymentPanel({
   const applyEdit = (v: string) => {
     if (!editing) return;
     if (editing.key === 'terminal') onPatchState({ airport: { ...(state.airport ?? {}), terminal: (v || undefined) as 'T1' | 'T2' | undefined } });
-    else if (editing.key === 'flightNumber') onPatchState({ airport: { ...(state.airport ?? {}), flightNumber: v } });
+    else if (editing.key === 'flightNumber') onPatchState({ airport: { ...(state.airport ?? {}), flightNumber: v }, ...(v !== (state.airport?.flightNumber || '') ? { flightArrivalTime: '' } : {}) });
     else if (editing.key === 'pickupTime') {
       // 🔧 2026-07-18 재점검: 시간 수정 시 야간(night) 재파생 — Step5 와 동일 규칙. 이전엔 시간만
       // patch 돼 서버(pickupTime 기반 청구 override)와 표시(options.night)가 갈라져 09:00→19:00
@@ -325,10 +325,8 @@ function PaymentPanel({
       `터미널: ${state.airport.terminal ?? '-'} / 편명: ${state.airport.flightNumber ?? '-'}\n` +
       `수하물: S${state.airport.luggage?.small ?? 0} M${state.airport.luggage?.medium ?? 0} L${state.airport.luggage?.large ?? 0}\n`
     ) : '') +
-    // 2026-12-23: 견적 문의는 이 글이 유일한 전달 길이다 — 주소·메신저·이메일·선택 항목이 빠져 있었다.
-    (state.meetingPlace ? `${charterAddressIsDropoff(state) ? '내릴 곳' : '태울 곳'}: ${state.meetingPlace}\n` : '') +
-    (state.customerMessenger ? `메신저: ${state.customerMessenger}\n` : '') +
-    (state.customerEmail ? `이메일: ${state.customerEmail}\n` : '') +
+    // 2026-12-23: 산 선택 항목만 더한다. 주소·메신저·이메일은 넣지 않는다 — 이 글은 링크 주소에 실려, 손님이 보내지 않아도
+    //   누르는 순간 WhatsApp 으로 넘어간다. 그 셋은 대화에서 여쭤본다.
     (charterAddOnMemo(state.options) ? `${charterAddOnMemo(state.options)}\n` : '') +
     (state.notes ? `메모: ${state.notes}` : '')
   );

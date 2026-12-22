@@ -41,6 +41,12 @@ export function charterArrivalMemo(state: WizardState): string {
 
 const LODGING: Record<string, string> = { seoul: 'Seoul', local: 'at the destination', daily_return: 'back to Seoul every day' };
 
+/** 손님이 적은 편명 그대로(두 편을 적으면 둘 다). */
+function charterFlightMemo(state: WizardState): string {
+  const flight = piece(state.airport && state.airport.flightNumber, 60);
+  return flight ? `Flight: ${flight}` : '';
+}
+
 /** 여러 날 일정만: 마지막 날과 숙소 위치. */
 export function charterMultiDayMemo(state: WizardState): string[] {
   if (state.service !== 'multi_day') return [];
@@ -52,7 +58,9 @@ export function charterMultiDayMemo(state: WizardState): string[] {
 export function charterAirportDetails(state: WizardState) {
   if (state.service !== 'airport_transfer' || !state.airport) return undefined;
   const { terminal, flightNumber, luggage } = state.airport;
-  const flight = piece(flightNumber, 12);
+  // 칸 길이를 넘으면 자르지 않고 뺀다 — 잘린 편명은 다른 비행기로 읽힌다. 적은 그대로는 메모에 남는다.
+  const typed = piece(flightNumber, 60);
+  const flight = typed.length <= 12 ? typed : '';
   const out = {
     ...(state.origin === 'ICN' && terminal ? { terminal } : {}),
     ...(flight ? { flightNumber: flight } : {}),
@@ -77,7 +85,7 @@ export function charterGuestMemo(state: WizardState): string {
     charterAddressMemo(state),
     ...charterMultiDayMemo(state),
     air && air.terminal ? `Terminal: ${air.terminal}` : '',
-    air && air.flightNumber ? `Flight: ${air.flightNumber}` : '',
+    air ? charterFlightMemo(state) : '',
     charterArrivalMemo(state),
     luggage ? `Luggage: ${luggage}` : '',
   ].filter(Boolean).join(' | ');

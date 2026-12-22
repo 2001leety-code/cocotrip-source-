@@ -22,7 +22,7 @@ import { initAdminDb } from './firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { computeExpiryDate } from './dispatch-sweep.js';
 import { bookingPickupTime } from './pickup-time.js';
-import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoWithoutPickup } from './booking-details.js';
+import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoForDriverOffer, memoWithoutPickup } from './booking-details.js';
 import { concertVanDriverLines } from './concert-van.js';
 
 /**
@@ -32,6 +32,28 @@ import { concertVanDriverLines } from './concert-van.js';
 export const DISPATCH_RETENTION_NOTICE = '운행이 끝나면 1개월 안에 이 예약 정보를 지워 주세요.';
 
 /**
+ * 수락한 기사 한 명에게만 보이는 예약 정보. 수락하면 배차 요청 글이 이 글로 바뀌므로 날짜·장소·연락처를 다시 적는다
+ * (전에는 '픽업 장소에서 대기' 한 줄만 남아 기사가 볼 곳이 없었다). 예약 문서가 아직 없으면 빈 배열.
+ * @param {object|null|undefined} booking — bookings 문서
+ * @returns {string[]} 이스케이프 전 글자 줄
+ */
+export function acceptedBookingLines(booking) {
+  if (!booking || !booking.tourDate) return [];
+  const pickupTime = bookingPickupTime(booking);
+  const meeting = isMeetingPointBooking(booking);
+  const van = concertVanDriverLines(booking); // 공연 전용 밴의 장소 줄은 부르는 쪽이 따로 붙인다
+  const memo = meeting ? memoWithoutPickup(booking.memo) : booking.memo;
+  return [
+    `날짜: ${booking.tourDate}`,
+    pickupTime ? `시간: ${pickupTime}` : '',
+    booking.paxCount ? `인원: ${booking.paxCount}명` : '',
+    meeting ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})` : !van.length && booking.pickupLocation ? `픽업: ${booking.pickupLocation}` : '',
+    booking.dropoffLocation && !van.length ? `드롭오프: ${booking.dropoffLocation}` : '',
+    memo ? `메모: ${memo}` : '',
+  ].filter(Boolean);
+}
+
+/**
  * 배차 메시지 텍스트 빌드 — admin /dispatch 와 동일한 포맷.
  */
 function buildDispatchText(orderID, booking) {
@@ -39,7 +61,8 @@ function buildDispatchText(orderID, booking) {
   // 손님 바우처·메일에 찍히는 시각과 같은 값(처리기 예약·bookings 문서 둘 다). HH:MM 꼴만 통과, 없으면 줄 없음.
   const pickupTime = bookingPickupTime(booking);
   // 집합 장소 상품: 메모의 'Pickup: 손님 호텔' 조각은 기사 글에서 뺀다(저장 메모는 그대로).
-  const memo = isMeetingPointBooking(booking) ? memoWithoutPickup(booking.memo) : booking.memo;
+  // 수락 전 글이라 손님 연락처와 정확한 주소도 뺀다 — 전체 배차는 활성 기사 모두에게 간다.
+  const memo = memoForDriverOffer(isMeetingPointBooking(booking) ? memoWithoutPickup(booking.memo) : booking.memo);
   const van = concertVanDriverLines(booking); // 공연 전용 밴: 픽업·드롭오프 대신 공연 시작·공연장·호텔 줄
   // 2026-10-26: parse_mode HTML 직접 발송 — 동적 값은 escapeTelegram (고객 메모의 '<'·'&' 로 발송 실패 방지).
   return (

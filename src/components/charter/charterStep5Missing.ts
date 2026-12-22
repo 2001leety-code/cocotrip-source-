@@ -1,6 +1,7 @@
 // 5단계에서 아직 안 채운 필수 칸 — "다음" 단추가 왜 안 눌리는지 손님에게 알려 준다.
 // 🔴 조건은 CharterWizard canAdvance 의 case 5 와 같아야 한다(마감 초과는 화면에 따로 안내가 있다).
 import { isValidInternationalPhone } from '@/lib/phone-validation';
+import { cleanContactEmail } from '../../../api/_shared/booking-contact.js';
 import type { WizardState } from './types';
 
 export type Step5Field = 'date' | 'time' | 'terminal' | 'returnDate' | 'lodging' | 'name' | 'phone' | 'email' | 'address' | 'terms';
@@ -38,7 +39,7 @@ export function charterStep5Missing(state: WizardState, termsAgreed: boolean): S
     ['terminal', airport && state.origin === 'ICN' && !(state.airport && state.airport.terminal)],
     ['name', (state.customerName || '').trim().length < 2],
     ['phone', !isValidInternationalPhone(state.customerPhone || '')],
-    ['email', !(state.customerEmail || '').trim()],
+    ['email', !cleanContactEmail(state.customerEmail)],
     ['address', !(state.meetingPlace || '').trim()],
     ['terms', !termsAgreed],
   ];

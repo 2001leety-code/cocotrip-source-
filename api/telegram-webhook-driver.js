@@ -21,7 +21,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { sweepExpiredDispatches } from './_shared/dispatch-sweep.js';
 import { notify } from './_shared/notify.js';
 import { escapeTelegram as esc } from './_shared/escape.js';
-import { DISPATCH_RETENTION_NOTICE } from './_shared/dispatch-helpers.js';
+import { acceptedBookingLines, DISPATCH_RETENTION_NOTICE } from './_shared/dispatch-helpers.js';
 import { concertVanDriverLines } from './_shared/concert-van.js';
 
 export const maxDuration = 10;
@@ -254,6 +254,7 @@ export async function handleAccept(botToken, p, dispatchRef, dispatch, orderID) 
   //   더블탭) 또는 broadcast 시 서로 다른 두 기사가 거의 동시에 수락하면, 이전 가드는 둘 다
   //   통과 → bookings.dispatchedDriverId last-write-wins = 한 예약에 기사 2명 배정.
   //   트랜잭션으로 단 1명만 'sent'→'accepted' 통과 (first-to-accept wins 보장).
+  let details = []; // 수락한 기사만 보는 날짜·장소·연락처 — 수락 전 글에는 연락처와 정확한 주소가 없다
   let van = []; // 공연 전용 밴: 수락한 뒤에도 공연장·탑승 안내가 기사 글에 남아야 한다
   try {
     await db.runTransaction(async (tx) => {
@@ -267,6 +268,7 @@ export async function handleAccept(botToken, p, dispatchRef, dispatch, orderID) 
         throw new Error('ALREADY_TAKEN');
       }
       van = bookingSnap.exists ? concertVanDriverLines(bookingSnap.data()) : [];
+      details = bookingSnap.exists ? acceptedBookingLines(bookingSnap.data()) : [];
       // 1. dispatch_messages 상태 갱신
       tx.update(dispatchRef, {
         status: 'accepted',
@@ -302,20 +304,32 @@ export async function handleAccept(botToken, p, dispatchRef, dispatch, orderID) 
     text: '배차 수락 완료',
   });
 
+  const acceptedText =
+    `<b>✓ 배차 수락 완료</b>\n` +
+    `예약번호: <code>${esc(orderID)}</code>\n` +
+    `상태: 운행 예정\n\n` +
+    (details.length ? `${esc(details.join('\n'))}\n\n` : '손님 정보와 연락처는 운영자에게 확인해 주세요.\n\n') +
+    `${van.length ? esc(van.join('\n')) : '당일 정시에 픽업 장소에서 대기해 주세요.'}\n${DISPATCH_RETENTION_NOTICE}`;
+  let shown = false;
   if (dispatch.telegramMessageId) {
     try {
       await callBot(botToken, 'editMessageText', {
         chat_id: p.chatId,
         message_id: dispatch.telegramMessageId,
-        text:
-          `<b>✓ 배차 수락 완료</b>\n` +
-          `예약번호: <code>${esc(orderID)}</code>\n` +
-          `상태: 운행 예정\n\n` +
-          `${van.length ? esc(van.join('\n')) : '당일 정시에 픽업 장소에서 대기해 주세요.'}\n${DISPATCH_RETENTION_NOTICE}`,
+        text: acceptedText,
         parse_mode: 'HTML',
       });
+      shown = true;
     } catch (err) {
-      console.warn('[driver-webhook] editMessageText 실패 (무시):', err.message);
+      console.warn('[driver-webhook] editMessageText 실패 → 새 글로 보냄:', err.message);
+    }
+  }
+  // 글을 못 바꿨으면 새 글로 — 연락처가 이 글에만 있어 그냥 넘기면 기사가 손님을 찾을 수 없다.
+  if (!shown && details.length) {
+    try {
+      await callBot(botToken, 'sendMessage', { chat_id: p.chatId, text: acceptedText, parse_mode: 'HTML' });
+    } catch (err) {
+      console.warn('[driver-webhook] 수락 글 발송 실패 (무시):', err.message);
     }
   }
 

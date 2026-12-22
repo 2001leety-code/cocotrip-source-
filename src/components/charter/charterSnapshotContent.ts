@@ -14,7 +14,7 @@ import type { WizardState } from './types';
  */
 const GUEST_DETAILS: ReadonlySet<string> = new Set([
   'customerName', 'customerLastName', 'customerFirstName', 'customerPhone', 'customerEmail', 'customerMessenger',
-  'meetingPlace', 'lodgingCustom', 'notes',
+  'meetingPlace', 'lodgingCustom', 'notes', 'flightArrivalTime',
 ]);
 
 /** 저장본에서 손님 정보를 뺀다. 공항은 터미널·짐만 남긴다(편명과 그 조회 결과는 손님 것). 옛 저장본을 읽을 때도 쓴다. */

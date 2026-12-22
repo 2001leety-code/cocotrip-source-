@@ -30,7 +30,7 @@ import { sendEmail } from './_send-email.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { sendDispatchToDriver, broadcastDispatchToDrivers, DISPATCH_RETENTION_NOTICE } from './_shared/dispatch-helpers.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
-import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoWithoutPickup } from './_shared/booking-details.js';
+import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoForDriverOffer, memoWithoutPickup } from './_shared/booking-details.js';
 import { concertVanDriverLines, isConcertVanReturn } from './_shared/concert-van.js';
 import { isUnassigned } from './_crons/dispatch-reminder.js';
 import { bookingGuestName } from './_shared/booking-contact.js';
@@ -726,7 +726,8 @@ export async function handleDispatchCommand(botToken, p) {
   // 손님 바우처·메일과 같은 시각(HH:MM 꼴만 통과, 없으면 줄 없음) — 자동 배차 글(dispatch-helpers)과 같은 줄.
   const pickupTime = bookingPickupTime(booking);
   // 집합 장소 상품: 메모의 'Pickup: 손님 호텔' 조각은 기사 글에서 뺀다(자동 배차 글과 같게, 저장 메모는 그대로).
-  const memo = isMeetingPointBooking(booking) ? memoWithoutPickup(booking.memo) : booking.memo;
+  // 수락 전 글이라 손님 연락처와 정확한 주소도 뺀다(자동 배차 글과 같게).
+  const memo = memoForDriverOffer(isMeetingPointBooking(booking) ? memoWithoutPickup(booking.memo) : booking.memo);
   const van = concertVanDriverLines(booking); // 공연 전용 밴 — 자동 배차 글(dispatch-helpers)과 같은 줄
   const dispatchText =
     `<b>새 배차 요청</b>\n` +

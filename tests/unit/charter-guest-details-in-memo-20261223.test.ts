@@ -9,6 +9,7 @@ import { memoDetails, memoHasCustomerRequest } from '../../api/_shared/booking-d
 import { bookingPickupTime, memoPickupTime } from '../../api/_shared/pickup-time.js';
 import { buildCharterCartItem } from '../../src/components/charter/charterCartItem';
 import { charterAirportDetails, charterAddressIsDropoff, charterGuestMemo } from '../../src/components/charter/charterGuestMemo';
+import { withoutGuestDetails } from '../../src/components/charter/charterSnapshotContent';
 import { charterStep5Missing } from '../../src/components/charter/charterStep5Missing';
 import { INITIAL_WIZARD_STATE, type WizardState } from '../../src/components/charter/types';
 
@@ -58,6 +59,19 @@ describe('바로 결제 예약 메모', () => {
     expect(charterAirportDetails({ ...AIRPORT, origin: 'GMP' })).not.toHaveProperty('terminal');
   });
 
+  it('긴 편명(두 편)은 잘리지 않고 메모에 그대로 남고, 짧은 편명만 받는 공항 칸에는 안 넣는다', () => {
+    const state = { ...AIRPORT, airport: { terminal: 'T1' as const, flightNumber: 'ZZ001 / ZZ1002 connecting' } };
+    expect(charterGuestMemo(state)).toContain(' | Flight: ZZ001 / ZZ1002 connecting | ');
+    expect(charterAirportDetails(state)).toEqual({ terminal: 'T1' });
+  });
+
+  it('아주 긴 값: 칸마다 끝이 잘릴 뿐 뒤 조각이 사라지지 않는다', () => {
+    const memo = charterGuestMemo({ ...AIRPORT, meetingPlace: 'H'.repeat(3000), customerMessenger: 'M'.repeat(3000) });
+    expect(memo.split(' | ')).toHaveLength(7);
+    expect(memo).toContain(' | Flight: ZZ001 | Flight arrives: 09:15 | Luggage: S1 L2');
+    expect(memo.length).toBeLessThan(1000);
+  });
+
   it('주소 칸의 뜻: 공항에서 타면 내릴 곳, 아니면 태울 곳', () => {
     expect(charterAddressIsDropoff(AIRPORT)).toBe(true);
     expect(charterAddressIsDropoff({ ...AIRPORT, origin: 'SEL_METRO' })).toBe(false);
@@ -71,12 +85,32 @@ describe('바로 결제 예약 메모', () => {
   });
 });
 
+describe('WhatsApp 견적 글', () => {
+  // 이 글은 링크 주소에 실린다 — 손님이 보내지 않아도 누르는 순간 넘어가므로 정확한 주소·메신저·이메일은 넣지 않는다.
+  it('주소·메신저·이메일을 싣지 않고 산 선택 항목은 싣는다', () => {
+    const page = readFileSync('src/pages/CharterNewPage.tsx', 'utf8');
+    const start = page.indexOf('const waText');
+    const text = page.slice(start, page.indexOf('${state.notes}` : \'\')', start));
+    expect(start).toBeGreaterThan(0);
+    expect(text).toContain('charterAddOnMemo(state.options)');
+    expect(text).not.toMatch(/state\.(meetingPlace|customerMessenger|customerEmail)/);
+  });
+});
+
 describe('장바구니 메모도 같은 조각', () => {
   it('호텔 주소와 도착 시각이 들어간다', () => {
     const item = buildCharterCartItem(AIRPORT, { payable: true, productType: 'airport_seoul_central', priceKRW: 124800, passengers: 2 })!;
     expect(item.booking.memo).toContain('Drop-off address: Fixture Hotel & Suites (1 Fixture-ro)');
     expect(item.booking.memo).toContain('Flight: ZZ001 | Flight arrives: 09:15');
     expect(item.id).not.toMatch(/Fixture/);
+  });
+});
+
+describe('이어하기 저장본', () => {
+  it('비행기 도착 시각도 남기지 않는다(같은 기기의 다음 손님에게 보인다)', () => {
+    const kept = JSON.stringify(withoutGuestDetails(AIRPORT));
+    expect(kept).not.toMatch(/09:15|ZZ001|Fixture|1000000000/);
+    expect(kept).toContain('seoul-central');
   });
 });
 
@@ -90,6 +124,8 @@ describe('5단계 빠진 칸 안내', () => {
 
   it('하나만 비우면 그 칸만', () => {
     expect(charterStep5Missing({ ...AIRPORT, meetingPlace: '  ' }, true)).toEqual(['address']);
+    // 단추(CharterWizard)와 같은 잣대 — 모양이 틀린 이메일이면 단추만 막히고 이유가 안 보이면 안 된다.
+    expect(charterStep5Missing({ ...AIRPORT, customerEmail: 'guest@' }, true)).toEqual(['email']);
     expect(charterStep5Missing({ ...MULTI, endDate: '2099-03-01' }, true)).toEqual(['returnDate']);
     expect(charterStep5Missing({ ...MULTI, lodgingLocation: undefined }, true)).toEqual(['lodging']);
   });

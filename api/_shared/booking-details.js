@@ -145,6 +145,12 @@ export const MEETING_POINT = {
 // 예약 창(TourBookingDialog fullMemo)이 ' | ' 로 잇는 조각 중 'Pickup: ' 으로 시작하는 것 — 기사가 호텔로 가지 않게.
 export const memoWithoutPickup = (memo) => String(memo || '').split(' | ').filter((part) => !/^Pickup: /.test(part)).join(' | ');
 
+// 수락 전 배차 글(활성 기사 전원이 받는다)에서 빼는 조각: 손님 이름·연락처와 정확한 주소. 저장된 메모·운영자 화면·시트는 그대로이고,
+// 수락한 기사 한 명은 수락 뒤 글에서 전체 메모를 받는다(dispatch-helpers.js acceptedBookingLines). 2026-12-23
+// 조각 이름은 TourBookingDialog fullMemo · charterGuestMemo · charterCartItem 이 쓰는 것과 같아야 한다(시험이 잠금).
+const CONTACT_PART = /^(Name|Phone|Messenger|Pickup address|Drop-off address):/;
+export const memoForDriverOffer = (memo) => String(memo || '').split(' | ').filter((part) => !CONTACT_PART.test(part)).join(' | ');
+
 // PDF 바우처(영어 한 벌) 안내 줄.
 export const MEETING_POINT_VOUCHER_NOTE = 'Meet at 6 PM at the small park beside Myeongdong Station Exit 3 (Exit 3 faces Myeongdong Cathedral)';
 

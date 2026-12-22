@@ -415,13 +415,24 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
   const [arrivalTimeTouched, setArrivalTimeTouched] = useState(
     () => !!props.initialArrivalTime && props.initialArrivalTime !== (props.externalArrivalTime || '').slice(0, 5),
   );
+  // 도착 시각이 어느 편명의 것인지. 편명을 다른 것으로 고치면 옛 비행기의 시각을 지운다(2026-12-23).
+  //   편명보다 시각을 먼저 적은 손님의 값은 그대로 둔다(그때는 빈 글자).
+  const [arrivalTimeFlight, setArrivalTimeFlight] = useState(f.arrivalTime ? f.flightNo.trim() : '');
+  const settleFlightNo = () => {
+    const flight = f.flightNo.trim();
+    if (f.arrivalTime && arrivalTimeFlight && arrivalTimeFlight !== flight) {
+      set({ arrivalTime: '' });
+      setArrivalTimeTouched(false);
+      setArrivalTimeFlight('');
+    } else if (f.arrivalTime) setArrivalTimeFlight(flight);
+  };
   const [previousExternalArrivalTime, setPreviousExternalArrivalTime] = useState<string | undefined | null>(null);
   if (previousExternalArrivalTime !== props.externalArrivalTime) {
     setPreviousExternalArrivalTime(props.externalArrivalTime);
     if (props.externalArrivalTime && !arrivalTimeTouched) {
       // "HH:MM:SS" → "HH:MM" 로 잘라 time input 호환 형식 확보.
       const t = props.externalArrivalTime.slice(0, 5);
-      if (/^\d{2}:\d{2}$/.test(t)) set({ arrivalTime: t });
+      if (/^\d{2}:\d{2}$/.test(t)) { set({ arrivalTime: t }); setArrivalTimeFlight(f.flightNo.trim()); }
     }
   }
 
@@ -676,7 +687,7 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12, marginBottom: 14 }}>
                 <div>
                   <label htmlFor={flightNoId} style={C.label}>{s.flightNo} <span style={C.opt}>{s.optional}</span></label>
-                  <input id={flightNoId} value={f.flightNo} onChange={(e) => set({ flightNo: e.target.value.toUpperCase() })} placeholder={s.flightNoPh} style={{ ...C.input, fontFamily: 'JetBrains Mono, monospace', letterSpacing: '.08em' }} onFocus={focusable} onBlur={blurable} />
+                  <input id={flightNoId} value={f.flightNo} onChange={(e) => set({ flightNo: e.target.value.toUpperCase() })} placeholder={s.flightNoPh} style={{ ...C.input, fontFamily: 'JetBrains Mono, monospace', letterSpacing: '.08em' }} onFocus={focusable} onBlur={(e) => { settleFlightNo(); blurable(e); }} />
                 </div>
                 <div>
                   <label style={C.label}>{s.arrivalTime} <span style={C.opt}>{s.localTime}</span></label>
@@ -685,7 +696,7 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
                   <input
                     type="time"
                     value={f.arrivalTime}
-                    onChange={(e) => { setArrivalTimeTouched(true); set({ arrivalTime: e.target.value }); }}
+                    onChange={(e) => { setArrivalTimeTouched(true); setArrivalTimeFlight(e.target.value ? f.flightNo.trim() : ''); set({ arrivalTime: e.target.value }); }}
                     style={{ ...C.input, colorScheme: 'dark' }}
                     onFocus={focusable}
                     onBlur={blurable}
