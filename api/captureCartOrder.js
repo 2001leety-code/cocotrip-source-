@@ -27,7 +27,7 @@ import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payme
 import { internalApiBase } from './_shared/internal-base-url.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import {
-  isSameOrderProven, isOtherMember, mustHideContact, lockPaymentStatus, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
+  isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, findLaterPaidOrder, lockPaymentStatus, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
   resolveAbsentAttempt, orderVoidedResponse, fetchPaypalOrder, replaceAttemptIntent,
@@ -255,7 +255,14 @@ export default async function handler(req, res) {
       return { status: captureRes.status, body, parseError };
     };
     preCapture.attempt = null; // from here a capture POST may be sent
-    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture });
+    // 2026-12-22 Astra 3rd/final review #1: a check of an order back from a browser record (lookupOnly), or after this browser paid
+    //   another cart order later, only looks this one up (see capturePaypalOrder).
+    const lookupOnly = body.reconcile === true && body.lookupOnly === true;
+    const laterPaid = body.reconcile === true && !lookupOnly && !(attempt.lock && attempt.lock.captureVerified)
+      ? await findLaterPaidOrder({ db, req, flow: 'cart', orderID, snapshot })
+      : null;
+    if (laterPaid) console.warn('[captureCartOrder] same-order check after a later cart payment — lookup only:', orderID, laterPaid);
+    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: lookupOnly || !!laterPaid });
     if (reconciled.state === 'not_captured') {
       // r19: tombstone (claim-checked). A failed void is never answered NOT_CAPTURED — UNKNOWN keeps the lock.
       //   r20: tombstone only with same-order proof; without it the attempt is just deleted (orderID alone voids nothing).
@@ -531,7 +538,9 @@ export default async function handler(req, res) {
 
     // 6. 응답 (+ minimal replay record for later authorized same-order calls — no contact data).
     const successBody = _ok({
-      orderID, captureID, ...(mustHideContact(snapshot, verifiedUid, attempt.recovering && !beforePost ? attempt.lock.intent : intent) ? {} : { payerEmail, payerName }),
+      // 2026-12-22 (Astra re-review #5): a guest order's payer goes to the first answer only, never to a later recovery.
+      orderID, captureID, ...(mustHideContact(snapshot, verifiedUid, attempt.recovering && !beforePost ? attempt.lock.intent : intent)
+        || (attempt.recovering && isGuestOrder(snapshot, attempt.recovering && !beforePost ? attempt.lock.intent : intent)) ? {} : { payerEmail, payerName }),
       lineCount: children.length,
       amount: capturedUsd, currency: 'USD',
       message: '장바구니 예약이 확정되었습니다. 상품별 확인 이메일을 발송 중입니다.',

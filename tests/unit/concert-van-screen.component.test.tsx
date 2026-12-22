@@ -107,7 +107,7 @@ describe('order body', () => {
     await waitFor(() => expect(bodies()).toHaveLength(1));
     const body = bodies()[0];
     expect(body).toEqual({
-      productType: RETURN, passengers: 2, expectedUSD: dollars, language: 'en',
+      productType: RETURN, passengers: 2, expectedUSD: dollars, language: 'en', askPaidSame: true, // 2026-12-22: this screen can show the "already paid" question
       concertVan: { concertId: 'fx-seoul', showDate: '2027-01-02', showTime: '18:00', venueKey: 'kspo-dome', hotelName: HOTEL_NAME, hotelAddress: HOTEL_ADDRESS, phone: PHONE },
     });
     expect(checkConcertVanOrder({ spec: SPEC, concerts: CONCERTS, body, now: new Date() }).ok).toBe(true);
@@ -124,7 +124,7 @@ describe('order body', () => {
     await waitFor(() => expect(bodies()).toHaveLength(1));
     const body = bodies()[0];
     expect(body).toEqual({
-      productType: ROUND, passengers: 7, expectedUSD: usdOf(tablePrice('seoul', ROUND)), language: 'en',
+      productType: ROUND, passengers: 7, expectedUSD: usdOf(tablePrice('seoul', ROUND)), language: 'en', askPaidSame: true,
       concertVan: { concertId: 'fx-seoul', showDate: '2027-01-02', showTime: '18:00', venueKey: 'kspo-dome', hotelName: HOTEL_NAME, hotelAddress: HOTEL_ADDRESS, phone: PHONE, pickupTime: '16:00' },
     });
     expect(checkConcertVanOrder({ spec: SPEC, concerts: CONCERTS, body, now: new Date() }).ok).toBe(true);
@@ -533,7 +533,9 @@ describe('while a payment is being confirmed', () => {
     answer(200, final());
     fireEvent.click(button('Check this order'));
     const dialog = await screen.findByRole('dialog');
-    expect(dialog.textContent).toContain('ORD-1');
+    // 2026-12-22 Astra 3rd review #2: an order that came back from the record shows only the end of its number.
+    expect(dialog.textContent).toContain('****RD-1');
+    expect(dialog.textContent).not.toContain('ORD-1');
     expect(dialog.textContent).not.toMatch(/Fixture|Guest Name Hotel|KSPO|14:30/);
   });
 
@@ -548,7 +550,9 @@ describe('while a payment is being confirmed', () => {
     expect(dialog()).toMatch(/Fixture One Tour.*14:30 KST.*Guest Name Hotel/);
     fake.user = { uid: 'two' };
     first.rerender(page('two@example.invalid'));
-    expect(dialog()).toContain('ORD-1');
+    // 2026-12-22 Astra 3rd review #2 and re-review #2: the full number is for the member who asked only.
+    expect(dialog()).toContain('****RD-1');
+    expect(dialog()).not.toContain('ORD-1');
     expect(dialog()).not.toMatch(/Fixture One|Guest Name Hotel|14:30|p@example/);
   });
 
@@ -639,7 +643,7 @@ describe('an order that is no longer the open one', () => {
     reply('', final('ORD-9'));
     fireEvent.click(await screen.findByRole('button', { name: 'Check this order' }, { timeout: 15_000 }));
     const dialog = await screen.findByRole('dialog');
-    expect(dialog.textContent).toContain('ORD-9');
+    expect(dialog.textContent, 'a restored order shows the end of its number only').toContain('****RD-9');
     expect(dialog.textContent, 'the hotel pickup step').toContain(PICKUP_STEP);
     expect(dialog.textContent).not.toMatch(/Fixture|KSPO|2027/);
   });

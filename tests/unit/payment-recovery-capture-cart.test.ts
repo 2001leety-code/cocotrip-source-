@@ -188,3 +188,21 @@ describe('captureCartOrder — parent + every stable child + each intent commit 
     expect(effects.processor.mock.calls[0][0].retryDocId).toBe(`${ORDER}__L1`);
   });
 });
+
+describe('captureCartOrder — an old cart order that comes back after a later cart payment (2026-12-22, Astra 3rd review #1)', () => {
+  const LATER = 'OFFLINE-CART-2';
+  const capLater = newCheckoutCapability();
+  const both = checkoutCookie('cart', LATER, capLater.secret, { headers: { cookie } }).split(';')[0];
+  it('the check only looks the old order up: no second charge', async () => {
+    db.rows.set(`cart_orders/${ORDER}`, { ...snapshot, createdAt: '2026-12-22T01:00:00.000Z' });
+    provider.push({ method: 'POST', throwName: 'TimeoutError' });
+    expect((await call({ orderID: ORDER })).status).toBe(202);
+    db.rows.set(`cart_orders/${LATER}`, { ...snapshot, orderID: LATER, recoveryDigest: capLater.digest });
+    db.rows.set(`used_paypal_orders/${LATER}`, { finalized: true, captureVerified: { captureID: 'CAP-LATER', verifiedAtMs: Date.parse('2026-12-22T01:05:00.000Z') } });
+    provider.push({ method: 'GET', reply: { status: 200, body: { id: ORDER, status: 'APPROVED' } } }, { method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '150.00') } });
+    const check = await call({ orderID: ORDER, reconcile: true }, { cookie: both });
+    expect(check.status).toBe(202);
+    expect(provider.calls.map((c) => c.method)).toEqual(['POST', 'GET']);
+    expect(db.rows.has(`bookings/${ORDER}__L0`)).toBe(false);
+  });
+});

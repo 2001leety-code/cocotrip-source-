@@ -19,7 +19,7 @@ import { tourSlotBody, SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
 import { fillPrice } from '@/lib/aiPlannerPrice';
 import { charterCheckoutExpectedUsd, charterUsdFromKrw } from '@/lib/charterUsd';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
-import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
+import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, shownOrderID, maskOrderID, readOrderRecovery, writePaymentRecovery, nextPointer, type CaptureOutcome, type PaymentRecovery } from '@/lib/paymentRecovery';
 import type { Language } from '@/i18n';
 import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } from '@/lib/confirmedPickup';
 import { ConfirmedPickupRows } from './ConfirmedPickupRows';
@@ -169,6 +169,12 @@ export interface ConcertVanPayState { open: boolean; locked: boolean; krw: numbe
 
 interface SuccessData {
   askedAs: string | null; // member who asked for this answer
+  /** 2026-12-22 Astra 3rd review #2·#3: the order was made on this page by the one who asked (else it came back from a record). */
+  madeHere: boolean;
+  /** Astra extra review #1: the order was made on this page at all (by whoever). */
+  madeOnPage: boolean;
+  /** The dates this page ordered with (never the form's current dates). */
+  dates: { start: string; end: string } | null;
   ride?: PickupRide | null;
   /** Concert van: what was ordered, also after a reload. */
   facts: [string, string][];
@@ -246,12 +252,26 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   //   and no storage names the concert. After a reload the notice shows the order number, as for every product; the mail has the rest.
   const [orderFacts, setOrderFacts] = useState<{ orderID: string; uid: string; facts: [string, string][] } | null>(null);
   const factsOf = (orderID: string) => orderFacts && orderFacts.orderID === orderID && (!orderFacts.uid || orderFacts.uid === currentUid()) ? orderFacts.facts : [];
+  // 2026-12-22 Astra 3rd review #2·#3: the orders made on THIS page, with the dates each was ordered for. Only these show their full
+  //   number, amount and date on the result screens. An order that came back from a stored record (a shared browser's earlier guest,
+  //   another tab, a reload) shows a masked number and no amount, and never the date that is typed in the form now.
+  //   Astra final review #4: each order also keeps WHO made it and the count of member changes at that moment, so a new visitor who
+  //   signs in on the same open window is never taken for the one who ordered.
+  const madeHereRef = useRef(new Map<string, { start: string; end: string; uid: string; epoch: number }>());
+  const madeByAsker = (orderID: string, askedAs: string | null) => {
+    const made = madeHereRef.current.get(orderID);
+    return !!made && made.uid === (askedAs || '') && made.epoch === authEpochRef.current;
+  };
   // 🔴 무결성 불일치 = 예약 미확정(PAYMENT_REVIEW). 성공/실패와 구분되는 제3의 상태.
   //   paymentCaptured=false 면 돈이 실제로 안 빠진 경우(DECLINED 등) — 문구를 달리해야 한다.
-  const [paymentReview, setPaymentReview] = useState<{ orderID: string; captureID: string; paymentCaptured: boolean } | null>(null);
+  const [paymentReview, setPaymentReview] = useState<{ orderID: string; captureID: string; paymentCaptured: boolean; madeHere: boolean; askedAs: string | null } | null>(null);
   const [error,       setError]       = useState<string | null>(null);
   // 2026-12-14: 서버가 옛 동의 판을 거절함 → "다시 시도" = 페이지 새로 고침, QR 결제 길은 숨김(새 글에 동의 전엔 결제 길 없음).
   const [consentStale, setConsentStale] = useState(false);
+  // 2026-12-22 Astra 3rd review #4: the server could not read this browser's earlier payments (503 RECOVERY_CHECK_UNAVAILABLE). One of
+  //   them may be paid already, so the error offers only "try again" and contact — never the QR transfer, a second way to pay.
+  //   Final review #2: it stays so (whatever error comes next) until a new order is made, i.e. until the server could read them.
+  const [recheckOnly, setRecheckOnly] = useState(false);
   // 공연 전용 밴: 서버가 거절한 이유. 그때 손님이 고른 값(vanAnswers)에 묶여, 손님이 무엇이든 고치면 저절로 사라진다.
   // key null = about an earlier order: shown whatever the form says now.
   const [vanRefusal, setVanRefusal] = useState<{ key: string | null; text: string } | null>(null);
@@ -264,6 +284,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   const { recovery, pendingRef, remember, clearRecovery } = usePaymentRecovery('single');
   // Neutral (non-error) line: another product's confirmed order (C-1) or an open order reset by changed inputs (C-2).
   const [notice, setNotice] = useState<string | null>(null);
+  // 2026-12-22 payment record: the server says this browser already paid for the same kind of booking. Held for the inputs
+  //   and the member it was asked for; any change drops it (the next click asks the server again). Never stored.
+  const [paidQuestion, setPaidQuestion] = useState<{ key: string; uid: string; ack: string; dates: string[]; refundPending: boolean } | null>(null);
   // checkoutKey the open PayPal order was created for (C-2).
   const orderKeyRef = useRef<string | null>(null);
   // 2026-12-20: the one order that may still be charged. checkoutKey alone is not enough: inputs changed and changed back give
@@ -297,9 +320,27 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       // 2026-12-09 C-1: a restored order of another product / flow is never this screen's booking — no confirmed
       //   overlay, no success callback; planner / cart orders keep their pointer for their own screen.
       //   Also covers a fresh capture whose screen product was switched while the capture was in flight.
-      const held = pendingRef.current || recovery;
-      if (held && held.orderID === orderID && isForeignPointer(held, 'single', productType)) {
-        if (!foreignPointerStays(held)) clearRecovery(orderID);
+      // 2026-12-22 Astra final review #3: the answer is judged against the record of THE ORDER IT IS ABOUT, never against whatever the
+      //   screen shows now (another tab may have started a new charge while this answer was on its way).
+      const stored = pendingRef.current && pendingRef.current.orderID === orderID ? pendingRef.current : readOrderRecovery('single', orderID);
+      // 2026-12-22 Astra re-review #6 and 3rd review #7: the product the server's answer names wins over the record's (an older page
+      //   could save it without one, or with the wrong one). The record is corrected so the order's own screen finds it. While it
+      //   stays unknown it counts as another screen's order that is never deleted here (it may be an AI plan to issue), and a record
+      //   whose product was WRONG is kept as well: something else on it may be wrong too.
+      const serverProduct = typeof outcome.data.productType === 'string' && outcome.data.productType ? outcome.data.productType : undefined;
+      let held: PaymentRecovery | null = stored;
+      let productWasWrong = false;
+      if (stored && serverProduct && stored.productType !== serverProduct) {
+        productWasWrong = !!stored.productType;
+        held = { ...stored, productType: serverProduct };
+        const corrected = { orderID, flow: stored.flow, paymentStatus: 'CAPTURED' as const, review: false, authRequired: false, productType: serverProduct };
+        if (pendingRef.current && pendingRef.current.orderID === orderID) remember(corrected, { productFromServer: true });
+        else { const next = nextPointer(stored, corrected, false, Date.now(), true); if (next) writePaymentRecovery(next); }
+      }
+      // A checked order without any record here is still only this screen's booking when the server names this product.
+      if (!held && !fresh) held = { orderID, flow: 'single', paymentStatus: 'CAPTURED', review: false, productType: serverProduct, updatedAt: 0 };
+      if (held && isForeignPointer(held, 'single', productType)) {
+        if (stored && !productWasWrong && !foreignPointerStays(held)) clearRecovery(orderID);
         setNotice(rc.otherOrder); setShowPaypal(false); setRateInfo(null);
         return;
       }
@@ -311,7 +352,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         trackPaidConversion({ transactionId: orderID, productType, value: checkoutAmountUSD, currency: 'USD' });
       }
       // A restored pointer for a different product never feeds this product's success callback.
-      const sameProduct = fresh || recovery?.productType === productType;
+      const sameProduct = fresh || (held ? held.productType : undefined) === productType;
       if (onPaymentSuccess && sameProduct) {
         setShowPaypal(false);
         const verifiedFinal = verifiedFinalRef.current;
@@ -335,17 +376,18 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         await onPaymentSuccess(orderID);
         return;
       }
-      setSuccessData({ askedAs, orderID, payerName: result.payerName || '', payerEmail: result.payerEmail || '', bookerName: result.bookerName || '', bookerEmail: result.bookerEmail || '', amount: result.amount || '', ride: concertVan && !facts.length ? null : pickupForOrder(pickupRef.current, orderID), facts, productType });
+      setSuccessData({ askedAs, madeHere: madeByAsker(orderID, askedAs), madeOnPage: madeHereRef.current.has(orderID), dates: madeHereRef.current.get(orderID) || null, orderID, payerName: result.payerName || '', payerEmail: result.payerEmail || '', bookerName: result.bookerName || '', bookerEmail: result.bookerEmail || '', amount: result.amount || '', ride: concertVan && !facts.length ? null : pickupForOrder(pickupRef.current, orderID), facts, productType });
       setShowSuccess(true); setShowPaypal(false); setRateInfo(null);
       return;
     }
     if (outcome.kind === 'review') {
       remember({ orderID, flow: 'single', paymentStatus: outcome.captured ? 'CAPTURED' : 'NOT_CAPTURED', review: true, productType });
-      setPaymentReview({ orderID, captureID: outcome.captureID, paymentCaptured: outcome.captured });
+      setPaymentReview({ orderID, captureID: outcome.captureID, paymentCaptured: outcome.captured, madeHere: madeByAsker(orderID, askedAs), askedAs });
       setShowPaypal(false); setLoading(false); setRateInfo(null);
       return;
     }
-    if (outcome.kind === 'pending') { remember({ orderID, flow: 'single', paymentStatus: outcome.status, review: false, productType }); setShowPaypal(false); setRateInfo(null); return; }
+    // A server answer (not a lost connection) means this visitor proved the order: it lifts a refusal (Astra re-review #1).
+    if (outcome.kind === 'pending') { remember({ orderID, flow: 'single', paymentStatus: outcome.status, review: false, productType, ...(outcome.answered ? { authRequired: false } : {}) }); setShowPaypal(false); setRateInfo(null); return; }
     if (outcome.kind === 'auth_required') {
       // 403 is answered before the provider is called: no money moved. A fresh order from this page session
       // must not lock the whole flow (2026-10-10 R2); only a restored pointer keeps the "same device" notice.
@@ -386,7 +428,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     setReconciling(true);
     try {
       const askedAs = currentUid();
-      const outcome = await reconcilePayment(recovery.flow, recovery.orderID);
+      // Astra final review #1: an order not made on this page by the one asking came back from a record — look it up only.
+      const outcome = await reconcilePayment(recovery.flow, recovery.orderID, recovery.flow !== 'single' || !madeByAsker(recovery.orderID, askedAs));
       await applyOutcomeRef.current(outcome, recovery.orderID, false, askedAs); // judged against the form as it is now, not at the click
     }
     finally { setReconciling(false); }
@@ -570,6 +613,34 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     ]);
   } catch { /* ponytail: unserialisable input → key stays '' and the open order is kept (pre-fix behaviour) */ }
 
+  // 2026-12-22: a paid-same question belongs to the inputs and the member it was asked for — any change drops it.
+  const askerUid = authUserId || '';
+  // Latest inputs and member, read when a paid-same answer arrives (Astra #2).
+  const checkoutKeyRef = useRef(checkoutKey);
+  const authUidRef = useRef(askerUid);
+  // 2026-12-22 Astra re-review #2: counts every member change on this screen, so a switch A → B → A during a request is seen too.
+  const authEpochRef = useRef(0);
+  useLayoutEffect(() => {
+    if (authUidRef.current !== askerUid) authEpochRef.current += 1;
+    checkoutKeyRef.current = checkoutKey; authUidRef.current = askerUid;
+  }, [checkoutKey, askerUid]);
+  // Shown only while it still belongs to these inputs and this member — never for one frame after a switch.
+  const shownPaidQuestion = paidQuestion && paidQuestion.key === checkoutKey && paidQuestion.uid === askerUid ? paidQuestion : null;
+  useEffect(() => {
+    if (paidQuestion && (paidQuestion.key !== checkoutKey || paidQuestion.uid !== askerUid)) setPaidQuestion(null);
+  }, [paidQuestion, checkoutKey, askerUid]);
+  // 2026-12-22 Astra check of 6ac3833: a result on screen belongs to the account that asked for it (a guest = nobody signed in).
+  //   The moment the window's account is another one (a sign-in, a sign-up, a switch), the screen FORGETS that order's details for
+  //   good: nothing is kept that a later sign-out or switch back could show again. The order number stays, masked; the guest
+  //   still has the confirmation e-mail. Render-time checks below hide it in the same frame; this makes it permanent.
+  useLayoutEffect(() => {
+    const now = currentUid() || ''; // the signed-in account itself; the hook's copy only wakes this effect
+    if (successData && now !== (successData.askedAs || '') && (successData.madeHere || successData.madeOnPage || successData.payerEmail || successData.bookerEmail || successData.amount || successData.dates || successData.ride || successData.facts.length)) {
+      setSuccessData({ ...successData, madeHere: false, madeOnPage: false, dates: null, ride: null, facts: [], payerName: '', payerEmail: '', bookerName: '', bookerEmail: '', amount: '' });
+    }
+    if (paymentReview && paymentReview.madeHere && now !== (paymentReview.askedAs || '')) setPaymentReview({ ...paymentReview, madeHere: false });
+  }, [askerUid, successData, paymentReview]);
+
   // What the guest chose, without `disabled`: a pickup that closes by itself must not take the reason away with it.
   const vanAnswers = concertVan ? JSON.stringify([productType, passengers, lang, promoApplied, concertVan]) : '';
 
@@ -728,7 +799,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         captureInFlight.current = true;
         setCapturing(true);
         // Pointer first — if the capture request vanishes (tab close, network), the order is still known.
-        rememberRef.current({ orderID: data.orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType });
+        //   2026-12-22: the start of a charge is the only answer that may replace another order's pointer.
+        rememberRef.current({ orderID: data.orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType }, { start: true });
         try {
           // PR-J fix: 글로벌 프로모 코드 (COCO5/COCO10/EARLY50) 사용량 increment 는
           // capturePaypalOrder runTransaction (L176-194) 가 처리. 여기서 promoCode 를
@@ -858,7 +930,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   }
 
   // ── 버튼 클릭 핸들러 — SDK 대기 + 주문 생성 + PayPal 버튼 표시 ──
-  async function handleBookClick() {
+  async function handleBookClick(paidSameAck?: string) {
     if (aiIssuanceHaltedRef.current) return;
     // 🔴 P0-2: 게이트는 **여기**에도 있어야 한다. CTA 의 disabled 속성만 믿으면 프로그램적 호출
     //   (개발자도구·자동화)로 그대로 주문이 만들어진다. 서버도 fail-closed 지만, 여기서 막아야
@@ -871,6 +943,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     const orderedBy = currentUid() || '';
     let attemptId = "";
     const keyAtClick = checkoutKey; // C-2: the values this create request carries
+    const askedBy = askerUid;
+    const epochAtClick = authEpochRef.current;
+    setPaidQuestion(null);
     orderRequestInFlight.current = true;
     openOrderRef.current = null; // while the new order is being made, no earlier window may take money
     bookClicks.current += 1;
@@ -903,6 +978,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       if (aiScoped) {
         if (!canStartRef.current || !safeCanStart(canStartRef.current) || currentUid() !== checkoutStartUid) throw new Error(aiBlockedMessage());
       }
+      // Astra re-review #2: the request carries the sign-in of this moment — the member must still be the one who clicked.
+      if ((currentUid() || '') !== orderedBy || authEpochRef.current !== epochAtClick) return;
       const res = await authFetch('/api/createPaypalOrder', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -911,8 +988,11 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           ...(couponDocId ? { couponDocId, couponUserId } : {}),
           ...(promoApplied ? { promoCode } : {}),
           concertVan,
+          // 2026-12-22: this screen can show the "already paid" question; the ack answers it once.
+          askPaidSame: true, ...(paidSameAck ? { paidSameAck } : {}),
         } : {
           productType, passengers, dateStart, dateEnd, language: lang,
+          askPaidSame: true, ...(paidSameAck ? { paidSameAck } : {}),
           ...(productType.toLowerCase().replace(/-/g, '_') === 'ai_planner_full' && plannerInput ? { plannerInput } : {}),
           userEmail,
           // 표시가==청구가 대조용 (서버가 불일치 시 409).
@@ -952,6 +1032,14 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       });
       const json = await res.json();
       const d = json.data;
+      // 🔴 2026-12-22 결제 기록: 이 브라우저가 같은 상품을 이미 결제함 → 주문 없이 한 번 묻는다(막지 않는다). 공연 밴도 같다.
+      if (!res.ok && json.code === 'ALREADY_PAID_SAME' && typeof json.ack === 'string') {
+        // 2026-12-22 Astra #2: an answer for another member or other inputs (switched while it was on its way) is dropped unseen.
+        if ((currentUid() || '') !== orderedBy || checkoutKeyRef.current !== keyAtClick || authUidRef.current !== askedBy || authEpochRef.current !== epochAtClick) return;
+        const dates = Array.isArray(json.dates) ? json.dates.filter((x: unknown): x is string => typeof x === 'string') : [];
+        setPaidQuestion({ key: keyAtClick, uid: askedBy, ack: json.ack, dates, refundPending: json.refundPending === true });
+        return;
+      }
       // 공연 전용 밴: 모든 거절을 이 상품의 문구로(채팅 창은 안 연다). 앞 결제가 안 끝난 경우만 아래 공통 길로 간다.
       if (concertVan && (!res.ok || !json.ok) && json.code !== 'PAYMENT_RECOVERY_PENDING') {
         const texts = (p.vanErrors || {}) as Record<string, string>;
@@ -1005,6 +1093,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         remember({ orderID: json.orderID, flow: json.flow === 'cart' ? 'cart' : 'single', paymentStatus: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', review: false, ...(typeof json.productType === 'string' ? { productType: json.productType } : {}) });
         return;
       }
+      if (!res.ok && json.code === 'RECOVERY_CHECK_UNAVAILABLE') { setRecheckOnly(true); setError(concertVan && typeof json.error === 'string' ? json.error : rc.checkUnavailable); return; }
       if (!res.ok || !json.ok) {
         const hint = resolvePrepayErrorMessage(json.code, p.prepayErrors as Record<string, string> | undefined);
         if (hint) throw new Error(qrSession ? rc.warn : hint);
@@ -1020,6 +1109,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       orderKeyRef.current = keyAtClick;
       openOrderRef.current = d.orderID;
       pickupRef.current = snapshotPickup(d.orderID, { productType, pickupTime, pickupLocation, itineraryData, memo, airport, lang, dateStart });
+      madeHereRef.current.set(d.orderID, { start: dateStart, end: dateEnd, uid: orderedBy, epoch: epochAtClick });
+      setRecheckOnly(false); // the server read this browser's earlier payments before making the order
       if (vanFacts) setOrderFacts({ orderID: d.orderID, uid: orderedBy, facts: vanFacts });
       setRateInfo(d);
       setPaypalReady(true);
@@ -1098,7 +1189,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
             <p className="text-sm text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-xl px-4 py-3">{rl.warn}</p>
             <div className="flex justify-between text-sm text-white/70">
               <span>{rl.orderNo}</span>
-              <span className="font-mono text-white/90">{paymentReview.orderID}</span>
+              <span className="font-mono text-white/90">{paymentReview.madeHere && (paymentReview.askedAs || '') === (currentUid() || '') ? paymentReview.orderID : maskOrderID(paymentReview.orderID)}</span>
             </div>
             {/* 닫아도 결제 폼으로 돌아가지 않는다(rateInfo=null) — 이 주문은 lock 이 걸려 재시도 시 409.
                 재결제 유도 = 이중청구 위험. 사용자가 할 일은 문의뿐. */}
@@ -1119,7 +1210,17 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
 
   if (showSuccess && successData) {
     // A member's name and e-mail are for that member only: the account can change while the answer is on its way or the screen is open.
-    const contact = !successData.askedAs || successData.askedAs === currentUid() ? successData : null;
+    // 2026-12-22 Astra 3rd review #2·#3, re-review #2 and extra review #1: the full number, amount and date are shown only for an
+    //   order made on this page, and only while the account is the one that made it and asked. A guest's result is hidden as soon as
+    //   someone signs in on this window, except the guest who signs up from this very screen. The name and e-mail follow the same
+    //   rule for an order made here; for an order that came back from a record they go to the member who asked only (the server sends
+    //   them to that order's own member alone). Astra check of 6ac3833: no exception for a sign-up from this screen any more — the
+    //   new account is not proven to be the guest's, and the layout effect above forgets the details on any account change.
+    const asker = successData.askedAs || '';
+    const now = currentUid() || '';
+    const sameAccount = asker === now;
+    const details = successData.madeHere && sameAccount;
+    const contact = (successData.madeOnPage ? details : !!asker && asker === now) ? successData : null;
     const bookedName = contact && (contact.bookerName || contact.payerName);
     const bookedEmail = contact && (contact.bookerEmail || contact.payerEmail);
     const CONFIRM_LABELS: Record<string, Record<string, string>> = {
@@ -1131,9 +1232,11 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     const cl = CONFIRM_LABELS[lang] ?? CONFIRM_LABELS.en;
     // Concert private van: the same rule sentences as under the form, in the mail and on the voucher.
     const nextSteps = concertVan ? [cl.step1, cl.step2, ...(successData.productType === 'concert_van_roundtrip' ? [cl.step3] : []), String(p.vanBoard || '')] : [cl.step1, cl.step2, cl.step3];
-    const serviceDate = concertVan ? '' : dateStart;
+    const serviceDate = concertVan || !details || !successData.dates ? '' : successData.dates.start;
+    const serviceEnd = details && successData.dates ? successData.dates.end : '';
     // Concert van: the rows carry the pickup time already, and like the name they are for the one who ordered.
-    const bookedRide = !concertVan ? successData.ride : contact?.ride && { ...contact.ride, time: undefined };
+    // Astra final review #4: the pickup and the concert facts belong to the order's own visitor, like the number and the date.
+    const bookedRide = !details ? null : !concertVan ? contact?.ride : contact?.ride && { ...contact.ride, time: undefined };
     const closeSuccess = () => { setShowSuccess(false); setSuccessData(null); setRateInfo(null); };
     
     return (
@@ -1154,7 +1257,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
             <div className="bg-white/[0.04] border border-white/[0.08] rounded-2xl p-4 space-y-3">
               <div className="flex justify-between items-center text-sm">
                 <span className="text-white/55">{cl.orderNo}</span>
-                <span className="font-mono text-white/80 text-xs bg-white/5 px-2 py-1 rounded-lg">{successData.orderID}</span>
+                <span className="font-mono text-white/80 text-xs bg-white/5 px-2 py-1 rounded-lg">{details ? successData.orderID : maskOrderID(successData.orderID)}</span>
               </div>
               {bookedName && (
                 <div className="flex justify-between items-center text-sm">
@@ -1171,15 +1274,17 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
               {serviceDate && (
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-white/55">{cl.date}</span>
-                  <span className="text-white/80">{serviceDate}{dateEnd && dateEnd !== dateStart ? ` ~ ${dateEnd}` : ''}</span>
+                  <span className="text-white/80">{serviceDate}{serviceEnd && serviceEnd !== serviceDate ? ` ~ ${serviceEnd}` : ''}</span>
                 </div>
               )}
-              {contact && <FactRows facts={contact.facts} className="text-sm" />}
+              {details && contact && <FactRows facts={contact.facts} className="text-sm" />}
               <ConfirmedPickupRows ride={bookedRide} lang={lang} />
-              <div className="flex justify-between items-center text-sm border-t border-white/[0.06] pt-3">
-                <span className="text-white/55">{cl.amount}</span>
-                <span className="text-xl font-bold text-emerald-400">${successData.amount} USD</span>
-              </div>
+              {details && successData.amount && (
+                <div className="flex justify-between items-center text-sm border-t border-white/[0.06] pt-3">
+                  <span className="text-white/55">{cl.amount}</span>
+                  <span className="text-xl font-bold text-emerald-400">${successData.amount} USD</span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -1257,15 +1362,22 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
               <Loader2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0 mt-px animate-spin motion-reduce:animate-none" />{rc.waiting}
             </p>
           )}
-          <p className="text-xs text-white/70">{rc.detail}</p>
+          {recovery.authRequired ? (
+            <>
+              <p className="text-xs text-white/70">{rc.authSignIn}</p>
+              <p className="text-xs text-white/70">{rc.authPaypal}</p>
+            </>
+          ) : <p className="text-xs text-white/70">{rc.detail}</p>}
           <p className="text-xs text-amber-300">{rc.warn}</p>
         </div>
         {notice && <p role="status" className="text-xs text-amber-200">{notice}</p>}
-        <div className="flex justify-between text-xs text-white/70"><span>{rc.order}</span><span className="font-mono text-white/90">{recovery.orderID}</span></div>
+        {/* 2026-12-22 Astra #3: a refused check (403) shows only the last 4 characters of the order number. */}
+        <div className="flex justify-between text-xs text-white/70"><span>{rc.order}</span><span className="font-mono text-white/90">{shownOrderID(recovery)}</span></div>
         {concertVan && !recovery.authRequired && <div className="space-y-2 empty:hidden"><FactRows facts={factsOf(recovery.orderID)} className="text-xs" /></div>}
         {error && <p className="text-xs text-red-300">{error}</p>}
         <div className="flex gap-2">
-          <button type="button" onClick={checkSameOrder} disabled={reconciling || (!!concertVan && capturing) || recovery.authRequired === true}
+          {/* 2026-12-22: a refused check (403) keeps this button — the guest may sign in to the paying account and check again. */}
+          <button type="button" onClick={checkSameOrder} disabled={reconciling || (!!concertVan && capturing)}
             className="flex-1 min-h-[40px] rounded-lg text-sm font-semibold bg-[#7C5CFC] text-white disabled:opacity-50">{reconciling ? rc.checking : rc.check}</button>
           <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="flex-1 min-h-[40px] py-2 rounded-lg border border-white/15 text-white/70 text-sm text-center">{rc.contact}</a>
         </div>
@@ -1456,12 +1568,24 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
             </div>
           )}
         </div>
+      ) : shownPaidQuestion ? (
+        /* 2026-12-22 결제 기록: 같은 종류를 이미 결제한 브라우저 — 한 번 묻는다. 결제·QR 새 송금 버튼은 숨긴다. */
+        <div role="status" className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 space-y-2 customer-paypal-paid-same">
+          <p className="text-sm font-semibold text-amber-200">{rc.paidSame}</p>
+          {shownPaidQuestion.dates.length > 0 && <p className="text-xs text-white/80">{rc.paidDate}: {shownPaidQuestion.dates.join(', ')}</p>}
+          {shownPaidQuestion.refundPending && <p className="text-xs text-white/70">{rc.paidRefund}</p>}
+          <div className="flex gap-2">
+            <Link to="/my-plans?tab=bookings" className="flex-1 min-h-[40px] py-2 rounded-lg text-sm font-semibold text-center bg-[#7C5CFC] text-white">{rc.viewBookings}</Link>
+            <button type="button" disabled={loading || disabled || consentStale || (!!concertVan && promoLoading)} onClick={() => handleBookClick(shownPaidQuestion.ack)}
+              className="flex-1 min-h-[40px] rounded-lg border border-white/25 text-sm text-white/85 disabled:opacity-50">{loading ? rc.checking : rc.bookAgain}</button>
+          </div>
+        </div>
       ) : (
         /* 초기 예약 버튼 */
         <button
           type="button"
           disabled={loading || disabled || consentStale || (!!concertVan && promoLoading)}
-          onClick={handleBookClick}
+          onClick={() => handleBookClick()}
           className="w-full rounded-xl text-white font-medium transition-all duration-200 hover:opacity-90 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed"
           style={{ background: '#0070BA', padding: '13px 20px' }}>
           {loading ? (
@@ -1587,8 +1711,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
             </button>
           </div>
           {/* QR(paypal.me) 길은 추정가 동의를 검사·기록하지 않는다 → 추정가는 QR 을 내지 않는다(동의 없이·옛 글로 송금 방지). 막힌 손님은 결제 화면의 WhatsApp 길. */}
-          {concertVan && <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{String(p.vanContact || 'WhatsApp')}</a>}
-          {!consentStale && !concertVan && productType !== 'charter_custom_estimate' && <button
+          {(concertVan || recheckOnly) && <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{concertVan ? String(p.vanContact || 'WhatsApp') : rc.contact}</a>}
+          {!consentStale && !concertVan && !recheckOnly && !shownPaidQuestion && productType !== 'charter_custom_estimate' && <button
             type="button"
             disabled={promoLoading}
             onClick={() => {

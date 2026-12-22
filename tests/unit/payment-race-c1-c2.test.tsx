@@ -445,8 +445,10 @@ describe('C-1 — a restored order of another product / flow turns out final', (
     expect(await screen.findByText('Booking Confirmed!')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Pay Er|payer@example\.invalid/);
   });
-  it('the same member, and a guest who signs up on the confirmation screen, still see their own name and e-mail', async () => {
-    for (const [before, after] of [[{ uid: 'member-a' }, { uid: 'member-a' }], [null, { uid: 'member-new' }]]) {
+  // 2026-12-22 Astra extra review #1: a guest's result is hidden once someone signs in on the window; only a guest who signs up from
+  //   the confirmation screen of an order made on this page keeps it (payment-record-client-20261222.test.tsx). The same member keeps it.
+  it('the same member still sees their own name and e-mail', async () => {
+    for (const [before, after] of [[{ uid: 'member-a' }, { uid: 'member-a' }]]) {
       cleanup();
       mocks.auth.currentUser = before;
       pointer({ orderID: 'C-1', productType: 'charter_seoul_city' });

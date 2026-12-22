@@ -26,7 +26,7 @@ import { snapshotCartPickups, cartPickupsForOrder, type CartPickupSnapshot, type
 import { CartConfirmedPickups } from '@/components/CartConfirmedPickups';
 import { bookingPlace, bookingRoute, bookingVehicle, cartReviewDetails } from '@/lib/bookingTravelLabel';
 import { cartPickupTime, cartPickupLabel } from '@/lib/cartPickupTime';
-import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
+import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome, shownOrderID } from '@/lib/paymentRecovery';
 
 type PaypalButtonsApi = { Buttons: (cfg: Record<string, unknown>) => { render: (sel: string) => void } };
 function getPaypal(): PaypalButtonsApi | undefined {
@@ -158,7 +158,8 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     setNotice(null);
     setReconciling(true);
     const asGuest = !auth.currentUser;
-    try { await applyOutcome(await reconcilePayment(recovery.flow, recovery.orderID), recovery.orderID, false, asGuest); } finally { setReconciling(false); }
+    // 2026-12-22 Astra final review #1: the check panel's order came back from a record — it is looked up only, never charged again.
+    try { await applyOutcome(await reconcilePayment(recovery.flow, recovery.orderID, true), recovery.orderID, false, asGuest); } finally { setReconciling(false); }
   }
 
   // 1) 주문 생성 — 결제 직전 backend SSOT 재계산 (client priceKRW 무시).
@@ -248,7 +249,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         if (captureInFlight.current || openOrderRef.current !== data.orderID) return;
         captureInFlight.current = true;
         setCapturing(true);
-        remember({ orderID: data.orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false });
+        remember({ orderID: data.orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false }, { start: true });
         setStatus('processing');
         try {
           const asGuest = !auth.currentUser;
@@ -309,7 +310,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         )}
         <p className="text-white/55 text-sm mb-2">{rc.detail}</p>
         <p className="text-amber-300 text-xs mb-3 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2">{rc.warn}</p>
-        <p className="text-xs text-white/60 mb-4">{rc.order}: <span className="font-mono text-white/90">{recovery.orderID}</span></p>
+        <p className="text-xs text-white/60 mb-4">{rc.order}: <span className="font-mono text-white/90">{shownOrderID(recovery)}</span></p>
         {notice && <p role="status" className="text-amber-200 text-xs mb-3">{notice}</p>}
         {error && <p className="text-red-400/80 text-xs mb-3">{error}</p>}
         <button onClick={checkSameOrder} disabled={reconciling || recovery.authRequired === true}

@@ -135,6 +135,58 @@ export function mustHideContact(snapshot, verifiedUid, intent) {
   return !!owner && owner !== verifiedUid;
 }
 
+/**
+ * 2026-12-22 Astra re-review #5: an order with no member behind it (made and paid signed out). Its payer / booker name and
+ *   e-mail go only to the first answer of the request that charged it — never to a later recovery or check of the same order,
+ *   because the browser may by then be used by someone else (the same rule the concert van already had).
+ */
+export function isGuestOrder(snapshot, intent) {
+  return !((snapshot && snapshot.ownerUid) || (intent && intent.uid));
+}
+
+/*
+ * 2026-12-22 Astra final review #5·#6 and extra review #1·#2: who may see an order's private details (payer / booker name and
+ *   e-mail, amount, refund number and wording) in an answer. A shared browser can pass from one visitor to the next at any moment,
+ *   and the checkout cookie proves only the browser, not the person.
+ *   - An order made by a member, or made signed out and paid by a signed-in member (2026-12-20 rule, `intent.uid`): only that
+ *     member, proven by the sign-in, in every answer.
+ *   - An order with no member at all: only the first answer of the request that charged it, and only while nobody is signed in.
+ *   Every other answer goes through `withoutOrderDetails`. (A member who signs in on a guest's open window BEFORE the charge request
+ *   counts as the payer here; the screen hides the guest's result from them — PayPalBookingButton `madeHere`.)
+ */
+export function mayShowOrderDetails({ snapshot, intent = null, askerUid, later }) {
+  const owner = (snapshot && snapshot.ownerUid) || (intent && intent.uid);
+  if (owner) return !!askerUid && askerUid === owner;
+  return !later && !askerUid;
+}
+
+/*
+ * Keeps what the screen needs to settle the order and drops what only the payer should see: no name or e-mail, no amount, no refund
+ *   number or refund wording. A proven refund still ends the order on the screen (`closed: true`), with a plain "closed" line.
+ */
+const HIDDEN_ORDER_DATA = ['amount', 'payerEmail', 'payerName', 'bookerName', 'bookerEmail'];
+export function withoutOrderDetails(body) {
+  if (!body || typeof body !== 'object') return body;
+  const out = { ...body };
+  if (out.data && typeof out.data === 'object') {
+    const data = { ...out.data };
+    for (const key of HIDDEN_ORDER_DATA) delete data[key];
+    out.data = data;
+  }
+  // 2026-12-22 Astra check of 6ac3833: the PayPal capture number is never on a customer screen; only the order's own visitor gets it.
+  //   The order number stays (the browser sent it and matches the answer by it), and so does `closed` (it says a new payment may start).
+  delete out.captureID;
+  if (out.data && typeof out.data === 'object') delete out.data.captureID;
+  if (out.code === 'PROMO_LIMIT_EXCEEDED') {
+    const proven = out.paymentStatus === 'REFUNDED' && typeof out.refundID === 'string' && out.refundID.trim() !== '';
+    delete out.refundID;
+    delete out.paymentStatus;
+    out.error = 'This order is closed. Please check your confirmation e-mail or contact us.';
+    if (proven) out.closed = true;
+  }
+  return out;
+}
+
 /** Snapshots created before capabilities existed carry neither field (deliberate legacy boundary). */
 export function isLegacyOpenSnapshot(snapshot) {
   return !(snapshot && (snapshot.recoveryDigest || snapshot.ownerUid));
@@ -297,6 +349,133 @@ export async function findUnfinishedCheckout({ db, req }) {
     if (!snapshot || !capabilityMatches(proof.secret, snapshot.recoveryDigest)) continue;
     if (!isCheckoutUnresolved(lock, review)) continue;
     return pendingPaymentResponse({ orderID: proof.orderID, flow, paymentStatus: lockPaymentStatus(lock), productType: snapshot.productType || lock.product });
+  }
+  return null;
+}
+
+/*
+ * 2026-12-22 payment record (KNOWN-RISKS §14): this browser already PAID for the same product → ask once, never block.
+ *   Runs only after findUnfinishedCheckout found nothing unresolved in ANY cookie entry (an unresolved order still blocks first),
+ *   and only for screens that say they can show the question (old screens keep the old behaviour).
+ *   Proof = the single-flow cookie entry matches the order's digest. Paid = bookings/{order} carries a capture number and is not
+ *   finished as refunded / cancelled. The answer carries an `ack` (hash of every matching cookie entry, secrets included: it cannot
+ *   be turned back into an order number) and, per order, the service date only when the order's member is the one asking (never for a guest order).
+ *   "Book again" resends that ack; a different set of paid orders (another payment finished meanwhile) gives another ack → asked again.
+ */
+const PAID_SAME_DONE = ['REFUNDED', 'CANCELLED', 'CANCELED'];
+const normalProduct = (value) => String(value || '').trim().toLowerCase().replace(/-/g, '_');
+const isPlannerProduct = (value) => normalProduct(value).startsWith('ai_planner');
+
+/** Both the order's member and the signed-in member exist and are the same (a booking member, if saved, must match too). */
+export function isOrderOwnMember(snapshot, booking, verifiedUid) {
+  const owner = (snapshot && snapshot.ownerUid) || (booking && booking.uid) || '';
+  if (!owner || !verifiedUid || owner !== verifiedUid) return false;
+  return !(booking && booking.uid && booking.uid !== verifiedUid);
+}
+
+export function paidSameAck(productType, entries) {
+  const parts = entries.map((entry) => `${entry.orderID}.${entry.secret}`).sort();
+  return sha256(`paid-same|${normalProduct(productType)}|${parts.join('|')}`);
+}
+
+export function paidSameResponse({ ack, dates, refundPending }) {
+  return {
+    ok: false, code: 'ALREADY_PAID_SAME', ack, dates, refundPending,
+    error: 'This browser already paid for the same kind of booking. Check your booking confirmation e-mail before booking again.',
+  };
+}
+
+/** The 409 answer, or null (not asked / nothing paid / acknowledged with the current ack). Read failure throws RECOVERY_CHECK_UNAVAILABLE. */
+export async function findPaidSameProduct({ db, req, productType, verifiedUid, canAsk, ack }) {
+  if (canAsk !== true || !productType || isPlannerProduct(productType)) return null;
+  const entries = readCheckoutEntries(req, 'single');
+  if (!entries.length) return null;
+  if (!db) throw codedError('Payment recovery storage unavailable', 'RECOVERY_CHECK_UNAVAILABLE');
+  const wanted = normalProduct(productType);
+  const matched = [];
+  const dates = [];
+  let refundPending = false;
+  for (const proof of entries) {
+    let snapshot; let booking;
+    try {
+      const snap = await db.collection(SNAPSHOT_COLLECTION.single).doc(proof.orderID).get();
+      snapshot = snap.exists ? snap.data() || {} : null;
+      if (!snapshot || !capabilityMatches(proof.secret, snapshot.recoveryDigest)) continue;
+      if (normalProduct(snapshot.productType) !== wanted) continue;
+      const bookingSnap = await db.collection('bookings').doc(proof.orderID).get();
+      booking = bookingSnap.exists ? bookingSnap.data() || {} : null;
+    } catch (error) {
+      throw codedError(`Paid-order check failed: ${error.message}`, 'RECOVERY_CHECK_UNAVAILABLE');
+    }
+    if (!booking || !booking.captureID) continue;
+    const status = String(booking.status || '').toUpperCase();
+    if (PAID_SAME_DONE.includes(status)) continue;
+    matched.push(proof);
+    // Facts of the order (date, refund state) only for the order's own member, proven by the sign-in; anyone else gets the bare
+    //   question. 2026-12-22 Astra #1: a guest order has no owner to prove, so it never shows its facts (a shared browser would
+    //   show the earlier guest's date to the next visitor).
+    if (!isOrderOwnMember(snapshot, booking, verifiedUid)) continue;
+    if (/REFUND|CANCEL/.test(status)) refundPending = true;
+    const date = String(snapshot.dateStart || booking.tourDate || '').slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && !dates.includes(date)) dates.push(date);
+  }
+  if (!matched.length) return null;
+  const current = paidSameAck(productType, matched);
+  if (typeof ack === 'string' && /^[a-f0-9]{64}$/.test(ack) && timingSafeEqual(Buffer.from(ack, 'hex'), Buffer.from(current, 'hex'))) return null;
+  return paidSameResponse({ ack: current, dates: dates.sort(), refundPending });
+}
+
+/*
+ * 2026-12-22 Astra 3rd review #1 and final review #1 (KNOWN-RISKS §14). Two PayPal windows for one booking can both be approved; if
+ *   the first one's charge never reached PayPal and the guest then paid the second one, finishing the first charge now would take
+ *   the money twice. So a same-order check sends no charge (looks the order up only) when
+ *   - the screen says the order came back from a browser record (`lookupOnly`: not made on that page by the one who asks), or
+ *   - this browser holds ANOTHER order of the same booking (the same flow; single: the same product) that was paid after this order
+ *     was made. Paid = its payment record is verified, or (record missing) its booking / cart carries a capture number. A time that
+ *     is missing counts as after, and a failed read counts as found.
+ *   Looking up only: paid at PayPal = recorded as usual; approved but never charged = closed (nothing was charged); a charge sent
+ *   before = "checking", with an operator alert.
+ */
+function timeMs(value) {
+  if (!value) return 0;
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string') { const parsed = Date.parse(value); return Number.isFinite(parsed) ? parsed : 0; }
+  if (value instanceof Date) return value.getTime();
+  if (typeof value.toMillis === 'function') { try { return Number(value.toMillis()) || 0; } catch { return 0; } }
+  if (typeof value.seconds === 'number') return value.seconds * 1000;
+  if (typeof value._seconds === 'number') return value._seconds * 1000;
+  return 0;
+}
+
+/** When another order of this browser was paid (ms; 0 = paid, time unknown), or null when it is not known to be paid. */
+async function paidAtMs(db, flow, orderID, other) {
+  const lockSnap = await db.collection(USED_ORDERS_COLLECTION).doc(orderID).get();
+  const lock = lockSnap.exists ? lockSnap.data() || {} : null;
+  if (lock && lock.captureVerified) return Number(lock.captureVerified.verifiedAtMs) || 0;
+  if (flow === 'cart') return other.captureID || other.status === 'captured' ? timeMs(other.capturedAt || other.updatedAt) : null;
+  const bookingSnap = await db.collection('bookings').doc(orderID).get();
+  const booking = bookingSnap.exists ? bookingSnap.data() || {} : null;
+  return booking && booking.captureID ? timeMs(booking.createdAt) : null;
+}
+
+/** The orderID of a later-paid order of the same booking in this browser, or null. */
+export async function findLaterPaidOrder({ db, req, flow, orderID, snapshot }) {
+  const madeMs = timeMs(snapshot && snapshot.createdAt);
+  const product = normalProduct(snapshot && snapshot.productType);
+  for (const proof of readCheckoutEntries(req, flow)) {
+    if (proof.orderID === orderID) continue;
+    try {
+      const otherSnap = await db.collection(SNAPSHOT_COLLECTION[flow]).doc(proof.orderID).get();
+      const other = otherSnap.exists ? otherSnap.data() || {} : null;
+      if (!other || !capabilityMatches(proof.secret, other.recoveryDigest)) continue;
+      if (flow === 'single' && normalProduct(other.productType) !== product) continue;
+      const paidMs = await paidAtMs(db, flow, proof.orderID, other);
+      if (paidMs === null) continue;
+      if (!madeMs || !paidMs || paidMs > madeMs) return proof.orderID;
+    } catch (error) {
+      console.warn('[payment-recovery] later-paid check failed — looking up only:', orderID, error.message);
+      return proof.orderID;
+    }
   }
   return null;
 }
@@ -591,8 +770,9 @@ export async function fetchPaypalOrder({ baseUrl, accessToken, orderID, timeoutM
  *   unknown      keep every reservation; respond 202
  *   not_captured provider proved the order never captured
  * `postCapture()` is supplied by the handler (keeps the PayPal-Request-Id literal there) and returns {status, body, parseError}.
- * `forbidPost` (a pre-capture refusal was decided): recovery of an already-paid result only — the order is looked up
- * (or `lookup` is reused) and an APPROVED order answers unknown; postCapture is never called.
+ * `forbidPost` (a pre-capture refusal was decided, or a same-order check): recovery of an already-paid result only — the order
+ * is looked up (or `lookup` is reused) and postCapture is never called. An APPROVED order answers unknown when a charge may have
+ * been sent before, and not_captured when none ever was (2026-12-22).
  *
  * 2026-12-20 `sent` in the answer = a capture request of this order may have reached PayPal, now or before. Only then may a handler
  * record 'unknown': an order that was never sent stays closable however often PayPal does not answer. The note "about to charge"
@@ -628,7 +808,13 @@ async function lookUpOrCharge({ attempt, orderID, baseUrl, accessToken, postCapt
       return { state: 'unknown', reason: `${lookup.reason || lookup.state}-under-review`, source: 'get' };
     }
     if (lookup.state !== 'approved') return { ...lookup, source: 'get' };
-    if (forbidPost) return { state: 'unknown', reason: 'capture-forbidden-approved', noPost: true, source: 'get' };
+    // 2026-12-22 Astra final review #1: a check that may not charge finds the order approved but not charged. Never sent from here
+    //   (captureState 'none' — the claim keeps every older worker from sending it now) = nothing was charged: the order is closed
+    //   (the caller voids it), like an order whose record was lost. Sent before = a charge may still land: it stays "checking".
+    if (forbidPost) {
+      return mayHavePosted ? { state: 'unknown', reason: 'capture-forbidden-approved', noPost: true, source: 'get' }
+        : { state: 'not_captured', reason: 'approved-never-charged', source: 'get' };
+    }
   }
   const refusal = refuseCharge && !mayHavePosted ? refuseCharge() : null;
   if (refusal) {
