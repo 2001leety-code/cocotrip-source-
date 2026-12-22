@@ -21,11 +21,15 @@
 | # | 카테고리 | 트리거 | 빈도 | 메시지 prefix |
 |---|----------|--------|------|---------------|
 | 1 | 배차 미입력 D-3 | `bookings` status=CONFIRMED, tourDate ∈ [today, today+3], driver/driverChatId/acceptedAt 모두 비어있음 | 매일 KST 09:00 + 18:00 | `[운영자 알림 · 배차 미입력]` |
-| 2 | 일일 to-do 종합 | 6개 카테고리 카운트 | 매일 KST 10:00 | `[운영자 알림 · 일일 to-do]` |
+| 2 | 아침 요약 한 통 | 오늘 출발 · 어제 숫자 · 챙길 일 건수(아래 to-do) · 승인 대기 · SNS 초안 건수 | 매일 KST 08:30 | `☀️ 코코트립 아침 요약` |
 | 3 | 환불 처리 | `cancelBooking.js` 환불 처리 직후 | 즉시 | `[운영자 알림 · 환불]` |
 | 4 | 쿠폰 race 경고 | `capturePaypalOrder.js` 가 couponWarning 마킹 직후 | 즉시 | `[운영자 알림 · 쿠폰 경고]` |
 
-### 일일 to-do 6개 카테고리 (2번)
+2026-12-22: 모닝 리포트(07:00)·콘텐츠 초안(08:00)·일일 to-do(10:00)를 따로 보내지 않고 2번 한 통에 모았다.
+건별 목록과 초안 글 전체는 `/admin/decisions` 에서 본다. **예약·결제·취소/환불·오류·손님 문의 즉시 알림은 이 요약으로 옮기지 않는다**
+(`tests/unit/telegram-one-morning-digest.test.ts` 가 잠근다).
+
+### 일일 to-do 카테고리 (2번의 "챙길 일")
 
 | 항목 | 검출 조건 | 운영자 액션 |
 |------|-----------|--------------|
@@ -36,14 +40,14 @@
 | e) booking-processor 처리 누락 24h+ | bookings.status=CONFIRMED, createdAt 24h+, bookingRef 비어있음 | `/api/admin-replay-booking-notifications` 재실행 |
 | f) 환불 요청 미처리 24h+ | bookings.refundRequestedAt 존재, refundedAt 없음 | /admin/refunds 또는 cancelBooking 수동 실행 |
 
-모두 0건이면 메시지 발송 X (조용한 날).
+0건인 항목은 요약에 쓰지 않는다. 조회에 실패한 항목은 "못 불러온 것" 줄에 이름이 남는다.
 
 ## Vercel cron 스케줄
 
 ```
 배차 미입력 (오전):    0 0 * * *   → UTC 00:00 = KST 09:00
 배차 미입력 (저녁):    0 9 * * *   → UTC 09:00 = KST 18:00
-일일 to-do:            0 1 * * *   → UTC 01:00 = KST 10:00
+아침 요약 한 통:       30 23 * * *  → UTC 23:30 = KST 08:30
 ```
 
 vercel.json `crons` 배열에 등록됨. 다음 배포부터 자동 활성.

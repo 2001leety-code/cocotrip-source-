@@ -92,7 +92,8 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 
 | Schedule | Job | Handler |
 |---|---|---|
-| `0 22 * * *` | `daily-report` | `api/_crons/daily-report.js` — Stats from `api_stats/{YYYY-MM}/daily/{YYYY-MM-DD}`, totals from `users` + `plans`, sends Telegram digest. |
+| — (manual only since 2026-12-22) | `daily-report` | `api/_crons/daily-report.js` — Stats from `api_stats/{YYYY-MM}/daily/{YYYY-MM-DD}`, totals from `users` + `plans`, sends Telegram digest. |
+| `30 23 * * *` | `morning-briefing` | `api/_crons/morning-briefing.js` — the single daily operator digest (08:30 KST): today's departures, yesterday's numbers, to-do counts, pending decisions. Zero rows are omitted, failed lookups are always listed. |
 | `0 23 * * *` | `refund-reminder` | `api/_crons/refund-reminder.js` — Scans `bookings` due-soon refunds, Telegram alert. |
 | `*/5 * * * *` | `dispatch-timeout-sweep` | `api/_crons/dispatch-timeout-sweep.js` (calls `_shared/dispatch-sweep.js`) — Re-broadcasts unanswered dispatches. |
 
@@ -282,7 +283,8 @@ PlanDetailPage.tsx → render + html2pdf
 
 | Name | Schedule | Job |
 |---|---|---|
-| `daily-report` | `0 22 * * *` (22:00 KST) | Aggregates `api_stats` + `users`/`plans` totals → Telegram digest |
+| `daily-report` | not scheduled since 2026-12-22 (manual only) | Aggregates `api_stats` + `users`/`plans` totals → Telegram digest |
+| `morning-briefing` | `30 23 * * *` (08:30 KST) | The single daily operator digest |
 | `refund-reminder` | `0 23 * * *` (23:00 KST) | Scans `bookings` for upcoming refund deadlines → Telegram |
 | `dispatch-timeout-sweep` | `*/5 * * * *` | Re-broadcasts unanswered `dispatch_messages` |
 

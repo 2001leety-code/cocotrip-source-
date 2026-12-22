@@ -7,7 +7,7 @@
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
-import { resolveDecision, DECISION_COLLECTION } from './_shared/decisionQueue.js';
+import { resolveDecision, isObsoleteDecision, DECISION_COLLECTION, DECISION_FETCH_LIMIT } from './_shared/decisionQueue.js';
 
 export const config = { maxDuration: 15 };
 const CORS_METHODS = 'GET,POST,OPTIONS';
@@ -28,8 +28,9 @@ export default async function handler(req, res) {
 
   try {
     if (req.method === 'GET') {
-      const snap = await db.collection(DECISION_COLLECTION).where('status', '==', 'pending').limit(50).get();
+      const snap = await db.collection(DECISION_COLLECTION).where('status', '==', 'pending').limit(DECISION_FETCH_LIMIT).get();
       const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+        .filter((d) => !isObsoleteDecision(d))
         .sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
       return json(req, res, 200, { items, count: items.length });
     }

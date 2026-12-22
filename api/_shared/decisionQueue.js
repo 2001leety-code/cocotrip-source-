@@ -11,13 +11,17 @@
  * v1 소스: 콘텐츠 직원(content_publish). v2: cs_tickets 응대·ops 알림·환불 검토 등 enqueue 확장.
  */
 
+import { TRANSIT_SERVICES, activeServiceKey } from './transitServiceConfig.js';
+
 const COLLECTION = 'decision_queue';
+/** 대기 카드 조회 상한 — 50 이던 때는 카드가 쌓이면 "50건" 으로 잘려 새 카드가 안 보일 수 있었다(2026-12-22). */
+export const DECISION_FETCH_LIMIT = 500;
 const VALID_STATUS = new Set(['pending', 'approved', 'rejected']);
 
 /**
  * 결정 항목 enqueue (멱등). 같은 dedupeKey 의 pending 항목이 이미 있으면 skip.
  * @param {FirebaseFirestore.Firestore} db
- * @param {{type:string, title:string, summary?:string, link?:string, dedupeKey:string}} item
+ * @param {{type:string, title:string, summary?:string, detail?:string, link?:string, dedupeKey:string}} item detail = 어드민에서 펼쳐 보는 긴 글(평문)
  */
 export async function enqueueDecision(db, item) {
   if (!db || !item || !item.dedupeKey || !item.title) return { ok: false, reason: 'invalid' };
@@ -29,6 +33,7 @@ export async function enqueueDecision(db, item) {
       type: String(item.type || 'general'),
       title: String(item.title),
       summary: String(item.summary || ''),
+      ...(item.detail ? { detail: String(item.detail).slice(0, 8000) } : {}),
       link: String(item.link || ''),
       status: 'pending',
       dedupeKey: String(item.dedupeKey),
@@ -51,6 +56,17 @@ export async function resolveDecision(db, id, status) {
   }
 }
 
+/** 지금은 의미 없는 카드 — 하루 한도가 없는 교통 서비스(TMAP 유료 등)를 쓰는데 남아 있는 "교통 API 한도 임박" 카드. */
+export function isObsoleteDecision(d, env = process.env) {
+  if (!String((d && d.dedupeKey) || '').startsWith('transit-quota-')) return false;
+  const service = TRANSIT_SERVICES[activeServiceKey(env)];
+  return !!service && !service.dailyQuotaCalls;
+}
+
+// 돈·미인도 카드는 새 카드가 많아도 맨 위에 보인다.
+const URGENT_TYPES = new Set(['payment-audit', 'plan-stuck']);
+const urgency = (d) => (URGENT_TYPES.has(d.type) ? 1 : 0);
+
 /** pending 항목 집계 — 모닝브리핑/배지용 (순수). */
 export function aggregateDecisionSummary(docs = []) {
   const pending = (Array.isArray(docs) ? docs : []).filter((d) => d && d.status === 'pending');
@@ -60,7 +76,7 @@ export function aggregateDecisionSummary(docs = []) {
     byType[t] = (byType[t] || 0) + 1;
   }
   const top = [...pending]
-    .sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0))
+    .sort((a, b) => urgency(b) - urgency(a) || (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0))
     .slice(0, 3)
     .map((d) => ({ title: d.title || '', type: d.type || 'general' }));
   return { total: pending.length, byType, top };

@@ -6,10 +6,6 @@
       "schedule": "23 * * * *"
     },
     {
-      "path": "/api/cron-runner?job=daily-report",
-      "schedule": "0 22 * * *"
-    },
-    {
       "path": "/api/cron-runner?job=refund-reminder",
       "schedule": "0 23 * * *"
     },
@@ -28,10 +24,6 @@
     {
       "path": "/api/cron-runner?job=dispatch-reminder",
       "schedule": "0 9 * * *"
-    },
-    {
-      "path": "/api/cron-runner?job=operator-todo-reminder",
-      "schedule": "0 1 * * *"
     },
     {
       "path": "/api/cron-runner?job=processor-retry-sweep",
@@ -95,7 +87,7 @@
     },
     {
       "path": "/api/cron-runner?job=ops-watchdog",
-      "schedule": "45 23 * * *"
+      "schedule": "20 23 * * *"
     },
     {
       "path": "/api/cron-runner?job=kpop-calendar-check",

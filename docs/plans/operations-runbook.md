@@ -194,7 +194,7 @@ KRW: ₩{amountKRW}
 - Google Maps Platform/Places 키는 웹 런타임과 Vercel 환경변수에 추가하지 않는다. 2026-08-31 비용 hard-stop 정책과 `docs/GOOGLE-PLACES-COST-HARD-STOP-2026-08-31.md`를 따른다.
 - Firestore 컬렉션: `bookings`, `pending_free_claims`, `charter_inquiries`, `tour_availability` (✅ 구현 완료)
 - 관리자 페이지: `/admin`, `/admin/claims`, `/admin/availability`, `/admin/sales` (PR #40 머지 후)
-- 자동화 cron: `daily-report` (07:00 KST), `refund-reminder` (08:00 KST, PR #39 머지 후)
+- 자동화 cron: `morning-briefing` (08:30 KST, 하루 한 통 — `daily-report` 는 2026-12-22 부터 수동만), `refund-reminder` (08:00 KST, PR #39 머지 후)
 
 ---
 

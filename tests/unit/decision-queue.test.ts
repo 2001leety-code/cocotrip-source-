@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 // @ts-expect-error — ESM .js, no type decls
-import { aggregateDecisionSummary, enqueueDecision, resolveDecision } from '../../api/_shared/decisionQueue.js';
+import { aggregateDecisionSummary, enqueueDecision, isObsoleteDecision, resolveDecision } from '../../api/_shared/decisionQueue.js';
 
 // 2026-06-10 의사결정 큐(P5) — 머지 전 로컬 검증($0).
 
@@ -36,6 +36,35 @@ describe('aggregateDecisionSummary — pending 집계 (순수)', () => {
   it('빈/undefined → 0 (throw 없음)', () => {
     expect(aggregateDecisionSummary([]).total).toBe(0);
     expect(aggregateDecisionSummary(undefined).total).toBe(0);
+  });
+});
+
+describe('2026-12-22 — 묵은 카드 제외 · 돈 카드 먼저 · 긴 글', () => {
+  it('TMAP 유료(기본)면 "교통 API 한도 임박" 카드는 묵은 카드, 무료(TMAP_PAID=false)·ODsay 면 아니다', () => {
+    const card = { dedupeKey: 'transit-quota-2026-12-20' };
+    expect(isObsoleteDecision(card, { TRANSIT_PROVIDER: 'tmap' })).toBe(true);
+    expect(isObsoleteDecision(card, { TRANSIT_PROVIDER: 'tmap', TMAP_PAID: 'false' })).toBe(false);
+    expect(isObsoleteDecision(card, {})).toBe(false);
+  });
+  it('다른 카드는 어떤 경우에도 묵은 카드로 보지 않는다', () => {
+    for (const dedupeKey of ['overcharge-1', 'integrity-1', 'plan-stuck-1', 'transit-expiry-critical', undefined]) {
+      expect(isObsoleteDecision({ dedupeKey }, { TRANSIT_PROVIDER: 'tmap' })).toBe(false);
+    }
+  });
+  it('결제·미인도 카드는 오래돼도 맨 위', () => {
+    const docs = [
+      { status: 'pending', type: 'payment-audit', title: '돈', createdAtMs: 1 },
+      ...[2, 3, 4].map((n) => ({ status: 'pending', type: 'service', title: `s${n}`, createdAtMs: n })),
+    ];
+    expect(aggregateDecisionSummary(docs).top.map((t: { title?: unknown }) => t.title)).toEqual(['돈', 's4', 's3']);
+  });
+  it('detail 은 있을 때만 저장한다', async () => {
+    const a = mockDb();
+    await enqueueDecision(a.db, { title: 't', dedupeKey: 'k', detail: '글 전체' });
+    expect(a.calls.added!.detail).toBe('글 전체');
+    const b = mockDb();
+    await enqueueDecision(b.db, { title: 't', dedupeKey: 'k' });
+    expect(b.calls.added).not.toHaveProperty('detail');
   });
 });
 

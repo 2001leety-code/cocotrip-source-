@@ -2,21 +2,24 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import { kstDayIndex } from '../../api/_shared/contentDraftSelector.js';
 
-const state = vi.hoisted(() => ({ db: null as ReturnType<typeof createFakeFirestore> | null, notify: { ok: true } as { ok: boolean; error?: string }, generateContent: vi.fn(async () => ({ response: { text: () => '{"variants":[{"hook":"h","ko":"k","en":"e"}],"hashtags":[]}' } })) }));
+const state = vi.hoisted(() => ({ db: null as ReturnType<typeof createFakeFirestore> | null, card: { ok: true } as { ok: boolean; reason?: string }, generateContent: vi.fn(async () => ({ response: { text: () => '{"variants":[{"hook":"h","ko":"k","en":"e"}],"hashtags":[]}' } })) }));
 const initAdminDbMock = vi.hoisted(() => vi.fn(() => state.db));
 const verifyAdminTokenMock = vi.hoisted(() => vi.fn());
-const notifyOperatorLongMock = vi.hoisted(() => vi.fn(async () => state.notify));
+const notifyOperatorLongMock = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
+const enqueueMock = vi.hoisted(() => vi.fn(async (_db: unknown, _item: Record<string, unknown>) => state.card));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: initAdminDbMock }));
 vi.mock('../../api/_shared/admin-auth.js', () => ({ verifyAdminToken: verifyAdminTokenMock }));
 vi.mock('../../api/_shared/operator-alerts.js', () => ({ notifyOperatorLong: notifyOperatorLongMock }));
-vi.mock('../../api/_shared/decisionQueue.js', () => ({ enqueueDecision: vi.fn(async () => ({ ok: true })) }));
+vi.mock('../../api/_shared/decisionQueue.js', () => ({ enqueueDecision: enqueueMock }));
 vi.mock('@google/generative-ai', () => ({ GoogleGenerativeAI: class { getGenerativeModel() { return { generateContent: state.generateContent }; } } }));
 
 describe('content draft durable dedupe', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     initAdminDbMock.mockClear();
-    state.notify = { ok: true };
+    state.card = { ok: true };
+    enqueueMock.mockClear();
+    notifyOperatorLongMock.mockClear();
     state.generateContent.mockReset();
     state.generateContent.mockResolvedValue({ response: { text: () => '{"variants":[{"hook":"h","ko":"k","en":"e"}],"hashtags":[]}' } });
   });
@@ -106,13 +109,28 @@ describe('content draft durable dedupe', () => {
     expect(Object.values(state.db.__dump()).find((value) => value.status === 'ready')).toBeTruthy();
   });
 
-  it('DB가 없으면 생성과 알림을 계속한다', async () => {
+  it('DB가 없으면 볼 곳이 없으므로 AI를 부르지 않고 실패로 끝낸다', async () => {
     state.db = null;
+    state.generateContent.mockClear();
+    enableWorker();
+    const { contentDraftTask } = await import('../../api/_crons/content-draft.js');
+
+    await expect(contentDraftTask()).resolves.toMatchObject({ statusCode: 503 });
+    expect(state.generateContent).not.toHaveBeenCalled();
+  });
+
+  it('텔레그램으로 보내지 않고 글 전체를 어드민 결정 카드에 남긴다', async () => {
+    state.db = createFakeFirestore();
     enableWorker();
     const { contentDraftTask } = await import('../../api/_crons/content-draft.js');
 
     await expect(contentDraftTask()).resolves.toMatchObject({ statusCode: 200 });
-    expect(state.generateContent).toHaveBeenCalledTimes(1);
+    expect(notifyOperatorLongMock).not.toHaveBeenCalled();
+    expect(enqueueMock).toHaveBeenCalledTimes(1);
+    const card = enqueueMock.mock.calls[0][1];
+    expect(card).toMatchObject({ type: 'content_publish' });
+    expect(card.detail).toContain('ko: k');
+    expect(card.detail).toContain('en: e');
   });
 
   it('만료된 lease는 새 생성으로 복구한다', async () => {
@@ -154,17 +172,17 @@ describe('content draft durable dedupe', () => {
     expect(state.db.__get(`content_drafts/kst-${dayIndex}`).draft.variants[0].hook).toBe('new');
   });
 
-  it('retries notification without regenerating after a send failure', async () => {
+  it('카드 저장이 실패하면 500, 다음 실행은 AI를 다시 부르지 않고 카드만 다시 만든다', async () => {
     state.db = createFakeFirestore();
     state.generateContent.mockClear();
-    state.notify = { ok: false, error: 'temporary' };
-    vi.stubEnv('CONTENT_WORKER_ENABLED', 'true');
-    vi.stubEnv('GEMINI_API_KEY', 'test');
+    state.card = { ok: false, reason: 'temporary' };
+    enableWorker();
     const { contentDraftTask } = await import('../../api/_crons/content-draft.js');
     await expect(contentDraftTask()).resolves.toMatchObject({ statusCode: 500 });
-    state.notify = { ok: true };
+    state.card = { ok: true };
     await expect(contentDraftTask()).resolves.toMatchObject({ statusCode: 200 });
     expect(state.generateContent).toHaveBeenCalledTimes(1);
+    expect(enqueueMock).toHaveBeenCalledTimes(2);
   });
 });
 

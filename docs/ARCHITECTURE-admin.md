@@ -122,7 +122,7 @@ visual (Telegram groups messages per-bot in the app).
 | Dispatch 10-min timeout | `dispatch` | (dispatch) | Auto-reject + driver message PII purge | `api/_shared/dispatch-sweep.js:93` |
 | Customer chat-widget message | `inquiry` | `TELEGRAM_INQUIRY_BOT_TOKEN` | Session id + customer message; admin replies → relay to widget | `api/chat.js:396` |
 | API/automation error | `error` | `TELEGRAM_ERROR_BOT_TOKEN` | `sendErrorAlert(funcName, error)` — 함수명 + 메시지 + 시각 | `api/_telegram.js:201`, used by 28+ files |
-| Daily report (cron) | `report` | `TELEGRAM_REPORT_BOT_TOKEN` | `api/_crons/daily-report.js` — 매출/AI 비용 등, 07:00 KST | `api/_crons/daily-report.js` |
+| Daily report (cron) | `report` | `TELEGRAM_REPORT_BOT_TOKEN` | `api/_crons/daily-report.js` — 매출/AI 비용 등. 2026-12-22 부터 예약 실행 없음(수동만) — 매일 글은 `morning-briefing` 08:30 KST 한 통 | `api/_crons/daily-report.js` |
 | Plan complaint submitted | `booking` | (booking) | "사용자가 플랜 신고: {reason}" | `api/submit-plan-complaint.js:121` |
 | Misc cron fire-and-forget | `report` / `error` | per-channel | refund-reminder, traffic-alert, content-generator, reddit-monitor, retarget-scheduler, weather-check, review-scheduler, competitor-monitor, blog-publisher | `api/_crons/*.js` |
 

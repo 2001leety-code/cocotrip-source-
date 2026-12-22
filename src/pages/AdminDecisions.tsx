@@ -12,8 +12,16 @@ interface DecisionItem {
   type: string;
   title: string;
   summary: string;
+  detail?: string;
   link: string;
   createdAtMs: number;
+}
+
+interface TodoGroup {
+  key: string;
+  label: string;
+  count: number;
+  lines: string[];
 }
 
 const cardStyle = { background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.10)' };
@@ -36,6 +44,52 @@ async function fetchDecisions(user: User): Promise<DecisionItem[]> {
   const json = await res.json();
   if (!res.ok) throw new Error(json.error || '불러오기 실패');
   return json.items || [];
+}
+
+/** 챙길 일 — 예전에 텔레그램 To-do 로 따로 오던 목록. dryRun 이라 알림은 나가지 않는다. */
+async function fetchTodo(user: User): Promise<{ groups: TodoGroup[]; missing: number }> {
+  const idToken = await user.getIdToken();
+  const res = await fetch('/api/cron-runner?job=operator-todo-reminder&dryRun=1', { headers: { Authorization: `Bearer ${idToken}` } });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error || '챙길 일을 불러오지 못했어요');
+  return { groups: json.groups || [], missing: (json.collectionMissing || []).length };
+}
+
+function TodoSection({ user }: { user: User }) {
+  const [groups, setGroups] = useState<TodoGroup[]>([]);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchTodo(user)
+      .then((r) => {
+        if (cancelled) return;
+        setGroups(r.groups);
+        setProblem(r.missing > 0 ? '일부 항목을 불러오지 못했어요. 0건이라는 뜻이 아니에요.' : null);
+      })
+      .catch((e) => { if (!cancelled) setProblem(e instanceof Error ? e.message : '챙길 일을 불러오지 못했어요'); });
+    return () => { cancelled = true; };
+  }, [user]);
+
+  if (groups.length === 0 && !problem) return null;
+  return (
+    <section className="mb-6">
+      <h2 className="text-[16px] font-bold text-white mb-2">📌 챙길 일</h2>
+      {problem && <p className="text-red-400 text-sm mb-2">{problem}</p>}
+      <div className="space-y-2">
+        {groups.map((g) => (
+          <details key={g.key} className="rounded-2xl px-4 py-3" style={cardStyle}>
+            <summary className="text-[14px] font-semibold text-white cursor-pointer">{g.label} {g.count}건</summary>
+            <ul className="mt-2 space-y-1">
+              {g.lines.map((line, i) => (
+                <li key={i} className="text-[12px] text-white/60 break-all">{line}</li>
+              ))}
+            </ul>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 export default function AdminDecisions() {
@@ -108,6 +162,8 @@ export default function AdminDecisions() {
             {loading ? '갱신 중...' : '↻ 갱신'}
           </button>
         </div>
+        {user && <TodoSection user={user} />}
+
         <h1 className="text-[22px] font-black text-white mb-1">📥 결정 대기</h1>
         <p className="text-[12px] text-white/40 mb-4">사무실이 올린 "사장님 결정이 필요한 일" · 승인/거절</p>
 
@@ -123,6 +179,12 @@ export default function AdminDecisions() {
               <p className="text-[11px] text-white/40 mb-1">{TYPE_LABEL[it.type] || it.type}</p>
               <p className="text-[15px] font-bold text-white">{it.title}</p>
               {it.summary && <p className="text-[13px] text-white/60 mt-1">{it.summary}</p>}
+              {it.detail && (
+                <details className="mt-2">
+                  <summary className="text-[13px] text-white/80 cursor-pointer">글 전체 보기</summary>
+                  <p className="text-[13px] text-white/70 mt-2 whitespace-pre-wrap break-words select-text">{it.detail}</p>
+                </details>
+              )}
               <div className="flex items-center gap-2 mt-3">
                 <button
                   onClick={() => resolve(it.id, 'approve')}
