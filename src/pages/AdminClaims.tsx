@@ -9,7 +9,7 @@
  * gate, firestore.rules also enforces (`isAdminEmail()`).
  */
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { collection, query, orderBy, onSnapshot, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { Shield, ArrowLeft, FileCheck, Car, CheckCircle2, XCircle, Loader2, ExternalLink, Gift } from 'lucide-react';
 import { db } from '@/lib/firebase';
@@ -104,7 +104,16 @@ export default function AdminClaims() {
   const { user } = useAuth();
   const { language } = useLanguage();
   const couponFixCopy = COUPON_FIX_COPY[language];
-  const [tab, setTab] = useState<Tab>('claims');
+  // 탭은 주소가 정한다: 할 일·알림에서 문의를 누르면 문의 탭이 바로 열리고, 뒤로 가도 보던 탭이 남는다.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab: Tab = searchParams.get('tab') === 'inquiries' ? 'inquiries' : 'claims';
+  const focusId = searchParams.get('focus') || '';
+  const setTab = (next: Tab) => {
+    const params = new URLSearchParams(searchParams);
+    params.set('tab', next);
+    params.delete('focus');
+    setSearchParams(params, { replace: true });
+  };
   const [filter, setFilter] = useState<Status | 'all'>('pending');
   // 문의 유형 필터 — 맞춤투어/버스/차터가 한 목록에 섞여 보이던 것 분리 (2026-07-04)
   const [kindFilter, setKindFilter] = useState<InquiryKind | 'all'>('all');
@@ -235,8 +244,10 @@ export default function AdminClaims() {
     if (tab === 'inquiries' && kindFilter !== 'all') {
       rows = rows.filter(r => inquiryKind(r) === kindFilter);
     }
-    return rows;
-  }, [list, filter, tab, kindFilter]);
+    // 눌러서 들어온 항목은 필터와 상관없이 맨 위에 둔다.
+    const focused = focusId ? list.find(r => r.id === focusId) : undefined;
+    return focused ? [focused, ...rows.filter(r => r.id !== focusId)] : rows;
+  }, [list, filter, tab, kindFilter, focusId]);
 
   if (!isAdmin) {
     return (
@@ -422,7 +433,8 @@ export default function AdminClaims() {
         ) : (
           <div className="space-y-3">
             {filtered.map(row => (
-              <div key={row.id} className="bg-white/[0.03] border border-white/[0.08] rounded-2xl p-3 sm:p-4">
+              <div key={row.id} className={`bg-white/[0.03] border rounded-2xl p-3 sm:p-4 ${row.id === focusId ? 'border-[#B668FC]/60' : 'border-white/[0.08]'}`}>
+                {row.id === focusId && <p className="mb-2 text-xs font-semibold text-[#D9A8FF]">방금 누른 {activeListLabel}</p>}
                 {/* 모바일: 수직 스택 / 데스크톱: 가로 정렬 */}
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
                   <div className="flex-1 min-w-0">

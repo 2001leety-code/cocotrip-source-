@@ -46,6 +46,7 @@ import {
   Users,
   WalletCards,
 } from 'lucide-react';
+import { adminErrorText } from '@/lib/adminErrorText';
 
 interface Booking {
   id: string;
@@ -116,6 +117,7 @@ export default function Admin() {
   const [bookingHeaders, setBookingHeaders] = useState<string[]>([]);
   const [loadingBookings, setLoadingBookings] = useState(Boolean(user && !loading));
   const [totalBookings, setTotalBookings] = useState(0);
+  const [bookingsFailed, setBookingsFailed] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [pushTesting, setPushTesting] = useState(false);
 
@@ -142,7 +144,7 @@ export default function Admin() {
     try {
       setVisitors(await fetchVisitorData(user));
     } catch (err) {
-      setVisitorsError(err instanceof Error ? err.message : 'unknown');
+      setVisitorsError(adminErrorText(err));
     } finally {
       setVisitorsLoading(false);
     }
@@ -153,7 +155,7 @@ export default function Admin() {
     let cancelled = false;
     void fetchVisitorData(user)
       .then((data) => { if (!cancelled) setVisitors(data); })
-      .catch((err) => { if (!cancelled) setVisitorsError(err instanceof Error ? err.message : 'unknown'); })
+      .catch((err) => { if (!cancelled) setVisitorsError(adminErrorText(err)); })
       .finally(() => { if (!cancelled) setVisitorsLoading(false); });
     return () => { cancelled = true; };
   }, [user]);
@@ -199,9 +201,11 @@ export default function Admin() {
       const data = await fetchAdminBookings(user);
       setBookings(data.list);
       setTotalBookings(data.total);
+      setBookingsFailed(false);
       if (data.list.length > 0) setBookingHeaders(data.headers);
     } catch (err) {
       console.error('Failed to fetch bookings:', err);
+      setBookingsFailed(true);
       toast.error(ta.toasts.bookingsLoadFailed);
     } finally {
       setLoadingBookings(false);
@@ -218,10 +222,13 @@ export default function Admin() {
         if (cancelled) return;
         setBookings(data.list);
         setTotalBookings(data.total);
+        setBookingsFailed(false);
         if (data.list.length > 0) setBookingHeaders(data.headers);
       })
       .catch(() => {
-        if (!cancelled) showBookingsLoadError();
+        if (cancelled) return;
+        setBookingsFailed(true);
+        showBookingsLoadError();
       })
       .finally(() => { if (!cancelled) setLoadingBookings(false); });
     return () => { cancelled = true; };
@@ -234,6 +241,8 @@ export default function Admin() {
     createdAt?: { toMillis(): number }; confirmedAt?: { toMillis(): number }; refundedAt?: { toMillis(): number };
   }
   const [pending, setPending] = useState<PendingRow[]>([]);
+  // null = 아직 모름, 'failed' = 읽기 실패. 둘 다 '0건' 으로 보이면 안 된다.
+  const [pendingState, setPendingState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     if (!user) return;
@@ -243,8 +252,12 @@ export default function Admin() {
       (snap) => {
         setNowMs(Date.now());
         setPending(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) })) as PendingRow[]);
+        setPendingState('ready');
       },
-      (err) => console.error('[admin] pending_bookings listen error:', err),
+      (err) => {
+        console.error('[admin] pending_bookings listen error:', err);
+        setPendingState('failed');
+      },
     );
     return () => unsub();
   }, [user]);
@@ -317,11 +330,14 @@ export default function Admin() {
     }
   };
 
+  const known = pendingState === 'ready';
+  const unknownValue = pendingState === 'failed' ? '확인 실패' : '…';
+  const unknownMeta = pendingState === 'failed' ? '0건이라는 뜻이 아닙니다' : '불러오는 중';
   const statusCards = [
     {
       label: '오늘 실결제',
-      value: `${kpi.paidTodayCount}건`,
-      meta: `$${kpi.paidTodayUSD.toLocaleString()} 확인됨`,
+      value: known ? `${kpi.paidTodayCount}건` : unknownValue,
+      meta: known ? `$${kpi.paidTodayUSD.toLocaleString()} 확인됨` : unknownMeta,
       href: undefined,
       icon: CreditCard,
       accent: 'text-emerald-300',
@@ -329,8 +345,8 @@ export default function Admin() {
     },
     {
       label: '입금 확인 대기',
-      value: `${kpi.awaitingCount}건`,
-      meta: kpi.awaitingCount > 0 ? '바로 처리 필요' : '대기 없음',
+      value: known ? `${kpi.awaitingCount}건` : unknownValue,
+      meta: !known ? unknownMeta : kpi.awaitingCount > 0 ? '바로 처리 필요' : '대기 없음',
       href: '/admin/payments',
       icon: AlertTriangle,
       accent: kpi.awaitingCount > 0 ? 'text-amber-300' : 'text-slate-300',
@@ -338,8 +354,8 @@ export default function Admin() {
     },
     {
       label: '오늘 환불',
-      value: `${kpi.refundTodayCount}건`,
-      meta: '실결제 기준',
+      value: known ? `${kpi.refundTodayCount}건` : unknownValue,
+      meta: known ? '실결제 기준' : unknownMeta,
       href: undefined,
       icon: RotateCcw,
       accent: 'text-rose-300',
@@ -347,8 +363,8 @@ export default function Admin() {
     },
     {
       label: '이번 달 매출',
-      value: `$${Math.round(kpi.monthRevenueUSD).toLocaleString()}`,
-      meta: '확정 결제 합',
+      value: known ? `$${Math.round(kpi.monthRevenueUSD).toLocaleString()}` : unknownValue,
+      meta: known ? '확정 결제 합' : unknownMeta,
       href: '/admin/sales',
       icon: CircleDollarSign,
       accent: 'text-sky-300',
@@ -483,7 +499,7 @@ export default function Admin() {
               <div className="flex items-center gap-2">
                 <AlertTriangle className="h-5 w-5 text-amber-300" />
                 <h2 className="text-base font-bold text-white">지금 확인할 것</h2>
-                <span className="rounded-full bg-amber-300/15 px-2 py-0.5 text-xs font-bold text-amber-200">{kpi.awaitingCount}</span>
+                <span className="rounded-full bg-amber-300/15 px-2 py-0.5 text-xs font-bold text-amber-200">{known ? kpi.awaitingCount : unknownValue}</span>
               </div>
               <span className="rounded-full border border-emerald-300/20 bg-emerald-300/[0.08] px-2.5 py-1 text-xs font-semibold text-emerald-200">
                 실결제만{kpi.testCount > 0 ? ` · 테스트 ${kpi.testCount} 숨김` : ''}
@@ -505,6 +521,13 @@ export default function Admin() {
                     <ArrowRight className="h-4 w-4 shrink-0 text-slate-500" />
                   </Link>
                 ))
+              ) : pendingState === 'failed' ? (
+                <div role="alert" className="flex items-start gap-3 px-5 py-6 text-sm text-rose-100">
+                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-300" />
+                  <span>입금 대기 목록을 불러오지 못했습니다. 대기가 없다는 뜻이 아니니 앱을 다시 열거나 결제 화면에서 확인해 주세요.</span>
+                </div>
+              ) : pendingState === 'loading' ? (
+                <div role="status" className="px-5 py-8 text-sm text-slate-400">불러오는 중입니다.</div>
               ) : (
                 <div className="flex items-center gap-3 px-5 py-8 text-sm text-slate-400">
                   <CheckCircle2 className="h-5 w-5 text-emerald-300" />
@@ -652,7 +675,7 @@ export default function Admin() {
               <List className="h-5 w-5 text-violet-300" />
               <h2 className="text-base font-bold text-white">{ta.bookings.title}</h2>
               <span className="rounded-full bg-violet-300/15 px-2 py-0.5 text-xs font-bold text-violet-200">
-                {ta.bookings.count.replace('{n}', String(totalBookings))}
+                {bookingsFailed && bookings.length === 0 ? '확인 실패' : ta.bookings.count.replace('{n}', String(totalBookings))}
               </span>
               <span className="text-xs text-slate-500">{ta.bookings.source}</span>
             </div>
@@ -679,6 +702,8 @@ export default function Admin() {
 
           {loadingBookings ? (
             <div className="p-12 text-center text-sm text-slate-500">{ta.loading}</div>
+          ) : bookingsFailed && bookings.length === 0 ? (
+            <div role="alert" className="p-8 text-center text-sm text-rose-200">예약 목록을 불러오지 못했습니다. 예약이 없다는 뜻이 아닙니다.</div>
           ) : bookings.length === 0 ? (
             <div className="p-12 text-center text-sm text-slate-500">{ta.bookings.empty}</div>
           ) : (

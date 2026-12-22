@@ -5,6 +5,7 @@ import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 // 손익 산수(매출/비용/순이익/마진/환율)는 순수 함수로 추출 — byte-identical (test/admin-financial-coverage).
 import { type CostRow, EMPTY_COST, enrichBooking, summarizeSettlement, DEFAULT_KRW_PER_USD } from '@/lib/profitSettlement';
+import { adminErrorText } from '@/lib/adminErrorText';
 
 interface BookingRow {
   bookingId: string;
@@ -110,7 +111,7 @@ export default function ProfitSettlement() {
       },
       (err) => {
         console.error('[ProfitSettlement] bookings listen error:', err);
-        setError(err.message);
+        setError(adminErrorText(err));
         setLoadedMonth(month);
       },
     );

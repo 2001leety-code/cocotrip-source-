@@ -22,15 +22,15 @@ export function AdminRoute({ children }: { children: ReactNode }) {
     setLoginError(null);
     setLoginLoading(true);
     try {
+      // 이동하지 않는다: 로그인 상태가 바뀌면 처음 연 화면(앱은 /admin/ai-center)이 그대로 열린다.
       await signInWithGoogle();
-      navigate('/admin');
     } catch (err) {
       const msg = err instanceof Error ? err.message : '로그인에 실패했습니다.';
       setLoginError(msg);
     } finally {
       setLoginLoading(false);
     }
-  }, [navigate]);
+  }, []);
 
 
   if (loading) {

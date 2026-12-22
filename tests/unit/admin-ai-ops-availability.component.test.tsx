@@ -186,7 +186,7 @@ describe('AI center partial-data presentation', () => {
     const web = within(inbox).getByText('웹 문의').closest('a');
     expect(web).toHaveTextContent('5건');
     expect(web).toHaveTextContent('일부 자료 기준');
-    expect(web).toHaveAttribute('href', '/admin/claims');
+    expect(web).toHaveAttribute('href', '/admin/claims?tab=inquiries');
     const cs = within(inbox).getByText('CS 문의').closest('a');
     expect(cs).toHaveTextContent('6건');
     expect(cs).not.toHaveTextContent('일부 자료 기준');

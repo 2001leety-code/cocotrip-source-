@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Users, MapPin, X, Plus, Info, ShieldAlert, Car, Contact, BarChart3, Truck, Loader2, Send, ArrowLeft } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   collection,
   query,
@@ -18,6 +18,7 @@ import {
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 import { concertVanDriverLines, concertVanName } from '@/lib/concertVanAdmin';
+import { todayKstISO } from '@/lib/bookingCutoff';
 
 // --- Types ---
 type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'blocked';
@@ -200,18 +201,41 @@ const STATUS_LABELS: Record<BookingStatus, string> = {
   blocked: '블록'
 };
 
+const NEXT_STATUS: Record<BookingStatus, BookingStatus> = {
+  pending: 'confirmed',
+  confirmed: 'completed',
+  completed: 'cancelled',
+  cancelled: 'pending',
+  blocked: 'blocked',
+};
+
+const NEXT_STATUS_ACTION: Record<BookingStatus, string> = {
+  pending: '확정으로 바꾸기',
+  confirmed: '운행종료로 바꾸기',
+  completed: '취소로 바꾸기',
+  cancelled: '대기로 바꾸기',
+  blocked: '',
+};
+
 export default function AdminCalendar() {
   const { user } = useAuth();
+  // 오늘은 항상 한국 날짜다. toISOString() 은 UTC 라 아침 9시 전에는 어제를 오늘로 보여 줬다.
+  const today = todayKstISO();
+  const [searchParams] = useSearchParams();
+  const requestedDate = searchParams.get('date') || '';
+  const linkedDate = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(requestedDate) ? requestedDate : null;
   const [currentDate, setCurrentDate] = useState(() => {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
+    const [y, m] = (linkedDate || today).split('-').map(Number);
+    return new Date(y, m - 1, 1);
   });
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<string | null>(linkedDate);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(Boolean(linkedDate));
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [blocks, setBlocks] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [bookingsError, setBookingsError] = useState(false);
+  const [blocksError, setBlocksError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Modal States
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -243,7 +267,8 @@ export default function AdminCalendar() {
   if (previousMonthRangeEnd !== monthRangeEnd) {
     setPreviousMonthRangeEnd(monthRangeEnd);
     setLoading(true);
-    setError(null);
+    setBookingsError(false);
+    setBlocksError(false);
   }
 
   // Firestore real-time listeners — current month +/- 1
@@ -268,11 +293,12 @@ export default function AdminCalendar() {
         const list: Booking[] = [];
         snap.forEach((d) => list.push(mapFirestoreToBooking(d.id, d.data() as FirestoreBooking)));
         setBookings(list);
+        setBookingsError(false);
         setLoading(false);
       },
       (err) => {
         console.error('[AdminCalendar] bookings listen error:', err);
-        setError(err.message);
+        setBookingsError(true);
         setLoading(false);
       },
     );
@@ -283,9 +309,11 @@ export default function AdminCalendar() {
         const list: Booking[] = [];
         snap.forEach((d) => list.push(mapFirestoreToBlock(d.id, d.data() as FirestoreBlock)));
         setBlocks(list);
+        setBlocksError(false);
       },
       (err) => {
         console.error('[AdminCalendar] blocks listen error:', err);
+        setBlocksError(true);
       },
     );
 
@@ -293,7 +321,7 @@ export default function AdminCalendar() {
       unsubB();
       unsubBlk();
     };
-  }, [year, month, monthRangeEnd]);
+  }, [year, month, monthRangeEnd, reloadKey]);
 
   // P305 (2026-05-30, audit 3): 수동 예약 모달의 vehicle/driver dropdown 을
   // Firestore drivers 컬렉션 fetch 로 변경. 이전 하드코딩 (김기사·이기사·스타리아 1호)
@@ -349,27 +377,9 @@ export default function AdminCalendar() {
   };
 
   const handleStatusChange = async (bookingId: string, currentStatus: BookingStatus) => {
-    const nextMap: Record<BookingStatus, BookingStatus> = {
-      pending: 'confirmed',
-      confirmed: 'completed',
-      completed: 'cancelled',
-      cancelled: 'pending',
-      blocked: 'blocked',
-    };
-    const nextStatus = nextMap[currentStatus];
-
-    // Destructive transitions — confirm before applying. 실수 클릭으로 데이터 손실
-    // (운행종료된 건이 갑자기 취소 처리되거나, 취소 건이 다시 대기로 돌아가는 케이스) 방지.
-    const DESTRUCTIVE: Array<[BookingStatus, BookingStatus]> = [
-      ['completed', 'cancelled'],
-      ['cancelled', 'pending'],
-    ];
-    const isDestructive = DESTRUCTIVE.some(([f, t]) => f === currentStatus && t === nextStatus);
-    if (isDestructive) {
-      const fromLabel = STATUS_LABELS[currentStatus];
-      const toLabel = STATUS_LABELS[nextStatus];
-      if (!confirm(`정말 [${fromLabel}]에서 [${toLabel}]로 변경하시겠습니까?`)) return;
-    }
+    const nextStatus = NEXT_STATUS[currentStatus];
+    // 폰에서 스치기만 해도 바뀌지 않도록 모든 단계에서 한 번 묻는다.
+    if (!confirm(`[${STATUS_LABELS[currentStatus]}]에서 [${STATUS_LABELS[nextStatus]}]로 바꿀까요?`)) return;
 
     try {
       await updateDoc(doc(db, 'bookings', bookingId), {
@@ -385,7 +395,7 @@ export default function AdminCalendar() {
   const openAddModal = (mode: 'booking' | 'block', dateStr?: string) => {
     setModalMode(mode);
     setFormData({
-      date: dateStr || new Date().toISOString().split('T')[0],
+      date: dateStr || today,
       status: mode === 'block' ? 'blocked' : 'confirmed',
       tourName: mode === 'block' ? '일정 마감' : '',
       customer: mode === 'block' ? '-' : '',
@@ -442,7 +452,10 @@ export default function AdminCalendar() {
   };
 
   const handleDelete = async (item: Booking) => {
-    if (!confirm('정말로 이 일정을 삭제하시겠습니까?')) return;
+    const question = item.collectionName === 'calendar_blocks'
+      ? `${item.date} 일정 막기를 지울까요?`
+      : `${item.date} ${item.tourName} (${item.customer}) 예약 기록을 완전히 지울까요?\n\n되돌릴 수 없고, 환불이나 손님 안내는 되지 않습니다. 취소만 하려면 '상태'를 바꾸세요.`;
+    if (!confirm(question)) return;
     try {
       await deleteDoc(doc(db, item.collectionName, item.id));
     } catch (err) {
@@ -565,7 +578,7 @@ export default function AdminCalendar() {
               {loading && <Loader2 className="w-4 h-4 animate-spin text-gray-500" />}
             </h1>
             <p className="text-gray-400 text-xs sm:text-sm mt-1">
-              {error ? <span className="text-red-400">{error}</span> : '예약 현황과 차량 배정 (Firestore 실시간)'}
+              예약과 차량 배정
             </p>
           </div>
 
@@ -598,6 +611,16 @@ export default function AdminCalendar() {
           </div>
         </div>
 
+        {(bookingsError || blocksError) && (
+          <div role="alert" className="mb-4 rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-sm">
+            <p className="font-semibold text-rose-200">{bookingsError ? '예약을 불러오지 못했습니다.' : '막아 둔 날짜를 불러오지 못했습니다.'}</p>
+            <p className="mt-1 text-xs text-white/70">달력이 비어 보여도 일정이 없다는 뜻이 아닙니다.</p>
+            <button type="button" onClick={() => setReloadKey((key) => key + 1)} className="mt-2 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">
+              다시 불러오기
+            </button>
+          </div>
+        )}
+
         {/* Calendar Grid — 모바일에서는 셀 작아짐, 점만 표시 / 데스크톱은 풀텍스트 */}
         <div className="bg-[#12131C] border border-gray-800 rounded-2xl overflow-hidden shadow-xl">
           <div className="grid grid-cols-7 border-b border-gray-800 bg-[#1a1b26]">
@@ -616,7 +639,7 @@ export default function AdminCalendar() {
 
               const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
               const dayBookings = allItems.filter(b => b.date === dateStr);
-              const isToday = new Date().toISOString().split('T')[0] === dateStr;
+              const isToday = today === dateStr;
 
               return (
                 <div
@@ -624,7 +647,7 @@ export default function AdminCalendar() {
                   onClick={() => handleDateClick(dateStr)}
                   className={`border-r border-b border-gray-800/50 p-1 sm:p-2 relative cursor-pointer hover:bg-gray-800/30 transition-colors group ${isToday ? 'bg-[#FBBF24]/5' : ''}`}
                 >
-                  <span className={`text-xs sm:text-sm font-medium w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center rounded-full mb-0.5 sm:mb-1 ${
+                  <span aria-current={isToday ? 'date' : undefined} className={`text-xs sm:text-sm font-medium w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center rounded-full mb-0.5 sm:mb-1 ${
                     isToday ? 'bg-[#FBBF24] text-black' : 'text-gray-400 group-hover:text-white'
                   }`}>
                     {day}
@@ -709,7 +732,7 @@ export default function AdminCalendar() {
                 {allItems.filter(b => b.date === selectedDate).length === 0 ? (
                   <div className="text-center py-12 text-gray-500">
                     <CalendarIcon className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                    <p className="text-sm">이 날짜에 일정이 없습니다.</p>
+                    <p className="text-sm">{loading ? '불러오는 중입니다.' : bookingsError || blocksError ? '불러오지 못해 일정이 있는지 알 수 없습니다.' : '이 날짜에 일정이 없습니다.'}</p>
                   </div>
                 ) : (
                   allItems.filter(b => b.date === selectedDate).map((booking) => (
@@ -825,7 +848,7 @@ export default function AdminCalendar() {
                               onClick={() => handleStatusChange(booking.id, booking.status)}
                               className="flex-1 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm font-medium transition-colors text-white min-h-[44px]"
                             >
-                              상태 변경
+                              {NEXT_STATUS_ACTION[booking.status]}
                             </button>
                           )}
                           <button

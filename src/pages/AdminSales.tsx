@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { AffiliatePerformance } from '@/components/admin/AffiliatePerformance';
+import { adminErrorText } from '@/lib/adminErrorText';
 
 interface Bucket { usd: number; count: number }
 interface DailyEntry { date: string; usd: number; count: number }
@@ -239,7 +240,7 @@ export default function AdminSales() {
     setError(null);
     return fetchSales()
       .then(setData)
-      .catch((err) => setError(err instanceof Error ? err.message : 'unknown error'))
+      .catch((err) => setError(adminErrorText(err)))
       .finally(() => setLoading(false));
   }, [fetchSales]);
 
@@ -251,7 +252,7 @@ export default function AdminSales() {
     let cancelled = false;
     fetchSales()
       .then((json) => { if (!cancelled) { setData(json); setError(null); } })
-      .catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : 'unknown error'); })
+      .catch((err) => { if (!cancelled) setError(adminErrorText(err)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [fetchSales]);

@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, AlertTriangle } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { usePageMeta } from '@/hooks/usePageMeta';
+import { adminErrorText } from '@/lib/adminErrorText';
 
 interface MetricCell {
   stops: number;
@@ -130,7 +131,7 @@ function QualityDashboard() {
         }
         if (!cancelled) setData(json as QualitySummary);
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'unknown');
+        if (!cancelled) setError(adminErrorText(e));
       } finally {
         if (!cancelled) setLoading(false);
       }

@@ -3,6 +3,8 @@ import { ChevronLeft, ChevronRight, AlertTriangle, Clock, User, Loader2 } from '
 import { collection, query, where, onSnapshot, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { concertVanDriverLines, concertVanName } from '@/lib/concertVanAdmin';
+import { kstDatePlusDays } from '@/lib/bookingDateChange';
+import { adminErrorText } from '@/lib/adminErrorText';
 
 interface DispatchEntry {
   id: string;
@@ -90,9 +92,8 @@ export default function DispatchTimeline() {
   const [loadedDate, setLoadedDate] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const today = new Date();
-  today.setDate(today.getDate() + dateOffset);
-  const dateStr = today.toISOString().split('T')[0];
+  // 한국 날짜 기준 (UTC 로 자르면 아침 9시 전에 어제 배차가 보인다)
+  const dateStr = kstDatePlusDays(dateOffset);
   const [requestedDate, setRequestedDate] = useState(dateStr);
   if (requestedDate !== dateStr) {
     setRequestedDate(dateStr);
@@ -113,7 +114,7 @@ export default function DispatchTimeline() {
       })
       .catch((err) => {
         console.error('[DispatchTimeline] drivers load error:', err);
-        setError(err.message);
+        setError(adminErrorText(err));
       });
   }, []);
 
@@ -130,7 +131,7 @@ export default function DispatchTimeline() {
       },
       (err) => {
         console.error('[DispatchTimeline] bookings listen error:', err);
-        setError(err.message);
+        setError(adminErrorText(err));
         setLoadedDate(dateStr);
       },
     );

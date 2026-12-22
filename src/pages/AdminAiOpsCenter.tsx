@@ -647,7 +647,7 @@ function ReservationsPanel({ reservations, sectionId, partial = false }: { reser
 function InboxSummary({ summary, sectionId, failedSources }: { summary: OpsSummary; sectionId?: string; failedSources: ReadonlySet<string> }) {
   const copy = useOpsCopy();
   const entries = [
-    { label: copy.webInquiries, count: summary.openInquiries, to: '/admin/claims', icon: Inbox, partial: hasSourceFailure(failedSources, WEB_INQUIRY_SOURCES) },
+    { label: copy.webInquiries, count: summary.openInquiries, to: '/admin/claims?tab=inquiries', icon: Inbox, partial: hasSourceFailure(failedSources, WEB_INQUIRY_SOURCES) },
     { label: copy.csInquiries, count: summary.openCs, to: '/admin/ops?tab=review', icon: Stethoscope, partial: failedSources.has('cs_tickets') },
     { label: copy.paymentReviews, count: summary.paymentReviews, to: '/admin/payment-reviews', icon: ShieldAlert, partial: failedSources.has('payment_reviews') },
   ];

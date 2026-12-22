@@ -14,6 +14,7 @@ import { ArrowLeft, AlertTriangle } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { Header } from '@/sections/Header';
 import { authFetch } from '@/lib/authFetch';
+import { adminErrorText } from '@/lib/adminErrorText';
 
 interface PaymentReviewItem {
   orderID: string;
@@ -104,7 +105,7 @@ export default function AdminPaymentReviews() {
       // ⚠️ 실패했을 때 items 를 [] 로 두면 "격리된 결제 없음 ✅" 로 위장된다. null 로 되돌려
       //   빈 상태와 실패 상태가 절대 같은 화면이 되지 않게 한다.
       setItems(null);
-      setError(e instanceof Error ? e.message : '오류');
+      setError(adminErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -141,7 +142,7 @@ export default function AdminPaymentReviews() {
       }
       setItems((prev) => (prev || []).filter((it) => it.orderID !== orderID));
     } catch (e) {
-      setError(e instanceof Error ? e.message : '오류');
+      setError(adminErrorText(e));
     } finally {
       setBusy(null);
     }

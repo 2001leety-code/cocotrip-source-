@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Send, CheckCircle, XCircle, AlertCircle, Shield, Clock, Search, Loader2 } from 'lucide-react';
 import { collection, query, orderBy, limit, onSnapshot, type Timestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { adminErrorText } from '@/lib/adminErrorText';
 
 type LogType = 'dispatch_sent' | 'inquiry_accepted' | 'inquiry_rejected' | 'inquiry_timeout' | 'pii_deleted';
 
@@ -91,7 +92,7 @@ export default function TelegramLogs() {
       },
       (err) => {
         console.error('[TelegramLogs] listen error:', err);
-        setError(err.message);
+        setError(adminErrorText(err));
         setLoading(false);
       },
     );

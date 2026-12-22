@@ -54,10 +54,12 @@ function dateToMillis(value) {
   return toMillis(text);
 }
 
-function sourceDeepLink(sourceSystem) {
+function sourceDeepLink(sourceSystem, tripAt = '') {
   if (sourceSystem === 'pending_bookings') return '/admin/payments';
   if (sourceSystem === 'mood_bookings') return '/admin/all-bookings';
-  return '/admin/calendar';
+  // 여행일이 있으면 캘린더가 그 날짜를 바로 편다 (달만 열리면 예약을 다시 찾아야 했다).
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(tripAt);
+  return day ? `/admin/calendar?date=${day[0]}` : '/admin/calendar';
 }
 
 function sourceLabel(sourceSystem) {
@@ -179,13 +181,26 @@ export function normalizeReservation(sourceSystem, id, raw = {}, nowMs = Date.no
     actionRequired: action.actionRequired,
     updatedAtMs,
     createdAtMs: toMillis(raw.createdAt),
-    deepLink: sourceDeepLink(sourceSystem),
+    deepLink: sourceDeepLink(sourceSystem, tripAt),
     label,
     isTest: raw.paymentMethod === 'admin-bypass'
       || clean(raw.paypalTransactionId).startsWith('ADMIN-BYPASS-')
       || sourceRecordId.startsWith('ADMIN-BYPASS-'),
     identityTokens: identityTokens(sourceRecordId, raw),
   };
+}
+
+/**
+ * 오늘 여행부터 가까운 날짜순, 지난 여행은 그 뒤에 최근 갱신순.
+ * 여행일은 한국 자정으로 읽히므로 '지금' 이 아니라 '오늘 자정' 과 비교해야 오늘 예약이 뒤로 밀리지 않는다.
+ */
+export function compareReservations(a, b, nowMs = Date.now()) {
+  const dayStart = kstDayStartMs(nowMs);
+  const aUpcoming = a.tripAtMs >= dayStart;
+  const bUpcoming = b.tripAtMs >= dayStart;
+  if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1;
+  if (aUpcoming && a.tripAtMs !== b.tripAtMs) return a.tripAtMs - b.tripAtMs;
+  return b.updatedAtMs - a.updatedAtMs;
 }
 
 /**
@@ -251,7 +266,8 @@ export function normalizeInquiry(sourceSystem, id, raw = {}, nowMs = Date.now())
     ageHours: hours,
     eventDate,
     createdAtMs,
-    deepLink: '/admin/claims',
+    // 누른 그 문의가 맨 위에 보이도록 탭과 문서 id 를 함께 넘긴다.
+    deepLink: `/admin/claims?tab=${sourceSystem === 'pending_free_claims' ? 'claims' : 'inquiries'}&focus=${encodeURIComponent(clean(id))}`,
   };
 }
 
@@ -379,7 +395,15 @@ export function automationWorkItems(automation) {
     }));
 }
 
-export function sortWorkItems(items) {
+/** 오늘·내일 떠나는 예약은 같은 긴급도 안에서 여행일이 가까운 순으로 맨 앞에 둔다. */
+function imminentTripMs(item, dayStart) {
+  if (item.type !== 'reservation') return 0;
+  const tripMs = dateToMillis(item.eventDate);
+  return tripMs >= dayStart && tripMs < dayStart + 2 * DAY_MS ? tripMs : 0;
+}
+
+export function sortWorkItems(items, nowMs = Date.now()) {
+  const dayStart = kstDayStartMs(nowMs);
   return [...items].sort((a, b) => {
     const aRank = Object.prototype.hasOwnProperty.call(PRIORITY_RANK, a.priority)
       ? PRIORITY_RANK[a.priority]
@@ -389,6 +413,10 @@ export function sortWorkItems(items) {
       : 9;
     const priorityDiff = aRank - bRank;
     if (priorityDiff !== 0) return priorityDiff;
+    const aTrip = imminentTripMs(a, dayStart);
+    const bTrip = imminentTripMs(b, dayStart);
+    if (Boolean(aTrip) !== Boolean(bTrip)) return aTrip ? -1 : 1;
+    if (aTrip !== bTrip) return aTrip - bTrip;
     if (b.ageHours !== a.ageHours) return b.ageHours - a.ageHours;
     return b.createdAtMs - a.createdAtMs;
   });
@@ -431,7 +459,7 @@ export function summarizeOps({ reservations, inboxItems, paymentReviews, decisio
     ...paymentReviews,
     ...decisions.filter((item) => item.actionRequired),
     ...automationWorkItems(automation),
-  ]);
+  ], nowMs);
 
   return {
     summary: {

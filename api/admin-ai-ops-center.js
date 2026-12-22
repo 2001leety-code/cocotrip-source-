@@ -14,6 +14,7 @@ import { loadRecordedAiUsage } from './_shared/adminRecordedAiUsage.js';
 import { readOwnerDispatchReadiness } from './_shared/ownerDispatchReadiness.js';
 import { readChannelResponseReadiness } from './_shared/channel-response-readiness.js';
 import {
+  compareReservations,
   dedupeConfirmedPendingMirrors,
   normalizeCsTicket,
   normalizeDecision,
@@ -104,14 +105,6 @@ function activeRetries(db, collectionName, limit) {
     .get();
 }
 
-function compareReservations(a, b) {
-  const aFuture = a.tripAtMs > Date.now();
-  const bFuture = b.tripAtMs > Date.now();
-  if (aFuture && bFuture && a.tripAtMs !== b.tripAtMs) return a.tripAtMs - b.tripAtMs;
-  if (aFuture !== bFuture) return aFuture ? -1 : 1;
-  return b.updatedAtMs - a.updatedAtMs;
-}
-
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     res.writeHead(200, buildAdminCors(req, { methods: CORS_METHODS }));
@@ -174,7 +167,7 @@ export default async function handler(req, res) {
       ...moodDocs.map((row) => normalizeReservation('mood_bookings', row.id, row.data, nowMs)),
     ];
     const deduped = dedupeConfirmedPendingMirrors(reservationsRaw);
-    const reservations = deduped.items.sort(compareReservations);
+    const reservations = deduped.items.sort((a, b) => compareReservations(a, b, nowMs));
 
     const inquiryItems = [
       ...resultDocs('charter_inquiries', byKey.charter_inquiries, failures)
@@ -224,7 +217,7 @@ export default async function handler(req, res) {
         detail: !autoAckKnown ? '상태 확인 실패'
           : autoAckReadiness.ready ? '켜짐 · 발송 성공은 별도 확인 · 최종 답변은 사람 승인'
             : autoAckEnabled ? '켜기 요청됨 · 서버 설정 미완료 · 발송 검증 전' : '꺼짐',
-        deepLink: '/admin/claims',
+        deepLink: '/admin/claims?tab=inquiries',
       },
       retryQueueHealth(
         'processor_retry',

@@ -64,9 +64,9 @@ describe('admin loading lifecycle', () => {
     expect(state.subscriptions).toHaveLength(6);
 
     await act(async () => { state.subscriptions[4].fail(new Error('synthetic period failure')); });
-    expect(screen.getByText('synthetic period failure')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('예약을 불러오지 못했습니다');
     fireEvent.click(screen.getByRole('button', { name: '다음 달' }));
-    expect(screen.queryByText('synthetic period failure')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(spinner()).not.toBeNull();
 
     view.unmount();

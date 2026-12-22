@@ -13,6 +13,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, RefreshCw, Loader2, Gift, TrendingUp, Users, Ticket } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { adminErrorText } from '@/lib/adminErrorText';
 
 interface CouponBucket {
   issued: number;
@@ -134,7 +135,7 @@ export default function AdminPromoStats() {
       if (!json.ok) throw new Error(json.error || 'unknown');
       setData(json.data as PromoData);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'unknown');
+      setError(adminErrorText(err));
     } finally {
       setLoading(false);
     }
@@ -151,7 +152,7 @@ export default function AdminPromoStats() {
         if (!json.ok) throw new Error(json.error || 'unknown');
         setData(json.data as PromoData);
       })
-      .catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : 'unknown'); })
+      .catch((err) => { if (!cancelled) setError(adminErrorText(err)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [isAdmin, user]);

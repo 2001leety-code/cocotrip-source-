@@ -2,6 +2,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
+import { adminErrorText } from '@/lib/adminErrorText';
 import { Header } from '@/sections/Header';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
@@ -67,7 +68,7 @@ function TodoSection({ user }: { user: User }) {
         setGroups(r.groups);
         setProblem(r.missing > 0 ? '일부 항목을 불러오지 못했어요. 0건이라는 뜻이 아니에요.' : null);
       })
-      .catch((e) => { if (!cancelled) setProblem(e instanceof Error ? e.message : '챙길 일을 불러오지 못했어요'); });
+      .catch((e) => { if (!cancelled) setProblem(adminErrorText(e, '챙길 일을 불러오지 못했어요.')); });
     return () => { cancelled = true; };
   }, [user]);
 
@@ -115,7 +116,7 @@ export default function AdminDecisions() {
       const next = await fetchDecisions(user);
       setItems(next);
     } catch (e) {
-      setError(e instanceof Error ? e.message : '오류');
+      setError(adminErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -126,13 +127,15 @@ export default function AdminDecisions() {
     let cancelled = false;
     void fetchDecisions(user)
       .then((next) => { if (!cancelled) setItems(next); })
-      .catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : '오류'); })
+      .catch((err) => { if (!cancelled) setError(adminErrorText(err)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [user]);
 
-  const resolve = useCallback(async (id: string, action: 'approve' | 'reject') => {
+  const resolve = useCallback(async (id: string, action: 'approve' | 'reject', title: string) => {
     if (!user) return;
+    // 승인은 바로 실행으로 이어질 수 있어, 스크롤하다 스친 것으로 처리되지 않게 한 번 묻는다.
+    if (!window.confirm(`"${title}"\n\n${action === 'approve' ? '승인' : '거절'}할까요?`)) return;
     setBusy(id);
     try {
       const idToken = await user.getIdToken();
@@ -144,7 +147,7 @@ export default function AdminDecisions() {
       if (!res.ok) { const j = await res.json(); throw new Error(j.error || '처리 실패'); }
       setItems((prev) => (prev || []).filter((it) => it.id !== id)); // 낙관적 제거
     } catch (e) {
-      setError(e instanceof Error ? e.message : '오류');
+      setError(adminErrorText(e));
     } finally {
       setBusy(null);
     }
@@ -187,7 +190,7 @@ export default function AdminDecisions() {
               )}
               <div className="flex items-center gap-2 mt-3">
                 <button
-                  onClick={() => resolve(it.id, 'approve')}
+                  onClick={() => resolve(it.id, 'approve', it.title)}
                   disabled={busy === it.id}
                   className="px-4 py-1.5 rounded-lg text-sm font-semibold"
                   style={{ background: 'rgba(16,185,129,0.18)', color: '#6EE7B7' }}
@@ -195,7 +198,7 @@ export default function AdminDecisions() {
                   {busy === it.id ? '…' : '✓ 승인'}
                 </button>
                 <button
-                  onClick={() => resolve(it.id, 'reject')}
+                  onClick={() => resolve(it.id, 'reject', it.title)}
                   disabled={busy === it.id}
                   className="px-4 py-1.5 rounded-lg text-sm font-semibold"
                   style={{ background: 'rgba(248,113,113,0.15)', color: '#FCA5A5' }}

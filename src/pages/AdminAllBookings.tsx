@@ -26,6 +26,7 @@ import { concertVanName } from '@/lib/concertVanAdmin';
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { adminErrorText } from '@/lib/adminErrorText';
 
 type Source = 'cocotrip' | 'mood';
 type SourceFilter = Source | 'all';
@@ -168,7 +169,7 @@ export default function AdminAllBookings() {
       setCounts(data.counts);
       setPartialErrors(data.partialErrors || null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : '오류');
+      setError(adminErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -185,7 +186,7 @@ export default function AdminAllBookings() {
         setPartialErrors(data.partialErrors || null);
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : '오류');
+        if (!cancelled) setError(adminErrorText(e));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

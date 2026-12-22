@@ -12,6 +12,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Edit2, Trash2, Save, X, Search, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { adminErrorText } from '@/lib/adminErrorText';
 
 interface TranslationItem {
   id: string;
@@ -97,7 +98,7 @@ function AdminTranslations() {
           setTotal(data.total || 0);
         }
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'unknown');
+        if (!cancelled) setError(adminErrorText(e));
       } finally {
         if (!cancelled) setLoading(false);
       }

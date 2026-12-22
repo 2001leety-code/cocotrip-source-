@@ -6,6 +6,7 @@ import { Header } from '@/sections/Header';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import { adminErrorText } from '@/lib/adminErrorText';
 
 interface Bucket { usd: number; count: number }
 interface BriefingResponse {
@@ -70,7 +71,7 @@ export default function AdminBriefing() {
       const next = await fetchBriefing(user);
       setData(next);
     } catch (e) {
-      setError(e instanceof Error ? e.message : '오류');
+      setError(adminErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -81,7 +82,7 @@ export default function AdminBriefing() {
     let cancelled = false;
     void fetchBriefing(user)
       .then((next) => { if (!cancelled) setData(next); })
-      .catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : '오류'); })
+      .catch((err) => { if (!cancelled) setError(adminErrorText(err)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [user]);

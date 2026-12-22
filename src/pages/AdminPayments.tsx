@@ -103,6 +103,9 @@ export default function AdminPayments() {
   const [filter, setFilter] = useState<StatusFilter>('AWAITING_VERIFICATION');
   const [rows, setRows] = useState<PendingBooking[]>([]);
   const [loading, setLoading] = useState(isAdmin);
+  // 읽기 실패를 '0건' 으로 보이지 않는다 (입금을 놓친다).
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [hideTest, setHideTest] = useState(true); // 기본=실결제만 보기(테스트 숨김). 운영자 매일 결제확인 시 실결제 우선 (2026-06-09 재설계)
@@ -121,15 +124,17 @@ export default function AdminPayments() {
       (snap) => {
         const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as DocumentData) })) as PendingBooking[];
         setRows(list);
+        setLoadFailed(false);
         setLoading(false);
       },
       (err) => {
         console.error('[admin-payments] subscribe failed:', err);
+        setLoadFailed(true);
         setLoading(false);
       },
     );
     return () => unsub();
-  }, [isAdmin]);
+  }, [isAdmin, reloadKey]);
 
   const filtered = useMemo(() => {
     let r = hideTest ? rows.filter((b) => !isTestBooking(b)) : rows;
@@ -138,10 +143,12 @@ export default function AdminPayments() {
   }, [rows, filter, hideTest]);
 
   const counts = useMemo(() => {
-    const c: Record<string, number> = { all: rows.length };
-    for (const r of rows) c[r.status] = (c[r.status] || 0) + 1;
+    // 숨긴 테스트 예약은 숫자에도 넣지 않는다. 숫자와 아래 목록이 항상 같다.
+    const visible = hideTest ? rows.filter((b) => !isTestBooking(b)) : rows;
+    const c: Record<string, number> = { all: visible.length };
+    for (const r of visible) c[r.status] = (c[r.status] || 0) + 1;
     return c;
-  }, [rows]);
+  }, [rows, hideTest]);
 
   const callAction = useCallback(async (
     bookingRef: string,
@@ -233,7 +240,7 @@ export default function AdminPayments() {
             <h1 className="text-sm sm:text-base font-bold text-white">결제 관리 (PayPal 수동)</h1>
           </div>
           <div className="text-[11px] text-white/45 order-2 sm:order-3">
-            총 {counts.all || 0}건
+            {loadFailed ? '확인 실패' : loading ? '불러오는 중' : `총 ${counts.all || 0}건`}
           </div>
         </div>
       </div>
@@ -304,6 +311,14 @@ export default function AdminPayments() {
         {loading ? (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="w-6 h-6 animate-spin text-white/55" />
+          </div>
+        ) : loadFailed && filtered.length === 0 ? (
+          <div role="alert" className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-4">
+            <p className="text-sm font-semibold text-rose-200">입금 목록을 불러오지 못했습니다.</p>
+            <p className="mt-1 text-xs text-white/70">기다리는 입금이 없다는 뜻이 아닙니다. 연결을 확인하고 다시 불러와 주세요.</p>
+            <button type="button" onClick={() => { setLoading(true); setReloadKey((key) => key + 1); }} className="mt-3 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">
+              다시 불러오기
+            </button>
           </div>
         ) : filtered.length === 0 ? (
           <div className="text-center py-16">

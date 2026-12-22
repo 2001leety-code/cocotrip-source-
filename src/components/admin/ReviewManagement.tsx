@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Star, Award, MessageCircle, Clock, AlertCircle, Loader2, Plus, X, ArrowRight } from 'lucide-react';
 import { collection, query, where, orderBy, limit, onSnapshot, addDoc, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { adminErrorText } from '@/lib/adminErrorText';
 
 type CSPriority = 'low' | 'medium' | 'high' | 'critical';
 type CSTicketStatus = 'open' | 'in_progress' | 'resolved';
@@ -127,7 +128,7 @@ export default function ReviewManagement() {
       },
       (err) => {
         console.error('[ReviewManagement] reviews listen error:', err);
-        setError(err.message);
+        setError(adminErrorText(err));
         setLoading(false);
       },
     );
