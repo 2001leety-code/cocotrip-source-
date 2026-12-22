@@ -107,6 +107,8 @@ export default function AdminReviews() {
   }, [fetchReviews]);
 
   const handleModerate = async (reviewId: string, decision: 'keep' | 'hide' | 'delete') => {
+    // 삭제는 서버에서 문서를 지우므로 되돌릴 수 없다 — 손가락이 스친 것과 구분한다.
+    if (decision === 'delete' && !window.confirm(tr.confirmDelete)) return;
     setActionLoading(reviewId);
     try {
       // PR #418 IDOR fix: Authorization Bearer — server uses verifyAdminToken.
@@ -119,9 +121,17 @@ export default function AdminReviews() {
           decision,
         }),
       });
-      const data = await res.json();
-      if (data.success) {
-        setReviews(prev => prev.filter(r => r.id !== reviewId));
+      const data = await res.json().catch(() => null);
+      // 서버 규격은 { ok: true, data } 다. 예전에는 없는 값(data.success)을 봐서,
+      // 서버에서는 처리됐는데 화면은 그대로이고 실패해도 아무 말이 없었다.
+      if (!res.ok || !data?.ok) {
+        showToast(ta.toasts.actionFailed);
+      } else {
+        const nextStatus = decision === 'keep' ? 'published' : 'hidden';
+        const staysInList = decision !== 'delete' && (filter === 'all' || filter === nextStatus);
+        setReviews(prev => staysInList
+          ? prev.map(r => (r.id === reviewId ? { ...r, status: nextStatus } : r))
+          : prev.filter(r => r.id !== reviewId));
         const statusLabel =
           decision === 'keep'
             ? ta.statusLabels.kept
@@ -259,7 +269,7 @@ export default function AdminReviews() {
 
                 {/* Content */}
                 {review.text && (
-                  <p className="text-white/70 text-sm mb-3 leading-relaxed">{review.text}</p>
+                  <p className="text-white/70 text-sm mb-3 leading-relaxed break-words">{review.text}</p>
                 )}
 
                 {/* Photos */}
@@ -271,8 +281,8 @@ export default function AdminReviews() {
                   </div>
                 )}
 
-                {/* Report info */}
-                <div className="bg-red-500/[0.05] border border-red-500/10 rounded-xl p-3 mb-4">
+                {/* Report info — 신고된 적 없는 후기에는 그리지 않는다("전체" 탭에서 모두 신고된 것처럼 보였다) */}
+                {(review.status === 'reported' || !!review.reports?.length || !!review.reportReason) && <div className="bg-red-500/[0.05] border border-red-500/10 rounded-xl p-3 mb-4">
                   <div className="flex items-center gap-2 mb-1">
                     <AlertTriangle size={12} className="text-red-400" />
                     <span className="text-red-400 text-xs font-medium">{tr.reportDetails}</span>
@@ -290,10 +300,10 @@ export default function AdminReviews() {
                       {review.reportReason || tr.noReason} — {tr.byReporter.replace('{name}', review.reportedBy || tr.unknown)}
                     </p>
                   )}
-                </div>
+                </div>}
 
                 {/* Meta */}
-                <div className="flex items-center gap-4 mb-4 text-white/55 text-xs">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-4 text-white/55 text-xs">
                   <span>{tr.metaType.replace('{type}', review.targetType)}</span>
                   <span>{tr.metaTarget.replace('{id}', review.targetId.slice(0, 12))}</span>
                   <span>{tr.metaAuthor.replace('{id}', review.authorUid.slice(0, 12))}</span>

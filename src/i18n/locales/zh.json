@@ -2106,12 +2106,13 @@
     "trainingDataSuggestion": "Training data 建议 (添加 rule 关键词)",
     "reviews": {
       "title": "评论审核",
+      "confirmDelete": "要彻底删除这条评价吗？\n\n此操作无法撤销。如果只是不想让客人看到，请选择“隐藏”。",
       "refresh": "刷新",
       "itemCount": "{n}",
       "filters": {
-        "reported": "🚩 已举报",
-        "hidden": "👁️ 已隐藏",
-        "all": "📋 全部"
+        "reported": "已举报",
+        "hidden": "已隐藏",
+        "all": "全部"
       },
       "emptyReported": "暂无被举报的评论",
       "emptyHidden": "暂无被隐藏的评论",

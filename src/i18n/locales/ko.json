@@ -2106,12 +2106,13 @@
     "trainingDataSuggestion": "Training data 제안 (rule keyword 추가)",
     "reviews": {
       "title": "후기 관리",
+      "confirmDelete": "이 후기를 완전히 삭제할까요?\n\n되돌릴 수 없습니다. 손님에게만 안 보이게 하려면 숨김을 누르세요.",
       "refresh": "새로고침",
       "itemCount": "{n}건",
       "filters": {
-        "reported": "🚩 신고됨",
-        "hidden": "👁️ 숨김",
-        "all": "📋 전체"
+        "reported": "신고됨",
+        "hidden": "숨김",
+        "all": "전체"
       },
       "emptyReported": "신고된 리뷰가 없습니다",
       "emptyHidden": "숨김 처리된 리뷰가 없습니다",

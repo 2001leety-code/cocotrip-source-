@@ -2106,12 +2106,13 @@
     "trainingDataSuggestion": "Training data 提案 (rule キーワード追加)",
     "reviews": {
       "title": "レビューモデレーション",
+      "confirmDelete": "このレビューを完全に削除しますか？\n\n元に戻せません。お客様に見せないだけなら「非表示」を選んでください。",
       "refresh": "更新",
       "itemCount": "{n}件",
       "filters": {
-        "reported": "🚩 報告",
-        "hidden": "👁️ 非表示",
-        "all": "📋 全て"
+        "reported": "報告",
+        "hidden": "非表示",
+        "all": "全て"
       },
       "emptyReported": "報告されたレビューはありません",
       "emptyHidden": "非表示のレビューはありません",

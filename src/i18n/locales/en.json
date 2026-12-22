@@ -2106,12 +2106,13 @@
     "trainingDataSuggestion": "Training data suggestions (add rule keywords)",
     "reviews": {
       "title": "Review Moderation",
+      "confirmDelete": "Delete this review for good?\n\nThis cannot be undone. To only take it off the site, use Hide instead.",
       "refresh": "Refresh",
       "itemCount": "{n}",
       "filters": {
-        "reported": "🚩 Reported",
-        "hidden": "👁️ Hidden",
-        "all": "📋 All"
+        "reported": "Reported",
+        "hidden": "Hidden",
+        "all": "All"
       },
       "emptyReported": "No reported reviews",
       "emptyHidden": "No hidden reviews",
