@@ -1,20 +1,20 @@
 // @vitest-environment jsdom
 //
 // 2026-11-24: the planner "How the planner works" dialog was baked into the production
-// /planner HTML (some deploys yes, some no). The prerender Chrome is 800px wide, so the
-// desktop-only auto-open (350 ms after mount) fired whenever the content check took longer
-// than 350 ms. That HTML is shown before the app loads, so phones saw the dialog over the
-// planner for seconds, and returning visitors saw it again.
+// /planner HTML, because it opened by itself 350 ms after mount on wide screens.
+// 2026-12-23: the dialog no longer opens by itself at all. A guest who came to fill in the
+// form had the first click taken by a window nobody asked for (same fix as the charter
+// intro, 2026-08-01). It opens from a button.
 //
 // Locked here:
-//   1) the dialog never opens while the prerenderer is capturing (window.__PRERENDER_INJECTED)
-//   2) vite.config gives the prerenderer that flag (`inject`)
-//   3) it still opens for a first-time desktop visitor
+//   1) nothing opens on its own — first visit, wide screen, or prerender capture
+//   2) the button opens it, Esc closes it, and focus goes back to the button
+//   3) vite.config still gives the prerenderer its flag (other widgets read it)
 import React from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, act, cleanup } from '@testing-library/react';
+import { render, screen, act, cleanup, fireEvent } from '@testing-library/react';
 
 const dict = new Proxy({}, { get: (_t, k) => (typeof k === 'string' ? k : '') });
 vi.mock('@/hooks/useLanguage', () => ({
@@ -23,31 +23,31 @@ vi.mock('@/hooks/useLanguage', () => ({
 
 import { AIIntroModal } from '@/components/AIIntroModal';
 
-type PrerenderWindow = Window & { __PRERENDER_INJECTED?: unknown };
-
-describe('AIIntroModal during prerender capture', () => {
+describe('AIIntroModal opens only when asked', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     localStorage.clear();
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
   });
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
-    delete (window as PrerenderWindow).__PRERENDER_INJECTED;
   });
 
-  it('stays closed while the prerenderer is capturing', () => {
-    (window as PrerenderWindow).__PRERENDER_INJECTED = true;
+  it('stays closed for a first-time desktop visitor', () => {
     render(<AIIntroModal />);
-    act(() => { vi.advanceTimersByTime(2000); });
+    act(() => { vi.advanceTimersByTime(5000); });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('still opens for a first-time desktop visitor', () => {
+  it('opens from its button, closes on Esc and returns focus to the button', () => {
     render(<AIIntroModal />);
-    act(() => { vi.advanceTimersByTime(400); });
+    const trigger = screen.getByTestId('planner-how-it-works');
+    fireEvent.click(trigger);
     expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId('planner-how-it-works'));
   });
 
   it('vite.config passes the capture flag to the prerenderer', () => {

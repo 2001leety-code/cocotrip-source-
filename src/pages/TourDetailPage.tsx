@@ -186,7 +186,7 @@ export default function TourDetailPage() {
       slug,
       tourTitle: txt(tour.title, 'en'),
       tourSummary: txt(tour.summary, 'en'),
-      tourImage: tour.images[0] || 'https://cocotripkr.com/og-image.png',
+      tourImage: tour.images[0] || 'https://cocotripkr.com/share-seoul-palace.jpg',
       tourPrice: tour.priceFrom,
       rating: resolvedRating.rating,
       reviewCount: resolvedRating.reviewCount,

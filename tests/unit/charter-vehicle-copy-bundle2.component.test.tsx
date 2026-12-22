@@ -8,7 +8,7 @@
  */
 import React from 'react';
 import { describe, expect, it } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { Step4PaxVehicle } from '../../src/components/charter/Step4PaxVehicle';
 import { CharterSeoInfo } from '../../src/components/charter/CharterSeoInfo';
 import {
@@ -61,6 +61,31 @@ describe('8·9명 안내 (손님 상한 7)', () => {
     const sprinter = step4({ paxCount: 8, adultCount: 8, childCount: 0, vehicle: 'sprinter' });
     expect(sprinter.container.querySelector('[data-testid="charter-sprinter-from-hint"]')).toBeNull();
     sprinter.unmount();
+  });
+
+  // 2026-12-23: 6명(프리미엄 비즈니스)과 15명(스프린터)에서도 + 가 아무 말 없이 멈췄다.
+  it.each([
+    ['staria', 6, '7'],
+    ['sprinter', 15, '16'],
+  ] as const)('%s 상한 %i명에서 다음 차 안내가 뜬다', (vehicle, cap, next) => {
+    for (const lang of LANGS) {
+      const full = step4({ paxCount: cap, adultCount: cap, childCount: 0, vehicle }, lang);
+      expect(full.container.querySelector('[data-testid="charter-vehicle-cap-hint"]')?.textContent, lang).toContain(next);
+      full.unmount();
+    }
+    const few = step4({ paxCount: cap - 1, adultCount: cap - 1, childCount: 0, vehicle });
+    expect(few.container.querySelector('[data-testid="charter-vehicle-cap-hint"]')).toBeNull();
+    few.unmount();
+  });
+
+  it('작은 차로 바꿔 인원이 줄면 줄었다고 알린다', () => {
+    const { container, getByRole, unmount } = step4({ paxCount: 10, adultCount: 8, childCount: 2, vehicle: 'sprinter' });
+    expect(container.querySelector('[data-testid="charter-pax-reduced-note"]')).toBeNull();
+    fireEvent.click(getByRole('button', { name: /^Premium Business/ }));
+    const note = container.querySelector('[data-testid="charter-pax-reduced-note"]')?.textContent || '';
+    expect(note).toContain('10');
+    expect(note).toContain('6');
+    unmount();
   });
 
   it.each(LANGS)('%s: 안내 한 줄에 8 과 15 가 들어 있다', (lang) => {

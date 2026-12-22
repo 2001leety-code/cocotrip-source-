@@ -48,12 +48,18 @@ export function flagOf(code: string): string {
   return cc.replace(/./g, (c) => String.fromCodePoint(127397 + c.charCodeAt(0)));
 }
 
+// 번호를 여러 나라가 같이 쓸 때 화면에 보일 대표 나라. 알파벳순 첫 일치면 영어 손님 첫 화면이
+//   "🇨🇦 +1", 러시아 번호가 카자흐스탄으로 보인다(2026-12-23 손님 화면 점검).
+const PRIMARY_CODE_BY_DIAL: Readonly<Record<string, string>> = { '1': 'US', '7': 'RU', '212': 'MA', '358': 'FI' };
+
 /**
- * dial code 로 국가 1개 찾기. dial 은 1:1 이 아님(US/CA 둘 다 '1') → 첫 일치 반환.
+ * dial code 로 국가 1개 찾기. dial 은 1:1 이 아님(US/CA 둘 다 '1') → 대표 나라, 없으면 첫 일치.
  * 드롭다운 value 가 dial 이므로 표시·매칭엔 충분.
  */
 export function findCountryByDial(dial: string): CountryDial | undefined {
-  return COUNTRIES.find((c) => c.dial === dial);
+  const primary = PRIMARY_CODE_BY_DIAL[dial];
+  return (primary && COUNTRIES.find((c) => c.code === primary && c.dial === dial))
+    || COUNTRIES.find((c) => c.dial === dial);
 }
 
 /**

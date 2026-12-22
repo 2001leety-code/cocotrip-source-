@@ -60,7 +60,35 @@ const SPRINTER_FROM_HINT: Record<Lang, (from: number) => string> = {
   ko: (n) => `${n}명부터는 스프린터(${n}~15명)를 골라 주세요.`,
   en: (n) => `For ${n} or more passengers, please choose the Sprinter (${n}-15 pax).`,
   ja: (n) => `${n}名以上の場合はスプリンター（${n}〜15名）をお選びください。`,
-  zh: (n) => `${n}人及以上请选择斯宾特（${n}-15人）。`,
+  zh: (n) => `${n}人及以上请选择商务车（${n}-15人）。`,
+};
+
+// 2026-12-23: 프리미엄 비즈니스(6명)와 스프린터(15명)에서도 + 가 아무 말 없이 멈췄다. 같은 방식으로 다음 차를 알려 준다.
+const STARIA9_FROM_HINT: Record<Lang, (from: number, name: string) => string> = {
+  ko: (n, name) => `이 차는 ${n - 1}명까지입니다. ${n}명이면 ${name}, 더 많으면 스프린터를 골라 주세요.`,
+  en: (n, name) => `This vehicle takes up to ${n - 1} passengers. For ${n}, please choose the ${name}; for more, the Sprinter.`,
+  ja: (n, name) => `この車は${n - 1}名までです。${n}名の場合は${name}、それ以上はスプリンターをお選びください。`,
+  zh: (n, name) => `此车最多${n - 1}人。${n}人请选择${name}，更多人请选择商务车。`,
+};
+const BUS_FROM_HINT: Record<Lang, (from: number) => string> = {
+  ko: (n) => `이 차는 ${n - 1}명까지입니다. ${n}명부터는 버스를 골라 주세요.`,
+  en: (n) => `This vehicle takes up to ${n - 1} passengers. For ${n} or more, please choose the bus.`,
+  ja: (n) => `この車は${n - 1}名までです。${n}名以上の場合はバスをお選びください。`,
+  zh: (n) => `此车最多${n - 1}人。${n}人及以上请选择巴士。`,
+};
+function capHint(v: VehicleType, cap: number, lang: Lang): string {
+  if (v === 'staria_9') return SPRINTER_FROM_HINT[lang](cap + 1);
+  if (v === 'staria') return STARIA9_FROM_HINT[lang](cap + 1, VEHICLE_TYPES.staria_9.name[lang]);
+  if (v === 'sprinter') return BUS_FROM_HINT[lang](cap + 1);
+  return '';
+}
+
+// 더 작은 차를 고르면 인원이 그 차 상한으로 줄어든다. 말없이 줄면 손님이 모르고 넘어간다 → 줄었다고 알린다.
+const PAX_REDUCED_NOTE: Record<Lang, (from: number, to: number) => string> = {
+  ko: (a, b) => `이 차에 맞춰 인원을 ${a}명에서 ${b}명으로 줄였습니다. 인원이 더 많으면 큰 차를 골라 주세요.`,
+  en: (a, b) => `We lowered the passenger count from ${a} to ${b} to fit this vehicle. Please choose a larger one if you are more.`,
+  ja: (a, b) => `この車に合わせて人数を${a}名から${b}名に減らしました。人数が多い場合は大きい車をお選びください。`,
+  zh: (a, b) => `为适应此车，人数已从${a}人减为${b}人。人数更多时请选择更大的车。`,
 };
 
 const STARIA_TIER: Record<Lang, string> = {
@@ -83,6 +111,7 @@ export function Step4PaxVehicle({ state, patch, language = 'en' }: Props) {
   const lang: Lang = language;
   const i18n = getWizardI18n(language);
   const vehicleLabelId = useId();
+  const [reduced, setReduced] = useState<{ from: number; to: number } | null>(null);
 
   // 어른/아이 분리 — paxCount는 derived (어른+아이)
   const adult = state.adultCount ?? state.paxCount ?? 2;
@@ -91,13 +120,16 @@ export function Step4PaxVehicle({ state, patch, language = 'en' }: Props) {
   const recommended = recommendVehicle(pax);
   const vehicle = state.vehicle ?? recommended;
   const paxCap = vehiclePassengerCap(vehicle);
+  const capHintText = pax >= paxCap ? capHint(vehicle, paxCap, lang) : '';
 
   // patch wrapper — paxCount를 항상 동기화
   const setAdult = (n: number) => {
+    setReduced(null);
     const next = Math.max(1, Math.min(paxCap - child, n));
     patch({ adultCount: next, paxCount: next + child });
   };
   const setChild = (n: number) => {
+    setReduced(null);
     const next = Math.max(0, Math.min(paxCap - adult, n));
     patch({ childCount: next, paxCount: adult + next });
   };
@@ -105,11 +137,13 @@ export function Step4PaxVehicle({ state, patch, language = 'en' }: Props) {
   const selectVehicle = (v: VehicleType) => {
     const nextCap = vehiclePassengerCap(v);
     if (pax <= nextCap) {
+      setReduced(null);
       patch({ vehicle: v });
       return;
     }
     const nextChild = Math.min(child, Math.max(0, nextCap - 1));
     const nextAdult = Math.max(1, nextCap - nextChild);
+    setReduced({ from: pax, to: nextAdult + nextChild });
     patch({ vehicle: v, adultCount: nextAdult, childCount: nextChild, paxCount: nextAdult + nextChild });
   };
 
@@ -149,9 +183,16 @@ export function Step4PaxVehicle({ state, patch, language = 'en' }: Props) {
         )}
       </div>
 
-      {vehicle === 'staria_9' && pax >= paxCap && (
-        <p data-testid="charter-sprinter-from-hint" className="charter-funnel-note text-xs text-amber-300">
-          ⚠ {SPRINTER_FROM_HINT[lang](paxCap + 1)}
+      {reduced ? (
+        <p data-testid="charter-pax-reduced-note" role="status" className="charter-funnel-note text-xs text-amber-300">
+          ⚠ {PAX_REDUCED_NOTE[lang](reduced.from, reduced.to)}
+        </p>
+      ) : capHintText && (
+        <p
+          data-testid={vehicle === 'staria_9' ? 'charter-sprinter-from-hint' : 'charter-vehicle-cap-hint'}
+          className="charter-funnel-note text-xs text-amber-300"
+        >
+          ⚠ {capHintText}
         </p>
       )}
 

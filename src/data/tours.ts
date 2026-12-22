@@ -593,10 +593,10 @@ const TOURS_RAW: Tour[] = [
       zh: '首尔夜游',
     },
     summary: {
-      ko: '명동 집합 → 북악스카이웨이 → 반포대교 무지개분수 → 해방촌 → 명동 드랍',
-      en: 'Myeongdong meet · Bukak Skyway · Banpo Rainbow Fountain · Haebangchon · Myeongdong drop-off',
-      ja: '明洞集合・北岳スカイウェイ・盤浦大橋虹噴水・解放村・明洞ドロップオフ',
-      zh: '明洞集合·北岳天路·盘浦大桥彩虹喷泉·解放村·明洞下车',
+      ko: '명동 집합 → 북악스카이웨이 → 반포대교 무지개분수(4~10월) → 해방촌 → 명동 드랍',
+      en: 'Myeongdong meet · Bukak Skyway · Banpo Rainbow Fountain (Apr–Oct) · Haebangchon · Myeongdong drop-off',
+      ja: '明洞集合・北岳スカイウェイ・盤浦大橋虹噴水（4〜10月）・解放村・明洞ドロップオフ',
+      zh: '明洞集合·北岳天路·盘浦大桥彩虹喷泉（4–10月）·解放村·明洞下车',
     },
     description: {
       ko: '오후 6시 명동역 3번 출구 작은 공원에서 모임 → 북악스카이웨이 야경 드라이브 (40분) → 반포대교 달빛무지개분수 (2시간) → 해방촌 골목 산책 (1시간) → 다시 명동 드랍. 약 5시간 코스.',
@@ -623,7 +623,7 @@ const TOURS_RAW: Tour[] = [
     tags: ['Popular', 'Night Tour'],
     highlights: [
       { icon: 'Mountain', text: { ko: '북악스카이웨이 야경 드라이브 (40분)', en: 'Bukak Skyway night drive (40 min)', ja: '北岳スカイウェイ夜景ドライブ（40分）', zh: '北岳天路夜景驾车（40分钟）' } },
-      { icon: 'Sparkles', text: { ko: '반포대교 달빛무지개분수 (2시간)', en: 'Banpo Rainbow Fountain (2 h)', ja: '盤浦大橋月光虹噴水（2時間）', zh: '盘浦大桥月光彩虹喷泉（2小时）' } },
+      { icon: 'Sparkles', text: { ko: '반포대교 달빛무지개분수와 한강 야경 (2시간, 분수는 4~10월만 가동)', en: 'Banpo Rainbow Fountain and Han River night view (2 h; the fountain runs April–October only)', ja: '盤浦大橋月光虹噴水と漢江夜景（2時間、噴水は4〜10月のみ）', zh: '盘浦大桥月光彩虹喷泉与汉江夜景（2小时，喷泉仅4–10月开放）' } },
       { icon: 'Utensils', text: { ko: '해방촌 골목 산책 (1시간)', en: 'Haebangchon alley stroll (1 h)', ja: '解放村路地散策（1時間）', zh: '解放村漫步（1小时）' } },
       { icon: 'Shield', text: { ko: '톨비·주차비 전부 포함', en: 'Tolls · Parking — all included', ja: '通行料・駐車場 全込み', zh: '过路费·停车费全含' } },
     ],
@@ -1010,13 +1010,13 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
       lat: 37.5608, lng: 126.9867,
       stay_min: 10,
       description: {
-        ko: '저녁 6시 정각 명동역 3번 출구 옆 작은 공원에서 가이드와 만나 출발. 전용 스타리아 차량 픽업.',
-        en: 'Meet your guide at 6 PM sharp at the small park beside Myeongdong Station Exit 3. Private Staria pickup.',
-        ja: '18時ちょうどに明洞駅3番出口横の小さな公園でガイドと合流。専用スタリアでピックアップ。',
-        zh: '18:00在明洞站3号出口旁的小公园与导游会合，专属Staria车辆接送出发。',
+        ko: '저녁 6시 정각 명동역 3번 출구 옆 작은 공원에서 기사와 만나 출발. 전용 스타리아 차량 픽업.',
+        en: 'Meet your driver at 6 PM sharp at the small park beside Myeongdong Station Exit 3. Private Staria pickup.',
+        ja: '18時ちょうどに明洞駅3番出口横の小さな公園でドライバーと合流。専用スタリアでピックアップ。',
+        zh: '18:00在明洞站3号出口旁的小公园与司机会合，专属Staria车辆接送出发。',
       },
       entry_fee_krw: 0,
-      tip: { ko: '명동역 3번 출구는 명동성당 방향. 시간 엄수 — 차량 정차 가능 시간 짧음.', en: 'Exit 3 faces Myeongdong Cathedral. Be on time — limited vehicle wait window.', ja: '3番出口は明洞聖堂方面。車の停車時間が短いため時間厳守。', zh: '3号出口朝明洞圣堂方向。请准时—车辆停靠时间有限。' },
+      tip: { ko: '시간 엄수 — 차량 정차 가능 시간 짧음. 명동성당 쪽(5·8번 출구)이 아니라 3번 출구입니다.', en: 'Be on time — limited vehicle wait window. Use Exit 3, not Exits 5 or 8 on the Myeongdong Cathedral side.', ja: '車の停車時間が短いため時間厳守。明洞聖堂側の5・8番出口ではなく3番出口です。', zh: '请准时—车辆停靠时间有限。请走3号出口，不是明洞圣堂一侧的5、8号出口。' },
     },
     {
       time: '18:25', name: { ko: '북악스카이웨이', en: 'Bukak Skyway', ja: '北岳スカイウェイ', zh: '北岳天路' },
@@ -1035,7 +1035,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
       stay_min: 120, photo: '/1uA0qa_반포대교(1).webp',
       description: { ko: '4-10월 한정 야간 분수쇼와 한강 야경. 분수쇼 관람 + 한강공원 산책 + 야식 포장마차까지 2시간 여유롭게.', en: 'April-October night fountain show + Han River views. 2 hours: fountain show, riverside stroll, and street-food stalls.', ja: '4-10月限定の夜の噴水ショー＋漢江夜景。ショー観賞、漢江公園散策、屋台まで2時間ゆったり。', zh: '4-10月限定夜间喷泉表演＋汉江夜景。2小时含喷泉表演、江边漫步、夜宵摊位。' },
       entry_fee_krw: 0,
-      tip: { ko: '쇼 시간표 시즌별 변동 (보통 20:00·20:30·21:00). 가이드가 현장 안내. 11-3월은 분수 비운영.', en: 'Show times vary seasonally (typically 8/8:30/9 PM). Guide will brief on site. Fountain off Nov-Mar.', ja: 'ショー時間は季節変動（通常20:00·20:30·21:00）。11-3月は噴水休止。', zh: '表演时间随季节变化（通常20:00/20:30/21:00）。11-3月喷泉停运。' },
+      tip: { ko: '쇼 시간표 시즌별 변동 (보통 20:00·20:30·21:00). 기사가 현장 안내. 11-3월은 분수 비운영.', en: 'Show times vary seasonally (typically 8/8:30/9 PM). Your driver will brief you on site. Fountain off Nov-Mar.', ja: 'ショー時間は季節変動（通常20:00·20:30·21:00）。11-3月は噴水休止。', zh: '表演时间随季节变化（通常20:00/20:30/21:00）。11-3月喷泉停运。' },
       transit_from_prev: { method: 'car', minutes: 25, distance_km: 14.0 },
     },
     {
@@ -1047,7 +1047,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
       stay_min: 60,
       description: { ko: '남산 자락 옛 달동네에 자리잡은 핫플 골목. 루프탑 바, 빈티지 카페, 외국인 친화 펍이 모인 야경 산책 코스.', en: "Trendy hillside neighborhood under Namsan — rooftop bars, vintage cafés, expat-friendly pubs lit up at night.", ja: '南山の麓、レトロな路地に若者文化が集う街。ルーフトップバーやヴィンテージカフェの夜景散策。', zh: '南山脚下的潮人街区，云集天台酒吧、复古咖啡馆、外国人友好酒馆的夜景漫步路线。' },
       entry_fee_krw: 0,
-      tip: { ko: '신흥시장·해방촌 오거리 추천. 카페/바 1잔 별도 결제. 가이드가 추천 코스 안내.', en: 'Sinheung Market and HBC 5-way junction recommended. Drinks paid separately. Guide will suggest spots.', ja: '新興市場・解放村五差路がおすすめ。カフェ・バー代は別途。', zh: '推荐新兴市场和解放村五路口。饮品另付。导游会推荐路线。' },
+      tip: { ko: '신흥시장·해방촌 오거리 추천. 카페/바 1잔 별도 결제. 기사가 추천 코스 안내.', en: 'Sinheung Market and HBC 5-way junction recommended. Drinks paid separately. Your driver can suggest spots.', ja: '新興市場・解放村五差路がおすすめ。カフェ・バー代は別途。', zh: '推荐新兴市场和解放村五路口。饮品另付。司机可推荐路线。' },
       transit_from_prev: { method: 'car', minutes: 20, distance_km: 7.5 },
     },
     {

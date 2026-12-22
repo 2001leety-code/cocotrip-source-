@@ -69,7 +69,7 @@ export default function CharterNewPage() {
   usePageMeta({
     title: t.pageMeta?.charterNew?.title ?? 'Charter Quote — Private Car in Korea',
     description: t.pageMeta?.charterNew?.description ?? 'Private chauffeur for airport transfer, day tours, and multi-day intercity. 6-step instant quote.',
-    ogImage: '/hero-seoul-real.webp',
+    ogImage: '/share-seoul-palace.jpg',
   });
 
   const i18n = getWizardI18n(language);
