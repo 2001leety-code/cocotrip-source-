@@ -106,7 +106,8 @@ describe('createPaypalOrder — same product already paid in this browser is ask
     const before = posts();
     const out = await create(ask, { cookie });
     expect(out.status).toBe(409);
-    expect(out.body).toMatchObject({ ok: false, code: 'ALREADY_PAID_SAME', dates: ['2027-03-01'], refundPending: false });
+    // Astra #1: a guest order has no member to prove — the bare question, no service date.
+    expect(out.body).toMatchObject({ ok: false, code: 'ALREADY_PAID_SAME', dates: [], refundPending: false });
     expect(out.body!.ack).toMatch(/^[a-f0-9]{64}$/);
     expect(JSON.stringify(out.body)).not.toContain(PAID);
     expect(posts()).toBe(before); // no PayPal order was created
@@ -164,11 +165,28 @@ describe('createPaypalOrder — same product already paid in this browser is ask
     expect((await create(ask, { cookie })).body).toMatchObject({ code: 'ALREADY_PAID_SAME' });
   });
 
-  it.each([['REFUND_PENDING'], ['CANCELING'], ['REFUND_UNKNOWN'], ['REFUND_FAILED']])('%s is asked, with the refund line', async (status) => {
+  it.each([['REFUND_PENDING'], ['CANCELING'], ['REFUND_UNKNOWN'], ['REFUND_FAILED']])('%s is asked, with the refund line for the member', async (status) => {
+    const cookie = cookieOf([PAID, capA]);
+    seedOrder(PAID, capA, { ownerUid: A });
+    db.rows.set(`bookings/${PAID}`, { captureID: 'CAP-1', status, productType: PRODUCT, tourDate: '2027-03-01', uid: A });
+    expect((await create(ask, { cookie, ...bearer(A) })).body).toMatchObject({ code: 'ALREADY_PAID_SAME', refundPending: true });
+  });
+
+  it('Astra #1: a guest order in a shared browser never shows its date or refund state, signed in or not', async () => {
     const cookie = cookieOf([PAID, capA]);
     seedOrder(PAID, capA);
-    db.rows.set(`bookings/${PAID}`, { captureID: 'CAP-1', status, productType: PRODUCT, tourDate: '2027-03-01' });
-    expect((await create(ask, { cookie })).body).toMatchObject({ code: 'ALREADY_PAID_SAME', refundPending: true });
+    db.rows.set(`bookings/${PAID}`, { captureID: 'CAP-1', status: 'REFUND_PENDING', productType: PRODUCT, tourDate: '2027-03-01' });
+    expect((await create(ask, { cookie })).body).toMatchObject({ code: 'ALREADY_PAID_SAME', dates: [], refundPending: false });
+    expect((await create(ask, { cookie, ...bearer(B) })).body).toMatchObject({ code: 'ALREADY_PAID_SAME', dates: [], refundPending: false });
+  });
+
+  it('Astra #1: a guest order paid by a member who signed in to pay shows facts only to that member', async () => {
+    const cookie = cookieOf([PAID, capA]);
+    seedOrder(PAID, capA);
+    db.rows.set(`bookings/${PAID}`, { captureID: 'CAP-1', status: 'CONFIRMED', productType: PRODUCT, tourDate: '2027-03-01', uid: A });
+    expect((await create(ask, { cookie, ...bearer(A) })).body).toMatchObject({ code: 'ALREADY_PAID_SAME', dates: ['2027-03-01'] });
+    expect((await create(ask, { cookie, ...bearer(B) })).body).toMatchObject({ code: 'ALREADY_PAID_SAME', dates: [] });
+    expect((await create(ask, { cookie })).body).toMatchObject({ code: 'ALREADY_PAID_SAME', dates: [] });
   });
 
   it('another member does not learn that a refund is being checked', async () => {

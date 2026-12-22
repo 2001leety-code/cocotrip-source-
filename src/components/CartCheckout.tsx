@@ -26,7 +26,7 @@ import { snapshotCartPickups, cartPickupsForOrder, type CartPickupSnapshot, type
 import { CartConfirmedPickups } from '@/components/CartConfirmedPickups';
 import { bookingPlace, bookingRoute, bookingVehicle, cartReviewDetails } from '@/lib/bookingTravelLabel';
 import { cartPickupTime, cartPickupLabel } from '@/lib/cartPickupTime';
-import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome } from '@/lib/paymentRecovery';
+import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome, shownOrderID } from '@/lib/paymentRecovery';
 
 type PaypalButtonsApi = { Buttons: (cfg: Record<string, unknown>) => { render: (sel: string) => void } };
 function getPaypal(): PaypalButtonsApi | undefined {
@@ -309,7 +309,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         )}
         <p className="text-white/55 text-sm mb-2">{rc.detail}</p>
         <p className="text-amber-300 text-xs mb-3 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2">{rc.warn}</p>
-        <p className="text-xs text-white/60 mb-4">{rc.order}: <span className="font-mono text-white/90">{recovery.orderID}</span></p>
+        <p className="text-xs text-white/60 mb-4">{rc.order}: <span className="font-mono text-white/90">{shownOrderID(recovery)}</span></p>
         {notice && <p role="status" className="text-amber-200 text-xs mb-3">{notice}</p>}
         {error && <p className="text-red-400/80 text-xs mb-3">{error}</p>}
         <button onClick={checkSameOrder} disabled={reconciling || recovery.authRequired === true}

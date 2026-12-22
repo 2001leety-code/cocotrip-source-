@@ -19,7 +19,7 @@ import { tourSlotBody, SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
 import { fillPrice } from '@/lib/aiPlannerPrice';
 import { charterCheckoutExpectedUsd, charterUsdFromKrw } from '@/lib/charterUsd';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
-import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, canOfferNewBooking, NEW_BOOKING_AFTER_MS, type CaptureOutcome } from '@/lib/paymentRecovery';
+import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, shownOrderID, type CaptureOutcome } from '@/lib/paymentRecovery';
 import type { Language } from '@/i18n';
 import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } from '@/lib/confirmedPickup';
 import { ConfirmedPickupRows } from './ConfirmedPickupRows';
@@ -267,8 +267,6 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   // 2026-12-22 payment record: the server says this browser already paid for the same kind of booking. Held for the inputs
   //   and the member it was asked for; any change drops it (the next click asks the server again). Never stored.
   const [paidQuestion, setPaidQuestion] = useState<{ key: string; uid: string; ack: string; dates: string[]; refundPending: boolean } | null>(null);
-  // Re-render once the 10-minute wait before "book again" (refused check) is over.
-  const [, setWaitTick] = useState(0);
   // checkoutKey the open PayPal order was created for (C-2).
   const orderKeyRef = useRef<string | null>(null);
   // 2026-12-20: the one order that may still be charged. checkoutKey alone is not enough: inputs changed and changed back give
@@ -577,6 +575,12 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
 
   // 2026-12-22: a paid-same question belongs to the inputs and the member it was asked for — any change drops it.
   const askerUid = authUserId || '';
+  // Latest inputs and member, read when a paid-same answer arrives (Astra #2).
+  const checkoutKeyRef = useRef(checkoutKey);
+  const authUidRef = useRef(askerUid);
+  useLayoutEffect(() => { checkoutKeyRef.current = checkoutKey; authUidRef.current = askerUid; }, [checkoutKey, askerUid]);
+  // Shown only while it still belongs to these inputs and this member — never for one frame after a switch.
+  const shownPaidQuestion = paidQuestion && paidQuestion.key === checkoutKey && paidQuestion.uid === askerUid ? paidQuestion : null;
   useEffect(() => {
     if (paidQuestion && (paidQuestion.key !== checkoutKey || paidQuestion.uid !== askerUid)) setPaidQuestion(null);
   }, [paidQuestion, checkoutKey, askerUid]);
@@ -711,15 +715,6 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     buttonsRendered.current = false;
     setShowPaypal(false); setRateInfo(null); setNotice(rc.inputChanged);
   }, [checkoutKey, rateInfo, recovery, rc.inputChanged]);
-
-  // 2026-12-22: a refused check (403) offers "book again" only 10 minutes after the charge started — re-render then.
-  useEffect(() => {
-    if (!recovery || recovery.authRequired !== true || !recovery.startedAt) return;
-    const left = recovery.startedAt + NEW_BOOKING_AFTER_MS - Date.now();
-    if (left <= 0) return;
-    const timer = window.setTimeout(() => setWaitTick((n) => n + 1), left + 50);
-    return () => window.clearTimeout(timer);
-  }, [recovery]);
 
   // ── PayPal Buttons 렌더링 ────────────────────────────────────────
   useEffect(() => {
@@ -980,6 +975,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       const d = json.data;
       // 🔴 2026-12-22 결제 기록: 이 브라우저가 같은 상품을 이미 결제함 → 주문 없이 한 번 묻는다(막지 않는다). 공연 밴도 같다.
       if (!res.ok && json.code === 'ALREADY_PAID_SAME' && typeof json.ack === 'string') {
+        // 2026-12-22 Astra #2: an answer for another member or other inputs (switched while it was on its way) is dropped unseen.
+        if ((currentUid() || '') !== orderedBy || checkoutKeyRef.current !== keyAtClick || authUidRef.current !== askedBy) return;
         const dates = Array.isArray(json.dates) ? json.dates.filter((x: unknown): x is string => typeof x === 'string') : [];
         setPaidQuestion({ key: keyAtClick, uid: askedBy, ack: json.ack, dates, refundPending: json.refundPending === true });
         return;
@@ -1298,7 +1295,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           <p className="text-xs text-amber-300">{rc.warn}</p>
         </div>
         {notice && <p role="status" className="text-xs text-amber-200">{notice}</p>}
-        <div className="flex justify-between text-xs text-white/70"><span>{rc.order}</span><span className="font-mono text-white/90">{recovery.orderID}</span></div>
+        {/* 2026-12-22 Astra #3: a refused check (403) shows only the last 4 characters of the order number. */}
+        <div className="flex justify-between text-xs text-white/70"><span>{rc.order}</span><span className="font-mono text-white/90">{shownOrderID(recovery)}</span></div>
         {concertVan && !recovery.authRequired && <div className="space-y-2 empty:hidden"><FactRows facts={factsOf(recovery.orderID)} className="text-xs" /></div>}
         {error && <p className="text-xs text-red-300">{error}</p>}
         <div className="flex gap-2">
@@ -1307,13 +1305,6 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
             className="flex-1 min-h-[40px] rounded-lg text-sm font-semibold bg-[#7C5CFC] text-white disabled:opacity-50">{reconciling ? rc.checking : rc.check}</button>
           <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="flex-1 min-h-[40px] py-2 rounded-lg border border-white/15 text-white/70 text-sm text-center">{rc.contact}</a>
         </div>
-        {/* 2026-12-22: a guest who cannot prove the order was locked out of this browser for good. After the 10-minute wait (and only
-             when the order is not known as paid or under review, and no charge runs here) the guest may drop it themselves. */}
-        {canOfferNewBooking(recovery, capturing || captureInFlight.current) && !isForeignPointer(recovery, 'single', productType) && (
-          <button type="button" disabled={reconciling}
-            onClick={() => { const orderID = recovery.orderID; clearRecovery(orderID); setError(null); setNotice(null); setShowPaypal(false); setRateInfo(null); buttonsRendered.current = false; }}
-            className="w-full min-h-[40px] rounded-lg border border-white/25 text-sm text-white/85 disabled:opacity-50">{rc.newBooking}</button>
-        )}
       </div>
     );
   }
@@ -1501,15 +1492,15 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
             </div>
           )}
         </div>
-      ) : paidQuestion ? (
+      ) : shownPaidQuestion ? (
         /* 2026-12-22 결제 기록: 같은 종류를 이미 결제한 브라우저 — 한 번 묻는다. 결제·QR 새 송금 버튼은 숨긴다. */
         <div role="status" className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 space-y-2 customer-paypal-paid-same">
           <p className="text-sm font-semibold text-amber-200">{rc.paidSame}</p>
-          {paidQuestion.dates.length > 0 && <p className="text-xs text-white/80">{rc.paidDate}: {paidQuestion.dates.join(', ')}</p>}
-          {paidQuestion.refundPending && <p className="text-xs text-white/70">{rc.paidRefund}</p>}
+          {shownPaidQuestion.dates.length > 0 && <p className="text-xs text-white/80">{rc.paidDate}: {shownPaidQuestion.dates.join(', ')}</p>}
+          {shownPaidQuestion.refundPending && <p className="text-xs text-white/70">{rc.paidRefund}</p>}
           <div className="flex gap-2">
             <Link to="/my-plans?tab=bookings" className="flex-1 min-h-[40px] py-2 rounded-lg text-sm font-semibold text-center bg-[#7C5CFC] text-white">{rc.viewBookings}</Link>
-            <button type="button" disabled={loading || disabled || consentStale || (!!concertVan && promoLoading)} onClick={() => handleBookClick(paidQuestion.ack)}
+            <button type="button" disabled={loading || disabled || consentStale || (!!concertVan && promoLoading)} onClick={() => handleBookClick(shownPaidQuestion.ack)}
               className="flex-1 min-h-[40px] rounded-lg border border-white/25 text-sm text-white/85 disabled:opacity-50">{loading ? rc.checking : rc.bookAgain}</button>
           </div>
         </div>
@@ -1645,7 +1636,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           </div>
           {/* QR(paypal.me) 길은 추정가 동의를 검사·기록하지 않는다 → 추정가는 QR 을 내지 않는다(동의 없이·옛 글로 송금 방지). 막힌 손님은 결제 화면의 WhatsApp 길. */}
           {concertVan && <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{String(p.vanContact || 'WhatsApp')}</a>}
-          {!consentStale && !concertVan && !paidQuestion && productType !== 'charter_custom_estimate' && <button
+          {!consentStale && !concertVan && !shownPaidQuestion && productType !== 'charter_custom_estimate' && <button
             type="button"
             disabled={promoLoading}
             onClick={() => {

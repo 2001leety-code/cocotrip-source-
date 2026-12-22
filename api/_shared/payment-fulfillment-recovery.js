@@ -307,12 +307,19 @@ export async function findUnfinishedCheckout({ db, req }) {
  *   and only for screens that say they can show the question (old screens keep the old behaviour).
  *   Proof = the single-flow cookie entry matches the order's digest. Paid = bookings/{order} carries a capture number and is not
  *   finished as refunded / cancelled. The answer carries an `ack` (hash of every matching cookie entry, secrets included: it cannot
- *   be turned back into an order number) and, per order, the service date only when the order's member is the one asking.
+ *   be turned back into an order number) and, per order, the service date only when the order's member is the one asking (never for a guest order).
  *   "Book again" resends that ack; a different set of paid orders (another payment finished meanwhile) gives another ack → asked again.
  */
 const PAID_SAME_DONE = ['REFUNDED', 'CANCELLED', 'CANCELED'];
 const normalProduct = (value) => String(value || '').trim().toLowerCase().replace(/-/g, '_');
 const isPlannerProduct = (value) => normalProduct(value).startsWith('ai_planner');
+
+/** Both the order's member and the signed-in member exist and are the same (a booking member, if saved, must match too). */
+export function isOrderOwnMember(snapshot, booking, verifiedUid) {
+  const owner = (snapshot && snapshot.ownerUid) || (booking && booking.uid) || '';
+  if (!owner || !verifiedUid || owner !== verifiedUid) return false;
+  return !(booking && booking.uid && booking.uid !== verifiedUid);
+}
 
 export function paidSameAck(productType, entries) {
   const parts = entries.map((entry) => `${entry.orderID}.${entry.secret}`).sort();
@@ -352,8 +359,10 @@ export async function findPaidSameProduct({ db, req, productType, verifiedUid, c
     const status = String(booking.status || '').toUpperCase();
     if (PAID_SAME_DONE.includes(status)) continue;
     matched.push(proof);
-    // Facts of the order (date, refund state) only for the order's own member; anyone else gets the bare question.
-    if (mustHideContact(snapshot, verifiedUid, { uid: booking.uid })) continue;
+    // Facts of the order (date, refund state) only for the order's own member, proven by the sign-in; anyone else gets the bare
+    //   question. 2026-12-22 Astra #1: a guest order has no owner to prove, so it never shows its facts (a shared browser would
+    //   show the earlier guest's date to the next visitor).
+    if (!isOrderOwnMember(snapshot, booking, verifiedUid)) continue;
     if (/REFUND|CANCEL/.test(status)) refundPending = true;
     const date = String(snapshot.dateStart || booking.tourDate || '').slice(0, 10);
     if (/^\d{4}-\d{2}-\d{2}$/.test(date) && !dates.includes(date)) dates.push(date);

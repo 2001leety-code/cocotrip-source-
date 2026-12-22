@@ -5,20 +5,23 @@
  *     only adds its mark and keeps the start time; a full storage keeps the pointer in page memory.
  *   - the "already paid" question: shown instead of the pay button, no PayPal window / QR, dropped when the inputs change,
  *     "Book one more" resends the server's ack once.
- *   - a refused check (403): the check stays usable; "book again" shows only after 10 minutes, never for a paid / reviewed order.
+ *   - a refused check (403): the check stays usable; there is no "book again" button (Astra 2026-12-22 #4·#5); only the last 4
+ *     characters of the order number show (#3).
+ *   - Astra #2: a paid-same answer that arrives after the member switched is never shown. #6: an old pointer without a product
+ *     keeps none. #7: a pointer that failed to store is not hidden by an older stored one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, cleanup, renderHook } from '@testing-library/react';
 import React from 'react';
 
-const mocks = vi.hoisted(() => ({ authFetch: vi.fn(), track: vi.fn(), paid: vi.fn() }));
+const mocks = vi.hoisted(() => ({ authFetch: vi.fn(), track: vi.fn(), paid: vi.fn(), user: null as null | { uid: string }, auth: { currentUser: null as null | { uid: string } } }));
 vi.mock('@/lib/authFetch', () => ({ authFetch: mocks.authFetch }));
 vi.mock('@/lib/posthog', () => ({ track: mocks.track }));
 vi.mock('@/lib/analytics', () => ({ trackPaidConversion: mocks.paid, trackBeginCheckout: vi.fn(), getAttributionSnapshot: () => null }));
 vi.mock('@/hooks/useLoyalty', () => ({ useLoyalty: () => ({ activeCoupons: [] }) }));
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: mocks.user }) }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ t: {}, language: 'en' }) }));
-vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: vi.fn(), auth: { currentUser: null } }));
+vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: vi.fn(), auth: mocks.auth }));
 vi.mock('@/lib/firebase', () => ({ auth: {}, db: {} }));
 vi.mock('@/lib/haptic', () => ({ haptic: vi.fn() }));
 vi.mock('@/lib/exchange-rate', () => ({ formatPrice: (n: number) => String(n) }));
@@ -39,8 +42,8 @@ vi.mock('react-router-dom', async () => {
 
 import { PayPalBookingButton } from '../../src/components/PayPalBookingButton';
 import {
-  recoveryKey, recoveryCopy, nextPointer, canOfferNewBooking, usePaymentRecovery, readPaymentRecovery, removePaymentRecovery,
-  NEW_BOOKING_AFTER_MS, type PaymentRecovery,
+  recoveryKey, recoveryCopy, nextPointer, usePaymentRecovery, readPaymentRecovery, removePaymentRecovery, writePaymentRecovery,
+  shownOrderID, type PaymentRecovery,
 } from '../../src/lib/paymentRecovery';
 
 type ButtonsConfig = { onApprove: (data: { orderID: string }) => Promise<void> };
@@ -57,6 +60,7 @@ function route(create: (body: Record<string, unknown>) => unknown, capture: (bod
     return { ok: value.ok === true, status: value.ok === true ? 200 : 409, json: async () => reply };
   });
 }
+const answerOf = (productType: string) => ({ orderID: 'ORD-A', flow: 'single' as const, paymentStatus: 'CAPTURE_UNKNOWN' as const, review: false, productType });
 const pointer = (extra: Partial<PaymentRecovery> = {}): PaymentRecovery => ({ orderID: 'ORD-A', flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType: 'airport_seoul_central', updatedAt: 1000, startedAt: 1000, ...extra });
 const Button = ({ passengers = 2 }: { passengers?: number }) => (
   <PayPalBookingButton productType="airport_seoul_central" passengers={passengers} priceKRW={135000} lang="en" p={{ paypalBookBtn: 'Book now', paypalRetry: 'Retry' }} />
@@ -65,6 +69,7 @@ const Button = ({ passengers = 2 }: { passengers?: number }) => (
 beforeEach(() => {
   cleanup();
   vi.clearAllMocks();
+  mocks.user = null; mocks.auth.currentUser = null;
   localStorage.clear();
   removePaymentRecovery('single', 'ORD-A'); removePaymentRecovery('single', 'ORD-B'); // page-memory pointers of earlier tests
   buttons.length = 0;
@@ -96,23 +101,29 @@ describe('pointer rules (nextPointer)', () => {
   });
 });
 
-describe('"book again" after a refused check (canOfferNewBooking)', () => {
-  const refused = pointer({ authRequired: true, startedAt: 1000 });
-  const at = (ms: number) => 1000 + ms;
-  it('needs all four: refused, not paid / reviewed, no charge running, 10 minutes since the charge started', () => {
-    expect(canOfferNewBooking(refused, false, at(NEW_BOOKING_AFTER_MS))).toBe(true);
-    expect(canOfferNewBooking(refused, false, at(NEW_BOOKING_AFTER_MS - 1))).toBe(false);
-    expect(canOfferNewBooking({ ...refused, authRequired: false }, false, at(NEW_BOOKING_AFTER_MS))).toBe(false);
-    expect(canOfferNewBooking({ ...refused, paymentStatus: 'CAPTURED' }, false, at(NEW_BOOKING_AFTER_MS))).toBe(false);
-    expect(canOfferNewBooking({ ...refused, review: true }, false, at(NEW_BOOKING_AFTER_MS))).toBe(false);
-    expect(canOfferNewBooking(refused, true, at(NEW_BOOKING_AFTER_MS))).toBe(false);
-    expect(canOfferNewBooking(null, false, at(NEW_BOOKING_AFTER_MS))).toBe(false);
-    // saved before this change (no start time): not offered until a check stamps one
-    expect(canOfferNewBooking({ ...refused, startedAt: undefined }, false, at(10 * NEW_BOOKING_AFTER_MS))).toBe(false);
-    // never the AI planner's or a cart order's pointer: it is their only hold against a second payment
-    expect(canOfferNewBooking({ ...refused, productType: 'ai_planner_full' }, false, at(NEW_BOOKING_AFTER_MS))).toBe(false);
-    expect(canOfferNewBooking({ ...refused, productType: 'ai-planner-full' }, false, at(NEW_BOOKING_AFTER_MS))).toBe(false);
-    expect(canOfferNewBooking({ ...refused, flow: 'cart' }, false, at(NEW_BOOKING_AFTER_MS))).toBe(false);
+describe('Astra #6: an old pointer without a product', () => {
+  it('keeps no product after any answer of the same order — this screen\'s product is never written onto it', () => {
+    const legacy = pointer({ productType: undefined });
+    const refused = nextPointer(legacy, { ...answerOf('airport_seoul_central'), authRequired: true }, false, 9000)!;
+    expect(refused.productType).toBeUndefined();
+    expect(refused).not.toHaveProperty('productType');
+    expect(nextPointer(legacy, answerOf('airport_seoul_central'), false, 9000)!.productType).toBeUndefined();
+  });
+});
+
+describe('Astra #3: the order number on a refused check', () => {
+  it('shows only its last 4 characters; a proven or running order shows the whole number', () => {
+    expect(shownOrderID(pointer({ orderID: '8AV21645MN645605N', authRequired: true }))).toBe('****605N');
+    expect(shownOrderID(pointer({ orderID: '8AV21645MN645605N' }))).toBe('8AV21645MN645605N');
+  });
+});
+
+describe('removed: "book again" after a refused check', () => {
+  it('the copy and the helpers for it are gone in every language (Astra #4·#5: no new order while the old one may still be charged)', async () => {
+    const lib = await import('../../src/lib/paymentRecovery');
+    expect(lib).not.toHaveProperty('canOfferNewBooking');
+    expect(lib).not.toHaveProperty('NEW_BOOKING_AFTER_MS');
+    for (const lang of ['ko', 'en', 'ja', 'zh']) expect(recoveryCopy(lang)).not.toHaveProperty('newBooking');
   });
 });
 
@@ -137,6 +148,27 @@ describe('usePaymentRecovery — storage', () => {
     expect(again.result.current.recovery).toMatchObject({ orderID: 'ORD-A' });
     act(() => { again.result.current.clearRecovery('ORD-A'); });
     expect(readPaymentRecovery('single')).toBeNull();
+  });
+  it('Astra #7: an older stored order never hides a newer one that failed to store; a later write of another tab still wins', () => {
+    localStorage.setItem(recoveryKey('single'), JSON.stringify(pointer({ orderID: 'ORD-A', updatedAt: 1000, startedAt: 1000 })));
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+    expect(writePaymentRecovery(pointer({ orderID: 'ORD-B', updatedAt: 2000, startedAt: 2000 }))).toBe(false);
+    expect(readPaymentRecovery('single')).toMatchObject({ orderID: 'ORD-B' });
+    setItem.mockRestore();
+    localStorage.setItem(recoveryKey('single'), JSON.stringify(pointer({ orderID: 'ORD-C', updatedAt: 3000, startedAt: 3000 })));
+    expect(readPaymentRecovery('single')).toMatchObject({ orderID: 'ORD-C' });
+    removePaymentRecovery('single', 'ORD-B');
+  });
+  it('Astra #7 in the hook: a charge whose pointer failed to store is still the one this page holds', () => {
+    localStorage.setItem(recoveryKey('single'), JSON.stringify(pointer({ orderID: 'ORD-A', updatedAt: 1, startedAt: 1 })));
+    const { result } = renderHook(() => usePaymentRecovery('single'));
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+    act(() => { result.current.remember({ orderID: 'ORD-B', flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false }, { start: true }); });
+    expect(readPaymentRecovery('single')).toMatchObject({ orderID: 'ORD-B' });
+    // the late answer of B is B's own, not "another order's late answer"
+    act(() => { result.current.remember({ orderID: 'ORD-B', flow: 'single', paymentStatus: 'CAPTURED', review: false }); });
+    expect(result.current.recovery).toMatchObject({ orderID: 'ORD-B', paymentStatus: 'CAPTURED' });
+    removePaymentRecovery('single', 'ORD-B');
   });
 });
 
@@ -169,46 +201,57 @@ describe('PayPalBookingButton — "already paid" question', () => {
     await waitFor(() => expect(screen.queryByText(rc.paidSame)).toBeNull());
     expect(screen.getByText('Book now')).toBeInTheDocument();
   });
+  it('Astra #2: an answer for member A that arrives after the switch to member B is never shown, not even for one render', async () => {
+    mocks.user = { uid: 'A' }; mocks.auth.currentUser = { uid: 'A' };
+    let answer: (value: unknown) => void = () => {};
+    mocks.authFetch.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    const view = render(<Button />);
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(mocks.authFetch).toHaveBeenCalledTimes(1));
+    mocks.user = { uid: 'B' }; mocks.auth.currentUser = { uid: 'B' };
+    view.rerender(<Button />);
+    const seen: string[] = [];
+    // Added nodes keep their text after React removes them again, so even one rendered frame is caught.
+    const observer = new MutationObserver((records) => {
+      for (const record of records) record.addedNodes.forEach((node) => { if ((node.textContent || '').includes('2027-03-01')) seen.push('date'); });
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    await act(async () => { answer({ ok: false, status: 409, json: async () => askedPaid() }); });
+    observer.disconnect();
+    expect(seen).toHaveLength(0);
+    expect(screen.queryByText(rc.paidSame)).toBeNull();
+  });
 });
 
 describe('PayPalBookingButton — refused check (403) on a restored order', () => {
   const restore = (extra: Partial<PaymentRecovery>) => localStorage.setItem(recoveryKey('single'), JSON.stringify(pointer({ authRequired: true, ...extra })));
-  it('the check stays usable and says how; "book again" only after 10 minutes since the charge started', async () => {
-    restore({ startedAt: Date.now() - 5 * 60 * 1000 });
+  it('the check stays usable and says how; no "book again" button, even long after the charge started (Astra #4·#5)', async () => {
+    restore({ startedAt: 1 });
     render(<Button />);
     expect(await screen.findByText(rc.authSignIn)).toBeInTheDocument();
     expect(screen.getByText(rc.authPaypal)).toBeInTheDocument();
     expect(screen.getByText(rc.check).closest('button')).not.toBeDisabled();
-    expect(screen.queryByText(rc.newBooking)).toBeNull();
+    expect(screen.queryByText(/Book again/)).toBeNull();
+    expect(screen.queryByText('Book now')).toBeNull();
   });
-  it('after 10 minutes the guest may drop the order themselves → the pay button returns, nothing else is touched', async () => {
-    restore({ startedAt: Date.now() - NEW_BOOKING_AFTER_MS - 1000 });
+  it('Astra #3: only the last 4 characters of the order number show', async () => {
+    restore({ orderID: '8AV21645MN645605N' });
     render(<Button />);
-    fireEvent.click(await screen.findByText(rc.newBooking));
-    expect(await screen.findByText('Book now')).toBeInTheDocument();
-    expect(localStorage.getItem(recoveryKey('single'))).toBeNull();
-    expect(mocks.authFetch).not.toHaveBeenCalled();
+    expect(await screen.findByText('****605N')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('8AV21645MN645605N');
   });
-  it('never for another product\'s order shown on this screen (it is dropped only on its own screen)', async () => {
-    restore({ startedAt: 1, productType: 'charter_dmz' });
+  it('a running (not refused) order still shows its whole number', async () => {
+    localStorage.setItem(recoveryKey('single'), JSON.stringify(pointer({ orderID: '8AV21645MN645605N' })));
     render(<Button />);
-    expect(await screen.findByText(rc.authSignIn)).toBeInTheDocument();
-    expect(screen.queryByText(rc.newBooking)).toBeNull();
+    expect(await screen.findByText('8AV21645MN645605N')).toBeInTheDocument();
   });
-  it('never for an order known as paid or under review', async () => {
-    restore({ startedAt: 1, paymentStatus: 'CAPTURED' });
-    render(<Button />);
-    expect(await screen.findByText(rc.authSignIn)).toBeInTheDocument();
-    expect(screen.queryByText(rc.newBooking)).toBeNull();
-  });
-  it('a refused re-check keeps the start time, so the 10-minute wait is not restarted', async () => {
-    const started = Date.now() - NEW_BOOKING_AFTER_MS - 1000;
-    restore({ startedAt: started });
+  it('a refused re-check keeps the pointer and the panel (nothing is dropped)', async () => {
+    restore({ startedAt: 1 });
     route(() => createOk, () => ({ ok: false, code: 'RECOVERY_AUTH_REQUIRED' }));
     render(<Button />);
     fireEvent.click(await screen.findByText(rc.check));
     await waitFor(() => expect(mocks.authFetch).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText(rc.newBooking)).toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem(recoveryKey('single'))!).startedAt).toBe(started);
+    expect(await screen.findByText(rc.authSignIn)).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(recoveryKey('single'))!)).toMatchObject({ orderID: 'ORD-A', authRequired: true, startedAt: 1 });
   });
 });
