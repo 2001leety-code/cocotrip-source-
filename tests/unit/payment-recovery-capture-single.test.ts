@@ -593,3 +593,88 @@ describe('capturePaypalOrder — pickup/dropoff text (operator decisions C·2·4
     expect(String(lines[0][1])).not.toMatch(/evil|https?:/);
   });
 });
+
+describe('capturePaypalOrder — an old order that comes back after another order of the same booking was paid (2026-12-22, Astra 3rd review #1)', () => {
+  const LATER = 'OFFLINE-SINGLE-2';
+  const capLater = newCheckoutCapability();
+  const both = checkoutCookie('single', LATER, capLater.secret, { headers: { cookie } }).split(';')[0];
+  const approved = { status: 200, body: { id: ORDER, status: 'APPROVED' } };
+  function seedLater(paidAtMs: number, productType = 'airport_seoul_central') {
+    db.rows.set(`paypal_order_snapshots/${LATER}`, { productType, expectedUSD: '100.00', expectedCurrency: 'USD', recoveryDigest: capLater.digest, ownerUid: 'owner-uid' });
+    db.rows.set(`used_paypal_orders/${LATER}`, { finalized: true, captureVerified: { captureID: 'CAP-LATER', verifiedAtMs: paidAtMs } });
+  }
+  async function lostCharge() {
+    db.rows.set(`paypal_order_snapshots/${ORDER}`, { ...db.rows.get(`paypal_order_snapshots/${ORDER}`), createdAt: '2026-12-22T01:00:00.000Z' });
+    provider.push({ method: 'POST', throwName: 'TimeoutError' });
+    expect((await call(baseBody)).status).toBe(202);
+  }
+
+  it('the second order was paid after this one was made → the check only looks it up: no charge is sent, it stays "checking"', async () => {
+    await lostCharge();
+    seedLater(Date.parse('2026-12-22T01:05:00.000Z'));
+    provider.push({ method: 'GET', reply: approved }, { method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    const check = await call({ orderID: ORDER, reconcile: true }, { cookie: both });
+    expect(check.status).toBe(202);
+    expect(check.body).toMatchObject({ code: 'PAYMENT_RECOVERY_PENDING', paymentStatus: 'CAPTURE_UNKNOWN', orderID: ORDER });
+    expect(provider.calls.map((c) => c.method), 'only the lost first charge was ever sent').toEqual(['POST', 'GET']);
+    expect(db.rows.has(`bookings/${ORDER}`)).toBe(false);
+    expect(JSON.stringify(effects.alert.mock.calls)).toContain(LATER);
+  });
+
+  it('a paid order whose time is unknown counts as later (no second charge on a guess)', async () => {
+    await lostCharge();
+    seedLater(0);
+    provider.push({ method: 'GET', reply: approved }, { method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    expect((await call({ orderID: ORDER, reconcile: true }, { cookie: both })).status).toBe(202);
+    expect(provider.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
+  it('an order already captured at PayPal is still recorded (looking up is not refusing)', async () => {
+    await lostCharge();
+    seedLater(Date.parse('2026-12-22T01:05:00.000Z'));
+    provider.push({ method: 'GET', reply: { status: 200, body: completedOrder(ORDER, '100.00') } });
+    const check = await call({ orderID: ORDER, reconcile: true }, { cookie: both });
+    expect(check.status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ status: 'CONFIRMED' });
+  });
+
+  it.each([
+    ['paid before this order was made', Date.parse('2026-12-22T00:30:00.000Z'), 'airport_seoul_central'],
+    ['paid for another product', Date.parse('2026-12-22T01:05:00.000Z'), 'charter_dmz'],
+  ])('another order %s does not stop the check from finishing this charge', async (_case, paidAt, product) => {
+    await lostCharge();
+    seedLater(paidAt, product);
+    provider.push({ method: 'GET', reply: approved }, { method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    expect((await call({ orderID: ORDER, reconcile: true }, { cookie: both })).status).toBe(200);
+    expect(provider.calls.map((c) => c.method)).toEqual(['POST', 'GET', 'POST']);
+  });
+});
+
+describe('capturePaypalOrder — a guest order asked again carries no amount (2026-12-22, Astra 3rd review #2)', () => {
+  it('a guest order: the first answer shows the amount, a later check of the same order does not', async () => {
+    db.rows.set(`paypal_order_snapshots/${ORDER}`, { ...db.rows.get(`paypal_order_snapshots/${ORDER}`), ownerUid: null });
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    const first = await call(baseBody);
+    expect(first.body.data).toMatchObject({ amount: '100.00' });
+    const again = await call({ orderID: ORDER, reconcile: true });
+    expect(again.body).toMatchObject({ ok: true, finalized: true, data: { orderID: ORDER } });
+    expect(again.body.data).not.toHaveProperty('amount');
+  });
+
+  it('a guest order saved by a later check (its first answer was lost) carries no amount', async () => {
+    db.rows.set(`paypal_order_snapshots/${ORDER}`, { ...db.rows.get(`paypal_order_snapshots/${ORDER}`), ownerUid: null });
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    db.failNext('bookings/'); db.failNext('bookings/'); db.failNext('bookings/');
+    expect((await call(baseBody)).status).toBe(202);
+    const later = await call({ orderID: ORDER, reconcile: true });
+    expect(later.status).toBe(200);
+    expect(later.body.data).not.toHaveProperty('amount');
+  });
+
+  it('a member order keeps its amount for the member', async () => {
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    expect((await call(baseBody, { cookie, authorization: 'Bearer owner-uid' })).status).toBe(200);
+    const again = await call({ orderID: ORDER, reconcile: true }, { cookie, authorization: 'Bearer owner-uid' });
+    expect(again.body.data).toMatchObject({ amount: '100.00' });
+  });
+});

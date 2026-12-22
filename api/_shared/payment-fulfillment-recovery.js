@@ -382,6 +382,49 @@ export async function findPaidSameProduct({ db, req, productType, verifiedUid, c
   return paidSameResponse({ ack: current, dates: dates.sort(), refundPending });
 }
 
+/*
+ * 2026-12-22 Astra 3rd review #1 (KNOWN-RISKS §14): an old order of this browser that comes back after ANOTHER order of the same
+ *   booking was paid is only looked up — a same-order check never sends its charge. Two PayPal windows for one booking can both be
+ *   approved; if the first one's charge never reached PayPal and the guest then paid the second one, sending the first charge now
+ *   would take the money twice. "Same booking" = the same flow, and for single orders the same product. "After" = the other order's
+ *   payment was verified after this order was made. A time that is missing counts as after, and a failed read counts as found:
+ *   the order then stays "checking" (operators are alerted) instead of being charged on a guess.
+ */
+function timeMs(value) {
+  if (!value) return 0;
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string') { const parsed = Date.parse(value); return Number.isFinite(parsed) ? parsed : 0; }
+  if (value instanceof Date) return value.getTime();
+  if (typeof value.toMillis === 'function') { try { return Number(value.toMillis()) || 0; } catch { return 0; } }
+  if (typeof value.seconds === 'number') return value.seconds * 1000;
+  if (typeof value._seconds === 'number') return value._seconds * 1000;
+  return 0;
+}
+
+/** The orderID of a later-paid order of the same booking in this browser, or null. */
+export async function findLaterPaidOrder({ db, req, flow, orderID, snapshot }) {
+  const madeMs = timeMs(snapshot && snapshot.createdAt);
+  const product = normalProduct(snapshot && snapshot.productType);
+  for (const proof of readCheckoutEntries(req, flow)) {
+    if (proof.orderID === orderID) continue;
+    try {
+      const lockSnap = await db.collection(USED_ORDERS_COLLECTION).doc(proof.orderID).get();
+      const lock = lockSnap.exists ? lockSnap.data() || {} : null;
+      if (!lock || !lock.captureVerified) continue;
+      const otherSnap = await db.collection(SNAPSHOT_COLLECTION[flow]).doc(proof.orderID).get();
+      const other = otherSnap.exists ? otherSnap.data() || {} : null;
+      if (!other || !capabilityMatches(proof.secret, other.recoveryDigest)) continue;
+      if (flow === 'single' && normalProduct(other.productType) !== product) continue;
+      const paidMs = Number(lock.captureVerified.verifiedAtMs) || 0;
+      if (!madeMs || !paidMs || paidMs > madeMs) return proof.orderID;
+    } catch (error) {
+      console.warn('[payment-recovery] later-paid check failed — looking up only:', orderID, error.message);
+      return proof.orderID;
+    }
+  }
+  return null;
+}
+
 // ── Attempt record ───────────────────────────────────────────────────────────
 export function validateIntent(intent) {
   const cleaned = omitUndefined(JSON.parse(JSON.stringify(omitUndefined(intent))));
