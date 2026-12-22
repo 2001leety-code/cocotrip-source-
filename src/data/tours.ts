@@ -407,6 +407,12 @@ const TOURS_RAW: Tour[] = [
     tags: ['Popular', 'AI-Curated'],
     highlights: [
       { icon: 'Landmark', text: { ko: '경복궁·북촌한옥마을 포함', en: 'Gyeongbokgung · Bukchon Hanok Village', ja: '景福宮・北村韓屋村', zh: '景福宫·北村韩屋村' } },
+      // 2026-12-23: 화요일은 경복궁이 쉰다(한국관광공사 안내). 예약 전에 보이게 한다.
+      { icon: 'CalendarX', text: {
+        ko: '경복궁은 화요일에 쉽니다. 경복궁을 보시려면 다른 요일을 골라 주세요',
+        en: 'Gyeongbokgung is closed on Tuesdays. To see the palace, please pick another day',
+        ja: '景福宮は火曜日が休みです。ご覧になりたい方は別の曜日をお選びください',
+        zh: '景福宫周二休息。想参观请选择其他日期' } },
       { icon: 'ShoppingBag', text: { ko: '명동 쇼핑·먹거리 탐방', en: 'Myeongdong shopping & street food', ja: '明洞ショッピング＆屋台', zh: '明洞购物及街头美食' } },
       { icon: 'Sunset', text: { ko: '한강공원 일몰 감상', en: 'Han River park sunset', ja: '漢江公園の夕日', zh: '汉江公园日落' } },
       { icon: 'Shield', text: { ko: '톨비·주차비 전부 포함', en: 'Tolls · Parking — all included', ja: '通行料・駐車場 全込み', zh: '过路费·停车费全含' } },
@@ -433,10 +439,10 @@ const TOURS_RAW: Tour[] = [
         },
         entry_fee_krw: 3000,
         tip: {
-          ko: '수문장 교대식 09:30·11:00·13:00·14:00·15:00. 한복 대여 ₩15,000부터 (Add-on 가능).',
-          en: 'Guard ceremonies at 09:30, 11:00, 13:00, 14:00, 15:00. Hanbok rental from ₩15,000 (available as add-on).',
-          ja: '守門将交代式は09:30/11:00/13:00/14:00/15:00。韓服レンタル₩15,000～（オプション追加可）。',
-          zh: '守门将交代式 09:30·11:00·13:00·14:00·15:00。韩服租赁 ₩15,000 起（可作为附加选项）。',
+          ko: '수문장 교대식 10:00, 14:00 (화요일 쉼). 한복 대여 ₩15,000부터 (Add-on 가능).',
+          en: 'Guard ceremonies at 10:00 and 14:00 (not on Tuesdays). Hanbok rental from ₩15,000 (available as add-on).',
+          ja: '守門将交代式は10:00と14:00（火曜休み）。韓服レンタル₩15,000～（オプション追加可）。',
+          zh: '守门将交代仪式 10:00、14:00（周二休息）。韩服租赁 ₩15,000 起（可作为附加选项）。',
         },
       },
       {
@@ -770,6 +776,12 @@ const TOURS_RAW: Tour[] = [
     ],
     tags: ['History', 'Popular', 'AI-Curated'],
     highlights: [
+      // 2026-12-23: 손님이 못 들어가는 날을 예약 전에 알린다. 근거 = 파주시 DMZ 관광 안내, 한국관광공사 제3땅굴 안내.
+      { icon: 'CalendarX', text: {
+        ko: '제3땅굴과 도라산 전망대는 월요일, 평일 공휴일, 1월 1일, 설과 추석 연휴에 쉽니다. 다른 날을 골라 주세요',
+        en: 'The 3rd Tunnel and Dorasan Observatory are closed on Mondays, weekday public holidays, January 1, Seollal and Chuseok. Please pick another day',
+        ja: '第3トンネルと都羅山展望台は、月曜日、平日の祝日、1月1日、ソルラルと秋夕の連休は休みです。別の日をお選びください',
+        zh: '第三隧道和都罗山观景台在周一、工作日的公众假日、1月1日、春节和中秋假期休息，请选择其他日期' } },
       { icon: 'Flag', text: { ko: '임진각 평화공원', en: 'Imjingak Peace Park', ja: '臨津閣平和公園', zh: '临津阁和平公园' } },
       { icon: 'ArrowDown', text: { ko: '제3땅굴 내부 투어', en: '3rd Infiltration Tunnel interior tour', ja: '第3トンネル内部ツアー', zh: '第三地道内部参观' } },
       { icon: 'Train', text: { ko: '도라산 전망대·도라산역', en: 'Dorasan Observatory & Station', ja: '都羅山展望台・都羅山駅', zh: '都罗山观景台·都罗山站' } },
@@ -791,16 +803,16 @@ const TOURS_RAW: Tour[] = [
       zh: '南怡岛·春川一日游',
     },
     summary: {
-      ko: '드라마 촬영지 남이섬·닭갈비 맛집·소양강 스카이워크 — 드라마 팬 필수 코스',
-      en: 'Drama-famous Nami Island · Chuncheon Dakgalbi · Soyang River Skywalk — K-drama bucket list',
-      ja: 'ドラマ聖地ナミ島・春川タッカルビ・昭陽江スカイウォーク — K-ドラマファン必訪',
-      zh: '韩剧圣地南怡岛·春川辣炒鸡·昭阳江天空走廊 — 韩剧迷必去打卡',
+      ko: '드라마 촬영지 남이섬·쁘띠프랑스·춘천 닭갈비 — 드라마 팬 필수 코스',
+      en: 'Drama-famous Nami Island · Petite France · Chuncheon Dakgalbi — K-drama bucket list',
+      ja: 'ドラマ聖地ナミ島・プチフランス・春川タッカルビ — K-ドラマファン必訪',
+      zh: '韩剧圣地南怡岛·小法兰西·春川辣炒鸡 — 韩剧迷必去打卡',
     },
     description: {
-      ko: '겨울연가로 유명해진 낭만의 남이섬과 닭갈비·막국수로 유명한 춘천을 함께 즐기는 코스. 배편으로 남이섬에 입도해 메타세쿼이아 길을 산책하고, 소양강 스카이워크에서 강원도 절경을 감상한 뒤 정통 춘천 닭갈비로 마무리.',
-      en: "Combine the romance of Nami Island — made famous by the K-drama Winter Sonata — with Chuncheon's iconic Dakgalbi (spicy chicken). Ferry to Nami, walk the metasequoia-lined paths, enjoy the Soyang River Skywalk, then finish with authentic Chuncheon Dakgalbi.",
-      ja: '冬のソナタで有名になったロマンチックなナミ島と、タッカルビ・マッコクスで有名な春川を合わせて楽しむコース。船でナミ島に渡りメタセコイア並木を散歩、昭陽江スカイウォークで絶景を満喫し、本場の春川タッカルビでしめくくり。',
-      zh: '将因韩剧《冬季恋歌》而闻名的浪漫南怡岛与以辣炒鸡出名的春川完美结合。乘船登上南怡岛，漫步水杉小路，在昭阳江天空走廊欣赏江原道绝景，最后品尝正宗春川辣炒鸡。',
+      ko: '겨울연가로 유명해진 낭만의 남이섬과 닭갈비·막국수로 유명한 춘천을 함께 즐기는 코스. 배편으로 남이섬에 입도해 메타세쿼이아 길을 산책하고, 쁘띠프랑스에서 드라마 촬영지를 둘러본 뒤 정통 춘천 닭갈비로 마무리.',
+      en: "Combine the romance of Nami Island — made famous by the K-drama Winter Sonata — with Chuncheon's iconic Dakgalbi (spicy chicken). Ferry to Nami, walk the metasequoia-lined paths, stroll through Petite France, then finish with authentic Chuncheon Dakgalbi.",
+      ja: '冬のソナタで有名になったロマンチックなナミ島と、タッカルビ・マッコクスで有名な春川を合わせて楽しむコース。船でナミ島に渡りメタセコイア並木を散歩、プチフランスでドラマのロケ地を巡り、本場の春川タッカルビでしめくくり。',
+      zh: '将因韩剧《冬季恋歌》而闻名的浪漫南怡岛与以辣炒鸡出名的春川完美结合。乘船登上南怡岛，漫步水杉小路，再逛小法兰西的韩剧取景地，最后品尝正宗春川辣炒鸡。',
     },
     priceFrom: 220,
     currency: 'USD',
@@ -1113,7 +1125,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     { time: '08:30', name: { ko: '임진각 평화공원', en: 'Imjingak Peace Park', ja: '臨津閣平和公園', zh: '临津阁和平公园' }, stay_min: 60,
     lat: 37.8923, lng: 126.744,
       description: { ko: '분단의 상징 공원. 자유의 다리, 평화의 종, 망배단.', en: 'Park symbolizing division — Freedom Bridge, Peace Bell, Mangbaedan.', ja: '分断の象徴公園。自由の橋、平和の鐘、望拜壇。', zh: '分裂象征公园。自由之桥、和平之钟、望拜坛。' },
-      entry_fee_krw: 0, tip: { ko: '주차장 입구에서 통합 신청서 작성 (여권 지참).', en: 'Combo permit form at entrance (passport required).', ja: '入口で総合申請書記入（パスポート必須）。', zh: '入口处填写综合申请表（请带护照）。' } },
+      entry_fee_krw: 0, tip: { ko: '주차장 입구에서 통합 신청서 작성. 여권 원본이 꼭 있어야 합니다(사진이나 복사본은 안 됩니다). 입장권은 당일 현장에서만 팔아 일찍 매진될 수 있습니다.', en: 'Combo permit form at the entrance. Bring your original passport; photos and copies are not accepted. Tickets are sold on site only and can sell out early.', ja: '入口で総合申請書を記入。パスポートの原本が必要です（写真やコピーは不可）。入場券は当日現地販売のみで、早く売り切れることがあります。', zh: '在入口处填写综合申请表。必须携带护照原件，照片或复印件无效。门票仅当天现场出售，可能提前售罄。' } },
     { time: '10:00', name: { ko: '제3땅굴', en: '3rd Tunnel', ja: '第3トンネル', zh: '第三隧道' }, stay_min: 75,
     lat: 37.9166, lng: 126.6991,
       description: { ko: '북한이 판 침투 땅굴. 73m 아래 모노레일 또는 도보 진입.', en: 'North Korean infiltration tunnel; descend 73m by monorail or walking.', ja: '北朝鮮の侵入トンネル。73m下までモノレールまたは徒歩。', zh: '朝鲜挖的渗透隧道，可乘单轨或步行下73m。' },
@@ -1207,7 +1219,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     { time: '15:15', name: { ko: '광안리 해변', en: 'Gwangalli Beach', ja: '広安里ビーチ', zh: '广安里海滩' }, stay_min: 60, photo: '/Type1_부산 광안대교_한국관광공사 이범수_BTr8Za(1).jpg',
     lat: 35.1543, lng: 129.1205,
       description: { ko: '광안대교 전망 해변. SUP·요트 액티비티, 해변 카페 인기.', en: 'Beach with Gwangan Bridge view; SUP/yacht activities, café row.', ja: '広安大橋ビュービーチ。SUP·ヨット·カフェ。', zh: '可观广安大桥的海滩。SUP·游艇·咖啡馆。' },
-      entry_fee_krw: 0, tip: { ko: '저녁 야경 추천. 광안대교 라이트쇼 21시(주말).', en: 'Evening view recommended; bridge light show 21:00 (weekends).', ja: '夜景推奨。21時の橋ライトショー(週末)。', zh: '推荐傍晚夜景，21点桥梁灯光秀(周末)。' },
+      entry_fee_krw: 0, tip: { ko: '이 일정은 낮에 들릅니다. 다리 야경은 투어가 끝난 뒤 다시 오시면 좋습니다.', en: 'We stop here in the afternoon. For the bridge lit up at night, come back after the tour.', ja: 'この日程では昼間に立ち寄ります。橋の夜景はツアー後にもう一度どうぞ。', zh: '本行程在白天到访。想看大桥夜景，可在行程结束后再来。' },
       transit_from_prev: { method: 'car', minutes: 18, distance_km: 9 } },
     // 2026-12-12: 한국관광콘텐츠랩 1유형 HVJ220(해운대해수욕장·송현우·202607)을 받아 붙였다(운영자 허락 12/12). AI 사람 사진
     // ('/tourists/people-busan-haeundae.webp')은 12/11 에 뺐다. 2026-08-21 감사: '/부산/부산 (7).jpg' 는 자갈치 사진이었다.
@@ -1221,7 +1233,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
   'tour-multicity-3d': [
     { time: 'D1 09:30', name: { ko: '서울 — 경복궁', en: 'Day 1 — Gyeongbokgung', ja: 'D1 — 景福宮', zh: 'D1 — 景福宫' }, stay_min: 90,
     lat: 37.57861, lng: 126.97722,
-      description: { ko: '조선 정궁. 수문장 교대식 09:30. 한복 입장 무료.', en: 'Joseon main palace. Guard ceremony 09:30. Free entry in hanbok.', ja: '朝鮮正宮。9:30衛兵交代。韓服無料。', zh: '朝鲜正宫。9:30换岗仪式。韩服免费。' },
+      description: { ko: '조선 정궁. 수문장 교대식 10:00. 한복 입장 무료. 화요일은 쉽니다.', en: 'Joseon main palace. Guard ceremony 10:00. Free entry in hanbok. Closed on Tuesdays.', ja: '朝鮮正宮。10:00守門将交代式。韓服無料。火曜休み。', zh: '朝鲜正宫。10:00换岗仪式。韩服免费。周二休息。' },
       entry_fee_krw: 3000 },
     { time: 'D1 12:00', name: { ko: '서울 — 북촌·인사동', en: 'Day 1 — Bukchon & Insadong', ja: 'D1 — 北村·仁寺洞', zh: 'D1 — 北村·仁寺洞' }, stay_min: 150,
     lat: 37.5824, lng: 126.9859,

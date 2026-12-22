@@ -111,10 +111,10 @@ export const TOUR_SCENES: Record<string, TourScene[]> = {
         zh: '景福宫，朝鲜正宫的清晨',
       },
       body: {
-        ko: '조선 5대 궁궐 가운데 가장 규모가 큰 정궁, 경복궁에서 하루가 열린다. 수문장 교대식은 하루 다섯 차례 열리고, 한복을 입으면 입장료 없이 들어설 수 있다.',
-        en: "The day opens at Gyeongbokgung, the largest of Joseon's five grand palaces. The changing-of-the-guard ceremony runs five times a day, and hanbok gets you through the gate free of charge.",
-        ja: '朝鮮5大宮殿の中で最大規模を誇る正宮、景福宮で一日が始まる。守門将交代式は1日5回行われ、韓服を着れば入場料なしで入れる。',
-        zh: '一天从景福宫开始，这是朝鲜五大宫殿中规模最大的正宫。守门将交代仪式每日举行五次，穿韩服可免费入场。',
+        ko: '조선 5대 궁궐 가운데 가장 규모가 큰 정궁, 경복궁에서 하루가 열린다. 수문장 교대식은 하루 두 차례(10시, 14시) 열리고, 한복을 입으면 입장료 없이 들어설 수 있다.',
+        en: "The day opens at Gyeongbokgung, the largest of Joseon's five grand palaces. The changing-of-the-guard ceremony runs twice a day, at 10:00 and 14:00, and hanbok gets you through the gate free of charge.",
+        ja: '朝鮮5大宮殿の中で最大規模を誇る正宮、景福宮で一日が始まる。守門将交代式は1日2回（10時と14時）行われ、韓服を着れば入場料なしで入れる。',
+        zh: '一天从景福宫开始，这是朝鲜五大宫殿中规模最大的正宫。守门将交代仪式每日举行两次（10点和14点），穿韩服可免费入场。',
       },
     },
     {
