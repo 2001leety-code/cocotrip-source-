@@ -4,7 +4,7 @@ import { selectFoodMaterials, pickDailyMaterial, kstDayIndex } from '../../api/_
 // @ts-expect-error — ESM .js
 import { buildContentPrompt } from '../../api/_shared/contentPromptBuilder.js';
 // @ts-expect-error — ESM .js
-import { parseContentJson, sanitizeDraft, formatDraftMessage } from '../../api/_shared/contentDraftFormat.js';
+import { parseContentJson, sanitizeDraft, formatDraftDetail } from '../../api/_shared/contentDraftFormat.js';
 
 // 2026-06-10 마케팅 콘텐츠 직원 — 머지 전 로컬 검증($0). 순수함수만, Gemini X.
 
@@ -102,17 +102,14 @@ describe('sanitizeDraft — 식이주장 폐기 (SAFETY)', () => {
   });
 });
 
-describe('formatDraftMessage — 사실 카드 + graceful', () => {
+describe('formatDraftDetail — 어드민 카드 본문(평문)', () => {
   const m = selectFoodMaterials(FOOD)[0]; // 종로
-  it('정상 draft → 사실 카드 + variants + 발행 안내', () => {
-    const msg = formatDraftMessage(m, { variants: [{ hook: '감성', ko: '맛있다', en: 'Yummy' }], hashtags: ['#서울맛집'] });
-    expect(msg).toContain('종로 한식집');
-    expect(msg).toContain('맛있다');
-    expect(msg).toContain('발행은 직접');
+  it('사실 카드 + 모든 안 + 해시태그가 그대로 들어간다', () => {
+    const text = formatDraftDetail(m, { variants: [{ hook: '감성', ko: '맛있다 & 따뜻하다', en: 'Yummy' }, { hook: '정보', ko: '둘째 안', en: 'Second' }], hashtags: ['#서울맛집'] });
+    for (const part of ['종로 한식집', '4.8', 'ko: 맛있다 & 따뜻하다', 'en: Yummy', 'ko: 둘째 안', '#서울맛집']) expect(text).toContain(part);
+    expect(text).not.toMatch(/<b>|&amp;/); // 복사해서 바로 쓰는 글
   });
-  it('draft null(AI 실패) → 사실 카드 + 실패 안내 (throw 없음)', () => {
-    const msg = formatDraftMessage(m, null);
-    expect(msg).toContain('종로 한식집');     // 사실 카드는 코드가 렌더 = 항상
-    expect(msg).toContain('생성 실패');
+  it('draft null → 사실 카드만 (throw 없음)', () => {
+    expect(formatDraftDetail(m, null)).toContain('종로 한식집');
   });
 });

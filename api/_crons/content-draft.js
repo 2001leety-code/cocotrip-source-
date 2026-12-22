@@ -1,7 +1,9 @@
 /**
- * 마케팅 콘텐츠 직원 cron — 매일 아침 SNS 캡션 초안을 운영자 텔레그램으로. 자가운영 에이전시 P3.
+ * 마케팅 콘텐츠 직원 cron — 매일 아침 SNS 캡션 초안을 어드민 결정 카드로. 자가운영 에이전시 P3.
  *
- * 2026-06-10. 모닝브리핑과 동형: 순수함수(셀렉터·빌더·포맷) 분리 + cron 은 fetch+AI+발송만.
+ * 2026-12-22: 텔레그램으로 따로 보내지 않는다. 글 전체는 /admin/decisions 카드에 있고, 08:30 아침 요약이 건수만 알린다.
+ *
+ * 2026-06-10. 모닝브리핑과 동형: 순수함수(셀렉터·빌더·포맷) 분리 + cron 은 fetch+AI+저장만.
  * AI = 캡션 윤문 1회(최저가 gemini-3.5-flash-lite, 월 ~13원). 사실은 코드가 잠금 → 환각 3층 방어.
  *
  * 🔒 안전:
@@ -18,17 +20,15 @@ import { randomUUID } from 'node:crypto';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { initAdminDb } from '../_shared/firebase-admin.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
-import { isNotificationSuppressed } from '../_shared/preview-notification-policy.js';
-import { notifyOperatorLong } from '../_shared/operator-alerts.js';
 import { resolveGeminiModel } from '../_ai_core/geminiModelResolver.js';
 import { selectFoodMaterials, pickDailyMaterial, kstDayIndex } from '../_shared/contentDraftSelector.js';
 import { buildContentPrompt } from '../_shared/contentPromptBuilder.js';
-import { parseContentJson, sanitizeDraft, formatDraftMessage } from '../_shared/contentDraftFormat.js';
+import { parseContentJson, sanitizeDraft, formatDraftDetail } from '../_shared/contentDraftFormat.js';
 import { enqueueDecision } from '../_shared/decisionQueue.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-/** Gemini 1콜 — 캡션 초안 생성. 실패 시 null (graceful, 사실 카드만 발송). */
+/** Gemini 1콜 — 캡션 초안 생성. 실패 시 null (카드 없이 끝, 다음 실행에서 재시도). */
 async function generateDraft(material) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
@@ -101,13 +101,12 @@ export async function contentDraftTask() {
   const materials = selectFoodMaterials(foodIndex);
   const dayIndex = kstDayIndex(new Date());
   let material = pickDailyMaterial(materials, dayIndex);
-  if (!material) {
-    await notifyOperatorLong('todo', '📝 <b>오늘의 콘텐츠 초안</b>\n소재 없음 (데이터 수집 중).', { skipPrefix: true }).catch(() => {});
-    return { statusCode: 200, body: 'no-material' };
-  }
+  if (!material) return { statusCode: 200, body: 'no-material' };
 
   const db = initAdminDb('cron/content-draft');
-  const ref = db && typeof db.runTransaction === 'function' ? draftRef(db, dayIndex) : null;
+  // 저장할 곳이 없으면 AI 를 부르지 않는다(글을 볼 방법이 없는데 비용만 든다).
+  if (!db) return { statusCode: 503, body: 'no-db' };
+  const ref = typeof db.runTransaction === 'function' ? draftRef(db, dayIndex) : null;
   let useFallbackStorage = !ref;
   let draft = null;
   if (ref) {
@@ -118,7 +117,7 @@ export async function contentDraftTask() {
       material = claim.material;
     }
     if (claim.kind === 'generate') {
-      draft = await generateDraft(material); // null 이면 사실 카드만 (graceful)
+      draft = await generateDraft(material); // null 이면 카드 없이 끝
       await saveDraft(db, ref, material, draft, claim.ownerToken).catch((e) => console.error('[content-draft] Firestore 저장 실패:', e && e.message));
     }
     if (claim.kind === 'unavailable') {
@@ -126,13 +125,12 @@ export async function contentDraftTask() {
       useFallbackStorage = true;
     }
   } else {
-    draft = await generateDraft(material); // null 이면 사실 카드만 (graceful)
+    draft = await generateDraft(material); // null 이면 카드 없이 끝
   }
-  const msg = formatDraftMessage(material, draft);
 
-  // Firestore 보관 (admin 웹 조회용). 실패해도 텔레그램은 발송.
+  // Firestore 보관. 실패해도 결정 카드는 만든다.
   try {
-    if (db && useFallbackStorage) {
+    if (useFallbackStorage) {
       await db.collection('content_drafts').add({
         material, draft: draft || null, hasDraft: !!draft,
         createdAtMs: Date.now(), channel: 'instagram', published: false,
@@ -140,22 +138,22 @@ export async function contentDraftTask() {
     }
   } catch (e) { console.error('[content-draft] Firestore 저장 실패:', e && e.message); }
 
-  // P5 의사결정 큐: "발행 검토" 카드 enqueue (멱등=하루 1건). draft 가 있을 때만.
-  if (db && draft) await enqueueDecision(db, {
+  if (!draft) return { statusCode: 200, body: `no-draft (${material.name})` };
+
+  // P5 의사결정 큐: "발행 검토" 카드 enqueue (멱등=하루 1건). 글 전체는 detail 로 — 어드민에서 펼쳐 본다.
+  const card = await enqueueDecision(db, {
     type: 'content_publish',
     title: `오늘 콘텐츠 발행 검토 — ${material.name}`,
     summary: `${material.cityLabel}${material.dong ? ' ' + material.dong : ''} 맛집 캡션 초안 ${draft.variants.length}안. 검토 후 인스타 발행.`,
-    link: '/admin/decisions',
+    detail: formatDraftDetail(material, draft),
+    link: '',
     dedupeKey: `content-${dayIndex}`,
-  }).catch(() => {});
-
-  const result = await notifyOperatorLong('todo', msg, { skipPrefix: true });
-  if (isNotificationSuppressed(result)) return { statusCode: 200, body: 'suppressed', notification: result };
-  if (!result.ok) {
-    console.error('[content-draft] 텔레그램 발송 실패:', result.error);
-    return { statusCode: 500, body: `send-fail:${result.error || 'unknown'}` };
+  }).catch((e) => ({ ok: false, reason: e && e.message }));
+  if (!card || !card.ok) {
+    console.error('[content-draft] 결정 카드 저장 실패:', card && card.reason);
+    return { statusCode: 500, body: 'card-fail' };
   }
-  return { statusCode: 200, body: `sent (${material.name}, draft=${draft ? draft.variants.length : 0})` };
+  return { statusCode: 200, body: `saved (${material.name}, draft=${draft.variants.length})` };
 }
 
 export default async function vercelHandler(req, res) {
@@ -164,7 +162,7 @@ export default async function vercelHandler(req, res) {
   if (!auth.ok) return res.status(auth.status).json({ ok: false, code: 'AUTH_REQUIRED', error: auth.error });
   try {
     const r = await contentDraftTask();
-    return res.status(r.statusCode || 200).json({ ok: (r.statusCode || 200) < 400, body: r.body, ...(isNotificationSuppressed(r.notification) ? { notification: r.notification } : {}) });
+    return res.status(r.statusCode || 200).json({ ok: (r.statusCode || 200) < 400, body: r.body });
   } catch (e) {
     console.error('[content-draft] 실패:', e && e.message);
     return res.status(500).json({ error: e && e.message });

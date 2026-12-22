@@ -1,12 +1,14 @@
 /**
- * 수정팀(운영 감시원) cron — 매일 KST 08:45, 어제 데이터를 재검산해 이상을 의사결정 큐로.
+ * 수정팀(운영 감시원) cron — 매일 KST 08:20, 어제 데이터를 재검산해 이상을 의사결정 큐로.
  * 자가운영 에이전시 P2 심화. 모닝브리핑 동형(순수체크 분리 + cron 은 fetch+라우팅만). AI 0=$0.
  *
  * 🔒 안전: OPS_WATCHDOG_ENABLED='true' 일 때만. 🔴 **발견·분류만 자동, 수정/환불/배포 절대 자동 X**
  *   (코드에 update/refund/git/deploy 호출 0 — 유일한 prod 쓰기 = enqueueDecision 카드). 읽기전용 감사.
- *   critical = 즉시 텔레그램 / warning = 결정큐(+다음 아침 브리핑 📥) / blindspot = 카운트만.
+ *   critical = 즉시 텔레그램 / warning = 결정큐(10분 뒤 아침 요약에 실림) / blindspot = 카운트만.
+ *   2026-12-22: 교통·서비스 만료 안내(CAN_WAIT)는 critical 이어도 즉시 보내지 않고 결정큐 → 08:30 아침 요약으로.
+ *   결제 금액 이상·플랜 미인도·오류 폭증은 그대로 즉시. 결정큐 저장이 실패하면 CAN_WAIT 도 즉시 보낸다(사라지지 않게).
  *
- * cron-runner JOBS + vercel.json("45 23 * * *" = KST 08:45, 모닝브리핑 직후).
+ * cron-runner JOBS + vercel.json("20 23 * * *" = KST 08:20, 아침 요약 직전).
  */
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
@@ -22,6 +24,14 @@ import { SERVICE_REGISTRY } from '../_shared/serviceRegistry.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** 아침 요약까지 기다려도 되는 종류. 여기 없는 종류(새로 생기는 것 포함)는 critical 이면 즉시 보낸다. */
+const CAN_WAIT = new Set(['transit-expiry', 'transit-quota', 'service-renewal']);
+
+/** 즉시 텔레그램으로 보낼 finding. saved = 결정큐에 남은(이미 있던 것 포함) finding 집합. */
+export function immediateFindings(findings, saved = new Set()) {
+  return findings.filter((f) => f.severity === 'critical' && !(CAN_WAIT.has(f.kind) && saved.has(f)));
+}
 
 /** 어제 KST 날짜 라벨 (dedupeKey 용). */
 function ymd(ms) {
@@ -83,13 +93,15 @@ async function opsWatchdogTask() {
 
   // 결정큐 카드 (멱등). 발견만 — 수정/환불 자동 X.
   let enq = 0;
+  const saved = new Set();
   for (const f of findings) {
     const r = await enqueueDecision(db, { ...cardFor(f, dateLabel), link: '/admin/decisions' }).catch(() => ({ ok: false }));
+    if (r && r.ok) saved.add(f);
     if (r && r.added) enq++;
   }
 
   // critical 즉시 텔레그램 (operator-alerts VALID_CATEGORIES='todo').
-  const crit = findings.filter((f) => f.severity === 'critical');
+  const crit = immediateFindings(findings, saved);
   if (crit.length > 0) {
     const lines = ['🛠️ <b>수정팀 — 즉시 확인 필요</b>', `📅 ${dateLabel} 감사`, ''];
     for (const f of crit.slice(0, 8)) lines.push(`🔴 ${esc(f.msg)}`);

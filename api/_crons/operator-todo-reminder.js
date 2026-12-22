@@ -1,8 +1,8 @@
 /**
  * CocoTripKR — 운영자 일일 To-do 알림 (PR-G)
  *
- * 매일 KST 10:00 (1회) 실행.
- * vercel.json crons 에서 cron-runner 가 dispatch.
+ * 2026-12-22: 예약 실행(KST 10:00)을 껐다. 건수는 08:30 아침 요약(morning-briefing)이 한 통에 싣고,
+ * 건별 목록은 관리자 화면(/admin/decisions "챙길 일")이 dryRun 으로 읽는다. 이 job 은 수동 실행용으로 남는다.
  *
  * 검출 항목 (각 컬렉션별):
  *   a) bookings.couponWarning 가 있는 booking — 쿠폰 race fix 후 자동 환불 못한 케이스 (수동 환불)
@@ -449,6 +449,75 @@ export function buildMessage({
   return lines.join('\n').trimEnd();
 }
 
+/**
+ * 할 일 전부 모으기(발송 없음). 아침 요약(morning-briefing)과 이 job(수동 실행·관리자 화면)이 같이 쓴다.
+ * @returns {Promise<{ data: object, collectionMissing: string[] }>}
+ */
+export async function collectOperatorTodo(db) {
+  // 6 카테고리 병렬 fetch (Promise.allSettled — 일부 실패해도 진행)
+  const results = await Promise.allSettled([
+    fetchCouponWarnings(db),
+    fetchOverdueCSTickets(db),
+    fetchOverdueComplaints(db),
+    fetchUsersMissingOnboardingCoupons(db),
+    fetchUnprocessedBookings(db),
+    fetchUnprocessedRefunds(db),
+    fetchOverdueCharterInquiries(db),
+  ]);
+
+  const labels = ['couponWarnings', 'cs_tickets', 'plan_complaints', 'users', 'unprocessedBookings', 'refundRequests', 'charterInquiries'];
+  const collectionMissing = [];
+  const data = {};
+
+  results.forEach((r, i) => {
+    const label = labels[i];
+    if (r.status === 'fulfilled') {
+      data[label] = r.value.items || [];
+      if (label === 'unprocessedBookings') {
+        data.unprocessedStaleCount = Number(r.value.staleCount) || 0;
+        data.staleItems = Array.isArray(r.value.staleItems) ? r.value.staleItems : [];
+        data.scanIncomplete = r.value.scanIncomplete === true;
+      }
+      if (r.value.skipped) collectionMissing.push(label);
+    } else {
+      data[label] = [];
+      collectionMissing.push(label);
+      console.warn(`[operator-todo] ${label} fetch rejected:`, r.reason?.message);
+    }
+  });
+
+  return { data, collectionMissing };
+}
+
+const ref = (v) => String(v || '-');
+
+/**
+ * 할 일을 요약·화면용 묶음으로. 0건인 묶음은 뺀다.
+ *   label = 아침 요약과 디스코드 사본이 같이 쓰는 이름표(discord-safe-text.js STAT_LABELS).
+ *   lines = 관리자 화면에서만 보는 건별 줄(번호·경과 시간). 이메일·이름은 넣지 않는다.
+ */
+export function groupOperatorTodo(data = {}) {
+  const list = (key) => (Array.isArray(data[key]) ? data[key] : []);
+  return [
+    { key: 'refundRequests', label: '환불 요청 미처리', count: list('refundRequests').length,
+      lines: list('refundRequests').map((r) => `${ref(r.bookingRef)} · $${r.amountUSD} · ${r.ageHours}시간 지남`) },
+    { key: 'couponWarnings', label: '수동 환불 대상', count: list('couponWarnings').length,
+      lines: list('couponWarnings').map((w) => `${ref(w.bookingRef)} · $${w.amountUSD}`) },
+    { key: 'unprocessedBookings', label: '바우처 처리 누락', count: list('unprocessedBookings').length,
+      lines: list('unprocessedBookings').map((b) => `${ref(b.orderID)} · $${b.amountUSD} · ${b.ageHours}시간 지남`) },
+    { key: 'charterInquiries', label: '미답변 차터 문의', count: list('charterInquiries').length,
+      lines: list('charterInquiries').map((c) => `${ref(c.inquiryId)} · ${c.vehicle} · ${c.eventDate} · ${c.ageHours}시간 지남`) },
+    { key: 'cs_tickets', label: '미답변 문의', count: list('cs_tickets').length,
+      lines: list('cs_tickets').map((t) => `${ref(t.ticketId)} · ${t.ageHours}시간 지남`) },
+    { key: 'plan_complaints', label: '미응답 일정 신고', count: list('plan_complaints').length,
+      lines: list('plan_complaints').map((c) => `${ref(c.complaintId)} · ${c.reason} · ${c.ageHours}시간 지남`) },
+    { key: 'users', label: '가입 쿠폰 못 받은 회원', count: list('users').length,
+      lines: list('users').map((u) => ref(u.uid)) },
+    { key: 'stale', label: '오래된 미처리 예약', count: Number(data.unprocessedStaleCount) || 0,
+      lines: list('staleItems').map((b) => `${ref(b.orderID)} · $${b.amountUSD} · ${Math.round((Number(b.ageHours) || 0) / 24)}일 지남`) },
+  ].filter((g) => g.count > 0);
+}
+
 // ── 메인 ─────────────────────────────────────────────────────────────
 export const operatorTodoTask = async (dryRun = false) => {
   console.log('[operator-todo] 시작 (dryRun=' + dryRun + ')');
@@ -461,37 +530,7 @@ export const operatorTodoTask = async (dryRun = false) => {
   }
 
   try {
-    // 6 카테고리 병렬 fetch (Promise.allSettled — 일부 실패해도 진행)
-    const results = await Promise.allSettled([
-      fetchCouponWarnings(db),
-      fetchOverdueCSTickets(db),
-      fetchOverdueComplaints(db),
-      fetchUsersMissingOnboardingCoupons(db),
-      fetchUnprocessedBookings(db),
-      fetchUnprocessedRefunds(db),
-      fetchOverdueCharterInquiries(db),
-    ]);
-
-    const labels = ['couponWarnings', 'cs_tickets', 'plan_complaints', 'users', 'unprocessedBookings', 'refundRequests', 'charterInquiries'];
-    const collectionMissing = [];
-    const data = {};
-
-    results.forEach((r, i) => {
-      const label = labels[i];
-      if (r.status === 'fulfilled') {
-        data[label] = r.value.items || [];
-        if (label === 'unprocessedBookings') {
-          data.unprocessedStaleCount = Number(r.value.staleCount) || 0;
-          data.staleItems = Array.isArray(r.value.staleItems) ? r.value.staleItems : [];
-          data.scanIncomplete = r.value.scanIncomplete === true;
-        }
-        if (r.value.skipped) collectionMissing.push(label);
-      } else {
-        data[label] = [];
-        collectionMissing.push(label);
-        console.warn(`[operator-todo] ${label} fetch rejected:`, r.reason?.message);
-      }
-    });
+    const { data, collectionMissing } = await collectOperatorTodo(db);
 
     const msg = buildMessage({
       couponWarnings: data.couponWarnings,
@@ -531,7 +570,7 @@ export const operatorTodoTask = async (dryRun = false) => {
     if (dryRun) {
       return {
         statusCode: 200,
-        body: { ok: true, dryRun: true, totalCount, message: msg, counts: {
+        body: { ok: true, dryRun: true, totalCount, message: msg, groups: groupOperatorTodo(data), counts: {
           couponWarnings: data.couponWarnings?.length || 0,
           cs_tickets: data.cs_tickets?.length || 0,
           plan_complaints: data.plan_complaints?.length || 0,

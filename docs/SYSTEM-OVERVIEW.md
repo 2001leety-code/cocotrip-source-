@@ -137,7 +137,7 @@ ai-planner-full.js (307L, maxDuration=800)
 
 | Job | Schedule | Purpose |
 |-----|----------|---------|
-| `daily-report` | `0 22 * * *` | 일일 매출 + 신규 booking 텔레그램 |
+| `morning-briefing` | `30 23 * * *` | 아침 요약 한 통 (KST 08:30). `daily-report`·`operator-todo-reminder` 는 2026-12-22 부터 수동 실행만 |
 | `refund-reminder` | `0 23 * * *` | 환불 가능 시간 임박 알림 |
 | `dispatch-timeout-sweep` | `*/5 * * * *` | 만료된 dispatch_messages 정리 (10분 expiry) |
 

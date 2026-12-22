@@ -15,9 +15,13 @@ export const TRANSIT_SERVICES = {
 /** 플랜 1개당 평균 교통 API 호출 수 (메모리 deep-research 실측). 한도 사용량 추정용. */
 export const CALLS_PER_PLAN = 18.8;
 
-/** 현재 활성 provider 서비스 키 (env 기반). 기본 odsay. TMAP은 TMAP_PAID=true 면 유료로 간주. */
+/**
+ * 현재 활성 provider 서비스 키 (env 기반). 기본 odsay.
+ * 2026-12-22: 코코트립 TMAP 은 쓴 만큼 내는 요금제(매달 자동결제)다. 하루 10건 무료 한도가 없는데도 "132회 / 10회 초과"
+ *   경고가 매일 나가서, TMAP 은 기본 유료로 본다. 정말 무료 요금제로 되돌리면 TMAP_PAID=false.
+ */
 export function activeServiceKey(env = process.env) {
   const p = String(env.TRANSIT_PROVIDER || 'odsay').trim().toLowerCase();
-  if (p === 'tmap') return env.TMAP_PAID === 'true' ? 'tmap_paid' : 'tmap_free';
+  if (p === 'tmap') return env.TMAP_PAID === 'false' ? 'tmap_free' : 'tmap_paid';
   return 'odsay';
 }
