@@ -27,6 +27,7 @@
 
 import { isPreviewSuppressed, operatorSuppressedReceipt } from './preview-notification-policy.js';
 import { deliverOperatorAlert } from './notify.js';
+import { ownerAlertKindForCategory, withOwnerAlert } from './owner-alerts.js';
 
 const TELEGRAM_API = 'https://api.telegram.org';
 
@@ -70,11 +71,11 @@ function withPrefix(category, body, options) {
 
 /** 주 길 스위치(notify.js). 디스코드가 주 길이면 { ok, category, delivery, error? } 를 돌려준다. */
 async function deliver(category, text, telegram) {
-  const result = await deliverOperatorAlert({
+  const result = await withOwnerAlert(ownerAlertKindForCategory(category), () => deliverOperatorAlert({
     discordText: text,
     telegramReady: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
     telegram,
-  });
+  }));
   return { category, ...result };
 }
 

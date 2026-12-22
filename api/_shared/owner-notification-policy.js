@@ -1,5 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
 
+import { OWNER_ALERT_KINDS } from './owner-alerts.js';
+
 export const OWNER_PUSH_URL = '/admin/ai-center';
 const SOURCE_BASE_FIELDS = ['createdAt', 'status', 'isTest', 'testMode'];
 export const OWNER_SOURCES = Object.freeze([
@@ -17,13 +19,29 @@ export const OWNER_SOURCES = Object.freeze([
   // lack this marker and are intentionally never backfilled into owner push.
   { name: 'chat_sessions', timeField: 'ownerNotificationAt', numericTime: false, introducedVersion: 2,
     fields: ['ownerNotificationAt', 'ownerNotificationEligible'] },
+  // Urgent operator events (owner-alerts.js). The row is a kind and a time, nothing else.
+  { name: 'owner_alerts', timeField: 'createdAtMs', numericTime: true, introducedVersion: 3, fields: ['createdAtMs', 'kind'] },
 ]);
+/** Bump with every new source. The control row records it, so a deployment older than the row refuses to run. */
+export const OWNER_SOURCE_SCHEMA_VERSION = 3;
 export const OWNER_SOURCE_FIELDS = Object.freeze([...new Set(OWNER_SOURCES.flatMap((spec) => spec.fields))]);
 const COPY = Object.freeze({
-  ko: { title: 'CocoTrip 운영 알림', booking: '새 예약이 접수되었습니다. 운영센터에서 확인하세요.', inquiry: '새 문의가 접수되었습니다. 운영센터에서 확인하세요.' },
-  en: { title: 'CocoTrip operations', booking: 'A new reservation was received. Check the operations center.', inquiry: 'A new inquiry was received. Check the operations center.' },
-  ja: { title: 'CocoTrip 運営通知', booking: '新しい予約を受け付けました。運営センターでご確認ください。', inquiry: '新しいお問い合わせを受け付けました。運営センターでご確認ください。' },
-  zh: { title: 'CocoTrip 运营通知', booking: '收到新预约，请在运营中心查看。', inquiry: '收到新咨询，请在运营中心查看。' },
+  ko: { title: 'CocoTrip 운영 알림', booking: '새 예약이 접수되었습니다. 운영센터에서 확인하세요.', inquiry: '새 문의가 접수되었습니다. 운영센터에서 확인하세요.',
+    cancellation: '예약이 취소되었습니다. 운영센터에서 확인하세요.', refund: '예약 취소·환불이 처리되었습니다. 운영센터에서 확인하세요.',
+    payment_issue: '결제나 예약 처리에 확인할 문제가 생겼습니다. 운영센터에서 확인하세요.',
+    booking_change: '예약 내용이 변경되었습니다. 운영센터에서 확인하세요.', driver_unassigned: '기사님이 정해지지 않은 예약이 있습니다. 배차를 확인하세요.' },
+  en: { title: 'CocoTrip operations', booking: 'A new reservation was received. Check the operations center.', inquiry: 'A new inquiry was received. Check the operations center.',
+    cancellation: 'A reservation was cancelled. Check the operations center.', refund: 'A cancellation and refund was processed. Check the operations center.',
+    payment_issue: 'A payment or reservation problem needs checking. Check the operations center.',
+    booking_change: 'A reservation was changed. Check the operations center.', driver_unassigned: 'A reservation has no driver yet. Check dispatch.' },
+  ja: { title: 'CocoTrip 運営通知', booking: '新しい予約を受け付けました。運営センターでご確認ください。', inquiry: '新しいお問い合わせを受け付けました。運営センターでご確認ください。',
+    cancellation: '予約がキャンセルされました。運営センターでご確認ください。', refund: '予約のキャンセル・返金が処理されました。運営センターでご確認ください。',
+    payment_issue: '決済または予約処理に確認が必要な問題があります。運営センターでご確認ください。',
+    booking_change: '予約内容が変更されました。運営センターでご確認ください。', driver_unassigned: '運転手が未定の予約があります。配車をご確認ください。' },
+  zh: { title: 'CocoTrip 运营通知', booking: '收到新预约，请在运营中心查看。', inquiry: '收到新咨询，请在运营中心查看。',
+    cancellation: '有预约被取消，请在运营中心查看。', refund: '预约取消及退款已处理，请在运营中心查看。',
+    payment_issue: '付款或预约处理出现问题，请在运营中心查看。',
+    booking_change: '预约内容已更改，请在运营中心查看。', driver_unassigned: '有预约尚未安排司机，请确认派车。' },
 });
 const HEX = /^[a-f0-9]{64}$/;
 const value = (input) => typeof input === 'string' ? input.trim() : '';
@@ -135,6 +153,7 @@ export function isOwnerSourceCandidate(source, data) {
       && (data.channel !== 'whatsapp' || (data.whatsappPolicyVersion === 1 && HEX.test(data.whatsappSessionId)));
   }
   if (source === 'chat_sessions') return data.ownerNotificationEligible === true;
+  if (source === 'owner_alerts') return OWNER_ALERT_KINDS.includes(data.kind);
   if (data.isTest === true || data.testMode === true || data.paypalEnvironment === 'sandbox') return false;
   const status = value(data.status).toLowerCase();
   return source === 'charter_inquiries' || source === 'cs_tickets'
@@ -147,13 +166,14 @@ export function eventFromSource(source, id, data) {
   if (['charter_inquiries', 'cs_tickets', 'external_inbox_messages', 'chat_sessions'].includes(source)) {
     return { kind: 'inquiry', eventKey: ownerHash('inquiry', source, id) };
   }
+  if (source === 'owner_alerts') return { kind: data.kind, eventKey: ownerHash('alert', id) };
   const canonical = source === 'bookings' ? data.parentOrderID || data.bookingRef || id : data.bookingRef || id;
   if (!validId(canonical)) return null;
   return { kind: 'booking', eventKey: ownerHash('booking', source === 'mood_bookings' ? 'mood' : 'web', canonical) };
 }
 
 export function ownerPayload(kind, eventKey, language) {
-  if (!['booking', 'inquiry'].includes(kind) || !HEX.test(eventKey) || !Object.hasOwn(COPY, language)) return null;
+  if (!['booking', 'inquiry', ...OWNER_ALERT_KINDS].includes(kind) || !HEX.test(eventKey) || !Object.hasOwn(COPY, language)) return null;
   const copy = COPY[language];
   return { title: copy.title, body: copy[kind], url: OWNER_PUSH_URL, tag: `owner-${eventKey}` };
 }

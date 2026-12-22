@@ -4,7 +4,7 @@ import { ownerSweepDiagnostic } from '../_shared/owner-notification-diagnostics.
 import { inspectVapidPair } from '../_shared/owner-vapid-diagnostics.js';
 import { reconnectOwnerNotificationDevice } from '../_shared/owner-notification-reconnect.js';
 import {
-  OWNER_SOURCES, eventFromSource, isOwnerSourceCandidate, isOwnerSourceId, openOwnerCursor, readOwnerNotificationConfig,
+  OWNER_SOURCES, OWNER_SOURCE_SCHEMA_VERSION, eventFromSource, isOwnerSourceCandidate, isOwnerSourceId, openOwnerCursor, readOwnerNotificationConfig,
   sealOwnerCursor, sourceTime, timeAtMs, timeToMs, ownerHash,
 } from '../_shared/owner-notification-policy.js';
 import { companyGmailInboxConfigForAccount, readCompanyGmailInboxConfigs } from '../_shared/company-gmail-inbox-registry.js';
@@ -20,7 +20,6 @@ const PAGE_SIZE = 10;
 const SEND_LIMIT = 3;
 const RUN_BUDGET_MS = 40_000;
 const SETTLE_MS = 30_000;
-const OWNER_SOURCE_SCHEMA_VERSION = 2;
 
 class OwnerSourceError extends Error {
   constructor(code) { super(code); this.code = code; }

@@ -18,7 +18,8 @@ export async function sendSingleOwnerPush(subscription, payload, config) {
     const { default: webpush } = await import('web-push');
     const response = await webpush.sendNotification(subscription, JSON.stringify(payload), {
       vapidDetails: { subject: config.subject, publicKey: config.publicKey, privateKey: config.privateKey },
-      timeout: 5000, TTL: 300,
+      // 폰이 잠들었거나 잠깐 꺼져 있어도 하루 안에 켜지면 받는다 (300초였을 때는 그 사이 알림이 사라졌다).
+      timeout: 5000, TTL: 86_400, urgency: 'high',
     });
     return response?.statusCode >= 200 && response.statusCode < 300 ? { outcome: 'accepted' } : { outcome: 'unknown' };
   } catch (error) {

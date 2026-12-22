@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- bounded Firestore transaction double. */
 import { createECDH } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { OWNER_SOURCES, openOwnerCursor, ownerHash, sealOwnerCursor, timeAtMs } from '../../api/_shared/owner-notification-policy.js';
+import { OWNER_SOURCES, OWNER_SOURCE_SCHEMA_VERSION, openOwnerCursor, ownerHash, sealOwnerCursor, timeAtMs } from '../../api/_shared/owner-notification-policy.js';
 import { OWNER_CONTROL_COLLECTION, OWNER_EVENT_COLLECTION, ownerEventId } from '../../api/_shared/owner-notification-delivery.js';
 import { ownerNotificationTestControlId } from '../../api/_shared/owner-notification-test.js';
 import { reconnectOwnerNotificationDevice } from '../../api/_shared/owner-notification-reconnect.js';
@@ -41,7 +41,7 @@ function cursorState(oldConfig: ReturnType<typeof config>) {
   const cursors = Object.fromEntries(OWNER_SOURCES.map((spec, index) => [spec.name,
     sealOwnerCursor({ time: timeAtMs(activatedAtMs + index, spec.numericTime), id: `event-${index}` }, oldConfig, spec.name)]));
   return { version: 1, scope: oldConfig.scope, deviceHash: ownerHash('device', oldDevice.record.endpoint,
-    oldDevice.record.keys.p256dh, oldDevice.record.keys.auth), sourceSchemaVersion: 2, activatedAtMs,
+    oldDevice.record.keys.p256dh, oldDevice.record.keys.auth), sourceSchemaVersion: OWNER_SOURCE_SCHEMA_VERSION, activatedAtMs,
     cursors, nextSource: 3, sourceHealth: { lastRunMs: activatedAtMs }, lockToken: '', lockUntilMs: 0 };
 }
 

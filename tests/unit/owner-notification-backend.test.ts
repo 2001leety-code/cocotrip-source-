@@ -203,6 +203,7 @@ describe('explicit owner-only activation and privacy policy', () => {
         ? { channel: 'email', accountId: 'company@example.invalid', receivedAtMs: EPOCH, sourceAtMs: EPOCH, expiresAtMs: EPOCH + 86_400_000 }
         : source.name === 'chat_sessions'
           ? { ownerNotificationEligible: true }
+          : source.name === 'owner_alerts' ? { kind: 'refund' }
           : { status: source.name.includes('inquiries') || source.name === 'cs_tickets' ? 'new' : 'confirmed' };
       const event = eventFromSource(source.name, PRIVATE, { ...data, name: PRIVATE, email: PRIVATE });
       const payload = ownerPayload(event.kind, event.eventKey, language);
@@ -298,6 +299,7 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     control.sourceSchemaVersion = 1;
     delete (control.cursors as Row).external_inbox_messages;
     delete (control.cursors as Row).chat_sessions;
+    delete (control.cursors as Row).owner_alerts;
     f.records.set('external_inbox_messages/old-receipt', {
       channel: 'email', accountId: 'cocotripkr@gmail.com', receivedAtMs: EPOCH - 1000, sourceAtMs: EPOCH - 1000, expiresAtMs: EPOCH + 86_400_000,
     });
@@ -308,6 +310,30 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     expect(f.send).not.toHaveBeenCalled();
     expect(Object.keys((f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`)?.cursors || {}) as Row))
       .toEqual(OWNER_SOURCES.map((source) => source.name));
+  });
+
+  it('adds urgent alerts to a schema 2 control without backfill, then sends only fixed text', async () => {
+    const f = fixture();
+    await f.run();
+    const control = f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`) as Row;
+    control.sourceSchemaVersion = 2;
+    delete (control.cursors as Row).owner_alerts;
+    f.records.set('owner_alerts/before-upgrade', { kind: 'refund', createdAtMs: EPOCH + 1000 });
+    f.setNow(EPOCH + 300_000);
+    expect((await f.run()).code).toBe('CHECKED');
+    expect(f.ledger()).toHaveLength(0);
+    expect(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`)?.sourceSchemaVersion).toBe(3);
+
+    f.records.set('owner_alerts/after-upgrade', { kind: 'refund', createdAtMs: EPOCH + 310_000, name: PRIVATE, email: PRIVATE });
+    f.setNow(EPOCH + 600_000);
+    expect((await f.run()).accepted).toBe(1);
+    expect(f.ledger()).toHaveLength(1);
+    const payload = JSON.stringify(f.send.mock.calls[0][1]);
+    expect(payload).toContain('환불');
+    expect(payload).not.toContain(PRIVATE);
+    f.setNow(EPOCH + 900_000);
+    await f.run();
+    expect(f.send).toHaveBeenCalledTimes(1);
   });
 
   it('treats a missing legacy cursor as corruption instead of silently skipping it', async () => {
@@ -835,7 +861,7 @@ describe('transport adapter and schedule contracts, with no external calls', () 
     const config = readOwnerNotificationConfig(environment());
     const payload = ownerPayload('booking', ownerHash('fake-event'), 'ko');
     expect(await sendSingleOwnerPush(subscription(), payload, config)).toEqual({ outcome: 'accepted' });
-    expect(transport.sendNotification).toHaveBeenCalledWith(subscription(), JSON.stringify(payload), expect.objectContaining({ timeout: 5000, TTL: 300 }));
+    expect(transport.sendNotification).toHaveBeenCalledWith(subscription(), JSON.stringify(payload), expect.objectContaining({ timeout: 5000, TTL: 86_400, urgency: 'high' }));
   });
   it.each([429, 500, 502, 503, 504])('bounded retry classification for HTTP %s without logging response text', async (statusCode) => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});

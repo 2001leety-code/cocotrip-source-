@@ -43,6 +43,7 @@ import { initAdminDb } from './firebase-admin.js';
 import { notify } from './notify.js';
 import { isPreviewSuppressed, operatorSuppressedReceipt } from './preview-notification-policy.js';
 import { logger } from './log.js';
+import { ownerAlertKindForKey } from './owner-alerts.js';
 // PR #421 (CZ2): consolidate escapeHtml helper. Telegram parse_mode=HTML only
 // needs &/</> escaping (no quote escape — attributes aren't part of the parse).
 import { escapeTelegram as escapeHtml } from './escape.js';
@@ -110,6 +111,8 @@ export async function throttledTelegramAlert({
     console.warn(`[telegram-throttle] LLM_COMPARE_OFFLINE — alert suppressed: ${String(key || '(no key)').slice(0, 80)}`);
     return { ok: true, alerted: false, suppressed: true };
   }
+  // 운영 앱에는 결제·환불·좌석 문제 key 만 알린다 — admin 채널로 오는 AI 일정 오류까지 폰을 울리지 않게.
+  const ownerAlert = ownerAlertKindForKey(key);
   if (!key || typeof key !== 'string') {
     // No key → can't dedup. Apply an in-memory throttle keyed on a stable
     // hash of the message so a runaway no-key caller can't flood the channel.
@@ -121,7 +124,7 @@ export async function throttledTelegramAlert({
       return { ok: true, alerted: false, throttled: true, fallback: true, error: 'no_key' };
     }
     logger.warn('[telegram-throttle] missing key — falling back to direct notify (in-memory throttled)');
-    await notify(channel, message);
+    await notify(channel, message, { ownerAlert });
     return { ok: true, alerted: true, fallback: true, error: 'no_key' };
   }
 
@@ -139,7 +142,7 @@ export async function throttledTelegramAlert({
       return { ok: true, alerted: false, throttled: true, fallback: true, error: 'no_admin_db' };
     }
     logger.warn(`[telegram-throttle] adminDb unavailable — direct notify (in-memory throttled, key=${key})`);
-    const r = await notify(channel, message);
+    const r = await notify(channel, message, { ownerAlert });
     return { ok: !!r.ok, alerted: true, fallback: true, error: 'no_admin_db' };
   }
 
@@ -192,7 +195,7 @@ export async function throttledTelegramAlert({
       return { ok: true, alerted: false, throttled: true, fallback: true, error: e.message };
     }
     logger.warn(`[telegram-throttle] transaction failed: ${e.message} — fail-open notify (in-memory throttled, key=${key})`);
-    const r = await notify(channel, message);
+    const r = await notify(channel, message, { ownerAlert });
     return { ok: !!r.ok, alerted: true, fallback: true, error: e.message };
   }
 
@@ -204,7 +207,7 @@ export async function throttledTelegramAlert({
     result.prevAccumulated > 0
       ? `${message}\n\n<i>(직전 5분 누적: ${result.prevAccumulated}건 — dedup key: <code>${escapeHtml(key)}</code>)</i>`
       : message;
-  const r = await notify(channel, finalMsg);
+  const r = await notify(channel, finalMsg, { ownerAlert });
   return { ok: !!r.ok, alerted: true, throttled: false, totalCount: 1 };
 }
 

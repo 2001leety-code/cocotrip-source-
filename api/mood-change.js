@@ -1186,7 +1186,7 @@ async function approveBookingChange({
         `${result.notification.oldAmountKRW.toLocaleString('ko-KR')}원 → ${result.notification.amountKRW.toLocaleString('ko-KR')}원`,
         `잔액 ${result.notification.newBalanceKRW.toLocaleString('ko-KR')}원`,
         `MOOD 확인: ${email}`,
-      ].join('\n'));
+      ].join('\n'), { ownerAlert: 'booking_change' });
     } catch (notifyError) {
       console.warn('[mood-change] approval notify failed:', notifyError && notifyError.message ? notifyError.message : notifyError);
     }
@@ -2195,7 +2195,7 @@ export default async function handler(req, res) {
             `${oldAmount}원 → ${newAmount}원 | 잔액 ${balance}원`,
             `사유: ${reason}`,
             `변경: ${email}`,
-          ].join('\n'));
+          ].join('\n'), { ownerAlert: 'booking_change' });
         }
       } catch (notifyError) {
         console.warn('[mood-change] notify failed:', notifyError && notifyError.message ? notifyError.message : notifyError);

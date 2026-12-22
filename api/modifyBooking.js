@@ -95,7 +95,7 @@ async function notifyTelegram(msg) {
   if (isPreviewSuppressed('telegram')) return operatorSuppressedReceipt('telegram', 'telegram');
   try {
     // 예약은 이미 바뀌었다 — 알림이 느려도 8초까지만 기다리고 손님에게 성공으로 답한다.
-    await within(8000, sendPlainOperatorAlert(msg));
+    await within(8000, sendPlainOperatorAlert(msg, { ownerAlert: 'booking_change' }));
   } catch (err) {
     console.error('[modifyBooking] telegram skipped:', err.message);
   }
