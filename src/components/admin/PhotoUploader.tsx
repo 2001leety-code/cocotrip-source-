@@ -66,6 +66,8 @@ export function PhotoUploader({
       return;
     }
 
+    // 여러 장을 올리는 동안 valueArr 는 처음 값 그대로라, 올라간 사진을 여기서 이어 붙인다 (마지막 한 장만 남지 않게).
+    let photos = valueArr;
     for (const file of fileArr) {
       const key = `${file.name}-${file.size}-${Date.now()}`;
       setProgressMap((m) => ({ ...m, [key]: 0 }));
@@ -73,8 +75,8 @@ export function PhotoUploader({
         const photo = await uploadTourPhoto(tourId, bucket, file, (pct) => {
           setProgressMap((m) => ({ ...m, [key]: pct }));
         });
-        const newArr = multiple ? [...valueArr, photo] : [photo];
-        updateValue(newArr);
+        photos = multiple ? [...photos, photo] : [photo];
+        updateValue(photos);
         toast.success(`업로드 완료: ${file.name}`);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : '업로드 실패');
@@ -175,7 +177,7 @@ export function PhotoUploader({
                 <button
                   type="button"
                   onClick={() => setEditingAlt({ photo: valueArr[0], index: 0 })}
-                  className="p-1.5 rounded-lg bg-[#181b22] shadow hover:bg-white/10"
+                  className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#181b22] shadow hover:bg-white/10"
                   title="Alt 편집"
                 >
                   <Edit2 className="w-3.5 h-3.5 text-slate-200" />
@@ -183,7 +185,7 @@ export function PhotoUploader({
                 <button
                   type="button"
                   onClick={() => handleDelete(0)}
-                  className="p-1.5 rounded-lg bg-[#181b22] shadow hover:bg-rose-400/15"
+                  className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#181b22] shadow hover:bg-rose-400/15"
                   title="삭제"
                 >
                   <Trash2 className="w-3.5 h-3.5 text-rose-300" />

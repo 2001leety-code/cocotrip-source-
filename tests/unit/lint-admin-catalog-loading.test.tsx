@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AdminProducts from '@/pages/AdminProducts';
@@ -45,6 +45,23 @@ beforeEach(() => {
   state.authLoading = false;
 });
 afterEach(cleanup);
+
+describe('상품 목록을 확인하지 못했을 때', () => {
+  const rows = (fromCache: boolean) => ({ docs: [], metadata: { fromCache } });
+  it.each([['읽기 실패', () => Promise.reject(new Error('unavailable'))], ['끊긴 채 받은 빈 목록', () => Promise.resolve(rows(true))]])(
+    '%s면 상품이 없다고 하지 않고, 기본 투어로 덮어쓰지 못하게 한다', async (_name, answer) => {
+      state.getDocs.mockImplementation(answer);
+      render(page(AdminProducts));
+      expect(await screen.findByRole('alert')).toHaveTextContent('상품이 없다는 뜻이 아닙니다');
+      expect(screen.queryByText('첫 상품 등록하기')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /기본 투어 가져오기/ }));
+      for (const button of screen.getAllByRole('button', { name: '가져오기' })) expect(button).toBeDisabled();
+      state.getDocs.mockImplementation(() => Promise.resolve(rows(false)));
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' })); });
+      expect(screen.getAllByRole('button', { name: '가져오기' })[0]).toBeEnabled();
+      expect(state.importStatic).not.toHaveBeenCalled();
+    });
+});
 
 describe('admin catalog auth refresh loading', () => {
   it('keeps product refresh visibly loading after auth returns', async () => {

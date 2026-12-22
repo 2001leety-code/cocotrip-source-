@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Send, CheckCircle, XCircle, AlertCircle, Shield, Clock, Search, Loader2 } from 'lucide-react';
-import { collection, query, orderBy, limit, onSnapshot, type Timestamp } from 'firebase/firestore';
+import { collection, query, orderBy, limit, type Timestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { adminErrorText } from '@/lib/adminErrorText';
+import { StaleNote } from '@/components/admin/StaleNote';
+import { liveCount, watchFresh, type LiveState } from '@/lib/watchFresh';
 
 type LogType = 'dispatch_sent' | 'inquiry_accepted' | 'inquiry_rejected' | 'inquiry_timeout' | 'pii_deleted';
 
@@ -59,6 +61,7 @@ export default function TelegramLogs() {
   const [logs, setLogs] = useState<TelegramLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [live, setLive] = useState<LiveState>('checking');
   const [filter, setFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
 
@@ -69,7 +72,7 @@ export default function TelegramLogs() {
       orderBy('sentAt', 'desc'),
       limit(100),
     );
-    const unsub = onSnapshot(
+    const unsub = watchFresh(
       q,
       (snap) => {
         const list: TelegramLogEntry[] = [];
@@ -90,6 +93,7 @@ export default function TelegramLogs() {
         setLogs(list);
         setLoading(false);
       },
+      setLive,
       (err) => {
         console.error('[TelegramLogs] listen error:', err);
         setError(adminErrorText(err));
@@ -143,6 +147,8 @@ export default function TelegramLogs() {
         </div>
       )}
 
+      <StaleNote state={live} hasOld={!loading} />
+
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
           { label: '발송 (대기)', value: counts.sent, color: 'text-blue-400' },
@@ -151,7 +157,7 @@ export default function TelegramLogs() {
           { label: '10분 초과', value: counts.expired, color: 'text-orange-400' },
         ].map((s, i) => (
           <div key={i} className="bg-[#181b22] border border-white/[0.08] rounded-xl p-3 text-center">
-            <div className={`text-xl font-bold ${s.color}`}>{s.value}</div>
+            <div className={`text-xl font-bold ${s.color}`}>{live === 'live' ? s.value : liveCount(live, 0)}</div>
             <div className="text-xs text-slate-400 mt-0.5">{s.label}</div>
           </div>
         ))}
@@ -165,7 +171,7 @@ export default function TelegramLogs() {
         ) : filtered.length === 0 ? (
           <div className="text-center py-12 text-slate-400 text-sm">
             <AlertCircle className="w-8 h-8 mx-auto mb-2 opacity-40" />
-            {logs.length === 0 ? '아직 배차 기록이 없습니다.' : '필터 조건에 맞는 기록 없음'}
+            {live !== 'live' ? (live === 'failed' ? '불러오지 못했습니다.' : '서버에 확인하는 중입니다.') : logs.length === 0 ? '아직 배차 기록이 없습니다.' : '필터 조건에 맞는 기록 없음'}
           </div>
         ) : (
           filtered.map((log, idx) => {

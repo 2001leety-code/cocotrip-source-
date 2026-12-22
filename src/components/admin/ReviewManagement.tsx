@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Star, Award, MessageCircle, Clock, AlertCircle, Loader2, Plus, X, ArrowRight } from 'lucide-react';
-import { collection, query, where, orderBy, limit, onSnapshot, addDoc, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, orderBy, limit, addDoc, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { StaleNote } from '@/components/admin/StaleNote';
-import { watchFresh } from '@/lib/watchFresh';
+import { liveCount, watchFresh, type LiveState } from '@/lib/watchFresh';
+import { OPEN_CS_STATUSES } from '../../../api/_shared/cs-ticket-status.js';
 
 type CSPriority = 'low' | 'medium' | 'high' | 'critical';
 type CSTicketStatus = 'open' | 'in_progress' | 'resolved';
@@ -25,9 +26,16 @@ interface CSTicket {
   planId?: string;
   createdAt?: number;
   resolvedAt?: number;
+  /** 상태가 비어 있어 '끝나지 않은 문의' 조회에 걸리지 않는 옛 문의. */
+  unmarked?: boolean;
 }
 
-const OPEN_STATUSES: CSTicketStatus[] = ['open', 'in_progress'];
+/** 저장된 상태를 화면의 세 칸으로. pending 과 상태가 빈 문의도 아직 끝나지 않았다. */
+function columnFor(raw: unknown): CSTicketStatus {
+  const status = String(raw || 'open').toLowerCase();
+  if (status === 'in_progress') return 'in_progress';
+  return OPEN_CS_STATUSES.includes(status) ? 'open' : 'resolved';
+}
 const PRIORITY_RANK: Record<CSPriority, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 const PRIORITY_LABEL: Record<CSPriority, string> = { critical: '매우 급함', high: '급함', medium: '보통', low: '낮음' };
 
@@ -117,7 +125,8 @@ function toTicket(id: string, data: Record<string, unknown>): CSTicket {
     customer: String(data.customer || ''),
     issue: String(data.issue || ''),
     priority: (String(data.priority || '') in PRIORITY_RANK ? data.priority : 'medium') as CSPriority,
-    status: (data.status || 'open') as CSTicketStatus,
+    status: columnFor(data.status),
+    unmarked: !data.status,
     notes: data.notes as string | undefined,
     planId: (data.planId as string | undefined) || undefined,
     createdAt: tsToMs(data.createdAt),
@@ -129,20 +138,26 @@ export default function ReviewManagement() {
   const [reviews, setReviews] = useState<ReviewEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reviewsLive, setReviewsLive] = useState<LiveState>('checking');
   const [csFilter, setCsFilter] = useState<string>('all');
   // 끝나지 않은 문의는 개수 제한 없이 따로 읽는다. 최근 100건만 읽으면 오래 걸리는 환불 문의가 목록에서 사라졌다.
   const [openTickets, setOpenTickets] = useState<CSTicket[]>([]);
   const [recentTickets, setRecentTickets] = useState<CSTicket[]>([]);
-  const [csState, setCsState] = useState<'loading' | 'ready' | 'failed'>('loading');
-  const [recentFailed, setRecentFailed] = useState(false);
-  const [csStale, setCsStale] = useState(false);
+  const [openLive, setOpenLive] = useState<LiveState>('checking');
+  const [recentLive, setRecentLive] = useState<LiveState>('checking');
+  const recentFailed = recentLive === 'failed';
   const [csReloadKey, setCsReloadKey] = useState(0);
   const csTickets = useMemo(() => {
-    const byId = new Map<string, CSTicket>();
-    // 상태는 따로 읽은 '끝나지 않은 문의' 가 더 정확하므로 나중에 덮는다.
-    for (const ticket of [...recentTickets, ...openTickets]) byId.set(ticket.id, ticket);
-    return [...byId.values()].sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || (b.createdAt || 0) - (a.createdAt || 0));
-  }, [openTickets, recentTickets]);
+    // 두 목록은 따로 끊길 수 있다. 끝났는지는 서버가 확인해 준 쪽만 믿고, 멈춘 목록의 옛 상태로 되살리지 않는다.
+    const recentOpen = recentTickets.filter((t) => t.status !== 'resolved');
+    const recentIds = new Set(recentTickets.map((t) => t.id));
+    const unresolved = openLive === 'live'
+      ? [...recentOpen.filter((t) => t.unmarked && recentLive === 'live'), ...openTickets]
+      : recentLive === 'live' ? [...openTickets.filter((t) => !recentIds.has(t.id)), ...recentOpen] : openTickets;
+    const openIds = new Set(unresolved.map((t) => t.id));
+    const resolved = recentTickets.filter((t) => t.status === 'resolved' && !openIds.has(t.id));
+    return [...unresolved, ...resolved].sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || (b.createdAt || 0) - (a.createdAt || 0));
+  }, [openTickets, recentTickets, openLive, recentLive]);
 
   // 신규 티켓 모달
   const [showCsModal, setShowCsModal] = useState(false);
@@ -158,7 +173,7 @@ export default function ReviewManagement() {
       orderBy('createdAt', 'desc'),
       limit(50),
     );
-    const unsub = onSnapshot(
+    const unsub = watchFresh(
       q,
       (snap) => {
         const list: ReviewEntry[] = [];
@@ -166,6 +181,7 @@ export default function ReviewManagement() {
         setReviews(list);
         setLoading(false);
       },
+      setReviewsLive,
       (err) => {
         console.error('[ReviewManagement] reviews listen error:', err);
         setError(adminErrorText(err));
@@ -178,28 +194,16 @@ export default function ReviewManagement() {
   useEffect(() => {
     const tickets = collection(db, 'cs_tickets');
     const stopOpen = watchFresh(
-      query(tickets, where('status', 'in', OPEN_STATUSES)),
-      (snap, fresh) => {
-        setCsStale(!fresh);
-        if (!fresh && snap.empty) return;
-        setOpenTickets(snap.docs.map((d) => toTicket(d.id, d.data())));
-        setCsState('ready');
-      },
-      (err) => {
-        console.error('[ReviewManagement] open cs_tickets listen error:', err);
-        setCsState('failed');
-      },
+      query(tickets, where('status', 'in', [...OPEN_CS_STATUSES])),
+      (snap) => setOpenTickets(snap.docs.map((d) => toTicket(d.id, d.data()))),
+      setOpenLive,
+      (err) => console.error('[ReviewManagement] open cs_tickets listen error:', err),
     );
     const stopRecent = watchFresh(
       query(tickets, orderBy('createdAt', 'desc'), limit(100)),
-      (snap) => {
-        setRecentTickets(snap.docs.map((d) => toTicket(d.id, d.data())));
-        setRecentFailed(false);
-      },
-      (err) => {
-        console.error('[ReviewManagement] recent cs_tickets listen error:', err);
-        setRecentFailed(true);
-      },
+      (snap) => setRecentTickets(snap.docs.map((d) => toTicket(d.id, d.data()))),
+      setRecentLive,
+      (err) => console.error('[ReviewManagement] recent cs_tickets listen error:', err),
     );
     return () => { stopOpen(); stopRecent(); };
   }, [csReloadKey]);
@@ -288,6 +292,8 @@ export default function ReviewManagement() {
   }, [reviews]);
 
   const totalReviews = reviews.length;
+  const reviewValue = (value: number | string) => (reviewsLive === 'live' ? value : liveCount(reviewsLive, 0));
+  const noReviews = reviewsLive === 'live' ? '아직 리뷰 없음' : reviewsLive === 'failed' ? '불러오지 못했습니다' : '서버에 확인하는 중입니다';
   const avgAll = totalReviews > 0
     ? (reviews.reduce((s, r) => s + Number(r.rating || 0), 0) / totalReviews).toFixed(1)
     : '0.0';
@@ -300,13 +306,15 @@ export default function ReviewManagement() {
         </div>
       )}
 
+      <StaleNote state={reviewsLive} hasOld={!loading} />
+
       {/* KPI Row */}
       <div className="order-first grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
-          { label: '총 리뷰', value: error ? '확인 실패' : totalReviews, color: 'text-blue-400' },
-          { label: '평균 평점', value: error ? '확인 실패' : avgAll, color: 'text-[#FBBF24]' },
-          { label: '평가 기사', value: error ? '확인 실패' : driverRatings.length, color: 'text-purple-400' },
-          { label: '끝나지 않은 문의', value: csState === 'failed' ? '확인 실패' : csState === 'loading' ? '…' : csTickets.filter((t) => t.status !== 'resolved').length, color: 'text-red-400' },
+          { label: '총 리뷰', value: reviewValue(totalReviews), color: 'text-blue-400' },
+          { label: '평균 평점', value: reviewValue(avgAll), color: 'text-[#FBBF24]' },
+          { label: '평가 기사', value: reviewValue(driverRatings.length), color: 'text-purple-400' },
+          { label: '끝나지 않은 문의', value: openLive === 'live' ? csTickets.filter((t) => t.status !== 'resolved').length : liveCount(openLive, 0), color: 'text-red-400' },
         ].map((k, i) => (
           <div key={i} className="bg-[#181b22] border border-white/[0.08] rounded-xl p-3 text-center">
             <div className={`text-xl font-bold ${k.color}`}>
@@ -354,7 +362,7 @@ export default function ReviewManagement() {
             <Award className="w-4 h-4 text-[#FBBF24]" /> 대상별 평점 (TOP 10)
           </h3>
           {targetRatings.length === 0 ? (
-            <div className="text-center py-8 text-slate-400 text-xs">{error ? '불러오지 못했습니다' : loading ? '불러오는 중' : '아직 리뷰 없음'}</div>
+            <div className="text-center py-8 text-slate-400 text-xs">{noReviews}</div>
           ) : (
             <div className="space-y-3">
               {targetRatings.map((d) => (
@@ -387,7 +395,7 @@ export default function ReviewManagement() {
           </h3>
           {reviews.length === 0 ? (
             <div className="text-center py-8 text-slate-400 text-xs">
-              {loading ? <Loader2 className="w-5 h-5 animate-spin mx-auto" /> : error ? '불러오지 못했습니다' : '아직 리뷰 없음'}
+              {loading ? <Loader2 className="w-5 h-5 animate-spin mx-auto" /> : noReviews}
             </div>
           ) : (
             <div className="space-y-3 max-h-[480px] overflow-y-auto">
@@ -450,18 +458,18 @@ export default function ReviewManagement() {
           </div>
         </div>
 
-        <StaleNote stale={csStale && csState !== 'failed'} waiting={csState === 'loading'} />
-        {(csState === 'failed' || recentFailed) && (
+        {openLive !== 'failed' && !recentFailed && <StaleNote state={openLive === 'live' ? recentLive : openLive} hasOld={csTickets.length > 0} />}
+        {(openLive === 'failed' || recentFailed) && (
           <div role="alert" className="mb-3 rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-sm">
-            <p className="font-semibold text-rose-200">{csState === 'failed' ? '끝나지 않은 문의를 불러오지 못했습니다.' : '최근 문의를 불러오지 못했습니다.'}</p>
-            <p className="mt-1 text-[13px] text-white/70">{csState === 'failed' ? '문의가 없다는 뜻이 아닙니다.' : '아래 목록에 빠진 문의가 있을 수 있습니다.'}</p>
-            <button type="button" onClick={() => { setCsState('loading'); setRecentFailed(false); setCsReloadKey((key) => key + 1); }} className="mt-2 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">
+            <p className="font-semibold text-rose-200">{openLive === 'failed' ? '끝나지 않은 문의를 불러오지 못했습니다.' : '최근 문의를 불러오지 못했습니다.'}</p>
+            <p className="mt-1 text-[13px] text-white/70">{openLive === 'failed' ? '문의가 없다는 뜻이 아닙니다.' : '방금 끝낸 문의가 아래에 없을 수 있습니다.'}</p>
+            <button type="button" onClick={() => { setOpenLive('checking'); setRecentLive('checking'); setCsReloadKey((key) => key + 1); }} className="mt-2 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">
               다시 불러오기
             </button>
           </div>
         )}
-        {csTickets.length === 0 ? (csState !== 'ready' ? (
-          csState === 'loading' && <p role="status" className="py-8 text-center text-sm text-slate-400">불러오는 중입니다.</p>
+        {csTickets.length === 0 ? (openLive !== 'live' || recentLive !== 'live' ? (
+          openLive !== 'failed' && !recentFailed && <p role="status" className="py-8 text-center text-sm text-slate-400">서버에 확인하는 중입니다.</p>
         ) : (
           <div className="text-center py-8 text-slate-400 text-xs bg-[#111318] rounded-lg">
             <AlertCircle className="w-8 h-8 mx-auto mb-2 opacity-30" />
@@ -472,13 +480,14 @@ export default function ReviewManagement() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {(['open', 'in_progress', 'resolved'] as CSTicketStatus[]).map((status) => {
               const tickets = csTickets.filter((t) => t.status === status);
+              const columnLive = status === 'resolved' ? recentLive : openLive;
               if (csFilter !== 'all' && csFilter !== status) return null;
               return (
                 <div key={status} className="space-y-2">
                   <div className="flex items-center gap-2 mb-2">
                     <span className={`w-2 h-2 rounded-full ${status === 'open' ? 'bg-red-400' : status === 'in_progress' ? 'bg-yellow-400' : 'bg-emerald-400'}`} />
                     <span className={`text-xs font-bold ${STATUS_STYLE[status].color}`}>{STATUS_STYLE[status].label}</span>
-                    <span className="text-xs text-slate-400 bg-gray-800 px-1.5 py-0.5 rounded">{tickets.length}</span>
+                    <span className="text-xs text-slate-400 bg-gray-800 px-1.5 py-0.5 rounded">{columnLive === 'live' ? tickets.length : liveCount(columnLive, 0)}</span>
                   </div>
                   {tickets.map((t) => (
                     <div
@@ -513,8 +522,9 @@ export default function ReviewManagement() {
                         <span className="text-xs text-slate-400">{t.customer}</span>
                         {t.status !== 'resolved' && (
                           <button
+                            disabled={openLive !== 'live'}
                             onClick={() => advanceTicketStatus(t)}
-                            className="min-h-[44px] px-2 -mr-2 text-[13px] font-semibold text-violet-200 hover:underline flex items-center gap-0.5"
+                            className="disabled:opacity-40 min-h-[44px] px-2 -mr-2 text-[13px] font-semibold text-violet-200 hover:underline flex items-center gap-0.5"
                           >
                             {t.status === 'open' ? '처리 시작' : '해결 완료'} <ArrowRight className="w-3 h-3" />
                           </button>
@@ -528,7 +538,7 @@ export default function ReviewManagement() {
                     </div>
                   ))}
                   {tickets.length === 0 && csFilter === 'all' && (
-                    <div className="p-4 text-center text-slate-400 text-xs bg-[#111318] rounded-lg">없음</div>
+                    <div className="p-4 text-center text-slate-400 text-xs bg-[#111318] rounded-lg">{columnLive === 'live' ? '없음' : liveCount(columnLive, 0)}</div>
                   )}
                 </div>
               );

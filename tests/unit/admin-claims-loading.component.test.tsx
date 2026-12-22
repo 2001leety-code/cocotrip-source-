@@ -43,6 +43,7 @@ vi.mock('firebase/firestore', () => ({
   orderBy: () => ({ field: 'createdAt' }),
   onSnapshot: (
     source: { collectionName: string },
+    _options: unknown,
     next: (snapshot: Snapshot) => void,
     fail: (error: Error) => void,
   ) => {

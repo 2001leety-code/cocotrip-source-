@@ -31,10 +31,11 @@ vi.mock('firebase/firestore', () => {
     const docs = rows.map(([id, data]) => ({ id, data: () => data }));
     return { docs, size: docs.length, empty: docs.length === 0, forEach: (fn: (d: unknown) => void) => docs.forEach(fn) };
   };
-  const source = (q: { name: string }) => state.rows[q.name];
+  // 끝나지 않은 문의(where)와 최근 문의(limit)는 따로 끊길 수 있어 'cs_tickets:open' 으로 나눠 준다.
+  const source = (q: { name: string; filtered?: boolean }) => (q.filtered && state.rows[`${q.name}:open`]) || state.rows[q.name];
   return {
     collection: (_db: unknown, name: string) => ({ name }),
-    query: (c: unknown) => c, where: () => null, orderBy: () => null, limit: () => null, doc: () => ({}),
+    query: (c: object, ...parts: unknown[]) => ({ ...c, filtered: parts.includes('where') }), where: () => 'where', orderBy: () => null, limit: () => null, doc: () => ({}),
     onSnapshot: (q: { name: string }, ...rest: unknown[]) => {
       const [ok, fail] = rest.filter((arg) => typeof arg === 'function') as [(s: unknown) => void, (e: Error) => void];
       const send = () => {
@@ -166,6 +167,7 @@ describe('캘린더 상태 바꾸기', () => {
     render(<MemoryRouter initialEntries={['/admin/calendar?date=2027-02-03']}><AdminCalendar /></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: '취소로 바꾸기' }));
     expect(confirm.mock.calls[0][0]).toContain('[확정]에서 [취소]');
+    expect(confirm.mock.calls[0][0]).toContain('예약이 실제로 취소되지는 않습니다');
     expect(confirm.mock.calls[0][0]).toContain('환불과 손님 안내는');
     expect(screen.getByRole('button', { name: '확정으로 되돌리기' })).toBeInTheDocument();
     expect(screen.queryByText(/파기됨|정산 완료/)).not.toBeInTheDocument();
@@ -176,12 +178,93 @@ describe('캘린더 상태 바꾸기', () => {
     state.rows.bookings = 'fail';
     state.rows.calendar_blocks = [['X', { date: '2027-02-03', reason: '차량 정비' }]];
     render(<MemoryRouter initialEntries={['/admin/calendar?date=2027-02-03']}><AdminCalendar /></MemoryRouter>);
-    expect(screen.getByText('예약 건수 확인 실패')).toBeInTheDocument();
+    expect(screen.getByText('일정 건수 확인 실패')).toBeInTheDocument();
     expect(screen.getByText('아래 말고 다른 일정이 더 있을 수 있습니다.')).toBeInTheDocument();
   });
 });
 
+describe('캘린더 연결과 취소', () => {
+  const open = () => render(<MemoryRouter initialEntries={['/admin/calendar?date=2027-02-03']}><AdminCalendar /></MemoryRouter>);
+  const row = (id: string, extra: Record<string, unknown>): Row => [id, { tourDate: '2027-02-03', bookerName: id, productType: '가짜 투어', ...extra }];
+  const resend = () => act(() => state.resend.forEach((send) => send()));
+
+  it('연결이 끊기면 날짜 창 안에서 말하고, 0건이라 하지 않으며, 바꾸기와 지우기를 잠근다', () => {
+    vi.useFakeTimers();
+    state.rows.bookings = [row('A', { status: 'CONFIRMED' })];
+    open();
+    expect(screen.getByText('총 1건')).toBeInTheDocument();
+    state.offline = true;
+    resend();
+    act(() => { vi.advanceTimersByTime(3100); });
+    expect(screen.queryByText(/^총 \d+건$/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/서버와 연결이 끊겼습니다/)).toHaveLength(2); // 달력 위와 날짜 창 안
+    for (const name of ['취소로 바꾸기', '일정 삭제', '배차 입력']) expect(screen.getByRole('button', { name })).toBeDisabled();
+    state.offline = false;
+    resend();
+    expect(screen.getByRole('button', { name: '일정 삭제' })).toBeEnabled();
+  });
+
+  it('막아 둔 날짜만 확인되지 않아도 일정이 없다고 하지 않는다', () => {
+    state.rows.calendar_blocks = 'fail';
+    open();
+    expect(screen.queryByText('이 날짜에 일정이 없습니다.')).not.toBeInTheDocument();
+    expect(screen.queryByText('총 0건')).not.toBeInTheDocument();
+  });
+
+  it('결제 예약은 달력에서만 취소면 확인 필요로, 실제 취소·환불은 옛 표시와 상관없이 취소로 보인다', () => {
+    state.rows.bookings = [row('PAID', { status: 'CONFIRMED', adminStatus: 'cancelled' }), row('BACK', { status: 'REFUNDED', adminStatus: 'confirmed' })];
+    open();
+    expect(screen.getByText('취소 처리 확인 필요')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '모든 예약에서 취소·환불하기' })).toHaveAttribute('href', '/admin/all-bookings');
+    expect(screen.getAllByRole('button', { name: /되돌리기|바꾸기/ })).toHaveLength(1); // 환불된 예약에는 되살리는 버튼이 없다
+    expect(screen.getAllByRole('button', { name: '배차 입력' })).toHaveLength(1);
+  });
+
+  it('운영센터도 같은 기준으로 본다', () => {
+    const NOW = Date.parse('2026-12-23T14:00:00+09:00');
+    const at = (raw: Record<string, unknown>) => normalizeReservation('bookings', 'B', { tourDate: '2026-12-25', ...raw }, NOW);
+    expect(at({ status: 'CONFIRMED', adminStatus: 'cancelled' })).toMatchObject({ nextAction: '취소 처리 확인', actionRequired: true });
+    expect(at({ status: 'confirmed', adminStatus: 'cancelled', createdBy: 'admin' })).toMatchObject({ reservationStatus: 'canceled', actionRequired: false });
+    expect(at({ status: 'CANCELED', adminStatus: 'confirmed' }).actionRequired).toBe(false);
+  });
+});
+
 describe('예약 손님 문의 목록', () => {
+  const ticket = (id: string, status?: string): Row => [id, { bookingId: id, issue: `${id} 문의`, priority: 'medium', status }];
+  const resend = () => act(() => state.resend.forEach((send) => send()));
+  const openCount = () => screen.getByText('끝나지 않은 문의').previousElementSibling;
+
+  it('pending 과 상태가 빈 문의도 미해결로 세고 보여 준다', () => {
+    state.rows['cs_tickets:open'] = [ticket('P', 'pending')];
+    state.rows.cs_tickets = [ticket('P', 'pending'), ticket('OLD'), ticket('DONE', 'resolved')];
+    render(<ReviewManagement />);
+    expect(openCount()).toHaveTextContent('2');
+    expect(screen.getByText('P 문의')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /처리 시작/ })).toHaveLength(2);
+  });
+
+  it('최근 목록만 끊겼을 때 방금 끝낸 문의를 처리 중으로 되살리지 않는다', () => {
+    state.rows['cs_tickets:open'] = [ticket('T', 'in_progress'), ticket('U', 'open')];
+    state.rows.cs_tickets = [ticket('T', 'in_progress'), ticket('U', 'open')];
+    render(<ReviewManagement />);
+    expect(screen.getByText('T 문의')).toBeInTheDocument();
+    state.rows['cs_tickets:open'] = [ticket('U', 'open')];
+    state.rows.cs_tickets = 'fail';
+    resend();
+    expect(screen.queryByText('T 문의')).not.toBeInTheDocument();
+    expect(openCount()).toHaveTextContent('1');
+  });
+
+  it('서버 확인 전에는 상태를 바꾸지 못하고 개수를 말하지 않는다', () => {
+    state.rows.cs_tickets = [ticket('U', 'open')];
+    render(<ReviewManagement />);
+    expect(screen.getByRole('button', { name: /처리 시작/ })).toBeEnabled();
+    state.offline = true;
+    resend();
+    expect(screen.getByRole('button', { name: /처리 시작/ })).toBeDisabled();
+    expect(openCount()).toHaveTextContent('확인 중');
+  });
+
   it('읽기 실패를 0건으로 보이지 않는다', () => {
     state.rows.cs_tickets = 'fail';
     render(<ReviewManagement />);
@@ -218,6 +301,9 @@ describe('결제 화면', () => {
     state.offline = true;
     payments();
     expect(screen.queryByText('입금 확인 대기 중인 예약이 없습니다')).not.toBeInTheDocument();
+    expect(screen.getByText('확인 중')).toBeInTheDocument();
+    expect(screen.getByText('건수를 확인하는 중입니다')).toBeInTheDocument();
+    expect(screen.queryByText(/0건/)).not.toBeInTheDocument();
   });
 
   it('돈을 받은 예약에만 실결제라고 적고, 주소에 담긴 상태로 연다', () => {

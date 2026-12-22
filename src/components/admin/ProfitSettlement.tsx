@@ -1,11 +1,14 @@
 import { useState, useEffect, useMemo } from 'react';
 import { TrendingUp, TrendingDown, DollarSign, Receipt, Edit3, Check, Loader2, ChevronLeft, ChevronRight, FileSpreadsheet } from 'lucide-react';
-import { collection, query, where, onSnapshot, doc, setDoc, getDocs, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 // 손익 산수(매출/비용/순이익/마진/환율)는 순수 함수로 추출 — byte-identical (test/admin-financial-coverage).
 import { type CostRow, EMPTY_COST, enrichBooking, summarizeSettlement, DEFAULT_KRW_PER_USD } from '@/lib/profitSettlement';
 import { adminErrorText } from '@/lib/adminErrorText';
+import { joinLive, liveCount, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
+import { StaleNote } from '@/components/admin/StaleNote';
+import { bookingCancelState } from '../../../api/_shared/booking-cancel-state.js';
 
 interface BookingRow {
   bookingId: string;
@@ -38,16 +41,24 @@ export default function ProfitSettlement() {
   const [exporting, setExporting] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<CostRow>(EMPTY_COST);
+  const [costsReloadKey, setCostsReloadKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const [bookings, setBookings] = useState<BookingRow[]>([]);
   const [costs, setCosts] = useState<Map<string, CostRow>>(new Map());
   const [loadedMonth, setLoadedMonth] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [month, setMonth] = useState(() => formatYM(new Date()));
+  // 예약과 비용을 둘 다 서버에서 확인해야 손익을 말하고, 비용 입력과 회계 엑셀을 연다.
+  const [bookingsLive, setBookingsLive] = useState<LiveState>('checking');
+  const [costsLive, setCostsLive] = useState<LiveState>('checking');
+  const live = joinLive(bookingsLive, costsLive);
   const [requestedMonth, setRequestedMonth] = useState(month);
   if (requestedMonth !== month) {
     setRequestedMonth(month);
     setLoadedMonth(null);
+    setError(null);
+    setBookingsLive('checking');
+    setCostsLive('checking');
   }
   const loading = loadedMonth !== month;
 
@@ -84,14 +95,14 @@ export default function ProfitSettlement() {
       where('tourDate', '>=', monthStart),
       where('tourDate', '<', monthEnd),
     );
-    const unsub = onSnapshot(
+    const unsub = watchFresh(
       q,
       (snap) => {
         const list: BookingRow[] = [];
         snap.forEach((d) => {
           const data = d.data();
-          const status = (data.adminStatus || data.status || '').toLowerCase();
-          if (status === 'canceled' || status === 'cancelled') return;
+          // 실제로 취소·환불된 예약만 뺀다. 캘린더 표시만 취소인 예약은 받은 돈이 그대로 있다.
+          if (bookingCancelState(data) === 'cancelled') return;
           list.push({
             bookingId: d.id,
             tourName: data.productType || '예약',
@@ -109,6 +120,7 @@ export default function ProfitSettlement() {
         setBookings(list);
         setLoadedMonth(month);
       },
+      setBookingsLive,
       (err) => {
         console.error('[ProfitSettlement] bookings listen error:', err);
         setError(adminErrorText(err));
@@ -120,18 +132,19 @@ export default function ProfitSettlement() {
 
   // booking_costs 1회 fetch (편집 시 별도 쓰기로 갱신)
   useEffect(() => {
-    if (bookings.length === 0) return;
+    if (bookingsLive !== 'live') return;
+    let current = true;
     const ids = bookings.map((b) => b.bookingId);
-    if (ids.length === 0) return;
     // Firestore 'in' 쿼리는 30개 제한 — 청크 분할
     const chunks: string[][] = [];
     for (let i = 0; i < ids.length; i += 30) chunks.push(ids.slice(i, i + 30));
 
     Promise.all(
       chunks.map((chunk) =>
-        getDocs(query(collection(db, 'booking_costs'), where('__name__', 'in', chunk)))
+        readConfirmed(query(collection(db, 'booking_costs'), where('__name__', 'in', chunk)))
       ),
     ).then((snaps) => {
+      if (!current) return;
       const next = new Map<string, CostRow>();
       snaps.forEach((snap) => {
         snap.forEach((d) => {
@@ -148,10 +161,14 @@ export default function ProfitSettlement() {
         });
       });
       setCosts(next);
+      setCostsLive('live');
     }).catch((err) => {
+      // 비용을 못 읽었는데 0원으로 계산하면 순이익이 부풀고, 저장된 비용을 0으로 덮어쓸 수 있다.
       console.error('[ProfitSettlement] costs load error:', err);
+      if (current) setCostsLive('failed');
     });
-  }, [bookings]);
+    return () => { current = false; };
+  }, [bookings, bookingsLive, costsReloadKey]);
 
   const enriched = useMemo(() => {
     return bookings.map((b) => {
@@ -238,7 +255,7 @@ export default function ProfitSettlement() {
         {/* 회계자료 엑셀 내보내기 (법인 세무사 제출용) — 거래일 환율 기준, 세무 판단은 잠정+세무사확인 */}
         <button
           onClick={async () => {
-            if (bookings.length === 0 || exporting) return;
+            if (bookings.length === 0 || exporting || live !== 'live') return;
             setExporting(true);
             try {
               const { exportAccountingXlsx } = await import('./accountingExport');
@@ -264,7 +281,7 @@ export default function ProfitSettlement() {
               setExporting(false);
             }
           }}
-          disabled={exporting || bookings.length === 0}
+          disabled={exporting || bookings.length === 0 || live !== 'live'}
           title="법인 세무사 제출용 회계자료 (매출장/비용장/월별손익/환율) — 거래일 환율 기준"
           className="flex items-center gap-2 bg-emerald-600/90 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-xl px-3 min-h-[44px] transition-colors"
         >
@@ -281,13 +298,22 @@ export default function ProfitSettlement() {
               <k.icon className={`w-5 h-5 ${k.color}`} />
             </div>
             <p className="text-xs text-slate-400 mb-0.5">{k.label}</p>
-            <p className={`text-lg font-bold ${k.color}`}>{k.value}</p>
+            <p className={`text-lg font-bold ${k.color}`}>{live === 'live' ? k.value : liveCount(live, 0)}</p>
           </div>
         ))}
       </div>
 
+      <StaleNote state={live} hasOld={false} />
+
       {/* Settlement Table */}
-      {bookings.length === 0 && !loading ? (
+      {live !== 'live' ? (
+        <div role="status" className="rounded-2xl border border-white/[0.08] bg-[#181b22] p-8 text-center text-sm text-slate-300">
+          <p>{live === 'failed' ? '예약이나 비용을 확인하지 못해 손익을 계산하지 않았습니다.' : '서버에 확인하는 중입니다.'}</p>
+          {costsLive === 'failed' && (
+            <button type="button" onClick={() => { setCostsLive('checking'); setCostsReloadKey((key) => key + 1); }} className="mt-3 min-h-[44px] rounded-lg border border-white/15 px-4 font-semibold text-violet-200">다시 불러오기</button>
+          )}
+        </div>
+      ) : bookings.length === 0 && !loading ? (
         <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl p-12 text-center text-slate-400 text-sm">
           {month} 예약 없음.
         </div>

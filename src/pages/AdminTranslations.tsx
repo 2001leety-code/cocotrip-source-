@@ -335,7 +335,7 @@ function AdminTranslations() {
               <button
                 type="button"
                 onClick={() => !saving && setEditingItem(null)}
-                className="text-white/55 hover:text-white"
+                className="-mr-2 -mt-2 flex h-11 w-11 items-center justify-center text-white/55 hover:text-white"
                 aria-label="닫기"
               >
                 <X className="w-4 h-4" />

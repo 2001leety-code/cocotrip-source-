@@ -11,7 +11,7 @@ import { addDoc, collection, serverTimestamp, query, orderBy } from 'firebase/fi
 import { toast, Toaster } from 'sonner';
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
-import { watchFresh } from '@/lib/watchFresh';
+import { liveCount, watchFresh, type LiveState } from '@/lib/watchFresh';
 import { adminErrorText } from '@/lib/adminErrorText';
 
 interface Booking {
@@ -207,25 +207,19 @@ export default function Admin() {
     createdAt?: { toMillis(): number }; confirmedAt?: { toMillis(): number }; refundedAt?: { toMillis(): number };
   }
   const [pending, setPending] = useState<PendingRow[]>([]);
-  // null = 아직 모름, 'failed' = 읽기 실패. 둘 다 '0건' 으로 보이면 안 된다.
-  const [pendingState, setPendingState] = useState<'loading' | 'waiting' | 'ready' | 'failed'>('loading');
+  const [pendingState, setPendingState] = useState<LiveState>('checking');
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     if (!user) return;
     const q = query(collection(db, 'pending_bookings'), orderBy('createdAt', 'desc'));
     const unsub = watchFresh(
       q,
-      (snap, fresh) => {
-        // 서버와 맞는 자료일 때만 숫자를 말한다. 끊긴 채 남은 옛 목록으로 '0건' 이라고 하지 않는다.
-        if (!fresh) { setPendingState('waiting'); return; }
+      (snap) => {
         setNowMs(Date.now());
         setPending(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) })) as PendingRow[]);
-        setPendingState('ready');
       },
-      (err) => {
-        console.error('[admin] pending_bookings listen error:', err);
-        setPendingState('failed');
-      },
+      setPendingState,
+      (err) => console.error('[admin] pending_bookings listen error:', err),
     );
     return () => unsub();
   }, [user]);
@@ -298,9 +292,9 @@ export default function Admin() {
     }
   };
 
-  const known = pendingState === 'ready';
-  const unknownValue = pendingState === 'failed' ? '확인 실패' : '…';
-  const unknownMeta = pendingState === 'failed' ? '0건이라는 뜻이 아닙니다' : pendingState === 'waiting' ? '서버 연결을 기다리는 중' : '불러오는 중';
+  const known = pendingState === 'live';
+  const unknownValue = liveCount(pendingState, 0);
+  const unknownMeta = pendingState === 'failed' ? '0건이라는 뜻이 아닙니다' : '서버에 확인하는 중';
   const statusCards = [
     {
       label: '입금 확인 대기',

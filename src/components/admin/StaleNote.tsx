@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
+import type { LiveState } from '@/lib/watchFresh';
 
-/** 연결이 끊겨 예전에 받은 목록일 때만 뜬다. 화면을 여는 짧은 순간에는 깜빡이지 않게 3초 기다린다. */
-export function StaleNote({ stale, waiting = false }: { stale: boolean; waiting?: boolean }) {
-  return stale ? <DelayedNote waiting={waiting} /> : null;
+/**
+ * 서버 확인이 길어질 때 이유를 말한다. 건수는 이미 '확인 중' 으로 보이므로, 화면을 여는 짧은 순간에는 깜빡이지 않게 3초 기다린다.
+ * hasOld = 예전에 받은 목록이 화면에 남아 있다.
+ */
+export function StaleNote({ state, hasOld }: { state: LiveState; hasOld: boolean }) {
+  return state === 'checking' ? <DelayedNote waiting={!hasOld} /> : null;
 }
 
 function DelayedNote({ waiting }: { waiting: boolean }) {

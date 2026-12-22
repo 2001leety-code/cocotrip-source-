@@ -1,11 +1,14 @@
 // AdminAnalytics — 통계 대시보드 (Firestore 실데이터)
 import { useState, useEffect, useMemo } from 'react';
 import { BarChart3, TrendingUp, Users, Calendar, Map as MapIcon, ArrowUpRight, ArrowDownRight, Activity, Loader2 } from 'lucide-react';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { collection, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 import { CONCERT_VAN_NAMES } from '@/lib/concertVanAdmin';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { adminErrorText } from '@/lib/adminErrorText';
+import { readConfirmed } from '@/lib/watchFresh';
+import { bookingCancelState } from '../../api/_shared/booking-cancel-state.js';
 
 // 원화는 **참고 환산** — 매출 화면과 같은 값(/api/admin-sales 응답 최상위 exchangeRate)만 쓴다(2026-10-23, PR-4).
 //   이전엔 src/lib/exchange-rate.ts 의 USD_TO_KRW(= pricing_spec policy_krw_per_usd || 1350, 고정)를 써서
@@ -98,10 +101,7 @@ const CATEGORY_COLORS: Record<string, string> = {
   '기타': 'bg-gray-500',
 };
 
-function isCancelled(b: BookingDoc): boolean {
-  const s = (b.adminStatus || b.status || '').toLowerCase();
-  return s === 'canceled' || s === 'cancelled';
-}
+const isCancelled = (b: BookingDoc): boolean => bookingCancelState(b) === 'cancelled';
 
 function formatTrend(curr: number, prev: number): { trend: string; isUp: boolean } {
   if (prev === 0) {
@@ -144,7 +144,7 @@ export default function AdminAnalytics() {
       collection(db, 'bookings'),
       where('tourDate', '>=', yearStart),
     );
-    getDocs(q)
+    readConfirmed(q)
       .then((snap) => {
         const list: BookingDoc[] = [];
         snap.forEach((d) => list.push(d.data() as BookingDoc));
@@ -153,7 +153,7 @@ export default function AdminAnalytics() {
       })
       .catch((err) => {
         console.error('[AdminAnalytics] load error:', err);
-        setError(err.message);
+        setError(adminErrorText(err));
         setLoading(false);
       });
   }, []);
@@ -292,7 +292,9 @@ export default function AdminAnalytics() {
     return arr;
   }, [validBookings, thisYM]);
 
-  const isEmpty = !loading && bookings.length === 0;
+  const isEmpty = !loading && !error && bookings.length === 0;
+  // 못 읽었거나 읽는 중일 때 0으로 보이지 않는다.
+  const unknown = error ? '확인 실패' : loading ? '확인 중' : null;
 
   return (
     <div className="min-h-screen bg-[#111318] pb-8 text-white">
@@ -319,8 +321,8 @@ export default function AdminAnalytics() {
           {kpis.map((kpi, idx) => (
             <div key={idx} className="rounded-xl border border-white/[0.08] bg-[#181b22] p-4">
               <p className="text-[13px] text-slate-300">{kpi.label}</p>
-              <p className="mt-1 text-xl font-bold tabular-nums text-white">{kpi.value}</p>
-              <p className={`mt-1 flex items-center gap-1 text-[13px] ${kpi.isUp ? 'text-emerald-300' : 'text-rose-300'}`}>
+              <p className="mt-1 text-xl font-bold tabular-nums text-white">{unknown || kpi.value}</p>
+              <p className={`mt-1 flex items-center gap-1 text-[13px] ${unknown ? 'invisible' : ''} ${kpi.isUp ? 'text-emerald-300' : 'text-rose-300'}`}>
                 {kpi.isUp ? <ArrowUpRight className="h-4 w-4" aria-hidden="true" /> : <ArrowDownRight className="h-4 w-4" aria-hidden="true" />}
                 {kpi.trend}
               </p>
@@ -340,7 +342,7 @@ export default function AdminAnalytics() {
               <span className="text-xs text-slate-400">{thisYM}</span>
             </div>
             {topTours.length === 0 ? (
-              <div className="text-center py-12 text-slate-400 text-sm">이번 달 예약 없음</div>
+              <div className="text-center py-12 text-slate-400 text-sm">{unknown || '이번 달 예약 없음'}</div>
             ) : (
               <div className="space-y-5">
                 {topTours.map((tour, idx) => {
@@ -370,7 +372,7 @@ export default function AdminAnalytics() {
 
             <div className="flex-1 flex flex-col justify-center gap-6">
               {productShares.length === 0 ? (
-                <div className="text-center py-8 text-slate-400 text-sm">데이터 없음</div>
+                <div className="text-center py-8 text-slate-400 text-sm">{unknown || '데이터 없음'}</div>
               ) : (
                 <>
                   <div className="space-y-4">

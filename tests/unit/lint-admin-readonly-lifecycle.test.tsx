@@ -16,7 +16,7 @@ vi.mock('@/lib/firebase', () => ({ db: {} }));
 vi.mock('@/lib/tour-availability-store', () => ({ fetchMonthAvailability: state.fetchMonth, setAvailability: state.save }));
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn(), query: vi.fn(), orderBy: vi.fn(), limit: vi.fn(),
-  onSnapshot: (_query: unknown, receive: typeof state.receive) => { state.receive = receive; return state.unsubscribe; },
+  onSnapshot: (_query: unknown, _options: unknown, receive: typeof state.receive) => { state.receive = receive; return state.unsubscribe; },
 }));
 beforeEach(() => { vi.clearAllMocks(); state.receive = null; });
 afterEach(cleanup);

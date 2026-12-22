@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, getDocs, query, orderBy } from 'firebase/firestore';
+import { collection, query, orderBy } from 'firebase/firestore';
 import { toast, Toaster } from 'sonner';
 import {
   Plus, Image as ImageIcon, Download, ChevronDown, ChevronUp,
@@ -16,14 +16,16 @@ import { resolvePhotoUrl, importStaticTour } from '@/lib/tours-firestore';
 import type { Tour, TourStatus } from '@/data/tours';
 import { TOURS } from '@/data/tours';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { adminErrorText } from '@/lib/adminErrorText';
+import { readConfirmed } from '@/lib/watchFresh';
 
 async function fetchTours() {
   try {
     const q = query(collection(db, 'tours'), orderBy('createdAt', 'desc'));
-    const snap = await getDocs(q);
+    const snap = await readConfirmed(q);
     return snap.docs.map((doc) => ({ ...(doc.data() as Tour), _docId: doc.id }));
   } catch {
-    const snap = await getDocs(collection(db, 'tours'));
+    const snap = await readConfirmed(collection(db, 'tours'));
     return snap.docs.map((doc) => ({ ...(doc.data() as Tour), _docId: doc.id }));
   }
 }
@@ -33,6 +35,7 @@ export default function AdminProducts() {
   const { user, loading: authLoading } = useAuth();
   const [items, setItems] = useState<Array<Tour & { _docId: string }>>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [previousAuthLoading, setPreviousAuthLoading] = useState(authLoading);
   if (previousAuthLoading !== authLoading) {
     setPreviousAuthLoading(authLoading);
@@ -46,8 +49,10 @@ export default function AdminProducts() {
     try {
       const list = await fetchTours();
       setItems(list);
+      setLoadFailed(false);
     } catch (err) {
-      toast.error(`불러오기 실패: ${err instanceof Error ? err.message : 'unknown'}`);
+      setLoadFailed(true);
+      toast.error(adminErrorText(err));
     } finally {
       setLoading(false);
     }
@@ -57,16 +62,17 @@ export default function AdminProducts() {
     if (authLoading) return;
     let cancelled = false;
     void fetchTours()
-      .then((list) => { if (!cancelled) setItems(list); })
+      .then((list) => { if (!cancelled) { setItems(list); setLoadFailed(false); } })
       .catch((err) => {
-        if (!cancelled) toast.error(`불러오기 실패: ${err instanceof Error ? err.message : 'unknown'}`);
+        if (!cancelled) { setLoadFailed(true); toast.error(adminErrorText(err)); }
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [authLoading]);
 
   const handleImportStatic = async (staticTour: Tour) => {
-    if (!user) return;
+    // 목록을 확인하지 못했으면 이미 고친 상품인지 알 수 없다. 묻지 않고 초안으로 덮어쓰지 않게 막는다.
+    if (!user || loading || loadFailed) return;
     const existing = items.find((it) => it._docId === staticTour.id);
     if (existing && !window.confirm(`"${staticTour.title.ko}" 은(는) 이미 가져왔습니다. 지금 초안을 덮어쓸까요?`)) return;
 
@@ -153,7 +159,7 @@ export default function AdminProducts() {
                           <button
                             type="button"
                             onClick={() => handleImportStatic(staticTour)}
-                            disabled={busy}
+                            disabled={busy || loading || loadFailed}
                             className="flex items-center gap-1 min-h-[44px] px-3 text-[13px] font-semibold text-violet-200 bg-violet-400/15 rounded-lg hover:bg-violet-400/25 disabled:opacity-50"
                           >
                             <Download className="w-3 h-3" />
@@ -173,6 +179,11 @@ export default function AdminProducts() {
         <div className="bg-[#181b22] rounded-2xl border border-white/[0.08] overflow-hidden">
           {loading ? (
             <div className="p-12 text-center text-slate-400 text-sm">불러오는 중...</div>
+          ) : loadFailed ? (
+            <div role="alert" className="p-8 text-center text-sm text-rose-200">
+              <p>상품 목록을 불러오지 못했습니다. 상품이 없다는 뜻이 아닙니다.</p>
+              <button type="button" onClick={reload} className="mt-3 min-h-[44px] rounded-lg border border-rose-300/30 px-4 font-semibold text-rose-100">다시 불러오기</button>
+            </div>
           ) : items.length === 0 ? (
             <div className="p-12 text-center text-slate-400 text-sm">
               등록된 상품이 없습니다.

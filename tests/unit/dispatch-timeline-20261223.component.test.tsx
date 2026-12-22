@@ -9,18 +9,18 @@ import { kstDatePlusDays } from '@/lib/bookingDateChange';
 void React;
 
 type Doc = Record<string, unknown> & { id: string };
-const state = vi.hoisted(() => ({ byDate: {} as Record<string, Doc[]>, hold: false, waiting: [] as (() => void)[] }));
+const state = vi.hoisted(() => ({ byDate: {} as Record<string, Doc[]>, hold: false, waiting: [] as (() => void)[], cached: false }));
 vi.mock('@/lib/firebase', () => ({ db: {} }));
 vi.mock('firebase/firestore', () => {
   const snap = (docs: Doc[]) => {
     const list = docs.map(({ id, ...data }) => ({ id, data: () => data }));
-    return { docs: list, empty: !list.length, metadata: { fromCache: false }, forEach: (fn: (d: unknown) => void) => list.forEach(fn) };
+    return { docs: list, empty: !list.length, metadata: { fromCache: state.cached }, forEach: (fn: (d: unknown) => void) => list.forEach(fn) };
   };
   return {
-    collection: (_db: unknown, name: string) => ({ name }), query: (_c: unknown, day: string) => day, where: (_f: string, _o: string, day: string) => day,
+    collection: (_db: unknown, name: string) => ({ name }), query: (_c: unknown, days: string[]) => days, where: (_f: string, _o: string, days: string[]) => days,
     getDocs: async () => snap([{ id: '1', name: '가기사', vehicle: '스타리아' }]),
-    onSnapshot: (day: string, _options: unknown, ok: (s: unknown) => void) => {
-      const send = () => ok(snap(state.byDate[day] || []));
+    onSnapshot: (days: string[], _options: unknown, ok: (s: unknown) => void) => {
+      const send = () => ok(snap(days.flatMap((day) => (state.byDate[day] || []).map((doc) => ({ ...doc, tourDate: day })))));
       if (state.hold) state.waiting.push(send); else send();
       return () => undefined;
     },
@@ -28,7 +28,7 @@ vi.mock('firebase/firestore', () => {
 });
 const { default: DispatchTimeline } = await import('@/components/admin/DispatchTimeline');
 
-beforeEach(() => { state.byDate = {}; state.hold = false; state.waiting = []; });
+beforeEach(() => { state.byDate = {}; state.hold = false; state.waiting = []; state.cached = false; });
 afterEach(cleanup);
 
 describe('배차 시간 계산', () => {
@@ -36,11 +36,12 @@ describe('배차 시간 계산', () => {
     expect(bookingRange({ productType: 'airport-transfer', pickupTime: '14:30' })).toEqual({ start: 14.5, end: 16.5, estimated: false });
     expect(bookingRange({ productType: 'airport-transfer', tourTime: '04:00' })).toEqual({ start: 4, end: 6, estimated: false });
     expect(bookingRange({ productType: 'airport-transfer' })).toBeNull();
+    expect(bookingRange({ productType: 'airport-transfer', pickupTime: '23:30' })?.end).toBe(25.5);
   });
   it('투어는 적힌 시각을 쓰고, 없으면 보통 시간대라고 표시한다', () => {
     expect(bookingRange({ productType: 'charter_day', pickupTime: '10:00' })).toEqual({ start: 10, end: 19, estimated: false });
     expect(bookingRange({ productType: 'charter_day' })).toEqual({ start: 9, end: 18, estimated: true });
-    expect(bookingRange({ productType: 'concert_van_return', tourTime: '19:00' })).toEqual({ start: 19, end: 23, estimated: false });
+    expect(bookingRange({ productType: 'concert_van_return', tourTime: '19:30' })).toEqual({ start: 19.5, end: 23, estimated: false });
   });
   it('겹치는 막대는 다른 줄, 이어지는 막대는 같은 줄에 둔다', () => {
     expect(assignLanes([{ start: 9, end: 11 }, { start: 10, end: 12 }, { start: 11, end: 13 }])).toEqual([0, 1, 0]);
@@ -61,6 +62,42 @@ describe('배차 시간표', () => {
     expect(screen.queryAllByRole('button', { pressed: false })).toHaveLength(0);
     act(() => state.waiting.forEach((send) => send()));
     expect(await screen.findByText('배정 없음')).toBeInTheDocument();
+  });
+
+  it('서버가 확인해 주기 전에는 배정 없음이라고 하지 않는다', async () => {
+    state.hold = true;
+    render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
+    expect(await screen.findByText('배정 확인 중')).toBeInTheDocument();
+    state.cached = true;
+    act(() => state.waiting.forEach((send) => send()));
+    expect(screen.queryByText('배정 없음')).not.toBeInTheDocument();
+    state.cached = false;
+    act(() => state.waiting.forEach((send) => send()));
+    expect(screen.getByText('배정 없음')).toBeInTheDocument();
+  });
+
+  it('자정을 넘기는 운행은 전날과 다음 날 예약과의 겹침까지 찾는다', async () => {
+    state.byDate = { [today]: [trip('NIGHT', { pickupTime: '23:30' })], [tomorrow]: [trip('DAWN', { pickupTime: '00:30' }), trip('NOON', { pickupTime: '12:00' })] };
+    render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
+    expect(await screen.findByText('시간이 겹친 예약 1건')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { pressed: false }));
+    expect(screen.getByText(/같은 기사의 다른 예약과 시간이 겹칩니다: .*다음 날 00:30 픽업 \(DAWN\)/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '다음 날' }));
+    // 전날 밤 운행도 다음 날 시간표에 이어서 보인다.
+    expect(await screen.findByText('시간이 겹친 예약 2건')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { pressed: false })).toHaveLength(3);
+  });
+
+  it('달력에서만 취소한 결제 예약은 배차에 남기고 확인하게 하며, 실제 취소된 예약은 옛 표시로 되살리지 않는다', async () => {
+    state.byDate = { [today]: [
+      trip('PAID', { pickupTime: '10:00', adminStatus: 'cancelled' }),
+      trip('REFUNDED', { pickupTime: '13:00', status: 'REFUNDED', adminStatus: 'confirmed' }),
+      trip('MANUAL', { pickupTime: '16:00', createdBy: 'admin', status: 'confirmed', adminStatus: 'cancelled' }),
+    ] };
+    render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
+    await waitFor(() => expect(screen.getAllByRole('button', { pressed: false })).toHaveLength(1));
+    expect(screen.getByText(/취소 처리 확인 필요/)).toBeInTheDocument();
+    expect(screen.getByText(/PAID 2명/)).toBeInTheDocument();
   });
 
   it('시각이 없거나 기사가 없는 예약을 숨기지 않고 따로 적는다', async () => {

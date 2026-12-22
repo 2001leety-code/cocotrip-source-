@@ -20,7 +20,7 @@ void React;
 
 const fetchMock = vi.fn();
 const authState = vi.hoisted(() => ({ user: { getIdToken: vi.fn(async () => 'synthetic-token') }, loading: false }));
-const docsHolder = vi.hoisted(() => ({ docs: [] as Array<Record<string, unknown>> }));
+const docsHolder = vi.hoisted(() => ({ docs: [] as Array<Record<string, unknown>>, fromCache: false }));
 
 vi.stubGlobal('fetch', fetchMock);
 vi.mock('../../src/hooks/useAuth', () => ({ useAuth: () => authState }));
@@ -30,7 +30,7 @@ vi.mock('../../src/components/admin/AffiliatePerformance', () => ({ AffiliatePer
 vi.mock('../../src/lib/firebase', () => ({ db: {} }));
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn(), query: vi.fn(), where: vi.fn(),
-  getDocs: vi.fn(async () => ({ forEach: (fn: (d: { data: () => unknown }) => void) => docsHolder.docs.forEach((d) => fn({ data: () => d })) })),
+  getDocs: vi.fn(async () => ({ metadata: { fromCache: docsHolder.fromCache }, forEach: (fn: (d: { data: () => unknown }) => void) => docsHolder.docs.forEach((d) => fn({ data: () => d })) })),
 }));
 
 const { default: AdminAnalytics } = await import('../../src/pages/AdminAnalytics');
@@ -55,6 +55,16 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const renderAnalytics = () => render(<MemoryRouter><AdminAnalytics /></MemoryRouter>);
+
+it('연결이 끊긴 채 받은 예약으로 이번 달 숫자를 말하지 않는다', async () => {
+  fetchMock.mockResolvedValue(reply({}, false));
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  Object.assign(docsHolder, { docs: [], fromCache: true });
+  renderAnalytics();
+  expect(await screen.findAllByText('확인 실패')).not.toHaveLength(0);
+  expect(screen.queryByText('올해 예약 데이터가 아직 없습니다.')).not.toBeInTheDocument();
+  docsHolder.fromCache = false;
+});
 
 describe('AdminAnalytics — reference KRW from admin-sales exchangeRate', () => {
   it('converts the same USD total with the admin-sales rate; label "참고 환산 · 적용 환율 N원/USD", no "실시간"/"(고정)"', async () => {

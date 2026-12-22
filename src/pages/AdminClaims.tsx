@@ -10,9 +10,11 @@
  */
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { collection, query, orderBy, onSnapshot, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, orderBy, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { Shield, CheckCircle2, XCircle, Loader2, ExternalLink, Gift } from 'lucide-react';
 import { db } from '@/lib/firebase';
+import { watchFresh, type LiveState } from '@/lib/watchFresh';
+import { StaleNote } from '@/components/admin/StaleNote';
 import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
 import { inquiryKind, normalizeInquiryStatus, inquiryContact, isServerVerifiedInquiryQuote, REGION_LABELS, type InquiryKind } from '@/lib/inquiryAdmin';
@@ -122,6 +124,8 @@ export default function AdminClaims() {
   const [inquiries, setInquiries] = useState<ClaimRow[]>([]);
   const [claimsLoadResult, setClaimsLoadResult] = useState<LoadResult>({ requestKey: '', error: false });
   const [inquiriesLoadResult, setInquiriesLoadResult] = useState<LoadResult>({ requestKey: '', error: false });
+  const [claimsLive, setClaimsLive] = useState<LiveState>('checking');
+  const [inquiriesLive, setInquiriesLive] = useState<LiveState>('checking');
   const [claimsReloadKey, setClaimsReloadKey] = useState(0);
   const [inquiriesReloadKey, setInquiriesReloadKey] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -144,10 +148,10 @@ export default function AdminClaims() {
   useEffect(() => {
     if (!isAdmin) return undefined;
     const cQ = query(collection(db, 'pending_free_claims'), orderBy('createdAt', 'desc'));
-    return onSnapshot(cQ, snap => {
+    return watchFresh(cQ, snap => {
       setClaims(snap.docs.map(d => ({ id: d.id, ...d.data() } as ClaimRow)));
       setClaimsLoadResult({ requestKey: claimsRequestKey, error: false });
-    }, err => {
+    }, setClaimsLive, err => {
       console.error('claims:', err);
       setClaimsLoadResult({ requestKey: claimsRequestKey, error: true });
     });
@@ -156,7 +160,7 @@ export default function AdminClaims() {
   useEffect(() => {
     if (!isAdmin) return undefined;
     const iQ = query(collection(db, 'charter_inquiries'), orderBy('createdAt', 'desc'));
-    return onSnapshot(iQ, snap => {
+    return watchFresh(iQ, snap => {
       setInquiries(snap.docs.map(d => {
         const data = d.data() as ClaimRow & { status: string };
         // 서버 API(inquiry-submit)는 status 'NEW' 로 저장 — 읽기 시점에만 pending 으로
@@ -166,7 +170,7 @@ export default function AdminClaims() {
         return { ...data, id: d.id, status } as ClaimRow;
       }));
       setInquiriesLoadResult({ requestKey: inquiriesRequestKey, error: false });
-    }, err => {
+    }, setInquiriesLive, err => {
       console.error('inquiries:', err);
       setInquiriesLoadResult({ requestKey: inquiriesRequestKey, error: true });
     });
@@ -291,12 +295,14 @@ export default function AdminClaims() {
   };
   const activeLoading = tab === 'claims' ? claimsLoading : inquiriesLoading;
   const activeError = tab === 'claims' ? claimsError : inquiriesError;
+  const activeLive = tab === 'claims' ? claimsLive : inquiriesLive;
   const activeListLabel = tab === 'claims' ? '무료 신청' : '문의';
   const tabSummary = (target: Tab): string => {
     const targetLoading = target === 'claims' ? claimsLoading : inquiriesLoading;
     const targetError = target === 'claims' ? claimsError : inquiriesError;
     if (targetError) return '확인 실패';
     if (targetLoading) return '불러오는 중';
+    if ((target === 'claims' ? claimsLive : inquiriesLive) !== 'live') return '확인 중';
     const rows = target === 'claims' ? claims : inquiries;
     return `대기 ${rows.filter(row => row.status === 'pending').length}건`;
   };
@@ -346,6 +352,7 @@ export default function AdminClaims() {
           </div>
         )}
 
+        {!activeError && <StaleNote state={activeLive} hasOld={!activeLoading} />}
         {activeError ? (
           <div
             role="alert"
@@ -373,6 +380,8 @@ export default function AdminClaims() {
           <p role="status" aria-live="polite" className="text-white/55 text-sm">
             {activeListLabel} 목록을 불러오는 중…
           </p>
+        ) : filtered.length === 0 && activeLive !== 'live' ? (
+          <p role="status" className="text-sm text-white/55">서버에 확인하는 중입니다.</p>
         ) : filtered.length === 0 ? (
           <p className="text-white/55 text-sm">{filter === 'all' ? '' : `${FILTER_LABELS[filter]} 상태의 `}{TAB_LABELS[tab]} 항목이 없습니다.</p>
         ) : (
@@ -477,14 +486,14 @@ export default function AdminClaims() {
                   {row.status === 'pending' && (
                     <div className="flex flex-row sm:flex-col gap-2 sm:gap-1.5 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/[0.08]">
                       {tab === 'claims' && (
-                        <button disabled={busyId === row.id}
+                        <button disabled={busyId === row.id || activeLive !== 'live'}
                           onClick={() => handleAction('pending_free_claims', row.id, row.email, 'approved')}
                           className="flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[15px] sm:text-sm font-semibold disabled:opacity-40 min-h-[44px] flex-1 sm:flex-none">
                           {busyId === row.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                           승인
                         </button>
                       )}
-                      <button disabled={busyId === row.id}
+                      <button disabled={busyId === row.id || activeLive !== 'live'}
                         onClick={() => handleAction(tab === 'claims' ? 'pending_free_claims' : 'charter_inquiries', row.id, tab === 'claims' ? row.email : inquiryContact(row), 'rejected')}
                         className="flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[15px] sm:text-sm font-semibold disabled:opacity-40 min-h-[44px] flex-1 sm:flex-none">
                         <XCircle className="w-3.5 h-3.5" /> 거절

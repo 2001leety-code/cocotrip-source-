@@ -28,7 +28,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
-import { watchFresh } from '@/lib/watchFresh';
+import { liveCount, watchFresh, type LiveState } from '@/lib/watchFresh';
 
 type StatusFilter = 'AWAITING_VERIFICATION' | 'CONFIRMED' | 'REFUNDED' | 'CANCELED' | 'all';
 const STATUS_FILTERS: readonly string[] = ['AWAITING_VERIFICATION', 'CONFIRMED', 'REFUNDED', 'CANCELED', 'all'];
@@ -130,10 +130,9 @@ export default function AdminPayments() {
   });
   const [rows, setRows] = useState<PendingBooking[]>([]);
   const [loading, setLoading] = useState(isAdmin);
-  // 읽기 실패를 '0건' 으로 보이지 않는다 (입금을 놓친다).
-  const [loadFailed, setLoadFailed] = useState(false);
-  // 연결이 끊긴 채 보이는 옛 목록. 이때 입금 확인·환불·취소를 누르게 두지 않는다.
-  const [fresh, setFresh] = useState(false);
+  // 서버가 확인해 준 목록일 때만 건수를 말하고 입금 확인·환불·취소를 누르게 한다.
+  const [live, setLive] = useState<LiveState>('checking');
+  const loadFailed = live === 'failed';
   const [reloadKey, setReloadKey] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -150,26 +149,22 @@ export default function AdminPayments() {
     const q = query(collection(db, 'pending_bookings'), orderBy('createdAt', 'desc'));
     const unsub = watchFresh(
       q,
-      (snap, isFresh) => {
-        setFresh(isFresh);
-        // 받아 둔 것도 없으면 '0건' 이라고 하지 않고 서버 답을 기다린다.
-        if (!isFresh && snap.empty) return;
+      (snap) => {
         const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as DocumentData) })) as PendingBooking[];
         setRows(list);
-        setLoadFailed(false);
         setLoading(false);
       },
+      setLive,
       (err) => {
         console.error('[admin-payments] subscribe failed:', err);
-        setLoadFailed(true);
-        setFresh(false);
         setLoading(false);
       },
     );
     return () => unsub();
   }, [isAdmin, reloadKey]);
 
-  const locked = loadFailed || !fresh;
+  const locked = live !== 'live';
+  const reload = () => { setLoading(true); setLive('checking'); setReloadKey((key) => key + 1); };
 
   const filtered = useMemo(() => {
     let r = hideTest ? rows.filter((b) => !isTestBooking(b)) : rows;
@@ -265,7 +260,7 @@ export default function AdminPayments() {
 
   return (
     <div className="min-h-screen bg-[#111318] text-slate-100">
-      <AdminPageHeader title="결제" detail={loadFailed ? '확인 실패' : loading ? '불러오는 중' : `총 ${counts.all || 0}건`} />
+      <AdminPageHeader title="결제" detail={live === 'live' ? `총 ${counts.all || 0}건` : liveCount(live, 0)} />
 
       <div className="max-w-6xl mx-auto px-3 sm:px-5 py-4 sm:py-6 space-y-4 sm:space-y-5">
         {/* 필터 탭 — 모바일 가로 스크롤 가능 */}
@@ -278,7 +273,7 @@ export default function AdminPayments() {
             { key: 'all', label: '전체' },
           ] as { key: StatusFilter; label: string }[]).map(({ key, label }) => {
             const sel = filter === key;
-            const cnt = counts[key] || 0;
+            const cnt = locked ? 0 : counts[key] || 0;
             return (
               <button
                 key={key}
@@ -303,7 +298,7 @@ export default function AdminPayments() {
         {/* 테스트/실결제 구분 토글 (2026-06-05: 어드민 테스트 예약 vs 실결제 나누기) */}
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-slate-400">
-            {loadFailed ? '건수를 확인하지 못했습니다' : <>손님 예약 <b className="text-emerald-300">{rows.filter((b) => !isTestBooking(b)).length}</b>건 · 테스트 <b className="text-amber-300">{rows.filter(isTestBooking).length}</b>건</>}
+            {loadFailed ? '건수를 확인하지 못했습니다' : locked ? '건수를 확인하는 중입니다' : <>손님 예약 <b className="text-emerald-300">{rows.filter((b) => !isTestBooking(b)).length}</b>건 · 테스트 <b className="text-amber-300">{rows.filter(isTestBooking).length}</b>건</>}
           </p>
           <button
             onClick={() => setHideTest((v) => !v)}
@@ -317,12 +312,12 @@ export default function AdminPayments() {
           </button>
         </div>
 
-        <StaleNote stale={!loadFailed && !fresh} waiting={loading} />
+        <StaleNote state={live} hasOld={!loading} />
         {loadFailed && filtered.length > 0 && (
           <div role="alert" className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-4">
             <p className="text-sm font-semibold text-rose-200">지금 입금 목록을 확인하지 못했습니다.</p>
             <p className="mt-1 text-[13px] leading-5 text-white/70">아래는 예전에 받은 내용입니다. 다시 불러올 때까지 입금 확인과 환불은 잠가 둡니다.</p>
-            <button type="button" onClick={() => { setLoading(true); setReloadKey((key) => key + 1); }} className="mt-3 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">
+            <button type="button" onClick={reload} className="mt-3 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">
               다시 불러오기
             </button>
           </div>
@@ -337,10 +332,12 @@ export default function AdminPayments() {
           <div role="alert" className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-4">
             <p className="text-sm font-semibold text-rose-200">입금 목록을 불러오지 못했습니다.</p>
             <p className="mt-1 text-xs text-white/70">기다리는 입금이 없다는 뜻이 아닙니다. 연결을 확인하고 다시 불러와 주세요.</p>
-            <button type="button" onClick={() => { setLoading(true); setReloadKey((key) => key + 1); }} className="mt-3 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">
+            <button type="button" onClick={reload} className="mt-3 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">
               다시 불러오기
             </button>
           </div>
+        ) : filtered.length === 0 && locked ? (
+          <p role="status" className="py-16 text-center text-sm text-slate-400">서버에 확인하는 중입니다.</p>
         ) : filtered.length === 0 ? (
           <div className="text-center py-16">
             <p className="text-slate-400 text-sm">

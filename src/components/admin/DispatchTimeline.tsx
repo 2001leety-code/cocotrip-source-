@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, AlertTriangle, User, Loader2 } from 'lucide-react';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { collection, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { concertVanDriverLines, concertVanName } from '@/lib/concertVanAdmin';
 import { kstDatePlusDays } from '@/lib/bookingDateChange';
@@ -9,10 +9,13 @@ import { adminErrorText } from '@/lib/adminErrorText';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { assignLanes, bookingRange, clockLabel, type ScheduleBooking } from '@/lib/dispatchSchedule';
 import { StaleNote } from '@/components/admin/StaleNote';
-import { watchFresh } from '@/lib/watchFresh';
+import { joinLive, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
+import { bookingCancelState } from '../../../api/_shared/booking-cancel-state.js';
 
 interface DispatchEntry {
   id: string;
+  /** 예약의 투어 날짜. 자정을 넘기는 운행은 고른 날짜와 다를 수 있다. */
+  date: string;
   driver: string;
   vehicle: string;
   tourName: string;
@@ -31,6 +34,8 @@ interface DriverDoc {
 }
 
 interface BookingDoc extends ScheduleBooking {
+  createdBy?: string;
+  paymentMethod?: string;
   payerName?: string;
   /** 2026-12-11: 예약자(폼) 여권 영문 이름 — 기사가 여권 이름을 본다(운영자 결정 d). */
   bookerName?: string;
@@ -43,24 +48,26 @@ interface BookingDoc extends ScheduleBooking {
   concertVan?: Record<string, string>;
 }
 
+function conflictText(other: DispatchEntry | undefined, selected: DispatchEntry): string {
+  if (!other) return '';
+  const who = other.driver === selected.driver ? '같은 기사' : '같은 차량';
+  return `${who}의 다른 예약과 시간이 겹칩니다: ${other.tourName} · ${other.timeText} (${other.customer})`;
+}
+
 function detectConflicts(entries: DispatchEntry[]) {
-  const conflicts: Set<string> = new Set();
+  const conflicts = new Map<string, DispatchEntry[]>();
+  const add = (entry: DispatchEntry, other: DispatchEntry) => conflicts.set(entry.id, [...(conflicts.get(entry.id) || []), other]);
   for (let i = 0; i < entries.length; i++) {
     for (let j = i + 1; j < entries.length; j++) {
       const a = entries[i], b = entries[j];
       const sameCar = a.vehicle === b.vehicle && a.vehicle !== '-';
       if ((sameCar || a.driver === b.driver) && a.start < b.end && b.start < a.end) {
-        conflicts.add(a.id);
-        conflicts.add(b.id);
+        add(a, b);
+        add(b, a);
       }
     }
   }
   return conflicts;
-}
-
-function isCancelled(b: BookingDoc): boolean {
-  const s = (b.adminStatus || b.status || '').toLowerCase();
-  return s === 'canceled' || s === 'cancelled';
 }
 
 export default function DispatchTimeline() {
@@ -68,7 +75,7 @@ export default function DispatchTimeline() {
   const [drivers, setDrivers] = useState<DriverDoc[]>([]);
   // 어느 날짜의 예약인지 함께 둔다. 날짜를 넘겼을 때 앞 날짜 막대가 새 날짜 아래에 남지 않게 한다.
   const [loaded, setLoaded] = useState<{ date: string; list: Array<BookingDoc & { id: string }>; error: string | null }>({ date: '', list: [], error: null });
-  const [stale, setStale] = useState(false);
+  const [bookingsLive, setBookingsLive] = useState<LiveState>('checking');
   const [driversError, setDriversError] = useState<string | null>(null);
   const [driversLoaded, setDriversLoaded] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -76,13 +83,15 @@ export default function DispatchTimeline() {
   // 한국 날짜 기준 (UTC 로 자르면 아침 9시 전에 어제 배차가 보인다)
   const dateStr = kstDatePlusDays(dateOffset);
   const loading = loaded.date !== dateStr;
+  // 전날 밤에 시작해 자정을 넘기는 운행, 다음 날 새벽 첫 운행과의 겹침까지 보려고 앞뒤 하루를 함께 읽는다.
+  const [prevDate, nextDate] = [kstDatePlusDays(dateOffset - 1), kstDatePlusDays(dateOffset + 1)];
   const bookings = useMemo(() => (loaded.date === dateStr ? loaded.list : []), [loaded, dateStr]);
   const error = (loading ? null : loaded.error) || driversError;
-  const changeDate = (step: number) => { setDateOffset((d) => d + step); setLoaded({ date: '', list: [], error: null }); setSelectedId(null); };
+  const changeDate = (step: number) => { setDateOffset((d) => d + step); setLoaded({ date: '', list: [], error: null }); setBookingsLive('checking'); setSelectedId(null); };
 
   // 기사 목록은 거의 안 바뀌므로 1회 fetch
   useEffect(() => {
-    getDocs(collection(db, 'drivers'))
+    readConfirmed(collection(db, 'drivers'))
       .then((snap) => {
         const list: DriverDoc[] = [];
         snap.forEach((d) => {
@@ -100,23 +109,24 @@ export default function DispatchTimeline() {
 
   // 선택 날짜의 예약 실시간 구독
   useEffect(() => {
-    const q = query(collection(db, 'bookings'), where('tourDate', '==', dateStr));
+    const q = query(collection(db, 'bookings'), where('tourDate', 'in', [prevDate, dateStr, nextDate]));
     const unsub = watchFresh(
       q,
-      (snap, fresh) => {
-        setStale(!fresh);
-        if (!fresh && snap.empty) return;
+      (snap) => {
         const list: Array<BookingDoc & { id: string }> = [];
         snap.forEach((d) => list.push({ id: d.id, ...(d.data() as BookingDoc) }));
-        setLoaded({ date: dateStr, list: list.filter((b) => !isCancelled(b)), error: null });
+        setLoaded({ date: dateStr, list: list.filter((b) => bookingCancelState(b) !== 'cancelled'), error: null });
       },
+      setBookingsLive,
       (err) => {
         console.error('[DispatchTimeline] bookings listen error:', err);
         setLoaded({ date: dateStr, list: [], error: adminErrorText(err) });
       },
     );
     return () => unsub();
-  }, [dateStr]);
+  }, [dateStr, prevDate, nextDate]);
+
+  const live = joinLive(bookingsLive, driversError ? 'failed' : driversLoaded ? 'live' : 'checking');
 
   const { rows, toCheck } = useMemo(() => {
     const toCheck: { id: string; reason: string; text: string }[] = [];
@@ -125,6 +135,8 @@ export default function DispatchTimeline() {
     const note = (b: BookingDoc & { id: string }, reason: string) => toCheck.push({ id: b.id, reason, text: `${name(b)} · ${customer(b)} ${b.paxCount || 0}명` });
     const known = new Set(drivers.map((d) => d.name));
     for (const b of bookings) {
+      if (b.tourDate !== dateStr) continue;
+      if (bookingCancelState(b) === 'check') note(b, '취소 처리 확인 필요 (달력에서만 취소)');
       if (!b.driver) note(b, '기사 미배정');
       else if (driversError) note(b, `기사 ${b.driver}`);
       else if (driversLoaded && !known.has(b.driver)) note(b, `기사 목록에 없는 이름: ${b.driver}`);
@@ -134,34 +146,40 @@ export default function DispatchTimeline() {
       const entries: DispatchEntry[] = [];
       for (const b of own) {
         const range = bookingRange(b);
-        if (!range) { note(b, `픽업 시각 없음 · ${d.name}`); continue; }
+        if (!range) { if (b.tourDate === dateStr) note(b, `픽업 시각 없음 · ${d.name}`); continue; }
+        const dayShift = b.tourDate === prevDate ? -24 : b.tourDate === nextDate ? 24 : 0;
+        const dayName = dayShift < 0 ? '전날 ' : dayShift > 0 ? '다음 날 ' : '';
         entries.push({
           id: b.id,
+          date: b.tourDate || dateStr,
           driver: d.name,
           vehicle: b.vehicleType || d.vehicle || '-',
           tourName: name(b),
-          start: range.start,
-          end: range.end,
+          start: range.start + dayShift,
+          end: range.end + dayShift,
           // 공연 전용 밴: "호텔 픽업: …" 또는 "공연 시작: …". 귀가만의 시각이 픽업으로 읽히지 않게.
-          timeText: concertVanDriverLines(b)[0] || (range.estimated ? '시각 미정 (보통 시간대로 표시)' : `${clockLabel(range.start)} 픽업`),
+          timeText: dayName + (concertVanDriverLines(b)[0] || (range.estimated ? '시각 미정 (보통 시간대로 표시)' : `${clockLabel(range.start)} 픽업`)),
           customer: customer(b),
           pax: b.paxCount || 0,
         });
       }
-      const lanes = assignLanes(entries);
-      return { key: d.chatId, driver: d.name, vehicle: d.vehicle, count: own.length, entries, lanes, laneCount: Math.max(1, ...lanes.map((lane) => lane + 1)) };
+      // 고른 날짜에 걸치는 운행만 그린다. 겹침은 앞뒤 하루까지 모두 놓고 본다.
+      const shown = entries.filter((entry) => entry.date === dateStr || (entry.start < 24 && entry.end > 0));
+      const lanes = assignLanes(shown);
+      return { key: d.chatId, driver: d.name, vehicle: d.vehicle, count: own.filter((b) => b.tourDate === dateStr).length + shown.filter((entry) => entry.date !== dateStr).length, all: entries, entries: shown, lanes, laneCount: Math.max(1, ...lanes.map((lane) => lane + 1)) };
     });
     return { rows, toCheck };
-  }, [drivers, bookings, driversLoaded, driversError]);
+  }, [drivers, bookings, driversLoaded, driversError, dateStr, prevDate, nextDate]);
 
   const allEntries = useMemo(() => rows.flatMap((row) => row.entries), [rows]);
-  const conflicts = useMemo(() => detectConflicts(allEntries), [allEntries]);
+  const conflicts = useMemo(() => detectConflicts(rows.flatMap((row) => row.all)), [rows]);
+  const conflictCount = allEntries.filter((entry) => conflicts.has(entry.id)).length;
   const selected = allEntries.find((entry) => entry.id === selectedId) || null;
   // 새벽·심야 운행이 있으면 시간표를 그만큼 늘린다.
-  const firstHour = Math.min(6, ...allEntries.map((entry) => Math.floor(entry.start)));
-  const lastHour = Math.max(23, ...allEntries.map((entry) => Math.ceil(entry.end)));
+  const firstHour = Math.min(6, ...allEntries.map((entry) => Math.max(0, Math.floor(entry.start))));
+  const lastHour = Math.max(23, ...allEntries.map((entry) => Math.min(24, Math.ceil(entry.end))));
   const hours = Array.from({ length: lastHour - firstHour }, (_, i) => firstHour + i);
-  const position = (hour: number) => ((hour - firstHour) / (lastHour - firstHour)) * 100;
+  const position = (hour: number) => ((Math.min(lastHour, Math.max(firstHour, hour)) - firstHour) / (lastHour - firstHour)) * 100;
 
   return (
     <div className="space-y-4">
@@ -174,9 +192,9 @@ export default function DispatchTimeline() {
           </span>
           <button onClick={() => changeDate(1)} aria-label="다음 날" className="flex h-11 w-11 items-center justify-center hover:bg-gray-800 rounded-lg transition-colors"><ChevronRight className="w-4 h-4" /></button>
         </div>
-        {conflicts.size > 0 && (
+        {conflictCount > 0 && (
           <div className="flex items-center gap-2 text-red-400 text-sm font-medium bg-red-500/10 border border-red-500/20 px-3 py-1.5 rounded-lg">
-            <AlertTriangle className="w-4 h-4" /> 시간이 겹친 예약 {conflicts.size}건
+            <AlertTriangle className="w-4 h-4" /> 시간이 겹친 예약 {conflictCount}건
           </div>
         )}
       </div>
@@ -187,7 +205,7 @@ export default function DispatchTimeline() {
         </div>
       )}
 
-      <StaleNote stale={stale && !error} waiting={loading} />
+      <StaleNote state={error ? 'failed' : live} hasOld={!loading} />
 
       {drivers.length === 0 && driversLoaded && (
         <div className="bg-[#181b22] border border-white/[0.08] rounded-xl p-8 text-center text-gray-400 text-sm">
@@ -198,10 +216,10 @@ export default function DispatchTimeline() {
 
       {toCheck.length > 0 && (
         <section aria-label="따로 확인할 예약" className="rounded-xl border border-amber-300/25 bg-amber-300/[0.06] px-3 py-2">
-          <h3 className="text-sm font-semibold text-amber-100">시간표에 넣지 못한 예약 {toCheck.length}건</h3>
+          <h3 className="text-sm font-semibold text-amber-100">따로 확인할 예약 {toCheck.length}건</h3>
           <ul className="divide-y divide-white/[0.08]">
             {toCheck.map((item) => (
-              <li key={item.id}>
+              <li key={`${item.id}:${item.reason}`}>
                 <Link to={`/admin/calendar?date=${dateStr}`} className="block min-h-[44px] py-2 text-[13px] leading-5 text-slate-200">
                   <span className="block font-semibold">{item.reason}</span>
                   <span className="block text-slate-300">{item.text}</span>
@@ -241,7 +259,7 @@ export default function DispatchTimeline() {
                   <div key={h} className="flex-1 border-r border-white/[0.04]" />
                 ))}
               </div>
-              {!loading && !loaded.error && count === 0 && <span className="absolute left-3 top-4 text-[13px] text-slate-400">배정 없음</span>}
+              {count === 0 && !loaded.error && <span className="absolute left-3 top-4 text-[13px] text-slate-400">{bookingsLive === 'live' ? '배정 없음' : '배정 확인 중'}</span>}
               {entries.map((entry, index) => {
                 const hasConflict = conflicts.has(entry.id);
                 return (
@@ -251,7 +269,7 @@ export default function DispatchTimeline() {
                     onClick={() => setSelectedId(entry.id === selectedId ? null : entry.id)}
                     aria-pressed={entry.id === selectedId}
                     className={`absolute flex h-11 items-center gap-1 overflow-hidden rounded-md px-2 text-left text-xs font-medium text-white ${hasConflict ? 'bg-rose-700' : 'bg-emerald-700'} ${entry.id === selectedId ? 'ring-2 ring-white' : ''}`}
-                    style={{ left: `${position(entry.start)}%`, width: `${position(entry.end) - position(entry.start)}%`, minWidth: '88px', top: `${lanes[index] * 48 + 6}px` }}
+                    style={{ left: `min(${position(entry.start)}%, calc(100% - 88px))`, width: `${position(entry.end) - position(entry.start)}%`, minWidth: '88px', top: `${lanes[index] * 48 + 6}px` }}
                   >
                     {hasConflict && <AlertTriangle className="h-3 w-3 shrink-0" aria-label="시간 겹침" />}
                     <span className="line-clamp-2 leading-4">{entry.tourName}</span>
@@ -268,8 +286,8 @@ export default function DispatchTimeline() {
           <p className="font-bold text-white">{selected.tourName}</p>
           <p>{selected.timeText}</p>
           <p>{selected.customer} {selected.pax}명 · {selected.vehicle}</p>
-          {conflicts.has(selected.id) && <p className="font-semibold text-rose-200">같은 기사나 차량의 다른 예약과 시간이 겹칩니다.</p>}
-          <Link to={`/admin/calendar?date=${dateStr}`} className="inline-flex min-h-[44px] items-center font-semibold text-violet-200">캘린더에서 열기</Link>
+          {conflicts.has(selected.id) && <p className="font-semibold text-rose-200">{conflictText(conflicts.get(selected.id)?.[0], selected)}</p>}
+          <Link to={`/admin/calendar?date=${selected.date}`} className="inline-flex min-h-[44px] items-center font-semibold text-violet-200">캘린더에서 열기</Link>
         </div>
       ) : allEntries.length > 0 ? (
         <p className="text-[13px] text-slate-400">막대를 누르면 손님과 시각이 보입니다.</p>
