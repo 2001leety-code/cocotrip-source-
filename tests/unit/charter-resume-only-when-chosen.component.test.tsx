@@ -45,7 +45,7 @@ vi.mock('../../src/components/charter/Step1Origin', () => ({
 }));
 
 const { CharterWizard } = await import('../../src/components/charter/CharterWizard');
-const { hasCharterChoices } = await import('../../src/components/charter/charterSnapshotContent');
+const { hasCharterChoices, withoutGuestDetails } = await import('../../src/components/charter/charterSnapshotContent');
 const { INITIAL_WIZARD_STATE } = await import('../../src/components/charter/types');
 
 const KEY = 'cocotrip:wizard:charter';
@@ -117,6 +117,22 @@ describe('차터 이어하기 창 — 고른 것이 있을 때만', () => {
     expect(saved()?.values.state.origin).toBe('ICN');
   });
 
+  it('같은 기기의 다음 손님에게 앞 손님 정보가 보이지 않는다: 저장도 안 하고, 옛 저장본에 있어도 읽지 않는다', () => {
+    const guest: Partial<WizardState> = {
+      customerName: 'FIXTURE GUEST', customerLastName: 'FIXTURE', customerFirstName: 'GUEST', customerPhone: '+821000000000',
+      customerEmail: 'guest@example.test', customerMessenger: 'LINE: fixture_id', meetingPlace: 'Fixture Hotel', notes: 'Fixture note',
+      airport: { terminal: 'T1', flightNumber: 'ZZ0000', luggage: { large: 2 }, arrival: { scheduledTime: '10:00', lookedUp: true } },
+    };
+    store({ ...INITIAL_WIZARD_STATE, origin: 'ICN', service: 'airport_transfer', ...guest });
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    wait();
+
+    const { state } = saved()!.values;
+    expect(state).toMatchObject({ origin: 'ICN', service: 'airport_transfer', airport: { terminal: 'T1', luggage: { large: 2 } } });
+    expect(JSON.stringify(state)).not.toMatch(/fixture|guest|\+8210|ZZ0000|10:00/i);
+  });
+
   it('새로 시작을 누르고 나가면 다음에 다시 묻지 않는다', () => {
     store({ ...INITIAL_WIZARD_STATE, origin: 'ICN' });
     open();
@@ -175,9 +191,22 @@ describe('hasCharterChoices', () => {
     ['처음 값 그대로', {}],
     ['비어 있는 칸', { origin: undefined, endDate: '', waypoints: [] }],
     ['꺼 둔 옵션', { options: { night: false, childSeat: false }, airport: { luggage: { small: 0 } } }],
+    ['손님 정보만', { customerEmail: 'guest@example.test', meetingPlace: 'Fixture Hotel', notes: 'Fixture note' }],
     ['프로필이 채운 이름·전화번호', { customerName: 'Fixture Guest', customerPhone: '+821000000000' }],
   ])('%s 는 고른 것이 아니다', (_name, p) => {
     expect(hasCharterChoices(withInitial(p), null)).toBe(false);
+  });
+
+  it('칸이 몇 개 없는 옛 저장본도 인원 2명뿐이면 고른 것이 아니다', () => {
+    expect(hasCharterChoices({ paxCount: 2 } as WizardState, null)).toBe(false);
+    expect(hasCharterChoices({ paxCount: 3 } as WizardState, null)).toBe(true);
+  });
+
+  it('손님 정보를 빼도 화면이 들고 있는 값은 그대로다', () => {
+    const state = withInitial({ origin: 'ICN', customerEmail: 'guest@example.test', airport: { flightNumber: 'ZZ0000' } });
+    expect(withoutGuestDetails(state).customerEmail).toBeUndefined();
+    expect(state.customerEmail).toBe('guest@example.test');
+    expect(state.airport?.flightNumber).toBe('ZZ0000');
   });
 
   it('저장본이 없거나 깨졌으면 고른 것이 없다', () => {

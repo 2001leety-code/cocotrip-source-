@@ -10,6 +10,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useAuth } from '@/hooks/useAuth';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { CharterWizard } from '@/components/charter/CharterWizard';
+import { withoutGuestDetails } from '@/components/charter/charterSnapshotContent';
 import { CharterIntroModal } from '@/components/CharterIntroModal';
 import { CharterSeoInfo } from '@/components/charter/CharterSeoInfo';
 import { ConcertVanSection } from '@/components/ConcertVanSection';
@@ -460,7 +461,7 @@ function PaymentPanel({
               setEstimateAgreed(false);
               if (next) setEstimateConsentUpdate(next);
               else {
-                saveWizardSnapshot('charter', { state, manualKm: null }, 5);
+                saveWizardSnapshot('charter', { state: withoutGuestDetails(state), manualKm: null }, 5);
                 // ?service= 같은 미리 채움 주소면 새로 고침 뒤 이어서 하기 창 대신 미리 채움이 저장분을 덮는다 → 주소를 비운다.
                 window.history.replaceState(null, '', window.location.pathname);
               }
