@@ -555,7 +555,8 @@ describe('capturePaypalOrder — another signed-in member only checks the order'
     expect((await capture(asA, { cookie, ...bearer(A) })).status).toBe(202);
     const out = await capture(asB, { cookie, ...bearer(B) });
     expect(out.status).toBe(200);
-    expect(out.body).toMatchObject({ ok: true, finalized: true, data: { orderID: ORDER, amount: '100.00' } });
+    expect(out.body).toMatchObject({ ok: true, finalized: true, data: { orderID: ORDER } });
+    expect(out.body.data, 'A\'s amount is not B\'s to see (Astra extra review #2)').not.toHaveProperty('amount');
     contactFree(out.body);
     expect(row(`bookings/${ORDER}`)).toMatchObject({ uid: A, userEmail: 'a@example.invalid', memo: 'A MEMO' });
     expect(posts()).toBe(1);

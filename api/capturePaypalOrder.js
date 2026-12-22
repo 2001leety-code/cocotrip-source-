@@ -489,7 +489,7 @@ export default async function handler(req, res) {
       }
       res.writeHead(out.status, JSON_CORS);
       // 2026-12-22 Astra final review #6 / extra review #2: an answer read back from the record goes through the same filter as a replay.
-      return res.end(JSON.stringify(mayShowOrderDetails({ snapshot: _recoverySnapshot, askerUid: _askerUid, later: true }) ? out.body : withoutOrderDetails(out.body)));
+      return res.end(JSON.stringify(mayShowOrderDetails({ snapshot: _recoverySnapshot, intent: null, askerUid: _askerUid, later: true }) ? out.body : withoutOrderDetails(out.body)));
     };
     if (acquired.kind === 'absent') return answerAbsent();
     if (acquired.kind === 'unauthorized') {
@@ -517,7 +517,7 @@ export default async function handler(req, res) {
       }
       // 2026-12-22 Astra 3rd review #2, final review #5, extra review #2: an order asked again (a shared browser's next visitor, or
       //   another member, may ask) has no amount, contact or refund details unless the order's own member asks.
-      if (!mayShowOrderDetails({ snapshot: _recoverySnapshot, askerUid: _askerUid, later: true })) replayBody = withoutOrderDetails(replayBody);
+      if (!mayShowOrderDetails({ snapshot: _recoverySnapshot, intent: acquired.lock.intent, askerUid: _askerUid, later: true })) replayBody = withoutOrderDetails(replayBody);
       res.writeHead(stored.status || 200, JSON_CORS);
       return res.end(JSON.stringify(replayBody));
     }
@@ -1425,7 +1425,7 @@ export default async function handler(req, res) {
             res.writeHead(409, JSON_CORS);
             // 2026-12-22 Astra final review #5 / extra review #2: a refund told to anyone but the one who may see the order's details
             //   carries no refund details.
-            return res.end(JSON.stringify(mayShowOrderDetails({ snapshot: _recoverySnapshot, askerUid: _askerUid, later: attempt.recovering }) ? answerBody : withoutOrderDetails(answerBody)));
+            return res.end(JSON.stringify(mayShowOrderDetails({ snapshot: _recoverySnapshot, intent, askerUid: _askerUid, later: attempt.recovering }) ? answerBody : withoutOrderDetails(answerBody)));
           }
           await markStage('promo', { state: 'completed', code: upper, ok: !!(promoResult && promoResult.ok), crashed: promoResult === null }).catch(() => {});
         } else {
@@ -1500,7 +1500,7 @@ export default async function handler(req, res) {
     }
 
     // 4. 결제·예약 확정 응답. 후속 실패는 durable queue가 별도로 재처리한다.
-    const _showDetails = mayShowOrderDetails({ snapshot: _recoverySnapshot, askerUid: _askerUid, later: attempt.recovering });
+    const _showDetails = mayShowOrderDetails({ snapshot: _recoverySnapshot, intent, askerUid: _askerUid, later: attempt.recovering });
     const successBody = _ok({
       orderID,
       // 2026-12-11 ①: cleaned booker (form) values for the confirmation screen ('' → screen shows the payer).

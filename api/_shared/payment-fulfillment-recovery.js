@@ -148,13 +148,14 @@ export function isGuestOrder(snapshot, intent) {
  * 2026-12-22 Astra final review #5·#6 and extra review #1·#2: who may see an order's private details (payer / booker name and
  *   e-mail, amount, refund number and wording) in an answer. A shared browser can pass from one visitor to the next at any moment,
  *   and the checkout cookie proves only the browser, not the person.
- *   - An order made by a member: only that member, proven by the sign-in, in every answer.
- *   - An order made signed out: only the first answer of the request that charged it, and only while nobody is signed in — a member
- *     who signed in on that window in the meantime may be someone else.
- *   Every other answer goes through `withoutOrderDetails`.
+ *   - An order made by a member, or made signed out and paid by a signed-in member (2026-12-20 rule, `intent.uid`): only that
+ *     member, proven by the sign-in, in every answer.
+ *   - An order with no member at all: only the first answer of the request that charged it, and only while nobody is signed in.
+ *   Every other answer goes through `withoutOrderDetails`. (A member who signs in on a guest's open window BEFORE the charge request
+ *   counts as the payer here; the screen hides the guest's result from them — PayPalBookingButton `madeHere`.)
  */
-export function mayShowOrderDetails({ snapshot, askerUid, later }) {
-  const owner = snapshot && snapshot.ownerUid;
+export function mayShowOrderDetails({ snapshot, intent = null, askerUid, later }) {
+  const owner = (snapshot && snapshot.ownerUid) || (intent && intent.uid);
   if (owner) return !!askerUid && askerUid === owner;
   return !later && !askerUid;
 }

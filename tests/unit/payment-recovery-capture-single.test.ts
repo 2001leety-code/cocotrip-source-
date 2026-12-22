@@ -767,11 +767,6 @@ describe('capturePaypalOrder — Astra extra review (36fd979): who sees an order
     expect(other.body).toMatchObject({ closed: true, finalized: true });
     expect(JSON.stringify(other.body)).not.toMatch(/R-1|refund|REFUNDED/i);
   });
-  it('#1 a guest order charged while someone is signed in on that window: the answer carries no name or e-mail', async () => {
-    db.rows.set(`paypal_order_snapshots/${ORDER}`, { ...db.rows.get(`paypal_order_snapshots/${ORDER}`), ownerUid: null });
-    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
-    const first = await call(baseBody, { cookie, authorization: 'Bearer member-b' });
-    expect(first.status).toBe(200);
-    expect(JSON.stringify(first.body)).not.toMatch(/payer@example|Pay Er|100\.00/);
-  });
+  // #1 on the server: a member signed in when the charge request is sent counts as the payer (2026-12-20 rule, kept); the screen
+  //   hides a guest's result from them (payment-record-client-20261222.test.tsx, Astra extra review #1).
 });
