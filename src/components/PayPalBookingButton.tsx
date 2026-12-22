@@ -300,7 +300,11 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       // 2026-12-09 C-1: a restored order of another product / flow is never this screen's booking — no confirmed
       //   overlay, no success callback; planner / cart orders keep their pointer for their own screen.
       //   Also covers a fresh capture whose screen product was switched while the capture was in flight.
-      const held = pendingRef.current || recovery;
+      const stored = pendingRef.current || recovery;
+      // 2026-12-22 Astra re-review #6: a record saved without its product takes the product the server's answer names. While
+      //   it stays unknown it counts as another screen's order that is never deleted here (it may be an AI plan to issue).
+      const serverProduct = typeof outcome.data.productType === 'string' && outcome.data.productType ? outcome.data.productType : undefined;
+      const held = stored && stored.orderID === orderID && !stored.productType && serverProduct ? { ...stored, productType: serverProduct } : stored;
       if (held && held.orderID === orderID && isForeignPointer(held, 'single', productType)) {
         if (!foreignPointerStays(held)) clearRecovery(orderID);
         setNotice(rc.otherOrder); setShowPaypal(false); setRateInfo(null);
@@ -314,7 +318,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         trackPaidConversion({ transactionId: orderID, productType, value: checkoutAmountUSD, currency: 'USD' });
       }
       // A restored pointer for a different product never feeds this product's success callback.
-      const sameProduct = fresh || recovery?.productType === productType;
+      const sameProduct = fresh || (held && held.orderID === orderID ? held.productType : recovery?.productType) === productType;
       if (onPaymentSuccess && sameProduct) {
         setShowPaypal(false);
         const verifiedFinal = verifiedFinalRef.current;
@@ -348,7 +352,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       setShowPaypal(false); setLoading(false); setRateInfo(null);
       return;
     }
-    if (outcome.kind === 'pending') { remember({ orderID, flow: 'single', paymentStatus: outcome.status, review: false, productType }); setShowPaypal(false); setRateInfo(null); return; }
+    // A server answer (not a lost connection) means this visitor proved the order: it lifts a refusal (Astra re-review #1).
+    if (outcome.kind === 'pending') { remember({ orderID, flow: 'single', paymentStatus: outcome.status, review: false, productType, ...(outcome.answered ? { authRequired: false } : {}) }); setShowPaypal(false); setRateInfo(null); return; }
     if (outcome.kind === 'auth_required') {
       // 403 is answered before the provider is called: no money moved. A fresh order from this page session
       // must not lock the whole flow (2026-10-10 R2); only a restored pointer keeps the "same device" notice.
@@ -578,7 +583,12 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   // Latest inputs and member, read when a paid-same answer arrives (Astra #2).
   const checkoutKeyRef = useRef(checkoutKey);
   const authUidRef = useRef(askerUid);
-  useLayoutEffect(() => { checkoutKeyRef.current = checkoutKey; authUidRef.current = askerUid; }, [checkoutKey, askerUid]);
+  // 2026-12-22 Astra re-review #2: counts every member change on this screen, so a switch A → B → A during a request is seen too.
+  const authEpochRef = useRef(0);
+  useLayoutEffect(() => {
+    if (authUidRef.current !== askerUid) authEpochRef.current += 1;
+    checkoutKeyRef.current = checkoutKey; authUidRef.current = askerUid;
+  }, [checkoutKey, askerUid]);
   // Shown only while it still belongs to these inputs and this member — never for one frame after a switch.
   const shownPaidQuestion = paidQuestion && paidQuestion.key === checkoutKey && paidQuestion.uid === askerUid ? paidQuestion : null;
   useEffect(() => {
@@ -888,6 +898,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     let attemptId = "";
     const keyAtClick = checkoutKey; // C-2: the values this create request carries
     const askedBy = askerUid;
+    const epochAtClick = authEpochRef.current;
     setPaidQuestion(null);
     orderRequestInFlight.current = true;
     openOrderRef.current = null; // while the new order is being made, no earlier window may take money
@@ -921,6 +932,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       if (aiScoped) {
         if (!canStartRef.current || !safeCanStart(canStartRef.current) || currentUid() !== checkoutStartUid) throw new Error(aiBlockedMessage());
       }
+      // Astra re-review #2: the request carries the sign-in of this moment — the member must still be the one who clicked.
+      if ((currentUid() || '') !== orderedBy || authEpochRef.current !== epochAtClick) return;
       const res = await authFetch('/api/createPaypalOrder', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -976,7 +989,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       // 🔴 2026-12-22 결제 기록: 이 브라우저가 같은 상품을 이미 결제함 → 주문 없이 한 번 묻는다(막지 않는다). 공연 밴도 같다.
       if (!res.ok && json.code === 'ALREADY_PAID_SAME' && typeof json.ack === 'string') {
         // 2026-12-22 Astra #2: an answer for another member or other inputs (switched while it was on its way) is dropped unseen.
-        if ((currentUid() || '') !== orderedBy || checkoutKeyRef.current !== keyAtClick || authUidRef.current !== askedBy) return;
+        if ((currentUid() || '') !== orderedBy || checkoutKeyRef.current !== keyAtClick || authUidRef.current !== askedBy || authEpochRef.current !== epochAtClick) return;
         const dates = Array.isArray(json.dates) ? json.dates.filter((x: unknown): x is string => typeof x === 'string') : [];
         setPaidQuestion({ key: keyAtClick, uid: askedBy, ack: json.ack, dates, refundPending: json.refundPending === true });
         return;

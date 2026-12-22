@@ -135,6 +135,15 @@ export function mustHideContact(snapshot, verifiedUid, intent) {
   return !!owner && owner !== verifiedUid;
 }
 
+/**
+ * 2026-12-22 Astra re-review #5: an order with no member behind it (made and paid signed out). Its payer / booker name and
+ *   e-mail go only to the first answer of the request that charged it — never to a later recovery or check of the same order,
+ *   because the browser may by then be used by someone else (the same rule the concert van already had).
+ */
+export function isGuestOrder(snapshot, intent) {
+  return !((snapshot && snapshot.ownerUid) || (intent && intent.uid));
+}
+
 /** Snapshots created before capabilities existed carry neither field (deliberate legacy boundary). */
 export function isLegacyOpenSnapshot(snapshot) {
   return !(snapshot && (snapshot.recoveryDigest || snapshot.ownerUid));

@@ -134,7 +134,7 @@ describe('PayPalBookingButton — pending pointer and same-order reconcile', () 
     expect(onSuccess).not.toHaveBeenCalled();
     expect(mocks.paid).not.toHaveBeenCalled();
     expect(await screen.findByText('Check this order')).toBeInTheDocument();
-    expect(screen.getByText('ORD-1')).toBeInTheDocument();
+    expect(screen.getByText('****RD-1')).toBeInTheDocument();
     expect(screen.queryByText('Book now')).toBeNull();
     expect(screen.queryByText(/Pay via QR/)).toBeNull();
     expect(screen.queryByText('Booking Confirmed!')).toBeNull();
@@ -170,7 +170,7 @@ describe('PayPalBookingButton — pending pointer and same-order reconcile', () 
     const calls: Record<string, unknown>[] = [];
     route({ '/api/capturePaypalOrder': (body) => { calls.push(body); return calls.length === 1 ? { ok: false, code: 'ORDER_CHECK_UNAVAILABLE', error: 'Could not verify the order right now — please retry' } : notCaptured('ORD-9'); } });
     render(<PayPalBookingButton productType="airport_seoul_central" passengers={2} priceKRW={135000} lang="en" p={{ paypalBookBtn: 'Book now' }} />);
-    expect(screen.getByText('ORD-9')).toBeInTheDocument();
+    expect(screen.getByText('****RD-9')).toBeInTheDocument();
     expect(screen.queryByText('Book now')).toBeNull();
     fireEvent.click(screen.getByText('Check this order'));
     await waitFor(() => expect(calls).toHaveLength(1));
@@ -222,7 +222,7 @@ describe('PayPalBookingButton — pending pointer and same-order reconcile', () 
     route({ '/api/createPaypalOrder': () => ({ ...pending('ORD-7'), flow: 'cart' }) });
     render(<PayPalBookingButton productType="airport_seoul_central" passengers={2} priceKRW={135000} lang="en" p={{ paypalBookBtn: 'Book now' }} />);
     fireEvent.click(screen.getByText('Book now'));
-    expect(await screen.findByText('ORD-7')).toBeInTheDocument();
+    expect(await screen.findByText('****RD-7')).toBeInTheDocument();
     expect(buttons).toHaveLength(0);
     expect(JSON.parse(localStorage.getItem(recoveryKey('cart')) || 'null')).toMatchObject({ orderID: 'ORD-7', flow: 'cart' });
   });
@@ -308,7 +308,7 @@ describe('CartCheckout — cart stays intact while a capture is unresolved', () 
     cleanup(); buttons.length = 0;
     render(<CartCheckout onClose={() => {}} />);
     expect(await screen.findByText('Payment received; our team is verifying it')).toBeInTheDocument();
-    expect(screen.getByText('CART-1')).toBeInTheDocument();
+    expect(screen.getByText('****RT-1')).toBeInTheDocument();
     expect(screen.queryByText('Confirm & pay')).toBeNull();
     expect(buttons).toHaveLength(0);
   });
@@ -343,7 +343,7 @@ describe('CartCheckout — cart stays intact while a capture is unresolved', () 
     route({ '/api/createCartOrder': () => ({ ...pending('ORD-3'), flow: 'single' }) });
     render(<CartCheckout onClose={() => {}} />);
     fireEvent.click(screen.getByText('Confirm & pay'));
-    expect(await screen.findByText('ORD-3')).toBeInTheDocument();
+    expect(await screen.findByText('****RD-3')).toBeInTheDocument();
     expect(buttons).toHaveLength(0);
     expect(mocks.clear).not.toHaveBeenCalled();
   });
@@ -400,7 +400,7 @@ describe('PayPalBookingButton — wait notice while the capture request runs (20
     localStorage.setItem(recoveryKey('single'), JSON.stringify({ orderID: 'ORD-9', flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, productType: 'airport_seoul_central', updatedAt: 1 }));
     route({ '/api/capturePaypalOrder': () => pending('ORD-9') });
     render(<PayPalBookingButton productType="airport_seoul_central" passengers={2} priceKRW={135000} lang="en" onPaymentSuccess={vi.fn()} p={{ paypalBookBtn: 'Book now', paypalRetry: 'Retry' }} />);
-    expect(await screen.findByText('ORD-9')).toBeInTheDocument();
+    expect(await screen.findByText('****RD-9')).toBeInTheDocument();
     expect(screen.queryByText(WAIT)).toBeNull();
   });
 

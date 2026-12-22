@@ -459,7 +459,8 @@ describe('capturePaypalOrder — finalized replay surfaces a strict full-refund 
     db.rows.set(`bookings/${ORDER}`, { status: 'REFUNDED', fullRefundProof: proof() });
     const replay = await call({ orderID: ORDER, reconcile: true });
     expect(replay.status).toBe(200);
-    expect(replay.body).toEqual({ ...confirmed, replayed: true });
+    // The stored record is not rewritten; the answer only names the order's product (2026-12-22, Astra re-review #6).
+    expect(replay.body).toEqual({ ...confirmed, data: { ...confirmed.data, productType: 'airport_seoul_central' }, replayed: true });
   });
 
   it('(d) no proof (no booking doc) ⇒ stored promo body replayed unchanged', async () => {
@@ -478,6 +479,31 @@ describe('capturePaypalOrder — pre-capture refusals never create a record', ()
     expect((await call(baseBody)).body.code).toBe('NO_ORDER_SNAPSHOT');
     expect(provider.calls).toHaveLength(0);
     expect(db.rows.has(LOCK)).toBe(false);
+  });
+});
+
+describe('capturePaypalOrder — a guest order\'s contact on a later recovery (2026-12-22, Astra re-review #5)', () => {
+  const booker = { bookerLastName: 'HONG', bookerFirstName: 'GILDONG', bookerEmail: 'booker@example.invalid' };
+  it.each([
+    ['the browser that ordered, signed out', { cookie }],
+    ['another member signed in at that browser', { cookie, authorization: 'Bearer member-b' }],
+  ])('paid signed out, saved later by %s → the answer carries no name or e-mail', async (_who, headers) => {
+    db.rows.set(`paypal_order_snapshots/${ORDER}`, { ...db.rows.get(`paypal_order_snapshots/${ORDER}`), ownerUid: null });
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    db.failNext('bookings/'); db.failNext('bookings/'); db.failNext('bookings/');
+    expect((await call({ ...baseBody, ...booker }, { cookie })).status).toBe(202);
+    const later = await call({ orderID: ORDER, reconcile: true }, headers);
+    expect(later.status).toBe(200);
+    expect(later.body).toMatchObject({ ok: true, finalized: true, data: { orderID: ORDER } });
+    expect(JSON.stringify(later.body)).not.toMatch(/payerName|payerEmail|bookerName|bookerEmail|HONG|@/);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ status: 'CONFIRMED', bookerName: 'HONG GILDONG' });
+  });
+  it('the first answer of the request that charged a guest order still shows the payer', async () => {
+    db.rows.set(`paypal_order_snapshots/${ORDER}`, { ...db.rows.get(`paypal_order_snapshots/${ORDER}`), ownerUid: null });
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    const first = await call({ ...baseBody, ...booker }, { cookie });
+    expect(first.status).toBe(200);
+    expect(first.body.data).toMatchObject({ payerEmail: 'payer@example.invalid', bookerName: 'HONG GILDONG', productType: 'airport_seoul_central' });
   });
 });
 

@@ -24,7 +24,7 @@ export type PaymentRecovery = {
 };
 export type CaptureOutcome =
   | { kind: 'final'; data: Record<string, unknown> }
-  | { kind: 'pending'; status: PaymentStatus }
+  | { kind: 'pending'; status: PaymentStatus; answered?: boolean } // answered = the server said so (not a lost connection)
   | { kind: 'review'; captured: boolean; captureID: string }
   | { kind: 'not_captured'; message: string; code?: string } // code = why nothing was charged (server preCaptureCode)
   | { kind: 'refunded'; message: string; refundID: string }
@@ -59,28 +59,75 @@ function parsePointer(raw: string | null): PaymentRecovery | null {
  */
 const memoryPointers: Record<PaymentFlow, PaymentRecovery | null> = { single: null, cart: null };
 
+/*
+ * 2026-12-22 Astra re-review #3·#4 — one record per order. Besides the shared place (`recoveryKey(flow)`, kept so older pages
+ *   and the screens read it as before) every order is also kept under its own key (`recoveryKey(flow):orderID`). A tab only ever
+ *   deletes the copies of ITS order, so two tabs finishing or starting at the same moment cannot delete each other's order.
+ *   Which order a screen shows is decided by when the charge STARTED (the newest charge), never by who wrote last: a late answer
+ *   of an old order in another tab cannot push a newer charge (also one kept only in this page's memory) out of view.
+ */
+const orderKey = (flow: PaymentFlow, orderID: string) => `${recoveryKey(flow)}:${orderID}`;
+const startOf = (pointer: PaymentRecovery) => pointer.startedAt || pointer.updatedAt || 0;
+/** The newer of two pointers: the later charge start; for the same order, the later answer. */
+function newerPointer(a: PaymentRecovery | null, b: PaymentRecovery | null): PaymentRecovery | null {
+  if (!a) return b;
+  if (!b) return a;
+  if (a.orderID === b.orderID) return b.updatedAt > a.updatedAt ? b : a;
+  return startOf(b) > startOf(a) ? b : a;
+}
+
+function storedPointers(flow: PaymentFlow): PaymentRecovery[] {
+  const found: PaymentRecovery[] = [];
+  const prefix = `${recoveryKey(flow)}:`;
+  try {
+    const shared = parsePointer(localStorage.getItem(recoveryKey(flow)));
+    if (shared && shared.flow === flow) found.push(shared);
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(prefix)) continue;
+      const own = parsePointer(localStorage.getItem(key));
+      if (own && own.flow === flow && key === orderKey(flow, own.orderID)) found.push(own);
+    }
+  } catch { /* storage blocked: page memory below */ }
+  return found;
+}
+
 export function readPaymentRecovery(flow: PaymentFlow): PaymentRecovery | null {
-  const memory = memoryPointers[flow];
-  let stored: PaymentRecovery | null = null;
-  try { stored = parsePointer(localStorage.getItem(recoveryKey(flow))); } catch { stored = null; }
-  // 2026-12-22 Astra #7: a pointer that failed to store is this page's latest write, so an older stored one must not hide it.
-  //   Another tab's newer write (a later updatedAt) still wins.
-  if (memory && (!stored || memory.updatedAt >= stored.updatedAt)) return memory;
-  return stored || memory;
+  let chosen: PaymentRecovery | null = null;
+  for (const pointer of storedPointers(flow)) chosen = newerPointer(chosen, pointer);
+  // A pointer that failed to store is this page's own write; it shows unless another order's charge started later.
+  return newerPointer(chosen, memoryPointers[flow]);
 }
 
 export function writePaymentRecovery(value: PaymentRecovery): boolean {
-  try { localStorage.setItem(recoveryKey(value.flow), JSON.stringify(value)); memoryPointers[value.flow] = null; return true; }
-  catch { memoryPointers[value.flow] = value; return false; }
+  let written = true;
+  try { localStorage.setItem(recoveryKey(value.flow), JSON.stringify(value)); } catch { written = false; }
+  try { localStorage.setItem(orderKey(value.flow, value.orderID), JSON.stringify(value)); } catch { written = false; }
+  const memory = memoryPointers[value.flow];
+  if (written) {
+    if (memory && (memory.orderID === value.orderID || startOf(value) >= startOf(memory))) memoryPointers[value.flow] = null;
+    return true;
+  }
+  // nextPointer already chose this order; only a later charge of another order kept in memory stays in front of it.
+  if (!(memory && memory.orderID !== value.orderID && startOf(memory) > startOf(value))) memoryPointers[value.flow] = value;
+  return false;
 }
 
+/** Deletes only this order's copies (its own key, the shared place while it still holds this order, page memory). */
 export function removePaymentRecovery(flow: PaymentFlow, orderID: string): void {
   const memory = memoryPointers[flow];
   if (memory && memory.orderID === orderID) memoryPointers[flow] = null;
+  try { localStorage.removeItem(orderKey(flow, orderID)); } catch { /* stale copy is safe to reconcile again */ }
   try {
     const stored = parsePointer(localStorage.getItem(recoveryKey(flow)));
     if (stored && stored.orderID === orderID) localStorage.removeItem(recoveryKey(flow));
   } catch { /* stale pointer is safe to reconcile again */ }
+}
+
+/** Is this a key of the payment record of a flow (the shared place or one order's own key)? */
+function flowOfKey(key: string): PaymentFlow | null {
+  for (const flow of FLOWS) if (key === recoveryKey(flow) || key.startsWith(`${recoveryKey(flow)}:`)) return flow;
+  return null;
 }
 
 /*
@@ -89,11 +136,10 @@ export function removePaymentRecovery(flow: PaymentFlow, orderID: string): void 
  */
 
 /**
- * 2026-12-22 Astra #3: the order number shown on the check panel. A refused check (403) means this visitor has not proven the order,
- *   so only its last 4 characters show (enough to quote to us); the full number stays for a proven or still-running order.
+ * 2026-12-22 Astra #3 and re-review #1: the order number shown on the check panel — always only its last 4 characters (enough
+ *   to quote to us). A record restored in a shared browser may be another guest's, and nothing on this panel proves whose it is.
  */
 export function shownOrderID(pointer: PaymentRecovery): string {
-  if (pointer.authRequired !== true) return pointer.orderID;
   return `****${pointer.orderID.slice(-4)}`;
 }
 
@@ -121,7 +167,11 @@ export function nextPointer(held: PaymentRecovery | null, value: RememberValue, 
     if (held.paymentStatus === 'CAPTURED') next.paymentStatus = 'CAPTURED';
     if (held.review) { next.review = true; next.paymentStatus = held.paymentStatus; }
   }
-  if (value.authRequired === true) next.authRequired = true;
+  // 2026-12-22 Astra re-review #1: an "unknown" answer (a check that lost its connection, a server error) never lifts a refusal.
+  //   Only a server answer that this visitor proved the order (it says so with authRequired: false) or a new charge does.
+  const keepRefusal = !start && held.authRequired === true && value.authRequired !== false && value.paymentStatus === 'CAPTURE_UNKNOWN' && !value.review;
+  if (value.authRequired === true || keepRefusal) next.authRequired = true;
+  else delete next.authRequired;
   return next;
 }
 
@@ -151,7 +201,7 @@ export function classifyCaptureResponse(json: Record<string, unknown> | null, or
     return { kind: 'review', captured: json.paymentCaptured !== false, captureID: typeof json.captureID === 'string' ? json.captureID : '' };
   }
   if (json.code === 'PAYMENT_RECOVERY_PENDING' || json.finalized === false) {
-    return { kind: 'pending', status: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN' };
+    return { kind: 'pending', status: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', answered: true };
   }
   if (json.code === 'RECOVERY_AUTH_REQUIRED') return { kind: 'auth_required' };
   return { kind: 'error', message: typeof json.error === 'string' ? json.error : 'Payment failed', ...(typeof json.code === 'string' ? { code: json.code } : {}) };
@@ -195,12 +245,19 @@ export function usePaymentRecovery(flow: PaymentFlow) {
   }, []);
   useEffect(() => {
     const sync = (event: StorageEvent) => {
-      if (event.key && !FLOWS.some((f) => recoveryKey(f) === event.key)) return;
-      const next = parsePointer(event.newValue);
-      if (next) { pendingRef.current = next; setRecovery(next); return; }
-      // Removal by another tab counts only for the same order (that tab saw a definitive server answer).
+      const keyFlow = event.key ? flowOfKey(event.key) : null;
+      if (event.key && !keyFlow) return;
+      const current = pendingRef.current;
+      const changed = keyFlow || (current ? current.flow : flow);
+      // 2026-12-22 Astra re-review #3: another tab's change is judged by the same rule as a read — the newest charge shows.
+      const chosen = readPaymentRecovery(changed);
+      if (chosen) {
+        if (!current || current.orderID === chosen.orderID || newerPointer(current, chosen) === chosen) { pendingRef.current = chosen; setRecovery(chosen); }
+        return;
+      }
+      // Nothing of this flow is left: removal by another tab counts only for the same order (it saw a definitive server answer).
       const previous = parsePointer(event.oldValue);
-      if (previous && pendingRef.current && pendingRef.current.orderID === previous.orderID) { pendingRef.current = null; setRecovery(null); }
+      if (previous && current && current.flow === changed && current.orderID === previous.orderID) { pendingRef.current = null; setRecovery(null); }
     };
     window.addEventListener('storage', sync);
     return () => window.removeEventListener('storage', sync);
@@ -223,7 +280,9 @@ export function isForeignPointer(pointer: PaymentRecovery | null, flow: PaymentF
  * were completed by the server capture, so their pointer is cleared (keeping it would lock single checkout).
  */
 export function foreignPointerStays(pointer: PaymentRecovery): boolean {
-  return pointer.flow === 'cart' || isAiPlannerType(pointer.productType);
+  // 2026-12-22 Astra re-review #6: a record whose product is unknown may be an AI plan still to be issued — it is never deleted
+  //   from another screen (the server's answer names the product when it knows it; see applyCaptureOutcome).
+  return pointer.flow === 'cart' || !pointer.productType || isAiPlannerType(pointer.productType);
 }
 
 export const PAYMENT_RECOVERY_COPY = {

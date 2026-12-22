@@ -24,7 +24,7 @@ import { bookingVehicleFromSnapshot } from './_shared/charter-extras.js';
 import { concertVanBookingFields, concertVanChargeRefusal } from './_shared/concert-van.js';
 import { loadConcerts } from './_shared/concert-list.js';
 import {
-  isSameOrderProven, isOtherMember, mustHideContact, lockPaymentStatus, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
+  isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, lockPaymentStatus, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, recordTerminalBeforeRefund, markRefundCompleted, provenFullRefundID,
   makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
@@ -205,6 +205,7 @@ export default async function handler(req, res) {
     let _snapSlotBooking = null;
     let _snapRecoveryDigest = null;
     let _snapOwnerUid = null;
+    let _snapProductType = ''; // 2026-12-22 (Astra re-review #6): the product the order was made for, told to a proven same-order check
     let _snapDiscount; // 2026-12-20: 주문 때 실제로 깎은 할인. undefined = 이 칸이 생기기 전 주문(옛 규칙), null = 안 깎음
     let _snapPrepayInput = null; // 🔴 B6-1: createPaypalOrder 가 검사·저장한 AI 플래너 정규 입력(없으면 옛 주문)
     let _snapVan = null; // 공연 전용 밴: 주문 때 서버가 정한 예약 값(다른 상품은 null)
@@ -223,6 +224,7 @@ export default async function handler(req, res) {
             return res.end(JSON.stringify(_err('Order details could not be verified. Please create a new order.', 'INVALID_ORDER_SNAPSHOT')));
           }
           if (_s.productType) product = _s.productType;
+          if (_s.productType) _snapProductType = String(_s.productType);
           if (_s.passengers != null) paxCount = _s.passengers;
           if (_s.dateStart) tourDate = _s.dateStart;
           // 🔴 2026-12-07 감사(꼭 2): 예약 차종 = 주문 때 서버가 값을 센 차종(스냅샷). 규칙 = charter-extras.js
@@ -497,6 +499,10 @@ export default async function handler(req, res) {
       // Same authorized caller asking again after completion: replay the recorded minimal answer.
       const stored = acquired.lock.finalResponse || { status: 200, body: _ok({ orderID, message: 'Booking already confirmed.' }) };
       let replayBody = { ...stored.body, replayed: true };
+      // 2026-12-22 (Astra re-review #6): a browser record saved without its product learns it from the order itself.
+      if (_snapProductType && replayBody.data && typeof replayBody.data === 'object' && !replayBody.data.productType) {
+        replayBody = { ...replayBody, data: { ...replayBody.data, productType: _snapProductType } };
+      }
       // 2026-10-21 (review item C): a finalized promo-limit record answered without refund proof keeps the
       // customer's recovery pointer alive. If a strict full-refund proof for THIS verified capture now exists
       // (webhook/cancel/auto-refund), surface it; otherwise the stored body is replayed unchanged. Read-only.
@@ -1481,7 +1487,9 @@ export default async function handler(req, res) {
       //   Live answer to the paying caller only; the replay record below stays contact-free.
       //   2026-12-20: a member's contact data goes to that member's verified sign-in only.
       //   Concert van made signed out: who paid is not kept, so only the first answer to the browser that ordered shows the payer.
-      ...(mustHideContact(_recoverySnapshot, _askerUid, intent) || (_snapVan && !_snapOwnerUid && (attempt.recovering || !_sameOrderProven)) ? {} : {
+      //   2026-12-22 (Astra re-review #5): the same for every product — a guest order's contact goes to the first answer only.
+      ...(mustHideContact(_recoverySnapshot, _askerUid, intent) || (_snapVan && !_snapOwnerUid && (attempt.recovering || !_sameOrderProven))
+        || (isGuestOrder(_recoverySnapshot, intent) && attempt.recovering) ? {} : {
         payerEmail,
         payerName,
         bookerName: joinContactName(bookerLastName, bookerFirstName),
@@ -1489,6 +1497,7 @@ export default async function handler(req, res) {
       }),
       amount,
       currency: 'USD',
+      ...(_snapProductType ? { productType: _snapProductType } : {}),
       processorOutcome: processorResult.outcome || 'retryable',
       message: '예약이 확정되었습니다. 확인 이메일을 발송 중입니다.',
     });
@@ -1496,7 +1505,7 @@ export default async function handler(req, res) {
     // Minimal replay record (no contact data) for later same-order calls from the authorized caller.
     await finalizeAttempt(attempt, {
       finalOutcome: 'confirmed', processorOutcome: processorResult.outcome || 'retryable',
-      finalResponse: { status: 200, body: { ok: true, finalized: true, data: { orderID, amount, currency: 'USD', processorOutcome: processorResult.outcome || 'retryable', message: 'Booking confirmed.' } } },
+      finalResponse: { status: 200, body: { ok: true, finalized: true, data: { orderID, amount, currency: 'USD', ...(_snapProductType ? { productType: _snapProductType } : {}), processorOutcome: processorResult.outcome || 'retryable', message: 'Booking confirmed.' } } },
     }).catch((finalizeErr) => { console.error('[capturePaypalOrder] finalize marker failed (booking durable; replay-safe):', finalizeErr.message); });
     res.writeHead(200, JSON_CORS);
     res.end(JSON.stringify(successBody));
