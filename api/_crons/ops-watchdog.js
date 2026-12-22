@@ -21,6 +21,7 @@ import { kstYesterdayWindow } from '../_shared/morningBriefingAggregate.js';
 import { checkPaymentInvariants, checkStuckStreamingPlans, checkErrorSurge, checkTransitService, checkServiceRenewals } from '../_shared/opsWatchdogChecks.js';
 import { TRANSIT_SERVICES, CALLS_PER_PLAN, activeServiceKey } from '../_shared/transitServiceConfig.js';
 import { SERVICE_REGISTRY } from '../_shared/serviceRegistry.js';
+import { verifyCronRequest } from '../_shared/cron-auth.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -114,6 +115,9 @@ async function opsWatchdogTask() {
 
 export default async function vercelHandler(req, res) {
   if (req && req.method === 'OPTIONS') return res.status(200).end();
+  // 다른 cron 과 같은 문지기 — cron-runner 를 거치지 않는 호출에도 인증 없이 돌지 않는다.
+  const auth = await verifyCronRequest(req);
+  if (!auth.ok) return res.status(auth.status).json({ ok: false, code: 'AUTH_REQUIRED', error: auth.error });
   try {
     const r = await opsWatchdogTask();
     return res.status(r.statusCode || 200).json({ ok: (r.statusCode || 200) < 400, body: r.body });

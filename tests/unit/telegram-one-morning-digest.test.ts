@@ -24,7 +24,7 @@ const crons: { path: string; schedule: string }[] = JSON.parse(read('vercel.json
 const schedulesOf = (job: string) => crons.filter((c) => c.path.endsWith(`job=${job}`)).map((c) => c.schedule);
 
 const { buildMessage, buildTodayTrips, morningBriefingTask } = await import('../../api/_crons/morning-briefing.js') as any;
-const { immediateFindings } = await import('../../api/_crons/ops-watchdog.js') as any;
+const { immediateFindings, default: watchdogHandler } = await import('../../api/_crons/ops-watchdog.js') as any;
 const { groupOperatorTodo } = await import('../../api/_crons/operator-todo-reminder.js') as any;
 const { activeServiceKey, TRANSIT_SERVICES } = await import('../../api/_shared/transitServiceConfig.js') as any;
 const { checkTransitService } = await import('../../api/_shared/opsWatchdogChecks.js') as any;
@@ -228,5 +228,16 @@ describe('morningBriefingTask — 실제 조회부터 발송까지', () => {
     const out = await operatorTodoTask(true);
     expect(out.body.groups.map((g: any) => g.key)).toContain('unprocessedBookings');
     expect(notifyLong).not.toHaveBeenCalled();
+  });
+});
+
+describe('수정팀 예약 작업 문지기', () => {
+  it('인증 없는 호출은 401 이고 감사를 시작하지 않는다', async () => {
+    let status = 0;
+    let body: any = null;
+    const res = { status(code: number) { status = code; return this; }, json(value: unknown) { body = value; return this; } };
+    await watchdogHandler({ method: 'GET', headers: {} }, res);
+    expect(status).toBe(401);
+    expect(body).toMatchObject({ ok: false, code: 'AUTH_REQUIRED' });
   });
 });
