@@ -25,7 +25,7 @@ export type PaymentRecovery = {
 export type CaptureOutcome =
   | { kind: 'final'; data: Record<string, unknown> }
   | { kind: 'pending'; status: PaymentStatus; answered?: boolean } // answered = the server said so (not a lost connection)
-  | { kind: 'review'; captured: boolean; captureID: string }
+  | { kind: 'review'; captured: boolean }
   | { kind: 'not_captured'; message: string; code?: string } // code = why nothing was charged (server preCaptureCode)
   | { kind: 'refunded'; message: string; refundID: string }
   | { kind: 'auth_required' }
@@ -230,7 +230,7 @@ export function classifyCaptureResponse(json: Record<string, unknown> | null, or
     return { kind: 'refunded', message: typeof json.error === 'string' ? json.error : 'This order is closed.', refundID: '' };
   }
   if (json.bookingStatus === 'PAYMENT_REVIEW') {
-    return { kind: 'review', captured: json.paymentCaptured !== false, captureID: typeof json.captureID === 'string' ? json.captureID : '' };
+    return { kind: 'review', captured: json.paymentCaptured !== false };
   }
   if (json.code === 'PAYMENT_RECOVERY_PENDING' || json.finalized === false) {
     return { kind: 'pending', status: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', answered: true };

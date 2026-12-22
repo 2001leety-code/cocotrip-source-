@@ -264,7 +264,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   };
   // 🔴 무결성 불일치 = 예약 미확정(PAYMENT_REVIEW). 성공/실패와 구분되는 제3의 상태.
   //   paymentCaptured=false 면 돈이 실제로 안 빠진 경우(DECLINED 등) — 문구를 달리해야 한다.
-  const [paymentReview, setPaymentReview] = useState<{ orderID: string; captureID: string; paymentCaptured: boolean; madeHere: boolean; askedAs: string | null } | null>(null);
+  const [paymentReview, setPaymentReview] = useState<{ orderID: string; paymentCaptured: boolean; madeHere: boolean; askedAs: string | null } | null>(null);
   const [error,       setError]       = useState<string | null>(null);
   // 2026-12-14: 서버가 옛 동의 판을 거절함 → "다시 시도" = 페이지 새로 고침, QR 결제 길은 숨김(새 글에 동의 전엔 결제 길 없음).
   const [consentStale, setConsentStale] = useState(false);
@@ -382,7 +382,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     }
     if (outcome.kind === 'review') {
       remember({ orderID, flow: 'single', paymentStatus: outcome.captured ? 'CAPTURED' : 'NOT_CAPTURED', review: true, productType });
-      setPaymentReview({ orderID, captureID: outcome.captureID, paymentCaptured: outcome.captured, madeHere: madeByAsker(orderID, askedAs), askedAs });
+      setPaymentReview({ orderID, paymentCaptured: outcome.captured, madeHere: madeByAsker(orderID, askedAs), askedAs });
       setShowPaypal(false); setLoading(false); setRateInfo(null);
       return;
     }

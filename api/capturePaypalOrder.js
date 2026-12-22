@@ -526,7 +526,6 @@ export default async function handler(req, res) {
         const conflict = acquired.lock.voidConflict;
         res.writeHead(202, JSON_CORS);
         return res.end(JSON.stringify(buildPaymentReviewResponse({ orderID,
-          captureID: conflict?.captureID || acquired.lock.captureID,
           capture: conflict ? { purchase_units: [{ payments: { captures: [{ status: 'COMPLETED' }] } }] } : undefined,
         })));
       }
@@ -975,9 +974,7 @@ export default async function handler(req, res) {
       // 202 Accepted — 예약 미확정. retryable:false (재결제 = 이중청구).
       // paymentCaptured 는 실제 capture status 에서 파생 (돈이 안 움직인 verdict 에 "결제됨" 이라 하지 않음).
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(buildPaymentReviewResponse({
-        orderID, captureID, capture,
-      })));
+      return res.end(JSON.stringify(buildPaymentReviewResponse({ orderID, capture })));
     }
 
     // 2026-12-20: finalise the coupon of an order that stored its discount — only after the capture itself was verified (a
