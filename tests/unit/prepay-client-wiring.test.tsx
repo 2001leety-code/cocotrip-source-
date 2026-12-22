@@ -166,5 +166,5 @@ it.each(['ko', 'en', 'ja', 'zh'] as const)('keeps 503 capture and reconcile on t
   await screen.findByText(p.errors.PREPAY_CHECK_UNAVAILABLE);
   assertPending();
   const last = mocks.authFetch.mock.calls.at(-1);
-  expect(JSON.parse(last![1].body)).toEqual({ orderID: 'ORDER-PREPAY', reconcile: true });
+  expect(JSON.parse(last![1].body), 'after a remount the order is looked up only (Astra final review #1)').toEqual({ orderID: 'ORDER-PREPAY', reconcile: true, lookupOnly: true });
 });

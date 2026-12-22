@@ -255,12 +255,14 @@ export default async function handler(req, res) {
       return { status: captureRes.status, body, parseError };
     };
     preCapture.attempt = null; // from here a capture POST may be sent
-    // 2026-12-22 Astra 3rd review #1: a same-order check after this browser paid another cart order later only looks this one up.
-    const laterPaid = body.reconcile === true && !(attempt.lock && attempt.lock.captureVerified)
+    // 2026-12-22 Astra 3rd/final review #1: a check of an order back from a browser record (lookupOnly), or after this browser paid
+    //   another cart order later, only looks this one up (see capturePaypalOrder).
+    const lookupOnly = body.reconcile === true && body.lookupOnly === true;
+    const laterPaid = body.reconcile === true && !lookupOnly && !(attempt.lock && attempt.lock.captureVerified)
       ? await findLaterPaidOrder({ db, req, flow: 'cart', orderID, snapshot })
       : null;
     if (laterPaid) console.warn('[captureCartOrder] same-order check after a later cart payment — lookup only:', orderID, laterPaid);
-    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: !!laterPaid });
+    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: lookupOnly || !!laterPaid });
     if (reconciled.state === 'not_captured') {
       // r19: tombstone (claim-checked). A failed void is never answered NOT_CAPTURED — UNKNOWN keeps the lock.
       //   r20: tombstone only with same-order proof; without it the attempt is just deleted (orderID alone voids nothing).
@@ -290,8 +292,7 @@ export default async function handler(req, res) {
       await releaseAttemptClaim(attempt);
       await throttledTelegramAlert({
         key: `cart-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',
-        message: [`🕒 <b>CART capture 결과 미상 (주문 락 유지)</b>`, `<b>OrderID:</b> <code>${orderID}</code>`, `<b>사유:</b> ${reconciled.reason}`,
-          ...(laterPaid ? [`<b>나중에 결제한 장바구니 주문:</b> <code>${laterPaid}</code> — 이 주문 청구는 보내지 않음(조회만).`] : [])].join('\n'),
+        message: [`🕒 <b>CART capture 결과 미상 (주문 락 유지)</b>`, `<b>OrderID:</b> <code>${orderID}</code>`, `<b>사유:</b> ${reconciled.reason}`].join('\n'),
         context: { orderID, reason: reconciled.reason },
       }).catch(() => {});
       res.writeHead(202, JSON_CORS);

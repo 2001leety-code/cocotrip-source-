@@ -262,7 +262,7 @@ describe('capturePaypalOrder — re-check right before a NEW capture POST', () =
     expect(src.indexOf('let preCaptureBlock = null;')).toBeLessThan(src.indexOf('const acquired = await acquirePaymentAttempt('));
     expect(src).toContain('if (preCaptureBlock && !(attempt.lock && attempt.lock.captureVerified)) {');
     expect(src).toContain('const lookup = neverPosted ? null : await fetchPaypalOrder(');
-    expect(src).toContain('forbidPost: forbidCapturePost || !!_laterPaid, lookup: preCaptureLookup');
+    expect(src).toContain('forbidPost: forbidCapturePost || _lookupOnly || !!_laterPaid, lookup: preCaptureLookup');
     expect(src.indexOf('if (preCaptureBlock && !(attempt.lock')).toBeLessThan(src.indexOf('const reconciled = await reconcileCapture('));
   });
 });

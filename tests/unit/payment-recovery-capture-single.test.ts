@@ -4,7 +4,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryDb, fakeRes, providerFetch, completedOrder, TS, type MemoryDb } from './helpers/payment-recovery-fixture';
-import { newCheckoutCapability, checkoutCookie } from '../../api/_shared/payment-fulfillment-recovery.js';
+import { newCheckoutCapability, checkoutCookie, reconcileCapture } from '../../api/_shared/payment-fulfillment-recovery.js';
 
 const effects = vi.hoisted(() => ({
   store: { db: null as MemoryDb | null },
@@ -676,5 +676,71 @@ describe('capturePaypalOrder — a guest order asked again carries no amount (20
     expect((await call(baseBody, { cookie, authorization: 'Bearer owner-uid' })).status).toBe(200);
     const again = await call({ orderID: ORDER, reconcile: true }, { cookie, authorization: 'Bearer owner-uid' });
     expect(again.body.data).toMatchObject({ amount: '100.00' });
+  });
+});
+
+describe('capturePaypalOrder — Astra final review (c25073c): a check that may not charge, and guest answers', () => {
+  const LATER = 'OFFLINE-SINGLE-2';
+  const capLater = newCheckoutCapability();
+  const both = checkoutCookie('single', LATER, capLater.secret, { headers: { cookie } }).split(';')[0];
+  const approved = { status: 200, body: { id: ORDER, status: 'APPROVED' } };
+  async function lostCharge() {
+    db.rows.set(`paypal_order_snapshots/${ORDER}`, { ...db.rows.get(`paypal_order_snapshots/${ORDER}`), createdAt: '2026-12-22T01:00:00.000Z' });
+    provider.push({ method: 'POST', throwName: 'TimeoutError' });
+    expect((await call(baseBody)).status).toBe(202);
+  }
+
+  it('#1 a check the screen marks "look up only" (the order came back from a record) never sends the charge', async () => {
+    await lostCharge();
+    provider.push({ method: 'GET', reply: approved }, { method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    const check = await call({ orderID: ORDER, reconcile: true, lookupOnly: true });
+    expect(check.status).toBe(202);
+    expect(provider.calls.map((c) => c.method)).toEqual(['POST', 'GET']);
+    expect(db.rows.has(`bookings/${ORDER}`)).toBe(false);
+  });
+
+  it('#1 the later order is paid but its payment record is missing: its booking\'s capture number counts, the charge is not sent', async () => {
+    await lostCharge();
+    db.rows.set(`paypal_order_snapshots/${LATER}`, { productType: 'airport_seoul_central', expectedUSD: '100.00', expectedCurrency: 'USD', recoveryDigest: capLater.digest, ownerUid: 'owner-uid' });
+    db.rows.set(`bookings/${LATER}`, { status: 'CONFIRMED', captureID: 'CAP-LATER' });
+    provider.push({ method: 'GET', reply: approved }, { method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    expect((await call({ orderID: ORDER, reconcile: true }, { cookie: both })).status).toBe(202);
+    expect(provider.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
+  it('#1 looking up only an order whose charge was never sent and that PayPal shows approved closes it (nothing was charged)', async () => {
+    provider.push({ method: 'GET', reply: approved });
+    const attempt = { recovering: true, lock: { captureState: 'none' }, ref: null, claimToken: 'x' };
+    const result = await reconcileCapture({ attempt, orderID: ORDER, baseUrl: 'https://paypal.invalid', accessToken: 't', postCapture: vi.fn(), forbidPost: true });
+    expect(result).toMatchObject({ state: 'not_captured', reason: 'approved-never-charged' });
+  });
+
+  it('#5 a guest order\'s refund told to a later check carries no refund number or refund words, and still ends the order', async () => {
+    db.rows.set(`paypal_order_snapshots/${ORDER}`, { ...db.rows.get(`paypal_order_snapshots/${ORDER}`), ownerUid: null });
+    db.rows.set(LOCK, {
+      status: 'captured', flow: 'single', environment: 'live', requestKey: `${ORDER}-cap`, captureState: 'captured', bookingDurable: true,
+      intent: { body: { ...baseBody, promoCode: 'EARLY50' }, uid: null, coupon: null, discountV2: false },
+      captureVerified: { captureID: 'CAP-1', amountValue: '100.00', amountMinor: 10000, currency: 'USD', pending: false, payerEmail: 'p@example.invalid', payerName: 'P', orderStatus: 'COMPLETED' },
+      finalized: true, claimUntil: 0,
+      finalResponse: { status: 409, body: { ok: false, code: 'PROMO_LIMIT_EXCEEDED', error: 'Promo code "EARLY50" reached its usage limit. Your payment has been refunded.', orderID: ORDER, finalized: true, paymentStatus: 'REFUNDED', refundID: 'R-1' } },
+    });
+    const check = await call({ orderID: ORDER, reconcile: true });
+    expect(check.status).toBe(409);
+    expect(check.body).toMatchObject({ code: 'PROMO_LIMIT_EXCEEDED', finalized: true, closed: true, orderID: ORDER });
+    expect(JSON.stringify(check.body)).not.toMatch(/R-1|refund|EARLY50|REFUNDED/i);
+  });
+
+  it('#6 a guest order read back from the record (its first answer finished during the check) has no amount', async () => {
+    db.rows.set(`paypal_order_snapshots/${ORDER}`, { ...db.rows.get(`paypal_order_snapshots/${ORDER}`), ownerUid: null });
+    const finalizedNow = {
+      status: 'captured', flow: 'single', environment: 'live', requestKey: `${ORDER}-cap`, captureState: 'captured', bookingDurable: true, claimUntil: 0,
+      finalized: true, finalResponse: { status: 200, body: { ok: true, finalized: true, data: { orderID: ORDER, amount: '100.00', currency: 'USD', payerEmail: 'p@example.invalid' } } },
+    };
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => { db.rows.set(LOCK, finalizedNow); return provider.impl(url, init); });
+    provider.push({ method: 'GET', reply: { status: 200, body: completedOrder(ORDER, '100.00') } });
+    const check = await call({ orderID: ORDER, reconcile: true });
+    expect(check.body).toMatchObject({ ok: true, finalized: true, data: { orderID: ORDER } });
+    expect(check.body.data).not.toHaveProperty('amount');
+    expect(JSON.stringify(check.body)).not.toContain('p@example.invalid');
   });
 });

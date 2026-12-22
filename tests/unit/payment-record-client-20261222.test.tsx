@@ -43,7 +43,7 @@ vi.mock('react-router-dom', async () => {
 import { PayPalBookingButton } from '../../src/components/PayPalBookingButton';
 import {
   recoveryKey, recoveryCopy, nextPointer, usePaymentRecovery, readPaymentRecovery, removePaymentRecovery, writePaymentRecovery,
-  shownOrderID, type PaymentRecovery,
+  shownOrderID, classifyCaptureResponse, type PaymentRecovery,
 } from '../../src/lib/paymentRecovery';
 
 type ButtonsConfig = { onApprove: (data: { orderID: string }) => Promise<void> };
@@ -472,5 +472,113 @@ describe('Astra 3rd review #4: earlier payments could not be checked (503)', () 
     render(<Button />);
     fireEvent.click(screen.getByText('Book now'));
     expect(await screen.findByText(/Pay via QR/)).toBeInTheDocument();
+  });
+});
+
+/*
+ * 2026-12-22 Astra final review (c25073c). Each test below fails on c25073c.
+ */
+describe('Astra final review #1: an order that came back from a record is looked up only', () => {
+  it('the check of a restored order asks the server to look it up only', async () => {
+    localStorage.setItem(recoveryKey('single'), JSON.stringify(pointer({ orderID: 'ORD-R' })));
+    const checks: Record<string, unknown>[] = [];
+    route(() => createOk, (body) => { checks.push(body); return { ok: false, code: 'PAYMENT_RECOVERY_PENDING', finalized: false, orderID: 'ORD-R', paymentStatus: 'CAPTURE_UNKNOWN' }; });
+    render(<Button />);
+    fireEvent.click(await screen.findByText(rc.check));
+    await waitFor(() => expect(checks).toHaveLength(1));
+    expect(checks[0]).toEqual({ orderID: 'ORD-R', reconcile: true, lookupOnly: true });
+  });
+  it('the check of an order made on this page by the same visitor may still finish its charge', async () => {
+    const checks: Record<string, unknown>[] = [];
+    route(() => createOk, (body) => { checks.push(body); return { ok: false, code: 'PAYMENT_RECOVERY_PENDING', finalized: false, orderID: 'ORD-NEW', paymentStatus: 'CAPTURE_UNKNOWN' }; });
+    render(<Button />);
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    await act(() => buttons[0].onApprove({ orderID: 'ORD-NEW' }));
+    fireEvent.click(await screen.findByText(rc.check));
+    await waitFor(() => expect(checks).toHaveLength(2));
+    expect(checks[1]).toEqual({ orderID: 'ORD-NEW', reconcile: true });
+  });
+});
+
+describe('Astra final review #2: "try again" after the earlier-payment check failed', () => {
+  it('keeps the QR transfer hidden until an order could be made', async () => {
+    let answers = 0;
+    mocks.authFetch.mockImplementation(async () => {
+      answers += 1;
+      return answers === 1
+        ? { ok: false, status: 503, json: async () => ({ ok: false, code: 'RECOVERY_CHECK_UNAVAILABLE', error: 'x' }) }
+        : { ok: false, status: 500, json: async () => ({ ok: false, code: 'INTERNAL_ERROR', error: 'Order creation failed' }) };
+    });
+    render(<Button />);
+    fireEvent.click(screen.getByText('Book now'));
+    fireEvent.click(await screen.findByText('Retry'));
+    fireEvent.click(await screen.findByText('Book now'));
+    expect(await screen.findByText('Order creation failed')).toBeInTheDocument();
+    expect(screen.queryByText(/Pay via QR/)).toBeNull();
+  });
+});
+
+describe('Astra final review #3: the answer is judged against the order it is about', () => {
+  it('another tab starts a charge while an AI plan\'s answer is on its way: no confirmation of this booking, the plan\'s record stays', async () => {
+    localStorage.setItem(`${recoveryKey('single')}:ORD-P`, JSON.stringify(pointer({ orderID: 'ORD-P', productType: 'ai_planner_full', startedAt: 1000 })));
+    let answer: (value: unknown) => void = () => {};
+    mocks.authFetch.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    render(<Button />);
+    fireEvent.click(await screen.findByText(rc.check));
+    await waitFor(() => expect(mocks.authFetch).toHaveBeenCalledTimes(1));
+    const newer = JSON.stringify(pointer({ orderID: 'ORD-B', startedAt: Date.now(), updatedAt: Date.now() }));
+    localStorage.setItem(recoveryKey('single'), newer);
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: recoveryKey('single'), oldValue: null, newValue: newer })); });
+    await act(async () => { answer({ ok: true, status: 200, json: async () => ({ ok: true, finalized: true, data: { orderID: 'ORD-P', productType: 'ai_planner_full' } }) }); });
+    expect(screen.queryByText('Booking Confirmed!')).toBeNull();
+    expect(localStorage.getItem(`${recoveryKey('single')}:ORD-P`)).not.toBeNull();
+  });
+});
+
+describe('Astra final review #4: a new visitor signs in on the open window', () => {
+  it('the order of the guest before shows a masked number and no date, and is looked up only', async () => {
+    const checks: Record<string, unknown>[] = [];
+    route(() => createOk, (body) => { checks.push(body); return checks.length === 1
+      ? { ok: false, code: 'PAYMENT_RECOVERY_PENDING', finalized: false, orderID: 'ORD-NEW', paymentStatus: 'CAPTURE_UNKNOWN' }
+      : { ok: true, finalized: true, data: { orderID: 'ORD-NEW', amount: '100.00', productType: 'airport_seoul_central' } }; });
+    const Dated = () => <PayPalBookingButton productType="airport_seoul_central" passengers={2} priceKRW={135000} dateStart="2027-03-05" lang="en" p={{ paypalBookBtn: 'Book now', paypalRetry: 'Retry' }} />;
+    const view = render(<Dated />);
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    await act(() => buttons[0].onApprove({ orderID: 'ORD-NEW' }));
+    mocks.user = { uid: 'B' }; mocks.auth.currentUser = { uid: 'B' };
+    view.rerender(<Dated />);
+    fireEvent.click(await screen.findByText(rc.check));
+    const dialog = await screen.findByRole('dialog');
+    expect(checks[1]).toMatchObject({ lookupOnly: true });
+    expect(dialog.textContent).toContain('****-NEW');
+    expect(dialog.textContent).not.toContain('ORD-NEW');
+    expect(dialog.textContent).not.toContain('2027-03-05');
+  });
+});
+
+describe('Astra final review #5: a guest order\'s refund told to a later visitor', () => {
+  it('without refund details still ends the order on the screen', () => {
+    expect(classifyCaptureResponse({ ok: false, code: 'PROMO_LIMIT_EXCEEDED', finalized: true, closed: true, orderID: 'ORD-A', error: 'This order is closed.' }, 'ORD-A'))
+      .toMatchObject({ kind: 'refunded', refundID: '' });
+  });
+});
+
+describe('Astra final review #7·#8: records', () => {
+  it('#7 an older page\'s record kept only in the shared place gets its own key before a new order takes that place', () => {
+    localStorage.setItem(recoveryKey('single'), JSON.stringify(pointer({ orderID: 'ORD-A', productType: 'ai_planner_full' })));
+    writePaymentRecovery(pointer({ orderID: 'ORD-B', updatedAt: 2000, startedAt: 2000 }));
+    removePaymentRecovery('single', 'ORD-B');
+    expect(readPaymentRecovery('single')).toMatchObject({ orderID: 'ORD-A', productType: 'ai_planner_full' });
+  });
+  it('#8 a settled order\'s own record is deleted even while the screen shows another order', () => {
+    const { result } = renderHook(() => usePaymentRecovery('single'));
+    act(() => { result.current.remember({ orderID: 'ORD-A', flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false }, { start: true }); });
+    act(() => { result.current.remember({ orderID: 'ORD-B', flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false }, { start: true }); });
+    expect(result.current.recovery).toMatchObject({ orderID: 'ORD-B' });
+    act(() => { result.current.clearRecovery('ORD-A'); });
+    expect(localStorage.getItem(`${recoveryKey('single')}:ORD-A`)).toBeNull();
+    expect(result.current.recovery).toMatchObject({ orderID: 'ORD-B' });
   });
 });

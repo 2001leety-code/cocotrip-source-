@@ -158,7 +158,8 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     setNotice(null);
     setReconciling(true);
     const asGuest = !auth.currentUser;
-    try { await applyOutcome(await reconcilePayment(recovery.flow, recovery.orderID), recovery.orderID, false, asGuest); } finally { setReconciling(false); }
+    // 2026-12-22 Astra final review #1: the check panel's order came back from a record — it is looked up only, never charged again.
+    try { await applyOutcome(await reconcilePayment(recovery.flow, recovery.orderID, true), recovery.orderID, false, asGuest); } finally { setReconciling(false); }
   }
 
   // 1) 주문 생성 — 결제 직전 backend SSOT 재계산 (client priceKRW 무시).

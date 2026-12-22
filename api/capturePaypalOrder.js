@@ -24,7 +24,7 @@ import { bookingVehicleFromSnapshot } from './_shared/charter-extras.js';
 import { concertVanBookingFields, concertVanChargeRefusal } from './_shared/concert-van.js';
 import { loadConcerts } from './_shared/concert-list.js';
 import {
-  isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, findLaterPaidOrder, lockPaymentStatus, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
+  isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, guestLaterAnswer, findLaterPaidOrder, lockPaymentStatus, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, recordTerminalBeforeRefund, markRefundCompleted, provenFullRefundID,
   makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
@@ -205,7 +205,7 @@ export default async function handler(req, res) {
     let _snapSlotBooking = null;
     let _snapRecoveryDigest = null;
     let _snapOwnerUid = null;
-    let _snapCreatedAt = null; // 2026-12-22 (Astra 3rd review #1): when the order was made — a later-paid order of the same booking stops its charge
+    let _snapCreatedAt = null; // 2026-12-22 (Astra 3rd/final review #1): when the order was made — a later-paid order of the same booking stops its charge
     let _snapProductType = ''; // 2026-12-22 (Astra re-review #6): the product the order was made for, told to a proven same-order check
     let _snapDiscount; // 2026-12-20: 주문 때 실제로 깎은 할인. undefined = 이 칸이 생기기 전 주문(옛 규칙), null = 안 깎음
     let _snapPrepayInput = null; // 🔴 B6-1: createPaypalOrder 가 검사·저장한 AI 플래너 정규 입력(없으면 옛 주문)
@@ -488,7 +488,8 @@ export default async function handler(req, res) {
         }).catch(() => {});
       }
       res.writeHead(out.status, JSON_CORS);
-      return res.end(JSON.stringify(out.body));
+      // 2026-12-22 Astra final review #6: an answer read back from the record goes through the same guest filter as a replay.
+      return res.end(JSON.stringify(isGuestOrder(_recoverySnapshot, null) ? guestLaterAnswer(out.body) : out.body));
     };
     if (acquired.kind === 'absent') return answerAbsent();
     if (acquired.kind === 'unauthorized') {
@@ -505,11 +506,6 @@ export default async function handler(req, res) {
       if (_snapProductType && replayBody.data && typeof replayBody.data === 'object' && !replayBody.data.productType) {
         replayBody = { ...replayBody, data: { ...replayBody.data, productType: _snapProductType } };
       }
-      // 2026-12-22 Astra 3rd review #2: a guest order asked again (a shared browser's next visitor may ask) is answered without its amount.
-      if (isGuestOrder(_recoverySnapshot, acquired.lock.intent) && replayBody.data && typeof replayBody.data === 'object' && 'amount' in replayBody.data) {
-        const { amount: _hidden, ...rest } = replayBody.data;
-        replayBody = { ...replayBody, data: rest };
-      }
       // 2026-10-21 (review item C): a finalized promo-limit record answered without refund proof keeps the
       // customer's recovery pointer alive. If a strict full-refund proof for THIS verified capture now exists
       // (webhook/cancel/auto-refund), surface it; otherwise the stored body is replayed unchanged. Read-only.
@@ -519,6 +515,9 @@ export default async function handler(req, res) {
           replayBody = { ...replayBody, orderID, finalized: true, paymentStatus: 'REFUNDED', refundID: proof.refundIDs.join('+') };
         }
       }
+      // 2026-12-22 Astra 3rd review #2, final review #5: a guest order asked again (a shared browser's next visitor may ask) has no
+      //   amount, contact or refund details.
+      if (isGuestOrder(_recoverySnapshot, acquired.lock.intent)) replayBody = guestLaterAnswer(replayBody);
       res.writeHead(stored.status || 200, JSON_CORS);
       return res.end(JSON.stringify(replayBody));
     }
@@ -813,13 +812,15 @@ export default async function handler(req, res) {
     // 공연 전용 밴: 주문은 마감 전에 만들고 청구가 마감 뒤면, 막 결제한 손님이 환불을 못 받는다 → 청구하지 않는다. 보는 자리는 청구 바로 앞 하나뿐.
     //   그 사이 공연이 바뀌었거나 판매를 멈췄어도 같다. 이미 시작한 청구는 저장된 입력으로 끝까지 처리한다.
     const refuseCharge = _snapVan === null ? null : () => concertVanChargeRefusal(_snapVan, loadConcerts());
-    // 2026-12-22 Astra 3rd review #1: a same-order check of an order whose booking this browser paid with ANOTHER order later only
-    //   looks the order up (a captured order is still recorded); its charge is never sent from here (KNOWN-RISKS §14).
-    const _laterPaid = body.reconcile === true && !forbidCapturePost && !(attempt.lock && attempt.lock.captureVerified)
+    // 2026-12-22 Astra 3rd/final review #1 (KNOWN-RISKS §14): a same-order check of an order that came back from a browser record
+    //   (lookupOnly), or of an order whose booking this browser paid with ANOTHER order later, only looks the order up — its charge is
+    //   never sent from here. Paid at PayPal = recorded; approved but never charged = closed; a charge sent before = "checking".
+    const _lookupOnly = body.reconcile === true && body.lookupOnly === true;
+    const _laterPaid = body.reconcile === true && !_lookupOnly && !forbidCapturePost && !(attempt.lock && attempt.lock.captureVerified)
       ? await findLaterPaidOrder({ db: dbForLock, req, flow: 'single', orderID, snapshot: { createdAt: _snapCreatedAt, productType: _snapProductType } })
       : null;
     if (_laterPaid) console.warn('[capturePaypalOrder] same-order check after a later payment of this booking — lookup only:', orderID, _laterPaid);
-    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: forbidCapturePost || !!_laterPaid, lookup: preCaptureLookup, refuseCharge });
+    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: forbidCapturePost || _lookupOnly || !!_laterPaid, lookup: preCaptureLookup, refuseCharge });
     if (reconciled.state === 'not_captured') {
       // PR #427 (CY4): capture never happened — r20: the order is voided (or, without proof, its attempt deleted) AND the
       //   coupon reserved by it released in ONE transaction: a voided order can never keep the coupon (isUsed/pendingCapture).
@@ -850,7 +851,8 @@ export default async function handler(req, res) {
       await throttledTelegramAlert({
         key: `single-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',
         message: [`🕒 <b>단건 capture 결과 미상 (주문·쿠폰 예약 유지)</b>`, `<b>OrderID:</b> <code>${orderID}</code>`, `<b>사유:</b> ${reconciled.reason}`,
-          ...(_laterPaid ? [`<b>같은 예약을 나중에 결제한 주문:</b> <code>${_laterPaid}</code> — 이 주문 청구는 보내지 않음(조회만). PayPal 에서 승인만 된 주문이면 손님과 확인 후 정리.`] : []),
+          ...(_laterPaid ? [`<b>같은 예약을 나중에 결제한 주문:</b> <code>${_laterPaid}</code> — 이 주문 청구는 보내지 않음(조회만).`] : []),
+          ...(_lookupOnly ? ['손님 화면이 기록에서 돌아온 주문이라 조회만 요청함(청구 안 보냄).'] : []),
           '→ 같은 주문 재확인 시 PayPal GET 으로 대조. 새 결제 생성은 차단됨.'].join('\n'),
         context: { orderID, reason: reconciled.reason },
       }).catch(() => {});
@@ -1421,7 +1423,8 @@ export default async function handler(req, res) {
               await updateAttempt(attempt, { finalOutcome: refundOk ? 'promo_refunded' : 'promo_refund_pending', finalResponse: { status: 409, body: refundedBody } }).catch(() => {});
             }
             res.writeHead(409, JSON_CORS);
-            return res.end(JSON.stringify(answerBody));
+            // 2026-12-22 Astra final review #5: a guest order's refund told to a later request carries no refund details.
+            return res.end(JSON.stringify(attempt.recovering && isGuestOrder(_recoverySnapshot, intent) ? guestLaterAnswer(answerBody) : answerBody));
           }
           await markStage('promo', { state: 'completed', code: upper, ok: !!(promoResult && promoResult.ok), crashed: promoResult === null }).catch(() => {});
         } else {

@@ -144,6 +144,32 @@ export function isGuestOrder(snapshot, intent) {
   return !((snapshot && snapshot.ownerUid) || (intent && intent.uid));
 }
 
+/*
+ * 2026-12-22 Astra final review #5·#6: a guest order's LATER answers (a replay, a recovering request, an answer read back from the
+ *   record) may reach the next visitor of a shared browser — the checkout cookie is the only proof a guest order has. Every such
+ *   answer goes through this one function: it keeps what the screen needs to settle the order and drops what only the payer should
+ *   see — no name or e-mail, no amount, no refund number or refund wording. A proven refund still ends the order on the screen
+ *   (`closed: true`), with a plain "closed" line.
+ */
+const GUEST_HIDDEN_DATA = ['amount', 'payerEmail', 'payerName', 'bookerName', 'bookerEmail'];
+export function guestLaterAnswer(body) {
+  if (!body || typeof body !== 'object') return body;
+  const out = { ...body };
+  if (out.data && typeof out.data === 'object') {
+    const data = { ...out.data };
+    for (const key of GUEST_HIDDEN_DATA) delete data[key];
+    out.data = data;
+  }
+  if (out.code === 'PROMO_LIMIT_EXCEEDED') {
+    const proven = out.paymentStatus === 'REFUNDED' && typeof out.refundID === 'string' && out.refundID.trim() !== '';
+    delete out.refundID;
+    delete out.paymentStatus;
+    out.error = 'This order is closed. Please check your confirmation e-mail or contact us.';
+    if (proven) out.closed = true;
+  }
+  return out;
+}
+
 /** Snapshots created before capabilities existed carry neither field (deliberate legacy boundary). */
 export function isLegacyOpenSnapshot(snapshot) {
   return !(snapshot && (snapshot.recoveryDigest || snapshot.ownerUid));
@@ -383,12 +409,15 @@ export async function findPaidSameProduct({ db, req, productType, verifiedUid, c
 }
 
 /*
- * 2026-12-22 Astra 3rd review #1 (KNOWN-RISKS §14): an old order of this browser that comes back after ANOTHER order of the same
- *   booking was paid is only looked up — a same-order check never sends its charge. Two PayPal windows for one booking can both be
- *   approved; if the first one's charge never reached PayPal and the guest then paid the second one, sending the first charge now
- *   would take the money twice. "Same booking" = the same flow, and for single orders the same product. "After" = the other order's
- *   payment was verified after this order was made. A time that is missing counts as after, and a failed read counts as found:
- *   the order then stays "checking" (operators are alerted) instead of being charged on a guess.
+ * 2026-12-22 Astra 3rd review #1 and final review #1 (KNOWN-RISKS §14). Two PayPal windows for one booking can both be approved; if
+ *   the first one's charge never reached PayPal and the guest then paid the second one, finishing the first charge now would take
+ *   the money twice. So a same-order check sends no charge (looks the order up only) when
+ *   - the screen says the order came back from a browser record (`lookupOnly`: not made on that page by the one who asks), or
+ *   - this browser holds ANOTHER order of the same booking (the same flow; single: the same product) that was paid after this order
+ *     was made. Paid = its payment record is verified, or (record missing) its booking / cart carries a capture number. A time that
+ *     is missing counts as after, and a failed read counts as found.
+ *   Looking up only: paid at PayPal = recorded as usual; approved but never charged = closed (nothing was charged); a charge sent
+ *   before = "checking", with an operator alert.
  */
 function timeMs(value) {
   if (!value) return 0;
@@ -401,6 +430,17 @@ function timeMs(value) {
   return 0;
 }
 
+/** When another order of this browser was paid (ms; 0 = paid, time unknown), or null when it is not known to be paid. */
+async function paidAtMs(db, flow, orderID, other) {
+  const lockSnap = await db.collection(USED_ORDERS_COLLECTION).doc(orderID).get();
+  const lock = lockSnap.exists ? lockSnap.data() || {} : null;
+  if (lock && lock.captureVerified) return Number(lock.captureVerified.verifiedAtMs) || 0;
+  if (flow === 'cart') return other.captureID || other.status === 'captured' ? timeMs(other.capturedAt || other.updatedAt) : null;
+  const bookingSnap = await db.collection('bookings').doc(orderID).get();
+  const booking = bookingSnap.exists ? bookingSnap.data() || {} : null;
+  return booking && booking.captureID ? timeMs(booking.createdAt) : null;
+}
+
 /** The orderID of a later-paid order of the same booking in this browser, or null. */
 export async function findLaterPaidOrder({ db, req, flow, orderID, snapshot }) {
   const madeMs = timeMs(snapshot && snapshot.createdAt);
@@ -408,14 +448,12 @@ export async function findLaterPaidOrder({ db, req, flow, orderID, snapshot }) {
   for (const proof of readCheckoutEntries(req, flow)) {
     if (proof.orderID === orderID) continue;
     try {
-      const lockSnap = await db.collection(USED_ORDERS_COLLECTION).doc(proof.orderID).get();
-      const lock = lockSnap.exists ? lockSnap.data() || {} : null;
-      if (!lock || !lock.captureVerified) continue;
       const otherSnap = await db.collection(SNAPSHOT_COLLECTION[flow]).doc(proof.orderID).get();
       const other = otherSnap.exists ? otherSnap.data() || {} : null;
       if (!other || !capabilityMatches(proof.secret, other.recoveryDigest)) continue;
       if (flow === 'single' && normalProduct(other.productType) !== product) continue;
-      const paidMs = Number(lock.captureVerified.verifiedAtMs) || 0;
+      const paidMs = await paidAtMs(db, flow, proof.orderID, other);
+      if (paidMs === null) continue;
       if (!madeMs || !paidMs || paidMs > madeMs) return proof.orderID;
     } catch (error) {
       console.warn('[payment-recovery] later-paid check failed — looking up only:', orderID, error.message);
@@ -715,8 +753,9 @@ export async function fetchPaypalOrder({ baseUrl, accessToken, orderID, timeoutM
  *   unknown      keep every reservation; respond 202
  *   not_captured provider proved the order never captured
  * `postCapture()` is supplied by the handler (keeps the PayPal-Request-Id literal there) and returns {status, body, parseError}.
- * `forbidPost` (a pre-capture refusal was decided): recovery of an already-paid result only — the order is looked up
- * (or `lookup` is reused) and an APPROVED order answers unknown; postCapture is never called.
+ * `forbidPost` (a pre-capture refusal was decided, or a same-order check): recovery of an already-paid result only — the order
+ * is looked up (or `lookup` is reused) and postCapture is never called. An APPROVED order answers unknown when a charge may have
+ * been sent before, and not_captured when none ever was (2026-12-22).
  *
  * 2026-12-20 `sent` in the answer = a capture request of this order may have reached PayPal, now or before. Only then may a handler
  * record 'unknown': an order that was never sent stays closable however often PayPal does not answer. The note "about to charge"
@@ -752,7 +791,13 @@ async function lookUpOrCharge({ attempt, orderID, baseUrl, accessToken, postCapt
       return { state: 'unknown', reason: `${lookup.reason || lookup.state}-under-review`, source: 'get' };
     }
     if (lookup.state !== 'approved') return { ...lookup, source: 'get' };
-    if (forbidPost) return { state: 'unknown', reason: 'capture-forbidden-approved', noPost: true, source: 'get' };
+    // 2026-12-22 Astra final review #1: a check that may not charge finds the order approved but not charged. Never sent from here
+    //   (captureState 'none' — the claim keeps every older worker from sending it now) = nothing was charged: the order is closed
+    //   (the caller voids it), like an order whose record was lost. Sent before = a charge may still land: it stays "checking".
+    if (forbidPost) {
+      return mayHavePosted ? { state: 'unknown', reason: 'capture-forbidden-approved', noPost: true, source: 'get' }
+        : { state: 'not_captured', reason: 'approved-never-charged', source: 'get' };
+    }
   }
   const refusal = refuseCharge && !mayHavePosted ? refuseCharge() : null;
   if (refusal) {

@@ -114,8 +114,23 @@ export function writePaymentRecovery(value: PaymentRecovery): boolean {
     return false;
   }
   memory.delete(value.orderID);
-  try { localStorage.setItem(recoveryKey(value.flow), JSON.stringify(value)); } catch { /* its own key is enough to find it */ }
+  try {
+    // 2026-12-22 Astra final review #7: an older page kept its order in the shared place only. Before that place takes this order,
+    //   the order in it gets its own key; if that copy cannot be made, the shared place keeps it (this order has its own key).
+    const shared = parsePointer(localStorage.getItem(recoveryKey(value.flow)));
+    if (shared && shared.flow === value.flow && shared.orderID !== value.orderID && localStorage.getItem(orderKey(shared.flow, shared.orderID)) === null) {
+      localStorage.setItem(orderKey(shared.flow, shared.orderID), JSON.stringify(shared));
+    }
+    localStorage.setItem(recoveryKey(value.flow), JSON.stringify(value));
+  } catch { /* its own key is enough to find it */ }
   return true;
+}
+
+/** 2026-12-22 Astra final review #3: the record of ONE order (its own key, the shared place, page memory), whatever a screen shows. */
+export function readOrderRecovery(flow: PaymentFlow, orderID: string): PaymentRecovery | null {
+  let found: PaymentRecovery | null = null;
+  for (const pointer of storedPointers(flow)) if (pointer.orderID === orderID) found = newerPointer(found, pointer);
+  return newerPointer(found, memoryPointers[flow].get(orderID) || null);
 }
 
 /** Deletes only this order's copies (its own key, the shared place while it still holds this order, page memory). */
@@ -210,6 +225,10 @@ export function classifyCaptureResponse(json: Record<string, unknown> | null, or
     && json.orderID === orderID && typeof json.refundID === 'string' && json.refundID.trim() !== '') {
     return { kind: 'refunded', message: typeof json.error === 'string' ? json.error : 'Your payment has been refunded.', refundID: json.refundID };
   }
+  // 2026-12-22 Astra final review #5: the same proven end of a guest order told to a later visitor, without the refund details.
+  if (json.code === 'PROMO_LIMIT_EXCEEDED' && json.ok === false && json.finalized === true && json.closed === true && json.orderID === orderID) {
+    return { kind: 'refunded', message: typeof json.error === 'string' ? json.error : 'This order is closed.', refundID: '' };
+  }
   if (json.bookingStatus === 'PAYMENT_REVIEW') {
     return { kind: 'review', captured: json.paymentCaptured !== false, captureID: typeof json.captureID === 'string' ? json.captureID : '' };
   }
@@ -220,11 +239,15 @@ export function classifyCaptureResponse(json: Record<string, unknown> | null, or
   return { kind: 'error', message: typeof json.error === 'string' ? json.error : 'Payment failed', ...(typeof json.code === 'string' ? { code: json.code } : {}) };
 }
 
-/** Same-order check through the existing capture endpoint: body is {orderID, reconcile:true} only. Network errors stay pending. */
-export async function reconcilePayment(flow: PaymentFlow, orderID: string): Promise<CaptureOutcome> {
+/**
+ * Same-order check through the existing capture endpoint: body is {orderID, reconcile:true} only. Network errors stay pending.
+ * 2026-12-22 Astra final review #1: `lookupOnly` for an order that came back from a browser record — the server then looks it up
+ *   and never sends its charge (it may be one the guest already paid again with another order).
+ */
+export async function reconcilePayment(flow: PaymentFlow, orderID: string, lookupOnly = false): Promise<CaptureOutcome> {
   try {
     const res = await authFetch(flow === 'cart' ? '/api/captureCartOrder' : '/api/capturePaypalOrder', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderID, reconcile: true }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderID, reconcile: true, ...(lookupOnly ? { lookupOnly: true } : {}) }),
     });
     return classifyCaptureResponse(await res.json(), orderID);
   } catch {
@@ -250,12 +273,14 @@ export function usePaymentRecovery(flow: PaymentFlow) {
     return writePaymentRecovery(next);
   }, []);
   const clearRecovery = useCallback((orderID: string) => {
+    // 2026-12-22 Astra final review #8: a settled order's own copies are deleted even while the screen shows another order; the
+    //   screen itself is cleared only when it shows this order.
     const current = pendingRef.current;
+    removePaymentRecovery(current && current.orderID === orderID ? current.flow : flow, orderID);
     if (current && current.orderID !== orderID) return;
-    if (current) removePaymentRecovery(current.flow, orderID);
     pendingRef.current = null;
     setRecovery(null);
-  }, []);
+  }, [flow]);
   useEffect(() => {
     const sync = (event: StorageEvent) => {
       const keyFlow = event.key ? flowOfKey(event.key) : null;

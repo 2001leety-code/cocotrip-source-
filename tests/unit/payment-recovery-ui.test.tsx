@@ -174,7 +174,7 @@ describe('PayPalBookingButton — pending pointer and same-order reconcile', () 
     expect(screen.queryByText('Book now')).toBeNull();
     fireEvent.click(screen.getByText('Check this order'));
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0]).toEqual({ orderID: 'ORD-9', reconcile: true });
+    expect(calls[0], 'a restored order is looked up only (Astra final review #1)').toEqual({ orderID: 'ORD-9', reconcile: true, lookupOnly: true });
     await screen.findByText('Could not verify the order right now — please retry');
     expect(localStorage.getItem(recoveryKey('single'))).not.toBeNull();
     expect(screen.queryByText('Book now')).toBeNull();
@@ -319,7 +319,7 @@ describe('CartCheckout — cart stays intact while a capture is unresolved', () 
     await act(async () => { await buttons[0].onApprove({ orderID: 'CART-1' }); });
     expect(mocks.clear).not.toHaveBeenCalled();
     expect(await screen.findByText('Check this order')).toBeInTheDocument();
-    route({ '/api/captureCartOrder': (body) => { expect(body).toEqual({ orderID: 'CART-1', reconcile: true }); return { ok: true, finalized: true, data: { orderID: 'CART-1', lineCount: 1, amount: '100.00', currency: 'USD' } }; } });
+    route({ '/api/captureCartOrder': (body) => { expect(body).toEqual({ orderID: 'CART-1', reconcile: true, lookupOnly: true }); return { ok: true, finalized: true, data: { orderID: 'CART-1', lineCount: 1, amount: '100.00', currency: 'USD' } }; } });
     fireEvent.click(screen.getByText('Check this order'));
     expect(await screen.findByText('Booking confirmed!')).toBeInTheDocument();
     expect(mocks.clear).toHaveBeenCalledTimes(1);
