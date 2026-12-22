@@ -137,6 +137,13 @@ describe('recordPaymentReview — Firestore 쓰기', () => {
 describe('buildPaymentReviewResponse — 재시도 금지 응답', () => {
   const r = buildPaymentReviewResponse({ orderID: 'ORD1', captureID: 'CAP-9', capture: CAPTURE });
 
+  // 2026-12-22: 같은 브라우저의 다음 손님도 이 답을 받는다 → PayPal 결제 번호는 호출자가 넘겨도 싣지 않는다.
+  it('PayPal 결제 번호는 답 어디에도 없다', () => {
+    expect(r).not.toHaveProperty('captureID');
+    expect(JSON.stringify(r)).not.toContain('CAP-9');
+    expect(r.orderID).toBe('ORD1');
+  });
+
   it('retryable:false — 재결제 시 이중청구라 절대 재시도 유도 금지', () => {
     expect(r.retryable).toBe(false);
   });
@@ -215,7 +222,7 @@ describe('capture 핸들러 — 불일치 시 후속처리 차단 (source 가드
     ];
     for (const json of cases) {
       expect(isFinalPayment(json, 'ORD1')).toBe(false);
-      expect(classifyCaptureResponse(json, 'ORD1')).toEqual({ kind: 'review', captured: true, captureID: 'CAP-9' });
+      expect(classifyCaptureResponse(json, 'ORD1')).toEqual({ kind: 'review', captured: true });
     }
     // 캡처 안 된 review 는 "결제됨" 으로 표시하지 않는다.
     expect(classifyCaptureResponse({ ...buildPaymentReviewResponse({ orderID: 'ORD1' }), ok: true, data }, 'ORD1')).toMatchObject({ kind: 'review', captured: false });

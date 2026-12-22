@@ -71,7 +71,8 @@ describe('A1/A3 — absent record on a same-order check: PayPal read, then tombs
   it.each([false, true])('quarantined captured record without intent returns review for capture/reconcile=%s, with no provider call', async reconcile => {
     db.rows.set(LOCK, { status: 'captured', captureState: 'captured', reviewQuarantined: true, flow: 'single', environment: 'live', voidConflict: { captureID: 'CAP-LATE' } });
     const out = await call(reconcile ? { orderID: ORDER, reconcile: true } : body);
-    expect(out).toMatchObject({ status: 202, body: { bookingStatus: 'PAYMENT_REVIEW', paymentStatus: 'CAPTURED', paymentCaptured: true, finalized: false, retryable: false, captureID: 'CAP-LATE' } });
+    expect(out).toMatchObject({ status: 202, body: { bookingStatus: 'PAYMENT_REVIEW', paymentStatus: 'CAPTURED', paymentCaptured: true, finalized: false, retryable: false } });
+    expect(JSON.stringify(out.body)).not.toContain('CAP-LATE'); // 2026-12-22: the PayPal capture number never leaves the server
     expect(provider.calls).toHaveLength(0);
     expect(effects.token).not.toHaveBeenCalled();
     expect(effects.processor).not.toHaveBeenCalled();

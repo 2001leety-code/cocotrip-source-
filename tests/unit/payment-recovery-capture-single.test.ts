@@ -771,6 +771,26 @@ describe('capturePaypalOrder — Astra extra review (36fd979): who sees an order
   //   hides a guest's result from them (payment-record-client-20261222.test.tsx, Astra extra review #1).
 });
 
+describe('2026-12-22: an order under staff review never tells the browser its PayPal capture number', () => {
+  // The checkout cookie proves the browser, not the person: whoever uses the browser next gets the same answer.
+  const askers: [string, Record<string, string>][] = [
+    ['the next visitor on this browser (nobody signed in)', { cookie }],
+    ['another member on this browser', { cookie, authorization: 'Bearer member-b' }],
+    ["the order's own member", { cookie, authorization: 'Bearer owner-uid' }],
+  ];
+  it.each(askers)('first answer and later checks: %s', async (_who, headers) => {
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '90.00') } });
+    const first = await call(baseBody, { cookie, authorization: 'Bearer owner-uid' });
+    expect(first.body).toMatchObject({ bookingStatus: 'PAYMENT_REVIEW', orderID: ORDER });
+    provider.push({ method: 'GET', reply: { status: 200, body: completedOrder(ORDER, '90.00') } });
+    const later = await call({ orderID: ORDER, reconcile: true }, headers);
+    expect(later.body).toMatchObject({ bookingStatus: 'PAYMENT_REVIEW', paymentStatus: 'CAPTURED', retryable: false, orderID: ORDER });
+    expect(JSON.stringify([first.body, later.body])).not.toContain('CAP-1');
+    // The operator still has it.
+    expect(db.rows.get(`payment_reviews/${ORDER}`)).toMatchObject({ captureID: 'CAP-1' });
+  });
+});
+
 describe('2026-12-22 Astra check of 6ac3833: what another visitor still gets', () => {
   it('drops the PayPal capture number; keeps the order number (the browser sent it) and the closed mark (a new payment may start)', async () => {
     const { withoutOrderDetails } = await import('../../api/_shared/payment-fulfillment-recovery.js');

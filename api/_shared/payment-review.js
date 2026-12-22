@@ -186,11 +186,14 @@ export async function resolvePaymentReview({ db, serverTimestamp, orderID, resol
  *   실제론 안 됐고 lock 은 이미 'captured' 라 재시도도 409 → 매출 손실 + 신뢰 손상.
  *   실제 capture status 에서 파생한다.
  *
+ * 2026-12-22: PayPal 결제 번호(captureID)는 **누구에게도 싣지 않는다.** 화면이 쓰지 않는 값이고, 확인 쿠키는
+ *   브라우저만 증명해서 같은 브라우저의 다음 손님도 이 답을 받는다. 운영자는 payment_reviews 와 알림에서 본다.
+ *
  * @param {object} p
  * @param {object} [p.capture] PayPal capture 응답 (paymentCaptured 파생용)
  * @returns {object}
  */
-export function buildPaymentReviewResponse({ orderID, captureID, message, capture } = {}) {
+export function buildPaymentReviewResponse({ orderID, message, capture } = {}) {
   const captured = summarizeCapture(capture).captureStatus === 'COMPLETED';
   return {
     ok: true,
@@ -200,7 +203,6 @@ export function buildPaymentReviewResponse({ orderID, captureID, message, captur
     paymentStatus: captured ? 'CAPTURED' : 'NOT_CAPTURED',
     bookingStatus: PAYMENT_REVIEW_STATUS,
     orderID,
-    captureID: captureID || '',
     message: message || (captured
       ? 'Payment was received. Your booking is pending manual verification.'
       : 'We could not complete your payment. Our team is checking it — please contact us instead of paying again.'),

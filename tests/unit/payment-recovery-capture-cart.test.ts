@@ -149,6 +149,8 @@ describe('captureCartOrder — parent + every stable child + each intent commit 
     const result = await call({ orderID: ORDER, paymentVerified: true });
     expect(result.status).toBe(202);
     expect(result.body).toMatchObject({ bookingStatus: 'PAYMENT_REVIEW' });
+    expect(JSON.stringify(result.body)).not.toContain('CAP-1'); // 2026-12-22: the capture number stays with the operator
+    expect(db.rows.get(`payment_reviews/${ORDER}`)).toMatchObject({ captureID: 'CAP-1' });
     expect(db.rows.get(LOCK)).toMatchObject({ reviewQuarantined: true });
     for (const lineId of ['L0', 'L1']) expect(db.rows.has(`bookings/${ORDER}__${lineId}`)).toBe(false);
     expect(effects.processor).not.toHaveBeenCalled();
