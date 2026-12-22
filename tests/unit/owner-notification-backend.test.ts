@@ -59,7 +59,8 @@ function memoryStore() {
   const ref = (filename: string): Ref => ({ path: filename, id: filename.split('/').at(-1) || '',
     get: async () => { reads.push(filename); if (failReads || failedDocuments.has(filename)) throw new Error(PRIVATE); return snapshot(ref(filename), records.get(filename)); } });
   const apply = (kind: string, target: Ref, data: Row) => {
-    if (![OWNER_EVENT_COLLECTION, OWNER_CONTROL_COLLECTION].includes(target.path.split('/')[0])) throw new Error('SOURCE_WRITE_FORBIDDEN');
+    const alertCleanup = kind === 'delete' && target.path.startsWith('owner_alerts/');
+    if (!alertCleanup && ![OWNER_EVENT_COLLECTION, OWNER_CONTROL_COLLECTION].includes(target.path.split('/')[0])) throw new Error('SOURCE_WRITE_FORBIDDEN');
     writes.push(target.path);
     if (kind === 'delete') { records.delete(target.path); return; }
     if (kind === 'create' && records.has(target.path)) throw new Error('ALREADY_EXISTS');
@@ -275,7 +276,8 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     expect(f.ledger()).toHaveLength(1);
     expect(JSON.stringify(f.ledger())).not.toContain(PRIVATE);
     expect(JSON.stringify(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`))).not.toContain(PRIVATE);
-    for (const query of f.queries.filter((entry) => OWNER_SOURCES.some((spec) => spec.name === entry.collection))) {
+    for (const query of f.queries.filter((entry) => OWNER_SOURCES.some((spec) => spec.name === entry.collection)
+      && !(entry.collection === 'owner_alerts' && !entry.fields.length)) /* retention cleanup, not a scan */) {
       const spec = OWNER_SOURCES.find((source) => source.name === query.collection);
       expect(query.orders).toEqual([spec?.timeField, '__name__']);
       expect(query.fields.length).toBeGreaterThan(0);
@@ -312,17 +314,20 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
       .toEqual(OWNER_SOURCES.map((source) => source.name));
   });
 
-  it('adds urgent alerts to a schema 2 control without backfill, then sends only fixed text', async () => {
+  it('adds urgent alerts to an existing control without backfill, then sends only fixed text', async () => {
     const f = fixture();
     await f.run();
     const control = f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`) as Row;
-    control.sourceSchemaVersion = 2;
+    expect(control.sourceSchemaVersion).toBe(2);
     delete (control.cursors as Row).owner_alerts;
     f.records.set('owner_alerts/before-upgrade', { kind: 'refund', createdAtMs: EPOCH + 1000 });
     f.setNow(EPOCH + 300_000);
     expect((await f.run()).code).toBe('CHECKED');
     expect(f.ledger()).toHaveLength(0);
-    expect(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`)?.sourceSchemaVersion).toBe(3);
+    // The stored row stays one that the previous deployment accepts, so a rollback does not stop owner push.
+    const upgraded = f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`) as Row;
+    expect(upgraded.sourceSchemaVersion).toBe(2);
+    expect(upgraded.nextSource as number).toBeLessThan(7);
 
     f.records.set('owner_alerts/after-upgrade', { kind: 'refund', createdAtMs: EPOCH + 310_000, name: PRIVATE, email: PRIVATE });
     f.setNow(EPOCH + 600_000);
@@ -334,6 +339,29 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     f.setNow(EPOCH + 900_000);
     await f.run();
     expect(f.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads urgent alerts first in every run and keeps the stored rotation inside the previous seven sources', async () => {
+    const f = fixture(); await f.run();
+    for (let run = 1; run <= 9; run++) {
+      f.setNow(EPOCH + run * 300_000); f.queries.length = 0;
+      expect((await f.run()).code).toBe('CHECKED');
+      expect(f.queries[0].collection).toBe('owner_alerts');
+      expect(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`)?.nextSource as number).toBeLessThan(7);
+    }
+  });
+
+  it('removes only urgent-alert rows older than the retention period', async () => {
+    const f = fixture(); await f.run();
+    const later = EPOCH + 20 * 86_400_000;
+    f.records.set('owner_alerts/old', { kind: 'refund', createdAtMs: later - 8 * 86_400_000 });
+    f.records.set('owner_alerts/recent', { kind: 'refund', createdAtMs: later - 2 * 86_400_000 });
+    f.seed('bookings', 'kept', { createdAt: timeAtMs(EPOCH + 1000) });
+    f.setNow(later);
+    expect((await f.run()).removed).toBe(1);
+    expect(f.records.has('owner_alerts/old')).toBe(false);
+    expect(f.records.has('owner_alerts/recent')).toBe(true);
+    expect(f.records.has('bookings/kept')).toBe(true);
   });
 
   it('treats a missing legacy cursor as corruption instead of silently skipping it', async () => {

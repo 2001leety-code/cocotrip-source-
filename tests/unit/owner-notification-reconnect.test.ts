@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- bounded Firestore transaction double. */
 import { createECDH } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { OWNER_SOURCES, OWNER_SOURCE_SCHEMA_VERSION, openOwnerCursor, ownerHash, sealOwnerCursor, timeAtMs } from '../../api/_shared/owner-notification-policy.js';
+import { OWNER_SOURCES, openOwnerCursor, ownerHash, sealOwnerCursor, timeAtMs } from '../../api/_shared/owner-notification-policy.js';
 import { OWNER_CONTROL_COLLECTION, OWNER_EVENT_COLLECTION, ownerEventId } from '../../api/_shared/owner-notification-delivery.js';
 import { ownerNotificationTestControlId } from '../../api/_shared/owner-notification-test.js';
 import { reconnectOwnerNotificationDevice } from '../../api/_shared/owner-notification-reconnect.js';
@@ -41,7 +41,7 @@ function cursorState(oldConfig: ReturnType<typeof config>) {
   const cursors = Object.fromEntries(OWNER_SOURCES.map((spec, index) => [spec.name,
     sealOwnerCursor({ time: timeAtMs(activatedAtMs + index, spec.numericTime), id: `event-${index}` }, oldConfig, spec.name)]));
   return { version: 1, scope: oldConfig.scope, deviceHash: ownerHash('device', oldDevice.record.endpoint,
-    oldDevice.record.keys.p256dh, oldDevice.record.keys.auth), sourceSchemaVersion: OWNER_SOURCE_SCHEMA_VERSION, activatedAtMs,
+    oldDevice.record.keys.p256dh, oldDevice.record.keys.auth), sourceSchemaVersion: 2, activatedAtMs,
     cursors, nextSource: 3, sourceHealth: { lastRunMs: activatedAtMs }, lockToken: '', lockUntilMs: 0 };
 }
 
@@ -133,6 +133,27 @@ describe('owner notification device reconnect', () => {
     }
     expect(store.rows.has(`${OWNER_CONTROL_COLLECTION}/${ownerNotificationTestControlId(f.oldConfig)}`)).toBe(true);
     expect(store.rows.has(`${OWNER_CONTROL_COLLECTION}/${ownerNotificationTestControlId(f.newConfig)}`)).toBe(true);
+  });
+
+  it('accepts a handover before the first sweep after an upgrade: urgent alerts start at that time, the rest keep progress', async () => {
+    const f = fixture();
+    const before = f.rows[`${OWNER_CONTROL_COLLECTION}/v1`] as any;
+    delete before.cursors.owner_alerts; // the control row written by the deployment before urgent alerts
+    const store = memoryDb(f.rows);
+    expect(await reconnectOwnerNotificationDevice(services(store), f.newConfig, oldDevice.id, now))
+      .toMatchObject({ code: 'DEVICE_RECONNECTED' });
+    const state = store.rows.get(`${OWNER_CONTROL_COLLECTION}/v1`) as any;
+    expect(state.sourceSchemaVersion).toBe(2);
+    expect(openOwnerCursor(state.cursors.owner_alerts, f.newConfig, 'owner_alerts')).toEqual({ time: { ms: now }, id: null });
+    expect(openOwnerCursor(state.cursors.bookings, f.newConfig, 'bookings').id).toBe('event-1');
+  });
+
+  it('still refuses a handover when any other source cursor is missing', async () => {
+    const f = fixture();
+    delete (f.rows[`${OWNER_CONTROL_COLLECTION}/v1`] as any).cursors.bookings;
+    const store = memoryDb(f.rows);
+    expect((await reconnectOwnerNotificationDevice(services(store), f.newConfig, oldDevice.id, now)).code).toBe('RECONNECT_UNAVAILABLE');
+    expect(store.writes).toEqual([]);
   });
 
   it.each(['manual_required', 'accepted'])('preserves terminal %s events without deleting or resending originals', async outcome => {

@@ -88,7 +88,8 @@ async function sendCustomerConfirmEmail(pendingRef, pending, bookingRef) {
   } catch (error) {
     // The atomic confirmation already recorded UNKNOWN; neither send nor its receipt is replayed.
     console.error('[booking-confirm] confirmation email outcome unknown:', error.message);
-    await notify('booking', `⚠️ <b>결제 확정 안내메일 결과 미상</b>\n예약: <code>${bookingRef}</code>\n→ 자동 재발송하지 않습니다. 실제 수신 여부를 확인한 뒤 수동 처리하세요.`).catch(() => {});
+    await notify('booking', `⚠️ <b>결제 확정 안내메일 결과 미상</b>\n예약: <code>${bookingRef}</code>\n→ 자동 재발송하지 않습니다. 실제 수신 여부를 확인한 뒤 수동 처리하세요.`,
+      { ownerAlert: 'payment_issue' }).catch(() => {});
   }
 }
 

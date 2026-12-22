@@ -2,6 +2,7 @@ import { isPreviewSuppressed, pushSuppressedReceipt } from './preview-notificati
 import { randomUUID } from 'node:crypto';
 import { isOwnerAdmin, ownerHash, ownerPayload, validateOwnerSubscription } from './owner-notification-policy.js';
 import { logger } from './log.js';
+import { OWNER_ALERT_COLLECTION } from './owner-alerts.js';
 
 export const OWNER_EVENT_COLLECTION = 'owner_notification_events';
 export const OWNER_CONTROL_COLLECTION = 'owner_notification_control';
@@ -140,6 +141,19 @@ export async function pruneExpiredOwnerEvents(db, at, limit = 25, shouldContinue
       return false;
     });
     if (deleted) removed++;
+  }
+  return removed;
+}
+
+/** Bounded cleanup of the kind-and-time rows written by owner-alerts.js, on the same retention period as the ledger. */
+export async function pruneExpiredOwnerAlerts(db, beforeMs, limit = 25, shouldContinue = () => true) {
+  const snap = await db.collection(OWNER_ALERT_COLLECTION).where('createdAtMs', '<=', beforeMs)
+    .orderBy('createdAtMs', 'asc').limit(limit).get();
+  let removed = 0;
+  for (const doc of snap.docs) {
+    if (!shouldContinue()) break;
+    await db.runTransaction(async (tx) => { tx.delete(doc.ref); });
+    removed++;
   }
   return removed;
 }

@@ -1,4 +1,4 @@
-import { OWNER_SOURCES, OWNER_SOURCE_SCHEMA_VERSION, isOwnerAdmin, openOwnerCursor, ownerHash, sealOwnerCursor, timeToMs,
+import { OWNER_ROTATING_SOURCES, OWNER_SOURCES, isOwnerAdmin, openOwnerCursor, ownerHash, sealOwnerCursor, timeAtMs, timeToMs,
   validateOwnerSubscription } from './owner-notification-policy.js';
 import { OWNER_CONTROL_COLLECTION, OWNER_EVENT_COLLECTION, ownerEventId, validateOwnerStoredEvent } from './owner-notification-delivery.js';
 import { UUID_V4, ownerNotificationTestControlId, readOwnerTestAttempts } from './owner-notification-test.js';
@@ -46,10 +46,10 @@ export async function reconnectOwnerNotificationDevice({ db, auth }, config, pre
       if (!oldDevice || !newDevice || newDeviceSnap.data().vapidPublicKey !== config.publicKey) return { code: 'OWNER_DEVICE_REQUIRED' };
       const state = stateSnap.exists && stateSnap.data();
       if (!state || state.version !== 1 || state.scope !== prior.scope || state.deviceHash !== oldDevice.deviceHash
-        || state.sourceSchemaVersion !== OWNER_SOURCE_SCHEMA_VERSION || state.deviceMigration
+        || state.sourceSchemaVersion !== 2 || state.deviceMigration
         || !Number.isSafeInteger(state.activatedAtMs) || state.activatedAtMs <= 0 || state.activatedAtMs > now
         || !Number.isSafeInteger(state.lockUntilMs) || state.lockUntilMs < 0
-        || !Number.isInteger(state.nextSource) || state.nextSource < 0 || state.nextSource >= OWNER_SOURCES.length) {
+        || !Number.isInteger(state.nextSource) || state.nextSource < 0 || state.nextSource >= OWNER_ROTATING_SOURCES.length) {
         return { code: 'RECONNECT_CONTROL_MISMATCH' };
       }
       if (state.lockUntilMs > now) return { code: 'BUSY' };
@@ -68,7 +68,9 @@ export async function reconnectOwnerNotificationDevice({ db, auth }, config, pre
       }
       const cursors = {};
       for (const spec of OWNER_SOURCES) {
-        const cursor = openOwnerCursor(state.cursors?.[spec.name], prior, spec.name);
+        // The first sweep after an upgrade may be this handover, before a standalone source has a cursor.
+        const cursor = spec.standalone && state.cursors?.[spec.name] === undefined
+          ? { time: timeAtMs(now, spec.numericTime), id: null } : openOwnerCursor(state.cursors?.[spec.name], prior, spec.name);
         if (timeToMs(cursor.time) < state.activatedAtMs || timeToMs(cursor.time) > now) return { code: 'CURSOR_INVALID' };
         cursors[spec.name] = sealOwnerCursor(cursor, config, spec.name);
       }

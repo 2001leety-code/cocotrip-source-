@@ -19,27 +19,29 @@ export const OWNER_SOURCES = Object.freeze([
   // lack this marker and are intentionally never backfilled into owner push.
   { name: 'chat_sessions', timeField: 'ownerNotificationAt', numericTime: false, introducedVersion: 2,
     fields: ['ownerNotificationAt', 'ownerNotificationEligible'] },
-  // Urgent operator events (owner-alerts.js). The row is a kind and a time, nothing else.
-  { name: 'owner_alerts', timeField: 'createdAtMs', numericTime: true, introducedVersion: 3, fields: ['createdAtMs', 'kind'] },
+  // Urgent operator events (owner-alerts.js). The row is a kind and a time, nothing else. `standalone`: read first in
+  // every run, outside the rotation, and a missing cursor starts at the current time. The stored schema version and
+  // nextSource therefore keep the values an older deployment accepts, so a rollback does not stop owner push.
+  { name: 'owner_alerts', timeField: 'createdAtMs', numericTime: true, standalone: true, fields: ['createdAtMs', 'kind'] },
 ]);
-/** Bump with every new source. The control row records it, so a deployment older than the row refuses to run. */
-export const OWNER_SOURCE_SCHEMA_VERSION = 3;
+export const OWNER_ROTATING_SOURCES = Object.freeze(OWNER_SOURCES.filter((spec) => !spec.standalone));
+export const OWNER_STANDALONE_SOURCES = Object.freeze(OWNER_SOURCES.filter((spec) => spec.standalone));
 export const OWNER_SOURCE_FIELDS = Object.freeze([...new Set(OWNER_SOURCES.flatMap((spec) => spec.fields))]);
 const COPY = Object.freeze({
   ko: { title: 'CocoTrip 운영 알림', booking: '새 예약이 접수되었습니다. 운영센터에서 확인하세요.', inquiry: '새 문의가 접수되었습니다. 운영센터에서 확인하세요.',
-    cancellation: '예약이 취소되었습니다. 운영센터에서 확인하세요.', refund: '예약 취소·환불이 처리되었습니다. 운영센터에서 확인하세요.',
+    cancellation: '예약이 취소되었습니다. 운영센터에서 확인하세요.', refund: '예약 취소·환불이 접수되었습니다. 운영센터에서 확인하세요.',
     payment_issue: '결제나 예약 처리에 확인할 문제가 생겼습니다. 운영센터에서 확인하세요.',
     booking_change: '예약 내용이 변경되었습니다. 운영센터에서 확인하세요.', driver_unassigned: '기사님이 정해지지 않은 예약이 있습니다. 배차를 확인하세요.' },
   en: { title: 'CocoTrip operations', booking: 'A new reservation was received. Check the operations center.', inquiry: 'A new inquiry was received. Check the operations center.',
-    cancellation: 'A reservation was cancelled. Check the operations center.', refund: 'A cancellation and refund was processed. Check the operations center.',
+    cancellation: 'A reservation was cancelled. Check the operations center.', refund: 'A cancellation with a refund was received. Check the operations center.',
     payment_issue: 'A payment or reservation problem needs checking. Check the operations center.',
     booking_change: 'A reservation was changed. Check the operations center.', driver_unassigned: 'A reservation has no driver yet. Check dispatch.' },
   ja: { title: 'CocoTrip 運営通知', booking: '新しい予約を受け付けました。運営センターでご確認ください。', inquiry: '新しいお問い合わせを受け付けました。運営センターでご確認ください。',
-    cancellation: '予約がキャンセルされました。運営センターでご確認ください。', refund: '予約のキャンセル・返金が処理されました。運営センターでご確認ください。',
+    cancellation: '予約がキャンセルされました。運営センターでご確認ください。', refund: '予約のキャンセル・返金を受け付けました。運営センターでご確認ください。',
     payment_issue: '決済または予約処理に確認が必要な問題があります。運営センターでご確認ください。',
     booking_change: '予約内容が変更されました。運営センターでご確認ください。', driver_unassigned: '運転手が未定の予約があります。配車をご確認ください。' },
   zh: { title: 'CocoTrip 运营通知', booking: '收到新预约，请在运营中心查看。', inquiry: '收到新咨询，请在运营中心查看。',
-    cancellation: '有预约被取消，请在运营中心查看。', refund: '预约取消及退款已处理，请在运营中心查看。',
+    cancellation: '有预约被取消，请在运营中心查看。', refund: '已受理预约取消及退款，请在运营中心查看。',
     payment_issue: '付款或预约处理出现问题，请在运营中心查看。',
     booking_change: '预约内容已更改，请在运营中心查看。', driver_unassigned: '有预约尚未安排司机，请确认派车。' },
 });

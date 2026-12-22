@@ -4,11 +4,20 @@ import {
   OWNER_ALERT_COLLECTION, OWNER_ALERT_KINDS, ownerAlertKindForCategory, ownerAlertKindForKey, ownerAlertKindForNotify,
   ownerAlertsEnabled, recordOwnerAlert,
 } from '../../api/_shared/owner-alerts.js';
-import { OWNER_SOURCES, OWNER_SOURCE_SCHEMA_VERSION, eventFromSource, isOwnerSourceCandidate, ownerPayload } from '../../api/_shared/owner-notification-policy.js';
+import { OWNER_ROTATING_SOURCES, OWNER_SOURCES, eventFromSource, isOwnerSourceCandidate, ownerPayload } from '../../api/_shared/owner-notification-policy.js';
 
-const store = vi.hoisted(() => ({ rows: [] as unknown[] }));
+const store = vi.hoisted(() => ({ rows: [] as unknown[], ids: new Set<string>(), telegram: true }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({
-  initAdminDb: () => ({ collection: (name: string) => ({ add: async (row: unknown) => { store.rows.push([name, row]); } }) }),
+  initAdminDb: () => ({
+    collection: (name: string) => ({
+      add: async (row: unknown) => { if (name === 'owner_alerts') store.rows.push([name, row]); },
+      doc: (id: string) => ({ create: async (row: unknown) => {
+        if (store.ids.has(id)) throw Object.assign(new Error('exists'), { code: 6 });
+        store.ids.add(id); store.rows.push([name, row, id]);
+      } }),
+    }),
+    runTransaction: async () => ({ shouldAlert: store.telegram, totalCount: 1, prevAccumulated: 0 }),
+  }),
 }));
 
 const ON = { OWNER_EVENT_PUSH_ENABLED: 'true', VERCEL_ENV: 'production' };
@@ -67,7 +76,8 @@ describe('어떤 텔레그램 알림이 앱으로도 가는가', () => {
 
   it('묶음 알림은 결제·환불·좌석 key 만', () => {
     for (const key of ['single-capture-unknown-A1', 'cart-slot-AMBIGUOUS-A1-s', 'bookings-doc-write-fail-A1', 'slot-release-failed-A1',
-      'booking-amount-nan', 'booking-processor-fail:x', 'refund-outcome-unknown', 'held-retry-orphan-A1']) {
+      'booking-amount-nan', 'booking-processor-fail:x', 'refund-outcome-unknown', 'held-retry-orphan-A1',
+      'booking-confirm-dispatch-unknown', 'ai-planner-itinerary-missing']) {
       expect(ownerAlertKindForKey(key)).toBe('payment_issue');
     }
     for (const key of ['ai-planner-hang', 'gmail-quota-warn-x', 'push-vapid-auth-failed', 'inngest-send-fail', 'refund-telegram-partial-fail', '', undefined]) {
@@ -88,13 +98,18 @@ describe('어떤 텔레그램 알림이 앱으로도 가는가', () => {
     expect(read('api/mood-change.js').match(/ownerAlert: 'booking_change'/g)).toHaveLength(2);
     expect(read('api/modifyBooking.js')).toContain("{ ownerAlert: 'booking_change' }");
     expect(read('api/_shared/dispatch-sweep.js')).toContain("{ ownerAlert: 'driver_unassigned' }");
+    // 결제 뒤 확인메일·바우처가 멈추고 자동 재시도도 끝난 곳
+    expect(read('api/_crons/processor-retry-sweep.js').match(/ownerAlert: 'payment_issue'/g)).toHaveLength(2);
+    expect(read('api/_crons/email-retry-sweep.js')).toContain("{ ownerAlert: 'payment_issue' }");
+    expect(read('api/_shared/booking-confirm.js')).toContain("{ ownerAlert: 'payment_issue' }");
+    expect(read('api/_shared/booking-processor-trigger.js')).toContain("result.manual ? [{ ownerAlert: 'payment_issue' }] : []");
   });
 });
 
 describe('실제 발송 함수에 붙은 모습', () => {
   const text = '손님 홍길동 guest@example.invalid $100 BK-1';
   beforeEach(() => {
-    store.rows.length = 0;
+    store.rows.length = 0; store.ids.clear(); store.telegram = true;
     vi.stubEnv('VERCEL_ENV', 'production'); vi.stubEnv('OWNER_EVENT_PUSH_ENABLED', 'true');
     vi.stubEnv('TELEGRAM_BOT_TOKEN', 't'); vi.stubEnv('TELEGRAM_CHAT_ID', 'c');
     vi.stubEnv('DISCORD_WEBHOOK_URL', ''); vi.stubEnv('OPERATOR_ALERT_PRIMARY', '');
@@ -117,6 +132,34 @@ describe('실제 발송 함수에 붙은 모습', () => {
     expect(JSON.stringify(store.rows)).not.toContain('홍길동');
   });
 
+  it('묶음 알림: 같은 일은 하루 한 번, 다른 손님은 따로, 텔레그램이 묶여도 앱에는 남는다', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, result: { message_id: 7 } }) })));
+    const { throttledTelegramAlert } = await import('../../api/_shared/telegram-throttle.js') as any;
+    const pending = (bookingID: string) => throttledTelegramAlert({ key: 'refund-pending-observed', channel: 'admin', message: text, context: { bookingID } });
+    expect(await pending('BK-1')).toMatchObject({ ok: true, alerted: true });
+    expect(await pending('BK-1')).toMatchObject({ ok: true, alerted: true });
+    store.telegram = false;
+    expect(await pending('BK-2')).toMatchObject({ alerted: false, throttled: true });
+    expect(await throttledTelegramAlert({ key: 'ai-planner-hang', channel: 'admin', message: text })).toMatchObject({ throttled: true });
+    expect(store.rows).toHaveLength(2);
+    expect(store.rows.every((row: any) => row[1].kind === 'payment_issue' && Object.keys(row[1]).length === 2)).toBe(true);
+    expect(JSON.stringify(store.rows)).not.toContain('BK-');
+  });
+
+  it('같은 일도 한국 날짜가 바뀌면 다시 한 번 알린다', async () => {
+    const day = Date.parse('2026-12-23T14:59:00Z'); // 한국 23:59
+    for (const at of [day, day + 30_000, day + 120_000]) await recordOwnerAlert('refund', { env: ON, now: () => at, once: ['k', 'BK-1'] } as any);
+    expect(store.rows).toHaveLength(2);
+  });
+
+  it('응답 뒤에도 기록을 마치도록 Vercel 에 맡긴다', async () => {
+    const waitUntil = vi.fn();
+    vi.stubGlobal(Symbol.for('@vercel/request-context') as any, { get: () => ({ waitUntil }) });
+    await recordOwnerAlert('refund', { env: ON } as any);
+    await recordOwnerAlert('refund', { env: {} } as any);
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+  });
+
   it('텔레그램이 실패해도 앱 기록은 남는다', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('down'); }));
     const { notifyOperator } = await import('../../api/_shared/operator-alerts.js') as any;
@@ -126,9 +169,17 @@ describe('실제 발송 함수에 붙은 모습', () => {
 });
 
 describe('운영 앱 알림 문구', () => {
-  it('새 원천은 스키마 3에서 들어온다', () => {
-    expect(OWNER_SOURCES.at(-1)).toMatchObject({ name: OWNER_ALERT_COLLECTION, introducedVersion: 3, fields: ['createdAtMs', 'kind'] });
-    expect(OWNER_SOURCE_SCHEMA_VERSION).toBe(3);
+  it('새 원천은 돌아가며 읽는 일곱 원천 밖에 있다 — 되돌린 배포가 읽는 저장값이 달라지지 않게', () => {
+    expect(OWNER_SOURCES.at(-1)).toMatchObject({ name: OWNER_ALERT_COLLECTION, standalone: true, fields: ['createdAtMs', 'kind'] });
+    expect(OWNER_ROTATING_SOURCES).toHaveLength(7);
+    expect(OWNER_ROTATING_SOURCES.some((spec: any) => spec.name === OWNER_ALERT_COLLECTION)).toBe(false);
+  });
+
+  it('환불 문구는 끝났다고 말하지 않는다 (PayPal 이 아직 처리 중일 수 있다)', () => {
+    const event = eventFromSource(OWNER_ALERT_COLLECTION, 'row-1', { kind: 'refund' }) as any;
+    const body = (ownerPayload('refund', event.eventKey, 'ko') as any).body;
+    expect(body).toContain('접수');
+    expect(body).not.toContain('처리되었');
   });
 
   it('종류마다 네 언어 고정 문구가 있고 기록마다 알림이 따로 뜬다', () => {
