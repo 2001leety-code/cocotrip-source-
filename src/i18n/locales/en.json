@@ -1056,7 +1056,7 @@
     "bucketSundubu": "Sundubu jjigae",
     "wizardBucketDisabledHalal": "Disabled when Halal is selected",
     "wizardBucketDisabledVegan": "Disabled when Vegan is selected",
-    "wizardSpiceDisabledNoFood": "Select a food preference first",
+    "wizardBucketDisabledVegetarian": "Disabled when Vegetarian is selected",
     "resTitle": "Where are you in your trip planning?",
     "resBookingQuestion": "What have you booked?",
     "resSub": "We'll tailor the rest of the form based on what you've already booked",

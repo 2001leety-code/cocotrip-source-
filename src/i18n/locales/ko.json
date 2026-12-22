@@ -1056,7 +1056,7 @@
     "bucketSundubu": "순두부찌개",
     "wizardBucketDisabledHalal": "할랄 선택 시 비활성화",
     "wizardBucketDisabledVegan": "비건 선택 시 비활성화",
-    "wizardSpiceDisabledNoFood": "음식 선호도를 먼저 선택해 주세요",
+    "wizardBucketDisabledVegetarian": "채식 선택 시 비활성화",
     "resTitle": "여행 준비 상황을 알려주세요",
     "resBookingQuestion": "어디까지 예약하셨나요?",
     "resSub": "이미 예약한 것에 따라 폼을 맞춰드립니다",

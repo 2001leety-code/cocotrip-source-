@@ -83,6 +83,7 @@ import type { ReservationStatus } from './WizardStep0Reservation';
 import type { TourPace } from './WizardStep2Details';
 
 import type { WizardDict } from './types';
+import { dishesForDiet, foodStylesForDiet } from '../../../api/_shared/diet-dishes.js';
 import { revealStepTop } from '@/lib/motion';
 import { sanitizeMustVisitPlaces, type MustVisitPlace } from '@/pages/PlannerPage/lib/mustVisitPlaces';
 
@@ -995,6 +996,9 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
       : dietaryRestrictions.includes(key) ? dietaryRestrictions.filter(k => k !== key)
       : [...dietaryRestrictions.filter(k => k !== 'None'), key];
     setDietaryRestrictions(next);
+    // 이미 고른 음식이 새 식이 조건과 부딪히면 뺀다 — 꺼진 단추만 남고 값은 그대로 보내지던 문제(2026-12-23).
+    setDietPrefs(prev => foodStylesForDiet(prev, next));
+    setBucketDishes(prev => dishesForDiet(prev, next));
     // 식이 조건을 다 지우면 동의도 거둔다 — 다시 고르면 새로 동의받는다(처리방침 2026-11-21).
     if (next.length === 0) setDietaryConsentAt(null);
   }

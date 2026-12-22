@@ -13,6 +13,7 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { isDietaryTrusted, dietaryEvidenceFor, acceptTagsForDiet } from './_shared/dietary-trust.js';
 import { addressNamesCity, isRowCityConsistent } from './_shared/food-row-provenance.js';
+import { dishesForDiet } from './_shared/diet-dishes.js';
 
 // ── Row integrity predicate (2026-08-24, planner-trust-course #3) ──────────
 // The `city` field on some real _food_index.json rows is simply wrong (e.g.
@@ -76,7 +77,8 @@ const _PACE_HOURS = { half: 4, short: 6, full: 8, action: 10 };
 export function buildFoodPrefSnippet(body) {
   const spiceLevel = _SPICE_OK.has(body && body.spiceLevel) ? body.spiceLevel : null;
   const bucket = Array.isArray(body && body.bucketDishes)
-    ? body.bucketDishes.filter((k) => _BUCKET_OK.has(k))
+    // 못 먹는 음식은 "MUST eat" 목록에 넣지 않는다(옛 링크·옛 화면이 보낸 값 포함, 2026-12-23).
+    ? dishesForDiet(body.bucketDishes.filter((k) => _BUCKET_OK.has(k)), body.dietaryRestrictions || body.allergies)
     : [];
   const pace = _PACE_OK.has(body && body.tourPace) ? body.tourPace : null;
   const out = {};

@@ -10,8 +10,9 @@
 //
 // Branches #16/#17/#18 (2026-05-21):
 //   - #16 Halal selected → kbbq/jokbal bucket dishes grayed out (pork-based)
-//   - #17 Vegan selected → Seafood/Meat food-style chips + kbbq/samgyetang/jokbal grayed out
-//   - #18 No food selection → spice level slider grayed out
+//   - #17 Vegan/Vegetarian selected → Seafood/Meat chips + every dish but bibimbap grayed out (api/_shared/diet-dishes.js)
+//   - #18 Spice level is always open (2026-12-23): a traveler who cannot eat spicy food must be able to say so
+//     without picking a cuisine first.
 //
 // 2026-11-21 (privacy policy): Halal/Vegan/Vegetarian = sensitive information → a
 //   separate consent line appears once one is picked. Next stays blocked until the
@@ -22,17 +23,8 @@ import { Check, AlertTriangle as TriangleAlert, Flame } from 'lucide-react';
 import { WizardNav } from './WizardNav';
 import { FOOD_STYLE_KEYS, FOOD_STYLE_ICONS, DIETARY_RESTRICTION_KEYS, PRICE_KEYS, SPICE_LEVEL_KEYS, KOREAN_BUCKET_LIST } from './data';
 import type { WizardDict } from './types';
-
-// Bucket dishes incompatible with Halal (pork-based).
-// kbbq = Korean BBQ (includes 삼겹살/돼지), jokbal = 족발 (pork trotters).
-// Note: samgyetang (chicken) IS halal-compatible, so NOT in this list.
-const HALAL_INCOMPATIBLE_BUCKETS = new Set(['kbbq', 'jokbal']);
-
-// Bucket dishes incompatible with Vegan (meat/seafood-based).
-const VEGAN_INCOMPATIBLE_BUCKETS = new Set(['kbbq', 'samgyetang', 'jokbal']);
-
-// Food style keys incompatible with Vegan.
-const VEGAN_INCOMPATIBLE_FOOD_STYLES = new Set(['Seafood', 'Meat']);
+// Which dishes and food styles a diet rules out: one table shared with the server.
+import { dishBlockedByDiet, foodStyleBlockedByDiet } from '../../../api/_shared/diet-dishes.js';
 
 interface Step1Props {
   p: WizardDict;
@@ -86,12 +78,10 @@ export function WizardStep1Food(props: Step1Props) {
     onNext();
   };
 
-  // Branch #16: Halal selected → pork-based buckets disabled.
-  const isHalal = dietaryRestrictions.includes('Halal');
-  // Branch #17: Vegan selected → meat/seafood food-styles + meat buckets disabled.
-  const isVegan = dietaryRestrictions.includes('Vegan');
-  // Branch #18: No food preference at all → spice disabled.
-  const hasAnyFoodPref = dietPrefs.length > 0 || bucketDishes.length > 0;
+  // Branch #16/#17: what the picked diet rules out is closed, and the reason names that diet.
+  const blockedReason = (diet: string) => (diet === 'Halal' ? p.wizardBucketDisabledHalal
+    : diet === 'Vegan' ? p.wizardBucketDisabledVegan
+      : diet ? p.wizardBucketDisabledVegetarian : '') || (diet ? `Disabled when ${diet} is selected` : undefined);
 
   return (
     <div className="wizard-stage wizard-stage--food space-y-5">
@@ -123,16 +113,15 @@ export function WizardStep1Food(props: Step1Props) {
             const nameKey = `food${key}` as keyof typeof p;
             const subKey = `food${key}Sub` as keyof typeof p;
             const sel = dietPrefs.includes(key);
-            // Branch #17: Vegan → Seafood/Meat chips disabled
-            const veganDisabled = isVegan && VEGAN_INCOMPATIBLE_FOOD_STYLES.has(key);
-            const disabledTooltip = veganDisabled
-              ? (p.wizardBucketDisabledVegan || 'Disabled when Vegan is selected')
-              : undefined;
+            // Branch #17: Vegan/Vegetarian → Seafood/Meat chips disabled
+            const styleDiet = foodStyleBlockedByDiet(key, dietaryRestrictions);
+            const dietDisabled = !!styleDiet;
+            const disabledTooltip = blockedReason(styleDiet);
             return (
               <button key={key}
-                onClick={() => { if (!veganDisabled) toggleDiet(key); }}
+                onClick={() => { if (!dietDisabled) toggleDiet(key); }}
                 title={disabledTooltip}
-                disabled={veganDisabled}
+                disabled={dietDisabled}
                 aria-pressed={sel}
                 className={`ec-option ${sel ? 'is-selected' : ''}`}>
                 <span className="flex items-center gap-2">
@@ -140,10 +129,10 @@ export function WizardStep1Food(props: Step1Props) {
                   <span className="min-w-0 flex-1 overflow-hidden">
                     <span className="block text-[13px] font-bold truncate">{p[nameKey] || key}</span>
                     <span className="block text-[10px] text-ec-ink-3 truncate">
-                      {veganDisabled ? disabledTooltip : p[subKey]}
+                      {dietDisabled ? disabledTooltip : p[subKey]}
                     </span>
                   </span>
-                  {(!veganDisabled && sel) && <Check className="w-4 h-4 ml-auto shrink-0 text-ec-brand" />}
+                  {(!dietDisabled && sel) && <Check className="w-4 h-4 ml-auto shrink-0 text-ec-brand" />}
                 </span>
               </button>
             );
@@ -203,18 +192,13 @@ export function WizardStep1Food(props: Step1Props) {
         )}
       </div>
 
-      {/* Spice slider (P10) — Branch #18: disabled when no food pref selected */}
+      {/* Spice slider (P10) — always open, see #18 above */}
       <div>
-        <p className={`text-sm mb-2.5 font-medium flex items-center gap-1.5 text-ec-ink-3 ${hasAnyFoodPref ? '' : 'opacity-60'}`}>
+        <p className="text-sm mb-2.5 font-medium flex items-center gap-1.5 text-ec-ink-3">
           <Flame className="w-3.5 h-3.5 text-ec-notice" />
           {p.wizardFoodSpiceLabel || 'Spice tolerance'}
-          {!hasAnyFoodPref && (
-            <span className="text-[11px] font-normal ml-1">
-              — {p.wizardSpiceDisabledNoFood || 'Select a food preference first'}
-            </span>
-          )}
         </p>
-        <div className={`wizard-spice-options flex flex-wrap gap-2 ${!hasAnyFoodPref ? 'opacity-40 pointer-events-none' : ''}`}>
+        <div className="wizard-spice-options flex flex-wrap gap-2">
           {SPICE_LEVEL_KEYS.map((key) => {
             const fallback = SPICE_LABELS_FALLBACK[key];
             const label = (p[`spice${key.charAt(0).toUpperCase()}${key.slice(1)}`] as string) || fallback.label;
@@ -222,8 +206,7 @@ export function WizardStep1Food(props: Step1Props) {
             const sel = spiceLevel === key;
             return (
               <button key={key} type="button"
-                onClick={() => { if (hasAnyFoodPref) setSpiceLevel(key); }}
-                disabled={!hasAnyFoodPref}
+                onClick={() => setSpiceLevel(key)}
                 aria-pressed={sel}
                 className={`ec-option ${sel ? 'is-selected' : ''}`}>
                 <span className="flex flex-col items-center gap-0.5 text-center">
@@ -244,16 +227,10 @@ export function WizardStep1Food(props: Step1Props) {
           {KOREAN_BUCKET_LIST.map((key) => {
             const label = (p[`bucket${key.charAt(0).toUpperCase()}${key.slice(1)}`] as string) || BUCKET_LABELS_FALLBACK[key] || key;
             const sel = bucketDishes.includes(key);
-            // Branch #16: Halal → pork-based dishes disabled
-            const halalDisabled = isHalal && HALAL_INCOMPATIBLE_BUCKETS.has(key);
-            // Branch #17: Vegan → meat/seafood-based dishes disabled
-            const veganBucketDisabled = isVegan && VEGAN_INCOMPATIBLE_BUCKETS.has(key);
-            const isDisabled = halalDisabled || veganBucketDisabled;
-            const disabledTooltip = halalDisabled
-              ? (p.wizardBucketDisabledHalal || 'Disabled when Halal is selected')
-              : veganBucketDisabled
-                ? (p.wizardBucketDisabledVegan || 'Disabled when Vegan is selected')
-                : undefined;
+            // Branch #16/#17: Halal → pork dishes, Vegan/Vegetarian → meat, seafood and broth dishes
+            const dishDiet = dishBlockedByDiet(key, dietaryRestrictions);
+            const isDisabled = !!dishDiet;
+            const disabledTooltip = blockedReason(dishDiet);
             return (
               <button key={key} type="button"
                 onClick={() => { if (!isDisabled) toggleBucketDish(key); }}

@@ -1,3 +1,5 @@
+import { dishesForDiet } from './diet-dishes.js';
+
 /**
  * Normalizes an /api/ai-planner-quick request body into the fields that
  * materially change a one-day preview, plus a coverage map of which ones
@@ -106,7 +108,7 @@ export function normalizeQuickPreviewIntent(rawBody) {
     dietaryRestrictions,
     priceRange: b.priceRange || 'Any',
     spiceLevel: b.spiceLevel || '',
-    bucketDishes: Array.isArray(b.bucketDishes) ? b.bucketDishes.slice(0, 20) : [],
+    bucketDishes: Array.isArray(b.bucketDishes) ? dishesForDiet(b.bucketDishes, dietaryRestrictions).slice(0, 20) : [],
     // length-capped, not run through _food_helper's structured-field allowlist —
     // this only ever reaches a narrative Gemini prompt, never a DB matcher or a
     // persisted plan, so the blast radius of a prompt-injection attempt here is
