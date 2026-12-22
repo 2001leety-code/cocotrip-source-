@@ -28,7 +28,7 @@ export function RuntimeFlagsView({ flags, schema, busy, onlyKeys, onRequestToggl
           <div key={key} className="flex items-start justify-between gap-3 pt-1.5 border-t border-white/[0.05] first:border-t-0 first:pt-0">
             <div className="min-w-0">
               <p className="text-[12px] text-white/80 font-medium">{schema[key].label}</p>
-              <p className="text-[10.5px] text-slate-400 leading-snug">{schema[key].desc}</p>
+              <p className="text-xs text-slate-400 leading-snug">{schema[key].desc}</p>
             </div>
             <button
               type="button"

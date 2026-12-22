@@ -195,7 +195,7 @@ function AdminCoupons() {
                         <span className="font-bold">{c.label}</span>
                         <span className="text-white/55"> → {c.targetEmail}</span>
                       </p>
-                      <p className="text-[10.5px] text-slate-400 mt-0.5">
+                      <p className="text-xs text-slate-400 mt-0.5">
                         만료 {expDate} · couponId {c.couponId.slice(0, 12)}…
                       </p>
                     </div>

@@ -97,8 +97,9 @@ export function AdminRoute({ children }: { children: ReactNode }) {
   }
 
   return (
+    // translate="no": 브라우저 자동 번역이 글자를 바꿔 화면이 멈추던 일(removeChild)을 모든 관리 화면에서 막는다.
     // 아래 메뉴가 화면 끝을 가리지 않도록 폰에서만 자리를 비운다.
-    <div className="admin-shell bg-[#111318] [color-scheme:dark] max-md:pb-[calc(56px+env(safe-area-inset-bottom))] max-md:[&>.min-h-screen]:min-h-[calc(100dvh-56px-env(safe-area-inset-bottom))]">
+    <div translate="no" className="admin-shell bg-[#111318] [color-scheme:dark] max-md:pb-[calc(56px+env(safe-area-inset-bottom))] max-md:[&>.min-h-screen]:min-h-[calc(100dvh-56px-env(safe-area-inset-bottom))]">
       {children}
       <AdminBottomNav />
     </div>
