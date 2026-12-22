@@ -101,6 +101,7 @@ export interface BookingInfoFormProps {
   initialFirstName?: string;
   initialFlightNo?: string;
   initialEmail?: string;
+  initialMeetingPlace?: string;
   /** 차터 위저드 저장 형식 "<메신저 종류>: <id>" (예 "WhatsApp: id"). parseInitialMessenger 로 분해. */
   initialMessenger?: string;
   /** 2026-12-15: 재마운트 복원용 캐리어 수량(마운트 때 1회만 읽음). 차터 Step5 재진입 때 0 으로 보이던 버그.
@@ -376,7 +377,7 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
     firstName: props.initialFirstName !== undefined ? props.initialFirstName : '',
     phone: '', email: props.initialEmail !== undefined ? props.initialEmail : '',
     ...parseInitialMessenger(props.initialMessenger),
-    meetingPlace: '', flightNo: props.initialFlightNo !== undefined ? props.initialFlightNo : '',
+    meetingPlace: props.initialMeetingPlace || '', flightNo: props.initialFlightNo !== undefined ? props.initialFlightNo : '',
     arrivalTime: '',
     lugSmall: seedLuggageCount(props.initialLuggage && props.initialLuggage.small),
     lugMedium: seedLuggageCount(props.initialLuggage && props.initialLuggage.medium),

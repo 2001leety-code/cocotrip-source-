@@ -123,7 +123,7 @@ describe('CharterWizard deferred steps', () => {
         state: {
           origin: 'SEL_METRO', service: 'day_tour', destinationKey: 'seoul-central',
           startDate: '2099-09-01', pickupTime: '09:00', customerName: 'Fixture Guest',
-          customerPhone: '+821012345678', paxCount: 2, vehicle: 'staria',
+          customerPhone: '+821012345678', customerEmail: 'guest@example.test', meetingPlace: 'Fixture Hotel', paxCount: 2, vehicle: 'staria',
         },
         manualKm: null,
       },
@@ -161,7 +161,7 @@ describe('CharterWizard deferred steps', () => {
         state: {
           origin, service: 'airport_transfer', destinationKey: 'seoul-central',
           startDate: '2099-09-01', pickupTime: '09:00', customerName: 'Fixture Guest',
-          customerPhone: '+821012345678', paxCount: 2, vehicle: 'staria', airport: { terminal },
+          customerPhone: '+821012345678', customerEmail: 'guest@example.test', meetingPlace: 'Fixture Hotel', paxCount: 2, vehicle: 'staria', airport: { terminal },
         },
         manualKm: null,
       },
@@ -220,7 +220,7 @@ describe('CharterWizard step reveal', () => {
         state: {
           origin: 'GMP', service: 'airport_transfer', destinationKey: 'seoul-central',
           startDate: '2099-09-01', pickupTime: '09:00', customerName: 'Fixture Guest',
-          customerPhone: '+821012345678', paxCount: 2, vehicle: 'staria',
+          customerPhone: '+821012345678', customerEmail: 'guest@example.test', meetingPlace: 'Fixture Hotel', paxCount: 2, vehicle: 'staria',
         },
         manualKm: null,
       },

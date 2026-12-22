@@ -251,8 +251,9 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
     if (d.messengerId) next.customerMessenger = `${d.messenger}: ${d.messengerId}`;
     if (d.notes) next.notes = d.notes;
     // MEDIUM fix (2026-06-29): email·meetingPlace silent drop 방지 (BookingInfoForm 필수 수집분).
-    if (d.email) next.customerEmail = d.email;
-    if (d.meetingPlace) next.meetingPlace = d.meetingPlace;
+    // 2026-12-23: 적었다가 지운 것도 넘긴다(옛 값이 남아 빈 필수 칸으로 결제까지 갔다). 첫 emit 의 빈 값은 저장분을 덮지 않는다.
+    if (d.email || previous?.email) next.customerEmail = d.email;
+    if (d.meetingPlace || previous?.meetingPlace) next.meetingPlace = d.meetingPlace;
     if (isAirport) {
       const lugTotal = d.lugSmall + d.lugMedium + d.lugLarge;
       // 첫 emit 은 저장된 편명(=폼 seed)과 비교 — 같은 편명 복원 시 arrival·terminal·luggage 보존.
@@ -464,6 +465,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
           initialFirstName={state.customerFirstName}
           initialFlightNo={airport.flightNumber}
           initialEmail={state.customerEmail}
+          initialMeetingPlace={state.meetingPlace}
           initialMessenger={state.customerMessenger}
           initialLuggage={airport.luggage}
           // 2026-12-16: 수하물 → 차량 수 권장 안내를 캐리어 카운터 바로 아래로 옮김(모바일에서 ~1500px 위 옵션 칸에 떠 안 보이던 문제).

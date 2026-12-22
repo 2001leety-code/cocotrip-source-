@@ -342,6 +342,8 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
         // 2026-06-07: 약한 ≥7자리 → 투어와 동일 형식검증(isValidInternationalPhone, 8~15자리).
         // 기사 배차 연락이 닿는 번호 보장 (오타·가짜번호 차단). 통합 예약정보 정책.
         if (!isValidInternationalPhone(state.customerPhone ?? '')) return false;
+        // 2026-12-23: 화면에 필수(*)로 보이는 이메일·만나는 곳이 비어도 결제까지 갔다 → 같이 막는다.
+        if (!(state.customerEmail || '').trim() || !(state.meetingPlace || '').trim()) return false;
         // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자): 결제 직전 약관 동의 필수.
         if (!termsAgreed) return false;
         if (state.service === 'airport_transfer') {
