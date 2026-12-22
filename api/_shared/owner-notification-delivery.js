@@ -2,9 +2,12 @@ import { isPreviewSuppressed, pushSuppressedReceipt } from './preview-notificati
 import { randomUUID } from 'node:crypto';
 import { isOwnerAdmin, ownerHash, ownerPayload, validateOwnerSubscription } from './owner-notification-policy.js';
 import { logger } from './log.js';
-import { OWNER_ALERT_COLLECTION } from './owner-alerts.js';
+import { OWNER_ALERT_COLLECTION, OWNER_ALERT_FRESH_MS, OWNER_ALERT_KINDS } from './owner-alerts.js';
 
 export const OWNER_EVENT_COLLECTION = 'owner_notification_events';
+/** Urgent kinds queue apart: they do not wait behind mail receipts, and a rolled-back deployment never meets a kind it cannot read. */
+export const OWNER_URGENT_EVENT_COLLECTION = 'owner_alert_events';
+export const ownerEventCollection = (kind) => OWNER_ALERT_KINDS.includes(kind) ? OWNER_URGENT_EVENT_COLLECTION : OWNER_EVENT_COLLECTION;
 export const OWNER_CONTROL_COLLECTION = 'owner_notification_control';
 export const OWNER_LEASE_MS = 120_000;
 export const OWNER_ATTEMPT_LIMIT = 3;
@@ -45,6 +48,17 @@ export function ownerEventId(event, config, device) {
   return ownerHash('delivery-v1', config.scope, device.deviceHash, event.eventKey);
 }
 
+/**
+ * The current binding plus the phones handed over within the retention period (control.previousDevices). Ledger rows are
+ * never copied or rewritten at a handover: an earlier binding still identifies what was already sent, and what is still waiting.
+ */
+function ownerBindings(config, device) {
+  return [{ scope: config.scope, deviceHash: device.deviceHash }, ...(device.previous || [])];
+}
+export function ownerEventIds(event, config, device) {
+  return [...new Set(ownerBindings(config, device).map((binding) => ownerEventId(event, binding, binding)))];
+}
+
 /** Call only inside the transaction that advances the encrypted source cursor. */
 export function newOwnerEvent(event, config, device, now) {
   return {
@@ -56,22 +70,21 @@ export function newOwnerEvent(event, config, device, now) {
 }
 
 function validStoredEvent(row, id, config, device) {
-  return row && row.version === 1 && row.scope === config.scope && row.deviceHash === device.deviceHash
+  return row && row.version === 1
+    && ownerBindings(config, device).some((binding) => row.scope === binding.scope && row.deviceHash === binding.deviceHash)
     && ownerPayload(row.kind, row.eventKey, config.language)
-    && id === ownerEventId(row, config, device)
+    && id === ownerEventId(row, row, row)
     && Number.isInteger(row.attempts) && row.attempts >= 0 && row.attempts <= OWNER_ATTEMPT_LIMIT
     && Number.isSafeInteger(row.expiresAtMs) && Number.isSafeInteger(row.nextAttemptAtMs);
 }
 
-export { validStoredEvent as validateOwnerStoredEvent };
-
 /** Each event targets exactly one pinned subscription fingerprint. */
 export async function deliverOwnerEvent(services, config, device, id, {
-  now = Date.now, send = sendSingleOwnerPush, token = randomUUID(), timeoutMs = 6500,
+  now = Date.now, send = sendSingleOwnerPush, token = randomUUID(), timeoutMs = 6500, collection = OWNER_EVENT_COLLECTION,
 } = {}) {
   if (isPreviewSuppressed('push')) return { ...pushSuppressedReceipt(), code: 'PREVIEW_SUPPRESSED' };
   const { db } = services;
-  const ref = db.collection(OWNER_EVENT_COLLECTION).doc(id);
+  const ref = db.collection(collection).doc(id);
   const claimed = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const row = snap.exists ? snap.data() : null;
@@ -83,7 +96,8 @@ export async function deliverOwnerEvent(services, config, device, id, {
       return { code: 'OUTCOME_UNKNOWN' };
     }
     if (!['pending', 'retryable'].includes(row.status)) return { code: 'ALREADY_HANDLED' };
-    if (row.expiresAtMs <= at || row.attempts >= OWNER_ATTEMPT_LIMIT) {
+    const stale = OWNER_ALERT_KINDS.includes(row.kind) && !(row.queuedAtMs > at - OWNER_ALERT_FRESH_MS);
+    if (row.expiresAtMs <= at || row.attempts >= OWNER_ATTEMPT_LIMIT || stale) {
       tx.update(ref, { status: 'manual_required', nextAttemptAtMs: NEVER, outcomeCode: 'ATTEMPTS_OR_AGE_LIMIT' });
       return { code: 'MANUAL_REQUIRED' };
     }
@@ -125,8 +139,8 @@ export async function deliverOwnerEvent(services, config, device, id, {
 }
 
 /** Bounded cleanup of this worker's ledger only. Source/customer/subscription records are never deleted. */
-export async function pruneExpiredOwnerEvents(db, at, limit = 25, shouldContinue = () => true) {
-  const snap = await db.collection(OWNER_EVENT_COLLECTION).where('expiresAtMs', '<=', at)
+export async function pruneExpiredOwnerEvents(db, at, limit = 25, shouldContinue = () => true, collection = OWNER_EVENT_COLLECTION) {
+  const snap = await db.collection(collection).where('expiresAtMs', '<=', at)
     .orderBy('expiresAtMs', 'asc').limit(limit).get();
   let removed = 0;
   for (const doc of snap.docs) {

@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { createECDH } from 'node:crypto';
 import {
   OWNER_SOURCES, OWNER_SOURCE_FIELDS, eventFromSource, isOwnerAdmin, openOwnerCursor, ownerHash,
   ownerPayload, readOwnerNotificationConfig, sealOwnerCursor, sourceTime, timeAtMs, validateOwnerSubscription,
 } from '../../api/_shared/owner-notification-policy.js';
 import {
-  OWNER_CONTROL_COLLECTION, OWNER_EVENT_COLLECTION, OWNER_LEASE_MS, deliverOwnerEvent, newOwnerEvent,
+  OWNER_CONTROL_COLLECTION, OWNER_EVENT_COLLECTION, OWNER_LEASE_MS, OWNER_URGENT_EVENT_COLLECTION, deliverOwnerEvent, newOwnerEvent,
   ownerEventId, sendSingleOwnerPush,
 } from '../../api/_shared/owner-notification-delivery.js';
 import ownerHandler, { ownerNotificationSweepTask } from '../../api/_crons/owner-notification-sweep.js';
@@ -60,7 +61,7 @@ function memoryStore() {
     get: async () => { reads.push(filename); if (failReads || failedDocuments.has(filename)) throw new Error(PRIVATE); return snapshot(ref(filename), records.get(filename)); } });
   const apply = (kind: string, target: Ref, data: Row) => {
     const alertCleanup = kind === 'delete' && target.path.startsWith('owner_alerts/');
-    if (!alertCleanup && ![OWNER_EVENT_COLLECTION, OWNER_CONTROL_COLLECTION].includes(target.path.split('/')[0])) throw new Error('SOURCE_WRITE_FORBIDDEN');
+    if (!alertCleanup && ![OWNER_EVENT_COLLECTION, OWNER_URGENT_EVENT_COLLECTION, OWNER_CONTROL_COLLECTION].includes(target.path.split('/')[0])) throw new Error('SOURCE_WRITE_FORBIDDEN');
     writes.push(target.path);
     if (kind === 'delete') { records.delete(target.path); return; }
     if (kind === 'create' && records.has(target.path)) throw new Error('ALREADY_EXISTS');
@@ -153,6 +154,9 @@ function fixture() {
       name: PRIVATE, email: PRIVATE, phone: PRIVATE, amount: PRIVATE, memo: PRIVATE, ...data,
     }),
     ledger: () => [...store.records].filter(([filename]) => filename.startsWith(`${OWNER_EVENT_COLLECTION}/`)),
+    // Source scans carry a field projection; expired-row cleanup of this worker's own collections does not.
+    scans: () => store.queries.filter((query) => query.fields.length > 0),
+    urgent: () => [...store.records].filter(([filename]) => filename.startsWith(`${OWNER_URGENT_EVENT_COLLECTION}/`)),
   };
 }
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); transport.sendNotification.mockReset(); authorize.mockReset(); });
@@ -268,7 +272,7 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
   it('initializes without scanning or sending historical records, then scans new metadata only', async () => {
     const f = fixture();
     f.seed('bookings', 'old', { createdAt: timeAtMs(EPOCH - 1000) });
-    expect((await f.run()).code).toBe('INITIALIZED'); expect(f.queries).toEqual([]); expect(f.send).not.toHaveBeenCalled();
+    expect((await f.run()).code).toBe('INITIALIZED'); expect(f.scans()).toEqual([]); expect(f.send).not.toHaveBeenCalled();
     f.seed('bookings', PRIVATE);
     f.setNow(EPOCH + 300_000);
     const result = await f.run();
@@ -314,31 +318,81 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
       .toEqual(OWNER_SOURCES.map((source) => source.name));
   });
 
-  it('adds urgent alerts to an existing control without backfill, then sends only fixed text', async () => {
-    const f = fixture();
-    await f.run();
-    const control = f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`) as Row;
-    expect(control.sourceSchemaVersion).toBe(2);
-    delete (control.cursors as Row).owner_alerts;
-    f.records.set('owner_alerts/before-upgrade', { kind: 'refund', createdAtMs: EPOCH + 1000 });
-    f.setNow(EPOCH + 300_000);
-    expect((await f.run()).code).toBe('CHECKED');
-    expect(f.ledger()).toHaveLength(0);
-    // The stored row stays one that the previous deployment accepts, so a rollback does not stop owner push.
-    const upgraded = f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`) as Row;
-    expect(upgraded.sourceSchemaVersion).toBe(2);
-    expect(upgraded.nextSource as number).toBeLessThan(7);
+  describe('urgent alerts (owner_alerts)', () => {
+    const DAY = 86_400_000;
+    const control = (f: ReturnType<typeof fixture>) => f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`) as Row;
+    const alert = (f: ReturnType<typeof fixture>, id: string, createdAtMs: number, data: Row = {}) =>
+      f.records.set(`owner_alerts/${id}`, { kind: 'refund', createdAtMs, ...data });
 
-    f.records.set('owner_alerts/after-upgrade', { kind: 'refund', createdAtMs: EPOCH + 310_000, name: PRIVATE, email: PRIVATE });
-    f.setNow(EPOCH + 600_000);
-    expect((await f.run()).accepted).toBe(1);
-    expect(f.ledger()).toHaveLength(1);
-    const payload = JSON.stringify(f.send.mock.calls[0][1]);
-    expect(payload).toContain('환불');
-    expect(payload).not.toContain(PRIVATE);
-    f.setNow(EPOCH + 900_000);
-    await f.run();
-    expect(f.send).toHaveBeenCalledTimes(1);
+    it('starts on an existing control row: rows since the deployment count, older than a day never, only fixed text leaves', async () => {
+      const f = fixture(); await f.run();
+      delete (control(f).cursors as Row).owner_alerts; // written by the deployment before urgent alerts
+      const at = EPOCH + 5 * DAY;
+      alert(f, 'old', at - DAY - 1);
+      alert(f, 'before-first-sweep', at - 240_000, { name: PRIVATE, email: PRIVATE });
+      f.setNow(at);
+      expect((await f.run()).accepted).toBe(1);
+      expect(f.urgent()).toHaveLength(1);
+      const payload = JSON.stringify(f.send.mock.calls[0][1]);
+      expect(payload).toContain('환불');
+      expect(payload).not.toContain(PRIVATE);
+      // The stored row stays one that the previous deployment accepts, so a rollback does not stop owner push.
+      expect(control(f).sourceSchemaVersion).toBe(2);
+      expect(control(f).nextSource as number).toBeLessThan(7);
+      f.setNow(at + 300_000); await f.run();
+      expect(f.send).toHaveBeenCalledTimes(1);
+    });
+
+    it('queues urgent kinds apart, so they do not wait behind other events and an older deployment never meets them', async () => {
+      const f = fixture(); await f.run();
+      for (let i = 0; i < 9; i++) f.seed('charter_inquiries', `inquiry-${i}`);
+      alert(f, 'refund', EPOCH + 200_000);
+      f.setNow(EPOCH + 300_000); await f.run();
+      expect(JSON.stringify(f.send.mock.calls[0][1])).toContain('환불');
+      expect(f.urgent()).toHaveLength(1);
+      expect(f.ledger().every(([, row]) => ['booking', 'inquiry'].includes(row.kind as string))).toBe(true);
+    });
+
+    it('after a long stop: pushes nothing older than a day, then works through a backlog longer than one page', async () => {
+      const f = fixture(); await f.run();
+      const at = EPOCH + 40 * DAY;
+      for (let i = 0; i < 12; i++) alert(f, `stale-${String(i).padStart(2, '0')}`, at - 3 * DAY + i);
+      for (let i = 0; i < 14; i++) alert(f, `fresh-${String(i).padStart(2, '0')}`, at - 600_000 + i);
+      for (let run = 0; run < 8; run++) { f.setNow(at + run * 300_000); expect((await f.run()).ok).toBe(true); }
+      expect(f.urgent()).toHaveLength(14);
+      expect(f.send).toHaveBeenCalledTimes(14);
+    });
+
+    it('drops a queued urgent push that has waited for more than a day, but still sends a waiting booking', async () => {
+      const f = fixture(); await f.run();
+      f.send.mockImplementation(async () => ({ outcome: 'retryable' }));
+      alert(f, 'refund', EPOCH + 200_000); f.seed('bookings', 'waiting');
+      f.setNow(EPOCH + 300_000); await f.run();
+      f.send.mockClear(); f.send.mockImplementation(async () => ({ outcome: 'accepted' }));
+      f.setNow(EPOCH + 2 * DAY); await f.run();
+      expect(f.send).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(f.send.mock.calls[0][1])).toContain('예약이 접수');
+      expect(f.urgent()[0][1]).toMatchObject({ status: 'manual_required', outcomeCode: 'ATTEMPTS_OR_AGE_LIMIT' });
+    });
+
+    it.each([11, 25, 60])('removes %i expired rows of each kind over several runs and nothing within the period', async (count) => {
+      const f = fixture(); await f.run();
+      const at = EPOCH + 40 * DAY;
+      for (let i = 0; i < count; i++) {
+        alert(f, `expired-${i}`, at - 8 * DAY - i);
+        for (const kind of ['refund', 'inquiry']) {
+          const event = { kind, eventKey: ownerHash(kind, 'expired', i) };
+          f.records.set(`${kind === 'refund' ? OWNER_URGENT_EVENT_COLLECTION : OWNER_EVENT_COLLECTION}/${ownerEventId(event, f.config, f.device)}`,
+            { ...newOwnerEvent(event, f.config, f.device, at - 8 * DAY), status: 'accepted', nextAttemptAtMs: Number.MAX_SAFE_INTEGER });
+        }
+      }
+      alert(f, 'kept', at - 2 * DAY);
+      let removed = 0;
+      for (let run = 0; run < Math.ceil(count / 25); run++) { f.setNow(at + run * 300_000); removed += (await f.run()).removed; }
+      expect(removed).toBe(count * 3);
+      expect([...f.records.keys()].filter((name) => name.startsWith('owner_alerts/'))).toEqual(['owner_alerts/kept']);
+      expect(f.send).not.toHaveBeenCalled();
+    });
   });
 
   it('reads urgent alerts first in every run and keeps the stored rotation inside the previous seven sources', async () => {
@@ -371,7 +425,7 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     delete (control.cursors as Row).bookings;
     f.setNow(EPOCH + 300_000);
     expect(await f.run()).toMatchObject({ ok: false, code: 'CURSOR_INVALID' });
-    expect(f.queries).toEqual([]);
+    expect(f.scans()).toEqual([]);
     expect(f.send).not.toHaveBeenCalled();
   });
 
@@ -754,14 +808,126 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     if (change === 'cursor') (f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`)?.cursors as Row).bookings = 'tampered';
     if (change === 'device') f.records.set(`push_subscriptions/${SUB_ID}`, { ...subscription(), keys: { p256dh: key(65, 5), auth: key(16) } });
     const before = structuredClone(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`));
-    expect((await f.run()).ok).toBe(false); expect(f.send).not.toHaveBeenCalled(); expect(f.queries).toEqual([]);
+    expect((await f.run()).ok).toBe(false); expect(f.send).not.toHaveBeenCalled(); expect(f.scans()).toEqual([]);
     expect(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`)).toEqual(before);
   });
   it('does not look at source records when the owner is disabled or selected subscription is absent', async () => {
     const f = fixture(); f.auth.getUser.mockResolvedValue({ ...userRecord(), disabled: true });
     expect((await f.run()).code).toBe('OWNER_DEVICE_REQUIRED'); expect(f.reads).toEqual([]);
     f.auth.getUser.mockResolvedValue(userRecord()); f.records.delete(`push_subscriptions/${SUB_ID}`);
-    expect((await f.run()).code).toBe('OWNER_DEVICE_REQUIRED'); expect(f.queries).toEqual([]); expect(f.writes).toEqual([]);
+    expect((await f.run()).code).toBe('OWNER_DEVICE_REQUIRED'); expect(f.scans()).toEqual([]); expect(f.writes).toEqual([]);
+  });
+});
+
+describe('changing the phone (handover through the sweep)', () => {
+  const DAY = 86_400_000;
+  const STEP = 300_000;
+  const endpoint = (name: string) => `https://fcm.googleapis.com/fcm/send/fake-phone-${name}`;
+  const subId = (name: string) => `${UID}_${Buffer.from(endpoint(name)).toString('base64').slice(-32)}`;
+  function phones() {
+    const f = fixture();
+    const pair = createECDH('prime256v1'); pair.setPrivateKey(Buffer.alloc(32, 7));
+    const publicKey = pair.getPublicKey().toString('base64url');
+    Object.assign(f.env, { VAPID_PUBLIC_KEY: publicKey, VITE_VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: pair.getPrivateKey().toString('base64url') });
+    for (const name of ['a', 'b', 'c']) f.records.set(`push_subscriptions/${subId(name)}`,
+      { ...subscription(), endpoint: endpoint(name), vapidPublicKey: publicKey });
+    const use = (name: string, previous = '') => Object.assign(f.env, { OWNER_NOTIFICATION_SUBSCRIPTION_ID: subId(name),
+      OWNER_NOTIFICATION_PREVIOUS_SUBSCRIPTION_ID: previous && subId(previous) });
+    const at = async (time: number) => { f.setNow(time); return f.run(); };
+    const sentTo = () => f.send.mock.calls.map((call) => (call as unknown as [{ endpoint: string }])[0].endpoint.at(-1)).join('');
+    const alert = (id: string, createdAtMs: number) => f.records.set(`owner_alerts/${id}`, { kind: 'refund', createdAtMs });
+    use('a');
+    return { ...f, use, at, sentTo, alert };
+  }
+  /** Accepted history of n rows per ledger, bound to the phone in use now. */
+  function history(f: ReturnType<typeof phones>, n: number, queuedAtMs: number, label: string) {
+    const control = f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`) as { scope: string; deviceHash: string };
+    for (let i = 0; i < n; i++) for (const [kind, name] of [['refund', OWNER_URGENT_EVENT_COLLECTION], ['inquiry', OWNER_EVENT_COLLECTION]]) {
+      const event = { kind, eventKey: ownerHash(label, kind, i) };
+      f.records.set(`${name}/${ownerEventId(event, control, control)}`, { ...newOwnerEvent(event, { ...f.config, ...control }, control, queuedAtMs),
+        status: 'accepted', nextAttemptAtMs: Number.MAX_SAFE_INTEGER });
+    }
+  }
+
+  it('is accepted with 60 rows in the period plus 30 expired ones; no row is lost, copied or sent again', async () => {
+    const f = phones(); await f.at(EPOCH);
+    const start = EPOCH + 40 * DAY;
+    history(f, 60, start - DAY, 'kept'); history(f, 30, start - 8 * DAY, 'expired');
+    const kept = () => [...f.ledger(), ...f.urgent()].filter(([, row]) => row.expiresAtMs as number > f.now()).map(([name]) => name).sort();
+    f.setNow(start); const before = kept(); expect(before).toHaveLength(120);
+    f.use('b', 'a');
+    expect(await f.at(start)).toMatchObject({ ok: true, code: 'DEVICE_RECONNECTED' });
+    expect(kept()).toEqual(before);
+    for (let run = 1; run <= 3; run++) expect(await f.at(start + run * STEP)).toMatchObject({ ok: true, code: 'CHECKED' });
+    expect([...f.ledger(), ...f.urgent()]).toHaveLength(120);
+    expect(f.send).not.toHaveBeenCalled();
+    f.alert('new', start + 3 * STEP);
+    await f.at(start + 4 * STEP);
+    expect(f.sentTo()).toBe('b');
+  });
+
+  it('delivers what was still waiting once, to the new phone, and never repeats a finished or uncertain one', async () => {
+    const f = phones(); await f.at(EPOCH);
+    f.send.mockImplementationOnce(async () => ({ outcome: 'accepted' })).mockImplementationOnce(async () => ({ outcome: 'unknown' }))
+      .mockImplementation(async () => ({ outcome: 'retryable' }));
+    for (let i = 0; i < 5; i++) f.alert(`urgent-${i}`, EPOCH + 1000 + i);
+    f.seed('bookings', 'waiting');
+    await f.at(EPOCH + STEP); // 1 accepted, 1 unknown, 1 retry; 2 more still pending; the booking retries
+    expect(f.urgent().map(([, row]) => row.status).sort()).toEqual(['accepted', 'pending', 'pending', 'retryable', 'unknown']);
+    f.send.mockClear(); f.send.mockImplementation(async () => ({ outcome: 'accepted' }));
+    f.use('b', 'a');
+    expect((await f.at(EPOCH + 2 * STEP)).code).toBe('DEVICE_RECONNECTED');
+    expect(f.send).not.toHaveBeenCalled();
+    for (let run = 3; run < 8; run++) await f.at(EPOCH + run * STEP);
+    expect(f.sentTo()).toBe('bbbb'); // three urgent, one booking
+    expect(f.urgent()).toHaveLength(5); expect(f.ledger()).toHaveLength(1);
+  });
+
+  it('recognises after the change an event already sent to the earlier phone, even through two changes and back', async () => {
+    const f = phones(); await f.at(EPOCH);
+    f.seed('pending_bookings', 'order-1', { status: 'AWAITING_VERIFICATION' });
+    await f.at(EPOCH + STEP);
+    expect(f.sentTo()).toBe('a');
+    let step = 2;
+    for (const [next, previous] of [['b', 'a'], ['c', 'b'], ['a', 'c']]) {
+      f.use(next, previous);
+      expect((await f.at(EPOCH + step * STEP)).code).toBe('DEVICE_RECONNECTED');
+      // The confirmed copy of the same reservation arrives while each phone is in use.
+      f.records.set(`bookings/order-1`, { createdAt: timeAtMs(EPOCH + step * STEP), status: 'CONFIRMED' });
+      f.alert(`after-${next}`, EPOCH + step * STEP);
+      expect((await f.at(EPOCH + (step + 1) * STEP)).code).toBe('CHECKED');
+      step += 2;
+    }
+    expect(f.sentTo()).toBe('abca');
+    expect(f.ledger()).toHaveLength(1);
+  });
+
+  it('works when the phone changes before the first sweep after the deployment, with a backlog', async () => {
+    const f = phones(); await f.at(EPOCH);
+    const control = f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`) as Row;
+    delete (control.cursors as Row).owner_alerts;
+    for (let i = 0; i < 13; i++) f.alert(`gap-${String(i).padStart(2, '0')}`, EPOCH + 1000 + i);
+    f.use('b', 'a');
+    expect((await f.at(EPOCH + STEP)).code).toBe('DEVICE_RECONNECTED');
+    for (let run = 2; run < 10; run++) await f.at(EPOCH + run * STEP);
+    expect(f.sentTo()).toBe('b'.repeat(13));
+  });
+
+  it.each(['refused handover', 'wrong previous phone', 'no phone', 'rotated secret'])('keeps the retention period while held by: %s', async (reason) => {
+    const f = phones(); await f.at(EPOCH);
+    const at = EPOCH + 40 * DAY;
+    history(f, 30, at - 8 * DAY, 'expired'); history(f, 2, at - DAY, 'kept');
+    f.alert('expired', at - 8 * DAY); f.alert('kept', at - DAY);
+    if (reason === 'refused handover') { f.use('b', 'a'); f.records.set(`push_subscriptions/${subId('a')}`, { uid: UID }); }
+    if (reason === 'wrong previous phone') f.use('b', 'c');
+    if (reason === 'no phone') f.records.delete(`push_subscriptions/${subId('a')}`);
+    if (reason === 'rotated secret') f.env.CRON_SECRET = 'fake-rotated-secret-with-at-least-32-bytes';
+    const before = structuredClone(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`));
+    for (let run = 0; run < 2; run++) expect((await f.at(at + run * STEP)).ok).toBe(false);
+    expect(f.ledger()).toHaveLength(2); expect(f.urgent()).toHaveLength(2);
+    expect([...f.records.keys()].filter((name) => name.startsWith('owner_alerts/'))).toEqual(['owner_alerts/kept']);
+    expect(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`)).toEqual(before);
+    expect(f.send).not.toHaveBeenCalled(); expect(f.scans()).toEqual([]);
   });
 });
 

@@ -15,6 +15,8 @@ import { logger } from './log.js';
 export const OWNER_ALERT_COLLECTION = 'owner_alerts';
 export const OWNER_ALERT_KINDS = Object.freeze(['cancellation', 'refund', 'payment_issue', 'booking_change', 'driver_unassigned']);
 const WRITE_TIMEOUT_MS = 2000;
+/** 이보다 오래된 급한 일은 폰을 울리지 않는다 — 밀렸다가 풀렸을 때 지난 환불이 오늘 일처럼 뜨지 않게. 텔레그램은 이미 갔다. */
+export const OWNER_ALERT_FRESH_MS = 86_400_000;
 
 /** operator-alerts.js 분류 → 앱 알림 종류. 여기 없는 분류(todo 등)는 앱으로 보내지 않는다. */
 const CATEGORY_KIND = Object.freeze({

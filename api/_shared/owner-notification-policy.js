@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
 
-import { OWNER_ALERT_KINDS } from './owner-alerts.js';
+import { OWNER_ALERT_FRESH_MS, OWNER_ALERT_KINDS } from './owner-alerts.js';
 
 export const OWNER_PUSH_URL = '/admin/ai-center';
 const SOURCE_BASE_FIELDS = ['createdAt', 'status', 'isTest', 'testMode'];
@@ -20,12 +20,29 @@ export const OWNER_SOURCES = Object.freeze([
   { name: 'chat_sessions', timeField: 'ownerNotificationAt', numericTime: false, introducedVersion: 2,
     fields: ['ownerNotificationAt', 'ownerNotificationEligible'] },
   // Urgent operator events (owner-alerts.js). The row is a kind and a time, nothing else. `standalone`: read first in
-  // every run, outside the rotation, and a missing cursor starts at the current time. The stored schema version and
+  // every run, outside the rotation, and a missing cursor starts at standaloneStartMs(). The stored schema version and
   // nextSource therefore keep the values an older deployment accepts, so a rollback does not stop owner push.
   { name: 'owner_alerts', timeField: 'createdAtMs', numericTime: true, standalone: true, fields: ['createdAtMs', 'kind'] },
 ]);
 export const OWNER_ROTATING_SOURCES = Object.freeze(OWNER_SOURCES.filter((spec) => !spec.standalone));
 export const OWNER_STANDALONE_SOURCES = Object.freeze(OWNER_SOURCES.filter((spec) => spec.standalone));
+/**
+ * Where a standalone source without a cursor begins: rows written between the deployment and its first sweep still count,
+ * nothing older than a day does. A handover made by an older deployment drops the cursor, so what the previous phone
+ * already received is not repeated either.
+ */
+export function standaloneStartMs(state, now) {
+  const handover = state.deviceMigration?.completedAtMs;
+  return Math.max(state.activatedAtMs, now - OWNER_ALERT_FRESH_MS, Number.isSafeInteger(handover) && handover <= now ? handover : 0);
+}
+/** Phones handed over within the retention period. Older links cannot match a ledger row any more. null = corrupt. */
+export function previousOwnerDevices(state, config, now) {
+  const list = state.previousDevices === undefined ? [] : state.previousDevices;
+  if (!Array.isArray(list) || !list.every((item) => HEX.test(item?.scope || '') && HEX.test(item?.deviceHash || '')
+    && Number.isSafeInteger(item.completedAtMs) && item.completedAtMs > 0)) return null;
+  return list.filter((item) => item.completedAtMs + config.retentionDays * 86_400_000 > now)
+    .map(({ scope, deviceHash, completedAtMs }) => ({ scope, deviceHash, completedAtMs }));
+}
 export const OWNER_SOURCE_FIELDS = Object.freeze([...new Set(OWNER_SOURCES.flatMap((spec) => spec.fields))]);
 const COPY = Object.freeze({
   ko: { title: 'CocoTrip 운영 알림', booking: '새 예약이 접수되었습니다. 운영센터에서 확인하세요.', inquiry: '새 문의가 접수되었습니다. 운영센터에서 확인하세요.',

@@ -160,6 +160,28 @@ describe('실제 발송 함수에 붙은 모습', () => {
     expect(waitUntil).toHaveBeenCalledTimes(1);
   });
 
+  it('맡기는 일이 실패해도 기록은 남고 throw 하지 않는다', async () => {
+    const stubs = [{ get: () => ({ waitUntil: () => { throw new Error('no context'); } }) }, { get: () => { throw new Error('broken'); } }, { get: 1 }, {}];
+    for (const [index, stub] of stubs.entries()) {
+      vi.stubGlobal(Symbol.for('@vercel/request-context') as any, stub);
+      expect(await recordOwnerAlert('refund', { env: ON, once: ['k', index] } as any)).toBe(true);
+    }
+    expect(store.rows).toHaveLength(stubs.length);
+  });
+
+  it('PayPal 이 같은 일을 여러 번 알려 와도 앱 기록은 하루 한 줄, 다른 예약은 따로다. 텔레그램은 그대로 간다', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, result: { message_id: 7 } }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { notify } = await import('../../api/_shared/notify.js') as any;
+    const { notifyOperator } = await import('../../api/_shared/operator-alerts.js') as any;
+    for (let i = 0; i < 3; i++) await notify('admin', '확인 필요 BK-1');
+    await notify('admin', '확인 필요 BK-2');
+    for (let i = 0; i < 2; i++) await notifyOperator('refund', '환불 BK-1');
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(store.rows.map((row: any) => row[1].kind)).toEqual(['payment_issue', 'payment_issue', 'refund']);
+    expect(JSON.stringify(store.rows)).not.toContain('BK-');
+  });
+
   it('텔레그램이 실패해도 앱 기록은 남는다', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('down'); }));
     const { notifyOperator } = await import('../../api/_shared/operator-alerts.js') as any;

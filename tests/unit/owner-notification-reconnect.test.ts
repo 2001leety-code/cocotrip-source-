@@ -115,18 +115,20 @@ function storedEvent(configValue: ReturnType<typeof config>, deviceValue: typeof
   return { id: ownerEventId(row, configValue, { deviceHash: row.deviceHash }), row };
 }
 
+const hashOf = (device: typeof oldDevice) => ownerHash('device', device.record.endpoint, device.record.keys.p256dh, device.record.keys.auth);
 const services = (store: ReturnType<typeof memoryDb>, authorized = true) => ({ db: store.db, auth: { getUser: async () => authorized ? user : null } });
 
 describe('owner notification device reconnect', () => {
   it('re-encrypts every cursor, preserves progress, and copies accepted test history once', async () => {
     const f = fixture(); const store = memoryDb(f.rows);
     const result = await reconnectOwnerNotificationDevice(services(store), f.newConfig, oldDevice.id, now);
-    expect(result).toEqual({ code: 'DEVICE_RECONNECTED', preservedSources: OWNER_SOURCES.length, preservedTests: 1, preservedEvents: 0 });
+    expect(result).toEqual({ code: 'DEVICE_RECONNECTED', preservedSources: OWNER_SOURCES.length, preservedTests: 1 });
     expect(store.readAfterWrite).toBe(false);
     const state = store.rows.get(`${OWNER_CONTROL_COLLECTION}/v1`) as any;
     expect(state).toMatchObject({ scope: f.newConfig.scope, deviceHash: ownerHash('device', newDevice.record.endpoint,
       newDevice.record.keys.p256dh, newDevice.record.keys.auth), activatedAtMs: now - 60_000, nextSource: 3, sourceHealth: { lastRunMs: now - 60_000 } });
     expect(state.deviceMigration).toMatchObject({ version: 1, fromScope: f.oldConfig.scope, completedAtMs: now });
+    expect(state.previousDevices).toEqual([{ scope: f.oldConfig.scope, deviceHash: hashOf(oldDevice), completedAtMs: now }]);
     for (const [index, spec] of OWNER_SOURCES.entries()) {
       const cursor = openOwnerCursor(state.cursors[spec.name], f.newConfig, spec.name);
       expect(cursor).toEqual({ time: timeAtMs(now - 60_000 + index, spec.numericTime), id: `event-${index}` });
@@ -135,7 +137,7 @@ describe('owner notification device reconnect', () => {
     expect(store.rows.has(`${OWNER_CONTROL_COLLECTION}/${ownerNotificationTestControlId(f.newConfig)}`)).toBe(true);
   });
 
-  it('accepts a handover before the first sweep after an upgrade: urgent alerts start at that time, the rest keep progress', async () => {
+  it('accepts a handover before the first sweep after an upgrade: urgent alerts start at the cutover, the rest keep progress', async () => {
     const f = fixture();
     const before = f.rows[`${OWNER_CONTROL_COLLECTION}/v1`] as any;
     delete before.cursors.owner_alerts; // the control row written by the deployment before urgent alerts
@@ -144,7 +146,7 @@ describe('owner notification device reconnect', () => {
       .toMatchObject({ code: 'DEVICE_RECONNECTED' });
     const state = store.rows.get(`${OWNER_CONTROL_COLLECTION}/v1`) as any;
     expect(state.sourceSchemaVersion).toBe(2);
-    expect(openOwnerCursor(state.cursors.owner_alerts, f.newConfig, 'owner_alerts')).toEqual({ time: { ms: now }, id: null });
+    expect(openOwnerCursor(state.cursors.owner_alerts, f.newConfig, 'owner_alerts')).toEqual({ time: { ms: now - 60_000 }, id: null });
     expect(openOwnerCursor(state.cursors.bookings, f.newConfig, 'bookings').id).toBe('event-1');
   });
 
@@ -156,22 +158,41 @@ describe('owner notification device reconnect', () => {
     expect(store.writes).toEqual([]);
   });
 
-  it.each(['manual_required', 'accepted'])('preserves terminal %s events without deleting or resending originals', async outcome => {
-    const f = fixture(); const event = storedEvent(f.oldConfig, oldDevice, outcome, 'terminal');
-    f.rows[`${OWNER_EVENT_COLLECTION}/${event.id}`] = event.row;
+  // What the sweep then does with these rows is covered in owner-notification-backend.test.ts ("changing the phone").
+  it.each(['accepted', 'manual_required', 'pending', 'retryable', 'sending', 'unknown'])('accepts 40 %s events and leaves the ledger untouched', async status => {
+    const f = fixture(); const before = new Map<string, unknown>();
+    for (let i = 0; i < 40; i++) {
+      const event = storedEvent(f.oldConfig, oldDevice, 'accepted', `${status}-${i}`);
+      event.row.status = status;
+      f.rows[`${OWNER_EVENT_COLLECTION}/${event.id}`] = event.row; before.set(`${OWNER_EVENT_COLLECTION}/${event.id}`, event.row);
+    }
     const store = memoryDb(f.rows);
-    expect(await reconnectOwnerNotificationDevice(services(store), f.newConfig, oldDevice.id, now)).toEqual({
-      code: 'DEVICE_RECONNECTED', preservedSources: OWNER_SOURCES.length, preservedTests: 1, preservedEvents: 1,
-    });
-    expect(store.rows.get(`${OWNER_EVENT_COLLECTION}/${event.id}`)).toEqual(event.row);
-    const nextId = ownerEventId(event.row, f.newConfig, { deviceHash: ownerHash('device', newDevice.record.endpoint, newDevice.record.keys.p256dh, newDevice.record.keys.auth) });
-    expect(store.rows.get(`${OWNER_EVENT_COLLECTION}/${nextId}`)).toEqual({ ...event.row, scope: f.newConfig.scope,
-      deviceHash: ownerHash('device', newDevice.record.endpoint, newDevice.record.keys.p256dh, newDevice.record.keys.auth) });
+    expect((await reconnectOwnerNotificationDevice(services(store), f.newConfig, oldDevice.id, now)).code).toBe('DEVICE_RECONNECTED');
+    expect(new Map([...store.rows].filter(([path]) => path.startsWith(OWNER_EVENT_COLLECTION)))).toEqual(before);
+    expect(store.writes.every(({ path }) => path.startsWith(`${OWNER_CONTROL_COLLECTION}/`))).toBe(true);
+  });
+
+  it('can be used again: back to the first phone later, but a repeated request changes nothing', async () => {
+    const f = fixture(); const store = memoryDb(f.rows);
+    store.rows.set(`push_subscriptions/${oldDevice.id}`, { ...oldDevice.record, vapidPublicKey: newVapid.publicKey });
+    expect((await reconnectOwnerNotificationDevice(services(store), f.newConfig, oldDevice.id, now)).code).toBe('DEVICE_RECONNECTED');
+    const written = store.writes.length;
+    expect((await reconnectOwnerNotificationDevice(services(store), f.newConfig, oldDevice.id, now + 1)).code).toBe('RECONNECT_CONTROL_MISMATCH');
+    expect(store.writes).toHaveLength(written);
+    const back = config(oldDevice.id, newVapid);
+    expect((await reconnectOwnerNotificationDevice(services(store), back, newDevice.id, now + 2)).code).toBe('DEVICE_RECONNECTED');
+    const state = store.rows.get(`${OWNER_CONTROL_COLLECTION}/v1`) as any;
+    expect(state).toMatchObject({ scope: back.scope, deviceHash: hashOf(oldDevice) });
+    expect(state.previousDevices.map((item: any) => item.deviceHash)).toEqual([hashOf(oldDevice), hashOf(newDevice)]);
+    // Links older than the retention period are dropped at the next change.
+    const later = now + 31 * 86_400_000;
+    expect((await reconnectOwnerNotificationDevice(services(store), f.newConfig, oldDevice.id, later)).code).toBe('DEVICE_RECONNECTED');
+    expect((store.rows.get(`${OWNER_CONTROL_COLLECTION}/v1`) as any).previousDevices).toEqual([{ scope: back.scope, deviceHash: hashOf(oldDevice), completedAtMs: later }]);
   });
 
   it.each([
     ['live lease', { state: { ...cursorState(config(oldDevice.id, oldVapid)), lockUntilMs: now + 1 } }, 'BUSY'],
-    ['event history', { events: [{ version: 1 }] }, 'RECONNECT_HISTORY_REQUIRES_REVIEW'],
+    ['corrupt earlier links', { state: { ...cursorState(config(oldDevice.id, oldVapid)), previousDevices: [{ scope: 'x' }] } }, 'RECONNECT_CONTROL_MISMATCH'],
     ['new ledger exists', { newTest: { version: 1 } }, 'RECONNECT_HISTORY_REQUIRES_REVIEW'],
     ['unknown old test', { attempts: [{ requestId: uuid('2'), atMs: now - 120_000, deviceHash: cursorState(config(oldDevice.id, oldVapid)).deviceHash, outcome: 'OUTCOME_UNKNOWN' }] }, 'RECONNECT_HISTORY_REQUIRES_REVIEW'],
   ])('does not write when %s', async (_label, overrides, code) => {
@@ -193,31 +214,6 @@ describe('owner notification device reconnect', () => {
     expect(await reconnectOwnerNotificationDevice(services(store), broken.newConfig, oldDevice.id, now)).toEqual({ code: 'RECONNECT_UNAVAILABLE' });
     store = memoryDb(fixture().rows, { fail: true });
     expect(await reconnectOwnerNotificationDevice(services(store), fixture().newConfig, oldDevice.id, now)).toEqual({ code: 'RECONNECT_UNAVAILABLE' });
-    expect(store.writes).toHaveLength(0);
-  });
-
-  it.each(['pending', 'retryable', 'sending', 'unknown'])('blocks non-terminal event outcome %s without writes', async (outcome) => {
-    const f = fixture(); const event = storedEvent(f.oldConfig, oldDevice, 'accepted', `bad-${outcome}`);
-    event.row.status = outcome; event.row.outcomeCode = outcome === 'retryable' ? 'RETRY_SCHEDULED' : outcome.toUpperCase();
-    f.rows[`${OWNER_EVENT_COLLECTION}/${event.id}`] = event.row;
-    const store = memoryDb(f.rows); const before = structuredClone([...store.rows.entries()]);
-    expect(await reconnectOwnerNotificationDevice(services(store), f.newConfig, oldDevice.id, now)).toEqual({ code: 'RECONNECT_HISTORY_REQUIRES_REVIEW' });
-    expect([...store.rows.entries()]).toEqual(before); expect(store.writes).toHaveLength(0);
-  });
-
-  it('blocks 26 events and a pre-existing new-scope event without writes', async () => {
-    const f = fixture();
-    for (let i = 0; i < 26; i++) { const event = storedEvent(f.oldConfig, oldDevice, 'accepted', `many-${i}`); f.rows[`${OWNER_EVENT_COLLECTION}/${event.id}`] = event.row; }
-    let store = memoryDb(f.rows); const before = structuredClone([...store.rows.entries()]);
-    expect(await reconnectOwnerNotificationDevice(services(store), f.newConfig, oldDevice.id, now)).toEqual({ code: 'RECONNECT_HISTORY_REQUIRES_REVIEW' });
-    expect([...store.rows.entries()]).toEqual(before); expect(store.writes).toHaveLength(0);
-    const one = fixture(); const oldEvent = storedEvent(one.oldConfig, oldDevice, 'accepted', 'collision');
-    one.rows[`${OWNER_EVENT_COLLECTION}/${oldEvent.id}`] = oldEvent.row;
-    const collision = ownerEventId(oldEvent.row, one.newConfig, { deviceHash: ownerHash('device',
-      newDevice.record.endpoint, newDevice.record.keys.p256dh, newDevice.record.keys.auth) });
-    one.rows[`${OWNER_EVENT_COLLECTION}/${collision}`] = { ...oldEvent.row, scope: one.newConfig.scope, deviceHash: ownerHash('device', newDevice.record.endpoint, newDevice.record.keys.p256dh, newDevice.record.keys.auth) };
-    store = memoryDb(one.rows);
-    expect(await reconnectOwnerNotificationDevice(services(store), one.newConfig, oldDevice.id, now)).toEqual({ code: 'RECONNECT_HISTORY_REQUIRES_REVIEW' });
     expect(store.writes).toHaveLength(0);
   });
 });

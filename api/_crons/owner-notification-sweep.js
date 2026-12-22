@@ -4,7 +4,7 @@ import { ownerSweepDiagnostic } from '../_shared/owner-notification-diagnostics.
 import { inspectVapidPair } from '../_shared/owner-vapid-diagnostics.js';
 import { reconnectOwnerNotificationDevice } from '../_shared/owner-notification-reconnect.js';
 import {
-  OWNER_ROTATING_SOURCES, OWNER_SOURCES, OWNER_STANDALONE_SOURCES, eventFromSource, isOwnerSourceCandidate, isOwnerSourceId, openOwnerCursor, readOwnerNotificationConfig,
+  OWNER_ROTATING_SOURCES, OWNER_SOURCES, OWNER_STANDALONE_SOURCES, eventFromSource, previousOwnerDevices, standaloneStartMs, isOwnerSourceCandidate, isOwnerSourceId, openOwnerCursor, readOwnerNotificationConfig,
   sealOwnerCursor, sourceTime, timeAtMs, timeToMs, ownerHash,
 } from '../_shared/owner-notification-policy.js';
 import { companyGmailInboxConfigForAccount, readCompanyGmailInboxConfigs } from '../_shared/company-gmail-inbox-registry.js';
@@ -12,9 +12,10 @@ import { readWhatsAppInboxConfig } from '../_shared/whatsapp-inbox.js';
 import { WHATSAPP_SESSIONS_COLLECTION, sessionDocId, validSupportSender } from '../_shared/whatsapp-support-sessions.js';
 import { INBOX_CASES_COLLECTION, inboxCaseAllowsRead, inboxCaseId, validInboxCase } from '../_shared/external-inbox-retention.js';
 import {
-  OWNER_CONTROL_COLLECTION, OWNER_EVENT_COLLECTION, OWNER_LEASE_MS, deliverOwnerEvent,
-  newOwnerEvent, ownerEventId, pruneExpiredOwnerAlerts, pruneExpiredOwnerEvents, readSelectedOwnerDevice,
+  OWNER_CONTROL_COLLECTION, OWNER_EVENT_COLLECTION, OWNER_LEASE_MS, OWNER_URGENT_EVENT_COLLECTION, deliverOwnerEvent,
+  newOwnerEvent, ownerEventCollection, ownerEventId, ownerEventIds, pruneExpiredOwnerAlerts, pruneExpiredOwnerEvents, readSelectedOwnerDevice,
 } from '../_shared/owner-notification-delivery.js';
+import { OWNER_ALERT_FRESH_MS } from '../_shared/owner-alerts.js';
 
 const PAGE_SIZE = 10;
 const SEND_LIMIT = 3;
@@ -103,6 +104,8 @@ async function acquireControl(db, config, device, now, token) {
     if (!Number.isInteger(sourceSchemaVersion) || sourceSchemaVersion < 1 || sourceSchemaVersion > OWNER_SOURCE_SCHEMA_VERSION
       || !Number.isSafeInteger(state.activatedAtMs) || !Number.isSafeInteger(state.lockUntilMs) || !Number.isInteger(state.nextSource)
       || state.nextSource < 0 || state.nextSource >= OWNER_ROTATING_SOURCES.length) return { code: 'CONTROL_INVALID' };
+    const previousDevices = previousOwnerDevices(state, config, now);
+    if (!previousDevices) return { code: 'CONTROL_INVALID' };
     // Validate all persisted cursors before taking a lock. Rotation/corruption never resets the cutover.
     const cursors = { ...(state.cursors || {}) };
     const added = {};
@@ -112,7 +115,7 @@ async function acquireControl(db, config, device, now, token) {
         // legacy cursor is corruption and must never silently skip its backlog.
         // A standalone source has no backlog to protect: Telegram already carried it.
         if (!spec.standalone && !(spec.introducedVersion > sourceSchemaVersion)) return { code: 'CURSOR_INVALID' };
-        cursors[spec.name] = initialCursor(now, spec, config);
+        cursors[spec.name] = initialCursor(spec.standalone ? standaloneStartMs(state, now) : now, spec, config);
         added[`cursors.${spec.name}`] = cursors[spec.name];
       }
       const cursor = openOwnerCursor(cursors[spec.name], config, spec.name);
@@ -121,21 +124,33 @@ async function acquireControl(db, config, device, now, token) {
     if (state.lockUntilMs > now) return { code: 'BUSY' };
     tx.update(ref, { lockToken: token, lockUntilMs: now + OWNER_LEASE_MS,
       sourceSchemaVersion: OWNER_SOURCE_SCHEMA_VERSION, ...added });
-    return { ref, state: { ...state, cursors }, code: 'ACQUIRED' };
+    return { ref, state: { ...state, cursors }, previousDevices, code: 'ACQUIRED' };
   });
 }
 
 async function advanceCursor(db, control, config, device, spec, cursor, event, now, token) {
-  const eventRef = event ? db.collection(OWNER_EVENT_COLLECTION).doc(ownerEventId(event, config, device)) : null;
+  const ledger = event ? db.collection(ownerEventCollection(event.kind)) : null;
+  // A row under an earlier phone's binding means this event was already queued once: do not queue it again.
+  const refs = event ? ownerEventIds(event, config, device).map((id) => ledger.doc(id)) : [];
   const sealed = sealOwnerCursor(cursor, config, spec.name);
   await db.runTransaction(async (tx) => {
     const current = await tx.get(control.ref);
     const state = current.data();
     if (state?.lockToken !== token || state.lockUntilMs <= now) throw new Error('LEASE_LOST');
-    const prior = eventRef ? await tx.get(eventRef) : null;
-    if (eventRef && !prior.exists) tx.create(eventRef, newOwnerEvent(event, config, device, now));
+    const prior = [];
+    for (const ref of refs) prior.push(await tx.get(ref));
+    if (event && !prior.some((snap) => snap.exists)) {
+      tx.create(ledger.doc(ownerEventId(event, config, device)), newOwnerEvent(event, config, device, now));
+    }
     tx.update(control.ref, { [`cursors.${spec.name}`]: sealed });
   });
+}
+
+/** Expired bookkeeping only: this worker's ledgers and the kind-and-time alert rows. */
+async function cleanupExpired(db, config, now, shouldContinue) {
+  return await pruneExpiredOwnerEvents(db, now(), 25, shouldContinue)
+    + await pruneExpiredOwnerEvents(db, now(), 25, shouldContinue, OWNER_URGENT_EVENT_COLLECTION)
+    + await pruneExpiredOwnerAlerts(db, now() - config.retentionDays * 86_400_000, 25, shouldContinue);
 }
 
 /** Metadata-only polling; never modifies booking, inquiry, payment or subscription documents. */
@@ -146,6 +161,8 @@ export async function ownerNotificationSweepTask(options = {}) {
   const now = options.now || Date.now;
   const started = now();
   const token = randomUUID();
+  const withinBudget = () => now() - started < RUN_BUDGET_MS;
+  let cleaned = false;
   let control;
   let services;
   let phase = 'SERVICES';
@@ -158,10 +175,10 @@ export async function ownerNotificationSweepTask(options = {}) {
     const externalInboxConfigs = { ...readCompanyGmailInboxConfigs(options.env || process.env, started),
       whatsapp: readWhatsAppInboxConfig(options.env || process.env, started) };
     phase = 'DEVICE';
-    const device = await readSelectedOwnerDevice(services, config);
-    if (!device) return { ok: false, enabled: true, code: 'OWNER_DEVICE_REQUIRED', phase };
+    const selected = await readSelectedOwnerDevice(services, config);
+    if (!selected) return { ok: false, enabled: true, code: 'OWNER_DEVICE_REQUIRED', phase };
     phase = 'CONTROL';
-    control = await acquireControl(db, config, device, started, token);
+    control = await acquireControl(db, config, selected, started, token);
     const previousId = (options.env || process.env).OWNER_NOTIFICATION_PREVIOUS_SUBSCRIPTION_ID;
     if (control.code === 'CONFIGURATION_CHANGED' && previousId) {
       const migrated = await reconnectOwnerNotificationDevice(services, config, previousId, now());
@@ -169,6 +186,7 @@ export async function ownerNotificationSweepTask(options = {}) {
       return { ok: ['DEVICE_RECONNECTED', 'BUSY'].includes(migrated.code), enabled: true, ...migrated, phase: 'DEVICE_RECONNECT' };
     }
     if (control.code !== 'ACQUIRED') return { ok: ['INITIALIZED', 'BUSY'].includes(control.code), enabled: true, code: control.code, phase };
+    const device = { ...selected, previous: control.previousDevices };
 
     phase = 'SOURCES';
     const upperMs = started - SETTLE_MS;
@@ -178,7 +196,10 @@ export async function ownerNotificationSweepTask(options = {}) {
         ...rotation.map((index) => ({ spec: OWNER_ROTATING_SOURCES[index], next: (index + 1) % OWNER_ROTATING_SOURCES.length }))];
       for (const { spec, next } of plan) {
         if (now() - started >= RUN_BUDGET_MS) break;
-        const cursor = openOwnerCursor(control.state.cursors[spec.name], config, spec.name);
+        let cursor = openOwnerCursor(control.state.cursors[spec.name], config, spec.name);
+        // After a long stop, urgent rows older than a day are skipped, not pushed as if they had just happened.
+        const freshMs = Math.max(control.state.activatedAtMs, started - OWNER_ALERT_FRESH_MS);
+        if (spec.standalone && timeToMs(cursor.time) < freshMs) cursor = { time: timeAtMs(freshMs, spec.numericTime), id: null };
         if (timeToMs(cursor.time) > upperMs) continue;
         let sourceFailure = null;
         try {
@@ -241,25 +262,31 @@ export async function ownerNotificationSweepTask(options = {}) {
     }
     if (now() - started < RUN_BUDGET_MS) {
       phase = 'DELIVERY';
-      const due = await db.collection(OWNER_EVENT_COLLECTION).where('nextAttemptAtMs', '<=', now())
-        .orderBy('nextAttemptAtMs', 'asc').limit(SEND_LIMIT).get();
-      for (const doc of due.docs) {
-        if (now() - started >= RUN_BUDGET_MS - 8000) break;
-        const delivery = await deliverOwnerEvent(services, config, device, doc.id, { now, send: options.send });
-        if (delivery.code === 'PROVIDER_ACCEPTED') result.accepted++;
-        else if (delivery.code === 'RETRY_SCHEDULED') result.retryScheduled++;
-        else if (['MANUAL_REQUIRED', 'OUTCOME_UNKNOWN', 'EVENT_INVALID'].includes(delivery.code)) result.needsOperator++;
+      for (const collection of [OWNER_URGENT_EVENT_COLLECTION, OWNER_EVENT_COLLECTION]) {
+        const due = await db.collection(collection).where('nextAttemptAtMs', '<=', now())
+          .orderBy('nextAttemptAtMs', 'asc').limit(SEND_LIMIT).get();
+        for (const doc of due.docs) {
+          if (now() - started >= RUN_BUDGET_MS - 8000) break;
+          const delivery = await deliverOwnerEvent(services, config, device, doc.id, { now, send: options.send, collection });
+          if (delivery.code === 'PROVIDER_ACCEPTED') result.accepted++;
+          else if (delivery.code === 'RETRY_SCHEDULED') result.retryScheduled++;
+          else if (['MANUAL_REQUIRED', 'OUTCOME_UNKNOWN', 'EVENT_INVALID'].includes(delivery.code)) result.needsOperator++;
+        }
       }
       phase = 'CLEANUP';
-      const withinBudget = () => now() - started < RUN_BUDGET_MS;
-      result.removed = await pruneExpiredOwnerEvents(db, now(), 25, withinBudget)
-        + await pruneExpiredOwnerAlerts(db, now() - config.retentionDays * 86_400_000, 25, withinBudget);
+      cleaned = true;
+      result.removed = await cleanupExpired(db, config, now, withinBudget);
     }
     return result.code === 'PARTIAL_SOURCE_FAILURE' ? { ...result, phase: 'SOURCES' } : result;
   } catch {
     // Static code only: SDK errors can contain document paths, endpoint URLs or keys.
     return { ...result, ok: false, code: 'OWNER_SWEEP_FAILED', phase };
   } finally {
+    // A run that stops early (no phone, refused handover, unreadable control) repeats every five minutes and would
+    // otherwise keep expired rows past the retention period. Never changes the result.
+    if (services && !cleaned) {
+      try { await cleanupExpired(services.db, config, now, withinBudget); } catch { /* The next run tries again. */ }
+    }
     if (control?.ref && services) {
       try {
         await services.db.runTransaction(async (tx) => {
