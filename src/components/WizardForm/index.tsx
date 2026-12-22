@@ -851,11 +851,11 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
       const to = parseDateOnly(s.dateRangeTo);
       if (from && to) {
         const nightsCount = Math.max(0, differenceInCalendarDays(to, from));
-        if (nightsCount > 0) parts.push(`${nightsCount}N${nightsCount + 1}D`);
+        if (nightsCount > 0) parts.push((p.wizardNightsTrip || '{n} nights, {m} days trip').replace('{n}', String(nightsCount)).replace('{m}', String(nightsCount + 1)));
       }
     }
     const paxNum = parseInt(s.paxInput || '0', 10);
-    if (paxNum > 0) parts.push(`${paxNum} pax`);
+    if (paxNum > 0) parts.push(`${paxNum} ${p.wizardPaxUnit || 'pax'}`);
     return parts.join(' · ');
   }
 
