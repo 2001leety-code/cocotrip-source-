@@ -10,12 +10,14 @@ import { prettyProductLabel } from '@/lib/productLabel';
 import { assignLanes, bookingRange, clockLabel, type ScheduleBooking } from '@/lib/dispatchSchedule';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { joinLive, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
-import { bookingCancelState } from '../../../api/_shared/booking-cancel-state.js';
+import { assignedDriver, bookingState } from '../../../api/_shared/booking-state.js';
 
 interface DispatchEntry {
   id: string;
   /** 예약의 투어 날짜. 자정을 넘기는 운행은 고른 날짜와 다를 수 있다. */
   date: string;
+  /** 이름이 같은 기사가 있어 이름 대신 등록 번호로 가른다. */
+  driverId: string;
   driver: string;
   vehicle: string;
   tourName: string;
@@ -42,6 +44,9 @@ interface BookingDoc extends ScheduleBooking {
   paxCount?: number;
   tourDate?: string;
   driver?: string;
+  driverName?: string;
+  driverChatId?: number | string;
+  driverVehicle?: string;
   vehicleType?: string;
   status?: string;
   adminStatus?: string;
@@ -50,7 +55,7 @@ interface BookingDoc extends ScheduleBooking {
 
 function conflictText(other: DispatchEntry | undefined, selected: DispatchEntry): string {
   if (!other) return '';
-  const who = other.driver === selected.driver ? '같은 기사' : '같은 차량';
+  const who = other.driverId === selected.driverId ? '같은 기사' : '같은 차량';
   return `${who}의 다른 예약과 시간이 겹칩니다: ${other.tourName} · ${other.timeText} (${other.customer})`;
 }
 
@@ -61,7 +66,7 @@ function detectConflicts(entries: DispatchEntry[]) {
     for (let j = i + 1; j < entries.length; j++) {
       const a = entries[i], b = entries[j];
       const sameCar = a.vehicle === b.vehicle && a.vehicle !== '-';
-      if ((sameCar || a.driver === b.driver) && a.start < b.end && b.start < a.end) {
+      if ((sameCar || a.driverId === b.driverId) && a.start < b.end && b.start < a.end) {
         add(a, b);
         add(b, a);
       }
@@ -96,7 +101,7 @@ export default function DispatchTimeline() {
         const list: DriverDoc[] = [];
         snap.forEach((d) => {
           const data = d.data() as Omit<DriverDoc, 'chatId'>;
-          list.push({ chatId: d.id, ...data });
+          list.push({ ...data, chatId: d.id });
         });
         setDrivers(list.filter((d) => d.active !== false));
         setDriversLoaded(true);
@@ -115,7 +120,7 @@ export default function DispatchTimeline() {
       (snap) => {
         const list: Array<BookingDoc & { id: string }> = [];
         snap.forEach((d) => list.push({ id: d.id, ...(d.data() as BookingDoc) }));
-        setLoaded({ date: dateStr, list: list.filter((b) => bookingCancelState(b) !== 'cancelled'), error: null });
+        setLoaded({ date: dateStr, list: list.filter((b) => bookingState(b).status !== 'cancelled' || Boolean(bookingState(b).check)), error: null });
       },
       setBookingsLive,
       (err) => {
@@ -129,36 +134,50 @@ export default function DispatchTimeline() {
   const live = joinLive(bookingsLive, driversError ? 'failed' : driversLoaded ? 'live' : 'checking');
 
   const { rows, toCheck } = useMemo(() => {
-    const toCheck: { id: string; reason: string; text: string }[] = [];
+    const toCheck: { id: string; date: string; reason: string; text: string }[] = [];
     const name = (b: BookingDoc) => concertVanName(b.productType) || prettyProductLabel(b.productType || '예약', 'ko');
     const customer = (b: BookingDoc) => b.bookerName || b.payerName || '-';
-    const note = (b: BookingDoc & { id: string }, reason: string) => toCheck.push({ id: b.id, reason, text: `${name(b)} · ${customer(b)} ${b.paxCount || 0}명` });
-    const known = new Set(drivers.map((d) => d.name));
+    const dayShift = (b: BookingDoc) => (b.tourDate === prevDate ? -24 : b.tourDate === nextDate ? 24 : 0);
+    const dayName = (b: BookingDoc) => (b.tourDate === prevDate ? '전날 ' : b.tourDate === nextDate ? '다음 날 ' : '');
+    const note = (b: BookingDoc & { id: string }, reason: string) => toCheck.push({ id: b.id, date: b.tourDate || dateStr, reason: dayName(b) + reason, text: `${name(b)} · ${customer(b)} ${b.paxCount || 0}명` });
+    // 고른 날짜에 걸치는 운행. 전날 밤에 떠나 오늘 새벽에 끝나는 예약의 경고도 오늘 보여야 한다.
+    const touchesDay = (b: BookingDoc) => {
+      if (b.tourDate === dateStr) return true;
+      const range = bookingRange(b);
+      return Boolean(range) && range!.start + dayShift(b) < 24 && range!.end + dayShift(b) > 0;
+    };
+    const driverOf = (b: BookingDoc) => {
+      const assigned = assignedDriver(b);
+      return drivers.find((d) => assigned.chatId && d.chatId === assigned.chatId) || drivers.find((d) => assigned.name && d.name === assigned.name);
+    };
     for (const b of bookings) {
-      if (b.tourDate !== dateStr) continue;
-      if (bookingCancelState(b) === 'check') note(b, '취소 처리 확인 필요 (달력에서만 취소)');
-      if (!b.driver) note(b, '기사 미배정');
-      else if (driversError) note(b, `기사 ${b.driver}`);
-      else if (driversLoaded && !known.has(b.driver)) note(b, `기사 목록에 없는 이름: ${b.driver}`);
+      if (!touchesDay(b)) continue;
+      const { check, canDispatch } = bookingState(b);
+      const assigned = assignedDriver(b).name || assignedDriver(b).chatId;
+      if (check === 'calendar') note(b, '취소 처리 확인 필요 (달력에서만 취소)');
+      else if (check === 'refund') note(b, '환불·취소 확인 필요');
+      else if (!canDispatch) note(b, '입금 확인 전');
+      if (assigned && driversError) note(b, `기사 ${assigned}`);
+      else if (assigned && driversLoaded && !driverOf(b)) note(b, `기사 목록에 없는 이름: ${assigned}`);
+      else if (!assigned && canDispatch) note(b, '기사 미배정');
     }
     const rows = drivers.map((d) => {
-      const own = bookings.filter((b) => b.driver === d.name);
+      const own = bookings.filter((b) => driverOf(b) === d);
       const entries: DispatchEntry[] = [];
       for (const b of own) {
         const range = bookingRange(b);
         if (!range) { if (b.tourDate === dateStr) note(b, `픽업 시각 없음 · ${d.name}`); continue; }
-        const dayShift = b.tourDate === prevDate ? -24 : b.tourDate === nextDate ? 24 : 0;
-        const dayName = dayShift < 0 ? '전날 ' : dayShift > 0 ? '다음 날 ' : '';
         entries.push({
           id: b.id,
           date: b.tourDate || dateStr,
+          driverId: d.chatId,
           driver: d.name,
-          vehicle: b.vehicleType || d.vehicle || '-',
+          vehicle: assignedDriver(b).vehicle || d.vehicle || '-',
           tourName: name(b),
-          start: range.start + dayShift,
-          end: range.end + dayShift,
+          start: range.start + dayShift(b),
+          end: range.end + dayShift(b),
           // 공연 전용 밴: "호텔 픽업: …" 또는 "공연 시작: …". 귀가만의 시각이 픽업으로 읽히지 않게.
-          timeText: dayName + (concertVanDriverLines(b)[0] || (range.estimated ? '시각 미정 (보통 시간대로 표시)' : `${clockLabel(range.start)} 픽업`)),
+          timeText: dayName(b) + (concertVanDriverLines(b)[0] || (range.estimated ? '시각 미정 (보통 시간대로 표시)' : `${clockLabel(range.start)} 픽업`)),
           customer: customer(b),
           pax: b.paxCount || 0,
         });
@@ -220,7 +239,7 @@ export default function DispatchTimeline() {
           <ul className="divide-y divide-white/[0.08]">
             {toCheck.map((item) => (
               <li key={`${item.id}:${item.reason}`}>
-                <Link to={`/admin/calendar?date=${dateStr}`} className="block min-h-[44px] py-2 text-[13px] leading-5 text-slate-200">
+                <Link to={`/admin/calendar?date=${item.date}`} className="block min-h-[44px] py-2 text-[13px] leading-5 text-slate-200">
                   <span className="block font-semibold">{item.reason}</span>
                   <span className="block text-slate-300">{item.text}</span>
                 </Link>

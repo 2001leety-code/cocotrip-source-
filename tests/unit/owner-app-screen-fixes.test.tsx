@@ -31,11 +31,11 @@ vi.mock('firebase/firestore', () => {
     const docs = rows.map(([id, data]) => ({ id, data: () => data }));
     return { docs, size: docs.length, empty: docs.length === 0, forEach: (fn: (d: unknown) => void) => docs.forEach(fn) };
   };
-  // 끝나지 않은 문의(where)와 최근 문의(limit)는 따로 끊길 수 있어 'cs_tickets:open' 으로 나눠 준다.
-  const source = (q: { name: string; filtered?: boolean }) => (q.filtered && state.rows[`${q.name}:open`]) || state.rows[q.name];
+  // 조건을 걸어 읽으면 표시해 둔다. 문의는 조건 없이 모두 읽어야 한다.
+  const source = (q: { name: string; filtered?: boolean }) => (q.name === 'cs_tickets' && q.filtered ? 'fail' : state.rows[q.name]);
   return {
     collection: (_db: unknown, name: string) => ({ name }),
-    query: (c: object, ...parts: unknown[]) => ({ ...c, filtered: parts.includes('where') }), where: () => 'where', orderBy: () => null, limit: () => null, doc: () => ({}),
+    query: (c: object, ...parts: unknown[]) => ({ ...c, filtered: parts.length > 0 }), where: () => 'where', orderBy: () => null, limit: () => null, doc: () => ({}),
     onSnapshot: (q: { name: string }, ...rest: unknown[]) => {
       const [ok, fail] = rest.filter((arg) => typeof arg === 'function') as [(s: unknown) => void, (e: Error) => void];
       const send = () => {
@@ -48,7 +48,7 @@ vi.mock('firebase/firestore', () => {
       return () => undefined;
     },
     getDocs: async (q: { name: string }) => snap((source(q) === 'fail' ? [] : source(q) || []) as Row[]),
-    updateDoc: vi.fn(), deleteDoc: vi.fn(), addDoc: vi.fn(), setDoc: vi.fn(), serverTimestamp: () => null,
+    updateDoc: vi.fn(), deleteDoc: vi.fn(), deleteField: () => 'DELETED', addDoc: vi.fn(), setDoc: vi.fn(), serverTimestamp: () => null,
   };
 });
 
@@ -161,7 +161,7 @@ describe('예약 캘린더', () => {
 describe('캘린더 상태 바꾸기', () => {
   it('확정에서 바로 취소로 갈 수 있고, 운행종료만으로 정산·정보 삭제를 말하지 않는다', () => {
     const row = (id: string, status: string): Row => [id, { tourDate: '2027-02-03', bookerName: id, productType: '가짜 투어', status }];
-    state.rows.bookings = [row('A', 'CONFIRMED'), row('B', 'completed')];
+    state.rows.bookings = [row('A', 'CONFIRMED'), ['B', { ...row('B', 'CONFIRMED')[1], adminStatus: 'completed' }]];
     const confirm = vi.fn<(message: string) => boolean>(() => false);
     vi.stubGlobal('confirm', confirm);
     render(<MemoryRouter initialEntries={['/admin/calendar?date=2027-02-03']}><AdminCalendar /></MemoryRouter>);
@@ -217,7 +217,52 @@ describe('캘린더 연결과 취소', () => {
     expect(screen.getByText('취소 처리 확인 필요')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '모든 예약에서 취소·환불하기' })).toHaveAttribute('href', '/admin/all-bookings');
     expect(screen.getAllByRole('button', { name: /되돌리기|바꾸기/ })).toHaveLength(1); // 환불된 예약에는 되살리는 버튼이 없다
-    expect(screen.getAllByRole('button', { name: '배차 입력' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: '배차 입력' })).not.toBeInTheDocument(); // 취소 표시를 되돌린 뒤에만
+  });
+
+  it('달력에서만 취소한 결제 예약은 다가오는 일정에 확인 필요로 남고, 실제 취소는 빠진다', () => {
+    state.rows.bookings = [row('PAID', { status: 'CONFIRMED', adminStatus: 'cancelled' }), row('BACK', { status: 'CANCELED' })];
+    open();
+    const agenda = screen.getByRole('region', { name: /일정$/ });
+    expect(within(agenda).getByText(/취소 처리 확인 필요 · PAID/)).toBeInTheDocument();
+    expect(within(agenda).queryByText(/BACK/)).not.toBeInTheDocument();
+  });
+
+  it('취소 표시를 되돌리면 확정으로 써 넣지 않고 표시를 지워 원래 상태로 간다', async () => {
+    const confirm = vi.fn<(message: string) => boolean>(() => true);
+    vi.stubGlobal('confirm', confirm);
+    state.rows.bookings = [row('UNPAID', { status: 'PENDING', adminStatus: 'cancelled' })];
+    open();
+    fireEvent.click(screen.getByRole('button', { name: '취소 표시 되돌리기' }));
+    expect(confirm.mock.calls[0][0]).toContain('[대기]로 바꿀까요');
+    const { updateDoc } = await import('firebase/firestore');
+    expect(vi.mocked(updateDoc).mock.lastCall?.[1]).toMatchObject({ adminStatus: 'DELETED' });
+    vi.unstubAllGlobals();
+  });
+
+  it('입금 전 예약은 달력 표시가 확정이어도 대기로 보이고 배차할 수 없다', () => {
+    state.rows.bookings = [row('UNPAID', { status: 'PENDING', adminStatus: 'confirmed' })];
+    open();
+    expect(screen.getByText(/입금이 확인되지 않은 예약입니다/)).toBeInTheDocument();
+    for (const name of ['확정으로 바꾸기', '배차 입력']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+  });
+
+  it('배차 창을 열어 둔 사이 예약이 취소되면 보내지 못한다', async () => {
+    const request = vi.fn();
+    vi.stubGlobal('fetch', request);
+    state.rows.drivers = [['1', { name: '가기사', vehicle: '스타리아' }]];
+    state.rows.bookings = [row('A', { status: 'CONFIRMED', driverChatId: 1 })];
+    open();
+    fireEvent.click(screen.getByRole('button', { name: '배차 수정' }));
+    const save = screen.getByRole('button', { name: '배차 저장' });
+    await waitFor(() => expect(save).toBeEnabled());
+    state.rows.bookings = [row('A', { status: 'CANCELED', driverChatId: 1 })];
+    resend();
+    expect(save).toBeDisabled();
+    expect(screen.getByText(/창을 열어 둔 사이 예약이 취소되거나 바뀌었습니다/)).toBeInTheDocument();
+    fireEvent.submit(save.closest('form') as HTMLFormElement);
+    expect(request).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   it('운영센터도 같은 기준으로 본다', () => {
@@ -234,25 +279,26 @@ describe('예약 손님 문의 목록', () => {
   const resend = () => act(() => state.resend.forEach((send) => send()));
   const openCount = () => screen.getByText('끝나지 않은 문의').previousElementSibling;
 
-  it('pending 과 상태가 빈 문의도 미해결로 세고 보여 준다', () => {
-    state.rows['cs_tickets:open'] = [ticket('P', 'pending')];
-    state.rows.cs_tickets = [ticket('P', 'pending'), ticket('OLD'), ticket('DONE', 'resolved')];
+  it('해결된 것만 빼고 모두 미해결로 센다 (빈 값, 대문자, 새 상태)', () => {
+    state.rows.cs_tickets = [ticket('P', 'PENDING'), ticket('OLD'), ticket('BLANK', ''), ticket('NEWKIND', 'waiting_refund'), ticket('WORK', 'In Progress'), ticket('DONE', ' Resolved ')];
     render(<ReviewManagement />);
-    expect(openCount()).toHaveTextContent('2');
-    expect(screen.getByText('P 문의')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /처리 시작/ })).toHaveLength(2);
+    expect(openCount()).toHaveTextContent('5');
+    expect(screen.getAllByRole('button', { name: /처리 시작/ })).toHaveLength(4);
+    expect(screen.getAllByRole('button', { name: /해결 완료/ })).toHaveLength(1);
+    const now = Date.parse('2026-12-23T14:00:00+09:00');
+    expect(['PENDING', undefined, '', 'waiting_refund', 'resolved'].map((status) => normalizeCsTicket('T', { status, createdAt: now }, now).actionRequired)).toEqual([true, true, true, true, false]);
   });
 
-  it('최근 목록만 끊겼을 때 방금 끝낸 문의를 처리 중으로 되살리지 않는다', () => {
-    state.rows['cs_tickets:open'] = [ticket('T', 'in_progress'), ticket('U', 'open')];
+  it('끝낸 문의는 목록이 다시 끊겨도 처리 중으로 돌아오지 않는다', () => {
     state.rows.cs_tickets = [ticket('T', 'in_progress'), ticket('U', 'open')];
     render(<ReviewManagement />);
-    expect(screen.getByText('T 문의')).toBeInTheDocument();
-    state.rows['cs_tickets:open'] = [ticket('U', 'open')];
+    state.rows.cs_tickets = [ticket('T', 'resolved'), ticket('U', 'open')];
+    resend();
     state.rows.cs_tickets = 'fail';
     resend();
-    expect(screen.queryByText('T 문의')).not.toBeInTheDocument();
-    expect(openCount()).toHaveTextContent('1');
+    expect(screen.queryByRole('button', { name: /해결 완료/ })).not.toBeInTheDocument();
+    expect(openCount()).toHaveTextContent('확인 실패');
+    expect(screen.getByRole('button', { name: /처리 시작/ })).toBeDisabled();
   });
 
   it('서버 확인 전에는 상태를 바꾸지 못하고 개수를 말하지 않는다', () => {

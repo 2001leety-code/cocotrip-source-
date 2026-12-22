@@ -10,6 +10,7 @@ import {
   updateDoc,
   deleteDoc,
   addDoc,
+  deleteField,
   setDoc,
   serverTimestamp,
 } from 'firebase/firestore';
@@ -21,7 +22,7 @@ import { prettyProductLabel } from '@/lib/productLabel';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { joinLive, liveCount, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
-import { bookingCancelState, isOperatorEntered } from '../../api/_shared/booking-cancel-state.js';
+import { assignedDriver, bookingState, isOperatorEntered } from '../../api/_shared/booking-state.js';
 
 // --- Types ---
 type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'blocked';
@@ -43,10 +44,8 @@ interface Booking {
   tourDuration?: number;
   extraCharge?: number;
   status: BookingStatus;
-  /** 실제로 취소·환불된 예약. 캘린더 표시를 바꿔도 되살아나지 않는다. */
-  closed?: boolean;
-  /** 캘린더에서는 취소인데 실제 예약은 아직 살아 있다 (환불·취소 처리를 확인해야 한다). */
-  cancelUnsettled?: boolean;
+  /** 실제 상태와 캘린더 표시를 함께 읽은 결과 (api/_shared/booking-state.js). 막아 둔 날짜에는 없다. */
+  state?: ReturnType<typeof bookingState>;
   /** 운영자가 직접 넣은 예약. */
   manual?: boolean;
   price?: number;
@@ -81,18 +80,6 @@ interface Booking {
 // --- Helpers ---
 const getDaysInMonth = (year: number, month: number) => new Date(year, month + 1, 0).getDate();
 const getFirstDayOfMonth = (year: number, month: number) => new Date(year, month, 1).getDay();
-
-// Firestore status (CONFIRMED/CANCELED 대문자 from server) → UI status
-function normalizeStatus(s: string | undefined): BookingStatus {
-  if (!s) return 'pending';
-  const lower = s.toLowerCase();
-  if (lower === 'canceled' || lower === 'cancelled') return 'cancelled';
-  if (lower === 'confirmed') return 'confirmed';
-  if (lower === 'completed') return 'completed';
-  if (lower === 'pending') return 'pending';
-  if (lower === 'blocked') return 'blocked';
-  return 'pending';
-}
 
 interface FirestoreBooking {
   bookingRef?: string;
@@ -139,9 +126,8 @@ interface FirestoreBooking {
 }
 
 function mapFirestoreToBooking(id: string, data: FirestoreBooking): Booking {
-  // 실제 취소·환불은 항상 이긴다. 그 밖에는 캘린더에서 바꾼 표시(adminStatus)를 먼저 본다.
-  const cancelState = bookingCancelState(data);
-  const status = cancelState === 'cancelled' ? 'cancelled' : normalizeStatus(data.adminStatus || data.status);
+  const state = bookingState(data);
+  const assigned = assignedDriver(data);
   const priceUSD = parseFloat(String(data.amountUSD || 0));
   return {
     id,
@@ -151,14 +137,13 @@ function mapFirestoreToBooking(id: string, data: FirestoreBooking): Booking {
     pax: Number(data.paxCount || 0),
     tourName: concertVanName(data.productType) || data.productType || '예약',
     vanLines: concertVanDriverLines(data),
-    status,
-    closed: cancelState === 'cancelled' && bookingCancelState({ status: data.status }) === 'cancelled',
-    cancelUnsettled: cancelState === 'check',
+    status: state.status,
+    state,
     manual: isOperatorEntered(data),
     pickup: data.pickupLocation || '',
     price: priceUSD || 0,
-    vehicle: data.driverVehicle || data.vehicleType || '',
-    driver: data.driverName || data.driver || '',
+    vehicle: assigned.vehicle,
+    driver: assigned.name,
     driverChatId: data.driverChatId,
     driverName: data.driverName || '',
     driverVehicle: data.driverVehicle || '',
@@ -228,18 +213,25 @@ const UNKNOWN_DAY = {
   failed: '불러오지 못해 일정이 있는지 알 수 없습니다.',
 };
 
-const CANCEL_UNSETTLED = '취소 처리 확인 필요';
+/** 사람이 확인해야 하는 예약. 이름표와 설명을 화면 안에서 똑같이 쓴다. */
+const CHECKS = {
+  calendar: { label: '취소 처리 확인 필요', text: '달력에서만 취소입니다. 실제 예약은 아직 살아 있어 배차 시간표에도 남아 있습니다.' },
+  refund: { label: '환불·취소 확인 필요', text: '취소나 환불이 끝나지 않았습니다. 결과를 확인하기 전에는 배차할 수 없습니다.' },
+};
+const statusLabel = (item: Booking) => (item.state?.check ? CHECKS[item.state.check].label : STATUS_LABELS[item.status]);
 
 const HEADER_BUTTON = 'inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-slate-100 hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300';
 
-/** 지금 상태에서 바로 갈 수 있는 상태. 예전에는 한 줄로만 돌아가 취소하려면 운행종료를 거쳐야 했다. */
-const NEXT_STATUSES: Record<BookingStatus, { to: BookingStatus; label: string }[]> = {
-  pending: [{ to: 'confirmed', label: '확정으로 바꾸기' }, { to: 'cancelled', label: '취소로 바꾸기' }],
-  confirmed: [{ to: 'completed', label: '운행종료로 바꾸기' }, { to: 'cancelled', label: '취소로 바꾸기' }],
-  completed: [{ to: 'confirmed', label: '확정으로 되돌리기' }],
-  cancelled: [{ to: 'pending', label: '대기로 바꾸기' }],
-  blocked: [],
-};
+type NextStep = { to: 'confirmed' | 'completed' | 'cancelled' | 'original'; label: string };
+/** 지금 상태에서 바로 할 수 있는 일. 되돌리기는 늘 캘린더 표시를 지워 원래 상태로 간다 (확정으로 써 넣지 않는다). */
+function nextSteps({ status, state }: Booking): NextStep[] {
+  if (!state || state.closed || state.check === 'refund') return [];
+  const cancel: NextStep = { to: 'cancelled', label: '취소로 바꾸기' };
+  if (status === 'cancelled') return [{ to: 'original', label: '취소 표시 되돌리기' }];
+  if (status === 'confirmed') return [{ to: 'completed', label: '운행종료로 바꾸기' }, cancel];
+  if (status === 'completed') return state.original === 'completed' ? [] : [{ to: 'original', label: state.original === 'confirmed' ? '확정으로 되돌리기' : '대기로 되돌리기' }];
+  return state.canConfirm ? [{ to: 'confirmed', label: '확정으로 바꾸기' }, cancel] : [cancel];
+}
 
 export default function AdminCalendar() {
   const { user } = useAuth();
@@ -393,7 +385,7 @@ export default function AdminCalendar() {
   const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
   const agendaIsCurrent = today.startsWith(monthKey);
   const agenda = allItems
-    .filter((item) => item.status !== 'cancelled' && item.date.startsWith(monthKey) && (!agendaIsCurrent || item.date >= today))
+    .filter((item) => (item.status !== 'cancelled' || item.state?.check) && item.date.startsWith(monthKey) && (!agendaIsCurrent || item.date >= today))
     .sort((a, b) => a.date.localeCompare(b.date));
 
   const prevMonth = () => setCurrentDate(new Date(year, month - 1, 1));
@@ -408,17 +400,18 @@ export default function AdminCalendar() {
     setIsDrawerOpen(true);
   };
 
-  const handleStatusChange = async (booking: Booking, nextStatus: BookingStatus) => {
-    const { id: bookingId, status: currentStatus } = booking;
+  const handleStatusChange = async (booking: Booking, { to }: NextStep) => {
+    const { id: bookingId } = booking;
+    const nextStatus = to === 'original' ? booking.state?.original || 'pending' : to;
     // 폰에서 스치기만 해도 바뀌지 않도록 모든 단계에서 한 번 묻는다.
     const note = nextStatus !== 'cancelled' ? '' : booking.manual
       ? '\n\n직접 넣은 예약이라 배차 시간표에서도 빠집니다.'
       : "\n\n예약이 실제로 취소되지는 않습니다. '취소 처리 확인 필요'로 표시되고 배차에도 남습니다. 환불과 손님 안내는 '모든 예약' 화면에서 따로 해야 합니다.";
-    if (!confirm(`[${STATUS_LABELS[currentStatus]}]에서 [${STATUS_LABELS[nextStatus]}]로 바꿀까요?${note}`)) return;
+    if (!confirm(`[${statusLabel(booking)}]에서 [${STATUS_LABELS[nextStatus]}]로 바꿀까요?${note}`)) return;
 
     try {
       await updateDoc(doc(db, 'bookings', bookingId), {
-        adminStatus: nextStatus,
+        adminStatus: to === 'original' ? deleteField() : to,
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
@@ -543,6 +536,12 @@ export default function AdminCalendar() {
     }
   };
 
+  // 배차 창을 열어 둔 사이 예약이 취소되거나 연결이 끊기면 보내지 못하게 한다. 서버도 저장하는 순간 다시 확인한다.
+  const dispatchLatest = dispatchBooking ? bookings.find((item) => item.id === dispatchBooking.id) : undefined;
+  const dispatchBlocked = !dispatchBooking || dispatchToast?.kind === 'success' ? '' : bookingsLive !== 'live'
+    ? '서버에 확인하는 중입니다. 연결되면 배차할 수 있습니다.'
+    : !dispatchLatest?.state?.canDispatch ? '창을 열어 둔 사이 예약이 취소되거나 바뀌었습니다. 창을 닫고 예약을 다시 확인해 주세요.' : '';
+
   const closeDispatchModal = () => {
     setDispatchBooking(null);
     setDispatchForm({ driverChatId: '', dispatchMemo: '', actualEndAt: '', extraCost: '' });
@@ -552,7 +551,7 @@ export default function AdminCalendar() {
   // 배차 저장 — POST /api/admin-update-booking
   const handleDispatchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!dispatchBooking || !user) return;
+    if (!dispatchBooking || !user || dispatchBlocked) return;
     if (!dispatchForm.driverChatId) {
       setDispatchToast({ kind: 'error', message: '기사를 선택해 주세요.' });
       return;
@@ -726,7 +725,7 @@ export default function AdminCalendar() {
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-[15px] font-semibold leading-6">{prettyProductLabel(item.tourName, 'ko')}</span>
                       <span className="block text-[13px] leading-5 text-slate-400">
-                        {item.status === 'blocked' ? STATUS_LABELS.blocked : `${item.cancelUnsettled ? CANCEL_UNSETTLED : STATUS_LABELS[item.status]} · ${item.customer} ${item.pax}명 · ${item.driver || '기사 미배정'}`}
+                        {item.status === 'blocked' ? STATUS_LABELS.blocked : `${statusLabel(item)} · ${item.customer} ${item.pax}명 · ${item.driver || '기사 미배정'}`}
                       </span>
                     </span>
                   </button>
@@ -789,15 +788,18 @@ export default function AdminCalendar() {
                       <div className="flex justify-between items-start mb-3 gap-2">
                         <h3 className="font-bold text-base sm:text-lg text-white break-words flex-1 min-w-0">{prettyProductLabel(booking.tourName, 'ko')}</h3>
                         <span className={`text-xs px-2 py-1 rounded-full font-medium shrink-0 ${STATUS_COLORS[booking.status].split(' ')[0]} ${STATUS_COLORS[booking.status].split(' ')[1]}`}>
-                          {booking.cancelUnsettled ? CANCEL_UNSETTLED : STATUS_LABELS[booking.status]}
+                          {statusLabel(booking)}
                         </span>
                       </div>
 
-                      {booking.cancelUnsettled && (
+                      {booking.state?.check && (
                         <div className="mb-3 border-l-2 border-amber-300 pl-3 text-[13px] leading-5 text-amber-100">
-                          <p>달력에서만 취소입니다. 실제 예약은 아직 살아 있어 배차에도 남아 있습니다.</p>
+                          <p>{CHECKS[booking.state.check].text}</p>
                           <Link to="/admin/all-bookings" className="inline-flex min-h-[44px] items-center font-semibold text-violet-200">모든 예약에서 취소·환불하기</Link>
                         </div>
+                      )}
+                      {booking.status === 'pending' && booking.state && !booking.state.check && !booking.state.canConfirm && (
+                        <p className="mb-3 border-l-2 border-amber-300 pl-3 text-[13px] leading-5 text-amber-100">입금이 확인되지 않은 예약입니다. <Link to="/admin/payments" className="font-semibold text-violet-200 underline">결제 화면</Link>에서 확인한 뒤 배차할 수 있습니다.</p>
                       )}
                       {booking.status !== 'blocked' && (
                         <>
@@ -889,7 +891,7 @@ export default function AdminCalendar() {
                       )}
 
                       <div className="mt-4 pt-4 border-t border-white/[0.08] flex flex-col gap-2">
-                        {booking.collectionName === 'bookings' && (booking.status !== 'cancelled' || booking.cancelUnsettled) && (
+                        {booking.state?.canDispatch && (
                           <button
                             disabled={!canChange(booking)}
                             onClick={() => openDispatchModal(booking)}
@@ -900,14 +902,14 @@ export default function AdminCalendar() {
                           </button>
                         )}
                         <div className="flex flex-wrap gap-2">
-                          {(booking.closed ? [] : booking.cancelUnsettled ? [{ to: 'confirmed' as const, label: '확정으로 되돌리기' }] : NEXT_STATUSES[booking.status]).map(({ to, label }) => (
+                          {nextSteps(booking).map((step) => (
                             <button
-                              key={to}
+                              key={step.to}
                               disabled={!canChange(booking)}
-                              onClick={() => handleStatusChange(booking, to)}
+                              onClick={() => handleStatusChange(booking, step)}
                               className="flex-1 whitespace-nowrap px-3 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm font-medium transition-colors text-white min-h-[44px] disabled:opacity-40"
                             >
-                              {label}
+                              {step.label}
                             </button>
                           ))}
                           <button
@@ -1173,6 +1175,7 @@ export default function AdminCalendar() {
                   </div>
 
                   {/* Toast */}
+                  {dispatchBlocked && !dispatchSubmitting && <p role="alert" className="rounded-lg border border-amber-300/30 bg-amber-300/10 p-3 text-sm leading-6 text-amber-100">{dispatchBlocked}</p>}
                   {dispatchToast && (
                     <div className={`text-sm p-3 rounded-lg border ${
                       dispatchToast.kind === 'success'
@@ -1195,7 +1198,7 @@ export default function AdminCalendar() {
                     </button>
                     <button
                       type="submit"
-                      disabled={dispatchSubmitting || drivers.length === 0}
+                      disabled={dispatchSubmitting || drivers.length === 0 || Boolean(dispatchBlocked)}
                       className="flex-[2] py-3 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg text-white font-bold transition-colors flex items-center justify-center gap-2"
                     >
                       {dispatchSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}

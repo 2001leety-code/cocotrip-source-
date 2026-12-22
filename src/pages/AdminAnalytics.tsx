@@ -8,7 +8,7 @@ import { CONCERT_VAN_NAMES } from '@/lib/concertVanAdmin';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { readConfirmed } from '@/lib/watchFresh';
-import { bookingCancelState } from '../../api/_shared/booking-cancel-state.js';
+import { bookingCancelState } from '../../api/_shared/booking-state.js';
 
 // 원화는 **참고 환산** — 매출 화면과 같은 값(/api/admin-sales 응답 최상위 exchangeRate)만 쓴다(2026-10-23, PR-4).
 //   이전엔 src/lib/exchange-rate.ts 의 USD_TO_KRW(= pricing_spec policy_krw_per_usd || 1350, 고정)를 써서

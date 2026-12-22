@@ -5,7 +5,7 @@ import { db } from '@/lib/firebase';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { liveCount, watchFresh, type LiveState } from '@/lib/watchFresh';
-import { OPEN_CS_STATUSES } from '../../../api/_shared/cs-ticket-status.js';
+import { csTicketColumn } from '../../../api/_shared/cs-ticket-status.js';
 
 type CSPriority = 'low' | 'medium' | 'high' | 'critical';
 type CSTicketStatus = 'open' | 'in_progress' | 'resolved';
@@ -26,16 +26,10 @@ interface CSTicket {
   planId?: string;
   createdAt?: number;
   resolvedAt?: number;
-  /** 상태가 비어 있어 '끝나지 않은 문의' 조회에 걸리지 않는 옛 문의. */
-  unmarked?: boolean;
 }
 
-/** 저장된 상태를 화면의 세 칸으로. pending 과 상태가 빈 문의도 아직 끝나지 않았다. */
-function columnFor(raw: unknown): CSTicketStatus {
-  const status = String(raw || 'open').toLowerCase();
-  if (status === 'in_progress') return 'in_progress';
-  return OPEN_CS_STATUSES.includes(status) ? 'open' : 'resolved';
-}
+/** 해결된 문의는 최근 것만 그린다. 끝나지 않은 문의는 모두 그린다. */
+const RESOLVED_SHOWN = 50;
 const PRIORITY_RANK: Record<CSPriority, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 const PRIORITY_LABEL: Record<CSPriority, string> = { critical: '매우 급함', high: '급함', medium: '보통', low: '낮음' };
 
@@ -125,8 +119,7 @@ function toTicket(id: string, data: Record<string, unknown>): CSTicket {
     customer: String(data.customer || ''),
     issue: String(data.issue || ''),
     priority: (String(data.priority || '') in PRIORITY_RANK ? data.priority : 'medium') as CSPriority,
-    status: columnFor(data.status),
-    unmarked: !data.status,
+    status: csTicketColumn(data.status),
     notes: data.notes as string | undefined,
     planId: (data.planId as string | undefined) || undefined,
     createdAt: tsToMs(data.createdAt),
@@ -140,24 +133,17 @@ export default function ReviewManagement() {
   const [error, setError] = useState<string | null>(null);
   const [reviewsLive, setReviewsLive] = useState<LiveState>('checking');
   const [csFilter, setCsFilter] = useState<string>('all');
-  // 끝나지 않은 문의는 개수 제한 없이 따로 읽는다. 최근 100건만 읽으면 오래 걸리는 환불 문의가 목록에서 사라졌다.
-  const [openTickets, setOpenTickets] = useState<CSTicket[]>([]);
-  const [recentTickets, setRecentTickets] = useState<CSTicket[]>([]);
-  const [openLive, setOpenLive] = useState<LiveState>('checking');
-  const [recentLive, setRecentLive] = useState<LiveState>('checking');
-  const recentFailed = recentLive === 'failed';
+  // 문의는 한 목록으로 모두 읽고 화면에서 가른다. 상태나 등록 시각으로 골라 읽으면 그 칸이 비었거나
+  // 다르게 적힌 문의가 말없이 빠지고, 목록을 둘로 나누면 한쪽만 끊겼을 때 끝난 문의가 되살아난다.
+  const [tickets, setTickets] = useState<CSTicket[]>([]);
+  const [csLive, setCsLive] = useState<LiveState>('checking');
   const [csReloadKey, setCsReloadKey] = useState(0);
-  const csTickets = useMemo(() => {
-    // 두 목록은 따로 끊길 수 있다. 끝났는지는 서버가 확인해 준 쪽만 믿고, 멈춘 목록의 옛 상태로 되살리지 않는다.
-    const recentOpen = recentTickets.filter((t) => t.status !== 'resolved');
-    const recentIds = new Set(recentTickets.map((t) => t.id));
-    const unresolved = openLive === 'live'
-      ? [...recentOpen.filter((t) => t.unmarked && recentLive === 'live'), ...openTickets]
-      : recentLive === 'live' ? [...openTickets.filter((t) => !recentIds.has(t.id)), ...recentOpen] : openTickets;
-    const openIds = new Set(unresolved.map((t) => t.id));
-    const resolved = recentTickets.filter((t) => t.status === 'resolved' && !openIds.has(t.id));
-    return [...unresolved, ...resolved].sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || (b.createdAt || 0) - (a.createdAt || 0));
-  }, [openTickets, recentTickets, openLive, recentLive]);
+  const { csTickets, openCount } = useMemo(() => {
+    const newest = (a: CSTicket, b: CSTicket) => (b.createdAt || 0) - (a.createdAt || 0);
+    const open = tickets.filter((t) => t.status !== 'resolved').sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || newest(a, b));
+    const resolved = tickets.filter((t) => t.status === 'resolved').sort(newest).slice(0, RESOLVED_SHOWN);
+    return { csTickets: [...open, ...resolved], openCount: open.length };
+  }, [tickets]);
 
   // 신규 티켓 모달
   const [showCsModal, setShowCsModal] = useState(false);
@@ -192,20 +178,12 @@ export default function ReviewManagement() {
   }, []);
 
   useEffect(() => {
-    const tickets = collection(db, 'cs_tickets');
-    const stopOpen = watchFresh(
-      query(tickets, where('status', 'in', [...OPEN_CS_STATUSES])),
-      (snap) => setOpenTickets(snap.docs.map((d) => toTicket(d.id, d.data()))),
-      setOpenLive,
-      (err) => console.error('[ReviewManagement] open cs_tickets listen error:', err),
+    return watchFresh(
+      collection(db, 'cs_tickets'),
+      (snap) => setTickets(snap.docs.map((d) => toTicket(d.id, d.data()))),
+      setCsLive,
+      (err) => console.error('[ReviewManagement] cs_tickets listen error:', err),
     );
-    const stopRecent = watchFresh(
-      query(tickets, orderBy('createdAt', 'desc'), limit(100)),
-      (snap) => setRecentTickets(snap.docs.map((d) => toTicket(d.id, d.data()))),
-      setRecentLive,
-      (err) => console.error('[ReviewManagement] recent cs_tickets listen error:', err),
-    );
-    return () => { stopOpen(); stopRecent(); };
   }, [csReloadKey]);
 
   async function createTicket() {
@@ -314,7 +292,7 @@ export default function ReviewManagement() {
           { label: '총 리뷰', value: reviewValue(totalReviews), color: 'text-blue-400' },
           { label: '평균 평점', value: reviewValue(avgAll), color: 'text-[#FBBF24]' },
           { label: '평가 기사', value: reviewValue(driverRatings.length), color: 'text-purple-400' },
-          { label: '끝나지 않은 문의', value: openLive === 'live' ? csTickets.filter((t) => t.status !== 'resolved').length : liveCount(openLive, 0), color: 'text-red-400' },
+          { label: '끝나지 않은 문의', value: csLive === 'live' ? openCount : liveCount(csLive, 0), color: 'text-red-400' },
         ].map((k, i) => (
           <div key={i} className="bg-[#181b22] border border-white/[0.08] rounded-xl p-3 text-center">
             <div className={`text-xl font-bold ${k.color}`}>
@@ -458,18 +436,18 @@ export default function ReviewManagement() {
           </div>
         </div>
 
-        {openLive !== 'failed' && !recentFailed && <StaleNote state={openLive === 'live' ? recentLive : openLive} hasOld={csTickets.length > 0} />}
-        {(openLive === 'failed' || recentFailed) && (
+        <StaleNote state={csLive} hasOld={csTickets.length > 0} />
+        {csLive === 'failed' && (
           <div role="alert" className="mb-3 rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-sm">
-            <p className="font-semibold text-rose-200">{openLive === 'failed' ? '끝나지 않은 문의를 불러오지 못했습니다.' : '최근 문의를 불러오지 못했습니다.'}</p>
-            <p className="mt-1 text-[13px] text-white/70">{openLive === 'failed' ? '문의가 없다는 뜻이 아닙니다.' : '방금 끝낸 문의가 아래에 없을 수 있습니다.'}</p>
-            <button type="button" onClick={() => { setOpenLive('checking'); setRecentLive('checking'); setCsReloadKey((key) => key + 1); }} className="mt-2 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">
+            <p className="font-semibold text-rose-200">예약 손님 문의를 불러오지 못했습니다.</p>
+            <p className="mt-1 text-[13px] text-white/70">{csTickets.length > 0 ? '아래는 예전에 받은 내용이라 지금과 다를 수 있습니다.' : '문의가 없다는 뜻이 아닙니다.'}</p>
+            <button type="button" onClick={() => { setCsLive('checking'); setCsReloadKey((key) => key + 1); }} className="mt-2 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">
               다시 불러오기
             </button>
           </div>
         )}
-        {csTickets.length === 0 ? (openLive !== 'live' || recentLive !== 'live' ? (
-          openLive !== 'failed' && !recentFailed && <p role="status" className="py-8 text-center text-sm text-slate-400">서버에 확인하는 중입니다.</p>
+        {csTickets.length === 0 ? (csLive !== 'live' ? (
+          csLive !== 'failed' && <p role="status" className="py-8 text-center text-sm text-slate-400">서버에 확인하는 중입니다.</p>
         ) : (
           <div className="text-center py-8 text-slate-400 text-xs bg-[#111318] rounded-lg">
             <AlertCircle className="w-8 h-8 mx-auto mb-2 opacity-30" />
@@ -479,17 +457,16 @@ export default function ReviewManagement() {
         )) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {(['open', 'in_progress', 'resolved'] as CSTicketStatus[]).map((status) => {
-              const tickets = csTickets.filter((t) => t.status === status);
-              const columnLive = status === 'resolved' ? recentLive : openLive;
+              const inColumn = csTickets.filter((t) => t.status === status);
               if (csFilter !== 'all' && csFilter !== status) return null;
               return (
                 <div key={status} className="space-y-2">
                   <div className="flex items-center gap-2 mb-2">
                     <span className={`w-2 h-2 rounded-full ${status === 'open' ? 'bg-red-400' : status === 'in_progress' ? 'bg-yellow-400' : 'bg-emerald-400'}`} />
                     <span className={`text-xs font-bold ${STATUS_STYLE[status].color}`}>{STATUS_STYLE[status].label}</span>
-                    <span className="text-xs text-slate-400 bg-gray-800 px-1.5 py-0.5 rounded">{columnLive === 'live' ? tickets.length : liveCount(columnLive, 0)}</span>
+                    <span className="text-xs text-slate-400 bg-gray-800 px-1.5 py-0.5 rounded">{csLive === 'live' ? inColumn.length : liveCount(csLive, 0)}</span>
                   </div>
-                  {tickets.map((t) => (
+                  {inColumn.map((t) => (
                     <div
                       key={t.id}
                       className={`p-3 bg-[#111318] rounded-lg border ${
@@ -522,7 +499,7 @@ export default function ReviewManagement() {
                         <span className="text-xs text-slate-400">{t.customer}</span>
                         {t.status !== 'resolved' && (
                           <button
-                            disabled={openLive !== 'live'}
+                            disabled={csLive !== 'live'}
                             onClick={() => advanceTicketStatus(t)}
                             className="disabled:opacity-40 min-h-[44px] px-2 -mr-2 text-[13px] font-semibold text-violet-200 hover:underline flex items-center gap-0.5"
                           >
@@ -537,8 +514,8 @@ export default function ReviewManagement() {
                       )}
                     </div>
                   ))}
-                  {tickets.length === 0 && csFilter === 'all' && (
-                    <div className="p-4 text-center text-slate-400 text-xs bg-[#111318] rounded-lg">{columnLive === 'live' ? '없음' : liveCount(columnLive, 0)}</div>
+                  {inColumn.length === 0 && csFilter === 'all' && (
+                    <div className="p-4 text-center text-slate-400 text-xs bg-[#111318] rounded-lg">{csLive === 'live' ? '없음' : liveCount(csLive, 0)}</div>
                   )}
                 </div>
               );

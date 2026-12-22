@@ -8,7 +8,7 @@ import { type CostRow, EMPTY_COST, enrichBooking, summarizeSettlement, DEFAULT_K
 import { adminErrorText } from '@/lib/adminErrorText';
 import { joinLive, liveCount, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
 import { StaleNote } from '@/components/admin/StaleNote';
-import { bookingCancelState } from '../../../api/_shared/booking-cancel-state.js';
+import { bookingState } from '../../../api/_shared/booking-state.js';
 
 interface BookingRow {
   bookingId: string;
@@ -41,17 +41,21 @@ export default function ProfitSettlement() {
   const [exporting, setExporting] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<CostRow>(EMPTY_COST);
+  // 고치기 시작할 때의 값. 저장할 때 이것과 달라진 칸만 보낸다.
+  const [editBase, setEditBase] = useState<CostRow>(EMPTY_COST);
   const [costsReloadKey, setCostsReloadKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const [bookings, setBookings] = useState<BookingRow[]>([]);
   const [costs, setCosts] = useState<Map<string, CostRow>>(new Map());
+  // 비용을 실제로 읽어 본 예약. 여기 없으면 비용이 0원인지 아직 안 읽은 것인지 모른다.
+  const [costsRead, setCostsRead] = useState<Set<string>>(new Set());
   const [loadedMonth, setLoadedMonth] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [month, setMonth] = useState(() => formatYM(new Date()));
   // 예약과 비용을 둘 다 서버에서 확인해야 손익을 말하고, 비용 입력과 회계 엑셀을 연다.
   const [bookingsLive, setBookingsLive] = useState<LiveState>('checking');
   const [costsLive, setCostsLive] = useState<LiveState>('checking');
-  const live = joinLive(bookingsLive, costsLive);
+  const live = joinLive(bookingsLive, costsLive, bookings.every((b) => costsRead.has(b.bookingId)) ? 'live' : 'checking');
   const [requestedMonth, setRequestedMonth] = useState(month);
   if (requestedMonth !== month) {
     setRequestedMonth(month);
@@ -102,7 +106,8 @@ export default function ProfitSettlement() {
         snap.forEach((d) => {
           const data = d.data();
           // 실제로 취소·환불된 예약만 뺀다. 캘린더 표시만 취소인 예약은 받은 돈이 그대로 있다.
-          if (bookingCancelState(data) === 'cancelled') return;
+          const { status: shown, check } = bookingState(data);
+          if (shown === 'cancelled' && !check) return;
           list.push({
             bookingId: d.id,
             tourName: data.productType || '예약',
@@ -112,7 +117,7 @@ export default function ProfitSettlement() {
             // 회계 엑셀용 거래일 환율/원화 (capturePaypalOrder.js 저장값, PR #425). 없으면 export 가 현재 환율로 추정.
             capturedExchangeRate: Number(data.capturedExchangeRate) || undefined,
             amountKRW: Number(data.amountKRW) || undefined,
-            status: data.adminStatus || data.status || '',
+            status: check === 'calendar' ? '취소 처리 확인 필요' : check === 'refund' ? '환불·취소 확인 필요' : data.adminStatus || data.status || '',
             paymentMethod: data.paymentMethod || 'PayPal',
           });
         });
@@ -161,6 +166,7 @@ export default function ProfitSettlement() {
         });
       });
       setCosts(next);
+      setCostsRead(new Set(ids));
       setCostsLive('live');
     }).catch((err) => {
       // 비용을 못 읽었는데 0원으로 계산하면 순이익이 부풀고, 저장된 비용을 0으로 덮어쓸 수 있다.
@@ -182,21 +188,27 @@ export default function ProfitSettlement() {
   const { totalRev, totalCost, totalProfit, avgMargin } = summarizeSettlement(enriched);
 
   function startEdit(bookingId: string) {
-    setEditDraft(costs.get(bookingId) || { ...EMPTY_COST });
+    if (live !== 'live') return;
+    const base = { ...EMPTY_COST, ...costs.get(bookingId) };
+    setEditBase(base);
+    setEditDraft(base);
     setEditingId(bookingId);
   }
 
   async function saveCosts(bookingId: string) {
+    // 손대지 않은 칸은 보내지 않는다. 화면이 옛 값이나 0을 들고 있어도 저장된 기사비를 덮지 않게.
+    const changed = Object.fromEntries((Object.keys(editDraft) as (keyof CostRow)[]).filter((key) => editDraft[key] !== editBase[key]).map((key) => [key, editDraft[key]]));
+    if (Object.keys(changed).length === 0) { setEditingId(null); return; }
     setSaving(true);
     try {
       await setDoc(doc(db, 'booking_costs', bookingId), {
-        ...editDraft,
+        ...changed,
         updatedAt: serverTimestamp(),
       }, { merge: true });
-      const next = new Map(costs);
-      next.set(bookingId, { ...editDraft });
-      setCosts(next);
+      setCosts((now) => new Map(now).set(bookingId, { ...EMPTY_COST, ...now.get(bookingId), ...changed }));
       setEditingId(null);
+      // 저장 전에 떠난 조회가 늦게 와서 옛 값을 보이지 않도록 다시 읽는다.
+      setCostsReloadKey((key) => key + 1);
     } catch (err) {
       console.error('[ProfitSettlement] save error:', err);
       alert('저장 실패: ' + (err instanceof Error ? err.message : 'unknown'));

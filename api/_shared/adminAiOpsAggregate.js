@@ -7,8 +7,8 @@
  */
 
 import { HELD_ORPHAN_AGE_MS } from './payment-fulfillment-recovery.js';
-import { bookingCancelState } from './booking-cancel-state.js';
-import { OPEN_CS_STATUSES } from './cs-ticket-status.js';
+import { bookingCancelState, bookingState } from './booking-state.js';
+import { isCsTicketOpen } from './cs-ticket-status.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const OPEN_INQUIRY_STATUSES = new Set(['new', 'pending']);
@@ -132,7 +132,7 @@ function reservationAction({ sourceSystem, raw, reservationStatus, tripAtMs, now
       actionRequired: true,
     };
   }
-  if (status === 'refund_failed' || status === 'refund_requested' || status === 'cancel_requested') {
+  if (bookingState({ status }).check === 'refund') {
     return { priority: 'P0', nextAction: '환불·취소 상태 확인', actionRequired: true };
   }
   // 캘린더에서 취소로 바꿨지만 실제 취소·환불은 되지 않은 예약. 지난 여행은 되돌릴 일이 아니라 뺀다.
@@ -290,7 +290,7 @@ function csPriority(raw, open, hours) {
 export function normalizeCsTicket(id, raw = {}, nowMs = Date.now()) {
   const status = lower(raw.status) || 'open';
   const createdAtMs = toMillis(raw.createdAt);
-  const open = OPEN_CS_STATUSES.includes(status);
+  const open = isCsTicketOpen(raw.status);
   const hours = ageHours(createdAtMs, nowMs);
   return {
     workItemId: `cs_tickets:${clean(id)}`,

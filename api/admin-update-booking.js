@@ -31,6 +31,7 @@
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
+import { bookingState } from './_shared/booking-state.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { sendDispatchToDriver } from './_shared/dispatch-helpers.js';
 import { notify } from './_shared/notify.js';
@@ -109,7 +110,7 @@ export default async function handler(req, res) {
         res.writeHead(404, JSON_HEADERS);
         return res.end(JSON.stringify(_err(`bookings/${orderID} not found`, 'NOT_FOUND')));
       }
-      const booking = bookingSnap.data();
+      let booking = bookingSnap.data();
 
       // 2. 기사 조회 (active=true 검증)
       const driverSnap = await adminDb.collection('drivers').doc(String(driverChatId)).get();
@@ -151,7 +152,25 @@ export default async function handler(req, res) {
         updates.extraCost = Number.isFinite(n) ? n : 0;
       }
 
-      await bookingRef.update(updates);
+      // 창을 열어 둔 사이 취소·환불됐을 수 있다. 저장하는 순간의 상태로 다시 확인하고, 막히면 기사에게도 보내지 않는다.
+      const refused = await adminDb.runTransaction(async (tx) => {
+        const latest = await tx.get(bookingRef);
+        if (!latest.exists) return _err('예약을 찾을 수 없습니다. 삭제됐을 수 있습니다.', 'NOT_FOUND');
+        const current = latest.data();
+        const state = bookingState(current);
+        if (!state.canDispatch) {
+          return _err(state.status === 'cancelled' || state.check
+            ? '취소됐거나 취소·환불을 확인 중인 예약이라 배차하지 않았습니다.'
+            : '아직 확정되지 않은 예약이라 배차하지 않았습니다.', 'NOT_DISPATCHABLE');
+        }
+        booking = current;
+        tx.update(bookingRef, updates);
+        return null;
+      });
+      if (refused) {
+        res.writeHead(refused.code === 'NOT_FOUND' ? 404 : 409, JSON_HEADERS);
+        return res.end(JSON.stringify(refused));
+      }
 
       // 4. 기사봇으로 [수락/거절] 메시지 발송 (sendDispatchToDriver 재사용)
       // booking 데이터에 dispatchMemo 가 있으면 memo 필드에 합쳐서 전달
