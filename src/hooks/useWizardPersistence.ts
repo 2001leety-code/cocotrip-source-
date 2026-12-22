@@ -122,16 +122,19 @@ function safeWizardSetItem(type: string, payload: string): { ok: boolean; reason
  * Wizard state 변경마다 debounced localStorage 저장.
  * - 500ms 동안 추가 변경이 없으면 그제서야 write.
  * - 컴포넌트 unmount 시 pending timer cleanup (write 안 됨 — 직전 저장이 가장 최신).
+ * - enabled=false 면 저장하지 않는다 (손님이 아직 아무것도 안 고른 화면 — 차터, 2026-12-23).
  */
 export function useWizardPersistence<T>(
   type: string,
   values: T,
   step: number,
+  enabled: boolean = true,
 ): void {
   useEffect(() => {
+    if (!enabled) return;
     const t = window.setTimeout(() => saveWizardSnapshot(type, values, step), DEBOUNCE_MS);
     return () => window.clearTimeout(t);
-  }, [type, values, step]);
+  }, [type, values, step, enabled]);
 }
 
 /** 바로 저장(디바운스 없음). 페이지를 곧 새로 불러야 할 때 입력을 남기는 용도(2026-12-14 추정가 동의 판 갱신). */

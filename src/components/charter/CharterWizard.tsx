@@ -3,6 +3,7 @@
 // 2026-05-10 (B9-35 잔여): wizard 진행 자동 저장 + 24h 이내 재진입 시 ResumeWizardModal.
 import { lazy, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { isOldConcertLink } from './charterQueryPrefill';
+import { hasCharterChoices } from './charterSnapshotContent';
 import { ChevronLeft, ChevronRight, Clock3, CreditCard, Loader2, MapPin, ShieldCheck, Sparkles } from 'lucide-react';
 import { CocoStepper } from '@/components/coco/CocoUI';
 import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
@@ -173,8 +174,10 @@ function clearInvalidEndDate(s: WizardState): WizardState {
 }
 
 // 2026-12-20: 이제 안 파는 K-pop 셔틀로 저장된 견적은 이어 갈 상품이 없다 → 없는 것으로 본다(새 값이 곧 덮는다).
+// 2026-12-23: 처음 값(2명)뿐인 저장본도 이어 갈 것이 없다 → 창을 띄우지 않는다.
 function loadCharterSnapshot() {
   const snap = loadWizardSnapshot<CharterSnapshotValues>('charter');
+  if (!hasCharterChoices(snap?.values?.state, snap?.values?.manualKm)) return null;
   return (snap?.values?.state?.service as string | undefined) === 'kpop_shuttle' ? null : snap;
 }
 
@@ -190,12 +193,13 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
     return loadCharterSnapshot()?.step || 1;
   }, [initialState]);
 
-  const [state, setState] = useState<WizardState>(() => {
+  const [startState] = useState<WizardState>(() => {
     const filtered = Object.fromEntries(
       Object.entries(initialState ?? {}).filter(([, v]) => v !== undefined),
     );
     return clearInvalidEndDate({ ...INITIAL_WIZARD_STATE, ...filtered });
   });
+  const [state, setState] = useState<WizardState>(startState);
   const [currentStep, setCurrentStep] = useState(1);
   // user — 6단계 가입 유도 카드 노출 판단(!user) + 프로필 prefill. (구 로그인 게이트는 2026-06-19 제거)
   const { user } = useAuth();
@@ -245,12 +249,18 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
   // 2026-07-26: 위 prefill 이 읽는 값을 쓰는 코드가 없어 매 예약마다 재입력이었다 → 저장 배선.
   useProfileContactSync(state.customerPhone);
 
+  // 2026-12-23: 손님이 뭔가 고르거나 다음 단계로 간 뒤부터 저장한다. 한 번 시작하면 고른 것을 다시 지워도
+  //   계속 저장한다 — 지우기 전 저장본이 남아 다음에 창으로 뜨지 않게.
+  const [started, setStarted] = useState(false);
+  if (!started && (currentStep > 1 || hasCharterChoices(state, manualKm, startState))) setStarted(true);
+
   // Resume modal 활성 시 'charter_paused' namespace 로 저장 → 사용자가 '새로 시작'
   // 누르기 전까지 원본 snapshot 유지. WizardForm/index.tsx 와 동일 패턴.
   useWizardPersistence<CharterSnapshotValues>(
     resumeOpen ? 'charter_paused' : 'charter',
     { state: clearInvalidEndDate(state), manualKm },
     currentStep,
+    started,
   );
 
   // Resume modal summary — origin → service → destination · pax 압축. snapshot 의 핵심만.

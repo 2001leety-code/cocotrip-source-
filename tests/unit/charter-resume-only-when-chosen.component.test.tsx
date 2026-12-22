@@ -1,0 +1,187 @@
+// @vitest-environment jsdom
+// 2026-12-23 운영자 신고: /charter 를 열어만 봐도 다음에 "Continue where you left off? You filled out: 2 pax" 창이 떴다.
+//   손님이 직접 고른 것이 있을 때만 저장하고, 있을 때만 창을 띄운다.
+import React, { Suspense } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { WizardState } from '../../src/components/charter/types';
+
+const fixture = vi.hoisted(() => ({
+  profile: null as null | { name: string; phone: string; countryCode: string },
+}));
+
+vi.mock('@/hooks/useQuoteCalculator', () => ({
+  useQuoteCalculator: () => ({ quote: null, loading: false, geocodingFailed: false, distanceSource: null }),
+}));
+vi.mock('@/lib/charterRouteKm', () => ({ useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }) }));
+vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
+vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => ({ profile: fixture.profile }) }));
+vi.mock('@/hooks/useProfileContactSync', () => ({ useProfileContactSync: vi.fn() }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: vi.fn() }));
+vi.mock('../../src/components/charter/useCharterFunnelTracking', () => ({ useCharterFunnelTracking: vi.fn() }));
+vi.mock('../../src/components/coco/CocoUI', () => ({ CocoStepper: () => null }));
+vi.mock('../../src/components/ResumeWizardModal', () => ({
+  ResumeWizardModal: ({ open, summary, onContinue, onRestart }: {
+    open: boolean; summary?: string; onContinue: () => void; onRestart: () => void;
+  }) => open
+    ? (
+      <div>
+        <p data-testid="resume-summary">{summary}</p>
+        <button type="button" onClick={onContinue}>Continue</button>
+        <button type="button" onClick={onRestart}>Start over</button>
+      </div>
+    )
+    : null,
+}));
+vi.mock('../../src/components/charter/Step1Origin', () => ({
+  Step1Origin: ({ state, patch }: { state: WizardState; patch: (p: Partial<WizardState>) => void }) => (
+    <div>
+      <p>Origin: {state.origin || 'none'} / Guest: {state.customerName || 'none'}</p>
+      <button type="button" onClick={() => patch({ origin: 'ICN' })}>Pick ICN</button>
+      <button type="button" onClick={() => patch({ origin: undefined })}>Clear origin</button>
+    </div>
+  ),
+}));
+
+const { CharterWizard } = await import('../../src/components/charter/CharterWizard');
+const { hasCharterChoices } = await import('../../src/components/charter/charterSnapshotContent');
+const { INITIAL_WIZARD_STATE } = await import('../../src/components/charter/types');
+
+const KEY = 'cocotrip:wizard:charter';
+const saved = () => {
+  const raw = localStorage.getItem(KEY);
+  return raw ? (JSON.parse(raw) as { values: { state: WizardState; manualKm: number | null }; step: number }) : null;
+};
+const store = (state: unknown, step = 1) =>
+  localStorage.setItem(KEY, JSON.stringify({ values: { state, manualKm: null }, step, ts: Date.now() }));
+const wait = () => act(() => { vi.advanceTimersByTime(1000); });
+const open = (props: React.ComponentProps<typeof CharterWizard> = {}) =>
+  render(<Suspense fallback={null}><CharterWizard {...props} /></Suspense>);
+const resumeAsked = () => screen.queryByTestId('resume-summary') !== null;
+
+beforeEach(() => {
+  localStorage.clear();
+  fixture.profile = null;
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe('차터 이어하기 창 — 고른 것이 있을 때만', () => {
+  it('열어만 보고 나간 손님: 저장도 없고, 다시 와도 창이 없다', () => {
+    open();
+    wait();
+    expect(saved()).toBeNull();
+    cleanup();
+
+    open();
+    expect(resumeAsked()).toBe(false);
+  });
+
+  it('프로필이 이름·전화번호를 저절로 채운 것만으로는 저장하지 않는다', () => {
+    fixture.profile = { name: 'Fixture Guest', phone: '010-0000-0000', countryCode: 'KR' };
+    open();
+    expect(screen.getByText('Origin: none / Guest: Fixture Guest')).toBeTruthy();
+    wait();
+    expect(saved()).toBeNull();
+  });
+
+  it('이미 브라우저에 남은 "2명뿐인" 옛 저장본은 창 없이 넘어간다', () => {
+    store(INITIAL_WIZARD_STATE);
+    open();
+    expect(resumeAsked()).toBe(false);
+    cleanup();
+
+    store({ ...INITIAL_WIZARD_STATE, endDate: '', customerName: 'Fixture Guest', customerPhone: '+821000000000' });
+    open();
+    expect(resumeAsked()).toBe(false);
+  });
+
+  it('고르던 손님: 저장되고, 다시 오면 묻고, 이어서 하면 고른 것이 돌아온다', () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick ICN' }));
+    wait();
+    expect(saved()?.values.state.origin).toBe('ICN');
+    cleanup();
+
+    open();
+    expect(resumeAsked()).toBe(true);
+    wait();
+    expect(saved()?.values.state.origin).toBe('ICN'); // 묻는 동안 저장본을 덮지 않는다
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByText('Origin: ICN / Guest: none')).toBeTruthy();
+    wait();
+    expect(saved()?.values.state.origin).toBe('ICN');
+  });
+
+  it('새로 시작을 누르고 나가면 다음에 다시 묻지 않는다', () => {
+    store({ ...INITIAL_WIZARD_STATE, origin: 'ICN' });
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Start over' }));
+    wait();
+    expect(saved()).toBeNull();
+  });
+
+  it('골랐다가 도로 지우면 지우기 전 저장본으로 묻지 않는다', () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick ICN' }));
+    wait();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear origin' }));
+    wait();
+    cleanup();
+
+    open();
+    expect(resumeAsked()).toBe(false);
+  });
+
+  it('링크가 미리 채운 화면을 보기만 하면, 전에 고르던 저장본을 덮지 않는다', () => {
+    store({ ...INITIAL_WIZARD_STATE, origin: 'GMP', service: 'day_tour' }, 3);
+    open({ initialState: { service: 'airport_transfer', destinationKey: 'seoul-central' } });
+    wait();
+    expect(saved()?.values.state.origin).toBe('GMP');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pick ICN' }));
+    wait();
+    expect(saved()?.values.state).toMatchObject({ origin: 'ICN', service: 'airport_transfer' });
+  });
+});
+
+describe('hasCharterChoices', () => {
+  const withInitial = (p: Partial<WizardState>): WizardState => ({ ...INITIAL_WIZARD_STATE, ...p });
+
+  it.each<[string, Partial<WizardState>]>([
+    ['출발지', { origin: 'ICN' }],
+    ['서비스', { service: 'day_tour' }],
+    ['목적지', { destinationKey: 'dmz' }],
+    ['날짜', { startDate: '2099-09-01' }],
+    ['픽업 시각', { pickupTime: '10:30' }],
+    ['인원', { paxCount: 3, adultCount: 3 }],
+    ['같은 2명이라도 어른 1·아이 1', { adultCount: 1, childCount: 1 }],
+    ['차량', { vehicle: 'staria' }],
+    ['옵션', { options: { childSeat: true } }],
+    ['공항 정보', { airport: { terminal: 'T1' } }],
+  ])('%s 를 바꾸면 고른 것이다', (_name, p) => {
+    expect(hasCharterChoices(withInitial(p), null)).toBe(true);
+  });
+
+  it('직접 넣은 거리도 고른 것이다', () => {
+    expect(hasCharterChoices(INITIAL_WIZARD_STATE, 120)).toBe(true);
+  });
+
+  it.each<[string, Partial<WizardState>]>([
+    ['처음 값 그대로', {}],
+    ['비어 있는 칸', { origin: undefined, endDate: '', waypoints: [] }],
+    ['꺼 둔 옵션', { options: { night: false, childSeat: false }, airport: { luggage: { small: 0 } } }],
+    ['프로필이 채운 이름·전화번호', { customerName: 'Fixture Guest', customerPhone: '+821000000000' }],
+  ])('%s 는 고른 것이 아니다', (_name, p) => {
+    expect(hasCharterChoices(withInitial(p), null)).toBe(false);
+  });
+
+  it('저장본이 없거나 깨졌으면 고른 것이 없다', () => {
+    expect(hasCharterChoices(null, null)).toBe(false);
+    expect(hasCharterChoices(undefined, undefined)).toBe(false);
+  });
+});
