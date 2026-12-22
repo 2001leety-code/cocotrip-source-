@@ -24,7 +24,7 @@ import { bookingVehicleFromSnapshot } from './_shared/charter-extras.js';
 import { concertVanBookingFields, concertVanChargeRefusal } from './_shared/concert-van.js';
 import { loadConcerts } from './_shared/concert-list.js';
 import {
-  isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, guestLaterAnswer, findLaterPaidOrder, lockPaymentStatus, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
+  isSameOrderProven, isOtherMember, mustHideContact, mayShowOrderDetails, withoutOrderDetails, findLaterPaidOrder, lockPaymentStatus, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, recordTerminalBeforeRefund, markRefundCompleted, provenFullRefundID,
   makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
@@ -488,8 +488,8 @@ export default async function handler(req, res) {
         }).catch(() => {});
       }
       res.writeHead(out.status, JSON_CORS);
-      // 2026-12-22 Astra final review #6: an answer read back from the record goes through the same guest filter as a replay.
-      return res.end(JSON.stringify(isGuestOrder(_recoverySnapshot, null) ? guestLaterAnswer(out.body) : out.body));
+      // 2026-12-22 Astra final review #6 / extra review #2: an answer read back from the record goes through the same filter as a replay.
+      return res.end(JSON.stringify(mayShowOrderDetails({ snapshot: _recoverySnapshot, askerUid: _askerUid, later: true }) ? out.body : withoutOrderDetails(out.body)));
     };
     if (acquired.kind === 'absent') return answerAbsent();
     if (acquired.kind === 'unauthorized') {
@@ -515,9 +515,9 @@ export default async function handler(req, res) {
           replayBody = { ...replayBody, orderID, finalized: true, paymentStatus: 'REFUNDED', refundID: proof.refundIDs.join('+') };
         }
       }
-      // 2026-12-22 Astra 3rd review #2, final review #5: a guest order asked again (a shared browser's next visitor may ask) has no
-      //   amount, contact or refund details.
-      if (isGuestOrder(_recoverySnapshot, acquired.lock.intent)) replayBody = guestLaterAnswer(replayBody);
+      // 2026-12-22 Astra 3rd review #2, final review #5, extra review #2: an order asked again (a shared browser's next visitor, or
+      //   another member, may ask) has no amount, contact or refund details unless the order's own member asks.
+      if (!mayShowOrderDetails({ snapshot: _recoverySnapshot, askerUid: _askerUid, later: true })) replayBody = withoutOrderDetails(replayBody);
       res.writeHead(stored.status || 200, JSON_CORS);
       return res.end(JSON.stringify(replayBody));
     }
@@ -1423,8 +1423,9 @@ export default async function handler(req, res) {
               await updateAttempt(attempt, { finalOutcome: refundOk ? 'promo_refunded' : 'promo_refund_pending', finalResponse: { status: 409, body: refundedBody } }).catch(() => {});
             }
             res.writeHead(409, JSON_CORS);
-            // 2026-12-22 Astra final review #5: a guest order's refund told to a later request carries no refund details.
-            return res.end(JSON.stringify(attempt.recovering && isGuestOrder(_recoverySnapshot, intent) ? guestLaterAnswer(answerBody) : answerBody));
+            // 2026-12-22 Astra final review #5 / extra review #2: a refund told to anyone but the one who may see the order's details
+            //   carries no refund details.
+            return res.end(JSON.stringify(mayShowOrderDetails({ snapshot: _recoverySnapshot, askerUid: _askerUid, later: attempt.recovering }) ? answerBody : withoutOrderDetails(answerBody)));
           }
           await markStage('promo', { state: 'completed', code: upper, ok: !!(promoResult && promoResult.ok), crashed: promoResult === null }).catch(() => {});
         } else {
@@ -1499,6 +1500,7 @@ export default async function handler(req, res) {
     }
 
     // 4. 결제·예약 확정 응답. 후속 실패는 durable queue가 별도로 재처리한다.
+    const _showDetails = mayShowOrderDetails({ snapshot: _recoverySnapshot, askerUid: _askerUid, later: attempt.recovering });
     const successBody = _ok({
       orderID,
       // 2026-12-11 ①: cleaned booker (form) values for the confirmation screen ('' → screen shows the payer).
@@ -1506,15 +1508,15 @@ export default async function handler(req, res) {
       //   2026-12-20: a member's contact data goes to that member's verified sign-in only.
       //   Concert van made signed out: who paid is not kept, so only the first answer to the browser that ordered shows the payer.
       //   2026-12-22 (Astra re-review #5): the same for every product — a guest order's contact goes to the first answer only.
-      ...(mustHideContact(_recoverySnapshot, _askerUid, intent) || (_snapVan && !_snapOwnerUid && (attempt.recovering || !_sameOrderProven))
-        || (isGuestOrder(_recoverySnapshot, intent) && attempt.recovering) ? {} : {
+      //   2026-12-22 (Astra extra review #1·#2): only to whoever may see the order's details (mayShowOrderDetails).
+      ...(!_showDetails || mustHideContact(_recoverySnapshot, _askerUid, intent) || (_snapVan && !_snapOwnerUid && (attempt.recovering || !_sameOrderProven)) ? {} : {
         payerEmail,
         payerName,
         bookerName: joinContactName(bookerLastName, bookerFirstName),
         bookerEmail,
       }),
-      // 2026-12-22 Astra 3rd review #2: a guest order's later answer (another visitor of a shared browser may ask) has no amount.
-      ...(isGuestOrder(_recoverySnapshot, intent) && attempt.recovering ? {} : { amount }),
+      // 2026-12-22 Astra 3rd review #2: a later answer to anyone but the order's own member (another visitor may ask) has no amount.
+      ...(_showDetails ? { amount } : {}),
       currency: 'USD',
       ...(_snapProductType ? { productType: _snapProductType } : {}),
       processorOutcome: processorResult.outcome || 'retryable',

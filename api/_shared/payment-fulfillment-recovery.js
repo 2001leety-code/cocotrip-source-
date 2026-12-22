@@ -145,19 +145,31 @@ export function isGuestOrder(snapshot, intent) {
 }
 
 /*
- * 2026-12-22 Astra final review #5·#6: a guest order's LATER answers (a replay, a recovering request, an answer read back from the
- *   record) may reach the next visitor of a shared browser — the checkout cookie is the only proof a guest order has. Every such
- *   answer goes through this one function: it keeps what the screen needs to settle the order and drops what only the payer should
- *   see — no name or e-mail, no amount, no refund number or refund wording. A proven refund still ends the order on the screen
- *   (`closed: true`), with a plain "closed" line.
+ * 2026-12-22 Astra final review #5·#6 and extra review #1·#2: who may see an order's private details (payer / booker name and
+ *   e-mail, amount, refund number and wording) in an answer. A shared browser can pass from one visitor to the next at any moment,
+ *   and the checkout cookie proves only the browser, not the person.
+ *   - An order made by a member: only that member, proven by the sign-in, in every answer.
+ *   - An order made signed out: only the first answer of the request that charged it, and only while nobody is signed in — a member
+ *     who signed in on that window in the meantime may be someone else.
+ *   Every other answer goes through `withoutOrderDetails`.
  */
-const GUEST_HIDDEN_DATA = ['amount', 'payerEmail', 'payerName', 'bookerName', 'bookerEmail'];
-export function guestLaterAnswer(body) {
+export function mayShowOrderDetails({ snapshot, askerUid, later }) {
+  const owner = snapshot && snapshot.ownerUid;
+  if (owner) return !!askerUid && askerUid === owner;
+  return !later && !askerUid;
+}
+
+/*
+ * Keeps what the screen needs to settle the order and drops what only the payer should see: no name or e-mail, no amount, no refund
+ *   number or refund wording. A proven refund still ends the order on the screen (`closed: true`), with a plain "closed" line.
+ */
+const HIDDEN_ORDER_DATA = ['amount', 'payerEmail', 'payerName', 'bookerName', 'bookerEmail'];
+export function withoutOrderDetails(body) {
   if (!body || typeof body !== 'object') return body;
   const out = { ...body };
   if (out.data && typeof out.data === 'object') {
     const data = { ...out.data };
-    for (const key of GUEST_HIDDEN_DATA) delete data[key];
+    for (const key of HIDDEN_ORDER_DATA) delete data[key];
     out.data = data;
   }
   if (out.code === 'PROMO_LIMIT_EXCEEDED') {

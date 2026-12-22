@@ -82,7 +82,7 @@ describe('capturePaypalOrder — capture once, persist atomically, replay from s
     expect(effects.slotConfirm).not.toHaveBeenCalled();
     expect(db.rows.get(LOCK)).toMatchObject({ captureVerified: { captureID: 'CAP-1', amountMinor: 10000, currency: 'USD' }, intent: { body: { memo: 'ORIGINAL MEMO', userEmail: 'buyer@example.invalid' } } });
 
-    const retry = await call({ ...baseBody, memo: 'TAMPERED', userEmail: 'attacker@example.invalid', paxCount: 1 });
+    const retry = await call({ ...baseBody, memo: 'TAMPERED', userEmail: 'attacker@example.invalid', paxCount: 1 }, { cookie, authorization: 'Bearer owner-uid' }); // the order's own member (Astra extra review #2)
     expect(retry.status).toBe(200);
     expect(retry.body).toMatchObject({ ok: true, finalized: true, data: { orderID: ORDER, amount: '100.00', currency: 'USD' } });
     expect(provider.calls).toHaveLength(1); // stored verified capture replayed — no second provider call
@@ -345,7 +345,7 @@ describe('capturePaypalOrder — promo refund terminal proof (releases the clien
     effects.promo.mockResolvedValue({ ok: false, code: 'PROMO_LIMIT_EXCEEDED', usedCount: 50, maxUses: 50 });
     effects.refund.mockResolvedValue(result);
     prep();
-    return call({ ...baseBody, promoCode: 'EARLY50' });
+    return call({ ...baseBody, promoCode: 'EARLY50' }, { cookie, authorization: 'Bearer owner-uid' }); // the order's own member
   }
 
   it('a proven full COMPLETED refund + confirmed booking transition answers the proof; the same-order replay returns the same proof', async () => {
@@ -360,7 +360,7 @@ describe('capturePaypalOrder — promo refund terminal proof (releases the clien
       fullRefundProof: { captureID: 'CAP-1', currency: 'USD', amountMinor: 10000, refundIDs: ['REF-1'], source: 'capture-auto', environment: 'live' },
     });
     expect(db.rows.get(LOCK)).toMatchObject({ finalOutcome: 'promo_refunded', finalResponse: { status: 409, body: { refundID: 'REF-1', finalized: true } } });
-    const replay = await call({ orderID: ORDER, reconcile: true });
+    const replay = await call({ orderID: ORDER, reconcile: true }, { cookie, authorization: 'Bearer owner-uid' });
     expect(replay.status).toBe(409);
     expect(replay.body).toEqual({ ...state.body, replayed: true });
     expect(effects.refund).toHaveBeenCalledTimes(1);
@@ -412,7 +412,7 @@ describe('capturePaypalOrder — promo refund terminal proof (releases the clien
     expect(first.status).toBe(409);
     expect(first.body).not.toHaveProperty('refundID');
     expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ status: 'REFUNDED', fullRefundProof: webhookProof });
-    const replay = await call({ orderID: ORDER, reconcile: true });
+    const replay = await call({ orderID: ORDER, reconcile: true }, { cookie, authorization: 'Bearer owner-uid' });
     expect(replay.status).toBe(409);
     expect(replay.body).toMatchObject({ code: 'PROMO_LIMIT_EXCEEDED', replayed: true, orderID: ORDER, finalized: true, paymentStatus: 'REFUNDED', refundID: 'WH-REF-1' });
     expect(effects.refund).toHaveBeenCalledTimes(1);
@@ -437,7 +437,7 @@ describe('capturePaypalOrder — finalized replay surfaces a strict full-refund 
     finalizedLock({ status: 409, body: PROMO_BODY });
     db.rows.set(`bookings/${ORDER}`, { status: 'REFUNDED', fullRefundProof: proof() });
     const before = JSON.stringify(db.rows.get(LOCK));
-    const replay = await call({ orderID: ORDER, reconcile: true });
+    const replay = await call({ orderID: ORDER, reconcile: true }, { cookie, authorization: 'Bearer owner-uid' });
     expect(replay.status).toBe(409);
     expect(replay.body).toEqual({ ...PROMO_BODY, replayed: true, orderID: ORDER, finalized: true, paymentStatus: 'REFUNDED', refundID: 'WH-REF-1' });
     expect(JSON.stringify(db.rows.get(LOCK))).toBe(before); // read-only
@@ -448,7 +448,7 @@ describe('capturePaypalOrder — finalized replay surfaces a strict full-refund 
   it('(b) a proof that does not describe this capture (amountMinor differs) ⇒ stored body replayed unchanged', async () => {
     finalizedLock({ status: 409, body: PROMO_BODY });
     db.rows.set(`bookings/${ORDER}`, { status: 'REFUNDED', fullRefundProof: proof({ amountMinor: 9000 }) });
-    const replay = await call({ orderID: ORDER, reconcile: true });
+    const replay = await call({ orderID: ORDER, reconcile: true }, { cookie, authorization: 'Bearer owner-uid' });
     expect(replay.status).toBe(409);
     expect(replay.body).toEqual({ ...PROMO_BODY, replayed: true });
   });
@@ -457,7 +457,7 @@ describe('capturePaypalOrder — finalized replay surfaces a strict full-refund 
     const confirmed = { ok: true, data: { orderID: ORDER, message: 'Booking confirmed.' } };
     finalizedLock({ status: 200, body: confirmed });
     db.rows.set(`bookings/${ORDER}`, { status: 'REFUNDED', fullRefundProof: proof() });
-    const replay = await call({ orderID: ORDER, reconcile: true });
+    const replay = await call({ orderID: ORDER, reconcile: true }, { cookie, authorization: 'Bearer owner-uid' });
     expect(replay.status).toBe(200);
     // The stored record is not rewritten; the answer only names the order's product (2026-12-22, Astra re-review #6).
     expect(replay.body).toEqual({ ...confirmed, data: { ...confirmed.data, productType: 'airport_seoul_central' }, replayed: true });
@@ -465,7 +465,7 @@ describe('capturePaypalOrder — finalized replay surfaces a strict full-refund 
 
   it('(d) no proof (no booking doc) ⇒ stored promo body replayed unchanged', async () => {
     finalizedLock({ status: 409, body: PROMO_BODY });
-    const replay = await call({ orderID: ORDER, reconcile: true });
+    const replay = await call({ orderID: ORDER, reconcile: true }, { cookie, authorization: 'Bearer owner-uid' });
     expect(replay.status).toBe(409);
     expect(replay.body).toEqual({ ...PROMO_BODY, replayed: true });
   });
@@ -742,5 +742,36 @@ describe('capturePaypalOrder — Astra final review (c25073c): a check that may 
     expect(check.body).toMatchObject({ ok: true, finalized: true, data: { orderID: ORDER } });
     expect(check.body.data).not.toHaveProperty('amount');
     expect(JSON.stringify(check.body)).not.toContain('p@example.invalid');
+  });
+});
+
+describe('capturePaypalOrder — Astra extra review (36fd979): who sees an order\'s details', () => {
+  it('#2 member A\'s order checked by member B on the same browser: no amount, name or e-mail', async () => {
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    expect((await call(baseBody, { cookie, authorization: 'Bearer owner-uid' })).status).toBe(200);
+    const other = await call({ orderID: ORDER, reconcile: true }, { cookie, authorization: 'Bearer member-b' });
+    expect(other.body).toMatchObject({ ok: true, finalized: true, data: { orderID: ORDER } });
+    expect(JSON.stringify(other.body)).not.toMatch(/100\.00|payer@example|Pay Er/);
+    const own = await call({ orderID: ORDER, reconcile: true }, { cookie, authorization: 'Bearer owner-uid' });
+    expect(own.body.data).toMatchObject({ amount: '100.00' });
+  });
+  it('#2 member A\'s refunded order checked by member B: no refund number or refund words, the order still ends', async () => {
+    db.rows.set(LOCK, {
+      status: 'captured', flow: 'single', environment: 'live', requestKey: `${ORDER}-cap`, captureState: 'captured', bookingDurable: true, claimUntil: 0,
+      intent: { body: { ...baseBody, promoCode: 'EARLY50' }, uid: 'owner-uid', coupon: null, discountV2: false },
+      captureVerified: { captureID: 'CAP-1', amountValue: '100.00', amountMinor: 10000, currency: 'USD', pending: false, payerEmail: 'p@example.invalid', payerName: 'P', orderStatus: 'COMPLETED' },
+      finalized: true,
+      finalResponse: { status: 409, body: { ok: false, code: 'PROMO_LIMIT_EXCEEDED', error: 'Your payment has been refunded.', orderID: ORDER, finalized: true, paymentStatus: 'REFUNDED', refundID: 'R-1' } },
+    });
+    const other = await call({ orderID: ORDER, reconcile: true }, { cookie, authorization: 'Bearer member-b' });
+    expect(other.body).toMatchObject({ closed: true, finalized: true });
+    expect(JSON.stringify(other.body)).not.toMatch(/R-1|refund|REFUNDED/i);
+  });
+  it('#1 a guest order charged while someone is signed in on that window: the answer carries no name or e-mail', async () => {
+    db.rows.set(`paypal_order_snapshots/${ORDER}`, { ...db.rows.get(`paypal_order_snapshots/${ORDER}`), ownerUid: null });
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    const first = await call(baseBody, { cookie, authorization: 'Bearer member-b' });
+    expect(first.status).toBe(200);
+    expect(JSON.stringify(first.body)).not.toMatch(/payer@example|Pay Er|100\.00/);
   });
 });

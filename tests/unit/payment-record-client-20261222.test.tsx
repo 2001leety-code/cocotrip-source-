@@ -30,7 +30,10 @@ vi.mock('@/lib/charterExtras', () => ({ charterOptionsBody: (o: unknown) => o })
 vi.mock('@/lib/tourSlotBooking', () => ({ tourSlotBody: () => ({}), SLOT_REJECT_LABELS: { en: { SLOT_FULL: 'full', DATE_UNAVAILABLE: 'unavailable' } } }));
 vi.mock('@/lib/aiPlannerPrice', () => ({ fillPrice: (s: string) => s }));
 vi.mock('@/lib/charterUsd', () => ({ charterCheckoutExpectedUsd: () => undefined, charterUsdFromKrw: () => 100 }));
-vi.mock('@/components/GuestSignupNudge', () => ({ GuestSignupNudge: () => null }));
+vi.mock('@/components/GuestSignupNudge', async () => {
+  const R = await import('react');
+  return { GuestSignupNudge: ({ onGoogleLogin }: { onGoogleLogin: () => void }) => R.createElement('button', { onClick: onGoogleLogin }, 'SIGN UP HERE') };
+});
 vi.mock('../../src/components/PayPalQrPanel', async () => {
   const R = await import('react');
   return { PayPalQrPanel: () => R.createElement('div', null, 'QR PANEL') };
@@ -580,5 +583,51 @@ describe('Astra final review #7·#8: records', () => {
     act(() => { result.current.clearRecovery('ORD-A'); });
     expect(localStorage.getItem(`${recoveryKey('single')}:ORD-A`)).toBeNull();
     expect(result.current.recovery).toMatchObject({ orderID: 'ORD-B' });
+  });
+});
+
+/*
+ * 2026-12-22 Astra extra review (36fd979) #1. Fails on 36fd979.
+ */
+describe('Astra extra review #1: a guest\'s result and someone who signs in on the window', () => {
+  const guestPays = async () => {
+    route(() => createOk, () => ({ ok: true, finalized: true, data: { orderID: 'ORD-NEW', amount: '100.00', productType: 'airport_seoul_central', payerName: 'Pay Er', payerEmail: 'payer@example.invalid' } }));
+    const view = render(<Button />);
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    await act(() => buttons[0].onApprove({ orderID: 'ORD-NEW' }));
+    expect(screen.getByRole('dialog').textContent).toContain('payer@example.invalid');
+    return view;
+  };
+  it('someone signs in from elsewhere on the page: the name, e-mail, number and amount go', async () => {
+    const view = await guestPays();
+    mocks.user = { uid: 'B' }; mocks.auth.currentUser = { uid: 'B' };
+    view.rerender(<Button />);
+    const text = screen.getByRole('dialog').textContent || '';
+    expect(text).not.toMatch(/Pay Er|payer@example\.invalid|ORD-NEW|\$100\.00/);
+  });
+  it('the guest signs up from this confirmation screen: they keep seeing their result', async () => {
+    const view = await guestPays();
+    fireEvent.click(screen.getByText('SIGN UP HERE'));
+    mocks.user = { uid: 'NEW' }; mocks.auth.currentUser = { uid: 'NEW' };
+    view.rerender(<Button />);
+    expect(screen.getByRole('dialog').textContent).toContain('payer@example.invalid');
+    expect(screen.getByRole('dialog').textContent).toContain('ORD-NEW');
+  });
+  it('someone signed in before the answer came: the guest\'s name and e-mail are not shown to them', async () => {
+    let answer: (value: unknown) => void = () => {};
+    mocks.authFetch.mockImplementation(async (url: string) => url === '/api/createPaypalOrder'
+      ? { ok: true, status: 200, json: async () => createOk }
+      : new Promise((resolve) => { answer = resolve; }));
+    const view = render(<Button />);
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    mocks.user = { uid: 'B' }; mocks.auth.currentUser = { uid: 'B' };
+    view.rerender(<Button />);
+    const done = act(() => buttons[0].onApprove({ orderID: 'ORD-NEW' }));
+    await waitFor(() => expect(mocks.authFetch).toHaveBeenCalledTimes(2));
+    answer({ ok: true, status: 200, json: async () => ({ ok: true, finalized: true, data: { orderID: 'ORD-NEW', amount: '100.00', productType: 'airport_seoul_central', payerName: 'Pay Er', payerEmail: 'payer@example.invalid' } }) });
+    await done;
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/Pay Er|payer@example\.invalid/);
   });
 });

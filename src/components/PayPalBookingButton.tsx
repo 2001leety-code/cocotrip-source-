@@ -169,8 +169,10 @@ export interface ConcertVanPayState { open: boolean; locked: boolean; krw: numbe
 
 interface SuccessData {
   askedAs: string | null; // member who asked for this answer
-  /** 2026-12-22 Astra 3rd review #2·#3: the order was made on this page (else it came back from a stored record). */
+  /** 2026-12-22 Astra 3rd review #2·#3: the order was made on this page by the one who asked (else it came back from a record). */
   madeHere: boolean;
+  /** Astra extra review #1: the order was made on this page at all (by whoever). */
+  madeOnPage: boolean;
   /** The dates this page ordered with (never the form's current dates). */
   dates: { start: string; end: string } | null;
   ride?: PickupRide | null;
@@ -374,7 +376,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         await onPaymentSuccess(orderID);
         return;
       }
-      setSuccessData({ askedAs, madeHere: madeByAsker(orderID, askedAs), dates: madeHereRef.current.get(orderID) || null, orderID, payerName: result.payerName || '', payerEmail: result.payerEmail || '', bookerName: result.bookerName || '', bookerEmail: result.bookerEmail || '', amount: result.amount || '', ride: concertVan && !facts.length ? null : pickupForOrder(pickupRef.current, orderID), facts, productType });
+      setSuccessData({ askedAs, madeHere: madeByAsker(orderID, askedAs), madeOnPage: madeHereRef.current.has(orderID), dates: madeHereRef.current.get(orderID) || null, orderID, payerName: result.payerName || '', payerEmail: result.payerEmail || '', bookerName: result.bookerName || '', bookerEmail: result.bookerEmail || '', amount: result.amount || '', ride: concertVan && !facts.length ? null : pickupForOrder(pickupRef.current, orderID), facts, productType });
       setShowSuccess(true); setShowPaypal(false); setRateInfo(null);
       return;
     }
@@ -454,6 +456,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   // 게스트 → 회원 전환 넛지 (2026-08-19): 결제 성공 오버레이에서 same-email 가입 유도.
   //   핸들러 = 공용 훅 useGuestSignup (CartCheckout 성공 화면과 공유, 2026-10-24). 결제 로직과 별개 상태.
   const { signupLoading, signupError, handleGuestSignup } = useGuestSignup();
+  // 2026-12-22 Astra extra review #1: the order whose guest signed up from ITS confirmation screen (that guest keeps seeing it).
+  const signedUpForRef = useRef<string | null>(null);
 
   // ── Promo code state ──────────────────────────────────────────────
   const [promoCode,     setPromoCode]     = useState('');
@@ -1197,10 +1201,16 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
 
   if (showSuccess && successData) {
     // A member's name and e-mail are for that member only: the account can change while the answer is on its way or the screen is open.
-    const contact = !successData.askedAs || successData.askedAs === currentUid() ? successData : null;
-    // 2026-12-22 Astra 3rd review #2·#3 and re-review #2: the full number, the amount and the date are shown only for an order made on
-    //   this page, and only to the member who asked (a switch of account while the answer was on its way hides them).
-    const details = !!contact && successData.madeHere;
+    // 2026-12-22 Astra 3rd review #2·#3, re-review #2 and extra review #1: the full number, amount and date are shown only for an
+    //   order made on this page, and only while the account is the one that made it and asked. A guest's result is hidden as soon as
+    //   someone signs in on this window, except the guest who signs up from this very screen. The name and e-mail follow the same
+    //   rule for an order made here; for an order that came back from a record they go to the member who asked only (the server sends
+    //   them to that order's own member alone).
+    const asker = successData.askedAs || '';
+    const now = currentUid() || '';
+    const sameAccount = asker === now || (!asker && signedUpForRef.current === successData.orderID);
+    const details = successData.madeHere && sameAccount;
+    const contact = (successData.madeOnPage ? details : !!asker && asker === now) ? successData : null;
     const bookedName = contact && (contact.bookerName || contact.payerName);
     const bookedEmail = contact && (contact.bookerEmail || contact.payerEmail);
     const CONFIRM_LABELS: Record<string, Record<string, string>> = {
@@ -1296,7 +1306,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
               <GuestSignupNudge
                 language={lang as Language}
                 email={contact ? contact.payerEmail || userEmail || null : null}
-                onGoogleLogin={handleGuestSignup}
+                onGoogleLogin={() => { signedUpForRef.current = successData.orderID; return handleGuestSignup(); }}
                 authLoading={signupLoading}
                 authError={signupError}
               />
