@@ -88,10 +88,12 @@ describe('서울 나이트투어 — 배차 글·배차 알림 = 집합 장소',
 
 describe('서울 나이트투어 — 기사 글 메모에서 손님 호텔 조각 빼기', () => {
   const MEMO = 'Tour: Seoul Night Tour | 2 pax | EN driver | Phone: +1 555 0100 | Pickup: L7 Myeongdong | Messenger: none | Notes: late flight';
-  it('자동 배차 글: 메모의 Pickup 조각만 빠지고 나머지는 그대로, 다른 상품 메모는 그대로', async () => {
+  // 2026-12-23: 수락 전 글이라 전화번호·메신저 조각도 빠진다(수락한 기사 글에는 나온다 — driver-offer-hides-guest-contact-20261223).
+  it('자동 배차 글: 메모의 Pickup 조각과 연락처가 빠지고 나머지는 그대로, 다른 상품은 Pickup 조각이 남는다', async () => {
     const t = await driverText({ ...BOOKING, product: 'tour_seoul_night', pickupLocation: 'L7 Myeongdong', memo: MEMO });
     expect(t).not.toContain('L7 Myeongdong');
-    expect(t).toContain('Phone: +1 555 0100 | Messenger: none | Notes: late flight');
+    expect(t).toContain('메모: Tour: Seoul Night Tour | 2 pax | EN driver | Notes: late flight');
+    expect(t).not.toContain('555 0100');
     expect(await driverText({ ...BOOKING, memo: MEMO })).toContain('Pickup: L7 Myeongdong');
   });
 });
