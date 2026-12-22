@@ -146,11 +146,14 @@ async function advanceCursor(db, control, config, device, spec, cursor, event, n
   });
 }
 
-/** Expired bookkeeping only: this worker's ledgers and the kind-and-time alert rows. */
+/**
+ * Expired bookkeeping only: this worker's ledgers and the kind-and-time alert rows. Alert rows that can still be pushed
+ * (less than a day old) are never removed, whatever period is configured, also when the run stopped before reading them.
+ */
 async function cleanupExpired(db, config, now, shouldContinue) {
   return await pruneExpiredOwnerEvents(db, now(), 25, shouldContinue)
     + await pruneExpiredOwnerEvents(db, now(), 25, shouldContinue, OWNER_URGENT_EVENT_COLLECTION)
-    + await pruneExpiredOwnerAlerts(db, now() - config.retentionDays * 86_400_000, 25, shouldContinue);
+    + await pruneExpiredOwnerAlerts(db, now() - Math.max(config.retentionDays * 86_400_000, OWNER_ALERT_FRESH_MS), 25, shouldContinue);
 }
 
 /** Metadata-only polling; never modifies booking, inquiry, payment or subscription documents. */
@@ -218,6 +221,7 @@ export async function ownerNotificationSweepTask(options = {}) {
             const time = sourceTime(data[spec.timeField], spec.numericTime);
             if (!time || timeToMs(time) < control.state.activatedAtMs || timeToMs(time) > upperMs) throw new OwnerSourceError('SOURCE_TIME_INVALID');
             let event = eventFromSource(spec.name, doc.id, data);
+            if (event && spec.standalone) event = { ...event, occurredAtMs: timeToMs(time) };
             if (event && spec.name === 'external_inbox_messages') {
               const allowed = await externalInboxEventAllowed(db, doc.id, data, now(), externalInboxConfigs);
               if (!allowed) event = null;

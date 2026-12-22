@@ -16,14 +16,14 @@ const RETRY_CODES = new Set([429, 500, 502, 503, 504]);
 const REJECT_CODES = new Set([400, 401, 403, 404, 410, 413]);
 
 /** No customer sender reuse: its legacy error logging includes the response body. */
-export async function sendSingleOwnerPush(subscription, payload, config) {
+export async function sendSingleOwnerPush(subscription, payload, config, { ttlSeconds = 86_400 } = {}) {
   if (isPreviewSuppressed('push')) return { ...pushSuppressedReceipt(), outcome: 'suppressed' };
   try {
     const { default: webpush } = await import('web-push');
     const response = await webpush.sendNotification(subscription, JSON.stringify(payload), {
       vapidDetails: { subject: config.subject, publicKey: config.publicKey, privateKey: config.privateKey },
       // 폰이 잠들었거나 잠깐 꺼져 있어도 하루 안에 켜지면 받는다 (300초였을 때는 그 사이 알림이 사라졌다).
-      timeout: 5000, TTL: 86_400, urgency: 'high',
+      timeout: 5000, TTL: ttlSeconds, urgency: 'high',
     });
     return response?.statusCode >= 200 && response.statusCode < 300 ? { outcome: 'accepted' } : { outcome: 'unknown' };
   } catch (error) {
@@ -66,7 +66,14 @@ export function newOwnerEvent(event, config, device, now) {
     queuedAtMs: now, expiresAtMs: now + config.retentionDays * 86_400_000,
     status: 'pending', attempts: 0, nextAttemptAtMs: now, leaseUntilMs: 0,
     outcomeCode: 'PENDING',
+    ...(Number.isSafeInteger(event.occurredAtMs) ? { occurredAtMs: event.occurredAtMs } : {}),
   };
+}
+
+/** Time left before an urgent alert is a day old, counted from when it happened and not from when it was queued. Other kinds: null. */
+function urgentTimeLeftMs(row, at) {
+  if (!OWNER_ALERT_KINDS.includes(row.kind)) return null;
+  return (Number.isSafeInteger(row.occurredAtMs) ? row.occurredAtMs : row.queuedAtMs) + OWNER_ALERT_FRESH_MS - at;
 }
 
 function validStoredEvent(row, id, config, device) {
@@ -96,7 +103,8 @@ export async function deliverOwnerEvent(services, config, device, id, {
       return { code: 'OUTCOME_UNKNOWN' };
     }
     if (!['pending', 'retryable'].includes(row.status)) return { code: 'ALREADY_HANDLED' };
-    const stale = OWNER_ALERT_KINDS.includes(row.kind) && !(row.queuedAtMs > at - OWNER_ALERT_FRESH_MS);
+    const timeLeftMs = urgentTimeLeftMs(row, at);
+    const stale = timeLeftMs !== null && !(timeLeftMs >= 1000);
     if (row.expiresAtMs <= at || row.attempts >= OWNER_ATTEMPT_LIMIT || stale) {
       tx.update(ref, { status: 'manual_required', nextAttemptAtMs: NEVER, outcomeCode: 'ATTEMPTS_OR_AGE_LIMIT' });
       return { code: 'MANUAL_REQUIRED' };
@@ -104,7 +112,9 @@ export async function deliverOwnerEvent(services, config, device, id, {
     if (row.nextAttemptAtMs > at) return { code: 'NOT_DUE' };
     tx.update(ref, { status: 'sending', attempts: row.attempts + 1, attemptToken: token,
       leaseUntilMs: at + OWNER_LEASE_MS, nextAttemptAtMs: at + OWNER_LEASE_MS, outcomeCode: 'SENDING' });
-    return { row, attempt: row.attempts + 1, leaseUntilMs: at + OWNER_LEASE_MS };
+    // The provider also stops trying when the alert turns a day old, so a phone that was off does not show an older one.
+    return { row, attempt: row.attempts + 1, leaseUntilMs: at + OWNER_LEASE_MS,
+      options: timeLeftMs === null ? {} : { ttlSeconds: Math.min(86_400, Math.floor(timeLeftMs / 1000)) } };
   });
   if (!claimed.row) return { code: claimed.code };
 
@@ -116,7 +126,7 @@ export async function deliverOwnerEvent(services, config, device, id, {
     if (!fresh || fresh.deviceHash !== device.deviceHash || now() >= claimed.leaseUntilMs) outcome = 'rejected';
     else {
       const sent = await Promise.race([
-        Promise.resolve().then(() => send(fresh.subscription, ownerPayload(claimed.row.kind, claimed.row.eventKey, config.language), config)),
+        Promise.resolve().then(() => send(fresh.subscription, ownerPayload(claimed.row.kind, claimed.row.eventKey, config.language), config, claimed.options)),
         new Promise((resolve) => { timer = setTimeout(() => resolve({ outcome: 'unknown' }), timeoutMs); }),
       ]);
       if (['accepted', 'retryable', 'rejected', 'unknown'].includes(sent?.outcome)) outcome = sent.outcome;

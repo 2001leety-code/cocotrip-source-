@@ -375,6 +375,20 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
       expect(f.urgent()[0][1]).toMatchObject({ status: 'manual_required', outcomeCode: 'ATTEMPTS_OR_AGE_LIMIT' });
     });
 
+    it('counts the day from when it happened: a late or retried push never shows an older refund, on the server or at the provider', async () => {
+      const f = fixture(); await f.run();
+      const at = EPOCH + 5 * DAY; const HOUR = 3_600_000;
+      f.send.mockImplementation(async () => ({ outcome: 'retryable' }));
+      alert(f, 'refund', at - 23 * HOUR); f.seed('bookings', 'waiting');
+      f.setNow(at); await f.run();
+      const options = () => f.send.mock.calls.map((call) => (call as unknown as unknown[])[3]);
+      expect(options()).toEqual([{ ttlSeconds: 3600 }, {}]);
+      expect(f.urgent()[0][1]).toMatchObject({ status: 'retryable', occurredAtMs: at - 23 * HOUR, queuedAtMs: at });
+      f.send.mockClear(); f.setNow(at + HOUR); await f.run();
+      expect(options()).toEqual([{}]); // only the booking is tried again
+      expect(f.urgent()[0][1].status).toBe('manual_required');
+    });
+
     it.each([11, 25, 60])('removes %i expired rows of each kind over several runs and nothing within the period', async (count) => {
       const f = fixture(); await f.run();
       const at = EPOCH + 40 * DAY;
@@ -900,6 +914,19 @@ describe('changing the phone (handover through the sweep)', () => {
     }
     expect(f.sentTo()).toBe('abca');
     expect(f.ledger()).toHaveLength(1);
+  });
+
+  it('keeps unsent alerts when a shorter retention period and a new phone are set together and the change is refused', async () => {
+    const f = phones(); f.env.OWNER_NOTIFICATION_RETENTION_DAYS = '30'; await f.at(EPOCH);
+    const at = EPOCH + 5 * DAY; await f.at(at - 20 * 3_600_000);
+    f.alert('unsent', at - 19 * 3_600_000); f.alert('last-week', EPOCH + 1000);
+    f.use('b', 'a'); f.env.OWNER_NOTIFICATION_RETENTION_DAYS = '1';
+    for (let run = 0; run < 3; run++) expect((await f.at(at + run * STEP)).code).toBe('RECONNECT_CONTROL_MISMATCH');
+    expect([...f.records.keys()].filter((name) => name.startsWith('owner_alerts/'))).toEqual(['owner_alerts/unsent']);
+    f.env.OWNER_NOTIFICATION_RETENTION_DAYS = '30'; // the operator corrects the setting
+    expect((await f.at(at + 3 * STEP)).code).toBe('DEVICE_RECONNECTED');
+    await f.at(at + 4 * STEP);
+    expect(f.sentTo()).toBe('b');
   });
 
   it('works when the phone changes before the first sweep after the deployment, with a backlog', async () => {
