@@ -15,6 +15,7 @@ import { CharterSeoInfo } from '@/components/charter/CharterSeoInfo';
 import { ConcertVanSection } from '@/components/ConcertVanSection';
 import { resolveProductType } from '@/components/charter/resolveProductType';
 import { buildCharterCartItem, charterDropoffPlace, charterPickupPlace } from '@/components/charter/charterCartItem';
+import { charterAddressIsDropoff, charterAirportDetails, charterGuestMemo } from '@/components/charter/charterGuestMemo';
 import { CartAddButton } from '@/components/CartButton';
 import { isFeatureFlagOn } from '@/lib/featureFlag';
 import { EditFieldModal } from '@/components/charter/ReviewEditModals';
@@ -274,7 +275,10 @@ function PaymentPanel({
   // 2026-12-14: 손님 요청 글 앞에 'Notes: ' — 옛 /charter(CharterPage)·장바구니와 같은 꼴. 확인 메일의 '요청 받음' 줄이 이 머리로
   //   손님 글을 알아보고(글은 안 실음), 첫 조각이 손님 글이 되어 다른 꼴로 읽히는 일도 막는다. 가격·결제 값과 무관.
   // 2026-12-19: 돈을 낸 선택 항목(가이드·팻말·카시트)을 맨 앞에 — 없으면 운영자·기사가 손님이 산 것을 모른다.
-  const bookingMemo = [charterAddOnMemo(state.options), state.notes ? `Notes: ${state.notes}` : '', guardianMemoLine(consent.guardian)].filter(Boolean).join(' | ');
+  // 2026-12-23: 손님 연락처·만나는 곳·항공편도 — itineraryData 는 예약에 저장되지 않아 운영자·기사가 볼 수 없었다. 긴 요청 글보다 앞에 둔다.
+  const bookingMemo = [charterAddOnMemo(state.options), charterGuestMemo(state), state.notes ? `Notes: ${state.notes}` : '', guardianMemoLine(consent.guardian)].filter(Boolean).join(' | ');
+
+  const airportDetails = charterAirportDetails(state);
 
   // 2026-06-11 검수 인라인 편집 — 가격무영향(이름/연락처/메모/항공편) + 가벼운 재계산(날짜/시각) 필드만.
   // 저장 → onPatchState → CharterNewPage state patch → useQuoteCalculator/resolveProductType 자동 재계산.
@@ -320,6 +324,11 @@ function PaymentPanel({
       `터미널: ${state.airport.terminal ?? '-'} / 편명: ${state.airport.flightNumber ?? '-'}\n` +
       `수하물: S${state.airport.luggage?.small ?? 0} M${state.airport.luggage?.medium ?? 0} L${state.airport.luggage?.large ?? 0}\n`
     ) : '') +
+    // 2026-12-23: 견적 문의는 이 글이 유일한 전달 길이다 — 주소·메신저·이메일·선택 항목이 빠져 있었다.
+    (state.meetingPlace ? `${charterAddressIsDropoff(state) ? '내릴 곳' : '태울 곳'}: ${state.meetingPlace}\n` : '') +
+    (state.customerMessenger ? `메신저: ${state.customerMessenger}\n` : '') +
+    (state.customerEmail ? `이메일: ${state.customerEmail}\n` : '') +
+    (charterAddOnMemo(state.options) ? `${charterAddOnMemo(state.options)}\n` : '') +
     (state.notes ? `메모: ${state.notes}` : '')
   );
   const waUrl = `https://wa.me/821087140611?text=${waText}`;
@@ -400,6 +409,7 @@ function PaymentPanel({
           //   null(무경유/플래그OFF)이면 미전달 → 기존 matrix 경로.
           routeCoords={routeCoords ?? undefined}
           memo={bookingMemo}
+          airport={airportDetails}
           itineraryData={{ wizard: state, airport: state.airport ?? null }}
           userEmail={userEmail}
           // 2026-12-11 ①: Step 5 booker (passport name + email) → booking record, confirmation mail and screen.
@@ -471,6 +481,7 @@ function PaymentPanel({
             dropoffLocation={charterDropoffPlace(state)}
             vehicleType={state.vehicle ?? 'staria'}
             memo={bookingMemo}
+            airport={airportDetails}
             itineraryData={{ wizard: state, airport: state.airport ?? null, estimateBreakdown: quote }}
             userEmail={userEmail}
             bookerLastName={state.customerLastName || ''}

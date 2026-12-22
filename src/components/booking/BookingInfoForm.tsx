@@ -102,6 +102,9 @@ export interface BookingInfoFormProps {
   initialFlightNo?: string;
   initialEmail?: string;
   initialMeetingPlace?: string;
+  /** 2026-12-23: 차터 Step6 → Step5 로 돌아올 때 요청 글·도착 시각이 빈 칸으로 보이던 것 복원(마운트 때 1회만 읽음). */
+  initialNotes?: string;
+  initialArrivalTime?: string;
   /** 차터 위저드 저장 형식 "<메신저 종류>: <id>" (예 "WhatsApp: id"). parseInitialMessenger 로 분해. */
   initialMessenger?: string;
   /** 2026-12-15: 재마운트 복원용 캐리어 수량(마운트 때 1회만 읽음). 차터 Step5 재진입 때 0 으로 보이던 버그.
@@ -378,11 +381,11 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
     phone: '', email: props.initialEmail !== undefined ? props.initialEmail : '',
     ...parseInitialMessenger(props.initialMessenger),
     meetingPlace: props.initialMeetingPlace || '', flightNo: props.initialFlightNo !== undefined ? props.initialFlightNo : '',
-    arrivalTime: '',
+    arrivalTime: props.initialArrivalTime || '',
     lugSmall: seedLuggageCount(props.initialLuggage && props.initialLuggage.small),
     lugMedium: seedLuggageCount(props.initialLuggage && props.initialLuggage.medium),
     lugLarge: seedLuggageCount(props.initialLuggage && props.initialLuggage.large),
-    notes: '',
+    notes: props.initialNotes || '',
     addonMeeting: true, addonChildSeat: false, discountCode: '',
     agree1: false, agree2: false, agree3: false, agree4: false,
   }));
@@ -408,7 +411,10 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
 
   // #4 항공편 도착시간 외부 채움 — externalArrivalTime(HH:mm) 변경 시 arrivalTime 자동 set.
   //   사용자가 직접 수정한 적 있으면(arrivalTimeTouched=true) 덮어쓰지 않음.
-  const [arrivalTimeTouched, setArrivalTimeTouched] = useState(false);
+  // 복원한 시각이 조회 결과와 다르면 손님이 직접 고친 값이다 → 덮어쓰지 않는다.
+  const [arrivalTimeTouched, setArrivalTimeTouched] = useState(
+    () => !!props.initialArrivalTime && props.initialArrivalTime !== (props.externalArrivalTime || '').slice(0, 5),
+  );
   const [previousExternalArrivalTime, setPreviousExternalArrivalTime] = useState<string | undefined | null>(null);
   if (previousExternalArrivalTime !== props.externalArrivalTime) {
     setPreviousExternalArrivalTime(props.externalArrivalTime);

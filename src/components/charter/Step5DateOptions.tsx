@@ -27,6 +27,8 @@ import { charterAddonLabel } from '@/lib/charterExtras';
 import { calcVehicleCount } from '@/lib/luggageVehicle';
 import { BookingInfoForm, type BookingFormData } from '@/components/booking/BookingInfoForm';
 import type { GuardianConsent } from '@/lib/guardianConsent';
+import { charterAddressIsDropoff } from './charterGuestMemo';
+import { charterStep5Missing, STEP5_FIELD_LABEL, STEP5_MISSING_TITLE } from './charterStep5Missing';
 import { resolveProductType } from './resolveProductType';
 import {
   getCutoffHours, isPastCutoff, earliestPickupTimeToday, todayKstISO,
@@ -220,9 +222,12 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
           : []),
       ]
     : [];
-  const meetingLabel = isAirport
-    ? (language === 'ko' ? '미팅 장소' : language === 'ja' ? 'ミーティング場所' : language === 'zh' ? '会面地点' : 'Meeting point')
+  // 2026-12-23: 공항에서 타는 손님에게 '미팅 장소'라고 물으면 공항 안 만나는 곳으로 읽힌다 — 받으려는 값은 내려 줄 호텔이다.
+  const meetingLabel = charterAddressIsDropoff(state)
+    ? { ko: '호텔 또는 내릴 주소', en: 'Hotel or drop-off address', ja: 'ホテルまたは降車先の住所', zh: '酒店或下车地址' }[langCode]
     : (language === 'ko' ? '픽업 장소' : language === 'ja' ? 'ピックアップ場所' : language === 'zh' ? '上车地点' : 'Pickup location');
+
+  const missing = charterStep5Missing(state, termsAgreed === true);
 
   // BookingInfoForm 입력값 → WizardState patch (가격 무영향 필드만 매핑).
   //   영문 성·이름 → customerName 결합 / phone 은 onPhoneChange 로 별도 controlled /
@@ -248,13 +253,15 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
       next.customerFirstName = d.firstName;
       next.customerName = d.lastName && d.firstName ? fullName : '';
     }
-    if (d.messengerId) next.customerMessenger = `${d.messenger}: ${d.messengerId}`;
-    if (d.notes) next.notes = d.notes;
+    // 2026-12-23: 적었다가 지운 것도 넘긴다(옛 값이 예약 메모로 나갔다). 첫 emit 의 빈 값은 저장분을 덮지 않는다.
+    if (d.messengerId || previous?.messengerId) next.customerMessenger = d.messengerId ? `${d.messenger}: ${d.messengerId}` : '';
+    if (d.notes || previous?.notes) next.notes = d.notes;
     // MEDIUM fix (2026-06-29): email·meetingPlace silent drop 방지 (BookingInfoForm 필수 수집분).
     // 2026-12-23: 적었다가 지운 것도 넘긴다(옛 값이 남아 빈 필수 칸으로 결제까지 갔다). 첫 emit 의 빈 값은 저장분을 덮지 않는다.
     if (d.email || previous?.email) next.customerEmail = d.email;
     if (d.meetingPlace || previous?.meetingPlace) next.meetingPlace = d.meetingPlace;
     if (isAirport) {
+      if (d.arrivalTime || previous?.arrivalTime) next.flightArrivalTime = d.arrivalTime;
       const lugTotal = d.lugSmall + d.lugMedium + d.lugLarge;
       // 첫 emit 은 저장된 편명(=폼 seed)과 비교 — 같은 편명 복원 시 arrival·terminal·luggage 보존.
       const flightInputChanged = previous
@@ -467,6 +474,8 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
           initialEmail={state.customerEmail}
           initialMeetingPlace={state.meetingPlace}
           initialMessenger={state.customerMessenger}
+          initialNotes={state.notes}
+          initialArrivalTime={state.flightArrivalTime}
           initialLuggage={airport.luggage}
           // 2026-12-16: 수하물 → 차량 수 권장 안내를 캐리어 카운터 바로 아래로 옮김(모바일에서 ~1500px 위 옵션 칸에 떠 안 보이던 문제).
           luggageNoteSlot={isAirport ? (() => {
@@ -511,6 +520,17 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
           ) : undefined}
           externalArrivalTime={isAirport ? (arr?.estimatedTime || arr?.scheduledTime) : undefined}
         />
+      </div>
+
+      {/* 2026-12-23: "다음"이 꺼져 있기만 하고 이유가 없었다 → 남은 필수 칸을 말로 알려 준다. */}
+      <div aria-live="polite">
+        {missing.length > 0 && (
+          <p data-testid="charter-step5-missing" className="charter-funnel-note charter-funnel-note-neutral text-[13px] leading-relaxed text-white/70">
+            <b>{STEP5_MISSING_TITLE[langCode]}</b>
+            {': '}
+            {missing.map((field) => (field === 'address' ? meetingLabel : STEP5_FIELD_LABEL[field][langCode])).join(' · ')}
+          </p>
+        )}
       </div>
     </div>
   );

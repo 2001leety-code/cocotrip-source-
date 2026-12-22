@@ -74,6 +74,7 @@ export interface WizardState {
   //   운영 정보로 보존 (결제 자체는 userEmail=auth 유지, 이건 운영자 연락/확인용 보강).
   customerEmail?: string;
   meetingPlace?: string;
+  flightArrivalTime?: string;    // HH:mm — 손님이 적은(또는 조회로 채워진) 비행기 도착 시각. 공항 픽업 전용, 운영 정보.
   // multi_day 전용 — 숙소 위치 (운영 정보)
   lodgingLocation?: LodgingLocation;
   lodgingCustom?: string;        // lodgingLocation = 'custom' 일 때
