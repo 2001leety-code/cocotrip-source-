@@ -84,6 +84,7 @@ vi.mock('../../src/components/WizardForm/WizardStep1Food', () => ({
     return (
       <div>
         <button type="button" onClick={() => toggleDiet('Seafood')}>set-diet</button>
+        <button type="button" onClick={() => toggleDiet('Street')}>set-diet-street</button>
         <button type="button" onClick={() => toggleDietaryRestriction('Vegan')}>set-restriction</button>
         <button type="button" onClick={() => setPriceRange('Premium')}>set-price</button>
         <button type="button" onClick={() => setSpiceLevel('mild')}>set-spice</button>
@@ -161,6 +162,7 @@ describe('WizardForm — Review display and onSubmit payload agree (real state, 
     await flushLazy();
 
     click(container, 'set-diet');
+    click(container, 'set-diet-street');
     click(container, 'set-restriction');
     click(container, 'set-price');
     click(container, 'set-spice');
@@ -192,7 +194,9 @@ describe('WizardForm — Review display and onSubmit payload agree (real state, 
     expect(text).toContain('Seoul');
     expect(text).toContain('Kpop, Food');
     expect(text).toContain('Cherry blossoms please');
-    expect(text).toContain('Seafood');
+    // 2026-12-23: 해물을 먼저 골라도 비건을 누르면 빠진다 — 검토 화면과 보내는 값에서 똑같이.
+    expect(text).toContain('Street');
+    expect(text).not.toContain('Seafood');
     expect(text).toContain('Vegan');
     expect(text).toContain('Premium');
     expect(text).toContain('mild');
@@ -223,7 +227,7 @@ describe('WizardForm — Review display and onSubmit payload agree (real state, 
     expect(payload.hotel_address).toBe('Lotte Hotel Myeongdong');
     expect(payload.reservation_status).toBe('flight');
     expect(payload.freeText).toBe('Cherry blossoms please');
-    expect(payload.dietPrefs).toEqual(['Seafood']);
+    expect(payload.dietPrefs).toEqual(['Street']);
     expect(payload.dietaryRestrictions).toEqual(['Vegan']);
     expect(typeof payload.dietaryConsentAt).toBe('string');
     expect(payload.priceRange).toBe('Premium');
