@@ -285,8 +285,6 @@ export default function TourDetailPage() {
   const itineraryTitle = copy.itineraryLabel;
   const hotelTitle     = language === 'ko' ? '추천 숙소' : language === 'ja' ? 'おすすめ宿泊施設' : language === 'zh' ? '推荐住宿' : 'Recommended Stays';
   const hotelSub       = language === 'ko' ? '투어와 함께 예약하면 더 편리해요' : language === 'ja' ? 'ツアーと一緒に予約してスムーズに' : language === 'zh' ? '与旅游同时预订，出行更便捷' : 'Book together for a seamless trip';
-  const hotelFrom      = language === 'ko' ? '최저' : language === 'ja' ? 'から' : language === 'zh' ? '起' : 'from';
-  const hotelNight     = language === 'ko' ? '/ 박' : language === 'ja' ? '/ 泊' : language === 'zh' ? '/ 晚' : '/ night';
   const hotelBtn       = language === 'ko' ? 'Trip.com에서 보기' : language === 'ja' ? 'Trip.comで見る' : language === 'zh' ? '在Trip.com查看' : 'View on Trip.com';
   const hotelDiscl     = language === 'ko' ? '* 예약 완료 시 코코트립에 수수료가 지급됩니다' : language === 'ja' ? '* 予約完了時にCocoTripに手数料が支払われます' : language === 'zh' ? '* 预订完成后CocoTrip将获得佣金' : '* CocoTrip earns a commission on completed bookings';
   const noHiddenFees   = language === 'ko' ? '톨비·주차 포함' : language === 'ja' ? '通行料·駐車込み' : language === 'zh' ? '含过路费·停车费' : 'Tolls · Parking incl.';
@@ -482,8 +480,7 @@ export default function TourDetailPage() {
                           <div className="tour-detail-hotel-media"><div className="tour-detail-hotel-fallback" aria-hidden>{hotel.region}</div><img src={hotel.tripImage || hotel.thumbnail} alt={hotel.name} loading="lazy" decoding="async" data-image-source={hotel.tripImage ? 'trip' : 'local'} onError={(event) => { const img = event.currentTarget; if (hotel.tripImage && img.dataset.imageSource === 'trip') { img.src = hotel.thumbnail; img.dataset.imageSource = 'local'; return; } img.style.display = 'none'; }} />{hotel.badge && <span className="ec-chip tour-detail-hotel-badge">{hotel.badge[language] || hotel.badge.en}</span>}</div>
                           <div className="tour-detail-hotel-body">
                             <h3 className="text-base font-bold leading-snug text-ec-ink">{hotel.name}</h3><p className="text-sm text-ec-ink-3">{location}</p>
-                            <div className="tour-detail-hotel-rating"><Star className="h-4 w-4 text-ec-notice" /><strong>{hotel.rating.toFixed(1)}</strong><span>/10 · {hotel.reviewCount.toLocaleString()}</span></div>
-                            <div className="tour-detail-hotel-price"><p className="text-xs text-ec-ink-3">{hotelFrom}</p><p className="ec-figure text-lg">${hotel.priceFrom}<span className="ml-1 text-xs font-normal text-ec-ink-3">{hotelNight}</span></p></div>
+                            {/* 별점, 후기 수, 1박 가격은 코드에 손으로 적어 둔 옛 값이라 보이지 않는다 — 지금 값은 Trip.com 화면에서(2026-12-23) */}
                             <span className="tour-detail-hotel-action"><ExternalLink className="h-4 w-4" />{hotelBtn}</span>
                           </div>
                         </a>
