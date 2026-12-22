@@ -30,7 +30,7 @@ vi.mock('firebase/firestore', () => ({
   doc: vi.fn(), updateDoc: vi.fn(), deleteDoc: vi.fn(), addDoc: vi.fn(), setDoc: vi.fn(),
   serverTimestamp: vi.fn(),
   getDocs: vi.fn().mockResolvedValue({ forEach: () => {} }),
-  onSnapshot: (_query: unknown, receive: (snapshot: Snapshot) => void, fail: (error: Error) => void) => {
+  onSnapshot: (_query: unknown, _options: unknown, receive: (snapshot: Snapshot) => void, fail: (error: Error) => void) => {
     const unsubscribe = vi.fn();
     state.subscriptions.push({ receive, fail, unsubscribe });
     return unsubscribe;

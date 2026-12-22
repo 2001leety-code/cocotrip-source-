@@ -15,7 +15,8 @@
  */
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import type { ReactNode } from 'react';
-import { collection, query, orderBy, onSnapshot, type DocumentData } from 'firebase/firestore';
+import { useSearchParams } from 'react-router-dom';
+import { collection, query, orderBy, type DocumentData } from 'firebase/firestore';
 import { RuntimeFlagsPanel } from '@/components/admin/RuntimeFlagsPanel';
 import { PromoBannerPanel } from '@/components/admin/PromoBannerPanel';
 import {
@@ -26,8 +27,11 @@ import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { StaleNote } from '@/components/admin/StaleNote';
+import { watchFresh } from '@/lib/watchFresh';
 
 type StatusFilter = 'AWAITING_VERIFICATION' | 'CONFIRMED' | 'REFUNDED' | 'CANCELED' | 'all';
+const STATUS_FILTERS: readonly string[] = ['AWAITING_VERIFICATION', 'CONFIRMED', 'REFUNDED', 'CANCELED', 'all'];
 
 interface PendingBooking {
   id: string;
@@ -99,6 +103,11 @@ function isTestBooking(b: PendingBooking): boolean {
     || String(b.id || '').startsWith('ADMIN-BYPASS-');
 }
 
+// 돈을 실제로 받은 예약만 '실결제' 다. 입금 확인 전·취소·무료쿠폰에는 붙이지 않는다.
+function isPaidForReal(b: PendingBooking): boolean {
+  return !isTestBooking(b) && !isFreeCouponBooking(b) && (b.status === 'CONFIRMED' || b.status === 'REFUNDED');
+}
+
 const DETAILS_SUMMARY = 'flex min-h-[48px] cursor-pointer items-center text-[15px] font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300';
 
 function LazyDetails({ title, children }: { title: string; children: ReactNode }) {
@@ -114,11 +123,17 @@ function LazyDetails({ title, children }: { title: string; children: ReactNode }
 export default function AdminPayments() {
   const { user } = useAuth();
   const isAdmin = user?.email === (import.meta.env.VITE_ADMIN_EMAIL || '2001leety@gmail.com');
-  const [filter, setFilter] = useState<StatusFilter>('AWAITING_VERIFICATION');
+  const [searchParams] = useSearchParams();
+  const [filter, setFilter] = useState<StatusFilter>(() => {
+    const asked = searchParams.get('status') || '';
+    return STATUS_FILTERS.includes(asked) ? asked as StatusFilter : 'AWAITING_VERIFICATION';
+  });
   const [rows, setRows] = useState<PendingBooking[]>([]);
   const [loading, setLoading] = useState(isAdmin);
   // 읽기 실패를 '0건' 으로 보이지 않는다 (입금을 놓친다).
   const [loadFailed, setLoadFailed] = useState(false);
+  // 연결이 끊긴 채 보이는 옛 목록. 이때 입금 확인·환불·취소를 누르게 두지 않는다.
+  const [fresh, setFresh] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -133,9 +148,12 @@ export default function AdminPayments() {
   useEffect(() => {
     if (!isAdmin) return;
     const q = query(collection(db, 'pending_bookings'), orderBy('createdAt', 'desc'));
-    const unsub = onSnapshot(
+    const unsub = watchFresh(
       q,
-      (snap) => {
+      (snap, isFresh) => {
+        setFresh(isFresh);
+        // 받아 둔 것도 없으면 '0건' 이라고 하지 않고 서버 답을 기다린다.
+        if (!isFresh && snap.empty) return;
         const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as DocumentData) })) as PendingBooking[];
         setRows(list);
         setLoadFailed(false);
@@ -144,11 +162,14 @@ export default function AdminPayments() {
       (err) => {
         console.error('[admin-payments] subscribe failed:', err);
         setLoadFailed(true);
+        setFresh(false);
         setLoading(false);
       },
     );
     return () => unsub();
   }, [isAdmin, reloadKey]);
+
+  const locked = loadFailed || !fresh;
 
   const filtered = useMemo(() => {
     let r = hideTest ? rows.filter((b) => !isTestBooking(b)) : rows;
@@ -282,7 +303,7 @@ export default function AdminPayments() {
         {/* 테스트/실결제 구분 토글 (2026-06-05: 어드민 테스트 예약 vs 실결제 나누기) */}
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-slate-400">
-            {loadFailed ? '건수를 확인하지 못했습니다' : <>실결제 <b className="text-emerald-300">{rows.filter((b) => !isTestBooking(b)).length}</b>건 · 테스트 <b className="text-amber-300">{rows.filter(isTestBooking).length}</b>건</>}
+            {loadFailed ? '건수를 확인하지 못했습니다' : <>손님 예약 <b className="text-emerald-300">{rows.filter((b) => !isTestBooking(b)).length}</b>건 · 테스트 <b className="text-amber-300">{rows.filter(isTestBooking).length}</b>건</>}
           </p>
           <button
             onClick={() => setHideTest((v) => !v)}
@@ -292,9 +313,20 @@ export default function AdminPayments() {
                 : 'bg-white/[0.04] border-white/[0.08] text-white/55 hover:border-white/20'
             }`}
           >
-            {hideTest ? '실결제만 보는 중' : '테스트 숨기기'}
+            {hideTest ? '테스트도 보기' : '테스트 숨기기'}
           </button>
         </div>
+
+        <StaleNote stale={!loadFailed && !fresh} waiting={loading} />
+        {loadFailed && filtered.length > 0 && (
+          <div role="alert" className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-4">
+            <p className="text-sm font-semibold text-rose-200">지금 입금 목록을 확인하지 못했습니다.</p>
+            <p className="mt-1 text-[13px] leading-5 text-white/70">아래는 예전에 받은 내용입니다. 다시 불러올 때까지 입금 확인과 환불은 잠가 둡니다.</p>
+            <button type="button" onClick={() => { setLoading(true); setReloadKey((key) => key + 1); }} className="mt-3 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">
+              다시 불러오기
+            </button>
+          </div>
+        )}
 
         {/* 리스트 */}
         {loading ? (
@@ -333,7 +365,7 @@ export default function AdminPayments() {
                     {statusBadge(b.status)}
                     {isTestBooking(b)
                       ? <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">테스트</span>
-                      : <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">실결제</span>}
+                      : isPaidForReal(b) && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">실결제</span>}
                     {isFreeCouponBooking(b) && (
                       <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-[#7C5CFC]/15 text-[#B9A4FF] border border-[#7C5CFC]/30">무료쿠폰(₩0)</span>
                     )}
@@ -420,7 +452,7 @@ export default function AdminPayments() {
                       <button
                         type="button"
                         onClick={() => handleMarkPaid(b)}
-                        disabled={busyId === b.bookingRef}
+                        disabled={locked || busyId === b.bookingRef}
                         className="px-3 py-2 rounded-lg text-sm sm:text-xs font-bold text-white flex items-center justify-center sm:justify-start gap-1 disabled:opacity-50 min-h-[44px]"
                         style={{ background: '#047857' }}
                       >
@@ -430,7 +462,7 @@ export default function AdminPayments() {
                       <button
                         type="button"
                         onClick={() => handleCancel(b)}
-                        disabled={busyId === b.bookingRef}
+                        disabled={locked || busyId === b.bookingRef}
                         className="px-3 py-2 rounded-lg text-sm sm:text-xs font-bold text-white/80 border border-white/[0.15] hover:bg-white/[0.05] flex items-center justify-center sm:justify-start gap-1 disabled:opacity-50 min-h-[44px]"
                       >
                         <XCircle className="w-4 h-4 sm:w-3 sm:h-3" />
@@ -442,7 +474,7 @@ export default function AdminPayments() {
                     <button
                       type="button"
                       onClick={() => handleRefund(b)}
-                      disabled={busyId === b.bookingRef}
+                      disabled={locked || busyId === b.bookingRef}
                       className="px-3 py-2 rounded-lg text-sm sm:text-xs font-bold text-white flex items-center justify-center sm:justify-start gap-1 disabled:opacity-50 min-h-[44px]"
                       style={{ background: '#be123c' }}
                     >

@@ -3,6 +3,8 @@ import { Star, Award, MessageCircle, Clock, AlertCircle, Loader2, Plus, X, Arrow
 import { collection, query, where, orderBy, limit, onSnapshot, addDoc, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { adminErrorText } from '@/lib/adminErrorText';
+import { StaleNote } from '@/components/admin/StaleNote';
+import { watchFresh } from '@/lib/watchFresh';
 
 type CSPriority = 'low' | 'medium' | 'high' | 'critical';
 type CSTicketStatus = 'open' | 'in_progress' | 'resolved';
@@ -24,6 +26,10 @@ interface CSTicket {
   createdAt?: number;
   resolvedAt?: number;
 }
+
+const OPEN_STATUSES: CSTicketStatus[] = ['open', 'in_progress'];
+const PRIORITY_RANK: Record<CSPriority, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+const PRIORITY_LABEL: Record<CSPriority, string> = { critical: '매우 급함', high: '급함', medium: '보통', low: '낮음' };
 
 const PRIORITY_STYLE: Record<CSPriority, string> = {
   critical: 'bg-red-500/20 text-red-400 border-red-500/30',
@@ -97,12 +103,46 @@ function shortLabel(targetId: string, targetType: string): string {
   return targetType ? `[${targetType}] ${slug}` : slug;
 }
 
+const tsToMs = (v: unknown): number | undefined => {
+  if (!v) return undefined;
+  if (typeof v === 'number') return v;
+  const stamp = v as { toMillis?: () => number };
+  return typeof v === 'object' && typeof stamp.toMillis === 'function' ? stamp.toMillis() : undefined;
+};
+
+function toTicket(id: string, data: Record<string, unknown>): CSTicket {
+  return {
+    id,
+    bookingId: String(data.bookingId || ''),
+    customer: String(data.customer || ''),
+    issue: String(data.issue || ''),
+    priority: (String(data.priority || '') in PRIORITY_RANK ? data.priority : 'medium') as CSPriority,
+    status: (data.status || 'open') as CSTicketStatus,
+    notes: data.notes as string | undefined,
+    planId: (data.planId as string | undefined) || undefined,
+    createdAt: tsToMs(data.createdAt),
+    resolvedAt: tsToMs(data.resolvedAt),
+  };
+}
+
 export default function ReviewManagement() {
   const [reviews, setReviews] = useState<ReviewEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [csFilter, setCsFilter] = useState<string>('all');
-  const [csTickets, setCsTickets] = useState<CSTicket[]>([]);
+  // 끝나지 않은 문의는 개수 제한 없이 따로 읽는다. 최근 100건만 읽으면 오래 걸리는 환불 문의가 목록에서 사라졌다.
+  const [openTickets, setOpenTickets] = useState<CSTicket[]>([]);
+  const [recentTickets, setRecentTickets] = useState<CSTicket[]>([]);
+  const [csState, setCsState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [recentFailed, setRecentFailed] = useState(false);
+  const [csStale, setCsStale] = useState(false);
+  const [csReloadKey, setCsReloadKey] = useState(0);
+  const csTickets = useMemo(() => {
+    const byId = new Map<string, CSTicket>();
+    // 상태는 따로 읽은 '끝나지 않은 문의' 가 더 정확하므로 나중에 덮는다.
+    for (const ticket of [...recentTickets, ...openTickets]) byId.set(ticket.id, ticket);
+    return [...byId.values()].sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || (b.createdAt || 0) - (a.createdAt || 0));
+  }, [openTickets, recentTickets]);
 
   // 신규 티켓 모달
   const [showCsModal, setShowCsModal] = useState(false);
@@ -135,46 +175,34 @@ export default function ReviewManagement() {
     return () => unsub();
   }, []);
 
-  // CS tickets 실시간 (createdAt 내림차순, 최근 100건)
   useEffect(() => {
-    const q = query(
-      collection(db, 'cs_tickets'),
-      orderBy('createdAt', 'desc'),
-      limit(100),
-    );
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const list: CSTicket[] = [];
-        snap.forEach((d) => {
-          const data = d.data() as Partial<CSTicket> & { createdAt?: { toMillis?: () => number } | number; resolvedAt?: { toMillis?: () => number } | number };
-          const tsToMs = (v: unknown): number | undefined => {
-            if (!v) return undefined;
-            if (typeof v === 'number') return v;
-            if (typeof v === 'object' && v !== null && 'toMillis' in v && typeof (v as { toMillis?: () => number }).toMillis === 'function') {
-              return (v as { toMillis: () => number }).toMillis();
-            }
-            return undefined;
-          };
-          list.push({
-            id: d.id,
-            bookingId: data.bookingId || '',
-            customer: data.customer || '',
-            issue: data.issue || '',
-            priority: (data.priority || 'medium') as CSPriority,
-            status: (data.status || 'open') as CSTicketStatus,
-            notes: data.notes,
-            planId: (data as { planId?: string }).planId || undefined,
-            createdAt: tsToMs(data.createdAt),
-            resolvedAt: tsToMs(data.resolvedAt),
-          });
-        });
-        setCsTickets(list);
+    const tickets = collection(db, 'cs_tickets');
+    const stopOpen = watchFresh(
+      query(tickets, where('status', 'in', OPEN_STATUSES)),
+      (snap, fresh) => {
+        setCsStale(!fresh);
+        if (!fresh && snap.empty) return;
+        setOpenTickets(snap.docs.map((d) => toTicket(d.id, d.data())));
+        setCsState('ready');
       },
-      (err) => console.error('[ReviewManagement] cs_tickets listen error:', err),
+      (err) => {
+        console.error('[ReviewManagement] open cs_tickets listen error:', err);
+        setCsState('failed');
+      },
     );
-    return () => unsub();
-  }, []);
+    const stopRecent = watchFresh(
+      query(tickets, orderBy('createdAt', 'desc'), limit(100)),
+      (snap) => {
+        setRecentTickets(snap.docs.map((d) => toTicket(d.id, d.data())));
+        setRecentFailed(false);
+      },
+      (err) => {
+        console.error('[ReviewManagement] recent cs_tickets listen error:', err);
+        setRecentFailed(true);
+      },
+    );
+    return () => { stopOpen(); stopRecent(); };
+  }, [csReloadKey]);
 
   async function createTicket() {
     if (!newTicket.bookingId.trim() || !newTicket.issue.trim()) return;
@@ -265,7 +293,7 @@ export default function ReviewManagement() {
     : '0.0';
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       {error && (
         <div className="bg-red-500/10 border border-red-500/30 text-red-300 text-sm px-3 py-2 rounded-lg">
           {error}
@@ -273,12 +301,12 @@ export default function ReviewManagement() {
       )}
 
       {/* KPI Row */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="order-first grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
-          { label: '총 리뷰', value: totalReviews, color: 'text-blue-400' },
-          { label: '평균 평점', value: avgAll, color: 'text-[#FBBF24]' },
-          { label: '평가 기사', value: driverRatings.length, color: 'text-purple-400' },
-          { label: '미해결 CS', value: csTickets.filter((t) => t.status !== 'resolved').length, color: 'text-red-400' },
+          { label: '총 리뷰', value: error ? '확인 실패' : totalReviews, color: 'text-blue-400' },
+          { label: '평균 평점', value: error ? '확인 실패' : avgAll, color: 'text-[#FBBF24]' },
+          { label: '평가 기사', value: error ? '확인 실패' : driverRatings.length, color: 'text-purple-400' },
+          { label: '끝나지 않은 문의', value: csState === 'failed' ? '확인 실패' : csState === 'loading' ? '…' : csTickets.filter((t) => t.status !== 'resolved').length, color: 'text-red-400' },
         ].map((k, i) => (
           <div key={i} className="bg-[#181b22] border border-white/[0.08] rounded-xl p-3 text-center">
             <div className={`text-xl font-bold ${k.color}`}>
@@ -326,7 +354,7 @@ export default function ReviewManagement() {
             <Award className="w-4 h-4 text-[#FBBF24]" /> 대상별 평점 (TOP 10)
           </h3>
           {targetRatings.length === 0 ? (
-            <div className="text-center py-8 text-slate-400 text-xs">아직 리뷰 없음</div>
+            <div className="text-center py-8 text-slate-400 text-xs">{error ? '불러오지 못했습니다' : loading ? '불러오는 중' : '아직 리뷰 없음'}</div>
           ) : (
             <div className="space-y-3">
               {targetRatings.map((d) => (
@@ -359,7 +387,7 @@ export default function ReviewManagement() {
           </h3>
           {reviews.length === 0 ? (
             <div className="text-center py-8 text-slate-400 text-xs">
-              {loading ? <Loader2 className="w-5 h-5 animate-spin mx-auto" /> : '아직 리뷰 없음'}
+              {loading ? <Loader2 className="w-5 h-5 animate-spin mx-auto" /> : error ? '불러오지 못했습니다' : '아직 리뷰 없음'}
             </div>
           ) : (
             <div className="space-y-3 max-h-[480px] overflow-y-auto">
@@ -394,10 +422,10 @@ export default function ReviewManagement() {
       </div>
 
       {/* CS Kanban — cs_tickets collection 실시간 구독 (텔레그램 봇 "이슈추가 plan:<planId>" syntax 로도 생성 가능, PR #237 참조) */}
-      <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl p-5">
+      <div className="order-first bg-[#181b22] border border-white/[0.08] rounded-2xl p-5">
         <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
           <h3 className="text-sm font-bold text-white flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-red-400" /> CS 이슈 트래커
+            <AlertCircle className="w-4 h-4 text-red-400" /> 예약 손님 문의
           </h3>
           <div className="flex items-center gap-2">
             <div className="flex gap-1">
@@ -422,13 +450,25 @@ export default function ReviewManagement() {
           </div>
         </div>
 
-        {csTickets.length === 0 ? (
+        <StaleNote stale={csStale && csState !== 'failed'} waiting={csState === 'loading'} />
+        {(csState === 'failed' || recentFailed) && (
+          <div role="alert" className="mb-3 rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-sm">
+            <p className="font-semibold text-rose-200">{csState === 'failed' ? '끝나지 않은 문의를 불러오지 못했습니다.' : '최근 문의를 불러오지 못했습니다.'}</p>
+            <p className="mt-1 text-[13px] text-white/70">{csState === 'failed' ? '문의가 없다는 뜻이 아닙니다.' : '아래 목록에 빠진 문의가 있을 수 있습니다.'}</p>
+            <button type="button" onClick={() => { setCsState('loading'); setRecentFailed(false); setCsReloadKey((key) => key + 1); }} className="mt-2 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">
+              다시 불러오기
+            </button>
+          </div>
+        )}
+        {csTickets.length === 0 ? (csState !== 'ready' ? (
+          csState === 'loading' && <p role="status" className="py-8 text-center text-sm text-slate-400">불러오는 중입니다.</p>
+        ) : (
           <div className="text-center py-8 text-slate-400 text-xs bg-[#111318] rounded-lg">
             <AlertCircle className="w-8 h-8 mx-auto mb-2 opacity-30" />
-            <p>등록된 CS 티켓 없음</p>
-            <p className="mt-1 text-xs text-slate-400">우측 "신규" 버튼으로 첫 티켓을 만들어보세요</p>
+            <p>적어 둔 문의가 없습니다</p>
+            <p className="mt-1 text-xs text-slate-400">[신규]를 누르면 직접 적을 수 있습니다</p>
           </div>
-        ) : (
+        )) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {(['open', 'in_progress', 'resolved'] as CSTicketStatus[]).map((status) => {
               const tickets = csTickets.filter((t) => t.status === status);
@@ -449,7 +489,7 @@ export default function ReviewManagement() {
                     >
                       <div className="flex items-center justify-between mb-1">
                         <span className="text-xs text-slate-400 bg-gray-800 px-1.5 py-0.5 rounded">{t.bookingId}</span>
-                        <span className={`text-xs px-1.5 py-0.5 rounded border ${PRIORITY_STYLE[t.priority]}`}>{t.priority.toUpperCase()}</span>
+                        <span className={`text-xs px-1.5 py-0.5 rounded border ${PRIORITY_STYLE[t.priority]}`}>{PRIORITY_LABEL[t.priority]}</span>
                       </div>
                       <p className="text-xs text-gray-200 font-medium mb-1">{t.issue}</p>
                       {/* PR #237 후속 — 플랜 ID 가시성 (Tier 1-C UI). 기존 ticket 호환 위해 옵셔널 */}
@@ -502,7 +542,7 @@ export default function ReviewManagement() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
           <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl p-6 w-full max-w-md shadow-2xl">
             <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg font-bold text-white">신규 CS 티켓</h2>
+              <h2 className="text-lg font-bold text-white">새 문의 적기</h2>
               <button onClick={() => setShowCsModal(false)} className="text-gray-400 hover:text-white">
                 <X className="w-5 h-5" />
               </button>

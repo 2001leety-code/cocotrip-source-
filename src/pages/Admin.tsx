@@ -7,10 +7,11 @@ import { MoodAccessManager } from '@/components/admin/MoodAccessManager';
 import { MoodPlacesManager } from '@/components/admin/MoodPlacesManager';
 import { useLanguage } from '@/hooks/useLanguage';
 import { db } from '@/lib/firebase';
-import { addDoc, collection, serverTimestamp, query, orderBy, onSnapshot } from 'firebase/firestore';
+import { addDoc, collection, serverTimestamp, query, orderBy } from 'firebase/firestore';
 import { toast, Toaster } from 'sonner';
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { watchFresh } from '@/lib/watchFresh';
 import { adminErrorText } from '@/lib/adminErrorText';
 
 interface Booking {
@@ -207,14 +208,16 @@ export default function Admin() {
   }
   const [pending, setPending] = useState<PendingRow[]>([]);
   // null = 아직 모름, 'failed' = 읽기 실패. 둘 다 '0건' 으로 보이면 안 된다.
-  const [pendingState, setPendingState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [pendingState, setPendingState] = useState<'loading' | 'waiting' | 'ready' | 'failed'>('loading');
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     if (!user) return;
     const q = query(collection(db, 'pending_bookings'), orderBy('createdAt', 'desc'));
-    const unsub = onSnapshot(
+    const unsub = watchFresh(
       q,
-      (snap) => {
+      (snap, fresh) => {
+        // 서버와 맞는 자료일 때만 숫자를 말한다. 끊긴 채 남은 옛 목록으로 '0건' 이라고 하지 않는다.
+        if (!fresh) { setPendingState('waiting'); return; }
         setNowMs(Date.now());
         setPending(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) })) as PendingRow[]);
         setPendingState('ready');
@@ -297,7 +300,7 @@ export default function Admin() {
 
   const known = pendingState === 'ready';
   const unknownValue = pendingState === 'failed' ? '확인 실패' : '…';
-  const unknownMeta = pendingState === 'failed' ? '0건이라는 뜻이 아닙니다' : '불러오는 중';
+  const unknownMeta = pendingState === 'failed' ? '0건이라는 뜻이 아닙니다' : pendingState === 'waiting' ? '서버 연결을 기다리는 중' : '불러오는 중';
   const statusCards = [
     {
       label: '입금 확인 대기',
@@ -310,14 +313,14 @@ export default function Admin() {
       label: '오늘 실결제',
       value: known ? `${kpi.paidTodayCount}건` : unknownValue,
       meta: known ? `$${kpi.paidTodayUSD.toLocaleString()}` : unknownMeta,
-      href: '/admin/payments',
+      href: '/admin/payments?status=CONFIRMED',
       strong: false,
     },
     {
       label: '오늘 환불',
       value: known ? `${kpi.refundTodayCount}건` : unknownValue,
       meta: known ? '시험 결제는 뺐습니다' : unknownMeta,
-      href: '/admin/payments',
+      href: '/admin/payments?status=REFUNDED',
       strong: false,
     },
     {
@@ -420,7 +423,7 @@ export default function Admin() {
               입금 대기 목록을 불러오지 못했습니다. 대기가 없다는 뜻이 아니니 앱을 다시 열거나 결제 화면에서 확인해 주세요.
             </p>
           ) : null}
-          {kpi.awaiting.length > 0 ? (
+          {known && kpi.awaiting.length > 0 ? (
             <ul className="mt-2 divide-y divide-white/[0.08]">
               {kpi.awaiting.slice(0, 3).map((b) => (
                 <li key={b.id}>
@@ -518,7 +521,7 @@ export default function Admin() {
               <span className="min-w-0 flex-1">
                 <span className="block text-[15px] font-semibold text-slate-100">구글 시트 예약 원본</span>
                 <span className="block text-[13px] text-slate-400">
-                  {loadingBookings ? '불러오는 중' : bookingsFailed && bookings.length === 0 ? '확인 실패' : ta.bookings.count.replace('{n}', String(totalBookings))}
+                  {loadingBookings ? '불러오는 중' : bookingsFailed ? '확인 실패' : ta.bookings.count.replace('{n}', String(totalBookings))}
                 </span>
               </span>
               <ChevronDown className="h-4 w-4 shrink-0 text-slate-500 group-open:rotate-180" aria-hidden="true" />
@@ -529,6 +532,9 @@ export default function Admin() {
                 <RefreshCw className={`h-3.5 w-3.5 ${loadingBookings ? 'animate-spin' : ''}`} aria-hidden="true" />
                 {ta.bookings.refresh}
               </button>
+              {bookingsFailed && bookings.length > 0 && !loadingBookings ? (
+                <p role="alert" className="mb-2 border-l-2 border-rose-400 pl-3 text-sm leading-6 text-rose-100">새로 불러오지 못했습니다. 아래는 예전에 불러온 목록입니다.</p>
+              ) : null}
               {loadingBookings ? (
                 <p className="py-4 text-sm text-slate-400">{ta.loading}</p>
               ) : bookingsFailed && bookings.length === 0 ? (

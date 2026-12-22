@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  compareReservations, normalizeInquiry, normalizeReservation, sortWorkItems,
+  compareReservations, normalizeCsTicket, normalizeInquiry, normalizeReservation, sortWorkItems,
 } from '../../api/_shared/adminAiOpsAggregate.js';
 import { adminErrorText } from '@/lib/adminErrorText';
 
@@ -15,6 +15,8 @@ const state = vi.hoisted(() => ({
   user: null as null | { uid: string; email: string; getIdToken: () => Promise<string> },
   rows: {} as Record<string, unknown>,
   signIn: null as unknown as () => Promise<void>,
+  offline: false,
+  resend: [] as (() => void)[],
 }));
 
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: state.user, loading: false, error: null }) }));
@@ -32,11 +34,16 @@ vi.mock('firebase/firestore', () => {
   const source = (q: { name: string }) => state.rows[q.name];
   return {
     collection: (_db: unknown, name: string) => ({ name }),
-    query: (c: unknown) => c, where: () => null, orderBy: () => null, doc: () => ({}),
-    onSnapshot: (q: { name: string }, ok: (s: unknown) => void, fail: (e: Error) => void) => {
-      const rows = source(q);
-      if (rows === 'fail') fail(new Error('Missing or insufficient permissions.'));
-      else ok(snap((rows || []) as Row[]));
+    query: (c: unknown) => c, where: () => null, orderBy: () => null, limit: () => null, doc: () => ({}),
+    onSnapshot: (q: { name: string }, ...rest: unknown[]) => {
+      const [ok, fail] = rest.filter((arg) => typeof arg === 'function') as [(s: unknown) => void, (e: Error) => void];
+      const send = () => {
+        const rows = source(q);
+        if (rows === 'fail') fail(new Error('Missing or insufficient permissions.'));
+        else ok({ ...snap((rows || []) as Row[]), metadata: { fromCache: state.offline } });
+      };
+      state.resend.push(send);
+      send();
       return () => undefined;
     },
     getDocs: async (q: { name: string }) => snap((source(q) === 'fail' ? [] : source(q) || []) as Row[]),
@@ -48,6 +55,7 @@ import { AdminRoute } from '@/components/AdminRoute';
 import AdminCalendar from '@/pages/AdminCalendar';
 import AdminClaims from '@/pages/AdminClaims';
 import AdminPayments from '@/pages/AdminPayments';
+import ReviewManagement from '@/components/admin/ReviewManagement';
 
 function Where() { const l = useLocation(); return <output data-testid="where">{l.pathname + l.search}</output>; }
 const owner = { uid: 'owner', email: '', getIdToken: async () => 'fake' };
@@ -56,6 +64,8 @@ beforeEach(() => {
   vi.stubEnv('VITE_ADMIN_EMAIL', 'owner@example.test');
   state.user = { ...owner, email: 'owner@example.test' };
   state.rows = {};
+  state.offline = false;
+  state.resend = [];
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
@@ -87,6 +97,16 @@ describe('운영센터 순서', () => {
     expect(trip('b', '', 1).deepLink).toBe('/admin/calendar');
     expect(normalizeInquiry('charter_inquiries', 'INQ/1', {}, NOW).deepLink).toBe('/admin/claims?tab=inquiries&focus=INQ%2F1');
     expect(normalizeInquiry('pending_free_claims', 'C1', {}, NOW).deepLink).toBe('/admin/claims?tab=claims&focus=C1');
+  });
+});
+
+describe('예약 손님 문의 긴급도', () => {
+  it('등록한 긴급도를 쓰고, 끝난 문의는 급한 일로 세지 않는다', () => {
+    const NOW = Date.parse('2026-12-23T14:00:00+09:00');
+    const p = (raw: Record<string, unknown>) => normalizeCsTicket('T', { createdAt: NOW, status: 'open', ...raw }, NOW).priority;
+    expect([p({ priority: 'critical' }), p({ priority: 'high' }), p({ priority: 'low' }), p({})]).toEqual(['P0', 'P1', 'P2', 'P2']);
+    expect(p({ createdAt: NOW - 30 * 3600_000 })).toBe('P1');
+    expect(p({ priority: 'critical', status: 'resolved' })).toBe('P2');
   });
 });
 
@@ -137,8 +157,80 @@ describe('예약 캘린더', () => {
   });
 });
 
+describe('캘린더 상태 바꾸기', () => {
+  it('확정에서 바로 취소로 갈 수 있고, 운행종료만으로 정산·정보 삭제를 말하지 않는다', () => {
+    const row = (id: string, status: string): Row => [id, { tourDate: '2027-02-03', bookerName: id, productType: '가짜 투어', status }];
+    state.rows.bookings = [row('A', 'CONFIRMED'), row('B', 'completed')];
+    const confirm = vi.fn<(message: string) => boolean>(() => false);
+    vi.stubGlobal('confirm', confirm);
+    render(<MemoryRouter initialEntries={['/admin/calendar?date=2027-02-03']}><AdminCalendar /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: '취소로 바꾸기' }));
+    expect(confirm.mock.calls[0][0]).toContain('[확정]에서 [취소]');
+    expect(confirm.mock.calls[0][0]).toContain('환불과 손님 안내는');
+    expect(screen.getByRole('button', { name: '확정으로 되돌리기' })).toBeInTheDocument();
+    expect(screen.queryByText(/파기됨|정산 완료/)).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it('예약 읽기에 실패하면 막아 둔 일정이 있어도 날짜 창에서 실패를 말한다', () => {
+    state.rows.bookings = 'fail';
+    state.rows.calendar_blocks = [['X', { date: '2027-02-03', reason: '차량 정비' }]];
+    render(<MemoryRouter initialEntries={['/admin/calendar?date=2027-02-03']}><AdminCalendar /></MemoryRouter>);
+    expect(screen.getByText('예약 건수 확인 실패')).toBeInTheDocument();
+    expect(screen.getByText('아래 말고 다른 일정이 더 있을 수 있습니다.')).toBeInTheDocument();
+  });
+});
+
+describe('예약 손님 문의 목록', () => {
+  it('읽기 실패를 0건으로 보이지 않는다', () => {
+    state.rows.cs_tickets = 'fail';
+    render(<ReviewManagement />);
+    expect(screen.getByText('끝나지 않은 문의').previousElementSibling).toHaveTextContent('확인 실패');
+    expect(screen.getByRole('alert')).toHaveTextContent('문의가 없다는 뜻이 아닙니다');
+    expect(screen.queryByText('적어 둔 문의가 없습니다')).not.toBeInTheDocument();
+  });
+});
+
 describe('결제 화면', () => {
   const payments = () => render(<MemoryRouter><AdminPayments /></MemoryRouter>);
+  const booking = (id: string, extra: Record<string, unknown>): Row => [id, {
+    bookingRef: id, paymentMethod: 'paypal-qr', priceKRW: 1000, productType: 'x', customerEmail: 'x@example.invalid', passengers: 1, ...extra,
+  }];
+
+  it('연결이 끊기거나 읽기에 실패하면 옛 목록의 입금 확인을 잠그고, 다시 이어지면 푼다', () => {
+    state.rows.pending_bookings = [booking('WAIT', { status: 'AWAITING_VERIFICATION' })];
+    payments();
+    const paid = () => screen.getByRole('button', { name: '입금 확인' });
+    expect(paid()).toBeEnabled();
+    state.offline = true;
+    act(() => state.resend.forEach((send) => send()));
+    expect(paid()).toBeDisabled();
+    state.offline = false;
+    act(() => state.resend.forEach((send) => send()));
+    expect(paid()).toBeEnabled();
+    state.rows.pending_bookings = 'fail';
+    act(() => state.resend.forEach((send) => send()));
+    expect(paid()).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('예전에 받은 내용입니다');
+  });
+
+  it('연결 전에는 빈 목록을 0건이라고 하지 않는다', () => {
+    state.offline = true;
+    payments();
+    expect(screen.queryByText('입금 확인 대기 중인 예약이 없습니다')).not.toBeInTheDocument();
+  });
+
+  it('돈을 받은 예약에만 실결제라고 적고, 주소에 담긴 상태로 연다', () => {
+    state.rows.pending_bookings = [
+      booking('WAIT', { status: 'AWAITING_VERIFICATION' }), booking('PAID', { status: 'CONFIRMED' }),
+      booking('FREE', { status: 'CONFIRMED', priceKRW: 0 }), booking('BACK', { status: 'REFUNDED' }),
+    ];
+    render(<MemoryRouter initialEntries={['/admin/payments?status=REFUNDED']}><AdminPayments /></MemoryRouter>);
+    expect(screen.getByText('BACK')).toBeInTheDocument();
+    expect(screen.queryByText('PAID')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^전체/ }));
+    expect(screen.getAllByText('실결제')).toHaveLength(2);
+  });
 
   it('읽기 실패를 대기 0건으로 보이지 않고 다시 불러올 수 있다', () => {
     state.rows.pending_bookings = 'fail';

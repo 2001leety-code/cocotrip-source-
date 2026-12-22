@@ -6,7 +6,6 @@ import {
   collection,
   query,
   where,
-  onSnapshot,
   doc,
   updateDoc,
   deleteDoc,
@@ -21,6 +20,8 @@ import { concertVanDriverLines, concertVanName } from '@/lib/concertVanAdmin';
 import { todayKstISO } from '@/lib/bookingCutoff';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { StaleNote } from '@/components/admin/StaleNote';
+import { watchFresh } from '@/lib/watchFresh';
 
 // --- Types ---
 type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'blocked';
@@ -214,20 +215,13 @@ const STATUS_LABELS: Record<BookingStatus, string> = {
 
 const HEADER_BUTTON = 'inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-slate-100 hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300';
 
-const NEXT_STATUS: Record<BookingStatus, BookingStatus> = {
-  pending: 'confirmed',
-  confirmed: 'completed',
-  completed: 'cancelled',
-  cancelled: 'pending',
-  blocked: 'blocked',
-};
-
-const NEXT_STATUS_ACTION: Record<BookingStatus, string> = {
-  pending: '확정으로 바꾸기',
-  confirmed: '운행종료로 바꾸기',
-  completed: '취소로 바꾸기',
-  cancelled: '대기로 바꾸기',
-  blocked: '',
+/** 지금 상태에서 바로 갈 수 있는 상태. 예전에는 한 줄로만 돌아가 취소하려면 운행종료를 거쳐야 했다. */
+const NEXT_STATUSES: Record<BookingStatus, { to: BookingStatus; label: string }[]> = {
+  pending: [{ to: 'confirmed', label: '확정으로 바꾸기' }, { to: 'cancelled', label: '취소로 바꾸기' }],
+  confirmed: [{ to: 'completed', label: '운행종료로 바꾸기' }, { to: 'cancelled', label: '취소로 바꾸기' }],
+  completed: [{ to: 'confirmed', label: '확정으로 되돌리기' }],
+  cancelled: [{ to: 'pending', label: '대기로 바꾸기' }],
+  blocked: [],
 };
 
 export default function AdminCalendar() {
@@ -248,6 +242,7 @@ export default function AdminCalendar() {
   const [loading, setLoading] = useState(true);
   const [bookingsError, setBookingsError] = useState(false);
   const [blocksError, setBlocksError] = useState(false);
+  const [stale, setStale] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   // Modal States
@@ -300,9 +295,11 @@ export default function AdminCalendar() {
       where('date', '<', monthRangeEnd),
     );
 
-    const unsubB = onSnapshot(
+    const unsubB = watchFresh(
       bookingsQ,
-      (snap) => {
+      (snap, fresh) => {
+        setStale(!fresh);
+        if (!fresh && snap.empty) return;
         const list: Booking[] = [];
         snap.forEach((d) => list.push(mapFirestoreToBooking(d.id, d.data() as FirestoreBooking)));
         setBookings(list);
@@ -316,7 +313,7 @@ export default function AdminCalendar() {
       },
     );
 
-    const unsubBlk = onSnapshot(
+    const unsubBlk = watchFresh(
       blocksQ,
       (snap) => {
         const list: Booking[] = [];
@@ -396,10 +393,10 @@ export default function AdminCalendar() {
     setIsDrawerOpen(true);
   };
 
-  const handleStatusChange = async (bookingId: string, currentStatus: BookingStatus) => {
-    const nextStatus = NEXT_STATUS[currentStatus];
+  const handleStatusChange = async (bookingId: string, currentStatus: BookingStatus, nextStatus: BookingStatus) => {
     // 폰에서 스치기만 해도 바뀌지 않도록 모든 단계에서 한 번 묻는다.
-    if (!confirm(`[${STATUS_LABELS[currentStatus]}]에서 [${STATUS_LABELS[nextStatus]}]로 바꿀까요?`)) return;
+    const note = nextStatus === 'cancelled' ? "\n\n달력 표시만 바뀝니다. 환불과 손님 안내는 '모든 예약' 화면에서 따로 해야 합니다." : '';
+    if (!confirm(`[${STATUS_LABELS[currentStatus]}]에서 [${STATUS_LABELS[nextStatus]}]로 바꿀까요?${note}`)) return;
 
     try {
       await updateDoc(doc(db, 'bookings', bookingId), {
@@ -474,7 +471,7 @@ export default function AdminCalendar() {
   const handleDelete = async (item: Booking) => {
     const question = item.collectionName === 'calendar_blocks'
       ? `${item.date} 일정 막기를 지울까요?`
-      : `${item.date} ${item.tourName} (${item.customer}) 예약 기록을 완전히 지울까요?\n\n되돌릴 수 없고, 환불이나 손님 안내는 되지 않습니다. 취소만 하려면 '상태'를 바꾸세요.`;
+      : `${item.date} ${item.tourName} (${item.customer}) 예약 기록을 완전히 지울까요?\n\n되돌릴 수 없고, 환불이나 손님 안내는 되지 않습니다. 달력에서 취소로만 표시하려면 [취소로 바꾸기]를 누르세요.`;
     if (!confirm(question)) return;
     try {
       await deleteDoc(doc(db, item.collectionName, item.id));
@@ -612,6 +609,8 @@ export default function AdminCalendar() {
           </div>
         )}
 
+        <StaleNote stale={stale && !bookingsError} waiting={loading} />
+
         {/* Calendar Grid — 모바일에서는 셀 작아짐, 점만 표시 / 데스크톱은 풀텍스트 */}
         <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl overflow-hidden">
           <div className="grid grid-cols-7 border-b border-white/[0.08] bg-[#1f232c]">
@@ -731,7 +730,7 @@ export default function AdminCalendar() {
               <div className="p-4 sm:p-6 border-b border-white/[0.08] flex justify-between items-center bg-[#111318]">
                 <div>
                   <h2 className="text-lg sm:text-xl font-bold text-white">{selectedDate} 일정</h2>
-                  <p className="text-gray-400 text-xs sm:text-sm mt-1">총 {allItems.filter(b => b.date === selectedDate).length}건</p>
+                  <p className="text-gray-400 text-xs sm:text-sm mt-1">{bookingsError ? '예약 건수 확인 실패' : `총 ${allItems.filter(b => b.date === selectedDate).length}건`}</p>
                 </div>
                 <div className="flex gap-2">
                   <button onClick={() => openAddModal('booking', selectedDate!)} className="p-2 hover:bg-white/10 text-violet-200 rounded-lg transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="예약 추가">
@@ -744,6 +743,15 @@ export default function AdminCalendar() {
               </div>
 
               <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                {(bookingsError || blocksError) && allItems.some((b) => b.date === selectedDate) && (
+                  <div role="alert" className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-sm">
+                    <p className="font-semibold text-rose-200">{bookingsError ? '예약을 불러오지 못했습니다.' : '막아 둔 날짜를 불러오지 못했습니다.'}</p>
+                    <p className="mt-1 text-[13px] text-white/70">아래 말고 다른 일정이 더 있을 수 있습니다.</p>
+                    <button type="button" onClick={() => setReloadKey((key) => key + 1)} className="mt-2 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">
+                      다시 불러오기
+                    </button>
+                  </div>
+                )}
                 {allItems.filter(b => b.date === selectedDate).length === 0 ? (
                   <div className="text-center py-12 text-slate-400">
                     <CalendarIcon className="w-12 h-12 mx-auto mb-3 opacity-20" />
@@ -810,11 +818,12 @@ export default function AdminCalendar() {
                             </div>
                           )}
 
-                          {booking.status === 'completed' && (
+                          {/* 기록된 값이 있을 때만 보인다. 상태를 운행종료로 바꾸는 것만으로는 정산도 정보 삭제도 일어나지 않는다. */}
+                          {booking.status === 'completed' && Boolean(booking.actualEndTime || booking.overtimeCost || booking.totalCollected) && (
                             <div className="mt-3 bg-blue-500/5 border border-blue-500/20 rounded-lg p-3">
                               <div className="flex items-center gap-2 mb-2 pb-2 border-b border-blue-500/10">
                                 <span className="text-blue-400 font-bold text-xs flex items-center gap-1">
-                                  텔레그램 자동 정산 완료 (고객정보 파기됨)
+                                  운행 기록
                                 </span>
                               </div>
                               <div className="space-y-1.5 text-xs">
@@ -857,18 +866,19 @@ export default function AdminCalendar() {
                             {booking.driverChatId ? '배차 수정' : '배차 입력'}
                           </button>
                         )}
-                        <div className="flex gap-2">
-                          {booking.status !== 'blocked' && (
+                        <div className="flex flex-wrap gap-2">
+                          {NEXT_STATUSES[booking.status].map(({ to, label }) => (
                             <button
-                              onClick={() => handleStatusChange(booking.id, booking.status)}
-                              className="flex-1 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm font-medium transition-colors text-white min-h-[44px]"
+                              key={to}
+                              onClick={() => handleStatusChange(booking.id, booking.status, to)}
+                              className="flex-1 whitespace-nowrap px-3 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm font-medium transition-colors text-white min-h-[44px]"
                             >
-                              {NEXT_STATUS_ACTION[booking.status]}
+                              {label}
                             </button>
-                          )}
+                          ))}
                           <button
                             onClick={() => handleDelete(booking)}
-                            className="flex-1 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg text-sm font-medium transition-colors border border-red-500/20 min-h-[44px]"
+                            className="flex-1 whitespace-nowrap px-3 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg text-sm font-medium transition-colors border border-red-500/20 min-h-[44px]"
                           >
                             일정 삭제
                           </button>

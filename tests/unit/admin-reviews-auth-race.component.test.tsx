@@ -30,13 +30,13 @@ vi.mock('../../src/hooks/useLanguage', () => ({
         statusLabels: { kept: '유지', hidden: '숨김', deleted: '삭제' },
         toasts: { reviewAction: '{status} {id}', actionFailed: '실패' },
         reviews: {
-          confirmDelete: '완전히 삭제할까요?', title: '리뷰 관리', refresh: '새로고침', itemCount: '{n}건',
+          confirmDelete: '{name} 후기를 삭제할까요? {text}', title: '리뷰 관리', refresh: '새로고침', itemCount: '{n}건',
           filters: { reported: '신고', hidden: '숨김', all: '전체' },
           emptyReported: '신고된 리뷰가 없습니다',
           emptyHidden: '숨긴 리뷰가 없습니다',
           emptyAll: '리뷰가 없습니다',
           statusBadge: { reported: '신고', hidden: '숨김', published: '공개' },
-          actions: { keep: '유지', hide: '숨기기', delete: '삭제' },
+          actions: { keep: '유지', restore: '다시 보이기', hide: '숨기기', delete: '삭제' },
           reportDetails: '신고 내역',
           noReason: '사유 없음',
           noReasonGiven: '사유 미기재',
@@ -163,7 +163,7 @@ describe('AdminReviews — 처리 버튼', () => {
     renderPage();
     await screen.findByText('nice ride');
     fireEvent.click(screen.getByRole('button', { name: '삭제' }));
-    expect(confirm).toHaveBeenCalledWith('완전히 삭제할까요?');
+    expect(confirm).toHaveBeenCalledWith('Guest 후기를 삭제할까요? nice ride');
     expect(authFetchMock).toHaveBeenCalledTimes(1);
     confirm.mockRestore();
   });
@@ -173,5 +173,22 @@ describe('AdminReviews — 처리 버튼', () => {
     renderPage();
     await screen.findByText('nice ride');
     expect(screen.queryByText('신고 내역')).toBeNull();
+  });
+
+  it('탭을 빨리 바꾸면 늦게 온 앞 탭의 답을 새 탭에 섞지 않는다', async () => {
+    let answerAll: (value: unknown) => void = () => undefined;
+    authFetchMock
+      .mockResolvedValueOnce(answer(true, { ok: true, data: { reviews: [], count: 0 } }))
+      .mockImplementationOnce(() => new Promise((resolve) => { answerAll = resolve; }))
+      .mockResolvedValueOnce(answer(true, { ok: true, data: { reviews: [], count: 0 } }));
+    renderPage();
+    await screen.findByText('신고된 리뷰가 없습니다');
+    fireEvent.click(screen.getByRole('button', { name: '전체' }));
+    fireEvent.click(screen.getByRole('button', { name: '숨김' }));
+    await screen.findByText('숨긴 리뷰가 없습니다');
+    answerAll(list('published'));
+    await Promise.resolve();
+    await waitFor(() => expect(screen.getByText('숨긴 리뷰가 없습니다')).toBeTruthy());
+    expect(screen.queryByText('nice ride')).toBeNull();
   });
 });

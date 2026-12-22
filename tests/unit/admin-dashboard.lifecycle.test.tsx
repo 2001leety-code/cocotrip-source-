@@ -15,7 +15,7 @@ vi.mock('../../src/lib/firebase', () => ({ db: {} }));
 vi.mock('../../src/lib/firebase-auth.js', () => ({ auth: { get currentUser() { return authState.user; } } }));
 vi.mock('firebase/firestore', () => ({
   addDoc: vi.fn(), collection: vi.fn(), serverTimestamp: vi.fn(), query: vi.fn(), orderBy: vi.fn(),
-  onSnapshot: vi.fn((_query: unknown, onNext: (snapshot: { docs: Array<{ id: string; data: () => Record<string, unknown> }> }) => void) => {
+  onSnapshot: vi.fn((_query: unknown, _options: unknown, onNext: (snapshot: { docs: Array<{ id: string; data: () => Record<string, unknown> }> }) => void) => {
     firestoreState.onSnapshot = onNext;
     return vi.fn();
   }),

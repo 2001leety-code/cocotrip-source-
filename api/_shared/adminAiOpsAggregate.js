@@ -271,6 +271,14 @@ export function normalizeInquiry(sourceSystem, id, raw = {}, nowMs = Date.now())
   };
 }
 
+// 등록할 때 고른 긴급도(critical·high)를 먼저 본다. 없으면 기다린 시간으로 정한다.
+function csPriority(raw, open, hours) {
+  if (!open) return 'P2';
+  const registered = lower(raw.priority);
+  if (registered === 'critical') return 'P0';
+  return registered === 'high' || hours >= 24 ? 'P1' : 'P2';
+}
+
 export function normalizeCsTicket(id, raw = {}, nowMs = Date.now()) {
   const status = lower(raw.status) || 'open';
   const createdAtMs = toMillis(raw.createdAt);
@@ -283,7 +291,7 @@ export function normalizeCsTicket(id, raw = {}, nowMs = Date.now()) {
     sourceRecordId: clean(id),
     title: `예약 손님 문의 · ${shortId(id)}`,
     status,
-    priority: open && hours >= 24 ? 'P1' : 'P2',
+    priority: csPriority(raw, open, hours),
     nextAction: '답변하기',
     actionRequired: open,
     ageHours: hours,

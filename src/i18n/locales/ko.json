@@ -2106,7 +2106,7 @@
     "trainingDataSuggestion": "Training data 제안 (rule keyword 추가)",
     "reviews": {
       "title": "후기 관리",
-      "confirmDelete": "이 후기를 완전히 삭제할까요?\n\n되돌릴 수 없습니다. 손님에게만 안 보이게 하려면 숨김을 누르세요.",
+      "confirmDelete": "{name} 님의 후기를 완전히 삭제할까요?\n“{text}”\n\n되돌릴 수 없습니다. 손님에게만 안 보이게 하려면 숨김을 누르세요.",
       "refresh": "새로고침",
       "itemCount": "{n}건",
       "filters": {
@@ -2127,7 +2127,8 @@
       "metaAuthor": "작성자 UID: {id}...",
       "viewPlan": "플랜 보기",
       "actions": {
-        "keep": "유지",
+        "keep": "문제 없음",
+        "restore": "다시 보이기",
         "hide": "숨김",
         "delete": "삭제"
       },
