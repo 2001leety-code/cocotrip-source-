@@ -631,3 +631,14 @@ describe('Astra extra review #1: a guest\'s result and someone who signs in on t
     expect(screen.getByRole('dialog').textContent).not.toMatch(/Pay Er|payer@example\.invalid/);
   });
 });
+
+describe('2026-12-22 screen check: the "already paid" heading is readable on the phone sheet', () => {
+  it('gets the same dark amber as the recovery box in the tour window', async () => {
+    const { readFileSync } = await import('node:fs');
+    const css = readFileSync('src/index.css', 'utf8');
+    const rule = css.slice(css.indexOf('.cocotrip-mobile-booking-dialog .customer-paypal-recovery [class*="text-amber-"]'));
+    const head = rule.slice(0, rule.indexOf('{'));
+    expect(head).toContain('.cocotrip-mobile-booking-dialog .customer-paypal-paid-same [class*="text-amber-"]');
+    expect(rule.slice(rule.indexOf('{'), rule.indexOf('}'))).toContain('--ecp-amber-700');
+  });
+});
