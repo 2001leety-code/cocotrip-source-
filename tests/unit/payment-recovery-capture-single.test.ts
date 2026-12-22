@@ -770,3 +770,17 @@ describe('capturePaypalOrder — Astra extra review (36fd979): who sees an order
   // #1 on the server: a member signed in when the charge request is sent counts as the payer (2026-12-20 rule, kept); the screen
   //   hides a guest's result from them (payment-record-client-20261222.test.tsx, Astra extra review #1).
 });
+
+describe('2026-12-22 Astra check of 6ac3833: what another visitor still gets', () => {
+  it('drops the PayPal capture number; keeps the order number (the browser sent it) and the closed mark (a new payment may start)', async () => {
+    const { withoutOrderDetails } = await import('../../api/_shared/payment-fulfillment-recovery.js');
+    const review = withoutOrderDetails({ ok: true, finalized: false, bookingStatus: 'PAYMENT_REVIEW', orderID: 'O-1', captureID: 'CAP-1', paymentCaptured: true });
+    expect(review).not.toHaveProperty('captureID');
+    expect(review.orderID).toBe('O-1');
+    const final = withoutOrderDetails({ ok: true, data: { orderID: 'O-1', captureID: 'CAP-1', amount: '1.00' } });
+    expect(final.data).not.toHaveProperty('captureID');
+    const closed = withoutOrderDetails({ ok: false, finalized: true, code: 'PROMO_LIMIT_EXCEEDED', paymentStatus: 'REFUNDED', refundID: 'R-1', orderID: 'O-1' });
+    expect(closed).toMatchObject({ closed: true, orderID: 'O-1' });
+    expect(closed).not.toHaveProperty('refundID');
+  });
+});

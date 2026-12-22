@@ -606,13 +606,51 @@ describe('Astra extra review #1: a guest\'s result and someone who signs in on t
     const text = screen.getByRole('dialog').textContent || '';
     expect(text).not.toMatch(/Pay Er|payer@example\.invalid|ORD-NEW|\$100\.00/);
   });
-  it('the guest signs up from this confirmation screen: they keep seeing their result', async () => {
+  // Astra check of 6ac3833 #1: the sign-up button used to lift the hiding without proving the new account is the guest's.
+  it('the guest signs up from this confirmation screen: the details go, and do not come back for the next person or a sign-out', async () => {
     const view = await guestPays();
     fireEvent.click(screen.getByText('SIGN UP HERE'));
     mocks.user = { uid: 'NEW' }; mocks.auth.currentUser = { uid: 'NEW' };
     view.rerender(<Button />);
-    expect(screen.getByRole('dialog').textContent).toContain('payer@example.invalid');
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/Pay Er|payer@example\.invalid|ORD-NEW|\$100\.00/);
+    mocks.user = { uid: 'B' }; mocks.auth.currentUser = { uid: 'B' };
+    view.rerender(<Button />);
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/Pay Er|payer@example\.invalid|ORD-NEW|\$100\.00/);
+    mocks.user = null; mocks.auth.currentUser = null;
+    view.rerender(<Button />);
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/Pay Er|payer@example\.invalid|ORD-NEW|\$100\.00/);
+  });
+  // Astra check of 6ac3833 #2: the next person signs in, then out — the guest's details used to show again.
+  it('someone signs in and then out again: the guest\'s details stay gone', async () => {
+    const view = await guestPays();
+    mocks.user = { uid: 'B' }; mocks.auth.currentUser = { uid: 'B' };
+    view.rerender(<Button />);
+    mocks.user = null; mocks.auth.currentUser = null;
+    view.rerender(<Button />);
+    const text = screen.getByRole('dialog').textContent || '';
+    expect(text).not.toMatch(/Pay Er|payer@example\.invalid|ORD-NEW|\$100\.00/);
+    expect(text).toContain('Booking Confirmed!');
+  });
+  it('nobody else signs in: the guest keeps the whole result', async () => {
+    const view = await guestPays();
+    view.rerender(<Button />);
+    const text = screen.getByRole('dialog').textContent || '';
+    expect(text).toContain('payer@example.invalid'); expect(text).toContain('ORD-NEW'); expect(text).toContain('$100.00');
+  });
+  // Astra check of 6ac3833 #3: the "our team is checking" screen showed the guest's full order number to anyone signed in.
+  it('the staff-check screen: the full number only for the guest, and not again after someone signs in and out', async () => {
+    route(() => createOk, () => ({ ok: true, finalized: false, bookingStatus: 'PAYMENT_REVIEW', paymentCaptured: true, paymentStatus: 'CAPTURED', orderID: 'ORD-NEW', captureID: 'CAP-1' }));
+    const view = render(<Button />);
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    await act(() => buttons[0].onApprove({ orderID: 'ORD-NEW' }));
     expect(screen.getByRole('dialog').textContent).toContain('ORD-NEW');
+    mocks.user = { uid: 'B' }; mocks.auth.currentUser = { uid: 'B' };
+    view.rerender(<Button />);
+    expect(screen.getByRole('dialog').textContent).not.toContain('ORD-NEW');
+    mocks.user = null; mocks.auth.currentUser = null;
+    view.rerender(<Button />);
+    expect(screen.getByRole('dialog').textContent).not.toContain('ORD-NEW');
   });
   it('someone signed in before the answer came: the guest\'s name and e-mail are not shown to them', async () => {
     let answer: (value: unknown) => void = () => {};

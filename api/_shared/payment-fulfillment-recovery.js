@@ -173,6 +173,10 @@ export function withoutOrderDetails(body) {
     for (const key of HIDDEN_ORDER_DATA) delete data[key];
     out.data = data;
   }
+  // 2026-12-22 Astra check of 6ac3833: the PayPal capture number is never on a customer screen; only the order's own visitor gets it.
+  //   The order number stays (the browser sent it and matches the answer by it), and so does `closed` (it says a new payment may start).
+  delete out.captureID;
+  if (out.data && typeof out.data === 'object') delete out.data.captureID;
   if (out.code === 'PROMO_LIMIT_EXCEEDED') {
     const proven = out.paymentStatus === 'REFUNDED' && typeof out.refundID === 'string' && out.refundID.trim() !== '';
     delete out.refundID;

@@ -456,8 +456,6 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   // 게스트 → 회원 전환 넛지 (2026-08-19): 결제 성공 오버레이에서 same-email 가입 유도.
   //   핸들러 = 공용 훅 useGuestSignup (CartCheckout 성공 화면과 공유, 2026-10-24). 결제 로직과 별개 상태.
   const { signupLoading, signupError, handleGuestSignup } = useGuestSignup();
-  // 2026-12-22 Astra extra review #1: the order whose guest signed up from ITS confirmation screen (that guest keeps seeing it).
-  const signedUpForRef = useRef<string | null>(null);
 
   // ── Promo code state ──────────────────────────────────────────────
   const [promoCode,     setPromoCode]     = useState('');
@@ -631,6 +629,17 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   useEffect(() => {
     if (paidQuestion && (paidQuestion.key !== checkoutKey || paidQuestion.uid !== askerUid)) setPaidQuestion(null);
   }, [paidQuestion, checkoutKey, askerUid]);
+  // 2026-12-22 Astra check of 6ac3833: a result on screen belongs to the account that asked for it (a guest = nobody signed in).
+  //   The moment the window's account is another one (a sign-in, a sign-up, a switch), the screen FORGETS that order's details for
+  //   good: nothing is kept that a later sign-out or switch back could show again. The order number stays, masked; the guest
+  //   still has the confirmation e-mail. Render-time checks below hide it in the same frame; this makes it permanent.
+  useLayoutEffect(() => {
+    const now = currentUid() || ''; // the signed-in account itself; the hook's copy only wakes this effect
+    if (successData && now !== (successData.askedAs || '') && (successData.madeHere || successData.madeOnPage || successData.payerEmail || successData.bookerEmail || successData.amount || successData.dates || successData.ride || successData.facts.length)) {
+      setSuccessData({ ...successData, madeHere: false, madeOnPage: false, dates: null, ride: null, facts: [], payerName: '', payerEmail: '', bookerName: '', bookerEmail: '', amount: '' });
+    }
+    if (paymentReview && paymentReview.madeHere && now !== (paymentReview.askedAs || '')) setPaymentReview({ ...paymentReview, madeHere: false });
+  }, [askerUid, successData, paymentReview]);
 
   // What the guest chose, without `disabled`: a pickup that closes by itself must not take the reason away with it.
   const vanAnswers = concertVan ? JSON.stringify([productType, passengers, lang, promoApplied, concertVan]) : '';
@@ -1180,7 +1189,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
             <p className="text-sm text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-xl px-4 py-3">{rl.warn}</p>
             <div className="flex justify-between text-sm text-white/70">
               <span>{rl.orderNo}</span>
-              <span className="font-mono text-white/90">{paymentReview.madeHere && (!paymentReview.askedAs || paymentReview.askedAs === currentUid()) ? paymentReview.orderID : maskOrderID(paymentReview.orderID)}</span>
+              <span className="font-mono text-white/90">{paymentReview.madeHere && (paymentReview.askedAs || '') === (currentUid() || '') ? paymentReview.orderID : maskOrderID(paymentReview.orderID)}</span>
             </div>
             {/* 닫아도 결제 폼으로 돌아가지 않는다(rateInfo=null) — 이 주문은 lock 이 걸려 재시도 시 409.
                 재결제 유도 = 이중청구 위험. 사용자가 할 일은 문의뿐. */}
@@ -1205,10 +1214,11 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     //   order made on this page, and only while the account is the one that made it and asked. A guest's result is hidden as soon as
     //   someone signs in on this window, except the guest who signs up from this very screen. The name and e-mail follow the same
     //   rule for an order made here; for an order that came back from a record they go to the member who asked only (the server sends
-    //   them to that order's own member alone).
+    //   them to that order's own member alone). Astra check of 6ac3833: no exception for a sign-up from this screen any more — the
+    //   new account is not proven to be the guest's, and the layout effect above forgets the details on any account change.
     const asker = successData.askedAs || '';
     const now = currentUid() || '';
-    const sameAccount = asker === now || (!asker && signedUpForRef.current === successData.orderID);
+    const sameAccount = asker === now;
     const details = successData.madeHere && sameAccount;
     const contact = (successData.madeOnPage ? details : !!asker && asker === now) ? successData : null;
     const bookedName = contact && (contact.bookerName || contact.payerName);
@@ -1306,7 +1316,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
               <GuestSignupNudge
                 language={lang as Language}
                 email={contact ? contact.payerEmail || userEmail || null : null}
-                onGoogleLogin={() => { signedUpForRef.current = successData.orderID; return handleGuestSignup(); }}
+                onGoogleLogin={handleGuestSignup}
                 authLoading={signupLoading}
                 authError={signupError}
               />
