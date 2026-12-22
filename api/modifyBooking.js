@@ -40,6 +40,7 @@ import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
 import { customerServiceLabel } from './_shared/customer-labels.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
+import { appendMemoChange } from './_shared/booking-memo-append.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -292,9 +293,11 @@ export default async function handler(req, res) {
     };
 
     const nowIso = new Date().toISOString();
+    // 2026-12-23: 변경 사유는 예약 메모를 덮지 않고 뒤에 붙인다(전화번호·픽업이 그 칸에 있다). 응답 applied 는 손님이 보낸 값 그대로.
+    const storedValue = (k, base) => (k === 'memo' ? appendMemoChange(base.memo, cleanChanges.memo) : cleanChanges[k]);
     const fieldChanges = (keys) => Object.fromEntries(keys.map((k) => [k, {
       from: booking[k] === undefined ? null : booking[k],
-      to: cleanChanges[k],
+      to: storedValue(k, booking),
     }]));
 
     // ── 메모·공항만 ──
@@ -310,6 +313,7 @@ export default async function handler(req, res) {
           // status 를 'MODIFIED' 로 덮지 않음 — CONFIRMED 유지(cancel/재수정 게이트 보존). 이력은 modifications.
           tx.update(ref, {
             ...metaChanges,
+            ...(metaChanges.memo === undefined ? {} : { memo: storedValue('memo', fresh) }),
             modifications: FieldValue.arrayUnion(modEntry),
             lastModifiedAt: FieldValue.serverTimestamp(),
             updatedAt: FieldValue.serverTimestamp(),
@@ -389,7 +393,7 @@ export default async function handler(req, res) {
     }
 
     const otherKeys = Object.keys(cleanChanges).filter((k) => META_FIELDS.includes(k));
-    const otherChanges = Object.fromEntries(otherKeys.map((k) => [k, cleanChanges[k]]));
+    const otherChanges = Object.fromEntries(otherKeys.map((k) => [k, storedValue(k, booking)]));
     const bookingPatch = {
       ...otherChanges,
       tourDate: newDate,
