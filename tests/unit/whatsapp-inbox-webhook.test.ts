@@ -183,6 +183,53 @@ describe('raw bytes and callback verification, before any database import', () =
   });
 });
 
+describe('messages without the start phrase', () => {
+  const minutes = (n: number) => NOW + n * 60_000;
+  const send = async (nowMs: number, text: string, session?: Record<string, unknown>, type = 'text') => {
+    const db = createFakeFirestore(session ? { [`whatsapp_inbox_sessions/${sessionDocId('222', MESSAGE.from)}`]: session } : {});
+    const notify = vi.fn(async () => ({ ok: true }));
+    const handler = createWhatsAppInboxHandler({ getEnv: () => ENV, now: () => nowMs, loadDb: async () => db, notify });
+    const message = { ...MESSAGE, type, timestamp: String(nowMs / 1000 - 1), text: { body: text } };
+    const result = await (await handler(signedRequest(JSON.stringify(payload([message]))))).json();
+    return { db, notify, result };
+  };
+  it('tells the operator a count only, stores nothing, and repeats at most every 10 minutes', async () => {
+    const first = await send(minutes(1000), 'Hi, secret question');
+    expect(first.result).toEqual({ ok: true, code: 'NO_NEW_MESSAGES', created: 0, duplicate: 0, ignored: 1 });
+    expect(first.db.__dump()).toEqual({});
+    expect(first.notify).toHaveBeenCalledTimes(1);
+    const text = String(first.notify.mock.calls[0]?.[0 as never]);
+    expect(text).toContain('상담 시작 없이 온 글 1건');
+    expect(text).not.toContain('secret question');
+    expect(text).not.toContain(MESSAGE.from);
+    expect((await send(minutes(1005), 'Hi again')).notify).not.toHaveBeenCalled();
+    expect((await send(minutes(1011), 'Hi again')).notify).toHaveBeenCalledTimes(1);
+  });
+  it('reports a username-only sender as a count without the name, the text or an id', async () => {
+    const notify = vi.fn(async (_text: string) => ({ ok: true }));
+    const nowMs = minutes(1050);
+    const loadDb = vi.fn();
+    const handler = createWhatsAppInboxHandler({ getEnv: () => ENV, now: () => nowMs, loadDb, notify });
+    const { from: _from, ...rest } = MESSAGE;
+    const message = { ...rest, from_user_id: 'KR.synthetic-user', timestamp: String(nowMs / 1000 - 1), text: { body: 'secret question' } };
+    const result = await handler(signedRequest(JSON.stringify(payload([message]))));
+    expect(result.status).toBe(200);
+    expect(loadDb).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledTimes(1);
+    const text = notify.mock.calls[0][0];
+    expect(text).toContain('사용자 이름으로 온 글 1건');
+    expect(text).not.toMatch(/상담 시작 없이|KR\.|secret|wamid/);
+  });
+  it('stays silent for START, STOP, reactions and an excluded personal contact', async () => {
+    expect((await send(minutes(1100), 'COCOTRIP SUPPORT START')).notify).not.toHaveBeenCalled();
+    expect((await send(minutes(1120), 'STOP')).notify).not.toHaveBeenCalled();
+    expect((await send(minutes(1130), 'ignored', undefined, 'reaction')).notify).not.toHaveBeenCalled();
+    const blocked = { policyVersion: 1, accountId: '222', sender: MESSAGE.from, status: 'blocked',
+      startedAtMs: 0, expiresAtMs: 0, updatedAtMs: NOW, closedAtMs: NOW, lastStartMessageId: '' };
+    expect((await send(minutes(1140), 'private chat', blocked)).notify).not.toHaveBeenCalled();
+  });
+});
+
 describe('pinned inbound receipts and retries', () => {
   it('valid signed private conversation without an explicit session reads only the hashed session and writes nothing', async () => {
     const context = setup();
@@ -312,7 +359,7 @@ describe('pinned inbound receipts and retries', () => {
     const env = { ...ENV, WHATSAPP_INBOX_CAPTURE_START_AT: new Date(NOW - 40 * 86_400_000).toISOString(), WHATSAPP_INBOX_RETENTION_DAYS: '90' };
     const late = { ...MESSAGE, timestamp: String((NOW - 31 * 86_400_000) / 1000) };
     expect(extractWhatsAppInboxMessages(payload([late]), { config: readWhatsAppInboxConfig(env, NOW), wabaId: '111', nowMs: NOW }))
-      .toEqual({ messages: [], ignored: 1 });
+      .toEqual({ messages: [], ignored: 1, nonPhoneSender: 0 });
   });
   it('never logs or returns private callback, message or diagnostic values', async () => {
     const log = vi.spyOn(console, 'log');

@@ -10,6 +10,7 @@ const ALERT_REPEAT_MS = 10 * 60_000;
 const ADMIN_INBOX_URL = 'https://cocotripkr.com/admin/ai-center';
 // ponytail: per-instance memory, so N warm instances may each alert once per sender window. Move to Firestore if that gets noisy.
 const lastAlertAt = new Map();
+let lastMissedAlertAt = 0;
 
 function response(status, code, counts = {}) {
   return Response.json({ ok: status === 200, code, ...counts }, {
@@ -38,6 +39,22 @@ export function buildWhatsAppInboxAlert({ created, replyDeadlineMs }) {
     `답할 수 있는 마감: ${replyDeadlineMs > 0 ? kst(replyDeadlineMs) : '관리 화면에서 확인'}`,
     `관리 화면: ${ADMIN_INBOX_URL} (AI 센터 → 회사 메일 · WhatsApp)`,
   ].join('\n');
+}
+
+/** Nothing was stored for these messages, so the operator only learns that someone wrote and could not be received. */
+export function buildWhatsAppMissedAlert({ unstarted, nonPhoneSender }) {
+  return [
+    ...(unstarted ? [`WhatsApp 상담 시작 없이 온 글 ${unstarted}건`] : []),
+    ...(nonPhoneSender ? [`WhatsApp 전화번호 없이 사용자 이름으로 온 글 ${nonPhoneSender}건`] : []),
+    '글과 보낸 사람은 저장하지 않았고, 답장할 수 없습니다.',
+  ].join('\n');
+}
+
+/** At most one per 10 minutes per instance, so a chatty sender cannot flood the operator. */
+async function alertMissed({ missed, nowMs, notify }) {
+  if (nowMs - lastMissedAlertAt < ALERT_REPEAT_MS) return;
+  await notify(buildWhatsAppMissedAlert(missed));
+  lastMissedAlertAt = nowMs;
 }
 
 async function notifyOperatorDefault(text) {
@@ -116,13 +133,16 @@ export function createWhatsAppInboxHandler({ getEnv = () => process.env, now = D
     } catch (error) {
       return response(error.code === 'BATCH_TOO_LARGE' ? 413 : 400, error.code === 'BATCH_TOO_LARGE' ? 'BATCH_TOO_LARGE' : 'PAYLOAD_INVALID');
     }
+    const missed = { unstarted: 0, nonPhoneSender: batch.nonPhoneSender };
+    const reportMissed = () => alertWithinBudget(alertMissed({ missed, nowMs, notify }), alertBudgetMs);
+    if (!batch.messages.length && missed.nonPhoneSender) await reportMissed();
     if (!batch.messages.length) return response(200, 'NO_NEW_MESSAGES', { created: 0, duplicate: 0, ignored: batch.ignored });
     let db;
     let counts;
     try {
       db = await loadDb();
       counts = await writeExternalInboxMessages({
-        db, messages: batch.messages, nowMs, now, retentionDays: config.retentionDays, captureStartAtMs: config.captureStartAtMs,
+        db, messages: batch.messages, nowMs, now, retentionDays: config.retentionDays, captureStartAtMs: config.captureStartAtMs, stats: missed,
       });
     } catch {
       // No 200 on failed storage. Provider retries are absorbed by the transaction's stable message ID.
@@ -130,6 +150,8 @@ export function createWhatsAppInboxHandler({ getEnv = () => process.env, now = D
     }
     if (counts.created > 0) {
       await alertWithinBudget(alertNewMessages({ db, messages: batch.messages, created: counts.created, nowMs, notify }), alertBudgetMs);
+    } else if (missed.unstarted || missed.nonPhoneSender) {
+      await reportMissed();
     }
     return response(200, counts.created ? 'RECEIVED' : 'NO_NEW_MESSAGES', { ...counts, ignored: batch.ignored + counts.ignored });
   };
