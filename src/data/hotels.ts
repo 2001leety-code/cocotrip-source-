@@ -282,7 +282,7 @@ export const HOTELS: HotelCard[] = [
     rating: 8.1,
     reviewCount: 980,
     stars: 4,
-    thumbnail: '/춘천/춘천 (3).jpeg',
+    thumbnail: '/춘천/춘천 (1).jpg',
     tripImage: 'https://dimg04.tripcdn.com/images/1re3q12000sog8556ABB5.png',
     affiliateUrl: tripHotelUrl('chuncheon-hotel-detail-2631715/best-western-premier-chuncheon/'),
     badge: { ko: '남이섬 선착장 10분', en: '10 min to Nami Island Ferry', ja: 'ナミ島乗り場10分', zh: '10分钟到南怡岛渡口' },
