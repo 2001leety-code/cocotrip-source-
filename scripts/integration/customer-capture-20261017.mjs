@@ -1558,7 +1558,7 @@ const FLOWS = {
       await fillOne(body.getByPlaceholder('GILDONG', { exact: true }), 'first name input', synthetic.firstName);
       await fillOne(body.locator('.cocotrip-mobile-booking-form input[inputmode="tel"]'), 'phone number input', synthetic.nationalNumber);
       await fillOne(body.getByPlaceholder('you@email.com', { exact: true }), 'email input', synthetic.email);
-      await fillOne(body.getByPlaceholder(/L7/), 'meeting place input', synthetic.meetingPlace); // BookingInfoForm meetingPh, 4 languages
+      await fillOne(body.getByPlaceholder(/L7 명동 바이|L7 Myeongdong by|L7明洞/), 'meeting place input', synthetic.meetingPlace); // BookingInfoForm meetingPh, 4 languages
       await fillOne(body.getByPlaceholder(FLIGHT_PH[cell.lang], { exact: true }), 'flight number input', synthetic.flightNo);
       await activate(ctx, await only(body.locator('button:visible').filter({ hasText: exactText('T1') }), 'terminal T1 button'));
       // One required-consent box: the wizard's single termsAgreed. Marketing (4th row) stays unticked.
