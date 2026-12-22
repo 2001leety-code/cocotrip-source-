@@ -3,7 +3,7 @@
 // 2026-05-10 (B9-35 잔여): wizard 진행 자동 저장 + 24h 이내 재진입 시 ResumeWizardModal.
 import { lazy, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { isOldConcertLink } from './charterQueryPrefill';
-import { hasCharterChoices } from './charterSnapshotContent';
+import { hasCharterChoices, withoutGuestDetails } from './charterSnapshotContent';
 import { ChevronLeft, ChevronRight, Clock3, CreditCard, Loader2, MapPin, ShieldCheck, Sparkles } from 'lucide-react';
 import { CocoStepper } from '@/components/coco/CocoUI';
 import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
@@ -23,6 +23,7 @@ import { charterEndDateSuffix } from './charterDateSummary';
 import { Step1Origin } from './Step1Origin';
 import { getWizardI18n, serviceModeLabel } from './wizard-i18n';
 import { isValidInternationalPhone } from '@/lib/phone-validation';
+import { cleanContactEmail } from '../../../api/_shared/booking-contact.js';
 import { resolveProductType } from './resolveProductType';
 import { isPastCutoff } from '@/lib/bookingCutoff';
 import {
@@ -174,11 +175,12 @@ function clearInvalidEndDate(s: WizardState): WizardState {
 }
 
 // 2026-12-20: 이제 안 파는 K-pop 셔틀로 저장된 견적은 이어 갈 상품이 없다 → 없는 것으로 본다(새 값이 곧 덮는다).
-// 2026-12-23: 처음 값(2명)뿐인 저장본도 이어 갈 것이 없다 → 창을 띄우지 않는다.
+// 2026-12-23: 처음 값(2명)뿐인 저장본도 이어 갈 것이 없다 → 창을 띄우지 않는다. 옛 저장본에 남은 손님 정보는 읽지 않는다.
 function loadCharterSnapshot() {
   const snap = loadWizardSnapshot<CharterSnapshotValues>('charter');
-  if (!hasCharterChoices(snap?.values?.state, snap?.values?.manualKm)) return null;
-  return (snap?.values?.state?.service as string | undefined) === 'kpop_shuttle' ? null : snap;
+  if (!snap || !hasCharterChoices(snap.values?.state, snap.values?.manualKm)) return null;
+  if ((snap.values.state.service as string | undefined) === 'kpop_shuttle') return null;
+  return { ...snap, values: { ...snap.values, state: withoutGuestDetails(snap.values.state) } };
 }
 
 export function CharterWizard({ initialState, onComplete, language = 'en' }: CharterWizardProps) {
@@ -258,7 +260,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
   // 누르기 전까지 원본 snapshot 유지. WizardForm/index.tsx 와 동일 패턴.
   useWizardPersistence<CharterSnapshotValues>(
     resumeOpen ? 'charter_paused' : 'charter',
-    { state: clearInvalidEndDate(state), manualKm },
+    { state: withoutGuestDetails(clearInvalidEndDate(state)), manualKm },
     currentStep,
     started,
   );
@@ -343,7 +345,8 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
         // 기사 배차 연락이 닿는 번호 보장 (오타·가짜번호 차단). 통합 예약정보 정책.
         if (!isValidInternationalPhone(state.customerPhone ?? '')) return false;
         // 2026-12-23: 화면에 필수(*)로 보이는 이메일·만나는 곳이 비어도 결제까지 갔다 → 같이 막는다.
-        if (!(state.customerEmail || '').trim() || !(state.meetingPlace || '').trim()) return false;
+        //   이메일 꼴은 서버와 같은 함수로 본다 — 서버가 버리는 주소(guest)면 확인 메일이 PayPal 주소로 간다.
+        if (!cleanContactEmail(state.customerEmail) || !(state.meetingPlace || '').trim()) return false;
         // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자): 결제 직전 약관 동의 필수.
         if (!termsAgreed) return false;
         if (state.service === 'airport_transfer') {

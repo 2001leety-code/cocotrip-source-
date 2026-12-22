@@ -33,12 +33,11 @@ const meetingInput = () => screen.getByPlaceholderText(/^e\.g\. L7 Myeongdong/) 
 const next = () => screen.getByRole('button', { name: 'Next' });
 const type = (input: HTMLInputElement, value: string) => fireEvent.change(input, { target: { value } });
 
-/** 저장본을 두고 다시 들어와 이어서 하기 → 5단계 → 약관 동의까지. 저장본은 약관 동의를 기억하지 않는다. */
-async function resumeAtStep5(extra: Partial<WizardState>, step: number) {
+/** 저장본을 두고 다시 들어와 이어서 하기 → 5단계 → 약관 동의까지. 저장본은 약관 동의와 손님 정보를 기억하지 않는다. */
+async function resumeAtStep5(step: number, extra: Partial<WizardState> = {}) {
   const state: WizardState = {
     ...INITIAL_WIZARD_STATE,
     origin: 'SEL_METRO', service: 'day_tour', destinationKey: 'seoul-central', startDate: '2099-09-01',
-    customerName: 'FIXTURE GUEST', customerLastName: 'FIXTURE', customerFirstName: 'GUEST', customerPhone: '+82 1000000000',
     ...extra,
   };
   localStorage.setItem('cocotrip:wizard:charter', JSON.stringify({ values: { state, manualKm: null }, step, ts: Date.now() }));
@@ -46,6 +45,12 @@ async function resumeAtStep5(extra: Partial<WizardState>, step: number) {
   fireEvent.click(screen.getByRole('button', { name: 'Continue saved charter' }));
   await screen.findByPlaceholderText('you@email.com');
   fireEvent.click(screen.getAllByRole('checkbox')[0]);
+}
+
+function typeNameAndPhone() {
+  type(screen.getByPlaceholderText('HONG') as HTMLInputElement, 'FIXTURE');
+  type(screen.getByPlaceholderText('GILDONG') as HTMLInputElement, 'GUEST');
+  type(screen.getByPlaceholderText('555 123 4567') as HTMLInputElement, '2025550123');
 }
 
 beforeEach(() => {
@@ -65,8 +70,9 @@ afterEach(() => {
 });
 
 describe('차터 5단계 — 이메일과 만나는 곳', () => {
-  it.each([5, 6])('두 칸이 없던 옛 저장본(%s단계): 5단계로 돌아와 채우면 넘어간다', async (step) => {
-    await resumeAtStep5({}, step);
+  it.each([5, 6])('이어하기로 돌아온 손님(%s단계 저장본): 연락처를 다시 적으면 넘어간다', async (step) => {
+    await resumeAtStep5(step);
+    typeNameAndPhone();
     expect(next()).toBeDisabled();
 
     type(emailInput(), 'guest@example.test');
@@ -77,20 +83,49 @@ describe('차터 5단계 — 이메일과 만나는 곳', () => {
     expect(next()).toBeEnabled();
   });
 
-  it('둘 다 적고 돌아온 손님: 적은 값이 보이고 약관만 다시 동의하면 넘어간다', async () => {
-    await resumeAtStep5({ customerEmail: 'guest@example.test', meetingPlace: 'Fixture Hotel' }, 5);
-    expect(emailInput().value).toBe('guest@example.test');
-    expect(meetingInput().value).toBe('Fixture Hotel');
+  it('손님 정보가 든 옛 저장본: 앞 손님 값은 보이지 않고, 새로 적으면 넘어간다', async () => {
+    await resumeAtStep5(5, {
+      customerName: 'OLD GUEST', customerLastName: 'OLD', customerFirstName: 'GUEST', customerPhone: '+82 1000000000',
+      customerEmail: 'old@example.test', meetingPlace: 'Old Hotel',
+    });
+    expect((screen.getByPlaceholderText('HONG') as HTMLInputElement).value).toBe('');
+    expect(emailInput().value).toBe('');
+    expect(meetingInput().value).toBe('');
+    expect(next()).toBeDisabled();
+
+    typeNameAndPhone();
+    type(emailInput(), 'guest@example.test');
+    type(meetingInput(), 'Fixture Hotel');
     expect(next()).toBeEnabled();
   });
 
-  it('적었다가 지우면 다시 막힌다', async () => {
-    await resumeAtStep5({ customerEmail: 'guest@example.test', meetingPlace: 'Fixture Hotel' }, 5);
-    type(emailInput(), '');
-    expect(next()).toBeDisabled();
+  it('적었다가 지우거나 이메일 꼴이 아니면 다시 막힌다', async () => {
+    await resumeAtStep5(5);
+    typeNameAndPhone();
     type(emailInput(), 'guest@example.test');
+    type(meetingInput(), 'Fixture Hotel');
+    expect(next()).toBeEnabled();
+
+    for (const wrong of ['', 'guest', 'guest@example']) {
+      type(emailInput(), wrong);
+      expect(next()).toBeDisabled();
+    }
+    type(emailInput(), ' Guest@Example.test ');
     expect(next()).toBeEnabled();
     type(meetingInput(), '');
     expect(next()).toBeDisabled();
+  });
+
+  it('6단계에 갔다가 돌아오면 적은 값이 그대로 보인다', async () => {
+    await resumeAtStep5(5);
+    typeNameAndPhone();
+    type(emailInput(), 'guest@example.test');
+    type(meetingInput(), 'Fixture Hotel');
+    fireEvent.click(next());
+    fireEvent.click(await screen.findByRole('button', { name: 'Back' }));
+
+    await screen.findByPlaceholderText('you@email.com');
+    expect(emailInput().value).toBe('guest@example.test');
+    expect(meetingInput().value).toBe('Fixture Hotel');
   });
 });

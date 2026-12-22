@@ -64,13 +64,22 @@ vi.mock('../../src/components/charter/Step2Service', () => ({
 vi.mock('../../src/components/charter/Step3Destination', () => ({ Step3Destination: () => <p>Step 3</p> }));
 vi.mock('../../src/components/charter/Step4PaxVehicle', () => ({ Step4PaxVehicle: () => <p>Step 4</p> }));
 vi.mock('../../src/components/charter/Step5DateOptions', () => ({
-  Step5DateOptions: ({ state, termsAgreed, onTermsChange }: {
+  Step5DateOptions: ({ state, patch, termsAgreed, onTermsChange }: {
     state: { customerName?: string };
+    patch: (value: Record<string, string>) => void;
     termsAgreed: boolean;
     onTermsChange: (agreed: boolean) => void;
   }) => (
     <div>
       <p>Step 5 guest: {state.customerName}</p>
+      <button
+        type="button"
+        onClick={() => patch({
+          customerName: 'Fixture Guest', customerPhone: '+821012345678', customerEmail: 'guest@example.test', meetingPlace: 'Fixture Hotel',
+        })}
+      >
+        Fill contact
+      </button>
       <button type="button" aria-pressed={termsAgreed} onClick={() => onTermsChange(true)}>Agree to terms</button>
     </div>
   ),
@@ -83,6 +92,12 @@ const { loadLocale } = await import('../../src/i18n');
 
 beforeEach(() => { fixture.snapshot = null; });
 afterEach(cleanup);
+
+// 2026-12-23: 저장본에는 손님 정보가 없다 — 이어서 온 손님은 5단계에서 연락처를 다시 적는다.
+async function fillContact() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Fill contact' }));
+  expect(screen.getByText('Step 5 guest: Fixture Guest')).toBeTruthy();
+}
 
 function renderWizard(props: React.ComponentProps<typeof CharterWizard> = {}) {
   return render(
@@ -134,7 +149,8 @@ describe('CharterWizard deferred steps', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue saved charter' }));
     expect(screen.getByRole('status').textContent).toBe('Loading step');
-    expect(await screen.findByText('Step 5 guest: Fixture Guest')).toBeTruthy();
+    expect(await screen.findByText('Step 5 guest:')).toBeTruthy();
+    await fillContact();
     const next = screen.getByRole('button', { name: 'Next' });
     expect(next.hasAttribute('disabled')).toBe(true);
 
@@ -169,7 +185,7 @@ describe('CharterWizard deferred steps', () => {
     };
     renderWizard();
     fireEvent.click(screen.getByRole('button', { name: 'Continue saved charter' }));
-    await screen.findByText('Step 5 guest: Fixture Guest');
+    await fillContact();
     const next = screen.getByRole('button', { name: 'Next' });
     expect(next).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Agree to terms' }));
@@ -228,7 +244,7 @@ describe('CharterWizard step reveal', () => {
     };
     renderWizard();
     fireEvent.click(screen.getByRole('button', { name: 'Continue saved charter' }));
-    await screen.findByText('Step 5 guest: Fixture Guest');
+    await fillContact();
     expect(scrollSpy).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Agree to terms' }));

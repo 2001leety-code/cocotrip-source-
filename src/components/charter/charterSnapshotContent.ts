@@ -1,4 +1,4 @@
-// 차터 이어하기 판단 — 저장본에 손님이 직접 고른 것이 있는가 (순수 함수, 테스트 가능 SSOT).
+// 차터 이어하기 저장본 — 무엇을 남기고, 언제 이어서 할지 묻는가 (순수 함수, 테스트 가능 SSOT).
 //
 // 2026-12-23 운영자 신고: /charter 를 열어만 봐도 0.5초 뒤 처음 값(2명)이 저장돼, 24시간 안에 다시 오면
 //   "Continue where you left off? You filled out: 2 pax" 창이 떴다. AI 플래너(WizardForm/snapshotContent.ts)와
@@ -7,8 +7,23 @@
 import { INITIAL_WIZARD_STATE } from './types';
 import type { WizardState } from './types';
 
-/** 가입 프로필이 저절로 채우는 칸(CharterWizard 의 mergeProfileDefaults). 이것만으로는 고른 것이 아니다. */
-const PROFILE_FILLED: ReadonlySet<string> = new Set(['customerName', 'customerPhone']);
+/**
+ * 손님이 누구이고 어디에 묵는지 — 저장하지 않는다. 저장본은 이 브라우저에 하루 남아, 같은 기기를 쓰는 다음 손님에게 보인다.
+ *   돌아온 손님은 고른 여정은 이어 가고 5단계 연락처만 다시 적는다. 가입 프로필이 저절로 채우는 이름·전화번호도 여기 있어
+ *   이것만으로는 고른 것이 아니다. 5단계에 손님이 적는 칸을 늘리면 여기에도 넣는다.
+ */
+const GUEST_DETAILS: ReadonlySet<string> = new Set([
+  'customerName', 'customerLastName', 'customerFirstName', 'customerPhone', 'customerEmail', 'customerMessenger',
+  'meetingPlace', 'lodgingCustom', 'notes',
+]);
+
+/** 저장본에서 손님 정보를 뺀다. 공항은 터미널·짐만 남긴다(편명과 그 조회 결과는 손님 것). 옛 저장본을 읽을 때도 쓴다. */
+export function withoutGuestDetails(state: WizardState): WizardState {
+  const kept = Object.fromEntries(Object.entries(state).filter(([k]) => !GUEST_DETAILS.has(k))) as unknown as WizardState;
+  if (!kept.airport) return kept;
+  const { terminal, luggage } = kept.airport;
+  return { ...kept, airport: { terminal, luggage } };
+}
 
 /** 고르지 않은 것과 같은 값 — 비움·꺼짐·0, 그리고 그런 값만 든 객체/배열 ({ night: false }). */
 function isBlank(v: unknown): boolean {
@@ -36,6 +51,6 @@ export function hasCharterChoices(
   if (manualKm) return true;
   const now = state as unknown as Record<string, unknown>;
   const before = start as unknown as Record<string, unknown>;
-  return [...new Set([...Object.keys(before), ...Object.keys(now)])]
-    .some((k) => !PROFILE_FILLED.has(k) && !sameValue(now[k], before[k]));
+  // 빈 칸은 고른 것이 아니다 — 칸이 몇 개 없던 옛 저장본({ paxCount: 2 }뿐)도 창 없이 넘어간다.
+  return Object.keys(now).some((k) => !GUEST_DETAILS.has(k) && !isBlank(now[k]) && !sameValue(now[k], before[k]));
 }
