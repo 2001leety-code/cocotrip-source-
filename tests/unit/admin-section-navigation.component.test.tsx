@@ -1,14 +1,18 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AdminAiOpsCenter, { type OpsCenterData } from '@/pages/AdminAiOpsCenter';
+import { AdminBottomNav } from '@/components/admin/AdminBottomNav';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { adminAiOpsCopy } from '@/lib/adminAiOpsCopy';
+import { adminNavCopy } from '@/lib/adminNavCopy';
 import type { Language } from '@/i18n';
 
 void React;
 
+const LANGUAGES: Language[] = ['ko', 'en', 'ja', 'zh'];
 const languageState = vi.hoisted(() => ({ language: 'ko' as Language }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null, loading: false }) }));
 vi.mock('@/hooks/usePageMeta', () => ({ usePageMeta: () => undefined }));
@@ -24,114 +28,100 @@ const data: OpsCenterData = {
   window: { perSourceLimit: 180, note: 'synthetic' },
 };
 
-function renderNavigation() {
-  render(<MemoryRouter><AdminAiOpsCenter previewData={data} /></MemoryRouter>);
-  const nav = screen.getByRole('navigation', { name: adminAiOpsCopy[languageState.language].jumpLabel });
-  const links = within(nav).getAllByRole('link');
-  const cost = within(nav).getByRole('link', { name: adminAiOpsCopy[languageState.language].apiHostingCosts });
-  return { nav, links, cost };
-}
-
-function rect(left: number, width: number) {
-  return { left, right: left + width, width, top: 145, bottom: 189, height: 44, x: left, y: 145, toJSON: () => ({}) } as DOMRect;
-}
-
-function geometry(nav: HTMLElement, link: HTMLElement, options: {
-  scrollLeft?: number; clientWidth?: number; scrollWidth?: number; clientLeft?: number;
-  linkLeft: number; linkWidth: number; focusVisible?: boolean;
-}) {
-  Object.defineProperties(nav, {
-    clientWidth: { configurable: true, value: options.clientWidth || 340 },
-    scrollWidth: { configurable: true, value: options.scrollWidth || 841 },
-    clientLeft: { configurable: true, value: options.clientLeft || 0 },
-  });
-  nav.scrollLeft = options.scrollLeft || 0;
-  nav.scrollTop = 37;
-  vi.spyOn(nav, 'getBoundingClientRect').mockReturnValue(rect(25, options.clientWidth || 340));
-  const initialScroll = nav.scrollLeft;
-  vi.spyOn(link, 'getBoundingClientRect').mockImplementation(() => rect(options.linkLeft - (nav.scrollLeft - initialScroll), options.linkWidth));
-  vi.spyOn(link, 'matches').mockImplementation(selector => selector === ':focus-visible' && options.focusVisible !== false);
+function Where() {
+  const location = useLocation();
+  return <output data-testid="where">{location.pathname}{location.search}{location.hash}</output>;
 }
 
 beforeEach(() => {
   languageState.language = 'ko';
-  vi.stubGlobal('fetch', vi.fn(() => { throw new Error('No external calls in section navigation tests'); }));
+  vi.stubGlobal('scrollTo', vi.fn());
+  vi.stubGlobal('fetch', vi.fn(() => { throw new Error('No external calls in navigation tests'); }));
 });
-
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
-describe('Admin section shortcuts keep keyboard focus visible using horizontal scroll only', () => {
-  it.each(['ko', 'en', 'ja', 'zh'] as Language[])('%s retains all eight native anchor targets and 44px controls', language => {
+describe('아래 메뉴', () => {
+  it.each(LANGUAGES)('%s: 다섯 곳으로 가고 누르는 자리가 충분히 크다', (language) => {
     languageState.language = language;
-    const { nav, links, cost } = renderNavigation();
-    expect(links.map(link => link.getAttribute('href'))).toEqual(['#ops-summary', '#ops-queue', '#ops-reservation', '#ops-inbox', '#ops-automation', '#ops-cost', '#ops-source', '#ops-settings']);
-    for (const link of links) {
-      expect(link).toHaveClass('min-h-[44px]', 'min-w-[44px]', 'shrink-0', 'focus-visible:ring-2');
-    }
-    expect(nav).toHaveClass('overflow-x-auto');
-    expect(cost).toHaveTextContent(adminAiOpsCopy[language].apiHostingCosts);
-    expect(fetch).not.toHaveBeenCalled();
+    const copy = adminNavCopy[language];
+    render(<MemoryRouter initialEntries={['/admin/ai-center']}><AdminBottomNav /></MemoryRouter>);
+    const links = within(screen.getByRole('navigation', { name: copy.nav })).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/admin/ai-center', '/admin/calendar', '/admin/ai-center#ops-inbox', '/admin/payments', '/admin',
+    ]);
+    expect(links.map((link) => link.textContent)).toEqual([copy.today, copy.calendar, copy.inquiries, copy.payments, copy.all]);
+    for (const link of links) expect(link).toHaveClass('min-h-[56px]', 'focus-visible:ring-2');
   });
 
   it.each([
-    { name: 'partially clipped right edge', scrollLeft: 0, linkLeft: 338.578125, linkWidth: 108.140625, expected: 81.71875 },
-    { name: 'partially clipped left edge when moving backwards', scrollLeft: 100, linkLeft: -10, linkWidth: 90, expected: 65 },
-    { name: 'native browser already revealed the link before focus', scrollLeft: 200, linkLeft: 200, linkWidth: 100, expected: 200 },
-    { name: 'first link never scrolls below zero', scrollLeft: 20, linkLeft: -100, linkWidth: 90, expected: 0 },
-    { name: 'last link clamps to maximum scrollLeft', scrollLeft: 480, linkLeft: 400, linkWidth: 80, expected: 501 },
-    { name: 'non-overflowing navigation remains at zero', scrollLeft: 0, linkLeft: 340, linkWidth: 80, scrollWidth: 340, expected: 0 },
-    { name: 'client border does not count as visible space', scrollLeft: 80, linkLeft: 27, linkWidth: 80, clientLeft: 4, expected: 78 },
-  ])('$name', options => {
-    const { nav, cost } = renderNavigation();
-    geometry(nav, cost, options);
-    const hrefBefore = window.location.href;
-    const scrollYBefore = window.scrollY;
-    const scrollTo = vi.spyOn(window, 'scrollTo');
-    fireEvent.focus(cost);
-    expect(nav.scrollLeft).toBeCloseTo(options.expected, 6);
-    expect(nav.scrollTop).toBe(37);
-    expect(window.scrollY).toBe(scrollYBefore);
-    expect(window.location.href).toBe(hrefBefore);
-    expect(cost).toHaveAttribute('href', '#ops-cost');
-    expect(scrollTo).not.toHaveBeenCalled();
+    ['/admin/ai-center', '오늘'], ['/admin/ai-center#ops-inbox', '문의'], ['/admin/claims?tab=inquiries', '문의'],
+    ['/admin/calendar?date=2026-12-24', '예약'], ['/admin/all-bookings', '예약'],
+    ['/admin/payments', '결제'], ['/admin/payment-reviews', '결제'], ['/admin', '전체'], ['/admin/coupons', '전체'],
+  ])('%s 에서는 %s 하나만 지금 있는 곳으로 표시한다', (path, label) => {
+    render(<MemoryRouter initialEntries={[path]}><AdminBottomNav /></MemoryRouter>);
+    const current = screen.getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page');
+    expect(current.map((link) => link.textContent)).toEqual([label]);
+  });
+});
+
+describe('화면 머리글', () => {
+  it('앱이 이 화면부터 열렸으면 뒤로는 전체 메뉴로 간다', () => {
+    render(<MemoryRouter initialEntries={['/admin/calendar?date=2026-12-24']}><AdminPageHeader title="예약 캘린더" /><Where /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: '뒤로' }));
+    expect(screen.getByTestId('where').textContent).toBe('/admin');
+  });
+
+  it('옮겨 다닌 뒤에는 방금 있던 화면으로 돌아간다', () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/ops?tab=review']}>
+        <AdminBottomNav /><AdminPageHeader title="화면" /><Where />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('link', { name: '예약' }));
+    expect(screen.getByTestId('where').textContent).toBe('/admin/calendar');
+    fireEvent.click(screen.getByRole('button', { name: '뒤로' }));
+    expect(screen.getByTestId('where').textContent).toBe('/admin/ops?tab=review');
+  });
+
+  it('새로고침은 도는 동안 두 번 눌리지 않는다', () => {
+    const onRefresh = vi.fn();
+    const view = render(<MemoryRouter><AdminPageHeader title="결제" onRefresh={onRefresh} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: '새로고침' }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    view.rerender(<MemoryRouter><AdminPageHeader title="결제" onRefresh={onRefresh} refreshing /></MemoryRouter>);
+    expect(screen.getByRole('button', { name: '새로고침' })).toBeDisabled();
+  });
+});
+
+describe('운영센터 안에서 옮겨 가기', () => {
+  it.each(LANGUAGES)('%s: 숫자 네 개가 실제 있는 자리로 이어진다', (language) => {
+    languageState.language = language;
+    render(<MemoryRouter><AdminAiOpsCenter previewData={data} /></MemoryRouter>);
+    const links = within(screen.getByRole('region', { name: adminAiOpsCopy[language].summaryLabel })).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/#ops-queue', '/#ops-reservation', '/#ops-inbox', '/#ops-system']);
+    for (const link of links) {
+      expect(link).toHaveClass('min-h-[44px]');
+      expect(document.getElementById(link.getAttribute('href')!.split('#')[1])).not.toBeNull();
+    }
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('repeated keyboard focus does not move an already fully visible link again', () => {
-    const { nav, cost } = renderNavigation();
-    geometry(nav, cost, { linkLeft: 338.578125, linkWidth: 108.140625 });
-    fireEvent.focus(cost);
-    const firstScroll = nav.scrollLeft;
-    fireEvent.focus(cost);
-    expect(nav.scrollLeft).toBe(firstScroll);
-    expect(cost.getBoundingClientRect().right).toBe(365);
+  it.each(['ops-system', 'ops-automation', 'ops-source', 'ops-cost', 'ops-settings'])('접힌 묶음 안의 #%s 로 오면 그 묶음을 열어 보여준다', (id) => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    render(<MemoryRouter initialEntries={[`/admin/ai-center#${id}`]}><AdminAiOpsCenter previewData={data} /></MemoryRouter>);
+    expect(document.getElementById(id)!.closest('details')).toHaveAttribute('open');
+    expect(scroll).toHaveBeenCalled();
   });
 
-  it('pointer focus and manual horizontal scrolling are left untouched', () => {
-    const { nav, cost } = renderNavigation();
-    geometry(nav, cost, { scrollLeft: 80, linkLeft: 360, linkWidth: 150, focusVisible: false });
-    fireEvent.focus(cost);
-    expect(nav.scrollLeft).toBe(80);
-    expect(cost.getBoundingClientRect).not.toHaveBeenCalled();
-    expect(nav.getBoundingClientRect).not.toHaveBeenCalled();
-    nav.scrollLeft = 180;
-    fireEvent.scroll(nav);
-    expect(nav.scrollLeft).toBe(180);
-    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
-    fireEvent(cost, click);
-    expect(click.defaultPrevented).toBe(false);
-    expect(nav.scrollLeft).toBe(180);
-  });
-
-  it.each(['Tab', 'Enter'])('does not cancel native %s key behavior', key => {
-    const { cost } = renderNavigation();
-    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
-    fireEvent(cost, event);
-    expect(event.defaultPrevented).toBe(false);
-    expect(fetch).not.toHaveBeenCalled();
+  it('자료를 못 읽었으면 접힌 시스템 묶음 제목에서도 알린다', () => {
+    render(<MemoryRouter><AdminAiOpsCenter previewData={{ ...data, partialErrors: ['bookings'] }} /></MemoryRouter>);
+    const summary = screen.getByText(adminAiOpsCopy.ko.systemTitle).closest('summary');
+    expect(summary).toHaveTextContent(adminAiOpsCopy.ko.systemAttention(1));
+    expect(summary).not.toHaveTextContent(adminAiOpsCopy.ko.systemOk);
   });
 });

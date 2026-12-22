@@ -2634,3 +2634,16 @@ textarea.community-field {
   min-width: 44px;
   min-height: 44px;
 }
+
+/* Community moderation dark shell — 관리자 검토 화면은 운영 앱의 다른 화면과 같은 어두운 바탕을 쓴다. */
+.community-moderation-app { color: #f1f5f9; background: #111318; --community-ink: #f1f5f9; }
+.community-moderation-app .community-moderation-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.community-moderation-app .community-moderation-stats article { min-height: 0; padding: 12px; border-color: rgba(255, 255, 255, 0.08); background: #181b22; }
+.community-moderation-app .community-moderation-stats article > span { display: none; }
+.community-moderation-app .community-moderation-stats small,
+.community-moderation-app .community-mod-card > header small { color: #cbd5e1; font-size: 12px; }
+.community-moderation-app .community-mod-card { border-color: rgba(255, 255, 255, 0.08); background: #181b22; }
+.community-moderation-app .community-mod-body { color: #cbd5e1; font-size: 14px; }
+.community-moderation-app .community-section-title,
+.community-moderation-app .community-section-title span { color: #f1f5f9; }
+.community-moderation-app .community-secondary-button { border-color: rgba(255, 255, 255, 0.15); color: #f1f5f9; background: transparent; }

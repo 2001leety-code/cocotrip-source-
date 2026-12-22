@@ -31,7 +31,7 @@ try {
     await page.evaluate(value => localStorage.setItem('cocotrip_lang', value), savedCustomer);
     await page.goto(new URL('/admin/preview-ai-center', base).href, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: 'AI 운영센터', exact: true }).waitFor();
-    for (const name of ['지금 해야 할 일', '통합 예약 흐름', '회사 메일 · WhatsApp', '웹 채팅', '정기 점검', '예약·문의 자동 알림']) {
+    for (const name of ['지금 할 일', '예약', '문의', '회사 메일 · WhatsApp', '웹 채팅']) {
       assert.ok(await page.getByRole('heading', { name, exact: true }).isVisible(), `Korean section: ${name}`);
     }
     assert.equal(await page.locator('html').getAttribute('lang'), 'ko');
@@ -61,7 +61,7 @@ try {
       await page.getByRole('heading', { name: 'AI 운영센터', exact: true }).waitFor();
       await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'cocotrip_lang', newValue: 'ja' })));
       assert.equal(await page.locator('html').getAttribute('lang'), 'ko', 'Customer tab cannot change admin language');
-      await page.getByRole('link', { name: '관리자 홈으로', exact: true }).click();
+      await page.goto(new URL('/admin', base).href, { waitUntil: 'networkidle' });
       await page.getByRole('heading', { name: '관리자 로그인', exact: true }).waitFor();
       await page.screenshot({ path: `${artifacts}/login-390.png`, fullPage: true });
       assert.equal(await page.evaluate(() => localStorage.getItem('cocotrip_lang')), 'en');

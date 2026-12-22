@@ -2099,7 +2099,7 @@
       "submit": "Create Tour",
       "submitting": "Creating..."
     },
-    "intentClassifierTitle": "🧭 Intent Classifier Monitoring",
+    "intentClassifierTitle": "Edit request sorting",
     "intentDistribution": "Intent Distribution",
     "llmFallbackRate": "LLM Fallback Rate",
     "mutatorFailureRate": "Mutator Failure Rate",

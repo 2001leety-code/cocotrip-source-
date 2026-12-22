@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { useAuth } from '@/hooks/useAuth';
 import { signInWithGoogle } from '@/lib/firebase-auth';
+import { AdminBottomNav } from '@/components/admin/AdminBottomNav';
 
 const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || '').trim().toLowerCase();
 
@@ -35,7 +36,7 @@ export function AdminRoute({ children }: { children: ReactNode }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#faf9f6] text-[#0f3460]">
+      <div className="min-h-screen flex items-center justify-center bg-[#111318] text-slate-300">
         관리자 정보를 확인하는 중입니다
       </div>
     );
@@ -43,10 +44,10 @@ export function AdminRoute({ children }: { children: ReactNode }) {
 
   if (!user) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#faf9f6] p-6">
-        <div className="w-full max-w-md bg-white rounded-2xl shadow p-6">
-          <h1 className="text-xl font-bold text-[#1a1a2e] mb-4">관리자 로그인</h1>
-          <p className="text-sm text-gray-600 mb-6">
+      <div className="min-h-screen flex items-center justify-center bg-[#111318] p-6">
+        <div className="w-full max-w-md">
+          <h1 className="text-xl font-bold text-white mb-4">관리자 로그인</h1>
+          <p className="text-[15px] leading-6 text-slate-300 mb-6">
             관리자 페이지는 소셜 로그인 후에만 접근할 수 있습니다.
           </p>
           <button
@@ -64,7 +65,7 @@ export function AdminRoute({ children }: { children: ReactNode }) {
           </button>
           {/* Apple 로그인 임시 비활성화 */}
           {(loginError || error) ? (
-            <p className="text-sm text-red-500 mt-4">{loginError !== null ? loginError : error}</p>
+            <p className="text-sm text-rose-300 mt-4">{loginError !== null ? loginError : error}</p>
           ) : null}
         </div>
       </div>
@@ -73,20 +74,20 @@ export function AdminRoute({ children }: { children: ReactNode }) {
 
   if (!isAdmin) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#faf9f6] p-6">
-        <div className="w-full max-w-md bg-white rounded-2xl shadow p-6">
-          <h1 className="text-xl font-bold text-[#1a1a2e] mb-4">관리자 권한이 필요합니다</h1>
-          <p className="text-sm text-gray-600">
-            관리자 권한이 없습니다. 현재 계정: <span className="font-semibold">{user.email}</span>
+      <div className="min-h-screen flex items-center justify-center bg-[#111318] p-6">
+        <div className="w-full max-w-md">
+          <h1 className="text-xl font-bold text-white mb-4">관리자 권한이 필요합니다</h1>
+          <p className="text-[15px] leading-6 text-slate-300">
+            관리자 권한이 없습니다. 현재 계정: <span className="font-semibold break-all text-white">{user.email}</span>
           </p>
           {!ADMIN_EMAIL ? (
-            <p className="text-sm text-red-500 mt-3">
+            <p className="text-sm text-rose-300 mt-3">
               VITE_ADMIN_EMAIL 환경변수가 설정되지 않았습니다.
             </p>
           ) : null}
           <button
             onClick={() => navigate('/')}
-            className="mt-6 w-full py-3 rounded-xl bg-white border border-gray-200 text-[#0f3460] font-bold hover:bg-gray-50 transition-colors"
+            className="mt-6 w-full py-3 rounded-xl border border-white/20 text-white font-bold hover:bg-white/[0.06] transition-colors"
           >
             홈으로
           </button>
@@ -95,6 +96,12 @@ export function AdminRoute({ children }: { children: ReactNode }) {
     );
   }
 
-  return <>{children}</>;
+  return (
+    // 아래 메뉴가 화면 끝을 가리지 않도록 폰에서만 자리를 비운다.
+    <div className="admin-shell bg-[#111318] [color-scheme:dark] max-md:pb-[calc(56px+env(safe-area-inset-bottom))] max-md:[&>.min-h-screen]:min-h-[calc(100dvh-56px-env(safe-area-inset-bottom))]">
+      {children}
+      <AdminBottomNav />
+    </div>
+  );
 }
 

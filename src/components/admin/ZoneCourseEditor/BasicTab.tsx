@@ -53,8 +53,8 @@ export function BasicTab({ draft, onChange, isNew }: Props) {
   return (
     <div className="space-y-5">
       <div>
-        <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-          블록 ID <span className="text-red-500">*</span>
+        <label className="block text-xs font-semibold text-slate-200 mb-1.5">
+          블록 ID <span className="text-rose-300">*</span>
         </label>
         <input
           type="text"
@@ -65,54 +65,54 @@ export function BasicTab({ draft, onChange, isNew }: Props) {
           disabled={!isNew}
           placeholder="SEOUL_DAY_JONGNO_STANDARD"
           className={`w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC] ${
-            !idValid ? 'border-red-300' : 'border-gray-200'
-          } ${!isNew ? 'bg-gray-50 text-gray-400' : ''}`}
+            !idValid ? 'border-rose-300/40' : 'border-white/15'
+          } ${!isNew ? 'bg-white/[0.04] text-slate-400' : ''}`}
         />
-        <p className="mt-1 text-[10px] text-gray-400">
+        <p className="mt-1 text-xs text-slate-400">
           대문자 + 숫자 + underscore. 패턴: {`<CITY>_DAY_<ZONE>_<INTENSITY>`}
           {!isNew && ' (편집 불가 — 신규 등록 후 ID 변경 X)'}
         </p>
         {!idValid && (
-          <p className="mt-1 text-[10px] text-red-500">대문자 + 숫자 + _ 만 사용 (소문자/공백 X)</p>
+          <p className="mt-1 text-xs text-rose-300">대문자 + 숫자 + _ 만 사용 (소문자/공백 X)</p>
         )}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="block text-xs font-semibold text-gray-700 mb-1.5">도시</label>
+          <label className="block text-xs font-semibold text-slate-200 mb-1.5">도시</label>
           <select
             value={draft.city || ''}
             onChange={(e) => onChange({ city: e.target.value as ZoneCourseCity })}
-            className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
+            className="w-full px-3 py-2 border border-white/15 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
           >
             <option value="">선택</option>
             {CITY_OPTIONS.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>
         <div>
-          <label className="block text-xs font-semibold text-gray-700 mb-1.5">존 (zone)</label>
+          <label className="block text-xs font-semibold text-slate-200 mb-1.5">존 (zone)</label>
           <input
             type="text"
             value={draft.zone || ''}
             onChange={(e) => onChange({ zone: e.target.value })}
             placeholder="Jongno / Gangnam / Haeundae ..."
-            className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
+            className="w-full px-3 py-2 border border-white/15 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
           />
         </div>
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-          한국어 테마 <span className="text-red-500">*</span>
+        <label className="block text-xs font-semibold text-slate-200 mb-1.5">
+          한국어 테마 <span className="text-rose-300">*</span>
         </label>
         <input
           type="text"
           value={draft.theme || ''}
           onChange={(e) => onChange({ theme: e.target.value })}
           placeholder="전통 + 시장 + 카페"
-          className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
+          className="w-full px-3 py-2 border border-white/15 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
         />
-        <p className="mt-1 text-[10px] text-gray-400">UI 카드 라벨 — 사용자에게 노출 (한국어).</p>
+        <p className="mt-1 text-xs text-slate-400">UI 카드 라벨 — 사용자에게 노출 (한국어).</p>
       </div>
 
       <I18nField
@@ -125,17 +125,17 @@ export function BasicTab({ draft, onChange, isNew }: Props) {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="block text-xs font-semibold text-gray-700 mb-1.5">강도</label>
+          <label className="block text-xs font-semibold text-slate-200 mb-1.5">강도</label>
           <div className="flex gap-2">
             {INTENSITY_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
                 onClick={() => onChange({ intensity: opt.value })}
-                className={`flex-1 px-3 py-2 rounded-lg text-xs font-semibold ${
+                className={`flex-1 px-3 min-h-[44px] rounded-lg text-xs font-semibold ${
                   draft.intensity === opt.value
                     ? 'bg-[#7C5CFC] text-white'
-                    : 'bg-gray-50 text-gray-600 border border-gray-200'
+                    : 'bg-white/[0.04] text-slate-300 border border-white/15'
                 }`}
               >
                 {opt.label}
@@ -145,7 +145,7 @@ export function BasicTab({ draft, onChange, isNew }: Props) {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-gray-700 mb-1.5">총 소요 시간 (분)</label>
+          <label className="block text-xs font-semibold text-slate-200 mb-1.5">총 소요 시간 (분)</label>
           <input
             type="number"
             value={draft.duration_min || ''}
@@ -153,14 +153,14 @@ export function BasicTab({ draft, onChange, isNew }: Props) {
               duration_min: e.target.value ? parseInt(e.target.value, 10) : undefined,
             })}
             placeholder="자동 계산 (Stops 탭의 stay_min + transit 합계)"
-            className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
+            className="w-full px-3 py-2 border border-white/15 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
           />
-          <p className="mt-1 text-[10px] text-gray-400">Stops + Transit Matrix 가 변경되면 자동 갱신.</p>
+          <p className="mt-1 text-xs text-slate-400">Stops + Transit Matrix 가 변경되면 자동 갱신.</p>
         </div>
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+        <label className="block text-xs font-semibold text-slate-200 mb-1.5">
           Block 종류 (block_type)
         </label>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -171,7 +171,7 @@ export function BasicTab({ draft, onChange, isNew }: Props) {
               <label
                 key={opt.value}
                 className={`flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer transition-colors ${
-                  checked ? 'bg-[#7C5CFC]/5 border-[#7C5CFC]/30' : 'bg-white border-gray-200 hover:border-gray-300'
+                  checked ? 'bg-violet-400/15 border-[#7C5CFC]/30' : 'bg-[#181b22] border-white/15 hover:border-white/20'
                 }`}
               >
                 <input
@@ -184,15 +184,15 @@ export function BasicTab({ draft, onChange, isNew }: Props) {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span>{opt.emoji}</span>
-                    <span className="text-xs font-bold text-gray-800">{opt.label}</span>
+                    <span className="text-xs font-bold text-slate-100">{opt.label}</span>
                   </div>
-                  <p className="text-[10px] text-gray-500 mt-0.5">{opt.desc}</p>
+                  <p className="text-xs text-slate-300 mt-0.5">{opt.desc}</p>
                 </div>
               </label>
             );
           })}
         </div>
-        <p className="mt-2 text-[10px] text-gray-400">
+        <p className="mt-2 text-xs text-slate-400">
           'trekking' = Trekking Meta 탭 활성화. 'running_route' = Running Meta 탭 활성화.
           그 외 = 기본 9 탭.
         </p>

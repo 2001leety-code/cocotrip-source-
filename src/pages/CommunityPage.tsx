@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import {
   ArrowLeft,
   Bell,
@@ -1457,11 +1458,7 @@ export function CommunityModerationPage() {
 
   return (
     <div className="community-moderation-app">
-      <header className="community-moderation-header">
-        <CommunityBrand />
-        <div><h1>{copy.title}</h1><p>{copy.subtitle}</p></div>
-        <Link to="/admin" className="community-secondary-button"><ArrowLeft size={16} />Admin</Link>
-      </header>
+      <AdminPageHeader title={copy.title} detail={copy.subtitle} onRefresh={() => void load()} refreshing={loading} />
       <main>
         <section className="community-moderation-stats">
           <article><span><MessageCircle size={19} /></span><div><strong>{stats.pendingReview}</strong><small>{copy.pending}</small></div></article>

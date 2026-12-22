@@ -71,15 +71,15 @@ describe('AdminPaymentReviews — 격리 목록 렌더', () => {
     expect(screen.getByText(/\$99\.00/)).toBeInTheDocument();
     expect(screen.getByText(/\$1\.00/)).toBeInTheDocument();
     expect(screen.getByText(/AMOUNT_MISMATCH/)).toBeInTheDocument();
-    expect(screen.getByText(/돈 빠져나감/)).toBeInTheDocument();
+    expect(screen.getByText(/돈 받음/)).toBeInTheDocument();
   });
 
   it('한계 고지를 항상 화면에 띄운다 — 확정해도 예약은 자동 생성되지 않는다', async () => {
     authFetchMock.mockResolvedValue(jsonRes(200, { items: [], count: 0, truncated: false }));
     renderPage();
 
-    await waitFor(() => expect(screen.getByText(/격리된 결제 없음/)).toBeInTheDocument());
-    expect(screen.getByText(/예약 문서는 자동 생성되지 않습니다/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/금액이 안 맞는 결제가 없습니다/)).toBeInTheDocument());
+    expect(screen.getByText(/예약은 만들어지지 않으니/)).toBeInTheDocument();
   });
 
   it('🔴 불러오기 실패를 "격리된 결제 없음" 으로 위장하지 않는다', async () => {
@@ -87,7 +87,7 @@ describe('AdminPaymentReviews — 격리 목록 렌더', () => {
     renderPage();
 
     await waitFor(() => expect(screen.getByText(/Internal error/)).toBeInTheDocument());
-    expect(screen.queryByText(/격리된 결제 없음/)).toBeNull();
+    expect(screen.queryByText(/금액이 안 맞는 결제가 없습니다/)).toBeNull();
   });
 
   it('네트워크 자체가 죽어도 빈 목록으로 위장하지 않는다', async () => {
@@ -95,7 +95,7 @@ describe('AdminPaymentReviews — 격리 목록 렌더', () => {
     renderPage();
 
     await waitFor(() => expect(screen.getByText(/network down/)).toBeInTheDocument());
-    expect(screen.queryByText(/격리된 결제 없음/)).toBeNull();
+    expect(screen.queryByText(/금액이 안 맞는 결제가 없습니다/)).toBeNull();
   });
 });
 

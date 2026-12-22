@@ -37,7 +37,7 @@ for (const width of [390, 1280])
       await page.setViewportSize({ width, height: 844 });
       const apiCalls = await blockLiveRequests(page);
       await page.addInitScript(
-        (lang) => localStorage.setItem("cocotrip_lang", lang),
+        (lang) => { localStorage.setItem("cocotrip_lang", lang); localStorage.setItem("cocotrip_admin_lang", lang); },
         language,
       );
       await page.goto("/admin/preview-ai-center?inbox=synthetic");
@@ -164,7 +164,7 @@ test("synthetic retention reports a conflict and discards a late result after an
   );
   const copy = adminExternalInboxCopy.en;
   const apiCalls = await blockLiveRequests(page);
-  await page.addInitScript(() => localStorage.setItem("cocotrip_lang", "en"));
+  await page.addInitScript(() => { localStorage.setItem("cocotrip_lang", "en"); localStorage.setItem("cocotrip_admin_lang", "en"); });
   await page.goto(
     "/admin/preview-ai-center?inbox=synthetic&retention-conflict=1",
   );

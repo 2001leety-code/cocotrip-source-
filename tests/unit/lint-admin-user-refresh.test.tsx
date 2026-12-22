@@ -54,7 +54,7 @@ describe('admin user refresh lifecycle', () => {
     state.user = admin('b');
     view.rerender(<MemoryRouter><AdminBriefing /></MemoryRouter>);
     expect(screen.queryByText(/old request failed/)).toBeNull();
-    expect(screen.getByText('갱신 중...')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /새로고침|Refresh/ })).toBeDisabled();
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2));
     resolveNext({ ok: true, json: async () => briefing(9) });
     await waitFor(() => expect(screen.getAllByText('$9.00').length).toBeGreaterThan(0));

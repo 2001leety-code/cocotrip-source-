@@ -144,6 +144,7 @@ describe('결제 화면', () => {
     state.rows.pending_bookings = 'fail';
     payments();
     expect(screen.getByRole('alert')).toHaveTextContent('기다리는 입금이 없다는 뜻이 아닙니다');
+    expect(screen.getByText('건수를 확인하지 못했습니다')).toBeInTheDocument();
     expect(screen.queryByText('입금 확인 대기 중인 예약이 없습니다')).not.toBeInTheDocument();
     state.rows.pending_bookings = [];
     fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: '다시 불러오기' }));
@@ -158,6 +159,25 @@ describe('결제 화면', () => {
     payments();
     expect(screen.getByRole('button', { name: /입금 확인 대기/ })).toHaveTextContent('1');
     expect(screen.queryByText('TEST')).not.toBeInTheDocument();
+  });
+
+  it('환불 확인창은 PayPal에서 실제로 돈이 나간다고 말하고, 취소하면 아무것도 보내지 않는다', () => {
+    const request = vi.fn();
+    vi.stubGlobal('fetch', request);
+    state.rows.pending_bookings = [['PAID', {
+      bookingRef: 'PAID', paymentMethod: 'paypal', status: 'CONFIRMED', priceKRW: 280000, productType: 'x', customerEmail: 'x@example.invalid', passengers: 1,
+    }]];
+    const confirm = vi.fn<(message: string) => boolean>(() => false);
+    vi.stubGlobal('prompt', vi.fn((...args: string[]) => args[1]));
+    vi.stubGlobal('confirm', confirm);
+    payments();
+    fireEvent.click(screen.getByRole('button', { name: /^결제완료/ }));
+    fireEvent.click(screen.getByRole('button', { name: '환불하기' }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm.mock.calls[0][0]).toContain('PayPal에서 돈이 실제로 돌아갑니다');
+    expect(confirm.mock.calls[0][0]).toContain('PayPal에서 따로 환불하지 마세요');
+    expect(request).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });
 

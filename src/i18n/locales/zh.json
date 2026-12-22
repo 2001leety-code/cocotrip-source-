@@ -2099,7 +2099,7 @@
       "submit": "创建套餐",
       "submitting": "创建中..."
     },
-    "intentClassifierTitle": "🧭 Intent Classifier 监控",
+    "intentClassifierTitle": "修改请求分类",
     "intentDistribution": "Intent 分布",
     "llmFallbackRate": "LLM 回退率",
     "mutatorFailureRate": "Mutator 失败率",

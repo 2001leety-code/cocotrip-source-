@@ -37,7 +37,7 @@ const FREQ_LABEL: Record<PopupConfig['frequency'], string> = {
 };
 
 // ─── 입력 공통 클래스 ──────────────────────────────────────────────────────────
-const inputCls = 'flex-1 bg-white/[0.05] border border-white/[0.1] rounded-lg px-2.5 py-1.5 text-[11px] text-white placeholder-white/30 focus:outline-none focus:border-[#7C5CFC]/60 min-h-[36px]';
+const inputCls = 'flex-1 bg-white/[0.05] border border-white/[0.1] rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-white/30 focus:outline-none focus:border-[#7C5CFC]/60 min-h-[36px]';
 const inputFullCls = `w-full ${inputCls}`;
 
 async function fetchPromoConfig(user: User) {
@@ -148,7 +148,7 @@ export function PromoBannerPanel() {
   const toggleBtn = (on: boolean, label: string, onClick: () => void) => (
     <button
       onClick={onClick}
-      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all min-h-[36px] ${
+      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all min-h-[36px] ${
         on
           ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
           : 'bg-white/[0.04] border-white/[0.12] text-white/55 hover:border-white/25'
@@ -165,7 +165,7 @@ export function PromoBannerPanel() {
       className={`px-4 py-2 rounded-lg text-[12px] font-bold transition-all min-h-[36px] disabled:opacity-40 ${
         dirty
           ? 'bg-[#7C5CFC]/30 border border-[#7C5CFC]/60 text-white hover:bg-[#7C5CFC]/45'
-          : 'bg-white/[0.04] border border-white/[0.08] text-white/40'
+          : 'bg-white/[0.04] border border-white/[0.08] text-slate-400'
       }`}
     >
       {saving ? '저장 중...' : '저장'}
@@ -180,18 +180,18 @@ export function PromoBannerPanel() {
         {/* 헤더 */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <p className="text-[12px] font-bold text-white/85 flex items-center gap-1.5 flex-wrap">
-            📣 프로모 배너 설정
-            <span className="text-[10px] font-normal text-white/45">저장 후 ~60초 반영</span>
+            프로모 배너 설정
+            <span className="text-xs font-normal text-slate-400">저장 후 ~60초 반영</span>
           </p>
-          {toggleBtn(bannerDraft.enabled, bannerDraft.enabled ? '✓ 배너 켜짐' : '배너 꺼짐', () => setBannerEnabled(!bannerDraft.enabled))}
+          {toggleBtn(bannerDraft.enabled, bannerDraft.enabled ? '배너 켜짐' : '배너 꺼짐', () => setBannerEnabled(!bannerDraft.enabled))}
         </div>
 
         {/* 배너 문구 (copy) */}
         <div className="space-y-1.5">
-          <p className="text-[11px] text-white/60 font-semibold">배너 문구</p>
+          <p className="text-xs text-white/60 font-semibold">배너 문구</p>
           {LANGS.map((lang) => (
             <div key={lang} className="flex items-start gap-2">
-              <span className="text-[10px] text-white/40 w-14 shrink-0 pt-1.5">{LANG_LABEL[lang]}</span>
+              <span className="text-xs text-slate-400 w-14 shrink-0 pt-1.5">{LANG_LABEL[lang]}</span>
               <input type="text" value={bannerDraft.copy[lang] || ''} onChange={(e) => setBannerCopyLang(lang, e.target.value)}
                 className={inputCls} placeholder={`배너 문구 (${LANG_LABEL[lang]})`} />
             </div>
@@ -200,10 +200,10 @@ export function PromoBannerPanel() {
 
         {/* CTA 문구 */}
         <div className="space-y-1.5">
-          <p className="text-[11px] text-white/60 font-semibold">CTA 버튼 문구</p>
+          <p className="text-xs text-white/60 font-semibold">CTA 버튼 문구</p>
           {LANGS.map((lang) => (
             <div key={lang} className="flex items-start gap-2">
-              <span className="text-[10px] text-white/40 w-14 shrink-0 pt-1.5">{LANG_LABEL[lang]}</span>
+              <span className="text-xs text-slate-400 w-14 shrink-0 pt-1.5">{LANG_LABEL[lang]}</span>
               <input type="text" value={bannerDraft.ctaText[lang] || ''} onChange={(e) => setBannerCtaLang(lang, e.target.value)}
                 className={inputCls} placeholder={`CTA (${LANG_LABEL[lang]})`} />
             </div>
@@ -213,12 +213,12 @@ export function PromoBannerPanel() {
         {/* CTA 링크 + 마감일 */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div className="space-y-1">
-            <p className="text-[11px] text-white/60 font-semibold">CTA 이동 경로</p>
+            <p className="text-xs text-white/60 font-semibold">CTA 이동 경로</p>
             <input type="text" value={bannerDraft.ctaHref} onChange={(e) => setBannerCtaHref(e.target.value)}
               className={inputFullCls} placeholder="/tours" />
           </div>
           <div className="space-y-1">
-            <p className="text-[11px] text-white/60 font-semibold">마감일 표시 <span className="text-white/35 font-normal">(예: 6/30, 비우면 긴급성 문구 없음)</span></p>
+            <p className="text-xs text-white/60 font-semibold">마감일 표시 <span className="text-slate-400 font-normal">(예: 6/30, 비우면 긴급성 문구 없음)</span></p>
             <input type="text" value={bannerDraft.endDate} onChange={(e) => setBannerEndDate(e.target.value)}
               className={inputFullCls} placeholder="6/28" />
           </div>
@@ -232,18 +232,18 @@ export function PromoBannerPanel() {
         {/* 헤더 */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <p className="text-[12px] font-bold text-white/85 flex items-center gap-1.5 flex-wrap">
-            🪄 프로모 팝업 설정
-            <span className="text-[10px] font-normal text-white/45">저장 후 ~60초 반영 · 기본 OFF</span>
+            프로모 팝업 설정
+            <span className="text-xs font-normal text-slate-400">저장 후 ~60초 반영 · 기본 OFF</span>
           </p>
-          {toggleBtn(popupDraft.enabled, popupDraft.enabled ? '✓ 팝업 켜짐' : '팝업 꺼짐', () => setPopupEnabled(!popupDraft.enabled))}
+          {toggleBtn(popupDraft.enabled, popupDraft.enabled ? '팝업 켜짐' : '팝업 꺼짐', () => setPopupEnabled(!popupDraft.enabled))}
         </div>
 
         {/* 팝업 제목 (title) */}
         <div className="space-y-1.5">
-          <p className="text-[11px] text-white/60 font-semibold">팝업 제목</p>
+          <p className="text-xs text-white/60 font-semibold">팝업 제목</p>
           {LANGS.map((lang) => (
             <div key={lang} className="flex items-start gap-2">
-              <span className="text-[10px] text-white/40 w-14 shrink-0 pt-1.5">{LANG_LABEL[lang]}</span>
+              <span className="text-xs text-slate-400 w-14 shrink-0 pt-1.5">{LANG_LABEL[lang]}</span>
               <input type="text" value={popupDraft.title[lang] || ''} onChange={(e) => setPopupTitleLang(lang, e.target.value)}
                 className={inputCls} placeholder={`제목 (${LANG_LABEL[lang]})`} />
             </div>
@@ -252,13 +252,13 @@ export function PromoBannerPanel() {
 
         {/* 팝업 내용 (body) */}
         <div className="space-y-1.5">
-          <p className="text-[11px] text-white/60 font-semibold">팝업 내용</p>
+          <p className="text-xs text-white/60 font-semibold">팝업 내용</p>
           {LANGS.map((lang) => (
             <div key={lang} className="flex items-start gap-2">
-              <span className="text-[10px] text-white/40 w-14 shrink-0 pt-1.5">{LANG_LABEL[lang]}</span>
+              <span className="text-xs text-slate-400 w-14 shrink-0 pt-1.5">{LANG_LABEL[lang]}</span>
               <textarea value={popupDraft.body[lang] || ''} onChange={(e) => setPopupBodyLang(lang, e.target.value)}
                 rows={2}
-                className="flex-1 bg-white/[0.05] border border-white/[0.1] rounded-lg px-2.5 py-1.5 text-[11px] text-white placeholder-white/30 focus:outline-none focus:border-[#EA537E]/60 resize-none"
+                className="flex-1 bg-white/[0.05] border border-white/[0.1] rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-white/30 focus:outline-none focus:border-[#EA537E]/60 resize-none"
                 placeholder={`내용 (${LANG_LABEL[lang]})`} />
             </div>
           ))}
@@ -266,17 +266,17 @@ export function PromoBannerPanel() {
 
         {/* 이미지 URL */}
         <div className="space-y-1">
-          <p className="text-[11px] text-white/60 font-semibold">이미지 URL <span className="text-white/35 font-normal">(선택, 비우면 이미지 없음)</span></p>
+          <p className="text-xs text-white/60 font-semibold">이미지 URL <span className="text-slate-400 font-normal">(선택, 비우면 이미지 없음)</span></p>
           <input type="url" value={popupDraft.imageUrl} onChange={(e) => setPopupImageUrl(e.target.value)}
             className={inputFullCls} placeholder="https://..." />
         </div>
 
         {/* CTA 문구 */}
         <div className="space-y-1.5">
-          <p className="text-[11px] text-white/60 font-semibold">CTA 버튼 문구</p>
+          <p className="text-xs text-white/60 font-semibold">CTA 버튼 문구</p>
           {LANGS.map((lang) => (
             <div key={lang} className="flex items-start gap-2">
-              <span className="text-[10px] text-white/40 w-14 shrink-0 pt-1.5">{LANG_LABEL[lang]}</span>
+              <span className="text-xs text-slate-400 w-14 shrink-0 pt-1.5">{LANG_LABEL[lang]}</span>
               <input type="text" value={popupDraft.ctaText[lang] || ''} onChange={(e) => setPopupCtaLang(lang, e.target.value)}
                 className={inputCls} placeholder={`CTA (${LANG_LABEL[lang]})`} />
             </div>
@@ -286,16 +286,16 @@ export function PromoBannerPanel() {
         {/* CTA 링크 + 빈도 */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div className="space-y-1">
-            <p className="text-[11px] text-white/60 font-semibold">CTA 이동 경로</p>
+            <p className="text-xs text-white/60 font-semibold">CTA 이동 경로</p>
             <input type="text" value={popupDraft.ctaHref} onChange={(e) => setPopupCtaHref(e.target.value)}
               className={inputFullCls} placeholder="/tours" />
           </div>
           <div className="space-y-1">
-            <p className="text-[11px] text-white/60 font-semibold">노출 빈도</p>
+            <p className="text-xs text-white/60 font-semibold">노출 빈도</p>
             <select
               value={popupDraft.frequency}
               onChange={(e) => setPopupFrequency(e.target.value as PopupConfig['frequency'])}
-              className="w-full bg-white/[0.05] border border-white/[0.1] rounded-lg px-2.5 py-1.5 text-[11px] text-white focus:outline-none focus:border-[#EA537E]/60 min-h-[36px]"
+              className="w-full bg-white/[0.05] border border-white/[0.1] rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#EA537E]/60 min-h-[36px]"
             >
               {(['once', 'daily', 'every_visit'] as const).map((f) => (
                 <option key={f} value={f} className="bg-[#0d0a1a]">{FREQ_LABEL[f]}</option>

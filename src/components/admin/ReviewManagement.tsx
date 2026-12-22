@@ -77,7 +77,7 @@ function StarRating({ rating }: { rating: number }) {
   return (
     <div className="flex gap-0.5">
       {[1, 2, 3, 4, 5].map((s) => (
-        <Star key={s} className={`w-3.5 h-3.5 ${s <= rating ? 'text-[#FBBF24] fill-[#FBBF24]' : 'text-gray-700'}`} />
+        <Star key={s} className={`w-3.5 h-3.5 ${s <= rating ? 'text-[#FBBF24] fill-[#FBBF24]' : 'text-slate-400'}`} />
       ))}
     </div>
   );
@@ -268,7 +268,7 @@ export default function ReviewManagement() {
     <div className="space-y-6">
       {error && (
         <div className="bg-red-500/10 border border-red-500/30 text-red-300 text-sm px-3 py-2 rounded-lg">
-          ⚠ {error}
+          {error}
         </div>
       )}
 
@@ -280,36 +280,36 @@ export default function ReviewManagement() {
           { label: '평가 기사', value: driverRatings.length, color: 'text-purple-400' },
           { label: '미해결 CS', value: csTickets.filter((t) => t.status !== 'resolved').length, color: 'text-red-400' },
         ].map((k, i) => (
-          <div key={i} className="bg-[#12131C] border border-gray-800 rounded-xl p-3 text-center">
+          <div key={i} className="bg-[#181b22] border border-white/[0.08] rounded-xl p-3 text-center">
             <div className={`text-xl font-bold ${k.color}`}>
               {loading && k.label === '총 리뷰' ? <Loader2 className="w-5 h-5 animate-spin mx-auto" /> : k.value}
             </div>
-            <div className="text-xs text-gray-500 mt-0.5">{k.label}</div>
+            <div className="text-xs text-slate-400 mt-0.5">{k.label}</div>
           </div>
         ))}
       </div>
 
       {/* 기사별 평점 — driverChatId 필드 있는 리뷰만 집계 */}
       {driverRatings.length > 0 && (
-        <div className="bg-[#12131C] border border-gray-800 rounded-2xl p-5 shadow-xl">
+        <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl p-5">
           <h3 className="text-sm font-bold text-white mb-4 flex items-center gap-2">
             <Award className="w-4 h-4 text-purple-400" /> 기사별 평점
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {driverRatings.map((d) => (
-              <div key={d.driverChatId} className="flex items-center gap-3 p-2.5 bg-[#0a0b14] rounded-lg">
+              <div key={d.driverChatId} className="flex items-center gap-3 p-2.5 bg-[#111318] rounded-lg">
                 <div className="w-9 h-9 rounded-full bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-sm font-bold text-purple-300 shrink-0">
                   {d.driverName[0] || '?'}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium text-gray-200 truncate">{d.driverName}</span>
-                    {d.badge === 'gold' && <span className="px-1.5 py-0.5 bg-[#FBBF24]/20 text-[#FBBF24] text-[10px] font-bold rounded border border-[#FBBF24]/30">GOLD</span>}
-                    {d.badge === 'silver' && <span className="px-1.5 py-0.5 bg-gray-400/20 text-gray-300 text-[10px] font-bold rounded border border-gray-400/30">SILVER</span>}
+                    {d.badge === 'gold' && <span className="px-1.5 py-0.5 bg-[#FBBF24]/20 text-[#FBBF24] text-xs font-bold rounded border border-[#FBBF24]/30">GOLD</span>}
+                    {d.badge === 'silver' && <span className="px-1.5 py-0.5 bg-gray-400/20 text-gray-300 text-xs font-bold rounded border border-gray-400/30">SILVER</span>}
                   </div>
                   <div className="flex items-center gap-2 mt-0.5">
                     <StarRating rating={Math.round(d.averageRating)} />
-                    <span className="text-xs text-gray-500">{d.totalReviews}건</span>
+                    <span className="text-xs text-slate-400">{d.totalReviews}건</span>
                   </div>
                 </div>
                 <span className="text-lg font-bold text-purple-400">{d.averageRating}</span>
@@ -321,28 +321,28 @@ export default function ReviewManagement() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Target Ratings (Tour/Driver별) */}
-        <div className="bg-[#12131C] border border-gray-800 rounded-2xl p-5 shadow-xl">
+        <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl p-5">
           <h3 className="text-sm font-bold text-white mb-4 flex items-center gap-2">
             <Award className="w-4 h-4 text-[#FBBF24]" /> 대상별 평점 (TOP 10)
           </h3>
           {targetRatings.length === 0 ? (
-            <div className="text-center py-8 text-gray-500 text-xs">아직 리뷰 없음</div>
+            <div className="text-center py-8 text-slate-400 text-xs">아직 리뷰 없음</div>
           ) : (
             <div className="space-y-3">
               {targetRatings.map((d) => (
-                <div key={d.targetId} className="flex items-center gap-3 p-2.5 bg-[#0a0b14] rounded-lg">
+                <div key={d.targetId} className="flex items-center gap-3 p-2.5 bg-[#111318] rounded-lg">
                   <div className="w-9 h-9 rounded-full bg-gray-800 flex items-center justify-center text-sm font-bold text-gray-300 shrink-0">
                     {d.targetId[0]?.toUpperCase() || '?'}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-medium text-gray-200 truncate">{shortLabel(d.targetId, d.targetType)}</span>
-                      {d.badge === 'gold' && <span className="px-1.5 py-0.5 bg-[#FBBF24]/20 text-[#FBBF24] text-[10px] font-bold rounded border border-[#FBBF24]/30">GOLD</span>}
-                      {d.badge === 'silver' && <span className="px-1.5 py-0.5 bg-gray-400/20 text-gray-300 text-[10px] font-bold rounded border border-gray-400/30">SILVER</span>}
+                      {d.badge === 'gold' && <span className="px-1.5 py-0.5 bg-[#FBBF24]/20 text-[#FBBF24] text-xs font-bold rounded border border-[#FBBF24]/30">GOLD</span>}
+                      {d.badge === 'silver' && <span className="px-1.5 py-0.5 bg-gray-400/20 text-gray-300 text-xs font-bold rounded border border-gray-400/30">SILVER</span>}
                     </div>
                     <div className="flex items-center gap-2 mt-0.5">
                       <StarRating rating={Math.round(d.averageRating)} />
-                      <span className="text-xs text-gray-500">{d.totalReviews}건</span>
+                      <span className="text-xs text-slate-400">{d.totalReviews}건</span>
                     </div>
                   </div>
                   <span className="text-lg font-bold text-[#FBBF24]">{d.averageRating}</span>
@@ -353,25 +353,25 @@ export default function ReviewManagement() {
         </div>
 
         {/* Recent Reviews */}
-        <div className="bg-[#12131C] border border-gray-800 rounded-2xl p-5 shadow-xl">
+        <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl p-5">
           <h3 className="text-sm font-bold text-white mb-4 flex items-center gap-2">
             <MessageCircle className="w-4 h-4 text-blue-400" /> 최근 리뷰 (50건)
           </h3>
           {reviews.length === 0 ? (
-            <div className="text-center py-8 text-gray-500 text-xs">
+            <div className="text-center py-8 text-slate-400 text-xs">
               {loading ? <Loader2 className="w-5 h-5 animate-spin mx-auto" /> : '아직 리뷰 없음'}
             </div>
           ) : (
             <div className="space-y-3 max-h-[480px] overflow-y-auto">
               {reviews.map((r) => (
-                <div key={r.id} className="p-3 bg-[#0a0b14] rounded-lg">
+                <div key={r.id} className="p-3 bg-[#111318] rounded-lg">
                   <div className="flex items-center justify-between mb-1.5">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[10px] text-gray-600 bg-gray-800 px-1.5 py-0.5 rounded shrink-0">
+                      <span className="text-xs text-slate-400 bg-gray-800 px-1.5 py-0.5 rounded shrink-0">
                         {r.targetType || 'tour'}
                       </span>
                       <span className="text-xs text-gray-400 truncate">{r.authorName || '익명'}</span>
-                      <span className="text-[10px] text-gray-600 truncate">({r.targetId || '-'})</span>
+                      <span className="text-xs text-slate-400 truncate">({r.targetId || '-'})</span>
                     </div>
                   </div>
                   {r.rating && r.rating > 0 && (
@@ -381,8 +381,8 @@ export default function ReviewManagement() {
                   )}
                   {r.text && <p className="text-xs text-gray-400 line-clamp-2">{r.text}</p>}
                   <div className="flex items-center gap-1 mt-1">
-                    <Clock className="w-3 h-3 text-gray-600" />
-                    <span className="text-[10px] text-gray-600">
+                    <Clock className="w-3 h-3 text-slate-400" />
+                    <span className="text-xs text-slate-400">
                       {r.language || 'en'} · {r.createdAt ? new Date(r.createdAt).toLocaleDateString('ko-KR') : '-'}
                     </span>
                   </div>
@@ -394,7 +394,7 @@ export default function ReviewManagement() {
       </div>
 
       {/* CS Kanban — cs_tickets collection 실시간 구독 (텔레그램 봇 "이슈추가 plan:<planId>" syntax 로도 생성 가능, PR #237 참조) */}
-      <div className="bg-[#12131C] border border-gray-800 rounded-2xl p-5 shadow-xl">
+      <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl p-5">
         <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
           <h3 className="text-sm font-bold text-white flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-red-400" /> CS 이슈 트래커
@@ -405,7 +405,7 @@ export default function ReviewManagement() {
                 <button
                   key={f}
                   onClick={() => setCsFilter(f)}
-                  className={`px-2.5 py-1 rounded text-[10px] font-medium transition-colors ${
+                  className={`px-2.5 min-h-[44px] rounded text-xs font-medium transition-colors ${
                     csFilter === f ? 'bg-[#FBBF24] text-black' : 'bg-gray-800 text-gray-400 hover:text-white'
                   }`}
                 >
@@ -415,7 +415,7 @@ export default function ReviewManagement() {
             </div>
             <button
               onClick={() => setShowCsModal(true)}
-              className="ml-2 flex items-center gap-1 bg-[#FBBF24] hover:bg-[#FBBF24]/90 text-black px-2.5 py-1 rounded text-xs font-bold"
+              className="ml-2 flex items-center gap-1 bg-[#FBBF24] hover:bg-[#FBBF24]/90 text-black px-2.5 min-h-[44px] rounded text-xs font-bold"
             >
               <Plus className="w-3 h-3" /> 신규
             </button>
@@ -423,10 +423,10 @@ export default function ReviewManagement() {
         </div>
 
         {csTickets.length === 0 ? (
-          <div className="text-center py-8 text-gray-500 text-xs bg-[#0a0b14] rounded-lg">
+          <div className="text-center py-8 text-slate-400 text-xs bg-[#111318] rounded-lg">
             <AlertCircle className="w-8 h-8 mx-auto mb-2 opacity-30" />
             <p>등록된 CS 티켓 없음</p>
-            <p className="mt-1 text-[10px] text-gray-600">우측 "신규" 버튼으로 첫 티켓을 만들어보세요</p>
+            <p className="mt-1 text-xs text-slate-400">우측 "신규" 버튼으로 첫 티켓을 만들어보세요</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -438,23 +438,23 @@ export default function ReviewManagement() {
                   <div className="flex items-center gap-2 mb-2">
                     <span className={`w-2 h-2 rounded-full ${status === 'open' ? 'bg-red-400' : status === 'in_progress' ? 'bg-yellow-400' : 'bg-emerald-400'}`} />
                     <span className={`text-xs font-bold ${STATUS_STYLE[status].color}`}>{STATUS_STYLE[status].label}</span>
-                    <span className="text-[10px] text-gray-600 bg-gray-800 px-1.5 py-0.5 rounded">{tickets.length}</span>
+                    <span className="text-xs text-slate-400 bg-gray-800 px-1.5 py-0.5 rounded">{tickets.length}</span>
                   </div>
                   {tickets.map((t) => (
                     <div
                       key={t.id}
-                      className={`p-3 bg-[#0a0b14] rounded-lg border ${
-                        t.planId ? 'border-cyan-500/30' : 'border-gray-800/50'
+                      className={`p-3 bg-[#111318] rounded-lg border ${
+                        t.planId ? 'border-cyan-500/30' : 'border-white/[0.06]'
                       }`}
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-[10px] text-gray-600 bg-gray-800 px-1.5 py-0.5 rounded">{t.bookingId}</span>
-                        <span className={`text-[10px] px-1.5 py-0.5 rounded border ${PRIORITY_STYLE[t.priority]}`}>{t.priority.toUpperCase()}</span>
+                        <span className="text-xs text-slate-400 bg-gray-800 px-1.5 py-0.5 rounded">{t.bookingId}</span>
+                        <span className={`text-xs px-1.5 py-0.5 rounded border ${PRIORITY_STYLE[t.priority]}`}>{t.priority.toUpperCase()}</span>
                       </div>
                       <p className="text-xs text-gray-200 font-medium mb-1">{t.issue}</p>
                       {/* PR #237 후속 — 플랜 ID 가시성 (Tier 1-C UI). 기존 ticket 호환 위해 옵셔널 */}
-                      <div className="text-[10px] mb-1">
-                        <span className="text-gray-600">플랜 ID: </span>
+                      <div className="text-xs mb-1">
+                        <span className="text-slate-400">플랜 ID: </span>
                         {t.planId ? (
                           <a
                             href={`/my-plans/${t.planId}`}
@@ -466,29 +466,29 @@ export default function ReviewManagement() {
                             {t.planId}
                           </a>
                         ) : (
-                          <span className="text-gray-700">—</span>
+                          <span className="text-slate-400">—</span>
                         )}
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] text-gray-600">{t.customer}</span>
+                        <span className="text-xs text-slate-400">{t.customer}</span>
                         {t.status !== 'resolved' && (
                           <button
                             onClick={() => advanceTicketStatus(t)}
-                            className="text-[10px] text-[#FBBF24] hover:underline flex items-center gap-0.5"
+                            className="text-xs text-[#FBBF24] hover:underline flex items-center gap-0.5"
                           >
                             {t.status === 'open' ? '처리 시작' : '해결 완료'} <ArrowRight className="w-3 h-3" />
                           </button>
                         )}
                       </div>
                       {t.createdAt && (
-                        <div className="text-[10px] text-gray-700 mt-1">
+                        <div className="text-xs text-slate-400 mt-1">
                           {new Date(t.createdAt).toLocaleString('ko-KR', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
                         </div>
                       )}
                     </div>
                   ))}
                   {tickets.length === 0 && csFilter === 'all' && (
-                    <div className="p-4 text-center text-gray-600 text-xs bg-[#0a0b14] rounded-lg">없음</div>
+                    <div className="p-4 text-center text-slate-400 text-xs bg-[#111318] rounded-lg">없음</div>
                   )}
                 </div>
               );
@@ -500,7 +500,7 @@ export default function ReviewManagement() {
       {/* 신규 CS 티켓 모달 */}
       {showCsModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="bg-[#12131C] border border-gray-800 rounded-2xl p-6 w-full max-w-md shadow-2xl">
+          <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl p-6 w-full max-w-md shadow-2xl">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-lg font-bold text-white">신규 CS 티켓</h2>
               <button onClick={() => setShowCsModal(false)} className="text-gray-400 hover:text-white">
@@ -516,7 +516,7 @@ export default function ReviewManagement() {
                   placeholder="CT-20260502-123"
                   value={newTicket.bookingId}
                   onChange={(e) => setNewTicket({ ...newTicket, bookingId: e.target.value })}
-                  className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FBBF24]"
+                  className="w-full bg-[#111318] border border-white/[0.08] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FBBF24]"
                 />
               </div>
               <div>
@@ -526,7 +526,7 @@ export default function ReviewManagement() {
                   placeholder="(선택)"
                   value={newTicket.customer}
                   onChange={(e) => setNewTicket({ ...newTicket, customer: e.target.value })}
-                  className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FBBF24]"
+                  className="w-full bg-[#111318] border border-white/[0.08] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FBBF24]"
                 />
               </div>
               <div>
@@ -534,7 +534,7 @@ export default function ReviewManagement() {
                 <select
                   value={newTicket.priority}
                   onChange={(e) => setNewTicket({ ...newTicket, priority: e.target.value as CSPriority })}
-                  className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FBBF24]"
+                  className="w-full bg-[#111318] border border-white/[0.08] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FBBF24]"
                 >
                   <option value="low">low — 일반 문의</option>
                   <option value="medium">medium — 응대 필요</option>
@@ -549,14 +549,14 @@ export default function ReviewManagement() {
                   placeholder="ex) 픽업 시간 30분 지연 / 차량 에어컨 불량 / 결제 금액 오차"
                   value={newTicket.issue}
                   onChange={(e) => setNewTicket({ ...newTicket, issue: e.target.value })}
-                  className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FBBF24] resize-none"
+                  className="w-full bg-[#111318] border border-white/[0.08] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FBBF24] resize-none"
                 />
               </div>
 
               <button
                 onClick={createTicket}
                 disabled={csSubmitting || !newTicket.bookingId.trim() || !newTicket.issue.trim()}
-                className="w-full py-2.5 bg-[#FBBF24] hover:bg-[#FBBF24]/90 text-black rounded-lg text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full min-h-[44px] bg-[#FBBF24] hover:bg-[#FBBF24]/90 text-black rounded-lg text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 {csSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
                 티켓 생성

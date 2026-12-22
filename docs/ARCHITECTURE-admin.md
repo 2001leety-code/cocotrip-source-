@@ -9,6 +9,11 @@ absolute paths under `홈페이지 클로드ai/홈페이지 사이트 최근/`.
 > **26개**다 (community, all-bookings, briefing, decisions, quality, translations, coupons, products, zone-courses,
 > intent-classifier, promo-stats 등 누락). 라우트는 `App.tsx` 가 진실.
 
+> **2026-12-23 화면 틀**: 모든 관리 화면은 `src/components/admin/AdminPageHeader.tsx`(머리글, 뒤로 = 방금 있던 화면)를 쓰고,
+> 폰에서는 `AdminRoute` 가 `AdminBottomNav`(오늘·예약·문의·결제·전체)를 붙인다. `/admin` 은 카드 격자 대신 목록 메뉴다.
+> 바탕 `#111318`, 면 `#181b22`, 줄 `white/[0.08]`, 글자 12px 이상, 누르는 자리 44px 이상. 색은 급한 정도와 고른 것에만 쓴다.
+> 읽기 실패는 `0건` 이 아니라 실패로 보여준다. 새 화면도 이 틀을 따른다.
+
 ---
 
 ## 1. Admin Pages Table

@@ -161,22 +161,24 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
 
   const time = (ms: number) => new Date(ms).toLocaleString(copy.locale, { timeZone: 'Asia/Seoul', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' KST';
   const sender = (value: string) => value === 'customer' || value === 'ai' || value === 'admin' ? copy.senderLabels[value] : copy.unknownSender;
-  return <section aria-labelledby={`${id}-title`} className="min-w-0 rounded-2xl border border-white/10 bg-bg-card p-4 text-slate-100">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h2 id={`${id}-title`} className="text-base font-bold">{copy.title}</h2><p className="mt-1 text-sm leading-6 text-slate-300">{copy.subtitle}</p></div>
-      <button type="button" className={buttonClass} disabled={loading || locked || previewMode || !account} onClick={() => { void loadOverview(); if (selected) void show(selected, true); }}>{copy.refresh}</button>
+  return <section aria-labelledby={`${id}-title`} className="min-w-0 border-t border-white/[0.08] pt-5 text-slate-100">
+    <div className="flex items-start justify-between gap-3">
+      <div><h2 id={`${id}-title`} className="text-[15px] font-bold">{copy.title}</h2><p className="mt-0.5 text-[13px] leading-5 text-slate-400">{copy.subtitle}</p></div>
+      <button type="button" className={`${buttonClass} shrink-0`} disabled={loading || locked || previewMode || !account} onClick={() => { void loadOverview(); if (selected) void show(selected, true); }}>{copy.refresh}</button>
     </div>
     {loading && <p role="status" className="mt-3 text-sm">{copy.loading}</p>}
     {(failed || invalidPreview) && <p role="alert" className="mt-3 text-sm text-amber-100">{copy.failed}</p>}
     {previewMode && <p className="mt-3 text-xs leading-5 text-amber-100">{copy.readOnlyPreview}</p>}
     {data && <>
       {!data.sessions.length && <p className="mt-4 text-sm text-slate-300">{copy.empty}</p>}
-      <ul className="mt-4 space-y-2">{sessions.map(item => <li key={item.sessionId} className="rounded-xl border border-white/10 p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold">{copy.customerLabel} · {item.language ? copy.languageLabels[item.language] : copy.unknownLanguage}</p><time className="text-xs text-slate-300" dateTime={new Date(item.lastMessageAtMs).toISOString()}>{time(item.lastMessageAtMs)}</time></div>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-slate-300">{copy.lastFromLabel}: {sender(item.lastMessageFrom)}</p><button type="button" className={buttonClass} disabled={locked} aria-expanded={selected === item.sessionId} aria-controls={`${id}-conversation`} onClick={() => { if (selected === item.sessionId) close(); else void show(item.sessionId); }}>{selected === item.sessionId ? copy.close : copy.show}</button></div>
+      <ul className="mt-2 divide-y divide-white/[0.08]">{sessions.map(item => <li key={item.sessionId} className="flex items-center gap-3 py-3">
+        <div className="min-w-0 flex-1"><p className="text-[15px] font-semibold leading-snug">{copy.customerLabel} · {item.language ? copy.languageLabels[item.language] : copy.unknownLanguage}</p>
+          <p className={`mt-0.5 text-[13px] leading-5 ${item.lastMessageFrom === 'customer' ? 'text-amber-200' : 'text-slate-400'}`}>{copy.lastFromLabel}: {sender(item.lastMessageFrom)}</p>
+          <time className="block text-xs text-slate-400" dateTime={new Date(item.lastMessageAtMs).toISOString()}>{time(item.lastMessageAtMs)}</time></div>
+        <button type="button" className={`${buttonClass} shrink-0`} disabled={locked} aria-expanded={selected === item.sessionId} aria-controls={`${id}-conversation`} onClick={() => { if (selected === item.sessionId) close(); else void show(item.sessionId); }}>{selected === item.sessionId ? copy.close : copy.show}</button>
       </li>)}</ul>
       {data.sessions.length > 5 && <div className="mt-3 flex items-center justify-between gap-2"><button type="button" className={buttonClass} disabled={visiblePage === 0 || locked || !!draft} onClick={() => { close(); setPage(visiblePage - 1); }}>{copy.previous}</button><span className="text-xs">{copy.pageLabel} {visiblePage + 1}/{Math.ceil(data.sessions.length / 5)}</span><button type="button" className={buttonClass} disabled={(visiblePage + 1) * 5 >= data.sessions.length || locked || !!draft} onClick={() => { close(); setPage(visiblePage + 1); }}>{copy.next}</button></div>}
-      <p className="mt-3 text-xs leading-5 text-slate-300">{copy.olderLimited}</p>
+      <p className="mt-2 text-xs leading-5 text-slate-400">{copy.olderLimited}</p>
     </>}
     {selected && <div id={`${id}-conversation`} className="mt-4 min-w-0 border-t border-white/10 pt-4">
       {detailLoading && <p role="status" className="text-sm">{copy.loading}</p>}
@@ -189,7 +191,7 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
         {detail.messagesPossiblyTruncated && <p className="mt-2 text-xs text-amber-100">{copy.olderLimited}</p>}
         <form className="mt-4 space-y-3" onSubmit={event => { event.preventDefault(); if (draft.trim() && !locked && !newer && delivery !== 'stale') { setReview(true); setDelivery('idle'); } }}>
           <label htmlFor={`${id}-reply`} className="block text-sm font-semibold">{copy.replyLabel}</label>
-          <textarea id={`${id}-reply`} aria-describedby={`${id}-hint`} value={draft} onChange={event => { setDraft(event.target.value); setReview(false); setDelivery(current => current === 'stale' ? current : 'idle'); }} disabled={locked} maxLength={4000} rows={4} className="min-h-[100px] w-full rounded-xl border border-white/20 bg-bg-card px-3 py-2 text-sm leading-7 text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-50" placeholder={copy.replyPlaceholder} />
+          <textarea id={`${id}-reply`} aria-describedby={`${id}-hint`} value={draft} onChange={event => { setDraft(event.target.value); setReview(false); setDelivery(current => current === 'stale' ? current : 'idle'); }} disabled={locked} maxLength={4000} rows={4} className="min-h-[100px] w-full rounded-xl border border-white/20 bg-[#111318] px-3 py-2 text-base leading-7 text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-50" placeholder={copy.replyPlaceholder} />
           <p id={`${id}-hint`} className="text-xs leading-5 text-slate-300">{copy.replyHint}</p>
           {(newer || delivery === 'stale') && <p role="alert" className="text-sm text-amber-100">{copy.stale}</p>}
           {delivery !== 'idle' && delivery !== 'stale' && <p role={delivery === 'saved' ? 'status' : 'alert'} className={`text-sm leading-6 ${delivery === 'saved' ? 'text-emerald-200' : 'text-amber-100'}`}>{copy[delivery]}</p>}

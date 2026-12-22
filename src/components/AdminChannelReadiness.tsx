@@ -56,16 +56,16 @@ const copy = {
 export function AdminChannelReadiness({ data, language }: { data?: ChannelResponseReadiness | null; language: Language }) {
   const text = copy[language];
   return (
-    <details className="rounded-2xl border border-white/10 bg-[#181b22] p-3.5" data-testid="channel-readiness">
+    <details className="border-t border-white/[0.08] pt-2" data-testid="channel-readiness">
       <summary className="flex min-h-[44px] cursor-pointer flex-wrap items-center justify-between gap-2 rounded-lg text-sm font-bold text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300">
         <span>{text.title}</span><span className="text-xs font-normal text-violet-200">{text.expand}</span>
       </summary>
       <p className="mt-2 text-xs leading-5 text-amber-100">{data ? text.note : text.unknown}</p>
-      {data && <div className="mt-3 grid gap-2 sm:grid-cols-2">
+      {data && <div className="mt-2 grid divide-y divide-white/[0.08] sm:grid-cols-2 sm:gap-x-8">
         {data.channels.map((item) => {
           const pushReady = item.ownerPush.ready && (!item.ownerPush.inbox || item.ownerPush.inbox.ready);
           return (
-            <section key={item.channel} aria-label={text.names[item.channel]} className="min-w-0 rounded-xl border border-white/10 p-3">
+            <section key={item.channel} aria-label={text.names[item.channel]} className="min-w-0 py-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-slate-100">{text.names[item.channel]}</h3>
                 <span className="text-xs text-violet-200">{text.intake[item.intake.status]}</span>

@@ -2099,7 +2099,7 @@
       "submit": "商品登録",
       "submitting": "登録中..."
     },
-    "intentClassifierTitle": "🧭 Intent Classifier モニタリング",
+    "intentClassifierTitle": "修正依頼の分類",
     "intentDistribution": "Intent 分布",
     "llmFallbackRate": "LLM フォールバック率",
     "mutatorFailureRate": "Mutator 失敗率",

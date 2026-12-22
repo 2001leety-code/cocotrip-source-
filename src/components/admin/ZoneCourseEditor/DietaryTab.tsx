@@ -22,12 +22,12 @@ export function DietaryTab({ draft, onChange }: Props) {
 
   return (
     <div className="space-y-4">
-      <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+      <div className="bg-amber-300/10 border border-amber-300/25 rounded-xl p-4">
         <div className="flex items-center gap-2 mb-2">
           <span className="text-base">⚠️</span>
-          <h3 className="text-sm font-bold text-amber-800">SAFETY-CRITICAL</h3>
+          <h3 className="text-sm font-bold text-amber-100">SAFETY-CRITICAL</h3>
         </div>
-        <p className="text-[11px] text-amber-700 leading-relaxed">
+        <p className="text-xs text-amber-200 leading-relaxed">
           이 zone block 의 Stops 가 해당 식이 제약을 모두 만족할 때만 체크. AI 플래너는
           체크된 dietary 만 활성화된 사용자에게 block 을 추천. <strong>오체크 = 사용자 건강
           위험</strong> — placeholder stops (verified_lunch 등) 매칭 시 _food_index.json 의
@@ -42,7 +42,7 @@ export function DietaryTab({ draft, onChange }: Props) {
             <label
               key={opt.value}
               className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
-                checked ? 'bg-[#7C5CFC]/5 border-[#7C5CFC]/30' : 'bg-white border-gray-200 hover:border-gray-300'
+                checked ? 'bg-violet-400/15 border-[#7C5CFC]/30' : 'bg-[#181b22] border-white/15 hover:border-white/20'
               }`}
             >
               <input
@@ -54,9 +54,9 @@ export function DietaryTab({ draft, onChange }: Props) {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-lg">{opt.emoji}</span>
-                  <span className="text-sm font-bold text-gray-800">{opt.label}</span>
+                  <span className="text-sm font-bold text-slate-100">{opt.label}</span>
                 </div>
-                <p className="text-[11px] text-gray-500 mt-0.5">{opt.desc}</p>
+                <p className="text-xs text-slate-300 mt-0.5">{opt.desc}</p>
               </div>
             </label>
           );

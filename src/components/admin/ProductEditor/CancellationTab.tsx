@@ -43,39 +43,39 @@ export function CancellationTab({ draft, onChange }: Props) {
   return (
     <div className="space-y-5">
       {/* 전 상품 공통 정책 — 읽기 전용 안내 (실 환불 엔진과 동일) */}
-      <section className="border border-gray-200 rounded-xl p-4 bg-gray-50/50">
-        <h3 className="text-sm font-bold text-gray-800">취소·환불 정책 (전 상품 공통)</h3>
-        <p className="text-[11px] text-gray-500 mt-0.5 mb-3">
+      <section className="border border-white/15 rounded-xl p-4 bg-white/[0.03]">
+        <h3 className="text-sm font-bold text-slate-100">취소·환불 정책 (전 상품 공통)</h3>
+        <p className="text-xs text-slate-300 mt-0.5 mb-3">
           운영자 확정 2026-07-14 · 24시간 바이너리 · 고객 등급 차등 없음(전 고객 동일). 실 환불 엔진과 동일.
         </p>
         <table className="w-full text-xs">
           <tbody>
             {POLICY_ROWS.map((r, i) => (
-              <tr key={i} className="border-b border-gray-100 last:border-0">
-                <td className="py-2 text-gray-700">{r.when}</td>
-                <td className={`py-2 text-right font-semibold ${r.tone === 'good' ? 'text-emerald-600' : 'text-red-500'}`}>
+              <tr key={i} className="border-b border-white/[0.08] last:border-0">
+                <td className="py-2 text-slate-200">{r.when}</td>
+                <td className={`py-2 text-right font-semibold ${r.tone === 'good' ? 'text-emerald-300' : 'text-rose-300'}`}>
                   {r.refund}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-        <p className="mt-2 text-[11px] text-gray-400">
+        <p className="mt-2 text-xs text-slate-400">
           정책 변경은 SSOT(api/_refund-policy.js) 에서 — 상품별 개별 티어는 환불 엔진이 적용하지 않아 폐지됨.
         </p>
       </section>
 
       {/* 상품별 추가 안내 (extra_notes) — 실 표시됨. 예: 날씨 사유 100% 환불 */}
-      <section className="border border-gray-200 rounded-xl p-4 bg-gray-50/50">
+      <section className="border border-white/15 rounded-xl p-4 bg-white/[0.03]">
         <div className="flex items-center justify-between mb-3">
           <div>
-            <h3 className="text-sm font-bold text-gray-800">추가 안내</h3>
-            <p className="text-[11px] text-gray-500 mt-0.5">글로벌 NOTES 위에 노출됨 (예: 날씨 사유 100% 환불)</p>
+            <h3 className="text-sm font-bold text-slate-100">추가 안내</h3>
+            <p className="text-xs text-slate-300 mt-0.5">글로벌 NOTES 위에 노출됨 (예: 날씨 사유 100% 환불)</p>
           </div>
           <button
             type="button"
             onClick={addNote}
-            className="flex items-center gap-1.5 text-xs font-bold text-[#7C5CFC] bg-white px-3 py-1.5 rounded-lg hover:bg-[#7C5CFC]/10 border border-gray-200"
+            className="flex items-center gap-1.5 text-xs font-bold text-violet-200 bg-[#181b22] px-3 min-h-[44px] rounded-lg hover:bg-violet-400/25 border border-white/15"
           >
             <Plus className="w-3.5 h-3.5" />
             안내 추가
@@ -83,11 +83,11 @@ export function CancellationTab({ draft, onChange }: Props) {
         </div>
 
         {notes.length === 0 && (
-          <p className="text-center py-3 text-xs text-gray-400">추가 안내 없음</p>
+          <p className="text-center py-3 text-xs text-slate-400">추가 안내 없음</p>
         )}
 
         {notes.map((n, i) => (
-          <div key={i} className="bg-white border border-gray-200 rounded-lg p-3 mb-2">
+          <div key={i} className="bg-[#181b22] border border-white/15 rounded-lg p-3 mb-2">
             <div className="flex items-start gap-2">
               <div className="flex-1">
                 <I18nTextarea label="안내문" value={n} onChange={(v) => updateNote(i, v)} rows={2} />
@@ -95,9 +95,9 @@ export function CancellationTab({ draft, onChange }: Props) {
               <button
                 type="button"
                 onClick={() => removeNote(i)}
-                className="p-1.5 mt-5 rounded hover:bg-red-50"
+                className="p-1.5 mt-5 rounded hover:bg-rose-400/15"
               >
-                <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                <Trash2 className="w-3.5 h-3.5 text-rose-300" />
               </button>
             </div>
           </div>

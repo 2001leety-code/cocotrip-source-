@@ -281,10 +281,10 @@ export function normalizeCsTicket(id, raw = {}, nowMs = Date.now()) {
     type: 'cs',
     sourceSystem: 'cs_tickets',
     sourceRecordId: clean(id),
-    title: `CS 문의 · ${shortId(id)}`,
+    title: `예약 손님 문의 · ${shortId(id)}`,
     status,
     priority: open && hours >= 24 ? 'P1' : 'P2',
-    nextAction: 'CS 답변 확인',
+    nextAction: '답변하기',
     actionRequired: open,
     ageHours: hours,
     eventDate: '',
@@ -300,10 +300,10 @@ export function normalizePaymentReview(id, raw = {}, nowMs = Date.now()) {
     type: 'payment_review',
     sourceSystem: 'payment_reviews',
     sourceRecordId: clean(id),
-    title: `결제 격리 확인 · ${shortId(id)}`,
+    title: `금액이 안 맞는 결제 · ${shortId(id)}`,
     status: clean(raw.mismatchCode) || 'unresolved',
     priority: raw.paymentCaptured === true ? 'P0' : 'P1',
-    nextAction: '결제 자료 대조',
+    nextAction: '결제 자료와 맞춰 보기',
     actionRequired: true,
     ageHours: ageHours(createdAtMs, nowMs),
     eventDate: '',
@@ -320,10 +320,10 @@ export function normalizeDecision(id, raw = {}, nowMs = Date.now()) {
     type: 'decision',
     sourceSystem: 'decision_queue',
     sourceRecordId: clean(id),
-    title: `운영자 결정 · ${shortId(id)}`,
+    title: `결정할 일 · ${shortId(id)}`,
     status,
     priority: 'P1',
-    nextAction: '승인·거절 판단',
+    nextAction: '승인하거나 거절하기',
     actionRequired: status === 'pending',
     ageHours: ageHours(createdAtMs, nowMs),
     eventDate: '',
@@ -366,7 +366,7 @@ export function retryQueueHealth(key, label, docs, sourceAvailable = true, nowMs
     held,
     count: pending + manual + held,
     detail: held > 0
-      ? `held 고아 ${held}건${manual > 0 ? ` · 수동 확인 ${manual}건` : ''}`
+      ? `멈춘 처리 ${held}건${manual > 0 ? ` · 수동 확인 ${manual}건` : ''}`
       : manual > 0
         ? `수동 확인 ${manual}건`
         : pending > 0 ? `자동 재시도 ${pending}건` : '대기 없음',
@@ -386,7 +386,7 @@ export function automationWorkItems(automation) {
       status: item.status,
       // held orphans are never retried automatically (2026-10-20): they are operator work, like manual-intervention.
       priority: item.manual > 0 || (item.held || 0) > 0 ? 'P0' : 'P1',
-      nextAction: (item.held || 0) > 0 ? '수동 처리 필요 (held 고아)' : item.manual > 0 ? '수동 처리 필요' : '자동 재시도 확인',
+      nextAction: (item.held || 0) > 0 ? '멈춘 처리를 직접 확인' : item.manual > 0 ? '직접 처리하기' : '자동으로 다시 하는 중',
       actionRequired: true,
       ageHours: 0,
       eventDate: '',

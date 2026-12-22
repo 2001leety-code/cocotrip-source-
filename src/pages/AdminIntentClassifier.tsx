@@ -15,8 +15,7 @@
  * Auth gate: AdminRoute + firestore.rules (`isAdminEmail`).
  */
 import { useEffect, useMemo, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, RefreshCw, AlertTriangle, BarChart3, Database, ListChecks } from 'lucide-react';
+import { AlertTriangle, BarChart3, Database, ListChecks } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import {
@@ -26,6 +25,7 @@ import {
   type IntentClassifierLog,
   type WeeklyStats,
 } from '@/lib/intent-classifier-logs';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
 const INTENT_LABEL: Record<string, string> = {
   block_swap: '블록 교체',
@@ -75,7 +75,7 @@ function BarChart({ data, emptyLabel }: BarChartProps) {
   const max = useMemo(() => entries.reduce((acc, [, v]) => (v > acc ? v : acc), 0) || 1, [entries]);
 
   if (entries.length === 0) {
-    return <p className="text-sm text-gray-400 italic">{emptyLabel}</p>;
+    return <p className="text-sm text-slate-400 italic">{emptyLabel}</p>;
   }
   return (
     <div className="space-y-2">
@@ -84,14 +84,14 @@ function BarChart({ data, emptyLabel }: BarChartProps) {
         const widthPct = Math.max(2, ratio * 100);
         return (
           <div key={key} className="flex items-center gap-3 text-sm">
-            <div className="w-32 font-mono text-xs text-gray-600 truncate">{INTENT_LABEL[key] || key}</div>
-            <div className="flex-1 bg-gray-100 rounded-full overflow-hidden h-5 relative">
+            <div className="w-32 font-mono text-xs text-slate-300 truncate">{INTENT_LABEL[key] || key}</div>
+            <div className="flex-1 bg-white/[0.08] rounded-full overflow-hidden h-5 relative">
               <div
                 className="bg-[#7C5CFC] h-full rounded-full"
                 style={{ width: `${widthPct}%` }}
               />
             </div>
-            <div className="w-12 text-right font-mono text-xs text-gray-700">{val}</div>
+            <div className="w-12 text-right font-mono text-xs text-slate-200">{val}</div>
           </div>
         );
       })}
@@ -111,14 +111,14 @@ interface MetricCardProps {
 function MetricCard({ label, value, hint, warning }: MetricCardProps) {
   return (
     <div
-      className={`rounded-xl p-4 border ${warning ? 'border-amber-300 bg-amber-50' : 'border-gray-100 bg-white'}`}
+      className={`rounded-xl p-4 border ${warning ? 'border-amber-300/30 bg-amber-300/10' : 'border-white/[0.08] bg-[#181b22]'}`}
     >
-      <div className="text-xs text-gray-500 mb-1 flex items-center gap-1">
-        {warning ? <AlertTriangle className="w-3 h-3 text-amber-600" /> : null}
+      <div className="text-xs text-slate-300 mb-1 flex items-center gap-1">
+        {warning ? <AlertTriangle className="w-3 h-3 text-amber-200" /> : null}
         {label}
       </div>
-      <div className={`text-xl font-bold ${warning ? 'text-amber-700' : 'text-[#1a1a2e]'}`}>{value}</div>
-      {hint ? <div className="text-[10px] text-gray-400 mt-1">{hint}</div> : null}
+      <div className={`text-xl font-bold ${warning ? 'text-amber-200' : 'text-white'}`}>{value}</div>
+      {hint ? <div className="text-xs text-slate-400 mt-1">{hint}</div> : null}
     </div>
   );
 }
@@ -132,7 +132,7 @@ export default function AdminIntentClassifier() {
   usePageMeta({ title: 'Intent Classifier (관리자)', description: 'Intent classifier accuracy and fallback stats.' });
   const { t } = useLanguage();
   const ta = (t as { admin?: Record<string, unknown> }).admin || {};
-  const adminTitle = typeof ta.intentClassifierTitle === 'string' ? ta.intentClassifierTitle : '🧭 Intent Classifier 모니터링';
+  const adminTitle = typeof ta.intentClassifierTitle === 'string' ? ta.intentClassifierTitle : '수정 요청 분류';
   const distributionLabel = typeof ta.intentDistribution === 'string' ? ta.intentDistribution : 'Intent 분포';
   const llmFallbackLabel = typeof ta.llmFallbackRate === 'string' ? ta.llmFallbackRate : 'LLM 폴백률';
   const mutatorFailureLabel = typeof ta.mutatorFailureRate === 'string' ? ta.mutatorFailureRate : 'Mutator 실패율';
@@ -232,33 +232,11 @@ export default function AdminIntentClassifier() {
   //   표가 페이지를 밀지 않도록 루트에서 가로 넘침을 막고, 표는 자기 컨테이너 안에서만
   //   가로 스크롤하게 한다(아래 overflow-x-auto max-w-full + table min-w).
   return (
-    <div className="min-h-screen bg-[#faf9f6] p-4 sm:p-6 overflow-x-hidden">
-      <div className="max-w-6xl mx-auto space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Link
-              to="/admin"
-              className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-[#7C5CFC]"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              어드민 홈
-            </Link>
-            <h1 className="text-2xl font-bold text-[#1a1a2e]">{adminTitle}</h1>
-          </div>
-          <button
-            type="button"
-            onClick={() => void reload()}
-            disabled={loading}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#7C5CFC] bg-[#7C5CFC]/5 rounded-lg hover:bg-[#7C5CFC]/10 transition-colors disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            새로고침
-          </button>
-        </div>
-
+    <div className="min-h-screen overflow-x-clip bg-[#111318] pb-6 text-slate-100">
+      <AdminPageHeader title={adminTitle} onRefresh={() => void reload()} refreshing={loading} />
+      <div className="mx-auto max-w-6xl space-y-6 px-4 py-4">
         {error ? (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 flex items-center gap-2">
+          <div className="rounded-xl border border-rose-300/30 bg-rose-400/10 px-4 py-3 text-sm text-rose-200 flex items-center gap-2">
             <AlertTriangle className="w-4 h-4" />
             <span>{error}</span>
           </div>
@@ -266,8 +244,8 @@ export default function AdminIntentClassifier() {
 
         {/* 최상위 지표 */}
         <section>
-          <h2 className="text-base font-bold text-[#1a1a2e] mb-3 flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-[#7C5CFC]" />
+          <h2 className="text-base font-bold text-white mb-3 flex items-center gap-2">
+            <BarChart3 className="w-5 h-5 text-violet-200" />
             이번 주 핵심 지표
           </h2>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -299,51 +277,51 @@ export default function AdminIntentClassifier() {
 
         {/* Intent 분포 — 이번 주 / 지난 주 */}
         <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
-            <h3 className="text-sm font-bold text-[#1a1a2e] mb-3">{distributionLabel} — 이번 주</h3>
+          <div className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
+            <h3 className="text-sm font-bold text-white mb-3">{distributionLabel} — 이번 주</h3>
             <BarChart data={thisWeek?.intentDistribution || {}} emptyLabel="데이터 없음" />
           </div>
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
-            <h3 className="text-sm font-bold text-[#1a1a2e] mb-3">{distributionLabel} — 지난 주</h3>
+          <div className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
+            <h3 className="text-sm font-bold text-white mb-3">{distributionLabel} — 지난 주</h3>
             <BarChart data={lastWeek?.intentDistribution || {}} emptyLabel="데이터 없음" />
           </div>
         </section>
 
         {/* 언어 분포 */}
-        <section className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
-          <h3 className="text-sm font-bold text-[#1a1a2e] mb-3">언어 분포 (이번 주)</h3>
+        <section className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
+          <h3 className="text-sm font-bold text-white mb-3">언어 분포 (이번 주)</h3>
           <BarChart data={thisWeek?.languageBreakdown || {}} emptyLabel="데이터 없음" />
         </section>
 
         {/* 폴백 sample 으로부터 추출한 keyword 후보 */}
-        <section className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
-          <h3 className="text-sm font-bold text-[#1a1a2e] mb-3 flex items-center gap-2">
-            <ListChecks className="w-4 h-4 text-[#7C5CFC]" />
+        <section className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
+          <h3 className="text-sm font-bold text-white mb-3 flex items-center gap-2">
+            <ListChecks className="w-4 h-4 text-violet-200" />
             {trainingDataLabel}
           </h3>
           {trainingHints.length === 0 ? (
-            <p className="text-sm text-gray-400 italic">폴백 sample 없음 — 데이터 누적 대기.</p>
+            <p className="text-sm text-slate-400 italic">폴백 sample 없음 — 데이터 누적 대기.</p>
           ) : (
             <div className="overflow-x-auto max-w-full">
               <table className="w-full min-w-[560px] text-sm">
                 <thead>
-                  <tr className="text-gray-500 text-xs uppercase tracking-wider bg-gray-50">
+                  <tr className="text-slate-300 text-xs uppercase tracking-wider bg-white/[0.04]">
                     <th className="text-left px-3 py-2 font-medium">후보 token</th>
                     <th className="text-left px-3 py-2 font-medium">빈도</th>
                     <th className="text-left px-3 py-2 font-medium">관련 intent</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-50">
+                <tbody className="divide-y divide-white/[0.08]">
                   {trainingHints.map((hint) => (
                     <tr key={hint.text}>
-                      <td className="px-3 py-2 font-mono text-xs text-gray-700">{hint.text}</td>
-                      <td className="px-3 py-2 text-xs text-gray-500">{hint.count}</td>
-                      <td className="px-3 py-2 text-xs text-gray-600">{hint.sampleIntents.join(', ')}</td>
+                      <td className="px-3 py-2 font-mono text-xs text-slate-200">{hint.text}</td>
+                      <td className="px-3 py-2 text-xs text-slate-300">{hint.count}</td>
+                      <td className="px-3 py-2 text-xs text-slate-300">{hint.sampleIntents.join(', ')}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <p className="text-[10px] text-gray-400 mt-2">
+              <p className="text-xs text-slate-400 mt-2">
                 위 후보를 <code className="font-mono">src/ai_planner/intent-classifier.ts</code> 의 BLOCK_SWAP_KEYWORDS / STOP_SWAP_TRIGGERS / KNOWN_STOPS 등에 추가하면 폴백률이 떨어집니다.
               </p>
             </div>
@@ -351,21 +329,21 @@ export default function AdminIntentClassifier() {
         </section>
 
         {/* 최근 100건 로그 */}
-        <section className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-          <div className="flex items-center justify-between p-5 border-b border-gray-100">
-            <h3 className="text-sm font-bold text-[#1a1a2e] flex items-center gap-2">
-              <Database className="w-4 h-4 text-[#7C5CFC]" />
+        <section className="bg-[#181b22] rounded-2xl  border border-white/[0.08] overflow-hidden">
+          <div className="flex items-center justify-between p-5 border-b border-white/[0.08]">
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <Database className="w-4 h-4 text-violet-200" />
               최근 100건 로그
             </h3>
-            <span className="text-xs text-gray-400">{recentLogs.length}건</span>
+            <span className="text-xs text-slate-400">{recentLogs.length}건</span>
           </div>
           {recentLogs.length === 0 ? (
-            <div className="p-8 text-center text-gray-400 text-sm">데이터 없음</div>
+            <div className="p-8 text-center text-slate-400 text-sm">데이터 없음</div>
           ) : (
             <div className="overflow-x-auto max-w-full">
               <table className="w-full min-w-[560px] text-sm">
                 <thead>
-                  <tr className="text-gray-500 text-xs uppercase tracking-wider bg-gray-50">
+                  <tr className="text-slate-300 text-xs uppercase tracking-wider bg-white/[0.04]">
                     <th className="text-left px-3 py-2 font-medium">시각</th>
                     <th className="text-left px-3 py-2 font-medium">raw_text</th>
                     <th className="text-left px-3 py-2 font-medium">rule</th>
@@ -376,30 +354,30 @@ export default function AdminIntentClassifier() {
                     <th className="text-left px-3 py-2 font-medium">ms</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-50">
+                <tbody className="divide-y divide-white/[0.08]">
                   {recentLogs.map((log) => {
                     const usedLlm = log.used_llm_fallback;
                     const failed = !log.mutator_success;
                     return (
-                      <tr key={log._docId} className={failed ? 'bg-amber-50/50' : ''}>
-                        <td className="px-3 py-2 text-xs text-gray-500 whitespace-nowrap">{formatTime(log.ts)}</td>
-                        <td className="px-3 py-2 text-xs text-gray-700 max-w-[280px] truncate" title={log.raw_text}>
+                      <tr key={log._docId} className={failed ? 'bg-amber-300/[0.06]' : ''}>
+                        <td className="px-3 py-2 text-xs text-slate-300 whitespace-nowrap">{formatTime(log.ts)}</td>
+                        <td className="px-3 py-2 text-xs text-slate-200 max-w-[280px] truncate" title={log.raw_text}>
                           {truncate(log.raw_text, 60)}
                         </td>
-                        <td className="px-3 py-2 text-xs font-mono text-gray-600">
+                        <td className="px-3 py-2 text-xs font-mono text-slate-300">
                           {log.rule_intent} ({log.rule_confidence.toFixed(2)})
                         </td>
-                        <td className={`px-3 py-2 text-xs font-mono ${usedLlm ? 'text-[#7C5CFC] font-semibold' : 'text-gray-400'}`}>
+                        <td className={`px-3 py-2 text-xs font-mono ${usedLlm ? 'text-violet-200 font-semibold' : 'text-slate-400'}`}>
                           {log.llm_intent ? `${log.llm_intent} (${(log.llm_confidence == null ? 0 : log.llm_confidence).toFixed(2)})` : '-'}
                         </td>
-                        <td className="px-3 py-2 text-xs font-mono text-[#1a1a2e]">{log.final_intent}</td>
-                        <td className="px-3 py-2 text-xs text-gray-500">
+                        <td className="px-3 py-2 text-xs font-mono text-white">{log.final_intent}</td>
+                        <td className="px-3 py-2 text-xs text-slate-300">
                           {log.final_confidence ? log.final_confidence.toFixed(2) : '-'}
                         </td>
-                        <td className={`px-3 py-2 text-xs ${failed ? 'text-amber-700 font-semibold' : 'text-emerald-600'}`}>
+                        <td className={`px-3 py-2 text-xs ${failed ? 'text-amber-200 font-semibold' : 'text-emerald-300'}`}>
                           {failed ? log.mutator_code || 'fail' : 'ok'}
                         </td>
-                        <td className="px-3 py-2 text-xs font-mono text-gray-500">{log.elapsed_ms == null ? '-' : log.elapsed_ms}</td>
+                        <td className="px-3 py-2 text-xs font-mono text-slate-300">{log.elapsed_ms == null ? '-' : log.elapsed_ms}</td>
                       </tr>
                     );
                   })}

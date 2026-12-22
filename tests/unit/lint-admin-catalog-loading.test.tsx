@@ -59,9 +59,9 @@ describe('admin catalog auth refresh loading', () => {
     state.authLoading = false;
     view.rerender(page(AdminProducts));
 
-    expect(screen.getByRole('button', { name: '새로고침' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /새로고침|Refresh/ })).toBeDisabled();
     await act(async () => { refresh.finish({ docs: [] }); });
-    expect(screen.getByRole('button', { name: '새로고침' })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: /새로고침|Refresh/ })).not.toBeDisabled();
     expect(state.importStatic).not.toHaveBeenCalled();
   });
 
@@ -77,9 +77,9 @@ describe('admin catalog auth refresh loading', () => {
     state.authLoading = false;
     view.rerender(page(AdminZoneCourses));
 
-    expect(screen.getByRole('button', { name: '새로고침' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /새로고침|Refresh/ })).toBeDisabled();
     await act(async () => { refresh.finish([]); });
-    expect(screen.getByRole('button', { name: '새로고침' })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: /새로고침|Refresh/ })).not.toBeDisabled();
     expect(state.saveZone).not.toHaveBeenCalled();
     expect(state.publishZone).not.toHaveBeenCalled();
   });

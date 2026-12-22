@@ -142,7 +142,7 @@ export function OwnerControllerSetupPanel({ children, language = 'ko' }: { child
             {copy.installDetail}
           </p>
         </div>
-        <span className="rounded-full border border-emerald-200/30 bg-emerald-200/10 px-2.5 py-1 text-[10px] font-black text-emerald-100">
+        <span className="rounded-full border border-emerald-200/30 bg-emerald-200/10 px-2.5 py-1 text-xs font-black text-emerald-100">
           /admin/ai-center
         </span>
       </div>

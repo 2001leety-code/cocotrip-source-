@@ -48,9 +48,9 @@ export function AdminRecordedAiUsage({ data, language }: { data?: RecordedAiUsag
   const note = !data ? copy.missing : unknown ? copy.failed : status === 'empty' ? copy.emptyDetail : status === 'partial' ? copy.partialDetail : null;
 
   return (
-    <section className="min-w-0 rounded-2xl border border-white/10 bg-bg-card p-4 sm:p-5" aria-labelledby={titleId}>
+    <section className="min-w-0 border-t border-white/[0.08] pt-4" aria-labelledby={titleId}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={titleId} className="text-sm font-bold text-slate-100">{copy.title}</h2>
+        <h2 id={titleId} className="text-[15px] font-bold text-slate-100">{copy.title}</h2>
         <span className={`rounded-md border px-2 py-1 text-xs font-semibold ${unknown || status === 'partial' ? 'border-amber-300/25 bg-amber-300/10 text-amber-100' : 'border-white/10 text-slate-300'}`}>
           {statusLabel}
         </span>
@@ -62,7 +62,7 @@ export function AdminRecordedAiUsage({ data, language }: { data?: RecordedAiUsag
             && typeof period.count === 'number' && Number.isSafeInteger(period.count) && period.count > 0;
           const hasValue = hasRecords && typeof period.value === 'number' && Number.isFinite(period.value) && period.value >= 0;
           return (
-            <div key={period.label} className="min-w-0 rounded-xl border border-white/[0.08] bg-white/[0.025] p-3">
+            <div key={period.label} className="min-w-0">
               <dt className="text-xs font-semibold text-slate-300">{period.label}</dt>
               <dd className="mt-1 break-words text-sm font-bold leading-6 text-white [overflow-wrap:anywhere] sm:text-base">
                 {unknown || (hasRecords && !hasValue) ? copy.unknown : hasValue ? numberFormat.format(period.value as number) : copy.empty}

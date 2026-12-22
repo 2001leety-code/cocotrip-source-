@@ -5,11 +5,11 @@
  * 신고된 리뷰(status='reported') 목록 조회 + Keep/Hide/Delete 액션.
  */
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Shield, ArrowLeft, CheckCircle, EyeOff, Trash2, RefreshCw, AlertTriangle, MessageSquare, Star, ExternalLink } from 'lucide-react';
+import { CheckCircle, EyeOff, Trash2, AlertTriangle, MessageSquare, Star, ExternalLink } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { authFetch } from '@/lib/authFetch';
 import { usePageMeta } from '@/hooks/usePageMeta';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
 interface ReportedReview {
   id: string;
@@ -43,7 +43,6 @@ export default function AdminReviews() {
   const { t } = useLanguage();
   const ta = t.admin;
   const tr = ta.reviews;
-  const navigate = useNavigate();
   const [reviews, setReviews] = useState<ReportedReview[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -162,29 +161,8 @@ export default function AdminReviews() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0b14] text-white">
-      {/* Header */}
-      <header className="sticky top-0 z-40 bg-[#0a0b14]/90 backdrop-blur-xl border-b border-white/5">
-        <div className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button onClick={() => navigate('/admin')} className="p-2 rounded-lg hover:bg-white/5 transition-colors">
-              <ArrowLeft size={18} className="text-white/50" />
-            </button>
-            <Shield size={20} className="text-[#7C5CFC]" />
-            <h1 className="text-lg font-bold">{tr.title}</h1>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={fetchReviews}
-              className="p-2 rounded-lg hover:bg-white/5 transition-colors"
-              title={tr.refresh}
-            >
-              <RefreshCw size={16} className={`text-white/50 ${loading ? 'animate-spin' : ''}`} />
-            </button>
-            <span className="text-white/55 text-xs">{tr.itemCount.replace('{n}', String(reviews.length))}</span>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen bg-[#111318] pb-6 text-slate-100">
+      <AdminPageHeader title={tr.title} detail={tr.itemCount.replace('{n}', String(reviews.length))} onRefresh={fetchReviews} refreshing={loading} />
 
       {/* Filters */}
       <div className="max-w-5xl mx-auto px-4 py-4">
@@ -193,7 +171,7 @@ export default function AdminReviews() {
             <button
               key={f}
               onClick={() => setFilter(f)}
-              className={`px-4 py-2 rounded-xl text-xs font-medium transition-all ${
+              className={`min-h-[44px] px-4 rounded-xl text-[13px] font-semibold transition-all ${
                 filter === f
                   ? 'bg-[#7C5CFC] text-white'
                   : 'bg-white/5 text-white/50 hover:bg-white/10'
@@ -216,7 +194,7 @@ export default function AdminReviews() {
             </div>
             <button
               onClick={fetchReviews}
-              className="shrink-0 px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 text-xs font-medium transition-colors"
+              className="shrink-0 px-3 min-h-[44px] rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 text-xs font-medium transition-colors"
             >
               다시 시도
             </button>
@@ -262,7 +240,7 @@ export default function AdminReviews() {
                             <Star key={i} size={10} className={i < review.rating ? 'text-[#FFD700] fill-[#FFD700]' : 'text-white/10'} />
                           ))}
                         </div>
-                        <span className="text-white/55 text-[10px]">
+                        <span className="text-white/55 text-xs">
                           {new Date(review.createdAt).toLocaleDateString()}
                         </span>
                       </div>
@@ -270,7 +248,7 @@ export default function AdminReviews() {
                   </div>
 
                   {/* Status badge */}
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                  <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
                     review.status === 'reported' ? 'bg-red-500/20 text-red-400' :
                     review.status === 'hidden' ? 'bg-yellow-500/20 text-yellow-400' :
                     'bg-green-500/20 text-green-400'
@@ -315,7 +293,7 @@ export default function AdminReviews() {
                 </div>
 
                 {/* Meta */}
-                <div className="flex items-center gap-4 mb-4 text-white/55 text-[10px]">
+                <div className="flex items-center gap-4 mb-4 text-white/55 text-xs">
                   <span>{tr.metaType.replace('{type}', review.targetType)}</span>
                   <span>{tr.metaTarget.replace('{id}', review.targetId.slice(0, 12))}</span>
                   <span>{tr.metaAuthor.replace('{id}', review.authorUid.slice(0, 12))}</span>
@@ -336,21 +314,21 @@ export default function AdminReviews() {
                   <button
                     onClick={() => handleModerate(review.id, 'keep')}
                     disabled={actionLoading === review.id}
-                    className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-green-500/10 text-green-400 text-xs font-medium hover:bg-green-500/20 transition-colors disabled:opacity-50"
+                    className="flex-1 flex items-center justify-center gap-2 min-h-[44px] rounded-xl bg-green-500/10 text-green-400 text-xs font-medium hover:bg-green-500/20 transition-colors disabled:opacity-50"
                   >
                     <CheckCircle size={14} /> {tr.actions.keep}
                   </button>
                   <button
                     onClick={() => handleModerate(review.id, 'hide')}
                     disabled={actionLoading === review.id}
-                    className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-yellow-500/10 text-yellow-400 text-xs font-medium hover:bg-yellow-500/20 transition-colors disabled:opacity-50"
+                    className="flex-1 flex items-center justify-center gap-2 min-h-[44px] rounded-xl bg-yellow-500/10 text-yellow-400 text-xs font-medium hover:bg-yellow-500/20 transition-colors disabled:opacity-50"
                   >
                     <EyeOff size={14} /> {tr.actions.hide}
                   </button>
                   <button
                     onClick={() => handleModerate(review.id, 'delete')}
                     disabled={actionLoading === review.id}
-                    className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-red-500/10 text-red-400 text-xs font-medium hover:bg-red-500/20 transition-colors disabled:opacity-50"
+                    className="flex-1 flex items-center justify-center gap-2 min-h-[44px] rounded-xl bg-red-500/10 text-red-400 text-xs font-medium hover:bg-red-500/20 transition-colors disabled:opacity-50"
                   >
                     <Trash2 size={14} /> {tr.actions.delete}
                   </button>

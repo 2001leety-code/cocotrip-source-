@@ -16,7 +16,7 @@ export function OwnerDispatchReadiness({ readiness, language = 'ko', loading = f
     ? reported : 'unknown';
 
   return (
-    <section aria-label={copy.title} className="rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2.5">
+    <section aria-label={copy.title} className="border-t border-white/[0.08] pt-4">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h3 className="text-sm font-bold text-slate-100">{copy.title}</h3>
         <p role="status" aria-live="polite" className="text-xs font-bold text-amber-100">

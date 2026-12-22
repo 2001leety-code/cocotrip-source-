@@ -62,7 +62,7 @@ describe('AdminAnalytics — reference KRW from admin-sales exchangeRate', () =>
     renderAnalytics();
     expect(await screen.findByText(KRW)).toBeInTheDocument();
     expect(screen.getByText('이번 달 총 매출 (참고 환산)')).toBeInTheDocument();
-    expect(screen.getByText(/참고 환산 · 적용 환율 1,480원\/USD/)).toBeInTheDocument();
+    expect(screen.getByText(/1달러 1,480원으로 바꾼 참고 금액/)).toBeInTheDocument();
     expect(screen.queryByText(/실시간|\(고정\)/)).toBeNull();
     expect(fetchMock.mock.calls[0][0]).toContain('/api/admin-sales');
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer synthetic-token');
@@ -93,7 +93,7 @@ describe('AdminAnalytics — reference KRW from admin-sales exchangeRate', () =>
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     await act(async () => { await Promise.resolve(); });
     expect(screen.queryByText(/₩/)).toBeNull();
-    expect(screen.getByText(/원화 환산 생략/)).toBeInTheDocument();
+    expect(screen.getByText(/환율을 받지 못해 달러 금액만/)).toBeInTheDocument();
     expect(screen.queryByText(/⚠/)).toBeNull(); // 환율 실패 ≠ 통계 조회 실패
   });
 });

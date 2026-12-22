@@ -185,11 +185,11 @@ export default function DispatchTimeline() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3 bg-[#12131C] border border-gray-800 rounded-xl p-2">
+        <div className="flex items-center gap-3 bg-[#181b22] border border-white/[0.08] rounded-xl p-2">
           <button onClick={() => setDateOffset((d) => d - 1)} className="p-1.5 hover:bg-gray-800 rounded-lg transition-colors"><ChevronLeft className="w-4 h-4" /></button>
           <span className="text-sm font-semibold min-w-[100px] text-center flex items-center gap-1.5 justify-center">
             {dateStr}
-            {loading && <Loader2 className="w-3.5 h-3.5 animate-spin text-gray-500" />}
+            {loading && <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />}
           </span>
           <button onClick={() => setDateOffset((d) => d + 1)} className="p-1.5 hover:bg-gray-800 rounded-lg transition-colors"><ChevronRight className="w-4 h-4" /></button>
         </div>
@@ -202,18 +202,18 @@ export default function DispatchTimeline() {
 
       {error && (
         <div className="bg-red-500/10 border border-red-500/30 text-red-300 text-sm px-3 py-2 rounded-lg">
-          ⚠ {error}
+          {error}
         </div>
       )}
 
       {drivers.length === 0 && !loading && (
-        <div className="bg-[#12131C] border border-gray-800 rounded-xl p-8 text-center text-gray-400 text-sm">
+        <div className="bg-[#181b22] border border-white/[0.08] rounded-xl p-8 text-center text-gray-400 text-sm">
           등록된 기사가 없습니다.<br />
           텔레그램 관리자봇에서 <code className="bg-gray-800 px-1.5 py-0.5 rounded">/drivers</code> 입력해 등록 가이드를 확인하세요.
         </div>
       )}
 
-      <div className="flex gap-4 text-xs text-gray-400">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-400">
         {Object.entries(STATUS_STYLE).map(([k, v]) => (
           <div key={k} className="flex items-center gap-1.5">
             <span className={`w-2.5 h-2.5 rounded-full ${v.bg}`} /> {v.label}
@@ -221,33 +221,33 @@ export default function DispatchTimeline() {
         ))}
       </div>
 
-      <div className="bg-[#12131C] border border-gray-800 rounded-2xl overflow-hidden shadow-xl">
-        <div className="flex border-b border-gray-800">
-          <div className="w-[140px] shrink-0 p-3 bg-[#1a1b26] text-xs text-gray-400 font-medium border-r border-gray-800">기사 / 차량</div>
+      <div className="bg-[#181b22] border border-white/[0.08] overflow-x-auto rounded-xl [&>*]:min-w-[820px]">
+        <div className="flex border-b border-white/[0.08]">
+          <div className="sticky left-0 z-20 w-[112px] shrink-0 bg-[#181b22] p-3 text-xs text-gray-400 font-medium border-r border-white/[0.08]">기사 / 차량</div>
           <div className="flex-1 flex">
             {HOURS.map((h) => (
-              <div key={h} className="flex-1 text-center text-[10px] text-gray-500 py-2 border-r border-gray-800/50 bg-[#1a1b26]">
-                {String(h).padStart(2, '0')}:00
+              <div key={h} className="flex-1 text-center text-xs text-slate-400 py-2 border-r border-white/[0.06] bg-[#181b22]">
+                {h}시
               </div>
             ))}
           </div>
         </div>
 
         {grouped.map(({ driver, vehicle, entries }) => (
-          <div key={driver} className="flex border-b border-gray-800/50 hover:bg-gray-800/20 transition-colors">
-            <div className="w-[140px] shrink-0 p-3 border-r border-gray-800 flex flex-col justify-center">
+          <div key={driver} className="flex border-b border-white/[0.06] hover:bg-gray-800/20 transition-colors">
+            <div className="sticky left-0 z-20 flex w-[112px] shrink-0 flex-col justify-center border-r border-white/[0.08] bg-[#181b22] p-3">
               <div className="flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5 text-gray-500" />
+                <User className="w-3.5 h-3.5 text-slate-400" />
                 <span className="text-sm font-medium text-gray-200">{driver}</span>
               </div>
               {vehicle && vehicle !== '-' && (
-                <span className="text-[10px] text-gray-500 mt-0.5 ml-5">{vehicle}</span>
+                <span className="text-xs text-slate-400 mt-0.5 ml-5">{vehicle}</span>
               )}
             </div>
             <div className="flex-1 relative h-[52px]">
               <div className="absolute inset-0 flex">
                 {HOURS.map((h) => (
-                  <div key={h} className="flex-1 border-r border-gray-800/30" />
+                  <div key={h} className="flex-1 border-r border-white/[0.04]" />
                 ))}
               </div>
               {entries.map((entry) => {
@@ -257,13 +257,13 @@ export default function DispatchTimeline() {
                 return (
                   <div
                     key={entry.id}
-                    className={`absolute top-2 h-8 rounded-md flex items-center px-2 text-[10px] font-medium text-white overflow-hidden cursor-default group ${STATUS_STYLE[entry.status].bg} ${hasConflict ? 'ring-2 ring-red-500 ring-offset-1 ring-offset-[#12131C]' : ''}`}
+                    className={`absolute top-2 h-8 rounded-md flex items-center px-2 text-xs font-medium text-white overflow-hidden cursor-default group ${STATUS_STYLE[entry.status].bg} ${hasConflict ? 'ring-2 ring-red-500 ring-offset-1 ring-offset-[#12131C]' : ''}`}
                     style={{ left: `${left}%`, width: `${width}%`, minWidth: '40px' }}
                     title={`${entry.tourName} (${entry.customer}, ${entry.pax}명)`}
                   >
                     <span className="truncate">{entry.tourName}</span>
                     {hasConflict && <AlertTriangle className="w-3 h-3 ml-1 shrink-0 text-red-200" />}
-                    <div className="absolute bottom-full left-0 mb-1 bg-gray-900 border border-gray-700 rounded-lg p-2 text-xs text-gray-200 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-30 shadow-xl">
+                    <div className="absolute bottom-full left-0 mb-1 bg-gray-900 border border-white/15 rounded-lg p-2 text-xs text-gray-200 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-30">
                       <div className="font-bold text-white mb-1">{entry.tourName}</div>
                       <div>{entry.customer} ({entry.pax}명)</div>
                       <div className="flex items-center gap-1 mt-0.5"><Clock className="w-3 h-3" />{entry.timeText || `${entry.startTime}:00 ~ ${entry.endTime}:00`}</div>

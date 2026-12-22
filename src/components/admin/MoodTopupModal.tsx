@@ -205,7 +205,7 @@ export function MoodTopupModal({ open, onClose }: Props) {
 
           {/* 입금 확인 메모 */}
           <label className="flex flex-col gap-1.5">
-            <span className="text-xs text-slate-400">입금 확인 메모 <span className="text-slate-500">(선택)</span></span>
+            <span className="text-xs text-slate-400">입금 확인 메모 <span className="text-slate-400">(선택)</span></span>
             <input
               value={note}
               onChange={(e) => setNote(e.target.value)}

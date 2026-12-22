@@ -38,7 +38,7 @@ export function OwnerDeviceTestPanel({ adapter, language = 'ko' }: { adapter: Ow
     : ['DISABLED', 'CONFIGURATION_REQUIRED', 'PRODUCTION_REQUIRED'].includes(code) ? copy.disabled
     : ['DEVICE_NOT_SELECTED', 'DEVICE_CHANGED', 'OWNER_MISMATCH'].includes(code) ? copy.notSelected
     : shown?.ready ? copy.ready : shown ? copy.notReady : copy.initial;
-  return <section aria-label={copy.title} className="mt-3 rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-3">
+  return <section aria-label={copy.title} className="mt-4 border-t border-white/[0.08] pt-4">
     <h3 className="text-sm font-bold text-slate-100">{copy.title}</h3>
     <p role="status" aria-live="polite" className="mt-2 text-xs leading-5 text-slate-200">{detail}</p>
     <div className="mt-2 flex flex-wrap gap-2">
