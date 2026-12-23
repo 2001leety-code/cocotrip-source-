@@ -4,6 +4,8 @@
 # 실행: bash scripts/test-vercel-ignore.sh
 
 set -u
+# 부르는 쪽 환경의 Vercel 값이 새어 들어오면 결과가 달라진다 — 각 case 가 직접 정한다.
+unset VERCEL_ENV VERCEL_GIT_COMMIT_REF VERCEL_GIT_COMMIT_MESSAGE VERCEL_GIT_PREVIOUS_SHA VERCEL_GIT_REPO_OWNER VERCEL_GIT_REPO_SLUG VERCEL_IGNORE_GITHUB_TOKEN
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 TARGET="$SCRIPT_DIR/vercel-ignore.sh"
 PASS=0
@@ -239,6 +241,78 @@ else
   echo "  PASS: token not in vercel-ignore output"
   TOTAL=$((TOTAL+1)); PASS=$((PASS+1))
 fi
+
+# Case 22 이후 (2026-12-23): 미리보기는 마지막 커밋이 [preview] 로 달라고 할 때만, 운영은 메시지와 상관없이.
+# CODE <메시지> — main 을 심고 src/ 를 바꾸는 커밋을 만든다.
+CODE_SETUP='
+  CODE() {
+    mkdir -p src && echo "x" > src/a.ts && git add . && git commit -q -m "init"
+    git update-ref refs/remotes/origin/main HEAD
+    echo "y" > src/a.ts && git add . && git commit -q -m "$1"
+  }
+'
+run_case "preview: code change, not requested → skip" 0 "$CODE_SETUP"'
+  CODE "feat: code"; export VERCEL_ENV=preview
+'
+run_case "preview: [astra-ready] alone is not a request → skip" 0 "$CODE_SETUP"'
+  CODE "feat: code [astra-ready]"; export VERCEL_ENV=preview
+'
+run_case "preview: [preview] in subject → build" 1 "$CODE_SETUP"'
+  CODE "feat: code [preview]"; export VERCEL_ENV=preview
+'
+run_case "preview: [Preview] in body, any case → build" 1 "$CODE_SETUP"'
+  CODE "feat: code
+
+please [Preview]"; export VERCEL_ENV=preview
+'
+run_case "preview: the plain word preview is not a request → skip" 0 "$CODE_SETUP"'
+  CODE "fix preview mail"; export VERCEL_ENV=preview
+'
+run_case "preview: [preview] with [skip vercel] → skip" 0 "$CODE_SETUP"'
+  CODE "feat: code [preview] [skip vercel]"; export VERCEL_ENV=preview
+'
+run_case "preview: request on an older commit only → skip" 0 "$CODE_SETUP"'
+  CODE "feat: code [preview]"
+  echo "z" > src/a.ts && git add . && git commit -q -m "fix: after preview"
+  export VERCEL_ENV=preview
+'
+run_case "preview: requested on an empty commit → build" 1 "$CODE_SETUP"'
+  CODE "feat: code"; git commit -q --allow-empty -m "chore: last check [preview]"; export VERCEL_ENV=preview
+'
+run_case "preview: unreadable commit message → build (fail-safe)" 1 '
+  export VERCEL_ENV=preview
+'
+run_case "production: code change → build" 1 "$CODE_SETUP"'
+  CODE "feat: code"; export VERCEL_ENV=production VERCEL_GIT_COMMIT_REF=main
+'
+run_case "production: squash message carries [skip vercel] → build" 1 "$CODE_SETUP"'
+  CODE "feat: code (#1)
+
+* wip [skip vercel]
+* WIP: more [skip ci]"; export VERCEL_ENV=production VERCEL_GIT_COMMIT_REF=main
+'
+run_case "production: docs-only → skip as before" 0 '
+  mkdir -p docs && echo "x" > docs/a.md && git add . && git commit -q -m "init"
+  git update-ref refs/remotes/origin/main HEAD
+  echo "y" > docs/a.md && git add . && git commit -q -m "docs [preview]"
+  export VERCEL_ENV=production VERCEL_GIT_COMMIT_REF=main
+'
+run_case "main without VERCEL_ENV: [skip vercel] text → build" 1 "$CODE_SETUP"'
+  CODE "feat: code [skip vercel]"; export VERCEL_GIT_COMMIT_REF=main
+'
+
+# --classify: pr-i18n-smoke.yml 이 "미리보기 없이 통과시켜도 되는 PR 인가"를 묻는 길.
+classify_case() {
+  TOTAL=$((TOTAL+1))
+  printf "$3" | bash "$TARGET" --classify >/tmp/vci-out 2>&1
+  local actual=$?
+  if [ "$actual" = "$2" ]; then PASS=$((PASS+1)); echo "  PASS: classify $1 (exit=$actual)"
+  else FAIL=$((FAIL+1)); echo "  FAIL: classify $1 (expected=$2, actual=$actual)"; fi
+}
+classify_case "docs, tests, scripts only → not needed" 0 'docs/a.md\ntests/unit/a.test.ts\nscripts/x.sh\n'
+classify_case "tests + src → needed" 1 'tests/unit/a.test.ts\nsrc/a.ts\n'
+classify_case "public/ svg → needed" 1 'public/icons/a.svg\n'
+classify_case "empty list → needed (fail-safe)" 1 ''
 
 # Summary
 echo

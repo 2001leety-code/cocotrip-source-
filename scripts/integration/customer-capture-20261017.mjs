@@ -50,7 +50,7 @@ const CHARTER_PAY = { ko: '결제 진행', en: 'Proceed to Pay', ja: '決済へ�
 const FLIGHT_PH = { ko: '예: KE5760, OZ521', en: 'e.g. KE5760, OZ521', ja: '例: KE5760、OZ521', zh: '例: KE5760、OZ521' };
 // Charter Step 5 values. Clearly synthetic, not a customer; typed locally, never submitted or sent.
 // Phone: NANP 555-01xx fiction pattern after the language's default dial; flight: ZZ placeholder code.
-const SYNTHETIC_STEP5 = { lastName: 'TEST', firstName: 'SYNTHETIC', nationalNumber: '5550100000', flightNo: 'ZZ0000', daysAhead: 30 };
+const SYNTHETIC_STEP5 = { lastName: 'TEST', firstName: 'SYNTHETIC', nationalNumber: '5550100000', email: 'guest@example.test', meetingPlace: 'SYNTHETIC PLACE', flightNo: 'ZZ0000', daysAhead: 30 };
 // PayPalBookingButton.tsx:410-412: no VITE_PAYPAL_CLIENT_ID -> onError(p.paypalSdkError, else this); the
 // charter PaymentPanel passes p={{}}, so this exact text means no SDK request was even attempted.
 const PAYPAL_NO_CLIENT_ID = 'PayPal client ID not configured.';
@@ -1557,6 +1557,8 @@ const FLOWS = {
       await fillOne(body.getByPlaceholder('HONG', { exact: true }), 'last name input', synthetic.lastName);
       await fillOne(body.getByPlaceholder('GILDONG', { exact: true }), 'first name input', synthetic.firstName);
       await fillOne(body.locator('.cocotrip-mobile-booking-form input[inputmode="tel"]'), 'phone number input', synthetic.nationalNumber);
+      await fillOne(body.getByPlaceholder('you@email.com', { exact: true }), 'email input', synthetic.email);
+      await fillOne(body.getByPlaceholder(/L7 명동 바이|L7 Myeongdong by|L7明洞/), 'meeting place input', synthetic.meetingPlace); // BookingInfoForm meetingPh, 4 languages
       await fillOne(body.getByPlaceholder(FLIGHT_PH[cell.lang], { exact: true }), 'flight number input', synthetic.flightNo);
       await activate(ctx, await only(body.locator('button:visible').filter({ hasText: exactText('T1') }), 'terminal T1 button'));
       // One required-consent box: the wizard's single termsAgreed. Marketing (4th row) stays unticked.

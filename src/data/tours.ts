@@ -8,6 +8,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import pricingSpec from './pricing_spec.json';
 import { fixedUsdAmountForProduct } from '@/lib/charterUsd';
+import { closedDayNote } from '../../api/_shared/closed-days.js';
 
 // Sales amounts use the same fixed conversion contract as checkout.
 const CHARTER_USD_FIX_RATE = (pricingSpec as { charter_usd_fix_rate?: number }).charter_usd_fix_rate || 1350;
@@ -776,12 +777,8 @@ const TOURS_RAW: Tour[] = [
     ],
     tags: ['History', 'Popular', 'AI-Curated'],
     highlights: [
-      // 2026-12-23: 손님이 못 들어가는 날을 예약 전에 알린다. 근거 = 파주시 DMZ 관광 안내, 한국관광공사 제3땅굴 안내.
-      { icon: 'CalendarX', text: {
-        ko: '제3땅굴과 도라산 전망대는 월요일, 평일 공휴일, 1월 1일, 설과 추석 연휴에 쉽니다. 다른 날을 골라 주세요',
-        en: 'The 3rd Tunnel and Dorasan Observatory are closed on Mondays, weekday public holidays, January 1, and over the Seollal and Chuseok holidays. Please pick another day',
-        ja: '第3トンネルと都羅山展望台は、月曜日、平日の祝日、1月1日、ソルラルと秋夕の連休は休みです。別の日をお選びください',
-        zh: '第三隧道和都罗山观景台在周一、工作日的公众假日、1月1日、春节和中秋假期休息，请选择其他日期' } },
+      // 손님이 못 들어가는 날을 예약 전에 알린다. 글과 달력이 같은 표를 본다(api/_shared/closed-days.js).
+      { icon: 'CalendarX', text: closedDayNote('charter_dmz') as I18nString },
       { icon: 'Flag', text: { ko: '임진각 평화공원', en: 'Imjingak Peace Park', ja: '臨津閣平和公園', zh: '临津阁和平公园' } },
       { icon: 'ArrowDown', text: { ko: '제3땅굴 내부 투어', en: '3rd Infiltration Tunnel interior tour', ja: '第3トンネル内部ツアー', zh: '第三地道内部参观' } },
       { icon: 'Train', text: { ko: '도라산 전망대·도라산역', en: 'Dorasan Observatory & Station', ja: '都羅山展望台・都羅山駅', zh: '都罗山观景台·都罗山站' } },

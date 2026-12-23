@@ -18,7 +18,7 @@ import { BRAND } from '@/lib/design-tokens';
 import { trackAdClick } from '@/lib/analytics';
 import { carForParty, groupCarLine, luggageTotal, nameCarForParty } from '@/lib/luggageAdvice.js';
 import { airportPriceZone, isIncheonToSeoul } from '@/lib/airportZone.js';
-import { AREX_EXPRESS_FARE_KRW, arexExpressMin } from '@/lib/arexExpress.js';
+import { AREX_EXPRESS_FARE_KRW, arexExpressMin, arexExpressMinText } from '@/lib/arexExpress.js';
 import { AIRPORT_TRANSFER_PRICES } from '@/data/charterPricing';
 import { VEHICLE_MULT } from '@/lib/multidayQuote';
 import { needsCharterForGroup, isDawnMin } from '@/lib/charterFirst.js';
@@ -36,6 +36,7 @@ interface TransportOption {
   iconColor: string;
   /** null = 가격표에 없는 구간. */
   durationMin: number | null;
+  durationText?: string;
   /** null = 가격표에 없는 구간, 버스(따로 견적), 야간 할증 시간. */
   priceKRW: number | null;
   /** 캐리어/인원 추천 강조 여부 (자동 결정). */
@@ -122,6 +123,7 @@ function getOptions({ airport, heavyLoad, dawn, toSeoul, zone, car, night }: {
       icon: Train,
       iconColor: '#7C5CFC',
       durationMin: arexExpressMin(airport),
+      durationText: arexExpressMinText(airport),
       priceKRW: AREX_EXPRESS_FARE_KRW,
       emphasis: charterFirst ? 'avoid' : 'recommended',
       noteKey: dawn ? 'not_running_note' : 'arex_express_note',
@@ -282,7 +284,7 @@ export function AirportToLodgingGuide({ plan }: Props) {
               </div>
               <div className="flex items-baseline gap-2 mb-1">
                 {opt.priceKRW !== null && <span className="text-[14px] font-bold text-white">{fmtKRW(opt.priceKRW)}</span>}
-                {opt.durationMin !== null && <span className="text-[13px] text-white/65">{opt.priceKRW !== null && '· '}{opt.durationMin} min</span>}
+                {opt.durationMin !== null && <span className="text-[13px] text-white/65">{opt.priceKRW !== null && '· '}{opt.durationText ?? opt.durationMin} min</span>}
               </div>
               <p className="text-[13px] text-white/70 leading-snug">{nameCarForParty(notes[opt.noteKey], party)}</p>
               {opt.ctaTo && (

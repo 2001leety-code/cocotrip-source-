@@ -74,7 +74,7 @@ export const STATION_COORDS = {
 export const AREX_EXPRESS = {
   ICN_T1: { express_min: AREX_EXPRESS_MIN.T1, from_station: '인천공항1터미널역' },
   ICN_T2: { express_min: AREX_EXPRESS_MIN.T2, from_station: '인천공항2터미널역' },
-  ICN:    { express_min: AREX_EXPRESS_MIN.T1, from_station: '인천공항1터미널역' }, // generic = T1 alias
+  ICN:    { express_min: AREX_EXPRESS_MIN.T2, from_station: '인천공항1터미널역' }, // 터미널 모름: 긴 시간(2터미널)으로 잡아 늦지 않게
 };
 export { AREX_EXPRESS_FARE_KRW };
 // 직통 HERO 게이트: 목적지가 서울역 반경 이내(중심부)일 때만. 그 밖(강남/잠실 등)은 기존

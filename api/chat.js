@@ -216,7 +216,7 @@ export default wrapHandler(async function handler(req, res) {
   } catch (err) {
     console.error('[chat] AI error:', err.message);
     await captureError(err, { route: '/api/chat', userId: uid, language });
-    answer = chatFailureReply(language);
+    answer = chatFailureReply(language, message);
   }
   const { escalate } = answer;
   let customerReply = answer.reply;
@@ -277,8 +277,8 @@ export default wrapHandler(async function handler(req, res) {
     console.warn('[chat] Telegram failed (continuing):', err.message);
   }
 
-  // 3. 넘겨야 하는데 전달되지 않았으면 "곧 답변드릴게요"라고 하지 않고 WhatsApp 연락처를 준다(Astra 2026-12-23).
-  if (escalate && !delivered) {
+  // 3. 담당자가 하겠다고 말하는 답인데 전달되지 않았으면, 그 약속을 빼고 WhatsApp 연락처를 준다(Astra 2026-12-23).
+  if (!delivered && answer.undelivered) {
     customerReply = answer.undelivered;
     await captureError(new Error('chat hand-over not delivered'), { route: '/api/chat', language }).catch(() => {});
   }

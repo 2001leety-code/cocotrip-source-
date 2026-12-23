@@ -19,7 +19,7 @@ const { HANDOFF_REPLY } = await import('../../api/_shared/support-chat.js');
 const { COCOTRIP_WHATSAPP_URL } = await import('../../src/lib/charterFirst.js');
 
 const model = (text: string) => ({ response: { text: () => text, candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] } });
-async function send(message = 'I want to cancel my booking today') {
+async function send(message = 'Do you know a good hiking trail?') {
   let body = '';
   const res = { writeHead: vi.fn(), setHeader: vi.fn(), end: (text: string) => { body = text; } };
   await (handler as unknown as (req: unknown, res: unknown) => Promise<void>)({ method: 'POST', headers: {}, body: { message, language: 'en' } }, res);
@@ -61,10 +61,18 @@ describe('hand-over', () => {
     mocks.generate.mockRejectedValue(new Error('down'));
     expect(await send()).toMatchObject({ reply: HANDOFF_REPLY.en, escalated: true });
   });
-  it('a complete answer does not change when the alert fails', async () => {
-    mocks.generate.mockResolvedValue(model('CHECK | status=answer | lang=en | page=none | entries=CXL-1'));
+  it('an accident report that did not arrive keeps 119 and 112 and promises no call', async () => {
+    mocks.generate.mockResolvedValue(model('CHECK | status=answer | lang=en | page=none | entries=INFO-6'));
     mocks.notify.mockResolvedValue({ ok: false });
-    const result = await send('How do I cancel?');
+    const { reply } = await send('We had an accident');
+    expect(reply).toMatch(/119.*112/);
+    expect(reply).toContain(COCOTRIP_WHATSAPP_URL);
+    expect(reply).not.toMatch(/team will contact/i);
+  });
+  it('a complete answer does not change when the alert fails', async () => {
+    mocks.generate.mockResolvedValue(model('CHECK | status=answer | lang=en | page=none | entries=CAR-8'));
+    mocks.notify.mockResolvedValue({ ok: false });
+    const result = await send('Is there WiFi in the van?');
     expect(result.reply).not.toContain('could not pass');
     expect(result.escalated).toBe(false);
   });

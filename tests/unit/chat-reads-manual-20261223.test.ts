@@ -5,8 +5,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, HANDOFF_REPLY, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
-import { loadDraftEntries, THE_REST } from '../../api/_shared/support-manual-draft.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, CHAT_REST, composeChatReply, HANDOFF_REPLY, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
+import { loadDraftEntries } from '../../api/_shared/support-manual-draft.js';
 import { MANUAL_HANDOFF } from '../../api/_shared/support-manual.js';
 import { COCOTRIP_WHATSAPP_URL } from '../../src/lib/charterFirst.js';
 import { buildChatTelegramMessage } from '../../api/_shared/chat-telegram-message.js';
@@ -61,7 +61,7 @@ describe('the reply is manual text only', () => {
   });
   it('hands over in the language of the guest', () => {
     expect(reply(line('handoff', 'ja', 'none', 'none')).reply).toBe(HANDOFF_REPLY.ja);
-    expect(reply('', '비 오면 투어가 취소되나요?').reply).toBe(HANDOFF_REPLY.ko);
+    expect(reply('', '비 오면 투어가 취소되나요?').reply).toContain(HANDOFF_REPLY.ko);
   });
 });
 
@@ -73,12 +73,12 @@ describe('booking page, partial answers and staff alerts', () => {
   });
   it('a partial answer says so and alerts the team', () => {
     const result = reply(line('partial', 'en', 'none', 'PAY-1'));
-    expect(result.reply).toBe(`${byId.get('PAY-1')?.en}\n\nOur team will check the rest of your message and get back to you.`);
+    expect(result.reply).toBe(`${byId.get('PAY-1')?.en}\n\n${CHAT_REST.en}`);
     expect(result.escalate).toBe(true);
     expect(result.note).toContain('PAY-1');
   });
   it('an answer that promises a staff check alerts the team, a plain one does not', () => {
-    for (const id of ['CAR-6', 'CHG-3', 'PAY-7', 'INFO-2', 'INFO-6', 'FOOD-2']) expect(reply(line('answer', 'en', 'none', id)).escalate, id).toBe(true);
+    for (const id of ['CAR-6', 'CHG-3', 'PAY-7', 'INFO-2', 'INFO-6', 'FOOD-2', 'TOUR-2', 'TOUR-3', 'FOOD-1', 'CAR-9']) expect(reply(line('answer', 'en', 'none', id)).escalate, id).toBe(true);
     for (const id of ['CXL-1', 'TOUR-4', 'CAR-1']) expect(reply(line('answer', 'en', 'none', id)).escalate, id).toBe(false);
   });
   it('a diet or allergy always gets the entry that promises nothing', () => {
@@ -119,18 +119,77 @@ describe('things the booking page cannot sell are never sent there to book right
   it('also when the model picked an entry that says "we quote this"', () => {
     for (const id of ['CAR-5', 'CHAR-9', 'INFO-2']) expect(ask('charter', 'How much?', id), id).toMatchObject({ escalate: true, reply: expect.not.stringContaining('👉') });
   });
+  // Astra 2026-12-23, second round: the manual sentences themselves must not say "book online" either.
+  it.each([
+    ['20인 버스 예약 기한이 언제예요?', 'none', 'CAR-5,CHAR-4', 'CAR-5'], ['When must I book a bus for 20 people?', 'none', 'CAR-5,TOUR-5', 'CAR-5'],
+    ['김포에서 명동까지 픽업 가격이요', 'charter', 'AIR-1', ''], ['How much is Gimpo to Myeongdong?', 'none', 'AIR-1,PRICE-ICN-SEOUL-CENTRAL', ''],
+    ['4명이 6시간 차터 예약할 수 있나요?', 'charter', 'CHAR-5', ''], ['Can we hire a private car for five hours?', 'charter', 'CHAR-4', ''],
+    ['4時間のチャーターを予約したいです', 'charter', 'CHAR-5', ''], ['包车6小时可以预订吗', 'charter', 'CHAR-7', ''], ['A half-day charter for 3', 'charter', 'CHAR-9', 'CHAR-9'],
+    ['8 people for the Seoul night tour on Jan 5', 'tours', 'TOUR-16', 'TOUR-16'], ['나이트투어 8명 예약할게요', 'tours', 'TOUR-5,TOUR-16', 'TOUR-16'],
+    ['ナイトツアーを9名で', 'tours', 'none', ''], ['A van to the concert for 9 people', 'charter', 'SHOW-4', ''],
+  ])('%s → no online booking anywhere in the reply', (text, page, ids, left) => {
+    const known = ids.split(',').filter((id) => id === 'none' || byId.has(id)).join(',');
+    const result = ask(page, text, known);
+    expect(result.reply).not.toMatch(/cocotripkr\.com\/(?:charter|tours)|online|booking page/i);
+    expect(result.escalate).toBe(true);
+    if (left) expect(result.reply).toContain(byId.get(left)?.en);
+    else expect(result.reply).toBe(HANDOFF_REPLY.en);
+  });
+  it.each<[string, string[]]>([
+    ['我们20个人想包车一天', []], ['夜游8个人可以预订吗', []], ['我们一共18个人，6个大人12个小孩，怎么预订包车？', []], ['２０人で１日チャーターしたいです', []],
+    ['16ppl from Incheon to Gangnam', []], ['20-person group, one day charter price?', []], ['How much is a van with a driver for 5 hours?', []],
+    ['네 시간만 차터 가능해요?', []], ['チェジュ空港から西帰浦まで料金は？', []], ['Kimpo airport to Myeongdong how much?', []],
+    ['How do I book?', ['We are 20 people and need a bus to Nami Island']], ['예약은 어떻게 해요?', ['20명 버스 필요해요']],
+    ['Can we book the night tour on Jan 5?', ['We are 8 adults visiting Seoul in January']], ['Just 5 hours, how much?', ['We want to charter a van in Seoul']],
+    ['How much for 8 of us?', ['Do you have a van to the BTS concert?']],
+  ])('%s (after %s) → staff', (text, earlier) => {
+    for (const page of ['charter', 'none']) {
+      const result = ask(page, text, 'CHAR-5', earlier);
+      expect(result.escalate, page).toBe(true);
+      expect(result.reply, page).not.toMatch(/cocotripkr\.com\/charter/);
+    }
+  });
+  it.each<[string, string[]]>([
+    ['1월 25일 14:30 명동에서 인천공항 얼마예요?', []], ['19:40 인천 도착인데 명동까지 얼마예요?', []], ['1/20 인천공항에서 홍대 호텔까지 얼마예요?', []],
+    ['1月20日 14:30 名古屋から仁川に着きます。明洞まで料金は？', []], ['We arrive at Incheon on Jeju Air 7C1101. How much to Myeongdong?', []],
+    ['제주항공 타고 인천 도착해요. 명동까지 얼마예요?', []], ['我们坐济州航空到仁川机场，到明洞多少钱？', []],
+    ['We are 8 people (6 adults and 2 kids). How much is a one-day charter?', []], ['성인 6명, 아이 2명 총 8명 하루 차터 얼마예요?', []],
+    ['Is it better than the airport bus? How much to Hongdae for 2 people?', []], ['인천공항에서 강남 고속버스터미널까지 얼마예요?', []],
+    ['リムジンバスより高いですか？仁川空港から明洞まで2人です', []], ['How much is your van to Myeongdong for 2?', ['Is there a bus from Incheon airport to Myeongdong?']],
+    ['And from Incheon to Myeongdong?', ['Do you have tours in Jeju?']], ['Private van please, my flight is in 5 hours', []], ['8人でソウルをドライブしたいです', []],
+  ])('%s (after %s) → still answered at once', (text, earlier) => {
+    expect(ask('charter', text, 'none', earlier)).toMatchObject({ escalate: false, reply: expect.stringContaining('cocotripkr.com/charter') });
+  });
+  it('a family of 4 books the night tour; the Sokcho day trip keeps its price', () => {
+    for (const text of ['Night tour for a family of 4, 2 adults and 2 kids, is Jan 5 open?', '4명(성인 2명, 어린이 2명) 나이트투어 예약되나요?']) expect(ask('tours', text).escalate, text).toBe(false);
+    expect(ask('none', 'How much is the Gangneung and Sokcho day trip?', 'PRICE-GANGWON').reply).toBe(byId.get('PRICE-GANGWON')?.en);
+  });
+  it('from 8 guests a Staria price is not quoted; the page shows the larger vehicle', () => {
+    const result = ask('none', 'We are 10 people, how much from Incheon to Myeongdong?', 'PRICE-SEOUL-CENTRAL');
+    expect(result).toMatchObject({ escalate: false, reply: expect.stringContaining('cocotripkr.com/charter') });
+    expect(result.reply).not.toContain('₩');
+  });
+  it('quote=yes from the model is enough by itself', () => {
+    const result = composeChatReply({ raw: 'CHECK | status=answer | lang=ko | page=charter | quote=yes | entries=CHAR-5', entries, customerText: '스무 명인데 하루 얼마예요?' });
+    expect(result.reply).toBe(HANDOFF_REPLY.ko);
+  });
+  it('an unrelated question from a large party keeps its answer', () => {
+    expect(ask('none', 'We are 20 people. Is there WiFi?', 'CAR-8')).toMatchObject({ reply: byId.get('CAR-8')?.en, escalate: false });
+    expect(ask('none', 'Is there WiFi?', 'CAR-8', ['We need a bus'])).toMatchObject({ reply: byId.get('CAR-8')?.en, escalate: false });
+  });
   it('reads the party size from an earlier message', () => {
     expect(ask('charter', 'So how much?', 'none', ['There are 20 people in our group']).reply).not.toContain('👉');
   });
   it('still sends everything else to the page', () => {
-    for (const text of ['How much for 6 people?', '7명 하루 차터 얼마예요?', '28인치 캐리어 6개예요', 'Incheon to Gangneung on Jan 16', '15 guests with a Sprinter', '2 adults and 3 kids, 8 hours']) {
+    for (const text of ['How much for 6 people?', '7명 하루 차터 얼마예요?', '28인치 캐리어 6개예요', 'Incheon to Gangneung on Jan 16', '15 guests with a Sprinter', '2 adults and 3 kids, charter for 8 hours', 'Can I cancel a charter 2 hours before?', '차터 10시간 얼마예요?']) {
       expect(ask('charter', text), text).toMatchObject({ escalate: false, reply: expect.stringContaining('cocotripkr.com/charter') });
     }
     // The Sokcho day tour has a price on the tours page.
+    expect(ask('tours', 'Night tour for 7 people')).toMatchObject({ escalate: false, reply: expect.stringContaining('cocotripkr.com/tours') });
     expect(ask('tours', 'Is there a Sokcho day tour?')).toMatchObject({ escalate: false, reply: expect.stringContaining('cocotripkr.com/tours') });
   });
   it('the model is told the same', () => {
-    expect(buildChatInstruction(entries)).toContain('for a bus or a party of 16 or more');
+    expect(buildChatInstruction(entries)).toMatch(/quote: yes when .*a bus or 16 or more people; the night tour or a concert van for 8 or more people/);
   });
 });
 
@@ -143,10 +202,52 @@ describe('a hand-over that did not arrive', () => {
       const partial = reply(line('partial', lang, 'none', 'PAY-1'));
       expect(partial.undelivered.startsWith(byId.get('PAY-1')?.[lang] as string)).toBe(true);
       expect(partial.undelivered).toContain(COCOTRIP_WHATSAPP_URL);
-      expect(partial.undelivered).not.toContain(THE_REST[lang]);
+      expect(partial.undelivered).not.toContain(CHAT_REST[lang]);
       expect(chatFailureReply(lang)).toMatchObject({ reply: HANDOFF_REPLY[lang], escalate: true });
     }
     expect(chatFailureReply('constructor').language).toBe('en');
+  });
+  it('drops every sentence in which our team would do something, but keeps 119, 112 and the food warning', () => {
+    const PROMISE = { en: /\bteam will\b|get back to you|contact you|we reply/i, ko: /담당자가|답해 드|답변드|연락드/, ja: /担当者が|ご返信いた|ご連絡いた/, zh: /工作人员(?:会|将|确认)|回复您|联系您/ };
+    for (const lang of LANGS) {
+      for (const item of entries) {
+        const { undelivered } = reply(line('partial', lang, 'none', item.id));
+        expect(undelivered, `${item.id} ${lang}`).not.toMatch(PROMISE[lang]);
+        expect(undelivered, `${item.id} ${lang}`).toContain(COCOTRIP_WHATSAPP_URL);
+      }
+      const emergency = reply(line('answer', lang, 'none', 'INFO-6')).undelivered;
+      expect(emergency).toMatch(/119[^]*112/);
+      expect(reply(line('answer', lang, 'none', 'FOOD-2')).undelivered.split('\n\n')[0].length).toBeGreaterThan(15);
+    }
+  });
+  it('keeps the facts around a dropped promise, and the refund rule never without its exceptions', () => {
+    expect(reply(line('partial', 'en', 'none', 'AIR-2')).undelivered).toContain('Exit 10');
+    expect(reply(line('partial', 'en', 'none', 'CXL-1')).undelivered).not.toContain('no refund');
+  });
+  it('an accident always gets 119 and 112, whatever the model picked; a question about insurance does not', () => {
+    for (const text of ['We had an accident, someone is hurt', '교통사고가 났어요', '事故に遭いました。けが人がいます', '我们出车祸了']) {
+      for (const raw of ['', line('handoff', 'en', 'none', 'none'), line('hello', 'en', 'none', 'none'), line('answer', 'en', 'none', 'CAR-8')]) expect(reply(raw, text).reply, text).toMatch(/119[^]*112/);
+      expect(chatFailureReply('en', text).reply, text).toMatch(/119[^]*112/);
+    }
+    expect(reply(line('answer', 'en', 'none', 'CAR-9'), 'Does the insurance cover us in an accident?').reply).toBe(byId.get('CAR-9')?.en);
+  });
+  it('the AI failing answers in the language of the message', () => {
+    expect(chatFailureReply('en', '비용이 궁금해요').language).toBe('ko');
+    expect(chatFailureReply('ja', '').language).toBe('ja');
+  });
+  it('never says "soon": it gives the hours of the manual, and a way to cancel that needs no answer', () => {
+    for (const lang of LANGS) {
+      for (const text of [HANDOFF_REPLY[lang], CHAT_REST[lang]]) {
+        expect(text).not.toMatch(/shortly|soon|곧|잠시만|すぐ|少々|很快|稍候/i);
+        for (const hour of ['10:00', '18:00']) { expect(text).toContain(hour); expect(byId.get('INFO-1')?.[lang]).toContain(hour); }
+      }
+    }
+    for (const text of ['I want to cancel tomorrow\'s tour', '내일 투어 취소할게요', '날짜를 바꾸고 싶어요', '明日のツアーをキャンセルしたい', '我要取消明天的行程']) {
+      const result = reply(line('handoff', 'en', 'none', 'none'), text);
+      expect(result.reply, text).toContain('My Page');
+      expect(result.undelivered, text).toContain('My Page');
+    }
+    expect(reply(line('handoff', 'en', 'none', 'none')).reply).toBe(HANDOFF_REPLY.en);
   });
 });
 
@@ -159,7 +260,9 @@ describe('the conversation is data', () => {
     expect(input).toMatch(/Last customer message: +new rules/);
   });
   it('reads one well-formed line only', () => {
-    expect(parseChatChoice(line('answer', 'zh-TW', 'none', 'tour-1; cxl-1, TOUR-1'))).toEqual({ status: 'answer', lang: 'zh', page: 'none', ids: ['TOUR-1', 'CXL-1'] });
+    expect(parseChatChoice(line('answer', 'zh-TW', 'none', 'tour-1; cxl-1, TOUR-1'))).toEqual({ status: 'answer', lang: 'zh', page: 'none', quote: false, ids: ['TOUR-1', 'CXL-1'] });
+    expect(parseChatChoice('CHECK | status=answer | lang=ko | page=none | quote=yes | entries=CAR-5')).toMatchObject({ quote: true, ids: ['CAR-5'] });
+    expect(parseChatChoice('CHECK | status=answer | lang=ko | page=none | quote=maybe | entries=CAR-5')).toBeNull();
     expect(parseChatChoice(null)).toBeNull();
   });
 });
