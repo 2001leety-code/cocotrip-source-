@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildChatInput, buildChatInstruction, chatFailureReply, CHAT_REST, composeChatReply, HANDOFF_REPLY, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, CHAT_REST, EMERGENCY_BLOCK, composeChatReply, HANDOFF_REPLY, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
 import { loadDraftEntries } from '../../api/_shared/support-manual-draft.js';
 import { MANUAL_HANDOFF } from '../../api/_shared/support-manual.js';
 import { COCOTRIP_WHATSAPP_URL } from '../../src/lib/charterFirst.js';
@@ -260,6 +260,34 @@ describe('a hand-over that did not arrive', () => {
       expect(reply(line('answer', 'en', 'none', item.id)).escalate, item.id).toBe(true);
     }
   });
+  it('119 and 112 do not depend on the manual being readable, and stay equal to it', () => {
+    expect(EMERGENCY_BLOCK).toMatchObject(Object.fromEntries(LANGS.map((lang) => [lang, byId.get('INFO-6')?.[lang]])));
+    const result = composeChatReply({ raw: '', entries: [], customerText: "My son can't breathe" });
+    expect(result.reply.startsWith(EMERGENCY_BLOCK.en)).toBe(true);
+  });
+  it('an allergy in one message and the food in the next is an emergency too', () => {
+    const pairs: Array<[string, string[]]> = [
+      ['I just ate a cookie with nuts', ['I have a severe peanut allergy']], ['방금 땅콩을 먹었어요', ['저 땅콩 알레르기 있어요', '식당 추천해 주세요']],
+      ['She has a peanut allergy', ['My daughter ate a peanut cookie']], ['さっき食べてしまいました', ['そばアレルギーがあります']], ['我刚才吃了', ['我对花生过敏']],
+    ];
+    for (const [text, earlier] of pairs) {
+      for (const raw of ['', line('answer', 'en', 'none', 'CAR-8'), line('hello', 'en', 'none', 'none')]) expect(composeChatReply({ raw, entries, customerText: text, earlier }).reply, text).toMatch(/^[^\n]*119[^\n]*112/);
+      expect(chatFailureReply('en', text, earlier).reply, text).toMatch(/^[^\n]*119[^\n]*112/);
+    }
+    expect(composeChatReply({ raw: line('answer', 'en', 'none', 'CAR-8'), entries, customerText: 'Is there WiFi?', earlier: ['I have a peanut allergy', 'We ate lunch already'] }).reply).toBe(byId.get('CAR-8')?.en);
+  });
+  it('a booking made by accident is not an accident', () => {
+    for (const text of ['I booked the wrong date by accident', 'I accidentally paid twice', 'Booked two vans by accident, can you check?', "It wouldn't hurt to ask for a discount", 'We have a family emergency and cannot come', '실수로 두 번 결제했어요, 제가 사고를 쳤네요', '결제 사고가 났어요, 두 번 빠졌어요']) {
+      expect(reply(line('handoff', 'en', 'none', 'none'), text).reply, text).toBe(HANDOFF_REPLY.en);
+      const failed = chatFailureReply('en', text);
+      expect(failed.reply, text).toBe(HANDOFF_REPLY[failed.language as 'en']);
+    }
+  });
+  it('counts the party that the model read in the whole conversation, even when the last message names fewer', () => {
+    const night = (people: number, text: string) => composeChatReply({ raw: `CHECK | status=answer | lang=en | page=tours | quote=no | people=${people} | entries=TOUR-14`, entries, customerText: text });
+    for (const text of ['6 adults, and my two little ones, night tour', 'We are 6 people plus my parents']) expect(night(8, text), text).toMatchObject({ reply: HANDOFF_REPLY.en, escalate: true });
+    expect(night(4, 'Now only 4 people, night tour').escalate).toBe(false);
+  });
   it('8 to 15 guests are never sent to the tours page, which takes 7', () => {
     for (const text of ['We are 8 people, DMZ tour please', '10명인데 DMZ 투어 예약돼요?', '12人でDMZツアーに参加したい', '我们9个人想预订DMZ行程', 'Seoul city tour for 15 guests']) {
       for (const page of ['tours', 'none']) {
@@ -289,7 +317,7 @@ describe('a hand-over that did not arrive', () => {
     }
   });
   it('an accident always gets 119 and 112, whatever the model picked; a question about insurance does not', () => {
-    for (const text of ['We had an accident, someone is hurt', '교통사고가 났어요', '事故に遭いました。けが人がいます', '我们出车祸了']) {
+    for (const text of ['We had an accident, someone is hurt', '교통사고가 났어요', '사고 났어요 도와주세요', '事故に遭いました。けが人がいます', '我们出车祸了']) {
       for (const raw of ['', line('handoff', 'en', 'none', 'none'), line('hello', 'en', 'none', 'none'), line('answer', 'en', 'none', 'CAR-8')]) expect(reply(raw, text).reply, text).toMatch(/119[^]*112/);
       expect(chatFailureReply('en', text).reply, text).toMatch(/119[^]*112/);
     }
@@ -315,6 +343,8 @@ describe('a hand-over that did not arrive', () => {
     const before = (earlier: string[]) => composeChatReply({ raw: line('handoff', 'en', 'none', 'none'), entries, customerText: 'OK, I want to cancel', earlier }).reply;
     expect(before(['My flight was cancelled because of the typhoon'])).toBe(HANDOFF_REPLY.en);
     expect(before(['We like food'])).toMatch(/do not cancel first/);
+    // The same when the AI itself failed.
+    expect(chatFailureReply('en', 'OK, I want to cancel', ['My flight was cancelled because of the typhoon']).reply).toBe(HANDOFF_REPLY.en);
     // A date change or an exception is not a cancellation: never "cancel it yourself".
     for (const text of ['Can I change the date?', '날짜를 바꾸고 싶어요', '태풍 때문에 취소하면 환불되나요?', 'My flight was cancelled, can I cancel and get a refund?', '台風でキャンセルしたいのですが返金されますか', '因为生病想取消，可以退款吗']) {
       expect(reply(line('handoff', 'en', 'none', 'none'), text).reply, text).toBe(HANDOFF_REPLY.en);

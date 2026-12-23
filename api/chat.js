@@ -194,6 +194,7 @@ export default wrapHandler(async function handler(req, res) {
   // 2026-12-23 운영자 "하나로 합쳐야 돼": 챗봇도 응대 매뉴얼로만 답한다. AI 는 매뉴얼 번호만 고르고,
   //   손님에게 갈 글은 support-chat.js 가 매뉴얼 문장 그대로 만든다. 답이 없으면 담당자에게 넘긴다.
   //   손님 안내 사실을 이 파일에 적지 않는다(tests/unit/chat-reads-manual-20261223.test.ts 가 잠금).
+  const earlier = (Array.isArray(messages) ? messages : []).slice(-8).filter(m => m && m.role === 'user').map(m => m.text);
   let answer;
   try {
     const entries = loadChatEntries();
@@ -210,13 +211,12 @@ export default wrapHandler(async function handler(req, res) {
     // 사용량 실측 기록(비용 가시화 2026-07-09) — fire-and-forget, 실패해도 채팅 흐름 영향 0.
     import('./_shared/apiUsageRecorder.js').then((m) => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});
     answer = composeChatReply({
-      raw: finishedModelText(result), entries, customerText: message,
-      earlier: (Array.isArray(messages) ? messages : []).slice(-8).filter(m => m && m.role === 'user').map(m => m.text),
+      raw: finishedModelText(result), entries, customerText: message, earlier,
     });
   } catch (err) {
     console.error('[chat] AI error:', err.message);
     await captureError(err, { route: '/api/chat', userId: uid, language });
-    answer = chatFailureReply(language, message);
+    answer = chatFailureReply(language, message, earlier);
   }
   const { escalate } = answer;
   let customerReply = answer.reply;
