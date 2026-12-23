@@ -72,13 +72,13 @@ export function retireGuestLinks(booking, deleteValue) {
 
 /**
  * 저장된 메일의 대문자가 어디에 있든(JohnSmith@…), 앞에 빈칸이 몇 칸이든 찾는 구간 [부터, 앞까지) — 메일 앞 세 글자의 대소문자 조합(8개까지)과
- * 빈칸으로 시작하는 메일 전부(보통 0건). Firestore 는 글자가 똑같아야 찾는다 → 부르는 쪽이 이 구간만 색인으로 읽고 isMemberBooking 으로 거른다.
+ * 빈칸(전각·복사할 때 딸려 온 특수 빈칸 포함)으로 시작하는 메일 전부(보통 0건). Firestore 는 글자가 똑같아야 찾는다 → 부르는 쪽이 이 구간만 색인으로 읽고 isMemberBooking 으로 거른다.
  */
 export function emailRanges(email) {
   const heads = [...normEmail(email).slice(0, 3)].reduce(
     (all, c) => all.flatMap((p) => [...new Set([c, c.toUpperCase()])].map((x) => p + x)), [''],
   ).filter(Boolean);
-  return heads.length ? [...heads.map((h) => [h, `${h}\uf8ff`]), ['\t', '!']] : []; // '\t'–'!' 앞 = 탭·줄바꿈·빈칸
+  return heads.length ? [...heads.map((h) => [h, `${h}\uf8ff`]), ['\t', '!'], ['\u0080', '\uffff']] : []; // 탭·줄바꿈·빈칸 / 영문이 아닌 첫 글자(메일은 영문으로 시작한다)
 }
 
 export function currentDeployment() {
