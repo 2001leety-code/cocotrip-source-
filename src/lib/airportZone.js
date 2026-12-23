@@ -29,19 +29,28 @@ const OTHER_ZONES = [
 // Not places here: 해운대구 (대구), 세종대로 in Seoul (세종), 송도 beach in Busan.
 const ELSEWHERE = /인천|영종|운서|송도국제|송도동|경기|강원|충청|충북|충남|전라|전북|전남|경상|경북|경남|제주|(?<!운)대구|대전|광주|울산|세종(?!대로|로|문화|호텔)|김포|고양|성남|안양|부천|파주|분당|판교|과천|광명|의정부|원주|제천|충주|군산|목포|진주|익산|순천|거제|통영|구미|경주|전주|여수|포항|창원|김해|양산|속초|천안|청주|incheon|yeongjong|unseo|songdo|gyeonggi|gangwon|jeju|daegu|daejeon|gwangju|ulsan|sejong(?!-?(?:daero|ro)|\s?hotel)|gimpo|goyang|seongnam|paju|gyeongju|jeonju|yeosu|pohang|changwon|gimhae|sokcho|cheonan|cheongju|bundang|pangyo|gwacheon|gwangmyeong|uijeongbu|wonju|jecheon|chungju|gunsan|mokpo|jinju|iksan|suncheon|geoje|tongyeong|gumi|仁川|永宗|松島|松岛|京畿|江原|済州|济州|大邱|大田|光州|蔚山|金浦|慶州|庆州|全州|麗水|丽水|束草/i;
 
-// Without "Seoul" in the text, a Seoul area counts only as a word of its own ("Hotel Myeongdong", not 광명동 or
-// Gwangmyeong-dong), and never inside a street address or beside another city: 명동길 and 강남로 exist in many cities.
-const SEOUL_ONLY_GU = /강남구|송파구|종로구|용산구|gangnam-gu|songpa-gu|jongno-gu|yongsan-gu/i;
-const STREET_OR_CITY = /(?:길|로|-gil|-ro)(?![가-힣a-z])|(?:시|군|도)(?![가-힣])|-(?:si|gun|do)\b/i;
-const ownWord = (words) => new RegExp(`(?<![가-힣a-z光])(?:${words.source})`, 'i');
-const nearSeoul = (place) => (SEOUL_ONLY_GU.test(place) || !STREET_OR_CITY.test(place)) && !ELSEWHERE.test(place)
-  ? find(SEOUL_ZONES.map(([zone, words]) => [zone, ownWord(words)]), place) : null;
-
-// "DoubleTree by Hilton Seoul Pangyo", 부산 서울호텔: Seoul is only a part of the name.
-const notSeoul = (place) => ELSEWHERE.test(place) || find(OTHER_ZONES, place) !== null;
+// The four Seoul districts of the table by their full name; no other city has them. 평창동 is in 종로구, not in 평창.
+const SEOUL_ONLY_GU = /강남구|송파구|종로구|용산구|gangnam-?gu|songpa-?gu|jongno-?gu|yongsan-?gu|(?:江南|松坡|鍾路|鐘路|钟路|龍山|龙山)[区區]/i;
+const cityOf = (place) => find(OTHER_ZONES.filter(([zone]) => zone !== 'pyeongchang-yongpyong'), place);
 
 const airportCode = (airport) => (/^[A-Za-z]{3}/.exec(String(airport || '').trim()) || [''])[0].toUpperCase();
 const find = (zones, place) => zones.find(([, words]) => words.test(place))?.[0] ?? null;
+/** The planner's own area keys (WizardForm/zoneData.ts), sent when the guest has no hotel yet, and the same single word typed by a guest. */
+const PLAN_AREAS = {
+  myeongdong: 'seoul-central', hongdae: 'seoul-central', itaewon: 'seoul-central', jongno: 'seoul-central',
+  gangnam: 'seoul-gangnam', jamsil: 'seoul-gangnam',
+  haeundae: 'busan', gwangalli: 'busan', seomyeon: 'busan', nampo: 'busan',
+};
+const planArea = (place) => {
+  const word = place.trim().toLowerCase();
+  return Object.hasOwn(PLAN_AREAS, word) ? PLAN_AREAS[word] : null;
+};
+
+/**
+ * The text itself must say Seoul, or name one of those districts. 명동, 강남 or 용산 alone is not enough: many cities
+ * have one (원주 명동, 原州 明洞, 광명동). Then the guide shows no Seoul amount or train rather than a wrong one.
+ */
+const inSeoul = (place) => planArea(place)?.startsWith('seoul-') || SEOUL_ONLY_GU.test(place) || (SEOUL.test(place) && !ELSEWHERE.test(place) && !cityOf(place));
 
 /**
  * @param {{ airport?: string, lodging?: string }} input
@@ -50,18 +59,16 @@ const find = (zones, place) => zones.find(([, words]) => words.test(place))?.[0]
 export function airportPriceZone({ airport, lodging } = {}) {
   const code = airportCode(airport);
   const place = String(lodging || '');
-  const inSeoul = SEOUL.test(place);
-  if (code === 'PUS') return BUSAN.test(place) && !inSeoul && !ELSEWHERE.test(place) ? 'busan-metro' : null;
+  const area = planArea(place);
+  if (code === 'PUS') return area === 'busan' || (BUSAN.test(place) && !SEOUL.test(place) && !ELSEWHERE.test(place)) ? 'busan-metro' : null;
   if (code !== 'ICN') return null;
-  if (inSeoul) return notSeoul(place) ? null : find(SEOUL_ZONES, place);
-  return find(OTHER_ZONES, place) ?? nearSeoul(place);
+  if (area) return area;
+  if (inSeoul(place)) return find(SEOUL_ZONES, place);
+  return SEOUL.test(place) ? null : find(OTHER_ZONES, place);
 }
 
 /** The AREX, airport-bus and taxi numbers of the guide are Incheon → Seoul only. */
 export function isIncheonToSeoul({ airport, lodging } = {}) {
   if (airportCode(airport) !== 'ICN') return false;
-  const zone = airportPriceZone({ airport, lodging });
-  if (zone) return zone.startsWith('seoul-');
-  const place = String(lodging || '');
-  return SEOUL.test(place) && !notSeoul(place);
+  return inSeoul(String(lodging || ''));
 }

@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pricingSpec from '../../src/data/pricing_spec.json';
 import { buildChatInstruction, loadChatEntries } from '../../api/_shared/support-chat.js';
+import { loadDraftEntries } from '../../api/_shared/support-manual-draft.js';
 import serverPricingSpec from '../../api/_pricing_spec.json';
 import { calcPrice } from '../../api/_ai_core/vehicleAndPrice.js';
 
@@ -48,9 +49,11 @@ describe('Staria 8h base price — every hard-coded copy follows the spec', () =
     expect(read('api', '_ai_core', 'agents', 'QAAgent.js')).toContain(`let dailyCost = ${BASE};`);
   });
 
-  it('chat prompt quotes the same base', () => {
-    // 2026-12-23: the chat reads the answer manual, whose prices come from the spec.
-    expect(buildChatInstruction(loadChatEntries())).toContain(`Seoul City Full-Day Tour: ₩${BASE.toLocaleString('en-US')} `);
+  it('the drafts quote the same base; the website chat quotes none and links the live price', () => {
+    // 2026-12-23: both read the answer manual, whose prices come from the spec. The chat leaves the price entries out.
+    const price = `Seoul City Full-Day Tour: ₩${BASE.toLocaleString('en-US')} `;
+    expect(loadDraftEntries().some((item) => item.en.startsWith(price))).toBe(true);
+    expect(buildChatInstruction(loadChatEntries())).not.toContain(price);
   });
 
   // Operator 2026-12-15: the bot keeps no fares of its own. Values are checked in quick-book-form-20261215.test.ts.
