@@ -13,6 +13,8 @@
  * Do not add a number here that nothing computes.
  */
 
+import { SUPPORT_HOURS_SHORT } from '@/lib/supportHours';
+
 export type HomeLang = 'ko' | 'en' | 'ja' | 'zh';
 
 /** Restaurant database facts. Mirrored from `api/_food_index.json`, which the
@@ -156,7 +158,7 @@ export const HOME_COPY: Record<HomeLang, HomeCopy> = {
         { figure: '25', label: 'Korean cities covered', note: 'Seoul and Busan through Gyeongju, Jeonju, Sokcho, Yeosu and Tongyeong.' },
         { figure: 'Leg by leg', label: 'transit between stops, with its source', note: 'Where a route lookup returns a result we use its line, direction and duration. Where it does not, the leg is an estimate and the plan labels it as one.' },
       ],
-      trustLine: 'Licensed Korean tour operator · payment through PayPal · English support, every day',
+      trustLine: `Licensed Korean tour operator · payment through PayPal · English support: ${SUPPORT_HOURS_SHORT.en}`,
       limits: 'What we do not claim: live opening hours, live seat availability, or that every halal/vegan match is operator-certified — most are Google-sourced "friendly" listings, not certifications. Confirm anything medical or religious with the venue.',
     },
     modules: {
@@ -206,7 +208,7 @@ export const HOME_COPY: Record<HomeLang, HomeCopy> = {
       reviewsHeading: 'We do not print a score we cannot show you',
       reviewsBody: 'There is no aggregate rating on this page because we do not have a verified feed to read one from. If you have travelled with us, the honest place to say so is Google.',
       reviewsCta: 'Review us on Google',
-      trust: ['Licensed tour operator', 'English support, every day', 'Private driver and vehicle'],
+      trust: ['Licensed tour operator', 'English support on weekdays', 'Private driver and vehicle'],
       guideEyebrow: 'From the guide',
       guideHeading: 'Written before you need it',
       guideCta: 'All guides',
@@ -253,7 +255,7 @@ export const HOME_COPY: Record<HomeLang, HomeCopy> = {
         { figure: '25', label: '수록 도시', note: '서울·부산부터 경주, 전주, 속초, 여수, 통영까지.' },
         { figure: '구간별', label: '정거장 사이 이동, 출처를 함께', note: '실시간 경로 조회가 되는 구간은 노선·방향·소요 시간을 그대로 씁니다. 안 되는 구간은 추정으로 계산하고, 플랜에 추정이라고 적습니다.' },
       ],
-      trustLine: '관광사업 등록 업체 · PayPal 결제 · 영어 응대 상시',
+      trustLine: `관광사업 등록 업체 · PayPal 결제 · 영어 응대 ${SUPPORT_HOURS_SHORT.ko}`,
       limits: '주장하지 않는 것: 실시간 영업시간, 실시간 좌석 현황, 모든 할랄·비건 매칭이 인증되었다는 보증(대부분은 구글 기반 "친화" 등급이며 인증이 아닙니다). 건강·종교 관련 사항은 반드시 현장에 직접 확인하세요.',
     },
     modules: {
@@ -303,7 +305,7 @@ export const HOME_COPY: Record<HomeLang, HomeCopy> = {
       reviewsHeading: '보여줄 수 없는 점수는 적지 않습니다',
       reviewsBody: '이 페이지에 종합 평점이 없는 이유는 간단합니다. 검증된 후기 데이터를 아직 연결하지 않았기 때문입니다. 함께 여행하셨다면 구글에 솔직하게 남겨 주세요.',
       reviewsCta: '구글에 후기 남기기',
-      trust: ['관광사업 등록 업체', '영어 응대 상시', '전용 기사·차량'],
+      trust: ['관광사업 등록 업체', '평일 영어 응대', '전용 기사·차량'],
       guideEyebrow: '가이드',
       guideHeading: '필요해지기 전에 미리 써 둔 글',
       guideCta: '가이드 전체 보기',
@@ -350,7 +352,7 @@ export const HOME_COPY: Record<HomeLang, HomeCopy> = {
         { figure: '25', label: '収録都市', note: 'ソウル・釜山から慶州、全州、束草、麗水、統営まで。' },
         { figure: '区間ごと', label: 'スポット間の移動を、出典つきで', note: 'リアルタイム経路が取得できた区間は路線・方向・所要時間をそのまま使います。取得できない区間は推定で算出し、旅程にも推定と明記します。' },
       ],
-      trustLine: '観光事業登録済み · PayPal決済 · 英語対応は毎日',
+      trustLine: `観光事業登録済み · PayPal決済 · 英語対応は${SUPPORT_HOURS_SHORT.ja}`,
       limits: '主張しないこと：リアルタイムの営業時間、リアルタイムの空席状況、すべてのハラル・ビーガン一致が認証済みであるという保証（大半はGoogle由来の「フレンドリー」判定で認証ではありません）。健康・宗教に関わることは必ず現地でご確認ください。',
     },
     modules: {
@@ -400,7 +402,7 @@ export const HOME_COPY: Record<HomeLang, HomeCopy> = {
       reviewsHeading: 'お見せできない点数は書きません',
       reviewsBody: 'このページに総合評価がないのは、検証済みのレビューデータをまだ接続していないからです。ご一緒したことがあれば、正直なところをGoogleに残してください。',
       reviewsCta: 'Googleにレビューを書く',
-      trust: ['観光事業登録済み', '英語対応は毎日', '専用ドライバー・車両'],
+      trust: ['観光事業登録済み', '平日は英語で対応', '専用ドライバー・車両'],
       guideEyebrow: 'ガイド',
       guideHeading: '必要になる前に書いておいた記事',
       guideCta: 'ガイド一覧',
@@ -447,7 +449,7 @@ export const HOME_COPY: Record<HomeLang, HomeCopy> = {
         { figure: '25', label: '收录城市', note: '从首尔、釜山到庆州、全州、束草、丽水、统营。' },
         { figure: '逐段', label: '站点之间的交通，并标注来源', note: '能查到实时路径的路段，直接采用其线路、方向和耗时。查不到的路段按估算处理，并在行程里标明是估算。' },
       ],
-      trustLine: '已注册旅行社 · PayPal 支付 · 英语支持全天候',
+      trustLine: `已注册旅行社 · PayPal 支付 · 英语客服${SUPPORT_HOURS_SHORT.zh}`,
       limits: '我们不主张的：实时营业时间、实时余位、所有清真/纯素匹配均经认证(多数为谷歌来源的"友好"标注，非认证)。涉及健康或宗教的事项请务必向商家当面确认。',
     },
     modules: {
@@ -497,7 +499,7 @@ export const HOME_COPY: Record<HomeLang, HomeCopy> = {
       reviewsHeading: '拿不出依据的分数，我们就不写',
       reviewsBody: '这个页面没有综合评分，是因为我们还没有接入可核验的评价数据源。如果你和我们同行过，最实在的地方是去 Google 留下真实评价。',
       reviewsCta: '去 Google 写评价',
-      trust: ['已注册旅行社', '英语支持全天候', '专属司机与车辆'],
+      trust: ['已注册旅行社', '工作日英语客服', '专属司机与车辆'],
       guideEyebrow: '指南',
       guideHeading: '在你需要之前就写好的内容',
       guideCta: '全部指南',
