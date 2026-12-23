@@ -9,8 +9,8 @@ import en from '../../src/i18n/locales/en.json';
 import { INITIAL_WIZARD_STATE } from '../../src/components/charter/types';
 import type { WizardState } from '../../src/components/charter/types';
 
-type Returning = { values: { state: WizardState; manualKm: number | null }; step: number; ts: number } | null;
-type WizardProps = { returning: Returning; onExpire: () => void; onComplete: (s: WizardState, c: undefined, km: number | null, at: number) => void };
+type Returning = { values: { state: WizardState }; step: number; ts: number } | null;
+type WizardProps = { returning: Returning; onExpire: () => void; onComplete: (s: WizardState, c: undefined, at: number) => void };
 const wizard = vi.hoisted(() => ({ props: null as unknown }));
 const empty = vi.hoisted(() => () => null);
 
@@ -53,7 +53,7 @@ const clickPayPal = () => { screen.getByTitle('PayPal').focus(); fireEvent(windo
 /** 마지막으로 손댄 지 23시간 55분 된 여정으로 결제 화면을 연다. */
 async function openPayment() {
   render(<MemoryRouter initialEntries={['/charter']}><CharterNewPage /></MemoryRouter>);
-  act(() => props().onComplete(TRIP, undefined, null, Date.now() - (24 * 60 - 5) * MIN));
+  act(() => props().onComplete(TRIP, undefined, Date.now() - (24 * 60 - 5) * MIN));
   await screen.findByRole('button', { name: 'Pay' });
 }
 

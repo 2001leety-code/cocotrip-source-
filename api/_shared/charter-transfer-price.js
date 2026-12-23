@@ -10,7 +10,7 @@
  * → 운영자 **공식 4-tier(airport_transfer_pricing_formula, include_toll:true)** 로 통일. airport 픽업과 동일 기반.
  *
  * 공식:
- *   curatedKRW = matrix.priceKRW (큐레이션 zone, 톨+VAT 포함) ‖ 4-tier(km) + tollEstimate(km)  ← staria 기준, VAT 내장
+ *   curatedKRW = matrix.priceKRW (큐레이션 zone, 톨+VAT 포함) ‖ 먼 길 실제 도로 km × 1,470 (far-fare.js, 2026-12-23) ‖ 4-tier(km) + tollEstimate(km)  ← staria 기준, VAT 내장
  *   vehicleBase = curatedKRW × MULT[vehicle]   (staria 1.0 / sprinter 2.0)
  *   편도: tripBase = vehicleBase,      쿠폰 5%
  *   왕복: tripBase = vehicleBase × 2,  쿠폰 10%
@@ -18,6 +18,7 @@
  *   예: ICN→강남(65km, priceKRW 145,600) 편도 ₩138,320 / 왕복 ₩262,080. ICN→부산(450km) 편도 ₩627,000.
  */
 import { lookupMatrixKm, captainPremiumKrw } from './charter-multiday-price.js';
+import { farRoadKm, farRouteKrw, farStopsKrw } from './far-fare.js';
 
 // staria_9(9인승) = staria 와 동일가(1.0). bus = inquiry(결제 불가).
 const VEHICLE_MULT = { staria: 1.0, staria_9: 1.0, sprinter: 2.0 };
@@ -59,7 +60,7 @@ export function fourTierStariaKRW(spec, km) {
 }
 
 /**
- * 경로의 staria curated 가격 (톨+VAT 포함). matrix.priceKRW 우선, 없으면 4-tier(km).
+ * 경로의 staria curated 가격 (톨+VAT 포함). matrix.priceKRW 우선, 먼 길이면 실제 도로 km 요금(far-fare.js), 그 밖은 4-tier(km).
  * @returns {number|null} staria 기준가, 또는 경로 미존재 시 null(결제 불가→협의).
  */
 export function curatedStariaKRW(spec, originKey, destKey) {
@@ -70,9 +71,16 @@ export function curatedStariaKRW(spec, originKey, destKey) {
   const entry = m[`${o}→${d}`] || m[`${d}→${o}`];
   if (!entry) return null; // matrix 미존재 → 협의
   if (typeof entry.priceKRW === 'number' && entry.priceKRW > 0) return entry.priceKRW; // 큐레이션 zone
+  const far = farRouteKrw(spec, o, d);
+  if (far != null) return far;
   const km = lookupMatrixKm(spec, o, d);
   if (km == null) return null;
   return fourTierStariaKRW(spec, km); // 4-tier + 톨
+}
+
+/** 경유지가 있는 길 — 서울 출발·도착의 먼 길은 실제 도로 km 요금, 그 밖은 4-tier(경로 km). 프론트 stopsStariaKRW 와 같다. */
+export function stopsStariaKRW(spec, routeKm, routeEnds, destKey) {
+  return farStopsKrw(spec, routeKm, routeEnds, destKey) || fourTierStariaKRW(spec, routeKm);
 }
 
 /**
@@ -132,11 +140,11 @@ export function resolveTransferCheckoutKrw(spec, body, featureEnabled, opts = {}
   if (!featureEnabled || !body) return null;
   const o = String(body.originKey || '').trim();
   const d = String(body.destKey || '').trim();
-  // 경유지(FEATURE_CHARTER_WAYPOINTS): opts.routeKm(서버 TMAP 재조회) 있으면 4-tier(경로km) 로 산정.
+  // 경유지(FEATURE_CHARTER_WAYPOINTS): opts.routeKm(서버 TMAP 재조회) 있으면 경로 km 로 산정 (opts.routeEnds = 그 출발·도착 좌표).
   //   zone 큐레이션 priceKRW 는 무경유 직선가라 경유지 경로엔 부적합 → 4-tier(실제 주행 km) 로 대체.
   //   routeKm 없으면 기존 curatedStariaKRW(matrix priceKRW 우선) = 무영향. P311: routeKm 은 서버 산출값.
   const hasRoute = Number.isFinite(opts.routeKm) && opts.routeKm > 0;
-  const curatedKRW = hasRoute ? fourTierStariaKRW(spec, opts.routeKm) : curatedStariaKRW(spec, o, d);
+  const curatedKRW = hasRoute ? stopsStariaKRW(spec, opts.routeKm, opts.routeEnds, d) : curatedStariaKRW(spec, o, d);
   if (curatedKRW == null) return null; // 경로 미존재 → 결제 불가(협의)
   const vehicle = String(body.vehicle || '').trim();
   // 7인승 캡틴시트 프리미엄 정액(SSOT) — body.vehicle 로 spec 조회 (프론트 CAPTAIN_PREMIUM_KRW 와 동일값 = P311).
@@ -147,7 +155,7 @@ export function resolveTransferCheckoutKrw(spec, body, featureEnabled, opts = {}
   // 2026-06-06 어드민 조종석: 런타임 토글(opts.marginGuardEnabled) 우선, 미지정 시 spec 기본값.
   const guardEnabled = typeof opts.marginGuardEnabled === 'boolean' ? opts.marginGuardEnabled : (guard && guard.enabled);
   if (guard && guardEnabled) {
-    const km = hasRoute ? opts.routeKm : lookupMatrixKm(spec, o, d); // 경유지 시 실제 경로 km 로 원가 추정
+    const km = hasRoute ? opts.routeKm : farRoadKm(spec, o, d) || lookupMatrixKm(spec, o, d); // 경유지 시 실제 경로 km 로 원가 추정
     const cost = km != null ? estimateTransferCostKrw(spec, km, body.tripType) : null;
     if (cost != null && q.total < cost * (guard.margin_multiple || 1.2)) return null; // 마진 미달 → 협의
   }
@@ -166,7 +174,7 @@ export function transferListBaseKrw(spec, body, featureEnabled, opts = {}) {
   const d = String(body.destKey || '').trim();
   // 정가 기준선도 결제와 동일 소스: 경유지 시 4-tier(routeKm), 아니면 기존 curated.
   const hasRoute = Number.isFinite(opts.routeKm) && opts.routeKm > 0;
-  const curatedKRW = hasRoute ? fourTierStariaKRW(spec, opts.routeKm) : curatedStariaKRW(spec, o, d);
+  const curatedKRW = hasRoute ? stopsStariaKRW(spec, opts.routeKm, opts.routeEnds, d) : curatedStariaKRW(spec, o, d);
   if (curatedKRW == null) return null;
   const vehicle = String(body.vehicle || '').trim();
   const captain = captainPremiumKrw(spec, vehicle);

@@ -9,7 +9,9 @@
  *   ICN→강남(65km, priceKRW145,600) 편도 ₩138,320 / 왕복 ₩262,080.
  */
 import { AIRPORT_TRANSFER_PRICING_FORMULA, DISTANCE_MATRIX, CAPTAIN_PREMIUM_KRW } from '@/data/charterPricing';
+import spec from '@/data/pricing_spec.json';
 import { tollEstimate } from '@/lib/calculator';
+import { farRouteKrw, farStopsKrw } from '../../api/_shared/far-fare.js';
 
 // staria_9(9인승) = staria 와 동일가(1.0). bus = 결제 불가(협의).
 const VEHICLE_MULT: Record<string, number> = { staria: 1.0, staria_9: 1.0, sprinter: 2.0 };
@@ -41,7 +43,7 @@ export function fourTierStariaKRW(km: number): number | null {
   return Math.round(priceKRW) + toll;
 }
 
-/** 경로 staria curated 가격 (톨+VAT). matrix.priceKRW 우선, 없으면 4-tier(km). 미존재 시 null(협의). */
+/** 경로 staria curated 가격 (톨+VAT). matrix.priceKRW 우선, 먼 길이면 실제 도로 km 요금(서버와 같은 far-fare.js), 그 밖은 4-tier(km). 미존재 시 null(협의). */
 export function curatedStariaKRW(originKey: string, destKey: string): number | null {
   const m = DISTANCE_MATRIX as Record<string, { km?: number; priceKRW?: number } | undefined>;
   const o = String(originKey || '').trim();
@@ -49,8 +51,18 @@ export function curatedStariaKRW(originKey: string, destKey: string): number | n
   const entry = m[`${o}→${d}`] || m[`${d}→${o}`];
   if (!entry) return null;
   if (typeof entry.priceKRW === 'number' && entry.priceKRW > 0) return entry.priceKRW;
+  const far = farRouteKrw(spec, o, d);
+  if (far != null) return far;
   if (typeof entry.km === 'number') return fourTierStariaKRW(entry.km);
   return null;
+}
+
+/** 경로의 출발·도착 좌표. */
+export interface RouteEnds { origin: { lng: number; lat: number }; dest: { lng: number; lat: number } }
+
+/** 경유지가 있는 길 — 서울 출발·도착의 먼 길은 실제 도로 km 요금, 그 밖은 4-tier(경로 km). 백엔드 stopsStariaKRW 와 같다. */
+export function stopsStariaKRW(routeKm: number, routeEnds: RouteEnds | null, destKey: string | null): number | null {
+  return farStopsKrw(spec, routeKm, routeEnds, destKey) || fourTierStariaKRW(routeKm);
 }
 
 export interface TransferQuote {

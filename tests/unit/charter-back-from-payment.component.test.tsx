@@ -11,13 +11,13 @@ import type { WizardState } from '../../src/components/charter/types';
 import { charterDraft } from '../../src/components/charter/charterSnapshotContent';
 
 vi.mock('@/hooks/useQuoteCalculator', () => ({
-  useQuoteCalculator: (_state: unknown, manualKm: number | null) => ({
+  useQuoteCalculator: () => ({
     quote: {
       mode: 'airport_transfer', source: 'matrix', vehicle: 'staria', vehicleChargeKRW: 124800, addons: [], subtotalKRW: 124800, surchargeKRW: 0, surchargePercent: 0,
       multiDayDiscountKRW: 0, multiDayDiscountPercent: 0, vatExcluded: true, vatPercent: 10, estimatedMealsKRW: 0, estimatedAttractionsKRW: 0,
       showMeals: false, showAttractions: false, includes: [], excludes: [], warnings: [], needsCustomQuote: false,
     },
-    loading: false, geocodingFailed: false, distanceSource: manualKm ? 'manual' : null,
+    loading: false, distanceSource: null,
   }),
 }));
 vi.mock('@/lib/charterRouteKm', () => ({ useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }), charterWaypointsEnabled: () => true }));
@@ -54,11 +54,11 @@ const CARD: WizardState = {
 const CHANGED_AT = Date.now() - 23 * 60 * 60 * 1000;
 /** CharterNewPage 의 배선과 같은 꼴: 결제 화면 ↔ 위저드. 배선 자체는 아래 원문 시험이 잠근다. */
 function Page({ start }: { start: WizardState }) {
-  type Paid = { state: WizardState; manualKm: number | null; changedAt: number };
-  const [paid, setPaid] = useState<Paid | null>({ state: start, manualKm: 120, changedAt: CHANGED_AT });
+  type Paid = { state: WizardState; changedAt: number };
+  const [paid, setPaid] = useState<Paid | null>({ state: start, changedAt: CHANGED_AT });
   const [returning, setReturning] = useState<React.ComponentProps<typeof CharterWizard>['returning']>(null);
-  const edit = ({ state, manualKm, changedAt }: Paid) => {
-    const { step, ...values } = charterDraft(state, manualKm, 5);
+  const edit = ({ state, changedAt }: Paid) => {
+    const { step, ...values } = charterDraft(state, 5);
     setReturning({ values, step, ts: changedAt });
     setPaid(null);
   };
@@ -69,7 +69,7 @@ function Page({ start }: { start: WizardState }) {
         <button type="button" onClick={() => edit(paid)}>Edit</button>
       </div>
     )
-    : <CharterWizard initialState={{ origin: 'GMP' }} returning={returning} onComplete={(state, _c, km, at) => setPaid({ state, manualKm: km || null, changedAt: at || 0 })} />;
+    : <CharterWizard initialState={{ origin: 'GMP' }} returning={returning} onComplete={(state, _c, at) => setPaid({ state, changedAt: at || 0 })} />;
 }
 const value = (placeholder: string | RegExp) => (screen.getByPlaceholderText(placeholder) as HTMLInputElement).value;
 
@@ -123,8 +123,7 @@ describe('결제 화면에서 "수정"', () => {
     await screen.findByText('Step 6 quote');
     fireEvent.click(screen.getByRole('button', { name: 'Proceed to Pay' }));
 
-    const paid = JSON.parse(screen.getByTestId('payment').textContent!) as { state: WizardState; manualKm: number };
-    expect(paid.manualKm).toBe(120);
+    const paid = JSON.parse(screen.getByTestId('payment').textContent!) as { state: WizardState };
     expect(paid.state).toMatchObject({
       origin: 'ICN', service: 'airport_transfer', destinationKey: 'seoul-central', vehicle: 'staria', startDate: '2099-09-01', pickupTime: '10:30',
       airport: { terminal: 'T1', luggage: { large: 2 } }, customerEmail: 'second@example.test', meetingPlace: 'Second Hotel',
@@ -186,7 +185,7 @@ describe('결제 화면에서 "수정"', () => {
     await pause(); // 이 탭의 것이 먼저 저장된다
     const stored = () => (JSON.parse(localStorage.getItem('cocotrip:wizard:charter')!) as { values: { state: WizardState } }).values.state.origin;
     expect(stored()).toBe('ICN');
-    localStorage.setItem('cocotrip:wizard:charter', JSON.stringify({ values: { state: { ...INITIAL_WIZARD_STATE, origin: 'GMP' }, manualKm: null }, step: 2, ts: Date.now() }));
+    localStorage.setItem('cocotrip:wizard:charter', JSON.stringify({ values: { state: { ...INITIAL_WIZARD_STATE, origin: 'GMP' } }, step: 2, ts: Date.now() }));
     act1();
     await pause();
     expect(stored()).toBe(origin);
@@ -228,7 +227,7 @@ describe('결제 화면에서 "수정"', () => {
     await screen.findByPlaceholderText('you@email.com', {}, { timeout: 5000 });
     pickDate('2099-09-02');
     await pause();
-    localStorage.setItem('cocotrip:wizard:charter', JSON.stringify({ values: { state: { ...INITIAL_WIZARD_STATE, origin: 'GMP' }, manualKm: null }, step: 2, ts: Date.now() }));
+    localStorage.setItem('cocotrip:wizard:charter', JSON.stringify({ values: { state: { ...INITIAL_WIZARD_STATE, origin: 'GMP' } }, step: 2, ts: Date.now() }));
     const oneway = screen.getByRole('button', { name: /one.?way/i });
     expect(oneway.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(oneway);
@@ -240,7 +239,7 @@ describe('결제 화면에서 "수정"', () => {
     const onExpire = vi.fn();
     render(
       <MemoryRouter><Suspense fallback={null}>
-        <CharterWizard onExpire={onExpire} returning={{ values: { state: CARD, manualKm: null }, step: 5, ts: Date.now() - 25 * 60 * 60 * 1000 }} />
+        <CharterWizard onExpire={onExpire} returning={{ values: { state: CARD }, step: 5, ts: Date.now() - 25 * 60 * 60 * 1000 }} />
       </Suspense></MemoryRouter>,
     );
     await screen.findByPlaceholderText(/Search airport/);
@@ -250,9 +249,9 @@ describe('결제 화면에서 "수정"', () => {
 
   it('페이지 배선: "수정"은 연락처·주소를 뺀 여정을 위저드에 돌려준다', () => {
     const page = readFileSync('src/pages/CharterNewPage.tsx', 'utf8');
-    expect(page).toMatch(/returning=\{returning\}\s*onExpire=\{onExpire\}\s*onComplete=\{\(state, c, km, at\) => \{\s*setCompletedState\(state\);\s*setManualKm\(km \|\| null\);\s*setChangedAt\(at \|\| Date\.now\(\)\);/);
+    expect(page).toMatch(/returning=\{returning\}\s*onExpire=\{onExpire\}\s*onComplete=\{\(state, c, at\) => \{\s*setCompletedState\(state\);\s*setChangedAt\(at \|\| Date\.now\(\)\);/);
     expect(page).toMatch(/useTripExpiry\(changedAt, onTouchedAt, onExpire\)/);
-    expect(page).toMatch(/onBack=\{\(\) => \{\s*const \{ step, \.\.\.values \} = charterDraft\(completedState, manualKm, 5\);\s*setReturning\(\{ values, step, ts: changedAt \}\);/);
+    expect(page).toMatch(/onBack=\{\(\) => \{\s*const \{ step, \.\.\.values \} = charterDraft\(completedState, 5\);\s*setReturning\(\{ values, step, ts: changedAt \}\);/);
   });
 });
 

@@ -18,7 +18,6 @@ vi.mock('@/hooks/useQuoteCalculator', () => ({
   useQuoteCalculator: () => ({
     quote: { subtotalKRW: 123000, needsCustomQuote: false },
     loading: false,
-    geocodingFailed: false,
     distanceSource: null,
   }),
 }));
@@ -129,7 +128,7 @@ describe('CharterWizard deferred steps', () => {
   });
 
   it('does not offer to continue an estimate for the K-pop shuttle, which is no longer sold', () => {
-    fixture.snapshot = { values: { state: { origin: 'SEL_METRO', service: 'kpop_shuttle', paxCount: 2, vehicle: 'staria' }, manualKm: null }, step: 5 };
+    fixture.snapshot = { values: { state: { origin: 'SEL_METRO', service: 'kpop_shuttle', paxCount: 2, vehicle: 'staria' } }, step: 5 };
     renderWizard();
     expect(screen.queryByRole('button', { name: 'Continue saved charter' })).toBeNull();
     expect(screen.getByText('Step 1 origin')).toBeTruthy();
@@ -143,7 +142,6 @@ describe('CharterWizard deferred steps', () => {
           startDate: '2099-09-01', pickupTime: '09:00', customerName: 'Fixture Guest',
           customerPhone: '+821012345678', customerEmail: 'guest@example.test', meetingPlace: 'Fixture Hotel', paxCount: 2, vehicle: 'staria',
         },
-        manualKm: null,
       },
       step: 5,
     };
@@ -168,7 +166,6 @@ describe('CharterWizard deferred steps', () => {
     expect(onComplete).toHaveBeenCalledWith(
       expect.objectContaining({ customerName: 'Fixture Guest', origin: 'SEL_METRO' }),
       { termsAgreed: true, marketingConsent: false, guardian: null }, // 2026-11-22: 아이 0명 → 보호자 동의 기록 없음
-      null, // 손으로 넣은 거리 없음 (2026-12-23 결제 화면에서 돌아올 때 되돌려 준다)
       expect.any(Number), // 마지막으로 값을 바꾼 때 — 결제 화면도 24시간을 이어 센다
     );
   });
@@ -184,7 +181,6 @@ describe('CharterWizard deferred steps', () => {
           startDate: '2099-09-01', pickupTime: '09:00', customerName: 'Fixture Guest',
           customerPhone: '+821012345678', customerEmail: 'guest@example.test', meetingPlace: 'Fixture Hotel', paxCount: 2, vehicle: 'staria', airport: { terminal },
         },
-        manualKm: null,
       },
       step: 5,
     };
@@ -243,7 +239,6 @@ describe('CharterWizard step reveal', () => {
           startDate: '2099-09-01', pickupTime: '09:00', customerName: 'Fixture Guest',
           customerPhone: '+821012345678', customerEmail: 'guest@example.test', meetingPlace: 'Fixture Hotel', paxCount: 2, vehicle: 'staria',
         },
-        manualKm: null,
       },
       step: 5,
     };
@@ -270,7 +265,6 @@ describe('CharterWizard resume summary', () => {
     fixture.snapshot = {
       values: {
         state: { origin: 'SEL_METRO', service: 'day_tour', destinationKey: 'seoul-city', paxCount: 2 },
-        manualKm: null,
       },
       step: 3,
     };

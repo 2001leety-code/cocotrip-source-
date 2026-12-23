@@ -82,7 +82,11 @@ export interface CharterRouteKmResult {
  * 결과는 견적 표시(useQuoteCalculator·resolveProductType)와 결제 body(routeCoords) 양쪽에 쓴다.
  */
 export function useCharterRouteKm(state: WizardState): CharterRouteKmResult {
-  const rc = routeCoordsFromState(state);
+  return useRouteKm(routeCoordsFromState(state));
+}
+
+/** 두 끝(과 경유지)의 실제 도로 km. null 이면 조회하지 않는다. */
+export function useRouteKm(rc: RouteCoords | null): CharterRouteKmResult {
   const key = rc ? routeCoordsSignature(rc) : null;
   const [request, setRequest] = useState({ key, coords: rc });
   const [result, setResult] = useState<{ key: string; km: number | null } | null>(null);

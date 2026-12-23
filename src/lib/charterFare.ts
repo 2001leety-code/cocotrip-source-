@@ -1,0 +1,77 @@
+/**
+ * 차터 편도 요금(공항 픽업·도시 이동)에서 "어느 길의 값인가"를 정하는 한 곳.
+ *   견적 화면(useQuoteCalculator)·결제 판정(resolveProductType)·경유지 요금이 모두 여기를 쓴다 — 따로 풀면 값이 갈라진다.
+ *   값 자체는 서버와 같이 쓰는 api/_shared/far-fare.js.
+ */
+import { AIRPORTS_CATALOG, CITIES_CATALOG, DISTANCE_MATRIX } from '@/data/charterPricing';
+import spec from '@/data/pricing_spec.json';
+import { normalizeDestinationToMatrixKey } from '@/components/charter/destinationKeyMap';
+import type { WizardState } from '@/components/charter/types';
+import { farKmKrw, inSeoul } from '../../api/_shared/far-fare.js';
+import { routeCoordsFromState, type RouteCoord, type RouteCoords } from '@/lib/charterRouteKm';
+import { fourTierStariaKRW } from '@/lib/transferQuote';
+
+const oneWay = (state: WizardState) => state.service === 'airport_transfer' || state.service === 'transfer';
+
+/** 좌표가 다 있는 곳만. */
+function point(lng: number | undefined, lat: number | undefined): RouteCoord | null {
+  return typeof lng === 'number' && typeof lat === 'number' ? { lng, lat } : null;
+}
+
+function originPoint(state: WizardState): RouteCoord | null {
+  if (state.origin === 'CUSTOM') return point(state.originLng, state.originLat);
+  const card = { ...AIRPORTS_CATALOG, ...CITIES_CATALOG } as Record<string, { lat: number; lng: number } | undefined>;
+  const place = state.origin ? card[state.origin] : undefined;
+  return place ? { lng: place.lng, lat: place.lat } : null;
+}
+
+/** 주소로 넣은 서울 출발지는 도시 이동에서 '서울 시내' 카드와 같은 값을 쓴다. 다른 주소는 표에 없는 출발지(null). */
+export function fareOriginKey(state: WizardState): string | null {
+  if (state.origin !== 'CUSTOM') return state.origin || null;
+  return state.service === 'transfer' && inSeoul(originPoint(state)) ? 'SEL_METRO' : null;
+}
+
+// 주소에 '서울'이 들어 있으면 서울 시내로 먼저 읽혀, 강남·서초·송파 주소가 도심 값으로 나왔다(2026-12-23).
+const GANGNAM_DISTRICT = /(강남|서초|송파)구|(gangnam|seocho|songpa)-?\s?gu|(江南|瑞草|松坡)区/i;
+
+/** 매트릭스 도착 키 — 고른 카드 → 주소에서 알아낸 도시. 서울 강남 주소는 강남 값이 있는 길(인천·김포)이면 강남, 없으면 서울 시내 값. */
+export function fareDestKey(state: WizardState): string | null {
+  const key = state.destinationKey && state.destinationKey !== 'CUSTOM' ? state.destinationKey
+    : state.destinationCustomMatched || (state.destinationCustom ? normalizeDestinationToMatrixKey(state.destinationCustom) : null);
+  const gangnam = key === 'SEL_GANGNAM' || (key === 'SEL_METRO' && GANGNAM_DISTRICT.test(state.destinationCustom || ''));
+  if (!gangnam || !oneWay(state)) return key;
+  const origin = fareOriginKey(state);
+  if (`${origin}→SEL_GANGNAM` in DISTANCE_MATRIX) return 'SEL_GANGNAM';
+  return `${origin}→SEL_METRO` in DISTANCE_MATRIX ? 'SEL_METRO' : key;
+}
+
+// 배를 타야 하는 섬(제주·울릉·흑산) — 자동차 길찾기가 뱃길을 거리로 돌려줄 수 있다.
+const offMainland = (p: RouteCoord) => p.lat < 33.8 || p.lng > 130.5 || p.lng < 125.7;
+
+/**
+ * 표에 없는 곳까지의 실제 도로 거리를 재야 하는 편도인가.
+ *   needed = 재야 값을 말할 수 있다(못 재면 금액 대신 문의로). ends = 잴 두 끝, 잴 수 없는 곳(섬)이면 null.
+ *   서울과 상관없는 주소끼리의 이동은 전처럼 좌표로 어림한다.
+ */
+export function roadKmRequest(state: WizardState): { needed: boolean; ends: RouteCoords | null } {
+  const none = { needed: false, ends: null };
+  if (!oneWay(state) || (state.service === 'transfer' && routeCoordsFromState(state))) return none;
+  const origin = originPoint(state);
+  const dest = point(state.destLng, state.destLat);
+  if (!origin || !dest) return none;
+  if (state.origin === 'CUSTOM' && !(state.service === 'transfer' && (inSeoul(origin) || inSeoul(dest)))) return none;
+  return { needed: true, ends: offMainland(origin) === offMainland(dest) ? { origin, dest, waypoints: [] } : null };
+}
+
+/**
+ * 잰 도로 km → 스타리아 편도 값. 공항 출발과 서울 출발·도착은 먼 곳 요금, 100km 까지와 그 밖의 길은 4단 요금.
+ * @param guessKm 손님이 넣은 두 주소의 좌표로 어림한 거리 — 가까운 길은 이 거리로 세던 값 그대로 둔다.
+ */
+export function roadKmStariaKrw(state: WizardState, roadKm: number, guessKm: number | null): number | null {
+  const farRule = !!state.origin && state.origin in AIRPORTS_CATALOG || inSeoul(originPoint(state)) || inSeoul(point(state.destLng, state.destLat));
+  if (!farRule) return fourTierStariaKRW(roadKm);
+  const far = farKmKrw(spec, roadKm, state.origin);
+  if (far != null) return far;
+  const near = fourTierStariaKRW(guessKm || roadKm);
+  return near == null ? null : Math.min(near, spec.far_transfer.floor_krw);
+}
