@@ -11,6 +11,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { resolveProductType } from '../../src/components/charter/resolveProductType';
+import { calculateQuote } from '../../src/hooks/useQuoteCalculator';
 import type { WizardState } from '../../src/components/charter/types';
 import { calcMultiDayCharterKrw as beMultiday, lookupMatrixKm } from '../../api/_shared/charter-multiday-price.js';
 import { charterExtrasKrw as beExtras } from '../../api/_shared/charter-extras.js';
@@ -80,9 +81,23 @@ describe('resolveProductType — VITE_FEATURE_MULTIDAY_CHECKOUT ON', () => {
     expect(r.priceKRW).toBe(core + extras.totalKRW);
 
     const rGuide = resolveProductType(multidayState({ vehicle: 'sprinter', options: { licensedGuide: true } }));
-    const extrasGuide = beExtras(SPEC, core, { vehicle: 'sprinter', options: { licensedGuide: true } });
-    expect(extrasGuide.addonsKRW).toBe(300_000); // 가이드 고름
+    const extrasGuide = beExtras(SPEC, core, { vehicle: 'sprinter', guideDays: 3, options: { licensedGuide: true } });
+    expect(extrasGuide.addonsKRW).toBe(900_000); // 가이드 고름 — 하루 300,000원 × 3일 (2026-12-23)
     expect(rGuide.priceKRW).toBe(core + extrasGuide.totalKRW);
+  });
+
+  it('30일까지만 온라인 값 — 단계 화면·결제 화면·서버가 같은 값, 31일부터는 둘 다 맞춤 견적', () => {
+    vi.stubEnv('VITE_FEATURE_MULTIDAY_CHECKOUT', 'true');
+    const km = lookupMatrixKm(SPEC, 'ICN', 'BUSAN')!;
+    const month = multidayState({ vehicle: 'staria_9', endDate: '2026-07-30', options: { licensedGuide: true } });
+    const core = beMultiday(SPEC, { vehicle: 'staria_9', km, durationDays: 30 })!;
+    const charged = core + beExtras(SPEC, core, { guideDays: 30, options: { licensedGuide: true } }).totalKRW;
+    expect(resolveProductType(month)).toMatchObject({ payable: true, durationDays: 30, priceKRW: charged });
+    expect(calculateQuote(month)).toMatchObject({ needsCustomQuote: false, subtotalKRW: charged });
+
+    const longer = { ...month, endDate: '2026-07-31' };
+    expect(resolveProductType(longer)).toMatchObject({ payable: false, priceKRW: null });
+    expect(calculateQuote(longer)).toMatchObject({ needsCustomQuote: true, subtotalKRW: 0 });
   });
 
   it('bus/vip → 결제 불가 (inquiry-only, fall-through)', () => {
