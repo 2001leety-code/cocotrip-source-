@@ -13,8 +13,9 @@ import {
   sanitizeCharterOptions,
   deriveNightFromPickup,
   charterExtrasKrw as serverExtras,
+  charterGuideDays,
 } from '../../api/_shared/charter-extras.js';
-import { charterExtrasKrw as frontExtras, withDerivedNight } from '../../src/lib/charterExtras';
+import { charterExtrasKrw as frontExtras, charterTripDays, withDerivedNight } from '../../src/lib/charterExtras';
 import { resolveLineItemKrw, computeCartTotalKrw } from '../../api/_shared/resolve-line-item.js';
 
 const GUIDE = (spec as { extra_charges: { english_guide_per_day: number } }).extra_charges.english_guide_per_day; // 300,000
@@ -223,6 +224,30 @@ describe('cart 경로(resolve-line-item) — 옵션 가산 회귀 가드', () =>
     expect(r.ok).toBe(true);
     expect(r.lines.map((l) => l.amountKRW)).toEqual([lineNight, lineDay]);
     expect(r.totalKRW).toBe(lineNight + lineDay);
+  });
+});
+
+describe('여러 날 차터의 가이드 = 하루 300,000원 × 일수 (2026-12-23: 며칠이든 한 번만 받고 있었다)', () => {
+  const TRIP = { productType: 'charter_multiday', originKey: 'SEL_METRO', destKey: 'BUSAN', vehicle: 'staria_9', durationDays: 6 };
+  const on = { multidayEnabled: true, discountV2: true };
+  it('서울→부산 6일: 차량 2,422,500원 + 가이드 1,800,000원, 팻말과 카시트는 그대로 한 번', () => {
+    expect(resolveLineItemKrw(spec, TRIP, on)).toBe(2_422_500);
+    expect(resolveLineItemKrw(spec, { ...TRIP, options: { licensedGuide: true } }, on)).toBe(4_222_500);
+    expect(resolveLineItemKrw(spec, { ...TRIP, options: ALL_OPTS }, on)).toBe(4_262_500);
+  });
+  it('화면과 서버가 같은 일수와 같은 값을 센다', () => {
+    for (const [endDate, days] of [['2099-09-02', 2], ['2099-09-06', 6], ['2099-09-30', 30], ['', 1], ['2099-08-30', 1]] as const) {
+      const shown = charterTripDays({ startDate: '2099-09-01', endDate });
+      expect(shown, endDate).toBe(days);
+      expect(charterGuideDays('charter_multiday', shown)).toBe(days);
+      expect(frontExtras(1_000_000, 'staria_9', { ...ALL_OPTS, night: true }, shown).totalKRW)
+        .toBe(serverExtras(spec, 1_000_000, { options: { ...ALL_OPTS, night: true }, guideDays: days }).totalKRW);
+    }
+  });
+  it('하루 상품은 일수가 섞여 와도 한 번, 여러 날 상품의 잘못된 일수는 하루', () => {
+    for (const pt of ['airport_seoul_central', 'charter_transfer', 'tour_hourly', 'charter_dmz', '', undefined]) expect(charterGuideDays(pt as string, 6)).toBe(1);
+    for (const bad of [0, -3, NaN, null, undefined, 'x']) expect(charterGuideDays('charter_multiday', bad as number)).toBe(1);
+    expect(charterGuideDays('charter-multiday', 99)).toBe(30);
   });
 });
 

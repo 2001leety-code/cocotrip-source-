@@ -58,12 +58,12 @@ describe('POST /api/booking-manage', () => {
     expect(r.statusCode).toBe(200);
     expect(r.headers).toMatchObject({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     expect(Object.keys(r.json.data).sort()).toEqual([
-      'amountKRW', 'amountUSD', 'bookingID', 'bookingRef', 'canModify', 'canRefund', 'currency', 'displayPickupTime', 'hoursUntilTour',
-      'label', 'labels', 'maskedEmail', 'paxCount', 'pickupLocation', 'productType', 'refundPercent', 'requiresReconciliation', 'status', 'tourDate', 'tourTime', 'vehicleType',
+      'amountKRW', 'amountUSD', 'bookingID', 'bookingRef', 'canModify', 'canRefund', 'currency', 'dateChangeByContact', 'displayPickupTime', 'hoursUntilTour',
+      'label', 'labels', 'maskedEmail', 'paxCount', 'pickupLocation', 'productType', 'refundPercent', 'requiresReconciliation', 'status', 'tourDate', 'tourTime', 'vehicleType', 'windowClosesInMs',
     ].sort());
     expect(r.json.data.displayPickupTime).toBe('10:00');
     // 2026-12-13: 손님 화면 이름 = customerServiceLabel(모르는 코드 → 일반 이름, 언어별 4개).
-    expect(r.json.data).toMatchObject({ bookingID: ID, bookingRef: 'CT-9', label: 'CocoTrip Service', canRefund: true, canModify: true, refundPercent: 100, requiresReconciliation: false, maskedEmail: 'gu…＠example.com' });
+    expect(r.json.data).toMatchObject({ bookingID: ID, bookingRef: 'CT-9', label: 'CocoTrip Service', canRefund: true, canModify: false, dateChangeByContact: true, refundPercent: 100, requiresReconciliation: false, maskedEmail: 'gu…＠example.com' });
     expect(r.json.data.labels).toEqual({ ko: '코코트립 서비스', en: 'CocoTrip Service', ja: 'CocoTripサービス', zh: 'CocoTrip 服务' });
     expect(r.body).not.toMatch(/CAP-SECRET|PP-SECRET|0000-0000|guest\.person/);
   });
@@ -119,7 +119,7 @@ describe('POST /api/booking-manage', () => {
   });
 
   it('canModify (②b date change): true for a confirmed booking ≥24h away; false for non-CONFIRMED / ai-planner (cart children never pass guest access)', async () => {
-    db = createFakeFirestore({ [PATH]: guest({ captureID: '' }) });
+    db = createFakeFirestore({ [PATH]: guest({ captureID: '', productType: 'charter_seoul_city' }) });
     expect((await call('POST', { manageToken: tokenFor() })).json.data.canModify).toBe(true); // 환불 불가여도 날짜 변경은 별개
     for (const over of [{ status: 'CANCELED' }, { productType: 'ai-planner-full' }]) {
       db = createFakeFirestore({ [PATH]: guest(over) });

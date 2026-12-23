@@ -20,6 +20,8 @@ const samples: Record<string, Array<string | number | boolean>> = {
   sourceCount: [180, true],
   sourceDetail: [180, 3],
   staleDetail: ['2026-09-07 17:00'],
+  departsOn: ['12월 27일'],
+  systemAttention: [3],
 };
 
 describe('AI operations center copy', () => {
