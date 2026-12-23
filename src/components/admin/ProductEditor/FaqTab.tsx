@@ -15,14 +15,14 @@ function genFaqId(): string {
 }
 
 export function FaqTab({ draft, onChange }: Props) {
-  const faqs = draft.faqs ?? [];
+  const faqs = draft.faqs || [];
   const setFaqs = (next: FAQ[]) => onChange({ faqs: next });
 
-  const sorted = [...faqs].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const sorted = [...faqs].sort((a, b) => (a.order || 0) - (b.order || 0));
 
   const add = () => {
     if (faqs.length >= MAX_FAQS) return;
-    const nextOrder = faqs.length > 0 ? Math.max(...faqs.map((f) => f.order ?? 0)) + 1 : 0;
+    const nextOrder = faqs.length > 0 ? Math.max(...faqs.map((f) => f.order || 0)) + 1 : 0;
     setFaqs([...faqs, {
       id: genFaqId(),
       question: { ko: '', en: '', ja: '', zh: '' },
@@ -48,8 +48,8 @@ export function FaqTab({ draft, onChange }: Props) {
     // swap order values
     const a = sorted[idx];
     const b = sorted[j];
-    const aOrder = a.order ?? idx;
-    const bOrder = b.order ?? j;
+    const aOrder = a.order == null ? idx : a.order;
+    const bOrder = b.order == null ? j : b.order;
     setFaqs(faqs.map((f) => {
       if (f.id === a.id) return { ...f, order: bOrder };
       if (f.id === b.id) return { ...f, order: aOrder };
@@ -61,14 +61,14 @@ export function FaqTab({ draft, onChange }: Props) {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-xs text-gray-500">자주 묻는 질문. 최대 {MAX_FAQS}개.</p>
-          <p className="text-[10px] text-gray-400">현재 {faqs.length}/{MAX_FAQS}개</p>
+          <p className="text-xs text-slate-300">자주 묻는 질문. 최대 {MAX_FAQS}개.</p>
+          <p className="text-xs text-slate-400">현재 {faqs.length}/{MAX_FAQS}개</p>
         </div>
         <button
           type="button"
           onClick={add}
           disabled={faqs.length >= MAX_FAQS}
-          className="flex items-center gap-1.5 text-xs font-bold text-[#7C5CFC] bg-[#7C5CFC]/5 px-3 py-1.5 rounded-lg hover:bg-[#7C5CFC]/10 disabled:opacity-40"
+          className="flex items-center gap-1.5 text-xs font-bold text-violet-200 bg-violet-400/15 px-3 py-1.5 rounded-lg hover:bg-violet-400/25 disabled:opacity-40"
         >
           <Plus className="w-3.5 h-3.5" />
           Q&A 추가
@@ -76,26 +76,26 @@ export function FaqTab({ draft, onChange }: Props) {
       </div>
 
       {sorted.length === 0 && (
-        <div className="text-center py-8 text-xs text-gray-400 border border-dashed border-gray-200 rounded-lg">
+        <div className="text-center py-8 text-xs text-slate-400 border border-dashed border-white/15 rounded-lg">
           등록된 FAQ 없음
         </div>
       )}
 
       {sorted.map((faq, idx) => (
-        <div key={faq.id} className="border border-gray-200 rounded-xl p-4 bg-gray-50/50">
+        <div key={faq.id} className="border border-white/15 rounded-xl p-4 bg-white/[0.03]">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-gray-700">Q&A {idx + 1}</span>
+            <span className="text-xs font-bold text-slate-200">Q&A {idx + 1}</span>
             <div className="flex items-center gap-1">
               <button type="button" onClick={() => move(faq.id, -1)} disabled={idx === 0}
-                className="p-1 rounded hover:bg-white disabled:opacity-30">
-                <ChevronUp className="w-3.5 h-3.5 text-gray-600" />
+                aria-label="위로" className="flex h-11 w-11 items-center justify-center rounded hover:bg-white/10 disabled:opacity-30">
+                <ChevronUp className="w-3.5 h-3.5 text-slate-300" />
               </button>
               <button type="button" onClick={() => move(faq.id, 1)} disabled={idx === sorted.length - 1}
-                className="p-1 rounded hover:bg-white disabled:opacity-30">
-                <ChevronDown className="w-3.5 h-3.5 text-gray-600" />
+                aria-label="아래로" className="flex h-11 w-11 items-center justify-center rounded hover:bg-white/10 disabled:opacity-30">
+                <ChevronDown className="w-3.5 h-3.5 text-slate-300" />
               </button>
-              <button type="button" onClick={() => remove(faq.id)} className="p-1 rounded hover:bg-red-50">
-                <Trash2 className="w-3.5 h-3.5 text-red-500" />
+              <button type="button" onClick={() => remove(faq.id)} aria-label="지우기" className="flex h-11 w-11 items-center justify-center rounded hover:bg-rose-400/15">
+                <Trash2 className="w-3.5 h-3.5 text-rose-300" />
               </button>
             </div>
           </div>

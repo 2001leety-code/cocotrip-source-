@@ -123,7 +123,7 @@ function PrivacyContent({ language, previewMode = false, previewData, account }:
     return ms ? new Date(ms).toLocaleString(copy.locale, { timeZone: 'Asia/Seoul', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' KST' : copy.noTime;
   }
 
-  return <details className="mt-4 min-w-0 rounded-xl border border-white/15 bg-bg-card text-slate-100" onToggle={event => {
+  return <details className="mt-4 min-w-0 rounded-xl border border-white/15 text-slate-100" onToggle={event => {
     const expanded = event.currentTarget.open; setOpen(expanded);
     if (!expanded) { request.current?.abort(); request.current = null; restoreFocus.current = null; setBusy(null); setData(null); setNotice(null); }
   }}>
@@ -143,7 +143,7 @@ function PrivacyContent({ language, previewMode = false, previewData, account }:
           <p id={`${senderId}-help`} className="mt-1 text-xs leading-6 text-slate-300">{copy.senderHelp}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <input id={senderId} aria-describedby={`${senderId}-help`} type="text" autoComplete="off" spellCheck={false} maxLength={131} value={sender} onChange={event => setSender(event.target.value)} disabled={!canChange}
-              className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/20 bg-bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-50" />
+              className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/20 bg-[#111318] px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-50" />
             <button type="submit" className={buttonClass} disabled={!canChange || !sender}>{copy.block}</button>
           </div>
         </form>

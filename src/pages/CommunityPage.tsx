@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import {
   ArrowLeft,
   Bell,
@@ -1364,34 +1365,34 @@ export function CommunityComposePage() {
 // ── 어드민 모더레이션 (UIUX P9 실배선 2026-07-13 — /api/community-admin, 어드민 게이트 하위) ──
 const MODERATION_COPY: Record<Language, {
   title: string; subtitle: string; pending: string; openReports: string; queue: string; reportsTitle: string;
-  post: string; images: string; approve: string; hide: string; resolve: string; reportedFor: string;
+  post: string; images: string; approve: string; hide: string; resolve: string;
   empty: string; loadFailed: string; retry: string; done: string; reasonLabels: Record<string, string>;
 }> = {
   en: {
     title: 'Community moderation', subtitle: 'Review held posts and reports, then approve or hide.',
     pending: 'Pending review', openReports: 'Open reports', queue: 'Held for review', reportsTitle: 'Reports',
-    post: 'Post', images: 'photos', approve: 'Approve', hide: 'Hide', resolve: 'Mark resolved', reportedFor: 'Reported for',
+    post: 'Post', images: 'photos', approve: 'Approve', hide: 'Hide', resolve: 'Mark resolved',
     empty: 'Nothing needs review right now.', loadFailed: 'Could not load the moderation queue.', retry: 'Try again', done: 'Done',
     reasonLabels: { spam: 'Spam / advertising', harassment: 'Harassment', unsafe: 'Unsafe content', scam: 'Scam / fraud' },
   },
   ko: {
     title: '커뮤니티 안전 관리', subtitle: '검토 대기 글과 신고를 확인하고 승인 또는 숨김 처리하세요.',
     pending: '검토 대기', openReports: '열린 신고', queue: '검토 대기 글', reportsTitle: '신고',
-    post: '게시글', images: '사진', approve: '승인', hide: '숨김', resolve: '처리 완료', reportedFor: '신고 사유',
+    post: '게시글', images: '사진', approve: '승인', hide: '숨김', resolve: '처리 완료',
     empty: '지금 검토할 항목이 없어요.', loadFailed: '검토 목록을 불러오지 못했어요.', retry: '다시 시도', done: '완료',
     reasonLabels: { spam: '도배·광고', harassment: '괴롭힘', unsafe: '위험한 내용', scam: '사기·허위' },
   },
   ja: {
     title: 'コミュニティ管理', subtitle: '確認待ちの投稿と報告を確認し、承認または非表示にします。',
     pending: '確認待ち', openReports: '未対応の報告', queue: '確認待ち投稿', reportsTitle: '報告',
-    post: '投稿', images: '写真', approve: '承認', hide: '非表示', resolve: '対応済み', reportedFor: '報告理由',
+    post: '投稿', images: '写真', approve: '承認', hide: '非表示', resolve: '対応済み',
     empty: '現在確認が必要な項目はありません。', loadFailed: 'リストを読み込めませんでした。', retry: '再試行', done: '完了',
     reasonLabels: { spam: 'スパム・広告', harassment: '嫌がらせ', unsafe: '危険な内容', scam: '詐欺・虚偽' },
   },
   zh: {
     title: '社区安全管理', subtitle: '查看待审帖子和举报，然后通过或隐藏。',
     pending: '待审核', openReports: '未处理举报', queue: '待审帖子', reportsTitle: '举报',
-    post: '帖子', images: '照片', approve: '通过', hide: '隐藏', resolve: '标记已处理', reportedFor: '举报原因',
+    post: '帖子', images: '照片', approve: '通过', hide: '隐藏', resolve: '标记已处理',
     empty: '目前没有需要审核的内容。', loadFailed: '无法加载审核列表。', retry: '重试', done: '完成',
     reasonLabels: { spam: '垃圾·广告', harassment: '骚扰', unsafe: '危险内容', scam: '诈骗·虚假' },
   },
@@ -1459,16 +1460,11 @@ export function CommunityModerationPage() {
 
   return (
     <div className="community-moderation-app">
-      <header className="community-moderation-header">
-        <CommunityBrand />
-        <div><h1>{copy.title}</h1><p>{copy.subtitle}</p></div>
-        <Link to="/admin" className="community-secondary-button"><ArrowLeft size={16} />Admin</Link>
-      </header>
+      <AdminPageHeader title={copy.title} detail={copy.subtitle} onRefresh={() => void load()} refreshing={loading} />
       <main>
         <section className="community-moderation-stats">
           <article><span><MessageCircle size={19} /></span><div><strong>{stats.pendingReview}</strong><small>{copy.pending}</small></div></article>
           <article><span className="is-urgent"><Flag size={19} /></span><div><strong>{stats.openReports}</strong><small>{copy.openReports}</small></div></article>
-          <article><span className="is-safe"><ShieldCheck size={19} /></span><div><strong>{queue.length + reports.length}</strong><small>{copy.queue}</small></div></article>
         </section>
 
         {loading ? (
@@ -1489,7 +1485,6 @@ export function CommunityModerationPage() {
                   <article key={item.postId} className="community-mod-card">
                     <header>
                       <div><strong>{item.title}</strong><small>{item.authorName}{item.authorEmail ? ` · ${item.authorEmail}` : ''} · {timeAgo(item.createdAt, COPY[language] as unknown as Copy)}</small></div>
-                      <span className="community-risk-badge is-high"><Flag size={13} />{copy.pending}</span>
                     </header>
                     <p className="community-mod-body">{item.body}</p>
                     {item.images.length > 0 && <div className="community-mod-thumbs">{item.images.map((src) => <img key={src} src={src} alt="" loading="lazy" />)}</div>}
@@ -1507,8 +1502,8 @@ export function CommunityModerationPage() {
                 {reports.map((r) => (
                   <article key={r.reportId} className="community-mod-card">
                     <header>
-                      <div><strong>{r.post?.title || r.postId}</strong><small>{copy.reportedFor}: {copy.reasonLabels[r.reason] || r.reason} · {timeAgo(r.createdAt, COPY[language] as unknown as Copy)}</small></div>
-                      <span className="community-risk-badge is-medium"><Flag size={13} />{r.reason}</span>
+                      <div><strong>{r.post?.title || r.postId}</strong><small>{timeAgo(r.createdAt, COPY[language] as unknown as Copy)}</small></div>
+                      <span className="community-risk-badge is-medium">{copy.reasonLabels[r.reason] || r.reason}</span>
                     </header>
                     {r.post && <p className="community-mod-body">{r.post.body}</p>}
                     <footer>
