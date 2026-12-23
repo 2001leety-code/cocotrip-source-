@@ -40,6 +40,10 @@ const CONTENT = {
           'In case of cancellation due to force majeure such as natural disasters, it will be handled through mutual consultation.',
         ],
       },
+      {
+        title: 'Article 5 (Seoul Food Map Pass)',
+        body: '1. While the Seoul food map is open, one AI Trip Planner payment includes the full map for 60 days, counted from the time the purchase is registered to the customer\'s account. It is a one-time payment and does not renew.\n\n2. The full map opens only on the account that paid. It is not included in plans received with a free coupon.\n\n3. Refunds follow the notice shown at checkout. If the planner payment is refunded, the map pass ends with it.\n\n4. The \'Company\' may add, correct or remove places to keep the map accurate. Prices, opening hours and closed days are set by each shop and may change after the check date shown on the map.',
+      },
     ],
   },
   ko: {
@@ -65,6 +69,10 @@ const CONTENT = {
           '투어 시작 24시간 이내 취소 또는 노쇼: 환불 불가',
           '천재지변 등 불가항력에 의한 취소 시 상호 협의하여 처리합니다.',
         ],
+      },
+      {
+        title: '제5조 (서울 맛집 지도 이용권)',
+        body: '1. 서울 맛집 지도가 열려 있는 동안, AI 여행 플래너를 한 번 결제하면 전체 지도를 60일 동안 볼 수 있습니다. 60일은 구매가 고객 계정에 등록된 때부터 셉니다. 한 번만 결제되며 자동으로 연장되지 않습니다.\n\n2. 전체 지도는 결제한 계정에서만 열립니다. 무료 쿠폰으로 받은 플랜에는 포함되지 않습니다.\n\n3. 환불은 결제 화면의 안내를 따릅니다. 플래너 결제가 환불되면 지도 이용권도 함께 끝납니다.\n\n4. \'회사\'는 지도를 정확하게 유지하기 위해 가게를 더하거나 고치거나 뺄 수 있습니다. 가격, 영업시간, 휴무일은 각 가게가 정하며 지도에 적힌 확인 날짜 뒤에 바뀔 수 있습니다.',
       },
     ],
   },
@@ -92,6 +100,10 @@ const CONTENT = {
           '天災などの不可抗力によるキャンセルの場合は、双方の協議により対応いたします。',
         ],
       },
+      {
+        title: '第5条（ソウル グルメマップ利用権）',
+        body: '1. ソウル グルメマップの公開中は、AI旅行プランナーを1回お支払いいただくと、全店のマップを60日間ご覧いただけます。60日間は、ご購入がお客様のアカウントに登録された時点から数えます。一回払いで、自動更新はありません。\n\n2. 全店のマップは、お支払いいただいたアカウントでのみ開きます。無料クーポンで受け取ったプランには含まれません。\n\n3. 返金はお支払い画面の案内に従います。プランナーのお支払いが返金された場合、マップの利用権も終了します。\n\n4. 当社は、マップを正確に保つため、店舗を追加、修正、削除することがあります。価格、営業時間、定休日は各店舗が決めるもので、マップに記載の確認日以降に変わることがあります。',
+      },
     ],
   },
   zh: {
@@ -117,6 +129,10 @@ const CONTENT = {
           '旅游开始24小时内取消或未出席：不予退款',
           '因自然灾害等不可抗力取消时，双方协商处理。',
         ],
+      },
+      {
+        title: '第五条（首尔美食地图使用权）',
+        body: '1. 在首尔美食地图开放期间，支付一次AI行程规划即可查看完整地图60天。60天从购买记录登记到客户账号时开始计算。一次付清，不会自动续费。\n\n2. 完整地图仅在付款账号中打开。使用免费优惠券获得的行程不包含地图。\n\n3. 退款按付款页面的说明处理。行程规划的付款退款后，地图使用权同时结束。\n\n4. 为保持地图准确，公司可能增加、修改或删除店铺。价格、营业时间和休息日由各店铺决定，在地图标注的确认日期之后可能发生变化。',
       },
     ],
   },

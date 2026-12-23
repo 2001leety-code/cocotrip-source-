@@ -18,6 +18,9 @@ export function vehiclePassengerCap(v: VehicleType): number {
   return 45;
 }
 
+/** 고정 요금표(스타리아 값)에 곱하는 차종 배수 — 서버 packageVehicleKrw 와 같다. */
+export const VEHICLE_MULTIPLIER: Record<string, number> = { staria: 1.0, staria_9: 1.0, sprinter: 2.0, bus: 3.0 };
+
 // 버스 = 결제가 아니라 상담 신청 흐름. 4단계 안내·5단계 안내가 같은 글을 쓴다.
 export const BUS_INQUIRY_NOTE: Record<Lang, string> = {
   ko: '버스는 인원·일정에 맞춰 따로 견적을 드립니다. 마지막 단계에서 상담 신청을 보내며, 지금은 결제되지 않습니다.',

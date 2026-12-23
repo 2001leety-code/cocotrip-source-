@@ -4,10 +4,31 @@
  */
 import { isPreviewSuppressed, emailSuppressedReceipt, sheetsSuppressedReceipt } from '../_shared/preview-notification-policy.js';
 import { isAutomatedCheckOrderId } from '../_shared/admin-bypass-detector.js';
+import { getFailClosedRuntimeFlag } from '../_shared/runtime-flags.js';
+import { foodMapOrderPassUntil } from '../_shared/food-map.js';
 import { kstMonth } from '../_shared/privacy-retention.js';
 import { sheetsCredentials } from '../_google-sheets.js';
 
-export async function sendNotificationEmail({ email, guestName, tourTitle, planId, planUrl, orderId, isAdminBypass }) {
+/**
+ * 맛집 지도 60일 안내 한 줄. 지도 스위치가 켜져 있고, 바로 이 결제(paidOrderId)가 연 이용권이 살아 있을 때만 붙는다.
+ * 무료 쿠폰과 수정 요청에는 paidOrderId 가 없다 — 전에 산 이용권이 남아 있어도 "이번에 포함"이라고 적지 않는다.
+ * 확인하지 못하면 빼고 보낸다 — 지도 때문에 일정 메일이 늦거나 빠지면 안 된다.
+ */
+export async function foodMapMailLine({ db, uid, paidOrderId, nowMs = Date.now() }) {
+  if (!db || !uid || !paidOrderId) return '';
+  try {
+    if (!(await getFailClosedRuntimeFlag(db, 'food_map_enabled'))) return '';
+    const until = await foodMapOrderPassUntil(db, uid, paidOrderId, nowMs);
+    if (!until) return '';
+    const date = new Intl.DateTimeFormat('en', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Seoul' }).format(until);
+    return `<p style="font-size:14px;color:#555;line-height:1.6;">Also included: the full Seoul food and bakery café map for 60 days, open until ${date} (Korea time). <a href="https://cocotripkr.com/food-map" style="color:#7c3aed;">Open the map</a> while signed in to the account you paid with. It does not renew.</p>`;
+  } catch (e) {
+    console.warn('[ai-planner-full] food map line skipped:', e.message);
+    return '';
+  }
+}
+
+export async function sendNotificationEmail({ email, guestName, tourTitle, planId, planUrl, orderId, isAdminBypass, db, uid, paidOrderId }) {
   // 자동 검사 주문(ADMIN-BYPASS-REGRESSION- 등)은 받는 사람이 없는 주소라 반송만 쌓인다.
   // 쿠폰·수정 요청은 주문번호를 검사하지 않고 통과하므로(paymentGate) 번호만 보지 않고 우회 통과 여부도 본다.
   if (isAdminBypass === true && isAutomatedCheckOrderId(orderId)) return { skipped: 'automated-check' };
@@ -17,6 +38,7 @@ export async function sendNotificationEmail({ email, guestName, tourTitle, planI
   if (!gmailUser || !gmailPass || !email) return;
 
   const fullPlanUrl = `https://cocotripkr.com${planUrl}`;
+  const mapLine = await foodMapMailLine({ db, uid, paidOrderId });
   const html = `<!DOCTYPE html><html><body style="font-family:'Segoe UI',Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;background:#f8f9fa;">
   <div style="background:linear-gradient(135deg,#1a1a2e,#16213e);padding:32px;border-radius:16px;text-align:center;margin-bottom:24px;">
     <h1 style="color:#fff;margin:0 0 8px;font-size:22px;">Your CocoTrip Plan is Ready</h1>
@@ -27,6 +49,7 @@ export async function sendNotificationEmail({ email, guestName, tourTitle, planI
   <div style="text-align:center;margin:32px 0;">
     <a href="${fullPlanUrl}" style="background:linear-gradient(135deg,#a855f7,#ec4899);color:#fff;padding:16px 48px;border-radius:30px;text-decoration:none;font-weight:700;font-size:16px;display:inline-block;">View Your Full Itinerary</a>
   </div>
+  ${mapLine}
   <div style="border-top:1px solid #e5e7eb;padding-top:16px;margin-top:32px;">
     <p style="font-size:12px;color:#9ca3af;text-align:center;">Plan ID: ${planId}<br>WhatsApp: +82-10-8714-0611 · cocotripkr.com</p>
   </div></body></html>`;

@@ -2,9 +2,15 @@
 // 저장한 화면에 따라 칸 이름(arrival_time / arrivalTime)과 모양("23:50", "9:05", "2027-01-21T23:50", "11:50 PM")이 달라,
 // 같은 밤 도착인데 어느 화면은 밤 요금이고 어느 화면은 낮 요금이었다.
 
-/** 'HH:MM'(24시간, 두 자리)로 맞춘다. 시각이 아니면 빈 글자. */
+const ZONED = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/i;
+const SEOUL_MS = 9 * 3_600_000;
+
+/** 'HH:MM'(24시간, 두 자리)로 맞춘다. 시각이 아니면 빈 글자. 시간대가 붙은 시각("…T14:50:00Z")은 한국 시각으로 바꾼다. */
 export function toHHMM(value: unknown): string {
-  const m = /^(?:\d{4}-\d{2}-\d{2}[T ])?(\d{1,2}):(\d{2})(?!\d)[^apAP]*(?:([ap])\.?m\.?)?/i.exec(String(value || '').trim());
+  let text = String(value || '').trim();
+  const zoned = ZONED.test(text) ? Date.parse(text.replace(' ', 'T')) : NaN;
+  if (!Number.isNaN(zoned)) text = new Date(zoned + SEOUL_MS).toISOString().slice(11, 16);
+  const m = /^(?:\d{4}-\d{2}-\d{2}[T ])?(\d{1,2}):(\d{2})(?!\d)[^apAP]*(?:([ap])\.?m\.?)?/i.exec(text);
   if (!m) return '';
   let hour = Number(m[1]);
   if (m[3]) {
