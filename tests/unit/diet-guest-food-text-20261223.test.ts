@@ -6,6 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { foodStopKeepsDiets, keepCheckedFoodText } from '../../api/_ai_core/revisitPolicy.js';
+import { PLAN_RESPONSE_SCHEMA } from '../../api/_ai_core/geminiPipeline.js';
 import { pass3Enrich } from '../../api/_ai_core/threePassPipeline.js';
 import { describeDietaryEvidence } from '../../api/_shared/dietary-trust.js';
 import { DIET_BLOCKED_DISHES, itineraryForGuest, stopForDiets, tripTitleForGuest, unfinishedDaysForDiets } from '../../api/_shared/diet-dishes.js';
@@ -103,9 +104,9 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
 
   it('시장은 먹을거리 팁을 숨기고, 관광지 팁은 그대로다. 식이가 없는 손님은 모두 그대로다', () => {
     const market = { category: 'market', tip: 'ユッケが名物' };
-    const palace = { category: 'culture', tip: '月曜休み', recommended_items: ['육회'] };
+    const palace = { category: 'culture', tip: '月曜休み', recommended_items: ['육회'], source_block_id: 'SYNTH' };
     expect(stopForDiets(market, ['Vegetarian'], 'ja')).toEqual({ category: 'market' });
-    expect(stopForDiets(palace, ['Vegetarian'], 'ja')).toEqual({ category: 'culture', tip: '月曜休み' });
+    expect(stopForDiets(palace, ['Vegetarian'], 'ja')).toEqual({ category: 'culture', tip: '月曜休み', source_block_id: 'SYNTH' });
     expect(stopForDiets(market, ['Seafood'], 'ja')).toBe(market);
   });
 
@@ -119,10 +120,27 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     expect(stopForDiets(stop, ['Seafood'], 'en')).toBe(stop);
   });
 
-  it.each(['Try the black pork alley.', 'Best Majang-style dinner in town', 'Hanwoo street nearby', '토박이가 먹는 골목', '밤에는 흑돼지 골목이 붐빈다', '名物の刺身を', '推荐海鲜大餐'])('관광지 글이 음식을 권하면 그 문장만 숨긴다: %s', (text) => {
-    const stop = { category: 'nature', name: '합성공원', tip: text, description: '강가 산책로' };
-    expect(stopForDiets(stop, ['Vegetarian'], 'en')).toEqual({ category: 'nature', name: '합성공원', description: '강가 산책로' });
+  it.each(['Try the black pork alley.', 'Best Majang-style dinner in town', 'Hanwoo street nearby', '토박이가 먹는 골목', '밤에는 흑돼지 골목이 붐빈다', '名物の刺身を', '推荐海鲜大餐'])('미리 만든 코스의 글이 음식을 권하면 그 문장만 숨긴다: %s', (text) => {
+    const stop = { category: 'nature', name: '합성공원', tip: text, description: '강가 산책로', source_block_id: 'SYNTH' };
+    expect(stopForDiets(stop, ['Vegetarian'], 'en')).toEqual({ category: 'nature', name: '합성공원', description: '강가 산책로', source_block_id: 'SYNTH' });
     expect(stopForDiets({ ...stop, tip: `${text} 휴식 안내`, arrival_rest_note: '휴식 안내' }, ['Vegetarian'], 'en').tip).toBe('휴식 안내');
+  });
+
+  // 낱말 목록은 모르는 이름을 늘 놓쳤다(타칸마리, 소프트크림) → 모델이 쓴 관광지 글은 뜻을 보지 않고 숨긴다. 서버 글은 남는다.
+  it('모델이 쓴 관광지 글은 음식 이야기가 아니어도 숨기고, 서버가 쓴 글은 남긴다', () => {
+    const place = { category: 'culture', name: '합성문', entry_fee_krw: 3000 };
+    const written = { tip: '近くのタッカンマリがおすすめです。', tip_en: 'Milk soft serve nearby', description: '牧場の牛乳ソフトクリーム', reason: 'x', personalization_reasoning: 'y', entry_fee_note: 'z', reservation_note: 'w', local_tag: 'Try dakhanmari' };
+    expect(stopForDiets({ ...place, ...written }, ['Vegan'], 'ja')).toEqual(place);
+    expect(stopForDiets({ ...place, tip: 'x', local_tag: 'Hidden Gem' }, ['Halal'], 'en')).toEqual({ ...place, local_tag: 'Hidden Gem' });
+    for (const own of [{ source_block_id: 'SYNTH' }, { _departure_airport_stop: true }, { _self_healed: true }]) {
+      expect(stopForDiets({ category: 'travel', tip: 'Arrive 3 hours early.', ...own }, ['Vegan'], 'en')).toEqual({ category: 'travel', tip: 'Arrive 3 hours early.', ...own });
+    }
+    // 코스 칸이라도 고른 이유는 모델의 한마디일 수 있다.
+    const course = { category: 'culture', source_block_id: 'SYNTH' };
+    expect(stopForDiets({ ...course, personalization_reasoning: 'タッカンマリ好きに' }, ['Vegan'], 'ja')).toEqual(course);
+    expect(stopForDiets({ ...course, personalization_reasoning: 'Pre-curated Jongno block — walk' }, ['Vegan'], 'ja').personalization_reasoning).toBe('Pre-curated Jongno block — walk');
+    // 서버만 적는 칸이 모델 응답 틀에 들어가면 이 구분이 무너진다.
+    expect(JSON.stringify(PLAN_RESPONSE_SCHEMA)).not.toMatch(/source_block_id|_departure_airport_stop|_self_healed/);
   });
 
   // 정해진 코스의 팁은 blockMode 가 tips_i18n 에서 그대로 일정에 옮긴다.
@@ -136,13 +154,13 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     };
     readdirSync(dir).filter((f) => f.endsWith('.json')).forEach((f) => walk(JSON.parse(readFileSync(`${dir}/${f}`, 'utf8'))));
     expect(stops.length).toBeGreaterThan(100);
-    const left = stops.filter((s) => s.category !== 'food').flatMap((s) => Object.entries(s.tips_i18n).map(([lang, tip]) => (stopForDiets({ category: s.category, name: s.name, tip }, ['Vegan'], lang) as any).tip))
+    const left = stops.filter((s) => s.category !== 'food').flatMap((s) => Object.entries(s.tips_i18n).map(([lang, tip]) => (stopForDiets({ category: s.category, name: s.name, tip, source_block_id: 'SYNTH' }, ['Vegan'], lang) as any).tip))
       .filter((tip) => /pork|chicken|sashimi|seafood|beef|dakgangjeong|돼지|닭강정|순대|(^| )회 |黒豚|刺身|スンデ|猪肉|海鲜|生鱼片|炸鸡|ramen|라면|맥주|ラーメン|ビール|泡面|啤酒|ニラパン|아이스크림|ice cream|アイス|冰淇淋|황남빵|皇南パン|黄南面包/i.test(tip || ''));
     expect(left).toEqual([]);
   });
 
   it('음식 이야기가 아닌 문장과 산행 안내는 남긴다', () => {
-    const stop = { category: 'nature', name: '합성대피소', tip: 'Summit cutoff (must pass by 12:30 PM). Lunch break here. 1.2km to the top.' };
+    const stop = { category: 'nature', name: '합성대피소', source_block_id: 'SYNTH', tip: 'Summit cutoff (must pass by 12:30 PM). Lunch break here. 1.2km to the top.' };
     expect(stopForDiets(stop, ['Vegan'], 'en').tip).toBe('Summit cutoff (must pass by 12:30 PM). 1.2km to the top.');
   });
 
@@ -153,14 +171,16 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
       const walk = (v: any) => Object.entries(v).forEach(([k, x]) => { if (x && typeof x === 'object') walk(x); else if (keys.includes(k.toLowerCase())) labels.push(String(x)); });
       walk(JSON.parse(readFileSync(`src/i18n/locales/${lang}.json`, 'utf8')));
       expect(labels.length, lang).toBeGreaterThanOrEqual(keys.length);
-      for (const label of labels) expect(stopForDiets({ category: 'shopping', name: '합성거리', tip: `${label}!` }, ['Vegan'], lang), `${lang} ${label}`).not.toHaveProperty('tip');
+      for (const label of labels) expect(stopForDiets({ category: 'shopping', name: '합성거리', source_block_id: 'SYNTH', tip: `${label}!` }, ['Vegan'], lang), `${lang} ${label}`).not.toHaveProperty('tip');
     }
   });
 
-  it('출국 쇼핑 안내와 만드는 중인 날에서도 음식 이야기를 뺀다', () => {
+  it('출국 쇼핑 글과, 만드는 중인 날의 식당과 글을 숨긴다', () => {
     const plan = { input: { dietaryRestrictions: ['Halal'] }, itinerary: { departure_guide: { airport: 'ICN', last_minute_shopping: 'Grab beef jerky at duty free. K-beauty near gate 28.' }, days: [] } };
-    expect(itineraryForGuest(plan, 'en').departure_guide).toEqual({ airport: 'ICN', last_minute_shopping: 'K-beauty near gate 28.' });
+    expect(itineraryForGuest(plan, 'en').departure_guide).toEqual({ airport: 'ICN' });
     expect(plan.itinerary.departure_guide.last_minute_shopping).toContain('beef');
+    const arrive = { ...plan, itinerary: { arrival_guide: { airport: 'ICN', steps: [{ step: 1, title: 'Bus', description: 'Buy a T-money card. Grab fried chicken first.' }] }, days: [{ day: 1, tweak_notes: 'Try dakhanmari', stops: [] }] } };
+    expect(itineraryForGuest(arrive, 'en')).toEqual({ arrival_guide: { airport: 'ICN', steps: [{ step: 1, title: 'Bus', description: 'Buy a T-money card.' }] }, days: [{ day: 1, stops: [] }] });
     expect(readFileSync('src/pages/PlanDetailPage/components/OutroSlide.tsx', 'utf8')).toMatch(/itineraryForGuest\(plan, language\)/);
     expect(readFileSync('api/_ai_core/geminiPipeline.js', 'utf8')).toMatch(/'itinerary\.days': unfinishedDaysForDiets\(partial\.days, dietary\)/);
     // 확인 전 식당은 이름과 주소도 만드는 중 화면에 나오지 않는다.
@@ -170,7 +190,7 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
   });
 
   it('비꼼(皮肉)과 돌고래(海豚)는 음식이 아니라 남긴다', () => {
-    for (const tip of ['歴史の皮肉。', '展有海豚标本。', '适合野餐。', '韩国名汤。', '양 먹이 주기.', 'ジャパンのパンダ。', 'パンソリの公演。']) expect(stopForDiets({ category: 'culture', name: '합성박물관', tip }, ['Vegan'], 'ja').tip).toBe(tip);
+    for (const tip of ['歴史の皮肉。', '展有海豚标本。', '适合野餐。', '韩国名汤。', '양 먹이 주기.', 'ジャパンのパンダ。', 'パンソリの公演。']) expect(stopForDiets({ category: 'culture', name: '합성박물관', source_block_id: 'SYNTH', tip }, ['Vegan'], 'ja').tip).toBe(tip);
   });
 
   // 제목은 낱말로 고르지 않는다 — "Hanwoo" 가 소고기인 줄 목록이 몰라 옛 비건 일정의 제목과 PDF 에 저녁 추천으로 남았다.

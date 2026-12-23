@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { projectPublicPlan } from '@/lib/publicPlanProjection.js';
+import { itineraryForGuest } from '../../../api/_shared/diet-dishes.js';
 import type { PlanDocument, SetPlanFn } from './types';
 
 // 2026-10-26: 3 — api/translate-plan.js TRANSLATOR_VERSION 과 같이(고정 안내 번역 처리 변경 → v2 캐시 재번역).
@@ -75,6 +76,8 @@ export function useAutoTranslate(
       source,
       itinerary: publicView ? (projectPublicPlan(source) as PlanDocument).itinerary : source.itinerary,
     };
+    // 식이 손님: 거른 글만 번역에 보낸다. 원문을 번역하면 한국어에서 걸러질 음식 이름이 번역문에서 모르는 이름으로 살아난다.
+    const toTranslate = publicView ? original.itinerary : itineraryForGuest(source, originalLang);
     const controller = new AbortController();
     const generation = requestRef.current.generation;
     requestRef.current.controller = controller;
@@ -110,7 +113,7 @@ export function useAutoTranslate(
         // Without a fingerprint the cache is neither read nor written; translation still runs.
         let sourceFingerprint: string | null = null;
         if (allowCache && planId) {
-          sourceFingerprint = await translationSourceFingerprint(originalLang, original.itinerary);
+          sourceFingerprint = await translationSourceFingerprint(originalLang, toTranslate);
           if (!isCurrent()) return;
         }
         if (sourceFingerprint) {
@@ -135,7 +138,7 @@ export function useAutoTranslate(
         const response = await fetch('/api/translate-plan', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ plan: original.itinerary, targetLang: language }),
+          body: JSON.stringify({ plan: toTranslate, targetLang: language }),
           signal: controller.signal,
         });
         if (!isCurrent()) return;

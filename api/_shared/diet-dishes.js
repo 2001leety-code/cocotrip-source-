@@ -136,8 +136,8 @@ const FOOD_PLACES = ['food', 'restaurant', 'cafe', 'dessert', 'bar', 'street_foo
 const MARKET_NAME = /시장|먹자골목|야시장|\bmarket\b|市場|市场|夜市|street[_ -]?food/i;
 const isFoodPlace = (stop) => FOOD_PLACES.includes(String(stop.category || '').toLowerCase())
   || MARKET_NAME.test([stop.name, stop.display_name, stop.local_tag].filter((v) => typeof v === 'string').join(' '));
-// 그 밖의 장소(야경·공원 등)의 글에서는 음식 이야기를 하는 문장만 숨긴다. 고기 이름을 모으면 "Try Hanwoo" 처럼 모르는 이름이 샌다
-//   → 먹는다는 말이 있는 문장을 뺀다. 이름만 적힌 글을 위해 흔한 고기·생선 이름도 둔다. 입산 마감 같은 다른 문장은 남는다.
+// 그 밖의 장소(야경·공원 등)에서 모델이 쓴 글은 통째로 숨긴다(2026-12-23 운영자 결정 — 낱말 목록은 모르는 음식 이름을 늘 놓쳤다).
+//   미리 만든 코스의 글(source_block_id)만 남기고, 그 글에서도 음식 이야기를 하는 문장은 뺀다. 코스 글은 저장소에 있어 시험이 전부 읽는다.
 const FOOD_TALK = new RegExp([
   '\\b(?:eat|eats|eating|eateries|eatery|foods?|foodies?|restaurants?|breakfast|brunch|lunch|dinner|snacks?|dish|dishes|menus?|delicac(?:y|ies)|tast(?:e|es|ing|y)|cuisine|gourmet|feast|dining|dine|grill(?:ed)?|fried|stew|soup|broth|noodles?|ramen|dumplings?|skewers?|specialt(?:y|ies))\\b',
   '\\b(?:pork|beef|hanwoo|chicken|meats?|steak|bbq|barbecue|sashimi|sushi|seafood|fish|crabs?|shrimps?|prawns?|squid|octopus|eel|abalone|oysters?|clams?|lamb|mutton|duck|bacon|ham|sausages?|anchov(?:y|ies)|yukhoe|samgyeopsal|bulgogi|galbi|kalbi|jokbal|bossam|sundae|gopchang|samgyetang|dakgalbi|dakgangjeong|chimaek)\\b',
@@ -157,6 +157,12 @@ const talksAboutFood = (text) => FOOD_TALK.test(text.replace(/皮肉|筋肉|海�
 const SENTENCES = /[^.!?。！？\n]*(?:[.!?](?!\s|$)[^.!?。！？\n]*)*(?:[.!?。！？\n]+\s*|$)/g;
 /** @param {string} text @returns {string} 음식 이야기를 뺀 나머지 문장 */
 const withoutFoodTalk = (text) => (text.match(SENTENCES) || []).filter((part) => part && !talksAboutFood(part)).join('').trim();
+const WRITTEN_FIELDS = ['tip', 'tip_en', 'description', 'reason', 'personalization_reasoning', 'entry_fee_note', 'reservation_note'];
+// 모델 응답 틀(PLAN_RESPONSE_SCHEMA)에 없는 칸이라 서버만 적는다: 미리 만든 코스, 출국 공항 칸, 서버가 넣은 숙소 칸.
+const isServerWritten = (stop) => Boolean(stop.source_block_id || stop._departure_airport_stop || stop._self_healed);
+// 코스 칸의 고른 이유는 모델의 한마디(tweak_notes)가 덮을 수 있다 → 정해진 문구만 남긴다.
+const COURSE_REASON = /^Pre-curated /;
+const PLAIN_TAGS = ['Local Pick', 'Hidden Gem', 'Blue Ribbon'];
 // 서버가 팁 끝에 붙이는 안내 — 붙인 문장을 같은 이름의 칸에도 적어 둔다.
 const SERVER_NOTE_FIELDS = ['arrival_rest_note', 'breakfast_note', 'departure_meal_note', 'revisit_note'];
 
@@ -175,15 +181,18 @@ export function stopForDiets(stop, diets, language = 'en') {
   /** @type {any} */
   const out = { ...stop };
   delete out.recommended_items;
-  for (const field of ['entry_fee_note', 'reservation_note']) if (typeof out[field] === 'string') out[field] = withoutFoodTalk(out[field]);
   const notesIn = (text) => SERVER_NOTE_FIELDS.map((field) => out[field]).filter((note) => typeof note === 'string' && note && text.includes(note));
   if (!isFoodPlace(out)) {
-    for (const field of ['tip', 'tip_en', 'description', 'reason', 'personalization_reasoning']) {
-      if (typeof out[field] !== 'string' || !talksAboutFood(out[field])) continue;
+    const own = isServerWritten(out);
+    for (const field of WRITTEN_FIELDS) {
+      if (typeof out[field] !== 'string') continue;
       const notes = notesIn(out[field]);
-      const kept = [withoutFoodTalk(notes.reduce((text, note) => text.replace(note, ''), out[field])), ...notes].filter(Boolean).join(' ');
+      const text = own && (field !== 'personalization_reasoning' || COURSE_REASON.test(out[field]))
+        ? withoutFoodTalk(notes.reduce((rest, note) => rest.replace(note, ''), out[field])) : '';
+      const kept = [text, ...notes].filter(Boolean).join(' ');
       if (kept) out[field] = kept; else delete out[field];
     }
+    if (!own && out.local_tag && !PLAIN_TAGS.includes(out.local_tag)) delete out.local_tag;
     return out;
   }
   const written = [out.tip, out.tip_en].filter((v) => typeof v === 'string').join(' ');
@@ -194,7 +203,7 @@ export function stopForDiets(stop, diets, language = 'en') {
   }
   const tip = [...statuses.map((status) => describeDietaryEvidence(status, language)), ...notesIn(written)].join(' ');
   if (tip) out.tip = tip; else delete out.tip;
-  for (const field of ['tip_en', 'description', 'reason']) delete out[field];
+  for (const field of ['tip_en', 'description', 'reason', 'entry_fee_note', 'reservation_note']) delete out[field];
   if (!Object.values(REPLACED_REASON).includes(out.personalization_reasoning)) delete out.personalization_reasoning;
   return out;
 }
@@ -209,10 +218,11 @@ export function unfinishedDaysForDiets(days, diets) {
     if (!day || typeof day !== 'object') return day;
     const shown = { ...day };
     delete shown.theme;
+    delete shown.tweak_notes;
     if (Array.isArray(day.stops)) {
       shown.stops = day.stops.filter((stop) => stop && typeof stop === 'object' && stop.category && !isFoodPlace(stop)).map((stop) => {
         const place = { ...stop };
-        for (const field of ['tip', 'tip_en', 'description', 'reason', 'personalization_reasoning', 'recommended_items', 'entry_fee_note', 'reservation_note']) delete place[field];
+        for (const field of [...WRITTEN_FIELDS, 'recommended_items', 'local_tag']) delete place[field];
         return place;
       });
     }
@@ -261,13 +271,20 @@ export function itineraryForGuest(plan, language = 'en') {
   const out = { ...itinerary };
   // 제목도 모델이 쓴 글이다("Seoul, Try Hanwoo for dinner"). 낱말로 고르지 않고 정해진 제목과 날짜·도시만 보인다.
   if (out.tour_title) out.tour_title = tripTitleForGuest(plan, language);
-  const shopping = out.departure_guide?.last_minute_shopping;
-  if (typeof shopping === 'string') out.departure_guide = { ...out.departure_guide, last_minute_shopping: withoutFoodTalk(shopping) };
+  if (out.departure_guide && typeof out.departure_guide === 'object') {
+    out.departure_guide = { ...out.departure_guide };
+    delete out.departure_guide.last_minute_shopping; // 출국 쇼핑 글도 모델이 쓴다
+  }
+  if (Array.isArray(out.arrival_guide?.steps)) {
+    // 공항 길 안내는 남기고, 그 안의 음식 이야기 문장만 뺀다.
+    out.arrival_guide = { ...out.arrival_guide, steps: out.arrival_guide.steps.map((step) => (typeof step?.description === 'string' ? { ...step, description: withoutFoodTalk(step.description) } : step)) };
+  }
   if (Array.isArray(out.days)) {
     out.days = out.days.map((day) => {
       if (!day || typeof day !== 'object') return day;
       const shown = { ...day };
       delete shown.theme;
+      delete shown.tweak_notes;
       if (Array.isArray(day.stops)) shown.stops = day.stops.map((stop) => stopForDiets(stop, diets, language));
       return shown;
     });
