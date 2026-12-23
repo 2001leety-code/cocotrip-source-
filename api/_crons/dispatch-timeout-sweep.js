@@ -44,6 +44,7 @@ export default async function handler(req, res) {
       adminBotToken: process.env.TELEGRAM_ADMIN_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN,
       adminChatId: process.env.TELEGRAM_CHAT_ID,
       maxBatch: 50,
+      wipeBatch: 50,
     });
     const offers = await sweepOffers();
     console.log('[cron:dispatch-timeout-sweep] result:', result, 'offers:', offers);

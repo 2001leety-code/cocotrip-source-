@@ -43,7 +43,7 @@ function makeWorld(initial: Record<string, any>, onTxGet?: (id: string) => void)
     };
   }
   // 쿼리 시점에 status==='sent' 인 doc 들의 스냅샷 (sweep 이 들고 도는 stale 목록 재현)
-  const sentAtQuery = Object.keys(docs).filter((id) => ['sent', 'superseded'].includes(docs[id].status));
+  const sentAtQuery = Object.keys(docs).filter((id) => docs[id].status === 'sent');
   const snapDocs = sentAtQuery.map((id) => ({
     id,
     ref: makeRef(id),
@@ -85,15 +85,6 @@ describe('dispatch sweep — 비트랜잭션 expired 덮어쓰기 경합 (버그
     // 운영자 dispatch 알림 발화
     expect(notifyMock).toHaveBeenCalledTimes(1);
     expect(notifyMock.mock.calls[0][0]).toBe('dispatch');
-  });
-
-  it('재배차로 닫힌 요청(superseded)도 기사 글에서 손님 정보를 지우고, 무응답 알림은 보내지 않는다', async () => {
-    const w = makeWorld({ d1: { status: 'superseded', orderID: 'ord1', driverName: '기사B', telegramMessageId: 555, driverChatId: 111 } });
-    dbImpl = w.db;
-    expect((await sweepExpiredDispatches(OPTS)).swept).toBe(1);
-    expect(w.get('d1').status).toBe('expired');
-    expect(callBotMock.mock.calls.map((c) => c[1])).toEqual(['editMessageText', 'deleteMessage']);
-    expect(notifyMock).not.toHaveBeenCalled();
   });
 
   it('만료 직전 accept 가 먼저 커밋 → sweep 이 accepted 를 expired 로 덮지 않음', async () => {

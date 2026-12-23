@@ -14,7 +14,9 @@ const { notify, callBot } = vi.hoisted(() => ({
 vi.mock('../../api/_shared/notify.js', () => ({ notify, sendDiscord: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../../api/_shared/telegram-bot.js', () => ({ callBot }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({
-  initAdminDb: () => ({ collection: () => ({ doc: () => ({ set: async () => {}, get: async () => ({ exists: false }) }) }) }),
+  initAdminDb: () => ({
+    runTransaction: async (fn: (tx: unknown) => unknown) => fn({ get: async () => ({ exists: false }), set: (ref: { set: (d: unknown) => unknown }, d: unknown) => ref.set(d) }),
+    collection: () => ({ doc: () => ({ set: async () => {}, get: async () => ({ exists: false }) }) }) }),
 }));
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'ts' } }));
 

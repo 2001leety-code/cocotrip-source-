@@ -24,6 +24,7 @@ import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { aggregateAdminSales } from './_shared/adminSalesAggregate.js';
 import { sweepExpiredDispatches, computeExpiryDate } from './_shared/dispatch-sweep.js';
+import { recordDispatchSent } from './_shared/dispatch-wipe.js';
 import { productDisplayLabel } from './_shared/pricing.js';
 import { relayAdminReply } from './_shared/chat-relay.js';
 import { sendEmail } from './_send-email.js';
@@ -759,9 +760,8 @@ export async function handleDispatchCommand(botToken, p) {
   });
 
   // 4. dispatch_messages 로그 기록
-  const msgId = `${orderID}_${driverChatId}`;
   const sentAt = new Date();
-  await db.collection('dispatch_messages').doc(msgId).set({
+  await recordDispatchSent(db, { orderID, driverChatId, record: {
     orderID,
     driverChatId: Number(driverChatId),
     driverName: driver.name || '',
@@ -770,7 +770,7 @@ export async function handleDispatchCommand(botToken, p) {
     telegramMessageId: sent.result?.message_id || null,
     sentAt: FieldValue.serverTimestamp(),
     expiresAt: computeExpiryDate(sentAt),  // sentAt + 10분
-  });
+  } });
 
   // 5. bookings에 dispatch 기록 (아직 accepted는 아님)
   await db.collection('bookings').doc(orderID).update({

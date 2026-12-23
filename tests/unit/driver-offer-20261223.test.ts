@@ -199,13 +199,17 @@ describe('수락', () => {
     const { seen } = (await w.call('view', w.tokens[0], late)).result;
     // 김기사가 텔레그램으로 먼저 수락. 이기사 링크 기록은 아직 sent 다
     w.db.docs.set('bookings/ORD-1', { v: 9, data: { ...BOOKING, dispatchStatus: 'accepted', driver: '김기사', dispatchedDriverId: 111, acceptedAt: { toMillis: () => NOW } } });
-    w.db.docs.set('dispatch_messages/ORD-1_111', { v: 1, data: { orderID: 'ORD-1', status: 'accepted' } });
+    w.db.docs.set('dispatch_messages/ORD-1_111', { v: 1, data: { orderID: 'ORD-1', status: 'accepted', telegramMessageId: 7, extraMessageIds: [8] } });
     w.db.docs.set('dispatch_messages/ORD-1_222', { v: 1, data: { orderID: 'ORD-1', status: 'sent' } });
     const again = await createDriverOffers({ db: w.db, FieldValue, payKrw: 88_000, orderID: 'ORD-1', drivers: [{ name: '박기사', phone: PHONE.박기사 }], replace: dispatchKey(w.booking()), origin: 'https://x.test', nowMs: NOW + MIN });
     expect(again.ok).toBe(true);
     const answer = await w.call('accept', w.tokens[0], late, seen, NOW + 2 * MIN);
     expect([answer.result, answer.changed]).toEqual([{ state: 'taken' }, '']);
-    expect(['ORD-1_111', 'ORD-1_222'].map((id) => w.db.docs.get(`dispatch_messages/${id}`)!.data.status)).toEqual(['accepted', 'superseded']); // 기사 글에 남은 손님 정보는 dispatch-sweep 이 지운다
+    // 수락했던 기사 글의 손님 정보도 dispatch-sweep 이 지운다(dispatch-wipe-20261223.test.ts)
+    expect(['ORD-1_111', 'ORD-1_222'].map((id) => w.db.docs.get(`dispatch_messages/${id}`)!.data)).toEqual([
+      { orderID: 'ORD-1', telegramMessageId: 7, status: 'expired', closedReason: 'REPLACED', extraMessageIds: [], wipePending: true, wipeIds: [7, 8], wipeSinceMs: NOW + MIN },
+      { orderID: 'ORD-1', status: 'expired', closedReason: 'REPLACED', extraMessageIds: [] },
+    ]);
     // 기록이 어떤 까닭으로 sent 로 남아 있어도 앞 차수의 링크는 수락되지 않는다
     for (const [path, doc] of w.db.docs) if (path.startsWith('driver_offers/') && doc.data.driverName === '최기사') doc.data.status = 'sent';
     expect((await w.call('view', w.tokens[1], secret(), '', NOW + 2 * MIN)).result).toEqual({ state: 'taken' });

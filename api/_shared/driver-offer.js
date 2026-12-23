@@ -24,6 +24,7 @@ import { isMeetingPointBooking, isNoRideBooking, MEETING_POINT, MEETING_POINT_TI
 import { concertVanDriverLines, isConcertVanReturn } from './concert-van.js';
 import { customerDropoffLabel } from './place-labels.js';
 import { dispatchArea } from './dispatch-area.js';
+import { needsRelease, releasePatch } from './dispatch-wipe.js';
 import { DRIVER_PAY_RECORDS, payText, validPayKrw } from './driver-pay.js';
 import { isMultiDay, rideAddress, rideAsk, rideFlight, rideGuest, rideMessenger, rideMissing, rideNotes, ridePhone, rideProduct, rideView, tripArea } from './driver-ride-notes.js';
 import { isCalendarDate, tourDateEndKstMs } from './calendar-date.js';
@@ -179,8 +180,8 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
       });
       // 앞 기사님이 수락한 금액은 지우지 않고, 풀린 때만 적는다
       if (booking.dispatchOfferId) tx.set(db.collection(DRIVER_PAY_RECORDS).doc(booking.dispatchOfferId), { releasedAtMs: nowMs }, { merge: true });
-      // 앞 차수에 보낸 텔레그램 요청도 닫는다. 아직 답하지 않은 글로 옛 배차를 수락하지 못하게.
-      for (const doc of telegram.docs) if (doc.data().status === 'sent') tx.update(doc.ref, { status: 'superseded' }); // 기사 글은 dispatch-sweep 이 지운다
+      // 앞 차수의 텔레그램 요청도 닫는다. 답하지 않은 글로는 수락하지 못하고, 수락했던 기사 글의 손님 정보는 dispatch-sweep 이 지운다.
+      for (const doc of telegram.docs) if (needsRelease(doc.data())) tx.update(doc.ref, releasePatch(doc.data(), nowMs));
     }
     const expiresAtMs = nowMs + minutes * 60_000;
     const { date, lastDay: until, time, from, to } = offerSummary(booking, extraDays);
