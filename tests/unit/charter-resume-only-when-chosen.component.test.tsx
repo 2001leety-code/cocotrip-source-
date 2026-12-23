@@ -277,16 +277,6 @@ describe('차터 이어하기 창 — 고른 것이 있을 때만', () => {
       expect(localStorage.getItem(KEY)).toBeNull();
     });
 
-    it('단계만 옮기면 저장 시각은 그대로다', () => {
-      const ts = almostExpired();
-      open();
-      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-      wait();
-      expect(saved()?.step).toBe(2);
-      expect(storedTs()).toBe(ts);
-    });
-
     it('앞선 시계로 찍힌 저장본은 나이를 알 수 없어 지운다', () => {
       localStorage.setItem(KEY, JSON.stringify({ values: { state: { ...INITIAL_WIZARD_STATE, origin: 'ICN' }, manualKm: null }, step: 1, ts: Date.now() + 48 * 60 * MIN }));
       open();

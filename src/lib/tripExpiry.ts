@@ -4,8 +4,7 @@ import { useEffect } from 'react';
 
 export const TRIP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-/** 시계가 앞서 있던 기기에서 찍힌 시각(지금보다 1분 넘게 뒤)은 나이를 알 수 없다 → 지난 것으로 본다. */
-export const isTripExpired = (at: number, now = Date.now()): boolean => now - at > TRIP_MAX_AGE_MS || at - now > 60_000;
+const isTripExpired = (at: number): boolean => Date.now() - at > TRIP_MAX_AGE_MS;
 
 /**
  * 화면을 열어 둔 채 기한이 지나면 onExpire 를 한 번 부른다. 컴퓨터가 잠들었다 깨도, 누르기 전에 먼저 본다.

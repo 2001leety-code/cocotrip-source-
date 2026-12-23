@@ -4,7 +4,7 @@
 import React, { Suspense, useState } from 'react';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { INITIAL_WIZARD_STATE } from '../../src/components/charter/types';
 import type { WizardState } from '../../src/components/charter/types';
@@ -41,7 +41,7 @@ const TYPED: WizardState = {
   destinationCustom: 'Fixture Road 2', destName: 'Fixture Office', destAddress: 'Fixture Road 2', destLat: 35.1, destLng: 129.1,
   customerName: 'FIXTURE GUEST', customerLastName: 'FIXTURE', customerFirstName: 'GUEST', customerPhone: '+82 1012345678',
   customerEmail: 'guest@example.test', customerMessenger: 'LINE: fixture_id', meetingPlace: 'Fixture Hotel', notes: 'Fixture note',
-  flightArrivalTime: '09:15', airport: { terminal: 'T1', flightNumber: 'ZZ001', luggage: { large: 2 } },
+  flightArrivalTime: '09:15', flightArrivalFor: 'ZZ001', flightArrivalTyped: true, airport: { terminal: 'T1', flightNumber: 'ZZ001', luggage: { large: 2 } },
 };
 
 const CHANGED_AT = Date.now() - 23 * 60 * 60 * 1000;
@@ -111,6 +111,16 @@ describe('결제 화면에서 "수정"', () => {
     expect(stored).toContain('"origin":"ICN"');
     expect((JSON.parse(stored) as { ts: number }).ts).toBe(CHANGED_AT);
     expect(Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!)).join()).not.toMatch(/fixture|guest@|1012345678|ZZ001|09:15|35\.1/i);
+  });
+
+  it('단계만 옮기면 저장 시각은 그대로다 — 손님이 값을 바꾼 때부터 24시간만 남는다', async () => {
+    render(<MemoryRouter><Suspense fallback={null}><Page start={TYPED} /></Suspense></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await screen.findByPlaceholderText('you@email.com');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    const stored = () => JSON.parse(localStorage.getItem('cocotrip:wizard:charter') || '{}') as { step?: number; ts?: number };
+    await waitFor(() => expect(stored().step).toBe(4), { timeout: 5000 });
+    expect(stored().ts).toBe(CHANGED_AT);
   });
 
   it('페이지 배선: "수정"은 적은 값을 위저드에 돌려준다', () => {

@@ -33,7 +33,7 @@ import {
   useWizardPersistence,
   clearWizardSnapshot,
 } from '@/hooks/useWizardPersistence';
-import { isTripExpired, useTripExpiry } from '@/lib/tripExpiry';
+import { useTripExpiry } from '@/lib/tripExpiry';
 import { ResumeWizardModal } from '@/components/ResumeWizardModal';
 import { VEHICLE_TYPES } from '@/data/charterPricing';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
@@ -186,7 +186,8 @@ function loadCharterSnapshot() {
   clearWizardSnapshot('charter_paused');
   const snap = loadWizardSnapshot<CharterSnapshotValues>('charter');
   if (!snap) return null;
-  if (isTripExpired(snap.ts)) { clearWizardSnapshot('charter'); return null; }
+  // 시계가 앞서 있던 기기에서 찍힌 저장본(지금보다 1분 넘게 뒤)은 나이를 알 수 없다 → 지난 것으로 본다. 기한이 지난 것은 loadWizardSnapshot 이 지운다.
+  if (snap.ts - Date.now() > 60_000) { clearWizardSnapshot('charter'); return null; }
   // 손님 정보를 뺀 뒤에 본다 — 주소로 찾은 곳만 골랐던 저장본은 이어 갈 것이 남지 않는다.
   const stored = snap.values && snap.values.state;
   // 편명 칸이 있는 저장본은 2026-12-23 전 것이다(적었다 지웠으면 ''). 터미널을 손님이 골랐는지 조회가 골랐는지 몰라 다시 고르게 한다.

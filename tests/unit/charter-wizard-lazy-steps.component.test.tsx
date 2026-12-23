@@ -167,6 +167,7 @@ describe('CharterWizard deferred steps', () => {
       expect.objectContaining({ customerName: 'Fixture Guest', origin: 'SEL_METRO' }),
       { termsAgreed: true, marketingConsent: false, guardian: null }, // 2026-11-22: 아이 0명 → 보호자 동의 기록 없음
       null, // 손으로 넣은 거리 없음 (2026-12-23 결제 화면에서 돌아올 때 되돌려 준다)
+      expect.any(Number), // 마지막으로 값을 바꾼 때 — 결제 화면도 24시간을 이어 센다
     );
   });
   it.each([
