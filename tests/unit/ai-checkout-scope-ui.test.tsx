@@ -110,6 +110,28 @@ describe('AI-only verified-final source and checkout boundary', () => {
     expect(await screen.findByText('QR PANEL')).toBeInTheDocument();
     expect(opened).toHaveBeenCalledTimes(1);
   });
+  it('asks right before a payment starts: refused = no order and no QR, allowed = goes on', async () => {
+    let answer = false; const started = vi.fn(); const opened = vi.fn(); const confirmStart = vi.fn(async () => answer);
+    route({ '/api/createPaypalOrder': () => ({ ok: false, error: 'synthetic' }) });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<PayPalBookingButton productType="ai-planner-full" passengers={1} priceKRW={1} lang="en" canStartAiCheckout={()=>true} onVerifiedPayPalFinal={()=>true} confirmStart={confirmStart} onAiCheckoutStarted={started} onQrOpened={opened} p={{paypalBookBtn:'Book now'}}/>);
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(confirmStart).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Book now')).toBeEnabled();
+    expect(mocks.authFetch).not.toHaveBeenCalled(); expect(started).not.toHaveBeenCalled();
+    answer = true;
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(mocks.authFetch).toHaveBeenCalledTimes(1));
+    expect(started).toHaveBeenCalledTimes(1);
+    answer = false;
+    fireEvent.click(await screen.findByText(/^Pay via QR/));
+    await waitFor(() => expect(confirmStart).toHaveBeenCalledTimes(3));
+    expect(opened).not.toHaveBeenCalled(); expect(screen.queryByText('QR PANEL')).toBeNull();
+    answer = true;
+    fireEvent.click(screen.getByText(/^Pay via QR/));
+    expect(await screen.findByText('QR PANEL')).toBeInTheDocument();
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
   it('a short wait offers no QR transfer and its message goes when the wait ends', () => {
     const view = (wait?: string) => <PayPalBookingButton productType="ai-planner-full" passengers={1} priceKRW={1} lang="en" canStartAiCheckout={()=>!wait} onVerifiedPayPalFinal={()=>true} aiCheckoutBlockedMessage="Check existing order" checkoutWaitMessage={wait} p={{paypalBookBtn:'Book now'}}/>;
     const mounted = render(view('Please wait'));
