@@ -174,12 +174,13 @@ describe('견적 = 웹 손님 화면 총액', () => {
       expect(spec.airport_transfer_prices[zone.fare].priceKRW).toBe(spec.distance_matrix[`${airport}→${key.toUpperCase()}`].priceKRW);
       for (const word of [...zone.words, '수원역']) for (const vehicle of Object.keys(VEHICLE)) for (const pickupTime of ['10:00', '23:30']) {
         const want = web({ service: 'airport_transfer', destinationKey: zone.fare, vehicle, pickupTime });
-        expect(krw({ 출발: AIRPORT_KO[airport], 도착: word, 차종: VEHICLE[vehicle], 시각: pickupTime }), `${word} ${vehicle}`).toBe(want);
-        expect(krw({ 출발: word, 도착: AIRPORT_KO[airport], 차종: VEHICLE[vehicle], 시각: pickupTime })).toBe(want);
+        expect(krw({ 출발: AIRPORT_KO[airport], 도착: word, 차종: VEHICLE[vehicle], 시각: pickupTime, 메모: '' }), `${word} ${vehicle}`).toBe(want);
+        expect(krw({ 출발: word, 도착: AIRPORT_KO[airport], 차종: VEHICLE[vehicle], 시각: pickupTime, 메모: '' })).toBe(want);
       }
     }
-    for (const 도착 of ['수원역', '경기 수원', '경기도 수원시']) expect(krw({ 출발: '김포공항', 도착 }), 도착).toBe(117_000);
-    for (const 도착 of ['수원 용인', '강남 수원', '용인', '에버랜드', '수원역 에버랜드', '수원 민속촌', '수원역 가평', '수원 화성 남이섬', '수원 화성', '수원 노보텔', '수원역 광교호수공원 동탄']) expect(krw({ 출발: '김포공항', 도착 }), 도착).toBeNull();
+    for (const 도착 of ['수원역', '경기 수원', '경기도 수원시']) expect(krw({ 출발: '김포공항', 도착, 메모: '' }), 도착).toBe(117_000);
+    for (const 도착 of ['수원 용인', '강남 수원', '용인', '에버랜드', '수원역 에버랜드', '수원 민속촌', '수원역 가평', '수원 화성 남이섬', '수원 화성', '수원 노보텔', '수원역 광교호수공원 동탄']) expect(krw({ 출발: '김포공항', 도착, 메모: '' }), 도착).toBeNull();
+    for (const 메모 of ['화성행궁 먼저', '광교호수공원 잠깐 구경']) expect(krw({ 출발: '김포공항', 도착: '수원', 메모 }), 메모).toBeNull();
     expect(krw({ 출발: '김해공항', 도착: '수원' })).toBeNull();
   });
 

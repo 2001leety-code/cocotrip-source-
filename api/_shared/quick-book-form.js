@@ -314,6 +314,8 @@ function airportProduct(spec, data) {
   if (Object.values(AIRPORT_ZONES.ICN).filter((z) => names(wordsOf(other[0].place), z.words)).length > 1) return null;
   const zone = onlyZone(other[0].place, { ...AIRPORT_ZONES[code], ...SAME_FARE_ZONES[code] });
   const same = zone && SAME_FARE_ZONES[code] && SAME_FARE_ZONES[code][zone];
+  // 요금표에 줄이 없는 길은 두 곳만 오갈 때의 값이다. 메모에 무엇이든 적혔으면(들르는 곳일 수 있다) 운영자가 정한다.
+  if (same && String(data.notes || '').trim()) return null;
   const key = same ? same.fare : zone;
   const price = key && spec.airport_transfer_prices[key];
   return price ? { productType: `airport_${key.replace(/-/g, '_')}`, label: same ? same.label : price.name_ko } : null;

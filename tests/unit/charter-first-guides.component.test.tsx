@@ -122,6 +122,8 @@ describe('airport → lodging guide', () => {
     lang = 'ko';
     wrap(<AirportToLodgingGuide plan={{ input: { ...base, arrival_time: '23:50' } } as never} />);
     expect(screen.getByText(/7~9인승 코코트립 차량/)).toBeTruthy();
+    wrap(<AirportToLodgingGuide plan={{ input: { ...base, pax: 10, arrival_time: '23:50' } } as never} />);
+    expect(screen.getByText(/기사가 기다리는 스프린터\(최대 15명\)를 추천해요/)).toBeTruthy();
     lang = 'en';
   });
 });
