@@ -45,6 +45,10 @@ describe('일정 — 문 닫는 시간과 맞는다', () => {
     const other = { ko: /할랄·채식/, en: /halal or vegetarian/, ja: /ハラール/, zh: /清真、素食/ };
     for (const lang of LANGS) expect(at('Korean BBQ').tip![lang]).toMatch(other[lang]);
   });
+  it('저녁 자리에 "무료"라고 붙지 않는다 — 식사비 별도', () => {
+    expect(at('Korean BBQ').name.en).toMatch(/dinner/i); // 이름에 Dinner 가 있어야 화면(TourStopList mealStop)이 식사 자리로 본다
+    expect(readFileSync('src/components/tours/TourStopList.tsx', 'utf8')).toContain('/lunch|dinner|');
+  });
   it('해방촌은 빠졌고, 밥값은 손님이 낸다고 네 언어 모두 밝힌다', () => {
     const all = JSON.stringify([night.summary, night.description, night.highlights, night.stops]);
     expect(all).not.toMatch(/해방촌|Haebangchon|解放村/);
