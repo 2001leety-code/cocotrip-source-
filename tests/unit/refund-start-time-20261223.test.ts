@@ -40,7 +40,7 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({
   }),
 }));
 
-const { refundStartTime, PAGE_START } = await import('../../api/_shared/refund-start-time.js');
+const { refundStartTime, pickedOrderTime, PAGE_START } = await import('../../api/_shared/refund-start-time.js');
 const { DEFAULT_DEPARTURE_TIME } = await import('../../api/_shared/booking-cutoff.js');
 const { default: cancelHandler } = await import('../../api/cancelBooking.js');
 const { default: manageHandler } = await import('../../api/booking-manage.js');
@@ -57,8 +57,8 @@ describe('refundStartTime — 시작 시각을 정하는 순서', () => {
     ['공연 밴 귀가 = 공연 시작(pickupTime 은 일부러 빈칸)', { tourTime: '19:00', pickupTime: '', productType: 'concert_van_return' }, '19:00'],
     ['보이는 시각이 tourTime 보다 먼저 — 화면과 같은 시각으로 센다', { pickupTime: '00:00', tourTime: '14:00' }, '00:00'],
     ['거꾸로도 같다', { pickupTime: '23:55', tourTime: '09:30' }, '23:55'],
-    ['주문 때 픽업 시각은 페이지 시각보다 먼저', { orderPickupTime: '14:00', productType: 'charter_dmz' }, '14:00'],
-    ['주문 때 고정값 09:00 은 고른 시각이 아니다', { orderPickupTime: '09:00', productType: 'charter_dmz' }, '08:30'],
+    ['설악산 새 코스 = 07:30 출발', { productType: 'charter_seoraksan', pickupTime: '' }, '07:30'],
+    ['겨울 눈 새 코스 = 10:00 출발', { productType: 'charter_winter_snow' }, '10:00'],
     ['처리기가 남긴 픽업 시각', { pickupTime: '18:00', productType: 'airport_seoul_central' }, '18:00'],
     ['차터 마법사 픽업 시각', { itineraryData: { wizard: { pickupTime: '18:00' } }, productType: 'charter_transfer' }, '18:00'],
     ['투어 슬롯(메모)', { memo: slotMemo('18:00'), productType: 'charter_seoul_city' }, '18:00'],
@@ -79,7 +79,7 @@ describe('refundStartTime — 시작 시각을 정하는 순서', () => {
     const { TOURS, getTourProductType } = await import('../../src/data/tours');
     for (const tour of TOURS) {
       const code = getTourProductType(tour.id);
-      const first = tour.stops?.[0]?.time || '';
+      const first = (tour as { startTime?: string }).startTime || tour.stops?.[0]?.time || '';
       if (!code || !/^\d\d:\d\d$/.test(first)) continue;
       const fixed = (PAGE_START as Record<string, string>)[code];
       if (fixed) expect(fixed, tour.id).toBe(first);
@@ -89,6 +89,14 @@ describe('refundStartTime — 시작 시각을 정하는 순서', () => {
     expect(/TOUR_DEFAULT_PICKUP_TIME = '(\d\d:\d\d)'/.exec(dialog)![1]).toBe(DEFAULT_DEPARTURE_TIME);
     for (const m of dialog.matchAll(/pickupTime="(\d\d:\d\d)"/g)) expect(m[1]).toBe(DEFAULT_DEPARTURE_TIME);
   });
+});
+
+describe('pickedOrderTime — 주문 때 픽업 시각이 손님이 고른 시각인가', () => {
+  it.each([
+    ['18:00', 'charter_transfer', '18:00'], ['8:15', 'charter_seoul_city', '08:15'], ['14:00', 'charter_dmz', '14:00'],
+    ['09:00', 'charter_dmz', ''], ['08:30', 'charter_dmz', ''], ['18:00', 'tour_seoul_night', ''], ['07:30', 'charter_seoraksan', ''],
+    ['25:00', 'charter_transfer', ''], [undefined, 'charter_transfer', ''],
+  ])('%s · %s → "%s"', (at, product, expected) => { expect(pickedOrderTime(at, product)).toBe(expected); });
 });
 
 const ID = 'ORD-6PM';
@@ -235,12 +243,68 @@ describe('날짜 변경 단추 = 서버가 실제로 받아 주는 예약만', (
     expect(await call(manageHandler, 'POST', '/api/booking-manage', { manageToken })).toMatchObject({ status: 200, json: { data: { canRefund: true, canModify: false, dateChangeByContact: true } } });
   });
 
+  it('내 예약: 좌석 기록을 못 읽으면 전세차만 단추, 나이트투어는 문의 안내', async () => {
+    vi.setSystemTime(kst('2027-01-14T10:00:00'));
+    for (const [productType, movable] of [['tour_seoul_night', false], ['charter_transfer', true]] as const) {
+      const doc = base({ productType, pickupTime: '18:00' });
+      const real = createFakeFirestore({ [PATH]: doc });
+      db = { ...real, collection: (name: string) => (name === 'paypal_order_snapshots'
+        ? { doc: () => ({ get: async () => { throw new Error('read failed'); } }) } : real.collection(name)) } as any;
+      memberDocs.list = [{ id: ID, data: () => doc }];
+      expect((await call(myBookingsHandler, 'GET', '/api/my-bookings')).json.data.bookings[0]).toMatchObject({ canRefund: true, canModify: true, canChangeDate: movable });
+    }
+  });
+
   it('기한이 지나면 문의 안내도 없다', async () => {
     const { createBookingManageToken } = await import('../../api/_shared/booking-manage-token.js');
     vi.setSystemTime(kst('2027-01-14T18:01:00'));
     db = createFakeFirestore({ [PATH]: base({ productType: 'tour_seoul_night', userEmail: '', uid: null }) });
     const manageToken = createBookingManageToken({ orderID: ID, version: 0, paypalEnvironment: 'live', deployment: 'production', tourDate: TOUR_DATE }).token;
     expect((await call(manageHandler, 'POST', '/api/booking-manage', { manageToken })).json.data).toMatchObject({ canModify: false, dateChangeByContact: false });
+  });
+});
+
+// Astra 2026-12-23 2차 꼭 1: 로그인 없이 결제하고 나중에 가입한 손님 — 목록에는 뜨지만 서버는 이 계정의 취소·변경을 거절한다.
+describe('로그인 없이 결제한 예약을 가입한 계정에서 볼 때', () => {
+  it.each<[string, any, string]>([
+    ['게스트 결제 = 확인 메일 링크', { userEmail: '', uid: null }, 'link'],
+    ['전화로 가입한 회원이 결제(링크가 없는 예약) = 문의', { userEmail: '', uid: 'phone-user' }, 'contact'],
+    ['다른 회원이 이 사람의 PayPal 로 결제 = 문의', { userEmail: 'someone-else@example.com' }, 'contact'],
+  ])('%s: 단추 없음, 서버 답과 같다', async (_name, over, contactNote) => {
+    vi.setSystemTime(kst('2027-01-14T10:00:00'));
+    const doc = base({ pickupTime: '18:00', ...over });
+    db = createFakeFirestore({ [PATH]: doc });
+    memberDocs.list = [{ id: ID, data: () => doc }];
+    expect((await call(myBookingsHandler, 'GET', '/api/my-bookings')).json.data.bookings[0])
+      .toMatchObject({ canRefund: false, canModify: false, ownBooking: false, contactNote });
+    expect((await call(modifyHandler, 'POST', '/api/modifyBooking', { bookingID: ID, changes: { memo: 'x' } })).status).toBe(403);
+    expect((await call(cancelHandler, 'POST', '/api/cancelBooking', { bookingID: ID, reason: 'x' })).status).toBe(403);
+    vi.setSystemTime(kst('2027-01-14T18:01:00'));
+    expect((await call(myBookingsHandler, 'GET', '/api/my-bookings')).json.data.bookings[0]).toMatchObject({ contactNote: '', windowClosesInMs: null });
+  });
+
+  it.each<[string, any, any]>([
+    ['QR 송금을 사람이 확인한 예약(결제 번호 자리에 예약번호)', { captureID: 'CT-1', provider: 'paypal-manual' }, { canRefund: false, canModify: true, contactNote: 'contact' }],
+    ['QR 송금이지만 PayPal 거래 번호가 있는 예약', { captureID: '7AB12345CD678901E', provider: 'paypal-manual' }, { canRefund: true, canModify: true, contactNote: '' }],
+    ['옛 Braintree 예약', { provider: 'braintree' }, { canRefund: false, contactNote: 'contact' }],
+  ])('본인 예약 · %s', async (_name, over, expected) => {
+    vi.setSystemTime(kst('2027-01-14T10:00:00'));
+    const doc = base({ pickupTime: '18:00', ...over });
+    db = createFakeFirestore({ [PATH]: doc });
+    memberDocs.list = [{ id: ID, data: () => doc }];
+    expect((await call(myBookingsHandler, 'GET', '/api/my-bookings')).json.data.bookings[0]).toMatchObject({ ownBooking: true, ...expected });
+  });
+});
+
+describe('windowClosesInMs — 화면이 기한에 맞춰 닫을 남은 시간', () => {
+  it('저녁 6시 투어: 32시간 전에 8시간 남음 · 정각 0 · 지나면 null', async () => {
+    const doc = base({ pickupTime: '18:00' });
+    memberDocs.list = [{ id: ID, data: () => doc }];
+    for (const [at, left] of [['2027-01-14T10:00:00', 8 * 3_600_000], ['2027-01-14T18:00:00', 0], ['2027-01-14T18:01:00', null]] as const) {
+      vi.setSystemTime(kst(at));
+      db = createFakeFirestore({ [PATH]: doc });
+      expect((await call(myBookingsHandler, 'GET', '/api/my-bookings')).json.data.bookings[0].windowClosesInMs).toBe(left);
+    }
   });
 });
 

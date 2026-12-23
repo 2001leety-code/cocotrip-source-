@@ -6,7 +6,7 @@
  * 가짜 Firestore·가짜 환불 — 실제 PayPal·메일 없음.
  */
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../src/i18n/locales/en.json';
@@ -103,6 +103,29 @@ describe('/booking/manage — a 6 PM tour', () => {
     expect(await screen.findByText(en.bookingDateChange.bdcErrNoSeatRecord)).toBeTruthy();
     expect(screen.getByRole('button', { name: copy.bmCancelCta })).toBeTruthy();
     expect(screen.queryByRole('button', { name: en.bookingDateChange.bdcButton })).toBeNull();
+  });
+
+  it('left open past the deadline: the buttons and the 100% promise go away by themselves, also in the open dialog', async () => {
+    open('2027-01-14T17:59:00');
+    fireEvent.click(await screen.findByRole('button', { name: copy.bmCancelCta }));
+    expect(await screen.findByText(copy.bmConfirmBody.replace('{percent}', '100'))).toBeTruthy();
+    vi.setSystemTime(new Date('2027-01-14T18:00:01+09:00'));
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(screen.queryByText(copy.bmConfirmBody.replace('{percent}', '100'))).toBeNull();
+    expect((screen.getByRole('button', { name: copy.bmConfirmCta }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getAllByText(copy.bmNoRefund).length).toBeGreaterThan(0);
+    expect(refundSpy).not.toHaveBeenCalled();
+  });
+
+  it('clicked after the deadline before the screen noticed: nothing is sent, the latest status is loaded', async () => {
+    open('2027-01-14T17:59:00');
+    fireEvent.click(await screen.findByRole('button', { name: copy.bmCancelCta }));
+    const confirm = await screen.findByRole('button', { name: copy.bmConfirmCta });
+    vi.setSystemTime(new Date('2027-01-14T18:00:01+09:00'));
+    fireEvent.click(confirm);
+    expect(await screen.findByText(copy.bmCancelConflict)).toBeTruthy();
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/cancelBooking')).toHaveLength(0);
+    expect(refundSpy).not.toHaveBeenCalled();
   });
 
   it('23 hours 59 minutes before: no buttons, the no-refund line instead', async () => {

@@ -12,7 +12,8 @@ vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn() }));
 vi.mock('../../api/_shared/user-auth.js', () => ({
   verifyUserToken: vi.fn(async () => ({ ok: true, email: 'member@example.invalid' })),
 }));
-vi.mock('../../api/_shared/booking-access.js', () => ({
+vi.mock('../../api/_shared/booking-access.js', async (original) => ({
+  ...(await original() as object),
   AUTH_REQUIRED_MESSAGE: 'DEMO auth required',
   verifyGuestManageToken: vi.fn(() => ({ ok: true, payload: { oid: 'DEMO-ORDER-1' } })),
   matchGuestBooking: vi.fn(() => ({ ok: true })),

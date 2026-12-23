@@ -19,6 +19,7 @@ import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isNoRideBooking } from './_shared/booking-details.js';
 import { refundStartTime } from './_shared/refund-start-time.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
+import { isGuestManagedBooking, isMemberBooking } from './_shared/booking-access.js';
 import { kstDatePlusDays } from './_shared/calendar-date.js';
 import { canMoveSeat, orderSlotBindingState } from './_shared/slot-capacity.js';
 import { isCartChildBooking, loadOwnedCartBookings } from './_shared/owned-cart-bookings.js';
@@ -122,7 +123,7 @@ export default async function handler(req, res) {
         orders.forEach((s, i) => seatByBookingId.set(open[i].id, orderSlotBindingState(s)));
       }
     } catch (e) {
-      // 못 읽어도 목록은 뜬다 — 날짜 변경 단추는 그대로 두고 변경 API 가 다시 확인한다.
+      // 못 읽어도 목록은 뜬다 — 좌석 기록 없음으로 본다(전세차만 날짜 변경 단추, 나머지는 문의 안내).
       console.warn('[my-bookings] seat lookup failed (non-fatal):', e && e.message);
     }
 
@@ -133,6 +134,16 @@ export default async function handler(req, res) {
       if (!cartReadOnly && tourDate && data.status === 'CONFIRMED') {
         try { policy = evaluateRefundPolicy({ tourDate, tourTime: refundStartTime(data), tier, now }); } catch { /* ignore */ }
       }
+      // 2026-12-23: 로그인 없이 결제한 예약은 결제자 메일로 목록에 뜨지만 취소·변경·바우처 API 는 이 계정을 받지 않는다
+      //   → 단추 대신 "확인 메일 링크 또는 문의" 안내. 권한은 넓히지 않는다.
+      const ownBooking = isMemberBooking(data, userEmail);
+      const windowOpen = Boolean(policy && (policy.canRefund || policy.canModify)) && !String(data.productType || '').startsWith('ai-planner');
+      // 온라인 환불은 PayPal 결제 번호가 있어야 된다. QR 송금을 사람이 확인한 예약은 captureID 자리에 예약번호가 들어 있다 → 문의로.
+      const refundable = Boolean(data.captureID) && data.captureID !== data.bookingRef && data.provider !== 'braintree';
+      let contactNote = '';
+      if (windowOpen && !ownBooking) contactNote = isGuestManagedBooking(data) ? 'link' : 'contact';
+      else if (windowOpen && policy.canRefund && !refundable) contactNote = 'contact';
+      const closesIn = windowOpen ? Date.parse(policy.finalCancelUntil) - now.getTime() : NaN;
       return {
         id,
         bookingRef: data.bookingRef || id,
@@ -155,10 +166,15 @@ export default async function handler(req, res) {
         canceledAt: data.canceledAt || null,
         refundedAmount: data.refundedAmount || 0,
         // 실시간 정책 평가
-        canRefund: policy?.canRefund || false,
-        canModify: (policy?.canModify && !isConcertVanProduct(data.productType)) || false, // 공연 전용 밴 = 공연 날짜 고정
+        canRefund: (ownBooking && refundable && policy?.canRefund) || false,
+        canModify: (ownBooking && policy?.canModify && !isConcertVanProduct(data.productType)) || false, // 공연 전용 밴 = 공연 날짜 고정
         // false = 메모·공항은 바꿀 수 있지만 날짜는 문의로만(좌석 기록 없음).
-        canChangeDate: cartReadOnly || !seatByBookingId.has(id) || canMoveSeat(seatByBookingId.get(id), data.productType),
+        canChangeDate: cartReadOnly || canMoveSeat(seatByBookingId.get(id) || { kind: 'none' }, data.productType),
+        ownBooking: cartReadOnly || ownBooking,
+        // 기한 안인데 이 화면에서 취소할 수 없는 예약의 안내: 'link' = 확인 메일의 예약 관리 링크 · 'contact' = 문의.
+        contactNote,
+        // 기한까지 남은 시간 — 열어 둔 화면이 기한 뒤에 환불을 약속하지 않게 화면이 이만큼 뒤에 닫는다.
+        windowClosesInMs: Number.isFinite(closesIn) ? closesIn : null,
         refundPercent: policy?.refundPercent || 0,
         hoursUntilTour: policy?.hoursUntilTour ?? null,
         // 2026-05-03 P1 fix: 공항 픽업 정보 (T1/편명/수하물) — UI airportSummary에서

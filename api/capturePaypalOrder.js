@@ -202,7 +202,6 @@ export default async function handler(req, res) {
     let _snapEstimateConsent = null;
     let _snapSlotBooking = null;
     let _snapStartTime = ''; // 주문 때 정해진 시작 시각(슬롯 = 투어 문서, 그 밖 = 손님이 고른 시각)
-    let _snapPickupTime = '';
     let _snapRecoveryDigest = null;
     let _snapOwnerUid = null;
     let _snapCreatedAt = null; // 2026-12-22 (Astra 3rd/final review #1): when the order was made — a later-paid order of the same booking stops its charge
@@ -262,7 +261,6 @@ export default async function handler(req, res) {
           // 🔴 F2: 슬롯 확정의 유일한 근거. 없으면 아래에서 confirm 을 포기한다(body 로 대체 금지).
           if (_s.slotBooking) _snapSlotBooking = _s.slotBooking;
           _snapStartTime = hhmm(_s.slotBooking && _s.slotBooking.startTime) || hhmm(_s.orderStartTime) || '';
-          _snapPickupTime = hhmm(_s.orderPickupTime) || '';
           if (_s.recoveryDigest) _snapRecoveryDigest = _s.recoveryDigest;
           if (_s.createdAt) _snapCreatedAt = _s.createdAt;
           if (_s.ownerUid) _snapOwnerUid = _s.ownerUid;
@@ -1058,7 +1056,7 @@ export default async function handler(req, res) {
       tourTime: tourTime || '',
       // 2026-12-23: 환불·변경 24시간을 세는 시작 시각(한국 시간). 주문 때 정해진 시각이 먼저, 없으면 공용 규칙.
       refundStartTime: refundStartTime({
-        refundStartTime: _snapStartTime, tourTime, productType: product, itineraryData, memo, orderPickupTime: _snapPickupTime,
+        refundStartTime: _snapStartTime, tourTime, productType: product, itineraryData, memo,
         ...(_snapVan ? { pickupTime: _snapVan.pickupTime } : {}),
       }),
       // 손님·기사에게 보이는 시각도 같은 값(확정 요청의 메모가 달라도 갈라지지 않게). 고른 시각이 없으면 칸을 안 써 처리기가 정한다.

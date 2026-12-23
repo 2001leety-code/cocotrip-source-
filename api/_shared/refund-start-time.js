@@ -8,24 +8,36 @@
  *  1. refundStartTime — 결제 확정 때 예약 문서에 얼려 둔 값(아래 규칙으로 한 번 정한 것). 그 뒤 메모가 바뀌어도 그대로.
  *  2. 손님에게 보이는 시각 — 화면·메일·바우처·기사 글과 같은 읽기(pickup-time.js). 화면에 보이는 시각과 세는 시각은 늘 같다.
  *  3. tourTime — 보이는 시각이 없을 때만: 공연 전용 밴 귀가(공연 시작, pickupTime 은 일부러 빈칸)와 수동 결제 확정 길.
- *  4. orderPickupTime — 주문 때 화면이 보낸 픽업 시각(확정 요청에 일정·메모가 없을 때). 09:00 은 "안 골랐음" 고정값이라 건너뛴다.
- *  5. 투어 페이지가 시작 시각을 못 박은 상품 = 그 시각(서울 나이트투어 집합 18:00, DMZ 첫 정류지 08:30).
- *  6. 그 밖에 시각을 묻지 않는 투어 = 예약 마감이 쓰는 표준 출발 시각(booking-cutoff.js).
+ *  4. 투어 페이지가 시작 시각을 못 박은 상품 = 그 시각(PAGE_START).
+ *  5. 그 밖에 시각을 묻지 않는 투어 = 예약 마감이 쓰는 표준 출발 시각(booking-cutoff.js).
  *
- * 옛 예약(refundStartTime 없음)은 문서를 고치지 않고 읽을 때 2–6 으로 정한다. 늘 00:00 이후라 손님 기한이 짧아지는 일은 없다.
- * 🔴 4–6 은 손님에게 시각으로 보여 주지 않는다(고르지 않은 시각) — 그래서 pickupTime·tourTime 칸에 쓰지 않는다.
+ * 옛 예약(refundStartTime 없음)은 문서를 고치지 않고 읽을 때 2–5 로 정한다. 시각이 하나만 남은 예약은 전(00:00 기준)보다 기한이 짧아지지 않는다.
+ * 🔴 4–5 는 손님에게 시각으로 보여 주지 않는다(고르지 않은 시각) — 그래서 pickupTime·tourTime 칸에 쓰지 않는다.
  */
 import { DEFAULT_DEPARTURE_TIME } from './booking-cutoff.js';
 import { MEETING_POINT_TIME, productCode } from './booking-details.js';
 import { bookingPickupTime, hhmm } from './pickup-time.js';
 
-/** 상품 코드 → 투어 페이지에 나온 시작 시각. src/data/tours.ts 첫 정류지와 같은지 시험이 잠근다. */
-export const PAGE_START = { tour_seoul_night: MEETING_POINT_TIME, charter_dmz: '08:30' };
+/** 상품 코드 → 투어 페이지에 나온 시작 시각. src/data/tours.ts 의 출발 시각(없으면 첫 정류지)과 같은지 시험이 잠근다. */
+export const PAGE_START = {
+  tour_seoul_night: MEETING_POINT_TIME,
+  charter_dmz: '08:30',
+  charter_seoraksan: '07:30', // 새 코스(PR #1645) — 이 값이 없으면 09:00 부터 세어 출발 22시간 30분 전까지 환불된다
+  charter_winter_snow: '10:00',
+};
+
+/**
+ * 주문 때 화면이 보낸 마감 검사용 픽업 시각이 손님이 **고른** 시각이면 그 값, 아니면 ''.
+ * 투어 예약창은 시각을 묻지 않고 표준 출발(09:00)이나 투어 페이지 시각을 보내므로 그 둘은 고른 시각이 아니다.
+ */
+export function pickedOrderTime(pickupTime, productType) {
+  const t = hhmm(pickupTime);
+  return t && t !== DEFAULT_DEPARTURE_TIME && t !== PAGE_START[productCode({ productType })] ? t : '';
+}
 
 /** @returns {string} 언제나 유효한 "HH:MM" */
 export function refundStartTime(booking) {
   const b = booking && typeof booking === 'object' ? booking : {};
-  const ordered = hhmm(b.orderPickupTime);
   return hhmm(b.refundStartTime) || bookingPickupTime(b) || hhmm(b.tourTime)
-    || (ordered !== DEFAULT_DEPARTURE_TIME && ordered) || PAGE_START[productCode(b)] || DEFAULT_DEPARTURE_TIME;
+    || PAGE_START[productCode(b)] || DEFAULT_DEPARTURE_TIME;
 }

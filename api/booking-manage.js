@@ -64,7 +64,9 @@ export default async function handler(req, res) {
     if (!matchGuestBooking(booking, token.payload).ok) return denyAuth(res);
 
     const productType = String(booking.productType || '');
-    const policy = evaluateRefundPolicy({ tourDate: booking.tourDate, tourTime: refundStartTime(booking), tier: 'Bronze' });
+    const now = new Date();
+    const policy = evaluateRefundPolicy({ tourDate: booking.tourDate, tourTime: refundStartTime(booking), tier: 'Bronze', now });
+    const closesIn = policy.canRefund || policy.canModify ? Date.parse(policy.finalCancelUntil) - now.getTime() : NaN;
     const canRefund = Boolean(policy.canRefund)
       && booking.status === 'CONFIRMED'
       && !booking.parentOrderID
@@ -110,6 +112,8 @@ export default async function handler(req, res) {
         canRefund,
         canModify,
         dateChangeByContact: inModifyWindow && !canModify,
+        // 기한까지 남은 시간 — 열어 둔 화면이 기한 뒤에 환불을 약속하지 않게.
+        windowClosesInMs: Number.isFinite(closesIn) ? closesIn : null,
         refundPercent: canRefund ? policy.refundPercent : 0,
         hoursUntilTour: policy.hoursUntilTour,
         requiresReconciliation: bookingShowsReconciliation(booking),

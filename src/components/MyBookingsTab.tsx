@@ -15,6 +15,7 @@ import { authFetch, authDownload } from '@/lib/authFetch';
 import { toast } from 'sonner';
 import { BookingDateChangeModal } from '@/components/BookingDateChangeModal';
 import { bookingDisplayTime } from '@/lib/bookingDisplayTime';
+import { atDeadline, deadlinePassed, useDeadlineClock, withDeadline } from '@/lib/bookingDeadline';
 import '@/styles/cream-booking-manage.css';
 
 interface Booking {
@@ -40,6 +41,12 @@ interface Booking {
   canModify: boolean;
   /** false = 날짜는 온라인으로 못 옮긴다(좌석 기록 없음) — 문의 안내. 옛 응답엔 없음 = 단추. */
   canChangeDate?: boolean;
+  /** false = 로그인 없이 결제한 예약(결제자 메일로만 보임) — 이 계정으로는 취소·변경·바우처가 안 된다. */
+  ownBooking?: boolean;
+  /** 기한 안인데 여기서 취소할 수 없는 예약: 'link' = 확인 메일 링크로 · 'contact' = 문의로. */
+  contactNote?: '' | 'link' | 'contact';
+  windowClosesInMs?: number | null;
+  closesAt?: number | null;
   refundPercent: number;
   hoursUntilTour: number | null;
   // 2026-05-04: charter_custom_estimate booking — 사후 정산 대기 표식
@@ -53,6 +60,11 @@ interface Booking {
   };
 }
 
+function contactNoteText(note: 'link' | 'contact', language: 'ko' | 'en' | 'ja' | 'zh'): string {
+  const dc = translations[language].bookingDateChange;
+  return note === 'link' ? dc.bdcGuestPaid : dc.bdcCancelByContact;
+}
+
 type BookingLoadResult = { bookings: Booking[]; error: string | null };
 
 async function requestBookings(tier: string): Promise<BookingLoadResult> {
@@ -60,9 +72,10 @@ async function requestBookings(tier: string): Promise<BookingLoadResult> {
     // PR #418 IDOR fix: Authorization Bearer + verified email server-side.
     // body/query userEmail 더 이상 안 보냄.
     const qs = new URLSearchParams({ tier }).toString();
+    const requestedAt = Date.now();
     const res = await authFetch(`/api/my-bookings?${qs}`);
     const json = await res.json();
-    if (json.ok) return { bookings: json.data.bookings || [], error: null };
+    if (json.ok) return { bookings: ((json.data.bookings || []) as Booking[]).map((b) => withDeadline(b, requestedAt)), error: null };
     return { bookings: [], error: json.error || 'Failed to load bookings' };
   } catch (err) {
     return { bookings: [], error: err instanceof Error ? err.message : 'Network error' };
@@ -162,6 +175,9 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
   //   금액·payload·API 무변경 (표시/확인 UI만 교체).
   const [cancelTarget, setCancelTarget] = useState<Booking | null>(null);
   const [cancelReason, setCancelReason] = useState('');
+  // 기한이 지나는 순간 단추·환불 약속을 닫는다(열어 둔 화면·열어 둔 확인 창 모두).
+  const now = useDeadlineClock(bookings.map((b) => b.closesAt));
+  const refundClosedText = i18n.mbDetailRefundClosed || 'Refund window has passed. See terms for our policy.';
 
   const handleCancel = (b: Booking) => {
     setCancelReason('');
@@ -172,6 +188,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
     const b = cancelTarget;
     if (!b) return;
     setCancelTarget(null);
+    if (deadlinePassed(b)) { toast.error(refundClosedText); await load(); return; }
     setCancelingId(b.id);
     try {
       // PR #418 IDOR fix: Authorization Bearer.
@@ -182,7 +199,10 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
       });
       const json = await res.json();
       if (json.ok) await load();
-      else toast.error(json.error || 'Error');
+      else {
+        toast.error(json.code === 'NO_REFUND' ? refundClosedText : json.error || 'Error');
+        if (json.code === 'NO_REFUND') await load();
+      }
     } finally {
       setCancelingId(null);
       setCancelReason('');
@@ -237,7 +257,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
           <span className="text-white/35 text-[11px] ml-1">{i18n.mbCountNote || 'shown'}</span>
         </span>
       </div>
-      {bookings.map(b => (
+      {bookings.map((b) => atDeadline(b, now)).map(b => (
         <div
           key={b.id}
           role="button"
@@ -338,7 +358,10 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
               {/* 2026-05-03 P1 fix: 환불 가능 시간 지났을 때 명확한 안내. canRefund=false
                   + canModify=false 조합인데 status=CONFIRMED 면 정책상 거부. AI 플래너는
                   위에서 라벨 따로 노출되므로 제외. */}
-              {!b.canRefund && !b.canModify && !(b.productType || '').toString().startsWith('ai-planner') && (
+              {b.contactNote && (
+                <span className="text-[11px] text-white/60">{contactNoteText(b.contactNote, language)}</span>
+              )}
+              {!b.canRefund && !b.canModify && !b.contactNote && !(b.productType || '').toString().startsWith('ai-planner') && (
                 <span className="text-[10px] text-white/45 italic">
                   {i18n.mbRefundWindowClosed || 'Refund/modify window closed'}
                 </span>
@@ -365,7 +388,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
 
       {detailTarget && (
         <BookingDetailModal
-          booking={detailTarget}
+          booking={atDeadline(detailTarget, now)}
           language={language}
           userEmail={userEmail}
           onClose={() => setDetailTarget(null)}
@@ -428,7 +451,9 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
               <span className="text-white font-bold text-sm font-mono">{cancelTarget.bookingRef}</span>
             </div>
             <p className="text-white/80 text-sm whitespace-pre-line leading-relaxed mb-4">
-              {i18n.mbCancelConfirm(cancelTarget.refundPercent, Math.round((cancelTarget.amountKRW * cancelTarget.refundPercent) / 100).toLocaleString('ko-KR'))}
+              {deadlinePassed(cancelTarget, now)
+                ? refundClosedText
+                : i18n.mbCancelConfirm(cancelTarget.refundPercent, Math.round((cancelTarget.amountKRW * cancelTarget.refundPercent) / 100).toLocaleString('ko-KR'))}
             </p>
             <label className="block text-white/50 text-xs mb-1.5">{i18n.mbCancelReasonPrompt}</label>
             <textarea
@@ -447,8 +472,9 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
               </button>
               <button
                 type="button"
+                disabled={deadlinePassed(cancelTarget, now)}
                 onClick={() => { void confirmCancel(); }}
-                className="flex-1 py-2.5 rounded-xl text-white text-sm font-bold"
+                className="flex-1 py-2.5 rounded-xl text-white text-sm font-bold disabled:opacity-40"
                 style={{ background: 'linear-gradient(135deg, #ef4444, #dc2626)' }}
               >
                 {i18n.mbCancelModalConfirm}
@@ -514,7 +540,7 @@ function ModifyModal({ booking, tier, language, onClose, onSaved, onChangeDate }
         const ignored: string[] = Array.isArray(json.data && json.data.ignored) ? json.data.ignored : [];
         if (ignored.length > 0) toast(dc.bdcIgnored.replace('{fields}', ignored.join(', ')));
         await onSaved();
-      } else setErr(json.error || i18n.modifyNetworkError);
+      } else setErr(json.code === 'MODIFY_WINDOW_CLOSED' ? dc.bdcErrWindowClosed : json.error || i18n.modifyNetworkError);
     } catch (e) {
       setErr(e instanceof Error ? e.message : i18n.modifyNetworkError);
     } finally {
@@ -618,14 +644,14 @@ function BookingDetailModal({
   const isCompleted = booking.status === 'COMPLETED';
   const readOnly = !!booking.cartReadOnly;
   const showCancelBtn = !readOnly && booking.status === 'CONFIRMED' && booking.canRefund;
-  const showRefundClosedNote = !readOnly && booking.status === 'CONFIRMED' && !booking.canRefund && !booking.canModify
+  const showRefundClosedNote = !readOnly && booking.status === 'CONFIRMED' && !booking.canRefund && !booking.canModify && !booking.contactNote
     && !(booking.productType || '').toString().startsWith('ai-planner');
   // 2026-05-04: voucher PDF 다운로드 — 취소된 booking + AI 플래너 (디지털 상품, voucher 없음)
   // 은 hide. CONFIRMED / MODIFIED / COMPLETED 모두 발급 가능 (백엔드 api/voucher.js 동일 정책).
   // PR #418 (Audit W-C2): query userEmail 매칭 → Authorization Bearer 로 전환.
   // 직접 <a href> 다운로드 시 헤더 못 보내므로 fetch+blob 패턴 (authDownload).
   const isAiPlanner = (booking.productType || '').toString().startsWith('ai-planner');
-  const showVoucherBtn = !readOnly && !isCanceled && !isAiPlanner;
+  const showVoucherBtn = !readOnly && !isCanceled && !isAiPlanner && booking.ownBooking !== false;
   const [voucherDownloading, setVoucherDownloading] = useState(false);
   const handleVoucherDownload = async () => {
     if (voucherDownloading) return;
@@ -735,6 +761,9 @@ function BookingDetailModal({
                 {' '}
                 <span className="text-emerald-400 font-semibold">{i18n.mbRefundBadge(booking.refundPercent)}</span>
               </p>
+            )}
+            {booking.contactNote && (
+              <p className="text-white/70 text-xs">{contactNoteText(booking.contactNote, language)}</p>
             )}
             {showRefundClosedNote && (
               <div className="space-y-1.5">

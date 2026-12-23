@@ -109,6 +109,53 @@ describe('MyBookingsTab — a booking whose date cannot be moved online (no seat
   });
 });
 
+describe('MyBookingsTab — a booking paid without signing in, seen from an account made later', () => {
+  it.each([['link', dc.bdcGuestPaid], ['contact', dc.bdcCancelByContact]])('no cancel, modify or voucher button; the %s line instead, in the list and in the details', async (contactNote, text) => {
+    authFetchMock.mockImplementation(async () => list([booking({ canRefund: false, canModify: false, ownBooking: false, contactNote })]));
+    render(<MemoryRouter><MyBookingsTab userEmail="m@example.com" language="en" /></MemoryRouter>);
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(cardModifyButton()).toBeUndefined();
+    expect(screen.queryByText(i18n.mbRefundWindowClosed || 'Refund/modify window closed')).toBeNull();
+    fireEvent.click(document.querySelector('.customer-booking-card') as HTMLElement);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(text)).toBeTruthy();
+    expect(within(dialog).queryByText(i18n.mbDetailRefundClosed || 'x')).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: /voucher|pdf/i })).toBeNull();
+  });
+});
+
+describe('MyBookingsTab — left open past the free-cancel deadline', () => {
+  const badge = () => screen.queryByText(i18n.mbRefundBadge(100));
+  const cancelButton = () => Array.from(document.querySelectorAll('button')).find((b) => b.className.includes('customer-booking-action') && (b.textContent || '').includes(i18n.mbCancelBtn));
+  const openTab = async (ms: number) => {
+    authFetchMock.mockImplementation(async (path: string) => {
+      if (path.startsWith('/api/my-bookings')) return list([booking({ canRefund: true, refundPercent: 100, windowClosesInMs: ms })]);
+      throw new Error(`unexpected ${path}`);
+    });
+    render(<MemoryRouter><MyBookingsTab userEmail="m@example.com" language="en" /></MemoryRouter>);
+    await waitFor(() => expect(cancelButton()).toBeTruthy());
+    expect(badge()).toBeTruthy();
+  };
+
+  it('buttons and the 100% badge disappear at the deadline without a reload', async () => {
+    await openTab(400);
+    await waitFor(() => expect(cancelButton()).toBeUndefined(), { timeout: 3000 });
+    expect(badge()).toBeNull();
+    expect(cardModifyButton()).toBeUndefined();
+  });
+
+  it('an open cancel dialog stops promising the refund and cannot be confirmed', async () => {
+    await openTab(600);
+    fireEvent.click(cancelButton()!);
+    const confirm = screen.getByRole('button', { name: i18n.mbCancelModalConfirm }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(false);
+    await waitFor(() => expect(confirm.disabled).toBe(true), { timeout: 3000 });
+    expect(screen.getAllByText(i18n.mbDetailRefundClosed || '').length).toBeGreaterThan(0);
+    fireEvent.click(confirm);
+    expect(authFetchMock.mock.calls.filter(([p]) => p === '/api/cancelBooking')).toHaveLength(0);
+  });
+});
+
 describe('MyBookingsTab detail — Seoul Night Tour meeting point', () => {
   const HOTEL = 'Sample Hotel Myeongdong';
   async function openDetail(b: any, language: 'ko' | 'en') {

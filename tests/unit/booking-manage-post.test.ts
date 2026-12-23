@@ -59,7 +59,7 @@ describe('POST /api/booking-manage', () => {
     expect(r.headers).toMatchObject({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     expect(Object.keys(r.json.data).sort()).toEqual([
       'amountKRW', 'amountUSD', 'bookingID', 'bookingRef', 'canModify', 'canRefund', 'currency', 'dateChangeByContact', 'displayPickupTime', 'hoursUntilTour',
-      'label', 'labels', 'maskedEmail', 'paxCount', 'pickupLocation', 'productType', 'refundPercent', 'requiresReconciliation', 'status', 'tourDate', 'tourTime', 'vehicleType',
+      'label', 'labels', 'maskedEmail', 'paxCount', 'pickupLocation', 'productType', 'refundPercent', 'requiresReconciliation', 'status', 'tourDate', 'tourTime', 'vehicleType', 'windowClosesInMs',
     ].sort());
     expect(r.json.data.displayPickupTime).toBe('10:00');
     // 2026-12-13: 손님 화면 이름 = customerServiceLabel(모르는 코드 → 일반 이름, 언어별 4개).

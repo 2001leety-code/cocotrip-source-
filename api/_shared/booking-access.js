@@ -25,6 +25,11 @@ export function isGuestManagedBooking(b) {
   return !d.uid && !d.userEmail && Boolean(d.payerEmail) && !d.parentOrderID;
 }
 
+/** 회원 계정의 예약 = 로그인한 채 결제한 예약(userEmail). 결제자 메일(payerEmail)만 같은 것은 아니다 — 게스트 링크로 관리한다. */
+export function isMemberBooking(b, email) {
+  return String((b && b.userEmail) || '').toLowerCase() === String(email || '').toLowerCase();
+}
+
 export function currentDeployment() {
   return process.env.VERCEL_ENV || 'development';
 }
@@ -81,7 +86,7 @@ export async function resolveBookingAccess({ req, body, bookingID, loadBooking }
     if (!auth.ok) return AUTH_REQUIRED;
     const booking = await loadBooking();
     if (!booking) return { ok: false, status: 404, code: 'NOT_FOUND', error: 'Booking not found' };
-    if ((booking.userEmail || '').toLowerCase() !== String(auth.email || '').toLowerCase()) {
+    if (!isMemberBooking(booking, auth.email)) {
       return { ok: false, status: 403, code: 'FORBIDDEN', error: 'Not your booking' };
     }
     return { ok: true, actor: { type: 'member', email: auth.email, uid: auth.uid }, booking };

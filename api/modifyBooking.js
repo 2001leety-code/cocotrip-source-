@@ -30,7 +30,7 @@ import { captureError } from './_shared/sentry.js';
 import { isPreviewSuppressed, operatorSuppressedReceipt, isNotificationSuppressed } from './_shared/preview-notification-policy.js';
 import { sendPlainOperatorAlert, within } from './_shared/notify.js';
 import {
-  resolveBookingAccess, isGuestManagedBooking, verifyGuestManageToken, matchGuestEnvironment,
+  resolveBookingAccess, isGuestManagedBooking, isMemberBooking, verifyGuestManageToken, matchGuestEnvironment,
   currentDeployment,
 } from './_shared/booking-access.js';
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
@@ -282,7 +282,7 @@ export default async function handler(req, res) {
       if (fresh.parentOrderID) return false;
       if (actor.type === 'guest') {
         if (!isGuestManagedBooking(fresh) || Number(fresh.manageTokenVersion || 0) !== actor.tokenVersion) return false;
-      } else if ((fresh.userEmail || '').toLowerCase() !== String(actor.email || '').toLowerCase()) {
+      } else if (!isMemberBooking(fresh, actor.email)) {
         return false;
       }
       const now = new Date(nowMs);
