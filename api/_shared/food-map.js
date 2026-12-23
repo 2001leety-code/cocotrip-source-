@@ -104,17 +104,25 @@ export function visiblePlaces({ samples, docs, nowMs, keepStale = false }) {
   });
 }
 
+/** 구매 한 건의 지도 이용권이 끝나는 시각. 환불됐거나 시작 시각이 없으면 0. */
+function purchasePassEnd(d) {
+  const start = toMillis(d?.activatedAt);
+  return d?.status === 'active' && Number.isFinite(start) ? start + FOOD_MAP_PASS_DAYS * DAY_MS : 0;
+}
+
+/** 이 주문 한 건이 연 이용권만 본다(전에 산 다른 이용권은 세지 않는다). 없거나 끝났으면 0. */
+export async function foodMapOrderPassUntil(db, uid, orderId, nowMs) {
+  if (!db || !uid || !orderId) return 0;
+  const doc = await db.collection('users').doc(String(uid)).collection('aiPlannerPurchases').doc(String(orderId)).get();
+  const until = doc.exists ? purchasePassEnd(doc.data()) : 0;
+  return until > nowMs ? until : 0;
+}
+
 /** 살아 있는 AI 플래너 구매 가운데 가장 늦게 끝나는 날. 없으면 0. */
 export async function foodMapPassUntil(db, uid, nowMs) {
   if (!db || !uid) return 0;
   const snap = await db.collection('users').doc(String(uid)).collection('aiPlannerPurchases').get();
-  let until = 0;
-  for (const doc of snap.docs) {
-    const d = doc.data() || {};
-    const start = toMillis(d.activatedAt);
-    if (d.status !== 'active' || !Number.isFinite(start)) continue;
-    until = Math.max(until, start + FOOD_MAP_PASS_DAYS * DAY_MS);
-  }
+  const until = Math.max(0, ...snap.docs.map((doc) => purchasePassEnd(doc.data())));
   return until > nowMs ? until : 0;
 }
 
