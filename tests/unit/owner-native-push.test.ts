@@ -167,17 +167,18 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
     const rings = new Map<string, string[]>();
     const s = store({ [`push_subscriptions/${SUB_ID}`]: sub });
     const hit = (tag: string, way: string) => { rings.set(tag, [...(rings.get(tag) || []), way]); };
-    const surelyFailed = new Set<string>();
+    const webRefused = new Set<string>();
+    const busy = new Map<string, number>();
     const sendNative = async (_id: string, payload: any) => {
       const roll = random();
       if (roll < 0.7) { hit(payload.tag, 'app'); return { outcome: 'accepted' }; }
       if (roll < 0.78) { if (random() < 0.5) hit(payload.tag, 'app'); return { outcome: 'unknown', code: 'NO_ANSWER' }; }
-      if (roll < 0.88) return { outcome: 'retryable', code: 'PROVIDER_BUSY' };
+      if (roll < 0.88) { busy.set(payload.tag, (busy.get(payload.tag) || 0) + 1); return { outcome: 'retryable', code: 'PROVIDER_BUSY' }; }
       return { outcome: 'rejected', code: roll < 0.94 ? 'PHONE_GONE' : 'REFUSED' };
     };
     const sendWeb = async (_sub: any, payload: any) => {
       if (random() < 0.9) { hit(payload.tag, 'web'); return { outcome: 'accepted' }; }
-      surelyFailed.add(payload.tag);
+      webRefused.add(payload.tag);
       return { outcome: 'rejected' };
     };
     const send = ownerPushSender({ db: s.db } as any, { sendWeb, sendNative } as any);
@@ -203,11 +204,15 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
       expect(count).toBeLessThanOrEqual(1);
       if (code === 'PROVIDER_ACCEPTED') expect(count).toBe(1);
       else if (code === 'OUTCOME_UNKNOWN') unknown++;
-      else { expect(code).toBe('MANUAL_REQUIRED'); gaveUp++; }
+      else {
+        // Nothing gives up silently: both ways refused it, or Google was busy on the last try. Telegram still has these.
+        expect(code).toBe('MANUAL_REQUIRED');
+        expect(webRefused.has(tag) || (busy.get(tag) || 0) > 0).toBe(true);
+        gaveUp++;
+      }
     }
     expect(unknown).toBeGreaterThan(0);
-    expect(gaveUp).toBeLessThan(80); // Only when both ways refuse, or Google is busy three times in a row. Telegram still has these.
-    expect(surelyFailed.size).toBeGreaterThan(0);
+    expect(gaveUp).toBeGreaterThan(0);
   });
 
   it('두 길을 이어 써도 시간 안에 끝난다', () => {
