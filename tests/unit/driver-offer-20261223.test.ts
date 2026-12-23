@@ -1,0 +1,301 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- 작은 가짜 Firestore. */
+/**
+ * 기사님 배차 링크 (2026-12-23). 지키는 것 네 가지:
+ *   1) 링크를 여는 것만으로는 아무것도 바뀌지 않는다  2) 여러 명이 동시에 눌러도 한 분만 확정된다
+ *   3) 수락 전에는 호텔·이름·연락처·메모가 응답에 없다  4) 수락 뒤에도 수락한 폰에서만 보인다
+ */
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+// @ts-expect-error — ESM .js (Vercel serverless 모듈)
+import { createDriverOffers, handleDriverOffer, sweepDriverOffers } from '../../api/_shared/driver-offer.js';
+// @ts-expect-error — ESM .js
+import { demoOffer } from '../../api/_shared/driver-offer-demo.js';
+// @ts-expect-error — ESM .js
+import { driverOfferPage } from '../../api/_shared/driver-offer-page.js';
+
+const NOW = Date.parse('2027-01-10T03:00:00Z');
+const MIN = 60_000;
+const DAY = 86_400_000;
+const DELETE = Symbol('delete');
+const FieldValue = { delete: () => DELETE, serverTimestamp: () => 'TS' };
+const secret = () => randomBytes(32).toString('base64url');
+
+const BOOKING = {
+  status: 'CONFIRMED', productType: 'charter_day', tourDate: '2027-01-15', tourTime: '09:30', paxCount: 4,
+  pickupLocation: 'Secret Hotel Myeongdong, 77 Toegye-ro, Jung-gu, Seoul', dropoffLocation: 'Hidden Resort, Pyeongchang',
+  bookerName: 'HONG GILDONG', customerPhone: '+82 10-0000-0000', payerEmail: 'guest@example.com',
+  memo: 'Vehicle: staria | Messenger: KakaoTalk: hong_id | Notes: wheelchair, room 1203 | Terms agreed: 2027-01-01',
+};
+const PRIVATE_WORDS = ['Secret Hotel', 'Toegye', 'Hidden Resort', 'HONG', '10-0000', 'hong_id', 'wheelchair', '1203', 'example.com'];
+
+/** 버전이 바뀌면 다시 도는 트랜잭션 — 진짜 Firestore 처럼 동시에 들어온 두 요청이 같은 문서를 읽고 부딪친다. */
+function fakeDb(seed: Record<string, any> = {}) {
+  const docs = new Map<string, { v: number; data: any }>(Object.entries(seed).map(([k, data]) => [k, { v: 1, data }]));
+  let writes = 0;
+  const write = (path: string, patch: any, merge: boolean) => {
+    const old = docs.get(path);
+    const data = { ...(merge && old ? old.data : {}), ...patch };
+    for (const key of Object.keys(data)) if (data[key] === DELETE) delete data[key];
+    docs.set(path, { v: (old ? old.v : 0) + 1, data });
+    writes++;
+  };
+  const snap = (path: string) => ({ exists: docs.has(path), data: () => ({ ...docs.get(path)?.data }), ref: ref(path) });
+  const ref = (path: string): any => ({
+    path, get: async () => snap(path),
+    update: async (patch: any) => write(path, patch, true),
+    delete: async () => { docs.delete(path); writes++; },
+  });
+  const query = (name: string, tests: ((d: any) => boolean)[] = [], max = Infinity): any => ({
+    doc: (id: string) => ref(`${name}/${id}`),
+    where: (field: string, op: string, value: any) => query(name, [...tests, (d) => (op === '==' ? d[field] === value : field in d && d[field] <= value)], max),
+    limit: (n: number) => query(name, tests, n),
+    get: async () => ({ docs: [...docs.keys()].filter((p) => p.startsWith(`${name}/`) && tests.every((t) => t(docs.get(p)!.data))).slice(0, max).map(snap) }),
+  });
+  return {
+    docs, writes: () => writes, collection: (name: string) => query(name),
+    async runTransaction(fn: any) {
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const read = new Map<string, number>();
+        const queued: (() => void)[] = [];
+        const result = await fn({
+          get: async (r: any) => {
+            read.set(r.path, docs.get(r.path)?.v || 0);
+            const seen = snap(r.path);
+            await new Promise((resolve) => setTimeout(resolve, 1)); // 다른 요청이 끼어들 틈
+            return seen;
+          },
+          set: (r: any, data: any) => queued.push(() => write(r.path, data, false)),
+          update: (r: any, patch: any) => {
+            if (Object.values(patch).includes(undefined)) throw new Error('undefined value'); // Firestore 도 거절한다
+            queued.push(() => write(r.path, patch, true));
+          },
+        });
+        if ([...read].every(([path, v]) => (docs.get(path)?.v || 0) === v)) { queued.forEach((w) => w()); return result; }
+      }
+      throw new Error('too much contention');
+    },
+  };
+}
+
+async function setup(booking: any = BOOKING, names = ['김기사', '이기사', '박기사', '최기사']) {
+  const db = fakeDb(booking ? { 'bookings/ORD-1': booking } : {});
+  const made = await createDriverOffers({ db, orderID: 'ORD-1', drivers: names.map((name) => ({ name, vehicle: '스타리아' })), origin: 'https://x.test', nowMs: NOW });
+  const tokens = (made.offers || []).map((o: any) => o.url.split('#t=')[1]);
+  const call = (action: string, token: string, device: string, seen = '', nowMs = NOW + MIN) => handleDriverOffer({ db, FieldValue, action, token, device, seen, nowMs });
+  const accept = async (token: string, device: string, nowMs = NOW + MIN) => call('accept', token, device, (await call('view', token, device, '', nowMs)).result.seen, nowMs);
+  return { db, made, tokens, call, accept, booking: () => db.docs.get('bookings/ORD-1')!.data };
+}
+
+describe('링크 만들기', () => {
+  it('기사님마다 다른 링크를 만들고 예약 문서는 건드리지 않는다', async () => {
+    const w = await setup();
+    expect(w.made.ok).toBe(true);
+    expect(new Set(w.tokens).size).toBe(4);
+    expect(w.booking()).toEqual(BOOKING);
+  });
+
+  it('보낼 글과 저장한 기록에 손님 정보와 열쇠가 없다', async () => {
+    const w = await setup();
+    const stored = JSON.stringify([...w.db.docs].filter(([k]) => k.startsWith('driver_offers/')));
+    const message = w.made.offers[0].message;
+    expect(message).toContain('서울 명동');
+    for (const word of PRIVATE_WORDS) { expect(message.replace(w.made.offers[0].url, '')).not.toContain(word); expect(stored).not.toContain(word); }
+    for (const token of w.tokens) expect(stored).not.toContain(token);
+  });
+
+  it('보내면 안 되는 예약은 거절한다', async () => {
+    for (const patch of [{ status: 'CANCELED' }, { status: 'CANCELING' }, { status: 'REFUND_UNKNOWN' }, { status: 'AWAITING_VERIFICATION' }, { adminStatus: 'cancelled' }, { tourDate: '2027-01-01' }, { tourDate: '' }, { productType: 'ai_planner_basic' }]) {
+      expect((await setup({ ...BOOKING, ...patch })).made.code).toBe('NOT_DISPATCHABLE');
+    }
+    expect((await setup({ ...BOOKING, dispatchStatus: 'accepted' })).made.code).toBe('ALREADY_ACCEPTED');
+    expect((await setup(null)).made.code).toBe('NOT_FOUND');
+    expect((await setup(BOOKING, [])).made.code).toBe('INVALID_DRIVERS');
+    expect((await setup(BOOKING, ['김기사', '김기사'])).made.code).toBe('DUPLICATE_DRIVERS');
+  });
+
+  it('운영자가 직접 넣어 확정한 예약은 보낼 수 있다', async () => {
+    expect((await setup({ ...BOOKING, status: 'pending', createdBy: 'admin', adminStatus: 'confirmed' })).made.ok).toBe(true);
+  });
+});
+
+describe('수락 전', () => {
+  it('여러 번 열어도 아무것도 바뀌지 않는다', async () => {
+    const w = await setup();
+    const before = w.db.writes();
+    for (let i = 0; i < 5; i++) expect((await w.call('view', w.tokens[0], secret())).result.state).toBe('open');
+    expect(w.db.writes()).toBe(before);
+  });
+
+  it('날짜·시간·인원·지역만 보인다', async () => {
+    const w = await setup();
+    const { result } = await w.call('view', w.tokens[0], secret());
+    expect(result.summary).toEqual({ date: '2027-01-15', time: '09:30', pax: 4, from: '서울 명동', to: '평창' });
+    expect(Object.keys(result).sort()).toEqual(['msLeft', 'seen', 'state', 'summary']);
+    for (const word of PRIVATE_WORDS) expect(JSON.stringify(result)).not.toContain(word);
+  });
+
+  it('지역을 못 찾으면 적힌 글을 내보내지 않고 비운다', async () => {
+    const w = await setup({ ...BOOKING, pickupLocation: 'Mystery Lodge 5F' });
+    const { result } = await w.call('view', w.tokens[0], secret());
+    expect(result.summary.from).toBe('');
+    expect(JSON.stringify(result)).not.toContain('Mystery');
+  });
+});
+
+describe('수락', () => {
+  it('네 분이 동시에 눌러도 한 분만 확정된다', async () => {
+    for (let round = 0; round < 10; round++) {
+      const w = await setup();
+      const devices = w.tokens.map(secret);
+      const { seen } = (await w.call('view', w.tokens[0], devices[0])).result;
+      const answers = await Promise.all(w.tokens.map((t: string, i: number) => w.call('accept', t, devices[i], seen)));
+      const winners = answers.filter((a) => a.changed === 'accepted');
+      expect(winners.length).toBe(1);
+      expect(answers.filter((a) => a.result.state === 'taken').length).toBe(3);
+      expect(w.booking().driver).toBe(winners[0].offer.driverName);
+      for (const loser of answers.filter((a) => a.changed === '')) for (const word of PRIVATE_WORDS) expect(JSON.stringify(loser.result)).not.toContain(word);
+    }
+  });
+
+  it('텔레그램으로 먼저 수락한 예약은 링크로 덮지 못한다', async () => {
+    const w = await setup();
+    const { seen } = (await w.call('view', w.tokens[0], secret())).result;
+    w.db.docs.set('bookings/ORD-1', { v: 9, data: { ...BOOKING, dispatchStatus: 'accepted', driver: '텔레그램기사', dispatchedDriverId: 111 } });
+    const answer = await w.call('accept', w.tokens[0], secret(), seen);
+    expect(answer.result).toEqual({ state: 'taken' });
+    expect(w.booking().driver).toBe('텔레그램기사');
+  });
+
+  it('수락하면 전부 보이고, 텔레그램 길이 보는 칸도 채워진다', async () => {
+    const w = await setup({ ...BOOKING, driverChatId: 999, driverName: '앞기사' });
+    const { result, changed } = await w.accept(w.tokens[0], secret());
+    expect(changed).toBe('accepted');
+    expect(result.details).toEqual({
+      guest: 'HONG GILDONG', phone: '+82 10-0000-0000', messenger: 'KakaoTalk: hong_id',
+      pickup: BOOKING.pickupLocation, dropoff: BOOKING.dropoffLocation, flight: '', notes: ['Vehicle: staria', 'Notes: wheelchair, room 1203'],
+    });
+    expect(w.booking().dispatchStatus).toBe('accepted');
+    expect(w.booking().driverName).toBe('김기사');
+    expect('driverChatId' in w.booking()).toBe(false); // 앞 기사에게 글이 가지 않는다
+  });
+
+  it('응답이 끊겨 다시 눌러도 같은 폰이면 그대로 확정 화면이다', async () => {
+    const w = await setup();
+    const phone = secret();
+    await w.accept(w.tokens[0], phone);
+    const before = w.db.writes();
+    const again = await w.call('accept', w.tokens[0], phone, 'old');
+    expect(again.changed).toBe('');
+    expect(again.result.state).toBe('accepted');
+    expect(w.db.writes()).toBe(before);
+  });
+
+  it('링크가 다른 사람에게 넘어가도 손님 정보는 수락한 폰에서만 보인다', async () => {
+    const w = await setup();
+    await w.accept(w.tokens[0], secret());
+    for (const device of [secret(), '', undefined]) expect((await w.call('view', w.tokens[0], device as any)).result).toEqual({ state: 'other_device' });
+  });
+
+  it('보는 사이 날짜가 바뀌면 옛 내용으로 수락되지 않는다', async () => {
+    const w = await setup();
+    const phone = secret();
+    const { seen } = (await w.call('view', w.tokens[0], phone)).result;
+    w.db.docs.set('bookings/ORD-1', { v: 2, data: { ...BOOKING, tourDate: '2027-01-16' } });
+    const answer = await w.call('accept', w.tokens[0], phone, seen);
+    expect(answer.changed).toBe('');
+    expect(answer.result.notice).toBe('changed');
+    expect(answer.result.summary.date).toBe('2027-01-16');
+    expect(w.booking().dispatchStatus).toBe(undefined);
+  });
+
+  it('폰을 알아볼 열쇠가 없으면 수락하지 않는다', async () => {
+    const w = await setup();
+    const { seen } = (await w.call('view', w.tokens[0], '')).result;
+    expect((await w.call('accept', w.tokens[0], '', seen)).result.notice).toBe('device');
+    expect(w.booking().dispatchStatus).toBe(undefined);
+  });
+
+  it('수락 뒤에 바뀐 것: 날짜 변경은 알리고, 취소·다른 기사·운행 끝은 손님 정보를 닫는다', async () => {
+    const w = await setup();
+    const phone = secret();
+    await w.accept(w.tokens[0], phone);
+    const accepted = { ...w.booking() };
+    const view = async (patch: any, nowMs = NOW + 2 * MIN) => {
+      w.db.docs.set('bookings/ORD-1', { v: 50, data: { ...accepted, ...patch } });
+      return (await w.call('view', w.tokens[0], phone, '', nowMs)).result;
+    };
+    expect((await view({})).changedAfter).toBe(false);
+    expect((await view({ tourDate: '2027-01-17' })).changedAfter).toBe(true);
+    expect(await view({ status: 'CANCELED' })).toEqual({ state: 'cancelled' });
+    expect(await view({ driver: '다른기사' })).toEqual({ state: 'reassigned' });
+    expect((await view({}, NOW + 10 * DAY)).state).toBe('accepted');
+    expect(await view({}, NOW + 13 * DAY)).toEqual({ state: 'ended' });
+    expect((await view({ memo: 'Last day: 2027-01-20' }, NOW + 13 * DAY)).state).toBe('accepted');
+  });
+});
+
+describe('거절·만료·점검', () => {
+  it('거절한 링크로는 다시 수락할 수 없고 다른 기사님은 수락할 수 있다', async () => {
+    const w = await setup();
+    const phone = secret();
+    const { seen } = (await w.call('view', w.tokens[0], phone)).result;
+    expect((await w.call('reject', w.tokens[0], phone)).changed).toBe('rejected');
+    expect((await w.call('accept', w.tokens[0], phone, seen)).result).toEqual({ state: 'rejected' });
+    expect((await w.accept(w.tokens[1], secret())).changed).toBe('accepted');
+  });
+
+  it('시간이 지나면 점검 전이라도 수락되지 않는다', async () => {
+    const w = await setup();
+    const phone = secret();
+    const { seen } = (await w.call('view', w.tokens[0], phone)).result;
+    expect((await w.call('accept', w.tokens[0], phone, seen, NOW + 30 * MIN)).result).toEqual({ state: 'expired' });
+  });
+
+  it('모르는 열쇠는 데이터베이스를 읽기 전에, 없는 열쇠는 읽은 뒤에 막는다', async () => {
+    const w = await setup();
+    for (const token of ['', 'short', '../bookings/ORD-1', secret(), null as any]) expect((await w.call('view', token, secret())).result).toEqual({ state: 'invalid' });
+  });
+
+  it('아무도 수락하지 않으면 운영자에게 한 번만 알리고, 끝난 기록은 지운다', async () => {
+    const w = await setup();
+    const told: string[] = [];
+    const sweep = (nowMs: number) => sweepDriverOffers({ db: w.db, FieldValue, nowMs, onNobody: async (id: string) => { told.push(id); } });
+    await sweep(NOW + 29 * MIN);
+    expect(told).toEqual([]);
+    expect(await sweep(NOW + 31 * MIN)).toEqual({ expired: 4, unanswered: 1, deleted: 0 });
+    await sweep(NOW + 36 * MIN);
+    expect(told).toEqual(['ORD-1']);
+    expect((await sweep(NOW + 14 * DAY)).deleted).toBe(4);
+  });
+
+  it('누군가 수락했으면 알리지 않고 그 배차를 건드리지 않는다', async () => {
+    const w = await setup();
+    const phone = secret();
+    await w.accept(w.tokens[0], phone);
+    const told: string[] = [];
+    await sweepDriverOffers({ db: w.db, FieldValue, nowMs: NOW + 31 * MIN, onNobody: async (id: string) => { told.push(id); } });
+    expect(told).toEqual([]);
+    expect((await w.call('view', w.tokens[0], phone, '', NOW + 32 * MIN)).result.state).toBe('accepted');
+  });
+});
+
+describe('화면', () => {
+  it('껍데기에는 예약도 열쇠도 없고, 열자마자 보내는 것은 view 뿐이다', () => {
+    const html = driverOfferPage('NONCE');
+    expect(html).not.toContain('innerHTML');
+    const auto = [...html.matchAll(/^send\('(\w+)'\);$/gm)].map((m) => m[1]);
+    expect(auto).toEqual(['view']);
+  });
+
+  it('주소는 진짜 404 보다 먼저 이어지고, 가짜 화면은 미리보기에서만 열린다', () => {
+    const { rewrites } = JSON.parse(readFileSync('vercel.json', 'utf8'));
+    const at = (source: string) => rewrites.findIndex((r: any) => r.source === source);
+    expect(rewrites[at('/driver/offer')].destination).toBe('/api/driver-offer');
+    expect(at('/driver/offer')).toBeLessThan(at('/((?!api/).*)'));
+    expect(readFileSync('api/driver-offer.js', 'utf8')).toMatch(/VERCEL_ENV === 'preview'\) \{\s*const demo = demoOffer/);
+    expect(demoOffer('demo-open', 'view').state).toBe('open');
+    expect(demoOffer('demo-open', 'accept').details.phone).toBe('+82 10-0000-0000');
+    expect(demoOffer(secret(), 'view')).toBe(null);
+  });
+});

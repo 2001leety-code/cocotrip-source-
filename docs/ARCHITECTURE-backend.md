@@ -197,6 +197,7 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `cs_tickets` | admin-only | CS Kanban: `open`/`in_progress`/`resolved`, priority `low`–`critical`. |
 | `drivers/{telegramChatId}` | admin-only | Registered drivers (Telegram chat_id as doc ID). |
 | `dispatch_messages` | server (Admin SDK) | Audit log. Indexed `(status, expiresAt)`. |
+| `driver_offers/{sha256(token)}` | server-only | Driver accept links (`/driver/offer#t=…`, `api/driver-offer.js`, made by `api/admin-driver-offers.js`). No guest data; deleted 7 days after the trip by `dispatch-timeout-sweep`. |
 | `chat_sessions/{sessionId}/messages/{msgId}` | admin-only / server | Two-way customer chat. |
 | `inquiry_messages/{telegramMsgId}` | server-only | Telegram message_id ↔ session mapping. |
 | `availability/{date}` | server-only | Slot inventory. |

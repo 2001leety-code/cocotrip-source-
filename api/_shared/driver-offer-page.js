@@ -1,0 +1,169 @@
+/**
+ * 기사님 배차 화면(HTML 한 장, 2026-12-23). 손님 사이트 묶음(React)을 싣지 않는다 — 카톡 안 창과 느린 통신에서 바로 뜬다.
+ * 이 HTML 에는 예약 정보가 없다. 링크의 # 뒤 열쇠로 화면이 POST 해서 받아 온다 → 카톡 미리보기나 서버 기록에 열쇠와 예약이 남지 않는다.
+ * 화면 글은 한국어뿐: 한국 기사님만 쓰는 화면이다.
+ */
+export function driverOfferPage(nonce) {
+  return `<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="format-detection" content="telephone=no">
+<title>코코트립 배차</title>
+<meta property="og:title" content="코코트립 배차 요청">
+<meta property="og:description" content="링크를 열어 내용을 보고 수락해 주세요.">
+<style nonce="${nonce}">
+:root{--ink:#14213d;--soft:#55617a;--line:#dde2ea;--bg:#f4f6f9;--go:#0b6b3a;--stop:#a3231d;--gold:#fbbf24}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 -apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;-webkit-text-size-adjust:100%;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:480px;margin:0 auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
+.brand{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:var(--soft);margin:4px 0 16px}
+.brand i{width:12px;height:12px;border-radius:50%;background:var(--gold)}
+h1{font-size:28px;line-height:1.3;margin:0 0 6px;letter-spacing:-.02em}
+h1:focus{outline:none}
+.lead{margin:0 0 16px;color:var(--soft)}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:6px 18px;margin:0 0 16px}
+dl{margin:0}
+dl div{padding:13px 0;border-bottom:1px solid var(--line)}
+dl div:last-child{border:0}
+dt{font-size:15px;color:var(--soft)}
+dd{margin:2px 0 0;font-size:22px;font-weight:700;line-height:1.35}
+dd.small{font-size:18px;font-weight:500}
+dd p{margin:0 0 6px}
+button,a.call{display:flex;align-items:center;justify-content:center;width:100%;min-height:60px;border-radius:14px;border:0;font:inherit;font-size:21px;font-weight:700;text-decoration:none;cursor:pointer;margin:0 0 12px}
+.go,a.call{background:var(--go);color:#fff}
+.no{background:#fff;color:var(--ink);border:1px solid #9aa5b8;font-size:18px;min-height:54px}
+.copy{width:auto;min-height:44px;margin:8px 0 0;padding:0 16px;font-size:16px;background:#fff;color:var(--ink);border:1px solid #9aa5b8;border-radius:10px}
+button:disabled{opacity:.55}
+button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.note{background:#fff7db;border:1px solid #f0d98a;border-radius:12px;padding:12px 14px;margin:0 0 16px;font-size:17px}
+.bad{background:#fdecea;border-color:#efb8b3;color:var(--stop)}
+.fine{font-size:15px;color:var(--soft);margin:0 0 8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<div class="brand"><i></i>코코트립 배차</div>
+<div id="view" aria-live="polite"><h1>불러오는 중이에요</h1></div>
+<noscript><p class="note bad">이 화면을 보려면 다른 브라우저로 열어 주세요.</p></noscript>
+</main>
+<script nonce="${nonce}">
+(function(){
+'use strict';
+var view=document.getElementById('view'),busy=false,timer=0,last=null;
+function read(){var m=/(?:^#|&)t=([A-Za-z0-9_-]+)/.exec(location.hash);return m?m[1]:'';}
+var token=read(),memory='';
+// 수락한 폰인지 알아보는 열쇠. 링크마다 하나, 이 폰에만 있다.
+function device(){
+  var key='cocotrip_offer_'+token.slice(0,12),value='';
+  try{value=localStorage.getItem(key)||'';}catch(e){}
+  value=value||memory;
+  if(!value){
+    var bytes=new Uint8Array(32);crypto.getRandomValues(bytes);
+    value=btoa(String.fromCharCode.apply(null,bytes)).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
+    memory=value;
+    try{localStorage.setItem(key,value);}catch(e){}
+  }
+  return value;
+}
+function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;}
+function put(title,lead){view.textContent='';var h=el('h1','',title);h.tabIndex=-1;view.appendChild(h);if(lead)view.appendChild(el('p','lead',lead));return h;}
+function note(text,bad){view.appendChild(el('p',bad?'note bad':'note',text));}
+function day(date){
+  var p=date.split('-').map(Number),w='일월화수목금토'.charAt(new Date(Date.UTC(p[0],p[1]-1,p[2])).getUTCDay());
+  return p[1]+'월 '+p[2]+'일 ('+w+')';
+}
+function clock(time){
+  var h=Number(time.slice(0,2)),m=time.slice(3);
+  return (h<12?'오전 ':'오후 ')+(h%12||12)+'시'+(m==='00'?'':' '+Number(m)+'분');
+}
+function row(list,name,value,small){
+  if(!value)return null;
+  var box=el('div'),dd=el('dd',small?'small':'',value);
+  box.appendChild(el('dt','',name));box.appendChild(dd);list.appendChild(box);return dd;
+}
+function copyButton(dd,text){
+  var b=el('button','copy','주소 복사');b.type='button';
+  b.onclick=function(){
+    function done(ok){b.textContent=ok?'복사했어요':'길게 눌러 복사해 주세요';}
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(function(){done(true);},function(){done(false);});else done(false);
+  };
+  dd.appendChild(document.createElement('br'));dd.appendChild(b);
+}
+function summary(s,full){
+  var card=el('div','card'),list=el('dl');
+  row(list,'날짜',s.date?day(s.date):'운영자에게 확인해 주세요');
+  row(list,'시간',s.time?clock(s.time):'운영자에게 확인해 주세요');
+  row(list,'인원',s.pax?s.pax+'명':'운영자에게 확인해 주세요');
+  if(!full){row(list,'타는 지역',s.from||'운영자에게 확인해 주세요');row(list,'내리는 지역',s.to);}
+  card.appendChild(list);view.appendChild(card);return list;
+}
+function action(label,cls,what){
+  var b=el('button',cls,label);b.type='button';b.onclick=function(){send(what);};view.appendChild(b);return b;
+}
+function render(r){
+  clearTimeout(timer);last=r;var s=r.state,head;
+  if(s==='open'){
+    head=put('새 배차 요청','내용을 보고 수락해 주세요. 먼저 수락한 한 분으로 정해져요.');
+    if(r.notice==='changed')note('방금 예약 내용이 바뀌었어요. 다시 보고 눌러 주세요.',true);
+    if(r.notice==='device')note('이 창에서는 수락할 수 없어요. 다른 브라우저로 열어 주세요.',true);
+    summary(r.summary);
+    var left=Math.max(1,Math.ceil(r.msLeft/60000));
+    view.appendChild(el('p','fine',(left>=60?Math.floor(left/60)+'시간 '+(left%60?left%60+'분 ':''):left+'분 ')+'안에 눌러 주세요.'));
+    action('수락하기','go','accept');action('이번엔 어려워요','no','reject');
+    view.appendChild(el('p','fine','호텔 이름과 손님 연락처는 수락하면 보여요.'));
+    timer=setTimeout(function(){send('view');},Math.min(r.msLeft+500,60000));
+  }else if(s==='accepted'){
+    head=put('배차가 확정됐어요','기사님으로 정해졌어요. 이 화면은 같은 링크로 다시 볼 수 있어요.');
+    if(r.changedAfter)note('수락한 뒤에 날짜나 장소가 바뀌었어요. 아래 내용이 지금 예약이에요.',true);
+    var d=r.details,list=summary(r.summary,true),dd;
+    dd=row(list,'타는 곳',d.pickup);if(dd)copyButton(dd,d.pickup);
+    dd=row(list,'내리는 곳',d.dropoff);if(dd)copyButton(dd,d.dropoff);
+    row(list,'항공편',d.flight,true);
+    row(list,'손님',d.guest);row(list,'전화',d.phone);row(list,'메신저',d.messenger,true);
+    if(d.notes.length){dd=row(list,'메모',' ',true);dd.textContent='';d.notes.forEach(function(t){dd.appendChild(el('p','',t));});}
+    var tel=(d.phone||'').replace(/[^0-9+]/g,'');
+    if(tel){var a=el('a','call','손님께 전화하기');a.href='tel:'+tel;view.appendChild(a);}
+    view.appendChild(el('p','fine','못 가게 되면 운영자에게 바로 연락해 주세요. 손님 정보는 운행에만 쓰고 다른 곳에 옮기지 말아 주세요.'));
+  }else{
+    var text={
+      taken:['다른 기사님이 먼저 수락했어요','이번 배차는 마감됐어요. 확인해 주셔서 고마워요.'],
+      rejected:['이번 배차는 쉬시는 걸로 했어요','답해 주셔서 고마워요. 마음이 바뀌면 운영자에게 연락해 주세요.'],
+      expired:['답할 시간이 지났어요','아직 갈 수 있으면 운영자에게 연락해 주세요.'],
+      cancelled:['취소된 배차예요','이 예약으로는 운행하지 않아요.'],
+      reassigned:['배차가 바뀌었어요','지금은 기사님 배차가 아니에요. 궁금한 점은 운영자에게 물어봐 주세요.'],
+      ended:['끝난 운행이에요','손님 정보는 화면에서 지웠어요.'],
+      other_device:['수락한 폰에서 열어 주세요','손님 정보를 지키려고 수락한 폰에서만 보여요. 폰을 바꿨으면 운영자에게 연락해 주세요.'],
+      invalid:['링크를 다시 확인해 주세요','주소가 잘렸거나 지난 링크예요. 받은 글에서 다시 눌러 주세요.']
+    }[s]||['화면을 불러오지 못했어요','잠시 뒤 다시 열어 주세요.'];
+    head=put(text[0],text[1]);
+  }
+  return head;
+}
+function send(what){
+  if(busy)return;busy=true;
+  view.querySelectorAll('button').forEach(function(b){b.disabled=true;});
+  var stop=new AbortController(),limit=setTimeout(function(){stop.abort();},15000);
+  fetch('/api/driver-offer',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',signal:stop.signal,
+    body:JSON.stringify({action:what,token:token,device:device(),seen:last&&last.seen||''})})
+  .then(function(res){return res.json();})
+  .then(function(body){if(!body.ok)throw new Error('failed');busy=false;var head=render(body.data);if(what!=='view')head.focus();})
+  .catch(function(){
+    busy=false;clearTimeout(timer);
+    // 수락이 저장됐는지 모른다 — 됐다고도 안 됐다고도 하지 않고 다시 확인하게 한다.
+    put('연결이 끊겼어요',what==='accept'?'수락이 됐는지 아직 몰라요. 아래를 눌러 확인해 주세요.':'통신 상태를 보고 다시 눌러 주세요.').focus();
+    action('다시 확인하기','go','view');
+  })
+  .then(function(){clearTimeout(limit);});
+}
+window.addEventListener('hashchange',function(){token=read();memory='';last=null;send('view');});
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&last&&(last.state==='open'||last.state==='accepted'))send('view');});
+send('view');
+})();
+</script>
+</body>
+</html>`;
+}
