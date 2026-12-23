@@ -36,7 +36,7 @@ AI 검색·답변 엔진과 AI 크롤러가 CocoTrip 공개 페이지를 찾고(
   - 가이드 원본: `src/content/guides/*.json`과 `_index.json`(가이드 경로가 여기서 파생). 투어 원본: `src/data/tours.ts`.
 - **엔터티 SSOT:** 상호·도메인·연락처·로고 = `index.html` TravelAgency JSON-LD, 사업자·관광사업 등록 정보 = locale `footer.*` 키와 `src/pages/aboutCopy.ts`. llms.txt와 메타데이터의 회사 서술은 이들과 일치해야 한다(로고 일치는 `tests/unit/org-logo-parity.test.ts`).
 - **과거 오답노트:** `docs/GSC-SITEMAP-LASTMOD-MISTAKE-NOTES-2026-10-05.md`, `docs/BLOG-GUIDE-CANONICAL-MISTAKE-NOTES-2026-08-23.md`.
-- **비용:** `scripts/vercel-ignore.sh`는 `public/` 변경을 빌드 대상으로 판정한다 → push 1회 = Vercel preview 빌드 1회(AGENTS.md 6절). 작은 수정은 다른 변경과 묶도록 부모에게 알린다.
+- **비용:** `scripts/vercel-ignore.sh`는 `public/` 변경을 빌드 대상으로 판정한다 → 합치면 운영 빌드 1회, 미리보기는 마지막 커밋에 `[preview]` 가 있을 때만(AGENTS.md 6절). 작은 수정은 다른 변경과 묶도록 부모에게 알린다.
 - **Bash 없음:** 이 에이전트는 테스트·빌드를 돌리지 못한다. 부모에게 넘길 명령: `npm run test:unit -- tests/unit/llms-pricing-claim.test.ts tests/unit/public-ai-metadata-truth.test.ts tests/unit/sitemap-canonical-consistency.test.ts`, `npm run build`, 프리렌더를 건드렸으면 `npm run build:prerender` 뒤 `npm run seo:audit-prerender`.
 - **실행·호출하지 않는 것:** `npm run seo:indexnow`(외부 검색엔진에 prod URL 제출 — 운영자 승인 사안), `scripts/fetch-vercel-logs*.mjs`(prod 로그 API), WebFetch로 cocotripkr.com 조회. 상태 판단은 저장소 파일로 하고 라이브 확인은 미검증으로 남긴다. WebSearch·WebFetch는 크롤러 운영사 공식 문서와 llms.txt 제안서 같은 외부 레퍼런스에만 쓴다. SEO 순위·콘텐츠 전략은 범위 밖이다.
 
