@@ -265,6 +265,82 @@ describe('캘린더 연결과 취소', () => {
     vi.unstubAllGlobals();
   });
 
+  it('달력에서만 취소한 결제 예약은 점, 칸, 범례에서 취소와 다르게 보인다', () => {
+    state.rows.bookings = [row('PAID', { status: 'CONFIRMED', adminStatus: 'cancelled' }), row('BACK', { status: 'CANCELED' })];
+    open();
+    const marks = (id: string) => screen.getAllByTitle(new RegExp(`\\(${id}\\)$`)).map((mark) => mark.className).join(' ');
+    expect(marks('PAID')).toMatch(/bg-orange/);
+    expect(marks('PAID')).not.toMatch(/line-through|rose|red/);
+    expect(marks('BACK')).toMatch(/line-through/);
+    expect(screen.getByText('확인 필요')).toBeInTheDocument();
+  });
+
+  it('이름 없이 등록 번호만 있는 기사도 미배정이라 하지 않고, 쉬는 기사의 이름도 보인다', async () => {
+    state.rows.drivers = [['7', { name: '다기사', active: false }]];
+    state.rows.bookings = [row('REST', { status: 'CONFIRMED', driverChatId: 7 }), row('GONE', { status: 'CONFIRMED', driverChatId: 99 })];
+    open();
+    expect(await screen.findAllByText(/다기사/)).toHaveLength(2); // 날짜 창과 다가오는 일정
+    expect(screen.getAllByText(/기사 번호 99/)).toHaveLength(2);
+    expect(screen.queryByText(/기사 미배정/)).not.toBeInTheDocument();
+  });
+
+  it('배차를 못 보냈거나 거절했으면 기사 이름 옆에 적는다', () => {
+    state.rows.bookings = [row('LOST', { status: 'CONFIRMED', driver: '가기사', dispatchStatus: 'send_failed' }), row('NO', { status: 'CONFIRMED', driver: '나기사', dispatchStatus: 'rejected' })];
+    open();
+    expect(screen.getAllByText(/가기사 \(보내지 못함\)/)).toHaveLength(2);
+    expect(screen.getAllByText(/나기사 \(거절함\)/)).toHaveLength(2);
+  });
+
+  it('이름이 같은 기사 가운데 두 번째를 고르면 그 사람의 번호로 저장한다', async () => {
+    state.rows.drivers = [['1', { name: '가기사', vehicle: '스타리아' }], ['2', { name: '가기사', vehicle: '카니발' }]];
+    open();
+    fireEvent.click(screen.getByRole('button', { name: '예약' }));
+    const select = await screen.findByRole('combobox', { name: '담당 기사' });
+    await waitFor(() => expect(within(select).getByRole('option', { name: '가기사 · 카니발 · 번호 2' })).toBeInTheDocument());
+    fireEvent.change(select, { target: { value: '2' } });
+    expect(select).toHaveValue('2');
+    await act(async () => { fireEvent.submit(select.closest('form') as HTMLFormElement); });
+    const { setDoc } = await import('firebase/firestore');
+    expect(vi.mocked(setDoc).mock.lastCall?.[1]).toMatchObject({ driver: '가기사', driverChatId: 2, vehicleType: '카니발' });
+  });
+
+  it('늦게 온 배차 결과가 그사이 연 다른 예약의 창에 뜨거나 그 창을 닫지 않는다', async () => {
+    const answers: ((body: Record<string, unknown>) => void)[] = [];
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { answers.push((body) => resolve({ ok: true, status: 200, json: async () => body })); })));
+    const alert = vi.fn();
+    vi.stubGlobal('alert', alert);
+    state.user = { uid: 'u', email: 'owner@example.test', getIdToken: async () => 't' };
+    state.rows.drivers = [['1', { name: '가기사', vehicle: '스타리아' }]];
+    state.rows.bookings = [row('A', { status: 'CONFIRMED', driverChatId: 1 }), row('B', { status: 'CONFIRMED', driverChatId: 1 })];
+    open();
+    const send = async (index: number) => {
+      fireEvent.click(screen.getAllByRole('button', { name: '배차 수정' })[index]);
+      await waitFor(() => expect(screen.getByRole('button', { name: '배차 저장' })).toBeEnabled());
+      await act(async () => { fireEvent.submit(screen.getByRole('button', { name: '배차 저장' }).closest('form') as HTMLFormElement); });
+    };
+    const day = () => fireEvent.click(within(screen.getByRole('region', { name: /일정$/ })).getAllByRole('button')[0]);
+    const shut = () => fireEvent.click(screen.getByRole('button', { name: '배차 창 닫기' }));
+
+    await send(0);
+    expect(answers).toHaveLength(1);
+    shut(); // A 를 보내는 중에 닫고 B 를 연다
+    day();
+    fireEvent.click(screen.getAllByRole('button', { name: '배차 수정' })[1]);
+    await waitFor(() => expect(screen.getByRole('button', { name: '배차 저장' })).toBeEnabled()); // A 가 보내는 중이어도 B 는 보낼 수 있다
+    vi.useFakeTimers();
+    await act(async () => { answers[0]({ ok: true, data: {} }); });
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(screen.queryByText(/배차했습니다/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '배차 저장' })).toBeInTheDocument();
+    vi.useRealTimers();
+
+    await act(async () => { fireEvent.submit(screen.getByRole('button', { name: '배차 저장' }).closest('form') as HTMLFormElement); });
+    shut();
+    await act(async () => { answers[1]({ ok: true, partial: true }); });
+    expect(alert.mock.calls[0][0]).toMatch(/\(B\) 배차\n.*보내지 못했습니다/); // 닫힌 뒤의 실패는 어느 예약인지 밝혀 알린다
+    vi.unstubAllGlobals();
+  });
+
   it('운영센터도 같은 기준으로 본다', () => {
     const NOW = Date.parse('2026-12-23T14:00:00+09:00');
     const at = (raw: Record<string, unknown>) => normalizeReservation('bookings', 'B', { tourDate: '2026-12-25', ...raw }, NOW);

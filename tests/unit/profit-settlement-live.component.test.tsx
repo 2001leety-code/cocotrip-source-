@@ -53,6 +53,14 @@ it('실제로 취소·환불된 예약만 매출에서 빼고, 달력에서만 �
   await waitFor(() => expect(revenue()).toHaveTextContent('300,000원'));
 });
 
+it('결제 안 된 예약은 매출에서 빼고, 몇 건을 뺐는지 말한다', async () => {
+  state.bookings = [booking('A'), booking('WAIT', { status: 'PENDING', adminStatus: 'confirmed' }), booking('EMPTY', { status: undefined }), booking('DROP', { status: 'PENDING', adminStatus: 'cancelled' }), booking('MANUAL', { status: 'confirmed', createdBy: 'admin' })];
+  render(<ProfitSettlement />);
+  await waitFor(() => expect(revenue()).toHaveTextContent('300,000원'));
+  expect(document.querySelectorAll('tbody tr')).toHaveLength(2); // 엑셀도 이 목록으로 만든다
+  expect(screen.getByText(/입금 확인 전 예약 3건은 매출과 회계 엑셀에서 뺐습니다/)).toBeInTheDocument();
+});
+
 it('비용은 고친 칸만 저장해, 읽지 못한 기사비를 0원으로 덮지 않는다', async () => {
   state.costs = [['A', { driverFee: 80000, fuelCost: 5000 }]];
   render(<ProfitSettlement />);

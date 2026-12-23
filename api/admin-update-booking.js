@@ -136,6 +136,10 @@ export default async function handler(req, res) {
         dispatchedByUid: adminUid,
         dispatchedByEmail: adminEmail,
         dispatchedTo: { chatId: Number(driverChatId), name: driver.name || '' },
+        // 새로 보내는 배차다. 앞 기사의 수락 기록을 지워야 새 기사가 수락할 수 있고, 수락 전에 배차 완료로 세지 않는다.
+        dispatchStatus: 'sent',
+        acceptedAt: FieldValue.delete(),
+        dispatchedDriverId: FieldValue.delete(),
         updatedAt: FieldValue.serverTimestamp(),
       };
       if (dispatchMemo != null) updates.dispatchMemo = String(dispatchMemo);
@@ -186,6 +190,13 @@ export default async function handler(req, res) {
       });
       if (!dispatchResult.ok) {
         // 텔레그램 발송 실패해도 Firestore 업데이트는 이미 성공.
+        // 못 보낸 것을 예약에 남겨 운영센터가 배차된 예약으로 세지 않게 한다. 그사이 다시 배차했으면 건드리지 않는다.
+        await adminDb.runTransaction(async (tx) => {
+          const latest = await tx.get(bookingRef);
+          const current = latest.exists ? latest.data() : {};
+          if (current.dispatchStatus !== 'sent' || String(current.driverChatId) !== String(driverChatId)) return;
+          tx.update(bookingRef, { dispatchStatus: 'send_failed', updatedAt: FieldValue.serverTimestamp() });
+        }).catch((e) => console.error('[admin-update-booking] send_failed 기록 실패:', e.message));
         // admin 에 명시적으로 에러 알림 (silent fail 금지).
         notify('error', `⚠️ 배차 텔레그램 발송 실패\n예약: <code>${orderID}</code>\n기사: ${driver.name} (<code>${driverChatId}</code>)\n사유: ${dispatchResult.error}`).catch(() => {});
         res.writeHead(207, JSON_HEADERS);
@@ -206,7 +217,8 @@ export default async function handler(req, res) {
         `<b>상품:</b> ${productLabel}`,
         `<b>날짜:</b> ${booking.tourDate || '-'}`,
         `<b>기사:</b> ${driver.name || '-'} (${driver.vehicle || '-'})`,
-        dispatchMemo ? `<b>메모:</b> ${dispatchMemo}` : null,
+        // 메모에는 손님 전화나 객실이 적힐 수 있다. 내용은 기사에게만 가고, 여기에는 있다는 것만 적는다.
+        dispatchMemo ? '<b>메모:</b> 있음 (예약 캘린더에서 확인)' : null,
         '',
         '기사 응답을 기다리는 중...',
       ].filter(Boolean).join('\n');

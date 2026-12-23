@@ -27,6 +27,9 @@ export interface AdminAiOpsCopy {
   dispatchAccepted: string;
   dispatchNotRequired: string;
   dispatchRejected: string;
+  dispatchFailed: string;
+  dispatchWaiting: string;
+  dispatchNoAnswer: string;
   dispatchUnknown: string;
   inquiries: string;
   language: string;
@@ -139,6 +142,9 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     dispatchAccepted: '배차 완료',
     dispatchNotRequired: '배차 불필요',
     dispatchRejected: '재배차 필요',
+    dispatchFailed: '기사에게 못 보냄',
+    dispatchWaiting: '수락 대기',
+    dispatchNoAnswer: '기사 응답 없음',
     dispatchUnknown: '배차 미확인',
     inquiries: '문의',
     language: '화면 언어',
@@ -248,6 +254,9 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     dispatchAccepted: 'Vehicle assigned',
     dispatchNotRequired: 'No vehicle assignment needed',
     dispatchRejected: 'Reassignment needed',
+    dispatchFailed: 'Not sent to driver',
+    dispatchWaiting: 'Waiting for driver',
+    dispatchNoAnswer: 'No driver reply',
     dispatchUnknown: 'Assignment not verified',
     inquiries: 'Inquiries',
     language: 'Screen language',
@@ -357,6 +366,9 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     dispatchAccepted: '配車完了',
     dispatchNotRequired: '配車不要',
     dispatchRejected: '再配車が必要',
+    dispatchFailed: 'ドライバーに未送信',
+    dispatchWaiting: '承諾待ち',
+    dispatchNoAnswer: 'ドライバー返信なし',
     dispatchUnknown: '配車未確認',
     inquiries: 'お問い合わせ',
     language: '表示言語',
@@ -466,6 +478,9 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     dispatchAccepted: '已派车',
     dispatchNotRequired: '无需派车',
     dispatchRejected: '需要重新派车',
+    dispatchFailed: '未发送给司机',
+    dispatchWaiting: '等待司机接单',
+    dispatchNoAnswer: '司机未回复',
     dispatchUnknown: '派车状态未确认',
     inquiries: '咨询',
     language: '界面语言',

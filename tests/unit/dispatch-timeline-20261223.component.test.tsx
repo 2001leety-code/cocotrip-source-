@@ -110,15 +110,30 @@ describe('배차 시간표', () => {
   });
 
   it('기사 이름이 driverName 칸에만 있어도 그 기사 줄에 놓고, 이름이 같으면 등록 번호로 가른다', async () => {
-    state.drivers.push({ id: '2', name: '가기사', vehicle: '카니발' });
+    state.drivers.push({ id: '2', name: '가기사', vehicle: '카니발' }, { id: '3', name: '나기사', vehicle: '카니발' });
     state.byDate = { [today]: [
-      trip('NAMEONLY', { driver: undefined, driverName: '가기사', pickupTime: '08:00' }),
+      trip('NAMEONLY', { driver: undefined, driverName: '나기사', driverVehicle: '스타리아', pickupTime: '08:00' }),
       trip('SECOND', { driverChatId: 2, pickupTime: '08:00' }),
     ] };
     render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
     await waitFor(() => expect(screen.getAllByRole('button', { pressed: false })).toHaveLength(2));
     expect(screen.queryByText('기사 미배정')).not.toBeInTheDocument();
     expect(screen.queryByText(/시간이 겹친/)).not.toBeInTheDocument(); // 다른 사람이다
+  });
+
+  it('이름만 적힌 예약의 기사가 둘이면 앞사람 줄에 넣지 않고 확인하게 한다', async () => {
+    state.drivers.push({ id: '2', name: '가기사', vehicle: '카니발' });
+    state.byDate = { [today]: [trip('WHO', { pickupTime: '08:00' })] };
+    render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
+    expect(await screen.findByText('이름이 같은 기사가 2명: 가기사')).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { pressed: false })).toHaveLength(0);
+  });
+
+  it('기사에게 보내지 못했거나 기사가 거절한 배차는 확인할 예약으로 적는다', async () => {
+    state.byDate = { [today]: [trip('LOST', { pickupTime: '08:00', dispatchStatus: 'send_failed' }), trip('NO', { pickupTime: '14:00', dispatchStatus: 'rejected' })] };
+    render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
+    expect(await screen.findByText('기사에게 보내지 못함 · 가기사')).toBeInTheDocument();
+    expect(screen.getByText('기사가 거절함 · 가기사')).toBeInTheDocument();
   });
 
   it('입금 전이거나 환불을 확인 중인 예약은 확인할 예약으로 적는다', async () => {

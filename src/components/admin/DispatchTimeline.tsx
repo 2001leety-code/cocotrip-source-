@@ -10,7 +10,7 @@ import { prettyProductLabel } from '@/lib/productLabel';
 import { assignLanes, bookingRange, clockLabel, type ScheduleBooking } from '@/lib/dispatchSchedule';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { joinLive, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
-import { assignedDriver, bookingState } from '../../../api/_shared/booking-state.js';
+import { assignedDriver, bookingState, dispatchProgress } from '../../../api/_shared/booking-state.js';
 
 interface DispatchEntry {
   id: string;
@@ -46,6 +46,10 @@ interface BookingDoc extends ScheduleBooking {
   driver?: string;
   driverName?: string;
   driverChatId?: number | string;
+  dispatchStatus?: string;
+  dispatchedBy?: string;
+  dispatchedAt?: unknown;
+  acceptedAt?: unknown;
   driverVehicle?: string;
   vehicleType?: string;
   status?: string;
@@ -146,9 +150,12 @@ export default function DispatchTimeline() {
       const range = bookingRange(b);
       return Boolean(range) && range!.start + dayShift(b) < 24 && range!.end + dayShift(b) > 0;
     };
+    const sameName = (b: BookingDoc) => { const { name } = assignedDriver(b); return name ? drivers.filter((d) => d.name === name) : []; };
     const driverOf = (b: BookingDoc) => {
-      const assigned = assignedDriver(b);
-      return drivers.find((d) => assigned.chatId && d.chatId === assigned.chatId) || drivers.find((d) => assigned.name && d.name === assigned.name);
+      const { chatId } = assignedDriver(b);
+      const byId = chatId && drivers.find((d) => d.chatId === chatId);
+      // 등록 번호 없이 이름만 있고 그 이름이 둘이면 누구인지 알 수 없다. 앞사람 줄에 넣지 않는다.
+      return byId || (sameName(b).length === 1 ? sameName(b)[0] : undefined);
     };
     for (const b of bookings) {
       if (!touchesDay(b)) continue;
@@ -158,8 +165,11 @@ export default function DispatchTimeline() {
       else if (check === 'refund') note(b, '환불·취소 확인 필요');
       else if (!canDispatch) note(b, '입금 확인 전');
       if (assigned && driversError) note(b, `기사 ${assigned}`);
-      else if (assigned && driversLoaded && !driverOf(b)) note(b, `기사 목록에 없는 이름: ${assigned}`);
+      else if (assigned && driversLoaded && !driverOf(b)) note(b, sameName(b).length > 1 ? `이름이 같은 기사가 ${sameName(b).length}명: ${assigned}` : assignedDriver(b).name ? `기사 목록에 없는 이름: ${assigned}` : `기사 목록에 없는 번호: ${assigned}`);
       else if (!assigned && canDispatch) note(b, '기사 미배정');
+      const progress = canDispatch ? dispatchProgress(b) : 'none';
+      if (progress === 'failed') note(b, `기사에게 보내지 못함 · ${assigned}`);
+      else if (progress === 'rejected') note(b, `기사가 거절함${assigned ? ` · ${assigned}` : ''}`);
     }
     const rows = drivers.map((d) => {
       const own = bookings.filter((b) => driverOf(b) === d);

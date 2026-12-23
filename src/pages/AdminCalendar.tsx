@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Users, MapPin, X, Plus, Info, Car, Contact, Loader2, Send } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -22,7 +22,7 @@ import { prettyProductLabel } from '@/lib/productLabel';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { joinLive, liveCount, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
-import { assignedDriver, bookingState, isOperatorEntered } from '../../api/_shared/booking-state.js';
+import { assignedDriver, bookingState, dispatchProgress, isOperatorEntered } from '../../api/_shared/booking-state.js';
 
 // --- Types ---
 type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'blocked';
@@ -37,6 +37,8 @@ interface Driver {
 interface Booking {
   id: string;          // Firestore doc id (orderID for paid bookings, auto-id for blocks/manual)
   collectionName: 'bookings' | 'calendar_blocks';
+  /** 배차가 어디까지 갔는지 (api/_shared/booking-state.js). */
+  dispatch?: ReturnType<typeof dispatchProgress>;
   date: string;        // YYYY-MM-DD
   customer: string;
   pax: number;
@@ -147,6 +149,7 @@ function mapFirestoreToBooking(id: string, data: FirestoreBooking): Booking {
     driverChatId: data.driverChatId,
     driverName: data.driverName || '',
     driverVehicle: data.driverVehicle || '',
+    dispatch: dispatchProgress(data),
     dispatchMemo: data.dispatchMemo || '',
     extraCost: data.extraCost || 0,
     memo: data.memo || '',
@@ -200,6 +203,12 @@ const DOT_COLORS: Record<BookingStatus, string> = {
   blocked: 'bg-slate-400',
 };
 
+/** 사람이 확인해야 하는 예약은 취소나 대기와 다른 색으로 보인다. 취소선이 있으면 끝난 일로 읽힌다. */
+const CHECK_COLOR = 'bg-orange-500/20 text-orange-300 border border-orange-400/50';
+const CHECK_DOT = 'bg-orange-500 ring-1 ring-orange-100';
+const chipColor = (item: Booking) => (item.state?.check ? CHECK_COLOR : STATUS_COLORS[item.status]);
+const dotColor = (item: Booking) => (item.state?.check ? CHECK_DOT : DOT_COLORS[item.status]);
+
 const STATUS_LABELS: Record<BookingStatus, string> = {
   pending: '대기',
   confirmed: '확정',
@@ -220,6 +229,11 @@ const CHECKS = {
 };
 const statusLabel = (item: Booking) => (item.state?.check ? CHECKS[item.state.check].label : STATUS_LABELS[item.status]);
 
+/** 기사 이름 옆에 붙이는 배차 진행. 이름만 보이면 못 보낸 배차도 끝난 것으로 읽힌다. */
+const DISPATCH_NOTES: Partial<Record<ReturnType<typeof dispatchProgress>, string>> = {
+  failed: '보내지 못함', rejected: '거절함', waiting: '수락 대기', no_answer: '응답 없음',
+};
+
 const HEADER_BUTTON = 'inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-slate-100 hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300';
 
 type NextStep = { to: 'confirmed' | 'completed' | 'cancelled' | 'original'; label: string };
@@ -231,6 +245,19 @@ function nextSteps({ status, state }: Booking): NextStep[] {
   if (status === 'confirmed') return [{ to: 'completed', label: '운행종료로 바꾸기' }, cancel];
   if (status === 'completed') return state.original === 'completed' ? [] : [{ to: 'original', label: state.original === 'confirmed' ? '확정으로 되돌리기' : '대기로 되돌리기' }];
   return state.canConfirm ? [{ to: 'confirmed', label: '확정으로 바꾸기' }, cancel] : [cancel];
+}
+
+async function loadDrivers() {
+  const snap = await readConfirmed(collection(db, 'drivers'));
+  const list: Driver[] = [];
+  const names: Record<string, string> = {};
+  snap.forEach((d) => {
+    const data = d.data();
+    names[d.id] = data.name || '';
+    if (data.active === false) return; // 쉬는 기사는 고를 수 없지만, 이미 맡은 예약에는 이름이 보여야 한다
+    list.push({ chatId: d.id, name: data.name || '', vehicle: data.vehicle || '', active: true });
+  });
+  return { list, names };
 }
 
 export default function AdminCalendar() {
@@ -265,6 +292,7 @@ export default function AdminCalendar() {
   // Dispatch Modal States — 예약 카드 → 배차 상세 입력
   const [dispatchBooking, setDispatchBooking] = useState<Booking | null>(null);
   const [drivers, setDrivers] = useState<Driver[]>([]);
+  const [driverNames, setDriverNames] = useState<Record<string, string>>({});
   const [driversLoading, setDriversLoading] = useState(true);
   const [driversFailed, setDriversFailed] = useState(false);
   const [dispatchForm, setDispatchForm] = useState({
@@ -273,7 +301,12 @@ export default function AdminCalendar() {
     actualEndAt: '',
     extraCost: '',
   });
-  const [dispatchSubmitting, setDispatchSubmitting] = useState(false);
+  // 보내는 중인 예약들. 창을 닫고 다른 예약을 열어도 서로 섞이지 않게 예약마다 따로 둔다.
+  const [sendingIds, setSendingIds] = useState<string[]>([]);
+  const dispatchSubmitting = Boolean(dispatchBooking && sendingIds.includes(dispatchBooking.id));
+  // 지금 열려 있는 배차 창. 늦게 온 결과가 그사이 연 다른 예약 창에 뜨거나 그 창을 닫지 않게 견준다.
+  const openWindow = useRef<Booking | null>(null);
+  useEffect(() => { openWindow.current = dispatchBooking; }, [dispatchBooking]);
   const [dispatchToast, setDispatchToast] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
 
   const year = currentDate.getFullYear();
@@ -348,20 +381,10 @@ export default function AdminCalendar() {
     let cancelled = false;
     (async () => {
       try {
-        const snap = await readConfirmed(collection(db, 'drivers'));
+        const { list, names } = await loadDrivers();
         if (cancelled) return;
-        const list: Driver[] = [];
-        snap.forEach((d) => {
-          const data = d.data();
-          if (data.active === false) return;
-          list.push({
-            chatId: d.id,
-            name: data.name || '',
-            vehicle: data.vehicle || '',
-            active: data.active !== false,
-          });
-        });
         setDrivers(list);
+        setDriverNames(names);
         setDriversFailed(false);
       } catch (err) {
         console.error('[AdminCalendar] drivers mount fetch failed:', err);
@@ -378,6 +401,16 @@ export default function AdminCalendar() {
     () => Array.from(new Set(drivers.map((d) => d.vehicle).filter(Boolean))),
     [drivers],
   );
+
+  /** 배정된 기사. 이름 없이 등록 번호만 있는 예약도 '미배정' 이 아니다. */
+  const driverText = (item: Booking) => {
+    const id = item.driverChatId ? String(item.driverChatId) : '';
+    const name = item.driver || (id && (driverNames[id] || `기사 번호 ${id}`));
+    const note = item.dispatch && DISPATCH_NOTES[item.dispatch];
+    return name ? `${name}${note ? ` (${note})` : ''}` : '';
+  };
+  /** 이름이 같은 기사가 둘이면 차량과 번호까지 보여 가른다. */
+  const driverOption = (d: Driver) => `${d.name || '(이름 없음)'}${d.vehicle ? ` · ${d.vehicle}` : ''}${drivers.some((other) => other !== d && other.name === d.name) ? ` · 번호 ${d.chatId}` : ''}`;
 
   const allItems = useMemo(() => [...bookings, ...blocks], [bookings, blocks]);
 
@@ -461,6 +494,8 @@ export default function AdminCalendar() {
           pickupLocation: formData.pickup || '',
           vehicleType: formData.vehicle || '',
           driver: formData.driver || '',
+          // 이름이 같은 기사가 있어도 고른 사람이 남도록 등록 번호를 함께 적는다.
+          ...(formData.driverChatId ? { driverChatId: formData.driverChatId, driverName: formData.driver || '' } : {}),
           memo: formData.memo || '',
           tourDuration: formData.tourDuration || 10,
           extraCharge: formData.extraCharge || 30000,
@@ -500,7 +535,7 @@ export default function AdminCalendar() {
   // 배차 모달 오픈 — 기사 목록 fetch + 기존 값 prefill
   const openDispatchModal = async (booking: Booking) => {
     if (booking.collectionName !== 'bookings') return;
-    setDispatchBooking(booking);
+    setDispatchBooking({ ...booking }); // 같은 예약을 다시 열어도 새 창으로 친다
     setDispatchForm({
       driverChatId: booking.driverChatId ? String(booking.driverChatId) : '',
       dispatchMemo: booking.dispatchMemo || '',
@@ -513,19 +548,9 @@ export default function AdminCalendar() {
     // active=true 기사 목록 fetch (간단한 1회 fetch — 기사 변경 빈도 낮음)
     setDriversLoading(true);
     try {
-      const snap = await readConfirmed(collection(db, 'drivers'));
-      const list: Driver[] = [];
-      snap.forEach((d) => {
-        const data = d.data();
-        if (data.active === false) return; // active=false 제외
-        list.push({
-          chatId: d.id,
-          name: data.name || '',
-          vehicle: data.vehicle || '',
-          active: data.active !== false,
-        });
-      });
+      const { list, names } = await loadDrivers();
       setDrivers(list);
+      setDriverNames(names);
       setDriversFailed(false);
     } catch (err) {
       console.error('[AdminCalendar] drivers fetch failed:', err);
@@ -551,13 +576,19 @@ export default function AdminCalendar() {
   // 배차 저장 — POST /api/admin-update-booking
   const handleDispatchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!dispatchBooking || !user || dispatchBlocked) return;
+    if (!dispatchBooking || !user || dispatchBlocked || dispatchSubmitting) return;
     if (!dispatchForm.driverChatId) {
       setDispatchToast({ kind: 'error', message: '기사를 선택해 주세요.' });
       return;
     }
 
-    setDispatchSubmitting(true);
+    const sent = dispatchBooking;
+    const stillOpen = () => openWindow.current === sent;
+    // 창이 이미 닫혔거나 다른 예약으로 바뀌었으면 어느 예약의 일인지 밝혀 따로 알린다.
+    const fail = (message: string) => (stillOpen()
+      ? setDispatchToast({ kind: 'error', message })
+      : alert(`${sent.date} ${sent.tourName} (${sent.customer}) 배차\n${message}`));
+    setSendingIds((ids) => [...ids, sent.id]);
     setDispatchToast(null);
     try {
       const idToken = await user.getIdToken();
@@ -565,7 +596,7 @@ export default function AdminCalendar() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
         body: JSON.stringify({
-          orderID: dispatchBooking.id,
+          orderID: sent.id,
           action: 'dispatch',
           driverChatId: dispatchForm.driverChatId,
           dispatchMemo: dispatchForm.dispatchMemo || undefined,
@@ -581,20 +612,17 @@ export default function AdminCalendar() {
 
       // 부분 성공 — Firestore 업데이트는 됐지만 텔레그램 발송 실패
       if (json.partial) {
-        setDispatchToast({ kind: 'error', message: `${json.warning || '텔레그램 발송 실패 — 어드민 채널 확인'}` });
-      } else {
+        fail('기사 이름은 저장했지만 기사에게 보내지 못했습니다. 아직 배차된 것이 아닙니다. 다시 보내거나 기사에게 직접 연락해 주세요.');
+      } else if (stillOpen()) {
         setDispatchToast({ kind: 'success', message: '배차했습니다. 기사에게 알림이 갔습니다.' });
         // 1.5초 후 모달 닫기
-        setTimeout(() => closeDispatchModal(), 1500);
+        setTimeout(() => { if (stillOpen()) closeDispatchModal(); }, 1500);
       }
     } catch (err) {
       console.error('[AdminCalendar] dispatch failed:', err);
-      setDispatchToast({
-        kind: 'error',
-        message: `저장하지 못했습니다: ${err instanceof Error ? err.message : 'unknown'}`,
-      });
+      fail(`저장하지 못했습니다: ${err instanceof Error ? err.message : 'unknown'}`);
     } finally {
-      setDispatchSubmitting(false);
+      setSendingIds((ids) => ids.filter((id) => id !== sent.id));
     }
   };
 
@@ -652,7 +680,8 @@ export default function AdminCalendar() {
               }
 
               const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-              const dayBookings = allItems.filter(b => b.date === dateStr);
+              // 칸이 좁아 뒤쪽은 '+몇' 으로 접힌다. 확인할 예약이 접히지 않게 앞에 둔다.
+              const dayBookings = allItems.filter(b => b.date === dateStr).sort((a, b) => Number(Boolean(b.state?.check)) - Number(Boolean(a.state?.check)));
               const isToday = today === dateStr;
 
               return (
@@ -672,8 +701,8 @@ export default function AdminCalendar() {
                     {dayBookings.slice(0, 4).map(booking => (
                       <span
                         key={booking.id}
-                        className={`w-2 h-2 rounded-full ${DOT_COLORS[booking.status]}`}
-                        title={`${booking.tourName} (${booking.customer})`}
+                        className={`w-2 h-2 rounded-full ${dotColor(booking)}`}
+                        title={`${statusLabel(booking)} · ${booking.tourName} (${booking.customer})`}
                       />
                     ))}
                     {dayBookings.length > 4 && (
@@ -685,7 +714,8 @@ export default function AdminCalendar() {
                     {dayBookings.slice(0, 3).map(booking => (
                       <div
                         key={booking.id}
-                        className={`text-xs px-2 py-1 rounded truncate flex items-center gap-1 ${STATUS_COLORS[booking.status]}`}
+                        className={`text-xs px-2 py-1 rounded truncate flex items-center gap-1 ${chipColor(booking)}`}
+                        title={`${statusLabel(booking)} · ${booking.tourName} (${booking.customer})`}
                       >
                         <span className="w-1.5 h-1.5 rounded-full bg-current opacity-70 shrink-0"></span>
                         <span className="truncate">{booking.tourName} {booking.customer !== '-' && `(${booking.customer})`}</span>
@@ -709,6 +739,7 @@ export default function AdminCalendar() {
           <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> 확정</div>
           <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-sky-400"></span> 운행종료</div>
           <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-rose-400"></span> 취소</div>
+          <div className="flex items-center gap-1.5"><span className={`w-2.5 h-2.5 rounded-full ${CHECK_DOT}`}></span> 확인 필요</div>
           <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-slate-400"></span> 막음</div>
         </div>
 
@@ -725,7 +756,7 @@ export default function AdminCalendar() {
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-[15px] font-semibold leading-6">{prettyProductLabel(item.tourName, 'ko')}</span>
                       <span className="block text-[13px] leading-5 text-slate-400">
-                        {item.status === 'blocked' ? STATUS_LABELS.blocked : `${statusLabel(item)} · ${item.customer} ${item.pax}명 · ${item.driver || '기사 미배정'}`}
+                        {item.status === 'blocked' ? STATUS_LABELS.blocked : `${statusLabel(item)} · ${item.customer} ${item.pax}명 · ${driverText(item) || '기사 미배정'}`}
                       </span>
                     </span>
                   </button>
@@ -787,7 +818,7 @@ export default function AdminCalendar() {
                     <div key={booking.id} className="bg-[#1f232c] border border-white/[0.08] rounded-xl p-3 sm:p-4">
                       <div className="flex justify-between items-start mb-3 gap-2">
                         <h3 className="font-bold text-base sm:text-lg text-white break-words flex-1 min-w-0">{prettyProductLabel(booking.tourName, 'ko')}</h3>
-                        <span className={`text-xs px-2 py-1 rounded-full font-medium shrink-0 ${STATUS_COLORS[booking.status].split(' ')[0]} ${STATUS_COLORS[booking.status].split(' ')[1]}`}>
+                        <span className={`text-xs px-2 py-1 rounded-full font-medium shrink-0 ${chipColor(booking).split(' ')[0]} ${chipColor(booking).split(' ')[1]}`}>
                           {statusLabel(booking)}
                         </span>
                       </div>
@@ -830,9 +861,9 @@ export default function AdminCalendar() {
                               </span>
                             </div>
                             <div className="flex items-center gap-2">
-                              <Contact className={`w-4 h-4 ${booking.driver ? 'text-emerald-400' : 'text-slate-400'}`} />
-                              <span className={booking.driver ? 'text-gray-200' : 'text-slate-400'}>
-                                {booking.driver || '기사 미배정'}
+                              <Contact className={`w-4 h-4 ${driverText(booking) ? 'text-emerald-400' : 'text-slate-400'}`} />
+                              <span className={booking.dispatch && DISPATCH_NOTES[booking.dispatch] ? 'text-amber-200' : driverText(booking) ? 'text-gray-200' : 'text-slate-400'}>
+                                {driverText(booking) || '기사 미배정'}
                               </span>
                             </div>
                           </div>
@@ -997,14 +1028,15 @@ export default function AdminCalendar() {
                         <div>
                           <label className="block text-sm font-medium text-gray-400 mb-1">담당 기사</label>
                           <select
-                            value={formData.driver || ''}
+                            aria-label="담당 기사"
+                            value={formData.driverChatId ? String(formData.driverChatId) : ''}
                             onChange={(e) => {
                               // 기사 선택 시 해당 driver 의 vehicle 자동 매칭 (drivers 컬렉션 1 row = name+vehicle).
-                              const selectedName = e.target.value;
-                              const matched = drivers.find((d) => d.name === selectedName);
+                              const matched = drivers.find((d) => d.chatId === e.target.value);
                               setFormData({
                                 ...formData,
-                                driver: selectedName,
+                                driver: matched?.name || '',
+                                driverChatId: matched ? Number(matched.chatId) : undefined,
                                 vehicle: matched?.vehicle || formData.vehicle,
                               });
                             }}
@@ -1013,8 +1045,8 @@ export default function AdminCalendar() {
                           >
                             <option value="">{driversLoading ? '로드 중...' : driversFailed ? '기사 목록 확인 실패' : drivers.length === 0 ? '등록된 기사 없음' : '미지정'}</option>
                             {drivers.map((d) => (
-                              <option key={d.chatId} value={d.name}>
-                                {d.name}{d.vehicle ? ` · ${d.vehicle}` : ''}
+                              <option key={d.chatId} value={d.chatId}>
+                                {driverOption(d)}
                               </option>
                             ))}
                           </select>
@@ -1090,7 +1122,7 @@ export default function AdminCalendar() {
                       {' · '}{dispatchBooking.tourName}{' · '}{dispatchBooking.date}
                     </p>
                   </div>
-                  <button onClick={closeDispatchModal} className="text-gray-400 hover:text-white p-1">
+                  <button onClick={closeDispatchModal} aria-label="배차 창 닫기" className="flex min-h-[44px] min-w-[44px] items-center justify-center text-gray-400 hover:text-white">
                     <X className="w-5 h-5" />
                   </button>
                 </div>

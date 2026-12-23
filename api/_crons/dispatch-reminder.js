@@ -26,6 +26,7 @@ import { isNotificationSuppressed } from '../_shared/preview-notification-policy
 import { notifyOperator, notifyOperatorLong } from '../_shared/operator-alerts.js';
 import { captureError } from '../_shared/sentry.js';
 import { bookingGuestName } from '../_shared/booking-contact.js';
+import { dispatchProgress } from '../_shared/booking-state.js';
 import { escapeTelegram } from '../_shared/escape.js';
 
 export const maxDuration = 30;
@@ -52,6 +53,8 @@ function diffDaysISO(targetISO, baseISO) {
  * driver / driverChatId / acceptedAt 모두 비어있으면 미배차로 간주.
  */
 export function isUnassigned(booking) {
+  // 기사 이름이 적혀 있어도 못 보냈거나 기사가 거절했으면 아직 배차되지 않았다.
+  if (['failed', 'rejected'].includes(dispatchProgress(booking))) return true;
   const hasDriver = !!(booking.driver && String(booking.driver).trim());
   const hasDriverChatId = !!booking.driverChatId;
   const hasAcceptedAt = !!booking.acceptedAt;

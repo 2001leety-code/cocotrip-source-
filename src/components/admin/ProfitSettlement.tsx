@@ -39,6 +39,7 @@ export default function ProfitSettlement() {
   const [exchangeRate, setExchangeRate] = useState(DEFAULT_KRW_PER_USD);
   const [rateSource, setRateSource] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [unpaidCount, setUnpaidCount] = useState(0);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<CostRow>(EMPTY_COST);
   // 고치기 시작할 때의 값. 저장할 때 이것과 달라진 칸만 보낸다.
@@ -103,10 +104,12 @@ export default function ProfitSettlement() {
       q,
       (snap) => {
         const list: BookingRow[] = [];
+        let waiting = 0;
         snap.forEach((d) => {
           const data = d.data();
-          // 실제로 취소·환불된 예약만 뺀다. 캘린더 표시만 취소인 예약은 받은 돈이 그대로 있다.
-          const { status: shown, check } = bookingState(data);
+          // 실제로 취소·환불된 예약과 돈을 받은 적이 없는 예약을 뺀다. 캘린더 표시만 취소인 예약은 받은 돈이 그대로 있다.
+          const { status: shown, check, unpaid } = bookingState(data);
+          if (unpaid) { waiting += 1; return; }
           if (shown === 'cancelled' && !check) return;
           list.push({
             bookingId: d.id,
@@ -123,6 +126,7 @@ export default function ProfitSettlement() {
         });
         list.sort((a, b) => (a.date < b.date ? 1 : -1));
         setBookings(list);
+        setUnpaidCount(waiting);
         setLoadedMonth(month);
       },
       setBookingsLive,
@@ -316,6 +320,7 @@ export default function ProfitSettlement() {
       </div>
 
       <StaleNote state={live} hasOld={false} />
+      {live === 'live' && unpaidCount > 0 && <p className="text-[13px] leading-5 text-amber-100">입금 확인 전 예약 {unpaidCount}건은 매출과 회계 엑셀에서 뺐습니다.</p>}
 
       {/* Settlement Table */}
       {live !== 'live' ? (

@@ -7,7 +7,7 @@
  */
 
 import { HELD_ORPHAN_AGE_MS } from './payment-fulfillment-recovery.js';
-import { bookingCancelState, bookingState } from './booking-state.js';
+import { bookingCancelState, bookingState, dispatchProgress } from './booking-state.js';
 import { isCsTicketOpen } from './cs-ticket-status.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -81,11 +81,11 @@ function paymentStatus(raw, reservationStatus, sourceSystem) {
   return 'unknown';
 }
 
-function dispatchStatus(raw, label) {
-  const explicit = clean(raw.dispatchStatus);
-  if (explicit) return explicit;
-  if (raw.driverAssigned === true || clean(raw.driver) || clean(raw.driverName)
-    || clean(raw.driverChatId) || raw.acceptedAt) return 'accepted';
+function dispatchStatus(raw, label, nowMs) {
+  const progress = dispatchProgress(raw, nowMs);
+  if (progress === 'assigned') return 'accepted';
+  if (progress !== 'none') return progress;
+  if (clean(raw.dispatchStatus)) return clean(raw.dispatchStatus);
   if (lower(label).includes('ai-planner') || lower(label).includes('ai planner')) return 'not_required';
   return 'unknown';
 }
@@ -107,11 +107,8 @@ function identityTokens(id, raw) {
   return [...new Set(candidates.map((value) => clean(value)).filter(Boolean))];
 }
 
-function isExplicitlyUnassigned(raw) {
-  const accepted = lower(raw.dispatchStatus) === 'accepted';
-  const hasDriver = clean(raw.driver) || clean(raw.driverName) || clean(raw.driverChatId) || raw.acceptedAt;
-  return !(accepted || hasDriver);
-}
+/** 배차가 끝나지 않은 예약에 할 일. 기사 이름이 적혀 있어도 못 보냈거나 거절했으면 남은 일이다. */
+const DISPATCH_WORK = { none: '배차 상태 확인', failed: '기사에게 다시 보내기', rejected: '다른 기사 배차', no_answer: '기사 응답 확인' };
 
 function requiresDispatch(raw) {
   const product = lower(raw.productType || raw.product);
@@ -136,19 +133,21 @@ function reservationAction({ sourceSystem, raw, reservationStatus, tripAtMs, now
     return { priority: 'P0', nextAction: '환불·취소 상태 확인', actionRequired: true };
   }
   // 캘린더에서 취소로 바꿨지만 실제 취소·환불은 되지 않은 예약. 지난 여행은 되돌릴 일이 아니라 뺀다.
-  if (sourceSystem === 'bookings' && bookingCancelState(raw) === 'check' && (!tripAtMs || tripAtMs - nowMs >= -DAY_MS)) {
+  // 여행일은 그날 0시로 읽히고 밤 운행은 다음 날 새벽에 끝나므로, 다음 날이 다 지나야 지난 여행이다.
+  if (sourceSystem === 'bookings' && bookingCancelState(raw) === 'check' && (!tripAtMs || nowMs - tripAtMs < 2 * DAY_MS)) {
     return { priority: 'P1', nextAction: '취소 처리 확인', actionRequired: true };
   }
   if (raw.voucherFailedAt || clean(raw.voucherError)) {
     return { priority: 'P1', nextAction: '예약 후속처리 확인', actionRequired: true };
   }
-  if (sourceSystem === 'bookings' && status === 'confirmed' && tripAtMs > 0
-    && requiresDispatch(raw) && isExplicitlyUnassigned(raw)) {
+  const dispatchWork = DISPATCH_WORK[dispatchProgress(raw, nowMs)];
+  if (sourceSystem === 'bookings' && status === 'confirmed' && bookingState(raw).status === 'confirmed' && tripAtMs > 0
+    && requiresDispatch(raw) && dispatchWork) {
     const untilTrip = tripAtMs - nowMs;
     if (untilTrip >= -DAY_MS && untilTrip <= 3 * DAY_MS) {
       return {
         priority: untilTrip <= DAY_MS ? 'P0' : 'P1',
-        nextAction: '배차 상태 확인',
+        nextAction: dispatchWork,
         actionRequired: true,
       };
     }
@@ -182,7 +181,7 @@ export function normalizeReservation(sourceSystem, id, raw = {}, nowMs = Date.no
     tripAtMs,
     reservationStatus,
     paymentStatus: paymentStatus(raw, reservationStatus, sourceSystem),
-    dispatchStatus: dispatchStatus(raw, label),
+    dispatchStatus: dispatchStatus(raw, label, nowMs),
     replyStatus: 'not_applicable',
     priority: action.priority,
     nextAction: action.nextAction,
