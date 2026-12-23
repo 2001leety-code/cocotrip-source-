@@ -26,7 +26,7 @@ export function useTripExpiry(at: number, setAt: (now: number) => void, onExpire
     };
     if (check()) return;
     const onPress = (e: Event) => { if (check()) { e.preventDefault(); e.stopImmediatePropagation(); } };
-    const timer = window.setInterval(check, 30_000);
+    const timer = window.setInterval(check, 1_000);
     document.addEventListener('visibilitychange', check);
     window.addEventListener('pageshow', check);
     window.addEventListener('blur', check); // PayPal 단추는 다른 사이트의 틀이라 누름이 오지 않고 초점만 넘어간다
