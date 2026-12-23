@@ -87,7 +87,7 @@ export default function FoodMapPage() {
   const { user, loading: authLoading } = useAuth();
   const copy = foodMapCopy[language];
   const uid = user?.uid || null;
-  const { answer: view, retry } = useFoodMap(uid, !authLoading);
+  const { answer: view, confirmed, retry, refresh } = useFoodMap(uid, !authLoading);
   const [kind, setKind] = useState<FoodKind>('restaurant');
   usePageMeta({ title: copy.title, description: copy.lead, robots: 'noindex, nofollow' });
 
@@ -103,12 +103,13 @@ export default function FoodMapPage() {
   } else {
     const places = view.places.filter((p) => p.kind === kind);
     const more = view.locked.restaurant + view.locked.bakery;
+    const onSale = view.onSale && confirmed;
     body = (
       <>
         {view.passUntil && <p className="food-map__pass" role="status">{fill(copy.passOpen, { date: endTime(view.passUntil, language) })}</p>}
         <div className="food-map__tabs" role="group" aria-label={copy.eyebrow}>
           {KINDS.map((k) => (
-            <button key={k} type="button" aria-pressed={k === kind} onClick={() => setKind(k)}>
+            <button key={k} type="button" aria-pressed={k === kind} onClick={() => { setKind(k); refresh(); }}>
               {copy[k]} <span className="ec-figure">{view.places.filter((p) => p.kind === k).length}</span>
             </button>
           ))}
@@ -120,9 +121,9 @@ export default function FoodMapPage() {
         {more > 0 && (
           <section className="food-map__more" data-testid="food-map-more">
             <h2>{fill(copy.lockedTitle, { r: view.locked.restaurant, b: view.locked.bakery })}</h2>
-            <p>{view.onSale ? fill(copy.lockedSale, { price }) : copy.lockedSoon}</p>
-            {view.onSale && <Link to="/planner" className="ec-btn ec-btn-primary">{fill(copy.lockedCta, { price })}</Link>}
-            {view.onSale && !uid && <p className="food-map__small">{copy.lockedOwner}</p>}
+            <p>{onSale ? fill(copy.lockedSale, { price }) : copy.lockedSoon}</p>
+            {onSale && <Link to="/planner" className="ec-btn ec-btn-primary">{fill(copy.lockedCta, { price })}</Link>}
+            {onSale && !uid && <p className="food-map__small">{copy.lockedOwner}</p>}
           </section>
         )}
         <div className="food-map__notes"><p>{copy.foodNote}</p></div>

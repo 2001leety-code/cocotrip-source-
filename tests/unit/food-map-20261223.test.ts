@@ -82,6 +82,7 @@ describe('AI 플래너를 산 손님', () => {
     expect(json.places).toHaveLength(10);
     expect(json.locked).toEqual({ restaurant: 0, bakery: 0 });
     expect(json.passUntil).toBe(new Date(NOW + 50 * DAY).toISOString());
+    expect(json.passMsLeft).toBe(50 * DAY);
     expect(raw).not.toContain('SECRET-NOTE');
   });
 

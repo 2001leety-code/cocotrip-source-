@@ -24,7 +24,7 @@ import { foodMapCopy } from '../../src/pages/foodMapCopy';
 
 const free = (over: Partial<FoodMapView> = {}) => ({
   ok: true,
-  ...buildFoodMapView({ places: FOOD_MAP_SAMPLES.map((p) => ({ ...p, sample: true })), passUntil: 0 }),
+  ...buildFoodMapView({ places: FOOD_MAP_SAMPLES.map((p) => ({ ...p, sample: true })), passUntil: 0, nowMs: 0 }),
   locked: { restaurant: 3, bakery: 4 },
   ...over,
 });
@@ -37,7 +37,7 @@ const FOOD_ROWS = 'food-place';
 /** Everything already queued has run: the answers, then the screen. */
 const settle = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const comeBack = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
-const buyer = (passUntil: string) => answer(200, free({ onSale: true, locked: { restaurant: 0, bakery: 0 }, passUntil }));
+const buyer = (passUntil: string) => answer(200, free({ onSale: true, locked: { restaurant: 0, bakery: 0 }, passUntil, passMsLeft: Date.parse(passUntil) - Date.now() }));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(NOW);
@@ -91,7 +91,7 @@ describe('/food-map', () => {
 
   it('a buyer sees the last day and nothing for sale', async () => {
     state.user = { uid: 'u1' };
-    state.authFetch.mockResolvedValue(answer(200, free({ onSale: true, locked: { restaurant: 0, bakery: 0 }, passUntil: '2027-02-21T03:00:00.000Z' })));
+    state.authFetch.mockResolvedValue(buyer('2027-02-21T03:00:00.000Z'));
     page();
     expect(await screen.findAllByTestId('food-place')).toHaveLength(3);
     expect(screen.getByRole('status').textContent).toContain('Feb 21, 2027, 12:00 PM GMT+9');
@@ -134,15 +134,55 @@ describe('a page that stays open', () => {
     expect(screen.getByRole('button', { name: foodMapCopy.en.retry })).toBeTruthy();
   });
 
-  it('a 60-day pass does not ask in a loop, and asks again every hour', async () => {
+  it('a 60-day pass does not ask in a loop, and asks again every five minutes', async () => {
     vi.useRealTimers(); vi.useFakeTimers(); vi.setSystemTime(NOW);
     state.user = { uid: 'u1' };
     state.authFetch.mockResolvedValue(buyer(new Date(NOW + 60 * 86_400_000).toISOString()));
     page();
-    await settle(3_500_000);
+    await settle(290_000);
     expect(state.authFetch).toHaveBeenCalledTimes(1);
-    await settle(200_000);
+    await settle(20_000);
     expect(state.authFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('an answer that arrives after the end does not open the list again', async () => {
+    vi.useRealTimers(); vi.useFakeTimers(); vi.setSystemTime(NOW);
+    state.user = { uid: 'u1' };
+    const late = buyer(new Date(NOW + 1000).toISOString());
+    state.authFetch.mockImplementationOnce(() => new Promise((resolve) => { setTimeout(() => resolve(late), 3000); }));
+    page();
+    await settle(3100);
+    expect(screen.queryByTestId(FOOD_ROWS)).toBeNull();
+    await settle(1100);
+    expect(state.authFetch).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('food-map-more')).toBeTruthy();
+  });
+
+  it('a recheck that never answers does not outlive the pass', async () => {
+    vi.useRealTimers(); vi.useFakeTimers(); vi.setSystemTime(NOW);
+    state.user = { uid: 'u1' };
+    state.authFetch.mockResolvedValueOnce(buyer(new Date(NOW + 60_000).toISOString()));
+    page();
+    await settle();
+    expect(screen.getAllByTestId(FOOD_ROWS)).toHaveLength(3);
+    state.authFetch.mockImplementation(() => new Promise(() => {}));
+    await comeBack();
+    await settle(61_000);
+    expect(screen.queryByTestId(FOOD_ROWS)).toBeNull();
+  });
+
+  it('a device clock that runs ahead does not lock a live pass', async () => {
+    state.user = { uid: 'u1' };
+    state.authFetch.mockResolvedValue(answer(200, free({ locked: { restaurant: 0, bakery: 0 }, passUntil: new Date(NOW - 86_400_000).toISOString(), passMsLeft: 3_600_000 })));
+    page();
+    expect(await screen.findAllByTestId(FOOD_ROWS)).toHaveLength(3);
+  });
+
+  it('pressing the other list asks again', async () => {
+    page();
+    await screen.findAllByTestId(FOOD_ROWS);
+    fireEvent.click(screen.getByRole('button', { name: /^Bakery/ }));
+    await waitFor(() => expect(state.authFetch).toHaveBeenCalledTimes(2));
   });
 
   it('a refund closes it when the guest comes back; a failed recheck does not', async () => {
@@ -166,6 +206,11 @@ describe('a page that stays open', () => {
     state.authFetch.mockResolvedValue(answer(200, free({ onSale: true })));
     note('checkout');
     await screen.findByTestId('food-map-note-checkout');
+    state.authFetch.mockRejectedValueOnce(new Error('offline'));
+    await comeBack();
+    await waitFor(() => expect(screen.queryByTestId('food-map-note-checkout')).toBeNull());
+    await comeBack();
+    await screen.findByTestId('food-map-note-checkout');
     state.authFetch.mockResolvedValue(answer(200, free()));
     await comeBack();
     await waitFor(() => expect(screen.queryByTestId('food-map-note-checkout')).toBeNull());
@@ -184,7 +229,7 @@ describe('the line on other pages', () => {
   });
 
   it('my plans: only while the pass is live; an error draws nothing', async () => {
-    state.authFetch.mockResolvedValue(answer(200, free({ passUntil: '2027-02-21T03:00:00.000Z' })));
+    state.authFetch.mockResolvedValue(buyer('2027-02-21T03:00:00.000Z'));
     note('my-plans');
     expect((await screen.findByTestId('food-map-note-my-plans')).textContent).toContain('Feb 21, 2027');
     cleanup();

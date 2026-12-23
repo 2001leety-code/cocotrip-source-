@@ -28,6 +28,8 @@ export interface FoodMapView {
   /** Places the guest cannot see yet: a count only, never names or areas. */
   locked: Record<FoodKind, number>;
   passUntil: string | null;
+  /** Time left on the pass when the server answered. 0 without a pass. */
+  passMsLeft: number;
   /** True once enough places are confirmed. Before that nothing on the site says the map is for sale. */
   onSale: boolean;
 }

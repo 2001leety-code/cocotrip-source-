@@ -119,7 +119,7 @@ export async function foodMapPassUntil(db, uid, nowMs) {
 }
 
 /** 화면에 줄 답. 이용권이 없으면 유료 집은 수만 나간다. */
-export function buildFoodMapView({ places, passUntil }) {
+export function buildFoodMapView({ places, passUntil, nowMs }) {
   const open = passUntil > 0;
   const shown = open ? places : places.filter((p) => p.sample);
   const hidden = places.filter((p) => !shown.includes(p));
@@ -127,6 +127,8 @@ export function buildFoodMapView({ places, passUntil }) {
     places: shown.map(toGuestPlace),
     locked: Object.fromEntries(FOOD_MAP_KINDS.map((k) => [k, hidden.filter((p) => p.kind === k).length])),
     passUntil: open ? new Date(passUntil).toISOString() : null,
+    // 손님 기기의 시계를 믿지 않도록 남은 시간도 함께 보낸다.
+    passMsLeft: open ? Math.max(passUntil - nowMs, 0) : 0,
     onSale: places.length >= FOOD_MAP_MIN_PLACES_ON_SALE,
   };
 }

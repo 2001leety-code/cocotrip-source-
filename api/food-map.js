@@ -40,7 +40,7 @@ export default async function handler(req, res) {
     ]);
     const docs = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
     const places = visiblePlaces({ samples: FOOD_MAP_SAMPLES, docs, nowMs, keepStale: preview });
-    return send(200, { ok: true, ...buildFoodMapView({ places, passUntil }) });
+    return send(200, { ok: true, ...buildFoodMapView({ places, passUntil, nowMs }) });
   } catch (e) {
     // 산 손님에게 "이용권 없음" 으로 보이면 안 된다 — 읽기 실패는 잠금이 아니라 오류로 답한다.
     console.error('[food-map] read failed:', e && e.message);
