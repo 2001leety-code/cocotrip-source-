@@ -19,14 +19,13 @@
  * db·FieldValue·지금 시각을 밖에서 받는다 — 시험이 진짜 Firestore 없이 돈다.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { cleanContactName } from './booking-contact.js';
 import { bookingPickupTime } from './pickup-time.js';
 import { isMeetingPointBooking, isNoRideBooking, MEETING_POINT, MEETING_POINT_TIME, productCode } from './booking-details.js';
 import { concertVanDriverLines } from './concert-van.js';
 import { customerDropoffLabel } from './place-labels.js';
 import { dispatchArea } from './dispatch-area.js';
 import { DRIVER_PAY_RECORDS, payText, validPayKrw } from './driver-pay.js';
-import { rideAddress, rideFlight, rideGuest, rideMessenger, rideNotes, ridePhone } from './driver-ride-notes.js';
+import { rideAddress, rideFlight, rideGuest, rideMessenger, rideNotes, ridePhone, rideProduct, tripArea } from './driver-ride-notes.js';
 import { isCalendarDate, tourDateEndKstMs } from './calendar-date.js';
 
 export const DRIVER_OFFERS = 'driver_offers';
@@ -46,13 +45,15 @@ const codeHashOf = (token, code) => sha256(`${token}:${code}`);
 export const isOfferSecret = (value) => typeof value === 'string' && TOKEN_RE.test(value);
 
 /** 'open' = 기사님께 보내도 되는 예약. 모르는 상태는 보내지 않는다. ponytail: #1629 의 bookingState().canDispatch 가 들어오면 그걸 쓴다. */
+const CLOSED = new Set(['canceled', 'cancelled', 'refunded', 'rejected', 'failed']);
 function bookingGate(booking, extraDays, nowMs) {
   if (!booking) return 'cancelled';
   const status = lower(booking.status);
   const shown = lower(booking.adminStatus);
   const byOperator = lower(booking.createdBy) === 'admin' || lower(booking.paymentMethod) === 'admin-quick-book';
-  if (shown === 'cancelled' || shown === 'canceled') return 'cancelled';
-  if (status !== 'confirmed' && !(byOperator && (!status || status === 'pending') && shown === 'confirmed')) return 'cancelled';
+  if ([shown, status].some((s) => CLOSED.has(s))) return 'cancelled';
+  // 일부 환불·취소 처리 중처럼 운행할지 여기서 알 수 없는 상태: 안 간다고도 간다고도 하지 않는다
+  if (status !== 'confirmed' && !(byOperator && (!status || status === 'pending') && shown === 'confirmed')) return 'check';
   if (isNoRideBooking(booking)) return 'cancelled';
   const end = lastDayEndMs(booking, extraDays);
   return end === null || end < nowMs ? 'ended' : 'open';
@@ -76,7 +77,7 @@ export function offerSummary(booking, extraDays = 0) {
     time: meeting ? MEETING_POINT_TIME : bookingPickupTime(booking) || '',
     pax: Number.isInteger(pax) && pax > 0 ? pax : 0,
     from: dispatchArea(meeting ? MEETING_POINT.ko.place : booking.pickupLocation),
-    to: dispatchArea(booking.dropoffLocation),
+    to: dispatchArea(booking.dropoffLocation) || tripArea(booking),
   };
 }
 
@@ -95,11 +96,13 @@ export function offerDetails(booking) {
     return name.includes(address) ? name : [name, address].filter(Boolean).join(' · ');
   };
   return {
+    product: rideProduct(booking),
     guest: rideGuest(booking),
     phone: ridePhone(booking),
     messenger: rideMessenger(booking),
     pickup: meeting ? MEETING_POINT.ko.place : van.length ? '' : place(booking.pickupLocation, 'pickup'),
     dropoff: van.length ? '' : place(booking.dropoffLocation, 'dropoff'),
+    van: van.length > 0, // 공연 밴: 타는 곳·내리는 곳을 아래 줄이 설명한다
     flight: rideFlight(booking),
     notes: [...van, ...rideNotes(booking)],
   };
@@ -114,7 +117,7 @@ const nextCheckMs = (booking, extraDays, nowMs) => Math.min(nowMs + DAY_MS, dele
  */
 export async function createDriverOffers({ db, FieldValue, orderID, drivers, payKrw, lastDay = '', minutes = OFFER_MINUTES, origin, nowMs = Date.now() }) {
   const people = (Array.isArray(drivers) ? drivers : []).map((d) => ({
-    name: cleanContactName(d && d.name),
+    name: str(d && d.name).normalize('NFC').replace(/[\p{C}<>]/gu, '').slice(0, 40).trim(),
     code: String((d && d.phone) || '').replace(/\D/g, '').slice(-4),
     vehicle: str(d && d.vehicle).slice(0, 60),
     chatId: /^\d{1,20}$/.test(String((d && d.chatId) || '')) ? String(d.chatId) : '',
@@ -133,7 +136,7 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
     if (!snap.exists) return { ok: false, code: 'NOT_FOUND' };
     const booking = snap.data();
     // 여러 날 상품은 마지막 날을 운영자가 적는다. 비운 채 보내면 둘째 날부터 기사님 화면이 닫힌다.
-    if (!lastDay && (productCode(booking) === 'charter_multiday' || /(?:^| \| )Last day: /.test(str(booking.memo)))) return { ok: false, code: 'LAST_DAY_REQUIRED' };
+    if (!lastDay && (/multi_?day/.test(productCode(booking)) || /(?:^| \| )Last day: /.test(str(booking.memo)))) return { ok: false, code: 'LAST_DAY_REQUIRED' };
     const extraDays = lastDay ? (Date.parse(isCalendarDate(lastDay) ? lastDay : '') - Date.parse(booking.tourDate)) / DAY_MS : 0;
     if (!Number.isInteger(extraDays) || extraDays < 0 || extraDays > MAX_TRIP_DAYS) return { ok: false, code: 'INVALID_LAST_DAY' };
     if (bookingGate(booking, extraDays, nowMs) !== 'open') return { ok: false, code: 'NOT_DISPATCHABLE' };
@@ -174,7 +177,7 @@ function describe({ offer, offerId, booking, deviceHash, nowMs }) {
   const { payKrw, driverName, extraDays } = offer;
   const gate = bookingGate(booking, extraDays, nowMs);
   if (offer.status === 'accepted') {
-    if (!booking || gate === 'cancelled') return { state: 'cancelled' };
+    if (gate === 'cancelled' || gate === 'check') return { state: gate };
     if (nowMs >= deleteDueMs(booking, extraDays)) return { state: 'ended' };
     const mine = booking.dispatchStatus === 'accepted' && booking.dispatchOfferId === offerId && booking.driver === driverName;
     if (!mine) return { state: 'reassigned' };
@@ -285,7 +288,7 @@ export async function sweepDriverOffers({ db, FieldValue, onNobody, nowMs = Date
     const booking = await db.collection('bookings').doc(orderID).get();
     if (!booking.exists || booking.data().dispatchStatus === 'accepted' || bookingGate(booking.data(), extraDays, nowMs) !== 'open') continue;
     unanswered++;
-    await onNobody(orderID);
+    await Promise.resolve(onNobody(orderID)).catch((err) => console.error('[driver-offer] 미배차 알림 실패:', err.message));
   }
 
   // 예약 날짜는 앞뒤로 바뀐다 — 적어 둔 날을 믿지 않고 지금 예약으로 다시 센다

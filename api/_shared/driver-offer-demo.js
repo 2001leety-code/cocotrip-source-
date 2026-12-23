@@ -17,7 +17,7 @@ const BOOKING = {
 };
 /** 가짜 금액 */
 const payKrw = 80_000;
-const CLOSED = ['taken', 'rejected', 'expired', 'cancelled', 'reassigned', 'ended', 'replaced', 'locked', 'other_device'];
+const CLOSED = ['taken', 'rejected', 'expired', 'cancelled', 'check', 'reassigned', 'ended', 'replaced', 'locked', 'other_device'];
 
 /** @returns {object|null} 가짜 답. 가짜 열쇠가 아니면 null */
 export function demoOffer(token, action) {

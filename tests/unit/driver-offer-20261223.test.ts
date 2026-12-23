@@ -10,7 +10,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 // @ts-expect-error — ESM .js (Vercel serverless 모듈)
-import { createDriverOffers, handleDriverOffer, offerDetails, sweepDriverOffers } from '../../api/_shared/driver-offer.js';
+import { createDriverOffers, handleDriverOffer, offerDetails, offerSummary, sweepDriverOffers } from '../../api/_shared/driver-offer.js';
 // @ts-expect-error — ESM .js
 import { cleanDriverPayRates, readDriverPayRates, saveDriverPayRates, suggestDriverPay } from '../../api/_shared/driver-pay.js';
 // @ts-expect-error — ESM .js
@@ -183,7 +183,7 @@ describe('수락', () => {
     const { result, changed } = await w.accept(w.tokens[0], secret());
     expect(changed).toBe('accepted');
     expect(result.details).toEqual({
-      guest: 'HONG GILDONG', phone: '+82 10-0000-0000', messenger: 'KakaoTalk: hong_id',
+      product: '전용 차량 차터', van: false, guest: 'HONG GILDONG', phone: '+82 10-0000-0000', messenger: 'KakaoTalk: hong_id',
       pickup: BOOKING.pickupLocation, dropoff: BOOKING.dropoffLocation, flight: '', notes: ['차: 스타리아', '손님 요청이나 메모가 있어요. 내용은 운영자에게 확인해 주세요.'],
     });
     expect(w.booking().dispatchStatus).toBe('accepted');
@@ -239,6 +239,8 @@ describe('수락', () => {
     expect((await view({})).changedAfter).toBe(false);
     expect((await view({ tourDate: '2027-01-17' })).changedAfter).toBe(true);
     expect(await view({ status: 'CANCELED' })).toEqual({ state: 'cancelled' });
+    // 일부만 환불하고 그대로 가는 예약에 '취소됐다'고 하지 않는다
+    expect(await view({ status: 'PARTIALLY_REFUNDED' })).toEqual({ state: 'check' });
     expect(await view({ driver: '다른기사' })).toEqual({ state: 'reassigned' });
     expect((await view({}, NOW + 10 * DAY)).state).toBe('accepted');
     expect(await view({}, NOW + 13 * DAY)).toEqual({ state: 'ended' });
@@ -373,6 +375,26 @@ describe('기사님께 가는 운행 정보', () => {
     expect(d.notes).toEqual(['추가: 카시트, 이름 팻말', '한복: 2명', '비행기 도착: 14:05']);
     expect(details({ memo: 'Messenger: KakaoTalk: 돈은 654,321 냈어요' }).messenger).toBe('KakaoTalk');
     expect(details({ memo: '', airport: { terminal: '결제 654', flightNumber: '654,321' } }).flight).toBe('');
+  });
+
+  it('투어와 장바구니 차터는 장소 칸이 비어도 가는 지역이 보인다', () => {
+    const trip = (productType: string, memo: string) => offerSummary({ ...BOOKING, productType, memo, dropoffLocation: '' }).to;
+    expect(trip('charter_dmz', 'Tour: DMZ & Paju Day Tour | 3 pax | EN driver')).toBe('파주 DMZ');
+    expect(trip('charter_seoul_suburb', 'Tour: Danyang Nature Day Tour | 3 pax | EN driver')).toBe('단양');
+    expect(trip('charter_gyeongju', 'Tour: Gyeongju History Day Tour | 3 pax | EN driver')).toBe('경주');
+    expect(trip('charter_gangwon', 'Charter: seoul-central → GANGNEUNG | 3 pax')).toBe('강릉');
+    expect(trip('charter_gangwon', 'Charter: seoul-central → 결제 654,321 | 3 pax')).toBe('강원');
+    expect(trip('airport_transfer', '')).toBe(''); // 공항 이동은 추측하지 않는다
+    expect(details({ product: '결제금액 654,321 상품' }).product).toBe('');
+    expect(details({ productType: 'charter_dmz', memo: 'Tour: DMZ & Paju Day Tour | 3 pax | EN driver' }).product).toBe('DMZ 파주 투어 (1일)');
+  });
+
+  it('텔레그램 빠른 예약의 터미널·편명·짐·숙소·옵션이 보인다', () => {
+    const quick = { productType: 'airport_transfer', pickupLocation: '인천공항', dropoffLocation: '명동', terminal: 'T2', flightNumber: 'KE123', luggageLarge: 2, hotelAddress: '가짜호텔, 서울 중구 가짜로 30', options: ['카시트', '피켓'], memo: null };
+    const d = details(quick);
+    expect([d.flight, d.dropoff, d.notes]).toEqual(['2터미널 · KE123 · 짐 2개', '명동 · 가짜호텔, 서울 중구 가짜로 30', ['준비: 카시트, 이름 팻말']]);
+    expect(details({ ...quick, pickupLocation: '명동', dropoffLocation: '인천공항' }).pickup).toBe('명동 · 가짜호텔, 서울 중구 가짜로 30');
+    expect(details({ ...quick, flightNumber: 'Korean Air 123' }).notes).toContain(NOTE); // 못 읽은 편명은 말없이 버리지 않는다
   });
 
   it('여러 날 운행은 운영자가 마지막 날을 적어야 하고, 그날까지 열린다', async () => {

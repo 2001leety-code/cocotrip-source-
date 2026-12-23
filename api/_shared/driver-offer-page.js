@@ -119,7 +119,7 @@ function summary(s,full){
   row(list,'날짜',s.date?day(s.date)+(s.lastDay?' ~ '+day(s.lastDay):''):'운영자에게 확인해 주세요');
   row(list,'시간',s.time?clock(s.time):'운영자에게 확인해 주세요');
   row(list,'인원',s.pax?s.pax+'명':'운영자에게 확인해 주세요');
-  if(!full){row(list,'타는 지역',s.from||'운영자에게 확인해 주세요');row(list,'내리는 지역',s.to);}
+  if(!full){row(list,'타는 지역',s.from||'운영자에게 확인해 주세요');row(list,'가는 지역',s.to||'운영자에게 확인해 주세요');}
   card.appendChild(list);view.appendChild(card);return list;
 }
 function action(label,cls,what){
@@ -154,8 +154,9 @@ function render(r){
     head=put('배차가 확정됐어요','기사님으로 정해졌어요. 이 화면은 같은 링크로 다시 볼 수 있어요.');
     if(r.changedAfter)note('수락한 뒤에 예약 내용이 바뀌었어요. 아래 내용이 지금 예약이에요.',true);
     pay(r.payKrw);var d=r.details,list=summary(r.summary,true),dd;
-    dd=row(list,'타는 곳',d.pickup);if(dd)copyButton(dd,d.pickup);
-    dd=row(list,'내리는 곳',d.dropoff);if(dd)copyButton(dd,d.dropoff);
+    row(list,'상품',d.product,true);
+    dd=row(list,'타는 곳',d.pickup||(d.van?'':'운영자에게 확인해 주세요'));if(dd&&d.pickup)copyButton(dd,d.pickup);
+    dd=row(list,'내리는 곳',d.dropoff);if(dd)copyButton(dd,d.dropoff);else if(!d.van)row(list,'가는 지역',r.summary.to||'운영자에게 확인해 주세요');
     row(list,'항공편',d.flight,true);
     row(list,'손님',d.guest);row(list,'전화',d.phone);row(list,'메신저',d.messenger,true);
     if(d.notes.length){dd=row(list,'메모',' ',true);dd.textContent='';d.notes.forEach(function(t){dd.appendChild(el('p','',t));});}
@@ -169,6 +170,7 @@ function render(r){
       locked:['잠긴 링크예요','번호가 여러 번 맞지 않았어요. 운영자에게 연락해 주세요.'],
       expired:['답할 시간이 지났어요','아직 갈 수 있으면 운영자에게 연락해 주세요.'],
       cancelled:['취소된 배차예요','이 예약으로는 운행하지 않아요.'],
+      check:['운영자에게 확인해 주세요','예약 상태가 바뀌어 확인하고 있어요. 운행하는지 운영자에게 꼭 물어봐 주세요.'],
       reassigned:['배차가 바뀌었어요','지금은 기사님 배차가 아니에요. 궁금한 점은 운영자에게 물어봐 주세요.'],
       replaced:['새 링크가 있어요','내용이 바뀌어서 새로 보냈어요. 나중에 받은 글에서 열어 주세요.'],
       ended:['끝난 운행이에요','손님 정보는 화면에서 지웠어요.'],

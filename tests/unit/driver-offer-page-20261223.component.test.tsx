@@ -5,15 +5,16 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { driverOfferPage } from '../../api/_shared/driver-offer-page.js';
 
 const OPEN = { state: 'open', driverName: '김가짜', payKrw: 80000, seen: 's1', msLeft: 1_700_000, summary: { date: '2027-01-15', lastDay: '', time: '14:30', pax: 4, from: '인천국제공항', to: '서울 명동' } };
-const ACCEPTED = { state: 'accepted', driverName: '김가짜', payKrw: 80000, changedAfter: false, summary: OPEN.summary, details: { guest: 'TEST', phone: '+82 10-0000-0000', messenger: '', pickup: '가짜공항', dropoff: '가짜호텔 1층', flight: '', notes: [] } };
-let answers: any[] = [];
-let sent: any[] = [];
+const ACCEPTED = { state: 'accepted', driverName: '김가짜', payKrw: 80000, changedAfter: false, summary: OPEN.summary, details: { product: 'DMZ 파주 투어 (1일)', van: false, guest: 'TEST', phone: '+82 10-0000-0000', messenger: '', pickup: '가짜공항', dropoff: '가짜호텔 1층', flight: '', notes: [] } };
+type Json = Record<string, unknown>;
+let answers: Json[] = [];
+let sent: Json[] = [];
 
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
   answers = []; sent = [];
-  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: any) => {
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => {
     sent.push(JSON.parse(init.body));
     const next = answers.shift();
     if (!next) throw new Error('offline');
@@ -26,7 +27,7 @@ const settle = () => vi.advanceTimersByTimeAsync(5);
 const view = () => document.getElementById('view')!;
 const press = async (label: string) => { [...view().querySelectorAll('button')].find((b) => b.textContent === label)!.click(); await settle(); };
 const type = (value: string) => { const box = document.getElementById('code') as HTMLInputElement; box.value = value; box.dispatchEvent(new Event('input')); };
-async function open(...list: any[]) {
+async function open(...list: Json[]) {
   answers = list;
   location.hash = `#t=${'A'.repeat(43)}`;
   await settle();
@@ -55,6 +56,14 @@ it('번호를 적고 수락하면 확정 화면이 나오고, 다음 배차에�
   expect(view().textContent).toContain('배차가 확정됐어요');
   await open(OPEN);
   expect((document.getElementById('code') as HTMLInputElement).value).toBe('1234');
+});
+
+it('내리는 곳이 빈 투어는 가는 지역을, 그것도 없으면 물어보라고 보인다', async () => {
+  const tour = { ...ACCEPTED, details: { ...ACCEPTED.details, dropoff: '' }, summary: { ...OPEN.summary, to: '파주 DMZ' } };
+  await open(tour);
+  expect(view().textContent).toContain('가는 지역파주 DMZ');
+  await open({ ...tour, summary: { ...OPEN.summary, to: '' } });
+  expect(view().textContent).toContain('가는 지역운영자에게 확인해 주세요');
 });
 
 it('틀린 번호는 폰에 남기지 않는다', async () => {
