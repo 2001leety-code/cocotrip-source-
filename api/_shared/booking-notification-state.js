@@ -116,11 +116,14 @@ function requiredStepStatus(name, b, retry, nowMs) {
  * 여행이 끝난 예약에 확인 메일이 새로 나가게 되는가 (2026-12-23).
  * 2026-07-26 전에는 결제 뒤 처리기 호출이 전부 401 이라 그때 예약은 메일·시트·적립 기록이 없다. 지금 다시 돌리면
  * 이미 다녀온 손님에게 예약 확인 메일이 간다 → 화면은 접어 두고 서버도 거절한다. 메일이 끝난 예약(시트·적립만 남음)은 막지 않는다.
- * 끝날 칸이 없으면 보관기간 규칙과 같이 시작일 + 14일을 끝날로 본다(여러 날 여행 중인 예약을 막지 않게).
+ * 끝날 칸이 없으면 시작일이 마지막 날이다. 여러 날일 수 있는 차터만 보관기간 규칙과 같이 시작일 + 14일로 본다(여행 중인 예약을 막지 않게).
  */
+const MAYBE_MULTI_DAY = new Set(['charter_multiday', 'charter_custom_estimate']);
 export function wouldMailPastTrip(booking, missingSteps, nowMs = Date.now()) {
   if (!(missingSteps || []).includes('email')) return false;
-  const end = tripEndYmd(booking && booking.tourDate, [booking && booking.tourEndDate]);
+  const b = booking || {};
+  const lastDays = [b.tourEndDate, MAYBE_MULTI_DAY.has(b.productType) ? null : b.tourDate];
+  const end = tripEndYmd(b.tourDate, lastDays);
   return Boolean(end) && end < kstYmd(nowMs);
 }
 

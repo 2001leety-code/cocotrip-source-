@@ -366,13 +366,15 @@ describe('past trips (2026-12-23): a resend would mail a guest who already trave
 
   it('still allowed: upcoming, a multi-day trip that may be under way, its known last day today, no date, and mail already done', async () => {
     store.NEXT = { ...failedDoc, tourDate: ymd(1) };
-    store.LONG = { ...failedDoc, tourDate: ymd(-5) };
+    store.LONG = { ...failedDoc, productType: 'charter_multiday', tourDate: ymd(-5) };
+    store.TODAY = { ...failedDoc, tourDate: ymd(0) };
     store.LAST = { ...failedDoc, tourDate: ymd(-20), tourEndDate: ymd(0) };
     store.NODATE = { ...failedDoc, tourDate: '' };
     store.SHEET = { ...normal(5), sheetsAppendedAt: undefined, sheetsAppendedAtState: undefined, tourDate: ymd(-60) };
     for (const id of Object.keys(store)) expect((await call(replayHandler, 'POST', { bookingId: id })).statusCode, id).toBe(200);
-    expect(fetchMock).toHaveBeenCalledTimes(5);
-    store = { ENDED: { ...failedDoc, tourDate: ymd(-3), tourEndDate: ymd(-1) } };
-    expect((await call(replayHandler, 'POST', { bookingId: 'ENDED' })).statusCode).toBe(409);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    // 하루짜리는 끝날 칸이 없어도 다음 날부터 막는다.
+    store = { ENDED: { ...failedDoc, tourDate: ymd(-3), tourEndDate: ymd(-1) }, DAYTOUR: { ...failedDoc, tourDate: ymd(-1) } };
+    for (const id of Object.keys(store)) expect((await call(replayHandler, 'POST', { bookingId: id })).statusCode, id).toBe(409);
   });
 });
