@@ -63,7 +63,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offse
 (function(){
 'use strict';
 var view=document.getElementById('view'),busy=false,timer=0,last=null,turn=0,leftText=null,typed='';
-var closeAt=0,okAt=0,scrolled=0,moved=0,retry=false,STALE=600000,KEEP=30*86400000;
+var closeAt=0,okAt=0,scrolled=0,moved=0,soon=false,STALE=600000,KEEP=30*86400000;
 // 본인 휴대폰 번호. 한 번 맞으면 이 폰에 이름과 함께 적어 두고, 같은 기사님 링크에서만 저절로 채운다(다른 분의 링크에는 채우지 않는다). 30일 동안 안 쓰면 지운다.
 function myPhone(name,value){
   try{
@@ -151,7 +151,7 @@ function guard(){
 function cover(){if(last&&last.state==='accepted'){scrolled=window.scrollY;render({state:'covered'});}}
 function again(){
   clearTimeout(timer);guard();if(!live())return;
-  var wait=last.state==='open'?Math.min(last.msLeft+500,60000):60000;
+  var wait=last.state==='open'?Math.min(last.msLeft+500,60000):soon?5000:60000;soon=false;
   timer=setTimeout(function(){guard();if(document.hidden)again();else if(live())send('view',true);},wait);
 }
 // 화면을 덮는 순간 손님 정보를 가리고, 다시 열면 서버가 아직 이 기사님 배차라고 답한 뒤에만 보인다 — 그 사이 배차가 다른 분께 넘어갔을 수 있다
@@ -183,7 +183,7 @@ function render(r){
     if(d.tel){var a=el('a','call','손님께 전화하기');a.href='tel:'+d.tel;view.appendChild(a);}
     view.appendChild(el('p','fine','못 가게 되면 운영자에게 바로 연락해 주세요. 손님 정보는 운행에만 쓰고 다른 곳에 옮기지 말아 주세요.'));
   }else if(s==='covered'){
-    head=put('배차를 확인하고 있어요','확인이 끝나면 손님 정보가 다시 보여요. 오래 걸리면 통신 상태를 봐 주세요.');
+    head=put('배차를 확인하고 있어요','확인이 끝나면 손님 정보가 보여요. 오래 걸리면 통신이 잘 되는 곳에서 다시 열거나 운영자에게 연락해 주세요.');
     action('다시 확인하기','go','view');
   }else{
     var text={
@@ -226,10 +226,10 @@ function send(what,quiet){
       var back=last&&last.state==='covered',head=render(r);
       if(back&&r.state==='accepted')window.scrollTo(0,scrolled);else if(what!=='view')head.focus(); // 지도나 전화 앱에 다녀와도 보던 자리로
     }
-    // 묻고 나서 화면을 덮었다 열었거나 답이 늦었으면, 그 사이 다시 배차됐을 수 있다. 손님 정보를 보이지 않고 바로 다시 묻는다.
-    // 통신이 늘 느린 곳에서도 끝내 보이게, 다시 물은 답은 20초 안에 왔으면 믿는다.
-    var took=Date.now()-asked,late=stay!==moved||took>20000||(what==='view'&&!shown&&!retry&&took>3000);
-    retry=late;guard();if(late||document.hidden)cover(); // guard 먼저: 기한이 지났으면 가리지 않고 닫는다
+    // 답은 물어본 뒤의 일을 모른다. 묻고 나서 화면을 덮었다 열었거나 5초 넘게 걸렸으면, 몇 번째 답이든 손님 정보를 보이지 않고 바로 다시 묻는다.
+    // 새로 보일 때는 5초 뒤에 한 번 더 확인한다. 보던 화면은 느린 확인만으로 가리지 않는다(운행 중에 주소가 사라지지 않게).
+    var took=Date.now()-asked,late=stay!==moved||took>(shown?20000:5000);soon=!shown;
+    guard();if(late||document.hidden)cover(); // guard 먼저: 기한이 지났으면 가리지 않고 닫는다
     again();
     if(late&&live()&&!document.hidden)send('view',true);
   })

@@ -243,15 +243,35 @@ it('처음 답을 기다리는 사이 화면을 덮었다 열면 빨리 온 답�
   expect(view().textContent).toContain('배차가 바뀌었어요');
 });
 
-it('통신이 늘 느려도 두 번째 답에는 보이고, 보던 화면은 느린 확인 때문에 가려지지 않는다', async () => {
-  timed([ACCEPTED, 6_000]);
+it('다시 물은 답까지 늦어도 믿지 않는다. 수락을 누른 답도 같다', async () => {
+  let asked = timed([ACCEPTED, 9_000], [ACCEPTED, 14_000], [{ state: 'reassigned' }, 500]); // 두 답 모두 다시 배차하기 전에 만들어졌다
   start();
-  await vi.advanceTimersByTimeAsync(6_010);
-  expect(document.body.textContent).not.toContain('가짜호텔');
-  await vi.advanceTimersByTimeAsync(6_010);
+  for (let i = 0; i < 23; i++) { await vi.advanceTimersByTimeAsync(1_000); expect(document.body.textContent).not.toContain('가짜호텔'); }
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(asked.length).toBe(3);
+  expect(view().textContent).toContain('배차가 바뀌었어요');
+  asked = timed([OPEN, 1], [ACCEPTED, 9_000], [{ state: 'reassigned' }, 500]);
+  start(); await settle();
+  type('01000001111');
+  await press('수락하기');
+  for (let i = 0; i < 11; i++) { await vi.advanceTimersByTimeAsync(1_000); expect(document.body.textContent).not.toContain('가짜호텔'); }
+  expect(asked.length).toBe(3);
+  expect(view().textContent).toContain('배차가 바뀌었어요');
+});
+
+it('막 보인 손님 정보는 5초 뒤 한 번 더 확인하고, 보던 화면은 느린 확인 때문에 가려지지 않는다', async () => {
+  const asked = timed([ACCEPTED, 1_000], [ACCEPTED, 9_000]);
+  start();
+  await vi.advanceTimersByTimeAsync(1_010);
   expect(view().textContent).toContain('가짜호텔 1층');
-  await vi.advanceTimersByTimeAsync(66_100);
-  expect(view().textContent).toContain('가짜호텔 1층');
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(asked.length).toBe(2);
+  for (let i = 0; i < 80; i++) { await vi.advanceTimersByTimeAsync(1_000); expect(view().textContent).toContain('가짜호텔 1층'); }
+  expect(asked.length).toBe(3); // 그 뒤로는 1분에 한 번
+  timed([ACCEPTED, 1], [{ state: 'reassigned' }, 1_000]);
+  start();
+  await vi.advanceTimersByTimeAsync(6_100);
+  expect(view().textContent).toContain('배차가 바뀌었어요');
 });
 
 it('다른 배차 링크를 열면 앞 배차의 손님 정보가 답을 기다리는 동안에도 남지 않는다', async () => {
