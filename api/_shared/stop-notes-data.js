@@ -370,7 +370,7 @@ export const STOP_NOTES = Object.freeze({
     src: ['https://www.haeundae.go.kr/index.do?menuCd=DOM_000000102005001003'],
   },
   yonggungsa: {
-    name: '해동용궁사', aliases: ['용궁사', 'yonggungsa', '龍宮寺', '龙宫寺', '해동 용궁사', 'haedong yonggungsa', 'haedong yonggungsa temple'], van: 'unknown',
+    name: '해동용궁사', aliases: ['해동 용궁사', '海東龍宮寺', '海东龙宫寺', 'haedong yonggungsa', 'haedong yonggungsa temple'], van: 'unknown',
     parking: '해동용궁사 주차장, 유료(금액은 안내에 없음)',
     closed: '없음. 04:30~19:20, 18:50까지 입장',
     limits: '문의 051-722-7744',

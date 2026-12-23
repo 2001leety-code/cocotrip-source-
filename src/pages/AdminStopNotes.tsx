@@ -102,8 +102,8 @@ export default function AdminStopNotes() {
     const body = { ...fields, ...own };
     void post(isNew ? { create: true, fields: body } : { id: openId, fields: body }, '저장했어요. 다음 배차부터 이 말이 붙어요.');
   };
-  // 큰 차 자리를 바꾸면 옛 글("못 들어감", "주차장 닫음")이 남아 어긋나지 않게 비우고, 되돌리면 다시 채운다. 방금 적은 말은 그대로 둔다. 서버(stopNoteInput)도 같은 일을 한다.
-  const tiedToVan: TextKey[] = openStop?.edited || openStop?.van === 'unknown' ? ['vanWhy'] : ['vanWhy', 'parking', 'dropoff'];
+  // 큰 차 자리를 바꾸면 옛 글("못 들어감", "주차장 닫음")이 남아 어긋나지 않게 화면에서 비우고, 되돌리면 다시 채운다. 방금 적은 말은 그대로 둔다. 확인 못 했던 곳의 주차 글은 자리와 어긋나지 않아 둔다.
+  const tiedToVan: TextKey[] = openStop?.van === 'unknown' ? ['vanWhy'] : ['vanWhy', 'parking'];
   const pickVan = (van: Van) => {
     const next = { ...draft, van };
     for (const key of tiedToVan) {
@@ -146,7 +146,7 @@ export default function AdminStopNotes() {
               className={`min-h-[44px] rounded-lg border px-3 text-sm ${draft.van === v ? VAN[v].cls : 'border-gray-700 text-gray-400'}`}>{VAN[v].label}</button>
           ))}
         </div>
-        {emptied && <p role="status" className="mt-2 text-sm text-amber-200">큰 차 자리가 바뀌어서 전에 적힌 주차 글을 비웠어요. 새로 아는 것을 적어 주세요.</p>}
+        {emptied && <p role="status" className="mt-2 text-sm text-amber-200">큰 차 자리가 바뀌어서 전에 적힌 주차와 큰 차 글을 비웠어요. 새로 아는 것을 적어 주세요.</p>}
       </fieldset>
       {!!openStop?.ask?.length && (
         <div className="rounded-lg bg-white/[0.04] p-3 text-sm text-gray-300">

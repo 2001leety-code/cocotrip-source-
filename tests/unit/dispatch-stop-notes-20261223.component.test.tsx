@@ -32,7 +32,7 @@ describe('배차 창', () => {
 });
 
 describe('들르는 곳 안내 화면', () => {
-  const stop = { id: 'tower', name: 'N서울타워', van: 'no', tell: '', parking: '지상', vanWhy: '못 올라감', aliases: ['서울타워'], ask: ['지하 높이'], src: ['https://royal.khs.go.kr/a'], checkedOn: '2026-12-23' };
+  const stop = { id: 'tower', name: 'N서울타워', van: 'no', tell: '', parking: '지상', vanWhy: '못 올라감', dropoff: '정문', aliases: ['서울타워'], ask: ['지하 높이'], src: ['https://royal.khs.go.kr/a'], checkedOn: '2026-12-23' };
   it('보이는 칸을 모두 저장하고, 큰 차 자리를 바꾸면 옛 까닭을 비운다', async () => {
     fetchMock.mockImplementation(async (_u: string, init?: RequestInit) => (init?.method === 'POST'
       ? answer({ ok: true, id: stop.id, stop: { ...stop, tell: '동문으로', edited: true } }) : answer({ ok: true, stops: [stop] })));
@@ -42,13 +42,24 @@ describe('들르는 곳 안내 화면', () => {
     fireEvent.change(screen.getByLabelText(/기사님께 꼭 알릴 말/), { target: { value: '동문으로' } });
     expect(screen.getByText(/손님 이름, 연락처, 주소는 적지 마세요/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '큰 차 됨' }));
-    expect(screen.getByText(/주차 글을 비웠어요/)).toBeInTheDocument();
+    expect(screen.getByText(/주차와 큰 차 글을 비웠어요/)).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: '큰 차 못 댐' }).pop()!);
     expect(screen.getByLabelText('주차')).toHaveValue('지상');
     fireEvent.click(screen.getByRole('button', { name: '큰 차 됨' }));
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     expect(await screen.findByText(/저장했어요/)).toBeInTheDocument();
     const post = fetchMock.mock.calls.find((c) => c[1]?.method === 'POST')!;
-    expect(JSON.parse(post[1].body)).toEqual({ id: 'tower', fields: { tell: '동문으로', parking: '', vanWhy: '', dropoff: '', closed: '', works: '', limits: '', van: 'ok' } });
+    expect(JSON.parse(post[1].body)).toEqual({ id: 'tower', fields: { tell: '동문으로', parking: '', vanWhy: '', dropoff: '정문', closed: '', works: '', limits: '', van: 'ok' } });
+  });
+  it('한 번 고친 곳도 큰 차 자리를 바꾸면 옛 주차 글이 남지 않고, 방금 적은 글은 남는다', async () => {
+    fetchMock.mockResolvedValue(answer({ ok: true, stops: [{ ...stop, edited: true, parking: '주차장 닫음' }] }));
+    render(<MemoryRouter><AdminStopNotes /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: /N서울타워/ }));
+    fireEvent.click(screen.getByRole('button', { name: '큰 차 됨' }));
+    expect(screen.getByLabelText('주차')).toHaveValue('');
+    expect(screen.getByLabelText('내려 줄 곳')).toHaveValue('정문');
+    fireEvent.change(screen.getByLabelText('주차'), { target: { value: '새 주차장' } });
+    fireEvent.click(screen.getByRole('button', { name: '큰 차 빠듯' }));
+    expect(screen.getByLabelText('주차')).toHaveValue('새 주차장');
   });
 });

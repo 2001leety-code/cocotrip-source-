@@ -93,6 +93,13 @@ describe('어디를 들르는지', () => {
       expect(ids({ dropoffLocation: place, memo: `Stops: ${place}` }), place).toEqual([]);
     }
   });
+  it('제 이름이 똑같은 곳이 다른 이름보다 먼저이고, 두 곳이 같은 이름을 쓰면 짐작하지 않는다', () => {
+    const more = mergeStopNotes({ 'own-1': { name: '서울타워', aliases: ['황리단길 카페', '첨성대 옆'] }, 'own-2': { name: '첨성대 카페', aliases: ['황리단길 카페'] } });
+    expect(ids({ dropoffLocation: '서울타워' }, more)).toEqual(['own-1']);
+    expect(ids({ dropoffLocation: '황리단길 카페' }, more)).toEqual([]);
+    expect(ids({ dropoffLocation: '첨성대 옆' }, more)).toEqual(['own-1']);
+    expect(ids({ dropoffLocation: '용궁사' }, more)).toEqual([]);
+  });
   it('적은 글, 배차 메모, 타는 곳에서는 짐작하지 않는다', () => {
     expect(ids({ pickupLocation: '경복궁', dispatchMemo: '경복궁', memo: 'Name: 경복궁 | Notes: 경복궁' })).toEqual([]);
     expect(ids({ memo: '경복궁 경유' })).toEqual([]);
@@ -119,24 +126,17 @@ describe('운영자가 고친 말', () => {
     expect(block).toMatch(/^5\. N서울타워\(남산\)\n동쪽 정문\n큰 차: 못 댐\. /);
     expect(block).not.toMatch(/주차: |공사: /);
   });
-  it('큰 차 자리를 바꾸면 옛 까닭이 남지 않고, 자리만 골라도 뜻이 간다', () => {
+  it('큰 차 자리만 골라도 뜻이 가고, 화면에서 본 글이 그대로 저장된다', () => {
     const block = (id: string, change: any) => stopFullBlocks([(saved(id, change) as any)[id]])[0];
-    expect(block('n-seoul-tower', { van: 'ok' })).toContain('큰 차: 댈 수 있음\n');
-    expect(block('n-seoul-tower', { van: 'ok' })).not.toContain('못 올라감');
-    const pavilion = block('palgakjeong', { van: 'ok' });
-    expect(pavilion).toContain('큰 차: 댈 수 있음');
-    expect(pavilion).not.toMatch(/주차장(을)? 닫음/);
-    expect(block('palgakjeong', { van: 'ok', parking: '새 주차장 30칸' })).toContain('주차: 새 주차장 30칸');
-    expect(block('palgakjeong', { tell: '천천히' })).toContain('주차: 주차장 닫음');
-    expect(block('naksansa', { van: 'ok' })).toContain('주차: 주차 4,000원');
+    expect(block('n-seoul-tower', { van: 'ok', vanWhy: '' })).toContain('큰 차: 댈 수 있음\n');
+    expect(stopNoteInput('third-tunnel', form('third-tunnel', { van: 'ok' })).value).toEqual(form('third-tunnel', { van: 'ok' }));
     expect(block('gyeongbokgung', { van: 'no' })).toMatch(/큰 차: 못 댐\n/);
-    expect(block('gyeongbokgung', { van: 'no' })).not.toContain('버스 50대');
     expect(block('gyeongbokgung', { van: 'tight', vanWhy: '버스가 많아요' })).toContain('큰 차: 자리가 빠듯함. 버스가 많아요');
   });
   it('손님 연락처는 받지 않고, 시설 번호와 날짜와 요금은 받는다', () => {
     const save = (tell: string) => stopNoteInput('gyeongbokgung', form('gyeongbokgung', { tell })).error;
-    for (const bad of ['010-0000-0000 손님', '01000000000', '010 0000 0000', '+1 (000) 000-0000', '+65 0000 0000', '０１０-0000-0000', '(010) 0000-0000', '카톡 guest@example.com']) expect(save(bad), bad).toContain('적을 수 없어요');
-    for (const fine of ['관리소 02-000-0000', '문의 1330', '1588-0000', '2026-12-01 - 2027-02-28 공사', '06~24시, 5분 400원, 하루 14,400원', '09:00-18:00']) expect(save(fine), fine).toBeUndefined();
+    for (const bad of ['010-0000-0000 손님', '01000000000', '010 0000 0000', '+1 (000) 000-0000', '+65 0000 0000', '０１０-0000-0000', '(010) 0000-0000', '카톡 guest@example.com', '02-000-0000', '031) 000-0000', '0000-0000', '000-0000']) expect(save(bad), bad).toContain('적을 수 없어요');
+    for (const fine of ['문의 1330', '2026-2027', '2026-12-01 - 2027-02-28 공사', '06~24시, 5분 400원, 하루 14,400원', '09:00-18:00']) expect(save(fine), fine).toBeUndefined();
     for (const id of Object.keys(STOP_NOTES)) expect(stopNoteInput(id, form(id)).error, id).toBeUndefined();
     expect(stopNoteInput('own-1', form('own-1', { name: '카페 010-0000-0000' })).error).toBeTruthy();
     expect(stopNoteInput('own-1', form('own-1', { name: '카페', aliases: ['010-0000-0000'] })).error).toBeTruthy();

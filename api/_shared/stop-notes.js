@@ -85,8 +85,11 @@ const same = (text) => String(text || '').normalize('NFKC').toLowerCase().replac
 function stopNamed(place, notes) {
   const wanted = same(place);
   if (!wanted) return '';
-  const hit = Object.values(notes).find((note) => [note.name, ...(note.aliases || []), ...(note.area || [])].some((name) => same(name) === wanted));
-  return hit ? hit.id : '';
+  const all = Object.values(notes);
+  // 제 이름이 맞는 곳이 먼저다(운영자가 넣은 곳부터). 다른 이름으로는 딱 한 곳일 때만: 두 곳이 같은 이름을 쓰면 짐작하지 않는다.
+  const named = all.filter((note) => same(note.name) === wanted).sort((a, b) => Number(!!b.added) - Number(!!a.added));
+  const known = all.filter((note) => [...(note.aliases || []), ...(note.area || [])].some((name) => same(name) === wanted));
+  return named.length ? named[0].id : known.length === 1 ? known[0].id : '';
 }
 
 /** 예약 처리기가 앞에 붙이는 공항 줄(✈ …)은 뺀다. 자동 배차와 수동 배차가 같은 글을 보게. */
@@ -136,21 +139,20 @@ export function stopFullBlocks(stops) {
 }
 
 /**
- * 안내는 여러 예약이 함께 쓴다. 한 손님의 연락처를 적으면 다른 손님의 기사에게도 간다. 그래서 전화번호와 메일 주소는 받지 않는다.
- * 시설 안내 번호는 된다: 지역번호로 시작하는 국내 번호, 8자리 대표번호, 그리고 우리 표의 그 곳에 이미 있는 번호.
+ * 안내는 여러 예약이 함께 쓴다. 한 손님의 연락처를 적으면 다른 손님의 기사에게도 간다. 그래서 메일 주소와 전화번호를 받지 않는다.
+ * 집 전화와 시설 전화는 가려낼 수 없으니 둘 다 안 받고, 우리 표의 그 곳에 이미 있는 시설 번호만 된다. 이름과 주소는 화면의 안내문이 맡는다.
  */
 function personalContact(text, known) {
   if (/[^\s@]+@[^\s@]+\.[^\s@]+/.test(text)) return true;
   const digits = (t) => t.replace(/\D/g, '');
-  const noDates = text.normalize('NFKC').replace(/(?<!\d)(?:19|20)\d\d[-.]\s?\d{1,2}[-.]\s?\d{1,2}(?!\d)/g, '/');
-  return (noDates.match(/\+?\(?\d[\d\s().-]{6,}\d/g) || []).some((found) => {
-    const number = digits(found);
-    if (digits(known).includes(number)) return false;
-    return found.startsWith('+') ? number.length >= 8 : number.length >= 9 && !/^0(?:2|[3-6]\d)\d{7,8}$/.test(number);
-  });
+  const facility = (known.match(/\d[\d-]{6,}\d/g) || []).map(digits);
+  const noDates = text.normalize('NFKC').replace(/(?<!\d)(?:19|20)\d\d[-.]\s?(?:(?:19|20)\d\d|\d{1,2}[-.]\s?\d{1,2})(?!\d)/g, '/');
+  const long = (noDates.match(/\+?\(?\d[\d\s().-]{6,}\d/g) || []).filter((t) => digits(t).length >= (t.startsWith('+') ? 8 : 9));
+  const short = noDates.match(/(?<![\d-])\d{3,4}[-.]\d{4}(?![\d-])/g) || [];
+  return [...long, ...short].some((found) => !facility.includes(digits(found)));
 }
 
-/** 저장할 값 다듬기. 화면에 보이는 글 칸을 모두 받는다(통째로 바꾸므로 빠진 칸이 있으면 받지 않는다). 값이 이상하면 { error }. */
+/** 저장할 값 다듬기. 화면에서 본 글을 그대로 저장한다(여기서 몰래 지우지 않는다). 화면에 보이는 글 칸을 모두 받는다(통째로 바꾸므로 빠진 칸이 있으면 받지 않는다). 값이 이상하면 { error }. */
 export function stopNoteInput(id, input) {
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{1,59}$/.test(id) || !input || typeof input !== 'object') return { error: '어느 곳인지 알 수 없어요.' };
   const out = {};
@@ -163,10 +165,6 @@ export function stopNoteInput(id, input) {
   if (!VAN_STATES.includes(input.van)) return { error: '큰 차 자리를 다시 골라 주세요.' };
   out.van = input.van;
   const base = own(STOP_NOTES, id);
-  // 큰 차 자리를 바꿨는데 우리 표의 글("못 들어감", "주차장 닫음")이 그대로면 서로 어긋난다. 확인 못 했던 곳의 주차 글은 자리와 상관없어 둔다.
-  if (base && base.van !== out.van) {
-    for (const key of base.van === 'unknown' ? ['vanWhy'] : ['vanWhy', 'parking', 'dropoff']) if (out[key] === clean(base[key])) out[key] = '';
-  }
   if (!base) {
     out.name = clean(input.name, 60);
     if (out.name.length < 2) return { error: '장소 이름을 두 글자 넘게 적어 주세요.' };
