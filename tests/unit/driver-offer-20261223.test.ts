@@ -13,6 +13,8 @@ import { HOTEL_NAME, RETURN, ROUND, vanBooking } from './helpers/concert-van-fix
 // @ts-expect-error — ESM .js (Vercel serverless 모듈)
 import { createDriverOffers, dispatchKey, handleDriverOffer, offerDetails, offerGuestTexts, offerSummary, sweepDriverOffers } from '../../api/_shared/driver-offer.js';
 // @ts-expect-error — ESM .js
+import { shiftedTourEnd } from '../../api/_shared/calendar-date.js';
+// @ts-expect-error — ESM .js
 import { cleanDriverPayRates, readDriverPayRates, saveDriverPayRates, suggestDriverPay } from '../../api/_shared/driver-pay.js';
 // @ts-expect-error — ESM .js
 import { demoOffer } from '../../api/_shared/driver-offer-demo.js';
@@ -111,11 +113,11 @@ async function setup(booking: any = BOOKING, names = ['김기사', '이기사', 
 }
 
 describe('링크 만들기', () => {
-  it('기사님마다 다른 링크를 만들고 예약 문서는 건드리지 않는다', async () => {
+  it('기사님마다 다른 링크를 만들고 예약 문서에는 마지막 날만 적는다', async () => {
     const w = await setup();
     expect(w.made.ok).toBe(true);
     expect(new Set(w.tokens).size).toBe(4);
-    expect(w.booking()).toEqual(BOOKING);
+    expect(w.booking()).toEqual({ ...BOOKING, tourEndDate: BOOKING.tourDate });
   });
 
   it('보낼 글과 저장한 기록에 손님 정보와 열쇠가 없다', async () => {
@@ -272,7 +274,7 @@ describe('수락', () => {
     const w = await setup();
     const phone = secret();
     const { seen } = (await w.call('view', w.tokens[0], phone)).result;
-    w.db.docs.set('bookings/ORD-1', { v: 2, data: { ...BOOKING, tourDate: '2027-01-16' } });
+    w.db.docs.set('bookings/ORD-1', { v: 2, data: { ...BOOKING, tourDate: '2027-01-16', tourEndDate: '2027-01-16' } });
     const answer = await w.call('accept', w.tokens[0], phone, seen);
     expect(answer.changed).toBe('');
     expect(answer.result.notice).toBe('changed');
@@ -387,7 +389,7 @@ describe('그 기사님만 답할 수 있다', () => {
       expect([result.state, result.notice, changed]).toEqual(['open', 'wrong_phone', '']);
       for (const word of PRIVATE_WORDS) expect(JSON.stringify(result)).not.toContain(word);
     }
-    expect(w.booking()).toEqual(BOOKING);
+    expect(w.booking()).toEqual({ ...BOOKING, tourEndDate: BOOKING.tourDate });
     expect((await w.accept(w.tokens[0], secret())).result.state).toBe('accepted'); // 본인은 그 뒤에도 수락할 수 있다
   });
 
@@ -629,50 +631,112 @@ describe('기사님께 가는 운행 정보', () => {
     expect((await w.call('view', w.tokens[0], phone, '', NOW + 15 * DAY)).result.state).toBe('ended');
   });
 
-  describe('여러 날 링크를 만든 뒤 예약의 첫날이 바뀌면', () => {
+  describe('링크를 만든 뒤 여행 날짜가 바뀌면 지금 예약의 날짜를 따른다', () => {
     const multi = { ...BOOKING, productType: 'charter_multiday', memo: 'Last day: 2027-01-17' };
-    const at = (iso: string) => Date.parse(iso);
-    const start = async () => {
-      const w = await setup(multi, ['김기사'], PAY, { lastDay: '2027-01-17' });
-      const move = (tourDate: string) => w.db.docs.set('bookings/ORD-1', { v: 50, data: { ...w.booking(), tourDate } });
-      return { ...w, token: w.tokens[0], phone: secret(), move };
+    const sweepAt = (w: any, nowMs: number) => sweepDriverOffers({ db: w.db, FieldValue, onNobody: async () => {}, nowMs });
+    const start = async (booking: any = multi, lastDay = '2027-01-17') => {
+      const w = await setup(booking, ['김기사'], PAY, lastDay ? { lastDay } : {});
+      const set = (dates: Record<string, unknown>) => w.db.docs.set('bookings/ORD-1', { v: 50, data: { ...w.booking(), ...dates } });
+      return { ...w, token: w.tokens[0], phone: secret(), set };
     };
+    /** 마지막 날 7일 뒤 밤 12시 직전과 직후 */
+    const edge = (last: string) => [-1, 1].map((side) => Date.parse(`${last}T14:59:00Z`) + 7 * DAY + side * MIN);
 
-    it('답하지 않은 옛 링크로는 수락되지 않는다: 줄였든, 통째로 앞당겼든 미뤘든', async () => {
-      for (const day of ['2027-01-16', '2027-01-10', '2027-01-20']) {
-        const w = await start();
-        const { seen } = (await w.raw('view', w.token, w.phone)).result; // 바뀌기 전에 열어 둔 화면
-        w.move(day);
-        expect((await w.raw('view', w.token, w.phone)).result).toEqual({ state: 'check' });
-        expect(await w.raw('accept', w.token, w.phone, seen)).toEqual({ result: { state: 'check' }, changed: '' });
-        expect(w.booking().dispatchStatus).not.toBe('accepted');
+    it('링크에는 날짜를 적어 두지 않고, 운영자가 확인한 마지막 날은 예약에 적는다', async () => {
+      const w = await start();
+      expect(w.booking().tourEndDate).toBe('2027-01-17');
+      const offer = [...w.db.docs.entries()].find(([key]: any) => key.startsWith('driver_offers/'))![1].data;
+      expect(Object.keys(offer).filter((key) => /day|date/i.test(key))).toEqual([]);
+      expect(JSON.stringify(offer)).not.toContain('2027-01');
+      expect((await start(BOOKING, '')).booking().tourEndDate).toBe('2027-01-15'); // 하루 운행은 첫날이 마지막 날
+    });
+
+    // 첫날 × 마지막 날의 모든 조합: 앞당김, 미룸, 앞을 줄임, 뒤를 줄임, 늘림, 둘 다 바뀜, 하루로 줄임, 달이 넘어감
+    const firsts = ['2027-01-10', '2027-01-15', '2027-01-16', '2027-01-20', '2027-01-30'];
+    const cases = firsts.flatMap((first) => [0, 1, 2, 4, 9, 30].map((days) => [first, new Date(Date.parse(first) + days * DAY).toISOString().slice(0, 10)]));
+    it.each(cases)('수락한 뒤 %s ~ %s 로 바뀜: 그 마지막 날 7일 뒤까지만 보이고 기록도 그때 지운다', async (tourDate, tourEndDate) => {
+      const w = await start();
+      await w.accept(w.token, w.phone);
+      w.set({ tourDate, tourEndDate });
+      const [before, after] = edge(tourEndDate);
+      const { result } = await w.call('view', w.token, w.phone, '', before);
+      expect([result.state, result.summary.date, result.summary.lastDay, result.summary.ask]).toEqual(['accepted', tourDate, tourEndDate === tourDate ? '' : tourEndDate, []]);
+      expect(result.closesInMs).toBe(MIN);
+      expect((await sweepAt(w, before)).deleted).toBe(0);
+      expect((await w.raw('guest', w.token, w.phone, '', after)).result).toEqual({ state: 'ended' });
+      expect((await sweepAt(w, after)).deleted).toBe(1);
+    });
+
+    it.each(cases)('답하기 전 %s ~ %s 로 바뀜: 옛 화면으로는 수락되지 않고, 새 날짜를 본 뒤에 수락된다', async (tourDate, tourEndDate) => {
+      const w = await start();
+      const { seen } = (await w.raw('view', w.token, w.phone)).result;
+      w.set({ tourDate, tourEndDate });
+      const same = tourDate === '2027-01-15' && tourEndDate === '2027-01-17';
+      const old = await w.raw('accept', w.token, w.phone, seen);
+      expect(old.changed).toBe(same ? 'accepted' : '');
+      if (same) return;
+      expect(old.result).toMatchObject({ state: 'open', notice: 'changed', summary: { date: tourDate } });
+      expect((await w.raw('accept', w.token, w.phone, old.result.seen)).changed).toBe('accepted');
+    });
+
+    it('여러 번 바뀌어도 늘 마지막으로 바뀐 날짜로 센다. 길어졌다가 줄면 다시 짧아진다', async () => {
+      const w = await start();
+      await w.accept(w.token, w.phone);
+      for (const [tourDate, tourEndDate] of [['2027-01-15', '2027-02-10'], ['2027-01-20', '2027-01-25'], ['2027-01-10', '2027-01-11']]) {
+        w.set({ tourDate, tourEndDate });
+        await sweepAt(w, NOW + DAY);
+        const [before, after] = edge(tourEndDate);
+        expect((await w.raw('guest', w.token, w.phone, '', before)).result.state).toBe('accepted');
+        expect((await w.raw('guest', w.token, w.phone, '', after)).result.state).toBe('ended');
       }
+      expect((await sweepAt(w, edge('2027-01-11')[1])).deleted).toBe(1); // 하루마다 다시 보므로 앞당겨져도 제때 지운다
     });
 
-    it('수락한 뒤면 마지막 날을 짐작해 보이지 않고 물어보라고 한다', async () => {
-      const w = await start();
-      await w.accept(w.token, w.phone);
-      w.move('2027-01-10');
-      const after = (await w.call('view', w.token, w.phone)).result;
-      expect([after.summary.date, after.summary.lastDay, after.changedAfter]).toEqual(['2027-01-10', '', true]);
-      expect(after.summary.ask.join()).toContain('마지막 운행일을 운영자에게 확인');
+    it('손님이 날짜를 바꾸면 여행이 통째로 옮겨진다: 마지막 날도 같은 만큼', () => {
+      const trip = { tourDate: '2027-01-15', tourEndDate: '2027-01-17' };
+      expect([shiftedTourEnd(trip, '2027-01-10'), shiftedTourEnd(trip, '2027-01-30')]).toEqual(['2027-01-12', '2027-02-01']);
+      expect(shiftedTourEnd({ tourDate: '2027-01-15', tourEndDate: '2027-01-15' }, '2027-02-28')).toBe('2027-02-28');
+      for (const bad of [{}, { tourDate: '2027-01-15' }, { tourDate: '2027-01-15', tourEndDate: '' }, { tourDate: '2027-01-15', tourEndDate: '2027-01-14' }, { tourDate: '2027-01-15', tourEndDate: 'x' }]) expect(shiftedTourEnd(bad as any, '2027-01-20')).toBe('');
     });
 
-    it.each([
-      ['통째로 앞당김 15~17 → 10~12', '2027-01-10', '2027-01-19'],
-      ['앞을 줄임 15~17 → 16~17', '2027-01-16', '2027-01-24'],
-      ['통째로 미룸 15~17 → 20~22', '2027-01-20', '2027-01-29'],
-    ])('손님 정보와 링크 기록은 바뀐 여행의 마지막 날 7일 뒤에 닫힌다: %s', async (_name, day, closes) => {
+    it.each([['첫날보다 앞', '2027-01-14'], ['없음', undefined], ['날짜가 아님', '17일'], ['너무 멂', '2027-05-01']])('마지막 날을 알 수 없으면(%s) 수락하지 못하고, 수락한 화면은 첫날 기준으로 닫힌다', async (_name, tourEndDate) => {
+      const open = await start();
+      open.set({ tourEndDate });
+      expect((await open.raw('view', open.token, open.phone)).result).toEqual({ state: 'check' });
       const w = await start();
       await w.accept(w.token, w.phone);
-      w.move(day);
-      const sweep = (nowMs: number) => sweepDriverOffers({ db: w.db, FieldValue, onNobody: async () => {}, nowMs });
-      const before = at(`${closes}T14:58:00Z`);
-      expect((await w.call('view', w.token, w.phone, '', before)).result.state).toBe('accepted');
-      expect((await sweep(before)).deleted).toBe(0);
-      const after = at(`${closes}T15:00:00Z`);
-      expect((await w.call('view', w.token, w.phone, '', after)).result.state).toBe('ended');
-      expect((await sweep(after)).deleted).toBe(1);
+      w.set({ tourEndDate });
+      const [before, after] = edge('2027-01-15');
+      expect((await w.raw('guest', w.token, w.phone, '', before)).result.summary.lastDay).toBe('');
+      expect((await w.raw('guest', w.token, w.phone, '', after)).result).toEqual({ state: 'ended' });
+    });
+
+    it.each([['예약이 없음', null], ['첫날이 비었음', { tourDate: '' }], ['첫날이 날짜가 아님', { tourDate: '미정' }]])('예약을 읽을 수 없으면(%s) 손님 정보를 닫고 링크 기록을 지운다', async (_name, dates) => {
+      const w = await start();
+      await w.accept(w.token, w.phone);
+      if (dates) w.set(dates); else w.db.docs.delete('bookings/ORD-1');
+      const { result } = await w.raw('guest', w.token, w.phone);
+      expect([dates ? 'ended' : 'cancelled', undefined, undefined]).toEqual([result.state, result.details, result.summary]);
+      expect((await sweepAt(w, NOW + 2 * DAY)).deleted).toBe(1);
+    });
+
+    it('날짜가 바뀐 뒤에 취소하거나 다시 배차해도 앞 기사님께는 손님 정보가 없다', async () => {
+      const w = await start();
+      await w.accept(w.token, w.phone);
+      w.set({ tourDate: '2027-01-10', tourEndDate: '2027-01-14' });
+      const again = await createDriverOffers({ db: w.db, FieldValue, orderID: 'ORD-1', drivers: [{ name: '이기사', phone: PHONE.이기사 }], payKrw: PAY, lastDay: '2027-01-13', replace: dispatchKey(w.booking()), origin: 'https://x.test', nowMs: NOW + 2 * MIN });
+      expect(again.ok).toBe(true);
+      expect(w.booking().tourEndDate).toBe('2027-01-13'); // 새로 확인한 날
+      expect((await w.raw('guest', w.token, w.phone, '', NOW + 3 * MIN)).result).toEqual({ state: 'reassigned' });
+      w.set({ status: 'REFUNDED' });
+      expect((await w.raw('guest', w.token, w.phone, '', NOW + 3 * MIN)).result).toEqual({ state: 'cancelled' });
+    });
+
+    it('예약에 남은 끝날이 첫날보다 뒤면 하루 상품이어도 마지막 날을 다시 묻는다', async () => {
+      const stale = { ...BOOKING, tourEndDate: '2027-01-18' };
+      expect((await setup(stale)).made.code).toBe('LAST_DAY_REQUIRED');
+      const w = await start(stale, '2027-01-15');
+      expect([w.made.ok, w.booking().tourEndDate]).toEqual([true, '2027-01-15']);
     });
   });
 

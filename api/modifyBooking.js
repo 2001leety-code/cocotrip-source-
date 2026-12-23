@@ -7,7 +7,7 @@
  * 허용 변경 (2026-10-23, 후속 ②b):
  *   - memo / airport(편명·터미널) — 비가격 메타데이터.
  *   - tourDate — **같은 상품·슬롯·인원·가격**으로 날짜만. 투어는 확정 좌석을 새 날짜로 이전
- *     (slot-capacity.js transferConfirmedSlot, 한 트랜잭션), 차터(슬롯 바인딩 없음)는 예약만 변경.
+ *     (slot-capacity.js transferConfirmedSlot, 한 트랜잭션), 차터·나이트투어(슬롯 바인딩 없음)는 예약만 변경.
  *   그 밖의 키(paxCount·pickupLocation 등 가격 영향)는 적용하지 않고 응답 `ignored` 로 돌려준다.
  *   (이전엔 조용히 무시해 회원 UI 가 보낸 날짜·인원 변경이 적용된 줄 알았다.)
  * 변경 가능 시점 = 현재 날짜·새 날짜 **양쪽** 24h 전까지(_refund-policy.js canModify — 무료 취소 기한과 같은 선).
@@ -24,6 +24,8 @@
  * 게스트는 서명된 관리 토큰만(booking-access.js — 헤더가 있으면 잘못돼도 게스트로 전환하지 않음).
  */
 import { evaluateRefundPolicy } from './_refund-policy.js';
+import { refundStartTime } from './_shared/refund-start-time.js';
+import { isMeetingPointBooking } from './_shared/booking-details.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { captureError } from './_shared/sentry.js';
@@ -35,8 +37,9 @@ import {
 } from './_shared/booking-access.js';
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
 import { isClosedDay } from './_shared/closed-days.js';
-import { isCalendarDate, kstDatePlusDays } from './_shared/calendar-date.js';
-import { fetchOrderSlotBindingState, transferConfirmedSlot } from './_shared/slot-capacity.js';
+import { isCalendarDate, kstDatePlusDays, shiftedTourEnd } from './_shared/calendar-date.js';
+import { canMoveSeat, transferConfirmedSlot } from './_shared/slot-capacity.js';
+import { bookingSeatState, isTourDateClosed } from './_shared/tour-closure.js';
 import { sendBookingChangeEmail } from './_shared/booking-change-emails.js';
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
@@ -71,7 +74,8 @@ const REQUEST_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[
 
 // transferConfirmedSlot / 트랜잭션이 던지는 업무 거부 코드 → 409 (쓰기 0).
 const CONFLICT_CODES = new Set([
-  'BOOKING_CHANGED', 'SLOT_BINDING_MISMATCH', 'DATE_UNAVAILABLE', 'SLOT_FULL',
+  'START_TIME_CHANGED',
+  'BOOKING_CHANGED', 'NEW_DATE_TOO_SOON', 'SLOT_BINDING_MISMATCH', 'DATE_UNAVAILABLE', 'SLOT_FULL',
   'SLOT_TOUR_NOT_FOUND', 'SLOT_NOT_IN_TOUR', 'SLOT_INACTIVE', 'SLOT_CAPACITY_UNSET', 'SLOT_PRICE_MODIFIER_INVALID',
 ]);
 
@@ -171,7 +175,7 @@ async function tryRecoverChangeRequest({ req, body, bookingID, ref, cartRef, new
     console.warn('[modifyBooking] recovery token unavailable:', tokenErr.message);
     return { status: 503, payload: _err('Manage link unavailable — please contact support', 'MANAGE_LINK_UNAVAILABLE') };
   }
-  const policy = evaluateRefundPolicy({ tourDate: booking.tourDate, tourTime: booking.tourTime || undefined });
+  const policy = evaluateRefundPolicy({ tourDate: booking.tourDate, tourTime: refundStartTime(booking) });
   return {
     status: 200,
     payload: _ok({
@@ -265,11 +269,10 @@ export default async function handler(req, res) {
       return send(res, 409, _err('The date of a Concert Private Van is fixed to the show. Please message us on WhatsApp (+82-10-8714-0611).', 'CONCERT_VAN_DATE_FIXED'));
     }
     // 변경 가능 시점 (현재 투어일 24시간 전까지)
-    // PR #426 (Audit CY3 — 2026-05-14): pass tourTime so the modify window
-    // cutoff isn't anchored at 00:00 KST. 6 PM tour gets correct 24h window.
+    // 시작 시각 = 예약 하나에 대한 공용 규칙(refund-start-time.js) — 새 날짜도 같은 시각으로 센다.
     const policy = evaluateRefundPolicy({
       tourDate: booking.tourDate,
-      tourTime: booking.tourTime || undefined,
+      tourTime: refundStartTime(booking),
     }); // tier 미전달 — modify 창은 시간 기반(canModify)이라 tier 무관. body.tier IDOR 제거.
     if (!policy.canModify) {
       return send(res, 409, _err('Modification deadline passed (24h before tour)', 'MODIFY_WINDOW_CLOSED'));
@@ -290,8 +293,8 @@ export default async function handler(req, res) {
         return false;
       }
       const now = new Date(nowMs);
-      if (!evaluateRefundPolicy({ tourDate: fresh.tourDate, tourTime: fresh.tourTime || undefined, now }).canModify) return false;
-      if (targetDate && !evaluateRefundPolicy({ tourDate: targetDate, tourTime: fresh.tourTime || undefined, now }).canModify) return false;
+      if (!evaluateRefundPolicy({ tourDate: fresh.tourDate, tourTime: refundStartTime(fresh), now }).canModify) return false;
+      if (targetDate && !evaluateRefundPolicy({ tourDate: targetDate, tourTime: refundStartTime(fresh), now }).canModify) return false;
       if ((await tx.get(cartRef)).exists) throw changedError('CART_ORDER_UNSUPPORTED');
       return true;
     };
@@ -359,9 +362,9 @@ export default async function handler(req, res) {
       return send(res, 400, _err('requestId (UUID v4) required for a date change', 'MISSING_REQUEST_ID'));
     }
     if (newDate === booking.tourDate) return send(res, 400, _err('New date is the same as the current date', 'SAME_DATE'));
-    const newPolicy = evaluateRefundPolicy({ tourDate: newDate, tourTime: booking.tourTime || undefined });
-    if (!newPolicy.canModify) {
-      return send(res, 409, _err('The new date must be at least 24 hours away', 'NEW_DATE_TOO_SOON'));
+    // 화면이 보고 있던 날짜와 지금 날짜가 다르면(다른 기기에서 먼저 옮김) 덮지 않고 다시 불러오게 한다. 옛 화면은 이 칸을 안 보낸다.
+    if (typeof body.fromDate === 'string' && body.fromDate && body.fromDate !== booking.tourDate) {
+      return send(res, 409, _err('Booking changed meanwhile — please reload', 'BOOKING_CHANGED'));
     }
     if (newDate > kstDatePlusDays(Date.now(), 365)) {
       return send(res, 400, _err('The new date is too far ahead (max 365 days)', 'NEW_DATE_TOO_FAR'));
@@ -371,12 +374,27 @@ export default async function handler(req, res) {
       return send(res, 409, _err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE'));
     }
 
-    // 좌석 근거 분류 — SSOT = paypal_order_snapshots/{orderID}.slotBooking (차터는 null 저장).
+    // 좌석 근거 분류 — SSOT = paypal_order_snapshots/{orderID}.slotBooking (차터·나이트투어는 null 저장).
     const orderId = booking.orderID || bookingID;
-    const bindingState = await fetchOrderSlotBindingState({ adminDb: db, orderId });
-    const isCharter = productType.startsWith('charter');
-    if (!(bindingState.kind === 'ok' || (bindingState.kind === 'none' && isCharter))) {
+    const bindingState = await bookingSeatState(db, booking, orderId);
+    if (!canMoveSeat(bindingState, productType)) {
       return send(res, 409, _err('This booking has no seat record we can move — please contact support.', 'SLOT_BINDING_MISSING'));
+    }
+    // 새 날짜의 24시간 — 시간대가 있는 투어는 옮긴 날 실제로 떠나는 시각을 거래 안에서 읽어 startPatch 가 센다(운영자가 시각을 바꿨을 수 있다).
+    const newPolicy = evaluateRefundPolicy({ tourDate: newDate, tourTime: refundStartTime(booking) });
+    if (bindingState.kind !== 'ok' && !newPolicy.canModify) {
+      return send(res, 409, _err('The new date must be at least 24 hours away', 'NEW_DATE_TOO_SOON'));
+    }
+    // 좌석 원장이 없는 투어도 운영자가 닫은 날로는 옮기지 않는다(원장이 있으면 transferConfirmedSlot 이 거래 안에서 본다).
+    if (bindingState.kind !== 'ok') {
+      let closed;
+      try {
+        closed = await isTourDateClosed(db, booking, newDate);
+      } catch (closureErr) {
+        console.error('[modifyBooking] operator closures unavailable → refused:', closureErr.message);
+        return send(res, 503, _err('Could not check that date. Please try again.', 'TOUR_DATE_CHECK_UNAVAILABLE'));
+      }
+      if (closed) return send(res, 409, _err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE'));
     }
 
     const isGuest = actor.type === 'guest';
@@ -403,10 +421,14 @@ export default async function handler(req, res) {
 
     const otherKeys = Object.keys(cleanChanges).filter((k) => META_FIELDS.includes(k));
     const otherChanges = Object.fromEntries(otherKeys.map((k) => [k, storedValue(k, booking)]));
+    // 2026-12-24: 날짜 변경은 여행을 통째로 옮기는 것이다(일수·값은 그대로) → 마지막 날도 같은 만큼 옮긴다.
+    //   안 옮기면 기사님 화면의 손님 정보와 보관 기한이 옛 마지막 날을 따라간다(driver-offer.js, privacy-retention-sweep.js).
+    const newEnd = shiftedTourEnd(booking, newDate);
     const bookingPatch = {
       ...otherChanges,
       tourDate: newDate,
       ...(booking.bookingDate !== undefined ? { bookingDate: newDate } : {}),
+      ...(newEnd ? { tourEndDate: newEnd } : {}),
       modifications: FieldValue.arrayUnion({
         at: nowIso,
         changes: { tourDate: { from: booking.tourDate, to: newDate }, ...fieldChanges(otherKeys) },
@@ -422,15 +444,41 @@ export default async function handler(req, res) {
       lastChangeRequest: { id: requestId, fromVersion: currentVersion, toVersion: nextVersion, tourDate: newDate, at: nowIso },
     };
     // 2026-12-23: 메모는 "읽은 메모 + 새 글"을 통째로 쓴다. 읽은 뒤 다른 요청이 메모를 바꿨으면 그 글이 지워지므로 멈추고 다시 읽게 한다.
+    //   마지막 날도 읽은 값에서 옮긴 것이라 그 사이 바뀌었으면(기사님 링크를 만들며 적음) 멈춘다.
     const verifyForDate = async (fresh, nowMs, tx) => (
+      !fresh || (fresh.tourEndDate || '') === (booking.tourEndDate || '')
+    ) && (
       cleanChanges.memo === undefined || (fresh && (fresh.memo || '') === (booking.memo || ''))
-    ) && verifyBooking(fresh, nowMs, newDate, tx);
+    ) && verifyBooking(fresh, nowMs, bindingState.kind === 'ok' ? null : newDate, tx);
 
+    // 운영자가 이 시간대의 시작 시각을 바꿨으면 옮긴 날은 새 시각에 출발한다 → 24시간도, 손님에게 보이는 시각도 그 시각으로.
+    //   손님이 그 새 시각을 보고 확인한 요청(acceptStartTime)일 때만 옮긴다 — 아니면 새 시각을 알려 주고 멈춘다(쓰기 0).
+    const startPatch = (fresh, startTime, nowMs) => {
+      const moved = startTime && startTime !== refundStartTime(fresh) ? { refundStartTime: startTime, pickupTime: startTime } : {};
+      const after = { ...fresh, ...moved };
+      if (!evaluateRefundPolicy({ tourDate: newDate, tourTime: refundStartTime(after), now: new Date(nowMs) }).canModify) {
+        const e = changedError('NEW_DATE_TOO_SOON');
+        e.message = 'The new date must be at least 24 hours away';
+        if (moved.pickupTime) e.startTime = startTime; // 출발이 바뀐 날이다 — 손님이 아는 옛 시각으로는 왜 안 되는지 알 수 없다
+        throw e;
+      }
+      // 확인한 시각이 있으면 옮긴 뒤의 시각이 꼭 그 시각이어야 한다(확인하는 사이 또 바뀌었거나 원래대로 돌아간 경우 포함).
+      const finalStart = refundStartTime(after);
+      if (body.acceptStartTime ? body.acceptStartTime !== finalStart : moved.pickupTime) {
+        const e = changedError('START_TIME_CHANGED');
+        e.message = `On the new date this tour starts at ${finalStart}. Please confirm the new time.`;
+        e.startTime = finalStart;
+        throw e;
+      }
+      return moved;
+    };
+
+    let started = {};
     let slotTransferred = false;
     try {
       if (bindingState.kind === 'ok') {
         const b = bindingState.binding;
-        await transferConfirmedSlot({
+        ({ started } = await transferConfirmedSlot({
           adminDb: db,
           orderId,
           tourId: b.tourId,
@@ -442,10 +490,11 @@ export default async function handler(req, res) {
           snapshotRef: db.collection('paypal_order_snapshots').doc(orderId),
           bookingPatch,
           verifyBooking: verifyForDate,
-        });
+          startPatch,
+        }));
         slotTransferred = true;
       } else {
-        // 차터(슬롯 바인딩 없음) — 예약만. 스냅샷·원장 쓰기 없음.
+        // 차터·나이트투어(슬롯 바인딩 없음) — 예약만. 스냅샷·원장 쓰기 없음.
         await db.runTransaction(async (tx) => {
           const freshSnap = await tx.get(ref);
           const fresh = freshSnap.exists ? (freshSnap.data() || {}) : null;
@@ -462,7 +511,10 @@ export default async function handler(req, res) {
       }
       if (code === 'CART_ORDER_UNSUPPORTED') return send(res, 409, cartUnsupported());
       if (CONFLICT_CODES.has(code)) {
-        return send(res, 409, _err(code === 'BOOKING_CHANGED' ? 'Booking changed meanwhile — please reload' : txErr.message, code));
+        return send(res, 409, {
+          ..._err(code === 'BOOKING_CHANGED' ? 'Booking changed meanwhile — please reload' : txErr.message, code),
+          ...(txErr.startTime ? { startTime: txErr.startTime } : {}), // START_TIME_CHANGED · 바뀐 시각 때문에 NEW_DATE_TOO_SOON
+        });
       }
       throw txErr;
     }
@@ -471,7 +523,7 @@ export default async function handler(req, res) {
     const refLabel = booking.bookingRef || bookingID;
     const seatLine = bindingState.kind === 'ok'
       ? `좌석 이전: ${bindingState.binding.tourId} / ${bindingState.binding.slotId} / ${bindingState.binding.pax}명`
-      : '좌석: 슬롯 없음(차터)';
+      : isMeetingPointBooking({ productType }) ? `좌석: 기록 없음 — 두 날짜의 나이트투어 인원을 확인해 주세요 (이 예약 ${Number(booking.paxCount) || '?'}명)` : '좌석: 슬롯 없음(차터)';
     const operatorAlerts = [notifyTelegram( // 메일과 나란히 보내고 응답 전에 기다린다
       `🟡 [예약 날짜 변경]\n${refLabel}\n고객: ${requestedBy}\n날짜: ${booking.tourDate} → ${newDate}\n${seatLine}\n⚠️ 시트 수동 갱신 필요`
     )];
@@ -483,7 +535,7 @@ export default async function handler(req, res) {
       : (booking.language || 'en');
     const mail = await sendBookingChangeEmail({
       // 회원 예약인데 계정 메일이 비어 있으면(전화 가입) 결제자(남의 PayPal 일 수 있다)가 아니라 이 계정의 메일로 보낸다.
-      booking: { ...booking, tourDate: newDate, userEmail: booking.userEmail || (isGuest ? '' : actor.email) },
+      booking: { ...booking, ...started, tourDate: newDate, userEmail: booking.userEmail || (isGuest ? '' : actor.email) },
       bookingID,
       label: customerServiceLabel({ productType, memo: booking.memo }, mailLanguage),
       oldDate: booking.tourDate,
@@ -521,13 +573,14 @@ export default async function handler(req, res) {
     }
     await within(8000, Promise.all(operatorAlerts)); // 응답 뒤에는 함수가 얼어 못 나갈 수 있다 · 알림이 늦어도 손님 답은 8초 안에
 
+    const after = { ...booking, ...started };
     return send(res, 200, _ok({
       bookingID,
       status: 'CONFIRMED',
       applied: cleanChanges,
       ignored,
       tourDate: newDate,
-      hoursUntilTour: newPolicy.hoursUntilTour,
+      hoursUntilTour: evaluateRefundPolicy({ tourDate: newDate, tourTime: refundStartTime(after) }).hoursUntilTour,
       slotTransferred,
       ...(isGuest ? { manageToken: newToken } : {}),
       emailSent: mail.sent,

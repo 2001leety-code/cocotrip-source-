@@ -114,7 +114,7 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `api/_spots_helper.js` | Spot context for prompt. |
 | `api/_odsay_helper.js` | ODsay transit + subway realtime (`SUBWAY_REALTIME_KEY`). |
 | `api/_transit_localization.js` | Transit text → ko/en/ja/zh. |
-| `api/_refund-policy.js` | Refund tier rules. |
+| `api/_refund-policy.js` | 24시간 환불 규칙. 시작 시각은 언제나 `api/_shared/refund-start-time.js` 의 `refundStartTime(booking)` 로 넘긴다. |
 | `api/_pricing_spec.json` | Pricing matrix. |
 | `api/_send-email.js` | nodemailer wrapper (Gmail SMTP). |
 | `api/_send-push.js` | Web Push (`web-push` lib + VAPID). |
@@ -199,7 +199,7 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `cs_tickets` | admin-only | CS Kanban: `open`/`in_progress`/`resolved`, priority `low`–`critical`. |
 | `drivers/{telegramChatId}` | admin-only | Registered drivers (Telegram chat_id as doc ID). |
 | `dispatch_messages` | server (Admin SDK) | Dispatch requests, one per booking + driver. Indexed `(status, expiresAt)`. `wipePending`/`wipeIds` = messages still to be erased, `extraMessageIds` = messages of the accepted ride. |
-| `driver_offers/{sha256(token)}` | server-only | Driver accept links (`/driver/offer#t=…`, `api/driver-offer.js`, made by `api/admin-driver-offers.js`). No guest data, only hashes of the guest texts the operator ticked (`shown`). Guest data is sent only in the answer to `action: "guest"`, which re-reads the booking each time. Multi-day links keep `firstDay` and `lastDay`; when the booking's first day moves, an unanswered link can no longer be accepted; deleted 7 days after the trip by `dispatch-timeout-sweep`. |
+| `driver_offers/{sha256(token)}` | server-only | Driver accept links (`/driver/offer#t=…`, `api/driver-offer.js`, made by `api/admin-driver-offers.js`). No guest data, only hashes of the guest texts the operator ticked (`shown`). Guest data is sent only in the answer to `action: "guest"`, which re-reads the booking each time. Links keep no trip dates: every request and the clean-up read `tourDate` and `tourEndDate` from the booking (`tourEndDate` is written when the operator makes a link, and `modifyBooking` moves it with `tourDate`); deleted 7 days after the trip by `dispatch-timeout-sweep`. |
 | `driver_pay_rates/current` | server-only | Driver pay table: Incheon Airport to an area, one way, fuel and tolls included. Edited only through `api/admin-driver-offers.js`; never put amounts in this public repo. |
 | `driver_pay_records/{offerId}` | server-only | Pay the driver saw and accepted. Written once, kept. Not on `bookings`: guests can read their own booking document. |
 | `chat_sessions/{sessionId}/messages/{msgId}` | admin-only / server | Two-way customer chat. |
