@@ -93,7 +93,7 @@ describe('modifyBooking — 행동 (가격필드 거부 / 상태 유지)', () =>
     expect(res.statusCode).toBe(200);
     expect(JSON.parse(res.body).data.status).toBe('CONFIRMED');
     const payload = updateMock.mock.calls[0][0];
-    expect(payload.memo).toBe('new note');
+    expect(payload.memo).toBe('old | Change request: new note'); // 2026-12-23: 연락처가 든 원래 메모를 덮지 않는다
     expect(payload.status).toBeUndefined(); // status 안 건드림
   });
 });
