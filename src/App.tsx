@@ -92,6 +92,7 @@ import { EcRouteFallback } from '@/components/ui/states';
 const MyPlansPage = lazy(() => import('@/pages/MyPlansPage'));
 // /map 독립 경로 지도 (2026-07-19 UI 리디자인) — DayRouteMap 재사용, Leaflet 은 그 컴포넌트의 lazy chunk.
 const MapPage = lazy(() => import('@/pages/MapPage'));
+const FoodMapPage = lazy(() => import('@/pages/FoodMapPage')); // 맛집·카페 지도 (2026-12-23, 런타임 플래그 food_map_enabled)
 // /assistant AI 어시스턴트 전면 화면 — ChatWidget 과 useChatSession 코어 공유.
 const AssistantPage = lazy(() => import('@/pages/AssistantPage'));
 // MOOD B2B 선불 예약 포털 — 숨은 내부 모듈. 공개 네비/프리렌더에 절대 추가 금지.
@@ -314,6 +315,7 @@ function AnimatedRoutes() {
           <Route path="/booking/manage" element={<Suspense fallback={ROUTE_FALLBACK}><BookingManagePage /></Suspense>} />
           {/* 경로 지도 — 내 플랜 day 별 동선 (비로그인/플랜없음 빈 상태 포함, 게스트 접근 허용) */}
           <Route path="/map" element={<Suspense fallback={ROUTE_FALLBACK}><MapPage /></Suspense>} />
+          <Route path="/food-map" element={<Suspense fallback={ROUTE_FALLBACK}><FoodMapPage /></Suspense>} />
           {/* AI 어시스턴트 전면 화면 — 비로그인은 페이지 내 로그인 게이트 (위젯과 동일 정책) */}
           <Route path="/assistant" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><AssistantPage /></Suspense>} />
           {/* 모바일 v2 미리보기 — 로컬(DEV) 검수 전용. prod 는 라우트 자체 미등록(2026-07-19, 혼동 방지). */}
