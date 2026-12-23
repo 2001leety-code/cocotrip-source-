@@ -58,6 +58,7 @@ function allowedNow(): boolean {
 const FIXED_PAGES = [
   '/', '/tours', '/charter', '/planner', '/map', '/assistant', '/links', '/whatsapp-support', '/community',
   '/community/new', '/guide', '/about', '/terms', '/privacy', '/account-deletion', '/travel-terms',
+  '/food-map',
 ];
 
 const DETAIL_PAGE = /^\/(tours|region|guide)\/[^/]+$/;
