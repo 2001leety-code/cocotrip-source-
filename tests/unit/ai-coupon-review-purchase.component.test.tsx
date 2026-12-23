@@ -162,17 +162,21 @@ describe('charter booking pass on the purchase screen', () => {
     expect(await screen.findByText(`${copy.failed} ${copy.unsure}`)).toBeVisible();
     expect(screen.getByTestId('paypal-provider')).toBeInTheDocument();
   });
-  it('a payment that has started keeps its button whatever a later check says', async () => {
+  it.each([
+    ['PayPal', (props: PaymentProps) => (props.onAiCheckoutStarted as (a: string, u: string) => void)('attempt-1', 'owner-a')],
+    ['QR transfer', (props: PaymentProps) => (props.onQrOpened as () => void)()],
+  ])('a %s payment that has started keeps its screen whatever a later check says', async (_name, start) => {
     perkAnswer({ ok: true, uid: 'owner-a', passes: [], used: [] });
     setup('/planner');
     await passChecked();
-    act(() => { (fake.paymentProps.at(-1)!.onAiCheckoutStarted as (a: string, u: string) => void)('attempt-1', 'owner-a'); });
-    perkAnswer({ ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-A'] });
+    act(() => { start(fake.paymentProps.at(-1)!); });
+    perkAnswer({ ok: false });
     vi.setSystemTime(Date.now() + 60_000);
     act(() => { document.dispatchEvent(new Event('visibilitychange')); });
     vi.useRealTimers();
-    expect(await screen.findByText(copy.alreadyUsed)).toBeVisible();
+    expect(await screen.findByText(`${copy.failed} ${copy.unsure}`)).toBeVisible();
     expect(screen.getByTestId('paypal-provider')).toBeInTheDocument();
+    expect(fake.mounts).toBe(1);
   });
   it('an order still to be checked keeps its panel, but no new payment starts', async () => {
     localStorage.setItem('cocotrip:payment-recovery:single', JSON.stringify({ orderID: 'OLD-ORDER', flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', updatedAt: Date.now() }));

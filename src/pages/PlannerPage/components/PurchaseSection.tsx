@@ -514,6 +514,7 @@ export function PurchaseSection({
                 onVerifiedPayPalFinal={onVerifiedPayPalFinal}
                 canStartAiCheckout={canStartAiCheckout}
                 onAiCheckoutStarted={(attemptId, startedUid) => { choosePay('started'); onAiCheckoutStarted?.(attemptId, startedUid); }} // 시작한 결제의 버튼은 끝까지 둔다
+                onQrOpened={() => choosePay('started')}
                 aiCheckoutBlockedMessage={p.aiIssuanceCheckoutBlocked}
                 checkoutWaitMessage={charterPerk.state === 'checking' ? perkCopy.wait : holdPay ? (askFirst === 'used' ? perkCopy.alreadyUsed : perkCopy.unsure) : undefined}
                 userEmail={userEmail}
