@@ -187,12 +187,12 @@ public final class OwnerAlertsTest {
   }
 
   @Test
-  public void aHeldAlertIsReturnedToTheServerAndTriedAgainWhileItIsStillWriting() throws Exception {
+  public void aHeldAlertIsReturnedToTheServerAndTriedAgainWhenTheServerIsBusy() throws Exception {
     service.onRegistered(ID);
     List<String> requests = new CopyOnWriteArrayList<>();
     try (ServerSocket server = new ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))) {
       Thread answering = new Thread(() -> {
-        for (String status : new String[] {"409 Conflict", "200 OK"}) {
+        for (String status : new String[] {"503 Service Unavailable", "200 OK"}) {
           try (Socket socket = server.accept()) {
             requests.add(readRequest(socket.getInputStream()));
             socket.getOutputStream().write(("HTTP/1.1 " + status + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")

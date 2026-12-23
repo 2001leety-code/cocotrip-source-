@@ -2,10 +2,10 @@
 export type OwnerAppPushState = 'none' | 'testing' | 'on' | 'off' | 'gone';
 /**
  * phone: whether the record is about the phone that asks. delivering false: the server is not sending any urgent alert now.
- * failing: it sends, but the last alerts did not get through.
+ * failing: it sends, but the last alerts did not get through. receiver: where alerts go now; 'none' means nowhere.
  */
 export interface OwnerAppPushResult {
-  state: OwnerAppPushState; revision: number; tested: boolean; phone?: 'this' | 'other'; delivering?: boolean; failing?: boolean; test?: string; error?: string;
+  state: OwnerAppPushState; revision: number; tested: boolean; phone?: 'this' | 'other'; delivering?: boolean; failing?: boolean; receiver?: string; test?: string; error?: string;
 }
 export interface OwnerAppPushAdapter {
   status: (installationId: string) => Promise<OwnerAppPushResult>;
@@ -38,7 +38,8 @@ export function createOwnerAppPushAdapter(account: { getIdToken: () => Promise<s
       if (!data || !STATES.includes(data.state) || !Number.isSafeInteger(data.revision)) return FAILED;
       return { state: data.state, revision: data.revision, tested: data.tested === true,
         ...(data.phone === 'this' || data.phone === 'other' ? { phone: data.phone } : {}),
-        ...(typeof data.delivering === 'boolean' ? { delivering: data.delivering } : {}), ...(data.failing === true ? { failing: true } : {}), ...(typeof data.test === 'string' ? { test: data.test } : {}) };
+        ...(typeof data.delivering === 'boolean' ? { delivering: data.delivering } : {}), ...(data.failing === true ? { failing: true } : {}),
+        ...(typeof data.receiver === 'string' ? { receiver: data.receiver } : {}), ...(typeof data.test === 'string' ? { test: data.test } : {}) };
     } catch { return FAILED; }
   }
   return {

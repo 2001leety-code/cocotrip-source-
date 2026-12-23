@@ -9,7 +9,7 @@ function testProblem(code: string | undefined): string {
   if (!code || code === 'SENT') return '';
   if (code === 'MAYBE_SENT') return '보냈는지 확인하지 못했어요. 알림창을 먼저 봐 주세요.';
   if (code === 'RATE_LIMITED') return '방금 보냈어요. 20초 뒤에 다시 눌러 주세요.';
-  if (code === 'PHONE_GONE') return '이 폰의 등록이 끝난 상태예요. Control 앱을 완전히 닫았다가 다시 열어 주세요.';
+  if (code === 'PHONE_GONE') return '이 폰에 알림이 닿지 않아요. 폰 설정에서 Control 알림이 켜져 있는지 보고, Control 앱을 완전히 닫았다가 다시 열어 주세요.';
   if (code === 'PERMISSION_REQUIRED') return '구글 쪽 알림 보내기 설정이 아직 안 켜져 있어요. 지금 알림 방식은 그대로예요.';
   return '시험 알림을 보내지 못했어요. 지금 알림 방식은 그대로예요.';
 }
@@ -41,7 +41,9 @@ export function OwnerAppPushPanel({ adapter, installationId, alertsAllowed }: {
       const now = next.error === 'STATE_CHANGED' || next.error === 'DELIVERY_STOPPED' || next.error === 'CHROME_NOT_REGISTERED'
         ? await adapter.status(installationId) : next;
       setNoChrome(next.error === 'CHROME_NOT_REGISTERED');
-      setResult((before) => ({ ...now, ...(now.delivering === undefined && !now.error ? { delivering: before?.delivering } : {}) }));
+      setResult((before) => ({ ...now, ...(now.delivering === undefined && !now.error ? { delivering: before?.delivering } : {}),
+        // A test changes nothing about where alerts go now.
+        ...(now.test && !now.receiver ? { receiver: before?.receiver, failing: before?.failing } : {}) }));
     } finally { lock.current = false; setBusy(false); }
   }
 
@@ -52,6 +54,9 @@ export function OwnerAppPushPanel({ adapter, installationId, alertsAllowed }: {
   // Only the phone that got the test, and can still show alerts, can say that it showed.
   const waiting = state === 'testing' && result?.tested === true && result.phone === 'this' && alertsAllowed;
   const mine = state === 'on' && !other;
+  // Not the app: say honestly when Chrome does not get them either.
+  const lost = state === 'on' || !result || result.error ? '' : result.receiver === 'none' ? '지금은 급한 알림을 받는 곳이 없어요.'
+    : result.failing ? '최근 급한 알림이 크롬에 잘 닿지 않았어요.' : '';
   const canTest = Boolean(installationId) && alertsAllowed && !stopped;
   const headline = !result ? '연결 상태를 확인하고 있어요.'
     : result.error ? '연결 상태를 확인하지 못했어요. 인터넷과 로그인을 확인해 주세요.'
@@ -61,6 +66,7 @@ export function OwnerAppPushPanel({ adapter, installationId, alertsAllowed }: {
     : mine && result.failing ? '최근 급한 알림이 앱에 잘 닿지 않았어요.'
     : mine ? '급한 알림을 Control 앱이 직접 받고 있어요.'
     : waiting && !notSeen ? '방금 온 알림에 CocoTrip Control 이름이 보이나요?'
+    : lost ? lost
     : state === 'off' ? '지금은 예전 방식(크롬)으로 받고 있어요.'
     : state === 'gone' ? 'Control 앱 연결이 끊겨서 예전 방식(크롬)으로 받고 있어요.'
     : '이 폰의 Control 앱이 급한 알림을 직접 받게 할까요?';
@@ -70,10 +76,12 @@ export function OwnerAppPushPanel({ adapter, installationId, alertsAllowed }: {
     {stopped && <p className="mt-3 text-sm leading-6 text-amber-200">
       지금은 연결해도 예약과 문의 알림이 오지 않아요. Claude에게 "운영 알림 다시 연결해 줘"라고 말해 주세요. 텔레그램 알림은 그대로 와요.</p>}
     {!alertsAllowed && <p className="mt-3 text-sm leading-6 text-amber-200">
-      폰 설정 → 애플리케이션 → CocoTrip Control → 알림에서 전체 알림과 "급한 운영 알림"을 켜고 앱을 다시 열어 주세요. 켤 때까지는 예전 방식(크롬)으로 보내요.</p>}
+      폰 설정 → 애플리케이션 → CocoTrip Control → 알림에서 전체 알림과 "급한 운영 알림"을 켜고 앱을 다시 열어 주세요. {lost ? '텔레그램 알림은 그대로 와요.' : '켤 때까지는 예전 방식(크롬)으로 보내요.'}</p>}
     {mine && !stopped && alertsAllowed && result?.failing && <p className="mt-3 text-sm leading-6 text-amber-200">
       시험 알림을 다시 보내 보세요. 오지 않으면 "예전 방식으로 되돌리기"를 눌러 주세요. 텔레그램 알림은 그대로 와요.</p>}
-    {canTest && other && <p className="mt-3 text-sm leading-6 text-slate-200">
+    {lost && alertsAllowed && !stopped && <p className="mt-3 text-sm leading-6 text-amber-200">
+      {installationId ? '아래 버튼으로 이 폰의 Control 앱을 연결해 주세요.' : '폰에서 Control 앱을 열어 연결해 주세요.'} 밀린 알림은 하루 안에 연결하면 와요. 텔레그램 알림은 그대로 와요.</p>}
+    {canTest && other && state === 'on' && <p className="mt-3 text-sm leading-6 text-slate-200">
       이 폰에서 "네, 떴어요"를 누를 때까지는 지금 받는 곳이 그대로예요.</p>}
     {noChrome && <p className="mt-3 text-sm leading-6 text-amber-200">
       크롬으로 시험 알림을 보냈는데 받지 못했어요. 되돌리면 알림이 모두 끊겨요. 그래서 그대로 두었어요. AI 센터의 "이 기기 알림"에서 등록한 뒤 되돌려 주세요.</p>}

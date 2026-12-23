@@ -7,7 +7,8 @@ import { isOwnerInstallationId, ownerAlertsDelivering, ownerAlertsFailing, owner
 /**
  * Links CocoTrip Control to owner alerts in two presses by the signed-in owner on the phone:
  *   register: remember this installation and send it one test alert. Real alerts still go the web push way.
- *   confirm:  the owner saw the test alert on this same phone, so real alerts go to its app from now on.
+ *   confirm:  the owner saw the test alert on this same phone, so real alerts go to its app from now on. Taken back when
+ *             Google no longer reaches that phone.
  *   off:      back to web push, once Chrome's push service took a message for this phone. The installation is kept, and `resume` turns on again only what was confirmed before.
  * Nothing is turned on while the sweep is not sending: a working test would hide that no real alert goes out.
  */
@@ -68,7 +69,9 @@ export async function ownerAppPushTask({ db, auth, config, input, now = Date.now
   const [title, testBody, doneBody, backBody] = COPY[config.language];
   if (input.action === 'status') {
     const snap = await ref.get();
-    return view(snap.exists ? snap.data() : null, config, input.installationId, { delivering: await delivering(), failing: await ownerAlertsFailing({ db }) });
+    const row = snap.exists ? snap.data() : null;
+    const receiver = validOwnerNativeRecord(row, config) && row.status === 'on' ? 'app' : await readSelectedOwnerDevice({ db, auth }, config) ? 'chrome' : 'none';
+    return view(row, config, input.installationId, { delivering: await delivering(), failing: await ownerAlertsFailing({ db }), receiver });
   }
   if (input.action === 'register') {
     const claim = await db.runTransaction(async (tx) => {
@@ -82,7 +85,9 @@ export async function ownerAppPushTask({ db, auth, config, input, now = Date.now
       const again = linked && prior.installationId === input.installationId;
       const test = { installationId: input.installationId, tested: false, testedAtMs: at };
       const row = again ? { ...prior, testedAtMs: at, updatedAtMs } : linked ? { ...prior, next: test, updatedAtMs }
-        : { version: 1, uid: config.uid, status: 'testing', confirmed: false, ...test, updatedAtMs };
+        : { version: 1, uid: config.uid, status: 'testing', confirmed: false, ...test, updatedAtMs,
+          // Alerts already on their way to another phone can still come back from there.
+          ...(valid ? prior.installationId === input.installationId ? prior.before ? { before: prior.before } : {} : { before: { installationId: prior.installationId } } : {}) };
       tx.set(ref, row);
       return { row, again };
     });
@@ -119,19 +124,32 @@ export async function ownerAppPushTask({ db, auth, config, input, now = Date.now
       // Another phone may have started its own test meanwhile: what was seen here says nothing about that one.
       const test = other?.installationId === input.installationId ? other
         : row.status === 'testing' && row.installationId === input.installationId ? row : null;
-      if (test?.tested === true) next = { ...linked, installationId: test.installationId, testedAtMs: test.testedAtMs, tested: true, status: 'on', confirmed: true, updatedAtMs };
+      if (test?.tested === true) next = { ...linked, installationId: test.installationId, testedAtMs: test.testedAtMs, tested: true, status: 'on', confirmed: true, updatedAtMs,
+        ...(row.installationId === test.installationId ? {} : { before: { installationId: row.installationId, on: row.status === 'on' } }) };
       else if (!test && row.status === 'on' && row.installationId === input.installationId) return { row, same: true };
     }
     if (!next) return { row, stale: true };
     tx.set(ref, next);
     // Failures counted on the way before say nothing about this one.
     if (control.exists) tx.update(ownerControlRef(db), { deliveryFailures: 0 });
-    return { row: next };
+    return { row: next, prior: row };
   });
   if (changed.stale) return { ok: false, code: 'STATE_CHANGED' };
   // Tells the app that it is linked, so it stops opening this page. Every real alert says the same, so a loss is harmless.
   if (changed.row.status === 'on' && !changed.same) {
-    await send(changed.row.installationId, { title, body: doneBody, tag: 'owner-link-done', linked: true }, { ttlSeconds: 300 });
+    const sent = await send(changed.row.installationId, { title, body: doneBody, tag: 'owner-link-done', linked: true }, { ttlSeconds: 300 });
+    // Its alerts were switched off after the test, so Google no longer reaches it: whoever received alerts before goes on.
+    if (sent.code === 'PHONE_GONE') {
+      const row = await db.runTransaction(async (tx) => {
+        const latest = await read(tx);
+        if (latest?.updatedAtMs !== changed.row.updatedAtMs) return latest;
+        const { prior } = changed;
+        const back = { ...prior, updatedAtMs: latest.updatedAtMs + 1, ...(prior.next ? { next: { ...prior.next, tested: false } } : prior.status === 'testing' ? { tested: false } : {}) };
+        tx.set(ref, back);
+        return back;
+      });
+      return view(row, config, input.installationId, { test: 'PHONE_GONE' });
+    }
   }
   return view(changed.row, config, input.installationId);
 }

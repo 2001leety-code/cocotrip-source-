@@ -1,7 +1,7 @@
 import { isPreviewSuppressed, pushSuppressedReceipt } from './preview-notification-policy.js';
 import { timingSafeEqual } from 'node:crypto';
 import {
-  OWNER_ATTEMPT_LIMIT, OWNER_CONTROL_COLLECTION, OWNER_EVENT_COLLECTION, OWNER_URGENT_EVENT_COLLECTION, ownerEventId, readSelectedOwnerDevice, sendSingleOwnerPush,
+  OWNER_CONTROL_COLLECTION, OWNER_EVENT_COLLECTION, OWNER_URGENT_EVENT_COLLECTION, heldEventPatch, ownerEventId, readSelectedOwnerDevice, sendSingleOwnerPush,
 } from './owner-notification-delivery.js';
 import { isOwnerAdmin } from './owner-notification-policy.js';
 import { logger } from './log.js';
@@ -35,8 +35,9 @@ export const ownerNativeRef = (db) => db.collection(OWNER_NATIVE_CONTROL).doc(OW
 export const ownerControlRef = (db) => db.collection(OWNER_CONTROL_COLLECTION).doc('v1');
 
 /**
- * The device the sweep is bound to. While the app receives alerts, a removed Chrome registration must not stop them:
- * the same binding goes on without a web push address, so nothing is sent twice and only the fallback is missing.
+ * The device the sweep is bound to. Once the app has a record, a removed Chrome registration does not stop the sweep: the
+ * same binding goes on without a web push address, so nothing is sent twice. nobody: neither the app nor Chrome receives
+ * alerts now. They wait in the queue, and the owner can link the app again.
  */
 export async function readOwnerDevice(services, config) {
   const selected = await readSelectedOwnerDevice(services, config);
@@ -44,10 +45,10 @@ export async function readOwnerDevice(services, config) {
   const { db, auth } = services;
   if (!isOwnerAdmin(await auth.getUser(config.uid), config)) return null;
   const native = (await ownerNativeRef(db).get()).data();
-  if (native?.status !== 'on' || !validOwnerNativeRecord(native, config)) return null;
+  if (!validOwnerNativeRecord(native, config)) return null;
   const control = (await ownerControlRef(db).get()).data();
   if (control?.version !== 1 || control.scope !== config.scope || !/^[a-f0-9]{64}$/.test(control.deviceHash || '')) return null;
-  return { subscription: null, deviceHash: control.deviceHash };
+  return { subscription: null, deviceHash: control.deviceHash, ...(native.status === 'on' ? {} : { nobody: true }) };
 }
 
 /**
@@ -135,19 +136,21 @@ async function markGone(db, record) {
   });
 }
 
+const sameId = (known, given) => typeof known === 'string' && known.length === given.length && timingSafeEqual(Buffer.from(known), Buffer.from(given));
+
 /**
  * The app held an alert back because the owner had switched its alerts off, and Google did not know yet. The alert goes
- * back into the queue and the link ends, so the next sweep sends it through Chrome. The installation ID is the proof:
- * only the app and this record know it. Once per alert, so a repeated call never rings twice. 'WAIT' while the sender has not written its own result yet.
+ * back into the queue for whoever receives alerts by then, also when the link changed meanwhile. If this phone is still
+ * the linked one, the link ends. The installation ID is the proof: only the app and this record know it.
  */
 export async function returnHeldOwnerAlert({ db }, config, { installationId, tag }, now) {
   const eventKey = /^owner-([a-f0-9]{64})$/.exec(tag)?.[1];
   return db.runTransaction(async (tx) => {
     const ref = ownerNativeRef(db);
     const record = (await tx.get(ref)).data();
-    // Also right after the link ended: several alerts can arrive before Google hears of it.
-    if (!['on', 'gone'].includes(record?.status) || !validOwnerNativeRecord(record, config) || record.installationId.length !== installationId.length
-      || !timingSafeEqual(Buffer.from(record.installationId), Buffer.from(installationId))) return 'IGNORED';
+    if (!validOwnerNativeRecord(record, config)) return 'IGNORED';
+    const current = sameId(record.installationId, installationId);
+    if (!current && !sameId(record.before?.installationId, installationId)) return 'IGNORED';
     const control = (await tx.get(ownerControlRef(db))).data();
     const rows = [];
     if (eventKey && control?.version === 1 && control.scope === config.scope) {
@@ -157,13 +160,19 @@ export async function returnHeldOwnerAlert({ db }, config, { installationId, tag
         rows.push([event, (await tx.get(event)).data()]);
       }
     }
-    if (rows.some(([, row]) => row?.status === 'sending')) return 'WAIT';
     for (const [event, row] of rows) {
-      if (!['accepted', 'unknown'].includes(row?.status) || row.heldByPhone === true) continue;
-      tx.update(event, { status: 'retryable', nextAttemptAtMs: now, leaseUntilMs: 0, outcomeCode: 'HELD_BY_PHONE', heldByPhone: true,
-        attempts: Math.min(row.attempts, OWNER_ATTEMPT_LIMIT - 1) });
+      if (!row || row.heldByPhone === true) continue;
+      if (row.status === 'sending') tx.update(event, { heldWhileSending: true });
+      else if (['accepted', 'unknown'].includes(row.status)) tx.update(event, heldEventPatch(row, now));
     }
-    if (record.status === 'on') tx.set(ref, { ...record, status: 'gone', updatedAtMs: Math.max(now, record.updatedAtMs + 1) });
+    if (current && record.status === 'on') {
+      const { before, ...rest } = record;
+      const updatedAtMs = Math.max(now, record.updatedAtMs + 1);
+      // The very first message after a switch could not show: the phone that worked until then goes on.
+      tx.set(ref, tag === 'owner-link-done' && before?.on === true
+        ? { ...rest, installationId: before.installationId, before: { installationId: record.installationId }, updatedAtMs }
+        : { ...record, status: 'gone', updatedAtMs });
+    }
     return 'RETURNED';
   });
 }
@@ -171,16 +180,16 @@ export async function returnHeldOwnerAlert({ db }, config, { installationId, tag
 /**
  * The `send` of deliverOwnerEvent: the app when the owner turned it on, otherwise web push as before.
  * Exactly one of the two rings. Web push follows in the same attempt only when the app surely did not get the alert.
- * When surely neither got it and the app is not gone for good, the same alert is tried again later.
+ * When surely neither got it, the same alert is tried again later.
  */
 export function ownerPushSender({ db }, { sendWeb = sendSingleOwnerPush, sendNative = sendNativeOwnerPush } = {}) {
   return async (subscription, payload, config, ...rest) => {
     let record = null;
     let again = false;
     let timer;
-    // No Chrome registration may be left (readOwnerDevice).
     const sendFallback = async () => {
-      const web = subscription ? await sendWeb(subscription, payload, config, ...rest) : { outcome: 'rejected' };
+      if (!subscription) return { outcome: 'retryable' }; // No Chrome registration is left (readOwnerDevice).
+      const web = await sendWeb(subscription, payload, config, ...rest);
       return again && web?.outcome === 'rejected' ? { outcome: 'retryable' } : web;
     };
     try {
@@ -193,7 +202,7 @@ export function ownerPushSender({ db }, { sendWeb = sendSingleOwnerPush, sendNat
     if (!record) return sendFallback();
     const native = await sendNative(record.installationId, { ...payload, linked: true }, ...rest);
     if (native?.outcome !== 'rejected') return native;
-    again = native.code !== 'PHONE_GONE';
+    again = true;
     const web = await sendFallback();
     if (native.code === 'PHONE_GONE') {
       try { await markGone(db, record); } catch { /* The next alert is refused and falls back the same way. */ }

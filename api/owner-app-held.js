@@ -4,7 +4,7 @@ import { isOwnerInstallationId, returnHeldOwnerAlert } from './_shared/owner-nat
 /**
  * CocoTrip Control calls this when an alert reached the phone but could not show, because the owner had switched the
  * app's alerts off. No sign-in: the app has none. A request does nothing unless it names the linked installation, and
- * then it can only move that one alert, and the ones after it, back to Chrome.
+ * then it can only put that one alert back into the queue and end the link, so that Chrome receives them.
  */
 export const config = { runtime: 'nodejs' };
 export const maxDuration = 15;
@@ -40,7 +40,8 @@ export function createOwnerAppHeldHandler({ loadDb = defaultLoadDb, env = proces
       const db = ownerConfig.enabled && await loadDb();
       if (!db) return answer(503, { ok: false });
       // The same answer for a wrong and a right installation: a caller learns nothing.
-      return answer(await returnHeldOwnerAlert({ db }, ownerConfig, input, now()) === 'WAIT' ? 409 : 200, { ok: true });
+      await returnHeldOwnerAlert({ db }, ownerConfig, input, now());
+      return answer(200, { ok: true });
     } catch { return answer(503, { ok: false }); }
   };
 }

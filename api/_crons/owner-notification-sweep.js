@@ -271,7 +271,8 @@ export async function ownerNotificationSweepTask(options = {}) {
       phase = 'DELIVERY';
       const send = options.send || ownerPushSender(services);
       let complete = true;
-      for (const collection of [OWNER_URGENT_EVENT_COLLECTION, OWNER_EVENT_COLLECTION]) {
+      // With nobody to send to, alerts wait in the queue instead of using up their attempts.
+      for (const collection of selected.nobody ? [] : [OWNER_URGENT_EVENT_COLLECTION, OWNER_EVENT_COLLECTION]) {
         const due = await db.collection(collection).where('nextAttemptAtMs', '<=', now())
           .orderBy('nextAttemptAtMs', 'asc').limit(SEND_LIMIT).get();
         for (const doc of due.docs) {
@@ -288,6 +289,7 @@ export async function ownerNotificationSweepTask(options = {}) {
       cleaned = true;
       result.removed = await cleanupExpired(db, config, now, withinBudget);
     }
+    if (selected.nobody) return { ...result, ok: false, code: 'OWNER_DEVICE_REQUIRED', phase: 'DEVICE' };
     return result.code === 'PARTIAL_SOURCE_FAILURE' ? { ...result, phase: 'SOURCES' } : result;
   } catch {
     // Static code only: SDK errors can contain document paths, endpoint URLs or keys.

@@ -871,7 +871,16 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     expect((f.send.mock.calls[0] as unknown[])[0]).toBeNull();
     expect(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`).deviceHash).toBe(binding);
     f.records.set(`${OWNER_CONTROL_COLLECTION}/native-v1`, { ...native, status: 'off' });
-    expect((await f.run()).code).toBe('OWNER_DEVICE_REQUIRED');
+    // Nobody receives alerts now: they are still collected and wait, without using up their tries.
+    f.seed('charter_inquiries', 'nobody', { createdAt: timeAtMs(EPOCH + 100_000) });
+    for (const at of [200_000, 900_000, 1_800_000, 2_700_000]) { f.setNow(EPOCH + at); expect(await f.run()).toMatchObject({ ok: false, code: 'OWNER_DEVICE_REQUIRED' }); }
+    expect(f.send).toHaveBeenCalledTimes(1);
+    expect(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`).deliveryCheckedAtMs).toBe(EPOCH + 2_700_000);
+    // Linked again: the one that waited arrives, once.
+    f.records.set(`${OWNER_CONTROL_COLLECTION}/native-v1`, native); f.setNow(EPOCH + 3_000_000);
+    expect(await f.run()).toMatchObject({ ok: true, code: 'CHECKED', accepted: 1 });
+    expect(await f.run()).toMatchObject({ ok: true, accepted: 0 });
+    expect(f.send).toHaveBeenCalledTimes(2);
   });
 });
 

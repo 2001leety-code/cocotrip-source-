@@ -96,7 +96,7 @@ final class OwnerPush {
 
   /**
    * Tells the server that an alert came but could not show, so that it goes out through Chrome instead of counting as
-   * shown. Call off the main thread. Two tries, because the server may still be writing down that Google took it.
+   * shown. Call off the main thread. Three tries, for a weak connection.
    */
   static boolean returnHeldAlert(Context context, String tag) {
     return returnHeldAlert(context, tag, HELD_ALERT_URL, HELD_ALERT_WAIT_MS);
@@ -104,10 +104,10 @@ final class OwnerPush {
 
   static boolean returnHeldAlert(Context context, String tag, String url, long waitMs) {
     String body = "{\"installationId\":\"" + installation(context) + "\",\"tag\":\"" + tag + "\"}";
-    for (int attempt = 0; attempt < 2; attempt++) {
+    for (int attempt = 0; attempt < 3; attempt++) {
       HttpURLConnection request = null;
       try {
-        Thread.sleep(waitMs);
+        if (attempt > 0) Thread.sleep(waitMs);
         request = (HttpURLConnection) new URL(url).openConnection();
         request.setConnectTimeout(4000);
         request.setReadTimeout(4000);
@@ -119,7 +119,7 @@ final class OwnerPush {
         }
         if (request.getResponseCode() == HttpURLConnection.HTTP_OK) return true;
       } catch (IOException | InterruptedException ignored) {
-        // Tried once more; after that the missed-alert notice and Telegram remain.
+        // Tried again; after that the missed-alert notice and Telegram remain.
       } finally {
         if (request != null) request.disconnect();
       }

@@ -97,6 +97,20 @@ describe('Control 앱 알림 연결 화면', () => {
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
+  it('크롬도 못 받으면 "크롬으로 받고 있어요"라고 하지 않고, 앱을 연결하게 한다', async () => {
+    for (const [extra, headline] of [[{ receiver: 'none' }, '지금은 급한 알림을 받는 곳이 없어요.'], [{ receiver: 'chrome', failing: true }, '최근 급한 알림이 크롬에 잘 닿지 않았어요.']] as const) {
+      for (const state of ['gone', 'off'] as const) {
+        const a = adapter({ status: vi.fn(async () => result({ state, revision: 6, tested: true, ...extra })) });
+        render(<OwnerAppPushPanel adapter={a} installationId={ID} alertsAllowed />);
+        await waitFor(() => expect(status()).toBe(headline));
+        await press('시험 알림 다시 보내기');
+        await press('네, 떴어요');
+        await waitFor(() => expect(status()).toBe('급한 알림을 Control 앱이 직접 받고 있어요.'));
+        cleanup();
+      }
+    }
+  });
+
   it('알림이 앱에 계속 못 닿으면 정상이라고 하지 않는다', async () => {
     const a = adapter({ status: vi.fn(async () => result({ state: 'on', revision: 6, tested: true, failing: true })) });
     render(<OwnerAppPushPanel adapter={a} installationId={ID} alertsAllowed />);
