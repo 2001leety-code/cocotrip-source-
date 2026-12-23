@@ -47,19 +47,19 @@ const press = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 const pass = (minutes: number) => act(() => { vi.advanceTimersByTime(minutes * MIN); });
 const paying = () => screen.queryByRole('button', { name: 'Pay' }) !== null;
 
-/** 다른 사이트의 틀이라 이 페이지에는 누름 대신 초점이 넘어간 것만 온다. */
+/** 다른 사이트의 틀이라 이 페이지에는 누름 대신 초점이 넘어간 것만 온다. Tab 키로 초점만 옮겨도 똑같이 보인다. */
 const clickPayPal = () => { screen.getByTitle('PayPal').focus(); fireEvent(window, new Event('blur')); };
 
-/** 마지막으로 손댄 지 23시간 55분 된 여정으로 결제 화면을 연다. */
-async function openPayment() {
+/** 마지막으로 손댄 지 23시간 55분(또는 minutesAgo) 된 여정으로 결제 화면을 연다. */
+async function openPayment(minutesAgo = 24 * 60 - 5) {
   render(<MemoryRouter initialEntries={['/charter']}><CharterNewPage /></MemoryRouter>);
-  act(() => props().onComplete(TRIP, undefined, null, Date.now() - (24 * 60 - 5) * MIN));
+  act(() => props().onComplete(TRIP, undefined, null, Date.now() - minutesAgo * MIN));
   await screen.findByRole('button', { name: 'Pay' });
 }
 
 // 결제 단추는 느리게 불러온다 → 불러오기에 쓰는 시계는 진짜로 둔다.
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] }); });
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); localStorage.clear(); vi.useRealTimers(); });
 
 describe('차터 여정은 마지막으로 손댄 때부터 24시간만 — 결제 화면과 페이지', () => {
   it('취소 규정을 읽어도 늘어나지 않는다: 24시간이 되면 결제 화면이 치워지고 앞 손님 정보가 남지 않는다', async () => {
@@ -87,36 +87,55 @@ describe('차터 여정은 마지막으로 손댄 때부터 24시간만 — 결�
     expect(props().returning).toBeNull();
   });
 
-  it('24시간 안에 "수정"을 누르면 그대로 돌아가고, 손댄 때도 그대로 이어진다', async () => {
-    await openPayment();
+  it('손댄 지 30분 안에 "수정"을 누르면 그대로 돌아가고, 손댄 때도 그대로 이어진다', async () => {
+    await openPayment(29);
     const before = Date.now();
     press('Edit quote');
     expect(screen.getByText('wizard for FIXTURE GUEST')).toBeTruthy();
-    expect(props().returning!.changedAt).toBe(before - (24 * 60 - 5) * MIN);
+    expect(props().returning!.changedAt).toBe(before - 29 * MIN);
+  });
+
+  // Astra 420c238d: 자리를 뜬 손님 다음에 온 손님이 같은 탭에서 "수정"을 누르면 앞 손님의 연락처가 다시 채워졌다.
+  it('30분 넘게 손대지 않은 결제 화면의 "수정"은 연락처를 돌려주지 않는다: 여정만 저장해 두고 이어 갈지 묻는다', async () => {
+    await openPayment(31);
+    const before = Date.now();
+    press('Edit quote');
+    expect(screen.getByText('wizard for a new guest')).toBeTruthy();
+    expect(props().returning).toBeNull();
+    const raw = localStorage.getItem('cocotrip:wizard:charter')!;
+    expect(raw).not.toMatch(/FIXTURE GUEST|821000000000/);
+    expect(JSON.parse(raw)).toMatchObject({ values: { state: { origin: 'ICN', destinationKey: 'seoul-central' } }, step: 5, ts: before - 31 * MIN });
+  });
+
+  it('그때 다른 탭에서 고른 저장본이 있으면 덮지 않는다', async () => {
+    await openPayment(31);
+    localStorage.setItem('cocotrip:wizard:charter', 'from another tab');
+    press('Edit quote');
+    expect(localStorage.getItem('cocotrip:wizard:charter')).toBe('from another tab');
   });
 
   it('수정 화면이 만료되면 페이지가 들고 있던 원본도 버린다', async () => {
-    await openPayment();
+    await openPayment(1);
     press('Edit quote');
     act(() => props().onExpire());
     expect(props().returning).toBeNull();
   });
 
-  it.each<[string, () => void]>([
-    ['결제 단추를 누르면', () => press('Pay')],
-    ['PayPal 틀 안을 누르면(이 페이지에는 누름이 오지 않는다)', clickPayPal],
-  ])('%s 그때부터 다시 센다 — 결제 도중에 화면이 치워지지 않는다', async (_name, act1) => {
+  it('결제 단추를 누르면 그때부터 다시 센다 — 결제 도중에 화면이 치워지지 않는다', async () => {
     await openPayment();
-    act(act1);
+    press('Pay');
     pass(60);
     expect(paying()).toBe(true);
     pass(24 * 60);
     expect(paying()).toBe(false);
   });
 
-  it('다른 창으로 옮겨 가기만 한 것은 손댄 것이 아니다', async () => {
+  it.each<[string, () => void]>([
+    ['다른 창으로 옮겨 가기만 한 것은', () => { fireEvent(window, new Event('blur')); }],
+    ['PayPal 틀로 초점만 옮긴 것은', clickPayPal],
+  ])('%s 손댄 것이 아니다', async (_name, act1) => {
     await openPayment();
-    fireEvent(window, new Event('blur'));
+    act(act1);
     pass(10);
     expect(paying()).toBe(false);
   });

@@ -164,6 +164,37 @@ describe('결제 화면에서 "수정"', () => {
     expect(stored()).toBe(origin);
   });
 
+  // Astra 420c238d: 다른 탭에서 "새로 시작"으로 지운 여정이, 이 탭에서 단계만 옮겨도 되살아났다.
+  it('다른 탭에서 지운 저장본은 이 탭에서 여정을 바꿀 때까지 되살아나지 않는다', async () => {
+    render(<MemoryRouter><Suspense fallback={null}><Page start={TYPED} /></Suspense></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await screen.findByPlaceholderText('you@email.com');
+    const pause = () => act(() => new Promise((resolve) => { setTimeout(resolve, 800); }));
+    await pause();
+    expect(localStorage.getItem('cocotrip:wizard:charter')).toBeTruthy();
+    localStorage.removeItem('cocotrip:wizard:charter');
+    fireEvent.change(phoneBox(), { target: { value: '1099998888' } });
+    await pause();
+    expect(localStorage.getItem('cocotrip:wizard:charter')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'T2' }));
+    await pause();
+    expect(localStorage.getItem('cocotrip:wizard:charter')).toBeTruthy();
+  });
+
+  it('이미 고른 편도를 다시 누르는 것은 바꾼 것이 아니다', async () => {
+    render(<MemoryRouter><Suspense fallback={null}><Page start={{ ...TYPED, service: 'transfer', tripType: undefined }} /></Suspense></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await screen.findByPlaceholderText('you@email.com');
+    const pause = () => act(() => new Promise((resolve) => { setTimeout(resolve, 800); }));
+    await pause();
+    localStorage.setItem('cocotrip:wizard:charter', JSON.stringify({ values: { state: { ...INITIAL_WIZARD_STATE, origin: 'GMP' }, manualKm: null }, step: 2, ts: Date.now() }));
+    const oneway = screen.getByRole('button', { name: /one.?way/i });
+    expect(oneway.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(oneway);
+    await pause();
+    expect(localStorage.getItem('cocotrip:wizard:charter')).toContain('"origin":"GMP"');
+  });
+
   it('24시간이 지난 여정으로는 열리지 않는다: 1단계부터 시작하고, 원본을 든 페이지에도 알린다', async () => {
     const onExpire = vi.fn();
     render(
@@ -180,7 +211,7 @@ describe('결제 화면에서 "수정"', () => {
     const page = readFileSync('src/pages/CharterNewPage.tsx', 'utf8');
     expect(page).toMatch(/returning=\{returning\}\s*onExpire=\{onExpire\}\s*onComplete=\{\(state, c, km, at\) => \{\s*setCompletedState\(state\);\s*setManualKm\(km \|\| null\);\s*setChangedAt\(at \|\| Date\.now\(\)\);/);
     expect(page).toMatch(/useTripExpiry\(changedAt, onTouchedAt, onExpire\)/);
-    expect(page).toMatch(/onBack=\{\(\) => \{ setReturning\(\{ state: completedState, manualKm, changedAt \}\); setCompletedState\(null\);/);
+    expect(page).toMatch(/onBack=\{\(\) => \{\s*if \(Date\.now\(\) - changedAt <= CONTACT_MAX_AGE_MS\) setReturning\(\{ state: completedState, manualKm, changedAt \}\);/);
   });
 });
 

@@ -150,6 +150,9 @@ export function useWizardPersistence<T>(
   }, [type, values, step, enabled, changedAt, own]);
 }
 
+/** 비움·꺼짐·0 은 고르지 않은 것과 같다 → 빼고 견준다. */
+const valuesKey = (values: unknown): string => JSON.stringify(values, (_key, v: unknown) => v || undefined);
+
 /** 이 화면이 마지막으로 쓰거나 이어받은 저장본(raw)과 그때의 값(values). 저장본 자리는 하나라, 두 탭이 같은 자리를 쓴다. */
 export interface OwnSnapshot { raw: string | null; values: string }
 
@@ -159,7 +162,7 @@ function rawSnapshot(type: string): string | null {
 
 /** 지금 저장된 것을 이 화면의 것으로 삼는다. values = 화면이 지금 들고 있는 값. */
 export function ownSnapshot<T>(type: string, values: T, stored: boolean): OwnSnapshot {
-  return { raw: stored ? rawSnapshot(type) : null, values: JSON.stringify(values) };
+  return { raw: stored ? rawSnapshot(type) : null, values: valuesKey(values) };
 }
 
 /** 저장본을 마지막으로 손댄 때. 지금보다 뒤로 찍힌 것은 시계가 앞서 있던 때의 것이라 0. */
@@ -171,22 +174,24 @@ function storedAt(raw: string): number {
 }
 
 /**
- * 저장하되, 그 사이 다른 탭이 써 둔 것이 있으면 그보다 나중에 이 화면에서 손대 값을 바꿨을 때만 덮는다(2026-12-23 차터).
- * 오래된 탭에서 단계만 옮기거나, 저장되지 않는 칸(전화번호 등)만 건드리거나, 화면이 저절로 값을 채워서는 다른 탭에서 나중에 고른 일정이 사라지지 않는다.
+ * 저장하되, 그 사이 다른 탭이 새로 쓰거나 지웠으면("새로 시작", 결제로 넘어감) 그보다 나중에 이 화면에서 손대 값을 바꿨을 때만 쓴다(2026-12-23 차터).
+ * 오래된 탭에서 단계만 옮기거나, 저장되지 않는 칸(전화번호 등)만 건드리거나, 화면이 저절로 값을 채워서는 다른 탭에서 나중에 고른 일정이 사라지거나 지운 일정이 되살아나지 않는다.
  */
-function saveOwnSnapshot<T>(type: string, values: T, step: number, ts: number | undefined, own: OwnSnapshot): void {
+export function saveOwnSnapshot<T>(type: string, values: T, step: number, ts: number | undefined, own: OwnSnapshot): void {
   const raw = rawSnapshot(type);
-  const json = JSON.stringify(values);
+  const json = valuesKey(values);
   const same = json === own.values;
   own.values = json;
-  if (raw !== null && raw !== own.raw && (same || (ts !== undefined && storedAt(raw) > ts))) return;
+  if (raw !== own.raw && (same || (raw !== null && ts !== undefined && storedAt(raw) > ts))) return;
   saveWizardSnapshot(type, values, step, ts);
   own.raw = rawSnapshot(type);
 }
 
 /** 이 화면의 저장본만 지운다 — 다른 탭이 새로 써 둔 것은 남긴다. */
 export function clearOwnSnapshot(type: string, own: OwnSnapshot): void {
-  if (rawSnapshot(type) === own.raw) clearWizardSnapshot(type);
+  if (rawSnapshot(type) !== own.raw) return;
+  clearWizardSnapshot(type);
+  own.raw = null;
 }
 
 /**

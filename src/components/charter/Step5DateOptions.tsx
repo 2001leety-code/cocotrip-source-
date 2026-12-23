@@ -375,7 +375,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
               return (
                 <button key={tt} type="button"
                   aria-pressed={selected}
-                  onClick={() => patch({ tripType: tt })}
+                  onClick={() => { if (!selected) patch({ tripType: tt }); }}
                   className={`py-3 px-3 rounded-xl text-sm font-medium border transition-colors ${selected ? 'border-[#B668FC] bg-[#B668FC]/15 text-white' : 'border-white/10 bg-white/[0.03] text-white/70 hover:border-[#B668FC]/40'}`}>
                   {tt === 'oneway' ? i18n.tripOneway : i18n.tripRoundtrip}
                 </button>

@@ -1,9 +1,13 @@
 // 손님이 고르거나 적은 여정을 얼마나 들고 있는가 — 기기 저장본(useWizardPersistence)과 열어 둔 화면(useTripExpiry)이 같이 쓴다.
 //   같은 기기를 쓰는 다음 손님에게 앞 손님의 일정·연락처가 보이지 않게, 손님이 마지막으로 고르거나 적거나 결제를 누른 때부터 24시간만 둔다.
+//   결제 화면에서 "수정"으로 연락처까지 그대로 돌려주는 것은 손댄 지 30분 안일 때만이다(CONTACT_MAX_AGE_MS). 그 뒤에는 여정만 이어 갈지 묻고 연락처는 다시 적는다.
 //   손댄 때 = 칸의 값을 바꾸거나 단추를 누른 때. 화면이 저절로 채우는 것, 단계 이동, 이어하기, 칸이나 글을 눌러만 보는 것은 치지 않는다.
 import { useCallback, useLayoutEffect } from 'react';
 
 export const TRIP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** 자리를 뜬 손님 다음에 온 손님이 "수정"을 눌러 앞 손님의 연락처·주소를 보지 않게(Astra 420c238d). 결제하다 바로 고치는 손님은 다시 적지 않는다. */
+export const CONTACT_MAX_AGE_MS = 30 * 60 * 1000;
 
 const isTripExpired = (at: number): boolean => Date.now() - at > TRIP_MAX_AGE_MS;
 
@@ -28,12 +32,14 @@ export function useTripExpiry(at: number, setAt: (now: number) => void, onExpire
     const timer = window.setInterval(check, 30_000);
     document.addEventListener('visibilitychange', check);
     window.addEventListener('pageshow', check);
+    window.addEventListener('blur', check); // PayPal 단추는 다른 사이트의 틀이라 누름이 오지 않고 초점만 넘어간다
     window.addEventListener('click', onPress, true);
     window.addEventListener('keydown', onPress, true);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', check);
       window.removeEventListener('pageshow', check);
+      window.removeEventListener('blur', check);
       window.removeEventListener('click', onPress, true);
       window.removeEventListener('keydown', onPress, true);
     };

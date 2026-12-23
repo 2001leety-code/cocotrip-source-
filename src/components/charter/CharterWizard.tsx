@@ -450,8 +450,8 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   //   clearWizardSnapshot + onComplete(state, consent) — canAdvance(case6)가 약관 동의 이미 보장.
   const handleProceedPayment = useCallback(() => {
     clearOwnSnapshot('charter', own.current);
-    onComplete?.(state, { termsAgreed, marketingConsent, guardian }, manualKm, touchedAt);
-  }, [state, termsAgreed, marketingConsent, guardian, manualKm, onComplete, touchedAt]);
+    onComplete?.(state, { termsAgreed, marketingConsent, guardian }, manualKm, Date.now()); // 결제를 누른 것도 손댄 것이다
+  }, [state, termsAgreed, marketingConsent, guardian, manualKm, onComplete, own]);
   // sticky 바 가격 — quote.subtotalKRW 파생값 재사용(재계산 X). 결제가능 견적일 때만 노출,
   //   custom/미산출이면 null → 가격 숨김(formatPrice SSOT 포맷터, P311 표시가=청구가).
   const stickyAmountKRW = quote && !quote.needsCustomQuote && quote.subtotalKRW > 0 ? quote.subtotalKRW : null;

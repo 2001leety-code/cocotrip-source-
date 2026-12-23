@@ -37,8 +37,8 @@ import { AIRPORTS_CATALOG, CITIES_CATALOG, VEHICLE_TYPES } from '@/data/charterP
 import { charterUsdFromKrw, formatCharterKrwUsd } from '@/lib/charterUsd';
 import { EstimateConsentBox } from '@/components/charter/EstimateConsentBox';
 import { ESTIMATE_POLICY_VERSION, type EstimateConsentUpdate } from '@/lib/estimateConsent';
-import { saveWizardSnapshot } from '@/hooks/useWizardPersistence';
-import { isTripButton, useTripExpiry } from '@/lib/tripExpiry';
+import { ownSnapshot, saveOwnSnapshot, saveWizardSnapshot } from '@/hooks/useWizardPersistence';
+import { CONTACT_MAX_AGE_MS, isTripButton, useTripExpiry } from '@/lib/tripExpiry';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { originCodeLabel, resolveDestinationKeyLabel } from '@/components/charter/destinationDisplayLabels';
 import { customerThemeClass } from '@/lib/customerNight';
@@ -179,7 +179,16 @@ export default function CharterNewPage() {
               userEmail={user?.email ?? ''}
               language={language as 'ko' | 'en' | 'ja' | 'zh'}
               paypalRetryLabel={t.planner.paypalRetry}
-              onBack={() => { setReturning({ state: completedState, manualKm, changedAt }); setCompletedState(null); setConsent({ termsAgreed: false, marketingConsent: false }); }}
+              onBack={() => {
+                if (Date.now() - changedAt <= CONTACT_MAX_AGE_MS) setReturning({ state: completedState, manualKm, changedAt });
+                else {
+                  // 오래 자리를 비웠다 → 연락처·주소를 뺀 저장본만 남기고 이어서 할지 묻는다(다른 탭의 저장본이 있으면 그대로 둔다).
+                  const { step, ...values } = charterDraft(completedState, manualKm, 5);
+                  saveOwnSnapshot('charter', values, step, changedAt, ownSnapshot('charter', values, false));
+                  setReturning(null);
+                }
+                setCompletedState(null); setConsent({ termsAgreed: false, marketingConsent: false });
+              }}
               onPatchState={(patch) => setCompletedState((prev) => (prev ? { ...prev, ...patch } : prev))}
               changedAt={changedAt}
               onExpire={onExpire}
@@ -224,23 +233,8 @@ function PaymentPanel({
 }) {
   const i18n = getWizardI18n(language);
   const onTouch = useTripExpiry(changedAt, onTouchedAt, onExpire);
-  // 결제 단추(동의 칸·쿠폰·QR 포함)를 손대면 그때부터 다시 24시간 — 결제하는 도중에 화면이 치워지지 않는다. PayPal 단추는 다른 사이트의 틀(iframe)이라
-  //   누름이 여기까지 오지 않는다 → 초점이 그 틀로 넘어간 것으로 안다.
-  const panelRef = useRef<HTMLDivElement>(null);
+  // 결제 단추(동의 칸·쿠폰·QR 포함)를 손대면 그때부터 다시 24시간 — 결제하는 도중에 화면이 치워지지 않는다.
   const readOnlyClick = useRef<Event | null>(null); // 읽기만 하는 창(취소 규정)을 누른 것
-  useEffect(() => {
-    const inFrame = () => {
-      const el = document.activeElement;
-      return !!el && el.tagName === 'IFRAME' && !!panelRef.current?.contains(el);
-    };
-    let later: number | undefined;
-    const onBlur = () => {
-      if (inFrame()) onTouch();
-      else later = window.setTimeout(() => { if (inFrame()) onTouch(); }, 0); // 초점이 한 박자 늦게 바뀌는 브라우저(Firefox)
-    };
-    window.addEventListener('blur', onBlur);
-    return () => { window.removeEventListener('blur', onBlur); window.clearTimeout(later); };
-  }, [onTouch]);
   // FEATURE_CHARTER_WAYPOINTS: 경유지 경로 km + 결제 body 좌표. 무경유/플래그OFF = null(무영향).
   //   resolveProductType/useQuoteCalculator 에 routeKm 주입 → 표시가==청구가. routeCoords 는 결제 body 로.
   const { routeKm, routeCoords } = useCharterRouteKm(state);
@@ -392,7 +386,7 @@ function PaymentPanel({
   const waUrl = `https://wa.me/821087140611?text=${waText}`;
 
   return (
-    <div ref={panelRef} className="charter-funnel-payment max-w-xl mx-auto py-4"
+    <div className="charter-funnel-payment max-w-xl mx-auto py-4"
       onChangeCapture={onTouch} onClick={(e) => { if (isTripButton(e.target) && e.nativeEvent !== readOnlyClick.current) onTouch(); }}>
       <button onClick={onBack} className="charter-funnel-edit-back inline-flex items-center gap-1.5 text-xs text-white/50 hover:text-white mb-4">
         <Pencil className="w-3 h-3" /> {i18n.edit}
