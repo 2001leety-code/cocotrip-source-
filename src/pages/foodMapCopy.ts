@@ -182,6 +182,13 @@ const FOODS: Record<string, Record<Language, string>> = {
   dairy: { en: 'dairy', ko: '유제품', ja: '乳製品', zh: '乳制品' },
   soy: { en: 'soy', ko: '콩', ja: '大豆', zh: '大豆' },
   nuts: { en: 'nuts', ko: '견과', ja: 'ナッツ', zh: '坚果' },
+  duck: { en: 'duck', ko: '오리고기', ja: '鴨肉', zh: '鸭肉' },
+  lamb: { en: 'lamb', ko: '양고기', ja: '羊肉', zh: '羊肉' },
+  seafood: { en: 'seafood', ko: '해산물', ja: '海鮮', zh: '海鲜' },
+  shellfish: { en: 'shellfish', ko: '조개', ja: '貝', zh: '贝类' },
+  shrimp: { en: 'shrimp', ko: '새우', ja: 'エビ', zh: '虾' },
+  squid: { en: 'squid', ko: '오징어', ja: 'イカ', zh: '鱿鱼' },
+  rice: { en: 'rice', ko: '쌀', ja: '米', zh: '大米' },
 };
 
 export function foodLabel(code: string, language: Language): string {

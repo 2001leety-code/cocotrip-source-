@@ -18,13 +18,15 @@ import {
 } from '../../api/_shared/food-map.js';
 
 const DAY = 86_400_000;
-const NOW = Date.parse('2026-11-01T03:00:00Z');
+// 맛보기를 다시 확인해 날짜를 고쳐도 시험이 깨지지 않게, 가장 새 확인일의 이틀 뒤 낮 12시(한국)를 오늘로 쓴다.
+const NOW = Math.max(...FOOD_MAP_SAMPLES.map((p) => checkedAtMs(p.checkedAt))) + 2.5 * DAY;
+const day = (ago: number) => new Date(NOW - ago * DAY + 9 * 3_600_000).toISOString().slice(0, 10);
 const UID = 'guest-1';
 
 function secret(n: number, extra: Record<string, unknown> = {}) {
   const same = (s: string) => ({ ko: s, en: s, ja: s, zh: s });
   return {
-    kind: n % 2 ? 'restaurant' : 'bakery', live: true, checkedAt: '2026-10-30',
+    kind: n % 2 ? 'restaurant' : 'bakery', live: true, checkedAt: day(2),
     name: same(`SECRET-NAME-${n}`), area: same(`SECRET-AREA-${n}`), why: same('why'), when: same('when'),
     station: { name: same('station'), exit: '1', walkMin: 3 }, order: [{ name: same('dish'), krw: 9000 }],
     sayKo: '하나 주세요', hours: [{ from: 1, to: 7, open: '09:00', close: '21:00' }], mapQuery: `SECRET-QUERY-${n}`,
@@ -141,10 +143,10 @@ describe('보여도 되는 집', () => {
 
   it('확인한 지 45일이 넘거나, 내렸거나, 칸이 빠지거나, 날짜가 앞날이면 숨긴다', () => {
     expect(visible({})).toBe(1);
-    expect(visible({ checkedAt: '2026-09-18' })).toBe(1);
-    expect(visible({ checkedAt: '2026-09-17' })).toBe(0);
-    expect(visible({ checkedAt: '2026-09-17' }, true)).toBe(1);
-    expect(visible({ checkedAt: '2026-11-02' })).toBe(0);
+    expect(visible({ checkedAt: day(44) })).toBe(1);
+    expect(visible({ checkedAt: day(45) })).toBe(0);
+    expect(visible({ checkedAt: day(45) }, true)).toBe(1);
+    expect(visible({ checkedAt: day(-1) })).toBe(0);
     expect(visible({ live: false })).toBe(0);
     expect(visible({ order: [] })).toBe(0);
     expect(visible({ name: { ko: '이름만', en: '', ja: 'x', zh: 'x' } })).toBe(0);
