@@ -23,7 +23,7 @@ import { BUS_INQUIRY_NOTE } from './vehicleInfo';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
 import { getWizardI18n, paxWithUnit } from './wizard-i18n';
 import { useCutoffClock } from './useCutoffClock';
-import { charterAddonLabel } from '@/lib/charterExtras';
+import { charterAddonLabel, charterTripDays } from '@/lib/charterExtras';
 import { luggageAdvice, needsSprinterForLuggage } from '@/lib/luggageAdvice.js';
 import { sameFlight } from '@/lib/sameFlight';
 import { BookingInfoForm, type BookingFormData } from '@/components/booking/BookingInfoForm';
@@ -35,7 +35,7 @@ import { resolveProductType } from './resolveProductType';
 import {
   getCutoffHours, isPastCutoff, earliestPickupTimeToday, todayKstISO,
 } from '@/lib/bookingCutoff';
-import { closedDayNote, isClosedDay } from '../../../api/_shared/closed-days.js';
+import { accessNote, closedDayNote, isClosedDay } from '../../../api/_shared/closed-days.js';
 
 /**
  * "YYYY-MM-DD" 다음 날. 오늘이 통째로 마감됐을 때 date input 의 min 을 미는 데 쓴다.
@@ -104,6 +104,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
   const minPickupToday = earliestPickupTimeToday(productType);
   const isToday = !!startDate && startDate === today;
   // 오늘 안에 남은 시각이 없으면 오늘 자체가 선택 불가 → 최소 날짜를 내일로 민다.
+  const guideDays = state.service === 'multi_day' ? charterTripDays(state) : 1;
   const minDate = minPickupToday ? today : nextDayISO(today);
   useCutoffClock(startDate, pickup, cutoffHours);
   const pastCutoff = !!startDate && isPastCutoff(productType, startDate, pickup);
@@ -111,6 +112,8 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
   //   "다른 날을 골라 주세요"는 쉬는 날을 골랐을 때만 붙인다.
   const closedDay = isClosedDay(productType, startDate);
   const closedNote = closedDayNote(productType, { pickAnother: closedDay });
+  // 우리 차로 끝까지 못 가는 곳(DMZ)은 결제 전에 알린다.
+  const access = accessNote(productType);
 
   const airport = state.airport ?? {};
   // 조회를 기다리는 동안 직접 고른 터미널과 변경한 짐은 직전 렌더 값으로 되돌리지 않는다.
@@ -204,7 +207,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
   const mdDiscountLabel = { ko: '멀티데이 할인', en: 'Multi-day discount', ja: '複数日割引', zh: '多日折扣' }[langCode];
   const extraRows = quote && !quote.needsCustomQuote
     ? [
-        ...quote.addons.map((a) => ({ key: a.key, label: `+ ${addonLabel(a.key, a.label)}`, value: formatKRW(a.amountKRW) })),
+        ...quote.addons.map((a) => ({ key: a.key, label: `+ ${addonLabel(a.key, a.label)}${a.key === 'licensed_guide' && guideDays > 1 ? ` × ${guideDays}` : ''}`, value: formatKRW(a.amountKRW) })),
         ...(quote.surchargeKRW > 0
           ? [{ key: 'night', label: `+ ${nightLabel} ${quote.surchargePercent}%`, value: formatKRW(quote.surchargeKRW) }]
           : []),
@@ -344,6 +347,14 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
         </div>
       )}
 
+      {access && (
+        <div data-testid="charter-access-note"
+          className="charter-funnel-note charter-funnel-note-neutral rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-[13px] text-white/60 flex items-start gap-2">
+          <span className="text-base leading-none" aria-hidden="true">🚌</span>
+          <span>{access[langCode]}</span>
+        </div>
+      )}
+
       {/* 배차 실패 시 자동취소 고지 — 결제 전에 반드시 보이게 (운영자 2026-07-28). */}
       <div className="charter-funnel-note charter-funnel-note-neutral rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-[13px] text-white/60 flex items-start gap-2">
         <span className="text-base leading-none">🚐</span>
@@ -433,7 +444,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
         <Label>{i18n.addons}</Label>
         <div className="flex flex-wrap gap-2">
           {/* 2026-12-07 운영자: 스프린터 가이드도 선택 → 모든 차종에 같은 가이드 옵션. */}
-          <OptionPill label={i18n.licensedGuide} sub={`+₩${EXTRA_CHARGES.englishGuidePerDay.toLocaleString('ko-KR')}`}
+          <OptionPill label={i18n.licensedGuide} sub={`+₩${EXTRA_CHARGES.englishGuidePerDay.toLocaleString('ko-KR')}${guideDays > 1 ? ` × ${guideDays}` : ''}`}
             checked={!!state.options?.licensedGuide} onChange={v => patch({ options: { ...state.options, licensedGuide: v } })} />
           <OptionPill label={i18n.picket} sub={`+₩${EXTRA_CHARGES.airportPicketService.toLocaleString('ko-KR')}`}
             checked={!!state.options?.airportPicket} onChange={v => patch({ options: { ...state.options, airportPicket: v } })} />

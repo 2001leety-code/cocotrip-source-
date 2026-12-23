@@ -38,7 +38,7 @@ for (const width of [390, 1280])
       await page.setViewportSize({ width, height: 844 });
       const apiCalls = await blockLiveRequests(page);
       await page.addInitScript(
-        (lang) => localStorage.setItem("cocotrip_lang", lang),
+        (lang) => { localStorage.setItem("cocotrip_lang", lang); localStorage.setItem("cocotrip_admin_lang", lang); },
         language,
       );
       await page.goto("/admin/preview-ai-center?inbox=synthetic");

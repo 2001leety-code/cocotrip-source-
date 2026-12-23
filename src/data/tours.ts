@@ -8,7 +8,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import pricingSpec from './pricing_spec.json';
 import { fixedUsdAmountForProduct } from '@/lib/charterUsd';
-import { closedDayNote } from '../../api/_shared/closed-days.js';
+import { accessNote, closedDayNote } from '../../api/_shared/closed-days.js';
 
 // Sales amounts use the same fixed conversion contract as checkout.
 const CHARTER_USD_FIX_RATE = (pricingSpec as { charter_usd_fix_rate?: number }).charter_usd_fix_rate || 1350;
@@ -747,16 +747,16 @@ const TOURS_RAW: Tour[] = [
       zh: 'DMZ非军事区·坡州一日游',
     },
     summary: {
-      ko: '임진각·제3땅굴·도라산 전망대·도라산역·통일촌 — 파주 DMZ 역사 현장',
-      en: 'Imjingak · 3rd Tunnel · Dorasan Observatory · Dorasan Station · Unification Village — Paju DMZ history',
-      ja: '臨津閣・第3トンネル・都羅山展望台・都羅山駅・統一村 — 坡州DMZの歴史を巡るコース',
-      zh: '临津阁·第三隧道·都罗山观景台·都罗山站·统一村 — 坡州DMZ历史路线',
+      ko: '임진각·평화곤돌라·오두산 통일전망대·점심·파주 프리미엄 아울렛 — 북한이 보이는 파주 하루',
+      en: 'Imjingak · Peace Gondola · Odusan Observatory · lunch · Paju Premium Outlets — a day at the edge of North Korea',
+      ja: '臨津閣・平和ゴンドラ・烏頭山統一展望台・昼食・坡州プレミアムアウトレット — 北朝鮮を望む坡州の1日',
+      zh: '临津阁·和平缆车·乌头山统一展望台·午餐·坡州名牌折扣购物中心 — 远眺朝鲜的坡州一日',
     },
     description: {
-      ko: '임진각 평화공원에서 출발해 제3땅굴과 도라산 전망대, 도라산역을 둘러보고 통일촌에서 점심을 갖는 파주 DMZ 하루 일정입니다.',
-      en: 'Start at Imjingak Peace Park, then visit the 3rd Tunnel, Dorasan Observatory and Dorasan Station before lunch in Unification Village.',
-      ja: '臨津閣平和公園から出発し、第3トンネル、都羅山展望台、都羅山駅を巡った後、統一村で昼食をとる坡州DMZの1日コースです。',
-      zh: '从临津阁和平公园出发，依次参观第三隧道、都罗山观景台和都罗山站，最后在统一村享用午餐。',
+      ko: '전용 차로 임진각까지 가서 평화곤돌라로 임진강을 건너 민통선 안을 둘러봅니다. 이어 오두산 통일전망대에서 강 건너 북한을 바라보고, 점심을 먹은 뒤 파주 프리미엄 아울렛에서 쇼핑하고 서울로 돌아옵니다.',
+      en: 'Ride our private van to Imjingak and take the Peace Gondola across the Imjin River into the Civilian Control Zone. Look over the river into North Korea from Odusan Unification Observatory, have lunch, shop at Paju Premium Outlets, and return to Seoul.',
+      ja: '専用車で臨津閣へ行き、平和ゴンドラで臨津江を渡って民間人統制区域を見学します。烏頭山統一展望台から川の向こうの北朝鮮を望み、昼食の後は坡州プレミアムアウトレットで買い物をしてソウルへ戻ります。',
+      zh: '乘专车前往临津阁，搭和平缆车越过临津江，参观民间人统制区。随后在乌头山统一展望台隔江眺望朝鲜，午餐后到坡州名牌折扣购物中心购物，再返回首尔。',
     },
     priceFrom: 230,
     currency: 'USD',
@@ -770,19 +770,17 @@ const TOURS_RAW: Tour[] = [
       '/파주_dmz/파주 (3).jpg',
       '/파주_dmz/파주 (4).jpg',
       '/파주_dmz/파주 (5).jpg',
-      '/파주_dmz/파주 (7).jpg',
-      '/Type1_도라전망대_이지윤_8F3ptR.webp',
-      '/Type1_도라산역_한국관광공사 이범수_bWJbia.webp',
-      '/Type1_통일촌농산물직판장_한국관광공사 김지호_h23SUa.webp',
     ],
     tags: ['History', 'Popular', 'AI-Curated'],
     highlights: [
       // 손님이 못 들어가는 날을 예약 전에 알린다. 글과 달력이 같은 표를 본다(api/_shared/closed-days.js).
       { icon: 'CalendarX', text: closedDayNote('charter_dmz') as I18nString },
+      { icon: 'Bus', text: accessNote('charter_dmz') as I18nString },
       { icon: 'Flag', text: { ko: '임진각 평화공원', en: 'Imjingak Peace Park', ja: '臨津閣平和公園', zh: '临津阁和平公园' } },
-      { icon: 'ArrowDown', text: { ko: '제3땅굴 내부 투어', en: '3rd Infiltration Tunnel interior tour', ja: '第3トンネル内部ツアー', zh: '第三地道内部参观' } },
-      { icon: 'Train', text: { ko: '도라산 전망대·도라산역', en: 'Dorasan Observatory & Station', ja: '都羅山展望台・都羅山駅', zh: '都罗山观景台·都罗山站' } },
-      { icon: 'Shield', text: { ko: '서울↔파주 왕복 · 톨비 포함', en: 'Seoul↔Paju round trip · Tolls incl.', ja: 'ソウル↔坡州往復 · 通行料込み', zh: '首尔↔坡州往返 · 含过路费' } },
+      { icon: 'Bus', text: { ko: '평화곤돌라로 임진강 건너기', en: 'Peace Gondola across the Imjin River', ja: '平和ゴンドラで臨津江を渡る', zh: '乘和平缆车越过临津江' } },
+      { icon: 'Mountain', text: { ko: '오두산 통일전망대에서 북한 바라보기', en: 'View into North Korea from Odusan Observatory', ja: '烏頭山統一展望台から北朝鮮を望む', zh: '在乌头山统一展望台眺望朝鲜' } },
+      { icon: 'ShoppingBag', text: { ko: '파주 프리미엄 아울렛 쇼핑', en: 'Shopping at Paju Premium Outlets', ja: '坡州プレミアムアウトレットで買い物', zh: '坡州名牌折扣购物中心购物' } },
+      { icon: 'Shield', text: { ko: '서울↔파주 전용 차 왕복 · 톨비 포함', en: 'Private van Seoul↔Paju round trip · Tolls incl.', ja: 'ソウル↔坡州 専用車往復 · 通行料込み', zh: '首尔↔坡州专车往返 · 含过路费' } },
     ],
   },
 
@@ -1071,31 +1069,35 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
       transit_from_prev: { method: 'car', minutes: 15, distance_km: 10 } },
   ],
 
+  // 운영자 코스(2026-12-23). 시각은 09:00 서울 출발 기준이고 카카오맵 길찾기로 쟀다: 명동→임진각 69분, 임진각→오두산 21분, 오두산→아울렛 7분, 아울렛→명동 54분.
+  //   낮 교통을 보고 갈 때 10분, 올 때 25분쯤 여유를 뒀다. 서울 도착은 18:00쯤이다.
+  // 사실 확인 2026-12-23 — 곤돌라: dmzgondola.com(09:00~18:00, 일반 캐빈 어른 12,000·어린이 10,000, 보안서약서·신분증), 여권: VisitKorea.
+  //   오두산: 국립평화통일민주교육원·VisitKorea(월요일 휴관, 2024-01-01부터 무료). 아울렛: 신세계사이먼(매장 10:30부터, 설날·추석 당일 휴점).
   'tour-dmz': [
-    { time: '08:30', name: { ko: '임진각 평화공원', en: 'Imjingak Peace Park', ja: '臨津閣平和公園', zh: '临津阁和平公园' }, stay_min: 60,
+    { time: '10:20', name: { ko: '임진각 평화공원', en: 'Imjingak Peace Park', ja: '臨津閣平和公園', zh: '临津阁和平公园' }, stay_min: 25,
     lat: 37.8923, lng: 126.744,
       description: { ko: '분단의 상징 공원. 자유의 다리, 평화의 종, 망배단.', en: 'Park symbolizing division — Freedom Bridge, Peace Bell, Mangbaedan.', ja: '分断の象徴公園。自由の橋、平和の鐘、望拜壇。', zh: '分裂象征公园。自由之桥、和平之钟、望拜坛。' },
-      entry_fee_krw: 0, tip: { ko: '주차장 입구에서 통합 신청서 작성. 여권 원본이 꼭 있어야 합니다(사진이나 복사본은 안 됩니다). 입장권은 임진각 매표소에서 팔며 일찍 매진될 수 있습니다.', en: 'Combo permit form at the entrance. Bring your original passport; photos and copies are not accepted. Tickets are sold at the Imjingak ticket office and can sell out early.', ja: '入口で総合申請書を記入。パスポートの原本が必要です（写真やコピーは不可）。入場券は臨津閣のチケット売り場で販売され、早く売り切れることがあります。', zh: '在入口处填写综合申请表。必须携带护照原件，照片或复印件无效。门票在临津阁售票处出售，可能提前售罄。' } },
-    { time: '10:00', name: { ko: '제3땅굴', en: '3rd Tunnel', ja: '第3トンネル', zh: '第三隧道' }, stay_min: 75,
-    lat: 37.9166, lng: 126.6991,
-      description: { ko: '북한이 판 침투 땅굴. 73m 아래 모노레일 또는 도보 진입.', en: 'North Korean infiltration tunnel; descend 73m by monorail or walking.', ja: '北朝鮮の侵入トンネル。73m下までモノレールまたは徒歩。', zh: '朝鲜挖的渗透隧道，可乘单轨或步行下73m。' },
-      entry_fee_krw: 7700, tip: { ko: '입장료는 도라산·통일촌 통합권. 헬멧·카메라 보관 필수.', en: 'Combo ticket with Dorasan & Unification Village. Helmet required, no cameras inside.', ja: '都羅山·統一村との通票。ヘルメット必須、カメラ預け。', zh: '与都罗山·统一村通票。需戴头盔、相机寄存。' },
-      transit_from_prev: { method: 'car', minutes: 12, distance_km: 7 } },
-    { time: '11:45', name: { ko: '도라산 전망대', en: 'Dorasan Observatory', ja: '都羅山展望台', zh: '都罗山观景台' }, stay_min: 45,
-    lat: 37.9101, lng: 126.7055,
-      description: { ko: '북한 개성공단·송악산 조망. 망원경으로 북측 마을 관찰.', en: 'View Kaesong Industrial Region and Mt. Songak; binoculars to observe NK villages.', ja: '北朝鮮·開城工業団地と松岳山を望む。望遠鏡で北側の村を観察。', zh: '远眺朝鲜开城工业区和松岳山，望远镜观察北方村庄。' },
-      entry_fee_krw: 0, tip: { ko: '날씨 맑은 날 가시거리 좋음. 망원경 ₩500.', en: 'Clear days = better visibility. Binoculars ₩500 each.', ja: '晴天なら視界良好。望遠鏡₩500。', zh: '晴天视野最佳。望远镜₩500。' },
-      transit_from_prev: { method: 'car', minutes: 8, distance_km: 5 } },
-    { time: '12:45', name: { ko: '도라산역', en: 'Dorasan Station', ja: '都羅山駅', zh: '都罗山站' }, stay_min: 30,
-    lat: 37.89864, lng: 126.70987,
-      description: { ko: '남북 연결 철도역. "Pyongyang →" 방향판 포토 스팟.', en: 'Inter-Korean railway station with iconic "To Pyongyang" sign photo spot.', ja: '南北連結鉄道駅。"平壌→"の方向板フォトスポット。', zh: '南北连接铁路站，"开往平壤"路牌拍照点。' },
-      entry_fee_krw: 0, tip: { ko: '입장권 패스 포함. 통일 우표 기념품샵.', en: 'Included in combo pass. Unification stamps souvenir shop.', ja: '通票に含まれる。統一切手土産。', zh: '含在通票内。统一邮票纪念品店。' },
-      transit_from_prev: { method: 'car', minutes: 5, distance_km: 3 } },
-    { time: '13:30', name: { ko: '통일촌 점심', en: 'Unification Village Lunch', ja: '統一村ランチ', zh: '统一村午餐' }, stay_min: 75,
-    lat: 37.9071, lng: 126.7314,
-      description: { ko: '민통선 안 마을 식당. 마을 콩으로 만든 청국장·두부 정식.', en: 'Restaurant in Civilian Control Zone village; cheonggukjang and tofu sets.', ja: '民統線内の村レストラン。村産大豆の清麹醤·豆腐定食。', zh: '民统线内村庄餐馆。村产大豆制成的清麹酱·豆腐定食。' },
-      entry_fee_krw: 0, tip: { ko: '1인 ₩15,000~20,000. 마을 콩나물·된장 구매 가능.', en: '₩15-20k pp. Village soybean sprouts and miso for sale.', ja: '1人₩15,000~20,000。村のもやしや味噌販売。', zh: '人均₩15-20k。村产豆芽、大酱可购。' },
-      transit_from_prev: { method: 'car', minutes: 6, distance_km: 4 } },
+      entry_fee_krw: 0, tip: { ko: '서울에서 오전 9시쯤 출발하면 1시간 10~20분 걸립니다. 신분증(외국인은 여권)을 꼭 챙겨 주세요.', en: 'About 1 hour 10 to 20 minutes from Seoul when we leave around 9 AM. Please bring your ID (a passport for foreign visitors).', ja: 'ソウルを午前9時ごろ出発して1時間10〜20分です。身分証（外国の方はパスポート）を必ずお持ちください。', zh: '上午9点左右从首尔出发，车程约1小时10至20分钟。请务必携带身份证件（外国游客请带护照）。' } },
+    { time: '10:50', name: { ko: '임진각 평화곤돌라', en: 'Imjingak Peace Gondola', ja: '臨津閣平和ゴンドラ', zh: '临津阁和平缆车' }, stay_min: 70,
+    lat: 37.8907, lng: 126.7415,
+      description: { ko: '곤돌라로 임진강을 건너 민통선 안으로 들어갑니다. 전망대와 평화등대를 걸어서 둘러보고 돌아옵니다.', en: 'Cross the Imjin River by gondola into the Civilian Control Zone, walk to the viewpoint and the Peace Lighthouse, then ride back.', ja: 'ゴンドラで臨津江を渡り、民間人統制区域へ。展望台と平和灯台を歩いて見学し、戻ります。', zh: '乘缆车越过临津江，进入民间人统制区，步行参观观景台与和平灯塔后返回。' },
+      entry_fee_krw: 12000, tip: { ko: '일반 캐빈 왕복 어른 ₩12,000, 어린이 ₩10,000. 타기 전에 보안서약서를 쓰고 신분증(외국인은 여권)을 보여야 합니다. 강한 바람 같은 날씨에는 멈출 수 있습니다.', en: 'Regular cabin, round trip: adults ₩12,000, children ₩10,000. You sign a security pledge and show your ID (a passport for foreign visitors) before boarding. It can stop in bad weather such as strong wind.', ja: '一般キャビン往復：大人₩12,000、子ども₩10,000。乗る前に保安誓約書を書き、身分証（外国の方はパスポート）を提示します。強風などの天候で止まることがあります。', zh: '普通车厢往返：成人₩12,000，儿童₩10,000。乘坐前需填写安全保证书并出示身份证件（外国游客出示护照）。遇强风等天气可能停运。' },
+      transit_from_prev: { method: 'walk', minutes: 5 } },
+    { time: '12:25', name: { ko: '오두산 통일전망대', en: 'Odusan Unification Observatory', ja: '烏頭山統一展望台', zh: '乌头山统一展望台' }, stay_min: 55,
+    lat: 37.7731, lng: 126.6772,
+      description: { ko: '한강과 임진강이 만나는 언덕 위 전망대. 맑은 날에는 강 건너 북한 마을이 보입니다.', en: 'A hilltop observatory where the Han and Imjin rivers meet. On a clear day you can see North Korean villages across the water.', ja: '漢江と臨津江が合流する丘の上の展望台。晴れた日は川の向こうに北朝鮮の村が見えます。', zh: '位于汉江与临津江交汇处的山顶展望台，晴天可隔江看到朝鲜村庄。' },
+      entry_fee_krw: 0, tip: { ko: '입장은 무료입니다. 월요일은 쉽니다.', en: 'Free entry. Closed on Mondays.', ja: '入場無料。月曜日は休みです。', zh: '免费入场，周一休息。' },
+      transit_from_prev: { method: 'car', minutes: 25, distance_km: 21 } },
+    { time: '13:30', name: { ko: '점심 — 통일동산', en: 'Lunch — Tongil Dongsan', ja: '昼食 — 統一東山', zh: '午餐 — 统一东山' }, stay_min: 60,
+    lat: 37.7762, lng: 126.6905,
+      description: { ko: '오두산과 아울렛 사이의 식당가. 파주 장단콩으로 만든 두부와 청국장이 유명합니다.', en: 'A restaurant area between Odusan and the outlets, known for tofu and soybean stew made with Paju Jangdan soybeans.', ja: '烏頭山とアウトレットの間の食堂街。坡州の長湍大豆で作る豆腐やチョングッチャンが有名です。', zh: '位于乌头山与购物中心之间的餐饮区，以坡州长湍大豆制作的豆腐和清麹酱闻名。' },
+      entry_fee_krw: 0, tip: { ko: '식사 비용은 따로 냅니다. 못 드시는 음식이 있으면 미리 알려 주세요.', en: 'Meals are paid separately. Tell us in advance if there is anything you cannot eat.', ja: '食事代は別途です。食べられないものがあれば事前にお知らせください。', zh: '餐费另付。如有忌口请提前告知。' },
+      transit_from_prev: { method: 'car', minutes: 8, distance_km: 3 } },
+    { time: '14:40', name: { ko: '파주 프리미엄 아울렛', en: 'Paju Premium Outlets', ja: '坡州プレミアムアウトレット', zh: '坡州名牌折扣购物中心' }, stay_min: 120,
+    lat: 37.7693, lng: 126.6963,
+      description: { ko: '신세계사이먼 파주 프리미엄 아울렛에서 자유 쇼핑. 이후 서울로 돌아가 오후 6시쯤 도착합니다.', en: 'Free time to shop at Shinsegae Simon Paju Premium Outlets. We then drive back and reach Seoul around 6 PM.', ja: '新世界サイモン坡州プレミアムアウトレットで自由に買い物。その後ソウルへ戻り、午後6時ごろ到着します。', zh: '在新世界西蒙坡州名牌折扣购物中心自由购物，之后返回首尔，约下午6点到达。' },
+      entry_fee_krw: 0, tip: { ko: '외국인 세금 환급을 받으려면 여권이 필요합니다. 환급이 되는지는 매장마다 다릅니다.', en: 'You need your passport for a tax refund. Whether a refund applies depends on the store.', ja: '免税の払い戻しにはパスポートが必要です。対応は店舗によって異なります。', zh: '办理退税需要护照，是否可退税因店铺而异。' },
+      transit_from_prev: { method: 'car', minutes: 8, distance_km: 3 } },
   ],
 
   'tour-nami-chuncheon': [

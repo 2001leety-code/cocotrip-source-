@@ -48,10 +48,10 @@ describe('admin async loading lifecycles', () => {
     fetchMock.mockRejectedValueOnce(new Error('FAILED_PRECONDITION'));
     render(<MemoryRouter><AdminReconciliation /></MemoryRouter>);
     await waitFor(() => expect(screen.getByText('스캔 실패')).toBeInTheDocument());
-    expect(screen.getByText('Firestore 인덱스 빌드 중입니다. 1~3분 후 새로고침 해주세요.', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('자료를 정리하는 중입니다. 1~3분 뒤에 새로고침해 주세요.', { exact: true })).toBeInTheDocument();
 
     fetchMock.mockResolvedValueOnce(response({ ok: true, data: { candidates: [{ bookingId: 'b1', bookingRef: 'REF-1', productType: 'charter_custom_estimate', productLabel: '추정가 전세', amountKRW: 100000, amountUSD: '70', userEmail: 'synthetic@example.test', tourDate: '2026-09-22', provider: 'paypal', captureID: 'cap-1', createdAt: '2026-09-21T00:00:00.000Z', requiresReconciliation: true }], scanned: 1, rangeSince: '2026-09-20', rangeUntil: '2026-09-21' } }));
-    fireEvent.click(screen.getByRole('button', { name: '새로고침' }));
+    fireEvent.click(screen.getByRole('button', { name: /새로고침|Refresh/ }));
     await waitFor(() => expect(screen.getByText('추정가 전세')).toBeInTheDocument());
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });

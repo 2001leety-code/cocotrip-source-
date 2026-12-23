@@ -25,6 +25,62 @@ export function isGuestManagedBooking(b) {
   return !d.uid && !d.userEmail && Boolean(d.payerEmail) && !d.parentOrderID;
 }
 
+const normEmail = (v) => String(v || '').trim().toLowerCase();
+
+/**
+ * 이 로그인 계정의 예약인가 — 목록·취소·변경·바우처가 이 함수 하나를 쓴다 (2026-12-23).
+ *   1) 예약에 회원 번호(uid)가 있으면 그 번호의 회원만. 장바구니 자식은 취소·변경이 따로 막는다(409).
+ *      메일이 같아도 번호가 다르면 아니다 — 결제 칸에 적은 메일(AI 플랜)은 로그인이 증명한 메일이 아니다.
+ *   2) 번호가 없는 예약(로그인 없이 결제, 번호를 저장하기 전, 운영자가 넣은 예약)은 로그인 토큰이 **확인한** 메일이
+ *      예약의 주인 메일(bookingOwnerEmail)과 같을 때만.
+ * 다시 가입해 번호가 바뀐 손님은 자동으로 열지 않는다 — 사람이 확인한다(운영 결정 2026-12-23).
+ * @param {object} b 예약 문서
+ * @param {{email?: string, uid?: string, emailVerified?: boolean}} account verifyUserToken 결과(또는 member actor)
+ */
+export function isMemberBooking(b, { email, uid, emailVerified } = {}) {
+  const d = b || {};
+  if (d.uid) return d.uid === uid;
+  if (emailVerified !== true || !normEmail(email)) return false;
+  return normEmail(bookingOwnerEmail(d)) === normEmail(email); // 대소문자·앞뒤 빈칸은 같은 메일이다
+}
+
+/**
+ * 회원 번호가 없는 예약의 주인 메일(저장된 글자 그대로). 로그인하고 결제했으면 계정 메일(userEmail).
+ * 로그인 없이 결제했으면 결제자 메일(payerEmail) — 단, 예약에 다른 메일이 하나라도 적혀 있으면 누가 예약자인지 기록으로 가를 수 없으므로
+ * 어느 계정에도 자동으로 열지 않는다('').
+ *  - 결제자에게 열면 예약자의 픽업 주소·항공편이 보인다.
+ *  - 예약자에게 열면 손으로 적은(잘못 적었을 수 있는) 메일로 취소가 된다 — 운영자 결정 a(2026-12-11): 관리 링크는 PayPal 메일로만.
+ *  이런 예약은 전처럼 메일로 간 관리 링크나 문의로 다룬다.
+ * 예약 문서에 메일을 쓰는 곳: capturePaypalOrder(userEmail·payerEmail·bookerEmail), booking-confirm(userEmail), cart-capture(자식, 회원 번호 있음).
+ * customerEmail 은 예약 문서에 쓰인 적이 없다 — 혹시 있으면 "다른 메일"로만 본다.
+ */
+function bookingOwnerEmail(d) {
+  if (normEmail(d.userEmail)) return d.userEmail;
+  if (!isGuestManagedBooking(d)) return '';
+  const others = [d.bookerEmail, d.customerEmail].map(normEmail).filter(Boolean);
+  return others.every((e) => e === normEmail(d.payerEmail)) ? d.payerEmail : '';
+}
+
+/**
+ * 로그인 계정이 게스트 예약을 바꿀 때 예약에 함께 쓰는 값 — 그 전에 메일로 나간 관리 링크를 모두 끊는다(버전 +1).
+ * 회원 예약에는 링크가 없으므로 빈 값.
+ */
+export function retireGuestLinks(booking, deleteValue) {
+  if (!isGuestManagedBooking(booking)) return {};
+  return { manageTokenVersion: (Number(booking.manageTokenVersion) || 0) + 1, manageLinkPending: deleteValue };
+}
+
+/**
+ * 저장된 메일의 대문자가 어디에 있든(JohnSmith@…), 앞에 빈칸이 몇 칸이든 찾는 구간 [부터, 앞까지) — 메일 앞 세 글자의 대소문자 조합(8개까지)과
+ * 빈칸(전각·복사할 때 딸려 온 특수 빈칸 포함)으로 시작하는 메일 전부(보통 0건). Firestore 는 글자가 똑같아야 찾는다 → 부르는 쪽이 이 구간만 색인으로 읽고 isMemberBooking 으로 거른다.
+ */
+export function emailRanges(email) {
+  const heads = [...normEmail(email).slice(0, 3)].reduce(
+    (all, c) => all.flatMap((p) => [...new Set([c, c.toUpperCase()])].map((x) => p + x)), [''],
+  ).filter(Boolean);
+  return heads.length ? [...heads.map((h) => [h, `${h}\uf8ff`]), ['\t', '!'], ['\u0080', '\uffff']] : []; // 탭·줄바꿈·빈칸 / 영문이 아닌 첫 글자(메일은 영문으로 시작한다)
+}
+
 export function currentDeployment() {
   return process.env.VERCEL_ENV || 'development';
 }
@@ -71,7 +127,7 @@ export function matchGuestEnvironment(booking, payload) {
 /**
  * @param {{ req: object, body: object, bookingID: string, loadBooking: () => Promise<object|null> }} args
  * @returns {Promise<
- *   {ok: true, actor: {type: 'member', email: string, uid: string} | {type: 'guest', email: string, tokenVersion: number}, booking: object}
+ *   {ok: true, actor: {type: 'member', email: string, uid: string, emailVerified: boolean} | {type: 'guest', email: string, tokenVersion: number}, booking: object}
  *   | {ok: false, status: number, code: string, error: string}>}
  */
 export async function resolveBookingAccess({ req, body, bookingID, loadBooking }) {
@@ -81,10 +137,10 @@ export async function resolveBookingAccess({ req, body, bookingID, loadBooking }
     if (!auth.ok) return AUTH_REQUIRED;
     const booking = await loadBooking();
     if (!booking) return { ok: false, status: 404, code: 'NOT_FOUND', error: 'Booking not found' };
-    if ((booking.userEmail || '').toLowerCase() !== String(auth.email || '').toLowerCase()) {
+    if (!isMemberBooking(booking, auth)) {
       return { ok: false, status: 403, code: 'FORBIDDEN', error: 'Not your booking' };
     }
-    return { ok: true, actor: { type: 'member', email: auth.email, uid: auth.uid }, booking };
+    return { ok: true, actor: { type: 'member', email: auth.email, uid: auth.uid, emailVerified: auth.emailVerified === true }, booking };
   }
 
   const manageToken = body && body.manageToken;

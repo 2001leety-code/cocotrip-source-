@@ -42,6 +42,8 @@ const TABS: { key: TabKey; label: string; icon: React.ComponentType<{ className?
 
 const AUTOSAVE_DELAY_MS = 1000;
 
+const STATUS_LABEL: Record<string, string> = { draft: '초안', published: '공개 중', archived: '보관됨' };
+
 export default function AdminProductEditor() {
   const { tourId: paramId } = useParams<{ tourId?: string }>();
   const navigate = useNavigate();
@@ -171,7 +173,7 @@ export default function AdminProductEditor() {
       }
       return;
     }
-    if (!window.confirm(`"${draft.title?.ko}" 투어를 발행할까요?\n공개되어 사용자에게 노출됩니다.`)) return;
+    if (!window.confirm(`"${draft.title?.ko}" 투어를 공개할까요?\n바로 손님에게 보입니다.`)) return;
 
     setPublishing(true);
     try {
@@ -214,7 +216,7 @@ export default function AdminProductEditor() {
 
   if (authLoading || loadingDoc) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#faf9f6] text-gray-500 text-sm">
+      <div className="min-h-screen flex items-center justify-center bg-[#111318] text-slate-300 text-sm">
         불러오는 중...
       </div>
     );
@@ -223,67 +225,62 @@ export default function AdminProductEditor() {
   const title = draft.title?.ko || draft.title?.en || (paramId ? paramId : '새 상품');
 
   return (
-    <div className="min-h-screen bg-[#faf9f6]">
+    <div className="min-h-screen bg-[#111318]">
       <Toaster position="top-center" richColors />
 
-      {/* 헤더 */}
-      <div className="sticky top-0 z-10 bg-white border-b border-gray-200 px-4 sm:px-6 py-3">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => navigate('/admin/products')}
-              className="p-1.5 rounded-lg hover:bg-gray-100"
-              title="목록으로"
-            >
-              <ArrowLeft className="w-4 h-4 text-gray-600" />
-            </button>
-            <div className="min-w-0">
-              <h1 className="text-base font-bold text-[#1a1a2e] truncate">{title}</h1>
-              <p className="text-[10px] text-gray-400">
-                {draft.status || 'draft'} · {tourId || 'slug 미입력'}
-              </p>
-            </div>
+      {/* 머리글: 폰에서는 제목 아래에 저장 상태와 버튼이 한 줄로 온다. */}
+      <div className="sticky top-0 z-20 border-b border-white/[0.08] bg-[#111318]">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-2 gap-y-1 px-1.5 py-1.5 sm:px-4">
+          <button
+            type="button"
+            onClick={() => navigate('/admin/products')}
+            aria-label="목록으로"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-200 hover:bg-white/[0.07]"
+          >
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-base font-bold text-white">{title}</h1>
+            <p className="truncate text-xs text-slate-400">
+              {STATUS_LABEL[draft.status || 'draft'] || draft.status} · {tourId || '주소 이름 없음'}
+              {savingState === 'saving' ? ' · 저장 중' : savedAgo ? ` · ${savedAgo} 저장됨` : ''}
+            </p>
           </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="text-[10px] text-gray-400 mr-1 tabular-nums">
-              {savingState === 'saving' ? '저장 중...' : savedAgo ? `자동저장: ${savedAgo}` : ''}
-            </div>
+          <div className="flex w-full items-center justify-end gap-1 px-2 sm:w-auto sm:px-0">
             <button
               type="button"
               onClick={handleManualSave}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200"
+              className="flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold text-slate-100 hover:bg-white/10"
             >
-              <Save className="w-3.5 h-3.5" />
+              <Save className="h-4 w-4" aria-hidden="true" />
               저장
             </button>
             <button
               type="button"
               onClick={handlePreview}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#7C5CFC] bg-[#7C5CFC]/5 rounded-lg hover:bg-[#7C5CFC]/10"
+              className="flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold text-slate-100 hover:bg-white/10"
             >
-              <Eye className="w-3.5 h-3.5" />
+              <Eye className="h-4 w-4" aria-hidden="true" />
               미리보기
             </button>
             <button
               type="button"
               onClick={handlePublish}
               disabled={publishing}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#7C5CFC] rounded-lg hover:bg-[#6b4ce0] disabled:opacity-50"
+              className="flex min-h-[44px] items-center gap-1.5 rounded-lg bg-violet-600 px-4 text-[13px] font-semibold text-white hover:bg-violet-500 disabled:opacity-50"
             >
-              <Send className="w-3.5 h-3.5" />
-              {publishing ? '발행 중...' : '발행'}
+              <Send className="h-4 w-4" aria-hidden="true" />
+              {publishing ? '공개하는 중' : '공개하기'}
             </button>
           </div>
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5">
-        <div className="grid grid-cols-1 lg:grid-cols-[200px_1fr] gap-4">
+      <div className="max-w-7xl mx-auto px-4 py-4">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[200px_1fr] [&>*]:min-w-0">
           {/* Sidebar 탭 */}
           <aside>
-            <nav className="bg-white rounded-2xl border border-gray-100 p-2 lg:sticky lg:top-20">
+            <nav aria-label="편집 항목" className="-mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:block lg:px-0 lg:sticky lg:top-20">
               {TABS.map((t) => {
                 const Icon = t.icon;
                 const active = tab === t.key;
@@ -292,8 +289,9 @@ export default function AdminProductEditor() {
                     key={t.key}
                     type="button"
                     onClick={() => setTab(t.key)}
-                    className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold mb-0.5 text-left transition-colors ${
-                      active ? 'bg-[#7C5CFC]/10 text-[#7C5CFC]' : 'text-gray-600 hover:bg-gray-50'
+                    aria-current={active ? 'true' : undefined}
+                    className={`flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg px-3 text-[13px] font-semibold text-left transition-colors lg:w-full ${
+                      active ? 'bg-white/10 text-white' : 'text-slate-300 hover:bg-white/[0.04]'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -305,7 +303,7 @@ export default function AdminProductEditor() {
           </aside>
 
           {/* 컨텐츠 */}
-          <main className="bg-white rounded-2xl border border-gray-100 p-5">
+          <main className="rounded-xl border border-white/[0.08] bg-[#181b22] p-4">
             {tab === 'basic' && <BasicInfoTab draft={draft} onChange={handleChange} />}
             {tab === 'media' && <MediaTab draft={draft} tourId={tourId || 'new'} onChange={handleChange} />}
             {tab === 'stops' && <StopsTab draft={draft} tourId={tourId || 'new'} onChange={handleChange} />}

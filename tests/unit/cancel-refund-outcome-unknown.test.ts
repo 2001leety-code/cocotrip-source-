@@ -16,7 +16,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const authHolder: { r: any } = { r: { ok: true, email: 'cust@x.com', uid: 'u1' } };
+const authHolder: { r: any } = { r: { ok: true, email: 'cust@x.com', uid: 'u1', emailVerified: true } };
 const refundHolder: { r: any; onCall?: () => void; lastArgs?: any } = { r: { ok: true, refund: { id: 'RF-1', status: 'COMPLETED' } } };
 const alertSpy = vi.fn(async () => ({ ok: true }));
 let bookingState: any;
@@ -76,7 +76,7 @@ afterEach(() => {
 beforeEach(() => {
   process.env.VERCEL_ENV = 'production';
   delete process.env.PAYPAL_ENV;
-  authHolder.r = { ok: true, email: 'cust@x.com', uid: 'u1' };
+  authHolder.r = { ok: true, email: 'cust@x.com', uid: 'u1', emailVerified: true };
   refundHolder.r = { ok: true, refund: { id: 'RF-1', status: 'COMPLETED' } };
   refundHolder.onCall = undefined;
   refundHolder.lastArgs = undefined;

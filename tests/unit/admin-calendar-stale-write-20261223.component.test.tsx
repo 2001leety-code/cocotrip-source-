@@ -1,0 +1,109 @@
+// @vitest-environment jsdom
+/**
+ * 연결이 끊긴 캘린더는 옛 상태를 계속 보여 준다. 그때 누른 삭제가 다른 곳에서 되살린 예약을 지우면 안 된다.
+ */
+import React from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+type Data = Record<string, unknown>;
+const state = vi.hoisted(() => ({
+  server: {} as Record<string, Record<string, unknown> | undefined>,
+  send: null as null | ((offline: boolean) => void),
+  writes: [] as [string, string, unknown?][],
+}));
+
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { getIdToken: async () => 'fake' }, loading: false }) }));
+vi.mock('@/lib/firebase', () => ({ db: {} }));
+vi.mock('firebase/firestore', () => ({
+  collection: (_db: unknown, name: string) => ({ name }),
+  query: (c: unknown) => c, where: () => null, addDoc: vi.fn(), setDoc: vi.fn(), serverTimestamp: () => 'now',
+  doc: (_db: unknown, name: string, id: string) => `${name}/${id}`,
+  getDocs: async () => ({ forEach: () => undefined }),
+  onSnapshot: (q: { name: string }, _options: unknown, ok: (snap: unknown) => void) => {
+    const shown = Object.entries(state.server).filter(([path]) => path.startsWith(`${q.name}/`))
+      .map(([path, data]) => ({ id: path.split('/')[1], data: () => ({ ...data }) as Data }));
+    const send = (offline: boolean) => ok({ empty: shown.length === 0, forEach: (fn: (d: unknown) => void) => shown.forEach(fn), metadata: { fromCache: offline } });
+    if (q.name === 'bookings') state.send = send;
+    send(false);
+    return () => undefined;
+  },
+  updateDoc: async (path: string, data: unknown) => { state.writes.push(['update', path, data]); },
+  deleteDoc: async (path: string) => { state.writes.push(['delete', path]); },
+  runTransaction: async (_db: unknown, work: (tx: unknown) => Promise<void>) => work({
+    get: async (path: string) => ({ exists: () => Boolean(state.server[path]), data: () => state.server[path] }),
+    update: (path: string, data: unknown) => { state.writes.push(['update', path, data]); },
+    delete: (path: string) => { state.writes.push(['delete', path]); },
+  }),
+}));
+
+import AdminCalendar from '@/pages/AdminCalendar';
+
+void React;
+const booking = (more: Data): Data => ({ tourDate: '2027-02-03', bookerName: '가짜 손님', productType: '가짜 투어', status: 'CONFIRMED', ...more });
+const alerts: string[] = [];
+const open = () => render(<MemoryRouter initialEntries={['/admin/calendar?date=2027-02-03']}><AdminCalendar /></MemoryRouter>);
+const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+beforeEach(() => {
+  state.server = {}; state.writes = []; alerts.length = 0;
+  vi.stubGlobal('confirm', () => true);
+  vi.stubGlobal('alert', (text: string) => { alerts.push(text); });
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe('캘린더에서 바꾸고 지우기', () => {
+  it('그 사이 되살린 예약은 옛 화면에서 지워지지 않는다', async () => {
+    state.server['bookings/A'] = booking({ adminStatus: 'cancelled' });
+    open();
+    state.server['bookings/A'] = booking({ adminStatus: 'pending' });
+    press('일정 삭제');
+    await waitFor(() => expect(alerts).toHaveLength(1));
+    expect(alerts[0]).toContain('다른 곳에서 바뀐');
+    expect(state.writes).toEqual([]);
+  });
+
+  it('그 사이 바뀐 예약의 상태를 옛 화면에서 덮지 않는다', async () => {
+    state.server['bookings/A'] = booking({ adminStatus: 'confirmed' });
+    open();
+    state.server['bookings/A'] = booking({ adminStatus: 'cancelled' });
+    press('운행종료로 바꾸기');
+    await waitFor(() => expect(alerts).toHaveLength(1));
+    expect(state.writes).toEqual([]);
+  });
+
+  it('그 사이 기사가 정해진 예약도 옛 화면에서 지워지지 않는다', async () => {
+    state.server['bookings/A'] = booking({ adminStatus: 'pending' });
+    open();
+    state.server['bookings/A'] = booking({ adminStatus: 'pending', driverName: '가짜 기사', driverChatId: 7 });
+    press('일정 삭제');
+    await waitFor(() => expect(alerts).toHaveLength(1));
+    expect(state.writes).toEqual([]);
+  });
+
+  it('연결이 끊긴 동안은 버튼이 잠기고 이유를 말한다', () => {
+    state.server['bookings/A'] = booking({ adminStatus: 'cancelled' });
+    open();
+    act(() => state.send!(true));
+    expect(screen.getByRole('button', { name: '일정 삭제' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '대기로 바꾸기' })).toBeDisabled();
+    expect(screen.getByText('서버와 연결을 확인하는 동안은 바꾸거나 지울 수 없습니다.')).toBeInTheDocument();
+    act(() => state.send!(false));
+    expect(screen.getByRole('button', { name: '일정 삭제' })).toBeEnabled();
+  });
+
+  it('그대로인 예약과 막아 둔 날짜는 지금처럼 바뀌고 지워진다', async () => {
+    state.server['bookings/A'] = booking({ driverName: '가짜 기사', rawCapturePayload: { a: 1 } });
+    state.server['calendar_blocks/B'] = { date: '2027-02-03', reason: '차량 정비' };
+    open();
+    press('취소로 바꾸기');
+    await waitFor(() => expect(state.writes).toEqual([['update', 'bookings/A', { adminStatus: 'cancelled', updatedAt: 'now' }]]));
+    const [first, second] = screen.getAllByRole('button', { name: '일정 삭제' });
+    fireEvent.click(first); fireEvent.click(second);
+    await waitFor(() => expect(state.writes.filter(([kind]) => kind === 'delete').map(([, path]) => path).sort()).toEqual(['bookings/A', 'calendar_blocks/B']));
+    expect(alerts).toEqual([]);
+  });
+});

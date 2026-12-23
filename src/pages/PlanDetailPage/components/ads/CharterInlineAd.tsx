@@ -135,10 +135,10 @@ const TOUR_DETAILS: Record<string, Record<CharterLang, string>> = {
     zh: '南怡岛 → 加平 (小法国村 / 意大利村) → 水原华城',
   },
   charter_dmz: {
-    ko: '제3땅굴 → 도라전망대 → 임진각 → 통일촌 (DMZ 공식 코스)',
-    en: '3rd Tunnel → Dora Observatory → Imjingak → Tongil Village',
-    ja: '第3トンネル → 都羅展望台 → 臨津閣 → 統一村',
-    zh: '第三隧道 → 都罗山展望台 → 临津阁 → 统一村',
+    ko: '임진각 → 평화곤돌라 → 오두산 통일전망대 → 파주 프리미엄 아울렛 (예시 코스)',
+    en: 'Imjingak → Peace Gondola → Odusan Observatory → Paju Premium Outlets (sample)',
+    ja: '臨津閣 → 平和ゴンドラ → 烏頭山統一展望台 → 坡州プレミアムアウトレット (サンプル)',
+    zh: '临津阁 → 和平缆车 → 乌头山统一展望台 → 坡州名牌折扣购物中心 (示例)',
   },
   charter_gangwon: {
     ko: '춘천 닭갈비 → 강릉 안목해변 → 속초 중앙시장 (선택 1~2곳)',

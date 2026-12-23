@@ -65,10 +65,10 @@ export const REGION_DECISION_GUIDES: Record<IndexingContentRegionId, RegionDecis
       zh: '坡州适合想先在两种主题中做选择的旅行者：以临津阁、DMZ和平观光为主的边境历史之旅，或以Heyri艺术村、出版都市为主的艺术与书籍之旅。',
     },
     movement: {
-      ko: '현재 고정 상품은 임진각에서 시작해 제3땅굴·도라산 전망대·도라산역으로 이어지는 DMZ 중심 코스입니다. 헤이리·프로방스·출판도시가 주목적이면 같은 상품에 포함됐다고 가정하지 말고 전세 차량 경로를 따로 문의하세요.',
-      en: 'The current set product is a DMZ-focused route from Imjingak through the 3rd Tunnel, Dorasan Observatory and Dorasan Station. If Heyri, Provence or Paju Book City is your priority, do not assume they are part of that product; ask for a separate charter route.',
-      ja: '現在の既定商品は、臨津閣から第3トンネル・都羅山展望台・都羅山駅へ進むDMZ中心のコースです。ヘイリ、プロヴァンス、出版都市が主目的なら同じ商品に含まれると考えず、別の貸切ルートをご相談ください。',
-      zh: '当前固定产品以DMZ为中心，从临津阁依次前往第三隧道、都罗山观景台和都罗山站。若主要想去Heyri、普罗旺斯或出版都市，请不要默认它们包含在同一产品内，应另行咨询包车路线。',
+      ko: '현재 고정 상품은 임진각과 평화곤돌라, 오두산 통일전망대, 파주 프리미엄 아울렛을 전용 차로 도는 코스입니다. 제3땅굴과 도라전망대는 들어 있지 않습니다. 헤이리·프로방스·출판도시가 주목적이면 같은 상품에 포함됐다고 가정하지 말고 전세 차량 경로를 따로 문의하세요.',
+      en: 'The current set product is a private van day with Imjingak, the Peace Gondola, Odusan Unification Observatory and Paju Premium Outlets. The 3rd Tunnel and Dora Observatory are not part of it. If Heyri, Provence or Paju Book City is your priority, do not assume they are part of that product; ask for a separate charter route.',
+      ja: '現在の既定商品は、専用車で臨津閣、平和ゴンドラ、烏頭山統一展望台、坡州プレミアムアウトレットを回るコースです。第3トンネルと都羅展望台は含まれません。ヘイリ、プロヴァンス、出版都市が主目的なら同じ商品に含まれると考えず、別の貸切ルートをご相談ください。',
+      zh: '当前固定产品为专车游览临津阁、和平缆车、乌头山统一展望台和坡州名牌折扣购物中心，不含第三隧道和都罗展望台。若主要想去Heyri、普罗旺斯或出版都市，请不要默认它们包含在同一产品内，应另行咨询包车路线。',
     },
     officialSources: [{
       href: 'https://tour.paju.go.kr/user/tour/place/BD_tourPlaceInfoView.do?cntntsSn=374&menuCode=1&q_gubunCode=1004',

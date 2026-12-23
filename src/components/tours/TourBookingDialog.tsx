@@ -22,6 +22,7 @@ import { getTourProductType, getTourPriceKRW } from '@/data/tours';
 import { isPastCutoff } from '@/lib/bookingCutoff';
 import { trackDateSelect, trackTourBookingStart, trackTourStep } from '@/lib/analytics';
 import { checkAvailability, REASON_LABELS } from '@/data/tour-availability';
+import { accessNote } from '../../../api/_shared/closed-days.js';
 import { fetchMonthAvailability, type AvailabilityEntry } from '@/lib/tour-availability-store';
 import { PayPalBookingButton } from '@/components/PayPalBookingButton';
 import { CartAddButton } from '@/components/CartButton';
@@ -429,6 +430,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   const dateText = date || labels.pickDate;
 
   const productType = useMemo(() => getTourProductType(tour.id), [tour.id]);
+  const access = accessNote(productType);
   // 서울 나이트투어 = 명동역 3번 출구 작은 공원 집합(메일·바우처 api/_shared/booking-details.js isMeetingPointBooking 과 같은 판정).
   //   보이는 글자만 바뀐다 — 호텔 칸 값(pickupAddress)·memo·결제/장바구니 값은 그대로.
   const meetsAtPoint = productType === 'tour_seoul_night';
@@ -940,6 +942,13 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
 
           {step === 2 && productType && (
             <div className="w-full space-y-2">
+              {/* 우리 차로 끝까지 못 가는 투어(DMZ) — 결제 직전에 반드시 읽히게. */}
+              {access && (
+                <p data-testid="tour-access-note" className="text-[12px] leading-snug text-white/70 rounded-lg px-3 py-2"
+                   style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.10)' }}>
+                  🚌 {access[language]}
+                </p>
+              )}
               {/* 배차 실패 시 자동취소 고지 — 결제 직전에 반드시 읽히게 (운영자 2026-07-28). */}
               <p className="text-[11px] leading-snug text-white/50 rounded-lg px-3 py-2"
                  style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
@@ -982,6 +991,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                           tourSlotId: selectedSlot.id,
                           bookingDate: date,
                           slotCapacity: slotCapacityForOrder,
+                          slotStartTime: selectedSlot.start_time,
                         }
                       : {})}
                   />
