@@ -79,7 +79,7 @@ describe('ToursPage — 투어 목록 신뢰 배지', () => {
   it('영어 지원 배지가 실제 평일 시간으로 표기된다', () => {
     // 문구는 src/lib/supportHours.ts 한 곳에 있다(2026-12-23).
     expect(src).toMatch(/label: SUPPORT_HOURS_SHORT\[language\]/);
-    expect(SUPPORT_HOURS_SHORT).toMatchObject({ ko: '평일 10~18시', en: 'Weekdays 10am–6pm' });
+    expect(SUPPORT_HOURS_SHORT).toMatchObject({ ko: '평일 10~18시(한국 시각)', en: 'Weekdays 10am–6pm KST' });
   });
 });
 
@@ -184,7 +184,7 @@ describe('Header — 지원 배지', () => {
 
   it('실제 평일 지원 시간을 4개 언어로 안내한다', () => {
     expect(src).toMatch(/\{SUPPORT_HOURS_SHORT\[language\]\}/);
-    expect(SUPPORT_HOURS_SHORT).toEqual({ ko: '평일 10~18시', en: 'Weekdays 10am–6pm', ja: '平日10~18時', zh: '工作日10-18点' });
+    expect(SUPPORT_HOURS_SHORT).toEqual({ ko: '평일 10~18시(한국 시각)', en: 'Weekdays 10am–6pm KST', ja: '平日10~18時（韓国時間）', zh: '工作日10-18点（韩国时间）' });
   });
 });
 

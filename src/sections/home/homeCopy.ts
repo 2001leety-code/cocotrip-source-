@@ -158,7 +158,7 @@ export const HOME_COPY: Record<HomeLang, HomeCopy> = {
         { figure: '25', label: 'Korean cities covered', note: 'Seoul and Busan through Gyeongju, Jeonju, Sokcho, Yeosu and Tongyeong.' },
         { figure: 'Leg by leg', label: 'transit between stops, with its source', note: 'Where a route lookup returns a result we use its line, direction and duration. Where it does not, the leg is an estimate and the plan labels it as one.' },
       ],
-      trustLine: `Licensed Korean tour operator · payment through PayPal · English support: ${SUPPORT_HOURS_SHORT.en} KST`,
+      trustLine: `Licensed Korean tour operator · payment through PayPal · English support: ${SUPPORT_HOURS_SHORT.en}`,
       limits: 'What we do not claim: live opening hours, live seat availability, or that every halal/vegan match is operator-certified — most are Google-sourced "friendly" listings, not certifications. Confirm anything medical or religious with the venue.',
     },
     modules: {
@@ -352,7 +352,7 @@ export const HOME_COPY: Record<HomeLang, HomeCopy> = {
         { figure: '25', label: '収録都市', note: 'ソウル・釜山から慶州、全州、束草、麗水、統営まで。' },
         { figure: '区間ごと', label: 'スポット間の移動を、出典つきで', note: 'リアルタイム経路が取得できた区間は路線・方向・所要時間をそのまま使います。取得できない区間は推定で算出し、旅程にも推定と明記します。' },
       ],
-      trustLine: `観光事業登録済み · PayPal決済 · 英語対応は${SUPPORT_HOURS_SHORT.ja}（韓国時間）`,
+      trustLine: `観光事業登録済み · PayPal決済 · 英語対応は${SUPPORT_HOURS_SHORT.ja}`,
       limits: '主張しないこと：リアルタイムの営業時間、リアルタイムの空席状況、すべてのハラル・ビーガン一致が認証済みであるという保証（大半はGoogle由来の「フレンドリー」判定で認証ではありません）。健康・宗教に関わることは必ず現地でご確認ください。',
     },
     modules: {
@@ -449,7 +449,7 @@ export const HOME_COPY: Record<HomeLang, HomeCopy> = {
         { figure: '25', label: '收录城市', note: '从首尔、釜山到庆州、全州、束草、丽水、统营。' },
         { figure: '逐段', label: '站点之间的交通，并标注来源', note: '能查到实时路径的路段，直接采用其线路、方向和耗时。查不到的路段按估算处理，并在行程里标明是估算。' },
       ],
-      trustLine: `已注册旅行社 · PayPal 支付 · 英语客服${SUPPORT_HOURS_SHORT.zh}（韩国时间）`,
+      trustLine: `已注册旅行社 · PayPal 支付 · 英语客服${SUPPORT_HOURS_SHORT.zh}`,
       limits: '我们不主张的：实时营业时间、实时余位、所有清真/纯素匹配均经认证(多数为谷歌来源的"友好"标注，非认证)。涉及健康或宗教的事项请务必向商家当面确认。',
     },
     modules: {

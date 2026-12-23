@@ -4,8 +4,8 @@
  * 이 글들이 서로 어긋나면 tests/unit/support-hours-one-answer-20261223.test.ts 가 막는다.
  */
 export const SUPPORT_HOURS_SHORT = {
-  en: 'Weekdays 10am–6pm',
-  ko: '평일 10~18시',
-  ja: '平日10~18時',
-  zh: '工作日10-18点',
+  en: 'Weekdays 10am–6pm KST',
+  ko: '평일 10~18시(한국 시각)',
+  ja: '平日10~18時（韓国時間）',
+  zh: '工作日10-18点（韩国时间）',
 } as const;
