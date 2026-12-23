@@ -34,7 +34,8 @@ export async function sendSingleOwnerPush(subscription, payload, config, { ttlSe
     logger.warn('[owner-push-delivery]', { phase: knownStatus ? 'PROVIDER' : 'UNKNOWN',
       outcome, status: knownStatus ? status : null });
     // A timeout/reset may be after provider acceptance. Never automatically retry it.
-    return { outcome };
+    // This browser registration has ended for good.
+    return { outcome, ...(status === 404 || status === 410 ? { ended: true } : {}) };
   }
 }
 
@@ -85,9 +86,16 @@ function validStoredEvent(row, id, config, device) {
     && Number.isSafeInteger(row.expiresAtMs) && Number.isSafeInteger(row.nextAttemptAtMs);
 }
 
+/** The phone said that it could not show this alert: due again now, to whoever receives alerts then. */
+export function heldEventPatch(row, now) {
+  return { status: 'retryable', nextAttemptAtMs: now, leaseUntilMs: 0, outcomeCode: 'HELD_BY_PHONE', heldWhileSending: false,
+    attempts: Math.min(row.attempts, OWNER_ATTEMPT_LIMIT - 1) };
+}
+
 /** Each event targets exactly one pinned subscription fingerprint. */
 export async function deliverOwnerEvent(services, config, device, id, {
   now = Date.now, send = sendSingleOwnerPush, token = randomUUID(), timeoutMs = 6500, collection = OWNER_EVENT_COLLECTION,
+  readDevice = readSelectedOwnerDevice,
 } = {}) {
   if (isPreviewSuppressed('push')) return { ...pushSuppressedReceipt(), code: 'PREVIEW_SUPPRESSED' };
   const { db } = services;
@@ -99,6 +107,7 @@ export async function deliverOwnerEvent(services, config, device, id, {
     if (!validStoredEvent(row, id, config, device)) return { code: 'EVENT_INVALID' };
     if (row.status === 'sending') {
       if (row.leaseUntilMs > at) return { code: 'BUSY' };
+      if (row.heldWhileSending === true) { tx.update(ref, heldEventPatch(row, at)); return { code: 'RETRY_SCHEDULED' }; }
       tx.update(ref, { status: 'unknown', nextAttemptAtMs: NEVER, leaseUntilMs: 0, outcomeCode: 'OUTCOME_UNKNOWN' });
       return { code: 'OUTCOME_UNKNOWN' };
     }
@@ -118,31 +127,37 @@ export async function deliverOwnerEvent(services, config, device, id, {
   });
   if (!claimed.row) return { code: claimed.code };
 
-  let outcome = 'unknown';
+  // Until the send starts, nothing can have reached the phone, so a failed check is tried again instead of written off.
+  let outcome = 'retryable';
+  let free = false;
   let timer;
   try {
     // Fresh account and subscription check immediately before sending, not just at sweep startup.
-    const fresh = await readSelectedOwnerDevice(services, config);
+    const fresh = await readDevice(services, config);
     if (!fresh || fresh.deviceHash !== device.deviceHash || now() >= claimed.leaseUntilMs) outcome = 'rejected';
     else {
+      outcome = 'unknown';
       const sent = await Promise.race([
-        Promise.resolve().then(() => send(fresh.subscription, ownerPayload(claimed.row.kind, claimed.row.eventKey, config.language), config, claimed.options)),
+        Promise.resolve().then(() => send(fresh.subscription, ownerPayload(claimed.row.kind, claimed.row.eventKey, config.language), config, { ...claimed.options, sendId: token })),
         new Promise((resolve) => { timer = setTimeout(() => resolve({ outcome: 'unknown' }), timeoutMs); }),
       ]);
       if (['accepted', 'retryable', 'rejected', 'unknown'].includes(sent?.outcome)) outcome = sent.outcome;
+      free = outcome === 'retryable' && sent.free === true; // It found out who is gone; that does not use up a try.
     }
   } catch { /* No provider text, endpoints, customer IDs, account details or keys in logs. */ }
   finally { clearTimeout(timer); }
 
   const code = outcome === 'accepted' ? 'PROVIDER_ACCEPTED' : outcome === 'unknown' ? 'OUTCOME_UNKNOWN'
-    : outcome === 'retryable' && claimed.attempt < OWNER_ATTEMPT_LIMIT ? 'RETRY_SCHEDULED' : 'MANUAL_REQUIRED';
+    : outcome === 'retryable' && (free || claimed.attempt < OWNER_ATTEMPT_LIMIT) ? 'RETRY_SCHEDULED' : 'MANUAL_REQUIRED';
   const status = { PROVIDER_ACCEPTED: 'accepted', OUTCOME_UNKNOWN: 'unknown', RETRY_SCHEDULED: 'retryable', MANUAL_REQUIRED: 'manual_required' }[code];
   // If this write fails, the stale sending lease is later quarantined as unknown.
   // A database failure must never cause an accepted notification to be retried.
   await db.runTransaction(async (tx) => {
     const latest = await tx.get(ref);
     if (latest.data()?.status !== 'sending' || latest.data()?.attemptToken !== token) return;
-    tx.update(ref, { status, outcomeCode: code, leaseUntilMs: 0,
+    // The phone answered before this result was written.
+    if (latest.data().heldWhileSending === true && status !== 'retryable') { tx.update(ref, heldEventPatch(latest.data(), now())); return; }
+    tx.update(ref, { status, outcomeCode: code, leaseUntilMs: 0, ...(free ? { attempts: claimed.attempt - 1 } : {}),
       nextAttemptAtMs: status === 'retryable' ? now() + claimed.attempt * 300_000 : NEVER });
   });
   return { code };
