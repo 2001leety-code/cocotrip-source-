@@ -129,7 +129,8 @@ describe('one answer for every cancellation, change and refund', () => {
   const texts = ['I want to cancel tomorrow\'s tour', 'My flight was cancelled, cancel my pickup', 'My concert is off, refund please', 'Can I change the date?', '내일 투어 취소할게요', '날짜를 바꾸고 싶어요', '차가 안 왔어요 환불해 주세요',
     '公演が延期になったので日程を変更したい', 'ライブがキャンセルになりました', '演唱会改期了，怎么办', '航班KE012的接机，我想取消', '我要退款',
     'Can I cancel free of charge?', 'Will I be charged if I cancel?', 'I paid extra for a child seat. Is cancellation free?', '결제한 뒤에도 무료로 취소할 수 있나요?', '두 번 취소해도 무료인가요?', 'カードで支払いましたが、無料でキャンセルできますか', '付款后可以免费取消两次吗',
-    'You charged me twice, refund please', 'The same amount shows two lines on my statement, refund one', '두 번 청구됐어요 환불해 주세요', '돈이 또 나갔어요 환불해 주세요', '二重に請求されました。返金してください', '重复扣款了，请退款'];
+    'You charged me twice, refund please', 'The same amount shows two lines on my statement, refund one', '두 번 청구됐어요 환불해 주세요', '돈이 또 나갔어요 환불해 주세요', '二重に請求されました。返金してください', '重复扣款了，请退款',
+    'I was charged but have no booking, refund me', '결제는 됐는데 예약이 없어요 환불해 주세요', '決済されたのに予約がありません。返金してください', '扣了款却没有预订，请退款'];
   it.each(texts)('%s', (text) => {
     for (const raw of [line('answer', 'en', 'CXL-2'), line('answer', 'en', 'CHG-2,CXL-3'), line('partial', 'en', 'none'), line('handoff', 'en', 'none'), line('hello', 'en', 'none')]) expect(reply(raw, text), raw).toMatchObject({ reply: whole('en'), escalate: true });
     // The model answered nothing usable, or failed: the same way, never "cancel it yourself".
@@ -145,6 +146,16 @@ describe('one answer for every cancellation, change and refund', () => {
   it('names the wrong payment before the rule, and says that the rule is not for it', () => {
     const NOT = { en: /twice.*rule below does not apply/, ko: /두 번 결제된.*적용되지 않습니다/, ja: /二重の決済.*適用されません/, zh: /重复扣款.*不适用/ };
     for (const lang of LANGS) expect(WRONG_PAYMENT[lang]).toMatch(NOT[lang]);
+  });
+  it('a guest who was charged without a booking is not told that there is one, or that a mail was sent', () => {
+    const NONE = { en: /charged but have no booking, our team/, ko: /결제만 되고 예약이 없는 금액은 담당자/, ja: /ご予約がない場合は、担当者/, zh: /已扣款却没有预订，由工作人员/ };
+    const IF = { en: /^If you have a booking, /, ko: /^예약이 있으시면, /, ja: /^ご予約がある場合、/, zh: /^如果您已有预订，/ };
+    const SENT = { en: /we (?:e?mailed|sent)|your booking/i, ko: /보내 드린/, ja: /お送りした/, zh: /已发送|发给您/ };
+    for (const lang of LANGS) {
+      expect(WRONG_PAYMENT[lang]).toMatch(NONE[lang]);
+      expect(CHANGE[lang]).toMatch(IF[lang]);
+      expect(whole(lang)).not.toMatch(SENT[lang]);
+    }
   });
   it('never tells the guest to cancel, and asks for the reason', () => {
     const DO_IT = { en: /you can cancel|please cancel|do not need to wait/i, ko: /직접 취소|취소하실 수|취소해 주/, ja: /キャンセルできます|キャンセルしてください/, zh: /自行取消|请取消|可以取消/ };
@@ -184,7 +195,7 @@ describe('a hand-over that did not arrive', () => {
   });
   it('an entry with an exception goes as a whole: no "Exit 10" and no "no refund" without the rest', () => {
     expect(reply(line('partial', 'en', 'AIR-2')).undelivered).toMatch(/^I could not pass your message/);
-    expect(reply(line('partial', 'en', 'CXL-1')).undelivered).toMatch(/^I could not pass your message[^]*You can see your booking/);
+    expect(reply(line('partial', 'en', 'CXL-1')).undelivered).toMatch(/^I could not pass your message[^]*If you have a booking/);
     expect(reply(line('partial', 'en', 'CXL-1')).undelivered).not.toContain('no refund');
   });
   it('a complete answer that mentions our team loses that entry too, and gets the WhatsApp line', () => {

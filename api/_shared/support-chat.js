@@ -82,19 +82,20 @@ export const CHAT_REST = {
 // Every cancellation, change and refund gets the same reply, whatever the reason and whatever the model picked: the hand-over, then
 // WRONG_PAYMENT, the rule CXL-1 (24 hours, and the cases our team decides) and where the guest sees the booking. Nothing here reads
 // what the money was for: the reply answers "is it free to cancel?" and "I was charged twice" at once, each with its own sentence.
-// It never says "cancel it yourself": the reason may be one that our team refunds.
+// It never says "cancel it yourself": the reason may be one that our team refunds. A guest who was charged may have no booking, so no
+// sentence here says that there is one or that a mail was sent.
 const CHANGE_WORDS = /취소|환불|변경|바꾸|바꿀|바꿔|미루|미룰|연기|cancel|refund|money back|\bchang(?:e|ing)|resched|postpone|キャンセル|取り消|取消|返金|払い戻|変更|延期|退款|退钱|退錢|退订|退訂|改期|改签|更改|变更|變更|推迟/i;
 export const WRONG_PAYMENT = {
-  ko: '잘못 결제되었거나 두 번 결제된 금액은 담당자가 따로 확인합니다. 아래 취소 규칙은 그런 금액에 적용되지 않습니다.',
-  en: 'If you were charged by mistake or twice, our team checks that payment separately. The cancellation rule below does not apply to it.',
-  ja: '誤った決済や二重の決済は、担当者が個別に確認いたします。以下のキャンセル規定は、その金額には適用されません。',
-  zh: '如果是错误扣款或重复扣款，由工作人员单独核实。以下取消规则不适用于该款项。',
+  ko: '잘못 결제되었거나 두 번 결제된 금액, 결제만 되고 예약이 없는 금액은 담당자가 따로 확인합니다. 아래 취소 규칙은 그런 금액에 적용되지 않습니다.',
+  en: 'If you were charged by mistake or twice, or were charged but have no booking, our team checks that payment separately. The cancellation rule below does not apply to it.',
+  ja: '誤った決済や二重の決済、決済だけが行われてご予約がない場合は、担当者が個別に確認いたします。以下のキャンセル規定は、その金額には適用されません。',
+  zh: '如果是错误扣款、重复扣款，或已扣款却没有预订，由工作人员单独核实。以下取消规则不适用于该款项。',
 };
 export const CHANGE = {
-  ko: '예약 내용과 취소·변경 가능 여부는 마이페이지나 메일로 보내 드린 예약 관리 링크에서 보실 수 있습니다. 날씨, 항공편, 질병, 공연처럼 이유가 있으면 함께 적어 주세요.',
-  en: 'You can see your booking, and whether it can be cancelled or changed, in My Page or with the booking management link we emailed you. If there is a reason such as the weather, a flight, an illness or a concert, please tell us.',
-  ja: 'ご予約内容とキャンセル・変更の可否は、マイページまたはメールでお送りした予約管理リンクでご確認いただけます。天気、航空便、病気、公演などの理由がある場合は、あわせてお書きください。',
-  zh: '您可以在我的页面或邮件中的预订管理链接查看预订内容以及能否取消或更改。如果有天气、航班、生病或演出等原因，请一并告诉我们。',
+  ko: '예약이 있으시면, 예약 내용과 취소·변경 가능 여부를 마이페이지나 예약 확인 메일의 예약 관리 링크에서 보실 수 있습니다. 날씨, 항공편, 질병, 공연처럼 이유가 있으면 함께 적어 주세요.',
+  en: 'If you have a booking, you can see it, and whether it can be cancelled or changed, in My Page or with the booking management link in the confirmation email. If there is a reason such as the weather, a flight, an illness or a concert, please tell us.',
+  ja: 'ご予約がある場合、その内容とキャンセル・変更の可否は、マイページまたは予約確認メールの予約管理リンクでご確認いただけます。天気、航空便、病気、公演などの理由がある場合は、あわせてお書きください。',
+  zh: '如果您已有预订，可以在我的页面或预订确认邮件中的预订管理链接查看预订内容以及能否取消或更改。如果有天气、航班、生病或演出等原因，请一并告诉我们。',
 };
 /** 담당자에게 전달하지 못했을 때 손님이 보는 글. 답을 약속하지 않고 연락할 곳을 준다. */
 const CONTACT = {
