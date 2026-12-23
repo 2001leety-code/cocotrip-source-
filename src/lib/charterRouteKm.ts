@@ -24,6 +24,11 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 const validPt = (p: { lng?: number; lat?: number } | null | undefined): p is RouteCoord =>
   !!p && isNum(p.lng) && isNum(p.lat) && p.lat >= -90 && p.lat <= 90 && p.lng >= -180 && p.lng <= 180;
 
+/** 손님이 경유지를 넣었나 (플래그 OFF 면 화면에 없으니 아니다). */
+export function hasStops(state: WizardState): boolean {
+  return charterWaypointsEnabled() && !!state.waypoints && state.waypoints.length > 0;
+}
+
 /**
  * WizardState → routeCoords. 플래그 ON + 경유지 1개 이상 + origin/dest 좌표까지 있어야 반환.
  * 하나라도 없으면 null → 호출처는 기존 matrix km 경로로 폴백(무경유 예약 = 무영향).
@@ -82,7 +87,11 @@ export interface CharterRouteKmResult {
  * 결과는 견적 표시(useQuoteCalculator·resolveProductType)와 결제 body(routeCoords) 양쪽에 쓴다.
  */
 export function useCharterRouteKm(state: WizardState): CharterRouteKmResult {
-  const rc = routeCoordsFromState(state);
+  return useRouteKm(routeCoordsFromState(state));
+}
+
+/** 두 끝(과 경유지)의 실제 도로 km. null 이면 조회하지 않는다. */
+export function useRouteKm(rc: RouteCoords | null): CharterRouteKmResult {
   const key = rc ? routeCoordsSignature(rc) : null;
   const [request, setRequest] = useState({ key, coords: rc });
   const [result, setResult] = useState<{ key: string; km: number | null } | null>(null);

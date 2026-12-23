@@ -37,8 +37,8 @@ describe('PR-C airportTransferPriceKRW — region → 공항픽업 요금 SSOT l
     expect(airportTransferPriceKRW('incheon')).toBe(ATP['seoul-central'].priceKRW);
     expect(airportTransferPriceKRW('busan')).toBe(ATP['busan'].priceKRW);
     expect(airportTransferPriceKRW('jeju')).toBe(ATP['jeju-metro'].priceKRW);
-    expect(airportTransferPriceKRW('gangneung')).toBe(ATP['gangneung-sokcho'].priceKRW);
-    expect(airportTransferPriceKRW('sokcho')).toBe(ATP['gangneung-sokcho'].priceKRW);
+    expect(airportTransferPriceKRW('gangneung')).toBe(ATP['gangneung'].priceKRW);
+    expect(airportTransferPriceKRW('sokcho')).toBe(ATP['sokcho'].priceKRW);
     expect(airportTransferPriceKRW('suwon')).toBe(ATP['suwon-yongin'].priceKRW);
     expect(airportTransferPriceKRW('chuncheon')).toBe(ATP['chuncheon'].priceKRW);
   });

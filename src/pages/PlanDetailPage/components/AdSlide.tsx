@@ -13,6 +13,7 @@ import { FlightAd } from './ads/FlightAd';
 import type { AdCategory } from '@/config/promotionRules';
 import type { PlanDocument } from '../types';
 import { getPlanDetailDict } from '../types';
+import { planArrivalDate, planArrivalTime, planPax } from '@/lib/planArrivalTime';
 
 interface AdSlideProps {
   adType: AdCategory;
@@ -67,7 +68,10 @@ export function AdSlide({ adType, plan }: AdSlideProps) {
       case 'flight':
         return <FlightAd arrivalAirport={input.arrival_airport || 'ICN'} />;
       case 'airportPickup':
-        return <AirportPickupAd arrivalAirport={input.arrival_airport || 'ICN'} />;
+        return (
+          <AirportPickupAd arrivalAirport={input.arrival_airport || 'ICN'} defaultDate={planArrivalDate(input, (input.startDate as string) || '')}
+            defaultPax={planPax(input)} defaultTime={planArrivalTime(input)} />
+        );
       default:
         return null;
     }

@@ -40,6 +40,11 @@ function makeDb() {
   };
   return {
     collection: (name: string) => (name === 'pending_processor_retries' ? {
+      where: (_f: string, _op: string, statuses: string[]) => ({ limit: () => ({ get: async () => {
+        if (retryReadFails) throw new Error('14 UNAVAILABLE: retry list');
+        const docs = Object.keys(retries).filter((id) => statuses.includes(retries[id].status)).map((id) => snapOf(id, retries));
+        return { docs, forEach: (fn: (d: any) => void) => docs.forEach(fn) };
+      } }) }),
       doc: (id: string) => ({
         get: async () => { if (retryReadFails) throw new Error('14 UNAVAILABLE: retry lookup'); return snapOf(id, retries); },
         update: async (patch: Doc) => { retryUpdates.push({ id, patch }); retries[id] = { ...retries[id], ...patch }; },
@@ -109,6 +114,13 @@ describe('admin-scan-suspect-bookings — candidates', () => {
     expect(r.json.data.hint).not.toMatch(/정상 전송|No suspect/);
   });
 
+  // 운영자 확인(2026-12-24): 5~6월 예약은 모두 시험 결제 — 확인할 목록에도 정산 목록에도 올리지 않는다.
+  it('a booking made in the test period is left out of every list', async () => {
+    store['ORD-MAY'] = { ...unknownDoc, createdAt: '2026-05-20T03:00:00Z', requiresReconciliation: true };
+    const r = await call(scanHandler, 'GET');
+    expect(r.json.data).toMatchObject({ scanned: 1, candidatesCount: 0, excludedTest: 1, reconciliation: [] });
+  });
+
   it('a short scan without hitting the limit has no limit note', async () => {
     store['ORD-1'] = normal(1);
     const r = await call(scanHandler, 'GET');
@@ -154,6 +166,32 @@ describe('admin-scan-suspect-bookings — candidates', () => {
     store['ORD-NEW'] = { status: 'CONFIRMED', createdAt: new Date().toISOString(), paypalEnvironment: 'live' };
     const r = await call(scanHandler, 'GET');
     expect(r.json.data).toMatchObject({ candidatesCount: 0, excludedTest: 1, excludedPending: 1 });
+  });
+});
+
+describe('stuck post-payment steps (2026-12-24): which bookings the ops center count means', () => {
+  it('lists manual and orphaned held retries with the booking, marks tests and missing bookings; a fresh held one is not stuck', async () => {
+    store = { 'O-1': { ...normal(1), tourDate: '2026-08-01' }, 'TEST-2': normal(2) };
+    retries = {
+      'O-1': { status: 'manual-intervention', updatedAt: Date.parse('2026-08-02T00:00:00Z') },
+      'TEST-2': { status: 'permanent-failure', updatedAt: 1 },
+      'O-gone': { status: 'held', updatedAt: Date.now() - 24 * HOUR },
+      'O-new': { status: 'held', updatedAt: Date.now() },
+      'O-done': { status: 'done', updatedAt: 1 },
+    };
+    const { json: r } = await call(scanHandler, 'GET');
+    expect(r.data.stuckRetries.map((s: Doc) => s.bookingId)).toEqual(['O-1', 'TEST-2', 'O-gone']);
+    expect(r.data.stuckRetries[0]).toMatchObject({ bookingFound: true, bookingStatus: 'CONFIRMED', tourDate: '2026-08-01', updatedAt: '2026-08-02T00:00:00.000Z', isTest: false });
+    expect(r.data.stuckRetries[1].isTest).toBe(true);
+    expect(r.data.stuckRetries[2].bookingFound).toBe(false);
+  });
+
+  it('a failed read is null, not an empty list, and the scan itself still answers', async () => {
+    store = { 'O-1': normal(1) };
+    retryReadFails = true;
+    const { statusCode, json: r } = await call(scanHandler, 'GET');
+    expect(statusCode).toBe(200);
+    expect(r.data.stuckRetries).toBeNull();
   });
 });
 
@@ -339,5 +377,42 @@ describe('admin-replay-booking-notifications — single replay', () => {
     store['ORD-EST'] = { ...failedDoc, productType: 'charter_custom_estimate' };
     await call(replayHandler, 'POST', { bookingId: 'ORD-EST' });
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ orderID: 'ORD-EST', requiresReconciliation: true });
+  });
+});
+
+describe('past trips (2026-12-23): a resend would mail a guest who already travelled', () => {
+  const ymd = (days: number) => new Date(Date.now() + 9 * HOUR + days * 24 * HOUR).toISOString().slice(0, 10);
+  const past = { ...failedDoc, tourDate: ymd(-60) };
+
+  it('single replay → 409 PAST_TRIP, processor not called; batch skips it and lists it as pastTrip', async () => {
+    store.PAST = past;
+    const one = await call(replayHandler, 'POST', { bookingId: 'PAST' });
+    expect(one.statusCode).toBe(409);
+    expect(one.json).toMatchObject({ ok: false, code: 'PAST_TRIP' });
+    const all = await call(scanHandler, 'POST', { dryRun: false });
+    expect(all.json.data).toMatchObject({ replayed: 0, failed: 0, pastTripCount: 1, failedCount: 0 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('the trip date moved into the past only in the latest document → still not mailed by the batch', async () => {
+    store.MOVED = { ...failedDoc, tourDate: ymd(3) };
+    fresh.MOVED = past;
+    const all = await call(scanHandler, 'POST', { dryRun: false });
+    expect(all.json.data).toMatchObject({ replayed: 0, failed: 0 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('still allowed: upcoming, a multi-day trip that may be under way, its known last day today, no date, and mail already done', async () => {
+    store.NEXT = { ...failedDoc, tourDate: ymd(1) };
+    store.LONG = { ...failedDoc, productType: 'charter_multiday', tourDate: ymd(-5) };
+    store.TODAY = { ...failedDoc, tourDate: ymd(0) };
+    store.LAST = { ...failedDoc, tourDate: ymd(-20), tourEndDate: ymd(0) };
+    store.NODATE = { ...failedDoc, tourDate: '' };
+    store.SHEET = { ...normal(5), sheetsAppendedAt: undefined, sheetsAppendedAtState: undefined, tourDate: ymd(-60) };
+    for (const id of Object.keys(store)) expect((await call(replayHandler, 'POST', { bookingId: id })).statusCode, id).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    // 하루짜리는 끝날 칸이 없어도 다음 날부터 막는다.
+    store = { ENDED: { ...failedDoc, tourDate: ymd(-3), tourEndDate: ymd(-1) }, DAYTOUR: { ...failedDoc, tourDate: ymd(-1) } };
+    for (const id of Object.keys(store)) expect((await call(replayHandler, 'POST', { bookingId: id })).statusCode, id).toBe(409);
   });
 });

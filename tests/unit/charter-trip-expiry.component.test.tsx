@@ -9,8 +9,8 @@ import en from '../../src/i18n/locales/en.json';
 import { INITIAL_WIZARD_STATE } from '../../src/components/charter/types';
 import type { WizardState } from '../../src/components/charter/types';
 
-type Returning = { values: { state: WizardState; manualKm: number | null }; step: number; ts: number } | null;
-type WizardProps = { returning: Returning; onExpire: () => void; onComplete: (s: WizardState, c: undefined, km: number | null, at: number) => void };
+type Returning = { values: { state: WizardState }; step: number; ts: number } | null;
+type WizardProps = { returning: Returning; onExpire: () => void; onComplete: (s: WizardState, c: undefined, at: number) => void };
 const wizard = vi.hoisted(() => ({ props: null as unknown }));
 const account = vi.hoisted(() => ({ user: null as { email: string } | null, signOutUser: vi.fn() }));
 const empty = vi.hoisted(() => () => null);
@@ -21,7 +21,7 @@ vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: account.user }) }));
 vi.mock('@/lib/firebase-auth', () => ({ signOutUser: account.signOutUser }));
 vi.mock('@/hooks/usePageMeta', () => ({ usePageMeta: () => {} }));
 vi.mock('@/hooks/useQuoteCalculator', () => ({ useQuoteCalculator: () => ({ quote: null }) }));
-vi.mock('@/lib/charterRouteKm', () => ({ useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }) }));
+vi.mock('@/lib/charterRouteKm', async (original) => ({ ...(await original<object>()), useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }) }));
 vi.mock('@/sections/Header', () => ({ Header: empty }));
 vi.mock('@/sections/Footer', () => ({ Footer: empty }));
 vi.mock('@/components/CharterIntroModal', () => ({ CharterIntroModal: empty }));
@@ -55,7 +55,7 @@ const clickPayPal = () => { screen.getByTitle('PayPal').focus(); fireEvent(windo
 /** 마지막으로 손댄 지 23시간 55분 된 여정으로 결제 화면을 연다. */
 async function openPayment(minutesAgo = 24 * 60 - 5) {
   render(<MemoryRouter initialEntries={['/charter']}><CharterNewPage /></MemoryRouter>);
-  act(() => props().onComplete(TRIP, undefined, null, Date.now() - minutesAgo * MIN));
+  act(() => props().onComplete(TRIP, undefined, Date.now() - minutesAgo * MIN));
   await screen.findByRole('button', { name: 'Pay' });
 }
 

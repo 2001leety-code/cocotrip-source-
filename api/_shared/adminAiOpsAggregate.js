@@ -340,6 +340,13 @@ export function normalizeDecision(id, raw = {}, nowMs = Date.now()) {
   };
 }
 
+/** 사람이 봐야 하는 재시도 — 멈춘 held(방금 만든 것은 제외)와 수동 확인. */
+export function isStuckRetry(doc, nowMs = Date.now()) {
+  const status = lower(doc.status);
+  if (status === 'manual-intervention' || status === 'permanent-failure') return true;
+  return status === 'held' && nowMs - toMillis(doc.updatedAt) > HELD_ORPHAN_AGE_MS;
+}
+
 export function retryQueueHealth(key, label, docs, sourceAvailable = true, nowMs = Date.now()) {
   if (!sourceAvailable) {
     return {
@@ -362,8 +369,7 @@ export function retryQueueHealth(key, label, docs, sourceAvailable = true, nowMs
   for (const doc of docs) {
     const status = lower(doc.status);
     if (status === 'pending') pending += 1;
-    else if (status === 'manual-intervention' || status === 'permanent-failure') manual += 1;
-    else if (status === 'held' && nowMs - toMillis(doc.updatedAt) > HELD_ORPHAN_AGE_MS) held += 1;
+    else if (isStuckRetry(doc, nowMs)) { if (status === 'held') held += 1; else manual += 1; }
   }
   return {
     key,

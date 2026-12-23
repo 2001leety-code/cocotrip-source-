@@ -102,9 +102,8 @@ describe('plan page booking card sells Staria packages', () => {
   });
   it('8 guests are sent to the charter page with their number, and cannot pay the Staria price', () => {
     const view = card(8);
-    expect(view.container.textContent).not.toContain('₩'); // 고르기 전에도 스타리아 1대 값을 보이지 않는다
-    expect(screen.getByTestId('inline-sprinter-note')).toBeTruthy();
-    fireEvent.click(screen.getByText('Seoul'));
+    expect(view.container.textContent).not.toContain('₩'); // 스타리아 1대 값을 보이지 않는다
+    expect(screen.queryByText('Seoul')).toBeNull();
     expect(screen.queryByText('Proceed to Payment')).toBeNull();
     expect(screen.getByText('See the Sprinter price').getAttribute('href')).toBe('/charter?pax=8');
   });

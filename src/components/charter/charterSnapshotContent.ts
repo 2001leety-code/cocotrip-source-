@@ -31,7 +31,7 @@ function withoutGuestDetails(state: WizardState): WizardState {
 }
 
 /** 저장본의 values. stopsRemoved = 경유지를 뺐는데 손님이 아직 3단계에서 다시 보지 않았다 → 다시 넣으라고 알린다. */
-export interface CharterSnapshotValues { state: WizardState; manualKm: number | null; stopsRemoved?: boolean }
+export interface CharterSnapshotValues { state: WizardState; stopsRemoved?: boolean }
 
 const TYPED_ORIGIN = ['originCustom', 'originLat', 'originLng', 'originAddress', 'originName', 'originCategory'] as const;
 const TYPED_DEST = ['destinationCustom', 'destLat', 'destLng', 'destAddress', 'destName', 'destCategory'] as const;
@@ -40,9 +40,9 @@ const TYPED_DEST = ['destinationCustom', 'destLat', 'destLng', 'destAddress', 'd
  * 저장본에 남길 것. 옛 저장본을 읽을 때도 쓴다.
  *   손님이 주소로 찾은 출발·도착지와 경유지는 집·호텔 주소라 손님 정보다 → 이름·주소·좌표를 함께 뺀다. 공항·권역 카드로 고른 곳은 남긴다.
  *   뺀 곳은 다시 골라야 하므로 이어 갈 단계를 그 앞으로 당긴다(출발지 1, 도착지·경유지 3). 당기지 않으면 출발지 없이,
- *   또는 경유지가 빠진 값으로 결제까지 간다. 손으로 넣은 거리도 그 두 곳 사이의 거리라 같이 버린다.
+ *   또는 경유지가 빠진 값으로 결제까지 간다.
  */
-export function charterDraft(state: WizardState, manualKm: number | null, step: number, stopsRemoved = false): CharterSnapshotValues & { step: number } {
+export function charterDraft(state: WizardState, step: number, stopsRemoved = false): CharterSnapshotValues & { step: number } {
   const kept = withoutGuestDetails(state);
   const filled = (k: keyof WizardState) => kept[k] === 0 || !!kept[k];
   const typedOrigin = kept.origin === 'CUSTOM' || TYPED_ORIGIN.some(filled);
@@ -65,7 +65,6 @@ export function charterDraft(state: WizardState, manualKm: number | null, step: 
   for (const k of [...TYPED_ORIGIN, ...TYPED_DEST, 'destinationCustomMatched', 'waypoints'] as const) delete kept[k];
   return {
     state: kept,
-    manualKm: typedOrigin || typedDest ? null : manualKm,
     ...(askStops ? { stopsRemoved: true } : {}),
     step: typedOrigin ? 1 : typedDest || askStops || goneCard ? Math.min(step, 3) : step,
   };
@@ -97,11 +96,9 @@ function sameValue(a: unknown, b: unknown): boolean {
  */
 export function hasCharterChoices(
   state: WizardState | null | undefined,
-  manualKm: number | null | undefined,
   start: WizardState = INITIAL_WIZARD_STATE,
 ): boolean {
   if (!state) return false;
-  if (manualKm) return true;
   const now = state as unknown as Record<string, unknown>;
   const before = start as unknown as Record<string, unknown>;
   // 빈 칸은 고른 것이 아니다 — 칸이 몇 개 없던 옛 저장본({ paxCount: 2 }뿐)도 창 없이 넘어간다.

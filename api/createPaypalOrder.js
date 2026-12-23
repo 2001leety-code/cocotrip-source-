@@ -13,6 +13,7 @@ import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { isPastCutoff, getCutoffHours } from './_shared/booking-cutoff.js';
 import { isOldNamiOrder, oldNamiPageText } from './_shared/old-nami-page.js';
 import { isClosedDay } from './_shared/closed-days.js';
+import { blockedTripStart } from './_shared/day-blocks.js';
 import { checkAiPlannerCouponPolicy, isAiPlannerProduct } from './_shared/ai-planner-policy.js';
 import { checkPlannerOrderInput, normalizePrepayInput, loadPrepayFoodIndex, prepaySnapshotFields, isPrepayCheckedProduct } from './_shared/prepay-coverage.js';
 import { acquireSlotLock, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
@@ -352,6 +353,13 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(_err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE')));
     }
 
+    // 운영 달력에서 전체 마감한 날 — 투어와 차터 모두 팔지 않는다(디지털 상품은 날짜를 타지 않는다).
+    if (!isAiPlanner && await blockedTripStart(initAdminDb('createPaypalOrder-day-blocks'), { dateStart, bookingDate: body.bookingDate, dateEnd, durationDays })) {
+      console.warn('[createPaypalOrder] blocked day refused:', { productType, dateStart, dateEnd });
+      res.writeHead(410, JSON_CORS);
+      return res.end(JSON.stringify(_err('We are not taking bookings for that date. Please pick another day.', 'DATE_UNAVAILABLE')));
+    }
+
     // P314 (2026-05-30): sandbox e2e 토글. resolveIsSandbox 이중 가드 (VERCEL_ENV !==
     // 'production' AND PAYPAL_ENV==='sandbox') → prod 는 무조건 LIVE. preview 배포에서만
     // sandbox order 생성 가능 (가짜 미국 buyer e2e). TEST- prefix 우회와는 별개 — 그건
@@ -374,11 +382,13 @@ export default async function handler(req, res) {
     //   → 기존 matrix km 경로 그대로(무경유 예약 = 무영향). 플래그 OFF = 항상 기존 동작.
     const waypointsEnabled = featureEnabled(process.env.FEATURE_CHARTER_WAYPOINTS);
     let routeKm = null;
+    let routeEnds = null; // 그 경로의 출발·도착 좌표 — 서울 출발·도착의 먼 길 요금을 화면과 똑같이 고른다
     if (waypointsEnabled && (productType === 'charter_multiday' || productType === 'charter_transfer')) {
       const coords = extractRouteCoords(body);
       if (coords) {
         const route = await fetchTmapCarRouteKm(coords.origin, coords.dest, coords.waypoints);
         routeKm = route && route.km > 0 ? route.km : null;
+        routeEnds = coords;
         if (routeKm == null) {
           console.warn('[createPaypalOrder] charter waypoint route km unavailable — 결제 차단(표시가==청구가)');
           res.writeHead(502, JSON_CORS);
@@ -401,7 +411,7 @@ export default async function handler(req, res) {
       // 도시간 transfer — backend SSOT 재계산(matrix km, client 불신). 플래그 OFF 기본.
       // 2026-06-06 어드민 조종석: 마진가드는 런타임 토글(admin-runtime-flags) 우선. fail-safe → OFF.
       const _rtFlags = await getRuntimeFlags(initAdminDb('createPaypalOrder-rtflags'));
-      krwAmount = resolveTransferCheckoutKrw(SPEC, body, featureEnabled(process.env.FEATURE_TRANSFER_CHECKOUT), { marginGuardEnabled: _rtFlags.transfer_margin_guard_enabled, discountV2, routeKm });
+      krwAmount = resolveTransferCheckoutKrw(SPEC, body, featureEnabled(process.env.FEATURE_TRANSFER_CHECKOUT), { marginGuardEnabled: _rtFlags.transfer_margin_guard_enabled, discountV2, routeKm, routeEnds });
     } else if (isCustomEstimateProduct(productType)) {
       // charter_custom_estimate = zone-fallback 추정가 즉시결제(운영자 사후 WhatsApp 확정+정산).
       //
@@ -487,7 +497,7 @@ export default async function handler(req, res) {
       if (productType === 'charter_multiday') {
         listBaseKrw = multiDayListBaseKrw(SPEC, body, featureEnabled(process.env.FEATURE_MULTIDAY_CHECKOUT), { routeKm }) ?? krwAmount;
       } else if (productType === 'charter_transfer') {
-        listBaseKrw = transferListBaseKrw(SPEC, body, featureEnabled(process.env.FEATURE_TRANSFER_CHECKOUT), { discountV2, routeKm }) ?? krwAmount;
+        listBaseKrw = transferListBaseKrw(SPEC, body, featureEnabled(process.env.FEATURE_TRANSFER_CHECKOUT), { discountV2, routeKm, routeEnds }) ?? krwAmount;
       }
     }
 
@@ -723,6 +733,8 @@ export default async function handler(req, res) {
         durationDays: durationDays || null,
         dateStart: dateStart || null,
         dateEnd: dateEnd || null,
+        // 청구 직전에 운영 달력을 다시 볼 날짜(시간대 예약은 dateStart 없이 이 칸만 올 수 있다).
+        bookingDate: typeof body.bookingDate === 'string' ? body.bookingDate.slice(0, 10) || null : null,
         // 🔴 P0-2: 추정가 정산조건 동의 근거(동의 여부·정책 버전·**서버 시각**). 이 스냅샷이
         //   결제 provenance 의 단일 근거이므로, 동의도 같은 문서에 남긴다.
         estimateConsent: estimateConsentRecord,

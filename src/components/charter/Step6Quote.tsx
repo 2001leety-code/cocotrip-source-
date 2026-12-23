@@ -14,6 +14,7 @@ import { getWizardI18n } from './wizard-i18n';
 import { MAX_CHARTER_DAYS, charterAddonLabel, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
 import { getCutoffHours } from '@/lib/bookingCutoff';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
+import { routeCoordsFromState } from '@/lib/charterRouteKm';
 
 interface Props {
   quote: QuoteBreakdown | null;
@@ -112,7 +113,7 @@ export function Step6Quote({ quote, state, routeKm, language = 'en' }: Props) {
   if (state) {
     const tf = resolveProductType(state, { routeKm });
     if (tf.productType === 'charter_transfer' && tf.payable && tf.originKey && tf.destKey) {
-      return <TransferReceipt originKey={tf.originKey} destKey={tf.destKey} tripType={tf.tripType ?? 'oneway'} vehicle={tourVehicle ?? 'staria'} routeKm={routeKm} options={withDerivedNight(state.options, state.pickupTime)} sameDayNotice={sameDayNotice} language={language} />;
+      return <TransferReceipt originKey={tf.originKey} destKey={tf.destKey} tripType={tf.tripType ?? 'oneway'} vehicle={tourVehicle ?? 'staria'} routeKm={routeKm} routeEnds={routeCoordsFromState(state)} options={withDerivedNight(state.options, state.pickupTime)} sameDayNotice={sameDayNotice} language={language} />;
     }
   }
 
@@ -232,7 +233,7 @@ export function Step6Quote({ quote, state, routeKm, language = 'en' }: Props) {
 
       {quote.distanceKm && (
         <p className="text-xs text-white/55">
-          {i18n.onewayLabel}: {quote.distanceKm}km · ~{quote.durationHours}h · source: {quote.source}
+          {i18n.onewayLabel}: {quote.distanceKm}km{quote.durationHours ? ` · ~${quote.durationHours}h` : ''} · source: {quote.source}
         </p>
       )}
 

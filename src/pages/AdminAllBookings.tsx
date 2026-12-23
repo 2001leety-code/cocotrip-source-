@@ -94,6 +94,8 @@ function statusBadge(status: string) {
     CONFIRMED: { label: '결제완료', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
     confirmed: { label: '확정', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
     REFUNDED: { label: '환불완료', className: 'bg-rose-500/15 text-rose-300 border-rose-500/40' },
+    cancelled: { label: '취소', className: 'bg-white/[0.05] text-white/55 border-white/[0.15]' },
+    completed: { label: '이용 끝', className: 'bg-sky-500/15 text-sky-300 border-sky-500/40' },
     CANCELED: { label: '취소', className: 'bg-white/[0.05] text-white/55 border-white/[0.15]' },
   };
   if (!status) return null;

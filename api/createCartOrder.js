@@ -16,6 +16,7 @@ import { getRuntimeFlags } from './_shared/runtime-flags.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { isOldNamiCartLine, oldNamiCartText } from './_shared/old-nami-page.js';
 import { isClosedDay } from './_shared/closed-days.js';
+import { blockedTripStart } from './_shared/day-blocks.js';
 import { computeCartTotalKrw, resolveLineItemKrw } from './_shared/resolve-line-item.js';
 import { cartPriceChanged, storedLineUSD, REFRESH_FOR_NEW_PRICE } from './_shared/cart-price-check.js';
 import { READD_OLD_TOUR } from './_shared/day-tour-cards.js';
@@ -139,6 +140,13 @@ export default async function handler(req, res) {
     if (closedIndex >= 0) {
       res.writeHead(410, JSON_CORS);
       return res.end(JSON.stringify({ ..._err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE'), itemIndex: closedIndex }));
+    }
+    // 운영 달력에서 전체 마감한 날 — 단건과 같은 달력(day-blocks.js).
+    const dayBlocksDb = initAdminDb('createCartOrder-day-blocks');
+    for (const [i, line] of computed.lines.entries()) {
+      if (!(await blockedTripStart(dayBlocksDb, line.booking))) continue;
+      res.writeHead(410, JSON_CORS);
+      return res.end(JSON.stringify({ ..._err('We are not taking bookings for that date. Please pick another day.', 'DATE_UNAVAILABLE'), itemIndex: i }));
     }
 
     // 🔴 2026-08-08 투어 슬롯 정원 pre-lock (단건 createPaypalOrder 의 형제 경로).

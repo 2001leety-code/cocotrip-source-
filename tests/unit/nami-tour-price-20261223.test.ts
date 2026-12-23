@@ -30,7 +30,7 @@ import { customerServiceLabel } from '../../api/_shared/customer-labels.js';
 import { getCutoffHours } from '../../api/_shared/booking-cutoff.js';
 import { isCharterExtrasProduct } from '../../api/_shared/charter-extras.js';
 import { detectPlanTourKey, resolveInquiryQuoteByTourKey } from '../../api/_shared/inquiry-quote.js';
-import { quoteQuickBook } from '../../api/_shared/quick-book-form.js';
+import { tableFare } from '../../api/_shared/quick-book-form.js';
 import { loadDraftEntries } from '../../api/_shared/support-manual-draft.js';
 import { MANUAL_HANDOFF } from '../../api/_shared/support-manual.js';
 import { evaluateRefundPolicy } from '../../api/_refund-policy.js';
@@ -133,17 +133,17 @@ describe('다른 상품은 그대로', () => {
   });
   it('공항 이동과 콤보', () => {
     const before: Record<string, number> = {
-      airport_seoul_central: 124_800, airport_seoul_gangnam: 145_600, airport_suwon_yongin: 150_000, airport_gapyeong_nami: 208_000,
-      airport_chuncheon: 220_000, airport_pyeongchang_yongpyong: 332_800, airport_gangneung_sokcho: 364_000, airport_busan: 660_000,
-      airport_busan_metro: 77_000, airport_gimpo_seoul_central: 90_000, airport_gimpo_seoul_gangnam: 100_000, airport_jeju_metro: 72_800,
-      combo_airport_seoul: 427_320, combo_airport_nami: 421_200, combo_airport_dmz: 421_200, combo_airport_gangwon: 505_440, combo_airport_busan: 546_060,
+      airport_seoul_central: 131_000, airport_seoul_gangnam: 145_600, airport_suwon_yongin: 150_000, airport_gapyeong_nami: 208_000,
+      airport_chuncheon: 220_000, airport_pyeongchang_yongpyong: 340_000, airport_sokcho: 380_000, airport_gangneung: 410_000, airport_busan: 660_000,
+      airport_busan_metro: 77_000, airport_gimpo_seoul_central: 107_000, airport_gimpo_seoul_gangnam: 117_000, airport_jeju_metro: 72_800,
+      combo_airport_seoul: 432_900, combo_airport_nami: 426_780, combo_airport_dmz: 426_780, combo_airport_gangwon: 511_020, combo_airport_busan: 551_950,
     };
     for (const [product, krw] of Object.entries(before)) expect(resolveKrwAmount(spec, product, 2, 1), product).toBe(krw);
   });
   it('문의 견적·빠른 예약·플랜 추천은 새 상품을 모르고, 남이섬이 적힌 글은 전처럼 서울 근교 차터 값이다', () => {
     expect(resolveInquiryQuoteByTourKey('nami-chuncheon', spec)).toEqual({ ok: false, code: 'INVALID_QUOTE_KEY' });
     expect(detectPlanTourKey({ days: [{ stops: [{ name_en: 'Nami Island' }] }] }, spec)).toBe('seoul-suburb');
-    const quick = quoteQuickBook({ service: 'day_tour', from: '명동', to: '남이섬', date: '2030-01-05', time: '09:00', vehicle: 'staria_9', adultCount: 2, childCount: 0, options: [], notes: '' } as never, spec);
+    const quick = tableFare({ service: 'day_tour', from: '명동', to: '남이섬', date: '2030-01-05', time: '09:00', vehicle: 'staria_9', adultCount: 2, childCount: 0, options: [], notes: '' } as never, spec);
     expect(quick).toMatchObject({ krw: 343_200 });
   });
 });
@@ -249,7 +249,7 @@ describe('값이 바뀌기 전에 열어 둔 화면과 장바구니 (Astra 2026-
     expect(read('src/components/tours/TourBookingDialog.tsx')).toContain('tourPage={tour.id}');
     expect(read('src/components/PayPalBookingButton.tsx')).toContain('...(tourPage ? { tourPage } : {})');
     // 차터 화면이 차량을 빼먹으면 옛 투어 화면으로 잘못 거절된다.
-    expect(read('src/pages/CharterNewPage.tsx')).toMatch(/vehicle=\{state\.vehicle \?\? 'staria'\}/);
+    expect(read('src/pages/CharterNewPage.tsx')).toContain(`vehicle={state.vehicle ${'?'.repeat(2)} 'staria'}`);
     expect(read('src/pages/CharterPage.tsx')).toContain('vehicle={vehicle}');
   });
   it('현장 요금은 가격표와 일정표가 같고, 네 언어 모두 "현장 추가 비용 0"이라고 하지 않는다', () => {

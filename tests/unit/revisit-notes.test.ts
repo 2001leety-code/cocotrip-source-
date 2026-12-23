@@ -84,14 +84,14 @@ describe('public projection (viewer language)', () => {
   const stopOf = (o: unknown) => (o as { itinerary: { days: Array<{ stops: Stop[] }> } }).itinerary.days[1].stops[0];
   it('keeps revisit: true and shows the note in the viewer language (no stored-language note left)', () => {
     const en = projectPublicPlan(stored(), { language: 'en' });
-    expect(stopOf(en)).toMatchObject({ revisit: true, revisit_note: REVISIT_NOTE.en, tip: `Try the curry. ${REVISIT_NOTE.en}` });
+    expect(stopOf(en)).toMatchObject({ revisit: true, revisit_note: REVISIT_NOTE.en, tip: REVISIT_NOTE.en }); // 저장된 팁은 싣지 않는다(2026-12-24)
     expect(JSON.stringify(en)).not.toContain(REVISIT_NOTE.ko);
   });
   it('re-projection is idempotent per language and switches cleanly (shared-view language switch)', () => {
     const en = projectPublicPlan(stored(), { language: 'en' });
     expect(projectPublicPlan(en, { language: 'en' })).toEqual(en);
     const zh = projectPublicPlan(en, { language: 'zh' });
-    expect(stopOf(zh).tip).toBe(`Try the curry. ${REVISIT_NOTE.zh}`);
+    expect(stopOf(zh).tip).toBe(REVISIT_NOTE.zh);
   });
   it('a stop without revisit gets no note', () => {
     const out = projectPublicPlan({ id: 'y', isPublic: true, input: {}, itinerary: plan({ revisit: undefined }) }, { language: 'en' });
@@ -156,7 +156,7 @@ describe('modify API and translation wiring', () => {
     applyRevisitNotes(p, { language: 'en' });
     expect(second(p).tip).toBe(`Old curry note. ${REVISIT_NOTE.en}`);
     const out = projectPublicPlan({ id: 'z', isPublic: true, input: {}, itinerary: plan({ tip: '', [legacyField]: 'Old curry note.' }) }, { language: 'ja' });
-    expect((out as { itinerary: { days: Array<{ stops: Stop[] }> } }).itinerary.days[1].stops[0].tip).toBe(`Old curry note. ${REVISIT_NOTE.ja}`);
+    expect((out as { itinerary: { days: Array<{ stops: Stop[] }> } }).itinerary.days[1].stops[0].tip).toBe(REVISIT_NOTE.ja);
   });
   it('avoid list: pool {A,B} with B excluded and A revisited on another day — gate, score and background ctx agree (0 duplicates)', () => {
     const B = { ...A, name: '합성B', nameEn: '합성B EN' };

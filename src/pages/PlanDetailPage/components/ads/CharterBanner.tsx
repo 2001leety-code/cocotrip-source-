@@ -14,6 +14,7 @@ import { Car } from 'lucide-react';
 import { charterTourKeysForRegion, detectCharterRecommendation } from '@/data/charterPricing';
 import { useLanguage } from '@/hooks/useLanguage';
 import { STARIA_GUEST_CAP } from '@/lib/passengerCap.js';
+import { planPax } from '@/lib/planArrivalTime';
 import { getPlanDetailDict, type PlanDay, type PlanDocument } from '../../types';
 import { CharterInquireModal } from './CharterInquireModal';
 
@@ -92,7 +93,7 @@ export function CharterBanner({ days, plan }: CharterBannerProps) {
     ? { preferHighestPrice: true }
     : { allowedTourKeys, preferHighestPrice: true });
   if (!detection.recommended) return null;
-  const pax = Number(input.adults || input.pax) || 0;
+  const pax = planPax(input);
   // 값이 하나일 때만 값을 보인다. 곳마다 나뉜 투어(강원·스키·경주/전주)와 스타리아 1대에 못 타는 8명부터는 예약 화면에서 고른다(2026-12-24).
   const pricing = pax > STARIA_GUEST_CAP ? null : detection.pricing;
 
@@ -101,7 +102,7 @@ export function CharterBanner({ days, plan }: CharterBannerProps) {
   const waUrl = pricing
     ? `https://wa.me/821087140611?text=${encodeURIComponent(buildWhatsappPrefill({ planId, tourLabel, pricing, days, plan }))}`
     : '';
-  const chooseUrl = `/charter?from=planDetail&service=day_tour${pax > 0 ? `&pax=${pax}` : ''}`;
+  const chooseUrl = `/charter?from=planDetail&service=day_tour&pax=${pax}`;
 
   return (
     <div className="mb-6 rounded-2xl overflow-hidden border border-cyan-500/25 plan-part" style={{ background: 'var(--plan-part-card, linear-gradient(135deg, rgba(6,182,212,0.08), rgba(59,130,246,0.05)))' }}>

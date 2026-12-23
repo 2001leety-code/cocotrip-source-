@@ -124,7 +124,7 @@ it('member cart: owner-bound create → capture → replay shows read-only confi
   times.forEach((t, i) => {
     const mine = rows.filter(r => r.displayPickupTime === t);
     expect(mine).toHaveLength(1);
-    expect(mine[0]).toMatchObject({ id: `${ORDER}__L${i}`, status: 'CONFIRMED', amountKRW: 169760, cartReadOnly: true, canRefund: false, canModify: false });
+    expect(mine[0]).toMatchObject({ id: `${ORDER}__L${i}`, status: 'CONFIRMED', amountKRW: 177200, cartReadOnly: true, canRefund: false, canModify: false });
     expect(`${mine[0].displayPickupTime} KST`).toBe(rides[i].ride.time);
     expect(mine[0].airport).toEqual(BAGS_T2);
     // 완료 화면 터미널 = 저장된 터미널(한 번만).

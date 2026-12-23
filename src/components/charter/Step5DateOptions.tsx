@@ -36,6 +36,7 @@ import {
   getCutoffHours, isPastCutoff, earliestPickupTimeToday, todayKstISO,
 } from '@/lib/bookingCutoff';
 import { accessNote, closedDayNote, isClosedDay } from '../../../api/_shared/closed-days.js';
+import { BLOCKED_DAY_NOTE } from '@/lib/dayBlocks';
 
 /**
  * "YYYY-MM-DD" 다음 날. 오늘이 통째로 마감됐을 때 date input 의 min 을 미는 데 쓴다.
@@ -61,6 +62,8 @@ interface Props {
   //   quote: 표시가(파생)·요약 표기용. termsAgreed: 약관 SSOT 단일 상태(wizard) — BookingInfoForm 단일 동의와 동기.
   //   footerSlot: optional — SMS 본인인증 제거(2026-06-30) 후 wizard 는 미전달. BookingInfoForm 하단 slot 으로 통과.
   quote?: QuoteBreakdown | null;
+  /** 운영 달력에서 전체 마감한 날을 골랐다(진행은 CharterWizard.canAdvance 가 막는다). */
+  dayBlocked?: boolean;
   footerSlot?: ReactNode;
   termsAgreed?: boolean;
   onTermsChange?: (agreed: boolean) => void;
@@ -72,7 +75,7 @@ interface Props {
   onGuardianChange?: (g: GuardianConsent) => void;
 }
 
-export function Step5DateOptions({ state, patch, language = 'en', quote, footerSlot, termsAgreed, onTermsChange, onMarketingChange, guardian, onGuardianChange }: Props) {
+export function Step5DateOptions({ state, patch, language = 'en', quote, dayBlocked = false, footerSlot, termsAgreed, onTermsChange, onMarketingChange, guardian, onGuardianChange }: Props) {
   const i18n = getWizardI18n(language);
   // 2026-10-19: 날짜·픽업시각·복귀일 input 의 접근성 이름 — 보이는 Label(<p>)을 aria-labelledby 로 연결.
   const startDateLabelId = useId();
@@ -332,6 +335,14 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
         <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200 flex items-start gap-2">
           <span className="text-base leading-none">⛔</span>
           <span>{i18n.bookingClosedMessage(cutoffHours)}</span>
+        </div>
+      )}
+
+      {dayBlocked && (
+        <div data-testid="charter-blocked-day-note" role="alert"
+          className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200 flex items-start gap-2">
+          <span className="text-base leading-none" aria-hidden="true">⛔</span>
+          <span>{BLOCKED_DAY_NOTE[langCode]}</span>
         </div>
       )}
 

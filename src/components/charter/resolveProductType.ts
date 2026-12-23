@@ -3,7 +3,9 @@
 import { AIRPORT_TRANSFER_PRICES, DAILY_TOUR_PRICES, CAPTAIN_PREMIUM_KRW, dayTourVehicleKrw } from '@/data/charterPricing';
 import { calcMultiDayCharterKrw, lookupMatrixKm } from '@/lib/multidayQuote';
 import { calcTourQuote, captainPremiumKrwFor as tourCaptainPremiumKrwFor } from '@/lib/tourQuote';
-import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
+import { calcTransferQuote, curatedStariaKRW, stopsStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
+import { fareDestKey } from '@/lib/charterFare';
+import { hasStops, routeCoordsFromState } from '@/lib/charterRouteKm';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { MAX_CHARTER_DAYS, charterExtrasKrw, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
 import { normalizeDestinationToMatrixKey } from './destinationKeyMap';
@@ -40,6 +42,7 @@ const VEHICLE_MULTIPLIER: Record<string, number> = {
 
 // 매트릭스 도착 키 정규화 — destinationKey('CUSTOM' 제외) → destinationCustomMatched → 자유입력 정규화.
 function resolveDestMatrixKey(state: WizardState): string | null {
+  if (state.service === 'transfer') return fareDestKey(state);
   if (state.destinationKey && state.destinationKey !== 'CUSTOM') return state.destinationKey;
   if (state.destinationCustomMatched) return state.destinationCustomMatched;
   if (state.destinationCustom) return normalizeDestinationToMatrixKey(state.destinationCustom);
@@ -153,13 +156,15 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
     if (vehicle === 'bus') {
       return { productType: null, priceKRW: null, passengers: pax, payable: false, reason: 'Bus 별도 견적 (협의)' };
     }
-    if (TRANSFER_CHECKOUT_ON && (vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter')) {
+    // 경유지가 있는데 그 길을 못 쟀으면 결제하지 않는다 — 곧장 가는 값으로 결제됐다.
+    const stopsUnmeasured = routeKm == null && hasStops(state);
+    if (TRANSFER_CHECKOUT_ON && !stopsUnmeasured && (vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter')) {
       const originKey = state.origin && state.origin !== 'CUSTOM' ? state.origin : null;
       const destKey = resolveDestMatrixKey(state);
       // 2026-06-05 통일: curatedKRW = 매트릭스 priceKRW ‖ 4-tier(km)+톨 (백 charter-transfer-price 와 동일).
-      // 경유지 시(routeKm): zone 직선 priceKRW 대신 4-tier(경로km) — 백 resolveTransferCheckoutKrw hasRoute 와 동일.
+      // 경유지 시(routeKm): zone 직선 priceKRW 대신 경로 km 요금 — 백 resolveTransferCheckoutKrw hasRoute 와 동일.
       const curatedKRW = routeKm != null
-        ? fourTierStariaKRW(routeKm)
+        ? stopsStariaKRW(routeKm, routeCoordsFromState(state), destKey)
         : (originKey && destKey ? curatedStariaKRW(originKey, destKey) : null);
       if (curatedKRW != null) {
         const tripType: 'oneway' | 'roundtrip' = state.tripType === 'roundtrip' ? 'roundtrip' : 'oneway';

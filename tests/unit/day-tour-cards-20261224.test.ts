@@ -121,7 +121,7 @@ describe('값이 바뀌기 전 화면의 주문은 만들지 않는다', () => {
     const link = (query: string) => buildCharterPrefill(new URLSearchParams(query)).destinationKey;
     for (const query of ['service=day_tour&destinationKey=gangwon', 'tour=ski-resort', 'service=day_tour&origin=SEL_METRO&destinationKey=gyeongju-jeonju']) expect(link(query), query).toBeUndefined();
     for (const [query, key] of [['service=day_tour&origin=BUS_METRO&destinationKey=gyeongju-jeonju', 'gyeongju-jeonju'], ['tour=dmz', 'dmz'], ['service=day_tour&origin=ICN&destinationKey=sokcho-day', 'sokcho-day'], ['service=transfer&destinationKey=BUSAN', 'BUSAN']]) expect(link(query), query).toBe(key);
-    const draft = (over: Partial<WizardState>) => charterDraft(state(over), null, 5);
+    const draft = (over: Partial<WizardState>) => charterDraft(state(over), 5);
     for (const over of [{ destinationKey: 'gangwon' }, { destinationKey: 'ski-resort' }, { destinationKey: 'gyeongju-jeonju' }]) {
       expect(draft(over).step, over.destinationKey).toBe(3);
       expect(draft(over).state.destinationKey).toBeUndefined();

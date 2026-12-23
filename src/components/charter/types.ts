@@ -146,6 +146,8 @@ export interface QuoteBreakdown {
   warnings: string[];
   // destinationCustom 미매칭 시 별도견적 안내
   needsCustomQuote: boolean;
+  /** 값은 알려 주지만 바로 결제하지 않고 문의로 잇는다 (표에 없는 곳을 실제 도로 거리로 잰 값). */
+  askToBook?: boolean;
   // PR-F 영수증 표기 (선택). source = 'formula' 일 때 채워지고, 'package'/'matrix' 일 때는
   // 단일 패키지 행으로 표시 (이 필드 비어 있음 또는 0).
   receipt?: {
