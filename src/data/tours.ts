@@ -382,7 +382,7 @@ const TOURS_RAW: Tour[] = [
       zh: '景福宫·北村·明洞·汉江 — 含过路费',
     },
     description: {
-      ko: '전용 스타리아 차량과 영어 기사님과 함께 서울의 핵심 명소를 알차게 둘러봅니다. 경복궁의 고즈넉한 아침, 북촌한옥마을의 골목길, 명동 쇼핑, 저녁 무렵의 한강 공원까지. 톨비·주차비 전부 포함 — 현장 추가 비용 제로.',
+      ko: '전용 스타리아 차량과 영어 기사님과 함께 서울의 핵심 명소를 알차게 둘러봅니다. 경복궁의 고즈넉한 아침, 북촌한옥마을의 골목길, 명동 쇼핑, 저녁 무렵의 한강 공원까지. 톨비·주차비 전부 포함.',
       en: "Explore Seoul's top landmarks in a private Staria van with an English-speaking driver. Gyeongbokgung's morning calm, Bukchon Hanok Village alleyways, Myeongdong shopping, and early evening by the Han River. Tolls and parking all included.",
       ja: 'スタリア専用車両と英語対応ドライバーでソウルの名所を巡ります。景福宮の静かな朝、北村韓屋村の路地、明洞ショッピング、夕方の漢江まで。通行料・駐車場がすべて込み。',
       zh: '乘坐专属Staria面包车，配备英语司机，游览首尔主要景点。景福宫清晨、北村韩屋村小巷、明洞购物、傍晚的汉江。过路费·停车费全含。',
@@ -825,7 +825,7 @@ const TOURS_RAW: Tour[] = [
     ],
     tags: ['Popular', 'AI-Curated'],
     highlights: [
-      { icon: 'Boat', text: { ko: '배를 타고 남이섬으로 (배표는 불포함, 1인 ₩16,000 현장 결제)', en: 'Ferry to Nami Island (ticket not included: ₩16,000 per person, paid on site)', ja: 'フェリーでナミ島へ（乗船券は含まれません。1人₩16,000、現地払い）', zh: '乘渡轮前往南怡岛（不含船票，每人₩16,000，现场支付）' } },
+      { icon: 'Boat', text: { ko: '배를 타고 남이섬으로 (배표는 불포함, 1인 ₩19,000 현장 결제)', en: 'Ferry to Nami Island (ticket not included: ₩19,000 per person, paid on site)', ja: 'フェリーでナミ島へ（乗船券は含まれません。1人₩19,000、現地払い）', zh: '乘渡轮前往南怡岛（不含船票，每人₩19,000，现场支付）' } },
       { icon: 'Trees', text: { ko: '메타세쿼이아 길 산책', en: 'Metasequoia-lined path walk', ja: 'メタセコイア並木の散歩', zh: '水杉小路漫步' } },
       { icon: 'Utensils', text: { ko: '춘천 정통 닭갈비 맛집 (선택)', en: 'Authentic Chuncheon Dakgalbi (optional)', ja: '本場春川タッカルビ（任意）', zh: '正宗春川辣炒鸡（可选）' } },
       { icon: 'Shield', text: { ko: '서울↔춘천 왕복 · 톨비 포함', en: 'Seoul↔Chuncheon round trip · Tolls incl.', ja: 'ソウル↔春川往復 · 通行料込み', zh: '首尔↔春川往返 · 含过路费' } },
@@ -833,10 +833,10 @@ const TOURS_RAW: Tour[] = [
     // 2026-12-23 운영자: 두 금액의 원본 = pricing_spec single_tour_prices.nami-chuncheon (시험이 같은지 본다).
     excluded: [
       { icon: 'Boat', text: {
-        ko: '남이섬 왕복 배표: 1인 ₩16,000, 현장 결제',
-        en: 'Nami Island ferry (round trip): ₩16,000 per person, paid on site',
-        ja: 'ナミ島の往復フェリー：1人₩16,000、現地払い',
-        zh: '南怡岛往返渡轮：每人₩16,000，现场支付' } },
+        ko: '남이섬 왕복 배표: 1인 ₩19,000, 현장 결제',
+        en: 'Nami Island ferry (round trip): ₩19,000 per person, paid on site',
+        ja: 'ナミ島の往復フェリー：1人₩19,000、現地払い',
+        zh: '南怡岛往返渡轮：每人₩19,000，现场支付' } },
       { icon: 'Clock', text: {
         ko: '10시간 이후 추가 시간: 차량 1대당 1시간에 ₩33,000, 현장 결제',
         en: 'Extra time after 10 hours: ₩33,000 per hour per vehicle, paid on site',
@@ -1161,7 +1161,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     { time: '09:30', name: { ko: '남이섬', en: 'Nami Island', ja: '南怡島', zh: '南怡岛' }, stay_min: 180,
     lat: 37.7917, lng: 127.5251,
       description: { ko: '겨울연가 촬영지로 유명한 반달형 섬. 메타세쿼이아 길과 자전거 추천.', en: 'Half-moon island famous from Winter Sonata. Metasequoia path, rental bikes.', ja: '「冬のソナタ」ロケ地で有名な半月島。メタセコイア並木、自転車。', zh: '《冬季恋歌》取景地半月岛。水杉小道、可租自行车。' },
-      entry_fee_krw: 16000, tip: { ko: '배표는 1인 ₩16,000(왕복)이고 현장에서 냅니다. 짚와이어 ₩44,000 옵션.', en: 'The ferry is ₩16,000 per person, round trip, paid on site. Zipwire option ₩44,000.', ja: 'フェリーは1人往復₩16,000、現地払い。ジップワイヤ₩44,000。', zh: '渡轮往返每人₩16,000，现场支付。可选高空索道₩44,000。' } },
+      entry_fee_krw: 19000, tip: { ko: '배표는 1인 ₩19,000(왕복)이고 현장에서 냅니다. 짚와이어 ₩44,000 옵션.', en: 'The ferry is ₩19,000 per person, round trip, paid on site. Zipwire option ₩44,000.', ja: 'フェリーは1人往復₩19,000、現地払い。ジップワイヤ₩44,000。', zh: '渡轮往返每人₩19,000，现场支付。可选高空索道₩44,000。' } },
     { time: '13:00', name: { ko: '점심 — 가평 잣국수', en: 'Lunch — Gapyeong Pine Nut Noodles', ja: 'ランチ — 加平松の実麺', zh: '午餐 — 加平松子面' }, stay_min: 60,
     lat: 37.7767, lng: 127.4623,
       description: { ko: '가평 명물 잣 들어간 시원한 국수.', en: "Gapyeong's famous chilled noodles with pine nuts.", ja: '加平名物の冷たい松の実麺。', zh: '加平特色冷面，配松子。' },

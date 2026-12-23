@@ -11,6 +11,7 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { isPastCutoff, getCutoffHours } from './_shared/booking-cutoff.js';
+import { isOldNamiOrder, oldNamiPageText } from './_shared/old-nami-page.js';
 import { isClosedDay } from './_shared/closed-days.js';
 import { checkAiPlannerCouponPolicy, isAiPlannerProduct } from './_shared/ai-planner-policy.js';
 import { checkPlannerOrderInput, normalizePrepayInput, loadPrepayFoodIndex, prepaySnapshotFields, isPrepayCheckedProduct } from './_shared/prepay-coverage.js';
@@ -316,6 +317,12 @@ export default async function handler(req, res) {
         res.writeHead(400, JSON_CORS);
         return res.end(JSON.stringify(_err(`Invalid date/time: ${cutoffErr.message}`, 'INVALID_DATE')));
       }
+    }
+    // 남이섬이 자기 값을 갖기 전에 열어 둔 투어 화면 — 옛 값으로 팔지 않는다(old-nami-page.js).
+    if (isOldNamiOrder(body)) {
+      console.warn('[createPaypalOrder] old tour page refused:', { productType, dateStart });
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(_err(oldNamiPageText(language), 'PRICE_CHANGED')));
     }
     // 핵심 코스가 쉬는 날(DMZ 월요일·평일 공휴일 등)은 팔지 않는다 — 화면과 같은 표(closed-days.js).
     if (isClosedDay(productType, dateStart) || isClosedDay(productType, body.bookingDate)) {

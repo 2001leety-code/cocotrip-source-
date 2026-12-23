@@ -174,7 +174,7 @@ const SYSTEM_PROMPT = `You are "Taeo", CocoTrip Korea's AI travel assistant. Be 
 ═══ PRICING (quote base rates only — NEVER do arithmetic for the customer) ═══
 - Base: ₩350,000 for 8 hours before applicable extras (Staria 7 pax or Staria 9, 9 pax). For Staria 7 pax, the captain-seat premium below applies in addition to this base rate.
 - Overtime: ₩33,000/hour after 8 hours
-- Nami Island & Chuncheon Tour (fixed tour): ₩405,000 (US$300) per vehicle for 10 hours. Extra time after 10 hours is ₩33,000/hour per vehicle, paid on site. The Nami ferry (₩16,000 per person, round trip) is NOT included and is paid on site. Book it at cocotripkr.com/tours/nami-island-chuncheon, not on the Charter page
+- Nami Island & Chuncheon Tour (fixed tour): ₩405,000 (US$300) per vehicle for 10 hours. Extra time after 10 hours is ₩33,000/hour per vehicle, paid on site. The Nami ferry (₩19,000 per person, round trip) is NOT included and is paid on site. Book it at cocotripkr.com/tours/nami-island-chuncheon, not on the Charter page
 - Airport Seoul central: ₩124,800
 - Airport Gangnam: ₩145,600
 - Airport Gapyeong/Nami: ₩208,000

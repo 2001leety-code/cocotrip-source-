@@ -1,6 +1,6 @@
 /**
  * 남이섬·춘천 투어 값 (운영자 2026-12-23): 차량 1대 10시간 ₩405,000 = US$300, 10시간 뒤 1시간 ₩33,000 현장 결제,
- * 배표(1인 ₩16,000)는 불포함. 이 투어 하나만 바뀌고 다른 투어·차터·콤보 값은 그대로인지 잠근다.
+ * 배표(1인 ₩19,000)는 불포함. 이 투어 하나만 바뀌고 다른 투어·차터·콤보 값은 그대로인지 잠근다.
  * 아래 숫자는 일부러 손으로 적었다(바꾸기 전 main 061b937 의 값). 가격표에서 읽으면 같이 틀려도 통과한다.
  */
 import { readFileSync } from 'node:fs';
@@ -25,6 +25,7 @@ vi.mock('../../api/_shared/paypal.js', () => ({
 import createPaypalOrder from '../../api/createPaypalOrder.js';
 import { CHARTER_MAP, computeCartTotalKrw, resolveKrwAmount } from '../../api/_shared/resolve-line-item.js';
 import { productDisplayLabel, resolveKrwAmount as pricingKrw } from '../../api/_shared/pricing.js';
+import { isOldNamiCartLine } from '../../api/_shared/old-nami-page.js';
 import { customerServiceLabel } from '../../api/_shared/customer-labels.js';
 import { getCutoffHours } from '../../api/_shared/booking-cutoff.js';
 import { isCharterExtrasProduct } from '../../api/_shared/charter-extras.js';
@@ -153,12 +154,12 @@ describe('글: 배표 불포함과 추가 시간', () => {
     for (const lang of LANGS) {
       const words = { ko: ['불포함', '1인', '현장 결제'], en: ['not included', 'per person', 'paid on site'], ja: ['含まれません', '1人', '現地払い'], zh: ['不含', '每人', '现场支付'] }[lang];
       const highlight = nami.highlights.find((item) => item.icon === 'Boat')!.text[lang];
-      for (const word of [...words, '₩16,000']) expect(highlight, lang).toContain(word);
-      expect((nami.excluded || [])[0].text[lang], lang).toContain('₩16,000');
-      expect(nami.stops![0].tip![lang], lang).toContain('₩16,000');
+      for (const word of [...words, '₩19,000']) expect(highlight, lang).toContain(word);
+      expect((nami.excluded || [])[0].text[lang], lang).toContain('₩19,000');
+      expect(nami.stops![0].tip![lang], lang).toContain('₩19,000');
     }
-    expect(spec.single_tour_prices['nami-chuncheon'].onsite_ferry_per_person).toBe(16_000);
-    expect(nami.stops![0].entry_fee_krw).toBe(16_000);
+    expect(spec.single_tour_prices['nami-chuncheon'].onsite_ferry_per_person).toBe(19_000);
+    expect(nami.stops![0].entry_fee_krw).toBe(19_000);
   });
   it('추가 시간 글이 네 언어에 있고 가격표와 같다', () => {
     const overtime = (nami.excluded || []).find((item) => item.text.en.startsWith('Extra time'))!.text;
@@ -173,14 +174,14 @@ describe('글: 배표 불포함과 추가 시간', () => {
     const byId = (id: string) => entries.find((item) => item.id === id)!;
     for (const lang of LANGS) {
       expect(byId('PRICE-NAMI-CHUNCHEON')[lang]).toMatch(/₩405,000.*US\$300/);
-      for (const amount of ['₩16,000', '₩33,000']) expect(byId('TOUR-11')[lang]).toContain(amount);
-      expect(byId('TOUR-2')[lang]).toContain('₩16,000');
+      for (const amount of ['₩19,000', '₩33,000']) expect(byId('TOUR-11')[lang]).toContain(amount);
+      expect(byId('TOUR-2')[lang]).toContain('₩19,000');
     }
     expect(byId('PRICE-SEOUL-SUBURB').en).not.toContain('Nami');
     expect(byId('PRICE-SEOUL-SUBURB').en).toContain('₩343,200');
     expect(MANUAL_HANDOFF.join('\n')).not.toContain('ferry');
     const line = read('api/chat.js').split('\n').find((row) => row.startsWith('- Nami Island & Chuncheon Tour')) || '';
-    for (const word of ['₩405,000', 'US$300', '10 hours', '₩33,000', '₩16,000', 'NOT included', 'tours/nami-island-chuncheon']) expect(line).toContain(word);
+    for (const word of ['₩405,000', 'US$300', '10 hours', '₩33,000', '₩19,000', 'NOT included', 'tours/nami-island-chuncheon']) expect(line).toContain(word);
   });
 });
 
@@ -204,5 +205,55 @@ describe('이름과 규칙: 새 코드, 그리고 값이 바뀌기 전 예약', 
     expect(isCharterExtrasProduct(CODE)).toBe(true);
     expect(isPlanDetailDailyCharterProduct(CODE)).toBe(true);
     expect(evaluateRefundPolicy({ tourDate: '2030-01-05', tourTime: '09:00', now: new Date('2030-01-03T00:00:00Z') })).toMatchObject({ refundPercent: 100 });
+  });
+});
+
+describe('값이 바뀌기 전에 열어 둔 화면과 장바구니 (Astra 2026-12-23)', () => {
+  const order = async (body: Record<string, unknown>) => {
+    let status = 0; let text = '';
+    const res = { setHeader() {}, writeHead(s: number) { status = s; }, end(t = '') { text = String(t); } };
+    vi.stubGlobal('fetch', vi.fn(async (_u: string, init?: { body?: string }) => {
+      paypalOrders.push(JSON.parse(init?.body || '{}'));
+      return { ok: true, status: 201, json: async () => ({ id: 'ORDER-1', status: 'CREATED' }) };
+    }));
+    const before = paypalOrders.length;
+    await createPaypalOrder({ method: 'POST', headers: {}, body: { passengers: 2, dateStart: '2030-01-08', dateEnd: '2030-01-08', expectedUSD: 254, ...body } } as never, res as never);
+    return { status, json: JSON.parse(text || '{}'), made: paypalOrders.length - before };
+  };
+  const OLD_PAGE = { productType: 'charter_seoul_suburb', pickupTime: '09:00', durationDays: 1 };
+
+  it('옛 투어 화면의 254달러 주문은 만들지 않고, 손님 말로 새로 고침을 부탁한다', async () => {
+    for (const [language, word] of [['en', 'refresh'], ['ja', '再読み込み'], ['zh', '刷新'], ['ko', '새로 고친']]) {
+      const out = await order({ ...OLD_PAGE, language });
+      expect(out).toMatchObject({ status: 409, made: 0, json: { ok: false, code: 'PRICE_CHANGED' } });
+      expect(out.json.error).toContain(word);
+    }
+    expect((await order({ ...OLD_PAGE, tourPage: 'tour-nami-chuncheon' })).status).toBe(409);
+  });
+  it('새 단양 화면, 차터, 플래너 카드는 전처럼 254달러 주문이 만들어진다', async () => {
+    const card = { productType: 'charter_seoul_suburb' }; // 플래너 카드: 시각도 차량도 안 보낸다
+    for (const body of [{ ...OLD_PAGE, tourPage: 'tour-danyang' }, { ...OLD_PAGE, vehicle: 'staria_9' }, card]) {
+      expect(await order(body), JSON.stringify(body)).toMatchObject({ status: 200, made: 1 });
+    }
+  });
+  it('장바구니는 옛 남이섬 줄만 가려낸다. 투어 창은 어느 투어인지 함께 보낸다', () => {
+    expect(isOldNamiCartLine({ productType: 'charter_seoul_suburb', memo: MEMO })).toBe(true);
+    expect(isOldNamiCartLine({ productType: 'charter_seoul_suburb', memo: 'Tour: Danyang Nature Day Tour | 2 pax' })).toBe(false);
+    expect(isOldNamiCartLine({ productType: CODE, memo: MEMO })).toBe(false);
+    const cart = read('api/createCartOrder.js');
+    expect(cart.indexOf('isOldNamiCartLine(l.booking)')).toBeGreaterThan(cart.indexOf('computeCartTotalKrw(SPEC'));
+    expect(cart.indexOf('isOldNamiCartLine(l.booking)')).toBeLessThan(cart.indexOf('await acquireSlotLock('));
+    expect(read('src/components/tours/TourBookingDialog.tsx')).toContain('tourPage={tour.id}');
+    expect(read('src/components/PayPalBookingButton.tsx')).toContain('...(tourPage ? { tourPage } : {})');
+    // 차터 화면이 차량을 빼먹으면 옛 투어 화면으로 잘못 거절된다.
+    expect(read('src/pages/CharterNewPage.tsx')).toContain("vehicle={state.vehicle ?? 'staria'}");
+    expect(read('src/pages/CharterPage.tsx')).toContain('vehicle={vehicle}');
+  });
+  it('현장 요금은 가격표와 일정표가 같고, 네 언어 모두 "현장 추가 비용 0"이라고 하지 않는다', () => {
+    const stops = TOURS.find((t) => t.id === 'tour-nami-chuncheon')!.stops!;
+    const fee = (name: string) => stops.find((s) => s.name.ko === name)!.entry_fee_krw;
+    expect([fee('남이섬'), fee('쁘띠프랑스')]).toEqual([19_000, 12_000]);
+    expect([spec.attraction_fees['남이섬'], spec.attraction_fees['쁘띠프랑스']]).toEqual([19_000, 12_000]);
+    for (const tour of TOURS) expect(JSON.stringify(tour), tour.id).not.toMatch(/추가 비용 (제로|0)|no extra cost|zero extra/i);
   });
 });
