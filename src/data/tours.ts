@@ -348,7 +348,6 @@ export const GLOBAL_INCLUDED: TourHighlight[] = [
   { icon: 'Car',    text: { ko: '전용 스타리아 차량', en: 'Private Staria van', ja: '専用スターリア車両', zh: '专属Staria面包车' } },
   { icon: 'User',   text: { ko: '영어 가능 기사', en: 'English-speaking driver', ja: '英語対応ドライバー', zh: '英语司机' } },
   { icon: 'Fuel',   text: { ko: '연료비·톨비·주차비', en: 'Fuel · Tolls · Parking', ja: '燃料・料金所・駐車場', zh: '燃油费·过路费·停车费' } },
-  { icon: 'Heart',  text: { ko: '톨비 포함 (현장 추가 비용 0)', en: 'Tolls included (no on-site extras)', ja: '通行料込み（現場追加費用なし）', zh: '含过路费（无现场额外费用）' } },
 ];
 
 export const GLOBAL_EXCLUDED: TourHighlight[] = [
