@@ -178,8 +178,8 @@ describe('견적 = 웹 손님 화면 총액', () => {
         expect(krw({ 출발: word, 도착: AIRPORT_KO[airport], 차종: VEHICLE[vehicle], 시각: pickupTime })).toBe(want);
       }
     }
-    expect(krw({ 출발: '김포공항', 도착: '수원역' })).toBe(117_000);
-    for (const 도착 of ['수원 용인', '강남 수원', '용인', '에버랜드', '수원역 에버랜드', '수원 민속촌', '수원역 가평', '수원 화성 남이섬']) expect(krw({ 출발: '김포공항', 도착 }), 도착).toBeNull();
+    for (const 도착 of ['수원역', '경기 수원', '경기도 수원시']) expect(krw({ 출발: '김포공항', 도착 }), 도착).toBe(117_000);
+    for (const 도착 of ['수원 용인', '강남 수원', '용인', '에버랜드', '수원역 에버랜드', '수원 민속촌', '수원역 가평', '수원 화성 남이섬', '수원 화성', '수원 노보텔', '수원역 광교호수공원 동탄']) expect(krw({ 출발: '김포공항', 도착 }), 도착).toBeNull();
     expect(krw({ 출발: '김해공항', 도착: '수원' })).toBeNull();
   });
 
