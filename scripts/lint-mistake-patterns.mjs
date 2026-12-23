@@ -7095,12 +7095,12 @@ function P51_couponPreLock({ changed }) {
 
 /**
  * P50_refundTourTime — 메모리 P50 (PR #426, Audit CY3).
- * cancelBooking / modifyBooking / my-bookings 가 evaluateRefundPolicy 호출
- * 시 booking.tourTime 전달 누락하면 fail. 00:00 KST 기본값으로 cutoff 수
- * 시간 어긋남 (오후 6시 투어가 환불 윈도우 닫힘으로 잘못 표시).
+ * cancelBooking / modifyBooking / my-bookings / booking-manage 가 evaluateRefundPolicy 호출
+ * 시 시작 시각을 공용 규칙(refundStartTime)으로 넘기지 않으면 fail. booking.tourTime 만 넘기면
+ * 보통 결제는 그 칸이 비어 00:00 KST 로 세었다(2026-12-23: 저녁 6시 투어가 18시간 일찍 막힘).
  */
 function P50_refundTourTime({ changed }) {
-  const FILES = ['api/cancelBooking.js', 'api/modifyBooking.js', 'api/my-bookings.js'];
+  const FILES = ['api/cancelBooking.js', 'api/modifyBooking.js', 'api/my-bookings.js', 'api/booking-manage.js'];
   const targets = FILES.filter((f) => isModified(f, changed));
   if (targets.length === 0) return { skipped: true };
 
@@ -7112,8 +7112,8 @@ function P50_refundTourTime({ changed }) {
     let m;
     while ((m = callRe.exec(content)) !== null) {
       const callArgs = m[0];
-      if (!/tourTime/.test(callArgs)) {
-        violations.push(`${file}: evaluateRefundPolicy() called without tourTime — refund cutoff defaults to 00:00 KST (CY3)`);
+      if (!/tourTime:\s*refundStartTime\(/.test(callArgs)) {
+        violations.push(`${file}: evaluateRefundPolicy() called without refundStartTime(booking) — refund cutoff falls back to 00:00 KST (CY3)`);
         break;
       }
     }
@@ -7122,7 +7122,7 @@ function P50_refundTourTime({ changed }) {
     fail(
       'P50_refundTourTime',
       violations.join(' | '),
-      'PR #426 (CY3) — evaluateRefundPolicy({ tourDate, tourTime: booking.tourTime || undefined, tier }) 패턴 유지.',
+      'evaluateRefundPolicy({ tourDate, tourTime: refundStartTime(booking), tier }) — api/_shared/refund-start-time.js 한 규칙만 쓴다.',
     );
   }
   return null;

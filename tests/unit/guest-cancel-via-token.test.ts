@@ -109,11 +109,22 @@ describe('guest cancel — existing refund path', () => {
   });
 });
 
+describe('cancel from an old screen', () => {
+  it('the date it shows is not the booking date any more → 409 BOOKING_CHANGED, no refund; the right date cancels', async () => {
+    const stale = await cancel({ bookingID: ID, tourDate: '2001-01-01', manageToken: tokenFor() });
+    expect(stale).toMatchObject({ statusCode: 409, json: { code: 'BOOKING_CHANGED' } });
+    expect(refundSpy).not.toHaveBeenCalled();
+    expect(db.__get(PATH)!.status).toBe('CONFIRMED');
+    expect((await cancel({ bookingID: ID, tourDate: guestBooking().tourDate, manageToken: tokenFor() })).statusCode).toBe(200);
+  });
+});
+
 describe('guest cancel — claim-time re-check (0 refunds, 0 writes)', () => {
   for (const [label, patch] of [
     ['booking became a member booking (uid)', { uid: 'u9' }],
     ['booking got a userEmail', { userEmail: 'm@x.com' }],
     ['manageTokenVersion bumped meanwhile', { manageTokenVersion: 1 }],
+    ['the date moved meanwhile', { tourDate: '2099-11-30' }],
   ] as const) {
     it(`${label} → 409, no refund, doc untouched by the handler`, async () => {
       const manageToken = tokenFor();

@@ -989,6 +989,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                           tourSlotId: selectedSlot.id,
                           bookingDate: date,
                           slotCapacity: slotCapacityForOrder,
+                          slotStartTime: selectedSlot.start_time,
                         }
                       : {})}
                   />
