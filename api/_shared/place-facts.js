@@ -14,7 +14,7 @@ const unchecked = { feeKRW: 0, closed: '', hours: '', limits: '', source: '', ch
 
 export const PLACE_FACTS = Object.freeze({
   '경복궁': {
-    feeKRW: 3000, closed: '화요일(공휴일이면 열고 다음 평일에 쉼)', hours: '11~2월 09:00~17:00, 마지막 입장 16:00', limits: '',
+    feeKRW: 3000, closed: '화요일(공휴일이면 열고, 공휴일이 끝난 첫날에 쉼)', hours: '11~2월 09:00~17:00, 마지막 입장 16:00', limits: '',
     source: '궁능유적본부 royal.khs.go.kr', checkedOn: C,
   },
   'N서울타워 (남산)': {

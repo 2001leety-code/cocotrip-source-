@@ -2258,7 +2258,7 @@
         "tip": "Consider renting a hanbok nearby for free admission and stunning photos. The Royal Guard Changing Ceremony at Gwanghwamun Gate is a must-see, held daily at 10 AM and 2 PM (except Tuesdays). Entry fee is 3,000 KRW for adults.",
         "nearestStation": "경복궁역 5번 출구 도보 2분",
         "priceRange": "3000",
-        "hours": "매일 09:00-17:00 (화요일 휴무, 계절별 시간 변동)",
+        "hours": "매일 09:00-17:00 (화요일 휴무, 화요일이 공휴일이면 열고 공휴일이 끝난 첫날 휴무, 계절별 시간 변동)",
         "bestSeason": [
           "spring",
           "autumn"
@@ -2451,7 +2451,7 @@
         "tip": "Entry is 3,000 KRW for adults. Visit in the morning to avoid crowds and consider renting a hanbok nearby for free palace entry and stunning photos. Don't miss the Royal Guard Changing Ceremony.",
         "nearestStation": "경복궁역 5번 출구 도보 5분",
         "priceRange": "3000 (한복 착용 시 무료)",
-        "hours": "09:00-17:00 (화요일 휴무, 계절별 상이)",
+        "hours": "09:00-17:00 (화요일 휴무, 화요일이 공휴일이면 열고 공휴일이 끝난 첫날 휴무, 계절별 상이)",
         "bestSeason": [
           "spring",
           "autumn",
@@ -2640,7 +2640,7 @@
         "tip": "Witness the Royal Guard Changing Ceremony daily (except Tuesdays) at Gwanghwamun and Heungnyemun gates. Entry fee is 3,000 KRW (adults), but free if you wear a Hanbok.",
         "nearestStation": "경복궁역 5번 출구 도보 5분",
         "priceRange": "free-3000",
-        "hours": "수~월 09:00-17:00 (화 휴무)",
+        "hours": "수~월 09:00-17:00 (화 휴무, 화요일이 공휴일이면 열고 공휴일이 끝난 첫날 휴무)",
         "bestSeason": [
           "spring",
           "autumn"

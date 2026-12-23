@@ -411,10 +411,10 @@ const TOURS_RAW: Tour[] = [
       { icon: 'Landmark', text: { ko: '경복궁·북촌한옥마을 포함', en: 'Gyeongbokgung · Bukchon Hanok Village', ja: '景福宮・北村韓屋村', zh: '景福宫·北村韩屋村' } },
       // 2026-12-23: 화요일은 경복궁이 쉰다. 공휴일과 겹치면 열고 그 뒤 첫 평일에 쉰다(궁능유적본부 안내, place-facts.js 와 같게). 예약 전에 보이게 한다.
       { icon: 'CalendarX', text: {
-        ko: '경복궁은 화요일에 쉽니다. 화요일이 공휴일이면 열고, 공휴일이 끝난 첫날에 쉽니다. 경복궁을 보시려면 다른 요일을 골라 주세요',
-        en: 'Gyeongbokgung is closed on Tuesdays. If a Tuesday is a public holiday, it opens and closes on the first day after the holiday instead. To see the palace, please pick another day',
-        ja: '景福宮は火曜日が休みです。火曜日が祝日の場合は開き、祝日明けの最初の日に休みます。ご覧になりたい方は別の曜日をお選びください',
-        zh: '景福宫周二休息。周二若为公众假日则开放，改在假日结束后的第一天休息。想参观请选择其他日期' } },
+        ko: '경복궁은 화요일에 쉽니다. 화요일이 공휴일이면 열고, 공휴일이 끝난 첫날에 쉽니다. 경복궁을 보시려면 궁이 여는 날을 골라 주세요',
+        en: 'Gyeongbokgung is closed on Tuesdays. If a Tuesday is a public holiday, it opens and closes on the first day after the holiday instead. To see the palace, please pick a day when it is open',
+        ja: '景福宮は火曜日が休みです。火曜日が祝日の場合は開き、祝日明けの最初の日に休みます。ご覧になりたい方は開いている日をお選びください',
+        zh: '景福宫周二休息。周二若为公众假日则开放，改在假日结束后的第一天休息。想参观请选择开放的日子' } },
       { icon: 'CalendarX', text: {
         ko: 'N서울타워 전망대는 2027년 1월부터 3월까지 공사로 쉽니다. 남산 산책과 아래 플라자는 이용할 수 있습니다',
         en: 'The N Seoul Tower observatory is closed for renovation from January to March 2027. Namsan and the plaza at its base stay open',
@@ -687,10 +687,10 @@ const TOURS_RAW: Tour[] = [
     highlights: [
       // 2026-12-23: 화요일은 스카이워크가 쉰다(단양관광공사 안내). 예약 전에 보이게 한다.
       { icon: 'CalendarX', text: {
-        ko: '만천하스카이워크는 화요일에 쉽니다(공휴일이면 엽니다). 스카이워크를 보시려면 다른 요일을 골라 주세요',
-        en: 'Mancheonha Skywalk is closed on Tuesdays, except public holidays. To visit it, please pick another day',
-        ja: '万天下スカイウォークは火曜日が休みです（祝日は営業）。ご覧になりたい方は別の曜日をお選びください',
-        zh: '万天河天空走廊周二休息（公众假日除外）。想参观请选择其他日期' } },
+        ko: '만천하스카이워크는 화요일에 쉽니다(공휴일이면 엽니다). 스카이워크를 보시려면 여는 날을 골라 주세요',
+        en: 'Mancheonha Skywalk is closed on Tuesdays, except public holidays. To visit it, please pick a day when it is open',
+        ja: '万天下スカイウォークは火曜日が休みです（祝日は営業）。ご覧になりたい方は開いている日をお選びください',
+        zh: '万天河天空走廊周二休息（公众假日除外）。想参观请选择开放的日子' } },
       { icon: 'Mountain', text: { ko: '도담삼봉 — 단양 8경 1위', en: 'Dodamsambong — Danyang No.1 Scenic Spot', ja: '島潭三峯 — 丹陽八景1位', zh: '岛潭三峰 — 丹阳八景第一' } },
       { icon: 'Wind', text: { ko: '만천하스카이워크 (스릴 보장)', en: 'Mancheonha Skywalk (vertigo guaranteed)', ja: '万天下スカイウォーク（スリル保証）', zh: '万天河天空走廊（刺激保证）' } },
       { icon: 'Layers', text: { ko: '고수동굴 탐험', en: 'Gosu Cave exploration', ja: '高首洞窟探検', zh: '高首洞窟探险' } },
