@@ -28,11 +28,11 @@ describe('TourSceneSection — tourSceneData.ts 와 렌더 패리티', () => {
   });
 
   for (const lang of LANGS) {
-    it(`${lang}: SCENE 01~05 키커 5개 + 각 씬의 title/body 가 TOUR_SCENES 값과 동일하게 렌더된다`, () => {
+    it(`${lang}: SCENE 키커가 장면 수만큼 + 각 씬의 title/body 가 TOUR_SCENES 값과 동일하게 렌더된다`, () => {
       const { container } = render(<TourSceneSection tourId={TOUR_ID} language={lang} />);
       const text = container.textContent || '';
 
-      for (let i = 1; i <= 5; i++) {
+      for (let i = 1; i <= scenes.length; i++) {
         expect(text).toContain(`SCENE ${String(i).padStart(2, '0')}`);
       }
 
