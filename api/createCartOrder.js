@@ -15,7 +15,9 @@ import { featureEnabled } from './_shared/feature-flag.js';
 import { getRuntimeFlags } from './_shared/runtime-flags.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { computeCartTotalKrw, resolveLineItemKrw } from './_shared/resolve-line-item.js';
-import { isAfterCourseSeason } from './_shared/course-season.js';
+import { checkCourseDate } from './_shared/course-season.js';
+import { isPastCutoff } from './_shared/booking-cutoff.js';
+import { isConcertVanProduct } from './_shared/concert-van.js';
 import { acquireSlotLock, releaseSlotLock, readSlotFields, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
 import { findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerUid } from './_shared/payment-fulfillment-recovery.js';
@@ -115,11 +117,24 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(_err(msg, computed.code)));
     }
 
-    // 계절 코스 마지막 날 뒤의 날짜 — 단건 createPaypalOrder 와 같은 검사.
-    const offSeason = computed.lines.findIndex((line) => isAfterCourseSeason(SPEC, line.booking.productType, line.booking.dateStart));
-    if (offSeason >= 0) {
-      res.writeHead(410, JSON_CORS);
-      return res.end(JSON.stringify({ ..._err('This seasonal tour does not run on the selected date', 'DATE_UNAVAILABLE'), itemIndex: offSeason }));
+    // 담아 둔 사이 출발했거나 예약 마감이 지난 상품, 정해진 코스가 쉬는 날은 결제하지 않는다 — 단건 createPaypalOrder 와 같은 검사.
+    for (let i = 0; i < computed.lines.length; i++) {
+      const { productType, booking: b } = computed.lines[i];
+      let refusal = await checkCourseDate({ getDb: () => initAdminDb('createCartOrder-course-date'), spec: SPEC, productType, date: b.dateStart });
+      if (refusal.ok && b.dateStart && !isConcertVanProduct(productType)) {
+        try {
+          if (isPastCutoff(b.dateStart, b.pickupTime, productType, b.durationDays)) {
+            refusal = { ok: false, status: 400, code: 'BOOKING_CLOSED', error: 'Booking for that date is closed.' };
+          }
+        } catch (cutoffErr) {
+          console.error('[createCartOrder] cutoff check failed:', cutoffErr.message, '| itemIndex:', i);
+          refusal = { ok: false, status: 400, code: 'INVALID_DATE', error: 'Invalid date/time' };
+        }
+      }
+      if (!refusal.ok) {
+        res.writeHead(refusal.status, JSON_CORS);
+        return res.end(JSON.stringify({ ..._err(refusal.error, refusal.code), itemIndex: i }));
+      }
     }
 
     // 🔴 2026-08-08 투어 슬롯 정원 pre-lock (단건 createPaypalOrder 의 형제 경로).

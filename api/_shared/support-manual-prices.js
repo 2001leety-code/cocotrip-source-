@@ -11,7 +11,7 @@ const TOURS = {
   dmz: ['DMZ & Paju Day Tour (the main sites have closing days, so please ask us before you choose a date)', 'DMZ·파주 투어(주요 장소가 쉬는 날이 있으니 날짜를 정하기 전에 물어봐 주세요)', 'DMZ・坡州1日ツアー（主な見学先に休みの日がありますので、日付を決める前にお問い合わせください）', 'DMZ坡州一日游（主要景点有关闭日，请在确定日期前咨询我们）'],
   gangwon: ['Gangneung and Sokcho day trip', '강릉·속초 당일 투어', '江陵・束草1日ツアー', '江陵束草一日游'],
   'ski-resort': ['Ski resort day trip (Yongpyong, Alpensia or High1)', '스키 리조트 당일 투어(용평, 알펜시아, 하이원)', 'スキーリゾート1日ツアー（龍平、アルペンシア、High1）', '滑雪场一日游（龙平、阿尔卑西亚或High1）'],
-  'gyeongju-jeonju': ['Gyeongju Day Tour', '경주 투어', '慶州ツアー', '庆州一日游'],
+  'gyeongju-jeonju': ['Gyeongju Day Tour from Seoul (round trip from Seoul, not the tour from Busan)', '서울 출발 경주 투어(서울 왕복, 부산 출발 경주 투어와 다른 상품)', 'ソウル発 慶州ツアー（ソウル往復。釜山発の慶州ツアーとは別の商品）', '首尔出发的庆州一日游（首尔往返，与釜山出发的庆州一日游是不同商品）'],
   'busan-day': ['Busan City Day Tour (starts and ends in Busan, not Seoul)', '부산 시티 투어(서울이 아니라 부산에서 출발하고 끝남)', '釜山1日ツアー（ソウルではなく釜山発着）', '釜山一日游（从釜山出发并在釜山结束，不是首尔）'],
   'seoraksan-sokcho': ['Seoraksan & Sokcho Day Tour (from Seoul)', '설악산·속초 투어(서울 출발)', '雪岳山・束草ツアー（ソウル発）', '雪岳山束草一日游（首尔出发）'],
   'gyeongju-from-busan': ['Gyeongju Day Tour from Busan (starts and ends in Busan, not Seoul)', '부산 출발 경주 투어(서울이 아니라 부산에서 출발하고 끝남)', '釜山発 慶州ツアー（ソウルではなく釜山発着）', '釜山出发的庆州一日游（从釜山出发并在釜山结束，不是首尔）'],

@@ -1,12 +1,51 @@
 /**
- * 계절 코스의 마지막 날 (2026-12-23). 겨울 눈썰매 코스는 눈썰매장이 닫으면 갈 수 없다.
- * 날짜는 가격표 course_tour_prices[<코스>].last_date (YYYY-MM-DD, KST, 그날 포함) 한 곳에만 적는다.
- * 화면 = src/data/tour-availability.ts 가 같은 칸을 읽어 달력에서 막는다.
+ * 정해진 코스(가격표 course_tour_prices)를 그 날짜로 받아도 되나 — 단건 결제·장바구니·날짜 변경이 함께 쓴다 (2026-12-23).
+ *
+ * 막는 날: 계절 코스의 마지막 날 뒤 · 출발 시각 기준 예약 마감이 지난 날 · 운영자가 닫았거나 마감한 날.
+ * 마지막 날·출발 시각·투어 id 는 가격표 한 곳에만 적는다(last_date·start_time·tour_id — tours.ts 와 같은지 시험이 잠근다).
+ * 화면 = src/data/tour-availability.ts(마지막 날)와 예약 창 달력(운영자가 닫은 날)이 같은 자료를 읽는다.
  */
+import { isPastCutoff } from './booking-cutoff.js';
+import { isCalendarDate } from './calendar-date.js';
+
+function courseFor(spec, productType) {
+  const code = String(productType || '').trim().toLowerCase().replace(/-/g, '_');
+  return Object.values((spec && spec.course_tour_prices) || {}).find((c) => c && c.product_type === code) || null;
+}
 
 /** @returns {boolean} true = 이 상품은 그날 운행하지 않는다. 계절이 없는 상품·날짜 없음은 false. */
 export function isAfterCourseSeason(spec, productType, date) {
-  const code = String(productType || '').replace(/-/g, '_');
-  const course = Object.values((spec && spec.course_tour_prices) || {}).find((c) => c && c.product_type === code);
+  const course = courseFor(spec, productType);
   return Boolean(course && course.last_date && typeof date === 'string' && date.slice(0, 10) > course.last_date);
+}
+
+/**
+ * 정해진 코스가 아니면 늘 통과하고 아무것도 읽지 않는다. 운영자가 닫은 날을 못 읽으면 받지 않는다(돈·예약이 움직이기 전).
+ * 출발 시각은 화면이 보낸 값이 아니라 가격표 값을 쓴다 — 시각을 늦게 보내 마감을 넘길 수 없다.
+ * @returns {Promise<{ok: true} | {ok: false, status: number, code: string, error: string}>}
+ */
+export async function checkCourseDate({ getDb, spec, productType, date, now }) {
+  const course = courseFor(spec, productType);
+  if (!course) return { ok: true };
+  if (!isCalendarDate(date)) return { ok: false, status: 400, code: 'INVALID_DATE', error: 'A tour date (YYYY-MM-DD) is required' };
+  if (isAfterCourseSeason(spec, productType, date)) {
+    return { ok: false, status: 410, code: 'DATE_UNAVAILABLE', error: 'This seasonal tour does not run on the selected date' };
+  }
+  if (isPastCutoff(date, course.start_time, productType, 1, now)) {
+    return { ok: false, status: 400, code: 'BOOKING_CLOSED', error: 'Booking for that date is closed.' };
+  }
+  let status;
+  try {
+    const db = getDb();
+    if (!db) throw new Error('Firestore unavailable');
+    const snap = await db.collection('tour_availability').doc(course.tour_id).collection('dates').doc(date).get();
+    status = snap.exists ? (snap.data() || {}).status : 'available';
+  } catch (err) {
+    console.error('[course-date] operator closures unavailable → refused:', err.message);
+    return { ok: false, status: 503, code: 'TOUR_DATE_CHECK_UNAVAILABLE', error: 'Could not check that date. Please try again.' };
+  }
+  if (status === 'blackout' || status === 'fully_booked') {
+    return { ok: false, status: 410, code: 'DATE_UNAVAILABLE', error: 'This tour is not available on the selected date' };
+  }
+  return { ok: true };
 }

@@ -1198,7 +1198,7 @@ const TOURS_RAW: Tour[] = [
     faqs: [
       { id: 'folk-ticket', order: 1,
         question: { ko: '입장권은 얼마인가요?', en: 'How much are the entry tickets?', ja: '入場料はいくらですか？', zh: '门票多少钱？' },
-        answer: { ko: '한국민속촌은 외국인 22,000원(여권이나 외국인등록증 필요), 화성행궁은 어른 2,000원입니다(2026년 12월 기준). 현장에서 직접 사시면 됩니다. 별마당도서관은 무료입니다.', en: 'The Korean Folk Village is ₩22,000 for foreign visitors (bring your passport) and Hwaseong Haenggung is ₩2,000 for adults (December 2026). You buy them there. The Starfield Library is free.', ja: '韓国民俗村は外国人22,000ウォン（パスポートが必要）、華城行宮は大人2,000ウォンです（2026年12月時点）。現地でご購入ください。ピョルマダン図書館は無料です。', zh: '韩国民俗村外国游客22,000韩元（需出示护照），华城行宫成人2,000韩元（2026年12月）。请在现场购买。星空图书馆免费。' } },
+        answer: { ko: '한국민속촌은 외국인 22,000원(여권이나 외국인등록증 필요), 화성행궁은 어른 2,000원입니다(2026년 12월 기준). 현장에서 직접 사시면 됩니다. 별마당도서관은 무료입니다.', en: 'The Korean Folk Village is ₩22,000 for foreign visitors (bring your passport or Korean residence card) and Hwaseong Haenggung is ₩2,000 for adults (December 2026). You buy them there. The Starfield Library is free.', ja: '韓国民俗村は外国人22,000ウォン（パスポートまたは外国人登録証が必要）、華城行宮は大人2,000ウォンです（2026年12月時点）。現地でご購入ください。ピョルマダン図書館は無料です。', zh: '韩国民俗村外国游客22,000韩元（需出示护照或外国人登录证），华城行宫成人2,000韩元（2026年12月）。请在现场购买。星空图书馆免费。' } },
     ],
   },
   {
@@ -1218,10 +1218,10 @@ const TOURS_RAW: Tour[] = [
       zh: '在维瓦尔第公园Snowyland玩雪橇，傍晚漫步亮灯的晨静树木园。冬季限定，至2027年2月14日',
     },
     description: {
-      ko: '스키를 못 타도 즐길 수 있는 겨울 코스입니다. 오전 10시에 서울 호텔에서 떠나 홍천 비발디파크 스노위랜드에서 네 시간 동안 눈썰매와 눈놀이를 하고 점심을 드십니다. 오후 5시쯤 불이 켜지는 가평 아침고요수목원의 별빛정원을 걷고, 저녁 8시쯤 서울로 돌아옵니다. 눈을 처음 보는 가족에게 잘 맞습니다.',
-      en: 'A winter day you can enjoy without skiing. Leave your Seoul hotel at 10 AM and spend four hours at Vivaldi Park Snowyland in Hongcheon with sledding, snow play and lunch. At about 5 PM the lights come on at the Garden of Morning Calm in Gapyeong, and you walk through its light festival before returning to Seoul at about 8 PM. A good choice for families seeing snow for the first time.',
-      ja: 'スキーができなくても楽しめる冬のコースです。朝10時にソウルのホテルを出発し、洪川のビバルディパーク・スノーウィーランドで4時間、雪そりと雪遊び、ランチを楽しみます。17時ごろ明かりが灯る加平の朝静樹木園でライトアップの中を歩き、20時ごろソウルに戻ります。初めて雪を見るご家族にもぴったりです。',
-      zh: '不会滑雪也能尽兴的冬季行程。上午10:00从首尔酒店出发，在洪川维瓦尔第公园Snowyland玩四小时雪橇和雪地游戏，并在那里用午餐。约17:00，加平晨静树木园亮灯，漫步灯光庭园后约20:00回到首尔。很适合第一次看雪的家庭。',
+      ko: '스키를 못 타도 즐길 수 있는 겨울 코스입니다. 오전 10시에 서울 호텔에서 떠나 홍천 비발디파크 스노위랜드에서 네 시간 머물며 눈썰매와 눈놀이를 즐기고, 그 사이에 점심도 드십니다. 오후 5시쯤 불이 켜지는 가평 아침고요수목원의 별빛정원을 걷고, 저녁 8시쯤 서울로 돌아옵니다. 눈을 처음 보는 가족에게 잘 맞습니다.',
+      en: 'A winter day you can enjoy without skiing. Leave your Seoul hotel at 10 AM and stay four hours at Vivaldi Park Snowyland in Hongcheon for sledding and snow play, with your lunch break within that time. At about 5 PM the lights come on at the Garden of Morning Calm in Gapyeong, and you walk through its light festival before returning to Seoul at about 8 PM. A good choice for families seeing snow for the first time.',
+      ja: 'スキーができなくても楽しめる冬のコースです。朝10時にソウルのホテルを出発し、洪川のビバルディパーク・スノーウィーランドに4時間滞在して雪そりと雪遊びを楽しみます（昼食の時間を含みます）。17時ごろ明かりが灯る加平の朝静樹木園でライトアップの中を歩き、20時ごろソウルに戻ります。初めて雪を見るご家族にもぴったりです。',
+      zh: '不会滑雪也能尽兴的冬季行程。上午10:00从首尔酒店出发，在洪川维瓦尔第公园Snowyland停留四小时，玩雪橇和雪地游戏（含午餐时间）。约17:00，加平晨静树木园亮灯，漫步灯光庭园后约20:00回到首尔。很适合第一次看雪的家庭。',
     },
     priceFrom: 308, // fallback only — spec course_tour_prices.winter-snow overrides
     currency: 'USD',
@@ -1234,7 +1234,7 @@ const TOURS_RAW: Tour[] = [
     images: ['/tour-covers/winter-snow.webp'],
     tags: ['New', 'Nature'],
     highlights: [
-      { icon: 'Snowflake', text: { ko: '스노위랜드에서 눈썰매와 눈놀이 4시간', en: 'Four hours of sledding and snow play at Snowyland', ja: 'スノーウィーランドで雪そりと雪遊びを4時間', zh: '在Snowyland玩雪橇和雪地游戏4小时' } },
+      { icon: 'Snowflake', text: { ko: '스노위랜드에서 눈썰매와 눈놀이 (점심시간 포함, 4시간 머묾)', en: 'Sledding and snow play at Snowyland (a four-hour stop, lunch break included)', ja: 'スノーウィーランドで雪そりと雪遊び（昼食の時間を含めて4時間滞在）', zh: '在Snowyland玩雪橇和雪地游戏（含午餐时间，停留4小时）' } },
       { icon: 'Star', text: { ko: '불이 켜진 아침고요수목원 별빛정원', en: 'Light festival at the Garden of Morning Calm', ja: '朝静樹木園のライトアップ', zh: '晨静树木园灯光庭园' } },
       { icon: 'Calendar', text: { ko: '겨울에만 운영: 2027년 2월 14일까지', en: 'Winter only: until February 14, 2027', ja: '冬限定：2027年2月14日まで', zh: '仅限冬季：至2027年2月14日' } },
       { icon: 'Shield', text: { ko: '서울 호텔에서 타고 서울로 돌아옴, 톨비 포함', en: 'Pickup and return in Seoul, tolls included', ja: 'ソウルのホテルから往復、通行料込み', zh: '首尔酒店接送，含过路费' } },
@@ -1596,7 +1596,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     { time: '10:15', name: { ko: '한국민속촌', en: 'Korean Folk Village', ja: '韓国民俗村', zh: '韩国民俗村' }, stay_min: 180,
     lat: 37.2594, lng: 127.1186,
       description: { ko: '조선 시대 집과 관아를 옮겨 놓은 야외 마을입니다. 공연을 보고 장터에서 점심을 드십니다.', en: 'An open-air village of Joseon-era houses and offices. Watch a show and have lunch at the market street.', ja: '朝鮮時代の家や役所を移した野外の村。公演を見て、市場通りでランチをとります。', zh: '搬迁复原朝鲜时代民居和官衙的露天村落。可观看演出，并在集市用午餐。' },
-      entry_fee_krw: 22000, tip: { ko: '외국인 22,000원(2026년 12월 기준)입니다. 들어가실 때 그날 공연 시간을 먼저 확인하세요.', en: '₩22,000 for foreign visitors with a passport (December 2026). Check the show times for the day when you enter.', ja: '外国人22,000ウォン（2026年12月時点、パスポートが必要）。入場時にその日の公演時間を確認しましょう。', zh: '外国游客22,000韩元（2026年12月，需出示护照）。入场时请先确认当天的演出时间。' } },
+      entry_fee_krw: 22000, tip: { ko: '외국인 22,000원(2026년 12월 기준, 여권이나 외국인등록증 필요)입니다. 들어가실 때 그날 공연 시간을 먼저 확인하세요.', en: '₩22,000 for foreign visitors with a passport or Korean residence card (December 2026). Check the show times for the day when you enter.', ja: '外国人22,000ウォン（2026年12月時点、パスポートまたは外国人登録証が必要）。入場時にその日の公演時間を確認しましょう。', zh: '外国游客22,000韩元（2026年12月，需出示护照或外国人登录证）。入场时请先确认当天的演出时间。' } },
     { time: '14:00', name: { ko: '화성행궁·수원화성', en: 'Hwaseong Haenggung & Suwon Hwaseong', ja: '華城行宮・水原華城', zh: '华城行宫·水原华城' }, stay_min: 100,
     lat: 37.2818, lng: 127.0140,
       description: { ko: '정조가 수원에 올 때 머물던 궁을 보고, 가까운 성벽 길을 걸으며 시내를 내려다봅니다.', en: 'See the palace where King Jeongjo stayed on his visits to Suwon, then walk the nearby wall for views over the city.', ja: '正祖が水原を訪れた際に滞在した宮殿を見て、近くの城壁を歩き街を見下ろします。', zh: '参观正祖到访水原时居住的行宫，再走一段附近的城墙俯瞰市区。' },
@@ -1612,7 +1612,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
   'tour-winter-snow': [
     { time: '11:40', name: { ko: '비발디파크 스노위랜드', en: 'Vivaldi Park Snowyland', ja: 'ビバルディパーク・スノーウィーランド', zh: '维瓦尔第公园Snowyland' }, stay_min: 240,
     lat: 37.6450, lng: 127.6830,
-      description: { ko: '눈썰매장과 눈놀이터가 있는 눈 테마파크입니다. 점심도 여기서 드십니다.', en: 'A snow theme park with sledding slopes and snow play areas. You also have lunch here.', ja: '雪そりのコースと雪遊び場がある雪のテーマパーク。ランチもここでとります。', zh: '有雪橇道和玩雪区的冰雪主题公园。午餐也在这里。' },
+      description: { ko: '눈썰매장과 눈놀이터가 있는 눈 테마파크입니다. 이 시간 안에 점심도 여기서 드십니다.', en: 'A snow theme park with sledding slopes and snow play areas. You also have lunch here within this time.', ja: '雪そりのコースと雪遊び場がある雪のテーマパーク。この時間内にランチもここでとります。', zh: '有雪橇道和玩雪区的冰雪主题公园。午餐也在这段时间内在这里用。' },
       entry_fee_krw: 43000, tip: { ko: '주중 43,000원, 주말과 공휴일 48,000원(2026년 12월 기준)입니다. 방수 장갑을 꼭 챙기세요.', en: '₩43,000 on weekdays and ₩48,000 on weekends and holidays (December 2026). Bring waterproof gloves.', ja: '平日43,000ウォン、週末・祝日48,000ウォン（2026年12月時点）。防水手袋をお忘れなく。', zh: '平日43,000韩元，周末及节假日48,000韩元（2026年12月）。请带好防水手套。' } },
     { time: '17:00', name: { ko: '아침고요수목원 별빛정원', en: 'Garden of Morning Calm', ja: '朝静樹木園', zh: '晨静树木园' }, stay_min: 90,
     lat: 37.7437, lng: 127.3526,

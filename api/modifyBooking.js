@@ -40,7 +40,7 @@ import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
 import { customerServiceLabel } from './_shared/customer-labels.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
-import { isAfterCourseSeason } from './_shared/course-season.js';
+import { checkCourseDate } from './_shared/course-season.js';
 import { loadPricingSpec } from './_shared/pricing.js';
 import { appendMemoChange } from './_shared/booking-memo-append.js';
 
@@ -364,8 +364,10 @@ export default async function handler(req, res) {
       return send(res, 400, _err('The new date is too far ahead (max 365 days)', 'NEW_DATE_TOO_FAR'));
     }
 
-    if (isAfterCourseSeason(loadPricingSpec(), productType, newDate)) {
-      return send(res, 409, _err('This seasonal tour does not run on the new date', 'DATE_UNAVAILABLE'));
+    // 정해진 코스: 새로 예약할 수 없는 날(마지막 날 뒤·운영자가 닫거나 마감한 날)로는 옮길 수도 없다.
+    const courseDate = await checkCourseDate({ getDb: () => db, spec: loadPricingSpec(), productType, date: newDate });
+    if (!courseDate.ok) {
+      return send(res, courseDate.status === 503 ? 503 : 409, _err(courseDate.error, courseDate.code));
     }
 
     // 좌석 근거 분류 — SSOT = paypal_order_snapshots/{orderID}.slotBooking (차터는 null 저장).

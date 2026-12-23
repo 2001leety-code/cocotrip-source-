@@ -264,3 +264,22 @@ it('refuses a cart holding a seasonal course after its last date, before any Pay
   expect(result.json).toMatchObject({ ok: false, code: 'DATE_UNAVAILABLE', itemIndex: 1 });
   expect(state.calls).toEqual([]);
 });
+
+// 2026-12-23 Astra: 장바구니에는 예약 마감 검사가 없어 이미 떠난 투어도 결제할 수 있었다. 기존 투어와 새 코스 둘 다 본다.
+it.each(['charter_seoul_city', 'charter_seoraksan'])('refuses a cart holding %s that has already left, before any PayPal order', async (productType) => {
+  const left = { id: 'left', productType, priceKRW: 1, displayName: 'Left tour', booking: { productType, passengers: 2, dateStart: '2026-01-05', dateEnd: '2026-01-05', pickupTime: '09:00' } };
+  const result = await call(createCartOrder, { items: [item('a'), left] });
+  expect(result.status).toBe(400);
+  expect(result.json).toMatchObject({ ok: false, code: 'BOOKING_CLOSED', itemIndex: 1 });
+  expect(state.calls).toEqual([]);
+});
+
+it('refuses a cart holding a new course on a day the operator closed, and takes the next open day', async () => {
+  const on = (date) => ({ id: date, productType: 'charter_suwon', priceKRW: 378000, displayName: 'Suwon', booking: { productType: 'charter_suwon', passengers: 2, dateStart: date, dateEnd: date, pickupTime: '09:00' } });
+  await state.db.collection('tour_availability').doc('tour-suwon-folk-village').collection('dates').doc('2030-01-05').set({ status: 'blackout' });
+  const refused = await call(createCartOrder, { items: [on('2030-01-05')] });
+  expect(refused.status).toBe(410);
+  expect(refused.json).toMatchObject({ code: 'DATE_UNAVAILABLE', itemIndex: 0 });
+  expect(state.calls).toEqual([]);
+  expect((await call(createCartOrder, { items: [on('2030-01-06')] })).status).toBe(200);
+});

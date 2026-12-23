@@ -11,7 +11,7 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { isPastCutoff, getCutoffHours } from './_shared/booking-cutoff.js';
-import { isAfterCourseSeason } from './_shared/course-season.js';
+import { checkCourseDate } from './_shared/course-season.js';
 import { checkAiPlannerCouponPolicy, isAiPlannerProduct } from './_shared/ai-planner-policy.js';
 import { checkPlannerOrderInput, normalizePrepayInput, loadPrepayFoodIndex, prepaySnapshotFields, isPrepayCheckedProduct } from './_shared/prepay-coverage.js';
 import { acquireSlotLock, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
@@ -294,10 +294,11 @@ export default async function handler(req, res) {
       prepayFields = prepaySnapshotFields(checked.input, foodIndex);
     }
 
-    // 계절 코스(겨울 눈썰매)는 마지막 날 뒤의 날짜를 받지 않는다 — 달력도 막지만 옛 화면·직접 호출이 남는다.
-    if (isAfterCourseSeason(SPEC, productType, dateStart)) {
-      res.writeHead(410, JSON_CORS);
-      return res.end(JSON.stringify(_err('This seasonal tour does not run on the selected date', 'DATE_UNAVAILABLE')));
+    // 정해진 코스: 마지막 날 뒤·예약 마감 뒤·운영자가 닫은 날은 받지 않는다 — 달력도 막지만 옛 화면·직접 호출이 남는다.
+    const courseDate = await checkCourseDate({ getDb: () => initAdminDb('createPaypalOrder-course-date'), spec: SPEC, productType, date: dateStart });
+    if (!courseDate.ok) {
+      res.writeHead(courseDate.status, JSON_CORS);
+      return res.end(JSON.stringify(_err(courseDate.error, courseDate.code)));
     }
 
     // PR-R (2026-05-08): 예약 마감 정책 검증 — 값의 SSOT = _shared/booking-cutoff.js

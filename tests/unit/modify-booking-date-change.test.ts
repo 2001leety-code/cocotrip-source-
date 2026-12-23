@@ -46,6 +46,7 @@ const TOUR = 'tour_a';
 const SLOT = 's09';
 const FROM = kstDatePlusDays(Date.now(), 30);
 const TO = kstDatePlusDays(Date.now(), 40);
+const NEAR = kstDatePlusDays(Date.now(), 41);
 const AV = (d: string) => `tour_availability/${TOUR}/dates/${d}`;
 const RID = 'b7e3f8a2-1c4d-4e5f-9a6b-1234567890ab';
 const RID2 = 'c8f4a9b3-2d5e-4f60-8b7c-234567890abc';
@@ -150,6 +151,12 @@ describe('pre-guards (read stage) — zero writes', () => {
     ['new date too far', () => {}, () => memberChange({ changes: { tourDate: kstDatePlusDays(Date.now(), 366) } }), 400, 'NEW_DATE_TOO_FAR'],
     // 2026-12-23: 겨울 눈썰매 코스는 가격표 last_date 뒤로 못 옮긴다(오늘 + 300일은 언제나 그 뒤).
     ['seasonal course after its last date', () => db.__patch(PATH, { productType: 'charter_winter_snow' }), () => memberChange({ changes: { tourDate: kstDatePlusDays(Date.now(), 300) } }), 409, 'DATE_UNAVAILABLE'],
+    // 2026-12-23 Astra: 운영자가 닫았거나 마감한 날로 옮기면 운행하지 않는 날의 확정 메일이 나갔다.
+    ...(['blackout', 'fully_booked'] as const).map((status): [string, () => void, () => Record<string, any>, number, string] => [
+      `new course onto a ${status} day`,
+      () => { db.__patch(PATH, { productType: 'charter_seoraksan' }); db.__patch(`tour_availability/tour-seoraksan-sokcho/dates/${NEAR}`, { status }); },
+      () => memberChange({ changes: { tourDate: NEAR } }), 409, 'DATE_UNAVAILABLE',
+    ]),
     ['nothing allowed', () => {}, () => ({ bookingID: ID, changes: { paxCount: 7 } }), 400, 'NO_CHANGES'],
   ];
   for (const [label, setup, body, status, code] of cases) {

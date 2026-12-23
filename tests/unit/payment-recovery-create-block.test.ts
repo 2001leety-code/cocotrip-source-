@@ -19,7 +19,7 @@ vi.mock('../../api/_shared/feature-flag.js', () => ({ featureEnabled: () => true
 vi.mock('../../api/_shared/runtime-flags.js', () => ({ getRuntimeFlags: async () => ({}) }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => effects.store.db }));
 vi.mock('../../api/_shared/resolve-line-item.js', () => ({
-  computeCartTotalKrw: () => ({ ok: true, totalKRW: 135000, lines: [{ productType: 'airport_seoul_central', amountKRW: 135000, booking: { dateStart: '2026-12-01', passengers: 2 } }] }),
+  computeCartTotalKrw: () => ({ ok: true, totalKRW: 135000, lines: [{ productType: 'airport_seoul_central', amountKRW: 135000, booking: { dateStart: '2099-12-01', passengers: 2 } }] }),
   resolveLineItemKrw: () => 135000,
 }));
 vi.mock('../../api/_shared/slot-capacity.js', () => ({ acquireSlotLock: vi.fn(), releaseSlotLock: vi.fn(), readSlotFields: () => null, fetchServerSlotCapacity: vi.fn() }));

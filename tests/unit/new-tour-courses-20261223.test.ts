@@ -5,14 +5,17 @@
  */
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import spec from '../../src/data/pricing_spec.json';
 import { TOURS, getTourPriceKRW, getTourProductType } from '../../src/data/tours';
 import { checkAvailability } from '../../src/data/tour-availability';
 import { isTourIllustration, TOUR_ILLUSTRATION_NOTE } from '../../src/lib/tourIllustration';
 import { isKoglType1Photo } from '../../src/lib/koglPhotos';
+import { SUPPORT_MANUAL } from '../../api/_shared/support-manual.js';
+import { MANUAL_JA_ZH } from '../../api/_shared/support-manual-ja-zh.js';
+import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import { resolveKrwAmount } from '../../api/_shared/resolve-line-item.js';
-import { isAfterCourseSeason } from '../../api/_shared/course-season.js';
+import { checkCourseDate, isAfterCourseSeason } from '../../api/_shared/course-season.js';
 
 const LANGS = ['ko', 'en', 'ja', 'zh'] as const;
 // [투어 id, 상품 코드, 가격표 칸, 출발 시각, 첫 정류장까지 잰 운전 시간(분, 카카오맵 평일)]
@@ -45,6 +48,8 @@ describe.each(COURSES)('%s', (id, sku, key, startTime, driveMin) => {
 
   it('출발 시각과 정류장 시각이 앞뒤가 맞는다 (이동 + 머무는 시간)', () => {
     expect(tour.startTime).toBe(startTime);
+    expect(price.start_time).toBe(startTime); // 서버의 예약 마감 기준
+    expect(price.tour_id).toBe(id); // 운영자가 닫은 날을 찾는 문서 이름
     const stops = tour.stops!;
     expect(stops.length).toBeGreaterThanOrEqual(2);
     expect(minutes(stops[0].time)).toBeGreaterThanOrEqual(minutes(startTime) + driveMin);
@@ -88,6 +93,56 @@ describe('겨울 코스 마지막 날', () => {
     }
     expect(checkAvailability('tour-seoraksan-sokcho', '2099-01-05').available).toBe(true);
   });
+});
+
+describe('checkCourseDate — 결제·장바구니·날짜 변경이 함께 쓰는 날짜 검사', () => {
+  const check = (over: Record<string, unknown> = {}, docs: Record<string, unknown> = {}) => checkCourseDate({
+    getDb: () => createFakeFirestore(docs), spec, productType: 'charter_seoraksan', date: '2027-04-10', now: new Date('2027-04-01T00:00:00Z'), ...over,
+  });
+  const day = 'tour_availability/tour-seoraksan-sokcho/dates/2027-04-10';
+
+  it('열린 날은 받고, 운영자가 닫았거나 마감한 날은 거절한다', async () => {
+    expect(await check()).toEqual({ ok: true });
+    expect(await check({}, { [day]: { status: 'available' } })).toEqual({ ok: true });
+    for (const status of ['blackout', 'fully_booked']) {
+      expect(await check({}, { [day]: { status } })).toMatchObject({ ok: false, status: 410, code: 'DATE_UNAVAILABLE' });
+    }
+  });
+
+  it('마감은 가격표의 출발 시각(07:30) 8시간 전 — 화면이 보낸 시각은 보지 않는다', async () => {
+    expect(await check({ now: new Date('2027-04-09T23:29:00+09:00') })).toEqual({ ok: true });
+    expect(await check({ now: new Date('2027-04-09T23:31:00+09:00') })).toMatchObject({ status: 400, code: 'BOOKING_CLOSED' });
+  });
+
+  it('닫은 날을 못 읽거나 날짜가 없으면 받지 않는다', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await check({ getDb: () => null })).toMatchObject({ status: 503, code: 'TOUR_DATE_CHECK_UNAVAILABLE' });
+    expect(await check({ date: '' })).toMatchObject({ status: 400, code: 'INVALID_DATE' });
+    quiet.mockRestore();
+  });
+
+  it('정해진 코스가 아니면 아무것도 읽지 않고 통과한다', async () => {
+    const getDb = vi.fn();
+    expect(await check({ productType: 'charter_seoul_city', date: '', getDb })).toEqual({ ok: true });
+    expect(getDb).not.toHaveBeenCalled();
+  });
+});
+
+it('AI 응대 매뉴얼이 서울 출발 경주와 부산 출발 경주를 섞지 않는다', () => {
+  const manual = (id: string) => {
+    const e = (SUPPORT_MANUAL as Array<Record<string, string>>).find((x) => x.id === id)!;
+    return [JSON.stringify(e), ...(MANUAL_JA_ZH as Record<string, string[]>)[id]];
+  };
+  const [koEn, ja, zh] = manual('TOUR-12');
+  expect(koEn).toContain('서울 출발 경주(부산 출발 경주 투어와 다른 상품');
+  expect(koEn).toContain('Gyeongju from Seoul (a different tour');
+  expect(ja).toContain('釜山発の慶州ツアーとは別の商品');
+  expect(zh).toContain('与釜山出发的庆州一日游是不同商品');
+  const [koEn16, ja16, zh16] = manual('TOUR-16');
+  expect(koEn16).toContain('석굴암은 가지 않으며');
+  expect(koEn16).toContain('does not go to Seokguram');
+  expect(ja16).toContain('石窟庵には行きません');
+  expect(zh16).toContain('不去石窟庵');
 });
 
 it('그림 안내 한 줄이 네 언어로 있다', () => {
