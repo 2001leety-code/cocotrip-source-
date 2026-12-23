@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import type { Language } from '@/i18n';
-import { isWhatsAppPrivacyOverview, whatsappSupportCopy, type WhatsAppPrivacyAction, type WhatsAppPrivacyOverview } from '@/lib/whatsappSupportCopy';
+import { isWhatsAppPrivacyOverview, isWhatsAppSender, whatsappSupportCopy, type WhatsAppPrivacyAction, type WhatsAppPrivacyOverview } from '@/lib/whatsappSupportCopy';
 
 interface Props { language: Language; previewMode?: boolean; previewData?: WhatsAppPrivacyOverview }
 type Account = { uid: string; getIdToken: () => Promise<string> } | null;
@@ -93,7 +93,7 @@ function PrivacyContent({ language, previewMode = false, previewData, account }:
 
   async function change(action: WhatsAppPrivacyAction, target: string, trigger: HTMLElement | null) {
     if (!canChange || request.current) return;
-    if (!/^[1-9]\d{0,19}$/.test(target)) { setNotice('invalidSender'); return; }
+    if (!isWhatsAppSender(target)) { setNotice('invalidSender'); return; }
     const controller = new AbortController(); request.current = controller;
     const timer = window.setTimeout(() => controller.abort(), 10_000);
     setBusy('change'); setNotice(null);

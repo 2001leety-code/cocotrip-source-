@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { START_FRESHNESS_MS, WHATSAPP_PRIVACY_MODE, supportCommand, validSupportMessageId, validSupportSender } from './whatsapp-support-sessions.js';
+import { START_FRESHNESS_MS, WHATSAPP_PRIVACY_MODE, isWhatsAppUserId, supportCommand, validSupportMessageId, validSupportSender } from './whatsapp-support-sessions.js';
 import { INBOX_CLOSED_RETENTION_DAYS } from './external-inbox-retention.js';
 
 export const WHATSAPP_INBOX_BODY_LIMIT = 4_194_304;
@@ -58,6 +58,8 @@ export function readWhatsAppInboxConfig(env = process.env, nowMs = Date.now()) {
     reason: missing.length ? 'MISSING_OR_INVALID_CONFIG' : 'READY',
     accountId: /^\d{1,64}$/.test(configuredString(env, 'PHONE_NUMBER_ID')) ? configuredString(env, 'PHONE_NUMBER_ID') : '',
     captureStartAtMs, retentionDays, missing, privacyMode: WHATSAPP_PRIVACY_MODE,
+    // Off until the privacy policy that names the WhatsApp user ID is in force.
+    usernameSenders: configuredString(env, 'USERNAME_SENDERS') === 'true',
   };
 }
 
@@ -140,11 +142,14 @@ export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs })
       for (const incoming of value.messages) {
         inspected += 1;
         if (inspected > MAX_BATCH_MESSAGES) throw inputError('BATCH_TOO_LARGE');
-        // Username-only (BSUID) senders are still dropped; count them so the operator hears of the loss. Never log text or ids.
-        if (incoming && !validSupportSender(incoming.from) && !['system', 'reaction'].includes(incoming.type)
+        // The phone number stays the key whenever Meta sends one. Username-only guests are keyed by their user ID once
+        // that is switched on; until then they are dropped and counted so the operator hears of it. Never log text or ids.
+        const sender = incoming && (!incoming.from && config.usernameSenders === true && isWhatsAppUserId(incoming.from_user_id)
+          ? incoming.from_user_id : isWhatsAppUserId(incoming.from) ? '' : incoming.from);
+        if (incoming && !validSupportSender(sender) && !['system', 'reaction'].includes(incoming.type)
           && !(incoming.echo || incoming.is_echo || incoming.history || incoming.is_history)) nonPhoneSender += 1;
         if (!incoming || typeof incoming.timestamp !== 'string' || !/^\d{1,16}$/.test(incoming.timestamp)
-          || !validSupportSender(incoming.from) || !validSupportMessageId(incoming.id)
+          || !validSupportSender(sender) || !validSupportMessageId(incoming.id)
           || incoming.echo || incoming.is_echo || incoming.history || incoming.is_history) { ignored += 1; continue; }
         const sourceAtMs = Number(incoming.timestamp) * 1000;
         if (!Number.isSafeInteger(sourceAtMs) || sourceAtMs < config.captureStartAtMs || sourceAtMs > nowMs
@@ -154,8 +159,8 @@ export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs })
         if (supportCommand(kind, text) === 'start' && nowMs - sourceAtMs > START_FRESHNESS_MS) { ignored += 1; continue; }
         const message = {
           channel: 'whatsapp', accountId: config.accountId,
-          providerMessageId: incoming.id, providerThreadId: incoming.from,
-          sourceAtMs, sender: incoming.from, subject: '',
+          providerMessageId: incoming.id, providerThreadId: sender,
+          sourceAtMs, sender, subject: '',
           text,
           kind, truncated: false,
         };

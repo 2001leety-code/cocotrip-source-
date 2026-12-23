@@ -254,6 +254,58 @@ describe('messages without the start phrase', () => {
   });
 });
 
+describe('guests who hide the phone number behind a username', () => {
+  const USER_ID = 'KR.13491208655302741918';
+  const on = { ...ENV, WHATSAPP_INBOX_USERNAME_SENDERS: 'true' };
+  const incoming = (id: string, body: string, seconds: number, extra: Record<string, unknown> = {}) =>
+    ({ id, from_user_id: USER_ID, timestamp: String(NOW / 1000 + seconds), type: 'text', text: { body }, ...extra });
+  const run = (env: Record<string, string>) => {
+    const db = createFakeFirestore({});
+    const notify = vi.fn(async (_text: string) => ({ ok: true }));
+    let nowMs = NOW;
+    const handler = createWhatsAppInboxHandler({ getEnv: () => env, now: () => nowMs, loadDb: async () => db, notify });
+    const receive = async (message: unknown, seconds: number) => {
+      nowMs = NOW + seconds * 1000 + 500;
+      return (await handler(signedRequest(JSON.stringify(payload([message]))))).json();
+    };
+    const stored = () => Object.entries(db.__dump() as Record<string, Record<string, unknown>>)
+      .filter(([path]) => path.startsWith('external_inbox_messages/')).map(([, data]) => data);
+    return { db, notify, receive, stored };
+  };
+  it('stores nothing about them while the switch is off, and only an exact "true" turns it on', async () => {
+    for (const value of [undefined, 'false', 'TRUE', '1']) {
+      const context = run({ ...ENV, ...(value ? { WHATSAPP_INBOX_USERNAME_SENDERS: value } : {}) });
+      expect(await context.receive(incoming('wamid.s', 'COCOTRIP SUPPORT START', 0), 0)).toMatchObject({ created: 0, ignored: 1 });
+      expect(await context.receive(incoming('wamid.q', 'question', 2), 2)).toMatchObject({ created: 0, ignored: 1 });
+      expect(context.db.__dump()).toEqual({});
+    }
+  });
+  it('needs the same START, keeps the user ID but not the username or name, and STOP ends it', async () => {
+    const context = run(on);
+    expect(await context.receive(incoming('wamid.early', 'before start', 0), 0)).toMatchObject({ created: 0 });
+    expect(await context.receive(incoming('wamid.s', 'COCOTRIP SUPPORT START', 1), 1)).toMatchObject({ created: 0 });
+    expect(await context.receive(incoming('wamid.q', 'question', 3), 3)).toMatchObject({ created: 1 });
+    expect(context.stored()).toMatchObject([{ sender: USER_ID, providerThreadId: USER_ID, text: 'question', whatsappSessionId: sessionDocId('222', USER_ID) }]);
+    expect(JSON.stringify(context.db.__dump())).not.toContain('do not store');
+    expect(context.notify.mock.calls.flat().join()).not.toContain(USER_ID);
+    await context.receive(incoming('wamid.stop', 'STOP', 5), 5);
+    expect(await context.receive(incoming('wamid.after', 'after stop', 7), 7)).toMatchObject({ created: 0 });
+    expect(context.stored()).toHaveLength(1);
+  });
+  it('keeps using the phone number whenever Meta sends one', async () => {
+    const context = run(on);
+    await context.receive(incoming('wamid.s', 'COCOTRIP SUPPORT START', 1, { from: MESSAGE.from }), 1);
+    expect(await context.receive(incoming('wamid.q', 'question', 3, { from: MESSAGE.from }), 3)).toMatchObject({ created: 1 });
+    expect(context.stored()).toMatchObject([{ sender: MESSAGE.from }]);
+    expect(JSON.stringify(context.db.__dump())).not.toContain(USER_ID);
+  });
+  it.each(['KR.ENT.11815799212886844830', 'kr.123', 'KR123', 'KR.', 'KR.a-b', `KR.${'1'.repeat(129)}`, 123, null])('drops a malformed or parent user ID %j', async value => {
+    const context = run(on);
+    expect(await context.receive(incoming('wamid.s', 'COCOTRIP SUPPORT START', 1, { from_user_id: value }), 1)).toMatchObject({ created: 0, ignored: 1 });
+    expect(context.db.__dump()).toEqual({});
+  });
+});
+
 describe('pinned inbound receipts and retries', () => {
   it('valid signed private conversation without an explicit session reads only the hashed session and writes nothing', async () => {
     const context = setup();

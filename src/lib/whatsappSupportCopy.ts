@@ -137,6 +137,10 @@ export interface WhatsAppPrivacyOverview {
 }
 export type WhatsAppPrivacyAction = 'close' | 'block' | 'unblock';
 
+/** Same two shapes as validSupportSender on the server: a phone number, or Meta's user ID of a username-only guest. */
+export const isWhatsAppSender = (value: unknown): value is string =>
+  typeof value === 'string' && (/^[1-9]\d{0,19}$/.test(value) || /^[A-Z]{2}\.[A-Za-z0-9]{1,128}$/.test(value));
+
 export function isWhatsAppPrivacyOverview(value: unknown): value is WhatsAppPrivacyOverview {
   if (!value || typeof value !== 'object') return false;
   const data = value as WhatsAppPrivacyOverview;
@@ -145,7 +149,7 @@ export function isWhatsAppPrivacyOverview(value: unknown): value is WhatsAppPriv
     && typeof data.possiblyTruncated === 'boolean' && Array.isArray(data.sessions) && data.sessions.length <= 100
     && data.sessions.every(session => session && typeof session === 'object'
       && typeof session.id === 'string' && /^[a-f0-9]{64}$/.test(session.id)
-      && typeof session.sender === 'string' && /^[1-9]\d{0,19}$/.test(session.sender)
+      && isWhatsAppSender(session.sender)
       && ['active', 'closed', 'blocked'].includes(session.status)
       && (session.startedAtMs === null || (time(session.startedAtMs) && session.startedAtMs <= data.generatedAtMs))
       && (session.expiresAtMs === null || time(session.expiresAtMs))
