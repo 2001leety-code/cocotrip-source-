@@ -18,6 +18,7 @@
  *   unverified 행은 dietaryEvidenceFor 가 null 이라 절대 적격이 아니다. 순수 모듈(I/O 없음).
  */
 import { findSelectedFoodRow } from '../_shared/food-name-match.js';
+import { foodRowOpenAt } from '../_shared/food-row-hours.js';
 import { dietaryEvidenceFor, dietaryTagsOfRow, describeDietaryEvidence } from '../_shared/dietary-trust.js';
 import { isRowCityConsistent } from '../_shared/food-row-provenance.js';
 import { resolveUiCityKey } from '../_shared/cityResolver.js';
@@ -144,6 +145,9 @@ function makeWalker(c, keyFn = stopDuplicateKey) {
   return { eligibleFor, keyFor };
 }
 
+/** 그날 그 시각에 여는 집만 — 쉬는 집으로 바꾸거나, 쉬는 집이 남았다고 재방문을 막지 않는다. */
+const openRows = (rows, entry) => rows.filter((r) => foodRowOpenAt(r, { date: entry.day && entry.day.date, minute: entry.minute }));
+
 /** 허용 재방문 판정(반복 지점에서) — judge 와 normalize 가 공유. */
 function isApprovedRevisit(entry, row, state, eligible) {
   const s = entry.stop;
@@ -175,7 +179,7 @@ export function judgeRepeats(itinerary, ctx) {
     const key = keyFor(entry, row);
     const g = groups.get(key) || { label: displayLabel(entry.stop, nameKey), count: 0, approved: 0 };
     g.count += 1;
-    if (g.count > 1 && c && row && isApprovedRevisit(entry, row, state, eligibleFor(entry.dayCity))) {
+    if (g.count > 1 && c && row && isApprovedRevisit(entry, row, state, openRows(eligibleFor(entry.dayCity), entry))) {
       g.approved += 1;
       revisits.push({ name: g.label, day: Number(entry.day && entry.day.day) || entry.dayIndex + 1 });
     }
@@ -302,7 +306,7 @@ export function normalizeRevisits(itinerary, ctx, { mode = 'replace' } = {}) {
     if (isFood && !repeat) {
       if (clearRevisit(stop)) changes.push({ day: dayNo, action: 'unmark', from: rowName(row) || nameKey, to: rowName(row) || nameKey });
     } else if (isFood && repeat && c && row) {
-      const eligible = eligibleFor(entry.dayCity);
+      const eligible = openRows(eligibleFor(entry.dayCity), entry);
       const anchor = prevWithCoord || dayAnchor;
       const unused = eligible.filter((r) => !state.visitedBefore.has(r) && !state.visitedToday.has(r) && !seenRows.has(r));
       if (unused.length > 0 && mode === 'replace') {

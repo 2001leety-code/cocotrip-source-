@@ -11,9 +11,20 @@
   },
   "intensity": "standard",
   "block_type": "city_day",
-  "duration_min": 510,
-  "best_for": ["Temple", "Nature", "Instagram", "Culture", "Couple", "Solo"],
-  "dietary_options": ["standard", "vegetarian", "vegan"],
+  "duration_min": 550,
+  "best_for": [
+    "Temple",
+    "Nature",
+    "Instagram",
+    "Culture",
+    "Couple",
+    "Solo"
+  ],
+  "dietary_options": [
+    "standard",
+    "vegetarian",
+    "vegan"
+  ],
   "stops": [
     {
       "order": 1,
@@ -44,11 +55,16 @@
       "order": 2,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "기장 점심",
       "stay_min": 60,
       "placeholder": "verified_lunch",
-      "start_time_offset_min": 100
+      "start_time_offset_min": 130
     },
     {
       "order": 3,
@@ -61,12 +77,12 @@
         "zh": "梵鱼寺"
       },
       "address": "부산광역시 금정구 범어사로 250",
-      "stay_min": 90,
+      "stay_min": 120,
       "entry_fee_krw": 1500,
       "reservation_required": false,
       "lat": 35.2975,
       "lng": 129.06,
-      "start_time_offset_min": 175,
+      "start_time_offset_min": 250,
       "tips_i18n": {
         "ko": "신라 시대 창건. 금정산 자락 울창한 숲 속 사찰. 가을 단풍 하이킹과 함께.",
         "en": "Founded in Silla era. Forest temple in Geumjeongsan. Combine with autumn foliage hiking.",
@@ -79,11 +95,16 @@
       "order": 4,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "금정 저녁",
       "stay_min": 60,
       "placeholder": "verified_dinner",
-      "start_time_offset_min": 280
+      "start_time_offset_min": 490
     }
   ],
   "transit_matrix": {}

@@ -41,7 +41,6 @@
       "address": "서울특별시 용산구 이태원로55길 60-16",
       "stay_min": 90,
       "entry_fee_krw": 0,
-      "entry_fee_note": "전시에 따라 유료. 요금과 예약은 미술관 누리집에서 확인",
       "reservation_required": false,
       "tips_i18n": {
         "ko": "한국 고미술과 현대미술을 함께 볼 수 있는 미술관입니다. 월요일은 쉽니다. 전시에 따라 입장료가 다르니 가기 전에 확인하세요.",
@@ -99,10 +98,10 @@
       },
       "reservation_required": false,
       "tips_i18n": {
-        "ko": "한국 유일 모스크. 이태원 모스크 거리 산책 추천.",
-        "en": "Korea's only mosque. Walk through Itaewon mosque street.",
-        "ja": "韓国唯一のモスク。梨泰院モスク通り散策推奨。",
-        "zh": "韩国唯一清真寺。推荐梨泰院清真寺街散步。"
+        "ko": "1976년에 문을 연 한국의 첫 이슬람 사원. 이태원 모스크 거리 산책 추천.",
+        "en": "Korea's first mosque, opened in 1976. Walk through Itaewon mosque street.",
+        "ja": "1976年に開かれた韓国初のモスク。梨泰院モスク通り散策推奨。",
+        "zh": "1976年开放的韩国第一座清真寺。推荐梨泰院清真寺街散步。"
       }
     },
     {
@@ -148,10 +147,10 @@
         "vegan"
       ],
       "tips_i18n": {
-        "ko": "이태원 펍 / 외국 음식 / 한식 모두 선택지. halal / vegan 추천.",
-        "en": "Itaewon pubs / international cuisine / Korean. Halal / vegan recommended.",
-        "ja": "梨泰院パブ / 各国料理 / 韓食 全部選べる。ハラル / ヴィーガン推奨。",
-        "zh": "梨泰院酒吧 / 异国料理 / 韩食 都有。推荐清真 / 素食。"
+        "ko": "이태원 저녁. 할랄과 비건 식당을 찾기 쉬운 동네입니다.",
+        "en": "Dinner in Itaewon, an area where halal and vegan places are easy to find.",
+        "ja": "梨泰院での夕食。ハラールやヴィーガンの店を見つけやすい街です。",
+        "zh": "在梨泰院用晚餐，这一带容易找到清真和纯素餐厅。"
       }
     }
   ]

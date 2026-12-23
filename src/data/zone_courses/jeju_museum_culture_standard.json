@@ -11,9 +11,20 @@
   },
   "intensity": "standard",
   "block_type": "city_day",
-  "duration_min": 480,
-  "best_for": ["Culture", "FreeMuseum", "History", "Family", "Rainy Day"],
-  "dietary_options": ["standard", "halal", "vegetarian", "vegan"],
+  "duration_min": 550,
+  "best_for": [
+    "Culture",
+    "FreeMuseum",
+    "History",
+    "Family",
+    "Rainy Day"
+  ],
+  "dietary_options": [
+    "standard",
+    "halal",
+    "vegetarian",
+    "vegan"
+  ],
   "stops": [
     {
       "order": 1,
@@ -29,8 +40,8 @@
       "stay_min": 90,
       "entry_fee_krw": 0,
       "reservation_required": false,
-      "lat": 33.5140,
-      "lng": 126.5490,
+      "lat": 33.514,
+      "lng": 126.549,
       "start_time_offset_min": 0,
       "tips_i18n": {
         "ko": "탐라 문화 전문 박물관. 제주 선사시대부터 현대까지. 무료 오디오 가이드.",
@@ -44,11 +55,16 @@
       "order": 2,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "제주 점심",
       "stay_min": 60,
       "placeholder": "verified_lunch",
-      "start_time_offset_min": 100
+      "start_time_offset_min": 120
     },
     {
       "order": 3,
@@ -66,7 +82,7 @@
       "reservation_required": false,
       "lat": 33.506392,
       "lng": 126.5313379,
-      "start_time_offset_min": 175,
+      "start_time_offset_min": 200,
       "tips_i18n": {
         "ko": "해양 표본과 민속 생활 자료 풍부. 제주 돌고래·고래상어 실물 표본 전시.",
         "en": "Rich marine specimens and folk life displays. Life-size dolphin and whale shark specimens.",
@@ -91,7 +107,7 @@
       "reservation_required": false,
       "lat": 33.4903,
       "lng": 126.4861,
-      "start_time_offset_min": 265,
+      "start_time_offset_min": 300,
       "tips_i18n": {
         "ko": "레트로 컴퓨터 500여 대 전시. 어른들의 추억 여행, 아이들 신세계. 체험형 전시.",
         "en": "Over 500 retro computers on display. Nostalgia for adults, wonder for kids. Interactive exhibits.",
@@ -104,11 +120,16 @@
       "order": 5,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "제주 저녁",
       "stay_min": 60,
       "placeholder": "verified_dinner",
-      "start_time_offset_min": 355
+      "start_time_offset_min": 490
     }
   ],
   "transit_matrix": {}

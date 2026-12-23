@@ -50,6 +50,8 @@ import { recordGeminiUsage } from '../_shared/apiUsageRecorder.js';
 // 식이 신뢰 등급 SSOT (.claude/rules/dietary-safety.md). 태그만 보고 "인증" 판정 금지 —
 // unverified(naver_local/ai_curated) 행은 점수 경쟁 전에 후보에서 탈락시킨다.
 import { dietaryEvidenceFor, dietaryTagsOfRow, describeDietaryEvidence } from '../_shared/dietary-trust.js';
+import { foodRowOpenAt, servesLunchOnly } from '../_shared/food-row-hours.js';
+import { runFinalItineraryValidation, tripTimesFrom } from './finalItineraryGate.js';
 
 /** 2026-10-26: 블록 도시 키 = 공용 responseValidator.regionCityKey(ja/zh 표시명 → 영문 키, 쉼표 값은 종전 정규화). */
 export const blockCityKey = regionCityKey;
@@ -1131,6 +1133,8 @@ export function matchFoodPlaceholder(placeholderStop, foodIndex, city, userDietP
         if (!ev) return false;
         evidence.push(ev);
       }
+      // 쉬는 날이거나 그 시각에 식사를 받지 않는 집은 후보가 아니다(식당 행에 적혀 있을 때만).
+      if (!foodRowOpenAt(r, { date: placeholderStop._date, minute: placeholderStop._minute })) return false;
       dietEvidenceByRow.set(r, evidence);
     }
     return true;
@@ -1182,6 +1186,7 @@ export function matchFoodPlaceholder(placeholderStop, foodIndex, city, userDietP
     return Number.isFinite(rLat) && Number.isFinite(rLng) && rLat !== 0 ? foodDistanceKm(aLat, aLng, rLat, rLng) : 9999;
   };
   candidates.sort((a, b) => (scoreOf(b) - scoreOf(a))
+    || (dietRequired.length > 0 ? Number(servesLunchOnly(b)) - Number(servesLunchOnly(a)) : 0) // 점심만 하는 집을 점심에 먼저
     || (hasAnchor && dietRequired.length > 0 ? tieDistance(a) - tieDistance(b) : 0));
 
   // 중복 방지 (2026-06-02, plan 4d214e83 신고 "같은 식당 6번 반복"): 이미 배정한 식당 제외하고
@@ -1452,6 +1457,7 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
     for (const bs of orderedStops) {
       const offsetMin = Number(bs.start_time_offset_min) || 0;
       const startTime = addMinutesToHHMM(dayStart, offsetMin) || dayStart;
+      const openAt = { _date: startDate ? offsetDate(startDate, dayNum - 1) : null, _minute: hhmmToMin(startTime) }; // 식당 쉬는 날·식사 시간 확인용
 
       // food placeholder 매칭
       let resolvedName = bs.name || '';
@@ -1469,8 +1475,8 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
         const _phLat = Number(bs.lat);
         const _phHasOwn = Number.isFinite(_phLat) && _phLat !== 0;
         const anchorBs = (!_phHasOwn && lastAnchorLat != null)
-          ? { ...bs, lat: lastAnchorLat, lng: lastAnchorLng }
-          : bs;
+          ? { ...bs, ...openAt, lat: lastAnchorLat, lng: lastAnchorLng }
+          : { ...bs, ...openAt };
         const matched = matchFoodPlaceholder(anchorBs, foodIndex, area, dietPrefs, usedFoodNames, recentFoodNames, todayFoodNames);
         if (matched) {
           resolvedName = matched.name || matched.name_ko || matched.display_name || '';
@@ -2161,6 +2167,7 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
     for (const bs of blockStops) {
       const offsetMin = Number(bs.start_time_offset_min) || 0;
       const startTime = addMinutesToHHMM(dayStart, offsetMin) || dayStart;
+      const openAt = { _date: startDate ? offsetDate(startDate, dayNum - 1) : null, _minute: hhmmToMin(startTime) }; // 식당 쉬는 날·식사 시간 확인용
 
       let resolvedName = bs.name || '';
       let resolvedDisplay = (bs.name_i18n && bs.name_i18n[language]) || resolvedName;
@@ -2176,8 +2183,8 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
         const _phLat = Number(bs.lat);
         const _phHasOwn = Number.isFinite(_phLat) && _phLat !== 0;
         const anchorBs = (!_phHasOwn && lastAnchorLat != null)
-          ? { ...bs, lat: lastAnchorLat, lng: lastAnchorLng }
-          : bs;
+          ? { ...bs, ...openAt, lat: lastAnchorLat, lng: lastAnchorLng }
+          : { ...bs, ...openAt };
         const matched = matchFoodPlaceholder(anchorBs, foodIndex, dayCityKey, dietPrefs, usedFoodNames, recentFoodNames, todayFoodNames);
         if (matched) {
           resolvedName = matched.name || matched.name_ko || matched.display_name || '';
@@ -2436,6 +2443,22 @@ export async function runBlockModeMultiCity({ adminDb, cities, userInput, gemini
  * @param {string} args.apiKey
  * @returns {Promise<{skipped: true, reason: string} | {skipped: false, itinerary: object, blocks_used: string[]}>}
  */
+/**
+ * 식이 손님의 묶음 일정이 저장 직전 검사(끼니·식이)를 통과할지 미리 본다. 저장 직전에 걸리면 손님은 일정을 못 받고 오류만
+ * 본다 → 여기서 걸러 예전 방식의 플래너로 넘긴다. 식이가 없는 손님은 이 검사를 하지 않는다.
+ * @param {any} itinerary @param {any} userInput @param {any[]} foodIndex
+ */
+export function assertDietGuestFed(itinerary, userInput, foodIndex) {
+  const dietary = Array.isArray(userInput?.dietPrefs) ? userInput.dietPrefs : [];
+  if (!dietary.some((d) => /^(halal|vegan|vegetarian)$/i.test(String(d)))) return;
+  const gate = runFinalItineraryValidation(itinerary, { language: userInput.language, dietary, foodIndex, tripTimes: tripTimesFrom(userInput) });
+  if (gate.ok) return;
+  const err = new Error(`Block-mode plan would fail the final diet check (${gate.code}): ${[...gate.requiredMealIssues, ...gate.zeroFoodDays.map((z) => z.message)].slice(0, 3).join(' / ')}`);
+  err.code = 'BLOCK_MODE_DIETARY_UNSATISFIED';
+  err.statusCode = 422;
+  throw err;
+}
+
 export async function tryRunBlockMode({ adminDb, regions, area, userInput, apiKey, foodIndex }) {
   const env = getBlockModeEnv();
   if (env === 'disabled') return { skipped: true, reason: 'env_disabled' };
@@ -2462,6 +2485,7 @@ export async function tryRunBlockMode({ adminDb, regions, area, userInput, apiKe
         geminiClient: { apiKey },
       });
       markReturnToAirport(blockOut.itinerary, userInput); // B-15: 출국일 공항 메타 (Gemini 파이프라인 스킵 보완)
+      assertDietGuestFed(blockOut.itinerary, userInput, foodIndex);
       return {
         skipped: false,
         itinerary: blockOut.itinerary,
@@ -2483,6 +2507,7 @@ export async function tryRunBlockMode({ adminDb, regions, area, userInput, apiKe
       geminiClient: { apiKey },
     });
     markReturnToAirport(blockOut.itinerary, userInput); // B-15: 출국일 공항 메타 (Gemini 파이프라인 스킵 보완)
+    assertDietGuestFed(blockOut.itinerary, userInput, foodIndex);
     return {
       skipped: false,
       itinerary: blockOut.itinerary,

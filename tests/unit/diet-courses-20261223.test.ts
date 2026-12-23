@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 // @ts-expect-error JS module
-import { expandBlocksToItinerary, expandBlocksToItineraryMultiCity, matchFoodPlaceholder } from '../../api/_ai_core/blockMode.js';
+import { assertDietGuestFed, expandBlocksToItinerary, expandBlocksToItineraryMultiCity, matchFoodPlaceholder } from '../../api/_ai_core/blockMode.js';
 // @ts-expect-error JS module
 import { isDietaryTrusted } from '../../api/_shared/dietary-trust.js';
 
@@ -27,9 +27,10 @@ const km = (a: Stop, b: Stop) => {
     + Math.cos(a.lat! * r) * Math.cos(b.lat! * r) * Math.sin(((b.lng! - a.lng!) * r) / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(h));
 };
-const expand = (c: Course, diet: string) => expandBlocksToItinerary(
+// 2027-03-04 = 목요일. 제주 비건 식당 두 곳이 함께 여는 날은 목·금뿐이다.
+const expand = (c: Course, diet: string, startDate = '2027-03-04') => expandBlocksToItinerary(
   { day_selections: [{ day: 1, block_id: c.id }] }, [c],
-  { durationDays: 1, language: 'en', area: c.city, dietPrefs: [diet], foodIndex, startDate: '2027-03-03' },
+  { durationDays: 1, language: 'en', area: c.city, dietPrefs: [diet], foodIndex, startDate },
 ).days[0].stops as Stop[];
 
 const CASES = (['halal', 'vegan', 'vegetarian'] as const).flatMap((diet) => courses
@@ -60,6 +61,41 @@ describe('할랄·비건 하루 코스', () => {
       expect(near, `${m.name} ${near.toFixed(1)}km`).toBeLessThan(LIMIT_KM[course.city]);
     }
     expect(new Set(meals.map((m) => m.name)).size).toBe(meals.length);
+  });
+
+  it('쉬는 날과 식사 시간을 지킨다: 제주 비건은 수요일에 저녁 집이 쉬어 멈추고, 할랄은 쉬는 집 대신 여는 집이 들어간다', () => {
+    const by = (f: string) => courses.find((c) => c.file === f)!;
+    const food = (stops: Stop[]) => stops.filter((s) => s.category === 'food').map((s) => s.name);
+    expect(food(expand(by('jeju_westcoast_greenday_standard.json'), 'vegan'))).toEqual(['비건테이블바람', 'AND유CAFE']);
+    expect(() => expand(by('jeju_westcoast_greenday_standard.json'), 'vegan', '2027-03-03')).toThrow(/dietary/i);
+    expect(food(expand(by('jeju_oldtown_coast_standard.json'), 'halal'))).toContain('아살람 레스토랑');
+    expect(food(expand(by('jeju_oldtown_coast_standard.json'), 'halal', '2027-03-03'))).not.toContain('아살람 레스토랑');
+  });
+
+  // 저장 직전 검사에 걸리면 손님은 일정을 못 받는다 → 코스마다 하루·이틀째·사흘째에 놓아 그 검사까지 통과시킨다.
+  it.each(['seoul', 'busan', 'jeju'])('%s 할랄 3일: 서로 다른 코스 세 개를 어떤 순서로 놓아도 저장 직전 검사를 통과한다', (city) => {
+    const pool = courses.filter((c) => c.city === city && (c.dietary_options || []).includes('halal'));
+    let ran = 0;
+    for (const a of pool) for (const b of pool) for (const c of pool) {
+      if (new Set([a, b, c]).size < 3) continue;
+      const userInput = { durationDays: 3, language: 'en', area: city, regions: [city], dietPrefs: ['halal'], foodIndex, startDate: '2027-03-04' };
+      const out = expandBlocksToItinerary({ day_selections: [a, b, c].map((x, i) => ({ day: i + 1, block_id: x.id })) }, pool, userInput);
+      expect(() => assertDietGuestFed(out, userInput, foodIndex), [a.file, b.file, c.file].join(' ')).not.toThrow();
+      ran += 1;
+    }
+    expect(ran).toBeGreaterThanOrEqual(6);
+  });
+
+  it('끼니가 빠진 묶음 일정은 오류가 아니라 예전 플래너로 넘어간다. 식이가 없는 손님은 보지 않는다', () => {
+    const c = courses.find((x) => x.file === 'seoul_museum_history_standard.json')!;
+    const early = { ...c, stops: c.stops.map((s) => (s.placeholder === 'verified_dinner' ? { ...s, start_time_offset_min: 375 } : s)) };
+    const input = { durationDays: 3, language: 'en', area: 'seoul', dietPrefs: ['halal'], foodIndex, startDate: '2027-03-04' };
+    const three = { day_selections: [1, 2, 3].map((day) => ({ day, block_id: c.id })) };
+    const out = expandBlocksToItinerary(three, [early], input);
+    expect(() => assertDietGuestFed(out, input, foodIndex)).toThrowError(expect.objectContaining({ code: 'BLOCK_MODE_DIETARY_UNSATISFIED' }));
+    expect(() => assertDietGuestFed(out, { ...input, dietPrefs: ['Seafood'] }, foodIndex)).not.toThrow();
+    const src = readFileSync(join(ROOT, 'api/_ai_core/blockMode.js'), 'utf-8');
+    expect(src.match(/assertDietGuestFed\(blockOut\.itinerary, userInput, foodIndex\);/g)).toHaveLength(2);
   });
 
   it('안내 글이 못 먹는 음식이나 술집을 권하지 않는다', () => {

@@ -29,7 +29,7 @@
   "verified_by": "operator_pending",
   "verified_at": "2026-12-23",
   "last_review_date": "2026-12-23",
-  "notes": "식당 칸은 식이 근거가 있는 식당만 들어간다. 영업일과 시간은 방문 전에 전화로 확인. 월요일은 부산근현대역사관이 쉰다. 출처: visitbusan.net(uc_seq 550, 365, 833), busan.go.kr/mmch. 할랄 후보: 루마라사, 뉴리틀인디아(모두 인증 아님).",
+  "notes": "식당 칸은 식이 근거가 있는 식당만 들어간다. 영업일과 시간은 방문 전에 전화로 확인. 출처: visitbusan.net(uc_seq 550, 365, 833). 할랄 후보: 루마라사, 뉴리틀인디아(모두 인증 아님).",
   "stops": [
     {
       "order": 1,
@@ -59,27 +59,27 @@
     {
       "order": 2,
       "category": "culture",
-      "name": "부산근현대역사관",
+      "name": "보수동 책방골목",
       "name_i18n": {
-        "ko": "부산근현대역사관",
-        "en": "Busan Modern & Contemporary History Museum",
-        "ja": "釜山近現代歴史館",
-        "zh": "釜山近现代历史馆"
+        "ko": "보수동 책방골목",
+        "en": "Bosu-dong Book Street",
+        "ja": "宝水洞 本屋通り",
+        "zh": "宝水洞书店街"
       },
-      "address": "부산광역시 중구 대청로 112",
+      "address": "부산광역시 중구 대청로 67-1",
       "stay_min": 70,
       "entry_fee_krw": 0,
       "reservation_required": false,
-      "lat": 35.1027,
-      "lng": 129.0322,
+      "lat": 35.1034,
+      "lng": 129.0269,
       "start_time_offset_min": 95,
       "tips_i18n": {
-        "ko": "옛 한국은행 부산본부 건물에 있는 역사관입니다. 09:00~18:00이고 월요일과 1월 1일에 쉽니다.",
-        "en": "A history museum in the former Bank of Korea branch. Open 09:00-18:00, closed on Mondays and January 1.",
-        "ja": "旧韓国銀行釜山本部の建物にある歴史館です。9:00〜18:00、月曜日と1月1日は休館です。",
-        "zh": "设在原韩国银行釜山本部大楼内的历史馆。09:00~18:00开放，星期一和1月1日闭馆。"
+        "ko": "작은 헌책방들이 모인 골목입니다. 책방마다 여는 시간과 쉬는 날이 다릅니다.",
+        "en": "A lane of small secondhand bookshops. Opening hours and days off differ from shop to shop.",
+        "ja": "小さな古本屋が集まる路地です。営業時間と休みは店ごとに異なります。",
+        "zh": "小型旧书店聚集的小巷。各书店营业时间和休息日不同。"
       },
-      "local_tag": "port_history | old_bank"
+      "local_tag": "book_alley | walk"
     },
     {
       "order": 3,

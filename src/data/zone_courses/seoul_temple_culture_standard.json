@@ -11,9 +11,20 @@
   },
   "intensity": "standard",
   "block_type": "city_day",
-  "duration_min": 480,
-  "best_for": ["Temple", "Culture", "History", "Solo", "Couple", "Spiritual"],
-  "dietary_options": ["standard", "vegetarian", "vegan"],
+  "duration_min": 550,
+  "best_for": [
+    "Temple",
+    "Culture",
+    "History",
+    "Solo",
+    "Couple",
+    "Spiritual"
+  ],
+  "dietary_options": [
+    "standard",
+    "vegetarian",
+    "vegan"
+  ],
   "stops": [
     {
       "order": 1,
@@ -44,7 +55,12 @@
       "order": 2,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "종로 카페",
       "stay_min": 45,
       "placeholder": "verified_cafe",
@@ -79,7 +95,12 @@
       "order": 4,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "종로 점심",
       "stay_min": 60,
       "placeholder": "verified_lunch",
@@ -114,11 +135,16 @@
       "order": 6,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "종로 저녁",
       "stay_min": 60,
       "placeholder": "verified_dinner",
-      "start_time_offset_min": 365
+      "start_time_offset_min": 490
     }
   ],
   "transit_matrix": {}

@@ -11,9 +11,20 @@
   },
   "intensity": "standard",
   "block_type": "city_day",
-  "duration_min": 480,
-  "best_for": ["History", "Culture", "FreeMuseum", "Family", "Solo"],
-  "dietary_options": ["standard", "halal", "vegetarian", "vegan"],
+  "duration_min": 550,
+  "best_for": [
+    "History",
+    "Culture",
+    "FreeMuseum",
+    "Family",
+    "Solo"
+  ],
+  "dietary_options": [
+    "standard",
+    "halal",
+    "vegetarian",
+    "vegan"
+  ],
   "stops": [
     {
       "order": 1,
@@ -31,7 +42,7 @@
       "reservation_required": false,
       "lat": 35.1067,
       "lng": 128.9322,
-      "start_time_offset_min": 0,
+      "start_time_offset_min": 60,
       "tips_i18n": {
         "ko": "을숙도 자연과 함께 현대미술 감상. 바다 전망 조각 공원도 인접.",
         "en": "Contemporary art alongside Eulsukdo nature. Outdoor sculpture park with sea views nearby.",
@@ -44,21 +55,26 @@
       "order": 2,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "부산 점심",
       "stay_min": 60,
       "placeholder": "verified_lunch",
-      "start_time_offset_min": 100
+      "start_time_offset_min": 170
     },
     {
       "order": 3,
       "category": "culture",
-      "name": "부산근대역사관",
+      "name": "부산근현대역사관",
       "name_i18n": {
-        "ko": "부산근대역사관",
-        "en": "Busan Modern History Museum",
-        "ja": "釜山近代歴史館",
-        "zh": "釜山近代历史馆"
+        "ko": "부산근현대역사관",
+        "en": "Busan Modern & Contemporary History Museum",
+        "ja": "釜山近現代歴史館",
+        "zh": "釜山近现代历史馆"
       },
       "address": "부산광역시 중구 대청로 104",
       "stay_min": 60,
@@ -66,7 +82,7 @@
       "reservation_required": false,
       "lat": 35.102,
       "lng": 129.0322,
-      "start_time_offset_min": 175,
+      "start_time_offset_min": 250,
       "tips_i18n": {
         "ko": "일제강점기 부산 무역관 건물. 개항 이후 부산 근현대사 전시.",
         "en": "Former Japanese colonial trade building. Exhibits on Busan's modern history since port opening.",
@@ -91,7 +107,7 @@
       "reservation_required": false,
       "lat": 35.1019,
       "lng": 128.9939,
-      "start_time_offset_min": 250,
+      "start_time_offset_min": 330,
       "tips_i18n": {
         "ko": "한국전쟁 당시 임시수도였던 부산의 역사. 이승만 대통령 집무실 복원.",
         "en": "History of Busan as wartime provisional capital. Restored Syngman Rhee presidential office.",
@@ -104,11 +120,16 @@
       "order": 5,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "부산 저녁",
       "stay_min": 60,
       "placeholder": "verified_dinner",
-      "start_time_offset_min": 325
+      "start_time_offset_min": 490
     }
   ],
   "transit_matrix": {}
