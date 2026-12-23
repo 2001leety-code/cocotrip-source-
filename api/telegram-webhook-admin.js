@@ -782,12 +782,14 @@ export async function handleBroadcastDispatchCommand(botToken, p) {
 
   const result = await broadcastDispatchToDrivers({ orderID, booking, driverBotToken });
 
-  if (!result.ok && result.sent === 0) {
-    const errDetail = result.errors.length ? result.errors[0] : '알 수 없는 오류';
+  // 받은 기사가 없으면 보낼 기사가 없었던 것(ok: true)도 완료가 아니다.
+  if (result.sent === 0) {
+    const none = { 'no drivers registered': '등록된 기사가 없어요', 'no active drivers': '활성 상태인 기사가 없어요' };
+    const errDetail = none[result.errors[0]] || result.errors[0] || '알 수 없는 오류';
     await sendBotMessage(botToken, p.chatId,
-      `⚠️ 전체배차 실패\n` +
+      `⚠️ 전체배차 실패. 받은 기사가 한 명도 없어요.\n` +
       `예약: <code>${orderID}</code>\n` +
-      `사유: ${errDetail}`);
+      `사유: ${escapeHtmlLocal(errDetail)}${result.notice ? `\n\n${escapeHtmlLocal(result.notice)}` : ''}`);
     return;
   }
 

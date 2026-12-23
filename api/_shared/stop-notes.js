@@ -59,9 +59,9 @@ export function mergeStopNotes(saved = {}) {
   for (const [id, note] of Object.entries(STOP_NOTES)) merged[id] = { ...note, id, tell: '', checkedOn: CHECKED_ON };
   for (const [id, doc] of Object.entries(saved || {})) {
     if (!doc || typeof doc !== 'object') continue;
-    const base = own(merged, id) || { id, name: clean(doc.name, 60), aliases: (Array.isArray(doc.aliases) ? doc.aliases : []).map((a) => clean(a, 60)).filter(Boolean), ask: [], src: [], added: true };
+    const base = own(merged, id) || { id, name: withoutContact(clean(doc.name, 60), ''), aliases: (Array.isArray(doc.aliases) ? doc.aliases : []).map((a) => clean(a, 60)).filter(Boolean), ask: [], src: [], added: true };
     if (!base.name) continue;
-    const texts = Object.fromEntries(NOTE_FIELDS.map(([key]) => [key, clean(doc[key])]).map(([key, text]) => [key, personalContact(text, knownText(id)) ? '' : text]));
+    const texts = Object.fromEntries(NOTE_FIELDS.map(([key]) => [key, clean(doc[key])]).map(([key, text]) => [key, withoutContact(text, knownText(id))]));
     merged[id] = { ...base, ...texts, van: VAN_STATES.includes(doc.van) ? doc.van : 'unknown', edited: true, savedOn: clean(doc.savedOn, 10) };
   }
   return merged;
@@ -176,13 +176,20 @@ export function stopFullBlocks(stops) {
  * 안내는 여러 예약이 함께 쓴다. 한 손님의 연락처를 적으면 다른 손님의 기사에게도 간다. 그래서 메일 주소와 전화번호를 받지 않는다.
  * 긴 숫자는 모두 막고, 우리 표의 그 곳에 이미 있는 것만 된다. 이름과 주소는 화면의 안내문이 맡는다.
  */
-const LONG_NUMBER = /\d(?:[^\p{L}\d]{0,4}\d){6,}/gu; // 글자 없이 이어진 숫자 일곱 개부터. 사이 기호는 무엇이든
-function personalContact(text, known) {
-  // 9:00 같은 시각만 뺀다. 날짜와 금액은 빼지 않는다: 전화번호와 가려내려다 새는 일이 생긴다. "12월 1일", "5만원"처럼 적으면 된다.
-  let rest = text.normalize('NFKC').replace(/(?<![\d:])(?:[01]?\d|2[0-4]):[0-5]\d(?![\d:])/g, '때');
-  for (const number of known.match(LONG_NUMBER) || []) rest = rest.replaceAll(number, '번호');
-  return /[^\s@]+\s?@\s?[^\s@]+\.[^\s@]+/.test(rest) || rest.search(LONG_NUMBER) >= 0;
+const LONG_NUMBER = /\+?\d(?:[^\p{L}\d]{0,4}\d){6,}/gu; // 글자 없이 이어진 숫자 일곱 개부터. 사이 기호는 무엇이든
+const MAIL = /[^\s@]+\s?@\s?[^\s@]+\.[^\s@]+/g;
+const CLOCK = /(?<![\d:])(?:[01]?\d|2[0-4]):[0-5]\d(?![\d:])/g;
+const DATE = /(?<!\d)20[2-4]\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?!-?\d)/g;
+/** 연락처를 뺀 글. 우리 표의 번호와 9:00 같은 시각, 2026-12-01 꼴 날짜는 둔다. 저장할 때는 달라지면 받지 않고, 읽을 때는 그 숫자만 뺀 글을 쓴다. */
+function withoutContact(text, known) {
+  const kept = [];
+  const keep = (found) => `\u{E000}${'가'.repeat(kept.push(found))}\u{E001}`; // 글자로 바꿔 두었다가 되돌린다
+  let rest = text.normalize('NFKC');
+  for (const number of new Set((known.match(LONG_NUMBER) || []))) rest = rest.replaceAll(number, keep);
+  rest = rest.replace(DATE, keep).replace(CLOCK, keep).replace(MAIL, '(메일 뺌)').replace(LONG_NUMBER, '(번호 뺌)');
+  return rest.replace(/\u{E000}(가+)\u{E001}/gu, (_, mark) => kept[mark.length - 1]);
 }
+const personalContact = (text, known) => withoutContact(text, known) !== text.normalize('NFKC');
 const knownText = (id) => NOTE_FIELDS.map(([key]) => own(STOP_NOTES, id)?.[key] || '').join('/');
 
 /** 저장할 값 다듬기. 화면에서 본 글을 그대로 저장한다(여기서 몰래 지우지 않는다). 화면에 보이는 글 칸을 모두 받는다(통째로 바꾸므로 빠진 칸이 있으면 받지 않는다). 값이 이상하면 { error }. */
@@ -193,7 +200,7 @@ export function stopNoteInput(id, input) {
     if (typeof input[key] !== 'string') return { error: `${label} 칸을 읽을 수 없어요. 화면을 새로고침해 주세요.` };
     if (input[key].trim().length > FIELD_MAX) return { error: `${label}: ${FIELD_MAX}자까지 적을 수 있어요.` };
     out[key] = clean(input[key]);
-    if (personalContact(out[key], knownText(id))) return { error: `${label}: 전화번호나 메일 주소처럼 긴 숫자는 적을 수 없어요. 다른 손님의 기사님께도 가는 글이에요. 날짜는 12월 1일, 요금은 5천원처럼 적어 주세요.` };
+    if (personalContact(out[key], knownText(id))) return { error: `${label}: 전화번호나 메일 주소처럼 긴 숫자는 적을 수 없어요. 다른 손님의 기사님께도 가는 글이에요. 날짜는 12월 1일이나 2026-12-01, 요금은 5천원처럼 적어 주세요.` };
   }
   if (!VAN_STATES.includes(input.van)) return { error: '큰 차 자리를 다시 골라 주세요.' };
   out.van = input.van;

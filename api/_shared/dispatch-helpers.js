@@ -136,16 +136,12 @@ const NOTES_BUDGET_MS = 2500;
  */
 async function stopsFor(db, orderID, booking) {
   let saved = booking;
-  const read = async () => {
-    const snap = await db.collection('bookings').doc(orderID).get();
-    if (snap.exists) saved = snap.data();
-  };
-  let stops = null;
-  try {
-    stops = await withTimeout(NOTES_BUDGET_MS, Promise.all([loadStopNotes(db), read()]).then(([notes]) => bookingStops(saved, notes)), null);
-  } catch (err) {
-    console.warn('[dispatch] 가는 곳 안내 없이 보냄:', err.message);
-  }
+  // 고친 말을 못 읽어도 저장된 예약은 끝까지 읽는다: 날짜나 메모가 바뀐 예약의 쉬는 날을 옛것으로 따지지 않게.
+  const reading = withTimeout(NOTES_BUDGET_MS, db.collection('bookings').doc(orderID).get().then((snap) => { if (snap.exists) saved = snap.data(); }), undefined)
+    .catch((err) => console.warn('[dispatch] 저장된 예약을 못 읽음:', err.message));
+  const notes = await withTimeout(NOTES_BUDGET_MS, loadStopNotes(db), null).catch((err) => { console.warn('[dispatch] 가는 곳 안내 없이 보냄:', err.message); return null; });
+  await reading;
+  const stops = notes && bookingStops(saved, notes);
   return { stops, notice: stopNotice(stops, saved) };
 }
 

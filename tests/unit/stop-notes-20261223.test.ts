@@ -137,15 +137,22 @@ describe('운영자가 고친 말', () => {
   it('손님 연락처는 받지 않고, 시설 번호와 날짜와 요금은 받는다', () => {
     const save = (tell: string) => stopNoteInput('gyeongbokgung', form('gyeongbokgung', { tell })).error;
     for (const bad of ['010-0000-0000 손님', '01000000000', '010 0000 0000', '+1 (000) 000-0000', '+65 0000 0000', '０１０-0000-0000', '(010) 0000-0000', '카톡 guest@example.com', '02-000-0000', '031) 000-0000', '0000-0000', '000-0000', '010/0000/0000', '010 – 0000 – 0000', '010,0000,0000', '010~0000~0000', '2010-0000', '2012-2034', '2010-12-01-00', '010:0000:0000', '00000000', '02-3783-5900', 'guest @ example.com']) expect(save(bad), bad).toContain('적을 수 없어요');
-    for (const fine of ['문의 1330', '12월 1일부터 2027년 2월 28일까지 공사', '06~24시, 5분 400원, 하루 14,400원', '09:00-18:00', '소형 2,000 / 대형 4,000원', '주차장 1,500대', '2026년 12월']) expect(save(fine), fine).toBeUndefined();
+    for (const fine of ['문의 1330', '2026-12-01 ~ 2027-02-28 공사', '2026-06-08부터 공사', '12월 1일부터 2027년 2월 28일까지 공사', '06~24시, 5분 400원, 하루 14,400원', '09:00-18:00', '소형 2,000 / 대형 4,000원', '주차장 1,500대', '2026년 12월']) expect(save(fine), fine).toBeUndefined();
     for (const id of Object.keys(STOP_NOTES)) expect(stopNoteInput(id, form(id)).error, id).toBeUndefined();
     expect(stopNoteInput('own-1', form('own-1', { name: '카페 010-0000-0000' })).error).toBeTruthy();
     expect(stopNoteInput('own-1', form('own-1', { name: '카페', aliases: ['010-0000-0000'] })).error).toBeTruthy();
   });
-  it('저장된 글에 연락처가 들어 있어도 기사님 글에는 안 나간다', () => {
-    const [block] = stopFullBlocks([mergeStopNotes({ gyeongbokgung: { tell: '010-0000-0000', parking: '지상', van: 'ok' } }).gyeongbokgung]);
-    expect(block).toContain('주차: 지상');
-    expect(block).not.toContain('0000');
+  it('저장된 글이나 장소 이름에 연락처가 남아 있으면 그 숫자만 빼고, 나머지 안내는 그대로 간다', () => {
+    const stored: any = mergeStopNotes({
+      palgakjeong: { ...form('palgakjeong'), tell: '문의 010-0000-0000 김', works: '2026-06-08부터 2026-12-31까지 공사' },
+      'own-1': { name: '카페 010 0000 0000', aliases: ['카페'], tell: '골목 안쪽, guest@example.com', van: 'ok' },
+    });
+    const [pavilion, cafe] = stopFullBlocks([stored.palgakjeong, stored['own-1']]);
+    expect(pavilion).toContain('문의 (번호 뺌) 김');
+    expect(pavilion).toContain('공사: 2026-06-08부터 2026-12-31까지 공사');
+    expect(pavilion).toContain('070-8676-1101');
+    expect(cafe).toContain('2. 카페 (번호 뺌)\n골목 안쪽, (메일 뺌)');
+    for (const id of Object.keys(STOP_NOTES)) expect(stopFullBlocks([(mergeStopNotes({ [id]: form(id) }) as any)[id]])[0], id).not.toContain('뺌)');
   });
   it('이상하거나 빠진 값은 받지 않는다', () => {
     for (const bad of [{ van: 'huge' }, { tell: 'x'.repeat(301) }, { tell: undefined }]) expect(stopNoteInput('gyeongbokgung', form('gyeongbokgung', bad)).error, JSON.stringify(bad)).toBeTruthy();
@@ -253,6 +260,21 @@ describe('기사님께 가는 글', () => {
     // 보내기 전 배차 창
     seed(tuesday, edited);
     expect((await http(stopNotesApi, { method: 'GET', query: { orderID: 'ORD1' } })).json.closed).toContain(said);
+  });
+  it('고친 말을 못 읽어도 저장된 예약의 날짜로 쉬는 날을 따진다', async () => {
+    seed({ ...city, tourDate: '2027-01-12' });
+    breakNotes(async () => { throw new Error('down'); });
+    expect((await send({ ...city, tourDate: '2027-01-13' })).notice).toContain('경복궁(1월 12일 화요일)');
+  });
+  it('전체배차: 받을 기사가 없으면 완료라고 하지 않는다', async () => {
+    for (const drivers of [{}, { 'drivers/42': { name: '기사', active: false } }]) {
+      sendBotMessage.mockClear();
+      db = createFakeFirestore({ 'bookings/ORD1': city, ...drivers } as any);
+      await handleBroadcastDispatchCommand('admin', { chatId: 1, args: ['ORD1'] });
+      const last = String(sendBotMessage.mock.calls.at(-1)![2]);
+      expect(last).toContain('받은 기사가 한 명도 없어요');
+      expect(last).not.toContain('완료');
+    }
   });
   it('빠른 예약 배차: 못 붙였다는 알림이 글로 안 가면 단추 응답 창에라도 뜬다', async () => {
     const press = () => handleQuickBookCallback('admin', { chatId: 1, callbackId: 'c', messageId: 7, callbackData: 'qb_dispatch:ORD1:42' });
