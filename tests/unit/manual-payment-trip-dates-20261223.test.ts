@@ -26,7 +26,7 @@ async function report(trip: Record<string, unknown>) {
 }
 beforeEach(() => { h.saved.length = 0; h.alerts.length = 0; });
 
-describe('QR 송금 신고에 여행 날짜가 남는다', () => {
+describe('QR 송금 신고에 여행 날짜가 남는다(1박2일·2박3일, 마지막 날 포함)', () => {
   it.each([
     [{ dateStart: '2027-01-21', dateEnd: '2027-01-21' }, '2027-01-21', '2027-01-21'],
     [{ bookingDate: '2027-01-21' }, '2027-01-21', ''],

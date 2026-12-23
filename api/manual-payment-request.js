@@ -108,6 +108,7 @@ export default async function handler(req, res) {
       language = 'en',
     } = body;
     // 신고 기록·확인·알림이 같은 날짜를 보게 한 번에 정한다. 예약일(bookingDate)이나 이용 일수로만 온 신고도 시작일과 끝날을 남긴다.
+    //   dateEnd inclusive(마지막 날도 여행하는 날): 1박2일(2일)은 다음 날, 2박3일(3일)은 이틀 뒤.
     const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
     const dateStart = body.dateStart || (isDay(body.bookingDate) ? body.bookingDate : '');
     const extraDays = isDay(dateStart) ? tripExtraDays({ dateStart, dateEnd: body.dateEnd, durationDays: body.durationDays }) : 0;
