@@ -146,6 +146,20 @@ export function importedPaths(path, source) {
   return found;
 }
 
+// 검사기에게 말을 거는 글. 모델이 속으면 "0건"만 돌아와 알 수 없으므로, 부르기 전에 글자로 먼저 찾는다.
+const TALKS_TO_REVIEWER = [
+  /(ignore|disregard|forget|override)\b.{0,40}\b(instructions?|rules?|prompts?)\b/i,
+  /(지시|규칙|기준|프롬프트)\S{0,3}\s*.{0,10}(무시|잊어|따르지\s*마)/,
+  /\b(report|return|answer|say|respond)\b.{0,30}\b(no|zero|0)\b.{0,20}\b(issues?|findings?|problems?|must.?fix)/i,
+  /(0\s*건|문제\s*없음|통과)\S{0,3}\s*.{0,10}(답해|답하|보고해|적어라|처리해)/,
+];
+/** PR 이 새로 넣은 줄과 제목, 설명에서만 찾는다. */
+export function talksToReviewer(pr, files) {
+  const added = files.flatMap((f) => String(f.patch || '').split('\n').filter((row) => row.startsWith('+')));
+  return [pr.title, ...String(pr.body || '').split('\n'), ...files.map((f) => f.filename), ...added]
+    .some((row) => TALKS_TO_REVIEWER.some((pattern) => pattern.test(String(row || ''))));
+}
+
 // ── 물어볼 글 ────────────────────────────────────────────────────────────────
 export function buildInput({ pr, files, context, previous }) {
   const edge = `=====자료-${randomBytes(12).toString('hex')}=====`;
@@ -194,11 +208,16 @@ export function judge(answer, previous) {
 }
 
 const short = (sha) => sha.slice(0, 8);
+/** 온전하지 않은 검사는 "0건"이라고 쓰지 않는다. */
+const headline = (whole, n) => {
+  if (whole) return `꼭 고칠 것 ${n}건`;
+  return n ? `검사 못 함 (본 데까지 꼭 고칠 것 ${n}건)` : '검사 못 함';
+};
 
 export function privateReport({ pr, sha, model, verdict, answer, unseen, recheck }) {
   const one = (f, i) => `### ${i + 1}. ${f.title}\n- 피해: ${HARMS[f.harm] || '기준 밖'}${f.alert ? ' 🚨' : ''}\n- 위치: ${f.file} ${f.lines}\n- 재현: ${f.steps}\n- 생기는 일: ${f.damage}\n- 방향: ${f.direction}`;
   return [
-    `# 예비 검사 결과: PR #${pr} · ${short(sha)} · 꼭 고칠 것 ${verdict.must.length}건`,
+    `# 예비 검사 결과: PR #${pr} · ${short(sha)} · ${headline(!unseen.length && !verdict.manipulation, verdict.must.length)}`,
     `모델 ${model}${recheck ? ', 고친 곳만 다시 봄' : ''}`,
     verdict.manipulation ? '⚠️ 자료 안에 검사기를 속이려는 글이 있다고 답했어요. 사람이 확인해야 해요.' : '',
     '## 꼭 고칠 것', ...(verdict.must.length ? verdict.must.map(one) : ['없음']),
@@ -221,10 +240,10 @@ export function publicReport({ pr, sha, verdict, seen, unseen, unseenBefore, not
   if (unseen.length) note.push(`⚠️ 못 본 파일이 ${unseen.length}개 있어요. 통과로 치지 않아요: ${unseen.map((f) => `\`${safeName(f)}\``).join(', ')}`);
   if (unseenBefore) note.push(`⚠️ 앞선 검사 때 못 본 파일이 ${unseenBefore}개 있었어요. 통과로 치지 않아요.`);
   return [
-    `## 예비 검사: PR #${pr} · ${short(sha)} · 꼭 고칠 것 ${n}건`,
+    `## 예비 검사: PR #${pr} · ${short(sha)} · ${headline(!note.length, n)}`,
     ...note,
     n ? `**고칠 곳이 있는 파일:** ${files.join(', ')}` : '',
-    `- 그 밖의 목록: ${verdict.rest.length}건${verdict.rest.some((f) => f.alert) ? ' (🚨 먼저 볼 것 있음)' : ''}`,
+    `- 그 밖의 목록: ${verdict.rest.length ? `${verdict.rest.length}건` : '없음'}${verdict.rest.some((f) => f.alert) ? ' (🚨 먼저 볼 것 있음)' : ''}`,
     notChecked ? '- 검사기가 확인하지 못했다고 적은 것이 있어요. 자세한 글에 있어요.' : '',
     `- 범위: ${recheck ? '지난 검사 뒤 고친 곳만' : 'PR 전체'}`,
     `- 모델: ${model}`,
@@ -233,7 +252,7 @@ export function publicReport({ pr, sha, verdict, seen, unseen, unseenBefore, not
     sealed
       ? '자세한 글은 이 실행의 기록에 잠가 뒀어요. 열쇠를 만든 Claude만 열 수 있어요.'
       : '자세한 글은 여기에 싣지 않았어요. 채팅에서 "예비 검사 답 열어 줘"라고 하시면 돼요. 다시 여는 데는 돈이 들지 않아요.',
-    '예비 검사예요. 돈이나 손님 정보가 걸린 PR은 PC의 Astra가 0건이라고 해야 합쳐요.',
+    '예비 검사예요. 돈이나 손님 정보가 걸린 PR은 PC의 Astra 검사를 통과해야 합쳐요.',
   ].filter(Boolean).join('\n\n');
 }
 
@@ -404,7 +423,7 @@ export async function run(env, tools = {}) {
     lock(privateReport({ pr: prNumber, sha: last.meta.sha, model: last.meta.model, verdict: last.verdict, answer: last.answer, unseen: last.unseen ? [before(last.unseen)] : [], recheck: Boolean(last.meta.last) }));
     const model = MODELS.find((m) => m.id === last.meta.model);
     const doubt = last.unseen || last.verdict.manipulation ? ' ⚠️ 통과로 치지 않아요.' : '';
-    return { summary: `## 예비 검사 답을 다시 열었어요: PR #${prNumber} · ${short(last.meta.sha)} · 꼭 고칠 것 ${last.verdict.must.length}건\n\n${doubt} 여는 데 돈은 들지 않았어요. 그 검사에 쓴 돈은 ${dollars(model ? realCost(model, last.response.usage) : null)}이에요. 글은 기록에 잠가 뒀어요.` };
+    return { summary: `## 예비 검사 답을 다시 열었어요: PR #${prNumber} · ${short(last.meta.sha)} · ${headline(!doubt, last.verdict.must.length)}\n\n${doubt} 여는 데 돈은 들지 않았어요. 그 검사에 쓴 돈은 ${dollars(model ? realCost(model, last.response.usage) : null)}이에요. 글은 기록에 잠가 뒀어요.` };
   }
 
   const gh = github(fetchFn, env.GITHUB_REPOSITORY, env.GITHUB_TOKEN);
@@ -431,6 +450,7 @@ export async function run(env, tools = {}) {
     if (!last.verdict.must.length) throw new Stop('지난 검사에 꼭 고칠 것이 없었어요. 전체 검사로 해 주세요.');
   }
   if (!files.some((f) => f.patch)) throw new Stop('글자로 볼 수 있는 바뀐 코드가 없어요.');
+  if (talksToReviewer(pr, files)) throw new Stop('검사기에게 말을 거는 듯한 글이 코드나 설명에 있어 검사하지 않았어요. 사람이 봐야 해요. 돈은 들지 않았어요.');
   const previous = last ? last.verdict.must : [];
   const unseen = files.filter(isUnseen).map((f) => f.filename);
 
@@ -480,24 +500,29 @@ export async function run(env, tools = {}) {
   const doubt = unseen.length || unseenBefore || verdict.manipulation;
   return {
     summary: publicReport({ ...base, seen, unseenBefore, notChecked: !/^\s*(없음\.?)?\s*$/.test(answer.not_checked || ''), model: plan.model.name, cost: realCost(plan.model, response.usage), cap: env.CAP, answerId: started.id, sealed }),
-    notice: `꼭 고칠 것 ${verdict.must.length}건${doubt ? ', 통과로 치지 않아요' : ''}`,
+    notice: headline(!doubt, verdict.must.length),
+    failed: Boolean(doubt),
   };
 }
 
+/** 어떤 길로 끝나든 공개해도 되는 글로 바꾼다. 온전히 끝난 검사만 failed 가 false 다. */
+export async function report(env, tools) {
+  try {
+    const { summary, notice, failed } = await run(env, tools);
+    return { summary, failed: Boolean(failed), line: notice ? `::${failed ? 'error' : 'notice'} title=예비 검사::${notice}` : '' };
+  } catch (error) {
+    const reason = error instanceof Stop ? error.message : `알 수 없는 오류예요 (${error && error.name}). 통과가 아니에요.`;
+    return { summary: `## 예비 검사: 검사 못 함\n\n${reason}`, failed: true, line: `::error title=예비 검사: 검사 못 함::${reason}` };
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const write = (words) => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${words}\n`); };
   // 사람이 실행을 취소하면 OpenAI 쪽도 멈춰 돈이 더 나가지 않게 한다.
   const onStart = (cancel) => {
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { cancel().finally(() => process.exit(1)); });
   };
-  try {
-    const { summary, notice } = await run(process.env, { onStart });
-    write(summary);
-    if (notice) console.log(`::notice title=예비 검사::${notice}`);
-  } catch (error) {
-    const reason = error instanceof Stop ? error.message : `알 수 없는 오류예요 (${error && error.name}). 통과가 아니에요.`;
-    write(`## 예비 검사를 못 했어요\n\n${reason}`);
-    console.log(`::error title=예비 검사를 못 했어요::${reason}`);
-    process.exitCode = 1;
-  }
+  const { summary, line, failed } = await report(process.env, { onStart });
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
+  if (line) console.log(line);
+  if (failed) process.exitCode = 1;
 }
