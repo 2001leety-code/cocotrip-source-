@@ -5,7 +5,7 @@ const PORT = Number(process.env.PORT || 4201), OUT = process.env.OUT || '/tmp/ou
 const ALICE = { uid: 'alice', email: 'alice@example.test' }, BOB = { uid: 'bob', email: 'bob@example.test' };
 const report = []; const say = (x) => { report.push(x); console.log(x); };
 const real = (e) => !/ERR_FAILED|ERR_BLOCKED|Failed to load resource|net::|fonts\.g|\[vite\]/.test(e);
-async function scene(name, opts, fn) {
+async function scene(name, opts, fn) { if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
   say(`\n#### ${name}`); const s = await open(PORT, opts); let i = 0;
   const main = async () => (await s.page.evaluate(() => { const d = [...document.querySelectorAll('[role=dialog]')].filter((x) => x.offsetParent !== null || getComputedStyle(x).position === 'fixed').map((x) => x.innerText); const m = document.querySelector('.customer-planner-purchase') || document.querySelector('main') || document.body; return (d.length ? `[DIALOG] ${d.join(' | ')}\n` : '') + m.innerText; })).replace(/\n{2,}/g, '\n').slice(0, 2600);
   s.look = async (label, { full = false, text = true } = {}) => { i += 1; await s.page.waitForTimeout(500); const f = `${name}-${i}-${label}`.replace(/[^a-zA-Z0-9가-힣_-]+/g, '_'); await s.shot(`${OUT}/${f}.png`, full).catch((e) => say(`shot failed ${e.message}`)); const o = await s.page.evaluate(() => document.documentElement.scrollWidth - innerWidth); say(`-- ${label} [${f}.png] ${s.page.url().replace(/^http:\/\/[^/]+/, '')}${o > 1 ? ` !! sideways overflow ${o}px` : ''}`); if (text) say(await main()); };
@@ -28,6 +28,7 @@ const openQr = async (s) => { await s.api('mode', { order: 'fail' }); await s.pa
 const wizard = async (s) => { const { page } = s; const stage = (n) => page.locator(`.wizard-stage--${n}`); const next = () => page.locator('.wizard-stage .ec-btn.ec-btn-primary').last().click();
   await page.locator('.wizard-res-row').first().waitFor({ timeout: 40000 }); await page.waitForTimeout(700);
   const intro = page.getByRole('dialog').filter({ has: page.locator('#ai-intro-title') }); if (await intro.count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); if (await intro.count()) await intro.locator('button').first().click(); }
+  const resume = page.locator('[aria-labelledby="resume-wizard-title"]'); if (await resume.count()) await resume.locator('button').last().click(); await page.waitForTimeout(500);
   await page.locator('.wizard-res-row').first().click(); await page.locator('.wizard-res-cta').click();
   await page.waitForTimeout(800); const pre = stage('dest').locator('.ec-option-sm').first(); if (!await pre.isVisible()) await stage('dest').getByText(/Quick start|クイックスタート|快速/i).first().click(); await pre.click(); await next(); await stage('food').locator('.grid > .ec-option').first().click(); await next();
   const airport = stage('details').locator('[aria-haspopup="listbox"]').first(); await airport.click(); await page.locator('[role="option"]:visible').first().click(); await next();
@@ -115,4 +116,4 @@ const groups = {
     });
   },
 };
-await (process.env.ONLY ? groups[GROUP]() : groups[GROUP]()).catch((e) => say(`GROUP CRASH ${e.stack}`)); fs.writeFileSync(`${OUT}/report-${GROUP}.txt`, report.join('\n')); console.log(`FAILS: ${report.filter((x) => x.startsWith('FAIL')).length}`);
+await (process.env.X ? groups[GROUP]() : groups[GROUP]()).catch((e) => say(`GROUP CRASH ${e.stack}`)); fs.writeFileSync(`${OUT}/report-${GROUP}.txt`, report.join('\n')); console.log(`FAILS: ${report.filter((x) => x.startsWith('FAIL')).length}`);

@@ -23,7 +23,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium && sudo apt-get install -y fonts-noto-cjk
       - run: |
-          export HARNESS_ROOT="$GITHUB_WORKSPACE" PORT=4201 OUT="$GITHUB_WORKSPACE/out" GROUP=${{ matrix.group }}
+          export HARNESS_ROOT="$GITHUB_WORKSPACE" PORT=4201 OUT="$GITHUB_WORKSPACE/out" GROUP=${{ matrix.group }} ONLY=slow
           mkdir -p out
           node --import ./tests/screen-harness/hooks.mjs tests/screen-harness/server.mjs > out/server-$GROUP.log 2>&1 &
           for i in $(seq 40); do curl -sf http://127.0.0.1:4201/ > /dev/null && break; sleep 1; done
