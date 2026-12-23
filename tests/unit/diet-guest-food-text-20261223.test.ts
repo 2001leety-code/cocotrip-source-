@@ -436,7 +436,8 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     // 출국 안내: 서버가 쓴 문장은 남고, 모델이 쓴 문장은 빠진다.
     const holder: any = { departure_guide: { airport: 'ICN T1' } };
     selfHealDepartureGuide(holder, 'ICN T1', { recommendedZone: '명동' });
-    const { last_minute_shopping: _dropped, ...kept } = holder.departure_guide;
+    const kept = { ...holder.departure_guide };
+    delete kept.last_minute_shopping;
     expect(itineraryForGuest({ ...plan, itinerary: holder }, 'en').departure_guide).toEqual(kept);
     const byModel = { airport: 'ICN', recommended_departure_time: '14:00', latest_leave_hotel: 'After a last bowl of seolleongtang', luggage_storage: { available: true, location: 'Beside the soft serve shop' }, tax_refund: { threshold_krw: 30000, note: 'x', location: 'y' }, to_airport: { method: 'AREX', instruction: 'z', cost_krw: 9500 } };
     expect(itineraryForGuest({ ...plan, itinerary: { departure_guide: byModel } }, 'en').departure_guide).toEqual({ airport: 'ICN', recommended_departure_time: '14:00', tax_refund: { threshold_krw: 30000 }, to_airport: { method: 'AREX', cost_krw: 9500 } });
