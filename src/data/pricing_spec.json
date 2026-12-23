@@ -205,7 +205,7 @@
       "captain_premium_krw": 33000,
       "captain_premium_krw_comment": "7인승 캡틴시트 프리미엄 정액(VAT 포함, 2026-06-30 운영자 결정). multiplier 적용 직후·옵션/할증 전에 가산. 9인승(staria_9)은 0. 프론트(useQuoteCalculator/resolveProductType)+백(createPaypalOrder/charter-transfer·multiday·tour-price)이 이 SSOT 단일값을 공유 → 표시가==청구가(P311).",
       "features_ko": [
-        "1~7인 탑승 (운전자 제외)",
+        "손님 6명까지 탑승 (운전자 제외)",
         "대형 캐리어 수납 가능",
         "전좌석 프리미엄 캡틴시트",
         "영어 소통 가능 기사"
@@ -225,10 +225,10 @@
         "daily_service_fee": 200000,
         "overnight_driver_fee": 100000
       },
-      "description_ko": "프라이빗 소그룹 (최대 7인) · 캡틴시트",
-      "description_en": "Private small group (up to 7) · Captain seats",
-      "description_ja": "プライベート小グループ（最大7名）・キャプテンシート",
-      "description_zh": "私人小团（最多7人）· 商务座椅"
+      "description_ko": "프라이빗 소그룹 (손님 6명까지) · 캡틴시트",
+      "description_en": "Private small group (up to 6 guests) · Captain seats",
+      "description_ja": "プライベート小グループ（最大6名）・キャプテンシート",
+      "description_zh": "私人小团（最多6人）· 商务座椅"
     },
     "staria_9": {
       "name_ko": "스타리아 9인승",
@@ -239,7 +239,7 @@
       "captain_premium_krw": 0,
       "captain_premium_krw_comment": "9인승은 캡틴시트 프리미엄 없음(현 staria 가격 유지, 2026-06-30 운영자 결정). multiplier 1.0 = 7인승 기본가와 동일가. 가이드 불필요(staria 처럼 즉시결제 허용).",
       "features_ko": [
-        "1~9인 탑승 (운전자 제외)",
+        "손님 7명까지 탑승 (운전자 제외)",
         "대형 캐리어 수납 가능",
         "넉넉한 9인 좌석",
         "영어 소통 가능 기사"
@@ -259,10 +259,10 @@
         "daily_service_fee": 200000,
         "overnight_driver_fee": 100000
       },
-      "description_ko": "프라이빗 소그룹 (최대 9인)",
-      "description_en": "Private small group (up to 9)",
-      "description_ja": "プライベート小グループ（最大9名）",
-      "description_zh": "私人小团（最多9人）"
+      "description_ko": "프라이빗 소그룹 (손님 7명까지)",
+      "description_en": "Private small group (up to 7 guests)",
+      "description_ja": "プライベート小グループ（最大7名）",
+      "description_zh": "私人小团（最多7人）"
     },
     "sprinter": {
       "name_ko": "스프린터/스피너",
@@ -271,7 +271,7 @@
       "name_zh": "商务车",
       "max_pax": 15,
       "features_ko": [
-        "9~15인 탑승",
+        "손님 8~15명 탑승 (운전자 제외)",
         "영어 가이드 선택 가능",
         "대형 수하물 공간"
       ],
@@ -281,7 +281,7 @@
         "h4": 422240,
         "h8": 478500,
         "h12": 829400,
-        "overtime_hourly": 47850
+        "overtime_hourly": 55000
       },
       "intercity": {
         "base_fee": 70000,
@@ -290,10 +290,10 @@
         "daily_service_fee": 280000,
         "overnight_driver_fee": 100000
       },
-      "description_ko": "중형 단체 (9~15인) · 가이드 선택",
-      "description_en": "Medium group (9-15) · Guide optional",
-      "description_ja": "中型グループ（9～15名）・ガイド任意",
-      "description_zh": "中型团（9~15人）· 导游可选"
+      "description_ko": "중형 단체 (8~15명) · 가이드 선택",
+      "description_en": "Medium group (8-15) · Guide optional",
+      "description_ja": "中型グループ（8～15名）・ガイド任意",
+      "description_zh": "中型团（8~15人）· 导游可选"
     },
     "bus": {
       "name_ko": "대형버스",
@@ -348,8 +348,8 @@
     "seoul-central": {
       "name_ko": "서울 도심 (명동·홍대·종로·용산)",
       "name_en": "Seoul City Center (Myeongdong, Hongdae, Jongno)",
-      "priceKRW": 124800,
-      "priceUSD": 92,
+      "priceKRW": 131000,
+      "priceUSD": 97,
       "durationMin": 60
     },
     "seoul-gangnam": {
@@ -383,15 +383,22 @@
     "pyeongchang-yongpyong": {
       "name_ko": "평창·용평·알펜시아",
       "name_en": "Pyeongchang / Yongpyong / Alpensia",
-      "priceKRW": 332800,
-      "priceUSD": 247,
+      "priceKRW": 340000,
+      "priceUSD": 252,
       "durationMin": 160
     },
-    "gangneung-sokcho": {
-      "name_ko": "강릉·속초",
-      "name_en": "Gangneung / Sokcho",
-      "priceKRW": 364000,
-      "priceUSD": 270,
+    "sokcho": {
+      "name_ko": "속초",
+      "name_en": "Sokcho",
+      "priceKRW": 380000,
+      "priceUSD": 281,
+      "durationMin": 180
+    },
+    "gangneung": {
+      "name_ko": "강릉",
+      "name_en": "Gangneung",
+      "priceKRW": 410000,
+      "priceUSD": 304,
       "durationMin": 180
     },
     "busan": {
@@ -411,15 +418,15 @@
     "gimpo-seoul-central": {
       "name_ko": "서울 도심 (GMP 픽업)",
       "name_en": "Seoul City Center (GMP pickup)",
-      "priceKRW": 90000,
-      "priceUSD": 67,
+      "priceKRW": 107000,
+      "priceUSD": 79,
       "durationMin": 45
     },
     "gimpo-seoul-gangnam": {
       "name_ko": "서울 강남 (GMP 픽업)",
       "name_en": "Seoul Gangnam (GMP pickup)",
-      "priceKRW": 100000,
-      "priceUSD": 74,
+      "priceKRW": 117000,
+      "priceUSD": 87,
       "durationMin": 50
     },
     "jeju-metro": {
@@ -437,8 +444,8 @@
     "suwon": "suwon-yongin",
     "yongin": "suwon-yongin",
     "chuncheon": "chuncheon",
-    "gangneung": "gangneung-sokcho",
-    "sokcho": "gangneung-sokcho",
+    "gangneung": "gangneung",
+    "sokcho": "sokcho",
     "busan": "busan",
     "jeju": "jeju-metro"
   },
@@ -614,6 +621,18 @@
         "gamcheon",
         "감천"
       ]
+    }
+  },
+  "single_tour_prices": {
+    "comment": "투어 하나에만 쓰는 차량 1대 값. daily_tour_prices 에 넣으면 차터 화면·빠른 예약·문의 견적에 새 지역으로 나오므로 따로 둔다. priceUSD = round(priceKRW / 1350). 추가 시간과 배표는 손님이 현장에서 내는 안내 금액이고 온라인 청구에 더하지 않는다.",
+    "nami-chuncheon": {
+      "name_ko": "남이섬·춘천 투어",
+      "name_en": "Nami Island & Chuncheon Tour",
+      "priceKRW": 405000,
+      "priceUSD": 300,
+      "hours": 10,
+      "onsite_overtime_per_hour": 33000,
+      "onsite_ferry_per_person": 19000
     }
   },
   "kpop_shuttle": {
@@ -840,7 +859,7 @@
         "applies_to": [
           "tour"
         ],
-        "description_ko": "경복궁/북촌 방문 투어 추천. 4시간 대여, 경복궁 무료 입장 효과."
+        "description_ko": "경복궁/북촌 방문 투어 추천. 2시간 대여, 경복궁 무료 입장 효과."
       },
       {
         "id": "private_guide",
@@ -883,7 +902,7 @@
     "ICN→SEL_METRO": {
       "km": 52,
       "hours": 1,
-      "priceKRW": 124800,
+      "priceKRW": 131000,
       "source": "airport_transfer"
     },
     "ICN→SEL_GANGNAM": {
@@ -913,18 +932,20 @@
     "ICN→PYEONGCHANG": {
       "km": 230,
       "hours": 2.7,
-      "priceKRW": 332800,
+      "priceKRW": 340000,
       "source": "airport_transfer"
     },
     "ICN→GANGNEUNG": {
       "km": 280,
       "hours": 3.2,
-      "priceKRW": 364000,
+      "priceKRW": 410000,
       "source": "airport_transfer"
     },
     "ICN→SOKCHO": {
       "km": 260,
-      "hours": 3
+      "hours": 3,
+      "priceKRW": 380000,
+      "source": "airport_transfer"
     },
     "ICN→BUSAN": {
       "km": 450,
@@ -958,15 +979,21 @@
     },
     "GMP→SEL_METRO": {
       "km": 25,
-      "hours": 0.7
+      "hours": 0.7,
+      "priceKRW": 107000,
+      "source": "airport_transfer"
     },
     "GMP→SEL_GANGNAM": {
       "km": 30,
-      "hours": 0.8
+      "hours": 0.8,
+      "priceKRW": 117000,
+      "source": "airport_transfer"
     },
     "GMP→SUWON": {
       "km": 45,
-      "hours": 1.1
+      "hours": 1.1,
+      "priceKRW": 117000,
+      "source": "airport_transfer"
     },
     "GMP→GAPYEONG": {
       "km": 85,
@@ -1040,7 +1067,9 @@
     },
     "CJU→JEJU_METRO": {
       "km": 15,
-      "hours": 0.4
+      "hours": 0.4,
+      "priceKRW": 72800,
+      "source": "airport_transfer"
     },
     "CJU→SEOGWIPO": {
       "km": 40,
@@ -1236,9 +1265,9 @@
     "에버랜드_종일권": 69000,
     "한국민속촌": 22000,
     "수원화성_행궁": 1500,
-    "남이섬": 17000,
+    "남이섬": 19000,
     "가평레일바이크_4인세트": 40000,
-    "쁘띠프랑스": 15000,
+    "쁘띠프랑스": 12000,
     "가평_아침고요수목원": 11000,
     "가평_에델바이스스위스마을": 7000,
     "가평_자라섬": 0,

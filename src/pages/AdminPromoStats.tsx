@@ -265,7 +265,7 @@ export default function AdminPromoStats() {
               <h2 className="text-xs font-bold text-slate-400 mb-3 flex items-center gap-1.5">
                 <Ticket className="w-3.5 h-3.5" />
                 쿠폰 종류별 현황
-                <span className="ml-1 text-slate-400 font-normal">(onboarding 발급 기준, Firestore collectionGroup)</span>
+                <span className="ml-1 text-slate-400 font-normal">(가입할 때 준 쿠폰 기준)</span>
               </h2>
 
               {/* 전체 합계 배너 */}
@@ -311,7 +311,7 @@ export default function AdminPromoStats() {
                   최근 무료 플랜 (최신 5건)
                 </h2>
                 <div className="bg-white/[0.03] border border-white/[0.06] rounded-2xl overflow-hidden">
-                  <table className="w-full text-sm">
+                  <table className="w-full text-sm admin-phone-cards">
                     <thead>
                       <tr className="border-b border-white/[0.06] text-xs text-slate-400">
                         <th className="text-left px-4 py-3 font-medium">발급 시각</th>
@@ -324,13 +324,13 @@ export default function AdminPromoStats() {
                     <tbody className="divide-y divide-white/[0.04]">
                       {data.recentFreePlans.map((plan) => (
                         <tr key={plan.planId} className="hover:bg-white/[0.02] transition-colors">
-                          <td className="px-4 py-3 text-xs text-white/55">{formatTs(plan.createdAt)}</td>
-                          <td className="px-4 py-3 text-[12px] text-white/80 max-w-[180px] truncate">
+                          <td data-label="받은 때" className="px-4 py-3 text-xs text-white/55">{formatTs(plan.createdAt)}</td>
+                          <td data-label="손님" className="px-4 py-3 text-[12px] text-white/80 max-w-[180px] truncate">
                             {plan.userEmail || <span className="text-slate-400 italic">-</span>}
                           </td>
-                          <td className="px-4 py-3 text-[12px] text-white/70">{plan.region || '-'}</td>
-                          <td className="px-4 py-3 text-[12px] text-white/70">{plan.days != null ? `${plan.days}일` : '-'}</td>
-                          <td className="px-4 py-3">
+                          <td data-label="지역" className="px-4 py-3 text-[12px] text-white/70">{plan.region || '-'}</td>
+                          <td data-label="기간" className="px-4 py-3 text-[12px] text-white/70">{plan.days != null ? `${plan.days}일` : '-'}</td>
+                          <td data-label="일정 번호" className="px-4 py-3">
                             <span className="font-mono text-xs text-[#B9A4FF] bg-[#7C5CFC]/10 px-2 py-0.5 rounded">
                               {plan.planId.slice(0, 8)}…
                             </span>

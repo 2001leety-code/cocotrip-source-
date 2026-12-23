@@ -15,6 +15,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pricingSpec from '../../src/data/pricing_spec.json';
+import { buildChatInstruction, loadChatEntries } from '../../api/_shared/support-chat.js';
+import { loadDraftEntries } from '../../api/_shared/support-manual-draft.js';
 import serverPricingSpec from '../../api/_pricing_spec.json';
 import { calcPrice } from '../../api/_ai_core/vehicleAndPrice.js';
 
@@ -40,15 +42,18 @@ describe('Staria 8h base price — every hard-coded copy follows the spec', () =
   it('AI planner prompt quotes the same base', () => {
     const src = read('api', '_ai_core', 'buildPrompt.js');
     expect(src).toContain(`"base_price_krw": ${BASE},`);
-    expect(src).toContain(`- staria_8 (1-8 pax): ₩${BASE.toLocaleString('en-US')}/8hrs`);
+    expect(src).toContain(`- staria_8 (1-7 pax): ₩${BASE.toLocaleString('en-US')}/8hrs`);
   });
 
   it('AI QA agent daily cost uses the same base', () => {
     expect(read('api', '_ai_core', 'agents', 'QAAgent.js')).toContain(`let dailyCost = ${BASE};`);
   });
 
-  it('chat prompt quotes the same base', () => {
-    expect(read('api', 'chat.js')).toContain(`- Base: ₩${BASE.toLocaleString('en-US')} for 8 hours`);
+  it('the drafts quote the same base; the website chat quotes none and links the live price', () => {
+    // 2026-12-23: both read the answer manual, whose prices come from the spec. The chat leaves the price entries out.
+    const price = `Seoul City Full-Day Tour: ₩${BASE.toLocaleString('en-US')} `;
+    expect(loadDraftEntries().some((item) => item.en.startsWith(price))).toBe(true);
+    expect(buildChatInstruction(loadChatEntries())).not.toContain(price);
   });
 
   // Operator 2026-12-15: the bot keeps no fares of its own. Values are checked in quick-book-form-20261215.test.ts.
@@ -57,7 +62,7 @@ describe('Staria 8h base price — every hard-coded copy follows the spec', () =
       expect(src).not.toMatch(/\b\d{2,3}_000\b/);
       expect(src).not.toContain(String(BASE));
     }
-    expect(read('api', 'telegram-webhook-admin.js')).toContain('quoteQuickBook(data)');
+    expect(read('api', 'telegram-webhook-admin.js')).toContain('estimate: data.fareKRW');
   });
 });
 
@@ -73,7 +78,7 @@ describe('Sprinter Seoul 8h vehicle price — every hard-coded copy follows the 
   it('AI planner vehicle cost and prompt quote the same Sprinter number', () => {
     expect(calcPrice('sprinter', 1)).toBe(SPRINTER_8H);
     const src = read('api', '_ai_core', 'buildPrompt.js');
-    expect(src).toContain(`- sprinter (9-15 pax): ₩${SPRINTER_8H!.toLocaleString('en-US')}/8hrs`);
+    expect(src).toContain(`- sprinter (8-15 pax): ₩${SPRINTER_8H!.toLocaleString('en-US')}/8hrs`);
     expect(src).not.toContain('₩450,000/8hrs');
     expect(src).not.toContain('required by law'); // guide is optional since 2026-12-07
   });

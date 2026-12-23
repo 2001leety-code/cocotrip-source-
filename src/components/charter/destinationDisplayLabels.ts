@@ -19,7 +19,8 @@ const AIRPORT_DESTINATION_LABELS: Record<string, JaZhLabel> = {
     ja: '平昌・龍平・アルペンシア',
     zh: '平昌·龙平·阿尔卑斯',
   },
-  'gangneung-sokcho': { ja: '江陵・束草', zh: '江陵·束草' },
+  sokcho: { ja: '束草', zh: '束草' },
+  gangneung: { ja: '江陵', zh: '江陵' },
   busan: { ja: '釜山（仁川空港直行）', zh: '釜山（仁川机场直达）' },
   'busan-metro': { ja: '釜山市内（金海空港発）', zh: '釜山市区（金海机场出发）' },
   'gimpo-seoul-central': {

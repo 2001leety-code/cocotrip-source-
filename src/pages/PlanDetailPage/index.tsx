@@ -346,7 +346,7 @@ export default function PlanDetailPage() {
   usePageMeta({
     title: plan?.itinerary?.tour_title || 'Travel Plan',
     description: `${plan?.input?.area || 'Korea'} ${days.length}-day itinerary | CocoTrip`,
-    ogImage: `https://cocotripkr.com/api/og-image?planId=${planId}`,
+    ogImage: `https://cocotripkr.com/api/og-image?planId=${planId}&v=2`,
     ogUrl: `https://cocotripkr.com/my-plans/${planId}`,
   });
 

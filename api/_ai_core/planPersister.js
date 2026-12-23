@@ -14,6 +14,7 @@ import { beginPlanCommit, finalizePlanIssuance } from '../_shared/plan-issuance.
 import { validateBinding, rootFieldsFor } from '../_shared/ai-coupon-persistence.js';
 import { commitGenerationRoot, repairGenerationListing, guardGenerationPatch } from '../_shared/plan-persistence-guard.js';
 import { initialRevisionCredits } from '../_shared/revision-credits.js'; // 재생성 결과 = 0회
+import { AREX_EXPRESS_FARE_KRW, arexExpressMin } from '../../src/lib/arexExpress.js';
 import { departureBreakfastNote } from '../../src/lib/departureBreakfastNote.js';
 import { departureMealNote, stripDepartureMealNote, stripDepartureMealExemptionIfMealAdded } from '../../src/lib/departureMealNote.js';
 import { arrivalRestNote, stripArrivalRestNote, hasArrivalRestNote } from '../../src/lib/arrivalRestNote.js';
@@ -828,8 +829,8 @@ export function selfHealArrivalGuide(itinerary, arrival_airport, ctx = {}) {
   // late-night arrival (>=23:00) hint
   const arrivalHour = arrival_time && /^\d{1,2}:/.test(arrival_time) ? parseInt(String(arrival_time).slice(0, 2), 10) : null;
   const lateNightHint = arrivalHour !== null && (arrivalHour >= 23 || arrivalHour < 5)
-    // 2026-11-19 (operator): charter first at night — a taxi seats 4; the CocoTrip van seats 7–9.
-    ? ' Late-night arrival — AREX and airport buses stop around midnight; a CocoTrip charter (7–9 seats) is recommended, a taxi is the backup.'
+    // 2026-11-19 (operator): charter first at night — a taxi seats 4. No seat count: this line does not know the party (2026-12-23).
+    ? ' Late-night arrival — AREX and airport buses stop around midnight; a CocoTrip charter that fits your group is recommended, a taxi is the backup.'
     : '';
   // P205 (2026-05-26): arrival_guide 있는데 airport nested field 누락 시 self-heal.
   //   5/26 measure 5/5 sample 모두 arrival_guide.airport 정상이었지만 departure 누락.
@@ -887,7 +888,7 @@ export function selfHealArrivalGuide(itinerary, arrival_airport, ctx = {}) {
         description: `Best transport option from ${arrival_airport} to ${hotelLabel}, based on group size + luggage.${lateNightHint}`,
         est_min: 0,
         transport_to_hotel: {
-          arex_express: { price_krw: 9500, duration_min: 43, instruction: '' },
+          arex_express: { price_krw: AREX_EXPRESS_FARE_KRW, duration_min: arexExpressMin(arrival_airport), instruction: '' },
           arex_all_stop: { price_krw: 4150, duration_min: 66, instruction: '' },
           limousine_bus: { price_krw: 17000, duration_min: 70, instruction: '' },
           taxi: { est_price_krw: 75000, duration_min: 60, instruction: '' },

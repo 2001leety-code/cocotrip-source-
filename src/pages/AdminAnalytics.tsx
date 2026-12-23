@@ -4,6 +4,7 @@ import { BarChart3, TrendingUp, Users, Calendar, Map as MapIcon, ArrowUpRight, A
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
+import { isKnownTestBooking } from '../../api/_shared/booking-test-flags.js';
 import { CONCERT_VAN_NAMES } from '@/lib/concertVanAdmin';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
@@ -15,6 +16,7 @@ import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
 interface BookingDoc {
   tourDate?: string;        // YYYY-MM-DD
+  createdAt?: { toMillis?: () => number };
   productType?: string;
   paxCount?: number;
   amountUSD?: string | number;
@@ -63,6 +65,7 @@ const PRODUCT_LABELS: Record<string, string> = {
   charter_ski:            '스키 리조트 전세',
   charter_gyeongju:       '경주·전주 전세',
   charter_busan:          '부산 당일 전세',
+  charter_nami_chuncheon: '남이섬·춘천 투어',
   airport_seoul_central:  '인천공항→서울 도심',
   airport_seoul_gangnam:  '인천공항→강남',
   airport_gapyeong_nami:  '인천공항→가평/남이섬',
@@ -97,6 +100,20 @@ const CATEGORY_COLORS: Record<string, string> = {
   'K-pop 셔틀': 'bg-pink-500',
   '기타': 'bg-gray-500',
 };
+
+/** 이름표에 없는 코드(도시별 공항 픽업 등)는 상품군 이름으로. 이미 이름이면 그대로. */
+function productDisplayName(productType: string): string {
+  if (PRODUCT_LABELS[productType]) return PRODUCT_LABELS[productType];
+  const category = categorizeProduct(productType);
+  return category === '기타' ? productType : category;
+}
+
+/** 이용일의 달. 이용일이 없는 예약(AI 플래너)은 산 날(한국 날짜)의 달. */
+function bookingYM(b: BookingDoc): string {
+  if (b.tourDate) return b.tourDate.slice(0, 7);
+  const ms = b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : 0;
+  return ms ? new Date(ms + 9 * 60 * 60 * 1000).toISOString().slice(0, 7) : '';
+}
 
 function isCancelled(b: BookingDoc): boolean {
   const s = (b.adminStatus || b.status || '').toLowerCase();
@@ -140,15 +157,15 @@ export default function AdminAnalytics() {
 
   useEffect(() => {
     const yearStart = `${new Date().getFullYear()}-01-01`;
-    const q = query(
-      collection(db, 'bookings'),
-      where('tourDate', '>=', yearStart),
-    );
-    getDocs(q)
-      .then((snap) => {
-        const list: BookingDoc[] = [];
-        snap.forEach((d) => list.push(d.data() as BookingDoc));
-        setBookings(list);
+    // 올해 이용하는 예약 + 올해 산 예약(AI 플래너는 이용일이 없어 첫 조회에 안 잡힌다). 문서 번호로 겹침을 뺀다.
+    Promise.all([
+      getDocs(query(collection(db, 'bookings'), where('tourDate', '>=', yearStart))),
+      getDocs(query(collection(db, 'bookings'), where('createdAt', '>=', new Date(`${yearStart}T00:00:00+09:00`)))),
+    ])
+      .then((snaps) => {
+        const byId = new Map<string, BookingDoc>();
+        snaps.forEach((snap) => snap.forEach((d) => { const b = d.data() as BookingDoc; if (isKnownTestBooking(d.id, b)) return; byId.set(d.id, { ...b, productType: (b.productType || '').replace(/-/g, '_') }); }));
+        setBookings([...byId.values()]);
         setLoading(false);
       })
       .catch((err) => {
@@ -167,8 +184,8 @@ export default function AdminAnalytics() {
 
   // ── KPI ────────────────────────────────────────────────────────────
   const kpis: KpiCard[] = useMemo(() => {
-    const thisMonth = validBookings.filter((b) => (b.tourDate || '').startsWith(thisYM));
-    const prevMonth = validBookings.filter((b) => (b.tourDate || '').startsWith(prevYM));
+    const thisMonth = validBookings.filter((b) => bookingYM(b) === thisYM);
+    const prevMonth = validBookings.filter((b) => bookingYM(b) === prevYM);
 
     const sumUSD = (arr: BookingDoc[]) => arr.reduce((s, b) => s + parseFloat(String(b.amountUSD || 0)), 0);
 
@@ -234,7 +251,7 @@ export default function AdminAnalytics() {
 
   // ── Top Tours ──────────────────────────────────────────────────────
   const topTours: TourCount[] = useMemo(() => {
-    const thisMonth = validBookings.filter((b) => (b.tourDate || '').startsWith(thisYM));
+    const thisMonth = validBookings.filter((b) => bookingYM(b) === thisYM);
     const counts = new Map<string, number>();
     thisMonth.forEach((b) => {
       const t = b.productType || 'unknown';
@@ -243,7 +260,7 @@ export default function AdminAnalytics() {
     const arr: TourCount[] = Array.from(counts.entries())
       .map(([productType, count]) => ({
         productType,
-        displayName: PRODUCT_LABELS[productType] || productType,
+        displayName: productDisplayName(productType),
         count,
       }))
       .sort((a, b) => b.count - a.count)
@@ -262,7 +279,7 @@ export default function AdminAnalytics() {
     monthlyTrend.push({ ymKey, monthLabel, count: 0, revenueUSD: 0 });
   }
   validBookings.forEach((b) => {
-    const ym = (b.tourDate || '').slice(0, 7);
+    const ym = bookingYM(b);
     const bucket = monthlyTrend.find((x) => x.ymKey === ym);
     if (bucket) {
       bucket.count++;
@@ -274,7 +291,7 @@ export default function AdminAnalytics() {
 
   // ── Product Shares ─────────────────────────────────────────────────
   const productShares: ShareSlice[] = useMemo(() => {
-    const thisMonth = validBookings.filter((b) => (b.tourDate || '').startsWith(thisYM));
+    const thisMonth = validBookings.filter((b) => bookingYM(b) === thisYM);
     const cats = new Map<string, number>();
     thisMonth.forEach((b) => {
       const c = categorizeProduct(b.productType || '');
@@ -304,6 +321,7 @@ export default function AdminAnalytics() {
                 ? `원화는 1달러 ${exchangeRate.toLocaleString('ko-KR')}원으로 바꾼 참고 금액입니다.`
                 : '환율을 받지 못해 달러 금액만 보여 줍니다.'}
             </p>
+            <p className="text-[13px] leading-5 text-slate-400">이용하는 날 기준입니다. 이용일이 없는 AI 플래너는 산 날로 셉니다. 매출 화면은 모두 산 날 기준이라 숫자가 다를 수 있습니다. 시험 결제는 뺍니다.</p>
         </div>
 
         {isEmpty && (

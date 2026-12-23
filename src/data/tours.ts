@@ -2,7 +2,9 @@
 // CocoTrip – Tour Product Data
 // 이미지: public/ 폴더 기준 경로 사용 (RegionDetail.tsx 방식 동일)
 // 가격: pricing_spec.json (SSOT) 의 daily_tour_prices 에서 자동 산출.
-// TOURS_RAW 의 priceFrom 은 spec 매핑 없을 때 (multicity 등) fallback.
+// TOURS_RAW 의 priceFrom 은 spec 매핑 없을 때 fallback.
+// 2026-12-23 운영자 결정("이건 내리자"): 서울·경주·부산 3일 투어를 내렸다. 여러 날 일정은 차터 견적으로 받는다.
+//   옛 주소 = App.tsx·vercel.json 이 /charter 로 보낸다. 지난 예약의 이름 = api/_shared/customer-labels.js·booking-details.js 에 남긴다.
 // ─────────────────────────────────────────────────────────────────────────────
 import pricingSpec from './pricing_spec.json';
 import { fixedUsdAmountForProduct } from '@/lib/charterUsd';
@@ -11,17 +13,16 @@ import { accessNote, closedDayNote } from '../../api/_shared/closed-days.js';
 // Sales amounts use the same fixed conversion contract as checkout.
 const CHARTER_USD_FIX_RATE = (pricingSpec as { charter_usd_fix_rate?: number }).charter_usd_fix_rate || 1350;
 
-/** Tour ID → pricing_spec.daily_tour_prices key. null이면 spec에 없음 (fallback 사용). */
+/** Tour ID → pricing_spec.daily_tour_prices key (투어 하나만 쓰는 값은 single_tour_prices). null이면 spec에 없음 (fallback 사용). */
 const TOUR_TO_CHARTER_KEY: Record<string, string | null> = {
   'tour-seoul-city':     'seoul-city',
   'tour-seoul-night':    null,             // join-in 야간 투어는 그룹 차터와 다른 고정 1인 요금 SKU
   'tour-danyang':        'seoul-suburb',   // 단양은 서울 근교 인터시티 기준
   'tour-ganghwa':        'seoul-suburb',
   'tour-dmz':            'dmz',
-  'tour-nami-chuncheon': 'seoul-suburb',
+  'tour-nami-chuncheon': 'nami-chuncheon', // 2026-12-23 운영자: 이 투어만 10시간 ₩405,000
   'tour-gyeongju':       'gyeongju-jeonju',
   'tour-busan-day':      'busan-day',
-  'tour-multicity-3d':   null,             // 멀티데이는 spec daily 가격 없음 → priceFrom fallback
 };
 
 /** Server charge SKU per public tour. The price-spec key above is intentionally independent. */
@@ -31,10 +32,9 @@ const TOUR_TO_PRODUCT_TYPE: Record<string, string | null> = {
   'tour-danyang': 'charter_seoul_suburb',
   'tour-ganghwa': 'charter_seoul_suburb',
   'tour-dmz': 'charter_dmz',
-  'tour-nami-chuncheon': 'charter_seoul_suburb',
+  'tour-nami-chuncheon': 'charter_nami_chuncheon',
   'tour-gyeongju': 'charter_gyeongju',
   'tour-busan-day': 'charter_busan',
-  'tour-multicity-3d': null,
 };
 
 /** Tour 가격(KRW) — pricing_spec.json SSOT 우선, 없으면 priceFrom × fixed checkout rate.
@@ -46,8 +46,8 @@ export function getTourPriceKRW(tourId: string, fallbackPriceFromUSD = 0, priceU
   }
   const key = TOUR_TO_CHARTER_KEY[tourId];
   if (key) {
-    const spec = (pricingSpec as { daily_tour_prices?: Record<string, { priceKRW?: number }> }).daily_tour_prices;
-    const krw = spec?.[key]?.priceKRW;
+    const spec = pricingSpec as unknown as Record<'daily_tour_prices' | 'single_tour_prices', Record<string, { priceKRW?: number } | undefined> | undefined>;
+    const krw = (spec.daily_tour_prices?.[key] || spec.single_tour_prices?.[key])?.priceKRW;
     if (typeof krw === 'number') return krw;
   }
   return fallbackPriceFromUSD * CHARTER_USD_FIX_RATE;
@@ -349,7 +349,6 @@ export const GLOBAL_INCLUDED: TourHighlight[] = [
   { icon: 'Car',    text: { ko: '전용 스타리아 차량', en: 'Private Staria van', ja: '専用スターリア車両', zh: '专属Staria面包车' } },
   { icon: 'User',   text: { ko: '영어 가능 기사', en: 'English-speaking driver', ja: '英語対応ドライバー', zh: '英语司机' } },
   { icon: 'Fuel',   text: { ko: '연료비·톨비·주차비', en: 'Fuel · Tolls · Parking', ja: '燃料・料金所・駐車場', zh: '燃油费·过路费·停车费' } },
-  { icon: 'Heart',  text: { ko: '톨비 포함 (현장 추가 비용 0)', en: 'Tolls included (no on-site extras)', ja: '通行料込み（現場追加費用なし）', zh: '含过路费（无现场额外费用）' } },
 ];
 
 export const GLOBAL_EXCLUDED: TourHighlight[] = [
@@ -383,7 +382,7 @@ const TOURS_RAW: Tour[] = [
       zh: '景福宫·北村·明洞·汉江 — 含过路费',
     },
     description: {
-      ko: '전용 스타리아 차량과 영어 기사님과 함께 서울의 핵심 명소를 알차게 둘러봅니다. 경복궁의 고즈넉한 아침, 북촌한옥마을의 골목길, 명동 쇼핑, 저녁 무렵의 한강 공원까지. 톨비·주차비 전부 포함 — 현장 추가 비용 제로.',
+      ko: '전용 스타리아 차량과 영어 기사님과 함께 서울의 핵심 명소를 알차게 둘러봅니다. 경복궁의 고즈넉한 아침, 북촌한옥마을의 골목길, 명동 쇼핑, 저녁 무렵의 한강 공원까지. 톨비·주차비 전부 포함.',
       en: "Explore Seoul's top landmarks in a private Staria van with an English-speaking driver. Gyeongbokgung's morning calm, Bukchon Hanok Village alleyways, Myeongdong shopping, and early evening by the Han River. Tolls and parking all included.",
       ja: 'スタリア専用車両と英語対応ドライバーでソウルの名所を巡ります。景福宮の静かな朝、北村韓屋村の路地、明洞ショッピング、夕方の漢江まで。通行料・駐車場がすべて込み。',
       zh: '乘坐专属Staria面包车，配备英语司机，游览首尔主要景点。景福宫清晨、北村韩屋村小巷、明洞购物、傍晚的汉江。过路费·停车费全含。',
@@ -440,10 +439,10 @@ const TOURS_RAW: Tour[] = [
         },
         entry_fee_krw: 3000,
         tip: {
-          ko: '수문장 교대식 10:00, 14:00 (화요일 쉼). 한복 대여 ₩15,000부터 (Add-on 가능).',
-          en: 'Guard ceremonies at 10:00 and 14:00 (not on Tuesdays). Hanbok rental from ₩15,000 (available as add-on).',
-          ja: '守門将交代式は10:00と14:00（火曜休み）。韓服レンタル₩15,000～（オプション追加可）。',
-          zh: '守门将交代仪式 10:00、14:00（周二休息）。韩服租赁 ₩15,000 起（可作为附加选项）。',
+          ko: '수문장 교대식 10:00, 14:00 (화요일 쉼). 한복 대여 1인 ₩30,000 (2시간, Add-on 가능).',
+          en: 'Guard ceremonies at 10:00 and 14:00 (not on Tuesdays). Hanbok rental ₩30,000 per person for 2 hours (available as add-on).',
+          ja: '守門将交代式は10:00と14:00（火曜休み）。韓服レンタル1名₩30,000（2時間、オプション追加可）。',
+          zh: '守门将交代仪式 10:00、14:00（周二休息）。韩服租赁每人 ₩30,000（2小时，可作为附加选项）。',
         },
       },
       {
@@ -809,7 +808,7 @@ const TOURS_RAW: Tour[] = [
       ja: '冬のソナタで有名になったロマンチックなナミ島と、タッカルビ・マッコクスで有名な春川を合わせて楽しむコース。船でナミ島に渡りメタセコイア並木を散歩、プチフランスでドラマのロケ地を巡り、本場の春川タッカルビでしめくくり。',
       zh: '将因韩剧《冬季恋歌》而闻名的浪漫南怡岛与以辣炒鸡出名的春川完美结合。乘船登上南怡岛，漫步水杉小路，再逛小法兰西的韩剧取景地，最后品尝正宗春川辣炒鸡。',
     },
-    priceFrom: 220,
+    priceFrom: 300, // fallback only: pricing_spec single_tour_prices.nami-chuncheon (₩405,000) overrides
     currency: 'USD',
     durationDays: 1,
     durationHours: 10,
@@ -824,10 +823,23 @@ const TOURS_RAW: Tour[] = [
     ],
     tags: ['Popular', 'AI-Curated'],
     highlights: [
-      { icon: 'Boat', text: { ko: '남이섬 배편 포함 입도', en: 'Nami Island ferry tickets included', ja: 'ナミ島フェリー乗船券込み', zh: '含南怡岛渡轮票' } },
+      { icon: 'Boat', text: { ko: '배를 타고 남이섬으로 (배표는 불포함, 1인 ₩19,000 현장 결제. 가격이 바뀌기 전에 배표 포함으로 예약하신 분은 그대로 포함)', en: 'Ferry to Nami Island (ticket not included: ₩19,000 per person, paid on site; still included if you booked before the price change)', ja: 'フェリーでナミ島へ（乗船券は含まれません。1人₩19,000、現地払い。料金変更前に込みでご予約済みの方はそのまま含まれます）', zh: '乘渡轮前往南怡岛（不含船票，每人₩19,000，现场支付；价格调整前已按含船票预订的，仍然包含）' } },
       { icon: 'Trees', text: { ko: '메타세쿼이아 길 산책', en: 'Metasequoia-lined path walk', ja: 'メタセコイア並木の散歩', zh: '水杉小路漫步' } },
       { icon: 'Utensils', text: { ko: '춘천 정통 닭갈비 맛집 (선택)', en: 'Authentic Chuncheon Dakgalbi (optional)', ja: '本場春川タッカルビ（任意）', zh: '正宗春川辣炒鸡（可选）' } },
       { icon: 'Shield', text: { ko: '서울↔춘천 왕복 · 톨비 포함', en: 'Seoul↔Chuncheon round trip · Tolls incl.', ja: 'ソウル↔春川往復 · 通行料込み', zh: '首尔↔春川往返 · 含过路费' } },
+    ],
+    // 2026-12-23 운영자: 두 금액의 원본 = pricing_spec single_tour_prices.nami-chuncheon (시험이 같은지 본다).
+    excluded: [
+      { icon: 'Boat', text: {
+        ko: '남이섬 왕복 배표: 1인 ₩19,000, 현장 결제 (가격이 바뀌기 전에 배표 포함으로 예약하신 분은 그대로 포함)',
+        en: 'Nami Island ferry (round trip): ₩19,000 per person, paid on site (still included if you booked before the price change)',
+        ja: 'ナミ島の往復フェリー：1人₩19,000、現地払い（料金変更前に込みでご予約済みの方はそのまま含まれます）',
+        zh: '南怡岛往返渡轮：每人₩19,000，现场支付（价格调整前已按含船票预订的，仍然包含）' } },
+      { icon: 'Clock', text: {
+        ko: '10시간 이후 추가 시간: 차량 1대당 1시간에 ₩33,000, 현장 결제',
+        en: 'Extra time after 10 hours: ₩33,000 per hour per vehicle, paid on site',
+        ja: '10時間を超えた延長：車両1台につき1時間₩33,000、現地払い',
+        zh: '超过10小时的加时：每辆车每小时₩33,000，现场支付' } },
     ],
   },
 
@@ -936,52 +948,6 @@ const TOURS_RAW: Tour[] = [
     ],
   },
 
-  // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  // 9. 서울·경주·부산 멀티시티 3일 2박
-  // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  {
-    id: 'tour-multicity-3d',
-    slug: 'korea-multicity-3d2n',
-    region: 'Multi-City',
-    title: {
-      ko: '한국 멀티시티 3일 2박 (서울·경주·부산)',
-      en: 'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)',
-      ja: '韓国マルチシティ 3日2泊（ソウル・慶州・釜山）',
-      zh: '韩国多城市三天两夜（首尔·庆州·釜山）',
-    },
-    summary: {
-      ko: '서울 명소 → 경주 천년고도 → 부산 해변 — 한국 핵심 3도시 완전정복',
-      en: 'Seoul highlights → Gyeongju ancient capital → Busan beaches — Korea\'s 3 must-see cities',
-      ja: 'ソウル名所 → 慶州千年古都 → 釜山ビーチ — 韓国3大都市完全制覇',
-      zh: '首尔名胜→庆州千年古都→釜山海滩 — 韩国三大必游城市完全攻略',
-    },
-    description: {
-      ko: '한국 여행의 정수를 3일에 담은 최고 인기 코스. 1일차 서울 경복궁·북촌, 2일차 안동 하회마을과 경주 불국사·석굴암, 3일차 부산 해운대·감천문화마을·자갈치시장까지. 스프린터 전용 차량으로 이동하며 호텔 2박 포함.',
-      en: "Korea's ultimate 3-day itinerary. Day 1: Seoul's Gyeongbokgung & Bukchon. Day 2: Andong Hahoe Village, then Gyeongju's Bulguksa and Seokguram. Day 3: Busan's Haeundae, Gamcheon, and Jagalchi. Private Sprinter van throughout, 2 nights hotel included.",
-      ja: '韓国旅行の精髄を3日に詰め込んだ最人気コース。1日目ソウル景福宮・北村、2日目安東河回村と慶州仏国寺・石窟庵、3日目釜山海雲台・甘川文化村・チャガルチ市場まで。スプリンター専用車両で移動、ホテル2泊込み。',
-      zh: '韩国旅游精华三日行程。第1天：首尔景福宫·北村。第2天：安东河回村、庆州佛国寺·石窟庵。第3天：釜山海云台·甘川文化村·札嘎其市场。全程专属Sprinter面包车，含2晚酒店。',
-    },
-    priceFrom: 580,
-    currency: 'USD',
-    durationDays: 3,
-    vehicleType: 'Sprinter',
-    maxPax: 10,
-    thumbnail: '/hero-gyeongju.webp',
-    images: [
-      '/hero-gyeongju.webp',
-      '/JnR5Ie_경복궁(1).webp',
-      '/Type1_불국사_두드림_z0WAPa.jpg',
-      '/Type1_광안대교, 도시를 품다_최영근_XA2xTa(1).jpg',
-      '/Type1_황리단길_한국관광공사 김지호_p6JHdG.jpg',
-    ],
-    tags: ['Popular', 'Multi-City', 'AI-Curated'],
-    highlights: [
-      { icon: 'MapPin', text: { ko: '서울·경주·부산 3도시', en: 'Seoul · Gyeongju · Busan — 3 cities', ja: 'ソウル・慶州・釜山 3都市', zh: '首尔·庆州·釜山三城市' } },
-      { icon: 'Hotel', text: { ko: '호텔 2박 포함', en: '2 nights hotel included', ja: 'ホテル2泊込み', zh: '含2晚酒店' } },
-      { icon: 'Car', text: { ko: '스프린터 전용 차량 (10인 이하)', en: 'Private Sprinter van (up to 10 pax)', ja: 'スプリンター専用車両（10名以下）', zh: '专属Sprinter面包车（最多10人）' } },
-      { icon: 'Shield', text: { ko: '톨비·주차비 전부 포함', en: 'Tolls · Parking — all included', ja: '通行料・駐車場 全込み', zh: '过路费·停车费全含' } },
-    ],
-  },
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1002,7 +968,6 @@ const TOUR_META: Record<string, Partial<Tour>> = {
   'tour-nami-chuncheon': { driverLanguages: ['en', 'ja', 'zh'] },
   'tour-gyeongju':       { driverLanguages: ['en', 'ja', 'zh'] },
   'tour-busan-day':      { driverLanguages: ['en', 'ja', 'zh'] },
-  'tour-multicity-3d':   { driverLanguages: ['en', 'ja', 'zh'] },
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1151,7 +1116,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     { time: '09:30', name: { ko: '남이섬', en: 'Nami Island', ja: '南怡島', zh: '南怡岛' }, stay_min: 180,
     lat: 37.7917, lng: 127.5251,
       description: { ko: '겨울연가 촬영지로 유명한 반달형 섬. 메타세쿼이아 길과 자전거 추천.', en: 'Half-moon island famous from Winter Sonata. Metasequoia path, rental bikes.', ja: '「冬のソナタ」ロケ地で有名な半月島。メタセコイア並木、自転車。', zh: '《冬季恋歌》取景地半月岛。水杉小道、可租自行车。' },
-      entry_fee_krw: 16000, tip: { ko: '도선료 ₩16,000 (왕복). 짚와이어 ₩44,000 옵션.', en: 'Ferry ₩16,000 round-trip. Zipwire option ₩44,000.', ja: 'フェリー往復₩16,000。ジップワイヤ₩44,000。', zh: '渡轮往返₩16,000。可选高空索道₩44,000。' } },
+      entry_fee_krw: 19000, tip: { ko: '배표는 1인 ₩19,000(왕복)이고 현장에서 냅니다. 가격이 바뀌기 전에 배표 포함으로 예약하신 분은 그대로 포함입니다. 짚와이어 ₩44,000 옵션.', en: 'The ferry is ₩19,000 per person, round trip, paid on site. It is still included if you booked before the price change. Zipwire option ₩44,000.', ja: 'フェリーは1人往復₩19,000、現地払い（料金変更前に込みでご予約済みの方はそのまま含まれます）。ジップワイヤ₩44,000。', zh: '渡轮往返每人₩19,000，现场支付（价格调整前已按含船票预订的，仍然包含）。可选高空索道₩44,000。' } },
     { time: '13:00', name: { ko: '점심 — 가평 잣국수', en: 'Lunch — Gapyeong Pine Nut Noodles', ja: 'ランチ — 加平松の実麺', zh: '午餐 — 加平松子面' }, stay_min: 60,
     lat: 37.7767, lng: 127.4623,
       description: { ko: '가평 명물 잣 들어간 시원한 국수.', en: "Gapyeong's famous chilled noodles with pine nuts.", ja: '加平名物の冷たい松の実麺。', zh: '加平特色冷面，配松子。' },
@@ -1227,34 +1192,6 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
       description: { ko: '한국 대표 해변. 겨울에도 백사장 산책, 동백섬 누리마루 APEC하우스.', en: "Korea's top beach. Winter beach walks, Dongbaekseom & Nurimaru APEC House.", ja: '韓国代表ビーチ。冬の散歩、東柏島·ヌリマルAPECハウス。', zh: '韩国代表海滩。冬日散步、东柏岛·韩流亚太APEC会馆。' },
       entry_fee_krw: 0, tip: { ko: '동백섬 산책로 (40분 round) 강추.', en: 'Dongbaekseom walking loop (40 min) highly recommended.', ja: '東柏島周遊コース(40分)推奨。', zh: '强烈推荐东柏岛环路(40分)。' },
       transit_from_prev: { method: 'car', minutes: 12, distance_km: 5 } },
-  ],
-
-  'tour-multicity-3d': [
-    { time: 'D1 09:30', name: { ko: '서울 — 경복궁', en: 'Day 1 — Gyeongbokgung', ja: 'D1 — 景福宮', zh: 'D1 — 景福宫' }, stay_min: 90,
-    lat: 37.57861, lng: 126.97722,
-      description: { ko: '조선 정궁. 수문장 교대식 10:00. 한복을 입으면 입장 무료. 화요일은 쉽니다.', en: 'Joseon main palace. Guard ceremony 10:00. Free entry in hanbok. Closed on Tuesdays.', ja: '朝鮮正宮。10:00守門将交代式。韓服着用で入場無料。火曜休み。', zh: '朝鲜正宫。10:00换岗仪式。穿韩服可免费入场。周二休息。' },
-      entry_fee_krw: 3000 },
-    { time: 'D1 12:00', name: { ko: '서울 — 북촌·인사동', en: 'Day 1 — Bukchon & Insadong', ja: 'D1 — 北村·仁寺洞', zh: 'D1 — 北村·仁寺洞' }, stay_min: 150,
-    lat: 37.5824, lng: 126.9859,
-      description: { ko: '한옥 골목과 전통 공예 거리. 점심 + 도보 산책.', en: 'Hanok alleys and traditional crafts street. Lunch + walking tour.', ja: '韓屋路地と伝統工芸街。ランチ+散歩。', zh: '韩屋小巷与传统工艺街。午餐+步行。' },
-      entry_fee_krw: 0, transit_from_prev: { method: 'car', minutes: 8, distance_km: 2 } },
-    { time: 'D2 08:30', name: { ko: '안동 — 하회마을', en: 'Day 2 — Andong Hahoe Folk Village', ja: 'D2 — 安東河回村', zh: 'D2 — 安东河回村' }, stay_min: 180,
-    lat: 36.53806, lng: 128.52056,
-      description: { ko: 'UNESCO 세계유산 전통마을. 양반 문화와 하회탈의 고장. 탈놀이 공연은 오후라 이 일정에서는 보지 않습니다.', en: 'UNESCO World Heritage village. Yangban culture and the home of the Hahoe masks. The mask dance show is in the afternoon and is not part of this schedule.', ja: 'ユネスコ伝統村。両班文化と河回仮面の里。仮面劇の公演は午後のため、この日程には含まれません。', zh: '联合国教科文遗产村。两班文化与河回面具之乡。面具舞演出在下午，不在本行程内。' },
-      entry_fee_krw: 5000, tip: { ko: '서울→안동 차량 2시간 30분. 출발 06:00.', en: 'Seoul→Andong 2.5h drive; depart 06:00.', ja: 'ソウル→安東2時間半。6:00出発。', zh: '首尔→安东车程2.5小时，6:00出发。' } },
-    { time: 'D2 14:00', name: { ko: '경주 — 불국사·석굴암', en: 'Day 2 — Bulguksa & Seokguram', ja: 'D2 — 仏国寺·石窟庵', zh: 'D2 — 佛国寺·石窟庵' }, stay_min: 180,
-    lat: 35.79028, lng: 129.33194,
-      description: { ko: '신라 불교 미술의 정수. UNESCO 세계유산 2곳.', en: 'Pinnacle of Silla Buddhist art. Two UNESCO World Heritage sites.', ja: '新羅仏教美術の精華。ユネスコ2件。', zh: '新罗佛教艺术精华。两处联合国教科文遗产。' },
-      entry_fee_krw: 12000, transit_from_prev: { method: 'car', minutes: 90, distance_km: 130 } },
-    // 2026-12-12: 위 tour-busan-day 감천과 같은 1유형 사진(4nYtmh). AI 사람 사진은 12/11 에 뺐다.
-    { time: 'D3 09:00', name: { ko: '부산 — 감천문화마을', en: 'Day 3 — Gamcheon Village', ja: 'D3 — 甘川文化村', zh: 'D3 — 甘川文化村' }, stay_min: 90, photo: '/Type1_부산 감천문화마을_신민정_4nYtmh.webp',
-    lat: 35.09634, lng: 129.00879,
-      description: { ko: '산비탈 알록달록 마을. 부산의 마추픽추.', en: 'Colorful hillside village — "Machu Picchu of Busan".', ja: '山肌のカラフル村。釜山のマチュピチュ。', zh: '山坡彩色村庄。釜山的马丘比丘。' },
-      entry_fee_krw: 0, tip: { ko: '경주에서 부산 차량 1시간. 호텔 체크아웃 후 출발.', en: 'Gyeongju→Busan 1h drive; depart after hotel check-out.', ja: '慶州→釜山1時間。ホテルチェックアウト後。', zh: '庆州→釜山1小时。酒店退房后出发。' } },
-    { time: 'D3 12:00', name: { ko: '부산 — 자갈치시장 + 광안리', en: 'Day 3 — Jagalchi & Gwangalli', ja: 'D3 — チャガルチ·広安里', zh: 'D3 — 札嘎其·广安里' }, stay_min: 240,
-    lat: 35.09667, lng: 129.03,
-      description: { ko: '점심(회) + 광안대교 전망 + 해운대까지 부산 정수 코스.', en: 'Sashimi lunch + Gwangan Bridge view + Haeundae — essential Busan.', ja: '刺身ランチ+広安大橋の眺め+海雲台の釜山エッセンス。', zh: '生鱼片午餐+广安大桥景观+海云台。釜山精华。' },
-      entry_fee_krw: 0, transit_from_prev: { method: 'car', minutes: 15, distance_km: 8 } },
   ],
 };
 
@@ -1339,7 +1276,6 @@ export const TOUR_REGIONS: Array<{ key: TourRegion | 'All'; label: I18nString }>
   { key: 'Danyang',    label: { ko: '단양',    en: 'Danyang',    ja: '丹陽',       zh: '丹阳'   } },
   { key: 'Gyeongju',   label: { ko: '경주',    en: 'Gyeongju',   ja: '慶州',       zh: '庆州'   } },
   { key: 'Busan',      label: { ko: '부산',    en: 'Busan',      ja: '釜山',       zh: '釜山'   } },
-  { key: 'Multi-City', label: { ko: '멀티시티', en: 'Multi-City', ja: 'マルチ',    zh: '多城市' } },
 ];
 
 // 상세 페이지 크로스셀 — 같은 지역 우선, 모자라면 카탈로그 순서로 채움. 집계·인기 산정 없음(결정적).
