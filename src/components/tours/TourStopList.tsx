@@ -30,9 +30,19 @@ function transitLabel(t: TourTransit, lang: Language): string {
 }
 
 // 2026-12-23: 점심 정류장은 입장료가 0원일 뿐 밥값은 손님이 낸다. '무료'라고 적으면 점심이 공짜로 읽힌다.
-function entryFeeLabel(krw: number | undefined, lang: Language, isMealStop: boolean): string {
+//   'meal' = 밥 먹는 곳(이름에 점심), 'visit+meal' = 구경하는 곳인데 점심도 먹는다(설명에 점심 — 3일 투어 첫날 북촌·인사동).
+type MealStop = 'meal' | 'visit+meal' | null;
+function mealStop(stop: TourStop): MealStop {
+  if (/lunch|dakgalbi|hanjeongsik/i.test((stop.name && stop.name.en) || '')) return 'meal';
+  return /\blunch\b/i.test((stop.description && stop.description.en) || '') ? 'visit+meal' : null;
+}
+
+function entryFeeLabel(krw: number | undefined, lang: Language, meal: MealStop): string {
   if (!krw || krw === 0) {
-    if (isMealStop) {
+    if (meal === 'visit+meal') {
+      return lang === 'ko' ? '입장 무료 · 식사비 별도' : lang === 'ja' ? '入場無料・食事代は別途' : lang === 'zh' ? '免费入场 · 餐费另付' : 'Free entry · meal paid separately';
+    }
+    if (meal) {
       return lang === 'ko' ? '식사비 별도' : lang === 'ja' ? '食事代は別途' : lang === 'zh' ? '餐费另付' : 'Meal paid separately';
     }
     return lang === 'ko' ? '무료' : lang === 'ja' ? '無料' : lang === 'zh' ? '免费' : 'Free';
@@ -120,7 +130,7 @@ function TourStopCard({ stop, language, timingIsReliable }: { stop: TourStop; la
           )}
           <span className="flex items-center gap-1">
             <MapPin className="w-3 h-3" />
-            {entryFeeLabel(stop.entry_fee_krw, language, /lunch|dakgalbi|hanjeongsik/i.test((stop.name && stop.name.en) || ''))}
+            {entryFeeLabel(stop.entry_fee_krw, language, mealStop(stop))}
           </span>
         </div>
 

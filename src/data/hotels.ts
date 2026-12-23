@@ -178,7 +178,7 @@ export const HOTELS: HotelCard[] = [
     rating: 8.7,
     reviewCount: 2100,
     stars: 5,
-    thumbnail: '/부산/부산 (1).jpg',
+    thumbnail: '/Type1_해운대해수욕장_송현우_HVJ220.webp',
     tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('busan-hotel-detail-435498/paradise-hotel-busan/'),
     badge: { ko: '오션뷰 객실', en: 'Ocean View Rooms', ja: 'オーシャンビュー', zh: '海景客房' },
@@ -206,7 +206,8 @@ export const HOTELS: HotelCard[] = [
     rating: 8.4,
     reviewCount: 3350,
     stars: 5,
-    thumbnail: '/부산/부산 (7).jpg',
+    // 2026-12-23: 이 호텔이나 그 동네의 사진이 없다 — 다른 곳 사진 대신 비워 둔다(카드는 지역 이름을 보인다).
+    thumbnail: '',
     tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('busan-hotel-detail-350702/lotte-hotel-busan/'),
     badge: { ko: '서면 롯데백화점 연결', en: 'Connected to Lotte Dept.', ja: 'ロッテ百貨店直結', zh: '连接乐天百货' },
@@ -222,7 +223,8 @@ export const HOTELS: HotelCard[] = [
     rating: 8.9,
     reviewCount: 2780,
     stars: 5,
-    thumbnail: '/Type1_유채꽃 축제_Ekaterina Rogozkina_t5Shka.jpg',
+    // 2026-12-23: 이 호텔이나 그 동네의 사진이 없다 — 다른 곳 사진 대신 비워 둔다(카드는 지역 이름을 보인다).
+    thumbnail: '',
     tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('jeju-hotel-detail-6515498/marriott-jeju-shinhwa-world/'),
     badge: { ko: '테마파크 포함', en: 'Theme Park Included', ja: 'テーマパーク込み', zh: '含主题公园' },
@@ -236,7 +238,8 @@ export const HOTELS: HotelCard[] = [
     rating: 8.6,
     reviewCount: 1940,
     stars: 5,
-    thumbnail: '/Type1_해동용궁사_한국관광공사 김지호_Ha9TWa.jpg',
+    // 2026-12-23: 이 호텔이나 그 동네의 사진이 없다 — 다른 곳 사진 대신 비워 둔다(카드는 지역 이름을 보인다).
+    thumbnail: '',
     tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('jeju-hotel-detail-5765498/maison-glad-jeju/'),
     badge: { ko: '제주 공항 10분', en: '10 min from Jeju Airport', ja: '済州空港10分', zh: '距济州机场10分钟' },
