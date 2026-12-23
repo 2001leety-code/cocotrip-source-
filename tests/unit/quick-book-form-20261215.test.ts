@@ -34,12 +34,12 @@ vi.mock('firebase-admin/firestore', () => ({
 
 const { default: handler } = await import('../../api/telegram-webhook-admin.js');
 const form = await import('../../api/_shared/quick-book-form.js');
-const { parseQuickBookForm, quoteQuickBook, QUICK_BOOK_TEMPLATE, AIRPORT_ZONES, SAME_FARE_ZONES, TOUR_ZONES, PASSENGER_CAP } = form as any;
+const { parseQuickBookForm, tableFare, tableFareNote, QUICK_BOOK_TEMPLATE, AIRPORT_ZONES, SAME_FARE_ZONES, TOUR_ZONES, PASSENGER_CAP } = form as any;
 
 const NOW = new Date('2026-12-15T03:00:00Z'); // 12:00 KST
 const FILL: Record<string, string> = {
   서비스: '공항이동', 차종: '스타리아 9인승', 출발: '명동', 도착: '인천공항', 날짜: '2027-01-03', 시각: '14:00',
-  성인: '2', 손님: 'Nguyễn Thị Ánh', 아동: '1', 연락처: '+84 90 000 0000', 터미널: 'T1', 편명: 'KE085',
+  성인: '2', 손님: 'Nguyễn Thị Ánh', 요금: '171,000원', 아동: '1', 연락처: '+84 90 000 0000', 터미널: 'T1', 편명: 'KE085',
   짐: 'S2 M1 L0', 옵션: '피켓, 카시트', 숙소: '테스트 호텔', 메모: '알레르기: 땅콩',
 };
 const fill = (over: Record<string, string> = {}) => {
@@ -59,25 +59,25 @@ describe('양식 읽기', () => {
         service: 'airport_transfer', vehicle: 'staria_9', from: '명동', to: '인천공항', date: '2027-01-03', time: '14:00',
         adultCount: 2, childCount: 1, customerName: 'Nguyễn Thị Ánh', customerPhone: '+84 90 000 0000', terminal: 'T1',
         flightNumber: 'KE085', luggage: { small: 2, medium: 1, large: 0 }, options: ['picket', 'childseat'],
-        hotelAddress: '테스트 호텔', notes: '알레르기: 땅콩', fareKRW: null,
+        hotelAddress: '테스트 호텔', notes: '알레르기: 땅콩', fareKRW: 171_000,
       },
     });
   });
 
   it('줄 순서·빈칸은 자유, 선택 칸은 비워도 되고 메모만 여러 줄을 받는다', () => {
-    const r = parseQuickBookForm('예약：\n\n손 님 : 가나다\n시각:18:00\n날짜: 2027-01-03\n성인: 2명\n도착: 명동\n출발: 인천공항\n차종: 스프린터\n서비스: 공항 이동\n연락처:\n메모: 첫 줄\n픽업 10:30 로비', NOW);
+    const r = parseQuickBookForm('예약：\n\n손 님 : 가나다\n시각:18:00\n날짜: 2027-01-03\n성인: 2명\n도착: 명동\n출발: 인천공항\n차종: 스프린터\n요금: 262,000\n서비스: 공항 이동\n연락처:\n메모: 첫 줄\n픽업 10:30 로비', NOW);
     expect(r.problems).toEqual([]);
     expect(r.data).toMatchObject({ customerName: '가나다', time: '18:00', adultCount: 2, childCount: 0, customerPhone: '', options: [], notes: '첫 줄\n픽업 10:30 로비' });
   });
 
   it('빠진 필수 칸마다 그 칸을 알려 주고 예약 칸을 내주지 않는다', () => {
-    for (const label of ['서비스', '차종', '출발', '도착', '날짜', '시각', '성인', '손님']) {
+    for (const label of ['서비스', '차종', '출발', '도착', '날짜', '시각', '성인', '손님', '요금']) {
       const r = parse({ [label]: '' });
       expect(r.data).toBeNull();
       expect(r.problems).toHaveLength(1);
       expect(r.problems[0]).toContain(`${label}: 비어 있습니다`);
     }
-    expect(parseQuickBookForm(QUICK_BOOK_TEMPLATE, NOW).problems).toHaveLength(8);
+    expect(parseQuickBookForm(QUICK_BOOK_TEMPLATE, NOW).problems).toHaveLength(9);
   });
 
   it('두 번 적은 칸·모르는 줄·한 줄 입력·애매한 값은 추측하지 않는다', () => {
@@ -136,7 +136,7 @@ const krw = (over: Record<string, string>) => {
   const incheon = !/김포|김해|제주/.test(`${over.출발} ${over.도착}`); // 'T1'은 인천공항에만 있다
   const r = parse({ 아동: '', 옵션: '', 메모: '', ...(incheon ? {} : { 터미널: '' }), ...(cityTour ? { 터미널: '', 편명: '' } : {}), ...over });
   expect(r.problems).toEqual([]);
-  const q = quoteQuickBook(r.data);
+  const q = tableFare(r.data);
   return q ? q.krw : null;
 };
 const VEHICLE: Record<string, string> = { staria: '스타리아 7인승', staria_9: '스타리아 9인승', sprinter: '스프린터' };
@@ -147,62 +147,47 @@ const web = (state: any) => {
   return r.priceKRW;
 };
 
-describe('견적 = 웹 손님 화면 총액', () => {
+describe('참고로 보이는 요금표 값 = 웹 손님 화면 값', () => {
   it('인천공항 ↔ 명동·강남: 낮과 야간(18:00~05:59 +20%)', () => {
     expect(krw({})).toBe(131_000);
     expect(krw({ 출발: '인천공항', 도착: '강남' })).toBe(145_600);
-    for (const 도착 of ['인천공항 T2', '인천 국제공항 제1여객터미널', '인천공항 2터미널', 'ICN']) expect(krw({ 도착, 터미널: '' }), 도착).toBe(131_000);
+    for (const 도착 of ['인천공항 T2', '인천 국제공항', '인천공항 T1']) expect(krw({ 도착, 터미널: '' }), 도착).toBe(131_000);
     expect(krw({ 시각: '17:59' })).toBe(131_000);
     expect(krw({ 시각: '18:00' })).toBe(157_200);
     expect(krw({ 시각: '05:59' })).toBe(157_200);
     expect(krw({ 시각: '06:00' })).toBe(131_000);
   });
 
-  it('공항 구역 전부 × 차종 × 낮·밤 × 옵션이 웹 화면 함수(resolveProductType)와 같다', () => {
+  it('공항 구역 전부 × 차종 × 낮·밤이 웹 화면 함수(resolveProductType)와 같다', () => {
     let n = 0;
     for (const [airport, zones] of Object.entries<any>(AIRPORT_ZONES)) for (const [key, words] of Object.entries<any>(zones)) for (const word of words) {
-      for (const vehicle of Object.keys(VEHICLE)) for (const pickupTime of ['10:00', '23:30']) for (const guide of [false, true]) {
-        const got = krw({ 출발: word, 도착: AIRPORT_KO[airport], 차종: VEHICLE[vehicle], 시각: pickupTime, 옵션: guide ? '가이드 피켓 카시트' : '' });
-        expect(got, `${airport} ${key} ${word} ${vehicle}`).toBe(web({ service: 'airport_transfer', destinationKey: key, vehicle, pickupTime,
-          options: guide ? { licensedGuide: true, airportPicket: true, childSeat: true } : {} }));
+      for (const vehicle of Object.keys(VEHICLE)) for (const pickupTime of ['10:00', '23:30']) {
+        const over = { 차종: VEHICLE[vehicle], 시각: pickupTime };
+        const want = web({ service: 'airport_transfer', destinationKey: key, vehicle, pickupTime, options: {} });
+        expect(krw({ ...over, 출발: word, 도착: AIRPORT_KO[airport] }), `${airport} ${key} ${word} ${vehicle}`).toBe(want);
+        expect(krw({ ...over, 출발: AIRPORT_KO[airport], 도착: word }), `${airport} ${key} ${word} ${vehicle}`).toBe(want);
         n += 1;
       }
     }
     expect(n).toBeGreaterThan(100);
   });
-
-  // 값은 목록에서 고른 이름에서만 나온다. 자유롭게 적은 글을 읽어 값을 내던 규칙은 없앴다(2026-12-24).
-  const TRIPS: Array<[string, string, string]> = [['공항이동', '인천공항', '명동'], ['공항이동', '인천공항T1', '강릉'], ['공항이동', '김포공항 국내선', '수원'], ['당일투어', '명동', '서울 시내'], ['당일투어', '인천공항', '경복궁'], ['당일투어', '부산역', '해운대']];
-  const EXTRA = ['T1 and T2', 'T1, T2', '국내선 국제선', 'domestic and international', 'Domestic 1, International 1', '1층 3층', 'first floor and third floor', '일층 삼층', '도착층', '경유 수원', '들렀다 여의도', 'via Suwon', '롯데호텔 신라호텔', '1명', '근처', '앞', '.', ',', '/ 홍대', '홍대'];
-  it('출발·도착·터미널에 목록 이름 말고 한 글자라도 더 있으면 값을 내지 않는다', () => {
-    for (const [서비스, 출발, 도착] of TRIPS) {
-      const base = { 서비스, 출발, 도착, 터미널: '', 편명: '' };
-      expect(krw(base), JSON.stringify(base)).toBeGreaterThan(0);
-      for (const word of EXTRA) {
-        for (const [칸, 값] of [['출발', 출발], ['도착', 도착]]) for (const text of [`${값} ${word}`, `${값}(${word})`, `${word} ${값}`, `${값}${word}`]) expect(krw({ ...base, [칸]: text }), `${칸} ${text}`).toBeNull();
-        expect(krw({ ...base, 터미널: word }), `터미널 ${word}`).toBeNull();
-      }
+  it('목록 이름에 다른 글이 붙으면 참고 값도 없다', () => {
+    for (const word of ['T1 and T2', '국내선 국제선', '경유 수원', '롯데호텔', '근처', '/ 홍대']) for (const over of [{ 출발: `명동 ${word}` }, { 도착: `인천공항 ${word}` }]) expect(krw(over), JSON.stringify(over)).toBeNull();
+  });
+  it('저장되는 요금은 요금 칸에 적은 값뿐이다 — 장소, 인원, 옵션, 숙소, 메모가 무엇이든', () => {
+    const trips: Array<Record<string, string>> = [{}, { 숙소: '부산 해운대구 테스트 호텔' }, { 옵션: '카시트', 메모: '카시트 2개' }, { 출발: '인천공항 domestic and international', 도착: '명동' }, { 출발: '여의도 콘래드, 홍대' }, { 차종: '버스' }, { 서비스: '다일투어' }, { 서비스: '당일투어', 도착: '경복궁' }];
+    for (const over of trips) for (const [요금, 값] of [['150000', 150_000], ['150,000원', 150_000], ['1,250,000', 1_250_000]] as const) expect(parse({ ...over, 요금 }).data.fareKRW, JSON.stringify(over)).toBe(값);
+    for (const over of trips) for (const 요금 of ['', '15만원', '약 150000', '150,00', '0', '100', '-150000', '100$', '150000 / 160000', '999999999', '요금표대로']) {
+      const got = parse({ ...over, 요금 });
+      expect(got.data, `${JSON.stringify(over)} ${요금}`).toBeNull();
+      expect(got.problems.join(), 요금).toContain('요금: ');
     }
   });
-  it('손님·연락처·숙소·메모는 값을 내지도 막지도 않는다 — 어떤 말이든 같은 값이다', () => {
-    for (const [서비스, 출발, 도착] of TRIPS) {
-      const base = { 서비스, 출발, 도착, 터미널: '', 편명: '', 숙소: '', 메모: '' };
-      const want = krw(base);
-      for (const word of [...EXTRA, '강릉역앞 1명, 속초 1명', '롯데호텔, 신라호텔', 'stop at Gangneung', '알레르기: 땅콩']) for (const 칸 of ['손님', '연락처', '숙소', '메모']) expect(krw({ ...base, [칸]: word }), `${칸} ${word}`).toBe(want);
-    }
-  });
-  it('공항 칸 = 공항이나 공항+터미널 하나, 터미널 칸 = 같은 터미널, 편명 = 하나', () => {
-    const both = (공항: string, 시내: string, over = {}) => [krw({ 출발: 공항, 도착: 시내, 터미널: '', ...over }), krw({ 출발: 시내, 도착: 공항, 터미널: '', ...over })];
-    for (const 공항 of ['인천공항', '인천공항 T1', '인천공항 1터미널', '인천 공항 제1여객터미널', 'ICN t2', '인천 국제공항 T2']) expect(both(공항, '명동'), 공항).toEqual([131_000, 131_000]);
-    for (const 터미널 of ['', 'T1', '1터미널', ' t1 ']) expect(both('인천공항', '명동', { 터미널 }), 터미널).toEqual([131_000, 131_000]);
-    for (const [공항, 터미널] of [['인천공항 T1', 'T2'], ['김포공항 국내선', '국제선'], ['김포공항', 'T1'], ['인천공항', '국제선']]) expect(both(공항, '명동', { 터미널 }), `${공항} ${터미널}`).toEqual([null, null]);
-    for (const 편명 of ['', 'KE085', 'KE 085', '7C1234']) expect(both('인천공항', '명동', { 편명 }), 편명).toEqual([131_000, 131_000]);
-    for (const 편명 of ['KE085, OZ201', 'KE085 OZ201', 'KE085 and OZ201']) expect(both('인천공항', '명동', { 편명 }), 편명).toEqual([null, null]);
-    for (const [시내, 값] of [['에버랜드', 150_000], ['알펜시아', 340_000], ['속초', 380_000], ['강릉', 410_000], ['부산 시내', 660_000]] as const) expect(both('인천공항', 시내), 시내).toEqual([값, 값]);
-  });
-  it('요금 칸에 직접 적은 값이 이긴다. 숫자가 아니면 양식을 받지 않는다', () => {
-    for (const [요금, 값] of [['150000', 150_000], ['150,000원', 150_000], ['1,250,000', 1_250_000]] as const) for (const over of [{}, { 출발: '여의도 콘래드' }, { 차종: '버스' }, { 서비스: '다일투어' }]) expect(krw({ 요금, ...over }), 요금).toBe(값);
-    for (const 요금 of ['15만원', '약 150000', '150,00', '0', '100', '-150000', '100$', '150000 / 160000', '999999999']) expect(parse({ 요금 }).problems.join(), 요금).toContain('요금: 전체 금액');
+  it('요금을 비우면 요금표 값을 참고로 알려 준다', () => {
+    expect(parse({ 요금: '' }).problems).toEqual(['요금: 비어 있습니다 (전체 금액을 원으로, 150000 처럼 숫자로. 참고: 요금표 131,000원 (한 곳에서 한 곳, 가이드·피켓·카시트 별도))']);
+    expect(parse({ 요금: '', 시각: '23:30' }).problems.join()).toContain('참고: 요금표 157,200원 (한 곳에서 한 곳, 밤 할증 포함, 가이드·피켓·카시트 별도)');
+    expect(parse({ 요금: '', 출발: '여의도' }).problems).toEqual(['요금: 비어 있습니다 (전체 금액을 원으로, 150000 처럼 숫자로)']);
+    expect(tableFareNote(parse({ 출발: '여의도' }).data)).toBe('');
   });
   it('김포 ↔ 수원은 강남과 같은 값이고, 거리표 값과도 같다(차종·밤 포함)', () => {
     for (const [airport, zones] of Object.entries<any>(SAME_FARE_ZONES)) for (const [key, zone] of Object.entries<any>(zones)) {
@@ -242,7 +227,6 @@ describe('견적 = 웹 손님 화면 총액', () => {
       { 출발: '용인', 도착: '김포공항' }, { 출발: '부산', 도착: '김해공항' }, { 출발: '제주', 도착: '제주공항' },
       ...[['명동', '부산'], ['부산', '남이섬'], ['파라다이스호텔', '부산'], ['명동', '경복궁, 남이섬'], ['명동', '경복궁, 북촌'], ['명동', '여수'], ['대구공항', '서울 시내'], ['제주공항', '서울 시내'], ['인천공항', '해운대'], ['명동', '서울 시내 (12시간)']]
         .map(([출발, 도착]) => ({ 서비스: '당일투어', 출발, 도착, 터미널: '', 편명: '' })),
-      { 서비스: '당일투어', 출발: '명동', 도착: '서울 시내', 터미널: 'T1' }, { 서비스: '당일투어', 출발: '명동', 도착: '서울 시내', 편명: 'KE085' }, // 시내 출발인데 터미널·편명이 있음
     ];
     for (const over of none) expect(krw(over), JSON.stringify(over)).toBeNull();
   });
@@ -305,14 +289,13 @@ describe('빠른예약 — 봇 길', () => {
     expect(m.sendBotMessage.mock.calls[1][2]).toBe(`<pre>${QUICK_BOOK_TEMPLATE}</pre>`);
     const guide = String(m.sendBotMessage.mock.calls[0][2]);
     expect(guide.length).toBeLessThan(4096);
-    for (const line of ['인천공항 ↔ 명동 · 홍대', '김포공항 ↔', '· 수원', '투어 출발 =', '요금 = ']) expect(guide).toContain(line);
+    for (const line of ['인천공항 ↔ 명동 · 홍대', '김포공항 ↔', '· 수원', '투어 출발 =', '비우면 등록되지 않습니다']) expect(guide).toContain(line);
     await openForm({ 메모: '' });
     const text = bot('sendMessage')[0].text;
     expect(text).toContain(`👤 ${FILL.손님}  ${FILL.연락처}`);
     expect(text).toContain('테스트 호텔');
-    expect(text).toContain('₩171,000 (서울 도심 (명동·홍대·종로·용산))'); // 131,000 + 피켓·카시트 20,000씩
-    expect(text).toContain('한 곳에서 태워 한 곳에 내리는 값이에요. 들르는 곳이나 나눠 태우기가 있으면 값을 직접 적으세요');
-    expect(bot('sendMessage')[0].reply_markup.inline_keyboard[0][0].text).toBe('✅ ₩171,000 맞음 + 배차');
+    expect(text).toContain('💰 요금: ₩171,000 (직접 적은 값)\nⓘ 참고: 요금표 131,000원 (한 곳에서 한 곳, 가이드·피켓·카시트 별도)');
+    expect(bot('sendMessage')[0].reply_markup.inline_keyboard[0][0].text).toBe('✅ ₩171,000 확인 + 배차');
     expect(docs('bookings')).toHaveLength(0); // 누르기 전에는 저장하지 않는다
     expect(m.ai).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -324,11 +307,19 @@ describe('빠른예약 — 봇 길', () => {
     expect(bot('sendMessage')[0].text).toContain('테스트 호텔 &lt;3층&gt;');
   });
 
-  it('들르는 곳이 있으면 값을 직접 적는다 — 적은 값이 확인 글과 예약에 그대로 들어간다', async () => {
+  it('적은 값이 확인 글과 예약에 그대로 들어간다', async () => {
     const [confirm] = await openForm({ 메모: '강릉역앞 1명, 명동 1명', 요금: '480,000' });
-    expect(bot('sendMessage')[0].text).toContain('💰 견적: ₩480,000 (직접 적은 값)');
+    expect(bot('sendMessage')[0].text).toContain('💰 요금: ₩480,000 (직접 적은 값)');
     await tap(confirm);
     expect(docs('bookings')[0][1]).toMatchObject({ memo: '강릉역앞 1명, 명동 1명', estimateKRW: 480_000, amountUSD: 356 });
+  });
+
+  it('요금 칸이 비면 저장하지 않는다 — 확인 단추도 대기 문서도 없고, 참고 값만 알려 준다', async () => {
+    await say(fill({ 요금: '' }));
+    expect(said()).toContain('요금: 비어 있습니다');
+    expect(said()).toContain('참고: 요금표 131,000원');
+    expect(m.callBot).not.toHaveBeenCalled();
+    expect(Object.keys(db.__dump())).toHaveLength(0);
   });
 
   it('임시 문서에 친 글 원문·번역 이름이 없다', async () => {
@@ -347,15 +338,10 @@ describe('빠른예약 — 봇 길', () => {
     expect(m.callBot).not.toHaveBeenCalled();
   });
 
-  it('웹에 값이 없으면 "가격 확인 필요", 확정하면 금액 칸은 비어 있다', async () => {
-    await say(fill({ 출발: '여의도' }));
-    expect(bot('sendMessage')[0].text).toContain('가격 확인 필요');
-    expect(bot('sendMessage')[0].text).not.toContain('₩');
-    expect(bot('sendMessage')[0].reply_markup.inline_keyboard[0][0].text).toBe('✅ 가격 없이 확인 + 배차');
-    await tap(buttons()[0]);
+  it('금액 없이 저장된 예전 예약은 $0 이 아니라 "가격 확인 필요"로 보인다', async () => {
+    await tap((await openForm())[0]);
     const [path, booking] = docs('bookings')[0];
-    expect(booking).toMatchObject({ estimateKRW: null, amountUSD: null });
-    m.sendBotMessage.mockClear();
+    db.__set(path, { ...booking, estimateKRW: null, amountUSD: null });
     for (const ask of [`/booking ${path.split('/')[1]}`, '/bookings 2027-01-03']) {
       m.sendBotMessage.mockClear();
       await say(ask);
@@ -528,8 +514,8 @@ describe('빠른예약 — 봇 길', () => {
   it('확인 글에 금액이 무엇을 뜻하는지 나온다. 12시간 경고는 확정하는 때로 다시 잰다', async () => {
     await say(fill({ 서비스: '당일투어', 도착: '서울 시내', 터미널: '', 편명: '', 메모: '', 날짜: '2026-12-16', 시각: '00:05' })); // 12시간 5분 전
     expect(said()).not.toContain('마감 경고');
-    expect(bot('sendMessage').at(-1).text).toContain('8시간');
-    expect(bot('sendMessage').at(-1).text).toContain('메모의 요청');
+    expect(bot('sendMessage').at(-1).text).toContain('직접 적은 값');
+    expect(bot('sendMessage').at(-1).text).toContain('참고: 요금표 420,000원 (8시간 투어, 밤 할증 포함,');
     vi.setSystemTime(NOW.getTime() + 10 * 60_000);
     await tap(buttons()[0]);
     expect(bot('sendMessage').at(-1).text).toContain('12시간이 안 남았습니다');
@@ -554,6 +540,9 @@ describe('빠른예약 — 봇 길', () => {
   it('고치기 전 봇이 만든 확인 대기 문서는 옛 요금이라 확정하지 않는다', async () => {
     db.__set('quick_book_pending/old', { createdAt: new Date(NOW), parsedData: { date: '2027-01-03', time: '14:00' }, estimate: 150_000 });
     await tap('qb_confirm:old');
+    expect(docs('bookings')).toHaveLength(0);
+    db.__set('quick_book_pending/v2', { v: 2, bookingRef: 'ADMIN-QUICK-2', createdAt: new Date(NOW), parsedData: { date: '2027-01-03', time: '14:00' }, estimate: 131_000 });
+    await tap('qb_confirm:v2');
     expect(docs('bookings')).toHaveLength(0);
     expect(bot('answerCallbackQuery').at(-1).text).toContain('양식을 다시 보내 주세요');
   });

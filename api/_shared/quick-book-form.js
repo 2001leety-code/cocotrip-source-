@@ -4,8 +4,8 @@
  * 운영자 결정 2026-12-15:
  *  - "양식만 받기": 손님 이름·전화·메모가 AI(Claude·Gemini)로 가지 않는다. 이 파일과 부르는 쪽은
  *    LLM·번역을 부르지 않는다(tests/unit/quick-book-form-20261215.test.ts 가 잠금).
- *  - "웹 가격 그대로": 금액을 여기 적지 않는다. 손님 결제와 같은 resolveLineItemKrw 가 가격표로 센다.
- *    웹에 고정 가격이 없거나 어느 상품인지 하나로 정해지지 않으면 null → 봇이 "가격 확인 필요"를 보인다.
+ * 2026-12-24: 요금은 운영자가 요금 칸에 직접 적는다(비면 등록 안 됨). 요금표 값은 참고로만 보인다 — 금액은 여기 적지 않고
+ *    손님 결제와 같은 resolveLineItemKrw 가 가격표로 센다.
  */
 import { loadPricingSpec } from './pricing.js';
 import { resolveLineItemKrw, CHARTER_MAP } from './resolve-line-item.js';
@@ -37,8 +37,8 @@ const VEHICLES = new Map([
 ]);
 const OPTIONS = new Map([['가이드', 'guide'], ['피켓', 'picket'], ['카시트', 'childseat']]);
 
-const REQUIRED = ['서비스', '차종', '출발', '도착', '날짜', '시각', '성인', '손님'];
-const OPTIONAL = ['아동', '연락처', '터미널', '편명', '짐', '옵션', '숙소', '메모', '요금'];
+const REQUIRED = ['서비스', '차종', '출발', '도착', '날짜', '시각', '성인', '손님', '요금'];
+const OPTIONAL = ['아동', '연락처', '터미널', '편명', '짐', '옵션', '숙소', '메모'];
 const LABELS = new Set([...REQUIRED, ...OPTIONAL]);
 
 export const QUICK_BOOK_TEMPLATE = ['예약:', ...[...REQUIRED, ...OPTIONAL].map((label) => `${label}: `)].join('\n');
@@ -49,12 +49,11 @@ export const quickBookGuide = () =>
   `<b>있을 때만</b>: ${OPTIONAL.join(' · ')}\n\n` +
   `• 서비스 = ${SERVICE_HINT}\n` +
   `• 차종 = ${VEHICLE_HINT}\n` +
-  `• 출발·도착 = 아래 이름을 <b>그대로 하나만</b> 적으면 요금이 나옵니다. 호텔 이름과 주소는 숙소 칸에 적어 주세요\n` +
+  `• 출발·도착 = <code>명동 롯데호텔</code>, <code>인천공항 T1</code> 처럼 자유롭게\n` +
   `• 날짜 = <code>2027-01-03</code> (연도까지) · 시각 = <code>18:00</code>\n` +
-  `• 짐 = <code>S2 M1 L0</code> · 옵션 = 가이드 / 피켓 / 카시트 (야간은 시각으로 자동 계산)\n` +
-  `• 요금 = 값을 직접 정할 때만 <code>150000</code> (전체 금액, 원)\n\n` +
-  `<b>요금이 나오는 이름</b>\n${fareNames()}\n\n` +
-  `다른 이름이면 "가격 확인 필요"로 나옵니다. 요금 칸에 값을 적어 다시 보내 주세요.`;
+  `• 짐 = <code>S2 M1 L0</code> · 옵션 = 가이드 / 피켓 / 카시트\n` +
+  `• 요금 = <code>150000</code> (손님이 낼 전체 금액, 원). 비우면 등록되지 않습니다\n\n` +
+  `출발·도착이 아래 이름 그대로면 요금표 값을 참고로 보여 드립니다. 요금은 늘 직접 적은 값으로 등록됩니다.\n${fareNames()}`;
 
 // 찾기용으로만 다듬는다(전각 기호·보이지 않는 글자·풀어쓴 한글). 손님 이름 같은 값은 친 그대로 둔다.
 const clean = (v) => String(v || '').normalize('NFKC').replace(/\p{Cf}/gu, '');
@@ -190,14 +189,13 @@ export function parseQuickBookForm(text, now = new Date()) {
   const customerName = read('손님', `손님 이름, ${MAX_TEXT}자까지`, short);
   const childCount = read('아동', '숫자', readCount(0));
   const luggage = read('짐', 'S2 M1 L0 처럼', readLuggage) || { small: 0, medium: 0, large: 0 };
-  const options = read('옵션', '가이드 / 피켓 / 카시트 중에서 하나씩 (야간은 시각으로 자동 계산, 카시트 2개는 메모에)', readOptions) || [];
+  const options = read('옵션', '가이드 / 피켓 / 카시트 중에서 하나씩 (카시트 2개는 메모에)', readOptions) || [];
   const [customerPhone, terminal, flightNumber, hotelAddress] = ['연락처', '터미널', '편명', '숙소']
     .map((label) => read(label, `${MAX_TEXT}자까지`, short) || '');
-  const fareKRW = read('요금', '전체 금액을 원으로, 150000 처럼 숫자로', readFare);
   const notes = read('메모', `${MAX_MEMO}자까지`, (v) => (v.length <= MAX_MEMO ? v : null));
 
   // 나이가 끼어도 센다 — "아동(6세) 1명". 나이만 있으면("아동 10세 이하 없음") 아니다.
-  const child = !raw['아동'] && /(아동|소아|어린이|유아|아이)(?:[^\n\d]{0,3}\d+\s*(?:세|살|개월)[^\n\d]{0,6})?\s*\d+(?!\s*(?:\d|세|살|개월))/.exec(clean(Object.values(raw).join('\n')));
+  const child = !raw['아동'] && /(아동|소아|어린이|유아|아이)(?:[^\n\d]{0,3}\d+\s*(?:세|살|개월)[^\n\d]{0,6})?\s*\d+(?!\s*(?:\d|세|살|개월))/.exec(clean(Object.values(raw).join('\n/\n')));
   if (child) problems.push(`아동: 비어 있는데 다른 칸에 "${child[0]}"이(가) 있습니다. 아동 칸에 숫자로 적어 주세요 (없으면 0)`);
 
   const cap = PASSENGER_CAP[vehicle]; // 버스는 정원을 따로 정한다
@@ -209,6 +207,10 @@ export function parseQuickBookForm(text, now = new Date()) {
 
   const hours = date && time ? hoursUntilDeparture(date, time, now) : Infinity;
   if (hours <= 0) problems.push('날짜·시각: 이미 지난 때입니다 (한국 시각)');
+
+  // 요금은 운영자가 적은 값뿐이다. 비었으면 등록하지 않고, 요금표 값은 참고로만 알려 준다.
+  const note = tableFareNote({ service, vehicle, from: from || '', to: to || '', time: time || '', adultCount: adultCount || 1, childCount: childCount || 0 });
+  const fareKRW = read('요금', `전체 금액을 원으로, 150000 처럼 숫자로${note ? `. ${note}` : ''}`, readFare);
 
   if (problems.length > MAX_PROBLEMS) problems.splice(MAX_PROBLEMS, Infinity, `그 밖에 ${problems.length - MAX_PROBLEMS}개 더`);
   if (problems.length) return { problems, data: null, soon: false };
@@ -222,12 +224,9 @@ export function parseQuickBookForm(text, now = new Date()) {
   };
 }
 
-// ── 견적: 목록에서 고른 이름 → 웹 상품 하나 ───────────────────────────────────
-// 운영자가 자유롭게 적은 글은 읽지 않는다. 층·터미널·들르는 곳·나눠 태우기를 글에서 골라내려던 방식은 새 표현이 나올 때마다
-// 틀린 값을 냈다(2026-12-24까지 일곱 번). 출발·도착·터미널은 아래 목록과 글자가 그대로 같을 때만 값이 되고, 아니면 null 이다.
-// 손님·연락처·숙소·메모는 값을 내지도 막지도 않는다 → 확인 글이 ONE_STOP_NOTE 를 늘 붙이고, 운영자가 값을 보고 확인을 눌러야 저장된다.
-export const ONE_STOP_NOTE = '한 곳에서 태워 한 곳에 내리는 값이에요. 들르는 곳이나 나눠 태우기가 있으면 값을 직접 적으세요';
-
+// ── 요금표 참고 값 ───────────────────────────────────────────────────────────
+// 이 양식의 요금은 운영자가 요금 칸에 적은 값뿐이다(2026-12-24). 여기서 센 값은 화면에 "참고"로만 보이고 채우거나 저장하지 않는다.
+// 전에는 글을 읽어 값을 냈는데, 들르는 곳·나눠 태우기·카시트 수를 글로 적는 방식이 끝이 없어 틀린 값이 저장됐다.
 // 금액은 없다. 어느 공항의 어느 구역 이름인지만 적는다(이름 = 가격표 name_ko 에 있는 동네).
 // 공항 구분은 웹 표(src/components/charter/destinationOrigins.ts AIRPORT_PRODUCT_ORIGIN)와 같다 — 시험이 잠근다.
 const SEOUL_CENTRAL = ['명동', '홍대', '종로', '용산', '서울도심'];
@@ -253,22 +252,16 @@ export const AIRPORT_ZONES = {
 };
 // 요금표에 따로 줄이 없고 다른 줄과 값이 같다고 정한 곳(운영자 2026-12-23: 김포→수원 = 김포→강남). 거리표 값과 같은지 시험이 잠근다.
 export const SAME_FARE_ZONES = {
-  GMP: { suwon: { names: ['수원'], fare: 'gimpo-seoul-gangnam', label: '수원 (GMP 픽업)' } },
+  GMP: { suwon: { names: ['수원'], fare: 'gimpo-seoul-gangnam' } },
 };
 
-const TERMINALS_ICN = { 1: ['t1', '1터미널', '제1터미널', '제1여객터미널'], 2: ['t2', '2터미널', '제2터미널', '제2여객터미널'] };
-const TERMINALS_KR = { 국내선: ['국내선'], 국제선: ['국제선'] };
 const AIRPORTS = {
-  ICN: { names: ['인천공항', '인천국제공항', 'icn'], terminals: TERMINALS_ICN, city: '서울' },
-  GMP: { names: ['김포공항', '김포국제공항', 'gmp'], terminals: TERMINALS_KR, city: '서울' },
-  PUS: { names: ['김해공항', '김해국제공항', 'pus'], terminals: TERMINALS_KR, city: '부산' },
-  CJU: { names: ['제주공항', '제주국제공항', 'cju'], terminals: TERMINALS_KR, city: '제주' },
+  ICN: { names: ['인천공항', '인천국제공항', '인천공항t1', '인천공항t2'], city: '서울' },
+  GMP: { names: ['김포공항', '김포국제공항'], city: '서울' },
+  PUS: { names: ['김해공항', '김해국제공항'], city: '부산' },
+  CJU: { names: ['제주공항', '제주국제공항'], city: '제주' },
 };
-// 공항 칸에 적을 수 있는 이름 전부 = 공항, 또는 공항 + 터미널 하나.
-const AIRPORT_PICKS = new Map(Object.entries(AIRPORTS).flatMap(([code, { names, terminals }]) => names.flatMap((name) => [
-  [name, { code, terminal: '' }],
-  ...Object.entries(terminals).flatMap(([terminal, words]) => words.map((word) => [name + word, { code, terminal }])),
-])));
+const airportAt = (place) => Object.keys(AIRPORTS).find((code) => AIRPORTS[code].names.includes(place)) || null;
 
 // 당일 투어 = 가격표의 spots·keywords 이름 하나. 출발지 제한은 웹 표(DAY_TOUR_ORIGINS, 운영자 2026-12-09)와 같다.
 export const TOUR_ZONES = {
@@ -294,72 +287,47 @@ function fareNames() {
     '• 투어 도착 = 가격표에 있는 곳 하나 (서울시내 · 서울근교 · DMZ · 강원도 · 스키장 · 경주 · 전주 · 부산시내 · 경복궁 · 남이섬 …)'].join('\n');
 }
 
-/** 터미널 칸은 비었거나 그 공항의 터미널 하나(공항 칸과 같은 것), 편명 칸은 비었거나 편명 하나. */
-function sameAirportSpot({ code, terminal }, data) {
-  const desk = squash(String(data.terminal || ''));
-  const { terminals } = AIRPORTS[code];
-  const picked = Object.keys(terminals).find((t) => terminals[t].includes(desk)) || null;
-  if (desk && (!picked || (terminal && picked !== terminal))) return false;
-  return /^([a-z\d]{2,3}[\s-]?\d{1,4})?$/i.test(String(data.flightNumber || '').trim());
-}
-
-function airportProduct(spec, data) {
-  const ends = [squash(data.from), squash(data.to)];
-  const at = ends.findIndex((place) => AIRPORT_PICKS.has(place));
+function airportKey(ends) {
+  const at = ends.findIndex(airportAt);
   if (at < 0) return null;
-  const airport = AIRPORT_PICKS.get(ends[at]);
-  if (!sameAirportSpot(airport, data)) return null;
+  const code = airportAt(ends[at]);
   const city = ends[1 - at];
-  const zones = AIRPORT_ZONES[airport.code];
-  const same = Object.values(SAME_FARE_ZONES[airport.code] || {}).find((zone) => zone.names.includes(city));
-  const key = same ? same.fare : Object.keys(zones).find((zone) => zones[zone].includes(city));
-  const price = key && spec.airport_transfer_prices[key];
-  return price ? { productType: `airport_${key.replace(/-/g, '_')}`, label: same ? same.label : price.name_ko } : null;
+  const same = Object.values(SAME_FARE_ZONES[code] || {}).find((zone) => zone.names.includes(city));
+  return same ? same.fare : Object.keys(AIRPORT_ZONES[code]).find((zone) => AIRPORT_ZONES[code][zone].includes(city)) || null;
 }
 
-function tourProduct(spec, data) {
+function tourKey(spec, [from, place]) {
   const plain = (name) => squash(name).replace(/_/g, '');
-  const to = plain(data.to);
   const keys = Object.keys(TOUR_ZONES).filter((key) => {
     const tour = spec.daily_tour_prices[key];
-    return tour && [...TOUR_ZONES[key].names, ...tour.spots, ...tour.keywords].some((name) => plain(name) === to);
+    return tour && [...TOUR_ZONES[key].names, ...tour.spots, ...tour.keywords].some((name) => plain(name) === plain(place));
   });
-  if (keys.length !== 1) return null;
-  const from = squash(data.from);
-  const airport = AIRPORT_PICKS.get(from);
-  // 시내에서 태우는데 터미널·편명이 있으면 공항에도 들르는지 알 수 없다.
-  if (airport ? !sameAirportSpot(airport, data) : data.terminal || data.flightNumber) return null;
-  const origin = airport ? AIRPORTS[airport.code].city : Object.keys(TOUR_PICKUPS).find((city) => TOUR_PICKUPS[city].includes(from));
-  if (!TOUR_ZONES[keys[0]].origins.includes(origin)) return null;
-  const productType = Object.keys(CHARTER_MAP).find((code) => CHARTER_MAP[code] === keys[0]);
-  const { name_ko, hours } = spec.daily_tour_prices[keys[0]];
-  return productType ? { productType, label: `${name_ko} · ${hours}시간` } : null;
+  const airport = airportAt(from);
+  const origin = airport ? AIRPORTS[airport].city : Object.keys(TOUR_PICKUPS).find((city) => TOUR_PICKUPS[city].includes(from));
+  return keys.length === 1 && TOUR_ZONES[keys[0]].origins.includes(origin) ? keys[0] : null;
 }
 
-/**
- * 웹 손님 총액과 같은 견적(옵션·야간 20% 포함). 웹에 고정 가격이 없거나 목록에 없는 이름이면 null — 추측하지 않는다.
- * 요금 칸에 직접 적은 값이 있으면 그 값이 이긴다(typed).
- * @returns {{krw: number, label: string, night: boolean, typed?: boolean}|null}
- */
-export function quoteQuickBook(data, spec = loadPricingSpec()) {
-  if (data.fareKRW) return { krw: data.fareKRW, label: '직접 적은 값', night: false, typed: true };
-  if (!spec || data.vehicle === 'bus') return null; // 버스는 웹도 협의
-  const pax = data.adultCount + data.childCount;
-  const product = data.service === 'airport_transfer' ? airportProduct(spec, data)
-    : data.service === 'day_tour' ? tourProduct(spec, data)
-      : null; // 다일투어는 웹도 거리로 따로 견적. K팝 공연은 웹이 공연·날짜로 파는 전용 밴이라(2026-12-20) 이 양식으로 값이 정해지지 않는다.
-  if (!product) return null;
-  const night = deriveNightFromPickup(data.time) === true;
-  const krw = resolveLineItemKrw(spec, {
-    productType: product.productType,
-    vehicle: data.vehicle,
-    passengers: pax,
-    pickupTime: data.time,
-    options: {
-      licensedGuide: data.options.includes('guide'),
-      airportPicket: data.options.includes('picket'),
-      childSeat: data.options.includes('childseat'),
-    },
-  });
-  return krw > 0 ? { krw, label: product.label, night } : null;
+/** 요금표 값(옵션 빼고, 밤이면 할증 포함). 목록에 있는 이름이 아니거나 웹에 고정 값이 없으면 null. */
+export function tableFare({ service, vehicle, from, to, time, adultCount, childCount }, spec = loadPricingSpec()) {
+  if (!spec || !vehicle || vehicle === 'bus') return null; // 버스는 웹도 협의
+  const ends = [squash(from), squash(to)];
+  let productType = null;
+  let hours = 0;
+  if (service === 'airport_transfer') {
+    const key = airportKey(ends);
+    productType = key && `airport_${key.replace(/-/g, '_')}`;
+  } else if (service === 'day_tour') {
+    const key = tourKey(spec, ends);
+    productType = key && Object.keys(CHARTER_MAP).find((code) => CHARTER_MAP[code] === key);
+    hours = key ? spec.daily_tour_prices[key].hours : 0;
+  }
+  if (!productType) return null; // 다일투어·K팝 공연은 이 양식의 정보로 값이 정해지지 않는다
+  const krw = resolveLineItemKrw(spec, { productType, vehicle, passengers: adultCount + childCount, pickupTime: time, options: {} });
+  return krw > 0 ? { krw, night: deriveNightFromPickup(time) === true, hours } : null;
+}
+
+/** 요금 칸 옆에 붙는 참고 한 줄. 값이 없으면 빈 글자. */
+export function tableFareNote(data) {
+  const fare = tableFare(data);
+  return fare ? `참고: 요금표 ${fare.krw.toLocaleString('ko-KR')}원 (${fare.hours ? `${fare.hours}시간 투어` : '한 곳에서 한 곳'}, ${fare.night ? '밤 할증 포함, ' : ''}가이드·피켓·카시트 별도)` : '';
 }

@@ -62,7 +62,7 @@ describe('Staria 8h base price — every hard-coded copy follows the spec', () =
       expect(src).not.toMatch(/\b\d{2,3}_000\b/);
       expect(src).not.toContain(String(BASE));
     }
-    expect(read('api', 'telegram-webhook-admin.js')).toContain('quoteQuickBook(data)');
+    expect(read('api', 'telegram-webhook-admin.js')).toContain('estimate: data.fareKRW');
   });
 });
 
