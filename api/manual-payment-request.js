@@ -337,7 +337,7 @@ export default async function handler(req, res) {
         `<b>이메일:</b> ${customerEmail}`,
         customerPhone ? `<b>연락처:</b> ${customerPhone}` : null,
         // 손님이 이미 송금했을 수 있어 신고는 받고, 막아 둔 날이라는 것을 알린다.
-        await blockedTripStart(adminDb, { dateStart, dateEnd }) ? '⚠️ <b>운영 달력에서 막아 둔 날입니다</b> — 입금 확인을 누르기 전에 진행할지, 돌려드릴지 정해 주세요' : null,
+        await blockedTripStart(adminDb, { dateStart, dateEnd, bookingDate: body.bookingDate, durationDays: body.durationDays }) ? '⚠️ <b>운영 달력에서 막아 둔 날입니다</b> — 입금 확인을 누르기 전에 진행할지, 돌려드릴지 정해 주세요' : null,
         prepayCheck && !prepayCheck.ok
           ? (prepayCheck.code === 'DIETARY_COVERAGE_UNAVAILABLE'
             ? `⚠️ <b>AI 플래너 신고 시 식이 확인 실패:</b> ${prepayCheck.code}${prepayCheck.details ? ` (${prepayCheck.details})` : ''} — 입금 및 생성 요청의 식이 조건을 확인하세요`

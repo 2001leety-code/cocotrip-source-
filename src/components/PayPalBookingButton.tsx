@@ -457,7 +457,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   const [useFallback, setUseFallback] = useState(false);
   const [qrDiscountCleared, setQrDiscountCleared] = useState(false);
   // Keep the reporting reference after a QR link may already have been paid.
-  const [qrSession, setQrSession] = useState<{ bookingRef: string } | null>(null);
+  const [qrSession, setQrSession] = useState<{ bookingRef: string; trip: string } | null>(null);
+  // 같은 상품·같은 날짜로 이미 연 QR 만 다시 확인하지 않는다(플래너는 날짜와 상관없이 상품만 본다).
+  const qrTrip = productType.toLowerCase().replace(/-/g, '_') === 'ai_planner_full' ? 'ai_planner_full' : `${productType}|${dayKey}|${durationDays || ''}`;
 
   // 게스트 → 회원 전환 넛지 (2026-08-19): 결제 성공 오버레이에서 same-email 가입 유도.
   //   핸들러 = 공용 훅 useGuestSignup (CartCheckout 성공 화면과 공유, 2026-10-24). 결제 로직과 별개 상태.
@@ -1420,6 +1422,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           passengers={passengers}
           dateStart={dateStart}
           dateEnd={dateEnd}
+          bookingDate={bookingDate}
+          durationDays={durationDays}
           priceKRW={priceKRW}
           priceUSD={typeof expectedUSD === 'number' && expectedUSD > 0 ? expectedUSD : charterUsdFromKrw(priceKRW)}
           pickupLocation={pickupLocation}
@@ -1431,8 +1435,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           customerEmail={userEmail}
           plannerInput={plannerInput}
           bookingRef={qrSession?.bookingRef}
-          qrShown={!!qrSession}
-          onQrShown={(bookingRef) => setQrSession({ bookingRef })}
+          qrShown={qrSession?.trip === qrTrip}
+          onQrShown={(bookingRef) => setQrSession({ bookingRef, trip: qrTrip })}
           onBack={() => setUseFallback(false)}
           onPaymentReported={(bookingRef) => {
             // paypal.me 흐름 = manual 결제. onPaymentSuccess 레거시 콜백 호환 위해 'MANUAL-' prefix

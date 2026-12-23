@@ -830,7 +830,7 @@ describe('capturePaypalOrder — the operator closed the day after the order was
     }
     expect(provider.calls.map((x) => x.method)).toEqual(['GET', 'GET']);
   });
-  it('a first try that took nothing is not charged by the repeat check: "checking" while it may still land, then closed', async () => {
+  it('a first try without an answer is never charged again and never called unpaid, however long ago it was', async () => {
     provider.push({ method: 'POST', throwName: 'TimeoutError' });
     expect((await call(baseBody)).status).toBe(202);
     block('2026-12-01');
@@ -841,11 +841,21 @@ describe('capturePaypalOrder — the operator closed the day after the order was
     db.rows.set(LOCK, { ...db.rows.get(LOCK), capturePostedAtMs: Date.now() - 11 * 60_000 });
     lookup('APPROVED');
     const later = await call({ ...baseBody, reconcile: true });
-    expect(later.status).toBe(409);
-    expect(later.body).toMatchObject({ code: 'PAYMENT_NOT_CAPTURED', preCaptureCode: 'DATE_UNAVAILABLE' });
-    expect(provider.calls.map((x) => x.method)).toEqual(['POST', 'GET', 'GET']);
-    expect(db.rows.get(LOCK)).toMatchObject({ status: 'void_not_captured' });
-    expect(db.rows.has(`bookings/${ORDER}`)).toBe(false);
+    expect(later.status).toBe(202);
+    expect(later.body).toMatchObject({ code: 'PAYMENT_RECOVERY_PENDING', paymentStatus: 'CAPTURE_UNKNOWN' });
+    expect(db.rows.get(LOCK).status).not.toBe('void_not_captured');
+    // The first charge lands late: the money is matched to its booking, and the operator hears that the day is closed.
+    provider.push({ method: 'GET', reply: { status: 200, body: completedOrder(ORDER, '100.00') } });
+    expect((await call({ ...baseBody, reconcile: true })).status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ status: 'CONFIRMED' });
+    expect(provider.calls.map((x) => x.method)).toEqual(['POST', 'GET', 'GET', 'GET']);
+  });
+  it('PayPal itself closed the order (VOIDED) → it ends as not charged', async () => {
+    provider.push({ method: 'POST', throwName: 'TimeoutError' });
+    expect((await call(baseBody)).status).toBe(202);
+    block('2026-12-01');
+    lookup('VOIDED');
+    expect((await call({ ...baseBody, reconcile: true })).body).toMatchObject({ code: 'PAYMENT_NOT_CAPTURED' });
   });
   it('the same repeat check on an open day still finishes the charge', async () => {
     provider.push({ method: 'POST', throwName: 'TimeoutError' });

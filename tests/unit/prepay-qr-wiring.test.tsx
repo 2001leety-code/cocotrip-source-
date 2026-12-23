@@ -4,8 +4,6 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import en from '../../src/i18n/locales/en.json';
 
-// 운영 달력 읽기(/api/day-blocks)는 day-blocks-20261223 시험이 본다. 여기서는 신고 요청만 센다.
-vi.mock('@/lib/dayBlocks', async (original) => ({ ...(await original<typeof import('../../src/lib/dayBlocks')>()), useBlockedDays: () => new Set<string>() }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en', t: en }) }));
 vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn(async () => 'data:image/png;base64,test') } }));

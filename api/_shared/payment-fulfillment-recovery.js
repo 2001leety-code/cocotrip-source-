@@ -239,8 +239,6 @@ export function pendingPaymentResponse({ orderID, flow, paymentStatus, inProgres
   };
 }
 
-/** How long an earlier capture request (25 s timeout, function limit well below) may still land at PayPal. */
-const CHARGE_SETTLED_MS = 10 * 60_000;
 /** Product rules that refuse a first charge (refuseCharge below), stored with the closed order as they are. */
 const CHARGE_REFUSALS = ['BOOKING_CLOSED', 'CONCERT_NOT_FOUND', 'CONCERT_CHANGED', 'CONCERT_DATA_UNAVAILABLE', 'DATE_UNAVAILABLE'];
 /** Why the charge was refused before anything was sent to PayPal, out of the reason stored with the closed order ('coupon-COUPON_REVOKED'). */
@@ -820,10 +818,9 @@ async function lookUpOrCharge({ attempt, orderID, baseUrl, accessToken, postCapt
   }
   const refusal = refuseCharge ? await refuseCharge({ retry: mayHavePosted }) : null;
   if (refusal && mayHavePosted) {
-    // PayPal still shows the order approved, so the earlier request took nothing so far. While it could still land the answer stays
-    //   "checking"; after that nothing can charge this order any more (this claim is exclusive), so it is closed. Never sent again.
-    const settled = Number(lock.capturePostedAtMs) > 0 && Date.now() - lock.capturePostedAtMs > CHARGE_SETTLED_MS;
-    return settled ? { state: 'not_captured', reason: refusal, source: 'get' } : { state: 'unknown', reason: `${refusal}-after-post`, noPost: true, source: 'get' };
+    // PayPal still shows the order approved, but the earlier request may land at any time: no amount of waiting proves nonpayment.
+    //   It is never sent again and never closed here. It stays "checking" until PayPal says captured (booked) or VOIDED (closed above).
+    return { state: 'unknown', reason: `${refusal}-after-post`, noPost: true, source: 'get' };
   }
   if (refusal) {
     // Never sent to PayPal, so the order can be closed — but PayPal is asked first (an older record may be lost).
