@@ -132,6 +132,8 @@ async function ensurePaidAiBenefits({ ledger, orderID }) {
       uid: ledger.uid,
       orderID,
     });
+    // 정산 대기(PayPal 보류) — 아직 아무것도 주지 않는다. 정산 완료 알림(paypal-webhook)이 그때 지급한다.
+    if (activation.reason === 'payment-pending') return { ok: true, skipped: true, reason: 'payment-pending' };
     let coupons = { issued: 0, skipped: true };
     if (ledger.purchaseCouponsEnabled) {
       coupons = await issuePurchaseCouponsForOrder(db, ledger.uid, orderID);

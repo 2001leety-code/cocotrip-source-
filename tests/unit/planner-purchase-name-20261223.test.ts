@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { createFakeFirestore, FieldValue } from '../helpers/fake-firestore.js';
 import { activateAiPlannerPurchase } from '../../api/_shared/ai-purchase-benefits.js';
 import { isAiPlannerProduct } from '../../api/_shared/ai-planner-policy.js';
-import { applyRefundEvent } from '../../api/_shared/refund-ledger.js';
+import { applyRefundEvent, decideRefundStatus } from '../../api/_shared/refund-ledger.js';
 
 const ROOT = resolve(__dirname, '../..');
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
@@ -39,6 +39,11 @@ const seed = (productType: string) => ({
 });
 const ledger = (productType: string) => ({ ok: true, uid: UID, amountUSD: 9.9, captureID: CAPTURE, productType, purchaseCouponsEnabled: false });
 
+const refundOf = (db: unknown, usd: number, n = 1) => applyRefundEvent({
+  db, FieldValue, eventId: `EV-${n}`, eventType: 'PAYMENT.CAPTURE.REFUNDED', refundId: `RF-${n}`,
+  captureId: CAPTURE, refundedUSD: usd, refundedKRW: 0, webhookEnvironment: 'live', bookingsDocId: ORDER, bookingRef: 'CT-NAME-1',
+} as never) as Promise<{ status?: string }>;
+
 describe('유료 플래너 상품 이름 — 하이픈·밑줄 둘 다 같은 구매로 본다', () => {
   it('결제 버튼이 보내는 이름을 찾았다', () => {
     expect(isAiPlannerProduct(buttonName)).toBe(true);
@@ -53,10 +58,7 @@ describe('유료 플래너 상품 이름 — 하이픈·밑줄 둘 다 같은 �
       expect(db.__get(`users/${UID}/aiPlannerPurchases/${ORDER}`)).toMatchObject({ status: 'active' });
       expect(db.__get(`users/${UID}`)).toMatchObject({ aiFeaturesUnlocked: true, activeAiPlannerPurchaseCount: 1 });
 
-      const refund = await applyRefundEvent({
-        db: db as never, FieldValue, eventId: 'EV-1', eventType: 'PAYMENT.CAPTURE.REFUNDED', refundId: 'RF-1',
-        captureId: CAPTURE, refundedUSD: 9.9, refundedKRW: 0, webhookEnvironment: 'live', bookingsDocId: ORDER, bookingRef: 'CT-NAME-1',
-      } as never) as { status?: string };
+      const refund = await refundOf(db, 9.9);
       expect(refund.status).toBe('REFUNDED');
       expect(db.__get(`users/${UID}/aiPlannerPurchases/${ORDER}`)).toMatchObject({ status: 'refunded' });
       expect(db.__get(`users/${UID}`)).toMatchObject({ aiFeaturesUnlocked: false, activeAiPlannerPurchaseCount: 0 });
@@ -75,5 +77,53 @@ describe('유료 플래너 상품 이름 — 하이픈·밑줄 둘 다 같은 �
     // booking-details.js 의 productCode() 는 하이픈을 밑줄로 바꾼 뒤 비교하므로 괜찮다.
     const raw = files('api').filter((f) => read(f).split('\n').some((l) => /\/\^ai_planner\S*\/\.test\(/.test(l) && !/productCode\(/.test(l)));
     expect(raw).toEqual([]);
+  });
+});
+
+describe('PayPal 이 돈을 잡아 두면(정산 대기) 아직 혜택을 주지 않는다', () => {
+  const held = () => {
+    const base = seed(buttonName);
+    return createFakeFirestore({ ...base, [`bookings/${ORDER}`]: { ...base[`bookings/${ORDER}`], paymentPending: true } });
+  };
+  const settle = (db: unknown, captureID: string) => activateAiPlannerPurchase({ db: db as never, FieldValue, uid: UID, orderID: ORDER, settledCaptureID: captureID });
+
+  it('대기 중에는 구매 기록도 해금도 없다 — 처리는 실패가 아니라 건너뜀', async () => {
+    const db = held();
+    expect(await benefits(db)({ ledger: { ...ledger(buttonName), purchaseCouponsEnabled: true }, orderID: ORDER }))
+      .toEqual({ ok: true, skipped: true, reason: 'payment-pending' });
+    expect(db.__get(`users/${UID}/aiPlannerPurchases/${ORDER}`)).toBeFalsy();
+    expect(db.__get(`users/${UID}`)).toMatchObject({ aiFeaturesUnlocked: false });
+  });
+
+  it('다른 결제의 완료 알림으로는 열리지 않는다', async () => {
+    const db = held();
+    expect(await settle(db, 'CAP-OTHER')).toMatchObject({ activated: false, reason: 'payment-pending' });
+    expect(db.__get(`bookings/${ORDER}`)).toMatchObject({ paymentPending: true });
+  });
+
+  it('그 결제가 완료되면 대기가 풀리고 구매가 한 번만 시작된다', async () => {
+    const db = held();
+    expect(await settle(db, CAPTURE)).toMatchObject({ activated: true });
+    expect(await settle(db, CAPTURE)).toMatchObject({ alreadyActive: true });
+    expect(db.__get(`bookings/${ORDER}`)).toMatchObject({ paymentPending: false });
+    expect(db.__get(`users/${UID}`)).toMatchObject({ aiFeaturesUnlocked: true, activeAiPlannerPurchaseCount: 1 });
+  });
+});
+
+describe('플래너 부분 환불 — PayPal 상태 조회가 실패해도 1센트까지 센다', () => {
+  it('$9.90 중 $9.89 는 부분 환불 — 구매는 그대로, 나머지 1센트까지 돌려주면 회수', async () => {
+    const db = createFakeFirestore({
+      ...seed(buttonName),
+      [`users/${UID}`]: { aiFeaturesUnlocked: true, activeAiPlannerPurchaseCount: 1 },
+      [`users/${UID}/aiPlannerPurchases/${ORDER}`]: { orderID: ORDER, status: 'active' },
+    });
+    expect((await refundOf(db, 9.89, 1)).status).toBe('PARTIALLY_REFUNDED');
+    expect(db.__get(`users/${UID}/aiPlannerPurchases/${ORDER}`)).toMatchObject({ status: 'active' });
+    expect((await refundOf(db, 0.01, 2)).status).toBe('REFUNDED');
+    expect(db.__get(`users/${UID}/aiPlannerPurchases/${ORDER}`)).toMatchObject({ status: 'refunded' });
+  });
+
+  it('PayPal 이 전액 환불이라고 알려 주면 그 말이 먼저다', () => {
+    expect(decideRefundStatus({ cumulativeRefundedUSD: 9.89, originalUSD: 9.9, exactUSD: true, authoritativeCaptureStatus: 'REFUNDED' } as never)).toBe('REFUNDED');
   });
 });
