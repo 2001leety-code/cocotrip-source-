@@ -83,7 +83,7 @@ describe('매끄러운 브랜드 스플래시 복원 (2026-06-14 운영자 선�
     expect(html).toContain('/images/pwa-intro/mood-collab-intro');
     expect(html).toContain('#app-splash.mood>:not(.intro-frame)');
     expect(html).toContain("base + '.png\")'");
-    expect(html).toMatch(/MIN = mood \|\| calm \? 1200 : 3000, MAX = mood \? 2200 : MIN \+ 600/);
+    expect(html).toMatch(/MIN = mood \|\| calm \? 1200 : 3000, MAX = mood \? 2200 : MIN \+ WAIT/);
   });
 
   it('움직임 줄이기 설정이면 움직임을 끈다', () => {
@@ -97,7 +97,7 @@ describe('매끄러운 브랜드 스플래시 복원 (2026-06-14 운영자 선�
 describe('오프닝 스크립트 동작 (index.html 의 실제 스크립트를 실행)', () => {
   const html = readFileSync(r('index.html'), 'utf8');
 
-  function boot(url: string, opts: { standalone?: boolean; image?: 'ok' | 'fail' | 'never' } = {}) {
+  function boot(url: string, opts: { standalone?: boolean; image?: 'ok' | 'fail' | 'never'; imageMs?: number } = {}) {
     vi.useFakeTimers();
     const requested: string[] = [];
     const dom = new JSDOM(html.replace(/<script type="module"[\s\S]*?<\/script>/g, ''), {
@@ -113,7 +113,7 @@ describe('오프닝 스크립트 동작 (index.html 의 실제 스크립트를 �
           set src(value: string) {
             requested.push(value);
             if (opts.image === 'fail') setTimeout(() => this.onerror?.(), 50);
-            else if (opts.image !== 'never') setTimeout(() => this.onload?.(), 50);
+            else if (opts.image !== 'never') setTimeout(() => this.onload?.(), opts.imageMs || 50);
           }
         } as never;
       },
@@ -149,10 +149,41 @@ describe('오프닝 스크립트 동작 (index.html 의 실제 스크립트를 �
     expect(el()).toBeNull();
   });
 
-  it('앱 신호가 없어도 3.6초 뒤에는 걷힌다', () => {
-    const { el } = boot('/', { standalone: true });
-    vi.advanceTimersByTime(50 + 3600);
+  it.each([50, 590])('앱 신호가 없어도, 그림이 %i ms 에 와도, 뜬 지 3.6초에는 걷힌다', (imageMs) => {
+    const { el } = boot('/', { standalone: true, imageMs });
+    vi.advanceTimersByTime(3590);
+    expect(el()!.classList.contains('go')).toBe(false);
+    vi.advanceTimersByTime(10);
     expect(el()!.classList.contains('go')).toBe(true);
+  });
+
+  it('그림을 붙이다 오류가 나면 바로 치워 화면을 가리지 않는다', () => {
+    const { dom, el } = boot('/', { standalone: true });
+    dom.window.document.getElementById('fx-outline')!.remove();
+    vi.advanceTimersByTime(50);
+    expect(el()).toBeNull();
+    expect(dom.window.document.getElementById('splash-bar')).toBeNull();
+    expect(dom.window.document.documentElement.classList.contains('splash-cocotrip')).toBe(false);
+  });
+
+  it.each(['/admin/ai-center', '/admin/preview-ai-center', '/admin'])('Control 앱(%s)에는 손님용 오프닝이 안 나온다', (path) => {
+    const { dom, el, requested } = boot(path, { standalone: true });
+    vi.advanceTimersByTime(5000);
+    expect(el()!.style.display).toBe('');
+    expect(requested).toEqual([]);
+    expect(dom.window.document.getElementById('splash-bar')).toBeNull();
+  });
+
+  it('미리보기는 ?intro=1 과 ?intro=mood 만', () => {
+    expect(boot('/?intro=0').el()!.style.display).toBe('');
+    expect(boot('/?intro=1').el()!.style.display).toBe('block');
+    expect(boot('/?intro=mood').el()!.className).toBe('mood');
+  });
+
+  it('오프닝 중 누르기는 뒤 화면에 닿지 않고, 걷히기 시작하면 풀린다', () => {
+    const base = html.match(/#app-splash\{[^}]*\}/)![0];
+    expect(base).not.toContain('pointer-events');
+    expect(html).toContain('#app-splash.go{pointer-events:none}');
   });
 
   it.each(['fail', 'never'] as const)('꽃 그림이 안 오면(%s) 아이콘만 보이다 짧게 끝난다', (image) => {

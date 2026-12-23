@@ -59,7 +59,9 @@
       html,body,#root{background:#0a0b14}
       /* 배경 = manifest background_color 동일(cocotrip #f8f3e9 / mood #0a0412) — OS 스플래시→오프닝 색 점프 0 (seamless 불변식, P-splash 테스트) */
       html.splash-cocotrip{background:#f8f3e9}
-      #app-splash{position:fixed;inset:0;z-index:99999;display:none;overflow:hidden;pointer-events:none}
+      #app-splash{position:fixed;inset:0;z-index:99999;display:none;overflow:hidden;touch-action:none}
+      /* 오프닝 중에 누른 손가락이 뒤의 홈 화면 버튼에 닿지 않게 막고, 걷히기 시작하면 바로 풀어 준다. */
+      #app-splash.go{pointer-events:none}
       #app-splash.mood{background:#0a0412;transition:opacity .42s ease}
       #app-splash.mood.go{opacity:0}
       #app-splash.mood>:not(.intro-frame),#app-splash:not(.mood) .intro-frame{display:none}
@@ -119,7 +121,8 @@
           var standalone =
             (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
             window.navigator.standalone === true;
-          if (!standalone && intro === null) return;
+          if (!standalone && intro !== '1' && intro !== 'mood') return;
+          if (/^\/admin(\/|$)/.test(location.pathname)) return; // 운영자용 Control 앱(scope /admin/)은 손님용 오프닝 없이 바로 연다
           window.__splash = location.pathname.indexOf('/mood') === 0 || intro === 'mood' ? 'mood' : 'cocotrip';
           if (window.__splash === 'mood') return;
           document.documentElement.classList.add('splash-cocotrip');
@@ -225,66 +228,72 @@
     </div>
     <script>
       (function () {
-        try {
-          var kind = window.__splash;
-          if (!kind) return; // 일반 웹 방문(브라우저 탭)이면 오프닝을 안 띄우고 그림도 받지 않는다
-          var el = document.getElementById('app-splash'), mood = kind === 'mood';
-          var calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-          var t0 = Date.now(), ready = false, gone = false;
-          // MIN = 다 보여 주는 데 걸리는 시간, MAX = 앱이 신호를 안 줘도 걷는 안전 캡
-          var MIN = mood || calm ? 1200 : 3000, MAX = mood ? 2200 : MIN + 600;
-          function go() {
-            if (gone) return; gone = true;
-            document.documentElement.classList.remove('splash-cocotrip');
-            var bar = document.getElementById('splash-bar');
-            if (bar) { bar.previousElementSibling.removeAttribute('media'); bar.parentNode.removeChild(bar); }
-            el.classList.add('go');
-            setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, mood ? 560 : 500);
+        var kind = window.__splash;
+        if (!kind) return; // 일반 웹 방문(브라우저 탭)이면 오프닝을 안 띄우고 그림도 받지 않는다
+        var el = document.getElementById('app-splash'), mood = kind === 'mood', gone = false;
+        function remove() { if (el.parentNode) el.parentNode.removeChild(el); }
+        function go(now) {
+          if (gone) return; gone = true;
+          if (now === true) remove(); else setTimeout(remove, mood ? 560 : 500); // 치우기를 맨 먼저 예약한다
+          el.classList.add('go');
+          document.documentElement.classList.remove('splash-cocotrip');
+          var bar = document.getElementById('splash-bar');
+          if (bar) {
+            document.querySelector('meta[name="theme-color"]').removeAttribute('media');
+            bar.parentNode.removeChild(bar);
           }
-          function goWhenShown() { if (ready && t0) setTimeout(go, Math.max(0, MIN - (Date.now() - t0))); }
+        }
+        try {
+          var calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+          var t0 = 0, ready = false, WAIT = 600;
+          // MIN = 다 보여 주는 데 걸리는 시간. MAX = 오프닝이 뜬 때부터 센 안전 캡(그림을 기다린 시간도 포함).
+          var MIN = mood || calm ? 1200 : 3000, MAX = mood ? 2200 : MIN + WAIT;
+          var goWhenShown = function () { if (ready && t0) setTimeout(go, Math.max(0, MIN - (Date.now() - t0))); };
           // 앱 첫 화면(홈/무드 포털) 준비 시 호출 — 최소 표시시간 보장 후 걷는다. (검정 갭 가림)
           window.__appReady = function () { ready = true; goWhenShown(); };
+          setTimeout(go, MAX);
           if (mood) {
             // .webp(즉시 페인트) 우선, 미지원 브라우저만 .png 폴백
             var base = '/images/pwa-intro/mood-collab-intro', probe = new Image();
+            t0 = Date.now();
             el.className = 'mood';
             el.style.setProperty('--intro-image', 'url("' + base + '.webp")');
             probe.onerror = function () { el.style.setProperty('--intro-image', 'url("' + base + '.png")'); };
             probe.src = base + '.webp';
             el.style.display = 'block';
-            setTimeout(go, MAX);
             return;
           }
           el.style.setProperty('--intro-icon', 'url("/icons/app-icon-512.png")');
           el.style.display = 'block';
           // 꽃 그림 4장이 다 온 뒤에 움직이기 시작한다. 늦거나 실패하면 아이콘만 보여 주다 걷는다.
-          t0 = 0;
-          var names = ['outline', 'petals', 'scroll', 'core'], left = names.length, begun = false;
-          function begin(ok) {
-            if (begun) return; begun = true;
+          var names = ['outline', 'petals', 'scroll', 'core'], left = names.length;
+          var url = function (n) { return '/images/pwa-intro/flower-' + n + '.webp'; };
+          var paint = function (sel, n) {
+            [].forEach.call(el.querySelectorAll(sel), function (x) { x.style.backgroundImage = 'url("' + url(n) + '")'; });
+          };
+          var begin = function (ok) {
+            if (t0 || gone) return;
             t0 = Date.now();
-            if (ok) {
-              var url = function (n) { return '/images/pwa-intro/flower-' + n + '.webp'; };
-              var paint = function (sel, n) {
-                [].forEach.call(el.querySelectorAll(sel), function (x) { x.style.backgroundImage = 'url("' + url(n) + '")'; });
-              };
-              document.getElementById('fx-outline').setAttribute('href', url('outline'));
-              paint('.fx-rim', 'outline'); paint('.fx-petal', 'petals'); paint('.fx-scroll', 'scroll'); paint('.fx-core', 'core');
-              el.classList.add('run');
-            } else {
-              el.classList.add('still'); MIN = 600; MAX = 1200;
-            }
-            goWhenShown();
-            setTimeout(go, MAX);
-          }
+            try {
+              if (ok) {
+                document.getElementById('fx-outline').setAttribute('href', url('outline'));
+                paint('.fx-rim', 'outline'); paint('.fx-petal', 'petals'); paint('.fx-scroll', 'scroll'); paint('.fx-core', 'core');
+                el.classList.add('run');
+              } else {
+                el.classList.add('still'); MIN = 600;
+                setTimeout(go, 1200);
+              }
+              goWhenShown();
+            } catch (e) { go(true); }
+          };
           names.forEach(function (n) {
             var im = new Image();
             im.onload = function () { if (--left === 0) begin(true); };
             im.onerror = function () { begin(false); };
-            im.src = '/images/pwa-intro/flower-' + n + '.webp';
+            im.src = url(n);
           });
-          setTimeout(function () { begin(false); }, 800);
-        } catch (e) { /* 오프닝은 비핵심 — 실패해도 앱은 정상 */ }
+          setTimeout(function () { begin(false); }, WAIT);
+        } catch (e) { go(true); /* 오프닝은 비핵심 — 실패하면 바로 치우고 앱을 보인다 */ }
       })();
     </script>
     <!-- PWA 설치 프롬프트 조기 캡처 — beforeinstallprompt 가 React 마운트 전에 발화하면 놓쳐서
