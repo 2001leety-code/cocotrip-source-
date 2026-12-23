@@ -6,6 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { foodStopKeepsDiets, keepCheckedFoodText } from '../../api/_ai_core/revisitPolicy.js';
+import { selfHealDepartureGuide } from '../../api/_ai_core/planPersister.js';
 import { PLAN_RESPONSE_SCHEMA } from '../../api/_ai_core/geminiPipeline.js';
 import { pass3Enrich } from '../../api/_ai_core/threePassPipeline.js';
 import { describeDietaryEvidence } from '../../api/_shared/dietary-trust.js';
@@ -179,8 +180,29 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     const plan = { input: { dietaryRestrictions: ['Halal'] }, itinerary: { departure_guide: { airport: 'ICN', last_minute_shopping: 'Grab beef jerky at duty free. K-beauty near gate 28.' }, days: [] } };
     expect(itineraryForGuest(plan, 'en').departure_guide).toEqual({ airport: 'ICN' });
     expect(plan.itinerary.departure_guide.last_minute_shopping).toContain('beef');
-    const arrive = { ...plan, itinerary: { arrival_guide: { airport: 'ICN', steps: [{ step: 1, title: 'Bus', description: 'Buy a T-money card. Grab fried chicken first.' }] }, days: [{ day: 1, tweak_notes: 'Try dakhanmari', stops: [] }] } };
-    expect(itineraryForGuest(arrive, 'en')).toEqual({ arrival_guide: { airport: 'ICN', steps: [{ step: 1, title: 'Bus', description: 'Buy a T-money card.' }] }, days: [{ day: 1, stops: [] }] });
+    // 도착 안내의 단계도 모델이 쓴다 → 정해진 안내로 바꾸고, 숫자와 서버 교통편만 가져온다. 두 번 거쳐도 그대로다.
+    const taxi = { taxi: { est_price_krw: 75000, duration_min: 60, instruction: '' } };
+    const written = { airport: 'ICN', route_to_hotel: { est_min: 60 }, steps: [{ step: 1, title: 'Korean BBQ stop', description: '駅前のタッカンマリがおすすめ。', t_money_recommended_load_krw: 20000 }, { step: 2, title: 'Hotel', transport_to_hotel: taxi }] };
+    const arrive = { ...plan, itinerary: { arrival_guide: written, accommodation: { name: '합성호텔', why: 'Next to the pork belly alley' }, days: [{ day: 1, tweak_notes: 'Try dakhanmari', stops: [] }] } };
+    for (const lang of ['ko', 'en', 'ja', 'zh']) {
+      const shown: any = itineraryForGuest(arrive, lang);
+      expect(shown.arrival_guide.steps).toHaveLength(5);
+      expect(JSON.stringify(shown)).not.toMatch(/BBQ|タッカンマリ|pork|dakhanmari/);
+      expect(shown.arrival_guide.steps[2].t_money_recommended_load_krw).toBe(20000);
+      expect(shown.arrival_guide.steps[4].transport_to_hotel).toBe(taxi);
+      expect(shown.arrival_guide.route_to_hotel).toEqual({ est_min: 60 });
+      expect(itineraryForGuest({ ...arrive, itinerary: shown }, 'en')).toEqual(shown);
+    }
+    const healed = { airport: 'ICN', steps: [{ step: 1, title: 'Immigration & Baggage' }], _self_healed: true };
+    expect(itineraryForGuest({ ...plan, itinerary: { arrival_guide: healed } }, 'ja').arrival_guide).toBe(healed);
+    expect(readFileSync('src/pages/PlanDetailPage/components/IntroSlide.tsx', 'utf8')).toMatch(/itineraryForGuest\(plan, language\)/);
+    // 출국 안내: 서버가 쓴 문장은 남고, 모델이 쓴 문장은 빠진다.
+    const holder: any = { departure_guide: { airport: 'ICN T1' } };
+    selfHealDepartureGuide(holder, 'ICN T1', { recommendedZone: '명동' });
+    const { last_minute_shopping: _dropped, ...kept } = holder.departure_guide;
+    expect(itineraryForGuest({ ...plan, itinerary: holder }, 'en').departure_guide).toEqual(kept);
+    const byModel = { airport: 'ICN', recommended_departure_time: '14:00', latest_leave_hotel: 'After a last bowl of seolleongtang', luggage_storage: { available: true, location: 'Beside the soft serve shop' }, tax_refund: { threshold_krw: 30000, note: 'x', location: 'y' }, to_airport: { method: 'AREX', instruction: 'z', cost_krw: 9500 } };
+    expect(itineraryForGuest({ ...plan, itinerary: { departure_guide: byModel } }, 'en').departure_guide).toEqual({ airport: 'ICN', recommended_departure_time: '14:00', tax_refund: { threshold_krw: 30000 }, to_airport: { method: 'AREX', cost_krw: 9500 } });
     expect(readFileSync('src/pages/PlanDetailPage/components/OutroSlide.tsx', 'utf8')).toMatch(/itineraryForGuest\(plan, language\)/);
     expect(readFileSync('api/_ai_core/geminiPipeline.js', 'utf8')).toMatch(/'itinerary\.days': unfinishedDaysForDiets\(partial\.days, dietary\)/);
     // 확인 전 식당은 이름과 주소도 만드는 중 화면에 나오지 않는다.

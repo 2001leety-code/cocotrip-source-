@@ -9,6 +9,7 @@
 //   순두부찌개(해물, 달걀), 냉면(고기 육수)은 보통 방식으로는 맞지 않는다.
 // 할랄은 돼지고기 음식만 막는다(이전과 같다). 닭 요리는 할랄 식당이 있어 식당 고르기 단계에서 거른다.
 import { describeDietaryEvidence, evidenceStatusesInText } from './dietary-evidence-notes.js';
+import { defaultArrivalSteps } from './arrival-default-steps.js';
 
 const MEAT_OR_BROTH_DISHES = ['kbbq', 'kfc', 'tteokbokki', 'samgyetang', 'naengmyeon', 'jokbal', 'sundubu'];
 
@@ -157,7 +158,7 @@ const talksAboutFood = (text) => FOOD_TALK.test(text.replace(/皮肉|筋肉|海�
 const SENTENCES = /[^.!?。！？\n]*(?:[.!?](?!\s|$)[^.!?。！？\n]*)*(?:[.!?。！？\n]+\s*|$)/g;
 /** @param {string} text @returns {string} 음식 이야기를 뺀 나머지 문장 */
 const withoutFoodTalk = (text) => (text.match(SENTENCES) || []).filter((part) => part && !talksAboutFood(part)).join('').trim();
-const WRITTEN_FIELDS = ['tip', 'tip_en', 'description', 'reason', 'personalization_reasoning', 'entry_fee_note', 'reservation_note'];
+const WRITTEN_FIELDS = ['tip', 'tip_en', 'description', 'reason', 'personalization_reasoning', 'entry_fee_note', 'reservation_note', 'accessibility_note'];
 // 모델 응답 틀(PLAN_RESPONSE_SCHEMA)에 없는 칸이라 서버만 적는다: 미리 만든 코스, 출국 공항 칸, 서버가 넣은 숙소 칸.
 const isServerWritten = (stop) => Boolean(stop.source_block_id || stop._departure_airport_stop || stop._self_healed);
 // 코스 칸의 고른 이유는 모델의 한마디(tweak_notes)가 덮을 수 있다 → 정해진 문구만 남긴다.
@@ -203,7 +204,7 @@ export function stopForDiets(stop, diets, language = 'en') {
   }
   const tip = [...statuses.map((status) => describeDietaryEvidence(status, language)), ...notesIn(written)].join(' ');
   if (tip) out.tip = tip; else delete out.tip;
-  for (const field of ['tip_en', 'description', 'reason', 'entry_fee_note', 'reservation_note']) delete out[field];
+  for (const field of ['tip_en', 'description', 'reason', 'entry_fee_note', 'reservation_note', 'accessibility_note']) delete out[field];
   if (!Object.values(REPLACED_REASON).includes(out.personalization_reasoning)) delete out.personalization_reasoning;
   return out;
 }
@@ -228,6 +229,26 @@ export function unfinishedDaysForDiets(days, diets) {
     }
     return shown;
   });
+}
+
+/** 출국 안내에서 모델이 쓴 글을 뺀다. 서버가 쓴 문장(selfHealDepartureGuide)과 시각, 금액, 경로는 남는다. @param {any} guide */
+function departureForDiets(guide) {
+  const out = { ...guide };
+  delete out.last_minute_shopping;
+  for (const field of ['recommended_departure_time', 'latest_leave_hotel']) {
+    if (typeof out[field] === 'string' && !/^(?:\d{1,2}:\d{2}$|3 hours before your international flight$|Leave .+ about 3\.5 hours before departure )/.test(out[field].trim())) delete out[field];
+  }
+  if (out.luggage_storage && !/ front desk, or paid storage at /.test(String(out.luggage_storage.location))) delete out.luggage_storage;
+  if (out.tax_refund && typeof out.tax_refund === 'object') {
+    out.tax_refund = { ...out.tax_refund };
+    delete out.tax_refund.note;
+    if (!/^Tax refund kiosks at /.test(String(out.tax_refund.location))) delete out.tax_refund.location;
+  }
+  if (out.to_airport && typeof out.to_airport === 'object') {
+    out.to_airport = { ...out.to_airport };
+    delete out.to_airport.instruction;
+  }
+  return out;
 }
 
 const PLAIN_TRIP_TITLE = Object.freeze({ ko: '나의 한국 여행 일정', en: 'Your Korea Itinerary', ja: '韓国旅行プラン', zh: '您的韩国旅行行程' });
@@ -272,12 +293,15 @@ export function itineraryForGuest(plan, language = 'en') {
   // 제목도 모델이 쓴 글이다("Seoul, Try Hanwoo for dinner"). 낱말로 고르지 않고 정해진 제목과 날짜·도시만 보인다.
   if (out.tour_title) out.tour_title = tripTitleForGuest(plan, language);
   if (out.departure_guide && typeof out.departure_guide === 'object') {
-    out.departure_guide = { ...out.departure_guide };
-    delete out.departure_guide.last_minute_shopping; // 출국 쇼핑 글도 모델이 쓴다
+    out.departure_guide = departureForDiets(out.departure_guide);
   }
-  if (Array.isArray(out.arrival_guide?.steps)) {
-    // 공항 길 안내는 남기고, 그 안의 음식 이야기 문장만 뺀다.
-    out.arrival_guide = { ...out.arrival_guide, steps: out.arrival_guide.steps.map((step) => (typeof step?.description === 'string' ? { ...step, description: withoutFoodTalk(step.description) } : step)) };
+  // 도착 안내의 단계도 모델이 쓴다 → 정해진 안내로 바꾸고 표시를 남긴다(두 번 거쳐도, 번역한 뒤에도 그대로).
+  if (out.arrival_guide?.steps?.length > 0 && !out.arrival_guide._self_healed) {
+    out.arrival_guide = { ...out.arrival_guide, steps: defaultArrivalSteps(out.arrival_guide.steps, language), _self_healed: true };
+  }
+  if (out.accommodation && typeof out.accommodation === 'object') {
+    out.accommodation = { ...out.accommodation };
+    for (const field of ['why', 'reason', 'recommendation_reason', 'booking_tip', 'bookingTip', 'tip', 'note', 'description']) delete out.accommodation[field];
   }
   if (Array.isArray(out.days)) {
     out.days = out.days.map((day) => {
