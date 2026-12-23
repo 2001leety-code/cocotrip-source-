@@ -14,6 +14,7 @@ import { beginPlanCommit, finalizePlanIssuance } from '../_shared/plan-issuance.
 import { validateBinding, rootFieldsFor } from '../_shared/ai-coupon-persistence.js';
 import { commitGenerationRoot, repairGenerationListing, guardGenerationPatch } from '../_shared/plan-persistence-guard.js';
 import { initialRevisionCredits } from '../_shared/revision-credits.js'; // 재생성 결과 = 0회
+import { AREX_EXPRESS_FARE_KRW, arexExpressMin } from '../../src/lib/arexExpress.js';
 import { departureBreakfastNote } from '../../src/lib/departureBreakfastNote.js';
 import { departureMealNote, stripDepartureMealNote, stripDepartureMealExemptionIfMealAdded } from '../../src/lib/departureMealNote.js';
 import { arrivalRestNote, stripArrivalRestNote, hasArrivalRestNote } from '../../src/lib/arrivalRestNote.js';
@@ -887,7 +888,7 @@ export function selfHealArrivalGuide(itinerary, arrival_airport, ctx = {}) {
         description: `Best transport option from ${arrival_airport} to ${hotelLabel}, based on group size + luggage.${lateNightHint}`,
         est_min: 0,
         transport_to_hotel: {
-          arex_express: { price_krw: 9500, duration_min: 43, instruction: '' },
+          arex_express: { price_krw: AREX_EXPRESS_FARE_KRW, duration_min: arexExpressMin(arrival_airport), instruction: '' },
           arex_all_stop: { price_krw: 4150, duration_min: 66, instruction: '' },
           limousine_bus: { price_krw: 17000, duration_min: 70, instruction: '' },
           taxi: { est_price_krw: 75000, duration_min: 60, instruction: '' },

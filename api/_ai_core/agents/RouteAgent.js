@@ -10,6 +10,7 @@ import { transitLegOpts, shiftHHMM, clockAt, legLeavingMin } from "../../_shared
 import { AIRPORT_COORDS, AIRPORT_NAMES, CITY_CENTER_COORDS, airportPoint, lookupZoneCoord, SCHEDULE_BUFFER_MIN, DEFAULT_LEG_MIN, arrivalReadyMinutes, hhmmToMin, resolveTourStartTime, resolveTourEndTime, resolveArrivalTime, singleDayMealWindows, MEAL_ROLE_WINDOWS, IMMIGRATION_BUFFER_MIN, departureActivityDeadlineMin } from "../constants.js";
 // P-launch (2026-05-31): 한글 regions('부산') → 영문 키('busan') 정규화 (멀티시티 departure city 해석용).
 import { normalizeRegionKey, regionCityKey, departureCityKey } from "../responseValidator.js";
+import { AREX_EXPRESS_FARE_KRW, AREX_EXPRESS_MIN } from "../../../src/lib/arexExpress.js"; // 공식 요금·시간 한 곳(2026-12-23)
 import { needsCharterForGroup, isDawnMin, isLateNightLegMin, COCOTRIP_WHATSAPP_URL, NIGHT_WHATSAPP_REPLY_MIN } from "../../../src/lib/charterFirst.js"; // 2026-11-19: charter over taxi — dawn / group rule shared with the plan page
 import { carForParty, luggageTotal, nameCarForParty } from "../../../src/lib/luggageAdvice.js"; // 2026-12-23: 8명·캐리어 7개부터 스프린터
 import { packageVehicleKrw } from "../../_shared/charter-multiday-price.js";
@@ -69,13 +70,13 @@ export const STATION_COORDS = {
 // 경로만 path[0] 로 반환) → HERO 가 자가모순(recommended_option 라벨 "AREX Express 가장 빠름"
 // ↔ route 데이터 79분 일반경로). ICN→서울 중심부일 때 직통(고정) + 서울역→호텔 last-mile(실
 // ODsay)을 이어붙여 라벨과 일치하는 직통 HERO 를 합성한다. 요금/시간 = 공식 AREX express
-// (T1 43분 / T2 51분, ₩9,500 — planPersister selfHeal default 와 동일값).
+// (값은 src/lib/arexExpress.js 한 곳).
 export const AREX_EXPRESS = {
-  ICN_T1: { express_min: 43, from_station: '인천공항1터미널역' },
-  ICN_T2: { express_min: 51, from_station: '인천공항2터미널역' },
-  ICN:    { express_min: 43, from_station: '인천공항1터미널역' }, // generic = T1 alias
+  ICN_T1: { express_min: AREX_EXPRESS_MIN.T1, from_station: '인천공항1터미널역' },
+  ICN_T2: { express_min: AREX_EXPRESS_MIN.T2, from_station: '인천공항2터미널역' },
+  ICN:    { express_min: AREX_EXPRESS_MIN.T1, from_station: '인천공항1터미널역' }, // generic = T1 alias
 };
-export const AREX_EXPRESS_FARE_KRW = 9500;
+export { AREX_EXPRESS_FARE_KRW };
 // 직통 HERO 게이트: 목적지가 서울역 반경 이내(중심부)일 때만. 그 밖(강남/잠실 등)은 기존
 // ODsay route 유지 — 먼 거리는 직통+last-mile 이 직선 경로보다 유리하지 않을 수 있어 보수적.
 export const AREX_EXPRESS_MAX_KM_FROM_SEOUL_STN = 6;
@@ -1233,7 +1234,7 @@ export class RouteAgent extends BaseAgent {
                     const isIcnArrival = arrivalAirportKey === 'ICN' || arrivalAirportKey === 'ICN_T1' || arrivalAirportKey === 'ICN_T2';
                     // BUGHUNT-LOW (2026-06-14): AREX 직통 HERO 합성은 ODsay 가 express 를 모델 못 해서
                     //   만든 우회책이다. TMAP 은 ICN→명동을 native 로 ₩4,600(공항철도 급행+4호선) 코히어런트
-                    //   하게 반환하므로, TMAP 활성 시 합성(₩9,500 직통 + 서울역→호텔 last-mile)으로 덮으면
+                    //   하게 반환하므로, TMAP 활성 시 합성(₩13,000 직통 + 서울역→호텔 last-mile)으로 덮으면
                     //   서울 중심부 호텔에서 더 비싸고 덜 정확해진다. → ODsay 일 때만 합성, TMAP 일 땐
                     //   _buildArexExpressHero 를 호출하지 않고(express=null) _routeAirportHotel 이 이미 반환한
                     //   native 경로(route)를 그대로 HERO 로 사용. ODsay(폴백 포함) primary 면 기존대로 합성.

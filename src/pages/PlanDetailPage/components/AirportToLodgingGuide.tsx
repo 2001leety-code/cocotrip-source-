@@ -18,6 +18,7 @@ import { BRAND } from '@/lib/design-tokens';
 import { trackAdClick } from '@/lib/analytics';
 import { carForParty, groupCarLine, luggageTotal, nameCarForParty } from '@/lib/luggageAdvice.js';
 import { airportPriceZone, isIncheonToSeoul } from '@/lib/airportZone.js';
+import { AREX_EXPRESS_FARE_KRW, arexExpressMin } from '@/lib/arexExpress.js';
 import { AIRPORT_TRANSFER_PRICES } from '@/data/charterPricing';
 import { VEHICLE_MULT } from '@/lib/multidayQuote';
 import { needsCharterForGroup, isDawnMin } from '@/lib/charterFirst.js';
@@ -47,28 +48,28 @@ interface TransportOption {
 // Per-option metadata. ko 사용자는 별도 단순화 패스 — 영어 노트는 외국인 대상.
 const TRANSPORT_NOTES = {
   ko: {
-    arex_express_note: '캐리어 적을 때 가성비 최고. 서울역까지 직통 43분.',
+    arex_express_note: '캐리어 적을 때 가성비 최고. 서울역까지 갈아타지 않고 갑니다.',
     limousine_bus_note: '공항버스 6015번 등 — 명동·강남까지 환승 없이 이동. 75분.',
     taxi_note: '4인승, 캐리어 24인치 2개까지 가능 (기사 차량 LPG 트렁크 제약). 4인 이상이거나 짐이 많으면 코코트립 차량 추천.',
     cocotrip_note: '도어투도어 7~9인승 스타리아, 영어 가능 기사. 4인 이상·캐리어 3개 이상·늦은 밤 도착이면 권장.',
     not_running_note: '입국 수속을 마칠 시간엔 운행이 끝나요.',
   },
   en: {
-    arex_express_note: 'Best value for light luggage. Direct to Seoul Station in 43 min.',
+    arex_express_note: 'Best value for light luggage. Direct to Seoul Station, no transfer.',
     limousine_bus_note: 'Airport bus 6015 etc — no transfer needed to Myeongdong/Gangnam. 75 min.',
     taxi_note: 'Seats 4, up to 2 × 24-inch suitcases (LPG trunk limit). 4+ people or 3+ bags → CocoTrip charter.',
     cocotrip_note: 'Door-to-door 7–9 seat Staria, English-speaking driver. Recommended for 4+ people, 3+ suitcases or late-night arrivals.',
     not_running_note: 'Not running by the time you clear immigration.',
   },
   ja: {
-    arex_express_note: 'スーツケースが少ない方に最適。ソウル駅まで直通43分。',
+    arex_express_note: 'スーツケースが少ない方に最適。ソウル駅まで乗り換えなし。',
     limousine_bus_note: '空港バス6015番など — 明洞・江南へ乗換なし。75分。',
     taxi_note: '4人乗り、24インチスーツケース2個まで（LPGトランク制限）。4名以上・荷物3個以上はCocoTripチャーター推奨。',
     cocotrip_note: 'ドアツードア、7〜9人乗りスタリア、英語対応ドライバー。4名以上・スーツケース3個以上・深夜到着なら推奨。',
     not_running_note: '入国手続きを終える頃には運行が終了しています。',
   },
   zh: {
-    arex_express_note: '行李少时性价比最高。直达首尔站43分钟。',
+    arex_express_note: '行李少时性价比最高。直达首尔站，无需换乘。',
     limousine_bus_note: '机场巴士6015号等 — 直达明洞·江南无需换乘。75分钟。',
     taxi_note: '限乘4人，最多2件24英寸行李箱（LPG后备箱限制）。4人以上或3件以上行李推荐CocoTrip包车。',
     cocotrip_note: '门到门服务、7–9座Staria、英文司机。4人以上、3件以上行李或深夜到达时推荐。',
@@ -108,7 +109,8 @@ const DAWN_BANNER = {
 // 2026-12-23 (Astra): 금액·시간은 그 공항과 숙소의 가격표 줄에서만 온다. 없는 구간은 적지 않는다.
 //   공항철도·공항버스·택시 숫자는 인천 → 서울 값이라 그 구간에서만 보인다.
 //   차터 값 = 가격표 × 추천 차량 배수(이름과 같은 차). 버스와 야간 할증 시간(18:00–05:59)은 값을 적지 않는다.
-function getOptions({ heavyLoad, dawn, toSeoul, zone, car, night }: {
+function getOptions({ airport, heavyLoad, dawn, toSeoul, zone, car, night }: {
+  airport: string;
   heavyLoad: boolean; dawn: boolean; toSeoul: boolean; zone: string | null; car: 'staria' | 'sprinter' | 'bus'; night: boolean;
 }): TransportOption[] {
   const charterFirst = heavyLoad || dawn;
@@ -119,8 +121,8 @@ function getOptions({ heavyLoad, dawn, toSeoul, zone, car, night }: {
       key: 'arex_express',
       icon: Train,
       iconColor: '#7C5CFC',
-      durationMin: 43,
-      priceKRW: 11000,
+      durationMin: arexExpressMin(airport),
+      priceKRW: AREX_EXPRESS_FARE_KRW,
       emphasis: charterFirst ? 'avoid' : 'recommended',
       noteKey: dawn ? 'not_running_note' : 'arex_express_note',
     },
@@ -205,10 +207,10 @@ export function AirportToLodgingGuide({ plan }: Props) {
   }
 
   // 외국인 — 4 옵션 풀 노출.
-  const leg = { airport: arrivalAirport, lodging: lodgingLabel, city: (input.regions as string[] | undefined)?.[0] };
+  const leg = { airport: arrivalAirport, lodging: lodgingLabel };
   const leaveMin = arrivalMin === null ? null : (arrivalMin + IMMIGRATION_BUFFER_MIN) % (24 * 60);
   const options = getOptions({
-    heavyLoad, dawn,
+    airport: arrivalAirport, heavyLoad, dawn,
     toSeoul: isIncheonToSeoul(leg),
     zone: airportPriceZone(leg),
     car: carForParty(party),

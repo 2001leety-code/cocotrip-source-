@@ -3,45 +3,54 @@
  * Only pairs the price table names. Anything else → null, and the screen then shows no amount
  * (Astra 2026-12-23: Gimhae → Busan showed the Incheon → Seoul price).
  *
+ * The lodging text alone decides. The plan's first city is never used in its place: a Seoul trip can start
+ * with a night in Incheon, a Busan trip with one in Gyeongju (Astra 2026-12-23, round 2).
+ *
  * Gimpo, Jeju and Sokcho have rows whose amount differs from the /charter screen (support-manual-prices.js
  * HELD_PRICES), so they are left out here too until the two agree.
  */
+const SEOUL = /서울|seoul|ソウル|首尔|首爾/i;
+const BUSAN = /부산|busan|釜山/i;
 /** @type {Array<[string, RegExp]>} */
-const ICN_ZONES = [
-  ['busan', /부산|busan|釜山/i],
+const SEOUL_ZONES = [
+  ['seoul-gangnam', /강남|잠실|송파|gangnam|jamsil|songpa|江南|蚕室|蠶室|松坡/i],
+  ['seoul-central', /명동|홍대|홍익대|종로|용산|이태원|myeong-?dong|hongdae|jongno|yongsan|itaewon|明洞|弘大|鍾路|鐘路|钟路|龍山|龙山|梨泰院/i],
+];
+/** @type {Array<[string, RegExp]>} */
+const OTHER_ZONES = [
+  ['busan', BUSAN],
   ['suwon-yongin', /수원|용인|suwon|yongin|水原|龍仁|龙仁/i],
   ['gapyeong-nami', /가평|남이섬|gapyeong|nami island|加平|南怡/i],
   ['chuncheon', /춘천|chuncheon|春川/i],
   ['pyeongchang-yongpyong', /평창|용평|알펜시아|pyeongchang|yongpyong|alpensia|平昌|龍平|龙平/i],
   ['gangneung-sokcho', /강릉|gangneung|江陵/i],
-  ['seoul-gangnam', /강남|잠실|송파|gangnam|jamsil|songpa|江南|蚕室|蠶室|松坡/i],
-  ['seoul-central', /명동|홍대|홍익대|종로|용산|이태원|myeong-?dong|hongdae|jongno|yongsan|itaewon|明洞|弘大|鍾路|鐘路|钟路|龍山|龙山|梨泰院/i],
 ];
-const SEOUL = /서울|seoul|ソウル|首尔|首爾/i;
-const BUSAN = ICN_ZONES[0][1];
+// Places outside the table. "명동" and "강남" are street names in other cities too.
+// Not places here: 해운대구 (대구), 세종대로 in Seoul (세종), 송도 beach in Busan.
+const ELSEWHERE = /인천|영종|운서|송도국제|송도동|경기|강원|충청|충북|충남|전라|전북|전남|경상|경북|경남|제주|(?<!운)대구|대전|광주|울산|세종(?!대로|로|문화)|김포|고양|성남|안양|부천|파주|경주|전주|여수|포항|창원|김해|양산|속초|천안|청주|incheon|yeongjong|unseo|songdo|gyeonggi|gangwon|jeju|daegu|daejeon|gwangju|ulsan|sejong(?!-?(?:daero|ro))|gimpo|goyang|seongnam|paju|gyeongju|jeonju|yeosu|pohang|changwon|gimhae|sokcho|cheonan|cheongju|仁川|永宗|松島|松岛|京畿|江原|済州|济州|大邱|大田|光州|蔚山|金浦|慶州|庆州|全州|麗水|丽水|束草/i;
 
 const airportCode = (airport) => (/^[A-Za-z]{3}/.exec(String(airport || '').trim()) || [''])[0].toUpperCase();
+const find = (zones, place) => zones.find(([, words]) => words.test(place))?.[0] ?? null;
 
 /**
- * @param {{ airport?: string, lodging?: string, city?: string }} input city = the first city of the plan
+ * @param {{ airport?: string, lodging?: string }} input
  * @returns {string | null}
  */
-export function airportPriceZone({ airport, lodging, city } = {}) {
+export function airportPriceZone({ airport, lodging } = {}) {
   const code = airportCode(airport);
   const place = String(lodging || '');
-  const inBusan = BUSAN.test(place) || (BUSAN.test(String(city || '')) && !SEOUL.test(place));
-  if (code === 'PUS') return inBusan ? 'busan-metro' : null;
+  const inSeoul = SEOUL.test(place);
+  if (code === 'PUS') return BUSAN.test(place) && !inSeoul && !ELSEWHERE.test(place) ? 'busan-metro' : null;
   if (code !== 'ICN') return null;
-  if (inBusan) return 'busan';
-  const zone = ICN_ZONES.find(([, words]) => words.test(place))?.[0] ?? null;
-  // "명동" is also a street in other cities: a Seoul row needs Seoul in the address, or a plan that starts in Seoul.
-  return zone?.startsWith('seoul-') && city && !SEOUL.test(`${place} ${city}`) ? null : zone;
+  if (inSeoul) return ELSEWHERE.test(place) ? null : find(SEOUL_ZONES, place);
+  return find(OTHER_ZONES, place) ?? (ELSEWHERE.test(place) ? null : find(SEOUL_ZONES, place));
 }
 
-/** The AREX and airport-bus rows of the guide are Incheon → Seoul only. */
-export function isIncheonToSeoul({ airport, lodging, city } = {}) {
+/** The AREX, airport-bus and taxi numbers of the guide are Incheon → Seoul only. */
+export function isIncheonToSeoul({ airport, lodging } = {}) {
   if (airportCode(airport) !== 'ICN') return false;
-  const zone = airportPriceZone({ airport, lodging, city });
+  const zone = airportPriceZone({ airport, lodging });
   if (zone) return zone.startsWith('seoul-');
-  return SEOUL.test(String(lodging || '')) || SEOUL.test(String(city || ''));
+  const place = String(lodging || '');
+  return SEOUL.test(place) && !ELSEWHERE.test(place);
 }

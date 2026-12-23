@@ -10,7 +10,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AirportToLodgingGuide } from '../../src/pages/PlanDetailPage/components/AirportToLodgingGuide';
 import { airportPriceZone, isIncheonToSeoul } from '../../src/lib/airportZone.js';
-import { nightContact, pickDepartureTransport, pickRecommendedTransport } from '../../api/_ai_core/agents/RouteAgent.js';
+import { AREX_EXPRESS, nightContact, pickDepartureTransport, pickRecommendedTransport } from '../../api/_ai_core/agents/RouteAgent.js';
+import { selfHealArrivalGuide } from '../../api/_ai_core/planPersister.js';
+import { loadSupportManual } from '../../api/_shared/support-manual.js';
 import { HELD_PRICES } from '../../api/_shared/support-manual-prices.js';
 import spec from '../../src/data/pricing_spec.json';
 
@@ -62,13 +64,45 @@ describe('airport guide: amount and minutes of the real leg only', () => {
     expect(text).toContain('Book CocoTrip Charter');
     expect(text).not.toMatch(/₩|\d+ min/);
   });
+  it('the lodging decides, never the first city of the trip', () => {
+    const unseo = show({ ...ICN, hotel_address: '인천 중구 운서동', pax: 2 });
+    expect(unseo).not.toMatch(/AREX Express Train|Airport Limousine Bus|₩|\d+ min/);
+    cleanup();
+    const gyeongju = show({ arrival_airport: 'PUS', hotel_address: '경주시 보문로', regions: ['부산'], pax: 4 });
+    expect(gyeongju).not.toMatch(/₩|\d+ min/);
+  });
+  it('the express train shows the minutes of the arrival terminal and one fare everywhere', () => {
+    const t2 = show({ ...ICN, arrival_airport: 'ICN_T2', pax: 2 });
+    expect(t2).toContain('51 min');
+    expect(t2).toContain('₩13,000');
+    expect(t2).not.toContain('43 min');
+    cleanup();
+    expect(show({ ...ICN, pax: 2 })).toContain('43 min');
+    for (const [airport, min] of [['ICN T1', 43], ['ICN T2', 51]] as const) {
+      const plan: Record<string, unknown> = {};
+      selfHealArrivalGuide(plan, airport);
+      expect(JSON.stringify(plan)).toContain(`"arex_express":{"price_krw":13000,"duration_min":${min},`);
+    }
+    expect(AREX_EXPRESS.ICN_T2.express_min).toBe(51);
+    for (const file of ['api/_ai_core/buildPrompt.js', 'api/_ai_core/planPersister.js', 'api/_ai_core/agents/RouteAgent.js']) {
+      expect(readFileSync(file, 'utf8'), file).not.toMatch(/(?:price_krw: |₩|FARE_KRW = )9,?500/);
+    }
+  });
   it('zones: known pairs only, held prices never', () => {
-    expect(airportPriceZone({ airport: 'ICN', lodging: 'Lotte Hotel', city: 'Seoul' })).toBeNull();
-    expect(isIncheonToSeoul({ airport: 'ICN', lodging: 'Lotte Hotel', city: 'Seoul' })).toBe(true);
-    expect(isIncheonToSeoul({ airport: 'GMP', lodging: '명동', city: '서울' })).toBe(false);
-    expect(airportPriceZone({ airport: 'ICN_T2', lodging: 'Haeundae Hotel', city: 'busan' })).toBe('busan');
-    expect(airportPriceZone({ airport: 'ICN', lodging: '춘천 명동길', city: '춘천' })).toBe('chuncheon');
-    expect(airportPriceZone({ airport: 'ICN', lodging: '명동길 3', city: '전주' })).toBeNull();
+    expect(airportPriceZone({ airport: 'ICN', lodging: 'Lotte Hotel Seoul' })).toBeNull();
+    expect(isIncheonToSeoul({ airport: 'ICN', lodging: 'Lotte Hotel Seoul' })).toBe(true);
+    expect(isIncheonToSeoul({ airport: 'ICN', lodging: 'Grand Hotel' })).toBe(false);
+    expect(isIncheonToSeoul({ airport: 'GMP', lodging: '서울 명동' })).toBe(false);
+    expect(airportPriceZone({ airport: 'ICN_T2', lodging: 'Haeundae, Busan' })).toBe('busan');
+    expect(airportPriceZone({ airport: 'ICN', lodging: '춘천 명동길' })).toBe('chuncheon');
+    expect(airportPriceZone({ airport: 'ICN', lodging: '전주시 명동길 3' })).toBeNull();
+    expect(airportPriceZone({ airport: 'ICN', lodging: '서울 송파구 잠실역' })).toBe('seoul-gangnam');
+    // Names that only look like another city: 세종대로 (Seoul), 해운대구 and 송도 beach (Busan).
+    expect(airportPriceZone({ airport: 'ICN', lodging: '서울 종로구 세종대로 175' })).toBe('seoul-central');
+    expect(airportPriceZone({ airport: 'ICN', lodging: '175 Sejong-daero, Jongno-gu, Seoul' })).toBe('seoul-central');
+    expect(airportPriceZone({ airport: 'PUS', lodging: '부산 해운대구 우동' })).toBe('busan-metro');
+    expect(airportPriceZone({ airport: 'PUS', lodging: '부산 서구 송도해변로' })).toBe('busan-metro');
+    expect(airportPriceZone({ airport: 'PUS', lodging: '대구 중구 동성로' })).toBeNull();
     for (const airport of ['ICN', 'GMP', 'PUS', 'CJU', 'TAE', '']) {
       for (const lodging of ['명동', '강남', '부산', '제주시', '속초', '수원', 'Itaewon']) {
         const zone = airportPriceZone({ airport, lodging });
@@ -113,5 +147,14 @@ describe('texts that do not know the party', () => {
     const page = readFileSync('src/components/charter/CharterSeoInfo.tsx', 'utf8').split('\n').filter((line) => /10번 출구|Exit 10|10番出口|10号出口/.test(line));
     expect(page).toHaveLength(4);
     Object.values(words).forEach((word, i) => expect(page[i]).toContain(word));
+  });
+  it('a flat transfer price is not a promise of no extra-time fee, and Sokcho is never quoted', () => {
+    const page = readFileSync('src/components/charter/CharterSeoInfo.tsx', 'utf8');
+    expect(page).not.toMatch(/추가 청구가 없습니다|nothing is added afterwards|追加請求はありません|不会追加收费/);
+    expect(page.match(/\$\{stariaHour\}/g)).toHaveLength(4);
+    expect(page.match(/\$\{sprinterHour\}/g)).toHaveLength(4);
+    const change = loadSupportManual().find((item) => item.id === 'CHAR-8');
+    for (const l of ['ko', 'en', 'ja', 'zh'] as const) expect(change?.[l]).toContain('90');
+    expect(readFileSync('api/chat.js', 'utf8')).not.toMatch(/Sokcho: ₩/);
   });
 });
