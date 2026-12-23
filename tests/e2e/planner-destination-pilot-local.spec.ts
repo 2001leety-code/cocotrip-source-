@@ -137,11 +137,13 @@ async function alignTop(page: Page) {
   // Wait for fonts and the step-entry motion to settle, then pin to the top.
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.evaluate(async () => {
-    const settled = () => document.getAnimations().every((a) => a.playState !== 'running' && a.playState !== 'pending');
+    // The header flower turns forever; only motion that ends can settle.
+    const ending = () => document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity);
+    const settled = () => ending().every((a) => a.playState !== 'running' && a.playState !== 'pending');
     for (let i = 0; i < 120 && !settled(); i += 1) {
       await new Promise((resolve) => requestAnimationFrame(resolve));
     }
-    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
+    await Promise.all(ending().map((a) => a.finished.catch(() => undefined)));
   });
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
