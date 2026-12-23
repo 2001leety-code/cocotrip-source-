@@ -548,7 +548,7 @@ describe('night tour step 2 meeting point (2026-12-14)', () => {
       const response = mockRes();
       await createPaypalOrder({ method: 'POST', headers: {}, body: { ...old, productType, expectedUSD: charterUsdFromKrw(krw) } }, response);
       expect(response.out.statusCode, productType).toBe(409);
-      expect(JSON.parse(response.out.body).code).toBe('AMOUNT_MISMATCH');
+      expect(JSON.parse(response.out.body).code).toBe('ESTIMATE_CONSENT_STALE');
     }
     expect(serverState.paypalOrderBodies).toHaveLength(0);
     expect(serverState.snapshotWrites).toHaveLength(0);

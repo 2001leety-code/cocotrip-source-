@@ -2,7 +2,7 @@
 /**
  * 당일 투어 목록을 출발지에 맞게 거른다 (2026-12-09 묶음 2 — "나", 운영자 답 05).
  *  - busan-day = 부산 권역(PUS·BUS_METRO) / 서울 권역 5개(ICN·GMP·SEL_METRO) / gyeongju-jeonju = 부산 권역(2026-12-24 서울 출발은 경주·전주 카드로 나눔)
- *  - 그 밖의 공항 = 묶음 카드 없음 · CUSTOM·빈 출발 = 전부 + 카드 아랫줄에 출발 권역
+ *  - 그 밖의 공항 = 묶음 카드 없음 · 주소로 적은 출발(CUSTOM) = 주소로 안 권역만(모르면 0개, 개별 견적) + 카드 아랫줄에 출발 권역 · 빈 출발 = 전부
  *  - 고른 뒤 출발지를 바꿔 목록에서 사라진 카드는 선택을 지운다(주소 검색으로 정한 것은 그대로).
  * 결제 서버는 출발지를 안 본다 → 이 화면 걸러내기가 유일한 막이다. 가격 파일·결제 파일은 안 건드렸다.
  */
@@ -55,9 +55,10 @@ describe('dayTourVisibleForOrigin (순수 함수)', () => {
     }
   });
 
-  it('CUSTOM·빈 출발은 전부 보인다, 표에 없는 새 투어 키는 어느 출발에서도 보인다', () => {
-    for (const origin of ['CUSTOM', undefined, '']) {
-      for (const k of ALL_TOURS) expect(dayTourVisibleForOrigin(k, origin), `${String(origin)} ${k}`).toBe(true);
+  it('빈 출발은 전부, 권역을 모르는 CUSTOM 은 하나도 안 보인다, 표에 없는 새 투어 키는 어느 출발에서도 보인다', () => {
+    for (const k of ALL_TOURS) {
+      for (const origin of [undefined, '']) expect(dayTourVisibleForOrigin(k, origin), `${String(origin)} ${k}`).toBe(true);
+      expect(dayTourVisibleForOrigin(k, 'CUSTOM'), k).toBe(false);
     }
     for (const origin of ['SEL_METRO', 'BUS_METRO', 'CJU', 'CUSTOM']) {
       expect(dayTourVisibleForOrigin('brand-new-tour', origin)).toBe(true);
@@ -93,15 +94,13 @@ describe('Step3 당일 투어 카드', () => {
     unmount();
   });
 
-  it('CUSTOM 출발: 전부 보이고 카드 아랫줄에 출발 권역이 적힌다, SEL_METRO 에는 안 적힌다', () => {
-    const custom = renderTours({ origin: 'CUSTOM' });
-    expect(custom.keys).toHaveLength(ALL_TOURS.length);
-    const sub = (key: string) => custom.subs[custom.keys.indexOf(key)];
-    expect(sub('busan-day')).toContain('Departs from Busan');
-    expect(sub('seoul-city')).toContain('Departs from Seoul');
-    expect(sub('gyeongju-jeonju')).toContain('Departs from Busan');
-    expect(sub('gyeongju-day')).toContain('Departs from Seoul');
-    custom.unmount();
+  it('CUSTOM 출발: 주소로 안 권역 카드만 보이고 아랫줄에 출발 권역이 적힌다, SEL_METRO 에는 안 적힌다', () => {
+    for (const [originAddress, where, count] of [['대한민국 서울 중구 을지로 30', 'Departs from Seoul', SEOUL_ONLY.length], ['부산 해운대구', 'Departs from Busan', 2], ['대구 중구', '', 0]] as const) {
+      const custom = renderTours({ origin: 'CUSTOM', originAddress });
+      expect(custom.keys, originAddress).toHaveLength(count);
+      for (const sub of custom.subs) expect(sub).toContain(where);
+      custom.unmount();
+    }
 
     const seoul = renderTours({ origin: 'SEL_METRO' });
     for (const s of seoul.subs) expect(s).not.toContain('Departs from');

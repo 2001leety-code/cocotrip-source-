@@ -9,6 +9,7 @@ import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { CHARTER_MAP, resolveKrwAmount } from './resolve-line-item.js';
+import { planTourCard } from './plan-tour-card.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PRODUCT_TYPE_BY_TOUR_KEY = Object.fromEntries(
@@ -37,67 +38,12 @@ function planDays(plan) {
   return Array.isArray(plan && plan.days) ? plan.days : [];
 }
 
-function stopSearchText(stop) {
-  if (!stop || typeof stop !== 'object') return '';
-  return [stop.name, stop.display_name, stop['name_en'], stop['name_ko']]
-    .map((value) => String(value || '').trim())
-    .filter(Boolean)
-    .join(' ');
-}
-
-const TOUR_KEYS_BY_REGION = {
-  seoul: ['seoul-city', 'seoul-suburb', 'dmz', 'danyang-day', 'chuncheon-day', 'sokcho-day', 'gangneung-day', 'yongpyong-day', 'high1-day', 'vivaldi-day'],
-  busan: ['busan-day'],
-  gyeongju: ['gyeongju-day'],
-  jeonju: ['jeonju-day'],
-  gangneung: ['gangneung-day', 'sokcho-day'],
-  jeju: [],
-};
-
-function normalizeRegionKey(value) {
-  const normalized = String(value || '').trim().toLowerCase();
-  if (!normalized) return null;
-  if (normalized.includes('busan') || normalized.includes('부산') || normalized.includes('釜山')) return 'busan';
-  if (normalized.includes('gyeongju') || normalized.includes('경주') || normalized.includes('慶州') || normalized.includes('庆州')) return 'gyeongju';
-  if (normalized.includes('jeonju') || normalized.includes('전주') || normalized.includes('全州')) return 'jeonju';
-  if (normalized.includes('gangneung') || normalized.includes('강릉') || normalized.includes('江陵')) return 'gangneung';
-  if (normalized.includes('jeju') || normalized.includes('제주') || normalized.includes('済州') || normalized.includes('濟州') || normalized.includes('济州')) return 'jeju';
-  if (normalized.includes('seoul') || normalized.includes('서울') || normalized.includes('ソウル') || normalized.includes('首尔') || normalized.includes('首爾')) return 'seoul';
-  return null;
-}
-
-export function planPrimaryTourKeys(plan) {
-  const input = plan && plan.input && typeof plan.input === 'object' ? plan.input : {};
-  const regions = Array.isArray(input.regions) ? input.regions : [];
-  const regionKey = normalizeRegionKey(regions[0] || input.destination || input.area || input.region);
-  return regionKey ? TOUR_KEYS_BY_REGION[regionKey] || null : null;
-}
-
+/** 문의 화면(CharterBanner·CharterInlineAd)과 같은 함수로 고른다. 확실하지 않은 일정은 null = 개별 견적. */
 export function detectPlanTourKey(plan, spec = loadInquiryPricingSpec()) {
   if (!spec || !spec.daily_tour_prices) return null;
-  const allText = planDays(plan)
-    .flatMap((day) => (day && Array.isArray(day.stops) ? day.stops : []))
-    .map(stopSearchText)
-    .join(' ')
-    .toLowerCase();
-  if (!allText) return null;
-
-  const allowedTourKeys = planPrimaryTourKeys(plan);
-  const allowedSet = allowedTourKeys ? new Set(allowedTourKeys) : null;
-  const candidates = Object.entries(spec.daily_tour_prices)
-    .filter(([tourKey, entry]) => (
-      tourKey !== 'comment'
-      && entry
-      && Array.isArray(entry.keywords)
-      && (!allowedSet || allowedSet.has(tourKey))
-      && entry.keywords.some((keyword) => {
-        const normalized = String(keyword || '').trim().toLowerCase();
-        return normalized && allText.includes(normalized);
-      })
-    ))
-    .sort(([, left], [, right]) => Number(right.priceKRW || 0) - Number(left.priceKRW || 0));
-
-  return candidates.length > 0 ? candidates[0][0] : null;
+  const input = plan && plan.input && typeof plan.input === 'object' ? plan.input : {};
+  const regions = Array.isArray(input.regions) ? input.regions : [];
+  return planTourCard(planDays(plan), regions[0] || input.destination || input.area || input.region, spec.daily_tour_prices);
 }
 
 export function resolveInquiryQuoteByTourKey(tourKey, spec = loadInquiryPricingSpec()) {

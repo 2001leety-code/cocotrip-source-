@@ -11,8 +11,8 @@
 // the context to quote without having to ask back.
 import { useState } from 'react';
 import { Car } from 'lucide-react';
-import { charterTourKeysForRegion, detectCharterRecommendation } from '@/data/charterPricing';
 import { useLanguage } from '@/hooks/useLanguage';
+import { planCharter } from '../../lib/planCharter';
 import type { PlanDay, PlanDocument } from '../../types';
 import { CharterInquireModal } from './CharterInquireModal';
 
@@ -76,24 +76,11 @@ export function CharterBanner({ days, plan }: CharterBannerProps) {
   //    추천 여부에 따라 훅 개수 달라져 "더 많은 훅" 크래시).
   const [inquireOpen, setInquireOpen] = useState(false);
   const p = (t.planner as unknown as Record<string, string | undefined>) || {};
-  const allStops = days.flatMap((d: PlanDay) => d.stops || []).map((stop) => ({
-    name: [stop.name, stop.display_name, stop['name_ko']]
-      .map((value) => String(value || '').trim())
-      .filter(Boolean)
-      .join(' '),
-    nameEn: String(stop['name_en'] || ''),
-  }));
-  const input = plan?.input || {};
-  const regions = Array.isArray(input.regions) ? input.regions : [];
-  const primaryRegion = String(regions[0] || input.destination || input.area || input.region || '');
-  const allowedTourKeys = charterTourKeysForRegion(primaryRegion);
-  const detection = detectCharterRecommendation(allStops, allowedTourKeys === null
-    ? { preferHighestPrice: true }
-    : { allowedTourKeys, preferHighestPrice: true });
-  if (!detection.recommended || !detection.pricing) return null;
-  const { pricing } = detection;
+  const charter = planCharter(days, plan);
+  if (!charter) return null;
+  const { pricing } = charter;
 
-  const tourLabel = detection.tourType ? pricing.en || pricing.ko || detection.tourType : 'private charter';
+  const tourLabel = pricing.en || pricing.ko || charter.key;
   const planId = getPlanIdFromUrl();
   const prefillText = buildWhatsappPrefill({ planId, tourLabel, pricing, days, plan });
   const waUrl = `https://wa.me/821087140611?text=${encodeURIComponent(prefillText)}`;
@@ -144,7 +131,7 @@ export function CharterBanner({ days, plan }: CharterBannerProps) {
           recommendedTour={tourLabel}
           quotedKRW={pricing.priceKRW}
           hours={pricing.hours}
-          tourKey={detection.tourType || ''}
+          tourKey={charter.key}
           planId={planId}
         />
       )}

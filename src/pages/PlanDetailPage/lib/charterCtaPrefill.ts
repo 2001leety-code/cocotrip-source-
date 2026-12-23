@@ -119,9 +119,9 @@ export function isRealRoutePrefillEnabled(): boolean {
 export interface CharterCTAUrlOptions {
   day: DayLike;
   planInput?: PlanInputLike;
-  /** tourType from detectCharterRecommendation -- used as fallback destinationKey */
+  /** tourType from dayCharter (planCharter.ts) -- used as fallback destinationKey */
   detectedTourType?: string | null;
-  /** pricing.hours from detectCharterRecommendation */
+  /** pricing.hours from dayCharter (planCharter.ts) */
   pricingHours?: number;
   /** Flag override for testing */
   featureEnabled?: boolean;

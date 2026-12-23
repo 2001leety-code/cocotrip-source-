@@ -228,52 +228,6 @@ export function charterTourKeysForRegion(region: string | undefined): string[] |
   return regionKey ? CHARTER_TOUR_KEYS_BY_REGION[regionKey] || null : null;
 }
 
-/** 하루 일정의 추천: 서울역에서 떠나 단양을 도는 날이 서울 시내 값으로 나오지 않게 가장 비싼(먼) 카드를 고른다. */
-export function dayCharterOptions(city: string | undefined): { allowedTourKeys?: string[]; preferHighestPrice: true } {
-  return { allowedTourKeys: charterTourKeysForRegion(city) || undefined, preferHighestPrice: true };
-}
-
-export function detectCharterRecommendation(
-  places: { name: string; nameEn?: string }[],
-  options: { allowedTourKeys?: string[]; preferHighestPrice?: boolean } = {},
-): {
-  recommended: boolean;
-  tourType: string | null;
-  pricing: typeof DAILY_TOUR_PRICES[string] | null;
-  reason: string;
-} {
-  const allText = places
-    .map((p) => `${p.name} ${p.nameEn || ''}`)
-    .join(' ')
-    .toLowerCase();
-
-  const allowed = Array.isArray(options.allowedTourKeys)
-    ? new Set(options.allowedTourKeys)
-    : null;
-  const candidates = Object.entries(DAILY_TOUR_PRICES)
-    .filter(([key]) => !allowed || allowed.has(key));
-  if (options.preferHighestPrice) {
-    candidates.sort(([, a], [, b]) => b.priceKRW - a.priceKRW);
-  }
-
-  for (const [key, tour] of candidates) {
-    const matched = tour.keywords.some((kw) => allText.includes(kw.toLowerCase()));
-    if (matched) {
-      const isSeoulOnly = key === 'seoul-city';
-      return {
-        recommended: true,
-        tourType: key,
-        pricing: tour,
-        reason: isSeoulOnly
-          ? '짐이 많거나 이동이 불편한 경우 전세차량을 추천합니다.'
-          : '이 코스는 대중교통으로 이동이 불편합니다. 전세차량을 강력 추천합니다.',
-      };
-    }
-  }
-
-  return { recommended: false, tourType: null, pricing: null, reason: '' };
-}
-
 // ────────────────────────────────────────
 // 신규 공개: Phase B·C에서 사용할 확장 데이터
 // ────────────────────────────────────────

@@ -20,8 +20,8 @@ export function dayTourCardKey(state: WizardState): string | null {
   if (state.service !== 'day_tour') return null;
   const picked = state.destinationKey;
   if (picked && DAILY_TOUR_PRICES[picked]) {
-    // 누른 카드도 출발 권역과 어긋나면 카드 값이 아니다 — 출발지를 바꾼 뒤에 남은 카드 값으로 결제되지 않게.
-    const wrongRegion = tourOriginRegion(state.origin, tourOriginAddress(state)) && !dayTourVisibleForOrigin(picked, state.origin, tourOriginAddress(state));
+    // 누른 카드도 출발 권역과 어긋나거나 주소로 적은 출발지의 권역을 모르면 카드 값이 아니다 — 남은 카드 값으로 결제되지 않게.
+    const wrongRegion = (state.origin === 'CUSTOM' || tourOriginRegion(state.origin)) && !dayTourVisibleForOrigin(picked, state.origin, tourOriginAddress(state));
     return wrongRegion ? null : picked;
   }
   return dayTourCardFor({

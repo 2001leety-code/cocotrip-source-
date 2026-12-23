@@ -9,10 +9,10 @@ import { normalizeDestinationToMatrixKey } from '@/components/charter/destinatio
 import type { WizardState } from '@/components/charter/types';
 import { computeComboPriceKRW, DAILY_TOUR_PRICES } from '@/data/charterPricing';
 import { calculateQuote } from '@/hooks/useQuoteCalculator';
-import { detectCharterRecommendation, dayCharterOptions } from '@/data/charterPricing';
+import { dayCharter, planCharter } from '@/pages/PlanDetailPage/lib/planCharter';
 import { dayTourVisibleForOrigin } from '@/components/charter/destinationOrigins';
 import { buildCharterCartItem } from '@/components/charter/charterCartItem';
-import { TOUR_CARD_SET, isOldTourCardOrder } from '../../api/_shared/day-tour-cards.js';
+import { REFRESH_OLD_TOUR, TOUR_CARD_SET, isOldTourCardOrder, tourOriginRegion } from '../../api/_shared/day-tour-cards.js';
 import { resolvePlanInquiryQuote } from '../../api/_shared/inquiry-quote.js';
 import { CHARTER_MAP, computeCartTotalKrw, resolveLineItemKrw } from '../../api/_shared/resolve-line-item.js';
 import { isCharterExtrasProduct } from '../../api/_shared/charter-extras.js';
@@ -222,8 +222,11 @@ describe('Astra 5c011806 에서 찾은 다섯 가지', () => {
     expect(calculateQuote(wrong)!.needsCustomQuote).toBe(true);
   });
 
-  it('2. 주소로도 권역을 모르는 출발지는 전처럼 모든 카드가 보인다', () => {
-    for (const address of ['대구 중구 동성로', undefined]) for (const key of Object.keys(DAILY_TOUR_PRICES)) expect(dayTourVisibleForOrigin(key, 'CUSTOM', address)).toBe(true);
+  it('2. 주소로도 권역을 모르는 출발지는 값이 있는 카드를 안 보여 주고 안 판다', () => {
+    for (const originAddress of ['대구 중구 동성로', 'Seoul Restaurant, Dongseong-ro, Daegu', undefined]) for (const destinationKey of Object.keys(DAILY_TOUR_PRICES)) {
+      expect(dayTourVisibleForOrigin(destinationKey, 'CUSTOM', originAddress)).toBe(false);
+      expect(resolveProductType(state({ origin: 'CUSTOM', originAddress, destinationKey }))).toMatchObject({ payable: false, productType: null });
+    }
   });
 
   it.each([
@@ -267,8 +270,69 @@ describe('Astra 5c011806 에서 찾은 다섯 가지', () => {
     ['vivaldi-day', ['서울역', '비발디파크']],
     ['seoul-city', ['경복궁', '북촌한옥마을', '평창동 갤러리', '서울 한라비발디']],
   ])('5. 일정 문의와 일정 화면이 %s 값을 말한다', (key, stops) => {
-    const quote = resolvePlanInquiryQuote({ input: { regions: ['서울'] }, itinerary: { days: [{ stops: stops.map((name) => ({ name })) }] } }, spec);
-    expect(quote).toMatchObject({ ok: true, tourKey: key, amountKRW: DAILY_TOUR_PRICES[key].priceKRW });
-    expect(detectCharterRecommendation(stops.map((name) => ({ name })), dayCharterOptions('Seoul')).tourType).toBe(key);
+    const day = { stops: stops.map((name) => ({ name })) };
+    const plan = { input: { regions: ['서울'] }, itinerary: { days: [day] } } as never;
+    expect(resolvePlanInquiryQuote(plan, spec)).toMatchObject({ ok: true, tourKey: key, amountKRW: DAILY_TOUR_PRICES[key].priceKRW });
+    expect(dayCharter(day as never, plan)!.key).toBe(key);
+    expect(planCharter([day] as never, plan)!.key).toBe(key);
+  });
+});
+
+describe('Astra 32020352 에서 찾은 네 가지', () => {
+  it('1. 옛 화면 안내는 네 언어 모두 있다', () => {
+    for (const lang of ['ko', 'en', 'ja', 'zh'] as const) expect(REFRESH_OLD_TOUR[lang].length).toBeGreaterThan(20);
+  });
+
+  it.each([
+    ['대한민국 부산광역시 해운대구 해운대해변로 296', 'busan'],
+    ['한국 서울특별시 중구 을지로 30', 'seoul'],
+    ['(04533) 대한민국 서울 중구 을지로 30', 'seoul'],
+    ['대한민국 경기도 고양시 일산동구', 'seoul'],
+    ['韓国 釜山広域市 海雲台区', 'busan'],
+    ['30, Eulji-ro, Jung-gu, Seoul 04533, Republic of Korea', 'seoul'],
+    ['부산 서면 서울식당', 'busan'],
+    ['대구 중구 서울식당', null],
+    ['서울식당 해운대점', null],
+    ['Seoul Restaurant, Haeundae-gu, Busan', 'busan'],
+  ])('2. 출발지 주소 %s → %s', (address, region) => {
+    expect(tourOriginRegion('CUSTOM', address)).toBe(region);
+    const cards = Object.keys(DAILY_TOUR_PRICES).filter((key) => dayTourVisibleForOrigin(key, 'CUSTOM', address));
+    expect(cards.includes('gyeongju-day')).toBe(region === 'seoul');
+    expect(cards.includes('gyeongju-jeonju')).toBe(region === 'busan');
+  });
+
+  it('2. 도착지 주소 앞에 나라 이름이 붙어도 같은 카드 값이다', () => {
+    for (const [name, address, key] of [['단양강잔도', '대한민국 충청북도 단양군 적성면', 'danyang-day'], ['평창동 갤러리', '대한민국 서울특별시 종로구', 'seoul-city']]) {
+      expect(dayTourCardKey(state(typed(name, address)))).toBe(key);
+    }
+  });
+
+  const DAYS: Array<[string, string, Array<[string, string?]>, string | null]> = [
+    ['부산 출발 전주 하루(이름만)', 'Busan', [['부산역'], ['전주 한옥마을'], ['경기전']], null],
+    ['부산 출발 전주 하루(주소)', 'Busan', [['부산역', '부산 동구 중앙대로 206'], ['전주한옥마을', '전북특별자치도 전주시 완산구 기린대로 99']], 'gyeongju-jeonju'],
+    ['서울의 춘천 닭갈비(이름만)', 'Seoul', [['경복궁'], ['춘천닭갈비 명동점'], ['서울타워']], null],
+    ['서울의 춘천 닭갈비(주소)', 'Seoul', [['경복궁', '서울특별시 종로구 사직로 161'], ['춘천닭갈비 명동점', '대한민국 서울특별시 중구 명동길 10']], 'seoul-city'],
+    ['부산의 강릉 식당', 'Busan', [['해운대'], ['강릉초당순두부', '부산광역시 해운대구 우동 1']], 'busan-day'],
+    ['춘천 하루', 'Seoul', [['서울역'], ['소양강스카이워크', '강원특별자치도 춘천시 영서로 2675']], 'chuncheon-day'],
+    ['남이섬', 'Seoul', [['남이섬', '강원특별자치도 춘천시 남산면 남이섬길 1'], ['쁘띠프랑스', '경기도 가평군 청평면']], 'seoul-suburb'],
+    ['먼 곳 두 군데', 'Seoul', [['속초중앙시장', '강원 속초시 중앙로147번길 12'], ['오죽헌', '강원 강릉시 율곡로3139번길 24']], null],
+    ['카드가 없는 곳이 섞인 날', 'Seoul', [['경복궁', '서울 종로구'], ['동성로', '대구광역시 중구 동성로']], null],
+    ['공항에 내리는 날', 'Seoul', [['인천국제공항', '인천광역시 중구 공항로 272'], ['명동', '서울특별시 중구 명동길']], 'seoul-city'],
+    ['경주에서 자는 날', 'Gyeongju', [['불국사', '경상북도 경주시 불국로 385']], null],
+  ];
+  it.each(DAYS)('3·4. %s', (_title, city, places, key) => {
+    const day = { city, stops: places.map(([name, address]) => ({ name, address })) };
+    const plan = { input: { regions: [city] }, itinerary: { days: [day] } } as never;
+    expect(dayCharter(day as never, plan)?.key || null).toBe(key);
+    expect(planCharter([day] as never, plan)?.key || null).toBe(key);
+    expect(resolvePlanInquiryQuote(plan, spec)).toMatchObject(key ? { ok: true, tourKey: key, amountKRW: DAILY_TOUR_PRICES[key].priceKRW } : { ok: false });
+  });
+
+  it('3·4. 여러 도시 일정은 첫 도시에서 보내는 날만 보고, 도시를 모르는 일정의 먼 곳은 값을 말하지 않는다', () => {
+    const seoul = { city: 'Seoul', stops: [{ name: '경복궁', address: '서울특별시 종로구 사직로 161' }] };
+    const busan = { city: 'Busan', stops: [{ name: '해운대', address: '부산광역시 해운대구' }] };
+    expect(planCharter([seoul, busan] as never, { input: { regions: ['Seoul', 'Busan'] } } as never)!.key).toBe('seoul-city');
+    expect(planCharter([{ stops: seoul.stops }] as never, undefined)!.key).toBe('seoul-city');
+    expect(planCharter([{ stops: [{ name: '도담삼봉', address: '충북 단양군 매포읍' }] }] as never, undefined)).toBeNull();
   });
 });

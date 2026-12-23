@@ -136,6 +136,7 @@ describe('실제 노출 차터 카드 문의 연결', () => {
 
   it('부산 중심 복합 일정은 서울 장소가 함께 있어도 부산 정본 견적을 연다', () => {
     const plan: PlanDocument = {
+      input: { regions: ['Busan'] },
       itinerary: {
         days: [{
           day: 1,
@@ -169,7 +170,7 @@ describe('실제 노출 차터 카드 문의 연결', () => {
     expect(screen.getByTestId('charter-inquiry-modal').getAttribute('data-tour-key')).toBe('busan-day');
   });
 
-  it('미인식 주 지역은 서버처럼 전체 후보 중 일치하는 최고 참고가를 고른다', () => {
+  it('미인식 주 지역에서 서울과 경주가 섞이면 서버처럼 값을 말하지 않는다', () => {
     const plan: PlanDocument = {
       input: { regions: ['Daegu'] },
       itinerary: {
@@ -182,8 +183,7 @@ describe('실제 노출 차터 카드 문의 연결', () => {
     };
     render(<CharterInlineAd region="Daegu" planId="unknown-region" plan={plan} />);
 
-    fireEvent.click(screen.getByRole('button', { name: '이 일정으로 견적 문의' }));
-    expect(screen.getByTestId('charter-inquiry-modal').getAttribute('data-tour-key')).toBe('gyeongju-day');
+    expect(screen.queryByRole('button', { name: '이 일정으로 견적 문의' })).toBeNull();
   });
 
   it.each([

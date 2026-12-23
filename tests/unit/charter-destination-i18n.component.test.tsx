@@ -152,9 +152,9 @@ describe('/charter Step3 목적지 카드 — 가격 자료와 표시 언어 분
   });
 
   it.each(['ja', 'zh'] as const)('%s: 당일 투어 카드 전부가 영어 원문 대신 현지어다', (language) => {
-    // CUSTOM(주소로 넣은 출발지) = 권역을 몰라 전부 보인다. 출발지별 걸러내기는 charter-destination-options.test.ts.
+    // 출발지를 아직 안 고르면 전부 보인다. 출발지별 걸러내기는 charter-destination-options.test.ts.
     const { titles, cards, unmount } = renderStep3(language, {
-      origin: 'CUSTOM',
+      origin: undefined,
       service: 'day_tour',
     });
     expect(titles).toEqual(DAY_TOUR_TITLES[language]);

@@ -100,7 +100,8 @@ describe('airport luggage + terminal', () => {
 });
 
 describe('custom pickup place', () => {
-  const custom = (more) => build(make('day_tour', '12:00', { origin: 'CUSTOM', ...more }));
+  // 권역을 아는 출발지여야 카드 값이 있다(2026-12-24) — 한글 주소 원문은 픽업 글에 안 쓰인다.
+  const custom = (more) => build(make('day_tour', '12:00', { origin: 'CUSTOM', originAddressKo: '서울 중구 을지로 30', ...more }));
 
   it('direct entry → sanitized place in pickupLocation, name, memo, child doc and confirmation', () => {
     const raw = '  Demo Hotel Gate  ';

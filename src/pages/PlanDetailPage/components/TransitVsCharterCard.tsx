@@ -11,19 +11,20 @@ import {
   computeTransitVsCharter,
   isTransitVsCharterEnabled,
 } from '../lib/transitVsCharter';
-import type { PlanDay, PlanStop } from '../types';
-import { dayCharterOptions, detectCharterRecommendation } from '@/data/charterPricing';
+import { dayCharter } from '../lib/planCharter';
+import type { PlanDay, PlanDocument, PlanStop } from '../types';
 import { getPlanDetailDict } from '../types';
 
 interface TransitVsCharterCardProps {
   day: PlanDay;
+  plan?: PlanDocument;
   /** 인원수 (pax/adults). 인당가 계산용. */
   pax?: number;
   /** 플래그 override — 테스트에서 직접 주입 가능. undefined = 환경변수 읽기. */
   featureEnabled?: boolean;
 }
 
-export function TransitVsCharterCard({ day, pax, featureEnabled }: TransitVsCharterCardProps) {
+export function TransitVsCharterCard({ day, plan, pax, featureEnabled }: TransitVsCharterCardProps) {
   const { t } = useLanguage();
   const pd = getPlanDetailDict(t);
   // planDetail.transitVsCharter 섹션에서 텍스트 읽기
@@ -34,17 +35,13 @@ export function TransitVsCharterCard({ day, pax, featureEnabled }: TransitVsChar
 
   const stops = (day.stops || []) as PlanStop[];
 
-  // 차터 감지 (기존 detectCharterRecommendation 재사용)
-  const stopNames = stops.map((s) => ({
-    name: s.name || s.display_name || '',
-    nameEn: s.display_name || s.name || '',
-  }));
-  const detection = detectCharterRecommendation(stopNames, dayCharterOptions(day.city));
-  if (!detection.recommended || !detection.pricing) return null;
+  // 어느 투어인지 확실한 날만 값을 견준다.
+  const charterCard = dayCharter(day, plan);
+  if (!charterCard) return null;
 
   const safePax = typeof pax === 'number' && pax > 0 ? pax : 1;
 
-  const comparison = computeTransitVsCharter(stops, detection.pricing, safePax);
+  const comparison = computeTransitVsCharter(stops, charterCard.pricing, safePax);
   // 데이터 부족 시 미노출
   if (!comparison) return null;
 

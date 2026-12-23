@@ -20,7 +20,7 @@ import { resolveMultiDayCheckoutKrw, multiDayListBaseKrw, captainPremiumKrw, pac
 import { verifyCouponForCharge } from './_shared/coupon-charge.js';
 import { featureEnabled } from './_shared/feature-flag.js';
 import { resolveTourCheckoutKrw } from './_shared/tour-price.js';
-import { isOldTourCardOrder } from './_shared/day-tour-cards.js';
+import { isOldTourCardOrder, REFRESH_OLD_TOUR } from './_shared/day-tour-cards.js';
 import { resolveTransferCheckoutKrw, transferListBaseKrw } from './_shared/charter-transfer-price.js';
 import { fetchTmapCarRouteKm, extractRouteCoords } from './_tmap_car_route.js';
 import { applyTotalDiscountCap, TOTAL_DISCOUNT_CAP_PCT } from './_shared/total-discount-cap.js';
@@ -245,9 +245,11 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(_err(offSale, 'PRODUCT_NOT_ON_SALE')));
     }
     // 당일 투어 값이 바뀌기 전에 열어 둔 화면(2026-12-24): 같은 코드가 다른 투어를 뜻했다 → 주문을 안 만들고 새로고침을 안내한다.
+    //   코드 ESTIMATE_CONSENT_STALE = 이미 배포된 화면이 QR 결제를 감추고 '다시 시도'를 새로 고침으로 바꾸는 코드다.
+    //   다른 코드면 옛 화면이 QR 로 옛 값을 받는다. 날짜 있는 예약에서 QR 을 아예 빼는 일은 #1654 가 한다.
     if (isOldTourCardOrder(body)) {
       res.writeHead(409, JSON_CORS);
-      return res.end(JSON.stringify(_err('투어 가격이 바뀌었습니다. 새로고침 후 다시 시도해주세요.', 'AMOUNT_MISMATCH')));
+      return res.end(JSON.stringify(_err(REFRESH_OLD_TOUR[body.language] || REFRESH_OLD_TOUR.en, 'ESTIMATE_CONSENT_STALE')));
     }
     const checkoutCapability = newCheckoutCapability();
     const owner = await verifyBearerMember(req.headers && req.headers.authorization);

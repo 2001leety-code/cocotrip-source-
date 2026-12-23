@@ -7,8 +7,9 @@ import { InlineBookingCard, type InlineBookingOption } from './InlineBookingCard
 import { CharterInquireModal } from './CharterInquireModal';
 import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
-import { charterTourKeysForRegion, DAILY_TOUR_PRICES, detectCharterRecommendation } from '@/data/charterPricing';
+import { charterTourKeysForRegion, DAILY_TOUR_PRICES } from '@/data/charterPricing';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
+import { planCharter, planPrimaryRegion } from '../../lib/planCharter';
 import type { PlanDay, PlanDocument } from '../../types';
 
 type CharterLang = 'ko' | 'en' | 'ja' | 'zh';
@@ -231,12 +232,7 @@ export function CharterInlineAd({ region, defaultDate, defaultPax, planId, plan 
   const [inquireOpen, setInquireOpen] = useState(false);
   const lang = (['ko', 'en', 'ja', 'zh'].includes(language) ? language : 'en') as CharterLang;
 
-  const planInput = plan?.input || {};
-  const planRegions = Array.isArray(planInput.regions) ? planInput.regions : [];
-  const planPrimaryRegion = String(
-    planRegions[0] || planInput.destination || planInput.area || planInput.region || '',
-  );
-  const allowedTourKeys = charterTourKeysForRegion(plan ? planPrimaryRegion : region || 'Seoul');
+  const allowedTourKeys = charterTourKeysForRegion(plan ? planPrimaryRegion(plan) : region || 'Seoul');
   const optionTourKeys = allowedTourKeys || charterTourKeysForRegion(region || 'Seoul');
   const filtered = RESOLVED_CHARTERS.filter((entry) => (
     optionTourKeys ? optionTourKeys.includes(entry.key) : entry.cities.includes('seoul')
@@ -252,25 +248,14 @@ export function CharterInlineAd({ region, defaultDate, defaultPax, planId, plan 
   }));
 
   const days = ((plan && plan.itinerary && plan.itinerary.days) || []) as PlanDay[];
-  const allStops = days.flatMap((day) => (day.stops || []).map((stop) => ({
-    name: [stop.name, stop.display_name, stop['name_ko']]
-      .map((value) => String(value || '').trim())
-      .filter(Boolean)
-      .join(' '),
-    nameEn: String(stop['name_en'] || ''),
-  })));
-  const detection = detectCharterRecommendation(allStops, allowedTourKeys === null
-    ? { preferHighestPrice: true }
-    : { allowedTourKeys, preferHighestPrice: true });
-  const detectedCatalog = detection.tourType
-    ? RESOLVED_CHARTERS.find((entry) => entry.key === detection.tourType)
-    : undefined;
-  const inquiryQuote = detection.recommended && detection.pricing && detection.tourType && detectedCatalog
+  const detected = planCharter(days, plan);
+  const detectedCatalog = detected ? RESOLVED_CHARTERS.find((entry) => entry.key === detected.key) : undefined;
+  const inquiryQuote = detected && detectedCatalog
     ? {
-        tourKey: detection.tourType,
-        label: (detectedCatalog && detectedCatalog[lang]) || detection.pricing.en || detection.pricing.ko || detection.tourType,
-        priceKRW: detection.pricing.priceKRW,
-        hours: detection.pricing.hours,
+        tourKey: detected.key,
+        label: detectedCatalog[lang] || detected.pricing.en || detected.pricing.ko || detected.key,
+        priceKRW: detected.pricing.priceKRW,
+        hours: detected.pricing.hours,
       }
     : null;
 

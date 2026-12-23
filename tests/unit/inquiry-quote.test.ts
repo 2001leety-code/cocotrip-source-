@@ -7,7 +7,6 @@ import {
   canAccessPlanForInquiry,
   detectPlanTourKey,
   loadInquiryPricingSpec,
-  planPrimaryTourKeys,
   resolveInquiryQuoteByTourKey,
 } from '../../api/_shared/inquiry-quote.js';
 
@@ -58,8 +57,6 @@ describe('PlanDetail charter inquiry server quote SSOT', () => {
       input: { regions: ['부산'] },
       itinerary: { days: [{ stops: mixedStops }] },
     })).toBe('busan-day');
-    expect(planPrimaryTourKeys({ input: { regions: ['부산'] } })).toEqual(['busan-day']);
-    expect(planPrimaryTourKeys({ input: { regions: ['済州'] } })).toEqual([]);
     expect(detectPlanTourKey({
       input: { regions: ['済州'] },
       itinerary: { days: [{ stops: mixedStops }] },

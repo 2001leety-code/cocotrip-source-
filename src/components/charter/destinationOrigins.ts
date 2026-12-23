@@ -36,14 +36,14 @@ export const DAY_TOUR_ORIGINS: Record<string, readonly string[]> = {
 };
 
 // 주소로 직접 넣은 출발지(CUSTOM)는 주소의 시·도가 서울권·부산이면 그 권역 카드만 보인다 — 해운대 호텔 손님이
-// 서울 출발 경주 카드를 사지 않게(2026-12-24). 출발지가 비어 있거나 주소로도 권역을 모르면 전부 보인다.
+// 서울 출발 경주 카드를 사지 않게(2026-12-24). 주소로도 권역을 모르면 값이 있는 카드는 안 보인다(개별 견적). 출발지가 비어 있으면 전부 보인다.
 // 그 밖의 공항(제주·대구 등)은 표의 어느 권역에도 없어서 전부 숨는다.
 export function dayTourVisibleForOrigin(tourKey: string, origin: string | undefined, originAddress?: string): boolean {
   const allowed = DAY_TOUR_ORIGINS[tourKey];
   if (!allowed || !origin) return true;
   if (origin === 'CUSTOM') {
     const region = tourOriginRegion(origin, originAddress);
-    return !region || allowed.includes(region === 'seoul' ? 'SEL_METRO' : 'BUS_METRO');
+    return !!region && allowed.includes(region === 'seoul' ? 'SEL_METRO' : 'BUS_METRO');
   }
   return allowed.includes(origin);
 }
