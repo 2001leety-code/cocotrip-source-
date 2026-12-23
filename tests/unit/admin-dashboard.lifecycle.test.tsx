@@ -14,8 +14,10 @@ vi.mock('../../src/hooks/useAuth', () => ({ useAuth: () => authState }));
 vi.mock('../../src/lib/firebase', () => ({ db: {} }));
 vi.mock('../../src/lib/firebase-auth.js', () => ({ auth: { get currentUser() { return authState.user; } } }));
 vi.mock('firebase/firestore', () => ({
-  addDoc: vi.fn(), collection: (_db: unknown, name: string) => name, serverTimestamp: vi.fn(), query: (name: string) => name, orderBy: vi.fn(), where: vi.fn(), Timestamp: { fromMillis: (ms: number) => ms },
-  onSnapshot: vi.fn((source: unknown, _options: unknown, onNext: (snapshot: { docs: Array<{ id: string; data: () => Record<string, unknown> }> }) => void) => {
+  addDoc: vi.fn(), collection: (_db: unknown, name: string) => name, serverTimestamp: vi.fn(), query: (name: string, ...parts: unknown[]) => (parts.some((part) => Array.isArray(part)) ? 'refund_copies' : name), orderBy: vi.fn(), where: (_field: string, _op: string, value: unknown) => value, Timestamp: { fromMillis: (ms: number) => ms },
+  onSnapshot: vi.fn((source: unknown, _options: unknown, send: (snapshot: { docs: Array<{ id: string; data: () => Record<string, unknown> }> }) => void) => {
+    const onNext: typeof send = ({ docs }) => send({ docs, forEach: (fn: (doc: unknown) => void) => docs.forEach(fn) } as never);
+    if (source === 'refund_copies') onNext({ docs: [] });
     if (source === 'bookings') firestoreState.bookings.push(onNext); // 매출과 오늘 환불은 실제 예약에서 센다
     if (source === 'pending_bookings') firestoreState.pending.push(onNext);
     return vi.fn();

@@ -222,17 +222,18 @@ describe('캘린더에서 예약 찾기와 알려 주기', () => {
     state.rows.pending_bookings = [];
   });
 
-  it('새 기사에게 보내지 못한 채 취소됐으면 앞서 맡은 기사 이름을 대고, 되돌리면 알린 기록을 지운다', async () => {
+  it('새 기사에게 보내지 못한 채 취소됐으면 앞서 맡은 기사 이름을 대고, 되돌리면 기사를 비운다', async () => {
     vi.stubGlobal('confirm', () => true);
     state.rows.bookings = [row('SWAP', { status: 'CANCELED', driver: '나기사', driverChatId: 2, dispatchStatus: 'send_failed', earlierDriver: { name: '가기사', date: '2027-02-03' } })];
     const view = open();
     expect(screen.getByText(/취소된 예약을 가기사 기사가 맡고 있었습니다/)).toBeInTheDocument();
     view.unmount();
-    state.rows.bookings = [row('BACK', { status: 'CONFIRMED', adminStatus: 'cancelled', driverCancelToldAt: '2026-12-01T00:00:00Z' })];
+    state.rows.bookings = [row('BACK', { createdBy: 'admin', status: 'confirmed', adminStatus: 'cancelled', driver: '가기사', driverChatId: 1, dispatchStatus: 'accepted', driverCancelToldAt: '2026-12-01T00:00:00Z' })];
     open();
     fireEvent.click(screen.getByRole('button', { name: '취소 표시 되돌리기' }));
     await waitFor(() => expect(state.saved).toHaveBeenCalled());
-    expect(Object.keys(state.saved.mock.lastCall![1])).toContain('driverCancelToldAt');
+    // 취소를 알린 기사의 옛 수락이 살아나지 않게 기사를 비운다
+    expect(Object.keys(state.saved.mock.lastCall![1])).toEqual(expect.arrayContaining(['driver', 'driverChatId', 'dispatchStatus', 'acceptedAt', 'driverCancelToldAt']));
     vi.unstubAllGlobals();
   });
 
@@ -746,7 +747,7 @@ describe('결제 버튼을 누르기 직전', () => {
     state.rows.bookings = [['W', { status: 'CONFIRMED', captureID: 'C' }]];
     state.latest = null;
     const { request, alert } = await press(null);
-    expect(alert.mock.calls[0][0]).toContain('이미 결제가 확인된 예약');
+    expect(alert.mock.calls[0][0]).toContain('실제 예약이 이미 있어');
     expect(request).not.toHaveBeenCalled();
   });
   it('그대로면 보낸다', async () => {

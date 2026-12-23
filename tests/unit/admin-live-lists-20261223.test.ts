@@ -86,6 +86,17 @@ describe('운영센터', () => {
     expect(['ODD', 'EMPTY', 'ENDED', 'PART'].filter((id) => !ids.includes(id))).toEqual([]);
   });
 
+  it('오래된 입금 대기와 입금 목록에만 남은 취소는 끝난 환불이 많아도 남는다', async () => {
+    store.data = {
+      pending_bookings: { ...many(300, { status: 'REFUNDED', refundedUSDTotal: 100, priceUSD: 100 }), WAIT: { status: 'AWAITING_VERIFICATION', createdAt: NOW - 200 * DAY }, GONE: { status: 'CANCELED', canceledAt: 1, paypalTransactionId: 'FAR', createdAt: NOW - 200 * DAY } },
+      bookings: { FAR: { status: 'CONFIRMED', captureID: 'C', productType: 'charter_day', tourDate: '2027-03-01', createdAt: NOW - 200 * DAY } },
+    };
+    const { default: handler } = await import('../../api/admin-ai-ops-center.js');
+    const { body } = await call(handler, { method: 'GET', url: '/api/admin-ai-ops-center?limit=180' });
+    const ids = body.data.workItems.map((item: { sourceRecordId: string }) => item.sourceRecordId);
+    expect(['WAIT', 'FAR'].filter((id) => !ids.includes(id))).toEqual([]);
+  });
+
   it('환불이 입금 목록에만 적힌 예약을 확정으로 지나가지 않는다', async () => {
     store.data = {
       pending_bookings: { P: { status: 'REFUNDED', refundStatus: 'PENDING', refundID: 'R', paypalTransactionId: 'B', createdAt: NOW } },
@@ -99,6 +110,15 @@ describe('운영센터', () => {
 });
 
 describe('배차 알림', () => {
+  it('입금 목록에만 취소로 적힌 예약을 기사 미배정이라고 알리지 않는다', async () => {
+    const trip = { status: 'CONFIRMED', captureID: 'C', productType: 'charter_day', tourDate: '2026-12-24', pickupTime: '09:00' };
+    store.data = { bookings: { LIVE: trip, GONE: trip }, pending_bookings: { P: { status: 'CANCELED', canceledAt: 1, paypalTransactionId: 'GONE' } } };
+    const { default: handler } = await import('../../api/_crons/dispatch-reminder.js');
+    await call(handler, { method: 'GET' });
+    expect(store.sent.join('\n')).toContain('LIVE');
+    expect(store.sent.join('\n')).not.toContain('GONE');
+  });
+
   it('다음 달로 미룬 뒤 취소한 예약은 기사가 나오는 옛 날짜가 가까우면 알린다', async () => {
     const moved = (from: string): Doc => ({ status: 'CANCELED', canceledAt: '2026-12-22T10:00:00Z', productType: 'charter_day', tourDate: '2027-01-24', driver: '가기사', dispatchStatus: 'accepted', dispatchedAt: '2026-12-20T00:00:00Z', acceptedAt: '2026-12-20T00:01:00Z',
       lastChangeRequest: { at: '2026-12-22T00:00:00.000Z', tourDate: '2027-01-24' }, modifications: [{ at: '2026-12-22T00:00:00.000Z', changes: { tourDate: { from, to: '2027-01-24' } } }] });

@@ -15,9 +15,9 @@ vi.mock('firebase/firestore', () => {
     return { docs, empty: !docs.length, metadata: { fromCache }, forEach: (fn: (d: unknown) => void) => docs.forEach(fn) };
   };
   return {
-    collection: () => null, query: () => null, where: () => null, doc: () => null, setDoc: async (_ref: unknown, data: unknown) => { state.saved.push(data); }, serverTimestamp: () => 'NOW',
+    collection: (_db: unknown, name: string) => name, query: (name: string) => name, where: () => null, doc: () => null, setDoc: async (_ref: unknown, data: unknown) => { state.saved.push(data); }, serverTimestamp: () => 'NOW',
     getDocs: async () => { if (state.wait) await state.wait; if (state.costsFail) throw new Error('unavailable'); return snap(state.costs, state.costsCached); },
-    onSnapshot: (_q: unknown, _o: unknown, ok: (s: unknown) => void) => { state.send = () => ok(snap(state.bookings, state.cached)); state.send(); return () => undefined; },
+    onSnapshot: (name: string, _o: unknown, ok: (s: unknown) => void) => { if (name === 'pending_bookings') { ok(snap([], false)); return () => undefined; } state.send = () => ok(snap(state.bookings, state.cached)); state.send(); return () => undefined; },
   };
 });
 const { default: ProfitSettlement } = await import('@/components/admin/ProfitSettlement');

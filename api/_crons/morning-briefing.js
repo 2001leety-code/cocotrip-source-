@@ -27,6 +27,7 @@ import { bookingPickupTime } from '../_shared/pickup-time.js';
 import { productDisplayLabel } from '../_shared/pricing.js';
 import { isUnassigned } from './dispatch-reminder.js';
 import { BOOKING_WORK, bookingLabel, bookingState, uncountedText } from '../_shared/booking-state.js';
+import { readWithRefundCopies } from '../_shared/linked-bookings.js';
 import { collectOperatorTodo, groupOperatorTodo } from './operator-todo-reminder.js';
 
 const FALLBACK_RATE = 1450;
@@ -190,7 +191,7 @@ export async function morningBriefingTask(options = {}) {
 
   const todayISO = isoKST(todayStartMs);
 
-  const [bk, pl, us, er, cs, dq, au, tb, tm, td, pb, mb, ci, fc] = await Promise.allSettled([
+  const [bk, pl, us, er, cs, dq, au, tb, tm, td, pb, mb, ci, fc, rc] = await Promise.allSettled([
     db.collection('bookings').where('createdAt', '>=', sinceTrend).get(),                                  // 추세용 ~한달치
     db.collection('plans').where('createdAtMs', '>=', yStartMs).where('createdAtMs', '<', todayStartMs).get(),
     db.collection('users').where('createdAt', '>=', sinceY).where('createdAt', '<', untilY).get(),
@@ -204,6 +205,7 @@ export async function morningBriefingTask(options = {}) {
     db.collection('pending_bookings').where('createdAt', '>=', sinceY).where('createdAt', '<', untilY).get(), // 🧾 어제 들어온 입금 대기
     db.collection('mood_bookings').where('createdAt', '>=', yStartMs).where('createdAt', '<', todayStartMs).get(), // 🧾 어제 들어온 MOOD (number)
     ...INQUIRY_COLLECTIONS.map((name) => db.collection(name).where('createdAt', '>=', sinceY).where('createdAt', '<', untilY).get()), // 💬 홈페이지 문의, 무료 플랜 신청
+    readWithRefundCopies(db),                                                                               // 입금 목록에만 적힌 취소·환불
   ]);
 
   const failed = [];
@@ -214,8 +216,11 @@ export async function morningBriefingTask(options = {}) {
     return [];
   };
 
+  if (rc.status === 'rejected') { console.error('[morning-briefing] 환불 기록 조회 실패:', rc.reason && rc.reason.message); failed.push('취소·환불 기록'); }
+  const bookingDocs = (r, label) => docs(r, label).map((row) => (rc.status === 'fulfilled' ? { ...rc.value(row.id, row), id: row.id } : row));
+
   const agg = aggregateMorningBriefing({
-    bookingDocs: docs(bk, '예약'),
+    bookingDocs: bookingDocs(bk, '예약'),
     waitingDocs: docs(pb, '입금 대기 예약'),
     moodDocs: docs(mb, 'MOOD 새 예약'),
     planDocs: docs(pl, '플랜'),
@@ -233,7 +238,7 @@ export async function morningBriefingTask(options = {}) {
   const briefing = mergeOpsV1IntoBriefing({ agg, decisions }, opsV1Input, { existingDecisionDocs: decisionDocs });
 
   const extra = {
-    trips: buildTodayTrips(docs(tb, '오늘 출발'), docs(tm, 'MOOD 오늘 예약')),
+    trips: buildTodayTrips(bookingDocs(tb, '오늘 출발'), docs(tm, 'MOOD 오늘 예약')),
     todoGroups: [],
     draftCount: pendingDocs.length - decisionDocs.length,
   };

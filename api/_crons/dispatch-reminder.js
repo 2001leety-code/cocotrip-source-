@@ -25,6 +25,7 @@ import { isNotificationSuppressed } from '../_shared/preview-notification-policy
 import { notifyOperator, notifyOperatorLong } from '../_shared/operator-alerts.js';
 import { captureError } from '../_shared/sentry.js';
 import { BOOKING_WORK, bookingState, driverKnownDate, shortId } from '../_shared/booking-state.js';
+import { readWithRefundCopies } from '../_shared/linked-bookings.js';
 import { escapeTelegram } from '../_shared/escape.js';
 
 export const maxDuration = 30;
@@ -81,12 +82,15 @@ async function fetchUnassignedBookings(db) {
     console.warn('[dispatch-reminder] moved bookings query failed:', err.message);
   }
 
+  // 못 읽으면 실제 예약에 적힌 대로 알린다. 취소된 예약을 한 번 더 묻는 편이 미배차를 놓치는 것보다 낫다.
+  const withRefunds = await readWithRefundCopies(db).catch((err) => { console.warn('[dispatch-reminder] refund copies query failed:', err.message); return (_id, data) => data; });
+
   const found = [];
   const near = [];
   snap.forEach((doc) => near.push(doc));
   moved = moved.filter((doc) => !near.some((one) => one.id === doc.id));
   [...near, ...moved].forEach((doc) => {
-    const b = doc.data();
+    const b = withRefunds(doc.id, doc.data());
     const { dispatchWork, works } = bookingState(b);
     const work = dispatchWork || (works.includes('driver_cancel') ? 'driver_cancel' : '');
     // 멀리 옮긴 예약은 기사가 옛 날짜로 아는 것만 담는다. 옮긴 뒤 취소했거나 다시 보냈는데 답이 없으면 그 옛 날짜가 가까울 때다.

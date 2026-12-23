@@ -9,7 +9,7 @@ import { kstDatePlusDays } from '@/lib/bookingDateChange';
 void React;
 
 type Doc = Record<string, unknown> & { id: string };
-const state = vi.hoisted(() => ({ byDate: {} as Record<string, Doc[]>, moved: [] as Doc[], drivers: [] as Doc[], hold: false, waiting: [] as (() => void)[], cached: false }));
+const state = vi.hoisted(() => ({ byDate: {} as Record<string, Doc[]>, moved: [] as Doc[], copies: [] as Doc[], drivers: [] as Doc[], hold: false, waiting: [] as (() => void)[], cached: false }));
 vi.mock('@/lib/firebase', () => ({ db: {} }));
 vi.mock('firebase/firestore', () => {
   const snap = (docs: Doc[]) => {
@@ -20,6 +20,7 @@ vi.mock('firebase/firestore', () => {
     collection: (_db: unknown, name: string) => ({ name }), query: (_c: unknown, ...range: string[]) => range, where: (_f: string, _o: string, day: string) => day,
     getDocs: async () => snap(state.drivers),
     onSnapshot: ([from, to]: string[], _options: unknown, ok: (s: unknown) => void) => {
+      if (Array.isArray(from)) { ok(snap(state.copies)); return () => undefined; }
       const send = () => ok(snap(!to ? state.moved : Object.keys(state.byDate).filter((day) => day >= from && day <= to).flatMap((day) => state.byDate[day].map((doc) => ({ ...doc, tourDate: day })))));
       if (state.hold) state.waiting.push(send); else send();
       return () => undefined;
@@ -32,7 +33,7 @@ const { default: DispatchTimeline } = await import('@/components/admin/DispatchT
 const MORNING = Date.parse('2026-12-23T06:00:00+09:00');
 vi.useFakeTimers({ toFake: ['Date'], now: MORNING });
 afterAll(() => { vi.useRealTimers(); });
-beforeEach(() => { vi.setSystemTime(MORNING); state.drivers = [{ id: '1', name: '가기사', vehicle: '스타리아' }]; state.byDate = {}; state.moved = []; state.hold = false; state.waiting = []; state.cached = false; });
+beforeEach(() => { vi.setSystemTime(MORNING); state.drivers = [{ id: '1', name: '가기사', vehicle: '스타리아' }]; state.byDate = {}; state.moved = []; state.copies = []; state.hold = false; state.waiting = []; state.cached = false; });
 afterEach(cleanup);
 
 describe('배차 시간 계산', () => {
@@ -168,6 +169,13 @@ describe('배차 시간표', () => {
     render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
     expect(await screen.findByText('배정 없음')).toBeInTheDocument();
     expect(screen.queryByText(/취소를 기사에게/)).not.toBeInTheDocument();
+  });
+
+  it('입금 목록에만 취소로 적힌 예약을 정상 운행으로 보여 주지 않는다', async () => {
+    state.byDate = { [today]: [trip('HALF', { pickupTime: '14:00', status: 'CONFIRMED', captureID: 'C' })] };
+    state.copies = [{ id: 'P', status: 'CANCELED', canceledAt: '2026-12-22T00:00:00Z', paypalTransactionId: 'HALF' }];
+    render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
+    expect(await screen.findByText('환불·취소 확인 필요')).toBeInTheDocument();
   });
 
   it('날짜를 옮긴 뒤 취소한 예약은 기사가 아는 옛 날짜의 시간표에 나온다', async () => {

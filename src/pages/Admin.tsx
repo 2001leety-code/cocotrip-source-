@@ -12,6 +12,7 @@ import { toast, Toaster } from 'sonner';
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { joinLive, liveCount, watchFresh, type LiveState } from '@/lib/watchFresh';
+import { watchBookings } from '@/lib/watchBookings';
 import { bookingState, linkedBookingIds, pendingAsBooking, timeMs } from '../../api/_shared/booking-state.js';
 import { aggregateAdminSales } from '../../api/_shared/adminSalesAggregate.js';
 import { useNow } from '@/lib/useNow';
@@ -235,9 +236,9 @@ export default function Admin() {
   useEffect(() => {
     if (!user) return;
     const since = Timestamp.fromMillis(Date.parse(`${thisMonth}-01T00:00:00+09:00`));
-    return watchFresh(
+    return watchBookings(
       query(collection(db, 'bookings'), where('createdAt', '>=', since)),
-      (snap) => setSales({ month: thisMonth, rows: snap.docs.map((d) => ({ id: d.id, ...d.data(), _createdAtMs: timeMs(d.data().createdAt) })) }),
+      (rows) => setSales({ month: thisMonth, rows: rows.map(({ id, data }) => ({ id, ...data, _createdAtMs: timeMs(data.createdAt) })) }),
       setSalesLive,
       (err) => console.error('[admin] bookings listen error:', err),
     );

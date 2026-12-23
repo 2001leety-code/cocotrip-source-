@@ -32,7 +32,7 @@ vi.mock('firebase/firestore', () => ({
   getDocs: vi.fn().mockResolvedValue({ forEach: () => {} }),
   onSnapshot: (query: unknown, _options: unknown, receive: (snapshot: Snapshot) => void, fail: (error: Error) => void) => {
     const unsubscribe = vi.fn();
-    if (JSON.stringify(query).includes('PARTIALLY_REFUNDED')) return unsubscribe; // 달과 상관없이 한 번만 읽는 환불 기록
+    if (JSON.stringify(query).includes('PARTIALLY_REFUNDED')) { receive({ forEach: () => {} }); return unsubscribe; } // 함께 읽는 입금 목록의 환불 기록
     state.subscriptions.push({ receive, fail, unsubscribe });
     return unsubscribe;
   },

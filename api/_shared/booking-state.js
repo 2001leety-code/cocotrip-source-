@@ -239,15 +239,20 @@ export function driverKnownDate(raw = {}) {
   return dates.sort()[0] || '';
 }
 
-/** 다시 배차하기 전에 이 여행을 이미 알고 있던 기사와 그 기사가 아는 날짜. 없으면 null. */
+/** 다시 배차하기 전에 이 여행을 이미 알고 있던 기사와 그 기사가 아는 날짜. 없으면 null. 이름 없이 번호만 적힌 예약도 있다. */
 export function earlierDriverOf(raw = {}) {
-  return KNOWS_TRIP.includes(dispatchProgress(raw)) ? { name: assignedDriver(raw).name, date: driverKnownDate(raw) } : raw.earlierDriver || null;
+  const { name, chatId } = assignedDriver(raw);
+  return KNOWS_TRIP.includes(dispatchProgress(raw)) ? { name, chatId, date: driverKnownDate(raw) } : raw.earlierDriver || null;
 }
-/** 취소를 알려야 하는 기사들의 이름. 새 기사에게 보내지 못했거나 거절당했으면 앞서 맡은 기사만 안다. */
-export function driversToTell(raw = {}) {
-  const now = KNOWS_TRIP.includes(dispatchProgress(raw)) ? assignedDriver(raw).name : '';
-  const before = dispatchProgress(raw) !== 'accepted' && raw.earlierDriver ? raw.earlierDriver.name : '';
-  return [...new Set([before, now].filter(Boolean))].join(', ');
+/**
+ * 취소를 알려야 하는 기사들의 이름. 새 기사에게 보내지 못했거나 거절당했으면 앞서 맡은 기사만 안다.
+ * @param {{ chatId: string, name: string }[]} [drivers] 번호만 적힌 기사의 이름을 찾을 기사 목록
+ */
+export function driversToTell(raw = {}, drivers = []) {
+  const progress = dispatchProgress(raw);
+  const people = [progress !== 'accepted' && raw.earlierDriver, KNOWS_TRIP.includes(progress) && assignedDriver(raw)].filter(Boolean);
+  const names = people.map(({ name, chatId }) => name || (drivers.find((d) => chatId && String(d.chatId) === String(chatId)) || {}).name || (chatId ? `번호 ${chatId}` : ''));
+  return [...new Set(names.filter(Boolean))].join(', ');
 }
 const KNOWS_TRIP = ['accepted', 'assigned', 'waiting', 'no_answer', 'changed'];
 
@@ -336,9 +341,12 @@ export function bookingState(raw = {}, nowMs = Date.now()) {
   if (dispatchWork) works.push(dispatchWork);
   // 손님이 취소하거나 환불해도 맡은 기사에게 따로 가는 알림은 없다. 여행이 끝났을 때까지, 사람이 알렸다고 적기 전에는 할 일로 남긴다.
   // 날짜를 옮긴 뒤 취소했으면 기사는 옛 날짜에 나온다. 둘 가운데 늦은 날까지 둔다.
-  const driverComesMs = Math.max(endMs, dayMs(driverKnownDate(raw)) + DAY_MS);
+  const earlierMs = raw.earlierDriver && dispatch !== 'accepted' ? dayMs(raw.earlierDriver.date) : 0;
+  const driverComesMs = Math.max(endMs, dayMs(driverKnownDate(raw)) + DAY_MS, earlierMs ? earlierMs + DAY_MS : 0);
   const canceled = money.closed || (money.status === 'cancelled' && !money.check); // 직접 넣은 예약은 캘린더에서 취소한 것이 실제 취소다
   if (canceled && car && !raw.driverCancelToldAt && endMs && nowMs < driverComesMs && (KNOWS_TRIP.includes(dispatch) || raw.earlierDriver)) works.push('driver_cancel');
+  // 여행을 앞당긴 뒤 새 배차를 보내지 못한 채 여행이 끝나도, 앞서 맡은 기사는 나중인 옛 날짜에 나온다.
+  else if (ended && !canceled && car && !raw.driverCancelToldAt && earlierMs > endMs && nowMs < driverComesMs) works.push('driver_cancel');
 
   const mayContinue = !money.closed && !ended && Boolean(endMs) && nowMs >= endMs && works.length > 0;
   const next = [endMs, maybeEndMs, works.includes('driver_cancel') ? driverComesMs : 0, dispatch === 'waiting' ? timeMs(raw.dispatchedAt) + DISPATCH_TIMEOUT_MS + 1 : 0].filter((at) => at > nowMs);
@@ -364,28 +372,29 @@ function moneyState(raw) {
   const closed = { status: 'cancelled', original: 'cancelled', closed: true, check: due ? 'refund' : '', refund: due ? 'due' : '', partial: false, canConfirm: false, sale: 'none' };
   const waitFor = (check, sale, refund = '') => ({ status: 'pending', original: 'pending', closed: false, check, refund, partial: false, canConfirm: false, sale });
 
-  // 환불이 끝났거나 실패했는데 여행은 그대로인 예약이면 그 돈 상태. 비어 있으면 그런 예약이 아니다.
-  let kept = null;
-  // 앞 환불의 완료 소식이 늦게 와 상태를 덮었어도, 마지막 환불이 실패한 채면 실패로 본다.
-  const lastFailed = written === 'refund_failed' || (REFUNDED.has(written) && lower(raw.refundStatus) === 'failed' && refundIsOpen(raw));
-  if (lastFailed && !raw.canceledAt) {
-    // 돈이 나가지 않았고 취소한 기록도 없다. 요청했던 금액만 보고 여행을 취소하거나 매출을 줄이지 않는다.
+  // 취소가 끝난 예약. 취소한 뒤 환불이 실패하면 상태만 REFUND_FAILED 로 바뀐다. 여행은 없고 돈만 남을 수 있다.
+  if ((CLOSED.has(written) && written !== 'refunded') || (raw.canceledAt && (REFUNDED.has(written) || written.startsWith('refund_')))) return closed;
+
+  // 결과를 모르는 환불이나 취소. 상태 칸이 무엇이든, 앞서 끝난 환불이 있든 없든 똑같이 묻는다. 사람이 여행을 한다고 답하기 전에는 배차하지 않는다.
+  let kept = null; // 여행은 그대로이고 환불 이야기만 있는 예약이면 그 돈 상태
+  const failed = written === 'refund_failed' || (lower(raw.refundStatus) === 'failed' && refundIsOpen(raw));
+  const returned = Boolean(refundAmount(raw)); // 실제로 돌려준 돈이 있는지. 처리 중인 금액은 세지 않는다
+  if (failed || REFUND_CHECK.has(written) || (refundIsOpen(raw) && (refundTotal(raw) || !REFUNDED.has(written)))) {
     if (trip === 'off') return closed;
-    // 앞서 일부를 돌려준 예약은 이번에 얼마를 돌려주려 했는지 알 수 없다. 앞의 금액만 보고 '일부만 돌려주려던 것' 이라고 하지 않는다.
-    if (trip !== 'on' && (refundTotal(raw) || refundAmount(raw, Number(raw.refundedKRW)) !== 'part')) return { ...waitFor('refund', 'count', 'failed'), partial: Boolean(refundAmount(raw)) }; // 일부만 돌려주려던 것이면 여행은 그대로다
-    kept = { refund: due ? 'failed' : '', partial: Boolean(refundAmount(raw)) }; // 여행을 하기로 했어도 돌려줄 돈은 따로 남는다
+    const kind = failed ? 'failed' : 'due';
+    const small = failed && !refundTotal(raw) && refundAmount(raw, Number(raw.refundedKRW)) === 'part'; // 일부만 돌려주려던 것이면 여행은 그대로다
+    if (trip !== 'on' && !small) return { ...waitFor('refund', failed || REFUND_CHECK.has(written) || refundTotal(raw) ? 'count' : 'hold', kind), partial: returned };
+    kept = { refund: due ? kind : '', partial: returned }; // 여행을 하기로 했어도 돌려줄 돈은 따로 남는다
   } else if (REFUNDED.has(written) || (refundTotal(raw) && ['confirmed', 'completed'].includes(written))) {
-    // 취소하면서 일부만 돌려준 예약에도, 결제 화면에서 일부만 환불한 예약에도 같은 상태가 적힌다. 취소 시각과 금액으로 가른다.
+    // 취소하면서 일부만 돌려준 예약에도, 결제 화면에서 일부만 환불한 예약에도 같은 상태가 적힌다. 금액으로 가른다.
     const known = refundAmount(raw, Number(raw.refundedKRW));
     const amount = written === 'refunded' ? known || (hasRefundNumber(raw) ? 'unsure' : 'full') : known === 'full' ? 'full' : 'part'; // 페이팔이 일부라고 했으면 일부다
-    if (raw.canceledAt || amount === 'full' || (amount === 'unsure' && trip === 'off')) return closed;
+    if (amount === 'full' || (amount === 'unsure' && trip === 'off')) return closed;
     if (amount === 'unsure' && trip !== 'on') return waitFor('refund', 'hold', 'unsure');
-    kept = { refund: due ? 'due' : '', partial: true };
-  } else if (CLOSED.has(written) || (REFUND_CHECK.has(written) && written.startsWith('refund_') && raw.canceledAt)) return closed; // 취소한 뒤 환불이 실패하면 상태만 REFUND_FAILED 로 바뀐다
-  // 실제로 받은 돈이 아직 그대로인 환불 진행 중 예약은 매출에 남기고 표시만 한다.
-  else if (REFUND_CHECK.has(written)) return waitFor('refund', 'count', 'due');
+    kept = { refund: due ? 'due' : '', partial: !due || returned };
+  }
 
-  const real = kept ? 'confirmed' : written;
+  const real = kept && written !== 'completed' ? 'confirmed' : written;
   const operator = isOperatorEntered(raw);
   const proof = Boolean(raw.captureID || raw.captureId || raw.paypalTransactionId || raw.confirmedAt);
   const original = plain(real || (proof ? 'confirmed' : ''));
@@ -507,18 +516,35 @@ const LAST_REFUND = ['refundStatus', 'refundSource', 'refundID', 'refundFailedAt
 
 /**
  * 입금 목록과 이어진 실제 예약을 한 예약으로 읽는다. 환불은 두 곳에 함께 적히지만 한쪽만 적힌 채 끊길 수 있다.
- * 실제 예약에 환불과 취소 흔적이 전혀 없으면 입금 목록의 환불 기록을 얹어 읽는다. 흔적이 있으면 실제 예약이 맞되,
- * 실제 예약이 모르는 번호의 환불이 입금 목록에서 안 끝났으면 그 환불만 얹는다. 사람이 고른 답은 이렇게 합친 모양에 대해 적힌다.
+ * 실제 예약에 환불과 취소 흔적이 전혀 없으면 입금 목록의 환불 기록을 얹어 읽는다. 환불 없이 취소로만 적혔으면 확인하게 한다.
+ * 실제 예약에도 흔적이 있으면 그쪽이 맞되, 실제 예약이 모르는 새 환불이 입금 목록에서 안 끝났으면 그 환불을 얹는다. 사람이 고른 답은 이렇게 합친 모양에 대해 적힌다.
  */
 export function withPendingRefund(booking = {}, pending = {}) {
-  const copy = moneyState(pendingAsBooking(pending));
+  const [own, copy] = [moneyState(booking), moneyState(pendingAsBooking(pending))];
   if (lower(pending.status) === 'awaiting_verification' || !(copy.closed || copy.check || copy.refund || copy.partial)) return booking;
-  const take = (keys) => ({ ...booking, ...Object.fromEntries(keys.filter((key) => pending[key] != null).map((key) => [key, pending[key]])) });
+  const asked = { ...booking, status: 'CANCEL_REQUESTED' }; // 어느 쪽이 맞는지 모른다. 취소나 확정으로 정하지 않고 사람에게 묻는다
   const clean = ['confirmed', 'completed', ''].includes(lower(booking.status)) && !REFUND_TRACES.some((key) => booking[key]);
-  if (clean) return take(['status', ...REFUND_TRACES]);
+  if (clean) {
+    const moneyBack = lower(pending.status).startsWith('refund') || lower(pending.status) === 'partially_refunded' || REFUND_TRACES.some((key) => key !== 'canceledAt' && pending[key]);
+    return moneyBack ? { ...booking, ...Object.fromEntries(['status', ...REFUND_TRACES].filter((key) => pending[key] != null).map((key) => [key, pending[key]])) } : asked;
+  }
   const known = [booking.refundID, booking.lastRefundId, ...Object.keys(booking.refundEvents || {})];
-  return (copy.check === 'refund' || copy.refund) && pending.refundID && !known.includes(pending.refundID) ? take(LAST_REFUND) : booking;
+  const newer = pending.refundID ? !known.includes(pending.refundID) : lastRefundMs(pending) > lastRefundMs(booking);
+  if ((copy.check === 'refund' || copy.refund) && newer) return { ...booking, ...Object.fromEntries(LAST_REFUND.map((key) => [key, pending[key] || ''])) };
+  const canceled = lower(pending.status) !== 'refunded' || lastRefundMs(pending) > lastRefundMs(booking); // 환불 상태만 남은 옛 줄은 이미 아는 환불일 수 있다
+  return copy.closed && canceled && !own.closed && !own.check && !own.refund ? asked : booking;
 }
+const lastRefundMs = (raw) => Math.max(timeMs(raw.canceledAt), timeMs(raw.refundFailedAt), timeMs(raw.refundedAt));
+
+/** 입금 목록에서 취소나 환불 이야기가 있는 줄을 고르는 상태 말. */
+export const REFUND_COPY_WORDS = ['REFUNDED', 'PARTIALLY_REFUNDED', 'REFUND_FAILED', 'REFUND_UNKNOWN', 'REFUND_PENDING', 'REFUND_REQUESTED', 'CANCELING', 'CANCEL_REQUESTED', 'CANCELED', 'CANCELLED'];
+
+/**
+ * 그 줄들을 이어진 실제 예약의 번호로 찾을 수 있게 한다. 예약을 읽는 곳은 화면이든 알림이든 이것과 withPendingRefund 로 두 기록을 함께 읽는다.
+ * @param {{ id: string, data: Record<string, any> }[]} pendings
+ * @returns {Map<string, { id: string, data: Record<string, any> }>}
+ */
+export const refundCopies = (pendings) => new Map(pendings.flatMap((row) => linkedBookingIds(row.id, row.data).map((id) => [id, row])));
 
 /** 확인창을 띄운 사이 예약이 바뀌었는지 견주는 값. 다르면 누른 사람이 본 예약이 아니다. */
 export function bookingStamp(raw = {}) {

@@ -7,7 +7,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { CONCERT_VAN_NAMES } from '@/lib/concertVanAdmin';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { adminErrorText } from '@/lib/adminErrorText';
-import { readConfirmed } from '@/lib/watchFresh';
+import { readBookings } from '@/lib/watchBookings';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { bookingState, keptAmount } from '../../api/_shared/booking-state.js';
 
@@ -149,11 +149,9 @@ export default function AdminAnalytics() {
       collection(db, 'bookings'),
       where('tourDate', '>=', since),
     );
-    readConfirmed(q)
-      .then((snap) => {
-        const list: BookingDoc[] = [];
-        snap.forEach((d) => list.push(d.data() as BookingDoc));
-        setBookings(list);
+    readBookings(q)
+      .then((rows) => {
+        setBookings(rows.map(({ data }) => data as BookingDoc));
         setLoading(false);
       })
       .catch((err) => {

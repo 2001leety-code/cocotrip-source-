@@ -10,7 +10,8 @@ import { prettyProductLabel } from '@/lib/productLabel';
 import { assignLanes, clockLabel } from '@/lib/dispatchSchedule';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { useNow } from '@/lib/useNow';
-import { joinLive, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
+import { joinLive, readConfirmed, type LiveState } from '@/lib/watchFresh';
+import { watchBookings } from '@/lib/watchBookings';
 import { BOOKING_WORK, assignedDriver, bookingState, driverKnownDate, driversToTell, kstDate, resolveDriver, tripSpans } from '../../../api/_shared/booking-state.js';
 
 interface DispatchEntry {
@@ -144,21 +145,21 @@ export default function DispatchTimeline() {
       });
   }, []);
 
-  useEffect(() => watchFresh(
+  const [movedLive, setMovedLive] = useState<LiveState>('checking');
+  useEffect(() => watchBookings(
     query(collection(db, 'bookings'), where('lastChangeRequest.at', '>=', new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString())),
-    (snap) => { const list: Array<BookingDoc & { id: string }> = []; snap.forEach((d) => list.push({ id: d.id, ...(d.data() as BookingDoc) })); setMovedTrips(list); },
-    () => undefined,
+    (rows) => setMovedTrips(rows.map(({ id, data }) => ({ id, ...(data as BookingDoc) }))),
+    setMovedLive,
     (err) => console.error('[DispatchTimeline] moved bookings listen error:', err),
   ), []);
 
   // 선택 날짜의 예약 실시간 구독
   useEffect(() => {
     const q = query(collection(db, 'bookings'), where('tourDate', '>=', fromDate), where('tourDate', '<=', nextDate));
-    const unsub = watchFresh(
+    const unsub = watchBookings(
       q,
-      (snap) => {
-        const list: Array<BookingDoc & { id: string }> = [];
-        snap.forEach((d) => list.push({ id: d.id, ...(d.data() as BookingDoc) }));
+      (found) => {
+        const list = found.map(({ id, data }) => ({ id, ...(data as BookingDoc) }));
         setLoaded({ date: dateStr, list: list.filter((b) => bookingState(b).status !== 'cancelled' || bookingState(b).works.length > 0), error: null });
       },
       setBookingsLive,
@@ -170,7 +171,7 @@ export default function DispatchTimeline() {
     return () => unsub();
   }, [dateStr, fromDate, nextDate]);
 
-  const live = joinLive(bookingsLive, driversError ? 'failed' : driversLoaded ? 'live' : 'checking');
+  const live = joinLive(bookingsLive, movedLive, driversError ? 'failed' : driversLoaded ? 'live' : 'checking');
 
   const { rows, toCheck } = useMemo(() => {
     // 예약 하나를 걸치는 날마다 한 줄로 편다. 여러 날 여행이면 날마다 같은 시각에 놓인다.
@@ -194,7 +195,7 @@ export default function DispatchTimeline() {
       const old = driverKnownDate(b);
       const untold = bookingState(b, now).works.find((work) => ['driver_cancel', 'trip_changed', 'no_answer', 'send_failed'].includes(work));
       if (old !== dateStr || old === String(b.tourDate || '').slice(0, 10) || !untold) continue;
-      toCheck.push({ id: b.id, date: b.tourDate || dateStr, reason: BOOKING_WORK[untold].note, text: `${name(b)} · ${customer(b)} ${b.paxCount || 0}명 · ${driversToTell(b) || assignedDriver(b).name} · 지금은 ${b.tourDate}` });
+      toCheck.push({ id: b.id, date: b.tourDate || dateStr, reason: BOOKING_WORK[untold].note, text: `${name(b)} · ${customer(b)} ${b.paxCount || 0}명 · ${driversToTell(b, allDrivers) || assignedDriver(b).name} · 지금은 ${b.tourDate}` });
     }
     for (const b of trips) {
       // 운영센터, 캘린더, 배차 알림과 같은 판정(booking-state.js)을 그대로 적는다.
@@ -205,7 +206,7 @@ export default function DispatchTimeline() {
       const who = resolveDriver(b, allDrivers);
       if (b.guess && !(mayContinue && b.day <= kstDate(now))) continue;
       if (check === 'calendar') note(b, `${BOOKING_WORK.cancel_check.note} (달력에서만 취소)`);
-      for (const work of works) if (work !== 'cancel_check') note(b, `${BOOKING_WORK[work].note}${work === 'driver_cancel' ? ` · ${driversToTell(b) || who.name}` : work === dispatchWork && who.name ? ` · ${who.name}` : ''}`);
+      for (const work of works) if (work !== 'cancel_check') note(b, `${BOOKING_WORK[work].note}${work === 'driver_cancel' ? ` · ${driversToTell(b, allDrivers) || who.name}` : work === dispatchWork && who.name ? ` · ${who.name}` : ''}`);
       if (b.guess) continue;
       if (!check && status === 'pending') note(b, '입금 확인 전');
       else if (!works.length && ended && who.reason === 'none') note(b, '기사 기록 없음 (끝난 운행)');

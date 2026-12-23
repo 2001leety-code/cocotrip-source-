@@ -42,7 +42,7 @@ export default async function handler(req, res) {
     const sinceY = Timestamp.fromMillis(yStartMs);
     const untilY = Timestamp.fromMillis(todayStartMs);
 
-    const [bk, pl, us, er, cs, pb, mb, ci, fc] = await Promise.allSettled([
+    const [bk, pl, us, er, cs, pb, mb, ci, fc, rc] = await Promise.allSettled([
       db.collection('bookings').where('createdAt', '>=', sinceTrend).get(),
       db.collection('plans').where('createdAtMs', '>=', yStartMs).where('createdAtMs', '<', todayStartMs).get(),
       db.collection('users').where('createdAt', '>=', sinceY).where('createdAt', '<', untilY).get(),
@@ -51,13 +51,14 @@ export default async function handler(req, res) {
       db.collection('pending_bookings').where('createdAt', '>=', sinceY).where('createdAt', '<', untilY).get(),
       db.collection('mood_bookings').where('createdAt', '>=', yStartMs).where('createdAt', '<', todayStartMs).get(), // number
       ...INQUIRY_COLLECTIONS.map((name) => db.collection(name).where('createdAt', '>=', sinceY).where('createdAt', '<', untilY).get()),
+      readWithRefundCopies(db),
     ]);
     // 못 읽은 자료는 0건이 아니다. 화면이 '없음' 이라고 하지 않게 이름을 함께 보낸다.
-    const failed = [[bk, '예약'], [pl, 'AI 플래너'], [us, '신규 가입'], [er, '오류'], [cs, '문의'], [pb, '입금 대기 예약'], [mb, 'MOOD 새 예약'], [ci, '홈페이지 문의'], [fc, '무료 플랜 신청']].filter(([r]) => r.status === 'rejected').map(([, name]) => name);
+    const failed = [[bk, '예약'], [pl, 'AI 플래너'], [us, '신규 가입'], [er, '오류'], [cs, '문의'], [pb, '입금 대기 예약'], [mb, 'MOOD 새 예약'], [ci, '홈페이지 문의'], [fc, '무료 플랜 신청'], [rc, '취소·환불 기록']].filter(([r]) => r.status === 'rejected').map(([, name]) => name);
     const docs = (r) => (r.status === 'fulfilled' ? r.value.docs.map((d) => ({ id: d.id, ...d.data() })) : []);
 
     const agg = aggregateMorningBriefing({
-      bookingDocs: docs(bk), waitingDocs: docs(pb), moodDocs: docs(mb), planDocs: docs(pl), userDocs: docs(us), errorDocs: docs(er), cstDocs: docs(cs), inquiryDocs: [...docs(ci), ...docs(fc)],
+      bookingDocs: docs(bk).map((row) => (rc.status === 'fulfilled' ? { ...rc.value(row.id, row), id: row.id } : row)), waitingDocs: docs(pb), moodDocs: docs(mb), planDocs: docs(pl), userDocs: docs(us), errorDocs: docs(er), cstDocs: docs(cs), inquiryDocs: [...docs(ci), ...docs(fc)],
     }, { now });
 
     const marketing = await fetchMarketingMetrics(yStartMs, todayStartMs).catch(() => ({ skipped: true, reason: 'error' }));

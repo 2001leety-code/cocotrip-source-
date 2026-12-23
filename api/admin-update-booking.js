@@ -188,10 +188,11 @@ export default async function handler(req, res) {
       // 창을 열어 둔 사이 취소·환불됐을 수 있다. 저장하는 순간의 상태로 다시 확인하고, 막히면 기사에게도 보내지 않는다.
       // 환불이 입금 목록에만 적힌 채 끊긴 예약도 막는다. 화면은 두 기록을 함께 읽는다(withPendingRefund).
       const copies = adminDb.collection('pending_bookings');
-      const [linked, own] = await Promise.all([copies.where('paypalTransactionId', '==', orderID).limit(1).get(), copies.doc(orderID).get()]);
-      const pending = linked.docs.length ? linked.docs[0].data() : own.exists ? own.data() : {};
       const refused = await adminDb.runTransaction(async (tx) => {
         const latest = await tx.get(bookingRef);
+        const linked = await tx.get(copies.where('paypalTransactionId', '==', orderID).limit(1));
+        const own = await tx.get(copies.doc(orderID));
+        const pending = linked.docs.length ? linked.docs[0].data() : own.exists ? own.data() : {};
         if (!latest.exists) return _err('예약을 찾을 수 없습니다. 삭제됐을 수 있습니다.', 'NOT_FOUND');
         const current = latest.data();
         const state = bookingState(withPendingRefund(current, pending));

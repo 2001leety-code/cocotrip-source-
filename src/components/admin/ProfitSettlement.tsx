@@ -7,7 +7,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { type CostRow, EMPTY_COST, enrichBooking, summarizeSettlement, DEFAULT_KRW_PER_USD } from '@/lib/profitSettlement';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { prettyProductLabel } from '@/lib/productLabel';
-import { joinLive, liveCount, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
+import { joinLive, liveCount, readConfirmed, type LiveState } from '@/lib/watchFresh';
+import { watchBookings } from '@/lib/watchBookings';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { bookingLabel, bookingState, keptAmount } from '../../../api/_shared/booking-state.js';
 
@@ -103,14 +104,13 @@ export default function ProfitSettlement() {
       where('tourDate', '>=', monthStart),
       where('tourDate', '<', monthEnd),
     );
-    const unsub = watchFresh(
+    const unsub = watchBookings(
       q,
-      (snap) => {
+      (rows) => {
         const list: BookingRow[] = [];
         let waiting = 0;
         let held = 0;
-        snap.forEach((d) => {
-          const data = d.data();
+        rows.forEach(({ id, data }) => {
           // 실제로 취소·환불된 예약과 돈을 받은 적이 없는 예약을 뺀다. 캘린더 표시만 취소인 예약은 받은 돈이 그대로 있다.
           const state = bookingState(data);
           const { sale } = state;
@@ -119,7 +119,7 @@ export default function ProfitSettlement() {
           if (sale === 'none') return;
           const kept = keptAmount(data); // 일부 환불한 돈은 매출에서 뺀다
           list.push({
-            bookingId: d.id,
+            bookingId: id,
             tourName: data.productType || '예약',
             date: (data.tourDate || '').slice(0, 10),
             customer: data.bookerName || data.payerName || data.userEmail || '-',

@@ -154,7 +154,7 @@ const moneyView = (b: BookingItem) => JSON.stringify([b.status, b.statusNote || 
 /** 취소·환불 버튼이 없는 이유. 결제완료도 일부 환불도 아니면 상태 뱃지로 충분하다. */
 function refundBlockReason(b: BookingItem): string {
   // 아직 처리 중인 환불을 '이미 돌려준 돈' 이라고 하면 나머지만 돌려주게 된다. 끝났는지를 먼저 확인하게 한다.
-  if (b.kind !== 'mood' && /^(confirmed|partially_refunded)$/i.test(b.status) && b.refundOpen && !b.tripClosed) return '환불을 확인하는 중인 예약입니다. 캘린더에서 결과를 확인한 뒤 취소해 주세요.';
+  if (b.kind !== 'mood' && b.refundOpen && !b.tripClosed) return '환불을 확인하는 중인 예약입니다. 캘린더에서 결과를 확인한 뒤 취소해 주세요.';
   // 일부를 돌려준 예약은 어느 버튼도 받지 않는다. 캘린더에서 이 화면으로 보내므로 어디서 해야 하는지 적는다.
   if (b.kind !== 'mood' && (b.partRefunded || /^partially_refunded$/i.test(b.status)) && !b.tripClosed) return '일부를 이미 돌려준 예약입니다. 취소하려면 남은 돈을 페이팔에서 직접 돌려주세요.';
   if (b.kind !== 'paypal' || b.refundable || b.manual) return '';
