@@ -774,9 +774,9 @@ describe('date change — charter (slotBooking: null)', () => {
     expect(Object.keys(db.__dump()).filter((p) => p.startsWith('tour_availability/'))).toEqual([]);
   });
 
-  it('여러 날 여행은 통째로 옮긴다: 마지막 날도 같은 만큼. 그 칸이 없거나 첫날과 어긋나면 그대로 둔다', async () => {
+  it('여러 날 여행은 통째로 옮긴다: 마지막 날도 같은 만큼. 칸이 없으면 그대로, 첫날과 어긋난 옛 날이면 비운다(되살아나지 않게)', async () => {
     const day = (n: number) => kstDatePlusDays(Date.now(), n);
-    for (const [end, moved] of [[day(32), day(42)], [FROM, TO], [undefined, undefined], ['', ''], [day(29), day(29)]]) {
+    for (const [end, moved] of [[day(32), day(42)], [FROM, TO], [undefined, undefined], ['', ''], [day(29), '']]) {
       for (const docs of [{ [PATH]: member({ productType: 'charter_multiday' }) }, tourDocs(member())]) { // 차터 길과 좌석을 옮기는 길
         db = createFakeFirestore(docs);
         if (end !== undefined) db.__patch(PATH, { tourEndDate: end });
