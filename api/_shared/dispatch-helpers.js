@@ -24,6 +24,7 @@ import { computeExpiryDate } from './dispatch-sweep.js';
 import { bookingPickupTime } from './pickup-time.js';
 import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoForDriverOffer, memoWithoutPickup } from './booking-details.js';
 import { concertVanDriverLines } from './concert-van.js';
+import { dispatchAreaText } from './dispatch-area.js';
 
 /**
  * 처리방침 제3·7조 "렌터카 회사·기사에게 준 정보 = 운행 끝난 뒤 1개월".
@@ -61,9 +62,9 @@ function buildDispatchText(orderID, booking) {
   // 손님 바우처·메일에 찍히는 시각과 같은 값(처리기 예약·bookings 문서 둘 다). HH:MM 꼴만 통과, 없으면 줄 없음.
   const pickupTime = bookingPickupTime(booking);
   // 집합 장소 상품: 메모의 'Pickup: 손님 호텔' 조각은 기사 글에서 뺀다(저장 메모는 그대로).
-  // 수락 전 글이라 손님 연락처와 정확한 주소도 뺀다 — 전체 배차는 활성 기사 모두에게 간다.
+  // 수락 전 글은 활성 기사 모두에게 간다 — 손님이 적은 글·연락처를 빼고, 타는 곳·내리는 곳은 지역 이름만("서울 명동") 보인다.
   const memo = memoForDriverOffer(isMeetingPointBooking(booking) ? memoWithoutPickup(booking.memo) : booking.memo);
-  const van = concertVanDriverLines(booking); // 공연 전용 밴: 픽업·드롭오프 대신 공연 시작·공연장·호텔 줄
+  const van = concertVanDriverLines(booking, dispatchAreaText); // 공연 전용 밴: 픽업·드롭오프 대신 공연 시작·공연장·호텔 줄
   // 2026-10-26: parse_mode HTML 직접 발송 — 동적 값은 escapeTelegram (고객 메모의 '<'·'&' 로 발송 실패 방지).
   return (
     `<b>새 배차 요청</b>\n` +
@@ -75,8 +76,8 @@ function buildDispatchText(orderID, booking) {
     // 집합 장소 상품(서울 나이트투어): 손님 메일·바우처와 같은 집합 장소·시각 — 손님 호텔로 가지 않게(2026-12-14).
     (isMeetingPointBooking(booking)
       ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})\n`
-      : van.length ? `${esc(van.join('\n'))}\n` : `픽업: ${esc(booking.pickupLocation || '-')}\n`) +
-    (booking.dropoffLocation && !van.length ? `드롭오프: ${esc(booking.dropoffLocation)}\n` : '') +
+      : van.length ? `${esc(van.join('\n'))}\n` : `픽업: ${esc(dispatchAreaText(booking.pickupLocation))}\n`) +
+    (booking.dropoffLocation && !van.length ? `드롭오프: ${esc(dispatchAreaText(booking.dropoffLocation))}\n` : '') +
     (memo ? `\n메모: ${esc(memo)}\n` : '') +
     `\n10분 내 응답 부탁드립니다.\n${DISPATCH_RETENTION_NOTICE}`
   );

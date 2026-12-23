@@ -145,11 +145,27 @@ export const MEETING_POINT = {
 // 예약 창(TourBookingDialog fullMemo)이 ' | ' 로 잇는 조각 중 'Pickup: ' 으로 시작하는 것 — 기사가 호텔로 가지 않게.
 export const memoWithoutPickup = (memo) => String(memo || '').split(' | ').filter((part) => !/^Pickup: /.test(part)).join(' | ');
 
-// 수락 전 배차 글(활성 기사 전원이 받는다)에서 빼는 조각: 손님 이름·연락처와 정확한 주소. 저장된 메모·운영자 화면·시트는 그대로이고,
+// 수락 전 배차 글(활성 기사 전원이 받는다)에 남기는 메모 조각. 손님이 자유롭게 적는 글(이름·연락처·주소·요청 글·변경 사유)은 무엇이 적혔을지
+// 알 수 없어 **운행에 필요한 정해진 꼴만** 남긴다 — 새 조각은 여기 넣기 전에는 나가지 않는다. 저장된 메모·운영자 화면·시트는 그대로이고,
 // 수락한 기사 한 명은 수락 뒤 글에서 전체 메모를 받는다(dispatch-helpers.js acceptedBookingLines). 2026-12-23
-// 조각 이름은 TourBookingDialog fullMemo · charterGuestMemo · charterCartItem 이 쓰는 것과 같아야 한다(시험이 잠금).
-const CONTACT_PART = /^(Name|Phone|Messenger|Pickup address|Drop-off address):/;
-export const memoForDriverOffer = (memo) => String(memo || '').split(' | ').filter((part) => !CONTACT_PART.test(part)).join(' | ');
+// 조각 꼴은 TourBookingDialog fullMemo · charterGuestMemo · charterCartItem · 예약 처리기의 공항 줄이 쓰는 것과 같아야 한다(시험이 잠금).
+const FLIGHT = '[A-Z0-9]{2,3}[ -]?\\d{1,4}[A-Z]?';
+const OFFER_PARTS = [
+  /^\d{1,3} pax$/, /^(EN|KO|JA|ZH)(\/[A-Z]{2})* driver$/, /^Vehicle: [a-z_ ]{1,30}$/i, /^(Date|Last day): \d{4}-\d{2}-\d{2}$/,
+  /^Stay: (Seoul|at the destination|back to Seoul every day)$/, /^Terminal: T[12]$/, /^(Flight arrives|Time): \d{2}:\d{2}$/,
+  new RegExp(`^Flight: ${FLIGHT}( ?[/,&] ?${FLIGHT})*$`, 'i'), /^Luggage: S\d{1,2} M\d{1,2} L\d{1,2}$/,
+  /^Add-ons: [a-z0-9_]+(, [a-z0-9_]+)*$/, /^Hanbok: \d{1,3} pax$/, /^Slot: [\w-]+ @ \d{2}:\d{2}$/,
+  new RegExp(`^✈ (터미널 T[12]|편명 ${FLIGHT}|수하물 \\d{1,2}개\\(S\\d{1,2}·M\\d{1,2}·L\\d{1,2}\\))( · (편명 ${FLIGHT}|수하물 \\d{1,2}개\\(S\\d{1,2}·M\\d{1,2}·L\\d{1,2}\\)))*$`, 'i'),
+];
+// 요청 글이 아니라 다른 칸을 옮겨 적은 조각 — 말없이 뺀다. 그 밖의 모르는 조각은 손님(또는 운영자)이 적은 글로 본다.
+const COPIED_PART = /^(Tour|Charter|Name|Phone|Messenger|Pickup|Pickup address|Drop-off address|Stay|Flight|Slot|Terms agreed|Marketing|Child under 14|Guardian consent)\b|^✈|^Notes:$/;
+/** @returns {string} 정해진 꼴의 조각만. 요청 글이 있으면 있다는 것만 알린다. */
+export function memoForDriverOffer(memo) {
+  const parts = String(memo || '').split(' | ').map((part) => part.trim()).filter(Boolean);
+  const kept = parts.filter((part) => OFFER_PARTS.some((re) => re.test(part)));
+  const note = parts.some((part) => !kept.includes(part) && !COPIED_PART.test(part));
+  return [...kept, ...(note ? ['손님 요청 글 있음 (수락하면 보입니다)'] : [])].join(' | ');
+}
 
 // PDF 바우처(영어 한 벌) 안내 줄.
 export const MEETING_POINT_VOUCHER_NOTE = 'Meet at 6 PM at the small park beside Myeongdong Station Exit 3 (Exit 3 faces Myeongdong Cathedral)';

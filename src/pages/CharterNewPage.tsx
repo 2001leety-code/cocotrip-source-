@@ -15,6 +15,7 @@ import { CharterIntroModal } from '@/components/CharterIntroModal';
 import { CharterSeoInfo } from '@/components/charter/CharterSeoInfo';
 import { ConcertVanSection } from '@/components/ConcertVanSection';
 import { resolveProductType } from '@/components/charter/resolveProductType';
+import { dispatchArea } from '../../api/_shared/dispatch-area.js';
 import { buildCharterCartItem, charterDropoffPlace, charterPickupPlace } from '@/components/charter/charterCartItem';
 import { charterAirportDetails, charterGuestMemo } from '@/components/charter/charterGuestMemo';
 import { CartAddButton } from '@/components/CartButton';
@@ -305,30 +306,29 @@ function PaymentPanel({
     setEditing(null);
   };
 
-  // WhatsApp 견적 요청 본문 (이름/연락처/airport/숙소 정보 포함)
+  // WhatsApp 견적 요청 본문. 이 글은 링크 주소에 실려, 손님이 보내지 않아도 누르는 순간 WhatsApp 으로 넘어가고 방문 기록에도 남는다.
+  //   그래서 손님이 고른 것(서비스·지역·차종·인원·날짜·선택 항목)만 싣고, 적은 글(이름·전화·이메일·메신저·주소·편명·메모)은 싣지 않는다.
+  //   직접 적은 출발지·목적지는 지역 이름만 — 나머지는 대화에서 여쭤본다(2026-12-23).
   const adultPart = state.adultCount != null ? `어른${state.adultCount}` : '';
   const childPart = state.childCount != null && state.childCount > 0 ? `+아이${state.childCount}` : '';
   const paxStr = adultPart || childPart ? `${adultPart}${childPart}` : `${state.paxCount ?? '-'}인`;
   const lodgingMap: Record<string, string> = {
     seoul: '서울 숙박', local: '현지 숙박', daily_return: '매일 서울 귀가', custom: '맞춤',
   };
+  const quotePlace = (place: string, code?: string) => dispatchArea(place) || (code && place === code ? code : place ? '직접 적음 (대화에서 확인)' : '-');
   const waText = encodeURIComponent(
     `[CocoTrip Charter — Wizard]\n` +
-    `이름: ${state.customerName ?? '-'} / 연락처: ${state.customerPhone ?? '-'}\n` +
-    `출발: ${charterPickupPlace(state) || '-'}\n` +
+    `출발: ${quotePlace(charterPickupPlace(state), state.origin)}\n` +
     `서비스: ${state.service ?? '-'}\n` +
-    `목적지: ${charterDropoffPlace(state) || '-'}\n` +
+    `목적지: ${quotePlace(charterDropoffPlace(state), state.destinationKey)}\n` +
     `차종/인원: ${state.vehicle}/${paxStr}\n` +
     `날짜: ${state.startDate ?? '-'}${state.endDate ? ` ~ ${state.endDate}` : ''} ${state.pickupTime ?? state.startTime ?? ''}\n` +
     (state.service === 'multi_day' && state.lodgingLocation ? `숙소: ${lodgingMap[state.lodgingLocation] ?? state.lodgingLocation}\n` : '') +
     (state.airport ? (
-      `터미널: ${state.airport.terminal ?? '-'} / 편명: ${state.airport.flightNumber ?? '-'}\n` +
+      `터미널: ${state.airport.terminal ?? '-'}\n` +
       `수하물: S${state.airport.luggage?.small ?? 0} M${state.airport.luggage?.medium ?? 0} L${state.airport.luggage?.large ?? 0}\n`
     ) : '') +
-    // 2026-12-23: 산 선택 항목만 더한다. 주소·메신저·이메일은 넣지 않는다 — 이 글은 링크 주소에 실려, 손님이 보내지 않아도
-    //   누르는 순간 WhatsApp 으로 넘어간다. 그 셋은 대화에서 여쭤본다.
-    (charterAddOnMemo(state.options) ? `${charterAddOnMemo(state.options)}\n` : '') +
-    (state.notes ? `메모: ${state.notes}` : '')
+    charterAddOnMemo(state.options)
   );
   const waUrl = `https://wa.me/821087140611?text=${waText}`;
 
