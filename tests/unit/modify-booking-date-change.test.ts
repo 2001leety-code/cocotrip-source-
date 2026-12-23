@@ -464,6 +464,31 @@ describe('date change — tour seat transfer', () => {
     expect(mailSpy.mock.calls[0][0]).toMatchObject({ manageUrl: null, myPageUrl: 'https://cocotripkr.com/mypage' });
   });
 
+  // 2026-12-23: 로그인 없이 결제한 뒤 가입한 손님 — 계정으로 바꾸는 순간 전에 메일로 나간 링크는 끊긴다.
+  describe('an account changes a guest booking → the mailed link dies', () => {
+    beforeEach(() => verifyUserTokenSpy.mockResolvedValue({ ok: true, email: 'guest@example.com', uid: 'u9', emailVerified: true }));
+    it.each([
+      ['date', memberChange()],
+      ['memo', { bookingID: ID, changes: { memo: 'late' } }],
+    ])('%s', async (_n, change) => {
+      db.__patch(PATH, { manageLinkPending: { version: 0, createdAt: 'T0' } });
+      expect((await call({ bookingID: ID, changes: { memo: 'before' }, manageToken: tokenV(0) })).statusCode).toBe(200);
+      const r = await call(change, BEARER);
+      expect(r.statusCode).toBe(200);
+      expect(r.json.data.manageToken).toBeUndefined();
+      expect(db.__get(PATH)).toMatchObject({ manageTokenVersion: 1 });
+      expect(db.__get(PATH)).not.toHaveProperty('manageLinkPending');
+      expect((await call({ bookingID: ID, changes: { memo: 'x' }, manageToken: tokenV(0) })).statusCode).toBe(401);
+    });
+    it('a link change committed meanwhile is not overwritten (409)', async () => {
+      let done = false;
+      db.__beforeCommit = async () => { if (!done) { done = true; db.__patch(PATH, { manageTokenVersion: 2 }); } };
+      const r = await call(memberChange(), BEARER);
+      expect(r.statusCode).toBe(409);
+      expect(db.__get(PATH)).toMatchObject({ tourDate: FROM, manageTokenVersion: 2 });
+    });
+  });
+
   it('mail language: body.language (ko/en/ja/zh) → booking.language → en', async () => {
     db = createFakeFirestore(tourDocs(member({ language: 'ja' })));
     await call(memberChange({ language: 'zh' }), BEARER);

@@ -15,6 +15,7 @@
  * cart 주문(cart_orders/{bookingID} 존재)은 어떤 변경도 하지 않는다 → 409 CART_ORDER_UNSUPPORTED (2026-10-23).
  * 환불·결제 코드는 호출하지 않는다. 변경 뒤 무료 취소 기한은 새 날짜 기준.
  *
+ * 로그인 계정이 게스트 예약을 바꾸면(날짜·메모·공항) 버전을 올려 전에 나간 링크를 끊는다(retireGuestLinks, 2026-12-23).
  * 게스트 날짜 변경은 관리 토큰 버전을 올린다(옛 링크 무효) — 새 토큰은 커밋 **전에** 만들어 같은 버전으로
  * 서명하고, 응답에도 돌려준다(페이지가 현재 토큰을 교체). 메일은 추가 전달 수단이다.
  * 응답이 유실되면 같은 requestId 로 재시도 → tryRecoverChangeRequest 가 쓰기 없이 새 토큰만 다시 준다.
@@ -30,7 +31,7 @@ import { isPreviewSuppressed, operatorSuppressedReceipt, isNotificationSuppresse
 import { sendPlainOperatorAlert, within } from './_shared/notify.js';
 import {
   resolveBookingAccess, isGuestManagedBooking, isMemberBooking, verifyGuestManageToken, matchGuestEnvironment,
-  currentDeployment,
+  currentDeployment, retireGuestLinks,
 } from './_shared/booking-access.js';
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
 import { isClosedDay } from './_shared/closed-days.js';
@@ -281,6 +282,8 @@ export default async function handler(req, res) {
       if (!fresh || fresh.status !== 'CONFIRMED') return false;
       if (fresh.tourDate !== booking.tourDate) return false;
       if (fresh.parentOrderID) return false;
+      // 읽은 뒤 링크 버전이 바뀌었으면(다른 기기의 변경) 옛 값으로 덮지 않는다 — 회원·게스트 같은 기준.
+      if (Number(fresh.manageTokenVersion || 0) !== Number(booking.manageTokenVersion || 0)) return false;
       if (actor.type === 'guest') {
         if (!isGuestManagedBooking(fresh) || Number(fresh.manageTokenVersion || 0) !== actor.tokenVersion) return false;
       } else if (!isMemberBooking(fresh, actor)) {
@@ -315,6 +318,7 @@ export default async function handler(req, res) {
           tx.update(ref, {
             ...metaChanges,
             ...(metaChanges.memo === undefined ? {} : { memo: storedValue('memo', fresh) }),
+            ...(actor.type === 'guest' ? {} : retireGuestLinks(fresh, FieldValue.delete())),
             modifications: FieldValue.arrayUnion(modEntry),
             lastModifiedAt: FieldValue.serverTimestamp(),
             updatedAt: FieldValue.serverTimestamp(),
@@ -414,7 +418,7 @@ export default async function handler(req, res) {
       ...(isGuest ? {
         manageTokenVersion: nextVersion,
         manageLinkPending: { version: nextVersion, createdAt: nowIso },
-      } : {}),
+      } : retireGuestLinks(booking, FieldValue.delete())),
       lastChangeRequest: { id: requestId, fromVersion: currentVersion, toVersion: nextVersion, tourDate: newDate, at: nowIso },
     };
     // 2026-12-23: 메모는 "읽은 메모 + 새 글"을 통째로 쓴다. 읽은 뒤 다른 요청이 메모를 바꿨으면 그 글이 지워지므로 멈추고 다시 읽게 한다.

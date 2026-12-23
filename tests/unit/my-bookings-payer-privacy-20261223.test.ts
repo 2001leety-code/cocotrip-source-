@@ -116,7 +116,19 @@ describe('isMemberBooking / maySeeBooking', () => {
     expect(isMemberBooking(b, { ...me, email: 'booker@example.com' })).toBe(false);
     expect(isMemberBooking({ ...b, bookerEmail: ' B@example.com' }, me)).toBe(true);
     expect(isMemberBooking({ bookerEmail: '', payerEmail: 'b@example.com' }, me)).toBe(true);
-    expect(isMemberBooking({ customerEmail: 'b@example.com', payerEmail: 'x@example.com' }, me)).toBe(true);
+    // 셋 중 하나라도 다르면 닫는다 — 어느 칸이 내 메일이든 같다.
+    expect(isMemberBooking({ customerEmail: 'b@example.com', payerEmail: 'x@example.com' }, me)).toBe(false);
+    expect(isMemberBooking({ customerEmail: 'x@example.com', payerEmail: 'b@example.com' }, me)).toBe(false);
+    expect(isMemberBooking({ customerEmail: 'b@example.com', bookerEmail: 'x@example.com', payerEmail: 'b@example.com' }, me)).toBe(false);
+    expect(isMemberBooking({ customerEmail: 'b@example.com' }, me)).toBe(false);
+    expect(isMemberBooking({ customerEmail: 'B@example.com', bookerEmail: 'b@example.com ', payerEmail: 'b@example.com' }, me)).toBe(true);
+  });
+  it('열리는 예약은 목록 조회가 찾는 글자와 같은 기준이다 — 목록에 없는데 열리는 예약은 없다', () => {
+    const forms = emailLookupForms(me.email);
+    for (const stored of ['b@example.com', 'B@Example.com', ' B@EXAMPLE.COM ', 'b@eXample.com']) {
+      expect(isMemberBooking({ payerEmail: stored }, me)).toBe(forms.includes(stored));
+      expect(isMemberBooking({ userEmail: stored }, me)).toBe(forms.includes(stored));
+    }
   });
   it('결제자 메일만 같은 장바구니 자식·빈 값으로는 열리지 않는다', () => {
     expect(isMemberBooking({ payerEmail: 'b@example.com', parentOrderID: 'P' }, me)).toBe(false);
