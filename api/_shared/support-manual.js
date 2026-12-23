@@ -195,6 +195,7 @@ export const MANUAL_HANDOFF = [
   'WiFi and chargers in the vehicle',
   'insurance cover',
   'hanbok rental price',
+  'the Nami Island ferry ticket for a guest who already paid US$254 or booked while the tour page still said the ferry was included (do not use TOUR-2 or TOUR-11 for them, and do not tell them to pay for the ferry)',
   'the Seoul-Gyeongju-Busan 3-day tour: price, hotel and what is included',
   'whether the Seoul Night Tour is shared with other guests or needs a minimum number',
   'exact start and end times of a tour (except the start of the Seoul Night Tour)',

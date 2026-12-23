@@ -179,7 +179,8 @@ describe('글: 배표 불포함과 추가 시간', () => {
     }
     expect(byId('PRICE-SEOUL-SUBURB').en).not.toContain('Nami');
     expect(byId('PRICE-SEOUL-SUBURB').en).toContain('₩343,200');
-    expect(MANUAL_HANDOFF.join('\n')).not.toContain('ferry');
+    // 배표 줄은 하나뿐: 배표 포함으로 이미 예약한 손님만 사람에게 넘긴다.
+    expect(MANUAL_HANDOFF.filter((line) => line.includes('ferry'))).toHaveLength(1);
     const line = read('api/chat.js').split('\n').find((row) => row.startsWith('- Nami Island & Chuncheon Tour')) || '';
     for (const word of ['₩405,000', 'US$300', '10 hours', '₩33,000', '₩19,000', 'NOT included', 'tours/nami-island-chuncheon']) expect(line).toContain(word);
   });
@@ -255,5 +256,10 @@ describe('값이 바뀌기 전에 열어 둔 화면과 장바구니 (Astra 2026-
     expect([fee('남이섬'), fee('쁘띠프랑스')]).toEqual([19_000, 12_000]);
     expect([spec.attraction_fees['남이섬'], spec.attraction_fees['쁘띠프랑스']]).toEqual([19_000, 12_000]);
     for (const tour of TOURS) expect(JSON.stringify(tour), tour.id).not.toMatch(/추가 비용 (제로|0)|no extra cost|zero extra/i);
+  });
+  it('"배표 포함"일 때 이미 예약한 손님에게는 배표를 내라고 하지 않고 사람에게 넘긴다', () => {
+    const line = MANUAL_HANDOFF.find((l) => l.includes('ferry'))!;
+    expect(line).toMatch(/already paid.*included.*do not use TOUR-2 or TOUR-11.*do not tell them to pay/);
+    expect(read('api/chat.js')).toMatch(/ALREADY booked or paid for this tour.*do not tell them to pay for the ferry: use \[ESCALATE\]/);
   });
 });
