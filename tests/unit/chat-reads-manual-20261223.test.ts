@@ -125,12 +125,12 @@ describe('things the booking page cannot sell are never sent there to book right
     ['김포에서 명동까지 픽업 가격이요', 'charter', 'AIR-1', ''], ['How much is Gimpo to Myeongdong?', 'none', 'AIR-1', ''],
     ['4명이 6시간 차터 예약할 수 있나요?', 'charter', 'CHAR-5', ''], ['Can we hire a private car for five hours?', 'charter', 'CHAR-4', ''],
     ['4時間のチャーターを予約したいです', 'charter', 'CHAR-5', ''], ['包车6小时可以预订吗', 'charter', 'CHAR-7', ''], ['A half-day charter for 3', 'charter', 'CHAR-9', 'CHAR-9'],
-    ['8 people for the Seoul night tour on Jan 5', 'tours', 'TOUR-16', 'TOUR-16'], ['나이트투어 8명 예약할게요', 'tours', 'TOUR-5,TOUR-16', 'TOUR-16'],
+    ['8 people for the Seoul night tour on Jan 5', 'tours', 'TOUR-14,TOUR-16', ''], ['나이트투어 8명 예약할게요', 'tours', 'TOUR-5,TOUR-14', ''],
     ['ナイトツアーを9名で', 'tours', 'none', ''], ['A van to the concert for 9 people', 'charter', 'SHOW-4', ''],
   ])('%s → no online booking anywhere in the reply', (text, page, ids, left) => {
     const known = ids.split(',').filter((id) => id === 'none' || byId.has(id)).join(',');
     const result = ask(page, text, known);
-    expect(result.reply).not.toMatch(/cocotripkr\.com\/(?:charter|tours)|online|booking page/i);
+    expect(result.reply).not.toMatch(/cocotripkr\.com\/(?:charter|tours)|online|booking page|US\$|₩/i);
     expect(result.escalate).toBe(true);
     if (left) expect(result.reply).toContain(byId.get(left)?.en);
     else expect(result.reply).toBe(HANDOFF_REPLY.en);
@@ -209,7 +209,7 @@ describe('things the booking page cannot sell are never sent there to book right
     expect(ask('tours', 'Is there a Sokcho day tour?')).toMatchObject({ escalate: false, reply: expect.stringContaining('cocotripkr.com/tours') });
   });
   it('the model is told the same', () => {
-    expect(buildChatInstruction(entries)).toMatch(/quote: yes when .*a bus or 16 or more people; the night tour or a concert van for 8 or more people/);
+    expect(buildChatInstruction(entries)).toMatch(/quote: yes when .*a bus or 16 or more people; a listed day tour, the night tour or a concert van for 8 or more people/);
   });
 });
 
@@ -243,14 +243,50 @@ describe('a hand-over that did not arrive', () => {
   it('an entry with an exception goes as a whole: no "Exit 10" and no "no refund" without the rest', () => {
     for (const id of ['AIR-2', 'CXL-1']) expect(reply(line('partial', 'en', 'none', id)).undelivered, id).toMatch(/^I could not pass your message/);
   });
-  it('a complete answer that mentions our team keeps its text under a line that says where to write', () => {
-    for (const lang of LANGS) for (const item of entries) {
-      const result = reply(line('answer', lang, 'none', item.id));
-      if (result.escalate || !result.undelivered) continue;
-      expect(result.undelivered.split('\n\n')[0], `${item.id} ${lang}`).toContain(COCOTRIP_WHATSAPP_URL);
-      expect(result.undelivered, `${item.id} ${lang}`).toContain(result.reply);
+  it('a complete answer that mentions our team loses that entry too, and gets the WhatsApp line', () => {
+    for (const lang of LANGS) for (const id of ['TOUR-12', 'CXL-1', 'CHG-1', 'CAR-3', 'SHOW-5']) {
+      const { undelivered } = reply(line('answer', lang, 'none', `CAR-8,${id}`));
+      expect(undelivered, `${id} ${lang}`).toContain(byId.get('CAR-8')?.[lang]);
+      expect(undelivered, `${id} ${lang}`).toContain(COCOTRIP_WHATSAPP_URL);
+      expect(undelivered.replace(/I could not pass[^]*/, ''), `${id} ${lang}`).not.toContain(byId.get(id)?.[lang]);
+      if (lang === 'en') expect(undelivered.replace(/I could not pass[^]*/, '')).not.toMatch(/\bour team\b/i);
     }
-    expect(reply(line('answer', 'en', 'none', 'CXL-1')).undelivered).toMatch(/^This chat does not reach our team/);
+  });
+  // The team reads the alert only when the reply is marked, so a flat promise must mark it.
+  it('an entry that promises our team will act, without "write to us" first, alerts the team', () => {
+    const asksFirst = /please (?:write to|tell|send) us|send us|gets? back to you|For the Gimpo domestic|Our team replies|takes over|we (?:let you know|contact)/i;
+    for (const item of entries) {
+      if (!/\bour team\b/i.test(item.en) || asksFirst.test(item.en)) continue;
+      expect(reply(line('answer', 'en', 'none', item.id)).escalate, item.id).toBe(true);
+    }
+  });
+  it('8 to 15 guests are never sent to the tours page, which takes 7', () => {
+    for (const text of ['We are 8 people, DMZ tour please', '10명인데 DMZ 투어 예약돼요?', '12人でDMZツアーに参加したい', '我们9个人想预订DMZ行程', 'Seoul city tour for 15 guests']) {
+      for (const page of ['tours', 'none']) {
+        const result = composeChatReply({ raw: line('answer', 'en', page, 'TOUR-8,TOUR-5'), entries, customerText: text });
+        expect(result.reply, text).not.toMatch(/cocotripkr|online/);
+        expect(result.reply, text).toContain(byId.get('TOUR-8')?.en);
+        expect(result.escalate, text).toBe(true);
+      }
+    }
+  });
+  it('119 and 112 come first in an allergy or breathing emergency, even when the model saw a food question', () => {
+    const texts = ['I ate peanuts by mistake and I am allergic', "My son can't breathe after lunch", 'She has hives and her throat is swelling', 'I need an EpiPen, allergic reaction!',
+      '땅콩 먹었는데 알레르기가 있어요', '알레르기 반응이 와서 숨을 못 쉬겠어요', '얼굴이 부었어요 두드러기도 나요', 'アレルギーなのに食べてしまいました', '息ができません', '喉が腫れています', '我过敏，刚才误食了花生', '呼吸困难，脸肿了'];
+    const raws = ['', line('handoff', 'en', 'none', 'none'), line('hello', 'en', 'none', 'none'), line('partial', 'en', 'none', 'FOOD-2'), line('answer', 'en', 'tours', 'TOUR-8,CAR-8,PAY-1,FOOD-2'), line('partial', 'en', 'none', 'FOOD-2,INFO-6')];
+    for (const text of texts) {
+      for (const raw of raws) {
+        const result = reply(raw, text);
+        expect(result.reply.startsWith(byId.get('INFO-6')?.[result.language as 'en'] as string), `${text} ${raw}`).toBe(true);
+        expect(result.undelivered.split('\n\n')[0], text).toMatch(/119[^]*112/);
+        expect(result.reply, text).not.toContain('👉');
+        expect(result.escalate, text).toBe(true);
+      }
+      expect(chatFailureReply('en', text).reply, text).toMatch(/^[^\n]*119[^\n]*112/);
+    }
+    for (const text of ['I have a peanut allergy, are the restaurants safe?', '갑각류 알레르기가 있어요. 식당 괜찮을까요?', 'アレルギーがありますが韓国料理を食べたいです', '我对花生过敏，可以安排餐厅吗', '어제 한숨 못 잤어요', '途中で休息が必要です', '숨 막히는 야경 보고 싶어요']) {
+      expect(reply(line('partial', 'en', 'none', 'none'), text).reply, text).not.toContain('119');
+    }
   });
   it('an accident always gets 119 and 112, whatever the model picked; a question about insurance does not', () => {
     for (const text of ['We had an accident, someone is hurt', '교통사고가 났어요', '事故に遭いました。けが人がいます', '我们出车祸了']) {
@@ -275,6 +311,10 @@ describe('a hand-over that did not arrive', () => {
       expect(result.reply, text).toContain('My Page');
       expect(result.undelivered, text).toContain('My Page');
     }
+    // The reason may stand in an earlier message, and the line itself warns about it.
+    const before = (earlier: string[]) => composeChatReply({ raw: line('handoff', 'en', 'none', 'none'), entries, customerText: 'OK, I want to cancel', earlier }).reply;
+    expect(before(['My flight was cancelled because of the typhoon'])).toBe(HANDOFF_REPLY.en);
+    expect(before(['We like food'])).toMatch(/do not cancel first/);
     // A date change or an exception is not a cancellation: never "cancel it yourself".
     for (const text of ['Can I change the date?', '날짜를 바꾸고 싶어요', '태풍 때문에 취소하면 환불되나요?', 'My flight was cancelled, can I cancel and get a refund?', '台風でキャンセルしたいのですが返金されますか', '因为生病想取消，可以退款吗']) {
       expect(reply(line('handoff', 'en', 'none', 'none'), text).reply, text).toBe(HANDOFF_REPLY.en);

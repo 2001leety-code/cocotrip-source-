@@ -1,6 +1,6 @@
 /**
  * 예약 화면에서 바로 살 수 없는 여행인지 (Astra 2026-12-23): 버스와 16명 이상, 8시간보다 짧은 차터(화면에는 하루 차터만 있고
- * 4~7시간은 견적), 값을 보류한 경로(support-manual-prices.js HELD_PRICES 와 속초), 7명을 넘는 나이트투어와 콘서트 밴.
+ * 4~7시간은 견적), 값을 보류한 경로(support-manual-prices.js HELD_PRICES 와 속초), 7명을 넘는 투어와 콘서트 밴(투어 예약창은 7명까지).
  *
  * 먼저 AI 가 대화 전체를 읽고 quote=yes 로 표시한다(support-chat.js 규칙 5). 여기는 AI 가 놓쳤을 때를 위한 뒷문단속이라,
  * 흔하고 분명한 말만 본다. 넓게 잡으면 "공항버스보다 싼가요?"나 제주항공 손님까지 가격을 못 듣는다.
@@ -69,5 +69,5 @@ export function isQuoteOnly({ text, before = '', party, onTours }) {
   const about = moved ? last : both;
   return party > GUEST_CAP.sprinter || BUS.test(about) || (!onTours && HELD_ROUTE.test(about))
     || (onTours && OUTSIDE_SEOUL.test(last) && PICKUP.test(last))
-    || (party > STARIA_GUEST_CAP && SEVEN_SEATS.test(both)) || shortCharter(namesHours(last) ? both : last);
+    || (party > STARIA_GUEST_CAP && (onTours || SEVEN_SEATS.test(both))) || shortCharter(namesHours(last) ? both : last);
 }
