@@ -157,7 +157,6 @@ async function loadMemberBookings(db, { uid, email, emailVerified }) {
   return { found, cartError };
 }
 
-const JUST_USED_MS = 30 * 60 * 1000;
 const newCode = () => `${CHARTER_PLAN_PERK_CODE_PREFIX}${Array.from({ length: 8 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('')}`;
 
 function issueForBooking(db, uid, bookingId, nowMs) {
@@ -213,7 +212,7 @@ async function syncIssuedPerks(db, uid, nowMs) {
 /**
  * @param {object} db
  * @param {{uid: string, email: string|null, emailVerified: boolean}} member 토큰에서 확인한 값만.
- * @returns {Promise<{issued: number, revoked: number, passes: Array<{code: string, maxDays: number, expiresAt: number}>, justUsed: string[]}>} passes = 지금 쓸 수 있는 이용권, justUsed = 방금 쓴 이용권 코드(플랜이 아직 만들어지는 중일 수 있다)
+ * @returns {Promise<{issued: number, revoked: number, passes: Array<{code: string, maxDays: number, expiresAt: number}>, used: string[]}>} passes = 지금 쓸 수 있는 이용권, used = 이미 쓴 이용권 코드(그 플랜을 돈 내고 또 사지 않게 화면이 알린다)
  */
 export async function syncCharterPlanPerks(db, member, nowMs = Date.now()) {
   // 목록 맞추기가 실패해도 새 이용권은 넣되, 확인 못 한 이용권을 쓸 수 있다고 답하지 않는다(아래에서 다시 던진다).
@@ -226,10 +225,10 @@ export async function syncCharterPlanPerks(db, member, nowMs = Date.now()) {
   }
   if (statusError) throw statusError;
   const coupons = (await issuedPerks(db, member.uid)).map((d) => d.data() || {});
-  const justUsed = coupons.filter((c) => c.isUsed === true && Date.parse(c.usedAt) > nowMs - JUST_USED_MS).map((c) => c.code);
+  const used = coupons.filter((c) => c.isUsed === true).map((c) => c.code);
   const passes = coupons
     .filter((c) => c.isUsed === false && c.isRevoked !== true && c.expiresAt > nowMs)
     .map(({ code, maxDays, expiresAt }) => ({ code, maxDays, expiresAt }));
   if (cartError && !passes.length) throw cartError; // 못 본 장바구니에 이용권이 있을 수 있다 → '없음' 이 아니라 '확인 실패'
-  return { issued, revoked, passes, justUsed };
+  return { issued, revoked, passes, used };
 }
