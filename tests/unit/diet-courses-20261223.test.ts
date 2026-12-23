@@ -9,6 +9,7 @@ import { foodRowOpenAt } from '../../api/_shared/food-row-hours.js';
 import { normalizeRevisits } from '../../api/_ai_core/revisitPolicy.js';
 import { replaceViolatingFoodStops } from '../../api/_ai_core/dietaryStopReplacer.js';
 import { runDuplicateStopGate } from '../../api/_ai_core/finalItineraryGate.js';
+import { applyBlockSwap, applyStopSwap, cityOfDay } from '../../api/ai-planner-modify.js';
 import { assertDietGuestFed, assertSightsOpen, expandBlocksToItinerary, expandBlocksToItineraryMultiCity, matchFoodPlaceholder } from '../../api/_ai_core/blockMode.js';
 // @ts-expect-error JS module
 import { isDietaryTrusted } from '../../api/_shared/dietary-trust.js';
@@ -160,16 +161,61 @@ describe('할랄·비건 하루 코스', () => {
     const closed = expect.objectContaining({ code: 'BLOCK_MODE_SIGHT_CLOSED' });
     const thursday = go('seoul_yongsan_standard.json', '2027-03-04', 'halal');
     expect(() => assertSightsOpen(thursday)).not.toThrow();
-    expect(JSON.stringify(thursday)).not.toContain('_sight_hours'); // 저장되는 일정에 남기지 않는다
+    expect(JSON.stringify(thursday)).not.toMatch(/_open_until|_closed_sights/); // 저장되는 일정에 남기지 않는다
     expect(() => assertSightsOpen(go('seoul_yongsan_standard.json', '2027-03-08', 'halal'))).toThrowError(closed); // 월요일
     const late = go('seoul_yongsan_standard.json', '2027-03-04', 'halal');
-    late.days[0].stops.find((s: Stop) => s.name.includes('장교숙소')).start_time = '17:45';
-    expect(() => assertSightsOpen(late)).toThrowError(closed); // 입장 17:30까지
+    late.days[0].stops.find((s: Stop) => s.name.includes('장교숙소')).start_time = '16:40';
+    expect(() => assertSightsOpen(late)).toThrowError(closed); // 90분을 보기 전에 18:00 에 닫는다
+    // 늦게 도착한 월요일: 쉬는 미술관 칸이 종료 시각 때문에 먼저 빠져도, 미술관 없는 "미술관 코스"로 남기지 않는다.
+    const lateArrival = { durationDays: 1, arrival_time: '13:00', arrivalTime: '13:00', arrival_airport: 'ICN_T1' };
+    expect(() => assertSightsOpen(go('seoul_yongsan_standard.json', '2027-03-08', 'halal', lateArrival))).toThrowError(closed);
     const src = readFileSync(join(ROOT, 'api/_ai_core/blockMode.js'), 'utf-8');
     expect(src.match(/assertSightsOpen\(blockOut\.itinerary\);/g)).toHaveLength(2);
     for (const x of courses.filter((y) => /halal|vegan/.test(String(y.dietary_options)))) for (const s of x.stops) {
-      if (/월요일은 쉽니다|월요일 휴관/.test(s.tips_i18n?.ko || '')) expect(s, `${x.file} ${s.name}`).toMatchObject({ closed_weekdays: [1], arrive_by: '17:30' });
+      if (/월요일은 쉽니다|월요일 휴관/.test(s.tips_i18n?.ko || '')) expect(s, `${x.file} ${s.name}`).toMatchObject({ closed_weekdays: [1], open_until: '18:00' });
     }
+  });
+
+  describe('이미 만든 일정을 손님이 고칠 때', () => {
+    const swap = async (city: string, date: string, diet: string, wanted = '', pool = courses.filter((c) => c.city === city && (c.dietary_options || []).includes(diet))) => {
+      const itinerary = { days: [{ day: 1, date: '2027-01-01', stops: [] as Stop[] }, { day: 2, date, city, stops: [] as Stop[], source_block_id: '' }] };
+      const result = await applyBlockSwap({ itinerary, classified: { raw_text: 'change day 2', target: { day_index: 2, stop_name: wanted } }, dietPrefs: [diet], language: 'en', city, area: city, foodIndex, fetchBlocks: async () => pool });
+      return { result, day: itinerary.days[1] as { date: string; stops: Stop[]; source_block_id: string } };
+    };
+
+    it('쉬는 곳이 있는 코스는 건너뛰고 다음 코스를 넣는다. 저장할 일정에 확인용 값을 남기지 않는다', async () => {
+      const yongsan = courses.find((c) => c.file === 'seoul_yongsan_standard.json')!;
+      const other = courses.filter((c) => c.city === 'seoul' && (c.dietary_options || []).includes('halal') && c !== yongsan && !c.stops.some((s) => (s as { closed_weekdays?: number[] }).closed_weekdays));
+      const { result, day } = await swap('seoul', '2027-03-08', 'halal', '', [yongsan, ...other]);
+      expect(result.ok).toBe(true);
+      expect(day.source_block_id).not.toBe(yongsan.id);
+      expect(day.date).toBe('2027-03-08');
+      expect(JSON.stringify(day)).not.toMatch(/_open_until|_closed_sights/);
+      expect((await swap('seoul', '2027-03-04', 'halal', '', [yongsan])).day.source_block_id).toBe(yongsan.id); // 목요일은 넣는다
+    });
+
+    it('손님이 고른 코스가 그날 쉬면 다른 코스로 몰래 바꾸지 않고 말해 준다', async () => {
+      const { result, day } = await swap('seoul', '2027-03-08', 'halal', courses.find((c) => c.file === 'seoul_yongsan_standard.json')!.id);
+      expect(result).toMatchObject({ ok: false, code: 'CLOSED_THAT_DAY' });
+      expect(day.stops).toEqual([]);
+    });
+
+    it('제주 비건: 저녁 집이 쉬는 수요일에는 쉬는 식당이 든 코스를 넣지 않는다', async () => {
+      const { result, day } = await swap('jeju', '2027-03-03', 'vegan');
+      expect(result).toMatchObject({ ok: false, code: 'DIETARY_UNSATISFIED' });
+      expect(day.stops).toEqual([]);
+    });
+
+    it('여러 도시 여행은 그날의 도시에서 식당을 고른다', () => {
+      expect(cityOfDay({ city: 'Jeju' }, ['seoul', 'jeju'], 'seoul')).toBe('jeju');
+      expect(cityOfDay({ city: '濟州' }, ['seoul'], 'seoul')).toBe('seoul');
+      expect(cityOfDay({ city: 'Gangneung' }, ['seoul', 'jeju'], 'seoul')).toBe('seoul');
+      expect(cityOfDay(undefined, undefined, 'busan')).toBe('busan');
+      const itinerary = { days: [{ day: 1, date: '2027-03-04', city: 'Jeju', stops: [{ order: 1, name: '옛집', category: 'food', start_time: '12:30' }] }] };
+      const r = applyStopSwap({ itinerary, classified: { raw_text: 'swap', target: { day_index: 1, stop_order: 1 } }, dietPrefs: ['halal'], foodIndex, area: cityOfDay(itinerary.days[0], ['seoul', 'jeju'], 'seoul'), language: 'en' });
+      expect(r.ok).toBe(true);
+      expect(foodIndex.find((x: { name: string }) => x.name === itinerary.days[0].stops[0].name).city).toBe('jeju');
+    });
   });
 
   it('점심과 저녁 사이에 쉬는 시간과 예약이 필요하다는 것을 지킨다 (AND유카페 15~17시)', () => {

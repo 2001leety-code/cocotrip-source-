@@ -1549,7 +1549,7 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
         name: resolvedName || '',
         display_name: resolvedDisplay || resolvedName || '',
         category: bs.category || 'culture',
-        ...(bs.closed_weekdays || bs.arrive_by ? { _sight_hours: { closed_weekdays: bs.closed_weekdays, meal_until: bs.arrive_by } } : {}), // assertSightsOpen 이 보고 지운다
+        ...(bs.open_until ? { _open_until: bs.open_until } : {}), // assertSightsOpen 이 보고 지운다
         address: resolvedAddress || '',
         ...(resolvedCoord ? { lat: resolvedCoord[0], lng: resolvedCoord[1] } : {}),
         stay_min: Number(bs.stay_min) || 0,
@@ -1631,6 +1631,7 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
     days.push({
       day: dayNum,
       date: startDate ? offsetDate(startDate, dayNum - 1) : undefined,
+      ...closedSightsMark(arrivalRestDay ? [] : blockStops, startDate ? offsetDate(startDate, dayNum - 1) : null),
       theme: (block.theme_i18n && block.theme_i18n[language]) || block.theme || `Day ${dayNum}`,
       city: block.city || area,
       lodging: undefined, // planPersister.backfillDayLodging 가 stops[] 의 lodging 으로 채움
@@ -2255,7 +2256,7 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
         name: resolvedName || '',
         display_name: resolvedDisplay || resolvedName || '',
         category: bs.category || 'culture',
-        ...(bs.closed_weekdays || bs.arrive_by ? { _sight_hours: { closed_weekdays: bs.closed_weekdays, meal_until: bs.arrive_by } } : {}), // assertSightsOpen 이 보고 지운다
+        ...(bs.open_until ? { _open_until: bs.open_until } : {}), // assertSightsOpen 이 보고 지운다
         address: resolvedAddress || '',
         ...(resolvedCoord ? { lat: resolvedCoord[0], lng: resolvedCoord[1] } : {}),
         stay_min: Number(bs.stay_min) || 0,
@@ -2333,6 +2334,7 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
     days.push({
       day: dayNum,
       date: startDate ? offsetDate(startDate, dayNum - 1) : undefined,
+      ...closedSightsMark(arrivalRestDay ? [] : blockStops, startDate ? offsetDate(startDate, dayNum - 1) : null),
       theme: (block.theme_i18n && block.theme_i18n[language]) || block.theme || `Day ${dayNum}`,
       city: dayCityKey || block.city,
       lodging: lodgingHint ? { name: lodgingHint } : undefined,
@@ -2460,24 +2462,47 @@ export async function runBlockModeMultiCity({ adminDb, cities, userInput, gemini
  * @param {string} args.apiKey
  * @returns {Promise<{skipped: true, reason: string} | {skipped: false, itinerary: object, blocks_used: string[]}>}
  */
+/** 그날 요일에 쉬는 관광지 표시. 도착·출발·종료 시각 때문에 칸이 빠지기 전의 코스 전체를 본다(2026-12-23). */
+function closedSightsMark(blockStops, date) {
+  const names = blockStops.filter((bs) => bs.category !== 'food' && !foodRowOpenAt(bs, { date })).map((bs) => bs.name);
+  return names.length > 0 ? { _closed_sights: names } : {};
+}
+
 /**
- * 그날 쉬거나 들어갈 수 있는 시각이 지난 관광지가 남은 코스는 쓰지 않는다(예전 플래너로 넘긴다). 그 칸만 빼면 "미술관 코스"인데
- * 미술관이 없거나 오후가 비기 때문이다. 코스에 closed_weekdays / arrive_by 가 적힌 곳만 본다(2026-12-23).
- * 확인이 끝나면 칸의 확인용 값(_sight_hours)은 지운다 — 저장되는 일정에 남기지 않는다.
+ * 그날 쉬는 관광지가 있거나, 머무는 동안 문을 닫는 관광지가 남은 코스는 쓰지 않는다(예전 플래너로 넘긴다). 그 칸만 빼면
+ * "미술관 코스"인데 미술관이 없거나 오후가 비기 때문이다. 코스에 closed_weekdays / open_until 이 적힌 곳만 본다(2026-12-23).
+ * 확인이 끝나면 확인용 값(_closed_sights, _open_until)은 지운다 — 저장되는 일정에 남기지 않는다.
  * @param {any} itinerary
  */
 export function assertSightsOpen(itinerary) {
   const shut = [];
-  for (const day of itinerary?.days || []) for (const stop of day.stops || []) {
-    if (!stop._sight_hours) continue;
-    if (!foodRowOpenAt(stop._sight_hours, { date: day.date, minute: hhmmToMin(stop.start_time) })) shut.push(`${stop.name} ${day.date} ${stop.start_time}`);
-    delete stop._sight_hours;
+  for (const day of itinerary?.days || []) {
+    for (const name of day._closed_sights || []) shut.push(`${name} ${day.date}`);
+    delete day._closed_sights;
+    for (const stop of day.stops || []) {
+      if (!stop._open_until) continue;
+      const start = hhmmToMin(stop.start_time);
+      if (start !== null && start + (Number(stop.stay_min) || 0) > hhmmToMin(stop._open_until)) shut.push(`${stop.name} ${day.date} ${stop.start_time}`);
+      delete stop._open_until;
+    }
   }
   if (shut.length === 0) return;
   const err = new Error(`Block-mode plan visits a closed sight: ${shut.slice(0, 3).join(' / ')}`);
   err.code = 'BLOCK_MODE_SIGHT_CLOSED';
   err.statusCode = 422;
   throw err;
+}
+
+/**
+ * 그 시각에 쉬는 식당 칸. 이름이 같은 행이 모두 쉬는 것으로 적혀 있을 때만(모르는 곳은 넣지 않는다).
+ * @param {any} day @param {any[]} foodIndex
+ */
+export function closedFoodStops(day, foodIndex) {
+  return (day?.stops || []).filter((stop) => {
+    if (stop.category !== 'food') return false;
+    const rows = foodIndex.filter((r) => (r.name || r.name_ko) === stop.name);
+    return rows.length > 0 && rows.every((r) => !foodRowOpenAt(r, { date: day.date, minute: hhmmToMin(stop.start_time) }));
+  });
 }
 
 /**
@@ -2493,11 +2518,7 @@ export function assertDietGuestFed(itinerary, userInput, foodIndex) {
   const ctx = { foodIndex, dietary, avoidStopNames: userInput.revision?.avoidStopNames || [], language: userInput.language };
   normalizeRevisits(copy, ctx, { mode: 'replace' });
   // 정리한 뒤에 그 시각에 쉬는 집이 하나라도 남으면(바뀌었든 다시 가기로 했든) 이 코스는 그날 맞지 않는다.
-  const toClosed = (copy.days || []).flatMap((day) => (day.stops || []).filter((stop) => {
-    if (stop.category !== 'food') return false;
-    const rows = foodIndex.filter((r) => (r.name || r.name_ko) === stop.name);
-    return rows.length > 0 && rows.every((r) => !foodRowOpenAt(r, { date: day.date, minute: hhmmToMin(stop.start_time) }));
-  }));
+  const toClosed = (copy.days || []).flatMap((day) => closedFoodStops(day, foodIndex));
   const repeats = runDuplicateStopGate(copy, ctx);
   const check = (plan) => runFinalItineraryValidation(plan, { language: userInput.language, dietary, foodIndex, tripTimes: tripTimesFrom(userInput) });
   let gate = check(copy);

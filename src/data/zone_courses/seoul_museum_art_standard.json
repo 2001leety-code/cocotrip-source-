@@ -51,7 +51,7 @@
         "zh": "紧邻景福宫。常年举办国内外当代艺术特展。"
       },
       "local_tag": "contemporary_art | gyeongbokgung_adjacent",
-      "arrive_by": "17:30"
+      "open_until": "18:00"
     },
     {
       "order": 2,
@@ -92,7 +92,7 @@
         "zh": "紧邻德寿宫。韩国当代艺术家展览免费参观。"
       },
       "local_tag": "contemporary_art | deoksugung_adjacent",
-      "arrive_by": "19:30"
+      "open_until": "20:00"
     },
     {
       "order": 4,

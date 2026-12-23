@@ -50,7 +50,7 @@
         "zh": "专注于耽罗文化的博物馆。从史前到现代全面展示济州历史。提供免费语音导览。"
       },
       "local_tag": "jeju_history | tamna_culture",
-      "arrive_by": "17:30"
+      "open_until": "18:00"
     },
     {
       "order": 2,
@@ -91,7 +91,7 @@
         "zh": "丰富的海洋标本和民俗生活资料。展有真实大小的海豚和鲸鲨标本。"
       },
       "local_tag": "jeju_nature | folk_life | marine_specimens",
-      "arrive_by": "17:30"
+      "open_until": "18:00"
     },
     {
       "order": 4,
@@ -120,7 +120,7 @@
       "closed_weekdays": [
         1
       ],
-      "arrive_by": "17:30"
+      "open_until": "18:00"
     },
     {
       "order": 5,

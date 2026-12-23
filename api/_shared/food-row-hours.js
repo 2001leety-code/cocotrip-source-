@@ -1,7 +1,7 @@
 /**
  * 이 식당이 그날 그 시각에 식사를 받는가 (2026-12-23).
  * 행에 적힌 것만 본다: closed_weekdays(0=일 … 6=토), meal_from / meal_until(마지막으로 들어갈 수 있는 시각),
- * meal_break(["15:00","17:00"] — 식사와 식사 사이에 쉬는 시간). 코스의 관광지 칸도 closed_weekdays 를 같은 뜻으로 쓰고, arrive_by(그 시각까지 도착해야 들어갈 수 있음)를 meal_until 자리에 넣어 본다.
+ * meal_break(["15:00","17:00"] — 식사와 식사 사이에 쉬는 시간). 코스의 관광지 칸도 closed_weekdays 를 같은 뜻으로 쓴다.
  * 적힌 것이 없거나 날짜·시각을 모르면 true — 모르는 것을 "닫음"으로 지어내지 않는다.
  * @param {any} row 식당 행 @param {{date?: string|null, minute?: number|null}} [when] date = YYYY-MM-DD
  * @returns {boolean}

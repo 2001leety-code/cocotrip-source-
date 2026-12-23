@@ -143,6 +143,7 @@ vi.mock('../../api/_ai_core/geminiPipeline.js', () => ({ loadFoodIndex: () => fx
 vi.mock('../../api/_ai_core/blockMode.js', () => ({
   fetchAvailableBlocks: async () => [], expandBlocksToItinerary: () => ({ days: [] }),
   matchFoodPlaceholder: () => null, markReturnToAirport: () => {},
+  assertSightsOpen: () => {}, closedFoodStops: () => [], blockCityKey: (x: unknown) => String(x || '').toLowerCase(),
 }));
 vi.mock('../../api/_ai_core/planPersister.js', () => ({ backfillStopEndTimes: () => {}, applyArrivalRestNote: () => {}, applyDepartureMealNote: () => {} }));
 vi.mock('../../api/_ai_core/responseValidator.js', () => ({
