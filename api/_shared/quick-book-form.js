@@ -264,6 +264,22 @@ export const TOUR_ZONES = {
 const DETOUR = /경유|들[러렀렸르리]|거쳐|거치|왕복|아님|아니|말고|각각|하차|픽업.*픽업|\s후\s|곳|\d\s*(?:차|시간|명(?!동))|→|>/;
 // 메모에는 다른 말도 많으니 들르는 말만 본다.
 const MEMO_DETOUR = /경유|들[러렀렸르리]|거쳐|하차|왕복|추가|[2-9두세]\s*곳/;
+// 공항 이동 메모는 거꾸로 본다: 길과 상관없는 말로만 된 메모일 때만 직행 값을 낸다. 들르는 말은 끝없이 다르게 적히고
+// ("중간 정차:강릉역에서 1명 태움"), 놓치면 틀린 값이 나간다. 모르는 말이 하나라도 있으면 "가격 확인 필요" = 운영자가 정한다.
+const MEMO_SAFE = /^(알레르기|알러지|견과|땅콩|갑각류|유제품|글루텐|채식|비건|할랄|영어|중국어|일본어|한국어|통역|휠체어|유모차|임산부|노약자|어르신|부모님|아기|유아|아이|아동|어린이|카시트|부스터|짐|캐리어|수하물|골프백|가방|피켓|이름표|편명|항공편|항공기|비행기|지연|연착|전화|연락|카톡|왓츠앱|위챗|라인|현금|카드|결제|영수증|세금계산서|생일|신혼|멀미|생수|조용|금연|있|없|많|요청|필요|부탁|주세요|준비|주의|심함|심해|확인|손님|고객|일행|총|약|및|안|못|매우|조금|꼭|vip|whatsapp|wechat|line|allergy|peanut|nuts?|vegan|vegetarian|halal|wheelchair|stroller|baby|child|luggage)/;
+const MEMO_COUNT = /^\d{1,3}(명|인|개|살|세|대|kg|cm|인치|번|분)?(은|는|이|가|을|를|의)?$|^[a-z]{2}\d{2,4}(편)?$/;
+const MEMO_STAY = /(호텔|숙소|리조트|에어비앤비|근처|로비|앞)$/;
+/** 메모가 이 길의 값을 바꾸지 않는다고 말할 수 있을 때만 true. here = 이 구역 이름들, place = 공항 반대쪽 칸. */
+function memoKeepsRoute(notes, code, here, place) {
+  const words = notes.normalize('NFKC').toLowerCase().replace(AIRPORTS[code], ' ').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const spots = words.filter((w) => hints([w], here.words));
+  // 같은 구역이라도 다른 동네("명동" 예약에 "홍대 호텔")나 두 곳이면 한 곳 ↔ 한 곳이 아니다.
+  const there = wordsOf(place);
+  if (spots.length > 1 || !spots.every((w) => here.words.some((n) => w.startsWith(n) && hints(there, [n])))) return false;
+  const stays = words.filter((w) => !spots.includes(w) && MEMO_STAY.test(w));
+  if (stays.filter((w) => !/^(근처|로비|앞|호텔|숙소)$/.test(w)).length > 1 || (stays.length && !spots.length)) return false;
+  return words.every((w) => spots.includes(w) || stays.includes(w) || MEMO_SAFE.test(w) || MEMO_COUNT.test(w) || AIRPORT_EXTRA.test(w) || here.regions.includes(w));
+}
 // 공항이동·셔틀의 웹 값은 한 곳 ↔ 한 곳이다 — "명동 / 여의도", "강릉 속초"는 두 곳.
 const SPOTS = /^(명동|홍대|종로|용산|강남|잠실|강릉|속초|수원|용인)/;
 // "과"는 받침 뒤에만 두 곳을 잇는다 — "성형외과 앞"·"피부과"·"치과"·"내과"와 "동궁과 월지"는 한 곳이다.
@@ -314,11 +330,8 @@ function airportProduct(spec, data) {
   if (Object.values(AIRPORT_ZONES.ICN).filter((z) => names(wordsOf(other[0].place), z.words)).length > 1) return null;
   const zone = onlyZone(other[0].place, { ...AIRPORT_ZONES[code], ...SAME_FARE_ZONES[code] });
   const same = zone && SAME_FARE_ZONES[code] && SAME_FARE_ZONES[code][zone];
-  // 메모에 다른 곳 이름이 있으면("강릉 구경하고") 들르는 길일 수 있다 → 직행 값을 내지 않는다.
-  const memo = wordsOf(String(data.notes || ''));
   const here = zone && { ...AIRPORT_ZONES[code], ...SAME_FARE_ZONES[code] }[zone];
-  if (here && (KNOWN_PLACES.some((p) => hints(memo.filter((w) => !hints([w], here.words)), p.words))
-    || !regionsOf(memo).every((r) => here.regions.includes(r) || here.words.includes(r)))) return null;
+  if (here && !memoKeepsRoute(String(data.notes || ''), code, here, other[0].place)) return null;
   // 요금표에 줄이 없는 길은 두 곳만 오갈 때의 값이다. 메모에 무엇이든 적혔으면(들르는 곳일 수 있다) 운영자가 정한다.
   if (same && String(data.notes || '').trim()) return null;
   const key = same ? same.fare : zone;

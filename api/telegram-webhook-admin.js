@@ -2498,7 +2498,7 @@ function buildConfirmText(data, quote, dayOfWeek) {
   const estimateLine = quote
     ? `₩${quote.krw.toLocaleString('ko-KR')} (${escapeHtmlLocal(quote.label)}${quote.night ? ' · 야간 할증 포함' : ''})\n` +
       'ⓘ 적힌 두 곳만 가는 웹 기본 값입니다. 메모의 요청(들르는 곳·시간 연장 등)은 들어 있지 않습니다.'
-    : '<b>가격 확인 필요</b> (웹에 정해진 값이 없음 — 장소·인원·차종 확인)';
+    : '<b>가격 확인 필요</b> (웹에 정해진 값이 없음 — 장소·인원·차종·메모 확인)';
 
   return (
     `📋 <b>예약 확인</b>\n\n` +
