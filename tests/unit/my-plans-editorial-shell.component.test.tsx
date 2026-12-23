@@ -87,6 +87,7 @@ function snapshotDoc(index: number, status: 'ready' | 'generating' = 'ready'): S
       createdAt: '2026-08-13T00:00:00.000Z',
       status,
       tourTitle: index === 1 ? 'Seoul field notes' : `Korea plan ${index}`,
+      titleChecked: true,
       area: index === 1 ? 'Seoul' : 'Busan',
       startDate: '2026-09-10',
       pax: 2,
@@ -190,6 +191,7 @@ describe('/my-plans editorial state contract', () => {
         createdAt: 'not-a-date',
         status: 'ready',
         tourTitle: 'Undated field notes',
+        titleChecked: true,
       }),
     };
     renderPage();
@@ -208,6 +210,7 @@ describe('/my-plans editorial state contract', () => {
         startDate: '2026-09-10',
         status: 'ready',
         tourTitle: 'Solo field notes',
+        titleChecked: true,
         pax: 0,
       }),
     };

@@ -53,6 +53,7 @@ import {
 } from '../../_ai_core/postResponsePipeline.js';
 import { triggerPass3BackgroundIfPending } from '../../_ai_core/backgroundPipelines.js';
 import { keepCheckedFoodText, applyRevisitNotes } from '../../_ai_core/revisitPolicy.js';
+import { tripTitleForGuest } from '../../_shared/diet-dishes.js';
 import { savePlanSkeleton } from '../../_ai_core/planPersister.js'; // P231: stub → full skeleton 업그레이드
 import { rootFieldsFor } from '../../_shared/ai-coupon-persistence.js';
 import { guardGenerationPatch } from '../../_shared/plan-persistence-guard.js';
@@ -469,11 +470,13 @@ export const processPlanAfterAI = inngest.createFunction(
       avoidStopNames: Array.isArray(ctx.avoidStopNames) ? ctx.avoidStopNames : [], // 2026-10-24 재방문 정책: 같은 적격 집합
     });
 
+    // step 안에서 고친 제목은 다시 돌 때 사라질 수 있다 → 메일과 알림에 쓰는 제목은 여기서 한 번 더 거른다.
+    const guestTitle = tripTitleForGuest({ input: { dietaryRestrictions: ctx.dietPrefs }, itinerary: itinAfterBackfill }, ctx.language);
     if (ctx.email) {
       sendNotificationEmail({
         email: ctx.email,
         guestName: ctx.guestName,
-        tourTitle: itinAfterBackfill.tour_title || `${ctx.guestName}'s Korea Itinerary`,
+        tourTitle: guestTitle || `${ctx.guestName}'s Korea Itinerary`,
         planId,
         planUrl,
         orderId: ctx.body?.paypalOrderId,
@@ -505,7 +508,7 @@ export const processPlanAfterAI = inngest.createFunction(
         sendPlanReadyPush(adminDb, ctx.uid, {
           planId,
           planUrl,
-          tourTitle: itinAfterBackfill.tour_title,
+          tourTitle: guestTitle,
           language: ctx.language,
         });
       }

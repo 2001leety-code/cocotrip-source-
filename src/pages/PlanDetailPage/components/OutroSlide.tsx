@@ -152,7 +152,7 @@ export function OutroSlide({ plan, planId, token, isPdfGenerating, isTranslating
           itinerary 분석 후 "이 플랜에 딱 맞는 한 채" 의 server-curated 추천. */}
       {(() => {
         const acc = (it.accommodation as Record<string, unknown> | undefined)
-          || (plan.accommodation as Record<string, unknown> | undefined);
+          || (itineraryForGuest({ input: plan.input, itinerary: { accommodation: plan.accommodation } }, language)?.accommodation as Record<string, unknown> | undefined);
         if (!acc || typeof acc !== 'object' || Object.keys(acc).length === 0) return null;
         return (
           <AccommodationRecommendation

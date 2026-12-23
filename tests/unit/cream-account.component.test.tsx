@@ -270,7 +270,7 @@ describe('/mypage in cream', () => {
 });
 
 describe('/my-plans in cream', () => {
-  const doc = (i: number): Doc => ({ id: `r${i}`, data: () => ({ planId: `plan-${i}`, createdAt: '2026-08-13T00:00:00.000Z', status: 'ready', tourTitle: `Korea plan ${i}`, area: 'Busan', pax: 2 }) });
+  const doc = (i: number): Doc => ({ id: `r${i}`, data: () => ({ planId: `plan-${i}`, createdAt: '2026-08-13T00:00:00.000Z', status: 'ready', tourTitle: `Korea plan ${i}`, titleChecked: true, area: 'Busan', pax: 2 }) });
   const emit = async (docs: Doc[]) => { await waitFor(() => expect(s.next).not.toBeNull()); await act(async () => { s.next!({ docs }); }); };
   beforeEach(() => { s.user = TRAVELLER; });
 

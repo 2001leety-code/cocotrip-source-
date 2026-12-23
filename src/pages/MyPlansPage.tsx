@@ -24,6 +24,7 @@ import { EcLoading, EcEmpty, EcError, EcSkeleton } from '@/components/ui/states'
 import { customerThemeClass } from '@/lib/customerNight';
 import { PageHead } from '@/components/page-head/PageHead';
 import { planHeadPhoto } from '@/pages/PlanDetailPage/lib/planHeadPhoto';
+import { listedTripTitle } from '../../api/_shared/diet-dishes.js';
 import '@/styles/editorial-my-plans.css';
 import '@/lib/creamFonts';
 import '@/styles/cream-page.css';
@@ -37,6 +38,7 @@ interface PlanRef {
   createdAt: string;
   status: 'ready' | 'generating';
   tourTitle?: string;
+  titleChecked?: boolean;
   startDate?: string;
   area?: string;
   pax?: number;
@@ -172,6 +174,7 @@ function createFixturePlans(copy: (typeof SHELL_COPY)[MyPlansLanguage]): PlanRef
       createdAt: '2026-08-13T00:00:00.000Z',
       status: 'ready',
       tourTitle: copy.fixtureReadyTitle,
+      titleChecked: true,
       startDate: '2026-09-12',
       area: copy.fixtureSeoul,
       pax: 2,
@@ -182,6 +185,7 @@ function createFixturePlans(copy: (typeof SHELL_COPY)[MyPlansLanguage]): PlanRef
       createdAt: '2026-08-12T00:00:00.000Z',
       status: 'generating',
       tourTitle: copy.fixtureGeneratingTitle,
+      titleChecked: true,
       startDate: '2026-10-03',
       area: copy.fixtureBusan,
       pax: 3,
@@ -327,7 +331,7 @@ export default function MyPlansPage() {
   const partialError = (fixtureState === 'partial' && !fixturePartialResolved) || loadMoreError;
   const keyword = search.trim().toLowerCase();
   const visiblePlans = keyword
-    ? plans.filter((plan) => [plan.tourTitle, plan.area, plan.startDate, plan.planId]
+    ? plans.filter((plan) => [listedTripTitle(plan, selectedLanguage), plan.area, plan.startDate, plan.planId]
       .some((value) => String(value || '').toLowerCase().includes(keyword)))
     : plans;
   const accountName = user?.displayName || user?.email || 'CocoTrip';
@@ -485,7 +489,7 @@ export default function MyPlansPage() {
                 ) : (
                   <div className="my-plans-editorial-grid" aria-busy={loadingMore}>
                     {visiblePlans.map((plan) => {
-                      const title = plan.tourTitle || copy.untitledPlan(plan.planId.slice(0, 8));
+                      const title = listedTripTitle(plan, selectedLanguage) || copy.untitledPlan(plan.planId.slice(0, 8));
                       const displayDate = formatDate(plan, selectedLanguage);
                       const hasPax = typeof plan.pax === 'number' && plan.pax > 0;
                       const hasMetadata = Boolean(displayDate || plan.area || hasPax);

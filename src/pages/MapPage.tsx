@@ -14,7 +14,7 @@ import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
 import { customerThemeClass } from '@/lib/customerNight';
 import { DayRouteMap } from '@/pages/PlanDetailPage/components/DayRouteMap';
 import type { PlanDay, PlanStop } from '@/pages/PlanDetailPage/types';
-import { tripTitleForGuest } from '../../api/_shared/diet-dishes.js';
+import { listedTripTitle, tripTitleForGuest } from '../../api/_shared/diet-dishes.js';
 import '@/styles/editorial-map.css';
 import '@/lib/creamFonts';
 import '@/styles/cream-page.css';
@@ -37,6 +37,7 @@ interface PlanRef {
   createdAt: string;
   status: 'ready' | 'generating';
   tourTitle?: string;
+  titleChecked?: boolean;
   startDate?: string;
 }
 
@@ -203,6 +204,7 @@ function getFixtureRefs(language: MapLanguage): PlanRef[] {
       createdAt: '2026-10-01T09:00:00.000Z',
       status: 'ready',
       tourTitle: FIXTURE_PLAN_TITLES[language][0],
+      titleChecked: true,
     },
     {
       id: 'map-fixture-ref-two',
@@ -210,6 +212,7 @@ function getFixtureRefs(language: MapLanguage): PlanRef[] {
       createdAt: '2026-09-30T09:00:00.000Z',
       status: 'ready',
       tourTitle: FIXTURE_PLAN_TITLES[language][1],
+      titleChecked: true,
     },
   ];
 }
@@ -555,7 +558,7 @@ export default function MapPage() {
                             className="map-editorial-plan-button"
                             onClick={() => selectPlan(planRef.planId)}
                           >
-                            {planRef.tourTitle || `${copy.untitledPlan} ${planRef.planId.slice(0, 6)}`}
+                            {listedTripTitle(planRef, mapLanguage) || `${copy.untitledPlan} ${planRef.planId.slice(0, 6)}`}
                           </button>
                         ))}
                       </div>

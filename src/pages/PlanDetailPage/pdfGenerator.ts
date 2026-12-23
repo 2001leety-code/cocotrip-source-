@@ -15,7 +15,7 @@
 import { toast } from 'sonner';
 import { formatKRW } from './constants';
 import { normalizeRecommendedItem } from '@/types/plan';
-import { itineraryForGuest } from '../../../api/_shared/diet-dishes.js';
+import { itineraryForGuest, tripTitleForGuest } from '../../../api/_shared/diet-dishes.js';
 import { track as posthogTrack } from '@/lib/posthog';
 import { openBlobSafely } from '@/lib/openBlobSafely';
 import { formatBudgetDay } from './lib/budgetDayLabel';
@@ -434,7 +434,7 @@ export async function generatePDF(
     // blocker that silently killed window.open(blob:) on iOS Safari).
     // Falls back to window.open + popup-blocker detection so failures
     // surface to the user instead of being silent.
-    const titleSlug = ((plan.itinerary?.tour_title as string) || 'korea-trip')
+    const titleSlug = (tripTitleForGuest(plan, 'en') || 'korea-trip')
       .replace(/[^a-zA-Z0-9\s-]/g, '').replace(/\s+/g, '-').slice(0, 40) || 'korea-trip';
     const filename = `cocotrip-${titleSlug}-${plan.input?.startDate || 'undated'}.pdf`;
     const openResult = openBlobSafely({ blob: serverPdf, filename });
@@ -1483,7 +1483,7 @@ export async function generatePDF(
     const serverPdfRecovery = await tryServerPdf(plan, { force: true });
     let recoveredViaServer = false;
     if (serverPdfRecovery) {
-      const titleSlugRec = ((plan.itinerary?.tour_title as string) || 'korea-trip')
+      const titleSlugRec = (tripTitleForGuest(plan, 'en') || 'korea-trip')
         .replace(/[^a-zA-Z0-9\s-]/g, '').replace(/\s+/g, '-').slice(0, 40) || 'korea-trip';
       const filenameRec = `cocotrip-${titleSlugRec}-${plan.input?.startDate || 'undated'}.pdf`;
       const openResult = openBlobSafely({ blob: serverPdfRecovery, filename: filenameRec });

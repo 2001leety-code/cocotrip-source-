@@ -10,7 +10,7 @@ import { selfHealDepartureGuide } from '../../api/_ai_core/planPersister.js';
 import { PLAN_RESPONSE_SCHEMA } from '../../api/_ai_core/geminiPipeline.js';
 import { pass3Enrich } from '../../api/_ai_core/threePassPipeline.js';
 import { describeDietaryEvidence } from '../../api/_shared/dietary-trust.js';
-import { DIET_BLOCKED_DISHES, itineraryForGuest, stopForDiets, tripTitleForGuest, unfinishedDaysForDiets } from '../../api/_shared/diet-dishes.js';
+import { DIET_BLOCKED_DISHES, itineraryForGuest, listedTripTitle, stopForDiets, tripTitleForGuest, unfinishedDaysForDiets } from '../../api/_shared/diet-dishes.js';
 import { projectPublicPlan } from '../../src/lib/publicPlanProjection.js';
 import { buildPlanHtml } from '../../api/pdf/generate.js';
 
@@ -189,7 +189,7 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
       expect(shown.arrival_guide.steps).toHaveLength(5);
       expect(JSON.stringify(shown)).not.toMatch(/BBQ|タッカンマリ|pork|dakhanmari/);
       expect(shown.arrival_guide.steps[2].t_money_recommended_load_krw).toBe(20000);
-      expect(shown.arrival_guide.steps[4].transport_to_hotel).toBe(taxi);
+      expect(shown.arrival_guide.steps[4].transport_to_hotel).toEqual(taxi);
       expect(shown.arrival_guide.route_to_hotel).toEqual({ est_min: 60 });
       expect(itineraryForGuest({ ...arrive, itinerary: shown }, 'en')).toEqual(shown);
     }
@@ -209,6 +209,21 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     const days = [{ day: 1, theme: 'Chicken night', stops: [{ category: 'food', name: '치킨집', address: '서울' }, { name: '이름만 온 곳' }, { category: 'nature', name: '남산', tip: 'タッカンマリがおすすめ' }] }, null];
     expect(unfinishedDaysForDiets(days, ['Vegan'])).toEqual([{ day: 1, stops: [{ category: 'nature', name: '남산' }] }, null]);
     expect(unfinishedDaysForDiets(days, [])).toBe(days);
+  });
+
+  it('목록 줄: 거른 표시가 없는 옛 제목은 정해진 제목으로, 새 줄은 적힌 제목으로 보인다', () => {
+    const old = { tourTitle: 'Seoul, Try Hanwoo for dinner' };
+    expect(listedTripTitle(old, 'en')).toBe('Your Korea Itinerary');
+    expect(listedTripTitle({ ...old, titleChecked: true }, 'en')).toBe(old.tourTitle);
+    expect(listedTripTitle({}, 'ja')).toBe('');
+    const read = (f: string) => readFileSync(f, 'utf8');
+    expect(read('api/_shared/plan-persistence-guard.js')).toMatch(/tourTitle: tripTitleForGuest\(root, input\.language\).*titleChecked: true/);
+    for (const f of ['src/pages/MyPlansPage.tsx', 'src/pages/MapPage.tsx']) {
+      expect(read(f), f).toMatch(/listedTripTitle\(plan(?:Ref)?, /);
+      expect(read(f), f).not.toMatch(/\bplan(?:Ref)?\.tourTitle\b/);
+    }
+    expect(read('src/pages/PlanDetailPage/pdfGenerator.ts')).not.toMatch(/itinerary\?\.tour_title as string/);
+    expect(read('api/_inngest/functions/processPlanAfterAI.js')).not.toMatch(/tourTitle: itinAfterBackfill/);
   });
 
   it('비꼼(皮肉)과 돌고래(海豚)는 음식이 아니라 남긴다', () => {

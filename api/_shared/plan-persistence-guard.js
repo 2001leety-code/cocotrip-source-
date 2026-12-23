@@ -1,5 +1,6 @@
 // Adapted from the reviewed synthetic Fable draft (2026-11-08).
 // Internal server writers only: a client-provided ID/boolean is not provenance.
+import { tripTitleForGuest } from './diet-dishes.js';
 import { readFinalFence, inspectRoot, ROOT, validateBinding, matchBinding } from './ai-coupon-persistence.js';
 import { canonicalJson } from '../../src/lib/planEditCanonical.js';
 import { PLAN_ISSUANCE_COLLECTION, isCompletedPlanForClaim } from './plan-issuance.js';
@@ -108,7 +109,7 @@ export async function repairGenerationListing(db, { finalDoc = null, issuanceCla
       const input = root.input;
       const summary = {
         planId: root.planId, createdAt: root.createdAt, status: root.status,
-        tourTitle: root.itinerary?.tour_title || `${input.guestName}'s Korea Itinerary`,
+        tourTitle: tripTitleForGuest(root, input.language) || `${input.guestName}'s Korea Itinerary`, titleChecked: true,
         startDate: input.startDate, area: input.area, pax: input.pax,
       };
       // Whitelist merge only. Never copy root token/input or delete unrelated list metadata.

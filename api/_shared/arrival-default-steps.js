@@ -48,7 +48,10 @@ export function defaultArrivalSteps(written, language = 'en') {
       }
     }
     const transport = i === 4 && steps.map((step) => step.transport_to_hotel).find((v) => v && typeof v === 'object');
-    if (transport) out.transport_to_hotel = transport;
+    if (transport) {
+      out.transport_to_hotel = Object.fromEntries(Object.entries(transport).map(([key, option]) => (
+        [key, option && typeof option === 'object' ? { ...option, instruction: '' } : option])));
+    }
     return out;
   });
 }

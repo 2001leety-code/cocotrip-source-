@@ -265,6 +265,16 @@ export function tripTitleForGuest(plan, language = 'en') {
   return hasSafetyDiet(savedPlanDiets(plan?.input)) ? plainTripTitle(language) : String(title);
 }
 
+/**
+ * "내 일정" 목록 줄(users/{uid}/plans)의 제목. 줄에는 식이가 없어 거를 수 없다 → 저장할 때 이미 거른 줄(titleChecked)만
+ * 적힌 제목을 쓰고, 그 표시가 없는 옛 줄은 정해진 제목으로 보인다(날짜, 도시, 인원은 줄에 따로 나온다).
+ * @param {{tourTitle?: unknown, titleChecked?: unknown}} row @param {string} [language] @returns {string}
+ */
+export function listedTripTitle(row, language = 'en') {
+  if (!row?.tourTitle) return '';
+  return row.titleChecked === true ? String(row.tourTitle) : plainTripTitle(language);
+}
+
 // 이 날부터 만든 일정의 추천 식당에는 확인 안 된 식당이 없다(recommendedRestaurants 의 isDietaryTrusted, 2026-07-11 배포).
 const TRUSTED_LISTS_SINCE = Date.UTC(2026, 6, 12);
 
@@ -309,6 +319,10 @@ export function itineraryForGuest(plan, language = 'en') {
       const shown = { ...day };
       delete shown.theme;
       delete shown.tweak_notes;
+      if (day.intercity_transit?.instruction) {
+        shown.intercity_transit = { ...day.intercity_transit };
+        delete shown.intercity_transit.instruction;
+      }
       if (Array.isArray(day.stops)) shown.stops = day.stops.map((stop) => stopForDiets(stop, diets, language));
       return shown;
     });
