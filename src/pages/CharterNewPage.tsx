@@ -88,9 +88,12 @@ export default function CharterNewPage() {
 
   // 24시간이 지나면 어느 화면에 있든 이 페이지가 들고 있는 여정·연락처를 모두 버리고 위저드 첫 화면으로 돌아간다.
   const onExpire = useCallback(() => {
-    setCompletedState(null); setReturning(null); setManualKm(null);
+    setCompletedState(null); setReturning(null); setManualKm(null); setLeftPayment(false);
     setConsent({ termsAgreed: false, marketingConsent: false });
   }, []);
+  // 30분 넘게 비운 결제 화면도 똑같이 — 결제 완료 창과 QR 화면까지 모두 버리고 위저드를 새로 연다. 끝을 모르는 결제는 이 브라우저에 주문 번호가 남아 다음 결제를 막는다.
+  const [leftPayment, setLeftPayment] = useState(false);
+  const onLeave = useCallback(() => { onExpire(); setLeftPayment(true); }, [onExpire]);
 
   const i18n = getWizardI18n(language);
 
@@ -161,12 +164,14 @@ export default function CharterNewPage() {
           <Suspense fallback={<div role="status" aria-live="polite" className="py-8 text-center text-sm text-white/60">{t.planner.loading}</div>}>
             <CharterWizard
               initialState={initial}
+              leftPayment={leftPayment}
               returning={returning}
               onExpire={onExpire}
               onComplete={(state, c, km, at) => {
                 setCompletedState(state);
                 setManualKm(km || null);
                 setChangedAt(at || Date.now());
+                setLeftPayment(false);
                 setConsent(c ?? { termsAgreed: false, marketingConsent: false });
               }}
               language={(['ko','en','ja','zh'].includes(language) ? language : 'en') as 'ko' | 'en' | 'ja' | 'zh'}
@@ -180,14 +185,15 @@ export default function CharterNewPage() {
               userEmail={user?.email ?? ''}
               language={language as 'ko' | 'en' | 'ja' | 'zh'}
               paypalRetryLabel={t.planner.paypalRetry}
-              onBack={(cleared) => {
+              onBack={() => {
                 const { step, ...values } = charterDraft(completedState, manualKm, 5);
-                setReturning({ values, step, ts: changedAt, cleared });
+                setReturning({ values, step, ts: changedAt });
                 setCompletedState(null); setConsent({ termsAgreed: false, marketingConsent: false });
               }}
               onPatchState={(patch) => setCompletedState((prev) => (prev ? { ...prev, ...patch } : prev))}
               changedAt={changedAt}
               onExpire={onExpire}
+              onLeave={onLeave}
               onTouchedAt={setChangedAt}
             />
           </Suspense>
@@ -210,20 +216,9 @@ export default function CharterNewPage() {
   );
 }
 
-const COVERED_VALUE: Record<string, string> = {
-  ko: '가림 (30분 넘게 비운 화면)', en: 'Hidden (screen left for 30+ min)', ja: '非表示（30分以上操作なし）', zh: '已隐藏（超过30分钟未操作）',
-};
-
-const COVERED_NOTICE: Record<string, (edit: string) => string> = {
-  ko: (edit) => `화면을 30분 넘게 비워 두셔서 적으신 정보를 가리고 새 결제를 멈췄어요. 예약하시려면 "${edit}"을 누르고 연락처를 다시 적어 주세요. 이미 결제하셨다면 예약은 그대로예요.`,
-  en: (edit) => `This screen was left for over 30 minutes, so your details are hidden and new payments are paused. To book, tap "${edit}" and enter your contact details again. If you have already paid, your booking is not affected.`,
-  ja: (edit) => `30分以上操作がなかったため、入力内容を非表示にし、新しいお支払いを止めています。ご予約は「${edit}」を押して連絡先をもう一度ご入力ください。お支払い済みの場合、ご予約に影響はありません。`,
-  zh: (edit) => `页面超过30分钟没有操作，我们已隐藏您填写的信息并暂停新的付款。如需预订，请点击“${edit}”并重新填写联系方式。如果您已付款，预订不受影响。`,
-};
-
 // ─────────────────────────────────────────────────────────
 function PaymentPanel({
-  state, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState, changedAt, onExpire, onTouchedAt,
+  state, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState, changedAt, onExpire, onLeave, onTouchedAt,
 }: {
   state: WizardState;
   /** 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자) — 위저드 Step 5 의 약관 동의 결과 (PayPalBookingButton 으로 전달). */
@@ -232,15 +227,16 @@ function PaymentPanel({
   language: 'ko' | 'en' | 'ja' | 'zh';
   /** PayPal SDK 오류 패널의 재시도 버튼 레이블 (t.planner.paypalRetry). */
   paypalRetryLabel: string;
-  /** cleared = 30분 넘게 비워 손님 정보를 가린 화면에서 돌아감 */
-  onBack: (cleared: boolean) => void;
+  onBack: () => void;
   onPatchState: (patch: Partial<WizardState>) => void;
   changedAt: number;
   onExpire: () => void;
+  onLeave: () => void;
   onTouchedAt: (now: number) => void;
 }) {
   const i18n = getWizardI18n(language);
   const onTouch = useTripExpiry(changedAt, onTouchedAt, onExpire);
+  useTripIdle(changedAt, onLeave, true);
   // 결제 단추(동의 칸·쿠폰·QR 포함)를 손대면 그때부터 다시 24시간 — 결제하는 도중에 화면이 치워지지 않는다.
   const readOnlyClick = useRef<Event | null>(null); // 읽기만 하는 창(취소 규정)을 누른 것
   // FEATURE_CHARTER_WAYPOINTS: 경유지 경로 km + 결제 body 좌표. 무경유/플래그OFF = null(무영향).
@@ -337,14 +333,6 @@ function PaymentPanel({
   // 🔒 플래그 OFF(기본) = 기존 요약 그대로(byte-identical). ON 시에만 인라인 편집/추가 필드 노출.
   const reviewEditOn = isFeatureFlagOn(import.meta.env.VITE_FEATURE_REVIEW_EDIT); // trim 방어 — env 앞 공백/탭 (2026-06-11 사고)
   const [editing, setEditing] = useState<EditFieldSpec | null>(null);
-  // 30분 넘게 비운 결제 화면은 손님이 적은 것(이름·전화·호텔 주소·편명·메모)을 가리고 새 결제를 막는다 — 다음 손님이 앞 손님의 이름과 연락처로 예약하지 않게.
-  //   값과 결제 단추는 남긴다: 이미 돈을 낸 손님의 확인·신고 화면이 그 안에 있다. 새로 결제하려면 "수정"에서 연락처와 동의를 다시 받는다.
-  //   한번 가리면 다시 보여 주지 않는다 — 지금 누르는 사람이 같은 손님인지 알 수 없다.
-  const [covered, setCovered] = useState(false);
-  const cover = useCallback(() => { setCovered(true); setEditing(null); }, []);
-  useTripIdle(changedAt, cover, !covered);
-  const shown = (value: string) => (covered && value !== '-' ? COVERED_VALUE[language] || COVERED_VALUE.en : value);
-  const picked = charterDraft(state, null, 5).state; // 카드로 고른 곳은 가리지 않는다
   const applyEdit = (v: string) => {
     if (!editing) return;
     if (editing.key === 'terminal') {
@@ -404,37 +392,37 @@ function PaymentPanel({
   return (
     <div className="charter-funnel-payment max-w-xl mx-auto py-4"
       onChangeCapture={onTouch} onClick={(e) => { if (isTripButton(e.target) && e.nativeEvent !== readOnlyClick.current) onTouch(); }}>
-      <button onClick={() => onBack(covered)} className="charter-funnel-edit-back inline-flex items-center gap-1.5 text-xs text-white/50 hover:text-white mb-4">
+      <button onClick={onBack} className="charter-funnel-edit-back inline-flex items-center gap-1.5 text-xs text-white/50 hover:text-white mb-4">
         <Pencil className="w-3 h-3" /> {i18n.edit}
       </button>
 
       {/* 요약 박스 */}
       <div className="charter-funnel-payment-summary rounded-xl border border-[#B668FC]/30 bg-[#B668FC]/5 p-4 mb-4 text-sm space-y-1.5">
         <Row label={i18n.payField_service} value={serviceLabel} />
-        <Row label={i18n.payField_origin} value={picked.origin ? originLabel : shown(originLabel)} />
-        <Row label={i18n.payField_destination} value={picked.destinationKey ? destinationLabel : shown(destinationLabel)} />
+        <Row label={i18n.payField_origin} value={originLabel} />
+        <Row label={i18n.payField_destination} value={destinationLabel} />
         <Row label={i18n.payField_vehiclePax} value={`${vehicleLabel} · ${paxWithUnit(state.paxCount, i18n.maxUnit)}`} />
         {/* 2026-06-11 검수 인라인 편집 (🔒 VITE_FEATURE_REVIEW_EDIT OFF=기존 요약 byte-identical). */}
         {reviewEditOn ? (
         <>
         <Row label={i18n.payField_date} value={state.startDate ?? '-'} onEdit={() => setEditing({ key: 'startDate', label: i18n.payField_date, type: 'date', value: state.startDate ?? '' })} />
         <Row label={i18n.payFieldTime} value={state.pickupTime ?? state.startTime ?? '-'} onEdit={() => setEditing({ key: 'pickupTime', label: i18n.payFieldTime, type: 'time', value: state.pickupTime ?? state.startTime ?? '' })} />
-        <Row label={i18n.payFieldName} value={shown(state.customerName || '-')} onEdit={() => setEditing({ key: 'customerName', label: i18n.payFieldName, type: 'text', value: covered ? '' : state.customerName ?? '' })} />
-        <Row label={i18n.payFieldPhone} value={shown(state.customerPhone || '-')} onEdit={() => setEditing({ key: 'customerPhone', label: i18n.payFieldPhone, type: 'tel', value: covered ? '' : state.customerPhone ?? '' })} />
+        <Row label={i18n.payFieldName} value={state.customerName || '-'} onEdit={() => setEditing({ key: 'customerName', label: i18n.payFieldName, type: 'text', value: state.customerName ?? '' })} />
+        <Row label={i18n.payFieldPhone} value={state.customerPhone || '-'} onEdit={() => setEditing({ key: 'customerPhone', label: i18n.payFieldPhone, type: 'tel', value: state.customerPhone ?? '' })} />
         {state.airport && (
           <>
             <Row label={i18n.payField_terminal} value={state.airport.terminal ?? '-'} onEdit={() => setEditing({ key: 'terminal', label: i18n.payField_terminal, type: 'text', value: state.airport?.terminal ?? '' })} />
-            <Row label={i18n.payField_flight} value={shown(state.airport.flightNumber || '-')} onEdit={() => setEditing({ key: 'flightNumber', label: i18n.payField_flight, type: 'text', value: covered ? '' : state.airport?.flightNumber ?? '' })} />
+            <Row label={i18n.payField_flight} value={state.airport.flightNumber ?? '-'} onEdit={() => setEditing({ key: 'flightNumber', label: i18n.payField_flight, type: 'text', value: state.airport?.flightNumber ?? '' })} />
           </>
         )}
-        <Row label={i18n.payFieldNotes} value={shown(state.notes || '-')} onEdit={() => setEditing({ key: 'notes', label: i18n.payFieldNotes, type: 'textarea', value: covered ? '' : state.notes ?? '' })} />
+        <Row label={i18n.payFieldNotes} value={state.notes || '-'} onEdit={() => setEditing({ key: 'notes', label: i18n.payFieldNotes, type: 'textarea', value: state.notes ?? '' })} />
         <p className="charter-funnel-note charter-funnel-note-neutral text-[11px] text-white/45 pt-1 leading-relaxed">{i18n.reviewEditHint}</p>
         </>
         ) : (
         <>
         <Row label={i18n.payField_date} value={`${state.startDate ?? '-'} ${state.pickupTime ?? state.startTime ?? ''}`} />
         {state.airport?.terminal && <Row label={i18n.payField_terminal} value={state.airport.terminal} />}
-        {state.airport?.flightNumber && <Row label={i18n.payField_flight} value={shown(state.airport.flightNumber)} />}
+        {state.airport?.flightNumber && <Row label={i18n.payField_flight} value={state.airport.flightNumber} />}
         </>
         )}
         <div className="charter-funnel-payment-total border-t border-white/10 pt-2 mt-2 flex items-center justify-between">
@@ -457,13 +445,10 @@ function PaymentPanel({
           {STEP5_MISSING_TITLE[language as 'en'] || STEP5_MISSING_TITLE.en}: {STEP5_FIELD_LABEL.terminal[language as 'en'] || STEP5_FIELD_LABEL.terminal.en}
         </p>
       )}
-      {covered && (
-        <p role="status" className="charter-funnel-note text-xs text-amber-300/80 px-1 mb-3">{(COVERED_NOTICE[language] || COVERED_NOTICE.en)(i18n.edit)}</p>
-      )}
       {resolved.payable && resolved.productType && resolved.priceKRW ? (
         <>
         <PayPalBookingButton
-          disabled={terminalMissing || covered}
+          disabled={terminalMissing}
           productType={resolved.productType}
           passengers={resolved.passengers}
           dateStart={state.startDate ?? ''}
@@ -494,6 +479,7 @@ function PaymentPanel({
           bookerLastName={state.customerLastName || ''}
           bookerFirstName={state.customerFirstName || ''}
           bookerEmail={state.customerEmail || ''}
+          onPayerAction={onTouch}
           // 2026-06-30 트립닷컴식 예약정보 — 위저드 Step 5 약관 동의 → capture body 보존 (SMS 인증 제거).
           termsAgreed={consent.termsAgreed}
           marketingConsent={consent.marketingConsent}
@@ -506,7 +492,7 @@ function PaymentPanel({
           options={state.options}
         />
         {/* 2026-06-11 장바구니 담기 (PayPal 옆) — flag OFF=null, estimate/AI플래너 제외. 표시가 무시·booking키로 backend 재계산(P311). */}
-        {cartItem && !terminalMissing && !covered && (
+        {cartItem && !terminalMissing && (
           <CartAddButton
             id={cartItem.id}
             booking={cartItem.booking}
@@ -539,7 +525,7 @@ function PaymentPanel({
             // 추정가는 서버가 customAmountKRW 를 그대로 쓴다 → 클라 표시액 = 서버 산정액.
             expectedUSD={charterUsdFromKrw(estimateKRW)}
             // 미동의면 CTA 비활성 + 주문 생성 요청 자체를 만들지 않는다. 서버도 fail-closed.
-            disabled={!estimateAgreed || terminalMissing || covered}
+            disabled={!estimateAgreed || terminalMissing}
             estimateConsent={{ agreed: estimateAgreed, policyVersion: estimateConsentUpdate?.policyVersion ?? ESTIMATE_POLICY_VERSION }}
             // 2026-12-14 옛 동의 판 거절: 체크를 푼다(옛 글 동의로 다시 못 보내게). 서버가 지금 판·글을 주면 그 글을 상자에
             //   띄우고 그 판으로 보낸다(새로 고침·다시 입력 없음). 못 받으면 버튼이 "다시 시도" = 새로 고침 → 결제 단계로 갈 때
@@ -566,6 +552,7 @@ function PaymentPanel({
             bookerLastName={state.customerLastName || ''}
             bookerFirstName={state.customerFirstName || ''}
             bookerEmail={state.customerEmail || ''}
+            onPayerAction={onTouch}
             // 2026-06-30 트립닷컴식 예약정보 — 위저드 Step 5 약관 동의 → capture body 보존 (SMS 인증 제거).
             termsAgreed={consent.termsAgreed}
             marketingConsent={consent.marketingConsent}

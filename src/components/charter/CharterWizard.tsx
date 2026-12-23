@@ -36,7 +36,7 @@ import {
   clearOwnSnapshot,
   ownSnapshot,
 } from '@/hooks/useWizardPersistence';
-import type { OwnSnapshot, WizardSnapshot } from '@/hooks/useWizardPersistence';
+import type { WizardSnapshot } from '@/hooks/useWizardPersistence';
 import { isTripButton, useTripExpiry, useTripIdle } from '@/lib/tripExpiry';
 import { ResumeWizardModal } from '@/components/ResumeWizardModal';
 import { VEHICLE_TYPES } from '@/data/charterPricing';
@@ -62,9 +62,11 @@ type CharterWizardProps = {
   //   안 넣고 — 매 결제마다 재동의 — onComplete 두 번째 인자로 결제 패널에 전달. 미전달=하위호환.
   onComplete?: (state: WizardState, consent?: { termsAgreed: boolean; marketingConsent: boolean; guardian?: GuardianConsent | null }, manualKm?: number | null, changedAt?: number) => void;
   /** 결제 화면에서 "수정"으로 돌아왔다 — 저장본과 같은 꼴(연락처·주소를 뺀 여정). 이어서 할지 묻지 않고 그 단계로 연다. */
-  returning?: (WizardSnapshot<CharterSnapshotValues> & { /** 30분 넘게 비워 손님 정보를 치운 화면 */ cleared?: boolean }) | null;
+  returning?: WizardSnapshot<CharterSnapshotValues> | null;
   /** 24시간이 지나 처음 화면으로 돌아갈 때. 페이지가 들고 있는 같은 여정(returning)도 이때 버린다. */
   onExpire?: () => void;
+  /** 결제 화면을 30분 넘게 비워 이 화면으로 새로 열었다 → 까닭과, 이미 결제한 손님이 할 일을 알린다. */
+  leftPayment?: boolean;
   language?: 'ko' | 'en' | 'ja' | 'zh';
 };
 
@@ -206,27 +208,31 @@ function loadCharterSnapshot() {
 
 /** 기한이 지나면 위저드를 통째로 새로 연다 — 고른 것·연락처·동의·이어하기 창이 모두 처음으로 돌아간다. */
 export function CharterWizard({ onExpire, ...props }: CharterWizardProps) {
-  const [visit, setVisit] = useState<{ n: number; returning?: CharterWizardProps['returning']; left?: LeftScreen }>({ n: 0, returning: props.returning });
-  const startOver = useCallback(() => { onExpire?.(); setVisit(({ n }) => ({ n: n + 1 })); }, [onExpire]);
-  // 30분 넘게 비운 화면도 새로 연다. 결제 화면의 "수정"과 같은 길이라 여정만 남고 연락처·주소·동의는 다시 받는다.
-  const leave = useCallback((back: NonNullable<CharterWizardProps['returning']>, own: LeftScreen['own']) => {
-    setVisit(({ n }) => ({ n: n + 1, returning: { ...back, cleared: true }, left: { own } }));
-  }, []);
-  return <WizardVisit key={visit.n} {...props} returning={visit.returning} left={visit.left} onLeave={leave} onExpire={startOver} />;
+  const [visit, setVisit] = useState({ n: 0, left: false });
+  const startOver = useCallback(() => { onExpire?.(); setVisit(({ n }) => ({ n: n + 1, left: false })); }, [onExpire]);
+  // 30분 넘게 비운 화면도 똑같이 새로 연다. 이 기기에 저장된 여정(연락처·주소 없음)이 있으면 이어서 할지 다시 묻는다.
+  const leave = useCallback(() => { onExpire?.(); setVisit(({ n }) => ({ n: n + 1, left: true })); }, [onExpire]);
+  return (
+    <WizardVisit key={visit.n} {...props} returning={visit.n ? null : props.returning} leftPayment={!visit.n && props.leftPayment}
+      left={visit.left} onExpire={startOver} onLeave={leave} />
+  );
 }
 
-/** 자리를 비워 손님 정보를 치운 화면은 이 탭이 쓰던 저장본(own)을 이어받는다. */
-interface LeftScreen { own: { current: OwnSnapshot } }
-
 const LEFT_NOTICE: Record<string, string> = {
-  ko: '화면을 30분 넘게 비워 두셔서 연락처와 직접 찾은 주소를 지웠어요. 고른 일정은 그대로예요. 지운 칸만 다시 적어 주세요.',
-  en: 'This screen was left for over 30 minutes, so we cleared the contact details and any address you searched for. Your trip choices are still here. Please fill in the cleared fields again.',
-  ja: '30分以上操作がなかったため、連絡先と検索した住所を消しました。選んだ日程はそのままです。消えた項目だけもう一度ご入力ください。',
-  zh: '页面超过30分钟没有操作，我们已清除联系方式和您搜索的地址。已选的行程仍然保留，请重新填写被清除的内容。',
+  ko: '화면을 30분 넘게 비워 두셔서, 적으신 정보가 다른 분께 보이지 않게 처음부터 새로 열었어요.',
+  en: 'This screen was left for over 30 minutes, so we started over to keep your details private.',
+  ja: '30分以上操作がなかったため、入力内容がほかの方に見えないよう、最初から開き直しました。',
+  zh: '页面超过30分钟没有操作，为保护您填写的信息，我们已重新开始。',
+};
+const LEFT_PAYMENT_NOTICE: Record<string, string> = {
+  ko: '이미 결제하셨다면 다시 결제하지 마세요. 확인 메일이 오지 않았거나, QR로 송금하고 아직 알리지 못하셨다면 연락 주세요:',
+  en: 'If you already paid, please do not pay again. If no confirmation email arrived, or you sent a QR transfer and have not reported it yet, contact us:',
+  ja: 'すでにお支払い済みの場合は、もう一度お支払いしないでください。確認メールが届かない場合や、QRで送金してまだご連絡いただいていない場合はこちらへ:',
+  zh: '如果您已付款，请不要再次付款。如果没有收到确认邮件，或已通过二维码转账但尚未告知我们，请联系：',
 };
 
-function WizardVisit({ initialState, onComplete, returning = null, language = 'en', onExpire, left, onLeave }: CharterWizardProps & {
-  onExpire: () => void; left?: LeftScreen; onLeave: (back: NonNullable<CharterWizardProps['returning']>, own: LeftScreen['own']) => void;
+function WizardVisit({ initialState, onComplete, returning = null, language = 'en', onExpire, onLeave, left = false, leftPayment = false }: CharterWizardProps & {
+  onExpire: () => void; onLeave: () => void; left?: boolean;
 }) {
   // 2026-05-10 (B9-35 잔여): 마운트 시 24h 이내 미완 snapshot 있으면 modal 노출.
   // initialState (caller 가 명시 prefill) 이 있으면 snapshot 무시 — caller intent 우선.
@@ -282,20 +288,18 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   // 2026-06-11 가입 프로필 prefill — customerName/customerPhone 빈 필드만 (메신저는 프로필 미수집 → 무변경).
   // resume 결정 전(resumeOpen)엔 주입 안 함(snapshot 복원 충돌 방지) + 마운트당 1회 + fill-only-empty(사용자/snapshot 안 덮음).
   const { profile: prefillProfile } = useUserProfile();
-  // 자리를 비워 치운 화면은 다시 채우지 않는다 — 로그인한 앞 손님의 이름과 번호가 다음 손님에게 보인다. 새로 적은 번호도 그 계정에 저장하지 않는다.
-  const cleared = !!returning && !!returning.cleared;
   const profilePrefilled = useRef(false);
   useEffect(() => {
-    if (cleared || profilePrefilled.current || !prefillProfile || resumeOpen) return;
+    if (profilePrefilled.current || !prefillProfile || resumeOpen) return;
     profilePrefilled.current = true; // 프로필 도착 + resume 결정 후 1회만 (critique #4)
     setState((prev) => mergeProfileDefaults(prev, {
       customerName: prefillProfile.name || prefillProfile.nickname,
       customerPhone: normalizeProfilePhone(prefillProfile.phone, prefillProfile.countryCode),
     }, ['customerName', 'customerPhone']));
-  }, [prefillProfile, resumeOpen, cleared]);
+  }, [prefillProfile, resumeOpen]);
 
   // 2026-07-26: 위 prefill 이 읽는 값을 쓰는 코드가 없어 매 예약마다 재입력이었다 → 저장 배선.
-  useProfileContactSync(cleared ? null : state.customerPhone);
+  useProfileContactSync(state.customerPhone);
 
   // 2026-12-23: 손님이 뭔가 고르거나 다음 단계로 간 뒤부터 저장한다. 한 번 시작하면 고른 것을 다시 지워도
   //   계속 저장한다 — 지우기 전 저장본이 남아 다음에 창으로 뜨지 않게.
@@ -309,13 +313,13 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   }, [state, manualKm, currentStep, stopsRemoved]);
   // 이 화면이 이어받거나 쓴 저장본 — 다른 탭에서 나중에 고른 일정을 덮거나 지우지 않게.
   //   "수정"으로 돌아왔을 때 저장본 자리는 결제로 넘어가며 비웠거나 다른 탭의 것이다(raw: '') → 손님이 여정을 바꿔야 다시 쓴다.
-  const [own] = useState(() => left?.own || ({ current: { ...ownSnapshot('charter', draft.values, !!resumable), ...(returning ? { raw: '' } : {}) } }));
+  const [own] = useState(() => ({ current: { ...ownSnapshot('charter', draft.values, !!resumable), ...(returning ? { raw: '' } : {}) } }));
   // 손님이 단계 안의 칸이나 단추를 마지막으로 손댄 때 — 저장 시각도 이것이다. 이어서 하기, 단계 이동, 결제 화면에서 돌아오기, 프로필·조회가 채운 값으로는
   //   늘어나지 않는다. 24시간이 지나면 열어 둔 화면도 처음으로 돌린다.
   const [touchedAt, setTouchedAt] = useState(() => (returning ? returning.ts : resumable ? resumable.ts : Date.now()));
   const touch = useTripExpiry(touchedAt, setTouchedAt, onExpire);
-  useTripIdle(touchedAt, () => onLeave({ values: draft.values, step: Math.min(5, draft.step), ts: touchedAt }, own),
-    !resumeOpen && hasGuestDetails(state));
+  useTripIdle(touchedAt, onLeave, !resumeOpen && hasGuestDetails(state));
+  const [openedStep, setOpenedStep] = useState(1); // 새로 연 까닭은 손님이 처음 보는 단계에만 적는다
   useWizardPersistence<CharterSnapshotValues>('charter', draft.values, draft.step, started && !resumeOpen, touchedAt, own);
 
   // Resume modal summary — origin → service → destination · pax 압축. snapshot 의 핵심만.
@@ -354,6 +358,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
     const initialSnapStep = snap.step || 1;
     const step = Math.max(1, Math.min(5, initialSnapStep));
     setCurrentStep(step);
+    setOpenedStep(step);
     setTouchedAt(snap.ts);
     own.current = ownSnapshot('charter', snap.values, true);
     setResumeOpen(false);
@@ -583,9 +588,10 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
               )}
             </div>
 
-            {cleared && returning && currentStep === Math.min(5, returning.step) && (
+            {(left || leftPayment) && currentStep === openedStep && (
               <p role="status" className="charter-funnel-note mb-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-[13px] text-white/70">
                 {LEFT_NOTICE[language] || LEFT_NOTICE.en}
+                {leftPayment && <> {LEFT_PAYMENT_NOTICE[language] || LEFT_PAYMENT_NOTICE.en} <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="underline">WhatsApp</a></>}
               </p>
             )}
             {currentStep === 1 && <Step1Origin      state={state} patch={patch} language={language} />}

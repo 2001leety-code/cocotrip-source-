@@ -46,8 +46,6 @@ interface Props {
   bookingRef?: string;
   qrShown?: boolean;
   onQrShown?: (bookingRef: string) => void;
-  /** 새 결제를 받지 않는 화면(결제 단추의 disabled) — QR 과 결제 링크, 적어 둔 연락처를 치운다. 이미 송금한 손님이 신고하는 칸은 남긴다. */
-  closed?: boolean;
 }
 
 const isAiPlannerFull = (productType: string) => productType.toLowerCase().replace(/-/g, '_') === 'ai_planner_full';
@@ -214,7 +212,7 @@ export function PayPalQrPanel({
   itineraryData, airport,
   onPaymentReported, onBack,
   customerEmail = '', customerPhone = '', plannerInput,
-  bookingRef: sessionBookingRef, qrShown = false, onQrShown, closed = false,
+  bookingRef: sessionBookingRef, qrShown = false, onQrShown,
 }: Props) {
   const { language, t } = useLanguage();
   const lang = (['ko', 'en', 'ja', 'zh'].includes(language) ? language : 'en') as 'ko' | 'en' | 'ja' | 'zh';
@@ -224,8 +222,6 @@ export function PayPalQrPanel({
   const [bookingRef] = useState(() => sessionBookingRef || generateBookingRef());
   const [email, setEmail] = useState(customerEmail || user?.email || '');
   const [phone, setPhone] = useState(customerPhone);
-  const [wasClosed, setWasClosed] = useState(closed);
-  if (wasClosed !== closed) { setWasClosed(closed); if (closed) { setEmail(''); setPhone(''); } }
   const [submitting, setSubmitting] = useState(false);
   const [reported, setReported] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -427,7 +423,7 @@ export function PayPalQrPanel({
         <p className="text-sm font-bold text-white customer-paypal-qr-step">{L.step1Title}</p>
 
         {/* QR 코드 */}
-        {closed ? null : qrDataUrl ? (
+        {qrDataUrl ? (
           <div className="flex flex-col items-center bg-white rounded-2xl p-4">
             <img src={qrDataUrl} alt="PayPal QR" className="w-56 h-56" />
             <p className="text-[11px] text-gray-600 mt-2 text-center">{L.scanHint}</p>
@@ -466,7 +462,7 @@ export function PayPalQrPanel({
         </div>
 
         {/* QR 안 되면 직접 링크 */}
-        {!closed && <a
+        <a
           href={paypalUrl}
           target="_blank"
           rel="noopener noreferrer"
@@ -474,7 +470,7 @@ export function PayPalQrPanel({
         >
           <ExternalLink className="w-3 h-3" />
           {L.openLink}
-        </a>}
+        </a>
       </div>
 
       {/* Step 2: 결제 완료 신고 */}

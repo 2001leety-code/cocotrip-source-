@@ -8,7 +8,6 @@ const fixture = vi.hoisted(() => {
   const step2Promise = new Promise<void>((resolve) => { releaseStep2 = resolve; });
   return {
     snapshot: null as unknown,
-    profile: null as unknown,
     step2Pending: true,
     step2Promise,
     releaseStep2: () => releaseStep2(),
@@ -25,10 +24,11 @@ vi.mock('@/hooks/useQuoteCalculator', () => ({
 }));
 vi.mock('@/lib/charterRouteKm', () => ({ useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }) }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
-vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => ({ profile: fixture.profile }) }));
+vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => ({ profile: null }) }));
 vi.mock('@/hooks/useProfileContactSync', () => ({ useProfileContactSync: vi.fn() }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: vi.fn() }));
+vi.mock('@/lib/profilePrefill', () => ({ mergeProfileDefaults: (state: unknown) => state, normalizeProfilePhone: (phone: string) => phone }));
 vi.mock('../../src/components/charter/useCharterFunnelTracking', () => ({ useCharterFunnelTracking: vi.fn() }));
 vi.mock('@/hooks/useWizardPersistence', () => ({
   loadWizardSnapshot: () => fixture.snapshot,
@@ -172,64 +172,6 @@ describe('CharterWizard deferred steps', () => {
       expect.any(Number), // 마지막으로 값을 바꾼 때 — 결제 화면도 24시간을 이어 센다
     );
   });
-  // Astra aa15b43d: 견적 화면에 앉아 있다 자리를 뜨면, 다음 손님이 "이전"을 눌러 앞 손님의 연락처를 봤다.
-  it('견적 화면을 30분 넘게 비우면 여정만 남기고 5단계로 돌아가 연락처와 동의를 다시 받는다', async () => {
-    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
-    try {
-      fixture.snapshot = {
-        values: { state: { origin: 'SEL_METRO', service: 'day_tour', destinationKey: 'seoul-central', startDate: '2099-09-01', pickupTime: '09:00', paxCount: 2, vehicle: 'staria' }, manualKm: null },
-        step: 5, ts: Date.now(),
-      };
-      const onComplete = vi.fn();
-      renderWizard({ onComplete });
-      fireEvent.click(screen.getByRole('button', { name: 'Continue saved charter' }));
-      await fillContact();
-      fireEvent.click(screen.getByRole('button', { name: 'Agree to terms' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-      expect(await screen.findByText('Step 6 quote')).toBeTruthy();
-
-      act(() => { vi.advanceTimersByTime(29 * 60_000); });
-      expect(screen.getByText('Step 6 quote')).toBeTruthy();
-      act(() => { vi.advanceTimersByTime(2 * 60_000); });
-      expect(await screen.findByText('Step 5 guest:')).toBeTruthy();
-      expect(document.body.textContent).not.toContain('Fixture');
-      expect(screen.getByText(/left for over 30 minutes/)).toBeTruthy();
-      expect(screen.queryByRole('button', { name: 'Continue saved charter' })).toBeNull();
-      expect(screen.getByRole('button', { name: 'Agree to terms' }).getAttribute('aria-pressed')).toBe('false');
-
-      // 다시 적으면 고른 여정 그대로 결제까지 간다.
-      await fillContact();
-      fireEvent.click(screen.getByRole('button', { name: 'Agree to terms' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-      fireEvent.click(await screen.findByRole('button', { name: 'Proceed to Pay' }));
-      expect(onComplete.mock.calls[0][0]).toMatchObject({ customerName: 'Fixture Guest', origin: 'SEL_METRO', destinationKey: 'seoul-central', startDate: '2099-09-01' });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-  // Astra 776cdbad: 로그인한 손님이면 치운 이름과 번호를 프로필이 곧바로 다시 채우고, 30분 검사도 꺼졌다.
-  it('로그인한 손님의 화면도 치운 뒤에는 프로필로 다시 채우지 않고, 어제 저장한 여정을 이어 온 손님은 채워 준다', async () => {
-    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
-    try {
-      fixture.profile = { name: 'Profile Guest', phone: '+821000000000' };
-      fixture.snapshot = {
-        values: { state: { origin: 'SEL_METRO', service: 'day_tour', destinationKey: 'seoul-central', startDate: '2099-09-01', pickupTime: '09:00', paxCount: 2, vehicle: 'staria' }, manualKm: null },
-        step: 5, ts: Date.now() - 10 * 60 * 60_000,
-      };
-      renderWizard();
-      fireEvent.click(screen.getByRole('button', { name: 'Continue saved charter' }));
-      expect(await screen.findByText('Step 5 guest: Profile Guest')).toBeTruthy();
-      act(() => { vi.advanceTimersByTime(29 * 60_000); });
-      expect(screen.getByText('Step 5 guest: Profile Guest')).toBeTruthy();
-      act(() => { vi.advanceTimersByTime(2 * 60_000); });
-      expect(await screen.findByText('Step 5 guest:')).toBeTruthy();
-      expect(screen.getByText(/left for over 30 minutes/)).toBeTruthy();
-      expect(document.body.textContent).not.toContain('Profile Guest');
-    } finally {
-      fixture.profile = null;
-      vi.useRealTimers();
-    }
-  });
   it.each([
     ['ICN', 'T1', true],
     ['ICN', undefined, false],
@@ -341,5 +283,63 @@ describe('CharterWizard resume summary', () => {
     expect(summary.split(' · ').length).toBe(4);
     expect(summary).toContain(serviceName); // the language's own name, not another language's
 
+  });
+});
+
+// Astra aa15b43d·d4c9052b: 연락처를 적고 자리를 뜨면, 다음 손님이 "이전"을 눌러 앞 손님의 연락처를 봤다.
+describe('연락처가 있는 화면을 30분 넘게 비우면 처음부터 새로 연다', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] }); });
+  afterEach(() => { cleanup(); vi.useRealTimers(); });
+  const pass = (minutes: number) => act(() => { vi.advanceTimersByTime(minutes * 60_000); });
+  const saved = (hoursAgo: number) => ({
+    values: { state: { origin: 'SEL_METRO', service: 'day_tour', destinationKey: 'seoul-central', startDate: '2099-09-01', pickupTime: '09:00', paxCount: 2, vehicle: 'staria' }, manualKm: null },
+    step: 5, ts: Date.now() - hoursAgo * 60 * 60_000,
+  });
+  const resume = () => fireEvent.click(screen.getByRole('button', { name: 'Continue saved charter' }));
+
+  it('견적 화면에서 자리를 뜨면 연락처와 동의가 사라지고, 저장된 여정은 이어서 할지 다시 묻는다', async () => {
+    fixture.snapshot = saved(10); // 어제 고른 여정을 방금 이어 온 손님도 적은 때부터 30분이다
+    const onExpire = vi.fn();
+    const onComplete = vi.fn();
+    renderWizard({ onExpire, onComplete });
+    pass(60); // 이어서 할지 묻는 창은 손님 정보가 없어 그대로 둔다
+    resume();
+    await fillContact();
+    fireEvent.click(screen.getByRole('button', { name: 'Agree to terms' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Step 6 quote')).toBeTruthy();
+    pass(29);
+    expect(screen.getByText('Step 6 quote')).toBeTruthy();
+    expect(onExpire).not.toHaveBeenCalled();
+    pass(2);
+    expect(screen.queryByText('Step 6 quote')).toBeNull();
+    expect(onExpire).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).not.toContain('Fixture');
+    expect(screen.getByText(/left for over 30 minutes/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain('please do not pay again');
+
+    resume();
+    expect(await screen.findByText('Step 5 guest:')).toBeTruthy();
+    expect(screen.getByText(/left for over 30 minutes/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Agree to terms' }).getAttribute('aria-pressed')).toBe('false');
+    await fillContact();
+    fireEvent.click(screen.getByRole('button', { name: 'Agree to terms' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Proceed to Pay' }));
+    expect(onComplete.mock.calls[0][0]).toMatchObject({ customerName: 'Fixture Guest', origin: 'SEL_METRO', destinationKey: 'seoul-central', startDate: '2099-09-01' });
+  });
+
+  it('고르기만 하고 연락처를 적지 않은 화면은 오래 두어도 그대로다', () => {
+    renderWizard();
+    fireEvent.click(screen.getByRole('button', { name: 'Set origin' }));
+    pass(120);
+    expect(screen.getByText('ICN')).toBeTruthy();
+    expect(screen.queryByText(/left for over 30 minutes/)).toBeNull();
+  });
+
+  it('결제 화면에서 넘어왔으면 다시 결제하지 말라고 알리고 연락할 곳을 준다', () => {
+    renderWizard({ leftPayment: true });
+    expect(screen.getByText(/please do not pay again/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'WhatsApp' }).getAttribute('href')).toBe('https://wa.me/821087140611');
   });
 });

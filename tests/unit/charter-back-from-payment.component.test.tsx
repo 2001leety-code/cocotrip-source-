@@ -252,7 +252,7 @@ describe('결제 화면에서 "수정"', () => {
     const page = readFileSync('src/pages/CharterNewPage.tsx', 'utf8');
     expect(page).toMatch(/returning=\{returning\}\s*onExpire=\{onExpire\}\s*onComplete=\{\(state, c, km, at\) => \{\s*setCompletedState\(state\);\s*setManualKm\(km \|\| null\);\s*setChangedAt\(at \|\| Date\.now\(\)\);/);
     expect(page).toMatch(/useTripExpiry\(changedAt, onTouchedAt, onExpire\)/);
-    expect(page).toMatch(/onBack=\{\(cleared\) => \{\s*const \{ step, \.\.\.values \} = charterDraft\(completedState, manualKm, 5\);\s*setReturning\(\{ values, step, ts: changedAt, cleared \}\);/);
+    expect(page).toMatch(/onBack=\{\(\) => \{\s*const \{ step, \.\.\.values \} = charterDraft\(completedState, manualKm, 5\);\s*setReturning\(\{ values, step, ts: changedAt \}\);/);
   });
 });
 
