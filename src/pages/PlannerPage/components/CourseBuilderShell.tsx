@@ -337,12 +337,12 @@ export function CourseBuilderShell() {
     resetAddForm();
   };
 
-  // 자동완성에서 장소 선택 → 좌표까지 저장 (지도 동선 가능). 주소는 memo 로 보존.
+  // 자동완성에서 장소 선택 → 좌표까지 저장 (지도 동선 가능). 주소는 손님 메모 뒤에 붙여 보존.
   const handlePickPlace = (p: CoursePlacePick) => {
     fireStarted('place_search');
     cb.addStop(cb.activeDay, {
       title: p.title, time: newTime, category: newCat,
-      memo: p.address || newMemo,
+      memo: [newMemo.trim(), p.address].filter(Boolean).join(' · '), // 2026-12-23: 먼저 적은 메모를 주소가 덮던 것
       ...(typeof p.lat === 'number' ? { lat: p.lat } : {}),
       ...(typeof p.lng === 'number' ? { lng: p.lng } : {}),
       ...buildTimeFields(), ...buildStayField(),

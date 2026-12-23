@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import type { WizardState, VehicleType } from './types';
 import { authFetch } from '@/lib/authFetch';
+import { charterPickupPlace } from './charterCartItem';
 
 type Lang = 'ko' | 'en' | 'ja' | 'zh';
 
@@ -130,7 +131,7 @@ export function InquiryForm({ vehicle, state, language }: Props) {
   const prefillPax = state.paxCount ?? 2;
 
   const [name, setName] = useState(prefillName);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(state.customerEmail || ''); // 2026-12-23: 5단계에서 적은 이메일을 또 묻지 않는다
   const [phone, setPhone] = useState(prefillPhone);
   const [eventDate, setEventDate] = useState(prefillDate);
   const [pax, setPax] = useState<number>(prefillPax);
@@ -163,10 +164,15 @@ export function InquiryForm({ vehicle, state, language }: Props) {
           language: lang,
           // 위저드 컨텍스트 첨부 — 추후 admin 추적/통계용.
           wizardSnapshot: {
-            origin: state.origin ?? state.originCustom ?? null,
+            // 2026-12-23: 직접 입력한 출발지는 'CUSTOM' 대신 적은 주소(결제·장바구니와 같은 함수).
+            origin: charterPickupPlace(state) || null,
             service: state.service ?? null,
             destinationKey: state.destinationKey ?? null,
-            destinationCustom: state.destinationCustom ?? null,
+            destinationCustom: state.destinationCustom || null,
+            pickupTime: state.pickupTime || state.startTime || null,
+            endDate: state.service === 'multi_day' ? state.endDate || null : null,
+            address: state.meetingPlace || null,
+            messenger: state.customerMessenger || null,
           },
         }),
       });

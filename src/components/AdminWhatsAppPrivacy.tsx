@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import type { Language } from '@/i18n';
-import { isWhatsAppPrivacyOverview, whatsappSupportCopy, type WhatsAppPrivacyAction, type WhatsAppPrivacyOverview } from '@/lib/whatsappSupportCopy';
+import { isWhatsAppPrivacyOverview, isWhatsAppSender, whatsappSupportCopy, type WhatsAppPrivacyAction, type WhatsAppPrivacyOverview } from '@/lib/whatsappSupportCopy';
 
 interface Props { language: Language; previewMode?: boolean; previewData?: WhatsAppPrivacyOverview }
 type Account = { uid: string; getIdToken: () => Promise<string> } | null;
@@ -93,7 +93,7 @@ function PrivacyContent({ language, previewMode = false, previewData, account }:
 
   async function change(action: WhatsAppPrivacyAction, target: string, trigger: HTMLElement | null) {
     if (!canChange || request.current) return;
-    if (!/^[1-9]\d{0,19}$/.test(target)) { setNotice('invalidSender'); return; }
+    if (!isWhatsAppSender(target)) { setNotice('invalidSender'); return; }
     const controller = new AbortController(); request.current = controller;
     const timer = window.setTimeout(() => controller.abort(), 10_000);
     setBusy('change'); setNotice(null);
@@ -142,7 +142,7 @@ function PrivacyContent({ language, previewMode = false, previewData, account }:
           <label htmlFor={senderId} className="text-sm font-semibold">{copy.sender}</label>
           <p id={`${senderId}-help`} className="mt-1 text-xs leading-6 text-slate-300">{copy.senderHelp}</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <input id={senderId} aria-describedby={`${senderId}-help`} type="tel" inputMode="numeric" autoComplete="off" maxLength={20} value={sender} onChange={event => setSender(event.target.value)} disabled={!canChange}
+            <input id={senderId} aria-describedby={`${senderId}-help`} type="text" autoComplete="off" spellCheck={false} maxLength={131} value={sender} onChange={event => setSender(event.target.value)} disabled={!canChange}
               className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/20 bg-[#111318] px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-50" />
             <button type="submit" className={buttonClass} disabled={!canChange || !sender}>{copy.block}</button>
           </div>
