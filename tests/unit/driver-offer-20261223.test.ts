@@ -422,11 +422,36 @@ describe('기사님께 가는 운행 정보', () => {
 
   it('편명 칸에 적힌 결제금액은 편명으로 나가지 않고, 진짜 편명은 나간다', () => {
     const flight = (flightNumber: string) => details({ memo: '', airport: { flightNumber } });
-    for (const money of ['654321', '6543', 'USD 451', 'KRW6543', 'THB 1200', 'W6543']) {
+    for (const money of ['654321', '6543', 'USD 451', 'KRW6543', 'THB 1200', 'AED 451', 'USD451.26', 'W6543']) {
       expect(flight(money).flight).toBe('');
       expect(flight(money).notes).toEqual([NOTE]);
     }
-    for (const code of ['KE123', '7C 1102', '5J188', 'OZ521', 'KAL 85', 'D7506']) expect(flight(code).flight).toBe(code);
+    for (const code of ['KE123', 'ke 85', '7C 1102', '5J188', 'OZ521', 'KAL 85', 'D7506', 'NH867', 'CA 123', 'EK322', 'TW 9101A']) expect(flight(code).flight).toBe(code.toUpperCase());
+  });
+
+  it('기사님께 나가는 어느 칸에 적혀 있어도 손님이 낸 금액은 나가지 않는다', () => {
+    const paid = ['USD451.26', '$451', '451.26', '654321', '654,321', '₩654,321', '654321원', '65만원', 'AED 451', 'KRW 654321', '451dollars'];
+    for (const money of paid) {
+      const everywhere = {
+        memo: `Name: HONG ${money} | Messenger: LINE: ${money} | Pickup address: Fake Hotel ${money} | Drop-off address: ${money} | Flight: ${money} | Terminal: ${money} | Phone: ${money}`,
+        bookerName: `HONG ${money}`, customerPhone: money, pickupLocation: `Fake Hotel (${money})`, dropoffLocation: `Fake Resort ${money}`, hotelAddress: `Fake ${money}`,
+        flightNumber: money, terminal: money, airport: { flightNumber: money, terminal: money }, options: [money], dispatchMemo: money,
+      };
+      for (const productType of ['airport_transfer', 'charter_day', 'charter_transfer', 'multi_day']) {
+        const seen = JSON.stringify([details({ ...everywhere, productType }), offerSummary({ ...BOOKING, ...everywhere, productType })]);
+        for (const part of ['451', '654', '65만']) expect([money, productType, seen.includes(part)]).toEqual([money, productType, false]);
+      }
+    }
+    // 가린 칸은 말없이 비지 않는다
+    const d = details({ memo: 'Messenger: LINE: USD451.26', pickupLocation: 'Fake Hotel $451' });
+    expect([d.messenger, d.pickup, d.missing, d.notes]).toEqual(['LINE', '', ['타는 곳 주소'], [NOTE]]);
+    expect(details({ amountUSD: 92, memo: '', pickupLocation: 'Fake Hotel 92.00' }).pickup).toBe('');
+    // 금액이 아닌 숫자는 그대로 보인다
+    const real = details({ memo: 'Messenger: LINE: hong451', pickupLocation: '가짜호텔 12층, 서울 중구 명동길 74', dropoffLocation: 'Won Hotel, 27 Yeonsero' });
+    for (const place of ['어린이대공원 정문 123', 'Suwon 12, Paldal-gu', '서울 용산구 원효로 12', '12 Won-ro, Seoul', '노원 3단지 451동', 'Lotte Hotel, 451 Teheran-ro', '서울 중구 만리재로 27']) {
+      expect(details({ memo: '', pickupLocation: place }).pickup).toBe(place);
+    }
+    expect([real.messenger, real.pickup, real.dropoff]).toEqual(['LINE: hong451', '가짜호텔 12층, 서울 중구 명동길 74', 'Won Hotel, 27 Yeonsero']);
   });
 
   it('운행에 필요한 것은 정해진 꼴로 보인다', () => {

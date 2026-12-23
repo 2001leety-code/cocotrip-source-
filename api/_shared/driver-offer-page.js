@@ -63,12 +63,12 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offse
 (function(){
 'use strict';
 var view=document.getElementById('view'),busy=false,timer=0,last=null,turn=0,leftText=null,typed='';
-var closeAt=0,okAt=0,STALE=600000;
-// 본인 휴대폰 번호. 한 번 맞으면 이 폰에 이름과 함께 적어 두고, 같은 기사님 링크에서만 저절로 채운다(다른 분의 링크에는 채우지 않는다).
+var closeAt=0,okAt=0,STALE=600000,KEEP=30*86400000;
+// 본인 휴대폰 번호. 한 번 맞으면 이 폰에 이름과 함께 적어 두고, 같은 기사님 링크에서만 저절로 채운다(다른 분의 링크에는 채우지 않는다). 30일 동안 안 쓰면 지운다.
 function myPhone(name,value){
   try{
-    if(value)localStorage.setItem('cocotrip_driver_phone',JSON.stringify({name:name,phone:value}));
-    else{var saved=JSON.parse(localStorage.getItem('cocotrip_driver_phone')||'{}');return saved.name===name&&saved.phone||'';}
+    if(value)localStorage.setItem('cocotrip_driver_phone',JSON.stringify({name:name,phone:value,at:Date.now()}));
+    else{var saved=JSON.parse(localStorage.getItem('cocotrip_driver_phone')||'{}');if(!(Date.now()-saved.at<KEEP)){localStorage.removeItem('cocotrip_driver_phone');return '';}return saved.name===name&&saved.phone||'';}
   }catch(e){}
   return '';
 }
@@ -144,13 +144,13 @@ function phoneBox(name){
 function live(){return !!last&&(last.state==='open'||last.state==='accepted'||last.state==='covered');}
 // 손님 정보를 언제까지 보일지는 통신이 끊겨도 이 화면이 지킨다: 열람 기한이 지나면 닫고, 10분 넘게 서버에 확인하지 못하면 가린다.
 function guard(){
-  if(!last||last.state!=='accepted'||busy)return;
+  if(!last||last.state!=='accepted')return;
   if(Date.now()>=closeAt)render({state:'ended'});
   else if(Date.now()-okAt>=STALE)render({state:'covered'});
 }
 function again(){
   clearTimeout(timer);guard();if(!live())return;
-  var wait=last.state==='open'?Math.min(last.msLeft+500,60000):last.state==='accepted'?Math.max(500,Math.min(60000,closeAt-Date.now(),okAt+STALE-Date.now())):60000;
+  var wait=last.state==='open'?Math.min(last.msLeft+500,60000):60000;
   timer=setTimeout(function(){guard();if(document.hidden)again();else if(live())send('view',true);},wait);
 }
 // 닫아 두었던 화면을 다시 열 때: 오래됐으면 먼저 가리고 확인한다
@@ -239,6 +239,7 @@ function send(what,quiet){
 window.addEventListener('hashchange',function(){token=read();memory='';last=null;busy=false;typed='';turn++;send('view');});
 document.addEventListener('visibilitychange',resume);
 window.addEventListener('pageshow',function(e){if(e.persisted)resume();});
+setInterval(guard,1000); // 서버의 답을 기다리는 동안에도 제때 가린다
 send('view');
 })();
 </script>

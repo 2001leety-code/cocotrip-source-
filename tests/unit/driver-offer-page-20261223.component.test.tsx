@@ -56,6 +56,12 @@ it('번호를 적고 수락하면 확정 화면이 나오고, 다음 배차에�
   expect(view().textContent).toContain('배차가 확정됐어요');
   await open(OPEN);
   expect((document.getElementById('phone') as HTMLInputElement).value).toBe('01000001111');
+  // 30일 동안 안 쓰면 폰에서 지운다
+  vi.setSystemTime(Date.now() + 31 * 86_400_000);
+  await open(OPEN);
+  expect((document.getElementById('phone') as HTMLInputElement).value).toBe('');
+  expect(localStorage.getItem('cocotrip_driver_phone')).toBe(null);
+  localStorage.setItem('cocotrip_driver_phone', JSON.stringify({ name: '김가짜', phone: '01000001111', at: Date.now() }));
   // 다른 기사님께 온 링크에는 채우지 않는다
   await open({ ...OPEN, driverName: '이가짜' });
   expect((document.getElementById('phone') as HTMLInputElement).value).toBe('');
@@ -100,6 +106,14 @@ it('10분 넘게 확인하지 못하면 손님 정보를 가리고, 연결되면
   answers = [ACCEPTED];
   await vi.advanceTimersByTimeAsync(61_000);
   expect(view().textContent).toContain('가짜호텔 1층');
+});
+
+it('서버의 답을 기다리는 동안에도 제때 가린다', async () => {
+  await open(ACCEPTED);
+  await vi.advanceTimersByTimeAsync(9 * 60_000 - 5_000);
+  vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {}))); // 답이 오지 않는 요청
+  await vi.advanceTimersByTimeAsync(60_000 + 6_000);
+  expect(document.body.textContent).not.toContain('가짜호텔');
 });
 
 it('통신이 끊긴 채로도 열람 기한이 지나면 손님 정보가 사라진다', async () => {
