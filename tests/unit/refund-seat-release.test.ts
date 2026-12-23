@@ -251,7 +251,7 @@ describe('releaseSlotForCanceledOrder — 슬롯 근거는 서버 스냅샷 바�
 
 // ═════════════════ 2. cancelBooking 배선 ═════════════════
 
-const authHolder: { r: any } = { r: { ok: true, email: 'cust@x.com', uid: 'u1' } };
+const authHolder: { r: any } = { r: { ok: true, email: 'cust@x.com', uid: 'u1', emailVerified: true } };
 const refundHolder: { r: any } = { r: { ok: true, final: true, refund: { id: 'RF-1', status: 'COMPLETED' } } };
 const alertSpy = vi.fn(async () => ({ ok: true }));
 const adminNotify = vi.fn(async () => undefined);
@@ -313,7 +313,7 @@ async function cancel(bookingID = ORDER_ID) {
 }
 
 beforeEach(() => {
-  authHolder.r = { ok: true, email: 'cust@x.com', uid: 'u1' };
+  authHolder.r = { ok: true, email: 'cust@x.com', uid: 'u1', emailVerified: true };
   adminAuthHolder.r = { ok: true, email: 'admin@cocotrip.kr', uid: 'admin1' };
   refundHolder.r = { ok: true, final: true, refund: { id: 'RF-1', status: 'COMPLETED' } };
   alertSpy.mockClear();
