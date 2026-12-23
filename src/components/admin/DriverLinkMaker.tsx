@@ -45,7 +45,7 @@ function LinkForm({ orderID, driver, disabled }: Props) {
   const [phone, setPhone] = useState('');
   const [pay, setPay] = useState('');
   const [lastDay, setLastDay] = useState('');
-  const [firstDay, setFirstDay] = useState<string | null>(null); // 마지막 날을 물을 때 서버가 알려 준 첫날. null = 묻지 않았다
+  const [asked, setAsked] = useState<{ firstDay: string; trip: string } | null>(null); // 마지막 날을 물을 때 서버가 알려 준 첫날과 여행 날짜. null = 묻지 않았다
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [made, setMade] = useState<Made | null>(null);
@@ -88,15 +88,16 @@ function LinkForm({ orderID, driver, disabled }: Props) {
           drivers: [{ name: name.trim(), phone, ...(same ? { vehicle: driver.vehicle || '', chatId: driver.chatId } : {}) }],
           shown: guest.okay,
           payKrw: Number(pay.replace(/[,\s원]/g, '')),
-          ...(lastDay ? { lastDay, firstDay } : {}),
+          ...(lastDay && asked ? { lastDay, trip: asked.trip } : {}),
         }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.ok) {
-        if (json.code === 'LAST_DAY_REQUIRED') { setFirstDay(json.firstDay || ''); setLastDay(''); } // 첫날이 바뀌었으면 옛 마지막 날을 지운다
+        if (json.code === 'LAST_DAY_REQUIRED') { setAsked({ firstDay: json.firstDay || '', trip: json.trip || '' }); setLastDay(''); } // 그 사이 여행 날짜가 바뀌었으면 옛 마지막 날을 지운다
         setError(ERRORS[json.code] || '링크를 만들지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
         return;
       }
+      if (asked) setAsked({ ...asked, trip: json.data.trip || '' }); // 방금 적은 마지막 날까지가 지금 예약의 날짜다
       setMade({
         id: json.data.offers[0].id,
         name,
@@ -150,7 +151,7 @@ function LinkForm({ orderID, driver, disabled }: Props) {
       <label className="block text-sm text-gray-300">기사 이름<input className={`${INPUT} mt-1.5`} value={name} onChange={edit(setTypedName)} maxLength={40} /></label>
       <label className="block text-sm text-gray-300">기사 휴대폰 번호<input className={`${INPUT} mt-1.5`} type="tel" autoComplete="off" value={phone} onChange={edit(setPhone)} maxLength={20} /></label>
       <label className="block text-sm text-gray-300">기사님이 받는 금액 (원, 기름값과 통행료 포함)<input className={`${INPUT} mt-1.5`} inputMode="numeric" autoComplete="off" value={pay} onChange={edit(setPay)} maxLength={12} /></label>
-      {firstDay !== null && <label className="block text-sm text-gray-300">마지막 운행일{firstDay && ` (첫날 ${firstDay})`}<input className={`${INPUT} mt-1.5`} type="date" value={lastDay} onChange={edit(setLastDay)} /></label>}
+      {asked && <label className="block text-sm text-gray-300">마지막 운행일{asked.firstDay && ` (첫날 ${asked.firstDay})`}<input className={`${INPUT} mt-1.5`} type="date" value={lastDay} onChange={edit(setLastDay)} /></label>}
       {typeof guest === 'object' && guest.texts.length > 0 && (
         <fieldset className="space-y-2 rounded-lg border border-white/[0.08] p-3">
           <legend className="px-1 text-sm font-bold text-white">수락한 기사님께 보일 손님 글</legend>

@@ -422,13 +422,13 @@ export default async function handler(req, res) {
     const otherKeys = Object.keys(cleanChanges).filter((k) => META_FIELDS.includes(k));
     const otherChanges = Object.fromEntries(otherKeys.map((k) => [k, storedValue(k, booking)]));
     // 2026-12-24: 날짜 변경은 여행을 통째로 옮기는 것이다(일수·값은 그대로) → 마지막 날도 같은 만큼 옮긴다.
+    //   첫날과 어긋난 옛 마지막 날은 비운다 — 첫날을 앞당겼을 때 맞는 날처럼 되살아나지 않게.
     //   안 옮기면 기사님 화면의 손님 정보와 보관 기한이 옛 마지막 날을 따라간다(driver-offer.js, privacy-retention-sweep.js).
-    const newEnd = shiftedTourEnd(booking, newDate);
     const bookingPatch = {
       ...otherChanges,
       tourDate: newDate,
       ...(booking.bookingDate !== undefined ? { bookingDate: newDate } : {}),
-      ...(newEnd ? { tourEndDate: newEnd } : {}),
+      ...(booking.tourEndDate ? { tourEndDate: shiftedTourEnd(booking, newDate) } : {}),
       modifications: FieldValue.arrayUnion({
         at: nowIso,
         changes: { tourDate: { from: booking.tourDate, to: newDate }, ...fieldChanges(otherKeys) },

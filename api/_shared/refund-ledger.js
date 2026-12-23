@@ -21,6 +21,7 @@
  *    transaction 함수는 재실행될 수 있어 부작용을 넣으면 안 된다.
  */
 import { calculateLoyaltyTier } from './loyalty-policy.js';
+import { isAiPlannerProduct } from './ai-planner-policy.js';
 import { toMinorUnits } from './paypal-capture-verify.js';
 import { buildFullRefundProof, mergeFullRefundProof } from './payment-fulfillment-recovery.js';
 
@@ -63,6 +64,8 @@ const rankOf = (s) => STATUS_RANK[s] || 0;
  *   1. PayPal 이 알려준 capture 상태 (권위) — 있으면 그것이 진실이다.
  *   2. 누적 환불 USD vs 원결제 USD
  *   3. (레거시: 원결제 USD 를 모르는 옛 문서) KRW 비교
+ *
+ * exactUSD: 달러로만 받고 달러로만 돌려주는 상품(AI 플래너) — 1센트라도 덜 돌려줬으면 부분 환불이다.
  */
 export function decideRefundStatus({
   priorStatus,
@@ -71,6 +74,7 @@ export function decideRefundStatus({
   priceKRW,
   cumulativeRefundedKRW,
   authoritativeCaptureStatus,
+  exactUSD = false,
 } = {}) {
   let next;
   const auth = String(authoritativeCaptureStatus || '').toUpperCase();
@@ -80,6 +84,7 @@ export function decideRefundStatus({
     next = 'PARTIALLY_REFUNDED';
   } else if (Number(originalUSD) > 0) {
     next = round2(cumulativeRefundedUSD) < Number(originalUSD) * FULL_REFUND_RATIO
+      || (exactUSD && round2(cumulativeRefundedUSD) < round2(originalUSD))
       ? 'PARTIALLY_REFUNDED'
       : 'REFUNDED';
   } else if (Number(priceKRW) > 0) {
@@ -285,6 +290,7 @@ export async function applyRefundEvent({
       priceKRW,
       cumulativeRefundedKRW,
       authoritativeCaptureStatus,
+      exactUSD: isAiPlannerProduct((bookingData || pendingData).productType),
     });
 
     // ── 결제 혜택 되돌리기 준비 ───────────────────────────────────────
@@ -309,7 +315,7 @@ export async function applyRefundEvent({
       const earnSnap = await tx.get(earnRef);
       const reversalSnap = await tx.get(reversalRef);
 
-      const isAiPlanner = /^ai_planner/.test(String(sourceData.productType || ''));
+      const isAiPlanner = isAiPlannerProduct(sourceData.productType);
       const purchaseRef = isAiPlanner
         ? db.collection(`users/${uid}/aiPlannerPurchases`).doc(orderID)
         : null;

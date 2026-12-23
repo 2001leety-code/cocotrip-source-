@@ -6,7 +6,7 @@ import { offerTextNow } from '../../api/_shared/driver-offer.js';
 
 const NOW = Date.parse('2027-01-10T03:00:00Z');
 const BOOKING = { status: 'CONFIRMED', productType: 'charter_day', tourDate: '2027-01-15', tourEndDate: '2027-01-15', tourTime: '09:30', paxCount: 4, pickupLocation: '명동', dropoffLocation: '평창' };
-const OFFER = { orderID: 'O1', driverName: '김가짜', payKrw: 80_000, status: 'sent', sentAtMs: NOW, expiresAtMs: NOW + 1_800_000 };
+const OFFER = { v: 2, orderID: 'O1', driverName: '김가짜', payKrw: 80_000, status: 'sent', sentAtMs: NOW, expiresAtMs: NOW + 1_800_000 };
 const ask = (booking: any, offers: Record<string, any>, nowMs = NOW + 60_000, offerId = 'a') => offerTextNow({
   orderID: 'O1', offerId, nowMs,
   db: { collection: (name: string) => (name === 'bookings'

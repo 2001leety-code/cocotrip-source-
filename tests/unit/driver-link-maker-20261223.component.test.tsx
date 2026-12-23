@@ -210,9 +210,9 @@ describe('링크 만들기', () => {
     expect(screen.queryByLabelText('기사님께 보낼 글')).toBeNull();
   });
 
-  it('여러 날 운행이면 마지막 날 칸이 나오고, 그 사이 첫날이 바뀌었으면 옛 마지막 날을 지우고 다시 묻는다', async () => {
-    const ask = (firstDay: string) => reply(400, { ok: false, code: 'LAST_DAY_REQUIRED', firstDay });
-    const sentDays = (mock: ReturnType<typeof reply>) => { const { firstDay, lastDay } = JSON.parse(String(mock.mock.calls[0][1].body)); return [firstDay, lastDay]; };
+  it('여러 날 운행이면 마지막 날 칸이 나오고, 그 사이 여행 날짜가 바뀌었으면 옛 마지막 날을 지우고 다시 묻는다', async () => {
+    const ask = (firstDay: string) => reply(400, { ok: false, code: 'LAST_DAY_REQUIRED', firstDay, trip: `${firstDay}~` });
+    const sentDays = (mock: ReturnType<typeof reply>) => { const { trip, lastDay } = JSON.parse(String(mock.mock.calls[0][1].body)); return [trip, lastDay]; };
     serve(ask('2027-01-01'));
     render(<DriverLinkMaker orderID="ORD1" driver={KIM} disabled={false} />);
     await ready(); fill(); press();
@@ -220,12 +220,17 @@ describe('링크 만들기', () => {
     const changed = ask('2027-01-05'); serve(changed);
     type(/마지막 운행일/, '2027-01-03'); press();
     await screen.findByLabelText(/첫날 2027-01-05/);
-    expect(sentDays(changed)).toEqual(['2027-01-01', '2027-01-03']);
+    expect(sentDays(changed)).toEqual(['2027-01-01~', '2027-01-03']);
     expect((screen.getByLabelText(/마지막 운행일/) as HTMLInputElement).value).toBe('');
-    const fetchMock = made(); serve(fetchMock);
+    const done = () => reply(200, { ok: true, data: { expiresAtMs: 0, trip: '2027-01-05~2027-01-07', offers: [{ id: 'a', message: MESSAGE, url: '' }] } });
+    const first = done(); serve(first);
     type(/마지막 운행일/, '2027-01-07'); press();
     await screen.findByLabelText('기사님께 보낼 글');
-    expect(sentDays(fetchMock)).toEqual(['2027-01-05', '2027-01-07']);
+    expect(sentDays(first)).toEqual(['2027-01-05~', '2027-01-07']);
+    // 같은 창에서 한 번 더 만들면 방금 적은 날짜를 본 것으로 보낸다(괜히 다시 묻지 않는다)
+    const second = done(); serve(second); press();
+    await waitFor(() => expect(second).toHaveBeenCalled());
+    expect(sentDays(second)).toEqual(['2027-01-05~2027-01-07', '2027-01-07']);
   });
 
   it('막힌 예약에서는 누를 수 없고, 서버가 거절하면 까닭을 보인다', async () => {
