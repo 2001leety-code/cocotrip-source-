@@ -105,14 +105,14 @@
       "stay_min": 60,
       "entry_fee_krw": 0,
       "reservation_required": false,
-      "lat": 35.1019,
-      "lng": 128.9939,
+      "lat": 35.10375,
+      "lng": 129.0176,
       "start_time_offset_min": 330,
       "tips_i18n": {
-        "ko": "한국전쟁 당시 임시수도였던 부산의 역사. 이승만 대통령 집무실 복원.",
-        "en": "History of Busan as wartime provisional capital. Restored Syngman Rhee presidential office.",
-        "ja": "朝鮮戦争時の臨時首都だった釜山の歴史。李承晩大統領執務室を復元。",
-        "zh": "韩战时期釜山作为临时首都的历史。还原了李承晚总统的办公室。"
+        "ko": "한국전쟁 당시 임시수도였던 부산의 역사. 이승만 대통령 집무실 복원. 월요일은 쉽니다.",
+        "en": "History of Busan as wartime provisional capital. Restored Syngman Rhee presidential office. Closed on Mondays.",
+        "ja": "朝鮮戦争時の臨時首都だった釜山の歴史。李承晩大統領執務室を復元。月曜休館。",
+        "zh": "韩战时期釜山作为临时首都的历史。还原了李承晚总统的办公室。周一闭馆。"
       },
       "local_tag": "korean_war | historical_residence"
     },

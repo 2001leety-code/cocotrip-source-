@@ -94,25 +94,25 @@
     {
       "order": 4,
       "category": "culture",
-      "name": "넥슨컴퓨터박물관",
+      "name": "넥슨뮤지엄",
       "name_i18n": {
-        "ko": "넥슨컴퓨터박물관",
-        "en": "Nexon Computer Museum",
-        "ja": "ネクソンコンピューターミュージアム",
-        "zh": "Nexon计算机博物馆"
+        "ko": "넥슨뮤지엄",
+        "en": "Nexon Museum",
+        "ja": "ネクソンミュージアム",
+        "zh": "Nexon博物馆"
       },
       "address": "제주특별자치도 제주시 1100로 3198-8",
       "stay_min": 75,
-      "entry_fee_krw": 9000,
+      "entry_fee_krw": 14000,
       "reservation_required": false,
       "lat": 33.4903,
       "lng": 126.4861,
       "start_time_offset_min": 300,
       "tips_i18n": {
-        "ko": "레트로 컴퓨터 500여 대 전시. 어른들의 추억 여행, 아이들 신세계. 체험형 전시.",
-        "en": "Over 500 retro computers on display. Nostalgia for adults, wonder for kids. Interactive exhibits.",
-        "ja": "レトロコンピューター500台以上を展示。大人の懐かし旅、子どもには新世界。体験型展示。",
-        "zh": "展出500余台复古电脑。唤起成人回忆，带给孩子全新体验。互动式展览。"
+        "ko": "옛 PC 게임을 직접 해 볼 수 있는 게임 박물관입니다. 월요일은 쉽니다. 매표는 17:30까지.",
+        "en": "A hands-on museum of video games and classic PC titles. Closed on Mondays. Tickets are sold until 17:30.",
+        "ja": "懐かしいPCゲームなどを体験できるゲームの博物館です。月曜休館。チケット販売は17:30まで。",
+        "zh": "可以亲手体验经典电脑游戏的游戏博物馆。周一闭馆，售票至17:30。"
       },
       "local_tag": "gaming_history | retro_computers | interactive"
     },
