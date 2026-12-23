@@ -12,6 +12,7 @@ let sent: Json[] = [];
 
 beforeEach(() => {
   vi.useFakeTimers();
+  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
   localStorage.clear();
   answers = []; sent = [];
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => {
@@ -21,7 +22,7 @@ beforeEach(() => {
     return { json: async () => ({ ok: true, data: structuredClone(next) }) };
   }));
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { Object.defineProperty(document, 'hidden', { value: false, configurable: true }); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 const settle = () => vi.advanceTimersByTimeAsync(5);
 const view = () => document.getElementById('view')!;
@@ -99,10 +100,10 @@ it('10분 넘게 확인하지 못하면 손님 정보를 가리고, 연결되면
   await vi.advanceTimersByTimeAsync(9 * 60_000);
   expect(view().textContent).toContain('가짜호텔 1층');
   await vi.advanceTimersByTimeAsync(61_000);
-  expect(view().textContent).toContain('손님 정보를 잠시 가렸어요');
+  expect(view().textContent).toContain('배차를 확인하고 있어요');
   expect(document.body.textContent).not.toContain('가짜호텔');
   await press('다시 확인하기'); // 아직 끊겨 있다
-  expect(view().textContent).toContain('손님 정보를 잠시 가렸어요');
+  expect(view().textContent).toContain('배차를 확인하고 있어요');
   answers = [ACCEPTED];
   await vi.advanceTimersByTimeAsync(61_000);
   expect(view().textContent).toContain('가짜호텔 1층');
@@ -141,7 +142,7 @@ it('열람 기한이 지난 뒤 늦게 온 답은 손님 정보를 다시 보이
 it('가려 둔 화면에 기한이 지난 답이 늦게 와도 손님 정보가 나오지 않는다', async () => {
   await open(ACCEPTED);
   await vi.advanceTimersByTimeAsync(10 * 60_000 + 1_000);
-  expect(view().textContent).toContain('손님 정보를 잠시 가렸어요');
+  expect(view().textContent).toContain('배차를 확인하고 있어요');
   slow({ ...ACCEPTED, closesInMs: 5_000 }, 10_000);
   await press('다시 확인하기');
   await vi.advanceTimersByTimeAsync(11_000);
@@ -149,14 +150,49 @@ it('가려 둔 화면에 기한이 지난 답이 늦게 와도 손님 정보가 
   expect(document.body.textContent).not.toContain('가짜호텔');
 });
 
-it('오래 닫아 둔 화면을 다시 열면 확인하기 전까지 손님 정보를 가린다', async () => {
+const hide = (value: boolean) => { Object.defineProperty(document, 'hidden', { value, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); };
+
+it('화면을 덮으면 바로 가리고, 다시 열면 아직 이 기사님 배차일 때만 보던 자리로 돌아온다', async () => {
   await open(ACCEPTED);
-  const hide = (value: boolean) => { Object.defineProperty(document, 'hidden', { value, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); };
+  window.scrollY = 420;
   hide(true);
-  vi.setSystemTime(Date.now() + 3 * 3_600_000); // 폰이 자는 동안 시계만 갔다
+  expect(view().textContent).toContain('배차를 확인하고 있어요');
+  window.scrollY = 0;
+  slow(ACCEPTED, 0); // 앞 시험의 화면들도 함께 물으므로 같은 답을 계속 준다
   hide(false);
-  expect(view().textContent).toContain('손님 정보를 잠시 가렸어요');
+  expect(document.body.textContent).not.toContain('가짜호텔'); // 답이 오기 전
+  await settle();
+  expect(view().textContent).toContain('가짜호텔 1층');
+  expect(window.scrollTo).toHaveBeenCalledWith(0, 420);
+});
+
+it.each<[string, Json | null, string]>([
+  ['통신이 끊겨 있다', null, '배차를 확인하고 있어요'],
+  ['다른 기사님께 다시 배차했다', { state: 'reassigned' }, '배차가 바뀌었어요'],
+])('덮었다 다시 연 앞 기사님 폰에 손님 정보가 나오지 않는다: %s', async (_why, next, text) => {
+  await open(ACCEPTED);
+  hide(true);
+  if (next) slow(next, 0);
+  hide(false);
+  await settle();
+  expect(view().textContent).toContain(text);
   expect(document.body.textContent).not.toContain('가짜호텔');
+  expect(document.querySelector('a')).toBe(null);
+});
+
+it('묻는 사이 화면을 덮으면 늦게 온 답도 가린 채로 두고, 자다 깬 폰이 받은 옛 답은 다시 묻는다', async () => {
+  await open(ACCEPTED);
+  slow(ACCEPTED, 5_000);
+  await vi.advanceTimersByTimeAsync(60_010);
+  hide(true);
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(document.body.textContent).not.toContain('가짜호텔');
+  hide(false);
+  vi.setSystemTime(Date.now() + 60_000); // 묻고 나서 폰이 1분 잤다
+  await vi.advanceTimersByTimeAsync(5_010);
+  expect(document.body.textContent).not.toContain('가짜호텔');
+  await vi.advanceTimersByTimeAsync(5_010);
+  expect(view().textContent).toContain('가짜호텔 1층');
 });
 
 it('다른 배차 링크를 열면 앞 배차의 손님 정보가 답을 기다리는 동안에도 남지 않는다', async () => {
