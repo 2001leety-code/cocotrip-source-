@@ -31,8 +31,11 @@ interface TransportOption {
   key: 'arex_express' | 'limousine_bus' | 'taxi' | 'cocotrip';
   icon: typeof Train;
   iconColor: string;
-  durationMin: number;
-  priceKRW: number;
+  /** 요금표에 없는 공항이면 없음 — 다른 공항 값을 대신 보여 주지 않는다. */
+  durationMin?: number;
+  priceKRW?: number;
+  /** 이 값이 어디까지의 값인지(코코트립 요금표의 시내). */
+  priceTo?: string;
   /** 캐리어/인원 추천 강조 여부 (자동 결정). */
   emphasis?: 'recommended' | 'avoid';
   /** 옵션 본문 (가격/시간 외 추가 안내). */
@@ -80,6 +83,21 @@ const HEADLINE = {
   zh: { title: '机场 → 住宿 指引', subtitle: '4种方式 — 根据行李和人数为您推荐最合适的。' },
 } as const;
 
+// 인천이 아닌 공항: 공항철도·공항버스·택시 값은 인천→서울 값이라 내지 않고 우리 차만 안내한다.
+const OTHER_AIRPORT_SUBTITLE = {
+  en: 'A private car from the airport to your door.',
+  ja: '空港から宿泊先まで、専用車でご案内します。',
+  zh: '专车从机场直达您的住处。',
+} as const;
+
+// 공항별 시내 요금 = 요금표(airport_transfer_prices)의 한 줄. 표에 없는 공항(대구·청주 …)은 값 없이 안내한다.
+const CITY_FARE: Record<string, { key: string; en: string; ja: string; zh: string }> = {
+  ICN: { key: 'seoul-central', en: 'to central Seoul', ja: 'ソウル都心まで', zh: '到首尔市中心' },
+  GMP: { key: 'gimpo-seoul-central', en: 'to central Seoul', ja: 'ソウル都心まで', zh: '到首尔市中心' },
+  PUS: { key: 'busan-metro', en: 'to Busan city', ja: '釜山市内まで', zh: '到釜山市区' },
+  CJU: { key: 'jeju-metro', en: 'to Jeju city', ja: '済州市内まで', zh: '到济州市区' },
+};
+
 const OPTION_LABELS = {
   ko: { arex_express: '공항철도 (직통)', limousine_bus: '공항버스 6015 등', taxi: '일반 택시', cocotrip: '코코트립 차터 예약' },
   en: { arex_express: 'AREX Express Train', limousine_bus: 'Airport Limousine Bus', taxi: 'Regular Taxi', cocotrip: 'Book CocoTrip Charter' },
@@ -101,11 +119,13 @@ const DAWN_BANNER = {
 } as const;
 
 
-// 인천 (ICN) 기본 — 다른 공항도 동일 fallback (가격 약간 다르지만 큰 차이 X).
+// 네 가지 방법의 값과 시간은 인천(ICN)→서울 값이다. 다른 공항은 우리 차 하나만, 그 공항의 요금표 값으로 (2026-12-23).
 // B-5/B-8 (2026-05-10 prod 검증): heavyLoad 기준을 calcVehicleCount(luggage) >= 2 로 통일.
 //   1-7개 → 1대 (택시/공항철도 충분), 8+ → 2대 (코코트립 차터 권장).
-function getOptions(lang: Lang, heavyLoad: boolean, dawn: boolean): TransportOption[] {
+function getOptions(lang: Exclude<Lang, 'ko'>, airport: string, heavyLoad: boolean, dawn: boolean): TransportOption[] {
   const charterFirst = heavyLoad || dawn;
+  const city = CITY_FARE[airport];
+  const fare = city && AIRPORT_TRANSFER_PRICES[city.key];
   const opts: TransportOption[] = [
     {
       key: 'arex_express',
@@ -140,16 +160,13 @@ function getOptions(lang: Lang, heavyLoad: boolean, dawn: boolean): TransportOpt
       key: 'cocotrip',
       icon: Car,
       iconColor: '#EA537E',
-      durationMin: 60,
-      priceKRW: AIRPORT_TRANSFER_PRICES['seoul-central'].priceKRW,
+      ...(fare ? { durationMin: fare.durationMin, priceKRW: fare.priceKRW, priceTo: city[lang] } : {}),
       emphasis: charterFirst ? 'recommended' : undefined,
       noteKey: 'cocotrip_note',
       ctaTo: '/charter',
     },
   ];
-  // suppress unused-language warning (used via OPTION_LABELS lookup)
-  void lang;
-  return opts;
+  return airport === 'ICN' ? opts : opts.filter((opt) => opt.key === 'cocotrip');
 }
 
 function fmtKRW(amount: number): string {
@@ -200,7 +217,8 @@ export function AirportToLodgingGuide({ plan }: Props) {
   }
 
   // 외국인 — 4 옵션 풀 노출.
-  const options = getOptions(lang, heavyLoad, dawn);
+  const airportCode = arrivalAirport.replace(/_.*$/, ''); // 'ICN_T1' → 'ICN'
+  const options = getOptions(lang, airportCode, heavyLoad, dawn);
   const vehicles = Math.max(1, vehicleCount);
   const headline = HEADLINE[lang];
   const labels = OPTION_LABELS[lang];
@@ -225,7 +243,7 @@ export function AirportToLodgingGuide({ plan }: Props) {
             </p>
           </div>
         </div>
-        <p className="text-[14px] text-white/70 leading-relaxed mt-2">{headline.subtitle}</p>
+        <p className="text-[14px] text-white/70 leading-relaxed mt-2">{airportCode === 'ICN' ? headline.subtitle : OTHER_AIRPORT_SUBTITLE[lang]}</p>
         {heavyLoad && (
           <div className="mt-3 rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-2">
             <p className="text-[13px] text-amber-200 leading-relaxed">
@@ -268,10 +286,12 @@ export function AirportToLodgingGuide({ plan }: Props) {
                 <Icon className="w-4 h-4 shrink-0" style={{ color: `var(--plan-part-ink, ${opt.iconColor})` }} />
                 <p className="text-[14px] font-bold text-white truncate">{labels[opt.key]}</p>
               </div>
-              <div className="flex items-baseline gap-2 mb-1">
-                <span className="text-[14px] font-bold text-white">{fmtKRW(opt.priceKRW)}</span>
-                <span className="text-[13px] text-white/65">· {opt.durationMin} min</span>
-              </div>
+              {opt.priceKRW !== undefined && (
+                <div className="flex flex-wrap items-baseline gap-x-2 mb-1">
+                  <span className="text-[14px] font-bold text-white">{fmtKRW(opt.priceKRW)}</span>
+                  <span className="text-[13px] text-white/65">· {opt.durationMin} min{opt.priceTo ? ` · ${opt.priceTo}` : ''}</span>
+                </div>
+              )}
               <p className="text-[13px] text-white/70 leading-snug">{notes[opt.noteKey]}</p>
               {opt.ctaTo && (
                 <div className="mt-2 inline-flex items-center gap-1 text-[13px] font-semibold"

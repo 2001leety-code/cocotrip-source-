@@ -34,7 +34,7 @@ vi.mock('firebase-admin/firestore', () => ({
 
 const { default: handler } = await import('../../api/telegram-webhook-admin.js');
 const form = await import('../../api/_shared/quick-book-form.js');
-const { parseQuickBookForm, quoteQuickBook, QUICK_BOOK_TEMPLATE, AIRPORT_ZONES, TOUR_ZONES, PASSENGER_CAP } = form as any;
+const { parseQuickBookForm, quoteQuickBook, QUICK_BOOK_TEMPLATE, AIRPORT_ZONES, SAME_FARE_ZONES, TOUR_ZONES, PASSENGER_CAP } = form as any;
 
 const NOW = new Date('2026-12-15T03:00:00Z'); // 12:00 KST
 const FILL: Record<string, string> = {
@@ -169,6 +169,20 @@ describe('견적 = 웹 손님 화면 총액', () => {
     expect(n).toBeGreaterThan(100);
   });
 
+  it('김포 ↔ 수원은 강남과 같은 값이고, 거리표 값과도 같다(차종·밤 포함)', () => {
+    for (const [airport, zones] of Object.entries<any>(SAME_FARE_ZONES)) for (const [key, zone] of Object.entries<any>(zones)) {
+      expect(spec.airport_transfer_prices[zone.fare].priceKRW).toBe(spec.distance_matrix[`${airport}→${key.toUpperCase()}`].priceKRW);
+      for (const word of [...zone.words, '수원역']) for (const vehicle of Object.keys(VEHICLE)) for (const pickupTime of ['10:00', '23:30']) {
+        const want = web({ service: 'airport_transfer', destinationKey: zone.fare, vehicle, pickupTime });
+        expect(krw({ 출발: AIRPORT_KO[airport], 도착: word, 차종: VEHICLE[vehicle], 시각: pickupTime }), `${word} ${vehicle}`).toBe(want);
+        expect(krw({ 출발: word, 도착: AIRPORT_KO[airport], 차종: VEHICLE[vehicle], 시각: pickupTime })).toBe(want);
+      }
+    }
+    expect(krw({ 출발: '김포공항', 도착: '수원역' })).toBe(117_000);
+    for (const 도착 of ['수원 용인', '강남 수원', '용인', '에버랜드']) expect(krw({ 출발: '김포공항', 도착 }), 도착).toBeNull();
+    expect(krw({ 출발: '김해공항', 도착: '수원' })).toBeNull();
+  });
+
   it('당일 투어 7종 × 차종이 웹 화면 함수와 같다(서울 시내 스프린터 = 가격표 고정값)', () => {
     const place: Record<string, [string, string]> = {
       'seoul-city': ['명동', '서울 시내'], 'seoul-suburb': ['명동', '남이섬'], dmz: ['홍대', 'DMZ'], gangwon: ['명동', '강원 속초'],
@@ -193,7 +207,7 @@ describe('견적 = 웹 손님 화면 총액', () => {
       { 출발: '여의도' }, { 출발: '서울' }, { 출발: '광명동' }, { 출발: '서울 평창동' }, { 출발: '대구 종로' }, { 출발: '춘천 명동' }, { 출발: '청주 강남' },
       { 도착: '인천공항 경유 수원' }, { 도착: '인천공항 (강남 들렀다)' }, { 도착: '인천공항 T1 후 강릉 이동' },
       { 출발: '명동 강남' }, { 출발: '명동', 도착: '홍대' }, { 출발: '김포공항' }, { 출발: '인천공항' }, { 도착: '대구공항' },
-      { 출발: '수원', 도착: '김포공항' }, { 출발: '부산 해운대', 도착: '김해공항' }, { 출발: '제주 서귀포', 도착: '제주공항' },
+      { 출발: '용인', 도착: '김포공항' }, { 출발: '부산 해운대', 도착: '김해공항' }, { 출발: '제주 서귀포', 도착: '제주공항' },
       { 서비스: '당일투어', 출발: '명동', 도착: '부산' }, { 서비스: '당일투어', 출발: '부산', 도착: '남이섬' },
       { 서비스: '당일투어', 출발: '파라다이스호텔', 도착: '부산' }, { 서비스: '당일투어', 출발: '명동', 도착: '경복궁, 남이섬' },
       { 서비스: '당일투어', 출발: '명동', 도착: '여수' }, { 서비스: '당일투어', 출발: '명동', 도착: '용인 명동' },

@@ -71,7 +71,7 @@ export function AirportPickupAd({ arrivalAirport, defaultDate, defaultPax, planI
   const lang = (['ko', 'en', 'ja', 'zh'].includes(language) ? language : 'en') as 'ko' | 'en' | 'ja' | 'zh';
 
   const airportCode = (arrivalAirport || 'ICN').replace(/_T[12]$/, '');
-  const rows = PICKUP_OPTIONS_BY_AIRPORT[airportCode] || PICKUP_OPTIONS_BY_AIRPORT['ICN'];
+  const rows = PICKUP_OPTIONS_BY_AIRPORT[airportCode]; // 표에 없는 공항(대구 …)에 인천 요금을 팔지 않는다
   if (!rows || !rows.length) return null;
 
   const options: InlineBookingOption[] = rows.map((r) => ({

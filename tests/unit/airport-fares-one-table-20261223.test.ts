@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import web from '../../src/data/pricing_spec.json';
 import api from '../../api/_pricing_spec.json';
 import { curatedStariaKRW } from '../../src/lib/transferQuote';
+import { SAME_FARE_ZONES } from '../../api/_shared/quick-book-form.js';
 import { curatedStariaKRW as serverCurated } from '../../api/_shared/charter-transfer-price.js';
 
 // 거리표의 길 → 요금표의 상품. 요금표에 새 길을 넣으면 여기에도 넣는다.
@@ -60,6 +61,13 @@ describe('같은 길의 공항 요금은 하나다', () => {
       expect(curatedStariaKRW('GMP', route.split('→')[1]), route).toBeGreaterThanOrEqual(city);
     }
     expect(curatedStariaKRW('GMP', 'SUWON')).toBe(117000);
+  });
+
+  it('요금표에 줄이 없는 길은 왓츠앱 빠른 예약에도 값이 있다 (김포→수원)', () => {
+    const table = [...Object.keys(ROUTES)];
+    const extra = Object.entries((api as unknown as Spec).distance_matrix).filter(([route, row]) => /^(ICN|GMP|PUS|CJU)→/.test(route) && row.priceKRW && !table.includes(route)).map(([route]) => route);
+    const covered = Object.entries(SAME_FARE_ZONES).flatMap(([airport, zones]) => Object.keys(zones).map((key) => `${airport}→${key.toUpperCase()}`));
+    expect(extra.sort()).toEqual(covered.sort());
   });
 
   it('챗봇 글의 공항 요금이 요금표와 같다', () => {

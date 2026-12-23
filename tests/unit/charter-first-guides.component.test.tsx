@@ -71,6 +71,25 @@ describe('airport → lodging guide', () => {
     wrap(<AirportToLodgingGuide plan={{ input: { ...base, arrival_airport: 'TAE', arrival_time: '23:50' } } as never} />);
     expect(screen.getByText(/waits for you/)).toBeTruthy();
   });
+  it('the fare belongs to the arrival airport; Incheon-only trains, buses and taxis stay at Incheon (2026-12-23)', () => {
+    const show = (arrival_airport: string) => {
+      const view = wrap(<AirportToLodgingGuide plan={{ input: { ...base, arrival_airport, arrival_time: '14:00' } } as never} />);
+      const text = view.container.textContent || '';
+      view.unmount();
+      return text;
+    };
+    for (const l of ['en', 'ja', 'zh']) {
+      lang = l;
+      for (const icn of ['ICN', 'ICN_T1', 'ICN_T2']) { expect(show(icn)).toContain('₩131,000'); expect(show(icn)).toContain('₩11,000'); }
+      for (const [code, fare] of [['GMP', '₩107,000'], ['PUS', '₩77,000'], ['CJU', '₩72,800']]) {
+        expect(show(code), code).toContain(fare);
+        expect(show(code), code).not.toMatch(/₩131,000|₩11,000|₩17,000|₩60,000|AREX/);
+      }
+      expect(show('TAE')).not.toContain('₩');
+      expect(show('TAE')).toMatch(/CocoTrip/);
+    }
+    lang = 'en';
+  });
   it('Korean at dawn → dawn line', () => {
     lang = 'ko';
     wrap(<AirportToLodgingGuide plan={{ input: { ...base, arrival_time: '23:50' } } as never} />);
