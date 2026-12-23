@@ -141,15 +141,26 @@ describe('결제 화면에서 "수정"', () => {
   });
 
   // Astra 1b585f8d: 오래된 탭이 단계만 옮겨도, 다른 탭에서 나중에 고른 일정을 덮어쓰고 지웠다.
-  it('다른 탭에서 나중에 고른 저장본은, 이 탭에서 단계를 옮겨도 그대로 있다', async () => {
+  //   38127879: 전화번호 칸을 누르기만 해도 그랬다. 여정을 바꿨을 때만 이 탭의 것이 남는다.
+  const phoneBox = () => document.querySelector<HTMLInputElement>('input[inputmode="tel"]')!;
+  it.each<[string, () => void, string]>([
+    ['단계를 옮겨도', () => { fireEvent.click(screen.getByRole('button', { name: 'Back' })); }, 'GMP'],
+    ['전화번호 칸을 누르기만 해도', () => { fireEvent.click(phoneBox()); }, 'GMP'],
+    ['전화번호를 고쳐도', () => { fireEvent.change(phoneBox(), { target: { value: '1099998888' } }); }, 'GMP'],
+    ['이미 고른 터미널을 다시 눌러도', () => { fireEvent.click(screen.getByRole('button', { name: 'T1' })); }, 'GMP'],
+    ['(여정을 바꾸면 이 탭의 것으로 바뀐다) 터미널을 바꾸면', () => { fireEvent.click(screen.getByRole('button', { name: 'T2' })); }, 'ICN'],
+  ])('다른 탭에서 나중에 고른 저장본: 이 탭에서 %s', async (_name, act1, origin) => {
     render(<MemoryRouter><Suspense fallback={null}><Page start={TYPED} /></Suspense></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     await screen.findByPlaceholderText('you@email.com');
-    const newer = JSON.stringify({ values: { state: { ...INITIAL_WIZARD_STATE, origin: 'GMP' }, manualKm: null }, step: 2, ts: Date.now() });
-    localStorage.setItem('cocotrip:wizard:charter', newer);
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    await act(() => new Promise((resolve) => { setTimeout(resolve, 900); }));
-    expect(localStorage.getItem('cocotrip:wizard:charter')).toBe(newer);
+    const pause = () => act(() => new Promise((resolve) => { setTimeout(resolve, 800); }));
+    await pause(); // 이 탭의 것이 먼저 저장된다
+    const stored = () => (JSON.parse(localStorage.getItem('cocotrip:wizard:charter')!) as { values: { state: WizardState } }).values.state.origin;
+    expect(stored()).toBe('ICN');
+    localStorage.setItem('cocotrip:wizard:charter', JSON.stringify({ values: { state: { ...INITIAL_WIZARD_STATE, origin: 'GMP' }, manualKm: null }, step: 2, ts: Date.now() }));
+    act1();
+    await pause();
+    expect(stored()).toBe(origin);
   });
 
   it('24시간이 지난 여정으로는 열리지 않는다: 1단계부터 시작하고, 원본을 든 페이지에도 알린다', async () => {
@@ -167,7 +178,7 @@ describe('결제 화면에서 "수정"', () => {
   it('페이지 배선: "수정"은 적은 값을 위저드에 돌려준다', () => {
     const page = readFileSync('src/pages/CharterNewPage.tsx', 'utf8');
     expect(page).toMatch(/returning=\{returning\}\s*onExpire=\{onExpire\}\s*onComplete=\{\(state, c, km, at\) => \{\s*setCompletedState\(state\);\s*setManualKm\(km \|\| null\);\s*setChangedAt\(at \|\| Date\.now\(\)\);/);
-    expect(page).toMatch(/useTripExpiry\(changedAt, onExpire\)/);
+    expect(page).toMatch(/useTripExpiry\(changedAt, onTouchedAt, onExpire\)/);
     expect(page).toMatch(/onBack=\{\(\) => \{ setReturning\(\{ state: completedState, manualKm, changedAt \}\); setCompletedState\(null\);/);
   });
 });

@@ -47,6 +47,9 @@ const press = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 const pass = (minutes: number) => act(() => { vi.advanceTimersByTime(minutes * MIN); });
 const paying = () => screen.queryByRole('button', { name: 'Pay' }) !== null;
 
+/** 다른 사이트의 틀이라 이 페이지에는 누름 대신 초점이 넘어간 것만 온다. */
+const clickPayPal = () => { screen.getByTitle('PayPal').focus(); fireEvent(window, new Event('blur')); };
+
 /** 마지막으로 손댄 지 23시간 55분 된 여정으로 결제 화면을 연다. */
 async function openPayment() {
   render(<MemoryRouter initialEntries={['/charter']}><CharterNewPage /></MemoryRouter>);
@@ -75,6 +78,15 @@ describe('차터 여정은 마지막으로 손댄 때부터 24시간만 — 결�
     expect(props().returning).toBeNull();
   });
 
+  // Astra 38127879: 만료를 살피기 전에 PayPal 틀을 누르면, 앞 손님의 여정이 새 24시간을 얻었다.
+  it('컴퓨터가 잠든 사이 24시간이 지났으면, 첫 누름이 PayPal 틀이어도 되살아나지 않는다', async () => {
+    await openPayment();
+    vi.setSystemTime(Date.now() + 10 * MIN);
+    act(clickPayPal);
+    expect(paying()).toBe(false);
+    expect(props().returning).toBeNull();
+  });
+
   it('24시간 안에 "수정"을 누르면 그대로 돌아가고, 손댄 때도 그대로 이어진다', async () => {
     await openPayment();
     const before = Date.now();
@@ -92,7 +104,7 @@ describe('차터 여정은 마지막으로 손댄 때부터 24시간만 — 결�
 
   it.each<[string, () => void]>([
     ['결제 단추를 누르면', () => press('Pay')],
-    ['PayPal 틀 안을 누르면(이 페이지에는 누름이 오지 않는다)', () => { screen.getByTitle('PayPal').focus(); fireEvent(window, new Event('blur')); }],
+    ['PayPal 틀 안을 누르면(이 페이지에는 누름이 오지 않는다)', clickPayPal],
   ])('%s 그때부터 다시 센다 — 결제 도중에 화면이 치워지지 않는다', async (_name, act1) => {
     await openPayment();
     act(act1);

@@ -35,6 +35,8 @@ vi.mock('@/hooks/useWizardPersistence', () => ({
   saveWizardSnapshot: vi.fn(),
   useWizardPersistence: () => ({ clear: vi.fn() }),
   clearWizardSnapshot: vi.fn(),
+  clearOwnSnapshot: vi.fn(),
+  ownSnapshot: () => ({ raw: null, values: '' }),
 }));
 vi.mock('../../src/components/coco/CocoUI', () => ({ CocoStepper: () => null }));
 vi.mock('../../src/components/ResumeWizardModal', () => ({

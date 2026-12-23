@@ -38,7 +38,7 @@ import { charterUsdFromKrw, formatCharterKrwUsd } from '@/lib/charterUsd';
 import { EstimateConsentBox } from '@/components/charter/EstimateConsentBox';
 import { ESTIMATE_POLICY_VERSION, type EstimateConsentUpdate } from '@/lib/estimateConsent';
 import { saveWizardSnapshot } from '@/hooks/useWizardPersistence';
-import { isTripControl, useTripExpiry } from '@/lib/tripExpiry';
+import { isTripButton, useTripExpiry } from '@/lib/tripExpiry';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { originCodeLabel, resolveDestinationKeyLabel } from '@/components/charter/destinationDisplayLabels';
 import { customerThemeClass } from '@/lib/customerNight';
@@ -90,7 +90,6 @@ export default function CharterNewPage() {
     setCompletedState(null); setReturning(null); setManualKm(null);
     setConsent({ termsAgreed: false, marketingConsent: false });
   }, []);
-  const onTouch = useCallback(() => setChangedAt(Date.now()), []);
 
   const i18n = getWizardI18n(language);
 
@@ -181,10 +180,10 @@ export default function CharterNewPage() {
               language={language as 'ko' | 'en' | 'ja' | 'zh'}
               paypalRetryLabel={t.planner.paypalRetry}
               onBack={() => { setReturning({ state: completedState, manualKm, changedAt }); setCompletedState(null); setConsent({ termsAgreed: false, marketingConsent: false }); }}
-              onPatchState={(patch) => { onTouch(); setCompletedState((prev) => (prev ? { ...prev, ...patch } : prev)); }}
+              onPatchState={(patch) => setCompletedState((prev) => (prev ? { ...prev, ...patch } : prev))}
               changedAt={changedAt}
               onExpire={onExpire}
-              onTouch={onTouch}
+              onTouchedAt={setChangedAt}
             />
           </Suspense>
         )}
@@ -208,7 +207,7 @@ export default function CharterNewPage() {
 
 // ─────────────────────────────────────────────────────────
 function PaymentPanel({
-  state, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState, changedAt, onExpire, onTouch,
+  state, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState, changedAt, onExpire, onTouchedAt,
 }: {
   state: WizardState;
   /** 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자) — 위저드 Step 5 의 약관 동의 결과 (PayPalBookingButton 으로 전달). */
@@ -221,10 +220,10 @@ function PaymentPanel({
   onPatchState: (patch: Partial<WizardState>) => void;
   changedAt: number;
   onExpire: () => void;
-  onTouch: () => void;
+  onTouchedAt: (now: number) => void;
 }) {
   const i18n = getWizardI18n(language);
-  useTripExpiry(changedAt, onExpire);
+  const onTouch = useTripExpiry(changedAt, onTouchedAt, onExpire);
   // 결제 단추(동의 칸·쿠폰·QR 포함)를 손대면 그때부터 다시 24시간 — 결제하는 도중에 화면이 치워지지 않는다. PayPal 단추는 다른 사이트의 틀(iframe)이라
   //   누름이 여기까지 오지 않는다 → 초점이 그 틀로 넘어간 것으로 안다.
   const panelRef = useRef<HTMLDivElement>(null);
@@ -388,7 +387,7 @@ function PaymentPanel({
 
   return (
     <div ref={panelRef} className="charter-funnel-payment max-w-xl mx-auto py-4"
-      onChangeCapture={onTouch} onClick={(e) => { if (isTripControl(e.target)) onTouch(); }}>
+      onChangeCapture={onTouch} onClick={(e) => { if (isTripButton(e.target)) onTouch(); }}>
       <button onClick={onBack} className="charter-funnel-edit-back inline-flex items-center gap-1.5 text-xs text-white/50 hover:text-white mb-4">
         <Pencil className="w-3 h-3" /> {i18n.edit}
       </button>

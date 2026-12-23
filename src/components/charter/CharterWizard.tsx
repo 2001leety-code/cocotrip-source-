@@ -32,8 +32,10 @@ import {
   saveWizardSnapshot,
   useWizardPersistence,
   clearWizardSnapshot,
+  clearOwnSnapshot,
+  ownSnapshot,
 } from '@/hooks/useWizardPersistence';
-import { isTripControl, useTripExpiry } from '@/lib/tripExpiry';
+import { isTripButton, useTripExpiry } from '@/lib/tripExpiry';
 import { ResumeWizardModal } from '@/components/ResumeWizardModal';
 import { VEHICLE_TYPES } from '@/data/charterPricing';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
@@ -285,12 +287,13 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
     const { step, ...values } = charterDraft(clearInvalidEndDate(state), manualKm, currentStep, stopsRemoved);
     return { step, values };
   }, [state, manualKm, currentStep, stopsRemoved]);
+  // 이 화면이 이어받거나 쓴 저장본 — 다른 탭에서 나중에 고른 일정을 덮거나 지우지 않게.
+  const [own] = useState(() => ({ current: ownSnapshot('charter', draft.values, !!resumable) }));
   // 손님이 단계 안의 칸이나 단추를 마지막으로 손댄 때 — 저장 시각도 이것이다. 이어서 하기, 단계 이동, 결제 화면에서 돌아오기, 프로필·조회가 채운 값으로는
   //   늘어나지 않는다. 24시간이 지나면 열어 둔 화면도 처음으로 돌린다.
   const [touchedAt, setTouchedAt] = useState(() => (returning ? returning.changedAt : resumable ? resumable.ts : Date.now()));
-  const touch = () => setTouchedAt(Date.now());
-  useWizardPersistence<CharterSnapshotValues>('charter', draft.values, draft.step, started && !resumeOpen, touchedAt);
-  useTripExpiry(touchedAt, onExpire);
+  const touch = useTripExpiry(touchedAt, setTouchedAt, onExpire);
+  useWizardPersistence<CharterSnapshotValues>('charter', draft.values, draft.step, started && !resumeOpen, touchedAt, own);
 
   // Resume modal summary — origin → service → destination · pax 압축. snapshot 의 핵심만.
   // Not memoized: non-EN locales load after first render (useLanguage re-renders the page
@@ -329,10 +332,11 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
     const step = Math.max(1, Math.min(5, initialSnapStep));
     setCurrentStep(step);
     setTouchedAt(snap.ts);
+    own.current = ownSnapshot('charter', snap.values, true);
     setResumeOpen(false);
   }
   function handleResumeRestart() {
-    clearWizardSnapshot('charter', touchedAt);
+    clearOwnSnapshot('charter', own.current);
     touch();
     setResumeOpen(false);
   }
@@ -445,7 +449,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   // 결제 진입 핸들러 — 인플로우 결제 버튼과 sticky 바가 동일 로직 공유(중복/게이트 복제 방지).
   //   clearWizardSnapshot + onComplete(state, consent) — canAdvance(case6)가 약관 동의 이미 보장.
   const handleProceedPayment = useCallback(() => {
-    clearWizardSnapshot('charter', touchedAt);
+    clearOwnSnapshot('charter', own.current);
     onComplete?.(state, { termsAgreed, marketingConsent, guardian }, manualKm, touchedAt);
   }, [state, termsAgreed, marketingConsent, guardian, manualKm, onComplete, touchedAt]);
   // sticky 바 가격 — quote.subtotalKRW 파생값 재사용(재계산 X). 결제가능 견적일 때만 노출,
@@ -532,7 +536,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
           {/* relative z-10: backdrop-blur makes this panel a stacking context, so the address dropdown inside it
               cannot rise above later siblings by itself. The disabled Next button below (opacity < 1) painted over
               the dropdown rows. Colour, size and position stay the same. */}
-          <div onChangeCapture={touch} onClickCapture={(e) => { if (isTripControl(e.target)) touch(); }}
+          <div onChangeCapture={touch} onClickCapture={(e) => { if (isTripButton(e.target)) touch(); }}
             className="charter-funnel-step-panel relative z-10 rounded-[16px] border border-white/10 bg-[#0B1020]/85 p-2.5 shadow-[0_12px_34px_rgba(0,0,0,0.26)] backdrop-blur-xl sm:rounded-[30px] sm:p-7 sm:shadow-[0_24px_90px_rgba(0,0,0,0.34)] lg:p-8">
             <div className="mb-2.5 flex flex-col gap-1 sm:mb-7 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
               <div>
