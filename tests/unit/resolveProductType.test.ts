@@ -80,8 +80,8 @@ describe('resolveProductType — VITE_FEATURE_MULTIDAY_CHECKOUT ON', () => {
     expect(r.priceKRW).toBe(core + extras.totalKRW);
 
     const rGuide = resolveProductType(multidayState({ vehicle: 'sprinter', options: { licensedGuide: true } }));
-    const extrasGuide = beExtras(SPEC, core, { vehicle: 'sprinter', options: { licensedGuide: true } });
-    expect(extrasGuide.addonsKRW).toBe(300_000); // 가이드 고름
+    const extrasGuide = beExtras(SPEC, core, { vehicle: 'sprinter', guideDays: 3, options: { licensedGuide: true } });
+    expect(extrasGuide.addonsKRW).toBe(900_000); // 가이드 고름 — 하루 300,000원 × 3일 (2026-12-23)
     expect(rGuide.priceKRW).toBe(core + extrasGuide.totalKRW);
   });
 
