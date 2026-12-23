@@ -6,19 +6,82 @@
 #   0 = 빌드 스킵
 #   1 = 빌드 진행
 #
-# 트리거:
-# 1) 커밋 메시지에 [skip ci], [skip vercel], [no deploy], WIP prefix 포함 → 스킵
-# 2) 변경된 파일이 모두 빌드 무관 영역(docs/, scripts/, 이미지 등)이면 → 스킵
-# 3) 그 외 → 빌드
+# 트리거 (2026-12-23 운영자 "바꿔.": 미리보기는 달라고 할 때만 만든다):
+#   운영 (VERCEL_ENV=production = main)
+#     - 커밋 메시지는 보지 않는다. squash 로 합치면 가지 커밋의 [skip vercel] 글자가 main 메시지로 따라와
+#       운영 배포가 조용히 빠질 수 있기 때문이다. 바뀐 파일만 보고 정한다 (아래 2).
+#   미리보기 (VERCEL_ENV=preview)
+#     - 마지막 커밋 메시지에 [skip ci]·[skip vercel]·[no deploy]·WIP → 스킵 ([preview] 와 같이 있어도 스킵)
+#     - 마지막 커밋 메시지에 [preview] → 빌드 (파일은 보지 않는다)
+#     - 그 외 → 스킵 (push 마다 만들던 미리보기가 하루 100개를 넘었다)
+#     - 여러 커밋을 한 번에 push 하면 Vercel 은 마지막 커밋만 본다 → [preview] 는 마지막 커밋에.
+#   VERCEL_ENV 를 모를 때 → 예전 규칙 그대로 (키워드 → 파일 → 빌드)
+#
+# 필수 검사 smoke 는 미리보기에서 돈다 → 화면·서버 코드 PR 은 합치기 전 마지막 커밋에 [preview] 가 필요하다.
+#
+# `--classify`: 파일 목록을 stdin 으로 받아 "미리보기가 필요 없는 파일뿐인가"만 답한다 (0 = 필요 없음, 1 = 필요).
+#   pr-i18n-smoke.yml 이 같은 IGNORE_RE 를 쓰게 하는 용도 — 목록을 두 곳에 두면 어긋난다.
 #
 # Fail-safe 원칙: 어떤 비정상 상황에서도 exit 0/1 만 반환 (non-binary exit = Vercel "Error").
 # set -e 사용 안 함 — 명시적 fallback 으로 BASE-unreachable 등 케이스 대응.
 # 회귀 차단: scripts/test-vercel-ignore.sh + P94 lint + 메모리 (#PR after 477).
 
-# 1) 커밋 메시지 키워드 체크
-if git log -1 --pretty=%B 2>/dev/null | grep -qiE '\[skip ci\]|\[skip vercel\]|\[no deploy\]|^WIP'; then
-  echo "[ignore] commit message has skip keyword → skip build"
+# 빌드 무관 패턴 (모든 변경이 이 패턴이면 스킵)
+IGNORE_RE='^(docs/|\.github/|\.agent/|\.claude/|\.idx/|\.vscode/|tests/|scripts/|reports/|outputs/|food_data/|preview/)'
+IGNORE_RE="${IGNORE_RE}|^(deploys\.txt|error\.log|\.gitignore|\.gitattributes|\.editorconfig|\.claudeignore)$"
+IGNORE_RE="${IGNORE_RE}|.+\.md$"
+IGNORE_RE="${IGNORE_RE}|.+\.(png|jpe?g|webp|svg|gif|ico|bmp|tiff?)$"
+IGNORE_RE="${IGNORE_RE}|.+\.(txt|log)$"
+
+# needs_build <줄바꿈으로 나눈 파일 목록> — 빌드가 필요하면 0, 전부 빌드 무관이면 1.
+needs_build() {
+  # public/ 정적 자산(로고·아이콘·favicon·매니페스트 등)은 빌드+배포돼야 prod 에 반영됨.
+  # 이미지(.png 등)여도 public/ 밑이면 스킵하면 안 됨 — 스킵하면 CDN 이 옛 자산을 계속 서빙해서
+  # 변경이 영영 prod 에 안 뜸. 회귀: #954/#955 (공식 로고·아이콘 교체)가 .png-only 라 위
+  # IGNORE_RE 이미지 규칙에 걸려 4회 연속 빌드 스킵(CANCELED) → prod 미반영 → 이 가드 추가.
+  # (루트의 잡다한 스크린샷 png 는 여전히 스킵 — public/ 밑만 빌드.)
+  if echo "$1" | grep -qE '^public/'; then
+    echo "[ignore] public/ asset changed → build (deploy needed)"
+    return 0
+  fi
+  if echo "$1" | grep -qvE "$IGNORE_RE"; then
+    echo "[ignore] code changes detected → build"
+    return 0
+  fi
+  echo "[ignore] all changes ignorable → skip build"
+  return 1
+}
+
+if [ "${1:-}" = "--classify" ]; then
+  FILES=$(cat)
+  # 빈 목록은 "모른다" 이므로 미리보기 필요로 답한다 (fail-safe).
+  if [ -z "$FILES" ] || needs_build "$FILES"; then exit 1; fi
   exit 0
+fi
+
+# 1) 어디로 가는 배포인지 + 마지막 커밋 메시지
+COMMIT_MSG=$(git log -1 --pretty=%B 2>/dev/null || true)
+[ -n "$COMMIT_MSG" ] || COMMIT_MSG="${VERCEL_GIT_COMMIT_MESSAGE:-}"
+
+if [ "${VERCEL_ENV:-}" = "production" ] || { [ -z "${VERCEL_ENV:-}" ] && [ "${VERCEL_GIT_COMMIT_REF:-}" = "main" ]; }; then
+  echo "[ignore] production deploy → commit message keywords are not read"
+else
+  if echo "$COMMIT_MSG" | grep -qiE '\[skip ci\]|\[skip vercel\]|\[no deploy\]|^WIP'; then
+    echo "[ignore] commit message has skip keyword → skip build"
+    exit 0
+  fi
+  if [ "${VERCEL_ENV:-}" = "preview" ]; then
+    if [ -z "$COMMIT_MSG" ]; then
+      echo "[ignore] preview: commit message unreadable → build (fail-safe)"
+      exit 1
+    fi
+    if echo "$COMMIT_MSG" | grep -qiF '[preview]'; then
+      echo "[ignore] preview: requested with [preview] → build"
+      exit 1
+    fi
+    echo "[ignore] preview: not requested → skip build. 필요하면 마지막 커밋 메시지에 [preview] 를 넣으세요."
+    exit 0
+  fi
 fi
 
 # 2) 변경 파일 diff base — Vercel 멀티커밋 푸시 + 신규 PR 정확도.
@@ -124,27 +187,7 @@ if [ "$GIT_DIFF_EXIT" -ne 0 ] || [ -z "$CHANGED" ]; then
   exit 1
 fi
 
-# public/ 정적 자산(로고·아이콘·favicon·매니페스트 등)은 빌드+배포돼야 prod 에 반영됨.
-# 이미지(.png 등)여도 public/ 밑이면 스킵하면 안 됨 — 스킵하면 CDN 이 옛 자산을 계속 서빙해서
-# 변경이 영영 prod 에 안 뜸. 회귀: #954/#955 (공식 로고·아이콘 교체)가 .png-only 라 아래
-# IGNORE_RE 이미지 규칙에 걸려 4회 연속 빌드 스킵(CANCELED) → prod 미반영 → 이 가드 추가.
-# (루트의 잡다한 스크린샷 png 는 여전히 스킵 — public/ 밑만 빌드.)
-if echo "$CHANGED" | grep -qE '^public/'; then
-  echo "[ignore] public/ asset changed → build (deploy needed)"
+if needs_build "$CHANGED"; then
   exit 1
 fi
-
-# 빌드 무관 패턴 (모든 변경이 이 패턴이면 스킵)
-IGNORE_RE='^(docs/|\.github/|\.agent/|\.claude/|\.idx/|\.vscode/|tests/|scripts/|reports/|outputs/|food_data/|preview/)'
-IGNORE_RE="${IGNORE_RE}|^(deploys\.txt|error\.log|\.gitignore|\.gitattributes|\.editorconfig|\.claudeignore)$"
-IGNORE_RE="${IGNORE_RE}|.+\.md$"
-IGNORE_RE="${IGNORE_RE}|.+\.(png|jpe?g|webp|svg|gif|ico|bmp|tiff?)$"
-IGNORE_RE="${IGNORE_RE}|.+\.(txt|log)$"
-
-if echo "$CHANGED" | grep -qvE "$IGNORE_RE"; then
-  echo "[ignore] code changes detected → build"
-  exit 1
-else
-  echo "[ignore] all changes ignorable → skip build"
-  exit 0
-fi
+exit 0
