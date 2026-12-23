@@ -26,13 +26,15 @@
  *     dispatchMemo,       // (옵션) 픽업 위치 / 특이사항
  *     actualEndAt,        // (옵션) ISO 8601 datetime — 운행 종료 시간
  *     extraCost,          // (옵션) 톨비/야간할증 등 (KRW)
+ *     closedOk,           // (옵션) 그날 쉬는 것을 보고도 보내기로 한 곳의 id 배열. 이 밖에 쉬는 곳이 있으면 409 STOP_CLOSED
  *   }
  */
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
-import { sendDispatchToDriver } from './_shared/dispatch-helpers.js';
+import { closedStopRefusal, sendDispatchToDriver } from './_shared/dispatch-helpers.js';
+import { loadStopNotes, stopReport } from './_shared/stop-notes.js';
 import { notify } from './_shared/notify.js';
 import { productDisplayLabel } from './_shared/pricing.js';
 import { buildAdminJsonCors } from './_shared/cors.js';
@@ -123,6 +125,15 @@ export default async function handler(req, res) {
         return res.end(JSON.stringify(_err(`driver inactive: ${driver.name || driverChatId}`, 'DRIVER_INACTIVE')));
       }
 
+      // 2.5 그날 쉬는 곳이 있으면 저장도 발송도 하기 전에 되묻는다
+      const memoNow = String((dispatchMemo != null ? dispatchMemo : booking.dispatchMemo) || '').trim();
+      const report = stopReport({ ...booking, dispatchMemo: memoNow }, (await loadStopNotes(adminDb)).notes);
+      const refusal = closedStopRefusal(report, Array.isArray(body.closedOk) ? body.closedOk : []);
+      if (refusal) {
+        res.writeHead(409, JSON_HEADERS);
+        return res.end(JSON.stringify({ ..._err(refusal.error, 'STOP_CLOSED'), closed: refusal.closed }));
+      }
+
       // 3. bookings 도큐먼트 update
       const updates = {
         driverChatId: Number(driverChatId),
@@ -154,16 +165,15 @@ export default async function handler(req, res) {
       await bookingRef.update(updates);
 
       // 4. 기사봇으로 [수락/거절] 메시지 발송 (sendDispatchToDriver 재사용)
-      // booking 데이터에 dispatchMemo 가 있으면 memo 필드에 합쳐서 전달
-      const dispatchBooking = {
-        ...booking,
-        memo: [booking.memo, dispatchMemo].filter(Boolean).join(' / '),
-      };
+      // 배차 메모는 따로 넘긴다. 안 건드렸으면 저장된 메모, 비웠으면 빈 메모.
+      const dispatchBooking = { ...booking, dispatchMemo: memoNow };
       const dispatchResult = await sendDispatchToDriver({
         orderID,
         booking: dispatchBooking,
         driverChatId: String(driverChatId),
         driver,
+        report,
+        closedOk: true, // 위에서 확인했다
       });
       if (!dispatchResult.ok) {
         // 텔레그램 발송 실패해도 Firestore 업데이트는 이미 성공.

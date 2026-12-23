@@ -18,6 +18,7 @@ import {
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 import { concertVanDriverLines, concertVanName } from '@/lib/concertVanAdmin';
+import { DispatchStopNotes, type ClosedStops } from '@/components/admin/DispatchStopNotes';
 
 // --- Types ---
 type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'blocked';
@@ -494,6 +495,9 @@ export default function AdminCalendar() {
     setDispatchToast(null);
   };
 
+  // 그날 쉬는 곳이 있는데 아직 확인하지 않았으면 보내지 않는다 (DispatchStopNotes)
+  const [closedStops, setClosedStops] = useState<ClosedStops>({ blocked: false, okIds: [] });
+
   // 배차 저장 — POST /api/admin-update-booking
   const handleDispatchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -514,7 +518,8 @@ export default function AdminCalendar() {
           orderID: dispatchBooking.id,
           action: 'dispatch',
           driverChatId: dispatchForm.driverChatId,
-          dispatchMemo: dispatchForm.dispatchMemo || undefined,
+          dispatchMemo: dispatchForm.dispatchMemo, // 비운 것도 보내야 저장된 옛 메모가 다시 가지 않는다
+          closedOk: closedStops.okIds, // 쉬는 것을 보고도 보내기로 한 곳. 서버가 이 밖에 쉬는 곳을 찾으면 보내지 않는다
           actualEndAt: dispatchForm.actualEndAt || undefined,
           extraCost: dispatchForm.extraCost ? Number(dispatchForm.extraCost) : undefined,
         }),
@@ -1056,6 +1061,8 @@ export default function AdminCalendar() {
                     />
                   </div>
 
+                  <DispatchStopNotes key={dispatchBooking.id} orderID={dispatchBooking.id} memo={dispatchForm.dispatchMemo} onChange={setClosedStops} />
+
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {/* 실제 종료 시간 */}
                     <div>
@@ -1110,7 +1117,7 @@ export default function AdminCalendar() {
                     </button>
                     <button
                       type="submit"
-                      disabled={dispatchSubmitting || drivers.length === 0}
+                      disabled={dispatchSubmitting || drivers.length === 0 || closedStops.blocked}
                       className="flex-[2] py-3 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg text-white font-bold transition-colors flex items-center justify-center gap-2"
                     >
                       {dispatchSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}

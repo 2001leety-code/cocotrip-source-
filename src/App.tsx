@@ -53,6 +53,7 @@ const AdminReconciliation = lazy(() => import('@/pages/AdminReconciliation'));
 const AdminPaymentReviews = lazy(() => import('@/pages/AdminPaymentReviews'));
 const AdminPlans = lazy(() => import('@/pages/AdminPlans'));
 const AdminTourAvailability = lazy(() => import('@/pages/AdminTourAvailability'));
+const AdminStopNotes = lazy(() => import('@/pages/AdminStopNotes'));
 const AdminSales = lazy(() => import('@/pages/AdminSales'));
 const AdminBriefing = lazy(() => import('@/pages/AdminBriefing'));
 const AdminDecisions = lazy(() => import('@/pages/AdminDecisions'));
@@ -423,6 +424,16 @@ function AnimatedRoutes() {
               <AdminRoute>
                 <Suspense fallback={LEGACY_ROUTE_FALLBACK}>
                   <AdminTourAvailability />
+                </Suspense>
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/admin/stop-notes"
+            element={
+              <AdminRoute>
+                <Suspense fallback={LEGACY_ROUTE_FALLBACK}>
+                  <AdminStopNotes />
                 </Suspense>
               </AdminRoute>
             }

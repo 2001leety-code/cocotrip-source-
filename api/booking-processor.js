@@ -705,6 +705,10 @@ const originalHandler = async (event) => {
         const r = await broadcastDispatchToDrivers({ orderID, booking });
         results.steps.dispatchBroadcast =
           r.ok ? `sent=${r.sent} failed=${r.failed}` : `none: ${r.errors.join('; ')}`;
+        // 그날 쉬는 곳이 있으면 아무에게도 안 보냈다. 운영자가 일정을 정한 뒤 보내야 한다.
+        if (r.code === 'STOP_CLOSED') {
+          await notify('dispatch', `⚠️ 자동 배차를 멈췄어요\n${escapeTelegram(orderID)}\n${escapeTelegram(r.error)}\n\n그대로 보내려면: <code>전체배차 ${escapeTelegram(orderID)} 확인</code>`);
+        }
         console.log('[booking-processor] driver broadcast:', results.steps.dispatchBroadcast);
       }
     } catch (err) {

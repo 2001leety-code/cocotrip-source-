@@ -105,6 +105,17 @@ export function charterAddOnMemo(options: WizardState['options'] | null | undefi
   return keys.length ? `Add-ons: ${keys.join(', ')}` : '';
 }
 
+/**
+ * 손님이 고른 경유지 이름을 예약 메모에 한 조각으로 남긴다. 좌표는 값 계산에만 쓰이고 저장되지 않아서,
+ * 이 조각이 없으면 운영자도 기사도 어디를 들르는지 모른다(2026-12-23). 배차 글이 이 머리를 읽어 주차·쉬는 날을 붙인다. 가격 키 아님.
+ */
+export function charterStopsMemo(state: Pick<WizardState, 'service' | 'waypoints'>): string {
+  // 경유지 칸은 이 두 가지에만 있다. 서비스를 바꾸면 옛 경유지가 남아 있을 수 있다.
+  if (state.service !== 'transfer' && state.service !== 'multi_day') return '';
+  const names = (state.waypoints || []).map((w) => (w.name || w.address || '').replace(/[|,]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean);
+  return names.length ? `Stops: ${names.join(', ')}` : '';
+}
+
 /** createPaypalOrder body.options 페이로드 — boolean true 만 전달 (서버 sanitize 와 동형). */
 export function charterOptionsBody(options: WizardState['options'] | null | undefined): {
   licensedGuide: boolean; airportPicket: boolean; childSeat: boolean; night: boolean;

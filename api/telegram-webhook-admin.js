@@ -23,14 +23,12 @@ import { callBot, sendBotMessage, verifyWebhookSecret, parseUpdate } from './_sh
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { aggregateAdminSales } from './_shared/adminSalesAggregate.js';
-import { sweepExpiredDispatches, computeExpiryDate } from './_shared/dispatch-sweep.js';
+import { sweepExpiredDispatches } from './_shared/dispatch-sweep.js';
 import { productDisplayLabel } from './_shared/pricing.js';
 import { relayAdminReply } from './_shared/chat-relay.js';
 import { sendEmail } from './_send-email.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
-import { sendDispatchToDriver, broadcastDispatchToDrivers, DISPATCH_RETENTION_NOTICE } from './_shared/dispatch-helpers.js';
-import { bookingPickupTime } from './_shared/pickup-time.js';
-import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoWithoutPickup } from './_shared/booking-details.js';
+import { sendDispatchToDriver, broadcastDispatchToDrivers } from './_shared/dispatch-helpers.js';
 import { concertVanDriverLines, isConcertVanReturn } from './_shared/concert-van.js';
 import { isUnassigned } from './_crons/dispatch-reminder.js';
 import { bookingGuestName } from './_shared/booking-contact.js';
@@ -695,7 +693,7 @@ export async function handleDispatchCommand(botToken, p) {
     return;
   }
 
-  const [orderID, driverChatId] = p.args;
+  const [orderID, driverChatId, confirmWord] = p.args;
   const db = initAdminDb('telegram-admin');
   if (!db) throw new Error('Firestore unavailable');
 
@@ -722,54 +720,16 @@ export async function handleDispatchCommand(botToken, p) {
     return;
   }
 
-  // 3. 기사봇으로 배차 메시지 발송 (인라인 키보드)
-  // 손님 바우처·메일과 같은 시각(HH:MM 꼴만 통과, 없으면 줄 없음) — 자동 배차 글(dispatch-helpers)과 같은 줄.
-  const pickupTime = bookingPickupTime(booking);
-  // 집합 장소 상품: 메모의 'Pickup: 손님 호텔' 조각은 기사 글에서 뺀다(자동 배차 글과 같게, 저장 메모는 그대로).
-  const memo = isMeetingPointBooking(booking) ? memoWithoutPickup(booking.memo) : booking.memo;
-  const van = concertVanDriverLines(booking); // 공연 전용 밴 — 자동 배차 글(dispatch-helpers)과 같은 줄
-  const dispatchText =
-    `<b>새 배차 요청</b>\n` +
-    `예약번호: <code>${escapeHtmlLocal(orderID)}</code>\n` +
-    `상품: ${escapeHtmlLocal(productDisplayLabel(booking.productType))}\n` +
-    `날짜: ${escapeHtmlLocal(booking.tourDate || '-')}\n` +
-    (pickupTime ? `시간: ${pickupTime}\n` : '') +
-    `인원: ${escapeHtmlLocal(booking.paxCount || '?')}명\n` +
-    // 집합 장소 상품(서울 나이트투어): 자동 배차 글(dispatch-helpers)과 같은 집합 줄 — 손님 호텔로 가지 않게.
-    (isMeetingPointBooking(booking)
-      ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})\n`
-      : van.length ? `${escapeHtmlLocal(van.join('\n'))}\n` : `픽업: ${escapeHtmlLocal(booking.pickupLocation || '-')}\n`) +
-    (booking.dropoffLocation && !van.length ? `드롭오프: ${escapeHtmlLocal(booking.dropoffLocation)}\n` : '') +
-    (memo ? `\n메모: ${escapeHtmlLocal(memo)}\n` : '') +
-    `\n10분 내 응답 부탁드립니다.\n${DISPATCH_RETENTION_NOTICE}`;
-
-  const sent = await callBot(driverBotToken, 'sendMessage', {
-    chat_id: Number(driverChatId),
-    text: dispatchText,
-    parse_mode: 'HTML',
-    reply_markup: {
-      inline_keyboard: [[
-        { text: '✓ 수락', callback_data: `accept:${orderID}` },
-        { text: '✗ 거절', callback_data: `reject:${orderID}` },
-      ]],
-    },
+  // 3. 기사봇으로 배차 메시지 발송. 글과 기록은 다른 배차 길과 같은 한 벌(dispatch-helpers)이다.
+  const result = await sendDispatchToDriver({
+    orderID, booking, driverChatId, driver, driverBotToken, closedOk: confirmWord === CLOSED_OK_WORD,
   });
+  if (!result.ok) {
+    await sendBotMessage(botToken, p.chatId, dispatchRefusalText(result, `배차 ${orderID} ${driverChatId}`, '배차 발송 실패'));
+    return;
+  }
 
-  // 4. dispatch_messages 로그 기록
-  const msgId = `${orderID}_${driverChatId}`;
-  const sentAt = new Date();
-  await db.collection('dispatch_messages').doc(msgId).set({
-    orderID,
-    driverChatId: Number(driverChatId),
-    driverName: driver.name || '',
-    driverVehicle: driver.vehicle || '',
-    status: 'sent',
-    telegramMessageId: sent.result?.message_id || null,
-    sentAt: FieldValue.serverTimestamp(),
-    expiresAt: computeExpiryDate(sentAt),  // sentAt + 10분
-  });
-
-  // 5. bookings에 dispatch 기록 (아직 accepted는 아님)
+  // 4. bookings에 dispatch 기록 (아직 accepted는 아님)
   await db.collection('bookings').doc(orderID).update({
     dispatchedAt: FieldValue.serverTimestamp(),
     dispatchedTo: { chatId: Number(driverChatId), name: driver.name || '' },
@@ -780,8 +740,18 @@ export async function handleDispatchCommand(botToken, p) {
     `✓ 배차 발송 완료\n` +
     `예약: <code>${escapeHtmlLocal(orderID)}</code>\n` +
     `기사: ${escapeHtmlLocal(driver.name || '-')} (${escapeHtmlLocal(driver.vehicle || '-')})\n` +
-    `메시지ID: ${sent.result?.message_id || '-'}\n\n` +
+    `메시지ID: ${result.messageId || '-'}\n\n` +
     `기사 응답을 기다리는 중...`);
+}
+
+/** 그날 쉬는 곳이 있어도 보내겠다고 명령 끝에 붙이는 말. */
+const CLOSED_OK_WORD = '확인';
+/** 배차를 못 보낸 까닭. 쉬는 곳 때문이면 그대로 보내는 방법도 알려 준다. */
+function dispatchRefusalText(result, command, failTitle) {
+  if (result.code !== 'STOP_CLOSED') return `⚠️ ${failTitle}\n사유: ${escapeHtmlLocal(result.error || '알 수 없는 오류')}`;
+  return `⚠️ <b>그날 쉬는 곳이 있어서 아직 안 보냈어요</b>\n` +
+    result.closed.map((c) => `• ${escapeHtmlLocal(c.name)}: ${escapeHtmlLocal(c.why)}`).join('\n') +
+    `\n\n일정을 바꾸지 않고 그대로 보내려면:\n<code>${escapeHtmlLocal(command)} ${CLOSED_OK_WORD}</code>`;
 }
 
 // /broadcast_dispatch <orderID> — 활성 기사 전원에게 동시 배차 (first-to-accept wins)
@@ -800,7 +770,7 @@ async function handleBroadcastDispatchCommand(botToken, p) {
     return;
   }
 
-  const [orderID] = p.args;
+  const [orderID, confirmWord] = p.args;
   const db = initAdminDb('telegram-admin');
   if (!db) throw new Error('Firestore unavailable');
 
@@ -817,8 +787,12 @@ async function handleBroadcastDispatchCommand(botToken, p) {
   await sendBotMessage(botToken, p.chatId,
     `⏳ 전체 기사 배차 발송 중...\n예약: <code>${orderID}</code>`);
 
-  const result = await broadcastDispatchToDrivers({ orderID, booking, driverBotToken });
+  const result = await broadcastDispatchToDrivers({ orderID, booking, driverBotToken, closedOk: confirmWord === CLOSED_OK_WORD });
 
+  if (result.code === 'STOP_CLOSED') {
+    await sendBotMessage(botToken, p.chatId, dispatchRefusalText(result, `전체배차 ${orderID}`, '전체배차 실패'));
+    return;
+  }
   if (!result.ok && result.sent === 0) {
     const errDetail = result.errors.length ? result.errors[0] : '알 수 없는 오류';
     await sendBotMessage(botToken, p.chatId,
@@ -852,7 +826,7 @@ async function handleRedispatchCommand(botToken, p) {
     return;
   }
 
-  const [orderID, driverChatId] = p.args;
+  const [orderID, driverChatId, confirmWord] = p.args;
 
   if (!/^\d+$/.test(driverChatId)) {
     await sendBotMessage(botToken, p.chatId,
@@ -894,8 +868,13 @@ async function handleRedispatchCommand(botToken, p) {
     driverChatId,
     driver,
     driverBotToken,
+    closedOk: confirmWord === CLOSED_OK_WORD,
   });
 
+  if (result.code === 'STOP_CLOSED') {
+    await sendBotMessage(botToken, p.chatId, dispatchRefusalText(result, `재배차 ${orderID} ${driverChatId}`, '재배차 발송 실패'));
+    return;
+  }
   if (!result.ok) {
     await sendBotMessage(botToken, p.chatId,
       `⚠️ 재배차 발송 실패\n` +
@@ -2598,7 +2577,7 @@ async function handleQuickBookCallback(botToken, p) {
 
   // 배차 선택
   if (data.startsWith('qb_dispatch:')) {
-    const parts = data.split(':'); // qb_dispatch:{bookingId}:{driverChatId}
+    const parts = data.split(':'); // qb_dispatch:{bookingId}:{driverChatId}[:ok]  (ok = 쉬는 곳이 있어도 보내기)
     const bookingId = parts[1];
     const driverChatId = parts[2];
 
@@ -2630,7 +2609,20 @@ async function handleQuickBookCallback(botToken, p) {
       orderID: bookingId,
       booking: bookingSnap.data(),
       driverChatId,
+      closedOk: parts[3] === 'ok',
     });
+
+    if (result.code === 'STOP_CLOSED') {
+      await callBot(botToken, 'answerCallbackQuery', { callback_query_id: p.callbackId, text: '그날 쉬는 곳이 있어서 아직 안 보냈어요.' });
+      await callBot(botToken, 'sendMessage', {
+        chat_id: p.chatId,
+        parse_mode: 'HTML',
+        text: `⚠️ <b>그날 쉬는 곳이 있어서 아직 안 보냈어요</b>\n예약: <code>${escapeHtmlLocal(bookingId)}</code>\n` +
+          result.closed.map((c) => `• ${escapeHtmlLocal(c.name)}: ${escapeHtmlLocal(c.why)}`).join('\n'),
+        reply_markup: { inline_keyboard: [[{ text: '그대로 보내기', callback_data: `qb_dispatch:${bookingId}:${driverChatId}:ok` }]] },
+      });
+      return;
+    }
 
     if (result.ok) {
       await callBot(botToken, 'answerCallbackQuery', { callback_query_id: p.callbackId, text: '✅ 배차 발송 완료' });

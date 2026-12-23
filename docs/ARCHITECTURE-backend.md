@@ -136,7 +136,8 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `pricing.js` | Charter / tour pricing. |
 | `notify.js` | Multi-bot Telegram dispatch (admin/driver/inquiry tokens). |
 | `telegram-bot.js` | Webhook secret verification + send helpers. |
-| `dispatch-helpers.js` | Driver lookup, dispatch send, message logging to `dispatch_messages`. |
+| `dispatch-helpers.js` | Driver lookup, dispatch send, message logging to `dispatch_messages`. One text for every dispatch path; stops with `STOP_CLOSED` when a stop is closed that day. |
+| `stop-notes.js` · `stop-notes-data.js` | 들르는 곳마다 주차·내려 줄 곳·쉬는 날(기사 배차 글). 기본 표 + `stop_notes` 에 운영자가 고친 말. 화면 `/admin/stop-notes`, API `admin-stop-notes.js`. |
 | `dispatch-sweep.js` | Stale dispatch re-broadcast logic (cron). |
 | `chat-relay.js` | Two-way bridge `chat_sessions` ↔ Telegram inquiry bot. |
 | `response.js` | Standard JSON response shape. |
@@ -196,6 +197,7 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `calendar_blocks` | admin-only | Vehicle/driver downtime. |
 | `cs_tickets` | admin-only | CS Kanban: `open`/`in_progress`/`resolved`, priority `low`–`critical`. |
 | `drivers/{telegramChatId}` | admin-only | Registered drivers (Telegram chat_id as doc ID). |
+| `stop_notes/{stopId}` | server (Admin SDK) | 운영자가 고친 들르는 곳 안내. 고친 칸만 있다. |
 | `dispatch_messages` | server (Admin SDK) | Audit log. Indexed `(status, expiresAt)`. |
 | `chat_sessions/{sessionId}/messages/{msgId}` | admin-only / server | Two-way customer chat. |
 | `inquiry_messages/{telegramMsgId}` | server-only | Telegram message_id ↔ session mapping. |
