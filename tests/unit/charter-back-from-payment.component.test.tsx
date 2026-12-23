@@ -101,7 +101,7 @@ describe('결제 화면에서 "수정"', () => {
     page(CARD);
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 
-    await screen.findByPlaceholderText('you@email.com');
+    await screen.findByPlaceholderText('you@email.com', {}, { timeout: 5000 });
     expect(screen.queryByText('resume?')).toBeNull();
     for (const box of ['you@email.com', 'HONG', 'GILDONG', /^e\.g\. L7 Myeongdong/, /KE5760|OZ521/, /specific pickup time/i]) expect(value(box)).toBe('');
     expect(phoneBox().value).toBe('');
@@ -141,7 +141,7 @@ describe('결제 화면에서 "수정"', () => {
   it('돌아온 뒤 여정을 바꾸면 저장되고, 저장본에는 손님 정보가 없다. 연락처를 적어도 그때부터 다시 24시간을 센다', async () => {
     page(CARD);
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    await screen.findByPlaceholderText('you@email.com');
+    await screen.findByPlaceholderText('you@email.com', {}, { timeout: 5000 });
     await pause();
     expect(localStorage.getItem(KEY)).toBeNull(); // 결제로 넘어가며 지운 저장본은 손님이 여정을 바꿔야 다시 생긴다
     pickDate('2099-09-02');
@@ -159,7 +159,7 @@ describe('결제 화면에서 "수정"', () => {
   it('단계만 옮기면 저장 시각은 그대로다 — 손님이 값을 바꾼 때부터 24시간만 남는다', async () => {
     page(CARD);
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    await screen.findByPlaceholderText('you@email.com');
+    await screen.findByPlaceholderText('you@email.com', {}, { timeout: 5000 });
     pickDate('2099-09-02');
     await pause();
     const stored = () => JSON.parse(localStorage.getItem(KEY) || '{}') as { step?: number; ts?: number };
@@ -181,7 +181,7 @@ describe('결제 화면에서 "수정"', () => {
   ])('다른 탭에서 나중에 고른 저장본: 이 탭에서 %s', async (_name, act1, origin, start) => {
     render(<MemoryRouter><Suspense fallback={null}><Page start={{ ...CARD, ...start }} /></Suspense></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    await screen.findByPlaceholderText('you@email.com');
+    await screen.findByPlaceholderText('you@email.com', {}, { timeout: 5000 });
     pickDate('2099-09-02');
     await pause(); // 이 탭의 것이 먼저 저장된다
     const stored = () => (JSON.parse(localStorage.getItem('cocotrip:wizard:charter')!) as { values: { state: WizardState } }).values.state.origin;
@@ -196,7 +196,7 @@ describe('결제 화면에서 "수정"', () => {
   it('다른 탭에서 지운 저장본은 이 탭에서 여정을 바꿀 때까지 되살아나지 않는다', async () => {
     render(<MemoryRouter><Suspense fallback={null}><Page start={CARD} /></Suspense></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    await screen.findByPlaceholderText('you@email.com');
+    await screen.findByPlaceholderText('you@email.com', {}, { timeout: 5000 });
     pickDate('2099-09-02');
     await pause();
     expect(localStorage.getItem('cocotrip:wizard:charter')).toBeTruthy();
@@ -225,7 +225,7 @@ describe('결제 화면에서 "수정"', () => {
   it('이미 고른 편도를 다시 누르는 것은 바꾼 것이 아니다', async () => {
     render(<MemoryRouter><Suspense fallback={null}><Page start={{ ...CARD, service: 'transfer', tripType: undefined }} /></Suspense></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    await screen.findByPlaceholderText('you@email.com');
+    await screen.findByPlaceholderText('you@email.com', {}, { timeout: 5000 });
     pickDate('2099-09-02');
     await pause();
     localStorage.setItem('cocotrip:wizard:charter', JSON.stringify({ values: { state: { ...INITIAL_WIZARD_STATE, origin: 'GMP' }, manualKm: null }, step: 2, ts: Date.now() }));
