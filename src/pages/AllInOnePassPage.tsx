@@ -9,7 +9,7 @@ import { Footer } from '@/sections/Footer';
 import { AffiliateCard } from '@/components/AffiliateCard';
 import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
 import { buildHotelListLink, isAffiliateConfigured } from '@/config/affiliateLinks';
-import { PASS_CITIES, PASS_DAYS, PASS_MAX_GUESTS, PASS_NIGHTS, PASS_PATH, passQuote, type PassCity } from '@/data/allInOnePass';
+import { FREE_HOTEL_CITIES, PASS_CITIES, PASS_DAYS, PASS_MAX_GUESTS, PASS_NIGHTS, PASS_PATH, passQuote, type PassCity } from '@/data/allInOnePass';
 import { useLanguage } from '@/hooks/useLanguage';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { trackAffiliateClick } from '@/lib/affiliateTracking';
@@ -128,18 +128,19 @@ function FreeCourse({ copy }: { copy: PassCopy }) {
   );
 }
 
-function Hotels({ copy, language }: { copy: PassCopy; language: Language }) {
+function Hotels({ copy, language, free }: { copy: PassCopy; language: Language; free: boolean }) {
   // 새 제휴 자리는 운영자의 제휴 번호가 설정돼 있을 때만 링크를 건다(affiliateLinks.ts 규칙).
   const linked = isAffiliateConfigured();
   const payload = (city: PassCity) => ({ product: 'hotel' as const, placement: 'all_in_one_pass', language, city, linkKey: city });
+  const cities: ReadonlyArray<{ city: PassCity; nights?: number }> = free ? FREE_HOTEL_CITIES.map((city) => ({ city })) : PASS_NIGHTS;
   return (
     <section className="pass-hotels">
       <h2>{copy.hotelTitle} <span className="pass-badge">{copy.hotelBadge}</span></h2>
-      <p>{copy.hotelBody}</p>
+      <p>{free ? copy.freeHotelBody : copy.hotelBody}</p>
       <ul>
-        {PASS_NIGHTS.map(({ city, nights }) => {
+        {cities.map(({ city, nights }) => {
           const name = PASS_CITIES[city][language];
-          const words: ReactNode = <><strong>{name}</strong><small>{nights ? fill(copy.nights, { n: nights }) : copy.extraNight}</small></>;
+          const words: ReactNode = <><strong>{name}</strong>{nights !== undefined && <small>{nights ? fill(copy.nights, { n: nights }) : copy.extraNight}</small>}</>;
           return (
             <li key={city}>
               {linked ? (
@@ -177,7 +178,7 @@ export default function AllInOnePassPage() {
         <PageHead language={language} photo={cream ? HEAD_PHOTO : undefined}>
           <p className="ph-eyebrow">{copy.eyebrow}</p>
           <h1 className="ph-title pass-title">{copy.title} <span className="pass-badge">{copy.hotelBadge}</span></h1>
-          <p className="ph-lead">{copy.lead}</p>
+          <p className="ph-lead">{free ? copy.freeLead : copy.lead}</p>
         </PageHead>
         <div className="ec-container pass-body">
           <fieldset className="pass-choice">
@@ -191,7 +192,7 @@ export default function AllInOnePassPage() {
             ))}
           </fieldset>
           {free ? <FreeCourse copy={copy} /> : <PlannedCourse copy={copy} language={language} />}
-          <Hotels copy={copy} language={language} />
+          <Hotels copy={copy} language={language} free={free} />
         </div>
       </main>
       <Footer t={t} />

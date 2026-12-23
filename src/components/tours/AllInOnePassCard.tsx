@@ -15,6 +15,7 @@ export function AllInOnePassCard({ language }: { language: Language }) {
           <span className="ec-eyebrow">{c.eyebrow}</span>
           <strong>{c.title} <span className="pass-badge">{c.hotelBadge}</span></strong>
           <span>{c.route}</span>
+          <span>{c.cardLine}</span>
         </span>
         <span className="pass-entry__cta">{c.cardCta}<ChevronRight aria-hidden /></span>
       </Link>

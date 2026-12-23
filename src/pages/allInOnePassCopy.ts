@@ -1,16 +1,16 @@
 import type { Language } from '@/i18n';
 
 export interface PassCopy {
-  eyebrow: string; title: string; hotelBadge: string; lead: string; route: string;
+  eyebrow: string; title: string; hotelBadge: string; lead: string; freeLead: string; route: string;
   chooseTitle: string; planned: string; plannedLine: string; free: string; freeLine: string;
   priceTitle: string; guests: string; suitcases: string; less: string; more: string;
   car: string; van: string; sprinter: string; guide: string; tickets: string; total: string; perGuest: string; whole: string;
   seatNote: string; ask: string; askNote: string;
   daysTitle: string; day: string; minutes: string; ticketIn: string; mealOwn: string; orderNote: string;
   includedTitle: string; included: string[]; separateTitle: string; separate: string[];
-  hotelTitle: string; hotelBody: string; nights: string; extraNight: string; hotelLink: string; ad: string;
+  hotelTitle: string; hotelBody: string; freeHotelBody: string; nights: string; extraNight: string; hotelLink: string; ad: string;
   freeTitle: string; freeSteps: string[]; freeIncluded: string[]; freeSeparate: string[]; freeCta: string; guideAsk: string; guideSeat: string;
-  cardCta: string; waPlanned: string; waGuide: string;
+  cardCta: string; cardLine: string; waPlanned: string; waGuide: string;
 }
 
 /** `{n}` 은 숫자, `{city}` 는 도시. 한국어는 운영자 화면에서만 보인다(CLAUDE.md 새 문구 규칙). */
@@ -18,6 +18,7 @@ export const passCopy: Record<Language, PassCopy> = {
   en: {
     eyebrow: '6 days · Private car and driver', title: 'All-in-One Pass', hotelBadge: 'Hotel not included',
     lead: 'Enjoy Seoul first, then travel down through Danyang, Jeonju and Gyeongju and finish in Busan.',
+    freeLead: 'Choose where you go for 6 days. A private car and driver stay with you all the way.',
     route: 'Seoul 2 nights → Danyang → Jeonju → Gyeongju → Busan',
     chooseTitle: 'How would you like to travel?',
     planned: 'Our planned course', plannedLine: 'We plan all 6 days. A licensed guide and entrance tickets are included.',
@@ -32,6 +33,7 @@ export const passCopy: Record<Language, PassCopy> = {
     includedTitle: 'Included', included: ['Private car and driver for 6 days', 'Fuel, tolls and parking', 'Licensed guide for 6 days', 'Entrance tickets marked in the schedule'],
     separateTitle: 'Not included', separate: ['Hotels', 'Meals', 'Hanbok rental, rides and activities', 'Travel insurance'],
     hotelTitle: 'Book your hotels', hotelBody: 'You choose, book and pay for each hotel yourself on Trip.com.',
+    freeHotelBody: 'Book and pay for hotels yourself on Trip.com, in the cities on your own route.',
     nights: 'Nights: {n}', extraNight: 'If you stay on after the tour', hotelLink: 'See hotels in {city}',
     ad: 'Ad. CocoTrip earns a commission on completed bookings.',
     freeTitle: 'Plan it in three steps',
@@ -41,12 +43,14 @@ export const passCopy: Record<Language, PassCopy> = {
     freeCta: 'Build my route', guideAsk: 'Add a guide: ask on WhatsApp',
     guideSeat: 'A guide uses one seat, so the Staria then takes up to 6 guests.',
     cardCta: 'See the pass',
+    cardLine: 'Our planned course includes a licensed guide and entrance tickets. On your own course the guide is optional and you pay entrance fees.',
     waPlanned: 'Hello, I would like the All-in-One Pass (planned course, 6 days).\nGuests: {guests}\nLarge suitcases: {bags}\nPrice shown: US${total}\nStart date: ',
     waGuide: 'Hello, I would like the All-in-One Pass (my own course) with a guide.\nGuests: \nStart date: \nPlaces: ',
   },
   ko: {
     eyebrow: '6일 · 전용 차와 기사님', title: '올인원 패스', hotelBadge: '호텔 별도',
     lead: '서울을 먼저 즐기고 단양, 전주, 경주를 거쳐 부산에서 마칩니다.',
+    freeLead: '6일 동안 갈 곳을 직접 정하세요. 전용 차와 기사님이 끝까지 함께합니다.',
     route: '서울 2박 → 단양 → 전주 → 경주 → 부산',
     chooseTitle: '어떻게 여행하시겠어요?',
     planned: '짜여진 코스', plannedLine: '6일 일정을 저희가 짭니다. 면허 가이드와 입장권이 들어 있어요.',
@@ -61,6 +65,7 @@ export const passCopy: Record<Language, PassCopy> = {
     includedTitle: '포함', included: ['6일 전용 차와 기사님', '기름값, 통행료, 주차비', '6일 면허 가이드', '일정에 표시된 입장권'],
     separateTitle: '별도', separate: ['호텔', '식사', '한복 대여, 탈거리, 체험', '여행자 보험'],
     hotelTitle: '호텔 예약하기', hotelBody: '호텔은 Trip.com에서 직접 고르고 예약하고 결제하세요.',
+    freeHotelBody: '내 코스에서 묵을 도시의 호텔을 Trip.com에서 직접 예약하고 결제하세요.',
     nights: '{n}박', extraNight: '투어 뒤에 더 묵으실 때', hotelLink: '{city} 호텔 보기',
     ad: '광고. 예약이 완료되면 코코트립이 수수료를 받습니다.',
     freeTitle: '세 단계로 만들어요',
@@ -70,12 +75,14 @@ export const passCopy: Record<Language, PassCopy> = {
     freeCta: '내 코스 만들기', guideAsk: '가이드 더하기: 왓츠앱으로 물어보기',
     guideSeat: '가이드가 한 자리를 써서 스타리아는 손님 6명까지예요.',
     cardCta: '패스 보기',
+    cardLine: '짜여진 코스는 면허 가이드와 입장권이 들어 있어요. 자유 코스는 가이드가 선택이고 입장료는 따로예요.',
     waPlanned: '안녕하세요, 올인원 패스(짜여진 코스, 6일)를 원해요.\n인원: {guests}\n큰 캐리어: {bags}\n화면에 나온 값: US${total}\n출발 날짜: ',
     waGuide: '안녕하세요, 올인원 패스(자유 코스)에 가이드를 더하고 싶어요.\n인원: \n출발 날짜: \n가고 싶은 곳: ',
   },
   ja: {
     eyebrow: '6日間 · 専用車とドライバー', title: 'オールインワンパス', hotelBadge: 'ホテル別途',
     lead: 'まずソウルを楽しみ、丹陽、全州、慶州を通って釜山で終わる旅です。',
+    freeLead: '6日間の行き先をご自身で決められます。専用車とドライバーが最後までご一緒します。',
     route: 'ソウル2泊 → 丹陽 → 全州 → 慶州 → 釜山',
     chooseTitle: 'どのように旅しますか？',
     planned: 'おまかせコース', plannedLine: '6日間の日程は私たちが組みます。公認ガイドと入場券込みです。',
@@ -90,6 +97,7 @@ export const passCopy: Record<Language, PassCopy> = {
     includedTitle: '含まれるもの', included: ['6日間の専用車とドライバー', '燃料費、通行料、駐車代', '6日間の公認ガイド', '日程に表示した入場券'],
     separateTitle: '含まれないもの', separate: ['ホテル', '食事', '韓服レンタル、乗り物、体験', '旅行保険'],
     hotelTitle: 'ホテルの予約', hotelBody: 'ホテルはTrip.comでご自身で選び、予約とお支払いをしてください。',
+    freeHotelBody: 'ご自身のコースで泊まる街のホテルを、Trip.comで予約してお支払いください。',
     nights: '{n}泊', extraNight: 'ツアー後に延泊する場合', hotelLink: '{city}のホテルを見る',
     ad: '広告。予約完了時にCocoTripへ手数料が支払われます。',
     freeTitle: '3ステップで作れます',
@@ -99,12 +107,14 @@ export const passCopy: Record<Language, PassCopy> = {
     freeCta: '自分のルートを作る', guideAsk: 'ガイドを追加：WhatsAppで相談する',
     guideSeat: 'ガイドが1席使うため、スターリアは6名様までです。',
     cardCta: 'パスを見る',
+    cardLine: 'おまかせコースは公認ガイドと入場券込みです。自由コースはガイドが任意で、入場料は別途です。',
     waPlanned: 'こんにちは。オールインワンパス（おまかせコース、6日間）を希望します。\n人数: {guests}\n大型スーツケース: {bags}\n表示料金: US${total}\n出発日: ',
     waGuide: 'こんにちは。オールインワンパス（自由コース）にガイドを追加したいです。\n人数: \n出発日: \n行きたい場所: ',
   },
   zh: {
     eyebrow: '6天 · 专车与司机', title: '一站式通票', hotelBadge: '酒店另付',
     lead: '先畅游首尔，再经丹阳、全州、庆州一路南下，在釜山结束。',
+    freeLead: '6天去哪里由您决定，专车和司机全程陪同。',
     route: '首尔2晚 → 丹阳 → 全州 → 庆州 → 釜山',
     chooseTitle: '您想怎么玩？',
     planned: '安排好的行程', plannedLine: '6天行程由我们安排，含持证导游和门票。',
@@ -119,6 +129,7 @@ export const passCopy: Record<Language, PassCopy> = {
     includedTitle: '包含', included: ['6天专车与司机', '燃油费、过路费、停车费', '6天持证导游', '行程中标明的门票'],
     separateTitle: '不包含', separate: ['酒店', '餐食', '韩服租赁、游乐及体验项目', '旅行保险'],
     hotelTitle: '预订酒店', hotelBody: '酒店请您在Trip.com上自行选择、预订并付款。',
+    freeHotelBody: '请在Trip.com上自行预订行程中住宿城市的酒店并付款。',
     nights: '{n}晚', extraNight: '行程结束后继续住宿', hotelLink: '查看{city}的酒店',
     ad: '广告。预订完成后CocoTrip将获得佣金。',
     freeTitle: '三步完成',
@@ -128,6 +139,7 @@ export const passCopy: Record<Language, PassCopy> = {
     freeCta: '制定我的路线', guideAsk: '加导游：通过WhatsApp咨询',
     guideSeat: '导游占一个座位，因此Staria最多可坐6位客人。',
     cardCta: '查看通票',
+    cardLine: '“安排好的行程”已含持证导游和门票；“自由行程”可选导游，门票自付。',
     waPlanned: '您好，我想预订一站式通票（安排好的行程，6天）。\n人数: {guests}\n大行李箱: {bags}\n页面价格: US${total}\n出发日期: ',
     waGuide: '您好，我想在一站式通票（自由行程）中加导游。\n人数: \n出发日期: \n想去的地方: ',
   },

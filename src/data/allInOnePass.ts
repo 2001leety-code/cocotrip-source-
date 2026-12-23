@@ -75,6 +75,8 @@ export const PASS_CITIES = {
   jeonju: n('전주', 'Jeonju', '全州', '全州'),
   gyeongju: n('경주', 'Gyeongju', '慶州', '庆州'),
   busan: n('부산', 'Busan', '釜山', '釜山'),
+  incheon: n('인천', 'Incheon', '仁川', '仁川'),
+  chuncheon: n('춘천', 'Chuncheon', '春川', '春川'),
 } as const;
 export type PassCity = keyof typeof PASS_CITIES;
 
@@ -83,6 +85,9 @@ export const PASS_NIGHTS: ReadonlyArray<{ city: PassCity; nights: number }> = [
   { city: 'seoul', nights: 2 }, { city: 'danyang', nights: 1 }, { city: 'jeonju', nights: 1 },
   { city: 'gyeongju', nights: 1 }, { city: 'busan', nights: 0 },
 ];
+
+/** 자유 코스의 호텔 바로가기. 묵는 도시는 손님이 정하므로 밤 수를 말하지 않는다. */
+export const FREE_HOTEL_CITIES: readonly PassCity[] = ['seoul', 'incheon', 'chuncheon', 'danyang', 'jeonju', 'gyeongju', 'busan'];
 
 const hotel = (time: string, city: PassCity): PassStop => ({
   time,
@@ -130,8 +135,8 @@ export const PASS_DAYS: readonly PassDay[] = [
       { time: '14:00', stay: 75, ticketKrw: 3000, name: n('경기전과 전동성당', 'Gyeonggijeon Shrine and Jeondong Cathedral', '慶基殿と殿洞聖堂', '庆基殿与殿洞圣堂'),
         // 전주시 어진박물관 공지(2026-12-23 확인): 정전 공사 "26.03.26. ~ 27년(세부일정 추후 안내)".
         note: n('본전은 2027년까지 공사 중이고 나머지는 볼 수 있어요', 'The main hall is under repair into 2027; the rest is open', '本殿は2027年まで補修中、ほかは見学できます', '正殿维修至2027年，其他区域开放') },
-      { time: '15:15', stay: 90, name: n('전주한옥마을', 'Jeonju Hanok Village', '全州韓屋村', '全州韩屋村') },
-      { time: '16:45', stay: 30, name: n('오목대 전망', 'Omokdae viewpoint', '梧木台の眺め', '梧木台观景') },
+      { time: '15:25', stay: 80, name: n('전주한옥마을', 'Jeonju Hanok Village', '全州韓屋村', '全州韩屋村') },
+      { time: '16:55', stay: 25, name: n('오목대 전망', 'Omokdae viewpoint', '梧木台の眺め', '梧木台观景') },
       hotel('17:30', 'jeonju'),
     ],
   },
@@ -139,10 +144,10 @@ export const PASS_DAYS: readonly PassDay[] = [
     city: PASS_CITIES.gyeongju, stay: 'gyeongju',
     stops: [
       { time: '09:00', name: n('전주 출발', 'Leave Jeonju', '全州を出発', '从全州出发') },
-      { time: '12:30', stay: 60, meal: true, name: n('경주에서 점심', 'Lunch in Gyeongju', '慶州でランチ', '庆州午餐') },
+      { time: '12:30', stay: 50, meal: true, name: n('불국사 근처에서 점심', 'Lunch near Bulguksa Temple', '仏国寺の近くでランチ', '佛国寺附近午餐') },
       { time: '13:30', stay: 90, name: n('불국사', 'Bulguksa Temple', '仏国寺', '佛国寺') },
-      { time: '15:30', stay: 90, ticketKrw: 3000, name: n('대릉원 천마총과 첨성대', 'Daereungwon, Cheonmachong Tomb and Cheomseongdae', '大陵苑の天馬塚と瞻星台', '大陵苑天马冢与瞻星台') },
-      { time: '17:00', stay: 60, name: n('황리단길', 'Hwangnidan-gil street', '皇理団キル', '皇理团街') },
+      { time: '15:30', stay: 80, ticketKrw: 3000, name: n('대릉원 천마총과 첨성대', 'Daereungwon, Cheonmachong Tomb and Cheomseongdae', '大陵苑の天馬塚と瞻星台', '大陵苑天马冢与瞻星台') },
+      { time: '17:00', stay: 45, name: n('황리단길', 'Hwangnidan-gil street', '皇理団キル', '皇理团街') },
       { time: '18:00', stay: 45, ticketKrw: 3000, name: n('동궁과 월지', 'Donggung Palace and Wolji Pond', '東宮と月池', '东宫与月池') },
       hotel('19:00', 'gyeongju'),
     ],

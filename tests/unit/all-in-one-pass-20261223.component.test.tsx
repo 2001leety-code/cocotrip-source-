@@ -16,7 +16,8 @@ vi.mock('@/sections/Footer', () => ({ Footer: () => null }));
 
 import AllInOnePassPage from '@/pages/AllInOnePassPage';
 import { passCopy } from '@/pages/allInOnePassCopy';
-import { PASS_DAYS, PASS_MAX_GUESTS, PASS_NIGHTS, PASS_PRICING, passQuote } from '@/data/allInOnePass';
+import { AllInOnePassCard } from '@/components/tours/AllInOnePassCard';
+import { FREE_HOTEL_CITIES, PASS_DAYS, PASS_MAX_GUESTS, PASS_NIGHTS, PASS_PRICING, passQuote } from '@/data/allInOnePass';
 import { calcMultiDayCharterKrw } from '@/lib/multidayQuote';
 import { CHARTER_USD_FIX_RATE } from '@/data/charterPricing';
 
@@ -50,14 +51,14 @@ describe('값', () => {
 });
 
 describe('일정', () => {
-  it('6일 5박이고 시각이 앞뒤로 겹치지 않는다', () => {
+  it('6일 5박이고 들르는 곳 사이에 옮겨 갈 시간이 10분 넘게 있다', () => {
     expect(PASS_DAYS).toHaveLength(6);
     expect(PASS_NIGHTS.reduce((sum, n) => sum + n.nights, 0)).toBe(PASS_DAYS.filter((d) => d.stay).length);
     const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
     for (const day of PASS_DAYS) {
       day.stops.forEach((s, i) => {
         const next = day.stops[i + 1];
-        if (next) expect(min(s.time) + (s.stay || 0), s.name.ko).toBeLessThanOrEqual(min(next.time));
+        if (next) expect(min(s.time) + (s.stay || 0), s.name.ko).toBeLessThanOrEqual(min(next.time) - (s.stay ? 10 : 60));
       });
     }
   });
@@ -88,6 +89,21 @@ describe('화면', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Your own course/ }));
     expect(screen.queryByTestId('pass-price')).toBeNull();
     expect(screen.getByTestId('pass-build').getAttribute('href')).toBe('/charter?service=multi_day');
+  });
+
+  it.each(['en', 'ko', 'ja', 'zh'] as const)('%s: 자유 코스에는 짜여진 코스의 도시 순서와 밤 수가 안 나온다', (lang) => {
+    language = lang;
+    const { container } = show('/tours/all-in-one-pass?course=free');
+    const text = container.textContent!;
+    const c = passCopy[lang];
+    expect(text).toContain(c.freeLead);
+    for (const words of [c.lead, c.route, c.extraNight, c.hotelBody, ...[1, 2].map((n) => c.nights.replace('{n}', String(n)))]) expect(text).not.toContain(words);
+    expect(container.querySelectorAll('.pass-hotels li')).toHaveLength(FREE_HOTEL_CITIES.length);
+  });
+
+  it.each(['en', 'ko', 'ja', 'zh'] as const)('%s: 투어 목록의 카드가 입장권이 들어 있는 코스를 밝힌다', (lang) => {
+    render(<MemoryRouter><AllInOnePassCard language={lang} /></MemoryRouter>);
+    expect(screen.getByTestId('all-in-one-pass-entry').textContent).toContain(passCopy[lang].cardLine);
   });
 
   it('제휴 번호가 없으면 호텔 링크를 걸지 않고, 있으면 다섯 도시에 광고 표시와 함께 건다', () => {
