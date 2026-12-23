@@ -52,7 +52,7 @@
 
 2026-12-08: 새 끝점 `/api/admin-whatsapp-draft-suggest`(관리 화면 "AI 초안" 단추, 저장·발송 없음) — 새 환경변수 없음, 기존 답장 스위치가 켜져야 동작. 상담 세션 24시간. 켜는 순서는 [개인 대화 보호 계약](WHATSAPP-PRIVATE-CHAT-GUARD-2026-09-08.md) 12-08 절.
 
-2026-12-23: `WHATSAPP_INBOX_USERNAME_SENDERS`(Vercel 서버 환경변수, 기본 꺼짐, 정확히 `true`) — 전화번호 대신 사용자 이름을 쓰는 WhatsApp 손님을 받는다. 처리방침에 "WhatsApp 사용자 번호"가 시행되기 전에는 켜지 않는다.
+2026-12-23: 전화번호 대신 사용자 이름을 쓰는 WhatsApp 손님은 2026-12-27 0시(한국, 처리방침 시행일)부터 저절로 받는다. 새 값을 넣을 필요는 없다. 급히 멈출 때만 `WHATSAPP_INBOX_USERNAME_SENDERS=false`(Vercel 서버 환경변수) + 다시 배포.
 
 2026-12-10: 새 끝점 `/api/admin-company-email-draft-suggest`(회사 메일 답장 칸 "AI 초안" 단추, 저장·발송 없음) + 새 **런타임 플래그** `email_ai_draft_enabled`(Firestore `admin_config/runtime_flags`, 관리 화면 토글, 기본 꺼짐, 읽기 실패·문서 없음 = 꺼짐, 캐시 없음). 기존 메일 답장 스위치(`COMPANY_GMAIL_REPLY_ENABLED` 등)도 켜져 있어야 동작한다. 🔴 처리방침 대기 개정 시행일(`src/pages/privacyVersions.ts`) 당일 한국 시간 0시부터 운영자가 켠다. 보내는 주소는 회사 Gmail 그대로다(새 env 없음). 켜는 순서는 [회사 메일 답장](COMPANY-EMAIL-REPLY-2026-09-09.md) 12-10 절.
 

@@ -5,6 +5,13 @@ import { INBOX_CLOSED_RETENTION_DAYS } from './external-inbox-retention.js';
 export const WHATSAPP_INBOX_BODY_LIMIT = 4_194_304;
 export const WHATSAPP_INBOX_BODY_TIMEOUT_MS = 5000;
 const MAX_BATCH_MESSAGES = 1000;
+/**
+ * Guests without a phone number are received from midnight in Korea on this day: the effective date of the privacy policy
+ * revision that names the WhatsApp user ID (operator 2026-12-23). Written out, not taken from PRIVACY_EFFECTIVE_DATE, which
+ * moves on with the next revision. WHATSAPP_INBOX_USERNAME_SENDERS=false turns it off.
+ */
+export const USERNAME_SENDERS_OPEN_DATE = '2026-12-27';
+const USERNAME_SENDERS_OPEN_MS = Date.parse(`${USERNAME_SENDERS_OPEN_DATE}T00:00:00+09:00`);
 const ENV_PREFIX = 'WHATSAPP_INBOX_';
 const TYPES = new Set(['text', 'image', 'video', 'audio', 'document', 'sticker', 'location', 'contacts', 'interactive', 'button', 'reaction', 'unknown', 'unsupported', 'order', 'system']);
 
@@ -58,8 +65,7 @@ export function readWhatsAppInboxConfig(env = process.env, nowMs = Date.now()) {
     reason: missing.length ? 'MISSING_OR_INVALID_CONFIG' : 'READY',
     accountId: /^\d{1,64}$/.test(configuredString(env, 'PHONE_NUMBER_ID')) ? configuredString(env, 'PHONE_NUMBER_ID') : '',
     captureStartAtMs, retentionDays, missing, privacyMode: WHATSAPP_PRIVACY_MODE,
-    // Off until the privacy policy that names the WhatsApp user ID is in force.
-    usernameSenders: configuredString(env, 'USERNAME_SENDERS') === 'true',
+    usernameSenders: nowMs >= USERNAME_SENDERS_OPEN_MS && configuredString(env, 'USERNAME_SENDERS') !== 'false',
   };
 }
 

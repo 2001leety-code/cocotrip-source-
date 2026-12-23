@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore, makeBarrier } from '../helpers/fake-firestore.js';
 import {
   extractWhatsAppInboxMessages, readWhatsAppInboxConfig, readWhatsAppInboxRawBody,
-  verifyWhatsAppInboxSignature, WHATSAPP_INBOX_BODY_LIMIT,
+  USERNAME_SENDERS_OPEN_DATE, verifyWhatsAppInboxSignature, WHATSAPP_INBOX_BODY_LIMIT,
 } from '../../api/_shared/whatsapp-inbox.js';
 const imports = vi.hoisted(() => ({ initialized: vi.fn(), imported: vi.fn() }));
 vi.mock('../../api/_shared/firebase-admin.js', () => {
@@ -256,32 +256,34 @@ describe('messages without the start phrase', () => {
 
 describe('guests who hide the phone number behind a username', () => {
   const USER_ID = 'KR.13491208655302741918';
-  const on = { ...ENV, WHATSAPP_INBOX_USERNAME_SENDERS: 'true' };
-  const incoming = (id: string, body: string, seconds: number, extra: Record<string, unknown> = {}) =>
-    ({ id, from_user_id: USER_ID, timestamp: String(NOW / 1000 + seconds), type: 'text', text: { body }, ...extra });
-  const run = (env: Record<string, string>) => {
+  const OPEN = Date.parse(`${USERNAME_SENDERS_OPEN_DATE}T00:00:00+09:00`);
+  const incoming = (id: string, body: string, seconds: number, extra: Record<string, unknown> = {}, from = OPEN) =>
+    ({ id, from_user_id: USER_ID, timestamp: String(from / 1000 + seconds), type: 'text', text: { body }, ...extra });
+  const run = (env: Record<string, string> = ENV, from = OPEN) => {
     const db = createFakeFirestore({});
     const notify = vi.fn(async (_text: string) => ({ ok: true }));
-    let nowMs = NOW;
+    let nowMs = from;
     const handler = createWhatsAppInboxHandler({ getEnv: () => env, now: () => nowMs, loadDb: async () => db, notify });
     const receive = async (message: unknown, seconds: number) => {
-      nowMs = NOW + seconds * 1000 + 500;
+      nowMs = from + seconds * 1000 + 500;
       return (await handler(signedRequest(JSON.stringify(payload([message]))))).json();
     };
     const stored = () => Object.entries(db.__dump() as Record<string, Record<string, unknown>>)
       .filter(([path]) => path.startsWith('external_inbox_messages/')).map(([, data]) => data);
     return { db, notify, receive, stored };
   };
-  it('stores nothing about them while the switch is off, and only an exact "true" turns it on', async () => {
-    for (const value of [undefined, 'false', 'TRUE', '1']) {
-      const context = run({ ...ENV, ...(value ? { WHATSAPP_INBOX_USERNAME_SENDERS: value } : {}) });
-      expect(await context.receive(incoming('wamid.s', 'COCOTRIP SUPPORT START', 0), 0)).toMatchObject({ created: 0, ignored: 1 });
-      expect(await context.receive(incoming('wamid.q', 'question', 2), 2)).toMatchObject({ created: 0, ignored: 1 });
+  it('stores nothing about them before the policy date, or when switched off', async () => {
+    const before = OPEN - 10_000;
+    for (const [env, from] of [[ENV, before], [{ ...ENV, WHATSAPP_INBOX_USERNAME_SENDERS: 'true' }, before],
+      [{ ...ENV, WHATSAPP_INBOX_USERNAME_SENDERS: 'false' }, OPEN]] as const) {
+      const context = run(env, from);
+      expect(await context.receive(incoming('wamid.s', 'COCOTRIP SUPPORT START', 0, {}, from), 0)).toMatchObject({ created: 0, ignored: 1 });
+      expect(await context.receive(incoming('wamid.q', 'question', 2, {}, from), 2)).toMatchObject({ created: 0, ignored: 1 });
       expect(context.db.__dump()).toEqual({});
     }
   });
   it('needs the same START, keeps the user ID but not the username or name, and STOP ends it', async () => {
-    const context = run(on);
+    const context = run();
     expect(await context.receive(incoming('wamid.early', 'before start', 0), 0)).toMatchObject({ created: 0 });
     expect(await context.receive(incoming('wamid.s', 'COCOTRIP SUPPORT START', 1), 1)).toMatchObject({ created: 0 });
     expect(await context.receive(incoming('wamid.q', 'question', 3), 3)).toMatchObject({ created: 1 });
@@ -293,7 +295,7 @@ describe('guests who hide the phone number behind a username', () => {
     expect(context.stored()).toHaveLength(1);
   });
   it('keeps using the phone number whenever Meta sends one', async () => {
-    const context = run(on);
+    const context = run();
     await context.receive(incoming('wamid.s', 'COCOTRIP SUPPORT START', 1, { from: MESSAGE.from }), 1);
     expect(await context.receive(incoming('wamid.q', 'question', 3, { from: MESSAGE.from }), 3)).toMatchObject({ created: 1 });
     expect(context.stored()).toMatchObject([{ sender: MESSAGE.from }]);
@@ -301,13 +303,13 @@ describe('guests who hide the phone number behind a username', () => {
   });
   it('applies STOP and an exclusion made under the user ID when the phone number shows up later', async () => {
     const userSession = `whatsapp_inbox_sessions/${sessionDocId('222', USER_ID)}`;
-    const context = run(on);
+    const context = run();
     await context.receive(incoming('wamid.s', 'COCOTRIP SUPPORT START', 1), 1);
     await context.receive(incoming('wamid.stop', 'STOP', 3, { from: MESSAGE.from }), 3);
     expect(context.db.__dump()[userSession]).toMatchObject({ status: 'closed' });
     expect(await context.receive(incoming('wamid.after', 'after stop', 5), 5)).toMatchObject({ created: 0 });
 
-    const excluded = run(on);
+    const excluded = run();
     await excluded.receive(incoming('wamid.s', 'COCOTRIP SUPPORT START', 1), 1);
     const before = excluded.db.__dump()[userSession];
     await excluded.db.collection('whatsapp_inbox_sessions').doc(sessionDocId('222', USER_ID)).set({ ...before, status: 'blocked', closedAtMs: before.updatedAtMs });
@@ -317,7 +319,7 @@ describe('guests who hide the phone number behind a username', () => {
     expect(excluded.notify).not.toHaveBeenCalled();
   });
   it.each(['KR.ENT.11815799212886844830', 'kr.123', 'KR123', 'KR.', 'KR.a-b', `KR.${'1'.repeat(129)}`, 123, null])('drops a malformed or parent user ID %j', async value => {
-    const context = run(on);
+    const context = run();
     expect(await context.receive(incoming('wamid.s', 'COCOTRIP SUPPORT START', 1, { from_user_id: value }), 1)).toMatchObject({ created: 0, ignored: 1 });
     expect(context.db.__dump()).toEqual({});
   });
