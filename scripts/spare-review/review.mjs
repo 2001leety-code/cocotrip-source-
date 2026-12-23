@@ -25,9 +25,10 @@ export const MODELS = [
 export const CAPS = ['1', '2', '3'];
 const MAX_INPUT = 260_000; // 27만 2천을 넘으면 값이 두 배가 되므로 그 아래에서 멈춘다
 const MAX_OUTPUT = 100_000;
-const MAX_WAIT_MS = 25 * 60_000;
+const MAX_WAIT_MS = 40 * 60_000;
 const POLL_MS = 10_000;
 const MAX_CONTEXT_BYTES = 200_000;
+const MAX_CONTEXT_READS = 60; // 다른 검사들과 나눠 쓰는 GitHub 호출 수를 아낀다
 
 // ── 꼭 고칠 것 기준 ──────────────────────────────────────────────────────────
 export const HARMS = {
@@ -114,14 +115,16 @@ export function realCost(model, usage) {
 const dollars = (value) => (value === null ? '확인 못 함' : `$${value.toFixed(3)}`);
 
 // ── 바뀐 코드 모으기 ─────────────────────────────────────────────────────────
-const PICTURE = /\.(png|jpe?g|webp|gif|ico|avif|mp4|mov|webm|mp3|wav|pdf|woff2?|ttf|otf|zip|jar)$/i;
+const PICTURE = /\.(png|jpe?g|webp|gif|ico|avif|mp4|mov|webm|mp3|wav|pdf|woff2?|ttf|otf)$/i;
 const CODE = /\.(js|jsx|mjs|cjs|ts|tsx|kt|rules|sh|ya?ml)$/i;
+const EMPTY_FILE = 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391';
 const TEST = /(^|\/)tests?\/|\.test\./;
 
 /** GitHub 이 바뀐 글을 빼거나 잘라서 준 파일. 못 본 것을 본 것처럼 넘기지 않으려고 줄 수까지 맞춰 본다. */
 export function isUnseen(file) {
-  if (PICTURE.test(file.filename) || !file.changes) return false;
-  if (!file.patch) return true;
+  if (PICTURE.test(file.filename) || file.sha === EMPTY_FILE) return false;
+  // 줄 수가 0으로 와도 안심하지 않는다. GitHub 이 글이 아닌 파일로 본 코드는 바뀐 글도 줄 수도 없이 온다.
+  if (!file.patch) return !(file.status === 'renamed' && file.changes === 0);
   const rows = file.patch.split('\n');
   const count = (sign) => rows.filter((row) => row.startsWith(sign)).length;
   return count('+') !== file.additions || count('-') !== file.deletions;
@@ -150,7 +153,10 @@ export function buildInput({ pr, files, context, previous }) {
   if (previous.length) {
     parts.push(`지난 지적\n${previous.map((f, i) => `${i + 1}. ${f.title}\n파일: ${f.file} ${f.lines}\n재현: ${f.steps}\n피해: ${f.damage}`).join('\n\n')}`);
   }
-  for (const file of files) if (file.patch) parts.push(`바뀐 부분: ${file.filename} (${file.status})\n${file.patch}`);
+  for (const file of files) {
+    const moved = file.previous_filename ? `, 옛 이름 ${file.previous_filename}` : '';
+    if (file.patch || moved) parts.push(`바뀐 부분: ${file.filename} (${file.status}${moved})\n${file.patch || '(내용은 그대로)'}`);
+  }
   for (const file of context) parts.push(`참고할 파일 전체: ${file.path}\n${file.source}`);
   return [
     { role: 'developer', content: RULES + (previous.length ? RECHECK_RULES : '') },
@@ -163,19 +169,23 @@ export function buildInput({ pr, files, context, previous }) {
 
 // ── 판정 ─────────────────────────────────────────────────────────────────────
 export function readAnswer(response) {
-  const content = (response.output || []).filter((o) => o.type === 'message').flatMap((o) => o.content || []);
-  const words = content.filter((c) => c.type === 'output_text').map((c) => c.text).join('');
-  try {
-    const answer = JSON.parse(words);
-    if (Array.isArray(answer.findings) && Array.isArray(answer.previous)) return answer;
-  } catch { /* 아래에서 멈춘다 */ }
+  const good = (f) => [f.title, f.file, f.harm, f.origin].every((v) => typeof v === 'string') && typeof f.normal_use === 'boolean';
+  for (const message of (response.output || []).filter((o) => o.type === 'message').reverse()) {
+    const words = (message.content || []).filter((c) => c.type === 'output_text').map((c) => c.text).join('');
+    try {
+      const answer = JSON.parse(words);
+      if (Array.isArray(answer.previous) && Array.isArray(answer.findings) && answer.findings.every(good)) return answer;
+    } catch { /* 다음 글을 본다 */ }
+  }
   throw new Stop('답이 약속한 모양이 아니라 판정할 수 없어요. 통과가 아니에요.');
 }
 
 /** 건수를 센다. previous = 지난 검사에서 남은 "꼭 고칠 것". 풀렸다는 말이 없으면 남은 것으로 친다. */
 export function judge(answer, previous) {
-  const solved = new Set(answer.previous.filter((p) => p.state === 'solved').map((p) => p.number));
-  const left = previous.filter((_, i) => !solved.has(i + 1));
+  const left = previous.filter((_, i) => {
+    const said = answer.previous.filter((p) => p.number === i + 1);
+    return !said.length || said.some((p) => p.state !== 'solved');
+  });
   const counts = (f) => Boolean(HARMS[f.harm]) && f.normal_use === true && f.origin === 'this_change';
   return {
     must: [...left, ...answer.findings.filter(counts)],
@@ -202,17 +212,19 @@ export function privateReport({ pr, sha, model, verdict, answer, unseen, recheck
 const safeName = (name) => name.replace(/[^\p{L}\p{N} ._/()[\]-]/gu, '_');
 
 /** 공개되는 글. 모델이 쓴 문장은 하나도 넣지 않는다. 파일 이름도 실제로 보낸 것과 같을 때만 적는다. */
-export function publicReport({ pr, sha, verdict, seen, unseen, model, cost, cap, answerId, sealed, recheck }) {
+export function publicReport({ pr, sha, verdict, seen, unseen, unseenBefore, notChecked, model, cost, cap, answerId, sealed, recheck }) {
   const files = [...new Set(verdict.must.map((f) => (seen.includes(f.file) ? `\`${safeName(f.file)}\`` : '파일 이름 확인 못 함')))];
   const n = verdict.must.length;
   const note = [];
   if (verdict.manipulation) note.push('⚠️ 검사기를 속이려는 글이 있다고 나왔어요. 이 결과는 믿지 말고 사람이 봐야 해요.');
   if (unseen.length) note.push(`⚠️ 못 본 파일이 ${unseen.length}개 있어요. 통과로 치지 않아요: ${unseen.map((f) => `\`${safeName(f)}\``).join(', ')}`);
+  if (unseenBefore) note.push(`⚠️ 앞선 검사 때 못 본 파일이 ${unseenBefore}개 있었어요. 통과로 치지 않아요.`);
   return [
     `## 예비 검사: PR #${pr} · ${short(sha)} · 꼭 고칠 것 ${n}건`,
     ...note,
     n ? `**고칠 곳이 있는 파일:** ${files.join(', ')}` : '',
     `- 그 밖의 목록: ${verdict.rest.length}건${verdict.rest.some((f) => f.alert) ? ' (🚨 먼저 볼 것 있음)' : ''}`,
+    notChecked ? '- 검사기가 확인하지 못했다고 적은 것이 있어요. 자세한 글에 있어요.' : '',
     `- 범위: ${recheck ? '지난 검사 뒤 고친 곳만' : 'PR 전체'}`,
     `- 모델: ${model}`,
     `- 실제로 쓴 돈: ${dollars(cost)} (상한 $${cap})`,
@@ -242,7 +254,7 @@ function openai(fetchFn, key) {
     if (res.ok) return data;
     // 오류 글에는 키 일부가 섞여 올 수 있어 정해진 코드만 꺼낸다.
     const code = String((data.error && data.error.code) || '');
-    throw new Stop(OPENAI_PROBLEMS[code] || `OpenAI가 거절했어요 (${res.status}${/^[a-z_]{1,60}$/.test(code) ? `, ${code}` : ''}).`);
+    throw Object.assign(new Stop(OPENAI_PROBLEMS[code] || `OpenAI가 거절했어요 (${res.status}${/^[a-z_]{1,60}$/.test(code) ? `, ${code}` : ''}).`), { status: res.status });
   };
 }
 
@@ -277,8 +289,11 @@ async function readContext(gh, files, sha, budgetBytes) {
   const context = [];
   const taken = new Set(files.map((f) => f.filename));
   let used = 0;
+  let reads = 0;
+  const full = () => used >= budgetBytes * 0.95 || reads >= MAX_CONTEXT_READS;
   const add = async (path) => {
-    if (used >= budgetBytes) return null;
+    if (full()) return null;
+    reads += 1;
     const source = await gh.file(path, sha);
     const size = source === null ? Infinity : Buffer.byteLength(source);
     if (size > MAX_CONTEXT_BYTES || used + size > budgetBytes) return source;
@@ -292,7 +307,7 @@ async function readContext(gh, files, sha, budgetBytes) {
     if (source) nearby.push(...importedPaths(file.filename, source));
   }
   for (const choices of nearby) {
-    if (used >= budgetBytes) break;
+    if (full()) break;
     if (choices.some((path) => taken.has(path))) continue;
     for (const path of choices) {
       taken.add(path);
@@ -308,10 +323,13 @@ async function lastFindings(ai, id, prNumber, depth = 0) {
   const response = await ai(`/responses/${id}`);
   const meta = response.metadata || {};
   if (meta.tool !== 'spare-review' || meta.pr !== String(prNumber)) throw new Stop('그 답 번호는 이 PR의 예비 검사가 아니에요.');
-  if (response.status !== 'completed') throw new Stop('그 답은 끝까지 나온 검사가 아니에요. 전체 검사를 새로 해 주세요.');
-  const before = meta.last ? (await lastFindings(ai, meta.last, prNumber, depth + 1)).verdict.must : [];
+  if (response.status !== 'completed') throw new Stop('그 답은 아직 안 나왔거나 끝까지 나온 검사가 아니에요.');
+  const before = meta.last ? await lastFindings(ai, meta.last, prNumber, depth + 1) : null;
   const answer = readAnswer(response);
-  return { meta, answer, verdict: judge(answer, before), response };
+  const verdict = judge(answer, before ? before.verdict.must : []);
+  // 앞선 검사가 온전하지 않았으면 고친 곳만 다시 봐서는 온전해지지 않는다.
+  if (before && before.verdict.manipulation) verdict.manipulation = true;
+  return { meta, answer, verdict, response, unseen: Number(meta.unseen || 0) + (before ? before.unseen : 0) };
 }
 
 const configFor = (model, input) => ({ model: model.id, input });
@@ -349,8 +367,7 @@ async function waitFor(ai, id, { now, sleep }) {
     response = await ai(`/responses/${id}`).catch(() => response);
     if (response && !['queued', 'in_progress'].includes(response.status)) return response;
   }
-  await ai(`/responses/${id}/cancel`, undefined, 'POST').catch(() => null);
-  return null;
+  return null; // 값은 이미 상한 안이라 취소하지 않는다. 늦게 나온 답은 open 으로 연다.
 }
 
 // ── 한 번 돌리기 ─────────────────────────────────────────────────────────────
@@ -369,7 +386,10 @@ export async function run(env, tools = {}) {
   if (!/^\d{1,6}$/.test(prNumber)) throw new Stop('PR 번호는 숫자만 넣어 주세요.');
   if (!CAPS.includes(env.CAP)) throw new Stop('상한은 1, 2, 3달러 가운데 하나예요.');
   if (lastId && !/^resp_[A-Za-z0-9_-]{8,200}$/.test(lastId)) throw new Stop('답 번호가 맞지 않아요. resp_로 시작해요.');
-  if (readerKey && !isReaderKey(readerKey)) throw new Stop('여는 열쇠의 모양이 맞지 않아요.');
+  if (readerKey) {
+    // 돈을 쓴 뒤에 잠그지 못하는 일이 없게 먼저 잠가 본다.
+    try { if (!isReaderKey(readerKey)) throw new Error(); seal('x', readerKey); } catch { throw new Stop('여는 열쇠가 맞지 않아요.'); }
+  }
   if (mode !== 'full' && mode !== 'price' && !lastId) throw new Stop('지난 검사의 답 번호가 필요해요.');
   if (mode === 'open' && !readerKey) throw new Stop('답을 다시 열려면 여는 열쇠가 필요해요.');
   if (String(env.GITHUB_RUN_ATTEMPT) !== '1') throw new Stop('다시 실행은 막아 뒀어요. 돈이 또 드니 새로 시작해 주세요.');
@@ -380,8 +400,10 @@ export async function run(env, tools = {}) {
 
   if (mode === 'open') {
     const last = await lastFindings(ai, lastId, prNumber);
-    lock(privateReport({ pr: prNumber, sha: last.meta.sha, model: last.meta.model, verdict: last.verdict, answer: last.answer, unseen: last.meta.unseen > 0 ? [`파일 ${last.meta.unseen}개 (이름은 그때 실행의 요약에)`] : [], recheck: Boolean(last.meta.last) }));
-    return { summary: `## 예비 검사 답을 다시 열었어요: PR #${prNumber}\n\n돈은 들지 않았어요. 글은 기록에 잠가 뒀어요.` };
+    lock(privateReport({ pr: prNumber, sha: last.meta.sha, model: last.meta.model, verdict: last.verdict, answer: last.answer, unseen: last.unseen ? [`파일 ${last.unseen}개 (이름은 그때 실행의 요약에)`] : [], recheck: Boolean(last.meta.last) }));
+    const model = MODELS.find((m) => m.id === last.meta.model);
+    const doubt = last.unseen || last.verdict.manipulation ? ' ⚠️ 통과로 치지 않아요.' : '';
+    return { summary: `## 예비 검사 답을 다시 열었어요: PR #${prNumber} · ${short(last.meta.sha)} · 꼭 고칠 것 ${last.verdict.must.length}건\n\n${doubt} 여는 데 돈은 들지 않았어요. 그 검사에 쓴 돈은 ${dollars(model ? realCost(model, last.response.usage) : null)}이에요. 글은 기록에 잠가 뒀어요.` };
   }
 
   const gh = github(fetchFn, env.GITHUB_REPOSITORY, env.GITHUB_TOKEN);
@@ -400,7 +422,9 @@ export async function run(env, tools = {}) {
     const since = await compare(gh, last.meta.sha, sha);
     if (since.status === 'identical') throw new Stop('지난 검사 뒤로 바뀐 것이 없어요.');
     if (since.status !== 'ahead') throw new Stop('지난 검사 뒤에 기록이 새로 쓰여 고친 곳만 가려낼 수 없어요. 전체 검사로 해 주세요.');
-    const mine = new Set(whole.files.map((f) => f.filename));
+    // 고치면서 되돌린 파일은 PR 에서 빠지므로, 지난 검사 때의 파일도 함께 본다.
+    const then = await compare(gh, from, last.meta.sha);
+    const mine = new Set([...whole.files, ...then.files].map((f) => f.filename));
     files = since.files.filter((f) => mine.has(f.filename));
     if (!last.verdict.must.length) throw new Stop('지난 검사에 꼭 고칠 것이 없었어요. 전체 검사로 해 주세요.');
   }
@@ -431,26 +455,30 @@ export async function run(env, tools = {}) {
       ...(mode === 'recheck' ? { last: lastId } : {}),
     },
   }).catch((error) => {
-    if (error instanceof Stop) throw error;
-    throw new Stop(`부르는 도중 연결이 끊겼어요. 돈이 나갔을 수 있어요(가장 많아도 ${dollars(most)}). 다시 부르지 않았어요.`);
+    if (error instanceof Stop && error.status < 500) throw error;
+    return {};
   });
+  if (!started.id) throw new Stop(`답을 받지 못했어요. 돈이 나갔을 수 있어요(가장 많아도 ${dollars(most)}). 다시 부르지 않았어요.`);
   onStart(() => ai(`/responses/${started.id}/cancel`, undefined, 'POST').catch(() => null));
   log(`답 번호 ${started.id}`);
 
   const response = await waitFor(ai, started.id, clock);
   const spent = response ? `쓴 돈 ${dollars(realCost(plan.model, response.usage))}` : `쓴 돈은 가장 많아도 ${dollars(most)}`;
-  if (!response) throw new Stop(`25분이 지나도 답이 없어 취소했어요. 통과가 아니에요. ${spent}, 답 번호 ${started.id}`);
+  if (!response) throw new Stop(`40분이 지나도 답이 안 나왔어요. 통과가 아니에요. 새로 검사하지 말고 나중에 mode를 open으로 두고 답 번호 ${started.id}를 열어 주세요. ${spent}`);
   if (response.status !== 'completed') throw new Stop(`검사가 끝까지 가지 못했어요. 통과가 아니에요. ${spent}`);
   const answer = (() => {
     try { return readAnswer(response); } catch (error) { throw new Stop(`${error.message} ${spent}`); }
   })();
   const verdict = judge(answer, previous);
+  if (last && last.verdict.manipulation) verdict.manipulation = true;
+  const unseenBefore = last ? last.unseen : 0;
   const base = { pr: prNumber, sha, verdict, unseen, recheck: mode === 'recheck' };
   const sealed = lock(privateReport({ ...base, model: plan.model.id, answer }));
   const seen = [...files, ...whole.files].map((f) => f.filename);
+  const doubt = unseen.length || unseenBefore || verdict.manipulation;
   return {
-    summary: publicReport({ ...base, seen, model: plan.model.name, cost: realCost(plan.model, response.usage), cap: env.CAP, answerId: started.id, sealed }),
-    notice: `꼭 고칠 것 ${verdict.must.length}건${unseen.length || verdict.manipulation ? ', 통과로 치지 않아요' : ''}`,
+    summary: publicReport({ ...base, seen, unseenBefore, notChecked: Boolean(answer.not_checked), model: plan.model.name, cost: realCost(plan.model, response.usage), cap: env.CAP, answerId: started.id, sealed }),
+    notice: `꼭 고칠 것 ${verdict.must.length}건${doubt ? ', 통과로 치지 않아요' : ''}`,
   };
 }
 

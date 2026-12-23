@@ -52,7 +52,7 @@ jobs:
     # 다시 실행(Re-run)은 돈이 또 드는데 묻지 않으므로 막는다.
     if: github.ref == 'refs/heads/main' && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     environment:
       name: spare-review
       deployment: false

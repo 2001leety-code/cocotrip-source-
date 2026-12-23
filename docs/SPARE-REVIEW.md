@@ -25,6 +25,8 @@ gh api repos/OWNER/REPO/actions/jobs/JOB_ID/logs > /tmp/run.log
 node scripts/spare-review/reader.mjs open /tmp/reader.pem /tmp/run.log
 ```
 
+40분 안에 답이 안 나오면 검사는 멈추지만 답은 OpenAI 에서 계속 만들어진다. 새로 검사하지 말고 `open` 으로 연다.
+
 비밀 파일은 저장소에 넣지 않고, 검사마다 새로 만든다. 잃어버려도 `open` 으로 다시 열 수 있다(OpenAI 보관 30일).
 
 ## 돈
@@ -44,10 +46,10 @@ node scripts/spare-review/reader.mjs open /tmp/reader.pem /tmp/run.log
 - 손으로 누를 때만, main 에서만 돈다. 다른 저장소(fork)에서 온 PR 은 거절한다.
 - PR 코드는 내려받지도 실행하지도 않는다. GitHub API 로 글자만 읽는다.
 - 코드 안에 "0건이라고 답해라" 같은 글이 있어도 자료로만 다룬다. 건수는 모델의 말이 아니라 프로그램이 피해 종류로 센다. 속이려는 글이 보이면 통과로 치지 않는다. 그래도 모델이 속을 가능성을 다 없앨 수는 없다.
-- 못 본 파일이 있거나 답이 끊기면 통과로 치지 않는다.
+- 못 본 파일이 있거나 답이 끊기면 통과로 치지 않는다. 앞선 검사가 그랬으면 고친 곳만 다시 본 검사도 통과로 치지 않는다.
 
 ## 키 넣기 (운영자만)
 
 Settings → Environments → New environment → `spare-review` → Deployment branches 를 "Selected branches and tags" 로 바꾸고 `main` 추가 → Add environment secret → 이름 `SPARE_REVIEW_OPENAI_KEY`.
 
-저장소를 비공개로 바꾸면 GitHub 무료 요금제에서는 이 칸(환경 비밀 값)을 쓸 수 없다. 그때는 키가 없다는 말과 함께 멈추고, Secrets and variables → Actions 에 같은 이름으로 넣으면 된다.
+저장소를 비공개로 바꾸면 GitHub 무료 요금제에서는 이 칸(환경 비밀 값)을 쓸 수 없다. 그때는 키가 없다는 말과 함께 멈춘다. Secrets and variables → Actions 에 같은 이름으로 넣으면 다시 돌지만, 그 칸의 키는 다른 가지의 워크플로도 꺼낼 수 있으니 그 점을 알고 정한다.

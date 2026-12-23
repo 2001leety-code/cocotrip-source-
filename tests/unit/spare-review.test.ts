@@ -46,7 +46,7 @@ function world(over: any = {}) {
     if (path === '/pulls/7') return reply(w.pr);
     if (path.startsWith('/commits/')) return reply({ parents: [{ sha: 'parent1' }] });
     if (path.startsWith(`/compare/${OLD}...`)) return reply(w.since);
-    if (path.startsWith('/compare/')) return reply({ status: 'ahead', files: w.files });
+    if (path.startsWith('/compare/')) return reply({ status: 'ahead', files: typeof w.files === 'function' ? w.files(path.split('...')[1]) : w.files });
     if (path.startsWith('/contents/')) return reply('export const x = 1;');
     if (path === '/responses/input_tokens') return reply({ input_tokens: typeof w.tokens === 'function' ? w.tokens(body) : w.tokens });
     if (path === '/responses' && method === 'POST') {
@@ -120,7 +120,9 @@ describe('예비 검사: 돈 상한', () => {
     ['크레딧이 없음', { startError: { status: 429, body: { error: { code: 'credit_balance_exhausted' } } } }, '크레딧이 다 떨어졌어요'],
     ['답이 잘림', { response: { status: 'incomplete', usage: { input_tokens: 1, output_tokens: 1 } } }, '통과가 아니에요'],
     ['답 모양이 틀림', { response: { ...completed({}), output: [] } }, '통과가 아니에요'],
-    ['끝나지 않음', { response: { status: 'in_progress' } }, '취소했어요'],
+    ['끝나지 않음', { response: { status: 'in_progress' } }, '나중에 mode를 open으로'],
+    ['OpenAI 서버 오류', { startError: { status: 502, body: {} } }, '돈이 나갔을 수 있어요'],
+    ['판정 칸이 빠짐', { response: completed({ findings: [{ title: 'x', file: 'y' }], previous: [] }) }, '통과가 아니에요'],
   ])('실패해도 다시 부르지 않는다: %s', async (_name, over, words) => {
     const w = world(over);
     await expect(w.go()).rejects.toThrow(words);
@@ -151,6 +153,8 @@ describe('예비 검사: 무엇을 막나', () => {
     const before = [finding({ title: '1' }), finding({ title: '2' }), finding({ title: '3' })];
     const verdict = judge(answer({ previous: [{ number: 1, state: 'solved', reason: '' }, { number: 2, state: 'partly', reason: '' }] }), before);
     expect(verdict.must.map((f: any) => f.title)).toEqual(['2', '3']);
+    const both = [{ number: 1, state: 'solved', reason: '' }, { number: 1, state: 'not_solved', reason: '' }];
+    expect(judge(answer({ previous: both }), before.slice(0, 1)).must).toHaveLength(1);
   });
 
   it('다시 검사는 지난 검사 뒤에 바뀐 곳만 보내고, 그사이 main 에서 온 파일은 뺀다', async () => {
@@ -181,6 +185,30 @@ describe('예비 검사: 무엇을 막나', () => {
     expect((await w.go()).summary).toContain('꼭 고칠 것 1건');
   });
 
+  it.each([
+    ['못 본 파일', stored(answer({ findings: [finding()] }), { unseen: '3' }), '앞선 검사 때 못 본 파일이 3개'],
+    ['속이려는 글', stored(answer({ findings: [finding()], manipulation: true })), '사람이 봐야 해요'],
+  ])('앞선 검사가 온전하지 않았으면(%s) 다 고쳐도 통과로 치지 않는다', async (_name, before, words) => {
+    const w = world({
+      env: { MODE: 'recheck', LAST_ANSWER: 'resp_lastanswer' }, stored: { resp_lastanswer: before }, since: { status: 'ahead', files: [file()] },
+      response: completed(answer({ previous: [{ number: 1, state: 'solved', reason: '' }] })),
+    });
+    const { summary, notice } = await w.go();
+    expect(summary).toContain(words);
+    expect(notice).toContain('통과로 치지 않아요');
+  });
+
+  it('고치면서 파일을 되돌려 PR 에서 빠져도 그 파일을 본다', async () => {
+    const w = world({
+      env: { MODE: 'recheck', LAST_ANSWER: 'resp_lastanswer' },
+      stored: { resp_lastanswer: stored(answer({ findings: [finding()] })) },
+      files: (to: string) => (to === OLD ? [file()] : [file({ filename: 'api/other.js' })]),
+      since: { status: 'ahead', files: [file({ patch: patch.replace('new', 'restored') })] },
+    });
+    await w.go();
+    expect(w.paid()[0].body.input[1].content).toContain('+restored');
+  });
+
   it('다른 PR 의 답이나 새로 쓴 기록으로는 다시 검사하지 않는다', async () => {
     const env = { MODE: 'recheck', LAST_ANSWER: 'resp_lastanswer' };
     const other = world({ env, stored: { resp_lastanswer: stored(answer(), { pr: '8' }) } });
@@ -195,6 +223,11 @@ describe('예비 검사: 무엇을 막나', () => {
     expect(isUnseen(file({ additions: 9 }))).toBe(true);
     expect(isUnseen(file())).toBe(false);
     expect(isUnseen({ filename: 'public/a.webp', changes: 0 })).toBe(false);
+    expect(isUnseen({ filename: 'api/binary.js', status: 'modified', changes: 0 })).toBe(true);
+    expect(isUnseen({ filename: 'libs/a.jar', status: 'added', changes: 0 })).toBe(true);
+    const moved = file({ status: 'renamed', previous_filename: 'api/old.js', changes: 0, additions: 0, deletions: 0, patch: undefined });
+    expect(isUnseen(moved)).toBe(false);
+    expect(buildInput({ pr: { number: 7 }, files: [moved], context: [], previous: [] })[1].content).toContain('옛 이름 api/old.js');
     const w = world({ files: [file(), file({ filename: 'api/huge.js', patch: undefined })] });
     const { summary, notice } = await w.go();
     expect(summary).toContain('못 본 파일이 1개');
@@ -238,6 +271,7 @@ describe('예비 검사: 공개되는 곳', () => {
     const w = world({ env: { MODE: 'open', LAST_ANSWER: 'resp_lastanswer', READER_KEY: readerKey }, stored: { resp_lastanswer: stored(answer({ findings: [finding()] })) } });
     const { summary } = await w.go();
     expect(summary).not.toContain(SECRET_LINE);
+    expect(summary).toContain('꼭 고칠 것 1건');
     expect(unseal(w.logs.join('\n'), secret)).toContain(SECRET_LINE);
     expect(w.calls.every((c) => c.method === 'GET')).toBe(true);
   });
@@ -274,7 +308,7 @@ describe('예비 검사: 속이기와 남의 PR', () => {
     expect(w.calls.some((c) => c.url.includes('openai'))).toBe(false);
   });
 
-  it.each([{ PR: '7; rm' }, { CAP: '100' }, { MODE: 'x' }, { OPENAI_API_KEY: ' ' }, { LAST_ANSWER: '../files' }, { READER_KEY: 'x' }])('이상한 값은 아무 데도 부르지 않고 멈춘다: %o', async (env) => {
+  it.each([{ PR: '7; rm' }, { CAP: '100' }, { MODE: 'x' }, { OPENAI_API_KEY: ' ' }, { LAST_ANSWER: '../files' }, { READER_KEY: 'x' }, { READER_KEY: 'A'.repeat(43) }])('이상한 값은 아무 데도 부르지 않고 멈춘다: %o', async (env) => {
     const w = world({ env });
     await expect(w.go()).rejects.toThrow(Stop);
     expect(w.calls).toHaveLength(0);
