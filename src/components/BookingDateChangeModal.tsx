@@ -181,7 +181,8 @@ export function BookingDateChangeModal({
           </label>
           {date && date === currentDate && <p className="text-amber-300 text-xs">{copy.bdcSameDate}</p>}
           <ul className="list-disc pl-5 text-white/60 text-xs space-y-1">
-            <li>{copy.bdcNoteSame}</li>
+            {/* 출발 시각이 달라진다고 알리는 동안엔 "시간대 그대로" 줄을 함께 보이지 않는다 */}
+            {!newStart && <li>{copy.bdcNoteSame}</li>}
             <li>{copy.bdcNotePolicy}</li>
             <li>{copy.bdcNoteDeadline}</li>
           </ul>

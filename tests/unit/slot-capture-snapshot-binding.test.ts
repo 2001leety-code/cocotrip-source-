@@ -293,7 +293,7 @@ describe('createPaypalOrder — 슬롯 바인딩을 주문 스냅샷에 영속�
     expect(acquireCalls[0]).toMatchObject({ tourId: PAID_SLOT.tourId, slotId: PAID_SLOT.tourSlotId, capacity: 8 });
   });
 
-  it.each([['10:00', '14:00', 409], ['14:00', '14:00', 200], [undefined, '14:00', 200], ['10:00', undefined, 200]])(
+  it.each([['10:00', '14:00', 409], ['14:00', '14:00', 200], [undefined, '14:00', 409], ['10:00', undefined, 200]])(
     '화면이 본 시작 시각 %s, 지금 %s → %i (다르면 좌석·주문을 만들기 전에 멈춘다)', async (seen, current, status) => {
       const writes: Array<{ path: string; data: Dict }> = [];
       dbHolder.db = createDb(writes);
@@ -419,7 +419,7 @@ describe('🔴 refundStartTime — 결제 확정 때 예약 문서에 남는 시
     verifyHolder.result = { ok: true, capacity: 8, priceModifierKrw: 0, startTime: '18:00' };
     global.fetch = vi.fn(async () => ({ ok: true, status: 201, json: async () => ({ id: ORDER_ID }) })) as never;
     const res = mockRes();
-    await createHandler({ method: 'POST', headers: {}, body: { productType: 'charter_seoul_city', dateStart: PAID_SLOT.bookingDate, ...PAID_SLOT, pickupTime: '09:00' } }, res);
+    await createHandler({ method: 'POST', headers: {}, body: { productType: 'charter_seoul_city', dateStart: PAID_SLOT.bookingDate, ...PAID_SLOT, pickupTime: '09:00', startTime: '18:00' } }, res);
     expect(res._out.status).toBe(200);
     expect(writes.find((w) => w.path === `paypal_order_snapshots/${ORDER_ID}`)!.data.slotBooking).toMatchObject({ startTime: '18:00' });
   });

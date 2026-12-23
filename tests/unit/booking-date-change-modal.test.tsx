@@ -148,11 +148,13 @@ describe('BookingDateChangeModal', () => {
     fireEvent.change(dateInput(), { target: { value: NEW } });
     fireEvent.click(submitBtn());
     expect((await screen.findByRole('alert')).textContent).toBe(copy.bdcNewStart.replace('{time}', '07:00'));
+    expect(screen.queryByText(copy.bdcNoteSame)).toBeNull(); // "시간대 그대로" 와 함께 보이지 않는다
     expect(onSaved).not.toHaveBeenCalled();
     expect(JSON.parse(authFetchMock.mock.calls[0][1].body)).not.toHaveProperty('acceptStartTime');
     // 다른 날짜를 고르면 확인도 처음부터
     fireEvent.change(dateInput(), { target: { value: kstDatePlusDays(41) } });
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText(copy.bdcNoteSame)).toBeTruthy();
     fireEvent.change(dateInput(), { target: { value: NEW } });
     authFetchMock.mockReset();
     authFetchMock

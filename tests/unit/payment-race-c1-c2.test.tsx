@@ -119,6 +119,8 @@ describe('C-2 — checkout inputs change while the PayPal buttons are open', () 
     expect(await order({ memo: 'Inline booking from plan p1 — Airport | Time: 18:00' })).toMatchObject({ startTime: '18:00' });
     // Tour dialog without a slot: 09:00 is only the cutoff default, not a time the guest picked.
     expect(await order({ memo: 'Tour: DMZ | 2 pax | EN driver', pickupTime: '09:00' })).not.toHaveProperty('startTime');
+    // A slot shown on the screen is always sent, even when the memo cannot be read back (a name or label containing " | ").
+    expect(await order({ memo: 'Tour: DMZ | A | 2 pax', pickupTime: '09:00', slotStartTime: '7:00' })).toMatchObject({ startTime: '07:00' });
   });
 
   it('a capture-only field (pickup) changing also drops the order — the capture body would carry the old pickup', async () => {
