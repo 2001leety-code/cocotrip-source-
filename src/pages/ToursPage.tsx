@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { AffiliateCard } from '@/components/AffiliateCard';
+import { AllInOnePassCard } from '@/components/tours/AllInOnePassCard';
 import { TourCard } from '@/components/tours/TourCard';
 import { TourInquireModal } from '@/components/tours/TourInquireModal';
 import { EcEmpty } from '@/components/ui/states';
@@ -710,6 +711,8 @@ export default function ToursPage() {
             <p>{seasonTip[language] || seasonTip.en}</p>
           </div>
         </section>
+
+        <AllInOnePassCard language={language} />
 
         <section className="tours-catalog-filter-section" aria-labelledby="tours-filter-title">
           <div className="ec-container">

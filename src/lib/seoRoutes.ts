@@ -49,6 +49,8 @@ export const INDEXABLE_ROUTES: readonly string[] = [
   // 자체 마진 상품 — 공개 라우트다(로그인 없이 6단계 견적까지 진행 가능).
   '/charter',
   // 투어 상세 (src/data/tours.ts 의 slug — 잠금 테스트가 누락을 잡는다)
+  // 올인원 패스 — tours.ts 가 아니라 src/data/allInOnePass.ts 의 상품
+  '/tours/all-in-one-pass',
   '/tours/seoul-city-full-day',
   '/tours/seoul-night-tour',
   '/tours/danyang-day-tour',
