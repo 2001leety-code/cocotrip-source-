@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "toolchainCompatibilitySnapshot": {
-    "checkedAt": "2026-09-01",
+    "checkedAt": "2026-12-23",
     "maximumAgeDays": 30,
     "minimumTargetSdk": 36,
     "minimumAgpVersion": "8.9.1",
     "minimumGradleVersion": "8.11.1",
-    "source": "https://developer.android.com/build/releases/gradle-plugin",
+    "source": "https://developer.android.com/build/releases/about-agp",
     "twaSource": "https://developer.android.com/develop/ui/views/layout/webapps/trusted-web-activities"
   },
   "web": {
