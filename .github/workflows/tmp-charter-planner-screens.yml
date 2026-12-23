@@ -28,6 +28,3 @@ jobs:
           node --import ./tests/screen-harness/hooks.mjs tests/screen-harness/server.mjs > out/server-$GROUP.log 2>&1 &
           for i in $(seq 40); do curl -sf http://127.0.0.1:4201/ > /dev/null && break; sleep 1; done
           timeout 600 node tests/screen-harness/scenes.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: 'screens-${{ matrix.group }}', path: out, retention-days: 1 }
