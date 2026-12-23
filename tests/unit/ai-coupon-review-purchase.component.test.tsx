@@ -17,6 +17,7 @@ vi.mock('@/lib/firebase', () => ({ getRequestedAiCoupon: fake.lookup, signInWith
 vi.mock('@/hooks/useAiPlanNotices', () => ({ useAiPlanNotices: () => ({ notices: fake.pending ? [{}] : [], tabHold: false }) }));
 vi.mock('@/lib/aiPlanIssuanceNotice', () => ({ isAiCheckoutHeldInThisTab: () => false, readAiPlanNotices: () => ({ notices: fake.pending ? [{}] : [] }) }));
 vi.mock('@/lib/guestReader', () => ({ isGuestAnonEnabled: () => false }));
+vi.mock('@/hooks/useFoodMap', () => ({ useFoodMap: () => ({ answer: null, confirmed: false }) })); // 이 파일의 가짜 fetch 는 이용권 창구의 답만 흉내 낸다
 vi.mock('@/components/PayPalBookingButton', () => ({ PayPalBookingButton: (props: PaymentProps) => {
   fake.paymentProps.push(props);
   React.useEffect(() => { fake.mounts += 1; }, []);
