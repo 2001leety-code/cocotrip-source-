@@ -131,6 +131,19 @@ describe('owner WhatsApp privacy boundaries', () => {
     expect(screen.getByText(copy.invalidSender)).toBeTruthy();
     expect(network).toHaveBeenCalledTimes(1);
   });
+  it('shows a username-only guest by user ID and lets the operator exclude them from the list', async () => {
+    const guest = { ...session, sender: 'KR.13491208655302741918' };
+    network.mockResolvedValue(ok({ ...fixture, sessions: [guest] }));
+    render(<AdminWhatsAppPrivacy language="ko" />);
+    toggle(true);
+    await screen.findByText(guest.sender);
+    network.mockResolvedValueOnce(ok()).mockResolvedValueOnce(ok({ ...fixture, sessions: [{ ...guest, status: 'blocked' }] }));
+    fireEvent.click(screen.getByRole('button', { name: `${copy.block}: ${guest.sender}` }));
+    await screen.findByText(copy.saved);
+    const post = network.mock.calls.find(([, init]) => init?.method === 'POST')!;
+    expect(JSON.parse(post[1].body)).toEqual({ action: 'block', sender: guest.sender });
+    expect(isWhatsAppPrivacyOverview({ ...fixture, sessions: [{ ...guest, sender: 'KR.ENT.1' }] })).toBe(false);
+  });
   it('can exclude a manually entered number and clears it only after confirmation', async () => {
     render(<AdminWhatsAppPrivacy language="ko" />); await loaded();
     const sender = '820000000002';

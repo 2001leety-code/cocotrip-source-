@@ -125,13 +125,14 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
     const result = await db.runTransaction(async transaction => {
       const getAll = refs => typeof transaction.getAll === 'function'
         ? transaction.getAll(...refs) : Promise.all(refs.map(ref => transaction.get(ref)));
-      const sessionIds = [...new Set(chunk.map(message => sessionDocId(accountId, message.sender)))];
+      const senders = new Map(chunk.flatMap(message => [message.sender, ...(message.aliasSender ? [message.aliasSender] : [])])
+        .map(sender => [sessionDocId(accountId, sender), sender]));
+      const sessionIds = [...senders.keys()];
       const sessionRefs = sessionIds.map(id => db.collection(WHATSAPP_SESSIONS_COLLECTION).doc(id));
       const snapshots = await getAll(sessionRefs);
       const sessions = new Map(sessionIds.map((id, position) => [id, snapshots[position].exists ? snapshots[position].data() : null]));
       const corrupt = new Set(sessionIds.filter((id, position) => snapshots[position].exists
-        && !validateSupportSession(snapshots[position].data(), { accountId,
-          sender: chunk.find(message => sessionDocId(accountId, message.sender) === id).sender, sessionId: id })));
+        && !validateSupportSession(snapshots[position].data(), { accountId, sender: senders.get(id), sessionId: id })));
       const changed = new Set();
       const allowed = [];
       let ignored = 0;
@@ -144,6 +145,16 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
         if (corrupt.has(sessionId) || (current && !validateSupportSession(current, { accountId, sender: message.sender, sessionId }))
           || message.sourceAtMs > checkedAtMs
           || message.sourceAtMs + Math.min(retentionDays, INBOX_CLOSED_RETENTION_DAYS) * DAY_MS <= checkedAtMs) { ignored++; continue; }
+        const aliasId = message.aliasSender ? sessionDocId(accountId, message.aliasSender) : '';
+        const alias = aliasId ? sessions.get(aliasId) : null;
+        if (alias) {
+          // The guest wrote earlier under the user ID: an exclusion there still holds, and STOP ends that consultation too.
+          if (corrupt.has(aliasId) || alias.status === 'blocked') { ignored++; continue; }
+          if (supportCommand(message.kind, message.text) === 'stop') {
+            const linked = transitionSupportSession(alias, { ...message, sender: message.aliasSender }, { nowMs: checkedAtMs });
+            if (linked.changed) { sessions.set(aliasId, linked.session); changed.add(aliasId); }
+          }
+        }
         const next = transitionSupportSession(current, message, { nowMs: checkedAtMs });
         if (next.changed) { sessions.set(sessionId, next.session); changed.add(sessionId); }
         if (!next.allowMessage || current.startedAtMs < captureStartAtMs) {
