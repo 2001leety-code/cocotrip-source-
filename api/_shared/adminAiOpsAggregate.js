@@ -127,6 +127,8 @@ function identityTokens(id, raw) {
 
 /** 날짜와 상관없이 지금 보여야 하는 일. 나머지는 배차라 출발 사흘 전부터 보인다. */
 const VOUCHER_WORK = '예약 후속처리 확인';
+/** 앞서 맡은 기사가 옛 날짜로 알고 나올 수 있는 일. */
+const OLD_DATE_WORK = ['trip_changed', 'driver_cancel', 'no_answer', 'send_failed'];
 const MONEY_WORK = ['refund_check', 'payment_check', 'cancel_check'];
 
 function reservationAction({ sourceSystem, raw, verdict, reservationStatus, tripAtMs, nowMs }) {
@@ -141,12 +143,13 @@ function reservationAction({ sourceSystem, raw, verdict, reservationStatus, trip
     };
   }
   // MOOD 와 입금 목록 예약에는 배차 칸이 없다. 돈을 확인할 상태인지만 같은 기준으로 본다.
-  const works = (verdict || bookingState({ status }, nowMs)).works.filter((work) => (verdict && sourceSystem === 'bookings' ? MONEY_WORK.includes(work) || work === 'trip_changed' || (tripAtMs > 0 && tripAtMs - nowMs <= 3 * DAY_MS) : work === 'refund_check' || work === 'payment_check'));
+  // 날짜가 뒤로 밀려도 기사는 옛 날짜에 나온다. 그 일은 더 이른 쪽으로 잰다.
+  const knownMs = dateToMillis(driverKnownDate(raw));
+  const dueMs = (work) => (OLD_DATE_WORK.includes(work) && knownMs >= kstDayStartMs(nowMs) ? Math.min(tripAtMs, knownMs) : tripAtMs);
+  const works = (verdict || bookingState({ status }, nowMs)).works.filter((work) => (verdict && sourceSystem === 'bookings' ? MONEY_WORK.includes(work) || work === 'trip_changed' || (tripAtMs > 0 && dueMs(work) - nowMs <= 3 * DAY_MS) : work === 'refund_check' || work === 'payment_check'));
   const voucher = Boolean(raw.voucherFailedAt || clean(raw.voucherError));
   if (works.length) {
-    // 날짜가 뒤로 밀려도 기사는 옛 날짜에 나온다. 더 이른 쪽으로 잰다.
-    const dueMs = Math.min(tripAtMs, works.includes('trip_changed') ? dateToMillis(driverKnownDate(raw)) || tripAtMs : tripAtMs);
-    const urgent = works.some((work) => work === 'refund_check' || work === 'payment_check' || (!MONEY_WORK.includes(work) && work !== 'end_check' && dueMs - nowMs <= DAY_MS));
+    const urgent = works.some((work) => work === 'refund_check' || work === 'payment_check' || (!MONEY_WORK.includes(work) && work !== 'end_check' && dueMs(work) - nowMs <= DAY_MS));
     return { priority: urgent ? 'P0' : 'P1', nextAction: [...works.map((work) => BOOKING_WORK[work].action), ...(voucher ? [VOUCHER_WORK] : [])].join(' · '), actionRequired: true };
   }
   if (voucher) return { priority: 'P1', nextAction: VOUCHER_WORK, actionRequired: true };

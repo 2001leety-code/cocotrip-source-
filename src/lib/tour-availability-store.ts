@@ -8,7 +8,6 @@ import {
   doc,
   getDoc,
   setDoc,
-  deleteDoc,
   collection,
   getDocs,
   query,
@@ -45,12 +44,19 @@ function entryDocPath(tourId: string, date: string) {
   return doc(db, 'tour_availability', tourId, 'dates', date);
 }
 
-/** 단일 일자 가용성 set (운영자 admin 액션). status='available'은 doc 삭제로 처리. */
-export async function setAvailability(tourId: string, date: string, status: AvailabilityStatus, note?: string): Promise<void> {
+/**
+ * 단일 일자 가용성 set (운영자 admin 액션). 'available' 은 서버(api/admin-tour-availability.js)가 연다.
+ * 그날 문서에는 받은 자리 수도 있어, 화면에서 문서를 지우면 정원보다 많이 받게 된다. 실패는 삼키지 않고 던진다.
+ */
+export async function setAvailability(tourId: string, date: string, status: AvailabilityStatus, getIdToken: () => Promise<string>, note?: string): Promise<void> {
   if (status === 'available') {
-    // default 상태는 doc 삭제로 표현 — 데이터 절약
-    // 실패를 삼키면 만석이 그대로인데 화면은 '가능' 으로 바뀐 것처럼 보인다. 없는 날을 지우는 것은 오류가 아니다.
-    await deleteDoc(entryDocPath(tourId, date));
+    const res = await fetch('/api/admin-tour-availability', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await getIdToken()}` },
+      body: JSON.stringify({ tourId, date }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.ok) throw new Error(json?.error || `HTTP ${res.status}`);
     return;
   }
   await setDoc(entryDocPath(tourId, date), {

@@ -97,6 +97,9 @@ function detectConflicts(entries: DispatchEntry[]) {
   return conflicts;
 }
 
+/** 여행이 없어진 예약. 실제로 취소·환불됐거나, 직접 넣은 예약을 캘린더에서 취소했다. */
+const isGone = (b: BookingDoc, now: number) => { const { closed, status, check } = bookingState(b, now); return closed || (status === 'cancelled' && !check); };
+
 export default function DispatchTimeline() {
   const [dateOffset, setDateOffset] = useState(0);
   // 쉬는 기사도 둔다. 빼면 이름이 같은 다른 기사 줄에 예약이 붙는다.
@@ -147,7 +150,7 @@ export default function DispatchTimeline() {
       (snap) => {
         const list: Array<BookingDoc & { id: string }> = [];
         snap.forEach((d) => list.push({ id: d.id, ...(d.data() as BookingDoc) }));
-        setLoaded({ date: dateStr, list: list.filter((b) => bookingState(b).status !== 'cancelled' || Boolean(bookingState(b).check)), error: null });
+        setLoaded({ date: dateStr, list: list.filter((b) => bookingState(b).status !== 'cancelled' || bookingState(b).works.length > 0), error: null });
       },
       setBookingsLive,
       (err) => {
@@ -190,7 +193,7 @@ export default function DispatchTimeline() {
       if (b.guess) continue;
       if (!check && status === 'pending') note(b, '입금 확인 전');
       else if (!works.length && ended && who.reason === 'none') note(b, '기사 기록 없음 (끝난 운행)');
-      if (closed || who.reason === 'none') continue;
+      if (closed || (status === 'cancelled' && !check) || who.reason === 'none') continue;
       if (driversError) note(b, `기사 ${who.name}`);
       else if (!driversLoaded) continue;
       else if (who.reason === 'same_name') note(b, `이름이 같은 기사가 ${allDrivers.filter((d) => d.name === who.name).length}명: ${who.name}`);
@@ -199,7 +202,7 @@ export default function DispatchTimeline() {
     }
     const rows = drivers.map((d) => {
       // 실제로 취소된 예약은 환불만 남은 것이라 기사 시간을 차지하지 않는다.
-      const own = trips.filter((b) => bookingState(b, now).needsCar && !bookingState(b, now).closed && resolveDriver(b, allDrivers).id === d.chatId);
+      const own = trips.filter((b) => bookingState(b, now).needsCar && !isGone(b, now) && resolveDriver(b, allDrivers).id === d.chatId);
       const entries: DispatchEntry[] = [];
       for (const b of own) {
         const range = b.span;

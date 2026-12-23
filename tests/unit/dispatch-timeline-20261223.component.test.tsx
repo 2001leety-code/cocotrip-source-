@@ -157,6 +157,19 @@ describe('배차 시간표', () => {
     expect(await screen.findByText('시간이 겹친 예약 2건')).toBeInTheDocument();
   });
 
+  it('취소와 환불이 모두 끝나도 맡은 기사에게 알릴 일은 남고, 알렸다고 적으면 빠진다', async () => {
+    const canceled = { pickupTime: '14:00', status: 'CANCELED', canceledAt: '2026-12-23T01:00:00Z', refundStatus: 'COMPLETED', dispatchStatus: 'accepted', dispatchedAt: '2026-12-22T01:00:00Z', acceptedAt: '2026-12-22T01:01:00Z' };
+    state.byDate = { [today]: [trip('GONE', canceled)] };
+    const view = render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
+    expect(await screen.findByText('취소를 기사에게 알렸는지 확인 · 가기사')).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { pressed: false })).toHaveLength(0); // 기사 시간은 비어 있다
+    view.unmount();
+    state.byDate = { [today]: [trip('GONE', { ...canceled, driverCancelToldAt: '2026-12-23T02:00:00Z' })] };
+    render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
+    expect(await screen.findByText('배정 없음')).toBeInTheDocument();
+    expect(screen.queryByText(/취소를 기사에게/)).not.toBeInTheDocument();
+  });
+
   it('취소는 끝나고 환불만 남은 예약은 확인할 일에만 있고 기사 시간을 차지하지 않는다', async () => {
     state.byDate = { [today]: [trip('REFUND', { status: 'CANCELED', refundStatus: 'FAILED', pickupTime: '10:00' })] };
     render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);

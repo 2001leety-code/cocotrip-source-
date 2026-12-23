@@ -110,6 +110,8 @@ interface FirestoreBooking {
   driverChatId?: number;
   driverName?: string;
   driverVehicle?: string;
+  /** 다시 보내기 전에 이 여행을 알고 있던 기사 (admin-update-booking.js). */
+  earlierDriver?: { name?: string; date?: string };
   dispatchedAt?: unknown;
   dispatchMemo?: string;
   extraCost?: number;
@@ -674,8 +676,8 @@ export default function AdminCalendar() {
     : dispatchStamp(dispatchLatest.raw) !== seenStamp ? '창을 열어 둔 사이 여행 날짜, 장소, 메모 같은 예약 내용이 바뀌었습니다. 창을 닫고 바뀐 내용을 본 뒤 다시 보내 주세요.' : '';
 
   // 다른 기사로 바꾸면 앞 기사에게는 아무 알림도 가지 않는다. 거절했거나 보내지 못한 기사는 모르고 있어도 된다.
-  const previousDriver = dispatchBooking && dispatchForm.driverChatId && dispatchBooking.state && !['none', 'failed', 'rejected'].includes(dispatchBooking.state.dispatch)
-    && dispatchForm.driverChatId !== String(dispatchBooking.driverChatId || '') ? dispatchBooking.driver || '' : '';
+  const previousDriver = dispatchBooking && dispatchForm.driverChatId && dispatchBooking.state && dispatchForm.driverChatId !== String(dispatchBooking.driverChatId || '')
+    ? !['none', 'failed', 'rejected'].includes(dispatchBooking.state.dispatch) ? dispatchBooking.driver || '' : dispatchBooking.raw?.earlierDriver?.name || '' : '';
 
   const closeDispatchModal = () => {
     setDispatchBooking(null);

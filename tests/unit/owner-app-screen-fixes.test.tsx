@@ -51,6 +51,11 @@ vi.mock('firebase/firestore', () => {
       return () => undefined;
     },
     getDocs: async (q: { name: string }) => snap((source(q) === 'fail' ? [] : source(q) || []) as Row[]),
+    getDocFromServer: async (ref: { name: string; id: string }) => {
+      const found = ((state.rows[ref.name] || []) as Row[]).find(([id]) => id === ref.id);
+      const data = found && (state.latest || found[1]);
+      return { exists: () => Boolean(data), data: () => data };
+    },
     // 저장하는 순간의 예약을 다시 읽는다. state.latest 가 있으면 그사이 바뀐 것이다.
     runTransaction: async (_db: unknown, work: (tx: unknown) => Promise<void>) => work({
       get: async (ref: { name: string; id: string }) => {
@@ -692,6 +697,31 @@ describe('결제 화면', () => {
     expect(confirm.mock.calls[0][0]).toContain('PayPal에서 따로 환불하지 마세요');
     expect(request).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+});
+
+describe('결제 버튼을 누르기 직전', () => {
+  afterEach(() => { state.latest = null; vi.unstubAllGlobals(); });
+  const press = async (latest: Row[1] | null) => {
+    const request = vi.fn(async () => ({ ok: true, json: async () => ({ ok: true }) }));
+    vi.stubGlobal('fetch', request); vi.stubGlobal('confirm', () => true); vi.stubGlobal('prompt', (...args: string[]) => args[1]);
+    const alert = vi.fn<(message: string) => void>(); vi.stubGlobal('alert', alert);
+    const waiting = { bookingRef: 'W', paymentMethod: 'paypal-qr', status: 'AWAITING_VERIFICATION', priceKRW: 1000, productType: 'x', customerEmail: 'x@example.invalid', passengers: 1 };
+    state.rows.pending_bookings = [['W', waiting]];
+    state.latest = latest ? { ...waiting, ...latest } : null;
+    render(<MemoryRouter><AdminPayments /></MemoryRouter>);
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: '취소' }).pop() as HTMLElement); });
+    return { request, alert };
+  };
+  it('확인창을 띄운 사이 입금이 확인됐으면 취소를 보내지 않는다', async () => {
+    const { request, alert } = await press({ status: 'CONFIRMED' });
+    expect(alert.mock.calls[0][0]).toContain('그사이 예약이 바뀌어 보내지 않았습니다');
+    expect(request).not.toHaveBeenCalled();
+  });
+  it('그대로면 보낸다', async () => {
+    const { request, alert } = await press(null);
+    expect(alert).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledOnce();
   });
 });
 

@@ -16,7 +16,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { collection, query, orderBy, type DocumentData } from 'firebase/firestore';
+import { collection, doc, getDocFromServer, query, orderBy, type DocumentData } from 'firebase/firestore';
 import { RuntimeFlagsPanel } from '@/components/admin/RuntimeFlagsPanel';
 import { PromoBannerPanel } from '@/components/admin/PromoBannerPanel';
 import {
@@ -24,12 +24,13 @@ import {
   Mail, Phone, Calendar, Users, Tag, Copy, Check,
 } from 'lucide-react';
 import { db } from '@/lib/firebase';
+import { adminErrorText } from '@/lib/adminErrorText';
 import { useAuth } from '@/hooks/useAuth';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { joinLive, liveCount, watchFresh, type LiveState } from '@/lib/watchFresh';
-import { bookingLabel, bookingState, linkedBookingIds, pendingAsBooking } from '../../api/_shared/booking-state.js';
+import { bookingLabel, bookingStamp, bookingState, linkedBookingIds, pendingAsBooking, withPendingRefund } from '../../api/_shared/booking-state.js';
 
 type StatusFilter = 'AWAITING_VERIFICATION' | 'CONFIRMED' | 'REFUNDED' | 'CANCELED' | 'all';
 const STATUS_FILTERS: readonly string[] = ['AWAITING_VERIFICATION', 'CONFIRMED', 'REFUNDED', 'CANCELED', 'all'];
@@ -86,8 +87,9 @@ type Row = PendingBooking & { state: ReturnType<typeof bookingState> | null; sho
 function readRow(b: PendingBooking, bookings: Map<string, DocumentData>): Row {
   if (b.status === 'AWAITING_VERIFICATION') return { ...b, state: null, shown: b.status, group: 'AWAITING_VERIFICATION' };
   const real = linkedBookingIds(b.id, b).map((id) => bookings.get(id)).find(Boolean);
-  const state = bookingState(real || pendingAsBooking(b));
-  const refunded = /refund/i.test(String((real || b).status || ''));
+  const raw: DocumentData = real ? withPendingRefund(real, b) : pendingAsBooking(b);
+  const state = bookingState(raw);
+  const refunded = /refund/i.test(String(raw.status || ''));
   if (state.check || state.refund) return { ...b, state, shown: 'CHECK', group: refunded || state.check === 'refund' || state.refund ? 'REFUNDED' : 'CONFIRMED' };
   if (state.status === 'cancelled') return refunded ? { ...b, state, shown: 'REFUNDED', group: 'REFUNDED' } : { ...b, state, shown: 'CANCELED', group: 'CANCELED' };
   if (state.partial) return { ...b, state, shown: 'PARTIALLY_REFUNDED', group: 'REFUNDED' };
@@ -235,6 +237,23 @@ export default function AdminPayments() {
     }
   }, [user]);
 
+  // 확인창을 띄워 둔 사이 손님이 취소하거나 페이팔이 입금을 먼저 확인했을 수 있다. 돈과 손님 메일이 걸린 일이라 보내기 직전에 서버에서 다시 읽어 견준다.
+  async function sendIfSame(b: PendingBooking, action: Parameters<typeof callAction>[1], extra: Record<string, unknown>) {
+    try {
+      const [mine, ...linked] = await Promise.all([getDocFromServer(doc(db, 'pending_bookings', b.id)), ...linkedBookingIds(b.id, b).map((id) => getDocFromServer(doc(db, 'bookings', id)))]);
+      const real = linked.find((snap) => snap.exists());
+      const seen = linkedBookingIds(b.id, b).map((id) => bookings.get(id)).find(Boolean);
+      if (!mine.exists() || bookingStamp(mine.data()) !== bookingStamp(b) || bookingStamp(real ? real.data() : {}) !== bookingStamp(seen || {})) {
+        alert('그사이 예약이 바뀌어 보내지 않았습니다. 바뀐 상태를 확인하고 다시 눌러 주세요.');
+        return;
+      }
+    } catch (err) {
+      alert(`지금 상태를 확인하지 못해 보내지 않았습니다. ${adminErrorText(err)}`);
+      return;
+    }
+    await callAction(b.bookingRef, action, extra);
+  }
+
   async function handleMarkPaid(b: PendingBooking) {
     const txId = window.prompt(
       `PayPal 거래 번호를 적어 주세요. 없으면 비워 두세요.\n\n예약번호: ${b.bookingRef}\n금액: ₩${b.priceKRW.toLocaleString('ko-KR')}\n이메일: ${b.customerEmail}`,
@@ -242,7 +261,7 @@ export default function AdminPayments() {
     );
     if (txId === null) return; // cancel
     if (!confirm(`${b.bookingRef} 예약의 입금을 확인할까요?\n\n예약이 확정되고, 손님에게 영수증과 플랜 메일이 바로 나갑니다. 텔레그램에도 알림이 갑니다.`)) return;
-    await callAction(b.bookingRef, 'mark-paid', { paypalTransactionId: txId.trim() || undefined });
+    await sendIfSame(b, 'mark-paid', { paypalTransactionId: txId.trim() || undefined });
   }
 
   // 2026-05-14(PR #425)부터 서버는 PayPal 결제 번호가 있으면 이 버튼에서 실제로 환불한다.
@@ -261,14 +280,14 @@ export default function AdminPayments() {
     const reason = window.prompt('환불 이유 (안 적어도 됩니다)', '');
     if (reason === null) return;
     if (!confirm(`${b.bookingRef} 예약을 ₩${amount.toLocaleString('ko-KR')} 환불할까요?\n\nPayPal 결제 번호가 있는 예약은 누르는 즉시 PayPal에서 돈이 실제로 돌아갑니다. PayPal에서 따로 환불하지 마세요.\n\n결제 번호가 없는 예약은 기록과 손님 안내 메일만 나갑니다. 돈은 PayPal에서 직접 돌려줘야 합니다.`)) return;
-    await callAction(b.bookingRef, 'mark-refunded', { refundedKRW: amount, reason: reason.trim() || undefined });
+    await sendIfSame(b, 'mark-refunded', { refundedKRW: amount, reason: reason.trim() || undefined });
   }
 
   async function handleCancel(b: PendingBooking) {
     const reason = window.prompt(`${b.bookingRef} 취소 이유 (안 적어도 됩니다)`, '');
     if (reason === null) return;
     if (!confirm(`이 예약을 취소할까요?\n\n손님에게는 결제가 안 된 예약으로 보이고, 환불은 하지 않습니다.`)) return;
-    await callAction(b.bookingRef, 'mark-canceled', { reason: reason.trim() || undefined });
+    await sendIfSame(b, 'mark-canceled', { reason: reason.trim() || undefined });
   }
 
   function copyRef(b: PendingBooking) {
@@ -496,7 +515,7 @@ export default function AdminPayments() {
                     </>
                   )}
                   {/* 이미 취소됐거나 환불이 진행 중인 예약에 돈을 또 돌려주지 않게 한다. */}
-                  {b.status === 'CONFIRMED' && b.state && !b.state.closed && !b.state.refund && b.state.check !== 'refund' && (
+                  {b.status === 'CONFIRMED' && b.state && !b.state.closed && !b.state.refund && !b.state.partial && b.state.check !== 'refund' && (
                     <button
                       type="button"
                       onClick={() => handleRefund(b)}

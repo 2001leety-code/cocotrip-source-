@@ -24,7 +24,7 @@ import { verifyCronRequest } from '../_shared/cron-auth.js';
 import { isNotificationSuppressed } from '../_shared/preview-notification-policy.js';
 import { notifyOperator, notifyOperatorLong } from '../_shared/operator-alerts.js';
 import { captureError } from '../_shared/sentry.js';
-import { BOOKING_WORK, bookingState, shortId } from '../_shared/booking-state.js';
+import { BOOKING_WORK, bookingState, driverKnownDate, shortId } from '../_shared/booking-state.js';
 import { escapeTelegram } from '../_shared/escape.js';
 
 export const maxDuration = 30;
@@ -89,9 +89,11 @@ async function fetchUnassignedBookings(db) {
     const b = doc.data();
     const { dispatchWork, works } = bookingState(b);
     const work = dispatchWork || (works.includes('driver_cancel') ? 'driver_cancel' : '');
-    if (!work || (moved.includes(doc) && work !== 'trip_changed')) return;
+    // 멀리 옮긴 예약은 기사가 옛 날짜로 아는 것만 담는다. 옮긴 뒤 취소했거나 다시 보냈는데 답이 없으면 그 옛 날짜가 가까울 때다.
+    const known = driverKnownDate(b);
+    if (!work || (moved.includes(doc) && work !== 'trip_changed' && !(known < b.tourDate && known >= today && known <= addDaysISO(today, 3)))) return;
     // 손님 이름, 상품, 인원은 담지 않는다. 이 목록은 텔레그램으로 나간다. 자세한 것은 관리자 화면에서 본다.
-    found.push({ id: doc.id, ref: shortId(b.bookingRef || doc.id), tourDate: b.tourDate, dDiff: diffDaysISO(b.tourDate, today), work });
+    found.push({ id: doc.id, ref: shortId(b.bookingRef || doc.id), tourDate: b.tourDate, dDiff: diffDaysISO(work !== 'trip_changed' && known >= today ? known : b.tourDate, today), work });
   });
 
   return { found };

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { assignedDriver, bookingLabel, bookingState, dispatchProgress, dispatchStamp, keptAmount, refundAnswerFields, resolveDriver, tripDays, tripSpans, uncountedText } from '../../api/_shared/booking-state.js';
+import { assignedDriver, bookingLabel, bookingState, dispatchProgress, dispatchStamp, earlierDriverOf, keptAmount, refundAnswerFields, resolveDriver, tripDays, tripSpans, uncountedText, withPendingRefund } from '../../api/_shared/booking-state.js';
 import { normalizeReservation } from '../../api/_shared/adminAiOpsAggregate.js';
 import { isUnassigned } from '../../api/_crons/dispatch-reminder.js';
 
@@ -92,9 +92,10 @@ describe('배차가 어디까지 갔는지', () => {
     expect(dispatchProgress({ ...resent, dispatchedDriverId: 1 }, NOW)).toBe('no_answer'); // 수락한 사람과 지금 기사가 다르다
     expect(dispatchProgress(resent, NOW)).toBe('no_answer'); // 수락보다 나중에 보냈다
     expect(dispatchProgress({ ...resent, dispatchedDriverId: 2 }, NOW)).toBe('no_answer'); // 같은 기사여도 다시 보냈으면 새로 답해야 한다
-    expect(dispatchProgress({ ...resent, dispatchedDriverId: 2, dispatchedAt: ago(299.9) }, NOW)).toBe('accepted'); // 보낸 시각이 수락보다 몇 초 늦게 적힌 같은 요청
-    expect(dispatchProgress({ ...resent, dispatchedDriverId: 2, dispatchedAt: ago(299.5) }, NOW)).toBe('no_answer'); // 수락 30초 뒤에 안내를 고쳐 다시 보냈다
-    expect(dispatchProgress({ ...resent, dispatchedDriverId: 2, dispatchedAt: ago(299.5), dispatchBroadcast: { attemptedAt: ago(299.5) } }, NOW)).toBe('accepted'); // 여러 기사에게 보내는 동안 첫 기사가 수락했다
+    expect(dispatchProgress({ ...resent, dispatchedDriverId: 2, dispatchedAt: ago(299.96) }, NOW)).toBe('accepted'); // 보낸 시각이 수락보다 몇 초 늦게 적힌 같은 요청
+    expect(dispatchProgress({ ...resent, dispatchedDriverId: 2, dispatchedAt: ago(299.9) }, NOW)).toBe('no_answer'); // 수락 6초 뒤에 안내를 고쳐 다시 보냈다
+    expect(dispatchProgress({ ...resent, dispatchedDriverId: 2, dispatchedAt: ago(299.8), dispatchBroadcast: { attemptedAt: ago(299.8) } }, NOW)).toBe('accepted'); // 여러 기사에게 보내는 동안 첫 기사가 수락했다
+    expect(dispatchProgress({ ...resent, dispatchedDriverId: 2, dispatchedAt: ago(299.5), dispatchBroadcast: { attemptedAt: ago(299.5) } }, NOW)).toBe('no_answer'); // 수락 30초 뒤에 여러 기사에게 다시 보냈다
     expect(dispatchProgress({ ...resent, dispatchedDriverId: 2, dispatchedAt: ago(400) }, NOW)).toBe('accepted');
     expect(dispatchProgress({ driver: '링크기사', dispatchStatus: 'accepted', dispatchOfferId: 'x', acceptedAt: ago(1), dispatchedAt: ago(90) }, NOW)).toBe('accepted'); // 링크로 수락한 기사는 번호가 없다
   });
@@ -124,6 +125,32 @@ describe('배차가 어디까지 갔는지', () => {
     for (const done of [{ driverCancelToldAt: ago(1) }, { dispatchStatus: 'rejected' }, { tourDate: '2026-12-20' }, { driver: '', driverChatId: null, dispatchStatus: '', dispatchedAt: null, acceptedAt: null }]) {
       expect(work({ ...canceled, ...done })).toMatchObject({ actionRequired: false });
     }
+  });
+
+  it('여행을 다음 달로 미룬 뒤 취소해도 내일 나올 기사에게 알릴 일은 급하게 남는다', () => {
+    const canceled = (tourDate: string, from: string) => work({ ...driver, status: 'CANCELED', canceledAt: ago(30), dispatchStatus: 'accepted', dispatchedAt: ago(300), acceptedAt: ago(290), tourDate, modifications: [{ at: new Date(NOW - 3600_000).toISOString(), changes: { tourDate: { from, to: tourDate } } }] });
+    expect(canceled('2027-01-24', '2026-12-24')).toMatchObject({ actionRequired: true, priority: 'P0', nextAction: '취소를 기사에게 알리기' });
+    expect(canceled('2026-12-21', '2026-12-25')).toMatchObject({ actionRequired: true }); // 당긴 날이 지났어도 기사는 옛 날짜에 나온다
+  });
+
+  it('바뀐 날짜로 다시 보냈는데 못 갔거나 답이 없으면, 앞서 맡은 기사가 아는 옛 날짜로 급한 정도를 잰다', () => {
+    const moved = { ...driver, dispatchStatus: 'accepted', dispatchedAt: ago(300), acceptedAt: ago(290), tourDate: '2027-01-20', modifications: [{ at: new Date(NOW - 3600_000).toISOString(), changes: { tourDate: { from: '2026-12-24', to: '2027-01-20' } } }] };
+    const earlierDriver = earlierDriverOf(moved);
+    expect(earlierDriver).toMatchObject({ date: '2026-12-24' });
+    const resent = (extra: Record<string, unknown>) => work({ ...moved, dispatchedAt: ago(20), acceptedAt: null, earlierDriver, ...extra });
+    expect(resent({ dispatchStatus: 'sent' })).toMatchObject({ actionRequired: true, priority: 'P0', nextAction: '기사 응답 확인' });
+    expect(resent({ dispatchStatus: 'send_failed' })).toMatchObject({ actionRequired: true, priority: 'P0' });
+    expect(resent({ dispatchStatus: 'accepted', acceptedAt: ago(10) })).toMatchObject({ actionRequired: false }); // 새 날짜를 수락했다
+    expect(resent({ dispatchStatus: 'send_failed', status: 'CANCELED', canceledAt: ago(1) })).toMatchObject({ actionRequired: true, nextAction: '취소를 기사에게 알리기' });
+    expect(earlierDriverOf({ ...moved, dispatchStatus: 'send_failed', dispatchedAt: ago(20), acceptedAt: null, earlierDriver })).toEqual(earlierDriver); // 또 보내도 처음 기록을 잇는다
+    expect(earlierDriverOf({ status: 'CONFIRMED' })).toBeNull();
+  });
+
+  it('직접 넣은 예약을 캘린더에서 취소해도 맡은 기사에게 알릴 일이 남는다', () => {
+    const manual = { ...driver, createdBy: 'admin', status: 'confirmed', dispatchStatus: 'accepted', dispatchedAt: ago(300), acceptedAt: ago(290) };
+    expect(work({ ...manual, adminStatus: 'cancelled' })).toMatchObject({ actionRequired: true, nextAction: '취소를 기사에게 알리기' });
+    expect(work({ ...manual, adminStatus: 'cancelled', driverCancelToldAt: ago(1) })).toMatchObject({ actionRequired: false });
+    expect(work({ ...manual, driver: '', driverChatId: null, dispatchStatus: '', dispatchedAt: null, acceptedAt: null, adminStatus: 'cancelled' })).toMatchObject({ actionRequired: false });
   });
 
   it('번호가 있으면 번호로만 찾고, 이름만 있으면 쉬는 기사까지 보고 한 사람일 때만 정한다', () => {
@@ -163,7 +190,7 @@ describe('배차 저장', () => {
   const sentMemo = () => (db.send.mock.lastCall as unknown as [{ booking: { memo: string } }])[0].booking.memo;
   const save = async (extra: Record<string, unknown> = {}) => {
     const res = { statusCode: 0, body: '', writeHead(code: number) { this.statusCode = code; }, end(text: string) { this.body = text; } };
-    await handler({ method: 'POST', headers: {}, body: { orderID: 'B', action: 'dispatch', driverChatId: '1', ...extra } } as never, res as never);
+    await handler({ method: 'POST', headers: {}, body: { orderID: 'B', action: 'dispatch', driverChatId: '1', seen: dispatchStamp(db.reads[0]), ...extra } } as never, res as never);
     return { code: res.statusCode, body: JSON.parse(res.body) };
   };
   beforeEach(() => { db.reads = []; db.update.mockClear(); db.send.mockClear(); db.notify.mockClear(); });
@@ -199,7 +226,7 @@ describe('배차 저장', () => {
     expect(sentMemo()).toBe('손님 메모 / 옛 메모');
   });
 
-  it.each([['날짜', { tourDate: '2026-12-25' }], ['픽업 장소', { pickupLocation: '명동' }], ['예약 메모', { memo: '객실 1203' }], ['배차 메모', { dispatchMemo: '객실 1203' }]])('창을 연 뒤 %s가 바뀌었으면 저장하지도 보내지도 않는다', async (_name, changed) => {
+  it.each([['날짜', { tourDate: '2026-12-25' }], ['픽업 장소', { pickupLocation: '명동' }], ['예약 메모', { memo: '객실 1203' }], ['배차 메모', { dispatchMemo: '객실 1203' }], ['다른 기기에서 기사', { driver: '나기사', driverChatId: 2 }]])('창을 연 뒤 %s가 바뀌었으면 저장하지도 보내지도 않는다', async (_name, changed) => {
     const opened = { status: 'CONFIRMED', tourDate: '2026-12-24', pickupLocation: '인천공항' };
     db.reads = [{ ...opened, ...changed }];
     for (const dispatchMemo of [undefined, '새로 적은 메모']) {
@@ -216,7 +243,15 @@ describe('배차 저장', () => {
     db.send.mockResolvedValueOnce({ ok: false, error: 'x' });
     const answer = await save({ seen: dispatchStamp(opened), dispatchMemo: '새 메모 ' }) as unknown as { code: number; body: { data: { seen: string } } };
     expect(answer.code).toBe(207);
-    expect(answer.body.data.seen).toBe(dispatchStamp({ ...opened, dispatchMemo: '새 메모' }));
+    expect(answer.body.data.seen).toBe(dispatchStamp({ ...opened, dispatchMemo: '새 메모', driverChatId: '1' }));
+  });
+
+  it('무엇을 보고 보냈는지 알려 주지 않는 옛 화면은 새로고침하라고 하고 보내지 않는다', async () => {
+    db.reads = [{ status: 'CONFIRMED' }];
+    const answer = await save({ seen: undefined, seenMemo: '' });
+    expect(answer).toMatchObject({ code: 409 });
+    expect((answer.body as { error: string }).error).toContain('새로고침');
+    expect(db.send).not.toHaveBeenCalled();
   });
 
   it('운행 기록만 저장하면 배차 칸을 건드리지 않고 기사에게 보내지 않는다. 시각은 한국 시각으로 읽는다', async () => {
@@ -301,13 +336,33 @@ describe('배차 저장', () => {
     const read = (extra: Record<string, unknown> = {}) => { const { closed, partial, work, canDispatch } = bookingState({ ...failed, ...extra }, Date.parse('2026-12-23T01:00:00+09:00')); return [closed, partial, work, canDispatch]; };
     expect(read({ refundedKRW: 150000 })).toEqual([false, false, 'refund_check', false]); // 돈이 나가지 않았다. 요청한 금액만 보고 취소하지 않는다
     expect(read({ refundedKRW: 30000 })).toEqual([false, false, 'refund_check', true]); // 일부만 돌려주려던 것이라 여행은 그대로다
-    expect(read({ refundedUSDTotal: 30, amountUSD: 100 })).toEqual([false, true, 'refund_check', true]); // 앞서 끝난 일부 환불이 있다
+    expect(read({ refundedUSDTotal: 30, amountUSD: 100 })).toEqual([false, true, 'refund_check', false]); // 앞서 일부를 돌려준 뒤 이번 환불이 실패했다. 이번 것이 전액 취소인지 알 수 없다
+    expect(read({ refundedUSDTotal: 30, amountUSD: 100, refundedKRW: 45000 })).toEqual([false, true, 'refund_check', false]); // 적힌 금액은 앞 환불의 것이다
     expect(read()).toEqual([false, false, 'refund_check', false]);
     expect(told(failed, { trip: 'off', money: 'done' }, read)).toEqual([true, false, '', false]);
     expect(told(failed, { trip: 'on' }, read)).toEqual([false, false, 'refund_check', true]); // 배차는 할 수 있고, 돌려줄 돈은 할 일로 남는다
     expect(told(failed, { trip: 'on', money: 'none' }, read)).toEqual([false, false, 'no_driver', true]);
     const again = { ...failed, refundFailedAt: '2026-12-22T09:00:00Z' };
     expect(read({ ...again, ...refundAnswerFields(failed, { trip: 'off', money: 'done' }) })).toEqual([false, false, 'refund_check', false]); // 고른 뒤에 다시 실패
+  });
+
+  it('환불 번호별 기록이 없는 옛 예약은 앞 환불의 합계만 보고 다음 환불도 끝났다고 하지 않는다', () => {
+    const old = { status: 'PARTIALLY_REFUNDED', tourDate: '2026-12-24', amountUSD: 100, refundedUSDTotal: 20, refundID: 'B', refundStatus: 'PENDING' };
+    expect(bookingState(old).refund).toBe('due');
+    expect(bookingState({ ...old, lastRefundId: 'A' }).refund).toBe('due');
+    expect(bookingState({ ...old, lastRefundId: 'B' }).refund).toBe('');
+  });
+
+  it('환불이 입금 목록에만 적혀 있으면 실제 예약이 확정이어도 그 환불을 읽는다', () => {
+    const real = { status: 'CONFIRMED', captureID: 'C', tourDate: '2026-12-24', amountUSD: 150 };
+    const read = (pending: Record<string, unknown>, booking: Record<string, unknown> = {}) => { const { status, check, refund, partial } = bookingState(withPendingRefund({ ...real, ...booking }, { priceUSD: 150, ...pending })); return [status, check || refund, partial]; };
+    expect(read({ status: 'CONFIRMED' })).toEqual(['confirmed', '', false]);
+    expect(read({ status: 'REFUNDED', refundedUSDTotal: 149.99 })).toEqual(['pending', 'refund', false]);
+    expect(read({ status: 'REFUNDED', refundStatus: 'PENDING', refundID: 'R', refundedKRW: 1 })[1]).toBe('refund');
+    expect(read({ status: 'REFUNDED', refundedUSDTotal: 150 })[0]).toBe('cancelled');
+    expect(read({ status: 'AWAITING_VERIFICATION', refundedUSDTotal: 150 })).toEqual(['confirmed', '', false]);
+    // 실제 예약에 환불이나 취소 기록이 있으면 그쪽이 맞다
+    expect(read({ status: 'REFUNDED', refundStatus: 'PENDING' }, { status: 'PARTIALLY_REFUNDED', refundedUSDTotal: 40 })).toEqual(['confirmed', '', true]);
   });
 
   it('앞 환불을 확인한 답은 다음 환불에 쓰지 않는다', () => {

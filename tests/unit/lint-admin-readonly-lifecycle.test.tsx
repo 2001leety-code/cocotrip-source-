@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock('@/sections/Header', () => ({ Header: () => <header /> }));
 vi.mock('@/lib/firebase', () => ({ db: {} }));
+vi.mock('@/hooks/useAuth', () => { const user = { getIdToken: async () => 't' }; return { useAuth: () => ({ user }) }; });
 vi.mock('@/lib/tour-availability-store', () => ({ fetchMonthAvailability: state.fetchMonth, setAvailability: state.save }));
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn(), query: vi.fn(), orderBy: vi.fn(), limit: vi.fn(),
@@ -46,17 +47,6 @@ describe('admin read-only request lifecycle', () => {
     fireEvent.click(await screen.findByRole('button', { name: '1 가능' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('1일을 바꾸지 못했습니다');
     expect(screen.getByRole('button', { name: '1 가능' })).toBeEnabled();
-  });
-
-  it('받은 자리가 있는 날은 되돌리기 전에 묻는다', async () => {
-    state.fetchMonth.mockImplementation(async (_tour: string, asked: string) => new Map([[`${asked}-01`, { tourId: 't', date: `${asked}-01`, status: 'blackout', slot_bookings: { am: 3 } }]]));
-    const confirm = vi.fn<(message: string) => boolean>(() => false);
-    vi.stubGlobal('confirm', confirm);
-    render(<MemoryRouter><AdminTourAvailability /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole('button', { name: '1 휴업' }));
-    expect(confirm.mock.calls[0][0]).toContain('이미 3자리를 받았습니다');
-    expect(state.save).not.toHaveBeenCalled();
-    vi.unstubAllGlobals();
   });
 
   it('renders the subscription result and releases the log listener on unmount', async () => {

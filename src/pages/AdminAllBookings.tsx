@@ -49,6 +49,8 @@ interface BookingItem {
   manual?: boolean;
   /** 실제 예약이 이미 취소됨. 입금 목록 사본은 결제완료로 남아 있을 수 있다. */
   tripClosed?: boolean;
+  partRefunded?: boolean;
+  refundOpen?: boolean;
   detail: string;
   createdAtMs: number;
   isTest: boolean;
@@ -144,10 +146,14 @@ function formatUSD(v: number | string | null): string | null {
   return Number.isFinite(n) ? `$${n.toFixed(2)}` : null;
 }
 
+/** 취소와 환불을 눌러도 되는지 정하는 칸. */
+const moneyView = (b: BookingItem) => JSON.stringify([b.status, b.statusNote || '', Boolean(b.tripClosed), Boolean(b.partRefunded), Boolean(b.refundOpen), Boolean(b.refundable), Boolean(b.linkLookupFailed), b.amountKRW, b.priceUSD]);
+
 /** 취소·환불 버튼이 없는 이유. 결제완료도 일부 환불도 아니면 상태 뱃지로 충분하다. */
 function refundBlockReason(b: BookingItem): string {
   // 일부를 돌려준 예약은 어느 버튼도 받지 않는다. 캘린더에서 이 화면으로 보내므로 어디서 해야 하는지 적는다.
-  if (b.kind !== 'mood' && /^partially_refunded$/i.test(b.status) && !b.tripClosed) return '일부를 이미 돌려준 예약입니다. 취소하려면 남은 돈을 페이팔에서 직접 돌려주세요.';
+  if (b.kind !== 'mood' && (b.partRefunded || /^partially_refunded$/i.test(b.status)) && !b.tripClosed) return '일부를 이미 돌려준 예약입니다. 취소하려면 남은 돈을 페이팔에서 직접 돌려주세요.';
+  if (b.kind === 'pending' && b.status === 'CONFIRMED' && b.refundOpen && !b.tripClosed) return '환불을 확인하는 중인 예약입니다. 캘린더에서 결과를 확인한 뒤 취소해 주세요.';
   if (b.kind !== 'paypal' || b.refundable || b.manual) return '';
   if (b.linkLookupFailed) return '연결 예약 확인 실패 — 환불 보류';
   if (b.status !== 'CONFIRMED') return '';
@@ -193,6 +199,16 @@ export default function AdminAllBookings() {
       setLoading(false);
     }
   }, [user]);
+
+  // 확인창을 열어 둔 사이 손님이나 다른 화면이 먼저 취소했을 수 있다. 돈을 돌려주기 직전에 다시 읽어, 창을 열 때 본 것과 같을 때만 보낸다.
+  const stillSame = async (seen: BookingItem) => {
+    if (!user) return false;
+    const data = await fetchAllBookings(user);
+    setItems(data.items);
+    setPartialErrors(data.partialErrors || null);
+    const latest = data.items.find((b) => b.kind === seen.kind && b.id === seen.id);
+    return Boolean(latest) && moneyView(latest!) === moneyView(seen);
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -375,7 +391,7 @@ export default function AdminAllBookings() {
                     )}
                     {statusBadge(b.status, b.statusNote)}
                     {/* 배차 실패 취소 — 수동·QR 흐름(pending) 결제완료 건에만. 무드는 별도 정산 체계라 제외. */}
-                    {b.kind === 'pending' && b.status === 'CONFIRMED' && !b.tripClosed && !b.linkLookupFailed && (
+                    {b.kind === 'pending' && b.status === 'CONFIRMED' && !b.tripClosed && !b.partRefunded && !b.refundOpen && !b.linkLookupFailed && (
                       <button
                         onClick={() => setCancelTarget(b)}
                         className="px-3.5 rounded-lg text-[13px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[44px]"
@@ -425,6 +441,7 @@ export default function AdminAllBookings() {
           onClose={() => setCancelTarget(null)}
           onDone={() => { setCancelTarget(null); void reload(); }}
           getIdToken={() => user!.getIdToken()}
+          stillSame={() => stillSame(cancelTarget)}
         />
       )}
 
@@ -505,12 +522,13 @@ function ResendLinkConfirmModal({
  * 고객 이메일에 실린다. 그래서 확인 단계에서 환불액과 문구를 다시 보여준다.
  */
 function DispatchCancelModal({
-  booking, onClose, onDone, getIdToken,
+  booking, onClose, onDone, getIdToken, stillSame,
 }: {
   booking: BookingItem;
   onClose: () => void;
   onDone: () => void;
   getIdToken: () => Promise<string>;
+  stillSame: () => Promise<boolean>;
 }) {
   // 2026-10-23: PayPal 직접 결제 예약은 같은 모달로 refund-booking(전액 환불)을 보낸다.
   const isPaypal = booking.kind === 'paypal';
@@ -526,6 +544,7 @@ function DispatchCancelModal({
     setBusy(true);
     setErr(null);
     try {
+      if (!await stillSame()) throw new Error('창을 연 뒤 예약이 바뀌어 보내지 않았습니다. 창을 닫고 지금 상태를 확인해 주세요.');
       const idToken = await getIdToken();
       const res = await fetch('/api/admin-booking-action', {
         method: 'POST',

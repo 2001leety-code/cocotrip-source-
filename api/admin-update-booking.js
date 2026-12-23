@@ -26,7 +26,7 @@
  *     action: 'dispatch' | 'record',
  *     driverChatId,       // 기사 chat_id (string)
  *     dispatchMemo,       // (옵션) 픽업 위치 / 특이사항
- *     seen,               // (옵션) 배차 창을 열 때 본 예약 내용(dispatchStamp). 저장된 것과 다르면 보내지 않는다
+ *     seen,               // (dispatch 필수) 배차 창을 열 때 본 예약 내용(dispatchStamp). 저장된 것과 다르면 보내지 않는다
  *     actualEndAt,        // (옵션) ISO 8601 datetime — 운행 종료 시간. 시간대가 없으면 한국 시각
  *     extraCost,          // (옵션) 톨비/야간할증 등 (KRW)
  *   }
@@ -35,7 +35,7 @@
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
-import { bookingState, dispatchStamp, timeMs } from './_shared/booking-state.js';
+import { bookingState, dispatchStamp, earlierDriverOf, timeMs } from './_shared/booking-state.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { sendDispatchToDriver } from './_shared/dispatch-helpers.js';
 import { notify } from './_shared/notify.js';
@@ -197,12 +197,16 @@ export default async function handler(req, res) {
             : !state.needsCar ? '차가 필요 없는 상품이라 배차하지 않았습니다.'
             : '아직 확정되지 않은 예약이라 배차하지 않았습니다.', 'NOT_DISPATCHABLE');
         }
-        // 창을 연 뒤 날짜, 장소, 메모가 바뀌었으면 보낸 사람이 못 본 내용이 기사에게 간다.
-        if (seen != null && seen !== dispatchStamp(current)) {
+        // 업데이트 전에 열어 둔 화면은 무엇을 보고 보냈는지 알려 주지 않는다.
+        if (!seen) return _err('앱이 옛 화면이라 보내지 않았습니다. 화면을 새로고침한 뒤 다시 보내 주세요.', 'BOOKING_CHANGED');
+        // 창을 연 뒤 날짜, 장소, 메모, 기사가 바뀌었으면 보낸 사람이 못 본 내용이 기사에게 간다.
+        if (seen !== dispatchStamp(current)) {
           return _err('그사이 예약 내용이 바뀌어 보내지 않았습니다. 창을 닫고 바뀐 내용을 본 뒤 다시 보내 주세요.', 'BOOKING_CHANGED');
         }
         booking = current;
-        tx.update(bookingRef, updates);
+        // 새로 보낸 것을 기사가 수락하기 전까지는, 앞서 맡은 기사가 옛 내용으로 알고 있다. 보내면 지워지는 그 기록을 옮겨 둔다.
+        const earlier = earlierDriverOf(current);
+        tx.update(bookingRef, { ...updates, ...(earlier ? { earlierDriver: earlier } : {}) });
         return null;
       });
       if (refused) {
@@ -240,7 +244,7 @@ export default async function handler(req, res) {
           ok: true,
           partial: true,
           warning: `Firestore 업데이트 성공, 텔레그램 발송 실패: ${dispatchResult.error}`,
-          data: { orderID, driverChatId, driverName: driver.name, seen: dispatchStamp({ ...booking, dispatchMemo: memo }) },
+          data: { orderID, driverChatId, driverName: driver.name, seen: dispatchStamp({ ...booking, dispatchMemo: memo, driverChatId: String(driverChatId) }) },
         }));
       }
 

@@ -2,6 +2,7 @@
 // 토글 흐름: available (default, 빈 셀) → fully_booked → blackout → available
 import { useCallback, useEffect, useState } from 'react';
 import { TOURS } from '@/data/tours';
+import { useAuth } from '@/hooks/useAuth';
 import {
   fetchMonthAvailability,
   setAvailability,
@@ -31,6 +32,7 @@ function isoDay(year: number, month: number, day: number) { return `${year}-${pa
 function daysInMonth(year: number, month: number) { return new Date(year, month + 1, 0).getDate(); }
 
 export default function AdminTourAvailability() {
+  const { user } = useAuth();
   const today = new Date();
   const [tourId, setTourId] = useState<string>(TOURS[0]?.id || '');
   const [year, setYear] = useState<number>(today.getFullYear());
@@ -63,17 +65,14 @@ export default function AdminTourAvailability() {
   }, [tourId, key, loadMonth, reloadKey]);
 
   async function cycleStatus(date: string) {
-    if (!data) return;
+    if (!data || !user) return;
     const current = data.get(date)?.status || 'available';
     const idx = STATUS_CYCLE.indexOf(current);
     const next = STATUS_CYCLE[(idx + 1) % STATUS_CYCLE.length];
-    // '가능' 은 그날 기록을 지우는 것으로 저장한다. 시간대별로 받은 자리 수도 같은 기록에 있어 함께 지워진다.
-    const taken = Object.values(data.get(date)?.slot_bookings || {}).reduce((sum, count) => sum + (Number(count) || 0), 0);
-    if (next === 'available' && taken > 0 && !confirm(`이 날은 이미 ${taken}자리를 받았습니다. '가능'으로 되돌리면 받은 자리 수가 지워져 정원보다 많이 받을 수 있습니다. 그래도 되돌릴까요?`)) return;
     setBusy(date);
     setSaveError('');
     try {
-      await setAvailability(tourId, date, next);
+      await setAvailability(tourId, date, next, () => user.getIdToken());
       // 저장한 것은 바로 보이고, 다시 읽기만 실패했을 때 저장 실패로 읽히지 않게 따로 한다.
       setLoaded((now) => (now.key === key ? { key, days: new Map(now.days).set(date, { ...now.days.get(date), tourId, date, status: next }) } : now));
       loadMonth().then((days) => setLoaded((now) => (now.key === key ? { key, days } : now))).catch(() => undefined);

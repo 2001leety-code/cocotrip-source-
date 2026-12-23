@@ -10,7 +10,7 @@ import { HEALTH_CHECK_ROLE } from './_shared/user-auth.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
-import { linkedBookingIds } from './_shared/booking-state.js';
+import { bookingState, kstDate, linkedBookingIds, withPendingRefund } from './_shared/booking-state.js';
 import { findLinkedBookings } from './_shared/linked-bookings.js';
 import { loadRecordedAiUsage } from './_shared/adminRecordedAiUsage.js';
 import { readOwnerDispatchReadiness } from './_shared/ownerDispatchReadiness.js';
@@ -34,6 +34,8 @@ export const config = { runtime: 'nodejs' };
 const CORS_METHODS = 'GET, OPTIONS';
 const DEFAULT_LIMIT = 120;
 const MAX_LIMIT = 250;
+const REFUND_WORDS = ['REFUND_FAILED', 'REFUND_UNKNOWN', 'REFUND_PENDING', 'REFUND_REQUESTED', 'CANCELING', 'CANCEL_REQUESTED'];
+const OPEN_WORDS = ['NEW', 'new', 'PENDING', 'pending'];
 const GITHUB_ACTIONS_URL = 'https://github.com/2001leety-code/cocotrip-source-/actions';
 
 const SOURCE_LABELS = Object.freeze({
@@ -86,7 +88,7 @@ function sourceState(key, result, limit) {
 
 function resultDocs(key, result, failures) {
   if (result.status === 'fulfilled') return docs(result.value);
-  failures.push(key);
+  if (!failures.includes(key)) failures.push(key);
   console.error(`[admin-ai-ops-center] ${key} read failed:`, result.reason && result.reason.message);
   return [];
 }
@@ -154,21 +156,45 @@ export default async function handler(req, res) {
     ['pending_ai_planner_retries', activeRetries(db, 'pending_ai_planner_retries', limit)],
   ];
 
+  // 최근 것만 읽으면 오래전에 들어온 미해결 문의와, 일찍 예약해 곧 떠나는 여행이 새 자료에 밀려 사라진다. 끝나지 않은 것은 따로 읽어 합친다.
+  const day = (offset) => kstDate(nowMs + offset * 24 * 60 * 60 * 1000);
+  const stillOpen = auth.scoped ? [] : [
+    ['cs_tickets', db.collection('cs_tickets').where('status', 'in', ['open', 'in_progress']).limit(MAX_LIMIT).get()],
+    ['charter_inquiries', db.collection('charter_inquiries').where('status', 'in', OPEN_WORDS).limit(MAX_LIMIT).get()],
+    ['pending_free_claims', db.collection('pending_free_claims').where('status', 'in', OPEN_WORDS).limit(MAX_LIMIT).get()],
+    ['pending_bookings', db.collection('pending_bookings').where('status', '==', 'AWAITING_VERIFICATION').limit(MAX_LIMIT).get()],
+    ['bookings', db.collection('bookings').where('tourDate', '>=', day(-14)).where('tourDate', '<=', day(8)).limit(MAX_LIMIT).get()],
+    ['mood_bookings', db.collection('mood_bookings').where('date', '>=', day(-1)).where('date', '<=', day(8)).limit(MAX_LIMIT).get()],
+    // 먼 여행이라도 돈이 걸렸거나, 손님이 날짜를 옮겨 기사가 옛 날짜로 아는 예약
+    ['bookings', db.collection('bookings').where('status', 'in', REFUND_WORDS).limit(MAX_LIMIT).get()],
+    ['bookings', db.collection('bookings').where('refundStatus', 'in', ['PENDING', 'FAILED']).limit(MAX_LIMIT).get()],
+    ['bookings', db.collection('bookings').where('refundSource', '==', 'manual-pending').limit(MAX_LIMIT).get()],
+    ['bookings', db.collection('bookings').where('lastChangeRequest.at', '>=', new Date(nowMs - 60 * 24 * 60 * 60 * 1000).toISOString()).limit(MAX_LIMIT).get()],
+  ];
+
   try {
-    const settled = await Promise.allSettled(reads.map((entry) => entry[1]));
+    const [settled, openSettled] = await Promise.all([Promise.allSettled(reads.map((entry) => entry[1])), Promise.allSettled(stillOpen.map((entry) => entry[1]))]);
     const byKey = {};
     reads.forEach((entry, index) => { byKey[entry[0]] = settled[index]; });
     const failures = [];
+    /** 최근 목록에 끝나지 않은 것을 더한다. 같은 문서는 한 번만 둔다. */
+    const allDocs = (key) => [...new Map([
+      ...stillOpen.flatMap((entry, index) => (entry[0] === key ? resultDocs(key, openSettled[index], failures) : [])),
+      ...resultDocs(key, byKey[key], failures),
+    ].map((row) => [row.id, row])).values()];
 
-    const bookingDocs = resultDocs('bookings', byKey.bookings, failures);
-    const pendingDocs = resultDocs('pending_bookings', byKey.pending_bookings, failures);
-    const moodDocs = resultDocs('mood_bookings', byKey.mood_bookings, failures);
+    const bookingDocs = allDocs('bookings');
+    const pendingDocs = allDocs('pending_bookings');
+    const moodDocs = allDocs('mood_bookings');
     // 실제 예약이 최근 목록 밖에 있어도 그쪽을 읽는다. 못 찾으면 입금 목록에 적힌 것으로 판정한다.
     const known = new Set(bookingDocs.map((row) => row.id));
     const older = await findLinkedBookings(db, pendingDocs.filter((row) => !linkedBookingIds(row.id, row.data).some((id) => known.has(id))))
       .catch((error) => { console.error('[admin-ai-ops-center] linked booking lookup failed:', error.message); failures.push('bookings'); return new Map(); });
+    const realBookings = [...bookingDocs, ...new Map([...older.values()].map((row) => [row.id, row])).values()];
+    // 환불이 입금 목록에만 적힌 예약도 '확정' 으로 지나가지 않게 함께 읽는다.
+    const pendingOf = new Map(pendingDocs.flatMap((row) => linkedBookingIds(row.id, row.data).map((id) => [id, row.data])));
     const reservationsRaw = [
-      ...[...bookingDocs, ...new Map([...older.values()].map((row) => [row.id, row])).values()].map((row) => normalizeReservation('bookings', row.id, row.data, nowMs)),
+      ...realBookings.map((row) => normalizeReservation('bookings', row.id, pendingOf.has(row.id) && !bookingState(row.data, nowMs).ended ? withPendingRefund(row.data, pendingOf.get(row.id)) : row.data, nowMs)),
       ...pendingDocs.map((row) => normalizeReservation('pending_bookings', row.id, row.data, nowMs)),
       ...moodDocs.map((row) => normalizeReservation('mood_bookings', row.id, row.data, nowMs)),
     ];
@@ -176,12 +202,12 @@ export default async function handler(req, res) {
     const reservations = deduped.items.sort((a, b) => compareReservations(a, b, nowMs));
 
     const inquiryItems = [
-      ...resultDocs('charter_inquiries', byKey.charter_inquiries, failures)
+      ...allDocs('charter_inquiries')
         .map((row) => normalizeInquiry('charter_inquiries', row.id, row.data, nowMs)),
-      ...resultDocs('pending_free_claims', byKey.pending_free_claims, failures)
+      ...allDocs('pending_free_claims')
         .map((row) => normalizeInquiry('pending_free_claims', row.id, row.data, nowMs)),
     ];
-    const csItems = resultDocs('cs_tickets', byKey.cs_tickets, failures)
+    const csItems = allDocs('cs_tickets')
       .map((row) => normalizeCsTicket(row.id, row.data, nowMs));
     const inboxItems = [...inquiryItems, ...csItems];
 
