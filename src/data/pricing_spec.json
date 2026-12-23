@@ -925,7 +925,9 @@
     },
     "ICN→SOKCHO": {
       "km": 260,
-      "hours": 3
+      "hours": 3,
+      "priceKRW": 364000,
+      "source": "airport_transfer"
     },
     "ICN→BUSAN": {
       "km": 450,
@@ -959,11 +961,15 @@
     },
     "GMP→SEL_METRO": {
       "km": 25,
-      "hours": 0.7
+      "hours": 0.7,
+      "priceKRW": 90000,
+      "source": "airport_transfer"
     },
     "GMP→SEL_GANGNAM": {
       "km": 30,
-      "hours": 0.8
+      "hours": 0.8,
+      "priceKRW": 100000,
+      "source": "airport_transfer"
     },
     "GMP→SUWON": {
       "km": 45,
@@ -1041,7 +1047,9 @@
     },
     "CJU→JEJU_METRO": {
       "km": 15,
-      "hours": 0.4
+      "hours": 0.4,
+      "priceKRW": 72800,
+      "source": "airport_transfer"
     },
     "CJU→SEOGWIPO": {
       "km": 40,
