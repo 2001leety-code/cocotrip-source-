@@ -412,7 +412,10 @@ export default async function handler(req, res) {
       } : {}),
       lastChangeRequest: { id: requestId, fromVersion: currentVersion, toVersion: nextVersion, tourDate: newDate, at: nowIso },
     };
-    const verifyForDate = (fresh, nowMs, tx) => verifyBooking(fresh, nowMs, newDate, tx);
+    // 2026-12-23: 메모는 "읽은 메모 + 새 글"을 통째로 쓴다. 읽은 뒤 다른 요청이 메모를 바꿨으면 그 글이 지워지므로 멈추고 다시 읽게 한다.
+    const verifyForDate = async (fresh, nowMs, tx) => (
+      cleanChanges.memo === undefined || (fresh && (fresh.memo || '') === (booking.memo || ''))
+    ) && verifyBooking(fresh, nowMs, newDate, tx);
 
     let slotTransferred = false;
     try {
