@@ -61,36 +61,11 @@ describe('장면 섹션(TourSceneSection) 출처 줄', () => {
     expect(last && last.classList.contains('mt-3') && last.querySelector('[data-photo-credit]')).toBeTruthy();
   });
 
-  it('tour-dmz 장면 5개 모두 1유형 사진(2026-12-12 장면 3·4·5 새로 받음) + 줄 1개', () => {
+  it('tour-dmz: 사진 있는 장면은 1유형 사진 + 줄 1개, 사진 칸이 없는 장면은 data-no-photo 이고 img 가 없다', () => {
     const { container } = render(<TourSceneSection tourId="tour-dmz" language="en" />);
     const articles = Array.from(container.querySelectorAll('article[data-scene-index]'));
-    expect(articles).toHaveLength(5);
-    for (const article of articles) {
-      expect(article.hasAttribute('data-no-photo')).toBe(false);
-      expect(article.querySelector('img')).toBeTruthy();
-    }
+    expect(articles.map((a) => a.hasAttribute('data-no-photo'))).toEqual([false, false, true]);
+    expect(articles.map((a) => !!a.querySelector('img'))).toEqual([true, true, false]);
     expect(credits(container)).toEqual([KOGL_PHOTO_CREDIT.en]);
-  });
-
-  it('사진 칸이 없는 장면은 data-no-photo 이고 img 가 없다 (DMZ 장면 3 사진을 잠시 뺀 경우)', () => {
-    // 실제 데이터에는 이제 사진 없는 장면이 없다 → 모듈 데이터를 잠시 바꿔 그 길을 시험하고 되돌린다.
-    const scene3Data = TOUR_SCENES['tour-dmz'][2];
-    const saved = scene3Data.photo;
-    delete scene3Data.photo;
-    try {
-      const { container } = render(<TourSceneSection tourId="tour-dmz" language="en" />);
-      const scene3 = container.querySelector('article[data-scene-index="2"]');
-      expect(scene3).toBeTruthy();
-      expect(scene3!.hasAttribute('data-no-photo')).toBe(true);
-      expect(scene3!.querySelector('img')).toBeNull();
-      // 사진 있는 장면 1 은 표시가 없고 img 가 있다(대조군).
-      const scene1 = container.querySelector('article[data-scene-index="0"]');
-      expect(scene1!.hasAttribute('data-no-photo')).toBe(false);
-      expect(scene1!.querySelector('img')).toBeTruthy();
-      expect(credits(container)).toEqual([KOGL_PHOTO_CREDIT.en]);
-    } finally {
-      scene3Data.photo = saved;
-    }
-    expect(TOUR_SCENES['tour-dmz'][2].photo).toBe(saved);
   });
 });

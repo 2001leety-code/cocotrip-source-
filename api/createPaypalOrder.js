@@ -36,7 +36,7 @@ import { AI_PLANNER_FULL_KRW, CUSTOM_ESTIMATE_MIN_KRW, CUSTOM_ESTIMATE_MAX_KRW, 
 import { buildEstimateConsentRecord } from './_shared/estimate-consent.js';
 // 🔴 2026-07-18 차터 옵션 미청구 fix: 옵션(면허가이드 30만 등)·야간할증이 표시 총액에만 있고
 //   청구에서 통째로 빠지던 돈버그. 프론트 미러 = src/lib/charterExtras.ts (P311).
-import { isCharterExtrasProduct, charterExtrasKrw, sanitizeCharterOptions, deriveNightFromPickup, isBasePriceVehicle } from './_shared/charter-extras.js';
+import { isCharterExtrasProduct, charterExtrasKrw, charterGuideDays, sanitizeCharterOptions, deriveNightFromPickup, isBasePriceVehicle } from './_shared/charter-extras.js';
 import { findUnfinishedCheckout, findPaidSameProduct, newCheckoutCapability, checkoutCookie, verifyBearerMember } from './_shared/payment-fulfillment-recovery.js';
 
 export const maxDuration = 30;
@@ -474,7 +474,7 @@ export default async function handler(req, res) {
       const _opts = sanitizeCharterOptions(body.options);
       const _nightDerived = deriveNightFromPickup(pickupTime);
       if (_nightDerived != null) _opts.night = _nightDerived;
-      const extras = charterExtrasKrw(SPEC, krwAmount, { vehicle: bodyVehicle, options: _opts });
+      const extras = charterExtrasKrw(SPEC, krwAmount, { vehicle: bodyVehicle, options: _opts, guideDays: charterGuideDays(productType, durationDays) });
       if (extras.totalKRW > 0) {
         console.log('[createPaypalOrder] charter extras:', extras.addons.map((a) => a.key).join(','),
           `+₩${extras.addonsKRW}`, extras.surchargeKRW > 0 ? `night +₩${extras.surchargeKRW}` : '');
