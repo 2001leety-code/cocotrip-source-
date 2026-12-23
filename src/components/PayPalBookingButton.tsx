@@ -160,6 +160,13 @@ interface Props {
   vanFacts?: [string, string][];
 }
 
+const QR_ACCOUNT_CHANGED: Record<Language, string> = {
+  en: 'The account changed, so the QR transfer screen was closed. If you already sent the money, do not pay again. Message us on WhatsApp with your PayPal receipt.',
+  ko: '계정이 바뀌어 QR 송금 화면을 닫았습니다. 이미 송금하셨다면 다시 결제하지 마시고, PayPal 영수증과 함께 WhatsApp으로 문의해 주세요.',
+  ja: 'アカウントが変わったため、QR送金の画面を閉じました。すでに送金済みの場合は再度お支払いせず、PayPalの領収書を添えてWhatsAppでお問い合わせください。',
+  zh: '账户已更改，因此QR转账页面已关闭。如果您已经转账，请勿重复付款，请附上PayPal收据通过WhatsApp联系我们。',
+};
+
 interface RateInfo {
   usdAmount: string;
   currentRate: number;
@@ -223,7 +230,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   const slotFields = tourSlotBody({ tourId, tourSlotId, bookingDate, slotCapacity });
   // 이슈 18: userId 필요 — Firestore 개인 쿠폰 검증 시 backend에 전달.
   // B-9 (2026-05-12): authUser 를 isSandboxAccount 계산에도 재사용. hook 호출 1회로 통합.
-  const { user: authUser } = useAuth();
+  const { user: authUser, loading: authLoading } = useAuth();
   const authUserId = authUser?.uid ?? null;
   // B-9 (2026-05-12): Test Mode 버튼은 Firebase auth + email input 둘 다 admin email 매칭
   // 시에만 노출. ADMIN-BYPASS- 흐름은 server-side 가 Firebase ID token 으로 admin 검증
@@ -623,12 +630,16 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
 
   // 2026-12-22: a paid-same question belongs to the inputs and the member it was asked for — any change drops it.
   const askerUid = authUserId || '';
-  // 2026-12-23: QR 송금 화면(예약 번호·연락처)은 그 화면을 연 회원 것이다. 다른 계정이 되면 닫고 번호도 버린다.
-  //   비회원이 그 자리에서 로그인한 것은 같은 손님이 이미 송금했을 수 있어 번호를 지킨다(연락처는 패널이 비운다).
-  const [qrOwner, setQrOwner] = useState(askerUid);
-  if (qrOwner !== askerUid) {
-    setQrOwner(askerUid);
-    if (qrOwner) { setUseFallback(false); setQrSession(null); }
+  // 2026-12-23: QR 송금 화면(예약 번호·연락처)은 그 화면을 연 사람 것이다. 계정이 바뀌면(비회원 → 회원 포함) 닫고 번호도 버린다.
+  //   같은 손님이 송금한 뒤 로그인했을 수도 있다 → 번호는 보이지 않고, 다시 보내지 말고 문의하라고 알린다. null = 로그인 확인 중.
+  const qrUid = authLoading ? null : askerUid;
+  const [qrOwner, setQrOwner] = useState(qrUid);
+  if (qrUid !== null && qrOwner !== qrUid) {
+    setQrOwner(qrUid);
+    if (qrOwner !== null) {
+      if (useFallback || qrSession) setNotice(QR_ACCOUNT_CHANGED[lang as Language] || QR_ACCOUNT_CHANGED.en);
+      setUseFallback(false); setQrSession(null);
+    }
   }
   // Latest inputs and member, read when a paid-same answer arrives (Astra #2).
   const checkoutKeyRef = useRef(checkoutKey);
@@ -784,7 +795,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     if (!rateInfo || recovery || captureInFlight.current || orderKeyRef.current === checkoutKey) return;
     orderKeyRef.current = null;
     buttonsRendered.current = false;
-    setShowPaypal(false); setRateInfo(null); setNotice(rc.inputChanged);
+    setShowPaypal(false); setRateInfo(null);
+    // 계정이 바뀌면 이메일도 같이 바뀌어 여기로 온다. QR 로 이미 송금했을 수 있는 손님에게 '청구되지 않았다'고 덮어쓰지 않는다.
+    setNotice((shown) => (shown && Object.values(QR_ACCOUNT_CHANGED).includes(shown) ? shown : rc.inputChanged));
   }, [checkoutKey, rateInfo, recovery, rc.inputChanged]);
 
   // ── PayPal Buttons 렌더링 ────────────────────────────────────────

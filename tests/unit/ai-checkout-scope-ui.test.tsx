@@ -28,7 +28,7 @@ vi.mock('@/lib/charterUsd', () => ({ charterCheckoutExpectedUsd: () => undefined
 vi.mock('@/components/GuestSignupNudge', () => ({ GuestSignupNudge: () => null }));
 vi.mock('../../src/components/PayPalQrPanel', async () => {
   const R = await import('react');
-  return { PayPalQrPanel: () => R.createElement('div', null, 'QR PANEL') };
+  return { PayPalQrPanel: ({ onQrShown }: { onQrShown?: (ref: string) => void }) => R.createElement('button', { onClick: () => onQrShown?.('CT-20261223-111') }, 'QR PANEL') };
 });
 vi.mock('react-router-dom', async () => {
   const R = await import('react');
@@ -107,17 +107,28 @@ describe('AI-only verified-final source and checkout boundary', () => {
     mounted.rerender(view());
     expect(screen.queryByText('Please wait')).toBeNull();
   });
-  it('closes an open QR transfer when the account changes', async () => {
-    route({ '/api/createPaypalOrder': () => ({ ok: false, error: 'synthetic' }) });
-    const view = () => <PayPalBookingButton productType="ai-planner-full" passengers={1} priceKRW={1} lang="en" canStartAiCheckout={()=>true} onVerifiedPayPalFinal={()=>true} p={{paypalBookBtn:'Book now'}}/>;
+  it.each([
+    ['a member changes (planner)', 'ai-planner-full', { uid: 'first', email: 'first@example.invalid' }, false],
+    ['a guest signs in (planner)', 'ai-planner-full', null, false],
+    ['a guest signs in (charter, order never made)', 'charter_dmz', null, false],
+    ['a guest signs in (charter, PayPal window closed first)', 'charter_dmz', null, true],
+    ['a member signs out (charter, PayPal window closed first)', 'charter_dmz', { uid: 'first', email: 'first@example.invalid' }, true],
+  ])('closes an open QR transfer and warns against paying twice when %s', async (_name, productType, before, cancelled) => {
+    mocks.user = before;
+    route({ '/api/createPaypalOrder': () => (cancelled ? createOk : { ok: false, error: 'synthetic' }) });
+    const planner = productType === 'ai-planner-full';
+    const view = () => <PayPalBookingButton productType={productType} passengers={1} priceKRW={1} lang="en" userEmail={mocks.user?.email || ''} {...(planner ? { canStartAiCheckout: () => true, onVerifiedPayPalFinal: () => true } : {})} p={{paypalBookBtn:'Book now',paypalCancel:'Cancelled'}}/>;
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const mounted = render(view());
     fireEvent.click(screen.getByText('Book now'));
+    if (cancelled) { await waitFor(() => expect(buttons).toHaveLength(1)); act(() => (buttons[0] as unknown as { onCancel: () => void }).onCancel()); }
     fireEvent.click(await screen.findByText(/^Pay via QR/));
-    expect(await screen.findByText('QR PANEL')).toBeVisible();
-    mocks.user = { uid: 'someone-else', email: 'else@example.invalid' };
+    const panel = await screen.findByText('QR PANEL');
+    if (planner) fireEvent.click(panel); // the real panel reports a shown QR for the planner only
+    mocks.user = before && cancelled ? null : { uid: 'someone-else', email: 'else@example.invalid' };
     mounted.rerender(view());
     expect(screen.queryByText('QR PANEL')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('If you already sent the money, do not pay again.');
   });
   it('pins original create scope across latest callback/account switch and blocks stale SDK start', async () => {
     const order='SCOPE-ACCOUNT-SWITCH';
