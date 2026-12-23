@@ -1,0 +1,33 @@
+# 임시: 차터 무료 플래너 화면을 가짜 정보로 넷이 나눠 눌러 본다. 이 가지는 합치지 않고 확인 뒤 지운다.
+name: tmp charter planner screens
+on:
+  push:
+    branches: [claude/charter-planner-screens-tmp]
+permissions:
+  contents: read
+concurrency:
+  group: tmp-charter-planner-screens
+  cancel-in-progress: true
+jobs:
+  screens:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [coupons, planner, payment, refund]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium && sudo apt-get install -y fonts-noto-cjk
+      - run: |
+          export HARNESS_ROOT="$GITHUB_WORKSPACE" PORT=4201 OUT="$GITHUB_WORKSPACE/out" GROUP=${{ matrix.group }}
+          mkdir -p out
+          node --import ./tests/screen-harness/hooks.mjs tests/screen-harness/server.mjs > out/server-$GROUP.log 2>&1 &
+          for i in $(seq 40); do curl -sf http://127.0.0.1:4201/ > /dev/null && break; sleep 1; done
+          timeout 600 node tests/screen-harness/scenes.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'screens-${{ matrix.group }}', path: out, retention-days: 1 }

@@ -1,0 +1,1 @@
+export const getStorage = () => ({}); export const ref = () => ({}); export const uploadBytes = async () => ({}); export const uploadBytesResumable = () => ({ on() {} }); export const getDownloadURL = async () => ''; export const deleteObject = async () => {}; export const listAll = async () => ({ items: [] });

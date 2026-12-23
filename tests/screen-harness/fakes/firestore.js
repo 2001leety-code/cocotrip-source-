@@ -1,0 +1,30 @@
+// 화면이 읽는 자리도 서버와 같은 가짜 저장소를 본다.
+const call = async (op, body) => { const r = await fetch(`/__fake/${op}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw Object.assign(new Error(await r.text()), { code: 'permission-denied' }); return r.json(); };
+export class Timestamp { constructor(ms) { this.ms = ms; this.seconds = Math.floor(ms / 1000); this.nanoseconds = 0; } toMillis() { return this.ms; } toDate() { return new Date(this.ms); } static now() { return new Timestamp(Date.now()); } static fromDate(d) { return new Timestamp(d.getTime()); } static fromMillis(m) { return new Timestamp(m); } }
+const parts = (a) => a.filter((x) => typeof x === 'string').join('/');
+export const getFirestore = () => ({ fake: true });
+export const collection = (base, ...p) => ({ kind: 'col', path: parts([base?.path, ...p]) });
+export const collectionGroup = (_b, p) => ({ kind: 'col', path: `**/${p}` });
+export const doc = (base, ...p) => { const path = parts([base?.path, ...p]); const full = base?.kind === 'col' && !p.length ? `${path}/auto${Date.now()}` : path; return { kind: 'doc', path: full, id: full.split('/').pop() }; };
+export const query = (c, ...m) => ({ ...c, mods: [...(c.mods || []), ...m] });
+export const where = (field, op, value) => ({ t: 'where', field, op, value });
+export const orderBy = (field, dir = 'asc') => ({ t: 'order', field, dir });
+export const limit = (n) => ({ t: 'limit', n });
+export const startAfter = () => ({ t: 'noop' });
+export const documentId = () => '__name__';
+export const serverTimestamp = () => ({ __st: true });
+export const increment = (n) => ({ __inc: n });
+export const deleteField = () => ({ __del: true });
+const snap = (d) => ({ id: d.path.split('/').pop(), ref: { kind: 'doc', path: d.path, id: d.path.split('/').pop() }, exists: () => !!d.data, data: () => d.data || undefined, get: (f) => d.data?.[f] });
+const list = (docs) => { const s = docs.map(snap); return { docs: s, empty: !s.length, size: s.length, forEach: (f) => s.forEach(f), metadata: {} }; };
+export const getDocs = async (q) => list((await call('query', { path: q.path, mods: q.mods || [] })).docs);
+export const getDoc = async (r) => snap(await call('get', { path: r.path }));
+export const getCountFromServer = async (q) => { const n = (await getDocs(q)).size; return { data: () => ({ count: n }) }; };
+export const setDoc = (r, data, o) => call('set', { path: r.path, data, merge: !!o?.merge });
+export const updateDoc = (r, data) => call('set', { path: r.path, data, merge: true });
+export const deleteDoc = (r) => call('delete', { path: r.path });
+export const addDoc = async (c, data) => { const r = doc(c); await setDoc(r, data); return r; };
+export const runTransaction = async (_d, fn) => fn({ get: getDoc, set: setDoc, update: updateDoc, delete: deleteDoc });
+export const onSnapshot = (q, a, b) => { const next = typeof a === 'function' ? a : a.next; const err = typeof a === 'function' ? b : a.error; let on = true; let last = null;
+  const tick = async () => { if (!on) return; try { const s = q.kind === 'doc' ? await getDoc(q) : await getDocs(q); const k = JSON.stringify(q.kind === 'doc' ? s.data() : s.docs.map((d) => [d.id, d.data()])); if (on && k !== last) { last = k; next(s); } } catch (e) { if (on) err?.(e); return; } if (on) setTimeout(tick, 700); };
+  void tick(); return () => { on = false; }; };
