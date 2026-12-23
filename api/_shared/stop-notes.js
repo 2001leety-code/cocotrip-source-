@@ -3,8 +3,9 @@
  *
  * 한 예약이 들르는 곳을 찾아 우리 표(stop-notes-data.js)의 글자를 붙인다. 표의 글자만 나간다: 손님이 쓴 글이나 예약마다의 메모는 안내에 들어가지 않는다.
  * - 찾는 법: 투어 이름, 상품 코드, 그리고 손님이 고른 장소 이름이 표의 이름과 **똑같을 때만**. 적은 글(요청, 메모)에서 짐작하지 않는다.
+ * - 손님이 고른 곳의 안내는 수락한 기사에게만 간다. 수락 전 글에는 투어로 정해진 곳만 나온다.
  * - 덤이다. 배차 때 새로 읽는 것이 없어 배차를 막거나 늦추지 않는다. 모르는 곳이면 아무것도 안 붙는다.
- * - 쉬는 요일은 글로만 보인다. 가는 날짜와 견주지 않는다.
+ * - 정한 동작(2026-12-23): 쉬는 요일은 글로만 보인다. 가는 날짜와 견주지 않고, 쉬는 날이어도 배차를 막거나 되묻지 않는다.
  * 읽는 곳: dispatch-helpers.js(배차 글), telegram-webhook-driver.js(수락 뒤).
  */
 import { STOP_NOTES } from './stop-notes-data.js';
@@ -51,20 +52,26 @@ function stopNamed(place) {
 const memoParts = (memo) => String(memo || '').split(' | ').map((part) => part.trim()).filter((part, i) => !(i === 0 && part.startsWith('✈ ')));
 const partValue = (parts, name) => { const p = parts.find((x) => x.startsWith(`${name}: `)); return p ? p.slice(name.length + 2).trim() : ''; };
 
-/** 손님이 내 예약에서 까닭을 적어 고치면 메모가 통째로 바뀐다(modifyBooking). 그때는 수정 이력에 남은 처음 메모도 본다. */
-function memosOf(booking) {
+/** 가는 곳이 적힌 메모. 손님이 내 예약에서 까닭을 적어 고치면 메모가 통째로 바뀐다(modifyBooking). 그때만 수정 이력에 남은 처음 메모를 본다. 둘을 섞지 않는다. */
+function routeParts(booking) {
   const first = (Array.isArray(booking.modifications) ? booking.modifications : [])
     .map((m) => m && m.changes && m.changes.memo && m.changes.memo.from).find((from) => typeof from === 'string' && from.trim());
-  return [booking.memo, first].filter((memo) => typeof memo === 'string' && memo).map(memoParts);
+  return [booking.memo, first].map(memoParts).find((parts) => ['Tour', 'Stops', 'Charter'].some((name) => partValue(parts, name))) || [];
 }
 
-/** 이 예약이 들르는 곳. 투어 일정이 먼저, 그다음 손님이 고른 경유지·도착지·내리는 곳. 타는 곳은 보지 않는다. @returns {object[]} STOP_NOTES 의 값 */
+/** 투어나 상품으로 정해진 곳. 수락 전 글은 기사 모두가 보므로 여기 것만 쓴다: 손님이 고른 도착지와 경유지는 안 들어간다. @returns {object[]} STOP_NOTES 의 값 */
+export function tourStops(booking) {
+  if (!booking) return [];
+  const ids = own(TOUR_STOPS, partValue(routeParts(booking).slice(0, 1), 'Tour')) || own(PRODUCT_STOPS, productCode(booking)) || [];
+  return ids.map((id) => STOP_NOTES[id]);
+}
+
+/** 이 예약이 들르는 곳 모두(수락한 기사에게만). 투어 일정이 먼저, 그다음 손님이 고른 경유지·도착지·내리는 곳. 타는 곳은 보지 않는다. @returns {object[]} STOP_NOTES 의 값 */
 export function bookingStops(booking) {
   if (!booking) return [];
-  const memos = memosOf(booking);
-  const planned = memos.map((parts) => own(TOUR_STOPS, partValue(parts.slice(0, 1), 'Tour'))).find(Boolean) || own(PRODUCT_STOPS, productCode(booking)) || [];
-  const picked = [...memos.flatMap((parts) => [...partValue(parts, 'Stops').split(', '), partValue(parts, 'Charter').split(' → ')[1]]), booking.dropoffLocation];
-  return [...new Set([...planned, ...picked.map(stopNamed)])].map((id) => own(STOP_NOTES, id)).filter(Boolean);
+  const parts = routeParts(booking);
+  const picked = [...partValue(parts, 'Stops').split(', '), partValue(parts, 'Charter').split(' → ')[1], booking.dropoffLocation];
+  return [...new Set([...tourStops(booking), ...picked.map((place) => own(STOP_NOTES, stopNamed(place)))])].filter(Boolean);
 }
 
 /** 수락 전: 큰 차를 대기 어렵거나 공사 중인 곳만 한 줄씩. @returns {string[]} */

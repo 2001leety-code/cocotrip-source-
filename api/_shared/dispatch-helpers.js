@@ -29,7 +29,7 @@ import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoForDriver
 import { bookingGuestName } from './booking-contact.js';
 import { concertVanDriverLines } from './concert-van.js';
 import { productDisplayLabel } from './pricing.js';
-import { bookingStops, stopBriefLines, stopFullBlocks } from './stop-notes.js';
+import { stopBriefLines, stopFullBlocks, tourStops } from './stop-notes.js';
 import { DISPATCH_AREA_UNKNOWN, dispatchAreaText } from './dispatch-area.js';
 
 /**
@@ -78,9 +78,9 @@ export function acceptedBookingLines(booking) {
 
 /**
  * 배차 요청 글. 자동 배차, 관리자 화면, 봇의 /dispatch 가 모두 이 한 벌을 쓴다.
- * 이 글은 모든 기사가 본다. 가는 곳 줄에는 우리 표의 글자만 나간다(stopBriefLines).
+ * 이 글은 모든 기사가 본다. 가는 곳 줄에는 투어로 정해진 곳만, 우리 표의 글자로 나간다. 손님이 고른 도착지는 안 나간다(tourStops).
  */
-export function buildDispatchText(orderID, booking, stops = bookingStops(booking)) {
+export function buildDispatchText(orderID, booking, stops = tourStops(booking)) {
   // 한 통 한도를 넘으면 배차 글이 아예 안 나간다. 넘치는 곳은 수락한 뒤 글에만 적는다.
   const brief = [];
   let room = 1500;
@@ -117,15 +117,15 @@ export function buildDispatchText(orderID, booking, stops = bookingStops(booking
 }
 
 const TELEGRAM_MAX = 3500; // 한 통 한도(4096)보다 넉넉히 작게
-/** 수락한 기사에게 따로 보내는 "가는 곳마다 알아 둘 것". 길면 여러 통. 들르는 곳을 모르면 빈 배열. */
-export function stopNoteMessages(stops) {
+/** 수락한 기사에게 따로 보내는 "가는 곳마다 알아 둘 것". 여러 배차를 받은 기사가 헷갈리지 않게 예약번호와 날짜를 적는다. 길면 여러 통. 들르는 곳을 모르면 빈 배열. */
+export function stopNoteMessages(stops, orderID, tourDate) {
   const messages = [];
   for (const block of stopFullBlocks(stops)) {
     const last = messages.length - 1;
     if (last >= 0 && messages[last].length + block.length < TELEGRAM_MAX) messages[last] += `\n\n${block}`;
     else messages.push(block);
   }
-  return messages.map((text, i) => `<b>가는 곳마다 알아 둘 것</b>${messages.length > 1 ? ` (${i + 1}/${messages.length})` : ''}\n\n${esc(text).replace(/^(\d+\. .*)$/gm, '<b>$1</b>')}`);
+  return messages.map((text, i) => `<b>가는 곳마다 알아 둘 것</b>${messages.length > 1 ? ` (${i + 1}/${messages.length})` : ''}\n예약번호: <code>${esc(orderID)}</code> · ${esc(tourDate || '-')}\n2026년 12월 23일에 알아본 내용이에요. 가시기 전에 한 번 더 확인해 주세요.\n\n${esc(text).replace(/^(\d+\. .*)$/gm, '<b>$1</b>')}`);
 }
 
 /**

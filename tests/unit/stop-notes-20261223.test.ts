@@ -86,6 +86,7 @@ describe('어디를 들르는지', () => {
   });
   it('손님이 메모를 고쳐 적어도 처음 투어를 알고, 앞에 붙은 공항 줄은 건너뛴다', () => {
     expect(ids({ ...city, memo: '늦게 출발', modifications: [{ changes: { memo: { from: CITY, to: '늦게 출발' } } }] })).toEqual(ids(city));
+    expect(ids({ memo: 'Stops: 경복궁', modifications: [{ changes: { memo: { from: 'Stops: 남이섬', to: 'Stops: 경복궁' } } }] })).toEqual(['gyeongbokgung']);
     expect(ids({ memo: `✈ 터미널 T1 · 편명 ZZ001 | ${CITY}` })).toEqual(ids(city));
   });
   it('차터 경유지 이름이 메모에 남는다', () => {
@@ -116,20 +117,22 @@ describe('기사님께 가는 글', () => {
     expect(text(callBot.mock.calls[0])).not.toMatch(/가는 곳/);
   });
   it('우리 표의 글자만 붙는다: 손님이 쓴 글, 배차 메모, 모르는 장소는 안내에 안 들어간다', async () => {
-    const b = { ...city, dispatchMemo: '비밀 메모', memo: 'Stops: Fixture Hotel, N서울타워 | Notes: 손님 부탁 | Phone: +82 1000000000' };
+    const b = { productType: 'charter_day', tourDate: '2027-01-13', pickupLocation: 'Test Hotel', dropoffLocation: '스타필드 수원', dispatchMemo: '비밀 메모', memo: 'Stops: Fixture Hotel, N서울타워 | Notes: 손님 부탁 | Phone: +82 1000000000' };
     seed(b);
     await send(b);
-    expect(text(callBot.mock.calls[0])).toContain('• N서울타워(남산): ');
-    expect(text(callBot.mock.calls[0])).not.toMatch(/Fixture|비밀 메모|손님 부탁|1000000000/);
+    // 손님이 고른 곳은 우리 표에 있어도 수락 전에는 안 보인다
+    expect(text(callBot.mock.calls[0])).not.toMatch(/Fixture|서울타워|스타필드|가는 곳|비밀 메모|손님 부탁|1000000000/);
     await accept();
     const after = callBot.mock.calls.slice(1).filter((c) => c[1] === 'sendMessage').map(text).join();
+    expect(after).toContain('예약번호: <code>ORD1</code> · 2027-01-13');
     expect(after).toContain('<b>1. N서울타워(남산)</b>');
+    expect(after).toContain('<b>2. 스타필드 수원</b>');
     expect(after).not.toMatch(/Fixture|비밀 메모|손님 부탁|1000000000/);
   });
   it('새 DMZ 코스: 임진각, 곤돌라, 오두산, 아울렛 안내가 붙고 쉬는 요일은 글로 간다', () => {
     for (const booking of [{ memo: 'Tour: DMZ & Paju Day Tour | 2 pax' }, { productType: 'charter_dmz' }, { productType: 'combo_airport_dmz' }]) {
       expect(ids(booking)).toEqual(['imjingak', 'peace-gondola', 'odusan-observatory', 'paju-outlet']);
-      expect(stopNoteMessages(bookingStops(booking)).join()).toMatch(/오두산 통일전망대<\/b>[^<]*쉬는 날·시간: [^<]*월요일/);
+      expect(stopNoteMessages(bookingStops(booking), 'ORD1', '2027-01-13').join()).toMatch(/오두산 통일전망대<\/b>[^<]*쉬는 날·시간: [^<]*월요일/);
     }
   });
   it('자동, 수동 배차가 같은 글을 보낸다', async () => {
@@ -147,7 +150,7 @@ describe('기사님께 가는 글', () => {
     const out = buildDispatchText('ORD1', city, long);
     expect(out.length).toBeLessThan(4096);
     expect(out).toContain('나머지는 수락하시면');
-    const after = stopNoteMessages(all);
+    const after = stopNoteMessages(all, 'ORD1', '2027-01-13');
     expect(after.length).toBeGreaterThan(1);
     expect(after.every((m: string) => m.length < 4096)).toBe(true);
   });
