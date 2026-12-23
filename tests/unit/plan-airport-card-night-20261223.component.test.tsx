@@ -11,7 +11,7 @@ import { AirportPickupAd } from '../../src/pages/PlanDetailPage/components/ads/A
 import { InlineBookingCard } from '../../src/pages/PlanDetailPage/components/ads/InlineBookingCard';
 import { resolveLineItemKrw } from '../../api/_shared/resolve-line-item.js';
 import en from '../../src/i18n/locales/en.json';
-import { planArrivalTime, toHHMM } from '../../src/lib/planArrivalTime';
+import { planArrivalDate, planArrivalTime, toHHMM } from '../../src/lib/planArrivalTime';
 import SPEC from '../../api/_pricing_spec.json';
 
 void React;
@@ -38,6 +38,13 @@ describe('도착 시각 읽기 (칸 이름과 모양이 달라도 하나로)', (
     expect(toHHMM(raw)).toBe(want);
     expect(planArrivalTime({ arrival_time: raw })).toBe(want);
     expect(planArrivalTime({ arrivalTime: raw })).toBe(want);
+  });
+  it.each([
+    [{ arrival_time: '2027-01-20T15:10:00Z' }, '2027-01-21', '00:10'], [{ arrivalTime: '2027-01-21T14:50:00Z' }, '2027-01-21', '23:50'],
+    [{ arrival_time: '2027-01-22 01:30' }, '2027-01-22', '01:30'], [{ arrival_time: '00:10' }, '2027-01-20', '00:10'], [{}, '2027-01-20', ''],
+    [{ arrival_time: '', arrivalTime: '2027-01-20T15:10:00Z' }, '2027-01-21', '00:10'], [{ arrival_time: '2027-01-21' }, '2027-01-20', ''],
+  ])('%j → 픽업 %s %s', (input, date, time) => {
+    expect([planArrivalDate(input, '2027-01-20'), planArrivalTime(input)]).toEqual([date, time]);
   });
   it('플랜 화면의 어느 자리도 도착 시각을 따로 읽지 않는다', () => {
     for (const file of ['AirportToLodgingGuide', 'AdSlide', 'PreTripSlide', 'ads/InlineBookingCard', 'ads/AirportPickupAd']) {
