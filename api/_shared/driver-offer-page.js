@@ -63,7 +63,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offse
 (function(){
 'use strict';
 var view=document.getElementById('view'),busy=false,timer=0,last=null,turn=0,leftText=null,typed='';
-var closeAt=0,okAt=0,scrolled=0,STALE=600000,KEEP=30*86400000;
+var closeAt=0,okAt=0,scrolled=0,moved=0,retry=false,STALE=600000,KEEP=30*86400000;
 // 본인 휴대폰 번호. 한 번 맞으면 이 폰에 이름과 함께 적어 두고, 같은 기사님 링크에서만 저절로 채운다(다른 분의 링크에는 채우지 않는다). 30일 동안 안 쓰면 지운다.
 function myPhone(name,value){
   try{
@@ -155,7 +155,7 @@ function again(){
   timer=setTimeout(function(){guard();if(document.hidden)again();else if(live())send('view',true);},wait);
 }
 // 화면을 덮는 순간 손님 정보를 가리고, 다시 열면 서버가 아직 이 기사님 배차라고 답한 뒤에만 보인다 — 그 사이 배차가 다른 분께 넘어갔을 수 있다
-function resume(){guard();cover();if(!document.hidden&&live())send('view',true);}
+function resume(){moved++;guard();cover();if(!document.hidden&&live())send('view',true);}
 function same(a,b){function k(r){var c={};for(var i in r)if(i!=='msLeft'&&i!=='closesInMs'&&i!=='notice')c[i]=r[i];return JSON.stringify(c);}return !!a&&k(a)===k(b);}
 function render(r){
   last=r;leftText=null;var s=r.state,head;
@@ -210,7 +210,7 @@ function send(what,quiet){
     if(what!=='view'&&!/^(82)?0?1[0-9]{8,9}$/.test(typed)){last.notice='phone';render(last).focus();again();return;}
     busy=true;view.querySelectorAll('button').forEach(function(b){b.disabled=true;});
   }
-  var mine=++turn,asked=Date.now();clearTimeout(timer);
+  var mine=++turn,asked=Date.now(),stay=moved,shown=!!last&&last.state==='accepted';clearTimeout(timer);
   var stop=new AbortController(),limit=setTimeout(function(){stop.abort();},15000);
   fetch('/api/driver-offer',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',signal:stop.signal,
     body:JSON.stringify({action:what,token:token,device:device(),seen:last&&last.seen||'',phone:what==='view'?'':typed})})
@@ -226,9 +226,11 @@ function send(what,quiet){
       var back=last&&last.state==='covered',head=render(r);
       if(back&&r.state==='accepted')window.scrollTo(0,scrolled);else if(what!=='view')head.focus(); // 지도나 전화 앱에 다녀와도 보던 자리로
     }
-    // 폰이 자다 깨어 받은 옛 답이면 보이지 않고 바로 다시 묻는다
-    var late=Date.now()-asked>20000;if(late||document.hidden)cover();
-    again(); // 맨 먼저 guard: 이미 지났으면 같은 순간에 가린다
+    // 묻고 나서 화면을 덮었다 열었거나 답이 늦었으면, 그 사이 다시 배차됐을 수 있다. 손님 정보를 보이지 않고 바로 다시 묻는다.
+    // 통신이 늘 느린 곳에서도 끝내 보이게, 다시 물은 답은 20초 안에 왔으면 믿는다.
+    var took=Date.now()-asked,late=stay!==moved||took>20000||(what==='view'&&!shown&&!retry&&took>3000);
+    retry=late;guard();if(late||document.hidden)cover(); // guard 먼저: 기한이 지났으면 가리지 않고 닫는다
+    again();
     if(late&&live()&&!document.hidden)send('view',true);
   })
   .catch(function(){
