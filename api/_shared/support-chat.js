@@ -10,7 +10,7 @@ import { DIETARY, FOOD_ENTRY, cleanEntryIds, customerLanguage, loadDraftEntries 
 import { MANUAL_HANDOFF } from './support-manual.js';
 import { COCOTRIP_WHATSAPP_URL } from '../../src/lib/charterFirst.js';
 import { GUEST_CAP, STARIA_GUEST_CAP } from '../../src/lib/passengerCap.js';
-import { isQuoteOnly, partySize } from './chat-quote-only.js';
+import { isQuoteOnly, partyAtMost, partyInWords } from './chat-quote-only.js';
 
 export const CHAT_MAX_ENTRIES = 4;
 const STATUSES = ['answer', 'partial', 'handoff', 'hello', 'thanks'];
@@ -25,9 +25,10 @@ Rules:
 3. No entry holds the price of a day tour, a charter or a transfer. For such a price use page: the page shows the live price for the party and the vehicle.
 4. page: the booking page to add when the customer wants to book, asks for a price, or asks whether a date is free: charter (charter, airport transfer, concert van, own itinerary), tours (a listed day tour or the night tour). Otherwise none. The page shows live prices and open dates, so such a question alone is status=answer, with entries=none if no entry fits.
 5. quote: yes when the trip the customer asks about now, read together with the earlier lines, is one our team prices by hand: a bus or ${GUEST_CAP.sprinter + 1} or more people; a listed day tour, the night tour or a concert van for ${STARIA_GUEST_CAP + 1} or more people; a charter or a car with a driver for less than 8 hours; a transfer from Gimpo or Jeju airport, or to Sokcho; a listed tour with a pickup outside Seoul (for example a hotel in Suwon or Incheon). Otherwise no. Taking the airport bus, flying with Jeju Air, going to a bus terminal, or a former trip the customer no longer asks about is quote=no. With quote=yes use page=none and pick no entry that sends the customer to the booking page.
+   cancel: own when the customer wants to cancel, or asks how, for their own reason or gives none; reason when any message names the weather, a cancelled or delayed flight, an illness or accident, a strike, a disaster, a concert that was cancelled or moved, or a problem on our side, and also when you are not sure; none when cancelling is not the topic. A flight number alone is no reason. Pick CXL-2 only with cancel=own.
    people: how many travellers the trip is for, adults and children together, read from the whole conversation. 0 when nobody said it.
 6. If something the customer asked is not answered by an entry or the page, or is on the HAND OVER list, use status=partial. Never pick an entry to cover for a missing answer. General questions about Korea, restaurants, sights or the weather that no entry answers are handed over too.
-7. Reply with exactly one line and nothing else: CHECK | status=<status> | lang=<lang> | page=<page> | quote=<quote> | people=<number> | entries=<ids>
+7. Reply with exactly one line and nothing else: CHECK | status=<status> | lang=<lang> | page=<page> | quote=<quote> | cancel=<cancel> | people=<number> | entries=<ids>
    status: answer (everything is answered), partial (only a part), handoff (nothing), hello (only a greeting), thanks (only thanks or goodbye).
    lang: the language of the last customer message: en, ko, ja or zh. Use en for any other language.
    entries: comma-separated ids, for example TOUR-1,CXL-1, or none.`;
@@ -82,7 +83,7 @@ export const CHAT_REST = {
 // Only for a guest who has decided to cancel. Weather, illness or a flight may be refunded by our team, and a date change
 // is not a cancellation: such a guest must not be told to cancel first.
 const CANCEL = /취소|cancel|キャンセル|取り消し|取消/i;
-const REASON = /날씨|태풍|(?<![가-힣])비가|(?<![가-힣])비 ?때문|(?<![가-힣])눈이|폭설|폭우|아파|아프|질병|병원|입원|독감|다쳤|다쳐|항공|비행|결항|파업|지진|취소(?:됐|되었|되|돼|당)|연기(?:됐|되|돼)|중지|weather|typhoon|storm|\brain|\bsnow|\bsick\b|\bill\b|illness|\bflu\b|covid|hospital|\binjur|emergency|flight|airline|\bstrike|earthquake|postponed|(?:was|were|been|got|get|is) (?:cancel|moved)|天気|台風|大雨|雨で|雪で|病気|体調|熱が|入院|欠航|フライト|航空便|ストライキ|地震|中止|延期|天气|台风|颱風|暴雨|下雨|下雪|生病|病了|住院|航班|罢工|推迟|(?:演出|演唱[会會]|表演|公演)\S{0,3}取消/i;
+const REASON = /날씨|태풍|(?<![가-힣])비가|(?<![가-힣])비 ?때문|(?<![가-힣])눈이|폭설|폭우|아파|아프|질병|병원|입원|독감|다쳤|다쳐|결항|(?:항공편|비행기)(?:이|가)? ?(?:취소|지연|연착|놓)|파업|지진|취소(?:됐|되었|되|돼|당)|연기(?:됐|되|돼)|중지|weather|typhoon|storm|\brain|\bsnow|\bsick\b|\bill\b|illness|\bflu\b|covid|hospital|\binjur|emergency|(?:flight|plane) (?:has |have |had |was |is |got |been )*(?:cancel|delay|divert|late)|missed (?:my|our|the) (?:flight|plane)|called off|\bstrike|earthquake|postponed|(?:was|were|been|got|get|is) (?:cancel|moved)|天気|台風|大雨|雨で|雪で|病気|体調|熱が|入院|欠航|(?:飛行機|フライト|便)が?(?:遅|キャンセル)|(?:コンサート|公演|ライブ)が?(?:キャンセル|なくな|中止|延期)|ストライキ|地震|中止|延期|天气|台风|颱風|暴雨|下雨|下雪|生病|病了|住院|航班.{0,4}(?:取消|延误|延誤|晚点)|罢工|推迟|(?:演出|演唱[会會]|表演|公演|音乐会|音樂會)\S{0,4}(?:取消|没了|不办)/i;
 const NOT_JUST_CANCEL = /환불|공연|콘서트|날짜|일정|변경|바꾸|바꿀|미루|옮기|refund|concert|\bshow\b|\bdate|resched|postpone|change|move|返金|コンサート|公演|ライブ|イベント|日程|日付|変更|退款|演唱会|演唱會|演出|表演|日期|改/i;
 /** Stands before every "cancel it yourself", so a reason we failed to recognise still reaches our team first. */
 const REASON_FIRST = {
@@ -115,7 +116,7 @@ const KEEP_SAFETY = new Set(['INFO-6', FOOD_ENTRY]);
 
 // ── 119 와 112 ──
 // 말만 보고 응급인지 정확히 가릴 수는 없다. 그래서 틀려도 손님이 손해 보지 않게 나눈다.
-//   1) AI 가 INFO-6 을 골랐으면: 그 문장이 맨 앞, 예약 화면은 빼고 담당자에게 알린다.
+//   1) AI 가 INFO-6 을 골랐거나 지금 목숨이 위험하다는 말(CRITICAL)이면: 그 문장이 맨 앞, 예약 화면은 빼고 담당자에게 알린다.
 //   2) 코드가 보기에 다쳤거나 아플 수 있으면(넓게 본다): "아프시면 먼저 119" 한 줄만 앞에 붙고 평소 답은 그대로 나간다.
 //   3) 둘 다 아니어도 통째로 넘기는 답(HANDOFF_REPLY, CONTACT)에는 119 와 112 가 들어 있다.
 const EMERGENCY_ENTRY = 'INFO-6';
@@ -137,15 +138,23 @@ const UNWELL = new RegExp([
   // en
   '\\binjur|\\bhurts?\\b(?! to (?:ask|try|check))|\\bin (?:\\w+ )?pain\\b|\\bbleed|unconscious|\\bfell\\b(?! in love| asleep| behind| on (?:a |the )?(?:mon|tue|wed|thu|fri|sat|sun|holiday))|has fallen|slipped|sprain|twisted (?:my|his|her)',
   '(?:broke|broken|cut|burn(?:t|ed)?) (?:(?:my|his|her|their|an?|the) )?(?:arm|leg|foot|hand|wrist|ankle|finger|head|face|nose|rib|knee|back|bone)|got burn|hit by (?:a |an |the |another )?(?:car|bus|van|taxi|bike|scooter|truck)',
-  '(?:we|car|van|bus|taxi|driver) (?:has |have |was |just )?crashed|(?:car|van|bus) crash|collision|breath(?:e|ing)?\\b(?!taking)|anaphyla|epi-?pen|allergic (?:reaction|shock)|allergy attack|asthma|swell|swollen|chok(?:ing|ed)|\\bhives\\b|seizure|\\bstroke\\b|heart (?:attack|is racing)|(?:chest|stomach|abdominal) pain|passed out|\\bfaint|collapsed|not responding|wo(?:n[\'’]?t|nt) wake|not waking|dizzy|vomit|throwing up|food poisoning|high fever|\\blabou?r\\b|water (?:just )?broke|ambulance|(?:need|find|see) an? (?:doctor|hospital)|to (?:a|the) hospital|there is a fire|kill myself|suicid|following me|robbed|\\bmissing\\b',
+  '(?:we|car|van|bus|taxi|driver) (?:has |have |was |just )?crashed|(?:car|van|bus) crash|collision|breath(?:e|ing)?\\b(?!taking)|throat .{0,14}(?:clos|tight)|anaphyla|epi-?pen|allergic (?:reaction|shock)|allergy attack|asthma|swell|swollen|chok(?:ing|ed)|\\bhives\\b|seizure|\\bstroke\\b|heart (?:attack|is racing)|(?:chest|stomach|abdominal) pain|passed out|\\bfaint|collapsed|not responding|wo(?:n[\'’]?t|nt) wake|not waking|dizzy|vomit|throwing up|food poisoning|high fever|\\blabou?r\\b|water (?:just )?broke|ambulance|(?:need|find|see) an? (?:doctor|hospital)|to (?:a|the) hospital|there is a fire|kill myself|suicid|following me|robbed|\\bmissing\\b',
   // ko
   '다치|다쳤|다쳐|다친|부상을|쓰러|넘어지[셨시]|넘어졌|넘어져|부러[지졌진]|(?<!커)피가 (?:나|많|안 ?멈)|통증|(?<![가-힣])(?:많이|너무|심하게|갑자기) ?아(?:파|프)|삐[었끗]|접질|치였|치이|부딪|화상|데[였었]|(?:교통|차량?|접촉|추돌) ?사고(?! ?싶)',
-  '(?<!한)숨(?:을|이|도)? ?(?:잘 ?)?(?:못|안 ?쉬|막(?!히(?:는|게))|차|가쁘|쉬기)|호흡(?!기)|아나필락|에피펜|두드러기|(?:알레르기|알러지) ?(?:반응|쇼크|증상|가 ?(?:올라|났|생겼|심))|(?:목|얼굴|혀|입술)(?:이|가|도)? ?.{0,6}(?:부었|부어|붓|조여)|목에 ?걸|발작|경련|기절|의식(?:이|을)? ?(?:없|잃)|가슴이 ?.{0,4}(?:아|답답)|심장마비|뇌졸중|식중독|토하|토했|구토|열이 ?.{0,6}(?:높|많|도)|진통|양수|병원에|응급|구급차|119|불이 ?났|죽고 ?싶|잃어버렸는데 ?아이|아이를 ?잃',
+  '(?<!한)숨(?:을|이|도)? ?(?:잘 ?)?(?:못|안 ?쉬|막(?!히(?:는|게))|차|가쁘|쉬기)|호흡(?!기)|아나필락|에피펜|두드러기|(?:알레르기|알러지) ?(?:반응|쇼크|증상|가 ?(?:올라|났|생겼|심))|(?:목|얼굴|혀|입술)(?:이|가|도)? ?.{0,6}(?:부었|부어|붓|조여)|목(?:이|에|구멍이)? ?.{0,4}(?:막혀|막혔|막히|걸)|발작|경련|기절|의식(?:이|을)? ?(?:없|잃)|가슴이 ?.{0,4}(?:아|답답)|심장마비|뇌졸중|식중독|토하|토했|구토|열이 ?.{0,6}(?:높|많|도)|진통|양수|병원에|응급|구급차|119|불이 ?났|죽고 ?싶|잃어버렸는데 ?아이|아이를 ?잃',
   // ja
   '怪我|ケガ|けが|骨折|転[んび]|転倒|落ちま|ひかれ|捻挫|頭を打|やけど|火傷|出血|血が|血を|(?<!遊び)倒れ(?!るまで)|(?<![休利消])(?<!ため)息(?:を|も)|(?<![休利消])(?<!ため)息が(?:でき|苦|止|荒)|息苦し|呼吸|アナフィラ|エピペン|(?:じん|蕁)(?:ましん|麻疹)|アレルギー(?:反応|症状|発作)|(?:喉|のど|顔|舌|唇).{0,6}(?:腫れ|詰ま)|発作|けいれん|痙攣|意識(?:が(?!高)|を)|気を失|胸が(?:痛|苦し)|脳卒中|食中毒|吐[いき]|高熱|度の熱|熱が|陣痛|破水|病院|救急|火事|死にたい|迷子',
   // zh
   '受伤|受傷|摔|跌倒|流血|出血|血止不住|扭伤|扭傷|崴|烫伤|燙傷|烧伤|割伤|割傷|骨折|撞[了车車]|车祸|車禍|喘|呼吸|过敏(?:反应|性休克|发作)|過敏(?:反應|性休克|發作)|(?:喉咙|喉嚨|脸|臉|舌头|舌頭|嘴唇).{0,6}[肿腫]|卡在|荨麻疹|蕁麻疹|休克|昏迷|昏倒|失去意识|抽搐|抽筋|胸(?:口|部)?[痛闷悶疼]|心脏病|中风|哮喘|晕倒|暈倒|很疼|食物中毒|呕吐|发烧|發燒|救护车|救護車|医院|醫院|急救|着火|自杀|自殺|走丢',
 ].join('|'), 'i');
+// Life in danger now: INFO-6 first and no booking page, even when the model saw a booking question. An old illness is not that.
+const CRITICAL = new RegExp([
+  '(?:can(?:no|[\'’]?)t|cant|not|trouble|difficulty|struggling to|hard to) (?:breath|swallow)|not breathing|(?:throat|airway|chest) .{0,14}(?:clos|tight|swell|swollen|block)|swollen (?:throat|tongue|face)|(?:face|tongue|lips?) .{0,14}swell|chok(?:ing|ed)|anaphyla|severe allergic|unconscious|not responding|passed out|collapsed|won[\'’]?t wake|not waking|having a (?:stroke|seizure|heart attack)|(?:won[\'’]?t|not) stop bleeding|bleeding (?:badly|heavily|a lot)|call (?:an )?ambulance',
+  '(?<!한)숨(?:을|이|도)? ?(?:잘 ?)?(?:못|안 ?쉬|막혀|막혔|막힌다)|호흡 ?곤란|목(?:이|에|구멍이)? ?.{0,6}(?:막혀|막혔|막히[고는네]|걸렸|걸려|조여|부었|부어)|아나필락|의식(?:이|을)? ?(?:없|잃)|쓰러졌|쓰러지[셨시]|심장마비|뇌졸중|경련(?:을|이)|피가 ?.{0,4}(?:안 ?멈|멈추지)|구급차 ?(?:불|좀)|119 ?(?:불|좀)',
+  '息(?:が|を).{0,4}(?:でき|し(?:て|ま)|苦|止)|息苦し|呼吸(?:が|困難)|アナフィラ|(?:喉|のど).{0,6}(?:詰ま|塞|腫れ|締)|意識(?:が(?:な|も)|を失)|気を失|倒れ(?:ま|て)|血が止ま|救急車(?:を|お)',
+  '呼吸困难|呼吸困難|喘不|(?:喉咙|喉嚨).{0,6}(?:堵|卡|肿|腫|紧|緊)|卡在(?:喉|嗓)|无法呼吸|不能呼吸|没有呼吸|过敏性休克|過敏性休克|昏迷|昏倒了|失去意识|失去意識|没有意识|晕倒了|暈倒了|抽搐|血止不住|叫救护车|叫救護車',
+].join('|'), 'i');
+const PAST = /\bago\b|last (?:year|month|week)|years? old problem|history of|used to|작년|예전|재작년|(?:년|달|개월) ?전|지난(?:해|달)|去年|昨年|年前|か月前|以前|昔|曾经|上个月/i;
 // "by accident" and "결제 사고" are about a booking; "사고 싶어요" is about shopping.
 const INCIDENT = /(?<!\bby )\baccidents?\b|(?<!family )\bemergency\b|사고(?:가|를)? ?(?:났|나면|발생|당했)|사고(?:예요|입니다)|事故/i;
 const BOOKING_TROUBLE = /(?:payment|booking|card|결제|예약|송금|입금|카드|決済|支払い?|予約|付款|支付|预订|預訂)(?:の|的)?\s?(?:accident|emergency|사고|事故)(?:가|를)?/gi;
@@ -190,7 +199,7 @@ export function buildChatInput(message, messages = []) {
   return `<conversation>\n${past.length ? `${past.join('\n')}\n` : ''}Last customer message: ${last}\n</conversation>`;
 }
 
-const LINE = /CHECK\s*\|\s*status\s*=\s*([a-z]+)\s*\|\s*lang\s*=\s*([a-z_-]+)\s*\|\s*page\s*=\s*([a-z]+)\s*\|\s*(?:quote\s*=\s*(yes|no)\s*\|\s*)?(?:people\s*=\s*(\d{1,3})\s*\|\s*)?entries\s*=\s*([^\n]*)/gi;
+const LINE = /CHECK\s*\|\s*status\s*=\s*([a-z]+)\s*\|\s*lang\s*=\s*([a-z_-]+)\s*\|\s*page\s*=\s*([a-z]+)\s*\|\s*(?:quote\s*=\s*(yes|no)\s*\|\s*)?(?:cancel\s*=\s*(own|reason|none)\s*\|\s*)?(?:people\s*=\s*(\d{1,3})\s*\|\s*)?entries\s*=\s*([^\n]*)/gi;
 
 /** Exactly one well-formed line, or null. */
 export function parseChatChoice(raw) {
@@ -198,7 +207,7 @@ export function parseChatChoice(raw) {
   if (matches.length !== 1) return null;
   const [status, lang, page] = matches[0].slice(1, 4).map(value => value.toLowerCase());
   if (!STATUSES.includes(status) || !(page === 'none' || Object.hasOwn(PAGES, page))) return null;
-  return { status, lang: lang.split(/[_-]/)[0], page, quote: /yes/i.test(matches[0][4] || ''), people: Number(matches[0][5] || 0), ids: cleanEntryIds(matches[0][6]) };
+  return { status, lang: lang.split(/[_-]/)[0], page, quote: /yes/i.test(matches[0][4] || ''), cancel: (matches[0][5] || 'none').toLowerCase(), people: Number(matches[0][6] || 0), ids: cleanEntryIds(matches[0][7]) };
 }
 
 /** An entry that promises something goes as a whole: a rule without its exception ("no refund", "Exit 10") would be wrong. */
@@ -219,9 +228,9 @@ function answerFrom(blocks, language, escalate, note = '') {
 }
 
 /** What a hand-over adds: who answers and when, and for a cancellation the way that needs no answer. */
-const waiting = (line, customerText, earlier = []) => {
+const waiting = (line, customerText, earlier = [], own = true) => {
   // A reason given in an earlier message ("my flight was cancelled") still counts.
-  return CANCEL.test(String(customerText || '')) && ![customerText, ...earlier].some(text => REASON.test(String(text || '')) || NOT_JUST_CANCEL.test(String(text || ''))) ? [line, DO_NOT_WAIT] : [line];
+  return own && CANCEL.test(String(customerText || '')) && ![customerText, ...earlier].some(text => REASON.test(String(text || '')) || NOT_JUST_CANCEL.test(String(text || ''))) ? [line, DO_NOT_WAIT] : [line];
 };
 
 /**
@@ -233,7 +242,8 @@ const maybeUnwell = (value, earlier) => {
   const recent = [...earlier.slice(-2).map(one => one.slice(0, 4000)), text].join('\n');
   return UNWELL.test(text) || (INCIDENT.test(text) && !INSURANCE.test(text)) || (ALLERGY.test(recent) && CONSUMED.test(recent));
 };
-const safetyFirst = (text, earlier) => (maybeUnwell(text, earlier) ? [SAFETY_LINE] : []);
+const critical = value => CRITICAL.test(String(value || '').slice(0, 4000)) && !PAST.test(String(value || '').slice(0, 4000));
+const safetyFirst = (text, earlier) => (critical(text) ? [EMERGENCY_BLOCK] : maybeUnwell(text, earlier) ? [SAFETY_LINE] : []);
 
 /** The customer's former messages: the page sends them, so anything that is not text is dropped. */
 const said = earlier => earlier.filter(text => typeof text === 'string' && text.trim());
@@ -258,15 +268,19 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const byId = new Map(entries.map(item => [item.id, item]));
   const former = said(earlier);
   // Whatever the status or the place in the list: the model saw an emergency.
-  const danger = Boolean(choice?.ids.includes(EMERGENCY_ENTRY));
+  const danger = Boolean(choice?.ids.includes(EMERGENCY_ENTRY)) || critical(customerText);
+  // Weather, a flight, illness, a concert that was cancelled: our team decides. The model reads the whole conversation and
+  // says cancel=own only for a plain cancellation; anything else, or a reason that the code sees, never gets "cancel it yourself".
+  const exception = choice?.cancel === 'reason' || [customerText, ...former].some(text => REASON.test(text));
+  const own = choice?.cancel === 'own' && !exception;
   // INFO-6 or the short line comes first; when the model picked INFO-6 itself, the blocks below already start with it.
   const result = (blocks, escalate, note) => answerFrom([...(blocks[0] === EMERGENCY_BLOCK ? [] : safetyFirst(customerText, former)), ...blocks], language, escalate, note);
-  const handOver = note => result([...(danger ? [EMERGENCY_BLOCK] : []), ...waiting(HANDOFF_REPLY, customerText, former)], true, note);
+  const handOver = note => result([...(danger ? [EMERGENCY_BLOCK] : []), ...waiting(HANDOFF_REPLY, customerText, former, own)], true, note);
   if (!choice) return handOver('AI 답 형식이 맞지 않아 넘김');
   if (choice.ids.some(id => !byId.has(id))) return handOver('매뉴얼에 없는 번호를 골라 넘김');
 
   const dietary = DIETARY.test(String(customerText || ''));
-  if (['hello', 'thanks'].includes(choice.status) && !choice.ids.length && !dietary) return result([choice.status === 'hello' ? HELLO : THANKS], false);
+  if (['hello', 'thanks'].includes(choice.status) && !choice.ids.length && !dietary && !danger) return result([choice.status === 'hello' ? HELLO : THANKS], false);
 
   const answers = ['answer', 'partial'].includes(choice.status);
   const picked = answers ? choice.ids.slice(0, CHAT_MAX_ENTRIES) : [];
@@ -275,23 +289,23 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const ids = danger ? [EMERGENCY_ENTRY, ...picked.filter(id => id !== EMERGENCY_ENTRY)] : picked;
   const wanted = answers && !danger ? PAGES[choice.page] : undefined;
   const onTours = choice.page === 'tours' || ids.some(id => id.startsWith('TOUR-'));
-  // The larger of the last message and what the model read in the whole conversation: "6 adults, and my two kids" is 8.
-  // A number from an earlier message counts only when the last message names none.
-  const party = Math.max(choice.people, partySize(customerText) || former.map(partySize).filter(Boolean).at(-1) || 0);
-  const quote = choice.quote || isQuoteOnly({ text: customerText, before: former.at(-1), party, onTours });
-  // Weather, a flight, illness, a concert that was cancelled: our team decides, so "cancel it in My Page" does not go out.
-  const exception = [customerText, ...former].some(text => REASON.test(String(text || '')));
-  const kept = ids.filter(id => id === EMERGENCY_ENTRY || !((quote && sellsOnline(byId.get(id))) || (exception && id === 'CXL-2')));
+  // What the model read in the whole conversation, or the most that the last message can mean ("6 friends and 3 cousins" may be 9).
+  // An earlier message counts only when the last one names no number.
+  const party = Math.max(choice.people, partyAtMost(customerText) || former.map(partyAtMost).filter(Boolean).at(-1) || 0);
+  // "스물다섯 명", "二十五人": the code does not count words. Without the model's number the party is unknown, so a person answers.
+  const unclear = !choice.people && [customerText, ...former].some(partyInWords);
+  const quote = choice.quote || unclear || isQuoteOnly({ text: customerText, before: former.slice(-3).join('\n'), party, onTours });
+  const kept = ids.filter(id => id === EMERGENCY_ENTRY || !((quote && sellsOnline(byId.get(id))) || (!own && id === 'CXL-2')));
   const page = quote || ids.some(id => QUOTE_ENTRIES.has(id)) ? undefined : wanted;
   const held = kept.length < ids.length || Boolean(wanted && !page);
   if (!kept.length && !page) return handOver(held ? '따로 견적하거나 담당자가 정할 내용' : '매뉴얼에 답이 없음');
 
   const blocks = kept.map(id => (id === EMERGENCY_ENTRY ? EMERGENCY_BLOCK : byId.get(id)));
-  if (kept.includes('CXL-2') && CANCEL.test(String(customerText || ''))) blocks.splice(kept.indexOf('CXL-2'), 0, REASON_FIRST);
+  if (kept.includes('CXL-2')) blocks.splice(kept.indexOf('CXL-2'), 0, REASON_FIRST);
   // The page link is added only when no picked sentence already names it.
   if (page && !blocks.some(block => block.en.includes(page))) blocks.push(Object.fromEntries(LANGUAGES.map(lang => [lang, BOOK[lang](page)])));
   const partial = held || choice.status !== 'answer' || ids.length < choice.ids.length || (dietary && !danger && !choice.ids.includes(FOOD_ENTRY));
-  if (partial) blocks.push(...waiting(CHAT_REST, customerText, former));
+  if (partial) blocks.push(...waiting(CHAT_REST, customerText, former, own));
   const staff = partial || danger || (exception && kept.some(id => /^(?:CXL|CHG)-/.test(id))) || kept.some(id => NEEDS_STAFF.has(id) || STAFF_WHEN[id]?.test(String(customerText || '')) || (quote && QUOTE_ENTRIES.has(id)));
   return result(blocks, staff, staff ? `${partial ? '일부만 답함' : '담당자 확인이 필요한 답'}: ${kept.join(', ') || '예약 화면 안내'}` : '');
 }

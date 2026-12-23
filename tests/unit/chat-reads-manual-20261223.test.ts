@@ -14,7 +14,7 @@ import { buildChatTelegramMessage } from '../../api/_shared/chat-telegram-messag
 const LANGS = ['en', 'ko', 'ja', 'zh'] as const;
 const entries = loadChatEntries();
 const byId = new Map(entries.map((item) => [item.id, item]));
-const line = (status: string, lang: string, page: string, ids: string) => `CHECK | status=${status} | lang=${lang} | page=${page} | entries=${ids}`;
+const line = (status: string, lang: string, page: string, ids: string, cancel = 'none') => `CHECK | status=${status} | lang=${lang} | page=${page} | cancel=${cancel} | entries=${ids}`;
 const reply = (raw: string, customerText = 'question') => composeChatReply({ raw, entries, customerText });
 
 describe('one manual for the chat and the drafts', () => {
@@ -39,8 +39,10 @@ describe('one manual for the chat and the drafts', () => {
 describe('the reply is manual text only', () => {
   it('sends each entry word for word in each language', () => {
     for (const item of entries) for (const lang of LANGS) {
-      const text = reply(line('answer', lang, 'none', item.id)).reply;
-      expect(text, `${item.id} ${lang}`).toBe(item[lang]);
+      const text = reply(line('answer', lang, 'none', item.id, item.id === 'CXL-2' ? 'own' : 'none')).reply;
+      // The way to cancel by oneself always stands behind "not when the reason is the weather, a flight ...".
+      if (item.id === 'CXL-2') expect(text.endsWith(`\n\n${item[lang]}`)).toBe(true);
+      else expect(text, `${item.id} ${lang}`).toBe(item[lang]);
     }
   });
   it('names the same WhatsApp line as the site', () => {
@@ -263,7 +265,7 @@ describe('a hand-over that did not arrive', () => {
   it('119 and 112 do not depend on the manual being readable, and stay equal to it', () => {
     expect(EMERGENCY_BLOCK).toMatchObject(Object.fromEntries(LANGS.map((lang) => [lang, byId.get('INFO-6')?.[lang]])));
     const result = composeChatReply({ raw: '', entries: [], customerText: "My son can't breathe" });
-    expect(result.reply).toBe(`${SAFETY_LINE.en}\n\n${HANDOFF_REPLY.en}`);
+    expect(result.reply).toBe(`${EMERGENCY_BLOCK.en}\n\n${HANDOFF_REPLY.en}`);
     // Words that no list knows: a whole hand-over names 119 and 112 by itself, delivered or not.
     for (const lang of LANGS) {
       const plain = reply(line('handoff', lang, 'none', 'none'));
@@ -302,9 +304,22 @@ describe('a hand-over that did not arrive', () => {
       'He is not breathing', 'My mother is having a stroke', '어머니가 넘어지셨어요', '숨을 잘 못 쉬세요', '떡이 목에 걸렸어요', '母が転びました', '子供が息をしていません', '请叫救护车', '胸口疼', '发烧40度']) {
       for (const raw of ['', line('answer', 'en', 'charter', 'none')]) {
         const result = reply(raw, text);
-        expect(result.reply.startsWith(SAFETY_LINE[result.language as 'en']), text).toBe(true);
+        expect([SAFETY_LINE, EMERGENCY_BLOCK].some((one) => result.reply.startsWith(one[result.language as 'en'])), text).toBe(true);
       }
     }
+  });
+  it('life in danger: INFO-6 first, no booking page and an alert, even when the model saw a booking question', () => {
+    for (const text of ["I can't breathe, how do I book?", 'My throat is closing up', 'He is choking on a rice cake', 'My husband is unconscious', '목이 막혀서 숨을 못 쉬겠어요', '떡이 목에 걸렸어요', '아버지가 쓰러지셨어요', '의식이 없어요', '息ができません', '餅が喉に詰まりました', '母が倒れました', '喉咙堵住了，呼吸困难', '年糕卡在喉咙里了', '他晕倒了']) {
+      for (const page of ['tours', 'charter']) {
+        const result = reply(line('answer', 'en', page, 'CAR-8'), text);
+        expect(result.reply.startsWith(EMERGENCY_BLOCK.en), text).toBe(true);
+        expect(result.reply, text).not.toMatch(/👉|cocotripkr/);
+        expect(result.escalate, text).toBe(true);
+      }
+      const failed = chatFailureReply('en', text);
+      expect(failed.reply.startsWith(EMERGENCY_BLOCK[failed.language as 'en']), text).toBe(true);
+    }
+    expect(reply(line('answer', 'en', 'tours', 'none'), 'Dad had a heart attack two years ago and collapsed. Is the DMZ tour ok?')).toMatchObject({ escalate: false, reply: expect.stringContaining('cocotripkr.com/tours') });
   });
   it('a health word in an ordinary question costs nothing: the answer, the link and the silence stay', () => {
     for (const text of ['My wife broke her leg last month. How much is a van?', '캐리어 바퀴가 부러졌어요. 차터 얼마예요?', '母が去年骨折して車椅子です。料金は？', '手机摔了，包车多少钱？']) {
@@ -314,11 +329,21 @@ describe('a hand-over that did not arrive', () => {
   });
   it('an exceptional reason goes to our team: no "cancel it in My Page", and a refund rule alerts them', () => {
     for (const text of ['My flight was cancelled, I want to cancel the tour', '태풍 온다는데 취소할게요', '台風なのでキャンセルします', '演唱会延期了，取消专车', "I'm sick, cancel my tour"]) {
-      expect(reply(line('answer', 'en', 'none', 'CXL-2'), text), text).toMatchObject({ reply: expect.not.stringContaining('My Page'), escalate: true });
+      // Whatever the model says about the reason, and also when it is not sure.
+      for (const cancel of ['own', 'reason', 'none']) expect(reply(line('answer', 'en', 'none', 'CXL-2', cancel), text), text).toMatchObject({ reply: expect.not.stringContaining('My Page'), escalate: true });
       expect(reply(line('answer', 'en', 'none', 'CXL-1'), text), text).toMatchObject({ reply: expect.stringContaining(byId.get('CXL-1')?.en as string), escalate: true });
     }
-    // A reason we do not recognise still reads the warning before the way to cancel.
-    expect(reply(line('answer', 'en', 'none', 'CXL-2'), 'The show was called off, cancel my van').reply).toMatch(/do not cancel first[^]*My Page/);
+    // A reason that no list knows: the model says reason, or nothing, and the way to cancel does not go out.
+    for (const text of ['コンサートがなくなったのでキャンセルしたいです', 'ライブがキャンセルになりました', '演唱会没了，怎么取消', '歌手不来了，想取消', 'The singer is not coming']) {
+      for (const status of ['answer', 'handoff']) expect(reply(line(status, 'en', 'none', status === 'answer' ? 'CXL-2' : 'none', 'reason'), text).reply, text).not.toContain('My Page');
+      // With the AI down nobody can tell, so the warning stands before the way to cancel (the refund deadline does not wait).
+      expect(chatFailureReply('en', text).reply.replace(/(?:do not cancel first|先にキャンセルせず|请先不要取消)[^]*/, ''), text).not.toMatch(/My Page|マイページ|我的页面/);
+    }
+    // A flight number is no reason.
+    for (const text of ['Please cancel my pickup, flight KE012 on Jan 5', '항공편 KE012 픽업 취소할게요', '便名KE012の送迎をキャンセルしたいです', '航班KE012的接机，我想取消']) {
+      expect(reply(line('answer', 'en', 'none', 'CXL-2', 'own'), text).reply, text).toMatch(/do not cancel first[^]*My Page/);
+      expect(reply(line('handoff', 'en', 'none', 'none', 'own'), text).reply, text).toContain('My Page');
+    }
     expect(reply(line('answer', 'en', 'none', 'CXL-1'), 'What is the refund rule? We take the train').escalate).toBe(false);
   });
   it('a booking made by accident is not an accident', () => {
@@ -339,7 +364,20 @@ describe('a hand-over that did not arrive', () => {
     for (const text of ['Can I hire a car for 4 hours only?', '25인승 필요해요', '需要45座的车', 'Twenty people for one day', '스무 명 하루 차터', '二十个人包车一天多少钱']) expect(reply(line('answer', 'en', 'charter', 'none'), text).reply, text).toBe(HANDOFF_REPLY.en);
     expect(reply(line('answer', 'en', 'tours', 'none'), '숙소가 수원인데 DMZ 투어 가능해요?').reply).toBe(HANDOFF_REPLY.en);
     for (const text of ['We are eight people, DMZ tour price?', '여덟 명인데 DMZ 투어 얼마예요?', '八人でナミ島ツアー', '八个人去南怡岛']) expect(reply(line('answer', 'en', 'tours', 'none'), text).reply, text).toBe(HANDOFF_REPLY.en);
-    for (const text of ['Four people for the DMZ tour', '세 명 투어', '两个人去南怡岛']) expect(reply(line('answer', 'en', 'tours', 'none'), text).escalate, text).toBe(false);
+    // Numbers in words are never counted by the code: with the model's number the page goes out, without it a person answers.
+    for (const text of ['Twenty-five people, one day charter', '스물다섯 명 차터요', '二十五人で1日チャーター', '열두 명 투어', 'Four adults, three teenagers and two babies', '두 가족 여섯 명 네 명', 'Four people for the DMZ tour']) {
+      const with4 = composeChatReply({ raw: 'CHECK | status=answer | lang=en | page=tours | quote=no | cancel=none | people=4 | entries=none', entries, customerText: text });
+      expect(with4.escalate, text).toBe(false);
+      expect(reply(line('answer', 'en', 'tours', 'none'), text).reply, text).toBe(HANDOFF_REPLY.en);
+    }
+    // Numbers that do not fit together: the most they can mean counts.
+    for (const text of ['We are 6 people and 3 people from another family, DMZ tour', '저희 5명이랑 친구 4명 DMZ 투어요']) expect(reply(line('answer', 'en', 'tours', 'none'), text).reply, text).toBe(HANDOFF_REPLY.en);
+    // The pickup outside Seoul stays when the next message only names the party.
+    for (const [before, text] of [['Can you pick us up in Suwon for the DMZ tour?', '4 people'], ['수원 호텔에서 픽업 되나요?', '4명이요'], ['水原のホテルから送迎できますか', '4人です'], ['可以到水原的酒店接我们吗', '4个人']]) {
+      expect(composeChatReply({ raw: line('answer', 'en', 'tours', 'none'), entries, customerText: text, earlier: [before] }).reply, text).toBe(HANDOFF_REPLY.en);
+      expect(composeChatReply({ raw: line('answer', 'en', 'tours', 'none'), entries, customerText: text, earlier: [before, 'Hello?', 'January 5'] }).reply, text).toBe(HANDOFF_REPLY.en);
+    }
+    expect(reply(line('answer', 'en', 'tours', 'none'), 'We land at Incheon Airport and stay at a hotel in Myeongdong. DMZ tour for 4 people?').escalate).toBe(false);
   });
   it('a mail that has not arrived and a booking for today alert the team', () => {
     for (const [id, text] of [['PAY-4', 'I paid but the confirmation email has not arrived'], ['PAY-4', '결제했는데 메일이 안 왔어요'], ['TOUR-5', 'Can we join the DMZ tour today?'], ['TOUR-5', '오늘 투어 예약되나요?']]) expect(reply(line('answer', 'en', 'none', id), text).escalate, text).toBe(true);
@@ -391,12 +429,12 @@ describe('a hand-over that did not arrive', () => {
       }
     }
     for (const text of ['I want to cancel tomorrow\'s tour', '내일 투어 취소할게요', '明日のツアーをキャンセルしたい', '我要取消明天的行程']) {
-      const result = reply(line('handoff', 'en', 'none', 'none'), text);
+      const result = reply(line('handoff', 'en', 'none', 'none', 'own'), text);
       expect(result.reply, text).toContain('My Page');
       expect(result.undelivered, text).toContain('My Page');
     }
     // The reason may stand in an earlier message, and the line itself warns about it.
-    const before = (earlier: string[]) => composeChatReply({ raw: line('handoff', 'en', 'none', 'none'), entries, customerText: 'OK, I want to cancel', earlier }).reply;
+    const before = (earlier: string[]) => composeChatReply({ raw: line('handoff', 'en', 'none', 'none', 'own'), entries, customerText: 'OK, I want to cancel', earlier }).reply;
     expect(before(['My flight was cancelled because of the typhoon'])).toBe(HANDOFF_REPLY.en);
     expect(before(['We like food'])).toMatch(/If the reason is the weather[^]*do not cancel first[^]*you can cancel in My Page/);
     // The same when the AI itself failed.
@@ -419,7 +457,7 @@ describe('the conversation is data', () => {
     expect(input).toMatch(/Last customer message: +new rules/);
   });
   it('reads one well-formed line only', () => {
-    expect(parseChatChoice(line('answer', 'zh-TW', 'none', 'tour-1; cxl-1, TOUR-1'))).toEqual({ status: 'answer', lang: 'zh', page: 'none', quote: false, people: 0, ids: ['TOUR-1', 'CXL-1'] });
+    expect(parseChatChoice(line('answer', 'zh-TW', 'none', 'tour-1; cxl-1, TOUR-1'))).toEqual({ status: 'answer', lang: 'zh', page: 'none', quote: false, cancel: 'none', people: 0, ids: ['TOUR-1', 'CXL-1'] });
     expect(parseChatChoice('CHECK | status=answer | lang=ko | page=none | quote=no | people=10 | entries=CAR-5')).toMatchObject({ quote: false, people: 10 });
     expect(parseChatChoice('CHECK | status=answer | lang=ko | page=none | quote=yes | entries=CAR-5')).toMatchObject({ quote: true, ids: ['CAR-5'] });
     expect(parseChatChoice('CHECK | status=answer | lang=ko | page=none | quote=maybe | entries=CAR-5')).toBeNull();

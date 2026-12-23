@@ -21,40 +21,36 @@ const HOURS = /(?<!\bin )(?<![\d.:])(\d{1,2}(?:\.5)?|\b(?:three|four|five|six|se
 const HALF_DAY = /반나절|half[\s-]day|半日|半天/i;
 const HOUR_WORDS = { three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, 네: 4, 四: 4 };
 
-// "eight people", "여덟 명", "八人": numbers in words, only right before a word for people.
-const WORDS = {
-  two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30,
-  두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 스무: 20, 스물: 20, 서른: 30,
-  二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10, 二十: 20, 三十: 30,
-};
-const IN_WORDS = /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty)(?=[\s-]+(?:people|persons?|pax|guests?|passengers?|adults?|child(?:ren)?|kids?|travell?ers?|friends|of us)\b)|(두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무|스물|서른)(?=\s?(?:명|분이|사람))|([二三]?十|[二两兩三四五六七八九])(?=(?:个|個)?(?:大人|人(?!乗り)|名(?!古屋)|位|小孩|孩子))/gi;
+const clean = text => String(text || '').normalize('NFKC').slice(0, 4000).replace(NOT_A_ROUTE, ' ');
 
-const clean = text => String(text || '').normalize('NFKC').slice(0, 4000).replace(NOT_A_ROUTE, ' ').replace(IN_WORDS, word => String(WORDS[word.toLowerCase()]));
+const IN_WORDS = /\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif)ty|dozen)[\s-]+(?:\w+[\s-]+)?(?:people|persons?|pax|guests?|passengers?|adults?|child(?:ren)?|kids?|teens?|teenagers?|bab(?:y|ies)|toddlers?|travell?ers?|friends|students|of us)\b|(?:party|group|family|couple) of (?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty)|(?:두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무|스물|서른|마흔)\s?(?:명|분(?!\s?(?:전|뒤|후|정도|거리))|사람)|[一二两兩三四五六七八九十]+(?:个|個)?(?:大人|人(?!乗り)|名(?!古屋)|位|口|小孩|孩子)/i;
+/** Does the message name the party in words? Compounds ("twenty-five", "열두 명") are too easy to miscount, so nobody counts them here. */
+export const partyInWords = value => IN_WORDS.test(clean(value).replace(/一人(?:あたり|当たり|旅)|一(?:个|個)?人|每(?:个|個)?人/g, ' '));
 
 /**
- * Guests named in one message, 0 when none. "4 adults and 4 kids" is 8; "8 people (6 adults and 2 kids)" is 8 too:
- * numbers with an adult or child word are added up, any other number is a total of its own, and the larger one counts.
+ * The most guests that one message can mean, 0 when it names none. "4 adults and 4 kids" is 8, and so is "8 people (6 adults and
+ * 2 kids)", where the parts add up to the total. Numbers that do not fit together are added, so a doubt goes to a person.
  */
-export function partySize(value) {
+export function partyAtMost(value) {
   const text = clean(value);
-  let total = 0;
+  const totals = new Set();
   let split = 0;
   let from = 0;
   for (const match of text.matchAll(PARTY)) {
     const count = Number(match[1] || match[2] || match[3]);
     const end = match.index + match[0].length;
     if (ROLE.test(text.slice(from, end))) split += count;
-    else total = Math.max(total, count);
+    else totals.add(count);
     from = end;
   }
-  return Math.max(total, split);
+  const sum = [...totals].reduce((all, count) => all + count, 0);
+  return totals.has(split) ? sum : sum + split;
 }
 
 // TOUR-7: a tour pickup outside Seoul is quoted apart from the price on the tours page.
-const OUTSIDE_SEOUL = /수원|용인|인천|송도|평택|성남|분당|안양|고양|일산|김포|동탄|오산|천안|suwon|yongin|incheon|songdo|pyeongtaek|osan|seongnam|bundang|ilsan|goyang|水原|仁川|龍仁|龙仁|平沢|平泽|城南/i;
+const OUTSIDE_SEOUL = /수원|용인|인천(?! ?(?:국제)? ?공항)|송도|평택|성남|분당|안양|고양|일산|김포|동탄|오산|천안|suwon|yongin|incheon(?! (?:int\S* )?airport)|songdo|pyeongtaek|osan|seongnam|bundang|ilsan|goyang|水原|仁川(?!空港|国際|机场|機場|国际|國際)|龍仁|龙仁|平沢|平泽|城南/i;
 const PICKUP = /숙소|호텔|묵|\bstay|hotel|ホテル|泊ま|酒店|住在|픽업|태우|데리러|모시러|출발|pick\s?(?:me |us )?up|pickup|depart|送迎|ピックアップ|迎え|出発|接(?!近)|出发|出發/i;
 
-const namesHours = text => HALF_DAY.test(text) || text.search(HOURS) >= 0;
 /** A charter shorter than the full day that the booking page sells. */
 function shortCharter(text) {
   if (!CHARTER.test(text) || FLIGHT_OR_RENTAL.test(text)) return false;
@@ -64,7 +60,7 @@ function shortCharter(text) {
 
 /**
  * @param {{ text: string, before?: string, party: number, onTours: boolean }} input
- *   before = the customer's message just before this one: "How much for 8 of us?" after "Do you have a van to the concert?".
+ *   before = the customer's last three messages before this one: "How much for 8 of us?" after "Do you have a van to the concert?".
  *   party = guests of the trip, from the whole conversation.
  *   onTours = the answer is about a listed tour (the Gangneung and Sokcho day trip has its price on the tours page)
  */
@@ -77,6 +73,6 @@ export function isQuoteOnly({ text, before = '', party, onTours }) {
   const moved = OTHER_AIRPORT.test(last);
   const about = moved ? last : both;
   return party > GUEST_CAP.sprinter || BUS.test(about) || (!onTours && HELD_ROUTE.test(about))
-    || (onTours && OUTSIDE_SEOUL.test(last) && PICKUP.test(last))
-    || (party > STARIA_GUEST_CAP && (onTours || SEVEN_SEATS.test(both))) || shortCharter(namesHours(last) || partySize(last) > 0 ? both : last);
+    || (onTours && OUTSIDE_SEOUL.test(both) && PICKUP.test(both))
+    || (party > STARIA_GUEST_CAP && (onTours || SEVEN_SEATS.test(both))) || shortCharter(about);
 }
