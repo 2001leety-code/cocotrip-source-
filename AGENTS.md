@@ -97,4 +97,5 @@ npm run plan:test  # 오프라인 플랜 하네스 (API 키·비용 0)
 - [ ] PDF 컨테이너가 `position:absolute; left:0` 인가
 - [ ] 새 사용자노출 텍스트에 en/ja/zh 가 다 있고 ko 키도 있나
 - [ ] 모바일 수정이 데스크톱 그리드를 안 깨뜨리나
+- [ ] 투어 코스를 만들거나 고쳤으면 들르는 곳마다 쉬는 날·시각·입장료·예약 제한을 공식 안내로 확인했나(`CLAUDE.md` "투어 코스"), 쉬는 날을 `api/_shared/closed-days.js` 에 넣었나
 - [ ] `npm run build` 를 실제로 돌렸나 (`check:types`·`verify:all`의 빌드 결과도 확인 가능)
