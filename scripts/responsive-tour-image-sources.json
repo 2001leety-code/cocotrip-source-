@@ -19,5 +19,9 @@
   { "source": "/city-thumbs/jeju.jpg", "name": "jeju-city" },
   { "source": "/city-thumbs/gyeongju.jpg", "name": "gyeongju-city" },
   { "source": "/city-thumbs/gangneung.jpg", "name": "gangneung-city" },
+  { "source": "/city-thumbs/seoul-landmark.jpg", "name": "seoul-landmark" },
+  { "source": "/city-thumbs/busan-landmark.jpg", "name": "busan-landmark" },
+  { "source": "/city-thumbs/jeju-landmark.jpg", "name": "jeju-landmark" },
+  { "source": "/city-thumbs/gyeongju-landmark.jpg", "name": "gyeongju-landmark" },
   { "source": "/icons/icon-192.png", "name": "cocotrip-mark", "widths": [32, 64, 96] }
 ]

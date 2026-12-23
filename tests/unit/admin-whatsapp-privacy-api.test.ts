@@ -53,6 +53,14 @@ describe('privacy controls authorize, validate, then access pinned storage', () 
     expect(result).toMatchObject({ status, body: { ok: false, error: 'ADMIN_REQUIRED' } });
     expect(dependencies.init).not.toHaveBeenCalled(); expect(JSON.stringify(result)).not.toContain(SECRET);
   });
+  it('lists and excludes a username-only guest by user ID', async () => {
+    const userId = 'KR.13491208655302741918';
+    const path = `whatsapp_inbox_sessions/${sessionDocId(ACCOUNT, userId)}`;
+    const fake = db({ [path]: active({ sender: userId }) }); dependencies.init.mockReturnValue(fake);
+    expect((await request()).body.data.sessions).toMatchObject([{ sender: userId, status: 'active' }]);
+    expect((await request('POST', { action: 'block', sender: userId })).status).toBe(200);
+    expect(fake.__dump()[path]).toMatchObject({ sender: userId, status: 'blocked' });
+  });
   it('allows exclusions before receiving is switched on', async () => {
     const fake = db(); dependencies.init.mockReturnValue(fake);
     expect(readWhatsAppPrivacyScope(ENV)).toMatchObject({ ready: true, enabled: false });

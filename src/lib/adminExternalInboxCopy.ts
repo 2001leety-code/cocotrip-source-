@@ -32,6 +32,7 @@ export const adminExternalInboxCopy = {
     draftDiscardConfirm: "작성 중인 답장을 버리고 이동할까요?",
     noSubject: "제목 없음",
     noSender: "발신자 확인 필요",
+    usernameSender: "사용자 이름 손님",
     previous: "이전 문의",
     next: "다음 문의",
     range: (start: number, end: number, count: number) =>
@@ -126,6 +127,7 @@ export const adminExternalInboxCopy = {
     draftDiscardConfirm: "Discard the reply you are writing and move on?",
     noSubject: "No subject",
     noSender: "Sender unavailable",
+    usernameSender: "Username guest",
     previous: "Previous inquiries",
     next: "Next inquiries",
     range: (start: number, end: number, count: number) =>
@@ -218,6 +220,7 @@ export const adminExternalInboxCopy = {
     draftDiscardConfirm: "作成中の返信を破棄して移動しますか？",
     noSubject: "件名なし",
     noSender: "送信者の確認が必要",
+    usernameSender: "ユーザー名のお客様",
     previous: "前のお問い合わせ",
     next: "次のお問い合わせ",
     range: (start: number, end: number, count: number) =>
@@ -309,6 +312,7 @@ export const adminExternalInboxCopy = {
     draftDiscardConfirm: "放弃正在编写的回复并离开？",
     noSubject: "无主题",
     noSender: "需要确认发件人",
+    usernameSender: "用户名客人",
     previous: "上一页咨询",
     next: "下一页咨询",
     range: (start: number, end: number, count: number) =>

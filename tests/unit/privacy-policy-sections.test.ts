@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { LINK_PLACES_OPEN_DATE, PREVIOUS_PRIVACY, PREVIOUS_VERSIONS, PRIVACY_EFFECTIVE_DATE, formatPolicyDate, isRevisionPending } from '../../src/pages/privacyVersions';
 import { LINK_PLACES_OPEN_DATE as SERVER_LINK_PLACES_OPEN_DATE } from '../../api/link-places.js';
 import { VISIT_COUNT_START } from '../../src/lib/visitCount';
+import { USERNAME_SENDERS_OPEN_DATE } from '../../api/_shared/whatsapp-inbox.js';
 import { PRIVACY_20261130 } from '../../src/pages/privacy20261130';
 import { PRIVACY_20261217 } from '../../src/pages/privacy20261217';
 
@@ -289,6 +290,12 @@ describe('privacy policy articles', () => {
   // '2026-12-27' here then, and leave VISIT_COUNT_START alone.
   it('visit counting starts on the day the revision that covers it takes effect', () => {
     expect(VISIT_COUNT_START).toBe(PRIVACY_EFFECTIVE_DATE);
+  });
+
+  // Same rule for guests who use a WhatsApp username: their user ID is stored only once the policy names it. At the next
+  // revision write '2026-12-27' here too, and leave USERNAME_SENDERS_OPEN_DATE alone.
+  it('WhatsApp guests without a phone number are received on the day the revision that names the user ID takes effect', () => {
+    expect(USERNAME_SENDERS_OPEN_DATE).toBe(PRIVACY_EFFECTIVE_DATE);
   });
 
   // Facts: src/lib/visitCount.ts (no storage, names only, dismissed/revoked = off, European time zone = only after consent).
