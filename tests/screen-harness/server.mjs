@@ -16,7 +16,7 @@ globalThis.fetch = async (input, init = {}) => {
   log.push({ out: `${m} ${u.origin}${u.pathname}` });
   if (/paypal\.com$/.test(u.hostname)) {
     if (u.pathname === '/v1/oauth2/token') return J({ access_token: 'fake' });
-    if (u.pathname === '/v2/checkout/orders' && m === 'POST') { const b = JSON.parse(init.body); const id = `FAKEORDER${String(Date.now()).slice(-6)}${++n}`; orders.set(id, { id, status: 'CREATED', purchase_units: b.purchase_units }); return J({ id, status: 'CREATED' }, 201); }
+    if (u.pathname === '/v2/checkout/orders' && m === 'POST') { if (mode.order === 'fail') return J({ message: 'harness: order refused' }, 500); const b = JSON.parse(init.body); const id = `FAKEORDER${String(Date.now()).slice(-6)}${++n}`; orders.set(id, { id, status: 'CREATED', purchase_units: b.purchase_units }); return J({ id, status: 'CREATED' }, 201); }
     let x = /orders\/([^/]+)(\/capture)?$/.exec(u.pathname);
     if (x) { const o = orders.get(x[1]); if (!o) return J({ name: 'RESOURCE_NOT_FOUND' }, 404);
       if (x[2]) { o.status = 'COMPLETED'; o.payer = { email_address: mode.payerEmail || 'Alice@Example.test', name: { given_name: 'Test', surname: 'Guest' }, payer_id: 'P1' }; o.purchase_units[0].payments = { captures: [{ id: `CAP${o.id}`, status: mode.capture, amount: o.purchase_units[0].amount, seller_receivable_breakdown: {}, create_time: new Date().toISOString() }] }; }
@@ -66,7 +66,7 @@ const server = await vite.createServer({
       req.query = Object.fromEntries(url.searchParams);
       if (a[1] === 'charter-plan-perk') { if (mode.perk === 'slow') await new Promise((r) => setTimeout(r, 4000)); if (mode.perk === 'fail') { res.statusCode = 500; return res.end('{"ok":false}'); } }
       res.on('finish', () => log.push({ api: a[1], method: req.method, status: res.statusCode }));
-      if (a[1] === 'ai-planner-quick') { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ ok: true, data: QUICK })); }
+      if (a[1] === 'ai-planner-quick') { res.setHeader('Content-Type', 'application/json'); const H = { ko: '| 시간 | 명소 | 교통 | 팁 |', en: '| Time | Spot | Transit | Insider Tip |', ja: '| 時間 | スポット | 交通 | ヒント |', zh: '| 时间 | 地点 | 交通 | 贴士 |' }; return res.end(JSON.stringify({ ok: true, data: { ...QUICK, day1MarkdownTable: QUICK.day1MarkdownTable.replace(H.ko, H[req.body.language] || H.ko) } })); }
       if (a[1] === 'ai-planner-full') { log.push({ PLAN_REQUEST: { ...req.body, input: undefined }, auth: !!req.headers.authorization }); res.statusCode = 503; res.setHeader('Content-Type', 'application/json'); return res.end('{"ok":false,"error":"harness: plan maker is off","code":"HARNESS"}'); }
       const file = `${ROOT}/api/${a[1]}.js`;
       if (!fs.existsSync(file)) { res.statusCode = 404; return res.end('{"ok":false,"error":"no such api in harness"}'); }
