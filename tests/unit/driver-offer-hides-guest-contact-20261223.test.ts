@@ -26,6 +26,7 @@ import { acceptedBookingLines, sendDispatchToDriver } from '../../api/_shared/di
 import { buildCharterCartItem } from '../../src/components/charter/charterCartItem';
 import { charterGuestMemo } from '../../src/components/charter/charterGuestMemo';
 import { INITIAL_WIZARD_STATE, type WizardState } from '../../src/components/charter/types';
+import { RETURN, ROUND, vanBooking } from './helpers/concert-van-fixture';
 
 const { handleDispatchCommand } = await import('../../api/telegram-webhook-admin.js');
 const { handleAccept } = await import('../../api/telegram-webhook-driver.js');
@@ -90,6 +91,13 @@ describe('수락 전 메모', () => {
     expect(memoForDriverOffer('Tour: Fixture Hotel | 2 pax | EN driver')).toBe('2 pax | EN driver');
   });
 
+  it('편명 칸에 적은 금액·전화번호는 편명으로 읽지 않고, 두 편은 어떤 기호로 나눠도 보인다', () => {
+    for (const typed of ['300000', '1248000', '010 1234', 'KRW 3000', 'USD300', 'usd 90', '300, 4000']) expect(memoForDriverOffer(`Flight: ${typed}`), typed).toBe('');
+    for (const typed of ['ZZ001', '7C 0101', 'KE5760, OZ521', 'KE5760、OZ521', 'KE085 / 7C101', 'KE085 OZ521', 'KAL085A']) expect(memoForDriverOffer(`Flight: ${typed}`), typed).toBe(`Flight: ${typed}`);
+    expect(memoForDriverOffer('Flight arrives: 09:15 (entered before the flight number changed)')).toBe('Flight arrives: 09:15 (entered before the flight number changed)');
+    expect(memoForDriverOffer('Flight arrives: 09:15 (call +82 1000000000)')).not.toMatch(PRIVATE);
+  });
+
   it('메모가 없으면 빈 글', () => {
     expect(memoForDriverOffer(undefined)).toBe('');
   });
@@ -131,6 +139,29 @@ describe('배차 요청 글 두 곳', () => {
     expect(text).toContain('Flight: ZZ001');
     expect(text).not.toMatch(PRIVATE);
     expect((await db.collection('bookings').doc('ORD1').get()).data()!.memo).toBe(MEMO);
+  });
+});
+
+describe('수락 전 글에 호텔·연락처·결제 금액이 없다', () => {
+  const PAID = { amountKRW: 987654, amountUSD: 712.34, priceKRW: 987654, priceUSD: 712.34, totalKRW: 987654, customerPhone: '+82 1000000000', customerEmail: 'guest@example.test', customerName: 'FIXTURE GUEST', hotelAddress: 'Fixture Hotel' };
+  const PAY = /987,?654|712\.34|guest@example/;
+  it.each([
+    ['일반 예약', { ...BOOKING, ...PAID, memo: `${MEMO} | Paid: KRW 987654 | $712.34` }],
+    ['집합 장소 투어', { ...PAID, productType: 'tour_seoul_night', tourDate: '2099-03-04', paxCount: 2, pickupLocation: 'Fixture Hotel', memo: 'Tour: X | 2 pax | EN driver | Pickup: Fixture Hotel | Phone: +82 1000000000 | Notes: paid 987654' }],
+    ['공연 밴 귀가', { ...vanBooking(RETURN), ...PAID, dropoffLocation: 'Fixture Hotel (서울특별시 마포구)', memo: 'Phone: +82 1000000000' }],
+    ['공연 밴 왕복', { ...vanBooking(ROUND), ...PAID, pickupLocation: 'Fixture Hotel (서울특별시 마포구)', memo: 'Phone: +82 1000000000' }],
+    ['공연 정보가 없는 공연 밴', { ...vanBooking(RETURN), ...PAID, concertVan: null, pickupLocation: 'Fixture Hotel', dropoffLocation: 'Fixture Hotel' }],
+    ['봇 빠른 등록', { ...PAID, productType: 'charter_airport', tourDate: '2099-03-04', paxCount: 2, pickupLocation: 'Fixture Hotel', memo: null }],
+  ])('%s: 자동 배차와 수동 배차 모두', async (_kind, booking) => {
+    db = createFakeFirestore({ 'bookings/ORD1': booking, 'drivers/42': { name: '기사', active: true } });
+    await sendDispatchToDriver({ orderID: 'ORD1', booking, driverChatId: '42', driver: { name: '기사', active: true }, driverBotToken: 'tkn' });
+    await handleDispatchCommand('admin-token', { chatId: 1, args: ['ORD1', '42'] });
+    expect(sentTexts('sendMessage')).toHaveLength(2);
+    for (const text of sentTexts('sendMessage')) {
+      expect(text).toContain('새 배차 요청');
+      expect(text).not.toMatch(PRIVATE);
+      expect(text).not.toMatch(PAY);
+    }
   });
 });
 
@@ -184,9 +215,20 @@ describe('수락한 기사의 글', () => {
     expect(sentTexts('sendMessage')[0]).toContain('Phone: +82 1000000000');
   });
 
-  it('예약 문서가 아직 없으면 운영자에게 물으라고 적는다', async () => {
+  it('예약 문서가 없으면 수락되지 않는다', async () => {
     await accept(null);
-    expect(sentTexts('editMessageText')[0]).toContain('손님 정보와 연락처는 운영자에게 확인해 주세요.');
+    expect(sentTexts('editMessageText')).toEqual([]);
+    expect(sentTexts('answerCallbackQuery')[0]).toContain('예약을 찾을 수 없습니다');
+    expect((await db.collection('bookings').doc('ORD1').get()).exists).toBe(false);
+  });
+
+  it('요청 글이 아주 길어도 텔레그램 한 통(4096자)을 넘지 않고 연락처가 남는다', async () => {
+    await accept({ ...BOOKING, memo: `${MEMO} ${'😀긴 글 '.repeat(2000)}` });
+    const [text] = sentTexts('editMessageText');
+    expect(text.length).toBeLessThan(4096);
+    expect(text).toContain('Phone: +82 1000000000');
+    expect(text).toContain('나머지는 운영자에게 확인해 주세요');
+    expect(text.isWellFormed ? text.isWellFormed() : true).toBe(true);
   });
 
   it('손님 글의 꺾쇠는 바꿔 적는다', async () => {

@@ -13,7 +13,7 @@ import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { hhmm } from '../../../api/_shared/pickup-time.js';
 import { charterAddOnMemo, deriveNightFromPickup } from '@/lib/charterExtras';
 import { cartAirportDetails, cartPickupText } from '../../../api/_shared/cart-ride-details.js';
-import { charterAddressMemo, charterArrivalMemo, charterMessengerMemo, charterMultiDayMemo } from './charterGuestMemo';
+import { charterAddressMemo, charterArrivalMemo, charterFlightMemo, charterMessengerMemo, charterMultiDayMemo } from './charterGuestMemo';
 
 export interface CharterCartItem {
   id: string;
@@ -78,7 +78,7 @@ export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayme
     ...charterMultiDayMemo(state),
     airport?.terminal ? `Terminal: ${airport.terminal}` : '',
     charterAddOnMemo(state.options),
-    isAirport && state.airport?.flightNumber ? `Flight: ${state.airport.flightNumber}` : '',
+    isAirport ? charterFlightMemo(state) : '',
     charterArrivalMemo(state),
     state.customerName ? `Name: ${state.customerName}` : '',
     state.customerPhone ? `Phone: ${state.customerPhone}` : '',

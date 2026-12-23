@@ -14,7 +14,7 @@ import type { WizardState } from './types';
  */
 const GUEST_DETAILS: ReadonlySet<string> = new Set([
   'customerName', 'customerLastName', 'customerFirstName', 'customerPhone', 'customerEmail', 'customerMessenger',
-  'meetingPlace', 'lodgingCustom', 'notes', 'flightArrivalTime',
+  'meetingPlace', 'lodgingCustom', 'notes', 'flightArrivalTime', 'flightArrivalFor',
 ]);
 
 /** 저장본에서 손님 정보를 뺀다. 공항은 터미널·짐만 남긴다(편명과 그 조회 결과는 손님 것). */
@@ -45,6 +45,8 @@ export function charterDraft(state: WizardState, manualKm: number | null, step: 
   // 경유지는 도시 간 이동·여러 날에만 쓴다. 다른 서비스로 바꾸고 남은 값은 다시 넣을 것이 없다.
   const askStops = (stopsRemoved || (!!kept.waypoints && kept.waypoints.length > 0)) && (kept.service === 'transfer' || kept.service === 'multi_day');
   if (typedOrigin) delete kept.origin;
+  // 옛 저장본의 직접 적은 숙소: 글은 손님 정보라 빠지고 화면에 그 단추도 없다 → 고르지 않은 것으로 두어 5단계에서 다시 묻는다.
+  if (kept.lodgingLocation === 'custom') delete kept.lodgingLocation;
   if (typedDest) delete kept.destinationKey;
   for (const k of [...TYPED_ORIGIN, ...TYPED_DEST, 'destinationCustomMatched', 'waypoints'] as const) delete kept[k];
   return {

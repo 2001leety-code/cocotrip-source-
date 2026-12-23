@@ -149,11 +149,13 @@ export const memoWithoutPickup = (memo) => String(memo || '').split(' | ').filte
 // 알 수 없어 **운행에 필요한 정해진 꼴만** 남긴다 — 새 조각은 여기 넣기 전에는 나가지 않는다. 저장된 메모·운영자 화면·시트는 그대로이고,
 // 수락한 기사 한 명은 수락 뒤 글에서 전체 메모를 받는다(dispatch-helpers.js acceptedBookingLines). 2026-12-23
 // 조각 꼴은 TourBookingDialog fullMemo · charterGuestMemo · charterCartItem · 예약 처리기의 공항 줄이 쓰는 것과 같아야 한다(시험이 잠금).
-const FLIGHT = '[A-Z0-9]{2,3}[ -]?\\d{1,4}[A-Z]?';
+// 편명의 항공사 코드에는 글자가 있다 — 숫자만 적힌 것(금액·전화번호)과 통화 이름은 편명이 아니다. 두 편을 나누는 기호는 src/lib/sameFlight.ts 처럼 넓게 받는다.
+const FLIGHT = '(?!(?:KRW|USD|JPY|CNY|EUR|TWD|HKD)[ -]?\\d)(?:[A-Z]{3}|[A-Z][A-Z0-9]|[0-9][A-Z])[ -]?\\d{1,4}[A-Z]?';
 const OFFER_PARTS = [
   /^\d{1,3} pax$/, /^(EN|KO|JA|ZH)(\/[A-Z]{2})* driver$/, /^Vehicle: (staria|staria_9|sprinter|bus|vip)$/, /^(Date|Last day): \d{4}-\d{2}-\d{2}$/,
-  /^Stay: (Seoul|at the destination|back to Seoul every day)$/, /^Terminal: T[12]$/, /^(Flight arrives|Time): \d{2}:\d{2}$/,
-  new RegExp(`^Flight: ${FLIGHT}( ?[/,&] ?${FLIGHT})*$`, 'i'), /^Luggage:( [SML]\d{1,2})+$/,
+  /^Stay: (Seoul|at the destination|back to Seoul every day)$/, /^Terminal: T[12]$/, /^Time: \d{2}:\d{2}$/,
+  /^Flight arrives: \d{2}:\d{2}( \(entered before the flight number changed\))?$/,
+  new RegExp(`^Flight: ${FLIGHT}([ /,&+;·、，]{1,3}${FLIGHT})*$`, 'i'), /^Luggage:( [SML]\d{1,2})+$/,
   /^Add-ons: [a-z0-9_]+(, [a-z0-9_]+)*$/, /^Hanbok: \d{1,3} pax$/, /^Slot: [\w-]+ @ \d{2}:\d{2}$/,
   new RegExp(`^✈ (터미널 T[12]|편명 ${FLIGHT}|수하물 \\d{1,2}개\\(S\\d{1,2}·M\\d{1,2}·L\\d{1,2}\\))( · (편명 ${FLIGHT}|수하물 \\d{1,2}개\\(S\\d{1,2}·M\\d{1,2}·L\\d{1,2}\\)))*$`, 'i'),
 ];

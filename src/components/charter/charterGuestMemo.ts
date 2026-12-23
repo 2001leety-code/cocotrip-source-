@@ -5,6 +5,7 @@
 //   어디에도 닿지 않았다. 메모는 알림·기사 배차 글·시트·관리자 화면이 모두 읽는 한 칸이라 여기에 남긴다.
 //   장바구니(charterCartItem.ts)도 같은 조각을 쓴다. 가격 키가 아니다.
 import type { WizardState } from './types';
+import { arrivalNeedsCheck } from '@/lib/sameFlight';
 import { cartPickupText } from '../../../api/_shared/cart-ride-details.js';
 
 /** 손님 글을 메모 한 조각에 담는다 — 조각을 나누는 ' | ' 와 줄바꿈이 새 조각을 만들지 못하게. */
@@ -33,16 +34,20 @@ export function charterMessengerMemo(state: WizardState): string {
   return id ? `Messenger: ${id}` : '';
 }
 
-/** 손님이 적은 비행기 도착 시각(HH:mm). 픽업 시각과 헷갈리지 않는 이름으로 남긴다. */
+/**
+ * 손님이 적은 비행기 도착 시각(HH:mm). 픽업 시각과 헷갈리지 않는 이름으로 남긴다.
+ * 시각을 적은 뒤 편명을 바꾸고 확인하지 않았으면 그렇다고 같이 적는다 — 운영자·기사가 옛 비행기의 시각을 믿지 않게(기사 글 목록 OFFER_PARTS 와 같은 글).
+ */
 export function charterArrivalMemo(state: WizardState): string {
-  if (state.service !== 'airport_transfer') return '';
-  return /^([01]\d|2[0-3]):[0-5]\d$/.test(state.flightArrivalTime || '') ? `Flight arrives: ${state.flightArrivalTime}` : '';
+  if (state.service !== 'airport_transfer' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(state.flightArrivalTime || '')) return '';
+  return `Flight arrives: ${state.flightArrivalTime}${arrivalNeedsCheck(state) ? ' (entered before the flight number changed)' : ''}`;
 }
 
 const LODGING: Record<string, string> = { seoul: 'Seoul', local: 'at the destination', daily_return: 'back to Seoul every day' };
 
-/** 손님이 적은 편명 그대로(두 편을 적으면 둘 다). */
-function charterFlightMemo(state: WizardState): string {
+/** 손님이 적은 편명 그대로(두 편을 적으면 둘 다). 아래 공항 칸의 12자 제한과 상관없이 공항 픽업이면 늘 남긴다. */
+export function charterFlightMemo(state: WizardState): string {
+  if (state.service !== 'airport_transfer') return '';
   const flight = piece(state.airport && state.airport.flightNumber, 60);
   return flight ? `Flight: ${flight}` : '';
 }
@@ -85,7 +90,7 @@ export function charterGuestMemo(state: WizardState): string {
     charterAddressMemo(state),
     ...charterMultiDayMemo(state),
     air && air.terminal ? `Terminal: ${air.terminal}` : '',
-    air ? charterFlightMemo(state) : '',
+    charterFlightMemo(state),
     charterArrivalMemo(state),
     luggage ? `Luggage: ${luggage}` : '',
   ].filter(Boolean).join(' | ');

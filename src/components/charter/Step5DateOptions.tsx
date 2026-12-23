@@ -142,7 +142,8 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
   const airport = state.airport ?? {};
   // 조회를 기다리는 동안 직접 고른 터미널과 변경한 짐은 직전 렌더 값으로 되돌리지 않는다.
   const latestAirport = useRef(state.airport);
-  useLayoutEffect(() => { latestAirport.current = state.airport; }, [state.airport]);
+  const latestDate = useRef(state.startDate);
+  useLayoutEffect(() => { latestAirport.current = state.airport; latestDate.current = state.startDate; }, [state.airport, state.startDate]);
   const patchAirport = (p: Partial<NonNullable<WizardState['airport']>>) =>
     patch({ airport: { ...latestAirport.current, ...p } });
 
@@ -153,10 +154,17 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
   const [flightErr, setFlightErr] = useState('');
   const apiLang = ({ ko: 'K', en: 'E', ja: 'J', zh: 'C' } as const)[language] || 'E';
   const arr = airport.arrival;
-  // 마지막으로 조회한 비행기와 그 결과. 편명을 고치는 중간 글자(KE085 → KE0 → KE85)에서는 결과를 감추고, 같은 비행기로 돌아오면 되돌린다.
-  const lookedUp = useRef({ flight: airport.flightNumber, arrival: airport.arrival });
+  // 마지막으로 조회한 비행기·날짜와 그 결과. 편명을 고치는 중간 글자(KE085 → KE0 → KE85)나 다른 날짜에서는 결과를 감추고, 같은 비행기·날짜로 돌아오면 되돌린다.
+  const lookedUp = useRef({ flight: airport.flightNumber, date: state.startDate, arrival: airport.arrival });
+  const arrivalFor = (flight?: string, date?: string) =>
+    ((date || '') === (lookedUp.current.date || '') && sameFlight(flight, lookedUp.current.flight) ? lookedUp.current.arrival : undefined);
+  const changeDate = (date: string) => {
+    const arrival = arrivalFor(airport.flightNumber, date);
+    setFlightErr('');
+    patch({ startDate: date, ...(arrival !== airport.arrival ? { airport: { ...latestAirport.current, arrival } } : {}) });
+  };
   const lookupFlight = async () => {
-    const fn = (airport.flightNumber ?? '').trim().toUpperCase().replace(/\s+/g, '');
+    const fn = (airport.flightNumber ?? '').normalize('NFKC').trim().toUpperCase().replace(/\s+/g, '');
     if (!fn) return;
     setFlightLoading(true);
     setFlightErr('');
@@ -168,14 +176,14 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
       const dateParam = state.startDate ? `&date=${encodeURIComponent(state.startDate)}` : '';
       const r = await fetch(`/api/flight-status?flightId=${encodeURIComponent(fn)}&lang=${apiLang}${dateParam}`);
       const j = await r.json().catch(() => null);
-      if (!sameFlight(latestAirport.current?.flightNumber, airport.flightNumber)) return;
+      if (!sameFlight(latestAirport.current?.flightNumber, airport.flightNumber) || latestDate.current !== state.startDate) return;
       if (r.ok && j && j.ok && j.found && j.flight) {
         const f = j.flight;
         const arrival = {
           scheduledTime: f.scheduledTime, estimatedTime: f.estimatedTime,
           gate: f.gate, origin: f.origin, status: f.status, lookedUp: true,
         };
-        lookedUp.current = { flight: airport.flightNumber, arrival };
+        lookedUp.current = { flight: airport.flightNumber, date: state.startDate, arrival };
         patchAirport({
           // 조회 결과가 불명확하면 선택하지 않은 상태도 그대로 둔다.
           ...(f.terminal === 'T1' || f.terminal === 'T2' ? { terminal: f.terminal } : {}),
@@ -266,7 +274,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
     if (d.email || previous?.email) next.customerEmail = d.email;
     if (d.meetingPlace || previous?.meetingPlace) next.meetingPlace = d.meetingPlace;
     if (isAirport) {
-      if (d.arrivalTime || previous?.arrivalTime) next.flightArrivalTime = d.arrivalTime;
+      if (d.arrivalTime || previous?.arrivalTime) { next.flightArrivalTime = d.arrivalTime; next.flightArrivalFor = d.arrivalTimeFor; }
       const lugTotal = d.lugSmall + d.lugMedium + d.lugLarge;
       // 첫 emit 은 저장된 편명(=폼 seed)과 비교 — 같은 편명 복원 시 arrival·terminal·luggage 보존.
       const flightInputChanged = previous
@@ -284,7 +292,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
           ...airport,
           ...(flightInputChanged ? { flightNumber: d.flightNo } : {}),
           // 편명이 바뀌면 이전 조회결과 무효화 (사용자가 다시 조회하도록). #1012 동작과 동일.
-          ...(flightChanged ? { arrival: sameFlight(d.flightNo, lookedUp.current.flight) ? lookedUp.current.arrival : undefined } : {}),
+          ...(flightChanged ? { arrival: arrivalFor(d.flightNo, state.startDate) } : {}),
           ...(luggageChanged
             ? { luggage: lugTotal > 0 ? { small: d.lugSmall, medium: d.lugMedium, large: d.lugLarge } : undefined }
             : {}),
@@ -303,7 +311,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
           <input type="date" min={minDate}
             aria-labelledby={startDateLabelId}
             value={state.startDate ?? ''}
-            onChange={e => patch({ startDate: e.target.value })}
+            onChange={e => changeDate(e.target.value)}
             className={inputCls}
             style={{ colorScheme: 'dark' }} />
         </div>
@@ -482,6 +490,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
           initialMessenger={state.customerMessenger}
           initialNotes={state.notes}
           initialArrivalTime={state.flightArrivalTime}
+          initialArrivalTimeFor={state.flightArrivalFor}
           initialLuggage={airport.luggage}
           // 2026-12-16: 수하물 → 차량 수 권장 안내를 캐리어 카운터 바로 아래로 옮김(모바일에서 ~1500px 위 옵션 칸에 떠 안 보이던 문제).
           luggageNoteSlot={isAirport ? (() => {

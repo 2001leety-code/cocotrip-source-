@@ -19,6 +19,7 @@ import { callBot, sendBotMessage, verifyWebhookSecret, parseUpdate } from './_sh
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { sweepExpiredDispatches } from './_shared/dispatch-sweep.js';
+import { dispatchRefusal, DISPATCH_REFUSAL_TEXT } from './_shared/dispatch-eligibility.js';
 import { notify } from './_shared/notify.js';
 import { escapeTelegram as esc } from './_shared/escape.js';
 import { acceptedBookingLines, DISPATCH_RETENTION_NOTICE } from './_shared/dispatch-helpers.js';
@@ -227,7 +228,7 @@ async function handleCallback(botToken, p) {
   if (dispatch.status !== 'sent') {
     await callBot(botToken, 'answerCallbackQuery', {
       callback_query_id: p.callbackId,
-      text: `이미 ${dispatch.status === 'accepted' ? '수락' : '거절'}됨`,
+      text: dispatch.status === 'accepted' ? '이미 수락됨' : dispatch.status === 'rejected' ? '이미 거절됨' : DISPATCH_REFUSAL_TEXT.EXPIRED,
     });
     return;
   }
@@ -255,6 +256,7 @@ export async function handleAccept(botToken, p, dispatchRef, dispatch, orderID) 
   //   통과 → bookings.dispatchedDriverId last-write-wins = 한 예약에 기사 2명 배정.
   //   트랜잭션으로 단 1명만 'sent'→'accepted' 통과 (first-to-accept wins 보장).
   let details = []; // 수락한 기사만 보는 날짜·장소·연락처 — 수락 전 글에는 연락처와 정확한 주소가 없다
+  let refusal = ''; // 수락할 수 없는 까닭(취소·환불·만료·예약 없음)
   let van = []; // 공연 전용 밴: 수락한 뒤에도 공연장·탑승 안내가 기사 글에 남아야 한다
   try {
     await db.runTransaction(async (tx) => {
@@ -267,16 +269,22 @@ export async function handleAccept(botToken, p, dispatchRef, dispatch, orderID) 
       if (bookingSnap.exists && bookingSnap.data().dispatchStatus === 'accepted') {
         throw new Error('ALREADY_TAKEN');
       }
-      van = bookingSnap.exists ? concertVanDriverLines(bookingSnap.data()) : [];
-      details = bookingSnap.exists ? acceptedBookingLines(bookingSnap.data()) : [];
+      // 배차 글을 보낸 뒤에 손님이 취소·환불했거나 10분이 지났을 수 있다 → 수락하는 순간의 값으로 다시 본다(2026-12-23).
+      refusal = dispatchRefusal(freshDispatch.data(), bookingSnap.exists ? bookingSnap.data() : null);
+      if (refusal) {
+        // 예약 문서를 못 찾은 것은 결제 직후 저장이 늦은 것일 수 있어 요청을 닫지 않는다 — 다시 누르면 된다.
+        if (refusal !== 'NO_BOOKING') tx.update(dispatchRef, { status: 'expired', closedReason: refusal, respondedAt: FieldValue.serverTimestamp() });
+        return;
+      }
+      van = concertVanDriverLines(bookingSnap.data());
+      details = acceptedBookingLines(bookingSnap.data());
       // 1. dispatch_messages 상태 갱신
       tx.update(dispatchRef, {
         status: 'accepted',
         respondedAt: FieldValue.serverTimestamp(),
       });
       // 2. bookings 에 기사 배정 확정 (2026-05-04 C2: dispatchStatus/dispatchedDriverId).
-      //    set(merge): capture 직후 broadcast 가 매우 빠르면 bookings 문서가 아직 없을 수
-      //    있음 → tx.update 는 NOT_FOUND throw 로 정상 첫 수락을 막는다. merge 로 미존재도 안전.
+      //    문서가 없으면 위에서 막았다 — 없는 예약을 기사 이름만 든 문서로 만들지 않는다.
       tx.set(bookingRef, {
         driver: dispatch.driverName,
         driverChatId: dispatch.driverChatId,
@@ -296,6 +304,10 @@ export async function handleAccept(botToken, p, dispatchRef, dispatch, orderID) 
       return;
     }
     throw e;
+  }
+  if (refusal) {
+    await refuseAccept(botToken, p, dispatch, orderID, refusal);
+    return;
   }
 
   // 3. claim 성공 후에만 부수효과 (트랜잭션 밖 — 재실행 시 텔레그램 중복 발송 방지).
@@ -336,6 +348,34 @@ export async function handleAccept(botToken, p, dispatchRef, dispatch, orderID) 
   // 4. 어드민에게 알림 — dispatch 채널로 라우팅
   try {
     await notify('dispatch', `✓ 배차 수락\n${esc(orderID)} → ${esc(dispatch.driverName)}`);
+  } catch (err) {
+    console.warn('[driver-webhook] dispatch notify 실패:', err.message);
+  }
+}
+
+/** 수락할 수 없는 배차: 까닭을 알리고, 닫힌 요청이면 글에서 예약 정보와 단추를 지운다. 배차가 필요한 만료만 운영자에게 알린다. */
+async function refuseAccept(botToken, p, dispatch, orderID, refusal) {
+  await callBot(botToken, 'answerCallbackQuery', {
+    callback_query_id: p.callbackId,
+    text: DISPATCH_REFUSAL_TEXT[refusal],
+    show_alert: true,
+  });
+  if (refusal === 'NO_BOOKING') return;
+  if (dispatch.telegramMessageId) {
+    try {
+      await callBot(botToken, 'editMessageText', {
+        chat_id: p.chatId,
+        message_id: dispatch.telegramMessageId,
+        text: `<b>${DISPATCH_REFUSAL_TEXT[refusal]}</b>\n예약번호: <code>${esc(orderID)}</code>\n\n운행하지 않습니다. 고객 정보는 파기되었습니다.`,
+        parse_mode: 'HTML',
+      });
+    } catch (err) {
+      console.warn('[driver-webhook] editMessageText 실패 (무시):', err.message);
+    }
+  }
+  if (refusal !== 'EXPIRED') return;
+  try {
+    await notify('dispatch', `⏰ 배차 만료\n${esc(orderID)} ← ${esc(dispatch.driverName)}\n10분이 지난 뒤 수락을 눌러 받지 않았습니다. 재배차 필요.`, { ownerAlert: 'driver_unassigned' });
   } catch (err) {
     console.warn('[driver-webhook] dispatch notify 실패:', err.message);
   }

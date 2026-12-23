@@ -76,7 +76,7 @@ vi.mock('../../src/components/charter/Step5DateOptions', () => ({
       <button
         type="button"
         onClick={() => patch({
-          customerName: 'Fixture Guest', customerPhone: '+821012345678', customerEmail: 'guest@example.test', meetingPlace: 'Fixture Hotel',
+          customerName: 'Fixture Guest', customerLastName: 'Fixture', customerFirstName: 'Guest', customerPhone: '+821012345678', customerEmail: 'guest@example.test', meetingPlace: 'Fixture Hotel',
         })}
       >
         Fill contact

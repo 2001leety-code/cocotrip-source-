@@ -4,6 +4,10 @@ import { isValidInternationalPhone } from '@/lib/phone-validation';
 import { cleanContactEmail } from '../../../api/_shared/booking-contact.js';
 import type { WizardState } from './types';
 
+/** 화면의 영문 성·이름 두 칸이 모두 찼는가. 가입 프로필의 합친 이름(customerName)만으로는 두 칸이 비어 예약자 이름이 빈 채로 간다. */
+export const charterHasGuestName = (state: WizardState): boolean =>
+  !!(state.customerLastName || '').trim() && !!(state.customerFirstName || '').trim();
+
 export type Step5Field = 'date' | 'time' | 'terminal' | 'returnDate' | 'lodging' | 'name' | 'phone' | 'email' | 'address' | 'terms';
 
 type Lang = 'ko' | 'en' | 'ja' | 'zh';
@@ -37,7 +41,7 @@ export function charterStep5Missing(state: WizardState, termsAgreed: boolean): S
     ['returnDate', multi && (!state.endDate || (!!state.startDate && state.endDate < state.startDate))],
     ['lodging', multi && !state.lodgingLocation],
     ['terminal', airport && state.origin === 'ICN' && !(state.airport && state.airport.terminal)],
-    ['name', (state.customerName || '').trim().length < 2],
+    ['name', !charterHasGuestName(state)],
     ['phone', !isValidInternationalPhone(state.customerPhone || '')],
     ['email', !cleanContactEmail(state.customerEmail)],
     ['address', !(state.meetingPlace || '').trim()],

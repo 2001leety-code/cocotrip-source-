@@ -16,7 +16,7 @@ import { INITIAL_WIZARD_STATE, type WizardState } from '../../src/components/cha
 const AIRPORT: WizardState = {
   ...INITIAL_WIZARD_STATE,
   origin: 'ICN', service: 'airport_transfer', destinationKey: 'seoul-central', startDate: '2099-03-04', pickupTime: '10:30',
-  customerName: 'FIXTURE GUEST', customerPhone: '+82 1000000000', customerMessenger: 'WhatsApp: fixture_id', customerEmail: 'guest@example.test',
+  customerName: 'FIXTURE GUEST', customerLastName: 'FIXTURE', customerFirstName: 'GUEST', customerPhone: '+82 1000000000', customerMessenger: 'WhatsApp: fixture_id', customerEmail: 'guest@example.test',
   meetingPlace: 'Fixture Hotel & Suites (1 Fixture-ro)', flightArrivalTime: '09:15',
   airport: { terminal: 'T1', flightNumber: 'ZZ001', luggage: { small: 1, medium: 0, large: 2 } },
 };
@@ -63,6 +63,23 @@ describe('바로 결제 예약 메모', () => {
     const state = { ...AIRPORT, airport: { terminal: 'T1' as const, flightNumber: 'ZZ001 / ZZ1002 connecting' } };
     expect(charterGuestMemo(state)).toContain(' | Flight: ZZ001 / ZZ1002 connecting | ');
     expect(charterAirportDetails(state)).toEqual({ terminal: 'T1' });
+  });
+
+  it.each(['ICN', 'GMP', 'PUS', 'CJU', 'TAE'])('%s: 두 편을 적고 짐·터미널이 없어도 편명이 메모에 남는다', (origin) => {
+    for (const flightNumber of ['KE5760, OZ521', 'KE5760、OZ521', 'ZZ001']) {
+      for (const luggage of [undefined, { small: 0, medium: 0, large: 0 }]) {
+        const state = { ...AIRPORT, origin, flightArrivalTime: '', airport: { flightNumber, luggage } };
+        expect(charterGuestMemo(state)).toContain(` | Flight: ${flightNumber}`);
+      }
+    }
+    // 공항 칸은 여전히 짧은 편명만
+    expect(charterAirportDetails({ ...AIRPORT, origin, airport: { flightNumber: 'KE5760, OZ521' } })).toBeUndefined();
+  });
+
+  it('도착 시각을 적은 뒤 다른 비행기로 바꾸고 확인하지 않았으면 메모가 그렇다고 알린다', () => {
+    const memo = (flightArrivalFor: string | undefined) => charterGuestMemo({ ...AIRPORT, flightArrivalFor });
+    expect(memo('ZZ002')).toContain(' | Flight: ZZ001 | Flight arrives: 09:15 (entered before the flight number changed) | ');
+    for (const same of ['ZZ001', 'zz 1', undefined, '']) expect(memo(same)).toContain(' | Flight arrives: 09:15 | ');
   });
 
   it('아주 긴 값: 칸마다 끝이 잘릴 뿐 뒤 조각이 사라지지 않는다', () => {
@@ -112,8 +129,19 @@ describe('장바구니 메모도 같은 조각', () => {
 describe('이어하기 저장본', () => {
   it('비행기 도착 시각도 남기지 않는다(같은 기기의 다음 손님에게 보인다)', () => {
     const kept = JSON.stringify(charterDraft(AIRPORT, null, 5).state);
+    expect(JSON.stringify(charterDraft({ ...AIRPORT, flightArrivalFor: 'ZZ777' }, null, 5))).not.toContain('ZZ777');
     expect(kept).not.toMatch(/09:15|ZZ001|Fixture|1000000000/);
     expect(kept).toContain('seoul-central');
+  });
+});
+
+describe('옛 저장본의 직접 적은 숙소', () => {
+  it('글이 빠지므로 숙소 위치를 다시 고르게 한다', () => {
+    const old = { ...MULTI, lodgingLocation: 'custom' as const, lodgingCustom: 'Fixture Hotel' };
+    const kept = charterDraft(old, null, 5).state;
+    expect(kept.lodgingLocation).toBeUndefined();
+    expect(charterStep5Missing({ ...MULTI, lodgingLocation: kept.lodgingLocation }, true)).toEqual(['lodging']);
+    expect(charterDraft(MULTI, null, 5).state.lodgingLocation).toBe('local');
   });
 });
 
@@ -127,6 +155,9 @@ describe('5단계 빠진 칸 안내', () => {
 
   it('하나만 비우면 그 칸만', () => {
     expect(charterStep5Missing({ ...AIRPORT, meetingPlace: '  ' }, true)).toEqual(['address']);
+    // 가입 프로필의 합친 이름만 있고 화면의 성·이름 칸은 빈 경우
+    expect(charterStep5Missing({ ...AIRPORT, customerLastName: undefined, customerFirstName: undefined }, true)).toEqual(['name']);
+    expect(charterStep5Missing({ ...AIRPORT, customerFirstName: ' ' }, true)).toEqual(['name']);
     // 단추(CharterWizard)와 같은 잣대 — 모양이 틀린 이메일이면 단추만 막히고 이유가 안 보이면 안 된다.
     expect(charterStep5Missing({ ...AIRPORT, customerEmail: 'guest@' }, true)).toEqual(['email']);
     expect(charterStep5Missing({ ...MULTI, endDate: '2099-03-01' }, true)).toEqual(['returnDate']);

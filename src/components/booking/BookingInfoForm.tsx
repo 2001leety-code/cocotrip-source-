@@ -10,7 +10,7 @@
 //   externalArrivalTime prop - 호출처(Step5DateOptions)가 /api/flight-status 조회 결과를 전달하면
 //     arrivalTime 입력에 자동 채움(HH:mm 형식). 사용자가 직접 수정 시 input 을 덮어쓰지 않음(isTouched guard).
 import { useEffect, useId, useLayoutEffect, useState } from 'react';
-import { sameFlight } from '@/lib/sameFlight';
+import { arrivalNeedsCheck, hasFlightNumber } from '@/lib/sameFlight';
 import { Link } from 'react-router-dom';
 import { DEFAULT_DIAL_BY_LANG, parsePhoneValue, normalizeNationalNumber, composePhoneValue, type DialLang } from '@/lib/country-dials';
 import { CountryDialPicker } from '@/components/booking/CountryDialPicker';
@@ -27,6 +27,7 @@ export interface BookingFormData {
   meetingPlace: string;
   flightNo: string;
   arrivalTime: string;
+  arrivalTimeFor: string; // 도착 시각을 적을 때의 편명(없으면 빈 글자)
   lugSmall: number;
   lugMedium: number;
   lugLarge: number;
@@ -106,6 +107,8 @@ export interface BookingInfoFormProps {
   /** 2026-12-23: 차터 Step6 → Step5 로 돌아올 때 요청 글·도착 시각이 빈 칸으로 보이던 것 복원(마운트 때 1회만 읽음). */
   initialNotes?: string;
   initialArrivalTime?: string;
+  /** 2026-12-23: 위 시각을 적을 때의 편명(onFieldsChange 의 arrivalTimeFor 를 돌려준다). 미제공이면 지금 편명의 시각으로 본다. */
+  initialArrivalTimeFor?: string;
   /** 차터 위저드 저장 형식 "<메신저 종류>: <id>" (예 "WhatsApp: id"). parseInitialMessenger 로 분해. */
   initialMessenger?: string;
   /** 2026-12-15: 재마운트 복원용 캐리어 수량(마운트 때 1회만 읽음). 차터 Step5 재진입 때 0 으로 보이던 버그.
@@ -164,6 +167,7 @@ const STR = {
     meetingPh: '예: L7 명동 바이 롯데호텔 (퇴계로 137)',
     flightNoPh: '예: KE5760, OZ521',
     flightNo: '항공편 편명', optional: '(선택)', arrivalTime: '도착 시간', localTime: '(현지)',
+    arrivalCheck: (was: string, now: string) => `이 도착 시간은 ${was} 편일 때 적은 것입니다. ${now} 편의 시간이 맞는지 확인해 주세요.`, arrivalOk: '이 시간이 맞습니다',
     luggage: '캐리어 (사이즈별 수량)', lugSmall: '소형 (기내반입)', lugMedium: '중형 (24인치)', lugLarge: '대형 (28인치+)',
     notes: '추가 요청사항', notesPh: '예: 유아 카시트 필요, 한국어 기사 선호, 특정 시간 픽업…',
     addonsSection: '부가 서비스', addonsSub: 'Optional add-ons',
@@ -205,6 +209,7 @@ const STR = {
     meetingPh: 'e.g. L7 Myeongdong by Lotte (137 Toegye-ro)',
     flightNoPh: 'e.g. KE5760, OZ521',
     flightNo: 'Flight number', optional: '(optional)', arrivalTime: 'Arrival time', localTime: '(local)',
+    arrivalCheck: (was: string, now: string) => `This arrival time was entered for ${was}. Please check that it is right for ${now}.`, arrivalOk: 'This time is right',
     luggage: 'Luggage (count by size)', lugSmall: 'Small (carry-on)', lugMedium: 'Medium (24")', lugLarge: 'Large (28"+)',
     notes: 'Special requests', notesPh: 'e.g. child seat needed, Korean-speaking driver, specific pickup time…',
     addonsSection: 'Optional add-ons', addonsSub: '',
@@ -246,6 +251,7 @@ const STR = {
     meetingPh: '例: L7明洞 バイ ロッテ（退渓路137）',
     flightNoPh: '例: KE5760、OZ521',
     flightNo: 'フライト便名', optional: '（任意）', arrivalTime: '到着時間', localTime: '（現地）',
+    arrivalCheck: (was: string, now: string) => `この到着時間は${was}便のときに入力されたものです。${now}便の時間として正しいかご確認ください。`, arrivalOk: 'この時間で合っています',
     luggage: 'スーツケース（サイズ別数量）', lugSmall: '小型（機内持込）', lugMedium: '中型（24インチ）', lugLarge: '大型（28インチ以上）',
     notes: '追加リクエスト', notesPh: '例: チャイルドシート必要、韓国語ドライバー希望、特定時間ピックアップ…',
     addonsSection: 'オプションサービス', addonsSub: 'Optional add-ons',
@@ -287,6 +293,7 @@ const STR = {
     meetingPh: '例: L7明洞乐天酒店（退溪路137）',
     flightNoPh: '例: KE5760、OZ521',
     flightNo: '航班号', optional: '（可选）', arrivalTime: '到达时间', localTime: '（当地）',
+    arrivalCheck: (was: string, now: string) => `此到达时间是按${was}航班填写的，请确认是否适用于${now}航班。`, arrivalOk: '时间无误',
     luggage: '行李箱（按尺寸数量）', lugSmall: '小型（登机箱）', lugMedium: '中型（24寸）', lugLarge: '大型（28寸以上）',
     notes: '其他要求', notesPh: '例: 需要儿童座椅、希望韩语司机、指定接送时间…',
     addonsSection: '附加服务', addonsSub: 'Optional add-ons',
@@ -355,6 +362,9 @@ function Counter({ label, value, onChange }: { label: string; value: number; onC
   );
 }
 
+/** 도착 시각과 함께 남길 편명 — 시각이나 운항 번호가 아직 없으면 빈 글자. */
+const flightFor = (time?: string, flight?: string) => (time && hasFlightNumber(flight) ? (flight || '').trim() : '');
+
 export function BookingInfoForm(props: BookingInfoFormProps) {
   const { isAirport, meetingLabel, baseStr, meetingStr, childSeatStr, totalStr, usdStr, ctaLabel } = props;
   const lang: DialLang = props.lang || 'ko';
@@ -383,6 +393,7 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
     ...parseInitialMessenger(props.initialMessenger),
     meetingPlace: props.initialMeetingPlace || '', flightNo: props.initialFlightNo !== undefined ? props.initialFlightNo : '',
     arrivalTime: props.initialArrivalTime || '',
+    arrivalTimeFor: props.initialArrivalTimeFor !== undefined ? props.initialArrivalTimeFor : flightFor(props.initialArrivalTime, props.initialFlightNo),
     lugSmall: seedLuggageCount(props.initialLuggage && props.initialLuggage.small),
     lugMedium: seedLuggageCount(props.initialLuggage && props.initialLuggage.medium),
     lugLarge: seedLuggageCount(props.initialLuggage && props.initialLuggage.large),
@@ -416,25 +427,25 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
   const [arrivalTimeTouched, setArrivalTimeTouched] = useState(
     () => !!props.initialArrivalTime && props.initialArrivalTime !== (props.externalArrivalTime || '').slice(0, 5),
   );
-  // 도착 시각이 어느 편명의 것인지. 편명을 다른 것으로 고치면 옛 비행기의 시각을 지운다(2026-12-23). 띄어쓰기·앞자리 0 처럼 적는 모양만 고친 것은 같은 비행기다.
-  //   편명보다 시각을 먼저 적은 손님의 값은 그대로 둔다(그때는 빈 글자).
-  const [arrivalTimeFlight, setArrivalTimeFlight] = useState(f.arrivalTime ? f.flightNo.trim() : '');
+  // 2026-12-23: 편명을 다른 비행기로 고쳐도 도착 시각은 지우지 않는다. 시각을 적을 때의 편명(arrivalTimeFor)을 같이 들고 있다가, 달라졌으면
+  //   아래에 확인해 달라고 보여 준다 — 편명을 적는 꼴은 끝이 없어, 지우면 같은 비행기의 시각이 지워지는 일이 거듭 나왔다.
+  const [flightFocused, setFlightFocused] = useState(false);
+  const arrivalUnchecked = arrivalNeedsCheck({ flightArrivalTime: f.arrivalTime, flightArrivalFor: f.arrivalTimeFor, airport: { flightNumber: f.flightNo } });
+  // 편명보다 시각을 먼저 적은 손님: 편명 칸을 나갈 때 그 편명의 시각으로 삼는다.
   const settleFlightNo = () => {
-    const flight = f.flightNo.trim();
-    if (!/\d/.test(flight)) return; // 비웠거나 항공사 코드만 적고 칸을 나간 것 — 숫자까지 적힐 때 견준다
-    if (f.arrivalTime && arrivalTimeFlight && !sameFlight(arrivalTimeFlight, flight)) {
-      set({ arrivalTime: '' });
-      setArrivalTimeTouched(false);
-      setArrivalTimeFlight('');
-    } else if (f.arrivalTime) setArrivalTimeFlight(flight);
+    setFlightFocused(false);
+    if (!f.arrivalTimeFor && flightFor(f.arrivalTime, f.flightNo)) set({ arrivalTimeFor: flightFor(f.arrivalTime, f.flightNo) });
   };
   const [previousExternalArrivalTime, setPreviousExternalArrivalTime] = useState<string | undefined | null>(null);
   if (previousExternalArrivalTime !== props.externalArrivalTime) {
     setPreviousExternalArrivalTime(props.externalArrivalTime);
-    if (props.externalArrivalTime && !arrivalTimeTouched) {
+    if (props.externalArrivalTime && (!arrivalTimeTouched || arrivalUnchecked)) {
       // "HH:MM:SS" → "HH:MM" 로 잘라 time input 호환 형식 확보.
       const t = props.externalArrivalTime.slice(0, 5);
-      if (/^\d{2}:\d{2}$/.test(t)) { set({ arrivalTime: t }); setArrivalTimeFlight(f.flightNo.trim()); }
+      if (/^\d{2}:\d{2}$/.test(t)) { set({ arrivalTime: t, arrivalTimeFor: flightFor(t, f.flightNo) }); setArrivalTimeTouched(false); }
+    } else if (!props.externalArrivalTime && previousExternalArrivalTime && !arrivalTimeTouched) {
+      // 조회 결과가 무효가 됐다(편명·날짜 변경) → 조회가 채운 시각도 함께 비운다. 손님이 적은 시각은 그대로 둔다.
+      set({ arrivalTime: '', arrivalTimeFor: '' });
     }
   }
 
@@ -689,7 +700,7 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12, marginBottom: 14 }}>
                 <div>
                   <label htmlFor={flightNoId} style={C.label}>{s.flightNo} <span style={C.opt}>{s.optional}</span></label>
-                  <input id={flightNoId} value={f.flightNo} onChange={(e) => set({ flightNo: e.target.value.toUpperCase() })} placeholder={s.flightNoPh} style={{ ...C.input, fontFamily: 'JetBrains Mono, monospace', letterSpacing: '.08em' }} onFocus={focusable} onBlur={(e) => { settleFlightNo(); blurable(e); }} />
+                  <input id={flightNoId} value={f.flightNo} onChange={(e) => set({ flightNo: e.target.value.toUpperCase() })} placeholder={s.flightNoPh} style={{ ...C.input, fontFamily: 'JetBrains Mono, monospace', letterSpacing: '.08em' }} onFocus={(e) => { setFlightFocused(true); focusable(e); }} onBlur={(e) => { settleFlightNo(); blurable(e); }} />
                 </div>
                 <div>
                   <label style={C.label}>{s.arrivalTime} <span style={C.opt}>{s.localTime}</span></label>
@@ -698,12 +709,21 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
                   <input
                     type="time"
                     value={f.arrivalTime}
-                    onChange={(e) => { setArrivalTimeTouched(true); setArrivalTimeFlight(e.target.value ? f.flightNo.trim() : ''); set({ arrivalTime: e.target.value }); }}
+                    onChange={(e) => { setArrivalTimeTouched(true); set({ arrivalTime: e.target.value, arrivalTimeFor: flightFor(e.target.value, f.flightNo) }); }}
                     style={{ ...C.input, colorScheme: 'dark' }}
                     onFocus={focusable}
                     onBlur={blurable}
                   />
                 </div>
+              </div>
+              {/* 편명을 고치는 중에는 띄우지 않는다. 낭독기가 읽도록 칸은 늘 두고 글만 바꾼다. */}
+              <div role="status">
+                {arrivalUnchecked && !flightFocused && (
+                  <div data-testid="booking-arrival-check" className="charter-funnel-note text-amber-300" style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 12, border: '1px solid rgba(252,211,77,0.4)', fontSize: 14, lineHeight: 1.5 }}>
+                    {s.arrivalCheck(f.arrivalTimeFor.toUpperCase(), f.flightNo.trim())}
+                    <button type="button" onClick={() => set({ arrivalTimeFor: flightFor(f.arrivalTime, f.flightNo) })} style={{ display: 'block', minHeight: 44, marginTop: 8, padding: '0 16px', borderRadius: 10, border: '1px solid rgba(252,211,77,0.5)', background: 'transparent', color: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>{s.arrivalOk}</button>
+                  </div>
+                )}
               </div>
               {/* 항공편 도착정보 자동조회 슬롯 (#1012 /api/flight-status — 호출처가 조회 버튼·결과 렌더). */}
               {props.flightLookupSlot && <div style={{ marginBottom: 14 }}>{props.flightLookupSlot}</div>}

@@ -23,6 +23,7 @@ import { charterEndDateSuffix } from './charterDateSummary';
 import { Step1Origin } from './Step1Origin';
 import { getWizardI18n, serviceModeLabel } from './wizard-i18n';
 import { isValidInternationalPhone } from '@/lib/phone-validation';
+import { charterHasGuestName } from './charterStep5Missing';
 import { cleanContactEmail } from '../../../api/_shared/booking-contact.js';
 import { resolveProductType } from './resolveProductType';
 import { isPastCutoff } from '@/lib/bookingCutoff';
@@ -345,7 +346,7 @@ export function CharterWizard({ initialState, onComplete, returning = null, lang
           state.startDate,
           state.pickupTime ?? state.startTime ?? '',
         )) return false;
-        if (!state.customerName || state.customerName.trim().length < 2) return false;
+        if (!charterHasGuestName(state)) return false;
         // 2026-06-07: 약한 ≥7자리 → 투어와 동일 형식검증(isValidInternationalPhone, 8~15자리).
         // 기사 배차 연락이 닿는 번호 보장 (오타·가짜번호 차단). 통합 예약정보 정책.
         if (!isValidInternationalPhone(state.customerPhone ?? '')) return false;

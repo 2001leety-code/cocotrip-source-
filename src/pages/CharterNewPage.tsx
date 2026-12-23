@@ -299,9 +299,15 @@ function PaymentPanel({
     if (!editing) return;
     if (editing.key === 'terminal') onPatchState({ airport: { ...(state.airport ?? {}), terminal: (v || undefined) as 'T1' | 'T2' | undefined } });
     else if (editing.key === 'flightNumber') {
-      // 다른 비행기로 고치면 옛 비행기의 시각과 조회 결과를 같이 지운다.
+      // 다른 비행기로 고치면 옛 조회 결과만 지운다. 도착 시각은 남기고, 메모에 확인이 필요하다고 적힌다(arrivalNeedsCheck).
       const same = sameFlight(v, state.airport?.flightNumber);
-      onPatchState({ airport: { ...(state.airport ?? {}), flightNumber: v, ...(same ? {} : { arrival: undefined }) }, ...(same ? {} : { flightArrivalTime: '' }) });
+      onPatchState({ airport: { ...(state.airport ?? {}), flightNumber: v, ...(same ? {} : { arrival: undefined }) } });
+    }
+    else if (editing.key === 'startDate' && v !== state.startDate && state.airport?.arrival) {
+      // 조회 결과는 그 날짜의 것이다. 조회가 채운 시각이면 같이 비우고, 손님이 적은 시각은 둔다.
+      const { arrival, ...airport } = state.airport;
+      const filled = (arrival.estimatedTime || arrival.scheduledTime || '').slice(0, 5) === state.flightArrivalTime;
+      onPatchState({ startDate: v, airport, ...(filled ? { flightArrivalTime: '', flightArrivalFor: '' } : {}) });
     }
     else if (editing.key === 'pickupTime') {
       // 🔧 2026-07-18 재점검: 시간 수정 시 야간(night) 재파생 — Step5 와 동일 규칙. 이전엔 시간만

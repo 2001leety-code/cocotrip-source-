@@ -75,6 +75,7 @@ export interface WizardState {
   customerEmail?: string;
   meetingPlace?: string;
   flightArrivalTime?: string;    // HH:mm — 손님이 적은(또는 조회로 채워진) 비행기 도착 시각. 공항 픽업 전용, 운영 정보.
+  flightArrivalFor?: string;     // 위 시각을 적을 때의 편명. 편명이 다른 비행기로 바뀌면 시각은 남기고 다시 확인하라고 알린다(arrivalNeedsCheck).
   // multi_day 전용 — 숙소 위치 (운영 정보)
   lodgingLocation?: LodgingLocation;
   lodgingCustom?: string;        // lodgingLocation = 'custom' 일 때
