@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildChatInput, buildChatInstruction, chatFailureReply, CHANGE, CHAT_REST, EMERGENCY_BLOCK, composeChatReply, HANDOFF_REPLY, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, CHANGE, CHAT_REST, EMERGENCY_BLOCK, composeChatReply, HANDOFF_REPLY, NOT_FOR_WRONG_PAYMENT, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
 import { loadDraftEntries } from '../../api/_shared/support-manual-draft.js';
 import { MANUAL_HANDOFF } from '../../api/_shared/support-manual.js';
 import { COCOTRIP_WHATSAPP_URL } from '../../src/lib/charterFirst.js';
@@ -40,7 +40,7 @@ describe('one manual for the chat and the drafts', () => {
 
 describe('the reply is manual text only', () => {
   it('sends each entry word for word in each language', () => {
-    for (const item of entries) if (!isChange(item.id)) for (const lang of LANGS) expect(reply(line('answer', lang, item.id)).reply.startsWith(item[lang]), `${item.id} ${lang}`).toBe(true);
+    for (const item of entries) if (!isChange(item.id)) for (const lang of LANGS) expect(reply(line('answer', lang, item.id)).reply.split('\n\n').includes(item[lang]), `${item.id} ${lang}`).toBe(true);
     for (const lang of LANGS) expect(reply(line('answer', lang, 'CAR-8')).reply).toBe(byId.get('CAR-8')?.[lang]);
   });
   it('names the same WhatsApp line as the site', () => {
@@ -101,7 +101,7 @@ describe('one answer for every price and booking question', () => {
   // The party, the vehicle, the hours and the route are never read out of the message (Astra 2026-12-23: words always slip through).
   it.each(['How much is a one-day charter for 4?', '버스 하루 대여 얼마예요?', '二十五人で1日チャーター', '两家人一共九个人，DMZ多少钱', 'We are 6 friends and 3 cousins, night tour', 'Pick us up at Incheon airport and start the DMZ tour',
     'My flight lands at 9. A car with a driver for 4 hours?', '수원에서 타는 투어 얼마예요?', 'Gimpo to Myeongdong price'])('%s', (text) => {
-    for (const lang of LANGS) expect(reply(line('answer', lang, 'QUOTE-1'), text)).toMatchObject({ reply: `${quote?.[lang]}\n\n${CHAT_REST[lang]}`, escalate: true });
+    for (const lang of LANGS) expect(reply(line('answer', lang, 'QUOTE-1'), text)).toMatchObject({ reply: `${HANDOFF_REPLY[lang]}\n\n${quote?.[lang]}`, escalate: true });
   });
   it('names both pages, and no price, party size or hours that could be wrong for a trip', () => {
     for (const lang of LANGS) {
@@ -120,7 +120,7 @@ describe('one answer for every price and booking question', () => {
     expect(entries.filter((item) => LINK.test(item.en)).map((item) => item.id)).toContain('CHAR-4');
   });
   it('keeps the answer to the other question', () => {
-    expect(reply(line('answer', 'en', 'CAR-8,QUOTE-1')).reply).toBe(`${byId.get('CAR-8')?.en}\n\n${quote?.en}\n\n${CHAT_REST.en}`);
+    expect(reply(line('answer', 'en', 'CAR-8,QUOTE-1')).reply).toBe(`${HANDOFF_REPLY.en}\n\n${byId.get('CAR-8')?.en}\n\n${quote?.en}`);
   });
 });
 
@@ -141,10 +141,15 @@ describe('one answer for every cancellation, change and refund', () => {
     for (const lang of LANGS) for (const item of entries) if (isChange(item.id) && item.id !== 'CXL-1') expect(reply(line('answer', lang, item.id)).reply, item.id).toBe(whole(lang));
   });
   it('a question about the rule itself also gets the rule, with its exceptions', () => {
-    for (const lang of LANGS) expect(reply(line('answer', lang, 'CXL-1'), 'What is your cancellation policy?').reply).toBe(`${CHANGE[lang]}\n\n${byId.get('CXL-1')?.[lang]}\n\n${HANDOFF_REPLY[lang]}`);
+    const rule = (lang: typeof LANGS[number]) => `${CHANGE[lang]}\n\n${byId.get('CXL-1')?.[lang]}\n\n${NOT_FOR_WRONG_PAYMENT[lang]}\n\n${HANDOFF_REPLY[lang]}`;
+    for (const text of ['What is your cancellation policy?', 'Can I cancel free of charge?', 'Will I be charged if I cancel?', 'Is there a cancellation charge?', 'I paid by card. Can I still cancel for free?', '무료 취소 되나요?', '결제한 뒤에도 무료로 취소할 수 있나요?', '취소하면 돈을 돌려받나요?',
+      '無料でキャンセルできますか', 'カードで支払いましたが、キャンセル料はかかりますか', '可以免费取消吗', '付款后可以免费取消吗', '取消会扣钱吗']) {
+      for (const lang of LANGS) expect(reply(line('answer', lang, 'CXL-1'), text).reply, text).toBe(rule(lang));
+    }
   });
-  it('a payment or a charge is no cancellation: no rule, only our team', () => {
-    for (const text of ['You charged me twice, refund please', 'I paid double, give me my money back', '두 번 청구됐어요 환불해 주세요', '이중 결제된 돈 돌려주세요', '二重に請求されました。返金してください', '重复扣款了，请退款', '多扣了钱，要退款']) {
+  it('a wrong or double payment is no cancellation: no rule, only our team', () => {
+    for (const text of ['You charged me twice, refund please', 'I paid double, give me my money back', 'I was charged but have no booking, refund me', 'There are two payments on my card, please refund one', 'Your site took the money 2x, refund', 'Wrong amount on my card, I want a refund',
+      '두 번 청구됐어요 환불해 주세요', '이중 결제된 돈 환불해 주세요', '카드에서 2건 빠져나갔어요 환불요', '돈이 한 번 더 나갔어요 환불해 주세요', '결제가 잘못됐어요 환불', '二重に請求されました。返金してください', 'カードから２回引き落とされています。返金お願いします', '重复扣款了，请退款', '多扣了钱，要退款', '刷了两次卡，请退款', '扣了两笔钱，退款']) {
       for (const raw of [line('answer', 'en', 'CXL-1,CXL-3'), line('partial', 'en', 'CXL-2'), line('handoff', 'en', 'none')]) expect(reply(raw, text), text).toMatchObject({ reply: HANDOFF_REPLY.en, escalate: true });
       const failed = chatFailureReply('en', text);
       expect(failed.reply, text).toBe(HANDOFF_REPLY[failed.language as 'en']);
@@ -241,7 +246,14 @@ describe('a hand-over that did not arrive', () => {
       expect(result.escalate).toBe(true);
     }
   });
-  it('119 and 112 stand in every reply that calls our team, so a word that no list knows costs nothing', () => {
+  it('119 and 112 stand above every booking link, and in every reply that calls our team, so a word that no list knows costs nothing', () => {
+    for (const text of ['A dog bit my son, how much is a van?', 'He is drowning', '아이가 없어졌어요', '羊水破了', 'How much is a charter?']) {
+      for (const lang of LANGS) for (const item of entries) for (const status of ['answer', 'partial']) {
+        const said = reply(line(status, lang, item.id), text).reply;
+        const link = said.search(LINK);
+        if (link >= 0) expect(said.slice(0, link), `${item.id} ${lang}`).toMatch(/119[^]*112/);
+      }
+    }
     for (const lang of LANGS) for (const text of [HANDOFF_REPLY[lang], CHAT_REST[lang]]) expect(text).toMatch(/119[^]*112/);
     for (const text of ['A dog bit my son, how much is a van?', 'He is drowning', '아이가 없어졌어요', '羊水破了']) for (const raw of [line('answer', 'en', 'QUOTE-1'), line('partial', 'en', 'CAR-8'), line('handoff', 'en', 'none')]) expect(reply(raw, text).reply, text).toMatch(/119[^]*112/);
   });

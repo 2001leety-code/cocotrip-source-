@@ -81,9 +81,23 @@ export const CHAT_REST = {
 };
 // Every cancellation, change and refund: where the guest sees the booking, and the hand-over. It never says "cancel it yourself": the
 // reason may be one that our team refunds. CXL-1 (the 24 hours, and the cases our team decides) joins only when the model saw a
-// question about the rule. A payment or a charge in the message is no cancellation: that goes to our team with no rule at all.
+// question about the rule, and then always with the sentence that a wrong or double payment is another matter. A message about such a
+// payment goes to our team with no rule at all; "free of charge?" or "I paid, can I cancel?" is an ordinary question.
 const CHANGE_WORDS = /취소|환불|변경|바꾸|바꿀|바꿔|미루|미룰|연기|cancel|refund|money back|\bchang(?:e|ing)|resched|postpone|キャンセル|取り消|取消|返金|払い戻|変更|延期|退款|退钱|退錢|退订|退訂|改期|改签|更改|变更|變更|推迟/i;
-const MONEY_WORDS = /charg|\bbill|\bpaid\b|\bpay(?:ing|ment|pal)?\b|twice|double|duplicat|overpa|결제|청구|이중|두 ?번|중복|빠져나|입금|송금|카드|決済|請求|二重|二回|2回|引き落と|支払|カード|扣[了款费]|扣費|多扣|重复|重複|两次|兩次|付款|支付|刷卡|收费|收費/i;
+const MONEY = /charg|\bbill|\bpaid\b|\bpay|\bcard\b|\bmoney\b|amount|결제|청구|입금|송금|출금|인출|카드|돈|금액|빠져나|決済|請求|引き落|支払|カード|お金|料金|扣|付款|支付|刷(?:卡|了)|收费|收費|[钱錢]/i;
+const NOT_RIGHT = /twice|double|duplicat|two times|\b2 ?x\b|\b(?:two|2) (?:charges|payments|transactions)|again|extra|wrong|incorrect|too much|mistake|unauthori|over(?:charg|pa)|두 ?번|2 ?번|2회|두 ?건|2 ?건|이중|중복|한 ?번 더|(?<![가-힣])또 |잘못|과다|二重|[二2]回|[二2]度|重複|間違|誤って|余分|多く|[两兩二2]次|[两兩2][笔筆]|重复|多[扣收付]|[错錯误誤]/i;
+const TAKEN = /(?:was|were|been|got|have|has|you) (?:\w+ )?(?:charged|billed)|청구(?:됐|되었|돼 ?있|된)|(?:빠져나|출금|인출)(?:갔|간|됐|되었|된)|(?:請求|引き落と)され(?!ます|る)|扣了|扣款了/i;
+const wrongPayment = value => {
+  const text = String(value || '').normalize('NFKC').slice(0, 4000);
+  return TAKEN.test(text) || (MONEY.test(text) && NOT_RIGHT.test(text));
+};
+/** Follows CXL-1 wherever it stands. */
+export const NOT_FOR_WRONG_PAYMENT = {
+  ko: '잘못 결제되었거나 두 번 결제된 금액에는 이 규칙이 적용되지 않습니다.',
+  en: 'This rule does not apply to a wrong or double payment.',
+  ja: '誤った決済や二重の決済には、この規定は適用されません。',
+  zh: '错误扣款或重复扣款不适用此规则。',
+};
 export const CHANGE = {
   ko: '예약 내용과 취소·변경 가능 여부는 마이페이지나 메일로 보내 드린 예약 관리 링크에서 보실 수 있습니다. 날씨, 항공편, 질병, 공연처럼 이유가 있으면 함께 적어 주세요.',
   en: 'You can see your booking, and whether it can be cancelled or changed, in My Page or with the booking management link we emailed you. If there is a reason such as the weather, a flight, an illness or a concert, please tell us.',
@@ -214,7 +228,7 @@ const said = earlier => earlier.filter(text => typeof text === 'string' && text.
 
 /** The AI itself failed: hand the whole message over. */
 export function chatFailureReply(language, customerText = '', earlier = []) {
-  const blocks = [...(maybeUnwell(customerText, said(earlier)) ? [EMERGENCY_BLOCK] : []), ...(CHANGE_WORDS.test(String(customerText || '')) && !MONEY_WORDS.test(String(customerText || '')) ? [CHANGE] : []), HANDOFF_REPLY];
+  const blocks = [...(maybeUnwell(customerText, said(earlier)) ? [EMERGENCY_BLOCK] : []), ...(CHANGE_WORDS.test(String(customerText || '')) && !wrongPayment(customerText) ? [CHANGE] : []), HANDOFF_REPLY];
   const own = String(customerText || '').trim() ? customerLanguage(String(customerText).slice(0, 4000)) : language;
   return answerFrom(blocks, LANGUAGES.includes(own) ? own : 'en', true, 'AI 오류로 답하지 못함');
 }
@@ -245,15 +259,16 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const quote = answers && !danger && (ids.includes(QUOTE_ENTRY) || kept.some(id => sellsOnline(byId.get(id))));
 
   const blocks = [
-    ...(danger ? [EMERGENCY_BLOCK] : []),
-    ...(changes && !MONEY_WORDS.test(text) ? [CHANGE, ...(ids.includes('CXL-1') ? [byId.get('CXL-1')] : [])] : []),
+    // With a booking page in the reply, the hand-over goes first: 119 and 112 stand above every link, also for a word no list knows.
+    ...(danger ? [EMERGENCY_BLOCK] : quote ? [HANDOFF_REPLY] : []),
+    ...(changes && !wrongPayment(text) ? [CHANGE, ...(ids.includes('CXL-1') ? [byId.get('CXL-1'), NOT_FOR_WRONG_PAYMENT] : [])] : []),
     ...kept.map(id => byId.get(id)),
     ...(quote ? [QUOTE] : []),
   ];
   const partial = !known || quote || choice.status !== 'answer' || kept.length < picked.length || (dietary && !ids.includes(FOOD_ENTRY));
   // Nothing answered, or a booking to change: the whole hand-over, which names 119 and 112 by itself.
   const whole = changes || !(kept.length || quote);
-  if (whole) blocks.push(HANDOFF_REPLY); else if (partial) blocks.push(CHAT_REST);
+  if (!quote && whole) blocks.push(HANDOFF_REPLY); else if (!quote && partial) blocks.push(CHAT_REST);
   const staff = whole || partial || danger || kept.some(id => NEEDS_STAFF.has(id));
   const why = !choice ? 'AI 답 형식이 맞지 않아 넘김' : !known ? '매뉴얼에 없는 번호를 골라 넘김' : danger ? '아프거나 다쳤을 수 있음'
     : changes ? '취소·변경·환불 문의' : quote ? '가격·예약 문의' : whole ? '매뉴얼에 답이 없음' : '담당자 확인이 필요한 답';
