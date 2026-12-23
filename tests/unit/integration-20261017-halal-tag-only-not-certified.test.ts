@@ -559,9 +559,10 @@ describe('Busan #1438 D — runGeminiPipeline propagates pass2 exhaustion from a
   });
 
   it.each([false, true])('dietary retry pass2 (admin=%s): 422 is rethrown, not swallowed into DIETARY_VIOLATION; no enrichment after it', async (admin) => {
-    queueModel([dietaryInitial, [], exhaustedPlan]);
+    queueModel([dietaryInitial, exhaustedPlan]);
     expectExhausted(await run(['Halal'], admin));
-    expect(llmCalls).toEqual(['pass1', 'pass3', 'pass1']);
+    // 2026-12-23: 식이 손님은 식이를 모르는 메뉴 쓰기 단계(pass3)를 건너뛴다.
+    expect(llmCalls).toEqual(['pass1', 'pass1']);
     expect(updatePlanProgressive).not.toHaveBeenCalled();
   });
 
