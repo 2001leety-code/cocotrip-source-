@@ -705,11 +705,12 @@ const originalHandler = async (event) => {
         const r = await broadcastDispatchToDrivers({ orderID, booking });
         results.steps.dispatchBroadcast =
           r.ok ? `sent=${r.sent} failed=${r.failed}` : `none: ${r.errors.join('; ')}`;
-        // 배차는 이미 나갔다. 쉬는 곳이 있거나 안내를 못 붙인 것은 운영자에게 알리고, 그 알림이 안 가면 아래 실패 알림에 싣는다.
-        if (r.ok && r.notice) {
-          const told = await withTimeout(4000, notify('dispatch', `${escapeTelegram(r.notice)}\n예약: <code>${escapeTelegram(orderID)}</code> (자동 배차)`), { ok: false, error: 'timeout' })
+        // 받은 기사가 한 명도 없는 것, 쉬는 곳이 있는 것, 안내를 못 붙인 것은 운영자에게 알리고, 그 알림이 안 가면 아래 실패 알림에 싣는다.
+        const warning = r.sent > 0 ? r.notice : '⚠️ 자동 배차를 받은 기사가 한 명도 없어요. 직접 배차해 주세요.';
+        if (warning) {
+          const told = await withTimeout(4000, notify('dispatch', `${escapeTelegram(warning)}\n예약: <code>${escapeTelegram(orderID)}</code> (자동 배차)`), { ok: false, error: 'timeout' })
             .catch((err) => ({ ok: false, error: err.message }));
-          if (told && told.ok === false && !told.suppressed) results.steps.dispatchNotice = `error: ${r.notice}`;
+          if (told && told.ok === false && !told.suppressed) results.steps.dispatchNotice = `error: ${warning}`;
         }
         console.log('[booking-processor] driver broadcast:', results.steps.dispatchBroadcast);
       }

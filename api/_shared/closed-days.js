@@ -124,6 +124,8 @@ const STOP_CLOSED_RULES = Object.freeze({
   'gukje-market': { weekdays: [0] },
 });
 
+/** 투어와 같은 규칙을 쓰는 곳의 쉬는 날 글. 안내문과 같은 말이 나가게 표에서 가져온다. 규칙만 따로 있는 곳은 ''. */
+export const stopClosedText = (stopId) => (hasClosedRule(stopId) && STOP_CLOSED_RULES[stopId].note ? STOP_CLOSED_RULES[stopId].note.ko.text : '');
 /** 날짜로 쉬는 날을 따질 수 있는 곳인가. */
 export const hasClosedRule = (stopId) => Object.prototype.hasOwnProperty.call(STOP_CLOSED_RULES, stopId);
 

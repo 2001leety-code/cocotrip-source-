@@ -239,6 +239,17 @@ describe('booking-processor Step 3.5 (bounded real source)', () => {
     expect(!!results.steps.dispatchNotice?.startsWith('error')).toBe(failed);
   });
 
+  it('받은 기사가 한 명도 없으면 운영자에게 알린다', async () => {
+    setEnv('production');
+    const notify = vi.fn<(...a: unknown[]) => Promise<{ ok: boolean }>>(async () => ({ ok: true }));
+    for (const r of [{ ok: true, errors: ['no drivers registered'] }, { ok: false, errors: ['firestore unavailable'] }]) {
+      const importer = async () => ({ withTimeout, broadcastDispatchToDrivers: async () => ({ sent: 0, failed: 0, ...r }) });
+      await buildStep35()({ env: { AUTO_DISPATCH_BROADCAST: '1' } }, 'TEST-ORDER-4', {}, { steps: {} }, { log: vi.fn(), error: vi.fn() }, isPreviewSuppressed, operatorSuppressedReceipt, importer, notify, String);
+      expect(String(notify.mock.calls.at(-1)![1])).toContain('받은 기사가 한 명도 없어요');
+    }
+    expect(notify).toHaveBeenCalledTimes(2);
+  });
+
   it('enabled + production + missing orderID: unchanged skip', async () => {
     setEnv('production');
     const step = buildStep35();

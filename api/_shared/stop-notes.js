@@ -7,7 +7,7 @@
  * 읽는 곳: dispatch-helpers.js(배차 글), telegram-webhook-driver.js(수락 뒤), admin-stop-notes.js(관리자 화면).
  */
 import { STOP_NOTES, CHECKED_ON } from './stop-notes-data.js';
-import { hasClosedRule, isStopClosed } from './closed-days.js';
+import { hasClosedRule, isStopClosed, stopClosedText } from './closed-days.js';
 import { productCode } from './booking-details.js';
 import { dispatchArea, LODGING } from './dispatch-area.js';
 
@@ -59,7 +59,7 @@ const dayLabel = (day) => `${Number(day.slice(5, 7))}/${Number(day.slice(8))}(${
 /** 운영자가 고친 것을 표 위에 얹는다. 고친 칸만 바뀌고, 빈 글자는 "일부러 비움"이다. */
 export function mergeStopNotes(overrides = {}) {
   const merged = {};
-  for (const [id, note] of Object.entries(STOP_NOTES)) merged[id] = { ...note, id, tell: '', checkedOn: CHECKED_ON, dated: hasClosedRule(id) };
+  for (const [id, note] of Object.entries(STOP_NOTES)) merged[id] = { ...note, id, closed: stopClosedText(id) || note.closed, tell: '', checkedOn: CHECKED_ON, dated: hasClosedRule(id) };
   for (const [id, saved] of Object.entries(overrides || {})) {
     if (!saved || typeof saved !== 'object') continue;
     const base = own(merged, id) || { id, name: '', aliases: [], van: 'unknown', ask: [], src: [], tell: '', added: true };
@@ -211,12 +211,24 @@ export function stopNotice(report) {
   return off.length ? `⚠️ 여행 날짜에 쉬는 곳이 있어요. 일정을 확인해 주세요.\n${off.map((stop) => `• ${stop.name}: ${stop.why}`).join('\n')}` : '';
 }
 
-/** 수락 전: 곳마다 많아야 한 줄. 별일 없는 곳은 적지 않는다. @returns {string[]} */
+/** 큰 차 한 줄. 운영자가 "못 댐"이나 "됨"만 고르고 글은 안 적어도 그 뜻이 기사님께 간다. */
+function vanText({ van, vanWhy, edited = [] }) {
+  const chosen = edited.includes('van');
+  if (van === 'ok') return chosen && !edited.includes('vanWhy') ? '댈 수 있음' : vanWhy;
+  if (van !== 'no' && van !== 'tight') return vanWhy || '댈 수 있는지 확인 못 했어요. 스프린터는 먼저 알아봐 주세요';
+  return [chosen || !vanWhy ? (van === 'no' ? '큰 차 못 댐' : '큰 차 자리가 빠듯함') : '', vanWhy].filter(Boolean).join('. ');
+}
+
+/**
+ * 수락 전: 곳마다 많아야 한 줄. 별일 없는 곳은 적지 않는다. @returns {string[]}
+ * 이 글은 활성 기사 모두가 본다. 운영자가 새로 넣은 장소는 손님 호텔일 수 있어 뺀다(수락한 기사에게만 간다).
+ */
 export function stopBriefLines(report) {
-  return report.map(({ name, note, why }) => {
+  return report.filter(({ note }) => !note.added).map(({ name, note, why }) => {
     const says = [
       why ? `⚠️ ${why}` : '',
-      note.tell || (note.van === 'no' || note.van === 'tight' ? note.vanWhy : ''),
+      note.tell,
+      (!note.tell || (note.edited || []).includes('van')) && (note.van === 'no' || note.van === 'tight') ? vanText(note) : '',
       note.tell ? '' : note.works,
     ].filter(Boolean);
     return says.length ? `• ${name}: ${says.join(' / ')}` : '';
@@ -227,8 +239,10 @@ export function stopBriefLines(report) {
 export function stopFullBlocks(report) {
   return report.map(({ name, note, why }, i) => {
     const lines = [`${i + 1}. ${name}`, why ? `⚠️ ${why}` : ''];
-    for (const [key, , head] of NOTE_FIELDS) if (note[key]) lines.push(head ? `${head}: ${note[key]}` : note[key]);
-    if (note.van === 'unknown' && !note.vanWhy) lines.push('큰 차: 댈 수 있는지 확인 못 했어요. 스프린터는 먼저 알아봐 주세요.');
+    for (const [key, , head] of NOTE_FIELDS) {
+      const says = key === 'vanWhy' ? vanText(note) : note[key];
+      if (says) lines.push(head ? `${head}: ${says}` : says);
+    }
     return lines.filter(Boolean).join('\n');
   });
 }

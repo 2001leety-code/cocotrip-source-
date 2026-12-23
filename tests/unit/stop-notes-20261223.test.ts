@@ -8,7 +8,7 @@ import { createFakeFirestore, FieldValue as FakeFieldValue } from '../helpers/fa
 import { TOURS } from '../../src/data/tours';
 import { charterStopsMemo } from '../../src/lib/charterExtras';
 import { STOP_NOTES } from '../../api/_shared/stop-notes-data.js';
-import { isStopClosed } from '../../api/_shared/closed-days.js';
+import { closedDayNote, isStopClosed } from '../../api/_shared/closed-days.js';
 import { LODGING } from '../../api/_shared/dispatch-area.js';
 import {
   TOUR_STOPS, bookingStops, mergeStopNotes, stopBriefLines, stopFullBlocks, stopNoteInput, stopReport,
@@ -31,7 +31,7 @@ vi.mock('firebase-admin/firestore', () => ({
 }));
 
 const { buildDispatchText, sendDispatchToDriver, broadcastDispatchToDrivers, stopNoteMessages } = await import('../../api/_shared/dispatch-helpers.js');
-const { handleDispatchCommand } = await import('../../api/telegram-webhook-admin.js');
+const { handleDispatchCommand, handleQuickBookCallback } = await import('../../api/telegram-webhook-admin.js');
 const { handleAccept } = await import('../../api/telegram-webhook-driver.js');
 const { default: updateBooking } = await import('../../api/admin-update-booking.js');
 const { default: stopNotesApi } = await import('../../api/admin-stop-notes.js');
@@ -139,6 +139,22 @@ describe('운영자가 고친 말', () => {
     expect(block).not.toContain('\n주차: ');
     expect(block).toContain('내려 줄 곳:');
   });
+  it('큰 차 자리만 골라도 기사님 글에 그 뜻이 간다', () => {
+    const line = (saved: any) => [stopBriefLines(stopReport(wed, mergeStopNotes({ gyeongbokgung: saved } as any)))[0], stopFullBlocks(stopReport(wed, mergeStopNotes({ gyeongbokgung: saved } as any)))[0]];
+    for (const text of line({ van: 'no' })) expect(text).toContain('큰 차 못 댐');
+    for (const text of line({ van: 'tight', tell: '동문으로' })) expect(text).toMatch(/동문으로[^]*큰 차 자리가 빠듯함/);
+    const tower = stopFullBlocks(stopReport(wed, mergeStopNotes({ 'n-seoul-tower': { van: 'ok' } } as any))).find((b: string) => b.includes('N서울타워'));
+    expect(tower).toContain('큰 차: 댈 수 있음');
+    expect(tower).not.toContain('못 올라감');
+  });
+  it('DMZ 쉬는 날 글은 투어 안내문과 같은 표에서 온다', () => {
+    const said = closedDayNote('charter_dmz', { pickAnother: false })!.ko;
+    for (const id of ['third-tunnel', 'dora-observatory', 'tongilchon']) expect(notes[id].closed, id).toBe(said);
+  });
+  it('비발디파크의 다른 시설을 스노위랜드로 보지 않는다', () => {
+    expect(ids({ memo: 'Stops: Vivaldi Park Ocean World' })).toEqual([]);
+    expect(ids({ memo: 'Stops: 비발디파크 오션월드, 비발디파크 스노위랜드' })).toEqual(['snowy-land']);
+  });
   it('잠시 닫는 기간과 새 장소', () => {
     const mine: any = mergeStopNotes({ bukchon: { shut: { from: '2027-01-10', to: '2027-01-20' } }, 'own-1': { name: '비밀 카페', aliases: ['비밀 카페', 'secret cafe'], tell: '골목이 좁아요' } });
     expect(stopReport(wed, mine).filter((s: any) => s.why).map((s: any) => s.id)).toEqual(['bukchon']);
@@ -224,6 +240,25 @@ describe('기사님께 가는 글', () => {
     expect(text(callBot.mock.calls[0])).toContain('• 경복궁: ⚠️ 1/12(화) 쉬는 날');
     await handleDispatchCommand('admin', { chatId: 1, args: ['ORD1', '42'] });
     expect(String(sendBotMessage.mock.calls.at(-1)![2])).toMatch(/배차 발송 완료[^]*경복궁: 1\/12\(화\) 쉬는 날/);
+  });
+  it('운영자가 새로 넣은 장소는 수락한 기사에게만 보인다', async () => {
+    const b = { ...wed, memo: 'Stops: Fixture Hotel, 경복궁' };
+    seed(b, { 'stop_notes/own-1': { name: 'Fixture Hotel', aliases: ['fixture hotel'], tell: '정문 앞 정차 금지', van: 'no' } });
+    await sendDispatchToDriver({ orderID: 'ORD1', booking: b, driverChatId: '42' });
+    expect(text(callBot.mock.calls[0])).not.toMatch(/Fixture|정차 금지/);
+    await handleAccept('tok', { chatId: 42, callbackId: 'c' }, db.collection('dispatch_messages').doc('ORD1_42'), { driverName: '기사', driverChatId: 42 }, 'ORD1');
+    expect(callBot.mock.calls.slice(1).map(text).join()).toContain('정차 금지');
+  });
+  it('빠른 예약 배차: 쉬는 곳 알림이 글이 안 가면 단추 응답 창에라도 뜬다', async () => {
+    const press = () => handleQuickBookCallback('admin', { chatId: 1, callbackId: 'c', messageId: 7, callbackData: 'qb_dispatch:ORD1:42' });
+    const quick = { status: 'confirmed', tourDate: '2027-01-12', paxCount: 2, memo: '경복궁 경유' };
+    seed(quick);
+    await press();
+    expect(String(sendBotMessage.mock.calls[0][2])).toContain('경복궁 (메모에 나온 곳): 1/12(화) 쉬는 날');
+    seed(quick); callBot.mockClear();
+    sendBotMessage.mockRejectedValueOnce(new Error('down'));
+    await press();
+    expect(callBot.mock.calls.find((c) => c[1] === 'answerCallbackQuery')![2]).toMatchObject({ show_alert: true, text: expect.stringContaining('쉬는 곳') });
   });
   it('고친 말을 못 읽거나 늦으면 안내 없이 바로 보내고, 못 붙였다고 알린다', async () => {
     for (const get of [async () => { throw new Error('down'); }, () => new Promise(() => {})]) {

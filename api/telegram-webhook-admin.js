@@ -2518,7 +2518,8 @@ function quickBookBooking(bookingRef, data, estimate) {
  */
 const QUICK_BOOK_GONE = '30분이나 출발 시각이 지났거나 이미 처리한 요청입니다. 예약 목록을 확인하고, 없으면 양식을 다시 보내 주세요.';
 
-async function handleQuickBookCallback(botToken, p) {
+// export: 배차 뒤 알림이 사라지지 않는지 시험(stop-notes)에서 직접 구동.
+export async function handleQuickBookCallback(botToken, p) {
   const data = p.callbackData || '';
 
   // 취소 (수정 or 중단) — qb_cancel:{edit|abort}:{pendingId}. 2026-12-15 전 단추에는 문서 번호가 없다(30분 청소가 지움).
@@ -2597,7 +2598,11 @@ async function handleQuickBookCallback(botToken, p) {
     });
 
     if (result.ok) {
-      await callBot(botToken, 'answerCallbackQuery', { callback_query_id: p.callbackId, text: '✅ 배차 발송 완료' });
+      // 쉬는 곳 알림은 조용히 사라지면 안 된다. 먼저 새 글로 보내고, 그것이 안 가면 단추 응답 창에 띄운다.
+      const told = !result.notice || await sendBotMessage(botToken, p.chatId, `${noticeLine(result)}예약: <code>${escapeHtmlLocal(bookingId)}</code>`).then(() => true, () => false);
+      await callBot(botToken, 'answerCallbackQuery', {
+        callback_query_id: p.callbackId, ...(told ? { text: '✅ 배차 발송 완료' } : { text: `배차는 보냈어요.\n${result.notice}`.slice(0, 190), show_alert: true }),
+      });
       if (p.messageId) {
         const driverSnap = await db.collection('drivers').doc(String(driverChatId)).get();
         const driverName = driverSnap.exists ? (driverSnap.data()?.name || driverChatId) : driverChatId;
@@ -2605,7 +2610,7 @@ async function handleQuickBookCallback(botToken, p) {
           await callBot(botToken, 'editMessageText', {
             chat_id: p.chatId,
             message_id: p.messageId,
-            text: `✅ 배차 발송 완료\n예약: <code>${bookingId}</code>\n기사: ${escapeHtmlLocal(driverName)}${result.notice ? `\n\n${escapeHtmlLocal(result.notice)}` : ''}`,
+            text: `✅ 배차 발송 완료\n예약: <code>${bookingId}</code>\n기사: ${escapeHtmlLocal(driverName)}`,
             parse_mode: 'HTML',
           });
         } catch {}
