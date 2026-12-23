@@ -5,6 +5,8 @@ import { INBOX_CASES_COLLECTION, INBOX_CLOSED_RETENTION_DAYS, inboxCaseId, nextI
 
 export const EXTERNAL_INBOX_MESSAGES_COLLECTION = 'external_inbox_messages';
 export const EXTERNAL_INBOX_STATE_COLLECTION = 'external_inbox_state';
+// Provider notices and emoji reactions are not questions, so losing them is not worth an alert.
+const NOT_A_QUESTION = new Set(['system', 'reaction']);
 const DAY_MS = 86_400_000;
 
 function containsControl(value) {
@@ -95,8 +97,11 @@ export async function writeExternalInboxMessage({ db, message, nowMs, now, reten
   return { created: result.created === 1, duplicate: result.duplicate === 1 };
 }
 
-/** Session reads and receipt/control writes share one transaction; no private unknown record is prepared. */
-export async function writeExternalInboxMessages({ db, messages, nowMs, now = Date.now, retentionDays, captureStartAtMs }) {
+/**
+ * Session reads and receipt/control writes share one transaction; no private unknown record is prepared.
+ * stats.unstarted = how many ordinary messages were dropped because no consultation was open. A count only: no text, number or id.
+ */
+export async function writeExternalInboxMessages({ db, messages, nowMs, now = Date.now, retentionDays, captureStartAtMs, stats = {} }) {
   if (!Array.isArray(messages) || messages.length < 1 || messages.length > 1000) throw invalid('INBOX_BATCH_INVALID');
   if (!Number.isSafeInteger(nowMs) || nowMs <= 0 || !Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 90) throw invalid('INBOX_POLICY_INVALID');
   const accountId = messages[0] && messages[0].accountId;
@@ -114,6 +119,7 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
     || a.sourceAtMs - b.sourceAtMs);
   const stateRef = db.collection(EXTERNAL_INBOX_STATE_COLLECTION).doc('whatsapp');
   const counts = { created: 0, duplicate: messages.length - unique.length, ignored: 0 };
+  stats.unstarted = 0;
   for (let index = 0; index < unique.length; index += 200) {
     const chunk = unique.slice(index, index + 200);
     const result = await db.runTransaction(async transaction => {
@@ -129,6 +135,7 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
       const changed = new Set();
       const allowed = [];
       let ignored = 0;
+      let unstarted = 0;
       const checkedAtMs = now();
       if (!Number.isSafeInteger(checkedAtMs) || checkedAtMs < nowMs) throw invalid('INBOX_CLOCK_INVALID');
       for (const message of chunk) {
@@ -139,7 +146,12 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
           || message.sourceAtMs + Math.min(retentionDays, INBOX_CLOSED_RETENTION_DAYS) * DAY_MS <= checkedAtMs) { ignored++; continue; }
         const next = transitionSupportSession(current, message, { nowMs: checkedAtMs });
         if (next.changed) { sessions.set(sessionId, next.session); changed.add(sessionId); }
-        if (!next.allowMessage || current.startedAtMs < captureStartAtMs) { ignored++; continue; }
+        if (!next.allowMessage || current.startedAtMs < captureStartAtMs) {
+          ignored++;
+          // An excluded personal contact stays silent; START/STOP themselves are not missed questions.
+          if (supportCommand(message.kind, message.text) === 'message' && !NOT_A_QUESTION.has(message.kind) && current?.status !== 'blocked') unstarted++;
+          continue;
+        }
         allowed.push(prepareExternalInboxMessage({ ...message, whatsappPolicyVersion: 1, whatsappSessionId: sessionId }, { nowMs: checkedAtMs, retentionDays }));
       }
       const messageRefs = allowed.map(item => db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).doc(item.docId));
@@ -182,11 +194,12 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
           lastSuccessAtMs: Math.max(commitAtMs, previousReceived), lastReceivedAtMs: Math.max(commitAtMs, previousReceived),
           lastErrorCode: '', captureStartAtMs, retentionDays }, { merge: true });
       }
-      return { created: eligibleFresh.length, duplicate: allowed.length - fresh.length, ignored };
+      return { created: eligibleFresh.length, duplicate: allowed.length - fresh.length, ignored, unstarted };
     });
     counts.created += result.created;
     counts.duplicate += result.duplicate;
     counts.ignored += result.ignored;
+    stats.unstarted += result.unstarted;
   }
   return counts;
 }

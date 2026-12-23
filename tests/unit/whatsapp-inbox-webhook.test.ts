@@ -10,8 +10,9 @@ vi.mock('../../api/_shared/firebase-admin.js', () => {
   imports.imported();
   return { initAdminDb: imports.initialized };
 });
-import webhook, { createWhatsAppInboxHandler } from '../../api/whatsapp-inbox-webhook.js';
+import webhook, { buildWhatsAppMissedAlert, createWhatsAppInboxHandler } from '../../api/whatsapp-inbox-webhook.js';
 import { sessionDocId, SESSION_DURATION_MS } from '../../api/_shared/whatsapp-support-sessions.js';
+import { discordSafeText } from '../../api/_shared/discord-safe-text.js';
 
 const NOW = Date.parse('2026-09-08T02:00:00Z');
 const ENV = {
@@ -40,7 +41,7 @@ function setup(env = ENV, active = false) {
     expiresAtMs: NOW - 60_000 + SESSION_DURATION_MS, updatedAtMs: NOW - 60_000, closedAtMs: 0, lastStartMessageId: 'prior-explicit-start',
   } } : {});
   const loadDb = vi.fn(async () => db);
-  const handler = createWhatsAppInboxHandler({ getEnv: () => env, now: () => NOW, loadDb });
+  const handler = createWhatsAppInboxHandler({ getEnv: () => env, now: () => NOW, loadDb, notify: async () => ({ ok: true }) });
   return { handler, db, loadDb };
 }
 beforeEach(() => {
@@ -183,6 +184,76 @@ describe('raw bytes and callback verification, before any database import', () =
   });
 });
 
+describe('messages without the start phrase', () => {
+  const minutes = (n: number) => NOW + n * 60_000;
+  const send = async (nowMs: number, text: string, session?: Record<string, unknown>, type = 'text', notify = vi.fn(async (_text: string) => ({ ok: true }))) => {
+    const db = createFakeFirestore(session ? { [`whatsapp_inbox_sessions/${sessionDocId('222', MESSAGE.from)}`]: session } : {});
+    const handler = createWhatsAppInboxHandler({ getEnv: () => ENV, now: () => nowMs, loadDb: async () => db, notify });
+    const message = { ...MESSAGE, type, timestamp: String(nowMs / 1000 - 1), text: { body: text } };
+    const result = await (await handler(signedRequest(JSON.stringify(payload([message]))))).json();
+    return { db, notify, result };
+  };
+  it('tells the operator a count only, stores nothing, and repeats at most every 10 minutes', async () => {
+    const first = await send(minutes(1000), 'Hi, secret question');
+    expect(first.result).toEqual({ ok: true, code: 'NO_NEW_MESSAGES', created: 0, duplicate: 0, ignored: 1 });
+    expect(first.db.__dump()).toEqual({});
+    expect(first.notify).toHaveBeenCalledTimes(1);
+    const text = first.notify.mock.calls[0][0];
+    expect(text).toContain('받지 못한 글 1건');
+    expect(text).not.toContain('secret question');
+    expect(text).not.toContain(MESSAGE.from);
+    expect((await send(minutes(1005), 'Hi again')).notify).not.toHaveBeenCalled();
+    const next = await send(minutes(1011), 'Hi again');
+    expect(next.notify).toHaveBeenCalledTimes(1);
+    expect(next.notify.mock.calls[0][0]).toContain('받지 못한 글 2건'); // the held-back one is counted too
+  });
+  it.each([['rejects', async () => { throw new Error('TELEGRAM_DOWN'); }], ['reports a failure', async () => ({ ok: false })]])(
+    'keeps the count when the alert %s, and still answers 200', async (label, fail) => {
+      const base = label === 'rejects' ? 1025 : 1037;
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const failed = await send(minutes(base), 'Hi', undefined, 'text', vi.fn(fail) as never);
+      expect(failed.result).toMatchObject({ ok: true, ignored: 1 });
+      const retried = await send(minutes(base + 1), 'Hi');
+      expect(retried.notify.mock.calls[0][0]).toContain('받지 못한 글 2건');
+    });
+  it('counts a message after the consultation ended, without calling the sender unknown', async () => {
+    const startedAtMs = NOW - 60_000;
+    const ended = { policyVersion: 1, accountId: '222', sender: MESSAGE.from, status: 'active', startedAtMs,
+      expiresAtMs: startedAtMs + SESSION_DURATION_MS, updatedAtMs: startedAtMs, closedAtMs: 0, lastStartMessageId: 'prior-explicit-start' };
+    const { notify, result } = await send(minutes(1500), 'one more question', ended);
+    expect(result).toMatchObject({ created: 0, ignored: 1 });
+    expect(notify.mock.calls[0][0]).toContain('상담 중이 아닐 때');
+  });
+  it('keeps the counts and the reason in the Discord copy', () => {
+    const text = buildWhatsAppMissedAlert({ unstarted: 3, nonPhoneSender: 1 });
+    const copy = discordSafeText(`<b>[운영자 알림 · WhatsApp 새 문의]</b>\n${text}`);
+    for (const line of text.split('\n')) expect(copy.replaceAll('글:', '글')).toContain(line);
+  });
+  it('reports a username-only sender as a count without the name, the text or an id', async () => {
+    const notify = vi.fn(async (_text: string) => ({ ok: true }));
+    const nowMs = minutes(1600);
+    const loadDb = vi.fn();
+    const handler = createWhatsAppInboxHandler({ getEnv: () => ENV, now: () => nowMs, loadDb, notify });
+    const { from: _from, ...rest } = MESSAGE;
+    const message = { ...rest, from_user_id: 'KR.synthetic-user', timestamp: String(nowMs / 1000 - 1), text: { body: 'secret question' } };
+    const result = await handler(signedRequest(JSON.stringify(payload([message]))));
+    expect(result.status).toBe(200);
+    expect(loadDb).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledTimes(1);
+    const text = notify.mock.calls[0][0];
+    expect(text).toContain('사용자 이름으로 온 글 1건');
+    expect(text).not.toMatch(/받지 못한 글|KR\.|secret|wamid/);
+  });
+  it('stays silent for START, STOP, reactions and an excluded personal contact', async () => {
+    expect((await send(minutes(1700), 'COCOTRIP SUPPORT START')).notify).not.toHaveBeenCalled();
+    expect((await send(minutes(1720), 'STOP')).notify).not.toHaveBeenCalled();
+    expect((await send(minutes(1740), 'ignored', undefined, 'reaction')).notify).not.toHaveBeenCalled();
+    const blocked = { policyVersion: 1, accountId: '222', sender: MESSAGE.from, status: 'blocked',
+      startedAtMs: 0, expiresAtMs: 0, updatedAtMs: NOW, closedAtMs: NOW, lastStartMessageId: '' };
+    expect((await send(minutes(1760), 'private chat', blocked)).notify).not.toHaveBeenCalled();
+  });
+});
+
 describe('pinned inbound receipts and retries', () => {
   it('valid signed private conversation without an explicit session reads only the hashed session and writes nothing', async () => {
     const context = setup();
@@ -312,7 +383,7 @@ describe('pinned inbound receipts and retries', () => {
     const env = { ...ENV, WHATSAPP_INBOX_CAPTURE_START_AT: new Date(NOW - 40 * 86_400_000).toISOString(), WHATSAPP_INBOX_RETENTION_DAYS: '90' };
     const late = { ...MESSAGE, timestamp: String((NOW - 31 * 86_400_000) / 1000) };
     expect(extractWhatsAppInboxMessages(payload([late]), { config: readWhatsAppInboxConfig(env, NOW), wabaId: '111', nowMs: NOW }))
-      .toEqual({ messages: [], ignored: 1 });
+      .toEqual({ messages: [], ignored: 1, nonPhoneSender: 0 });
   });
   it('never logs or returns private callback, message or diagnostic values', async () => {
     const log = vi.spyOn(console, 'log');
