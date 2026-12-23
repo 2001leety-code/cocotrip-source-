@@ -2218,116 +2218,116 @@
         ]
       }
     },
-    "/tour-covers/seoraksan-sokcho.webp": {
+    "/Type1_울산바위 추경_이진옥_3567272.webp": {
       "variants": [
         {
           "width": 128,
-          "src": "/responsive-tour-images/cover-seoraksan-sokcho-768472d6a587-128.webp"
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-128.webp"
         },
         {
           "width": 192,
-          "src": "/responsive-tour-images/cover-seoraksan-sokcho-768472d6a587-192.webp"
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-192.webp"
         },
         {
           "width": 256,
-          "src": "/responsive-tour-images/cover-seoraksan-sokcho-768472d6a587-256.webp"
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-256.webp"
         },
         {
           "width": 384,
-          "src": "/responsive-tour-images/cover-seoraksan-sokcho-768472d6a587-384.webp"
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-384.webp"
         },
         {
           "width": 512,
-          "src": "/responsive-tour-images/cover-seoraksan-sokcho-768472d6a587-512.webp"
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-512.webp"
         },
         {
           "width": 768,
-          "src": "/responsive-tour-images/cover-seoraksan-sokcho-768472d6a587-768.webp"
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-768.webp"
         },
         {
           "width": 1024,
-          "src": "/responsive-tour-images/cover-seoraksan-sokcho-768472d6a587-1024.webp"
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-1024.webp"
         },
         {
           "width": 1280,
-          "src": "/responsive-tour-images/cover-seoraksan-sokcho-768472d6a587-1280.webp"
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-1280.webp"
         }
       ],
       "avif": {
         "original": [
           {
             "width": 128,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-934a16f848cb-original-128.avif"
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-128.avif"
           },
           {
             "width": 192,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-934a16f848cb-original-192.avif"
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-192.avif"
           },
           {
             "width": 256,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-934a16f848cb-original-256.avif"
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-256.avif"
           },
           {
             "width": 360,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-934a16f848cb-original-360.avif"
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-360.avif"
           },
           {
             "width": 480,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-934a16f848cb-original-480.avif"
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-480.avif"
           },
           {
             "width": 512,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-934a16f848cb-original-512.avif"
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-512.avif"
           },
           {
             "width": 768,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-934a16f848cb-original-768.avif"
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-768.avif"
           },
           {
             "width": 1024,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-934a16f848cb-original-1024.avif"
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-1024.avif"
           },
           {
             "width": 1280,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-934a16f848cb-original-1280.avif"
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-1280.avif"
           }
         ],
         "wide": [
           {
             "width": 128,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-f99a0e64fd25-wide-128.avif"
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-128.avif"
           },
           {
             "width": 192,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-f99a0e64fd25-wide-192.avif"
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-192.avif"
           },
           {
             "width": 256,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-f99a0e64fd25-wide-256.avif"
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-256.avif"
           },
           {
             "width": 360,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-f99a0e64fd25-wide-360.avif"
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-360.avif"
           },
           {
             "width": 480,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-f99a0e64fd25-wide-480.avif"
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-480.avif"
           },
           {
             "width": 512,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-f99a0e64fd25-wide-512.avif"
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-512.avif"
           },
           {
             "width": 768,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-f99a0e64fd25-wide-768.avif"
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-768.avif"
           },
           {
             "width": 1024,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-f99a0e64fd25-wide-1024.avif"
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-1024.avif"
           },
           {
             "width": 1280,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-f99a0e64fd25-wide-1280.avif"
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-1280.avif"
           }
         ]
       }
@@ -2446,230 +2446,116 @@
         ]
       }
     },
-    "/tour-covers/suwon-folk-village.webp": {
+    "/Type1_방화수류정의 여름_최형욱_3415042.webp": {
       "variants": [
         {
           "width": 128,
-          "src": "/responsive-tour-images/cover-suwon-folk-village-932566d30993-128.webp"
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-128.webp"
         },
         {
           "width": 192,
-          "src": "/responsive-tour-images/cover-suwon-folk-village-932566d30993-192.webp"
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-192.webp"
         },
         {
           "width": 256,
-          "src": "/responsive-tour-images/cover-suwon-folk-village-932566d30993-256.webp"
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-256.webp"
         },
         {
           "width": 384,
-          "src": "/responsive-tour-images/cover-suwon-folk-village-932566d30993-384.webp"
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-384.webp"
         },
         {
           "width": 512,
-          "src": "/responsive-tour-images/cover-suwon-folk-village-932566d30993-512.webp"
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-512.webp"
         },
         {
           "width": 768,
-          "src": "/responsive-tour-images/cover-suwon-folk-village-932566d30993-768.webp"
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-768.webp"
         },
         {
           "width": 1024,
-          "src": "/responsive-tour-images/cover-suwon-folk-village-932566d30993-1024.webp"
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-1024.webp"
         },
         {
           "width": 1280,
-          "src": "/responsive-tour-images/cover-suwon-folk-village-932566d30993-1280.webp"
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-1280.webp"
         }
       ],
       "avif": {
         "original": [
           {
             "width": 128,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-dccb48aba1d9-original-128.avif"
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-128.avif"
           },
           {
             "width": 192,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-dccb48aba1d9-original-192.avif"
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-192.avif"
           },
           {
             "width": 256,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-dccb48aba1d9-original-256.avif"
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-256.avif"
           },
           {
             "width": 360,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-dccb48aba1d9-original-360.avif"
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-360.avif"
           },
           {
             "width": 480,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-dccb48aba1d9-original-480.avif"
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-480.avif"
           },
           {
             "width": 512,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-dccb48aba1d9-original-512.avif"
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-512.avif"
           },
           {
             "width": 768,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-dccb48aba1d9-original-768.avif"
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-768.avif"
           },
           {
             "width": 1024,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-dccb48aba1d9-original-1024.avif"
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-1024.avif"
           },
           {
             "width": 1280,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-dccb48aba1d9-original-1280.avif"
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-1280.avif"
           }
         ],
         "wide": [
           {
             "width": 128,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-cb87a9909826-wide-128.avif"
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-128.avif"
           },
           {
             "width": 192,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-cb87a9909826-wide-192.avif"
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-192.avif"
           },
           {
             "width": 256,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-cb87a9909826-wide-256.avif"
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-256.avif"
           },
           {
             "width": 360,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-cb87a9909826-wide-360.avif"
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-360.avif"
           },
           {
             "width": 480,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-cb87a9909826-wide-480.avif"
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-480.avif"
           },
           {
             "width": 512,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-cb87a9909826-wide-512.avif"
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-512.avif"
           },
           {
             "width": 768,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-cb87a9909826-wide-768.avif"
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-768.avif"
           },
           {
             "width": 1024,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-cb87a9909826-wide-1024.avif"
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-1024.avif"
           },
           {
             "width": 1280,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-cb87a9909826-wide-1280.avif"
-          }
-        ]
-      }
-    },
-    "/tour-covers/winter-snow.webp": {
-      "variants": [
-        {
-          "width": 128,
-          "src": "/responsive-tour-images/cover-winter-snow-73102fc25cf4-128.webp"
-        },
-        {
-          "width": 192,
-          "src": "/responsive-tour-images/cover-winter-snow-73102fc25cf4-192.webp"
-        },
-        {
-          "width": 256,
-          "src": "/responsive-tour-images/cover-winter-snow-73102fc25cf4-256.webp"
-        },
-        {
-          "width": 384,
-          "src": "/responsive-tour-images/cover-winter-snow-73102fc25cf4-384.webp"
-        },
-        {
-          "width": 512,
-          "src": "/responsive-tour-images/cover-winter-snow-73102fc25cf4-512.webp"
-        },
-        {
-          "width": 768,
-          "src": "/responsive-tour-images/cover-winter-snow-73102fc25cf4-768.webp"
-        },
-        {
-          "width": 1024,
-          "src": "/responsive-tour-images/cover-winter-snow-73102fc25cf4-1024.webp"
-        },
-        {
-          "width": 1280,
-          "src": "/responsive-tour-images/cover-winter-snow-73102fc25cf4-1280.webp"
-        }
-      ],
-      "avif": {
-        "original": [
-          {
-            "width": 128,
-            "src": "/responsive-tour-images/cover-winter-snow-fb9ca62768ef-original-128.avif"
-          },
-          {
-            "width": 192,
-            "src": "/responsive-tour-images/cover-winter-snow-fb9ca62768ef-original-192.avif"
-          },
-          {
-            "width": 256,
-            "src": "/responsive-tour-images/cover-winter-snow-fb9ca62768ef-original-256.avif"
-          },
-          {
-            "width": 360,
-            "src": "/responsive-tour-images/cover-winter-snow-fb9ca62768ef-original-360.avif"
-          },
-          {
-            "width": 480,
-            "src": "/responsive-tour-images/cover-winter-snow-fb9ca62768ef-original-480.avif"
-          },
-          {
-            "width": 512,
-            "src": "/responsive-tour-images/cover-winter-snow-fb9ca62768ef-original-512.avif"
-          },
-          {
-            "width": 768,
-            "src": "/responsive-tour-images/cover-winter-snow-fb9ca62768ef-original-768.avif"
-          },
-          {
-            "width": 1024,
-            "src": "/responsive-tour-images/cover-winter-snow-fb9ca62768ef-original-1024.avif"
-          },
-          {
-            "width": 1280,
-            "src": "/responsive-tour-images/cover-winter-snow-fb9ca62768ef-original-1280.avif"
-          }
-        ],
-        "wide": [
-          {
-            "width": 128,
-            "src": "/responsive-tour-images/cover-winter-snow-2df37f01289b-wide-128.avif"
-          },
-          {
-            "width": 192,
-            "src": "/responsive-tour-images/cover-winter-snow-2df37f01289b-wide-192.avif"
-          },
-          {
-            "width": 256,
-            "src": "/responsive-tour-images/cover-winter-snow-2df37f01289b-wide-256.avif"
-          },
-          {
-            "width": 360,
-            "src": "/responsive-tour-images/cover-winter-snow-2df37f01289b-wide-360.avif"
-          },
-          {
-            "width": 480,
-            "src": "/responsive-tour-images/cover-winter-snow-2df37f01289b-wide-480.avif"
-          },
-          {
-            "width": 512,
-            "src": "/responsive-tour-images/cover-winter-snow-2df37f01289b-wide-512.avif"
-          },
-          {
-            "width": 768,
-            "src": "/responsive-tour-images/cover-winter-snow-2df37f01289b-wide-768.avif"
-          },
-          {
-            "width": 1024,
-            "src": "/responsive-tour-images/cover-winter-snow-2df37f01289b-wide-1024.avif"
-          },
-          {
-            "width": 1280,
-            "src": "/responsive-tour-images/cover-winter-snow-2df37f01289b-wide-1280.avif"
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-1280.avif"
           }
         ]
       }

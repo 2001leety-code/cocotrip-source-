@@ -998,7 +998,7 @@ const TOURS_RAW: Tour[] = [
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   // 10~13. 새 코스 4개 (2026-12-23). 이동 시간은 카카오맵 자동차 길찾기로 구간마다 잰 값(평일 출발 시각 기준).
-  // 경주는 한국관광공사 제1유형 사진(운영자 2026-12-23). 나머지 셋은 사진을 받을 때까지 우리가 그린 그림이다. src/lib/tourIllustration.ts
+  // 사진은 모두 한국관광공사 제1유형(운영자 2026-12-23). 근거표 = docs/TOUR-STOP-PHOTO-KOGL.md
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   {
     id: 'tour-seoraksan-sokcho',
@@ -1029,8 +1029,12 @@ const TOURS_RAW: Tour[] = [
     startTime: '07:30',
     vehicleType: 'Staria',
     maxPax: 7,
-    thumbnail: '/tour-covers/seoraksan-sokcho.webp',
-    images: ['/tour-covers/seoraksan-sokcho.webp'],
+    thumbnail: '/Type1_울산바위 추경_이진옥_3567272.webp',
+    images: [
+      '/Type1_울산바위 추경_이진옥_3567272.webp',
+      '/Type1_설악 케이블카_한국관광공사 이범수_2444206.webp',
+      '/Type1_의상대지킴소나무_김건수_2620251.webp',
+    ],
     tags: ['New', 'Nature'],
     highlights: [
       { icon: 'Mountain', text: { ko: '설악산 국립공원 2시간 30분: 신흥사 산책 또는 케이블카', en: 'Two and a half hours in Seoraksan National Park: Sinheungsa Temple walk or cable car', ja: '雪岳山国立公園で2時間30分：新興寺の散策またはケーブルカー', zh: '雪岳山国立公园停留2小时30分钟：漫步新兴寺或乘坐缆车' } },
@@ -1168,8 +1172,12 @@ const TOURS_RAW: Tour[] = [
     startTime: '09:00',
     vehicleType: 'Staria',
     maxPax: 7,
-    thumbnail: '/tour-covers/suwon-folk-village.webp',
-    images: ['/tour-covers/suwon-folk-village.webp'],
+    thumbnail: '/Type1_방화수류정의 여름_최형욱_3415042.webp',
+    images: [
+      '/Type1_방화수류정의 여름_최형욱_3415042.webp',
+      '/Type1_한국민속촌 한국식 정원_한국관광공사 김지호_1569386.webp',
+      '/Type1_화성행궁_박아름_3553579.webp',
+    ],
     tags: ['New', 'History'],
     highlights: [
       { icon: 'Home', text: { ko: '한국민속촌 3시간, 장터에서 점심', en: 'Three hours at the Korean Folk Village, with lunch at its market street', ja: '韓国民俗村で3時間、市場通りでランチ', zh: '韩国民俗村停留3小时，在集市用午餐' } },
@@ -1233,8 +1241,8 @@ const TOURS_RAW: Tour[] = [
     startTime: '10:00',
     vehicleType: 'Staria',
     maxPax: 7,
-    thumbnail: '/tour-covers/winter-snow.webp',
-    images: ['/tour-covers/winter-snow.webp'],
+    thumbnail: '', // 맞는 진짜 사진이 없어 사진 없이 둔다(운영자 2026-12-23). 사진이 오면 images 첫 장과 같이 넣는다.
+    images: [],
     tags: ['New', 'Nature'],
     highlights: [
       { icon: 'Snowflake', text: { ko: '스노위랜드에서 눈썰매와 눈놀이 (점심시간 포함, 4시간 머묾)', en: 'Sledding and snow play at Snowyland (a four-hour stop, lunch break included)', ja: 'スノーウィーランドで雪そりと雪遊び（昼食の時間を含めて4時間滞在）', zh: '在Snowyland玩雪橇和雪地游戏（含午餐时间，停留4小时）' } },

@@ -3,6 +3,10 @@
  *
  * 막는 날: 계절 코스의 마지막 날 뒤 · 출발 시각 기준 예약 마감이 지난 날 · 운영자가 닫았거나 마감한 날.
  * 마지막 날·출발 시각·투어 id 는 가격표 한 곳에만 적는다(last_date·start_time·tour_id — tours.ts 와 같은지 시험이 잠근다).
+ * 가격표 칸 설명(첫 화면 묶음에 가격표가 실려서 긴 설명은 여기에 둔다):
+ *   daily_tour_prices 에 안 넣는 이유 = 차터 화면 목록·키워드 찾기가 그 칸을 모두 읽는다. priceUSD = round(priceKRW / 1350).
+ *   last_date = 이 날까지만 받는다(KST, 그날 포함). 겨울 코스 = 스노위랜드 공식 온라인권 사용 기간 끝(폐장일은 공지 전, 12/23 확인).
+ *   폐장일이 나오면 바꾼다.
  * 화면 = src/data/tour-availability.ts(마지막 날)와 예약 창 달력(운영자가 닫은 날)이 같은 자료를 읽는다.
  */
 import { isPastCutoff } from './booking-cutoff.js';

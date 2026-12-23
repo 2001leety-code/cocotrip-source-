@@ -3866,198 +3866,198 @@
         "avif": "1.4.2"
       }
     },
-    "/tour-covers/seoraksan-sokcho.webp": {
-      "width": 1600,
-      "height": 1000,
-      "bytes": 39692,
-      "sha256": "237df845e6862d8ab2cd52b08d2e80e13ea8fece706cf8a826a28c44786e1657",
+    "/Type1_울산바위 추경_이진옥_3567272.webp": {
+      "width": 1280,
+      "height": 853,
+      "bytes": 276556,
+      "sha256": "7afa24ebb729f02cbdec2e68bac73ee7515d45be20145bf2fd919c2af75af370",
       "variants": [
         {
           "width": 128,
-          "height": 80,
-          "src": "/responsive-tour-images/cover-seoraksan-sokcho-768472d6a587-128.webp",
-          "bytes": 1426,
-          "sha256": "a7fb0c5cf18f267e26ef6d3b0c7d59dcd23a67ff1238e9e7f036d3e2f7f07695"
+          "height": 85,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-128.webp",
+          "bytes": 3936,
+          "sha256": "d2d0e3a73f4f9e1f1cafba217875587abfc770da55ec1d8dd3aa1c8cbfac0529"
         },
         {
           "width": 192,
-          "height": 120,
-          "src": "/responsive-tour-images/cover-seoraksan-sokcho-768472d6a587-192.webp",
-          "bytes": 2516,
-          "sha256": "ac428e7b03b3754ecb16e5b016fd89f351eb75d84e21c733791c6a71f4706742"
+          "height": 128,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-192.webp",
+          "bytes": 7578,
+          "sha256": "1e76582933b98e4c0c9079af42a5401abca13388c8c5222bac6c1fbde83c6aa8"
         },
         {
           "width": 256,
-          "height": 160,
-          "src": "/responsive-tour-images/cover-seoraksan-sokcho-768472d6a587-256.webp",
-          "bytes": 3656,
-          "sha256": "00673007ff13bba5c6a74830af199bf211df1c91714aac51dd70ee598dc45845"
+          "height": 171,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-256.webp",
+          "bytes": 13168,
+          "sha256": "227a1d4a85b36136826804db8fdd39aafa221cba1bd731e99e539ac019d32362"
         },
         {
           "width": 384,
-          "height": 240,
-          "src": "/responsive-tour-images/cover-seoraksan-sokcho-768472d6a587-384.webp",
-          "bytes": 6390,
-          "sha256": "845b89c8e591d417f185f13fe6827fde6b2c32882409821b3863c2decb67e257"
+          "height": 256,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-384.webp",
+          "bytes": 26818,
+          "sha256": "06d8adaee4ba189cdf67a640aa4d5cb531d222e3a5531e78a2ef0a9e33e245c8"
         },
         {
           "width": 512,
-          "height": 320,
-          "src": "/responsive-tour-images/cover-seoraksan-sokcho-768472d6a587-512.webp",
-          "bytes": 9310,
-          "sha256": "321161f14c6b5efa0c12d938d92a575de23de49a414b23f2ef58280ad5ac6c58"
+          "height": 341,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-512.webp",
+          "bytes": 46292,
+          "sha256": "839e3471a22dc140c83a15128655efbd91182707edee2b15925b84e285e67b96"
         },
         {
           "width": 768,
-          "height": 480,
-          "src": "/responsive-tour-images/cover-seoraksan-sokcho-768472d6a587-768.webp",
-          "bytes": 15280,
-          "sha256": "4306e8f99c15095f3a7a6e973bfbbb68b324ff8665168e6a20a03fbad64bc441"
+          "height": 512,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-768.webp",
+          "bytes": 91582,
+          "sha256": "3ebe161e1875a54df83cea0cda434894418bdc8713e529d720abdcfe11d110a7"
         },
         {
           "width": 1024,
-          "height": 640,
-          "src": "/responsive-tour-images/cover-seoraksan-sokcho-768472d6a587-1024.webp",
-          "bytes": 21396,
-          "sha256": "09331b34b5433c480a265df5ae1893e047c3db441c7d0f8f1a05ae1f063dee5d"
+          "height": 682,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-1024.webp",
+          "bytes": 148930,
+          "sha256": "38a5f9a99939111d3e29f15551220273f407ec329445301e84a444970daeb896"
         },
         {
           "width": 1280,
-          "height": 800,
-          "src": "/responsive-tour-images/cover-seoraksan-sokcho-768472d6a587-1280.webp",
-          "bytes": 27084,
-          "sha256": "902cc6c295425c6e7990b870f29cc1d0926cde0a8582c2e80506c071e3588676"
+          "height": 853,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-1280.webp",
+          "bytes": 272910,
+          "sha256": "9a87076f784a85e86d70875b66e1c221e8dbcbcc4ed40ae60c1ee7b6b0a55d6c"
         }
       ],
       "avif": {
         "original": [
           {
             "width": 128,
-            "height": 80,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-934a16f848cb-original-128.avif",
-            "bytes": 1378,
-            "sha256": "9bd27dcdfdaa6e97b177117b1ec1e7f4a1385d19133a3d25e28aff9c080c9ba9"
+            "height": 85,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-128.avif",
+            "bytes": 2542,
+            "sha256": "4951e0e07515483abc62d9c1aa979f255c0d496fb1b17915afc50dfdc2933b97"
           },
           {
             "width": 192,
-            "height": 120,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-934a16f848cb-original-192.avif",
-            "bytes": 2367,
-            "sha256": "940efdcf929783ac3805adc3502226b504d478077c25fbca847d0a35aa4697c8"
+            "height": 128,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-192.avif",
+            "bytes": 4805,
+            "sha256": "f7722335fb3642c5f003fa9bb811601033a1c32aab508b9af0d67880b75acd73"
           },
           {
             "width": 256,
-            "height": 160,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-934a16f848cb-original-256.avif",
-            "bytes": 3227,
-            "sha256": "4b175197757bd405e9fff7c3d27baf15772d633aebcdcf341d02b28817b3784c"
+            "height": 171,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-256.avif",
+            "bytes": 8101,
+            "sha256": "59aee83b71a9c46071d2ce5722bb212660754d5a3140416a4ed2ab4678c70285"
           },
           {
             "width": 360,
-            "height": 225,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-934a16f848cb-original-360.avif",
-            "bytes": 4858,
-            "sha256": "d556df36b1df5bc6e2a6659a3aecd331559a255bd6957a9eceaa45a4fd90756b"
+            "height": 240,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-360.avif",
+            "bytes": 14018,
+            "sha256": "4276e7c0b5043594fb0c2f8fc38ad296113a4461139451096411894ed9aaebe9"
           },
           {
             "width": 480,
-            "height": 300,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-934a16f848cb-original-480.avif",
-            "bytes": 6978,
-            "sha256": "0af02d411d4156eee861291162a55d40a228b3fd45c24b2d73e38f5b9373a5d4"
+            "height": 320,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-480.avif",
+            "bytes": 23552,
+            "sha256": "bae9ac6250cfa2452757bddd40807636d27c76e889913aadc5b46c8ed544e859"
           },
           {
             "width": 512,
-            "height": 320,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-934a16f848cb-original-512.avif",
-            "bytes": 7309,
-            "sha256": "3696ecff134d71db71747d5388e0c71435026a63c953e264ad76c434b80f2052"
+            "height": 341,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-512.avif",
+            "bytes": 27357,
+            "sha256": "b25a2d7c17ec17204aa9d3524ef600c5577f61e453e9c1de6056dd58ec3d0160"
           },
           {
             "width": 768,
-            "height": 480,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-934a16f848cb-original-768.avif",
-            "bytes": 11978,
-            "sha256": "6569cd095449077107f8cecd3e223119f656c18806a7c7c3d1f927750a8ad0ac"
+            "height": 512,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-768.avif",
+            "bytes": 54599,
+            "sha256": "c02c3a11813f2fe1e43caa6c899a1272a597169ce5cfec545d4e5577e6c445df"
           },
           {
             "width": 1024,
-            "height": 640,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-934a16f848cb-original-1024.avif",
-            "bytes": 16642,
-            "sha256": "f3fed9f901cfacf87603bdbdc12b43dd7b0ab1948809f71dbdbd07ebc8e775a0"
+            "height": 682,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-1024.avif",
+            "bytes": 89009,
+            "sha256": "f1034634ad0389e2a4650bac456aa3ede4c22d31633097a4846ddd1a6b18a2da"
           },
           {
             "width": 1280,
-            "height": 800,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-934a16f848cb-original-1280.avif",
-            "bytes": 20837,
-            "sha256": "1dc6c5e8acfe77a619af96495d0e2eb5a7b943ce458d555fcf790a9657c3a973"
+            "height": 853,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-1280.avif",
+            "bytes": 167492,
+            "sha256": "b3e2a02885081df9441118a29b1863b2d4c3dd38900ec39400983e68f59647c0"
           }
         ],
         "wide": [
           {
             "width": 128,
             "height": 64,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-f99a0e64fd25-wide-128.avif",
-            "bytes": 1323,
-            "sha256": "6593a80881a8d113ed9b7771604f996728605ee122cb201668a4080825d6e11a"
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-128.avif",
+            "bytes": 1944,
+            "sha256": "fd606960386896b5c48fb1f310340bc8b4bb49f4d3680792a39b98a8def242f0"
           },
           {
             "width": 192,
             "height": 96,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-f99a0e64fd25-wide-192.avif",
-            "bytes": 2463,
-            "sha256": "f571b069ce68a89bc2c21ea389a70baca0d99d81c06caf31df030ac85fba23a4"
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-192.avif",
+            "bytes": 3711,
+            "sha256": "df96f845c682a0d6769e94d9dc019e6e33a1a41c1dc827ee4c61aafc9151ddb2"
           },
           {
             "width": 256,
             "height": 128,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-f99a0e64fd25-wide-256.avif",
-            "bytes": 3078,
-            "sha256": "ab66963b60be7fd18d8fa1954d6c9449bf834efc6ec7b1704799650ccf582be9"
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-256.avif",
+            "bytes": 6084,
+            "sha256": "83a4989dcf5c7e2017c1d8baf7a7aafd1be82b9020f6f9c207a183a5a909a1b4"
           },
           {
             "width": 360,
             "height": 180,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-f99a0e64fd25-wide-360.avif",
-            "bytes": 4922,
-            "sha256": "4bd5c23a201e696f87d26c2ce69e969301b6648051415e28067c19a593b63497"
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-360.avif",
+            "bytes": 11226,
+            "sha256": "c497a5b98f555613dd8ade40db653782745d0ef7a0c8f8f167efe7edea50da83"
           },
           {
             "width": 480,
             "height": 240,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-f99a0e64fd25-wide-480.avif",
-            "bytes": 6569,
-            "sha256": "23e14501cb5328f4605350577e2edfd9bbf7800631b9230726526f935a995662"
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-480.avif",
+            "bytes": 17925,
+            "sha256": "d9bcfdfb37ac795329c38a271f31354a69c5b0622f5bb057a66ff4479475b74f"
           },
           {
             "width": 512,
             "height": 256,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-f99a0e64fd25-wide-512.avif",
-            "bytes": 7086,
-            "sha256": "07c514472a340a3e6e19e3670549cf74b4a579c21843aaeaf3c47eb482d39491"
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-512.avif",
+            "bytes": 21023,
+            "sha256": "9b9401f89b27cdef2dd0805947ad99fd3eab823fe87d3fa53344d1f6ee5bdac6"
           },
           {
             "width": 768,
             "height": 384,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-f99a0e64fd25-wide-768.avif",
-            "bytes": 11426,
-            "sha256": "2381b708752033ef2c35b5c91010cbe27809aa623566c25faeb52a291b2b0fb7"
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-768.avif",
+            "bytes": 41310,
+            "sha256": "2ca6956c2a74bde53a332e50e9c6873b87810ac4ecb7a7b3de50316a24481e99"
           },
           {
             "width": 1024,
             "height": 512,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-f99a0e64fd25-wide-1024.avif",
-            "bytes": 15644,
-            "sha256": "fb25c5247dfe2eefb5130056746a314fb082eeeb83e18d8d42389dc0c4cf1344"
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-1024.avif",
+            "bytes": 66151,
+            "sha256": "ffd182addc2004ce34ca0647a2fae8eb148adbf5c9feffee36bcdd0ec3641f29"
           },
           {
             "width": 1280,
             "height": 640,
-            "src": "/responsive-tour-images/cover-seoraksan-sokcho-f99a0e64fd25-wide-1280.avif",
-            "bytes": 19510,
-            "sha256": "0a23d985b37910c5960042b730489e8ea1f8e4b286450dfbfb72a438d95cca1d"
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-1280.avif",
+            "bytes": 121886,
+            "sha256": "8a487e2ec823235cf38ee8efd9021fa00e0ecbc1c52ba9a765cd1e1ff817fb35"
           }
         ]
       }
@@ -4258,394 +4258,198 @@
         ]
       }
     },
-    "/tour-covers/suwon-folk-village.webp": {
-      "width": 1600,
-      "height": 1000,
-      "bytes": 39082,
-      "sha256": "0fce298092967ed2e19f5a0e94344271888473a3d1b7fc00612060dea79a86bc",
+    "/Type1_방화수류정의 여름_최형욱_3415042.webp": {
+      "width": 1280,
+      "height": 852,
+      "bytes": 228268,
+      "sha256": "5e472270278860b5cb241f10c1530671ea7403c72f3129f51bf2c0de0a2f19cc",
       "variants": [
         {
           "width": 128,
-          "height": 80,
-          "src": "/responsive-tour-images/cover-suwon-folk-village-932566d30993-128.webp",
-          "bytes": 1760,
-          "sha256": "2078bdd2c205459353d6ca63079a5116b0bd03232d77a6353b4041fba49968c2"
+          "height": 85,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-128.webp",
+          "bytes": 3404,
+          "sha256": "5091adff2dcd3c4b7aac29a4be668c8086ef3a06ff1c9ff9742793933131e046"
         },
         {
           "width": 192,
-          "height": 120,
-          "src": "/responsive-tour-images/cover-suwon-folk-village-932566d30993-192.webp",
-          "bytes": 2972,
-          "sha256": "a718b2b65c9747046c199d146fef054709f2adf7f3c1d47abf1cd4ee52c2e95e"
+          "height": 128,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-192.webp",
+          "bytes": 6662,
+          "sha256": "e45efcfd611579923940069b3bc4ce50cb4e2173b9a3f018e5d8ec1089643803"
         },
         {
           "width": 256,
-          "height": 160,
-          "src": "/responsive-tour-images/cover-suwon-folk-village-932566d30993-256.webp",
-          "bytes": 4162,
-          "sha256": "df2b383d396bcdf0179f67d14c8d0b7529adf004872863e745c13c4112b2bf3c"
+          "height": 170,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-256.webp",
+          "bytes": 11646,
+          "sha256": "4cdb30bb0796cdbe8e9ba1af91840a49065de36ae8969b01425b3c10936fd23d"
         },
         {
           "width": 384,
-          "height": 240,
-          "src": "/responsive-tour-images/cover-suwon-folk-village-932566d30993-384.webp",
-          "bytes": 6874,
-          "sha256": "0ae10c276d99965b25c9ae3fd2da1a932b2035c98c57e04deb91cdc21df4f4d1"
+          "height": 256,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-384.webp",
+          "bytes": 23778,
+          "sha256": "e1485949c984cf35c2d9e7c57287a87ce4e54c9fe092f17a5e2f96f98dd8991e"
         },
         {
           "width": 512,
-          "height": 320,
-          "src": "/responsive-tour-images/cover-suwon-folk-village-932566d30993-512.webp",
-          "bytes": 9796,
-          "sha256": "d0181da212f4973ae709c111509ad5b52162bae1ea39de1db3fe63168f52f0e5"
+          "height": 341,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-512.webp",
+          "bytes": 39804,
+          "sha256": "f06876908ffdf71a1dbbd8285dcb7e0c80df25f09cabe3922bb8eb0b9d46dca8"
         },
         {
           "width": 768,
-          "height": 480,
-          "src": "/responsive-tour-images/cover-suwon-folk-village-932566d30993-768.webp",
-          "bytes": 16018,
-          "sha256": "a9a2ff437dbf4e60e9d9a64149fea5fedb132f9429295a041be9747e57173d73"
+          "height": 511,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-768.webp",
+          "bytes": 78890,
+          "sha256": "54e1e7f04a3c03d747d0eda8a9a8821bdcba63130a51fb3b7dc4afac55d0958f"
         },
         {
           "width": 1024,
-          "height": 640,
-          "src": "/responsive-tour-images/cover-suwon-folk-village-932566d30993-1024.webp",
-          "bytes": 22064,
-          "sha256": "699e5a45b9173fee930787b7a9fe299547d3b9de99c5ab1a89294840392eb008"
+          "height": 682,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-1024.webp",
+          "bytes": 124672,
+          "sha256": "e919725dcc48ca1e786b3c3f7f46b5fc94b689fd0f7ff468dc0e741a74d26edb"
         },
         {
           "width": 1280,
-          "height": 800,
-          "src": "/responsive-tour-images/cover-suwon-folk-village-932566d30993-1280.webp",
-          "bytes": 27180,
-          "sha256": "215ee8cbd06bedda8cbeb746cf0850bed9c1489fcb24dacd1e46404f52f4fa55"
+          "height": 852,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-1280.webp",
+          "bytes": 223706,
+          "sha256": "49b0f41fd90f8e4394fe57535997b875488089256ee11d240ac368a221d50715"
         }
       ],
       "avif": {
         "original": [
           {
             "width": 128,
-            "height": 80,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-dccb48aba1d9-original-128.avif",
-            "bytes": 1593,
-            "sha256": "e44df0993fdac85f4c53f7c0e02698b0400226752567415c775ccf7e8d3f4f38"
+            "height": 85,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-128.avif",
+            "bytes": 2326,
+            "sha256": "2f4080d371b2465ff8bded97a7c0bdb36b685587cd158b05ebaa6c9ee77ace91"
           },
           {
             "width": 192,
-            "height": 120,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-dccb48aba1d9-original-192.avif",
-            "bytes": 2422,
-            "sha256": "99b27f5eba40cdbf6f7d8c56a2dd16ee2c1c48e7e32107b8015310b273e333ac"
+            "height": 128,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-192.avif",
+            "bytes": 4378,
+            "sha256": "23319f2c53cb54f4ab685e9af6332d50323509f84c2f3bbf71809a00f02a68fd"
           },
           {
             "width": 256,
-            "height": 160,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-dccb48aba1d9-original-256.avif",
-            "bytes": 3316,
-            "sha256": "92ba130c3b4bdc397c2b5e543682f7f2020ecad801f5090142fecc48828c1987"
+            "height": 170,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-256.avif",
+            "bytes": 7185,
+            "sha256": "b6e0d4b01c4c62712a6e4d6bb0b97fa7853f68fe845f9ddb53d325dbb3e1b738"
           },
           {
             "width": 360,
-            "height": 225,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-dccb48aba1d9-original-360.avif",
-            "bytes": 4920,
-            "sha256": "43744f736867b4e7653065a283d69225c6de6b6961f97a78c6ead40f37fa6233"
+            "height": 240,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-360.avif",
+            "bytes": 12894,
+            "sha256": "6b320e1c26ffe0eb0521d67b34251909c8c5db532fc098d97a79c6ce13d01670"
           },
           {
             "width": 480,
-            "height": 300,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-dccb48aba1d9-original-480.avif",
-            "bytes": 6934,
-            "sha256": "ca80ea41a132aa42326c326b1292c833849806c89c412a8bcee13c9cf1761b16"
+            "height": 320,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-480.avif",
+            "bytes": 21008,
+            "sha256": "db81f6656c679f4ddacac8ce1be9d7507f3076d539c97083655ccfa79fc70856"
           },
           {
             "width": 512,
-            "height": 320,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-dccb48aba1d9-original-512.avif",
-            "bytes": 7451,
-            "sha256": "6d281dc4028ac77f67910715e760a501a5d9976cd800bc746c3ef65564691d8d"
+            "height": 341,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-512.avif",
+            "bytes": 24145,
+            "sha256": "8e022905c1bda63efb7874c3a7dbc79330a2de7110b06fe1eead9f23ff89efcd"
           },
           {
             "width": 768,
-            "height": 480,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-dccb48aba1d9-original-768.avif",
-            "bytes": 11835,
-            "sha256": "3ae910488df69f0ae2aacb06f8b9664d60b946d45e7ac73fd7edc876e64d8a79"
+            "height": 511,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-768.avif",
+            "bytes": 47206,
+            "sha256": "327d49260ff1d1d522ef74631b177f39a9c832737a120d1697e72a4a2dc488aa"
           },
           {
             "width": 1024,
-            "height": 640,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-dccb48aba1d9-original-1024.avif",
-            "bytes": 16803,
-            "sha256": "f41fae952dc6890398237b9e1fe45b501164f664e87e904142da96f5c7548c70"
+            "height": 682,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-1024.avif",
+            "bytes": 74981,
+            "sha256": "975bec294a7e4b957aec65a015e87c4803bd73e0788e4bf18ca462969e00252c"
           },
           {
             "width": 1280,
-            "height": 800,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-dccb48aba1d9-original-1280.avif",
-            "bytes": 21339,
-            "sha256": "c238cd68df12a4fd1fc5ae84ea17659268cb1ecfd99fdb60c1387a531648b637"
+            "height": 852,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-1280.avif",
+            "bytes": 132910,
+            "sha256": "a0524a4d634cb7a0e45b14902da7c66faa8834d51c4e6b0eab4fe5efebca9a20"
           }
         ],
         "wide": [
           {
             "width": 128,
             "height": 64,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-cb87a9909826-wide-128.avif",
-            "bytes": 1438,
-            "sha256": "b81eb6d1804b62a89fece001609051a126fd50d396744de17788423ef1bc0e04"
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-128.avif",
+            "bytes": 1869,
+            "sha256": "f3a7b63a8f9a84ae3d70dce23df1ffc42b9698a3e89229c7a09d1afdb9459da0"
           },
           {
             "width": 192,
             "height": 96,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-cb87a9909826-wide-192.avif",
-            "bytes": 2316,
-            "sha256": "4e076250f132c7916f0f9576e03806dde06b9b4e101de970873876007cfdc0eb"
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-192.avif",
+            "bytes": 3554,
+            "sha256": "f1b4b4bb6d8662edf1ce24bddcc1a8d8d56fb3488260100f0e400b87d05ce5e6"
           },
           {
             "width": 256,
             "height": 128,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-cb87a9909826-wide-256.avif",
-            "bytes": 3109,
-            "sha256": "f27e06aaea177efd688d90a91534696edc10be57a3b8efe55e9f6d1f8e2dc812"
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-256.avif",
+            "bytes": 5848,
+            "sha256": "e04c60d4abe0327f54a6490198492250ff76810a3eca1dc4c827acb8e56dfc49"
           },
           {
             "width": 360,
             "height": 180,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-cb87a9909826-wide-360.avif",
-            "bytes": 4738,
-            "sha256": "ae34b5c668af5442373f97130737323861ce45b33f537c2923f362798fed3bfd"
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-360.avif",
+            "bytes": 10621,
+            "sha256": "5523d4b08893e92f69f17c8aeb890d2101d332a10b0532b3b0c5094340c2a5a9"
           },
           {
             "width": 480,
             "height": 240,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-cb87a9909826-wide-480.avif",
-            "bytes": 6708,
-            "sha256": "61615c57cd47ec9d9367c2e2d0282f0bbf5532ce8bd476153f77bce4ba8ed567"
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-480.avif",
+            "bytes": 17244,
+            "sha256": "5977eed6b9c727636433479e0ed0b0b8b7f6640979879fe7063ca8288b765321"
           },
           {
             "width": 512,
             "height": 256,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-cb87a9909826-wide-512.avif",
-            "bytes": 7284,
-            "sha256": "77f31ef266617ab35fbf68715b2cd2d9559948f326e9de9437edf533cf6690a7"
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-512.avif",
+            "bytes": 19716,
+            "sha256": "c992aae2a33c52f79ffb1387acd82b9bfe4cb9da78b305181f64cbf41edc1b13"
           },
           {
             "width": 768,
             "height": 384,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-cb87a9909826-wide-768.avif",
-            "bytes": 11462,
-            "sha256": "221500fc39aed35002a16e780efdc8029c2e2cd69ce231e157fb669acae3b62b"
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-768.avif",
+            "bytes": 39593,
+            "sha256": "55ad1959997590559f8426d694972b8b21d90d843a8162164cb2b56c99140c65"
           },
           {
             "width": 1024,
             "height": 512,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-cb87a9909826-wide-1024.avif",
-            "bytes": 16264,
-            "sha256": "9ed3b019c98839153609720c4bd14e68269bade1cceabcefc000308e7155f689"
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-1024.avif",
+            "bytes": 62578,
+            "sha256": "71b1c0ae04742c22d3b423c3edeb58171bbdb280a243dd135d9c8b2a23d99c70"
           },
           {
             "width": 1280,
             "height": 640,
-            "src": "/responsive-tour-images/cover-suwon-folk-village-cb87a9909826-wide-1280.avif",
-            "bytes": 20383,
-            "sha256": "7c2b4be6c346319d6af03bb93ff10f7ec13a3dd88e129c556be407dc7f7bb485"
-          }
-        ]
-      }
-    },
-    "/tour-covers/winter-snow.webp": {
-      "width": 1600,
-      "height": 1000,
-      "bytes": 67472,
-      "sha256": "5cd1713fcd18f4a5ed32e6baf1d7b8dc2bfe27a373425415c3c3e5c1c87204a4",
-      "variants": [
-        {
-          "width": 128,
-          "height": 80,
-          "src": "/responsive-tour-images/cover-winter-snow-73102fc25cf4-128.webp",
-          "bytes": 2236,
-          "sha256": "dcd4bf08a8fe783ff510260c0948292c70a8fbaa70dcaa1e8b5f081ad4eded52"
-        },
-        {
-          "width": 192,
-          "height": 120,
-          "src": "/responsive-tour-images/cover-winter-snow-73102fc25cf4-192.webp",
-          "bytes": 4226,
-          "sha256": "50b2a143e6bd9c211c61988da3612e7efc59b5711fdbe61cfc3cce4e651f9c7d"
-        },
-        {
-          "width": 256,
-          "height": 160,
-          "src": "/responsive-tour-images/cover-winter-snow-73102fc25cf4-256.webp",
-          "bytes": 6392,
-          "sha256": "836bd1c22874b4ecb12557980d586a9dc6573277d815ee00374794077d756af8"
-        },
-        {
-          "width": 384,
-          "height": 240,
-          "src": "/responsive-tour-images/cover-winter-snow-73102fc25cf4-384.webp",
-          "bytes": 11178,
-          "sha256": "f23e02e95bfcf0906dd0ed82760d5d60ca55b7b75e046792fdc3c49b747d8e68"
-        },
-        {
-          "width": 512,
-          "height": 320,
-          "src": "/responsive-tour-images/cover-winter-snow-73102fc25cf4-512.webp",
-          "bytes": 16196,
-          "sha256": "b98e55a32170ae0967adac0e1ab83c8fb6a58af97f4fb9c71dd3772c9200ba2a"
-        },
-        {
-          "width": 768,
-          "height": 480,
-          "src": "/responsive-tour-images/cover-winter-snow-73102fc25cf4-768.webp",
-          "bytes": 26718,
-          "sha256": "2abf18b725771a836288be6b6e45a752abd571972eb2eb25d9757d51915a1b7e"
-        },
-        {
-          "width": 1024,
-          "height": 640,
-          "src": "/responsive-tour-images/cover-winter-snow-73102fc25cf4-1024.webp",
-          "bytes": 36986,
-          "sha256": "0e7bc77f30976ffc967321a072064d42665487be3f8265dbd2ff80ccb0ba6bc2"
-        },
-        {
-          "width": 1280,
-          "height": 800,
-          "src": "/responsive-tour-images/cover-winter-snow-73102fc25cf4-1280.webp",
-          "bytes": 44524,
-          "sha256": "96a152997ecc6feb4f76b4608165805f62f20760541b229731346d080c090820"
-        }
-      ],
-      "avif": {
-        "original": [
-          {
-            "width": 128,
-            "height": 80,
-            "src": "/responsive-tour-images/cover-winter-snow-fb9ca62768ef-original-128.avif",
-            "bytes": 1722,
-            "sha256": "4ca64fc42da3c4f7d8fde3c888771ecd243130dd262f25c1c893864694badab8"
-          },
-          {
-            "width": 192,
-            "height": 120,
-            "src": "/responsive-tour-images/cover-winter-snow-fb9ca62768ef-original-192.avif",
-            "bytes": 3237,
-            "sha256": "3086d600803903293f08633f0ed5416d6007e7f1c07c92b87a42654a8d07d38a"
-          },
-          {
-            "width": 256,
-            "height": 160,
-            "src": "/responsive-tour-images/cover-winter-snow-fb9ca62768ef-original-256.avif",
-            "bytes": 4871,
-            "sha256": "1c52a605225a1d839aa9a7bc9408390abd4a064596ddb18cca4d5e70c0945f31"
-          },
-          {
-            "width": 360,
-            "height": 225,
-            "src": "/responsive-tour-images/cover-winter-snow-fb9ca62768ef-original-360.avif",
-            "bytes": 7770,
-            "sha256": "9b6d2507ac9bc49f89c84634a10840d0c30ba6316eed2cfc819b55fd825d0346"
-          },
-          {
-            "width": 480,
-            "height": 300,
-            "src": "/responsive-tour-images/cover-winter-snow-fb9ca62768ef-original-480.avif",
-            "bytes": 11044,
-            "sha256": "21989b9722807ab1903ee6ebf3e1dddb778038292c11d4911eb37fe7e6fb357e"
-          },
-          {
-            "width": 512,
-            "height": 320,
-            "src": "/responsive-tour-images/cover-winter-snow-fb9ca62768ef-original-512.avif",
-            "bytes": 11973,
-            "sha256": "e11704e3120dd3ff6afa68d6001dfb4e8c8461364829d246ab6263d58c278cdb"
-          },
-          {
-            "width": 768,
-            "height": 480,
-            "src": "/responsive-tour-images/cover-winter-snow-fb9ca62768ef-original-768.avif",
-            "bytes": 19407,
-            "sha256": "71a1b42052070bf8df26ffc6048b23b81dfe9f7412c241d11235caace41af239"
-          },
-          {
-            "width": 1024,
-            "height": 640,
-            "src": "/responsive-tour-images/cover-winter-snow-fb9ca62768ef-original-1024.avif",
-            "bytes": 28055,
-            "sha256": "e9702cdcdeb5e323d0b5e27c074678f675bca5d72035bd0fcc51426231ba9363"
-          },
-          {
-            "width": 1280,
-            "height": 800,
-            "src": "/responsive-tour-images/cover-winter-snow-fb9ca62768ef-original-1280.avif",
-            "bytes": 33869,
-            "sha256": "9e2d6b6f56976083d179296fdaa24d810f0e12c3ab823263f76e331be10d7b0f"
-          }
-        ],
-        "wide": [
-          {
-            "width": 128,
-            "height": 64,
-            "src": "/responsive-tour-images/cover-winter-snow-2df37f01289b-wide-128.avif",
-            "bytes": 1513,
-            "sha256": "374d7f518db381e38550abc22f817a0ce3c6198dab3af9dedad15decd50cd72f"
-          },
-          {
-            "width": 192,
-            "height": 96,
-            "src": "/responsive-tour-images/cover-winter-snow-2df37f01289b-wide-192.avif",
-            "bytes": 3134,
-            "sha256": "14b37f67aab030c40642d2f9e40812dcbcc51da92faf2037e680ecca4fb8685b"
-          },
-          {
-            "width": 256,
-            "height": 128,
-            "src": "/responsive-tour-images/cover-winter-snow-2df37f01289b-wide-256.avif",
-            "bytes": 4195,
-            "sha256": "2e44403b6b15c4f204c36f791951425790951cda7af05860c7c9a4675d164f8e"
-          },
-          {
-            "width": 360,
-            "height": 180,
-            "src": "/responsive-tour-images/cover-winter-snow-2df37f01289b-wide-360.avif",
-            "bytes": 7119,
-            "sha256": "deffe2b6c72b80b62c95c7c9141127a4296f79a1a2ecf4c6c747fb92ede4f9ba"
-          },
-          {
-            "width": 480,
-            "height": 240,
-            "src": "/responsive-tour-images/cover-winter-snow-2df37f01289b-wide-480.avif",
-            "bytes": 9838,
-            "sha256": "ba18e35e35c5ad4cb8859767d55fafae33b111680ca1878d4b1eb491b0b2d270"
-          },
-          {
-            "width": 512,
-            "height": 256,
-            "src": "/responsive-tour-images/cover-winter-snow-2df37f01289b-wide-512.avif",
-            "bytes": 10812,
-            "sha256": "cd08093b160f3794c1e0a4ac1fa0cc5c50b3a628df48c6f0ae5534c36eedaa46"
-          },
-          {
-            "width": 768,
-            "height": 384,
-            "src": "/responsive-tour-images/cover-winter-snow-2df37f01289b-wide-768.avif",
-            "bytes": 17232,
-            "sha256": "e14f7ecb89cac569227380bbcd9487471a9283722c294fba426385a5745fecf1"
-          },
-          {
-            "width": 1024,
-            "height": 512,
-            "src": "/responsive-tour-images/cover-winter-snow-2df37f01289b-wide-1024.avif",
-            "bytes": 25248,
-            "sha256": "50df9610dde0b2f792a60852be5f9d12e2f0bc683490ae51b61f25cdf3435259"
-          },
-          {
-            "width": 1280,
-            "height": 640,
-            "src": "/responsive-tour-images/cover-winter-snow-2df37f01289b-wide-1280.avif",
-            "bytes": 31208,
-            "sha256": "e63aa9b7f9ba7a4bf841755396ca4a91efdcdb050a1247a92e9037ffc575a774"
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-1280.avif",
+            "bytes": 107731,
+            "sha256": "ca1b125c1d2a68b113994a3aef16e5d28f7b6262b3124c5574132e71867018b1"
           }
         ]
       }

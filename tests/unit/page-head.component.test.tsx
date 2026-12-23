@@ -146,7 +146,7 @@ describe('tour list head', () => {
     expect(emptyTiles(el)).toEqual(['DMZ', 'Ganghwa', 'Chuncheon', 'Seoraksan & Sokcho', 'Suwon', 'Gapyeong', 'Multi-City']);
   }, 30_000);
 
-  it('flag on: photo head without clouds, notes after the first card, a photo on every region', async () => {
+  it('flag on: photo head without clouds, notes after the first card, a photo on every region that has one', async () => {
     const off = await tours('');
     const text = (el: HTMLElement, s: string) => el.querySelector(s)?.textContent;
     const before = [text(off, 'h1'), off.querySelectorAll('.tour-catalog-card').length];
@@ -155,6 +155,6 @@ describe('tour list head', () => {
     expect([text(el, '.page-head h1'), el.querySelectorAll('.tour-catalog-card').length]).toEqual(before);
     expect(el.querySelector('.tours-catalog-masthead, [class*="cloud"]')).toBeNull();
     expect(el.querySelector('.tours-catalog-grid')?.children[1].className).toContain('tours-catalog-notes');
-    expect(emptyTiles(el)).toEqual([]);
+    expect(emptyTiles(el)).toEqual(['Gapyeong']); // 겨울 코스뿐인데 맞는 진짜 사진이 없다(운영자 2026-12-23: 사진 없이)
   }, 30_000);
 });

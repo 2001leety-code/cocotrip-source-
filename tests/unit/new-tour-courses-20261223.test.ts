@@ -1,7 +1,7 @@
 /**
  * 새 코스 4개 (2026-12-23) — 설악산·속초, 부산 출발 경주, 수원화성·한국민속촌, 겨울 눈썰매·별빛정원.
  * 잠그는 것: 화면 값 = 서버 값, 출발 시각과 정류장 시각이 앞뒤가 맞음, 네 언어, 겨울 코스 마지막 날,
- *            차터 화면 목록에 안 섞임, 대표 그림이 사진이 아니라고 적힘.
+ *            차터 화면 목록에 안 섞임, 사진은 관광공사 제1유형만(겨울은 사진 없음).
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -10,7 +10,6 @@ import spec from '../../src/data/pricing_spec.json';
 import { SLOT_REJECT_LABELS } from '../../src/lib/tourSlotBooking';
 import { TOURS, getTourPriceKRW, getTourProductType } from '../../src/data/tours';
 import { checkAvailability } from '../../src/data/tour-availability';
-import { isTourIllustration, TOUR_ILLUSTRATION_NOTE } from '../../src/lib/tourIllustration';
 import { isKoglType1Photo } from '../../src/lib/koglPhotos';
 import { SUPPORT_MANUAL } from '../../api/_shared/support-manual.js';
 import { MANUAL_JA_ZH } from '../../api/_shared/support-manual-ja-zh.js';
@@ -73,15 +72,17 @@ describe.each(COURSES)('%s', (id, sku, key, startTime, driveMin) => {
     }
   });
 
-  it('대표 사진은 관광공사 제1유형이거나 우리가 그린 그림이다', () => {
-    // 경주는 관광공사 제1유형 사진(운영자 2026-12-23), 나머지는 사진을 받을 때까지 그림. 섞이면 그림 안내가 사진에도 붙는다.
-    const drawn = id !== 'tour-gyeongju-busan';
-    for (const p of tour.images) {
-      expect(isTourIllustration(p), p).toBe(drawn);
-      expect(isKoglType1Photo(p), p).toBe(!drawn);
+  it('사진은 관광공사 제1유형만 쓰고, 맞는 사진이 없는 겨울 코스는 사진 없이 둔다', () => {
+    if (id === 'tour-winter-snow') {
+      expect([tour.thumbnail, ...tour.images]).toEqual(['']); // 운영자 2026-12-23: 그림도 다른 곳 사진도 쓰지 않는다
+    } else {
+      expect(tour.images.length).toBeGreaterThan(1);
+      for (const p of tour.images) {
+        expect(isKoglType1Photo(p), p).toBe(true);
+        expect(existsSync(resolve(process.cwd(), `public${p}`)), p).toBe(true);
+      }
     }
-    expect(existsSync(resolve(process.cwd(), `public${tour.thumbnail}`))).toBe(true);
-    expect(tour.stops!.some((s) => s.photo)).toBe(false); // 정류장에 그림·빌린 사진을 걸지 않는다
+    expect(tour.stops!.some((s) => s.photo)).toBe(false);
   });
 });
 
@@ -163,8 +164,4 @@ it('AI 응대 매뉴얼이 서울 출발 경주와 부산 출발 경주를 섞�
   expect(koEn16).toContain('does not go to Seokguram');
   expect(ja16).toContain('石窟庵には行きません');
   expect(zh16).toContain('不去石窟庵');
-});
-
-it('그림 안내 한 줄이 네 언어로 있다', () => {
-  for (const l of LANGS) expect(TOUR_ILLUSTRATION_NOTE[l]).toContain(l === 'ko' ? '코코트립' : 'CocoTrip');
 });

@@ -127,8 +127,9 @@ export function TourCard({ tour, language, onFirstScreen }: TourCardProps) {
   return (
     <article className="tour-catalog-card group">
       <Link to={`/tours/${tour.slug}`} className="tour-catalog-card-link">
-        <div className="tour-card-media tour-catalog-card-media">
-        <ResponsiveTourImage source={tour.thumbnail} sizes={TOUR_CARD_IMAGE_SIZES} wideFrom={1200} alt={title} loading={onFirstScreen ? 'eager' : 'lazy'} decoding="async" />
+        {/* 사진 없는 투어: 큰 빈 칸 대신 배지와 하트가 놓일 높이만 */}
+        <div className="tour-card-media tour-catalog-card-media" style={tour.thumbnail ? undefined : { aspectRatio: 'auto', height: 64 }}>
+        {tour.thumbnail && <ResponsiveTourImage source={tour.thumbnail} sizes={TOUR_CARD_IMAGE_SIZES} wideFrom={1200} alt={title} loading={onFirstScreen ? 'eager' : 'lazy'} decoding="async" />}
 
         <div className="tour-catalog-card-badges">
           {isNight && (
