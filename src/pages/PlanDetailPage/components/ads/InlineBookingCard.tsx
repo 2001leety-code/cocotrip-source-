@@ -251,7 +251,7 @@ export function InlineBookingCard({
   // 값은 마지막으로 맞게 고른 시각으로 센다 — 시각 칸을 비워도 밤 할증이 빠진 값이 되지 않는다(비어 있으면 결제는 멈춘다).
   const [rateTime, setRateTime] = useState<string>(time);
   const pickTime = (value: string) => { setTime(value); if (toHHMM(value)) setRateTime(value); };
-  const [pax, setPax] = useState<number>(defaultPax);
+  const [pax, setPax] = useState<number>(Number(defaultPax) || 2);
   const [showPayment, setShowPayment] = useState(false);
 
   // batch 9 (B9-11/12/13): 추가 입력 필드 — extraFields prop 따라 노출.
@@ -308,9 +308,9 @@ export function InlineBookingCard({
         )}
       </div>
 
-      {/* Options grid */}
-      <p className="text-[13px] text-white/55 mb-2">{L.chooseOption}</p>
-      <div className="space-y-2 mb-4">
+      {/* Options grid — 스타리아 한 대 값이라, 한 대에 못 타는 인원이면 값도 결제도 없이 차터 화면으로만 보낸다. */}
+      {!overStaria && <p className="text-[13px] text-white/55 mb-2">{L.chooseOption}</p>}
+      {!overStaria && <div className="space-y-2 mb-4">
         {options.map((opt) => {
           const sel = selectedKey === opt.productType;
           return (
@@ -342,12 +342,12 @@ export function InlineBookingCard({
             </button>
           );
         })}
-      </div>
+      </div>}
 
       {/* Date + time + pax (only after option picked, to keep card compact when idle) */}
-      {selected && (
+      {(selected || overStaria) && (
         <div className="grid grid-cols-2 gap-2.5 mb-4">
-          <div>
+          {!overStaria && <div>
             <label className="block text-[13px] text-white/55 mb-1.5 font-medium">
               <Calendar className="w-3 h-3 inline mr-1" />
               {L.pickupTime}
@@ -366,7 +366,7 @@ export function InlineBookingCard({
                 className="w-[80px] px-2.5 py-2 rounded-lg bg-white/[0.04] border border-white/[0.08] text-white text-xs outline-none focus:border-white/25 [color-scheme:dark]"
               />
             </div>
-          </div>
+          </div>}
           <div>
             <label className="block text-[13px] text-white/55 mb-1.5 font-medium">
               <Users className="w-3 h-3 inline mr-1" />
@@ -387,7 +387,7 @@ export function InlineBookingCard({
 
       {/* batch 9 (B9-11/12/13): 추가 입력 필드 — 공항 픽업 (캐리어/편명/터미널) */}
       {/* batch 9 (B9-21): 터미널 옵션 공항별 분기. PUS/CJU 는 단일 터미널 → 편명 single-column. */}
-      {selected && showAirport && (
+      {selected && !overStaria && showAirport && (
         <div className="space-y-3 mb-4 pt-3 border-t border-white/[0.06]">
           {/* 터미널 + 편명 */}
           <div className={terminalOptions.length > 0 ? 'grid grid-cols-2 gap-2.5' : ''}>
@@ -443,7 +443,7 @@ export function InlineBookingCard({
       )}
 
       {/* batch 9 (B9-12/13): 추가 입력 필드 — 차터 (픽업 위치 + 기사 언어) */}
-      {selected && showCharter && (
+      {selected && !overStaria && showCharter && (
         <div className="space-y-3 mb-4 pt-3 border-t border-white/[0.06]">
           <div>
             <label className="block text-[13px] text-white/55 mb-1.5 font-medium">{L.pickupLocation}</label>
@@ -466,7 +466,7 @@ export function InlineBookingCard({
         </div>
       )}
 
-      {selected && overStaria && (
+      {overStaria && (
         <p role="status" data-testid="inline-sprinter-note" className="mb-4 text-[13px] leading-relaxed text-amber-200">
           {sprinterNote.text}{' '}
           <Link to={`/charter?pax=${pax}`} className="font-semibold underline">{sprinterNote.link}</Link>

@@ -37,7 +37,7 @@ import { isUnassigned } from './_crons/dispatch-reminder.js';
 import { bookingGuestName } from './_shared/booking-contact.js';
 import { morningBriefingTask } from './_crons/morning-briefing.js';
 import { resolveDecision, DECISION_COLLECTION } from './_shared/decisionQueue.js';
-import { isQuickBookForm, mayHoldQuickBook, isCommandText, parseQuickBookForm, quoteQuickBook, QUICK_BOOK_GUIDE, QUICK_BOOK_TEMPLATE } from './_shared/quick-book-form.js';
+import { isQuickBookForm, mayHoldQuickBook, isCommandText, parseQuickBookForm, quoteQuickBook, quickBookGuide, ONE_STOP_NOTE, QUICK_BOOK_TEMPLATE } from './_shared/quick-book-form.js';
 import { toMs } from './_shared/privacy-retention.js';
 import { hoursUntilDeparture } from './_shared/booking-cutoff.js';
 
@@ -2391,7 +2391,7 @@ async function handleClaimCallback(botToken, p) {
  * Step 1: 안내 글 + 복사할 빈 양식(따로 한 글)
  */
 async function handleQuickBook(botToken, p) {
-  await sendBotMessage(botToken, p.chatId, QUICK_BOOK_GUIDE);
+  await sendBotMessage(botToken, p.chatId, quickBookGuide());
   await sendBotMessage(botToken, p.chatId, `<pre>${QUICK_BOOK_TEMPLATE}</pre>`);
 }
 
@@ -2466,7 +2466,7 @@ async function handleQuickBookInput(botToken, p) {
     disable_web_page_preview: true,
     reply_markup: {
       inline_keyboard: [[
-        { text: '✅ 확인 + 배차', callback_data: `qb_confirm:${pendingId}` },
+        { text: quote ? `✅ ₩${quote.krw.toLocaleString('ko-KR')} 맞음 + 배차` : '✅ 가격 없이 확인 + 배차', callback_data: `qb_confirm:${pendingId}` },
         { text: '✏️ 수정', callback_data: `qb_cancel:edit:${pendingId}` },
         { text: '❌ 취소', callback_data: `qb_cancel:abort:${pendingId}` },
       ]],
@@ -2495,10 +2495,10 @@ function buildConfirmText(data, quote, dayOfWeek) {
   const serviceLabel = { airport_transfer: '공항이동', day_tour: '당일투어', multi_day: '다일투어' }[data.service]
     || productDisplayLabel(data.service);
   const route = [data.to, data.terminal, data.flightNumber].filter(Boolean).join(' ');
-  const estimateLine = quote
+  const estimateLine = quote && quote.typed ? `₩${quote.krw.toLocaleString('ko-KR')} (${quote.label})` : quote
     ? `₩${quote.krw.toLocaleString('ko-KR')} (${escapeHtmlLocal(quote.label)}${quote.night ? ' · 야간 할증 포함' : ''})\n` +
-      'ⓘ 적힌 두 곳만 가는 웹 기본 값입니다. 메모의 요청(들르는 곳·시간 연장 등)은 들어 있지 않습니다.'
-    : '<b>가격 확인 필요</b> (웹에 정해진 값이 없거나 메모가 있음 — 장소·인원·차종·메모 확인)';
+      `ⓘ ${ONE_STOP_NOTE}. 메모의 요청(시간 연장 등)은 들어 있지 않습니다.`
+    : '<b>가격 확인 필요</b> (목록에 없는 이름이거나 웹에 정해진 값이 없음 — 요금 칸에 값을 적어 다시 보내 주세요)';
 
   return (
     `📋 <b>예약 확인</b>\n\n` +
