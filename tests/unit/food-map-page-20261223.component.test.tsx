@@ -2,7 +2,7 @@
 /** /food-map and the one-line notes that point at it: what a guest reads in each state (2026-12-23). */
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { FOOD_MAP_SAMPLES } from '../../api/_shared/food-map-samples.js';
 import { buildFoodMapView } from '../../api/_shared/food-map.js';
@@ -32,11 +32,19 @@ const answer = (status: number, body: unknown) => ({ ok: status === 200, status,
 const page = () => render(<MemoryRouter initialEntries={['/food-map']}><FoodMapPage /></MemoryRouter>);
 const note = (where: 'checkout' | 'my-plans') => render(<MemoryRouter><FoodMapNote where={where} language="en" uid="u1" /></MemoryRouter>);
 
+const NOW = Date.parse('2026-12-24T03:00:00Z');
+const FOOD_ROWS = 'food-place';
+/** Everything already queued has run: the answers, then the screen. */
+const settle = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const comeBack = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+const buyer = (passUntil: string) => answer(200, free({ onSale: true, locked: { restaurant: 0, bakery: 0 }, passUntil }));
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(NOW);
   state.language = 'en'; state.user = null; state.loading = false;
   state.authFetch.mockReset(); state.authFetch.mockResolvedValue(answer(200, free()));
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('/food-map', () => {
   it.each(['en', 'ja', 'zh', 'ko'] as const)('draws both lists with every text filled in (%s)', async (lang) => {
@@ -86,7 +94,7 @@ describe('/food-map', () => {
     state.authFetch.mockResolvedValue(answer(200, free({ onSale: true, locked: { restaurant: 0, bakery: 0 }, passUntil: '2027-02-21T03:00:00.000Z' })));
     page();
     expect(await screen.findAllByTestId('food-place')).toHaveLength(3);
-    expect(screen.getByRole('status').textContent).toContain('Feb 21, 2027');
+    expect(screen.getByRole('status').textContent).toContain('Feb 21, 2027, 12:00 PM GMT+9');
     expect(screen.queryByTestId('food-map-more')).toBeNull();
   });
 
@@ -108,6 +116,59 @@ describe('/food-map', () => {
     page();
     expect(await screen.findByText(foodMapCopy.en.closedTitle)).toBeTruthy();
     expect(screen.queryByTestId('food-place')).toBeNull();
+  });
+});
+
+describe('a page that stays open', () => {
+  it('takes the list away when the pass ends', async () => {
+    vi.useRealTimers(); vi.useFakeTimers(); vi.setSystemTime(NOW);
+    state.user = { uid: 'u1' };
+    state.authFetch.mockResolvedValue(buyer(new Date(NOW + 60_000).toISOString()));
+    page();
+    await settle();
+    expect(screen.getByRole('status').textContent).toContain('Your map is open until');
+    state.authFetch.mockRejectedValue(new Error('offline'));
+    await settle(62_000);
+    expect(state.authFetch).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId(FOOD_ROWS)).toBeNull();
+    expect(screen.getByRole('button', { name: foodMapCopy.en.retry })).toBeTruthy();
+  });
+
+  it('a 60-day pass does not ask in a loop, and asks again every hour', async () => {
+    vi.useRealTimers(); vi.useFakeTimers(); vi.setSystemTime(NOW);
+    state.user = { uid: 'u1' };
+    state.authFetch.mockResolvedValue(buyer(new Date(NOW + 60 * 86_400_000).toISOString()));
+    page();
+    await settle(3_500_000);
+    expect(state.authFetch).toHaveBeenCalledTimes(1);
+    await settle(200_000);
+    expect(state.authFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('a refund closes it when the guest comes back; a failed recheck does not', async () => {
+    state.user = { uid: 'u1' };
+    state.authFetch.mockResolvedValue(buyer('2027-02-21T03:00:00.000Z'));
+    page();
+    await screen.findByRole('status');
+    await screen.findAllByTestId(FOOD_ROWS);
+    state.authFetch.mockRejectedValueOnce(new Error('offline'));
+    await comeBack();
+    await waitFor(() => expect(state.authFetch).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByTestId(FOOD_ROWS)).toHaveLength(3);
+    expect(screen.queryByTestId('food-map-more')).toBeNull();
+    state.authFetch.mockResolvedValue(answer(200, free({ onSale: true })));
+    await comeBack();
+    expect(await screen.findByTestId('food-map-more')).toBeTruthy();
+    expect(screen.queryByText(/Your map is open until/)).toBeNull();
+  });
+
+  it('checkout stops saying the map is included once it is no longer on sale', async () => {
+    state.authFetch.mockResolvedValue(answer(200, free({ onSale: true })));
+    note('checkout');
+    await screen.findByTestId('food-map-note-checkout');
+    state.authFetch.mockResolvedValue(answer(200, free()));
+    await comeBack();
+    await waitFor(() => expect(screen.queryByTestId('food-map-note-checkout')).toBeNull());
   });
 });
 

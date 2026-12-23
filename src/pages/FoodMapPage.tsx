@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Header } from '@/sections/Header';
 import { Footer } from '@/sections/Footer';
 import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
 import { EcEmpty, EcError, EcLoading } from '@/components/ui/states';
 import { useAuth } from '@/hooks/useAuth';
+import { useFoodMap } from '@/hooks/useFoodMap';
 import { useLanguage } from '@/hooks/useLanguage';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { formatAiPlannerUsd } from '@/lib/aiPlannerPrice';
 import { customerThemeClass } from '@/lib/customerNight';
 import {
-  dayRange, googleSearch, loadFoodMap, naverSearch, shortDate, type FoodKind, type FoodMapView, type FoodPlace,
+  dayRange, endTime, googleSearch, naverSearch, shortDate, type FoodKind, type FoodPlace,
 } from '@/lib/foodMap';
 import type { Language } from '@/i18n';
 import { fill, foodLabel, foodMapCopy, type FoodMapCopy } from './foodMapCopy';
@@ -30,7 +31,6 @@ const HEAD_PHOTO: HeadPhoto = {
 };
 
 const KINDS: FoodKind[] = ['restaurant', 'bakery'];
-type State = { uid: string | null; view: FoodMapView | 'not-open' | 'error' } | null;
 
 function PlaceCard({ place, copy, language }: { place: FoodPlace; copy: FoodMapCopy; language: Language }) {
   const { station } = place;
@@ -87,24 +87,10 @@ export default function FoodMapPage() {
   const { user, loading: authLoading } = useAuth();
   const copy = foodMapCopy[language];
   const uid = user?.uid || null;
-  const [state, setState] = useState<State>(null);
-  const [attempt, setAttempt] = useState(0);
+  const { answer: view, retry } = useFoodMap(uid, !authLoading);
   const [kind, setKind] = useState<FoodKind>('restaurant');
   usePageMeta({ title: copy.title, description: copy.lead, robots: 'noindex, nofollow' });
 
-  useEffect(() => {
-    if (authLoading) return;
-    let stale = false;
-    loadFoodMap().then(
-      (view) => { if (!stale) setState({ uid, view }); },
-      () => { if (!stale) setState({ uid, view: 'error' }); },
-    );
-    return () => { stale = true; };
-  }, [uid, authLoading, attempt]);
-  const retry = useCallback(() => { setState(null); setAttempt((n) => n + 1); }, []);
-
-  // An answer that belongs to another account is never drawn (sign-out, account change).
-  const view = !authLoading && state?.uid === uid ? state.view : null;
   const price = formatAiPlannerUsd();
   // The head's frame is a cream style: without it (V3 switch off) the photo would fill the screen.
   const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
@@ -119,7 +105,7 @@ export default function FoodMapPage() {
     const more = view.locked.restaurant + view.locked.bakery;
     body = (
       <>
-        {view.passUntil && <p className="food-map__pass" role="status">{fill(copy.passOpen, { date: shortDate(view.passUntil, language) })}</p>}
+        {view.passUntil && <p className="food-map__pass" role="status">{fill(copy.passOpen, { date: endTime(view.passUntil, language) })}</p>}
         <div className="food-map__tabs" role="group" aria-label={copy.eyebrow}>
           {KINDS.map((k) => (
             <button key={k} type="button" aria-pressed={k === kind} onClick={() => setKind(k)}>

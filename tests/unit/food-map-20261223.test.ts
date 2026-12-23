@@ -159,6 +159,15 @@ describe('보여도 되는 집', () => {
     expect(shown).toHaveLength(5);
   });
 
+  it('유료 집의 id 가 맛보기와 겹쳐도 그 집은 새지 않는다', async () => {
+    const [first] = FOOD_MAP_SAMPLES;
+    env.db = createFakeFirestore({ [`food_map_places/${first.id}`]: secret(1) });
+    const { raw, json } = await call();
+    expect(raw).not.toContain('SECRET');
+    expect(json.places).toHaveLength(6);
+    expect(json.places.find((p: { id: string }) => p.id === first.id).name).toEqual(first.name);
+  });
+
   it('없는 날짜는 받지 않는다', () => {
     expect(checkedAtMs('2026-02-30')).toBeNaN();
     expect(checkedAtMs('2026-10-30')).toBe(Date.parse('2026-10-29T15:00:00Z'));

@@ -51,6 +51,13 @@ export function dayRange(from: number, to: number, language: Language): string {
   return from === to ? name(from) : `${name(from)}–${name(to)}`;
 }
 
+/** The minute a pass ends, with the zone written out: guests may read this before they land in Korea. */
+export function endTime(iso: string, language: Language): string {
+  return new Intl.DateTimeFormat(language, {
+    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Seoul', timeZoneName: 'short',
+  }).format(new Date(iso));
+}
+
 export function shortDate(iso: string, language: Language): string {
   return new Intl.DateTimeFormat(language, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'Asia/Seoul' }).format(new Date(iso));
 }

@@ -87,11 +87,16 @@ export function toGuestPlace(p) {
 
 /**
  * 맛보기 + 유료 목록을 합쳐 지금 보여도 되는 집만 남긴다.
- * 같은 id 의 DB 문서가 맛보기를 이긴다 — 맛보기 집이 문을 닫으면 배포 없이 live:false 로 내릴 수 있다.
+ * 맛보기와 id 가 같은 DB 문서는 그 맛보기를 내리는 데만 쓴다(live:false — 문을 닫으면 배포 없이 내린다).
+ * 🔴 그 문서의 글은 절대 쓰지 않는다. 유료 집을 넣다가 id 가 겹치면 누구에게나 보이는 집이 되기 때문이다.
  */
 export function visiblePlaces({ samples, docs, nowMs, keepStale = false }) {
   const byId = new Map(samples.map((p) => [p.id, { ...p, live: true, sample: true }]));
-  for (const d of docs) if (d && d.id) byId.set(d.id, { ...d, sample: byId.has(d.id) });
+  for (const d of docs) {
+    if (!d || !d.id) continue;
+    if (!byId.get(d.id)?.sample) byId.set(d.id, { ...d, sample: false });
+    else if (d.live === false) byId.delete(d.id);
+  }
   return [...byId.values()].filter((p) => {
     if (p.live !== true || foodPlaceProblems(p).length) return false;
     const age = nowMs - checkedAtMs(p.checkedAt);
