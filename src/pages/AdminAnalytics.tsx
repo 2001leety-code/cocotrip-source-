@@ -1,11 +1,11 @@
 // AdminAnalytics — 통계 대시보드 (Firestore 실데이터)
 import { useState, useEffect, useMemo } from 'react';
-import { BarChart3, TrendingUp, Users, Calendar, Map as MapIcon, ArrowUpRight, ArrowDownRight, Activity, Loader2, ArrowLeft } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { BarChart3, TrendingUp, Users, Calendar, Map as MapIcon, ArrowUpRight, ArrowDownRight, Activity, Loader2 } from 'lucide-react';
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 import { CONCERT_VAN_NAMES } from '@/lib/concertVanAdmin';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
 // 원화는 **참고 환산** — 매출 화면과 같은 값(/api/admin-sales 응답 최상위 exchangeRate)만 쓴다(2026-10-23, PR-4).
 //   이전엔 src/lib/exchange-rate.ts 의 USD_TO_KRW(= pricing_spec policy_krw_per_usd || 1350, 고정)를 써서
@@ -295,43 +295,19 @@ export default function AdminAnalytics() {
   const isEmpty = !loading && bookings.length === 0;
 
   return (
-    <div className="min-h-screen bg-[#0a0b14] text-white pt-20 px-4 pb-12 lg:px-8 font-sans">
-      <div className="max-w-7xl mx-auto">
-
-        {/* 어드민 홈 링크 */}
-        <div className="mb-4">
-          <Link to="/admin" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 hover:border-amber-500/50 text-sm font-medium transition-all duration-200 min-h-[44px]">
-            <ArrowLeft className="w-4 h-4 shrink-0" />
-            <span>어드민 홈으로</span>
-          </Link>
-        </div>
-
-        {/* Header */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
-          <div>
-            <h1 className="text-2xl font-bold flex items-center gap-2">
-              <BarChart3 className="w-6 h-6 text-[#FBBF24]" />
-              통계 및 분석 대시보드
-              {loading && <Loader2 className="w-4 h-4 animate-spin text-gray-500" />}
-            </h1>
-            <p className="text-gray-400 text-sm mt-1">
-              {error ? <span className="text-red-400">⚠ {error}</span> : exchangeRate
-                ? `Firestore 실데이터 · 참고 환산 · 적용 환율 ${exchangeRate.toLocaleString('ko-KR')}원/USD (매출 화면과 같은 값 · 캐시·정책 하한 적용 가능)`
-                : 'Firestore 실데이터 · 금액은 USD (적용 환율을 받지 못해 원화 환산 생략)'}
+    <div className="min-h-screen bg-[#111318] pb-8 text-white">
+      <AdminPageHeader title={<>통계{loading && <Loader2 className="ml-2 inline h-4 w-4 animate-spin text-slate-400" />}</>} />
+      <div className="mx-auto max-w-6xl px-4 py-4">
+        <div className="mb-5">
+            <p className="text-[13px] leading-5 text-slate-400">
+              {error ? <span className="text-red-400">{error}</span> : exchangeRate
+                ? `원화는 1달러 ${exchangeRate.toLocaleString('ko-KR')}원으로 바꾼 참고 금액입니다.`
+                : '환율을 받지 못해 달러 금액만 보여 줍니다.'}
             </p>
-          </div>
-          <div className="flex gap-3">
-            <Link to="/admin/calendar" className="px-4 py-2 bg-[#1a1b26] hover:bg-gray-800 border border-gray-800 rounded-lg text-sm font-medium transition-colors text-gray-300 flex items-center gap-2">
-              <Calendar className="w-4 h-4" /> 캘린더
-            </Link>
-            <Link to="/admin/ops" className="px-4 py-2 bg-[#1a1b26] hover:bg-gray-800 border border-gray-800 rounded-lg text-sm font-medium transition-colors text-gray-300 flex items-center gap-2">
-              <MapIcon className="w-4 h-4" /> 운영 허브
-            </Link>
-          </div>
         </div>
 
         {isEmpty && (
-          <div className="bg-[#12131C] border border-gray-800 rounded-2xl p-12 text-center text-gray-400 mb-6">
+          <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl p-12 text-center text-gray-400 mb-6">
             <BarChart3 className="w-12 h-12 mx-auto mb-3 opacity-30" />
             <p className="font-medium">올해 예약 데이터가 아직 없습니다.</p>
             <p className="text-sm mt-1">첫 예약이 들어오면 자동으로 차트가 그려집니다.</p>
@@ -339,23 +315,15 @@ export default function AdminAnalytics() {
         )}
 
         {/* KPI Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {kpis.map((kpi, idx) => (
-            <div key={idx} className="bg-[#12131C] border border-gray-800 rounded-2xl p-5 shadow-lg relative overflow-hidden group hover:border-gray-700 transition-colors">
-              <div className={`absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-transparent to-white/5 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110`} />
-              <div className="flex justify-between items-start mb-4 relative z-10">
-                <div className={`p-3 rounded-xl ${kpi.bg}`}>
-                  <kpi.icon className={`w-6 h-6 ${kpi.color}`} />
-                </div>
-                <div className={`flex items-center gap-1 text-sm font-medium px-2 py-1 rounded-full ${kpi.isUp ? 'text-emerald-400 bg-emerald-400/10' : 'text-red-400 bg-red-400/10'}`}>
-                  {kpi.isUp ? <ArrowUpRight className="w-4 h-4" /> : <ArrowDownRight className="w-4 h-4" />}
-                  {kpi.trend}
-                </div>
-              </div>
-              <div className="relative z-10">
-                <p className="text-gray-400 text-sm font-medium mb-1">{kpi.label}</p>
-                <h3 className="text-2xl font-bold text-white">{kpi.value}</h3>
-              </div>
+            <div key={idx} className="rounded-xl border border-white/[0.08] bg-[#181b22] p-4">
+              <p className="text-[13px] text-slate-300">{kpi.label}</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-white">{kpi.value}</p>
+              <p className={`mt-1 flex items-center gap-1 text-[13px] ${kpi.isUp ? 'text-emerald-300' : 'text-rose-300'}`}>
+                {kpi.isUp ? <ArrowUpRight className="h-4 w-4" aria-hidden="true" /> : <ArrowDownRight className="h-4 w-4" aria-hidden="true" />}
+                {kpi.trend}
+              </p>
             </div>
           ))}
         </div>
@@ -363,16 +331,16 @@ export default function AdminAnalytics() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
           {/* Top Tours */}
-          <div className="lg:col-span-2 bg-[#12131C] border border-gray-800 rounded-2xl p-6 shadow-xl">
+          <div className="lg:col-span-2 bg-[#181b22] border border-white/[0.08] rounded-2xl p-6">
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-lg font-bold flex items-center gap-2">
                 <MapIcon className="w-5 h-5 text-blue-400" />
                 인기 투어 TOP 5 (이번 달)
               </h2>
-              <span className="text-xs text-gray-500">{thisYM}</span>
+              <span className="text-xs text-slate-400">{thisYM}</span>
             </div>
             {topTours.length === 0 ? (
-              <div className="text-center py-12 text-gray-500 text-sm">이번 달 예약 없음</div>
+              <div className="text-center py-12 text-slate-400 text-sm">이번 달 예약 없음</div>
             ) : (
               <div className="space-y-5">
                 {topTours.map((tour, idx) => {
@@ -383,7 +351,7 @@ export default function AdminAnalytics() {
                         <span className="font-medium text-gray-200">{idx + 1}. {tour.displayName}</span>
                         <span className="text-gray-400 font-bold">{tour.count}건</span>
                       </div>
-                      <div className="w-full bg-[#0a0b14] rounded-full h-2.5 overflow-hidden">
+                      <div className="w-full bg-[#111318] rounded-full h-2.5 overflow-hidden">
                         <div
                           className="bg-gradient-to-r from-blue-600 to-blue-400 h-2.5 rounded-full transition-all duration-1000 ease-out"
                           style={{ width: `${pct}%` }}
@@ -397,12 +365,12 @@ export default function AdminAnalytics() {
           </div>
 
           {/* Product Share */}
-          <div className="bg-[#12131C] border border-gray-800 rounded-2xl p-6 shadow-xl flex flex-col">
+          <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl p-6 shadow-xl flex flex-col">
             <h2 className="text-lg font-bold mb-6">상품 유형별 점유율</h2>
 
             <div className="flex-1 flex flex-col justify-center gap-6">
               {productShares.length === 0 ? (
-                <div className="text-center py-8 text-gray-500 text-sm">데이터 없음</div>
+                <div className="text-center py-8 text-slate-400 text-sm">데이터 없음</div>
               ) : (
                 <>
                   <div className="space-y-4">
@@ -415,7 +383,7 @@ export default function AdminAnalytics() {
                           </span>
                           <span className="font-bold">{product.percent}%</span>
                         </div>
-                        <div className="w-full bg-[#0a0b14] rounded-full h-2">
+                        <div className="w-full bg-[#111318] rounded-full h-2">
                           <div className={`h-2 rounded-full ${product.color}`} style={{ width: `${product.percent}%` }}></div>
                         </div>
                       </div>
@@ -434,11 +402,11 @@ export default function AdminAnalytics() {
           </div>
 
           {/* Monthly Trend Chart */}
-          <div className="lg:col-span-3 bg-[#12131C] border border-gray-800 rounded-2xl p-6 shadow-xl">
+          <div className="lg:col-span-3 bg-[#181b22] border border-white/[0.08] rounded-2xl p-6">
             <div className="flex justify-between items-center mb-8">
               <h2 className="text-lg font-bold">월별 예약 추이 (지난 8개월)</h2>
               <div className="flex gap-2">
-                <span className="px-3 py-1 text-xs font-medium bg-[#0a0b14] border border-gray-800 rounded-lg text-gray-400">{now.getFullYear()}년</span>
+                <span className="px-3 py-1 text-xs font-medium bg-[#111318] border border-white/[0.08] rounded-lg text-gray-400">{now.getFullYear()}년</span>
               </div>
             </div>
 
@@ -446,8 +414,8 @@ export default function AdminAnalytics() {
               {/* Grid Lines */}
               <div className="absolute inset-0 flex flex-col justify-between pointer-events-none pb-8">
                 {[100, 75, 50, 25, 0].map((step) => (
-                  <div key={step} className="w-full border-b border-gray-800/50 flex items-center">
-                    <span className="absolute -left-2 md:left-0 text-[10px] text-gray-600 -translate-y-1/2">{step}%</span>
+                  <div key={step} className="w-full border-b border-white/[0.06] flex items-center">
+                    <span className="absolute -left-2 md:left-0 text-xs text-slate-400 -translate-y-1/2">{step}%</span>
                   </div>
                 ))}
               </div>

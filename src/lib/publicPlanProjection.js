@@ -229,7 +229,7 @@ function projectStop(stop, privateEndpoint, language, terms) {
 
 function projectDay(day, language, terms) {
   if (!isRecord(day)) return undefined;
-  const result = project(day, { day: N, date: S, theme: S, city: S, activity_meta: activityMeta }, terms);
+  const result = project(day, { day: N, date: S, theme: S, city: S, activity_meta: activityMeta, _routes_checked: B }, terms);
   if (Array.isArray(day.stops)) {
     result.stops = day.stops.map((stop, index) => projectStop(stop,
       index === 0 || isStay(day.stops[index - 1]), language, terms)).filter((stop) => stop !== undefined);

@@ -269,6 +269,11 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
       const whole = make([{ ...airport }]);
       expect(JSON.stringify(whole)).not.toContain('_from_removed');
       expect(at(show(whole), '합성공항').transit_from_prev).toMatchObject({ est_min: 12 });
+      // 고치기 전에 저장된 일정에는 표시가 없다: 공항 칸의 이름 없는 길은 숨기고, 관광지 사이의 길은 그대로 둔다.
+      const saved: any = { ...whole, _routes_checked: undefined };
+      expect(at(show(saved), '합성공항').transit_from_prev).toBeUndefined();
+      expect(at(show(saved), '합성탑').transit_from_prev).toMatchObject({ est_min: 12 });
+      expect(projectPublicPlan({ itinerary: { days: [whole] } }).itinerary.days[0]._routes_checked).toBe(true);
     });
 
     it('모델이 쓴 안내문은 빼고 시간과 요금, 서버가 만든 거리 안내는 남긴다. 번역한 뒤 다시 거쳐도 그대로다', () => {
