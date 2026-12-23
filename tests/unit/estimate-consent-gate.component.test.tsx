@@ -184,10 +184,10 @@ describe('화면 게이트 — 동의 전에는 결제 불가', () => {
   it('CharterNewPage 가 미동의 시 PayPal 버튼을 비활성화하고 동의를 함께 보낸다', () => {
     const page = src('src/pages/CharterNewPage.tsx');
     expect(page).toMatch(/<EstimateConsentBox\s+language=\{language\}\s+agreed=\{estimateAgreed\}/);
-    // 터미널이 비면(결제 화면에서 편명·날짜를 고친 뒤) 두 결제 단추와 담기를 모두 막는다
-    expect(page).toMatch(/disabled=\{!estimateAgreed \|\| terminalMissing\}/);
-    expect(page).toMatch(/<PayPalBookingButton\s+disabled=\{terminalMissing\}\s+productType=\{resolved\.productType\}/);
-    expect(page).toMatch(/\{cartItem && !terminalMissing && \(/);
+    // 터미널이 비거나(결제 화면에서 편명·날짜를 고친 뒤) 30분 넘게 비워 앞 손님 정보를 가린 화면이면(covered) 두 결제 단추와 담기를 모두 막는다
+    expect(page).toMatch(/disabled=\{!estimateAgreed \|\| terminalMissing \|\| covered\}/);
+    expect(page).toMatch(/<PayPalBookingButton\s+disabled=\{terminalMissing \|\| covered\}\s+productType=\{resolved\.productType\}/);
+    expect(page).toMatch(/\{cartItem && !terminalMissing && !covered && \(/);
     // 2026-12-14: 판 = 서버가 거절하며 준 지금 판이 있으면 그것, 없으면 번들 판.
     expect(page).toMatch(/estimateConsent=\{\{ agreed: estimateAgreed, policyVersion: estimateConsentUpdate\?\.policyVersion \?\? ESTIMATE_POLICY_VERSION \}\}/);
   });
