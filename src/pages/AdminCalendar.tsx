@@ -23,7 +23,7 @@ import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { useNow } from '@/lib/useNow';
 import { joinLive, liveCount, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
-import { BOOKING_WORK, assignedDriver, bookingState, isOperatorEntered, resolveDriver, timeMs } from '../../api/_shared/booking-state.js';
+import { BOOKING_WORK, assignedDriver, bookingState, isOperatorEntered, kstDate, resolveDriver, timeMs, tripSpans } from '../../api/_shared/booking-state.js';
 
 // --- Types ---
 type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'blocked';
@@ -41,6 +41,8 @@ interface Booking {
   /** 원본. 기사 목록과 맞춰 볼 때 쓴다. */
   raw?: FirestoreBooking;
   date: string;        // YYYY-MM-DD
+  /** 달력에서 이 일정을 보여 줄 날. 여러 날 여행은 날마다, 자정을 넘기는 운행은 끝날 때까지 다음 날에도 보인다. */
+  days: string[];
   customer: string;
   pax: number;
   tourName: string;
@@ -131,6 +133,15 @@ interface FirestoreBooking {
   };
 }
 
+/** 이 예약을 보여 줄 날들. 마지막 날을 모르는 여행은 떠난 뒤에 확인할 일이 남아 있을 때만 오늘까지 보인다. */
+function shownDays(data: FirestoreBooking, state: ReturnType<typeof bookingState>, now: number): string[] {
+  const spans = tripSpans(data).filter((span) => !span.guess || (state.dispatchWork === 'end_check' && span.date <= kstDate(now)));
+  const days = spans.map((span) => span.date);
+  const last = spans[spans.length - 1];
+  if (last && last.end > 24 && !state.ended && !state.closed) days.push(kstDate(Date.parse(`${last.date}T00:00:00+09:00`) + 24 * 60 * 60 * 1000));
+  return days.length ? days : [(data.tourDate || '').slice(0, 10)];
+}
+
 function mapFirestoreToBooking(id: string, data: FirestoreBooking, now: number): Booking {
   const state = bookingState(data, now);
   const assigned = assignedDriver(data);
@@ -139,6 +150,7 @@ function mapFirestoreToBooking(id: string, data: FirestoreBooking, now: number):
     id,
     collectionName: 'bookings',
     date: (data.tourDate || '').slice(0, 10),
+    days: shownDays(data, state, now),
     customer: data.bookerName || data.payerName || data.userEmail || '-',
     pax: Number(data.paxCount || 0),
     tourName: concertVanName(data.productType) || data.productType || '예약',
@@ -179,6 +191,7 @@ function mapFirestoreToBlock(id: string, data: FirestoreBlock): Booking {
     id,
     collectionName: 'calendar_blocks',
     date: (data.date || '').slice(0, 10),
+    days: [(data.date || '').slice(0, 10)],
     customer: '-',
     pax: 0,
     tourName: data.reason || '일정 마감',
@@ -210,8 +223,8 @@ const DOT_COLORS: Record<BookingStatus, string> = {
 /** 사람이 확인해야 하는 예약은 취소나 대기와 다른 색으로 보인다. 취소선이 있으면 끝난 일로 읽힌다. */
 const CHECK_COLOR = 'bg-orange-500/20 text-orange-300 border border-orange-400/50';
 const CHECK_DOT = 'bg-orange-500 ring-1 ring-orange-100';
-const chipColor = (item: Booking) => (item.state?.check ? CHECK_COLOR : STATUS_COLORS[item.status]);
-const dotColor = (item: Booking) => (item.state?.check ? CHECK_DOT : DOT_COLORS[item.status]);
+const chipColor = (item: Booking) => (item.state?.check || item.state?.refund ? CHECK_COLOR : STATUS_COLORS[item.status]);
+const dotColor = (item: Booking) => (item.state?.check || item.state?.refund ? CHECK_DOT : DOT_COLORS[item.status]);
 
 const STATUS_LABELS: Record<BookingStatus, string> = {
   pending: '대기',
@@ -232,6 +245,13 @@ const CHECKS = {
   refund: { label: BOOKING_WORK.refund_check.note, text: '취소나 환불이 끝나지 않았습니다. 결과를 확인하기 전에는 배차할 수 없습니다.' },
   payment: { label: BOOKING_WORK.payment_check.note, text: '입금 대기인데 결제된 기록도 남아 있습니다. 어느 쪽이 맞는지 확인하기 전에는 배차할 수 없고 매출로도 세지 않습니다.' },
 };
+/** 돌려줄 돈이 남았을 때의 설명. 여행이 취소됐는지에 따라 다르다. */
+function refundText({ closed, refund, partial }: ReturnType<typeof bookingState>) {
+  if (refund === 'unsure') return '돌려준 금액이 받은 돈과 거의 같아 전액 환불인지 일부 환불인지 알 수 없습니다. 아래에서 골라 주세요. 고르기 전에는 배차와 매출에서 뺍니다.';
+  if (closed) return '예약은 취소됐지만 환불이 끝났다는 기록이 없습니다. 페이팔에서 돈이 나갔는지 확인해 주세요.';
+  if (!partial) return '환불이 실패했습니다. 페이팔에서 다시 돌려줬으면 [다시 환불함, 예약 취소]를, 돌려주지 않기로 했으면 [환불 안 함, 여행은 그대로]를 눌러 주세요.';
+  return '일부 환불이 끝났다는 기록이 없습니다. 페이팔에서 확인해 주세요. 여행은 그대로입니다.';
+}
 const statusLabel = (item: Booking) => (item.state?.check ? CHECKS[item.state.check].label : `${STATUS_LABELS[item.status]}${item.state?.partial ? ' · 일부 환불' : ''}`);
 
 /** 기사 이름 옆에 붙이는 말. 이름만 보이면 못 보낸 배차도 끝난 것으로 읽힌다. */
@@ -241,14 +261,21 @@ const kstInput = (value: unknown) => { const ms = timeMs(value); return ms ? new
 
 const HEADER_BUTTON = 'inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-slate-100 hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300';
 
-type NextStep = { to: 'confirmed' | 'completed' | 'cancelled' | 'original'; label: string };
+/** 취소했는지 일부만 돌려줬는지 기록이 없이 환불만 실패한 예약. 다시 환불했는지 운영자가 고른다. */
+const refundChoice = ({ state, raw }: Pick<Booking, 'state' | 'raw'>) => Boolean(state && state.refund === 'due' && !state.closed && !state.partial && raw?.status === 'REFUND_FAILED');
+
+type NextStep = { to: 'confirmed' | 'completed' | 'cancelled' | 'original' | 'refund_full' | 'refund_done' | 'trip_on'; label: string };
 /** 지금 상태에서 바로 할 수 있는 일. 되돌리기는 늘 캘린더 표시를 지워 원래 상태로 간다 (확정으로 써 넣지 않는다). */
-function nextSteps({ status, state }: Booking): NextStep[] {
-  if (!state || state.closed || (state.check && state.check !== 'calendar')) return [];
+function nextSteps({ status, state, raw }: Booking): NextStep[] {
+  if (!state) return [];
+  if (state.refund === 'unsure') return [{ to: 'refund_full', label: '전액 환불이 맞음' }, { to: 'trip_on', label: '일부 환불, 여행은 그대로' }];
+  if (refundChoice({ state, raw })) return [{ to: 'refund_full', label: '다시 환불함, 예약 취소' }, { to: 'trip_on', label: '환불 안 함, 여행은 그대로' }];
+  const refunded: NextStep[] = state.refund === 'due' && (state.closed || state.partial) ? [{ to: 'refund_done', label: '환불 끝난 것 확인함' }] : [];
+  if (state.closed || (state.check && state.check !== 'calendar')) return refunded;
   const cancel: NextStep = { to: 'cancelled', label: '취소로 바꾸기' };
-  if (status === 'cancelled') return [{ to: 'original', label: '취소 표시 되돌리기' }];
-  if (status === 'confirmed') return [{ to: 'completed', label: '운행종료로 바꾸기' }, cancel];
-  if (status === 'completed') return state.original === 'completed' ? [] : [{ to: 'original', label: state.original === 'confirmed' ? '확정으로 되돌리기' : '대기로 되돌리기' }];
+  if (status === 'cancelled') return [...refunded, { to: 'original', label: '취소 표시 되돌리기' }];
+  if (status === 'confirmed') return [...refunded, { to: 'completed', label: '운행종료로 바꾸기' }, cancel];
+  if (status === 'completed') return state.original === 'completed' ? refunded : [...refunded, { to: 'original', label: state.original === 'confirmed' ? '확정으로 되돌리기' : '대기로 되돌리기' }];
   return state.canConfirm ? [{ to: 'confirmed', label: '확정으로 바꾸기' }, cancel] : [cancel];
 }
 
@@ -306,6 +333,9 @@ export default function AdminCalendar() {
     actualEndAt: '',
     extraCost: '',
   });
+  // 이 창에서 손댄 칸. 보내기에 실패한 뒤 다시 보내도, 지운 칸은 서버에 저장된 값까지 지워진다. 손대지 않은 칸은 보내지 않는다.
+  const [touched, setTouched] = useState<Partial<Record<keyof typeof dispatchForm, true>>>({});
+  const editDispatch = (field: keyof typeof dispatchForm, value: string) => { setDispatchForm({ ...dispatchForm, [field]: value }); setTouched({ ...touched, [field]: true }); };
   // record = 운행 종료 시각과 비용만 적는다. 기사에게 보내지 않는다.
   const [dispatchMode, setDispatchMode] = useState<'dispatch' | 'record'>('dispatch');
   // 보내는 중인 예약들. 창을 닫고 다른 예약을 열어도 서로 섞이지 않게 예약마다 따로 둔다.
@@ -414,9 +444,8 @@ export default function AdminCalendar() {
     if (!state.needsCar) return { text: '차 없는 상품', warn: false };
     const { name, reason } = resolveDriver(raw, allDrivers);
     if (!name) return { text: state.dispatchWork ? BOOKING_WORK.no_driver.note : '기사 없음', warn: false };
-    // 끝난 운행의 옛 거절은 적지 않는다. 끝나는 때(어림)가 지난 뒤에 새로 보낸 배차는 답을 알 수 있게 적는다.
-    const current = state.canDispatch && (!state.ended || timeMs(raw.dispatchedAt) >= state.endMs);
-    const note = (current && DISPATCH_NOTES[state.dispatch]) || (reason === 'same_name' ? '같은 이름의 기사가 있음' : '');
+    // 끝난 운행의 옛 거절은 적지 않는다. 끝날 때가 지난 뒤에 새로 보낸 배차는 판정이 여행이 이어지는 것으로 본다.
+    const note = (state.canDispatch && !state.ended && DISPATCH_NOTES[state.dispatch]) || (reason === 'same_name' ? '같은 이름의 기사가 있음' : '');
     return { text: `${name}${note ? ` (${note})` : ''}`, warn: Boolean(note) };
   };
   /** 이름이 같은 기사가 둘이면 차량과 번호까지 보여 가른다. */
@@ -427,8 +456,10 @@ export default function AdminCalendar() {
   // 보고 있는 달의 일정. 이번 달이면 지난 날은 빼고 오늘부터 보인다.
   const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
   const agendaIsCurrent = today.startsWith(monthKey);
+  // 먼저 떠나 아직 끝나지 않은 여행. 날짜가 지났다고 빼면 기사 문제가 남은 여행이 사라진다.
+  const stillGoing = (item: Booking) => Boolean(item.state && !item.state.ended && !item.state.closed) && item.days.some((day) => day >= today);
   const agenda = allItems
-    .filter((item) => (item.status !== 'cancelled' || item.state?.check) && item.date.startsWith(monthKey) && (!agendaIsCurrent || item.date >= today))
+    .filter((item) => (item.status !== 'cancelled' || item.state?.check) && item.days.some((day) => day.startsWith(monthKey)) && (!agendaIsCurrent || item.date >= today || stillGoing(item)))
     .sort((a, b) => a.date.localeCompare(b.date));
 
   const prevMonth = () => setCurrentDate(new Date(year, month - 1, 1));
@@ -445,6 +476,18 @@ export default function AdminCalendar() {
 
   const handleStatusChange = async (booking: Booking, { to }: NextStep) => {
     const { id: bookingId } = booking;
+    if (to === 'refund_full' || to === 'refund_done' || to === 'trip_on') {
+      const question = to === 'trip_on' ? '여행은 그대로인가요?\n\n다시 배차할 수 있고, 돌려준 돈이 있으면 그만큼만 매출에서 빠집니다.'
+        : '환불이 끝난 것을 페이팔에서 확인하셨나요?\n\n할 일에서 빠집니다. 여기서 돈이 나가지는 않습니다.';
+      if (!confirm(question)) return;
+      try {
+        await updateDoc(doc(db, 'bookings', bookingId), { refundCheck: to === 'trip_on' ? 'trip_on' : to === 'refund_done' ? 'done' : 'full', refundCheckedAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      } catch (err) {
+        console.error('[AdminCalendar] refund check failed:', err);
+        alert('저장 실패: ' + (err instanceof Error ? err.message : 'unknown'));
+      }
+      return;
+    }
     const nextStatus = to === 'original' ? booking.state?.original || 'pending' : to;
     // 폰에서 스치기만 해도 바뀌지 않도록 모든 단계에서 한 번 묻는다.
     const note = nextStatus !== 'cancelled' ? '' : booking.manual
@@ -524,7 +567,7 @@ export default function AdminCalendar() {
     }
   };
 
-  const selectedItems = allItems.filter((item) => item.date === selectedDate);
+  const selectedItems = allItems.filter((item) => item.days.includes(selectedDate || ''));
 
   // 서버가 확인해 준 내용일 때만 바꾸게 한다. 옛 일정을 보고 상태를 바꾸거나 지우지 않게.
   const canChange = (item: Booking) => (item.collectionName === 'bookings' ? bookingsLive : blocksLive) === 'live';
@@ -553,6 +596,7 @@ export default function AdminCalendar() {
       actualEndAt: booking.actualEndTime || '',
       extraCost: booking.extraCost ? String(booking.extraCost) : '',
     });
+    setTouched({});
     setDispatchToast(null);
     setIsDrawerOpen(false); // 드로어 닫고 모달 열기
     if (mode === 'record') return;
@@ -609,15 +653,15 @@ export default function AdminCalendar() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
         body: JSON.stringify({
           orderID: sent.id,
-          // 고친 칸만 보낸다. 빈 글자는 '일부러 비웠다' 는 뜻이라 서버가 저장된 값도 지운다.
+          // 손댄 칸만 보낸다. 빈 글자는 '일부러 비웠다' 는 뜻이라 서버가 저장된 값도 지운다.
           ...(recording ? {
             action: 'record',
-            actualEndAt: dispatchForm.actualEndAt === (sent.actualEndTime || '') ? undefined : dispatchForm.actualEndAt,
-            extraCost: dispatchForm.extraCost === (sent.extraCost ? String(sent.extraCost) : '') ? undefined : dispatchForm.extraCost,
+            actualEndAt: touched.actualEndAt ? dispatchForm.actualEndAt : undefined,
+            extraCost: touched.extraCost ? dispatchForm.extraCost : undefined,
           } : {
             action: 'dispatch',
             driverChatId: dispatchForm.driverChatId,
-            dispatchMemo: dispatchForm.dispatchMemo === (sent.dispatchMemo || '') ? undefined : dispatchForm.dispatchMemo,
+            dispatchMemo: touched.dispatchMemo ? dispatchForm.dispatchMemo : undefined,
           }),
         }),
       });
@@ -698,7 +742,7 @@ export default function AdminCalendar() {
 
               const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
               // 칸이 좁아 뒤쪽은 '+몇' 으로 접힌다. 확인할 예약이 접히지 않게 앞에 둔다.
-              const dayBookings = allItems.filter(b => b.date === dateStr).sort((a, b) => Number(Boolean(b.state?.check)) - Number(Boolean(a.state?.check)));
+              const dayBookings = allItems.filter(b => b.days.includes(dateStr)).sort((a, b) => Number(Boolean(b.state?.check)) - Number(Boolean(a.state?.check)));
               const isToday = today === dateStr;
 
               return (
@@ -842,11 +886,17 @@ export default function AdminCalendar() {
 
                       {booking.state?.check && (
                         <div className="mb-3 border-l-2 border-amber-300 pl-3 text-[13px] leading-5 text-amber-100">
-                          <p>{CHECKS[booking.state.check].text}</p>
-                          {booking.state.check === 'payment'
+                          <p>{booking.state.refund === 'unsure' || (booking.state.refund && booking.state.closed) || refundChoice(booking) ? refundText(booking.state) : CHECKS[booking.state.check].text}</p>
+                          {booking.state.refund === 'unsure' || booking.state.closed || refundChoice(booking) ? null : booking.state.check === 'payment'
                             ? <Link to="/admin/payments" className="inline-flex min-h-[44px] items-center font-semibold text-violet-200">결제 화면에서 확인하기</Link>
                             : <Link to="/admin/all-bookings" className="inline-flex min-h-[44px] items-center font-semibold text-violet-200">모든 예약에서 취소·환불하기</Link>}
                         </div>
+                      )}
+                      {booking.state?.refund && booking.state.check !== 'refund' && (
+                        <p className="mb-3 border-l-2 border-amber-300 pl-3 text-[13px] leading-5 text-amber-100">{refundText(booking.state)}</p>
+                      )}
+                      {booking.state?.dispatchWork === 'end_check' && (
+                        <p className="mb-3 border-l-2 border-amber-300 pl-3 text-[13px] leading-5 text-amber-100">며칠짜리 여행인지 예약에 적혀 있지 않고 기사도 정해지지 않았습니다. 끝난 여행이면 [운행종료로 바꾸기]를, 아직 여행 중이면 [배차 {booking.driverChatId ? '수정' : '입력'}]을 눌러 주세요.</p>
                       )}
                       {booking.status === 'pending' && booking.state && !booking.state.check && !booking.state.canConfirm && (
                         <p className="mb-3 border-l-2 border-amber-300 pl-3 text-[13px] leading-5 text-amber-100">입금이 확인되지 않은 예약입니다. <Link to="/admin/payments" className="font-semibold text-violet-200 underline">결제 화면</Link>에서 확인한 뒤 배차할 수 있습니다.</p>
@@ -858,6 +908,7 @@ export default function AdminCalendar() {
                               <Users className="w-4 h-4 text-slate-400" />
                               <span>{booking.customer} ({booking.pax}명)</span>
                             </div>
+                            {booking.date !== selectedDate && <p className="text-[13px] text-slate-400">{Number(booking.date.slice(5, 7))}월 {Number(booking.date.slice(8, 10))}일에 떠난 여행</p>}
                             <div className="flex items-center gap-2">
                               <MapPin className="w-4 h-4 text-slate-400" />
                               {booking.vanLines?.length
@@ -1182,7 +1233,7 @@ export default function AdminCalendar() {
                       <select
                         required
                         value={dispatchForm.driverChatId}
-                        onChange={(e) => setDispatchForm({ ...dispatchForm, driverChatId: e.target.value })}
+                        onChange={(e) => editDispatch('driverChatId', e.target.value)}
                         className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white text-base focus:outline-none focus:border-emerald-400"
                       >
                         <option value="">— 기사를 선택하세요 —</option>
@@ -1205,7 +1256,7 @@ export default function AdminCalendar() {
                       aria-label="배차 메모"
                       placeholder="픽업 위치 추가 안내, 특이사항 등"
                       value={dispatchForm.dispatchMemo}
-                      onChange={(e) => setDispatchForm({ ...dispatchForm, dispatchMemo: e.target.value })}
+                      onChange={(e) => editDispatch('dispatchMemo', e.target.value)}
                       className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white text-base focus:outline-none focus:border-emerald-400 resize-none"
                     />
                   </div>
@@ -1225,9 +1276,10 @@ export default function AdminCalendar() {
                         aria-label="실제 종료 시간"
                         type="datetime-local"
                         value={dispatchForm.actualEndAt}
-                        onChange={(e) => setDispatchForm({ ...dispatchForm, actualEndAt: e.target.value })}
+                        onChange={(e) => editDispatch('actualEndAt', e.target.value)}
                         className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white text-base focus:outline-none focus:border-emerald-400"
                       />
+                      <p className="mt-1.5 text-xs leading-5 text-slate-400">적으면 그때 여행이 모두 끝난 것으로 봅니다. 여러 날 여행은 마지막 날에 적어 주세요.</p>
                     </div>
 
                     {/* 초과 비용 */}
@@ -1242,7 +1294,7 @@ export default function AdminCalendar() {
                         aria-label="초과 비용"
                         placeholder="톨비, 야간할증 등"
                         value={dispatchForm.extraCost}
-                        onChange={(e) => setDispatchForm({ ...dispatchForm, extraCost: e.target.value })}
+                        onChange={(e) => editDispatch('extraCost', e.target.value)}
                         className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white text-base focus:outline-none focus:border-emerald-400"
                       />
                     </div>

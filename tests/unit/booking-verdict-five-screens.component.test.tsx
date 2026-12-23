@@ -63,6 +63,7 @@ const { default: AdminCalendar } = await import('@/pages/AdminCalendar');
 const NOON = '2026-12-23T12:00:00+09:00';
 const at = (text: string) => ({ toMillis: () => Date.parse(text) });
 const CONFIRMED = { status: 'CONFIRMED', tourDate: '2026-12-23', productType: 'charter_day', pickupTime: '14:00', bookerName: '홍시험', paxCount: 2, amountUSD: 100, amountKRW: 150000 };
+const LATE = { productType: 'airport_incheon', pickupTime: '15:00', dispatchedAt: at('2026-12-23T17:40:00+09:00') };
 const SENT = { driver: '가기사', driverChatId: 1, dispatchStatus: 'sent' };
 
 type Work = '' | keyof typeof BOOKING_WORK;
@@ -88,6 +89,13 @@ const CASES: Case[] = [
   { name: '결제 화면의 [환불하기]로 일부만 돌려줌 (상태는 REFUNDED 로 적힌다)', raw: { ...CONFIRMED, status: 'REFUNDED', captureID: 'CAP', refundedKRW: 30000, refundStatus: 'COMPLETED', refundID: 'R' }, work: 'no_driver', sale: true, revenue: '120,000원' },
   { name: '[환불하기]로 일부만 돌려주고 달력에서 취소', raw: { ...CONFIRMED, status: 'REFUNDED', captureID: 'CAP', refundedKRW: 30000, adminStatus: 'cancelled' }, work: 'cancel_check', sale: true, revenue: '120,000원' },
   { name: '[환불하기]로 모두 돌려줌', raw: { ...CONFIRMED, status: 'REFUNDED', captureID: 'CAP', refundedKRW: 150000 }, work: '', sale: false },
+  { name: '취소는 끝났는데 환불이 실패함', raw: { ...CONFIRMED, status: 'CANCELED', canceledAt: at('2026-12-20T00:00:00Z'), refundStatus: 'FAILED' }, work: 'refund_check', sale: false },
+  { name: '취소는 끝났는데 환불이 진행 중', raw: { ...CONFIRMED, status: 'CANCELED', canceledAt: at('2026-12-20T00:00:00Z'), refundStatus: 'PENDING' }, work: 'refund_check', sale: false },
+  { name: '취소 뒤 환불이 실패함 (웹훅이 적는 꼴)', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'accepted', status: 'REFUND_FAILED', refundStatus: 'FAILED', canceledAt: at('2026-12-20T00:00:00Z'), refundFailedAt: at('2026-12-21T00:00:00Z') }, work: 'refund_check', sale: false },
+  { name: '취소하고 환불도 끝남', raw: { ...CONFIRMED, status: 'CANCELED', canceledAt: at('2026-12-20T00:00:00Z'), refundStatus: 'COMPLETED' }, work: '', sale: false },
+  { name: '15만 원 중 14만 7천 원을 돌려주고 여행은 그대로', raw: { ...CONFIRMED, status: 'REFUNDED', captureID: 'CAP', refundedKRW: 147000 }, work: 'no_driver', sale: true, revenue: '3,000원' },
+  { name: '일부 환불이라고 적혔지만 합계는 전액', raw: { ...CONFIRMED, status: 'PARTIALLY_REFUNDED', captureID: 'CAP', refundedUSDTotal: 100, refundedKRWTotal: 143000 }, work: '', sale: false },
+  { name: '전액인지 일부인지 알 수 없는 환불', raw: { ...CONFIRMED, status: 'REFUNDED', captureID: 'CAP', refundedUSDTotal: 99.5, refundedKRWTotal: 149250 }, work: 'refund_check', sale: false },
   // 배차가 어디까지 갔는지
   { name: '기사가 수락함', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'accepted', dispatchedDriverId: 1 }, work: '', sale: true },
   { name: '보낸 지 5분', raw: { ...CONFIRMED, ...SENT, dispatchedAt: at('2026-12-23T11:55:00+09:00') }, work: '', sale: true },
@@ -98,7 +106,15 @@ const CASES: Case[] = [
   // 끝난 운행과 자정
   { name: '사흘 차터의 둘째 날', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'rejected', productType: 'charter_multiday', tourEndDate: '2026-12-25' }, now: '2026-12-24T07:00:00+09:00', work: 'rejected', sale: true },
   { name: '홈페이지에서 결제한 여러 날 차터의 첫날 (마지막 날이 예약에 없다)', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'rejected', captureID: 'CAP', productType: 'charter_multiday' }, work: 'rejected', sale: true },
-  { name: '마지막 날을 모르는 여행이 떠난 다음 날', raw: { ...CONFIRMED, captureID: 'CAP', productType: 'charter_custom_estimate' }, now: '2026-12-24T07:00:00+09:00', work: '', sale: true },
+  { name: '마지막 날을 모르는 여행의 첫날 저녁, 기사가 정해지지 않음', raw: { ...CONFIRMED, captureID: 'CAP', productType: 'charter_custom_estimate', pickupTime: '08:00' }, now: '2026-12-23T18:00:00+09:00', work: 'end_check', sale: true },
+  { name: '마지막 날을 모르는 여행의 둘째 날, 기사가 정해지지 않음', raw: { ...CONFIRMED, captureID: 'CAP', productType: 'charter_custom_estimate' }, now: '2026-12-24T07:00:00+09:00', work: 'end_check', sale: true },
+  { name: '마지막 날을 모르는 여행의 둘째 날, 기사가 수락함', raw: { ...CONFIRMED, ...SENT, captureID: 'CAP', productType: 'charter_multiday', dispatchStatus: 'accepted', dispatchedDriverId: 1 }, now: '2026-12-24T07:00:00+09:00', work: '', sale: true },
+  { name: '마지막 날을 모르는 여행을 운행종료로 바꿈', raw: { ...CONFIRMED, captureID: 'CAP', productType: 'charter_multiday', adminStatus: 'completed' }, now: '2026-12-24T07:00:00+09:00', work: '', sale: true },
+  // 어림한 끝(17시)이 지난 뒤 17시 40분에 새 기사를 부름
+  { name: '끝날 때가 지난 뒤 새로 보낸 배차를 거절함', raw: { ...CONFIRMED, ...SENT, ...LATE, dispatchStatus: 'rejected' }, now: '2026-12-23T18:00:00+09:00', work: 'rejected', sale: true },
+  { name: '끝날 때가 지난 뒤 새로 보낸 배차에 답이 없음', raw: { ...CONFIRMED, ...SENT, ...LATE }, now: '2026-12-23T18:00:00+09:00', work: 'no_answer', sale: true },
+  { name: '끝날 때가 지난 뒤 새로 보낸 배차, 그 운행도 끝난 뒤', raw: { ...CONFIRMED, ...SENT, ...LATE }, now: '2026-12-23T20:00:00+09:00', work: '', sale: true },
+  { name: '일찍 끝난 시각을 적음, 거절 기록이 남음', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'rejected', pickupTime: '08:00', actualEndAt: at('2026-12-23T11:00:00+09:00') }, work: '', sale: true },
   { name: '운행종료로 바꿈, 거절 기록이 남음', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'rejected', adminStatus: 'completed' }, work: '', sale: true },
   { name: '오늘 운행이 끝난 저녁', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'rejected', pickupTime: '08:00' }, now: '2026-12-23T18:00:00+09:00', work: '', sale: true },
   { name: '23시 30분 운행, 자정이 지난 새벽', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'rejected', productType: 'airport_incheon', pickupTime: '23:30' }, now: '2026-12-24T00:20:00+09:00', work: 'rejected', sale: true },
@@ -117,11 +133,11 @@ describe('같은 예약은 다섯 곳에서 같게 읽힌다', () => {
     vi.setSystemTime(Date.parse(now));
     state.booking = raw;
     state.drivers = drivers;
-    const isDispatch = Boolean(work) && !work.endsWith('_check');
+    const isDispatch = Boolean(work) && (work === 'end_check' || !work.endsWith('_check'));
     const note = work ? BOOKING_WORK[work].note : '';
 
     // 판정
-    expect(bookingState(raw)).toMatchObject({ work, dispatchWork: isDispatch });
+    expect(bookingState(raw)).toMatchObject({ work, dispatchWork: isDispatch ? work : '' });
 
     // 1. 운영센터
     const item = normalizeReservation('bookings', 'BOOKING', raw);
@@ -133,6 +149,9 @@ describe('같은 예약은 다섯 곳에서 같게 읽힌다', () => {
     await reminder({ method: 'GET', query: { dryRun: '1' }, headers: {} } as never, answer as never);
     expect((answer.out.body.found || []).map((one) => one.work)).toEqual(isDispatch ? [work] : []);
     if (isDispatch) expect(answer.out.body.message).toContain(note);
+    const leftEarlier = isDispatch && now.slice(0, 10) > String(raw.tourDate);
+    if (isDispatch) expect(/오늘 출발/.test(answer.out.body.message || '')).toBe(!leftEarlier && work !== 'end_check');
+    if (leftEarlier) expect(answer.out.body.message).toMatch(/여행 중 \(이미 출발\)[\s\S]*12\/23 출발/);
 
     // 3. 배차 시간표
     const timeline = renderAt(<DispatchTimeline />);
@@ -146,10 +165,16 @@ describe('같은 예약은 다섯 곳에서 같게 읽힌다', () => {
     cleanup();
 
     // 4. 예약 캘린더
+    if (leftEarlier) { // 먼저 떠난 여행의 문제도 오늘 칸에서 보인다
+      renderAt(<AdminCalendar />, `/admin/calendar?date=${now.slice(0, 10)}`);
+      expect(await screen.findByText('총 1건')).toBeInTheDocument();
+      expect(screen.getByText('12월 23일에 떠난 여행')).toBeInTheDocument();
+      cleanup();
+    }
     renderAt(<AdminCalendar />, '/admin/calendar?date=2026-12-23');
     const contact = (await screen.findByText('총 1건')).closest('.fixed') as HTMLElement;
     const text = contact.textContent || '';
-    if (work === 'no_driver') expect(text).toContain('기사 미배정');
+    if (work === 'no_driver' || work === 'end_check') expect(text).toContain('기사 미배정');
     else if (isDispatch) await waitFor(() => expect(contact.textContent).toMatch(/\((보내지 못함|거절함|응답 없음)\)/));
     else if (work) expect(text).toContain(note);
     else expect(text).not.toMatch(/확인 필요|보내지 못함|거절함|응답 없음|기사 미배정/);
@@ -162,13 +187,14 @@ describe('같은 예약은 다섯 곳에서 같게 읽힌다', () => {
     expect(settlement.container.querySelectorAll('tbody tr')).toHaveLength(sale ? 1 : 0);
   });
 
-  it.each([['2026-12-23T22:10:00+09:00', true], ['2026-12-23T19:00:00+09:00', false]])('끝날 때가 지난 운행은 그 뒤에 새로 보낸 배차의 거절만 달력에 적는다 (보낸 때 %s)', async (sentAt, shown) => {
-    vi.setSystemTime(Date.parse('2026-12-23T22:30:00+09:00'));
-    state.booking = { ...CONFIRMED, ...SENT, productType: 'airport_incheon', pickupTime: '20:00', dispatchStatus: 'rejected', dispatchedAt: at(sentAt) };
+  it('마지막 날을 모르는 여행도 떠나기 전에는 떠나는 날에만 보인다', async () => {
+    vi.setSystemTime(Date.parse(NOON));
+    state.booking = { ...CONFIRMED, captureID: 'CAP', productType: 'charter_custom_estimate', tourDate: '2026-12-24' };
     state.drivers = DRIVERS;
-    renderAt(<AdminCalendar />, '/admin/calendar?date=2026-12-23');
-    const contact = (await screen.findByText('총 1건')).closest('.fixed') as HTMLElement;
-    await waitFor(() => expect(contact.textContent).toContain('가기사'));
-    expect(/가기사 \(거절함\)/.test(contact.textContent || '')).toBe(shown);
+    for (const [date, count] of [['2026-12-24', '총 1건'], ['2026-12-25', '총 0건']]) {
+      renderAt(<AdminCalendar />, `/admin/calendar?date=${date}`);
+      expect(await screen.findByText(count)).toBeInTheDocument();
+      cleanup();
+    }
   });
 });

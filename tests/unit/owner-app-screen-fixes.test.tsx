@@ -373,6 +373,25 @@ describe('캘린더 연결과 취소', () => {
     vi.unstubAllGlobals();
   });
 
+  it('못 보낸 뒤 메모를 지우고 다른 기사에게 보내면 저장된 메모까지 지운다', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => { bodies.push(JSON.parse(init.body)); return { ok: true, status: 200, json: async () => ({ ok: true, partial: true }) }; }));
+    state.user = { uid: 'u', email: 'owner@example.test', getIdToken: async () => 't' };
+    state.rows.drivers = [['1', { name: '가기사' }], ['2', { name: '나기사' }]];
+    state.rows.bookings = [row('A', { status: 'CONFIRMED', driverChatId: 1 })];
+    open();
+    fireEvent.click(screen.getByRole('button', { name: '배차 수정' }));
+    const save = screen.getByRole('button', { name: '배차 요청 보내기' });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.change(screen.getByLabelText('배차 메모'), { target: { value: '객실 1203' } });
+    await act(async () => { fireEvent.submit(save.closest('form') as HTMLFormElement); });
+    fireEvent.change(screen.getByLabelText('배차 메모'), { target: { value: '' } });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '2' } });
+    await act(async () => { fireEvent.submit(save.closest('form') as HTMLFormElement); });
+    expect(bodies.map((body) => [body.driverChatId, body.dispatchMemo])).toEqual([['1', '객실 1203'], ['2', '']]);
+    vi.unstubAllGlobals();
+  });
+
   it('화면을 켜 둔 채 10분이 지나면 수락 대기가 응답 없음으로 바뀐다', () => {
     vi.useFakeTimers();
     const sentAt = Date.now() - 9.5 * 60_000;

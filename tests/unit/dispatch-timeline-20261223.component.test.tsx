@@ -140,6 +140,31 @@ describe('배차 시간표', () => {
     expect(screen.queryByText('배정 없음')).not.toBeInTheDocument();
   });
 
+  it('일찍 끝난 운행과 운행종료로 바꾼 운행은 다음 예약과 겹치지 않는다', async () => {
+    const early = { productType: 'charter_day', pickupTime: '07:00' };
+    state.byDate = { [today]: [trip('DONE', { ...early, actualEndAt: `${today}T11:00` }), trip('NEXT', { pickupTime: '12:00' })] };
+    const view = render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
+    await waitFor(() => expect(screen.getAllByRole('button', { pressed: false })).toHaveLength(2));
+    expect(screen.queryByText(/시간이 겹친 예약/)).not.toBeInTheDocument();
+    view.unmount();
+    state.byDate = { [today]: [trip('DONE', { ...early, adminStatus: 'completed' }), trip('NEXT', { pickupTime: '12:00' })] };
+    const marked = render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
+    await waitFor(() => expect(screen.getAllByRole('button', { pressed: false })).toHaveLength(2));
+    expect(screen.queryByText(/시간이 겹친 예약/)).not.toBeInTheDocument();
+    marked.unmount();
+    state.byDate = { [today]: [trip('ON', early), trip('NEXT', { pickupTime: '12:00' })] };
+    render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
+    expect(await screen.findByText('시간이 겹친 예약 2건')).toBeInTheDocument();
+  });
+
+  it('취소는 끝나고 환불만 남은 예약은 확인할 일에만 있고 기사 시간을 차지하지 않는다', async () => {
+    state.byDate = { [today]: [trip('REFUND', { status: 'CANCELED', refundStatus: 'FAILED', pickupTime: '10:00' })] };
+    render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
+    expect(await screen.findByText('환불·취소 확인 필요')).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { pressed: false })).toHaveLength(0);
+    expect(screen.getByText('배정 없음')).toBeInTheDocument();
+  });
+
   it('이름만 적힌 예약의 기사가 둘이면 앞사람 줄에 넣지 않고 확인하게 한다', async () => {
     state.drivers.push({ id: '2', name: '가기사', vehicle: '카니발' });
     state.byDate = { [today]: [trip('WHO', { pickupTime: '08:00' })] };

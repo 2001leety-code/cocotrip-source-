@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { assignedDriver, bookingState, dispatchProgress, keptAmount, resolveDriver, tripDays } from '../../api/_shared/booking-state.js';
+import { assignedDriver, bookingState, dispatchProgress, keptAmount, resolveDriver, tripDays, tripSpans } from '../../api/_shared/booking-state.js';
 import { normalizeReservation } from '../../api/_shared/adminAiOpsAggregate.js';
 import { isUnassigned } from '../../api/_crons/dispatch-reminder.js';
 
@@ -43,7 +43,7 @@ describe('예약 상태를 읽는 하나의 기준', () => {
     ['확정인데 환불이 끝나지 않음', { status: 'CONFIRMED', refundStatus: 'PENDING' }, 'refund'],
     ['확정인데 결제는 입금 대기', { status: 'CONFIRMED', paymentStatus: 'awaiting_verification' }, 'payment'],
   ])('%s: 확정하지 않고 배차와 매출을 보류한다', (_name, raw, check) => {
-    for (const adminStatus of [undefined, 'confirmed']) expect(bookingState({ ...raw, adminStatus })).toMatchObject({ check, canConfirm: false, canDispatch: false, dispatchWork: false, sale: 'hold' });
+    for (const adminStatus of [undefined, 'confirmed']) expect(bookingState({ ...raw, adminStatus })).toMatchObject({ check, canConfirm: false, canDispatch: false, dispatchWork: '', sale: 'hold' });
   });
 
   it('돈을 받은 적이 없는 예약만 매출에서 뺀다', () => {
@@ -196,8 +196,73 @@ describe('배차 저장', () => {
     expect(days({ productType: 'charter_day' })).toEqual([0, 0]);
     // 손님이 30일 여행을 24일로 당기면 마지막 날은 옛 날짜로 남는다
     expect(days({ productType: 'charter_day', tourEndDate: '2026-12-30', lastChangeRequest: { tourDate: '2026-12-24' } })).toEqual([0, 0]);
-    expect(bookingState(paid, Date.parse('2026-12-26T12:00:00+09:00'))).toMatchObject({ canDispatch: true, work: '' });
+    expect(bookingState(paid, Date.parse('2026-12-26T12:00:00+09:00'))).toMatchObject({ canDispatch: true, work: 'end_check' });
     expect(bookingState(paid, Date.parse('2027-01-01T12:00:00+09:00')).canDispatch).toBe(false);
+  });
+
+  it('끝난 시각을 적으면 그 뒤는 비우고, 길어지면 늘린다', () => {
+    const trip = { status: 'CONFIRMED', productType: 'charter_multiday', tourDate: '2026-12-23', tourEndDate: '2026-12-25', pickupTime: '09:00' };
+    const spans = (extra = {}) => tripSpans({ ...trip, ...extra }).map(({ date, start, end, guess }) => [date.slice(8), start, end, guess]);
+    expect(spans()).toEqual([['23', 9, 18, false], ['24', 9, 18, false], ['25', 9, 18, false]]);
+    expect(spans({ actualEndAt: '2026-12-24T11:30' })).toEqual([['23', 9, 18, false], ['24', 9, 11.5, false]]);
+    expect(spans({ actualEndAt: '2026-12-26T10:00' })).toHaveLength(4);
+    expect(spans({ actualEndAt: '2027-12-26T10:00' })).toHaveLength(3); // 해를 잘못 적음
+    // 자정을 넘겨 끝난 운행은 떠난 날의 것이다
+    expect(spans({ productType: 'airport_incheon', tourEndDate: undefined, pickupTime: '23:30', actualEndAt: '2026-12-24T00:30' })).toEqual([['23', 23.5, 24.5, false]]);
+  });
+
+  it('끝날 때가 지난 뒤 새로 보낸 배차는 여행을 그만큼 늘리고, 며칠 뒤의 기록은 늘리지 않는다', () => {
+    const ride = { status: 'CONFIRMED', productType: 'airport_incheon', tourDate: '2026-12-23', pickupTime: '15:00', driverChatId: 1, dispatchStatus: 'sent' };
+    const end = (dispatchedAt: string) => tripSpans({ ...ride, dispatchedAt })[0].end;
+    expect(end('2026-12-23T12:00')).toBe(17);
+    expect(end('2026-12-23T16:45')).toBe(18.75); // 비행기가 늦어 픽업 시각 뒤에 새로 부름
+    expect(end('2026-12-23T17:30')).toBe(19.5);
+    expect(end('2026-12-26T09:00')).toBe(17);
+    // 며칠짜리인지 모르는 여행의 둘째 날에 새로 보내면 둘째 날은 확실히 여행 중이다
+    const long = { ...ride, productType: 'charter_custom_estimate', pickupTime: '09:00', dispatchedAt: '2026-12-24T10:00', dispatchStatus: 'rejected' };
+    expect(tripSpans(long).map((span) => span.guess)).toEqual([false, false, true, true, true, true, true]);
+    expect(bookingState(long, Date.parse('2026-12-24T12:00:00+09:00'))).toMatchObject({ work: 'rejected', ended: false });
+  });
+
+  it('여행 취소와 환불 완료를 따로 본다', () => {
+    const canceled = { status: 'CANCELED', canceledAt: '2026-12-20T00:00:00Z', tourDate: '2026-12-23', amountUSD: 100, amountKRW: 150000 };
+    const read = (extra: Record<string, unknown>) => { const { closed, work, canDispatch, sale } = bookingState({ ...canceled, ...extra }); return [closed, work, canDispatch, sale]; };
+    expect(read({ refundStatus: 'FAILED' })).toEqual([true, 'refund_check', false, 'none']);
+    expect(read({ refundSource: 'manual-pending' })).toEqual([true, 'refund_check', false, 'none']);
+    expect(read({ refundStatus: 'COMPLETED' })).toEqual([true, '', false, 'none']);
+    expect(read({ refundStatus: 'PENDING', refundCheck: 'done' })).toEqual([true, '', false, 'none']); // 운영자가 확인함
+    expect(read({ status: 'REFUNDED', refundStatus: 'PENDING', refundedUSDTotal: 100 })).toEqual([true, '', false, 'none']); // 페이팔이 끝났다고 알림
+    // 취소 뒤 환불이 실패하면 웹훅은 상태를 REFUND_FAILED 로 바꾸고 취소 시각은 남긴다
+    const failed = { status: 'REFUND_FAILED', refundStatus: 'FAILED', refundFailedAt: '2026-12-21T00:00:00Z' };
+    expect(read(failed)).toEqual([true, 'refund_check', false, 'none']);
+    expect(read({ ...failed, refundCheck: 'done', refundCheckedAt: '2026-12-20T12:00:00Z' })[1]).toBe('refund_check'); // 확인한 뒤에 다시 실패함
+    expect(read({ ...failed, refundCheck: 'done', refundCheckedAt: '2026-12-22T00:00:00Z' })).toEqual([true, '', false, 'none']);
+    expect(read({ status: 'CANCELED', adminStatus: 'confirmed', refundCheck: 'trip_on' })).toEqual([true, '', false, 'none']); // 실제 취소는 되살리지 못한다
+  });
+
+  it('취소 기록 없이 환불만 실패한 예약은 적힌 금액으로 가르고, 금액이 없으면 운영자가 고른다', () => {
+    const failed = { status: 'REFUND_FAILED', refundStatus: 'FAILED', tourDate: '2026-12-23', amountKRW: 150000, refundFailedAt: '2026-12-21T00:00:00Z' };
+    const read = (extra: Record<string, unknown> = {}) => { const { closed, partial, work, canDispatch } = bookingState({ ...failed, ...extra }, Date.parse('2026-12-23T01:00:00+09:00')); return [closed, partial, work, canDispatch]; };
+    expect(read({ refundedKRW: 150000 })).toEqual([true, false, 'refund_check', false]);
+    expect(read({ refundedKRW: 30000 })).toEqual([false, true, 'refund_check', true]);
+    expect(read({ refundedKRW: 30000, refundCheck: 'done', refundCheckedAt: '2026-12-22T00:00:00Z' })).toEqual([false, true, 'no_driver', true]);
+    expect(read()).toEqual([false, false, 'refund_check', false]);
+    expect(read({ refundCheck: 'full', refundCheckedAt: '2026-12-22T00:00:00Z' })).toEqual([true, false, '', false]);
+    expect(read({ refundCheck: 'trip_on', refundCheckedAt: '2026-12-22T00:00:00Z' })).toEqual([false, false, 'no_driver', true]);
+    expect(read({ refundCheck: 'trip_on', refundCheckedAt: '2026-12-20T00:00:00Z' })).toEqual([false, false, 'refund_check', false]); // 고른 뒤에 다시 실패
+  });
+
+  it('일부 환불이 끝나지 않았어도 여행과 배차 문제는 그대로 보인다', () => {
+    const part = { status: 'REFUNDED', tourDate: '2026-12-23', productType: 'charter_day', pickupTime: '14:00', amountKRW: 150000, refundedKRW: 30000, refundStatus: 'PENDING' };
+    expect(bookingState(part, Date.parse('2026-12-23T12:00:00+09:00'))).toMatchObject({ status: 'confirmed', partial: true, canDispatch: true, works: ['refund_check', 'no_driver'], dispatchWork: 'no_driver' });
+  });
+
+  it('전액인지 일부인지 알 수 없으면 사람이 고른 대로 읽는다', () => {
+    const unsure = { status: 'REFUNDED', tourDate: '2026-12-23', amountUSD: 100, amountKRW: 150000, refundedUSDTotal: 99.5 };
+    const read = (refundCheck?: string) => { const { refund, closed, partial, canDispatch, sale } = bookingState({ ...unsure, refundCheck }, Date.parse('2026-12-23T01:00:00+09:00')); return [refund, closed, partial, canDispatch, sale]; };
+    expect(read()).toEqual(['unsure', false, false, false, 'hold']);
+    expect(read('full')).toEqual(['', true, false, false, 'none']);
+    expect(read('trip_on')).toEqual(['', false, true, true, 'count']);
   });
 
   it('달러로 모두 돌려준 옛 예약은 환율 차이로 원화가 남아 보여도 전액 환불이다', () => {

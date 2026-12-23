@@ -107,6 +107,10 @@ function identityTokens(id, raw) {
   return [...new Set(candidates.map((value) => clean(value)).filter(Boolean))];
 }
 
+/** 날짜와 상관없이 지금 보여야 하는 일. 나머지는 배차라 출발 사흘 전부터 보인다. */
+const VOUCHER_WORK = '예약 후속처리 확인';
+const MONEY_WORK = ['refund_check', 'payment_check', 'cancel_check'];
+
 function reservationAction({ sourceSystem, raw, verdict, reservationStatus, tripAtMs, nowMs }) {
   const status = lower(reservationStatus);
   const ageMs = Math.max(0, nowMs - toMillis(raw.createdAt));
@@ -119,15 +123,13 @@ function reservationAction({ sourceSystem, raw, verdict, reservationStatus, trip
     };
   }
   // MOOD 와 입금 대기 예약에는 배차 칸이 없다. 돈을 확인할 상태인지만 같은 기준으로 본다.
-  const work = verdict ? verdict.work : bookingState({ status }, nowMs).check === 'refund' ? 'refund_check' : '';
-  if (work === 'refund_check' || work === 'payment_check') return { priority: 'P0', nextAction: BOOKING_WORK[work].action, actionRequired: true };
-  if (work === 'cancel_check') return { priority: 'P1', nextAction: BOOKING_WORK[work].action, actionRequired: true };
-  if (raw.voucherFailedAt || clean(raw.voucherError)) {
-    return { priority: 'P1', nextAction: '예약 후속처리 확인', actionRequired: true };
+  const works = (verdict || bookingState({ status }, nowMs)).works.filter((work) => (verdict ? MONEY_WORK.includes(work) || (tripAtMs > 0 && tripAtMs - nowMs <= 3 * DAY_MS) : work === 'refund_check'));
+  const voucher = Boolean(raw.voucherFailedAt || clean(raw.voucherError));
+  if (works.length) {
+    const urgent = works.some((work) => work === 'refund_check' || work === 'payment_check' || (!MONEY_WORK.includes(work) && work !== 'end_check' && tripAtMs - nowMs <= DAY_MS));
+    return { priority: urgent ? 'P0' : 'P1', nextAction: [...works.map((work) => BOOKING_WORK[work].action), ...(voucher ? [VOUCHER_WORK] : [])].join(' · '), actionRequired: true };
   }
-  if (work && tripAtMs > 0 && tripAtMs - nowMs <= 3 * DAY_MS) {
-    return { priority: tripAtMs - nowMs <= DAY_MS ? 'P0' : 'P1', nextAction: BOOKING_WORK[work].action, actionRequired: true };
-  }
+  if (voucher) return { priority: 'P1', nextAction: VOUCHER_WORK, actionRequired: true };
   return { priority: 'P3', nextAction: '상세 보기', actionRequired: false };
 }
 

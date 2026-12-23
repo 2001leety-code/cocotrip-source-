@@ -47,7 +47,7 @@ function diffDaysISO(targetISO, baseISO) {
 
 /** 지금 배차할 일이 남은 예약. 운영센터, 캘린더, 배차 시간표와 같은 판정이다(booking-state.js). */
 export function isUnassigned(booking, nowMs = Date.now()) {
-  return bookingState(booking, nowMs).dispatchWork;
+  return Boolean(bookingState(booking, nowMs).dispatchWork);
 }
 
 /**
@@ -73,8 +73,8 @@ async function fetchUnassignedBookings(db) {
   const found = [];
   snap.forEach((doc) => {
     const b = doc.data();
-    const { dispatchWork, work } = bookingState(b);
-    if (!dispatchWork) return;
+    const { dispatchWork: work } = bookingState(b);
+    if (!work) return;
     // 손님 이름, 상품, 인원은 담지 않는다. 이 목록은 텔레그램으로 나간다. 자세한 것은 관리자 화면에서 본다.
     found.push({ id: doc.id, ref: shortId(b.bookingRef || doc.id), tourDate: b.tourDate, dDiff: diffDaysISO(b.tourDate, today), work });
   });
@@ -86,22 +86,23 @@ async function fetchUnassignedBookings(db) {
 function buildMessage(found) {
   if (found.length === 0) return null;
 
-  // D-0 (오늘 출발) 도 포함 — 출발일까지도 미배차면 매우 위급. 먼저 떠나 아직 끝나지 않은 운행도 여기에 넣는다.
-  const groups = { 0: [], 1: [], 2: [], 3: [] };
-  found.forEach((b) => { (groups[Math.max(0, b.dDiff)] || []).push(b); });
+  // D-0 (오늘 출발) 도 포함 — 출발일까지도 미배차면 매우 위급. 먼저 떠나 아직 끝나지 않은 여행(-1)은 오늘 출발과 섞지 않는다.
+  const groups = { 0: [], [-1]: [], 1: [], 2: [], 3: [] };
+  found.forEach((b) => { (groups[b.work === 'end_check' ? -1 : Math.max(-1, b.dDiff)] || []).push(b); });
 
   const lines = [`🚨 배차 미입력 ${found.length}건`, ''];
   const labels = {
     0: '🔴 D-0 (오늘 출발 — 매우 위급)',
+    [-1]: '🔴 여행 중 (이미 출발)',
     1: '🔴 D-1 (내일 출발)',
     2: '🟠 D-2',
     3: '🟡 D-3',
   };
 
-  for (const day of [0, 1, 2, 3]) {
+  for (const day of [0, -1, 1, 2, 3]) {
     if (groups[day].length === 0) continue;
     lines.push(`${labels[day]}: ${groups[day].length}건`);
-    for (const b of groups[day]) lines.push(` - <code>${escapeTelegram(b.ref)}</code> ${BOOKING_WORK[b.work].note}`);
+    for (const b of groups[day]) lines.push(` - <code>${escapeTelegram(b.ref)}</code> ${day < 0 ? `${Number(b.tourDate.slice(5, 7))}/${Number(b.tourDate.slice(8, 10))} 출발 · ` : ''}${BOOKING_WORK[b.work].note}`);
     lines.push('');
   }
 
