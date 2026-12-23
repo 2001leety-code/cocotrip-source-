@@ -3,11 +3,11 @@ import { useAuth } from '@/hooks/useAuth';
 import type { Language } from '@/i18n';
 import { adminOperationalChecksCopy, isOperationalChecksData, type OperationalChecksData } from '@/lib/adminOperationalChecks';
 
-interface Props { language: Language; previewMode?: boolean; previewData?: OperationalChecksData }
+interface Props { language: Language; previewMode?: boolean; previewData?: OperationalChecksData; /** 확인이 필요한 검사 수. 이 묶음은 접혀 있어 바깥 제목이 함께 센다. */ onAttention?: (count: number) => void }
 type Account = { uid: string; getIdToken: () => Promise<string> } | null;
 const buttonClass = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-white/20 px-3 py-2 text-sm font-semibold hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-50';
 
-function ChecksContent({ language, previewMode = false, previewData, account }: Props & { account: Account }) {
+function ChecksContent({ language, previewMode = false, previewData, onAttention, account }: Props & { account: Account }) {
   const copy = adminOperationalChecksCopy[language] || adminOperationalChecksCopy.en;
   const id = useId();
   const [loaded, setLoaded] = useState<OperationalChecksData | null>(null);
@@ -44,6 +44,8 @@ function ChecksContent({ language, previewMode = false, previewData, account }: 
 
   const time = (ms: number | null) => ms ? new Date(ms).toLocaleString(copy.locale, { timeZone: 'Asia/Seoul', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' KST' : copy.unknown;
   const attention = data?.checks.filter(check => check.runHealth !== 'ok' || check.freshness !== 'fresh').length;
+  const report = failed ? 1 : attention;
+  useEffect(() => { if (typeof report === 'number') onAttention?.(report); }, [onAttention, report]);
   return <section aria-labelledby={`${id}-title`} className="min-w-0 border-t border-white/[0.08] pt-4 text-slate-100">
     <div className="flex items-start justify-between gap-3">
       <div><h2 id={`${id}-title`} className="text-[15px] font-bold">{copy.title}</h2><p className="mt-0.5 text-[13px] text-slate-400">{copy.summary}</p></div>

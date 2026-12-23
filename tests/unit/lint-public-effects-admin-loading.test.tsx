@@ -80,18 +80,18 @@ describe('admin loading lifecycle', () => {
 
     state.user = { email: '2001leety@gmail.com', getIdToken: async () => 'token' };
     view.rerender(<MemoryRouter><AdminPayments /></MemoryRouter>);
-    await waitFor(() => expect(state.subscriptions).toHaveLength(1));
+    await waitFor(() => expect(state.subscriptions).toHaveLength(2)); // 입금 목록과, 취소·환불을 확인할 실제 예약
     expect(view.container.querySelector('.animate-spin')).toBeNull();
     await act(async () => { state.subscriptions[0].receive({ docs: [] }); });
 
     state.user = null;
     view.rerender(<MemoryRouter><AdminPayments /></MemoryRouter>);
     expect(screen.getByText('관리자 전용 페이지입니다.')).toBeTruthy();
-    expect(state.subscriptions[0].unsubscribe).toHaveBeenCalledOnce();
+    for (const { unsubscribe } of state.subscriptions) expect(unsubscribe).toHaveBeenCalledOnce();
 
     state.user = { email: '2001leety@gmail.com', getIdToken: async () => 'token' };
     view.rerender(<MemoryRouter><AdminPayments /></MemoryRouter>);
-    await waitFor(() => expect(state.subscriptions).toHaveLength(2));
+    await waitFor(() => expect(state.subscriptions).toHaveLength(4));
     expect(view.container.querySelector('.animate-spin')).toBeNull();
   });
 });

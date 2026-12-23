@@ -53,10 +53,10 @@ function startOfYearKST(kstWall) {
 
 export function classifyProduct(productType = '') {
   const p = productType.toString();
-  if (/픽업|pickup/i.test(p)) return '픽업';
+  if (/픽업|pickup|^airport/i.test(p)) return '픽업';
   if (/셔틀|shuttle/i.test(p)) return '셔틀';
-  if (/planner|ai/i.test(p)) return 'AI플래너';
-  if (/tour-/i.test(p)) return '투어';
+  if (/planner|^ai([_-]|$)/i.test(p)) return 'AI플래너'; // 'ai' 만 찾으면 airport 도 걸린다
+  if (/^tour([_-]|$)|tour-/i.test(p)) return '투어';
   return '전세';
 }
 
@@ -162,6 +162,7 @@ export function aggregateAdminSales(rawAll, { now, days }) {
       productType: b.productType || '',
       paxCount: b.paxCount || 0,
       amountUSD: parseFloat(b.amountUSD || '0') || 0,
+      keptUSD: usdOf(b), // 일부 환불한 돈을 뺀 금액. 위 합계는 이것으로 센다
       status: b.status || 'UNKNOWN',
       statusLabel: bookingLabel(bookingState(b)),
       counted: saleOf(b) === 'count',

@@ -207,23 +207,42 @@ export function resolveDriver(raw, drivers) {
 
 /**
  * 지금 적힌 기사가 마지막 요청을 정말 수락했는지. 텔레그램 배차 명령은 다시 보내도 앞의 수락 기록을 지우지 않는다. 같은 기사여도 마찬가지다.
- * 보낸 시각은 보낸 뒤에 적히므로, 받자마자 누른 수락보다 몇 초 늦을 수 있다. 1분까지는 같은 요청으로 본다.
+ * 보낸 시각은 보낸 뒤에 적히므로, 받자마자 누른 수락보다 몇 초 늦을 수 있다. 여러 기사에게 한꺼번에 보내면 다 보낸 뒤에 적혀 더 늦는다.
+ * 틀리면 옛 수락을 믿고 기사가 안 오는 것보다 한 번 더 묻는 편이 낫다.
  */
 function acceptanceHolds(raw) {
   if (raw.dispatchedDriverId && raw.driverChatId && String(raw.dispatchedDriverId) !== String(raw.driverChatId)) return false;
   const [accepted, sent] = [timeMs(raw.acceptedAt), timeMs(raw.dispatchedAt)];
-  return !(accepted && sent && sent > accepted + 60 * 1000);
+  const sentToMany = raw.dispatchBroadcast && Math.abs(timeMs(raw.dispatchBroadcast.attemptedAt) - sent) < 1000;
+  return !(accepted && sent && sent > accepted + (sentToMany ? 60 : 10) * 1000);
 }
 
 /**
- * 배차가 어디까지 갔는지. 기사 이름이 적혀 있어도 기사가 받지 못했거나 거절했으면 배차된 것이 아니다.
- * @returns {'none' | 'failed' | 'rejected' | 'waiting' | 'no_answer' | 'accepted' | 'assigned'}
+ * 기사에게 마지막으로 보낸 뒤 손님이 여행 날짜나 항공편을 바꿨는지. 손님의 변경은 기사에게 가지 않으므로(modifyBooking.js) 기사는 옛 날짜로 알고 있다.
+ * 나중에 수락했어도 기사가 받은 글은 옛 내용이라 보낸 때와 견준다.
+ */
+function changesAfterSent(raw) {
+  const told = timeMs(raw.dispatchedAt) || timeMs(raw.acceptedAt);
+  if (!told || !Array.isArray(raw.modifications)) return [];
+  return raw.modifications.filter((change) => change && change.changes && (change.changes.tourDate || change.changes.airport) && timeMs(change.at) > told);
+}
+
+/** 기사가 알고 있는 여행 날짜. 손님이 날짜를 뒤로 옮겨도 기사는 이 날 나오므로, 급한 정도는 새 날짜가 아니라 이 날짜로 잰다. */
+export function driverKnownDate(raw = {}) {
+  const moved = changesAfterSent(raw).find((change) => change.changes.tourDate);
+  return String((moved && moved.changes.tourDate.from) || raw.tourDate || '').slice(0, 10);
+}
+
+/**
+ * 배차가 어디까지 갔는지. 기사 이름이 적혀 있어도 기사가 받지 못했거나 거절했거나 옛 날짜로 알고 있으면 배차된 것이 아니다.
+ * @returns {'none' | 'failed' | 'rejected' | 'changed' | 'waiting' | 'no_answer' | 'accepted' | 'assigned'}
  *   assigned = 운영자가 기사를 직접 적은 예약 (앱에서 보낸 기록이 없다)
  */
 export function dispatchProgress(raw = {}, nowMs = Date.now()) {
   const recorded = lower(raw.dispatchStatus);
   if (recorded === 'rejected') return 'rejected';
   if (recorded === 'send_failed') return 'failed';
+  if (changesAfterSent(raw).length) return 'changed';
   const accepted = recorded === 'accepted' || Boolean(raw.acceptedAt);
   if (accepted && recorded !== 'sent' && acceptanceHolds(raw)) return 'accepted';
   const { name, chatId } = assignedDriver(raw);
@@ -245,9 +264,11 @@ export const BOOKING_WORK = Object.freeze({
   send_failed: { action: '기사에게 다시 보내기', note: '기사에게 보내지 못함' },
   rejected: { action: '다른 기사 배차', note: '기사가 거절함' },
   no_answer: { action: '기사 응답 확인', note: '기사 응답 없음' },
+  trip_changed: { action: '바뀐 내용으로 다시 배차', note: '바뀐 날짜나 항공편을 기사가 모름' },
+  driver_cancel: { action: '취소를 기사에게 알리기', note: '취소를 기사에게 알렸는지 확인' },
   end_check: { action: '여행 마지막 날 확인', note: '마지막 날 확인 필요' },
 });
-const DISPATCH_WORK = { none: 'no_driver', failed: 'send_failed', rejected: 'rejected', no_answer: 'no_answer' };
+const DISPATCH_WORK = { none: 'no_driver', failed: 'send_failed', rejected: 'rejected', no_answer: 'no_answer', changed: 'trip_changed' };
 
 /**
  * @param {Record<string, any>} [raw] bookings 문서
@@ -266,7 +287,8 @@ const DISPATCH_WORK = { none: 'no_driver', failed: 'send_failed', rejected: 'rej
  *   recheckAtMs: number }}
  *   status = 보여 줄 상태, original = 캘린더 표시를 지웠을 때의 상태, closed = 실제로 취소·환불돼 여행이 없음,
  *   check = 사람이 확인할 것 (calendar: 캘린더에서만 취소, refund: 취소·환불이 끝나지 않음, payment: 결제 기록이 서로 어긋남),
- *   refund = 돌려줄 돈 (due: 환불이 끝났다는 기록이 없다, unsure: 전액인지 일부인지 모른다, failed: 환불이 실패했고 여행을 취소한 기록은 없다). 여행이 취소됐는지와 따로 본다,
+ *   refund = 돌려줄 돈 (due: 환불이 끝났다는 기록이 없다, unsure: 전액인지 일부인지 모른다, failed: 환불이 실패해 돈이 나가지 않았다). 여행이 취소됐는지와 따로 본다.
+ *     failed 이면서 check 가 refund 면 여행을 하는지도 모르고, check 가 비어 있으면 여행은 그대로이고 돈만 남았다,
  *   partial = 일부만 환불하고 여행은 그대로,
  *   canConfirm = 캘린더에서 확정으로 바꿔도 되는 예약,
  *   canDispatch = 기사에게 보내도 되는 예약. 끝나는 때는 어림이라, 늦은 비행기나 길어진 여행에 기사를 바꿀 수 있게 하루 더 열어 둔다,
@@ -294,6 +316,8 @@ export function bookingState(raw = {}, nowMs = Date.now()) {
   // 지난 여행의 취소 표시는 되돌릴 일이 아니라 뺀다. 여행 다음 날까지는 남긴다.
   if (money.check === 'calendar' && (!first || nowMs < Math.max(maybeEndMs, first + 2 * DAY_MS))) works.push('cancel_check');
   if (dispatchWork) works.push(dispatchWork);
+  // 손님이 취소하거나 환불해도 맡은 기사에게 따로 가는 알림은 없다. 여행이 끝났을 때까지, 사람이 알렸다고 적기 전에는 할 일로 남긴다.
+  if (money.closed && car && !raw.driverCancelToldAt && endMs && nowMs < endMs && ['accepted', 'assigned', 'waiting', 'no_answer', 'changed'].includes(dispatch)) works.push('driver_cancel');
 
   const mayContinue = !money.closed && !ended && Boolean(endMs) && nowMs >= endMs && works.length > 0;
   const next = [endMs, maybeEndMs, dispatch === 'waiting' ? timeMs(raw.dispatchedAt) + DISPATCH_TIMEOUT_MS + 1 : 0].filter((at) => at > nowMs);
@@ -309,13 +333,13 @@ export function bookingState(raw = {}, nowMs = Date.now()) {
 /**
  * 결제와 취소만 본 상태. 시간과 배차는 bookingState 가 더한다.
  * 여행이 취소됐는지와 돈을 다 돌려줬는지를 따로 본다. 취소는 끝났는데 환불이 안 끝난 예약, 일부만 환불하고 여행은 그대로인 예약이 있다.
- * 모르는 것은 어림해서 취소나 매출로 만들지 않고 사람에게 묻는다. 대답은 그 뒤에 새 환불이나 실패가 없을 때만 쓴다.
+ * 모르는 것은 어림해서 취소나 매출로 만들지 않고 사람에게 묻는다. 여행을 하는지(trip)와 돈이 끝났는지(money)는 다른 물음이라 답도 따로 적는다.
+ * 돌려주겠다고 적은 금액(refundedKRW)은 요청일 뿐이다. 끝났다는 기록이나 사람의 확인이 있어야 돌려준 돈이 된다.
  */
 function moneyState(raw) {
   const [written, shown] = [lower(raw.status), lower(raw.adminStatus)];
-  const answer = timeMs(raw.refundCheckedAt) >= Math.max(timeMs(raw.refundFailedAt), timeMs(raw.refundedAt)) ? lower(raw.refundCheck) : '';
-  const open = (REFUND_CHECK.has(written) && written.startsWith('refund_')) || refundIsOpen(raw);
-  const due = open && !['full', 'done', 'trip_on'].includes(answer);
+  const { trip, money } = refundAnswer(raw);
+  const due = !money && ((REFUND_CHECK.has(written) && written.startsWith('refund_')) || refundIsOpen(raw));
   const closed = { status: 'cancelled', original: 'cancelled', closed: true, check: due ? 'refund' : '', refund: due ? 'due' : '', partial: false, canConfirm: false, sale: 'none' };
   const waitFor = (check, sale, refund = '') => ({ status: 'pending', original: 'pending', closed: false, check, refund, partial: false, canConfirm: false, sale });
 
@@ -323,16 +347,15 @@ function moneyState(raw) {
   let kept = null;
   if (written === 'refund_failed' && !raw.canceledAt) {
     // 돈이 나가지 않았고 취소한 기록도 없다. 요청했던 금액만 보고 여행을 취소하거나 매출을 줄이지 않는다.
-    if (answer === 'full') return closed;
-    const partOnly = refundAmount(raw) === 'part' || (Number(raw.refundedKRW) > 0 && Number(raw.refundedKRW) < Number(raw.amountKRW)); // 일부만 돌려주려던 것
-    if (answer !== 'trip_on' && !partOnly) return waitFor('refund', 'count', 'failed');
-    kept = { refund: answer === 'trip_on' ? '' : 'failed', partial: Boolean(refundAmount(raw)) };
+    if (trip === 'off') return closed;
+    if (trip !== 'on' && refundAmount(raw, Number(raw.refundedKRW)) !== 'part') return waitFor('refund', 'count', 'failed'); // 일부만 돌려주려던 것이면 여행은 그대로다
+    kept = { refund: due ? 'failed' : '', partial: Boolean(refundAmount(raw)) }; // 여행을 하기로 했어도 돌려줄 돈은 따로 남는다
   } else if (written === 'refunded' || written === 'partially_refunded') {
     // 취소하면서 일부만 돌려준 예약에도, 결제 화면에서 일부만 환불한 예약에도 같은 상태가 적힌다. 취소 시각과 금액으로 가른다.
-    const known = refundAmount(raw);
+    const known = refundAmount(raw, Number(raw.refundedKRW));
     const amount = written === 'refunded' ? known || (hasRefundNumber(raw) ? 'unsure' : 'full') : known === 'full' ? 'full' : 'part'; // 페이팔이 일부라고 했으면 일부다
-    if (raw.canceledAt || amount === 'full' || (amount === 'unsure' && answer === 'full')) return closed;
-    if (amount === 'unsure' && answer !== 'trip_on') return waitFor('refund', 'hold', 'unsure');
+    if (raw.canceledAt || amount === 'full' || (amount === 'unsure' && trip === 'off')) return closed;
+    if (amount === 'unsure' && trip !== 'on') return waitFor('refund', 'hold', 'unsure');
     kept = { refund: due ? 'due' : '', partial: true };
   } else if (CLOSED.has(written) || (REFUND_CHECK.has(written) && written.startsWith('refund_') && raw.canceledAt)) return closed; // 취소한 뒤 환불이 실패하면 상태만 REFUND_FAILED 로 바뀐다
   // 실제로 받은 돈이 아직 그대로인 환불 진행 중 예약은 매출에 남기고 표시만 한다.
@@ -361,6 +384,32 @@ function moneyState(raw) {
 const refundTotal = (raw) => Number(raw.refundedUSDTotal) > 0 || Number(raw.refundedKRWTotal) > 0; // 페이팔이 끝났다고 알린 환불만 쌓인다 (refund-ledger.js)
 const hasRefundNumber = (raw) => refundTotal(raw) || Number(raw.refundedKRW) > 0;
 
+/** 환불 기록의 지금 모양. 이 가운데 하나라도 바뀌면 새 환불이거나 새 결과다. 시각은 화면마다 읽는 정밀도가 달라 초까지만 본다. */
+const refundStamp = (raw) => JSON.stringify([
+  ...['status', 'refundStatus', 'refundSource', 'refundID', 'lastRefundId', 'refundedKRW', 'refundedUSDTotal', 'refundedKRWTotal'].map((key) => String(raw[key] || '')),
+  ...['canceledAt', 'refundFailedAt', 'refundedAt'].map((key) => Math.floor(timeMs(raw[key]) / 1000)),
+]);
+
+/**
+ * 캘린더에서 사람이 고른 답. 답할 때 보던 환불 기록과 지금 기록이 같을 때만 쓴다. 앞 환불의 확인이 다음 환불을 끝낸 것으로 만들지 않게 한다.
+ * @returns {{ trip: '' | 'on' | 'off', money: '' | 'done' | 'none' }} trip = 여행을 하는지, money = 돌려줬는지(done) 돌려주지 않기로 했는지(none)
+ */
+function refundAnswer(raw) {
+  if (!raw.refundCheckedFor || raw.refundCheckedFor !== refundStamp(raw)) return { trip: '', money: '' };
+  return { trip: lower(raw.tripCheck), money: lower(raw.refundCheck) };
+}
+
+/** 고른 답을 예약에 적을 칸. 같은 환불에 앞서 고른 답은 남기고, 옛 환불에 고른 답은 지운다. */
+export function refundAnswerFields(raw = {}, choice = {}) {
+  const { trip, money } = { ...refundAnswer(raw), ...choice };
+  return { tripCheck: trip, refundCheck: money, refundCheckedFor: refundStamp(raw) };
+}
+
+/** 환불이 실패한 뒤에 돌려준 기록이 새로 생겼는지. 그 돈이 실패한 환불을 다시 보낸 것인지는 알 수 없어 할 일에는 남기고 설명만 바꾼다. */
+export function returnedAfterFailure(raw = {}) {
+  return refundTotal(raw) && Boolean(timeMs(raw.refundFailedAt)) && timeMs(raw.refundedAt) > timeMs(raw.refundFailedAt);
+}
+
 /** 마지막 환불이 실패한 채인지. 그 뒤에 결제 화면에서 손으로 돌려줬다고 적었으면 아니다. */
 function refundFailed(raw) {
   if (lower(raw.status) === 'refund_failed') return true;
@@ -369,12 +418,12 @@ function refundFailed(raw) {
 
 /**
  * 환불을 시작했는데 끝났다는 기록이 없는지. 페이팔이 환불 완료를 알리면 합계와 refundEvents 가 쌓이고 refundStatus 는 옛 값으로 남는다.
- * 앞서 끝난 다른 환불의 합계만 보고 이번 환불도 끝났다고 하지 않는다. 실패는 모두 돌려줬거나 사람이 확인해야 끝난다.
+ * 앞서 끝난 다른 환불의 합계나 이번에 돌려주겠다고 적은 금액만 보고 이번 환불도 끝났다고 하지 않는다. 실패는 모두 돌려줬거나 사람이 확인해야 끝난다.
  */
 function refundIsOpen(raw) {
   if (lower(raw.refundSource) === 'manual-pending') return !(refundTotal(raw) && timeMs(raw.refundedAt) >= timeMs(raw.canceledAt));
   const last = lower(raw.refundStatus);
-  if (!REFUND_OPEN.has(last) || refundAmount(raw) === 'full') return false;
+  if (!REFUND_OPEN.has(last) || refundAmount(raw, 0) === 'full') return false;
   if (last === 'failed') return refundFailed(raw);
   if (raw.refundID && raw.refundEvents && refundTotal(raw)) return !raw.refundEvents[raw.refundID];
   return !refundTotal(raw);
@@ -383,28 +432,32 @@ function refundIsOpen(raw) {
 /**
  * 돌려준 돈이 받은 돈의 전부인지. 페이팔이 알려 준 달러 합계를 먼저 믿고, 없으면 결제 화면에서 적은 원화를 본다.
  * 비율로 자르지 않는다. 15만 원에서 14만 7천 원을 돌려주고도 여행은 그대로일 수 있다.
- * 차이가 1달러가 안 되거나 환율로 바꾼 원화만 있어 가릴 수 없으면 사람이 정한다. 실패한 환불의 요청 금액은 돌려준 돈이 아니다.
+ * 차이가 1달러가 안 되거나 환율로 바꾼 원화만 있어 가릴 수 없으면 사람이 정한다.
+ * @param {number} [typedKrw] 결제 화면에서 적은 원화. 비우면 실제로 돌려준 것만 본다. 얼마를 돌려주려 했는지 볼 때는 적힌 금액을 넘긴다
  * @returns {'' | 'full' | 'part' | 'unsure'} '' = 금액 기록이 없다
  */
-function refundAmount(raw) {
+function refundAmount(raw, typedKrw = returnedOnce(raw)) {
   if (raw.fullRefundProof) return 'full';
   const cents = (value) => Math.round((Number(value) || 0) * 100);
   const [paidUsd, backUsd] = [cents(raw.amountUSD), cents(raw.refundedUSDTotal)];
-  const [paidKrw, totalKrw, typedKrw] = [Number(raw.amountKRW) || 0, Number(raw.refundedKRWTotal) || 0, refundFailed(raw) ? 0 : Number(raw.refundedKRW) || 0];
+  const [paidKrw, totalKrw] = [Number(raw.amountKRW) || 0, Number(raw.refundedKRWTotal) || 0];
   if (paidUsd > 0 && backUsd > 0) return backUsd >= paidUsd ? 'full' : paidUsd - backUsd < 100 ? 'unsure' : 'part';
   if (paidKrw > 0 && totalKrw > 0) return totalKrw > paidKrw * 0.9 ? 'unsure' : 'part'; // 받은 달러를 모르는 옛 예약. 합계는 그날 환율로 바꾼 값이다
   if (paidKrw > 0 && typedKrw > 0) return typedKrw >= paidKrw ? 'full' : 'part';
   return '';
 }
 
+/** 결제 화면에서 적은 금액 가운데 실제로 돌려준 돈. 처리 중이거나 실패한 환불은 사람이 돌려줬다고 확인하기 전까지 0 이다. */
+const returnedOnce = (raw) => ((refundIsOpen(raw) || refundFailed(raw)) && refundAnswer(raw).money !== 'done' ? 0 : Number(raw.refundedKRW) || 0);
+
 /**
  * 돌려준 돈을 뺀 결제 금액. 환불 합계는 refund-ledger.js 가 쌓는다. 원화 합계가 없으면 달러 비율로 뺀다.
- * 합계가 아직 없으면 결제 화면이 적은 이번 환불액(refundedKRW)으로 뺀다. 그 환불이 실패했으면 빼지 않는다.
+ * 합계가 아직 없으면 결제 화면이 적은 이번 환불액(refundedKRW)으로 뺀다. 그 환불이 끝나지 않았으면 빼지 않는다.
  */
 export function keptAmount(raw = {}) {
   const [usd, krw] = [Number(raw.amountUSD) || 0, Number(raw.amountKRW) || 0];
   const [backUsd, backKrw] = [Number(raw.refundedUSDTotal) || 0, Number(raw.refundedKRWTotal) || 0];
-  const once = refundTotal(raw) || refundFailed(raw) ? 0 : Number(raw.refundedKRW) || 0;
+  const once = refundTotal(raw) ? 0 : returnedOnce(raw);
   return {
     usd: Math.max(0, Math.round((usd - (backUsd || (krw ? (usd * (backKrw || once)) / krw : 0))) * 100) / 100),
     krw: Math.max(0, Math.round(krw - (backKrw || once || (usd ? (krw * backUsd) / usd : 0)))),
@@ -426,10 +479,21 @@ export function pendingAsBooking(raw = {}) {
 
 /** 확인창을 띄운 사이 예약이 바뀌었는지 견주는 값. 다르면 누른 사람이 본 예약이 아니다. */
 export function bookingStamp(raw = {}) {
-  return JSON.stringify([
-    ...['status', 'adminStatus', 'paymentStatus', 'refundStatus', 'refundSource', 'refundID', 'refundCheck', 'refundedKRW', 'refundedUSDTotal', 'refundedKRWTotal'].map((key) => String(raw[key] || '')),
-    ...['canceledAt', 'refundFailedAt', 'refundedAt'].map((key) => timeMs(raw[key])),
-  ]);
+  return JSON.stringify([refundStamp(raw), ...['adminStatus', 'paymentStatus', 'tripCheck', 'refundCheck', 'refundCheckedFor'].map((key) => String(raw[key] || ''))]);
+}
+
+/** 배차 창을 연 뒤 기사에게 갈 내용이 바뀌었는지 견주는 값. 보낸 사람이 못 본 날짜나 메모가 기사에게 가지 않게 화면과 서버가 함께 쓴다. */
+export function dispatchStamp(raw = {}) {
+  return JSON.stringify(['tourDate', 'tourEndDate', 'tourTime', 'pickupTime', 'tourDuration', 'product', 'productType', 'paxCount', 'pickupLocation', 'dropoffLocation', 'memo', 'dispatchMemo'].map((key) => String(raw[key] || '').trim()));
+}
+
+/** 입금 목록의 예약과 이어지는 실제 예약(bookings)의 번호들. 앞의 것부터 찾는다. */
+export const linkedBookingIds = (id, pending = {}) => [...new Set([pending.paypalTransactionId, id].map((value) => String(value || '').trim()).filter((value) => value && !value.includes('/')))];
+
+/** 매출로 세지 않은 새 예약을 까닭별로 적는다. 없으면 빈 글자. 아침 글과 화면이 같은 말을 쓴다. */
+export function uncountedText(uncounted) {
+  const { check = 0, unpaid = 0, canceled = 0 } = uncounted || {};
+  return [[check, '결제·환불 확인 필요'], [unpaid, '입금 전'], [canceled, '취소·환불']].filter(([count]) => count > 0).map(([count, why]) => `${why} ${count}건`).join(' · ');
 }
 
 /** 화면과 알림에 쓰는 짧은 예약번호. */

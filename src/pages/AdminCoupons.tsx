@@ -45,7 +45,7 @@ function AdminCoupons() {
   const { user } = useAuth();
   const [target, setTarget] = useState('');  // email or uid
   const [presetKey, setPresetKey] = useState<string>('percent-5');
-  const [expiryDays, setExpiryDays] = useState<number>(90);
+  const [expiryDays, setExpiryDays] = useState('90'); // 글자로 둔다. 숫자로 바로 바꾸면 지우고 다시 적을 때 90이 끼어들어 30이 3650이 된다
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [issued, setIssued] = useState<IssuedCoupon[]>([]);
@@ -61,6 +61,11 @@ function AdminCoupons() {
       setError('admin 인증 필요 — 로그인 후 다시 시도하세요.');
       return;
     }
+    const days = Number(expiryDays);
+    if (!Number.isInteger(days) || days < 1 || days > 3650) {
+      setError('만료 기간을 1일에서 3650일 사이로 적어 주세요.');
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -69,7 +74,7 @@ function AdminCoupons() {
       const body: Record<string, unknown> = {
         type: selectedPreset.type,
         value: selectedPreset.value,
-        expiryDays,
+        expiryDays: days,
       };
       if (selectedPreset.type === 'fixed') {
         body.currency = selectedPreset.currency || 'USD';
@@ -154,7 +159,8 @@ function AdminCoupons() {
               min={1}
               max={3650}
               value={expiryDays}
-              onChange={e => setExpiryDays(Math.max(1, Math.min(3650, Number(e.target.value) || 90)))}
+              aria-label="만료 기간 (일)"
+              onChange={e => setExpiryDays(e.target.value)}
               className="w-full px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-sm focus:border-[#B668FC]/50 focus:outline-none"
               disabled={submitting}
             />

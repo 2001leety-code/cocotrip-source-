@@ -28,8 +28,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
-import { liveCount, watchFresh, type LiveState } from '@/lib/watchFresh';
-import { bookingState, pendingAsBooking } from '../../api/_shared/booking-state.js';
+import { joinLive, liveCount, watchFresh, type LiveState } from '@/lib/watchFresh';
+import { bookingLabel, bookingState, linkedBookingIds, pendingAsBooking } from '../../api/_shared/booking-state.js';
 
 type StatusFilter = 'AWAITING_VERIFICATION' | 'CONFIRMED' | 'REFUNDED' | 'CANCELED' | 'all';
 const STATUS_FILTERS: readonly string[] = ['AWAITING_VERIFICATION', 'CONFIRMED', 'REFUNDED', 'CANCELED', 'all'];
@@ -80,18 +80,31 @@ function formatTs(ts?: { toMillis(): number }): string {
   return d.toLocaleString('ko-KR', { hour12: false });
 }
 
-function statusBadge(b: PendingBooking) {
-  // 결제 화면의 일부 환불도 REFUNDED 로 적힌다. 금액까지 본 판정으로 가른다.
-  const status = b.status === 'REFUNDED' && bookingState(pendingAsBooking(b)).partial ? 'PARTIALLY_REFUNDED' : b.status;
+/** 입금 목록 한 줄의 실제 상태. 취소와 환불 확인은 이어진 실제 예약에만 적힐 수 있어 그쪽을 먼저 읽는다. */
+type Row = PendingBooking & { state: ReturnType<typeof bookingState> | null; shown: string; group: StatusFilter };
+
+function readRow(b: PendingBooking, bookings: Map<string, DocumentData>): Row {
+  if (b.status === 'AWAITING_VERIFICATION') return { ...b, state: null, shown: b.status, group: 'AWAITING_VERIFICATION' };
+  const real = linkedBookingIds(b.id, b).map((id) => bookings.get(id)).find(Boolean);
+  const state = bookingState(real || pendingAsBooking(b));
+  const refunded = /refund/i.test(String((real || b).status || ''));
+  if (state.check || state.refund) return { ...b, state, shown: 'CHECK', group: refunded || state.check === 'refund' || state.refund ? 'REFUNDED' : 'CONFIRMED' };
+  if (state.status === 'cancelled') return refunded ? { ...b, state, shown: 'REFUNDED', group: 'REFUNDED' } : { ...b, state, shown: 'CANCELED', group: 'CANCELED' };
+  if (state.partial) return { ...b, state, shown: 'PARTIALLY_REFUNDED', group: 'REFUNDED' };
+  if (state.status === 'pending') return { ...b, state, shown: b.status, group: STATUS_FILTERS.includes(b.status) ? b.status as StatusFilter : 'all' };
+  return { ...b, state, shown: 'CONFIRMED', group: 'CONFIRMED' };
+}
+
+function statusBadge({ shown, state }: Row) {
   const map: Record<string, { label: string; className: string }> = {
     AWAITING_VERIFICATION: { label: '입금 확인 대기', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
     CONFIRMED: { label: '결제완료', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
     REFUNDED: { label: '환불완료', className: 'bg-rose-500/15 text-rose-300 border-rose-500/40' },
     PARTIALLY_REFUNDED: { label: '일부 환불', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
-    REFUND_FAILED: { label: '환불 실패', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
+    CHECK: { label: state ? bookingLabel(state) : '확인 필요', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
     CANCELED: { label: '취소', className: 'bg-white/[0.05] text-white/60 border-white/[0.15]' },
   };
-  const s = map[status] || { label: status, className: 'bg-white/[0.05] text-white/60 border-white/[0.15]' };
+  const s = map[shown] || { label: shown, className: 'bg-white/[0.05] text-white/60 border-white/[0.15]' };
   return <span className={`inline-block px-2.5 py-1 rounded-md text-xs font-semibold border ${s.className}`}>{s.label}</span>;
 }
 
@@ -133,10 +146,14 @@ export default function AdminPayments() {
     const asked = searchParams.get('status') || '';
     return STATUS_FILTERS.includes(asked) ? asked as StatusFilter : 'AWAITING_VERIFICATION';
   });
-  const [rows, setRows] = useState<PendingBooking[]>([]);
+  const [pendings, setPendings] = useState<PendingBooking[]>([]);
+  const [bookings, setBookings] = useState<Map<string, DocumentData>>(new Map());
+  const [bookingsLive, setBookingsLive] = useState<LiveState>('checking');
+  const rows = useMemo(() => pendings.map((b) => readRow(b, bookings)), [pendings, bookings]);
   const [loading, setLoading] = useState(isAdmin);
   // 서버가 확인해 준 목록일 때만 건수를 말하고 입금 확인·환불·취소를 누르게 한다.
-  const [live, setLive] = useState<LiveState>('checking');
+  const [listLive, setLive] = useState<LiveState>('checking');
+  const live = joinLive(listLive, bookingsLive);
   const loadFailed = live === 'failed';
   const [reloadKey, setReloadKey] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -156,7 +173,7 @@ export default function AdminPayments() {
       q,
       (snap) => {
         const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as DocumentData) })) as PendingBooking[];
-        setRows(list);
+        setPendings(list);
         setLoading(false);
       },
       setLive,
@@ -165,15 +182,21 @@ export default function AdminPayments() {
         setLoading(false);
       },
     );
-    return () => unsub();
+    const unsubBookings = watchFresh(
+      query(collection(db, 'bookings')),
+      (snap) => setBookings(new Map(snap.docs.map((d) => [d.id, d.data()]))),
+      setBookingsLive,
+      (err) => console.error('[admin-payments] bookings subscribe failed:', err),
+    );
+    return () => { unsub(); unsubBookings(); };
   }, [isAdmin, reloadKey]);
 
   const locked = live !== 'live';
-  const reload = () => { setLoading(true); setLive('checking'); setReloadKey((key) => key + 1); };
+  const reload = () => { setLoading(true); setLive('checking'); setBookingsLive('checking'); setReloadKey((key) => key + 1); };
 
   const filtered = useMemo(() => {
     let r = hideTest ? rows.filter((b) => !isTestBooking(b)) : rows;
-    if (filter !== 'all') r = r.filter((b) => b.status === filter || (filter === 'REFUNDED' && (b.status === 'PARTIALLY_REFUNDED' || b.status === 'REFUND_FAILED')));
+    if (filter !== 'all') r = r.filter((b) => b.group === filter);
     return r;
   }, [rows, filter, hideTest]);
 
@@ -181,7 +204,7 @@ export default function AdminPayments() {
     // 숨긴 테스트 예약은 숫자에도 넣지 않는다. 숫자와 아래 목록이 항상 같다.
     const visible = hideTest ? rows.filter((b) => !isTestBooking(b)) : rows;
     const c: Record<string, number> = { all: visible.length };
-    for (const r of visible) c[r.status] = (c[r.status] || 0) + 1;
+    for (const r of visible) if (r.group !== 'all') c[r.group] = (c[r.group] || 0) + 1;
     return c;
   }, [rows, hideTest]);
 
@@ -424,9 +447,9 @@ export default function AdminPayments() {
                     </div>
                   </details>
                 )}
-                {b.status === 'REFUNDED' && (
+                {b.status === 'REFUNDED' && b.state && (
                   <div className="text-sm sm:text-xs text-rose-300/80 mb-3 bg-rose-500/[0.04] border border-rose-500/20 rounded-lg px-3 py-2 break-words">
-                    환불완료: {formatTs(b.refundedAt)} · ₩{(b.refundedKRW || 0).toLocaleString('ko-KR')}
+                    {b.state.check || b.state.refund ? '환불 요청' : '환불완료'}: {formatTs(b.refundedAt)} · ₩{(b.refundedKRW || 0).toLocaleString('ko-KR')}
                     {b.refundReason ? ` · 사유: ${b.refundReason}` : ''}
                   </div>
                 )}
@@ -472,7 +495,8 @@ export default function AdminPayments() {
                       </button>
                     </>
                   )}
-                  {b.status === 'CONFIRMED' && (
+                  {/* 이미 취소됐거나 환불이 진행 중인 예약에 돈을 또 돌려주지 않게 한다. */}
+                  {b.status === 'CONFIRMED' && b.state && !b.state.closed && !b.state.refund && b.state.check !== 'refund' && (
                     <button
                       type="button"
                       onClick={() => handleRefund(b)}

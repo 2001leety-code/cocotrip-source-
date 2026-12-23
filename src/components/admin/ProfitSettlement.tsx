@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/useAuth';
 // 손익 산수(매출/비용/순이익/마진/환율)는 순수 함수로 추출 — byte-identical (test/admin-financial-coverage).
 import { type CostRow, EMPTY_COST, enrichBooking, summarizeSettlement, DEFAULT_KRW_PER_USD } from '@/lib/profitSettlement';
 import { adminErrorText } from '@/lib/adminErrorText';
+import { prettyProductLabel } from '@/lib/productLabel';
 import { joinLive, liveCount, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { bookingLabel, bookingState, keptAmount } from '../../../api/_shared/booking-state.js';
@@ -21,6 +22,8 @@ interface BookingRow {
   amountKRW?: number;
   status?: string;
   paymentMethod?: string;
+  /** 캘린더의 운행 기록에 적은 초과 비용. 여기 비용 칸과 따로 저장되어 손익에 들어 있지 않다. */
+  tripCost?: number;
 }
 
 function formatYM(d: Date): string {
@@ -126,6 +129,7 @@ export default function ProfitSettlement() {
             amountKRW: kept.krw || undefined,
             status: bookingLabel(state),
             paymentMethod: data.paymentMethod || 'PayPal',
+            tripCost: Number(data.extraCost) || 0,
           });
         });
         list.sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -197,6 +201,9 @@ export default function ProfitSettlement() {
 
   function startEdit(bookingId: string) {
     if (live !== 'live') return;
+    // 고치던 다른 줄의 값을 말없이 버리지 않는다.
+    const unsaved = editingId && (Object.keys(editDraft) as (keyof CostRow)[]).some((key) => editDraft[key] !== editBase[key]);
+    if (unsaved && !confirm('고치던 줄을 아직 저장하지 않았습니다. 저장하지 않고 다른 줄을 고칠까요?')) return;
     const base = { ...EMPTY_COST, ...costs.get(bookingId) };
     setEditBase(base);
     setEditDraft(base);
@@ -261,7 +268,7 @@ export default function ProfitSettlement() {
           <input
             type="number"
             value={exchangeRate}
-            onChange={(e) => setExchangeRate(Number(e.target.value))}
+            onChange={(e) => { setExchangeRate(Number(e.target.value)); setRateSource(null); }}
             className="w-20 bg-[#111318] border border-white/15 rounded px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-[#FBBF24]"
           />
           <span className="text-xs text-slate-400">$1 = {exchangeRate.toLocaleString()}원</span>
@@ -302,7 +309,7 @@ export default function ProfitSettlement() {
             }
           }}
           disabled={exporting || bookings.length === 0 || live !== 'live'}
-          title="법인 세무사 제출용 회계자료 (매출장/비용장/월별손익/환율) — 거래일 환율 기준"
+          title="법인 세무사 제출용 회계자료 (매출장/비용장/월별손익/환율). 원화는 결제 때 저장된 금액"
           className="flex items-center gap-2 bg-emerald-600/90 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-xl px-3 min-h-[44px] transition-colors"
         >
           {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileSpreadsheet className="w-4 h-4" />}
@@ -323,7 +330,9 @@ export default function ProfitSettlement() {
         ))}
       </div>
 
+      <p className="text-[13px] leading-5 text-slate-400">여행 날짜가 {Number(month.slice(5))}월인 예약입니다. 매출 화면은 예약이 들어온 날 기준이라 숫자가 다릅니다.</p>
       <StaleNote state={live} hasOld={false} />
+      {live === 'live' && bookings.some((b) => b.tripCost) && <p className="text-[13px] leading-5 text-amber-100">캘린더의 운행 기록에 적은 비용({bookings.reduce((sum, b) => sum + (b.tripCost || 0), 0).toLocaleString()}원)은 손익과 회계 엑셀에 들어 있지 않습니다. 넣으려면 그 줄의 연필을 눌러 비용 칸에 적어 주세요.</p>}
       {live === 'live' && leftOut.waiting > 0 && <p className="text-[13px] leading-5 text-amber-100">입금 확인 전 예약 {leftOut.waiting}건은 매출과 회계 엑셀에서 뺐습니다.</p>}
       {live === 'live' && leftOut.held > 0 && <p className="text-[13px] leading-5 text-amber-100">결제나 환불 기록이 어긋난 예약 {leftOut.held}건은 확인할 때까지 매출과 회계 엑셀에서 뺐습니다. 예약 캘린더에서 '확인 필요'로 보입니다.</p>}
 
@@ -368,8 +377,9 @@ export default function ProfitSettlement() {
                       <div className="text-xs text-slate-400 mt-0.5">{row.date}</div>
                     </td>
                     <td className="p-3">
-                      <div className="font-medium text-gray-200 text-xs">{row.tourName}</div>
+                      <div className="font-medium text-gray-200 text-xs">{prettyProductLabel(row.tourName, 'ko')}</div>
                       <div className="text-xs text-slate-400">{row.customer}</div>
+                      {Boolean(row.tripCost) && <div className="mt-0.5 text-xs text-amber-200">운행 기록 비용 {row.tripCost?.toLocaleString()}원</div>}
                     </td>
                     <td className="p-3 text-right text-gray-300">${row.tourPriceUSD.toFixed(0)}</td>
                     <td className="p-3 text-right text-blue-400 font-medium">{row.revenueKRW.toLocaleString()}</td>

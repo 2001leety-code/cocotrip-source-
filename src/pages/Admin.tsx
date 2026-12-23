@@ -11,8 +11,8 @@ import { addDoc, collection, serverTimestamp, query, orderBy, where, Timestamp }
 import { toast, Toaster } from 'sonner';
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
-import { liveCount, watchFresh, type LiveState } from '@/lib/watchFresh';
-import { timeMs } from '../../api/_shared/booking-state.js';
+import { joinLive, liveCount, watchFresh, type LiveState } from '@/lib/watchFresh';
+import { bookingState, linkedBookingIds, pendingAsBooking, timeMs } from '../../api/_shared/booking-state.js';
 import { aggregateAdminSales } from '../../api/_shared/adminSalesAggregate.js';
 import { useNow } from '@/lib/useNow';
 import { todayKstISO } from '@/lib/bookingCutoff';
@@ -212,14 +212,12 @@ export default function Admin() {
   }
   const [pending, setPending] = useState<PendingRow[]>([]);
   const [pendingState, setPendingState] = useState<LiveState>('checking');
-  const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     if (!user) return;
     const q = query(collection(db, 'pending_bookings'), orderBy('createdAt', 'desc'));
     const unsub = watchFresh(
       q,
       (snap) => {
-        setNowMs(Date.now());
         setPending(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) })) as PendingRow[]);
       },
       setPendingState,
@@ -247,22 +245,43 @@ export default function Admin() {
   const salesState: LiveState = salesLive === 'live' && sales.month !== thisMonth ? 'checking' : salesLive;
   const sold = useMemo(() => aggregateAdminSales(sales.rows, { now: new Date(now + 9 * 60 * 60 * 1000), days: 7 }).kpi, [sales, now]);
 
+  // 페이팔로 바로 결제한 예약의 환불은 입금 목록에 없다. 실제 예약에서 오늘 돌려준 것을 읽는다.
+  const todayStr = todayKstISO();
+  const [refunds, setRefunds] = useState<{ day: string; rows: PendingRow[] }>({ day: '', rows: [] });
+  const [refundsLive, setRefundsLive] = useState<LiveState>('checking');
+  useEffect(() => {
+    if (!user) return;
+    const since = Timestamp.fromMillis(Date.parse(`${todayStr}T00:00:00+09:00`));
+    return watchFresh(
+      query(collection(db, 'bookings'), where('refundedAt', '>=', since)),
+      (snap) => setRefunds({ day: todayStr, rows: snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) })) as PendingRow[] }),
+      setRefundsLive,
+      (err) => console.error('[admin] refunds listen error:', err),
+    );
+  }, [user, todayStr]);
+  const refundState = joinLive(pendingState, refundsLive === 'live' && refunds.day !== todayStr ? 'checking' : refundsLive);
+
   const kpi = useMemo(() => {
     const isTest = (b: PendingRow) =>
       b.paymentMethod === 'admin-bypass'
       || String(b.paypalTransactionId || '').startsWith('ADMIN-BYPASS-')
       || String(b.id || '').startsWith('ADMIN-BYPASS-');
-    const ymd = (ms?: number) => { if (!ms) return ''; const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-    const todayStr = ymd(nowMs);
     const real = pending.filter((b) => !isTest(b));
     const awaiting = real.filter((b) => b.status === 'AWAITING_VERIFICATION');
-    const refundToday = real.filter((b) => (b.status === 'REFUNDED' || b.status === 'PARTIALLY_REFUNDED') && ymd(b.refundedAt?.toMillis()) === todayStr);
+    // 돌려주기로 적었지만 끝났다는 기록이 없는 환불은 아직 돌려준 돈이 아니다. 두 목록에 함께 있는 예약은 한 번만 센다.
+    const dayStart = Date.parse(`${todayStr}T00:00:00+09:00`);
+    const done = (raw: Record<string, unknown>) => { const { closed, partial, refund } = bookingState(raw); return timeMs(raw.refundedAt) >= dayStart && !refund && (closed || partial); };
+    const inBookings = new Set(refunds.rows.map((b) => b.id));
+    const refundToday = [
+      ...refunds.rows.filter((b) => !isTest(b) && done(b as unknown as Record<string, unknown>)),
+      ...real.filter((b) => !linkedBookingIds(b.id, b).some((id) => inBookings.has(id)) && done(pendingAsBooking(b))),
+    ];
     return {
       awaitingCount: awaiting.length, awaiting,
       refundTodayCount: refundToday.length,
       testCount: pending.length - real.length,
     };
-  }, [pending, nowMs]);
+  }, [pending, refunds, todayStr]);
 
   const handleCreateTour = async (e: FormEvent) => {
     e.preventDefault();
@@ -332,9 +351,9 @@ export default function Admin() {
     },
     {
       label: '오늘 환불',
-      value: known ? `${kpi.refundTodayCount}건` : unknownValue,
-      meta: known ? '시험 결제는 뺐습니다' : unknownMeta,
-      href: '/admin/payments?status=REFUNDED',
+      value: liveCount(refundState, kpi.refundTodayCount),
+      meta: refundState === 'live' ? '환불이 끝난 것만 셉니다' : refundState === 'failed' ? '0건이라는 뜻이 아닙니다' : '서버에 확인하는 중',
+      href: '/admin/all-bookings',
       strong: false,
     },
     {

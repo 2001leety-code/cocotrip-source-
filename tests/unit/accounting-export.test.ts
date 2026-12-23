@@ -13,6 +13,7 @@ import {
   computeAccountingData,
   buildAccountingSheets,
   RATE_SOURCE_STORED,
+  RATE_SOURCE_AMOUNT,
   RATE_SOURCE_ESTIMATED,
   type AccountingInputBooking,
 } from '../../src/components/admin/accountingExport';
@@ -43,6 +44,12 @@ describe('computeAccountingData — 거래일 환율 기준', () => {
     expect(d.sales[0].exchangeRate).toBe(1450);
     expect(d.sales[0].exchangeRateSource).toBe(RATE_SOURCE_ESTIMATED);
     expect(d.sales[0].revenueKRW).toBe(145000); // round(100 × 1450)
+  });
+
+  it('환율 없이 원화만 저장된 예약은 화면의 손익 정산과 같은 원화를 쓴다', () => {
+    const d = computeAccountingData([bk({ bookingId: 'CT-W', amountUSD: 100, amountKRW: 139000 })], new Map(), 1450, '2026-06');
+    expect(d.sales[0]).toMatchObject({ revenueKRW: 139000, exchangeRate: 1390, exchangeRateSource: RATE_SOURCE_AMOUNT });
+    expect(d.summary.totalRevenueKRW).toBe(139000);
   });
 
   it('capturedExchangeRate 있고 amountKRW 없음 → round(USD×거래일환율) 재계산', () => {

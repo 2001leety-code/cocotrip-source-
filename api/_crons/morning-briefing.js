@@ -14,6 +14,7 @@ import { isNotificationSuppressed } from '../_shared/preview-notification-policy
 import { notifyOperatorLong } from '../_shared/operator-alerts.js';
 import { getUsdToKrwRaw } from '../_exchange-rate.js';
 import {
+  INQUIRY_COLLECTIONS,
   aggregateMorningBriefing, kstYesterdayWindow, kstWeekStartMs, kstMonthStartMs,
 } from '../_shared/morningBriefingAggregate.js';
 import { fetchMarketingMetrics } from '../_shared/morningBriefingMarketing.js';
@@ -25,7 +26,7 @@ import { hasExplicitTestSignal } from '../_shared/booking-test-flags.js';
 import { bookingPickupTime } from '../_shared/pickup-time.js';
 import { productDisplayLabel } from '../_shared/pricing.js';
 import { isUnassigned } from './dispatch-reminder.js';
-import { bookingLabel, bookingState } from '../_shared/booking-state.js';
+import { bookingLabel, bookingState, uncountedText } from '../_shared/booking-state.js';
 import { collectOperatorTodo, groupOperatorTodo } from './operator-todo-reminder.js';
 
 const FALLBACK_RATE = 1450;
@@ -104,6 +105,7 @@ export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSec
     yesterday.push(`💰 어제 매출 <b>${fmtUsd(revenue.usd)}</b> · ${revenue.count}건 (${fmtKrw(revenue.usd, rate)})${month}`);
     yesterday.push(...Object.entries(byProduct).filter(([, v]) => v.count > 0).map(([k, v]) => `  · ${esc(k)} ${v.count}건 ${fmtUsd(v.usd)}`));
   }
+  if (uncountedText(agg.uncounted)) yesterday.push(`🧾 매출로 세지 않은 새 예약: ${uncountedText(agg.uncounted)}`);
   if (aiPlanner.paidCount > 0) yesterday.push(`🤖 AI 플래너 유료 <b>${aiPlanner.paidCount}건</b>`);
   if (newUsers > 0) yesterday.push(`👤 신규 가입 <b>${newUsers}명</b>`);
   if (customer.newTickets > 0) yesterday.push(`💬 신규 문의 <b>${customer.newTickets}건</b>`);
@@ -188,7 +190,7 @@ export async function morningBriefingTask(options = {}) {
 
   const todayISO = isoKST(todayStartMs);
 
-  const [bk, pl, us, er, cs, dq, au, tb, tm, td] = await Promise.allSettled([
+  const [bk, pl, us, er, cs, dq, au, tb, tm, td, ci, fc] = await Promise.allSettled([
     db.collection('bookings').where('createdAt', '>=', sinceTrend).get(),                                  // 추세용 ~한달치
     db.collection('plans').where('createdAtMs', '>=', yStartMs).where('createdAtMs', '<', todayStartMs).get(),
     db.collection('users').where('createdAt', '>=', sinceY).where('createdAt', '<', untilY).get(),
@@ -199,6 +201,7 @@ export async function morningBriefingTask(options = {}) {
     db.collection('bookings').where('tourDate', '==', todayISO).get(),                                      // 🚐 오늘 출발(단일 필드 = 색인 불필요)
     db.collection('mood_bookings').where('date', '==', todayISO).get(),                                     // 🚐 MOOD 오늘
     collectOperatorTodo(db),                                                                               // 📌 챙길 일
+    ...INQUIRY_COLLECTIONS.map((name) => db.collection(name).where('createdAt', '>=', sinceY).where('createdAt', '<', untilY).get()), // 💬 홈페이지 문의, 무료 플랜 신청
   ]);
 
   const failed = [];
@@ -215,6 +218,7 @@ export async function morningBriefingTask(options = {}) {
     userDocs: docs(us, '가입'),
     errorDocs: docs(er, '오류'),
     cstDocs: docs(cs, '문의'),
+    inquiryDocs: [...docs(ci, '홈페이지 문의'), ...docs(fc, '무료 플랜 신청')],
   }, { now });
 
   // 해결된 문제의 묵은 카드(교통 한도 헛경보)는 빼고, SNS 초안은 "챙길 일" 이 아니라 따로 건수만.

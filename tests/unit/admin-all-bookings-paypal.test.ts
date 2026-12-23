@@ -5,6 +5,7 @@
  *   명시 테스트 신호만 OR) · 연결 조회 실패 → 전부 refundable:false · refundable 계산 · partialErrors.paypal.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { refundAnswerFields } from '../../api/_shared/booking-state.js';
 
 type Seed = Record<string, Record<string, any>>;
 let seed: Seed;
@@ -96,13 +97,29 @@ describe('admin-all-bookings — PayPal bookings', () => {
     seed['pending_bookings/CT-1'] = { productType: 'tour', priceKRW: 135000, paypalTransactionId: 'ORD-1', createdAt: 250, ...failed };
     const note = async (over: Record<string, any>) => { seed['bookings/ORD-1'] = paypal(over); return (await list()).items.find((x: any) => x.id === 'CT-1').statusNote; };
     expect(await note(failed)).toBe('환불·취소 확인 필요');
-    expect(await note({ ...failed, refundCheck: 'trip_on' })).toBe('확정');
-    expect(await note({ ...failed, refundCheck: 'full' })).toBe('취소');
+    const told = (choice: Record<string, string>) => note({ ...failed, ...refundAnswerFields(paypal(failed), choice) });
+    expect(await told({ trip: 'on' })).toBe('환불·취소 확인 필요');
+    expect(await told({ trip: 'on', money: 'none' })).toBe('확정');
+    expect(await told({ trip: 'off', money: 'done' })).toBe('취소');
     expect(await note({ status: 'REFUNDED', refundedKRW: 30000 })).toBe('확정 · 일부 환불');
     seed['pending_bookings/CT-1'].status = 'CONFIRMED';
     expect(await note({})).toBe('');
     expect(await note({ status: 'CANCELED', canceledAt: 1 })).toBe('취소'); // 손님이 취소하면 bookings 에만 적힌다
     expect((await list()).items.find((x: any) => x.id === 'CT-1').tripClosed).toBe(true);
+  });
+
+  it('실제 예약이 최근 목록 밖으로 밀려나도 입금 줄은 그 취소를 안다. 못 찾아보면 취소 버튼을 줄 수 없다고 알린다', async () => {
+    seed['pending_bookings/CT-1'] = { productType: 'tour', priceKRW: 135000, status: 'CONFIRMED', paypalTransactionId: 'OLD', createdAt: 250 };
+    seed['bookings/OLD'] = paypal({ status: 'CANCELED', canceledAt: 1, refundStatus: 'COMPLETED', createdAt: 1 });
+    const row = async () => (await list(1)).items.find((x: any) => x.id === 'CT-1');
+    expect(await row()).toMatchObject({ statusNote: '취소', tripClosed: true });
+    fail.link = true;
+    expect(await row()).toMatchObject({ linkLookupFailed: true });
+  });
+
+  it('달력에서 취소하거나 끝낸 수동 예약도 판정대로 적는다', async () => {
+    const note = async (adminStatus: string) => { seed['bookings/ORD-1'] = { createdBy: 'admin', status: 'confirmed', adminStatus, createdAt: 300 }; return (await list()).items.find((x: any) => x.id === 'ORD-1').statusNote; };
+    expect([await note('confirmed'), await note('cancelled'), await note('completed')]).toEqual(['', '취소', '운행종료']);
   });
 
   it('an explicit test signal on the PayPal doc is ORed into the representative pending row', async () => {

@@ -109,7 +109,7 @@ describe('배차 시간표', () => {
     state.byDate = { [yesterday]: [trip('NIGHT', { pickupTime: '23:30', adminStatus: 'cancelled' }), trip('NOON', { pickupTime: '12:00', adminStatus: 'cancelled' })] };
     render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
     expect(await screen.findByText(/^전날 취소 처리 확인 필요/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /NIGHT/ })).toHaveAttribute('href', `/admin/calendar?date=${yesterday}`);
+    expect(screen.getByRole('link', { name: /NIGHT/ })).toHaveAttribute('href', `/admin/calendar?date=${yesterday}&booking=NIGHT`);
     expect(screen.queryByText(/NOON/)).not.toBeInTheDocument();
   });
 

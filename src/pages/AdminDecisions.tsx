@@ -131,7 +131,7 @@ export default function AdminDecisions() {
 
   const resolve = useCallback(async (id: string, action: 'approve' | 'reject', title: string) => {
     if (!user) return;
-    // 승인은 바로 실행으로 이어질 수 있어, 스크롤하다 스친 것으로 처리되지 않게 한 번 묻는다.
+    // 누르면 목록에서 바로 사라지므로, 스크롤하다 스친 것으로 처리되지 않게 한 번 묻는다.
     if (!window.confirm(`"${title}"\n\n${action === 'approve' ? '승인' : '거절'}할까요?`)) return;
     setBusy(id);
     try {
@@ -144,7 +144,7 @@ export default function AdminDecisions() {
       if (!res.ok) { const j = await res.json(); throw new Error(j.error || '처리 실패'); }
       setItems((prev) => (prev || []).filter((it) => it.id !== id)); // 낙관적 제거
     } catch (e) {
-      setError(adminErrorText(e));
+      setError(adminErrorText(e, '처리하지 못했습니다. 다시 눌러 주세요.'));
     } finally {
       setBusy(null);
     }
@@ -157,7 +157,7 @@ export default function AdminDecisions() {
         {user && <TodoSection user={user} />}
 
         <h2 className="mb-1 text-lg font-bold text-white">승인을 기다리는 일</h2>
-        <p className="mb-3 text-[13px] text-slate-400">AI 사무실이 올린 일입니다. 승인하면 바로 처리됩니다.</p>
+        <p className="mb-3 text-[13px] text-slate-400">AI 사무실이 올린 일입니다. 여기서는 승인이나 거절만 적습니다. 실제 처리는 따로 이어집니다.</p>
 
         {error && <p className="text-red-400 text-sm py-3">{error}</p>}
         {items && items.length === 0 && !error && (

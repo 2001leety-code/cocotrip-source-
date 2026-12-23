@@ -108,6 +108,17 @@ describe('배차 미입력 알림 — 손님 정보를 싣지 않는다 (2026-12
     expect(JSON.stringify(out.body.found)).not.toMatch(/HONG|Pay Er|Kim|charter/);
   });
 
+  it('손님이 멀리 미룬 예약도 기사가 옛 날짜로 알고 있으면 알린다', async () => {
+    const day = 86400e3;
+    const old = new Date(Date.now() + day).toISOString().slice(0, 10);
+    h.dispatchDocs = [{ id: 'MOVED', data: () => ({ status: 'CONFIRMED', tourDate: new Date(Date.now() + 40 * day).toISOString().slice(0, 10), bookingRef: 'MOVED', productType: 'charter_dmz', driver: '가기사', driverChatId: 1, dispatchStatus: 'accepted', dispatchedAt: Date.now() - 2 * day, modifications: [{ at: new Date(Date.now() - day).toISOString(), changes: { tourDate: { from: old, to: 'x' } } }] }) }];
+    const out: any = {};
+    const res: any = { status() { return this; }, json(b: any) { out.body = b; return this; }, end() { return this; } };
+    await dispatchHandler({ method: 'GET', query: { dryRun: '1' }, headers: {} } as any, res);
+    expect(out.body.message).toContain('손님이 날짜를 뒤로 옮김 (기사는 옛 날짜로 앎): 1건');
+    expect(out.body.message).toContain('MOVED');
+  });
+
   it('어드민 봇 "미배차" 목록(쌍둥이 조회)도 같은 이름 — 자동 알림과 봇 목록이 다르게 보이지 않게', async () => {
     const doc = (id: string, extra: Record<string, unknown>) => ({ id, data: () => ({ status: 'CONFIRMED', tourDate: '2099-12-20', bookingRef: id, productType: 'charter', paxCount: 2, ...extra }) });
     h.dispatchDocs = [doc('B1', { bookerName: BOOKER, payerName: PAYER }), doc('B2', { payerName: PAYER }), doc('B3', {})];

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   compareReservations, normalizeCsTicket, normalizeInquiry, normalizeReservation, sortWorkItems,
 } from '../../api/_shared/adminAiOpsAggregate.js';
+import { dispatchStamp } from '../../api/_shared/booking-state.js';
 import { adminErrorText } from '@/lib/adminErrorText';
 
 void React;
@@ -106,7 +107,7 @@ describe('운영센터 순서', () => {
   });
 
   it('예약은 그 날짜로, 문의는 그 문의로 바로 가는 주소를 준다', () => {
-    expect(trip('a', '2026-12-24', 1).deepLink).toBe('/admin/calendar?date=2026-12-24');
+    expect(trip('a', '2026-12-24', 1).deepLink).toBe('/admin/calendar?date=2026-12-24&booking=a');
     expect(trip('b', '', 1).deepLink).toBe('/admin/calendar');
     expect(normalizeInquiry('charter_inquiries', 'INQ/1', {}, NOW).deepLink).toBe('/admin/claims?tab=inquiries&focus=INQ%2F1');
     expect(normalizeInquiry('pending_free_claims', 'C1', {}, NOW).deepLink).toBe('/admin/claims?tab=claims&focus=C1');
@@ -170,6 +171,74 @@ describe('예약 캘린더', () => {
   });
 });
 
+describe('캘린더에서 예약 찾기와 알려 주기', () => {
+  const row = (id: string, extra: Record<string, unknown>): Row => [id, { tourDate: '2027-02-03', bookerName: id, productType: 'airport_incheon', status: 'CONFIRMED', ...extra }];
+  const open = (search = '') => render(<MemoryRouter initialEntries={[`/admin/calendar?date=2027-02-03${search}`]}><AdminCalendar /></MemoryRouter>);
+  const card = (name: RegExp) => screen.getByText(name).closest('div[class*="rounded-xl"]') as HTMLElement;
+
+  it('할 일에서 누른 예약에 표시를 하고, 시각과 예약번호를 적는다', () => {
+    state.rows.bookings = [row('A', { pickupTime: '09:30' }), row('B', {})];
+    open('&booking=B');
+    expect(card(/^B \(/)).toHaveAttribute('aria-current', 'true');
+    expect(card(/^A \(/)).not.toHaveAttribute('aria-current');
+    expect(within(card(/^A \(/)).getByText('09:30 픽업 · 예약번호 A')).toBeInTheDocument();
+  });
+
+  it('손님이 날짜를 바꾼 예약은 기사가 옛 내용을 안다고 말한다', () => {
+    state.rows.drivers = [['1', { name: '가기사', active: true }]];
+    state.rows.bookings = [row('MOVED', { driver: '가기사', driverChatId: 1, dispatchStatus: 'accepted', dispatchedAt: '2026-12-01T00:00:00Z', acceptedAt: '2026-12-01T00:01:00Z', modifications: [{ at: '2026-12-02T00:00:00Z', changes: { tourDate: { from: '2027-02-01', to: '2027-02-03' } } }] })];
+    open();
+    expect(screen.getByText(/바뀐 내용은 기사에게 가지 않았습니다/)).toHaveTextContent('[배차 수정]');
+    expect(screen.getByText('가기사 (바뀐 내용을 모름)')).toBeInTheDocument();
+  });
+
+  it('이미 일부를 돌려준 예약은 버튼이 없는 화면으로 보내지 않고 어디서 할지 말한다', () => {
+    state.rows.bookings = [row('PART', { status: 'PARTIALLY_REFUNDED', amountUSD: 100, refundedUSDTotal: 40, adminStatus: 'cancelled' })];
+    open();
+    expect(screen.getByText(/남은 돈을 페이팔에서 직접 돌려줘야 합니다/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '모든 예약에서 취소·환불하기' })).not.toBeInTheDocument();
+  });
+
+  it('환불이 실패한 뒤 새 완료 알림이 왔으면 기록이 없다고 하지 않는다', () => {
+    state.rows.bookings = [row('AGAIN', { status: 'PARTIALLY_REFUNDED', amountUSD: 100, refundedUSDTotal: 40, refundEvents: { R2: {} }, refundID: 'R1', refundStatus: 'FAILED', refundFailedAt: '2026-12-01T00:00:00Z', refundedAt: '2026-12-02T00:00:00Z' })];
+    open();
+    expect(screen.getByText(/실패한 뒤에 환불이 끝났다는 알림이 왔습니다/)).toBeInTheDocument();
+    expect(screen.queryByText(/기록이 없습니다/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '환불 끝난 것 확인함' })).toBeInTheDocument();
+  });
+
+  it('기사를 바꾸면 앞 기사에게 직접 알리라고 말한다', async () => {
+    state.rows.drivers = [['1', { name: '가기사', active: true }], ['2', { name: '나기사', active: true }]];
+    state.rows.bookings = [row('A', { driver: '가기사', driverChatId: 1, dispatchStatus: 'accepted', dispatchedAt: '2026-12-01T00:00:00Z', acceptedAt: '2026-12-01T00:01:00Z' })];
+    open();
+    fireEvent.click(screen.getByRole('button', { name: '배차 수정' }));
+    const select = await screen.findByRole('combobox');
+    expect(screen.queryByText(/앞서 맡은/)).not.toBeInTheDocument();
+    fireEvent.change(select, { target: { value: '2' } });
+    expect(screen.getByText(/앞서 맡은 가기사 기사에게는/)).toBeInTheDocument();
+  });
+
+  it('취소된 예약을 맡았던 기사에게 알렸다고 적을 수 있다', async () => {
+    vi.stubGlobal('confirm', () => true);
+    state.rows.bookings = [row('GONE', { status: 'CANCELED', driver: '가기사', driverChatId: 1, dispatchStatus: 'accepted' })];
+    open();
+    expect(screen.getByText(/취소된 예약을 가기사 기사가 맡고 있었습니다/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '기사에게 알렸음' }));
+    await waitFor(() => expect(state.saved).toHaveBeenCalled());
+    expect(Object.keys(state.saved.mock.calls[0][1])).toEqual(['driverCancelToldAt', 'updatedAt']);
+    vi.unstubAllGlobals();
+  });
+
+  it('떠나지 않은 여행을 운행종료로 바꾸기 전에 말해 준다', () => {
+    const confirm = vi.fn<(message: string) => boolean>(() => false);
+    vi.stubGlobal('confirm', confirm);
+    state.rows.bookings = [row('A', {})];
+    open();
+    fireEvent.click(screen.getByRole('button', { name: '운행종료로 바꾸기' }));
+    expect(confirm.mock.calls[0][0]).toContain('아직 떠나지 않은 여행입니다');
+    vi.unstubAllGlobals();
+  });
+});
 describe('캘린더 상태 바꾸기', () => {
   it('확정에서 바로 취소로 갈 수 있고, 운행종료만으로 정산·정보 삭제를 말하지 않는다', () => {
     const row = (id: string, status: string): Row => [id, { tourDate: '2027-02-03', bookerName: id, productType: '가짜 투어', status }];
@@ -267,21 +336,40 @@ describe('캘린더 연결과 취소', () => {
     vi.unstubAllGlobals();
   });
 
-  it('배차 창을 연 뒤 메모가 저장되면 그 메모가 보이고, 보이던 메모를 함께 보내 서버가 견준다', async () => {
+  it('배차 창을 연 뒤 예약 메모나 날짜가 바뀌면 보내지 못하게 하고, 다시 열면 바뀐 내용과 함께 보낸다', async () => {
     const bodies: Record<string, unknown>[] = [];
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => { bodies.push(JSON.parse(init.body)); return { ok: true, status: 200, json: async () => ({ ok: true, partial: true }) }; }));
-    state.user = { uid: 'u', email: 'owner@example.test', getIdToken: async () => 't' };
     state.rows.drivers = [['1', { name: '가기사', vehicle: '스타리아' }]];
     state.rows.bookings = [row('A', { status: 'CONFIRMED', driverChatId: 1 })];
     open();
     fireEvent.click(screen.getByRole('button', { name: '배차 수정' }));
-    const save = screen.getByRole('button', { name: '배차 요청 보내기' });
-    await waitFor(() => expect(save).toBeEnabled());
-    state.rows.bookings = [row('A', { status: 'CONFIRMED', driverChatId: 1, dispatchMemo: '객실 1203' })];
+    const save = () => screen.getByRole('button', { name: '배차 요청 보내기' });
+    await waitFor(() => expect(save()).toBeEnabled());
+    const changed = row('A', { status: 'CONFIRMED', driverChatId: 1, memo: '객실 1203' });
+    state.rows.bookings = [changed];
     resend();
-    expect(screen.getByLabelText('배차 메모')).toHaveValue('객실 1203');
-    await act(async () => { fireEvent.submit(save.closest('form') as HTMLFormElement); });
-    expect(bodies).toEqual([{ orderID: 'A', action: 'dispatch', driverChatId: '1', seenMemo: '객실 1203' }]);
+    expect(save()).toBeDisabled();
+    expect(screen.getByText(/예약 내용이 바뀌었습니다/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '배차 창 닫기' }));
+    cleanup();
+    open();
+    fireEvent.click(screen.getByRole('button', { name: '배차 수정' }));
+    await waitFor(() => expect(save()).toBeEnabled());
+    expect(screen.getByText(/기사에게 함께 갑니다: 객실 1203/)).toBeInTheDocument();
+    await act(async () => { fireEvent.submit(save().closest('form') as HTMLFormElement); });
+    expect(bodies).toEqual([{ orderID: 'A', action: 'dispatch', driverChatId: '1', seen: dispatchStamp(changed[1]) }]);
+    vi.unstubAllGlobals();
+  });
+
+  it('실패한 일부 환불은 여행을 그대로 두고, 돌려줬는지 돌려주지 않을지를 따로 묻는다', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    state.rows.bookings = [row('PART', { status: 'REFUND_FAILED', refundStatus: 'FAILED', amountKRW: 150000, refundedKRW: 30000 })];
+    open();
+    expect(screen.getByRole('button', { name: '배차 입력' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '돌려주지 않기로 함' }));
+    await waitFor(() => expect(state.saved.mock.lastCall?.[1]).toMatchObject({ refundCheck: 'none', refundCheckedFor: expect.stringContaining('30000') }));
+    expect(screen.getByRole('button', { name: '다시 돌려준 것 확인함' })).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 
@@ -557,6 +645,24 @@ describe('결제 화면', () => {
     state.rows.pending_bookings = [];
     fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: '다시 불러오기' }));
     expect(screen.getByText('입금 확인 대기 중인 예약이 없습니다')).toBeInTheDocument();
+  });
+
+  it('이어진 실제 예약의 취소와 환불 상태를 읽고, 끝난 예약에 환불 버튼을 주지 않는다', () => {
+    state.rows.pending_bookings = [
+      booking('GONE', { status: 'CONFIRMED', paypalTransactionId: 'PAY1' }), booking('OK', { status: 'CONFIRMED', paypalTransactionId: 'PAY2' }),
+      booking('UNSURE', { status: 'REFUNDED', priceUSD: '150.00', refundedUSDTotal: 149.99 }), booking('ASKED', { status: 'REFUNDED', refundStatus: 'PENDING', refundedKRW: 1000 }),
+    ];
+    state.rows.bookings = [['PAY1', { status: 'CANCELED', canceledAt: { toMillis: () => 1 }, refundStatus: 'COMPLETED' }], ['PAY2', { status: 'CONFIRMED' }]];
+    render(<MemoryRouter initialEntries={['/admin/payments?status=all']}><AdminPayments /></MemoryRouter>);
+    const card = (ref: string) => within(screen.getByText(ref).closest('article') as HTMLElement);
+    expect(card('GONE').getByText('취소')).toBeInTheDocument();
+    expect(card('GONE').queryByRole('button', { name: '환불하기' })).not.toBeInTheDocument();
+    expect(card('OK').getByRole('button', { name: '환불하기' })).toBeEnabled();
+    for (const ref of ['UNSURE', 'ASKED']) {
+      expect(card(ref).getByText('환불·취소 확인 필요')).toBeInTheDocument();
+      expect(card(ref).queryByText(/환불완료/)).not.toBeInTheDocument();
+    }
+    expect(screen.getByRole('button', { name: /^결제완료/ })).toHaveTextContent('1');
   });
 
   it('숨긴 테스트 예약은 탭 숫자에도 넣지 않는다', () => {

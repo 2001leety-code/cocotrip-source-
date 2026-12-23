@@ -7,6 +7,7 @@
  * 검출 로직:
  *   tourDate ∈ [14일 전_KST, 오늘_KST + 3일] 인 예약 가운데 배차할 일이 남은 것 (booking-state.js 의 dispatchWork)
  *   = 확정, 운행 안 끝남, 기사가 없거나 못 보냈거나 거절했거나 10분 넘게 답이 없음
+ *   + 손님이 날짜를 뒤로 옮겼는데 기사가 모르는 것(여행일이 멀어도), 취소된 것을 기사에게 알려야 하는 것
  *   → D-0 / D-1 / D-2 / D-3 그룹별로 분류해서 텔레그램 단일 메시지로 발송 (건수와 짧은 예약번호만)
  *
  * 0건이면 메시지 안 보냄 (admin 인박스 노이즈 줄이기).
@@ -70,11 +71,25 @@ async function fetchUnassignedBookings(db) {
     return { found: [], error: err.message };
   }
 
+  // 손님이 나흘 넘게 뒤로 옮긴 예약은 위 날짜에 들지 않는다. 기사는 옛 날짜에 나오므로 바뀐 지 두 달 안의 것을 따로 읽는다.
+  let moved = [];
+  try {
+    const since = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
+    const recent = await db.collection('bookings').where('lastChangeRequest.at', '>=', since).get();
+    recent.forEach((doc) => { if (doc.data().tourDate > addDaysISO(today, 3)) moved.push(doc); });
+  } catch (err) {
+    console.warn('[dispatch-reminder] moved bookings query failed:', err.message);
+  }
+
   const found = [];
-  snap.forEach((doc) => {
+  const near = [];
+  snap.forEach((doc) => near.push(doc));
+  moved = moved.filter((doc) => !near.some((one) => one.id === doc.id));
+  [...near, ...moved].forEach((doc) => {
     const b = doc.data();
-    const { dispatchWork: work } = bookingState(b);
-    if (!work) return;
+    const { dispatchWork, works } = bookingState(b);
+    const work = dispatchWork || (works.includes('driver_cancel') ? 'driver_cancel' : '');
+    if (!work || (moved.includes(doc) && work !== 'trip_changed')) return;
     // 손님 이름, 상품, 인원은 담지 않는다. 이 목록은 텔레그램으로 나간다. 자세한 것은 관리자 화면에서 본다.
     found.push({ id: doc.id, ref: shortId(b.bookingRef || doc.id), tourDate: b.tourDate, dDiff: diffDaysISO(b.tourDate, today), work });
   });
@@ -87,8 +102,8 @@ function buildMessage(found) {
   if (found.length === 0) return null;
 
   // D-0 (오늘 출발) 도 포함 — 출발일까지도 미배차면 매우 위급. 먼저 떠나 아직 끝나지 않은 여행(-1)은 오늘 출발과 섞지 않는다.
-  const groups = { 0: [], [-1]: [], 1: [], 2: [], 3: [] };
-  found.forEach((b) => { (groups[b.work === 'end_check' ? -1 : Math.max(-1, b.dDiff)] || []).push(b); });
+  const groups = { 0: [], [-1]: [], 1: [], 2: [], 3: [], 4: [] };
+  found.forEach((b) => { groups[b.work === 'end_check' ? -1 : Math.min(4, Math.max(-1, b.dDiff))].push(b); });
 
   const lines = [`🚨 배차 미입력 ${found.length}건`, ''];
   const labels = {
@@ -97,16 +112,17 @@ function buildMessage(found) {
     1: '🔴 D-1 (내일 출발)',
     2: '🟠 D-2',
     3: '🟡 D-3',
+    4: '🔴 손님이 날짜를 뒤로 옮김 (기사는 옛 날짜로 앎)',
   };
 
-  for (const day of [0, -1, 1, 2, 3]) {
+  for (const day of [0, -1, 1, 4, 2, 3]) {
     if (groups[day].length === 0) continue;
     lines.push(`${labels[day]}: ${groups[day].length}건`);
     for (const b of groups[day]) lines.push(` - <code>${escapeTelegram(b.ref)}</code> ${day < 0 ? `${Number(b.tourDate.slice(5, 7))}/${Number(b.tourDate.slice(8, 10))} 출발 · ` : ''}${BOOKING_WORK[b.work].note}`);
     lines.push('');
   }
 
-  lines.push('/admin/calendar 에서 배차 입력하세요.');
+  lines.push('/admin/calendar 에서 확인하세요.');
   return lines.join('\n');
 }
 

@@ -8,7 +8,7 @@ import React from 'react';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { BOOKING_WORK, bookingState } from '../../api/_shared/booking-state.js';
+import { BOOKING_WORK, bookingState, refundAnswerFields } from '../../api/_shared/booking-state.js';
 
 void React;
 
@@ -69,6 +69,8 @@ const LATE = { productType: 'airport_incheon', pickupTime: '15:00', dispatchedAt
 const SENT = { driver: '가기사', driverChatId: 1, dispatchStatus: 'sent' };
 
 type Work = '' | keyof typeof BOOKING_WORK;
+const PART_FAILED = { ...CONFIRMED, ...SENT, dispatchStatus: 'accepted', status: 'REFUND_FAILED', refundStatus: 'FAILED', refundedKRW: 30000, refundFailedAt: at('2026-12-21T00:00:00Z') };
+const PART_DONE = { ...CONFIRMED, ...SENT, dispatchStatus: 'accepted', status: 'PARTIALLY_REFUNDED', refundStatus: 'PENDING', refundID: 'A', refundedUSDTotal: 20, refundedKRWTotal: 30000, refundEvents: { X: {} } };
 interface Case { name: string; raw: Raw; now?: string; work: Work; sale: boolean; revenue?: string; drivers?: [string, Raw][] }
 const DRIVERS: [string, Raw][] = [['1', { name: '가기사', vehicle: '스타리아' }], ['2', { name: '나기사', vehicle: '카니발' }]];
 
@@ -93,13 +95,19 @@ const CASES: Case[] = [
   { name: '[환불하기]로 모두 돌려줌', raw: { ...CONFIRMED, status: 'REFUNDED', captureID: 'CAP', refundedKRW: 150000 }, work: '', sale: false },
   { name: '취소는 끝났는데 환불이 실패함', raw: { ...CONFIRMED, status: 'CANCELED', canceledAt: at('2026-12-20T00:00:00Z'), refundStatus: 'FAILED' }, work: 'refund_check', sale: false },
   { name: '취소는 끝났는데 환불이 진행 중', raw: { ...CONFIRMED, status: 'CANCELED', canceledAt: at('2026-12-20T00:00:00Z'), refundStatus: 'PENDING' }, work: 'refund_check', sale: false },
-  { name: '취소 뒤 환불이 실패함 (웹훅이 적는 꼴)', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'accepted', status: 'REFUND_FAILED', refundStatus: 'FAILED', canceledAt: at('2026-12-20T00:00:00Z'), refundFailedAt: at('2026-12-21T00:00:00Z') }, work: 'refund_check', sale: false },
+  { name: '취소 뒤 환불이 실패함 (웹훅이 적는 꼴)', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'accepted', status: 'REFUND_FAILED', refundStatus: 'FAILED', canceledAt: at('2026-12-20T00:00:00Z'), refundFailedAt: at('2026-12-21T00:00:00Z'), driverCancelToldAt: at('2026-12-20T01:00:00Z') }, work: 'refund_check', sale: false },
   { name: '취소하고 환불도 끝남', raw: { ...CONFIRMED, status: 'CANCELED', canceledAt: at('2026-12-20T00:00:00Z'), refundStatus: 'COMPLETED' }, work: '', sale: false },
   { name: '15만 원 중 14만 7천 원을 돌려주고 여행은 그대로', raw: { ...CONFIRMED, status: 'REFUNDED', captureID: 'CAP', refundedKRW: 147000 }, work: 'no_driver', sale: true, revenue: '3,000원' },
   { name: '일부 환불이라고 적혔지만 합계는 전액', raw: { ...CONFIRMED, status: 'PARTIALLY_REFUNDED', captureID: 'CAP', refundedUSDTotal: 100, refundedKRWTotal: 143000 }, work: '', sale: false },
   { name: '전액인지 일부인지 알 수 없는 환불', raw: { ...CONFIRMED, status: 'REFUNDED', captureID: 'CAP', refundedUSDTotal: 99.5, refundedKRWTotal: 149250 }, work: 'refund_check', sale: false },
   { name: '취소 기록 없이 전액 환불이 실패함 (요청 금액이 남음)', raw: { ...CONFIRMED, status: 'REFUND_FAILED', refundStatus: 'FAILED', refundedKRW: 150000, refundFailedAt: at('2026-12-21T00:00:00Z') }, work: 'refund_check', sale: true },
   { name: '금액이 애매한 환불 뒤에 환불이 실패함', raw: { ...CONFIRMED, status: 'REFUND_FAILED', refundStatus: 'FAILED', refundedUSDTotal: 99.5, refundedKRWTotal: 149250, refundFailedAt: at('2026-12-21T00:00:00Z') }, work: 'refund_check', sale: true, revenue: '750원' },
+  { name: '전액 환불을 요청만 하고 아직 끝나지 않음', raw: { ...CONFIRMED, status: 'REFUNDED', refundStatus: 'PENDING', refundID: 'R', refundedKRW: 150000 }, work: 'refund_check', sale: false },
+  { name: '일부 환불을 요청만 하고 아직 끝나지 않음', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'accepted', status: 'REFUNDED', refundStatus: 'PENDING', refundID: 'R', refundedKRW: 30000 }, work: 'refund_check', sale: true },
+  { name: '앞 환불을 확인한 뒤 다음 환불이 진행 중', raw: { ...PART_DONE, ...refundAnswerFields(PART_DONE, { money: 'done' }), refundID: 'B' }, work: 'refund_check', sale: true, revenue: '120,000원' },
+  { name: '일부 환불이 실패한 뒤 [여행은 그대로]', raw: { ...PART_FAILED, ...refundAnswerFields(PART_FAILED, { trip: 'on' }) }, work: 'refund_check', sale: true },
+  { name: '일부 환불이 실패한 뒤 다시 돌려준 것을 확인함', raw: { ...PART_FAILED, ...refundAnswerFields(PART_FAILED, { money: 'done' }) }, work: '', sale: true, revenue: '120,000원' },
+  { name: '직접 넣은 예약을 달력에서 취소', raw: { ...CONFIRMED, status: 'confirmed', createdBy: 'admin', adminStatus: 'cancelled' }, work: '', sale: false },
   // 배차가 어디까지 갔는지
   { name: '기사가 수락함', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'accepted', dispatchedDriverId: 1 }, work: '', sale: true },
   { name: '보낸 지 5분', raw: { ...CONFIRMED, ...SENT, dispatchedAt: at('2026-12-23T11:55:00+09:00') }, work: '', sale: true },
@@ -108,7 +116,10 @@ const CASES: Case[] = [
   { name: '기사가 거절함', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'rejected' }, work: 'rejected', sale: true },
   { name: '옛 기록: 기사를 바꿔 다시 보냈는데 앞 기사의 수락이 남음', raw: { ...CONFIRMED, driver: '나기사', driverChatId: 2, dispatchedBy: 'admin', dispatchStatus: 'accepted', dispatchedDriverId: 1, acceptedAt: at('2026-12-22T09:00:00+09:00'), dispatchedAt: at('2026-12-22T10:00:00+09:00') }, work: 'no_answer', sale: true },
   { name: '같은 기사에게 다시 보냈는데 앞의 수락이 남음', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'accepted', dispatchedDriverId: 1, acceptedAt: at('2026-12-22T09:00:00+09:00'), dispatchedAt: at('2026-12-22T10:00:00+09:00') }, work: 'no_answer', sale: true },
+  { name: '수락하고 30초 뒤 같은 기사에게 다시 보냄', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'accepted', dispatchedDriverId: 1, acceptedAt: at('2026-12-23T09:00:00+09:00'), dispatchedAt: at('2026-12-23T09:00:30+09:00') }, work: 'no_answer', sale: true },
   // 끝난 운행과 자정
+  { name: '마지막 날을 모르는 밤 여행의 자정 직후, 달력에서만 취소', raw: { ...CONFIRMED, captureID: 'CAP', productType: 'charter_multiday', pickupTime: '18:00', tourDuration: 9, adminStatus: 'cancelled' }, now: '2026-12-24T01:00:00+09:00', work: 'cancel_check', sale: true },
+  { name: '마지막 날을 모르는 밤 여행의 자정 직후, 기사가 없음', raw: { ...CONFIRMED, captureID: 'CAP', productType: 'charter_multiday', pickupTime: '18:00', tourDuration: 9 }, now: '2026-12-24T01:00:00+09:00', work: 'no_driver', sale: true },
   { name: '마지막 날을 모르는 여행의 셋째 날, 달력에서만 취소', raw: { ...CONFIRMED, ...SENT, captureID: 'CAP', productType: 'charter_multiday', dispatchStatus: 'accepted', dispatchedDriverId: 1, adminStatus: 'cancelled' }, now: '2026-12-25T10:00:00+09:00', work: 'cancel_check', sale: true },
   { name: '픽업 시각이 없는 어제 공항 예약, 오늘 새벽에 기사가 없음', raw: { ...CONFIRMED, productType: 'airport_incheon', pickupTime: undefined }, now: '2026-12-24T02:00:00+09:00', work: 'no_driver', sale: true },
   { name: '끝나기 5분 전에 새로 보낸 배차에 답이 없음', raw: { ...CONFIRMED, ...SENT, productType: 'airport_incheon', pickupTime: '09:00', dispatchedAt: at('2026-12-23T10:55:00+09:00') }, now: '2026-12-23T11:10:00+09:00', work: 'no_answer', sale: true },

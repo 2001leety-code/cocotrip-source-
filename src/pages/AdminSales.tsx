@@ -6,6 +6,7 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { AffiliatePerformance } from '@/components/admin/AffiliatePerformance';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { prettyProductLabel } from '@/lib/productLabel';
 
 interface Bucket { usd: number; count: number }
 interface DailyEntry { date: string; usd: number; count: number }
@@ -15,6 +16,8 @@ interface RecentEntry {
   productType: string;
   paxCount: number;
   amountUSD: number;
+  /** 일부 환불한 돈을 뺀 금액. 매출로 세는 예약은 이것을 보여야 합계와 맞는다. */
+  keptUSD?: number;
   status: string;
   statusLabel?: string;
   counted?: boolean;
@@ -195,10 +198,10 @@ function RecentBookingsTable({ recent }: { recent: RecentEntry[] }) {
             {recent.map((r) => (
               <tr key={r.bookingRef} className="border-t border-white/5 text-white/80">
                 <td className="py-2 pr-3 font-mono text-xs">{r.bookingRef.slice(0, 12)}</td>
-                <td className="py-2 pr-3">{r.productType}</td>
+                <td className="py-2 pr-3">{prettyProductLabel(r.productType, 'ko')}</td>
                 <td className="py-2 pr-3 tabular-nums">{r.tourDate}</td>
                 <td className="py-2 pr-3 tabular-nums">{r.paxCount}</td>
-                <td className="py-2 pr-3 text-right tabular-nums font-semibold">{fmtUSD(r.amountUSD)}</td>
+                <td className="py-2 pr-3 text-right tabular-nums font-semibold">{fmtUSD(r.counted && typeof r.keptUSD === 'number' ? r.keptUSD : r.amountUSD)}</td>
                 <td className="py-2 pr-3"><StatusBadge status={r.status} statusLabel={r.statusLabel} counted={r.counted} /></td>
                 <td className="py-2 pr-3 text-white/60 truncate max-w-[180px]">{r.customerEmail}</td>
               </tr>
@@ -268,7 +271,7 @@ export default function AdminSales() {
       />
       <div className="mx-auto max-w-6xl px-4 py-4">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[13px] text-slate-400">취소를 뺀 예약 기준입니다.</p>
+          <p className="text-[13px] text-slate-400">예약이 들어온 날 기준이고 취소와 환불은 뺐습니다. 한 주는 일요일에 시작합니다. 통계와 손익 정산은 여행 날짜 기준이라 숫자가 다릅니다.</p>
           <div className="flex items-center gap-2">
             <select
               value={days}

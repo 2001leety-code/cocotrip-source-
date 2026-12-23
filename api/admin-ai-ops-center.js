@@ -10,6 +10,8 @@ import { HEALTH_CHECK_ROLE } from './_shared/user-auth.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
+import { linkedBookingIds } from './_shared/booking-state.js';
+import { findLinkedBookings } from './_shared/linked-bookings.js';
 import { loadRecordedAiUsage } from './_shared/adminRecordedAiUsage.js';
 import { readOwnerDispatchReadiness } from './_shared/ownerDispatchReadiness.js';
 import { readChannelResponseReadiness } from './_shared/channel-response-readiness.js';
@@ -161,8 +163,12 @@ export default async function handler(req, res) {
     const bookingDocs = resultDocs('bookings', byKey.bookings, failures);
     const pendingDocs = resultDocs('pending_bookings', byKey.pending_bookings, failures);
     const moodDocs = resultDocs('mood_bookings', byKey.mood_bookings, failures);
+    // 실제 예약이 최근 목록 밖에 있어도 그쪽을 읽는다. 못 찾으면 입금 목록에 적힌 것으로 판정한다.
+    const known = new Set(bookingDocs.map((row) => row.id));
+    const older = await findLinkedBookings(db, pendingDocs.filter((row) => !linkedBookingIds(row.id, row.data).some((id) => known.has(id))))
+      .catch((error) => { console.error('[admin-ai-ops-center] linked booking lookup failed:', error.message); failures.push('bookings'); return new Map(); });
     const reservationsRaw = [
-      ...bookingDocs.map((row) => normalizeReservation('bookings', row.id, row.data, nowMs)),
+      ...[...bookingDocs, ...new Map([...older.values()].map((row) => [row.id, row])).values()].map((row) => normalizeReservation('bookings', row.id, row.data, nowMs)),
       ...pendingDocs.map((row) => normalizeReservation('pending_bookings', row.id, row.data, nowMs)),
       ...moodDocs.map((row) => normalizeReservation('mood_bookings', row.id, row.data, nowMs)),
     ];

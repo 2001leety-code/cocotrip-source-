@@ -7,7 +7,7 @@
  */
 
 import { HELD_ORPHAN_AGE_MS } from './payment-fulfillment-recovery.js';
-import { BOOKING_WORK, bookingState, shortId } from './booking-state.js';
+import { BOOKING_WORK, bookingState, driverKnownDate, pendingAsBooking, shortId } from './booking-state.js';
 import { isCsTicketOpen } from './cs-ticket-status.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -55,12 +55,12 @@ function dateToMillis(value) {
   return toMillis(text);
 }
 
-function sourceDeepLink(sourceSystem, tripAt = '') {
-  if (sourceSystem === 'pending_bookings') return '/admin/payments';
+function sourceDeepLink(sourceSystem, tripAt = '', id = '', settled = false) {
+  if (sourceSystem === 'pending_bookings') return settled ? '/admin/payments?status=all' : '/admin/payments'; // 결제 화면은 입금 대기부터 보인다
   if (sourceSystem === 'mood_bookings') return '/admin/all-bookings';
-  // 여행일이 있으면 캘린더가 그 날짜를 바로 편다 (달만 열리면 예약을 다시 찾아야 했다).
+  // 여행일이 있으면 캘린더가 그 날짜를 바로 펴고, 그날 예약이 여럿이면 누른 예약에 표시를 한다.
   const day = /^\d{4}-\d{2}-\d{2}/.exec(tripAt);
-  return day ? `/admin/calendar?date=${day[0]}` : '/admin/calendar';
+  return day ? `/admin/calendar?date=${day[0]}${id ? `&booking=${encodeURIComponent(id)}` : ''}` : '/admin/calendar';
 }
 
 function sourceLabel(sourceSystem) {
@@ -140,11 +140,13 @@ function reservationAction({ sourceSystem, raw, verdict, reservationStatus, trip
       actionRequired: true,
     };
   }
-  // MOOD 와 입금 대기 예약에는 배차 칸이 없다. 돈을 확인할 상태인지만 같은 기준으로 본다.
-  const works = (verdict || bookingState({ status }, nowMs)).works.filter((work) => (verdict ? MONEY_WORK.includes(work) || (tripAtMs > 0 && tripAtMs - nowMs <= 3 * DAY_MS) : work === 'refund_check'));
+  // MOOD 와 입금 목록 예약에는 배차 칸이 없다. 돈을 확인할 상태인지만 같은 기준으로 본다.
+  const works = (verdict || bookingState({ status }, nowMs)).works.filter((work) => (verdict && sourceSystem === 'bookings' ? MONEY_WORK.includes(work) || work === 'trip_changed' || (tripAtMs > 0 && tripAtMs - nowMs <= 3 * DAY_MS) : work === 'refund_check' || work === 'payment_check'));
   const voucher = Boolean(raw.voucherFailedAt || clean(raw.voucherError));
   if (works.length) {
-    const urgent = works.some((work) => work === 'refund_check' || work === 'payment_check' || (!MONEY_WORK.includes(work) && work !== 'end_check' && tripAtMs - nowMs <= DAY_MS));
+    // 날짜가 뒤로 밀려도 기사는 옛 날짜에 나온다. 더 이른 쪽으로 잰다.
+    const dueMs = Math.min(tripAtMs, works.includes('trip_changed') ? dateToMillis(driverKnownDate(raw)) || tripAtMs : tripAtMs);
+    const urgent = works.some((work) => work === 'refund_check' || work === 'payment_check' || (!MONEY_WORK.includes(work) && work !== 'end_check' && dueMs - nowMs <= DAY_MS));
     return { priority: urgent ? 'P0' : 'P1', nextAction: [...works.map((work) => BOOKING_WORK[work].action), ...(voucher ? [VOUCHER_WORK] : [])].join(' · '), actionRequired: true };
   }
   if (voucher) return { priority: 'P1', nextAction: VOUCHER_WORK, actionRequired: true };
@@ -155,7 +157,10 @@ export function normalizeReservation(sourceSystem, id, raw = {}, nowMs = Date.no
   const sourceRecordId = clean(id);
   // 직접 넣은 예약은 캘린더에서 취소한 것이 실제 취소다 (status 는 'confirmed' 로 남는다).
   const tripAt = clean(raw.tourDate || raw.dateStart || raw.date || raw.eventDate);
-  const verdict = sourceSystem === 'bookings' ? bookingState({ ...raw, tourDate: tripAt }, nowMs) : null;
+  // 입금 확인을 마친 입금 목록 예약도 같은 판정으로 읽는다. 상태 칸만 보면 전액인지 모르는 환불이 '환불 완료' 가 된다.
+  const settledPending = sourceSystem === 'pending_bookings' && !['', 'awaiting_verification', 'pending'].includes(lower(raw.status));
+  const verdict = sourceSystem === 'bookings' ? bookingState({ ...raw, tourDate: tripAt }, nowMs) : settledPending ? bookingState(pendingAsBooking(raw), nowMs) : null;
+  const booked = settledPending ? null : verdict; // 입금 목록에는 배차 칸이 없다
   const read = verdict ? bookingStatus(raw, verdict) : null;
   const reservationStatus = read ? read.status : clean(raw.status) || 'unknown';
   const label = sourceSystem === 'mood_bookings'
@@ -178,16 +183,16 @@ export function normalizeReservation(sourceSystem, id, raw = {}, nowMs = Date.no
     reservationStatus,
     paymentStatus: read ? read.payment : paymentStatus(raw, reservationStatus, sourceSystem),
     closed: CLOSED_RESERVATION_STATUSES.has(lower(reservationStatus)), // 여행이 없는 예약. 오늘과 이번 주 건수에서 뺀다
-    tripEndAtMs: verdict ? verdict.stillMs : 0,
-    recheckAtMs: verdict ? verdict.recheckAtMs : 0,
-    dispatchStatus: dispatchStatus(raw, verdict),
+    tripEndAtMs: booked ? booked.stillMs : 0,
+    recheckAtMs: booked ? booked.recheckAtMs : 0,
+    dispatchStatus: dispatchStatus(raw, booked),
     replyStatus: 'not_applicable',
     priority: action.priority,
     nextAction: action.nextAction,
     actionRequired: action.actionRequired,
     updatedAtMs,
     createdAtMs: toMillis(raw.createdAt),
-    deepLink: sourceDeepLink(sourceSystem, tripAt),
+    deepLink: sourceDeepLink(sourceSystem, tripAt, sourceRecordId, Boolean(settledPending)),
     label,
     isTest: raw.paymentMethod === 'admin-bypass'
       || clean(raw.paypalTransactionId).startsWith('ADMIN-BYPASS-')
@@ -350,6 +355,9 @@ export function normalizeDecision(id, raw = {}, nowMs = Date.now()) {
   };
 }
 
+/** 다시 하기가 멈춘 일을 볼 화면. AI 플래너는 알림 재전송 화면에 나오지 않는다. */
+const RETRY_SCREEN = { planner_retry: '/admin/plans' };
+
 export function retryQueueHealth(key, label, docs, sourceAvailable = true, nowMs = Date.now()) {
   if (!sourceAvailable) {
     return {
@@ -361,7 +369,7 @@ export function retryQueueHealth(key, label, docs, sourceAvailable = true, nowMs
       held: 0,
       count: 0,
       detail: '상태 확인 실패',
-      deepLink: '/admin/reconciliation',
+      deepLink: RETRY_SCREEN[key] || '/admin/reconciliation',
     };
   }
   let pending = 0;
@@ -369,11 +377,15 @@ export function retryQueueHealth(key, label, docs, sourceAvailable = true, nowMs
   // Capture-time intents are created 'held' and opened to 'pending' at the end of the request; one still held
   // after the claim lease was left behind by a dead worker (2026-10-20 payments review) and needs the operator.
   let held = 0;
+  const refs = []; // 사람이 봐야 하는 예약번호. 개수만 보이면 어느 예약인지 찾을 수 없다
   for (const doc of docs) {
     const status = lower(doc.status);
+    const before = manual + held;
     if (status === 'pending') pending += 1;
     else if (status === 'manual-intervention' || status === 'permanent-failure') manual += 1;
     else if (status === 'held' && nowMs - toMillis(doc.updatedAt) > HELD_ORPHAN_AGE_MS) held += 1;
+    const ref = clean(doc.bookingRef || doc.bookingId || doc.orderID);
+    if (manual + held > before && ref && !refs.includes(ref)) refs.push(ref);
   }
   return {
     key,
@@ -388,7 +400,8 @@ export function retryQueueHealth(key, label, docs, sourceAvailable = true, nowMs
       : manual > 0
         ? `수동 확인 ${manual}건`
         : pending > 0 ? `자동 재시도 ${pending}건` : '대기 없음',
-    deepLink: '/admin/reconciliation',
+    refs: refs.slice(0, 3),
+    deepLink: RETRY_SCREEN[key] || '/admin/reconciliation',
   };
 }
 
@@ -404,7 +417,7 @@ export function automationWorkItems(automation) {
       status: item.status,
       // held orphans are never retried automatically (2026-10-20): they are operator work, like manual-intervention.
       priority: item.manual > 0 || (item.held || 0) > 0 ? 'P0' : 'P1',
-      nextAction: (item.held || 0) > 0 ? '멈춘 처리를 직접 확인' : item.manual > 0 ? '직접 처리하기' : '자동으로 다시 하는 중',
+      nextAction: `${(item.held || 0) > 0 ? '멈춘 처리를 직접 확인' : item.manual > 0 ? '직접 처리하기' : '자동으로 다시 하는 중'}${item.refs && item.refs.length ? ` · 예약 ${item.refs.map(shortId).join(', ')}` : ''}`,
       actionRequired: true,
       ageHours: 0,
       eventDate: '',

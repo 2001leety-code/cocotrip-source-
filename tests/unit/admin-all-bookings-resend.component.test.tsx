@@ -72,6 +72,25 @@ async function renderList() {
   await waitFor(() => expect(screen.getByText('게스트 예약')).toBeInTheDocument());
 }
 
+describe('AdminAllBookings — 버튼이 없는 까닭과 다시 읽기', () => {
+  it('일부 환불한 예약은 어디서 취소할지 말하고, 직접 넣은 예약을 PayPal 이라 하지 않는다', async () => {
+    fetchMock.mockResolvedValue(json({ ok: true, data: { items: [
+      row({ id: 'P', bookingRef: 'P', label: '일부 환불', status: 'PARTIALLY_REFUNDED' }),
+      row({ id: 'MANUAL-1', bookingRef: 'MANUAL-1', label: '손으로 넣음', status: 'confirmed', captureID: null, manual: true }),
+      row({ id: 'T', bookingRef: 'T', label: '시험', isTest: true }),
+    ], total: 3, counts: { cocotrip: 3, mood: 0 } } }));
+    render(<MemoryRouter><AdminAllBookings /></MemoryRouter>);
+    await waitFor(() => expect(screen.getByText('일부 환불')).toBeInTheDocument());
+    expect(within(articleOf('일부 환불')).getByText(/남은 돈을 페이팔에서 직접/)).toBeInTheDocument();
+    expect(within(articleOf('손으로 넣음')).getByText('직접 넣음')).toBeInTheDocument();
+    expect(within(articleOf('손으로 넣음')).queryByText(/PayPal|capture/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '전체 2' })).toBeInTheDocument(); // 숨긴 시험 예약은 세지 않는다
+    const before = fetchMock.mock.calls.length;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBe(before + 1)); // 다른 화면에서 돌아오면 다시 읽는다
+  });
+});
+
 describe('AdminAllBookings — resend manage link', () => {
   it('button only on CONFIRMED guest PayPal rows; pending badge shown', async () => {
     await renderList();

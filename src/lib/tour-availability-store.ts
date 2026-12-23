@@ -16,6 +16,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import type { readConfirmed } from '@/lib/watchFresh';
 
 export type AvailabilityStatus = 'available' | 'fully_booked' | 'blackout';
 
@@ -48,7 +49,8 @@ function entryDocPath(tourId: string, date: string) {
 export async function setAvailability(tourId: string, date: string, status: AvailabilityStatus, note?: string): Promise<void> {
   if (status === 'available') {
     // default 상태는 doc 삭제로 표현 — 데이터 절약
-    await deleteDoc(entryDocPath(tourId, date)).catch(() => undefined);
+    // 실패를 삼키면 만석이 그대로인데 화면은 '가능' 으로 바뀐 것처럼 보인다. 없는 날을 지우는 것은 오류가 아니다.
+    await deleteDoc(entryDocPath(tourId, date));
     return;
   }
   await setDoc(entryDocPath(tourId, date), {
@@ -60,8 +62,8 @@ export async function setAvailability(tourId: string, date: string, status: Avai
   }, { merge: true });
 }
 
-/** 한 달치 가용성 일괄 조회 (UI 캘린더용). 비어있는 날짜는 default available. */
-export async function fetchMonthAvailability(tourId: string, yearMonth: string): Promise<Map<string, AvailabilityEntry>> {
+/** 한 달치 가용성 일괄 조회 (UI 캘린더용). 비어있는 날짜는 default available. 관리 화면은 서버가 확인한 답만 받는 읽기(readConfirmed)를 넘긴다. */
+export async function fetchMonthAvailability(tourId: string, yearMonth: string, read: typeof readConfirmed = getDocs): Promise<Map<string, AvailabilityEntry>> {
   // yearMonth: 'YYYY-MM'
   const start = `${yearMonth}-01`;
   const end = `${yearMonth}-31`;
@@ -70,7 +72,7 @@ export async function fetchMonthAvailability(tourId: string, yearMonth: string):
     where('date', '>=', start),
     where('date', '<=', end),
   );
-  const snap = await getDocs(q);
+  const snap = await read(q);
   const map = new Map<string, AvailabilityEntry>();
   snap.forEach(d => {
     const data = d.data() as AvailabilityEntry;
@@ -97,15 +99,15 @@ export async function fetchSlotCapacity(
     const data = snap.data() as AvailabilityEntry;
     const now = Date.now();
     const allSlotIds = new Set<string>([
-      ...Object.keys(data.slot_bookings ?? {}),
-      ...Object.keys(data.slot_pending ?? {}),
+      ...Object.keys(data.slot_bookings || {}),
+      ...Object.keys(data.slot_pending || {}),
     ]);
     for (const slotId of allSlotIds) {
-      const booked = Number(data.slot_bookings?.[slotId] ?? 0);
+      const booked = Number(data.slot_bookings?.[slotId] || 0);
       const rawPending = data.slot_pending?.[slotId];
       const expiresMs = rawPending?.expiresAt ? Date.parse(rawPending.expiresAt) : NaN;
       const activePending = rawPending && Number.isFinite(expiresMs) && expiresMs > now
-        ? Number(rawPending.count ?? 0)
+        ? Number(rawPending.count || 0)
         : 0;
       result.set(slotId, { booked, pending: activePending, total: booked + activePending });
     }

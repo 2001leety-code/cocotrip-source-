@@ -62,11 +62,12 @@ export interface AccountingData {
 }
 
 export const RATE_SOURCE_STORED = '저장(거래일)';
+export const RATE_SOURCE_AMOUNT = '저장(원화 금액)';
 export const RATE_SOURCE_ESTIMATED = '추정(현재환율)';
 
 /**
- * 회계 원천 데이터 계산 (PURE — 테스트 가능). 거래일 환율 기준.
- * 매출 원화 = 저장된 amountKRW 우선(= round(USD×거래일환율)), 없으면 enrichBooking 재계산.
+ * 회계 원천 데이터 계산 (PURE — 테스트 가능).
+ * 매출 원화 = 저장된 amountKRW 우선, 없으면 enrichBooking 재계산. 환율이 저장되지 않은 예약도 화면의 손익 정산과 같은 원화를 쓴다.
  * 합계는 profitSettlement 의미와 동일: 총매출 = Σ(원화매출 + OT수금), 총비용 = Σ(6개 비용).
  */
 export function computeAccountingData(
@@ -83,15 +84,15 @@ export function computeAccountingData(
 
   for (const b of bookings) {
     const hasCaptured = Number.isFinite(b.capturedExchangeRate) && (b.capturedExchangeRate as number) > 0;
-    const rate = hasCaptured ? (b.capturedExchangeRate as number) : fallbackRate;
-    const source = hasCaptured ? RATE_SOURCE_STORED : RATE_SOURCE_ESTIMATED;
+    const storedKRW = Number.isFinite(b.amountKRW) && (b.amountKRW as number) > 0 ? (b.amountKRW as number) : 0;
+    const rate = hasCaptured ? (b.capturedExchangeRate as number)
+      : storedKRW && b.amountUSD > 0 ? Math.round((storedKRW / b.amountUSD) * 100) / 100 : fallbackRate;
+    const source = hasCaptured ? RATE_SOURCE_STORED : storedKRW ? RATE_SOURCE_AMOUNT : RATE_SOURCE_ESTIMATED;
     const cost = costsById.get(b.bookingId) || EMPTY_COST;
     // 산수 SSOT 재사용 — 환율만 거래일 환율로 주입.
     const e = enrichBooking(b.amountUSD, cost, rate);
-    // 거래일 원화: 저장값(amountKRW) 우선(권위), 없으면 enrichBooking 계산값(동일 공식).
-    const revenueKRW = (hasCaptured && Number.isFinite(b.amountKRW) && (b.amountKRW as number) > 0)
-      ? (b.amountKRW as number)
-      : e.revenueKRW;
+    // 저장된 원화(amountKRW) 우선, 없으면 enrichBooking 계산값.
+    const revenueKRW = storedKRW || e.revenueKRW;
 
     sales.push({
       date: b.tourDate, orderId: b.bookingId, customer: b.customer, product: b.productType,
@@ -139,7 +140,7 @@ export function buildAccountingSheets(data: AccountingData): XlsxSheet[] {
   const { sales, costs, fx, summary } = data;
 
   // 시트 1: 매출장
-  const salesHead: Cell[] = ['거래일', '주문ID', '고객', '상품유형', '결제통화', 'USD금액', '거래일환율', '환율출처',
+  const salesHead: Cell[] = ['여행일', '주문ID', '고객', '상품유형', '결제통화', 'USD금액', '적용환율', '환율출처',
     '원화매출(KRW)', 'OT수금(KRW)', '매출유형(잠정)', '부가세액(잠정)', '결제수단', '상태', '세무사확인필요'].map(head);
   const salesData: Cell[][] = [salesHead, ...sales.map((r) => [
     txt(r.date), txt(r.orderId), txt(r.customer), txt(r.product), txt('USD'),
@@ -150,7 +151,7 @@ export function buildAccountingSheets(data: AccountingData): XlsxSheet[] {
     { width: 11 }, { width: 14 }, { width: 14 }, { width: 13 }, { width: 13 }, { width: 13 }, { width: 11 }, { width: 11 }, { width: 13 }];
 
   // 시트 2: 매입·비용장
-  const costHead: Cell[] = ['거래일', '주문ID', '상품유형', '기사비', '유류비', '통행료', '주차비', '식대', '기타',
+  const costHead: Cell[] = ['여행일', '주문ID', '상품유형', '기사비', '유류비', '통행료', '주차비', '식대', '기타',
     '비용합계(KRW)', '계정과목(추정)', '세무사확인필요'].map(head);
   const costData: Cell[][] = [costHead, ...costs.map((r) => [
     txt(r.date), txt(r.orderId), txt(r.product),
@@ -165,16 +166,16 @@ export function buildAccountingSheets(data: AccountingData): XlsxSheet[] {
     [head('항목'), head('값')],
     [txt('기간'), txt(summary.period)],
     [txt('예약 건수'), { value: summary.count, type: Number, format: '#,##0"건"' }],
-    [txt('총 매출 (거래일환율 기준, KRW)'), won(summary.totalRevenueKRW)],
+    [txt('총 매출 (KRW)'), won(summary.totalRevenueKRW)],
     [txt('총 비용 (KRW)'), won(summary.totalCostKRW)],
     [txt('순이익 (KRW)'), won(summary.netProfitKRW)],
     [txt('평균 마진율'), { value: summary.marginPct, type: Number, format: '0"%"' }],
-    [txt('비고'), txt('확정 예약만(취소 제외) · 거래일 환율 기준 · 부가세/매출유형/계정과목은 세무사 확정 필요')],
+    [txt('비고'), txt('여행일이 이 기간인 예약만(취소·환불, 입금 전, 확인 중 제외) · 원화는 결제 때 저장된 금액, 없으면 환율출처에 적은 환율로 계산 · 부가세/매출유형/계정과목은 세무사 확정 필요')],
   ];
   const summaryCols = [{ width: 30 }, { width: 60 }];
 
   // 시트 4: 환율기록 (외화 회계 근거)
-  const fxHead: Cell[] = ['거래일', '주문ID', '결제통화', 'USD금액', '적용환율', '원화금액(KRW)', '환율출처'].map(head);
+  const fxHead: Cell[] = ['여행일', '주문ID', '결제통화', 'USD금액', '적용환율', '원화금액(KRW)', '환율출처'].map(head);
   const fxData: Cell[][] = [fxHead, ...fx.map((r) => [
     txt(r.date), txt(r.orderId), txt('USD'), usd(r.amountUSD), won(r.exchangeRate), won(r.revenueKRW), txt(r.source),
   ])];

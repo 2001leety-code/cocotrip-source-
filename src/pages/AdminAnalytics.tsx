@@ -8,6 +8,7 @@ import { CONCERT_VAN_NAMES } from '@/lib/concertVanAdmin';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { readConfirmed } from '@/lib/watchFresh';
+import { prettyProductLabel } from '@/lib/productLabel';
 import { bookingState, keptAmount } from '../../api/_shared/booking-state.js';
 
 // 원화는 **참고 환산** — 매출 화면과 같은 값(/api/admin-sales 응답 최상위 exchangeRate)만 쓴다(2026-10-23, PR-4).
@@ -140,10 +141,13 @@ export default function AdminAnalytics() {
   }, [user]);
 
   useEffect(() => {
-    const yearStart = `${new Date().getFullYear()}-01-01`;
+    // 여덟 달 추이와 지난달 비교에 쓰는 만큼 읽는다. 올해 1월 1일부터만 읽으면 1월에는 지난달이 모두 0으로 보인다.
+    const today = new Date();
+    const first = new Date(today.getFullYear(), today.getMonth() - 7, 1);
+    const since = `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, '0')}-01`;
     const q = query(
       collection(db, 'bookings'),
-      where('tourDate', '>=', yearStart),
+      where('tourDate', '>=', since),
     );
     readConfirmed(q)
       .then((snap) => {
@@ -244,7 +248,7 @@ export default function AdminAnalytics() {
     const arr: TourCount[] = Array.from(counts.entries())
       .map(([productType, count]) => ({
         productType,
-        displayName: PRODUCT_LABELS[productType] || productType,
+        displayName: PRODUCT_LABELS[productType] || prettyProductLabel(productType, 'ko'),
         count,
       }))
       .sort((a, b) => b.count - a.count)
@@ -302,6 +306,7 @@ export default function AdminAnalytics() {
       <AdminPageHeader title={<>통계{loading && <Loader2 className="ml-2 inline h-4 w-4 animate-spin text-slate-400" />}</>} />
       <div className="mx-auto max-w-6xl px-4 py-4">
         <div className="mb-5">
+            <p className="text-[13px] leading-5 text-slate-400">여행 날짜 기준입니다. 매출 화면은 예약이 들어온 날 기준이라 숫자가 다릅니다.</p>
             <p className="text-[13px] leading-5 text-slate-400">
               {error ? <span className="text-red-400">{error}</span> : exchangeRate
                 ? `원화는 1달러 ${exchangeRate.toLocaleString('ko-KR')}원으로 바꾼 참고 금액입니다.`
@@ -312,7 +317,7 @@ export default function AdminAnalytics() {
         {isEmpty && (
           <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl p-12 text-center text-gray-400 mb-6">
             <BarChart3 className="w-12 h-12 mx-auto mb-3 opacity-30" />
-            <p className="font-medium">올해 예약 데이터가 아직 없습니다.</p>
+            <p className="font-medium">최근 여덟 달 예약이 없습니다.</p>
             <p className="text-sm mt-1">첫 예약이 들어오면 자동으로 차트가 그려집니다.</p>
           </div>
         )}
@@ -408,11 +413,9 @@ export default function AdminAnalytics() {
           <div className="lg:col-span-3 bg-[#181b22] border border-white/[0.08] rounded-2xl p-6">
             <div className="flex justify-between items-center mb-8">
               <h2 className="text-lg font-bold">월별 예약 추이 (지난 8개월)</h2>
-              <div className="flex gap-2">
-                <span className="px-3 py-1 text-xs font-medium bg-[#111318] border border-white/[0.08] rounded-lg text-gray-400">{now.getFullYear()}년</span>
-              </div>
             </div>
 
+            {unknown && <p role="status" className="mb-3 text-[13px] text-amber-100">{unknown}: 막대가 비어 있어도 예약이 없다는 뜻이 아닙니다.</p>}
             <div className="h-64 flex items-end justify-between gap-2 md:gap-4 px-2 md:px-6 relative">
               {/* Grid Lines */}
               <div className="absolute inset-0 flex flex-col justify-between pointer-events-none pb-8">

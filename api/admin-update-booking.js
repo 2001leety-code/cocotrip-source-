@@ -26,7 +26,7 @@
  *     action: 'dispatch' | 'record',
  *     driverChatId,       // 기사 chat_id (string)
  *     dispatchMemo,       // (옵션) 픽업 위치 / 특이사항
- *     seenMemo,           // (옵션) 메모를 안 건드렸을 때 창에 보이던 메모. 저장된 것과 다르면 보내지 않는다
+ *     seen,               // (옵션) 배차 창을 열 때 본 예약 내용(dispatchStamp). 저장된 것과 다르면 보내지 않는다
  *     actualEndAt,        // (옵션) ISO 8601 datetime — 운행 종료 시간. 시간대가 없으면 한국 시각
  *     extraCost,          // (옵션) 톨비/야간할증 등 (KRW)
  *   }
@@ -35,7 +35,7 @@
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
-import { bookingState, timeMs } from './_shared/booking-state.js';
+import { bookingState, dispatchStamp, timeMs } from './_shared/booking-state.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { sendDispatchToDriver } from './_shared/dispatch-helpers.js';
 import { notify } from './_shared/notify.js';
@@ -94,7 +94,7 @@ export default async function handler(req, res) {
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
     body = body || {};
 
-    const { orderID, action, driverChatId, dispatchMemo, seenMemo } = body;
+    const { orderID, action, driverChatId, dispatchMemo, seen } = body;
 
     if (!orderID) {
       res.writeHead(400, JSON_HEADERS);
@@ -146,7 +146,7 @@ export default async function handler(req, res) {
       const bookingSnap = await bookingRef.get();
       if (!bookingSnap.exists) {
         res.writeHead(404, JSON_HEADERS);
-        return res.end(JSON.stringify(_err(`bookings/${orderID} not found`, 'NOT_FOUND')));
+        return res.end(JSON.stringify(_err('예약을 찾을 수 없습니다. 삭제됐을 수 있습니다.', 'NOT_FOUND')));
       }
       let booking = bookingSnap.data();
 
@@ -154,12 +154,12 @@ export default async function handler(req, res) {
       const driverSnap = await adminDb.collection('drivers').doc(String(driverChatId)).get();
       if (!driverSnap.exists) {
         res.writeHead(404, JSON_HEADERS);
-        return res.end(JSON.stringify(_err(`driver ${driverChatId} not registered`, 'DRIVER_NOT_FOUND')));
+        return res.end(JSON.stringify(_err('기사 목록에 없는 기사입니다. 창을 닫고 다시 열어 주세요.', 'DRIVER_NOT_FOUND')));
       }
       const driver = driverSnap.data();
       if (driver.active === false) {
         res.writeHead(400, JSON_HEADERS);
-        return res.end(JSON.stringify(_err(`driver inactive: ${driver.name || driverChatId}`, 'DRIVER_INACTIVE')));
+        return res.end(JSON.stringify(_err(`${driver.name || '이 기사'} 기사는 쉬는 기사로 되어 있어 보낼 수 없습니다.`, 'DRIVER_INACTIVE')));
       }
 
       // 3. bookings 도큐먼트 update
@@ -197,9 +197,9 @@ export default async function handler(req, res) {
             : !state.needsCar ? '차가 필요 없는 상품이라 배차하지 않았습니다.'
             : '아직 확정되지 않은 예약이라 배차하지 않았습니다.', 'NOT_DISPATCHABLE');
         }
-        // 안 건드린 메모는 저장된 것이 나간다. 창에 보이던 것과 다르면 보낸 사람이 모르는 글이 기사에게 간다.
-        if (dispatchMemo == null && seenMemo != null && String(seenMemo).trim() !== String(current.dispatchMemo || '').trim()) {
-          return _err('저장된 배차 메모가 그사이 바뀌어 보내지 않았습니다. 메모를 다시 확인하고 보내 주세요.', 'MEMO_CHANGED');
+        // 창을 연 뒤 날짜, 장소, 메모가 바뀌었으면 보낸 사람이 못 본 내용이 기사에게 간다.
+        if (seen != null && seen !== dispatchStamp(current)) {
+          return _err('그사이 예약 내용이 바뀌어 보내지 않았습니다. 창을 닫고 바뀐 내용을 본 뒤 다시 보내 주세요.', 'BOOKING_CHANGED');
         }
         booking = current;
         tx.update(bookingRef, updates);
@@ -240,7 +240,7 @@ export default async function handler(req, res) {
           ok: true,
           partial: true,
           warning: `Firestore 업데이트 성공, 텔레그램 발송 실패: ${dispatchResult.error}`,
-          data: { orderID, driverChatId, driverName: driver.name },
+          data: { orderID, driverChatId, driverName: driver.name, seen: dispatchStamp({ ...booking, dispatchMemo: memo }) },
         }));
       }
 

@@ -139,7 +139,7 @@ export default function AdminPaymentReviews() {
       }
       setItems((prev) => (prev || []).filter((it) => it.orderID !== orderID));
     } catch (e) {
-      setError(adminErrorText(e));
+      setError(adminErrorText(e, '처리하지 못했습니다. 다시 눌러 주세요.'));
     } finally {
       setBusy(null);
     }

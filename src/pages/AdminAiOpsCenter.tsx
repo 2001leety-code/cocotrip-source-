@@ -310,6 +310,7 @@ function dispatchLabel(status: string, copy: ReturnType<typeof useOpsCopy>) {
   if (normalized === 'failed') return copy.dispatchFailed;
   if (normalized === 'waiting') return copy.dispatchWaiting;
   if (normalized === 'no_answer') return copy.dispatchNoAnswer;
+  if (normalized === 'changed') return copy.dispatchChanged;
   if (normalized === 'ended') return copy.dispatchEnded;
   return copy.dispatchUnknown;
 }
@@ -823,7 +824,8 @@ export default function AdminAiOpsCenter({ previewData, previewFailure, previewE
     || data?.ownerDispatchReadiness?.state === 'unknown';
   const reservationsPartial = hasSourceFailure(failedSources, RESERVATION_SOURCES);
   // 시스템 묶음은 접혀 있으므로 안에 볼 것이 있으면 제목에서 센다.
-  const systemAttention = (data?.summary.automationAttention || failedSources.size)
+  const [checksAttention, setChecksAttention] = useState(0);
+  const systemAttention = (data?.summary.automationAttention || failedSources.size) + checksAttention
     + (data?.recordedAiUsage?.status === 'unknown' || data?.recordedAiUsage?.status === 'partial' ? 1 : 0);
   const { hash } = useLocation();
   const hasData = Boolean(data);
@@ -931,7 +933,7 @@ export default function AdminAiOpsCenter({ previewData, previewFailure, previewE
           </summary>
           <div className="grid gap-6 pb-2 pt-3">
             {data && <AutomationPanel items={data.automation} sectionId="ops-automation" failedSources={failedSources} />}
-            {data && <AdminOperationalChecks language={language} previewMode={!serverMode} previewData={previewOperationalChecks} />}
+            {data && <AdminOperationalChecks language={language} previewMode={!serverMode} previewData={previewOperationalChecks} onAttention={setChecksAttention} />}
             {data && <SourceHealth data={data} sectionId="ops-source" failedSources={failedSources} />}
             <AdminChannelReadiness data={error ? null : data?.channelResponseReadiness} language={language} />
             <div id="ops-cost" className="scroll-mt-20"><AdminRecordedAiUsage data={data?.recordedAiUsage} language={language} /></div>

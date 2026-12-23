@@ -3,6 +3,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import type { User } from 'firebase/auth';
 import { adminErrorText } from '@/lib/adminErrorText';
+import { uncountedText } from '../../api/_shared/booking-state.js';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
 interface Bucket { usd: number; count: number }
@@ -14,6 +15,8 @@ interface BriefingResponse {
   newUsers: number;
   errors: { total: number; bySeverity: { critical: number; high: number; medium: number; low: number }; top: { key: string; count: number }[] };
   customer: { newTickets: number; reviewsSent: number };
+  failed?: string[];
+  uncounted?: { check: number; unpaid: number; canceled: number };
   meta: { excludedBypass: number; excludedCanceled: number };
   marketing: { skipped: boolean; reason?: string; visitors?: number; conversions?: number };
   exchangeRate: number;
@@ -96,18 +99,21 @@ export default function AdminBriefing() {
 
         {data && (
           <>
+            {data.failed && data.failed.length > 0 && <p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-[13px] leading-5 text-rose-200">읽지 못한 자료: {data.failed.join(', ')}. 아래에 0으로 보여도 없다는 뜻이 아닙니다.</p>}
             <SectionTitle title="매출" />
             <div className="grid grid-cols-1 divide-y divide-white/[0.08] rounded-xl border border-white/[0.08] bg-[#181b22] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
               <KpiCard title="어제" bucket={data.revenue} rate={rate} />
               <KpiCard title="이번 주" bucket={data.trends.week} rate={rate} />
               <KpiCard title="이번 달" bucket={data.trends.month} rate={rate} />
             </div>
+            <p className="mt-1.5 text-xs leading-5 text-slate-400">예약이 들어온 날 기준입니다. 이번 주는 월요일부터, 이번 달은 1일부터 어제까지입니다.</p>
             <div className="rounded-2xl p-5 mt-3" style={cardStyle}>
               {products.length > 0 ? (
                 <div className="flex flex-wrap gap-x-6 gap-y-1 text-[13px] text-white/70">
                   {products.map(([k, v]) => <span key={k}>{k} <b className="text-white">{v.count}건</b> {fmtUSD(v.usd)}</span>)}
                 </div>
-              ) : <p className="text-[13px] text-slate-400">어제 예약 없음</p>}
+              ) : !uncountedText(data.uncounted) && !data.failed?.includes('예약') && <p className="text-[13px] text-slate-400">어제 예약 없음</p>}
+              {uncountedText(data.uncounted) && <p className={`text-[13px] text-amber-200 ${products.length > 0 ? 'mt-2' : ''}`}>매출로 세지 않은 새 예약: {uncountedText(data.uncounted)}</p>}
               <p className="text-[13px] text-white/70 mt-2">AI 플래너 유료 <b className="text-white">{data.aiPlanner.paidCount}건</b> · 수수료 {fmtUSD(data.aiPlanner.feeUsd)} &nbsp;·&nbsp; 신규 가입 <b className="text-white">{data.newUsers}명</b></p>
             </div>
 

@@ -180,12 +180,13 @@ export default function DispatchTimeline() {
     for (const b of trips) {
       // 운영센터, 캘린더, 배차 알림과 같은 판정(booking-state.js)을 그대로 적는다.
       const { closed, check, status, needsCar, ended, works, dispatchWork, mayContinue } = bookingState(b, now);
-      // 여러 날 여행이 전날 밤과 오늘에 모두 걸치면 오늘 것 하나만 적는다.
-      if (!needsCar || !touchesDay(b) || (b.day !== dateStr && trips.some((other) => other.id === b.id && other.day === dateStr))) continue;
+      // 여러 날 여행이 전날 밤과 오늘에 모두 걸치면 하나만 적는다. 오늘 것이 먼저이고, 오늘도 여행 중인지 모르면 확실한 전날 밤 것이다.
+      const best = trips.filter((other) => other.id === b.id && touchesDay(other)).sort((x, y) => Number(x.guess) - Number(y.guess) || Number(y.day === dateStr) - Number(x.day === dateStr))[0];
+      if (!needsCar || best !== b) continue;
       const who = resolveDriver(b, allDrivers);
       if (b.guess && !(mayContinue && b.day <= kstDate(now))) continue;
       if (check === 'calendar') note(b, `${BOOKING_WORK.cancel_check.note} (달력에서만 취소)`);
-      for (const work of works) if (work !== 'cancel_check') note(b, `${BOOKING_WORK[work].note}${work === dispatchWork && who.name ? ` · ${who.name}` : ''}`);
+      for (const work of works) if (work !== 'cancel_check') note(b, `${BOOKING_WORK[work].note}${(work === dispatchWork || work === 'driver_cancel') && who.name ? ` · ${who.name}` : ''}`);
       if (b.guess) continue;
       if (!check && status === 'pending') note(b, '입금 확인 전');
       else if (!works.length && ended && who.reason === 'none') note(b, '기사 기록 없음 (끝난 운행)');
@@ -283,7 +284,7 @@ export default function DispatchTimeline() {
           <ul className="divide-y divide-white/[0.08]">
             {toCheck.map((item) => (
               <li key={`${item.id}:${item.reason}`}>
-                <Link to={`/admin/calendar?date=${item.date}`} className="block min-h-[44px] py-2 text-[13px] leading-5 text-slate-200">
+                <Link to={`/admin/calendar?date=${item.date}&booking=${encodeURIComponent(item.id)}`} className="block min-h-[44px] py-2 text-[13px] leading-5 text-slate-200">
                   <span className="block font-semibold">{item.reason}</span>
                   <span className="block text-slate-300">{item.text}</span>
                 </Link>
@@ -351,7 +352,7 @@ export default function DispatchTimeline() {
           <p>{selected.customer} {selected.pax}명 · {selected.vehicle}</p>
           {selected.open && <p className="font-semibold text-amber-200">{selected.open}</p>}
           {conflicts.has(selected.id) && <p className="font-semibold text-rose-200">{conflictText(conflicts.get(selected.id)?.[0], selected)}</p>}
-          <Link to={`/admin/calendar?date=${selected.date}`} className="inline-flex min-h-[44px] items-center font-semibold text-violet-200">캘린더에서 열기</Link>
+          <Link to={`/admin/calendar?date=${selected.date}&booking=${encodeURIComponent(selected.id.split('@')[0])}`} className="inline-flex min-h-[44px] items-center font-semibold text-violet-200">캘린더에서 열기</Link>
         </div>
       ) : allEntries.length > 0 ? (
         <p className="text-[13px] text-slate-400">막대를 누르면 손님과 시각이 보입니다. 초록은 배차가 끝난 예약, 점선은 아직인 예약입니다.</p>

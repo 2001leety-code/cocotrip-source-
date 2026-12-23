@@ -57,6 +57,15 @@ describe('aggregateMorningBriefing — 4직원 어제 집계 + 추세', () => {
     expect(result.revenue.usd).toBe(120);
     expect(result.byProduct['전세'].count).toBe(1);
   });
+  it('매출로 세지 않은 새 예약도 따로 센다', () => {
+    const at = NOW.getTime() - 24 * 3600_000;
+    const day = (raw: Record<string, unknown>) => aggregateMorningBriefing({ bookingDocs: [{ createdAt: at, amountUSD: 100, userEmail: 'g@example.invalid', ...raw }] } as never, { now: NOW });
+    expect(day({ status: 'CONFIRMED', paymentStatus: 'awaiting_verification' })).toMatchObject({ revenue: { count: 0 }, uncounted: { check: 1, unpaid: 0, canceled: 0 } });
+    expect(day({ status: 'PENDING' }).uncounted).toEqual({ check: 0, unpaid: 1, canceled: 0 });
+    expect(day({ status: 'CANCELED' }).uncounted).toEqual({ check: 0, unpaid: 0, canceled: 1 });
+    expect(day({ status: 'CONFIRMED' })).toMatchObject({ revenue: { count: 1 }, uncounted: { check: 0, unpaid: 0, canceled: 0 } });
+  });
+
   it('💰 재무 추세: 이번주 $320(어제+월) · 이번달 $400(+초순)', () => {
     expect(result.trends.week).toEqual({ usd: 320, count: 2 });
     expect(result.trends.month).toEqual({ usd: 400, count: 3 });
@@ -98,6 +107,14 @@ describe('마케팅 정규화 (순수) + SQL', () => {
     expect(sql).toContain('payment_completed');
     expect(sql).toContain('2026-06-08 15:00:00'); // 어제 00:00 KST = UTC
     expect(sql).toContain('2026-06-09 15:00:00'); // 오늘 00:00 KST = UTC
+  });
+});
+
+describe('홈페이지 문의', () => {
+  it('어제 온 차터 문의와 무료 플랜 신청도 신규 문의로 센다', () => {
+    const yesterday = { createdAt: kstYesterdayWindow(NOW).yStartMs + 3600_000 };
+    const old = { createdAt: kstYesterdayWindow(NOW).yStartMs - 3600_000 };
+    expect(aggregateMorningBriefing({ cstDocs: [yesterday], inquiryDocs: [yesterday, yesterday, old] }, { now: NOW }).customer.newTickets).toBe(3);
   });
 });
 

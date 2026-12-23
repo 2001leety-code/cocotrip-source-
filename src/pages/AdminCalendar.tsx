@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Users, MapPin, X, Plus, Info, Car, Contact, Loader2, Send } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -25,7 +25,8 @@ import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { useNow } from '@/lib/useNow';
 import { joinLive, liveCount, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
-import { BOOKING_WORK, assignedDriver, bookingLabel, bookingStamp, bookingState, isOperatorEntered, kstDate, resolveDriver, timeMs, tripSpans } from '../../api/_shared/booking-state.js';
+import { BOOKING_WORK, assignedDriver, bookingLabel, bookingStamp, bookingState, dispatchStamp, isOperatorEntered, kstDate, refundAnswerFields, resolveDriver, returnedAfterFailure, shortId, timeMs, tripSpans } from '../../api/_shared/booking-state.js';
+import { bookingPickupTime } from '../../api/_shared/pickup-time.js';
 
 // --- Types ---
 type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'blocked';
@@ -140,7 +141,7 @@ function shownDays(data: FirestoreBooking, state: ReturnType<typeof bookingState
   const spans = tripSpans(data, now).filter((span) => (!span.guess && !(state.closed && span.noTime && span.date > (data.tourDate || '').slice(0, 10))) || (state.mayContinue && span.date <= kstDate(now)));
   const days = spans.map((span) => span.date);
   const last = spans[spans.length - 1];
-  if (last && last.end > 24 && !state.ended && !state.closed) days.push(kstDate(Date.parse(`${last.date}T00:00:00+09:00`) + 24 * 60 * 60 * 1000));
+  if (last && last.end > 24 && !state.ended && !state.closed && (state.status !== 'cancelled' || state.check)) days.push(kstDate(Date.parse(`${last.date}T00:00:00+09:00`) + 24 * 60 * 60 * 1000));
   return days.length ? days : [(data.tourDate || '').slice(0, 10)];
 }
 
@@ -248,27 +249,40 @@ const CHECKS = {
   payment: { label: BOOKING_WORK.payment_check.note, text: '입금 대기인데 결제된 기록도 남아 있습니다. 어느 쪽이 맞는지 확인하기 전에는 배차할 수 없고 매출로도 세지 않습니다.' },
 };
 /** 돌려줄 돈이 남았을 때의 설명. 여행이 취소됐는지에 따라 다르다. */
-function refundText({ closed, refund, partial }: ReturnType<typeof bookingState>) {
+function refundText({ state, raw }: Booking) {
+  if (!state) return '';
+  const { closed, check, refund, partial } = state;
+  if (refund === 'due' && (closed || partial) && returnedAfterFailure(raw)) return '환불이 한 번 실패한 뒤에 환불이 끝났다는 알림이 왔습니다. 페이팔에서 더 돌려줄 돈이 없는 것을 확인했으면 [환불 끝난 것 확인함]을 눌러 주세요.';
+  if (refund === 'failed' && check !== 'refund') return `돌려주려던 돈이 나가지 않았습니다. ${check ? '' : '여행은 그대로입니다. '}${partial ? '앞서 돌려준 돈은 매출에서 뺐습니다. ' : ''}페이팔에서 다시 돌려줬으면 [다시 돌려준 것 확인함]을, 돌려주지 않기로 했으면 [돌려주지 않기로 함]을 눌러 주세요.`;
   if (refund === 'failed') return `환불이 실패했습니다. 돈은 아직 우리에게 있고 여행도 취소되지 않았습니다. ${partial ? '앞서 돌려준 돈은 매출에서 뺐습니다. ' : ''}페이팔에서 다시 돌려주고 여행을 취소했으면 [다시 환불함, 예약 취소]를, 여행을 그대로 하면 [여행은 그대로]를 눌러 주세요.`;
   if (refund === 'unsure') return '돌려준 금액이 받은 돈과 거의 같아 전액 환불인지 일부 환불인지 알 수 없습니다. 아래에서 골라 주세요. 고르기 전에는 배차와 매출에서 뺍니다.';
   if (closed) return '예약은 취소됐지만 환불이 끝났다는 기록이 없습니다. 페이팔에서 돈이 나갔는지 확인해 주세요.';
-  return '일부 환불이 끝났다는 기록이 없습니다. 페이팔에서 확인해 주세요. 여행은 그대로입니다.';
+  return `일부 환불이 끝났다는 기록이 없습니다. 페이팔에서 확인해 주세요.${check ? '' : ' 여행은 그대로입니다.'}`;
 }
 const statusLabel = (item: Booking) => (item.state ? bookingLabel(item.state) : STATUS_LABELS[item.status]);
 
 /** 기사 이름 옆에 붙이는 말. 이름만 보이면 못 보낸 배차도 끝난 것으로 읽힌다. */
-const DISPATCH_NOTES: Record<string, string> = { waiting: '수락 대기', failed: '보내지 못함', rejected: '거절함', no_answer: '응답 없음' };
+const DISPATCH_NOTES: Record<string, string> = { waiting: '수락 대기', failed: '보내지 못함', rejected: '거절함', no_answer: '응답 없음', changed: '바뀐 내용을 모름' };
 /** datetime-local 칸에 넣을 한국 시각. */
 const kstInput = (value: unknown) => { const ms = timeMs(value); return ms ? new Date(ms + 9 * 60 * 60 * 1000).toISOString().slice(0, 16) : ''; };
 
 const HEADER_BUTTON = 'inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-slate-100 hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300';
 
-type NextStep = { to: 'confirmed' | 'completed' | 'cancelled' | 'original' | 'refund_full' | 'refund_done' | 'trip_on'; label: string };
+type NextStep = { to: 'confirmed' | 'completed' | 'cancelled' | 'original' | keyof typeof REFUND_ANSWERS; label: string };
+/** 환불을 확인하며 고르는 답. 여행을 하는지와 돈이 끝났는지를 따로 적는다. */
+const REFUND_ANSWERS = {
+  refund_full: { answer: { trip: 'off', money: 'done' }, question: '전액 환불이 끝난 것을 페이팔에서 확인하셨나요?\n\n여행은 취소로 보고 할 일에서 뺍니다. 여기서 돈이 나가지는 않습니다.' },
+  refund_done: { answer: { money: 'done' }, question: '환불이 끝난 것을 페이팔에서 확인하셨나요?\n\n할 일에서 빠집니다. 여기서 돈이 나가지는 않습니다.' },
+  refund_none: { answer: { money: 'none' }, question: '돌려주지 않기로 하셨나요?\n\n할 일에서 빠지고 매출은 그대로 둡니다. 손님에게 따로 알려 드리지 않습니다.' },
+  trip_on: { answer: { trip: 'on' }, question: '여행은 그대로인가요?\n\n다시 배차할 수 있습니다. 돌려줄 돈이 남아 있으면 계속 할 일로 보입니다.' },
+} as const;
+const isRefundAnswer = (to: NextStep['to']): to is keyof typeof REFUND_ANSWERS => to in REFUND_ANSWERS;
 /** 지금 상태에서 바로 할 수 있는 일. 되돌리기는 늘 캘린더 표시를 지워 원래 상태로 간다 (확정으로 써 넣지 않는다). */
 function nextSteps({ status, state }: Booking): NextStep[] {
   if (!state) return [];
   if (state.refund === 'unsure') return [{ to: 'refund_full', label: '전액 환불이 맞음' }, { to: 'trip_on', label: '일부 환불, 여행은 그대로' }];
-  const refunded: NextStep[] = state.refund === 'failed' ? [{ to: 'refund_full', label: '다시 환불함, 예약 취소' }, { to: 'trip_on', label: '여행은 그대로' }]
+  const refunded: NextStep[] = state.refund === 'failed' && state.check === 'refund' ? [{ to: 'refund_full', label: '다시 환불함, 예약 취소' }, { to: 'trip_on', label: '여행은 그대로' }]
+    : state.refund === 'failed' ? [{ to: 'refund_done', label: '다시 돌려준 것 확인함' }, { to: 'refund_none', label: '돌려주지 않기로 함' }]
     : state.refund === 'due' && (state.closed || state.partial) ? [{ to: 'refund_done', label: '환불 끝난 것 확인함' }] : [];
   if (state.closed || (state.check && state.check !== 'calendar')) return refunded;
   const cancel: NextStep = { to: 'cancelled', label: '취소로 바꾸기' };
@@ -296,6 +310,15 @@ export default function AdminCalendar() {
   const [searchParams] = useSearchParams();
   const requestedDate = searchParams.get('date') || '';
   const linkedDate = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(requestedDate) ? requestedDate : null;
+  // 할 일이나 시간표에서 고른 예약. 그날 예약이 여럿이면 어느 것인지 찾아야 하므로 테두리를 두르고 그 자리로 옮긴다.
+  const focusId = searchParams.get('booking') || '';
+  const focusShown = useRef('');
+  const showFocused = useCallback((card: HTMLDivElement | null) => {
+    const list = card?.parentElement;
+    if (!card || !list || focusShown.current === focusId) return;
+    focusShown.current = focusId;
+    list.scrollTop = card.offsetTop - list.offsetTop - 16;
+  }, [focusId]);
   const [currentDate, setCurrentDate] = useState(() => {
     const [y, m] = (linkedDate || today).split('-').map(Number);
     return new Date(y, m - 1, 1);
@@ -341,6 +364,7 @@ export default function AdminCalendar() {
   const [sendingIds, setSendingIds] = useState<string[]>([]);
   const dispatchSubmitting = Boolean(dispatchBooking && sendingIds.includes(dispatchBooking.id));
   // 지금 열려 있는 배차 창. 늦게 온 결과가 그사이 연 다른 예약 창에 뜨거나 그 창을 닫지 않게 견준다.
+  const [seenStamp, setSeenStamp] = useState(''); // 배차 창을 열 때 본 예약 내용
   const openWindow = useRef<Booking | null>(null);
   useEffect(() => { openWindow.current = dispatchBooking; }, [dispatchBooking]);
   const [dispatchToast, setDispatchToast] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
@@ -458,7 +482,7 @@ export default function AdminCalendar() {
   // 먼저 떠나 아직 끝나지 않은 여행. 날짜가 지났다고 빼면 기사 문제가 남은 여행이 사라진다.
   const stillGoing = (item: Booking) => Boolean(item.state && !item.state.ended && !item.state.closed) && item.days.some((day) => day >= today);
   const agenda = allItems
-    .filter((item) => (item.status !== 'cancelled' || item.state?.check) && item.days.some((day) => day.startsWith(monthKey)) && (!agendaIsCurrent || item.date >= today || stillGoing(item)))
+    .filter((item) => (item.status !== 'cancelled' || item.state?.check || item.state?.works.includes('driver_cancel')) && item.days.some((day) => day.startsWith(monthKey)) && (!agendaIsCurrent || item.date >= today || stillGoing(item)))
     .sort((a, b) => a.date.localeCompare(b.date));
 
   const prevMonth = () => setCurrentDate(new Date(year, month - 1, 1));
@@ -482,13 +506,18 @@ export default function AdminCalendar() {
     tx.update(ref, fields);
   });
 
+  /** 아직 떠나지 않은 여행인지. 오늘 여행은 픽업 시각을 알 때만 가린다. */
+  const notLeft = ({ date, raw }: Booking) => {
+    const time = raw && bookingPickupTime(raw);
+    return date > today || Boolean(date === today && time && now < Date.parse(`${date}T${time}:00+09:00`));
+  };
+
   const handleStatusChange = async (booking: Booking, { to }: NextStep) => {
-    if (to === 'refund_full' || to === 'refund_done' || to === 'trip_on') {
-      const question = to === 'trip_on' ? '여행은 그대로인가요?\n\n다시 배차할 수 있고, 돌려준 돈이 있으면 그만큼만 매출에서 빠집니다.'
-        : '환불이 끝난 것을 페이팔에서 확인하셨나요?\n\n할 일에서 빠집니다. 여기서 돈이 나가지는 않습니다.';
-      if (!confirm(question)) return;
+    if (isRefundAnswer(to)) {
+      const { question, answer } = REFUND_ANSWERS[to];
+      if (!confirm(question + (to === 'refund_full' && booking.driver ? `\n\n${booking.driver} 기사에게는 알림이 가지 않으니 직접 알려 주세요.` : ''))) return;
       try {
-        await saveIfSame(booking, { refundCheck: to === 'trip_on' ? 'trip_on' : to === 'refund_done' ? 'done' : 'full', refundCheckedAt: serverTimestamp(), updatedAt: serverTimestamp() });
+        await saveIfSame(booking, { ...refundAnswerFields(booking.raw, answer), refundCheckedAt: serverTimestamp(), updatedAt: serverTimestamp() });
       } catch (err) {
         console.error('[AdminCalendar] refund check failed:', err);
         alert('저장 실패: ' + (err instanceof Error ? err.message : 'unknown'));
@@ -497,8 +526,9 @@ export default function AdminCalendar() {
     }
     const nextStatus = to === 'original' ? booking.state?.original || 'pending' : to;
     // 폰에서 스치기만 해도 바뀌지 않도록 모든 단계에서 한 번 묻는다.
-    const note = nextStatus !== 'cancelled' ? '' : booking.manual
-      ? '\n\n직접 넣은 예약이라 배차 시간표에서도 빠집니다.'
+    const note = nextStatus === 'completed' && notLeft(booking) ? '\n\n아직 떠나지 않은 여행입니다. 바꾸면 할 일과 배차 알림에서 빠집니다.'
+      : nextStatus !== 'cancelled' ? '' : booking.manual
+      ? `\n\n직접 넣은 예약이라 배차 시간표에서도 빠집니다.${booking.driver ? ` ${booking.driver} 기사에게는 알림이 가지 않으니 직접 알려 주세요.` : ''}`
       : "\n\n예약이 실제로 취소되지는 않습니다. '취소 처리 확인 필요'로 표시되고 배차에도 남습니다. 환불과 손님 안내는 '모든 예약' 화면에서 따로 해야 합니다.";
     if (!confirm(`[${statusLabel(booking)}]에서 [${STATUS_LABELS[nextStatus]}]로 바꿀까요?${note}`)) return;
 
@@ -511,6 +541,16 @@ export default function AdminCalendar() {
     } catch (err) {
       console.error('[AdminCalendar] status update failed:', err);
       alert('상태 변경 실패: ' + (err instanceof Error ? err.message : 'unknown'));
+    }
+  };
+
+  const tellDriver = async (booking: Booking) => {
+    if (!confirm(`${booking.driver ? `${booking.driver} 기사` : '맡은 기사'}에게 취소를 알렸나요?\n\n할 일에서 빠집니다. 여기서 기사에게 글이 가지는 않습니다.`)) return;
+    try {
+      await saveIfSame(booking, { driverCancelToldAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    } catch (err) {
+      console.error('[AdminCalendar] driver told failed:', err);
+      alert('저장 실패: ' + (err instanceof Error ? err.message : 'unknown'));
     }
   };
 
@@ -529,6 +569,7 @@ export default function AdminCalendar() {
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (modalMode === 'booking' && blocks.some((block) => block.date === formData.date) && !confirm('막아 둔 날짜입니다. 그래도 예약을 추가할까요?')) return;
     setSubmitting(true);
     try {
       if (modalMode === 'block') {
@@ -598,6 +639,7 @@ export default function AdminCalendar() {
     if (booking.collectionName !== 'bookings' || sendingIds.includes(booking.id)) return; // 보내는 중인 예약을 다시 열면 저장 전의 옛 메모가 보인다
     setDispatchMode(mode);
     setDispatchBooking({ ...booking }); // 같은 예약을 다시 열어도 새 창으로 친다
+    setSeenStamp(dispatchStamp(booking.raw));
     setDispatchForm({
       driverChatId: booking.driverChatId ? String(booking.driverChatId) : '',
       dispatchMemo: booking.dispatchMemo || '',
@@ -628,10 +670,12 @@ export default function AdminCalendar() {
   const dispatchBlocked = !dispatchBooking || dispatchToast?.kind === 'success' ? '' : bookingsLive !== 'live'
     ? '서버에 확인하는 중입니다. 연결되면 배차할 수 있습니다.'
     : dispatchMode === 'record' ? (dispatchLatest ? '' : '예약이 지워졌습니다. 창을 닫고 다시 확인해 주세요.')
-    : !dispatchLatest?.state?.canDispatch ? '창을 열어 둔 사이 예약이 취소되거나 바뀌었습니다. 창을 닫고 예약을 다시 확인해 주세요.' : '';
+    : !dispatchLatest?.state?.canDispatch ? '창을 열어 둔 사이 예약이 취소되거나 바뀌었습니다. 창을 닫고 예약을 다시 확인해 주세요.'
+    : dispatchStamp(dispatchLatest.raw) !== seenStamp ? '창을 열어 둔 사이 여행 날짜, 장소, 메모 같은 예약 내용이 바뀌었습니다. 창을 닫고 바뀐 내용을 본 뒤 다시 보내 주세요.' : '';
 
-  // 손대지 않은 칸은 늘 지금 저장된 값을 보인다. 창을 연 뒤에 저장된 메모가 보이지 않는 채로 기사에게 가지 않게 한다.
-  const shownMemo = touched.dispatchMemo ? dispatchForm.dispatchMemo : dispatchLatest?.dispatchMemo || '';
+  // 다른 기사로 바꾸면 앞 기사에게는 아무 알림도 가지 않는다. 거절했거나 보내지 못한 기사는 모르고 있어도 된다.
+  const previousDriver = dispatchBooking && dispatchForm.driverChatId && dispatchBooking.state && !['none', 'failed', 'rejected'].includes(dispatchBooking.state.dispatch)
+    && dispatchForm.driverChatId !== String(dispatchBooking.driverChatId || '') ? dispatchBooking.driver || '' : '';
 
   const closeDispatchModal = () => {
     setDispatchBooking(null);
@@ -672,7 +716,8 @@ export default function AdminCalendar() {
           } : {
             action: 'dispatch',
             driverChatId: dispatchForm.driverChatId,
-            ...(touched.dispatchMemo ? { dispatchMemo: dispatchForm.dispatchMemo } : { seenMemo: shownMemo }),
+            seen: seenStamp,
+            ...(touched.dispatchMemo ? { dispatchMemo: dispatchForm.dispatchMemo } : {}),
           }),
         }),
       });
@@ -684,6 +729,7 @@ export default function AdminCalendar() {
 
       // 부분 성공 — Firestore 업데이트는 됐지만 텔레그램 발송 실패
       if (json.partial) {
+        if (stillOpen() && json.data?.seen) setSeenStamp(json.data.seen); // 방금 저장한 메모까지 본 것이다. 창을 닫지 않고 다시 보낼 수 있다
         fail('기사 이름은 저장했지만 기사에게 보내지 못했습니다. 아직 배차된 것이 아닙니다. 다시 보내거나 기사에게 직접 연락해 주세요.');
       } else if (stillOpen()) {
         setDispatchToast({ kind: 'success', message: recording ? '운행 기록을 저장했습니다.' : '기사에게 배차 요청을 보냈습니다. 기사가 수락하면 배차가 끝납니다.' });
@@ -887,7 +933,7 @@ export default function AdminCalendar() {
                   </div>
                 ) : (
                   selectedItems.map((booking) => (
-                    <div key={booking.id} className="bg-[#1f232c] border border-white/[0.08] rounded-xl p-3 sm:p-4">
+                    <div key={booking.id} ref={booking.id === focusId ? showFocused : undefined} aria-current={booking.id === focusId || undefined} className={`bg-[#1f232c] border rounded-xl p-3 sm:p-4 ${booking.id === focusId ? 'border-violet-300 ring-1 ring-violet-300' : 'border-white/[0.08]'}`}>
                       <div className="flex justify-between items-start mb-3 gap-2">
                         <h3 className="font-bold text-base sm:text-lg text-white break-words flex-1 min-w-0">{prettyProductLabel(booking.tourName, 'ko')}</h3>
                         <span className={`text-xs px-2 py-1 rounded-full font-medium shrink-0 ${chipColor(booking).split(' ')[0]} ${chipColor(booking).split(' ')[1]}`}>
@@ -897,14 +943,25 @@ export default function AdminCalendar() {
 
                       {booking.state?.check && (
                         <div className="mb-3 border-l-2 border-amber-300 pl-3 text-[13px] leading-5 text-amber-100">
-                          <p>{booking.state.refund === 'unsure' || booking.state.refund === 'failed' || (booking.state.refund && booking.state.closed) ? refundText(booking.state) : CHECKS[booking.state.check].text}</p>
-                          {booking.state.refund === 'unsure' || booking.state.refund === 'failed' || booking.state.closed ? null : booking.state.check === 'payment'
-                            ? <Link to="/admin/payments" className="inline-flex min-h-[44px] items-center font-semibold text-violet-200">결제 화면에서 확인하기</Link>
+                          <p>{booking.state.check === 'refund' && (['unsure', 'failed'].includes(booking.state.refund) || booking.state.closed) ? refundText(booking) : CHECKS[booking.state.check].text}</p>
+                          {booking.state.check === 'calendar' && booking.state.original === 'pending' ? <p className="mt-1">입금이 확인되지 않아 돌려줄 돈은 없습니다. 손님에게 따로 안내가 가지 않습니다.</p>
+                            : booking.state.check === 'calendar' && (booking.state.partial || booking.state.refund) ? <p className="mt-1">이미 돌려준 돈이 있거나 환불이 남은 예약이라, 실제로 취소하려면 남은 돈을 페이팔에서 직접 돌려줘야 합니다.</p>
+                            : booking.state.check === 'refund' && (['unsure', 'failed'].includes(booking.state.refund) || booking.state.closed) ? null : booking.state.check === 'payment'
+                            ? <Link to="/admin/payments?status=all" className="inline-flex min-h-[44px] items-center font-semibold text-violet-200">결제 화면에서 확인하기</Link>
                             : <Link to="/admin/all-bookings" className="inline-flex min-h-[44px] items-center font-semibold text-violet-200">모든 예약에서 취소·환불하기</Link>}
                         </div>
                       )}
                       {booking.state?.refund && booking.state.check !== 'refund' && (
-                        <p className="mb-3 border-l-2 border-amber-300 pl-3 text-[13px] leading-5 text-amber-100">{refundText(booking.state)}</p>
+                        <p className="mb-3 border-l-2 border-amber-300 pl-3 text-[13px] leading-5 text-amber-100">{refundText(booking)}</p>
+                      )}
+                      {booking.state?.dispatchWork === 'trip_changed' && (
+                        <p className="mb-3 border-l-2 border-amber-300 pl-3 text-[13px] leading-5 text-amber-100">기사에게 보낸 뒤 손님이 여행 날짜나 항공편을 바꿨습니다. 바뀐 내용은 기사에게 가지 않았습니다. [배차 {booking.driverChatId ? '수정' : '입력'}]을 눌러 다시 보내 주세요.</p>
+                      )}
+                      {booking.state?.works.includes('driver_cancel') && (
+                        <div className="mb-3 border-l-2 border-amber-300 pl-3 text-[13px] leading-5 text-amber-100">
+                          <p>취소된 예약을 {booking.driver ? `${booking.driver} 기사` : '기사'}가 맡고 있었습니다. 기사에게 따로 가는 알림은 없으니 직접 알려 주세요.</p>
+                          <button type="button" disabled={!canChange(booking)} onClick={() => tellDriver(booking)} className="mt-2 min-h-[44px] rounded-lg border border-white/15 bg-gray-800 px-3 text-sm font-medium text-white disabled:opacity-40">기사에게 알렸음</button>
+                        </div>
                       )}
                       {booking.state?.dispatchWork === 'end_check' && (
                         <p className="mb-3 border-l-2 border-amber-300 pl-3 text-[13px] leading-5 text-amber-100">며칠짜리 여행인지 예약에 적혀 있지 않고 기사도 정해지지 않았습니다. 끝난 여행이면 [운행종료로 바꾸기]를, 아직 여행 중이면 [배차 {booking.driverChatId ? '수정' : '입력'}]을 눌러 주세요.</p>
@@ -919,17 +976,18 @@ export default function AdminCalendar() {
                               <Users className="w-4 h-4 text-slate-400" />
                               <span>{booking.customer} ({booking.pax}명)</span>
                             </div>
-                            {booking.date !== selectedDate && <p className="text-[13px] text-slate-400">{Number(booking.date.slice(5, 7))}월 {Number(booking.date.slice(8, 10))}일에 떠난 여행</p>}
+                            <p className="break-all text-[13px] text-slate-400">{booking.raw && !booking.vanLines?.length && bookingPickupTime(booking.raw) ? `${bookingPickupTime(booking.raw)} 픽업 · ` : ''}예약번호 {shortId(booking.raw?.bookingRef || booking.id)}</p>
+                            {booking.date !== selectedDate && <p className="text-[13px] text-slate-400">{Number(booking.date.slice(5, 7))}월 {Number(booking.date.slice(8, 10))}일에 {booking.date < today ? '떠난' : '떠나는'} 여행</p>}
                             <div className="flex items-center gap-2">
                               <MapPin className="w-4 h-4 text-slate-400" />
                               {booking.vanLines?.length
                                 ? <span className="min-w-0 break-words">{booking.vanLines.map((line) => <span key={line} className="block">{line}</span>)}</span>
                                 : <span>{booking.pickup || '미지정'}</span>}
                             </div>
-                            {(booking.tourDuration || booking.extraCharge) && (
+                            {Boolean(booking.tourDuration || booking.extraCharge) && (
                               <div className="flex items-center gap-2 text-gray-400 mt-1 bg-[#111318] p-2 rounded-lg">
                                 <Info className="w-4 h-4 text-indigo-400 shrink-0" />
-                                <span>기준 {booking.tourDuration}시간 (초과 시 30분당 {booking.extraCharge?.toLocaleString()}원)</span>
+                                <span>{[booking.tourDuration ? `기준 ${booking.tourDuration}시간` : '', booking.extraCharge ? `초과 시 30분당 ${booking.extraCharge.toLocaleString()}원` : ''].filter(Boolean).join(' · ')}</span>
                               </div>
                             )}
                           </div>
@@ -1148,6 +1206,7 @@ export default function AdminCalendar() {
                           </select>
                         </div>
                       </div>
+                      {formData.driverChatId && <p className="text-[13px] leading-5 text-amber-100">추가해도 기사에게 알림이 가지 않습니다. 앱으로 알리려면 추가한 뒤 그 예약에서 [배차 수정]을 눌러 주세요.</p>}
 
                       <div>
                         <label className="block text-sm font-medium text-gray-400 mb-1">픽업 장소</label>
@@ -1214,7 +1273,7 @@ export default function AdminCalendar() {
                     </h2>
                     <p className="text-xs text-slate-400 mt-1">
                       <code className="bg-[#111318] px-1.5 py-0.5 rounded">{dispatchBooking.id}</code>
-                      {' · '}{dispatchBooking.tourName}{' · '}{dispatchBooking.date}
+                      {' · '}{prettyProductLabel(dispatchBooking.tourName, 'ko')}{' · '}{dispatchBooking.date}{dispatchBooking.raw && bookingPickupTime(dispatchBooking.raw) ? ` ${bookingPickupTime(dispatchBooking.raw)}` : ''}
                     </p>
                   </div>
                   <button onClick={closeDispatchModal} aria-label="배차 창 닫기" className="flex min-h-[44px] min-w-[44px] items-center justify-center text-gray-400 hover:text-white">
@@ -1250,7 +1309,7 @@ export default function AdminCalendar() {
                         <option value="">— 기사를 선택하세요 —</option>
                         {drivers.map((d) => (
                           <option key={d.chatId} value={d.chatId}>
-                            {d.name || '(이름 없음)'} {d.vehicle ? `· ${d.vehicle}` : ''} (chat_id: {d.chatId})
+                            {driverOption(d)}
                           </option>
                         ))}
                       </select>
@@ -1266,14 +1325,15 @@ export default function AdminCalendar() {
                       rows={3}
                       aria-label="배차 메모"
                       placeholder="픽업 위치 추가 안내, 특이사항 등"
-                      value={shownMemo}
+                      value={dispatchForm.dispatchMemo}
                       onChange={(e) => editDispatch('dispatchMemo', e.target.value)}
                       className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white text-base focus:outline-none focus:border-emerald-400 resize-none"
                     />
                   </div>
 
-                  {dispatchLatest?.memo && <p className="whitespace-pre-wrap break-words border-l-2 border-white/20 pl-3 text-[13px] leading-5 text-slate-300">예약에 적힌 메모도 기사에게 함께 갑니다: {dispatchLatest.memo}</p>}
+                  {dispatchBooking.memo && <p className="whitespace-pre-wrap break-words border-l-2 border-white/20 pl-3 text-[13px] leading-5 text-slate-300">예약에 적힌 메모도 기사에게 함께 갑니다: {dispatchBooking.memo}</p>}
 
+                  {previousDriver && <p className="border-l-2 border-amber-300 pl-3 text-[13px] leading-5 text-amber-100">앞서 맡은 {previousDriver} 기사에게는 바뀐 것이 알려지지 않습니다. 직접 알려 주세요.</p>}
                   {dispatchLatest?.state?.dispatch === 'accepted' && (
                     <p className="border-l-2 border-amber-300 pl-3 text-[13px] leading-5 text-amber-100">이미 기사가 수락한 예약입니다. 저장하면 새 요청이 가고 수락을 다시 받아야 합니다.</p>
                   )}

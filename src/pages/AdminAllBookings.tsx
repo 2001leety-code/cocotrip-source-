@@ -22,6 +22,7 @@ import { Calendar, Loader2 } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { concertVanName } from '@/lib/concertVanAdmin';
+import { prettyProductLabel } from '@/lib/productLabel';
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
@@ -44,6 +45,8 @@ interface BookingItem {
   priceUSD: number | string | null;
   status: string;
   statusNote?: string;
+  /** 운영자가 캘린더에서 직접 넣은 예약. */
+  manual?: boolean;
   /** 실제 예약이 이미 취소됨. 입금 목록 사본은 결제완료로 남아 있을 수 있다. */
   tripClosed?: boolean;
   detail: string;
@@ -93,8 +96,10 @@ const SOURCE_META: Record<Source, { label: string; badgeClass: string }> = {
 // 상태 한글 뱃지 (코코트립 pending_bookings + 무드 confirmed 공통).
 function statusBadge(status: string, note = '') {
   if (note === '취소' || note === '확정') return statusBadge(note === '취소' ? 'CANCELED' : 'confirmed');
+  if (note === '운행종료') return <span className="inline-block rounded-md border border-blue-400/40 bg-blue-500/15 px-2 py-0.5 text-xs font-semibold text-blue-200">{note}</span>;
   if (note) return <span className="inline-block rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-300">{note}</span>;
   const map: Record<string, { label: string; className: string }> = {
+    PENDING: { label: '대기', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
     AWAITING_VERIFICATION: { label: '입금 대기', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
     CONFIRMED: { label: '결제완료', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
     confirmed: { label: '확정', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
@@ -114,6 +119,9 @@ function formatKRW(n: number): string {
 function bookingKRW(b: { kind: string; amountKRW: number }): string {
   return Number(b.amountKRW) || b.kind === 'pending' ? formatKRW(b.amountKRW) : '원화 금액 없음';
 }
+
+/** 상품 코드를 사람이 읽는 이름으로. MOOD 는 서버가 이미 이름으로 준다. */
+const bookingName = (b: BookingItem) => concertVanName(b.label) || (b.kind === 'mood' ? b.label : prettyProductLabel(b.label, 'ko'));
 
 /** 배차 실패 취소 사유 분류 — 값은 백엔드 DISPATCH_CANCEL_CATEGORIES 와 1:1. */
 type CancelCategory = 'no_vehicle' | 'no_driver' | 'customer_request' | 'other';
@@ -136,8 +144,11 @@ function formatUSD(v: number | string | null): string | null {
   return Number.isFinite(n) ? `$${n.toFixed(2)}` : null;
 }
 
-/** PayPal 행이 환불 불가일 때 버튼 대신 보여줄 이유. 결제완료가 아니면 상태 뱃지로 충분하다. */
-function paypalRefundBlockReason(b: BookingItem): string {
+/** 취소·환불 버튼이 없는 이유. 결제완료도 일부 환불도 아니면 상태 뱃지로 충분하다. */
+function refundBlockReason(b: BookingItem): string {
+  // 일부를 돌려준 예약은 어느 버튼도 받지 않는다. 캘린더에서 이 화면으로 보내므로 어디서 해야 하는지 적는다.
+  if (b.kind !== 'mood' && /^partially_refunded$/i.test(b.status) && !b.tripClosed) return '일부를 이미 돌려준 예약입니다. 취소하려면 남은 돈을 페이팔에서 직접 돌려주세요.';
+  if (b.kind !== 'paypal' || b.refundable || b.manual) return '';
   if (b.linkLookupFailed) return '연결 예약 확인 실패 — 환불 보류';
   if (b.status !== 'CONFIRMED') return '';
   if (b.parentOrderID) return '장바구니 항목 — 수동 환불';
@@ -152,7 +163,6 @@ export default function AdminAllBookings() {
   usePageMeta({ title: '통합 예약 (관리자)', description: 'All CocoTrip and MOOD bookings in one list.' });
   const { user } = useAuth();
   const [items, setItems] = useState<BookingItem[] | null>(null);
-  const [counts, setCounts] = useState<Counts>({ cocotrip: 0, mood: 0, paypal: 0 });
   const [partialErrors, setPartialErrors] = useState<Record<string, string> | null>(null);
   const [loading, setLoading] = useState(Boolean(user));
   const [error, setError] = useState<string | null>(null);
@@ -176,7 +186,6 @@ export default function AdminAllBookings() {
     try {
       const data = await fetchAllBookings(user);
       setItems(data.items);
-      setCounts(data.counts);
       setPartialErrors(data.partialErrors || null);
     } catch (e) {
       setError(adminErrorText(e));
@@ -192,7 +201,6 @@ export default function AdminAllBookings() {
       .then((data) => {
         if (cancelled) return;
         setItems(data.items);
-        setCounts(data.counts);
         setPartialErrors(data.partialErrors || null);
       })
       .catch((e) => {
@@ -204,12 +212,16 @@ export default function AdminAllBookings() {
     return () => { cancelled = true; };
   }, [user]);
 
-  const filtered = useMemo(() => {
-    let r = items || [];
-    if (hideTest) r = r.filter((b) => !b.isTest);
-    if (filter !== 'all') r = r.filter((b) => b.source === filter);
-    return r;
-  }, [items, filter, hideTest]);
+  // 다른 화면에서 취소하거나 환불하고 돌아왔을 때 옛 버튼을 누르지 않게 다시 읽는다.
+  useEffect(() => {
+    const back = () => { if (!document.hidden) void reload(); };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [reload]);
+
+  const listed = useMemo(() => (items || []).filter((b) => !hideTest || !b.isTest), [items, hideTest]);
+  const filtered = useMemo(() => listed.filter((b) => filter === 'all' || b.source === filter), [listed, filter]);
+  const countOf = (source: Source) => listed.filter((b) => b.source === source).length;
 
   const testCount = useMemo(() => (items || []).filter((b) => b.isTest).length, [items]);
 
@@ -258,9 +270,9 @@ export default function AdminAllBookings() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex gap-2">
             {([
-              { key: 'all', label: `전체 ${items ? items.length : '…'}` },
-              { key: 'cocotrip', label: `코코트립 ${items ? counts.cocotrip : '…'}` },
-              { key: 'mood', label: `MOOD ${items ? counts.mood : '…'}` },
+              { key: 'all', label: `전체 ${items ? listed.length : '…'}` },
+              { key: 'cocotrip', label: `코코트립 ${items ? countOf('cocotrip') : '…'}` },
+              { key: 'mood', label: `MOOD ${items ? countOf('mood') : '…'}` },
             ] as { key: SourceFilter; label: string }[]).map(({ key, label }) => {
               const sel = filter === key;
               return (
@@ -318,7 +330,7 @@ export default function AdminAllBookings() {
               const meta = SOURCE_META[b.source];
               const isPaypal = b.kind === 'paypal';
               const usd = formatUSD(b.priceUSD);
-              const blockReason = isPaypal && !b.refundable ? paypalRefundBlockReason(b) : '';
+              const blockReason = refundBlockReason(b);
               return (
                 <article
                   key={`${b.kind}:${b.id}`}
@@ -331,12 +343,12 @@ export default function AdminAllBookings() {
                     </span>
                     {isPaypal && (
                       <span className="shrink-0 inline-block px-2 py-1 rounded-md text-xs font-bold border bg-sky-500/15 text-sky-300 border-sky-500/40">
-                        PayPal
+                        {b.manual ? '직접 넣음' : 'PayPal'}
                       </span>
                     )}
                     <div className="min-w-0">
                       <p className="break-words text-[15px] font-semibold leading-snug text-white">
-                        {concertVanName(b.label) || b.label}
+                        {bookingName(b)}
                         {b.isTest && <span className="ml-1.5 text-xs font-bold text-amber-300">테스트</span>}
                       </p>
                       {b.detail && <p className="mt-0.5 break-words text-[13px] leading-5 text-slate-400">{b.detail}</p>}
@@ -363,7 +375,7 @@ export default function AdminAllBookings() {
                     )}
                     {statusBadge(b.status, b.statusNote)}
                     {/* 배차 실패 취소 — 수동·QR 흐름(pending) 결제완료 건에만. 무드는 별도 정산 체계라 제외. */}
-                    {b.kind === 'pending' && b.status === 'CONFIRMED' && !b.tripClosed && (
+                    {b.kind === 'pending' && b.status === 'CONFIRMED' && !b.tripClosed && !b.linkLookupFailed && (
                       <button
                         onClick={() => setCancelTarget(b)}
                         className="px-3.5 rounded-lg text-[13px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[44px]"
@@ -458,7 +470,7 @@ function ResendLinkConfirmModal({
       >
         <AlertDialogHeader className="gap-1 text-left">
           <AlertDialogTitle className="text-white font-bold text-[15px]">관리 링크 재발송</AlertDialogTitle>
-          <AlertDialogDescription className="text-xs text-slate-400">{booking.label} · {booking.bookingRef}</AlertDialogDescription>
+          <AlertDialogDescription className="text-xs text-slate-400">{bookingName(booking)} · {booking.bookingRef}</AlertDialogDescription>
         </AlertDialogHeader>
 
         <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2.5 text-[12px] text-sky-100 space-y-1">
@@ -527,6 +539,7 @@ function DispatchCancelModal({
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) throw new Error(json?.error || `취소 실패 (HTTP ${res.status})`);
+      if (json.data?.refundSource === 'manual-pending') toast.warning('예약은 취소했지만 돈은 아직 나가지 않았습니다. 페이팔에서 직접 돌려주세요.', { duration: 15000 });
       onDone();
     } catch (e) {
       setErr(e instanceof Error ? e.message : '오류');
@@ -541,7 +554,7 @@ function DispatchCancelModal({
         <div>
           <h2 className="text-white font-bold text-[15px]">{isPaypal ? '취소 + 전액 환불 (PayPal)' : '배차 실패 취소'}</h2>
           <p className="text-xs text-slate-400 mt-1">
-            {booking.label} · {booking.bookingRef} · {isPaypal && usd ? `${usd} (${bookingKRW(booking)})` : bookingKRW(booking)}
+            {bookingName(booking)} · {booking.bookingRef} · {isPaypal && usd ? `${usd} (${bookingKRW(booking)})` : bookingKRW(booking)}
           </p>
         </div>
 
@@ -550,8 +563,8 @@ function DispatchCancelModal({
             <>PayPal 결제 <b>전액 환불</b> · 사유는 <b>고객에게 전달</b>됩니다.</>
           ) : (
             <>
-              우리 쪽 사정으로 인한 취소이므로 <b>취소정책과 무관하게 전액 환불</b>됩니다.
-              입력한 사유는 <b>고객 이메일에 그대로</b> 실립니다.
+              우리 쪽 사정으로 하는 취소라 <b>취소 규정과 상관없이 전액</b>을 돌려줍니다. 페이팔 결제 번호가 있으면 바로 환불되고,
+              없으면 돈이 나가지 않아 <b>페이팔에서 직접 돌려줘야</b> 합니다. 두 경우 모두 손님에게 환불 안내 메일이 가고, 적은 이유가 그대로 실립니다.
             </>
           )}
         </div>

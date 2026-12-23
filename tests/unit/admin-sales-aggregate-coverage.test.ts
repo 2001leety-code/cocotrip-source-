@@ -227,6 +227,11 @@ describe('adminSalesAggregate — 상품별 (byProduct, 이번달 기준)', () =
     expect(classifyProduct('shuttle')).toBe('셔틀');
     expect(classifyProduct('AI Planner')).toBe('AI플래너');
     expect(classifyProduct('tour-seoul')).toBe('투어');
+    // 'ai' 가 들어 있다고 공항 예약을 AI플래너 매출로 세지 않는다
+    for (const airport of ['airport_seoul_central', 'airport_incheon']) expect(classifyProduct(airport)).toBe('픽업');
+    for (const planner of ['ai_planner_full', 'planner']) expect(classifyProduct(planner)).toBe('AI플래너');
+    for (const tour of ['tour_seoul_night', 'tour_hourly', 'tour']) expect(classifyProduct(tour)).toBe('투어');
+    expect(classifyProduct('combo_airport_dmz')).toBe('전세');
     expect(classifyProduct('charter-vip')).toBe('전세');
     expect(classifyProduct('')).toBe('전세');
     expect(classifyProduct()).toBe('전세');
@@ -271,6 +276,7 @@ describe('adminSalesAggregate — 최근 20건 (recent)', () => {
       productType: 'pickup',
       paxCount: 2,
       amountUSD: 9.9,
+      keptUSD: 9.9,
       status: 'PAID',
       statusLabel: '확정',
       counted: true,

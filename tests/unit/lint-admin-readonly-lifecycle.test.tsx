@@ -35,6 +35,30 @@ describe('admin read-only request lifecycle', () => {
     expect(state.save).not.toHaveBeenCalled();
   });
 
+  it('읽지 못한 달을 가능하다고 하지 않고, 바꾸지 못하면 말한다', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.fetchMonth.mockRejectedValueOnce(new Error('unavailable')).mockResolvedValue(new Map());
+    render(<MemoryRouter><AdminTourAvailability /></MemoryRouter>);
+    expect(await screen.findByRole('alert')).toHaveTextContent('어느 날이 막혀 있는지 알 수 없습니다');
+    expect(screen.getByRole('button', { name: '1 모름' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
+    state.save.mockRejectedValueOnce(new Error('permission'));
+    fireEvent.click(await screen.findByRole('button', { name: '1 가능' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('1일을 바꾸지 못했습니다');
+    expect(screen.getByRole('button', { name: '1 가능' })).toBeEnabled();
+  });
+
+  it('받은 자리가 있는 날은 되돌리기 전에 묻는다', async () => {
+    state.fetchMonth.mockImplementation(async (_tour: string, asked: string) => new Map([[`${asked}-01`, { tourId: 't', date: `${asked}-01`, status: 'blackout', slot_bookings: { am: 3 } }]]));
+    const confirm = vi.fn<(message: string) => boolean>(() => false);
+    vi.stubGlobal('confirm', confirm);
+    render(<MemoryRouter><AdminTourAvailability /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: '1 휴업' }));
+    expect(confirm.mock.calls[0][0]).toContain('이미 3자리를 받았습니다');
+    expect(state.save).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it('renders the subscription result and releases the log listener on unmount', async () => {
     const view = render(<TelegramLogs />);
     expect(state.receive).toBeTypeOf('function');
