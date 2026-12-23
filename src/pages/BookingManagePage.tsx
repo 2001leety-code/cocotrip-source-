@@ -18,7 +18,7 @@ import { isMeetingPointProduct, meetingPointFor } from '@/lib/meetingPoint';
 import { BookingDateChangeModal, type DateChangeResult } from '@/components/BookingDateChangeModal';
 import { bookingPlace, bookingService } from '@/lib/bookingTravelLabel';
 import { bookingDisplayTime } from '@/lib/bookingDisplayTime';
-import { atDeadline, deadlinePassed, useDeadlineClock, withDeadline } from '@/lib/bookingDeadline';
+import { atDeadline, useDeadlineClock, useRefreshOnReturn, withDeadline } from '@/lib/bookingDeadline';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -78,10 +78,9 @@ function readHashToken(): string {
 /** 예약 조회(마운트·"다시 조회"·취소 거부 뒤 재조회 공용). 401 = 링크 무효, 그 외 실패 = 일시 오류. */
 async function loadBooking(manageToken: string): Promise<Lookup> {
   try {
-    const requestedAt = Date.now();
     const res = await manageFetch('/api/booking-manage', { manageToken });
     const json = await res.json().catch(() => null);
-    if (res.ok && json && json.ok && json.data) return { kind: 'ready', booking: withDeadline(json.data as ManagedBooking, requestedAt) };
+    if (res.ok && json && json.ok && json.data) return { kind: 'ready', booking: withDeadline(json.data as ManagedBooking, Date.now()) };
     return { kind: res.status === 401 ? 'invalid' : 'error' };
   } catch {
     return { kind: 'error' };
@@ -112,6 +111,9 @@ export default function BookingManagePage() {
   const dateNoticeRef = useRef<HTMLParagraphElement>(null);
   const bookingAreaRef = useRef<HTMLDivElement>(null);
 
+  // 조용한 재조회가 늦게 와 더 새로운 상태(날짜 변경으로 바뀐 토큰 등)를 덮지 않게.
+  const loadSeq = useRef(0);
+
   usePageMeta({ title: copy.bmTitle, description: copy.bmTitle, robots: 'noindex, nofollow' });
 
   useEffect(() => {
@@ -120,6 +122,7 @@ export default function BookingManagePage() {
     }
     if (!manageToken) return undefined;
     let cancelled = false;
+    loadSeq.current += 1;
     loadBooking(manageToken).then((r) => {
       if (cancelled) return;
       if (r.kind === 'ready') setBooking(r.booking);
@@ -135,7 +138,20 @@ export default function BookingManagePage() {
     if (target) target.focus();
   }, [phase]);
 
+  /** 화면을 바꾸지 않고 최신 예약만 — 다른 기기에서 날짜를 바꿨으면 이 링크는 더 이상 통하지 않는다(401). */
+  async function refreshQuietly() {
+    if (phase !== 'ready' || submitting || dateChangeOpen) return;
+    const seq = loadSeq.current + 1;
+    loadSeq.current = seq;
+    const r = await loadBooking(manageToken);
+    if (loadSeq.current !== seq || r.kind === 'error') return;
+    if (r.kind === 'ready') setBooking(r.booking);
+    else { setConfirmOpen(false); setPhase('invalid'); }
+  }
+  useRefreshOnReturn(() => { void refreshQuietly(); });
+
   async function refreshBooking() {
+    loadSeq.current += 1;
     setPhase('loading');
     const r = await loadBooking(manageToken);
     if (r.kind === 'ready') setBooking(r.booking);
@@ -144,7 +160,7 @@ export default function BookingManagePage() {
 
   async function submitCancel() {
     if (!booking || submitting) return;
-    if (deadlinePassed(booking)) { setConfirmOpen(false); setConflictNotice(true); await refreshBooking(); return; }
+    loadSeq.current += 1;
     setSubmitting(true);
     setConflictNotice(false);
     let refresh = false;
@@ -173,6 +189,7 @@ export default function BookingManagePage() {
   }
 
   function onDateChanged(result: DateChangeResult) {
+    loadSeq.current += 1;
     pendingFocusRef.current = true;
     setDateChangeOpen(false);
     setConflictNotice(false);
@@ -215,7 +232,7 @@ export default function BookingManagePage() {
         <button
           type="button"
           className="ec-btn ec-btn-secondary mt-6 min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ec-brand"
-          onClick={() => setConfirmOpen(true)}
+          onClick={() => { setConfirmOpen(true); void refreshQuietly(); }}
         >
           {copy.bmCancelCta}
         </button>
@@ -345,6 +362,7 @@ export default function BookingManagePage() {
           tourTime={bookingDisplayTime(booking.displayPickupTime, booking.tourTime)}
           language={language}
           auth={{ kind: 'guest', manageToken }}
+          closed={!booking.canModify}
           returnFocusTo={() => dateChangeBtnRef.current}
           onClose={() => setDateChangeOpen(false)}
           onSaved={onDateChanged}

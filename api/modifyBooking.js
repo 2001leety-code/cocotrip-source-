@@ -35,8 +35,10 @@ import {
   currentDeployment,
 } from './_shared/booking-access.js';
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
+import { isClosedDay } from './_shared/closed-days.js';
 import { isCalendarDate, kstDatePlusDays } from './_shared/calendar-date.js';
 import { canMoveSeat, fetchOrderSlotBindingState, transferConfirmedSlot } from './_shared/slot-capacity.js';
+import { isTourDateClosed } from './_shared/tour-closure.js';
 import { sendBookingChangeEmail } from './_shared/booking-change-emails.js';
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
@@ -283,7 +285,7 @@ export default async function handler(req, res) {
       if (fresh.parentOrderID) return false;
       if (actor.type === 'guest') {
         if (!isGuestManagedBooking(fresh) || Number(fresh.manageTokenVersion || 0) !== actor.tokenVersion) return false;
-      } else if (!isMemberBooking(fresh, actor.email)) {
+      } else if (!isMemberBooking(fresh, actor)) {
         return false;
       }
       const now = new Date(nowMs);
@@ -362,12 +364,27 @@ export default async function handler(req, res) {
     if (newDate > kstDatePlusDays(Date.now(), 365)) {
       return send(res, 400, _err('The new date is too far ahead (max 365 days)', 'NEW_DATE_TOO_FAR'));
     }
+    // 핵심 코스가 쉬는 날로는 옮기지 않는다 — 새 예약과 같은 표(closed-days.js).
+    if (isClosedDay(productType, newDate)) {
+      return send(res, 409, _err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE'));
+    }
 
     // 좌석 근거 분류 — SSOT = paypal_order_snapshots/{orderID}.slotBooking (차터·나이트투어는 null 저장).
     const orderId = booking.orderID || bookingID;
     const bindingState = await fetchOrderSlotBindingState({ adminDb: db, orderId });
     if (!canMoveSeat(bindingState, productType)) {
       return send(res, 409, _err('This booking has no seat record we can move — please contact support.', 'SLOT_BINDING_MISSING'));
+    }
+    // 좌석 원장이 없는 투어도 운영자가 닫은 날로는 옮기지 않는다(원장이 있으면 transferConfirmedSlot 이 거래 안에서 본다).
+    if (bindingState.kind !== 'ok') {
+      let closed;
+      try {
+        closed = await isTourDateClosed(db, booking, newDate);
+      } catch (closureErr) {
+        console.error('[modifyBooking] operator closures unavailable → refused:', closureErr.message);
+        return send(res, 503, _err('Could not check that date. Please try again.', 'TOUR_DATE_CHECK_UNAVAILABLE'));
+      }
+      if (closed) return send(res, 409, _err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE'));
     }
 
     const isGuest = actor.type === 'guest';

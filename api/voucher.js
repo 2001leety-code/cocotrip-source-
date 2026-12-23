@@ -23,6 +23,7 @@ import { initAdminDb } from './_ai_core/firestoreAdmin.js';
 import { generateVoucherPDF } from './_generate-voucher.js';
 import { captureError } from './_shared/sentry.js';
 import { bookingGuestName } from './_shared/booking-contact.js';
+import { isMemberBooking } from './_shared/booking-access.js';
 import { verifyUserToken } from './_shared/user-auth.js';
 
 export const config = { maxDuration: 30 };
@@ -99,7 +100,7 @@ export default async function handler(req, res) {
   // 보안: 이메일 매칭 — booking 에는 두 필드(`userEmail`, `customerEmail`)가
   // 모두 저장됨 (booking-processor.js L97/L140). legacy 호환을 위해 둘 다 검사.
   const stored = String(booking.userEmail || booking.customerEmail || '').toLowerCase();
-  if (stored !== userEmail) {
+  if (stored !== userEmail && !isMemberBooking(booking, auth)) {
     return jsonErr(res, 403, 'Email mismatch', 'FORBIDDEN');
   }
 

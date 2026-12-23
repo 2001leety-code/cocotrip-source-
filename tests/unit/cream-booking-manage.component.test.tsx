@@ -118,7 +118,7 @@ describe.each([['on', true], ['off', false]] as const)('the flows, switch %s', (
 
   it('cancel: states the rate and the terms, cuts the reason at 500, sends once and stays open until the answer', async () => {
     let answer: (value: Reply) => void = () => {};
-    s.manageFetch.mockResolvedValueOnce(found()).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    s.manageFetch.mockResolvedValueOnce(found()).mockResolvedValueOnce(found()).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
     await openPage();
     const dialog = await openCancel();
     expect(dialog).toHaveTextContent(copy.bmConfirmBody.replace('{percent}', '100'));
@@ -136,17 +136,17 @@ describe.each([['on', true], ['off', false]] as const)('the flows, switch %s', (
     answer(reply(200, { ok: true }));
     expect(await screen.findByText(copy.bmResultCanceled)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-    expect(guestCalls(LOOKUP)).toHaveLength(1);
+    expect(guestCalls(LOOKUP)).toHaveLength(2); // 첫 조회 + 확인 창을 열 때의 최신 확인
   });
 
   it('cancel without a connection: "check again" asks for the booking only', async () => {
-    s.manageFetch.mockResolvedValueOnce(found()).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(found());
+    s.manageFetch.mockResolvedValueOnce(found()).mockResolvedValueOnce(found()).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(found());
     await openPage();
     fireEvent.click(within(await openCancel()).getByRole('button', { name: copy.bmConfirmCta }));
     fireEvent.click(await screen.findByRole('button', { name: copy.bmRetryLookup }));
     expect(await screen.findByText('CT-77')).toBeInTheDocument();
     expect(guestCalls(CANCEL)).toHaveLength(1);
-    expect(guestCalls(LOOKUP)).toHaveLength(2);
+    expect(guestCalls(LOOKUP)).toHaveLength(3);
   });
 
   it('tab: a member cancels only through the question, once, with the reason and the tier', async () => {

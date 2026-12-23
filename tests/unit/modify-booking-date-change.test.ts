@@ -134,6 +134,71 @@ describe('access', () => {
   });
 });
 
+describe('closed day (closed-days.js, 2026-12-23)', () => {
+  it('a DMZ booking cannot move to a Monday, another product can', async () => {
+    let monday = kstDatePlusDays(Date.now(), 40);
+    while (new Date(`${monday}T00:00:00Z`).getUTCDay() !== 1) monday = kstDatePlusDays(new Date(`${monday}T00:00:00Z`).getTime(), 1);
+    db = createFakeFirestore(tourDocs(member({ productType: 'charter_dmz' })));
+    const before = JSON.stringify(db.__dump());
+    const refused = await call(memberChange({ changes: { tourDate: monday } }), BEARER);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json).toMatchObject({ ok: false, code: 'DATE_UNAVAILABLE' });
+    expect(JSON.stringify(db.__dump())).toBe(before);
+    db = createFakeFirestore(tourDocs(member()));
+    expect((await call(memberChange({ changes: { tourDate: monday } }), BEARER)).statusCode).toBe(200);
+  });
+});
+
+// 좌석 원장이 없는 투어(나이트투어, 차터 코드로 파는 투어): 운영자가 달력에서 닫은 날로는 옮길 수도 없다.
+describe('a day the operator closed (tour_availability)', () => {
+  const head = (title: string) => `Tour: ${title} | 2 pax | EN driver | Phone: +82 | Pickup: Lobby`;
+  const noLedger = (over: Record<string, any>) => { db = createFakeFirestore({ [PATH]: member(over), [SNAP]: { slotBooking: null } }); };
+  const close = (tourId: string, status: string) => db.__set(`tour_availability/${tourId}/dates/${TO}`, { tourId, date: TO, status });
+
+  it.each<[string, Record<string, any>, string, string]>([
+    ['night tour, closed', { productType: 'tour_seoul_night' }, 'tour-seoul-night', 'blackout'],
+    ['night tour, sold out', { productType: 'tour-seoul-night', memo: head('Seoul Night Tour') }, 'tour-seoul-night', 'fully_booked'],
+    ['Nami tour (shares its product code with two others)', { productType: 'charter_seoul_suburb', memo: head('Nami Island & Chuncheon Tour') }, 'tour-nami-chuncheon', 'blackout'],
+  ])('%s → 409, nothing written', async (_label, over, tourId, status) => {
+    noLedger(over);
+    close(tourId, status);
+    const before = JSON.stringify(db.__dump());
+    const r = await call(memberChange(), BEARER);
+    expect(r.statusCode).toBe(409);
+    expect(r.json).toMatchObject({ ok: false, code: 'DATE_UNAVAILABLE' });
+    expect(JSON.stringify(db.__dump())).toBe(before);
+  });
+
+  it.each<[string, Record<string, any>, string, string]>([
+    ['the day is open', { productType: 'tour_seoul_night' }, 'tour-seoul-night', 'available'],
+    ['only the sister tour is closed', { productType: 'charter_seoul_suburb', memo: head('Danyang Nature Day Tour') }, 'tour-nami-chuncheon', 'blackout'],
+    ['a private charter, not the tour', { productType: 'charter_seoul_city', memo: 'Notes: Tour: Seoul City Full-Day Tour' }, 'tour-seoul-city', 'blackout'],
+  ])('%s → moved', async (_label, over, tourId, status) => {
+    noLedger(over);
+    close(tourId, status);
+    expect((await call(memberChange(), BEARER)).statusCode).toBe(200);
+  });
+
+  it('closures cannot be read → 503, nothing written', async () => {
+    noLedger({ productType: 'tour_seoul_night' });
+    const before = JSON.stringify(db.__dump());
+    const real = db.doc.bind(db);
+    db.doc = ((path: string) => (path.startsWith('tour_availability/') ? { get: async () => { throw new Error('down'); } } : real(path))) as typeof db.doc;
+    const r = await call(memberChange(), BEARER);
+    expect(r.statusCode).toBe(503);
+    expect(r.json.code).toBe('TOUR_DATE_CHECK_UNAVAILABLE');
+    expect(JSON.stringify(db.__dump())).toBe(before);
+  });
+
+  it('the title table matches the tour catalog', async () => {
+    const { TOURS } = await import('../../src/data/tours');
+    const { TOUR_ID_BY_EN_TITLE } = await import('../../api/_shared/tour-closure.js');
+    for (const [title, id] of Object.entries(TOUR_ID_BY_EN_TITLE)) {
+      expect(TOURS.find((t) => t.id === id)?.title.en).toBe(title);
+    }
+  });
+});
+
 describe('pre-guards (read stage) — zero writes', () => {
   const cases: Array<[string, () => void, () => Record<string, any>, number, string]> = [
     ['not CONFIRMED', () => db.__patch(PATH, { status: 'CANCELING' }), () => guestChange(), 409, 'INVALID_STATE'],

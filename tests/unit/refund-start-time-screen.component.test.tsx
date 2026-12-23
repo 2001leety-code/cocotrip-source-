@@ -6,7 +6,7 @@
  * 가짜 Firestore·가짜 환불 — 실제 PayPal·메일 없음.
  */
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../src/i18n/locales/en.json';
@@ -124,15 +124,40 @@ describe('/booking/manage — a 6 PM tour', () => {
     expect(refundSpy).not.toHaveBeenCalled();
   });
 
-  it('clicked after the deadline before the screen noticed: nothing is sent, the latest status is loaded', async () => {
+  it('clicked after the deadline before the screen noticed: the server refuses, nothing is refunded, the latest status is loaded', async () => {
     open('2027-01-14T17:59:00');
     fireEvent.click(await screen.findByRole('button', { name: copy.bmCancelCta }));
     const confirm = await screen.findByRole('button', { name: copy.bmConfirmCta });
     vi.setSystemTime(new Date('2027-01-14T18:00:01+09:00'));
     fireEvent.click(confirm);
     expect(await screen.findByText(copy.bmCancelConflict)).toBeTruthy();
-    expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/cancelBooking')).toHaveLength(0);
     expect(refundSpy).not.toHaveBeenCalled();
+    expect(db.__get(`bookings/${ID}`)).toMatchObject({ status: 'CONFIRMED' });
+  });
+
+  it('exactly 24 hours before: still open on the screen and at the server, one millisecond later it is not', async () => {
+    open('2027-01-14T18:00:00');
+    fireEvent.click(await screen.findByRole('button', { name: copy.bmCancelCta }));
+    const confirm = await screen.findByRole('button', { name: copy.bmConfirmCta });
+    expect((confirm as HTMLButtonElement).disabled).toBe(false);
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect((confirm as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(confirm);
+    expect(await screen.findByText(copy.bmResultCanceled)).toBeTruthy();
+    expect(refundSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('the date-change dialog left open past the deadline: the save button closes and says why', async () => {
+    open('2027-01-14T17:59:00');
+    fireEvent.click(await screen.findByRole('button', { name: en.bookingDateChange.bdcButton }));
+    const input = await screen.findByLabelText(en.bookingDateChange.bdcNew);
+    fireEvent.change(input, { target: { value: '2027-02-20' } });
+    const save = within(screen.getByRole('dialog')).getByRole('button', { name: en.bookingDateChange.bdcSubmit }) as HTMLButtonElement;
+    expect(save.disabled).toBe(false);
+    vi.setSystemTime(new Date('2027-01-14T18:00:01+09:00'));
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(save.disabled).toBe(true);
+    expect(screen.getByText(en.bookingDateChange.bdcErrWindowClosed)).toBeTruthy();
   });
 
   it('23 hours 59 minutes before: no buttons, the no-refund line instead', async () => {

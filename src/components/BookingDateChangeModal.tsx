@@ -44,6 +44,8 @@ interface Props {
   onSaved: (result: DateChangeResult) => void | Promise<void>;
   /** BOOKING_CHANGED(그 사이 예약이 바뀜) 때 "다시 불러오기" — 없으면 닫기만 한다. */
   onReload?: () => void;
+  /** 창을 열어 둔 사이 변경 기한이 지났다 — 단추를 닫고 까닭을 보여 준다. */
+  closed?: boolean;
   /**
    * 닫힌 뒤 초점을 돌려줄 요소(보통 이 모달을 연 버튼). DialogTrigger 없이 열기 때문에 Radix 기본 복귀가 없다 —
    * 주지 않으면 초점 복귀를 하지 않을 뿐 오류는 없다.
@@ -70,7 +72,7 @@ function errorText(copy: Copy, code: string): string {
 }
 
 export function BookingDateChangeModal({
-  bookingID, bookingRef, currentDate, tourTime, language, auth, onClose, onSaved, onReload, returnFocusTo,
+  bookingID, bookingRef, currentDate, tourTime, language, auth, onClose, onSaved, onReload, closed = false, returnFocusTo,
 }: Props) {
   const copy = translations[language].bookingDateChange;
   const [date, setDate] = useState('');
@@ -177,6 +179,7 @@ export function BookingDateChangeModal({
             <li>{copy.bdcNotePolicy}</li>
             <li>{copy.bdcNoteDeadline}</li>
           </ul>
+          {closed && !errorCode && <p role="alert" className="text-amber-300 text-xs">{copy.bdcErrWindowClosed}</p>}
           {errorCode && (
             <div role="alert" className="text-red-400 text-xs space-y-2">
               <p>⚠ {errorText(copy, errorCode)}</p>
@@ -193,7 +196,7 @@ export function BookingDateChangeModal({
           <button
             type="button"
             onClick={() => { void submit(); }}
-            disabled={unchanged || submitting}
+            disabled={unchanged || submitting || closed}
             className="flex-1 py-2.5 rounded-xl text-white text-sm font-bold disabled:opacity-40"
             style={{ background: 'linear-gradient(135deg, #7C5CFC, #EA537E)' }}
           >

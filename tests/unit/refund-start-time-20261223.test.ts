@@ -32,8 +32,8 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({
     collection: (name: string) => (name === 'bookings' ? {
       ...db.collection(name),
       doc: (id: string) => db.collection(name).doc(id),
-      where: (field: string) => { // 내 예약 목록 조회 두 가지(userEmail 정렬 · payerEmail)
-        const get = async () => ({ docs: field === 'userEmail' ? memberDocs.list : [] });
+      where: (field: string, _op: string, value: string) => { // 내 예약 목록 조회 세 가지(userEmail 정렬 · payerEmail · uid)
+        const get = async () => ({ docs: memberDocs.list.filter((d: any) => d.data()[field] === value) });
         return { orderBy: () => ({ limit: () => ({ get }) }), limit: () => ({ get }) };
       },
     } : db.collection(name)),
@@ -272,11 +272,8 @@ describe('날짜 변경 단추 = 서버가 실제로 받아 주는 예약만', (
 
 // Astra 2026-12-23 2차 꼭 1: 로그인 없이 결제하고 나중에 가입한 손님 — 목록에는 뜨지만 서버는 이 계정의 취소·변경을 거절한다.
 describe('로그인 없이 결제한 예약을 가입한 계정에서 볼 때', () => {
-  it.each<[string, any, string]>([
-    ['게스트 결제 = 확인 메일 링크', { userEmail: '', uid: null }, 'link'],
-    ['전화로 가입한 회원이 결제(링크가 없는 예약) = 문의', { userEmail: '', uid: 'phone-user' }, 'contact'],
-    ['다른 회원이 이 사람의 PayPal 로 결제 = 문의', { userEmail: 'someone-else@example.com' }, 'contact'],
-  ])('%s: 단추 없음, 서버 답과 같다', async (_name, over, contactNote) => {
+  it('확인 메일 링크 안내만, 단추 없음 — 서버 답과 같다', async () => {
+    const [over, contactNote] = [{ userEmail: '', uid: null }, 'link'];
     vi.setSystemTime(kst('2027-01-14T10:00:00'));
     const doc = base({ pickupTime: '18:00', ...over });
     db = createFakeFirestore({ [PATH]: doc });
@@ -287,6 +284,29 @@ describe('로그인 없이 결제한 예약을 가입한 계정에서 볼 때', 
     expect((await call(cancelHandler, 'POST', '/api/cancelBooking', { bookingID: ID, reason: 'x' })).status).toBe(403);
     vi.setSystemTime(kst('2027-01-14T18:01:00'));
     expect((await call(myBookingsHandler, 'GET', '/api/my-bookings')).json.data.bookings[0]).toMatchObject({ contactNote: '', windowClosesInMs: null });
+  });
+
+  it('전화로 가입한 회원이 다른 메일의 PayPal 로 결제: 회원 번호로 찾아 보이고, 변경·취소도 된다', async () => {
+    vi.setSystemTime(kst('2027-01-14T10:00:00'));
+    const doc = base({ pickupTime: '18:00', userEmail: '', uid: 'u1', payerEmail: 'spouse@example.com' });
+    db = createFakeFirestore({ [PATH]: doc });
+    memberDocs.list = [{ id: ID, data: () => doc }];
+    expect((await call(myBookingsHandler, 'GET', '/api/my-bookings')).json.data.bookings[0])
+      .toMatchObject({ canRefund: true, canModify: true, ownBooking: true, contactNote: '' });
+    expect((await call(modifyHandler, 'POST', '/api/modifyBooking', { bookingID: ID, changes: { memo: 'x' } })).status).toBe(200);
+    expect((await call(cancelHandler, 'POST', '/api/cancelBooking', { bookingID: ID, reason: 'x' })).status).toBe(200);
+  });
+
+  it('회원 번호가 다르거나 장바구니 자식이면 메일 없는 예약은 열리지 않는다', async () => {
+    vi.setSystemTime(kst('2027-01-14T10:00:00'));
+    for (const over of [{ uid: 'someone-else' }, { uid: 'u1', parentOrderID: 'CART-1' }]) {
+      const doc = base({ pickupTime: '18:00', userEmail: '', ...over });
+      db = createFakeFirestore({ [PATH]: doc });
+      memberDocs.list = [{ id: ID, data: () => doc }];
+      expect((await call(myBookingsHandler, 'GET', '/api/my-bookings')).json.data.bookings).toEqual([]);
+      expect((await call(cancelHandler, 'POST', '/api/cancelBooking', { bookingID: ID, reason: 'x' })).status).toBe(403);
+      expect(db.__get(PATH)).toMatchObject({ status: 'CONFIRMED' });
+    }
   });
 
   it.each<[string, any, any]>([

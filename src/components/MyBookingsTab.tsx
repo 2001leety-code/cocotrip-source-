@@ -15,7 +15,7 @@ import { authFetch, authDownload } from '@/lib/authFetch';
 import { toast } from 'sonner';
 import { BookingDateChangeModal } from '@/components/BookingDateChangeModal';
 import { bookingDisplayTime } from '@/lib/bookingDisplayTime';
-import { atDeadline, deadlinePassed, useDeadlineClock, withDeadline } from '@/lib/bookingDeadline';
+import { atDeadline, useDeadlineClock, useRefreshOnReturn, withDeadline } from '@/lib/bookingDeadline';
 import '@/styles/cream-booking-manage.css';
 
 interface Booking {
@@ -72,10 +72,9 @@ async function requestBookings(tier: string): Promise<BookingLoadResult> {
     // PR #418 IDOR fix: Authorization Bearer + verified email server-side.
     // body/query userEmail 더 이상 안 보냄.
     const qs = new URLSearchParams({ tier }).toString();
-    const requestedAt = Date.now();
     const res = await authFetch(`/api/my-bookings?${qs}`);
     const json = await res.json();
-    if (json.ok) return { bookings: ((json.data.bookings || []) as Booking[]).map((b) => withDeadline(b, requestedAt)), error: null };
+    if (json.ok) return { bookings: ((json.data.bookings || []) as Booking[]).map((b) => withDeadline(b, Date.now())), error: null };
     return { bookings: [], error: json.error || 'Failed to load bookings' };
   } catch (err) {
     return { bookings: [], error: err instanceof Error ? err.message : 'Network error' };
@@ -140,7 +139,10 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
     }
   }
 
+  // 조회가 겹치면 마지막에 시작한 것만 반영한다(늦게 온 옛 목록이 새 목록을 덮지 않게).
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
+    loadSeq.current += 1;
     setLoading(true);
     setError(null);
     const result = await requestBookings(tier);
@@ -148,6 +150,15 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
     else setBookings(result.bookings);
     setLoading(false);
   }, [tier]);
+
+  /** 로딩 화면 없이 목록만 새로 — 실패하면 지금 화면을 그대로 둔다(취소·변경은 서버가 다시 확인한다). */
+  const refreshQuietly = useCallback(async () => {
+    const seq = loadSeq.current + 1;
+    loadSeq.current = seq;
+    const result = await requestBookings(tier);
+    if (!result.error && loadSeq.current === seq) setBookings(result.bookings);
+  }, [tier]);
+  useRefreshOnReturn(() => { if (userEmail && !loading) void refreshQuietly(); });
 
   useEffect(() => {
     if (loading) return;
@@ -161,6 +172,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
   useEffect(() => {
     if (!automaticRequest) return;
     let cancelled = false;
+    loadSeq.current += 1;
     void requestBookings(automaticRequest.tier).then((result) => {
       if (cancelled) return;
       if (result.error) setError(result.error);
@@ -177,18 +189,20 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
   const [cancelReason, setCancelReason] = useState('');
   // 기한이 지나는 순간 단추·환불 약속을 닫는다(열어 둔 화면·열어 둔 확인 창 모두).
   const now = useDeadlineClock(bookings.map((b) => b.closesAt));
+  /** 열어 둔 창도 목록의 최신 예약으로 그린다(기한이 지났거나 다른 기기에서 바뀐 것 반영). */
+  const live = (target: Booking): Booking => atDeadline(bookings.find((b) => b.id === target.id) || target, now);
   const refundClosedText = i18n.mbDetailRefundClosed || 'Refund window has passed. See terms for our policy.';
 
   const handleCancel = (b: Booking) => {
     setCancelReason('');
     setCancelTarget(b);
+    void refreshQuietly(); // 환불을 약속하는 순간의 최신 상태로
   };
 
   const confirmCancel = async () => {
     const b = cancelTarget;
     if (!b) return;
     setCancelTarget(null);
-    if (deadlinePassed(b)) { toast.error(refundClosedText); await load(); return; }
     setCancelingId(b.id);
     try {
       // PR #418 IDOR fix: Authorization Bearer.
@@ -388,7 +402,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
 
       {detailTarget && (
         <BookingDetailModal
-          booking={atDeadline(detailTarget, now)}
+          booking={live(detailTarget)}
           language={language}
           userEmail={userEmail}
           onClose={() => setDetailTarget(null)}
@@ -407,7 +421,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
 
       {modifyTarget && (
         <ModifyModal
-          booking={modifyTarget}
+          booking={live(modifyTarget)}
           tier={tier}
           language={language}
           onClose={() => setModifyTarget(null)}
@@ -425,6 +439,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
           tourTime={bookingDisplayTime(dateChangeTarget.displayPickupTime)}
           language={language}
           auth={{ kind: 'member' }}
+          closed={!live(dateChangeTarget).canModify}
           returnFocusTo={() => cardModifyBtnRefs.current.get(dateChangeTarget.id) || null}
           onClose={() => setDateChangeTarget(null)}
           onReload={() => { pendingFocusIdRef.current = dateChangeTarget.id; setDateChangeTarget(null); void load(); }}
@@ -451,9 +466,9 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
               <span className="text-white font-bold text-sm font-mono">{cancelTarget.bookingRef}</span>
             </div>
             <p className="text-white/80 text-sm whitespace-pre-line leading-relaxed mb-4">
-              {deadlinePassed(cancelTarget, now)
-                ? refundClosedText
-                : i18n.mbCancelConfirm(cancelTarget.refundPercent, Math.round((cancelTarget.amountKRW * cancelTarget.refundPercent) / 100).toLocaleString('ko-KR'))}
+              {live(cancelTarget).canRefund
+                ? i18n.mbCancelConfirm(live(cancelTarget).refundPercent, Math.round((cancelTarget.amountKRW * live(cancelTarget).refundPercent) / 100).toLocaleString('ko-KR'))
+                : refundClosedText}
             </p>
             <label className="block text-white/50 text-xs mb-1.5">{i18n.mbCancelReasonPrompt}</label>
             <textarea
@@ -472,7 +487,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
               </button>
               <button
                 type="button"
-                disabled={deadlinePassed(cancelTarget, now)}
+                disabled={!live(cancelTarget).canRefund}
                 onClick={() => { void confirmCancel(); }}
                 className="flex-1 py-2.5 rounded-xl text-white text-sm font-bold disabled:opacity-40"
                 style={{ background: 'linear-gradient(135deg, #ef4444, #dc2626)' }}
@@ -559,14 +574,15 @@ function ModifyModal({ booking, tier, language, onClose, onSaved, onChangeDate }
           <Field label={i18n.modifyFieldDate}>
             <div className="flex items-center justify-between gap-2">
               <span className="text-white/85">{[booking.tourDate, bookingDisplayTime(booking.displayPickupTime)].filter(Boolean).join(' ')}</span>
-              {booking.canChangeDate !== false && (
+              {booking.canModify && booking.canChangeDate !== false && (
                 <button type="button" onClick={onChangeDate}
                   className="px-3 py-1.5 rounded-lg text-xs font-bold border border-[#B668FC]/50 text-white hover:bg-[#B668FC]/15">
                   {dc.bdcButton}
                 </button>
               )}
             </div>
-            {booking.canChangeDate === false && <p className="mt-1.5 text-xs text-white/60">{dc.bdcErrNoSeatRecord}</p>}
+            {!booking.canModify && <p className="mt-1.5 text-xs text-amber-300/80">{dc.bdcErrWindowClosed}</p>}
+            {booking.canModify && booking.canChangeDate === false && <p className="mt-1.5 text-xs text-white/60">{dc.bdcErrNoSeatRecord}</p>}
           </Field>
           {hasAirport && (
             <>
@@ -593,7 +609,7 @@ function ModifyModal({ booking, tier, language, onClose, onSaved, onChangeDate }
         </div>
         <div className="px-5 py-4 border-t border-white/5 flex gap-2">
           <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-white/10 text-white/60 text-sm">{i18n.modifyCancelBtn}</button>
-          <button onClick={handleSave} disabled={saving}
+          <button onClick={handleSave} disabled={saving || !booking.canModify}
             className="flex-1 py-2.5 rounded-xl text-white text-sm font-bold disabled:opacity-40"
             style={{ background: 'linear-gradient(135deg, #7C5CFC, #EA537E)' }}>
             {saving ? i18n.modifySaving : i18n.modifySaveBtn}

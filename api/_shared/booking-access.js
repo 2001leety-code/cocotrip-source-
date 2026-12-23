@@ -12,6 +12,8 @@ import { verifyUserToken } from './user-auth.js';
 import { verifyBookingManageToken } from './booking-manage-token.js';
 import { resolveIsSandbox } from './paypal.js';
 
+const normEmail = (v) => String(v || '').trim().toLowerCase();
+
 export const AUTH_REQUIRED_MESSAGE = 'Authentication required';
 const AUTH_REQUIRED = Object.freeze({ ok: false, status: 401, code: 'AUTH_REQUIRED', error: AUTH_REQUIRED_MESSAGE });
 
@@ -25,9 +27,26 @@ export function isGuestManagedBooking(b) {
   return !d.uid && !d.userEmail && Boolean(d.payerEmail) && !d.parentOrderID;
 }
 
-/** 회원 계정의 예약 = 로그인한 채 결제한 예약(userEmail). 결제자 메일(payerEmail)만 같은 것은 아니다 — 게스트 링크로 관리한다. */
-export function isMemberBooking(b, email) {
-  return String((b && b.userEmail) || '').toLowerCase() === String(email || '').toLowerCase();
+/**
+ * 회원 계정의 예약 = 로그인한 채 결제한 예약. 목록·취소·변경·바우처가 이 함수 하나를 쓴다.
+ * 예약한 계정의 메일(userEmail)이 있으면 그 메일이 주인이다(가입을 다시 해 uid 가 바뀐 손님도 그대로).
+ * 메일 없이 전화로 가입해 결제한 예약은 회원 번호(uid)가 주인이다. 결제자 메일(payerEmail)만 같은 것은 회원 예약이 아니다.
+ * 장바구니 자식은 여기로 오지 않는다(형제와 결제 하나를 함께 쓴다).
+ */
+export function isMemberBooking(b, { email, uid } = {}) {
+  const d = b || {};
+  const owner = normEmail(d.userEmail);
+  if (owner) return owner === normEmail(email);
+  return Boolean(d.uid) && d.uid === uid && !d.parentOrderID;
+}
+
+/**
+ * 결제자 메일(payerEmail)이 같아서 찾은 예약을 이 회원의 목록에 보여도 되는가 (2026-12-23).
+ * 다른 회원이 이 사람의 PayPal 로 결제한 예약에는 그 회원의 주소·항공편·메모가 있다 → 보이지 않는다.
+ * 보이는 것: 로그인 없이 결제한 예약, 그리고 같은 계정의 예약(전화로 가입해 결제한 뒤 메일을 연결한 회원 포함).
+ */
+export function payerMaySeeBooking(b, { email, uid } = {}) {
+  return isGuestManagedBooking(b) || isMemberBooking(b, { email, uid });
 }
 
 export function currentDeployment() {
@@ -86,7 +105,7 @@ export async function resolveBookingAccess({ req, body, bookingID, loadBooking }
     if (!auth.ok) return AUTH_REQUIRED;
     const booking = await loadBooking();
     if (!booking) return { ok: false, status: 404, code: 'NOT_FOUND', error: 'Booking not found' };
-    if (!isMemberBooking(booking, auth.email)) {
+    if (!isMemberBooking(booking, auth)) {
       return { ok: false, status: 403, code: 'FORBIDDEN', error: 'Not your booking' };
     }
     return { ok: true, actor: { type: 'member', email: auth.email, uid: auth.uid }, booking };

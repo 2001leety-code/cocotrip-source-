@@ -156,6 +156,66 @@ describe('MyBookingsTab — left open past the free-cancel deadline', () => {
   });
 });
 
+describe('MyBookingsTab — changed on another device while this list was open', () => {
+  const cancelButton = () => Array.from(document.querySelectorAll('button')).find((b) => b.className.includes('customer-booking-action') && (b.textContent || '').includes(i18n.mbCancelBtn));
+  const open = booking({ canRefund: true, refundPercent: 100, windowClosesInMs: 3_600_000 });
+  const moved = booking({ canRefund: false, canModify: false, tourDate: NEW });
+  async function show(second: any) {
+    let n = 0;
+    authFetchMock.mockImplementation(async (path: string) => {
+      if (!path.startsWith('/api/my-bookings')) throw new Error(`unexpected ${path}`);
+      n += 1;
+      if (n === 1) return list([open]);
+      if (second instanceof Error) throw second;
+      return list([second]);
+    });
+    render(<MemoryRouter><MyBookingsTab userEmail="m@example.com" language="en" /></MemoryRouter>);
+    await waitFor(() => expect(cancelButton()).toBeTruthy());
+  }
+
+  it('opening the cancel dialog reads the booking again: the old 100% promise is gone and it cannot be confirmed', async () => {
+    await show(moved);
+    fireEvent.click(cancelButton()!);
+    const confirm = screen.getByRole('button', { name: i18n.mbCancelModalConfirm }) as HTMLButtonElement;
+    await waitFor(() => expect(confirm.disabled).toBe(true));
+  });
+
+  it('the re-check fails: the dialog stays usable (the server decides)', async () => {
+    await show(new Error('offline'));
+    fireEvent.click(cancelButton()!);
+    await waitFor(() => expect(authFetchMock.mock.calls).toHaveLength(2));
+    expect((screen.getByRole('button', { name: i18n.mbCancelModalConfirm }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('coming back to the screen after a while refreshes the list by itself, but not on every glance', async () => {
+    await show(moved);
+    const clock = vi.spyOn(Date, 'now');
+    const at = new Date().getTime();
+    clock.mockReturnValue(at + 5_000);
+    window.dispatchEvent(new Event('focus'));
+    expect(authFetchMock.mock.calls).toHaveLength(1);
+    clock.mockReturnValue(at + 61_000);
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(cancelButton()).toBeUndefined());
+    expect(authFetchMock.mock.calls).toHaveLength(2);
+    clock.mockRestore();
+  });
+
+  it('the edit window opened before the deadline loses its date and save buttons after it', async () => {
+    authFetchMock.mockImplementation(async () => list([booking({ canRefund: true, refundPercent: 100, windowClosesInMs: 700 })]));
+    render(<MemoryRouter><MyBookingsTab userEmail="m@example.com" language="en" /></MemoryRouter>);
+    await waitFor(() => expect(cardModifyButton()).toBeTruthy());
+    fireEvent.click(cardModifyButton()!);
+    expect(await screen.findByRole('button', { name: dc.bdcButton })).toBeTruthy();
+    const save = screen.getByRole('button', { name: i18n.modifySaveBtn }) as HTMLButtonElement;
+    expect(save.disabled).toBe(false);
+    await waitFor(() => expect(save.disabled).toBe(true), { timeout: 3000 });
+    expect(screen.queryByRole('button', { name: dc.bdcButton })).toBeNull();
+    expect(screen.getByText(dc.bdcErrWindowClosed)).toBeTruthy();
+  });
+});
+
 describe('MyBookingsTab detail — Seoul Night Tour meeting point', () => {
   const HOTEL = 'Sample Hotel Myeongdong';
   async function openDetail(b: any, language: 'ko' | 'en') {
