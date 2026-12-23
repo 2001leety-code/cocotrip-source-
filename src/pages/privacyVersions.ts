@@ -32,6 +32,9 @@
  *    operator 2026-12-21) joined this same pending revision when the van opened with the new design (operator 2026-12-21: opening before
  *    7 days of notice, knowingly, like 2026-12-13). The date stays 2026-12-27 because VISIT_COUNT_START and the cookie notice
  *    already promise it; that row gets 6 days of notice.
+ *    2026-12-23: the WhatsApp user ID of guests who use a username (articles 1, 3, 6) joined this same pending revision
+ *    (operator 2026-12-23 "12월 27일부터 받기", knowingly: less than 7 days of notice). USERNAME_SENDERS_OPEN_DATE in
+ *    api/_shared/whatsapp-inbox.js is the same day, written out there; at the next change do not touch it.
  */
 import { PRIVACY_20261130 } from './privacy20261130';
 import { PRIVACY_20261217 } from './privacy20261217';
