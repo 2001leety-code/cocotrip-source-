@@ -9,7 +9,7 @@
 //   순두부찌개(해물, 달걀), 냉면(고기 육수)은 보통 방식으로는 맞지 않는다.
 // 할랄은 돼지고기 음식만 막는다(이전과 같다). 닭 요리는 할랄 식당이 있어 식당 고르기 단계에서 거른다.
 import { describeDietaryEvidence, evidenceStatusesInText } from './dietary-evidence-notes.js';
-import { arrivalStepsForGuide } from './arrival-default-steps.js';
+import { defaultArrivalSteps } from './arrival-default-steps.js';
 
 const MEAT_OR_BROTH_DISHES = ['kbbq', 'kfc', 'tteokbokki', 'samgyetang', 'naengmyeon', 'jokbal', 'sundubu'];
 
@@ -447,7 +447,7 @@ export function itineraryForGuest(plan, language = 'en', { publicCopy = false } 
   }
   // 도착 안내의 단계도 모델이 쓴다 → 정해진 안내로 바꾸고 표시를 남긴다(두 번 거쳐도, 번역한 뒤에도 그대로).
   if (out.arrival_guide?.steps?.length > 0 && !out.arrival_guide._self_healed) {
-    out.arrival_guide = { ...out.arrival_guide, steps: arrivalStepsForGuide(out.arrival_guide, language, out.arrival_guide.steps), _self_healed: true };
+    out.arrival_guide = { ...out.arrival_guide, steps: defaultArrivalSteps(out.arrival_guide.steps, language, { airport: out.arrival_guide.airport }), _self_healed: true };
   }
   if (out.accommodation && typeof out.accommodation === 'object') {
     out.accommodation = { ...out.accommodation };

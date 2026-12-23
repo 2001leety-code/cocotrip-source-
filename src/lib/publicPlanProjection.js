@@ -6,7 +6,7 @@
  *   추천 메뉴·추천 식당 묶음·식이 표시). 식이인지 알아맞히려 들면 새는 말과 지워지는 길이 번갈아 나왔다 → 아무것도 가리지 않는다.
  *   이동·시각·길 안내 칸은 전과 같다. 공항 도착 단계와 도시 이동 안내 문장만은 모델이 쓰므로, 일정에 저장된 칸으로 만든 정해진 글로 바꾼다. 손님 본인이 보는 화면은 이 함수를 거치지 않는다.
  */
-import { arrivalStepsForGuide } from '../../api/_shared/arrival-default-steps.js';
+import { defaultArrivalSteps } from '../../api/_shared/arrival-default-steps.js';
 import { canonicalCityDisplayName, resolveUiCityKey } from '../../api/_shared/cityResolver.js';
 import { hiddenEatingPlace, itineraryForGuest } from '../../api/_shared/diet-dishes.js';
 import { departureBreakfastNote, hasBreakfastNote, stripBreakfastNoteText } from './departureBreakfastNote.js';
@@ -316,9 +316,9 @@ export function projectPublicPlan(plan, options = {}) {
   if (Array.isArray(shown.days)) {
     itinerary.days = shown.days.map((day, index, all) => projectDay(day, language, terms, all[index - 1])).filter((day) => day !== undefined);
   }
-  // 도착 단계의 글도 모델이 쓴다 → 정해진 다섯 단계. 숙소까지 걸리는 시간은 저장된 이동 칸의 값을 그대로 쓴다.
+  // 도착 단계의 글도 모델이 쓴다 → 정해진 다섯 단계. 단계마다의 시간은 적지 않는다: 저장된 시간은 이동 칸(route_to_hotel)에 그대로 있다.
   if (Array.isArray(itinerary.arrival_guide?.steps) && itinerary.arrival_guide.steps.length > 0) {
-    itinerary.arrival_guide.steps = arrivalStepsForGuide(itinerary.arrival_guide, language);
+    itinerary.arrival_guide.steps = defaultArrivalSteps([], language, { airport: itinerary.arrival_guide.airport });
   }
   if (source.itinerary.tour_title) itinerary.tour_title = title;
   result.itinerary = itinerary;

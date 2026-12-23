@@ -184,7 +184,7 @@ export function planToMarkdown(
     out.push('');
     if (Array.isArray(ag.steps)) {
       for (const step of ag.steps) {
-        const stepLine = `${step.step ?? '?'}. **${escapeMd(step.title || '')}** (${dur(L, step.est_min)})`;
+        const stepLine = `${step.step ?? '?'}. **${escapeMd(step.title || '')}**${step.est_min == null ? '' : ` (${dur(L, step.est_min)})`}`;
         out.push(`- ${stepLine}`);
         if (step.description) out.push(`  - ${escapeMd(step.description)}`);
       }

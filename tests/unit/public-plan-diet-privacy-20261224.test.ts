@@ -73,11 +73,12 @@ describe('공유한 일정은 손님의 식이와 요청을 알려 주지 않는
     // 장소 이름·주소·이동·시각은 칸 하나도 바뀌지 않는다.
     expect(mosque).toEqual({ category: 'culture', name: 'Seoul Central Mosque', address: 'Halal Street 1', start_time: '14:00',
       transit_from_prev: { method: 'walk', est_min: 7, instruction: LEFT_TURN, step_by_step: [LEFT_TURN], steps_detail: [{ mode: 'walk', description: LEFT_TURN }] } });
-    // 도착 단계는 정해진 글이고, 숙소까지 걸리는 시간은 저장된 이동 칸(50분)과 같다.
+    // 도착 단계는 시간 없는 정해진 글이고, 숙소까지 걸리는 시간은 저장된 이동 칸(50분) 그대로다.
     const guide = out.itinerary.arrival_guide as { steps: { title: string; description: string; est_min: number }[] };
     expect(guide).toMatchObject({ airport: 'ICN', route_to_hotel: { method: 'taxi', est_min: 50 } });
     expect(guide.steps.map((s) => s.title)).toEqual(['Immigration & Baggage', 'Get Connected (SIM / Wi-Fi)', 'Get a T-money Card', 'Cash & Cards', 'Get to Your Hotel']);
-    expect(guide.steps[4]).toMatchObject({ est_min: 50, description: expect.stringContaining('AREX') });
+    expect(guide.steps[4].description).toContain('AREX');
+    expect(JSON.stringify(guide.steps)).not.toContain('est_min');
     expect(out.itinerary.departure_guide).toEqual({ airport: 'ICN', latest_leave_hotel: '09:00', tax_refund: { eligible: true } });
     expect(out.itinerary.days[1].intercity_transit).toEqual({ ...INTERCITY, instruction: 'Seoul → Busan, KTX' });
     expect(JSON.stringify(plan)).toBe(before);
@@ -115,10 +116,10 @@ describe('공유한 일정은 손님의 식이와 요청을 알려 주지 않는
     expect(title(['2027-01-03'])).toBe('서울 여행 (2027-01-03)');
   });
 
-  it('숙소까지 걸리는 시간을 모르면 0분이라고 적지 않는다', () => {
+  it('도착 단계마다 짐작한 시간은 적지 않고, 다른 공항에는 공항철도를 적지 않는다', () => {
     const plan = { itinerary: { arrival_guide: { airport: 'PUS', steps: [{ step: 1, title: PRIVATE }] }, days: [] } };
     const { steps } = (projectPublicPlan(plan, { language: 'ko' }) as unknown as { itinerary: { arrival_guide: { steps: Record<string, unknown>[] } } }).itinerary.arrival_guide;
-    expect(steps[4]).not.toHaveProperty('est_min');
+    for (const step of steps) expect(step).not.toHaveProperty('est_min');
     expect(steps[4].description).not.toContain('AREX');
   });
 
