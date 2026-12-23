@@ -114,7 +114,10 @@
         "ja": "朝鮮戦争時の臨時首都だった釜山の歴史。李承晩大統領執務室を復元。月曜休館。",
         "zh": "韩战时期釜山作为临时首都的历史。还原了李承晚总统的办公室。周一闭馆。"
       },
-      "local_tag": "korean_war | historical_residence"
+      "local_tag": "korean_war | historical_residence",
+      "closed_weekdays": [
+        1
+      ]
     },
     {
       "order": 5,

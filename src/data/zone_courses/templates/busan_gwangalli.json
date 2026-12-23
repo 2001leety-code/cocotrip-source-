@@ -81,10 +81,10 @@
       "entry_fee_krw": 0,
       "reservation_required": false,
       "tips_i18n": {
-        "ko": "현지인 피크닉 명소. 회 사다가 공원에서 먹기 가능.",
-        "en": "Local picnic spot. Buy sashimi nearby and eat at the park.",
-        "ja": "地元のピクニック名所。刺身を買って公園で食べられる。",
-        "zh": "当地野餐胜地。可买生鱼片在公园食用。"
+        "ko": "현지인 피크닉 명소. 바다와 광안대교를 보며 쉬기 좋습니다.",
+        "en": "Local picnic spot. A good place to rest with views of the sea and Gwangan Bridge.",
+        "ja": "地元のピクニック名所。海と広安大橋を眺めて休むのにぴったり。",
+        "zh": "当地野餐胜地。适合看海和广安大桥休息。"
       }
     },
     {

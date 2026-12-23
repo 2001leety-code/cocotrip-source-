@@ -18,7 +18,7 @@
  *   unverified 행은 dietaryEvidenceFor 가 null 이라 절대 적격이 아니다. 순수 모듈(I/O 없음).
  */
 import { findSelectedFoodRow } from '../_shared/food-name-match.js';
-import { foodRowOpenAt } from '../_shared/food-row-hours.js';
+import { foodRowOpenAt, withRowNotes } from '../_shared/food-row-hours.js';
 import { dietaryEvidenceFor, dietaryTagsOfRow, describeDietaryEvidence } from '../_shared/dietary-trust.js';
 import { isRowCityConsistent } from '../_shared/food-row-provenance.js';
 import { resolveUiCityKey } from '../_shared/cityResolver.js';
@@ -242,9 +242,9 @@ const REPLACED_REASON = {
  * 식이 근거는 행에서만(요청 식이 전부의 증거) — 모델·옛 stop 값을 신뢰하지 않는다.
  * @param {object} stop — in place
  * @param {object} row — 적격 판정된 DB 행
- * @param {{diets?: string[], language?: string}} [opts]
+ * @param {{diets?: string[], language?: string, when?: {date?: string|null, minute?: number|null}}} [opts]
  */
-export function applyFoodRowToStop(stop, row, { diets = [], language = 'en' } = {}) {
+export function applyFoodRowToStop(stop, row, { diets = [], language = 'en', when = {} } = {}) {
   const name = rowName(row);
   stop.name = name;
   stop.display_name = row.nameEn || name;
@@ -260,11 +260,15 @@ export function applyFoodRowToStop(stop, row, { diets = [], language = 'en' } = 
   stop.tip = evidence[0]
     ? describeDietaryEvidence(evidence[0].verification_status, language)
     : `Listed in our ${String(row.tag || 'restaurant')} database. Please confirm with the restaurant and check opening hours before visiting.`;
+  // 예약이 필요하거나 그 시각에 쉬는 집이면 손님에게 말한다.
+  stop.tip = withRowNotes(stop.tip, row, when, language);
+  if (row.reservation_required === true) stop.reservation_required = true;
   stop.personalization_reasoning = REPLACED_REASON[language] || REPLACED_REASON.en;
 }
 
-function applyRow(stop, row, diets, language) {
-  applyFoodRowToStop(stop, row, { diets, language });
+const whenOf = (entry) => ({ date: entry.day && entry.day.date, minute: entry.minute });
+function applyRow(entry, row, diets, language) {
+  applyFoodRowToStop(entry.stop, row, { diets, language, when: whenOf(entry) });
 }
 
 /**
@@ -317,7 +321,7 @@ export function normalizeRevisits(itinerary, ctx, { mode = 'replace' } = {}) {
       if (unused.length > 0 && mode === 'replace') {
         const pick = nearest(unused, anchor);
         const from = rowName(row);
-        applyRow(stop, pick, c.diets, language);
+        applyRow(entry, pick, c.diets, language);
         clearRevisit(stop);
         stop._replaced_for_revisit = from;
         finalRow = pick;
@@ -329,12 +333,13 @@ export function normalizeRevisits(itinerary, ctx, { mode = 'replace' } = {}) {
           if (stop.revisit !== true || stop.verified !== true) {
             stop.revisit = true;
             stop.verified = true;
+            stop.tip = withRowNotes(stop.tip, row, whenOf(entry), language);
             changes.push({ day: dayNo, action: 'mark', from: rowName(row), to: rowName(row) });
           }
         } else if (exhausted && todayFree.length > 0 && mode === 'replace') {
           const pick = nearest(todayFree, anchor);
           const from = rowName(row);
-          applyRow(stop, pick, c.diets, language);
+          applyRow(entry, pick, c.diets, language);
           stop.revisit = true;
           stop._replaced_for_revisit = from;
           finalRow = pick;

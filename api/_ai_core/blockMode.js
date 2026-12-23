@@ -50,7 +50,7 @@ import { recordGeminiUsage } from '../_shared/apiUsageRecorder.js';
 // 식이 신뢰 등급 SSOT (.claude/rules/dietary-safety.md). 태그만 보고 "인증" 판정 금지 —
 // unverified(naver_local/ai_curated) 행은 점수 경쟁 전에 후보에서 탈락시킨다.
 import { dietaryEvidenceFor, dietaryTagsOfRow, describeDietaryEvidence } from '../_shared/dietary-trust.js';
-import { foodRowOpenAt, servesLunchOnly } from '../_shared/food-row-hours.js';
+import { foodRowOpenAt, servesLunchOnly, withRowNotes } from '../_shared/food-row-hours.js';
 import { runDuplicateStopGate, runFinalItineraryValidation, tripTimesFrom } from './finalItineraryGate.js';
 import { normalizeRevisits } from './revisitPolicy.js';
 
@@ -1262,6 +1262,16 @@ export function matchFoodPlaceholder(placeholderStop, foodIndex, city, userDietP
 }
 
 /**
+ * 코스에 적힌 안내 글. 식당 칸의 글은 그 동네 음식 이름("돼지국밥 / 갈비")이라 할랄·비건·채식 손님에게는 쓰지 않는다 —
+ * 그 손님에게는 고른 식당의 근거 문구만 보인다(2026-12-23).
+ * @param {any} bs @param {string} language @param {string[]} dietCritical @returns {string}
+ */
+function courseTip(bs, language, dietCritical) {
+  if (bs.placeholder && dietCritical.length > 0) return '';
+  return (bs.tips_i18n && bs.tips_i18n[language]) || bs.tip || '';
+}
+
+/**
  * 매칭된 식당의 등급 증거를 손님 tip 으로 정직하게 옮긴다 (2026-08-24).
  *
  * 🔴 muslim_friendly 를 "할랄 인증" 처럼 적으면 안 된다. seed 블록 tip 은 등급을 모르므로
@@ -1459,6 +1469,8 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
       const offsetMin = Number(bs.start_time_offset_min) || 0;
       const startTime = addMinutesToHHMM(dayStart, offsetMin) || dayStart;
       const openAt = { _date: startDate ? offsetDate(startDate, dayNum - 1) : null, _minute: hhmmToMin(startTime) }; // 식당 쉬는 날·식사 시간 확인용
+      // 그날 쉬는 관광지는 넣지 않는다(코스에 쉬는 요일이 적힌 곳만). 안내에는 쉰다고 쓰면서 그날 보내지 않게(2026-12-23).
+      if (!foodRowOpenAt(bs, { date: openAt._date })) continue;
 
       // food placeholder 매칭
       let resolvedName = bs.name || '';
@@ -1471,6 +1483,7 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
       //   식이 근거는 등급이 실린 이 필드로만 말한다.
       let dietaryEvidence = null;
       let revisit = false;
+      let matchedRow = null;
       if (bs.placeholder && !resolvedName) {
         // 앵커 주입: placeholder 자체 좌표 없으면 직전 명소(landmark) 좌표를 넘겨 근접 매칭 활성화.
         const _phLat = Number(bs.lat);
@@ -1486,6 +1499,7 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
           resolvedCoord = stopCoord(matched) || resolvedCoord;
           verified = true;
           revisit = matched.revisit === true;
+          matchedRow = matched;
           if (resolvedName) { usedFoodNames.add(String(resolvedName).trim()); todayFoodNames.add(String(resolvedName).trim()); }
           // 매칭된 식당의 실제 dietary 태그(r.tag/r.dietary_tags)를 stop 에 전파 — seed 의
           // soft preferred_dietary 보다 매칭 식당의 검증된 속성이 정확.
@@ -1542,9 +1556,9 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
         stay_min: Number(bs.stay_min) || 0,
         entry_fee_krw: Number(bs.entry_fee_krw) || 0,
         entry_fee_note: bs.entry_fee_note || undefined,
-        reservation_required: !!bs.reservation_required,
+        reservation_required: !!bs.reservation_required || (matchedRow !== null && matchedRow.reservation_required === true),
         local_tag: bs.local_tag || '',
-        tip: appendDietaryEvidenceTip((bs.tips_i18n && bs.tips_i18n[language]) || bs.tip || '', dietaryEvidence, language),
+        tip: withRowNotes(appendDietaryEvidenceTip(courseTip(bs, language, dietCritical), dietaryEvidence, language), matchedRow, { date: openAt._date, minute: openAt._minute }, language),
         verified,
         dietary_tags: dietaryTags.length > 0 ? dietaryTags : undefined,
         // 등급 증거 (halal_certified / muslim_friendly / vegan_restaurant / vegan_options).
@@ -2169,6 +2183,8 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
       const offsetMin = Number(bs.start_time_offset_min) || 0;
       const startTime = addMinutesToHHMM(dayStart, offsetMin) || dayStart;
       const openAt = { _date: startDate ? offsetDate(startDate, dayNum - 1) : null, _minute: hhmmToMin(startTime) }; // 식당 쉬는 날·식사 시간 확인용
+      // 그날 쉬는 관광지는 넣지 않는다(코스에 쉬는 요일이 적힌 곳만). 안내에는 쉰다고 쓰면서 그날 보내지 않게(2026-12-23).
+      if (!foodRowOpenAt(bs, { date: openAt._date })) continue;
 
       let resolvedName = bs.name || '';
       let resolvedDisplay = (bs.name_i18n && bs.name_i18n[language]) || resolvedName;
@@ -2178,6 +2194,7 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
       let dietaryTags = Array.isArray(bs.preferred_dietary) ? bs.preferred_dietary.slice() : [];
       let dietaryEvidence = null; // 단도시와 동일 — 등급 증거는 verified 와 분리해 전파.
       let revisit = false;
+      let matchedRow = null;
 
       if (bs.placeholder && !resolvedName) {
         // 앵커 주입: placeholder 좌표 없으면 직전 명소 좌표로 근접 매칭 활성화 (단도시와 동일).
@@ -2194,6 +2211,7 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
           resolvedCoord = stopCoord(matched) || resolvedCoord;
           verified = true;
           revisit = matched.revisit === true;
+          matchedRow = matched;
           if (resolvedName) { usedFoodNames.add(String(resolvedName).trim()); todayFoodNames.add(String(resolvedName).trim()); }
           // SAFETY (단도시 L868 정합): 매칭 식당의 dietary 태그를 dietaryTagsOf(r.tag 문자열 +
           //   r.dietary_tags 배열 정규화)로 전파. 이전엔 matched.dietary_tags(배열)만 읽어
@@ -2245,9 +2263,9 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
         stay_min: Number(bs.stay_min) || 0,
         entry_fee_krw: Number(bs.entry_fee_krw) || 0,
         entry_fee_note: bs.entry_fee_note || undefined,
-        reservation_required: !!bs.reservation_required,
+        reservation_required: !!bs.reservation_required || (matchedRow !== null && matchedRow.reservation_required === true),
         local_tag: bs.local_tag || '',
-        tip: appendDietaryEvidenceTip((bs.tips_i18n && bs.tips_i18n[language]) || bs.tip || '', dietaryEvidence, language),
+        tip: withRowNotes(appendDietaryEvidenceTip(courseTip(bs, language, dietCritical), dietaryEvidence, language), matchedRow, { date: openAt._date, minute: openAt._minute }, language),
         verified,
         dietary_tags: dietaryTags.length > 0 ? dietaryTags : undefined,
         dietary_evidence: dietaryEvidence || undefined,
@@ -2455,10 +2473,13 @@ export function assertDietGuestFed(itinerary, userInput, foodIndex) {
   // 저장 직전과 같은 순서: 재방문 정리 → 끼니·식이 검사 → 중복 검사. 정리는 복사본에만 한다(원본은 뒤의 공용 단계가 정리한다).
   const copy = structuredClone(itinerary);
   const ctx = { foodIndex, dietary, avoidStopNames: userInput.revision?.avoidStopNames || [], language: userInput.language };
-  const { changes } = normalizeRevisits(copy, ctx, { mode: 'replace' });
-  // 중복을 피하느라 그 시각에 쉬는 집으로 바뀌었으면 이 코스는 그날 맞지 않는다.
-  const toClosed = changes.filter(({ action, to, day, stop }) => action === 'replace' && foodIndex.some((r) => (r.name || r.name_ko) === to
-    && !foodRowOpenAt(r, { date: copy.days?.find((d) => d.day === day)?.date, minute: hhmmToMin(stop?.start_time) })));
+  normalizeRevisits(copy, ctx, { mode: 'replace' });
+  // 정리한 뒤에 그 시각에 쉬는 집이 하나라도 남으면(바뀌었든 다시 가기로 했든) 이 코스는 그날 맞지 않는다.
+  const toClosed = (copy.days || []).flatMap((day) => (day.stops || []).filter((stop) => {
+    if (stop.category !== 'food') return false;
+    const rows = foodIndex.filter((r) => (r.name || r.name_ko) === stop.name);
+    return rows.length > 0 && rows.every((r) => !foodRowOpenAt(r, { date: day.date, minute: hhmmToMin(stop.start_time) }));
+  }));
   const repeats = runDuplicateStopGate(copy, ctx);
   const check = (plan) => runFinalItineraryValidation(plan, { language: userInput.language, dietary, foodIndex, tripTimes: tripTimesFrom(userInput) });
   let gate = check(copy);
@@ -2475,7 +2496,7 @@ export function assertDietGuestFed(itinerary, userInput, foodIndex) {
     gate = check(copy);
   }
   if (gate.ok && repeats.ok && toClosed.length === 0) return;
-  const why = gate.ok ? [...repeats.duplicates.map((d) => `${d.name} x${d.count}`), ...toClosed.map((c) => `${c.to} closed`)] : [gate.code, ...gate.requiredMealIssues, ...gate.zeroFoodDays.map((z) => z.message)];
+  const why = gate.ok ? [...repeats.duplicates.map((d) => `${d.name} x${d.count}`), ...toClosed.map((stop) => `${stop.name} closed`)] : [gate.code, ...gate.requiredMealIssues, ...gate.zeroFoodDays.map((z) => z.message)];
   const err = new Error(`Block-mode plan would fail the final diet check: ${why.slice(0, 3).join(' / ')}`);
   err.code = 'BLOCK_MODE_DIETARY_UNSATISFIED';
   err.statusCode = 422;

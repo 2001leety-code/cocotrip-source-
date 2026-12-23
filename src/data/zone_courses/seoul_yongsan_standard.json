@@ -66,7 +66,10 @@
       },
       "lat": 37.5383,
       "lng": 126.9994,
-      "start_time_offset_min": 75
+      "start_time_offset_min": 75,
+      "closed_weekdays": [
+        1
+      ]
     },
     {
       "order": 3,
@@ -146,7 +149,10 @@
         "ja": "米軍将校の家族が暮らした赤れんがの家々を公園として公開しています。9:00〜18:00（入場は17:30まで）、月曜休み。",
         "zh": "曾是美军军官家属居住的红砖住宅，现作为公园开放。09:00~18:00（17:30停止入场），周一闭园。"
       },
-      "local_tag": "red_brick_village | park"
+      "local_tag": "red_brick_village | park",
+      "closed_weekdays": [
+        1
+      ]
     },
     {
       "order": 6,

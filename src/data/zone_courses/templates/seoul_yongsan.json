@@ -47,7 +47,10 @@
         "en": "A museum showing both traditional Korean art and contemporary art. Closed on Mondays. Admission depends on the exhibition, so check before you go.",
         "ja": "韓国の古美術と現代美術をどちらも楽しめる美術館です。月曜休館。入場料は展示によって異なるので、行く前にご確認ください。",
         "zh": "可同时欣赏韩国古代美术与现代美术的美术馆。周一闭馆。门票因展览而异，请出发前确认。"
-      }
+      },
+      "closed_weekdays": [
+        1
+      ]
     },
     {
       "order": 2,

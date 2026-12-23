@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 // @ts-expect-error JS module
-import { isDietaryTrusted } from '../../api/_shared/dietary-trust.js';
+import { foodRowOpenAt } from '../../api/_shared/food-row-hours.js';
 import { normalizeRevisits } from '../../api/_ai_core/revisitPolicy.js';
 import { runDuplicateStopGate } from '../../api/_ai_core/finalItineraryGate.js';
 import { assertDietGuestFed, expandBlocksToItinerary, expandBlocksToItineraryMultiCity, matchFoodPlaceholder } from '../../api/_ai_core/blockMode.js';
@@ -148,6 +148,56 @@ describe('할랄·비건 하루 코스', () => {
     expect(() => assertDietGuestFed(out, { ...input, dietPrefs: ['Seafood'] }, foodIndex)).not.toThrow();
     const src = readFileSync(join(ROOT, 'api/_ai_core/blockMode.js'), 'utf-8');
     expect(src.match(/assertDietGuestFed\(blockOut\.itinerary, userInput, foodIndex\);/g)).toHaveLength(2);
+  });
+
+  it('쉬는 날 박물관은 그날 일정에 넣지 않는다 (안내에 쉰다고 적힌 곳)', () => {
+    const c = courses.find((x) => x.file === 'seoul_yongsan_standard.json')!;
+    const names = (date: string) => expand(c, 'halal', date).map((s) => s.name).join(' ');
+    expect(names('2027-03-04')).toMatch(/리움미술관.*장교숙소/); // 목요일
+    expect(names('2027-03-08')).not.toMatch(/리움미술관|장교숙소/); // 월요일
+    expect(names('2027-03-08')).toContain('서울중앙성원');
+    for (const x of courses.filter((y) => /halal|vegan/.test(String(y.dietary_options)))) for (const s of x.stops) {
+      if (/월요일은 쉽니다|월요일 휴관/.test(s.tips_i18n?.ko || '')) expect((s as { closed_weekdays?: number[] }).closed_weekdays, `${x.file} ${s.name}`).toEqual([1]);
+    }
+  });
+
+  it('점심과 저녁 사이에 쉬는 시간과 예약이 필요하다는 것을 지킨다 (AND유카페 15~17시)', () => {
+    const row = foodIndex.find((r: { name: string }) => r.name === 'AND유CAFE');
+    const at = (minute: number) => foodRowOpenAt(row, { date: '2027-03-04', minute });
+    expect([at(14 * 60 + 59), at(15 * 60), at(16 * 60 + 59), at(17 * 60), at(18 * 60 + 1)]).toEqual([true, false, false, true, false]);
+    const stop = expand(courses.find((c) => c.file === 'jeju_westcoast_greenday_standard.json')!, 'vegan').find((s) => s.name === 'AND유CAFE') as Stop & { reservation_required: boolean; tip: string };
+    expect(stop.reservation_required).toBe(true);
+    expect(stop.tip).toContain('needs a reservation');
+  });
+
+  it('바꿔 넣은 집이 예약이 필요하거나 그 시각에 쉬면 손님에게 말하고, 묶음 일정은 쉬는 집이 남으면 쓰지 않는다', () => {
+    const food = (name: string, start_time: string) => ({ ...foodIndex.find((r: { name: string }) => r.name === name), category: 'food', name, start_time, stay_min: 60, dietary_tags: ['vegan'] });
+    const days = [{ day: 1, city: 'jeju', date: '2027-03-04', stops: [food('비건테이블바람', '12:00'), food('비건테이블바람', '18:30')] }];
+    const itinerary = { days };
+    normalizeRevisits(itinerary, { foodIndex, dietary: ['vegan'], language: 'en' }, { mode: 'replace' });
+    normalizeRevisits(itinerary, { foodIndex, dietary: ['vegan'], language: 'en' }, { mode: 'markOnly' });
+    const dinner = days[0].stops[1] as unknown as { name: string; tip: string; reservation_required: boolean };
+    expect(dinner.name).not.toBe('비건테이블바람');
+    if (dinner.name === 'AND유CAFE') expect(dinner.reservation_required).toBe(true);
+    expect(dinner.tip.match(/may be closed at this time/g)).toHaveLength(1);
+    const input = { durationDays: 1, language: 'en', area: 'jeju', regions: ['jeju'], dietPrefs: ['vegan'], foodIndex, startDate: '2027-03-04' };
+    const revisit = { days: [days[0], { day: 2, city: 'jeju', date: '2027-03-07', stops: [food('비건테이블바람', '12:00'), food('AND유CAFE', '17:30')] }] };
+    expect(() => assertDietGuestFed(revisit, { ...input, durationDays: 2 }, foodIndex)).toThrowError(expect.objectContaining({ code: 'BLOCK_MODE_DIETARY_UNSATISFIED' }));
+  });
+
+  it('할랄·비건·채식 손님이 받는 식당 칸에는 코스의 동네 음식 이름(돼지국밥, 갈비)이 나오지 않는다', () => {
+    let seen = 0;
+    for (const diet of ['halal', 'vegan', 'vegetarian']) for (const c of courses.filter((x) => (x.dietary_options || []).includes(diet))) for (const language of ['ko', 'en', 'ja', 'zh']) {
+      let stops: (Stop & { tip: string })[];
+      try {
+        stops = expandBlocksToItinerary({ day_selections: [{ day: 1, block_id: c.id }] }, [c], { durationDays: 1, language, area: c.city, dietPrefs: [diet], foodIndex, startDate: '2027-03-04' }).days[0].stops;
+      } catch { continue; } // 채울 식당이 없으면 이 코스를 쓰지 않는다
+      for (const s of stops) {
+        seen += 1;
+        expect(s.tip.replace(/海豚/g, ''), `${c.file} ${diet} ${s.name}`).not.toMatch(/돼지|국밥|갈비|삼겹|한우|해산물|(^|\s)회(\s|$)|pork|gukbap|galbi|hanwoo|sashimi|seafood|豚|カルビ|刺身|海産|猪|排骨|海鲜|生鱼/i);
+      }
+    }
+    expect(seen).toBeGreaterThan(100);
   });
 
   it('안내 글이 못 먹는 음식이나 술집을 권하지 않는다', () => {
