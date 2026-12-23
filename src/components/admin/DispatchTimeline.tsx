@@ -58,7 +58,7 @@ function inferTimeRange({ productType = '', tourTime }: BookingDoc): { start: nu
   if (productType.startsWith('airport')) return { start: 9, end: 11 };
   if (productType.startsWith('kpop')) return { start: 18, end: 22 };
   if (productType.startsWith('ai_planner')) return { start: 9, end: 21 };
-  if (productType === 'charter_ski') return { start: 7, end: 19 };
+  if (['charter_ski', 'charter_yongpyong', 'charter_high1', 'charter_vivaldi'].includes(productType)) return { start: 7, end: 19 };
   if (productType.startsWith('charter')) return { start: 9, end: 18 };
   if (productType.startsWith('combo')) return { start: 8, end: 18 };
   return { start: 9, end: 18 };

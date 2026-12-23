@@ -207,11 +207,11 @@ export const CHARTER_BASE_PRICE = spec.charter_base_price;
 // AI 플래너 코스 자동 감지 함수
 // ────────────────────────────────────────
 const CHARTER_TOUR_KEYS_BY_REGION: Record<string, string[]> = {
-  seoul: ['seoul-city', 'seoul-suburb', 'dmz', 'gangwon', 'ski-resort'],
+  seoul: ['seoul-city', 'seoul-suburb', 'dmz', 'danyang-day', 'chuncheon-day', 'sokcho-day', 'gangneung-day', 'yongpyong-day', 'high1-day', 'vivaldi-day'],
   busan: ['busan-day'],
-  gyeongju: ['gyeongju-jeonju'],
-  jeonju: ['gyeongju-jeonju'],
-  gangneung: ['gangwon'],
+  gyeongju: ['gyeongju-day'],
+  jeonju: ['jeonju-day'],
+  gangneung: ['gangneung-day', 'sokcho-day'],
   jeju: [],
 };
 

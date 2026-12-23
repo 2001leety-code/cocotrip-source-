@@ -53,7 +53,8 @@ describe('place labels match the website', () => {
     expect(new Set(keys).size).toBe(keys.length);
     // SEL_GANGNAM 등 매트릭스 목적지까지 모두 DROPOFFS 에 있다.
     // 'gangneung-sokcho' = 2026-12-23 에 속초와 강릉으로 나누기 전 예약의 이름.
-    expect(keys.filter((k) => !DROPOFFS.includes(k))).toEqual(['gangneung-sokcho']);
+    // 'gangwon'·'ski-resort' = 2026-12-24 에 곳마다 나누기 전 당일 투어 예약의 이름.
+    expect(keys.filter((k) => !DROPOFFS.includes(k))).toEqual(['gangneung-sokcho', 'gangwon', 'ski-resort']);
   });
 
   it('keeps what the guest typed', () => {

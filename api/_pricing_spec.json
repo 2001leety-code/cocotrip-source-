@@ -460,7 +460,6 @@
       "vehiclePriceKRW": {
         "sprinter": 600000
       },
-      "vehiclePriceKRW_comment": "차종 고정 차량값(차종 배수 대신 씀). 2026-12-07 운영자: 서울 시내 8시간 스프린터 = 차량 ₩600,000. 가이드 ₩300,000/일은 선택(licensedGuide 옵션, charter-extras 가 더함). 다른 상품의 스프린터는 스타리아 ×2.0 그대로.",
       "spots": [
         "경복궁",
         "홍대",
@@ -528,54 +527,148 @@
         "판문점"
       ]
     },
-    "gangwon": {
-      "name_ko": "강원도 당일 투어 (춘천·강릉·속초)",
-      "name_en": "Gangwon Day Tour (Chuncheon, Gangneung, Sokcho)",
+    "danyang-day": {
+      "name_ko": "단양 당일 투어",
+      "name_en": "Danyang Day Tour",
+      "priceKRW": 480000,
+      "priceUSD": 356,
+      "hours": 11,
+      "spots": [
+        "단양",
+        "도담삼봉",
+        "만천하스카이워크",
+        "고수동굴",
+        "단양강 잔도"
+      ],
+      "keywords": [
+        "danyang",
+        "단양"
+      ]
+    },
+    "chuncheon-day": {
+      "name_ko": "춘천 당일 투어",
+      "name_en": "Chuncheon Day Tour",
       "priceKRW": 436800,
       "priceUSD": 324,
       "hours": 10,
       "spots": [
-        "춘천",
-        "강릉",
-        "속초",
-        "설악산",
-        "경포대",
-        "정동진"
+        "춘천"
       ],
       "keywords": [
         "chuncheon",
-        "춘천",
-        "gangneung",
-        "강릉",
+        "춘천"
+      ]
+    },
+    "sokcho-day": {
+      "name_ko": "속초·설악산 당일 투어",
+      "name_en": "Sokcho & Seoraksan Day Tour",
+      "priceKRW": 560000,
+      "priceUSD": 415,
+      "hours": 10,
+      "spots": [
+        "속초",
+        "설악산"
+      ],
+      "keywords": [
         "sokcho",
         "속초",
         "seoraksan",
         "설악산"
       ]
     },
-    "ski-resort": {
-      "name_ko": "스키 리조트 투어 (용평·알펜시아·하이원)",
-      "name_en": "Ski Resort Tour (Yongpyong, Alpensia, High1)",
-      "priceKRW": 416000,
-      "priceUSD": 308,
+    "gangneung-day": {
+      "name_ko": "강릉 당일 투어",
+      "name_en": "Gangneung Day Tour",
+      "priceKRW": 630000,
+      "priceUSD": 467,
+      "hours": 10,
+      "spots": [
+        "강릉",
+        "경포대",
+        "정동진"
+      ],
+      "keywords": [
+        "gangneung",
+        "강릉"
+      ]
+    },
+    "yongpyong-day": {
+      "name_ko": "용평·알펜시아 당일 투어 (평창)",
+      "name_en": "Yongpyong & Alpensia Day Tour (Pyeongchang)",
+      "priceKRW": 520000,
+      "priceUSD": 385,
       "hours": 10,
       "spots": [
         "용평",
         "알펜시아",
-        "하이원",
-        "비발디파크",
         "평창"
       ],
       "keywords": [
         "yongpyong",
         "용평",
         "alpensia",
-        "알펜시아",
-        "ski",
-        "스키",
+        "알펜시아"
+      ]
+    },
+    "high1-day": {
+      "name_ko": "하이원 당일 투어 (정선)",
+      "name_en": "High1 Resort Day Tour (Jeongseon)",
+      "priceKRW": 610000,
+      "priceUSD": 452,
+      "hours": 10,
+      "spots": [
+        "하이원"
+      ],
+      "keywords": [
         "high1",
-        "하이원",
-        "vivaldi"
+        "하이원"
+      ]
+    },
+    "vivaldi-day": {
+      "name_ko": "비발디파크 당일 투어 (홍천)",
+      "name_en": "Vivaldi Park Day Tour (Hongcheon)",
+      "priceKRW": 416000,
+      "priceUSD": 308,
+      "hours": 10,
+      "spots": [
+        "비발디파크"
+      ],
+      "keywords": [
+        "vivaldi",
+        "비발디"
+      ]
+    },
+    "gyeongju-day": {
+      "name_ko": "경주 당일 투어 (서울 출발)",
+      "name_en": "Gyeongju Day Tour from Seoul",
+      "priceKRW": 630000,
+      "priceUSD": 467,
+      "hours": 10,
+      "spots": [
+        "경주",
+        "불국사",
+        "석굴암"
+      ],
+      "keywords": [
+        "gyeongju",
+        "경주",
+        "bulguksa",
+        "불국사"
+      ]
+    },
+    "jeonju-day": {
+      "name_ko": "전주 당일 투어 (서울 출발)",
+      "name_en": "Jeonju Day Tour from Seoul",
+      "priceKRW": 600000,
+      "priceUSD": 444,
+      "hours": 10,
+      "spots": [
+        "전주한옥마을",
+        "전주"
+      ],
+      "keywords": [
+        "jeonju",
+        "전주"
       ]
     },
     "gyeongju-jeonju": {
@@ -591,14 +684,7 @@
         "전주한옥마을",
         "전주"
       ],
-      "keywords": [
-        "gyeongju",
-        "경주",
-        "bulguksa",
-        "불국사",
-        "jeonju",
-        "전주"
-      ]
+      "keywords": []
     },
     "busan-day": {
       "name_ko": "부산 당일 투어",
@@ -769,7 +855,7 @@
       },
       "combo_airport_gangwon": {
         "airport_key": "seoul-central",
-        "tour_key": "gangwon",
+        "tour_key": "chuncheon-day",
         "advertise_cities": [
           "seoul"
         ]

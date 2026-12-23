@@ -9,6 +9,7 @@ import { routeCoordsFromState } from '@/lib/charterRouteKm';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { MAX_CHARTER_DAYS, charterExtrasKrw, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
 import { normalizeDestinationToMatrixKey } from './destinationKeyMap';
+import { dayTourCardKey } from './dayTourCard';
 import type { WizardState } from './types';
 
 // 당일 투어 destinationKey → PayPal productType
@@ -16,9 +17,16 @@ const DAY_TOUR_PRODUCT_MAP: Record<string, string> = {
   'seoul-city':      'charter_seoul_city',
   'seoul-suburb':    'charter_seoul_suburb',
   'dmz':             'charter_dmz',
-  'gangwon':         'charter_gangwon',
-  'ski-resort':      'charter_ski',
-  'gyeongju-jeonju': 'charter_gyeongju',
+  'danyang-day':     'charter_danyang',
+  'chuncheon-day':   'charter_chuncheon',
+  'sokcho-day':      'charter_sokcho',
+  'gangneung-day':   'charter_gangneung',
+  'yongpyong-day':   'charter_yongpyong',
+  'high1-day':       'charter_high1',
+  'vivaldi-day':     'charter_vivaldi',
+  'gyeongju-day':    'charter_gyeongju_seoul',
+  'jeonju-day':      'charter_jeonju',
+  'gyeongju-jeonju': 'charter_gyeongju',   // 부산 출발만
   'busan-day':       'charter_busan',
 };
 
@@ -112,10 +120,12 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
     if (vehicle === 'bus') {
       return { productType: null, priceKRW: null, passengers: pax, payable: false, reason: 'Bus 별도 견적 (협의)' };
     }
+    // 2026-12-24: 카드가 있는 곳은 카드를 누르든 주소로 적든 카드 값이다. 카드가 없는 곳만 아래 거리 공식으로 간다.
+    const dest = dayTourCardKey(state);
     // 투어 시간제 즉시결제 (2026-06-02). VITE_FEATURE_TOUR_HOURLY(프론트) + FEATURE_TOUR_HOURLY(백엔드) 둘 다 ON.
     // 매트릭스 해석 가능한 목적지(km>0) + staria/staria_9/sprinter 만. 패키지(DAY_TOUR_PRODUCT_MAP, dmz 등)는 매트릭스 키가
     // 아니므로 아래 패키지 경로 유지(자동 fall-through). 가격 = calcTourQuote(캡틴프리미엄+쿠폰5%+VAT 포함) = backend SSOT (P311).
-    if (TOUR_HOURLY_ON && (vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter') && !DAY_TOUR_PRODUCT_MAP[state.destinationKey ?? '']) {
+    if (TOUR_HOURLY_ON && (vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter') && !dest) {
       const originKey = state.origin && state.origin !== 'CUSTOM' ? state.origin : null;
       const destKey = resolveDestMatrixKey(state);
       const km = originKey && destKey ? lookupMatrixKm(originKey, destKey) : null;
@@ -126,7 +136,6 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
         }
       }
     }
-    const dest = state.destinationKey;
     if (!dest || !DAY_TOUR_PRODUCT_MAP[dest] || !DAILY_TOUR_PRICES[dest]) {
       return { productType: null, priceKRW: null, passengers: pax, payable: false, reason: '패키지 미선택' };
     }

@@ -95,15 +95,16 @@ describe('calcTourQuote — 영수증 breakdown (오버타임 현장결제 제�
 });
 
 describe('resolveTourCheckoutKrw — 결제 게이트 (플래그 + matrix backend + client 불신, 오버타임 현장결제 제외)', () => {
-  const body = { originKey: 'SEL_METRO', destKey: 'CHUNCHEON', hours: 9, vehicle: 'staria' };
+  // 카드가 없는 곳만 거리 공식으로 센다. 카드가 있는 곳(춘천 …)은 day-tour-cards-20261224.test.ts 가 본다.
+  const body = { originKey: 'SEL_METRO', destKey: 'ANDONG', hours: 9, vehicle: 'staria' };
 
   it('플래그 OFF → null (현행 권역 고정가 유지, prod 기본)', () => {
     expect(resolveTourCheckoutKrw(SPEC, body, false)).toBeNull();
   });
 
-  it('플래그 ON + 춘천 85km → 영수증 총액 562,210 (staria 7인 캡틴 +33,000, 오버타임 현장결제 제외)', () => {
-    // 기본 405,000 + 캡틴 33,000 + 거리 100,000 = 538,000 → 쿠폰5% −26,900 → VAT10% +51,110 = 562,210
-    expect(resolveTourCheckoutKrw(SPEC, body, true)).toBe(562_210);
+  it('플래그 ON + 안동 270km → 영수증 총액 771,210 (staria 7인 캡틴 +33,000, 오버타임 현장결제 제외)', () => {
+    // 기본 405,000 + 캡틴 33,000 + 거리 300,000 = 738,000 → 쿠폰5% −36,900 → VAT10% +70,110 = 771,210
+    expect(resolveTourCheckoutKrw(SPEC, body, true)).toBe(771_210);
   });
 
   it('플래그 ON + 시내/matrix 미존재 → 거리추가 0 총액 457,710 (staria 7인 캡틴 +33,000)', () => {

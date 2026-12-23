@@ -25,6 +25,15 @@ const PRODUCTS = {
   charter_gangwon: n('강원 차터', 'Gangwon Charter', '江原チャーター', '江原包车'),
   charter_ski: n('스키 리조트 차터', 'Ski Resort Charter', 'スキーリゾートチャーター', '滑雪场包车'),
   charter_gyeongju: n('경주·전주 차터', 'Gyeongju · Jeonju Charter', '慶州・全州チャーター', '庆州·全州包车'),
+  charter_danyang: n('단양 차터', 'Danyang Charter', '丹陽チャーター', '丹阳包车'),
+  charter_chuncheon: n('춘천 차터', 'Chuncheon Charter', '春川チャーター', '春川包车'),
+  charter_sokcho: n('속초·설악산 차터', 'Sokcho · Seoraksan Charter', '束草・雪岳山チャーター', '束草·雪岳山包车'),
+  charter_gangneung: n('강릉 차터', 'Gangneung Charter', '江陵チャーター', '江陵包车'),
+  charter_yongpyong: n('용평·알펜시아 차터', 'Yongpyong · Alpensia Charter', '龍平・アルペンシアチャーター', '龙平·阿尔卑斯包车'),
+  charter_high1: n('하이원 차터', 'High1 Resort Charter', 'ハイワンリゾートチャーター', 'High1度假村包车'),
+  charter_vivaldi: n('비발디파크 차터', 'Vivaldi Park Charter', 'ビバルディパークチャーター', 'Vivaldi Park包车'),
+  charter_gyeongju_seoul: n('경주 차터 (서울 출발)', 'Gyeongju Charter (from Seoul)', '慶州チャーター（ソウル発）', '庆州包车（首尔出发）'),
+  charter_jeonju: n('전주 차터 (서울 출발)', 'Jeonju Charter (from Seoul)', '全州チャーター（ソウル発）', '全州包车（首尔出发）'),
   charter_busan: n('부산 데이 차터', 'Busan Day Charter', '釜山デイチャーター', '釜山一日包车'),
   kpop_shuttle_oneway: n('K-pop 셔틀 (편도)', 'K-pop Shuttle (One-way)', 'K-popシャトル(片道)', 'K-pop班车 (单程)'),
   kpop_shuttle_roundtrip: n('K-pop 셔틀 (왕복)', 'K-pop Shuttle (Round-trip)', 'K-popシャトル(往復)', 'K-pop班车 (往返)'),
@@ -53,15 +62,16 @@ const PREFIXES = [
 // 투어 6개는 상품 코드가 charter_* 라서 코드만 보면 단양·강화·남이섬이 모두 "서울 근교 차터"로 나간다.
 // memo 는 손님 브라우저가 보낸 글이라, 예약의 상품 코드가 그 투어의 코드(tours.ts TOUR_TO_PRODUCT_TYPE)와 같을 때만 믿는다
 // (싼 상품을 결제하고 memo 만 다른 투어로 바꿔 회사 바우처에 그 투어 이름이 찍히는 것을 막는다). code null = memo 제목을 안 씀.
-const t = (code, names) => ({ code, names });
+// 코드가 둘이면 앞이 지금 코드, 뒤는 2026-12-24 에 값을 나누기 전에 받은 예약의 코드다.
+const t = (code, names) => ({ codes: [].concat(code || []), names });
 const TOURS_BY_EN_TITLE = {
   'Seoul City Full-Day Tour': t('charter_seoul_city', n('서울 시티투어 (1일)', 'Seoul City Full-Day Tour', 'ソウル シティツアー（1日）', '首尔城市一日游')),
   'Seoul Night Tour': t('tour_seoul_night', PRODUCTS.tour_seoul_night),
-  'Danyang Nature Day Tour': t('charter_seoul_suburb', n('단양 자연 투어 (1일)', 'Danyang Nature Day Tour', '丹陽 自然ツアー（1日）', '丹阳自然一日游')),
+  'Danyang Nature Day Tour': t(['charter_danyang', 'charter_seoul_suburb'], n('단양 자연 투어 (1일)', 'Danyang Nature Day Tour', '丹陽 自然ツアー（1日）', '丹阳自然一日游')),
   'Incheon & Ganghwa Island Tour': t('charter_seoul_suburb', n('인천·강화도 투어 (1일)', 'Incheon & Ganghwa Island Tour', '仁川・江華島ツアー（1日）', '仁川·江华岛一日游')),
   'DMZ & Paju Day Tour': t('charter_dmz', n('DMZ 파주 투어 (1일)', 'DMZ & Paju Day Tour', 'DMZ・坡州 ツアー（1日）', 'DMZ非军事区·坡州一日游')),
   'Nami Island & Chuncheon Tour': t('charter_seoul_suburb', n('남이섬·춘천 투어 (1일)', 'Nami Island & Chuncheon Tour', 'ナミ島・春川 ツアー（1日）', '南怡岛·春川一日游')),
-  'Gyeongju History Day Tour': t('charter_gyeongju', n('경주 역사 투어 (1일)', 'Gyeongju History Day Tour', '慶州 歴史ツアー（1日）', '庆州历史一日游')),
+  'Gyeongju History Day Tour': t(['charter_gyeongju_seoul', 'charter_gyeongju'], n('경주 역사 투어 (1일)', 'Gyeongju History Day Tour', '慶州 歴史ツアー（1日）', '庆州历史一日游')),
   'Busan City Day Tour': t('charter_busan', n('부산 시티투어 (1일)', 'Busan City Day Tour', '釜山 シティツアー（1日）', '釜山城市一日游')),
   'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)': t(null, n('한국 멀티시티 3일 2박 (서울·경주·부산)', 'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)', '韓国マルチシティ 3日2泊（ソウル・慶州・釜山）', '韩国多城市三天两夜（首尔·庆州·釜山）')),
 };
@@ -79,7 +89,7 @@ function tourFromMemo(memo, code) {
   if (!tour || !/^\d{1,2} pax$/.test(parts[1] || '') || !/^(EN|JA|ZH|KO) driver$/.test(parts[2] || '')) return null;
   if (!Object.prototype.hasOwnProperty.call(TOURS_BY_EN_TITLE, tour[1])) return null;
   const entry = TOURS_BY_EN_TITLE[tour[1]];
-  return entry.code && entry.code === code ? entry.names : null;
+  return entry.codes.includes(code) ? entry.names : null;
 }
 
 /**

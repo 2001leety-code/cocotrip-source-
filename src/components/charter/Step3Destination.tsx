@@ -10,6 +10,7 @@ import { farRoadKm } from '../../../api/_shared/far-fare.js';
 import type { WizardState } from './types';
 import { getWizardI18n } from './wizard-i18n';
 import { normalizeDestinationToMatrixKey } from './destinationKeyMap';
+import { dayTourCardKey } from './dayTourCard';
 import { AddressAutocomplete, type AddressResult } from './AddressAutocomplete';
 import { charterWaypointsEnabled } from '@/lib/charterRouteKm';
 import { translations } from '@/i18n';
@@ -17,6 +18,7 @@ import {
   airportDestinationLabel,
   dayTourDestinationLabel,
   matrixDestinationLabel,
+  resolveDestinationKeyLabel,
 } from './destinationDisplayLabels';
 // 어느 출발지에서 어떤 카드가 보이는지 정하는 표(순수 파일 — 화면 파일은 부품만 내보낸다).
 import { AIRPORT_PRODUCT_ORIGIN, DAY_TOUR_ORIGINS, ICN_HIDDEN_AIRPORT_KEYS, dayTourVisibleForOrigin } from './destinationOrigins';
@@ -160,6 +162,9 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
   const cardListService = state.service === 'day_tour' || (state.service === 'airport_transfer' && !!state.origin);
   const staleCardKey = cardListService && !!pickedKey && !state.destinationCustom
     && !options.some(o => o.key === pickedKey) && !ownAirportProduct;
+  // 당일 투어는 적은 곳이 카드에 있으면 그 카드 값이다 → 카드 이름으로 알린다(단양처럼 거리표에 없는 곳도).
+  const typedTourCard = dayTourCardKey(state);
+  const matchedName = typedTourCard ? resolveDestinationKeyLabel(typedTourCard, language) : state.destinationCustomMatched;
   useEffect(() => {
     if (staleCardKey) patch({ destinationKey: undefined });
   }, [staleCardKey, patch]);
@@ -184,7 +189,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
                 destinationCustom: undefined, destinationCustomMatched: undefined,
                 // 권역 카드 선택 시 자유입력 좌표 reset.
                 destLat: undefined, destLng: undefined,
-                destAddress: undefined, destName: undefined, destCategory: undefined,
+                destAddress: undefined, destName: undefined, destCategory: undefined, destNameKo: undefined, destAddressKo: undefined,
               })}
               className={`charter-funnel-option min-h-[72px] rounded-xl border px-2.5 py-2.5 text-left transition-all sm:min-h-[92px] sm:rounded-2xl sm:p-4 ${
                 selected
@@ -211,7 +216,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
             if (!coord) {
               patch({
                 destLat: undefined, destLng: undefined,
-                destAddress: undefined, destName: undefined, destCategory: undefined,
+                destAddress: undefined, destName: undefined, destCategory: undefined, destNameKo: undefined, destAddressKo: undefined,
                 destinationKey: undefined, destinationCustom: undefined, destinationCustomMatched: undefined,
               });
               return;
@@ -229,16 +234,18 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
               destAddress: coord.address,
               destName: coord.name,
               destCategory: coord.category,
+              destNameKo: coord.originalName,
+              destAddressKo: coord.originalAddress,
             });
           }}
         />
         {/* 자동완성 매칭 시 — 권역 가격 적용 안내 */}
-        {confirmedDest && state.destinationCustomMatched && (
+        {confirmedDest && matchedName && (
           <p className="charter-funnel-note text-xs text-emerald-300">
-            ✓ {i18n.destCustomMatched(state.destinationCustomMatched)}
+            ✓ {i18n.destCustomMatched(matchedName)}
           </p>
         )}
-        {confirmedDest && !state.destinationCustomMatched && (
+        {confirmedDest && !matchedName && (
           <p className="charter-funnel-note text-xs text-amber-300">
             ⚠ {i18n.destCustomUnmatched}
           </p>

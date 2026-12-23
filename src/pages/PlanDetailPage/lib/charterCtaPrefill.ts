@@ -43,17 +43,15 @@ const REGION_TO_DESTINATION_KEY: Record<string, string> = {
   nami: 'seoul-suburb',
   // DMZ
   dmz: 'dmz',
-  // Gangwon
-  gangwon: 'gangwon',
-  gangneung: 'gangwon',
-  chuncheon: 'gangwon',
-  sokcho: 'gangwon',
-  // Ski resort
-  pyeongchang: 'ski-resort',
-  ski: 'ski-resort',
-  // Gyeongju / Jeonju
-  gyeongju: 'gyeongju-jeonju',
-  jeonju: 'gyeongju-jeonju',
+  // Gangwon: one card per place. 'gangwon' / 'ski' alone do not say which place, so the caller's fallback decides.
+  danyang: 'danyang-day',
+  gangneung: 'gangneung-day',
+  chuncheon: 'chuncheon-day',
+  sokcho: 'sokcho-day',
+  pyeongchang: 'yongpyong-day',
+  // Gyeongju / Jeonju from Seoul
+  gyeongju: 'gyeongju-day',
+  jeonju: 'jeonju-day',
   // Busan area
   busan: 'busan-day',
   yeosu: 'busan-day',
@@ -65,13 +63,13 @@ const REGION_TO_DESTINATION_KEY: Record<string, string> = {
 const FALLBACK_ORIGIN = 'SEL_METRO';
 
 /**
- * Origin that matches the bundle tour. The wizard shows `busan-day` only for Busan origins
+ * Origin that matches the bundle tour. The wizard shows `busan-day` and `gyeongju-jeonju` only for Busan origins
  * (components/charter/destinationOrigins.ts DAY_TOUR_ORIGINS), so a Seoul-origin link to it dead-ends
  * at step 3. One condition instead of a cross-feature import; update both when a Busan bundle is added.
  * tests/unit/charter-destination-options.component.test.tsx locks the two together.
  */
 function originForDestination(destinationKey: string | null | undefined): string {
-  return destinationKey === 'busan-day' ? 'BUS_METRO' : FALLBACK_ORIGIN;
+  return destinationKey === 'busan-day' || destinationKey === 'gyeongju-jeonju' ? 'BUS_METRO' : FALLBACK_ORIGIN;
 }
 
 // -- Region extraction --

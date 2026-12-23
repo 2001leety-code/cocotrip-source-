@@ -68,8 +68,15 @@ const CHARTER_MAP = {
   charter_seoul_city:   'seoul-city',
   charter_seoul_suburb: 'seoul-suburb',
   charter_dmz:          'dmz',
-  charter_gangwon:      'gangwon',
-  charter_ski:          'ski-resort',
+  charter_danyang:      'danyang-day',
+  charter_chuncheon:    'chuncheon-day',
+  charter_sokcho:       'sokcho-day',
+  charter_gangneung:    'gangneung-day',
+  charter_yongpyong:    'yongpyong-day',
+  charter_high1:        'high1-day',
+  charter_vivaldi:      'vivaldi-day',
+  charter_gyeongju_seoul: 'gyeongju-day',
+  charter_jeonju:       'jeonju-day',
   charter_gyeongju:     'gyeongju-jeonju',
   charter_busan:        'busan-day',
 };
@@ -84,7 +91,7 @@ const COMBO_PACKAGES_FALLBACK = {
   combo_airport_seoul:   { airport_key: 'seoul-central', tour_key: 'seoul-city' },
   combo_airport_nami:    { airport_key: 'seoul-central', tour_key: 'seoul-suburb' },
   combo_airport_dmz:     { airport_key: 'seoul-central', tour_key: 'dmz' },
-  combo_airport_gangwon: { airport_key: 'seoul-central', tour_key: 'gangwon' },
+  combo_airport_gangwon: { airport_key: 'seoul-central', tour_key: 'chuncheon-day' },
   combo_airport_busan:   { airport_key: 'seoul-central', tour_key: 'busan-day' },
 };
 const COMBO_DISCOUNT_PERCENT_FALLBACK = 10;

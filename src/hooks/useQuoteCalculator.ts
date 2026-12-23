@@ -30,6 +30,7 @@ import {
   normalizeDestinationToMatrixKey,
   getMatrixKeyAlternatives,
 } from '@/components/charter/destinationKeyMap';
+import { dayTourCardKey } from '@/components/charter/dayTourCard';
 import { resolveKm, resolveKmFromCoords } from '@/lib/calculatorDistance';
 import { calcSimpleByVehicle, tollEstimate } from '@/lib/calculator';
 import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, stopsStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
@@ -174,6 +175,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
   const excludes = ['meals', 'attractions', 'drinks', 'shopping'];
 
   const resolvedDest = tryResolveCustomDestination(state);
+  const tourCard = dayTourCardKey(state);
   let needsCustomQuote = false;
 
   // Bus/VIP는 즉시 needsCustomQuote — 결제 불가 신호.
@@ -239,9 +241,10 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
       }
     } else if (mode === 'day_tour') {
       // 1. 권역 정의 (DAILY_TOUR_PRICES) 우선
-      if (state.destinationKey && DAILY_TOUR_PRICES[state.destinationKey]) {
+      // 2026-12-24: 주소로 적어도 카드가 있는 곳이면 카드 값(dayTourCardKey — resolveProductType 과 같은 함수).
+      if (tourCard) {
         // 차종 고정값(서울 시내 스프린터 ₩600,000) 우선, 없으면 기본가 × 배수 — resolveProductType 와 같은 함수.
-        vehicleChargeKRW = dayTourVehicleKrw(state.destinationKey, vehicle, VEHICLE_MULTIPLIER[vehicle]) ?? 0;
+        vehicleChargeKRW = dayTourVehicleKrw(tourCard, vehicle, VEHICLE_MULTIPLIER[vehicle]) ?? 0;
         source = 'package';
         receiptIsPackage = true;
       } else if (state.origin && resolvedDest) {
@@ -401,8 +404,8 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
   const estimatedMealsKRW = showMeals ? pax * mealPerMeal * mealsCount * days : 0;
 
   let estimatedAttractionsKRW = 0;
-  if (showAttractions && state.destinationKey && DAILY_TOUR_PRICES[state.destinationKey]) {
-    const spots = DAILY_TOUR_PRICES[state.destinationKey].spots ?? [];
+  if (showAttractions && tourCard) {
+    const spots = DAILY_TOUR_PRICES[tourCard].spots ?? [];
     for (const spot of spots) {
       const fee = (ATTRACTION_FEES as unknown as Record<string, number>)[spot];
       if (typeof fee === 'number') estimatedAttractionsKRW += fee * pax;
@@ -461,7 +464,7 @@ function hasSpecOrMatrixPrice(state: WizardState): boolean {
   const vehicle = state.vehicle;
   if (!vehicle || isInquiryOnly(vehicle)) return false;
   if (state.service === 'airport_transfer' && state.destinationKey && AIRPORT_TRANSFER_PRICES[state.destinationKey]) return true;
-  if (state.service === 'day_tour' && state.destinationKey && DAILY_TOUR_PRICES[state.destinationKey]) return true;
+  if (dayTourCardKey(state)) return true;
   const origin = state.service === 'transfer' ? fareOriginKey(state) : state.origin;
   const dest = origin ? tryResolveCustomDestination(state) : null;
   return !!origin && !!dest && !!matrixLookup(origin, dest);

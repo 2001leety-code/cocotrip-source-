@@ -75,8 +75,9 @@ describe('charterUsdFromKrw — 서버 청구 공식과 동일한 순수 함수'
 
   it('이번 PlanDetail 일일 차터 상품만 할인 후 예상 USD 갱신 대상이다', () => {
     for (const productType of [
-      'charter_seoul_city', 'charter_seoul_suburb', 'charter_dmz', 'charter_gangwon',
-      'charter_ski', 'charter_gyeongju', 'charter_busan',
+      'charter_seoul_city', 'charter_seoul_suburb', 'charter_dmz', 'charter_gyeongju',
+      'charter_danyang', 'charter_chuncheon', 'charter_sokcho', 'charter_gangneung', 'charter_yongpyong',
+      'charter_high1', 'charter_vivaldi', 'charter_gyeongju_seoul', 'charter_jeonju', 'charter_busan',
     ]) {
       expect(isPlanDetailDailyCharterProduct(productType)).toBe(true);
     }
