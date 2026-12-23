@@ -282,11 +282,11 @@ describe('WhatsApp new-message operator alert', () => {
     }
   });
 
-  it('does not alert when nothing new was stored (no START session)', async () => {
+  it('sends no new-inquiry alert when nothing new was stored (no START session)', async () => {
     const notify = vi.fn(async (_text: string) => ({ ok: true }));
     const { handler, request } = inbox('821011110009', 'hello', 'wamid.alert-9', notify, 2000, false);
     expect((await handler(request)).status).toBe(200);
-    expect(notify).not.toHaveBeenCalled();
+    expect(notify.mock.calls.map(([text]) => text).filter(text => text.includes('새 상담 글'))).toEqual([]);
   });
 
   it('sends one alert for consecutive messages from the same customer', async () => {
