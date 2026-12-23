@@ -5,11 +5,15 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { keepCheckedFoodText } from '../../api/_ai_core/revisitPolicy.js';
+import { foodStopKeepsDiets, keepCheckedFoodText } from '../../api/_ai_core/revisitPolicy.js';
 import { pass3Enrich } from '../../api/_ai_core/threePassPipeline.js';
 import { describeDietaryEvidence } from '../../api/_shared/dietary-trust.js';
-import { recommendedForDiets, showsDishList } from '../../api/_shared/diet-dishes.js';
+import { stopForDiets } from '../../api/_shared/diet-dishes.js';
 import { projectPublicPlan } from '../../src/lib/publicPlanProjection.js';
+import { buildPlanHtml } from '../../api/pdf/generate.js';
+
+vi.mock('../../src/lib/firebase', () => ({ auth: { currentUser: null } }));
+const { planToMarkdown } = await import('../../src/pages/PlanDetailPage/lib/planToMarkdown');
 
 const INDEX = [
   { name: '합성국숫집', nameEn: 'Synthetic Noodles', city: 'seoul', tag: 'vegan', verification_status: 'vegan_options', address: '서울특별시 중구 세종대로 1', lat: 37.56, lng: 126.97 },
@@ -68,22 +72,58 @@ describe('새 일정 — 식당 글은 서버가 확인한 말만', () => {
   });
 });
 
-describe('이미 저장된 일정 — 추천 메뉴를 숨긴다', () => {
-  const plan = (input: object) => ({ planId: 'synthetic', input: { language: 'en', ...input }, itinerary: trip('합성국숫집', 'tip') });
-  it('공개 보기', () => {
-    expect(JSON.stringify(projectPublicPlan(plan({ dietaryRestrictions: ['Vegan'] })))).not.toContain('비빔국수');
-    expect(JSON.stringify(projectPublicPlan(plan({ dietary: ['Seafood'] })))).toContain('비빔국수');
+describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴다', () => {
+  const plan = (input: object, tip = '牛肉麺がおすすめ。') => ({ planId: 'synthetic', input: { language: 'ja', ...input }, itinerary: trip('합성국숫집', tip) }) as any;
+  const shown = {
+    '공개 보기': (p: any) => JSON.stringify(projectPublicPlan(p)),
+    '내보내기': (p: any) => planToMarkdown(p, { language: 'ja' }),
+    '서버 PDF': (p: any) => buildPlanHtml(p),
+  };
+  it.each(Object.entries(shown))('%s: 옛 비건 일정의 일본어 고기 추천이 나오지 않는다', (_name, render) => {
+    const guest = render(plan({ dietaryRestrictions: ['Vegan'] }));
+    expect(guest).toContain('합성국숫집');
+    expect(guest).not.toMatch(/牛肉|비빔국수|You love beef/);
+    expect(render(plan({ dietary: ['Seafood'] }))).toContain('牛肉');
   });
-  it('화면과 PDF 도 같은 함수로 가른다', () => {
-    expect(showsDishList(['Halal'])).toBe(false);
-    expect(showsDishList(['Seafood'])).toBe(true);
-    expect(showsDishList(undefined)).toBe(true);
-    for (const file of ['src/pages/PlanDetailPage/components/DayTimeline.tsx', 'src/pages/PlanDetailPage/pdfGenerator.ts']) {
-      expect(readFileSync(file, 'utf8'), file).toMatch(/showsDishList\(savedPlanDiets\(plan\??\.input\)\)/);
-    }
-    expect(readFileSync('src/pages/PlanDetailPage/components/StopCard.tsx', 'utf8')).toMatch(/showDishes && \(stop\.recommended_items/);
+
+  it('서버가 붙인 등급 문구와 재방문 안내는 남는다', () => {
+    const note = describeDietaryEvidence('vegan_options', 'ja');
+    const stop = { category: 'food', name: 'x', tip: `牛肉麺がおすすめ。 ${note} 再訪の案内`, tip_en: 'Try the beef.', description: 'beef', revisit_note: '再訪の案内' };
+    const before = structuredClone(stop);
+    expect(stopForDiets(stop, ['Vegan'], 'ja')).toEqual({ category: 'food', name: 'x', tip: `${note} 再訪の案内`, revisit_note: '再訪の案内' });
+    expect(stop).toEqual(before);
+    expect((stopForDiets(stop, ['Vegan'], 'en') as any).tip).toContain(describeDietaryEvidence('vegan_options', 'en'));
   });
-  it('할랄과 비건을 함께 고르면 고기 식당이 있는 할랄 묶음은 뺀다', () => {
-    expect(recommendedForDiets({ general: [1], halal: [2], vegan: [3] } as any, ['Halal', 'Vegan'])).toEqual({ vegan: [3] });
+
+  it('팁에 등급 문구가 없으면 "인증 아님"을 알리는 등급만 칸에서 읽는다', () => {
+    const stop = (status: string) => ({ category: 'food', tip: '豚肉が人気', dietary_evidence: [{ diet: 'halal', tag: 'halal', verification_status: status }] });
+    expect(stopForDiets(stop('muslim_friendly'), ['Halal'], 'en').tip).toBe(describeDietaryEvidence('muslim_friendly', 'en'));
+    expect(stopForDiets(stop('halal_certified'), ['Halal'], 'en')).not.toHaveProperty('tip');
   });
+
+  it('시장은 먹을거리 팁을 숨기고, 관광지 팁은 그대로다. 식이가 없는 손님은 모두 그대로다', () => {
+    const market = { category: 'market', tip: 'ユッケが名物' };
+    const palace = { category: 'culture', tip: '月曜休み', recommended_items: ['육회'] };
+    expect(stopForDiets(market, ['Vegetarian'], 'ja')).toEqual({ category: 'market' });
+    expect(stopForDiets(palace, ['Vegetarian'], 'ja')).toEqual({ category: 'culture', tip: '月曜休み' });
+    expect(stopForDiets(market, ['Seafood'], 'ja')).toBe(market);
+  });
+
+  it('화면과 브라우저 PDF 도 같은 문을 거친다', () => {
+    const timeline = readFileSync('src/pages/PlanDetailPage/components/DayTimeline.tsx', 'utf8');
+    expect(timeline.match(/stop=\{stopForDiets\(stop, diets, language\)\}/g)).toHaveLength(2);
+    const pdf = readFileSync('src/pages/PlanDetailPage/pdfGenerator.ts', 'utf8');
+    const at = pdf.indexOf('itineraryForDiets(plan.itinerary, savedPlanDiets(plan.input), lang)');
+    expect(at).toBeGreaterThan(0);
+    expect(at).toBeLessThan(pdf.indexOf('const it = plan.itinerary'));
+  });
+});
+
+it('일정 고치기: 식당에 붙은 식이 표시만으로는 통과하지 못한다', () => {
+  const ctx = { foodIndex: INDEX, dietary: ['Vegan'], city: 'seoul' };
+  expect(foodStopKeepsDiets({ category: 'food', name: '합성국숫집' }, ctx)).toBe(true);
+  expect(foodStopKeepsDiets({ category: 'food', name: '표시만있는집', dietary_tags: ['vegan'] }, ctx)).toBe(false);
+  expect(foodStopKeepsDiets({ category: 'food', name: '합성국숫집' }, { ...ctx, dietary: ['Halal', 'Vegan'] })).toBe(false);
+  expect(foodStopKeepsDiets({ category: 'food', name: '표시만있는집' }, { ...ctx, dietary: ['Seafood'] })).toBe(true);
+  expect(readFileSync('api/ai-planner-modify.js', 'utf8')).toContain('foodStopKeepsDiets(s, { foodIndex, dietary: dietPrefs, city: d.city || city })');
 });

@@ -15,7 +15,7 @@
 import { toast } from 'sonner';
 import { formatKRW } from './constants';
 import { normalizeRecommendedItem } from '@/types/plan';
-import { recommendedForDiets, savedPlanDiets, showsDishList } from '../../../api/_shared/diet-dishes.js';
+import { itineraryForDiets, savedPlanDiets } from '../../../api/_shared/diet-dishes.js';
 import { track as posthogTrack } from '@/lib/posthog';
 import { openBlobSafely } from '@/lib/openBlobSafely';
 import { formatBudgetDay } from './lib/budgetDayLabel';
@@ -449,6 +449,9 @@ export async function generatePDF(
     });
     return;
   }
+
+  // 할랄·비건·채식 손님: 확인하지 않은 식당 글과 목록을 먼저 뺀다(아래 글자 정리가 등급 문구를 바꾸기 전에).
+  plan = { ...plan, itinerary: itineraryForDiets(plan.itinerary, savedPlanDiets(plan.input), lang) };
 
   // 다국어 concat sanitization — 백엔드 누락 시 display-time 안전망.
   // 사용자 PDF 보고: "Pig Co... 강남 돼지상회 ... 明洞..." 같은 3+ language 누수.
@@ -1097,7 +1100,7 @@ export async function generatePDF(
         ${stop.naverMapUrl ? `<p style="font-size:10px;margin:3px 0 0;"><a href="${stop.naverMapUrl}" style="color:${C.accent};text-decoration:underline;">${L.openNaverMap}</a></p>` : ''}
         ${(stop.tip || stop.tip_en) ? `<p style="font-size:10px;color:${C.sub};margin:4px 0 0;font-style:italic;">${L.tip}: ${stop.tip || stop.tip_en}</p>` : ''}
         ${stop.reservation_required ? `<p style="font-size:10px;color:#f97316;margin:4px 0 0;">${L.reservation}${stop.reservation_phone ? ` \u00B7 ${stop.reservation_phone}` : ''}</p>` : ''}
-        ${stop.recommended_items?.length && showsDishList(savedPlanDiets(plan.input)) ? (() => {
+        ${stop.recommended_items?.length ? (() => {
           const parts = stop.recommended_items
             .map((raw: unknown) => normalizeRecommendedItem(raw))
             .filter((item) => !!item.name)
@@ -1195,7 +1198,7 @@ export async function generatePDF(
   // \uBB34\uC2AC\uB9BC/\uBE44\uAC74 \uC678\uAD6D\uC778 visitor PDF \uC5D0 \uC2DD\uC774\uC81C\uD55C \uC2DD\uB2F9 \uC815\uBCF4 0\uAC74 \uC704\uD5D8 \uC81C\uAC70.
   // buildRecommendedRestaurantsSection \uC740 itinerary.recommended_restaurants \uAC00 \uC5C6\uC73C\uBA74 '' \uBC18\uD658.
   const recRestHtml = buildRecommendedRestaurantsSection(
-    { recommended_restaurants: recommendedForDiets((it as unknown as Record<string, unknown>).recommended_restaurants, savedPlanDiets(plan.input)) },
+    it as unknown as Record<string, unknown>,
     lang,
     uiDict,
     C,

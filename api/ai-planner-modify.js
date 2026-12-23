@@ -39,7 +39,7 @@ import { stripDepartureMealExemptionIfMealAdded } from '../src/lib/departureMeal
 import { validatePatternStructure, arrivalRestDayCityKey, mealWindowsFromRequest } from './_ai_core/responseValidator.js';
 import { arrivalRestDayInfo, resolveTourEndTime } from './_ai_core/constants.js';
 import { savedPlanDiets } from './_shared/diet-dishes.js';
-import { normalizeRevisits, applyRevisitNotes, clearReplacedLegs, applyFoodRowToStop, safetyDiets, keepCheckedFoodText } from './_ai_core/revisitPolicy.js';
+import { normalizeRevisits, applyRevisitNotes, clearReplacedLegs, applyFoodRowToStop, safetyDiets, keepCheckedFoodText, foodStopKeepsDiets } from './_ai_core/revisitPolicy.js';
 import { runDuplicateStopGate } from './_ai_core/finalItineraryGate.js';
 
 export const maxDuration = 30;
@@ -809,8 +809,10 @@ export default async function handler(req, res) {
       clearReplacedLegs(itinerary, changes);
       // SAFETY (2026-12-23): 저장 직전 마지막 확인 — 이번 수정으로 새로 들어온 식당은 모두 손님의 식이 제한을 지켜야 한다.
       const before = new Set(JSON.parse(originalDaysJson).flatMap((d) => (d.stops || []).filter((s) => s.category === 'food').map((s) => s.name)));
-      const unsafe = itinerary.days.flatMap((d) => (d.stops || []).filter((s) => s.category === 'food' && !before.has(s.name)))
-        .map((s) => checkDietary(s, dietPrefs)).find((r) => !r.ok);
+      //   식당에 붙은 식이 표시만으로는 통과시키지 않는다 — 새 일정과 같이 식당 DB 의 근거가 있어야 한다.
+      const unsafe = itinerary.days.flatMap((d) => (d.stops || []).filter((s) => s.category === 'food' && !before.has(s.name))
+        .map((s) => (foodStopKeepsDiets(s, { foodIndex, dietary: dietPrefs, city: d.city || city }) ? checkDietary(s, dietPrefs) : { ok: false, missing: safetyDiets(dietPrefs).join(', ') })))
+        .find((r) => !r.ok);
       if (unsafe) {
         try { itinerary.days = JSON.parse(originalDaysJson); } catch {}
         res.writeHead(422, JSON_CORS);

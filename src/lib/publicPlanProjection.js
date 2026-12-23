@@ -5,7 +5,7 @@
 import { departureBreakfastNote, hasBreakfastNote, stripBreakfastNoteText } from './departureBreakfastNote.js';
 import { departureMealNote, hasDepartureMealNote, stripDepartureMealNoteText } from './departureMealNote.js';
 import { arrivalRestNote, hasArrivalRestNote, stripArrivalRestText } from './arrivalRestNote.js';
-import { recommendedForDiets, savedPlanDiets, showsDishList } from '../../api/_shared/diet-dishes.js';
+import { itineraryForDiets, savedPlanDiets } from '../../api/_shared/diet-dishes.js';
 import { revisitNote, stripRevisitNote } from './revisitNote.js';
 import { strictHHMMToMin, REST_DAY_LATE_ARRIVAL_MIN } from './arrivalRestRules.js';
 
@@ -273,7 +273,9 @@ export function projectPublicPlan(plan, options = {}) {
     }
   }
   if (!isRecord(source.itinerary)) return result;
-  const itinerary = project(source.itinerary, {
+  // 식이는 공개 결과에 싣지 않으므로 화면은 식이를 알 수 없다 — 식이 손님에게 안 맞는 식당 글과 목록을 여기서 미리 뺀다.
+  const shown = itineraryForDiets(source.itinerary, savedPlanDiets(source.input), language);
+  const itinerary = project(shown, {
     tour_title: S, t_money_recommended_load: N, _truncated_days: N, _streaming_skeleton: B,
     daily_budget_summary: [{ day: N, transport_krw: N, entry_fees_krw: N, meals_krw: N,
       total_krw: N, food_krw: N, transit_krw: N, entry_krw: N, activities_krw: N, shopping_estimate_krw: N }],
@@ -289,13 +291,10 @@ export function projectPublicPlan(plan, options = {}) {
       last_minute_shopping: S,
     },
   }, terms);
-  const diets = savedPlanDiets(source.input);
-  if (Array.isArray(source.itinerary.days)) {
-    itinerary.days = source.itinerary.days.map((day) => projectDay(day, language, terms)).filter((day) => day !== undefined);
-    if (!showsDishList(diets)) itinerary.days.forEach((day) => (day.stops || []).forEach((stop) => { delete stop.recommended_items; }));
+  if (Array.isArray(shown.days)) {
+    itinerary.days = shown.days.map((day) => projectDay(day, language, terms)).filter((day) => day !== undefined);
   }
-  // 식이는 공개 결과에 싣지 않으므로, 식이 손님의 일반 식당 목록(과 위 추천 메뉴)은 여기서 미리 뺀다(화면은 식이를 알 수 없다).
-  const restaurants = recommendedForDiets(source.itinerary.recommended_restaurants, diets);
+  const restaurants = shown.recommended_restaurants;
   if (Array.isArray(restaurants)) itinerary.recommended_restaurants = project(restaurants, [restaurantSchema], terms);
   else if (isRecord(restaurants)) itinerary.recommended_restaurants = project(restaurants,
     { general: [restaurantSchema], vegan: [restaurantSchema], halal: [restaurantSchema] }, terms);

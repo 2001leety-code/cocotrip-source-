@@ -33,6 +33,26 @@ describe('새 일정 — 식이 손님은 자기 식이 묶음만', () => {
   });
 });
 
+describe('할랄과 채식을 함께 고른 손님 — 같은 식당이 두 조건을 모두 지켜야 한다', () => {
+  const BOTH = row('Synthetic Both', 'vegan', { dietary_tags: ['halal', 'vegan'] });
+  it.each([[['Halal', 'Vegan']], [['Vegetarian', 'Halal']]])('%j: 한쪽만 확인된 식당은 새 목록에 없다', (diets) => {
+    expect(names(pickRecommendedRestaurantsByStyle(INDEX, TRIP, 'seoul', diets))).toEqual({ vegan: [] });
+    const recs: any = pickRecommendedRestaurantsByStyle([...INDEX, BOTH], TRIP, 'seoul', diets);
+    expect(names(recs)).toEqual({ vegan: ['Synthetic Both'] });
+    expect(names(recommendedForDiets(recs, diets))).toEqual({ vegan: ['Synthetic Both'] });
+    expect(names(pickRecommendedRestaurantsByStyle([...INDEX, BOTH], TRIP, 'seoul', diets, ['Seoul', 'Busan'] as any))).toEqual({ vegan: ['Synthetic Both'] });
+  });
+  it.each([
+    [{ general: [1], halal: [{ name: 'Synthetic Halal BBQ' }] }],
+    [{ general: [1], halal: [{ name: 'Synthetic Halal BBQ' }], vegan: [{ name: 'Synthetic Vegan' }] }],
+  ])('두 조건을 확인한 표시가 없는 옛 목록은 비우고 "아직 없습니다"를 남긴다', (recs) => {
+    expect(recommendedForDiets(recs as any, ['Halal', 'Vegetarian'])).toEqual({ vegan: [] });
+  });
+  it('채식만 고른 옛 일정에 남은 할랄 묶음도 고기 식당이 있어 뺀다', () => {
+    expect(recommendedForDiets({ general: [1], halal: [2] } as any, ['Vegetarian'])).toEqual({ vegan: [] });
+  });
+});
+
 describe('이미 저장된 일정 — 보여 줄 때 일반 목록을 뺀다', () => {
   const saved = (input: object, recs: unknown = { general: [row('Synthetic BBQ', 'general')], vegan: [row('Synthetic Vegan', 'vegan')] }) => ({ planId: 'synthetic', input: { language: 'en', ...input }, itinerary: { tour_title: 'Synthetic', days: [], recommended_restaurants: recs } }) as any;
   it.each([[{ dietary: ['Vegan'] }], [{ dietary: ['Street'], dietaryRestrictions: ['Vegetarian'] }], [{ allergies: ['Halal'] }]])('%j: 공개 보기와 내보내기에 고깃집이 없다', (input) => {
@@ -48,11 +68,12 @@ describe('이미 저장된 일정 — 보여 줄 때 일반 목록을 뺀다', (
     expect(recommendedForDiets(plan.itinerary.recommended_restaurants, savedPlanDiets(plan.input))).toBe(plan.itinerary.recommended_restaurants);
   });
   it('옛 한 줄 목록도 일반 식당이라 뺀다', () => {
-    expect(recommendedForDiets([row('Synthetic BBQ', 'general')], ['Vegan'])).toEqual({});
+    expect(recommendedForDiets([row('Synthetic BBQ', 'general')], ['Vegan'])).toEqual({ vegan: [] });
   });
   it('화면·브라우저 PDF·서버 PDF 도 같은 함수를 거친다', () => {
-    for (const file of ['src/pages/PlanDetailPage/index.tsx', 'src/pages/PlanDetailPage/pdfGenerator.ts', 'api/pdf/generate.js']) {
-      expect(readFileSync(file, 'utf8'), file).toMatch(/recommendedForDiets\([^\n]*recommended_restaurants, savedPlanDiets\(plan\.input\)\)/);
+    expect(readFileSync('src/pages/PlanDetailPage/index.tsx', 'utf8')).toMatch(/recommendedForDiets\([^\n]*recommended_restaurants, savedPlanDiets\(plan\.input\)\)/);
+    for (const file of ['src/pages/PlanDetailPage/pdfGenerator.ts', 'api/pdf/generate.js', 'src/pages/PlanDetailPage/lib/planToMarkdown.ts']) {
+      expect(readFileSync(file, 'utf8'), file).toMatch(/itineraryForDiets\(plan\.itinerary[^\n]*savedPlanDiets\(plan\.input\)/);
     }
   });
 });

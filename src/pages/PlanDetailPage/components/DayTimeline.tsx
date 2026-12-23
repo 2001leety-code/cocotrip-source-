@@ -26,7 +26,7 @@ import type { TransitFromPrev } from '@/types/plan';
 import { dayLabelParts, formatDayLabel } from '../lib/dayLabel';
 import { hasArrivalRestNote, isArrivalRestDay1, nextDayStartTime } from '@/lib/arrivalRestNote.js';
 import { isAirportStop } from '@/lib/airportStop.js';
-import { savedPlanDiets, showsDishList } from '../../../../api/_shared/diet-dishes.js';
+import { savedPlanDiets, stopForDiets } from '../../../../api/_shared/diet-dishes.js';
 
 interface DayTimelineProps {
   day: PlanDay;
@@ -111,6 +111,8 @@ function getLodgingLabelForDay(plan: PlanDocument | undefined, day: PlanDay): st
 
 export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDeleteStop, onAddStop, onApplyOrder, plan, isOwner, routeScopeKey }: DayTimelineProps) {
   const { t, language } = useLanguage();
+  // 식이 손님에게는 확인하지 않은 식당 글을 숨긴다(보여 줄 때만 — 편집은 원본 stop 으로).
+  const diets = savedPlanDiets(plan?.input);
   const pd = getPlanDetailDict(t);
   const ed = pd.editor || {};
 
@@ -395,8 +397,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
                       />
                     )}
                     <SortableStopCard
-                      stop={stop}
-                      showDishes={showsDishList(savedPlanDiets(plan?.input))}
+                      stop={stopForDiets(stop, diets, language)}
                       stopId={stopIds[si]}
                       editMode={editMode}
                       onDelete={() => setDeleteTarget(si)}
@@ -452,7 +453,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
                     currName={destName}
                   />
                 )}
-                <StopCard stop={stop} lodgingRole={computeLodgingRole(stop, si, stops, !!intercity, intercity)} isOwner={isOwner} showDishes={showsDishList(savedPlanDiets(plan?.input))} />
+                <StopCard stop={stopForDiets(stop, diets, language)} lodgingRole={computeLodgingRole(stop, si, stops, !!intercity, intercity)} isOwner={isOwner} />
               </div>
             );
           })}

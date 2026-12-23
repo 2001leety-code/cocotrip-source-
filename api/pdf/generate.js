@@ -24,7 +24,7 @@ import {
   buildRecommendedRestaurantsSection, buildBudgetTableHtml, pdfCategoryBar, pdfLabels,
 } from '../_shared/pdf-sections.js';
 import { pdfFontFamily, pdfLang } from '../_shared/pdf-fonts.js';
-import { recommendedForDiets, savedPlanDiets } from '../_shared/diet-dishes.js';
+import { itineraryForDiets, savedPlanDiets } from '../_shared/diet-dishes.js';
 
 // 일반 사용자 ID token 검증 (admin 비교 X — 본인 plan 소유자만 통과)
 // firebase-admin.js의 initAdminDb를 재사용해 multi-source env credential 지원:
@@ -199,7 +199,7 @@ export default async function handler(req, res) {
 // (2026-07-28 완료) 식당·예산·라벨 섹션은 api/_shared/pdf-sections.js 로 분리됨.
 // export: 테스트가 실제 렌더 결과를 검사할 수 있게 (핸들러는 그대로 이 함수를 쓴다).
 export function buildPlanHtml(plan) {
-  const it = plan.itinerary || {};
+  const it = itineraryForDiets(plan.itinerary || {}, savedPlanDiets(plan.input), pdfLang((plan.input || {}).language || plan.language));
   const days = it.days || [];
   const input = plan.input || {};
   const arrival = it.arrival_guide || null;
@@ -366,7 +366,7 @@ export function buildPlanHtml(plan) {
 
   // ── P193 SAFETY: 추천 식당(할랄/비건) ──────────────────────────────────────
   // 무슬림/비건 손님이 받는 PDF 에 식이제한 식당이 0건이 되지 않게 한다.
-  body += buildRecommendedRestaurantsSection({ recommended_restaurants: recommendedForDiets(it.recommended_restaurants, savedPlanDiets(plan.input)) }, lang, C);
+  body += buildRecommendedRestaurantsSection(it, lang, C);
 
   // ── P209: Departure Guide 섹션 ──────────────────────────────────────────────
   // client pdfGenerator.ts L1030-1066 의 Pure HTML Port.
