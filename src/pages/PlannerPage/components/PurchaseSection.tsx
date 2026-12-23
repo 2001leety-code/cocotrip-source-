@@ -29,7 +29,7 @@ import { blockCouponForMissingEmail } from '@/lib/connectEmail';
 import { signInWithGoogle, getRequestedAiCoupon } from '@/lib/firebase';
 import type { AiCouponPresentation, RequestedAiCouponResult } from '@/lib/aiCouponPresentation';
 import { useCharterPlanPerk } from '@/hooks/useCharterPlanPerk';
-import { CHARTER_PLAN_PERK_PATH, charterPlanPerkCopy } from '../../../../api/_shared/charter-plan-perk-policy.js';
+import { CHARTER_PLAN_PERK_CODE_PREFIX, CHARTER_PLAN_PERK_PATH, charterPlanPerkCopy } from '../../../../api/_shared/charter-plan-perk-policy.js';
 import { isGuestAnonEnabled } from '@/lib/guestReader';
 import { AI_PLANNER_FULL_USD, AI_PLANNER_ORIGINAL_USD, AI_PLANNER_REFERENCE_KRW, formatAiPlannerUsd, formatAiPlannerApproxKrw, fillPrice } from '@/lib/aiPlannerPrice';
 // P317 (2026-05-30): lazy-load phone sign-in modal (firebase phone auth) —
@@ -138,17 +138,23 @@ export function PurchaseSection({
     getRequestedAiCoupon(uid, couponParam, days).then(accept, () => accept({ state: 'error' }));
     return () => { cancelled = true; };
   }, [authLoading, uid, couponParam, days, inputKey, resultQuick, readAttempt, lastValues, revisionMode, previousScope]);
-  const couponState: AiCouponPresentation = couponParam === null ? { state: 'none' }
+  const requestedCoupon: AiCouponPresentation = couponParam === null ? { state: 'none' }
     : authLoading || scopeChanged ? { state: 'loading' }
       : !uid || !inputKey ? { state: 'unavailable' }
         : couponSlot?.uid === uid && couponSlot.code === couponParam && couponSlot.inputKey === inputKey
           && couponSlot.preview === resultQuick && couponSlot.attempt === readAttempt
           ? couponSlot.result : { state: 'loading' };
-  const aiCoupon = couponState.state === 'available' ? couponState.coupon : null;
-  const couponBlocked = couponState.state !== 'none' && couponState.state !== 'available';
   // 2026-12-23: 차터 예약으로 받은 무료 이용권이 있는 회원에게는 결제 버튼보다 먼저 보여 준다. 누르면 기존 ?coupon= 확인 흐름을 탄다.
   const perkCopy = charterPlanPerkCopy(language);
-  const charterPerk = useCharterPlanPerk(couponParam === null && !revisionMode && !authLoading && uid ? uid : '');
+  const isCharterCode = !!couponParam && couponParam.startsWith(CHARTER_PLAN_PERK_CODE_PREFIX);
+  const charterPerk = useCharterPlanPerk((couponParam === null || isCharterCode) && !revisionMode && !authLoading && uid ? uid : '');
+  // 차터 이용권은 쿠폰 문서만으로는 모른다(예약이 취소됐을 수 있다) → 서버 확인까지 끝나야 0원이다. 일정을 만드는 동안에는 이미 쓴 것이라 다시 따지지 않는다.
+  const couponState: AiCouponPresentation = requestedCoupon.state !== 'available' || !isCharterCode || isGeneratingPlan ? requestedCoupon
+    : charterPerk.state === 'failed' ? { state: 'error' }
+      : charterPerk.state !== 'ready' ? { state: 'loading' }
+        : charterPerk.passes.some((pass) => pass.code === couponParam) ? requestedCoupon : { state: 'unavailable' };
+  const aiCoupon = couponState.state === 'available' ? couponState.coupon : null;
+  const couponBlocked = couponState.state !== 'none' && couponState.state !== 'available';
   const charterPass = charterPerk.passes.find((pass) => pass.maxDays >= days);
   const applyCharterPass = (code: string) => setSearchParams((prev) => {
     const next = new URLSearchParams(prev);
@@ -163,7 +169,8 @@ export function PurchaseSection({
       && submittedInputKey(lastValues.current) === inputKey;
   };
   // Guard NEW starts from an old mounted SDK. Do not wrap verified-final/payment-success recovery callbacks.
-  const canStartAiCheckout = () => scopeIsCurrent() && latestScope.current?.code === null
+  // 무료 이용권이 있는지 확인하는 동안에는 새 결제를 시작하지 않는다(길어도 20초). 확인이 실패하면 화면에 알리고 결제는 막지 않는다.
+  const canStartAiCheckout = () => scopeIsCurrent() && latestScope.current?.code === null && charterPerk.state !== 'checking'
     && !isAiCheckoutHeldInThisTab() && readAiPlanNotices(firebaseAuth.currentUser?.uid).notices.length === 0;
   const handleCouponProceed = () => {
     // 이메일 없는 회원은 서버 쿠폰 검증을 통과할 수 없다 → 생성 요청 대신 구글 계정 연결 안내.
@@ -420,7 +427,7 @@ export function PurchaseSection({
                 </p>
                 {couponState.state === 'review' && <p className="ec-body-sm text-ec-ink-2">{p.aiCouponReviewBody}</p>}
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setReadAttempt(attempt => attempt + 1)}
+                  <button type="button" onClick={() => { setReadAttempt(attempt => attempt + 1); if (isCharterCode) charterPerk.refresh(); }}
                     disabled={couponState.state === 'loading' || !uid}
                     className="ec-btn ec-btn-secondary min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
                     {p.aiCouponRecheck}
@@ -463,7 +470,7 @@ export function PurchaseSection({
                 onVerifiedPayPalFinal={onVerifiedPayPalFinal}
                 canStartAiCheckout={canStartAiCheckout}
                 onAiCheckoutStarted={onAiCheckoutStarted}
-                aiCheckoutBlockedMessage={p.aiIssuanceCheckoutBlocked}
+                aiCheckoutBlockedMessage={charterPerk.state === 'checking' ? perkCopy.wait : p.aiIssuanceCheckoutBlocked}
                 userEmail={userEmail}
               />
             )}

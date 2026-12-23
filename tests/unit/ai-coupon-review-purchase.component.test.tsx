@@ -41,6 +41,8 @@ function setup(path = '/planner?coupon=NORMAL', language: keyof typeof translati
   const rerender = () => view.rerender(<MemoryRouter initialEntries={[path]}><Navigation /><PurchaseSection {...props} /></MemoryRouter>);
   return { ...view, props, rerender };
 }
+/** 무료 이용권 확인이 끝날 때까지 새 결제는 막힌다. 이 파일의 기본 fetch 는 실패하므로 '다시 확인'이 뜨면 끝난 것이다. */
+const passChecked = () => screen.findByRole('button', { name: charterPlanPerkCopy('en').retry });
 function expectBlocked() {
   expect(screen.queryByTestId('paypal-provider')).toBeNull();
   for (const language of ['en', 'ko', 'ja', 'zh'] as const) {
@@ -61,7 +63,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('charter booking pass on the purchase screen', () => {
   const copy = charterPlanPerkCopy('en');
   const perkAnswer = (body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })));
-  const pass = { code: 'CHARTER-A', maxDays: 5, expiresAt: Date.UTC(2099, 0, 1) };
+  const pass = { code: 'CHARTER-AIPLAN-A', maxDays: 5, expiresAt: Date.UTC(2099, 0, 1) };
   it('offers the pass before paying, then shows $0 instead of the paid price and discount', async () => {
     perkAnswer({ ok: true, uid: 'owner-a', passes: [pass] });
     fake.lookup.mockResolvedValue({ state: 'available', coupon: pass });
@@ -69,12 +71,12 @@ describe('charter booking pass on the purchase screen', () => {
     expect(screen.getByText(/50% OFF/)).toBeVisible();
     fireEvent.click(await screen.findByRole('button', { name: copy.passUse }));
     expect(await screen.findByText(translations.en.planner.aiCouponApplied)).toBeVisible();
-    expect(fake.lookup).toHaveBeenCalledWith('owner-a', 'CHARTER-A', 3);
+    expect(fake.lookup).toHaveBeenCalledWith('owner-a', 'CHARTER-AIPLAN-A', 3);
     expect(screen.getByTestId('purchase-free')).toHaveTextContent('$0.00');
     expect(screen.queryByText(/50% OFF/)).toBeNull();
     expect(screen.queryByTestId('paypal-provider')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: translations.en.planner.aiCouponProceed }));
-    expect(props.onPaymentSuccess).toHaveBeenCalledWith('', 'CHARTER-A');
+    expect(props.onPaymentSuccess).toHaveBeenCalledWith('', 'CHARTER-AIPLAN-A');
   });
   it.each([
     ['a trip longer than the pass', { ok: true, uid: 'owner-a', passes: [{ ...pass, maxDays: 2 }] }],
@@ -98,6 +100,44 @@ describe('charter booking pass on the purchase screen', () => {
     perkAnswer({ ok: true, uid: 'owner-a', passes: [pass] });
     fireEvent.click(retry);
     expect(await screen.findByRole('button', { name: copy.passUse })).toBeVisible();
+  });
+  it('blocks a new payment while the check runs, and allows it when there is no pass', async () => {
+    let reply!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { reply = resolve; })));
+    setup('/planner');
+    expect(screen.getByText(copy.checking)).toBeVisible();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(fake.paymentProps.at(-1)!.canStartAiCheckout()).toBe(false);
+    expect(fake.paymentProps.at(-1)!.aiCheckoutBlockedMessage).toBe(copy.wait);
+    await act(async () => { reply(new Response(JSON.stringify({ ok: true, uid: 'owner-a', passes: [] }), { status: 200 })); });
+    await screen.findByRole('link', { name: copy.planner });
+    expect(fake.paymentProps.at(-1)!.canStartAiCheckout()).toBe(true);
+    expect(fake.mounts).toBe(1); // 확인이 결제 칸을 다시 만들지 않는다(진행 중인 결제 보호)
+  });
+  it('coming back to a failed re-check withdraws the free offer', async () => {
+    const start = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [pass] });
+    setup('/planner');
+    await screen.findByRole('button', { name: copy.passUse });
+    perkAnswer({ ok: false });
+    clock.mockReturnValue(start + 11_000);
+    fireEvent(document, new Event('visibilitychange'));
+    expect(screen.queryByRole('button', { name: copy.passUse })).toBeNull();
+    expect(await passChecked()).toBeVisible();
+    expect(screen.queryByRole('button', { name: copy.passUse })).toBeNull();
+    clock.mockRestore();
+  });
+  it.each([
+    ['a failed check', { ok: false }, translations.en.planner.aiCouponLookupError],
+    ['a booking that is no longer active', { ok: true, uid: 'owner-a', passes: [] }, translations.en.planner.aiCouponUnavailable],
+  ])('a charter coupon link shows no $0 for %s', async (_name, body, message) => {
+    perkAnswer(body);
+    fake.lookup.mockResolvedValue({ state: 'available', coupon: pass });
+    setup('/planner?coupon=CHARTER-AIPLAN-A');
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(screen.queryByTestId('purchase-free')).toBeNull();
+    expectBlocked();
   });
   it('does not offer the pass while a paid plan is still being issued', async () => {
     fake.pending = true;
@@ -158,9 +198,9 @@ describe('explicit requested-coupon UI boundary', () => {
     fireEvent.click(button); fireEvent.click(button);
     expect(props.onPaymentSuccess).toHaveBeenCalledExactlyOnceWith('', 'NORMAL'); expect(fake.mounts).toBe(0);
   });
-  it('preserves normal no-coupon pricing/payload and existing pending-issuance hold', () => {
+  it('preserves normal no-coupon pricing/payload and existing pending-issuance hold', async () => {
     const view = setup('/planner');
-    expect(fake.mounts).toBe(1); expect(fake.lookup).not.toHaveBeenCalled();
+    expect(fake.mounts).toBe(1); expect(fake.lookup).not.toHaveBeenCalled(); await passChecked();
     const payment = fake.paymentProps.at(-1)!;
     expect(payment).toMatchObject({ productType: 'ai-planner-full', passengers: 1, dateStart: '', dateEnd: '', priceKRW: 13365, expectedUSD: 9.9 });
     expect(payment.onPaymentSuccess).toBe(view.props.onPaymentSuccess);
@@ -203,7 +243,7 @@ describe('explicit requested-coupon UI boundary', () => {
     expect(fake.lookup).toHaveBeenLastCalledWith('owner-a', 'LEGACY', 3);
   });
   it('blocks old SDK NEW starts on a coupon transition but preserves verified payment completion', async () => {
-    const view = setup('/planner');
+    const view = setup('/planner'); await passChecked();
     const payment = fake.paymentProps.at(-1)!;
     expect(payment.canStartAiCheckout()).toBe(true);
     fake.lookup.mockResolvedValue({ state: 'review' });
@@ -220,7 +260,7 @@ describe('explicit requested-coupon UI boundary', () => {
     fake.lookup.mockImplementation(() => new Promise(() => {})); setup(); expectBlocked(); expect(fake.mounts).toBe(0);
   });
   it.each(['query', 'account'] as const)('never revives a departed SDK start after an ABA %s transition', async kind => {
-    const view = setup('/planner');
+    const view = setup('/planner'); await passChecked();
     const oldPayment = fake.paymentProps.at(-1)!;
     expect(oldPayment.canStartAiCheckout()).toBe(true);
     if (kind === 'query') {
@@ -233,7 +273,7 @@ describe('explicit requested-coupon UI boundary', () => {
       expect(oldPayment.canStartAiCheckout()).toBe(false);
       fake.user = { uid: 'owner-a', email: 'owner-a@example.invalid' }; fake.currentUid = 'owner-a'; view.rerender();
     }
-    expect(oldPayment.canStartAiCheckout()).toBe(false);
+    expect(oldPayment.canStartAiCheckout()).toBe(false); await passChecked();
     expect(fake.paymentProps.at(-1)!.canStartAiCheckout()).toBe(true);
     expect(oldPayment.onVerifiedPayPalFinal(null, 'VERIFIED-ABA')).toBe(true);
     oldPayment.onPaymentSuccess('VERIFIED-ABA');
@@ -249,8 +289,8 @@ describe('explicit requested-coupon UI boundary', () => {
     expect(screen.getByText(translations.en.planner.aiCouponReviewBody)).toBeVisible();
     expectBlocked(); expect(fake.mounts).toBe(0); expect(view.props.onPaymentSuccess).not.toHaveBeenCalled();
   });
-  it('blocks an old SDK start when submitted inputs change without a render and after changing back', () => {
-    const view = setup('/planner');
+  it('blocks an old SDK start when submitted inputs change without a render and after changing back', async () => {
+    const view = setup('/planner'); await passChecked();
     const oldPayment = fake.paymentProps.at(-1)!;
     const original = view.props.lastValues.current;
     view.props.lastValues.current = { ...original, regions: ['Busan'] };

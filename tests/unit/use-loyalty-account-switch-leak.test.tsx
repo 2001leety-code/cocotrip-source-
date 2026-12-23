@@ -51,6 +51,8 @@ const FAR_FUTURE = Date.now() + 86_400_000;
 const COUPONS: Record<string, Array<Record<string, unknown>>> = {
   A: [
     { id: 'a-live', code: 'A-LIVE', expiresAt: FAR_FUTURE, isUsed: false },
+    // 2026-12-23: 차터 이용권은 예약이 살아 있는지 확인되기 전에는 '쓸 수 있는 쿠폰'에 넣지 않는다.
+    { id: 'a-charter', code: 'CHARTER-AIPLAN-A', source: 'charter-booking', expiresAt: FAR_FUTURE, isUsed: false },
     { id: 'a-revoked', code: 'A-REV', expiresAt: FAR_FUTURE, isUsed: false, isRevoked: true },
   ],
   B: [{ id: 'b-live', code: 'B-LIVE', expiresAt: FAR_FUTURE, isUsed: false }],

@@ -13,6 +13,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from './useAuth';
 import { isAdminEmail } from '@/lib/admin';
+import { CHARTER_PLAN_PERK_SOURCE } from '../../api/_shared/charter-plan-perk-policy.js';
 
 export type TierType = 'Bronze' | 'Silver' | 'Gold' | 'Platinum';
 
@@ -177,8 +178,9 @@ export function useLoyalty() {
               //   결제 5경로가 이미 isRevoked 로 거절하므로, 목록에만 남으면
               //   "보이는데 안 되는" 쿠폰이 된다.
               const now = Date.now();
+              // 2026-12-23: 차터 이용권은 예약이 살아 있는지 서버가 방금 확인한 것만 쓸 수 있다 → 여기서는 세지 않고 마이페이지가 확인해 더한다.
               const active = all.filter(
-                c => c.isRevoked !== true && (adminNow || !c.isUsed) && c.expiresAt > now,
+                c => c.isRevoked !== true && c.source !== CHARTER_PLAN_PERK_SOURCE && (adminNow || !c.isUsed) && c.expiresAt > now,
               );
               setCouponSlot({ uid, value: { all, active } });
             },

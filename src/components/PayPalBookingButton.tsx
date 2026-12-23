@@ -1724,6 +1724,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
             type="button"
             disabled={promoLoading}
             onClick={() => {
+              // 2026-12-23: 송금 안내도 새 결제의 시작이다 — PayPal 버튼과 같은 검사를 지난다(무료 이용권 확인 중 등).
+              if (canStartRef.current && !safeCanStart(canStartRef.current)) { setError(aiBlockedMessage()); return; }
               setQrDiscountCleared(promoApplied);
               setPromoCode('');
               setPromoApplied(false);

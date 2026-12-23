@@ -82,6 +82,8 @@ describe('넣기', () => {
   it('비회원 PayPal 결제 → 결제한 PayPal 이메일로 로그인하면 받는다(대문자로 온 주소는 예약자 이메일로 찾아 다시 대조)', async () => {
     const lower = makeDb({ 'bookings/ORDER1': paid({ uid: null, userEmail: '', payerEmail: EMAIL }) });
     expect((await syncCharterPlanPerks(lower, member, NOW)).issued).toBe(1);
+    const saved = makeDb({ 'bookings/ORDER1': paid({ uid: null, userEmail: '', payerEmail: 'Guest@Example.test', payerMatchEmail: EMAIL }) });
+    expect((await syncCharterPlanPerks(saved, member, NOW)).issued).toBe(1);
     const upper = makeDb({ 'bookings/ORDER1': paid({ uid: null, userEmail: '', payerEmail: 'Guest@Example.test', bookerEmail: EMAIL }) });
     expect((await syncCharterPlanPerks(upper, member, NOW)).issued).toBe(1);
   });
@@ -119,6 +121,8 @@ describe('넣기', () => {
     const guest = makeDb(seed(null));
     await syncCharterPlanPerks(guest, member, NOW);
     expect(couponsOf(guest).map((c) => c.sourceOrderID)).toEqual(['CART1__L0']);
+    const upper = makeDb({ ...seed(null), 'carts/CART1': { payerEmail: 'Guest@Example.test', payerMatchEmail: EMAIL } });
+    expect((await syncCharterPlanPerks(upper, member, NOW)).issued).toBe(1);
     const owned = makeDb(seed('member-b'));
     expect((await syncCharterPlanPerks(owned, member, NOW)).issued).toBe(0);
   });

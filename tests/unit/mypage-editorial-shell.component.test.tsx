@@ -186,12 +186,13 @@ describe('/mypage editorial shell', () => {
     expect(view.container.querySelector('a[href^="/planner?coupon="]')).toBeNull();
   });
 
-  it('hides revoked coupons from every wallet tab and shows the charter gift with its conditions', () => {
+  it('hides revoked coupons from every wallet tab and shows the charter gift with its conditions', async () => {
+    testState.authFetch.mockResolvedValue({ ok: true, json: async () => ({ ok: true, uid: 'editorial-owner', passes: [{ code: 'CHARTER-AIPLAN-A', maxDays: 5, expiresAt: Date.UTC(2099, 0, 1) }] }) });
     const gift = { id: 'charter-plan-A', code: 'CHARTER-AIPLAN-A', source: 'charter-booking', productScope: 'ai-plan', maxDays: 5, label: 'raw', type: 'free',
       value: 100, currency: 'USD', minOrderUSD: 0, isUsed: false, createdAt: 0, expiresAt: Date.UTC(2099, 0, 1) } as Coupon;
     testState.coupons = [gift, { ...gift, id: 'charter-plan-B', code: 'CHARTER-AIPLAN-B', isRevoked: true }];
     renderPage('/mypage?tab=coupons');
-    expect(screen.getByText('Charter booking gift — Free AI Plan (1~5 days)')).toBeVisible();
+    expect(await screen.findByText('Charter booking gift — Free AI Plan (1~5 days)')).toBeVisible();
     expect(screen.queryByText('CHARTER-AIPLAN-B')).toBeNull();
     expect(screen.getByRole('button', { name: 'Available (1)' })).toBeVisible();
     expect(screen.getByText(/One free AI plan of up to 5 days per booking/)).toBeVisible();
@@ -230,8 +231,11 @@ describe('/mypage editorial shell', () => {
     const useLink = () => container.querySelector('a[href="/planner?coupon=CHARTER-A"]');
     const retry = await screen.findByRole('button', { name: 'Check again' });
     expect(useLink()).toBeNull();
+    expect(screen.queryByText('CHARTER-A')).toBeNull(); // not in the wallet or its counts either
+    expect(screen.queryByText('Available (1)')).toBeNull();
     fireEvent.click(retry);
     await waitFor(() => expect(useLink()).not.toBeNull());
+    expect(screen.getByText('Available (1)')).toBeVisible();
   });
 
   it('announces the loyalty fetch as a named loading region', () => {

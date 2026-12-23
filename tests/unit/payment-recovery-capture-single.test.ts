@@ -71,6 +71,14 @@ beforeEach(() => {
 });
 
 describe('capturePaypalOrder — capture once, persist atomically, replay from saved input', () => {
+  // 2026-12-23: a guest finds the free charter plan by the payer's e-mail; PayPal may answer with capitals.
+  it('keeps the payer e-mail as PayPal gave it, plus a lower-case copy for look-ups', async () => {
+    const body = completedOrder(ORDER, '100.00');
+    body.payer.email_address = 'Payer@Example.Invalid';
+    provider.push({ method: 'POST', reply: { status: 201, body } });
+    expect((await call(baseBody)).status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ payerEmail: 'Payer@Example.Invalid', payerMatchEmail: 'payer@example.invalid' });
+  });
   it('capture succeeds, mandatory persistence fails => 202 not finalized, no processor; retry with a changed body replays the ORIGINAL input exactly once', async () => {
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
     db.failNext('bookings/'); db.failNext('bookings/'); db.failNext('bookings/');

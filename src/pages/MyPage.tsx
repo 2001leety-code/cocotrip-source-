@@ -44,7 +44,7 @@ import { wttrLangParam, pickWeatherDesc, pickWeatherIcon } from '@/lib/weatherDe
 import { describePointLog } from '@/lib/pointLogText';
 import { fillPrice } from '@/lib/aiPlannerPrice';
 import { useCharterPlanPerk } from '@/hooks/useCharterPlanPerk';
-import { charterPlanPerkCopy } from '../../api/_shared/charter-plan-perk-policy.js';
+import { CHARTER_PLAN_PERK_SOURCE, charterPlanPerkCopy } from '../../api/_shared/charter-plan-perk-policy.js';
 
 const TIER_EMOJI: Record<TierType, string> = {
   Bronze: '🥉', Silver: '🥈', Gold: '🥇', Platinum: '💎',
@@ -192,9 +192,6 @@ export default function MyPage() {
   const loyalty = fixture
     ? (fixtureHasData ? FIXTURE_LOYALTY : { ...FIXTURE_LOYALTY, tier: 'Bronze' as TierType, tripCoins: 0, totalSpentUSD: 0, bookingCount: 0, earnRate: 0.01 })
     : loyaltyState.loyalty;
-  // 회수된 쿠폰(환불·예약 취소)은 결제 경로가 모두 거절하므로 지갑에도 보이지 않는다.
-  const coupons = fixture ? (fixtureHasData ? FIXTURE_COUPONS : []) : loyaltyState.coupons.filter(c => c.isRevoked !== true);
-  const activeCoupons = fixture ? (fixtureHasData ? FIXTURE_COUPONS : []) : loyaltyState.activeCoupons;
   const pointHistory = fixture ? (fixtureHasData ? FIXTURE_HISTORY : []) : loyaltyState.pointHistory;
   const wishlistItems = fixture
     ? (fixtureHasData ? FIXTURE_WISHLIST.map(item => ({ ...item, name: fixtureCopy.recentPlan })) : [])
@@ -213,6 +210,12 @@ export default function MyPage() {
   const charterPerk = useCharterPlanPerk(fixture ? '' : user?.uid || '', couponVisit);
   const charterPassUsable = (code: string) => charterPerk.state === 'ready' && charterPerk.passes.some((pass) => pass.code === code);
   const charterPerkCopy = charterPlanPerkCopy(languageKey);
+  // 안 쓴 차터 이용권은 예약이 살아 있다고 방금 확인된 것만 지갑에 올린다(확인 중·실패면 환불 처리 중인 예약일 수 있다).
+  const heldCharterPass = (c: Coupon) => c.source === CHARTER_PLAN_PERK_SOURCE && !c.isUsed && !charterPassUsable(c.code);
+  // 회수된 쿠폰(환불·예약 취소)은 결제 경로가 모두 거절하므로 지갑에도 보이지 않는다.
+  const coupons = fixture ? (fixtureHasData ? FIXTURE_COUPONS : []) : loyaltyState.coupons.filter(c => c.isRevoked !== true && !heldCharterPass(c));
+  const activeCouponCount = fixture ? coupons.length
+    : loyaltyState.activeCoupons.length + coupons.filter(c => c.source === CHARTER_PLAN_PERK_SOURCE && !c.isUsed).length;
   // 탭 변경 시 URL ?tab= 동기화 (브라우저 뒤로가기/공유 가능)
   const setTab = (next: Tab) => {
     const sp = new URLSearchParams(searchParams);
@@ -346,7 +349,7 @@ export default function MyPage() {
     { id: 'overview', label: mp.tabOverview || 'Overview', icon: TrendingUp },
     { id: 'bookings', label: mp.tabBookings || 'My Bookings', icon: Package },
     { id: 'courses', label: COURSES_TAB_LABEL[language as 'ko'|'en'|'ja'|'zh'] || COURSES_TAB_LABEL.en, icon: MapIcon },
-    { id: 'coupons', label: (mp.tabCoupons || 'Coupons ({n})').replace('{n}', String(activeCoupons.length)), icon: Gift },
+    { id: 'coupons', label: (mp.tabCoupons || 'Coupons ({n})').replace('{n}', String(activeCouponCount)), icon: Gift },
     { id: 'wishlist', label: (mp.tabWishlist || 'Wishlist ({n})').replace('{n}', String(wishlistItems.length)), icon: Heart },
     { id: 'reviews', label: mp.tabReviews || 'Reviews', icon: Star },
     { id: 'history', label: mp.tabPoints || 'Points', icon: Clock },
@@ -789,9 +792,7 @@ export default function MyPage() {
                 {c.isUsed && <span className="mypage-editorial-coupon-used">{mp.walletUsed || 'Used'}</span>}
                 {/* AI 무료쿠폰(ai-plan)은 쿠폰함 경유로 사용 (2026-06-28): "사용하기" →
                     /planner?coupon=CODE. PurchaseSection 이 URL 코드를 검증 후 0원 적용. */}
-                {/* 차터 이용권은 예약이 살아 있다고 방금 확인된 것만 누를 수 있다(확인 중·실패면 환불 처리 중인 예약일 수 있다). */}
-                {c.productScope === 'ai-plan' && !c.isUsed && c.expiresAt > couponClock
-                  && (c.source !== 'charter-booking' || charterPassUsable(c.code)) && (
+                {c.productScope === 'ai-plan' && !c.isUsed && c.expiresAt > couponClock && (
                   <Link
                     to={`/planner?coupon=${encodeURIComponent(c.code)}`}
                     onClick={(e) => {

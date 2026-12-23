@@ -3,6 +3,8 @@
  * 순수 모듈(Node·DB 없음): 서버(발급·사용 검사·확인 메일)와 화면이 같은 파일을 읽는다 → 약속한 상품과 주는 상품이 갈라지지 않는다.
  */
 export const CHARTER_PLAN_PERK_SOURCE = 'charter-booking';
+/** 이용권 코드의 머리 — 화면이 ?coupon= 만 보고 차터 이용권인지 안다(예약이 살아 있는지 서버에 다시 묻는다). */
+export const CHARTER_PLAN_PERK_CODE_PREFIX = 'CHARTER-AIPLAN-';
 export const CHARTER_PLAN_PERK_MAX_DAYS = 5;
 export const CHARTER_PLAN_PERK_VALID_MS = 365 * 24 * 3600 * 1000; // 1년 — 손님 글(terms)과 같이 바꾼다
 /** 이 시각 뒤에 만든 예약부터 준다. 이미 예약한 손님에게도 주려면 이 값만 앞당긴다. */
@@ -30,6 +32,7 @@ const COPY = {
     checking: 'Checking your charter bookings for a free plan.',
     failed: 'We could not check your charter bookings.',
     retry: 'Check again',
+    wait: 'We are checking whether you have a free plan. Please try again in a moment.',
   },
   ko: {
     offer: '이 예약에는 최대 5일 일정의 AI 여행 플랜 1회 무료 이용권이 포함됩니다. 예약 후 마이페이지 > 쿠폰에서 사용하세요.',
@@ -45,6 +48,7 @@ const COPY = {
     checking: '차터 예약에 딸린 무료 이용권을 확인하고 있습니다.',
     failed: '차터 예약을 확인하지 못했습니다.',
     retry: '다시 확인',
+    wait: '무료 이용권이 있는지 확인하고 있습니다. 잠시 후 다시 눌러 주세요.',
   },
   ja: {
     offer: 'このご予約には、最大5日間のAI旅行プラン1回分の無料利用券が含まれます。ご予約後、マイページ > クーポンからご利用ください。',
@@ -60,6 +64,7 @@ const COPY = {
     checking: 'チャーターのご予約に付く無料利用券を確認しています。',
     failed: 'チャーターのご予約を確認できませんでした。',
     retry: 'もう一度確認',
+    wait: '無料利用券があるか確認しています。少し待ってからもう一度お試しください。',
   },
   zh: {
     offer: '本次预订包含一次最多5天的免费AI旅行计划。预订后请在“我的页面 > 优惠券”中使用。',
@@ -75,6 +80,7 @@ const COPY = {
     checking: '正在确认包车预订附带的免费计划。',
     failed: '无法确认您的包车预订。',
     retry: '重新确认',
+    wait: '正在确认您是否有免费计划，请稍后再试。',
   },
 };
 

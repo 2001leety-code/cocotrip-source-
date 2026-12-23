@@ -129,6 +129,7 @@ describe('new cross-component boundary, no real account/order/network',()=>{
     let mounted=render(<MemoryRouter><BoundaryJourney/></MemoryRouter>);
     fireEvent.click(screen.getByText('Synthetic reviewed brief'));
     await screen.findByText('Book now');
+    await screen.findByRole('button',{name:'Check again'}); // the free-pass check is over (offline here); until then no new payment starts
     fireEvent.click(screen.getByText('Book now'));
     await waitFor(()=>expect(buttons).toHaveLength(1));
     await act(async()=>{await buttons[0].onApprove({orderID:createOk.data.orderID});});

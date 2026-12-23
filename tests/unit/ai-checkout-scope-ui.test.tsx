@@ -93,6 +93,9 @@ describe('AI-only verified-final source and checkout boundary', () => {
     fireEvent.click(screen.getByText('Book now'));
     expect(mocks.authFetch).not.toHaveBeenCalled();
     expect(screen.getByText('Check existing order')).toBeVisible();
+    fireEvent.click(screen.getByText(/^Pay via QR/)); // the QR transfer is a new payment too
+    expect(screen.queryByText('QR PANEL')).toBeNull();
+    expect(screen.getByText('Check existing order')).toBeVisible();
   });
   it('pins original create scope across latest callback/account switch and blocks stale SDK start', async () => {
     const order='SCOPE-ACCOUNT-SWITCH';

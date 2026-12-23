@@ -11,13 +11,15 @@ import { randomInt } from 'node:crypto';
 import { isAdminBypassBooking } from './admin-bypass-detector.js';
 import { isCartChildBooking, loadOwnedCartBookings, MAX_CART_LINES_PER_ORDER } from './owned-cart-bookings.js';
 import {
-  CHARTER_PLAN_PERK_FROM_MS, CHARTER_PLAN_PERK_MAX_DAYS, CHARTER_PLAN_PERK_SOURCE, CHARTER_PLAN_PERK_VALID_MS,
+  CHARTER_PLAN_PERK_CODE_PREFIX, CHARTER_PLAN_PERK_FROM_MS, CHARTER_PLAN_PERK_MAX_DAYS, CHARTER_PLAN_PERK_SOURCE, CHARTER_PLAN_PERK_VALID_MS,
   charterPlanPerkBookingState, isCharterPlanPerkProduct,
 } from './charter-plan-perk-policy.js';
 
 const REVOKED_REASON = 'charter-booking-not-active';
 const QUERY_LIMIT = 100;
 const CART_LIMIT = 20;
+// payerMatchEmail = 결제 저장부가 적는 소문자 사본. PayPal 이 준 원문(payerEmail)에는 대문자가 섞일 수 있고, 이 칸이 생기기 전 기록에는 원문만 있다.
+const PAYER_FIELDS = ['payerMatchEmail', 'payerEmail'];
 const MANUAL_PAID = new Set(['manual_confirmed', 'webhook_confirmed']);
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 헷갈리는 글자(I, O, 0, 1) 제외
 
@@ -44,9 +46,10 @@ export function isPerkEligibleBooking(id, booking) {
 
 /** 비회원 장바구니: 결제 이메일이 같은 cart 의 자식 예약. 회원 cart(ownerUid)는 loadOwnedCartBookings 만 믿는다. */
 async function loadGuestCartBookings(db, email) {
-  const parents = await db.collection('carts').where('payerEmail', '==', email).limit(CART_LIMIT).get();
-  if (parents.empty) return [];
-  const orders = await db.getAll(...parents.docs.map((d) => db.collection('cart_orders').doc(d.id)));
+  const found = await Promise.all(PAYER_FIELDS.map((f) => db.collection('carts').where(f, '==', email).limit(CART_LIMIT).get()));
+  const ids = [...new Set(found.flatMap((snap) => snap.docs.map((d) => d.id)))];
+  if (!ids.length) return [];
+  const orders = await db.getAll(...ids.map((id) => db.collection('cart_orders').doc(id)));
   const refs = [];
   for (const snap of orders) {
     const o = snap.exists ? snap.data() || {} : {};
@@ -84,8 +87,8 @@ async function loadMemberBookings(db, { uid, email, emailVerified }) {
   const byField = (field, value) => bookings.where(field, '==', value).limit(QUERY_LIMIT).get();
   const mail = emailVerified && email ? email : '';
   const [direct, ownCarts, guestCarts] = await Promise.all([
-    // 예약자 이메일은 찾는 데만 쓴다(PayPal 이 대문자로 준 주소는 payerEmail 조회에 안 걸린다). 주인 판정은 ownsBooking.
-    Promise.all([byField('uid', uid), ...(mail ? ['userEmail', 'payerEmail', 'bookerEmail'].map((f) => byField(f, mail)) : [])]),
+    // 이메일 칸들은 찾는 데만 쓴다. 주인 판정은 ownsBooking(예약자 이메일은 소문자 사본이 없는 기록을 찾으려고 본다).
+    Promise.all([byField('uid', uid), ...(mail ? ['userEmail', ...PAYER_FIELDS, 'bookerEmail'].map((f) => byField(f, mail)) : [])]),
     cartOrNone(loadOwnedCartBookings(db, uid)),
     mail ? cartOrNone(loadGuestCartBookings(db, mail)) : [],
   ]);
@@ -100,7 +103,7 @@ async function loadMemberBookings(db, { uid, email, emailVerified }) {
   return found;
 }
 
-const newCode = () => `CHARTER-AIPLAN-${Array.from({ length: 8 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('')}`;
+const newCode = () => `${CHARTER_PLAN_PERK_CODE_PREFIX}${Array.from({ length: 8 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('')}`;
 
 function issueForBooking(db, uid, bookingId, nowMs) {
   const bookingRef = db.collection('bookings').doc(bookingId);

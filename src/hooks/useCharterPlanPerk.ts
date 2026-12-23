@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { authFetch } from '@/lib/authFetch';
 
 export interface CharterPlanPass { code: string; maxDays: number; expiresAt: number }
-type Check = { uid: string; key: string; ok: boolean; passes: CharterPlanPass[] };
+type Check = { key: string; passes: CharterPlanPass[] | null };
 
 const RECHECK_GAP_MS = 10_000;
 const TIMEOUT_MS = 20_000; // 답이 끝내 안 오면 '확인 중'에 갇히지 않게 실패로 본다
@@ -23,7 +23,7 @@ async function requestPasses(uid: string): Promise<CharterPlanPass[] | null> {
 /**
  * 차터 예약에 딸린 AI 플래너 무료 이용권 확인. uid 가 '' 이면 아무것도 하지 않는다.
  * 다른 기기에서 결제했거나 입금 확인이 늦었을 수 있어, 이 화면으로 돌아올 때·refresh()·visit 이 바뀔 때 다시 본다.
- * passes 는 다시 보는 중이나 실패 때도 같은 회원의 마지막 답을 지킨다(진짜 차단은 쿠폰 조회와 paymentGate). 지금 확인된 답인지는 state 로 본다.
+ * passes 는 마지막 확인이 성공했을 때만 채워진다 — 다시 보는 중이나 실패면 그 사이 예약이 취소됐을 수 있어 무료라고 보이지 않는다.
  */
 export function useCharterPlanPerk(uid: string, visit = '') {
   const [attempt, setAttempt] = useState(0);
@@ -38,7 +38,7 @@ export function useCharterPlanPerk(uid: string, visit = '') {
       if (cancelled) return;
       cancelled = true;
       clearTimeout(timer);
-      setCheck((prev) => ({ uid, key, ok: passes !== null, passes: passes || (prev?.uid === uid ? prev.passes : NO_PASSES) }));
+      setCheck({ key, passes });
     };
     const timer = setTimeout(() => settle(null), TIMEOUT_MS);
     void requestPasses(uid).then(settle);
@@ -57,6 +57,9 @@ export function useCharterPlanPerk(uid: string, visit = '') {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [uid, refresh]);
 
-  const state: 'idle' | 'checking' | 'ready' | 'failed' = !key ? 'idle' : check?.key !== key ? 'checking' : check.ok ? 'ready' : 'failed';
-  return { state, passes: uid && check?.uid === uid ? check.passes : NO_PASSES, refresh };
+  // 확인을 껐다 켜면(로그아웃, 쿠폰 화면에 다녀옴) 옛 답을 새 답처럼 쓰지 않는다.
+  if (!key && check) setCheck(null);
+  const current = key && check?.key === key ? check : null;
+  const state: 'idle' | 'checking' | 'ready' | 'failed' = !key ? 'idle' : !current ? 'checking' : current.passes ? 'ready' : 'failed';
+  return { state, passes: current?.passes || NO_PASSES, refresh };
 }
