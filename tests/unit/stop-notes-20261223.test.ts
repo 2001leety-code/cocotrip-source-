@@ -196,7 +196,7 @@ describe('기사님께 가는 글', () => {
     for (const part of ['날짜: 2027-01-13', '픽업: Test Hotel', '배차 메모: 정문 앞에서 기다려 주세요', '1개월']) expect(text(edit)).toContain(part);
     const note = callBot.mock.calls.find((c) => c[1] === 'sendMessage')!;
     expect(note[2].chat_id).toBe(42);
-    expect(text(note)).toContain('1. 경복궁\n주차: ');
+    expect(text(note)).toContain('<b>1. 경복궁</b>\n주차: ');
     expect(text(note)).not.toContain('Test Hotel');
   });
   it('안내를 못 보내도 수락은 그대로고 운영자에게 알린다', async () => {

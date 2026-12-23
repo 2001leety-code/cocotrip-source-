@@ -83,7 +83,7 @@ export function stopNoteMessages(report) {
     if (last >= 0 && messages[last].length + block.length < TELEGRAM_MAX) messages[last] += `\n\n${block}`;
     else messages.push(block);
   }
-  return messages.map((text, i) => `<b>가는 곳마다 알아 둘 것${messages.length > 1 ? ` (${i + 1}/${messages.length})` : ''}</b>\n\n${esc(text)}`);
+  return messages.map((text, i) => `<b>가는 곳마다 알아 둘 것</b>${messages.length > 1 ? ` (${i + 1}/${messages.length})` : ''}\n\n${esc(text).replace(/^(\d+\. .*)$/gm, '<b>$1</b>')}`);
 }
 
 /** 가는 날 쉬는 곳이 있으면 보내기 전에 운영자에게 되묻는 답. 없으면 null. okIds = 쉬는 것을 이미 보고 괜찮다고 한 곳. */

@@ -39,6 +39,12 @@ const draftOf = (s?: Stop): Draft => ({
   van: s?.van || 'unknown', from: s?.shut?.from || '', to: s?.shut?.to || '', name: s?.name || '', aliases: (s?.aliases || []).filter((a) => a !== s?.name).join(', '),
 });
 
+/** 목록에 보이는 한 줄: 배차 글에 맨 먼저 갈 말. */
+const summaryOf = (s: Stop) => {
+  const line = [s.tell, s.van === 'no' || s.van === 'tight' ? s.vanWhy : '', s.parking].find(Boolean);
+  return line ? line : '주차 안내를 아직 못 찾았어요';
+};
+
 /** 바뀐 칸만 보낸다. 안 건드린 칸은 기본 표가 나중에 고쳐지면 따라간다. */
 function changes(before: Draft, now: Draft, isNew: boolean) {
   const out: Record<string, unknown> = {};
@@ -162,7 +168,7 @@ export default function AdminStopNotes() {
       {said && <p role="status" className={`rounded-lg border p-3 text-sm ${said.ok ? 'border-emerald-500/30 text-emerald-300' : 'border-red-500/30 text-red-300'}`}>{said.text}</p>}
       <div className="flex gap-2">
         {(openStop?.added || !!openStop?.edited?.length) && (
-          <button type="button" disabled={saving} onClick={reset} className="min-h-[48px] flex-1 rounded-lg bg-gray-800 font-medium text-white disabled:opacity-50">{openStop?.added ? '없애기' : '처음으로'}</button>
+          <button type="button" disabled={saving} onClick={reset} className="min-h-[48px] flex-1 rounded-lg bg-gray-800 font-medium text-white disabled:opacity-50">{openStop?.added ? '없애기' : '처음 안내로'}</button>
         )}
         <button type="button" disabled={saving} onClick={save} className="flex min-h-[48px] flex-[2] items-center justify-center gap-2 rounded-lg bg-emerald-500 font-bold text-black disabled:opacity-50">
           {saving && <Loader2 className="h-4 w-4 animate-spin" />}저장
@@ -185,7 +191,7 @@ export default function AdminStopNotes() {
           <button type="button" onClick={() => open()} className="flex min-h-[48px] items-center gap-1 rounded-lg border border-emerald-500/40 px-3 text-sm text-emerald-300"><Plus className="h-4 w-4" />새 장소</button>
         </div>
         <label className="mt-3 inline-flex min-h-[44px] items-center gap-2 text-sm text-gray-200">
-          <input type="checkbox" className="h-5 w-5 accent-emerald-500" checked={hardOnly} onChange={(e) => setHardOnly(e.target.checked)} />큰 차 대기 어려운 곳만
+          <input type="checkbox" className="h-5 w-5 accent-emerald-500" checked={hardOnly} onChange={(e) => setHardOnly(e.target.checked)} />큰 차를 대기 어려운 곳만
         </label>
         {stale && <p className="mt-2 rounded-lg border border-amber-500/30 p-3 text-sm text-amber-200">적어 두신 말을 지금 못 읽었어요. 아래는 처음 안내예요. 새로고침한 뒤 고쳐 주세요.</p>}
         {problem && <p role="alert" className="mt-4 rounded-lg border border-red-500/30 p-3 text-sm text-red-300">{problem}</p>}
@@ -201,7 +207,7 @@ export default function AdminStopNotes() {
                   <span className={`rounded-full border px-2 py-0.5 text-xs ${VAN[s.van].cls}`}>{VAN[s.van].label}</span>
                   {!!s.edited?.length && <span className="text-xs text-emerald-300">직접 고침{s.savedOn ? ` ${s.savedOn.slice(5).replace('-', '/')}` : ''}</span>}
                 </span>
-                <span className="mt-1 block text-sm text-gray-300">{s.tell || (s.van === 'no' || s.van === 'tight' ? s.vanWhy : '') || s.parking || '주차 안내를 아직 못 찾았어요'}</span>
+                <span className="mt-1 block text-sm text-gray-300">{summaryOf(s)}</span>
               </button>
               {openId === s.id && editor}
             </li>
