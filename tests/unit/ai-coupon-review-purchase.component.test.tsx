@@ -51,7 +51,7 @@ function expectBlocked() {
   }
 }
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.clearAllMocks(); sessionStorage.clear();
   fake.user = { uid: 'owner-a', email: 'owner-a@example.invalid' }; fake.currentUid = 'owner-a'; fake.loading = false; fake.pending = false;
   fake.paymentProps = []; fake.mounts = 0;
   fake.lookup.mockReset(); fake.lookup.mockResolvedValue(available());
@@ -139,6 +139,33 @@ describe('charter booking pass on the purchase screen', () => {
     fireEvent.click(screen.getByRole('button', { name: copy.payAnother }));
     expect(await screen.findByTestId('paypal-provider')).toBeInTheDocument();
     expect(screen.getByText(copy.alreadyUsed)).toBeVisible();
+  });
+  it('two bookings, one pass used: still told first, with the other pass offered and no pay button until chosen', async () => {
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [pass], used: ['CHARTER-AIPLAN-OLD'] });
+    setup('/planner');
+    expect(await screen.findByText(copy.alreadyUsed)).toBeVisible();
+    expect(screen.getByRole('button', { name: copy.passUse })).toBeEnabled();
+    expect(screen.queryByTestId('paypal-provider')).toBeNull();
+    expect(screen.getByRole('button', { name: copy.payAnother })).toBeEnabled();
+  });
+  it('a used pass is not forgotten while checking again, when that check fails, or after a reload', async () => {
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-A'] });
+    const view = setup('/planner');
+    await screen.findByText(copy.alreadyUsed);
+    perkAnswer({ ok: false });
+    fireEvent.click(screen.getByRole('button', { name: copy.retry }));
+    const held = () => {
+      expect(screen.getByText(copy.alreadyUsed)).toBeVisible();
+      expect(screen.queryByTestId('paypal-provider')).toBeNull();
+    };
+    held();
+    expect(await screen.findByRole('button', { name: copy.retry })).toBeEnabled();
+    held();
+    view.unmount();
+    setup('/planner');
+    held();
+    expect(await screen.findByRole('button', { name: copy.retry })).toBeEnabled();
+    held();
   });
   it('the booking was cancelled after a lost request: says the pass cannot be used, not that a plan is coming, and lets the guest pay', async () => {
     perkAnswer({ ok: true, uid: 'owner-a', passes: [pass] });

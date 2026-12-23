@@ -3,11 +3,22 @@ import { authFetch } from '@/lib/authFetch';
 
 export interface CharterPlanPass { code: string; maxDays: number; expiresAt: number }
 type Answer = { passes: CharterPlanPass[]; used: string[] };
+const NO_PASSES: CharterPlanPass[] = [];
 type Check = { key: string; answer: Answer | null };
 
 const RECHECK_GAP_MS = 10_000;
 const TIMEOUT_MS = 20_000; // 답이 끝내 안 오면 '확인 중'에 갇히지 않게 실패로 본다
-const NOTHING: Answer = { passes: [], used: [] };
+// 이미 쓴 이용권은 서버가 알려 준 것을 이 창에 적어 둔다. 다시 확인하는 중이거나 확인이 실패해도, 새로고침해도 잊지 않는다(같은 플랜을 돈 내고 또 사지 않게).
+const usedKey = (uid: string) => `cocotrip:charter-plan-used:${uid}`;
+function lastKnownUsed(uid: string): string[] {
+  try {
+    const saved = uid ? JSON.parse(sessionStorage.getItem(usedKey(uid)) || '[]') : [];
+    return Array.isArray(saved) ? saved : [];
+  } catch { return []; }
+}
+function rememberUsed(uid: string, used: string[]) {
+  try { sessionStorage.setItem(usedKey(uid), JSON.stringify(used)); } catch { /* 저장이 막힌 창에서는 이번 답만 쓴다 */ }
+}
 
 /** 서버가 내 차터 예약을 찾아 이용권을 넣고, 지금 쓸 수 있는 것만 돌려준다. null = 확인 실패(이용권이 없다는 뜻이 아니다). */
 async function askServer(uid: string): Promise<Answer | null> {
@@ -25,7 +36,11 @@ async function askServer(uid: string): Promise<Answer | null> {
 function requestPasses(uid: string): Promise<Answer | null> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(null), TIMEOUT_MS);
-    void askServer(uid).then((answer) => { clearTimeout(timer); resolve(answer); });
+    void askServer(uid).then((answer) => {
+      clearTimeout(timer);
+      if (answer) rememberUsed(uid, answer.used);
+      resolve(answer);
+    });
   });
 }
 
@@ -68,5 +83,5 @@ export function useCharterPlanPerk(uid: string, visit = '') {
     setCheck((prev) => (prev?.key === key ? { key, answer } : prev));
     return !!answer?.passes.some((pass) => pass.code === code);
   };
-  return { state, ...(current?.answer || NOTHING), refresh, confirmPass };
+  return { state, passes: current?.answer?.passes || NO_PASSES, used: current?.answer?.used || lastKnownUsed(uid), refresh, confirmPass };
 }
