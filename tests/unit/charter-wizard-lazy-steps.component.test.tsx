@@ -8,6 +8,7 @@ const fixture = vi.hoisted(() => {
   const step2Promise = new Promise<void>((resolve) => { releaseStep2 = resolve; });
   return {
     snapshot: null as unknown,
+    profile: null as unknown,
     step2Pending: true,
     step2Promise,
     releaseStep2: () => releaseStep2(),
@@ -24,11 +25,10 @@ vi.mock('@/hooks/useQuoteCalculator', () => ({
 }));
 vi.mock('@/lib/charterRouteKm', () => ({ useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }) }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
-vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => ({ profile: null }) }));
+vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => ({ profile: fixture.profile }) }));
 vi.mock('@/hooks/useProfileContactSync', () => ({ useProfileContactSync: vi.fn() }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: vi.fn() }));
-vi.mock('@/lib/profilePrefill', () => ({ mergeProfileDefaults: (state: unknown) => state, normalizeProfilePhone: (phone: string) => phone }));
 vi.mock('../../src/components/charter/useCharterFunnelTracking', () => ({ useCharterFunnelTracking: vi.fn() }));
 vi.mock('@/hooks/useWizardPersistence', () => ({
   loadWizardSnapshot: () => fixture.snapshot,
@@ -204,6 +204,29 @@ describe('CharterWizard deferred steps', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Proceed to Pay' }));
       expect(onComplete.mock.calls[0][0]).toMatchObject({ customerName: 'Fixture Guest', origin: 'SEL_METRO', destinationKey: 'seoul-central', startDate: '2099-09-01' });
     } finally {
+      vi.useRealTimers();
+    }
+  });
+  // Astra 776cdbad: 로그인한 손님이면 치운 이름과 번호를 프로필이 곧바로 다시 채우고, 30분 검사도 꺼졌다.
+  it('로그인한 손님의 화면도 치운 뒤에는 프로필로 다시 채우지 않고, 어제 저장한 여정을 이어 온 손님은 채워 준다', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    try {
+      fixture.profile = { name: 'Profile Guest', phone: '+821000000000' };
+      fixture.snapshot = {
+        values: { state: { origin: 'SEL_METRO', service: 'day_tour', destinationKey: 'seoul-central', startDate: '2099-09-01', pickupTime: '09:00', paxCount: 2, vehicle: 'staria' }, manualKm: null },
+        step: 5, ts: Date.now() - 10 * 60 * 60_000,
+      };
+      renderWizard();
+      fireEvent.click(screen.getByRole('button', { name: 'Continue saved charter' }));
+      expect(await screen.findByText('Step 5 guest: Profile Guest')).toBeTruthy();
+      act(() => { vi.advanceTimersByTime(29 * 60_000); });
+      expect(screen.getByText('Step 5 guest: Profile Guest')).toBeTruthy();
+      act(() => { vi.advanceTimersByTime(2 * 60_000); });
+      expect(await screen.findByText('Step 5 guest:')).toBeTruthy();
+      expect(screen.getByText(/left for over 30 minutes/)).toBeTruthy();
+      expect(document.body.textContent).not.toContain('Profile Guest');
+    } finally {
+      fixture.profile = null;
       vi.useRealTimers();
     }
   });

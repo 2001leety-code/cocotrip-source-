@@ -1421,6 +1421,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           memo={memo}
           itineraryData={itineraryData}
           airport={airport}
+          closed={disabled}
           customerEmail={userEmail}
           plannerInput={plannerInput}
           bookingRef={qrSession?.bookingRef}
@@ -1714,7 +1715,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           {(concertVan || recheckOnly) && <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{concertVan ? String(p.vanContact || 'WhatsApp') : rc.contact}</a>}
           {!consentStale && !concertVan && !recheckOnly && !shownPaidQuestion && productType !== 'charter_custom_estimate' && <button
             type="button"
-            disabled={promoLoading}
+            disabled={promoLoading || disabled}
             onClick={() => {
               setQrDiscountCleared(promoApplied);
               setPromoCode('');

@@ -180,9 +180,9 @@ export default function CharterNewPage() {
               userEmail={user?.email ?? ''}
               language={language as 'ko' | 'en' | 'ja' | 'zh'}
               paypalRetryLabel={t.planner.paypalRetry}
-              onBack={() => {
+              onBack={(cleared) => {
                 const { step, ...values } = charterDraft(completedState, manualKm, 5);
-                setReturning({ values, step, ts: changedAt });
+                setReturning({ values, step, ts: changedAt, cleared });
                 setCompletedState(null); setConsent({ termsAgreed: false, marketingConsent: false });
               }}
               onPatchState={(patch) => setCompletedState((prev) => (prev ? { ...prev, ...patch } : prev))}
@@ -214,6 +214,13 @@ const COVERED_VALUE: Record<string, string> = {
   ko: '가림 (30분 넘게 비운 화면)', en: 'Hidden (screen left for 30+ min)', ja: '非表示（30分以上操作なし）', zh: '已隐藏（超过30分钟未操作）',
 };
 
+const COVERED_NOTICE: Record<string, (edit: string) => string> = {
+  ko: (edit) => `화면을 30분 넘게 비워 두셔서 적으신 정보를 가리고 새 결제를 멈췄어요. 예약하시려면 "${edit}"을 누르고 연락처를 다시 적어 주세요. 이미 결제하셨다면 예약은 그대로예요.`,
+  en: (edit) => `This screen was left for over 30 minutes, so your details are hidden and new payments are paused. To book, tap "${edit}" and enter your contact details again. If you have already paid, your booking is not affected.`,
+  ja: (edit) => `30分以上操作がなかったため、入力内容を非表示にし、新しいお支払いを止めています。ご予約は「${edit}」を押して連絡先をもう一度ご入力ください。お支払い済みの場合、ご予約に影響はありません。`,
+  zh: (edit) => `页面超过30分钟没有操作，我们已隐藏您填写的信息并暂停新的付款。如需预订，请点击“${edit}”并重新填写联系方式。如果您已付款，预订不受影响。`,
+};
+
 // ─────────────────────────────────────────────────────────
 function PaymentPanel({
   state, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState, changedAt, onExpire, onTouchedAt,
@@ -225,7 +232,8 @@ function PaymentPanel({
   language: 'ko' | 'en' | 'ja' | 'zh';
   /** PayPal SDK 오류 패널의 재시도 버튼 레이블 (t.planner.paypalRetry). */
   paypalRetryLabel: string;
-  onBack: () => void;
+  /** cleared = 30분 넘게 비워 손님 정보를 가린 화면에서 돌아감 */
+  onBack: (cleared: boolean) => void;
   onPatchState: (patch: Partial<WizardState>) => void;
   changedAt: number;
   onExpire: () => void;
@@ -329,7 +337,8 @@ function PaymentPanel({
   // 🔒 플래그 OFF(기본) = 기존 요약 그대로(byte-identical). ON 시에만 인라인 편집/추가 필드 노출.
   const reviewEditOn = isFeatureFlagOn(import.meta.env.VITE_FEATURE_REVIEW_EDIT); // trim 방어 — env 앞 공백/탭 (2026-06-11 사고)
   const [editing, setEditing] = useState<EditFieldSpec | null>(null);
-  // 30분 넘게 비운 결제 화면은 손님이 적은 것(이름·전화·호텔 주소·편명·메모)을 가려 보인다. 값은 그대로라 송금이 오래 걸린 손님도 다시 적지 않고 결제한다.
+  // 30분 넘게 비운 결제 화면은 손님이 적은 것(이름·전화·호텔 주소·편명·메모)을 가리고 새 결제를 막는다 — 다음 손님이 앞 손님의 이름과 연락처로 예약하지 않게.
+  //   값과 결제 단추는 남긴다: 이미 돈을 낸 손님의 확인·신고 화면이 그 안에 있다. 새로 결제하려면 "수정"에서 연락처와 동의를 다시 받는다.
   //   한번 가리면 다시 보여 주지 않는다 — 지금 누르는 사람이 같은 손님인지 알 수 없다.
   const [covered, setCovered] = useState(false);
   const cover = useCallback(() => { setCovered(true); setEditing(null); }, []);
@@ -395,7 +404,7 @@ function PaymentPanel({
   return (
     <div className="charter-funnel-payment max-w-xl mx-auto py-4"
       onChangeCapture={onTouch} onClick={(e) => { if (isTripButton(e.target) && e.nativeEvent !== readOnlyClick.current) onTouch(); }}>
-      <button onClick={onBack} className="charter-funnel-edit-back inline-flex items-center gap-1.5 text-xs text-white/50 hover:text-white mb-4">
+      <button onClick={() => onBack(covered)} className="charter-funnel-edit-back inline-flex items-center gap-1.5 text-xs text-white/50 hover:text-white mb-4">
         <Pencil className="w-3 h-3" /> {i18n.edit}
       </button>
 
@@ -448,10 +457,13 @@ function PaymentPanel({
           {STEP5_MISSING_TITLE[language as 'en'] || STEP5_MISSING_TITLE.en}: {STEP5_FIELD_LABEL.terminal[language as 'en'] || STEP5_FIELD_LABEL.terminal.en}
         </p>
       )}
+      {covered && (
+        <p role="status" className="charter-funnel-note text-xs text-amber-300/80 px-1 mb-3">{(COVERED_NOTICE[language] || COVERED_NOTICE.en)(i18n.edit)}</p>
+      )}
       {resolved.payable && resolved.productType && resolved.priceKRW ? (
         <>
         <PayPalBookingButton
-          disabled={terminalMissing}
+          disabled={terminalMissing || covered}
           productType={resolved.productType}
           passengers={resolved.passengers}
           dateStart={state.startDate ?? ''}
@@ -494,7 +506,7 @@ function PaymentPanel({
           options={state.options}
         />
         {/* 2026-06-11 장바구니 담기 (PayPal 옆) — flag OFF=null, estimate/AI플래너 제외. 표시가 무시·booking키로 backend 재계산(P311). */}
-        {cartItem && !terminalMissing && (
+        {cartItem && !terminalMissing && !covered && (
           <CartAddButton
             id={cartItem.id}
             booking={cartItem.booking}
@@ -527,7 +539,7 @@ function PaymentPanel({
             // 추정가는 서버가 customAmountKRW 를 그대로 쓴다 → 클라 표시액 = 서버 산정액.
             expectedUSD={charterUsdFromKrw(estimateKRW)}
             // 미동의면 CTA 비활성 + 주문 생성 요청 자체를 만들지 않는다. 서버도 fail-closed.
-            disabled={!estimateAgreed || terminalMissing}
+            disabled={!estimateAgreed || terminalMissing || covered}
             estimateConsent={{ agreed: estimateAgreed, policyVersion: estimateConsentUpdate?.policyVersion ?? ESTIMATE_POLICY_VERSION }}
             // 2026-12-14 옛 동의 판 거절: 체크를 푼다(옛 글 동의로 다시 못 보내게). 서버가 지금 판·글을 주면 그 글을 상자에
             //   띄우고 그 판으로 보낸다(새로 고침·다시 입력 없음). 못 받으면 버튼이 "다시 시도" = 새로 고침 → 결제 단계로 갈 때

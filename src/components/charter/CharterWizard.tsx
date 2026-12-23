@@ -62,7 +62,7 @@ type CharterWizardProps = {
   //   안 넣고 — 매 결제마다 재동의 — onComplete 두 번째 인자로 결제 패널에 전달. 미전달=하위호환.
   onComplete?: (state: WizardState, consent?: { termsAgreed: boolean; marketingConsent: boolean; guardian?: GuardianConsent | null }, manualKm?: number | null, changedAt?: number) => void;
   /** 결제 화면에서 "수정"으로 돌아왔다 — 저장본과 같은 꼴(연락처·주소를 뺀 여정). 이어서 할지 묻지 않고 그 단계로 연다. */
-  returning?: WizardSnapshot<CharterSnapshotValues> | null;
+  returning?: (WizardSnapshot<CharterSnapshotValues> & { /** 30분 넘게 비워 손님 정보를 치운 화면 */ cleared?: boolean }) | null;
   /** 24시간이 지나 처음 화면으로 돌아갈 때. 페이지가 들고 있는 같은 여정(returning)도 이때 버린다. */
   onExpire?: () => void;
   language?: 'ko' | 'en' | 'ja' | 'zh';
@@ -210,13 +210,13 @@ export function CharterWizard({ onExpire, ...props }: CharterWizardProps) {
   const startOver = useCallback(() => { onExpire?.(); setVisit(({ n }) => ({ n: n + 1 })); }, [onExpire]);
   // 30분 넘게 비운 화면도 새로 연다. 결제 화면의 "수정"과 같은 길이라 여정만 남고 연락처·주소·동의는 다시 받는다.
   const leave = useCallback((back: NonNullable<CharterWizardProps['returning']>, own: LeftScreen['own']) => {
-    setVisit(({ n }) => ({ n: n + 1, returning: back, left: { own, at: back.ts } }));
+    setVisit(({ n }) => ({ n: n + 1, returning: { ...back, cleared: true }, left: { own } }));
   }, []);
   return <WizardVisit key={visit.n} {...props} returning={visit.returning} left={visit.left} onLeave={leave} onExpire={startOver} />;
 }
 
-/** 자리를 비워 손님 정보를 치운 화면 — 이 탭이 쓰던 저장본(own)은 이어받고, 그때(at)부터 손님이 다시 손댈 때까지는 또 치우지 않는다. */
-interface LeftScreen { own: { current: OwnSnapshot }; at: number }
+/** 자리를 비워 손님 정보를 치운 화면은 이 탭이 쓰던 저장본(own)을 이어받는다. */
+interface LeftScreen { own: { current: OwnSnapshot } }
 
 const LEFT_NOTICE: Record<string, string> = {
   ko: '화면을 30분 넘게 비워 두셔서 연락처와 직접 찾은 주소를 지웠어요. 고른 일정은 그대로예요. 지운 칸만 다시 적어 주세요.',
@@ -282,18 +282,20 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   // 2026-06-11 가입 프로필 prefill — customerName/customerPhone 빈 필드만 (메신저는 프로필 미수집 → 무변경).
   // resume 결정 전(resumeOpen)엔 주입 안 함(snapshot 복원 충돌 방지) + 마운트당 1회 + fill-only-empty(사용자/snapshot 안 덮음).
   const { profile: prefillProfile } = useUserProfile();
+  // 자리를 비워 치운 화면은 다시 채우지 않는다 — 로그인한 앞 손님의 이름과 번호가 다음 손님에게 보인다. 새로 적은 번호도 그 계정에 저장하지 않는다.
+  const cleared = !!returning && !!returning.cleared;
   const profilePrefilled = useRef(false);
   useEffect(() => {
-    if (profilePrefilled.current || !prefillProfile || resumeOpen) return;
+    if (cleared || profilePrefilled.current || !prefillProfile || resumeOpen) return;
     profilePrefilled.current = true; // 프로필 도착 + resume 결정 후 1회만 (critique #4)
     setState((prev) => mergeProfileDefaults(prev, {
       customerName: prefillProfile.name || prefillProfile.nickname,
       customerPhone: normalizeProfilePhone(prefillProfile.phone, prefillProfile.countryCode),
     }, ['customerName', 'customerPhone']));
-  }, [prefillProfile, resumeOpen]);
+  }, [prefillProfile, resumeOpen, cleared]);
 
   // 2026-07-26: 위 prefill 이 읽는 값을 쓰는 코드가 없어 매 예약마다 재입력이었다 → 저장 배선.
-  useProfileContactSync(state.customerPhone);
+  useProfileContactSync(cleared ? null : state.customerPhone);
 
   // 2026-12-23: 손님이 뭔가 고르거나 다음 단계로 간 뒤부터 저장한다. 한 번 시작하면 고른 것을 다시 지워도
   //   계속 저장한다 — 지우기 전 저장본이 남아 다음에 창으로 뜨지 않게.
@@ -313,7 +315,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   const [touchedAt, setTouchedAt] = useState(() => (returning ? returning.ts : resumable ? resumable.ts : Date.now()));
   const touch = useTripExpiry(touchedAt, setTouchedAt, onExpire);
   useTripIdle(touchedAt, () => onLeave({ values: draft.values, step: Math.min(5, draft.step), ts: touchedAt }, own),
-    !resumeOpen && touchedAt !== left?.at && hasGuestDetails(state));
+    !resumeOpen && hasGuestDetails(state));
   useWizardPersistence<CharterSnapshotValues>('charter', draft.values, draft.step, started && !resumeOpen, touchedAt, own);
 
   // Resume modal summary — origin → service → destination · pax 압축. snapshot 의 핵심만.
@@ -581,7 +583,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
               )}
             </div>
 
-            {left && returning && currentStep === Math.min(5, returning.step) && (
+            {cleared && returning && currentStep === Math.min(5, returning.step) && (
               <p role="status" className="charter-funnel-note mb-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-[13px] text-white/70">
                 {LEFT_NOTICE[language] || LEFT_NOTICE.en}
               </p>

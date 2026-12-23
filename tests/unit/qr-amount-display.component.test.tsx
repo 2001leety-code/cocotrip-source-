@@ -78,6 +78,25 @@ it('localizes the checkout picker and membership coupons, keeps free AI coupons 
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
+it('takes no new QR payment on a closed checkout, but a guest who already sent money can still report it', async () => {
+  const checkout = (disabled: boolean) => <MemoryRouter><PayPalBookingButton productType="airport_seoul_central" passengers={1}
+    priceKRW={124800} expectedUSD={92} userEmail="guest@example.test" lang="en" disabled={disabled} /></MemoryRouter>;
+  const view = render(checkout(true));
+  expect(await screen.findByRole('button', { name: /Pay via QR/ })).toBeDisabled();
+  view.rerender(checkout(false));
+  fireEvent.click(screen.getByRole('button', { name: /Pay via QR/ }));
+  expect(await screen.findByAltText('PayPal QR')).toBeVisible();
+  expect(screen.getByDisplayValue('guest@example.test')).toBeVisible();
+  const ref = screen.getByText(/^CT-/).textContent;
+
+  view.rerender(checkout(true));
+  expect(screen.queryByAltText('PayPal QR')).toBeNull();
+  expect(screen.queryByRole('link', { name: 'QR not working? Open link directly' })).toBeNull();
+  expect(screen.queryByDisplayValue('guest@example.test')).toBeNull();
+  expect(screen.getByText(/^CT-/).textContent).toBe(ref);
+  expect(document.querySelector('.customer-paypal-qr-primary')).toBeEnabled();
+});
+
 it('blocks QR switching until a pending coupon validation settles', async () => {
   vi.stubEnv('VITE_FEATURE_DISCOUNT_V2', 'true');
   fixture.user = { uid: 'offline-guest', email: 'guest@example.test' };
