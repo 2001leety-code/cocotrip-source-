@@ -468,6 +468,14 @@ describe('기사님께 가는 운행 정보', () => {
     expect(details({ productType: 'tour_seoul_night', pickupLocation: '' }).missing).toEqual([]); // 집합 장소가 정해져 있다
   });
 
+  it('공항에서 타면 어떤 상품이어도 터미널·편명이 없다고 알리고, 숙소는 내리는 곳에 붙는다', () => {
+    for (const productType of ['charter_dmz', 'tour_hourly', 'charter_transfer', '인천공항 픽업']) {
+      expect(details({ productType, pickupLocation: 'ICN' }).missing.join()).toContain('터미널,편명');
+    }
+    const d = details({ productType: 'airport_transfer', pickupLocation: '대구공항', dropoffLocation: '대구 시내', hotelAddress: '가짜호텔, 대구 중구 1', memo: null });
+    expect([d.pickup, d.dropoff, d.missing]).toEqual(['대구공항', '대구 시내 · 가짜호텔, 대구 중구 1', ['편명']]);
+  });
+
   it('여러 날 일정의 숙소는 타는 곳이 아니라 묵는 곳으로 따로 보인다', () => {
     const d = details({ productType: 'multi_day', pickupLocation: '명동', dropoffLocation: '부산', hotelAddress: '가짜호텔 부산', memo: null });
     expect([d.pickup, d.dropoff, d.notes, d.missing]).toEqual(['명동', '부산', ['숙소: 가짜호텔 부산'], ['타는 곳 주소']]);

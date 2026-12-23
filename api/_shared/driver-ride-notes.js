@@ -64,6 +64,7 @@ export function rideNotes(booking) {
   // 적혔는데 꼴이 달라 못 보여 주는 편명·메신저·옵션
   const typedFlight = airField(booking, 'flightNumber', 'Flight');
   const lost = (typedFlight && !FLIGHT.test(typedFlight)) || (memoValue(booking, 'Messenger') && !rideMessenger(booking).includes(': '))
+    || (typeof booking.dispatchMemo === 'string' && booking.dispatchMemo.trim()) // 운영자가 배차하며 적은 말
     || options.some((o) => o && !pick(OPTIONS, String(o)));
   return [...new Set(lines), ...(memoHasRequestText(memo) || loose || lost ? ['손님 요청이나 메모가 있어요. 내용은 운영자에게 확인해 주세요.'] : [])];
 }
@@ -127,24 +128,29 @@ export function rideAsk(booking) {
   return [];
 }
 
+/** 표에 없는 공항(대구·청주…)도 적힌 글로 안다. */
+const isAirport = (value) => /공항|airport|空港|机场/i.test(`${typeof value === 'string' ? value : ''} ${dispatchArea(value)}`);
+
 /** 비었거나 지역 이름·지역 코드뿐인 장소. 공항은 터미널로 따로 본다. */
 function regionOnly(value) {
   const typed = typeof value === 'string' ? value.trim() : '';
   const area = dispatchArea(typed);
-  if (/공항/.test(area)) return false;
+  if (isAirport(typed)) return false;
   return !typed || customerDropoffLabel(typed, 'ko') !== typed || area === typed || area.endsWith(` ${typed}`);
 }
 
 /** 기사님이 꼭 알아야 하는데 예약에 없는 것. 말없이 비우지 않고 운영자에게 묻게 한다. */
 export function rideMissing(booking, { guest, phone, flight, fixedPlace }) {
-  const air = /^(?:combo_)?airport(?:_|$)/.test(productCode(booking));
+  // 공항에서 타면 상품이 무엇이든(투어·도시 간 이동) 터미널과 편명이 있어야 만난다
+  const arrival = isAirport(booking.pickupLocation);
+  const air = arrival || /^(?:combo_)?airport(?:_|$)/.test(productCode(booking));
   const icn = /인천/.test(dispatchArea(booking.pickupLocation) + dispatchArea(booking.dropoffLocation));
   return [
     guest ? '' : '손님 이름', phone ? '' : '손님 전화번호',
     !fixedPlace && regionOnly(booking.pickupLocation) && !rideAddress(booking, 'pickup') ? '타는 곳 주소' : '',
     !fixedPlace && (isAirportRide(booking) || productCode(booking) === 'charter_transfer') && (booking.dropoffIsRegion || regionOnly(booking.dropoffLocation)) && !rideAddress(booking, 'dropoff') ? '내리는 곳 주소' : '',
     air && icn && !/터미널/.test(flight + dispatchArea(booking.pickupLocation) + dispatchArea(booking.dropoffLocation)) ? '터미널' : '',
-    air && /공항/.test(dispatchArea(booking.pickupLocation)) && !FLIGHT.test(airField(booking, 'flightNumber', 'Flight')) ? '편명' : '',
+    arrival && !FLIGHT.test(airField(booking, 'flightNumber', 'Flight')) ? '편명' : '',
   ].filter(Boolean);
 }
 
@@ -163,7 +169,7 @@ export const rideGuest = (booking) => bookingGuestName(booking).replace(/^-+$/, 
 export function rideAddress(booking, side) {
   const typed = memoValue(booking, side === 'pickup' ? 'Pickup address' : 'Drop-off address');
   // 빠른 예약의 숙소 칸: 공항에서 타면 내리는 곳, 아니면 태우러 갈 곳
-  const hotelSide = /공항/.test(dispatchArea(booking.pickupLocation)) ? 'dropoff' : 'pickup';
+  const hotelSide = isAirport(booking.pickupLocation) ? 'dropoff' : 'pickup';
   // 여러 날 일정의 숙소는 묵는 곳이라 타는 곳에 붙이지 않는다(rideNotes 가 따로 적는다)
   return cleanPickupText(typed || (side === hotelSide && !isMultiDay(booking) ? booking.hotelAddress : ''));
 }
