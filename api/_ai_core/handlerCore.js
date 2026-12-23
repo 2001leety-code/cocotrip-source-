@@ -482,7 +482,7 @@ export default async function handler(req, res) {
     console.log('[planner] === TOTAL:', Date.now() - handlerStart, 'ms ===');
     // ── 알림 3종: 이메일 / Sheets 리드 / Telegram+Push (전부 non-blocking) ──
     //    backgroundPipelines.js 로 추출 (2026-07-15) — cap 테스트가 지시하는 위치. 동작 무변경.
-    sendPlanReadyNotifications({ adminDb, email, guestName, itinerary, area, styles, pax, durationDays, uid, planId, planUrl, language, orderId: body.paypalOrderId, isAdminBypass: gate.isAdminBypass });
+    sendPlanReadyNotifications({ adminDb, email, guestName, itinerary, area, styles, pax, durationDays, uid, planId, planUrl, language, orderId: body.paypalOrderId, isAdminBypass: gate.isAdminBypass, paidOrderId: issuance.claim?.orderId });
 
   } catch (error) {
     // 응답 → 쿠폰 복구 → streaming 문서 마감 → 발급권 해제 → 알림. 순서·조건 = planCloseout.js.
