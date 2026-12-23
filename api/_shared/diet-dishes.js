@@ -218,7 +218,7 @@ function legForGuest(leg, { from, to, lodging }) {
   return out;
 }
 
-const sameLeg = (a, b) => Boolean(a && b) && ['method', 'est_min', 'est_fare_krw', 'source', 'step_by_step'].every((field) => JSON.stringify(a[field]) === JSON.stringify(b[field]));
+const sameLeg = (a, b) => Boolean(a && b) && ['method', 'est_min', 'est_fare_krw', 'source', 'step_by_step', 'from_label'].every((field) => JSON.stringify(a[field]) === JSON.stringify(b[field]));
 
 /** @param {any} day 보여 줄 날(바꿔도 되는 복사본, stops 는 이미 거른 것) */
 function withCheckedRoutes(day) {
@@ -229,7 +229,12 @@ function withCheckedRoutes(day) {
   const last = stops.filter((stop) => !isStay(stop)).pop(); // 숙소로 돌아가는 길은 마지막 장소에서 출발한다
   // 숙소 → 첫 장소 길은 첫 칸에도 똑같이 적힌다. 첫 칸을 지우거나 옮기면 하루의 길에는 표시가 남지 않는다 → 두 길이 같을 때만 믿는다.
   const toFirst = day.lodging_to_first;
-  const firstOk = !hidden(first) && first?._stale_transit !== true && sameLeg(toFirst, first?.transit_from_prev);
+  //   시간이 우연히 같은 다른 길일 수 있어 출발지 이름도 같아야 하고, 아는 숙소 이름이 있으면 그 이름이어야 한다.
+  const stayStop = isStay(stops[0]) ? stops[0] : null;
+  const anchor = { name: toFirst?.anchor_label }; // 서버가 이 길을 만들 때 쓴 숙소 이름
+  const stayKnown = [stayStop, day.lodging, anchor].some((place) => namesOf(place).length > 0);
+  const fromStay = !toFirst?.from_label || !stayKnown || isThisStay(toFirst.from_label, stayStop, day.lodging) || isThisStay(toFirst.from_label, anchor);
+  const firstOk = !hidden(first) && first?._stale_transit !== true && fromStay && sameLeg(toFirst, first?.transit_from_prev);
   set(day, 'lodging_to_first', firstOk ? legForGuest(toFirst, { to: first }) : undefined);
   // 마지막 장소 → 숙소 길에는 늘 출발한 곳의 이름이 있다. 이름이 없거나 다르면 지운 곳에서 출발하는 길이다.
   const toStay = day.last_to_lodging;

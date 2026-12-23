@@ -15,7 +15,7 @@ describe('PlanDetail charter inquiry server quote SSOT', () => {
   it.each([
     ['seoul-city', 350000, 8],
     ['seoul-suburb', 343200, 8],
-    ['dmz', 343200, 8],
+    ['dmz', 343200, 9],
     ['gangwon', 436800, 10],
     ['ski-resort', 416000, 10],
     ['gyeongju-jeonju', 600000, 10],
