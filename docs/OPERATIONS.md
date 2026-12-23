@@ -36,12 +36,10 @@ CocoTrip 웹 운영 노하우 누적용 문서. **신규 직원 온보딩** + **
 
 - **증상**: 차터/투어 booking 환불 요청
 - **대응**:
-  1. `evaluateRefundPolicy(booking.tourDate, now)` 호출 결과 확인 (api/refunds/evaluate)
-  2. 시간 기반 정책:
-     - **D-7 이상**: 100% 환불
-     - **D-3 ~ D-7**: 50% 환불
-     - **D-1 ~ D-3**: 30% 환불
-     - **D-day / no-show**: 환불 불가
+  1. 예약의 시작 시각 확인 — 예약 문서 `refundStartTime`(한국 시간), 없으면 `api/_shared/refund-start-time.js` 순서
+  2. 시간 기반 정책 (운영자 확정, 정본 `api/_refund-policy.js`):
+     - **시작 24시간 이상 전**: 100% 환불
+     - **24시간 미만 / no-show**: 환불 불가
   3. 사용자에게 정책 + 환불 예정 금액 안내 후 admin 승인
 - **Edge case**:
   - **기사 측 사유** (차량 고장 / no-show) 인 경우 → 100% 환불 + 보상 쿠폰 1회 발행

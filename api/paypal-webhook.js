@@ -46,6 +46,9 @@ import {
 import { releaseSlotForCanceledOrder } from './_shared/slot-capacity.js';
 import { quarantineVoidedCapture, markVoidConflictAlerted } from './_shared/payment-fulfillment-recovery.js';
 import { recordPaymentReview } from './_shared/payment-review.js';
+import { activateAiPlannerPurchase } from './_shared/ai-purchase-benefits.js';
+import { isAiPlannerProduct } from './_shared/ai-planner-policy.js';
+import { issuePurchaseCouponsForOrder } from './onboarding-coupons.js';
 
 // PR #423 (CZ6): disable Vercel's auto-bodyParser so we receive the raw
 // PayPal-signed bytes. If Vercel parses + we re-stringify (the previous
@@ -676,6 +679,20 @@ export default async function handler(req, res) {
               }
               res.writeHead(200, JSON_HEADERS);
               return res.end(JSON.stringify({ ok: true, status: 'environment_mismatch' }));
+            }
+            // 2026-12-24: 정산 대기로 확정됐던 AI 플래너 결제 — 돈이 들어온 지금 구매 혜택을 시작한다(주문별 멱등, 실패하면 PayPal 재전송).
+            if (eventType === 'PAYMENT.CAPTURE.COMPLETED' && isAiPlannerProduct(directData.productType) && directData.uid
+              && (directData.paymentPending === true || directData.paymentSettledAt)) {
+              try {
+                const activation = await activateAiPlannerPurchase({
+                  db: adminDb, FieldValue, uid: directData.uid, orderID: paypalOrderId, settledCaptureID: paypalTxId,
+                });
+                if ((activation.activated || activation.alreadyActive) && directData.purchaseCouponsEnabled === true) {
+                  await issuePurchaseCouponsForOrder(adminDb, directData.uid, paypalOrderId);
+                }
+              } catch (e) {
+                return respondRetryable(res, 'planner_benefit_failed', e.message);
+              }
             }
             // 🔴 2026-07-29: 이 경로도 processed 기록을 삼키지 않는다.
             //   로그가 조용히 실패하면 PayPal 재전송 때 멱등 확인이 헛돌아 매번 다시 처리된다.
