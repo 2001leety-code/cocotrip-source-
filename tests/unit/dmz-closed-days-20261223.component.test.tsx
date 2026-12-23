@@ -184,13 +184,25 @@ describe('DMZ 파주 새 코스: 임진각, 곤돌라, 오두산, 점심, 아울
     const stops = dmz.stops!;
     stops.slice(1).forEach((s, i) => {
       const leave = min(stops[i].time) + stops[i].stay_min!;
-      // 임진각 공원에서 곤돌라까지 걷는 5분은 공원 30분 안에 들어 있다.
-      const travel = i === 0 ? 0 : s.transit_from_prev!.minutes!;
+      const travel = s.transit_from_prev!.minutes!; // 공원에서 곤돌라까지 걷는 5분도 따로 센다
       expect(min(s.time), s.name.ko).toBeGreaterThanOrEqual(leave + travel);
     });
     const last = stops[stops.length - 1];
     // 아울렛 → 명동 54분(카카오맵 실측)에 낮 교통 여유 25분.
     expect(min(last.time) + last.stay_min! + 80).toBeLessThanOrEqual(min('09:00') + 9 * 60);
+  });
+  it('같은 상품의 이용 시간은 어디서나 9시간이다', () => {
+    expect(dmz.durationHours).toBe(9);
+    for (const path of ['src/data/pricing_spec.json', 'api/_pricing_spec.json']) {
+      expect(JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')).daily_tour_prices.dmz.hours, path).toBe(9);
+    }
+  });
+  it('챗봇도 날씨로 멈춘 날의 환불을 스스로 정하지 않고 사람에게 넘긴다 (상담 규칙 CXL-1 과 같게)', () => {
+    const chat = readFileSync('api/chat.js', 'utf8');
+    const refund = chat.slice(chat.indexOf('CANCELLATION & REFUND'), chat.indexOf('VEHICLES & DRIVERS'));
+    expect(refund).toMatch(/EXCEPTION: when the reason is the weather[^\n]*Peace Gondola[^\n]*\[ESCALATE\]/);
+    expect(chat).toContain('A cancellation, refund or date change because of the weather');
+    expect(chat).toContain('foreign visitors: their passport; Korean nationals: their ID card');
   });
   it('들르지 않는 곳을 간다고 말하는 글이 없다', () => {
     for (const path of ['src/data/tours.ts', 'src/components/tours/tourSceneData.ts']) {
