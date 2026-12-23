@@ -49,7 +49,7 @@ const COPY = {
     payInstead: 'Pay for this plan',
     alreadyUsed: 'Your free pass has already been used to make a plan. If the plan is not in your email yet, it may still be on its way. Please check your email and My Page before you pay for another one, or message us on WhatsApp.',
     payAnother: 'Pay for another plan',
-    unsure: 'We could not confirm whether your free plan was started. Your free pass may still be unused. Please check again before you pay.',
+    unsure: 'You may still have a free plan, or one may already be on its way to your email. Please check again before you pay.',
   },
   ko: {
     offer: '이 예약에는 최대 5일 일정의 AI 여행 플랜 1회 무료 이용권이 포함됩니다. 예약 후 마이페이지 > 쿠폰에서 사용하세요.',
@@ -70,7 +70,7 @@ const COPY = {
     payInstead: '이번 플랜 결제하기',
     alreadyUsed: '무료 이용권은 이미 플랜을 만드는 데 쓰였습니다. 아직 이메일로 받지 못하셨다면 곧 도착할 수 있습니다. 새 플랜을 결제하기 전에 이메일과 마이페이지를 확인하시거나 WhatsApp으로 문의해 주세요.',
     payAnother: '새 플랜 결제하기',
-    unsure: '무료 플랜 만들기가 시작됐는지 확인하지 못했습니다. 이용권이 아직 남아 있을 수 있으니, 결제하기 전에 다시 확인해 주세요.',
+    unsure: '아직 쓸 수 있는 무료 이용권이 있거나, 무료 플랜이 이메일로 오는 중일 수 있습니다. 결제하기 전에 다시 확인해 주세요.',
   },
   ja: {
     offer: 'このご予約には、最大5日間のAI旅行プラン1回分の無料利用券が含まれます。ご予約後、マイページ > クーポンからご利用ください。',
@@ -91,7 +91,7 @@ const COPY = {
     payInstead: 'このプランを購入する',
     alreadyUsed: '無料利用券はすでにプランの作成に使われています。まだメールが届いていない場合は、まもなく届くことがあります。別のプランをお支払いになる前に、メールとマイページをご確認いただくか、WhatsAppでお問い合わせください。',
     payAnother: '別のプランを購入する',
-    unsure: '無料プランの作成が始まったか確認できませんでした。利用券がまだ残っている場合がありますので、お支払いの前にもう一度ご確認ください。',
+    unsure: 'まだ使える無料利用券があるか、無料プランがメールで届く途中の可能性があります。お支払いの前にもう一度ご確認ください。',
   },
   zh: {
     offer: '本次预订包含一次最多5天的免费AI旅行计划。预订后请在“我的页面 > 优惠券”中使用。',
@@ -112,7 +112,7 @@ const COPY = {
     payInstead: '为本次计划付款',
     alreadyUsed: '您的免费使用券已用于制作计划。如果尚未收到邮件，计划可能仍在制作或发送中。付款购买另一份计划前，请先查看邮箱和我的页面，或通过WhatsApp联系我们。',
     payAnother: '购买另一份计划',
-    unsure: '无法确认免费计划是否已开始制作。您的使用券可能仍未使用，付款前请再次确认。',
+    unsure: '您可能还有可用的免费计划，或者免费计划正在发送到您的邮箱。付款前请再次确认。',
   },
 };
 
