@@ -10,7 +10,7 @@ import { farRoadKm } from '../../../api/_shared/far-fare.js';
 import type { WizardState } from './types';
 import { getWizardI18n } from './wizard-i18n';
 import { normalizeDestinationToMatrixKey } from './destinationKeyMap';
-import { dayTourCardKey } from './dayTourCard';
+import { dayTourCardKey, dayTourCityKey, tourOriginAddress } from './dayTourCard';
 import { AddressAutocomplete, type AddressResult } from './AddressAutocomplete';
 import { charterWaypointsEnabled } from '@/lib/charterRouteKm';
 import { translations } from '@/i18n';
@@ -89,6 +89,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
         }
       : undefined;
 
+  const originAddress = tourOriginAddress(state);
   const options: DestinationOption[] = useMemo(() => {
     const list: DestinationOption[] = [];
 
@@ -119,7 +120,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
       }
     } else if (state.service === 'day_tour') {
       for (const [key, tour] of Object.entries(DAILY_TOUR_PRICES)) {
-        if (!dayTourVisibleForOrigin(key, state.origin)) continue;
+        if (!dayTourVisibleForOrigin(key, state.origin, originAddress)) continue;
         const t = tour as { ko: string; en: string; priceKRW: number; hours: number };
         const region = state.origin === 'CUSTOM' ? tourRegionLabel(key, language) : '';
         list.push({
@@ -150,7 +151,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
       }
     }
     return list;
-  }, [state.service, state.origin, language, i18n.minutesUnit]);
+  }, [state.service, state.origin, originAddress, language, i18n.minutesUnit]);
 
   // 고른 뒤 1단계에서 출발지를 바꾸면 고른 카드가 지금 목록에서 사라질 수 있다 → 선택을 지운다(결제까지 안 가게).
   // 공항 픽업은 어느 방향이든 지운다: 결제 서버는 키로만 값을 정해서, 인천 상품을 고르고 김포로 바꾸면
@@ -164,7 +165,8 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
     && !options.some(o => o.key === pickedKey) && !ownAirportProduct;
   // 당일 투어는 적은 곳이 카드에 있으면 그 카드 값이다 → 카드 이름으로 알린다(단양처럼 거리표에 없는 곳도).
   const typedTourCard = dayTourCardKey(state);
-  const matchedName = typedTourCard ? resolveDestinationKeyLabel(typedTourCard, language) : state.destinationCustomMatched;
+  const matchedName = typedTourCard ? resolveDestinationKeyLabel(typedTourCard, language)
+    : state.service === 'day_tour' && !dayTourCityKey(state) ? undefined : state.destinationCustomMatched;
   useEffect(() => {
     if (staleCardKey) patch({ destinationKey: undefined });
   }, [staleCardKey, patch]);

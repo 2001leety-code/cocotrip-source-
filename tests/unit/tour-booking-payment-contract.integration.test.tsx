@@ -91,6 +91,7 @@ const { PayPalBookingButton } = await vi.importActual<{
 
 const tour = TOURS.find((item) => item.id === 'tour-seoul-night')!;
 const { default: createPaypalOrder } = await import('../../api/createPaypalOrder.js');
+const { TOUR_CARD_SET } = await import('../../api/_shared/day-tour-cards.js');
 let requestHandler: (url: string, init?: RequestInit) => Promise<Response>;
 let paypalButtons: ReturnType<typeof vi.fn>;
 
@@ -316,7 +317,7 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
     const uiCall = vi.mocked(fetch).mock.calls.find(([url]) => String(url) === '/api/createPaypalOrder');
     expect(uiCall).toBeTruthy();
     const body = JSON.parse(String(uiCall![1]?.body));
-    expect(body).toMatchObject({ productType: 'charter_seoul_city', passengers: 2, pickupTime: '09:00' });
+    expect(body).toMatchObject({ productType: 'charter_seoul_city', passengers: 2, pickupTime: '09:00', tourCards: TOUR_CARD_SET });
     expect(body.expectedUSD).toBe(259);
     expect(serverState.snapshotWrites).toHaveLength(1);
     expect(serverState.snapshotWrites[0].data).toMatchObject({ expectedKRW: 350000, expectedUSD: '259.00' });
@@ -475,7 +476,7 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
           method: 'POST', headers: {}, body: {
             productType, passengers, dateStart: openDate, dateEnd: openDate,
             pickupTime: '09:00', durationDays: item.durationDays, language: 'en',
-            userEmail: 'guest@example.test', expectedUSD: uiUSD,
+            userEmail: 'guest@example.test', expectedUSD: uiUSD, tourCards: TOUR_CARD_SET,
           },
         }, response);
         expect(response.out.statusCode, `${item.id} pax ${passengers}: ${response.out.body}`).toBe(200);
@@ -537,5 +538,19 @@ describe('night tour step 2 meeting point (2026-12-14)', () => {
     expect(view.getByText('Pickup hotel / address')).toBeTruthy();
     expect(view.queryByText('Your hotel / address')).toBeNull();
     expect(view.queryByText(MEET_LINE)).toBeNull();
+  });
+
+  // 2026-12-24: 값이 바뀌기 전에 열어 둔 화면. 코드도 달러도 옛 것끼리 맞아서 판 번호로만 알 수 있다.
+  it('refuses the old Danyang / Gyeongju codes sent by a window opened before the price change, without making an order', async () => {
+    vi.setSystemTime(new Date('2027-01-05T00:00:00+09:00'));
+    const old = { passengers: 2, dateStart: '2027-01-12', dateEnd: '2027-01-12', pickupTime: '09:00', durationDays: 1, language: 'en', userEmail: 'guest@example.test' };
+    for (const [productType, krw] of [['charter_seoul_suburb', 343_200], ['charter-seoul-suburb', 343_200], ['charter_gyeongju', 600_000]] as const) {
+      const response = mockRes();
+      await createPaypalOrder({ method: 'POST', headers: {}, body: { ...old, productType, expectedUSD: charterUsdFromKrw(krw) } }, response);
+      expect(response.out.statusCode, productType).toBe(409);
+      expect(JSON.parse(response.out.body).code).toBe('AMOUNT_MISMATCH');
+    }
+    expect(serverState.paypalOrderBodies).toHaveLength(0);
+    expect(serverState.snapshotWrites).toHaveLength(0);
   });
 });

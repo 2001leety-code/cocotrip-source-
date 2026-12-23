@@ -9,7 +9,12 @@ import { normalizeDestinationToMatrixKey } from '@/components/charter/destinatio
 import type { WizardState } from '@/components/charter/types';
 import { computeComboPriceKRW, DAILY_TOUR_PRICES } from '@/data/charterPricing';
 import { calculateQuote } from '@/hooks/useQuoteCalculator';
-import { CHARTER_MAP, resolveLineItemKrw } from '../../api/_shared/resolve-line-item.js';
+import { detectCharterRecommendation, dayCharterOptions } from '@/data/charterPricing';
+import { dayTourVisibleForOrigin } from '@/components/charter/destinationOrigins';
+import { buildCharterCartItem } from '@/components/charter/charterCartItem';
+import { TOUR_CARD_SET, isOldTourCardOrder } from '../../api/_shared/day-tour-cards.js';
+import { resolvePlanInquiryQuote } from '../../api/_shared/inquiry-quote.js';
+import { CHARTER_MAP, computeCartTotalKrw, resolveLineItemKrw } from '../../api/_shared/resolve-line-item.js';
 import { isCharterExtrasProduct } from '../../api/_shared/charter-extras.js';
 import { customerServiceLabel } from '../../api/_shared/customer-labels.js';
 import { productDisplayLabel } from '../../api/_shared/pricing.js';
@@ -28,6 +33,8 @@ const CAPTAIN: Record<string, number> = { staria: 33_000, staria_9: 0, sprinter:
 const state = (over: Partial<WizardState>): WizardState => ({
   service: 'day_tour', origin: 'SEL_METRO', vehicle: 'staria', paxCount: 2, startDate: '2027-03-10', pickupTime: '09:00', options: {}, ...over,
 } as WizardState);
+/** 그 카드를 파는 출발지. */
+const originOf = (key: string) => (dayTourVisibleForOrigin(key, 'SEL_METRO') ? 'SEL_METRO' : 'PUS');
 /** 3단계 주소 검색이 채우는 칸 그대로(Step3Destination onChange). */
 const typed = (name: string, address: string): Partial<WizardState> => {
   const matched = normalizeDestinationToMatrixKey(name) || normalizeDestinationToMatrixKey(address);
@@ -67,7 +74,7 @@ describe('운영자가 정한 값', () => {
 
   it('스프린터는 두 배(서울 시내만 고정 60만 원)', () => {
     for (const [key, krw] of Object.entries({ ...FINAL, ...SAME })) {
-      expect(resolveProductType(state({ destinationKey: key, vehicle: 'sprinter' })).priceKRW, key).toBe(key === 'seoul-city' ? 600_000 : krw * 2);
+      expect(resolveProductType(state({ origin: originOf(key), destinationKey: key, vehicle: 'sprinter' })).priceKRW, key).toBe(key === 'seoul-city' ? 600_000 : krw * 2);
     }
   });
 
@@ -86,7 +93,7 @@ describe('카드와 적은 곳은 같은 값이고, 서버가 같은 값을 청�
     const byKey = Object.fromEntries(Object.entries(CHARTER_MAP).map(([product, key]) => [key, product]));
     expect(Object.keys(byKey).sort()).toEqual(Object.keys(DAILY_TOUR_PRICES).sort());
     for (const [key, product] of Object.entries(byKey)) {
-      expect(resolveProductType(state({ destinationKey: key })).productType, key).toBe(product);
+      expect(resolveProductType(state({ origin: originOf(key), destinationKey: key })).productType, key).toBe(product);
       expect(isCharterExtrasProduct(product), product).toBe(true);
       expect(productDisplayLabel(product), product).not.toBe('전세 차터');
       expect(customerServiceLabel({ productType: product }, 'en'), product).not.toBe('Private Charter');
@@ -178,5 +185,90 @@ describe('나누기 전 상품', () => {
     for (const productType of ['charter_danyang', 'charter_seoul_suburb']) expect(customerServiceLabel({ productType, memo: memo('Danyang Nature Day Tour') }, 'ko')).toBe('단양 자연 투어 (1일)');
     for (const productType of ['charter_gyeongju_seoul', 'charter_gyeongju']) expect(customerServiceLabel({ productType, memo: memo('Gyeongju History Day Tour') }, 'ko')).toBe('경주 역사 투어 (1일)');
     expect(customerServiceLabel({ productType: 'charter_dmz', memo: memo('Danyang Nature Day Tour') }, 'ko')).toBe('DMZ 차터');
+  });
+});
+
+describe('Astra 5c011806 에서 찾은 다섯 가지', () => {
+  beforeEach(() => { vi.stubEnv('VITE_FEATURE_TOUR_HOURLY', 'true'); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('1. 값이 바뀌기 전에 담은 장바구니 줄은 옛 값으로 안 팔고, 새로 담은 줄은 산다', () => {
+    for (const productType of ['charter_seoul_suburb', 'charter_gyeongju']) {
+      const booking = { productType, passengers: 2, durationDays: 1, pickupTime: '09:00' };
+      expect(computeCartTotalKrw(spec, [{ booking }], {})).toEqual({ ok: false, code: 'OLD_TOUR_CARD', productType });
+      expect(computeCartTotalKrw(spec, [{ booking: { ...booking, tourCards: TOUR_CARD_SET } }], {})).toMatchObject({ ok: true });
+    }
+    for (const productType of ['charter_danyang', 'charter_seoul_city', 'charter_gyeongju_seoul', 'airport_seoul_central', 'charter_multiday']) expect(isOldTourCardOrder({ productType }), productType).toBe(false);
+    for (const [origin, destinationKey] of [['SEL_METRO', 'seoul-suburb'], ['PUS', 'gyeongju-jeonju']]) {
+      const s = state({ origin, destinationKey });
+      expect(buildCharterCartItem(s, resolveProductType(s))!.booking.tourCards).toBe(TOUR_CARD_SET);
+    }
+  });
+
+  it.each([
+    ['부산 해운대구 해운대해변로 296', 'gyeongju-jeonju', 'gyeongju-day'],
+    ['Haeundae-gu, Busan', 'gyeongju-jeonju', 'gyeongju-day'],
+    ['釜山広域市 海雲台区', 'busan-day', 'seoul-city'],
+    ['서울 중구 을지로 30', 'gyeongju-day', 'gyeongju-jeonju'],
+    ['Eulji-ro, Jung-gu, Seoul', 'gyeongju-day', 'gyeongju-jeonju'],
+    ['ソウル特別市 中区', 'seoul-city', 'busan-day'],
+  ])('2. 주소로 적은 출발지 %s 는 그 권역 카드만 살 수 있다', (originAddress, own, other) => {
+    const at = { origin: 'CUSTOM', originAddress } as const;
+    expect(dayTourVisibleForOrigin(own, 'CUSTOM', originAddress)).toBe(true);
+    expect(dayTourVisibleForOrigin(other, 'CUSTOM', originAddress)).toBe(false);
+    expect(resolveProductType(state({ ...at, destinationKey: own }))).toMatchObject({ payable: true, priceKRW: DAILY_TOUR_PRICES[own].priceKRW + CAPTAIN.staria });
+    const wrong = state({ ...at, destinationKey: other });
+    expect(resolveProductType(wrong)).toMatchObject({ payable: false, productType: null });
+    expect(calculateQuote(wrong)!.needsCustomQuote).toBe(true);
+  });
+
+  it('2. 주소로도 권역을 모르는 출발지는 전처럼 모든 카드가 보인다', () => {
+    for (const address of ['대구 중구 동성로', undefined]) for (const key of Object.keys(DAILY_TOUR_PRICES)) expect(dayTourVisibleForOrigin(key, 'CUSTOM', address)).toBe(true);
+  });
+
+  it.each([
+    ['시흥 한라비발디', '경기 시흥시 배곧동 123', null],
+    ['한라비발디 센트럴파크', '경기 화성시 동탄대로', null],
+    ['비발디파크공인중개사', '경기 시흥시 배곧동 77', null],
+    ['하이원빌딩', '경기 성남시 분당구', null],
+    ['단양면옥', '경기 안양시 동안구', null],
+    ['강릉시장횟집', '경기 시흥시 정왕동', null],
+    ['전주시골밥상', '강원 속초시 중앙로', 'sokcho-day'],
+    ['대관령박물관', '강원 강릉시 성산면', 'gangneung-day'],
+    ['양동한옥마을', '경북 경주시 강동면', 'gyeongju-day'],
+    ['비발디파크', '', 'vivaldi-day'],
+    ['Vivaldi Park', 'Hanchigol-gil, Seo-myeon, Hongcheon-gun, Gangwon-do', 'vivaldi-day'],
+  ])('3. 이름만 비슷한 %s (%s) 는 그 카드 값이 아니다', (name, address, key) => {
+    const text = state(typed(name, address));
+    expect(dayTourCardKey(text)).toBe(key);
+    const paid = resolveProductType(text);
+    if (key) return expect(paid.priceKRW).toBe(DAILY_TOUR_PRICES[key].priceKRW + CAPTAIN.staria);
+    expect(paid.priceKRW).toBeNull(); // 먼 도시의 거리 공식 값도 붙지 않는다
+    expect(calculateQuote(text)!.vehicleChargeKRW).toBe(0);
+  });
+
+  it('4. 옛 화면이 거리 공식으로 보낸 수원 주문은 안 만들고, 지금 화면의 용인 주문은 그대로 받는다', () => {
+    const old = { productType: 'tour_hourly', originKey: 'ICN', destKey: 'SUWON', vehicle: 'staria' };
+    expect(isOldTourCardOrder(old)).toBe(true);
+    expect(isOldTourCardOrder({ ...old, tourCards: TOUR_CARD_SET })).toBe(false);
+    for (const change of [{ destKey: 'ANDONG' }, { originKey: 'PUS' }, { productType: 'charter_transfer' }]) expect(isOldTourCardOrder({ ...old, ...change })).toBe(false);
+    const everland = resolveProductType(state({ origin: 'ICN', ...typed('에버랜드', '경기 용인시 처인구 포곡읍 에버랜드로 199') }));
+    expect(everland).toMatchObject({ productType: 'tour_hourly', destKey: 'SUWON' });
+    expect(server({ productType: 'tour_hourly', originKey: everland.originKey, destKey: everland.destKey, vehicle: 'staria' })).toBe(everland.priceKRW);
+    expect(resolveProductType(state({ origin: 'ICN', ...typed('수원갈비', '경기 용인시 처인구') })).productType).toBe('tour_hourly');
+  });
+
+  it.each([
+    ['danyang-day', ['서울역', '도담삼봉', '만천하스카이워크', '고수동굴']],
+    ['danyang-day', ['Seoul Station', 'Dodamsambong Peaks', 'Mancheonha Skywalk', 'Gosu Cave']],
+    ['sokcho-day', ['서울역', '낙산사', '영금정']],
+    ['gangneung-day', ['서울역', '정동진', '안목해변', '오죽헌']],
+    ['yongpyong-day', ['서울역', '대관령 양떼목장', '월정사']],
+    ['vivaldi-day', ['서울역', '비발디파크']],
+    ['seoul-city', ['경복궁', '북촌한옥마을', '평창동 갤러리', '서울 한라비발디']],
+  ])('5. 일정 문의와 일정 화면이 %s 값을 말한다', (key, stops) => {
+    const quote = resolvePlanInquiryQuote({ input: { regions: ['서울'] }, itinerary: { days: [{ stops: stops.map((name) => ({ name })) }] } }, spec);
+    expect(quote).toMatchObject({ ok: true, tourKey: key, amountKRW: DAILY_TOUR_PRICES[key].priceKRW });
+    expect(detectCharterRecommendation(stops.map((name) => ({ name })), dayCharterOptions('Seoul')).tourType).toBe(key);
   });
 });

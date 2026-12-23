@@ -6,7 +6,7 @@
 // PR-C3 (2026-06-01): TransitVsCharterCard 비교 카드 (flag: VITE_FEATURE_TRANSIT_VS_CHARTER).
 import { Car, Footprints, Timer, DoorOpen, Sparkles } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
-import { detectCharterRecommendation } from '@/data/charterPricing';
+import { dayCharterOptions, detectCharterRecommendation } from '@/data/charterPricing';
 import { formatKRW } from '../constants';
 import type { PlanDay, PlanStop, PlanDocument } from '../types';
 import { getPlanDetailDict } from '../types';
@@ -44,7 +44,7 @@ export function CharterCTA({ day, plan }: CharterCTAProps) {
     name: s.name || s.display_name || '',
     nameEn: s.display_name || s.name || '',
   }));
-  const detection = detectCharterRecommendation(stops);
+  const detection = detectCharterRecommendation(stops, dayCharterOptions(day.city));
   const pricing = detection.pricing;
 
   // PR-C2: flag ON/OFF delegated to pure module (no firebase dependency)

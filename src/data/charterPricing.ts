@@ -228,6 +228,11 @@ export function charterTourKeysForRegion(region: string | undefined): string[] |
   return regionKey ? CHARTER_TOUR_KEYS_BY_REGION[regionKey] || null : null;
 }
 
+/** 하루 일정의 추천: 서울역에서 떠나 단양을 도는 날이 서울 시내 값으로 나오지 않게 가장 비싼(먼) 카드를 고른다. */
+export function dayCharterOptions(city: string | undefined): { allowedTourKeys?: string[]; preferHighestPrice: true } {
+  return { allowedTourKeys: charterTourKeysForRegion(city) || undefined, preferHighestPrice: true };
+}
+
 export function detectCharterRecommendation(
   places: { name: string; nameEn?: string }[],
   options: { allowedTourKeys?: string[]; preferHighestPrice?: boolean } = {},

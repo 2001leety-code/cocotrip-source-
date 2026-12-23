@@ -9,7 +9,7 @@ import { routeCoordsFromState } from '@/lib/charterRouteKm';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { MAX_CHARTER_DAYS, charterExtrasKrw, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
 import { normalizeDestinationToMatrixKey } from './destinationKeyMap';
-import { dayTourCardKey } from './dayTourCard';
+import { dayTourCardKey, dayTourCityKey } from './dayTourCard';
 import type { WizardState } from './types';
 
 // 당일 투어 destinationKey → PayPal productType
@@ -44,6 +44,7 @@ const VEHICLE_MULTIPLIER: Record<string, number> = {
 // 매트릭스 도착 키 정규화 — destinationKey('CUSTOM' 제외) → destinationCustomMatched → 자유입력 정규화.
 function resolveDestMatrixKey(state: WizardState): string | null {
   if (state.service === 'transfer') return fareDestKey(state);
+  if (state.service === 'day_tour') return dayTourCityKey(state);
   if (state.destinationKey && state.destinationKey !== 'CUSTOM') return state.destinationKey;
   if (state.destinationCustomMatched) return state.destinationCustomMatched;
   if (state.destinationCustom) return normalizeDestinationToMatrixKey(state.destinationCustom);

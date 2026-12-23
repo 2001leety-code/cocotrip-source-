@@ -80,7 +80,7 @@ describe('calculateQuote — day_tour 매트릭스 hit', () => {
       ...baseState,
       service: 'day_tour',
       destinationKey: 'gyeongju-jeonju',
-      origin: 'SEL_METRO',
+      origin: 'PUS',
       startDate: '2026-04-29',
       startTime: '08:00',
     });
@@ -203,7 +203,7 @@ describe('calculateQuote — Bus 는 항상 needsCustomQuote (협의 폼), stari
       vehicle: 'staria_9',
       service: 'day_tour',
       destinationKey: 'gyeongju-jeonju',
-      origin: 'SEL_METRO',
+      origin: 'PUS',
       startDate: '2026-04-29',
       startTime: '08:00',
     });

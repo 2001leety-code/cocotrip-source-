@@ -15,6 +15,7 @@
 import { resolveMultiDayCheckoutKrw, captainPremiumKrw, packageVehicleKrw } from './charter-multiday-price.js';
 import { isCharterExtrasProduct, charterExtrasKrw, charterGuideDays, sanitizeCharterOptions, deriveNightFromPickup, isBasePriceVehicle } from './charter-extras.js';
 import { resolveTourCheckoutKrw } from './tour-price.js';
+import { isOldTourCardOrder } from './day-tour-cards.js';
 import { resolveTransferCheckoutKrw } from './charter-transfer-price.js';
 import { isAiPlannerProduct } from './ai-planner-policy.js';
 import { fixedUsdPriceFor } from './usd-rate-policy.js';
@@ -166,6 +167,7 @@ export function computeCartTotalKrw(SPEC, items, opts = {}) {
     if (isAiPlannerProduct(booking.productType)) {
       return { ok: false, code: 'MIXED_DIGITAL_PHYSICAL', productType: booking.productType };
     }
+    if (isOldTourCardOrder(booking)) return { ok: false, code: 'OLD_TOUR_CARD', productType: booking.productType };
     const krw = resolveLineItemKrw(SPEC, booking, opts);
     if (krw == null || !(krw > 0)) {
       return { ok: false, code: 'INVALID_LINE', productType: booking.productType };

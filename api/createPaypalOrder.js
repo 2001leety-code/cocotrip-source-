@@ -20,6 +20,7 @@ import { resolveMultiDayCheckoutKrw, multiDayListBaseKrw, captainPremiumKrw, pac
 import { verifyCouponForCharge } from './_shared/coupon-charge.js';
 import { featureEnabled } from './_shared/feature-flag.js';
 import { resolveTourCheckoutKrw } from './_shared/tour-price.js';
+import { isOldTourCardOrder } from './_shared/day-tour-cards.js';
 import { resolveTransferCheckoutKrw, transferListBaseKrw } from './_shared/charter-transfer-price.js';
 import { fetchTmapCarRouteKm, extractRouteCoords } from './_tmap_car_route.js';
 import { applyTotalDiscountCap, TOTAL_DISCOUNT_CAP_PCT } from './_shared/total-discount-cap.js';
@@ -240,6 +241,11 @@ export default async function handler(req, res) {
     if (offSale) {
       res.writeHead(400, JSON_CORS);
       return res.end(JSON.stringify(_err(offSale, 'PRODUCT_NOT_ON_SALE')));
+    }
+    // 당일 투어 값이 바뀌기 전에 열어 둔 화면(2026-12-24): 같은 코드가 다른 투어를 뜻했다 → 주문을 안 만들고 새로고침을 안내한다.
+    if (isOldTourCardOrder(body)) {
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(_err('투어 가격이 바뀌었습니다. 새로고침 후 다시 시도해주세요.', 'AMOUNT_MISMATCH')));
     }
     const checkoutCapability = newCheckoutCapability();
     const owner = await verifyBearerMember(req.headers && req.headers.authorization);

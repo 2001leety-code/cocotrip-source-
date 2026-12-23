@@ -540,10 +540,7 @@
         "고수동굴",
         "단양강 잔도"
       ],
-      "keywords": [
-        "danyang",
-        "단양"
-      ]
+      "keywords": ["danyang", "단양", "도담삼봉", "만천하", "고수동굴", "온달관광지", "구인사", "사인암", "dodamsambong", "mancheonha", "gosu cave", "guinsa"]
     },
     "chuncheon-day": {
       "name_ko": "춘천 당일 투어",
@@ -569,12 +566,7 @@
         "속초",
         "설악산"
       ],
-      "keywords": [
-        "sokcho",
-        "속초",
-        "seoraksan",
-        "설악산"
-      ]
+      "keywords": ["sokcho", "속초", "seoraksan", "설악산", "낙산사", "naksansa", "영금정", "아바이마을"]
     },
     "gangneung-day": {
       "name_ko": "강릉 당일 투어",
@@ -587,10 +579,7 @@
         "경포대",
         "정동진"
       ],
-      "keywords": [
-        "gangneung",
-        "강릉"
-      ]
+      "keywords": ["gangneung", "강릉", "경포대", "경포호", "경포해변", "정동진", "안목해변", "오죽헌", "gyeongpo", "jeongdongjin", "anmok", "ojukheon"]
     },
     "yongpyong-day": {
       "name_ko": "용평·알펜시아 당일 투어 (평창)",
@@ -603,12 +592,7 @@
         "알펜시아",
         "평창"
       ],
-      "keywords": [
-        "yongpyong",
-        "용평",
-        "alpensia",
-        "알펜시아"
-      ]
+      "keywords": ["yongpyong", "용평", "alpensia", "알펜시아", "대관령", "월정사", "daegwallyeong", "woljeongsa"]
     },
     "high1-day": {
       "name_ko": "하이원 당일 투어 (정선)",
@@ -633,10 +617,7 @@
       "spots": [
         "비발디파크"
       ],
-      "keywords": [
-        "vivaldi",
-        "비발디"
-      ]
+      "keywords": ["vivaldi park", "비발디파크", "비발디 파크"]
     },
     "gyeongju-day": {
       "name_ko": "경주 당일 투어 (서울 출발)",
@@ -649,12 +630,7 @@
         "불국사",
         "석굴암"
       ],
-      "keywords": [
-        "gyeongju",
-        "경주",
-        "bulguksa",
-        "불국사"
-      ]
+      "keywords": ["gyeongju", "경주", "bulguksa", "불국사", "석굴암", "첨성대", "대릉원", "seokguram", "cheomseongdae"]
     },
     "jeonju-day": {
       "name_ko": "전주 당일 투어 (서울 출발)",

@@ -30,7 +30,7 @@ import {
   normalizeDestinationToMatrixKey,
   getMatrixKeyAlternatives,
 } from '@/components/charter/destinationKeyMap';
-import { dayTourCardKey } from '@/components/charter/dayTourCard';
+import { dayTourCardKey, dayTourCityKey } from '@/components/charter/dayTourCard';
 import { resolveKm, resolveKmFromCoords } from '@/lib/calculatorDistance';
 import { calcSimpleByVehicle, tollEstimate } from '@/lib/calculator';
 import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, stopsStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
@@ -140,6 +140,7 @@ function matrixLookup(origin: string, destination: string): { km?: number; hours
 
 function tryResolveCustomDestination(state: WizardState): string | null {
   if (state.service === 'airport_transfer' || state.service === 'transfer') return fareDestKey(state);
+  if (state.service === 'day_tour') return dayTourCityKey(state);
   if (state.destinationKey) return state.destinationKey;
   if (!state.destinationCustom) return null;
   return normalizeDestinationToMatrixKey(state.destinationCustom);
@@ -267,7 +268,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
           receiptToll = simple.toll;
         }
       }
-      if (vehicleChargeKRW === 0 && state.destinationCustom) {
+      if (vehicleChargeKRW === 0 && (state.destinationCustom || state.destinationKey)) {
         needsCustomQuote = true;
       }
     } else if (mode === 'multi_day') {
