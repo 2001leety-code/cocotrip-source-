@@ -64,7 +64,7 @@ function displayLabel(key: string, labels: Record<string, string>) {
 /** 제휴 노출·클릭 한 행. */
 function PerformanceRow({ bucket, labels }: { bucket: AffiliateBucket; labels: Record<string, string> }) {
   return (
-    <div className={`grid ${GRID_COLS} items-center gap-2 border-t border-white/[0.06] py-2.5 text-[11px]`}>
+    <div className={`grid ${GRID_COLS} items-center gap-2 border-t border-white/[0.06] py-2.5 text-xs`}>
       <span className="truncate font-semibold text-white/80">{displayLabel(bucket.key, labels)}</span>
       <span className="text-right tabular-nums text-white/55">{bucket.impressions.toLocaleString()}</span>
       <span className="text-right tabular-nums text-white/80">{bucket.clicks.toLocaleString()}</span>
@@ -79,7 +79,7 @@ function PerformanceTable(
 ) {
   return (
     <div>
-      <div className={`grid ${GRID_COLS} gap-2 pb-2 text-[9px] font-bold uppercase tracking-wider text-white/45`}>
+      <div className={`grid ${GRID_COLS} gap-2 pb-2 text-xs font-bold uppercase tracking-wider text-slate-400`}>
         <span>{title}</span><span className="text-right">노출</span><span className="text-right">클릭</span><span className="text-right">CTR</span>
       </div>
       {rows.slice(0, 8).map((bucket) => <PerformanceRow key={bucket.key} bucket={bucket} labels={labels} />)}
@@ -123,12 +123,12 @@ export function AffiliatePerformance({ days }: { days: number }) {
       <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 id="affiliate-performance-title" className="text-[14px] font-bold text-white">제휴 링크 성과</h2>
-          <p className="mt-1 text-[11px] leading-relaxed text-white/60">운영 도메인(cocotripkr.com)에서 동의한 사용자만 집계 · 최근 {days}일</p>
+          <p className="mt-1 text-xs leading-relaxed text-white/60">운영 도메인(cocotripkr.com)에서 동의한 사용자만 집계 · 최근 {days}일</p>
         </div>
         {loading && <Loader2 className="h-4 w-4 animate-spin text-[#CFA8F5]" aria-label="불러오는 중" />}
       </div>
 
-      {error && <p className="rounded-xl border border-red-400/25 bg-red-400/10 px-3 py-2 text-[11px] text-red-200" role="alert">{error}</p>}
+      {error && <p className="rounded-xl border border-red-400/25 bg-red-400/10 px-3 py-2 text-xs text-red-200" role="alert">{error}</p>}
 
       {data && (
         <>
@@ -140,14 +140,14 @@ export function AffiliatePerformance({ days }: { days: number }) {
             ].map(({ label, value, icon: Icon }) => (
               <div key={label} className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3">
                 <Icon className="mb-2 h-4 w-4 text-[#CFA8F5]" aria-hidden="true" />
-                <p className="text-[10px] font-semibold text-white/60">{label}</p>
+                <p className="text-xs font-semibold text-white/60">{label}</p>
                 <p className="mt-0.5 text-[18px] font-black tabular-nums text-white">{value}</p>
               </div>
             ))}
           </div>
 
           {data.summary.impressions === 0 && data.summary.clicks === 0 ? (
-            <p className="mt-4 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-4 text-center text-[11px] text-white/60">
+            <p className="mt-4 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-4 text-center text-xs text-white/60">
               이 기간에는 운영 사이트의 제휴 노출·클릭 데이터가 없습니다.
             </p>
           ) : (
@@ -158,7 +158,7 @@ export function AffiliatePerformance({ days }: { days: number }) {
             </div>
           )}
 
-          <div className="mt-4 flex items-start gap-2 rounded-xl border border-blue-300/15 bg-blue-300/[0.05] px-3 py-2.5 text-[10px] leading-relaxed text-white/60">
+          <div className="mt-4 flex items-start gap-2 rounded-xl border border-blue-300/15 bg-blue-300/[0.05] px-3 py-2.5 text-xs leading-relaxed text-white/60">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-200" aria-hidden="true" />
             <span>이 화면은 CocoTrip 안의 노출과 클릭까지만 보여줍니다. 실제 제휴 예약·수수료는 파트너사 보고서와 대조해야 확정됩니다.</span>
           </div>
