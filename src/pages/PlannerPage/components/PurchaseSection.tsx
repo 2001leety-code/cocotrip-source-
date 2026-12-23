@@ -164,10 +164,10 @@ export function PurchaseSection({
   const startedCode = started && started.uid === uid && started.inputKey === inputKey && !isGeneratingPlan
     && (couponParam === null || couponParam === started.code) ? started.code : null;
   const startedHere = !!startedCode && (charterPerk.state !== 'ready' || charterPerk.used.includes(startedCode));
-  const usedBefore = couponParam === null ? charterPerk.used.length > 0 && !charterPass && !isGeneratingPlan : charterPerk.used.includes(couponParam);
+  const usedBefore = couponParam === null ? charterPerk.used.length > 0 && !isGeneratingPlan : charterPerk.used.includes(couponParam);
   const holdPay = startedHere || (couponParam === null && usedBefore && payAnotherFor !== uid);
   // 서버가 썼다고 답했을 때만 썼다고 한다. 확인을 못 했으면 모른다고 한다.
-  const usedText = startedHere && charterPerk.state === 'failed' ? perkCopy.unsure : usedBefore || (startedHere && charterPerk.state === 'ready') ? perkCopy.alreadyUsed : null;
+  const usedText = usedBefore ? perkCopy.alreadyUsed : startedHere && charterPerk.state === 'failed' ? perkCopy.unsure : null;
   const applyCharterPass = (code: string) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -425,34 +425,39 @@ export function PurchaseSection({
               </div>
             )}
             {/* 2026-12-23: 차터를 예약한 손님은 돈을 내기 전에 무료 이용권이 있다는 것을 알아야 한다. */}
-            {couponParam === null && !revisionMode && !hasPendingIssuance && (usedText ? (
-              <div role="status">
-                <p className="text-[14px] font-semibold text-ec-ink">{usedText}</p>
-                <div className="flex flex-wrap gap-4">
-                  <button type="button" onClick={charterPerk.refresh} className="ec-btn ec-btn-quiet min-h-[44px] px-0">{perkCopy.retry}</button>
-                  {holdPay && !startedHere && (
-                    <button type="button" onClick={() => setPayAnotherFor(uid)} className="ec-btn ec-btn-quiet min-h-[44px] px-0">{perkCopy.payAnother}</button>
-                  )}
+            {couponParam === null && !revisionMode && !hasPendingIssuance && (<>
+              {usedText && (
+                <div role="status">
+                  <p className="text-[14px] font-semibold text-ec-ink">{usedText}</p>
+                  <div className="flex flex-wrap gap-4">
+                    <button type="button" onClick={charterPerk.refresh} disabled={charterPerk.state === 'checking'} className="ec-btn ec-btn-quiet min-h-[44px] px-0">
+                      {charterPerk.state === 'checking' ? perkCopy.checking : perkCopy.retry}
+                    </button>
+                    {holdPay && !startedHere && (
+                      <button type="button" onClick={() => setPayAnotherFor(uid)} className="ec-btn ec-btn-quiet min-h-[44px] px-0">{perkCopy.payAnother}</button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ) : charterPass ? (
-              <div className="ec-panel-quiet space-y-2">
-                <p className="text-[14px] font-semibold text-ec-ink">{perkCopy.passReady}</p>
-                <button type="button" onClick={() => applyCharterPass(charterPass.code)} disabled={isGeneratingPlan}
-                  className="ec-btn ec-btn-primary w-full">{perkCopy.passUse}</button>
-              </div>
-            ) : charterPerk.state === 'checking' ? (
-              <p role="status" className="ec-body-sm text-ec-ink-2">{perkCopy.checking}</p>
-            ) : charterPerk.state === 'failed' ? (
-              <div role="status">
-                <p className="ec-body-sm text-ec-ink-2">{perkCopy.failed} {perkCopy.planner}</p>
-                <button type="button" onClick={charterPerk.refresh} className="ec-btn ec-btn-quiet min-h-[44px] px-0">{perkCopy.retry}</button>
-              </div>
-            ) : (
-              <p className="ec-body-sm text-ec-ink-2">
-                <Link to={CHARTER_PLAN_PERK_PATH} className="underline underline-offset-4">{perkCopy.planner}</Link>
-              </p>
-            ))}
+              )}
+              {charterPass && !startedHere ? (
+                <div className="ec-panel-quiet space-y-2">
+                  <p className="text-[14px] font-semibold text-ec-ink">{perkCopy.passReady}</p>
+                  <button type="button" onClick={() => applyCharterPass(charterPass.code)} disabled={isGeneratingPlan}
+                    className="ec-btn ec-btn-primary w-full">{perkCopy.passUse}</button>
+                </div>
+              ) : usedText ? null : charterPerk.state === 'checking' ? (
+                <p role="status" className="ec-body-sm text-ec-ink-2">{perkCopy.checking}</p>
+              ) : charterPerk.state === 'failed' ? (
+                <div role="status">
+                  <p className="ec-body-sm text-ec-ink-2">{perkCopy.failed} {perkCopy.planner}</p>
+                  <button type="button" onClick={charterPerk.refresh} className="ec-btn ec-btn-quiet min-h-[44px] px-0">{perkCopy.retry}</button>
+                </div>
+              ) : (
+                <p className="ec-body-sm text-ec-ink-2">
+                  <Link to={CHARTER_PLAN_PERK_PATH} className="underline underline-offset-4">{perkCopy.planner}</Link>
+                </p>
+              )}
+            </>)}
             {/* 쿠폰함 경유 흐름 (2026-06-28): 큰 "무료 쿠폰으로 받기" 버튼 제거.
                 ?coupon=CODE 가 검증된 AI 무료쿠폰과 일치 → "적용됨 · 0원" 안내 + 진행 버튼.
                 결제(0원) 로직은 기존 onPaymentSuccess('', code) 그대로 (트리거만 이동). */}
