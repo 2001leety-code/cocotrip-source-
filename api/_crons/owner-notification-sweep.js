@@ -13,9 +13,10 @@ import { WHATSAPP_SESSIONS_COLLECTION, sessionDocId, validSupportSender } from '
 import { INBOX_CASES_COLLECTION, inboxCaseAllowsRead, inboxCaseId, validInboxCase } from '../_shared/external-inbox-retention.js';
 import {
   OWNER_CONTROL_COLLECTION, OWNER_EVENT_COLLECTION, OWNER_LEASE_MS, OWNER_URGENT_EVENT_COLLECTION, deliverOwnerEvent,
-  newOwnerEvent, ownerEventCollection, ownerEventId, ownerEventIds, pruneExpiredOwnerAlerts, pruneExpiredOwnerEvents, readSelectedOwnerDevice,
+  newOwnerEvent, ownerEventCollection, ownerEventId, ownerEventIds, pruneExpiredOwnerAlerts, pruneExpiredOwnerEvents,
 } from '../_shared/owner-notification-delivery.js';
 import { OWNER_ALERT_FRESH_MS } from '../_shared/owner-alerts.js';
+import { OWNER_DELIVERY_TIMEOUT_MS, ownerPushSender, readOwnerDevice } from '../_shared/owner-native-push.js';
 
 const PAGE_SIZE = 10;
 const SEND_LIMIT = 3;
@@ -166,6 +167,8 @@ export async function ownerNotificationSweepTask(options = {}) {
   const token = randomUUID();
   const withinBudget = () => now() - started < RUN_BUDGET_MS;
   let cleaned = false;
+  let delivered = false;
+  let undelivered = 0;
   let control;
   let services;
   let phase = 'SERVICES';
@@ -178,7 +181,7 @@ export async function ownerNotificationSweepTask(options = {}) {
     const externalInboxConfigs = { ...readCompanyGmailInboxConfigs(options.env || process.env, started),
       whatsapp: readWhatsAppInboxConfig(options.env || process.env, started) };
     phase = 'DEVICE';
-    const selected = await readSelectedOwnerDevice(services, config);
+    const selected = await readOwnerDevice(services, config);
     if (!selected) return { ok: false, enabled: true, code: 'OWNER_DEVICE_REQUIRED', phase };
     phase = 'CONTROL';
     control = await acquireControl(db, config, selected, started, token);
@@ -266,21 +269,27 @@ export async function ownerNotificationSweepTask(options = {}) {
     }
     if (now() - started < RUN_BUDGET_MS) {
       phase = 'DELIVERY';
-      for (const collection of [OWNER_URGENT_EVENT_COLLECTION, OWNER_EVENT_COLLECTION]) {
+      const send = options.send || ownerPushSender(services);
+      let complete = true;
+      // With nobody to send to, alerts wait in the queue instead of using up their attempts.
+      for (const collection of selected.nobody ? [] : [OWNER_URGENT_EVENT_COLLECTION, OWNER_EVENT_COLLECTION]) {
         const due = await db.collection(collection).where('nextAttemptAtMs', '<=', now())
           .orderBy('nextAttemptAtMs', 'asc').limit(SEND_LIMIT).get();
         for (const doc of due.docs) {
-          if (now() - started >= RUN_BUDGET_MS - 8000) break;
-          const delivery = await deliverOwnerEvent(services, config, device, doc.id, { now, send: options.send, collection });
+          if (now() - started >= RUN_BUDGET_MS - 8000) { complete = false; break; } // One delivery takes at most OWNER_DELIVERY_TIMEOUT_MS; the runner allows 60 s.
+          const delivery = await deliverOwnerEvent(services, config, device, doc.id, { now, send, collection, timeoutMs: OWNER_DELIVERY_TIMEOUT_MS, readDevice: readOwnerDevice });
+          if (['RETRY_SCHEDULED', 'MANUAL_REQUIRED', 'OUTCOME_UNKNOWN'].includes(delivery.code)) undelivered++;
           if (delivery.code === 'PROVIDER_ACCEPTED') result.accepted++;
           else if (delivery.code === 'RETRY_SCHEDULED') result.retryScheduled++;
           else if (['MANUAL_REQUIRED', 'OUTCOME_UNKNOWN', 'EVENT_INVALID'].includes(delivery.code)) result.needsOperator++;
         }
       }
+      delivered = complete;
       phase = 'CLEANUP';
       cleaned = true;
       result.removed = await cleanupExpired(db, config, now, withinBudget);
     }
+    if (selected.nobody) return { ...result, ok: false, code: 'OWNER_DEVICE_REQUIRED', phase: 'DEVICE' };
     return result.code === 'PARTIAL_SOURCE_FAILURE' ? { ...result, phase: 'SOURCES' } : result;
   } catch {
     // Static code only: SDK errors can contain document paths, endpoint URLs or keys.
@@ -295,7 +304,12 @@ export async function ownerNotificationSweepTask(options = {}) {
       try {
         await services.db.runTransaction(async (tx) => {
           const snap = await tx.get(control.ref);
-          if (snap.data()?.lockToken === token) tx.update(control.ref, { lockUntilMs: 0 });
+          if (snap.data()?.lockToken === token) {
+            // Alerts in a row that did not get through; one that did starts the count again.
+            const failures = result.accepted ? 0 : Math.min(1_000_000, (snap.data().deliveryFailures || 0) + undelivered);
+            tx.update(control.ref, { lockUntilMs: 0, ...(delivered ? { deliveryCheckedAtMs: now() } : {}),
+              ...(result.accepted || undelivered ? { deliveryFailures: failures } : {}) });
+          }
         });
       } catch { /* Expiring lease remains recoverable; no raw error logging. */ }
     }
