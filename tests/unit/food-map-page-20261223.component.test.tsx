@@ -214,6 +214,25 @@ describe('a page that stays open', () => {
     expect(screen.queryByTestId('food-map-note-checkout')).toBeNull();
   });
 
+  it('free page: samples stay during a recheck, but places and counts from before midnight in Korea do not', async () => {
+    vi.useRealTimers(); vi.useFakeTimers(); vi.setSystemTime(NOW);
+    state.authFetch.mockResolvedValueOnce(answer(200, free({ onSale: true, goodForMs: 60_000 })));
+    page();
+    await settle();
+    state.authFetch.mockImplementation(() => new Promise(() => {}));
+    await comeBack();
+    expect(screen.getAllByTestId(FOOD_ROWS)).toHaveLength(3);
+    expect(screen.getByTestId('food-map-more').textContent).not.toContain('$');
+    await settle(10_000);
+    cleanup();
+    state.authFetch.mockResolvedValueOnce(answer(200, free({ onSale: true, goodForMs: 60_000 })));
+    page();
+    await settle();
+    await settle(60_000);
+    expect(screen.queryByTestId(FOOD_ROWS)).toBeNull();
+    expect(screen.queryByTestId('food-map-more')).toBeNull();
+  });
+
   it('a device clock that runs ahead does not lock a live pass', async () => {
     state.user = { uid: 'u1' };
     state.authFetch.mockResolvedValue(answer(200, free({ locked: { restaurant: 0, bakery: 0 }, passUntil: new Date(NOW - 86_400_000).toISOString(), goodForMs: 3_600_000 })));
