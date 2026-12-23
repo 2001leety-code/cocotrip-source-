@@ -1469,8 +1469,6 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
       const offsetMin = Number(bs.start_time_offset_min) || 0;
       const startTime = addMinutesToHHMM(dayStart, offsetMin) || dayStart;
       const openAt = { _date: startDate ? offsetDate(startDate, dayNum - 1) : null, _minute: hhmmToMin(startTime) }; // 식당 쉬는 날·식사 시간 확인용
-      // 그날 쉬는 관광지는 넣지 않는다(코스에 쉬는 요일이 적힌 곳만). 안내에는 쉰다고 쓰면서 그날 보내지 않게(2026-12-23).
-      if (!foodRowOpenAt(bs, { date: openAt._date })) continue;
 
       // food placeholder 매칭
       let resolvedName = bs.name || '';
@@ -1551,6 +1549,7 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
         name: resolvedName || '',
         display_name: resolvedDisplay || resolvedName || '',
         category: bs.category || 'culture',
+        ...(bs.closed_weekdays || bs.arrive_by ? { _sight_hours: { closed_weekdays: bs.closed_weekdays, meal_until: bs.arrive_by } } : {}), // assertSightsOpen 이 보고 지운다
         address: resolvedAddress || '',
         ...(resolvedCoord ? { lat: resolvedCoord[0], lng: resolvedCoord[1] } : {}),
         stay_min: Number(bs.stay_min) || 0,
@@ -2183,8 +2182,6 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
       const offsetMin = Number(bs.start_time_offset_min) || 0;
       const startTime = addMinutesToHHMM(dayStart, offsetMin) || dayStart;
       const openAt = { _date: startDate ? offsetDate(startDate, dayNum - 1) : null, _minute: hhmmToMin(startTime) }; // 식당 쉬는 날·식사 시간 확인용
-      // 그날 쉬는 관광지는 넣지 않는다(코스에 쉬는 요일이 적힌 곳만). 안내에는 쉰다고 쓰면서 그날 보내지 않게(2026-12-23).
-      if (!foodRowOpenAt(bs, { date: openAt._date })) continue;
 
       let resolvedName = bs.name || '';
       let resolvedDisplay = (bs.name_i18n && bs.name_i18n[language]) || resolvedName;
@@ -2258,6 +2255,7 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
         name: resolvedName || '',
         display_name: resolvedDisplay || resolvedName || '',
         category: bs.category || 'culture',
+        ...(bs.closed_weekdays || bs.arrive_by ? { _sight_hours: { closed_weekdays: bs.closed_weekdays, meal_until: bs.arrive_by } } : {}), // assertSightsOpen 이 보고 지운다
         address: resolvedAddress || '',
         ...(resolvedCoord ? { lat: resolvedCoord[0], lng: resolvedCoord[1] } : {}),
         stay_min: Number(bs.stay_min) || 0,
@@ -2463,6 +2461,26 @@ export async function runBlockModeMultiCity({ adminDb, cities, userInput, gemini
  * @returns {Promise<{skipped: true, reason: string} | {skipped: false, itinerary: object, blocks_used: string[]}>}
  */
 /**
+ * 그날 쉬거나 들어갈 수 있는 시각이 지난 관광지가 남은 코스는 쓰지 않는다(예전 플래너로 넘긴다). 그 칸만 빼면 "미술관 코스"인데
+ * 미술관이 없거나 오후가 비기 때문이다. 코스에 closed_weekdays / arrive_by 가 적힌 곳만 본다(2026-12-23).
+ * 확인이 끝나면 칸의 확인용 값(_sight_hours)은 지운다 — 저장되는 일정에 남기지 않는다.
+ * @param {any} itinerary
+ */
+export function assertSightsOpen(itinerary) {
+  const shut = [];
+  for (const day of itinerary?.days || []) for (const stop of day.stops || []) {
+    if (!stop._sight_hours) continue;
+    if (!foodRowOpenAt(stop._sight_hours, { date: day.date, minute: hhmmToMin(stop.start_time) })) shut.push(`${stop.name} ${day.date} ${stop.start_time}`);
+    delete stop._sight_hours;
+  }
+  if (shut.length === 0) return;
+  const err = new Error(`Block-mode plan visits a closed sight: ${shut.slice(0, 3).join(' / ')}`);
+  err.code = 'BLOCK_MODE_SIGHT_CLOSED';
+  err.statusCode = 422;
+  throw err;
+}
+
+/**
  * 식이 손님의 묶음 일정이 저장 직전 검사(끼니·식이)를 통과할지 미리 본다. 저장 직전에 걸리면 손님은 일정을 못 받고 오류만
  * 본다 → 여기서 걸러 예전 방식의 플래너로 넘긴다. 식이가 없는 손님은 이 검사를 하지 않는다.
  * @param {any} itinerary @param {any} userInput @param {any[]} foodIndex
@@ -2530,6 +2548,7 @@ export async function tryRunBlockMode({ adminDb, regions, area, userInput, apiKe
       });
       markReturnToAirport(blockOut.itinerary, userInput); // B-15: 출국일 공항 메타 (Gemini 파이프라인 스킵 보완)
       assertDietGuestFed(blockOut.itinerary, userInput, foodIndex);
+      assertSightsOpen(blockOut.itinerary);
       return {
         skipped: false,
         itinerary: blockOut.itinerary,
@@ -2552,6 +2571,7 @@ export async function tryRunBlockMode({ adminDb, regions, area, userInput, apiKe
     });
     markReturnToAirport(blockOut.itinerary, userInput); // B-15: 출국일 공항 메타 (Gemini 파이프라인 스킵 보완)
     assertDietGuestFed(blockOut.itinerary, userInput, foodIndex);
+    assertSightsOpen(blockOut.itinerary);
     return {
       skipped: false,
       itinerary: blockOut.itinerary,

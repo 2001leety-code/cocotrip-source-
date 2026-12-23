@@ -49,7 +49,8 @@
         "ja": "乙淑島の自然と共に現代美術を鑑賞。海の眺めが楽しめる彫刻公園も隣接。",
         "zh": "在乙淑岛自然环境中欣赏当代艺术。临近海景雕塑公园。"
       },
-      "local_tag": "sea_view | eulsukdo_adjacent | contemporary"
+      "local_tag": "sea_view | eulsukdo_adjacent | contemporary",
+      "arrive_by": "17:30"
     },
     {
       "order": 2,
@@ -117,7 +118,8 @@
       "local_tag": "korean_war | historical_residence",
       "closed_weekdays": [
         1
-      ]
+      ],
+      "arrive_by": "17:30"
     },
     {
       "order": 5,

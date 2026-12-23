@@ -50,7 +50,8 @@
         "ja": "景福宮のすぐ隣。国内外の現代美術企画展を常時開催。",
         "zh": "紧邻景福宫。常年举办国内外当代艺术特展。"
       },
-      "local_tag": "contemporary_art | gyeongbokgung_adjacent"
+      "local_tag": "contemporary_art | gyeongbokgung_adjacent",
+      "arrive_by": "17:30"
     },
     {
       "order": 2,
@@ -90,7 +91,8 @@
         "ja": "徳寿宮のすぐ隣。韓国現代美術家の展覧会が無料。",
         "zh": "紧邻德寿宫。韩国当代艺术家展览免费参观。"
       },
-      "local_tag": "contemporary_art | deoksugung_adjacent"
+      "local_tag": "contemporary_art | deoksugung_adjacent",
+      "arrive_by": "19:30"
     },
     {
       "order": 4,

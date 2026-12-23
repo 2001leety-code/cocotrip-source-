@@ -7,8 +7,9 @@ import { join, resolve } from 'node:path';
 // @ts-expect-error JS module
 import { foodRowOpenAt } from '../../api/_shared/food-row-hours.js';
 import { normalizeRevisits } from '../../api/_ai_core/revisitPolicy.js';
+import { replaceViolatingFoodStops } from '../../api/_ai_core/dietaryStopReplacer.js';
 import { runDuplicateStopGate } from '../../api/_ai_core/finalItineraryGate.js';
-import { assertDietGuestFed, expandBlocksToItinerary, expandBlocksToItineraryMultiCity, matchFoodPlaceholder } from '../../api/_ai_core/blockMode.js';
+import { assertDietGuestFed, assertSightsOpen, expandBlocksToItinerary, expandBlocksToItineraryMultiCity, matchFoodPlaceholder } from '../../api/_ai_core/blockMode.js';
 // @ts-expect-error JS module
 import { isDietaryTrusted } from '../../api/_shared/dietary-trust.js';
 
@@ -150,14 +151,24 @@ describe('할랄·비건 하루 코스', () => {
     expect(src.match(/assertDietGuestFed\(blockOut\.itinerary, userInput, foodIndex\);/g)).toHaveLength(2);
   });
 
-  it('쉬는 날 박물관은 그날 일정에 넣지 않는다 (안내에 쉰다고 적힌 곳)', () => {
-    const c = courses.find((x) => x.file === 'seoul_yongsan_standard.json')!;
-    const names = (date: string) => expand(c, 'halal', date).map((s) => s.name).join(' ');
-    expect(names('2027-03-04')).toMatch(/리움미술관.*장교숙소/); // 목요일
-    expect(names('2027-03-08')).not.toMatch(/리움미술관|장교숙소/); // 월요일
-    expect(names('2027-03-08')).toContain('서울중앙성원');
+  it('쉬는 날이나 들어갈 수 있는 시각이 지난 관광지가 남은 코스는 쓰지 않는다', () => {
+    const go = (file: string, date: string, diet: string, extra = {}) => {
+      const c = courses.find((x) => x.file === file)!;
+      const out = expandBlocksToItinerary({ day_selections: [{ day: 1, block_id: c.id }] }, [c], { durationDays: 1, language: 'en', area: c.city, dietPrefs: [diet], foodIndex, startDate: date, ...extra });
+      return out;
+    };
+    const closed = expect.objectContaining({ code: 'BLOCK_MODE_SIGHT_CLOSED' });
+    const thursday = go('seoul_yongsan_standard.json', '2027-03-04', 'halal');
+    expect(() => assertSightsOpen(thursday)).not.toThrow();
+    expect(JSON.stringify(thursday)).not.toContain('_sight_hours'); // 저장되는 일정에 남기지 않는다
+    expect(() => assertSightsOpen(go('seoul_yongsan_standard.json', '2027-03-08', 'halal'))).toThrowError(closed); // 월요일
+    const late = go('seoul_yongsan_standard.json', '2027-03-04', 'halal');
+    late.days[0].stops.find((s: Stop) => s.name.includes('장교숙소')).start_time = '17:45';
+    expect(() => assertSightsOpen(late)).toThrowError(closed); // 입장 17:30까지
+    const src = readFileSync(join(ROOT, 'api/_ai_core/blockMode.js'), 'utf-8');
+    expect(src.match(/assertSightsOpen\(blockOut\.itinerary\);/g)).toHaveLength(2);
     for (const x of courses.filter((y) => /halal|vegan/.test(String(y.dietary_options)))) for (const s of x.stops) {
-      if (/월요일은 쉽니다|월요일 휴관/.test(s.tips_i18n?.ko || '')) expect((s as { closed_weekdays?: number[] }).closed_weekdays, `${x.file} ${s.name}`).toEqual([1]);
+      if (/월요일은 쉽니다|월요일 휴관/.test(s.tips_i18n?.ko || '')) expect(s, `${x.file} ${s.name}`).toMatchObject({ closed_weekdays: [1], arrive_by: '17:30' });
     }
   });
 
@@ -179,10 +190,18 @@ describe('할랄·비건 하루 코스', () => {
     const dinner = days[0].stops[1] as unknown as { name: string; tip: string; reservation_required: boolean };
     expect(dinner.name).not.toBe('비건테이블바람');
     if (dinner.name === 'AND유CAFE') expect(dinner.reservation_required).toBe(true);
-    expect(dinner.tip.match(/may be closed at this time/g)).toHaveLength(1);
+    expect(dinner.tip.match(/not open at this time/g)).toHaveLength(1);
     const input = { durationDays: 1, language: 'en', area: 'jeju', regions: ['jeju'], dietPrefs: ['vegan'], foodIndex, startDate: '2027-03-04' };
     const revisit = { days: [days[0], { day: 2, city: 'jeju', date: '2027-03-07', stops: [food('비건테이블바람', '12:00'), food('AND유CAFE', '17:30')] }] };
     expect(() => assertDietGuestFed(revisit, { ...input, durationDays: 2 }, foodIndex)).toThrowError(expect.objectContaining({ code: 'BLOCK_MODE_DIETARY_UNSATISFIED' }));
+  });
+
+  it('못 먹는 식당을 바꿀 때 그 시각에 여는 집이 있으면 그 집만 고른다', () => {
+    const itinerary = { days: [{ day: 1, city: 'jeju', date: '2027-03-04', stops: [{ name: '흑돼지집', category: 'food', start_time: '17:30', lat: 33.4423, lng: 126.3287 }] }] };
+    const r = replaceViolatingFoodStops(itinerary, [{ type: 'dietary_violation', stop: '흑돼지집', diet: 'vegan' }], foodIndex, ['vegan'], 'jeju', 'en');
+    expect(r.replaced).toBe(1);
+    expect(itinerary.days[0].stops[0].name).toBe('AND유CAFE'); // 가까운 비건테이블바람은 14시까지만 받는다
+    expect(JSON.stringify(itinerary)).not.toContain('not open at this time');
   });
 
   it('할랄·비건·채식 손님이 받는 식당 칸에는 코스의 동네 음식 이름(돼지국밥, 갈비)이 나오지 않는다', () => {

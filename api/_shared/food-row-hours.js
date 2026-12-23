@@ -1,7 +1,7 @@
 /**
  * 이 식당이 그날 그 시각에 식사를 받는가 (2026-12-23).
  * 행에 적힌 것만 본다: closed_weekdays(0=일 … 6=토), meal_from / meal_until(마지막으로 들어갈 수 있는 시각),
- * meal_break(["15:00","17:00"] — 식사와 식사 사이에 쉬는 시간). 코스의 관광지 칸도 closed_weekdays 를 같은 뜻으로 쓴다.
+ * meal_break(["15:00","17:00"] — 식사와 식사 사이에 쉬는 시간). 코스의 관광지 칸도 closed_weekdays 를 같은 뜻으로 쓰고, arrive_by(그 시각까지 도착해야 들어갈 수 있음)를 meal_until 자리에 넣어 본다.
  * 적힌 것이 없거나 날짜·시각을 모르면 true — 모르는 것을 "닫음"으로 지어내지 않는다.
  * @param {any} row 식당 행 @param {{date?: string|null, minute?: number|null}} [when] date = YYYY-MM-DD
  * @returns {boolean}
@@ -35,18 +35,18 @@ const BOOK_FIRST = {
   ja: '予約が必要なお店です。行く前にご予約ください。',
   zh: '这家餐厅需要预约，请提前预订。',
 };
-const MAY_BE_CLOSED = {
-  ko: '이 시간에는 문을 닫을 수 있습니다. 가기 전에 전화로 확인하세요.',
-  en: 'It may be closed at this time. Please call before you go.',
-  ja: 'この時間は閉まっている場合があります。行く前に電話でご確認ください。',
-  zh: '这个时间可能不营业，请先打电话确认。',
+const CLOSED_THEN = {
+  ko: '이 식당은 이 시간에 문을 열지 않습니다. 이 시간에 여는 다른 확인된 식당을 찾지 못했으니, 시간을 옮기거나 식사를 미리 준비하세요.',
+  en: 'This restaurant is not open at this time. We found no other verified restaurant open then, so please move the time or bring a meal.',
+  ja: 'このお店はこの時間には営業していません。同じ時間に開いている確認済みのお店が見つからなかったため、時間を変えるか、お食事をご用意ください。',
+  zh: '这家餐厅在这个时间不营业。我们没有找到同一时间营业的其他已核实餐厅，请调整时间或自备餐食。',
 };
 
 /** 식당 행이 손님에게 꼭 알려야 하는 것(예약 필요, 그 시각에 쉼)을 안내 글 뒤에 붙인다. */
 export function withRowNotes(tip, row, when, language) {
   const notes = [];
   if (row && row.reservation_required === true) notes.push(BOOK_FIRST[language] || BOOK_FIRST.en);
-  if (!foodRowOpenAt(row, when)) notes.push(MAY_BE_CLOSED[language] || MAY_BE_CLOSED.en);
+  if (!foodRowOpenAt(row, when)) notes.push(CLOSED_THEN[language] || CLOSED_THEN.en);
   const base = String(tip || '').trim();
   return [base, ...notes.filter((note) => !base.includes(note))].filter(Boolean).join(' '); // 두 번 붙이지 않는다
 }

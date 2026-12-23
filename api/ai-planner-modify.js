@@ -37,7 +37,7 @@ import { loadFoodIndex } from './_ai_core/geminiPipeline.js';
 import { backfillStopEndTimes, applyArrivalRestNote, applyDepartureMealNote } from './_ai_core/planPersister.js';
 import { stripDepartureMealExemptionIfMealAdded } from '../src/lib/departureMealNote.js';
 import { validatePatternStructure, arrivalRestDayCityKey, mealWindowsFromRequest } from './_ai_core/responseValidator.js';
-import { arrivalRestDayInfo, resolveTourEndTime } from './_ai_core/constants.js';
+import { arrivalRestDayInfo, hhmmToMin, resolveTourEndTime } from './_ai_core/constants.js';
 import { normalizeRevisits, applyRevisitNotes, clearReplacedLegs, applyFoodRowToStop, safetyDiets } from './_ai_core/revisitPolicy.js';
 import { runDuplicateStopGate } from './_ai_core/finalItineraryGate.js';
 
@@ -367,6 +367,9 @@ export function applyStopSwap({ itinerary, classified, dietPrefs, foodIndex, are
   const placeholderStop = {
     placeholder: 'verified_lunch',
     preferred_dietary: [],
+    // 식이 손님에게 그날 그 시각에 쉬는 식당으로 바꾸지 않는다(식당 행에 적혀 있을 때만).
+    _date: day.date || null,
+    _minute: hhmmToMin(oldStop.start_time),
   };
   let matched = matchFoodPlaceholder(placeholderStop, foodIndex, area, dietPrefs);
   if (!matched) {

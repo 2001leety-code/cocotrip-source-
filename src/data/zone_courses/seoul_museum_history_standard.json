@@ -50,7 +50,8 @@
         "ja": "英語オーディオガイド無料貸出あり。1Fの常設展示からスタート推奨。",
         "zh": "可免费租借英文语音导览。建议从1楼常设展开始参观。"
       },
-      "local_tag": "foreigner_popular | world_class_collection"
+      "local_tag": "foreigner_popular | world_class_collection",
+      "arrive_by": "17:30"
     },
     {
       "order": 2,
@@ -90,7 +91,8 @@
         "ja": "屋外には戦車や戦闘機も展示。戦争史パネルは英語併記。",
         "zh": "室外展有坦克和战斗机。战争史展板附英文说明。"
       },
-      "local_tag": "history | outdoor_exhibits | korean_war"
+      "local_tag": "history | outdoor_exhibits | korean_war",
+      "arrive_by": "17:30"
     },
     {
       "order": 4,
