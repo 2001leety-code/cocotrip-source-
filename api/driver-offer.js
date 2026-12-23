@@ -12,6 +12,7 @@ import { captureError } from './_shared/sentry.js';
 import { notify } from './_shared/notify.js';
 import { escapeTelegram as esc } from './_shared/escape.js';
 import { handleDriverOffer } from './_shared/driver-offer.js';
+import { payText } from './_shared/driver-pay.js';
 import { driverOfferPage } from './_shared/driver-offer-page.js';
 import { demoOffer } from './_shared/driver-offer-demo.js';
 
@@ -60,7 +61,7 @@ export default async function handler(req, res) {
     // 저장이 끝난 뒤에만 알린다. 알림이 실패해도 수락은 그대로다.
     if (changed) {
       const text = changed === 'accepted'
-        ? `✓ 배차 수락 (링크)\n${esc(offer.orderID)} → ${esc(offer.driverName)}`
+        ? `✓ 배차 수락 (링크)\n${esc(offer.orderID)} → ${esc(offer.driverName)}\n기사님 금액 ${payText(offer.payKrw)}`
         : `✗ 배차 거절 (링크)\n${esc(offer.orderID)} ← ${esc(offer.driverName)}`;
       await notify('dispatch', text).catch((err) => console.warn('[driver-offer] notify 실패:', err.message));
     }

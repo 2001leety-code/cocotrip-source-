@@ -9,6 +9,8 @@
  *   - 수락 뒤: 수락한 폰에서만 전부 보인다(폰이 만든 열쇠의 해시를 수락할 때 묶는다).
  *   - 한 예약에 한 분: bookings.dispatchStatus 를 트랜잭션에서 읽고 쓴다. 텔레그램 수락(telegram-webhook-driver.js)과 같은 칸이라
  *     두 길을 같이 써도 한 분만 확정된다.
+ *   - 기사님이 받는 금액은 수락 전부터 보인다. 링크를 만든 뒤에는 바뀌지 않고, 고치려면 새 링크를 보낸다(그 기사님의 앞 링크는 닫힌다).
+ *     예약 문서에는 적지 않는다 — 손님이 자기 예약 문서를 읽을 수 있다(firestore.rules). 손님이 낸 금액은 어떤 응답에도 없다.
  *   - driver_offers 에는 손님 정보를 저장하지 않는다. 화면은 늘 예약 문서를 새로 읽는다.
  *
  * db·FieldValue·지금 시각을 밖에서 받는다 — 시험이 진짜 Firestore 없이 돈다.
@@ -20,6 +22,7 @@ import { airportDetails, isMeetingPointBooking, isNoRideBooking, MEETING_POINT, 
 import { concertVanDriverLines } from './concert-van.js';
 import { customerDropoffLabel } from './place-labels.js';
 import { dispatchArea } from './dispatch-area.js';
+import { DRIVER_PAY_RECORDS, hideMoney, payText, validPayKrw } from './driver-pay.js';
 import { isCalendarDate, tourDateEndKstMs } from './calendar-date.js';
 
 export const DRIVER_OFFERS = 'driver_offers';
@@ -94,15 +97,15 @@ export function offerDetails(booking) {
     dropoff: van.length ? '' : place(booking.dropoffLocation),
     flight: [air.terminal ? `터미널 ${air.terminal}` : '', air.flightNumber ? `편명 ${air.flightNumber}` : '', bags ? `짐 ${bags}개` : ''].filter(Boolean).join(' · '),
     // 집합 장소 상품은 손님 호텔로 가지 않게 메모의 호텔 조각도 뺀다.
-    notes: [...van, ...memo.filter((p) => !MEMO_SKIP.test(p) && p !== 'Notes:' && !p.startsWith('✈') && !(meeting && p.startsWith('Pickup: ')))],
+    notes: [...van, ...memo.filter((p) => !MEMO_SKIP.test(p) && p !== 'Notes:' && !p.startsWith('✈') && !(meeting && p.startsWith('Pickup: ')))].map(hideMoney),
   };
 }
 
 /**
  * 기사님마다 링크 하나. 예약 문서는 바꾸지 않고 아무에게도 보내지 않는다.
- * @param {{ db: any, orderID: string, drivers: { name: string, vehicle?: string, chatId?: string }[], minutes?: number, origin: string, nowMs?: number }} args
+ * @param {{ db: any, FieldValue: any, orderID: string, drivers: { name: string, vehicle?: string, chatId?: string }[], payKrw: number, minutes?: number, origin: string, nowMs?: number }} args
  */
-export async function createDriverOffers({ db, orderID, drivers, minutes = OFFER_MINUTES, origin, nowMs = Date.now() }) {
+export async function createDriverOffers({ db, FieldValue, orderID, drivers, payKrw, minutes = OFFER_MINUTES, origin, nowMs = Date.now() }) {
   const people = (Array.isArray(drivers) ? drivers : []).map((d) => ({
     name: cleanContactName(d && d.name),
     vehicle: str(d && d.vehicle).slice(0, 60),
@@ -112,16 +115,23 @@ export async function createDriverOffers({ db, orderID, drivers, minutes = OFFER
   if (!people.length || people.length > 20 || people.some((d) => !d.name)) return { ok: false, code: 'INVALID_DRIVERS' };
   if (new Set(people.map((d) => d.name)).size !== people.length) return { ok: false, code: 'DUPLICATE_DRIVERS' };
   if (!Number.isInteger(minutes) || minutes < 5 || minutes > 24 * 60) return { ok: false, code: 'INVALID_MINUTES' };
+  if (!validPayKrw(payKrw)) return { ok: false, code: 'PAY_REQUIRED' };
 
   const bookingRef = db.collection('bookings').doc(String(orderID));
+  const sentBefore = db.collection(DRIVER_OFFERS).where('orderID', '==', String(orderID));
   return db.runTransaction(async (tx) => {
-    const snap = await tx.get(bookingRef);
+    const [snap, before] = [await tx.get(bookingRef), await tx.get(sentBefore)];
     if (!snap.exists) return { ok: false, code: 'NOT_FOUND' };
     const booking = snap.data();
     if (bookingGate(booking, nowMs) !== 'open') return { ok: false, code: 'NOT_DISPATCHABLE' };
     if (booking.dispatchStatus === 'accepted') return { ok: false, code: 'ALREADY_ACCEPTED' };
     const expiresAtMs = nowMs + minutes * 60_000;
     const { date, time, from } = offerSummary(booking);
+    // 금액을 고쳐 다시 보내면 옛 금액 링크로는 수락되지 않는다
+    for (const doc of before.docs) {
+      const old = doc.data();
+      if (old.status === 'sent' && people.some((d) => d.name === old.driverName)) tx.update(doc.ref, { status: 'replaced', openUntilMs: FieldValue.delete() });
+    }
     const offers = people.map((driver) => {
       const token = randomBytes(32).toString('base64url');
       tx.set(db.collection(DRIVER_OFFERS).doc(sha256(token)), {
@@ -129,6 +139,7 @@ export async function createDriverOffers({ db, orderID, drivers, minutes = OFFER
         driverName: driver.name,
         driverVehicle: driver.vehicle,
         driverChatId: driver.chatId ? Number(driver.chatId) : null,
+        payKrw,
         status: 'sent',
         sentAtMs: nowMs,
         expiresAtMs,
@@ -136,7 +147,7 @@ export async function createDriverOffers({ db, orderID, drivers, minutes = OFFER
         deleteAtMs: lastDayEndMs(booking) + KEEP_AFTER_TOUR_MS,
       });
       const url = `${origin}/driver/offer#t=${token}`;
-      return { driverName: driver.name, url, message: `[코코트립] 새 배차예요. ${[date, time, from].filter(Boolean).join(' ')}\n링크를 열어 수락해 주세요.\n${url}` };
+      return { driverName: driver.name, url, message: `[코코트립] 새 배차예요. ${[date, time, from].filter(Boolean).join(' ')}\n받는 금액 ${payText(payKrw)}\n링크를 열어 수락해 주세요.\n${url}` };
     });
     return { ok: true, expiresAtMs, offers };
   });
@@ -145,19 +156,21 @@ export async function createDriverOffers({ db, orderID, drivers, minutes = OFFER
 /** 지금 이 링크로 보여 줄 화면. 읽기만 한다. */
 function describe({ offer, offerId, booking, deviceHash, nowMs }) {
   const gate = bookingGate(booking, nowMs);
+  const { payKrw } = offer;
   if (offer.status === 'accepted') {
     if (!booking || gate === 'cancelled') return { state: 'cancelled' };
     if (nowMs >= (lastDayEndMs(booking) || 0) + KEEP_AFTER_TOUR_MS) return { state: 'ended' };
     const mine = booking.dispatchStatus === 'accepted' && booking.dispatchOfferId === offerId && booking.driver === offer.driverName;
     if (!mine) return { state: 'reassigned' };
     if (!deviceHash || deviceHash !== offer.deviceHash) return { state: 'other_device' };
-    return { state: 'accepted', summary: offerSummary(booking), details: offerDetails(booking), changedAfter: offer.acceptedKey !== summaryKey(booking) };
+    return { state: 'accepted', payKrw, summary: offerSummary(booking), details: offerDetails(booking), changedAfter: offer.acceptedKey !== summaryKey(booking) };
   }
   if (offer.status === 'rejected') return { state: 'rejected' };
   if (gate !== 'open') return { state: gate };
   if (booking.dispatchStatus === 'accepted') return { state: 'taken' };
+  if (offer.status === 'replaced') return { state: 'replaced' };
   if (offer.status !== 'sent' || nowMs >= offer.expiresAtMs) return { state: 'expired' };
-  return { state: 'open', summary: offerSummary(booking), seen: summaryKey(booking), msLeft: offer.expiresAtMs - nowMs };
+  return { state: 'open', payKrw, summary: offerSummary(booking), seen: summaryKey(booking), msLeft: offer.expiresAtMs - nowMs };
 }
 
 /**
@@ -204,6 +217,9 @@ export async function handleDriverOffer({ db, FieldValue, action, token, device,
       dispatchedDriverId: offer.driverChatId || FieldValue.delete(),
       acceptedAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
+    });
+    tx.set(db.collection(DRIVER_PAY_RECORDS).doc(offerId), {
+      orderID: offer.orderID, driverName: offer.driverName, tourDate: str(booking.tourDate), payKrw: offer.payKrw, acceptedAtMs: nowMs,
     });
     return { result: describe({ offer: { ...offer, ...answer }, offerId, booking: { ...booking, ...assigned }, deviceHash, nowMs }), changed: 'accepted', offer };
   });

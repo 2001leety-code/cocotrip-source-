@@ -198,6 +198,8 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `drivers/{telegramChatId}` | admin-only | Registered drivers (Telegram chat_id as doc ID). |
 | `dispatch_messages` | server (Admin SDK) | Audit log. Indexed `(status, expiresAt)`. |
 | `driver_offers/{sha256(token)}` | server-only | Driver accept links (`/driver/offer#t=…`, `api/driver-offer.js`, made by `api/admin-driver-offers.js`). No guest data; deleted 7 days after the trip by `dispatch-timeout-sweep`. |
+| `driver_pay_rates/current` | server-only | Driver pay table: Incheon Airport to an area, one way, fuel and tolls included. Edited only through `api/admin-driver-offers.js`; never put amounts in this public repo. |
+| `driver_pay_records/{offerId}` | server-only | Pay the driver saw and accepted. Written once, kept. Not on `bookings`: guests can read their own booking document. |
 | `chat_sessions/{sessionId}/messages/{msgId}` | admin-only / server | Two-way customer chat. |
 | `inquiry_messages/{telegramMsgId}` | server-only | Telegram message_id ↔ session mapping. |
 | `availability/{date}` | server-only | Slot inventory. |

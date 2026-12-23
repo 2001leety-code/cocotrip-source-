@@ -1,14 +1,17 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 작은 가짜 Firestore. */
 /**
- * 기사님 배차 링크 (2026-12-23). 지키는 것 네 가지:
+ * 기사님 배차 링크 (2026-12-23). 지키는 것 다섯 가지:
  *   1) 링크를 여는 것만으로는 아무것도 바뀌지 않는다  2) 여러 명이 동시에 눌러도 한 분만 확정된다
  *   3) 수락 전에는 호텔·이름·연락처·메모가 응답에 없다  4) 수락 뒤에도 수락한 폰에서만 보인다
+ *   5) 기사님이 받는 금액은 처음부터 보이고, 손님이 낸 금액은 어떤 응답에도 없다 (금액은 모두 시험용 가짜 숫자)
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 // @ts-expect-error — ESM .js (Vercel serverless 모듈)
 import { createDriverOffers, handleDriverOffer, sweepDriverOffers } from '../../api/_shared/driver-offer.js';
+// @ts-expect-error — ESM .js
+import { cleanDriverPayRates, hideMoney, readDriverPayRates, saveDriverPayRates, suggestDriverPay } from '../../api/_shared/driver-pay.js';
 // @ts-expect-error — ESM .js
 import { demoOffer } from '../../api/_shared/driver-offer-demo.js';
 // @ts-expect-error — ESM .js
@@ -24,10 +27,12 @@ const secret = () => randomBytes(32).toString('base64url');
 const BOOKING = {
   status: 'CONFIRMED', productType: 'charter_day', tourDate: '2027-01-15', tourTime: '09:30', paxCount: 4,
   pickupLocation: 'Secret Hotel Myeongdong, 77 Toegye-ro, Jung-gu, Seoul', dropoffLocation: 'Hidden Resort, Pyeongchang',
-  bookerName: 'HONG GILDONG', customerPhone: '+82 10-0000-0000', payerEmail: 'guest@example.com',
-  memo: 'Vehicle: staria | Messenger: KakaoTalk: hong_id | Notes: wheelchair, room 1203 | Terms agreed: 2027-01-01',
+  bookerName: 'HONG GILDONG', customerPhone: '+82 10-0000-0000', payerEmail: 'guest@example.com', amountKRW: 654321, amountUSD: 451.26, priceUSD: 451.26,
+  memo: 'Vehicle: staria | Messenger: KakaoTalk: hong_id | Notes: wheelchair, room 1203, paid 654,321 KRW | Slot: am @ 09:00 (+₩20,000) | Terms agreed: 2027-01-01',
 };
 const PRIVATE_WORDS = ['Secret Hotel', 'Toegye', 'Hidden Resort', 'HONG', '10-0000', 'hong_id', 'wheelchair', '1203', 'example.com'];
+const GUEST_PRICE = ['654321', '654,321', '451.26', '20,000'];
+const PAY = 77_000;
 
 /** 버전이 바뀌면 다시 도는 트랜잭션 — 진짜 Firestore 처럼 동시에 들어온 두 요청이 같은 문서를 읽고 부딪친다. */
 function fakeDb(seed: Record<string, any> = {}) {
@@ -43,6 +48,7 @@ function fakeDb(seed: Record<string, any> = {}) {
   const snap = (path: string) => ({ exists: docs.has(path), data: () => ({ ...docs.get(path)?.data }), ref: ref(path) });
   const ref = (path: string): any => ({
     path, get: async () => snap(path),
+    set: async (data: any) => write(path, data, false),
     update: async (patch: any) => write(path, patch, true),
     delete: async () => { docs.delete(path); writes++; },
   });
@@ -60,6 +66,7 @@ function fakeDb(seed: Record<string, any> = {}) {
         const queued: (() => void)[] = [];
         const result = await fn({
           get: async (r: any) => {
+            if (!r.path) return r.get(); // 질의
             read.set(r.path, docs.get(r.path)?.v || 0);
             const seen = snap(r.path);
             await new Promise((resolve) => setTimeout(resolve, 1)); // 다른 요청이 끼어들 틈
@@ -78,9 +85,9 @@ function fakeDb(seed: Record<string, any> = {}) {
   };
 }
 
-async function setup(booking: any = BOOKING, names = ['김기사', '이기사', '박기사', '최기사']) {
+async function setup(booking: any = BOOKING, names = ['김기사', '이기사', '박기사', '최기사'], payKrw: any = PAY) {
   const db = fakeDb(booking ? { 'bookings/ORD-1': booking } : {});
-  const made = await createDriverOffers({ db, orderID: 'ORD-1', drivers: names.map((name) => ({ name, vehicle: '스타리아' })), origin: 'https://x.test', nowMs: NOW });
+  const made = await createDriverOffers({ db, FieldValue, payKrw, orderID: 'ORD-1', drivers: names.map((name) => ({ name, vehicle: '스타리아' })), origin: 'https://x.test', nowMs: NOW });
   const tokens = (made.offers || []).map((o: any) => o.url.split('#t=')[1]);
   const call = (action: string, token: string, device: string, seen = '', nowMs = NOW + MIN) => handleDriverOffer({ db, FieldValue, action, token, device, seen, nowMs });
   const accept = async (token: string, device: string, nowMs = NOW + MIN) => call('accept', token, device, (await call('view', token, device, '', nowMs)).result.seen, nowMs);
@@ -127,12 +134,13 @@ describe('수락 전', () => {
     expect(w.db.writes()).toBe(before);
   });
 
-  it('날짜·시간·인원·지역만 보인다', async () => {
+  it('날짜·시간·인원·지역과 기사님 금액만 보인다', async () => {
     const w = await setup();
     const { result } = await w.call('view', w.tokens[0], secret());
     expect(result.summary).toEqual({ date: '2027-01-15', time: '09:30', pax: 4, from: '서울 명동', to: '평창' });
-    expect(Object.keys(result).sort()).toEqual(['msLeft', 'seen', 'state', 'summary']);
-    for (const word of PRIVATE_WORDS) expect(JSON.stringify(result)).not.toContain(word);
+    expect(Object.keys(result).sort()).toEqual(['msLeft', 'payKrw', 'seen', 'state', 'summary']);
+    expect(result.payKrw).toBe(PAY);
+    for (const word of [...PRIVATE_WORDS, ...GUEST_PRICE]) expect(JSON.stringify(result)).not.toContain(word);
   });
 
   it('지역을 못 찾으면 적힌 글을 내보내지 않고 비운다', async () => {
@@ -173,7 +181,7 @@ describe('수락', () => {
     expect(changed).toBe('accepted');
     expect(result.details).toEqual({
       guest: 'HONG GILDONG', phone: '+82 10-0000-0000', messenger: 'KakaoTalk: hong_id',
-      pickup: BOOKING.pickupLocation, dropoff: BOOKING.dropoffLocation, flight: '', notes: ['Vehicle: staria', 'Notes: wheelchair, room 1203'],
+      pickup: BOOKING.pickupLocation, dropoff: BOOKING.dropoffLocation, flight: '', notes: ['Vehicle: staria', 'Notes: wheelchair, room 1203, paid (금액 가림)', 'Slot: am @ 09:00 (+(금액 가림))'],
     });
     expect(w.booking().dispatchStatus).toBe('accepted');
     expect(w.booking().driverName).toBe('김기사');
@@ -232,6 +240,77 @@ describe('수락', () => {
     expect((await view({}, NOW + 10 * DAY)).state).toBe('accepted');
     expect(await view({}, NOW + 13 * DAY)).toEqual({ state: 'ended' });
     expect((await view({ memo: 'Last day: 2027-01-20' }, NOW + 13 * DAY)).state).toBe('accepted');
+  });
+});
+
+describe('기사님이 받는 금액', () => {
+  it('금액이 비었거나 이상하면 링크를 만들지 않는다', async () => {
+    for (const pay of [undefined, null, 0, 8_000, -80_000, 80_000.5, '80000', NaN, 80_000_000]) {
+      const w = await setup(BOOKING, ['김기사'], pay === undefined ? null : pay);
+      expect(w.made.code).toBe('PAY_REQUIRED');
+      expect([...w.db.docs.keys()]).toEqual(['bookings/ORD-1']);
+    }
+  });
+
+  it('보낼 글, 수락 전, 수락 뒤에 같은 금액이 보이고 손님이 낸 금액은 없다', async () => {
+    const w = await setup();
+    const phone = secret();
+    expect(w.made.offers[0].message).toContain('받는 금액 77,000원 (기름값·통행료 포함)');
+    const before = (await w.call('view', w.tokens[0], phone)).result;
+    const after = (await w.accept(w.tokens[0], phone)).result;
+    expect([before.payKrw, after.payKrw]).toEqual([PAY, PAY]);
+    const lost = (await w.call('view', w.tokens[1], secret())).result;
+    for (const price of GUEST_PRICE) for (const seen of [w.made, before, after, lost]) expect(JSON.stringify(seen)).not.toContain(price);
+  });
+
+  it('수락한 금액은 따로 남고, 손님이 읽을 수 있는 예약 문서에는 적지 않는다', async () => {
+    const w = await setup();
+    await w.accept(w.tokens[0], secret());
+    const records = [...w.db.docs].filter(([k]) => k.startsWith('driver_pay_records/')).map(([, d]) => d.data);
+    expect(records).toEqual([{ orderID: 'ORD-1', driverName: '김기사', tourDate: '2027-01-15', payKrw: PAY, acceptedAtMs: NOW + MIN }]);
+    expect(JSON.stringify(w.booking())).not.toContain(String(PAY));
+    await sweepDriverOffers({ db: w.db, FieldValue, nowMs: NOW + 30 * DAY, onNobody: async () => {} });
+    expect([...w.db.docs.keys()].filter((k) => k.startsWith('driver_offers/')).length).toBe(0);
+    expect([...w.db.docs.keys()].filter((k) => k.startsWith('driver_pay_records/')).length).toBe(1);
+  });
+
+  it('금액을 고쳐 다시 보내면 그 기사님의 옛 링크로는 수락되지 않는다', async () => {
+    const w = await setup();
+    const phone = secret();
+    const { seen } = (await w.call('view', w.tokens[0], phone)).result;
+    const again = await createDriverOffers({ db: w.db, FieldValue, payKrw: 88_000, orderID: 'ORD-1', drivers: [{ name: '김기사' }], origin: 'https://x.test', nowMs: NOW + MIN });
+    expect((await w.call('accept', w.tokens[0], phone, seen)).result).toEqual({ state: 'replaced' });
+    expect((await w.call('view', w.tokens[1], phone)).result.payKrw).toBe(PAY); // 다른 기사님 링크는 그대로
+    expect((await w.call('view', again.offers[0].url.split('#t=')[1], phone)).result.payKrw).toBe(88_000);
+  });
+
+  it('금액표: 인천공항에서 가는 편도이고 표에 있는 지역일 때만 채운다', () => {
+    const { rates } = cleanDriverPayRates([{ area: '명동', krw: 11_000 }, { area: '서울 잠실', krw: 12_000 }]);
+    expect(rates).toEqual([{ area: '서울 명동', krw: 11_000 }, { area: '서울 잠실', krw: 12_000 }]);
+    const ride = { productType: 'airport_seoul_central', pickupLocation: 'ICN', dropoffLocation: 'Fake Hotel, Myeongdong, Seoul' };
+    expect(suggestDriverPay(rates, ride)).toBe(11_000);
+    expect(suggestDriverPay(rates, { ...ride, pickupLocation: 'Incheon Airport Terminal 2', dropoffLocation: '가짜호텔, 서울 송파구 잠실동' })).toBe(12_000);
+    for (const patch of [
+      { dropoffLocation: 'Fake Hotel, Hongdae, Seoul' }, { dropoffLocation: 'Mystery Lodge' }, { dropoffLocation: '' }, // 표에 없거나 모르는 곳
+      { pickupLocation: 'GMP' }, { pickupLocation: ride.dropoffLocation, dropoffLocation: 'ICN' }, // 다른 공항, 공항으로 가는 길
+      { productType: 'charter_seoul_city' }, { productType: 'combo_airport_seoul' }, { productType: '' }, // 종일·묶음·모르는 상품
+    ]) expect(suggestDriverPay(rates, { ...ride, ...patch })).toBe(null);
+    expect(suggestDriverPay([], ride)).toBe(null);
+  });
+
+  it('금액표는 틀린 줄이 하나라도 있으면 저장하지 않는다', async () => {
+    const db = fakeDb();
+    expect(await readDriverPayRates(db)).toEqual([]);
+    expect((await saveDriverPayRates(db, [{ area: '명동', krw: 11_000 }], NOW)).ok).toBe(true);
+    for (const [bad, code] of [[[{ area: '명동', krw: 1100 }], 'INVALID_RATE'], [[{ area: '없는동네', krw: 11_000 }], 'INVALID_RATE'], [[{ area: '명동', krw: 11_000 }, { area: 'Myeongdong', krw: 12_000 }], 'DUPLICATE_RATE'], ['x', 'INVALID_RATES']] as any[]) {
+      expect((await saveDriverPayRates(db, bad, NOW)).code).toBe(code);
+    }
+    expect(await readDriverPayRates(db)).toEqual([{ area: '서울 명동', krw: 11_000 }]);
+  });
+
+  it('메모의 돈만 가리고 시간·인원·편명은 그대로 둔다', () => {
+    for (const money of ['₩654,321', 'US$451.26', '$ 50', '65만원', '65만 4천원', '100 USD', 'KRW 30,000', '5000円']) expect(hideMoney(`a ${money} b`)).toBe('a (금액 가림) b');
+    for (const plain of ['Slot: am @ 09:00', '4 pax', 'Flight: KE123', 'room 1203', '인원 4명', '2 won ton soups'.replace('won ton', 'wonton')]) expect(hideMoney(plain)).toBe(plain);
   });
 });
 

@@ -6,15 +6,18 @@ import { offerDetails, offerSummary } from './driver-offer.js';
 
 const BOOKING = {
   tourDate: '2027-01-15',
-  pickupTime: '09:30',
+  productType: 'airport_seoul_central',
+  pickupTime: '14:30',
   paxCount: 4,
-  pickupLocation: '가짜호텔 명동점, 서울특별시 중구 명동길 0',
-  dropoffLocation: '가짜리조트, 강원특별자치도 평창군 0',
+  pickupLocation: '인천국제공항 1터미널',
+  dropoffLocation: '가짜호텔 명동점, 서울특별시 중구 명동길 0',
   bookerName: 'TEST GUEST',
   customerPhone: '+82 10-0000-0000',
   memo: 'Vehicle: staria | Messenger: WhatsApp | Notes: Two large suitcases and one child seat, please',
 };
-const CLOSED = ['taken', 'rejected', 'expired', 'cancelled', 'reassigned', 'ended', 'other_device'];
+/** 가짜 금액 */
+const payKrw = 80_000;
+const CLOSED = ['taken', 'rejected', 'expired', 'cancelled', 'reassigned', 'ended', 'replaced', 'other_device'];
 
 /** @returns {object|null} 가짜 답. 가짜 열쇠가 아니면 null */
 export function demoOffer(token, action) {
@@ -22,8 +25,8 @@ export function demoOffer(token, action) {
   if (!name) return null;
   if (CLOSED.includes(name[1])) return { state: name[1] };
   if (name[1] === 'accepted' || (name[1] === 'open' && action === 'accept')) {
-    return { state: 'accepted', summary: offerSummary(BOOKING), details: offerDetails(BOOKING), changedAfter: false };
+    return { state: 'accepted', payKrw, summary: offerSummary(BOOKING), details: offerDetails(BOOKING), changedAfter: false };
   }
   if (name[1] !== 'open') return { state: 'invalid' };
-  return action === 'reject' ? { state: 'rejected' } : { state: 'open', summary: offerSummary(BOOKING), seen: 'demo', msLeft: 28 * 60_000 };
+  return action === 'reject' ? { state: 'rejected' } : { state: 'open', payKrw, summary: offerSummary(BOOKING), seen: 'demo', msLeft: 28 * 60_000 };
 }

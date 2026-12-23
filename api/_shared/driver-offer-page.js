@@ -32,6 +32,12 @@ dt{font-size:15px;color:var(--soft)}
 dd{margin:2px 0 0;font-size:22px;font-weight:700;line-height:1.35}
 dd.small{font-size:18px;font-weight:500}
 dd p{margin:0 0 6px}
+.flat dl div{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:10px 0}
+.flat dt{flex:none}
+.flat dd{margin:0;font-size:20px;text-align:right}
+.pay{background:#e8f5ed;border:1px solid #a9d5ba;border-radius:16px;padding:12px 18px;margin:0 0 12px}
+.pay span{display:block;font-size:15px;color:var(--soft)}
+.pay b{display:block;font-size:34px;line-height:1.25;letter-spacing:-.02em;color:var(--go)}
 button,a.call{display:flex;align-items:center;justify-content:center;width:100%;min-height:60px;border-radius:14px;border:0;font:inherit;font-size:21px;font-weight:700;text-decoration:none;cursor:pointer;margin:0 0 12px}
 .go,a.call{background:var(--go);color:#fff}
 .no{background:#fff;color:var(--ink);border:1px solid #9aa5b8;font-size:18px;min-height:54px}
@@ -93,8 +99,15 @@ function copyButton(dd,text){
   };
   dd.appendChild(document.createElement('br'));dd.appendChild(b);
 }
+function pay(krw){
+  var box=el('div','pay');
+  box.appendChild(el('span','','기사님이 받는 금액'));
+  box.appendChild(el('b','',krw.toLocaleString('ko-KR')+'원'));
+  box.appendChild(el('span','','기름값·통행료 포함'));
+  view.appendChild(box);
+}
 function summary(s,full){
-  var card=el('div','card'),list=el('dl');
+  var card=el('div',full?'card':'card flat'),list=el('dl');
   row(list,'날짜',s.date?day(s.date):'운영자에게 확인해 주세요');
   row(list,'시간',s.time?clock(s.time):'운영자에게 확인해 주세요');
   row(list,'인원',s.pax?s.pax+'명':'운영자에게 확인해 주세요');
@@ -110,7 +123,7 @@ function render(r){
     head=put('새 배차 요청','내용을 보고 수락해 주세요. 먼저 수락한 한 분으로 정해져요.');
     if(r.notice==='changed')note('방금 예약 내용이 바뀌었어요. 다시 보고 눌러 주세요.',true);
     if(r.notice==='device')note('이 창에서는 수락할 수 없어요. 다른 브라우저로 열어 주세요.',true);
-    summary(r.summary);
+    pay(r.payKrw);summary(r.summary);
     var left=Math.max(1,Math.ceil(r.msLeft/60000));
     view.appendChild(el('p','fine',(left>=60?Math.floor(left/60)+'시간 '+(left%60?left%60+'분 ':''):left+'분 ')+'안에 눌러 주세요.'));
     action('수락하기','go','accept');action('이번엔 어려워요','no','reject');
@@ -119,7 +132,7 @@ function render(r){
   }else if(s==='accepted'){
     head=put('배차가 확정됐어요','기사님으로 정해졌어요. 이 화면은 같은 링크로 다시 볼 수 있어요.');
     if(r.changedAfter)note('수락한 뒤에 날짜나 장소가 바뀌었어요. 아래 내용이 지금 예약이에요.',true);
-    var d=r.details,list=summary(r.summary,true),dd;
+    pay(r.payKrw);var d=r.details,list=summary(r.summary,true),dd;
     dd=row(list,'타는 곳',d.pickup);if(dd)copyButton(dd,d.pickup);
     dd=row(list,'내리는 곳',d.dropoff);if(dd)copyButton(dd,d.dropoff);
     row(list,'항공편',d.flight,true);
@@ -135,6 +148,7 @@ function render(r){
       expired:['답할 시간이 지났어요','아직 갈 수 있으면 운영자에게 연락해 주세요.'],
       cancelled:['취소된 배차예요','이 예약으로는 운행하지 않아요.'],
       reassigned:['배차가 바뀌었어요','지금은 기사님 배차가 아니에요. 궁금한 점은 운영자에게 물어봐 주세요.'],
+      replaced:['새 링크가 있어요','내용이 바뀌어서 새로 보냈어요. 나중에 받은 글에서 열어 주세요.'],
       ended:['끝난 운행이에요','손님 정보는 화면에서 지웠어요.'],
       other_device:['수락한 폰에서 열어 주세요','손님 정보를 지키려고 수락한 폰에서만 보여요. 폰을 바꿨으면 운영자에게 연락해 주세요.'],
       invalid:['링크를 다시 확인해 주세요','주소가 잘렸거나 지난 링크예요. 받은 글에서 다시 눌러 주세요.']
