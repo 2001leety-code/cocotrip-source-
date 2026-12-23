@@ -14,7 +14,7 @@ import { inferDepartureAirport } from './airportInference.js';
 import { selectVehicle } from './vehicleAndPrice.js';
 import { normalizePlannerIntentV1 } from '../_shared/plannerIntentV1.js';
 import { sanitizeMustVisitPlaces } from '../_shared/mustVisitPlaces.js';
-import { dishesForDiet } from '../_shared/diet-dishes.js';
+import { dishesForDiet, foodStylesForDiet } from '../_shared/diet-dishes.js';
 
 export function shapeRequest(body, authenticatedEmail, guestCheckoutAllowed = false, authenticatedUid = null) {
   // ── 입력 파싱 ──────────────────────────────────────────────────────────
@@ -153,7 +153,6 @@ export function shapeRequest(body, authenticatedEmail, guestCheckoutAllowed = fa
   if (body.allergies != null && !Array.isArray(body.allergies)) {
     const e = new Error('INVALID_DIETARY_PAYLOAD: allergies must be an array'); e.code = 'INVALID_DIETARY_PAYLOAD'; throw e;
   }
-  const dietPrefs = Array.isArray(body.dietPrefs) ? body.dietPrefs : [];
   // 2026-08-24 (allergy removal): dietaryRestrictions 가 canonical 필드. `allergies` 는
   // 폐기된 inbound alias — 옛 클라이언트/저장된 revision 링크가 여전히 이 이름으로 보낼 수
   // 있다. Halal/Vegan/Vegetarian 만 승격하고, 남아 있을 수 있는 의료 알레르겐 값
@@ -169,6 +168,11 @@ export function shapeRequest(body, authenticatedEmail, guestCheckoutAllowed = fa
   const dietaryRestrictions = Array.isArray(body.dietaryRestrictions)
     ? body.dietaryRestrictions.filter((v) => DIETARY_RESTRICTION_VALUES.has(v))
     : legacyAllergies;
+  // 못 먹는 음식 종류(비건·채식의 해산물·고기)는 여기서 뺀다 — 옛 화면·옛 링크가 보낸 값 포함(2026-12-23).
+  //   'Vegan' 같은 식이 값은 그대로 남아 결제 지문(prepay-coverage diets)은 바뀌지 않는다. 옛 요청은 식이를 dietPrefs 로 보낸다.
+  const rawDietPrefs = Array.isArray(body.dietPrefs) ? body.dietPrefs : [];
+  const allDiets = [...rawDietPrefs, ...dietaryRestrictions];
+  const dietPrefs = foodStylesForDiet(rawDietPrefs, allDiets);
   const priceRange = body.priceRange || 'Any';
   // W4 (2026-05-08): revision reason chips + free note + previous plan stop names
   const revisionReason = typeof body.revisionReason === 'string' ? body.revisionReason.slice(0, 200) : '';
@@ -206,7 +210,7 @@ export function shapeRequest(body, authenticatedEmail, guestCheckoutAllowed = fa
   // 프롬프트에는 userInput JSON 필드로만 주입(system prompt 불변 = Gemini 캐시 prefix 무손상, P166/P273).
   const companions = ['solo', 'couple', 'family', 'friends'].includes(body.companions) ? body.companions : '';
   const bucketDishes = Array.isArray(body.bucketDishes)
-    ? dishesForDiet(body.bucketDishes.filter((d) => typeof d === 'string'), dietaryRestrictions).slice(0, 10)
+    ? dishesForDiet(body.bucketDishes.filter((d) => typeof d === 'string'), allDiets).slice(0, 10)
     : [];
   // 꼭 갈 곳 1차(2026-12-09): 걸러서 plannerIntent 에 싣기만 한다 — 절대 던지지 않고(결제 주문 400·결제 뒤 500 방지),
   // 결제 지문·가격·식이 칸에 안 닿으며, 1차에는 LLM 입력에도 안 넣는다(must-visit-prepay-fingerprint.test.ts 가 잠금).

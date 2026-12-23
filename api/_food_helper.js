@@ -13,7 +13,7 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { isDietaryTrusted, dietaryEvidenceFor, acceptTagsForDiet } from './_shared/dietary-trust.js';
 import { addressNamesCity, isRowCityConsistent } from './_shared/food-row-provenance.js';
-import { dishesForDiet } from './_shared/diet-dishes.js';
+import { dishesForDiet, foodStylesForDiet } from './_shared/diet-dishes.js';
 
 // ── Row integrity predicate (2026-08-24, planner-trust-course #3) ──────────
 // The `city` field on some real _food_index.json rows is simply wrong (e.g.
@@ -78,7 +78,7 @@ export function buildFoodPrefSnippet(body) {
   const spiceLevel = _SPICE_OK.has(body && body.spiceLevel) ? body.spiceLevel : null;
   const bucket = Array.isArray(body && body.bucketDishes)
     // 못 먹는 음식은 "MUST eat" 목록에 넣지 않는다(옛 링크·옛 화면이 보낸 값 포함, 2026-12-23).
-    ? dishesForDiet(body.bucketDishes.filter((k) => _BUCKET_OK.has(k)), body.dietaryRestrictions || body.allergies)
+    ? dishesForDiet(body.bucketDishes.filter((k) => _BUCKET_OK.has(k)), [].concat(body.dietPrefs || [], body.dietaryRestrictions || body.allergies || []))
     : [];
   const pace = _PACE_OK.has(body && body.tourPace) ? body.tourPace : null;
   const out = {};
@@ -255,6 +255,7 @@ export function getFoodContext(destination, dietPrefs = [], priceRange = 'Any', 
   //   소문자 'halal' 이 오면 일반 식당 목록이 됐다(getTagsForDiet default → general).
   const CANON = { halal: 'Halal', vegan: 'Vegan', vegetarian: 'Vegetarian' };
   dietPrefs = (Array.isArray(dietPrefs) ? dietPrefs : []).map((p) => CANON[String(p).toLowerCase()] || p);
+  dietPrefs = foodStylesForDiet(dietPrefs, dietPrefs); // 비건·채식 손님에게 해산물·고기 식당을 앞세우지 않는다
 
   const dest = (destination || '').toLowerCase().trim();
   const tags = getTagsForDiet(dietPrefs);
@@ -406,7 +407,7 @@ export function getFoodContext(destination, dietPrefs = [], priceRange = 'Any', 
 export function getExactCityTrustedDietaryCandidates(cityKey, dietaryList, maxItems = 10, stylePrefs = []) {
   const diets = (dietaryList || []).map((d) => String(d).toLowerCase()).filter((d) => ['halal', 'vegan', 'vegetarian'].includes(d));
   if (!cityKey || diets.length === 0) return [];
-  const styles = (stylePrefs || []).filter(isCuisineStyleKey);
+  const styles = foodStylesForDiet((stylePrefs || []).filter(isCuisineStyleKey), diets);
   const index = getFoodIndex();
   const rows = index.filter((r) => r.city === cityKey && isValidExactCityFoodRow(r, cityKey));
   const out = [];

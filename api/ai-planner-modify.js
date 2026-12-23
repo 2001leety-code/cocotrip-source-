@@ -38,6 +38,7 @@ import { backfillStopEndTimes, applyArrivalRestNote, applyDepartureMealNote } fr
 import { stripDepartureMealExemptionIfMealAdded } from '../src/lib/departureMealNote.js';
 import { validatePatternStructure, arrivalRestDayCityKey, mealWindowsFromRequest } from './_ai_core/responseValidator.js';
 import { arrivalRestDayInfo, resolveTourEndTime } from './_ai_core/constants.js';
+import { foodStylesForDiet } from './_shared/diet-dishes.js';
 import { normalizeRevisits, applyRevisitNotes, clearReplacedLegs, applyFoodRowToStop, safetyDiets } from './_ai_core/revisitPolicy.js';
 import { runDuplicateStopGate } from './_ai_core/finalItineraryGate.js';
 
@@ -675,9 +676,10 @@ export default async function handler(req, res) {
 
     // ── snapshot for rollback
     const originalDaysJson = JSON.stringify(itinerary.days);
-    const dietPrefs = Array.isArray(planData.input?.dietary)
+    const savedDietPrefs = Array.isArray(planData.input?.dietary)
       ? planData.input.dietary
       : (Array.isArray(planData.input?.dietPrefs) ? planData.input.dietPrefs : []);
+    const dietPrefs = foodStylesForDiet(savedDietPrefs, savedDietPrefs); // 옛 일정에 함께 저장된 못 먹는 음식 종류는 뺀다(2026-12-23)
     // language already declared above for P130 logging — reuse.
     const area = String(planData.input?.area || '').trim() || (Array.isArray(planData.input?.regions) ? planData.input.regions[0] : '') || '';
     const city = String(area).split('_')[0].toLowerCase();

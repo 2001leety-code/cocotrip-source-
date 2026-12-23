@@ -74,6 +74,8 @@ export const AIRPORT_OPTIONS: Record<string, AirportOption[]> = {
   daegu: [
     { value: 'TAE',    label: 'Daegu Airport (TAE)' },
     { value: 'PUS',    label: 'Gimhae Airport (PUS)' },
+    { value: 'ICN_T1', label: 'ICN Terminal 1' },
+    { value: 'ICN_T2', label: 'ICN Terminal 2' },
     { value: 'ALREADY', label: 'Already in Daegu' },
   ],
   jeju: [

@@ -8,6 +8,7 @@ import { WizardStep1Food } from '../../src/components/WizardForm/WizardStep1Food
 import { KOREAN_BUCKET_LIST } from '../../src/components/WizardForm/data';
 import { DIET_BLOCKED_DISHES, dishBlockedByDiet, dishesForDiet, foodStylesForDiet } from '../../api/_shared/diet-dishes.js';
 import { buildFoodPrefSnippet } from '../../api/_food_helper.js';
+import { shapeRequest } from '../../api/_ai_core/requestShaper.js';
 import { normalizeQuickPreviewIntent } from '../../api/_shared/quickPreviewIntent.js';
 
 afterEach(cleanup);
@@ -54,5 +55,30 @@ describe('dishes a diet rules out', () => {
     expect(dishesForDiet(['kfc'], [])).toEqual(['kfc']);
     expect(foodStylesForDiet(['Meat', 'Street'], ['Vegan'])).toEqual(['Street']);
     expect(dishBlockedByDiet('kfc', ['vegan'])).toBe('Vegan');
+  });
+
+  it('seafood and meat styles go too, in the flat fields and in the explicit intent', () => {
+    const sent = { regions: ['Seoul'], dietPrefs: ['Seafood', 'Meat', 'Street'], dietaryRestrictions: ['Vegan'], bucketDishes: ['kfc', 'bibimbap'] };
+    const flat = shapeRequest(sent, '');
+    expect(flat.dietPrefs).toEqual(['Street']);
+    expect(flat.dietaryRestrictions).toEqual(['Vegan']);
+    const both = shapeRequest({
+      ...sent,
+      planner_intent_v1: { version: 1, foodStyles: ['Seafood', 'Street'], dietaryRestrictions: ['Vegan'], bucketDishes: ['kfc', 'bibimbap'] },
+    }, '');
+    expect(both.plannerIntent.foodStyles).toEqual(['Street']);
+    expect(both.plannerIntent.bucketDishes).toEqual(['bibimbap']);
+    expect(normalizeQuickPreviewIntent({ destination: 'Seoul', ...sent }).intent.dietPrefs).toEqual(['Street']);
+  });
+
+  it('an old request that names the diet among the food styles keeps the diet and loses the dish', () => {
+    const old = shapeRequest({ regions: ['Seoul'], dietPrefs: ['Vegan', 'Seafood'], bucketDishes: ['kfc'] }, '');
+    expect(old.dietPrefs).toEqual(['Vegan']);
+    expect(old.bucketDishes).toEqual([]);
+  });
+
+  it('without a vegan or vegetarian choice nothing is dropped', () => {
+    const r = shapeRequest({ regions: ['Seoul'], dietPrefs: ['Seafood', 'Meat'], dietaryRestrictions: ['Halal'] }, '');
+    expect(r.dietPrefs).toEqual(['Seafood', 'Meat']);
   });
 });

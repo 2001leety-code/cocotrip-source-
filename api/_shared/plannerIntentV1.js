@@ -35,6 +35,7 @@
  * so the browser-side builder lives in src/pages/PlannerPage/lib/plannerIntent.ts
  * and `tests/unit/planner-intent-v1-parity.test.ts` keeps the pair honest.
  */
+import { dishesForDiet, foodStylesForDiet } from './diet-dishes.js';
 import { sanitizeMustVisitPlaces } from './mustVisitPlaces.js';
 
 export const PLANNER_INTENT_VERSION = 1;
@@ -422,6 +423,11 @@ export function normalizePlannerIntentV1(body, legacyShaped = null) {
 
     revision: v1.revision !== undefined ? readExplicitRevision(v1.revision) : legacyRevision(ls),
   };
+
+  // What the traveller cannot eat never reaches a prompt, whichever field an old page or link sent it in (2026-12-23).
+  const diets = [...intent.foodStyles, ...intent.dietaryRestrictions];
+  intent.foodStyles = foodStylesForDiet(intent.foodStyles, diets);
+  intent.bucketDishes = dishesForDiet(intent.bucketDishes, diets);
 
   // Bookends must be cities the traveller actually picked — a bookend naming a
   // city that isn't in cityKeys would silently reorder somebody else's trip.

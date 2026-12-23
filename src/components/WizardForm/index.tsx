@@ -438,8 +438,10 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
     if (typeof iv.freeText === 'string' && iv.freeText) {
       setFreeText(iv.freeText);
     }
+    // 옛 일정·링크에는 못 먹는 음식이 함께 저장돼 있을 수 있다 — 되살릴 때도 같은 표로 뺀다(2026-12-23). 옛 링크는 식이가 dietary 쪽에 있다.
+    const ivDiets = [...(iv.dietary || []), ...(iv.dietaryRestrictions || [])];
     if (iv.dietary && iv.dietary.length) {
-      setDietPrefs(iv.dietary);
+      setDietPrefs(foodStylesForDiet(iv.dietary, ivDiets));
     }
     if (iv.dietaryRestrictions && iv.dietaryRestrictions.length) {
       setDietaryRestrictions(iv.dietaryRestrictions);
@@ -489,7 +491,7 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
     if (iv.accomBudget) setAccomBudget(iv.accomBudget);
     if (iv.priceRange) setPriceRange(iv.priceRange);
     if (iv.spiceLevel) setSpiceLevel(iv.spiceLevel);
-    if (iv.bucketDishes && iv.bucketDishes.length) setBucketDishes(iv.bucketDishes);
+    if (iv.bucketDishes && iv.bucketDishes.length) setBucketDishes(dishesForDiet(iv.bucketDishes, ivDiets));
     const ivMustVisit = sanitizeMustVisitPlaces(iv.mustVisitPlaces);
     if (ivMustVisit.length) setMustVisitPlaces(ivMustVisit);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -621,7 +623,6 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
     setExtraCities(Array.isArray(v.extraCities) ? v.extraCities : []);
     setSelectedActivities(Array.isArray(v.selectedActivities) ? v.selectedActivities : []);
     setFreeText(v.freeText ?? '');
-    setDietPrefs(Array.isArray(v.dietPrefs) ? v.dietPrefs : []);
     // 2026-08-24 (allergy removal): 옛 autosave snapshot 은 이 필드를 `allergies` 로 저장했다.
     // Halal/Vegan/Vegetarian 값만 dietaryRestrictions 로 승격 — 남아 있을 수 있는 의료
     // 알레르겐 값(Nuts/Shellfish/Gluten/Dairy)은 조용히 버린다(더 이상 UI 에 없는 개념).
@@ -632,6 +633,10 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
       : [];
     const restoredDietaryRestrictions = Array.isArray(v.dietaryRestrictions) ? v.dietaryRestrictions : legacySnapAllergies;
     setDietaryRestrictions(restoredDietaryRestrictions);
+    // 저장본의 못 먹는 음식은 되살리지 않는다(2026-12-23).
+    const restoredDietPrefs = Array.isArray(v.dietPrefs) ? v.dietPrefs : [];
+    const restoredDiets = [...restoredDietPrefs, ...restoredDietaryRestrictions];
+    setDietPrefs(foodStylesForDiet(restoredDietPrefs, restoredDiets));
     // Old snapshots don't carry the touched flag. A restored non-empty selection
     // proves the traveler answered; a restored empty one is left untouched
     // (Review shows "Not selected", never a fabricated "None").
@@ -643,7 +648,7 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
     setDietaryConsentAt(restoredDietaryConsentAt);
     setPriceRange(v.priceRange ?? 'Any');
     setSpiceLevel(v.spiceLevel ?? 'medium');
-    setBucketDishes(Array.isArray(v.bucketDishes) ? v.bucketDishes : []);
+    setBucketDishes(dishesForDiet(Array.isArray(v.bucketDishes) ? v.bucketDishes : [], restoredDiets));
     setMustVisitPlaces(sanitizeMustVisitPlaces(v.mustVisitPlaces));
     // dateRange 복원: yyyy-MM-dd 문자열 → local calendar Date. 잘못된 값이면 undefined.
     // 2026-08-24 (planner-trust-course): parseDateOnly, not `new Date(string)` —
