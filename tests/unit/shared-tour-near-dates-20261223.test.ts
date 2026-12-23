@@ -24,6 +24,7 @@ const { default: modifyBooking } = await import('../../api/modifyBooking.js');
 const { default: manualPayment } = await import('../../api/manual-payment-request.js');
 const { default: sharedTourDates } = await import('../../api/shared-tour-dates.js');
 const server = await import('../../api/_shared/shared-tour.js');
+const slotCapacity = await import('../../api/_shared/slot-capacity.js');
 const screen = await import('../../src/lib/sharedTour');
 
 const NOW = '2027-01-10T12:00:00+09:00';
@@ -197,15 +198,21 @@ describe('날짜 바꾸기 — 막힌 날로는 못 옮긴다', () => {
     expect([r.status, r.json.code]).toEqual([409, 'SHARED_TOUR_NOT_ENOUGH']);
     expect(JSON.stringify(state.db.__dump())).toBe(before);
   });
-  // 좌석 기록이 없는 야경 투어 예약을 옮길 수 있게 하는 일은 #1639(modifyBooking·slot-capacity 담당)에서 한 번에 고친다.
-  //   여기서는 이 규칙이 막지 않는 것만 본다 — 어느 쪽이 먼저 합쳐져도 통과한다.
-  it('이미 3명이 모인 날이면 이 규칙은 막지 않는다', async () => {
+  // 이 예약에는 좌석 기록이 없다. 그런 야경 투어를 옮기게 하는 고침은 #1639(slot-capacity 의 canMoveSeat)에 있고 그쪽이 먼저 나간다.
+  //   #1639 가 들어오면 200 과 옮겨진 날짜, 그 전에는 '좌석 기록 없음' 하나만 — 다른 오류는 어느 쪽에서도 통과하지 못한다.
+  const canMoveSeat = (slotCapacity as { canMoveSeat?: (state: { kind: string }, productType: string) => boolean }).canMoveSeat;
+  const outcome = async () => {
+    const r = await move();
+    return [r.status, r.json.code ?? 'ok', state.db.__dump()['bookings/MINE'].tourDate];
+  };
+  const moved = canMoveSeat?.({ kind: 'none' }, 'tour_seoul_night') ? [200, 'ok', TO] : [409, 'SLOT_BINDING_MISSING', '2027-01-20'];
+  it('이미 3명이 모인 날이면 옮겨진다', async () => {
     state.db = createFakeFirestore({ ...mine, ...night('A', TO, 3) });
-    expect((await move()).json.code).not.toMatch(/^SHARED_TOUR_|^BOOKING_CLOSED/);
+    expect(await outcome()).toEqual(moved);
   });
-  it('옮기는 팀이 3명 이상이면 아무도 없는 가까운 날도 이 규칙은 막지 않는다', async () => {
+  it('옮기는 팀이 3명 이상이면 아무도 없는 가까운 날로도 옮겨진다', async () => {
     state.db = createFakeFirestore({ 'bookings/MINE': { ...mine['bookings/MINE'], paxCount: 3 } });
-    expect((await move()).json.code).not.toMatch(/^SHARED_TOUR_|^BOOKING_CLOSED/);
+    expect(await outcome()).toEqual(moved);
   });
   it('좌석 기록이 있는 예약은 3명이 모인 날로 옮겨진다', async () => {
     const slot = { tourId: 'tour-seoul-night', tourSlotId: 's18' };
