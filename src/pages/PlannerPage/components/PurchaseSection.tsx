@@ -24,6 +24,8 @@ import type { PlannerFormValues } from '@/components/PlannerForm';
 import type { PlannerDict } from '../types';
 import { buildPlannerOrderInput } from '../lib/plannerIntent';
 import { TriviaLoadingAnimation } from './TriviaLoadingAnimation';
+import { FoodMapNote } from '@/components/FoodMapNote';
+import { isLanguage } from '@/lib/languageAccess';
 import { useAuth } from '@/hooks/useAuth';
 import { blockCouponForMissingEmail } from '@/lib/connectEmail';
 import { signInWithGoogle, getRequestedAiCoupon } from '@/lib/firebase';
@@ -248,6 +250,12 @@ export function PurchaseSection({
           </li>
         ))}
       </ul>
+
+      {/* 2026-12-23: 맛집·카페 지도 60일 포함 안내. 돈을 내는 구매에만 들어 있다(무료 쿠폰·무료 수정은 지도가 열리지 않는다).
+          확인한 집이 40곳을 넘기 전에는 아무것도 그리지 않는다. */}
+      {couponParam === null && !revisionMode && (
+        <FoodMapNote where="checkout" language={isLanguage(language) ? language : 'en'} uid={uid} />
+      )}
 
       {/* PRIMARY CTA — paid plan (Klook pattern: single primary action) */}
       <div className="mt-6 flex flex-col gap-4">
