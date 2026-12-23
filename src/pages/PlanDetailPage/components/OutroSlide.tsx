@@ -20,6 +20,7 @@ import { CarRentalAd } from './ads/CarRentalAd';
 import { FlightAd } from './ads/FlightAd';
 import { AccommodationRecommendation } from './AccommodationRecommendation';
 import { useLanguage } from '@/hooks/useLanguage';
+import { planPax } from '@/lib/planArrivalTime';
 import type { PlanDocument } from '../types';
 import { getPlanDetailDict } from '../types';
 import { getOutroExtras } from '../lib/buildSlides';
@@ -95,7 +96,7 @@ export function OutroSlide({ plan, planId, token, isPdfGenerating, isTranslating
   const extras = getOutroExtras(plan);
   // B9-17: 차터 광고에 인라인 결제용 컨텍스트 — 시작일/인원/planId.
   const startDate = (input.startDate as string) || '';
-  const pax = (input.pax as number) || (input.adults as number) || 2;
+  const pax = planPax(input);
 
   return (
     <div data-testid="plan-outro-slide">

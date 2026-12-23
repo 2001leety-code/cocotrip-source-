@@ -29,7 +29,8 @@ const AREAS = {
   'gapyeong-nami': ['ICN', ['Gapyeong or Nami Island', '가평, 남이섬', '加平、南怡島', '加平或南怡岛']],
   chuncheon: ['ICN', ['Chuncheon', '춘천', '春川', '春川']],
   'pyeongchang-yongpyong': ['ICN', ['Pyeongchang, Yongpyong or Alpensia', '평창, 용평, 알펜시아', '平昌、龍平、アルペンシア', '平昌、龙平或阿尔卑西亚']],
-  'gangneung-sokcho': ['ICN', ['Gangneung', '강릉', '江陵', '江陵']],
+  sokcho: ['ICN', ['Sokcho', '속초', '束草', '束草']],
+  gangneung: ['ICN', ['Gangneung', '강릉', '江陵', '江陵']],
   busan: ['ICN', ['Busan', '부산', '釜山', '釜山']],
   'busan-metro': ['PUS', ['the city of Busan', '부산 시내', '釜山市内', '釜山市内']],
   'gimpo-seoul-central': ['GMP', SEOUL_CENTER],
@@ -37,7 +38,7 @@ const AREAS = {
   'jeju-metro': ['CJU', ['the city of Jeju', '제주 시내', '済州市内', '济州市区']],
 };
 // 가격표의 값과 손님이 /charter 에서 보는 값이 다르다(화면은 거리 공식으로 센다. 속초도 같은 까닭으로 뺐다). 맞출 때까지 안내하지 않고 사람에게 넘긴다(MANUAL_HANDOFF).
-export const HELD_PRICES = ['gimpo-seoul-central', 'gimpo-seoul-gangnam', 'jeju-metro'];
+export const HELD_PRICES = ['sokcho', 'gimpo-seoul-central', 'gimpo-seoul-gangnam', 'jeju-metro'];
 const NIGHT = '{num:extra_charges.night_surcharge_percent}';
 
 /** @param {Array<{key: string, kind: 'tour'|'airport', amountKRW: number, amountUSD: number}>} rows */

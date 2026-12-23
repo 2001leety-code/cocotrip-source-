@@ -2414,3 +2414,29 @@ html[data-menu-open="true"] .early-bird-banner {
     animation: none !important;
   }
 }
+
+/* 관리자 표: 폰에서는 한 줄을 카드 하나로(칸 이름은 data-label). 768px 부터는 보통 표. */
+@media (max-width: 767.98px) {
+  .admin-phone-cards,
+  .admin-phone-cards :is(tbody, tfoot) { display: block; }
+  .admin-phone-cards thead { display: none; }
+  .admin-phone-cards :is(tbody, tfoot) tr { display: block; padding: 1rem; }
+  .admin-phone-cards td[data-label] {
+    display: flex;
+    max-width: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.1875rem 0;
+    font-size: 13px;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .admin-phone-cards td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    color: rgb(148 163 184);
+    font-weight: 400;
+  }
+}

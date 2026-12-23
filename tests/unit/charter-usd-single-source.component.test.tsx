@@ -7,7 +7,7 @@
  *
  * 이 파일이 잠그는 것
  *   1) 순수 함수 `charterUsdFromKrw` 가 서버 공식과 같다.
- *   2) SEO 본문을 **실제로 렌더해** 화면 문자열에 $92 가 있고 $87 이 없다.
+ *   2) SEO 본문을 **실제로 렌더해** 화면 문자열에 $97 가 있고 $92 이 없다.
  *   3) 결제 경로 소스에 일반 표시환율 함수(`formatPrice`·`convertFromKRW`·`KRW_PER_USD`)가
  *      다시 들어오지 못한다.
  */
@@ -31,19 +31,19 @@ function src(rel: string): string {
 describe('charterUsdFromKrw — 서버 청구 공식과 동일한 순수 함수', () => {
   it('고정환율 1350 + 정수 반올림 (createPaypalOrder roundUsdWhole 과 동형)', () => {
     expect(CHARTER_USD_FIX_RATE).toBe(1350);
-    expect(charterUsdFromKrw(124_800)).toBe(Math.round(124_800 / 1350));
-    expect(charterUsdFromKrw(124_800)).toBe(92);
+    expect(charterUsdFromKrw(131_000)).toBe(Math.round(131_000 / 1350));
+    expect(charterUsdFromKrw(131_000)).toBe(97);
   });
 
-  it('인천공항 → 서울 도심 = $92 (현재 정책)', () => {
-    expect(ICN_SEOUL_KRW).toBe(124_800);
-    expect(charterUsdFromKrw(ICN_SEOUL_KRW)).toBe(92);
-    expect(formatCharterUsd(ICN_SEOUL_KRW)).toBe('$92');
+  it('인천공항 → 서울 도심 = $97 (현재 정책)', () => {
+    expect(ICN_SEOUL_KRW).toBe(131_000);
+    expect(charterUsdFromKrw(ICN_SEOUL_KRW)).toBe(97);
+    expect(formatCharterUsd(ICN_SEOUL_KRW)).toBe('$97');
   });
 
-  it('🔴 $87 재발 방지 — 표시환율(1430)로 나눈 값과 절대 같지 않아야 한다', () => {
+  it('🔴 $92 재발 방지 — 표시환율(1430)로 나눈 값과 절대 같지 않아야 한다', () => {
     const displayRateUsd = Math.round(ICN_SEOUL_KRW / 1430);
-    expect(displayRateUsd).toBe(87);
+    expect(displayRateUsd).toBe(92);
     expect(charterUsdFromKrw(ICN_SEOUL_KRW)).not.toBe(displayRateUsd);
   });
 
@@ -57,7 +57,7 @@ describe('charterUsdFromKrw — 서버 청구 공식과 동일한 순수 함수'
   });
 
   it('공개 표기는 언어 무관하게 "$청구 USD (₩정책가)"', () => {
-    expect(formatCharterKrwUsd(ICN_SEOUL_KRW)).toBe('$92 USD (₩124,800)');
+    expect(formatCharterKrwUsd(ICN_SEOUL_KRW)).toBe('$97 USD (₩131,000)');
   });
 
   it('쿠폰 적용 뒤 expectedUSD도 할인된 화면 KRW로 다시 맞춘다', () => {
@@ -86,26 +86,26 @@ describe('charterUsdFromKrw — 서버 청구 공식과 동일한 순수 함수'
   });
 });
 
-describe('SEO 본문 실렌더 — 4개 언어 모두 $92, $87 없음', () => {
+describe('SEO 본문 실렌더 — 4개 언어 모두 $97, $92 없음', () => {
   const langs = ['ko', 'en', 'ja', 'zh'] as const;
 
   for (const lang of langs) {
-    it(`${lang}: 본문에 $92 가 있고 $87 은 없다`, () => {
+    it(`${lang}: 본문에 $97 가 있고 $92 은 없다`, () => {
       const { container, unmount } = render(
         <CharterSeoInfo language={lang} t={en as unknown as Translations} />,
       );
       const text = container.textContent || '';
-      expect(text, `${lang} 본문에 청구액 $92 가 없다`).toContain('$92');
-      expect(text, `${lang} 본문에 표시환율 산출값 $87 이 남아 있다`).not.toContain('$87');
-      expect(text).toContain('$92 USD (₩124,800)');
+      expect(text, `${lang} 본문에 청구액 $97 가 없다`).toContain('$97');
+      expect(text, `${lang} 본문에 표시환율 산출값 $92 이 남아 있다`).not.toContain('$92');
+      expect(text).toContain('$97 USD (₩131,000)');
       unmount();
     });
   }
 
-  it('en 본문의 "You pay the amount shown at checkout" 문장과 같은 화면에 $92 가 있다', () => {
+  it('en 본문의 "You pay the amount shown at checkout" 문장과 같은 화면에 $97 가 있다', () => {
     render(<CharterSeoInfo language="en" t={en as unknown as Translations} />);
     expect(screen.getByText(/You pay the amount shown at checkout/i)).toBeTruthy();
-    expect(document.body.textContent).toContain('$92');
+    expect(document.body.textContent).toContain('$97');
   });
 });
 

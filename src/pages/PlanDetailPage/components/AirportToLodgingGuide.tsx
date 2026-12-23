@@ -22,6 +22,7 @@ import { AREX_EXPRESS_FARE_KRW, arexExpressMin, arexExpressMinText } from '@/lib
 import { AIRPORT_TRANSFER_PRICES } from '@/data/charterPricing';
 import { VEHICLE_MULT } from '@/lib/multidayQuote';
 import { needsCharterForGroup, isDawnMin } from '@/lib/charterFirst.js';
+import { planArrivalTime } from '@/lib/planArrivalTime';
 import { strictHHMMToMin, IMMIGRATION_BUFFER_MIN } from '@/lib/arrivalRestRules.js';
 
 type Lang = 'ko' | 'en' | 'ja' | 'zh';
@@ -152,7 +153,7 @@ function getOptions({ airport, heavyLoad, dawn, toSeoul, zone, car, night }: {
       key: 'cocotrip',
       icon: Car,
       iconColor: '#EA537E',
-      durationMin: row?.durationMin ?? null,
+      durationMin: row ? row.durationMin : null,
       priceKRW: row && car !== 'bus' && !night ? Math.round(row.priceKRW * VEHICLE_MULT[car]) : null,
       emphasis: charterFirst ? 'recommended' : undefined,
       noteKey: 'cocotrip_note',
@@ -185,7 +186,7 @@ export function AirportToLodgingGuide({ plan }: Props) {
   // 2026-11-19: heavy = the shared charter rule (4+ people, bags beyond a sedan trunk) — same as RouteAgent.
   const party = { pax: paxCount, bags: luggageCount };
   const heavyLoad = needsCharterForGroup({ pax: paxCount, luggage });
-  const arrivalMin = strictHHMMToMin(input.arrival_time || input.arrivalTime);
+  const arrivalMin = strictHHMMToMin(planArrivalTime(input));
   const dawn = arrivalMin !== null && isDawnMin(arrivalMin + IMMIGRATION_BUFFER_MIN);
 
   // 한국어 사용자는 단순화 — 한국인은 공항 교통 잘 알고, 디테일 본문 길면 짜증 (사용자 피드백).
@@ -284,7 +285,7 @@ export function AirportToLodgingGuide({ plan }: Props) {
               </div>
               <div className="flex items-baseline gap-2 mb-1">
                 {opt.priceKRW !== null && <span className="text-[14px] font-bold text-white">{fmtKRW(opt.priceKRW)}</span>}
-                {opt.durationMin !== null && <span className="text-[13px] text-white/65">{opt.priceKRW !== null && '· '}{opt.durationText ?? opt.durationMin} min</span>}
+                {opt.durationMin !== null && <span className="text-[13px] text-white/65">{opt.priceKRW !== null && '· '}{opt.durationText || opt.durationMin} min</span>}
               </div>
               <p className="text-[13px] text-white/70 leading-snug">{nameCarForParty(notes[opt.noteKey], party)}</p>
               {opt.ctaTo && (
