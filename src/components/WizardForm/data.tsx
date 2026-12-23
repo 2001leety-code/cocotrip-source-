@@ -34,15 +34,19 @@ export const CITY_CHIPS: { key: string; icon: ReactNode }[] = [
 //   키워드 '광주'가 먼저 걸려, 여수 48장이 전부 gwangju/ 폴더로 들어가 있었다.
 //   → scripts/collect-kto-photo-gallery.mjs 의 CITY_FIRST_KEYWORDS 로 근본 수정.
 //   현재 파일 = 돌산대교(배근한, 여수 10경, 940×704).
+//   (2026-12-23) 운영자: "상징이랑 사진이랑 안 맞아". 용량이 작은 순서로 골랐더니 44px 에서 어느 도시인지
+//   알 수 없었다(서울 = 흑백 사람 그림자, 부산 = 대나무). `-landmark` 여섯 장은 그 도시의 상징이
+//   가운데 보이게 다시 고른 것이다. 출처·사진번호 = docs/CITY-THUMB-SOURCES.md.
+//   강릉·인천·대구는 출처가 확실한 상징 사진이 저장소에 없어 그대로 둔다.
 export const CITY_PHOTO: Record<string, string> = {
-  seoul: '/city-thumbs/seoul.jpg',
-  busan: '/city-thumbs/busan.jpg',
-  jeju: '/city-thumbs/jeju.jpg',
-  gyeongju: '/city-thumbs/gyeongju.jpg',
-  jeonju: '/city-thumbs/jeonju.jpg',
+  seoul: '/city-thumbs/seoul-landmark.jpg',
+  busan: '/city-thumbs/busan-landmark.jpg',
+  jeju: '/city-thumbs/jeju-landmark.jpg',
+  gyeongju: '/city-thumbs/gyeongju-landmark.jpg',
+  jeonju: '/city-thumbs/jeonju-landmark.jpg',
   gangneung: '/city-thumbs/gangneung.jpg',
   incheon: '/city-thumbs/incheon.jpg',
-  suwon: '/city-thumbs/suwon.jpg',
+  suwon: '/city-thumbs/suwon-landmark.jpg',
   daegu: '/city-thumbs/daegu.jpg',
   yeosu: '/city-thumbs/yeosu.jpg',
 };

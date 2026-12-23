@@ -5,6 +5,8 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
+import { isClosedDay } from '../../api/_shared/closed-days.js';
+import { kstDatePlusDays } from '../../api/_shared/calendar-date.js';
 
 const { firestore, authUser, serverState, couponFixture } = vi.hoisted(() => ({
   serverState: {
@@ -453,6 +455,9 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
   it('matches server snapshots and PayPal amounts for every mapped catalog SKU at pax 1/2/4', async () => {
     const paxValues = [1, 2, 4];
     let mappedCases = 0;
+    // DMZ 는 월요일·공휴일과 공휴일표 밖의 해를 열지 않는다(closed-days.js) — 한 주 뒤부터 모든 투어가 여는 첫 날.
+    let openDate = kstDatePlusDays(Date.now(), 7);
+    while (isClosedDay('charter_dmz', openDate)) openDate = kstDatePlusDays(new Date(`${openDate}T00:00:00Z`).getTime(), 1);
     for (const item of TOURS) {
       const productType = getTourProductType(item.id);
       const priceUnit = item.priceUnit || 'group';
@@ -467,7 +472,7 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
         const response = mockRes();
         await createPaypalOrder({
           method: 'POST', headers: {}, body: {
-            productType, passengers, dateStart: '2030-01-05', dateEnd: '2030-01-05',
+            productType, passengers, dateStart: openDate, dateEnd: openDate,
             pickupTime: '09:00', durationDays: item.durationDays, language: 'en',
             userEmail: 'guest@example.test', expectedUSD: uiUSD,
           },
@@ -496,7 +501,7 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
 // 2026-12-14 (PR 3, 운영자 문구 승인): 서울 나이트투어 2단계 = 집합 장소 한 줄 + 칸 이름 "Your hotel / address".
 //   보이는 글자만 바뀐다 — 손님이 적은 호텔은 지금처럼 capture 요청의 pickupLocation·memo "Pickup:" 으로 간다.
 describe('night tour step 2 meeting point (2026-12-14)', () => {
-  const MEET_LINE = 'Meeting point: 6 PM at the small park beside Myeongdong Station Exit 3 (toward Myeongdong Cathedral)';
+  const MEET_LINE = 'Meeting point: 6 PM at the small park beside Myeongdong Station Exit 3 (Namsan side, not the Myeongdong Cathedral side)';
 
   it('shows the meeting-point line and the hotel field label, and still sends the typed hotel on capture', async () => {
     const view = openDialog();

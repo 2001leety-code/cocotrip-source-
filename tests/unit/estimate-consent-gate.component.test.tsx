@@ -184,7 +184,10 @@ describe('화면 게이트 — 동의 전에는 결제 불가', () => {
   it('CharterNewPage 가 미동의 시 PayPal 버튼을 비활성화하고 동의를 함께 보낸다', () => {
     const page = src('src/pages/CharterNewPage.tsx');
     expect(page).toMatch(/<EstimateConsentBox\s+language=\{language\}\s+agreed=\{estimateAgreed\}/);
-    expect(page).toMatch(/disabled=\{!estimateAgreed\}/);
+    // 터미널이 비면(결제 화면에서 편명·날짜를 고친 뒤) 두 결제 단추와 담기를 모두 막는다
+    expect(page).toMatch(/disabled=\{!estimateAgreed \|\| terminalMissing\}/);
+    expect(page).toMatch(/<PayPalBookingButton\s+disabled=\{terminalMissing\}\s+productType=\{resolved\.productType\}/);
+    expect(page).toMatch(/\{cartItem && !terminalMissing && \(/);
     // 2026-12-14: 판 = 서버가 거절하며 준 지금 판이 있으면 그것, 없으면 번들 판.
     expect(page).toMatch(/estimateConsent=\{\{ agreed: estimateAgreed, policyVersion: estimateConsentUpdate\?\.policyVersion \?\? ESTIMATE_POLICY_VERSION \}\}/);
   });
@@ -462,7 +465,7 @@ describe('재동의 고리 — 옛 판 거절 뒤 같은 판을 다시 보내지
 
   it('결제 화면 배선: 거절 때 체크를 풀고 지금 판·글로 바꾼다 · 못 받으면 위자드 입력을 5단계로 저장(새로 고침 뒤 이어서 하기)', () => {
     const page = src('src/pages/CharterNewPage.tsx');
-    expect(page).toMatch(/onEstimateConsentStale=\{\(next\) => \{\s*setEstimateAgreed\(false\);\s*if \(next\) setEstimateConsentUpdate\(next\);\s*else \{\s*saveWizardSnapshot\('charter', \{ state, manualKm: null \}, 5\);[\s\S]*?window\.history\.replaceState\(null, '', window\.location\.pathname\);/);
+    expect(page).toMatch(/onEstimateConsentStale=\{\(next\) => \{\s*setEstimateAgreed\(false\);\s*if \(next\) setEstimateConsentUpdate\(next\);\s*else \{\s*const \{ step, \.\.\.values \} = charterDraft\(state, null, 5\);\s*saveWizardSnapshot\('charter', values, step\);[\s\S]*?window\.history\.replaceState\(null, '', window\.location\.pathname\);/);
     expect(page).toMatch(/policyVersion: estimateConsentUpdate\?\.policyVersion \?\? ESTIMATE_POLICY_VERSION/);
     expect(page).toMatch(/<EstimateConsentBox[^>]*onChange=\{onEstimateAgreeChange\} text=\{estimateConsentUpdate\?\.text\} notice=\{estimateConsentUpdate\?\.notice\}/);
     // 다시 동의하면 안내만 지운다(판·글 유지)

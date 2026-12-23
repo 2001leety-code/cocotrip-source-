@@ -33,6 +33,7 @@ import {
   currentDeployment,
 } from './_shared/booking-access.js';
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
+import { isClosedDay } from './_shared/closed-days.js';
 import { isCalendarDate, kstDatePlusDays } from './_shared/calendar-date.js';
 import { fetchOrderSlotBindingState, transferConfirmedSlot } from './_shared/slot-capacity.js';
 import { sendBookingChangeEmail } from './_shared/booking-change-emails.js';
@@ -40,6 +41,7 @@ import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
 import { customerServiceLabel } from './_shared/customer-labels.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
+import { appendMemoChange } from './_shared/booking-memo-append.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -292,9 +294,11 @@ export default async function handler(req, res) {
     };
 
     const nowIso = new Date().toISOString();
+    // 2026-12-23: 변경 사유는 예약 메모를 덮지 않고 뒤에 붙인다(전화번호·픽업이 그 칸에 있다). 응답 applied 는 손님이 보낸 값 그대로.
+    const storedValue = (k, base) => (k === 'memo' ? appendMemoChange(base.memo, cleanChanges.memo) : cleanChanges[k]);
     const fieldChanges = (keys) => Object.fromEntries(keys.map((k) => [k, {
       from: booking[k] === undefined ? null : booking[k],
-      to: cleanChanges[k],
+      to: storedValue(k, booking),
     }]));
 
     // ── 메모·공항만 ──
@@ -310,6 +314,7 @@ export default async function handler(req, res) {
           // status 를 'MODIFIED' 로 덮지 않음 — CONFIRMED 유지(cancel/재수정 게이트 보존). 이력은 modifications.
           tx.update(ref, {
             ...metaChanges,
+            ...(metaChanges.memo === undefined ? {} : { memo: storedValue('memo', fresh) }),
             modifications: FieldValue.arrayUnion(modEntry),
             lastModifiedAt: FieldValue.serverTimestamp(),
             updatedAt: FieldValue.serverTimestamp(),
@@ -357,6 +362,10 @@ export default async function handler(req, res) {
     if (newDate > kstDatePlusDays(Date.now(), 365)) {
       return send(res, 400, _err('The new date is too far ahead (max 365 days)', 'NEW_DATE_TOO_FAR'));
     }
+    // 핵심 코스가 쉬는 날로는 옮기지 않는다 — 새 예약과 같은 표(closed-days.js).
+    if (isClosedDay(productType, newDate)) {
+      return send(res, 409, _err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE'));
+    }
 
     // 좌석 근거 분류 — SSOT = paypal_order_snapshots/{orderID}.slotBooking (차터는 null 저장).
     const orderId = booking.orderID || bookingID;
@@ -389,7 +398,7 @@ export default async function handler(req, res) {
     }
 
     const otherKeys = Object.keys(cleanChanges).filter((k) => META_FIELDS.includes(k));
-    const otherChanges = Object.fromEntries(otherKeys.map((k) => [k, cleanChanges[k]]));
+    const otherChanges = Object.fromEntries(otherKeys.map((k) => [k, storedValue(k, booking)]));
     const bookingPatch = {
       ...otherChanges,
       tourDate: newDate,
@@ -408,7 +417,10 @@ export default async function handler(req, res) {
       } : {}),
       lastChangeRequest: { id: requestId, fromVersion: currentVersion, toVersion: nextVersion, tourDate: newDate, at: nowIso },
     };
-    const verifyForDate = (fresh, nowMs, tx) => verifyBooking(fresh, nowMs, newDate, tx);
+    // 2026-12-23: 메모는 "읽은 메모 + 새 글"을 통째로 쓴다. 읽은 뒤 다른 요청이 메모를 바꿨으면 그 글이 지워지므로 멈추고 다시 읽게 한다.
+    const verifyForDate = async (fresh, nowMs, tx) => (
+      cleanChanges.memo === undefined || (fresh && (fresh.memo || '') === (booking.memo || ''))
+    ) && verifyBooking(fresh, nowMs, newDate, tx);
 
     let slotTransferred = false;
     try {

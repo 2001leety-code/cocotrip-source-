@@ -40,6 +40,7 @@ export const TOUR_NAMES = new Set([
 // memo 에서 정해진 꼴 조각만 고른다(2026-12-10 총괄 검토: 투어 이름·추가 선택·한복·기사 언어가 memo 에만 있다. 시각은 pickupTime 칸).
 // 손님이 쓴 조각(전화·픽업·메신저·메모·동의·보호자 줄)은 꼴이 달라 지나가지 못하고, 값은 언어 코드·숫자와
 // 닫힌 목록(투어 이름, 가격표 추가 선택 id)만 통과한다 → 손님 글 칸에 ' | Add-ons: …' 를 꾸며 넣어도 목록 밖 값은 못 나간다.
+const tourAddOnIds = () => new Set(((loadPricingSpec() || {}).addons?.items || []).map((a) => a.id));
 export function memoDetails(memo) {
   if (typeof memo !== 'string' || !memo) return null;
   const parts = memo.split(' | ');
@@ -52,7 +53,7 @@ export function memoDetails(memo) {
     out.driverLanguage = driver[1];
     const addOnLine = parts.find((p) => p.startsWith('Add-ons: '));
     if (addOnLine) {
-      const known = new Set(((loadPricingSpec() || {}).addons?.items || []).map((a) => a.id));
+      const known = tourAddOnIds();
       const ids = addOnLine.slice('Add-ons: '.length).split(', ').filter((id) => known.has(id));
       if (ids.length) out.addOns = ids;
     }
@@ -123,30 +124,62 @@ export const MEETING_POINT = {
   en: {
     label: 'Meeting point',
     place: 'Myeongdong Station Exit 3 Small Park',
-    note: 'We meet at 6 PM at the small park beside Myeongdong Station Exit 3. Exit 3 faces Myeongdong Cathedral.',
+    note: 'We meet at 6 PM at the small park beside Myeongdong Station Exit 3. Exit 3 is on the Namsan side, not the Myeongdong Cathedral side.',
   },
   ko: {
     label: '집합 장소',
     place: '명동역 3번 출구 작은 공원',
-    note: '오후 6시, 명동역 3번 출구 옆 작은 공원에서 만나 출발합니다. 3번 출구는 명동성당 방향입니다.',
+    note: '오후 6시, 명동역 3번 출구 옆 작은 공원에서 만나 출발합니다. 3번 출구는 명동성당 쪽이 아니라 남산 쪽입니다.',
   },
   ja: {
     label: '集合場所',
     place: '明洞駅3番出口の小さな公園',
-    note: '18時に明洞駅3番出口横の小さな公園で合流して出発します。3番出口は明洞聖堂方面です。',
+    note: '18時に明洞駅3番出口横の小さな公園で合流して出発します。3番出口は明洞聖堂側ではなく、南山側です。',
   },
   zh: {
     label: '集合地点',
     place: '明洞站3号出口的小公园',
-    note: '18:00在明洞站3号出口旁的小公园会合后出发。3号出口朝明洞圣堂方向。',
+    note: '18:00在明洞站3号出口旁的小公园会合后出发。3号出口在南山一侧，不在明洞圣堂一侧。',
   },
 };
 // 집합 장소 상품: 기사에게 보여 주는 메모에서 'Pickup: <손님 호텔>' 조각만 뺀다(저장된 메모는 그대로).
 // 예약 창(TourBookingDialog fullMemo)이 ' | ' 로 잇는 조각 중 'Pickup: ' 으로 시작하는 것 — 기사가 호텔로 가지 않게.
 export const memoWithoutPickup = (memo) => String(memo || '').split(' | ').filter((part) => !/^Pickup: /.test(part)).join(' | ');
 
+// 수락 전 배차 글(활성 기사 전원이 받는다)에 남기는 메모 조각. 손님이 자유롭게 적는 글(이름·연락처·주소·요청 글·변경 사유)은 무엇이 적혔을지
+// 알 수 없어 **운행에 필요한 정해진 꼴만** 남긴다 — 새 조각은 여기 넣기 전에는 나가지 않는다. 저장된 메모·운영자 화면·시트는 그대로이고,
+// 수락한 기사 한 명은 수락 뒤 글에서 전체 메모를 받는다(dispatch-helpers.js acceptedBookingLines). 2026-12-23
+// 조각 꼴은 TourBookingDialog fullMemo · charterGuestMemo · charterCartItem · 예약 처리기의 공항 줄이 쓰는 것과 같아야 한다(시험이 잠금).
+// 편명의 항공사 코드에는 글자가 있다 — 숫자만 적힌 것(금액·전화번호)과 통화 이름은 편명이 아니다. 두 편을 나누는 기호는 src/lib/sameFlight.ts 처럼 넓게 받는다.
+const FLIGHT = '(?!(?:KRW|USD|JPY|CNY|EUR|TWD|HKD)[ -]?\\d)(?:[A-Z]{3}|[A-Z][A-Z0-9]|[0-9][A-Z])[ -]?\\d{1,4}[A-Z]?';
+const OFFER_PARTS = [
+  /^\d{1,3} pax$/, /^(EN|KO|JA|ZH)(\/[A-Z]{2})* driver$/, /^Vehicle: (staria|staria_9|sprinter|bus|vip)$/, /^(Date|Last day): \d{4}-\d{2}-\d{2}$/,
+  /^Stay: (Seoul|at the destination|back to Seoul every day)$/, /^Terminal: T[12]$/, /^Time: \d{2}:\d{2}$/,
+  /^Flight arrives: \d{2}:\d{2}( \(entered before the flight number changed\))?$/,
+  new RegExp(`^Flight: ${FLIGHT}([ /,&+;·、，]{1,3}${FLIGHT})*$`, 'i'), /^Luggage:( [SML]\d{1,2})+$/,
+  /^Hanbok: \d{1,3} pax$/, /^Slot: [\w-]+ @ \d{2}:\d{2}$/,
+  new RegExp(`^✈ (터미널 T[12]|편명 ${FLIGHT}|수하물 \\d{1,2}개\\(S\\d{1,2}·M\\d{1,2}·L\\d{1,2}\\))( · (편명 ${FLIGHT}|수하물 \\d{1,2}개\\(S\\d{1,2}·M\\d{1,2}·L\\d{1,2}\\)))*$`, 'i'),
+];
+// 요청 글이 아니라 다른 칸을 옮겨 적은 조각 — 말없이 뺀다. 그 밖의 모르는 조각은 손님(또는 운영자)이 적은 글로 본다.
+const COPIED_PART = /^(Tour|Charter|Name|Phone|Messenger|Pickup|Pickup address|Drop-off address|Stay|Flight|Slot|Terms agreed|Marketing|Child under 14|Guardian consent)\b|^✈|^Notes:$/;
+// 추가 선택은 우리가 파는 것만(투어 = 가격표, 차터 = src/lib/charterExtras.ts charterAddOnMemo) — 꼴만 보면 숫자(전화번호)도 지나간다.
+const CHARTER_ADDONS = ['licensed_guide', 'airport_picket', 'child_seat', 'none'];
+function isSoldAddOns(part) {
+  if (!part.startsWith('Add-ons: ')) return false;
+  const sold = tourAddOnIds();
+  return part.slice('Add-ons: '.length).split(', ').every((id) => CHARTER_ADDONS.includes(id) || sold.has(id));
+}
+/** @returns {string} 정해진 꼴의 조각만. 요청 글이 있으면 있다는 것만 알린다. */
+export function memoForDriverOffer(memo) {
+  const parts = String(memo || '').split(' | ').map((part) => part.trim()).filter(Boolean);
+  // 투어 이름은 우리 목록에 있는 것만 — 상품 코드가 같은 단양·강화·남이섬을 기사가 구별한다.
+  const kept = parts.filter((part) => OFFER_PARTS.some((re) => re.test(part.normalize('NFKC'))) || isSoldAddOns(part) || (part.startsWith('Tour: ') && TOUR_NAMES.has(part.slice(6))));
+  const note = parts.some((part) => !kept.includes(part) && !COPIED_PART.test(part));
+  return [...kept, ...(note ? ['손님 요청 글 있음 (수락하면 보입니다)'] : [])].join(' | ');
+}
+
 // PDF 바우처(영어 한 벌) 안내 줄.
-export const MEETING_POINT_VOUCHER_NOTE = 'Meet at 6 PM at the small park beside Myeongdong Station Exit 3 (Exit 3 faces Myeongdong Cathedral)';
+export const MEETING_POINT_VOUCHER_NOTE = 'Meet at 6 PM at the small park beside Myeongdong Station Exit 3 (Exit 3 is on the Namsan side, not the Myeongdong Cathedral side)';
 
 // 집합 장소 상품의 "투어 전에 확인해 주세요" 두 줄 — 픽업이 없으니 "픽업 시간 10분 전 준비"·"픽업 전에 기사 정보" 대신(2026-12-14 총괄).
 // 확인 메일(4개 언어)·PDF 바우처(영어)가 읽는다. 다른 상품 글은 각 파일 그대로.

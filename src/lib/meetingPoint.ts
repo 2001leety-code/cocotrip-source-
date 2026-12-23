@@ -10,22 +10,22 @@ export const MEETING_POINT_UI: Record<Lang, MeetingPointCopy> = {
   en: {
     label: 'Meeting point',
     place: 'Myeongdong Station Exit 3 Small Park',
-    note: 'We meet at 6 PM at the small park beside Myeongdong Station Exit 3. Exit 3 faces Myeongdong Cathedral.',
+    note: 'We meet at 6 PM at the small park beside Myeongdong Station Exit 3. Exit 3 is on the Namsan side, not the Myeongdong Cathedral side.',
   },
   ko: {
     label: '집합 장소',
     place: '명동역 3번 출구 작은 공원',
-    note: '오후 6시, 명동역 3번 출구 옆 작은 공원에서 만나 출발합니다. 3번 출구는 명동성당 방향입니다.',
+    note: '오후 6시, 명동역 3번 출구 옆 작은 공원에서 만나 출발합니다. 3번 출구는 명동성당 쪽이 아니라 남산 쪽입니다.',
   },
   ja: {
     label: '集合場所',
     place: '明洞駅3番出口の小さな公園',
-    note: '18時に明洞駅3番出口横の小さな公園で合流して出発します。3番出口は明洞聖堂方面です。',
+    note: '18時に明洞駅3番出口横の小さな公園で合流して出発します。3番出口は明洞聖堂側ではなく、南山側です。',
   },
   zh: {
     label: '集合地点',
     place: '明洞站3号出口的小公园',
-    note: '18:00在明洞站3号出口旁的小公园会合后出发。3号出口朝明洞圣堂方向。',
+    note: '18:00在明洞站3号出口旁的小公园会合后出发。3号出口在南山一侧，不在明洞圣堂一侧。',
   },
 };
 

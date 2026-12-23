@@ -17,17 +17,17 @@ const config = (overrides = {}) => {
   const next = { ...env, ...overrides };
   return readWhatsAppReplyConfig(next, readWhatsAppInboxConfig(next, NOW));
 };
-function payload() {
+function payload(recipient = RECIPIENT) {
   return { text: 'Synthetic reply\nThank you.', attemptId: KEY, authorizationExpiresAtMs: NOW + 300_000,
     signal: new AbortController().signal,
-    envelope: { messageId: 'a'.repeat(64), channel: 'whatsapp', accountId: ACCOUNT, recipient: RECIPIENT,
+    envelope: { messageId: 'a'.repeat(64), channel: 'whatsapp', accountId: ACCOUNT, recipient,
       providerMessageId: 'wamid.synthetic-source', sourceAtMs: NOW - 1000, receivedAtMs: NOW,
       captureStartAtMs: NOW - 86_400_000, expiresAtMs: 0, consentVersion: 'whatsapp-explicit-reply.v2',
       policy: { version: 'external-inbox-reply.v1', accountId: ACCOUNT, accountVerified: true,
         recipientVerified: true, direction: 'inbound', live: true, isEcho: false,
         retention: { policyVersion: 2, caseId: 'b'.repeat(64), revision: 1, status: 'open', deleteAfterMs: 0 },
-        whatsapp: { windowVerified: true, stopped: false, blocked: false, sessionId: sessionDocId(ACCOUNT, RECIPIENT),
-          lastCustomerAtMs: NOW - 1000, session: { policyVersion: 1, accountId: ACCOUNT, sender: RECIPIENT,
+        whatsapp: { windowVerified: true, stopped: false, blocked: false, sessionId: sessionDocId(ACCOUNT, recipient),
+          lastCustomerAtMs: NOW - 1000, session: { policyVersion: 1, accountId: ACCOUNT, sender: recipient,
             status: 'active', startedAtMs: NOW - 60_000, expiresAtMs: NOW - 60_000 + 7_200_000,
             updatedAtMs: NOW - 60_000, closedAtMs: 0, lastStartMessageId: 'wamid.synthetic-start' } } } } };
 }
@@ -64,6 +64,14 @@ describe('WhatsApp manual reply sender', () => {
       to: RECIPIENT, context: { message_id: 'wamid.synthetic-source' }, type: 'text',
       text: { preview_url: false, body: payload().text } });
   });
+  it('sends an approved reply to a username-only guest by user ID', async () => {
+    const userId = 'KR.13491208655302741918';
+    const fetchImpl = vi.fn(async () => response({ ...receipt, contacts: [{ input: userId, user_id: userId }] } as never));
+    expect(await createWhatsAppReplySender({ env, now: () => NOW, fetchImpl })(payload(userId))).toMatchObject({ status: 'provider_accepted' });
+    const body = JSON.parse(String((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+    expect(body.recipient).toBe(userId);
+    expect(body).not.toHaveProperty('to');
+  });
   it.each(['expired', 'stopped', 'other-account', 'changed-recipient', 'bad-context', 'bad-key', 'aborted'])('blocks %s before send', async scenario => {
     const input = payload();
     if (scenario === 'expired') input.authorizationExpiresAtMs = NOW;
@@ -98,5 +106,19 @@ describe('WhatsApp manual reply sender', () => {
     await vi.advanceTimersByTimeAsync(50);
     expect(await sent).toEqual({ status: 'outcome_unknown' });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    [response({ error: { code: 100, error_subcode: 33, message: `secret ${RECIPIENT}`, fbtrace_id: 'trace', error_data: { details: 'private' } } }, 400), 'http=400 code=100 subcode=33'],
+    [response({ error: { code: '190 private' } }, 401), 'http=401 code=unknown subcode=unknown'],
+    [new Response('not json', { status: 500 }), 'http=500 code=unknown subcode=unknown'],
+  ])('logs only the numeric refusal codes and still reports an unknown outcome %#', async (refusal, expected) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchImpl = vi.fn(async () => refusal);
+    const result = await createWhatsAppReplySender({ env, now: () => NOW, fetchImpl })(payload());
+    const logged = warn.mock.calls.map(call => call.join(' '));
+    warn.mockRestore();
+    expect(result).toEqual({ status: 'outcome_unknown' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(logged).toEqual([`[WA_REPLY] provider refused ${expected}`]);
   });
 });

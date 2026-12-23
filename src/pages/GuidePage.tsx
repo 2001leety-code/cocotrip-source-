@@ -51,7 +51,7 @@ export default function GuideIndexPage() {
   usePageMeta({
     title: copy.index.title,
     description: copy.index.lede,
-    ogImage: '/hero-hanok-real.webp',
+    ogImage: '/share-seoul-palace.jpg',
     ogUrl: guideCanonicalUrl(),
   });
   // 빵부스러기 이름은 화면에 보이는 섹션명(masthead eyebrow)과 같은 문구다 —
@@ -113,7 +113,7 @@ export function GuideDetailPage() {
         : 'error';
   const readyDoc = status === 'ready' ? doc : null;
   const firstImg = safeHtml ? /<img[^>]+src="([^"]+)"/.exec(safeHtml)?.[1] : undefined;
-  const ogImage = firstImg || meta?.image || '/hero-hanok-real.webp';
+  const ogImage = firstImg || meta?.image || '/share-seoul-palace.jpg';
   const canonicalUrl = slug ? guideCanonicalUrl(slug) : guideCanonicalUrl();
   const pageTitle = readyDoc?.title || meta?.title || copy.index.title;
   const pageDescription = readyDoc?.description || meta?.description || copy.index.lede;

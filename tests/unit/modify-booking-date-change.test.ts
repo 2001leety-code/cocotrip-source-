@@ -134,6 +134,21 @@ describe('access', () => {
   });
 });
 
+describe('closed day (closed-days.js, 2026-12-23)', () => {
+  it('a DMZ booking cannot move to a Monday, another product can', async () => {
+    let monday = kstDatePlusDays(Date.now(), 40);
+    while (new Date(`${monday}T00:00:00Z`).getUTCDay() !== 1) monday = kstDatePlusDays(new Date(`${monday}T00:00:00Z`).getTime(), 1);
+    db = createFakeFirestore(tourDocs(member({ productType: 'charter_dmz' })));
+    const before = JSON.stringify(db.__dump());
+    const refused = await call(memberChange({ changes: { tourDate: monday } }), BEARER);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json).toMatchObject({ ok: false, code: 'DATE_UNAVAILABLE' });
+    expect(JSON.stringify(db.__dump())).toBe(before);
+    db = createFakeFirestore(tourDocs(member()));
+    expect((await call(memberChange({ changes: { tourDate: monday } }), BEARER)).statusCode).toBe(200);
+  });
+});
+
 describe('pre-guards (read stage) — zero writes', () => {
   const cases: Array<[string, () => void, () => Record<string, any>, number, string]> = [
     ['not CONFIRMED', () => db.__patch(PATH, { status: 'CANCELING' }), () => guestChange(), 409, 'INVALID_STATE'],
@@ -520,6 +535,26 @@ describe('date change — tour seat transfer', () => {
     expect(r.json.code).toBe('BOOKING_CHANGED');
     expect(JSON.stringify([db.__get(SNAP), db.__get(AV(FROM)), db.__get(AV(TO))])).toBe(snapshotBefore);
     expect(db.__get(PATH)!.tourDate).toBe(FROM);
+  });
+
+  it('메모와 날짜를 함께 바꾸는 사이 메모가 먼저 바뀌면 → 409, 먼저 들어온 메모가 남는다', async () => {
+    for (const docs of [tourDocs(member({ memo: 'phone 1' })), { [PATH]: member({ memo: 'phone 1', productType: 'charter_hourly' }), [SNAP]: { slotBooking: null, amountUSD: '200.00' } }]) {
+      db = createFakeFirestore(docs);
+      let patched = false;
+      db.__beforeCommit = async () => { if (!patched) { patched = true; db.__patch(PATH, { memo: 'phone 1 / two child seats' }); } };
+      const r = await call({ ...memberChange(), changes: { tourDate: TO, memo: 'flight moved' } }, BEARER);
+      expect(r.statusCode).toBe(409);
+      expect(r.json.code).toBe('BOOKING_CHANGED');
+      expect(db.__get(PATH)).toMatchObject({ memo: 'phone 1 / two child seats', tourDate: FROM });
+    }
+  });
+
+  it('날짜만 바꾸는 사이 메모가 바뀌면 → 날짜도 바뀌고 메모도 남는다', async () => {
+    db = createFakeFirestore(tourDocs(member({ memo: 'phone 1' })));
+    let patched = false;
+    db.__beforeCommit = async () => { if (!patched) { patched = true; db.__patch(PATH, { memo: 'phone 1 / two child seats' }); } };
+    expect((await call(memberChange(), BEARER)).statusCode).toBe(200);
+    expect(db.__get(PATH)).toMatchObject({ memo: 'phone 1 / two child seats', tourDate: TO });
   });
 
   it('retry re-checks 24h with the current clock (time passed into the window → BOOKING_CHANGED)', async () => {
