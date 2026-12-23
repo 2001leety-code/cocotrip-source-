@@ -2455,11 +2455,27 @@ export function assertDietGuestFed(itinerary, userInput, foodIndex) {
   // 저장 직전과 같은 순서: 재방문 정리 → 끼니·식이 검사 → 중복 검사. 정리는 복사본에만 한다(원본은 뒤의 공용 단계가 정리한다).
   const copy = structuredClone(itinerary);
   const ctx = { foodIndex, dietary, avoidStopNames: userInput.revision?.avoidStopNames || [], language: userInput.language };
-  normalizeRevisits(copy, ctx, { mode: 'replace' });
+  const { changes } = normalizeRevisits(copy, ctx, { mode: 'replace' });
+  // 중복을 피하느라 그 시각에 쉬는 집으로 바뀌었으면 이 코스는 그날 맞지 않는다.
+  const toClosed = changes.filter(({ action, to, day, stop }) => action === 'replace' && foodIndex.some((r) => (r.name || r.name_ko) === to
+    && !foodRowOpenAt(r, { date: copy.days?.find((d) => d.day === day)?.date, minute: hhmmToMin(stop?.start_time) })));
   const repeats = runDuplicateStopGate(copy, ctx);
-  const gate = runFinalItineraryValidation(copy, { language: userInput.language, dietary, foodIndex, tripTimes: tripTimesFrom(userInput) });
-  if (gate.ok && repeats.ok) return;
-  const why = gate.ok ? repeats.duplicates.map((d) => `${d.name} x${d.count}`) : [...gate.requiredMealIssues, ...gate.zeroFoodDays.map((z) => z.message)];
+  const check = (plan) => runFinalItineraryValidation(plan, { language: userInput.language, dietary, foodIndex, tripTimes: tripTimesFrom(userInput) });
+  let gate = check(copy);
+  if (gate.ok) {
+    // 길찾기가 뒤에서 시각을 늦춘다. 저녁에 떠나는 날의 아침이 11시를 넘기면 그때 거부되므로, 늦춰져도 통과하는지까지 본다.
+    //   보통 날은 1시간, 도시를 옮기는 날은 이동 시간만큼(4시간) 늦춰 본다.
+    const last = copy.days?.[copy.days.length - 1];
+    const before = copy.days?.[copy.days.length - 2];
+    const travelDay = Boolean(before && last && String(before.city || '') !== String(last.city || ''));
+    for (const stop of last?.stops || []) {
+      const minute = hhmmToMin(stop.start_time);
+      if (stop.category === 'food' && minute !== null && minute < 11 * 60) stop.start_time = addMinutesToHHMM(stop.start_time, travelDay ? 240 : 60) || stop.start_time;
+    }
+    gate = check(copy);
+  }
+  if (gate.ok && repeats.ok && toClosed.length === 0) return;
+  const why = gate.ok ? [...repeats.duplicates.map((d) => `${d.name} x${d.count}`), ...toClosed.map((c) => `${c.to} closed`)] : [gate.code, ...gate.requiredMealIssues, ...gate.zeroFoodDays.map((z) => z.message)];
   const err = new Error(`Block-mode plan would fail the final diet check: ${why.slice(0, 3).join(' / ')}`);
   err.code = 'BLOCK_MODE_DIETARY_UNSATISFIED';
   err.statusCode = 422;

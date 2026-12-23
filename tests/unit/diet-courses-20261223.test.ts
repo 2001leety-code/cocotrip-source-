@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 // @ts-expect-error JS module
+import { isDietaryTrusted } from '../../api/_shared/dietary-trust.js';
 import { normalizeRevisits } from '../../api/_ai_core/revisitPolicy.js';
 import { runDuplicateStopGate } from '../../api/_ai_core/finalItineraryGate.js';
 import { assertDietGuestFed, expandBlocksToItinerary, expandBlocksToItineraryMultiCity, matchFoodPlaceholder } from '../../api/_ai_core/blockMode.js';
@@ -29,6 +30,7 @@ const km = (a: Stop, b: Stop) => {
     + Math.cos(a.lat! * r) * Math.cos(b.lat! * r) * Math.sin(((b.lng! - a.lng!) * r) / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(h));
 };
+// 날짜: startDate 는 그날을 포함한다(startDate inclusive) — 2박3일이면 startDate 부터 3일.
 // 2027-03-04 = 목요일. 제주 비건 식당 두 곳이 함께 여는 날은 목·금뿐이다.
 const expand = (c: Course, diet: string, startDate = '2027-03-04') => expandBlocksToItinerary(
   { day_selections: [{ day: 1, block_id: c.id }] }, [c],
@@ -108,6 +110,32 @@ describe('할랄·비건 하루 코스', () => {
     const ctx = { foodIndex, dietary: ['vegan'], language: 'en' };
     normalizeRevisits(itinerary, ctx, { mode: 'replace' });
     expect(runDuplicateStopGate(itinerary, ctx)).toMatchObject({ ok: true, duplicates: [] });
+  });
+
+  it('재방문: 같은 날 두 번이 되었는데 문 연 다른 집이 없으면, 막지 않고 다른 집으로 바꾼다', () => {
+    const food = (name: string, start_time: string) => ({ ...foodIndex.find((r: { name: string }) => r.name === name), category: 'food', name, start_time, stay_min: 60, dietary_tags: ['vegan'] });
+    const itinerary = { days: [
+      { day: 1, city: 'jeju', date: '2027-03-01', stops: [food('AND유CAFE', '18:30')] },
+      { day: 2, city: 'jeju', date: '2027-03-02', stops: [food('AND유CAFE', '12:30'), food('비건테이블바람', '18:30')] },
+    ] };
+    const ctx = { foodIndex, dietary: ['vegan'], language: 'en' };
+    normalizeRevisits(itinerary, ctx, { mode: 'replace' });
+    expect(new Set(itinerary.days[1].stops.map((s) => s.name)).size).toBe(2);
+    expect(runDuplicateStopGate(itinerary, ctx)).toMatchObject({ ok: true, duplicates: [] });
+  });
+
+  it('저녁 출국일의 아침이 11시에 바짝 붙어 있으면 예전 플래너로 넘긴다: 길찾기가 늦추면 저장 직전에 거부된다', () => {
+    const pool = courses.filter((c) => c.city === 'seoul' && (c.dietary_options || []).includes('halal')).slice(0, 2);
+    const input = { durationDays: 2, language: 'en', area: 'seoul', regions: ['seoul'], dietPrefs: ['halal'], foodIndex, startDate: '2027-03-04', departure_time: '21:00', departureTime: '21:00', departure_airport: 'ICN_T1' };
+    const plan = (breakfast: string) => {
+      const out = expandBlocksToItinerary({ day_selections: pool.map((c, i) => ({ day: i + 1, block_id: c.id })) }, pool, input);
+      const used = new Set(out.days.flatMap((d: { stops: Stop[] }) => d.stops.map((s) => s.name)));
+      const row = foodIndex.find((r: { name: string; tag?: string; city?: string }) => r.tag === 'halal' && r.city === 'seoul' && isDietaryTrusted(r) && !used.has(r.name));
+      out.days[1].stops.unshift({ ...row, category: 'food', start_time: breakfast, stay_min: 30, dietary_tags: ['halal'] });
+      return () => assertDietGuestFed(out, input, foodIndex);
+    };
+    expect(plan('08:30')).not.toThrow();
+    expect(plan('10:45')).toThrowError(expect.objectContaining({ code: 'BLOCK_MODE_DIETARY_UNSATISFIED' }));
   });
 
   it('끼니가 빠진 묶음 일정은 오류가 아니라 예전 플래너로 넘어간다. 식이가 없는 손님은 보지 않는다', () => {

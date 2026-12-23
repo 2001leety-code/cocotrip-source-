@@ -309,7 +309,9 @@ export function normalizeRevisits(itinerary, ctx, { mode = 'replace' } = {}) {
       if (clearRevisit(stop)) changes.push({ day: dayNo, action: 'unmark', from: rowName(row) || nameKey, to: rowName(row) || nameKey });
     } else if (isFood && repeat && c && row) {
       const cityRows = eligibleFor(entry.dayCity);
-      const eligible = openRows(cityRows, entry);
+      // 같은 날 두 번 가게 됐는데 그 시각에 문 연 다른 집이 없으면, 쉬는 시각인 집이라도 다른 집으로 바꾼다(그대로 두면 일정이 통째로 거부된다).
+      const open = openRows(cityRows, entry);
+      const eligible = state.visitedToday.has(row) && open.every((r) => state.visitedToday.has(r)) ? cityRows : open;
       const anchor = prevWithCoord || dayAnchor;
       const unused = eligible.filter((r) => !state.visitedBefore.has(r) && !state.visitedToday.has(r) && !seenRows.has(r));
       if (unused.length > 0 && mode === 'replace') {
