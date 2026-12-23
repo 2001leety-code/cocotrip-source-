@@ -264,8 +264,18 @@ describe('값이 바뀌기 전에 열어 둔 화면과 장바구니 (Astra 2026-
       const text = JSON.stringify([SUPPORT_MANUAL.find((e: { id: string }) => e.id === id), (MANUAL_JA_ZH as Record<string, unknown>)[id]]);
       for (const re of still) expect(text, id).toMatch(re);
     }
-    const ferry = TOURS.find((t) => t.id === 'tour-nami-chuncheon')!.excluded!.find((e) => e.icon === 'Boat')!.text;
-    [ferry.ko, ferry.en, ferry.ja, ferry.zh].forEach((text, i) => expect(text).toMatch(still[i]));
+    // 투어 화면에서 배 삯을 말하는 글은 특징, 불포함, 일정 어디든 모두 이 말을 함께 한다.
+    const langs = ['ko', 'en', 'ja', 'zh'] as const;
+    const texts: Array<Record<(typeof langs)[number], string>> = [];
+    const collect = (v: unknown): void => {
+      if (!v || typeof v !== 'object') return;
+      const o = v as Record<string, string>;
+      if (typeof o.ko === 'string' && o.ko.includes('₩19,000')) texts.push(o as never);
+      Object.values(v).forEach(collect);
+    };
+    collect(TOURS.find((t) => t.id === 'tour-nami-chuncheon'));
+    expect(texts.length).toBeGreaterThanOrEqual(3);
+    for (const text of texts) langs.forEach((lang, i) => expect(text[lang]).toMatch(still[i]));
     expect(MANUAL_HANDOFF.find((l) => l.includes('ferry'))).toMatch(/never tell them to pay for it themselves/);
     expect(read('api/chat.js')).toMatch(/still have it included: whenever you mention paying for the ferry, say this too/);
   });
