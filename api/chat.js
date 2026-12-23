@@ -176,10 +176,11 @@ const SYSTEM_PROMPT = `You are "Taeo", CocoTrip Korea's AI travel assistant. Be 
 - Base: ₩350,000 for 8 hours before applicable extras (Staria 7-seat for up to 6 guests, or Staria 9-seat for up to 7 guests). For the Staria 7-seat, the captain-seat premium below applies in addition to this base rate.
 - A charter starts from 4 hours (not airport transfers, city-to-city transfers or the Concert Private Van). For fewer than 8 hours our team gives the quote
 - Extra time beyond the booked hours, per vehicle and hour: Staria ₩33,000, Sprinter ₩55,000
-- Airport Seoul central: ₩124,800
+- Airport Seoul central: ₩131,000
 - Airport Gangnam: ₩145,600
 - Airport Gapyeong/Nami: ₩208,000
-- Airport Gangneung: ₩364,000
+- Airport Pyeongchang/Yongpyong: ₩340,000
+- Airport Gangneung: ₩410,000
 - Sokcho, and any transfer from Gimpo or Jeju airport: never quote a number — our team confirms the price
 - Concert Private Van (private van for listed K-pop concerts): one fixed price PER VAN for 1-7 people, not per person and not a shared bus. The price depends on the concert venue and on the option (return after the show / round trip). Do not quote a number — it is shown on cocotripkr.com after the guest picks the concert
 - Sprinter (8-15 guests): instant quote on Charter, no custom quote needed

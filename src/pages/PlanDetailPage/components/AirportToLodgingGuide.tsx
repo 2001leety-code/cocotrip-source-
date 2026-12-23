@@ -12,7 +12,6 @@
 // 카카오 택시 등 브랜드명 X — 일반 명칭 "택시" 사용.
 import { Train, Bus, Car, Sparkles, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { AIRPORT_TRANSFER_PRICES } from '@/data/charterPricing';
 import { useLanguage } from '@/hooks/useLanguage';
 import type { PlanDocument } from '../types';
 import { BRAND } from '@/lib/design-tokens';
@@ -23,7 +22,6 @@ import { AREX_EXPRESS_FARE_KRW, arexExpressMin, arexExpressMinText } from '@/lib
 import { AIRPORT_TRANSFER_PRICES } from '@/data/charterPricing';
 import { VEHICLE_MULT } from '@/lib/multidayQuote';
 import { needsCharterForGroup, isDawnMin } from '@/lib/charterFirst.js';
-import { charterAddonLabel, charterExtrasKrw, deriveNightFromPickup } from '@/lib/charterExtras';
 import { planArrivalTime } from '@/lib/planArrivalTime';
 import { strictHHMMToMin, IMMIGRATION_BUFFER_MIN } from '@/lib/arrivalRestRules.js';
 
@@ -88,23 +86,6 @@ const HEADLINE = {
   ja: { title: '空港 → 宿泊先 ガイド', subtitle: '荷物と人数に合った移動方法をご提案します。' },
   zh: { title: '机场 → 住宿 指引', subtitle: '根据行李和人数为您推荐最合适的方式。' },
 } as const;
-
-// 인천이 아닌 공항: 공항철도·공항버스·택시 값은 인천→서울 값이라 내지 않고 우리 차만 안내한다.
-const OTHER_AIRPORT_SUBTITLE = {
-  en: 'A private car from the airport to your door.',
-  ja: '空港から宿泊先まで、専用車でご案内します。',
-  zh: '专车从机场直达您的住处。',
-} as const;
-
-const NIGHT_INCLUDED = { en: 'included', ja: '込み', zh: '已含' } as const;
-
-// 공항별 시내 요금 = 요금표(airport_transfer_prices)의 한 줄. 표에 없는 공항(대구·청주 …)은 값 없이 안내한다.
-const CITY_FARE: Record<string, { key: string; en: string; ja: string; zh: string }> = {
-  ICN: { key: 'seoul-central', en: 'to central Seoul', ja: 'ソウル都心まで', zh: '到首尔市中心' },
-  GMP: { key: 'gimpo-seoul-central', en: 'to central Seoul', ja: 'ソウル都心まで', zh: '到首尔市中心' },
-  PUS: { key: 'busan-metro', en: 'to Busan city', ja: '釜山市内まで', zh: '到釜山市区' },
-  CJU: { key: 'jeju-metro', en: 'to Jeju city', ja: '済州市内まで', zh: '到济州市区' },
-};
 
 const OPTION_LABELS = {
   ko: { arex_express: '공항철도 (직통)', limousine_bus: '공항버스 6015 등', taxi: '일반 택시', cocotrip: '코코트립 차터 예약' },
@@ -172,7 +153,7 @@ function getOptions({ airport, heavyLoad, dawn, toSeoul, zone, car, night }: {
       key: 'cocotrip',
       icon: Car,
       iconColor: '#EA537E',
-      durationMin: row?.durationMin ?? null,
+      durationMin: row ? row.durationMin : null,
       priceKRW: row && car !== 'bus' && !night ? Math.round(row.priceKRW * VEHICLE_MULT[car]) : null,
       emphasis: charterFirst ? 'recommended' : undefined,
       noteKey: 'cocotrip_note',
@@ -205,9 +186,7 @@ export function AirportToLodgingGuide({ plan }: Props) {
   // 2026-11-19: heavy = the shared charter rule (4+ people, bags beyond a sedan trunk) — same as RouteAgent.
   const party = { pax: paxCount, bags: luggageCount };
   const heavyLoad = needsCharterForGroup({ pax: paxCount, luggage });
-  const car = vehicleForGroup(paxCount, luggageCount); // 권하는 차 = 값을 적은 차
-  const arrivalTime = planArrivalTime(input);
-  const arrivalMin = strictHHMMToMin(arrivalTime);
+  const arrivalMin = strictHHMMToMin(planArrivalTime(input));
   const dawn = arrivalMin !== null && isDawnMin(arrivalMin + IMMIGRATION_BUFFER_MIN);
 
   // 한국어 사용자는 단순화 — 한국인은 공항 교통 잘 알고, 디테일 본문 길면 짜증 (사용자 피드백).
@@ -263,7 +242,7 @@ export function AirportToLodgingGuide({ plan }: Props) {
             </p>
           </div>
         </div>
-        <p className="text-[14px] text-white/70 leading-relaxed mt-2">{airportCode === 'ICN' ? headline.subtitle : OTHER_AIRPORT_SUBTITLE[lang]}</p>
+        <p className="text-[14px] text-white/70 leading-relaxed mt-2">{headline.subtitle}</p>
         {heavyLoad && (
           <div className="mt-3 rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-2">
             <p className="text-[13px] text-amber-200 leading-relaxed">
@@ -306,7 +285,7 @@ export function AirportToLodgingGuide({ plan }: Props) {
               </div>
               <div className="flex items-baseline gap-2 mb-1">
                 {opt.priceKRW !== null && <span className="text-[14px] font-bold text-white">{fmtKRW(opt.priceKRW)}</span>}
-                {opt.durationMin !== null && <span className="text-[13px] text-white/65">{opt.priceKRW !== null && '· '}{opt.durationText ?? opt.durationMin} min</span>}
+                {opt.durationMin !== null && <span className="text-[13px] text-white/65">{opt.priceKRW !== null && '· '}{opt.durationText || opt.durationMin} min</span>}
               </div>
               <p className="text-[13px] text-white/70 leading-snug">{nameCarForParty(notes[opt.noteKey], party)}</p>
               {opt.ctaTo && (
