@@ -233,8 +233,9 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
 
   // FEATURE_CHARTER_WAYPOINTS: 경유지 좌표 → /api/charter-route-km 경로 km. 견적/영수증에 주입해
   //   표시가==청구가(백 createPaypalOrder 도 동일 좌표 재조회). 무경유/플래그OFF = routeKm null(무영향).
-  const { routeKm } = useCharterRouteKm(state);
-  const { quote, loading, distanceSource } = useQuoteCalculator(state, routeKm);
+  const { routeKm, loading: routeLoading } = useCharterRouteKm(state);
+  const { quote, loading: quoteLoading, distanceSource } = useQuoteCalculator(state, routeKm);
+  const loading = quoteLoading || routeLoading;
 
   // 차터 견적 퍼널 계측 — 동의 상태까지 다루므로 훅으로 분리했다(주석·규칙은 그 파일에).
   useCharterFunnelTracking({

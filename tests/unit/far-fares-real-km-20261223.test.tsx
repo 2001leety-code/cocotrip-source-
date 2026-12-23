@@ -142,6 +142,14 @@ describe('보이는 값 = 결제하는 값', () => {
     expect(resolveTransferCheckoutKrw(api, busan, true, { routeKm: 210, routeEnds: { origin: { lat: 35.16, lng: 129.16 }, dest: { lat: 36.57, lng: 128.73 } } })).toBe(resolveTransferCheckoutKrw(api, busan, true, { routeKm: 210 }));
   });
 
+  it('경유지 길을 못 쟀으면 곧장 가는 값을 대신 보여 주지 않는다', () => {
+    vi.stubEnv('VITE_FEATURE_CHARTER_WAYPOINTS', 'true');
+    const state = city('CUSTOM', 'BUSAN', { ...SEOUL_HOTEL, destLat: 35.16, destLng: 129.16, waypoints: [{ name: 'stop', lat: 36.35, lng: 127.38 }] });
+    const { result } = renderHook(() => useQuoteCalculator(state, null));
+    expect(result.current.quote).toMatchObject({ needsCustomQuote: true, subtotalKRW: 0 });
+    expect(renderHook(() => useQuoteCalculator(state, 420)).result.current.quote!.subtotalKRW).toBe(620000 * 0.95);
+  });
+
   it('여러 날 차터의 바탕 거리와 값은 바뀌지 않았다', () => {
     const km = Object.fromEntries(rows.map(([route, r]) => [route, r.km]));
     expect([km['ICN→GYEONGJU'], km['SEL_METRO→GYEONGJU'], km['SEL_METRO→BUSAN'], km['PUS→ANDONG']]).toEqual([420, 370, 400, 140]);

@@ -307,16 +307,18 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
       // 결제가는 resolveProductType(charter_transfer)=calcTransferQuote 가 권위. 여기 vehicleChargeKRW 는
       // canAdvance(subtotalKRW>0) + displayKRW fallback 용. multiDayDiscount/lodging 미적용(transfer=숙박 없음).
       let kmT: number | null = null;
+      // 경유지가 있는데 그 길을 못 쟀다 → 곧장 가는 값을 대신 보여 주지 않는다(문의로).
+      const stopsUnmeasured = !(routeKm != null && routeKm > 0) && !!routeCoordsFromState(state);
       // 경유지 경로 km 우선 (matrix 직선 대신 detour 반영).
       if (routeKm != null && routeKm > 0) { kmT = routeKm; distanceKm = routeKm; source = 'formula'; }
       const fareOrigin = fareOriginKey(state);
-      if (kmT == null && fareOrigin && resolvedDest) {
+      if (kmT == null && !stopsUnmeasured && fareOrigin && resolvedDest) {
         const m = matrixLookup(fareOrigin, resolvedDest);
         if (m?.km) { kmT = farRoadKm(spec, fareOrigin, resolvedDest) ?? m.km; distanceKm = kmT; durationHours = m.hours; source = 'matrix'; }
       }
       const listed = kmT != null;
       if (kmT == null && roadKm != null) { kmT = roadKm; distanceKm = roadKm; source = 'formula'; }
-      if (kmT == null && externalKm != null && externalKm > 0) { kmT = externalKm; distanceKm = externalKm; source = 'formula'; }
+      if (kmT == null && !stopsUnmeasured && externalKm != null && externalKm > 0) { kmT = externalKm; distanceKm = externalKm; source = 'formula'; }
       if (kmT != null) {
         const tripType = state.tripType === 'roundtrip' ? 'roundtrip' : 'oneway';
         // 2026-06-05 통일: curatedKRW = 매트릭스 priceKRW ‖ 4-tier(km)+톨 (백 charter-transfer-price 와 동일).
@@ -328,7 +330,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
         const tq = curatedKRW != null ? calcTransferQuote({ curatedKRW, tripType, vehicle }, { discountV2: discountV2Enabled(), captainPremiumKrw: captainPremiumKrwFor(vehicle) }) : null;
         if (tq) { vehicleChargeKRW = tq.total; receiptIsPackage = true; }
         else needsCustomQuote = true;
-      } else if (state.destinationCustom) {
+      } else if (state.destinationCustom || stopsUnmeasured) {
         needsCustomQuote = true;
       }
     }
