@@ -1139,7 +1139,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
   // 사실 확인 2026-12-23 — 곤돌라: dmzgondola.com(09:00~18:00, 일반 캐빈 어른 12,000·어린이 10,000, 보안서약서·신분증), 여권: VisitKorea.
   //   오두산: 국립평화통일민주교육원·VisitKorea(월요일 휴관, 2024-01-01부터 무료). 아울렛: 신세계사이먼(매장 10:30부터, 설날·추석 당일 휴점).
   'tour-dmz': [
-    { time: '10:20', name: { ko: '임진각 평화공원', en: 'Imjingak Peace Park', ja: '臨津閣平和公園', zh: '临津阁和平公园' }, stay_min: 30,
+    { time: '10:20', name: { ko: '임진각 평화공원', en: 'Imjingak Peace Park', ja: '臨津閣平和公園', zh: '临津阁和平公园' }, stay_min: 25,
     lat: 37.8923, lng: 126.744,
       description: { ko: '분단의 상징 공원. 자유의 다리, 평화의 종, 망배단.', en: 'Park symbolizing division — Freedom Bridge, Peace Bell, Mangbaedan.', ja: '分断の象徴公園。自由の橋、平和の鐘、望拜壇。', zh: '分裂象征公园。自由之桥、和平之钟、望拜坛。' },
       entry_fee_krw: 0, tip: { ko: '서울에서 오전 9시쯤 출발하면 1시간 10~20분 걸립니다. 신분증(외국인은 여권)을 꼭 챙겨 주세요.', en: 'About 1 hour 10 to 20 minutes from Seoul when we leave around 9 AM. Please bring your ID (a passport for foreign visitors).', ja: 'ソウルを午前9時ごろ出発して1時間10〜20分です。身分証（外国の方はパスポート）を必ずお持ちください。', zh: '上午9点左右从首尔出发，车程约1小时10至20分钟。请务必携带身份证件（外国游客请带护照）。' } },
