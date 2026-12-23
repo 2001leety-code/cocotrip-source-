@@ -79,7 +79,10 @@ async function call(handler: Handler, body: unknown, extra: Row = {}) {
   return { status: res.status, json: res.body ? JSON.parse(res.body) : null };
 }
 
-const REPLY = 'Hello! The DMZ tour is ₩1 per van.\n\nCocoTrip\n---KO---\n안녕하세요! DMZ 투어는 차 한 대에 ₩1 입니다.';
+// The model names its manual entries first (support-manual-draft.js). A reply without that line is never shown.
+const CHECKED = 'CHECK | status=answer | entries=TOUR-8\n---REPLY---\n';
+const CHAT = 'CHECK | status=chat | entries=none\n---REPLY---\n';
+const REPLY = `${CHECKED}Hello! The DMZ tour takes about 9 hours.\n\nCocoTrip\n---KO---\n안녕하세요! DMZ 투어는 약 9시간입니다.`;
 
 function setup({ db = mailDb(), reply = REPLY as string | Error, fetchImpl = gmail(), env = ENV } = {}) {
   const model = fakeModel(reply);
@@ -103,8 +106,8 @@ describe('POST /api/admin-company-email-draft-suggest', () => {
     const value = setup();
     const result = await call(value.handler, { messageId: value.db.id });
     expect(result.status).toBe(200);
-    expect(result.json.data).toEqual({ text: 'Hello! The DMZ tour is ₩1 per van.\n\nCocoTrip', warnings: ['PRICE_NOT_IN_FACTS'],
-      koreanGloss: '안녕하세요! DMZ 투어는 차 한 대에 ₩1 입니다.' });
+    expect(result.json.data).toEqual({ text: 'Hello! The DMZ tour takes about 9 hours.\n\nCocoTrip', warnings: [],
+      koreanGloss: '안녕하세요! DMZ 투어는 약 9시간입니다.' });
     expect(value.fetchImpl).toHaveBeenCalledTimes(2);
     expect(value.model.createModel).toHaveBeenCalledTimes(1);
     const [config, context] = value.model.createModel.mock.calls[0];
@@ -190,7 +193,7 @@ describe('POST /api/admin-company-email-draft-suggest', () => {
   ])('uses the snippet + BODY_UNAVAILABLE for %s', async (_label, fetchImpl) => {
     const value = setup({ fetchImpl });
     const result = await call(value.handler, { messageId: value.db.id });
-    expect(result.json.data.warnings).toEqual(['PRICE_NOT_IN_FACTS', 'BODY_UNAVAILABLE']);
+    expect(result.json.data.warnings).toEqual(['BODY_UNAVAILABLE']);
     expect(value.model.generateContent.mock.calls[0][0]).toContain(SNIPPET);
   });
 
@@ -217,20 +220,31 @@ describe('POST /api/admin-company-email-draft-suggest', () => {
 
   it('warns ATTACHMENT_NOT_READ when the mail has a file, without opening it', async () => {
     const fetchImpl = gmail(BODY, {}, [{ mimeType: 'application/pdf', filename: 'itinerary.pdf', body: { attachmentId: 'att-1' } }]);
-    const value = setup({ fetchImpl, reply: 'We will check the file.\nCocoTrip\n---KO---\n파일을 확인하겠습니다.' });
+    const value = setup({ fetchImpl, reply: `${CHAT}We will check the file.\nCocoTrip\n---KO---\n파일을 확인하겠습니다.` });
     expect((await call(value.handler, { messageId: value.db.id })).json.data.warnings).toEqual(['ATTACHMENT_NOT_READ']);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
   it('---KO--- missing: whole text is the draft + GLOSS_MISSING', async () => {
-    const value = setup({ reply: 'Thanks, the team will confirm.\nCocoTrip' });
+    const value = setup({ reply: `${CHAT}Thanks, the team will confirm.\nCocoTrip` });
     expect((await call(value.handler, { messageId: value.db.id })).json.data).toEqual({ text: 'Thanks, the team will confirm.\nCocoTrip', warnings: ['GLOSS_MISSING'] });
   });
 
   it('---KO--- twice: split at the first and drop the rest of the markers from the gloss; gloss amounts are not checked', async () => {
-    const value = setup({ reply: 'Thanks!\nCocoTrip\n---KO---\n감사합니다 ₩999\n---KO---\n끝' });
+    const value = setup({ reply: `${CHAT}Thanks!\nCocoTrip\n---KO---\n감사합니다 ₩999\n---KO---\n끝` });
     const data = (await call(value.handler, { messageId: value.db.id })).json.data;
     expect(data).toEqual({ text: 'Thanks!\nCocoTrip', warnings: [], koreanGloss: '감사합니다 ₩999\n\n끝' });
+  });
+
+  it.each([
+    ['an invented price', `${CHECKED}The DMZ tour is ₩1 per van.\nCocoTrip\n---KO---\nDMZ 투어는 ₩1 입니다.`, ['MANUAL_REPLACED', 'PRICE_NOT_IN_FACTS']],
+    ['no entry list', 'Yes, it is open on Friday.\nCocoTrip\n---KO---\n네, 금요일에 엽니다.', ['MANUAL_REPLACED']],
+    ['a question the manual does not answer', 'CHECK | status=handoff | entries=none\n---REPLY---\nIt is open, I think.', ['MANUAL_HANDOFF']],
+  ])('replaces the draft and its Korean meaning with the standard message for %s', async (_label, reply, warnings) => {
+    const value = setup({ reply });
+    expect((await call(value.handler, { messageId: value.db.id })).json.data).toEqual({
+      text: 'Hello, thank you for your message. Our team will check this and get back to you.\n\nCocoTrip', warnings,
+      koreanGloss: '안녕하세요, 문의해 주셔서 감사합니다. 담당자가 확인한 뒤 답변드리겠습니다.' });
   });
 
   it('---KO--- at the very start: 502 DRAFT_EMPTY', async () => {

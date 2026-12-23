@@ -53,7 +53,7 @@ export function splitDraftGloss(raw) {
 }
 
 // Currency amounts in the languages we answer in (₩/$/KRW/USD before, or 원/won/달러/ウォン/ドル/韩元/美元/元 after; 만·万 = x10,000).
-const MONEY = /(?:₩|\$|\bKRW|\bUSD)\s?(\d[\d,]*(?:\.\d+)?)\s*(만|万)?|(\d[\d,]*(?:\.\d+)?)\s*(만|万)?\s*(?:원|won\b|KRW|USD|dollars?\b|달러|ウォン|ドル|韩元|韓元|美元|元)/gi;
+export const MONEY = /(?:₩|\$|\bKRW|\bUSD)\s?(\d[\d,]*(?:\.\d+)?)\s*(만|万)?|(\d[\d,]*(?:\.\d+)?)\s*(만|万)?\s*(?:원|won\b|KRW|USD|dollars?\b|달러|ウォン|ドル|韩元|韓元|美元|元)/gi;
 const SAFETY = /100\s?%\s?(?:safe|secure|guarantee)|guarantee[sd]?\s+(?:your\s+)?safe|(?:completely|absolutely|totally|perfectly)\s+safe|100\s?%\s?안전|절대(?:적으로)?\s?안전|완벽(?:하게|히)?\s?안전|100\s?%\s?安全|绝对安全|絶対(?:に)?安全|完全に安全/i;
 const DIETARY = /halal|vegan|vegetarian|allerg|gluten|kosher|할랄|비건|채식|알레르기|알러지|ハラール|ヴィーガン|ビーガン|ベジタリアン|アレルギー|清真|素食|纯素|純素|过敏|過敏/i;
 

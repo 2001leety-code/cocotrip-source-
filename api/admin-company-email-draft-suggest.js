@@ -17,8 +17,10 @@ import { createCompanyGmailReplyResolver } from './_shared/company-gmail-reply-s
 import { prepareApprovedExternalInboxReply } from './_shared/external-inbox-reply-policy.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './_shared/external-inbox-store.js';
 import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
+import { loadSupportManual } from './_shared/support-manual.js';
+import { parseManualOutput, reviewManualDraft, withSupportManual } from './_shared/support-manual-draft.js';
 import { buildWhatsAppDraftFacts } from './_shared/whatsapp-draft-facts.js';
-import { buildWhatsAppDraftPrompt, checkWhatsAppDraft, splitDraftGloss, WHATSAPP_DRAFT_MAX_CHARS } from './_shared/whatsapp-draft-suggest.js';
+import { buildWhatsAppDraftPrompt, splitDraftGloss, WHATSAPP_DRAFT_MAX_CHARS } from './_shared/whatsapp-draft-suggest.js';
 
 export const maxDuration = 30;
 export const config = { runtime: 'nodejs' };
@@ -78,7 +80,8 @@ async function defaultCreateModel(modelConfig, context) {
 
 export function createAdminCompanyEmailDraftSuggestHandler({ authenticate = verifyAdminToken, loadDb = defaultLoadDb, now = Date.now,
   env = process.env, resolverFactory = createCompanyGmailReplyResolver, createModel = defaultCreateModel,
-  loadFacts = buildWhatsAppDraftFacts, readMessageText = readCompanyGmailMessageText, fetchImpl = null } = {}) {
+  loadFacts = buildWhatsAppDraftFacts, readMessageText = readCompanyGmailMessageText, fetchImpl = null,
+  loadManual = loadSupportManual } = {}) {
   return async (req, res) => {
     const origin = req.headers?.origin || req.headers?.Origin || '';
     if (origin && !isAdminCorsOriginAllowed(origin)) return send(req, res, 403, { ok: false, code: 'ORIGIN_NOT_ALLOWED' });
@@ -120,17 +123,19 @@ export function createAdminCompanyEmailDraftSuggestHandler({ authenticate = veri
       const customerText = body ? body.text : source.snippet.trim();
       if (!customerText) return send(req, res, 409, { ok: false, code: 'NO_TEXT_TO_DRAFT' });
       const facts = loadFacts();
-      const prompt = buildWhatsAppDraftPrompt({ customerText, facts, channel: 'email', subject: source.subject });
+      const manual = loadManual();
+      const prompt = withSupportManual(buildWhatsAppDraftPrompt({ customerText, facts, channel: 'email', subject: source.subject }), manual);
       const model = await createModel({
         systemInstruction: prompt.systemInstruction,
         generationConfig: { temperature: 0.3, maxOutputTokens: 1600, thinkingConfig: { thinkingBudget: 0 } },
       }, { role: 'email_draft', stage: 'email_draft', timeoutMs: AI_TIMEOUT_MS });
       const result = await model.generateContent(prompt.userText);
-      const parts = splitDraftGloss(result.response.text());
-      // Price, safety and dietary checks and the 4,000-character cut apply to the text that may be sent, never to the gloss.
-      const draft = checkWhatsAppDraft(parts.draft, facts);
+      const output = parseManualOutput(result.response.text());
+      const parts = splitDraftGloss(output.body);
+      // The manual, price, safety and dietary checks and the 4,000-character cut apply to the text that may be sent, never to the gloss.
+      const draft = reviewManualDraft({ output, draft: parts.draft, manual, facts, customerText, subject: source.subject, channel: 'email' });
       if (!draft.text) return send(req, res, 502, { ok: false, code: 'DRAFT_EMPTY' });
-      const koreanGloss = cleanGloss(parts.gloss);
+      const koreanGloss = draft.gloss || cleanGloss(parts.gloss); // a replaced draft gets its own meaning, never the discarded one's
       const warnings = [...draft.warnings, ...(body ? (body.hasAttachment ? ['ATTACHMENT_NOT_READ'] : []) : ['BODY_UNAVAILABLE']),
         ...(koreanGloss ? [] : ['GLOSS_MISSING'])];
       return send(req, res, 200, { ok: true, data: { text: draft.text, warnings, ...(koreanGloss ? { koreanGloss } : {}) } });

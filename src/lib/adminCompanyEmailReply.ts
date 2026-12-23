@@ -398,11 +398,11 @@ export function whatsappReplyBlockedReason(language: Language, reason: string | 
 }
 
 // AI draft for WhatsApp (2026-12-08) and company email (2026-12-10). The server never saves or sends; warnings are shown, not enforced.
-// The last three come from the email endpoint only. koreanGloss (email) is a read-only meaning for staff and is never sent.
+// ATTACHMENT_NOT_READ, BODY_UNAVAILABLE and GLOSS_MISSING come from the email endpoint only. MANUAL_* = the support manual check (api/_shared/support-manual-draft.js). koreanGloss (email) is a read-only meaning for staff and is never sent.
 export type WhatsAppDraftWarning = "PRICE_NOT_IN_FACTS" | "ABSOLUTE_SAFETY" | "DIETARY_ASSURANCE" | "TRUNCATED"
-  | "ATTACHMENT_NOT_READ" | "BODY_UNAVAILABLE" | "GLOSS_MISSING";
+  | "ATTACHMENT_NOT_READ" | "BODY_UNAVAILABLE" | "GLOSS_MISSING" | "MANUAL_REPLACED" | "MANUAL_HANDOFF" | "MANUAL_PARTIAL";
 const DRAFT_WARNINGS: WhatsAppDraftWarning[] = ["PRICE_NOT_IN_FACTS", "ABSOLUTE_SAFETY", "DIETARY_ASSURANCE", "TRUNCATED",
-  "ATTACHMENT_NOT_READ", "BODY_UNAVAILABLE", "GLOSS_MISSING"];
+  "ATTACHMENT_NOT_READ", "BODY_UNAVAILABLE", "GLOSS_MISSING", "MANUAL_REPLACED", "MANUAL_HANDOFF", "MANUAL_PARTIAL"];
 
 export interface WhatsAppDraftSuggestion {
   text: string;
@@ -435,6 +435,9 @@ export const adminWhatsAppDraftCopy = {
     ATTACHMENT_NOT_READ: "첨부 파일은 읽지 않았습니다. Gmail 에서 직접 열어 확인하세요.",
     BODY_UNAVAILABLE: "메일 본문을 읽지 못해 앞부분 요약(약 200자)으로만 만들었습니다. 원문을 확인하세요.",
     GLOSS_MISSING: "AI 가 한국어 뜻을 쓰지 않았습니다.",
+    MANUAL_REPLACED: "AI 답을 매뉴얼로 확인하지 못해 정해진 안내 문장으로 바꿨습니다. 원래 글을 읽고 직접 답해 주세요. 금액·안전·식이 경고가 함께 보이면 지운 초안에서 나온 것입니다.",
+    MANUAL_HANDOFF: "매뉴얼에 없는 질문입니다. 안내 문장만 넣었으니 확인한 뒤 직접 답해 주세요.",
+    MANUAL_PARTIAL: "일부만 매뉴얼에 있습니다. 담당자가 확인한다고 쓴 부분은 따로 답해 주세요.",
     gloss: "한국어 뜻 (참고용, 보내지 않음)",
   },
   en: {
@@ -450,6 +453,9 @@ export const adminWhatsAppDraftCopy = {
     ATTACHMENT_NOT_READ: "Attachments were not read. Open them in Gmail.",
     BODY_UNAVAILABLE: "The mail body could not be read, so the draft uses only the short preview (about 200 characters). Check the original.",
     GLOSS_MISSING: "The AI did not write the Korean meaning.",
+    MANUAL_REPLACED: "The AI draft could not be verified against the manual, so a standard message replaced it. Read the original and answer yourself. Price, safety or dietary warnings shown with this one are about the removed draft.",
+    MANUAL_HANDOFF: "The manual does not answer this question. Only a standard message was written; check and answer yourself.",
+    MANUAL_PARTIAL: "The manual answers only a part. Follow up on the part that says the team will check.",
     gloss: "Korean meaning (reference only, not sent)",
   },
   ja: {
@@ -465,6 +471,9 @@ export const adminWhatsAppDraftCopy = {
     ATTACHMENT_NOT_READ: "添付ファイルは読んでいません。Gmail で直接開いて確認してください。",
     BODY_UNAVAILABLE: "メール本文を読めなかったため、冒頭の要約（約200文字）だけで作成しました。原文を確認してください。",
     GLOSS_MISSING: "AIが韓国語の意味を書きませんでした。",
+    MANUAL_REPLACED: "AIの下書きをマニュアルで確認できなかったため、定型の案内文に置き換えました。原文を読んで直接お答えください。金額・安全・食事の警告が一緒に出ている場合は、削除した下書きに関するものです。",
+    MANUAL_HANDOFF: "マニュアルにない質問です。案内文だけを入れました。確認のうえ直接お答えください。",
+    MANUAL_PARTIAL: "マニュアルにあるのは一部だけです。担当者が確認すると書いた部分は別途お答えください。",
     gloss: "韓国語の意味（参考用・送信されません）",
   },
   zh: {
@@ -480,6 +489,9 @@ export const adminWhatsAppDraftCopy = {
     ATTACHMENT_NOT_READ: "未读取附件。请在 Gmail 中直接打开确认。",
     BODY_UNAVAILABLE: "无法读取邮件正文，草稿仅根据开头摘要（约200字）生成。请核对原文。",
     GLOSS_MISSING: "AI 未写出韩语释义。",
+    MANUAL_REPLACED: "AI草稿无法用手册核实，已替换为固定的说明文字。请阅读原文后自行回复。如同时出现金额、安全或饮食提醒，均针对已删除的草稿。",
+    MANUAL_HANDOFF: "手册中没有这个问题的答案。仅填入说明文字，请确认后自行回复。",
+    MANUAL_PARTIAL: "手册只能回答其中一部分。写明由工作人员确认的部分请另行回复。",
     gloss: "韩语释义（仅供参考，不会发送）",
   },
 } satisfies Record<Language, Record<"button" | "busy" | "hint" | "failed" | "warningsTitle" | "gloss" | WhatsAppDraftWarning, string>>;

@@ -1,14 +1,16 @@
 /**
  * POST /api/admin-whatsapp-draft-suggest  { messageId } → { ok, data: { text, warnings } }
  *
- * 관리자 전용 AI 답 초안. 지금 답할 수 있는 글일 때만 LLM 을 1번 부른다.
+ * 관리자 전용 AI 답 초안. 지금 답할 수 있는 글일 때만 LLM 을 1번 부른다. 응대 매뉴얼에 없는 내용은 정해진 안내 문장으로 바뀐다(support-manual-draft.js).
  * 아무것도 저장하지 않고, 보내는 코드를 가져오지 않는다. 저장·확인·발송은 기존 /api/admin-whatsapp-reply 가 한다.
  */
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './_shared/cors.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './_shared/external-inbox-store.js';
+import { loadSupportManual } from './_shared/support-manual.js';
+import { parseManualOutput, reviewManualDraft, withSupportManual } from './_shared/support-manual-draft.js';
 import { buildWhatsAppDraftFacts } from './_shared/whatsapp-draft-facts.js';
-import { buildWhatsAppDraftPrompt, checkWhatsAppDraft } from './_shared/whatsapp-draft-suggest.js';
+import { buildWhatsAppDraftPrompt } from './_shared/whatsapp-draft-suggest.js';
 import { readWhatsAppInboxConfig } from './_shared/whatsapp-inbox.js';
 import { createWhatsAppReplyResolver } from './_shared/whatsapp-reply-source.js';
 
@@ -49,7 +51,8 @@ async function defaultCreateModel(modelConfig, context) {
 }
 
 export function createAdminWhatsAppDraftSuggestHandler({ authenticate = verifyAdminToken, loadDb = defaultLoadDb, now = Date.now,
-  env = process.env, resolverFactory = createWhatsAppReplyResolver, createModel = defaultCreateModel, loadFacts = buildWhatsAppDraftFacts } = {}) {
+  env = process.env, resolverFactory = createWhatsAppReplyResolver, createModel = defaultCreateModel, loadFacts = buildWhatsAppDraftFacts,
+  loadManual = loadSupportManual } = {}) {
   return async (req, res) => {
     const origin = req.headers?.origin || req.headers?.Origin || '';
     if (origin && !isAdminCorsOriginAllowed(origin)) return send(req, res, 403, { ok: false, code: 'ORIGIN_NOT_ALLOWED' });
@@ -78,15 +81,17 @@ export function createAdminWhatsAppDraftSuggestHandler({ authenticate = verifyAd
       if (customerText === null) return send(req, res, 409, { ok: false, code: 'REPLY_NOT_ALLOWED' });
       if (!customerText) return send(req, res, 409, { ok: false, code: 'NO_TEXT_TO_DRAFT' });
       const facts = loadFacts();
-      const prompt = buildWhatsAppDraftPrompt({ customerText, facts });
+      const manual = loadManual();
+      const prompt = withSupportManual(buildWhatsAppDraftPrompt({ customerText, facts }), manual);
       const model = await createModel({
         systemInstruction: prompt.systemInstruction,
         generationConfig: { temperature: 0.3, maxOutputTokens: 700, thinkingConfig: { thinkingBudget: 0 } },
       }, { role: 'whatsapp_draft', stage: 'whatsapp_draft' });
       const result = await model.generateContent(prompt.userText);
-      const draft = checkWhatsAppDraft(result.response.text(), facts);
+      const output = parseManualOutput(result.response.text());
+      const draft = reviewManualDraft({ output, draft: output.body, manual, facts, customerText });
       if (!draft.text) return send(req, res, 502, { ok: false, code: 'DRAFT_EMPTY' });
-      return send(req, res, 200, { ok: true, data: draft });
+      return send(req, res, 200, { ok: true, data: { text: draft.text, warnings: draft.warnings } });
     } catch (error) {
       const code = error && ['LLM_DAILY_LIMIT', 'LLM_DISABLED'].includes(error.code) ? error.code : 'REPLY_UNAVAILABLE';
       return send(req, res, 503, { ok: false, code });
