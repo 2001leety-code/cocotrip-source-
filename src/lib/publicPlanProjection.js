@@ -5,7 +5,8 @@
 import { departureBreakfastNote, hasBreakfastNote, stripBreakfastNoteText } from './departureBreakfastNote.js';
 import { departureMealNote, hasDepartureMealNote, stripDepartureMealNoteText } from './departureMealNote.js';
 import { arrivalRestNote, hasArrivalRestNote, stripArrivalRestText } from './arrivalRestNote.js';
-import { hasSafetyDiet, hiddenEatingPlace, itineraryForGuest, plainTripTitle, savedPlanDiets } from '../../api/_shared/diet-dishes.js';
+import { defaultArrivalSteps } from '../../api/_shared/arrival-default-steps.js';
+import { hiddenEatingPlace, itineraryForGuest, plainTripTitle } from '../../api/_shared/diet-dishes.js';
 import { revisitNote, stripRevisitNote } from './revisitNote.js';
 import { strictHHMMToMin, REST_DAY_LATE_ARRIVAL_MIN } from './arrivalRestRules.js';
 
@@ -75,6 +76,55 @@ const restaurantSchema = {
 const genericStay = { ko: '숙소', en: 'Stay', ja: '宿泊先', zh: '住宿' };
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isStay = (stop) => isRecord(stop) && /^(lodging|hotel|accommodation)$/i.test(String(stop.category || ''));
+
+// ── 손님이 적은 사정(식이·요청 글)은 공개 사본에 싣지 않는다 (2026-12-24) ──
+//   식이 칸과 요청 칸은 원래 빠지지만, 그것을 읽고 쓴 글(팁·설명·메뉴·제목·날짜 주제)과 추천 식당 묶음에 그대로 드러났다.
+//   낱말로는 다 고를 수 없다("You avoid pork, so try the chicken") → 식이를 골랐거나 요청 글을 남긴 손님의 사본에서는
+//   글 칸을 통째로 뺀다. 장소 이름·주소·시각·요금·길 안내는 그대로 둔다. 둘 다 없는 손님의 글은 드러낼 것이 없어 그대로다.
+const DIET_WORDS = /vegan|vegetarian|halal|비건|채식|할랄|ヴィーガン|ベジタリアン|ハラール|纯素|素食|清真/i;
+
+/** 손님이 식이를 골랐거나(저장 시기마다 다른 칸을 모두 본다) 자유 글을 남겼나. */
+function hasGuestWords(plan) {
+  if (!isRecord(plan)) return false;
+  const input = isRecord(plan.input) ? plan.input : {};
+  const intent = isRecord(input.planner_intent_v1) ? input.planner_intent_v1 : {};
+  const written = [input.specialRequest, input.special_request, input.freeText, intent.specialRequest, intent.revision?.note,
+    ...(Array.isArray(plan.revisionReasons) ? plan.revisionReasons.map((r) => r?.freeText) : [])];
+  if (written.some((v) => typeof v === 'string' && v.trim())) return true;
+  return [input.dietary, input.dietPrefs, input.dietaryRestrictions, input.allergies, intent.foodStyles, intent.dietaryRestrictions, intent.bucketDishes]
+    .some((list) => (Array.isArray(list) ? list : [list]).some((v) => typeof v === 'string' && DIET_WORDS.test(v)));
+}
+
+function omit(record, keys) {
+  if (!isRecord(record)) return record;
+  const result = { ...record };
+  for (const key of keys) delete result[key];
+  return result;
+}
+
+/** 모델이 손님의 말을 읽고 쓸 수 있는 글 칸을 뺀 일정(원본은 그대로). 제목과 도착 안내는 정해진 글로 바꾸고, 숙소·재방문 안내는 projectStop 이 다시 붙인다. */
+function withoutWrittenText(itinerary, language) {
+  const stopText = ['tip', 'tip_en', 'description', 'local_tag', 'entry_fee_note', 'reservation_note', 'accessibility_note', 'recommended_items'];
+  const result = omit(itinerary, ['recommended_restaurants']);
+  if (result.tour_title) result.tour_title = plainTripTitle(language);
+  if (Array.isArray(result.days)) {
+    result.days = result.days.map((day) => {
+      if (!isRecord(day)) return day;
+      const plain = omit(day, ['theme']);
+      if (Array.isArray(plain.stops)) plain.stops = plain.stops.map((stop) => omit(stop, stopText));
+      if (isRecord(plain.intercity_transit)) plain.intercity_transit = omit(plain.intercity_transit, ['instruction']);
+      return plain;
+    });
+  }
+  if (isRecord(result.arrival_guide) && Array.isArray(result.arrival_guide.steps) && result.arrival_guide.steps.length > 0) {
+    result.arrival_guide = { ...result.arrival_guide, steps: defaultArrivalSteps(result.arrival_guide.steps, language) };
+  }
+  if (isRecord(result.departure_guide)) {
+    result.departure_guide = omit(result.departure_guide, ['last_minute_shopping']);
+    if (isRecord(result.departure_guide.tax_refund)) result.departure_guide.tax_refund = omit(result.departure_guide.tax_refund, ['note']);
+  }
+  return result;
+}
 
 function normalized(value) {
   try { return decodeURIComponent(value).trim().toLowerCase(); }
@@ -272,12 +322,13 @@ export function projectPublicPlan(plan, options = {}) {
       result.input.arrival_rest_day = true;
     }
   }
-  const dietGuest = hasSafetyDiet(savedPlanDiets((options.privateSource || source).input));
-  if (dietGuest) for (const key of ['title', 'tourTitle']) if (result[key]) result[key] = plainTripTitle(language);
+  // 번역본은 손님의 말이 이미 빠진 입력으로 다시 거친다 → 원본(privateSource)도 본다.
+  const guarded = hasGuestWords(source) || hasGuestWords(options.privateSource);
+  if (guarded) for (const key of ['title', 'tourTitle']) if (result[key]) result[key] = plainTripTitle(language);
   if (!isRecord(source.itinerary)) return result;
-  // 식이는 공개 결과에 싣지 않으므로 화면은 식이를 알 수 없다 — 식이 손님에게 안 맞는 식당 글과 목록을 여기서 미리 뺀다.
-  //   privateSource 가 오면 이미 이 문을 거친 일정의 번역본이다 — 확인 표시가 빠져 있어 다시 거르면 목록이 비므로 그대로 쓴다.
-  const shown = options.privateSource ? source.itinerary : itineraryForGuest(source, language, { publicCopy: true });
+  // 화면은 공개 사본에서 식이를 알 수 없다 → 식이 손님에게 안 맞는 식당을 여기서 먼저 뺀다(번역본은 이미 뺀 일정이라 그대로).
+  const checked = options.privateSource ? source.itinerary : itineraryForGuest(source, language, { publicCopy: true });
+  const shown = guarded ? withoutWrittenText(checked, language) : checked;
   const itinerary = project(shown, {
     tour_title: S, t_money_recommended_load: N, _truncated_days: N, _streaming_skeleton: B,
     daily_budget_summary: [{ day: N, transport_krw: N, entry_fees_krw: N, meals_krw: N,
@@ -297,8 +348,7 @@ export function projectPublicPlan(plan, options = {}) {
   if (Array.isArray(shown.days)) {
     itinerary.days = shown.days.map((day) => projectDay(day, language, terms)).filter((day) => day !== undefined);
   }
-  // 식이 손님의 추천 식당 목록은 싣지 않는다 — 식당마다 적힌 요리 종류("Halal", "비건")와 이름만으로 손님의 식이가 드러난다.
-  const restaurants = dietGuest ? undefined : shown.recommended_restaurants;
+  const restaurants = shown.recommended_restaurants;
   if (Array.isArray(restaurants)) itinerary.recommended_restaurants = project(restaurants, [restaurantSchema], terms);
   else if (isRecord(restaurants)) itinerary.recommended_restaurants = project(restaurants,
     { general: [restaurantSchema], vegan: [restaurantSchema], halal: [restaurantSchema] }, terms);

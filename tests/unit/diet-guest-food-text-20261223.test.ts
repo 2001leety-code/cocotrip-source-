@@ -480,11 +480,13 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
   });
 
   it('제목을 직접 읽는 화면이 남아 있지 않다', () => {
-    for (const file of ['src/sections/home/useNextTrip.ts', 'src/sections/MobileHome.tsx', 'src/pages/MapPage.tsx', 'src/pages/MyPage.tsx', 'api/plan-status.js', 'src/pages/PlanDetailPage/index.tsx', 'src/pages/PlanDetailPage/components/PlanDocumentMasthead.tsx', 'src/pages/PlanDetailPage/components/ShareButton.tsx', 'api/og-image.js']) {
+    for (const file of ['src/sections/home/useNextTrip.ts', 'src/sections/MobileHome.tsx', 'src/pages/MapPage.tsx', 'src/pages/MyPage.tsx', 'api/plan-status.js', 'src/pages/PlanDetailPage/index.tsx', 'src/pages/PlanDetailPage/components/PlanDocumentMasthead.tsx', 'src/pages/PlanDetailPage/components/ShareButton.tsx']) {
       const src = readFileSync(file, 'utf8');
       expect(src, file).toContain('tripTitleForGuest(');
       expect(src, file).not.toMatch(/itinerary\??\.tour_title/);
     }
+    // 공유 그림은 공개 사본의 제목을 쓴다(그 문이 정해진 제목으로 바꾼다).
+    expect(readFileSync('api/og-image.js', 'utf8')).toContain('projectPublicPlan(plan, { language: lang }).itinerary?.tour_title');
   });
 
   it('화면과 브라우저 PDF 도 같은 문을 거친다', () => {
