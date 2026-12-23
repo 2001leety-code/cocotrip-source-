@@ -2,7 +2,7 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { assignLanes, bookingRange, clockLabel } from '@/lib/dispatchSchedule';
 import { kstDatePlusDays } from '@/lib/bookingDateChange';
 
@@ -17,10 +17,10 @@ vi.mock('firebase/firestore', () => {
     return { docs: list, empty: !list.length, metadata: { fromCache: state.cached }, forEach: (fn: (d: unknown) => void) => list.forEach(fn) };
   };
   return {
-    collection: (_db: unknown, name: string) => ({ name }), query: (_c: unknown, days: string[]) => days, where: (_f: string, _o: string, days: string[]) => days,
+    collection: (_db: unknown, name: string) => ({ name }), query: (_c: unknown, ...range: string[]) => range, where: (_f: string, _o: string, day: string) => day,
     getDocs: async () => snap(state.drivers),
-    onSnapshot: (days: string[], _options: unknown, ok: (s: unknown) => void) => {
-      const send = () => ok(snap(days.flatMap((day) => (state.byDate[day] || []).map((doc) => ({ ...doc, tourDate: day })))));
+    onSnapshot: ([from, to]: string[], _options: unknown, ok: (s: unknown) => void) => {
+      const send = () => ok(snap(Object.keys(state.byDate).filter((day) => day >= from && day <= to).flatMap((day) => state.byDate[day].map((doc) => ({ ...doc, tourDate: day })))));
       if (state.hold) state.waiting.push(send); else send();
       return () => undefined;
     },
@@ -28,7 +28,11 @@ vi.mock('firebase/firestore', () => {
 });
 const { default: DispatchTimeline } = await import('@/components/admin/DispatchTimeline');
 
-beforeEach(() => { state.drivers = [{ id: '1', name: '가기사', vehicle: '스타리아' }]; state.byDate = {}; state.hold = false; state.waiting = []; state.cached = false; });
+// 시험을 돌리는 시각에 따라 '끝난 운행' 이 달라지지 않게 아침 6시로 고정한다.
+const MORNING = Date.parse('2026-12-23T06:00:00+09:00');
+vi.useFakeTimers({ toFake: ['Date'], now: MORNING });
+afterAll(() => { vi.useRealTimers(); });
+beforeEach(() => { vi.setSystemTime(MORNING); state.drivers = [{ id: '1', name: '가기사', vehicle: '스타리아' }]; state.byDate = {}; state.hold = false; state.waiting = []; state.cached = false; });
 afterEach(cleanup);
 
 describe('배차 시간 계산', () => {
@@ -119,6 +123,21 @@ describe('배차 시간표', () => {
     await waitFor(() => expect(screen.getAllByRole('button', { pressed: false })).toHaveLength(2));
     expect(screen.queryByText('기사 미배정')).not.toBeInTheDocument();
     expect(screen.queryByText(/시간이 겹친/)).not.toBeInTheDocument(); // 다른 사람이다
+  });
+
+  it('여러 날 여행은 둘째 날에도 그 기사 줄에 놓여 겹침이 보이고, 마지막 날을 모르면 여행 중일 수 있다고 보인다', async () => {
+    const yesterday = kstDatePlusDays(-1);
+    state.byDate = {
+      [yesterday]: [trip('LONG', { productType: 'charter_multiday', tourEndDate: tomorrow, pickupTime: '09:00' }), trip('OPEN', { productType: 'charter_custom_estimate', driver: '나기사', pickupTime: '09:00' })],
+      [today]: [trip('SHORT', { pickupTime: '10:00' }), trip('OTHER', { driver: '나기사', pickupTime: '15:00' })],
+    };
+    state.drivers.push({ id: '2', name: '나기사', vehicle: '카니발' });
+    render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
+    expect(await screen.findByText('시간이 겹친 예약 2건')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { pressed: false })).toHaveLength(4);
+    expect(screen.getByRole('button', { name: /^여행 중일 수 있음/ })).toBeInTheDocument();
+    expect(screen.getByText('여행 중일 수 있는 기사에게 다른 예약이 있음 · 나기사')).toBeInTheDocument();
+    expect(screen.queryByText('배정 없음')).not.toBeInTheDocument();
   });
 
   it('이름만 적힌 예약의 기사가 둘이면 앞사람 줄에 넣지 않고 확인하게 한다', async () => {

@@ -18,6 +18,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import type { Language } from '@/i18n';
 import { adminAiOpsCopy } from '@/lib/adminAiOpsCopy';
 import { readOpsCache, writeOpsCache } from '@/lib/adminOpsCache';
+import { useNow } from '@/lib/useNow';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { OwnerControllerSetupPanel } from '@/components/OwnerControllerSetupPanel';
@@ -73,6 +74,10 @@ interface ReservationItem {
   customerIdentityVerified: boolean;
   tripAt: string;
   tripAtMs: number;
+  /** 운행이 끝나는 때. 전날 밤에 떠난 예약을 새벽에 지난 예약으로 치지 않게. */
+  tripEndAtMs?: number;
+  /** 새 자료가 없어도 시간이 지나 상태가 바뀌는 때 (기사 응답 10분, 운행 끝). */
+  recheckAtMs?: number;
   reservationStatus: string;
   paymentStatus: string;
   dispatchStatus: string;
@@ -304,6 +309,7 @@ function dispatchLabel(status: string, copy: ReturnType<typeof useOpsCopy>) {
   if (normalized === 'failed') return copy.dispatchFailed;
   if (normalized === 'waiting') return copy.dispatchWaiting;
   if (normalized === 'no_answer') return copy.dispatchNoAnswer;
+  if (normalized === 'ended') return copy.dispatchEnded;
   return copy.dispatchUnknown;
 }
 
@@ -517,13 +523,14 @@ function ReservationsPanel({ reservations, sectionId, partial = false }: { reser
     setVisibleCount(RESERVATION_PAGE_SIZE);
     navigate({ pathname: location.pathname, search: search.toString(), hash: location.hash }, { replace: true, preventScrollReset: true });
   };
-  const start = kstDayStart();
+  const now = useNow();
+  const start = kstDayStart(now);
   const visible = useMemo(() => {
     // Preserve the existing server range: today plus the following seven KST days.
     const end = filter === 'today' ? start + 24 * 60 * 60 * 1000 : start + 8 * 24 * 60 * 60 * 1000;
     if (filter === 'all') return reservations;
-    return reservations.filter((item) => item.tripAtMs >= start && item.tripAtMs < end);
-  }, [filter, reservations, start]);
+    return reservations.filter((item) => item.tripAtMs < end && (item.tripAtMs >= start || (item.tripAtMs > 0 && (item.tripEndAtMs || 0) > now)));
+  }, [filter, reservations, start, now]);
   const remaining = Math.max(0, visible.length - visibleCount);
 
   const filters: { key: ReservationFilter; label: string }[] = [
@@ -792,6 +799,16 @@ export default function AdminAiOpsCenter({ previewData, previewFailure, previewE
       document.removeEventListener('visibilitychange', handleForegroundReturn);
     };
   }, [load, handleForegroundReturn, serverMode]);
+
+  // 화면을 켜 둔 채 시간이 지나도 '수락 대기' 가 그대로 남지 않게, 다음에 바뀔 때 한 번 다시 읽는다.
+  useEffect(() => {
+    if (!serverMode || !data) return undefined;
+    const now = Date.now();
+    const next = Math.min(...data.reservations.map((item) => item.recheckAtMs || 0).filter((at) => at > now));
+    if (!Number.isFinite(next) || next - now > 6 * 60 * 60 * 1000) return undefined;
+    const timerId = window.setTimeout(triggerForegroundRefresh, Math.max(FOREGROUND_REFRESH_DEBOUNCE_MS, next - now) + 15000); // 폰 시계가 서버보다 조금 빨라도 바뀐 뒤에 읽게 넉넉히 둔다
+    return () => window.clearTimeout(timerId);
+  }, [data, serverMode, triggerForegroundRefresh]);
 
   const timestamp = previewData ? Date.parse(previewData.generatedAt) : lastFetchedAt;
   const visibleTimestamp = timestamp && Number.isFinite(timestamp) ? timestamp : null;

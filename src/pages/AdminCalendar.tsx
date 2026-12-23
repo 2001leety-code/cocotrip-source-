@@ -21,8 +21,9 @@ import { todayKstISO } from '@/lib/bookingCutoff';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
+import { useNow } from '@/lib/useNow';
 import { joinLive, liveCount, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
-import { assignedDriver, bookingState, dispatchProgress, isOperatorEntered } from '../../api/_shared/booking-state.js';
+import { BOOKING_WORK, assignedDriver, bookingState, isOperatorEntered, resolveDriver, timeMs } from '../../api/_shared/booking-state.js';
 
 // --- Types ---
 type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'blocked';
@@ -37,8 +38,8 @@ interface Driver {
 interface Booking {
   id: string;          // Firestore doc id (orderID for paid bookings, auto-id for blocks/manual)
   collectionName: 'bookings' | 'calendar_blocks';
-  /** 배차가 어디까지 갔는지 (api/_shared/booking-state.js). */
-  dispatch?: ReturnType<typeof dispatchProgress>;
+  /** 원본. 기사 목록과 맞춰 볼 때 쓴다. */
+  raw?: FirestoreBooking;
   date: string;        // YYYY-MM-DD
   customer: string;
   pax: number;
@@ -104,6 +105,7 @@ interface FirestoreBooking {
   driverChatId?: number;
   driverName?: string;
   driverVehicle?: string;
+  dispatchedAt?: unknown;
   dispatchMemo?: string;
   extraCost?: number;
   memo?: string;
@@ -112,6 +114,8 @@ interface FirestoreBooking {
   requireCarSeat?: boolean;
   requirePicket?: boolean;
   actualEndTime?: string;
+  /** 배차 창의 [운행 기록] 이 쓰는 종료 시각 (Firestore 시각). */
+  actualEndAt?: unknown;
   overtimeCost?: number;
   totalCollected?: number;
   tourDuration?: number;
@@ -127,8 +131,8 @@ interface FirestoreBooking {
   };
 }
 
-function mapFirestoreToBooking(id: string, data: FirestoreBooking): Booking {
-  const state = bookingState(data);
+function mapFirestoreToBooking(id: string, data: FirestoreBooking, now: number): Booking {
+  const state = bookingState(data, now);
   const assigned = assignedDriver(data);
   const priceUSD = parseFloat(String(data.amountUSD || 0));
   return {
@@ -149,13 +153,13 @@ function mapFirestoreToBooking(id: string, data: FirestoreBooking): Booking {
     driverChatId: data.driverChatId,
     driverName: data.driverName || '',
     driverVehicle: data.driverVehicle || '',
-    dispatch: dispatchProgress(data),
+    raw: data,
     dispatchMemo: data.dispatchMemo || '',
     extraCost: data.extraCost || 0,
     memo: data.memo || '',
     requireCarSeat: !!data.requireCarSeat,
     requirePicket: !!data.requirePicket,
-    actualEndTime: data.actualEndTime || '',
+    actualEndTime: kstInput(data.actualEndAt) || data.actualEndTime || '',
     overtimeCost: data.overtimeCost || 0,
     totalCollected: data.totalCollected || 0,
     tourDuration: data.tourDuration,
@@ -224,22 +228,23 @@ const UNKNOWN_DAY = {
 
 /** 사람이 확인해야 하는 예약. 이름표와 설명을 화면 안에서 똑같이 쓴다. */
 const CHECKS = {
-  calendar: { label: '취소 처리 확인 필요', text: '달력에서만 취소입니다. 실제 예약은 아직 살아 있어 배차 시간표에도 남아 있습니다.' },
-  refund: { label: '환불·취소 확인 필요', text: '취소나 환불이 끝나지 않았습니다. 결과를 확인하기 전에는 배차할 수 없습니다.' },
+  calendar: { label: BOOKING_WORK.cancel_check.note, text: '달력에서만 취소입니다. 실제 예약은 아직 살아 있어 배차 시간표에도 남아 있습니다.' },
+  refund: { label: BOOKING_WORK.refund_check.note, text: '취소나 환불이 끝나지 않았습니다. 결과를 확인하기 전에는 배차할 수 없습니다.' },
+  payment: { label: BOOKING_WORK.payment_check.note, text: '입금 대기인데 결제된 기록도 남아 있습니다. 어느 쪽이 맞는지 확인하기 전에는 배차할 수 없고 매출로도 세지 않습니다.' },
 };
-const statusLabel = (item: Booking) => (item.state?.check ? CHECKS[item.state.check].label : STATUS_LABELS[item.status]);
+const statusLabel = (item: Booking) => (item.state?.check ? CHECKS[item.state.check].label : `${STATUS_LABELS[item.status]}${item.state?.partial ? ' · 일부 환불' : ''}`);
 
-/** 기사 이름 옆에 붙이는 배차 진행. 이름만 보이면 못 보낸 배차도 끝난 것으로 읽힌다. */
-const DISPATCH_NOTES: Partial<Record<ReturnType<typeof dispatchProgress>, string>> = {
-  failed: '보내지 못함', rejected: '거절함', waiting: '수락 대기', no_answer: '응답 없음',
-};
+/** 기사 이름 옆에 붙이는 말. 이름만 보이면 못 보낸 배차도 끝난 것으로 읽힌다. */
+const DISPATCH_NOTES: Record<string, string> = { waiting: '수락 대기', failed: '보내지 못함', rejected: '거절함', no_answer: '응답 없음' };
+/** datetime-local 칸에 넣을 한국 시각. */
+const kstInput = (value: unknown) => { const ms = timeMs(value); return ms ? new Date(ms + 9 * 60 * 60 * 1000).toISOString().slice(0, 16) : ''; };
 
 const HEADER_BUTTON = 'inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-slate-100 hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300';
 
 type NextStep = { to: 'confirmed' | 'completed' | 'cancelled' | 'original'; label: string };
 /** 지금 상태에서 바로 할 수 있는 일. 되돌리기는 늘 캘린더 표시를 지워 원래 상태로 간다 (확정으로 써 넣지 않는다). */
 function nextSteps({ status, state }: Booking): NextStep[] {
-  if (!state || state.closed || state.check === 'refund') return [];
+  if (!state || state.closed || (state.check && state.check !== 'calendar')) return [];
   const cancel: NextStep = { to: 'cancelled', label: '취소로 바꾸기' };
   if (status === 'cancelled') return [{ to: 'original', label: '취소 표시 되돌리기' }];
   if (status === 'confirmed') return [{ to: 'completed', label: '운행종료로 바꾸기' }, cancel];
@@ -250,14 +255,12 @@ function nextSteps({ status, state }: Booking): NextStep[] {
 async function loadDrivers() {
   const snap = await readConfirmed(collection(db, 'drivers'));
   const list: Driver[] = [];
-  const names: Record<string, string> = {};
+  // 쉬는 기사도 함께 둔다. 고를 수는 없지만, 이미 맡은 예약의 이름을 찾고 이름이 같은 다른 기사와 가르는 데 필요하다.
   snap.forEach((d) => {
     const data = d.data();
-    names[d.id] = data.name || '';
-    if (data.active === false) return; // 쉬는 기사는 고를 수 없지만, 이미 맡은 예약에는 이름이 보여야 한다
-    list.push({ chatId: d.id, name: data.name || '', vehicle: data.vehicle || '', active: true });
+    list.push({ chatId: d.id, name: data.name || '', vehicle: data.vehicle || '', active: data.active !== false });
   });
-  return { list, names };
+  return list;
 }
 
 export default function AdminCalendar() {
@@ -273,7 +276,9 @@ export default function AdminCalendar() {
   });
   const [selectedDate, setSelectedDate] = useState<string | null>(linkedDate);
   const [isDrawerOpen, setIsDrawerOpen] = useState(Boolean(linkedDate));
-  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [bookingDocs, setBookingDocs] = useState<{ id: string; data: FirestoreBooking }[]>([]);
+  const now = useNow();
+  const bookings = useMemo(() => bookingDocs.map(({ id, data }) => mapFirestoreToBooking(id, data, now)), [bookingDocs, now]);
   const [blocks, setBlocks] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   // 예약과 막아 둔 날짜는 따로 읽으므로 확인 상태도 따로 둔다. 둘 다 확인돼야 건수를 말한다.
@@ -291,8 +296,8 @@ export default function AdminCalendar() {
 
   // Dispatch Modal States — 예약 카드 → 배차 상세 입력
   const [dispatchBooking, setDispatchBooking] = useState<Booking | null>(null);
-  const [drivers, setDrivers] = useState<Driver[]>([]);
-  const [driverNames, setDriverNames] = useState<Record<string, string>>({});
+  const [allDrivers, setDrivers] = useState<Driver[]>([]);
+  const drivers = useMemo(() => allDrivers.filter((d) => d.active), [allDrivers]);
   const [driversLoading, setDriversLoading] = useState(true);
   const [driversFailed, setDriversFailed] = useState(false);
   const [dispatchForm, setDispatchForm] = useState({
@@ -301,6 +306,8 @@ export default function AdminCalendar() {
     actualEndAt: '',
     extraCost: '',
   });
+  // record = 운행 종료 시각과 비용만 적는다. 기사에게 보내지 않는다.
+  const [dispatchMode, setDispatchMode] = useState<'dispatch' | 'record'>('dispatch');
   // 보내는 중인 예약들. 창을 닫고 다른 예약을 열어도 서로 섞이지 않게 예약마다 따로 둔다.
   const [sendingIds, setSendingIds] = useState<string[]>([]);
   const dispatchSubmitting = Boolean(dispatchBooking && sendingIds.includes(dispatchBooking.id));
@@ -343,9 +350,9 @@ export default function AdminCalendar() {
     const unsubB = watchFresh(
       bookingsQ,
       (snap) => {
-        const list: Booking[] = [];
-        snap.forEach((d) => list.push(mapFirestoreToBooking(d.id, d.data() as FirestoreBooking)));
-        setBookings(list);
+        const list: { id: string; data: FirestoreBooking }[] = [];
+        snap.forEach((d) => list.push({ id: d.id, data: d.data() as FirestoreBooking }));
+        setBookingDocs(list);
         setLoading(false);
       },
       setBookingsLive,
@@ -381,10 +388,9 @@ export default function AdminCalendar() {
     let cancelled = false;
     (async () => {
       try {
-        const { list, names } = await loadDrivers();
+        const list = await loadDrivers();
         if (cancelled) return;
         setDrivers(list);
-        setDriverNames(names);
         setDriversFailed(false);
       } catch (err) {
         console.error('[AdminCalendar] drivers mount fetch failed:', err);
@@ -402,12 +408,16 @@ export default function AdminCalendar() {
     [drivers],
   );
 
-  /** 배정된 기사. 이름 없이 등록 번호만 있는 예약도 '미배정' 이 아니다. */
-  const driverText = (item: Booking) => {
-    const id = item.driverChatId ? String(item.driverChatId) : '';
-    const name = item.driver || (id && (driverNames[id] || `기사 번호 ${id}`));
-    const note = item.dispatch && DISPATCH_NOTES[item.dispatch];
-    return name ? `${name}${note ? ` (${note})` : ''}` : '';
+  /** 배정된 기사와 배차 상태. 운영센터, 배차 시간표, 알림과 같은 판정(booking-state.js)을 읽는다. */
+  const driverText = ({ raw, state }: Booking) => {
+    if (!raw || !state) return { text: '기사 미배정', warn: false };
+    if (!state.needsCar) return { text: '차 없는 상품', warn: false };
+    const { name, reason } = resolveDriver(raw, allDrivers);
+    if (!name) return { text: state.dispatchWork ? BOOKING_WORK.no_driver.note : '기사 없음', warn: false };
+    // 끝난 운행의 옛 거절은 적지 않는다. 끝나는 때(어림)가 지난 뒤에 새로 보낸 배차는 답을 알 수 있게 적는다.
+    const current = state.canDispatch && (!state.ended || timeMs(raw.dispatchedAt) >= state.endMs);
+    const note = (current && DISPATCH_NOTES[state.dispatch]) || (reason === 'same_name' ? '같은 이름의 기사가 있음' : '');
+    return { text: `${name}${note ? ` (${note})` : ''}`, warn: Boolean(note) };
   };
   /** 이름이 같은 기사가 둘이면 차량과 번호까지 보여 가른다. */
   const driverOption = (d: Driver) => `${d.name || '(이름 없음)'}${d.vehicle ? ` · ${d.vehicle}` : ''}${drivers.some((other) => other !== d && other.name === d.name) ? ` · 번호 ${d.chatId}` : ''}`;
@@ -533,8 +543,9 @@ export default function AdminCalendar() {
   };
 
   // 배차 모달 오픈 — 기사 목록 fetch + 기존 값 prefill
-  const openDispatchModal = async (booking: Booking) => {
+  const openDispatchModal = async (booking: Booking, mode: 'dispatch' | 'record' = 'dispatch') => {
     if (booking.collectionName !== 'bookings') return;
+    setDispatchMode(mode);
     setDispatchBooking({ ...booking }); // 같은 예약을 다시 열어도 새 창으로 친다
     setDispatchForm({
       driverChatId: booking.driverChatId ? String(booking.driverChatId) : '',
@@ -544,13 +555,12 @@ export default function AdminCalendar() {
     });
     setDispatchToast(null);
     setIsDrawerOpen(false); // 드로어 닫고 모달 열기
+    if (mode === 'record') return;
 
     // active=true 기사 목록 fetch (간단한 1회 fetch — 기사 변경 빈도 낮음)
     setDriversLoading(true);
     try {
-      const { list, names } = await loadDrivers();
-      setDrivers(list);
-      setDriverNames(names);
+      setDrivers(await loadDrivers());
       setDriversFailed(false);
     } catch (err) {
       console.error('[AdminCalendar] drivers fetch failed:', err);
@@ -565,6 +575,7 @@ export default function AdminCalendar() {
   const dispatchLatest = dispatchBooking ? bookings.find((item) => item.id === dispatchBooking.id) : undefined;
   const dispatchBlocked = !dispatchBooking || dispatchToast?.kind === 'success' ? '' : bookingsLive !== 'live'
     ? '서버에 확인하는 중입니다. 연결되면 배차할 수 있습니다.'
+    : dispatchMode === 'record' ? (dispatchLatest ? '' : '예약이 지워졌습니다. 창을 닫고 다시 확인해 주세요.')
     : !dispatchLatest?.state?.canDispatch ? '창을 열어 둔 사이 예약이 취소되거나 바뀌었습니다. 창을 닫고 예약을 다시 확인해 주세요.' : '';
 
   const closeDispatchModal = () => {
@@ -577,7 +588,8 @@ export default function AdminCalendar() {
   const handleDispatchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!dispatchBooking || !user || dispatchBlocked || dispatchSubmitting) return;
-    if (!dispatchForm.driverChatId) {
+    const recording = dispatchMode === 'record';
+    if (!recording && !dispatchForm.driverChatId) {
       setDispatchToast({ kind: 'error', message: '기사를 선택해 주세요.' });
       return;
     }
@@ -587,7 +599,7 @@ export default function AdminCalendar() {
     // 창이 이미 닫혔거나 다른 예약으로 바뀌었으면 어느 예약의 일인지 밝혀 따로 알린다.
     const fail = (message: string) => (stillOpen()
       ? setDispatchToast({ kind: 'error', message })
-      : alert(`${sent.date} ${sent.tourName} (${sent.customer}) 배차\n${message}`));
+      : alert(`${sent.date} ${sent.tourName} (${sent.customer}) ${recording ? '운행 기록' : '배차'}\n${message}`));
     setSendingIds((ids) => [...ids, sent.id]);
     setDispatchToast(null);
     try {
@@ -597,16 +609,21 @@ export default function AdminCalendar() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
         body: JSON.stringify({
           orderID: sent.id,
-          action: 'dispatch',
-          driverChatId: dispatchForm.driverChatId,
-          dispatchMemo: dispatchForm.dispatchMemo || undefined,
-          actualEndAt: dispatchForm.actualEndAt || undefined,
-          extraCost: dispatchForm.extraCost ? Number(dispatchForm.extraCost) : undefined,
+          // 고친 칸만 보낸다. 빈 글자는 '일부러 비웠다' 는 뜻이라 서버가 저장된 값도 지운다.
+          ...(recording ? {
+            action: 'record',
+            actualEndAt: dispatchForm.actualEndAt === (sent.actualEndTime || '') ? undefined : dispatchForm.actualEndAt,
+            extraCost: dispatchForm.extraCost === (sent.extraCost ? String(sent.extraCost) : '') ? undefined : dispatchForm.extraCost,
+          } : {
+            action: 'dispatch',
+            driverChatId: dispatchForm.driverChatId,
+            dispatchMemo: dispatchForm.dispatchMemo === (sent.dispatchMemo || '') ? undefined : dispatchForm.dispatchMemo,
+          }),
         }),
       });
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        const msg = json.error || `배차 저장 실패 (HTTP ${res.status})`;
+        const msg = json.error || `저장 실패 (HTTP ${res.status})`;
         throw new Error(msg);
       }
 
@@ -614,7 +631,7 @@ export default function AdminCalendar() {
       if (json.partial) {
         fail('기사 이름은 저장했지만 기사에게 보내지 못했습니다. 아직 배차된 것이 아닙니다. 다시 보내거나 기사에게 직접 연락해 주세요.');
       } else if (stillOpen()) {
-        setDispatchToast({ kind: 'success', message: '배차했습니다. 기사에게 알림이 갔습니다.' });
+        setDispatchToast({ kind: 'success', message: recording ? '운행 기록을 저장했습니다.' : '기사에게 배차 요청을 보냈습니다. 기사가 수락하면 배차가 끝납니다.' });
         // 1.5초 후 모달 닫기
         setTimeout(() => { if (stillOpen()) closeDispatchModal(); }, 1500);
       }
@@ -756,7 +773,7 @@ export default function AdminCalendar() {
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-[15px] font-semibold leading-6">{prettyProductLabel(item.tourName, 'ko')}</span>
                       <span className="block text-[13px] leading-5 text-slate-400">
-                        {item.status === 'blocked' ? STATUS_LABELS.blocked : `${statusLabel(item)} · ${item.customer} ${item.pax}명 · ${driverText(item) || '기사 미배정'}`}
+                        {item.status === 'blocked' ? STATUS_LABELS.blocked : `${statusLabel(item)} · ${item.customer} ${item.pax}명 · ${driverText(item).text}`}
                       </span>
                     </span>
                   </button>
@@ -826,7 +843,9 @@ export default function AdminCalendar() {
                       {booking.state?.check && (
                         <div className="mb-3 border-l-2 border-amber-300 pl-3 text-[13px] leading-5 text-amber-100">
                           <p>{CHECKS[booking.state.check].text}</p>
-                          <Link to="/admin/all-bookings" className="inline-flex min-h-[44px] items-center font-semibold text-violet-200">모든 예약에서 취소·환불하기</Link>
+                          {booking.state.check === 'payment'
+                            ? <Link to="/admin/payments" className="inline-flex min-h-[44px] items-center font-semibold text-violet-200">결제 화면에서 확인하기</Link>
+                            : <Link to="/admin/all-bookings" className="inline-flex min-h-[44px] items-center font-semibold text-violet-200">모든 예약에서 취소·환불하기</Link>}
                         </div>
                       )}
                       {booking.status === 'pending' && booking.state && !booking.state.check && !booking.state.canConfirm && (
@@ -861,9 +880,9 @@ export default function AdminCalendar() {
                               </span>
                             </div>
                             <div className="flex items-center gap-2">
-                              <Contact className={`w-4 h-4 ${driverText(booking) ? 'text-emerald-400' : 'text-slate-400'}`} />
-                              <span className={booking.dispatch && DISPATCH_NOTES[booking.dispatch] ? 'text-amber-200' : driverText(booking) ? 'text-gray-200' : 'text-slate-400'}>
-                                {driverText(booking) || '기사 미배정'}
+                              <Contact className={`w-4 h-4 ${booking.driver || booking.driverChatId ? 'text-emerald-400' : 'text-slate-400'}`} />
+                              <span className={driverText(booking).warn ? 'text-amber-200' : booking.driver || booking.driverChatId ? 'text-gray-200' : 'text-slate-400'}>
+                                {driverText(booking).text}
                               </span>
                             </div>
                           </div>
@@ -884,7 +903,7 @@ export default function AdminCalendar() {
                           )}
 
                           {/* 기록된 값이 있을 때만 보인다. 상태를 운행종료로 바꾸는 것만으로는 정산도 정보 삭제도 일어나지 않는다. */}
-                          {booking.status === 'completed' && Boolean(booking.actualEndTime || booking.overtimeCost || booking.totalCollected) && (
+                          {Boolean(booking.actualEndTime || booking.extraCost || booking.overtimeCost || booking.totalCollected) && (
                             <div className="mt-3 bg-blue-500/5 border border-blue-500/20 rounded-lg p-3">
                               <div className="flex items-center gap-2 mb-2 pb-2 border-b border-blue-500/10">
                                 <span className="text-blue-400 font-bold text-xs flex items-center gap-1">
@@ -894,8 +913,14 @@ export default function AdminCalendar() {
                               <div className="space-y-1.5 text-xs">
                                 <div className="flex justify-between text-gray-400">
                                   <span>실제 종료 시간:</span>
-                                  <span className="font-medium text-gray-300">{booking.actualEndTime || '-'}</span>
+                                  <span className="font-medium text-gray-300">{(booking.actualEndTime || '').replace('T', ' ') || '-'}</span>
                                 </div>
+                                {Boolean(booking.extraCost) && (
+                                  <div className="flex justify-between text-gray-400">
+                                    <span>초과 비용:</span>
+                                    <span className="font-medium text-gray-300">{booking.extraCost?.toLocaleString()}원</span>
+                                  </div>
+                                )}
                                 <div className="flex justify-between text-gray-400">
                                   <span>초과 시간(OT) 정산:</span>
                                   <span className="font-medium text-orange-400">
@@ -930,6 +955,15 @@ export default function AdminCalendar() {
                           >
                             <Send className="w-4 h-4" />
                             {booking.driverChatId ? '배차 수정' : '배차 입력'}
+                          </button>
+                        )}
+                        {booking.state?.needsCar && !booking.state.closed && ['confirmed', 'completed'].includes(booking.status) && booking.date <= today && (
+                          <button
+                            disabled={!canChange(booking)}
+                            onClick={() => openDispatchModal(booking, 'record')}
+                            className="w-full py-2 bg-white/[0.05] hover:bg-white/[0.1] text-slate-100 rounded-lg text-sm font-medium transition-colors border border-white/15 flex items-center justify-center gap-2 min-h-[44px] disabled:opacity-40"
+                          >
+                            운행 기록 (종료 시각, 비용)
                           </button>
                         )}
                         <div className="flex flex-wrap gap-2">
@@ -1114,8 +1148,7 @@ export default function AdminCalendar() {
                 <div className="flex justify-between items-start mb-5">
                   <div>
                     <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                      <Send className="w-5 h-5 text-emerald-400" />
-                      배차 상세 입력
+                      {dispatchMode === 'record' ? '운행 기록' : <><Send className="w-5 h-5 text-emerald-400" />배차 상세 입력</>}
                     </h2>
                     <p className="text-xs text-slate-400 mt-1">
                       <code className="bg-[#111318] px-1.5 py-0.5 rounded">{dispatchBooking.id}</code>
@@ -1128,6 +1161,7 @@ export default function AdminCalendar() {
                 </div>
 
                 <form onSubmit={handleDispatchSubmit} className="space-y-4">
+                  {dispatchMode === 'dispatch' && <>
                   {/* 기사 선택 */}
                   <div>
                     <label className="block text-sm font-medium text-gray-300 mb-1.5">
@@ -1168,6 +1202,7 @@ export default function AdminCalendar() {
                     </label>
                     <textarea
                       rows={3}
+                      aria-label="배차 메모"
                       placeholder="픽업 위치 추가 안내, 특이사항 등"
                       value={dispatchForm.dispatchMemo}
                       onChange={(e) => setDispatchForm({ ...dispatchForm, dispatchMemo: e.target.value })}
@@ -1175,13 +1210,19 @@ export default function AdminCalendar() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {dispatchLatest?.state?.dispatch === 'accepted' && (
+                    <p className="border-l-2 border-amber-300 pl-3 text-[13px] leading-5 text-amber-100">이미 기사가 수락한 예약입니다. 저장하면 새 요청이 가고 수락을 다시 받아야 합니다.</p>
+                  )}
+                  </>}
+
+                  {dispatchMode === 'record' && <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {/* 실제 종료 시간 */}
                     <div>
                       <label className="block text-sm font-medium text-gray-300 mb-1.5">
-                        실제 종료 시간 <span className="text-slate-400 text-xs">(운영 후)</span>
+                        실제 종료 시간
                       </label>
                       <input
+                        aria-label="실제 종료 시간"
                         type="datetime-local"
                         value={dispatchForm.actualEndAt}
                         onChange={(e) => setDispatchForm({ ...dispatchForm, actualEndAt: e.target.value })}
@@ -1198,13 +1239,14 @@ export default function AdminCalendar() {
                         type="number"
                         min="0"
                         step="1000"
+                        aria-label="초과 비용"
                         placeholder="톨비, 야간할증 등"
                         value={dispatchForm.extraCost}
                         onChange={(e) => setDispatchForm({ ...dispatchForm, extraCost: e.target.value })}
                         className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white text-base focus:outline-none focus:border-emerald-400"
                       />
                     </div>
-                  </div>
+                  </div>}
 
                   {/* Toast */}
                   {dispatchBlocked && !dispatchSubmitting && <p role="alert" className="rounded-lg border border-amber-300/30 bg-amber-300/10 p-3 text-sm leading-6 text-amber-100">{dispatchBlocked}</p>}
@@ -1230,11 +1272,11 @@ export default function AdminCalendar() {
                     </button>
                     <button
                       type="submit"
-                      disabled={dispatchSubmitting || drivers.length === 0 || Boolean(dispatchBlocked)}
+                      disabled={dispatchSubmitting || (dispatchMode === 'dispatch' && drivers.length === 0) || Boolean(dispatchBlocked)}
                       className="flex-[2] py-3 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg text-white font-bold transition-colors flex items-center justify-center gap-2"
                     >
-                      {dispatchSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                      배차 저장
+                      {dispatchSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : dispatchMode === 'dispatch' && <Send className="w-4 h-4" />}
+                      {dispatchMode === 'record' ? '기록 저장' : '배차 요청 보내기'}
                     </button>
                   </div>
                 </form>

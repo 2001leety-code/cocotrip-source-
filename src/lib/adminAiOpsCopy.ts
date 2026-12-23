@@ -22,7 +22,7 @@ export interface AdminAiOpsCopy {
   ageDays: (count: number) => string;
   priorityLabels: Record<'P0' | 'P1' | 'P2' | 'P3', string>;
   automationLabels: Record<'ok' | 'attention' | 'retrying' | 'off' | 'unknown' | 'unlinked', string>;
-  reservationLabels: Record<'confirmed' | 'completed' | 'awaiting_verification' | 'pending' | 'refunded' | 'canceled' | 'cancelled', string>;
+  reservationLabels: Record<'confirmed' | 'completed' | 'awaiting_verification' | 'pending' | 'refunded' | 'partially_refunded' | 'canceled' | 'cancelled', string>;
   statusUnknown: string;
   dispatchAccepted: string;
   dispatchNotRequired: string;
@@ -30,6 +30,7 @@ export interface AdminAiOpsCopy {
   dispatchFailed: string;
   dispatchWaiting: string;
   dispatchNoAnswer: string;
+  dispatchEnded: string;
   dispatchUnknown: string;
   inquiries: string;
   language: string;
@@ -137,7 +138,7 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     ageDays: (count) => `${count}일 대기`,
     priorityLabels: { P0: '즉시', P1: '우선', P2: '확인', P3: '일반' },
     automationLabels: { ok: '정상', attention: '수동 확인', retrying: '재시도 중', off: '꺼짐', unknown: '확인 실패', unlinked: '미연동' },
-    reservationLabels: { confirmed: '확정', completed: '완료', awaiting_verification: '입금 대기', pending: '대기', refunded: '환불 완료', canceled: '취소', cancelled: '취소' },
+    reservationLabels: { confirmed: '확정', completed: '완료', awaiting_verification: '입금 대기', pending: '대기', refunded: '환불 완료', partially_refunded: '일부 환불', canceled: '취소', cancelled: '취소' },
     statusUnknown: '상태 미확인',
     dispatchAccepted: '배차 완료',
     dispatchNotRequired: '배차 불필요',
@@ -145,6 +146,7 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     dispatchFailed: '기사에게 못 보냄',
     dispatchWaiting: '수락 대기',
     dispatchNoAnswer: '기사 응답 없음',
+    dispatchEnded: '운행 끝',
     dispatchUnknown: '배차 미확인',
     inquiries: '문의',
     language: '화면 언어',
@@ -249,7 +251,7 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     ageDays: (count) => `Waiting ${count} ${count === 1 ? 'day' : 'days'}`,
     priorityLabels: { P0: 'Immediate', P1: 'Priority', P2: 'Review', P3: 'Normal' },
     automationLabels: { ok: 'Normal', attention: 'Manual review', retrying: 'Retrying', off: 'Off', unknown: 'Check failed', unlinked: 'Not connected' },
-    reservationLabels: { confirmed: 'Confirmed', completed: 'Completed', awaiting_verification: 'Awaiting deposit', pending: 'Pending', refunded: 'Refunded', canceled: 'Canceled', cancelled: 'Canceled' },
+    reservationLabels: { confirmed: 'Confirmed', completed: 'Completed', awaiting_verification: 'Awaiting deposit', pending: 'Pending', refunded: 'Refunded', partially_refunded: 'Partly refunded', canceled: 'Canceled', cancelled: 'Canceled' },
     statusUnknown: 'Status not verified',
     dispatchAccepted: 'Vehicle assigned',
     dispatchNotRequired: 'No vehicle assignment needed',
@@ -257,6 +259,7 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     dispatchFailed: 'Not sent to driver',
     dispatchWaiting: 'Waiting for driver',
     dispatchNoAnswer: 'No driver reply',
+    dispatchEnded: 'Trip ended',
     dispatchUnknown: 'Assignment not verified',
     inquiries: 'Inquiries',
     language: 'Screen language',
@@ -361,7 +364,7 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     ageDays: (count) => `${count}日待機`,
     priorityLabels: { P0: '即時', P1: '優先', P2: '確認', P3: '通常' },
     automationLabels: { ok: '正常', attention: '手動確認', retrying: '再試行中', off: 'オフ', unknown: '確認失敗', unlinked: '未連携' },
-    reservationLabels: { confirmed: '確定', completed: '完了', awaiting_verification: '入金待ち', pending: '保留', refunded: '返金済み', canceled: 'キャンセル', cancelled: 'キャンセル' },
+    reservationLabels: { confirmed: '確定', completed: '完了', awaiting_verification: '入金待ち', pending: '保留', refunded: '返金済み', partially_refunded: '一部返金', canceled: 'キャンセル', cancelled: 'キャンセル' },
     statusUnknown: '状態未確認',
     dispatchAccepted: '配車完了',
     dispatchNotRequired: '配車不要',
@@ -369,6 +372,7 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     dispatchFailed: 'ドライバーに未送信',
     dispatchWaiting: '承諾待ち',
     dispatchNoAnswer: 'ドライバー返信なし',
+    dispatchEnded: '運行終了',
     dispatchUnknown: '配車未確認',
     inquiries: 'お問い合わせ',
     language: '表示言語',
@@ -473,7 +477,7 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     ageDays: (count) => `已等待${count}天`,
     priorityLabels: { P0: '立即', P1: '优先', P2: '确认', P3: '普通' },
     automationLabels: { ok: '正常', attention: '人工确认', retrying: '重试中', off: '已关闭', unknown: '检查失败', unlinked: '未连接' },
-    reservationLabels: { confirmed: '已确认', completed: '已完成', awaiting_verification: '等待汇款', pending: '待处理', refunded: '已退款', canceled: '已取消', cancelled: '已取消' },
+    reservationLabels: { confirmed: '已确认', completed: '已完成', awaiting_verification: '等待汇款', pending: '待处理', refunded: '已退款', partially_refunded: '部分退款', canceled: '已取消', cancelled: '已取消' },
     statusUnknown: '状态未确认',
     dispatchAccepted: '已派车',
     dispatchNotRequired: '无需派车',
@@ -481,6 +485,7 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     dispatchFailed: '未发送给司机',
     dispatchWaiting: '等待司机接单',
     dispatchNoAnswer: '司机未回复',
+    dispatchEnded: '行程已结束',
     dispatchUnknown: '派车状态未确认',
     inquiries: '咨询',
     language: '界面语言',

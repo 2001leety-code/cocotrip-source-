@@ -1,42 +1,5 @@
-import { bookingPickupTime } from '../../api/_shared/pickup-time.js';
-import { concertVanName } from '@/lib/concertVanAdmin';
-
-export interface ScheduleBooking {
-  productType?: string;
-  tourTime?: string;
-  pickupTime?: string;
-  memo?: string;
-  tourDuration?: number;
-  itineraryData?: unknown;
-}
-
-/** 그날 0시부터 센 시(소수). 자정을 넘기면 end 가 24보다 크다. 자르는 일은 그릴 때만 한다. estimated = 예약에 시각이 없어 상품으로 어림한 시간대. */
-export interface ScheduleRange { start: number; end: number; estimated: boolean }
-
-// 시각이 없을 때 쓰는 [시작, 길이]. 공항 이동은 하루 중 언제든 있어 어림하지 않는다.
-const USUAL: [string, number, number][] = [
-  ['kpop', 18, 4], ['ai_planner', 9, 12], ['charter_ski', 7, 12], ['charter', 9, 9], ['combo', 8, 10],
-];
-
-/** 예약이 차지하는 시간. 공항 이동인데 시각이 없으면 null (아무 시간에나 그리지 않는다). */
-export function bookingRange(booking: ScheduleBooking): ScheduleRange | null {
-  const productType = booking.productType || '';
-  // 공연 전용 밴: 시작은 예약에 적힌 호텔 픽업(왕복) 또는 공연 시작(귀가만)부터, 끝은 화면 끝(공연 뒤 귀가)까지. 겹침 검사가 저녁을 비었다고 보지 않게.
-  if (concertVanName(productType)) {
-    const [h, m] = (booking.tourTime || '18:00').split(':').map(Number);
-    return { start: Math.min(22, Math.max(6, (h || 18) + (m || 0) / 60)), end: 23, estimated: false };
-  }
-  const airport = productType.startsWith('airport');
-  const [, usualStart, usualHours] = USUAL.find(([prefix]) => productType.startsWith(prefix)) || ['', 9, 9];
-  const hours = airport ? 2 : Number(booking.tourDuration) > 0 ? Number(booking.tourDuration) : usualHours;
-  const time = bookingPickupTime(booking);
-  if (time) {
-    const [h, m] = time.split(':').map(Number);
-    const start = h + m / 60;
-    return { start, end: start + hours, estimated: false };
-  }
-  return airport ? null : { start: usualStart, end: usualStart + hours, estimated: true };
-}
+// 운행 시간은 예약 판정(api/_shared/booking-state.js)과 같은 함수로 읽는다. 시간표에서는 안 끝난 운행이 운영센터에서는 끝나 있지 않게.
+export { bookingRange } from '../../api/_shared/booking-state.js';
 
 /** 겹치는 막대를 서로 다른 줄에 놓는다. 앞에서부터 비어 있는 첫 줄. */
 export function assignLanes(ranges: { start: number; end: number }[]): number[] {

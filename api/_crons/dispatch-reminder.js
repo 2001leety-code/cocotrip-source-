@@ -5,11 +5,9 @@
  * vercel.json crons 에서 cron-runner 가 dispatch.
  *
  * 검출 로직:
- *   bookings where:
- *     status == 'CONFIRMED'
- *     tourDate ∈ [today_KST, today_KST + 3일]
- *     driver / driverChatId / acceptedAt 모두 비어있음 (아직 배차 미입력)
- *   → D-1 / D-2 / D-3 그룹별로 분류해서 텔레그램 단일 메시지로 발송
+ *   tourDate ∈ [14일 전_KST, 오늘_KST + 3일] 인 예약 가운데 배차할 일이 남은 것 (booking-state.js 의 dispatchWork)
+ *   = 확정, 운행 안 끝남, 기사가 없거나 못 보냈거나 거절했거나 10분 넘게 답이 없음
+ *   → D-0 / D-1 / D-2 / D-3 그룹별로 분류해서 텔레그램 단일 메시지로 발송 (건수와 짧은 예약번호만)
  *
  * 0건이면 메시지 안 보냄 (admin 인박스 노이즈 줄이기).
  *
@@ -25,8 +23,7 @@ import { verifyCronRequest } from '../_shared/cron-auth.js';
 import { isNotificationSuppressed } from '../_shared/preview-notification-policy.js';
 import { notifyOperator, notifyOperatorLong } from '../_shared/operator-alerts.js';
 import { captureError } from '../_shared/sentry.js';
-import { bookingGuestName } from '../_shared/booking-contact.js';
-import { dispatchProgress } from '../_shared/booking-state.js';
+import { BOOKING_WORK, bookingState, shortId } from '../_shared/booking-state.js';
 import { escapeTelegram } from '../_shared/escape.js';
 
 export const maxDuration = 30;
@@ -48,34 +45,24 @@ function diffDaysISO(targetISO, baseISO) {
   return Math.round((t - b) / (24 * 60 * 60 * 1000));
 }
 
-/**
- * 배차 미입력 booking 검출.
- * driver / driverChatId / acceptedAt 모두 비어있으면 미배차로 간주.
- */
-export function isUnassigned(booking) {
-  // 기사 이름이 적혀 있어도 못 보냈거나 기사가 거절했으면 아직 배차되지 않았다.
-  if (['failed', 'rejected'].includes(dispatchProgress(booking))) return true;
-  const hasDriver = !!(booking.driver && String(booking.driver).trim());
-  const hasDriverChatId = !!booking.driverChatId;
-  const hasAcceptedAt = !!booking.acceptedAt;
-  // dispatchStatus 가 'accepted' 면 명시적 배차 완료 (상호 검증)
-  const explicitlyAccepted = booking.dispatchStatus === 'accepted';
-  return !(hasDriver || hasDriverChatId || hasAcceptedAt || explicitlyAccepted);
+/** 지금 배차할 일이 남은 예약. 운영센터, 캘린더, 배차 시간표와 같은 판정이다(booking-state.js). */
+export function isUnassigned(booking, nowMs = Date.now()) {
+  return bookingState(booking, nowMs).dispatchWork;
 }
 
 /**
  * Firestore 에서 D-0~D-3 미배차 booking fetch.
+ * 상태로 거르지 않고 날짜로만 읽는다. 상태 칸은 'CONFIRMED' 말고도 직접 넣은 예약의 'confirmed', 옛 예약의 빈 칸이 있다.
+ * 두 주 전부터 읽는 것은 밤을 넘기는 운행과 여러 날 여행 때문이다. 끝난 운행은 판정에서 빠진다.
  */
 async function fetchUnassignedBookings(db) {
   const today = todayKSTISO();
-  const dPlus3 = addDaysISO(today, 3);
 
   let snap;
   try {
     snap = await db.collection('bookings')
-      .where('status', '==', 'CONFIRMED')
-      .where('tourDate', '>=', today)
-      .where('tourDate', '<=', dPlus3)
+      .where('tourDate', '>=', addDaysISO(today, -14))
+      .where('tourDate', '<=', addDaysISO(today, 3))
       .get();
   } catch (err) {
     // 컬렉션 미존재 또는 인덱스 문제 — graceful skip
@@ -86,34 +73,22 @@ async function fetchUnassignedBookings(db) {
   const found = [];
   snap.forEach((doc) => {
     const b = doc.data();
-    if (!isUnassigned(b)) return;
-    const dDiff = diffDaysISO(b.tourDate, today); // 0=오늘, 1=내일, 3=D-3
-    found.push({
-      id: doc.id,
-      bookingRef: b.bookingRef || doc.id,
-      customerName: bookingGuestName(b) || '-', // 2026-12-11 결정 d: 폼(여권) 이름 먼저(달력·배차표와 같게)
-      productType: b.productType || b.product || '-',
-      tourDate: b.tourDate,
-      paxCount: b.paxCount || '-',
-      pickupLocation: b.pickupLocation || '-',
-      dDiff,
-    });
+    const { dispatchWork, work } = bookingState(b);
+    if (!dispatchWork) return;
+    // 손님 이름, 상품, 인원은 담지 않는다. 이 목록은 텔레그램으로 나간다. 자세한 것은 관리자 화면에서 본다.
+    found.push({ id: doc.id, ref: shortId(b.bookingRef || doc.id), tourDate: b.tourDate, dDiff: diffDaysISO(b.tourDate, today), work });
   });
 
   return { found };
 }
 
-/**
- * 메시지 빌드 — D-1/D-2/D-3 그룹화. PR-G spec 메시지 포맷 따름.
- */
+/** 메시지 빌드 — 건수, 급한 정도, 짧은 예약번호, 할 일만. */
 function buildMessage(found) {
   if (found.length === 0) return null;
 
-  // D-0 (오늘 출발) 도 포함 — 출발일까지도 미배차면 매우 위급
+  // D-0 (오늘 출발) 도 포함 — 출발일까지도 미배차면 매우 위급. 먼저 떠나 아직 끝나지 않은 운행도 여기에 넣는다.
   const groups = { 0: [], 1: [], 2: [], 3: [] };
-  found.forEach((b) => {
-    if (b.dDiff >= 0 && b.dDiff <= 3) groups[b.dDiff].push(b);
-  });
+  found.forEach((b) => { (groups[Math.max(0, b.dDiff)] || []).push(b); });
 
   const lines = [`🚨 배차 미입력 ${found.length}건`, ''];
   const labels = {
@@ -126,10 +101,7 @@ function buildMessage(found) {
   for (const day of [0, 1, 2, 3]) {
     if (groups[day].length === 0) continue;
     lines.push(`${labels[day]}: ${groups[day].length}건`);
-    for (const b of groups[day]) {
-      // 이름 = 어드민 빠른 예약 customerName 일 수 있다(결제 때 걸러지지 않음) → escape. 봇 미배정 목록과 같게.
-      lines.push(` - <code>${b.bookingRef}</code> ${escapeTelegram(b.customerName)} ${b.productType} (${b.paxCount}명)`);
-    }
+    for (const b of groups[day]) lines.push(` - <code>${escapeTelegram(b.ref)}</code> ${BOOKING_WORK[b.work].note}`);
     lines.push('');
   }
 

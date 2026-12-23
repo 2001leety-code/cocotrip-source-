@@ -7,7 +7,7 @@
  */
 
 import { HELD_ORPHAN_AGE_MS } from './payment-fulfillment-recovery.js';
-import { bookingCancelState, bookingState, dispatchProgress } from './booking-state.js';
+import { BOOKING_WORK, bookingState, shortId } from './booking-state.js';
 import { isCsTicketOpen } from './cs-ticket-status.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -81,13 +81,13 @@ function paymentStatus(raw, reservationStatus, sourceSystem) {
   return 'unknown';
 }
 
-function dispatchStatus(raw, label, nowMs) {
-  const progress = dispatchProgress(raw, nowMs);
-  if (progress === 'assigned') return 'accepted';
-  if (progress !== 'none') return progress;
-  if (clean(raw.dispatchStatus)) return clean(raw.dispatchStatus);
-  if (lower(label).includes('ai-planner') || lower(label).includes('ai planner')) return 'not_required';
-  return 'unknown';
+/** 예약 줄에 보일 배차 상태. 끝난 운행이나 차 없는 예약에 '재배차 필요' 라고 하지 않는다. */
+function dispatchStatus(raw, verdict) {
+  if (!verdict) return clean(raw.dispatchStatus) || 'unknown';
+  if (!verdict.needsCar || verdict.status === 'cancelled' || verdict.check) return 'not_required';
+  if (verdict.ended) return 'ended';
+  if (verdict.dispatch === 'assigned') return 'accepted';
+  return verdict.dispatch === 'none' ? 'unknown' : verdict.dispatch;
 }
 
 function identityTokens(id, raw) {
@@ -107,18 +107,7 @@ function identityTokens(id, raw) {
   return [...new Set(candidates.map((value) => clean(value)).filter(Boolean))];
 }
 
-/** 배차가 끝나지 않은 예약에 할 일. 기사 이름이 적혀 있어도 못 보냈거나 거절했으면 남은 일이다. */
-const DISPATCH_WORK = { none: '배차 상태 확인', failed: '기사에게 다시 보내기', rejected: '다른 기사 배차', no_answer: '기사 응답 확인' };
-
-function requiresDispatch(raw) {
-  const product = lower(raw.productType || raw.product);
-  if (product.includes('ai-planner') || product.includes('ai planner')) return false;
-  if (clean(raw.pickupLocation) || clean(raw.dropoffLocation) || clean(raw.vehicleType) || raw.airport) return true;
-  return product.includes('tour') || product.includes('charter') || product.includes('transfer')
-    || product.includes('airport') || product.includes('vehicle');
-}
-
-function reservationAction({ sourceSystem, raw, reservationStatus, tripAtMs, nowMs }) {
+function reservationAction({ sourceSystem, raw, verdict, reservationStatus, tripAtMs, nowMs }) {
   const status = lower(reservationStatus);
   const ageMs = Math.max(0, nowMs - toMillis(raw.createdAt));
 
@@ -129,28 +118,15 @@ function reservationAction({ sourceSystem, raw, reservationStatus, tripAtMs, now
       actionRequired: true,
     };
   }
-  if (bookingState({ status }).check === 'refund') {
-    return { priority: 'P0', nextAction: '환불·취소 상태 확인', actionRequired: true };
-  }
-  // 캘린더에서 취소로 바꿨지만 실제 취소·환불은 되지 않은 예약. 지난 여행은 되돌릴 일이 아니라 뺀다.
-  // 여행일은 그날 0시로 읽히고 밤 운행은 다음 날 새벽에 끝나므로, 다음 날이 다 지나야 지난 여행이다.
-  if (sourceSystem === 'bookings' && bookingCancelState(raw) === 'check' && (!tripAtMs || nowMs - tripAtMs < 2 * DAY_MS)) {
-    return { priority: 'P1', nextAction: '취소 처리 확인', actionRequired: true };
-  }
+  // MOOD 와 입금 대기 예약에는 배차 칸이 없다. 돈을 확인할 상태인지만 같은 기준으로 본다.
+  const work = verdict ? verdict.work : bookingState({ status }, nowMs).check === 'refund' ? 'refund_check' : '';
+  if (work === 'refund_check' || work === 'payment_check') return { priority: 'P0', nextAction: BOOKING_WORK[work].action, actionRequired: true };
+  if (work === 'cancel_check') return { priority: 'P1', nextAction: BOOKING_WORK[work].action, actionRequired: true };
   if (raw.voucherFailedAt || clean(raw.voucherError)) {
     return { priority: 'P1', nextAction: '예약 후속처리 확인', actionRequired: true };
   }
-  const dispatchWork = DISPATCH_WORK[dispatchProgress(raw, nowMs)];
-  if (sourceSystem === 'bookings' && status === 'confirmed' && bookingState(raw).status === 'confirmed' && tripAtMs > 0
-    && requiresDispatch(raw) && dispatchWork) {
-    const untilTrip = tripAtMs - nowMs;
-    if (untilTrip >= -DAY_MS && untilTrip <= 3 * DAY_MS) {
-      return {
-        priority: untilTrip <= DAY_MS ? 'P0' : 'P1',
-        nextAction: dispatchWork,
-        actionRequired: true,
-      };
-    }
+  if (work && tripAtMs > 0 && tripAtMs - nowMs <= 3 * DAY_MS) {
+    return { priority: tripAtMs - nowMs <= DAY_MS ? 'P0' : 'P1', nextAction: BOOKING_WORK[work].action, actionRequired: true };
   }
   return { priority: 'P3', nextAction: '상세 보기', actionRequired: false };
 }
@@ -158,16 +134,18 @@ function reservationAction({ sourceSystem, raw, reservationStatus, tripAtMs, now
 export function normalizeReservation(sourceSystem, id, raw = {}, nowMs = Date.now()) {
   const sourceRecordId = clean(id);
   // 직접 넣은 예약은 캘린더에서 취소한 것이 실제 취소다 (status 는 'confirmed' 로 남는다).
-  const operatorCancelled = sourceSystem === 'bookings' && clean(raw.status)
-    && !CLOSED_RESERVATION_STATUSES.has(lower(raw.status)) && bookingCancelState(raw) === 'cancelled';
-  const reservationStatus = operatorCancelled ? 'canceled' : clean(raw.status) || 'unknown';
+  const tripAt = clean(raw.tourDate || raw.dateStart || raw.date || raw.eventDate);
+  const verdict = sourceSystem === 'bookings' ? bookingState({ ...raw, tourDate: tripAt }, nowMs) : null;
+  // 일부만 돌려주고 취소한 예약은 status 가 PARTIALLY_REFUNDED 로 남는다. 판정이 취소면 취소로 센다.
+  const cancelledHere = verdict && !verdict.check && verdict.status === 'cancelled' && !CLOSED_RESERVATION_STATUSES.has(lower(raw.status));
+  // 상태 칸이 빈 옛 예약은 판정이 읽은 상태를 보인다 (결제 기록이 있으면 확정, 없으면 입금 전).
+  const reservationStatus = cancelledHere ? 'canceled' : verdict && verdict.partial ? 'partially_refunded' : clean(raw.status) || (verdict && !verdict.check ? verdict.status : 'unknown');
   const label = sourceSystem === 'mood_bookings'
     ? clean(raw.serviceType) || 'MOOD 예약'
     : clean(raw.productType || raw.product) || '예약';
-  const tripAt = clean(raw.tourDate || raw.dateStart || raw.date || raw.eventDate);
   const tripAtMs = dateToMillis(tripAt);
   const updatedAtMs = toMillis(raw.updatedAt || raw.confirmedAt || raw.createdAt);
-  const action = reservationAction({ sourceSystem, raw, reservationStatus, tripAtMs, nowMs });
+  const action = reservationAction({ sourceSystem, raw, verdict, reservationStatus, tripAtMs, nowMs });
   const bookingRef = clean(raw.bookingRef) || sourceRecordId;
 
   return {
@@ -181,7 +159,9 @@ export function normalizeReservation(sourceSystem, id, raw = {}, nowMs = Date.no
     tripAtMs,
     reservationStatus,
     paymentStatus: paymentStatus(raw, reservationStatus, sourceSystem),
-    dispatchStatus: dispatchStatus(raw, label, nowMs),
+    tripEndAtMs: verdict ? verdict.endMs : 0,
+    recheckAtMs: verdict ? verdict.recheckAtMs : 0,
+    dispatchStatus: dispatchStatus(raw, verdict),
     replyStatus: 'not_applicable',
     priority: action.priority,
     nextAction: action.nextAction,
@@ -197,14 +177,17 @@ export function normalizeReservation(sourceSystem, id, raw = {}, nowMs = Date.no
   };
 }
 
+/** 전날 밤에 떠나 아직 끝나지 않은 운행. 날짜가 어제여도 지난 여행이 아니다. */
+const stillRunning = (item, nowMs) => Boolean(item.tripAtMs) && item.tripEndAtMs > nowMs;
+
 /**
  * 오늘 여행부터 가까운 날짜순, 지난 여행은 그 뒤에 최근 갱신순.
  * 여행일은 한국 자정으로 읽히므로 '지금' 이 아니라 '오늘 자정' 과 비교해야 오늘 예약이 뒤로 밀리지 않는다.
  */
 export function compareReservations(a, b, nowMs = Date.now()) {
   const dayStart = kstDayStartMs(nowMs);
-  const aUpcoming = a.tripAtMs >= dayStart;
-  const bUpcoming = b.tripAtMs >= dayStart;
+  const aUpcoming = a.tripAtMs >= dayStart || stillRunning(a, nowMs);
+  const bUpcoming = b.tripAtMs >= dayStart || stillRunning(b, nowMs);
   if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1;
   if (aUpcoming && a.tripAtMs !== b.tripAtMs) return a.tripAtMs - b.tripAtMs;
   return b.updatedAtMs - a.updatedAtMs;
@@ -411,9 +394,10 @@ export function automationWorkItems(automation) {
 }
 
 /** 오늘·내일 떠나는 예약은 같은 긴급도 안에서 여행일이 가까운 순으로 맨 앞에 둔다. */
-function imminentTripMs(item, dayStart) {
+function imminentTripMs(item, dayStart, nowMs) {
   if (item.type !== 'reservation') return 0;
   const tripMs = dateToMillis(item.eventDate);
+  if (tripMs && tripMs < dayStart && item.tripEndAtMs > nowMs) return tripMs;
   return tripMs >= dayStart && tripMs < dayStart + 2 * DAY_MS ? tripMs : 0;
 }
 
@@ -428,8 +412,8 @@ export function sortWorkItems(items, nowMs = Date.now()) {
       : 9;
     const priorityDiff = aRank - bRank;
     if (priorityDiff !== 0) return priorityDiff;
-    const aTrip = imminentTripMs(a, dayStart);
-    const bTrip = imminentTripMs(b, dayStart);
+    const aTrip = imminentTripMs(a, dayStart, nowMs);
+    const bTrip = imminentTripMs(b, dayStart, nowMs);
     if (Boolean(aTrip) !== Boolean(bTrip)) return aTrip ? -1 : 1;
     if (aTrip !== bTrip) return aTrip - bTrip;
     if (b.ageHours !== a.ageHours) return b.ageHours - a.ageHours;
@@ -447,8 +431,8 @@ export function summarizeOps({ reservations, inboxItems, paymentReviews, decisio
   const dayEnd = dayStart + DAY_MS;
   const weekEnd = dayStart + 8 * DAY_MS;
   const activeReservations = reservations.filter((item) => !CLOSED_RESERVATION_STATUSES.has(lower(item.reservationStatus)));
-  const todayReservations = activeReservations.filter((item) => item.tripAtMs >= dayStart && item.tripAtMs < dayEnd).length;
-  const upcoming7d = activeReservations.filter((item) => item.tripAtMs >= dayStart && item.tripAtMs < weekEnd).length;
+  const todayReservations = activeReservations.filter((item) => item.tripAtMs < dayEnd && (item.tripAtMs >= dayStart || stillRunning(item, nowMs))).length;
+  const upcoming7d = activeReservations.filter((item) => item.tripAtMs < weekEnd && (item.tripAtMs >= dayStart || stillRunning(item, nowMs))).length;
   const openInquiries = inboxItems.filter((item) => item.type === 'inquiry' && item.actionRequired).length;
   const openCs = inboxItems.filter((item) => item.type === 'cs' && item.actionRequired).length;
   const reservationWork = reservations
@@ -465,6 +449,7 @@ export function summarizeOps({ reservations, inboxItems, paymentReviews, decisio
       actionRequired: true,
       ageHours: ageHours(item.createdAtMs, nowMs),
       eventDate: item.tripAt,
+      tripEndAtMs: item.tripEndAtMs,
       createdAtMs: item.createdAtMs,
       deepLink: item.deepLink,
     }));
@@ -490,10 +475,4 @@ export function summarizeOps({ reservations, inboxItems, paymentReviews, decisio
     },
     workItems,
   };
-}
-
-export function shortId(value) {
-  const text = clean(value);
-  if (text.length <= 16) return text || '-';
-  return `${text.slice(0, 8)}…${text.slice(-5)}`;
 }

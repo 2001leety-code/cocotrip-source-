@@ -8,7 +8,7 @@ import { type CostRow, EMPTY_COST, enrichBooking, summarizeSettlement, DEFAULT_K
 import { adminErrorText } from '@/lib/adminErrorText';
 import { joinLive, liveCount, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
 import { StaleNote } from '@/components/admin/StaleNote';
-import { bookingState } from '../../../api/_shared/booking-state.js';
+import { bookingState, keptAmount } from '../../../api/_shared/booking-state.js';
 
 interface BookingRow {
   bookingId: string;
@@ -39,7 +39,7 @@ export default function ProfitSettlement() {
   const [exchangeRate, setExchangeRate] = useState(DEFAULT_KRW_PER_USD);
   const [rateSource, setRateSource] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [unpaidCount, setUnpaidCount] = useState(0);
+  const [leftOut, setLeftOut] = useState({ waiting: 0, held: 0 });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<CostRow>(EMPTY_COST);
   // 고치기 시작할 때의 값. 저장할 때 이것과 달라진 칸만 보낸다.
@@ -105,28 +105,31 @@ export default function ProfitSettlement() {
       (snap) => {
         const list: BookingRow[] = [];
         let waiting = 0;
+        let held = 0;
         snap.forEach((d) => {
           const data = d.data();
           // 실제로 취소·환불된 예약과 돈을 받은 적이 없는 예약을 뺀다. 캘린더 표시만 취소인 예약은 받은 돈이 그대로 있다.
-          const { status: shown, check, unpaid } = bookingState(data);
-          if (unpaid) { waiting += 1; return; }
-          if (shown === 'cancelled' && !check) return;
+          const { check, sale, partial } = bookingState(data);
+          if (sale === 'unpaid') { waiting += 1; return; }
+          if (sale === 'hold') { held += 1; return; }
+          if (sale === 'none') return;
+          const kept = keptAmount(data); // 일부 환불한 돈은 매출에서 뺀다
           list.push({
             bookingId: d.id,
             tourName: data.productType || '예약',
             date: (data.tourDate || '').slice(0, 10),
             customer: data.bookerName || data.payerName || data.userEmail || '-',
-            tourPriceUSD: parseFloat(String(data.amountUSD || 0)),
+            tourPriceUSD: kept.usd,
             // 회계 엑셀용 거래일 환율/원화 (capturePaypalOrder.js 저장값, PR #425). 없으면 export 가 현재 환율로 추정.
             capturedExchangeRate: Number(data.capturedExchangeRate) || undefined,
-            amountKRW: Number(data.amountKRW) || undefined,
-            status: check === 'calendar' ? '취소 처리 확인 필요' : check === 'refund' ? '환불·취소 확인 필요' : data.adminStatus || data.status || '',
+            amountKRW: kept.krw || undefined,
+            status: check === 'calendar' ? '취소 처리 확인 필요' : check === 'refund' ? '환불·취소 확인 필요' : partial ? '일부 환불' : data.adminStatus || data.status || '',
             paymentMethod: data.paymentMethod || 'PayPal',
           });
         });
         list.sort((a, b) => (a.date < b.date ? 1 : -1));
         setBookings(list);
-        setUnpaidCount(waiting);
+        setLeftOut({ waiting, held });
         setLoadedMonth(month);
       },
       setBookingsLive,
@@ -320,7 +323,8 @@ export default function ProfitSettlement() {
       </div>
 
       <StaleNote state={live} hasOld={false} />
-      {live === 'live' && unpaidCount > 0 && <p className="text-[13px] leading-5 text-amber-100">입금 확인 전 예약 {unpaidCount}건은 매출과 회계 엑셀에서 뺐습니다.</p>}
+      {live === 'live' && leftOut.waiting > 0 && <p className="text-[13px] leading-5 text-amber-100">입금 확인 전 예약 {leftOut.waiting}건은 매출과 회계 엑셀에서 뺐습니다.</p>}
+      {live === 'live' && leftOut.held > 0 && <p className="text-[13px] leading-5 text-amber-100">결제나 환불 기록이 어긋난 예약 {leftOut.held}건은 확인할 때까지 매출과 회계 엑셀에서 뺐습니다. 예약 캘린더에서 '확인 필요'로 보입니다.</p>}
 
       {/* Settlement Table */}
       {live !== 'live' ? (

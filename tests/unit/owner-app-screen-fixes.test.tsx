@@ -254,7 +254,7 @@ describe('캘린더 연결과 취소', () => {
     state.rows.bookings = [row('A', { status: 'CONFIRMED', driverChatId: 1 })];
     open();
     fireEvent.click(screen.getByRole('button', { name: '배차 수정' }));
-    const save = screen.getByRole('button', { name: '배차 저장' });
+    const save = screen.getByRole('button', { name: '배차 요청 보내기' });
     await waitFor(() => expect(save).toBeEnabled());
     state.rows.bookings = [row('A', { status: 'CANCELED', driverChatId: 1 })];
     resend();
@@ -315,8 +315,8 @@ describe('캘린더 연결과 취소', () => {
     open();
     const send = async (index: number) => {
       fireEvent.click(screen.getAllByRole('button', { name: '배차 수정' })[index]);
-      await waitFor(() => expect(screen.getByRole('button', { name: '배차 저장' })).toBeEnabled());
-      await act(async () => { fireEvent.submit(screen.getByRole('button', { name: '배차 저장' }).closest('form') as HTMLFormElement); });
+      await waitFor(() => expect(screen.getByRole('button', { name: '배차 요청 보내기' })).toBeEnabled());
+      await act(async () => { fireEvent.submit(screen.getByRole('button', { name: '배차 요청 보내기' }).closest('form') as HTMLFormElement); });
     };
     const day = () => fireEvent.click(within(screen.getByRole('region', { name: /일정$/ })).getAllByRole('button')[0]);
     const shut = () => fireEvent.click(screen.getByRole('button', { name: '배차 창 닫기' }));
@@ -326,19 +326,62 @@ describe('캘린더 연결과 취소', () => {
     shut(); // A 를 보내는 중에 닫고 B 를 연다
     day();
     fireEvent.click(screen.getAllByRole('button', { name: '배차 수정' })[1]);
-    await waitFor(() => expect(screen.getByRole('button', { name: '배차 저장' })).toBeEnabled()); // A 가 보내는 중이어도 B 는 보낼 수 있다
+    await waitFor(() => expect(screen.getByRole('button', { name: '배차 요청 보내기' })).toBeEnabled()); // A 가 보내는 중이어도 B 는 보낼 수 있다
     vi.useFakeTimers();
     await act(async () => { answers[0]({ ok: true, data: {} }); });
     act(() => { vi.advanceTimersByTime(2000); });
-    expect(screen.queryByText(/배차했습니다/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '배차 저장' })).toBeInTheDocument();
+    expect(screen.queryByText(/배차 요청을 보냈습니다/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '배차 요청 보내기' })).toBeInTheDocument();
     vi.useRealTimers();
 
-    await act(async () => { fireEvent.submit(screen.getByRole('button', { name: '배차 저장' }).closest('form') as HTMLFormElement); });
+    await act(async () => { fireEvent.submit(screen.getByRole('button', { name: '배차 요청 보내기' }).closest('form') as HTMLFormElement); });
     shut();
     await act(async () => { answers[1]({ ok: true, partial: true }); });
     expect(alert.mock.calls[0][0]).toMatch(/\(B\) 배차\n.*보내지 못했습니다/); // 닫힌 뒤의 실패는 어느 예약인지 밝혀 알린다
     vi.unstubAllGlobals();
+  });
+
+  it('운행 기록은 기사에게 보내는 창과 따로 있고, 고친 칸만 보낸다', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => { bodies.push(JSON.parse(init.body)); return { ok: true, status: 200, json: async () => ({ ok: true }) }; }));
+    state.user = { uid: 'u', email: 'owner@example.test', getIdToken: async () => 't' };
+    state.rows.drivers = [['1', { name: '가기사', vehicle: '스타리아' }]];
+    state.rows.bookings = [['OLD', { tourDate: '2026-01-05', status: 'CONFIRMED', bookerName: 'OLD', productType: '가짜 투어', driver: '가기사', driverChatId: 1, dispatchStatus: 'accepted', dispatchedDriverId: 1, dispatchMemo: '옛 메모', extraCost: 5000 }]];
+    render(<MemoryRouter initialEntries={['/admin/calendar?date=2026-01-05']}><AdminCalendar /></MemoryRouter>);
+    expect(screen.queryByRole('button', { name: /배차 (입력|수정)/ })).not.toBeInTheDocument(); // 끝난 운행
+    fireEvent.click(screen.getByRole('button', { name: /운행 기록/ }));
+    fireEvent.change(await screen.findByLabelText('실제 종료 시간'), { target: { value: '2026-01-05T19:20' } });
+    await act(async () => { fireEvent.submit(screen.getByRole('button', { name: '기록 저장' }).closest('form') as HTMLFormElement); });
+    expect(bodies).toEqual([{ orderID: 'OLD', action: 'record', actualEndAt: '2026-01-05T19:20' }]);
+    vi.unstubAllGlobals();
+  });
+
+  it('배차 메모를 비우면 빈 메모를, 안 건드리면 아무것도 보내지 않는다', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => { bodies.push(JSON.parse(init.body)); return { ok: true, status: 200, json: async () => ({ ok: true, partial: true }) }; }));
+    state.user = { uid: 'u', email: 'owner@example.test', getIdToken: async () => 't' };
+    state.rows.drivers = [['1', { name: '가기사', vehicle: '스타리아' }]];
+    state.rows.bookings = [row('A', { status: 'CONFIRMED', driverChatId: 1, dispatchMemo: '옛 메모' })];
+    open();
+    fireEvent.click(screen.getByRole('button', { name: '배차 수정' }));
+    const save = screen.getByRole('button', { name: '배차 요청 보내기' });
+    await waitFor(() => expect(save).toBeEnabled());
+    await act(async () => { fireEvent.submit(save.closest('form') as HTMLFormElement); });
+    fireEvent.change(screen.getByLabelText('배차 메모'), { target: { value: '' } });
+    await act(async () => { fireEvent.submit(save.closest('form') as HTMLFormElement); });
+    expect(bodies.map((body) => body.dispatchMemo)).toEqual([undefined, '']);
+    vi.unstubAllGlobals();
+  });
+
+  it('화면을 켜 둔 채 10분이 지나면 수락 대기가 응답 없음으로 바뀐다', () => {
+    vi.useFakeTimers();
+    const sentAt = Date.now() - 9.5 * 60_000;
+    state.rows.bookings = [row('A', { status: 'CONFIRMED', driver: '가기사', dispatchStatus: 'sent', dispatchedAt: { toMillis: () => sentAt } })];
+    open();
+    expect(screen.getAllByText(/가기사 \(수락 대기\)/)).toHaveLength(2);
+    act(() => { vi.advanceTimersByTime(61_000); });
+    expect(screen.getAllByText(/가기사 \(응답 없음\)/)).toHaveLength(2);
+    vi.useRealTimers();
   });
 
   it('운영센터도 같은 기준으로 본다', () => {

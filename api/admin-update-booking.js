@@ -6,11 +6,13 @@
  * Action: 'dispatch'
  *   1. drivers/{driverChatId} 조회 + active=true 검증
  *   2. bookings/{orderID} 도큐먼트 update:
- *        - driverChatId, driverName, driverVehicle
- *        - dispatchMemo, actualEndAt, extraCost
+ *        - driverChatId, driverName, driverVehicle, dispatchMemo
  *        - dispatchedAt, dispatchedBy='admin'
  *   3. 기사봇으로 [수락/거절] 인라인 키보드 발송 (sendDispatchToDriver 재사용)
- *   4. 어드민 채널에 "✅ 배차 완료" 알림
+ *   4. 어드민 채널에 "배차 요청 발송 · 수락 대기" 알림
+ *
+ * Action: 'record'
+ *   운행 종료 시각과 초과 비용만 적는다. 배차 칸은 건드리지 않고 기사에게도 보내지 않는다.
  *
  * 기존 /api/admin-booking-action 과는 별도 endpoint:
  *   - admin-booking-action: pending_bookings (PayPal 결제 신고 매칭)
@@ -21,17 +23,18 @@
  * Body:
  *   {
  *     orderID,            // 'CT-...' or 'MANUAL-...' (bookings doc ID)
- *     action: 'dispatch',
+ *     action: 'dispatch' | 'record',
  *     driverChatId,       // 기사 chat_id (string)
  *     dispatchMemo,       // (옵션) 픽업 위치 / 특이사항
- *     actualEndAt,        // (옵션) ISO 8601 datetime — 운행 종료 시간
+ *     actualEndAt,        // (옵션) ISO 8601 datetime — 운행 종료 시간. 시간대가 없으면 한국 시각
  *     extraCost,          // (옵션) 톨비/야간할증 등 (KRW)
  *   }
+ *   옵션 칸이 없으면 안 건드린 것이고, 빈 글자면 일부러 비운 것이다. 비운 것은 저장된 값도 지운다.
  */
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
-import { bookingState } from './_shared/booking-state.js';
+import { bookingState, timeMs } from './_shared/booking-state.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { sendDispatchToDriver } from './_shared/dispatch-helpers.js';
 import { notify } from './_shared/notify.js';
@@ -45,7 +48,22 @@ export const maxDuration = 30;
 const JSON_HEADERS_STATIC = { 'Cache-Control': 'no-store' };
 const CORS_METHODS = 'POST, OPTIONS';
 
-const VALID_ACTIONS = new Set(['dispatch']);
+const VALID_ACTIONS = new Set(['dispatch', 'record']);
+
+/** 운행 종료 시각과 초과 비용. 보낸 칸만 바꾼다. 읽을 수 없는 시각이면 null. */
+function tripRecord({ actualEndAt, extraCost }) {
+  const updates = {};
+  if (actualEndAt != null) {
+    if (actualEndAt === '') updates.actualEndAt = FieldValue.delete();
+    else {
+      const ms = timeMs(actualEndAt);
+      if (!ms) return null;
+      updates.actualEndAt = new Date(ms);
+    }
+  }
+  if (extraCost != null) updates.extraCost = extraCost === '' ? FieldValue.delete() : Number(extraCost) || 0;
+  return updates;
+}
 
 function _err(error, code = 'UNKNOWN_ERROR') {
   return { ok: false, error, code };
@@ -75,7 +93,7 @@ export default async function handler(req, res) {
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
     body = body || {};
 
-    const { orderID, action, driverChatId, dispatchMemo, actualEndAt, extraCost } = body;
+    const { orderID, action, driverChatId, dispatchMemo } = body;
 
     if (!orderID) {
       res.writeHead(400, JSON_HEADERS);
@@ -90,6 +108,25 @@ export default async function handler(req, res) {
     if (!adminDb) {
       res.writeHead(500, JSON_HEADERS);
       return res.end(JSON.stringify(_err('Firestore unavailable', 'FIRESTORE_UNAVAILABLE')));
+    }
+
+    const record = tripRecord(body);
+    if (!record) {
+      res.writeHead(400, JSON_HEADERS);
+      return res.end(JSON.stringify(_err('운행 종료 시각을 읽을 수 없습니다.', 'INVALID_TIME')));
+    }
+
+    // ──────── Action: record ─────────────────────────────────────────
+    if (action === 'record') {
+      const bookingRef = adminDb.collection('bookings').doc(orderID);
+      const saved = await adminDb.runTransaction(async (tx) => {
+        const latest = await tx.get(bookingRef);
+        if (!latest.exists) return false;
+        if (Object.keys(record).length) tx.update(bookingRef, { ...record, updatedAt: FieldValue.serverTimestamp() });
+        return true;
+      });
+      res.writeHead(saved ? 200 : 404, JSON_HEADERS);
+      return res.end(JSON.stringify(saved ? { ok: true, data: { orderID } } : _err('예약을 찾을 수 없습니다. 삭제됐을 수 있습니다.', 'NOT_FOUND')));
     }
 
     // ──────── Action: dispatch ─────────────────────────────────────────
@@ -140,21 +177,11 @@ export default async function handler(req, res) {
         dispatchStatus: 'sent',
         acceptedAt: FieldValue.delete(),
         dispatchedDriverId: FieldValue.delete(),
+        dispatchOfferId: FieldValue.delete(), // 링크로 수락한 앞 기사 (driver-offer.js)
+        ...record,
         updatedAt: FieldValue.serverTimestamp(),
       };
-      if (dispatchMemo != null) updates.dispatchMemo = String(dispatchMemo);
-      if (actualEndAt) {
-        try {
-          updates.actualEndAt = new Date(actualEndAt);
-        } catch (e) {
-          // ISO 파싱 실패 시 string 그대로 저장 (admin UI 가 input type=datetime-local 사용)
-          updates.actualEndAt = String(actualEndAt);
-        }
-      }
-      if (extraCost != null) {
-        const n = Number(extraCost);
-        updates.extraCost = Number.isFinite(n) ? n : 0;
-      }
+      if (dispatchMemo != null) updates.dispatchMemo = String(dispatchMemo).trim();
 
       // 창을 열어 둔 사이 취소·환불됐을 수 있다. 저장하는 순간의 상태로 다시 확인하고, 막히면 기사에게도 보내지 않는다.
       const refused = await adminDb.runTransaction(async (tx) => {
@@ -164,7 +191,9 @@ export default async function handler(req, res) {
         const state = bookingState(current);
         if (!state.canDispatch) {
           return _err(state.status === 'cancelled' || state.check
-            ? '취소됐거나 취소·환불을 확인 중인 예약이라 배차하지 않았습니다.'
+            ? '취소됐거나 결제·취소·환불을 확인 중인 예약이라 배차하지 않았습니다.'
+            : state.ended ? '이미 끝난 운행이라 배차하지 않았습니다. 종료 시각과 비용은 [운행 기록]에 적어 주세요.'
+            : !state.needsCar ? '차가 필요 없는 상품이라 배차하지 않았습니다.'
             : '아직 확정되지 않은 예약이라 배차하지 않았습니다.', 'NOT_DISPATCHABLE');
         }
         booking = current;
@@ -177,10 +206,12 @@ export default async function handler(req, res) {
       }
 
       // 4. 기사봇으로 [수락/거절] 메시지 발송 (sendDispatchToDriver 재사용)
-      // booking 데이터에 dispatchMemo 가 있으면 memo 필드에 합쳐서 전달
+      // 메모를 안 건드렸으면 저장된 메모를, 비웠으면 빈 메모를 보낸다. booking 은 저장 직전에 읽은 것이다.
+      const memo = String((dispatchMemo != null ? dispatchMemo : booking.dispatchMemo) || '').trim();
       const dispatchBooking = {
         ...booking,
-        memo: [booking.memo, dispatchMemo].filter(Boolean).join(' / '),
+        dispatchMemo: memo,
+        memo: [booking.memo, memo].filter(Boolean).join(' / '),
       };
       const dispatchResult = await sendDispatchToDriver({
         orderID,
@@ -211,14 +242,15 @@ export default async function handler(req, res) {
       // 5. 어드민 채널 "✅ 배차 완료" 알림
       const productLabel = productDisplayLabel(booking.productType) || booking.productType || '-';
       const adminText = [
-        '✅ <b>배차 완료</b>',
+        // 아직 수락 전이다. '배차 완료' 라고 하면 기사가 정해진 것으로 읽힌다.
+        '📨 <b>배차 요청 발송 · 수락 대기</b>',
         '',
         `<b>예약:</b> <code>${orderID}</code>`,
         `<b>상품:</b> ${productLabel}`,
         `<b>날짜:</b> ${booking.tourDate || '-'}`,
         `<b>기사:</b> ${driver.name || '-'} (${driver.vehicle || '-'})`,
         // 메모에는 손님 전화나 객실이 적힐 수 있다. 내용은 기사에게만 가고, 여기에는 있다는 것만 적는다.
-        dispatchMemo ? '<b>메모:</b> 있음 (예약 캘린더에서 확인)' : null,
+        memo ? '<b>메모:</b> 있음 (예약 캘린더에서 확인)' : null,
         '',
         '기사 응답을 기다리는 중...',
       ].filter(Boolean).join('\n');

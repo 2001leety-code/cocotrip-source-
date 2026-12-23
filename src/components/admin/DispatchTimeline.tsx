@@ -7,15 +7,20 @@ import { concertVanDriverLines, concertVanName } from '@/lib/concertVanAdmin';
 import { kstDatePlusDays } from '@/lib/bookingDateChange';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { prettyProductLabel } from '@/lib/productLabel';
-import { assignLanes, bookingRange, clockLabel, type ScheduleBooking } from '@/lib/dispatchSchedule';
+import { assignLanes, bookingRange, clockLabel } from '@/lib/dispatchSchedule';
 import { StaleNote } from '@/components/admin/StaleNote';
+import { useNow } from '@/lib/useNow';
 import { joinLive, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
-import { assignedDriver, bookingState, dispatchProgress } from '../../../api/_shared/booking-state.js';
+import { BOOKING_WORK, assignedDriver, bookingState, resolveDriver, tripDays } from '../../../api/_shared/booking-state.js';
 
 interface DispatchEntry {
   id: string;
   /** 예약의 투어 날짜. 자정을 넘기는 운행은 고른 날짜와 다를 수 있다. */
   date: string;
+  /** 마지막 날이 적혀 있지 않아, 이 날도 여행 중인지 모르는 막대 */
+  guess: boolean;
+  /** 이 막대가 놓이는 날. 여러 날 여행은 날마다 하나씩이다. */
+  day: string;
   /** 이름이 같은 기사가 있어 이름 대신 등록 번호로 가른다. */
   driverId: string;
   driver: string;
@@ -26,6 +31,8 @@ interface DispatchEntry {
   timeText: string;
   customer: string;
   pax: number;
+  /** 배차가 끝났다고 할 수 없는 까닭. 비어 있으면 배차가 끝난 예약이다. */
+  open: string;
 }
 
 interface DriverDoc {
@@ -35,7 +42,14 @@ interface DriverDoc {
   active?: boolean;
 }
 
-interface BookingDoc extends ScheduleBooking {
+interface BookingDoc {
+  productType?: string;
+  tourTime?: string;
+  pickupTime?: string;
+  memo?: string;
+  tourDuration?: number;
+  itineraryData?: unknown;
+  tourEndDate?: string;
   createdBy?: string;
   paymentMethod?: string;
   payerName?: string;
@@ -69,6 +83,7 @@ function detectConflicts(entries: DispatchEntry[]) {
   for (let i = 0; i < entries.length; i++) {
     for (let j = i + 1; j < entries.length; j++) {
       const a = entries[i], b = entries[j];
+      if (a.guess || b.guess) continue;
       const sameCar = a.vehicle === b.vehicle && a.vehicle !== '-';
       if ((sameCar || a.driverId === b.driverId) && a.start < b.end && b.start < a.end) {
         add(a, b);
@@ -81,7 +96,10 @@ function detectConflicts(entries: DispatchEntry[]) {
 
 export default function DispatchTimeline() {
   const [dateOffset, setDateOffset] = useState(0);
-  const [drivers, setDrivers] = useState<DriverDoc[]>([]);
+  // 쉬는 기사도 둔다. 빼면 이름이 같은 다른 기사 줄에 예약이 붙는다.
+  const [allDrivers, setAllDrivers] = useState<DriverDoc[]>([]);
+  const drivers = useMemo(() => allDrivers.filter((d) => d.active !== false), [allDrivers]);
+  const now = useNow();
   // 어느 날짜의 예약인지 함께 둔다. 날짜를 넘겼을 때 앞 날짜 막대가 새 날짜 아래에 남지 않게 한다.
   const [loaded, setLoaded] = useState<{ date: string; list: Array<BookingDoc & { id: string }>; error: string | null }>({ date: '', list: [], error: null });
   const [bookingsLive, setBookingsLive] = useState<LiveState>('checking');
@@ -94,6 +112,8 @@ export default function DispatchTimeline() {
   const loading = loaded.date !== dateStr;
   // 전날 밤에 시작해 자정을 넘기는 운행, 다음 날 새벽 첫 운행과의 겹침까지 보려고 앞뒤 하루를 함께 읽는다.
   const [prevDate, nextDate] = [kstDatePlusDays(dateOffset - 1), kstDatePlusDays(dateOffset + 1)];
+  // 여러 날 여행은 떠난 날로만 저장된다. 둘째 날부터도 그 기사가 바쁜 것이 보이게 두 주 전에 떠난 것까지 읽는다.
+  const fromDate = kstDatePlusDays(dateOffset - 14);
   const bookings = useMemo(() => (loaded.date === dateStr ? loaded.list : []), [loaded, dateStr]);
   const error = (loading ? null : loaded.error) || driversError;
   const changeDate = (step: number) => { setDateOffset((d) => d + step); setLoaded({ date: '', list: [], error: null }); setBookingsLive('checking'); setSelectedId(null); };
@@ -107,7 +127,7 @@ export default function DispatchTimeline() {
           const data = d.data() as Omit<DriverDoc, 'chatId'>;
           list.push({ ...data, chatId: d.id });
         });
-        setDrivers(list.filter((d) => d.active !== false));
+        setAllDrivers(list);
         setDriversLoaded(true);
       })
       .catch((err) => {
@@ -118,7 +138,7 @@ export default function DispatchTimeline() {
 
   // 선택 날짜의 예약 실시간 구독
   useEffect(() => {
-    const q = query(collection(db, 'bookings'), where('tourDate', 'in', [prevDate, dateStr, nextDate]));
+    const q = query(collection(db, 'bookings'), where('tourDate', '>=', fromDate), where('tourDate', '<=', nextDate));
     const unsub = watchFresh(
       q,
       (snap) => {
@@ -133,52 +153,64 @@ export default function DispatchTimeline() {
       },
     );
     return () => unsub();
-  }, [dateStr, prevDate, nextDate]);
+  }, [dateStr, fromDate, nextDate]);
 
   const live = joinLive(bookingsLive, driversError ? 'failed' : driversLoaded ? 'live' : 'checking');
 
   const { rows, toCheck } = useMemo(() => {
+    // 예약 하나를 걸치는 날마다 한 줄로 편다. 여러 날 여행이면 날마다 같은 시각에 놓인다.
+    const trips = bookings.flatMap((b) => {
+      const { first, last, maybeLast } = tripDays(b);
+      return [prevDate, dateStr, nextDate].flatMap((day) => {
+        const ms = Date.parse(`${day}T00:00:00+09:00`);
+        return ms >= first && ms <= maybeLast ? [{ ...b, day, later: ms > first, guess: ms > last }] : [];
+      });
+    });
+    type Trip = (typeof trips)[number];
     const toCheck: { id: string; date: string; reason: string; text: string }[] = [];
     const name = (b: BookingDoc) => concertVanName(b.productType) || prettyProductLabel(b.productType || '예약', 'ko');
     const customer = (b: BookingDoc) => b.bookerName || b.payerName || '-';
-    const dayShift = (b: BookingDoc) => (b.tourDate === prevDate ? -24 : b.tourDate === nextDate ? 24 : 0);
-    const dayName = (b: BookingDoc) => (b.tourDate === prevDate ? '전날 ' : b.tourDate === nextDate ? '다음 날 ' : '');
-    const note = (b: BookingDoc & { id: string }, reason: string) => toCheck.push({ id: b.id, date: b.tourDate || dateStr, reason: dayName(b) + reason, text: `${name(b)} · ${customer(b)} ${b.paxCount || 0}명` });
+    const dayShift = (b: Trip) => (b.day === prevDate ? -24 : b.day === nextDate ? 24 : 0);
+    const dayName = (b: Trip) => (b.day === prevDate ? '전날 ' : b.day === nextDate ? '다음 날 ' : '');
+    const note = (b: Trip, reason: string) => toCheck.push({ id: b.id, date: b.tourDate || dateStr, reason: dayName(b) + reason, text: `${name(b)} · ${customer(b)} ${b.paxCount || 0}명` });
     // 고른 날짜에 걸치는 운행. 전날 밤에 떠나 오늘 새벽에 끝나는 예약의 경고도 오늘 보여야 한다.
-    const touchesDay = (b: BookingDoc) => {
-      if (b.tourDate === dateStr) return true;
+    const touchesDay = (b: Trip) => {
+      if (b.day === dateStr) return true;
       const range = bookingRange(b);
       return Boolean(range) && range!.start + dayShift(b) < 24 && range!.end + dayShift(b) > 0;
     };
-    const sameName = (b: BookingDoc) => { const { name } = assignedDriver(b); return name ? drivers.filter((d) => d.name === name) : []; };
-    const driverOf = (b: BookingDoc) => {
-      const { chatId } = assignedDriver(b);
-      const byId = chatId && drivers.find((d) => d.chatId === chatId);
-      // 등록 번호 없이 이름만 있고 그 이름이 둘이면 누구인지 알 수 없다. 앞사람 줄에 넣지 않는다.
-      return byId || (sameName(b).length === 1 ? sameName(b)[0] : undefined);
-    };
-    for (const b of bookings) {
-      if (!touchesDay(b)) continue;
-      const { check, canDispatch } = bookingState(b);
-      const assigned = assignedDriver(b).name || assignedDriver(b).chatId;
-      if (check === 'calendar') note(b, '취소 처리 확인 필요 (달력에서만 취소)');
-      else if (check === 'refund') note(b, '환불·취소 확인 필요');
-      else if (!canDispatch) note(b, '입금 확인 전');
-      if (assigned && driversError) note(b, `기사 ${assigned}`);
-      else if (assigned && driversLoaded && !driverOf(b)) note(b, sameName(b).length > 1 ? `이름이 같은 기사가 ${sameName(b).length}명: ${assigned}` : assignedDriver(b).name ? `기사 목록에 없는 이름: ${assigned}` : `기사 목록에 없는 번호: ${assigned}`);
-      else if (!assigned && canDispatch) note(b, '기사 미배정');
-      const progress = canDispatch ? dispatchProgress(b) : 'none';
-      if (progress === 'failed') note(b, `기사에게 보내지 못함 · ${assigned}`);
-      else if (progress === 'rejected') note(b, `기사가 거절함${assigned ? ` · ${assigned}` : ''}`);
+    for (const b of trips) {
+      if (!touchesDay(b) || b.guess) continue;
+      // 운영센터, 캘린더, 배차 알림과 같은 판정(booking-state.js)을 그대로 적는다.
+      const { check, status, needsCar, ended, work, dispatchWork } = bookingState(b, now);
+      if (!needsCar) continue;
+      const who = resolveDriver(b, allDrivers);
+      if (check === 'calendar') note(b, `${BOOKING_WORK.cancel_check.note} (달력에서만 취소)`);
+      else if (check === 'refund') note(b, BOOKING_WORK.refund_check.note);
+      else if (check === 'payment') note(b, BOOKING_WORK.payment_check.note);
+      else if (status === 'pending') note(b, '입금 확인 전');
+      else if (dispatchWork && work) note(b, `${BOOKING_WORK[work].note}${who.name ? ` · ${who.name}` : ''}`);
+      else if (ended && who.reason === 'none') note(b, '기사 기록 없음 (끝난 운행)');
+      if (who.reason === 'none') continue;
+      if (driversError) note(b, `기사 ${who.name}`);
+      else if (!driversLoaded) continue;
+      else if (who.reason === 'same_name') note(b, `이름이 같은 기사가 ${allDrivers.filter((d) => d.name === who.name).length}명: ${who.name}`);
+      else if (who.reason === 'resting') note(b, `쉬는 기사로 되어 있음: ${who.name}`);
+      else if (who.reason === 'unknown') note(b, `기사 목록에 없음: ${who.name}`);
     }
     const rows = drivers.map((d) => {
-      const own = bookings.filter((b) => driverOf(b) === d);
+      const own = trips.filter((b) => bookingState(b, now).needsCar && resolveDriver(b, allDrivers).id === d.chatId);
       const entries: DispatchEntry[] = [];
       for (const b of own) {
         const range = bookingRange(b);
-        if (!range) { if (b.tourDate === dateStr) note(b, `픽업 시각 없음 · ${d.name}`); continue; }
+        if (!range) { if (b.day === dateStr) note(b, `픽업 시각 없음 · ${d.name}`); continue; }
+        const { check, status, ended, dispatchWork, work, dispatch } = bookingState(b, now);
+        const settled = dispatch === 'accepted' || dispatch === 'assigned';
         entries.push({
-          id: b.id,
+          open: b.guess ? '여행 중일 수 있음' : check ? '확인 필요' : status === 'pending' ? '입금 전' : settled ? '' : dispatchWork && work ? BOOKING_WORK[work].note : ended ? '수락 기록 없음' : '수락 대기',
+          guess: b.guess,
+          id: b.later ? `${b.id}@${b.day}` : b.id,
+          day: b.day,
           date: b.tourDate || dateStr,
           driverId: d.chatId,
           driver: d.name,
@@ -192,13 +224,15 @@ export default function DispatchTimeline() {
           pax: b.paxCount || 0,
         });
       }
+      const maybeAway = own.find((b) => b.guess && b.day === dateStr && bookingRange(b));
+      if (maybeAway && entries.some((entry) => !entry.guess && entry.day === dateStr)) note(maybeAway, `여행 중일 수 있는 기사에게 다른 예약이 있음 · ${d.name}`);
       // 고른 날짜에 걸치는 운행만 그린다. 겹침은 앞뒤 하루까지 모두 놓고 본다.
-      const shown = entries.filter((entry) => entry.date === dateStr || (entry.start < 24 && entry.end > 0));
+      const shown = entries.filter((entry) => entry.day === dateStr || (entry.start < 24 && entry.end > 0));
       const lanes = assignLanes(shown);
-      return { key: d.chatId, driver: d.name, vehicle: d.vehicle, count: own.filter((b) => b.tourDate === dateStr).length + shown.filter((entry) => entry.date !== dateStr).length, all: entries, entries: shown, lanes, laneCount: Math.max(1, ...lanes.map((lane) => lane + 1)) };
+      return { key: d.chatId, driver: d.name, vehicle: d.vehicle, count: own.filter((b) => b.day === dateStr).length + shown.filter((entry) => entry.day !== dateStr).length, all: entries, entries: shown, lanes, laneCount: Math.max(1, ...lanes.map((lane) => lane + 1)) };
     });
     return { rows, toCheck };
-  }, [drivers, bookings, driversLoaded, driversError, dateStr, prevDate, nextDate]);
+  }, [drivers, allDrivers, bookings, driversLoaded, driversError, dateStr, prevDate, nextDate, now]);
 
   const allEntries = useMemo(() => rows.flatMap((row) => row.entries), [rows]);
   const conflicts = useMemo(() => detectConflicts(rows.flatMap((row) => row.all)), [rows]);
@@ -297,11 +331,11 @@ export default function DispatchTimeline() {
                     key={entry.id}
                     onClick={() => setSelectedId(entry.id === selectedId ? null : entry.id)}
                     aria-pressed={entry.id === selectedId}
-                    className={`absolute flex h-11 items-center gap-1 overflow-hidden rounded-md px-2 text-left text-xs font-medium text-white ${hasConflict ? 'bg-rose-700' : 'bg-emerald-700'} ${entry.id === selectedId ? 'ring-2 ring-white' : ''}`}
+                    className={`absolute flex h-11 items-center gap-1 overflow-hidden rounded-md px-2 text-left text-xs font-medium text-white ${hasConflict ? 'bg-rose-700' : entry.open ? 'border border-dashed border-amber-200 bg-amber-900' : 'bg-emerald-700'} ${entry.id === selectedId ? 'ring-2 ring-white' : ''}`}
                     style={{ left: `min(${position(entry.start)}%, calc(100% - 88px))`, width: `${position(entry.end) - position(entry.start)}%`, minWidth: '88px', top: `${lanes[index] * 48 + 6}px` }}
                   >
                     {hasConflict && <AlertTriangle className="h-3 w-3 shrink-0" aria-label="시간 겹침" />}
-                    <span className="line-clamp-2 leading-4">{entry.tourName}</span>
+                    <span className="line-clamp-2 leading-4">{entry.open ? `${entry.open} · ` : ''}{entry.tourName}</span>
                   </button>
                 );
               })}
@@ -315,11 +349,12 @@ export default function DispatchTimeline() {
           <p className="font-bold text-white">{selected.tourName}</p>
           <p>{selected.timeText}</p>
           <p>{selected.customer} {selected.pax}명 · {selected.vehicle}</p>
+          {selected.open && <p className="font-semibold text-amber-200">{selected.open}</p>}
           {conflicts.has(selected.id) && <p className="font-semibold text-rose-200">{conflictText(conflicts.get(selected.id)?.[0], selected)}</p>}
           <Link to={`/admin/calendar?date=${selected.date}`} className="inline-flex min-h-[44px] items-center font-semibold text-violet-200">캘린더에서 열기</Link>
         </div>
       ) : allEntries.length > 0 ? (
-        <p className="text-[13px] text-slate-400">막대를 누르면 손님과 시각이 보입니다.</p>
+        <p className="text-[13px] text-slate-400">막대를 누르면 손님과 시각이 보입니다. 초록은 배차가 끝난 예약, 점선은 아직인 예약입니다.</p>
       ) : null}
     </div>
   );

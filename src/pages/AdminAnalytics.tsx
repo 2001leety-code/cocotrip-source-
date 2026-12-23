@@ -8,7 +8,7 @@ import { CONCERT_VAN_NAMES } from '@/lib/concertVanAdmin';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { readConfirmed } from '@/lib/watchFresh';
-import { bookingState } from '../../api/_shared/booking-state.js';
+import { bookingState, keptAmount } from '../../api/_shared/booking-state.js';
 
 // 원화는 **참고 환산** — 매출 화면과 같은 값(/api/admin-sales 응답 최상위 exchangeRate)만 쓴다(2026-10-23, PR-4).
 //   이전엔 src/lib/exchange-rate.ts 의 USD_TO_KRW(= pricing_spec policy_krw_per_usd || 1350, 고정)를 써서
@@ -102,7 +102,7 @@ const CATEGORY_COLORS: Record<string, string> = {
 };
 
 /** 취소·환불된 예약과 돈을 받은 적이 없는 예약은 매출과 건수에서 뺀다. 달력에서만 취소한 예약은 돈이 그대로라 센다. */
-const isExcluded = (b: BookingDoc): boolean => { const { status, check, unpaid } = bookingState(b); return unpaid || (status === 'cancelled' && !check); };
+const isExcluded = (b: BookingDoc): boolean => bookingState(b).sale !== 'count';
 
 function formatTrend(curr: number, prev: number): { trend: string; isUp: boolean } {
   if (prev === 0) {
@@ -171,7 +171,7 @@ export default function AdminAnalytics() {
     const thisMonth = validBookings.filter((b) => (b.tourDate || '').startsWith(thisYM));
     const prevMonth = validBookings.filter((b) => (b.tourDate || '').startsWith(prevYM));
 
-    const sumUSD = (arr: BookingDoc[]) => arr.reduce((s, b) => s + parseFloat(String(b.amountUSD || 0)), 0);
+    const sumUSD = (arr: BookingDoc[]) => arr.reduce((s, b) => s + keptAmount(b).usd, 0);
 
     const thisRevUSD = sumUSD(thisMonth);
     const prevRevUSD = sumUSD(prevMonth);
@@ -267,7 +267,7 @@ export default function AdminAnalytics() {
     const bucket = monthlyTrend.find((x) => x.ymKey === ym);
     if (bucket) {
       bucket.count++;
-      bucket.revenueUSD += parseFloat(String(b.amountUSD || 0));
+      bucket.revenueUSD += keptAmount(b).usd;
     }
   });
 
