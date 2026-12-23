@@ -17,8 +17,9 @@ for (const width of [390, 1280]) {
         if (!['localhost', '127.0.0.1'].includes(url.hostname) || url.pathname.startsWith('/api/')) return route.abort();
         return route.continue();
       });
-      await page.addInitScript((lang) => localStorage.setItem('cocotrip_lang', lang), language);
+      await page.addInitScript((lang) => { localStorage.setItem('cocotrip_lang', lang); localStorage.setItem('cocotrip_admin_lang', lang); }, language);
       await page.goto('/admin/preview-ai-center');
+      await page.locator('#ops-system > summary').click();
       await expect(page.locator('#ops-automation').getByText(acknowledgmentTitles[language], { exact: true })).toBeVisible();
       const panel = page.getByTestId('channel-readiness');
       const toggle = panel.locator('summary');
