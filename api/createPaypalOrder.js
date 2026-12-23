@@ -13,6 +13,7 @@ import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { isPastCutoff, getCutoffHours } from './_shared/booking-cutoff.js';
 import { MEETING_POINT_TIME } from './_shared/booking-details.js';
 import { checkSharedTourDate, isSharedTourProduct } from './_shared/shared-tour.js';
+import { isClosedDay } from './_shared/closed-days.js';
 import { checkAiPlannerCouponPolicy, isAiPlannerProduct } from './_shared/ai-planner-policy.js';
 import { checkPlannerOrderInput, normalizePrepayInput, loadPrepayFoodIndex, prepaySnapshotFields, isPrepayCheckedProduct } from './_shared/prepay-coverage.js';
 import { acquireSlotLock, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
@@ -316,6 +317,12 @@ export default async function handler(req, res) {
         res.writeHead(400, JSON_CORS);
         return res.end(JSON.stringify(_err(`Invalid date/time: ${cutoffErr.message}`, 'INVALID_DATE')));
       }
+    }
+    // 핵심 코스가 쉬는 날(DMZ 월요일·평일 공휴일 등)은 팔지 않는다 — 화면과 같은 표(closed-days.js).
+    if (isClosedDay(productType, dateStart) || isClosedDay(productType, body.bookingDate)) {
+      console.warn('[createPaypalOrder] closed day refused:', { productType, dateStart });
+      res.writeHead(410, JSON_CORS);
+      return res.end(JSON.stringify(_err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE')));
     }
     // 같이 타는 투어: 이틀이 안 남은 날은 이미 3명이 확정된 날이거나 한 팀이 3명 이상일 때만(운영자 2026-12-23). 주문을 만들기 전 = 돈이 안 움직인 때.
     const sharedTour = await checkSharedTourDate({ getDb: () => initAdminDb('createPaypalOrder-shared-tour'), productType, date: dateStart, passengers });

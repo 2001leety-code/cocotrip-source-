@@ -15,6 +15,7 @@ import { featureEnabled } from './_shared/feature-flag.js';
 import { getRuntimeFlags } from './_shared/runtime-flags.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { checkSharedTourDate } from './_shared/shared-tour.js';
+import { isClosedDay } from './_shared/closed-days.js';
 import { computeCartTotalKrw, resolveLineItemKrw } from './_shared/resolve-line-item.js';
 import { acquireSlotLock, releaseSlotLock, readSlotFields, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
@@ -113,6 +114,12 @@ export default async function handler(req, res) {
           : `결제 불가 상품: ${computed.productType || '(unknown)'}`;
       res.writeHead(400, JSON_CORS);
       return res.end(JSON.stringify(_err(msg, computed.code)));
+    }
+    // 핵심 코스가 쉬는 날은 팔지 않는다 — 단건(createPaypalOrder)과 같은 표.
+    const closedIndex = computed.lines.findIndex((l) => isClosedDay(l.productType, l.booking.dateStart) || isClosedDay(l.productType, l.booking.bookingDate));
+    if (closedIndex >= 0) {
+      res.writeHead(410, JSON_CORS);
+      return res.end(JSON.stringify({ ..._err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE'), itemIndex: closedIndex }));
     }
 
     // 같이 타는 투어: 이틀이 안 남은 날은 이미 3명이 확정된 날이거나 한 팀이 3명 이상일 때만 — 단건 createPaypalOrder 와 같은 검사(운영자 2026-12-23).
