@@ -1310,9 +1310,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
             </div>
           </div>
           
-          {/* 2026-12-23: 차터 예약 = AI 플랜 무료 이용권. 대상 상품이 아니면 아무것도 그리지 않는다. */}
+          {/* 2026-12-23: 차터 예약 = AI 플랜 무료 이용권. 대상 상품이 아니거나, 결제한 뒤 계정이 한 번이라도 바뀌면 그리지 않는다(위 금액·번호와 같은 규칙, 메일에 같은 안내가 있다). */}
           <div className="px-6 pb-4 empty:hidden">
-            <CharterPlanPerkDone productTypes={[successData.productType || '']} language={lang} guest={!authUser} onNavigate={closeSuccess} />
+            <CharterPlanPerkDone productTypes={details ? [successData.productType || ''] : []} language={lang} guest={!authUser} onNavigate={closeSuccess} />
           </div>
 
           {/* 게스트 → 회원 전환 넛지 (2026-08-19) — 로그인 사용자에겐 렌더 안 함(!authUser 가드).

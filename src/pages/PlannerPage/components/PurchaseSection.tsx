@@ -28,6 +28,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { blockCouponForMissingEmail } from '@/lib/connectEmail';
 import { signInWithGoogle, getRequestedAiCoupon } from '@/lib/firebase';
 import type { AiCouponPresentation, RequestedAiCouponResult } from '@/lib/aiCouponPresentation';
+import { useCharterPlanPerk } from '@/hooks/useCharterPlanPerk';
 import { CHARTER_PLAN_PERK_PATH, charterPlanPerkCopy } from '../../../../api/_shared/charter-plan-perk-policy.js';
 import { isGuestAnonEnabled } from '@/lib/guestReader';
 import { AI_PLANNER_FULL_USD, AI_PLANNER_ORIGINAL_USD, AI_PLANNER_REFERENCE_KRW, formatAiPlannerUsd, formatAiPlannerApproxKrw, fillPrice } from '@/lib/aiPlannerPrice';
@@ -90,7 +91,7 @@ export function PurchaseSection({
   const [signingIn, setSigningIn] = useState(false);
   const [isSending, setIsSending] = useState(false); // 진행 버튼 더블클릭 방지 — 0원 결제 1회 보장(결제 적대검증 1🟡). 3초 후 자동 해제(에러 시 재시도 허용).
   const sendingRef = useRef(false);
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const couponParam = searchParams.get('coupon'); // Empty ?coupon= is an explicit, invalid request, not "none".
   const uid = user?.uid || null;
   const inputKey = submittedInputKey(lastValues.current);
@@ -145,6 +146,15 @@ export function PurchaseSection({
           ? couponSlot.result : { state: 'loading' };
   const aiCoupon = couponState.state === 'available' ? couponState.coupon : null;
   const couponBlocked = couponState.state !== 'none' && couponState.state !== 'available';
+  // 2026-12-23: 차터 예약으로 받은 무료 이용권이 있는 회원에게는 결제 버튼보다 먼저 보여 준다. 누르면 기존 ?coupon= 확인 흐름을 탄다.
+  const perkCopy = charterPlanPerkCopy(language);
+  const charterPerk = useCharterPlanPerk(couponParam === null && !revisionMode && !authLoading && uid ? uid : '');
+  const charterPass = charterPerk.passes.find((pass) => pass.maxDays >= days);
+  const applyCharterPass = (code: string) => setSearchParams((prev) => {
+    const next = new URLSearchParams(prev);
+    next.set('coupon', code);
+    return next;
+  }, { replace: true });
   const scopeIsCurrent = () => {
     const latest = latestScope.current;
     return !!latest && latest.identity === previousScope && !latest.authLoading && latest.uid === uid && latest.code === couponParam
@@ -211,6 +221,13 @@ export function PurchaseSection({
     <section className="ec-panel customer-planner-purchase">
       {/* 가격 표시 — 값은 전부 lib/aiPlannerPrice SSOT 에서 온다(하드코딩 금지).
           AI 플래너는 쿠폰 미적용 정책(디지털 상품) — 모든 사용자 동일 가격. */}
+      {/* 무료 쿠폰이 확인되면 유료 가격·할인 문구 대신 낼 돈이 없다는 것만 보인다. */}
+      {user && aiCoupon ? (
+        <div className="border-b border-ec-line pb-5 customer-purchase-price" data-testid="purchase-free">
+          <span className="ec-figure text-[clamp(38px,5vw,56px)] leading-none">{formatAiPlannerUsd(0)}</span>
+          <p className="mt-2 text-[14px] font-semibold text-ec-ink">{perkCopy.covered}</p>
+        </div>
+      ) : (
       <div className="border-b border-ec-line pb-5 customer-purchase-price">
         <p className="ec-body-sm text-ec-ink-3">
           <span className="line-through">{formatAiPlannerUsd(AI_PLANNER_ORIGINAL_USD)}</span>
@@ -236,6 +253,7 @@ export function PurchaseSection({
           {(p as { valueBannerSub?: string }).valueBannerSub || '1 purchase + 2 Free Revisions = 3 completely different versions'}
         </p>
       </div>
+      )}
 
       <h3 className="ec-h3 mt-5 customer-purchase-title">{p.fullPlanTitle}</h3>
       <p className="ec-body-sm ec-measure mt-2 text-ec-ink-3">{p.fullPlanDesc}</p>
@@ -371,6 +389,18 @@ export function PurchaseSection({
                 </button>
               </div>
             )}
+            {/* 2026-12-23: 차터를 예약한 손님은 돈을 내기 전에 무료 이용권이 있다는 것을 알아야 한다. */}
+            {couponParam === null && !revisionMode && (charterPass ? (
+              <div className="ec-panel-quiet space-y-2">
+                <p className="text-[14px] font-semibold text-ec-ink">{perkCopy.passReady}</p>
+                <button type="button" onClick={() => applyCharterPass(charterPass.code)} disabled={isGeneratingPlan}
+                  className="ec-btn ec-btn-primary w-full">{perkCopy.passUse}</button>
+              </div>
+            ) : (
+              <p className="ec-body-sm text-ec-ink-2">
+                <Link to={CHARTER_PLAN_PERK_PATH} className="underline underline-offset-4">{perkCopy.planner}</Link>
+              </p>
+            ))}
             {/* 쿠폰함 경유 흐름 (2026-06-28): 큰 "무료 쿠폰으로 받기" 버튼 제거.
                 ?coupon=CODE 가 검증된 AI 무료쿠폰과 일치 → "적용됨 · 0원" 안내 + 진행 버튼.
                 결제(0원) 로직은 기존 onPaymentSuccess('', code) 그대로 (트리거만 이동). */}
@@ -429,13 +459,6 @@ export function PurchaseSection({
                 aiCheckoutBlockedMessage={p.aiIssuanceCheckoutBlocked}
                 userEmail={userEmail}
               />
-            )}
-
-            {/* 2026-12-23: 차터를 예약한 손님은 돈을 내기 전에 무료 이용권이 있다는 것을 알아야 한다. */}
-            {couponParam === null && !revisionMode && (
-              <p className="ec-body-sm text-ec-ink-2">
-                <Link to={CHARTER_PLAN_PERK_PATH} className="underline underline-offset-4">{charterPlanPerkCopy(language).planner}</Link>
-              </p>
             )}
 
             {/* AI 플랜은 디지털 상품(즉시 다운로드)이라 환불 불가 — 소비자 사전 고지. */}

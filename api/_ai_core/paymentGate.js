@@ -94,13 +94,14 @@ async function consumeAiPlanCoupon(adminDb, uid, code, durationDays, body, coupo
     return reject(403, 'COUPON_REVOKED', 'Coupon revoked', '환불로 회수된 쿠폰입니다.');
   }
   if (coupon.source === CHARTER_PLAN_PERK_SOURCE && charterPlanPerkBookingState(sourceBooking) !== 'live') {
-    return reject(403, 'COUPON_REVOKED', 'Charter booking for this pass is not active', '차터 예약이 취소·환불되어 쓸 수 없는 이용권입니다.');
+    return reject(403, 'COUPON_REVOKED', 'Charter booking for this pass is not active', '이 이용권을 준 차터 예약이 취소·환불되었거나 처리 중이라 지금은 쓸 수 없습니다.');
   }
   if (coupon.expiresAt && coupon.expiresAt < nowMs) {
     return reject(403, 'COUPON_EXPIRED', 'Coupon expired', '만료된 쿠폰입니다.');
   }
   const maxDays = coupon.maxDays || 3;
-  if (durationDays > maxDays) {
+  // 숫자가 아닌 일수도 여기서 막는다(비교가 언제나 거짓이라 상한을 지나가던 틈).
+  if (!(Number(durationDays) <= maxDays)) {
     return reject(400, 'COUPON_DAYS_EXCEEDED', `Free coupon covers up to ${maxDays} days`,
       `무료 쿠폰은 최대 ${maxDays}일 일정까지 사용 가능합니다 (현재 ${durationDays}일).`);
   }

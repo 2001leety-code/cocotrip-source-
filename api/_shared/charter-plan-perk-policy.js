@@ -19,38 +19,62 @@ const COPY = {
   en: {
     offer: 'This booking includes one free AI travel plan of up to 5 days. After you book, open My Page > Coupons to use it.',
     title: 'Your free AI travel plan',
-    how: 'Sign in with the email you used for this booking, then open My Page > Coupons.',
+    how: 'If you booked while signed in, use the same account. If not, sign in with the email of the PayPal account that paid (for a QR transfer, the email entered for the booking). Then open My Page > Coupons.',
     terms: 'One plan of up to 5 days per charter booking, valid for 1 year. If the booking is cancelled or refunded, an unused pass is cancelled too. Extra AI suggestions and route optimization are not included.',
     cta: 'Get my free plan',
     planner: 'Booked a charter with us? One plan of up to 5 days is free. Open My Page > Coupons.',
-    wallet: 'Booked a charter? One free AI plan of up to 5 days per booking appears here. If you do not see it, sign in with the email you used for the booking or message us on WhatsApp.',
+    wallet: 'Booked a charter? One free AI plan of up to 5 days per booking appears here. QR transfers appear after we confirm the deposit. If you do not see it, sign in with the account you booked with or the email of the PayPal account that paid, or message us on WhatsApp.',
+    passReady: 'You have a free AI plan of up to 5 days from your charter booking.',
+    passUse: 'Use my free plan',
+    covered: 'Your free coupon covers this plan. No payment is needed.',
+    checking: 'Checking your charter bookings for a free plan.',
+    failed: 'We could not check your charter bookings.',
+    retry: 'Check again',
   },
   ko: {
     offer: '이 예약에는 최대 5일 일정의 AI 여행 플랜 1회 무료 이용권이 포함됩니다. 예약 후 마이페이지 > 쿠폰에서 사용하세요.',
     title: 'AI 여행 플랜 무료 이용권',
-    how: '예약할 때 쓴 이메일로 로그인한 뒤 마이페이지 > 쿠폰을 열어 주세요.',
+    how: '로그인하고 예약하셨다면 같은 계정으로, 아니라면 결제한 PayPal 계정의 이메일로 로그인해 주세요(QR 송금은 예약할 때 적은 이메일). 그다음 마이페이지 > 쿠폰을 열어 주세요.',
     terms: '차터 예약 1건마다 최대 5일 일정 1회, 1년 동안 사용할 수 있습니다. 예약이 취소되거나 환불되면 쓰지 않은 이용권도 취소됩니다. AI 추가 추천과 동선 최적화는 포함되지 않습니다.',
     cta: '무료 플랜 받기',
     planner: '차터를 예약하셨나요? 최대 5일 일정 1회가 무료입니다. 마이페이지 > 쿠폰을 확인하세요.',
-    wallet: '차터를 예약하셨나요? 예약 1건마다 최대 5일 AI 플랜 무료 이용권이 여기에 들어옵니다. 보이지 않으면 예약할 때 쓴 이메일로 로그인하거나 WhatsApp으로 문의해 주세요.',
+    wallet: '차터를 예약하셨나요? 예약 1건마다 최대 5일 AI 플랜 무료 이용권이 여기에 들어옵니다. QR 송금은 입금 확인 뒤에 들어옵니다. 보이지 않으면 예약한 계정이나 결제한 PayPal 계정의 이메일로 로그인하거나 WhatsApp으로 문의해 주세요.',
+    passReady: '차터 예약으로 받은 최대 5일 AI 플랜 무료 이용권이 있습니다.',
+    passUse: '무료 이용권 사용하기',
+    covered: '무료 쿠폰이 적용되어 결제할 금액이 없습니다.',
+    checking: '차터 예약에 딸린 무료 이용권을 확인하고 있습니다.',
+    failed: '차터 예약을 확인하지 못했습니다.',
+    retry: '다시 확인',
   },
   ja: {
     offer: 'このご予約には、最大5日間のAI旅行プラン1回分の無料利用券が含まれます。ご予約後、マイページ > クーポンからご利用ください。',
     title: 'AI旅行プランの無料利用券',
-    how: 'ご予約時のメールアドレスでログインし、マイページ > クーポンを開いてください。',
+    how: 'ログインしてご予約された場合は同じアカウントで、それ以外の場合はお支払いに使用したPayPalアカウントのメールアドレスでログインしてください（QR送金の場合はご予約時に入力したメールアドレス）。その後、マイページ > クーポンを開いてください。',
     terms: 'チャーターのご予約1件につき最大5日間のプラン1回分、有効期間は1年です。ご予約がキャンセルまたは返金された場合、未使用の利用券も無効になります。AIの追加提案とルート最適化は含まれません。',
     cta: '無料プランを受け取る',
     planner: 'チャーターをご予約済みですか？最大5日間のプラン1回分が無料です。マイページ > クーポンをご確認ください。',
-    wallet: 'チャーターをご予約済みですか？ご予約1件につき最大5日間のAIプラン無料利用券がここに届きます。表示されない場合は、ご予約時のメールアドレスでログインするか、WhatsAppでお問い合わせください。',
+    wallet: 'チャーターをご予約済みですか？ご予約1件につき最大5日間のAIプラン無料利用券がここに届きます。QR送金の場合は入金確認後に届きます。表示されない場合は、ご予約時のアカウント、またはお支払いに使用したPayPalアカウントのメールアドレスでログインするか、WhatsAppでお問い合わせください。',
+    passReady: 'チャーターのご予約で受け取った、最大5日間のAIプラン無料利用券があります。',
+    passUse: '無料利用券を使う',
+    covered: '無料クーポンが適用され、お支払いは不要です。',
+    checking: 'チャーターのご予約に付く無料利用券を確認しています。',
+    failed: 'チャーターのご予約を確認できませんでした。',
+    retry: 'もう一度確認',
   },
   zh: {
     offer: '本次预订包含一次最多5天的免费AI旅行计划。预订后请在“我的页面 > 优惠券”中使用。',
     title: '您的免费AI旅行计划',
-    how: '请使用预订时的邮箱登录，然后打开“我的页面 > 优惠券”。',
+    how: '如果您登录后预订，请使用同一账号；否则请使用付款PayPal账户的邮箱登录（QR转账请使用预订时填写的邮箱）。然后打开“我的页面 > 优惠券”。',
     terms: '每个包车预订可获得一次最多5天的计划，有效期1年。如预订被取消或退款，未使用的使用券也会一并失效。不包含额外的AI推荐和路线优化。',
     cta: '领取免费计划',
     planner: '已预订包车？可免费获得一次最多5天的计划。请查看“我的页面 > 优惠券”。',
-    wallet: '已预订包车？每个预订可获得一次最多5天的免费AI计划，会显示在这里。如未显示，请使用预订时的邮箱登录，或通过WhatsApp联系我们。',
+    wallet: '已预订包车？每个预订可获得一次最多5天的免费AI计划，会显示在这里。QR转账将在确认到账后显示。如未显示，请使用预订时的账号或付款PayPal账户的邮箱登录，或通过WhatsApp联系我们。',
+    passReady: '您有一张来自包车预订的免费AI计划使用券，最多5天。',
+    passUse: '使用免费计划',
+    covered: '已使用免费优惠券，无需付款。',
+    checking: '正在确认包车预订附带的免费计划。',
+    failed: '无法确认您的包车预订。',
+    retry: '重新确认',
   },
 };
 
@@ -63,7 +87,7 @@ export function charterPlanPerkCopy(language) {
 const LIVE = new Set(['CONFIRMED', 'COMPLETED', 'MODIFIED', 'PARTIALLY_REFUNDED']);
 const ENDED = new Set(['CANCELED', 'CANCELLED', 'REFUNDED']);
 
-/** 예약 상태 → 이용권을 써도 되나. 'unsure'(취소 처리 중·환불 확인 중) = 지금은 못 쓰지만 회수하지도 않는다. */
+/** 예약 상태 → 이용권을 써도 되나. 'unsure'(취소 처리 중·환불 확인 중) = 지금은 못 쓴다. 예약이 다시 확정되면 되살아난다. */
 export function charterPlanPerkBookingState(booking) {
   if (!booking) return 'ended';
   if (booking.canceledAt || ENDED.has(booking.status)) return 'ended';

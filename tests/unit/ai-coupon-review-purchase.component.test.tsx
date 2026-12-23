@@ -24,6 +24,7 @@ vi.mock('@/components/PayPalBookingButton', () => ({ PayPalBookingButton: (props
 } }));
 import { PurchaseSection } from '../../src/pages/PlannerPage/components/PurchaseSection';
 import { translations } from '../../src/i18n';
+import { charterPlanPerkCopy } from '../../api/_shared/charter-plan-perk-policy.js';
 
 const available = (code = 'NORMAL'): RequestedAiCouponResult => ({ state: 'available', coupon: { code, maxDays: 3, expiresAt: Date.UTC(2099, 0, 1) } });
 let go: ReturnType<typeof useNavigate>;
@@ -55,6 +56,39 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('No network allowed'))));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+// 2026-12-23: 차터 예약 이용권이 있는 회원은 결제 버튼보다 먼저 무료 길을 본다. 쿠폰이 확인되면 유료 가격·할인 문구가 사라진다.
+describe('charter booking pass on the purchase screen', () => {
+  const copy = charterPlanPerkCopy('en');
+  const perkAnswer = (body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })));
+  const pass = { code: 'CHARTER-A', maxDays: 5, expiresAt: Date.UTC(2099, 0, 1) };
+  it('offers the pass before paying, then shows $0 instead of the paid price and discount', async () => {
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [pass] });
+    fake.lookup.mockResolvedValue({ state: 'available', coupon: pass });
+    const { props } = setup('/planner');
+    expect(screen.getByText(/50% OFF/)).toBeVisible();
+    fireEvent.click(await screen.findByRole('button', { name: copy.passUse }));
+    expect(await screen.findByText(translations.en.planner.aiCouponApplied)).toBeVisible();
+    expect(fake.lookup).toHaveBeenCalledWith('owner-a', 'CHARTER-A', 3);
+    expect(screen.getByTestId('purchase-free')).toHaveTextContent('$0.00');
+    expect(screen.queryByText(/50% OFF/)).toBeNull();
+    expect(screen.queryByTestId('paypal-provider')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: translations.en.planner.aiCouponProceed }));
+    expect(props.onPaymentSuccess).toHaveBeenCalledWith('', 'CHARTER-A');
+  });
+  it.each([
+    ['a trip longer than the pass', { ok: true, uid: 'owner-a', passes: [{ ...pass, maxDays: 2 }] }],
+    ['another member', { ok: true, uid: 'someone-else', passes: [pass] }],
+    ['a failed check', { ok: false }],
+  ])('keeps the paid path and the My Page hint for %s', async (_name, body) => {
+    perkAnswer(body);
+    setup('/planner');
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole('link', { name: copy.planner })).toHaveAttribute('href', '/mypage?tab=coupons');
+    expect(screen.queryByRole('button', { name: copy.passUse })).toBeNull();
+    expect(screen.getByTestId('paypal-provider')).toBeVisible();
+  });
+});
 
 describe('explicit requested-coupon UI boundary', () => {
   it.each(['ko', 'en', 'ja', 'zh'] as const)('renders review/support/recheck in %s without any checkout provider', async language => {

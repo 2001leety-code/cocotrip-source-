@@ -43,7 +43,7 @@ import { blockCouponForMissingEmail } from '@/lib/connectEmail';
 import { wttrLangParam, pickWeatherDesc, pickWeatherIcon } from '@/lib/weatherDesc';
 import { describePointLog } from '@/lib/pointLogText';
 import { fillPrice } from '@/lib/aiPlannerPrice';
-import { syncCharterPlanPerks } from '@/lib/charterPlanPerk';
+import { useCharterPlanPerk } from '@/hooks/useCharterPlanPerk';
 import { charterPlanPerkCopy } from '../../api/_shared/charter-plan-perk-policy.js';
 
 const TIER_EMOJI: Record<TierType, string> = {
@@ -204,10 +204,14 @@ export default function MyPage() {
     const q = searchParams.get('tab') as Tab | null;
     return q && VALID_TABS.includes(q) ? q : 'overview';
   })();
+  // 2026-12-23: 내 차터 예약에 딸린 AI 플래너 무료 이용권을 쿠폰함에 넣는다(예약마다 한 번, 서버가 판단).
+  const charterPerk = useCharterPlanPerk(fixture ? '' : user?.uid || '');
+  const charterPerkCopy = charterPlanPerkCopy(languageKey);
   const [tab, setTabState] = useState<Tab>(initialTab);
   // 탭 변경 시 URL ?tab= 동기화 (브라우저 뒤로가기/공유 가능)
   const setTab = (next: Tab) => {
     setTabState(next);
+    if (next === 'coupons') charterPerk.refresh(); // 다른 기기 결제·늦은 입금 확인·방금 한 취소까지 다시 본다
     const sp = new URLSearchParams(searchParams);
     if (next === 'overview') sp.delete('tab'); else sp.set('tab', next);
     setSearchParams(sp, { replace: true });
@@ -226,10 +230,6 @@ export default function MyPage() {
   const [nextTrip, setNextTrip] = useState<{ title: string; dday: number; date: string } | null>(null);
   const [recentPlans, setRecentPlans] = useState<{ id: string; title: string; date: string; cover?: string }[]>([]);
   const [weather, setWeather] = useState<{ temp: string; desc: string; icon: string; city: string } | null>(null);
-
-  // 2026-12-23: 내 차터 예약에 딸린 AI 플래너 무료 이용권을 쿠폰함에 넣는다(예약마다 한 번, 서버가 판단).
-  const perkUid = fixture ? '' : user?.uid || '';
-  useEffect(() => { if (perkUid) void syncCharterPlanPerks(); }, [perkUid]);
 
   useEffect(() => {
     if (fixture || !user) return;
@@ -677,7 +677,17 @@ export default function MyPage() {
               </p>
             </div>
 
-            <p className="mypage-editorial-redeem-note">{charterPlanPerkCopy(languageKey).wallet}</p>
+            <div>
+              <p className="mypage-editorial-redeem-note">{charterPerkCopy.wallet}</p>
+              <p role="status" className="mypage-editorial-redeem-note">
+                {charterPerk.state === 'checking' ? charterPerkCopy.checking : charterPerk.state === 'failed' ? charterPerkCopy.failed : ''}
+              </p>
+              {charterPerk.state === 'failed' && (
+                <button type="button" onClick={charterPerk.refresh} className="min-h-[44px] text-[14px] font-semibold text-ec-ink underline underline-offset-4">
+                  {charterPerkCopy.retry}
+                </button>
+              )}
+            </div>
 
             {/* Keep unresolved legacy restores visible, independently of the three wallet filters. */}
             {reviewCoupons.length > 0 && (
@@ -776,7 +786,9 @@ export default function MyPage() {
                 {c.isUsed && <span className="mypage-editorial-coupon-used">{mp.walletUsed || 'Used'}</span>}
                 {/* AI 무료쿠폰(ai-plan)은 쿠폰함 경유로 사용 (2026-06-28): "사용하기" →
                     /planner?coupon=CODE. PurchaseSection 이 URL 코드를 검증 후 0원 적용. */}
-                {c.productScope === 'ai-plan' && !c.isUsed && c.expiresAt > couponClock && (
+                {/* 차터 이용권은 예약이 살아 있는지 확인하는 동안 누를 수 없다(환불 처리 중인 예약일 수 있다). */}
+                {c.productScope === 'ai-plan' && !c.isUsed && c.expiresAt > couponClock
+                  && !(c.source === 'charter-booking' && charterPerk.state === 'checking') && (
                   <Link
                     to={`/planner?coupon=${encodeURIComponent(c.code)}`}
                     onClick={(e) => {

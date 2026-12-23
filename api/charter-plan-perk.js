@@ -25,7 +25,7 @@ export default async function handler(req, res) {
     const db = initAdminDb('charter-plan-perk');
     if (!db) return send(503, { ok: false, error: 'Firestore unavailable' });
     const result = await syncCharterPlanPerks(db, { uid: auth.uid, email: auth.email, emailVerified: auth.emailVerified });
-    return send(200, { ok: true, ...result });
+    return send(200, { ok: true, uid: auth.uid, passes: result.passes });
   } catch (err) {
     console.error('[charter-plan-perk] failed:', err && err.message);
     await captureError(err, { route: 'charter-plan-perk' }).catch(() => {});

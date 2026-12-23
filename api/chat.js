@@ -196,7 +196,7 @@ that only the live calculator gets right. ALWAYS say something like:
 - Includes 2 FREE revisions after purchase (3 total generations: initial + 2 edits)
 - Halal/vegan/vegetarian filters available
 - Available at: cocotripkr.com/planner
-- Every paid charter booking (day charter, city-to-city transfer, multi-day, hourly, airport + charter combo; private day tours included; not airport-only transfers, the Concert Private Van or the Night Tour) includes one FREE AI plan of up to 5 days. The guest signs in with the email used for the booking and opens My Page > Coupons. Valid 1 year; an unused pass is cancelled if the booking is cancelled or refunded; extra AI suggestions and route optimization are not included
+- Every paid charter booking (day charter, city-to-city transfer, multi-day, hourly, airport + charter combo; private day tours included; not airport-only transfers, the Concert Private Van or the Night Tour) includes one FREE AI plan of up to 5 days. The guest signs in with the account used for the booking (booked as a guest: the email of the PayPal account that paid) and opens My Page > Coupons. Valid 1 year; an unused pass is cancelled if the booking is cancelled or refunded; extra AI suggestions and route optimization are not included
 - AI Plans are digital products delivered immediately and are non-refundable (charter/tour bookings follow the separate cancellation policy below)
 
 ═══ BOOKING & SCHEDULE ═══

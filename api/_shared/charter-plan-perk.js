@@ -15,7 +15,7 @@ import {
   charterPlanPerkBookingState, isCharterPlanPerkProduct,
 } from './charter-plan-perk-policy.js';
 
-const REVOKED_REASON = 'charter-booking-ended';
+const REVOKED_REASON = 'charter-booking-not-active';
 const QUERY_LIMIT = 100;
 const CART_LIMIT = 20;
 const MANUAL_PAID = new Set(['manual_confirmed', 'webhook_confirmed']);
@@ -66,12 +66,25 @@ const cartOrNone = (promise) => promise.catch((e) => {
   return [];
 });
 
+/**
+ * 이 예약이 로그인한 사람 것인가. 로그인해서 낸 예약 = 그 회원만.
+ * 비회원 PayPal 결제 = 실제로 돈을 낸 PayPal 계정의 이메일만 본다. 예약자·화면 이메일은 결제한 사람이 아무 주소나 적을 수 있어 근거가 아니다.
+ * QR 입금 예약에는 PayPal 이메일이 없다 → 확인 메일을 받는, 예약할 때 적은 이메일.
+ */
+function ownsBooking(b, uid, mail) {
+  if (b.uid) return b.uid === uid;
+  if (!mail) return false;
+  const proof = b.paymentVerified === true ? b.payerEmail : b.userEmail;
+  return nonEmpty(proof) && proof.trim().toLowerCase() === mail;
+}
+
 /** 로그인한 사람의 예약. 이메일은 확인된 것만 쓴다(남의 주소로 가입해 가져가지 못하게). */
 async function loadMemberBookings(db, { uid, email, emailVerified }) {
   const bookings = db.collection('bookings');
   const byField = (field, value) => bookings.where(field, '==', value).limit(QUERY_LIMIT).get();
   const mail = emailVerified && email ? email : '';
   const [direct, ownCarts, guestCarts] = await Promise.all([
+    // 예약자 이메일은 찾는 데만 쓴다(PayPal 이 대문자로 준 주소는 payerEmail 조회에 안 걸린다). 주인 판정은 ownsBooking.
     Promise.all([byField('uid', uid), ...(mail ? ['userEmail', 'payerEmail', 'bookerEmail'].map((f) => byField(f, mail)) : [])]),
     cartOrNone(loadOwnedCartBookings(db, uid)),
     mail ? cartOrNone(loadGuestCartBookings(db, mail)) : [],
@@ -80,8 +93,7 @@ async function loadMemberBookings(db, { uid, email, emailVerified }) {
   for (const snap of direct) {
     for (const d of snap.docs) {
       const data = d.data() || {};
-      // 다른 회원이 로그인해서 낸 예약은 이메일이 같아도 그 회원 것이다.
-      if (!isCartChildBooking(data) && (!data.uid || data.uid === uid)) found.set(d.id, data);
+      if (!isCartChildBooking(data) && ownsBooking(data, uid, mail)) found.set(d.id, data);
     }
   }
   for (const { id, data } of [...ownCarts, ...guestCarts]) found.set(id, data);
@@ -109,20 +121,21 @@ function issueForBooking(db, uid, bookingId, nowMs) {
   });
 }
 
-/** 취소·환불된 예약의 안 쓴 이용권을 목록에서 감춘다. 예약이 다시 살아나면 이 함수가 감춘 것만 되돌린다. */
+// source 로 찾지 않는다: firestore.indexes.json 이 coupons.source 를 묶음 조회 전용으로 바꿔 둬 회원 한 명 조회가 막힐 수 있다.
+const issuedPerks = async (db, uid) => (await db.collection('users').doc(uid).collection('coupons').where('productScope', '==', 'ai-plan').get())
+  .docs.filter((d) => (d.data() || {}).source === CHARTER_PLAN_PERK_SOURCE);
+
+/** 지금 쓸 수 없는(취소·환불됨, 처리 중) 예약의 안 쓴 이용권을 목록에서 감춘다. 예약이 다시 살아나면 이 함수가 감춘 것만 되돌린다. */
 async function syncIssuedPerks(db, uid, nowMs) {
-  const coupons = db.collection('users').doc(uid).collection('coupons');
-  // source 로 찾지 않는다: firestore.indexes.json 이 coupons.source 를 묶음 조회 전용으로 바꿔 둬 회원 한 명 조회가 막힐 수 있다.
-  const issued = (await coupons.where('productScope', '==', 'ai-plan').get()).docs.filter((d) => (d.data() || {}).source === CHARTER_PLAN_PERK_SOURCE);
   let revoked = 0;
-  for (const { ref } of issued.filter((d) => (d.data() || {}).isUsed === false)) {
+  for (const { ref } of (await issuedPerks(db, uid)).filter((d) => (d.data() || {}).isUsed === false)) {
     const changed = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const c = snap.exists ? snap.data() || {} : {};
       if (c.isUsed !== false || !nonEmpty(c.sourceOrderID)) return false;
       const booking = await tx.get(db.collection('bookings').doc(c.sourceOrderID));
       const state = charterPlanPerkBookingState(booking.exists ? booking.data() : null);
-      if (state === 'ended' && c.isRevoked !== true) {
+      if (state !== 'live' && c.isRevoked !== true) {
         tx.update(ref, { isRevoked: true, revokedAt: nowMs, revokedReason: REVOKED_REASON });
         return true;
       }
@@ -139,7 +152,7 @@ async function syncIssuedPerks(db, uid, nowMs) {
 /**
  * @param {object} db
  * @param {{uid: string, email: string|null, emailVerified: boolean}} member 토큰에서 확인한 값만.
- * @returns {Promise<{issued: number, revoked: number}>}
+ * @returns {Promise<{issued: number, revoked: number, passes: Array<{code: string, maxDays: number, expiresAt: number}>}>} passes = 지금 쓸 수 있는 이용권
  */
 export async function syncCharterPlanPerks(db, member, nowMs = Date.now()) {
   // 목록 맞추기가 실패해도 새 이용권은 넣는다(취소·환불의 진짜 차단은 쓸 때 paymentGate).
@@ -151,5 +164,8 @@ export async function syncCharterPlanPerks(db, member, nowMs = Date.now()) {
   for (const [id, data] of await loadMemberBookings(db, member)) {
     if (isPerkEligibleBooking(id, data) && await issueForBooking(db, member.uid, id, nowMs)) issued += 1;
   }
-  return { issued, revoked };
+  const passes = (await issuedPerks(db, member.uid)).map((d) => d.data() || {})
+    .filter((c) => c.isUsed === false && c.isRevoked !== true && c.expiresAt > nowMs)
+    .map(({ code, maxDays, expiresAt }) => ({ code, maxDays, expiresAt }));
+  return { issued, revoked, passes };
 }

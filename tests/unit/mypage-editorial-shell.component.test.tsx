@@ -2,7 +2,7 @@
 import React from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Coupon } from '../../src/hooks/useLoyalty';
@@ -195,6 +195,18 @@ describe('/mypage editorial shell', () => {
     expect(screen.queryByText('CHARTER-AIPLAN-B')).toBeNull();
     expect(screen.getByRole('button', { name: 'Available (1)' })).toBeVisible();
     expect(screen.getByText(/One free AI plan of up to 5 days per booking/)).toBeVisible();
+  });
+
+  it('checks again when the coupons tab opens and offers a retry when the check fails', async () => {
+    testState.authFetch.mockResolvedValue({ ok: true, json: async () => ({ ok: true, uid: 'editorial-owner', passes: [] }) });
+    renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'Coupons (0)' }));
+    await waitFor(() => expect(testState.authFetch).toHaveBeenCalledTimes(2));
+    testState.authFetch.mockRejectedValue(new Error('offline'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Coupons (0)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(testState.authFetch).toHaveBeenCalledTimes(4));
   });
 
   it('announces the loyalty fetch as a named loading region', () => {

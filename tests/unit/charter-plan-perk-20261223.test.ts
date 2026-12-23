@@ -66,7 +66,7 @@ describe('받을 수 있는 예약', () => {
 describe('넣기', () => {
   it('회원 예약 → 최대 5일·1년짜리 무료 쿠폰 한 장, 예약에 표시', async () => {
     const db = makeDb({ 'bookings/ORDER1': paid() });
-    expect(await syncCharterPlanPerks(db, member, NOW)).toEqual({ issued: 1, revoked: 0 });
+    expect(await syncCharterPlanPerks(db, member, NOW)).toMatchObject({ issued: 1, revoked: 0, passes: [{ maxDays: 5, expiresAt: NOW + CHARTER_PLAN_PERK_VALID_MS }] });
     expect(couponsOf(db)).toEqual([expect.objectContaining({
       type: 'free', value: 100, productScope: 'ai-plan', maxDays: 5, isUsed: false, expiresAt: NOW + CHARTER_PLAN_PERK_VALID_MS,
       source: 'charter-booking', sourceOrderID: 'ORDER1', code: expect.stringMatching(/^CHARTER-AIPLAN-[A-Z2-9]{8}$/),
@@ -79,21 +79,33 @@ describe('넣기', () => {
     await syncCharterPlanPerks(db, member, NOW + 1);
     expect(couponsOf(db).map((c) => c.sourceOrderID).sort()).toEqual(['ORDER1', 'ORDER2']);
   });
-  it.each([['payerEmail'], ['bookerEmail'], ['userEmail']])('비회원 결제 → 같은 이메일(%s)로 로그인하면 받는다', async (field) => {
-    const db = makeDb({ 'bookings/ORDER1': paid({ uid: null, userEmail: '', [field]: EMAIL }) });
+  it('비회원 PayPal 결제 → 결제한 PayPal 이메일로 로그인하면 받는다(대문자로 온 주소는 예약자 이메일로 찾아 다시 대조)', async () => {
+    const lower = makeDb({ 'bookings/ORDER1': paid({ uid: null, userEmail: '', payerEmail: EMAIL }) });
+    expect((await syncCharterPlanPerks(lower, member, NOW)).issued).toBe(1);
+    const upper = makeDb({ 'bookings/ORDER1': paid({ uid: null, userEmail: '', payerEmail: 'Guest@Example.test', bookerEmail: EMAIL }) });
+    expect((await syncCharterPlanPerks(upper, member, NOW)).issued).toBe(1);
+  });
+  it('남이 예약자·화면 이메일 칸에 내 주소를 적은 비회원 결제로는 못 받고, 돈을 낸 사람이 받는다', async () => {
+    const db = makeDb({ 'bookings/ORDER1': paid({ uid: null, userEmail: EMAIL, bookerEmail: EMAIL, payerEmail: 'payer@example.test' }) });
+    expect(await syncCharterPlanPerks(db, member, NOW)).toEqual({ issued: 0, revoked: 0, passes: [] });
+    expect(couponsOf(db)).toEqual([]);
+    expect((await syncCharterPlanPerks(db, { uid: 'payer', email: 'payer@example.test', emailVerified: true }, NOW)).issued).toBe(1);
+  });
+  it('QR 입금 예약(PayPal 이메일 없음) → 예약할 때 적은 이메일', async () => {
+    const db = makeDb({ 'bookings/QR1': { ...paid({ uid: undefined, paymentStatus: 'manual_confirmed' }), paymentVerified: undefined } });
     expect((await syncCharterPlanPerks(db, member, NOW)).issued).toBe(1);
   });
   it('확인되지 않은 이메일·다른 회원의 예약으로는 못 받는다', async () => {
-    const guest = makeDb({ 'bookings/ORDER1': paid({ uid: null }) });
+    const guest = makeDb({ 'bookings/ORDER1': paid({ uid: null, payerEmail: EMAIL }) });
     expect((await syncCharterPlanPerks(guest, { ...member, emailVerified: false }, NOW)).issued).toBe(0);
     const other = makeDb({ 'bookings/ORDER1': paid({ uid: 'member-b' }) });
     expect((await syncCharterPlanPerks(other, member, NOW)).issued).toBe(0);
   });
-  it('두 계정이 같은 비회원 예약을 동시에 찾아도 한 장', async () => {
-    const db = makeDb({ 'bookings/ORDER1': paid({ uid: null, payerEmail: 'payer@example.test' }) });
+  it('같은 이메일을 쓰는 두 계정이 같은 비회원 예약을 동시에 찾아도 한 장', async () => {
+    const db = makeDb({ 'bookings/ORDER1': paid({ uid: null, payerEmail: EMAIL }) });
     await Promise.all([
       syncCharterPlanPerks(db, member, NOW),
-      syncCharterPlanPerks(db, { uid: 'member-b', email: 'payer@example.test', emailVerified: true }, NOW),
+      syncCharterPlanPerks(db, { ...member, uid: 'member-b' }, NOW),
     ]);
     expect([...couponsOf(db), ...couponsOf(db, 'member-b')]).toHaveLength(1);
   });
@@ -118,7 +130,7 @@ describe('넣기', () => {
 });
 
 describe('조회 색인', () => {
-  it('쿠폰은 색인이 묶음 조회 전용인 source 로 찾지 않고, 목록 맞추기가 실패해도 이용권은 들어간다', async () => {
+  it('쿠폰은 색인이 묶음 조회 전용인 source 로 찾지 않고, 쿠폰 조회가 실패하면 이용권은 넣되 확인 실패로 알린다', async () => {
     const overrides = JSON.parse(readFileSync(resolve(process.cwd(), 'firestore.indexes.json'), 'utf8')).fieldOverrides as { collectionGroup: string; fieldPath: string }[];
     const source = readFileSync(resolve(process.cwd(), 'api/_shared/charter-plan-perk.js'), 'utf8');
     for (const o of overrides.filter((x) => x.collectionGroup === 'coupons')) expect(source).not.toContain(`where('${o.fieldPath}'`);
@@ -129,7 +141,8 @@ describe('조회 색인', () => {
       if (name !== 'users') return col;
       return { ...col, doc: (id: string) => { const d = col.doc(id); return { ...d, collection: (sub: string) => ({ ...d.collection(sub), where: () => ({ get: () => Promise.reject(new Error('FAILED_PRECONDITION')) }) }) }; } };
     }) as typeof db.collection;
-    expect(await syncCharterPlanPerks(db, member, NOW)).toEqual({ issued: 1, revoked: 0 });
+    await expect(syncCharterPlanPerks(db, member, NOW)).rejects.toThrow('FAILED_PRECONDITION');
+    expect(couponsOf(db)).toHaveLength(1);
   });
 });
 
@@ -142,16 +155,20 @@ describe('취소·환불', () => {
   };
   it('취소·환불된 예약의 안 쓴 이용권을 회수하고, 예약이 살아나면 되돌린다', async () => {
     const db = await issued({ status: 'REFUNDED' });
-    expect(await syncCharterPlanPerks(db, member, NOW)).toEqual({ issued: 0, revoked: 1 });
+    expect(await syncCharterPlanPerks(db, member, NOW)).toEqual({ issued: 0, revoked: 1, passes: [] });
     expect(couponsOf(db)[0]).toMatchObject({ isRevoked: true });
     db.__patch('bookings/ORDER1', { status: 'CONFIRMED' });
-    expect(await syncCharterPlanPerks(db, member, NOW)).toEqual({ issued: 0, revoked: 0 });
+    expect((await syncCharterPlanPerks(db, member, NOW)).passes).toHaveLength(1);
     expect(couponsOf(db)[0]).toMatchObject({ isRevoked: false });
   });
-  it('환불 처리 중에는 그대로 두고, 이미 쓴 이용권은 건드리지 않는다', async () => {
-    const pending = await issued({ status: 'REFUND_UNKNOWN' });
-    await syncCharterPlanPerks(pending, member, NOW);
-    expect(couponsOf(pending)[0].isRevoked).toBeUndefined();
+  it.each(['CANCELING', 'REFUND_UNKNOWN', 'REFUND_PENDING', 'REFUND_FAILED'])('처리 중(%s)에는 쓸 수 있는 것처럼 보이지 않고, 다시 확정되면 되살아난다', async (status) => {
+    const db = await issued({ status });
+    expect((await syncCharterPlanPerks(db, member, NOW)).passes).toEqual([]);
+    expect(couponsOf(db)[0].isRevoked).toBe(true);
+    db.__patch('bookings/ORDER1', { status: 'CONFIRMED' });
+    expect((await syncCharterPlanPerks(db, member, NOW)).passes).toHaveLength(1);
+  });
+  it('이미 쓴 이용권은 건드리지 않는다', async () => {
     const used = await issued({ status: 'CANCELED' });
     used.__patch('users/member-a/coupons/charter-plan-ORDER1', { isUsed: true });
     await syncCharterPlanPerks(used, member, NOW);

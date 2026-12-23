@@ -2,10 +2,12 @@
 /** 차터 예약 이용권 안내 — 화면·메일·서버 창구 (2026-12-23). 대상이 아닌 상품에는 아무 데도 나오지 않는다. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 const server = vi.hoisted(() => ({ verify: vi.fn(), db: vi.fn(), sync: vi.fn(), capture: vi.fn(async () => {}) }));
+const client = vi.hoisted(() => ({ authFetch: vi.fn() }));
+vi.mock('@/lib/authFetch', () => ({ authFetch: client.authFetch }));
 vi.mock('../../api/_shared/user-auth.js', () => ({ verifyOnboardingUserToken: server.verify }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: server.db }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: server.capture }));
@@ -15,6 +17,7 @@ import { CharterPlanPerkDone, CharterPlanPerkOffer } from '../../src/components/
 import { charterPlanPerkCopy } from '../../api/_shared/charter-plan-perk-policy.js';
 import { buildDefaultConfirmationEmail } from '../../api/_send-email.js';
 import handler from '../../api/charter-plan-perk.js';
+import { useCharterPlanPerk } from '../../src/hooks/useCharterPlanPerk';
 
 const LANGS = ['en', 'ko', 'ja', 'zh'] as const;
 afterEach(cleanup);
@@ -33,6 +36,41 @@ describe('화면', () => {
     cleanup();
     const { container } = show(<><CharterPlanPerkOffer productType="airport_seoul_central" language="en" /><CharterPlanPerkDone productTypes={['ai-planner-full', 'concert_van_return']} language="en" guest /></>);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('이용권 확인(useCharterPlanPerk)', () => {
+  const pass = { code: 'CHARTER-AIPLAN-A', maxDays: 5, expiresAt: Date.UTC(2099, 0, 1) };
+  const answer = (uid: string, passes = [pass]) => ({ ok: true, json: async () => ({ ok: true, uid, passes }) });
+  function Probe({ uid }: { uid: string }) {
+    const perk = useCharterPlanPerk(uid);
+    return <button onClick={perk.refresh}>{perk.state}:{perk.passes.map((p) => p.code).join()}</button>;
+  }
+  beforeEach(() => { client.authFetch.mockReset(); });
+  it('열 때 한 번 묻고, 다시 보기를 누르면 늦게 생긴 이용권이 나타난다', async () => {
+    client.authFetch.mockResolvedValueOnce(answer('u1', [])).mockResolvedValueOnce(answer('u1'));
+    render(<Probe uid="u1" />);
+    expect(screen.getByText('checking:')).toBeInTheDocument();
+    fireEvent.click(await screen.findByText('ready:'));
+    expect(await screen.findByText('ready:CHARTER-AIPLAN-A')).toBeInTheDocument();
+    expect(client.authFetch).toHaveBeenCalledTimes(2);
+  });
+  it('실패·다른 회원의 답은 이용권 없음이 아니라 확인 실패, 로그인 전에는 묻지 않는다', async () => {
+    client.authFetch.mockResolvedValueOnce(answer('someone-else')).mockRejectedValueOnce(new Error('offline'));
+    const view = render(<Probe uid="" />);
+    expect(screen.getByText('idle:')).toBeInTheDocument();
+    expect(client.authFetch).not.toHaveBeenCalled();
+    view.rerender(<Probe uid="u1" />);
+    fireEvent.click(await screen.findByText('failed:'));
+    await waitFor(() => expect(client.authFetch).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('failed:')).toBeInTheDocument();
+  });
+  it('계정이 바뀌면 앞 회원의 이용권을 바로 지운다', async () => {
+    client.authFetch.mockResolvedValueOnce(answer('u1')).mockImplementationOnce(() => new Promise(() => {}));
+    const view = render(<Probe uid="u1" />);
+    await screen.findByText('ready:CHARTER-AIPLAN-A');
+    await act(async () => { view.rerender(<Probe uid="u2" />); });
+    expect(screen.getByText('checking:')).toBeInTheDocument();
   });
 });
 
@@ -58,10 +96,10 @@ describe('POST /api/charter-plan-perk', () => {
     vi.clearAllMocks();
     server.verify.mockResolvedValue({ ok: true, uid: 'u1', email: 'a@example.test', emailVerified: true });
     server.db.mockReturnValue({ fake: true });
-    server.sync.mockResolvedValue({ issued: 1, revoked: 0 });
+    server.sync.mockResolvedValue({ issued: 1, revoked: 0, passes: [{ code: 'C', maxDays: 5, expiresAt: 9 }] });
   });
   it('토큰에서 확인한 신원만 넘긴다', async () => {
-    expect(await call()).toEqual({ status: 200, body: { ok: true, issued: 1, revoked: 0 } });
+    expect(await call()).toEqual({ status: 200, body: { ok: true, uid: 'u1', passes: [{ code: 'C', maxDays: 5, expiresAt: 9 }] } });
     expect(server.sync).toHaveBeenCalledWith({ fake: true }, { uid: 'u1', email: 'a@example.test', emailVerified: true });
   });
   it('로그인하지 않았거나 POST 가 아니면 아무것도 하지 않는다', async () => {
