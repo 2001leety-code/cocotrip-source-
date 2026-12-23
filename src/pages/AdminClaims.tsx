@@ -9,15 +9,18 @@
  * gate, firestore.rules also enforces (`isAdminEmail()`).
  */
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { Link } from 'react-router-dom';
-import { collection, query, orderBy, onSnapshot, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { Shield, ArrowLeft, FileCheck, Car, CheckCircle2, XCircle, Loader2, ExternalLink, Gift } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { collection, query, orderBy, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { Shield, CheckCircle2, XCircle, Loader2, ExternalLink, Gift } from 'lucide-react';
 import { db } from '@/lib/firebase';
+import { watchFresh, type LiveState } from '@/lib/watchFresh';
+import { StaleNote } from '@/components/admin/StaleNote';
 import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
 import { inquiryKind, normalizeInquiryStatus, inquiryContact, isServerVerifiedInquiryQuote, REGION_LABELS, type InquiryKind } from '@/lib/inquiryAdmin';
 import InquiryResponsePanel, { type InquiryAckWorkflow, type InquiryResponseWorkflow } from '@/components/admin/InquiryResponsePanel';
 import { RuntimeFlagsPanel } from '@/components/admin/RuntimeFlagsPanel';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
 type Tab = 'claims' | 'inquiries';
 type Status = 'pending' | 'approved' | 'rejected' | 'responded' | 'converted' | 'closed';
@@ -104,7 +107,16 @@ export default function AdminClaims() {
   const { user } = useAuth();
   const { language } = useLanguage();
   const couponFixCopy = COUPON_FIX_COPY[language];
-  const [tab, setTab] = useState<Tab>('claims');
+  // 탭은 주소가 정한다: 할 일·알림에서 문의를 누르면 문의 탭이 바로 열리고, 뒤로 가도 보던 탭이 남는다.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab: Tab = searchParams.get('tab') === 'claims' ? 'claims' : 'inquiries';
+  const focusId = searchParams.get('focus') || '';
+  const setTab = (next: Tab) => {
+    const params = new URLSearchParams(searchParams);
+    params.set('tab', next);
+    params.delete('focus');
+    setSearchParams(params, { replace: true });
+  };
   const [filter, setFilter] = useState<Status | 'all'>('pending');
   // 문의 유형 필터 — 맞춤투어/버스/차터가 한 목록에 섞여 보이던 것 분리 (2026-07-04)
   const [kindFilter, setKindFilter] = useState<InquiryKind | 'all'>('all');
@@ -112,6 +124,8 @@ export default function AdminClaims() {
   const [inquiries, setInquiries] = useState<ClaimRow[]>([]);
   const [claimsLoadResult, setClaimsLoadResult] = useState<LoadResult>({ requestKey: '', error: false });
   const [inquiriesLoadResult, setInquiriesLoadResult] = useState<LoadResult>({ requestKey: '', error: false });
+  const [claimsLive, setClaimsLive] = useState<LiveState>('checking');
+  const [inquiriesLive, setInquiriesLive] = useState<LiveState>('checking');
   const [claimsReloadKey, setClaimsReloadKey] = useState(0);
   const [inquiriesReloadKey, setInquiriesReloadKey] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -134,10 +148,10 @@ export default function AdminClaims() {
   useEffect(() => {
     if (!isAdmin) return undefined;
     const cQ = query(collection(db, 'pending_free_claims'), orderBy('createdAt', 'desc'));
-    return onSnapshot(cQ, snap => {
+    return watchFresh(cQ, snap => {
       setClaims(snap.docs.map(d => ({ id: d.id, ...d.data() } as ClaimRow)));
       setClaimsLoadResult({ requestKey: claimsRequestKey, error: false });
-    }, err => {
+    }, setClaimsLive, err => {
       console.error('claims:', err);
       setClaimsLoadResult({ requestKey: claimsRequestKey, error: true });
     });
@@ -146,7 +160,7 @@ export default function AdminClaims() {
   useEffect(() => {
     if (!isAdmin) return undefined;
     const iQ = query(collection(db, 'charter_inquiries'), orderBy('createdAt', 'desc'));
-    return onSnapshot(iQ, snap => {
+    return watchFresh(iQ, snap => {
       setInquiries(snap.docs.map(d => {
         const data = d.data() as ClaimRow & { status: string };
         // 서버 API(inquiry-submit)는 status 'NEW' 로 저장 — 읽기 시점에만 pending 으로
@@ -156,7 +170,7 @@ export default function AdminClaims() {
         return { ...data, id: d.id, status } as ClaimRow;
       }));
       setInquiriesLoadResult({ requestKey: inquiriesRequestKey, error: false });
-    }, err => {
+    }, setInquiriesLive, err => {
       console.error('inquiries:', err);
       setInquiriesLoadResult({ requestKey: inquiriesRequestKey, error: true });
     });
@@ -167,11 +181,11 @@ export default function AdminClaims() {
   const handleAction = useCallback(async (collectionName: string, id: string, email: string, status: ReviewAction) => {
     let rejectReason: string | null = null;
     if (status === 'rejected') {
-      const reason = window.prompt(`${email} 의 신청을 거절하시겠습니까?\n\n거절 사유 (audit log 에 저장됨, 비워도 됨):`, '');
+      const reason = window.prompt(`${email} 의 신청을 거절할까요?\n\n거절 이유를 적어 두면 기록에 남습니다(비워도 됩니다).`, '');
       if (reason === null) return; // cancelled
       rejectReason = reason.trim() || null;
     } else {
-      const ok = window.confirm(`${email} 의 신청을 승인하시겠습니까?\n\n승인 처리됩니다. 실제 플랜·토큰 발송은 기존 follow-up 프로세스로 진행하세요.`);
+      const ok = window.confirm(`${email} 의 신청을 승인할까요?\n\n승인으로만 표시되고, 플랜은 자동으로 나가지 않습니다. 플랜은 따로 보내 주세요.`);
       if (!ok) return;
     }
     setBusyId(id);
@@ -235,12 +249,14 @@ export default function AdminClaims() {
     if (tab === 'inquiries' && kindFilter !== 'all') {
       rows = rows.filter(r => inquiryKind(r) === kindFilter);
     }
-    return rows;
-  }, [list, filter, tab, kindFilter]);
+    // 눌러서 들어온 항목은 필터와 상관없이 맨 위에 둔다.
+    const focused = focusId ? list.find(r => r.id === focusId) : undefined;
+    return focused ? [focused, ...rows.filter(r => r.id !== focusId)] : rows;
+  }, [list, filter, tab, kindFilter, focusId]);
 
   if (!isAdmin) {
     return (
-      <div className="min-h-screen bg-[#0a0b14] text-white flex items-center justify-center">
+      <div className="min-h-screen bg-[#111318] text-white flex items-center justify-center">
         <div className="text-center">
           <Shield className="w-12 h-12 text-rose-400/40 mx-auto mb-3" />
           <p className="text-lg font-bold">관리자 전용</p>
@@ -269,7 +285,7 @@ export default function AdminClaims() {
   };
   const TAB_LABELS: Record<Tab, string> = {
     claims: '무료 신청',
-    inquiries: '문의 (차터·맞춤투어·버스)',
+    inquiries: '문의',
   };
   const KIND_LABELS: Record<InquiryKind | 'all', string> = {
     all: '전체 유형',
@@ -279,96 +295,42 @@ export default function AdminClaims() {
   };
   const activeLoading = tab === 'claims' ? claimsLoading : inquiriesLoading;
   const activeError = tab === 'claims' ? claimsError : inquiriesError;
+  const activeLive = tab === 'claims' ? claimsLive : inquiriesLive;
   const activeListLabel = tab === 'claims' ? '무료 신청' : '문의';
   const tabSummary = (target: Tab): string => {
     const targetLoading = target === 'claims' ? claimsLoading : inquiriesLoading;
     const targetError = target === 'claims' ? claimsError : inquiriesError;
     if (targetError) return '확인 실패';
     if (targetLoading) return '불러오는 중';
+    if ((target === 'claims' ? claimsLive : inquiriesLive) !== 'live') return '확인 중';
     const rows = target === 'claims' ? claims : inquiries;
     return `대기 ${rows.filter(row => row.status === 'pending').length}건`;
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0b14] text-white overflow-x-hidden">
-      <div className="max-w-5xl mx-auto px-3 sm:px-4 py-6 sm:py-10">
-        <Link to="/admin" className="inline-flex items-center gap-1.5 text-white/55 text-sm hover:text-white/70 mb-4 sm:mb-6 min-h-[44px]">
-          <ArrowLeft className="w-3.5 h-3.5" /> 관리자 홈
-        </Link>
-
-        <div className="flex items-center gap-3 mb-5 sm:mb-6">
-          <Shield className="w-6 h-6 sm:w-7 sm:h-7 text-amber-400 shrink-0" />
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold">신청 · 문의 관리</h1>
-            <p className="text-xs sm:text-sm text-white/55">대기 중인 무료 플랜 신청 및 차터 문의 승인/거절</p>
-          </div>
-        </div>
-
-        {/* 회원가입 쿠폰 0건 회원 보정 (PR #253 silent fail 사후) — 모바일 큰 입력/버튼 */}
-        <div className="bg-white/[0.03] border border-white/[0.08] rounded-2xl p-3 sm:p-4 mb-5 sm:mb-6">
-          <div className="flex items-center gap-2 mb-2">
-            <Gift className="w-4 h-4 text-emerald-400" />
-            <h2 className="text-sm font-bold">회원가입 쿠폰 보정</h2>
-          </div>
-          <p className="text-xs sm:text-[11px] text-white/55 mb-3">
-            {couponFixCopy.summary}
-          </p>
-          <p className="text-xs sm:text-[11px] text-amber-200/80 mb-3">
-            {couponFixCopy.warning}
-          </p>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="text"
-              value={couponFixInput}
-              onChange={e => setCouponFixInput(e.target.value)}
-              placeholder="uid 또는 이메일"
-              disabled={couponFixBusy}
-              className="flex-1 px-3 py-2 bg-white/[0.05] border border-white/[0.08] rounded-lg text-sm text-white placeholder:text-white/30 outline-none focus:border-emerald-400/40 disabled:opacity-40 min-h-[44px]"
-            />
-            <button
-              type="button"
-              onClick={handleCouponFix}
-              disabled={couponFixBusy || !couponFixInput.trim()}
-              className="px-4 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-1.5 min-h-[44px]"
-            >
-              {couponFixBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Gift className="w-3.5 h-3.5" />}
-              발급
-            </button>
-          </div>
-          {couponFixResult && (
-            <p className={`mt-2 text-[12px] break-words ${couponFixResult.kind === 'ok' ? 'text-emerald-300' : 'text-rose-300'}`}>
-              {couponFixResult.kind === 'ok' ? '성공: ' : '에러: '}{couponFixResult.msg}
-            </p>
-          )}
-        </div>
-
+    <div className="min-h-screen bg-[#111318] text-white">
+      <AdminPageHeader title="신청과 문의" />
+      <div className="mx-auto max-w-5xl px-4 pb-6 pt-2">
         {/* Tabs — 모바일 가로 스크롤 가능 */}
-        <div className="flex gap-2 mb-4 border-b border-white/[0.08] overflow-x-auto -mx-3 sm:mx-0 px-3 sm:px-0 flex-nowrap">
-          {(['claims', 'inquiries'] as Tab[]).map(t => (
+        <div className="mb-4 grid grid-cols-2 border-b border-white/[0.08] sm:flex sm:gap-2">
+          {(['inquiries', 'claims'] as Tab[]).map(t => (
             <button key={t} onClick={() => setTab(t)}
-              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors min-h-[44px] shrink-0 whitespace-nowrap ${
+              className={`flex items-center justify-center gap-2 px-2 py-2.5 text-[15px] font-semibold border-b-2 min-h-[48px] ${
                 tab === t ? 'border-[#7C5CFC] text-white' : 'border-transparent text-white/55 hover:text-white/70'
               }`}>
-              {t === 'claims' ? <FileCheck className="w-4 h-4" /> : <Car className="w-4 h-4" />}
               {TAB_LABELS[t]}
-              <span className="ml-1 text-[11px] text-white/55">
-                ({tabSummary(t)})
+              <span className="text-xs font-medium text-slate-400">
+                {tabSummary(t)}
               </span>
             </button>
           ))}
         </div>
 
-        {tab === 'inquiries' && (
-          <div className="mb-4" aria-label="문의 자동화 설정">
-            <RuntimeFlagsPanel onlyKeys={['inquiry_auto_ack_enabled']} />
-          </div>
-        )}
-
         {/* Filter pills — 모바일 가로 스크롤 가능 */}
         <div className="flex gap-2 mb-2 overflow-x-auto -mx-3 sm:mx-0 px-3 sm:px-0 flex-nowrap pb-1">
           {(['pending', 'approved', 'responded', 'rejected', 'all'] as const).map(f => (
             <button key={f} onClick={() => setFilter(f)}
-              className={`px-3.5 py-1.5 rounded-full text-xs sm:text-[11px] font-bold transition-colors shrink-0 min-h-[44px] whitespace-nowrap ${
+              className={`px-4 rounded-full text-[13px] font-semibold transition-colors shrink-0 min-h-[44px] whitespace-nowrap ${
                 filter === f ? 'bg-[#7C5CFC]/30 text-white' : 'bg-white/[0.05] text-white/55 hover:text-white/70'
               }`}>
               {FILTER_LABELS[f]}
@@ -381,8 +343,8 @@ export default function AdminClaims() {
           <div className="flex gap-2 mb-4 overflow-x-auto -mx-3 sm:mx-0 px-3 sm:px-0 flex-nowrap pb-1">
             {(['all', 'tour_custom', 'bus', 'charter'] as const).map(k => (
               <button key={k} onClick={() => setKindFilter(k)}
-                className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors shrink-0 whitespace-nowrap ${
-                  kindFilter === k ? 'bg-[#B668FC]/25 text-[#E4CCFF] border border-[#B668FC]/40' : 'bg-white/[0.04] text-white/45 border border-white/[0.08]'
+                className={`min-h-[44px] px-3.5 rounded-full text-[13px] font-semibold transition-colors shrink-0 whitespace-nowrap ${
+                  kindFilter === k ? 'bg-[#B668FC]/25 text-[#E4CCFF] border border-[#B668FC]/40' : 'bg-white/[0.04] text-slate-400 border border-white/[0.08]'
                 }`}>
                 {KIND_LABELS[k]}
               </button>
@@ -390,6 +352,7 @@ export default function AdminClaims() {
           </div>
         )}
 
+        {!activeError && <StaleNote state={activeLive} hasOld={!activeLoading} />}
         {activeError ? (
           <div
             role="alert"
@@ -417,20 +380,23 @@ export default function AdminClaims() {
           <p role="status" aria-live="polite" className="text-white/55 text-sm">
             {activeListLabel} 목록을 불러오는 중…
           </p>
+        ) : filtered.length === 0 && activeLive !== 'live' ? (
+          <p role="status" className="text-sm text-white/55">서버에 확인하는 중입니다.</p>
         ) : filtered.length === 0 ? (
           <p className="text-white/55 text-sm">{filter === 'all' ? '' : `${FILTER_LABELS[filter]} 상태의 `}{TAB_LABELS[tab]} 항목이 없습니다.</p>
         ) : (
           <div className="space-y-3">
             {filtered.map(row => (
-              <div key={row.id} className="bg-white/[0.03] border border-white/[0.08] rounded-2xl p-3 sm:p-4">
+              <div key={row.id} className={`bg-white/[0.03] border rounded-2xl p-3 sm:p-4 ${row.id === focusId ? 'border-[#B668FC]/60' : 'border-white/[0.08]'}`}>
+                {row.id === focusId && <p className="mb-2 text-xs font-semibold text-[#D9A8FF]">방금 누른 {activeListLabel}</p>}
                 {/* 모바일: 수직 스택 / 데스크톱: 가로 정렬 */}
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 mb-2">
                       {/* tour_custom 은 이메일 없이 전화만 가능 — 폴백 표시 */}
-                      <p className="text-sm font-bold text-white break-all flex-1 min-w-0">{inquiryContact(row)}</p>
+                      <p className="w-full min-w-0 break-all text-[15px] font-semibold text-white sm:w-auto sm:flex-1">{inquiryContact(row)}</p>
                       {tab === 'inquiries' && (
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                        <span className={`text-xs font-bold px-2 py-0.5 rounded-full shrink-0 ${
                           inquiryKind(row) === 'tour_custom' ? 'bg-[#B668FC]/20 text-[#D9A8FF]'
                           : inquiryKind(row) === 'bus' ? 'bg-sky-500/15 text-sky-300'
                           : 'bg-white/[0.08] text-white/60'
@@ -438,32 +404,33 @@ export default function AdminClaims() {
                           {KIND_LABELS[inquiryKind(row)]}
                         </span>
                       )}
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                      <span className={`text-xs font-bold px-2 py-0.5 rounded-full shrink-0 ${
                         row.status === 'pending' ? 'bg-amber-500/15 text-amber-400'
                         : row.status === 'approved' || row.status === 'responded' || row.status === 'converted' ? 'bg-emerald-500/15 text-emerald-400'
+                        : row.status === 'closed' ? 'bg-white/[0.08] text-slate-300'
                         : 'bg-rose-500/15 text-rose-400'
                       }`}>
                         {STATUS_LABELS[row.status] || row.status}
                       </span>
-                      <span className="text-[10px] text-white/55 shrink-0">{formatTs(row.createdAt)}</span>
+                      <span className="text-xs text-white/55 shrink-0">{formatTs(row.createdAt)}</span>
                     </div>
 
                     {row.status === 'rejected' && row.rejectReason && (
-                      <p className="text-[11px] text-rose-300/80 italic mb-1 break-words">거절 사유: {row.rejectReason}</p>
+                      <p className="text-xs text-rose-300/80 italic mb-1 break-words">거절 사유: {row.rejectReason}</p>
                     )}
 
                     {tab === 'claims' && (
-                      <div className="text-sm sm:text-[12px] text-white/60 space-y-1 sm:space-y-0.5">
+                      <div className="text-[15px] leading-6 text-slate-300 sm:text-sm space-y-1 sm:space-y-0.5">
                         {row.flightRef && <p className="break-all">항공 PNR: <span className="text-white/80">{row.flightRef}</span></p>}
                         {row.hotelRef && <p className="break-all">호텔 예약번호: <span className="text-white/80">{row.hotelRef}</span></p>}
                         {row.tripDates && <p>여행 일정: <span className="text-white/80">{row.tripDates}</span></p>}
                         {row.receipts && row.receipts.length > 0 && (
                           <div className="mt-1">
-                            <p className="text-[11px] text-white/55 mb-1">영수증 ({row.receipts.length}건):</p>
+                            <p className="text-xs text-white/55 mb-1">영수증 ({row.receipts.length}건):</p>
                             <div className="flex flex-wrap gap-1.5">
                               {row.receipts.map((r, i) => (
                                 <a key={i} href={r.url} target="_blank" rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white/5 rounded-lg text-[11px] text-cyan-300 hover:bg-white/10 min-h-[44px] sm:min-h-0 break-all">
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white/5 rounded-lg text-xs text-cyan-300 hover:bg-white/10 min-h-[44px] sm:min-h-0 break-all">
                                   <ExternalLink className="w-3 h-3 shrink-0" /> {r.name}
                                 </a>
                               ))}
@@ -474,11 +441,11 @@ export default function AdminClaims() {
                     )}
 
                     {tab === 'inquiries' && (
-                      <div className="text-sm sm:text-[12px] text-white/60 space-y-1 sm:space-y-0.5">
+                      <div className="text-[15px] leading-6 text-slate-300 sm:text-sm space-y-1 sm:space-y-0.5">
                         {typeof row.recommendedTour === 'string' && typeof row.quotedKRW === 'number' && Number.isFinite(row.quotedKRW) && (
                           <div className="flex flex-wrap items-center gap-1.5">
                             <p className="break-words">투어: <span className="text-white/80">{row.recommendedTour}</span> · ₩{row.quotedKRW.toLocaleString()} / {row.hours || '?'}시간</p>
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
                               isServerVerifiedInquiryQuote(row)
                                 ? 'bg-emerald-500/15 text-emerald-300'
                                 : 'bg-amber-500/15 text-amber-300'
@@ -519,16 +486,16 @@ export default function AdminClaims() {
                   {row.status === 'pending' && (
                     <div className="flex flex-row sm:flex-col gap-2 sm:gap-1.5 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/[0.08]">
                       {tab === 'claims' && (
-                        <button disabled={busyId === row.id}
+                        <button disabled={busyId === row.id || activeLive !== 'live'}
                           onClick={() => handleAction('pending_free_claims', row.id, row.email, 'approved')}
-                          className="flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-sm sm:text-[12px] font-semibold disabled:opacity-40 min-h-[44px] flex-1 sm:flex-none">
+                          className="flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[15px] sm:text-sm font-semibold disabled:opacity-40 min-h-[44px] flex-1 sm:flex-none">
                           {busyId === row.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                           승인
                         </button>
                       )}
-                      <button disabled={busyId === row.id}
+                      <button disabled={busyId === row.id || activeLive !== 'live'}
                         onClick={() => handleAction(tab === 'claims' ? 'pending_free_claims' : 'charter_inquiries', row.id, tab === 'claims' ? row.email : inquiryContact(row), 'rejected')}
-                        className="flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-sm sm:text-[12px] font-semibold disabled:opacity-40 min-h-[44px] flex-1 sm:flex-none">
+                        className="flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[15px] sm:text-sm font-semibold disabled:opacity-40 min-h-[44px] flex-1 sm:flex-none">
                         <XCircle className="w-3.5 h-3.5" /> 거절
                       </button>
                     </div>
@@ -551,6 +518,49 @@ export default function AdminClaims() {
             ))}
           </div>
         )}
+
+        {tab === 'inquiries' && (
+          <div className="mt-8" aria-label="문의 자동화 설정">
+            <RuntimeFlagsPanel onlyKeys={['inquiry_auto_ack_enabled']} />
+          </div>
+        )}
+
+        {/* 회원가입 쿠폰 0건 회원 보정 (PR #253 silent fail 사후) — 모바일 큰 입력/버튼 */}
+        <details className="mt-8 border-t border-white/[0.1] pt-2">
+          <summary className="flex min-h-[48px] cursor-pointer items-center text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300">
+            가입 쿠폰을 못 받은 회원에게 주기
+          </summary>
+          <p className="text-xs sm:text-xs text-white/55 mb-3">
+            {couponFixCopy.summary}
+          </p>
+          <p className="text-xs sm:text-xs text-amber-200/80 mb-3">
+            {couponFixCopy.warning}
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={couponFixInput}
+              onChange={e => setCouponFixInput(e.target.value)}
+              placeholder="uid 또는 이메일"
+              disabled={couponFixBusy}
+              className="flex-1 px-3 py-2 bg-white/[0.05] border border-white/[0.08] rounded-lg text-sm text-white placeholder:text-white/30 outline-none focus:border-emerald-400/40 disabled:opacity-40 min-h-[44px]"
+            />
+            <button
+              type="button"
+              onClick={handleCouponFix}
+              disabled={couponFixBusy || !couponFixInput.trim()}
+              className="px-4 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-1.5 min-h-[44px]"
+            >
+              {couponFixBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Gift className="w-3.5 h-3.5" />}
+              발급
+            </button>
+          </div>
+          {couponFixResult && (
+            <p className={`mt-2 text-[12px] break-words ${couponFixResult.kind === 'ok' ? 'text-emerald-300' : 'text-rose-300'}`}>
+              {couponFixResult.kind === 'ok' ? '성공: ' : '에러: '}{couponFixResult.msg}
+            </p>
+          )}
+        </details>
       </div>
     </div>
   );

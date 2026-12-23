@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Send, CheckCircle, XCircle, AlertCircle, Shield, Clock, Search, Loader2 } from 'lucide-react';
-import { collection, query, orderBy, limit, onSnapshot, type Timestamp } from 'firebase/firestore';
+import { collection, query, orderBy, limit, type Timestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { adminErrorText } from '@/lib/adminErrorText';
+import { StaleNote } from '@/components/admin/StaleNote';
+import { liveCount, watchFresh, type LiveState } from '@/lib/watchFresh';
 
 type LogType = 'dispatch_sent' | 'inquiry_accepted' | 'inquiry_rejected' | 'inquiry_timeout' | 'pii_deleted';
 
@@ -58,6 +61,7 @@ export default function TelegramLogs() {
   const [logs, setLogs] = useState<TelegramLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [live, setLive] = useState<LiveState>('checking');
   const [filter, setFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
 
@@ -68,7 +72,7 @@ export default function TelegramLogs() {
       orderBy('sentAt', 'desc'),
       limit(100),
     );
-    const unsub = onSnapshot(
+    const unsub = watchFresh(
       q,
       (snap) => {
         const list: TelegramLogEntry[] = [];
@@ -89,9 +93,10 @@ export default function TelegramLogs() {
         setLogs(list);
         setLoading(false);
       },
+      setLive,
       (err) => {
         console.error('[TelegramLogs] listen error:', err);
-        setError(err.message);
+        setError(adminErrorText(err));
         setLoading(false);
       },
     );
@@ -117,19 +122,19 @@ export default function TelegramLogs() {
     <div className="space-y-4">
       <div className="flex flex-wrap gap-3">
         <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             type="text"
             placeholder="예약번호 또는 내용 검색..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full bg-[#12131C] border border-gray-800 rounded-lg pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-[#FBBF24]"
+            className="w-full bg-[#181b22] border border-white/[0.08] rounded-lg pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-[#FBBF24]"
           />
         </div>
         <select
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
-          className="bg-[#12131C] border border-gray-800 rounded-lg px-4 py-2.5 text-sm text-gray-300 focus:outline-none focus:border-[#FBBF24]"
+          className="bg-[#181b22] border border-white/[0.08] rounded-lg px-4 py-2.5 text-sm text-gray-300 focus:outline-none focus:border-[#FBBF24]"
         >
           <option value="all">전체 기사</option>
           {drivers.map((d) => <option key={d} value={d}>{d}</option>)}
@@ -138,9 +143,11 @@ export default function TelegramLogs() {
 
       {error && (
         <div className="bg-red-500/10 border border-red-500/30 text-red-300 text-sm px-3 py-2 rounded-lg">
-          ⚠ {error}
+          {error}
         </div>
       )}
+
+      <StaleNote state={live} hasOld={!loading} />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
@@ -149,22 +156,22 @@ export default function TelegramLogs() {
           { label: '거절', value: counts.rejected, color: 'text-red-400' },
           { label: '10분 초과', value: counts.expired, color: 'text-orange-400' },
         ].map((s, i) => (
-          <div key={i} className="bg-[#12131C] border border-gray-800 rounded-xl p-3 text-center">
-            <div className={`text-xl font-bold ${s.color}`}>{s.value}</div>
-            <div className="text-xs text-gray-500 mt-0.5">{s.label}</div>
+          <div key={i} className="bg-[#181b22] border border-white/[0.08] rounded-xl p-3 text-center">
+            <div className={`text-xl font-bold ${s.color}`}>{live === 'live' ? s.value : liveCount(live, 0)}</div>
+            <div className="text-xs text-slate-400 mt-0.5">{s.label}</div>
           </div>
         ))}
       </div>
 
-      <div className="bg-[#12131C] border border-gray-800 rounded-2xl overflow-hidden">
+      <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl overflow-hidden">
         {loading && logs.length === 0 ? (
-          <div className="flex items-center justify-center py-12 text-gray-500 text-sm gap-2">
+          <div className="flex items-center justify-center py-12 text-slate-400 text-sm gap-2">
             <Loader2 className="w-4 h-4 animate-spin" /> 로딩 중...
           </div>
         ) : filtered.length === 0 ? (
-          <div className="text-center py-12 text-gray-500 text-sm">
+          <div className="text-center py-12 text-slate-400 text-sm">
             <AlertCircle className="w-8 h-8 mx-auto mb-2 opacity-40" />
-            {logs.length === 0 ? '아직 배차 기록이 없습니다.' : '필터 조건에 맞는 기록 없음'}
+            {live !== 'live' ? (live === 'failed' ? '불러오지 못했습니다.' : '서버에 확인하는 중입니다.') : logs.length === 0 ? '아직 배차 기록이 없습니다.' : '필터 조건에 맞는 기록 없음'}
           </div>
         ) : (
           filtered.map((log, idx) => {
@@ -173,7 +180,7 @@ export default function TelegramLogs() {
             return (
               <div
                 key={log.id}
-                className={`flex items-start gap-3 p-4 ${idx !== filtered.length - 1 ? 'border-b border-gray-800/50' : ''} hover:bg-gray-800/20 transition-colors`}
+                className={`flex items-start gap-3 p-4 ${idx !== filtered.length - 1 ? 'border-b border-white/[0.06]' : ''} hover:bg-gray-800/20 transition-colors`}
               >
                 <div className={`p-2 rounded-lg bg-gray-800/50 ${config.color} shrink-0 mt-0.5`}>
                   <Icon className="w-4 h-4" />
@@ -181,11 +188,11 @@ export default function TelegramLogs() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-0.5">
                     <span className={`text-xs font-bold ${config.color}`}>{config.label}</span>
-                    <span className="text-[10px] text-gray-600 bg-gray-800 px-1.5 py-0.5 rounded">{log.bookingId}</span>
-                    <span className="text-[10px] text-gray-600">{log.driver}</span>
+                    <span className="text-xs text-slate-400 bg-gray-800 px-1.5 py-0.5 rounded">{log.bookingId}</span>
+                    <span className="text-xs text-slate-400">{log.driver}</span>
                   </div>
                   <p className="text-sm text-gray-300 truncate">{log.messagePreview}</p>
-                  <span className="text-[10px] text-gray-600 mt-1 block">
+                  <span className="text-xs text-slate-400 mt-1 block">
                     {new Date(log.timestamp).toLocaleString('ko-KR')}
                   </span>
                 </div>

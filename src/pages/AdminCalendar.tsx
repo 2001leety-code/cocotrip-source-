@@ -1,23 +1,27 @@
 import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Users, MapPin, X, Plus, Info, ShieldAlert, Car, Contact, BarChart3, Truck, Loader2, Send, ArrowLeft } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Users, MapPin, X, Plus, Info, Car, Contact, Loader2, Send } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import {
   collection,
   query,
   where,
-  onSnapshot,
   doc,
-  updateDoc,
-  deleteDoc,
   addDoc,
   setDoc,
   getDocs,
+  runTransaction,
   serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 import { concertVanDriverLines, concertVanName } from '@/lib/concertVanAdmin';
+import { todayKstISO } from '@/lib/bookingCutoff';
+import { prettyProductLabel } from '@/lib/productLabel';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { StaleNote } from '@/components/admin/StaleNote';
+import { joinLive, watchFresh, type LiveState } from '@/lib/watchFresh';
+import { adminErrorText } from '@/lib/adminErrorText';
 
 // --- Types ---
 type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'blocked';
@@ -189,7 +193,16 @@ const STATUS_COLORS: Record<BookingStatus, string> = {
   confirmed: 'bg-green-500/20 text-green-400 border border-green-500/30',
   completed: 'bg-blue-500/20 text-blue-400 border border-blue-500/30',
   cancelled: 'bg-red-500/20 text-red-400 border border-red-500/30 line-through',
-  blocked: 'bg-gray-800 text-gray-400 border border-gray-700'
+  blocked: 'bg-gray-800 text-gray-400 border border-white/15'
+};
+
+/** 폰 달력의 점. 옅은 배경색을 그대로 쓰면 어두운 바탕에서 거의 보이지 않았다. */
+const DOT_COLORS: Record<BookingStatus, string> = {
+  pending: 'bg-amber-300',
+  confirmed: 'bg-emerald-400',
+  completed: 'bg-sky-400',
+  cancelled: 'bg-rose-400',
+  blocked: 'bg-slate-400',
 };
 
 const STATUS_LABELS: Record<BookingStatus, string> = {
@@ -197,21 +210,65 @@ const STATUS_LABELS: Record<BookingStatus, string> = {
   confirmed: '확정',
   completed: '운행종료',
   cancelled: '취소',
-  blocked: '블록'
+  blocked: '막음'
 };
+
+const HEADER_BUTTON = 'inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-slate-100 hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300';
+
+/** 지금 상태에서 바로 갈 수 있는 상태. 예전에는 한 줄로만 돌아가 취소하려면 운행종료를 거쳐야 했다. */
+const NEXT_STATUSES: Record<BookingStatus, { to: BookingStatus; label: string }[]> = {
+  pending: [{ to: 'confirmed', label: '확정으로 바꾸기' }, { to: 'cancelled', label: '취소로 바꾸기' }],
+  confirmed: [{ to: 'completed', label: '운행종료로 바꾸기' }, { to: 'cancelled', label: '취소로 바꾸기' }],
+  completed: [{ to: 'confirmed', label: '확정으로 되돌리기' }],
+  cancelled: [{ to: 'pending', label: '대기로 바꾸기' }],
+  blocked: [],
+};
+
+/**
+ * 화면에 보이던 그대로일 때만 바꾸거나 지운다. 끊긴 화면은 옛 상태를 계속 보여 주고, 그때 누른 삭제는
+ * 다시 연결되는 순간 그 사이에 되살린 예약에도 들어간다. 트랜잭션은 서버를 먼저 읽고, 연결이 없으면 실패한다.
+ */
+class ChangedElsewhere extends Error {}
+// 화면에 나오는 값 전부를 견준다 (상태, 날짜, 기사, 메모, 금액). 화면에 안 쓰는 결제 원본은 뺀다.
+const shownAs = (item: Booking) => JSON.stringify(item, (key, value) => (key === 'rawCapturePayload' ? undefined : value));
+async function writeIfUnchanged(item: Booking, change: { adminStatus: BookingStatus } | 'delete') {
+  const ref = doc(db, item.collectionName, item.id);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new ChangedElsewhere();
+    const now = item.collectionName === 'calendar_blocks'
+      ? mapFirestoreToBlock(item.id, snap.data() as FirestoreBlock)
+      : mapFirestoreToBooking(item.id, snap.data() as FirestoreBooking);
+    if (shownAs(now) !== shownAs(item)) throw new ChangedElsewhere();
+    if (change === 'delete') tx.delete(ref);
+    else tx.update(ref, { ...change, updatedAt: serverTimestamp() });
+  });
+}
+const writeFailText = (err: unknown) => (err instanceof ChangedElsewhere
+  ? '그 사이 다른 곳에서 바뀐 일정이라 그대로 두었습니다. 지금 상태를 확인하고 다시 눌러 주세요.'
+  : `바꾸지 못했습니다. ${adminErrorText(err, '다시 시도해 주세요.')}`);
 
 export default function AdminCalendar() {
   const { user } = useAuth();
+  // 오늘은 항상 한국 날짜다. toISOString() 은 UTC 라 아침 9시 전에는 어제를 오늘로 보여 줬다.
+  const today = todayKstISO();
+  const [searchParams] = useSearchParams();
+  const requestedDate = searchParams.get('date') || '';
+  const linkedDate = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(requestedDate) ? requestedDate : null;
   const [currentDate, setCurrentDate] = useState(() => {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
+    const [y, m] = (linkedDate || today).split('-').map(Number);
+    return new Date(y, m - 1, 1);
   });
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<string | null>(linkedDate);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(Boolean(linkedDate));
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [blocks, setBlocks] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [bookingsError, setBookingsError] = useState(false);
+  const [blocksError, setBlocksError] = useState(false);
+  const [bookingsLive, setBookingsLive] = useState<LiveState>('checking');
+  const [blocksLive, setBlocksLive] = useState<LiveState>('checking');
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Modal States
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -243,7 +300,8 @@ export default function AdminCalendar() {
   if (previousMonthRangeEnd !== monthRangeEnd) {
     setPreviousMonthRangeEnd(monthRangeEnd);
     setLoading(true);
-    setError(null);
+    setBookingsError(false);
+    setBlocksError(false);
   }
 
   // Firestore real-time listeners — current month +/- 1
@@ -262,30 +320,35 @@ export default function AdminCalendar() {
       where('date', '<', monthRangeEnd),
     );
 
-    const unsubB = onSnapshot(
+    const unsubB = watchFresh(
       bookingsQ,
       (snap) => {
         const list: Booking[] = [];
         snap.forEach((d) => list.push(mapFirestoreToBooking(d.id, d.data() as FirestoreBooking)));
         setBookings(list);
+        setBookingsError(false);
         setLoading(false);
       },
+      setBookingsLive,
       (err) => {
         console.error('[AdminCalendar] bookings listen error:', err);
-        setError(err.message);
+        setBookingsError(true);
         setLoading(false);
       },
     );
 
-    const unsubBlk = onSnapshot(
+    const unsubBlk = watchFresh(
       blocksQ,
       (snap) => {
         const list: Booking[] = [];
         snap.forEach((d) => list.push(mapFirestoreToBlock(d.id, d.data() as FirestoreBlock)));
         setBlocks(list);
+        setBlocksError(false);
       },
+      setBlocksLive,
       (err) => {
         console.error('[AdminCalendar] blocks listen error:', err);
+        setBlocksError(true);
       },
     );
 
@@ -293,7 +356,7 @@ export default function AdminCalendar() {
       unsubB();
       unsubBlk();
     };
-  }, [year, month, monthRangeEnd]);
+  }, [year, month, monthRangeEnd, reloadKey]);
 
   // P305 (2026-05-30, audit 3): 수동 예약 모달의 vehicle/driver dropdown 을
   // Firestore drivers 컬렉션 fetch 로 변경. 이전 하드코딩 (김기사·이기사·스타리아 1호)
@@ -334,7 +397,15 @@ export default function AdminCalendar() {
     [drivers],
   );
 
+  const liveOf = (item: Booking) => (item.collectionName === 'calendar_blocks' ? blocksLive : bookingsLive);
   const allItems = useMemo(() => [...bookings, ...blocks], [bookings, blocks]);
+
+  // 보고 있는 달의 일정. 이번 달이면 지난 날은 빼고 오늘부터 보인다.
+  const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+  const agendaIsCurrent = today.startsWith(monthKey);
+  const agenda = allItems
+    .filter((item) => item.status !== 'cancelled' && item.date.startsWith(monthKey) && (!agendaIsCurrent || item.date >= today))
+    .sort((a, b) => a.date.localeCompare(b.date));
 
   const prevMonth = () => setCurrentDate(new Date(year, month - 1, 1));
   const nextMonth = () => setCurrentDate(new Date(year, month + 1, 1));
@@ -348,44 +419,23 @@ export default function AdminCalendar() {
     setIsDrawerOpen(true);
   };
 
-  const handleStatusChange = async (bookingId: string, currentStatus: BookingStatus) => {
-    const nextMap: Record<BookingStatus, BookingStatus> = {
-      pending: 'confirmed',
-      confirmed: 'completed',
-      completed: 'cancelled',
-      cancelled: 'pending',
-      blocked: 'blocked',
-    };
-    const nextStatus = nextMap[currentStatus];
-
-    // Destructive transitions — confirm before applying. 실수 클릭으로 데이터 손실
-    // (운행종료된 건이 갑자기 취소 처리되거나, 취소 건이 다시 대기로 돌아가는 케이스) 방지.
-    const DESTRUCTIVE: Array<[BookingStatus, BookingStatus]> = [
-      ['completed', 'cancelled'],
-      ['cancelled', 'pending'],
-    ];
-    const isDestructive = DESTRUCTIVE.some(([f, t]) => f === currentStatus && t === nextStatus);
-    if (isDestructive) {
-      const fromLabel = STATUS_LABELS[currentStatus];
-      const toLabel = STATUS_LABELS[nextStatus];
-      if (!confirm(`정말 [${fromLabel}]에서 [${toLabel}]로 변경하시겠습니까?`)) return;
-    }
+  const handleStatusChange = async (item: Booking, nextStatus: BookingStatus) => {
+    // 폰에서 스치기만 해도 바뀌지 않도록 모든 단계에서 한 번 묻는다.
+    const note = nextStatus === 'cancelled' ? "\n\n달력 표시만 바뀝니다. 환불과 손님 안내는 '모든 예약' 화면에서 따로 해야 합니다." : '';
+    if (!confirm(`[${STATUS_LABELS[item.status]}]에서 [${STATUS_LABELS[nextStatus]}]로 바꿀까요?${note}`)) return;
 
     try {
-      await updateDoc(doc(db, 'bookings', bookingId), {
-        adminStatus: nextStatus,
-        updatedAt: serverTimestamp(),
-      });
+      await writeIfUnchanged(item, { adminStatus: nextStatus });
     } catch (err) {
       console.error('[AdminCalendar] status update failed:', err);
-      alert('상태 변경 실패: ' + (err instanceof Error ? err.message : 'unknown'));
+      alert(writeFailText(err));
     }
   };
 
   const openAddModal = (mode: 'booking' | 'block', dateStr?: string) => {
     setModalMode(mode);
     setFormData({
-      date: dateStr || new Date().toISOString().split('T')[0],
+      date: dateStr || today,
       status: mode === 'block' ? 'blocked' : 'confirmed',
       tourName: mode === 'block' ? '일정 마감' : '',
       customer: mode === 'block' ? '-' : '',
@@ -442,12 +492,15 @@ export default function AdminCalendar() {
   };
 
   const handleDelete = async (item: Booking) => {
-    if (!confirm('정말로 이 일정을 삭제하시겠습니까?')) return;
+    const question = item.collectionName === 'calendar_blocks'
+      ? `${item.date} 일정 막기를 지울까요?`
+      : `${item.date} ${item.tourName} (${item.customer}) 예약 기록을 완전히 지울까요?\n\n되돌릴 수 없고, 환불이나 손님 안내는 되지 않습니다. 달력에서 취소로만 표시하려면 [취소로 바꾸기]를 누르세요.`;
+    if (!confirm(question)) return;
     try {
-      await deleteDoc(doc(db, item.collectionName, item.id));
+      await writeIfUnchanged(item, 'delete');
     } catch (err) {
       console.error('[AdminCalendar] delete failed:', err);
-      alert('삭제 실패: ' + (err instanceof Error ? err.message : 'unknown'));
+      alert(writeFailText(err));
     }
   };
 
@@ -527,9 +580,9 @@ export default function AdminCalendar() {
 
       // 부분 성공 — Firestore 업데이트는 됐지만 텔레그램 발송 실패
       if (json.partial) {
-        setDispatchToast({ kind: 'error', message: `⚠ ${json.warning || '텔레그램 발송 실패 — 어드민 채널 확인'}` });
+        setDispatchToast({ kind: 'error', message: `${json.warning || '텔레그램 발송 실패 — 어드민 채널 확인'}` });
       } else {
-        setDispatchToast({ kind: 'success', message: '✓ 배차 완료 (기사봇 발송됨)' });
+        setDispatchToast({ kind: 'success', message: '배차했습니다. 기사에게 알림이 갔습니다.' });
         // 1.5초 후 모달 닫기
         setTimeout(() => closeDispatchModal(), 1500);
       }
@@ -537,7 +590,7 @@ export default function AdminCalendar() {
       console.error('[AdminCalendar] dispatch failed:', err);
       setDispatchToast({
         kind: 'error',
-        message: `❌ 저장 실패: ${err instanceof Error ? err.message : 'unknown'}`,
+        message: `저장하지 못했습니다: ${err instanceof Error ? err.message : 'unknown'}`,
       });
     } finally {
       setDispatchSubmitting(false);
@@ -545,31 +598,17 @@ export default function AdminCalendar() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0b14] text-white pt-16 sm:pt-20 px-3 sm:px-4 pb-8 sm:pb-12 lg:px-8 font-sans overflow-x-hidden">
-      <div className="max-w-7xl mx-auto">
-
-        {/* 어드민 홈 링크 */}
-        <div className="mb-4">
-          <Link to="/admin" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 hover:border-amber-500/50 text-sm font-medium transition-all duration-200 min-h-[44px]">
-            <ArrowLeft className="w-4 h-4 shrink-0" />
-            <span>어드민 홈으로</span>
-          </Link>
-        </div>
-
-        {/* Header — 모바일 수직 스택 */}
-        <div className="flex flex-col md:flex-row justify-between items-stretch md:items-center mb-5 sm:mb-8 gap-3 md:gap-4">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold flex items-center gap-2">
-              <CalendarIcon className="w-5 h-5 sm:w-6 sm:h-6 text-[#FBBF24]" />
-              예약 캘린더
-              {loading && <Loader2 className="w-4 h-4 animate-spin text-gray-500" />}
-            </h1>
-            <p className="text-gray-400 text-xs sm:text-sm mt-1">
-              {error ? <span className="text-red-400">{error}</span> : '예약 현황과 차량 배정 (Firestore 실시간)'}
-            </p>
-          </div>
-
-          <div className="flex items-center justify-between md:justify-center gap-3 md:gap-6 bg-[#12131C] p-2 rounded-xl border border-gray-800">
+    <div className="min-h-screen bg-[#111318] text-white">
+      <AdminPageHeader
+        title={<>예약 캘린더{loading && <Loader2 className="ml-2 inline h-4 w-4 animate-spin text-slate-400" />}</>}
+        actions={<>
+          <button onClick={() => openAddModal('block')} className={HEADER_BUTTON}>막기</button>
+          <button onClick={() => openAddModal('booking')} className={`${HEADER_BUTTON} bg-violet-500/25`}><Plus className="h-4 w-4" />예약</button>
+        </>}
+      />
+      <div className="mx-auto max-w-6xl px-3 pb-6 pt-3 sm:px-4">
+        <div className="mb-3">
+          <div className="flex items-center justify-between md:justify-center gap-3 md:gap-6">
             <button onClick={prevMonth} className="p-2 hover:bg-gray-800 rounded-lg transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="이전 달">
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -581,26 +620,23 @@ export default function AdminCalendar() {
             </button>
           </div>
 
-          {/* 모바일에서 가로 스크롤 가능, 데스크톱 가로 정렬 */}
-          <div className="flex gap-2 sm:gap-3 overflow-x-auto -mx-3 sm:mx-0 px-3 sm:px-0">
-            <Link to="/admin/analytics" className="hidden md:flex px-4 py-2 bg-[#1a1b26] hover:bg-gray-800 border border-gray-800 rounded-lg text-sm font-medium transition-colors text-gray-300 items-center gap-2 min-h-[44px]">
-              <BarChart3 className="w-4 h-4" /> 통계
-            </Link>
-            <Link to="/admin/ops" className="hidden md:flex px-4 py-2 bg-[#1a1b26] hover:bg-gray-800 border border-gray-800 rounded-lg text-sm font-medium transition-colors text-gray-300 items-center gap-2 min-h-[44px]">
-              <Truck className="w-4 h-4" /> 운영 허브
-            </Link>
-            <button onClick={() => openAddModal('block')} className="px-3 sm:px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm font-medium transition-colors border border-gray-700 flex items-center gap-2 min-h-[44px] shrink-0 whitespace-nowrap flex-1 md:flex-none justify-center">
-              <ShieldAlert className="w-4 h-4" /> 일정 블록
-            </button>
-            <button onClick={() => openAddModal('booking')} className="px-3 sm:px-4 py-2 bg-[#FBBF24] hover:bg-[#FBBF24]/90 text-black rounded-lg text-sm font-bold transition-colors flex items-center gap-2 min-h-[44px] shrink-0 whitespace-nowrap flex-1 md:flex-none justify-center">
-              <Plus className="w-4 h-4" /> 예약 추가
-            </button>
-          </div>
         </div>
 
+        {(bookingsError || blocksError) && (
+          <div role="alert" className="mb-4 rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-sm">
+            <p className="font-semibold text-rose-200">{bookingsError ? '예약을 불러오지 못했습니다.' : '막아 둔 날짜를 불러오지 못했습니다.'}</p>
+            <p className="mt-1 text-xs text-white/70">달력이 비어 보여도 일정이 없다는 뜻이 아닙니다.</p>
+            <button type="button" onClick={() => setReloadKey((key) => key + 1)} className="mt-2 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">
+              다시 불러오기
+            </button>
+          </div>
+        )}
+
+        <StaleNote state={joinLive(bookingsLive, blocksLive)} hasOld={!loading} />
+
         {/* Calendar Grid — 모바일에서는 셀 작아짐, 점만 표시 / 데스크톱은 풀텍스트 */}
-        <div className="bg-[#12131C] border border-gray-800 rounded-2xl overflow-hidden shadow-xl">
-          <div className="grid grid-cols-7 border-b border-gray-800 bg-[#1a1b26]">
+        <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl overflow-hidden">
+          <div className="grid grid-cols-7 border-b border-white/[0.08] bg-[#1f232c]">
             {['일', '월', '화', '수', '목', '금', '토'].map((d, i) => (
               <div key={d} className={`p-2 sm:p-3 text-center text-xs sm:text-sm font-semibold ${i === 0 ? 'text-red-400' : i === 6 ? 'text-blue-400' : 'text-gray-300'}`}>
                 {d}
@@ -611,21 +647,21 @@ export default function AdminCalendar() {
           <div className="grid grid-cols-7 auto-rows-[64px] sm:auto-rows-[120px]">
             {days.map((day, index) => {
               if (day === null) {
-                return <div key={`empty-${index}`} className="border-r border-b border-gray-800/50 bg-[#0a0b14]/50" />;
+                return <div key={`empty-${index}`} className="border-r border-b border-white/[0.06] bg-[#111318]/50" />;
               }
 
               const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
               const dayBookings = allItems.filter(b => b.date === dateStr);
-              const isToday = new Date().toISOString().split('T')[0] === dateStr;
+              const isToday = today === dateStr;
 
               return (
                 <div
                   key={day}
                   onClick={() => handleDateClick(dateStr)}
-                  className={`border-r border-b border-gray-800/50 p-1 sm:p-2 relative cursor-pointer hover:bg-gray-800/30 transition-colors group ${isToday ? 'bg-[#FBBF24]/5' : ''}`}
+                  className={`border-r border-b border-white/[0.06] p-1 sm:p-2 relative cursor-pointer hover:bg-gray-800/30 transition-colors group ${isToday ? 'bg-violet-400/[0.08]' : ''}`}
                 >
-                  <span className={`text-xs sm:text-sm font-medium w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center rounded-full mb-0.5 sm:mb-1 ${
-                    isToday ? 'bg-[#FBBF24] text-black' : 'text-gray-400 group-hover:text-white'
+                  <span aria-current={isToday ? 'date' : undefined} className={`text-xs sm:text-sm font-medium w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center rounded-full mb-0.5 sm:mb-1 ${
+                    isToday ? 'bg-violet-500 text-white' : 'text-gray-400 group-hover:text-white'
                   }`}>
                     {day}
                   </span>
@@ -635,12 +671,12 @@ export default function AdminCalendar() {
                     {dayBookings.slice(0, 4).map(booking => (
                       <span
                         key={booking.id}
-                        className={`w-2 h-2 rounded-full ${STATUS_COLORS[booking.status].split(' ')[0]}`}
+                        className={`w-2 h-2 rounded-full ${DOT_COLORS[booking.status]}`}
                         title={`${booking.tourName} (${booking.customer})`}
                       />
                     ))}
                     {dayBookings.length > 4 && (
-                      <span className="text-[9px] text-gray-500 leading-none">+{dayBookings.length - 4}</span>
+                      <span className="text-xs text-slate-400 leading-none">+{dayBookings.length - 4}</span>
                     )}
                   </div>
 
@@ -655,7 +691,7 @@ export default function AdminCalendar() {
                       </div>
                     ))}
                     {dayBookings.length > 3 && (
-                      <div className="text-[10px] text-gray-500 text-center font-medium">
+                      <div className="text-xs text-slate-400 text-center font-medium">
                         +{dayBookings.length - 3}개 더보기
                       </div>
                     )}
@@ -668,12 +704,36 @@ export default function AdminCalendar() {
 
         {/* Legend — 모바일에서 wrap, 작게 */}
         <div className="flex gap-3 sm:gap-4 mt-4 sm:mt-6 text-xs sm:text-sm text-gray-400 justify-start sm:justify-end flex-wrap">
-          <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-yellow-500/20 border border-yellow-500/50"></span> 대기</div>
-          <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-green-500/20 border border-green-500/50"></span> 확정</div>
-          <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-blue-500/20 border border-blue-500/50"></span> 운행종료</div>
-          <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-red-500/20 border border-red-500/50"></span> 취소</div>
-          <div className="flex items-center gap-1.5"><span className="w-3 h-3 bg-gray-800 border border-gray-600"></span> 블록</div>
+          <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-300"></span> 대기</div>
+          <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> 확정</div>
+          <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-sky-400"></span> 운행종료</div>
+          <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-rose-400"></span> 취소</div>
+          <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-slate-400"></span> 막음</div>
         </div>
+
+        <section className="mt-6 border-t border-white/[0.1] pt-4 sm:hidden" aria-labelledby="calendar-agenda">
+          <h2 id="calendar-agenda" className="text-lg font-bold">{agendaIsCurrent ? '다가오는 일정' : `${month + 1}월 일정`}</h2>
+          {agenda.length === 0 ? (
+            <p className="py-4 text-[15px] text-slate-300">{loading ? '불러오는 중입니다.' : bookingsError || blocksError ? '불러오지 못해 일정이 있는지 알 수 없습니다.' : '일정이 없습니다.'}</p>
+          ) : (
+            <ul className="mt-1 divide-y divide-white/[0.08]">
+              {agenda.slice(0, 20).map((item) => (
+                <li key={`${item.collectionName}:${item.id}`}>
+                  <button type="button" onClick={() => handleDateClick(item.date)} className="flex min-h-[60px] w-full items-start gap-3 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300">
+                    <span className={`w-14 shrink-0 text-[13px] font-semibold leading-6 ${item.date === today ? 'text-violet-200' : 'text-slate-300'}`}>{item.date === today ? '오늘' : `${Number(item.date.slice(5, 7))}.${Number(item.date.slice(8, 10))}`}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words text-[15px] font-semibold leading-6">{prettyProductLabel(item.tourName, 'ko')}</span>
+                      <span className="block text-[13px] leading-5 text-slate-400">
+                        {item.status === 'blocked' ? STATUS_LABELS.blocked : `${STATUS_LABELS[item.status]} · ${item.customer} ${item.pax}명 · ${item.driver || '기사 미배정'}`}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {agenda.length > 20 && <p className="pt-2 text-[13px] text-slate-400">가까운 20건만 보입니다. 나머지는 달력에서 날짜를 눌러 보세요.</p>}
+        </section>
       </div>
 
       {/* Drawer */}
@@ -688,15 +748,15 @@ export default function AdminCalendar() {
             <motion.div
               initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
               transition={{ type: 'spring', bounce: 0, duration: 0.3 }}
-              className="fixed top-0 right-0 h-full w-full sm:max-w-md bg-[#12131C] border-l border-gray-800 shadow-2xl z-50 flex flex-col"
+              className="fixed top-0 right-0 h-full w-full sm:max-w-md bg-[#181b22] border-l border-white/[0.08] shadow-2xl z-50 flex flex-col"
             >
-              <div className="p-4 sm:p-6 border-b border-gray-800 flex justify-between items-center bg-[#0a0b14]">
+              <div className="p-4 sm:p-6 border-b border-white/[0.08] flex justify-between items-center bg-[#111318]">
                 <div>
                   <h2 className="text-lg sm:text-xl font-bold text-white">{selectedDate} 일정</h2>
-                  <p className="text-gray-400 text-xs sm:text-sm mt-1">총 {allItems.filter(b => b.date === selectedDate).length}건</p>
+                  <p className="text-gray-400 text-xs sm:text-sm mt-1">{bookingsError ? '예약 건수 확인 실패' : `총 ${allItems.filter(b => b.date === selectedDate).length}건`}</p>
                 </div>
                 <div className="flex gap-2">
-                  <button onClick={() => openAddModal('booking', selectedDate!)} className="p-2 hover:bg-[#FBBF24]/20 text-[#FBBF24] rounded-lg transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="예약 추가">
+                  <button onClick={() => openAddModal('booking', selectedDate!)} className="p-2 hover:bg-white/10 text-violet-200 rounded-lg transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="예약 추가">
                     <Plus className="w-5 h-5" />
                   </button>
                   <button onClick={() => setIsDrawerOpen(false)} className="p-2 hover:bg-gray-800 rounded-lg text-gray-400 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="닫기">
@@ -706,16 +766,25 @@ export default function AdminCalendar() {
               </div>
 
               <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                {(bookingsError || blocksError) && allItems.some((b) => b.date === selectedDate) && (
+                  <div role="alert" className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-sm">
+                    <p className="font-semibold text-rose-200">{bookingsError ? '예약을 불러오지 못했습니다.' : '막아 둔 날짜를 불러오지 못했습니다.'}</p>
+                    <p className="mt-1 text-[13px] text-white/70">아래 말고 다른 일정이 더 있을 수 있습니다.</p>
+                    <button type="button" onClick={() => setReloadKey((key) => key + 1)} className="mt-2 min-h-[44px] rounded-lg border border-rose-300/30 px-4 text-sm font-semibold text-rose-100 hover:bg-rose-400/15">
+                      다시 불러오기
+                    </button>
+                  </div>
+                )}
                 {allItems.filter(b => b.date === selectedDate).length === 0 ? (
-                  <div className="text-center py-12 text-gray-500">
+                  <div className="text-center py-12 text-slate-400">
                     <CalendarIcon className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                    <p className="text-sm">이 날짜에 일정이 없습니다.</p>
+                    <p className="text-sm">{loading ? '불러오는 중입니다.' : bookingsError || blocksError ? '불러오지 못해 일정이 있는지 알 수 없습니다.' : '이 날짜에 일정이 없습니다.'}</p>
                   </div>
                 ) : (
                   allItems.filter(b => b.date === selectedDate).map((booking) => (
-                    <div key={booking.id} className="bg-[#1a1b26] border border-gray-800 rounded-xl p-3 sm:p-4 shadow-lg">
+                    <div key={booking.id} className="bg-[#1f232c] border border-white/[0.08] rounded-xl p-3 sm:p-4">
                       <div className="flex justify-between items-start mb-3 gap-2">
-                        <h3 className="font-bold text-base sm:text-lg text-white break-words flex-1 min-w-0">{booking.tourName}</h3>
+                        <h3 className="font-bold text-base sm:text-lg text-white break-words flex-1 min-w-0">{prettyProductLabel(booking.tourName, 'ko')}</h3>
                         <span className={`text-xs px-2 py-1 rounded-full font-medium shrink-0 ${STATUS_COLORS[booking.status].split(' ')[0]} ${STATUS_COLORS[booking.status].split(' ')[1]}`}>
                           {STATUS_LABELS[booking.status]}
                         </span>
@@ -725,40 +794,40 @@ export default function AdminCalendar() {
                         <>
                           <div className="space-y-2 text-sm text-gray-300">
                             <div className="flex items-center gap-2">
-                              <Users className="w-4 h-4 text-gray-500" />
+                              <Users className="w-4 h-4 text-slate-400" />
                               <span>{booking.customer} ({booking.pax}명)</span>
                             </div>
                             <div className="flex items-center gap-2">
-                              <MapPin className="w-4 h-4 text-gray-500" />
+                              <MapPin className="w-4 h-4 text-slate-400" />
                               {booking.vanLines?.length
                                 ? <span className="min-w-0 break-words">{booking.vanLines.map((line) => <span key={line} className="block">{line}</span>)}</span>
                                 : <span>{booking.pickup || '미지정'}</span>}
                             </div>
                             {(booking.tourDuration || booking.extraCharge) && (
-                              <div className="flex items-center gap-2 text-gray-400 mt-1 bg-[#0a0b14] p-2 rounded-lg">
+                              <div className="flex items-center gap-2 text-gray-400 mt-1 bg-[#111318] p-2 rounded-lg">
                                 <Info className="w-4 h-4 text-indigo-400 shrink-0" />
                                 <span>기준 {booking.tourDuration}시간 (초과 시 30분당 {booking.extraCharge?.toLocaleString()}원)</span>
                               </div>
                             )}
                           </div>
 
-                          <div className="mt-4 pt-3 border-t border-gray-800/60 grid grid-cols-2 gap-3 text-sm">
+                          <div className="mt-4 pt-3 border-t border-white/[0.08]/60 grid grid-cols-2 gap-3 text-sm">
                             <div className="flex items-center gap-2">
-                              <Car className={`w-4 h-4 ${booking.vehicle ? 'text-indigo-400' : 'text-gray-600'}`} />
-                              <span className={booking.vehicle ? 'text-gray-200' : 'text-gray-500'}>
+                              <Car className={`w-4 h-4 ${booking.vehicle ? 'text-indigo-400' : 'text-slate-400'}`} />
+                              <span className={booking.vehicle ? 'text-gray-200' : 'text-slate-400'}>
                                 {booking.vehicle || '차량 미배정'}
                               </span>
                             </div>
                             <div className="flex items-center gap-2">
-                              <Contact className={`w-4 h-4 ${booking.driver ? 'text-emerald-400' : 'text-gray-600'}`} />
-                              <span className={booking.driver ? 'text-gray-200' : 'text-gray-500'}>
+                              <Contact className={`w-4 h-4 ${booking.driver ? 'text-emerald-400' : 'text-slate-400'}`} />
+                              <span className={booking.driver ? 'text-gray-200' : 'text-slate-400'}>
                                 {booking.driver || '기사 미배정'}
                               </span>
                             </div>
                           </div>
 
                           {(booking.requireCarSeat || booking.requirePicket) && (
-                            <div className="flex gap-2 mt-2 pt-2 border-t border-gray-800/40">
+                            <div className="flex gap-2 mt-2 pt-2 border-t border-white/[0.08]/40">
                               {booking.requireCarSeat && (
                                 <span className="px-2 py-0.5 bg-orange-500/10 text-orange-400 border border-orange-500/20 rounded text-xs font-medium">
                                   카시트 요청
@@ -772,11 +841,12 @@ export default function AdminCalendar() {
                             </div>
                           )}
 
-                          {booking.status === 'completed' && (
+                          {/* 기록된 값이 있을 때만 보인다. 상태를 운행종료로 바꾸는 것만으로는 정산도 정보 삭제도 일어나지 않는다. */}
+                          {booking.status === 'completed' && Boolean(booking.actualEndTime || booking.overtimeCost || booking.totalCollected) && (
                             <div className="mt-3 bg-blue-500/5 border border-blue-500/20 rounded-lg p-3">
                               <div className="flex items-center gap-2 mb-2 pb-2 border-b border-blue-500/10">
                                 <span className="text-blue-400 font-bold text-xs flex items-center gap-1">
-                                  ✓ 텔레그램 자동 정산 완료 (고객정보 파기됨)
+                                  운행 기록
                                 </span>
                               </div>
                               <div className="space-y-1.5 text-xs">
@@ -803,13 +873,13 @@ export default function AdminCalendar() {
                       )}
 
                       {booking.memo && (
-                        <div className="flex items-start gap-2 bg-[#0a0b14] p-2 rounded-lg mt-3 text-gray-400 text-xs">
-                          <Info className="w-4 h-4 text-[#FBBF24] shrink-0" />
+                        <div className="flex items-start gap-2 bg-[#111318] p-2 rounded-lg mt-3 text-gray-400 text-xs">
+                          <Info className="w-4 h-4 text-violet-200 shrink-0" />
                           <span>{booking.memo}</span>
                         </div>
                       )}
 
-                      <div className="mt-4 pt-4 border-t border-gray-800 flex flex-col gap-2">
+                      <div className="mt-4 pt-4 border-t border-white/[0.08] flex flex-col gap-2">
                         {booking.collectionName === 'bookings' && booking.status !== 'cancelled' && (
                           <button
                             onClick={() => openDispatchModal(booking)}
@@ -819,22 +889,28 @@ export default function AdminCalendar() {
                             {booking.driverChatId ? '배차 수정' : '배차 입력'}
                           </button>
                         )}
-                        <div className="flex gap-2">
-                          {booking.status !== 'blocked' && (
+                        <div className="flex flex-wrap gap-2">
+                          {NEXT_STATUSES[booking.status].map(({ to, label }) => (
                             <button
-                              onClick={() => handleStatusChange(booking.id, booking.status)}
-                              className="flex-1 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm font-medium transition-colors text-white min-h-[44px]"
+                              key={to}
+                              onClick={() => handleStatusChange(booking, to)}
+                              disabled={liveOf(booking) !== 'live'}
+                              className="flex-1 whitespace-nowrap px-3 py-2 bg-gray-800 hover:bg-gray-700 disabled:opacity-40 rounded-lg text-sm font-medium transition-colors text-white min-h-[44px]"
                             >
-                              상태 변경
+                              {label}
                             </button>
-                          )}
+                          ))}
                           <button
                             onClick={() => handleDelete(booking)}
-                            className="flex-1 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg text-sm font-medium transition-colors border border-red-500/20 min-h-[44px]"
+                            disabled={liveOf(booking) !== 'live'}
+                            className="flex-1 whitespace-nowrap px-3 py-2 bg-red-500/10 hover:bg-red-500/20 disabled:opacity-40 text-red-400 rounded-lg text-sm font-medium transition-colors border border-red-500/20 min-h-[44px]"
                           >
                             일정 삭제
                           </button>
                         </div>
+                        {liveOf(booking) !== 'live' && (
+                          <p className="text-[13px] leading-5 text-slate-300">서버와 연결을 확인하는 동안은 바꾸거나 지울 수 없습니다.</p>
+                        )}
                       </div>
                     </div>
                   ))
@@ -853,11 +929,11 @@ export default function AdminCalendar() {
             >
               <motion.div
                 initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
-                className="bg-[#12131C] border border-gray-800 sm:rounded-2xl p-4 sm:p-6 w-full sm:max-w-md shadow-2xl overflow-y-auto max-h-screen"
+                className="bg-[#181b22] border border-white/[0.08] sm:rounded-2xl p-4 sm:p-6 w-full sm:max-w-md shadow-2xl overflow-y-auto max-h-screen"
               >
-                <div className="flex justify-between items-center mb-5 sm:mb-6 sticky top-0 bg-[#12131C] -mt-1 pt-1 z-10">
+                <div className="flex justify-between items-center mb-5 sm:mb-6 sticky top-0 bg-[#181b22] -mt-1 pt-1 z-10">
                   <h2 className="text-lg sm:text-xl font-bold text-white">
-                    {modalMode === 'block' ? '일정 블록 (마감)' : '수동 예약 추가'}
+                    {modalMode === 'block' ? '이 날짜 막기' : '수동 예약 추가'}
                   </h2>
                   <button onClick={() => setIsAddModalOpen(false)} className="text-gray-400 hover:text-white min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="닫기">
                     <X className="w-5 h-5" />
@@ -867,34 +943,34 @@ export default function AdminCalendar() {
                 <form onSubmit={handleAddSubmit} className="space-y-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-400 mb-1">날짜</label>
-                    <input type="date" required value={formData.date || ''} onChange={e => setFormData({...formData, date: e.target.value})} className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white focus:outline-none focus:border-[#FBBF24] min-h-[44px]" />
+                    <input type="date" required value={formData.date || ''} onChange={e => setFormData({...formData, date: e.target.value})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px]" />
                   </div>
 
                   {modalMode === 'booking' && (
                     <>
                       <div>
                         <label className="block text-sm font-medium text-gray-400 mb-1">투어 / 차량 이름</label>
-                        <input type="text" required placeholder="예: DMZ 프라이빗 투어" value={formData.tourName || ''} onChange={e => setFormData({...formData, tourName: e.target.value})} className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white focus:outline-none focus:border-[#FBBF24] min-h-[44px]" />
+                        <input type="text" required placeholder="예: DMZ 프라이빗 투어" value={formData.tourName || ''} onChange={e => setFormData({...formData, tourName: e.target.value})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px]" />
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                         <div>
                           <label className="block text-sm font-medium text-gray-400 mb-1">고객명</label>
-                          <input type="text" required value={formData.customer || ''} onChange={e => setFormData({...formData, customer: e.target.value})} className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white focus:outline-none focus:border-[#FBBF24] min-h-[44px]" />
+                          <input type="text" required value={formData.customer || ''} onChange={e => setFormData({...formData, customer: e.target.value})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px]" />
                         </div>
                         <div>
                           <label className="block text-sm font-medium text-gray-400 mb-1">인원</label>
-                          <input type="number" min="1" required value={formData.pax || 2} onChange={e => setFormData({...formData, pax: parseInt(e.target.value)})} className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white focus:outline-none focus:border-[#FBBF24] min-h-[44px]" />
+                          <input type="number" min="1" required value={formData.pax || 2} onChange={e => setFormData({...formData, pax: parseInt(e.target.value)})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px]" />
                         </div>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                         <div>
                           <label className="block text-sm font-medium text-gray-400 mb-1">기준 시간 (H)</label>
-                          <input type="number" min="1" placeholder="예: 10" value={formData.tourDuration || ''} onChange={e => setFormData({...formData, tourDuration: parseInt(e.target.value)})} className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white focus:outline-none focus:border-[#FBBF24] min-h-[44px]" />
+                          <input type="number" min="1" placeholder="예: 10" value={formData.tourDuration || ''} onChange={e => setFormData({...formData, tourDuration: parseInt(e.target.value)})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px]" />
                         </div>
                         <div>
                           <label className="block text-sm font-medium text-gray-400 mb-1">초과 30분당 요금 (원)</label>
-                          <input type="number" min="0" step="1000" placeholder="예: 30000" value={formData.extraCharge || ''} onChange={e => setFormData({...formData, extraCharge: parseInt(e.target.value)})} className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white focus:outline-none focus:border-[#FBBF24] min-h-[44px]" />
+                          <input type="number" min="0" step="1000" placeholder="예: 30000" value={formData.extraCharge || ''} onChange={e => setFormData({...formData, extraCharge: parseInt(e.target.value)})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px]" />
                         </div>
                       </div>
 
@@ -902,7 +978,7 @@ export default function AdminCalendar() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                         <div>
                           <label className="block text-sm font-medium text-gray-400 mb-1">배정 차량</label>
-                          <select value={formData.vehicle || ''} onChange={e => setFormData({...formData, vehicle: e.target.value})} disabled={driversLoading} className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white focus:outline-none focus:border-[#FBBF24] min-h-[44px] disabled:opacity-50">
+                          <select value={formData.vehicle || ''} onChange={e => setFormData({...formData, vehicle: e.target.value})} disabled={driversLoading} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px] disabled:opacity-50">
                             <option value="">{driversLoading ? '로드 중...' : '미지정'}</option>
                             {uniqueVehicles.map((v) => (
                               <option key={v} value={v}>{v}</option>
@@ -924,7 +1000,7 @@ export default function AdminCalendar() {
                               });
                             }}
                             disabled={driversLoading}
-                            className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white focus:outline-none focus:border-[#FBBF24] min-h-[44px] disabled:opacity-50"
+                            className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px] disabled:opacity-50"
                           >
                             <option value="">{driversLoading ? '로드 중...' : drivers.length === 0 ? '등록된 기사 없음' : '미지정'}</option>
                             {drivers.map((d) => (
@@ -938,16 +1014,16 @@ export default function AdminCalendar() {
 
                       <div>
                         <label className="block text-sm font-medium text-gray-400 mb-1">픽업 장소</label>
-                        <input type="text" placeholder="예: 인천공항 T1 / 명동 L7 호텔" value={formData.pickup || ''} onChange={e => setFormData({...formData, pickup: e.target.value})} className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white focus:outline-none focus:border-[#FBBF24] min-h-[44px]" />
+                        <input type="text" placeholder="예: 인천공항 T1 / 명동 L7 호텔" value={formData.pickup || ''} onChange={e => setFormData({...formData, pickup: e.target.value})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px]" />
                       </div>
 
-                      <div className="flex flex-col sm:flex-row gap-3 sm:gap-6 p-3 bg-[#0a0b14] border border-gray-800 rounded-lg">
+                      <div className="flex flex-col sm:flex-row gap-3 sm:gap-6 p-3 bg-[#111318] border border-white/[0.08] rounded-lg">
                         <label className="flex items-center gap-2 cursor-pointer min-h-[44px]">
                           <input
                             type="checkbox"
                             checked={formData.requireCarSeat || false}
                             onChange={e => setFormData({...formData, requireCarSeat: e.target.checked})}
-                            className="w-5 h-5 accent-[#FBBF24] bg-gray-800 border-gray-700 rounded"
+                            className="w-5 h-5 accent-violet-400 bg-gray-800 border-white/15 rounded"
                           />
                           <span className="text-sm font-medium text-gray-300">카시트 장착</span>
                         </label>
@@ -956,7 +1032,7 @@ export default function AdminCalendar() {
                             type="checkbox"
                             checked={formData.requirePicket || false}
                             onChange={e => setFormData({...formData, requirePicket: e.target.checked})}
-                            className="w-5 h-5 accent-[#FBBF24] bg-gray-800 border-gray-700 rounded"
+                            className="w-5 h-5 accent-violet-400 bg-gray-800 border-white/15 rounded"
                           />
                           <span className="text-sm font-medium text-gray-300">공항 피켓 서비스</span>
                         </label>
@@ -966,16 +1042,16 @@ export default function AdminCalendar() {
 
                   <div>
                     <label className="block text-sm font-medium text-gray-400 mb-1">메모</label>
-                    <textarea rows={3} placeholder={modalMode === 'block' ? "차량 정비, 휴무 등 사유" : "카시트 필요, 특정 식당 요청 등"} value={formData.memo || ''} onChange={e => setFormData({...formData, memo: e.target.value})} className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white focus:outline-none focus:border-[#FBBF24] resize-none" />
+                    <textarea rows={3} placeholder={modalMode === 'block' ? "차량 정비, 휴무 등 사유" : "카시트 필요, 특정 식당 요청 등"} value={formData.memo || ''} onChange={e => setFormData({...formData, memo: e.target.value})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 resize-none" />
                   </div>
 
                   <button type="submit" disabled={submitting} className={`w-full py-3 rounded-lg font-bold mt-2 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 min-h-[44px] ${
                     modalMode === 'block'
                       ? 'bg-red-500 hover:bg-red-600 text-white'
-                      : 'bg-[#FBBF24] hover:bg-[#FBBF24]/90 text-black'
+                      : 'bg-violet-500 hover:bg-violet-400 text-white'
                   }`}>
                     {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                    {modalMode === 'block' ? '해당 날짜 블록' : '예약 추가'}
+                    {modalMode === 'block' ? '이 날짜 막기' : '예약 추가'}
                   </button>
                 </form>
               </motion.div>
@@ -992,7 +1068,7 @@ export default function AdminCalendar() {
             >
               <motion.div
                 initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }}
-                className="bg-[#12131C] border border-gray-800 md:rounded-2xl rounded-t-2xl p-5 md:p-6 w-full md:max-w-lg shadow-2xl max-h-[92vh] overflow-y-auto"
+                className="bg-[#181b22] border border-white/[0.08] md:rounded-2xl rounded-t-2xl p-5 md:p-6 w-full md:max-w-lg shadow-2xl max-h-[92vh] overflow-y-auto"
               >
                 <div className="flex justify-between items-start mb-5">
                   <div>
@@ -1000,8 +1076,8 @@ export default function AdminCalendar() {
                       <Send className="w-5 h-5 text-emerald-400" />
                       배차 상세 입력
                     </h2>
-                    <p className="text-xs text-gray-500 mt-1">
-                      <code className="bg-[#0a0b14] px-1.5 py-0.5 rounded">{dispatchBooking.id}</code>
+                    <p className="text-xs text-slate-400 mt-1">
+                      <code className="bg-[#111318] px-1.5 py-0.5 rounded">{dispatchBooking.id}</code>
                       {' · '}{dispatchBooking.tourName}{' · '}{dispatchBooking.date}
                     </p>
                   </div>
@@ -1017,20 +1093,20 @@ export default function AdminCalendar() {
                       기사 선택 <span className="text-red-400">*</span>
                     </label>
                     {driversLoading ? (
-                      <div className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-gray-500 text-sm flex items-center gap-2">
+                      <div className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-slate-400 text-sm flex items-center gap-2">
                         <Loader2 className="w-4 h-4 animate-spin" />
                         기사 목록 로드 중...
                       </div>
                     ) : drivers.length === 0 ? (
-                      <div className="w-full bg-[#0a0b14] border border-amber-500/30 rounded-lg p-3 text-amber-400 text-sm">
-                        등록된 활성 기사가 없습니다. 텔레그램에서 <code className="bg-[#12131C] px-1.5 py-0.5 rounded">기사추가 ...</code> 명령으로 먼저 등록하세요.
+                      <div className="w-full bg-[#111318] border border-amber-500/30 rounded-lg p-3 text-amber-400 text-sm">
+                        등록된 활성 기사가 없습니다. 텔레그램에서 <code className="bg-[#181b22] px-1.5 py-0.5 rounded">기사추가 ...</code> 명령으로 먼저 등록하세요.
                       </div>
                     ) : (
                       <select
                         required
                         value={dispatchForm.driverChatId}
                         onChange={(e) => setDispatchForm({ ...dispatchForm, driverChatId: e.target.value })}
-                        className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white text-base focus:outline-none focus:border-emerald-400"
+                        className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white text-base focus:outline-none focus:border-emerald-400"
                       >
                         <option value="">— 기사를 선택하세요 —</option>
                         {drivers.map((d) => (
@@ -1045,14 +1121,14 @@ export default function AdminCalendar() {
                   {/* 배차 메모 */}
                   <div>
                     <label className="block text-sm font-medium text-gray-300 mb-1.5">
-                      배차 메모 <span className="text-gray-500 text-xs">(선택)</span>
+                      배차 메모 <span className="text-slate-400 text-xs">(선택)</span>
                     </label>
                     <textarea
                       rows={3}
                       placeholder="픽업 위치 추가 안내, 특이사항 등"
                       value={dispatchForm.dispatchMemo}
                       onChange={(e) => setDispatchForm({ ...dispatchForm, dispatchMemo: e.target.value })}
-                      className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white text-base focus:outline-none focus:border-emerald-400 resize-none"
+                      className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white text-base focus:outline-none focus:border-emerald-400 resize-none"
                     />
                   </div>
 
@@ -1060,20 +1136,20 @@ export default function AdminCalendar() {
                     {/* 실제 종료 시간 */}
                     <div>
                       <label className="block text-sm font-medium text-gray-300 mb-1.5">
-                        실제 종료 시간 <span className="text-gray-500 text-xs">(운영 후)</span>
+                        실제 종료 시간 <span className="text-slate-400 text-xs">(운영 후)</span>
                       </label>
                       <input
                         type="datetime-local"
                         value={dispatchForm.actualEndAt}
                         onChange={(e) => setDispatchForm({ ...dispatchForm, actualEndAt: e.target.value })}
-                        className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white text-base focus:outline-none focus:border-emerald-400"
+                        className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white text-base focus:outline-none focus:border-emerald-400"
                       />
                     </div>
 
                     {/* 초과 비용 */}
                     <div>
                       <label className="block text-sm font-medium text-gray-300 mb-1.5">
-                        초과 비용 <span className="text-gray-500 text-xs">(원)</span>
+                        초과 비용 <span className="text-slate-400 text-xs">(원)</span>
                       </label>
                       <input
                         type="number"
@@ -1082,7 +1158,7 @@ export default function AdminCalendar() {
                         placeholder="톨비, 야간할증 등"
                         value={dispatchForm.extraCost}
                         onChange={(e) => setDispatchForm({ ...dispatchForm, extraCost: e.target.value })}
-                        className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white text-base focus:outline-none focus:border-emerald-400"
+                        className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white text-base focus:outline-none focus:border-emerald-400"
                       />
                     </div>
                   </div>
