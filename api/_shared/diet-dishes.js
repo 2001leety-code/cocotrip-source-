@@ -136,14 +136,17 @@ export const REPLACED_REASON = Object.freeze({
 //   "무엇을 먹어 보라"는 글이다(동문재래시장의 흑돼지, 망원시장의 닭강정이 채식 손님에게 나왔다).
 const FOOD_PLACES = ['food', 'restaurant', 'cafe', 'dessert', 'bar', 'street_food', 'market'];
 const MARKET_NAME = /시장|먹자골목|야시장|\bmarket\b|市場|市场|夜市|street[_ -]?food/i;
-const isFoodPlace = (stop) => FOOD_PLACES.includes(String(stop.category || '').toLowerCase())
+// 분류는 모델이 적어 'street food', 'street-food' 로도 온다.
+const kindOf = (stop) => String(stop?.category || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+const isFoodPlace = (stop) => FOOD_PLACES.includes(kindOf(stop)) || EATING_PLACES.includes(kindOf(stop))
   || MARKET_NAME.test([stop.name, stop.display_name, stop.local_tag].filter((v) => typeof v === 'string').join(' '));
 
 // ── 확인된 식당만 이름을 보인다 (2026-12-23) ─────────────────────────────────
 // 식이를 한 칸만 읽던 때 식당을 바꾼 비건 일정에는 고깃집이 저장돼 있다. 글만 숨기면 손님은 그 이름과 주소로 찾아간다.
 //   서버는 식당 DB 의 근거를 찾았을 때만 dietary_evidence 를 적는다(모델 응답 틀에 없는 칸) → 손님의 식이가 모두 그 칸에
 //   있을 때만 식당을 보인다. 예전 식당 바꾸기는 옛 식당의 근거를 남긴 채 이름만 바꿨다 → 식당에 붙은 식이 표시도 함께 본다.
-const EATING_PLACES = ['food', 'restaurant', 'dining', 'meal', 'cafe', 'dessert', 'bakery', 'bar', 'pub'];
+//   길거리 음식점도 한 가게다 — 시장·골목(market)과 달리 이름과 지도가 그 가게로 데려간다.
+const EATING_PLACES = ['food', 'restaurant', 'dining', 'meal', 'cafe', 'dessert', 'bakery', 'bar', 'pub', 'street_food', 'streetfood', 'food_stall', 'food_court', 'snack', 'snacks', 'eatery'];
 const PLANT_STATUSES = ['vegan_restaurant', 'vegan_options'];
 const DIET_EVIDENCE = { Halal: { tags: ['halal'], statuses: ['halal_certified', 'muslim_friendly'] },
   Vegan: { tags: ['vegan'], statuses: PLANT_STATUSES }, Vegetarian: { tags: ['vegetarian', 'vegan'], statuses: PLANT_STATUSES } };
@@ -189,11 +192,21 @@ const namesOf = (stop) => [stop?.name, stop?.display_name, stop?.name_ko, stop?.
 const isStay = (stop) => /^(?:lodging|hotel|accommodation)$/i.test(String(stop?.category || ''));
 const OWN_STEPS = /^(?:이동 거리|Distance|移動距離|移动距离): /; // RouteAgent 가 좌표로 만든 거리·시간·택시 안내
 
-/** @param {any} leg @param {{from?: any, to?: any}} ends 장소 칸(숙소·역이면 비운다) @returns {any} 보여 줄 길, 뺄 길이면 undefined */
-function legForGuest(leg, { from, to }) {
+const STAY_WORD = /숙소|호텔|호스텔|게스트하우스|모텔|리조트|펜션|hotel|hostel|guest ?house|motel|resort|lodging|accommodation|ホテル|旅館|宿|酒店|旅馆|民宿/i;
+const plainName = (value) => String(value || '').toLowerCase().replace(/[\s·,()\-]/g, '');
+/**
+ * 길에 적힌 이름이 이 숙소인가. 서버가 나중에 넣은 숙소 칸은 길과 다르게 적힌다("명동" / "명동 지역 숙소") → 한쪽이 다른 쪽을
+ * 품거나 숙소라는 말이 있으면 같은 곳으로 본다. 둘 다 아니면 지운 식당에서 출발하는 옛 길일 수 있어 믿지 않는다.
+ */
+function isThisStay(label, stop, lodging) {
+  const own = plainName(label);
+  return STAY_WORD.test(label) || [...namesOf(stop), ...namesOf(lodging)].map(plainName).filter(Boolean).some((name) => name.includes(own) || own.includes(name));
+}
+
+/** @param {any} leg @param {{from?: any, to?: any, lodging?: any}} ends 장소 칸(숙소·역이면 비운다) @returns {any} 보여 줄 길, 뺄 길이면 undefined */
+function legForGuest(leg, { from, to, lodging }) {
   if (!leg || typeof leg !== 'object') return undefined;
-  // 숙소는 이름을 견주지 않는다 — 서버가 나중에 넣은 숙소 칸은 길에 적힌 이름과 다르게 적힌다("명동" / "명동 지역 숙소").
-  const moved = (label, stop) => Boolean(stop && label && !isStay(stop) && !namesOf(stop).includes(label));
+  const moved = (label, stop) => Boolean(stop && label && !(isStay(stop) ? isThisStay(String(label), stop, lodging) : namesOf(stop).includes(label)));
   if (leg._stale === true || moved(leg.from_label, from) || moved(leg.to_label, to)) return undefined;
   const out = { ...leg };
   if (!['odsay', 'cache'].includes(out.source) && out._bookend_fallback !== true) {
@@ -228,8 +241,9 @@ function withCheckedRoutes(day) {
     delete next.travelFromPrev;
     const prev = stops[index - 1];
     const leg = next.transit_from_prev;
+    const ownFirst = index === 1 && isStay(prev) && Boolean(day.lodging_to_first) && sameLeg(toFirst, leg); // 위에서 이미 확인한 숙소 → 첫 장소 길
     const ok = index === 0 ? Boolean(day.lodging_to_first || (!toFirst && leg?.from_label)) : !hidden(prev);
-    if (leg) set(next, 'transit_from_prev', ok && !hidden(next) && next._stale_transit !== true ? legForGuest(leg, { from: prev, to: next }) : undefined);
+    if (leg) set(next, 'transit_from_prev', ok && !hidden(next) && next._stale_transit !== true ? legForGuest(leg, { from: ownFirst ? undefined : prev, to: next, lodging: day.lodging }) : undefined);
     return next;
   });
 }
@@ -281,7 +295,7 @@ export function stopForDiets(stop, diets, language = 'en', { publicCopy = false 
   const out = { ...stop };
   if (out._no_place) return hiddenEatingPlace(out, language, { publicCopy });
   // _userAdded = 손님이 일정 편집에서 직접 적은 곳(plan-edit-operation) — 손님이 고른 곳이라 그대로 둔다.
-  if (EATING_PLACES.includes(String(out.category || '').toLowerCase()) && out._userAdded !== true
+  if (EATING_PLACES.includes(kindOf(out)) && out._userAdded !== true
     && !eatingPlaceConfirmed(out, Array.isArray(diets) ? diets : [])) return hiddenEatingPlace(out, language, { publicCopy });
   delete out.recommended_items;
   const notesIn = (text) => SERVER_NOTE_FIELDS.map((field) => out[field]).filter((note) => typeof note === 'string' && note && text.includes(note));

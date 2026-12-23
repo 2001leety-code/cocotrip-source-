@@ -57,6 +57,7 @@ vi.mock('../../src/hooks/usePageMeta', () => ({ usePageMeta: vi.fn() }));
 vi.mock('../../src/sections/Header', () => ({ Header: () => <header data-testid="header" /> }));
 vi.mock('../../src/sections/Footer', () => ({ Footer: () => <footer data-testid="footer" /> }));
 vi.mock('../../src/components/MyBookingsTab', () => ({ MyBookingsTab: () => <div data-testid="bookings-boundary" /> }));
+vi.mock('../../src/components/FoodMapNote', () => ({ FoodMapNote: () => null }));
 vi.mock('../../src/lib/firebase', () => ({ db: {} }));
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn(() => ({ kind: 'collection' })),
