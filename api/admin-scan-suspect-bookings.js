@@ -40,7 +40,9 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { productDisplayLabel, isCustomEstimateProduct } from './_shared/pricing.js';
 import { captureError } from './_shared/sentry.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
-import { classifyBookingNotificationState } from './_shared/booking-notification-state.js';
+import { classifyBookingNotificationState, wouldMailPastTrip } from './_shared/booking-notification-state.js';
+import { isKnownTestBooking } from './_shared/booking-test-flags.js';
+import { isStuckRetry, toMillis } from './_shared/adminAiOpsAggregate.js';
 import { PENDING_PROCESSOR_RETRIES_COLLECTION, recordReplayOutcome } from './_shared/booking-processor-trigger.js';
 
 export const maxDuration = 60;
@@ -52,6 +54,34 @@ async function readRetryDoc(db, bookingId) {
     return snap.exists ? (snap.data() || null) : null;
   } catch (e) {
     console.warn('[admin-scan-suspect-bookings] retry doc lookup failed (treated as no evidence):', bookingId, e.message);
+    return null;
+  }
+}
+
+const STUCK_RETRY_STATUSES = ['held', 'manual-intervention', 'permanent-failure'];
+/** 자동으로 다시 하지 않는 결제 뒤 처리 — 운영센터 "예약 후속처리 N건" 이 어느 예약인지. 읽지 못하면 null(0건이 아니다). */
+async function readStuckRetries(db, nowMs) {
+  try {
+    const snap = await db.collection(PENDING_PROCESSOR_RETRIES_COLLECTION).where('status', 'in', STUCK_RETRY_STATUSES).limit(50).get();
+    const rows = [];
+    snap.forEach((doc) => rows.push({ id: doc.id, data: doc.data() || {} }));
+    const stuck = rows.filter(({ data }) => isStuckRetry(data, nowMs));
+    return await Promise.all(stuck.map(async ({ id, data }) => {
+      const bookingSnap = await db.collection('bookings').doc(id).get();
+      const b = bookingSnap.exists ? (bookingSnap.data() || {}) : null;
+      const updatedMs = toMillis(data.updatedAt);
+      return {
+        bookingId: id,
+        updatedAt: updatedMs ? new Date(updatedMs).toISOString() : null,
+        bookingFound: Boolean(b),
+        bookingStatus: b ? (b.status || null) : null,
+        productLabel: b && b.productType ? productDisplayLabel(b.productType) : null,
+        tourDate: b ? (b.tourDate || null) : null,
+        isTest: isKnownTestBooking(id, b),
+      };
+    }));
+  } catch (e) {
+    console.error('[admin-scan-suspect-bookings] stuck retries read failed:', e.message);
     return null;
   }
 }
@@ -127,6 +157,7 @@ export default async function handler(req, res) {
     const reconciliation = [];
     const excluded = { complete: 0, pending: 0, test: 0 };
     docs.forEach(({ id, data: d }, idx) => {
+      if (isKnownTestBooking(id, d)) { excluded.test += 1; return; }
       const verdict = classifyBookingNotificationState(d, nowMs, id, retryDocs[idx]);
       const row = {
         state: verdict.state,
@@ -145,6 +176,7 @@ export default async function handler(req, res) {
         captureID: d.captureID || null,
         createdAt: d.createdAt?.toDate?.()?.toISOString?.() || null,
         requiresReconciliation: !!d.requiresReconciliation || isCustomEstimateProduct(d.productType),
+        pastTrip: wouldMailPastTrip(d, verdict.missingSteps, nowMs), // 다시 보내지 않는다(단건도 서버가 거절)
       };
       // 정산 필요 여부는 알림 상태와 독립 — 알림이 정상이어도 정산 목록에서 빠지면 안 된다(테스트 결제만 제외).
       if (row.requiresReconciliation && verdict.state !== 'test') reconciliation.push(row);
@@ -152,13 +184,14 @@ export default async function handler(req, res) {
       candidates.push(row);
     });
 
-    const failedCandidates = candidates.filter((c) => c.state === 'failed');
+    const failedCandidates = candidates.filter((c) => c.state === 'failed' && !c.pastTrip);
     const unknownCandidates = candidates.filter((c) => c.state === 'unknown');
     const summary = {
       scanned: snap.size,
       candidatesCount: candidates.length,
       failedCount: failedCandidates.length,
       unknownCount: unknownCandidates.length,
+      pastTripCount: candidates.filter((c) => c.pastTrip).length,
       excludedComplete: excluded.complete,
       excludedPending: excluded.pending,
       excludedTest: excluded.test,
@@ -172,7 +205,7 @@ export default async function handler(req, res) {
       const hint = candidates.length > 0
         ? `조회 ${snap.size}건 중 후보 ${candidates.length}건(실패 ${failedCandidates.length} · 결과 미상 ${unknownCandidates.length}). 일괄 재전송은 실패 건의 미완료 단계 재처리만 — POST { "dryRun": false }. 결과 미상은 고객 수신 확인 필요.`
         : `조회 ${snap.size}건 중 재전송 후보 0건${snap.size >= limit ? ` — 조회 한도 ${limit}건에 닿았습니다. since/until 로 기간을 나눠 다시 확인하세요.` : ''}`;
-      return json(req, res, 200, _ok({ mode: 'dryRun', ...summary, candidates, hint }));
+      return json(req, res, 200, _ok({ mode: 'dryRun', ...summary, candidates, stuckRetries: await readStuckRetries(db, nowMs), hint }));
     }
 
     // 실제 replay — failed 만, booking-processor 를 sequence 로 호출 (Telegram rate limit 회피).
@@ -189,12 +222,14 @@ export default async function handler(req, res) {
       // 스캔 뒤 다른 실행(재시도 큐 등)이 처리했을 수 있다 — 최신 예약·재시도 문서로 다시 판정.
       //   failed 가 아니면 보내지 않는다. 실패로 세지 않고 skipped 로 남긴다(unknown 은 skippedUnknown 에도 합친다).
       const freshRetry = await readRetryDoc(db, c.bookingId);
-      const freshState = classifyBookingNotificationState(b, Date.now(), c.bookingId, freshRetry).state;
+      const freshVerdict = classifyBookingNotificationState(b, Date.now(), c.bookingId, freshRetry);
+      const freshState = freshVerdict.state;
       if (freshState !== 'failed') {
         results.push({ bookingId: c.bookingId, ok: false, skipped: `STATE_${freshState.toUpperCase()}` });
         if (freshState === 'unknown') skippedUnknown.push(c.bookingId);
         continue;
       }
+      if (wouldMailPastTrip(b, freshVerdict.missingSteps)) { results.push({ bookingId: c.bookingId, ok: false, skipped: 'PAST_TRIP' }); continue; }
 
       const payload = {
       // 🔴 2026-07-29 (영구 주문 ID): 이전엔 `booking.captureID || <doc id>` 였다.

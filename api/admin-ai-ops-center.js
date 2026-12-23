@@ -13,6 +13,7 @@ import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
 import { loadRecordedAiUsage } from './_shared/adminRecordedAiUsage.js';
 import { readOwnerDispatchReadiness } from './_shared/ownerDispatchReadiness.js';
 import { readChannelResponseReadiness } from './_shared/channel-response-readiness.js';
+import { DECISION_FETCH_LIMIT, isContentDraft, isObsoleteDecision } from './_shared/decisionQueue.js';
 import {
   compareReservations,
   dedupeConfirmedPendingMirrors,
@@ -132,6 +133,8 @@ export default async function handler(req, res) {
     : Number.isFinite(requestedLimit) && requestedLimit > 0
       ? Math.min(requestedLimit, MAX_LIMIT)
       : DEFAULT_LIMIT;
+  // 글 초안이 매일 쌓여 최근 180건 한도를 채우면 결제 점검 같은 카드가 안 읽힌다 → 결정할 일 화면과 같은 한도.
+  const decisionLimit = auth.scoped ? 1 : DECISION_FETCH_LIMIT;
   const nowMs = Date.now();
   // Independent source: a usage read failure must not turn reservation counts unknown.
   // Uses existing admin authorization; no new permissions, customer reads or writes.
@@ -145,7 +148,7 @@ export default async function handler(req, res) {
     ['pending_free_claims', recent(db, 'pending_free_claims', limit)],
     ['cs_tickets', recent(db, 'cs_tickets', limit)],
     ['payment_reviews', db.collection('payment_reviews').where('resolvedAt', '==', null).limit(limit).get()],
-    ['decision_queue', db.collection('decision_queue').where('status', '==', 'pending').limit(limit).get()],
+    ['decision_queue', db.collection('decision_queue').where('status', '==', 'pending').limit(decisionLimit).get()],
     ['runtime_flags', db.collection('admin_config').doc('runtime_flags').get()],
     ['pending_processor_retries', activeRetries(db, 'pending_processor_retries', limit)],
     ['pending_email_retries', activeRetries(db, 'pending_email_retries', limit)],
@@ -182,6 +185,7 @@ export default async function handler(req, res) {
     const paymentReviews = resultDocs('payment_reviews', byKey.payment_reviews, failures)
       .map((row) => normalizePaymentReview(row.id, row.data, nowMs));
     const decisions = resultDocs('decision_queue', byKey.decision_queue, failures)
+      .filter((row) => !isContentDraft(row.data) && !isObsoleteDecision(row.data))
       .map((row) => normalizeDecision(row.id, row.data, nowMs));
 
     const processorRetryDocs = retryDocs('pending_processor_retries', byKey.pending_processor_retries, failures);
@@ -258,7 +262,7 @@ export default async function handler(req, res) {
       sourceFailures: failures,
     }, nowMs);
 
-    const sources = reads.map((entry) => sourceState(entry[0], byKey[entry[0]], limit));
+    const sources = reads.map((entry) => sourceState(entry[0], byKey[entry[0]], entry[0] === 'decision_queue' ? decisionLimit : limit));
     if (auth.scoped) {
       // 집계는 위에서 끝까지 돌려 고장을 잡되, 예약·문의 내용은 돌려주지 않는다.
       return json(req, res, 200, {
