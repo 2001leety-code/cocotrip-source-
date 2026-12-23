@@ -121,3 +121,23 @@ describe("QR report right after KST midnight", () => {
     expect(gate.rejection).toBeUndefined();
   });
 });
+
+// 날짜 예약은 QR 송금을 내지 않지만(운영자 2026-12-24), 예전 화면에서 이미 보낸 돈의 신고는 받아서 적어 둔다.
+describe("a QR report for a booking with a date", () => {
+  const WARNING = "날짜 예약은 QR 송금을 더 받지 않습니다";
+  const report = (extra: Dict) => post({ passengers: 2, priceKRW: 342900, customerEmail: "u@e.x", paymentMethod: "paypal-me-qr", language: "en", ...extra });
+  it("is still saved, and the operator is told to check the deposit and the day first", async () => {
+    h.db = occDb({}); h.now = Date.UTC(2026, 11, 24, 3, 0, 0);
+    const out = await report({ bookingRef: "CT-20261224-125", productType: "tour", dateStart: "2026-12-30", dateEnd: "2026-12-30" });
+    expect(out.status).toBe(200);
+    expect(h.db.peek("pending_bookings/CT-20261224-125").dateStart).toBe("2026-12-30");
+    expect(h.alerts.filter((m) => m.includes(WARNING))).toHaveLength(1);
+  });
+  it("carries no such warning when the product has no date", async () => {
+    h.db = occDb({}); h.now = Date.UTC(2026, 11, 24, 3, 0, 0);
+    const out = await report({ bookingRef: "CT-20261224-126", productType: "ai-planner-full", dateStart: "", dateEnd: "" });
+    expect(out.status).toBe(200);
+    expect(h.alerts.length).toBeGreaterThan(0);
+    expect(h.alerts.some((m) => m.includes(WARNING))).toBe(false);
+  });
+});
