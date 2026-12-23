@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { foodStopKeepsDiets, keepCheckedFoodText } from '../../api/_ai_core/revisitPolicy.js';
 import { pass3Enrich } from '../../api/_ai_core/threePassPipeline.js';
 import { describeDietaryEvidence } from '../../api/_shared/dietary-trust.js';
-import { itineraryForGuest, skeletonDiets, stopForDiets } from '../../api/_shared/diet-dishes.js';
+import { itineraryForGuest, stopForDiets } from '../../api/_shared/diet-dishes.js';
 import { projectPublicPlan } from '../../src/lib/publicPlanProjection.js';
 import { buildPlanHtml } from '../../api/pdf/generate.js';
 
@@ -148,12 +148,6 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
   it('하루 제목이 고기 요리면 제목도 숨긴다', () => {
     const plan = { input: { dietaryRestrictions: ['Halal'] }, itinerary: { days: [{ day: 1, theme: 'Black pork night', stops: [] }, { day: 2, theme: 'Palaces', stops: [] }] } };
     expect(itineraryForGuest(plan, 'en').days).toEqual([{ day: 1, stops: [] }, { day: 2, theme: 'Palaces', stops: [] }]);
-  });
-
-  it('만들어지는 중인 일정에도 식이가 적힌다', () => {
-    expect(skeletonDiets({ dietPrefs: ['Street', 'vegan'] })).toEqual({ dietaryRestrictions: ['Vegan'] });
-    expect(skeletonDiets({ dietPrefs: ['Seafood'] })).toEqual({});
-    for (const file of ['api/_ai_core/planPersister.js', 'api/_inngest/functions/processPlanAfterAI.js']) expect(readFileSync(file, 'utf8')).toMatch(/\.\.\.skeletonDiets\(\w+\)/);
   });
 
   it('화면과 브라우저 PDF 도 같은 문을 거친다', () => {

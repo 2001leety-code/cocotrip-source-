@@ -54,7 +54,6 @@ import {
 import { triggerPass3BackgroundIfPending } from '../../_ai_core/backgroundPipelines.js';
 import { keepCheckedFoodText, applyRevisitNotes } from '../../_ai_core/revisitPolicy.js';
 import { savePlanSkeleton } from '../../_ai_core/planPersister.js'; // P231: stub → full skeleton 업그레이드
-import { skeletonDiets } from '../../_shared/diet-dishes.js';
 import { rootFieldsFor } from '../../_shared/ai-coupon-persistence.js';
 import { guardGenerationPatch } from '../../_shared/plan-persistence-guard.js';
 import { isAdminBypassOrderId } from '../../_shared/admin-bypass-detector.js';
@@ -253,7 +252,6 @@ export const processPlanAfterAI = inngest.createFunction(
               language: language || 'en',
               vehicle: vehicle || null,
               regions: Array.isArray(skBody?.regions) && skBody.regions.length > 0 ? skBody.regions : (area ? [area] : []),
-              ...skeletonDiets(skBody),
             },
             pricing: { vehicle, priceKRW: priceKRW || 0, priceUSD: priceUSD || 0 },
             revisionCredits: initialRevisionCredits(ctx.body || skBody),

@@ -74,15 +74,6 @@ export function splitDiets(foodStyles, restrictions) {
 }
 
 /**
- * 만들어지는 중인 일정 문서에도 식이를 적는다 — 스트리밍 중에 열어 본 식이 손님의 화면이 아직 검사하지 않은 식당 글을 숨길 수 있게.
- * @param {any} body 요청 본문 @returns {{dietaryRestrictions?: string[]}}
- */
-export function skeletonDiets(body) {
-  const { dietaryRestrictions } = splitDiets(body?.dietPrefs, body?.dietaryRestrictions || body?.allergies);
-  return dietaryRestrictions.length > 0 ? { dietaryRestrictions } : {};
-}
-
-/**
  * 저장된 일정(plan.input)의 식이 — 저장 시기마다 칸이 달라 모두 읽는다. 식이 제한이 앞, 먹을 수 있는 취향이 뒤.
  * `allergies` 는 2026-08-24 이전 이름이라 정식 칸이 없을 때만 본다(정식 칸이 비어 있으면 손님이 지운 것).
  * @param {unknown} input

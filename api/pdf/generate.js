@@ -346,7 +346,7 @@ export function buildPlanHtml(plan) {
   // ── Days loop ────────────────────────────────────────────────────────────────
   for (let di = 0; di < days.length; di++) {
     const day = days[di];
-    body += `<div class="day"><div class="day-title">${escapeHtml(L.day)} ${day.day || di + 1}: ${escapeHtml(day.theme || '')}</div>`;
+    body += `<div class="day"><div class="day-title">${escapeHtml(L.day)} ${day.day || di + 1}${day.theme ? `: ${escapeHtml(day.theme)}` : ''}</div>`;
     const stops = day.stops || [];
     for (const stop of stops) {
       const name = stop.display_name || stop.name || stop.name_ko || stop.name_en || '';

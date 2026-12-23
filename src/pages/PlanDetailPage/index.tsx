@@ -703,7 +703,7 @@ export default function PlanDetailPage() {
                   ([tag, v]) => Array.isArray(v) && (v.length > 0 || tag !== 'general'),
                 )
               : false;
-          if (!hasContent) return null;
+          if (!recs || !hasContent) return null;
           const ui = getPlanDetailUI(t);
           const lng = (language as 'ko' | 'en' | 'ja' | 'zh') || 'en';
           return (
