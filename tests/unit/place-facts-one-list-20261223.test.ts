@@ -104,6 +104,12 @@ describe('같은 곳은 어디서나 같은 금액이다', () => {
 });
 
 describe('표에 없는 곳과 닫는 곳', () => {
+  it('자갈치시장 쉬는 날은 사실표·투어 화면·손님 답장이 네 언어 모두 같다(첫째·셋째·다섯째 화요일)', () => {
+    expect(PLACE_FACTS['자갈치시장 + 점심'].closed).toContain('다섯째');
+    expect(JSON.stringify(TOURS.find((t) => t.id === 'tour-busan-city')?.highlights || TOURS.map((t) => t.highlights))).toContain('다섯째 화요일');
+    const manual = readFileSync('api/_shared/support-manual.js', 'utf8') + readFileSync('api/_shared/support-manual-ja-zh.js', 'utf8');
+    for (const line of ['첫째·셋째·다섯째 화요일', 'first, third and fifth Tuesdays', '第一・第三・第五火曜日', '第一、第三和第五个周二']) expect(manual).toContain(line);
+  });
   it('공사로 닫는 곳을 무료로 보이지 않고, 모르는 곳은 null 이다', () => {
     expect(placeFeeKrw('N서울타워')).toBe(29000);
     expect(placeFeeKrw('없는 곳')).toBeNull();
