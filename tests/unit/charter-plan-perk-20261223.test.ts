@@ -2,6 +2,8 @@
  * 차터 예약 = AI 플래너 무료 이용권(최대 5일, 예약마다 한 번) — 2026-12-23.
  * 잠그는 것: 대상 상품 · 결제 증거 · 본인 확인(다른 회원·확인 안 된 이메일) · 비회원/장바구니/QR · 두 번 발급 없음 · 취소·환불 뒤 회수.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import { isPerkEligibleBooking, syncCharterPlanPerks } from '../../api/_shared/charter-plan-perk.js';
@@ -112,6 +114,22 @@ describe('넣기', () => {
     const db = makeDb({ 'bookings/ORDER1': paid(), 'carts/CART1': { payerEmail: EMAIL } });
     db.getAll = () => Promise.reject(new Error('synthetic'));
     expect((await syncCharterPlanPerks(db, member, NOW)).issued).toBe(1);
+  });
+});
+
+describe('조회 색인', () => {
+  it('쿠폰은 색인이 묶음 조회 전용인 source 로 찾지 않고, 목록 맞추기가 실패해도 이용권은 들어간다', async () => {
+    const overrides = JSON.parse(readFileSync(resolve(process.cwd(), 'firestore.indexes.json'), 'utf8')).fieldOverrides as { collectionGroup: string; fieldPath: string }[];
+    const source = readFileSync(resolve(process.cwd(), 'api/_shared/charter-plan-perk.js'), 'utf8');
+    for (const o of overrides.filter((x) => x.collectionGroup === 'coupons')) expect(source).not.toContain(`where('${o.fieldPath}'`);
+    const db = makeDb({ 'bookings/ORDER1': paid() });
+    const run = db.collection.bind(db);
+    db.collection = ((name: string) => {
+      const col = run(name);
+      if (name !== 'users') return col;
+      return { ...col, doc: (id: string) => { const d = col.doc(id); return { ...d, collection: (sub: string) => ({ ...d.collection(sub), where: () => ({ get: () => Promise.reject(new Error('FAILED_PRECONDITION')) }) }) }; } };
+    }) as typeof db.collection;
+    expect(await syncCharterPlanPerks(db, member, NOW)).toEqual({ issued: 1, revoked: 0 });
   });
 });
 

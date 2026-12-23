@@ -112,9 +112,10 @@ function issueForBooking(db, uid, bookingId, nowMs) {
 /** 취소·환불된 예약의 안 쓴 이용권을 목록에서 감춘다. 예약이 다시 살아나면 이 함수가 감춘 것만 되돌린다. */
 async function syncIssuedPerks(db, uid, nowMs) {
   const coupons = db.collection('users').doc(uid).collection('coupons');
-  const issued = await coupons.where('source', '==', CHARTER_PLAN_PERK_SOURCE).get();
+  // source 로 찾지 않는다: firestore.indexes.json 이 coupons.source 를 묶음 조회 전용으로 바꿔 둬 회원 한 명 조회가 막힐 수 있다.
+  const issued = (await coupons.where('productScope', '==', 'ai-plan').get()).docs.filter((d) => (d.data() || {}).source === CHARTER_PLAN_PERK_SOURCE);
   let revoked = 0;
-  for (const { ref } of issued.docs.filter((d) => (d.data() || {}).isUsed === false)) {
+  for (const { ref } of issued.filter((d) => (d.data() || {}).isUsed === false)) {
     const changed = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const c = snap.exists ? snap.data() || {} : {};
@@ -141,7 +142,11 @@ async function syncIssuedPerks(db, uid, nowMs) {
  * @returns {Promise<{issued: number, revoked: number}>}
  */
 export async function syncCharterPlanPerks(db, member, nowMs = Date.now()) {
-  const revoked = await syncIssuedPerks(db, member.uid, nowMs);
+  // 목록 맞추기가 실패해도 새 이용권은 넣는다(취소·환불의 진짜 차단은 쓸 때 paymentGate).
+  const revoked = await syncIssuedPerks(db, member.uid, nowMs).catch((e) => {
+    console.warn('[charter-plan-perk] issued-pass check failed:', e && e.message);
+    return 0;
+  });
   let issued = 0;
   for (const [id, data] of await loadMemberBookings(db, member)) {
     if (isPerkEligibleBooking(id, data) && await issueForBooking(db, member.uid, id, nowMs)) issued += 1;
