@@ -9,7 +9,7 @@ import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { addDays, blockedTripStart, hasBlockedDay, listBlockedDays, tripExtraDays } from '../../api/_shared/day-blocks.js';
-import { BLOCKED_BEFORE_CHARGE, BLOCKED_DAY_NOTE, dayClosedCopy, rangeHasBlockedDay, tripHasBlockedDay, useBlockedDays } from '../../src/lib/dayBlocks';
+import { BLOCKED_BEFORE_CHARGE, BLOCKED_DAY_NOTE, dayClosedCopy, rangeHasBlockedDay, useBlockedDays } from '../../src/lib/dayBlocks';
 import { Step5DateOptions } from '../../src/components/charter/Step5DateOptions';
 import { PayPalBookingButton } from '../../src/components/PayPalBookingButton';
 import { LanguageProvider } from '../../src/hooks/useLanguage';
@@ -198,118 +198,31 @@ describe('결제 직전에 마감된 날', () => {
   });
 });
 
-describe('막은 날의 QR 송금', () => {
-  const answer = (days: string[]) => ({ ok: true, json: async () => ({ days }) });
-  const link = () => { const a = document.querySelector('a[href^="https://paypal.me/"]'); return a && !a.closest('[hidden]') ? a : null; };
-  const ref = () => /CT-\d{8}-\d{3}/.exec(document.body.textContent || '')?.[0];
-  const qrButton = () => screen.queryByRole('button', { name: /Pay via QR|QR 로 결제|QRで決済|QR支付/ });
-  const ui = (over: Record<string, unknown>, lang = 'en') => <MemoryRouter><LanguageProvider><PayPalBookingButton {...{ productType: 'charter_seoul_city', passengers: 2, priceKRW: 350000, userEmail: 'guest@example.com', lang, ...over } as never} /></LanguageProvider></MemoryRouter>;
-  const openQr = (over: Record<string, unknown>, lang?: string) => { const view = render(ui(over, lang)); fireEvent.click(qrButton()!); return view; };
+describe('날짜 예약에는 QR 송금을 내지 않는다(운영자 2026-12-24)', () => {
+  const qrButton = () => screen.queryByRole('button', { name: /QR/ });
+  const contact = () => document.querySelector('a[href="https://wa.me/821087140611"]');
+  const ui = (over: Record<string, unknown>, lang = 'en') => <MemoryRouter><LanguageProvider><PayPalBookingButton {...{ passengers: 2, priceKRW: 350000, userEmail: 'guest@example.com', lang, ...over } as never} /></LanguageProvider></MemoryRouter>;
   beforeEach(() => { vi.useRealTimers(); vi.stubEnv('VITE_PAYPAL_ME_USERNAME', 'demo'); });
-  it('답을 기다리는 동안에는 QR 이 없고, 열린 날이라는 답이 오면 나온다', async () => {
-    let reply!: (value: unknown) => void;
-    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { reply = resolve; })));
-    openQr({ dateStart: '2027-01-21' });
-    expect(screen.getByTestId('qr-day-checking')).toBeInTheDocument();
-    expect(document.querySelector('a[href^="https://paypal.me/"]')).toBeNull();
-    reply(answer(['2027-01-20']));
-    await waitFor(() => expect(link()).not.toBeNull());
-    expect(screen.queryByTestId('qr-day-checking')).toBeNull();
-    expect(fetch).toHaveBeenCalledWith('/api/day-blocks', expect.objectContaining({ cache: 'no-store' }));
-  });
+  // jsdom 에는 PayPal client id 가 없어 "PayPal 을 못 열었다" 화면이 바로 뜬다.
   it.each([
-    ['첫날', { dateStart: '2027-01-20', dateEnd: '2027-01-20' }, 'en', 'Back'],
-    ['마지막 날(1박2일, inclusive)', { dateStart: '2027-01-19', dateEnd: '2027-01-20' }, 'ko', '뒤로'],
-    ['일수만 적은 2박3일(inclusive)', { dateStart: '2027-01-18', durationDays: 3 }, 'ja', '戻る'],
-    ['예약일만 적은 투어', { bookingDate: '2027-01-20' }, 'zh', '返回'],
-  ])('막은 날이면 QR 대신 다른 날을 고르라고 하고 연락할 곳을 적는다: %s', async (_name, dates, lang, back) => {
-    vi.stubGlobal('fetch', vi.fn(async () => answer(['2027-01-20'])));
-    const view = openQr(dates, lang);
-    const box = await screen.findByTestId('qr-day-blocked');
-    expect(box.textContent).toContain(BLOCKED_DAY_NOTE[lang as 'en']);
-    expect(box.textContent).toContain('+82 10-8714-0611');
-    expect(document.querySelector('a[href^="https://paypal.me/"]')).toBeNull();
-    fireEvent.click(within(box).getByRole('button', { name: back }));
-    expect(qrButton()).toBeNull(); // 막힌 날에는 QR 단추도 없다
-    expect(link()).toBeNull();
-    view.unmount();
-    openQr({ dateStart: '2027-01-22' }, lang);
-    await waitFor(() => expect(link()).not.toBeNull());
+    ['ko', 'charter_seoul_city', { dateStart: '2027-01-21' }, '결제 창이 열리지 않으면'],
+    ['en', 'airport_seoul_central', { dateStart: '2027-01-21' }, 'Payment not opening?'],
+    ['ja', 'charter_dmz', { dateStart: '2027-01-21', dateEnd: '2027-01-22', durationDays: 2 }, '決済画面が開かない場合'],
+    ['zh', 'tour_seoul_night', { bookingDate: '2027-01-21' }, '如果付款窗口无法打开'],
+    ['en', 'charter_custom_combo', {}, 'Payment not opening?'], // 날짜 칸이 비어 와도 여행 상품이면 같다
+  ])('%s %s: PayPal 이 안 열리면 QR 대신 WhatsApp 을 알려 준다', (lang, productType, dates, text) => {
+    render(ui({ productType, ...dates }, lang));
+    expect(document.querySelector('.customer-paypal-error')).not.toBeNull();
+    expect(qrButton()).toBeNull();
+    expect(contact()?.textContent).toContain(text);
   });
-  it('달력을 못 읽으면(오류 답, 끊긴 연결, 이상한 답) 열지 않고, 다시 확인하면 새로 읽는다', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ ok: false, json: async () => ({}) }).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true }) }).mockResolvedValue(answer([])));
-    openQr({ dateStart: '2027-01-21' });
-    for (let i = 1; i <= 3; i += 1) {
-      const box = await screen.findByTestId('qr-day-failed');
-      expect(link()).toBeNull();
-      fireEvent.click(within(box).getByRole('button', { name: 'Check again' }));
-      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(i + 1));
-    }
-    await waitFor(() => expect(link()).not.toBeNull());
-  });
-  it('뒤로 갔다 다시 열면 달력을 새로 읽는다', async () => {
-    let days: string[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url === '/api/day-blocks' ? answer(days) : { ok: false, status: 409, json: async () => ({ ok: false, error: 'try later' }) })));
-    openQr({ dateStart: '2027-01-21', p: { paypalBookBtn: 'Book now' } });
-    await waitFor(() => expect(link()).not.toBeNull());
-    fireEvent.click(screen.getAllByRole('button', { name: /back/i })[0]);
-    days = ['2027-01-21'];
-    vi.stubGlobal('paypal', {});
-    fireEvent.click(screen.getByRole('button', { name: /Book now/ })); // 카드 결제가 다시 막히면 QR 단추가 보인다
-    await waitFor(() => expect(qrButton()).not.toBeNull());
+  it('날짜가 없는 AI 플래너는 지금처럼 QR 을 낸다. QR 을 띄운 단추가 날짜 예약으로 바뀌면 QR 이 사라진다', async () => {
+    const view = render(ui({ productType: 'ai-planner-full', passengers: 1, priceKRW: 9900 }));
+    expect(contact()).toBeNull();
     fireEvent.click(qrButton()!);
-    await screen.findByTestId('qr-day-blocked');
-    expect(link()).toBeNull();
-  });
-  it('QR 을 띄운 채 날짜를 바꾸면 확인할 때까지 가리고, 막은 날에는 내지 않고, 열린 날이면 같은 예약 번호와 적던 메일로 이어진다', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => answer(['2027-01-20'])));
-    const view = openQr({ dateStart: '2027-01-21' });
-    await waitFor(() => expect(link()).not.toBeNull());
-    const first = ref();
-    const email = () => document.querySelector('input[type="email"]') as HTMLInputElement;
-    fireEvent.change(email(), { target: { value: 'typed@example.com' } });
-    view.rerender(ui({ dateStart: '2027-01-21', passengers: 3 })); // 날짜가 그대로면 그대로
-    expect(link()).not.toBeNull();
-    expect(fetch).toHaveBeenCalledTimes(1);
-    view.rerender(ui({ dateStart: '2027-01-20' }));
-    expect(link()).toBeNull();
-    await screen.findByTestId('qr-day-blocked');
-    expect(link()).toBeNull();
-    view.rerender(ui({ dateStart: '2027-01-22' }));
-    expect(link()).toBeNull();
-    await waitFor(() => expect(link()).not.toBeNull());
-    expect([ref(), email().value]).toEqual([first, 'typed@example.com']);
-  });
-  it('늦게 온 앞 날짜의 답으로 새 날짜를 열지 않는다', async () => {
-    const replies: ((value: unknown) => void)[] = [];
-    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { replies.push(resolve); })));
-    const view = openQr({ dateStart: '2027-01-21' });
-    view.rerender(ui({ dateStart: '2027-01-20' }));
-    await waitFor(() => expect(replies).toHaveLength(2));
-    replies[0](answer(['2027-01-20']));
-    await new Promise((resolve) => { setTimeout(resolve, 20); });
-    expect(screen.getByTestId('qr-day-checking')).toBeInTheDocument();
-    expect(link()).toBeNull();
-    replies[1](answer(['2027-01-20']));
-    await screen.findByTestId('qr-day-blocked');
-  });
-  it('날짜가 없는 상품은 달력을 읽지 않고 바로 연다', async () => {
-    vi.stubGlobal('fetch', vi.fn());
-    openQr({});
-    await waitFor(() => expect(link()).not.toBeNull());
-    expect(fetch).not.toHaveBeenCalled();
-  });
-  it('화면과 서버가 같은 규칙으로 날짜를 본다', async () => {
-    const days = new Set(['2027-01-20', '2027-01-25']);
-    for (const trip of [
-      { dateStart: '2027-01-20' }, { dateStart: '2027-01-21' }, { dateStart: '2027-01-19', dateEnd: '2027-01-20' }, { dateStart: '2027-01-18', durationDays: 2 },
-      { dateStart: '2027-01-18', durationDays: 3 }, { bookingDate: '2027-01-25' }, { dateStart: '2027-01-26', bookingDate: '2027-01-25' }, { dateStart: '2027-01-26', dateEnd: '2027-01-24' }, {},
-    ]) expect(tripHasBlockedDay(days, trip)).toBe((await blockedTripStart(fakeDb() as never, trip)) !== null);
-  });
-  it('결제 서버가 거절한 날짜에는 QR 단추도 내지 않는다', () => {
-    const src = readFileSync('src/components/PayPalBookingButton.tsx', 'utf8');
-    expect(src).toContain("if (outcome.code === 'DATE_UNAVAILABLE') setRefusedDay(dayKey);");
-    expect(src).toContain("if (json.code === 'DATE_UNAVAILABLE') setRefusedDay(dayKey);");
-    expect(src).toMatch(/!shownPaidQuestion && refusedDay !== dayKey &&/);
+    await waitFor(() => expect(document.querySelector('.customer-paypal-fallback')).not.toBeNull());
+    view.rerender(ui({ productType: 'charter_seoul_city', dateStart: '2027-01-21' }));
+    expect(document.querySelector('.customer-paypal-fallback')).toBeNull();
+    expect(qrButton()).toBeNull();
   });
 });

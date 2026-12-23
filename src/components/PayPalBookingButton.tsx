@@ -26,7 +26,7 @@ import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } 
 import { ConfirmedPickupRows } from './ConfirmedPickupRows';
 import { customerThemeClass } from '@/lib/customerNight';
 import '@/styles/cream-booking.css';
-import { dayClosedCopy, hasTripDay, QR_DAY_BUTTONS, qrGateCopy, readTripDay } from '@/lib/dayBlocks';
+import { dayClosedCopy } from '@/lib/dayBlocks';
 import { resolvePrepayErrorMessage, resolveCaptureErrorMessage } from '@/pages/PlannerPage/hooks/errorMessages';
 import { auth as firebaseAuth } from '@/lib/firebase-auth';
 import { readEstimateConsentUpdate, type EstimateConsentUpdate } from '@/lib/estimateConsent';
@@ -35,6 +35,13 @@ import { readAiCheckoutScope, rememberAiCheckoutScope, newAiCheckoutAttemptId, t
 
 // SDK 차단·로드 실패 시 fallback — paypal.me QR (외부 redirect, paypalobjects.com 무관).
 // lazy import 로 첫 paint 영향 0.
+/** 날짜 예약에서 PayPal 창이 열리지 않을 때 — 결제할 다른 길은 없으니 연락할 곳을 알려 준다. */
+const PAY_HELP = {
+  ko: '결제 창이 열리지 않으면 WhatsApp으로 문의해 주세요',
+  en: 'Payment not opening? Contact us on WhatsApp',
+  ja: '決済画面が開かない場合は、WhatsAppでお問い合わせください',
+  zh: '如果付款窗口无法打开，请通过 WhatsApp 联系我们',
+} as const;
 const PayPalQrPanel = lazy(() =>
   import('./PayPalQrPanel').then((m) => ({ default: m.PayPalQrPanel })),
 );
@@ -303,9 +310,6 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   //   yellow panel only while the capture request is actually running — not for a pointer restored after reload.
   const [capturing, setCapturing] = useState(false);
   const [reconciling, setReconciling] = useState(false);
-  // 달력이 막힌 날짜 — 같은 날짜에는 QR 송금도 권하지 않는다.
-  const [refusedDay, setRefusedDay] = useState('');
-  const dayKey = `${dateStart}|${dateEnd}|${bookingDate || ''}|${durationDays || ''}`;
   // Unknown legacy scope or an observer failure is not permission for a second AI checkout.
   const [aiIssuanceHalted, setAiIssuanceHalted] = useState(false);
   const aiIssuanceHaltedRef = useRef(false);
@@ -405,7 +409,6 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     const refusal = outcome.kind === 'not_captured' && !fresh && !qrSession
       && (outcome.code === 'DATE_UNAVAILABLE' ? dayClosedCopy(lang) : resolvePrepayErrorMessage(outcome.code, p.prepayErrors as Record<string, string> | undefined));
     if (outcome.kind === 'not_captured') {
-      if (outcome.code === 'DATE_UNAVAILABLE') setRefusedDay(dayKey);
       clearRecovery(orderID); setShowPaypal(false); buttonsRendered.current = false;
       const own = (p.vanErrors as Record<string, string> | undefined)?.[outcome.code || ''];
       // Concert van: tied to the answers of this order, so choosing anything else clears it. An order made for other answers is named.
@@ -458,23 +461,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   // SDK 차단/로드 실패 시 사용자가 paypal.me QR fallback 으로 전환 가능. error 발생 시
   // [QR 로 결제] 버튼 노출 → 클릭 시 PayPalQrPanel 렌더.
   const [useFallback, setUseFallback] = useState(false);
-  // QR 송금은 서버가 막지 못한다 → 열 때마다, 띄운 채 날짜를 바꿀 때도 달력을 새로 읽고 열린 날에만 보인다.
-  //   한 번 연 QR 화면은 가리기만 한다(예약 번호와 적던 내용이 남아, 열린 날로 돌아오면 이어진다). 신고를 마친 화면은 그대로 둔다.
-  const [qrDay, setQrDay] = useState<{ key: string; state: 'open' | 'blocked' | 'failed' } | null>(null);
-  const [qrReported, setQrReported] = useState(false);
-  const qrOpened = useRef(false);
-  const qrGate = qrReported || !hasTripDay({ dateStart, bookingDate }) ? 'open' : qrDay?.key === dayKey ? qrDay.state : 'checking';
-  if (qrGate === 'open' && useFallback) qrOpened.current = true;
-  useEffect(() => {
-    if (!useFallback || qrGate !== 'checking') return;
-    let cancelled = false;
-    void readTripDay({ dateStart, bookingDate, dateEnd, durationDays }).then((state) => {
-      if (cancelled) return;
-      if (state === 'blocked') setRefusedDay(dayKey);
-      setQrDay({ key: dayKey, state });
-    });
-    return () => { cancelled = true; };
-  }, [useFallback, qrGate, dayKey, dateStart, bookingDate, dateEnd, durationDays]);
+  // 날짜가 있는 예약(투어·차터·공항)은 QR 송금을 내지 않는다(운영자 2026-12-24): QR 은 서버를 거치지 않아 막은 날에도 송금이 된다. 날짜 없는 AI 플래너만 낸다.
+  const qrOffered = /^ai[-_]planner/.test(productType);
   const [qrDiscountCleared, setQrDiscountCleared] = useState(false);
   // Keep the reporting reference after a QR link may already have been paid.
   const [qrSession, setQrSession] = useState<{ bookingRef: string } | null>(null);
@@ -1101,7 +1089,6 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       //   돈은 아직 안 움직였다(주문 미생성) — 다른 시간/날짜로 다시 고르면 된다.
       if (!res.ok && (json.code === 'SLOT_FULL' || json.code === 'DATE_UNAVAILABLE' || json.code === 'SLOT_TIME_CHANGED')) {
         const sl = SLOT_REJECT_LABELS[lang] || SLOT_REJECT_LABELS.en;
-        if (json.code === 'DATE_UNAVAILABLE') setRefusedDay(dayKey);
         setError(sl[json.code as keyof typeof sl]);
         return;
       }
@@ -1426,19 +1413,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     </div>;
   }
 
-  if (useFallback) {
+  if (useFallback && qrOffered) {
     return (
       <div className="space-y-3 customer-paypal-fallback">
-      {qrGate !== 'open' && (
-        <div role="status" data-testid={`qr-day-${qrGate}`} className="rounded-xl border border-white/20 px-4 py-3 space-y-2">
-          <p className="text-sm text-white/85">{qrGateCopy(qrGate, lang)}</p>
-          <div className="flex flex-wrap gap-2">
-            {qrGate === 'failed' && <button type="button" onClick={() => setQrDay(null)} className="min-h-[44px] text-xs text-white/85 border border-white/25 px-3 py-2 rounded-lg">{QR_DAY_BUTTONS[lang as 'en']?.again || QR_DAY_BUTTONS.en.again}</button>}
-            <button type="button" onClick={() => setUseFallback(false)} className="min-h-[44px] text-xs text-white/85 border border-white/25 px-3 py-2 rounded-lg">{QR_DAY_BUTTONS[lang as 'en']?.back || QR_DAY_BUTTONS.en.back}</button>
-          </div>
-        </div>
-      )}
-      {qrOpened.current && <div hidden={qrGate !== 'open'}>
       {qrDiscountCleared && <p role="status" className="text-xs text-amber-200">{pl.qrDiscount}</p>}
       <Suspense
         fallback={
@@ -1468,7 +1445,6 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           onQrShown={(bookingRef) => setQrSession({ bookingRef })}
           onBack={() => setUseFallback(false)}
           onPaymentReported={(bookingRef) => {
-            setQrReported(true);
             // paypal.me 흐름 = manual 결제. onPaymentSuccess 레거시 콜백 호환 위해 'MANUAL-' prefix
             // orderID 로 매핑 (paymentGate 가 인식).
             if (onPaymentSuccess) {
@@ -1477,7 +1453,6 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           }}
         />
       </Suspense>
-      </div>}
       </div>
     );
   }
@@ -1754,7 +1729,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           </div>
           {/* QR(paypal.me) 길은 추정가 동의를 검사·기록하지 않는다 → 추정가는 QR 을 내지 않는다(동의 없이·옛 글로 송금 방지). 막힌 손님은 결제 화면의 WhatsApp 길. */}
           {(concertVan || recheckOnly) && <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{concertVan ? String(p.vanContact || 'WhatsApp') : rc.contact}</a>}
-          {!consentStale && !concertVan && !recheckOnly && !shownPaidQuestion && refusedDay !== dayKey && productType !== 'charter_custom_estimate' && <button
+          {!qrOffered && !concertVan && !recheckOnly && productType !== 'charter_custom_estimate' && <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{PAY_HELP[lang as 'en'] || PAY_HELP.en}</a>}
+          {qrOffered && !consentStale && !recheckOnly && !shownPaidQuestion && <button
             type="button"
             disabled={promoLoading}
             onClick={() => {
@@ -1769,9 +1745,6 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
               setCouponUserId(null);
               setPickerOpen(false);
               setError(null);
-              setQrDay(null);
-              setQrReported(false);
-              qrOpened.current = false;
               setUseFallback(true);
             }}
             className="w-full text-xs text-white/85 border border-white/25 hover:border-white/40 hover:bg-white/[0.04] px-3 py-2 rounded-lg transition-colors"

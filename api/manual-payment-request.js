@@ -332,6 +332,7 @@ export default async function handler(req, res) {
         `<b>상품:</b> ${productType}`,
         `<b>금액:</b> ₩${krw.toLocaleString('ko-KR')} ($${priceUSD || (krw / USD_TO_KRW).toFixed(2)} USD)`,
         `<b>인원:</b> ${Number(passengers) || 1}명`,
+        dateStart ? '⚠️ <b>날짜 예약은 QR 송금을 더 받지 않습니다.</b> 예전에 열어 둔 화면에서 보낸 신고일 수 있으니, 입금과 그날 운행이 되는지 먼저 확인하세요' : null,
         dateStart ? `<b>날짜:</b> ${dateStart}${dateEnd && dateEnd !== dateStart ? ` ~ ${dateEnd}` : ''}` : null,
         `<b>이메일:</b> ${customerEmail}`,
         customerPhone ? `<b>연락처:</b> ${customerPhone}` : null,

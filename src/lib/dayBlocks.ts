@@ -25,55 +25,6 @@ export function rangeHasBlockedDay(days: ReadonlySet<string>, start?: string, en
   return [...days].some((day) => day >= start && day <= last);
 }
 
-export interface TripDates { dateStart?: string; bookingDate?: string; dateEnd?: string; durationDays?: number }
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const DAY_MS = 86_400_000;
-
-/** 이 여행에 마감한 날이 걸리는가. 서버 blockedTripStart(api/_shared/day-blocks.js)와 같은 규칙이다.
- *  dateEnd inclusive: 하루 0일, 1박2일 1일, 2박3일 2일을 더 본다. 끝 날짜와 일수 가운데 긴 쪽을 쓴다. */
-export function tripHasBlockedDay(days: ReadonlySet<string>, { dateStart, bookingDate, dateEnd, durationDays }: TripDates): boolean {
-  return [dateStart, bookingDate].some((start) => {
-    if (!start || !DATE_RE.test(start)) return false;
-    const span = dateEnd && DATE_RE.test(dateEnd) ? Math.round((Date.parse(dateEnd) - Date.parse(start)) / DAY_MS) : 0;
-    const extra = Math.min(30, Math.max(0, span, Number.isInteger(durationDays) ? Number(durationDays) - 1 : 0));
-    return rangeHasBlockedDay(days, start, new Date(Date.parse(start) + extra * DAY_MS).toISOString().slice(0, 10));
-  });
-}
-
-/** 날짜가 있는 여행인가. 디지털 상품은 날짜가 없어 달력을 보지 않는다. */
-export const hasTripDay = ({ dateStart, bookingDate }: TripDates): boolean => [dateStart, bookingDate].some((day) => Boolean(day) && DATE_RE.test(String(day)));
-
-/** QR 화면을 보이기 전에 달력을 새로 읽는다(저장해 둔 답을 쓰지 않는다). 못 읽으면 'failed' — 열지 않는다. */
-export async function readTripDay(trip: TripDates): Promise<'open' | 'blocked' | 'failed'> {
-  try {
-    const res = await fetch('/api/day-blocks', { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
-    const json = res.ok ? await res.json() : null;
-    if (!Array.isArray(json?.days)) return 'failed';
-    return tripHasBlockedDay(new Set<string>(json.days), trip) ? 'blocked' : 'open';
-  } catch {
-    return 'failed';
-  }
-}
-
-export const QR_DAY_BUTTONS: Record<Language, { again: string; back: string }> = {
-  ko: { again: '다시 확인', back: '뒤로' },
-  en: { again: 'Check again', back: 'Back' },
-  ja: { again: 'もう一度確認', back: '戻る' },
-  zh: { again: '重新确认', back: '返回' },
-};
-/** QR 을 보이지 않는 동안 하는 말. 앞서 QR 로 송금한 손님일 수도 있어 연락할 곳을 함께 적는다. */
-const QR_GATE_COPY: Record<Language, { checking: string; failed: string; paid: string }> = {
-  ko: { checking: '이 날 예약할 수 있는지 확인하고 있습니다…', failed: '이 날 예약할 수 있는지 확인하지 못했습니다. 잠시 뒤 다시 확인해 주세요.', paid: '이미 송금하셨다면 WhatsApp +82 10-8714-0611로 알려 주세요.' },
-  en: { checking: 'Checking whether this date is open…', failed: 'We could not check whether this date is open. Please try again in a moment.', paid: 'If you have already sent a payment, please tell us on WhatsApp at +82 10-8714-0611.' },
-  ja: { checking: 'この日の予約が可能か確認しています…', failed: 'この日の予約が可能か確認できませんでした。しばらくしてからもう一度お試しください。', paid: 'すでに送金された場合は、WhatsApp +82 10-8714-0611 までご連絡ください。' },
-  zh: { checking: '正在确认该日期是否可以预订…', failed: '未能确认该日期是否可以预订，请稍后再试。', paid: '如果您已经付款，请通过 WhatsApp +82 10-8714-0611 告诉我们。' },
-};
-export function qrGateCopy(state: 'checking' | 'blocked' | 'failed', lang: string): string {
-  const language = (lang in QR_GATE_COPY ? lang : 'en') as Language;
-  if (state === 'checking') return QR_GATE_COPY[language].checking;
-  return `${state === 'blocked' ? `${BLOCKED_DAY_NOTE[language]}.` : QR_GATE_COPY[language].failed} ${QR_GATE_COPY[language].paid}`;
-}
-
 export const BLOCKED_DAY_NOTE: Record<Language, string> = {
   ko: '이 날은 예약을 받지 않습니다. 다른 날을 골라 주세요',
   en: 'We are not taking bookings for this date. Please pick another day',

@@ -403,12 +403,13 @@ describe('재동의 고리 — 옛 판 거절 뒤 같은 판을 다시 보내지
     expect(staleFallback).not.toHaveBeenCalled();
   });
 
-  it('대조: 추정가가 아닌 상품은 오류 때 QR 길이 그대로 보인다(위 숨김이 상품 조건 때문임을 확인)', async () => {
+  it('대조: 추정가가 아닌 상품은 오류 때 WhatsApp 길이 보인다(날짜 예약은 QR 송금을 내지 않는다, 2026-12-24)', async () => {
     mocks.authFetch.mockImplementation(async () => ({ ok: false, status: 400, json: async () => ({ ok: false, code: 'SOMETHING', error: 'boom2' }) }));
     render(<PayPalBookingButton productType="charter_hourly" passengers={2} priceKRW={249500} lang="ko" p={{ paypalBookBtn: 'Book now', paypalRetry: 'Retry' }} />);
     fireEvent.click(screen.getByText('Book now'));
     await screen.findByText('boom2');
-    expect(screen.queryByText(/QR 로 결제/)).not.toBeNull();
+    expect(screen.queryByText(/QR 로 결제/)).toBeNull();
+    expect(screen.getByText('결제 창이 열리지 않으면 WhatsApp으로 문의해 주세요')).toHaveAttribute('href', 'https://wa.me/821087140611');
   });
 
   it('동의 상자는 서버가 준 지금 글을 번들 글 대신 띄우고, 안내가 생기면 화면 안으로 옮긴다(움직임 줄이기 존중)', () => {
