@@ -46,6 +46,9 @@ export function isPerkEligibleBooking(id, booking) {
   if (!paid || isAdminBypassBooking({ ...b, id })) return false;
   // 시험 결제 예약으로 실서비스 이용권을 만들지 않는다.
   if (b.paypalEnvironment === 'sandbox' && process.env.VERCEL_ENV === 'production') return false;
+  // QR 예약의 createdAt 은 입금 확인 시각이다 → 손님이 예약한 날은 예약 번호(CT-YYYYMMDD-)로 본다.
+  const askedOn = /^CT-(\d{4})(\d{2})(\d{2})-/.exec(String(id));
+  if (askedOn && Date.parse(`${askedOn[1]}-${askedOn[2]}-${askedOn[3]}T00:00:00+09:00`) < CHARTER_PLAN_PERK_FROM_MS) return false;
   return toMs(b.createdAt) >= CHARTER_PLAN_PERK_FROM_MS; // NaN = 만든 때를 모름 → 안 준다
 }
 

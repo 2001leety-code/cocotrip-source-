@@ -175,6 +175,8 @@ export function PurchaseSection({
   // 무료 이용권이 있는지 확인하는 동안에는 새 결제를 시작하지 않는다(길어도 20초). 확인이 실패하면 화면에 알리고 결제는 막지 않는다.
   const canStartAiCheckout = () => scopeIsCurrent() && latestScope.current?.code === null && charterPerk.state !== 'checking'
     && !isAiCheckoutHeldInThisTab() && readAiPlanNotices(firebaseAuth.currentUser?.uid).notices.length === 0;
+  const startPlan = useRef(onPaymentSuccess);
+  useEffect(() => { startPlan.current = onPaymentSuccess; });
   const handleCouponProceed = async () => {
     // 이메일 없는 회원은 서버 쿠폰 검증을 통과할 수 없다 → 생성 요청 대신 구글 계정 연결 안내.
     if (aiCoupon && blockCouponForMissingEmail(user)) return;
@@ -186,7 +188,7 @@ export function PurchaseSection({
     if (isCharterCode && (!await charterPerk.confirmPass(aiCoupon.code) || !scopeIsCurrent())) {
       sendingRef.current = false; setIsSending(false); return;
     }
-    onPaymentSuccess('', aiCoupon.code);
+    startPlan.current('', aiCoupon.code); // 확인하는 사이 고친 이메일도 쓰게 지금 화면의 것을 부른다
     setTimeout(() => { sendingRef.current = false; setIsSending(false); }, 3000);
   };
   const handleSignIn = async () => {
@@ -214,6 +216,12 @@ export function PurchaseSection({
   // 결제와 무관(fire-and-forget, 에러는 삼킴). 체크 + 유효 이메일일 때만 마운트당 이메일별
   // 1회 /api/preview-lead 호출. 백엔드는 api/preview-lead.js.
   const [wantsPreviewTips, setWantsPreviewTips] = useState(false);
+  // 2026-12-23: 수신 동의는 체크한 사람 것이다. 회원이 바뀌면 다음 사람 주소로 이어지지 않게 푼다.
+  const [tipsOwner, setTipsOwner] = useState(uid);
+  if (tipsOwner !== uid) {
+    setTipsOwner(uid);
+    if (tipsOwner) setWantsPreviewTips(false);
+  }
   const previewLeadSentEmails = useRef<Set<string>>(new Set());
   useEffect(() => {
     const email = userEmail.trim();

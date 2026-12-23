@@ -4,8 +4,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import en from '../../src/i18n/locales/en.json';
 
-const auth = vi.hoisted(() => ({ user: null as null | { uid: string; email: string } }));
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: auth.user }) }));
+const auth = vi.hoisted(() => ({ user: null as null | { uid: string; email: string }, loading: false }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: auth.user, loading: auth.loading }) }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en', t: en }) }));
 vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn(async () => 'data:image/png;base64,test') } }));
 import { PayPalQrPanel } from '../../src/components/PayPalQrPanel';
@@ -15,6 +15,7 @@ const props = { productType: 'ai-planner-full', passengers: 1, priceKRW: 13000, 
 const ok = { ok: true, json: async () => ({ ok: true }) };
 beforeEach(() => {
   auth.user = null;
+  auth.loading = false;
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
   vi.stubEnv('VITE_PAYPAL_ME_USERNAME', 'offline-test');
@@ -56,6 +57,15 @@ it('retains the report path after QR exposure and accepts the same reference on 
   expect(screen.getByText(bookingRef)).toBeVisible();
   expect(screen.getByRole('link')).toBeVisible();
   expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it('the account found when the page finishes signing in is not a change: the typed e-mail and reference stay', () => {
+  auth.loading = true;
+  const panel = () => <PayPalQrPanel {...props} customerEmail="typed@example.invalid" bookingRef="CT-20261223-112" qrShown />;
+  const view = render(panel());
+  auth.user = { uid: 'A', email: 'a@example.invalid' }; auth.loading = false; view.rerender(panel());
+  expect(screen.getByDisplayValue('typed@example.invalid')).toBeVisible();
+  expect(screen.getByText('CT-20261223-112')).toBeVisible();
 });
 
 it('another member: the first member\'s reference and contacts are gone; a guest who signs in keeps the reference only', () => {

@@ -219,7 +219,7 @@ export function PayPalQrPanel({
   const { language, t } = useLanguage();
   const lang = (['ko', 'en', 'ja', 'zh'].includes(language) ? language : 'en') as 'ko' | 'en' | 'ja' | 'zh';
   const L = LABELS[lang];
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
 
   const [bookingRef, setBookingRef] = useState(() => sessionBookingRef || generateBookingRef());
   const [email, setEmail] = useState(customerEmail || user?.email || '');
@@ -230,9 +230,11 @@ export function PayPalQrPanel({
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [memoCopied, setMemoCopied] = useState(false);
   // 2026-12-23: 계정이 바뀌면 앞 사람이 적은 연락처를 남기지 않는다. 회원이 바뀐 것이면 예약 번호와 신고 결과도 버린다(비회원의 로그인은 번호 유지).
-  const uid = user?.uid || '';
+  //   null = 로그인 확인 중. 확인이 끝나 처음 알게 된 계정은 바뀐 것이 아니다 → 손님이 적어 온 연락처를 그대로 둔다.
+  const uid = authLoading ? null : user?.uid || '';
   const [owner, setOwner] = useState(uid);
-  if (owner !== uid) {
+  if (uid !== null && owner === null) setOwner(uid);
+  else if (uid !== null && owner !== uid) {
     setOwner(uid);
     setEmail(user?.email || '');
     setPhone('');

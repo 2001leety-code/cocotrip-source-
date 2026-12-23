@@ -135,6 +135,12 @@ describe('넣기', () => {
   });
 });
 
+it('QR 예약: 시행 전에 예약하고 시행 뒤에 입금이 확인된 것은 안 준다(예약 번호의 날짜로 본다)', () => {
+  const qr = paid({ paymentVerified: undefined, paymentStatus: 'manual_confirmed' });
+  expect(isPerkEligibleBooking('CT-20261222-417', qr)).toBe(false);
+  expect(isPerkEligibleBooking('CT-20261223-417', qr)).toBe(true);
+});
+
 describe('PayPal 이 정산을 보류한 결제', () => {
   const settled = (extra = {}) => ({ eventType: 'PAYMENT.CAPTURE.COMPLETED', status: 'processed', paypalEnvironment: 'live', detail: { paypalTxId: 'CAP1' }, ...extra });
   it('단품: 보류 중에는 안 주고, 정산 웹훅이 온 뒤에 준다', async () => {
