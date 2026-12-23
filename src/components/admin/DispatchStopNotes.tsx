@@ -1,6 +1,6 @@
 /**
  * DispatchStopNotes — 예약 캘린더 배차 창 안의 "가는 곳 안내" (2026-12-23).
- * 수락한 기사님께 갈 말을 보내기 전에 보여 준다. 배차를 막지 않는다.
+ * 수락한 기사님께 갈 말과 가는 날에 쉬는 곳을 보내기 전에 보여 준다. 배차를 막지 않는다.
  */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -8,7 +8,7 @@ import { useAuth } from '@/hooks/useAuth';
 
 export function DispatchStopNotes({ orderID }: { orderID: string }) {
   const { user } = useAuth();
-  const [report, setReport] = useState<{ full: string[] } | null>(null);
+  const [report, setReport] = useState<{ full: string[]; closed?: string } | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -33,6 +33,7 @@ export function DispatchStopNotes({ orderID }: { orderID: string }) {
         <Link to="/admin/stop-notes" target="_blank" className="inline-flex min-h-[44px] items-center text-xs text-emerald-300 underline">안내 고치기</Link>
       </div>
       {failed && <p className="text-amber-300">안내를 못 읽었어요. 배차는 보내실 수 있고, 안내를 못 붙이면 보낸 뒤에 알려 드려요.</p>}
+      {report?.closed && <p role="alert" className="mb-1 rounded-lg border border-amber-400/40 bg-amber-500/10 p-2 text-amber-100">{report.closed}</p>}
       {!report && !failed && <p className="text-gray-400">찾는 중</p>}
       {report && !report.full.length && <p className="text-gray-400">이 예약에서 아는 장소를 못 찾았어요. 필요한 말은 배차 메모에 적어 주세요.</p>}
       {!!report?.full.length && (

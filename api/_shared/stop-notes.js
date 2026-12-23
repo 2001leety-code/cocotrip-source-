@@ -6,11 +6,12 @@
  * - 수락 전 글은 활성 기사 모두가 본다. 우리 표의 글자만 나가고, 운영자가 적은 말과 새로 넣은 장소는 수락한 기사 한 명에게만 간다.
  * - 고친 곳은 고친 글이 통째로 대신한다. 우리 글과 섞지 않는다.
  * - 덤이다. 못 읽거나 늦으면 안내 없이 배차한다. 배차와 알림을 막지 않는다.
- * - 쉬는 날은 글로만 알린다. 그 날짜를 파는지는 예약 달력과 서버(closed-days.js)의 몫이다.
+ * - 가는 날에 쉬는 곳이 있으면 배차하는 운영자에게 알린다(closedNotice). 우리 표만 보므로 고친 말을 못 읽어도 알린다. 배차는 막지 않는다.
  * 읽는 곳: dispatch-helpers.js(배차 글), telegram-webhook-driver.js(수락 뒤), admin-stop-notes.js(관리자 화면).
  */
 import { STOP_NOTES, CHECKED_ON } from './stop-notes-data.js';
 import { productCode } from './booking-details.js';
+import { isStopClosed } from './closed-days.js';
 
 export const STOP_NOTES_COLLECTION = 'stop_notes';
 /** 운영자가 고칠 수 있는 글 칸 [열쇠, 이름, 기사님 글에 쓰는 머리]. 순서대로 보인다. */
@@ -121,8 +122,32 @@ export function bookingStops(booking, notes) {
   return [...new Set([...planned, ...picked.map((place) => stopNamed(place, notes))])].map((id) => own(notes, id)).filter(Boolean);
 }
 
+/** 여행 날짜 전부. 여러 날이면 메모의 Last day(마지막 날 자체)나 투어 이름의 3D2N 으로 안다. */
+function tripDays(booking) {
+  const start = Date.parse(`${String(booking.tourDate || '').slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(start)) return [];
+  const memos = memosOf(booking);
+  const last = Date.parse(`${memos.map((parts) => partValue(parts, 'Last day')).find(Boolean) || ''}T00:00:00Z`);
+  const named = Number((/(\d)D\d+N/.exec(memos.map((parts) => partValue(parts.slice(0, 1), 'Tour')).join(' ')) || [])[1]) || 1;
+  const count = last > start ? Math.min(31, Math.round((last - start) / 86400000) + 1) : named;
+  return Array.from({ length: count }, (_, i) => new Date(start + i * 86400000).toISOString().slice(0, 10));
+}
+const dayLabel = (iso) => `${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8))}일 ${'일월화수목금토'[new Date(`${iso}T00:00:00Z`).getUTCDay()]}요일`;
+
+/** 가는 날에 쉬는 곳이 있으면 운영자에게 보여 줄 말, 없으면 ''. 여러 날 여행은 어느 날 가는지 몰라 여행 날짜 가운데 쉬는 날을 다 적는다. */
+export function closedNotice(booking) {
+  if (!booking) return '';
+  const days = tripDays(booking);
+  const closed = bookingStops(booking, mergeStopNotes())
+    .map((note) => ({ name: note.name, off: days.filter((day) => isStopClosed(note.id, day)) })).filter(({ off }) => off.length)
+    .map(({ name, off }) => `${name}(${off.slice(0, 4).map(dayLabel).join(', ')}${off.length > 4 ? ` 외 ${off.length - 4}일` : ''})`);
+  return closed.length ? `⚠️ ${days.length > 1 ? '여행 날짜 가운데' : '가는 날에'} 쉬는 곳이 있어요: ${closed.join(', ')}. 손님과 일정을 확인해 주세요.` : '';
+}
+
 /** 배차를 보낸 운영자에게 덧붙일 말. stops 가 null 이면 안내를 못 붙인 것. */
-export const stopNotice = (stops) => (stops ? '' : '⚠️ 가는 곳 안내를 못 붙이고 보냈어요. 주차 같은 주의할 점은 기사님께 직접 알려 주세요.');
+export const stopNotice = (stops, booking) => [
+  closedNotice(booking), stops ? '' : '⚠️ 가는 곳 안내를 못 붙이고 보냈어요. 주차 같은 주의할 점은 기사님께 직접 알려 주세요.',
+].filter(Boolean).join('\n');
 
 const VAN_SAYS = { ok: '댈 수 있음', tight: '자리가 빠듯함', no: '못 댐', unknown: '댈 수 있는지 확인 못 했어요. 스프린터는 먼저 알아봐 주세요' };
 
@@ -149,16 +174,14 @@ export function stopFullBlocks(stops) {
 
 /**
  * 안내는 여러 예약이 함께 쓴다. 한 손님의 연락처를 적으면 다른 손님의 기사에게도 간다. 그래서 메일 주소와 전화번호를 받지 않는다.
- * 집 전화와 시설 전화는 가려낼 수 없으니 둘 다 안 받고, 우리 표의 그 곳에 이미 있는 시설 번호만 된다. 이름과 주소는 화면의 안내문이 맡는다.
+ * 긴 숫자는 모두 막고, 우리 표의 그 곳에 이미 있는 것만 된다. 이름과 주소는 화면의 안내문이 맡는다.
  */
+const LONG_NUMBER = /\d(?:[^\p{L}\d]{0,4}\d){6,}/gu; // 글자 없이 이어진 숫자 일곱 개부터. 사이 기호는 무엇이든
 function personalContact(text, known) {
-  let rest = text.normalize('NFKC');
-  if (/[^\s@]+\s?@\s?[^\s@]+\.[^\s@]+/.test(rest)) return true;
-  for (const number of known.match(/(?<!\d)0\d{1,2}-\d{3,4}-\d{4}(?!\d)/g) || []) rest = rest.replaceAll(number, '번호');
-  // 날짜, 연도, 시각, 1,000 단위 금액을 뺀 뒤에도 글자 없이 숫자가 일곱 개 넘게 이어지면 전화번호로 본다(사이 기호는 무엇이든).
-  rest = rest.replace(/(?<!\d)(?:19|20)\d\d[-./]\s?\d{1,2}[-./]\s?\d{1,2}(?!\d)/g, '날').replace(/(?<!\d)20\d\d\s?[-~]\s?20\d\d(?!\d)/g, '해')
-    .replace(/(?<!\d)\d{1,2}:\d\d(?!\d)/g, '때').replace(/(?<![\d,])[1-9]\d{0,2}(?:,\d{3})+(?!,?\d)/g, '값');
-  return /\d(?:[^\p{L}\d]{0,4}\d){6,}/u.test(rest);
+  // 9:00 같은 시각만 뺀다. 날짜와 금액은 빼지 않는다: 전화번호와 가려내려다 새는 일이 생긴다. "12월 1일", "5만원"처럼 적으면 된다.
+  let rest = text.normalize('NFKC').replace(/(?<![\d:])(?:[01]?\d|2[0-4]):[0-5]\d(?![\d:])/g, '때');
+  for (const number of known.match(LONG_NUMBER) || []) rest = rest.replaceAll(number, '번호');
+  return /[^\s@]+\s?@\s?[^\s@]+\.[^\s@]+/.test(rest) || rest.search(LONG_NUMBER) >= 0;
 }
 const knownText = (id) => NOTE_FIELDS.map(([key]) => own(STOP_NOTES, id)?.[key] || '').join('/');
 
@@ -170,7 +193,7 @@ export function stopNoteInput(id, input) {
     if (typeof input[key] !== 'string') return { error: `${label} 칸을 읽을 수 없어요. 화면을 새로고침해 주세요.` };
     if (input[key].trim().length > FIELD_MAX) return { error: `${label}: ${FIELD_MAX}자까지 적을 수 있어요.` };
     out[key] = clean(input[key]);
-    if (personalContact(out[key], knownText(id))) return { error: `${label}: 전화번호와 메일 주소는 적을 수 없어요. 이 안내는 다른 손님의 기사님께도 가요.` };
+    if (personalContact(out[key], knownText(id))) return { error: `${label}: 전화번호나 메일 주소처럼 긴 숫자는 적을 수 없어요. 다른 손님의 기사님께도 가는 글이에요. 날짜는 12월 1일, 요금은 5천원처럼 적어 주세요.` };
   }
   if (!VAN_STATES.includes(input.van)) return { error: '큰 차 자리를 다시 골라 주세요.' };
   out.van = input.van;
@@ -178,7 +201,7 @@ export function stopNoteInput(id, input) {
   if (!base) {
     out.name = clean(input.name, 60);
     if (out.name.length < 2) return { error: '장소 이름을 두 글자 넘게 적어 주세요.' };
-    if (personalContact([out.name, ...(Array.isArray(input.aliases) ? input.aliases : [])].join('/'), '')) return { error: '장소 이름에는 전화번호와 메일 주소를 적을 수 없어요.' };
+    if (personalContact([out.name, ...(Array.isArray(input.aliases) ? input.aliases : [])].join('/'), '')) return { error: '장소 이름에는 전화번호나 메일 주소를 적을 수 없어요.' };
     out.aliases = [...new Set((Array.isArray(input.aliases) ? input.aliases : []).map((a) => clean(a, 60)))].filter((a) => a.length > 1 && a !== out.name).slice(0, 12);
   }
   return { value: out };

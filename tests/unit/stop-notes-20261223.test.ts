@@ -8,8 +8,8 @@ import { createFakeFirestore, FieldValue as FakeFieldValue } from '../helpers/fa
 import { TOURS } from '../../src/data/tours';
 import { charterStopsMemo } from '../../src/lib/charterExtras';
 import { STOP_NOTES } from '../../api/_shared/stop-notes-data.js';
-import { closedDayNote } from '../../api/_shared/closed-days.js';
-import { NOTE_FIELDS, TOUR_STOPS, bookingStops, mergeStopNotes, stopBriefLines, stopFullBlocks, stopNoteInput } from '../../api/_shared/stop-notes.js';
+import { closedDayNote, isStopClosed } from '../../api/_shared/closed-days.js';
+import { NOTE_FIELDS, TOUR_STOPS, bookingStops, closedNotice, mergeStopNotes, stopBriefLines, stopFullBlocks, stopNoteInput } from '../../api/_shared/stop-notes.js';
 
 const { callBot, sendBotMessage, notify, verifyAdminToken } = vi.hoisted(() => ({
   callBot: vi.fn<(...a: any[]) => Promise<any>>(async () => ({ result: { message_id: 9 } })),
@@ -28,7 +28,7 @@ vi.mock('firebase-admin/firestore', () => ({
 }));
 
 const { buildDispatchText, sendDispatchToDriver, broadcastDispatchToDrivers, stopNoteMessages } = await import('../../api/_shared/dispatch-helpers.js');
-const { handleDispatchCommand, handleQuickBookCallback } = await import('../../api/telegram-webhook-admin.js');
+const { handleDispatchCommand, handleBroadcastDispatchCommand, handleRedispatchCommand, handleQuickBookCallback } = await import('../../api/telegram-webhook-admin.js');
 const { handleAccept } = await import('../../api/telegram-webhook-driver.js');
 const { default: updateBooking } = await import('../../api/admin-update-booking.js');
 const { default: stopNotesApi } = await import('../../api/admin-stop-notes.js');
@@ -136,8 +136,8 @@ describe('운영자가 고친 말', () => {
   });
   it('손님 연락처는 받지 않고, 시설 번호와 날짜와 요금은 받는다', () => {
     const save = (tell: string) => stopNoteInput('gyeongbokgung', form('gyeongbokgung', { tell })).error;
-    for (const bad of ['010-0000-0000 손님', '01000000000', '010 0000 0000', '+1 (000) 000-0000', '+65 0000 0000', '０１０-0000-0000', '(010) 0000-0000', '카톡 guest@example.com', '02-000-0000', '031) 000-0000', '0000-0000', '000-0000', '010/0000/0000', '010 – 0000 – 0000', '010,0000,0000', '010~0000~0000', '00000000', '02-3783-5900', 'guest @ example.com']) expect(save(bad), bad).toContain('적을 수 없어요');
-    for (const fine of ['문의 1330', '2026-2027', '2026-12-01 - 2027-02-28 공사', '06~24시, 5분 400원, 하루 14,400원', '09:00-18:00', '소형 2,000 / 대형 4,000 / 버스 1,500,000원', '2026/12/01~2026/12/31', '주차장 1,500대']) expect(save(fine), fine).toBeUndefined();
+    for (const bad of ['010-0000-0000 손님', '01000000000', '010 0000 0000', '+1 (000) 000-0000', '+65 0000 0000', '０１０-0000-0000', '(010) 0000-0000', '카톡 guest@example.com', '02-000-0000', '031) 000-0000', '0000-0000', '000-0000', '010/0000/0000', '010 – 0000 – 0000', '010,0000,0000', '010~0000~0000', '2010-0000', '2012-2034', '2010-12-01-00', '010:0000:0000', '00000000', '02-3783-5900', 'guest @ example.com']) expect(save(bad), bad).toContain('적을 수 없어요');
+    for (const fine of ['문의 1330', '12월 1일부터 2027년 2월 28일까지 공사', '06~24시, 5분 400원, 하루 14,400원', '09:00-18:00', '소형 2,000 / 대형 4,000원', '주차장 1,500대', '2026년 12월']) expect(save(fine), fine).toBeUndefined();
     for (const id of Object.keys(STOP_NOTES)) expect(stopNoteInput(id, form(id)).error, id).toBeUndefined();
     expect(stopNoteInput('own-1', form('own-1', { name: '카페 010-0000-0000' })).error).toBeTruthy();
     expect(stopNoteInput('own-1', form('own-1', { name: '카페', aliases: ['010-0000-0000'] })).error).toBeTruthy();
@@ -151,6 +151,26 @@ describe('운영자가 고친 말', () => {
     for (const bad of [{ van: 'huge' }, { tell: 'x'.repeat(301) }, { tell: undefined }]) expect(stopNoteInput('gyeongbokgung', form('gyeongbokgung', bad)).error, JSON.stringify(bad)).toBeTruthy();
     expect(stopNoteInput('own-1', form('own-1')).error).toBeTruthy();
     expect(stopNoteInput('gyeongbokgung', form('gyeongbokgung', { name: '바꾸기', evil: 1, tell: ' 좁아요 ' })).value).not.toMatchObject({ name: expect.anything() });
+  });
+});
+
+describe('가는 날에 쉬는 곳', () => {
+  it('경복궁: 화요일, 공휴일과 겹치면 열고 다음 평일에 쉼', () => {
+    const days = { '2027-01-12': true, '2027-01-13': false, '2027-02-09': false, '2027-02-10': true, '2027-09-14': false, '2027-09-16': false, '2027-09-17': true, 미정: false };
+    for (const [day, closed] of Object.entries(days)) expect(isStopClosed('gyeongbokgung', day), day).toBe(closed);
+  });
+  it('자갈치 첫째·셋째·다섯째 화요일, DMZ 셔틀 월요일·평일 공휴일, 만천하 화요일(공휴일이면 엶)', () => {
+    expect(['2027-01-05', '2027-01-12', '2027-01-19', '2027-01-26', '2026-12-29'].map((d) => isStopClosed('jagalchi', d))).toEqual([true, false, true, false, true]);
+    expect(['2027-01-04', '2027-01-01', '2027-01-05'].map((d) => isStopClosed('third-tunnel', d))).toEqual([true, true, false]);
+    expect(['2027-01-05', '2027-02-09'].map((d) => isStopClosed('mancheonha', d))).toEqual([true, false]);
+    expect(isStopClosed('myeongdong', '2027-01-05')).toBe(false);
+  });
+  it('운영자에게 어느 곳이 언제 쉬는지 말한다. 여러 날이면 여행 날짜를 모두 본다', () => {
+    expect(closedNotice(city)).toBe('');
+    expect(closedNotice({ ...city, tourDate: '2027-01-12' })).toContain('가는 날에 쉬는 곳이 있어요: 경복궁(1월 12일 화요일)');
+    expect(closedNotice({ tourDate: '2027-01-11', memo: 'Charter: 3 pax | Last day: 2027-01-12 | Stops: 경복궁' })).toContain('여행 날짜 가운데 쉬는 곳이 있어요: 경복궁(1월 12일 화요일)');
+    expect(closedNotice({ tourDate: '2027-01-11', memo: 'Tour: Korea Multi-City 3D2N (Seoul · Gyeongju · Busan) | 2 pax' })).toContain('경복궁(1월 12일 화요일)');
+    expect(closedNotice({ ...city, tourDate: '' })).toBe('');
   });
 });
 
@@ -207,6 +227,32 @@ describe('기사님께 가는 글', () => {
     await handleDispatchCommand('admin', { chatId: 1, args: ['ORD1', '42'] });
     expect(callBot).toHaveBeenCalledTimes(3);
     for (const call of callBot.mock.calls) expect(text(call)).toContain('• 북촌한옥마을: ');
+  });
+  it('쉬는 날 배차: 자동, 관리자 화면, 봇 명령, 빠른 예약이 모두 진짜로 알린다. 고친 말을 못 읽어도, 쉬는 날 칸을 비워도 알린다', async () => {
+    const tuesday = { ...city, tourDate: '2027-01-12' };
+    const said = '경복궁(1월 12일 화요일)';
+    const edited = { 'stop_notes/gyeongbokgung': { ...form('gyeongbokgung'), closed: '' } };
+    for (const broken of [false, true]) {
+      seed(tuesday, edited);
+      if (broken) breakNotes(async () => { throw new Error('down'); });
+      expect((await broadcastDispatchToDrivers({ orderID: 'ORD1', booking: tuesday })).notice).toContain(said);
+      const saved = await http(updateBooking, { method: 'POST', body: { orderID: 'ORD1', action: 'dispatch', driverChatId: '42' } });
+      expect(saved.json.data.notice).toContain(said);
+      sendBotMessage.mockClear();
+      await handleDispatchCommand('admin', { chatId: 1, args: ['ORD1', '42'] });
+      await handleBroadcastDispatchCommand('admin', { chatId: 1, args: ['ORD1'] });
+      await handleRedispatchCommand('admin', { chatId: 1, args: ['ORD1', '42'] });
+      await handleQuickBookCallback('admin', { chatId: 1, callbackId: 'c', messageId: 7, callbackData: 'qb_dispatch:ORD1:42' });
+      expect(sendBotMessage.mock.calls.filter((c) => String(c[2]).includes(said)).length).toBe(4);
+    }
+    // 받을 기사가 없어도 쉬는 날은 알린다
+    db = createFakeFirestore({ 'bookings/ORD1': tuesday });
+    expect(await broadcastDispatchToDrivers({ orderID: 'ORD1', booking: tuesday })).toMatchObject({ sent: 0, notice: expect.stringContaining(said) });
+    db = null;
+    expect(await broadcastDispatchToDrivers({ orderID: 'ORD1', booking: tuesday })).toMatchObject({ sent: 0, notice: expect.stringContaining(said) });
+    // 보내기 전 배차 창
+    seed(tuesday, edited);
+    expect((await http(stopNotesApi, { method: 'GET', query: { orderID: 'ORD1' } })).json.closed).toContain(said);
   });
   it('빠른 예약 배차: 못 붙였다는 알림이 글로 안 가면 단추 응답 창에라도 뜬다', async () => {
     const press = () => handleQuickBookCallback('admin', { chatId: 1, callbackId: 'c', messageId: 7, callbackData: 'qb_dispatch:ORD1:42' });

@@ -748,7 +748,7 @@ export async function handleDispatchCommand(botToken, p) {
 const noticeLine = (result) => (result.notice ? `${escapeHtmlLocal(result.notice)}\n\n` : '');
 
 // /broadcast_dispatch <orderID> — 활성 기사 전원에게 동시 배차 (first-to-accept wins)
-async function handleBroadcastDispatchCommand(botToken, p) {
+export async function handleBroadcastDispatchCommand(botToken, p) {
   const driverBotToken = process.env.TELEGRAM_DRIVER_BOT_TOKEN;
   if (!driverBotToken) {
     await sendBotMessage(botToken, p.chatId,
@@ -800,7 +800,7 @@ async function handleBroadcastDispatchCommand(botToken, p) {
 }
 
 // /redispatch <orderID> <driverChatId> — 특정 기사에게 재발송
-async function handleRedispatchCommand(botToken, p) {
+export async function handleRedispatchCommand(botToken, p) {
   const driverBotToken = process.env.TELEGRAM_DRIVER_BOT_TOKEN;
   if (!driverBotToken) {
     await sendBotMessage(botToken, p.chatId,

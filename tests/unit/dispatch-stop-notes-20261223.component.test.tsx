@@ -19,10 +19,11 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('배차 창', () => {
   it('수락한 기사님께 갈 말을 보여 준다', async () => {
-    fetchMock.mockResolvedValue(answer({ ok: true, full: ['1. 경복궁\n주차: 지상'] }));
+    fetchMock.mockResolvedValue(answer({ ok: true, full: ['1. 경복궁\n주차: 지상'], closed: '가는 날에 쉬는 곳이 있어요: 경복궁' }));
     render(<MemoryRouter><DispatchStopNotes orderID="ORD1" /></MemoryRouter>);
     expect(await screen.findByText(/1곳 보기/)).toBeInTheDocument();
     expect(screen.getByText(/주차: 지상/)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('쉬는 곳이 있어요: 경복궁');
   });
   it('못 읽으면 그렇다고 말한다', async () => {
     fetchMock.mockResolvedValue(answer({ ok: false }, 500));

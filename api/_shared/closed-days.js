@@ -104,3 +104,52 @@ export function closedDayNote(productType, { pickAnother = true } = {}) {
   const say = ({ text, pick }) => (pickAnother ? text + pick : text);
   return { ko: say(rule.note.ko), en: say(rule.note.en), ja: say(rule.note.ja), zh: say(rule.note.zh) };
 }
+
+/**
+ * 들르는 곳 하나하나의 쉬는 날. 배차할 때 운영자에게 알리는 데만 쓴다(api/_shared/stop-notes.js closedNotice). 판매는 막지 않는다(막을 상품은 위 PRODUCT_CLOSED_RULE).
+ *  weekdays · weekdayPublicHolidays · yearly · holidayPeriods 는 위와 같은 뜻.
+ *  nth: 그 요일 가운데 몇째 주만 쉬는지 · opensOnHoliday: 쉬는 요일이 공휴일이면 연다 · thenNextWeekday: 그렇게 연 뒤 바로 다음 평일에 쉰다
+ */
+// 확인 2026-12-23: 파주시 문화관광. 임진각 셔틀로만 가는 세 곳. 우리 투어가 이곳에 안 가게 바뀌어도 이 규칙은 그대로다.
+const DMZ_SHUTTLE = Object.freeze({ weekdays: [1], weekdayPublicHolidays: true, yearly: ['01-01'], holidayPeriods: ['seollal', 'chuseok'] });
+const STOP_CLOSED_RULES = Object.freeze({
+  // 확인 2026-12-23: 국가유산청 궁능유적본부
+  gyeongbokgung: { weekdays: [2], opensOnHoliday: true, thenNextWeekday: true },
+  'third-tunnel': DMZ_SHUTTLE,
+  'dora-observatory': DMZ_SHUTTLE,
+  tongilchon: DMZ_SHUTTLE,
+  // 확인 2026-12-23: 단양관광공사
+  mancheonha: { weekdays: [2], opensOnHoliday: true },
+  // 확인 2026-12-23: 비짓부산(첫째·셋째·다섯째 화요일), 관광공사(국제시장 일요일)
+  jagalchi: { weekdays: [2], nth: [1, 3, 5] },
+  'gukje-market': { weekdays: [0] },
+});
+
+const dayAt = (dateISO) => (typeof dateISO === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateISO) ? new Date(`${dateISO}T00:00:00Z`) : new Date(NaN));
+const isWeekdayHoliday = (at) => !!PUBLIC_HOLIDAYS[at.toISOString().slice(0, 10)] && at.getUTCDay() >= 1 && at.getUTCDay() <= 5;
+
+/**
+ * 들르는 곳이 그 날 쉬는가? 규칙이 없는 곳과 날짜 꼴이 틀린 것은 false.
+ * 공휴일을 확인한 날짜(HOLIDAYS_THROUGH) 뒤로는 요일과 해마다 쉬는 날만 안다.
+ */
+export function isStopClosed(stopId, dateISO) {
+  const rule = Object.prototype.hasOwnProperty.call(STOP_CLOSED_RULES, stopId) ? STOP_CLOSED_RULES[stopId] : null;
+  const at = dayAt(dateISO);
+  if (!rule || Number.isNaN(at.getTime())) return false;
+  const weekday = at.getUTCDay();
+  const holiday = PUBLIC_HOLIDAYS[dateISO];
+  if (rule.thenNextWeekday && weekday >= 1 && weekday <= 5 && !holiday) {
+    // 바로 앞의 이어진 공휴일·주말 가운데 '쉬는 요일이라 쉬어야 했는데 연 날'이 있으면 오늘 쉰다
+    const back = new Date(at);
+    do {
+      back.setUTCDate(back.getUTCDate() - 1);
+      if (isWeekdayHoliday(back) && rule.weekdays.includes(back.getUTCDay())) return true;
+    } while (isWeekdayHoliday(back) || back.getUTCDay() === 0 || back.getUTCDay() === 6);
+  }
+  if (rule.weekdays.includes(weekday) && !(rule.nth && !rule.nth.includes(Math.ceil(at.getUTCDate() / 7)))) {
+    if (!(rule.opensOnHoliday && holiday)) return true;
+  }
+  if ((rule.yearly || []).includes(dateISO.slice(5))) return true;
+  if (!holiday) return false;
+  return (rule.holidayPeriods || []).includes(holiday) || (!!rule.weekdayPublicHolidays && weekday >= 1 && weekday <= 5);
+}

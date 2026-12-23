@@ -1,7 +1,7 @@
 /**
  * /api/admin-stop-notes — 들르는 곳 안내(주차·내려 줄 곳·쉬는 날)를 보고 고친다. 기사님 배차 글에 붙는 말이다.
  *   GET                         : 모든 곳(기본 표 + 운영자가 고친 말)
- *   GET ?orderID=…              : 그 예약의 수락한 기사님께 갈 말
+ *   GET ?orderID=…              : 그 예약의 수락한 기사님께 갈 말과, 가는 날에 쉬는 곳
  *   POST {id, fields}           : 고친 말 저장. 그 곳의 글을 통째로 바꾼다
  *   POST {create: true, fields} : 새 장소(이름 필수)
  *   POST {id, reset: true}      : 고친 말을 지우고 기본 표로. 새로 넣은 장소면 그 장소를 없앤다
@@ -12,7 +12,7 @@ import { buildAdminJsonCors } from './_shared/cors.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import {
-  STOP_NOTES_COLLECTION, bookingStops, loadStopNotes, stopFullBlocks, stopNoteInput, takenName,
+  STOP_NOTES_COLLECTION, bookingStops, closedNotice, loadStopNotes, stopFullBlocks, stopNoteInput, takenName,
 } from './_shared/stop-notes.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { STOP_NOTES } from './_shared/stop-notes-data.js';
@@ -42,7 +42,7 @@ export default async function handler(req, res) {
       if (!orderID) return send(200, { ok: true, stops: Object.values(notes) });
       const snap = await db.collection('bookings').doc(String(orderID)).get();
       if (!snap.exists) return send(404, { ok: false, error: '예약을 찾을 수 없어요.' });
-      return send(200, { ok: true, full: stopFullBlocks(bookingStops(snap.data(), notes)) });
+      return send(200, { ok: true, full: stopFullBlocks(bookingStops(snap.data(), notes)), closed: closedNotice(snap.data()) });
     }
 
     let body = req.body;

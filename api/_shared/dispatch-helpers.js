@@ -16,7 +16,7 @@
  *   - api/admin-update-booking.js (예약 캘린더 배차 창) — sendDispatchToDriver
  *   - api/booking-processor.js (자동 배차 broadcast, 옵션) — broadcastDispatchToDrivers
  *
- * 가는 곳마다 주의할 점은 stop-notes.js 한 벌에서 온다. 안내는 배차를 막거나 늦추지 않는다. 못 붙였으면 notice 로 돌려준다.
+ * 가는 곳마다 주의할 점은 stop-notes.js 한 벌에서 온다. 안내는 배차를 막거나 늦추지 않는다. 못 붙였거나 가는 날에 쉬는 곳이 있으면 notice 로 돌려준다.
  */
 import { callBot } from './telegram-bot.js';
 import { escapeTelegram as esc } from './escape.js';
@@ -135,16 +135,18 @@ const NOTES_BUDGET_MS = 2500;
  * 늘 저장된 예약 문서로 찾는다: 자동 배차가 넘기는 값에는 수정 이력이 없어 수동 배차와 다르게 나온다.
  */
 async function stopsFor(db, orderID, booking) {
-  const find = async () => {
-    const [notes, snap] = await Promise.all([loadStopNotes(db), db.collection('bookings').doc(orderID).get()]);
-    return bookingStops(snap.exists ? snap.data() : booking, notes);
+  let saved = booking;
+  const read = async () => {
+    const snap = await db.collection('bookings').doc(orderID).get();
+    if (snap.exists) saved = snap.data();
   };
+  let stops = null;
   try {
-    return await withTimeout(NOTES_BUDGET_MS, find(), null);
+    stops = await withTimeout(NOTES_BUDGET_MS, Promise.all([loadStopNotes(db), read()]).then(([notes]) => bookingStops(saved, notes)), null);
   } catch (err) {
     console.warn('[dispatch] 가는 곳 안내 없이 보냄:', err.message);
-    return null;
   }
+  return { stops, notice: stopNotice(stops, saved) };
 }
 
 /**
@@ -156,8 +158,8 @@ async function stopsFor(db, orderID, booking) {
  * @param {string|number} opts.driverChatId — 기사 chat_id
  * @param {object} [opts.driver] — drivers/{chatId} 도큐먼트 데이터 (name/vehicle). 없으면 fetch.
  * @param {string} [opts.driverBotToken] — 기사봇 토큰 (없으면 env)
- * @param {object[]|null} [opts.stops] — 이미 찾은 가는 곳 (여러 명에게 보낼 때 다시 읽지 않게)
- * @returns {Promise<{ ok: boolean, messageId?: number, error?: string, notice?: string }>} notice = 운영자에게 보여 줄 말(안내 못 붙임). 없으면 ''
+ * @param {{stops: object[]|null, notice: string}} [opts.found] — 이미 찾은 가는 곳 (여러 명에게 보낼 때 다시 읽지 않게)
+ * @returns {Promise<{ ok: boolean, messageId?: number, error?: string, notice?: string }>} notice = 운영자에게 보여 줄 말(쉬는 곳, 안내 못 붙임). 없으면 ''
  */
 export async function sendDispatchToDriver(opts) {
   // Preview guard: runs before opts access, DB init, formatter or token lookup.
@@ -195,7 +197,7 @@ export async function sendDispatchToDriver(opts) {
     return { ok: false, error: `driver inactive: ${driverChatId}` };
   }
 
-  const stops = opts.stops === undefined ? await stopsFor(db, orderID, booking) : opts.stops;
+  const { stops, notice } = opts.found || await stopsFor(db, orderID, booking);
 
   // 1. 인라인 키보드 메시지 발송
   const text = buildDispatchText(orderID, booking, stops || []);
@@ -230,7 +232,7 @@ export async function sendDispatchToDriver(opts) {
     expiresAt: computeExpiryDate(sentAt),
   });
 
-  return { ok: true, messageId: sent.result?.message_id || null, areaUnknown: text.includes(DISPATCH_AREA_UNKNOWN), notice: stopNotice(stops) };
+  return { ok: true, messageId: sent.result?.message_id || null, areaUnknown: text.includes(DISPATCH_AREA_UNKNOWN), notice };
 }
 
 /**
@@ -245,7 +247,7 @@ export async function sendDispatchToDriver(opts) {
  * @param {string} opts.orderID
  * @param {object} opts.booking
  * @param {string} [opts.driverBotToken]
- * @returns {Promise<{ ok: boolean, sent: number, failed: number, errors: string[] }>}
+ * @returns {Promise<{ ok: boolean, sent: number, failed: number, errors: string[], notice?: string }>}
  */
 export async function broadcastDispatchToDrivers(opts) {
   // Preview guard: runs before opts access and recipient (DB) lookup. No total is reported because recipients were never looked up.
@@ -260,24 +262,25 @@ export async function broadcastDispatchToDrivers(opts) {
   }
   const { orderID, booking, driverBotToken } = opts;
   const db = initAdminDb('dispatch-helpers');
-  if (!db) return { ok: false, sent: 0, failed: 0, errors: ['firestore unavailable'] };
+  if (!db) return { ok: false, sent: 0, failed: 0, errors: ['firestore unavailable'], notice: stopNotice([], booking) };
 
-  const stops = await stopsFor(db, orderID, booking);
+  const found = await stopsFor(db, orderID, booking);
+  const { notice } = found;
 
   const driversSnap = await db.collection('drivers').where('active', '==', true).get();
   if (driversSnap.empty) {
     // active 필드가 없는 기존 도큐먼트 호환 — 전체 fetch 후 active!==false 만 사용
     const allSnap = await db.collection('drivers').get();
-    if (allSnap.empty) return { ok: true, sent: 0, failed: 0, errors: ['no drivers registered'] };
+    if (allSnap.empty) return { ok: true, sent: 0, failed: 0, errors: ['no drivers registered'], notice };
     const docs = allSnap.docs.filter((d) => d.data().active !== false);
-    if (!docs.length) return { ok: true, sent: 0, failed: 0, errors: ['no active drivers'] };
-    return await broadcastToDocs({ orderID, booking, docs, driverBotToken, db, stops });
+    if (!docs.length) return { ok: true, sent: 0, failed: 0, errors: ['no active drivers'], notice };
+    return await broadcastToDocs({ orderID, booking, docs, driverBotToken, db, found });
   }
 
-  return await broadcastToDocs({ orderID, booking, docs: driversSnap.docs, driverBotToken, db, stops });
+  return await broadcastToDocs({ orderID, booking, docs: driversSnap.docs, driverBotToken, db, found });
 }
 
-async function broadcastToDocs({ orderID, booking, docs, driverBotToken, db, stops }) {
+async function broadcastToDocs({ orderID, booking, docs, driverBotToken, db, found }) {
   let sent = 0;
   let failed = 0;
   const errors = [];
@@ -290,7 +293,7 @@ async function broadcastToDocs({ orderID, booking, docs, driverBotToken, db, sto
       driverChatId: doc.id,
       driver,
       driverBotToken,
-      stops,
+      found,
     });
     if (result.ok) sent++;
     else {
@@ -312,5 +315,5 @@ async function broadcastToDocs({ orderID, booking, docs, driverBotToken, db, sto
     }
   }
 
-  return { ok: sent > 0, sent, failed, errors, notice: stopNotice(stops) };
+  return { ok: sent > 0, sent, failed, errors, notice: found.notice };
 }
