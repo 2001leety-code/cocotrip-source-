@@ -71,28 +71,14 @@ export function retireGuestLinks(booking, deleteValue) {
 }
 
 /**
- * 메일로 예약을 찾을 때 쓸 글자들. 예약에는 PayPal·예전 입력이 준 대소문자·빈칸이 그대로 남아 있고 Firestore 는 글자가 똑같아야 찾는다.
- * ponytail: 흔한 꼴(소문자·대문자·첫 글자 대문자)과 앞뒤 빈칸의 조합만, 전체를 훑지 않는다(Firestore 'in' 은 30개까지).
- * 그 밖의 섞인 꼴(JohnSmith@…)은 결제자 메일에만 있다(계정 메일은 늘 소문자로 저장) → emailPrefixes 로 찾는다.
- */
-export function emailLookupForms(email) {
-  const e = normEmail(email);
-  const [local, domain] = [e.slice(0, e.lastIndexOf('@')), e.slice(e.lastIndexOf('@'))];
-  const title = local.replace(/(^|[._-])([a-z])/g, (m, sep, c) => sep + c.toUpperCase());
-  const first = local.charAt(0).toUpperCase() + local.slice(1);
-  const domainCap = `@${domain.charAt(1).toUpperCase()}${domain.slice(2)}`;
-  const forms = [e, first + domain, first + domainCap, title + domain, title + domainCap, local.toUpperCase() + domain, e.toUpperCase()];
-  return [...new Set(forms.flatMap((f) => [f, `${f} `, ` ${f}`, ` ${f} `]))];
-}
-
-/**
- * 대문자가 어디에 있든 찾도록, 메일 앞 세 글자의 대소문자 조합(8개까지). 부르는 쪽이 이 글자로 시작하는 메일만 읽고 isMemberBooking 으로 거른다.
- * ponytail: 한 조합에 100건까지만 읽는다. 같은 세 글자로 시작하는 결제자가 그보다 많아지면 소문자 칸을 따로 저장해 찾는다.
+ * 저장된 메일의 대문자가 어디에 있든(JohnSmith@…), 앞에 빈칸이 있든 찾는 머리글자들 — 메일 앞 세 글자의 대소문자 조합(8개까지) × 앞 빈칸.
+ * Firestore 는 글자가 똑같아야 찾는다 → 부르는 쪽이 이 글자로 시작하는 메일만 색인으로 읽고 isMemberBooking 으로 거른다(전체를 훑지 않는다).
  */
 export function emailPrefixes(email) {
-  return [...normEmail(email).slice(0, 3)].reduce(
+  const heads = [...normEmail(email).slice(0, 3)].reduce(
     (all, c) => all.flatMap((p) => [...new Set([c, c.toUpperCase()])].map((x) => p + x)), [''],
   ).filter(Boolean);
+  return heads.flatMap((h) => [h, ` ${h}`]);
 }
 
 export function currentDeployment() {
