@@ -3,10 +3,11 @@
 // 한국어 admin 정책 (5/4 세션) — i18n 키 X, 인라인 한국어.
 // PR-D (2026-05-07): 수집 단위 라벨, AI 요약 fallback UI, _collectionMissing 배너.
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, AlertTriangle } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { usePageMeta } from '@/hooks/usePageMeta';
+import { adminErrorText } from '@/lib/adminErrorText';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
 interface MetricCell {
   stops: number;
@@ -130,7 +131,7 @@ function QualityDashboard() {
         }
         if (!cancelled) setData(json as QualitySummary);
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'unknown');
+        if (!cancelled) setError(adminErrorText(e));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -141,14 +142,14 @@ function QualityDashboard() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#0a0b14] text-white p-6">
+      <div className="min-h-screen bg-[#111318] p-4 text-white">
         <p className="text-white/70">로딩 중...</p>
       </div>
     );
   }
   if (error) {
     return (
-      <div className="min-h-screen bg-[#0a0b14] text-white p-6">
+      <div className="min-h-screen bg-[#111318] p-4 text-white">
         <p className="text-red-400">에러: {error}</p>
       </div>
     );
@@ -162,17 +163,9 @@ function QualityDashboard() {
     .sort((a, b) => (a[1]?.avgScore || 0) - (b[1]?.avgScore || 0));
 
   return (
-    <div className="min-h-screen bg-[#0a0b14] text-white p-6 space-y-6">
-      <div className="flex items-center gap-3">
-        <Link
-          to="/admin"
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 hover:border-amber-500/50 text-sm font-medium transition-all duration-200 min-h-[44px]"
-        >
-          <ArrowLeft className="w-4 h-4 shrink-0" /> 어드민 홈으로
-        </Link>
-      </div>
-
-      <h1 className="text-2xl font-bold">AI 플래너 Quality 대시보드</h1>
+    <div className="min-h-screen bg-[#111318] pb-6 text-white">
+      <AdminPageHeader title="AI 플랜 품질" />
+      <div className="space-y-6 p-4">
 
       {/* PR-D: 수집 미작동 컬렉션 배너 (silent fail 금지 — 운영자 즉시 인지) */}
       {data._collectionMissing && data._collectionMissing.length > 0 && (
@@ -223,17 +216,17 @@ function QualityDashboard() {
       {/* 전체 통계 */}
       <section className="bg-white/[0.04] rounded-2xl p-4 border border-white/10">
         <h2 className="text-lg font-semibold mb-3">전체 통계</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Stat label="평균 score" value={data.overall?.avgScore} />
+        <div className="grid grid-cols-3 gap-3">
+          <Stat label="평균 점수" value={data.overall?.avgScore} />
           <Stat
-            label="최저 score"
+            label="가장 낮은 점수"
             value={overallMin}
             colorClass={typeof overallMin === 'number' && overallMin < 60 ? 'text-red-400' : ''}
           />
-          <Stat label="최고 score" value={data.overall?.maxScore} />
+          <Stat label="가장 높은 점수" value={data.overall?.maxScore} />
         </div>
         <p className="text-xs text-white/55 mt-3">
-          기간: {data.window?.days}일 · 스캔 {data.window?.scannedTotal} · qualityScore 보유 {data.window?.scoredCount}
+          기간: {data.window?.days}일 · 스캔 {data.window?.scannedTotal} · 점수가 있는 플랜 {data.window?.scoredCount}
         </p>
       </section>
 
@@ -248,8 +241,8 @@ function QualityDashboard() {
               <thead>
                 <tr className="text-left text-xs text-white/55">
                   <th className="py-2 pr-4">지표</th>
-                  <th className="py-2 pr-4">위반 건수</th>
-                  <th className="py-2 pr-4">전체 stops</th>
+                  <th className="py-2 pr-4">어긋난 수</th>
+                  <th className="py-2 pr-4">전체 방문지</th>
                   <th className="py-2 pr-4">평균 비율</th>
                 </tr>
               </thead>
@@ -258,7 +251,7 @@ function QualityDashboard() {
                   <tr key={metric} className="border-t border-white/10">
                     <td className="py-2 pr-4 font-mono">
                       {metric}
-                      <span className="ml-2 text-[10px] text-white/40 font-sans">
+                      <span className="ml-2 text-xs text-slate-400 font-sans">
                         {METRIC_UNIT_LABELS[metric] || ''}
                       </span>
                     </td>
@@ -275,7 +268,7 @@ function QualityDashboard() {
 
       {/* area 별 평균 */}
       <section className="bg-white/[0.04] rounded-2xl p-4 border border-white/10">
-        <h2 className="text-lg font-semibold mb-3">지역별 평균 score</h2>
+        <h2 className="text-lg font-semibold mb-3">지역별 평균 점수</h2>
         {sortedAreas.length === 0 ? (
           <p className="text-sm text-white/55">데이터 없음</p>
         ) : (
@@ -285,8 +278,8 @@ function QualityDashboard() {
                 <tr className="text-left text-xs text-white/55">
                   <th className="py-2 pr-4">지역</th>
                   <th className="py-2 pr-4">건수</th>
-                  <th className="py-2 pr-4">평균 score</th>
-                  <th className="py-2 pr-4">최악 약점</th>
+                  <th className="py-2 pr-4">평균 점수</th>
+                  <th className="py-2 pr-4">가장 약한 점</th>
                 </tr>
               </thead>
               <tbody>
@@ -316,7 +309,7 @@ function QualityDashboard() {
 
       {/* worst plans top 10 */}
       <section className="bg-white/[0.04] rounded-2xl p-4 border border-white/10">
-        <h2 className="text-lg font-semibold mb-3">최저 score plan top 10</h2>
+        <h2 className="text-lg font-semibold mb-3">가장 낮은 점수 plan top 10</h2>
         {(!data.worstPlans || data.worstPlans.length === 0) ? (
           <p className="text-sm text-white/55">데이터 없음</p>
         ) : (
@@ -371,7 +364,7 @@ function QualityDashboard() {
       {/* PR-D: 추가 신호 카운트 (cs_tickets / error_log / plan_complaints) */}
       <section className="bg-white/[0.04] rounded-2xl p-4 border border-white/10">
         <h2 className="text-lg font-semibold mb-3">추가 품질 신호</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-3 gap-3">
           <Stat label="사용자 신고 (plan_complaints)" value={data.userReportCount === undefined ? null : data.userReportCount} />
           <Stat label="CS 티켓 (cs_tickets)" value={data.csTicketCount === undefined ? null : data.csTicketCount} />
           <Stat label="에러 로그 (error_log)" value={data.errorLogCount === undefined ? null : data.errorLogCount} />
@@ -410,9 +403,10 @@ function QualityDashboard() {
         )}
       </section>
 
-      <p className="text-xs text-white/40 text-right">
+      <p className="text-xs text-slate-400 text-right">
         생성: {data.generatedAt ? new Date(data.generatedAt).toLocaleString('ko-KR') : '—'}
       </p>
+      </div>
     </div>
   );
 }

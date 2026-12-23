@@ -5,6 +5,7 @@ import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 // 손익 산수(매출/비용/순이익/마진/환율)는 순수 함수로 추출 — byte-identical (test/admin-financial-coverage).
 import { type CostRow, EMPTY_COST, enrichBooking, summarizeSettlement, DEFAULT_KRW_PER_USD } from '@/lib/profitSettlement';
+import { adminErrorText } from '@/lib/adminErrorText';
 
 interface BookingRow {
   bookingId: string;
@@ -110,7 +111,7 @@ export default function ProfitSettlement() {
       },
       (err) => {
         console.error('[ProfitSettlement] bookings listen error:', err);
-        setError(err.message);
+        setError(adminErrorText(err));
         setLoadedMonth(month);
       },
     );
@@ -198,13 +199,13 @@ export default function ProfitSettlement() {
     <div className="space-y-4">
       {error && (
         <div className="bg-red-500/10 border border-red-500/30 text-red-300 text-sm px-3 py-2 rounded-lg">
-          ⚠ {error}
+          {error}
         </div>
       )}
 
       <div className="flex flex-wrap items-center gap-3">
         {/* Month nav */}
-        <div className="flex items-center gap-2 bg-[#12131C] border border-gray-800 rounded-xl p-2">
+        <div className="flex items-center gap-2 bg-[#181b22] border border-white/[0.08] rounded-xl p-2">
           <button onClick={() => setMonth(shiftMonth(month, -1))} className="p-1 hover:bg-gray-800 rounded">
             <ChevronLeft className="w-4 h-4 text-gray-400" />
           </button>
@@ -217,18 +218,18 @@ export default function ProfitSettlement() {
         </div>
 
         {/* Exchange Rate */}
-        <div className="flex items-center gap-2 bg-[#12131C] border border-gray-800 rounded-xl p-3">
+        <div className="flex items-center gap-2 bg-[#181b22] border border-white/[0.08] rounded-xl p-3">
           <DollarSign className="w-4 h-4 text-[#FBBF24]" />
           <span className="text-xs text-gray-400">환율:</span>
           <input
             type="number"
             value={exchangeRate}
             onChange={(e) => setExchangeRate(Number(e.target.value))}
-            className="w-20 bg-[#0a0b14] border border-gray-700 rounded px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-[#FBBF24]"
+            className="w-20 bg-[#111318] border border-white/15 rounded px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-[#FBBF24]"
           />
-          <span className="text-[10px] text-gray-500">$1 = {exchangeRate.toLocaleString()}원</span>
+          <span className="text-xs text-slate-400">$1 = {exchangeRate.toLocaleString()}원</span>
           {rateSource && (
-            <span className="text-[9px] text-emerald-400/80 bg-emerald-400/10 rounded px-1.5 py-0.5" title={`실시간 환율 (${rateSource})`}>
+            <span className="text-xs text-emerald-400/80 bg-emerald-400/10 rounded px-1.5 py-0.5" title={`실시간 환율 (${rateSource})`}>
               실시간
             </span>
           )}
@@ -265,7 +266,7 @@ export default function ProfitSettlement() {
           }}
           disabled={exporting || bookings.length === 0}
           title="법인 세무사 제출용 회계자료 (매출장/비용장/월별손익/환율) — 거래일 환율 기준"
-          className="flex items-center gap-2 bg-emerald-600/90 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-xl px-3 py-2.5 transition-colors"
+          className="flex items-center gap-2 bg-emerald-600/90 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-xl px-3 min-h-[44px] transition-colors"
         >
           {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileSpreadsheet className="w-4 h-4" />}
           {exporting ? '생성 중…' : '회계 엑셀'}
@@ -275,11 +276,11 @@ export default function ProfitSettlement() {
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {kpis.map((k, i) => (
-          <div key={i} className="bg-[#12131C] border border-gray-800 rounded-xl p-4">
+          <div key={i} className="bg-[#181b22] border border-white/[0.08] rounded-xl p-4">
             <div className={`p-2 rounded-lg ${k.bg} inline-block mb-2`}>
               <k.icon className={`w-5 h-5 ${k.color}`} />
             </div>
-            <p className="text-xs text-gray-500 mb-0.5">{k.label}</p>
+            <p className="text-xs text-slate-400 mb-0.5">{k.label}</p>
             <p className={`text-lg font-bold ${k.color}`}>{k.value}</p>
           </div>
         ))}
@@ -287,14 +288,14 @@ export default function ProfitSettlement() {
 
       {/* Settlement Table */}
       {bookings.length === 0 && !loading ? (
-        <div className="bg-[#12131C] border border-gray-800 rounded-2xl p-12 text-center text-gray-500 text-sm">
+        <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl p-12 text-center text-slate-400 text-sm">
           {month} 예약 없음.
         </div>
       ) : (
-        <div className="bg-[#12131C] border border-gray-800 rounded-2xl overflow-x-auto">
+        <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-gray-800 bg-[#1a1b26]">
+              <tr className="border-b border-white/[0.08] bg-[#181b22]">
                 <th className="text-left p-3 text-gray-400 font-medium text-xs">예약</th>
                 <th className="text-left p-3 text-gray-400 font-medium text-xs">투어</th>
                 <th className="text-right p-3 text-gray-400 font-medium text-xs">매출(USD)</th>
@@ -313,41 +314,41 @@ export default function ProfitSettlement() {
                 const isEditing = editingId === row.bookingId;
                 const draft = isEditing ? editDraft : null;
                 return (
-                  <tr key={row.bookingId} className="border-b border-gray-800/30 hover:bg-gray-800/20 transition-colors">
+                  <tr key={row.bookingId} className="border-b border-white/[0.04] hover:bg-gray-800/20 transition-colors">
                     <td className="p-3">
-                      <span className="text-[10px] text-gray-500 bg-gray-800 px-1.5 py-0.5 rounded">{row.bookingId.slice(0, 16)}</span>
-                      <div className="text-[10px] text-gray-600 mt-0.5">{row.date}</div>
+                      <span className="text-xs text-slate-400 bg-gray-800 px-1.5 py-0.5 rounded">{row.bookingId.slice(0, 16)}</span>
+                      <div className="text-xs text-slate-400 mt-0.5">{row.date}</div>
                     </td>
                     <td className="p-3">
                       <div className="font-medium text-gray-200 text-xs">{row.tourName}</div>
-                      <div className="text-[10px] text-gray-500">{row.customer}</div>
+                      <div className="text-xs text-slate-400">{row.customer}</div>
                     </td>
                     <td className="p-3 text-right text-gray-300">${row.tourPriceUSD.toFixed(0)}</td>
                     <td className="p-3 text-right text-blue-400 font-medium">{row.revenueKRW.toLocaleString()}</td>
                     <td className="p-3 text-right text-orange-300">
                       {isEditing ? (
-                        <input type="number" value={draft!.overtimeKRW} onChange={(e) => setEditDraft({ ...editDraft, overtimeKRW: Number(e.target.value) })} className="w-20 bg-[#0a0b14] border border-gray-700 rounded px-1 py-0.5 text-xs text-right" />
+                        <input type="number" value={draft!.overtimeKRW} onChange={(e) => setEditDraft({ ...editDraft, overtimeKRW: Number(e.target.value) })} className="w-20 bg-[#111318] border border-white/15 rounded px-1 py-0.5 text-xs text-right" />
                       ) : (row.overtimeKRW > 0 ? `+${row.overtimeKRW.toLocaleString()}` : '-')}
                     </td>
                     <td className="p-3 text-right text-red-300">
                       {isEditing ? (
-                        <input type="number" value={draft!.driverFee} onChange={(e) => setEditDraft({ ...editDraft, driverFee: Number(e.target.value) })} className="w-20 bg-[#0a0b14] border border-gray-700 rounded px-1 py-0.5 text-xs text-right" />
+                        <input type="number" value={draft!.driverFee} onChange={(e) => setEditDraft({ ...editDraft, driverFee: Number(e.target.value) })} className="w-20 bg-[#111318] border border-white/15 rounded px-1 py-0.5 text-xs text-right" />
                       ) : `-${row.driverFee.toLocaleString()}`}
                     </td>
                     <td className="p-3 text-right text-red-300/70 text-xs">
                       {isEditing ? (
                         <div className="flex flex-col gap-0.5">
-                          <input type="number" placeholder="유류" value={draft!.fuelCost} onChange={(e) => setEditDraft({ ...editDraft, fuelCost: Number(e.target.value) })} className="w-16 bg-[#0a0b14] border border-gray-700 rounded px-1 text-xs text-right" />
-                          <input type="number" placeholder="톨" value={draft!.tollCost} onChange={(e) => setEditDraft({ ...editDraft, tollCost: Number(e.target.value) })} className="w-16 bg-[#0a0b14] border border-gray-700 rounded px-1 text-xs text-right" />
-                          <input type="number" placeholder="주차" value={draft!.parkingCost} onChange={(e) => setEditDraft({ ...editDraft, parkingCost: Number(e.target.value) })} className="w-16 bg-[#0a0b14] border border-gray-700 rounded px-1 text-xs text-right" />
+                          <input type="number" placeholder="유류" value={draft!.fuelCost} onChange={(e) => setEditDraft({ ...editDraft, fuelCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" />
+                          <input type="number" placeholder="톨" value={draft!.tollCost} onChange={(e) => setEditDraft({ ...editDraft, tollCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" />
+                          <input type="number" placeholder="주차" value={draft!.parkingCost} onChange={(e) => setEditDraft({ ...editDraft, parkingCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" />
                         </div>
                       ) : `-${(row.fuelCost + row.tollCost + row.parkingCost).toLocaleString()}`}
                     </td>
                     <td className="p-3 text-right text-red-300/50">
                       {isEditing ? (
                         <div className="flex flex-col gap-0.5">
-                          <input type="number" placeholder="식비" value={draft!.mealCost} onChange={(e) => setEditDraft({ ...editDraft, mealCost: Number(e.target.value) })} className="w-16 bg-[#0a0b14] border border-gray-700 rounded px-1 text-xs text-right" />
-                          <input type="number" placeholder="기타" value={draft!.otherCost} onChange={(e) => setEditDraft({ ...editDraft, otherCost: Number(e.target.value) })} className="w-16 bg-[#0a0b14] border border-gray-700 rounded px-1 text-xs text-right" />
+                          <input type="number" placeholder="식비" value={draft!.mealCost} onChange={(e) => setEditDraft({ ...editDraft, mealCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" />
+                          <input type="number" placeholder="기타" value={draft!.otherCost} onChange={(e) => setEditDraft({ ...editDraft, otherCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" />
                         </div>
                       ) : ((row.mealCost + row.otherCost) > 0 ? `-${(row.mealCost + row.otherCost).toLocaleString()}` : '-')}
                     </td>
@@ -369,7 +370,7 @@ export default function ProfitSettlement() {
                       ) : (
                         <button
                           onClick={() => startEdit(row.bookingId)}
-                          className="p-1.5 hover:bg-gray-800 rounded transition-colors text-gray-500 hover:text-white"
+                          className="p-1.5 hover:bg-gray-800 rounded transition-colors text-slate-400 hover:text-white"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
@@ -380,7 +381,7 @@ export default function ProfitSettlement() {
               })}
             </tbody>
             <tfoot>
-              <tr className="bg-[#1a1b26] border-t border-gray-700">
+              <tr className="bg-[#181b22] border-t border-white/15">
                 <td colSpan={3} className="p-3 text-xs text-gray-400 font-bold">합계</td>
                 <td className="p-3 text-right text-blue-400 font-bold">{enriched.reduce((s, r) => s + r.revenueKRW, 0).toLocaleString()}</td>
                 <td className="p-3 text-right text-orange-300 font-bold">+{enriched.reduce((s, r) => s + r.overtimeKRW, 0).toLocaleString()}</td>
