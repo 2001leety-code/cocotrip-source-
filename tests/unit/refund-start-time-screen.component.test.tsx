@@ -1,0 +1,108 @@
+// @vitest-environment jsdom
+/* eslint-disable @typescript-eslint/no-explicit-any -- 핸들러/Firestore 모킹 스캐폴딩. */
+/**
+ * 예약 관리 화면을 진짜 API 두 개(booking-manage · cancelBooking)에 이어 눌러 본다 (2026-12-23).
+ * 저녁 6시 투어: 32시간 전 = 취소·날짜 변경 단추가 있고 취소하면 전액 환불 · 24시간이 지나면 단추 없이 안내만.
+ * 가짜 Firestore·가짜 환불 — 실제 PayPal·메일 없음.
+ */
+import React from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import en from '../../src/i18n/locales/en.json';
+import { createFakeFirestore, FieldValue as FakeFieldValue } from '../helpers/fake-firestore.js';
+
+void React;
+let db: ReturnType<typeof createFakeFirestore>;
+const refundSpy = vi.hoisted(() => vi.fn<(args: any) => Promise<any>>());
+const handlers: Record<string, any> = {};
+/** 화면이 보내는 fetch 를 그대로 진짜 핸들러에 넘긴다. */
+const fetchToHandlers = async (path: any, init: any) => {
+  const out = { status: 0, body: '' };
+  const res = { writeHead(c: number) { out.status = c; }, end(b?: string) { out.body = b || ''; } };
+  await handlers[path]({ method: init.method, url: path, headers: { host: 'unit.test' }, body: init.body }, res);
+  return new Response(out.body, { status: out.status });
+};
+
+vi.mock('@/lib/authFetch', () => ({ authFetch: vi.fn() }));
+vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en', t: en, changeLanguage: vi.fn() }) }));
+vi.mock('@/hooks/usePageMeta', () => ({ usePageMeta: vi.fn() }));
+vi.mock('@/sections/Header', () => ({ Header: () => <div /> }));
+vi.mock('@/sections/Footer', () => ({ Footer: () => <div /> }));
+vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: async () => ({ ok: false, status: 401, error: 'x' }) }));
+vi.mock('../../api/_shared/paypal-refund.js', () => ({ refundPaypalCapture: refundSpy }));
+vi.mock('../../api/_shared/telegram-throttle.js', () => ({ throttledTelegramAlert: vi.fn(async () => ({ ok: true })) }));
+vi.mock('../../api/_shared/notify.js', () => ({ notify: vi.fn(async () => ({ ok: true })) }));
+vi.mock('../../api/_shared/operator-alerts.js', () => ({ notifyOperator: vi.fn(async () => ({ ok: true })) }));
+vi.mock('../../api/_send-email.js', () => ({ sendEmail: vi.fn(async () => undefined) }));
+vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn(async () => undefined) }));
+vi.mock('firebase-admin/firestore', () => ({ FieldValue: FakeFieldValue }));
+vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => db }));
+
+const BookingManagePage = (await import('../../src/pages/BookingManagePage')).default;
+handlers['/api/booking-manage'] = (await import('../../api/booking-manage.js')).default;
+handlers['/api/cancelBooking'] = (await import('../../api/cancelBooking.js')).default;
+const { createBookingManageToken } = await import('../../api/_shared/booking-manage-token.js');
+
+const copy = en.bookingManage;
+const ID = 'ORD-6PM';
+const TOUR_DATE = '2027-01-15';
+// 이미 있는 예약 꼴 그대로: 얼린 시작 시각 없음, 처리기가 남긴 픽업 시각만.
+const BOOKING = {
+  status: 'CONFIRMED', captureID: 'CAP-1', orderID: ID, bookingRef: 'CT-6PM', productType: 'charter_seoul_city', tourDate: TOUR_DATE, tourTime: '', pickupTime: '18:00',
+  amountUSD: '100.00', amountKRW: 135000, currency: 'USD', paxCount: 2, memo: '', pickupLocation: 'Lobby', vehicleType: 'staria', paypalEnvironment: 'live',
+  userEmail: '', uid: null, payerEmail: 'guest@example.com', language: 'en',
+};
+const saved = { V: process.env.VERCEL_ENV, P: process.env.PAYPAL_ENV, S: process.env.BOOKING_MANAGE_SIGNING_SECRET };
+
+function open(now: string) {
+  vi.setSystemTime(new Date(`${now}+09:00`));
+  db = createFakeFirestore({ [`bookings/${ID}`]: BOOKING });
+  const { token } = createBookingManageToken({ orderID: ID, version: 0, paypalEnvironment: 'live', deployment: 'production', tourDate: TOUR_DATE });
+  window.history.replaceState(null, '', `/booking/manage#t=${token}`);
+  render(<MemoryRouter initialEntries={['/booking/manage']}><BookingManagePage /></MemoryRouter>);
+}
+
+beforeEach(() => {
+  process.env.VERCEL_ENV = 'production';
+  delete process.env.PAYPAL_ENV;
+  process.env.BOOKING_MANAGE_SIGNING_SECRET = 's'.repeat(48);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.stubGlobal('fetch', vi.fn(fetchToHandlers));
+  refundSpy.mockReset();
+  refundSpy.mockResolvedValue({ ok: true, final: true, httpStatus: 201, refund: { id: 'RF-1', status: 'COMPLETED', amount: { value: '100.00', currency_code: 'USD' } } });
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  for (const [k, v] of [['VERCEL_ENV', saved.V], ['PAYPAL_ENV', saved.P], ['BOOKING_MANAGE_SIGNING_SECRET', saved.S]] as const) {
+    if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+});
+
+describe('/booking/manage — a 6 PM tour', () => {
+  it('32 hours before: cancel and change-date buttons are there, and cancelling refunds in full', async () => {
+    open('2027-01-14T10:00:00');
+    expect(await screen.findByText(`${TOUR_DATE} 18:00 KST`)).toBeTruthy();
+    expect(screen.getByRole('button', { name: en.bookingDateChange.bdcButton })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: copy.bmCancelCta }));
+    expect(await screen.findByText(copy.bmConfirmBody.replace('{percent}', '100'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: copy.bmConfirmCta }));
+    expect(await screen.findByText(copy.bmResultCanceled)).toBeTruthy();
+    expect(refundSpy).toHaveBeenCalledTimes(1);
+    expect(refundSpy.mock.calls[0][0]).toMatchObject({ captureID: 'CAP-1', refundUSD: null });
+    expect(db.__get(`bookings/${ID}`)).toMatchObject({ status: 'CANCELED', refundPercent: 100 });
+  });
+
+  it('23 hours 59 minutes before: no buttons, the no-refund line instead', async () => {
+    open('2027-01-14T18:01:00');
+    expect(await screen.findByText(copy.bmNoRefund)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: copy.bmCancelCta })).toBeNull();
+    expect(screen.queryByRole('button', { name: en.bookingDateChange.bdcButton })).toBeNull();
+    expect(refundSpy).not.toHaveBeenCalled();
+  });
+});

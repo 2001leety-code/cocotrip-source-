@@ -386,6 +386,43 @@ describe('🔴 capturePaypalOrder — 위조된 capture body 는 슬롯 확정�
   });
 });
 
+// ═══════════ 환불 24시간의 기준 시각 — 서버가 정해 예약에 남긴다 (2026-12-23) ═══════════
+describe('🔴 refundStartTime — 결제 확정 때 예약 문서에 남는 시작 시각', () => {
+  const bookingAfter = async (body: Dict, snapshot: Dict) => {
+    const out = await runCapture(body, snapshot);
+    expect(out.status).toBe(200);
+    return (dbHolder.db as ReturnType<typeof captureDb>)._store.get(`bookings/${ORDER_ID}`)!;
+  };
+  const tourMemo = (slot: string) => `Tour: Seoul City Full-Day Tour | 2 pax | EN driver | Phone: +1${slot}`;
+
+  it('create: 투어 문서의 슬롯 출발 시각을 주문 스냅샷에 남긴다', async () => {
+    const writes: Array<{ path: string; data: Dict }> = [];
+    dbHolder.db = createDb(writes);
+    verifyHolder.result = { ok: true, capacity: 8, priceModifierKrw: 0, startTime: '18:00' };
+    global.fetch = vi.fn(async () => ({ ok: true, status: 201, json: async () => ({ id: ORDER_ID }) })) as never;
+    const res = mockRes();
+    await createHandler({ method: 'POST', headers: {}, body: { productType: 'charter_seoul_city', dateStart: PAID_SLOT.bookingDate, ...PAID_SLOT, pickupTime: '09:00' } }, res);
+    expect(res._out.status).toBe(200);
+    expect(writes.find((w) => w.path === `paypal_order_snapshots/${ORDER_ID}`)!.data.slotBooking).toMatchObject({ startTime: '18:00' });
+  });
+
+  it('슬롯 투어: 스냅샷 시각이 이긴다 — 요청의 tourTime·메모를 늦게 꾸며도 기한이 늘지 않는다', async () => {
+    const doc = await bookingAfter({ paxCount: 2, tourTime: '23:59', memo: tourMemo(' | Slot: slot_09 @ 23:59') },
+      snapshotDoc({ slotBooking: { ...PAID_SLOT, startTime: '18:00' } }));
+    expect(doc).toMatchObject({ refundStartTime: '18:00', tourTime: '' });
+  });
+
+  it.each<[string, Dict, Dict, string]>([
+    ['차터 마법사 픽업 시각', { itineraryData: { wizard: { pickupTime: '18:00' } } }, { productType: 'charter_transfer' }, '18:00'],
+    ['나이트투어 집합 시각', { memo: tourMemo('') }, { productType: 'tour_seoul_night' }, '18:00'],
+    ['시각을 묻지 않는 투어 — 요청의 tourTime 은 버린다', { memo: tourMemo(''), tourTime: '23:59' }, {}, '09:00'],
+  ])('%s', async (_name, body, snapshot, expected) => {
+    const doc = await bookingAfter({ paxCount: 2, ...body }, snapshotDoc(snapshot));
+    expect(doc).toMatchObject({ refundStartTime: expected, tourTime: '' });
+    expect(doc).not.toHaveProperty('pickupTime'); // 손님에게 보이는 픽업 시각 칸은 처리기 몫 그대로
+  });
+});
+
 // ═══════════ capture — 바인딩 없음 = fail-closed (알림) ═══════════
 describe('🔴 capturePaypalOrder — 스냅샷 슬롯 바인딩 없음 = 슬롯 확정 포기 + 알림', () => {
   it('스냅샷은 있지만 slotBooking 없음 + body 는 슬롯 주장 → confirm 안 함', async () => {

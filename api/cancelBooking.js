@@ -19,6 +19,7 @@
  */
 import { captureError } from './_shared/sentry.js';
 import { evaluateRefundPolicy } from './_refund-policy.js';
+import { refundStartTime } from './_shared/refund-start-time.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { notify } from './_shared/notify.js';
@@ -265,12 +266,10 @@ export default async function handler(req, res) {
     }
 
     // 2. 환불 정책 평가
-    // PR #426 (Audit CY3 — 2026-05-14): pass tourTime so the cutoff isn't
-    // anchored at 00:00 KST. Legacy bookings without tourTime fall back to
-    // '00:00' inside evaluateRefundPolicy (no regression for existing data).
+    // 시작 시각 = 예약 하나에 대한 공용 규칙(refund-start-time.js) — 00:00 으로 세지 않는다.
     const policy = evaluateRefundPolicy({
       tourDate: booking.tourDate,
-      tourTime: booking.tourTime || undefined,
+      tourTime: refundStartTime(booking),
       tier,
     });
     if (!policy.canRefund) {

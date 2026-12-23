@@ -114,7 +114,7 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `api/_spots_helper.js` | Spot context for prompt. |
 | `api/_odsay_helper.js` | ODsay transit + subway realtime (`SUBWAY_REALTIME_KEY`). |
 | `api/_transit_localization.js` | Transit text → ko/en/ja/zh. |
-| `api/_refund-policy.js` | Refund tier rules. |
+| `api/_refund-policy.js` | 24시간 환불 규칙. 시작 시각은 언제나 `api/_shared/refund-start-time.js` 의 `refundStartTime(booking)` 로 넘긴다. |
 | `api/_pricing_spec.json` | Pricing matrix. |
 | `api/_send-email.js` | nodemailer wrapper (Gmail SMTP). |
 | `api/_send-push.js` | Web Push (`web-push` lib + VAPID). |

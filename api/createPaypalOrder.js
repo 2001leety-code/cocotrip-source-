@@ -572,7 +572,7 @@ export default async function handler(req, res) {
           });
           // 잠금이 성립한 뒤에만 바인딩을 만든다 — 잠기지 않은 좌석을 capture 가 확정하면 안 된다.
           // 정원은 위 서버 재확인값(effectiveCapacity). readSlotFields 가 읽는 필드명과 동일 shape.
-          slotBooking = { tourId, tourSlotId, bookingDate, slotCapacity: effectiveCapacity, passengers, priceModifierKrw: verifiedSlotPricing.priceModifierKrw };
+          slotBooking = { tourId, tourSlotId, bookingDate, slotCapacity: effectiveCapacity, passengers, priceModifierKrw: verifiedSlotPricing.priceModifierKrw, ...(verifiedSlotPricing.startTime ? { startTime: verifiedSlotPricing.startTime } : {}) };
           console.log('[createPaypalOrder] slot lock acquired:', { tourId, date: bookingDate, slot: tourSlotId, pax: passengers });
         } catch (slotErr) {
           const code = slotErr.code || 'SLOT_LOCK_FAILED';

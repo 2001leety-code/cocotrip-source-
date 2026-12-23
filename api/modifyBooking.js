@@ -23,6 +23,7 @@
  * 게스트는 서명된 관리 토큰만(booking-access.js — 헤더가 있으면 잘못돼도 게스트로 전환하지 않음).
  */
 import { evaluateRefundPolicy } from './_refund-policy.js';
+import { refundStartTime } from './_shared/refund-start-time.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { captureError } from './_shared/sentry.js';
@@ -169,7 +170,7 @@ async function tryRecoverChangeRequest({ req, body, bookingID, ref, cartRef, new
     console.warn('[modifyBooking] recovery token unavailable:', tokenErr.message);
     return { status: 503, payload: _err('Manage link unavailable — please contact support', 'MANAGE_LINK_UNAVAILABLE') };
   }
-  const policy = evaluateRefundPolicy({ tourDate: booking.tourDate, tourTime: booking.tourTime || undefined });
+  const policy = evaluateRefundPolicy({ tourDate: booking.tourDate, tourTime: refundStartTime(booking) });
   return {
     status: 200,
     payload: _ok({
@@ -263,11 +264,10 @@ export default async function handler(req, res) {
       return send(res, 409, _err('The date of a Concert Private Van is fixed to the show. Please message us on WhatsApp (+82-10-8714-0611).', 'CONCERT_VAN_DATE_FIXED'));
     }
     // 변경 가능 시점 (현재 투어일 24시간 전까지)
-    // PR #426 (Audit CY3 — 2026-05-14): pass tourTime so the modify window
-    // cutoff isn't anchored at 00:00 KST. 6 PM tour gets correct 24h window.
+    // 시작 시각 = 예약 하나에 대한 공용 규칙(refund-start-time.js) — 새 날짜도 같은 시각으로 센다.
     const policy = evaluateRefundPolicy({
       tourDate: booking.tourDate,
-      tourTime: booking.tourTime || undefined,
+      tourTime: refundStartTime(booking),
     }); // tier 미전달 — modify 창은 시간 기반(canModify)이라 tier 무관. body.tier IDOR 제거.
     if (!policy.canModify) {
       return send(res, 409, _err('Modification deadline passed (24h before tour)', 'MODIFY_WINDOW_CLOSED'));
@@ -286,8 +286,8 @@ export default async function handler(req, res) {
         return false;
       }
       const now = new Date(nowMs);
-      if (!evaluateRefundPolicy({ tourDate: fresh.tourDate, tourTime: fresh.tourTime || undefined, now }).canModify) return false;
-      if (targetDate && !evaluateRefundPolicy({ tourDate: targetDate, tourTime: fresh.tourTime || undefined, now }).canModify) return false;
+      if (!evaluateRefundPolicy({ tourDate: fresh.tourDate, tourTime: refundStartTime(fresh), now }).canModify) return false;
+      if (targetDate && !evaluateRefundPolicy({ tourDate: targetDate, tourTime: refundStartTime(fresh), now }).canModify) return false;
       if ((await tx.get(cartRef)).exists) throw changedError('CART_ORDER_UNSUPPORTED');
       return true;
     };
@@ -354,7 +354,7 @@ export default async function handler(req, res) {
       return send(res, 400, _err('requestId (UUID v4) required for a date change', 'MISSING_REQUEST_ID'));
     }
     if (newDate === booking.tourDate) return send(res, 400, _err('New date is the same as the current date', 'SAME_DATE'));
-    const newPolicy = evaluateRefundPolicy({ tourDate: newDate, tourTime: booking.tourTime || undefined });
+    const newPolicy = evaluateRefundPolicy({ tourDate: newDate, tourTime: refundStartTime(booking) });
     if (!newPolicy.canModify) {
       return send(res, 409, _err('The new date must be at least 24 hours away', 'NEW_DATE_TOO_SOON'));
     }

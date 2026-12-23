@@ -23,6 +23,7 @@ import { loadPricingSpec } from './_shared/pricing.js';
 import { bookingVehicleFromSnapshot } from './_shared/charter-extras.js';
 import { concertVanBookingFields, concertVanChargeRefusal } from './_shared/concert-van.js';
 import { loadConcerts } from './_shared/concert-list.js';
+import { refundStartTime } from './_shared/refund-start-time.js';
 import {
   isSameOrderProven, isOtherMember, mustHideContact, mayShowOrderDetails, withoutOrderDetails, findLaterPaidOrder, lockPaymentStatus, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, recordTerminalBeforeRefund, markRefundCompleted, provenFullRefundID,
@@ -114,10 +115,6 @@ export default async function handler(req, res) {
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
     body = body || {};
 
-    // PR #426 (Audit CY3 — 2026-05-14): persist tourTime so the cancel/modify
-    // window calculation uses the actual tour start hour, not the 00:00 KST
-    // default. Optional — bookings without tourTime fall back to legacy.
-    //
     // P108 (2026-05-20): tourId/tourSlotId/bookingDate/slotCapacity 도 추출 —
     // 슬롯 capacity confirm 용. createPaypalOrder 의 pre-lock 과 짝.
     //
@@ -250,6 +247,8 @@ export default async function handler(req, res) {
             bookerLastName = bookerFirstName = bookerEmail = ''; // 이 화면은 묻지 않는 칸 — 확인 메일은 PayPal 이메일로만 간다
             marketingConsent = false; // 이것도 묻지 않는다 — 요청에 적힌 동의를 주문한 회원의 동의로 남기지 않는다
             marketingConsentAt = '';
+          } else {
+            tourTime = ''; // 2026-12-23: 환불 기한을 정하는 칸 — 요청 본문의 값은 쓰지 않는다(보내는 화면도 없음). 시작 시각은 아래 refundStartTime.
           }
           if (_s.expectedUSD != null) _snapExpectedUSD = _s.expectedUSD;
           if (Number.isSafeInteger(_s.expectedKRW) && _s.expectedKRW > 0) _snapExpectedKRW = _s.expectedKRW;
@@ -1051,8 +1050,12 @@ export default async function handler(req, res) {
       status: 'CONFIRMED',
       productType: product || '',
       tourDate: tourDate || '',
-      // PR #426 (CY3): persist tourTime for refund-cutoff accuracy.
       tourTime: tourTime || '',
+      // 2026-12-23: 환불·변경 24시간을 세는 시작 시각(한국 시간). 슬롯 투어 = 주문 때 서버가 투어 문서에서 읽은 시각, 나머지는 공용 규칙.
+      refundStartTime: refundStartTime({
+        refundStartTime: _snapSlotBooking && _snapSlotBooking.startTime, tourTime, productType: product, itineraryData, memo,
+        ...(_snapVan ? { pickupTime: _snapVan.pickupTime } : {}),
+      }),
       pickupLocation: pickupLocation || '',
       dropoffLocation: dropoffLocation || '',
       paxCount: paxCount || 0,

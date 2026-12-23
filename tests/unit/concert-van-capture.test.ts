@@ -86,6 +86,7 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     expect(doc).toMatchObject(expectedDoc(code));
     expect(JSON.stringify(doc)).not.toMatch(/Wrong|wrong|999 999|XX999|03:00|2030/);
     expect(doc.pickupTime).toBe(code === RETURN ? '' : '14:30');
+    expect(doc.refundStartTime, 'free cancellation counts from the show start (return) or the hotel pickup (round trip)').toBe(code === RETURN ? '18:00' : '14:30');
     const { payload } = effects.processor.mock.calls[0][0];
     expect(payload).toMatchObject({ product: code, tourDate: '2027-01-02', paxCount: 4, memo: '', airport: null, itineraryData: null, customerPhone: PHONE });
     expect([payload.pickupLocation, payload.dropoffLocation]).toContain(HOTEL);
@@ -361,7 +362,8 @@ describe('orders made before the deploy', () => {
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '96.00') } });
     expect((await call({ ...LIES, vehicleType: 'staria', dropoffLocation: 'Hotel', airport: null, itineraryData: null })).status).toBe(200);
     const doc = db.rows.get(`bookings/${ORDER}`)!;
-    expect(doc).toMatchObject({ productType: 'kpop_shuttle_roundtrip', amountUSD: '96.00', amountKRW: 130_000, tourDate: '2027-01-02', paxCount: 2, pickupLocation: 'Wrong place', tourTime: '03:00' });
+    expect(doc).toMatchObject({ productType: 'kpop_shuttle_roundtrip', amountUSD: '96.00', amountKRW: 130_000, tourDate: '2027-01-02', paxCount: 2, pickupLocation: 'Wrong place' });
+    expect(doc.tourTime, 'the refund clock never comes from the request (no screen of ours sends it)').toBe('');
     expect(doc).not.toHaveProperty('concertVan');
     expect(doc).not.toHaveProperty('pickupTime');
   });

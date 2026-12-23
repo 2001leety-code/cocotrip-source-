@@ -9,6 +9,8 @@
  * Edge 호환. 매번 호출되는 결제 전 고지 페이지에서 cold start 차이 직접 영향.
  */
 import { evaluateRefundPolicy } from './_refund-policy.js';
+import { DEFAULT_DEPARTURE_TIME } from './_shared/booking-cutoff.js';
+import { hhmm } from './_shared/pickup-time.js';
 
 export const config = { runtime: 'edge' };
 
@@ -36,7 +38,7 @@ export default async function handler(req) {
   try {
     const url = new URL(req.url);
     const tourDate = url.searchParams.get('tourDate');
-    const tourTime = url.searchParams.get('tourTime') || '00:00';
+    const tourTime = hhmm(url.searchParams.get('tourTime')) || DEFAULT_DEPARTURE_TIME;
     const tier     = url.searchParams.get('tier') || 'Bronze';
 
     if (!tourDate) {

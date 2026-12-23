@@ -39,6 +39,8 @@
 //     슬롯 없는 상품은 기존 흐름 그대로 (호출자가 분기 책임).
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { hhmm } from './pickup-time.js';
+
 const PENDING_TTL_MS = 10 * 60 * 1000; // 10분 — PayPal capture 평균 + safety margin
 
 // 하위호환: orderId 없는 옛 단일 엔트리를 식별하는 합성 키. acquire 가 새로
@@ -453,7 +455,8 @@ export function resolveSlotCapacityFromTour(tourData, slotId) {
   if (!Number.isSafeInteger(priceModifierKrw)) {
     return { ok: false, code: 'SLOT_PRICE_MODIFIER_INVALID' };
   }
-  return { ok: true, capacity, priceModifierKrw };
+  const startTime = hhmm(slot.start_time); // 환불 24시간의 기준(주문 스냅샷 slotBooking.startTime) — 꼴이 틀리면 칸을 넣지 않는다
+  return { ok: true, capacity, priceModifierKrw, ...(startTime ? { startTime } : {}) };
 }
 
 /**

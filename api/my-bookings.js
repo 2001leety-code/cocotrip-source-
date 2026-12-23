@@ -17,6 +17,7 @@ import { verifyUserToken } from './_shared/user-auth.js';
 import { bookingShowsReconciliation } from './_shared/pricing.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isNoRideBooking } from './_shared/booking-details.js';
+import { refundStartTime } from './_shared/refund-start-time.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
 import { isCartChildBooking, loadOwnedCartBookings } from './_shared/owned-cart-bookings.js';
 
@@ -112,16 +113,9 @@ export default async function handler(req, res) {
     const now = new Date();
     const shape = (id, data, cartReadOnly) => {
       const tourDate = data.tourDate || '';
-      // PR #426 (Audit CY3 — 2026-05-14): pass tourTime so the refund-window
-      // calculation isn't always anchored at 00:00 KST. Pre-fix a 6 PM tour
-      // showed "refund window closed" 6+ hours earlier than the actual cutoff,
-      // and a 09:00 tour got an extra free-cancel window. Bookings written
-      // before this PR don't have tourTime — evaluateRefundPolicy falls back
-      // to '00:00' for those (legacy behaviour preserved).
-      const tourTime = data.tourTime || undefined;
       let policy = null;
       if (!cartReadOnly && tourDate && data.status === 'CONFIRMED') {
-        try { policy = evaluateRefundPolicy({ tourDate, tourTime, tier, now }); } catch { /* ignore */ }
+        try { policy = evaluateRefundPolicy({ tourDate, tourTime: refundStartTime(data), tier, now }); } catch { /* ignore */ }
       }
       return {
         id,

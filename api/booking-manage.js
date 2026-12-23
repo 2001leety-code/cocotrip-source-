@@ -12,6 +12,7 @@ import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-l
 import { bookingShowsReconciliation } from './_shared/pricing.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isNoRideBooking } from './_shared/booking-details.js';
+import { refundStartTime } from './_shared/refund-start-time.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
 import { AUTH_REQUIRED_MESSAGE, verifyGuestManageToken, matchGuestBooking } from './_shared/booking-access.js';
 
@@ -62,7 +63,7 @@ export default async function handler(req, res) {
     if (!matchGuestBooking(booking, token.payload).ok) return denyAuth(res);
 
     const productType = String(booking.productType || '');
-    const policy = evaluateRefundPolicy({ tourDate: booking.tourDate, tourTime: booking.tourTime || undefined, tier: 'Bronze' });
+    const policy = evaluateRefundPolicy({ tourDate: booking.tourDate, tourTime: refundStartTime(booking), tier: 'Bronze' });
     const canRefund = Boolean(policy.canRefund)
       && booking.status === 'CONFIRMED'
       && !booking.parentOrderID
