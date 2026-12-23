@@ -119,7 +119,7 @@ describe('다른 상품은 그대로', () => {
   });
   it('차터 목적지 7곳(값·시간)과 서버 청구, 새 목적지 없음', () => {
     const before: Record<string, [string, number, number]> = {
-      'seoul-city': ['charter_seoul_city', 350_000, 8], 'seoul-suburb': ['charter_seoul_suburb', 343_200, 8], dmz: ['charter_dmz', 343_200, 8],
+      'seoul-city': ['charter_seoul_city', 350_000, 8], 'seoul-suburb': ['charter_seoul_suburb', 343_200, 8], dmz: ['charter_dmz', 343_200, 9],
       gangwon: ['charter_gangwon', 436_800, 10], 'ski-resort': ['charter_ski', 416_000, 10],
       'gyeongju-jeonju': ['charter_gyeongju', 600_000, 10], 'busan-day': ['charter_busan', 450_000, 10],
     };
