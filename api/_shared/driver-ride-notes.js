@@ -9,7 +9,7 @@ import { airportDetails, memoHasCustomerRequest, productCode } from './booking-d
 import { customerServiceLabel } from './customer-labels.js';
 import { dispatchArea } from './dispatch-area.js';
 import { customerDropoffLabel } from './place-labels.js';
-import { messengerId, noMoney, phoneText } from './driver-guest-text.js';
+import { messengerId, phoneText, placeWords, words } from './driver-guest-text.js';
 import { bookingGuestName, cleanContactName, cleanPickupText } from './booking-contact.js';
 
 // 편명은 한국에 오는 항공사 코드로 시작할 때만 읽는다. 글자 꼴만 보면 "AED 451"·"USD 451" 같은 결제금액이 편명으로 나간다.
@@ -68,14 +68,15 @@ export function rideNotes(booking) {
   ];
   const extras = [...new Set(options.map((o) => pick(OPTIONS, String(o))).filter(Boolean))];
   // 어느 쪽 주소인지 예약에 안 적혀 있다. 타는 곳이나 내리는 곳에 붙이면 틀릴 수 있어 따로 적는다.
-  const hotel = noMoney(booking, cleanPickupText(booking.hotelAddress));
+  const hotel = words(cleanPickupText(booking.hotelAddress));
   if (hotel) lines.push(`숙소: ${hotel}`);
+  if ([booking.pickupLocation, booking.dropoffLocation, hotel, rideAddress(booking, 'pickup'), rideAddress(booking, 'dropoff')].some((place) => /…/.test(place))) lines.push('주소의 숫자는 …로 가렸어요. 번지나 호수는 운영자에게 확인해 주세요.');
   if (extras.length) lines.push(`준비: ${extras.join(', ')}`);
   // 적혔는데 꼴이 달라 못 보여 주는 편명·메신저·옵션
   const typedFlight = airField(booking, 'flightNumber', 'Flight');
   const lost = (typedFlight && !FLIGHT.test(typedFlight)) || (memoValue(booking, 'Messenger') && !rideMessenger(booking).includes(': '))
-    || cleanPickupText(booking.hotelAddress) !== hotel || booking.placeHidden
-    || [['pickup', 'Pickup address'], ['dropoff', 'Drop-off address']].some(([side, name]) => rideAddress(booking, side) !== cleanPickupText(memoValue(booking, name)))
+    || (cleanPickupText(booking.hotelAddress) && !hotel) || booking.placeHidden
+    || [['pickup', 'Pickup address'], ['dropoff', 'Drop-off address']].some(([side, name]) => memoValue(booking, name) && !rideAddress(booking, side))
     || (typeof booking.dispatchMemo === 'string' && booking.dispatchMemo.trim()) // 운영자가 배차하며 적은 말
     || options.some((o) => o && !pick(OPTIONS, String(o)));
   return [...new Set(lines), ...(memoHasRequestText(memo) || loose || lost ? ['손님 요청이나 메모가 있어요. 내용은 운영자에게 확인해 주세요.'] : [])];
@@ -134,8 +135,8 @@ function planAirport(booking) {
  */
 export function rideView(source) {
   if (!source) return source;
-  const raw = { ...source, pickupLocation: noMoney(source, source.pickupLocation), dropoffLocation: noMoney(source, source.dropoffLocation) };
-  raw.placeHidden = ['pickupLocation', 'dropoffLocation'].some((key) => source[key] && source[key] !== raw[key]);
+  const raw = { ...source, pickupLocation: placeWords(source.pickupLocation), dropoffLocation: placeWords(source.dropoffLocation) };
+  raw.placeHidden = ['pickupLocation', 'dropoffLocation'].some((key) => source[key] && !raw[key]);
   const edits = Array.isArray(raw.modifications) ? raw.modifications : [];
   const first = edits.map((m) => m && m.changes && m.changes.memo).find((c) => c && typeof c.from === 'string' && c.from.trim());
   const booking = first && raw.memo !== first.from ? { ...raw, memo: `${first.from} | Notes: 고침` } : raw;
@@ -157,7 +158,8 @@ export function rideAsk(booking) {
 const isAirport = (value) => {
   const typed = typeof value === 'string' ? value : '';
   if (/호텔|hotel|hostel|호스텔|게스트하우스|guest ?house|리조트|resort|ホテル|酒店/i.test(typed)) return false;
-  return /공항(?!\s*(?:\d*\s*대로|동(?=[\s\d]*\d|$)|철도|버스|로\s*\d))|airport(?!-)|空港|机场/i.test(`${typed} ${customerDropoffLabel(typed, 'ko')}`);
+  // 숫자는 이미 '…'로 가려져 있을 수 있다
+  return /공항(?!\s*(?:[\d…]*\s*대로|동(?=[\s\d…]*[\d…]|$)|철도|버스|로\s*[\d…]))|airport(?!-)|空港|机场/i.test(`${typed} ${customerDropoffLabel(typed, 'ko')}`);
 };
 
 /** 비었거나 지역 이름·지역 코드뿐인 장소. 공항은 터미널로 따로 본다. */
@@ -188,10 +190,10 @@ const memoValue = (booking, name) => {
   const part = String(booking.memo || '').split(' | ').find((p) => p.startsWith(`${name}: `));
   return part ? part.slice(name.length + 2).trim() : '';
 };
-export const rideGuest = (booking) => noMoney(booking, cleanContactName(bookingGuestName(booking)) || cleanContactName(memoValue(booking, 'Name')));
+export const rideGuest = (booking) => words(cleanContactName(bookingGuestName(booking)) || cleanContactName(memoValue(booking, 'Name')));
 /** 차터 바로 결제는 호텔 주소가 메모에만 있고 장소 칸은 지역 코드다. 장소 칸과 같은 정리를 거친 주소를 뒤에 붙인다. */
 export function rideAddress(booking, side) {
-  return noMoney(booking, cleanPickupText(memoValue(booking, side === 'pickup' ? 'Pickup address' : 'Drop-off address')));
+  return words(cleanPickupText(memoValue(booking, side === 'pickup' ? 'Pickup address' : 'Drop-off address')));
 }
 export const ridePhone = (booking) => phoneText(booking, booking.customerPhone) || phoneText(booking, memoValue(booking, 'Phone'));
 

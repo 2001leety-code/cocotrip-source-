@@ -179,7 +179,7 @@ function render(r){
     row(list,'항공편',d.flight,true);
     row(list,'손님',d.guest);row(list,'전화',d.phone);row(list,'메신저',d.messenger,true);
     if(d.notes.length){dd=row(list,'메모',' ',true);dd.textContent='';d.notes.forEach(function(t){dd.appendChild(el('p','',t));});}
-    var tel=(d.phone||'').replace(/[^0-9+]/g,'');
+    var tel=(d.phone||'').replace('(0)','').replace(/[^0-9+]/g,'');
     if(tel){var a=el('a','call','손님께 전화하기');a.href='tel:'+tel;view.appendChild(a);}
     view.appendChild(el('p','fine','못 가게 되면 운영자에게 바로 연락해 주세요. 손님 정보는 운행에만 쓰고 다른 곳에 옮기지 말아 주세요.'));
   }else if(s==='covered'){
