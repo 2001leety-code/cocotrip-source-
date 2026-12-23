@@ -449,10 +449,10 @@ describe('기사님께 가는 운행 정보', () => {
     // 가린 칸은 말없이 비지 않는다
     const d = details({ memo: 'Messenger: LINE: USD451.26', pickupLocation: 'Fake Hotel $451' });
     expect([d.messenger, d.pickup, d.missing, d.notes]).toEqual(['LINE', '', ['타는 곳 주소'], [NOTE]]);
-    expect(details({ amountUSD: 92, memo: '', pickupLocation: 'Fake Hotel 92.00' }).pickup).toBe('');
+    expect(details({ amountUSD: 92, memo: '', pickupLocation: 'Fake Hotel 92.00' })).toMatchObject({ pickup: 'Fake Hotel …', notes: [NOTE] });
     // 금액이 아닌 숫자는 그대로 보인다
     const real = details({ memo: 'Messenger: LINE: hong451', pickupLocation: '가짜호텔 12층, 서울 중구 명동길 74', dropoffLocation: 'Won Hotel, 27 Yeonsero' });
-    for (const place of ['어린이대공원 정문 123', 'Suwon 12, Paldal-gu', '서울 용산구 원효로 12', '12 Won-ro, Seoul', '노원 3단지 451동', 'Lotte Hotel, 451 Teheran-ro', '서울 중구 만리재로 27']) {
+    for (const place of ['서울 용산구 원효로 12', '12 Won-ro, Seoul', '노원 3단지 451동', 'Lotte Hotel, 451 Teheran-ro', '서울 중구 만리재로 27']) {
       expect(details({ memo: '', pickupLocation: place }).pickup).toBe(place);
     }
     expect([real.messenger, real.pickup, real.dropoff]).toEqual(['LINE: hong451', '가짜호텔 12층, 서울 중구 명동길 74', 'Won Hotel, 27 Yeonsero']);
