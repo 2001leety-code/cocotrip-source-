@@ -19,6 +19,7 @@ import { blockedTripStart } from './_shared/day-blocks.js';
 import { computeCartTotalKrw, resolveLineItemKrw } from './_shared/resolve-line-item.js';
 import { cartPriceChanged, storedLineUSD, REFRESH_FOR_NEW_PRICE } from './_shared/cart-price-check.js';
 import { acquireSlotLock, releaseSlotLock, readSlotFields, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
+import { exceededGuestCap, OVER_CAPACITY_CODE, overCapacityText } from '../src/lib/passengerCap.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
 import { findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerUid } from './_shared/payment-fulfillment-recovery.js';
 
@@ -104,6 +105,14 @@ export default async function handler(req, res) {
       // createPaypalOrder L208 과 동일 — 모든 호출처는 calc 에 discountV2 를 넘겨야 한다(discountFlags 불변식).
       discountV2:        featureEnabled(process.env.FEATURE_DISCOUNT_V2),
     };
+
+    // 2026-12-23 운영자: 손님은 스타리아 7인승 6명, 9인승 7명까지, 8명부터 스프린터 (단건 createPaypalOrder 와 같은 검사).
+    //   새 주문만 본다 — 이미 받은 예약의 확정·변경·환불은 이 검사를 부르지 않는다.
+    const overIndex = Array.isArray(items) ? items.findIndex((item) => item && item.booking && exceededGuestCap(item.booking) !== null) : -1;
+    if (overIndex >= 0) {
+      res.writeHead(400, JSON_CORS);
+      return res.end(JSON.stringify({ ..._err(overCapacityText(body.language), OVER_CAPACITY_CODE), itemIndex: overIndex }));
+    }
 
     // P311 SSOT 합산 — client priceKRW 무시, productType+식별키만으로 재계산.
     const computed = computeCartTotalKrw(SPEC, items, opts);

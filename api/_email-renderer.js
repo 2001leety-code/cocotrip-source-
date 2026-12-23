@@ -7,8 +7,8 @@
  */
 
 const VEHICLE_LABELS = {
-  staria_8: 'Staria Van (1-8 pax)',
-  sprinter: 'Sprinter (9-15 pax)',
+  staria_8: 'Staria Van (1-7 pax)',
+  sprinter: 'Sprinter (8-15 pax)',
   large_bus: 'Large Bus (16+ pax)',
   staria: 'Staria Van',
   default: 'Private Vehicle',

@@ -17,6 +17,7 @@ import { checkAiPlannerCouponPolicy, isAiPlannerProduct } from './_shared/ai-pla
 import { checkPlannerOrderInput, normalizePrepayInput, loadPrepayFoodIndex, prepaySnapshotFields, isPrepayCheckedProduct } from './_shared/prepay-coverage.js';
 import { acquireSlotLock, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
+import { exceededGuestCap, OVER_CAPACITY_CODE, overCapacityText } from '../src/lib/passengerCap.js';
 import { resolveMultiDayCheckoutKrw, multiDayListBaseKrw, captainPremiumKrw, packageVehicleKrw } from './_shared/charter-multiday-price.js';
 import { verifyCouponForCharge } from './_shared/coupon-charge.js';
 import { featureEnabled } from './_shared/feature-flag.js';
@@ -256,6 +257,16 @@ export default async function handler(req, res) {
       dateStart = van.showDate;
       dateEnd = van.showDate;
       durationDays = undefined;
+    }
+
+    // 2026-12-23 운영자: 손님은 스타리아 7인승 6명, 9인승 7명까지, 8명부터 스프린터. 새 주문만 본다 —
+    //   이미 만든 주문의 결제 확정·변경·환불은 이 검사를 부르지 않는다(8~9명으로 받은 예약은 그대로).
+    //   공연 전용 밴은 위에서 자기 규칙(1~7명)으로 이미 봤다.
+    const overCap = van ? null : exceededGuestCap({ productType, vehicle: body.vehicle, passengers });
+    if (overCap !== null) {
+      console.warn('[createPaypalOrder] party over the vehicle cap → no PayPal order:', { productType, cap: overCap });
+      res.writeHead(400, JSON_CORS);
+      return res.end(JSON.stringify(_err(overCapacityText(language), OVER_CAPACITY_CODE)));
     }
 
     // 🔴 2026-12-22 결제 기록(KNOWN-RISKS 14번): 이 브라우저가 같은 상품을 이미 결제했으면 새 주문 전에 한 번 묻는다(막지 않는다).
