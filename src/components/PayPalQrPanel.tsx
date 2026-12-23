@@ -21,11 +21,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { useAuth } from '@/hooks/useAuth';
 import { BLOCKED_DAY_NOTE, QR_DAY_COPY, useTripDayCheck } from '@/lib/dayBlocks';
 import { resolvePrepayErrorMessage } from '@/pages/PlannerPage/hooks/errorMessages';
-
-/** 이 예약 번호로 낸 QR 하나하나 — 손님이 어느 QR 로 송금했는지 화면은 모르므로 모두 신고에 싣는다. */
-export interface QrShownRow { date: string; productType: string; priceKRW: number; priceUSD: string }
-/** 손님이 실제로 본 송금 QR: 마지막 QR 의 예약 내용과, 지금까지 낸 QR 전부. */
-export interface QrSent { details: Record<string, unknown>; key: string; shown: QrShownRow[] }
+import type { QrSent, QrShownRow } from '@/lib/qrSession';
 
 interface Props {
   productType: string;
@@ -312,7 +308,10 @@ export function PayPalQrPanel({
   useEffect(() => {
     if (!dated || !dayOpen || !paypalUrl || sentRef.current?.key === detailsKey) return;
     const now = JSON.parse(detailsKey) as typeof details;
-    const row: QrShownRow = { date: now.dateStart || now.bookingDate || '', productType: now.productType, priceKRW: now.priceKRW, priceUSD: now.priceUSD };
+    const row: QrShownRow = {
+      date: now.dateStart || now.bookingDate || '', dateEnd: now.dateEnd, productType: now.productType, priceKRW: now.priceKRW, priceUSD: now.priceUSD,
+      passengers: now.passengers, vehicleType: now.vehicleType, pickupLocation: now.pickupLocation, dropoffLocation: now.dropoffLocation, memo: now.memo,
+    };
     const before = (sentRef.current?.shown || []).filter((r) => JSON.stringify(r) !== JSON.stringify(row));
     sentRef.current = { details: now, key: detailsKey, shown: [...before, row] };
     setSeenQr(true);
@@ -362,7 +361,8 @@ export function PayPalQrPanel({
         headers,
         body: JSON.stringify({
           bookingRef,
-          ...(sentRef.current ? { ...sentRef.current.details, qrShown: sentRef.current.shown } : details),
+          ...(dated && sentRef.current ? sentRef.current.details : details),
+          ...(sentRef.current ? { qrShown: sentRef.current.shown } : {}),
           customerEmail: email.trim(),
           customerPhone: phone.trim() || undefined,
           paymentMethod: 'paypal-me-qr',
@@ -393,6 +393,8 @@ export function PayPalQrPanel({
     );
   }
 
+  // 새 날짜의 QR 이 아직 없으면 신고로 가는 금액(손님이 본 QR 의 금액)을 보여 준다.
+  const paid: { priceUSD?: unknown; priceKRW?: unknown } = dated && !dayOpen && sentRef.current ? sentRef.current.details : details;
   const dayNote = dayState === 'checking' ? QR_DAY_COPY[lang].checking : dayState === 'failed' ? QR_DAY_COPY[lang].failed : BLOCKED_DAY_NOTE[lang];
   const recheckButton = dayState === 'failed' && (
     <button type="button" onClick={recheckDay} className="mt-3 inline-flex min-h-[44px] items-center px-4 text-sm font-semibold text-white border border-white/25 rounded-lg">{QR_DAY_COPY[lang].retry}</button>
@@ -492,7 +494,7 @@ export function PayPalQrPanel({
         {/* 금액 */}
         <div className="bg-white/[0.04] border border-white/[0.08] rounded-xl px-4 py-3">
           <p className="text-[10px] text-white/45 uppercase tracking-wider customer-paypal-qr-label">{L.amountLabel}</p>
-          <p className="text-lg font-bold text-white">${usdAmount} USD <span className="text-[12px] text-white/55 font-normal">≈ ₩{priceKRW.toLocaleString('ko-KR')}</span></p>
+          <p className="text-lg font-bold text-white">${String(paid.priceUSD)} USD <span className="text-[12px] text-white/55 font-normal">≈ ₩{Number(paid.priceKRW).toLocaleString('ko-KR')}</span></p>
         </div>
 
         {/* 메모 (booking ref) — 복사 가능 */}

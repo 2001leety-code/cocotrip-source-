@@ -34,7 +34,7 @@ import { readAiCheckoutScope, rememberAiCheckoutScope, newAiCheckoutAttemptId, t
 
 // SDK 차단·로드 실패 시 fallback — paypal.me QR (외부 redirect, paypalobjects.com 무관).
 // lazy import 로 첫 paint 영향 0.
-import type { QrSent } from './PayPalQrPanel';
+import { endQrSession, keepQrSession, readQrSession, type QrSession } from '@/lib/qrSession';
 const PayPalQrPanel = lazy(() =>
   import('./PayPalQrPanel').then((m) => ({ default: m.PayPalQrPanel })),
 );
@@ -458,7 +458,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   const [useFallback, setUseFallback] = useState(false);
   const [qrDiscountCleared, setQrDiscountCleared] = useState(false);
   // Keep the reporting reference after a QR link may already have been paid.
-  const [qrSession, setQrSession] = useState<{ bookingRef: string; product: string; sent?: QrSent } | null>(null);
+  const [qrSession, setQrSession] = useState<QrSession | null>(readQrSession); // 견적을 다시 열어도 앞서 낸 QR 의 번호와 기록을 잇는다
 
   // 게스트 → 회원 전환 넛지 (2026-08-19): 결제 성공 오버레이에서 same-email 가입 유도.
   //   핸들러 = 공용 훅 useGuestSignup (CartCheckout 성공 화면과 공유, 2026-10-24). 결제 로직과 별개 상태.
@@ -1436,9 +1436,14 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           bookingRef={qrSession?.bookingRef}
           qrShown={qrSession?.product === productType}
           qrSent={qrSession?.sent}
-          onQrShown={(bookingRef, sent) => setQrSession({ bookingRef, product: productType, sent })}
+          onQrShown={(bookingRef, sent) => {
+            const session = { bookingRef, product: productType, sent: sent || qrSession?.sent };
+            keepQrSession(session);
+            setQrSession(session);
+          }}
           onBack={() => setUseFallback(false)}
           onPaymentReported={(bookingRef) => {
+            endQrSession(); // 신고가 저장됐다 → 다음 예약은 새 번호로
             // paypal.me 흐름 = manual 결제. onPaymentSuccess 레거시 콜백 호환 위해 'MANUAL-' prefix
             // orderID 로 매핑 (paymentGate 가 인식).
             if (onPaymentSuccess) {

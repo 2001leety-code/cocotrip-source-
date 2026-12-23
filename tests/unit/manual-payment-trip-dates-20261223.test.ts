@@ -47,11 +47,23 @@ describe('QR 송금 신고에 여행 날짜가 남는다(1박2일·2박3일, 마
     expect(row).not.toHaveProperty('qrShown');
   });
   it('QR 을 연 날짜가 둘이면 날짜·상품·금액을 둘 다 남기고 운영자에게 알린다', async () => {
-    const first = { date: '2027-01-21', productType: 'charter_dmz', priceKRW: 343200, priceUSD: '254.00' };
-    const second = { date: '2027-01-22', productType: 'charter_seoul_city', priceKRW: 100000, priceUSD: '74.00' };
+    const rest = { dateEnd: '', passengers: 2, vehicleType: 'staria_9', pickupLocation: '명동 롯데호텔', dropoffLocation: '', memo: '' };
+    const first = { date: '2027-01-21', productType: 'charter_dmz', priceKRW: 343200, priceUSD: '254.00', ...rest };
+    const second = { date: '2027-01-22', productType: 'charter_seoul_city', priceKRW: 100000, priceUSD: '74.00', ...rest };
     const { row, alert } = await report({ dateStart: '2027-01-22', qrShown: [{ ...first, productType: 'charter_dmz<b>' }, second] });
     expect(row).toMatchObject({ dateStart: '2027-01-22', priceKRW: 100000, qrShown: [{ ...first, productType: 'charter_dmzb' }, second] });
-    expect(alert).toContain('2027-01-21 charter_dmzb $254.00 (₩343,200)');
-    expect(alert).toContain('2027-01-22 charter_seoul_city $74.00 (₩100,000)');
+    expect(alert).toContain('2027-01-21 charter_dmzb 2명 $254.00 (₩343,200)');
+    expect(alert).toContain('2027-01-22 charter_seoul_city 2명 $74.00 (₩100,000)');
+  });
+  it('QR 을 아무리 많이 열어도 맨 처음 것이 남는다', async () => {
+    const row = (i: number) => ({ date: '2027-01-21', productType: 'charter_dmz', priceKRW: 1000 * (i + 1), priceUSD: String(i + 1) });
+    const small = await report({ dateStart: '2027-01-21', qrShown: Array.from({ length: 15 }, (_, i) => row(i)) });
+    expect(small.row.qrShown).toHaveLength(15);
+    expect(small.alert).toContain('$1.00');
+    h.saved.length = 0; h.alerts.length = 0;
+    const many = await report({ dateStart: '2027-01-21', qrShown: Array.from({ length: 150 }, (_, i) => row(i)) });
+    expect(many.row.qrShown).toHaveLength(100);
+    expect((many.row.qrShown as { priceUSD: string }[])[0].priceUSD).toBe('1.00');
+    expect(many.alert.length).toBeLessThan(4096);
   });
 });

@@ -44,7 +44,8 @@ export type TripDayCheck = 'checking' | 'open' | 'blocked' | 'failed';
 
 /** QR 송금은 서버가 다시 막지 못한다. 그래서 달력 답을 받기 전에는 'checking', 못 받으면 'failed'다(열지 않는다).
  *  날짜가 없는 상품이나 skip 이면 바로 'open'.
- *  QR 을 띄워 둔 동안 1분마다, 그리고 화면으로 돌아올 때마다 다시 본다: 그새 마감했으면 QR 을 거둔다. 다시 보다 실패하면 앞 답을 둔다. */
+ *  QR 을 띄워 둔 동안 30초마다 다시 보고, 화면으로 돌아오면 답을 받을 때까지 QR 을 거둔다.
+ *  그새 마감했거나 확인하지 못하면 QR 을 내지 않는다(예약 번호와 신고 칸은 남는다). */
 export function useTripDayCheck({ dateStart = '', bookingDate = '', dateEnd = '', durationDays }: TripDates, skip = false): { state: TripDayCheck; retry: () => void } {
   const [answer, setAnswer] = useState<{ key: string; state: TripDayCheck } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -53,7 +54,7 @@ export function useTripDayCheck({ dateStart = '', bookingDate = '', dateEnd = ''
   useEffect(() => {
     if (!needed) return;
     let cancelled = false;
-    const failed = () => { if (!cancelled) setAnswer((prev) => (prev && prev.key === key ? prev : { key, state: 'failed' })); };
+    const failed = () => { if (!cancelled) setAnswer({ key, state: 'failed' }); };
     const read = () => {
       fetch('/api/day-blocks', { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
         .then((res) => (res.ok ? res.json() : null))
@@ -65,9 +66,10 @@ export function useTripDayCheck({ dateStart = '', bookingDate = '', dateEnd = ''
         })
         .catch(failed);
     };
-    const back = () => { if (document.visibilityState === 'visible') read(); };
+    const seen = () => document.visibilityState === 'visible';
+    const back = () => { if (seen()) { setAnswer(null); read(); } };
     read();
-    const timer = setInterval(back, 60_000);
+    const timer = setInterval(() => { if (seen()) read(); }, 30_000);
     document.addEventListener('visibilitychange', back);
     return () => { cancelled = true; clearInterval(timer); document.removeEventListener('visibilitychange', back); };
   }, [needed, key, attempt, dateStart, bookingDate, dateEnd, durationDays]);

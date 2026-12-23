@@ -114,10 +114,17 @@ export default async function handler(req, res) {
     const extraDays = isDay(dateStart) ? tripExtraDays({ dateStart, dateEnd: body.dateEnd, durationDays: body.durationDays }) : 0;
     const dateEnd = extraDays > 0 ? addDays(dateStart, extraDays) : (body.dateEnd || '');
     // 이 예약 번호로 낸 송금 QR 전부(날짜·상품·금액). 송금 뒤 다른 견적을 열어도 처음 것이 남아야 입금과 맞춰 볼 수 있다.
-    const qrShown = (Array.isArray(body.qrShown) ? body.qrShown : []).slice(-10).flatMap((row) => {
+    //   아주 많으면 가운데만 뺀다 — 맨 처음 것은 늘 남는다.
+    const sentRows = Array.isArray(body.qrShown) ? body.qrShown : [];
+    const qrShown = (sentRows.length > 100 ? [...sentRows.slice(0, 50), ...sentRows.slice(-50)] : sentRows).flatMap((row) => {
       const usd = Number(row && row.priceUSD);
       if (!row || !isDay(row.date) || !Number.isFinite(usd)) return [];
-      return [{ date: row.date, productType: String(row.productType || '').replace(/[^\w-]/g, '').slice(0, 60), priceKRW: Math.round(Number(row.priceKRW)) || 0, priceUSD: usd.toFixed(2) }];
+      return [{
+        date: row.date, dateEnd: isDay(row.dateEnd) ? row.dateEnd : '',
+        productType: String(row.productType || '').replace(/[^\w-]/g, '').slice(0, 60), priceKRW: Math.round(Number(row.priceKRW)) || 0, priceUSD: usd.toFixed(2),
+        passengers: Math.round(Number(row.passengers)) || 1, vehicleType: String(row.vehicleType || '').replace(/[^\w-]/g, '').slice(0, 30),
+        pickupLocation: cleanPickupText(row.pickupLocation), dropoffLocation: cleanPickupText(row.dropoffLocation), memo: cleanPickupText(row.memo),
+      }];
     });
 
     // 🔴 2026-10-26 B6-1 r2: AI 플래너(풀) QR(paypal.me) 경로도 결제 전 확인을 거친다.
@@ -347,7 +354,10 @@ export default async function handler(req, res) {
         `<b>금액:</b> ₩${krw.toLocaleString('ko-KR')} ($${priceUSD || (krw / USD_TO_KRW).toFixed(2)} USD)`,
         `<b>인원:</b> ${Number(passengers) || 1}명`,
         dateStart ? `<b>날짜:</b> ${dateStart}${dateEnd && dateEnd !== dateStart ? ` ~ ${dateEnd}` : ''}` : null,
-        qrShown.length > 1 ? ['⚠️ <b>이 번호로 송금 QR 을 여러 번 열었습니다</b> — 입금된 금액과 맞는 것을 찾고, 손님께 확인해 주세요', ...qrShown.map((r) => `• ${r.date} ${r.productType} $${r.priceUSD} (₩${r.priceKRW.toLocaleString('ko-KR')})`)].join('\n') : null,
+        qrShown.length > 1 ? [
+          '⚠️ <b>이 번호로 송금 QR 을 여러 번 열었습니다</b> — 입금된 금액과 맞는 것을 찾고, 손님께 확인해 주세요. 픽업 장소까지는 관리자 결제 화면에 있습니다',
+          ...[...new Set([...qrShown.slice(0, 10), ...qrShown.slice(-10)])].map((r) => `• ${r.date} ${r.productType} ${r.passengers}명 $${r.priceUSD} (₩${r.priceKRW.toLocaleString('ko-KR')})`),
+        ].join('\n') : null,
         `<b>이메일:</b> ${customerEmail}`,
         customerPhone ? `<b>연락처:</b> ${customerPhone}` : null,
         // 손님이 이미 송금했을 수 있어 신고는 받고, 막아 둔 날이라는 것을 알린다.
