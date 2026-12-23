@@ -53,11 +53,27 @@ describe('Owner Controller Android 브랜드·빌드 소스', () => {
     expect(manifest).toMatch(/android:name="android\.support\.customtabs\.trusted\.LAUNCHING_BROWSER_NAME"\s+android:value="Chrome"/);
     expect(manifest).toContain('android:resource="@drawable/ic_owner_notification"');
     expect(manifest).toContain('android:theme="@android:style/Theme.Translucent.NoTitleBar"');
-    expect(read('android-owner/app/src/main/java/com/cocotrip/owner/OwnerLauncherActivity.java'))
-      .not.toContain('requestPermissions');
+    // Asked only on the way to the alert link page; OwnerAlertsTest covers a normal start without any question.
+    const launcher = read('android-owner/app/src/main/java/com/cocotrip/owner/OwnerLauncherActivity.java');
+    expect(launcher.match(/requestPermissions\(/g)).toHaveLength(1);
+    expect(launcher.indexOf('if (!linking()) return true;')).toBeLessThan(launcher.indexOf('requestPermissions('));
     const icon = read('android-owner/app/src/main/res/drawable/ic_owner_notification.xml');
     expect(icon).toContain('android:fillColor="#FFFFFFFF"');
     expect(icon).toContain('android:viewportWidth="24"');
+  });
+
+  it('앱이 직접 받는 알림은 비공개 서비스가 받고 Firebase 값은 저장소에 없다', () => {
+    const manifest = read('android-owner/app/src/main/AndroidManifest.xml');
+    expect(manifest).toMatch(/android:name="\.OwnerMessagingService"\s+android:exported="false"/);
+    expect(manifest).toMatch(/firebase_messaging_installation_id_enabled"\s+android:value="true"/);
+    expect(manifest).toMatch(/firebase_messaging_auto_init_enabled"\s+android:value="false"/);
+    expect(manifest).toMatch(/android:name="\.OwnerAlertSettingsReceiver"\s+android:exported="false"/);
+    const gradle = read('android-owner/app/build.gradle');
+    expect(gradle).toContain("implementation 'com.google.firebase:firebase-messaging:25.1.3'");
+    expect(gradle).not.toContain('google-services');
+    for (const source of [manifest, gradle, read('android-owner/app/src/main/res/values/strings.xml'), read('android-owner/app/src/main/java/com/cocotrip/owner/OwnerPush.java')]) {
+      expect(source).not.toMatch(/AIza[A-Za-z0-9_-]{20}|\d:\d{6,}:android:/);
+    }
   });
 
   it('Google Maven에 실제 배포된 ABH 안정 좌표와 호환 minSdk를 사용한다', () => {
