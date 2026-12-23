@@ -316,7 +316,7 @@ function PaymentPanel({
   const lodgingMap: Record<string, string> = {
     seoul: '서울 숙박', local: '현지 숙박', daily_return: '매일 서울 귀가', custom: '맞춤',
   };
-  const quotePlace = (place: string, code?: string) => dispatchArea(place) || (code && place === code ? code : place ? '직접 적음 (대화에서 확인)' : '-');
+  const quotePlace = (place: string, code?: string) => dispatchArea(place) || dispatchArea(code) || (code && place === code ? code : place ? '직접 적음 (대화에서 확인)' : '-');
   const waText = encodeURIComponent(
     `[CocoTrip Charter — Wizard]\n` +
     `출발: ${quotePlace(charterPickupPlace(state), state.origin)}\n` +
