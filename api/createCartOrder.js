@@ -115,11 +115,12 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(_err(msg, computed.code)));
     }
 
-    // 같이 타는 투어: 이틀이 안 남은 날은 이미 3명이 확정된 날만 — 단건 createPaypalOrder 와 같은 검사(운영자 2026-12-23).
+    // 같이 타는 투어: 이틀이 안 남은 날은 이미 3명이 확정된 날이거나 한 팀이 3명 이상일 때만 — 단건 createPaypalOrder 와 같은 검사(운영자 2026-12-23).
     for (let i = 0; i < computed.lines.length; i++) {
       const line = computed.lines[i];
       const sharedTour = await checkSharedTourDate({
         getDb: () => initAdminDb('createCartOrder-shared-tour'), productType: line.productType, date: line.booking && line.booking.dateStart,
+        passengers: line.booking && line.booking.passengers,
       });
       if (!sharedTour.ok) {
         res.writeHead(sharedTour.status, JSON_CORS);

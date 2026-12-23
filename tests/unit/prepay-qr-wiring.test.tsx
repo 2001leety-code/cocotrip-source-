@@ -71,3 +71,28 @@ it('does not reuse a charter render as AI preflight approval when the product ch
   await screen.findByText(en.planner.prepayErrors.DIETARY_COVERAGE_UNAVAILABLE);
   expect(shown).not.toHaveBeenCalled();
 });
+
+// 2026-12-23: the night tour asks the server about the date before any transfer link is made (the PayPal window may never have loaded).
+it.each([
+  ['BOOKING_CLOSED', 'Booking for that date is closed. Please choose a later date or message us.'],
+  ['SHARED_TOUR_NOT_ENOUGH', /only for a party of 3 or more/],
+  [null, /We can't check how many guests have booked that date right now/],
+])('night tour, server answer %s: no QR and no link, only the reason', async (code, text) => {
+  fetchMock.mockImplementation(async () => { if (!code) throw new Error('offline'); return { ok: false, json: async () => ({ ok: false, code }) }; });
+  render(<PayPalQrPanel {...props} productType="tour_seoul_night" passengers={2} dateStart="2027-01-10" dateEnd="2027-01-10" />);
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(await screen.findByText(text)).toBeVisible();
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ checkOnly: true, productType: 'tour_seoul_night', dateStart: '2027-01-10', passengers: 2, language: 'en' });
+});
+
+it('night tour on an open date shows the transfer link; other tours still need no check', async () => {
+  fetchMock.mockResolvedValue(ok);
+  render(<PayPalQrPanel {...props} productType="tour_seoul_night" dateStart="2027-01-20" />);
+  expect(await screen.findByRole('link')).toBeVisible();
+  cleanup();
+  fetchMock.mockReset();
+  render(<PayPalQrPanel {...props} productType="charter_seoul_city" dateStart="2027-01-20" />);
+  expect(screen.getByRole('link')).toBeVisible();
+  expect(fetchMock).not.toHaveBeenCalled();
+});

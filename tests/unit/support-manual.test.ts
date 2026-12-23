@@ -55,7 +55,7 @@ describe('manual content', () => {
     expect(en('TOUR-5')).toContain('up to the day before the tour');
     // The night tour starts at 18:00, so it closes at 10 AM that day; near dates need the guests the server asks for.
     expect(en('TOUR-5')).toContain(`closes at ${Number(MEETING_POINT_TIME.slice(0, 2)) - TOUR_CUTOFF_HOURS} AM on the day of the tour`);
-    expect(en('TOUR-5')).toContain(`less than ${SHARED_TOUR_NEAR_HOURS} hours before the tour you can book only dates that already have ${SHARED_TOUR.min} or more guests`);
+    expect(en('TOUR-5')).toContain(`less than ${SHARED_TOUR_NEAR_HOURS} hours before the tour you can book only for a party of ${SHARED_TOUR.min} or more, or on dates that already have ${SHARED_TOUR.min} or more guests`);
     expect(en('SHOW-4').match(new RegExp(`${CONCERT_VAN_CUTOFF_HOURS} hours`, 'g'))).toHaveLength(2);
     expect(en('CHAR-3')).toContain(`${spec.extra_charges.night_surcharge_percent}%`);
   });

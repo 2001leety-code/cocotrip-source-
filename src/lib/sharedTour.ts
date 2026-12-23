@@ -21,16 +21,16 @@ export const sharedTourBadge = (min: number): I18nString => ({
 export const SHARED_TOUR_MIN = 3;
 export const SHARED_TOUR_NEAR_HOURS = 48;
 
-/** 집합 시각까지 이틀이 안 남은 날인가 — 이런 날은 서버가 이미 최소 인원이 모였다고 답한 날만 받는다. */
+/** 집합 시각까지 이틀이 안 남은 날인가 — 이런 날은 서버가 이미 최소 인원이 모였다고 답한 날이거나 한 팀이 최소 인원 이상일 때만 받는다. */
 export const isSharedTourNearDate = (productType: string | null | undefined, date: string, now: Date = new Date()): boolean =>
   isMeetingPointProduct(productType) && hoursUntilDeparture(date, MEETING_POINT_UI_TIME, MEETING_POINT_UI_TIME, now) < SHARED_TOUR_NEAR_HOURS;
 
-/** 가까운 날의 예약 규칙 한 줄(2026-12-23 운영자 결정). */
+/** 가까운 날의 예약 규칙 한 줄(2026-12-23 운영자 결정: 이미 모인 날, 또는 최소 인원 이상인 한 팀). */
 const nearDateRule = (min: number): I18nString => ({
-  ko: `투어까지 이틀(${SHARED_TOUR_NEAR_HOURS}시간)이 안 남은 날은 이미 ${min}명 이상 예약된 날만 예약하실 수 있습니다.`,
-  en: `Less than two days (${SHARED_TOUR_NEAR_HOURS} hours) before the tour, you can book only dates that already have ${min} or more guests.`,
-  ja: `ツアーまで2日(${SHARED_TOUR_NEAR_HOURS}時間)を切った日は、すでに${min}名様以上のご予約がある日のみお申し込みいただけます。`,
-  zh: `距离行程不足两天（${SHARED_TOUR_NEAR_HOURS}小时）时，只能预订已有${min}人以上预订的日期。`,
+  ko: `투어까지 이틀(${SHARED_TOUR_NEAR_HOURS}시간)이 안 남은 날은 ${min}명 이상이 함께 예약하시거나, 이미 ${min}명 이상 예약된 날에만 예약하실 수 있습니다.`,
+  en: `Less than two days (${SHARED_TOUR_NEAR_HOURS} hours) before the tour, you can book only for a party of ${min} or more, or on dates that already have ${min} or more guests.`,
+  ja: `ツアーまで2日(${SHARED_TOUR_NEAR_HOURS}時間)を切った日は、${min}名様以上のグループでのご予約、またはすでに${min}名様以上のご予約がある日のみお申し込みいただけます。`,
+  zh: `距离行程不足两天（${SHARED_TOUR_NEAR_HOURS}小时）时，仅接受${min}人及以上一起预订，或预订已有${min}人以上预订的日期。`,
 });
 
 /** 막힌 날을 고른 손님에게: 왜 안 되는지와 할 수 있는 일. */

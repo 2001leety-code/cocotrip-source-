@@ -67,7 +67,7 @@ describe('BookingDateChangeModal', () => {
     const { onSaved } = renderModal({ kind: 'member' });
     fireEvent.change(dateInput(), { target: { value: NEW } });
     fireEvent.click(submitBtn());
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('you can book only dates that already have 3 or more guests. Please choose a later date or message us.'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('you can book only for a party of 3 or more, or on dates that already have 3 or more guests. Please choose a later date or message us.'));
     expect(onSaved).not.toHaveBeenCalled();
   });
 

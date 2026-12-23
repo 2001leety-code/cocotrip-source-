@@ -317,8 +317,8 @@ export default async function handler(req, res) {
         return res.end(JSON.stringify(_err(`Invalid date/time: ${cutoffErr.message}`, 'INVALID_DATE')));
       }
     }
-    // 같이 타는 투어: 이틀이 안 남은 날은 이미 3명이 확정된 날만(운영자 2026-12-23). 주문을 만들기 전 = 돈이 안 움직인 때.
-    const sharedTour = await checkSharedTourDate({ getDb: () => initAdminDb('createPaypalOrder-shared-tour'), productType, date: dateStart });
+    // 같이 타는 투어: 이틀이 안 남은 날은 이미 3명이 확정된 날이거나 한 팀이 3명 이상일 때만(운영자 2026-12-23). 주문을 만들기 전 = 돈이 안 움직인 때.
+    const sharedTour = await checkSharedTourDate({ getDb: () => initAdminDb('createPaypalOrder-shared-tour'), productType, date: dateStart, passengers });
     if (!sharedTour.ok) {
       res.writeHead(sharedTour.status, JSON_CORS);
       return res.end(JSON.stringify(_err(sharedTour.error, sharedTour.code)));

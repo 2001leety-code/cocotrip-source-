@@ -20,6 +20,8 @@ import QRCode from 'qrcode';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useAuth } from '@/hooks/useAuth';
 import { resolvePrepayErrorMessage } from '@/pages/PlannerPage/hooks/errorMessages';
+import { isMeetingPointProduct } from '@/lib/meetingPoint';
+import { sharedTourRejectText } from '@/lib/sharedTour';
 
 interface Props {
   productType: string;
@@ -238,39 +240,43 @@ export function PayPalQrPanel({
 
   // 🔴 B6-1 r2: AI 플래너(풀)는 서버 결제 전 확인(checkOnly — 정규화·출발일·식이 커버리지)을 통과해야만 송금 안내
   //   (QR·paypal.me 링크)를 만든다. 입력 없음·거부·통신 실패 = 안내 없음(fail-closed).
-  const needsPrepay = isAiPlannerFull(productType);
-  const plannerInputKey = plannerInput ? JSON.stringify(plannerInput) : '';
+  //   같이 타는 투어(2026-12-23)도 같은 길: 마감이 지났거나 이틀 안인데 인원이 모자란 날은 서버가 거절 → 송금 안내 없음.
+  const isPlanner = isAiPlannerFull(productType);
+  const isShared = isMeetingPointProduct(productType);
+  const needsPrepay = isPlanner || isShared;
+  const checkInput = isShared ? { dateStart, passengers } : plannerInput ? { plannerInput } : null;
+  const checkInputKey = checkInput ? JSON.stringify(checkInput) : '';
   const [prepayState, setPrepayState] = useState<'checking' | 'ok' | 'blocked'>(
-    () => (!needsPrepay || qrShown ? 'ok' : plannerInput ? 'checking' : 'blocked'),
+    () => (!needsPrepay || qrShown ? 'ok' : checkInputKey ? 'checking' : 'blocked'),
   );
   // r3: 한 번 통과해 QR·링크를 보여 준 뒤에는 다시 검사하지 않는다 — 손님이 이미 송금했을 수 있다. 언어 변경 등으로 입력이 바뀌어
   //   재검사가 실패·통신 실패해도 신고 경로를 없애거나 '결제 안 됨' 으로 단정하지 않는다(신고 시 서버가 결과를 기록한다).
   const qrShownRef = useRef(qrShown);
-  const currentInputKey = useRef(plannerInputKey);
-  currentInputKey.current = plannerInputKey;
-  const [prepayCode, setPrepayCode] = useState<string | undefined>(plannerInput ? undefined : 'PREPAY_INPUT_MISSING');
+  const currentInputKey = useRef(checkInputKey);
+  currentInputKey.current = checkInputKey;
+  const [prepayCode, setPrepayCode] = useState<string | undefined>(checkInputKey ? undefined : 'PREPAY_INPUT_MISSING');
   useEffect(() => {
     if (!needsPrepay || qrShownRef.current) return;
-    if (!plannerInputKey) { setPrepayCode('PREPAY_INPUT_MISSING'); setPrepayState('blocked'); return; }
+    if (!checkInputKey) { setPrepayCode('PREPAY_INPUT_MISSING'); setPrepayState('blocked'); return; }
     setPrepayState('checking');
     setPrepayCode(undefined);
     let cancelled = false;
     fetch('/api/manual-payment-request', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ checkOnly: true, productType, plannerInput: JSON.parse(plannerInputKey), language: lang }),
+      body: JSON.stringify({ checkOnly: true, productType, ...JSON.parse(checkInputKey), language: lang }),
     })
       .then(async (res) => {
         const json = await res.json();
-        if (cancelled || qrShownRef.current || currentInputKey.current !== plannerInputKey) return;
+        if (cancelled || qrShownRef.current || currentInputKey.current !== checkInputKey) return;
         const ok = res.ok && json.ok;
         if (ok) qrShownRef.current = true;
         setPrepayCode(json.code);
         setPrepayState(ok ? 'ok' : 'blocked');
       })
-      .catch(() => { if (!cancelled && !qrShownRef.current && currentInputKey.current === plannerInputKey) setPrepayState('blocked'); });
+      .catch(() => { if (!cancelled && !qrShownRef.current && currentInputKey.current === checkInputKey) setPrepayState('blocked'); });
     return () => { cancelled = true; };
-  }, [needsPrepay, plannerInputKey, productType, lang]);
+  }, [needsPrepay, checkInputKey, productType, lang]);
   // r4: 통과(QR 노출)를 결제 버튼에 알려 같은 흐름 동안 유지 — 부모가 qrShown 을 넘기면 멈춘다.
   useEffect(() => {
     if (prepayState === 'ok' && qrShownRef.current && needsPrepay && !qrShown && onQrShown) onQrShown(bookingRef);
@@ -335,7 +341,7 @@ export function PayPalQrPanel({
           paymentMethod: 'paypal-me-qr',
           paypalMeUrl: paypalUrl,
           language: lang,
-          ...(needsPrepay && plannerInput ? { plannerInput } : {}),
+          ...(isPlanner && plannerInput ? { plannerInput } : {}),
         }),
       });
       const json = await res.json();
@@ -362,12 +368,15 @@ export function PayPalQrPanel({
   }
 
   if (!prepayReady) {
+    const blockedText = isShared
+      ? sharedTourRejectText(prepayCode, lang) || sharedTourRejectText('SHARED_TOUR_CHECK_UNAVAILABLE', lang)
+      : resolvePrepayErrorMessage(prepayCode, t.planner.prepayErrors) || L.prepayBlocked;
     return (
       <div className="bg-white/[0.04] border border-amber-500/30 rounded-xl p-5 text-center customer-paypal-qr customer-paypal-qr-prepay" role="status" aria-live="polite">
         {prepayState === 'checking'
           ? <Loader2 className="w-6 h-6 mx-auto mb-2 animate-spin text-white/70" />
           : <AlertCircle className="w-6 h-6 mx-auto mb-2 text-amber-300" />}
-        <p className="text-sm text-white/80">{prepayState === 'checking' ? L.prepayChecking : resolvePrepayErrorMessage(prepayCode, t.planner.prepayErrors) || L.prepayBlocked}</p>
+        <p className="text-sm text-white/80">{prepayState === 'checking' ? L.prepayChecking : blockedText}</p>
         {onBack && (
           <button type="button" onClick={onBack} className="mt-3 text-xs text-white/70 underline underline-offset-2">{L.back}</button>
         )}

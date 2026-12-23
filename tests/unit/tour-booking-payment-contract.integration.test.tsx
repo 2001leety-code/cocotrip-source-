@@ -544,10 +544,10 @@ describe('night tour step 2 meeting point (2026-12-14)', () => {
   });
 });
 
-// 2026-12-23 (운영자 결정): 같이 타는 투어는 이틀이 안 남은 날이면 이미 3명이 모인 날만 예약을 받는다.
+// 2026-12-23 (운영자 결정): 같이 타는 투어는 이틀이 안 남은 날이면 이미 3명이 모인 날이거나 한 팀이 3명 이상일 때만 예약을 받는다.
 //   지금 = 2030-01-01T12:00Z(21:00 KST) → 1/2·1/3 은 집합 18:00 까지 48시간 미만, 1/5 는 아니다.
 describe('night tour dates less than two days away (2026-12-23)', () => {
-  const RULE = 'Less than two days (48 hours) before the tour, you can book only dates that already have 3 or more guests. Please choose a later date or message us.';
+  const RULE = 'Less than two days (48 hours) before the tour, you can book only for a party of 3 or more, or on dates that already have 3 or more guests. Please choose a later date or message us.';
   const dayButton = (day: number) => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-slot="calendar"] button[data-day]'))
     .find((button) => { const d = new Date(button.dataset.day || ''); return d.getMonth() === 0 && d.getDate() === day; })!;
   const openCalendar = (view: ReturnType<typeof render>) => fireEvent.click(view.getByRole('button', { name: /Select date/ }));
@@ -559,6 +559,20 @@ describe('night tour dates less than two days away (2026-12-23)', () => {
     openCalendar(view);
     expect([dayButton(2).disabled, dayButton(3).disabled, dayButton(5).disabled]).toEqual([true, true, false]);
     expect(view.getByTestId('tour-shared-near-dates').textContent).toBe(RULE);
+  });
+
+  it('a party of 3 may take a near date on its own; going back to 2 closes it again with the reason', async () => {
+    const view = openDialog(); // starts with 2 guests
+    await nearDatesAsked();
+    fireEvent.click(view.getAllByRole('button', { name: 'Increase passengers' })[0]);
+    openCalendar(view);
+    expect([dayButton(2).disabled, dayButton(3).disabled]).toEqual([false, false]);
+    fireEvent.click(dayButton(3));
+    const next = () => view.getByRole('button', { name: 'Continue to payment' }) as HTMLButtonElement;
+    expect(next().disabled).toBe(false);
+    fireEvent.click(view.getAllByRole('button', { name: 'Decrease passengers' })[0]);
+    expect(view.getByRole('alert').textContent).toBe(RULE);
+    expect(next().disabled).toBe(true);
   });
 
   it('opens only the near date the server names, and keeps all closed when the check fails', async () => {

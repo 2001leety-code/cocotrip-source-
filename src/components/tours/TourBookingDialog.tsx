@@ -437,12 +437,12 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   // 서울 나이트투어 = 명동역 3번 출구 작은 공원 집합(메일·바우처 api/_shared/booking-details.js isMeetingPointBooking 과 같은 판정).
   //   보이는 글자만 바뀐다 — 호텔 칸 값(pickupAddress)·memo·결제/장바구니 값은 그대로.
   const meetsAtPoint = productType === 'tour_seoul_night';
-  // 같이 타는 투어: 이틀이 안 남은 날은 서버가 "이미 최소 인원이 모였다"고 답한 날만 고를 수 있다.
+  // 같이 타는 투어: 이틀이 안 남은 날은 서버가 "이미 최소 인원이 모였다"고 답한 날이거나, 고른 인원이 최소 인원 이상일 때만 고를 수 있다.
   //   아직 못 받았거나 실패 = 닫힘. 마지막 거절은 서버(createPaypalOrder)가 한다.
   const isShared = isSharedTour(tour);
   const [openNearDates, setOpenNearDates] = useState<string[]>([]);
   const [calendarOpened, setCalendarOpened] = useState(0);
-  const sharedTourClosed = (iso: string) => isSharedTourNearDate(productType, iso) && !openNearDates.includes(iso);
+  const sharedTourClosed = (iso: string) => isSharedTourNearDate(productType, iso) && pax < (tour.minPax ?? 1) && !openNearDates.includes(iso);
   const sharedDateBlocked = sharedTourClosed(date);
   const availability = useMemo(() => {
     if (!date) return { available: true } as const;

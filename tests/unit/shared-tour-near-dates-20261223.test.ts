@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 핸들러/Firestore 모킹 스캐폴딩. */
 /**
  * 같이 타는 투어(나이트투어) 가까운 날 규칙(운영자 2026-12-23): 집합 18:00 KST 까지 48시간이 안 남은 날은
- * 이미 3명이 확정된 날만 받는다. 예약·장바구니·날짜 바꾸기 세 길 모두 실제 핸들러로 확인한다(외부 호출 없음).
+ * 이미 3명이 확정된 날이거나 한 팀이 3명 이상일 때만 받는다(운영자 2026-12-23 "3명 이상 한 팀은 받아"). 예약·장바구니·날짜 바꾸기 세 길 모두 실제 핸들러로 확인한다(외부 호출 없음).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore, FieldValue as FakeFieldValue } from '../helpers/fake-firestore.js';
@@ -21,6 +21,7 @@ vi.mock('../../api/_shared/booking-change-emails.js', () => ({ sendBookingChange
 const { default: createPaypalOrder } = await import('../../api/createPaypalOrder.js');
 const { default: createCartOrder } = await import('../../api/createCartOrder.js');
 const { default: modifyBooking } = await import('../../api/modifyBooking.js');
+const { default: manualPayment } = await import('../../api/manual-payment-request.js');
 const { default: sharedTourDates } = await import('../../api/shared-tour-dates.js');
 const server = await import('../../api/_shared/shared-tour.js');
 const screen = await import('../../src/lib/sharedTour');
@@ -86,9 +87,30 @@ describe('새 예약 — 주문을 만들기 전에 거절한다', () => {
     const r = await order('2027-01-11');
     expect([r.status, r.json.code, state.paypalOrders]).toEqual([409, 'SHARED_TOUR_NOT_ENOUGH', 0]);
   });
-  it('혼자 3명을 새로 예약해도 이미 모인 인원이 아니므로 거절한다', async () => {
-    const r = await order('2027-01-11', { passengers: 3 });
+  it('아무도 없는 날: 한 팀 2명은 거절, 3명과 7명은 받는다', async () => {
+    const two = await order('2027-01-11', { passengers: 2 });
+    expect([two.status, two.json.code, state.paypalOrders]).toEqual([409, 'SHARED_TOUR_NOT_ENOUGH', 0]);
+    expect([(await order('2027-01-11', { passengers: 3 })).status, state.paypalOrders]).toEqual([200, 1]);
+    expect([(await order('2027-01-11', { passengers: 7 })).status, state.paypalOrders]).toEqual([200, 2]);
+  });
+  it('이미 있는 2명과 새 1명을 더해 3명이 되어도 거절한다', async () => {
+    state.db = createFakeFirestore(night('A', '2027-01-11', 2));
+    const r = await order('2027-01-11', { passengers: 1 });
     expect([r.status, r.json.code, state.paypalOrders]).toEqual([409, 'SHARED_TOUR_NOT_ENOUGH', 0]);
+  });
+  it('이미 3명이 모인 날에는 2명도 받는다', async () => {
+    state.db = createFakeFirestore(night('A', '2027-01-11', 3));
+    const r = await order('2027-01-11', { passengers: 2 });
+    expect([r.status, state.paypalOrders]).toEqual([200, 1]);
+  });
+  it('3명 이상 한 팀도 당일 오전 10시가 지나면 마감이다', async () => {
+    vi.setSystemTime(new Date('2027-01-11T10:01:00+09:00'));
+    const r = await order('2027-01-11', { passengers: 4 });
+    expect([r.status, r.json.code, state.paypalOrders]).toEqual([400, 'BOOKING_CLOSED', 0]);
+  });
+  it('인원 값이 이상하면(소수·글자·한 차를 넘는 수) 한 팀으로 보지 않는다', () => {
+    for (const bad of [2, 3.5, 8, '3명', '', null, undefined, NaN, Infinity]) expect(server.isSharedTourFullParty(bad), String(bad)).toBe(false);
+    for (const good of [3, '3', 7]) expect(server.isSharedTourFullParty(good), String(good)).toBe(true);
   });
   it('이미 3명(여러 예약 합계)이면 받는다', async () => {
     state.db = createFakeFirestore({ ...night('A', '2027-01-11', 2), ...night('B', '2027-01-11', 1) });
@@ -119,11 +141,16 @@ describe('새 예약 — 주문을 만들기 전에 거절한다', () => {
 });
 
 describe('장바구니 — 같은 규칙, 막힌 상품의 자리를 알려 준다', () => {
-  const item = (productType: string, dateStart: string) => ({ id: productType, productType, priceKRW: 1, displayName: productType, booking: { productType, passengers: 1, dateStart, dateEnd: dateStart, pickupTime: '18:00' } });
-  const cart = (dateStart: string) => call(createCartOrder, { method: 'POST', body: { items: [item('charter_seoul_city', '2027-01-11'), item('tour_seoul_night', dateStart)] } });
+  const item = (productType: string, dateStart: string, passengers = 1) => ({ id: productType, productType, priceKRW: 1, displayName: productType, booking: { productType, passengers, dateStart, dateEnd: dateStart, pickupTime: '18:00' } });
+  const cart = (dateStart: string, passengers = 1) => call(createCartOrder, { method: 'POST', body: { items: [item('charter_seoul_city', '2027-01-11'), item('tour_seoul_night', dateStart, passengers)] } });
   it('가까운 날 0명 → 409 와 itemIndex 1, 주문 없음', async () => {
     const r = await cart('2027-01-11');
     expect([r.status, r.json.code, r.json.itemIndex, state.paypalOrders]).toEqual([409, 'SHARED_TOUR_NOT_ENOUGH', 1, 0]);
+  });
+  it('아무도 없는 가까운 날: 한 팀 2명은 거절, 3명은 받는다', async () => {
+    const two = await cart('2027-01-11', 2);
+    expect([two.status, two.json.code, two.json.itemIndex, state.paypalOrders]).toEqual([409, 'SHARED_TOUR_NOT_ENOUGH', 1, 0]);
+    expect([(await cart('2027-01-11', 3)).status, state.paypalOrders]).toEqual([200, 1]);
   });
   it('오늘 오전 10시가 지나면 3명이 모였어도 마감 — 단건 결제와 같다', async () => {
     state.db = createFakeFirestore(night('A', '2027-01-10', 5)); // 지금 = 1/10 12:00
@@ -134,6 +161,24 @@ describe('장바구니 — 같은 규칙, 막힌 상품의 자리를 알려 준�
     state.db = createFakeFirestore(night('A', '2027-01-11', 3));
     const r = await cart('2027-01-11');
     expect([r.status, state.paypalOrders]).toEqual([200, 1]);
+  });
+});
+
+describe('QR 송금 안내 전 확인 — 결제창이 안 떠도 받지 않는 날짜로 돈을 보내게 하지 않는다', () => {
+  const check = (dateStart: string, passengers: number) => call(manualPayment, { method: 'POST', body: { checkOnly: true, productType: 'tour_seoul_night', dateStart, passengers } });
+  it('마감·인원 부족·못 읽음은 거절, 받는 날짜는 통과 — 아무것도 쓰지 않는다', async () => {
+    state.db = createFakeFirestore({ ...night('A', '2027-01-10', 5), ...night('B', '2027-01-12', 3) });
+    const before = JSON.stringify(state.db.__dump());
+    const codes = [await check('2027-01-10', 4), await check('2027-01-11', 2), await check('2027-01-11', 3), await check('2027-01-12', 1), await check('2027-01-20', 1)]
+      .map((r) => [r.status, r.json.code ?? 'ok']);
+    expect(codes).toEqual([[400, 'BOOKING_CLOSED'], [409, 'SHARED_TOUR_NOT_ENOUGH'], [200, 'ok'], [200, 'ok'], [200, 'ok']]);
+    expect(JSON.stringify(state.db.__dump())).toBe(before);
+    state.db = null;
+    expect((await check('2027-01-11', 1)).json.code).toBe('SHARED_TOUR_CHECK_UNAVAILABLE');
+  });
+  it('이미 보낸 돈의 신고는 날짜가 지났어도 받는다', async () => {
+    const r = await call(manualPayment, { method: 'POST', body: { bookingRef: 'CT-20270110-123', productType: 'tour_seoul_night', dateStart: '2027-01-10', dateEnd: '2027-01-10', passengers: 1, priceKRW: 66150, priceUSD: '49.00', customerEmail: 'g@example.com' } });
+    expect([r.status, r.json.ok]).toEqual([200, true]);
   });
 });
 
@@ -152,14 +197,15 @@ describe('날짜 바꾸기 — 막힌 날로는 못 옮긴다', () => {
     expect([r.status, r.json.code]).toEqual([409, 'SHARED_TOUR_NOT_ENOUGH']);
     expect(JSON.stringify(state.db.__dump())).toBe(before);
   });
-  // 야경 투어 예약에는 좌석 기록이 없어 온라인 날짜 변경 자체가 안 된다(#1639 가 화면에서 버튼을 감추고 담당자에게 보낸다).
-  //   3명이 모인 날이면 이 규칙은 지나가고 그 다음 검사에서 멈춘다 — 예약은 그대로.
-  it('이미 3명이 모인 날이면 이 규칙은 지나가고, 좌석 기록 없음으로 멈춘다', async () => {
+  // 좌석 기록이 없는 야경 투어 예약을 옮길 수 있게 하는 일은 #1639(modifyBooking·slot-capacity 담당)에서 한 번에 고친다.
+  //   여기서는 이 규칙이 막지 않는 것만 본다 — 어느 쪽이 먼저 합쳐져도 통과한다.
+  it('이미 3명이 모인 날이면 이 규칙은 막지 않는다', async () => {
     state.db = createFakeFirestore({ ...mine, ...night('A', TO, 3) });
-    const before = JSON.stringify(state.db.__dump());
-    const r = await move();
-    expect([r.status, r.json.code]).toEqual([409, 'SLOT_BINDING_MISSING']);
-    expect(JSON.stringify(state.db.__dump())).toBe(before);
+    expect((await move()).json.code).not.toMatch(/^SHARED_TOUR_|^BOOKING_CLOSED/);
+  });
+  it('옮기는 팀이 3명 이상이면 아무도 없는 가까운 날도 이 규칙은 막지 않는다', async () => {
+    state.db = createFakeFirestore({ 'bookings/MINE': { ...mine['bookings/MINE'], paxCount: 3 } });
+    expect((await move()).json.code).not.toMatch(/^SHARED_TOUR_|^BOOKING_CLOSED/);
   });
   it('좌석 기록이 있는 예약은 3명이 모인 날로 옮겨진다', async () => {
     const slot = { tourId: 'tour-seoul-night', tourSlotId: 's18' };

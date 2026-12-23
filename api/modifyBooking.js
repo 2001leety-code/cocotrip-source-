@@ -362,8 +362,8 @@ export default async function handler(req, res) {
     if (newDate > kstDatePlusDays(Date.now(), 365)) {
       return send(res, 400, _err('The new date is too far ahead (max 365 days)', 'NEW_DATE_TOO_FAR'));
     }
-    // 같이 타는 투어: 새로 예약할 수 없는 날(이틀 안 · 확정 3명 미만)로는 옮길 수도 없다. 이 예약은 지금 다른 날이라 새 날짜 인원에 안 들어간다.
-    const sharedTour = await checkSharedTourDate({ getDb: () => db, productType, date: newDate });
+    // 같이 타는 투어: 새로 예약할 수 없는 날(이틀 안 · 확정 3명 미만 · 이 예약도 3명 미만)로는 옮길 수도 없다. 이 예약은 지금 다른 날이라 새 날짜 인원에 안 들어간다.
+    const sharedTour = await checkSharedTourDate({ getDb: () => db, productType, date: newDate, passengers: booking.paxCount });
     if (!sharedTour.ok) return send(res, sharedTour.status, _err(sharedTour.error, sharedTour.code));
 
     // 좌석 근거 분류 — SSOT = paypal_order_snapshots/{orderID}.slotBooking (차터는 null 저장).
