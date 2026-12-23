@@ -111,7 +111,7 @@ export function Step4PaxVehicle({ state, patch, language = 'en' }: Props) {
   const lang: Lang = language;
   const i18n = getWizardI18n(language);
   const vehicleLabelId = useId();
-  const [reduced, setReduced] = useState<{ from: number; to: number } | null>(null);
+  const [reduced, setReduced] = useState<{ from: number; to: number; adult: number; child: number } | null>(null);
 
   // 어른/아이 분리 — paxCount는 derived (어른+아이)
   const adult = state.adultCount ?? state.paxCount ?? 2;
@@ -136,14 +136,18 @@ export function Step4PaxVehicle({ state, patch, language = 'en' }: Props) {
 
   const selectVehicle = (v: VehicleType) => {
     const nextCap = vehiclePassengerCap(v);
-    if (pax <= nextCap) {
+    // 작은 차 때문에 줄어든 것이면 손님이 적은 원래 인원에서 다시 센다 — 큰 차로 돌아오면 원래 인원으로 돌아온다(2026-12-23).
+    const wantAdult = reduced ? reduced.adult : adult;
+    const wantChild = reduced ? reduced.child : child;
+    const wanted = wantAdult + wantChild;
+    if (wanted <= nextCap) {
       setReduced(null);
-      patch({ vehicle: v });
+      patch(reduced ? { vehicle: v, adultCount: wantAdult, childCount: wantChild, paxCount: wanted } : { vehicle: v });
       return;
     }
-    const nextChild = Math.min(child, Math.max(0, nextCap - 1));
+    const nextChild = Math.min(wantChild, Math.max(0, nextCap - 1));
     const nextAdult = Math.max(1, nextCap - nextChild);
-    setReduced({ from: pax, to: nextAdult + nextChild });
+    setReduced({ from: wanted, to: nextAdult + nextChild, adult: wantAdult, child: wantChild });
     patch({ vehicle: v, adultCount: nextAdult, childCount: nextChild, paxCount: nextAdult + nextChild });
   };
 

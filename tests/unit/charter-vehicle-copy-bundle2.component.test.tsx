@@ -78,6 +78,31 @@ describe('8·9명 안내 (손님 상한 7)', () => {
     few.unmount();
   });
 
+  it('큰 차 → 작은 차 → 큰 차: 손님이 적은 원래 인원으로 돌아온다', () => {
+    function Host() {
+      const [state, setState] = React.useState({ paxCount: 10, adultCount: 8, childCount: 2, vehicle: 'sprinter' } as Partial<WizardState>);
+      return (<>
+        <Step4PaxVehicle state={state as WizardState} patch={(p) => setState((s) => ({ ...s, ...p }))} language="en" />
+        <output data-testid="now">{JSON.stringify([state.vehicle, state.adultCount, state.childCount, state.paxCount])}</output>
+      </>);
+    }
+    const view = render(<Host />);
+    const now = () => JSON.parse(view.getByTestId('now').textContent || '[]');
+    const card = (text: RegExp) => Array.from(view.container.querySelectorAll('[role="group"] button')).find((b) => text.test(b.textContent || '')) as HTMLElement;
+    fireEvent.click(card(/Premium Business/));
+    expect(now()).toEqual(['staria', 4, 2, 6]);
+    fireEvent.click(card(/Sprinter/));
+    expect(now()).toEqual(['sprinter', 8, 2, 10]);
+    expect(view.container.querySelector('[data-testid="charter-pax-reduced-note"]')).toBeNull();
+    // 줄어든 뒤 손님이 직접 고친 인원은 그 값을 따른다.
+    fireEvent.click(card(/Premium Business/));
+    fireEvent.click(view.container.querySelectorAll('button')[0]);
+    expect(now()).toEqual(['staria', 3, 2, 5]);
+    fireEvent.click(card(/Sprinter/));
+    expect(now()).toEqual(['sprinter', 3, 2, 5]);
+    view.unmount();
+  });
+
   it('작은 차로 바꿔 인원이 줄면 줄었다고 알린다', () => {
     const { container, getByRole, unmount } = step4({ paxCount: 10, adultCount: 8, childCount: 2, vehicle: 'sprinter' });
     expect(container.querySelector('[data-testid="charter-pax-reduced-note"]')).toBeNull();

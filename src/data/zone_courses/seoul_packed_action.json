@@ -28,10 +28,10 @@
       "entry_fee_krw": 3000,
       "reservation_required": false,
       "tips_i18n": {
-        "ko": "한복 입으면 무료. 수문장 교대식 10시/14시(화요일 쉼).",
-        "en": "Free with hanbok. Guard change 10am/2pm (not on Tuesdays).",
-        "ja": "韓服無料。守門将交代式10/14時（火曜休み）。",
-        "zh": "穿韩服免费。守门将换岗10/14时（周二休息）。"
+        "ko": "한복 입으면 입장 무료. 수문장 교대식 10시/14시(화요일 쉼).",
+        "en": "Free entry in hanbok. Guard change 10am/2pm (not on Tuesdays).",
+        "ja": "韓服着用で入場無料。守門将交代式10/14時（火曜休み）。",
+        "zh": "穿韩服可免费入场。守门将换岗10/14时（周二休息）。"
       },
       "lat": 37.5796,
       "lng": 126.977,
