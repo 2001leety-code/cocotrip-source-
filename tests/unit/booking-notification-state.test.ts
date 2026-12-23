@@ -90,6 +90,9 @@ describe('classifyBookingNotificationState — table', () => {
     it('three markers completed + open retry doc loyalty retryable → failed (ai_benefit_retryable)', () => {
       expect(classify(ai(), openRetry)).toMatchObject({ state: 'failed', missingSteps: ['loyalty'], lastFailureReason: 'ai_benefit_retryable' });
     });
+    it('the hyphen name the pay button sends (ai-planner-full) is judged the same', () => {
+      expect(classify(ai({ productType: 'ai-planner-full' }), openRetry)).toMatchObject({ state: 'failed', lastFailureReason: 'ai_benefit_retryable' });
+    });
     it('retry doc closed (done) → complete', () => {
       expect(classify(ai(), { ...openRetry, status: 'done' }).state).toBe('complete');
     });
