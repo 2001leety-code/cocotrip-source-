@@ -17,6 +17,7 @@ import { resolveLlmModel } from '../_shared/llm/index.js';
 import { FINAL_GATE_DUPLICATE_CODE } from './finalItineraryGate.js';
 import { eligibleRows, cityKeyOf, safetyDiets } from './revisitPolicy.js';
 import { avoidKey } from '../_shared/plannerIntentV1.js';
+import { safetyDietName } from '../_shared/diet-dishes.js';
 
 // 사용량 실측 기록 — fire-and-forget, 절대 throw 안 함(recorder 내부 완전 guard).
 // 3-pass 는 legacy(logCacheMetrics 경유)와 달리 기록이 전혀 없었음(2026-07-09 비용 가시화).
@@ -243,7 +244,9 @@ export function pass2Resolve(itinerary, foodIndex, area, ctx) {
 // ── Pass 3: Narrative Enrichment ─────────────────────────────────────────────
 // Sends the resolved itinerary back to Gemini for adding tips, local insights,
 // and context-aware descriptions for each food stop.
-export async function pass3Enrich(model, itinerary, language) {
+// 식이 손님(할랄·비건·채식)은 건너뛴다(2026-12-23): 이 단계는 식이를 모른 채 "꼭 먹을 메뉴"를 새로 쓴다. 팁은 저장 전에 서버 문구로 채운다.
+export async function pass3Enrich(model, itinerary, language, dietary) {
+  if (Array.isArray(dietary) && dietary.some((d) => safetyDietName(d))) return itinerary;
   const foodStops = [];
   for (const day of (itinerary.days || [])) {
     for (const stop of (day.stops || [])) {

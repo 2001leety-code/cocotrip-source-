@@ -1411,7 +1411,7 @@ export async function runGeminiPipeline({ apiKey, systemPrompt, userMessage, are
       } else {
         console.log('[planner] Pass 3/3: Narrative enrichment...');
         const pass3Start = Date.now();
-        itinerary = await pass3Enrich(model, itinerary, language);
+        itinerary = await pass3Enrich(model, itinerary, language, dietaryArr);
         console.log('[planner] Pass 3 done:', Date.now() - pass3Start, 'ms');
       }
     } else {
@@ -1444,7 +1444,7 @@ export async function runGeminiPipeline({ apiKey, systemPrompt, userMessage, are
         if (isPass3BackgroundEnabled()) {
           itinerary._pass3_pending = true;
         } else {
-          itinerary = await pass3Enrich(model, itinerary, language);
+          itinerary = await pass3Enrich(model, itinerary, language, dietaryArr);
         }
         issues = validateResponse(itinerary, { lang: language, dietary: dietaryArr, styles: body?.styles }, foodIndex);
       } catch (retryErr) {
@@ -1515,7 +1515,7 @@ export async function runGeminiPipeline({ apiKey, systemPrompt, userMessage, are
           if (isPass3BackgroundEnabled()) {
             itinerary._pass3_pending = true;
           } else {
-            itinerary = await pass3Enrich(model, itinerary, language);
+            itinerary = await pass3Enrich(model, itinerary, language, dietaryArr);
           }
           if (!typeOk3pass) reenterDietaryReplacement(itinerary, { dietaryArr, foodIndex, area: body?.area || area, language, styles: body?.styles, stage: '3pass' });
           patternErrors = validatePatternStructure(itinerary, body || {});

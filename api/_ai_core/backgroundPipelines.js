@@ -118,7 +118,7 @@ export function triggerPass3BackgroundIfPending({ adminDb, planId, language, api
       // P172 (2026-05-24): identifierForBucketing propagate — background Pass3 도 일관성
       // (사용자가 Flash bucket 이면 main + Pass3 tip 둘 다 Flash).
       const bgModel = buildModel(apiKey, undefined, { isAdminBypass, identifierForBucketing });
-      const enriched = await pass3Enrich(bgModel, itinerary, language);
+      const enriched = await pass3Enrich(bgModel, itinerary, language, dietary);
 
       // 종단 검증 — 실패 시 Firestore overwrite 자체를 건너뛴다 (경고 주입으로 때우지 않는다).
       const bgFoodIndex = await Promise.resolve(loadFoodIndex()).catch(() => []);

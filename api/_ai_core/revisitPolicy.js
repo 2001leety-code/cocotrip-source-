@@ -257,6 +257,31 @@ export function applyFoodRowToStop(stop, row, { diets = [], language = 'en' } = 
   stop.personalization_reasoning = REPLACED_REASON[language] || REPLACED_REASON.en;
 }
 
+/**
+ * 식이 손님(할랄·비건·채식)의 식당 글은 서버가 확인한 말만 남긴다(2026-12-23). 식당은 DB 증거로 고르지만 그 아래 추천 메뉴와
+ * 팁은 모델이 자유롭게 쓴다 — 비건 메뉴도 파는 국숫집에 "소고기 비빔국수"가 추천으로 붙어 나왔고, 글 검사는 영어·한국어
+ * 낱말만 본다. 낱말 목록을 늘리는 대신 추천 메뉴는 지우고 팁은 식당 행의 등급 문구로 바꾼다.
+ * 증거를 못 찾은 식당의 팁은 그대로 둔다 — 바로 뒤 종단 게이트가 그 식당을 거부한다.
+ * @param {object} itinerary — in place
+ * @param {{foodIndex?: object[], dietary?: string[], language?: string}} [ctx]
+ */
+export function keepCheckedFoodText(itinerary, { foodIndex, dietary, language = 'en' } = {}) {
+  const diets = safetyDiets(dietary);
+  if (diets.length === 0) return;
+  const ownReasons = Object.values(REPLACED_REASON);
+  for (const { stop, day } of orderedStops(itinerary)) {
+    delete stop.recommended_items;
+    if (stop.category !== 'food') continue;
+    delete stop.description;
+    if (!ownReasons.includes(stop.personalization_reasoning)) delete stop.personalization_reasoning;
+    const row = Array.isArray(foodIndex) && foodIndex.length > 0 ? resolveRow(stop, foodIndex, day && day.city) : null;
+    const notes = diets.map((d) => dietaryEvidenceFor(row, d)).filter(Boolean).map((e) => describeDietaryEvidence(e.verification_status, language)).filter(Boolean);
+    if (notes.length === 0) continue;
+    stop.tip = [...new Set(notes)].join(' ');
+    delete stop.tip_en;
+  }
+}
+
 function applyRow(stop, row, diets, language) {
   applyFoodRowToStop(stop, row, { diets, language });
 }

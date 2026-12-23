@@ -117,7 +117,8 @@ const LODGING_ROLE_LABEL: Record<LodgingRole, Record<string, string>> = {
   return:   { ko: '🌙 취침 복귀', en: '🌙 Return',    ja: '🌙 帰着',         zh: '🌙 归来' },
 };
 
-export function StopCard({ stop, lodgingRole, isOwner }: { stop: PlanStop; lodgingRole?: LodgingRole; isOwner?: boolean }) {
+/** showDishes=false: 할랄·비건·채식 손님 — 식이 검사를 거치지 않은 추천 메뉴를 숨긴다(diet-dishes showsDishList). */
+export function StopCard({ stop, lodgingRole, isOwner, showDishes = true }: { stop: PlanStop; lodgingRole?: LodgingRole; isOwner?: boolean; showDishes?: boolean }) {
   const { t, language } = useLanguage();
   const ui = getPlanDetailUI(t);
   // 다국어 concat 누수 안전망 (사용자 PDF 보고). 백엔드 sanitize 누락 시 display-time fix.
@@ -400,7 +401,7 @@ export function StopCard({ stop, lodgingRole, isOwner }: { stop: PlanStop; lodgi
           )}
 
           {/* Recommended items */}
-          {(stop.recommended_items?.length || 0) > 0 && (
+          {showDishes && (stop.recommended_items?.length || 0) > 0 && (
             <div>
               <p className="mb-1.5 text-[13px] uppercase tracking-wider text-ec-ink-3">{ui.pdfRecommended || 'Recommended'}</p>
               <div className="space-y-1">

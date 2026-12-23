@@ -26,6 +26,7 @@ import type { TransitFromPrev } from '@/types/plan';
 import { dayLabelParts, formatDayLabel } from '../lib/dayLabel';
 import { hasArrivalRestNote, isArrivalRestDay1, nextDayStartTime } from '@/lib/arrivalRestNote.js';
 import { isAirportStop } from '@/lib/airportStop.js';
+import { savedPlanDiets, showsDishList } from '../../../../api/_shared/diet-dishes.js';
 
 interface DayTimelineProps {
   day: PlanDay;
@@ -395,6 +396,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
                     )}
                     <SortableStopCard
                       stop={stop}
+                      showDishes={showsDishList(savedPlanDiets(plan?.input))}
                       stopId={stopIds[si]}
                       editMode={editMode}
                       onDelete={() => setDeleteTarget(si)}
@@ -450,7 +452,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
                     currName={destName}
                   />
                 )}
-                <StopCard stop={stop} lodgingRole={computeLodgingRole(stop, si, stops, !!intercity, intercity)} isOwner={isOwner} />
+                <StopCard stop={stop} lodgingRole={computeLodgingRole(stop, si, stops, !!intercity, intercity)} isOwner={isOwner} showDishes={showsDishList(savedPlanDiets(plan?.input))} />
               </div>
             );
           })}

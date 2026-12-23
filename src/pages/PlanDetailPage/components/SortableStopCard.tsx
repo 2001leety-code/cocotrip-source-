@@ -17,9 +17,10 @@ interface SortableStopCardProps {
   lodgingRole?: LodgingRole;
   /** plan 소유자 여부 — StopCard 의 즐겨찾기/공유 버튼 노출 게이트. */
   isOwner?: boolean;
+  showDishes?: boolean;
 }
 
-export function SortableStopCard({ stop, stopId, editMode, onDelete, lodgingRole, isOwner }: SortableStopCardProps) {
+export function SortableStopCard({ stop, stopId, editMode, onDelete, lodgingRole, isOwner, showDishes }: SortableStopCardProps) {
   const { t } = useLanguage();
   const pd = getPlanDetailDict(t);
   const ed = pd.editor || {};
@@ -104,7 +105,7 @@ export function SortableStopCard({ stop, stopId, editMode, onDelete, lodgingRole
         )}
 
         <div className={editMode ? 'rounded-ec-md border border-dashed border-ec-line-2 transition-colors' : ''}>
-          <StopCard stop={stop} lodgingRole={lodgingRole} isOwner={isOwner} />
+          <StopCard stop={stop} lodgingRole={lodgingRole} isOwner={isOwner} showDishes={showDishes} />
         </div>
       </div>
     </div>

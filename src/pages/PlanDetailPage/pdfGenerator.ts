@@ -15,7 +15,7 @@
 import { toast } from 'sonner';
 import { formatKRW } from './constants';
 import { normalizeRecommendedItem } from '@/types/plan';
-import { recommendedForDiets, savedPlanDiets } from '../../../api/_shared/diet-dishes.js';
+import { recommendedForDiets, savedPlanDiets, showsDishList } from '../../../api/_shared/diet-dishes.js';
 import { track as posthogTrack } from '@/lib/posthog';
 import { openBlobSafely } from '@/lib/openBlobSafely';
 import { formatBudgetDay } from './lib/budgetDayLabel';
@@ -1097,7 +1097,7 @@ export async function generatePDF(
         ${stop.naverMapUrl ? `<p style="font-size:10px;margin:3px 0 0;"><a href="${stop.naverMapUrl}" style="color:${C.accent};text-decoration:underline;">${L.openNaverMap}</a></p>` : ''}
         ${(stop.tip || stop.tip_en) ? `<p style="font-size:10px;color:${C.sub};margin:4px 0 0;font-style:italic;">${L.tip}: ${stop.tip || stop.tip_en}</p>` : ''}
         ${stop.reservation_required ? `<p style="font-size:10px;color:#f97316;margin:4px 0 0;">${L.reservation}${stop.reservation_phone ? ` \u00B7 ${stop.reservation_phone}` : ''}</p>` : ''}
-        ${stop.recommended_items?.length ? (() => {
+        ${stop.recommended_items?.length && showsDishList(savedPlanDiets(plan.input)) ? (() => {
           const parts = stop.recommended_items
             .map((raw: unknown) => normalizeRecommendedItem(raw))
             .filter((item) => !!item.name)

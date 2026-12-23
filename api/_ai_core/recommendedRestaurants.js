@@ -6,18 +6,17 @@
  *   - keeps ai-planner-full.js handler under the P1 lock
  *   - small enough to unit-test independently when we add coverage
  *
- * Selection rules (regression fix 2026-05-05 — per-style buckets):
- *   - Always 10 `general` entries (city + 5km + plan-deduped + rating sort)
- *   - When user selects dietary (vegan/halal), add a separate 10-entry bucket
- *     per dietary so each tag is surfaced independently (vegan stays vegan,
- *     halal stays halal — never collapsed into a single mixed list).
+ * Selection rules (per-style buckets; diet guests get no `general` since 2026-12-23):
+ *   - No diet: 10 `general` entries (city + 5km + plan-deduped + rating sort)
+ *   - Halal: 10 `halal` entries. Vegan or Vegetarian (also together with Halal): 10 `vegan`
+ *     entries. Never mixed with general — general rows include BBQ and seafood places.
  *   - Each bucket: same city, same 5km, same rating sort, same dedupe.
  *   - Output shape:
  *       pickRecommendedRestaurants — Array<RecRestaurant>  (legacy, general only)
  *       pickRecommendedRestaurantsByStyle — { general: [...], vegan?: [...], halal?: [...] }
  *   - SAFETY-CRITICAL (CLAUDE.md J): we DO NOT mix tags. vegan bucket only ever
  *     contains entries with `tag === 'vegan'`. No fallback to general inside
- *     a dietary bucket — empty vegan = empty bucket (UI hides).
+ *     a dietary bucket — empty vegan = empty bucket (the UI says "none yet").
  *
  * 2026-05-11 (B-3 fix): multi-city distribution.
  *   - 5/10 prod 검증 결과 — 서울+부산 plan 의 추천 식당이 서울만 (부산 0건).
@@ -121,7 +120,8 @@ function dietPrefsToTags(dietPrefs) {
       out.push(tag);
     }
   }
-  return out;
+  // 할랄과 채식을 함께 고르면 채식 묶음만 — 할랄 묶음에는 고기 식당이 있다.
+  return out.includes('vegan') ? ['vegan'] : out;
 }
 
 /**

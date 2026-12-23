@@ -103,5 +103,14 @@ export function recommendedForDiets(recs, diets) {
   /** @type {any} */
   const own = Array.isArray(recs) ? {} : { ...recs };
   delete own.general;
+  // 할랄과 채식을 함께 고른 손님: 할랄 묶음에는 고기 식당이 있어 채식 묶음만 남긴다.
+  if (own.vegan && diets.some((d) => ['Vegan', 'Vegetarian'].includes(safetyDietName(d)))) delete own.halal;
   return own;
 }
+
+/**
+ * 일정에 붙은 "추천 메뉴"를 이 손님에게 보여도 되는가. 추천 메뉴는 모델이 쓴 글이고 식이 검사를 거치지 않아,
+ * 식이 손님에게는 보여 주지 않는다(새 일정은 저장 전에 지운다. 이 함수는 이미 저장된 일정용).
+ * @param {unknown} diets @returns {boolean}
+ */
+export const showsDishList = (diets) => !(Array.isArray(diets) && diets.some((d) => safetyDietName(d)));

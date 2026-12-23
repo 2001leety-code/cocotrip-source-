@@ -29,6 +29,7 @@
  * handlerCore.js 는 미변경 — userMessageBuilder 가 shaped 에서 styles/area/language 직접 읽음.
  */
 import { buildFoodPrefSnippet } from '../_food_helper.js';
+import { safetyDietName } from '../_shared/diet-dishes.js';
 import { getActivityContextForPrompt } from '../_activity_helper.js'; // P241
 import { getHotelContextForPrompt } from '../_hotel_helper.js';       // P241
 
@@ -216,7 +217,7 @@ export function buildUserMessage({
   });
 
   // (4) RANDOM TAIL — Gemini 응답 다양성. cache 영향 X (suffix 변동만, prefix hit 유지).
-  const variationTail = buildVariationAngleBlock();
+  const variationTail = buildVariationAngleBlock([...safeDietPrefs, ...(Array.isArray(dietaryRestrictions) ? dietaryRestrictions : [])]);
 
   return staticPrefix + semiStaticMiddle + userInputJson + variationTail;
 }
@@ -412,10 +413,11 @@ Add an "accommodation" object to the JSON with:
 Pick a REAL hotel that exists near the main activity zone.`;
 }
 
-function buildVariationAngleBlock() {
+function buildVariationAngleBlock(dietPrefs) {
   const angles = [
     'Focus on hidden local gems and residential neighborhood charm',
-    'Emphasize street food and market culture — let food drive the route',
+    // 길거리 음식을 앞세우는 각도는 식이 손님에게 뽑지 않는다(2026-12-23).
+    ...((dietPrefs || []).some((d) => safetyDietName(d)) ? [] : ['Emphasize street food and market culture — let food drive the route']),
     'Start from an unusual neighborhood most tourists miss',
     'Prioritize Instagram-worthy spots and aesthetic cafes',
     'Build the day around walking — compact zones, minimal transit',
