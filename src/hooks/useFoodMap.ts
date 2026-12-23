@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { loadFoodMap, type FoodMapView } from '@/lib/foodMap';
 
 export type FoodMapAnswer = FoodMapView | 'not-open' | 'error';
-type Settled = { uid: string | null; answer: FoodMapAnswer; confirmed: boolean };
+type Settled = { uid: string | null; answer: FoodMapAnswer; confirmed: boolean; goodUntil: number; over: boolean };
 
 /** A page left open in front of the guest asks again this often, so a refund or a place taken down does not stay on screen. */
 const RECHECK_MS = 5 * 60_000;
@@ -13,8 +13,9 @@ const ANSWER_WITHIN_MS = 15_000;
  * so the answer is asked for again when it stops being true (`goodForMs`: the pass ends or the day changes in Korea),
  * when the guest comes back to the tab, on `refresh`, and every few minutes. An answer for another account is dropped.
  *
- * One rule: what cannot be confirmed is not shown. While a recheck is on its way a buyer's list is held back (`checking`)
- * and `confirmed` is false, so a line that sells the map waits too. A recheck that fails or takes too long is an error.
+ * One rule: what cannot be confirmed is not shown. While a recheck is on its way a buyer's list, and any answer past its
+ * time, is held back (`checking`) and `confirmed` is false, so a line that sells the map waits too. A recheck that fails
+ * or takes too long is an error.
  */
 export function useFoodMap(uid: string | null, ready = true) {
   const [state, setState] = useState<Settled | null>(null);
@@ -27,7 +28,7 @@ export function useFoodMap(uid: string | null, ready = true) {
     let latest = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    const hold = () => setState((now) => now && { ...now, confirmed: false });
+    const hold = () => setState((now) => now && { ...now, confirmed: false, over: now.over || Date.now() >= now.goodUntil });
     const load = () => {
       latest += 1;
       const mine = latest;
@@ -40,7 +41,7 @@ export function useFoodMap(uid: string | null, ready = true) {
       const fail = () => {
         if (stopped || mine !== latest) return;
         latest += 1; // an answer that still comes is too late
-        setState({ uid, answer: 'error', confirmed: false });
+        setState({ uid, answer: 'error', confirmed: false, goodUntil: Infinity, over: false });
         wait(RECHECK_MS);
       };
       clearTimeout(timer);
@@ -50,10 +51,11 @@ export function useFoodMap(uid: string | null, ready = true) {
           if (stopped || mine !== latest) return;
           // Counted from the moment of asking with the time the server says is left, so neither a slow answer nor a
           // wrong device clock can keep the list open past the end.
-          const left = answer === 'not-open' ? RECHECK_MS : askedAt + answer.goodForMs - Date.now();
+          const goodUntil = answer === 'not-open' ? Infinity : askedAt + answer.goodForMs;
+          const left = goodUntil - Date.now();
           // It stopped being true while the answer was on its way: keep holding and ask once more.
           if (left <= 0) { wait(1000); return; }
-          setState({ uid, answer, confirmed: true });
+          setState({ uid, answer, confirmed: true, goodUntil, over: false });
           wait(Math.min(left, RECHECK_MS));
         },
         fail,
@@ -80,6 +82,6 @@ export function useFoodMap(uid: string | null, ready = true) {
   const refresh = useCallback(() => loadRef.current(), []);
   const mine = ready && state?.uid === uid ? state : null;
   const confirmed = !!mine && mine.confirmed;
-  const checking = !!mine && !confirmed && typeof mine.answer === 'object' && !!mine.answer.passUntil;
+  const checking = !!mine && !confirmed && typeof mine.answer === 'object' && (mine.over || !!mine.answer.passUntil);
   return { answer: mine && !checking ? mine.answer : null, confirmed, checking, retry, refresh };
 }
