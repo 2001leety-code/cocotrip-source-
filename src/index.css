@@ -549,6 +549,11 @@ html[data-menu-open="true"] .early-bird-banner {
   }
 }
 
+/* 머리글 꽃 로고: 아주 천천히 돈다(한 바퀴 12초, 2026-12-23 운영자 요청). 글자는 그대로 선다. */
+.brand-bloom { animation: brand-bloom 12s linear infinite; }
+@keyframes brand-bloom { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .brand-bloom { animation: none; } }
+
 /* ═══════════════════════════════════════════════════════
    접근성: 사용자가 OS 레벨에서 prefers-reduced-motion 활성화 시
    모든 비필수 애니메이션 비활성화 (멀미·저성능기기·배터리절약 사용자 배려).
