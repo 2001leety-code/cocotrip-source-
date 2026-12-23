@@ -112,7 +112,7 @@ describe('manual content', () => {
   it('says the same numbers in every language, and has no text for an unknown id', () => {
     expect(Object.keys(MANUAL_JA_ZH)).toEqual(SUPPORT_MANUAL.map(item => item.id));
     const numbers = (text: string) => (text.replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(value => value > 2);
-    const months: Record<string, number[]> = { 'TOUR-14': [4, 10] }; // "April to October" is written with digits in ko, ja and zh
+    const months: Record<string, number[]> = { 'TOUR-6': [3], 'TOUR-14': [4, 10] }; // "January to March" and "April to October" are written with digits in ko, ja and zh
     for (const item of entries) for (const language of ['ko', 'ja', 'zh'] as const) {
       expect([...new Set(numbers(item[language]))].sort((a, b) => a - b), `${item.id} ${language}`)
         .toEqual([...new Set([...numbers(item.en), ...(months[item.id] || [])])].sort((a, b) => a - b));
