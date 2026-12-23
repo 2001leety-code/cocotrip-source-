@@ -1143,7 +1143,8 @@ describe('transport adapter and schedule contracts, with no external calls', () 
   });
   it.each([400, 401, 403, 404, 410, 413])('permanent rejection HTTP %s does not delete shared subscription or retry forever', async (statusCode) => {
     transport.sendNotification.mockRejectedValue({ statusCode, body: PRIVATE });
-    expect(await sendSingleOwnerPush(subscription(), {}, readOwnerNotificationConfig(environment()))).toEqual({ outcome: 'rejected' });
+    expect(await sendSingleOwnerPush(subscription(), {}, readOwnerNotificationConfig(environment())))
+      .toEqual({ outcome: 'rejected', ...([404, 410].includes(statusCode) ? { ended: true } : {}) });
   });
   it('network reset/no status is unknown, and no raw exception escapes', async () => {
     transport.sendNotification.mockRejectedValue(new Error(PRIVATE));

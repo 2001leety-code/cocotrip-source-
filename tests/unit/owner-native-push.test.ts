@@ -311,7 +311,7 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
         return { outcome: 'accepted' };
       });
       if (change === 'crash') {
-        s.records.set(path, { ...s.records.get(path), status: 'sending', heldByPhone: false, heldWhileSending: true, leaseUntilMs: NOW + OWNER_LEASE_MS });
+        s.records.set(path, { ...s.records.get(path), status: 'sending', heldAtMs: 0, heldWhileSending: true, leaseUntilMs: NOW + OWNER_LEASE_MS });
         at += OWNER_LEASE_MS + 1;
         expect(await run(vi.fn())).toEqual({ code: 'RETRY_SCHEDULED' });
       }
@@ -323,11 +323,21 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
         if (change === 'switch') expect((await press({ action: 'confirm', revision: test.data.revision, installationId: OTHER_ID })).data.state).toBe('on');
       }
       if (!['none', 'crash'].includes(change)) expect(await held(at)).toBe('RETURNED');
-      expect(s.records.get(path)).toMatchObject({ status: 'retryable', heldByPhone: true });
+      expect(s.records.get(path)).toMatchObject({ status: 'retryable', heldAtMs: expect.any(Number) });
       // The next run brings it to whoever receives alerts now, once.
-      for (let i = 0; i < 3; i++) { await run(async (to: string) => { rang.push(to); return { outcome: 'accepted' }; }); await held(at); at += 300_000; }
+      for (let i = 0; i < 3; i++) { await run(async (to: string) => { rang.push(to); return { outcome: 'accepted' }; }); if (i === 0) await held(at + 20_000); at += 300_000; }
       expect([change, rang]).toEqual([change, [change === 'switch' ? OTHER_ID : 'chrome']]);
     }
+  });
+
+  it('크롬 기기를 새로 등록한 뒤에도, 그 전에 쌓인 알림을 폰이 되돌리면 찾는다', async () => {
+    const before = { scope: 'd'.repeat(64), deviceHash: 'e'.repeat(64), completedAtMs: NOW - 60_000 };
+    const s = store({ ...running(NOW, { previousDevices: [before] }), [NATIVE]: record() });
+    const event = { kind: 'refund', eventKey: ownerHash('alert', 'waited'), occurredAtMs: NOW - 120_000 };
+    const path = `owner_alert_events/${ownerEventId(event, before, before)}`;
+    s.records.set(path, { ...newOwnerEvent(event, { ...config, ...before } as any, before as any, NOW - 120_000), status: 'accepted', attempts: 1 });
+    await returnHeldOwnerAlert({ db: s.db } as any, config as any, { installationId: ID, tag: `owner-${event.eventKey}` }, NOW);
+    expect(s.records.get(path)).toMatchObject({ status: 'retryable', nextAttemptAtMs: NOW });
   });
 
   it('폰이 부르는 주소는 모양이 맞는 요청만 받고, 번호가 맞는지는 알려 주지 않는다', async () => {
@@ -409,6 +419,83 @@ describe('폰 연결 화면의 API', () => {
     expect(JSON.stringify([registered, on, off])).not.toContain(ID);
   });
 
+  /**
+   * Everything together, with the real ledger: phones whose alerts go on and off (Google hears of it at once or late),
+   * Chrome registrations that disappear, end or are replaced, presses on both phones, and alerts all the while.
+   * Whatever happened, each alert shows exactly once by the time the owner has linked a working phone.
+   */
+  it.each(Array.from({ length: 40 }, (_, seed) => seed + 1))('무슨 순서로 바꿔도 알림은 하나도 빠지지 않고 한 번씩만 뜬다 (%i)', async (first) => {
+    let seed = first * 7919;
+    const random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+    const pick = <T,>(list: T[]) => list[Math.floor(random() * list.length)];
+    const s = store(running());
+    const services = { db: s.db, auth } as any;
+    const chromeDoc = `push_subscriptions/${SUB_ID}`;
+    let chromeEnded = false;
+    let at = NOW;
+    const shown: string[] = [];
+    const phones = new Map([ID, OTHER_ID].map((id) => [id, { allowed: true, registered: true }]));
+    const log: string[] = [];
+    const sendNative = async (id: string, payload: any) => {
+      const phone = phones.get(id)!;
+      if (!phone.registered) return { outcome: 'rejected', code: 'PHONE_GONE' };
+      if (phone.allowed) { shown.push(payload.tag); return { outcome: 'accepted' }; }
+      phone.registered = false;
+      const held = () => returnHeldOwnerAlert({ db: s.db } as any, config as any, { installationId: id, tag: payload.tag }, at);
+      if (random() < 0.5) await held(); else later.push(held);
+      return { outcome: 'accepted' };
+    };
+    const later: Array<() => Promise<unknown>> = [];
+    const sendWeb = async (_sub: any, payload: any) => {
+      if (chromeEnded) return { outcome: 'rejected', ended: true };
+      shown.push(payload.tag); return { outcome: 'accepted' };
+    };
+    const events: Array<{ id: string; tag: string }> = [];
+    const sweep = async () => {
+      at += 300_000;
+      const phone = await readOwnerDevice(services, config) as any;
+      if (!phone) return;
+      for (const { id } of phone.nobody ? [] : events) await deliverOwnerEvent(services, config as any, device, id, { now: () => at, collection: 'owner_alert_events',
+        send: ownerPushSender(services, { sendWeb, sendNative } as any), readDevice: readOwnerDevice } as any);
+      s.records.set(CONTROL, { ...s.records.get(CONTROL), deliveryCheckedAtMs: at });
+    };
+    const press = async (id: string, action: string) => {
+      const current = (await task(s.db, { action: 'status', installationId: id }, sendNative, at, sendWeb)).data;
+      if (action === 'confirm' && !(current.state === 'testing' && current.tested && current.phone === 'this')) return;
+      log.push(`${action}:${id === ID ? 'A' : 'B'}`);
+      await task(s.db, action === 'register' ? { action, installationId: id } : action === 'confirm' ? { action, revision: current.revision, installationId: id }
+        : { action, revision: current.revision || 1 }, sendNative, at, sendWeb);
+    };
+    await press(ID, 'register');
+    for (let turn = 0; turn < 60; turn++) {
+      const id = pick([ID, OTHER_ID]);
+      const phone = phones.get(id)!;
+      const roll = random();
+      if (roll < 0.3) {
+        const event = { kind: 'refund', eventKey: ownerHash('alert', String(turn)), occurredAtMs: at };
+        const key = ownerEventId(event, config, device);
+        s.records.set(`owner_alert_events/${key}`, newOwnerEvent(event, config, device, at));
+        events.push({ id: key, tag: `owner-${event.eventKey}` });
+      } else if (roll < 0.45) { phone.allowed = false; if (random() < 0.5) phone.registered = false; log.push('alerts off'); }
+      else if (roll < 0.6) { phone.allowed = true; phone.registered = true; log.push('alerts on'); }
+      else if (roll < 0.65) { chromeEnded = true; log.push('chrome ended'); }
+      else if (roll < 0.68) { s.records.delete(chromeDoc); log.push('chrome deleted'); }
+      else await press(id, pick(['register', 'confirm', 'confirm', 'off', 'resume']));
+      while (later.length && random() < 0.7) await later.shift()!();
+      at += 21_000;
+      if (random() < 0.7) await sweep();
+    }
+    await sweep();
+    for (const held of later) await held();
+    at += 21_000;
+    phones.set(OTHER_ID, { allowed: true, registered: true });
+    await press(OTHER_ID, 'register');
+    await press(OTHER_ID, 'confirm');
+    for (let i = 0; i < 4; i++) await sweep();
+    const count = (tag: string) => shown.filter((item) => item === tag).length;
+    expect([log.join(' '), events.map(({ tag }) => count(tag))]).toEqual([log.join(' '), events.map(() => 1)]);
+  });
+
   it('시험 알림이 거절되면 켤 수 없고 까닭을 정해진 말로만 알린다', async () => {
     const s = store(running());
     const r = await task(s.db, { action: 'register', installationId: ID }, async () => ({ outcome: 'rejected', code: 'PERMISSION_REQUIRED' }));
@@ -472,11 +559,14 @@ describe('폰 연결 화면의 API', () => {
     const refused = await task(s.db, { action: 'confirm', revision: r.data.revision, installationId: OTHER_ID }, gone);
     expect(refused.data).toMatchObject({ state: 'testing', tested: false, test: 'PHONE_GONE' });
     expect(s.records.get(NATIVE)).toMatchObject({ installationId: ID, status: 'on' });
-    // Google had not heard yet, so the phone itself says that the first message could not show.
+    // Google had not heard yet, so the phone itself says that the message could not show, before the switch is written.
     const again = await task(s.db, { action: 'register', installationId: OTHER_ID }, undefined, NOW + 60_000);
-    expect((await task(s.db, { action: 'confirm', revision: again.data.revision, installationId: OTHER_ID }, undefined, NOW + 61_000)).data.state).toBe('on');
-    await returnHeldOwnerAlert({ db: s.db } as any, config as any, { installationId: OTHER_ID, tag: 'owner-link-done' }, NOW + 62_000);
-    expect(s.records.get(NATIVE)).toMatchObject({ installationId: ID, status: 'on' });
+    const heldNow = async (id: string, payload: any) => {
+      await returnHeldOwnerAlert({ db: s.db } as any, config as any, { installationId: id, tag: payload.tag }, NOW + 61_000);
+      return { outcome: 'accepted' };
+    };
+    expect(await task(s.db, { action: 'confirm', revision: again.data.revision, installationId: OTHER_ID }, heldNow, NOW + 61_000)).toEqual({ ok: false, code: 'STATE_CHANGED' });
+    expect(s.records.get(NATIVE)).toMatchObject({ installationId: ID, status: 'on', next: { tested: false } });
     // Chrome was receiving them.
     const c = store(running());
     const first = await task(c.db, { action: 'register', installationId: ID });

@@ -1,13 +1,13 @@
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './_shared/cors.js';
 import { OWNER_PUSH_URL, readOwnerNotificationConfig, ownerHash } from './_shared/owner-notification-policy.js';
-import { readSelectedOwnerDevice, sendSingleOwnerPush } from './_shared/owner-notification-delivery.js';
-import { isOwnerInstallationId, ownerAlertsDelivering, ownerAlertsFailing, ownerControlRef, ownerNativeRef, sendNativeOwnerPush, validOwnerNativeRecord } from './_shared/owner-native-push.js';
+import { sendSingleOwnerPush } from './_shared/owner-notification-delivery.js';
+import { isOwnerInstallationId, ownerAlertsDelivering, ownerAlertsFailing, ownerControlRef, ownerNativeRef, readChrome, sendNativeOwnerPush, validOwnerNativeRecord } from './_shared/owner-native-push.js';
 
 /**
  * Links CocoTrip Control to owner alerts in two presses by the signed-in owner on the phone:
  *   register: remember this installation and send it one test alert. Real alerts still go the web push way.
- *   confirm:  the owner saw the test alert on this same phone, so real alerts go to its app from now on. Taken back when
+ *   confirm:  the owner saw the test alert on this same phone, so real alerts go to its app from now on. Not when
  *             Google no longer reaches that phone.
  *   off:      back to web push, once Chrome's push service took a message for this phone. The installation is kept, and `resume` turns on again only what was confirmed before.
  * Nothing is turned on while the sweep is not sending: a working test would hide that no real alert goes out.
@@ -70,7 +70,7 @@ export async function ownerAppPushTask({ db, auth, config, input, now = Date.now
   if (input.action === 'status') {
     const snap = await ref.get();
     const row = snap.exists ? snap.data() : null;
-    const receiver = validOwnerNativeRecord(row, config) && row.status === 'on' ? 'app' : await readSelectedOwnerDevice({ db, auth }, config) ? 'chrome' : 'none';
+    const receiver = validOwnerNativeRecord(row, config) && row.status === 'on' ? 'app' : await readChrome({ db, auth }, config, row) ? 'chrome' : 'none';
     return view(row, config, input.installationId, { delivering: await delivering(), failing: await ownerAlertsFailing({ db }), receiver });
   }
   if (input.action === 'register') {
@@ -86,6 +86,7 @@ export async function ownerAppPushTask({ db, auth, config, input, now = Date.now
       const test = { installationId: input.installationId, tested: false, testedAtMs: at };
       const row = again ? { ...prior, testedAtMs: at, updatedAtMs } : linked ? { ...prior, next: test, updatedAtMs }
         : { version: 1, uid: config.uid, status: 'testing', confirmed: false, ...test, updatedAtMs,
+          ...(valid && prior.chromeEnded ? { chromeEnded: prior.chromeEnded } : {}),
           // Alerts already on their way to another phone can still come back from there.
           ...(valid ? prior.installationId === input.installationId ? prior.before ? { before: prior.before } : {} : { before: { installationId: prior.installationId } } : {}) };
       tx.set(ref, row);
@@ -103,55 +104,49 @@ export async function ownerAppPushTask({ db, auth, config, input, now = Date.now
     });
     return view(row, config, input.installationId, { test: sent.outcome === 'accepted' ? 'SENT' : sent.outcome === 'unknown' ? 'MAYBE_SENT' : sent.code });
   }
+  /** What the press would change, or null. Asked twice: before anything is sent, and again when it is written down. */
+  const plan = (row) => {
+    if (!validOwnerNativeRecord(row, config) || row.updatedAtMs !== input.revision) return null;
+    const { next: other, ...linked } = row;
+    if (input.action === 'off') return row.status === 'on' ? { ...linked, status: 'off' } : null;
+    if (input.action === 'resume') return row.status === 'off' && row.confirmed === true ? { ...linked, status: 'on' } : null;
+    // Another phone may have started its own test meanwhile: what was seen here says nothing about that one.
+    const test = other?.installationId === input.installationId ? other
+      : row.status === 'testing' && row.installationId === input.installationId ? row : null;
+    if (test?.tested !== true) return null;
+    return { ...linked, installationId: test.installationId, testedAtMs: test.testedAtMs, tested: true, status: 'on', confirmed: true,
+      ...(row.installationId === test.installationId ? {} : { before: { installationId: row.installationId } }) };
+  };
+  if (input.action !== 'off' && !await delivering()) return { ok: false, code: 'DELIVERY_STOPPED' };
+  const shown = (await ref.get()).data();
+  if (input.action === 'confirm' && validOwnerNativeRecord(shown, config) && shown.updatedAtMs === input.revision
+    && shown.status === 'on' && shown.installationId === input.installationId && shown.next?.installationId !== input.installationId) {
+    return view(shown, config, input.installationId);
+  }
+  const wanted = plan(shown);
+  if (!wanted) return { ok: false, code: 'STATE_CHANGED' };
+  // Whoever is about to receive alerts must take a message first. Until then everything stays as it is.
   if (input.action === 'off') {
-    // The registration can be missing or long expired. Turning the app off then would stop every alert, so Chrome goes first.
-    const row = (await ref.get()).data();
-    if (!validOwnerNativeRecord(row, config) || row.status !== 'on' || row.updatedAtMs !== input.revision) return { ok: false, code: 'STATE_CHANGED' };
-    const chrome = await readSelectedOwnerDevice({ db, auth }, config);
+    const chrome = await readChrome({ db, auth }, config, shown);
     const sent = chrome && await sendWeb(chrome.subscription, { title, body: backBody, url: OWNER_PUSH_URL, tag: 'owner-link-back' }, config, { ttlSeconds: 300 });
     if (sent?.outcome !== 'accepted') return { ok: false, code: 'CHROME_NOT_REGISTERED' };
-  } else if (!await delivering()) return { ok: false, code: 'DELIVERY_STOPPED' };
+  } else {
+    // It also tells the app that it is linked, so it stops opening this page. Every real alert says the same.
+    const sent = await send(wanted.installationId, { title, body: doneBody, tag: 'owner-link-done', linked: true }, { ttlSeconds: 300 });
+    if (sent.code === 'PHONE_GONE') return view(shown, config, input.installationId, { test: 'PHONE_GONE', ...(input.action === 'confirm' ? { tested: false } : {}) });
+  }
   const changed = await db.runTransaction(async (tx) => {
     const row = await read(tx);
     const control = await tx.get(ownerControlRef(db));
-    if (!validOwnerNativeRecord(row, config) || row.updatedAtMs !== input.revision) return { row, stale: true };
-    const updatedAtMs = Math.max(now(), row.updatedAtMs + 1);
-    const { next: other, ...linked } = row;
-    let next = null;
-    if (input.action === 'off' && row.status === 'on') next = { ...linked, status: 'off', updatedAtMs };
-    if (input.action === 'resume' && row.status === 'off' && row.confirmed === true) next = { ...linked, status: 'on', updatedAtMs };
-    if (input.action === 'confirm') {
-      // Another phone may have started its own test meanwhile: what was seen here says nothing about that one.
-      const test = other?.installationId === input.installationId ? other
-        : row.status === 'testing' && row.installationId === input.installationId ? row : null;
-      if (test?.tested === true) next = { ...linked, installationId: test.installationId, testedAtMs: test.testedAtMs, tested: true, status: 'on', confirmed: true, updatedAtMs,
-        ...(row.installationId === test.installationId ? {} : { before: { installationId: row.installationId, on: row.status === 'on' } }) };
-      else if (!test && row.status === 'on' && row.installationId === input.installationId) return { row, same: true };
-    }
-    if (!next) return { row, stale: true };
+    const next = plan(row);
+    if (!next) return null;
+    next.updatedAtMs = Math.max(now(), row.updatedAtMs + 1);
     tx.set(ref, next);
     // Failures counted on the way before say nothing about this one.
     if (control.exists) tx.update(ownerControlRef(db), { deliveryFailures: 0 });
-    return { row: next, prior: row };
+    return next;
   });
-  if (changed.stale) return { ok: false, code: 'STATE_CHANGED' };
-  // Tells the app that it is linked, so it stops opening this page. Every real alert says the same, so a loss is harmless.
-  if (changed.row.status === 'on' && !changed.same) {
-    const sent = await send(changed.row.installationId, { title, body: doneBody, tag: 'owner-link-done', linked: true }, { ttlSeconds: 300 });
-    // Its alerts were switched off after the test, so Google no longer reaches it: whoever received alerts before goes on.
-    if (sent.code === 'PHONE_GONE') {
-      const row = await db.runTransaction(async (tx) => {
-        const latest = await read(tx);
-        if (latest?.updatedAtMs !== changed.row.updatedAtMs) return latest;
-        const { prior } = changed;
-        const back = { ...prior, updatedAtMs: latest.updatedAtMs + 1, ...(prior.next ? { next: { ...prior.next, tested: false } } : prior.status === 'testing' ? { tested: false } : {}) };
-        tx.set(ref, back);
-        return back;
-      });
-      return view(row, config, input.installationId, { test: 'PHONE_GONE' });
-    }
-  }
-  return view(changed.row, config, input.installationId);
+  return changed ? view(changed, config, input.installationId) : { ok: false, code: 'STATE_CHANGED' };
 }
 
 async function defaultLoadServices() {
