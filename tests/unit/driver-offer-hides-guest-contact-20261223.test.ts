@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 텔레그램·Firestore 모킹 스캐폴딩. */
 /**
  * 2026-12-23 검토 지적: 배차 요청 글은 활성 기사 모두가 받는데 메모째 실려 손님 전화번호·메신저·정확한 주소가 수락 전에 보였다.
- *   수락 전 글(자동·수동)에서는 빼고, 수락한 기사 한 명의 수락 글에서는 날짜·장소·연락처를 모두 보여 준다.
+ *   수락 전 글(자동·수동)에는 정해진 꼴의 운행 정보와 지역 이름만 남기고, 수락한 기사 한 명의 수락 글에서는 날짜·장소·연락처를 모두 보여 준다.
  * 합성 값만 쓴다.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -53,7 +53,7 @@ afterEach(() => { vi.unstubAllEnvs(); });
 describe('수락 전 메모', () => {
   it('바로 결제: 연락처와 주소만 빠지고 운행에 필요한 것은 남는다', () => {
     expect(memoForDriverOffer(MEMO)).toBe(
-      'Add-ons: child_seat | Terminal: T1 | Flight: ZZ001 | Flight arrives: 09:15 | Luggage: S1 L2 | Notes: two strollers',
+      'Add-ons: child_seat | Terminal: T1 | Flight: ZZ001 | Flight arrives: 09:15 | Luggage: S1 L2 | 손님 요청 글 있음 (수락하면 보입니다)',
     );
   });
 
@@ -69,7 +69,15 @@ describe('수락 전 메모', () => {
     expect(src).toContain('`Phone: ${phone}`');
     expect(src).toContain('`Messenger: ${messenger}`');
     expect(memoForDriverOffer('Tour: X | 2 pax | EN driver | Phone: +82 1000000000 | Pickup: Hotel | Messenger: LINE: fixture_id | Notes: late <b>'))
-      .toBe('Tour: X | 2 pax | EN driver | Pickup: Hotel | Notes: late <b>');
+      .toBe('2 pax | EN driver | 손님 요청 글 있음 (수락하면 보입니다)');
+  });
+
+  it('손님이 요청 글에 연락처를 적거나 조각을 흉내 내도 나가지 않는다', () => {
+    for (const memo of ['Notes: call +82 1000000000', 'Notes: room 12 | +82 1000000000', 'call me +82 1000000000', 'Flight: ZZ001 call +82 1000000000', 'Stay: Fixture Hotel', 'Change request: Fixture Hotel | Slot: s1 @ 09:00']) {
+      expect(memoForDriverOffer(memo), memo).not.toMatch(PRIVATE);
+    }
+    expect(memoForDriverOffer('Notes: ')).toBe('');
+    expect(memoForDriverOffer('✈ 터미널 T1 · 편명 ZZ001 · 수하물 3개(S1·M0·L2) | Notes: x')).toContain('✈ 터미널 T1 · 편명 ZZ001');
   });
 
   it('메모가 없으면 빈 글', () => {
@@ -78,6 +86,25 @@ describe('수락 전 메모', () => {
 });
 
 describe('배차 요청 글 두 곳', () => {
+  it.each([
+    ['L7 Fixture Myeongdong (137 Fixture-ro, Jung-gu, Seoul)', '서울 명동'],
+    ['픽스처호텔 (서울특별시 마포구 픽스처로 1)', '서울 마포구'],
+    ['ICN', '인천국제공항'],
+    ['Fixture Guesthouse', '지역 확인 필요'],
+  ])('타는 곳·내리는 곳은 지역 이름만: %s → %s', async (place, area) => {
+    const booking = { ...BOOKING, pickupLocation: place, dropoffLocation: place };
+    db = createFakeFirestore({ 'bookings/ORD1': booking, 'drivers/42': { name: '기사', active: true } });
+    await sendDispatchToDriver({ orderID: 'ORD1', booking, driverChatId: '42', driver: { name: '기사', active: true }, driverBotToken: 'tkn' });
+    await handleDispatchCommand('admin-token', { chatId: 1, args: ['ORD1', '42'] });
+    const texts = sentTexts('sendMessage');
+    expect(texts).toHaveLength(2);
+    for (const text of texts) {
+      expect(text).toContain(`픽업: ${area}`);
+      expect(text).toContain(`드롭오프: ${area}`);
+      expect(text).not.toMatch(/Fixture|픽스처/);
+    }
+  });
+
   it('자동 배차 글에 연락처와 주소가 없다', async () => {
     db = createFakeFirestore({ 'drivers/42': { name: '기사', active: true } });
     const r = await sendDispatchToDriver({ orderID: 'ORD1', booking: BOOKING, driverChatId: '42', driver: { name: '기사', active: true }, driverBotToken: 'tkn' });

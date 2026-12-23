@@ -87,6 +87,8 @@ const AREAS = [
 // 도시 이름 없이 적히는 여행지
 const SPOTS = [
   ['가평·남이섬', /남이섬|\bnami(?:\s+island|seom)?\b|南怡/i],
+  ['파주 DMZ', /\bDMZ\b|임진각|\bimjingak\b/i],
+  ['고양 킨텍스', /킨텍스|\bkintex\b/i],
   ['용인', /에버랜드|\beverland\b/i],
   ['속초', /설악산|\bseoraksan\b|\bmt\.?\s*seorak\b/i],
   ['평창', /용평|알펜시아|\byongpyong\b|\balpensia\b/i],

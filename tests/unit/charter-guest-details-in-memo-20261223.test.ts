@@ -9,7 +9,7 @@ import { memoDetails, memoHasCustomerRequest } from '../../api/_shared/booking-d
 import { bookingPickupTime, memoPickupTime } from '../../api/_shared/pickup-time.js';
 import { buildCharterCartItem } from '../../src/components/charter/charterCartItem';
 import { charterAirportDetails, charterAddressIsDropoff, charterGuestMemo } from '../../src/components/charter/charterGuestMemo';
-import { withoutGuestDetails } from '../../src/components/charter/charterSnapshotContent';
+import { charterDraft } from '../../src/components/charter/charterSnapshotContent';
 import { charterStep5Missing } from '../../src/components/charter/charterStep5Missing';
 import { INITIAL_WIZARD_STATE, type WizardState } from '../../src/components/charter/types';
 
@@ -86,14 +86,17 @@ describe('바로 결제 예약 메모', () => {
 });
 
 describe('WhatsApp 견적 글', () => {
-  // 이 글은 링크 주소에 실린다 — 손님이 보내지 않아도 누르는 순간 넘어가므로 정확한 주소·메신저·이메일은 넣지 않는다.
-  it('주소·메신저·이메일을 싣지 않고 산 선택 항목은 싣는다', () => {
+  // 이 글은 링크 주소에 실린다 — 손님이 보내지 않아도 누르는 순간 넘어가므로 손님이 적은 글은 넣지 않는다.
+  it('이름·전화·주소·편명·메모는 싣지 않고 산 선택 항목은 싣는다', () => {
     const page = readFileSync('src/pages/CharterNewPage.tsx', 'utf8');
     const start = page.indexOf('const waText');
-    const text = page.slice(start, page.indexOf('${state.notes}` : \'\')', start));
+    const text = page.slice(start, page.indexOf('const waUrl', start));
     expect(start).toBeGreaterThan(0);
     expect(text).toContain('charterAddOnMemo(state.options)');
-    expect(text).not.toMatch(/state\.(meetingPlace|customerMessenger|customerEmail)/);
+    expect(text).not.toMatch(/state\.(meetingPlace|customer\w*|notes|originCustom|originAddress|originName|destinationCustom|lodgingCustom)|flightNumber/);
+    // 직접 적은 출발지·목적지는 지역 이름만 꺼내는 함수를 거친다.
+    expect(text).toContain('quotePlace(charterPickupPlace(state), state.origin)');
+    expect(text).toContain('quotePlace(charterDropoffPlace(state), state.destinationKey)');
   });
 });
 
@@ -108,7 +111,7 @@ describe('장바구니 메모도 같은 조각', () => {
 
 describe('이어하기 저장본', () => {
   it('비행기 도착 시각도 남기지 않는다(같은 기기의 다음 손님에게 보인다)', () => {
-    const kept = JSON.stringify(withoutGuestDetails(AIRPORT));
+    const kept = JSON.stringify(charterDraft(AIRPORT, null, 5).state);
     expect(kept).not.toMatch(/09:15|ZZ001|Fixture|1000000000/);
     expect(kept).toContain('seoul-central');
   });

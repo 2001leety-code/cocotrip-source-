@@ -11,6 +11,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { CharterWizard } from '@/components/charter/CharterWizard';
 import { charterDraft } from '@/components/charter/charterSnapshotContent';
+import { sameFlight } from '@/lib/sameFlight';
 import { CharterIntroModal } from '@/components/CharterIntroModal';
 import { CharterSeoInfo } from '@/components/charter/CharterSeoInfo';
 import { ConcertVanSection } from '@/components/ConcertVanSection';
@@ -291,7 +292,7 @@ function PaymentPanel({
   const applyEdit = (v: string) => {
     if (!editing) return;
     if (editing.key === 'terminal') onPatchState({ airport: { ...(state.airport ?? {}), terminal: (v || undefined) as 'T1' | 'T2' | undefined } });
-    else if (editing.key === 'flightNumber') onPatchState({ airport: { ...(state.airport ?? {}), flightNumber: v }, ...(v !== (state.airport?.flightNumber || '') ? { flightArrivalTime: '' } : {}) });
+    else if (editing.key === 'flightNumber') onPatchState({ airport: { ...(state.airport ?? {}), flightNumber: v }, ...(sameFlight(v, state.airport?.flightNumber) ? {} : { flightArrivalTime: '' }) });
     else if (editing.key === 'pickupTime') {
       // 🔧 2026-07-18 재점검: 시간 수정 시 야간(night) 재파생 — Step5 와 동일 규칙. 이전엔 시간만
       // patch 돼 서버(pickupTime 기반 청구 override)와 표시(options.night)가 갈라져 09:00→19:00

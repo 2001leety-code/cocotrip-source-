@@ -60,6 +60,16 @@ describe('편명을 고치면 옛 도착 시각을 지운다', () => {
     expect(time().value).toBe('09:15');
   });
 
+  it('띄어쓰기만 고치면 같은 비행기라 그대로, 그 뒤에 다른 편명으로 바꾸면 비운다', () => {
+    render(form({ initialFlightNo: 'ZZ 001', initialArrivalTime: '09:15' }));
+    typeFlight('ZZ001');
+    expect(time().value).toBe('09:15');
+    typeFlight('ZZ-001');
+    expect(time().value).toBe('09:15');
+    typeFlight('ZZ002');
+    expect(time().value).toBe('');
+  });
+
   it('시각을 먼저 적고 편명을 처음 적으면 그대로, 그 뒤에 편명을 바꾸면 비운다', () => {
     render(form());
     fireEvent.change(time(), { target: { value: '09:15' } });

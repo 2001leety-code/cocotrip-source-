@@ -153,7 +153,7 @@ const FLIGHT = '[A-Z0-9]{2,3}[ -]?\\d{1,4}[A-Z]?';
 const OFFER_PARTS = [
   /^\d{1,3} pax$/, /^(EN|KO|JA|ZH)(\/[A-Z]{2})* driver$/, /^Vehicle: [a-z_ ]{1,30}$/i, /^(Date|Last day): \d{4}-\d{2}-\d{2}$/,
   /^Stay: (Seoul|at the destination|back to Seoul every day)$/, /^Terminal: T[12]$/, /^(Flight arrives|Time): \d{2}:\d{2}$/,
-  new RegExp(`^Flight: ${FLIGHT}( ?[/,&] ?${FLIGHT})*$`, 'i'), /^Luggage: S\d{1,2} M\d{1,2} L\d{1,2}$/,
+  new RegExp(`^Flight: ${FLIGHT}( ?[/,&] ?${FLIGHT})*$`, 'i'), /^Luggage:( [SML]\d{1,2})+$/,
   /^Add-ons: [a-z0-9_]+(, [a-z0-9_]+)*$/, /^Hanbok: \d{1,3} pax$/, /^Slot: [\w-]+ @ \d{2}:\d{2}$/,
   new RegExp(`^✈ (터미널 T[12]|편명 ${FLIGHT}|수하물 \\d{1,2}개\\(S\\d{1,2}·M\\d{1,2}·L\\d{1,2}\\))( · (편명 ${FLIGHT}|수하물 \\d{1,2}개\\(S\\d{1,2}·M\\d{1,2}·L\\d{1,2}\\)))*$`, 'i'),
 ];

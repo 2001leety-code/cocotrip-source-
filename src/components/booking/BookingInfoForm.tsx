@@ -10,6 +10,7 @@
 //   externalArrivalTime prop - 호출처(Step5DateOptions)가 /api/flight-status 조회 결과를 전달하면
 //     arrivalTime 입력에 자동 채움(HH:mm 형식). 사용자가 직접 수정 시 input 을 덮어쓰지 않음(isTouched guard).
 import { useEffect, useId, useLayoutEffect, useState } from 'react';
+import { sameFlight } from '@/lib/sameFlight';
 import { Link } from 'react-router-dom';
 import { DEFAULT_DIAL_BY_LANG, parsePhoneValue, normalizeNationalNumber, composePhoneValue, type DialLang } from '@/lib/country-dials';
 import { CountryDialPicker } from '@/components/booking/CountryDialPicker';
@@ -415,12 +416,12 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
   const [arrivalTimeTouched, setArrivalTimeTouched] = useState(
     () => !!props.initialArrivalTime && props.initialArrivalTime !== (props.externalArrivalTime || '').slice(0, 5),
   );
-  // 도착 시각이 어느 편명의 것인지. 편명을 다른 것으로 고치면 옛 비행기의 시각을 지운다(2026-12-23).
+  // 도착 시각이 어느 편명의 것인지. 편명을 다른 것으로 고치면 옛 비행기의 시각을 지운다(2026-12-23). 띄어쓰기만 고친 것은 같은 비행기다.
   //   편명보다 시각을 먼저 적은 손님의 값은 그대로 둔다(그때는 빈 글자).
   const [arrivalTimeFlight, setArrivalTimeFlight] = useState(f.arrivalTime ? f.flightNo.trim() : '');
   const settleFlightNo = () => {
     const flight = f.flightNo.trim();
-    if (f.arrivalTime && arrivalTimeFlight && arrivalTimeFlight !== flight) {
+    if (f.arrivalTime && arrivalTimeFlight && !sameFlight(arrivalTimeFlight, flight)) {
       set({ arrivalTime: '' });
       setArrivalTimeTouched(false);
       setArrivalTimeFlight('');
