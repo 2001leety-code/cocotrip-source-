@@ -10,14 +10,14 @@ import { BackToAdminHome } from '@/components/admin/BackToAdminHome';
 
 type Van = 'ok' | 'tight' | 'no' | 'unknown';
 interface Stop {
-  id: string; name: string; van: Van; added?: boolean; dated?: boolean; edited?: string[]; savedOn?: string; checkedOn?: string;
+  id: string; name: string; van: Van; added?: boolean; edited?: boolean; savedOn?: string; checkedOn?: string;
   tell?: string; parking?: string; vanWhy?: string; dropoff?: string; closed?: string; works?: string; limits?: string;
-  shut?: { from?: string; to?: string } | null; ask?: string[]; src?: string[]; aliases?: string[];
+  ask?: string[]; src?: string[]; aliases?: string[];
 }
 type TextKey = 'tell' | 'parking' | 'vanWhy' | 'dropoff' | 'closed' | 'works' | 'limits';
 
 const FIELDS: { key: TextKey; label: string; hint: string }[] = [
-  { key: 'tell', label: '기사님께 꼭 알릴 말', hint: '배차 글에 맨 먼저 보여요. 예: 주차장이 아주 좁아요. 내려만 주고 큰길에서 기다려 주세요' },
+  { key: 'tell', label: '기사님께 꼭 알릴 말', hint: '맨 먼저 보여요. 예: 주차장이 아주 좁아요. 내려만 주고 큰길에서 기다려 주세요' },
   { key: 'parking', label: '주차', hint: '어디에, 몇 대, 얼마' },
   { key: 'vanWhy', label: '큰 차', hint: '스타리아나 스프린터가 들어갈 때 조심할 것' },
   { key: 'dropoff', label: '내려 줄 곳', hint: '손님을 내리고 태우는 자리' },
@@ -33,10 +33,10 @@ const VAN: Record<Van, { label: string; cls: string }> = {
 };
 const input = 'w-full rounded-lg border border-gray-700 bg-[#0a0b14] p-3 text-base text-white placeholder:text-gray-500 focus:border-emerald-400 focus:outline-none';
 
-type Draft = Record<TextKey, string> & { van: Van; from: string; to: string; name: string; aliases: string };
+type Draft = Record<TextKey, string> & { van: Van; name: string; aliases: string };
 const draftOf = (s?: Stop): Draft => ({
   tell: s?.tell || '', parking: s?.parking || '', vanWhy: s?.vanWhy || '', dropoff: s?.dropoff || '', closed: s?.closed || '', works: s?.works || '', limits: s?.limits || '',
-  van: s?.van || 'unknown', from: s?.shut?.from || '', to: s?.shut?.to || '', name: s?.name || '', aliases: (s?.aliases || []).filter((a) => a !== s?.name).join(', '),
+  van: s?.van || 'unknown', name: s?.name || '', aliases: (s?.aliases || []).filter((a) => a !== s?.name).join(', '),
 });
 
 /** 목록에 보이는 한 줄: 배차 글에 맨 먼저 갈 말. */
@@ -44,15 +44,6 @@ const summaryOf = (s: Stop) => {
   const line = [s.tell, s.van === 'no' || s.van === 'tight' ? s.vanWhy : '', s.parking].find(Boolean);
   return line ? line : '주차 안내를 아직 못 찾았어요';
 };
-
-/** 바뀐 칸만 보낸다. 안 건드린 칸은 기본 표가 나중에 고쳐지면 따라간다. */
-function changes(before: Draft, now: Draft, isNew: boolean) {
-  const out: Record<string, unknown> = {};
-  for (const { key } of FIELDS) if (now[key].trim() !== before[key].trim()) out[key] = now[key];
-  if (now.van !== before.van || isNew) out.van = now.van;
-  if (now.from !== before.from || now.to !== before.to) out.shut = { from: now.from, to: now.to };
-  return out;
-}
 
 export default function AdminStopNotes() {
   const { user } = useAuth();
@@ -105,12 +96,14 @@ export default function AdminStopNotes() {
   };
   const save = () => {
     const isNew = openId === 'new';
-    const fields = changes(draftOf(openStop), draft, isNew);
-    if (isNew) { fields.name = draft.name; }
-    if (isNew || openStop?.added) { fields.name = draft.name; fields.aliases = draft.aliases.split(','); }
-    if (!Object.keys(fields).length) { setSaid({ ok: true, text: '바뀐 것이 없어요.' }); return; }
-    void post(isNew ? { create: true, fields } : { id: openId, fields }, '저장했어요. 다음 배차부터 이 말이 붙어요.');
+    // 보이는 칸을 모두 보낸다. 고친 곳은 이 글이 우리 글을 통째로 대신한다.
+    const { name, aliases, ...fields } = draft;
+    const own = isNew || openStop?.added ? { name, aliases: aliases.split(',') } : {};
+    const body = { ...fields, ...own };
+    void post(isNew ? { create: true, fields: body } : { id: openId, fields: body }, '저장했어요. 다음 배차부터 이 말이 붙어요.');
   };
+  // 큰 차 자리를 바꾸면 옛 까닭("못 들어감")이 남아 어긋나지 않게 그 칸을 비운다. 직접 적은 말이면 그대로 둔다.
+  const pickVan = (van: Van) => setDraft({ ...draft, van, vanWhy: van !== openStop?.van && draft.vanWhy === (openStop?.vanWhy || '') ? '' : draft.vanWhy });
   const reset = () => {
     if (!openStop) return;
     if (!window.confirm(openStop.added ? `${openStop.name}을(를) 목록에서 없앨까요?` : '적어 두신 말을 지우고 처음 안내로 되돌릴까요?')) return;
@@ -131,27 +124,16 @@ export default function AdminStopNotes() {
       )}
       {FIELDS.map(({ key, label, hint }) => (
         <label key={key} className="block text-sm font-medium text-gray-200">{label}
-          {openStop?.edited?.includes(key) && <span className="ml-2 text-xs font-normal text-emerald-300">직접 고침</span>}
           <textarea className={`${input} mt-1.5 resize-y`} rows={2} maxLength={300} placeholder={hint} value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
-          {key === 'closed' && openStop?.dated && <span className="mt-1 block text-xs font-normal text-gray-400">지금은 가는 날이 쉬는 날이면 알려 드려요. 여기를 고치시면 적으신 말만 붙어요.</span>}
         </label>
       ))}
       <fieldset>
         <legend className="mb-1.5 text-sm font-medium text-gray-200">큰 차 자리</legend>
         <div className="flex flex-wrap gap-2">
           {(Object.keys(VAN) as Van[]).map((v) => (
-            <button key={v} type="button" aria-pressed={draft.van === v} onClick={() => setDraft({ ...draft, van: v })}
+            <button key={v} type="button" aria-pressed={draft.van === v} onClick={() => pickVan(v)}
               className={`min-h-[44px] rounded-lg border px-3 text-sm ${draft.van === v ? VAN[v].cls : 'border-gray-700 text-gray-400'}`}>{VAN[v].label}</button>
           ))}
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend className="mb-1.5 text-sm font-medium text-gray-200">잠시 닫는 기간 <span className="text-xs font-normal text-gray-400">그 사이 날짜면 배차 창에서 알려 드려요</span></legend>
-        <div className="flex flex-wrap items-center gap-2">
-          <input type="date" aria-label="닫는 첫날" className={`${input} max-w-[180px]`} value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />
-          <span className="text-gray-400">부터</span>
-          <input type="date" aria-label="닫는 마지막 날" className={`${input} max-w-[180px]`} value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} />
-          <span className="text-gray-400">까지</span>
         </div>
       </fieldset>
       {!!openStop?.ask?.length && (
@@ -167,7 +149,7 @@ export default function AdminStopNotes() {
       )}
       {said && <p role="status" className={`rounded-lg border p-3 text-sm ${said.ok ? 'border-emerald-500/30 text-emerald-300' : 'border-red-500/30 text-red-300'}`}>{said.text}</p>}
       <div className="flex gap-2">
-        {(openStop?.added || !!openStop?.edited?.length) && (
+        {(openStop?.added || openStop?.edited) && (
           <button type="button" disabled={saving} onClick={reset} className="min-h-[48px] flex-1 rounded-lg bg-gray-800 font-medium text-white disabled:opacity-50">{openStop?.added ? '없애기' : '처음 안내로'}</button>
         )}
         <button type="button" disabled={saving} onClick={save} className="flex min-h-[48px] flex-[2] items-center justify-center gap-2 rounded-lg bg-emerald-500 font-bold text-black disabled:opacity-50">
@@ -182,7 +164,7 @@ export default function AdminStopNotes() {
       <div className="mx-auto max-w-2xl">
         <BackToAdminHome />
         <h1 className="mt-4 text-2xl font-bold">들르는 곳 안내</h1>
-        <p className="mt-1 text-sm text-gray-300">배차하면 기사님 글에 자동으로 붙어요. 직접 아시는 것을 적으면 그 말이 먼저 가요.</p>
+        <p className="mt-1 text-sm text-gray-300">배차를 수락한 기사님께 자동으로 가요. 고치시면 적으신 글이 그대로 가고, 수락하기 전 기사님들께는 안 보여요.</p>
         <div className="mt-4 flex gap-2">
           <label className="relative flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
@@ -204,7 +186,7 @@ export default function AdminStopNotes() {
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="font-bold">{s.name}</span>
                   <span className={`rounded-full border px-2 py-0.5 text-xs ${VAN[s.van].cls}`}>{VAN[s.van].label}</span>
-                  {!!s.edited?.length && <span className="text-xs text-emerald-300">직접 고침{s.savedOn ? ` ${s.savedOn.slice(5).replace('-', '/')}` : ''}</span>}
+                  {s.edited && <span className="text-xs text-emerald-300">직접 고침{s.savedOn ? ` ${s.savedOn.slice(5).replace('-', '/')}` : ''}</span>}
                 </span>
                 <span className="mt-1 block text-sm text-gray-300">{summaryOf(s)}</span>
               </button>

@@ -17,7 +17,7 @@ const AIRPORTS = [
   ['CJU', /제주\s*(?:국제)?\s*공항|\bjeju\s+(?:int\S*\s+)?airport\b|\bCJU\b|[済济]州.{0,4}(?:空港|机场)/i],
 ];
 // 공항 이름이 붙은 숙소("○○호텔 김포공항점")는 공항이 아니다 — 기사가 공항으로 가면 손님을 못 만난다.
-export const LODGING = /호텔|호스텔|모텔|스테이|게스트\s*하우스|레지던스|리조트|펜션|공항\s*점|\b(?:hotels?|hostel|motel|stay|inn|guest\s*house|residence|resort|suites?|hyatt|hilton|marriott|best western|ramada|novotel|ibis|sheraton)\b|ホテル|旅館|酒店|[饭飯]店/i;
+const LODGING = /호텔|호스텔|모텔|스테이|게스트\s*하우스|레지던스|리조트|펜션|공항\s*점|\b(?:hotels?|hostel|motel|stay|inn|guest\s*house|residence|resort|suites?|hyatt|hilton|marriott|best western|ramada|novotel|ibis|sheraton)\b|ホテル|旅館|酒店|[饭飯]店/i;
 const TERMINAL = /(?:제\s*)?([12])\s*(?:여객\s*)?터미널|\bT([12])\b|\bterminal\s*([12])\b/i;
 
 // 시·도와 자치구. 구 이름은 도시마다 겹쳐서(중구·서구) 도시를 안 뒤에만 읽는다.

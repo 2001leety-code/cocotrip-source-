@@ -23,7 +23,7 @@ import { dispatchRefusal, DISPATCH_REFUSAL_TEXT, DISPATCH_RETRY } from './_share
 import { notify } from './_shared/notify.js';
 import { escapeTelegram as esc } from './_shared/escape.js';
 import { acceptedBookingLines, DISPATCH_RETENTION_NOTICE, stopNoteMessages } from './_shared/dispatch-helpers.js';
-import { loadStopNotes, stopReport, withTimeout } from './_shared/stop-notes.js';
+import { bookingStops, loadStopNotes, withTimeout } from './_shared/stop-notes.js';
 import { concertVanDriverLines } from './_shared/concert-van.js';
 
 export const maxDuration = 10;
@@ -341,7 +341,7 @@ const NOTES_BUDGET_MS = 3000;
 async function sendStopNotes(botToken, p, db, booking) {
   try {
     const notes = await loadStopNotes(db);
-    for (const text of stopNoteMessages(stopReport(booking, notes))) {
+    for (const text of stopNoteMessages(bookingStops(booking, notes))) {
       await callBot(botToken, 'sendMessage', { chat_id: p.chatId, text, parse_mode: 'HTML', disable_web_page_preview: true });
     }
     return true;

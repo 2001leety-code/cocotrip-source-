@@ -530,7 +530,7 @@ export default function AdminCalendar() {
       if (json.partial) {
         setDispatchToast({ kind: 'error', message: `⚠ ${json.warning || '텔레그램 발송 실패 — 어드민 채널 확인'}` });
       } else {
-        const notice = json.data?.notice || ''; // 쉬는 곳이 있거나 안내를 못 붙였으면 읽을 수 있게 창을 열어 둔다
+        const notice = json.data?.notice || ''; // 안내를 못 붙였으면 읽을 수 있게 창을 열어 둔다
         setDispatchToast({ kind: 'success', message: `✓ 배차 완료 (기사봇 발송됨)${notice ? ` ${notice}` : ''}` });
         // 1.5초 후 모달 닫기
         if (!notice) setTimeout(() => closeDispatchModal(), 1500);
@@ -1058,7 +1058,7 @@ export default function AdminCalendar() {
                     />
                   </div>
 
-                  <DispatchStopNotes key={dispatchBooking.id} orderID={dispatchBooking.id} memo={dispatchForm.dispatchMemo} />
+                  <DispatchStopNotes key={dispatchBooking.id} orderID={dispatchBooking.id} />
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {/* 실제 종료 시간 */}

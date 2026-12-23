@@ -1,8 +1,8 @@
 /**
  * /api/admin-stop-notes — 들르는 곳 안내(주차·내려 줄 곳·쉬는 날)를 보고 고친다. 기사님 배차 글에 붙는 말이다.
  *   GET                         : 모든 곳(기본 표 + 운영자가 고친 말)
- *   GET ?orderID=…&memo=…       : 그 예약의 배차 글에 붙을 말과, 그날 쉬는 곳. memo = 아직 저장 안 한 배차 메모
- *   POST {id, fields}           : 고친 말 저장
+ *   GET ?orderID=…              : 그 예약의 수락한 기사님께 갈 말
+ *   POST {id, fields}           : 고친 말 저장. 그 곳의 글을 통째로 바꾼다
  *   POST {create: true, fields} : 새 장소(이름 필수)
  *   POST {id, reset: true}      : 고친 말을 지우고 기본 표로. 새로 넣은 장소면 그 장소를 없앤다
  * 기사님께 보내는 일은 하지 않는다. 관리자 인증 필수.
@@ -12,7 +12,7 @@ import { buildAdminJsonCors } from './_shared/cors.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import {
-  STOP_NOTES_COLLECTION, loadStopNotes, stopBriefLines, stopFullBlocks, stopNoteInput, stopReport,
+  STOP_NOTES_COLLECTION, bookingStops, loadStopNotes, stopFullBlocks, stopNoteInput,
 } from './_shared/stop-notes.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { STOP_NOTES } from './_shared/stop-notes-data.js';
@@ -37,19 +37,12 @@ export default async function handler(req, res) {
 
   try {
     if (req.method === 'GET') {
-      const { orderID, memo } = req.query || {};
+      const { orderID } = req.query || {};
       const notes = await loadStopNotes(db);
       if (!orderID) return send(200, { ok: true, stops: Object.values(notes) });
       const snap = await db.collection('bookings').doc(String(orderID)).get();
       if (!snap.exists) return send(404, { ok: false, error: '예약을 찾을 수 없어요.' });
-      const booking = snap.data();
-      const report = stopReport({ ...booking, ...(typeof memo === 'string' ? { dispatchMemo: memo } : {}) }, notes);
-      return send(200, {
-        ok: true,
-        brief: stopBriefLines(report),
-        full: stopFullBlocks(report),
-        closed: report.filter((s) => s.why).map(({ id, name, why }) => ({ id, name, why })),
-      });
+      return send(200, { ok: true, full: stopFullBlocks(bookingStops(snap.data(), notes)) });
     }
 
     let body = req.body;
@@ -65,7 +58,7 @@ export default async function handler(req, res) {
       if (error) return send(400, { ok: false, error });
       // 새 장소는 create 로만 만든다. 그사이 없앤 장소를 옛 화면에서 저장해 되살리지 않는다.
       if (create !== true && !STOP_NOTES[id] && !(await ref.get()).exists) return send(404, { ok: false, error: '없어진 장소예요. 화면을 새로고침해 주세요.' });
-      await ref.set({ ...value, savedOn: kstToday(), updatedAt: FieldValue.serverTimestamp(), updatedBy: auth.email || auth.uid || '' }, { merge: true });
+      await ref.set({ ...value, savedOn: kstToday(), updatedAt: FieldValue.serverTimestamp(), updatedBy: auth.email || auth.uid || '' });
     }
     const notes = await loadStopNotes(db);
     return send(200, { ok: true, id, stop: notes[id] || null });

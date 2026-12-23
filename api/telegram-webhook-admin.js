@@ -744,7 +744,7 @@ export async function handleDispatchCommand(botToken, p) {
     `기사 응답을 기다리는 중...`);
 }
 
-/** 배차를 보낸 뒤 덧붙이는 말(쉬는 곳, 안내 못 붙임). */
+/** 배차를 보낸 뒤 덧붙이는 말(안내를 못 붙인 때). */
 const noticeLine = (result) => (result.notice ? `${escapeHtmlLocal(result.notice)}\n\n` : '');
 
 // /broadcast_dispatch <orderID> — 활성 기사 전원에게 동시 배차 (first-to-accept wins)
@@ -2598,7 +2598,7 @@ export async function handleQuickBookCallback(botToken, p) {
     });
 
     if (result.ok) {
-      // 쉬는 곳 알림은 조용히 사라지면 안 된다. 먼저 새 글로 보내고, 그것이 안 가면 단추 응답 창에 띄운다.
+      // 이 알림은 조용히 사라지면 안 된다. 먼저 새 글로 보내고, 그것이 안 가면 단추 응답 창에 띄운다.
       const told = !result.notice || await sendBotMessage(botToken, p.chatId, `${noticeLine(result)}예약: <code>${escapeHtmlLocal(bookingId)}</code>`).then(() => true, () => false);
       await callBot(botToken, 'answerCallbackQuery', {
         callback_query_id: p.callbackId, ...(told ? { text: '✅ 배차 발송 완료' } : { text: `배차는 보냈어요.\n${result.notice}`.slice(0, 190), show_alert: true }),

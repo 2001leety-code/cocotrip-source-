@@ -18,30 +18,32 @@ beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal('fetch', fetchMock); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('배차 창', () => {
-  it('쉬는 곳을 보내기 전에 보여 준다', async () => {
-    fetchMock.mockResolvedValue(answer({ ok: true, full: ['1. 경복궁\n주차: 지상'], closed: [{ id: 'gyeongbokgung', name: '경복궁', why: '1/12(화) 쉬는 날' }] }));
-    render(<MemoryRouter><DispatchStopNotes orderID="ORD1" memo="" /></MemoryRouter>);
-    expect(await screen.findByRole('alert')).toHaveTextContent('경복궁: 1/12(화) 쉬는 날');
+  it('수락한 기사님께 갈 말을 보여 준다', async () => {
+    fetchMock.mockResolvedValue(answer({ ok: true, full: ['1. 경복궁\n주차: 지상'] }));
+    render(<MemoryRouter><DispatchStopNotes orderID="ORD1" /></MemoryRouter>);
+    expect(await screen.findByText(/1곳 보기/)).toBeInTheDocument();
+    expect(screen.getByText(/주차: 지상/)).toBeInTheDocument();
   });
   it('못 읽으면 그렇다고 말한다', async () => {
     fetchMock.mockResolvedValue(answer({ ok: false }, 500));
-    render(<MemoryRouter><DispatchStopNotes orderID="ORD1" memo="" /></MemoryRouter>);
+    render(<MemoryRouter><DispatchStopNotes orderID="ORD1" /></MemoryRouter>);
     expect(await screen.findByText(/못 읽었어요/)).toBeInTheDocument();
   });
 });
 
 describe('들르는 곳 안내 화면', () => {
-  const stop = { id: 'gyeongbokgung', name: '경복궁', van: 'ok', tell: '', parking: '지상', aliases: ['경복궁'], ask: ['지하 높이'], src: ['https://royal.khs.go.kr/a'], checkedOn: '2026-12-23' };
-  it('바꾼 칸만 저장한다', async () => {
+  const stop = { id: 'tower', name: 'N서울타워', van: 'no', tell: '', parking: '지상', vanWhy: '못 올라감', aliases: ['서울타워'], ask: ['지하 높이'], src: ['https://royal.khs.go.kr/a'], checkedOn: '2026-12-23' };
+  it('보이는 칸을 모두 저장하고, 큰 차 자리를 바꾸면 옛 까닭을 비운다', async () => {
     fetchMock.mockImplementation(async (_u: string, init?: RequestInit) => (init?.method === 'POST'
-      ? answer({ ok: true, id: stop.id, stop: { ...stop, tell: '동문으로', edited: ['tell'] } }) : answer({ ok: true, stops: [stop] })));
+      ? answer({ ok: true, id: stop.id, stop: { ...stop, tell: '동문으로', edited: true } }) : answer({ ok: true, stops: [stop] })));
     render(<MemoryRouter><AdminStopNotes /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole('button', { name: /경복궁/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /N서울타워/ }));
     expect(screen.getByText('지하 높이')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/기사님께 꼭 알릴 말/), { target: { value: '동문으로' } });
+    fireEvent.click(screen.getByRole('button', { name: '큰 차 됨' }));
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     expect(await screen.findByText(/저장했어요/)).toBeInTheDocument();
     const post = fetchMock.mock.calls.find((c) => c[1]?.method === 'POST')!;
-    expect(JSON.parse(post[1].body)).toEqual({ id: 'gyeongbokgung', fields: { tell: '동문으로' } });
+    expect(JSON.parse(post[1].body)).toEqual({ id: 'tower', fields: { tell: '동문으로', parking: '지상', vanWhy: '', dropoff: '', closed: '', works: '', limits: '', van: 'ok' } });
   });
 });
