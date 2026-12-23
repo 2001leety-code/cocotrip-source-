@@ -296,8 +296,9 @@ function onlyZone(place, zones) {
   const rest = words.filter((w) => !names([w], zone.words));
   const far = (p) => !p.regions.some((r) => zone.regions.includes(r));
   if (Object.values(zones).some((z) => z !== zone && hints(rest, z.words))) return null;
-  // alone = 이름 하나에만 값을 정한 곳. 같은 도라도 다른 아는 곳(에버랜드·용인·가평 …)이 같이 적히면 한 곳이 아니다.
-  if (KNOWN_PLACES.some((p) => (zone.alone || far(p)) && hints(rest, p.words))) return null;
+  // alone = 이름 하나에만 값을 정한 곳. 도 이름 말고 다른 말이 하나라도 더 있으면(다른 곳·모르는 곳) 값을 내지 않고 운영자가 정한다.
+  if (zone.alone && !rest.every((w) => /^경기도?$/.test(w))) return null;
+  if (KNOWN_PLACES.some((p) => far(p) && hints(rest, p.words))) return null;
   return regionsOf(words).every((r) => zone.regions.includes(r)) ? hits[0] : null;
 }
 
