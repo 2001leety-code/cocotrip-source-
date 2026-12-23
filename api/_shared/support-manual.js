@@ -75,8 +75,8 @@ export const SUPPORT_MANUAL = [
   // ── 공항 픽업 ──
   entry('AIR-1', 'airport', '어느 공항에서 되나요?', '인천, 김포, 부산(김해), 제주 공항에서 이용하실 수 있고, 편도입니다. 정해진 요금이 있는 경로도 있고, 추정가가 나오는 경로도 있습니다. 가격은 cocotripkr.com/charter 에 나옵니다.',
     'We serve Incheon, Gimpo, Busan (Gimhae) and Jeju airports. Transfers are one way. Some routes have a fixed price and others show an estimate; you see the price on cocotripkr.com/charter.', ['src/components/charter/CharterSeoInfo.tsx', 'api/_pricing_spec.json']),
-  entry('AIR-2', 'airport', '공항에서 기사를 어디서 만나나요?', '공항 픽업은 기사가 도착층 로비에서 기다립니다. 정확한 위치는 예약 후 담당자가 알려 드립니다.',
-    'For an airport pickup, your driver waits in the arrivals hall. Our team tells you the exact spot after booking.', ['src/components/charter/CharterSeoInfo.tsx']),
+  entry('AIR-2', 'airport', '공항에서 기사를 어디서 만나나요?', '공항 픽업은 기사가 도착층 로비의 정해진 출구에서 기다립니다. 인천공항 1터미널은 10번 출구, 2터미널은 6번 출구, 김포공항 국제선은 2번 출구입니다. 김포공항 국내선, 부산(김해)공항, 제주공항이나 이름 팻말 서비스를 추가하신 예약은 만나는 곳을 담당자가 알려 드립니다.',
+    'For an airport pickup, your driver waits in the arrivals hall at a fixed exit: Exit 10 at Incheon Terminal 1, Exit 6 at Incheon Terminal 2 and Exit 2 at the Gimpo international terminal. For the Gimpo domestic terminal, Busan (Gimhae) or Jeju airport, or a booking with the name board service, our team tells you where to meet.', ['src/components/charter/CharterSeoInfo.tsx', 'api/chat.js', '운영자 결정 2026-12-23']),
   entry('AIR-3', 'airport', '비행기가 늦으면요?', '공항 픽업은 편명을 알려 주시면 도착 시각을 확인합니다. 도착 후 약 90분까지 무료로 기다리고, 그 뒤에는 스타리아 기준 1시간에 {krw:extra_charges.overtime_per_hour}입니다.',
     'For an airport pickup, share your flight number and we check the arrival time. Waiting is free for up to about 90 minutes after arrival. After that it costs {krw:extra_charges.overtime_per_hour} per hour for a Staria van.', ['src/components/booking/BookingInfoForm.tsx', 'api/chat.js', '운영자 결정 2026-12-23']),
   entry('AIR-4', 'airport', '이름 팻말을 들고 있나요?', '공항 픽업에서 이름 팻말을 들고 마중하는 서비스는 {krw:extra_charges.airport_picket_service}이 추가됩니다. 세관을 나오시는 도착 출구에서 성함을 들고 기다립니다.',
@@ -110,6 +110,8 @@ export const SUPPORT_MANUAL = [
     'For a wheelchair, a pet or medical equipment, please tell us the type and the size, and our team will check whether it is possible.', ['운영자 결정 2026-12-23']),
   entry('CAR-7', 'vehicle', '차 안에서 먹거나 담배를 피워도 되나요?', '차 안에서 물과 뚜껑 있는 음료는 드셔도 됩니다. 음식은 들르는 곳에서 드시기 바라며, 차 안에서 담배는 피우실 수 없습니다.',
     'Water and drinks with a lid are fine in the vehicle. Please eat food at the stops. Smoking is not allowed in the vehicle.', ['운영자 결정 2026-12-23']),
+  entry('CAR-8', 'vehicle', '차 안에 WiFi와 충전기가 있나요?', '저희 차량에 휴대폰 충전기는 있고, WiFi는 없습니다.',
+    'Our vehicles have phone chargers but no WiFi.', ['운영자 결정 2026-12-23']),
 
   // ── 결제 ──
   entry('PAY-1', 'payment', '어떻게 결제하나요?', '저희 사이트에서 PayPal로 결제하시며, PayPal 화면에서 카드도 쓰실 수 있습니다. 카드 정보는 저희 서버에 저장되지 않습니다.',
@@ -190,9 +192,9 @@ export const MANUAL_HANDOFF = [
   'invoices, tax receipts and company documents',
   'accidents, illness, emergencies (use status=partial and pick INFO-6 when someone is hurt, ill or in danger), lost items, complaints, legal claims',
   'whether any food is halal, vegan or safe for an allergy',
-  'the exact airport exit number',
+  'an airport exit number or meeting spot that AIR-2 does not name',
   'whether a wheelchair, a pet, medical equipment or very large luggage is possible',
-  'WiFi and chargers in the vehicle',
+  'which plug or cable types the phone chargers in the vehicle have',
   'insurance cover',
   'hanbok rental price',
   'whether the Nami Island ferry ticket is included (do not use TOUR-2 for it)',

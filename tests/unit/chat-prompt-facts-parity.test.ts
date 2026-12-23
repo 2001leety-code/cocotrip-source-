@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pricingSpec from '../../src/data/pricing_spec.json';
 import { CONCERT_VAN_CUTOFF_HOURS } from '../../api/_shared/booking-cutoff.js';
+import { loadSupportManual } from '../../api/_shared/support-manual.js';
 
 const chatSrc = readFileSync(join(process.cwd(), 'api', 'chat.js'), 'utf8');
 
@@ -97,5 +98,36 @@ describe('chat SYSTEM_PROMPT — 정정된 정책/차량 문구 존재', () => {
 
   it('Staria 9 (9인승)이 안내된다', () => {
     expect(chatSrc).toContain('Staria 9');
+  });
+});
+
+// 2026-12-23 운영자 결정: 터미널마다 만나는 출구 하나, 차 안 WiFi 없음(휴대폰 충전기는 있음).
+describe('공항 만나는 출구와 차 안 WiFi — 채팅·매뉴얼·차터 화면이 같은 말을 한다', () => {
+  const read = (...path: string[]) => readFileSync(join(process.cwd(), ...path), 'utf8');
+  const screen = read('src', 'components', 'charter', 'CharterSeoInfo.tsx');
+  const manual = loadSupportManual();
+  const LANGS = ['en', 'ko', 'ja', 'zh'] as const;
+  // [인천 1터미널, 인천 2터미널, 김포 국제선]
+  const EXIT = { en: /Exit (\d+)/g, ko: /(\d+)번 출구/g, ja: /(\d+)番出口/g, zh: /(\d+)号出口/g };
+  const exits = (text: string, lang: typeof LANGS[number]) => [...text.matchAll(EXIT[lang])].map((m) => m[1]);
+
+  it('출구 번호는 10, 6, 2 이고 다른 곳은 번호 없이 담당자에게 넘긴다', () => {
+    const pickup = chatSrc.slice(chatSrc.indexOf('═══ AIRPORT PICKUP ═══'), chatSrc.indexOf('- 90 min free wait'));
+    expect(exits(pickup, 'en')).toEqual(['10', '6', '2']);
+    expect(pickup).toContain('Never give an exit number for these');
+    const entry = manual.find((item) => item.id === 'AIR-2');
+    for (const lang of LANGS) {
+      expect(exits(entry?.[lang] ?? '', lang), `manual ${lang}`).toEqual(['10', '6', '2']);
+      expect(exits(screen, lang), `charter screen ${lang}`).toEqual(['10', '6', '2']);
+    }
+  });
+
+  it('차에 WiFi 가 있다고 말하는 곳이 없다', () => {
+    expect(chatSrc).not.toMatch(/free wi-?fi/i);
+    expect(chatSrc).toContain('There is NO WiFi in the vehicles');
+    expect(manual.find((item) => item.id === 'CAR-8')?.en).toBe('Our vehicles have phone chargers but no WiFi.');
+    const files = ['src/pages/PlanDetailPage/components/ads/CharterBanner.tsx', 'src/components/charter/CharterSeoInfo.tsx', 'src/components/charter/vehicleInfo.ts', 'src/data/tours.ts', 'api/_send-email.js', 'api/_generate-voucher.js'];
+    for (const file of files) expect(read(file), file).not.toMatch(/wi-?fi|와이파이|无线网/i);
+    for (const lang of LANGS) expect(read('src', 'i18n', 'locales', `${lang}.json`), lang).not.toMatch(/"adCharter[^"]*": "[^"]*wi-?fi/i);
   });
 });

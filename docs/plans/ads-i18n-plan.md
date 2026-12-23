@@ -31,7 +31,7 @@ related-mistake-cat: 13 (i18n 폴백 영어 노출)
 |---|---|
 | Hotel | `adHotelTitle`, `adHotelSub`, `adAffiliateNote` (재사용) |
 | AirportPickup | `adPickupTitle`, `adPickupSub`, `adPickupCta` |
-| Charter | `adCharterTitle`, `adCharterSub`, `adCharterFeatEnglish`, `adCharterFeatDoor`, `adCharterFeatWifi`, `adCharterFeatLuggage`, `adCharterCtaInApp`, `adCharterCtaWa` |
+| Charter | `adCharterTitle`, `adCharterSub`, `adCharterFeatEnglish`, `adCharterFeatDoor`, `adCharterFeatLuggage`, `adCharterCtaInApp`, `adCharterCtaWa` |
 | CarRental | `adCarTitle`, `adCarSub`, `adAffiliateNote` (공유) |
 | Flight | `adFlightTitle`, `adFlightSub`, `adAffiliateNote` (공유) |
 

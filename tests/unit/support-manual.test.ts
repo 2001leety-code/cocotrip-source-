@@ -186,8 +186,8 @@ describe('the draft is built from manual sentences only', () => {
     }
   });
   it('says that the team checks the rest when only a part is answered or too many entries are picked', () => {
-    expect(draft('How much, and WiFi?', pick('partial', 'PRICE-DMZ')).text).toContain('Our team will check the rest');
-    expect(draft('How much, and WiFi?', pick('partial', 'PRICE-DMZ')).warnings).toEqual(['MANUAL_PARTIAL']);
+    expect(draft('How much, and insurance?', pick('partial', 'PRICE-DMZ')).text).toContain('Our team will check the rest');
+    expect(draft('How much, and insurance?', pick('partial', 'PRICE-DMZ')).warnings).toEqual(['MANUAL_PARTIAL']);
     const many = manual.slice(0, MANUAL_MAX_ENTRIES + 1).map(item => item.id).join(',');
     expect(draft('everything?', pick('answer', many)).warnings).toEqual(['MANUAL_PARTIAL']);
   });
