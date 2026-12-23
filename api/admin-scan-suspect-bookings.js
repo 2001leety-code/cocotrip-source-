@@ -41,7 +41,7 @@ import { productDisplayLabel, isCustomEstimateProduct } from './_shared/pricing.
 import { captureError } from './_shared/sentry.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
 import { classifyBookingNotificationState, wouldMailPastTrip } from './_shared/booking-notification-state.js';
-import { hasExplicitTestSignal } from './_shared/booking-test-flags.js';
+import { isKnownTestBooking } from './_shared/booking-test-flags.js';
 import { isStuckRetry, toMillis } from './_shared/adminAiOpsAggregate.js';
 import { PENDING_PROCESSOR_RETRIES_COLLECTION, recordReplayOutcome } from './_shared/booking-processor-trigger.js';
 
@@ -77,7 +77,7 @@ async function readStuckRetries(db, nowMs) {
         bookingStatus: b ? (b.status || null) : null,
         productLabel: b && b.productType ? productDisplayLabel(b.productType) : null,
         tourDate: b ? (b.tourDate || null) : null,
-        isTest: hasExplicitTestSignal(id, b),
+        isTest: isKnownTestBooking(id, b),
       };
     }));
   } catch (e) {
@@ -157,6 +157,7 @@ export default async function handler(req, res) {
     const reconciliation = [];
     const excluded = { complete: 0, pending: 0, test: 0 };
     docs.forEach(({ id, data: d }, idx) => {
+      if (isKnownTestBooking(id, d)) { excluded.test += 1; return; }
       const verdict = classifyBookingNotificationState(d, nowMs, id, retryDocs[idx]);
       const row = {
         state: verdict.state,

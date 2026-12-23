@@ -80,6 +80,14 @@ describe('AdminAnalytics — reference KRW from admin-sales exchangeRate', () =>
     expect(screen.queryByText(/ai.planner.full/)).toBeNull();
   });
 
+  it('a test payment is not counted', async () => {
+    docsHolder.docs.push({ tourDate: `${ym}-15`, productType: 'charter_dmz', amountUSD: 900, status: 'CONFIRMED', createdAt: { toMillis: () => Date.parse('2026-05-20T03:00:00Z') } });
+    fetchMock.mockResolvedValueOnce(reply({}));
+    renderAnalytics();
+    expect(await screen.findByText('$350.50')).toBeInTheDocument();
+    expect(screen.getByText('2건', { selector: 'p' })).toBeInTheDocument();
+  });
+
   it('rate arriving after the statistics → USD first, then the KRW reference (KPI re-computes)', async () => {
     let resolveRate!: (v: unknown) => void;
     fetchMock.mockReturnValueOnce(new Promise((r) => { resolveRate = r; }));

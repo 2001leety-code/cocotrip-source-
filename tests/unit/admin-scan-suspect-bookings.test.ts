@@ -114,6 +114,13 @@ describe('admin-scan-suspect-bookings — candidates', () => {
     expect(r.json.data.hint).not.toMatch(/정상 전송|No suspect/);
   });
 
+  // 운영자 확인(2026-12-24): 5~6월 예약은 모두 시험 결제 — 확인할 목록에도 정산 목록에도 올리지 않는다.
+  it('a booking made in the test period is left out of every list', async () => {
+    store['ORD-MAY'] = { ...unknownDoc, createdAt: '2026-05-20T03:00:00Z', requiresReconciliation: true };
+    const r = await call(scanHandler, 'GET');
+    expect(r.json.data).toMatchObject({ scanned: 1, candidatesCount: 0, excludedTest: 1, reconciliation: [] });
+  });
+
   it('a short scan without hitting the limit has no limit note', async () => {
     store['ORD-1'] = normal(1);
     const r = await call(scanHandler, 'GET');

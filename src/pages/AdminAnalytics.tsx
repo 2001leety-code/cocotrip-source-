@@ -4,6 +4,7 @@ import { BarChart3, TrendingUp, Users, Calendar, Map as MapIcon, ArrowUpRight, A
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
+import { isKnownTestBooking } from '../../api/_shared/booking-test-flags.js';
 import { CONCERT_VAN_NAMES } from '@/lib/concertVanAdmin';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
@@ -162,7 +163,7 @@ export default function AdminAnalytics() {
     ])
       .then((snaps) => {
         const byId = new Map<string, BookingDoc>();
-        snaps.forEach((snap) => snap.forEach((d) => { const b = d.data() as BookingDoc; byId.set(d.id, { ...b, productType: (b.productType || '').replace(/-/g, '_') }); }));
+        snaps.forEach((snap) => snap.forEach((d) => { const b = d.data() as BookingDoc; if (isKnownTestBooking(d.id, b)) return; byId.set(d.id, { ...b, productType: (b.productType || '').replace(/-/g, '_') }); }));
         setBookings([...byId.values()]);
         setLoading(false);
       })
@@ -319,7 +320,7 @@ export default function AdminAnalytics() {
                 ? `원화는 1달러 ${exchangeRate.toLocaleString('ko-KR')}원으로 바꾼 참고 금액입니다.`
                 : '환율을 받지 못해 달러 금액만 보여 줍니다.'}
             </p>
-            <p className="text-[13px] leading-5 text-slate-400">이용하는 날 기준입니다. 이용일이 없는 AI 플래너는 산 날로 셉니다. 매출 화면은 모두 산 날 기준이라 숫자가 다를 수 있습니다.</p>
+            <p className="text-[13px] leading-5 text-slate-400">이용하는 날 기준입니다. 이용일이 없는 AI 플래너는 산 날로 셉니다. 매출 화면은 모두 산 날 기준이라 숫자가 다를 수 있습니다. 시험 결제는 뺍니다.</p>
         </div>
 
         {isEmpty && (
