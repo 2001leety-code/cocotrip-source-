@@ -141,7 +141,7 @@ describe('수락 전', () => {
   it('날짜·시간·인원·지역과 기사님 금액만 보인다', async () => {
     const w = await setup();
     const { result } = await w.call('view', w.tokens[0], secret());
-    expect(result.summary).toEqual({ date: '2027-01-15', lastDay: '', time: '09:30', afterShow: false, pax: 4, from: '서울 명동', to: '평창' });
+    expect(result.summary).toEqual({ date: '2027-01-15', lastDay: '', time: '09:30', afterShow: false, ask: [], pax: 4, from: '서울 명동', to: '평창' });
     expect(Object.keys(result).sort()).toEqual(['driverName', 'msLeft', 'payKrw', 'seen', 'state', 'summary']);
     expect(result.payKrw).toBe(PAY);
     for (const word of [...PRIVATE_WORDS, ...GUEST_PRICE]) expect(JSON.stringify(result)).not.toContain(word);
@@ -443,14 +443,21 @@ describe('기사님께 가는 운행 정보', () => {
     const to = (patch: any) => offerSummary({ ...BOOKING, dropoffLocation: '', ...patch }).to;
     expect(to({ productType: 'airport_seoul_central', memo: 'Charter: ICN → seoul-central | 3 pax | Notes: After this we go Seoul → Busan by KTX' })).toContain('서울');
     expect(to({ productType: 'charter_dmz', memo: 'Charter: Hotel → DMZ | Notes: DMZ → Suwon' })).toContain('DMZ');
-    for (const productType of ['서울 → 인천공항 샌딩', '부산 → 서울 이동', '서울 공항 픽업']) expect(to({ productType, memo: '' })).toBe('');
-    expect(to({ productType: 'DMZ 프라이빗 투어', memo: '' })).toBe('파주 DMZ');
+    for (const productType of ['서울 → 인천공항 샌딩', '부산 → 서울 이동', '서울 공항 픽업', '서울 출발 강릉 당일 투어', '서울-속초 당일투어', '서울에서 전주 한옥마을']) expect(to({ productType, memo: '' })).toBe('');
+  });
+
+  it('왕복 여부와 콤보의 공항 픽업은 예약에 안 남아 수락 전부터 물어보게 한다', () => {
+    const ask = (productType: string) => offerSummary({ ...BOOKING, productType }).ask.join(' ');
+    expect(ask('charter_transfer')).toContain('왕복인지 편도인지');
+    expect(ask('combo_airport_seoul')).toContain('공항 픽업이 들어 있는');
+    expect(ask('charter_dmz')).toBe('');
   });
 
   it('플랜 화면의 차터는 주소를 안 적었으면 상품 이름을 타는 곳으로 보이지 않는다', () => {
     const card = (memo: string, pickupLocation: string) => ({ ...BOOKING, productType: 'charter_seoul_suburb', dropoffLocation: '', pickupLocation, memo: `Inline booking from plan p1 — x | Time: 09:00${memo} | Driver lang: EN` });
     const blank = card('', 'Seoul Suburb (Nami Island, etc.)');
     expect([offerSummary(blank).from, offerDetails(blank).pickup, offerDetails(blank).missing]).toEqual(['', '', ['타는 곳 주소']]);
+    expect(offerDetails(blank).notes).toEqual(['손님 언어: 영어']);
     expect(offerDetails(card(' | Pickup: Fake Hotel, 1 Fake-ro', 'Fake Hotel, 1 Fake-ro')).pickup).toBe('Fake Hotel, 1 Fake-ro');
   });
 

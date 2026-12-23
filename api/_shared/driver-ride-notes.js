@@ -33,6 +33,7 @@ const pick = (table, key) => (Object.prototype.hasOwnProperty.call(table, key) ?
 const RIDE_PARTS = [
   [/^Vehicle: ([a-z0-9_]{1,20})$/i, (v) => (pick(VEHICLES, v.toLowerCase()) ? `차: ${pick(VEHICLES, v.toLowerCase())}` : '')],
   [/^(EN|KO|JA|ZH) driver$/, (v) => `손님 언어: ${LANGS[v]}`],
+  [/^Driver lang: (EN|KO|JA|ZH)$/, (v) => `손님 언어: ${LANGS[v]}`],
   [/^Add-ons: ([a-z_, ]{1,200})$/, (v) => {
     const names = v.split(', ').map((id) => pick(ADD_ONS, id)).filter(Boolean);
     return names.length ? `추가: ${names.join(', ')}` : '';
@@ -79,11 +80,8 @@ export function tripArea(booking) {
   const cart = /^Charter: [^|]* → ([^|]+?)(?: \| |$)/.exec(String(booking.memo || ''));
   const area = cart ? dispatchArea(cart[1]) : '';
   if (area || isAirportRide(booking)) return area;
-  // 운영자가 달력에 적은 상품 이름("DMZ 프라이빗 투어")에서도 표의 지역 이름만 고른다
-  // 이동을 적은 이름("서울 → 인천공항 샌딩")은 어느 쪽이 가는 곳인지 몰라 읽지 않는다.
-  const name = rideProduct(booking) || productCode(booking);
-  if (/[→>~]|->|공항|이동|샌딩|픽업/.test(name)) return '';
-  const found = TRIP_AREAS.find(([re]) => re.test(name));
+  // 운영자가 달력에 적은 상품 이름("서울 출발 강릉 투어")은 어느 쪽이 가는 곳인지 몰라 읽지 않는다. 닫힌 상품 이름만 본다.
+  const found = TRIP_AREAS.find(([re]) => re.test(rideProduct(booking)));
   return found ? found[1] : '';
 }
 
@@ -118,7 +116,15 @@ export function rideView(booking) {
   if (!isAirportRide(booking)) return memoValue(booking, 'Pickup') ? booking : { ...booking, pickupLocation: '' };
   const terminal = airField(booking, 'terminal', 'Terminal');
   const from = /^T[12]$/.test(terminal) ? 'ICN' : /^GMP_/.test(terminal) ? 'GMP' : '';
-  return { ...booking, pickupLocation: from, dropoffLocation: booking.pickupLocation };
+  return { ...booking, pickupLocation: from, dropoffLocation: booking.pickupLocation, dropoffIsRegion: true };
+}
+
+/** 예약에 저장되지 않아 일의 크기를 잘못 알 수 있는 상품. 금액을 보고 정하기 전에 알려야 해서 수락 전에도 보인다. */
+export function rideAsk(booking) {
+  const code = productCode(booking);
+  if (code === 'charter_transfer') return ['왕복인지 편도인지 운영자에게 확인해 주세요.'];
+  if (/^combo(?:_|$)/.test(code)) return ['공항 픽업이 들어 있는 상품이에요. 처음 타는 곳을 운영자에게 확인해 주세요.'];
+  return [];
 }
 
 /** 비었거나 지역 이름·지역 코드뿐인 장소. 공항은 터미널로 따로 본다. */
@@ -126,7 +132,7 @@ function regionOnly(value) {
   const typed = typeof value === 'string' ? value.trim() : '';
   const area = dispatchArea(typed);
   if (/공항/.test(area)) return false;
-  return !typed || customerDropoffLabel(typed, 'ko') !== typed || area === typed || area.endsWith(` ${typed}`) || /^Seoul City Center/.test(typed);
+  return !typed || customerDropoffLabel(typed, 'ko') !== typed || area === typed || area.endsWith(` ${typed}`);
 }
 
 /** 기사님이 꼭 알아야 하는데 예약에 없는 것. 말없이 비우지 않고 운영자에게 묻게 한다. */
@@ -136,7 +142,7 @@ export function rideMissing(booking, { guest, phone, flight, fixedPlace }) {
   return [
     guest ? '' : '손님 이름', phone ? '' : '손님 전화번호',
     !fixedPlace && regionOnly(booking.pickupLocation) && !rideAddress(booking, 'pickup') ? '타는 곳 주소' : '',
-    !fixedPlace && (isAirportRide(booking) || productCode(booking) === 'charter_transfer') && regionOnly(booking.dropoffLocation) && !rideAddress(booking, 'dropoff') ? '내리는 곳 주소' : '',
+    !fixedPlace && (isAirportRide(booking) || productCode(booking) === 'charter_transfer') && (booking.dropoffIsRegion || regionOnly(booking.dropoffLocation)) && !rideAddress(booking, 'dropoff') ? '내리는 곳 주소' : '',
     air && icn && !/터미널/.test(flight + dispatchArea(booking.pickupLocation) + dispatchArea(booking.dropoffLocation)) ? '터미널' : '',
     air && /공항/.test(dispatchArea(booking.pickupLocation)) && !FLIGHT.test(airField(booking, 'flightNumber', 'Flight')) ? '편명' : '',
   ].filter(Boolean);
@@ -152,7 +158,7 @@ const memoValue = (booking, name) => {
   const part = String(booking.memo || '').split(' | ').find((p) => p.startsWith(`${name}: `));
   return part ? part.slice(name.length + 2).trim() : '';
 };
-export const rideGuest = (booking) => bookingGuestName(booking) || cleanContactName(memoValue(booking, 'Name'));
+export const rideGuest = (booking) => bookingGuestName(booking).replace(/^-+$/, '') || cleanContactName(memoValue(booking, 'Name'));
 /** 차터 바로 결제는 호텔 주소가 메모에만 있고 장소 칸은 지역 코드다. 장소 칸과 같은 정리를 거친 주소를 뒤에 붙인다. */
 export function rideAddress(booking, side) {
   const typed = memoValue(booking, side === 'pickup' ? 'Pickup address' : 'Drop-off address');

@@ -25,7 +25,7 @@ import { concertVanDriverLines, isConcertVanReturn } from './concert-van.js';
 import { customerDropoffLabel } from './place-labels.js';
 import { dispatchArea } from './dispatch-area.js';
 import { DRIVER_PAY_RECORDS, payText, validPayKrw } from './driver-pay.js';
-import { isMultiDay, rideAddress, rideFlight, rideGuest, rideMessenger, rideMissing, rideNotes, ridePhone, rideProduct, rideView, tripArea } from './driver-ride-notes.js';
+import { isMultiDay, rideAddress, rideAsk, rideFlight, rideGuest, rideMessenger, rideMissing, rideNotes, ridePhone, rideProduct, rideView, tripArea } from './driver-ride-notes.js';
 import { isCalendarDate, tourDateEndKstMs } from './calendar-date.js';
 
 export const DRIVER_OFFERS = 'driver_offers';
@@ -87,6 +87,7 @@ export function offerSummary(raw, extraDays = 0) {
     afterShow: back, // 공연 밴 귀가: 시각 대신 '공연이 끝난 뒤'
     pax: Number.isInteger(pax) && pax > 0 ? pax : 0,
     from: back && venue ? venue : dispatchArea(meeting ? MEETING_POINT.ko.place : booking.pickupLocation),
+    ask: rideAsk(booking),
     to: (!back && venue) || dispatchArea(booking.dropoffLocation) || tripArea(booking),
   };
 }

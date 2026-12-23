@@ -120,6 +120,7 @@ function summary(s,full){
   row(list,'시간',s.afterShow?'공연이 끝난 뒤':s.time?clock(s.time):'운영자에게 확인해 주세요');
   row(list,'인원',s.pax?s.pax+'명':'운영자에게 확인해 주세요');
   if(!full){row(list,'타는 지역',s.from||'운영자에게 확인해 주세요');row(list,'가는 지역',s.to||'운영자에게 확인해 주세요');}
+  s.ask.forEach(function(t){note(t);});
   card.appendChild(list);view.appendChild(card);return list;
 }
 function action(label,cls,what){
