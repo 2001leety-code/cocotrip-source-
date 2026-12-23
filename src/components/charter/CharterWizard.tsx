@@ -1,7 +1,7 @@
 // CharterWizard — 6단계 스테퍼.
 // 2026-05-07 정책 B: matrix miss → Geocoding 우선. Bus/VIP 차량은 가격 카드 대신 InquiryForm.
 // 2026-05-10 (B9-35 잔여): wizard 진행 자동 저장 + 24h 이내 재진입 시 ResumeWizardModal.
-import { lazy, useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { lazy, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { isOldConcertLink } from './charterQueryPrefill';
 import { charterDraft, hasCharterChoices, type CharterSnapshotValues } from './charterSnapshotContent';
 import { ChevronLeft, ChevronRight, Clock3, CreditCard, Loader2, MapPin, ShieldCheck, Sparkles } from 'lucide-react';
@@ -267,8 +267,12 @@ export function CharterWizard({ initialState, onComplete, returning = null, lang
   if (!started && (currentStep > 1 || hasCharterChoices(state, manualKm, startState))) setStarted(true);
 
   // Resume modal 이 떠 있는 동안은 저장하지 않는다 → 사용자가 '새로 시작' 누르기 전까지 원본 snapshot 유지.
-  const { step: draftStep, ...draftValues } = charterDraft(clearInvalidEndDate(state), manualKm, currentStep, stopsRemoved);
-  useWizardPersistence<CharterSnapshotValues>('charter', draftValues, draftStep, started && !resumeOpen);
+  //   고른 것이 그대로면 다시 저장하지 않는다 — 화면이 다시 그려질 때마다 저장하면 저장 시각이 밀려 24시간 보관이 늘어난다.
+  const draft = useMemo(() => {
+    const { step, ...values } = charterDraft(clearInvalidEndDate(state), manualKm, currentStep, stopsRemoved);
+    return { step, values };
+  }, [state, manualKm, currentStep, stopsRemoved]);
+  useWizardPersistence<CharterSnapshotValues>('charter', draft.values, draft.step, started && !resumeOpen);
 
   // Resume modal summary — origin → service → destination · pax 압축. snapshot 의 핵심만.
   // Not memoized: non-EN locales load after first render (useLanguage re-renders the page

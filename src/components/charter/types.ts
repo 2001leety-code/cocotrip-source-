@@ -93,7 +93,7 @@ export interface WizardState {
   airport?: {
     terminal?: 'T1' | 'T2';          // ICN 선택 시 필수
     flightNumber?: string;            // 편명 (예: KE085, OZ213)
-    terminalFrom?: string;            // 터미널을 조회가 골랐을 때 그 편명. 손님이 직접 골랐으면 없다. 다른 편명이 되면 터미널을 다시 고르게 한다.
+    terminalLookedUp?: boolean;       // 터미널을 조회가 골랐다. 손님이 직접 골랐으면 없다 → 조회가 바꾸거나 지우지 못한다 (flightLookup.ts)
     luggage?: {
       small?: number;                 // 기내 반입 (캐리어 S 또는 배낭)
       medium?: number;                // 24인치
@@ -106,6 +106,7 @@ export interface WizardState {
       gate?: string;
       origin?: string;                // 출발지 공항 (예: TAIPEI)
       status?: string;                // Arrived / Delayed 등
+      terminal?: 'T1' | 'T2' | '';    // 조회한 터미널. 모르면 ''
       lookedUp?: boolean;             // 조회 성공 여부
     };
   };

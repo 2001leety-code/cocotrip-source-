@@ -229,8 +229,11 @@ describe('Step 5 luggage hand-off (resume · clear · mixed)', () => {
 
 describe('ICN arrival lookup → quote and confirmed pickup', () => {
   it.each([
-    { returned: 'T1', selected: 'T2', expected: 'T1' },
-    { returned: 'T2', selected: 'T1', expected: 'T2' },
+    // Astra f30b57fe: 손님이 고른 터미널은 조회가 바꾸지 않는다. 다르면 알리기만 한다.
+    { returned: 'T1', selected: 'T2', expected: 'T2' },
+    { returned: 'T2', selected: 'T1', expected: 'T1' },
+    { returned: 'T1', selected: '', expected: 'T1' },
+    { returned: 'T2', selected: '', expected: 'T2' },
     { returned: '', selected: '', expected: '' },
     { returned: 'P99', selected: '', expected: '' },
     { returned: '', selected: 'T2', expected: 'T2' },
@@ -240,7 +243,7 @@ describe('ICN arrival lookup → quote and confirmed pickup', () => {
     { returned: 'T1-탑승동', selected: '', expected: '' },
     { returned: ' T2 ', selected: 'T1', expected: 'T1' },
     { returned: 't2', selected: '', expected: '' },
-  ])('response "$returned", manual "$selected" keeps the correct terminal "$expected"', async ({ returned, selected, expected }) => {
+  ])('response "$returned", manual "$selected" keeps the terminal "$expected"', async ({ returned, selected, expected }) => {
     const start: WizardState = {
       ...initialState, vehicle: 'staria_9', pickupTime: '00:05',
       airport: { flightNumber: 'KE123', luggage: { large: 2 } },
@@ -258,6 +261,8 @@ describe('ICN arrival lookup → quote and confirmed pickup', () => {
     for (const name of ['T1', 'T2']) {
       expect(screen.getByRole('button', { name }).getAttribute('aria-pressed')).toBe(String(name === expected));
     }
+    const differs = selected !== '' && (returned === 'T1' || returned === 'T2') && returned !== selected;
+    expect(screen.queryByTestId('charter-terminal-check')?.textContent || '').toBe(differs ? `The flight lookup shows ${returned}. Please check that your terminal is right.` : '');
     const state = { ...start, airport };
     const quote = calculateQuote(state);
     expect(quote?.mode).toBe('airport_transfer');
@@ -284,6 +289,42 @@ describe('ICN arrival lookup → quote and confirmed pickup', () => {
     await waitFor(() => expect(airportOf().arrival?.lookedUp).toBe(true));
     expect(airportOf().terminal).toBe('T2');
   });
+  it.each([['T1', 'T2'], ['T2', 'T2'], ['T2', 'T1']])('a late lookup answer (%s) never replaces, marks or clears the terminal picked meanwhile (%s)', async (answer, picked) => {
+    let finish!: (r: Response) => void;
+    vi.mocked(fetch).mockReturnValue(new Promise<Response>((resolve) => { finish = resolve; }));
+    render(<Harness start={{ ...initialState, airport: { flightNumber: 'KE123' } }} />);
+    fireEvent.click(screen.getByRole('button', { name: /look up arrival/i }));
+    fireEvent.click(screen.getByRole('button', { name: picked }));
+    await act(async () => { finish(Response.json({ ok: true, found: true, flight: { terminal: answer, scheduledTime: '13:20' } })); await new Promise((r) => { setTimeout(r, 0); }); });
+    expect(airportOf().arrival?.lookedUp).toBe(true);
+    expect(airportOf().terminal).toBe(picked);
+    // 결과를 옮겨 고르는 것도 손님의 단추로만
+    if (answer !== picked) {
+      fireEvent.click(screen.getByRole('button', { name: answer }));
+      expect(airportOf().terminal).toBe(answer);
+      expect(screen.queryByTestId('charter-terminal-check')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: picked }));
+    }
+    for (const typed of ['KE12', 'OZ521', 'KE123']) {
+      fireEvent.change(flightBox(), { target: { value: typed } });
+      expect(airportOf().terminal, typed).toBe(picked);
+    }
+    fireEvent.change(dateBox(), { target: { value: '2099-06-16' } });
+    expect(airportOf().terminal).toBe(picked);
+    expect(screen.queryByTestId('charter-terminal-check')).toBeNull();
+  });
+
+  it('a looked-up terminal goes and comes back with its lookup when the date changes', async () => {
+    vi.mocked(fetch).mockImplementation(async () => Response.json({ ok: true, found: true, flight: { terminal: 'T1', scheduledTime: '12:00' } }));
+    render(<Harness start={{ ...initialState, airport: { flightNumber: 'KE123' } }} />);
+    fireEvent.click(screen.getByRole('button', { name: /look up arrival/i }));
+    await waitFor(() => expect(airportOf().terminal).toBe('T1'));
+    fireEvent.change(dateBox(), { target: { value: '2099-06-16' } });
+    expect(airportOf().terminal).toBeUndefined();
+    fireEvent.change(dateBox(), { target: { value: '2099-06-15' } });
+    expect(airportOf().terminal).toBe('T1');
+  });
+
   it('keeps the looked-up arrival when the guest only respaces the same flight number', () => {
     render(<Harness start={{ ...initialState, airport: { ...initialState.airport, flightNumber: 'KE 123' } }} />);
     const typeFlight = (value: string) => fireEvent.change(screen.getByPlaceholderText(/KE5760|OZ521/i), { target: { value } });

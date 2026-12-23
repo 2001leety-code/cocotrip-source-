@@ -29,6 +29,7 @@ import { sameFlight } from '@/lib/sameFlight';
 import { BookingInfoForm, type BookingFormData } from '@/components/booking/BookingInfoForm';
 import type { GuardianConsent } from '@/lib/guardianConsent';
 import { charterAddressIsDropoff } from './charterGuestMemo';
+import { withArrival } from './flightLookup';
 import { charterStep5Missing, STEP5_FIELD_LABEL, STEP5_MISSING_TITLE } from './charterStep5Missing';
 import { resolveProductType } from './resolveProductType';
 import {
@@ -158,21 +159,15 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
   const apiLang = ({ ko: 'K', en: 'E', ja: 'J', zh: 'C' } as const)[language] || 'E';
   const arr = airport.arrival;
   // 마지막으로 조회한 비행기·날짜와 그 결과. 편명을 고치는 중간 글자(KE085 → KE0 → KE85)나 다른 날짜에서는 결과를 감추고, 같은 비행기·날짜로 돌아오면 되돌린다.
-  const lookedUp = useRef({ flight: airport.flightNumber, date: state.startDate, arrival: airport.arrival, terminal: airport.terminalFrom ? airport.terminal : undefined });
+  const lookedUp = useRef({ flight: airport.flightNumber, date: state.startDate, arrival: airport.arrival });
   const arrivalFor = (flight?: string, date?: string) =>
     ((date || '') === (lookedUp.current.date || '') && sameFlight(flight, lookedUp.current.flight) ? lookedUp.current.arrival : undefined);
-  /** 조회가 고른 터미널은 그 비행기의 것이다 → 다른 편명이면 비워 다시 고르게 하고, 같은 편명으로 돌아오면 되돌린다. 손님이 고른 터미널은 그대로 둔다. */
-  const terminalFor = (flight: string) => {
-    if (airport.terminalFrom && !sameFlight(flight, airport.terminalFrom)) return { terminal: undefined, terminalFrom: undefined };
-    const { terminal, flight: from } = lookedUp.current;
-    return !airport.terminal && terminal && sameFlight(flight, from) ? { terminal, terminalFrom: from } : {};
-  };
   const changeDate = (date: string) => {
     const arrival = arrivalFor(airport.flightNumber, date);
     setFlightErr('');
     patch({
       startDate: date,
-      ...(arrival !== airport.arrival ? { airport: { ...latestAirport.current, arrival } } : {}),
+      ...(arrival !== airport.arrival ? { airport: withArrival(latestAirport.current, arrival) } : {}),
       // 공항 픽업이 아닌 동안에는 아래 폼이 도착 시각을 다루지 않는다 → 조회가 채운 시각은 여기서도 결과와 함께 비운다.
       ...(airport.arrival && !arrival && state.flightArrivalTyped === false ? { flightArrivalTime: '', flightArrivalFor: '' } : {}),
     });
@@ -196,14 +191,10 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
         const arrival = {
           scheduledTime: f.scheduledTime, estimatedTime: f.estimatedTime,
           gate: f.gate, origin: f.origin, status: f.status, lookedUp: true,
+          terminal: f.terminal === 'T1' || f.terminal === 'T2' ? f.terminal as 'T1' | 'T2' : '' as const,
         };
-        const terminal = f.terminal === 'T1' || f.terminal === 'T2' ? f.terminal as 'T1' | 'T2' : undefined;
-        lookedUp.current = { flight: airport.flightNumber, date: state.startDate, arrival, terminal };
-        patchAirport({
-          // 조회 결과가 불명확하면 선택하지 않은 상태도 그대로 둔다.
-          ...(terminal ? { terminal, terminalFrom: airport.flightNumber } : {}),
-          arrival,
-        });
+        lookedUp.current = { flight: airport.flightNumber, date: state.startDate, arrival };
+        patch({ airport: withArrival(latestAirport.current, arrival) });
       } else if (j && (j.reason === 'beyond_window' || j.reason === 'past_date')) {
         // 조회창 밖 — 편명이 틀린 게 아니라 아직/이미 조회 불가. 직접 입력 안내.
         setFlightErr(i18n.flightLookupWindow);
@@ -255,6 +246,13 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
     ? { ko: '호텔 또는 내릴 주소', en: 'Hotel or drop-off address', ja: 'ホテルまたは降車先の住所', zh: '酒店或下车地址' }[langCode]
     : (language === 'ko' ? '픽업 장소' : language === 'ja' ? 'ピックアップ場所' : language === 'zh' ? '上车地点' : 'Pickup location');
 
+  const terminalNote = (t: string) => ({
+    ko: `항공편 조회에는 ${t}로 나옵니다. 고른 터미널이 맞는지 확인해 주세요.`,
+    en: `The flight lookup shows ${t}. Please check that your terminal is right.`,
+    ja: `便名検索では${t}と表示されています。選んだターミナルをご確認ください。`,
+    zh: `航班查询显示为${t}。请确认所选航站楼是否正确。`,
+  }[langCode]);
+
   const missing = charterStep5Missing(state, termsAgreed === true);
 
   // BookingInfoForm 입력값 → WizardState patch (가격 무영향 필드만 매핑).
@@ -295,8 +293,6 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
       const flightInputChanged = previous
         ? d.flightNo !== previous.flightNo
         : d.flightNo !== (airport.flightNumber || '');
-      // 2026-12-23: 적는 모양만 고친 것(KE 085 → KE085 → KE85)은 같은 비행기 — 조회한 도착정보를 지우지 않는다.
-      const flightChanged = flightInputChanged && !sameFlight(d.flightNo, airport.flightNumber);
       // 2026-12-15: 수량은 Counter 를 실제로 바꾼 emit 에서만 쓴다. 첫 emit 은 저장값(=initialLuggage seed)의
       //   복원이라 무해 — 레거시 부분 데이터({ large: 5 })도 그대로 둔다. 마지막 캐리어를 0 으로 내리면
       //   luggage 를 지워 차량 안내·결제 요약이 같은 0 을 본다(예전엔 0 이 무시돼 옛 수량이 남았다).
@@ -304,10 +300,9 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
         || d.lugMedium !== previous.lugMedium || d.lugLarge !== previous.lugLarge);
       if (flightInputChanged || luggageChanged) {
         next.airport = {
-          ...airport,
-          ...(flightInputChanged ? { flightNumber: d.flightNo, ...terminalFor(d.flightNo) } : {}),
           // 편명이 바뀌면 이전 조회결과 무효화 (사용자가 다시 조회하도록). #1012 동작과 동일.
-          ...(flightChanged ? { arrival: arrivalFor(d.flightNo, state.startDate) } : {}),
+          //   적는 모양만 고친 것(KE 085 → KE085 → KE85)은 같은 비행기라 그대로 둔다(arrivalFor).
+          ...(flightInputChanged ? withArrival({ ...airport, flightNumber: d.flightNo }, arrivalFor(d.flightNo, state.startDate)) : airport),
           ...(luggageChanged
             ? { luggage: lugTotal > 0 ? { small: d.lugSmall, medium: d.lugMedium, large: d.lugLarge } : undefined }
             : {}),
@@ -434,11 +429,17 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
             {(['T1', 'T2'] as const).map(t => (
               <button key={t} type="button"
                 aria-pressed={airport.terminal === t}
-                onClick={() => patchAirport({ terminal: t, terminalFrom: undefined })}
+                onClick={() => patchAirport({ terminal: t, terminalLookedUp: undefined })}
                 className={`py-3 rounded-xl text-sm font-bold border ${airport.terminal === t ? 'border-[#B668FC] bg-[#B668FC]/15 text-white' : 'border-white/10 bg-white/[0.03] text-white/60'}`}>
                 {t}
               </button>
             ))}
+          </div>
+          {/* 조회 결과가 손님이 고른 터미널과 다르면 바꾸지 않고 알리기만 한다. 바꾸려면 위 단추를 누르면 된다. */}
+          <div role="status">
+            {arr?.terminal && airport.terminal && arr.terminal !== airport.terminal && (
+              <p data-testid="charter-terminal-check" className="charter-funnel-note text-xs text-amber-300 mt-2">{terminalNote(arr.terminal)}</p>
+            )}
           </div>
         </div>
       )}

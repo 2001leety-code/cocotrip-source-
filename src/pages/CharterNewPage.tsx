@@ -17,6 +17,7 @@ import { CharterSeoInfo } from '@/components/charter/CharterSeoInfo';
 import { ConcertVanSection } from '@/components/ConcertVanSection';
 import { resolveProductType } from '@/components/charter/resolveProductType';
 import { dispatchArea } from '../../api/_shared/dispatch-area.js';
+import { withArrival } from '@/components/charter/flightLookup';
 import { buildCharterCartItem, charterDropoffPlace, charterPickupPlace } from '@/components/charter/charterCartItem';
 import { charterAirportDetails, charterGuestMemo } from '@/components/charter/charterGuestMemo';
 import { CartAddButton } from '@/components/CartButton';
@@ -297,14 +298,14 @@ function PaymentPanel({
   const [editing, setEditing] = useState<EditFieldSpec | null>(null);
   const applyEdit = (v: string) => {
     if (!editing) return;
-    if (editing.key === 'terminal') onPatchState({ airport: { ...(state.airport ?? {}), terminal: (v || undefined) as 'T1' | 'T2' | undefined, terminalFrom: undefined } });
+    if (editing.key === 'terminal') onPatchState({ airport: { ...(state.airport ?? {}), terminal: (v || undefined) as 'T1' | 'T2' | undefined, terminalLookedUp: undefined } });
     else if (editing.key === 'flightNumber' || editing.key === 'startDate') {
       // 조회 결과는 그 비행기·그 날짜의 것이다 → 바뀌면 결과와, 조회가 채운 시각을 비운다. 손님이 적은 시각은 남기고, 편명이 바뀌었으면 메모에 확인이 필요하다고 적힌다(arrivalNeedsCheck).
       const flight = editing.key === 'flightNumber';
       const stale = flight ? !sameFlight(v, state.airport?.flightNumber) : v !== state.startDate;
       onPatchState({
         ...(flight ? {} : { startDate: v }),
-        ...(flight || state.airport ? { airport: { ...(state.airport ?? {}), ...(flight ? { flightNumber: v } : {}), ...(stale ? { arrival: undefined } : {}), ...(flight && stale && state.airport?.terminalFrom ? { terminal: undefined, terminalFrom: undefined } : {}) } } : {}),
+        ...(flight || state.airport ? { airport: withArrival({ ...state.airport, ...(flight ? { flightNumber: v } : {}) }, stale ? undefined : state.airport?.arrival) } : {}),
         ...(stale && state.flightArrivalTyped === false ? { flightArrivalTime: '', flightArrivalFor: '' } : {}),
       });
     }

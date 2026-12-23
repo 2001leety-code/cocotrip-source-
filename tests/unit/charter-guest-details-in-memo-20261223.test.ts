@@ -82,6 +82,12 @@ describe('바로 결제 예약 메모', () => {
     for (const same of ['ZZ001', 'zz 1', undefined, '']) expect(memo(same)).toContain(' | Flight arrives: 09:15 | ');
   });
 
+  it('지도 링크만 붙인 주소는 빠졌다고 적는다', () => {
+    const memo = charterGuestMemo({ ...AIRPORT, meetingPlace: 'https://maps.example.test/abc' });
+    expect(memo).toContain('address: (map link only, ask the guest for the address)');
+    expect(memo).not.toContain('maps.example');
+  });
+
   it('여러 편을 적은 긴 편명도 가운데서 잘리지 않는다', () => {
     const flightNumber = Array.from({ length: 12 }, (_, i) => `ZZ${1000 + i}`).join(', ');
     expect(charterGuestMemo({ ...AIRPORT, airport: { flightNumber } })).toContain(` | Flight: ${flightNumber}`);
@@ -144,14 +150,18 @@ describe('저장본의 터미널', () => {
   it('손님이 고른 터미널은 남기고, 조회가 고른 터미널은 편명과 함께 뺀다', () => {
     const picked = { ...AIRPORT, airport: { flightNumber: 'ZZ001', terminal: 'T2' as const } };
     expect(charterDraft(picked, null, 5).state.airport?.terminal).toBe('T2');
-    expect(charterDraft({ ...picked, airport: { ...picked.airport, terminalFrom: 'ZZ001' } }, null, 5).state.airport?.terminal).toBeUndefined();
+    expect(charterDraft({ ...picked, airport: { ...picked.airport, terminalLookedUp: true } }, null, 5).state.airport?.terminal).toBeUndefined();
+    // 조회했지만 손님이 고른 것
+    expect(charterDraft({ ...picked, airport: { ...picked.airport, arrival: { lookedUp: true, terminal: 'T1' } } }, null, 5).state.airport?.terminal).toBe('T2');
+    // 누가 골랐는지 모르는 옛 저장본
+    expect(charterDraft({ ...picked, airport: { ...picked.airport, arrival: { lookedUp: true } } }, null, 5).state.airport?.terminal).toBeUndefined();
   });
 });
 
 describe('옛 저장본의 픽업 시각', () => {
   it('startTime 에만 있으면 결제 단추가 읽는 칸으로 옮기고, 둘 다 있으면 픽업 시각을 따른다', () => {
     const old = { ...AIRPORT, pickupTime: undefined, startTime: '19:30' };
-    expect(charterDraft(old, null, 5).state.pickupTime).toBe('19:30');
+    expect(charterDraft(old, null, 5).state).toMatchObject({ pickupTime: '19:30', options: { night: true } });
     expect(charterDraft({ ...old, pickupTime: '10:30' }, null, 5).state.pickupTime).toBe('10:30');
     expect(charterDraft(old, null, 5).state.startTime).toBeUndefined();
   });
