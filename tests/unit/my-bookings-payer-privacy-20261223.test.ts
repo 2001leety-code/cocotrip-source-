@@ -6,13 +6,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Doc = Record<string, unknown>;
-const state = vi.hoisted(() => ({ auth: {} as Record<string, unknown>, byUid: [] as Array<{ id: string; data: Record<string, unknown> }>, byUser: [] as Array<{ id: string; data: Record<string, unknown> }>, byPayer: [] as Array<{ id: string; data: Record<string, unknown> }> }));
+const state = vi.hoisted(() => ({ db: null as unknown, auth: {} as Record<string, unknown>, byUid: [] as Array<{ id: string; data: Record<string, unknown> }>, byUser: [] as Array<{ id: string; data: Record<string, unknown> }>, byPayer: [] as Array<{ id: string; data: Record<string, unknown> }> }));
 
 vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: async () => state.auth }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn() }));
 vi.mock('../../api/_shared/owned-cart-bookings.js', async (original) => ({ ...(await original() as object), loadOwnedCartBookings: async () => [] }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({
-  initAdminDb: () => ({
+  initAdminDb: () => state.db || ({
     collection: () => ({
       where: (field: string) => {
         const rows = field === 'userEmail' ? state.byUser : field === 'uid' ? state.byUid : state.byPayer;
@@ -28,6 +28,8 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({
 const { default: handler } = await import('../../api/my-bookings.js');
 const { emailLookupForms, isMemberBooking } = await import('../../api/_shared/booking-access.js');
 
+const { createFakeFirestore } = await import('../helpers/fake-firestore.js');
+
 const booking = (over: Doc = {}): Doc => ({
   bookingRef: 'CT-1', orderID: 'O-1', status: 'CONFIRMED', productType: 'charter_transfer', tourDate: '2099-01-15', payerEmail: 'b@example.com',
   userEmail: '', uid: null, pickupLocation: 'SECRET Hotel 123', dropoffLocation: 'SECRET House 9', airport: { flightNumber: 'KE085' }, ...over,
@@ -42,7 +44,7 @@ async function list() {
 }
 
 const VERIFIED = { ok: true, email: 'b@example.com', uid: 'uid-b', emailVerified: true };
-beforeEach(() => { state.auth = VERIFIED; state.byUser = []; state.byPayer = []; state.byUid = []; });
+beforeEach(() => { state.db = null; state.auth = VERIFIED; state.byUser = []; state.byPayer = []; state.byUid = []; });
 
 describe('GET /api/my-bookings — 결제자 메일만 같은 예약', () => {
   it.each<[string, Doc]>([
@@ -93,6 +95,28 @@ describe('GET /api/my-bookings — 회원 번호와 확인된 메일', () => {
   });
 });
 
+describe('PayPal 이 준 메일의 대문자 위치', () => {
+  const ask = async (email: string, payerEmail: string) => {
+    state.auth = { ...VERIFIED, email };
+    const near = `${email.slice(0, 3)}x-other@example.com`;
+    state.db = createFakeFirestore({ 'bookings/B1': booking({ payerEmail }), 'bookings/A1': booking({ payerEmail: near }) });
+    return (await list()).ids;
+  };
+  it.each([
+    ['johnsmith@gmail.com', 'JohnSmith@Gmail.com'],
+    ['johnsmith@gmail.com', 'jOHNsmith@gMAIL.com'],
+    ['john.smith99@gmail.com', 'JOHN.smith99@GMail.com'],
+    ['b2@example.com', 'B2@eXample.com'],
+  ])('%s 로 가입한 손님이 %s 로 결제한 예약을 찾고, 앞 글자만 같은 남의 예약은 안 보인다', async (email, stored) => {
+    expect(await ask(email, stored)).toEqual(['B1']);
+  });
+  it('메일이 확인 안 됐으면 못 찾는다', async () => {
+    state.auth = { ...VERIFIED, email: 'johnsmith@gmail.com', emailVerified: false };
+    state.db = createFakeFirestore({ 'bookings/B1': booking({ payerEmail: 'JohnSmith@Gmail.com' }) });
+    expect((await list()).ids).toEqual([]);
+  });
+});
+
 // 취소·변경 API(resolveBookingAccess)와 바우처도 같은 함수를 쓴다.
 describe('isMemberBooking / maySeeBooking', () => {
   const me = { email: 'b@example.com', uid: 'uid-b', emailVerified: true };
@@ -123,11 +147,10 @@ describe('isMemberBooking / maySeeBooking', () => {
     expect(isMemberBooking({ customerEmail: 'b@example.com' }, me)).toBe(false);
     expect(isMemberBooking({ customerEmail: 'B@example.com', bookerEmail: 'b@example.com ', payerEmail: 'b@example.com' }, me)).toBe(true);
   });
-  it('열리는 예약은 목록 조회가 찾는 글자와 같은 기준이다 — 목록에 없는데 열리는 예약은 없다', () => {
-    const forms = emailLookupForms(me.email);
-    for (const stored of ['b@example.com', 'B@Example.com', ' B@EXAMPLE.COM ', 'b@eXample.com']) {
-      expect(isMemberBooking({ payerEmail: stored }, me)).toBe(forms.includes(stored));
-      expect(isMemberBooking({ userEmail: stored }, me)).toBe(forms.includes(stored));
+  it('대문자 위치가 달라도 본인이다', () => {
+    for (const stored of ['b@example.com', 'B@Example.com', ' B@EXAMPLE.COM ', 'b@eXample.Com']) {
+      expect(isMemberBooking({ payerEmail: stored }, me)).toBe(true);
+      expect(isMemberBooking({ userEmail: stored }, me)).toBe(true);
     }
   });
   it('결제자 메일만 같은 장바구니 자식·빈 값으로는 열리지 않는다', () => {

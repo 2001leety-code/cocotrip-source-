@@ -19,7 +19,7 @@ import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isNoRideBooking } from './_shared/booking-details.js';
 import { refundStartTime } from './_shared/refund-start-time.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
-import { emailLookupForms, isMemberBooking } from './_shared/booking-access.js';
+import { emailLookupForms, emailPrefixes, isMemberBooking } from './_shared/booking-access.js';
 import { kstDatePlusDays } from './_shared/calendar-date.js';
 import { canMoveSeat, orderSlotBindingState, seatDayRef, withConfirmedSeat } from './_shared/slot-capacity.js';
 import { seatlessTourRef, withTourSeats } from './_shared/tour-closure.js';
@@ -41,6 +41,20 @@ function getDb() {
   const db = initAdminDb('my-bookings');
   if (!db) throw new Error('Firestore unavailable — check FIREBASE_* env vars');
   return db;
+}
+
+/** PayPal 이 준 메일은 대문자가 아무 데나 있을 수 있다(JohnSmith@…). 못 읽어도 나머지 목록은 뜬다. */
+async function loadPayerAnyCase(db, auth) {
+  if (auth.emailVerified !== true) return []; // 결제자 메일로 열리는 예약은 확인된 메일만
+  try {
+    const snaps = await Promise.all(emailPrefixes(auth.email).map((p) => (
+      db.collection('bookings').where('payerEmail', '>=', p).where('payerEmail', '<', `${p}\uf8ff`).limit(100).get()
+    )));
+    return snaps.flatMap((s) => s.docs);
+  } catch (e) {
+    console.warn('[my-bookings] any-case payer lookup failed (non-fatal):', e && e.message);
+    return [];
+  }
 }
 
 export default async function handler(req, res) {
@@ -78,13 +92,14 @@ export default async function handler(req, res) {
     // 전화로 가입해 다른 메일의 PayPal 로 결제한 회원은 두 메일 조회 어디에도 안 걸린다 → 회원 번호로도 찾는다.
     // 🔴 2026-12-23: 어느 조회로 찾았든 isMemberBooking 을 지난 것만 보인다(다른 회원의 픽업 주소·항공편이 결제자에게 보였다).
     const emailForms = emailLookupForms(userEmail);
-    const [snapByEmail, snapByPayer, snapByUid] = await Promise.all([
+    const [snapByEmail, snapByPayer, snapByUid, payerAnyCase] = await Promise.all([
       db.collection('bookings').where('userEmail', 'in', emailForms).orderBy('createdAt', 'desc').limit(50).get(),
       db.collection('bookings').where('payerEmail', 'in', emailForms).limit(50).get(),
       auth.uid ? db.collection('bookings').where('uid', '==', auth.uid).limit(50).get() : { docs: [] },
+      loadPayerAnyCase(db, auth),
     ]);
     const _byId = new Map();
-    for (const d of [...snapByEmail.docs, ...snapByPayer.docs, ...snapByUid.docs]) {
+    for (const d of [...snapByEmail.docs, ...snapByPayer.docs, ...payerAnyCase, ...snapByUid.docs]) {
       if (!_byId.has(d.id) && isMemberBooking(d.data(), auth)) _byId.set(d.id, d);
     }
     // 2026-12-16: cart 자식은 이메일 경로로 따로 들어오지 못한다 — 아래 ownerUid 경로로만 읽기 전용 표시.
