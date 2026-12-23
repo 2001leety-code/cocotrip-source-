@@ -175,7 +175,7 @@ const OPEN_MEAL = Object.freeze({ ko: '식사 (장소 미정)', en: 'Meal (place
 export function hiddenEatingPlace(stop, language = 'en', { publicCopy = false } = {}) {
   const text = publicCopy ? { name: OPEN_MEAL[language] || OPEN_MEAL.en, tip: '' } : HIDDEN_PLACE[language] || HIDDEN_PLACE.en;
   /** @type {any} */
-  const out = { _unconfirmed_food: true, name: text.name, display_name: text.name };
+  const out = { _no_place: true, name: text.name, display_name: text.name };
   if (text.tip) out.tip = text.tip;
   for (const field of ['order', 'start_time', 'end_time', 'stay_min', 'category']) if (stop[field] !== undefined) out[field] = stop[field];
   return out;
@@ -183,17 +183,18 @@ export function hiddenEatingPlace(stop, language = 'en', { publicCopy = false } 
 
 // ── 이동 안내 ────────────────────────────────────────────────────────────────
 // 길 안내에도 식당이 남는다: 숨긴 곳을 오가는 길, 지우거나 바꾼 식당에서 출발하는 옛 길, 모델이 쓴 안내문.
-//   길마다 출발·도착 이름이 지금 일정과 같은지 보고, 다르면 그 길을 통째로 뺀다. 한 번 본 길에는 표시(_leg_checked)를 남긴다
-//   (번역한 뒤 다시 거치면 이름이 다른 언어라 같은 곳도 달라 보인다).
+//   길마다 출발·도착 이름이 지금 일정과 같은지 보고, 다르면 그 길을 통째로 뺀다.
 const namesOf = (stop) => [stop?.name, stop?.display_name, stop?.name_ko, stop?.name_en].filter(Boolean);
+const isStay = (stop) => /^(?:lodging|hotel|accommodation)$/i.test(String(stop?.category || ''));
 const OWN_STEPS = /^(?:이동 거리|Distance|移動距離|移动距离): /; // RouteAgent 가 좌표로 만든 거리·시간·택시 안내
 
 /** @param {any} leg @param {{from?: any, to?: any}} ends 장소 칸(숙소·역이면 비운다) @returns {any} 보여 줄 길, 뺄 길이면 undefined */
 function legForGuest(leg, { from, to }) {
-  if (!leg || typeof leg !== 'object' || leg._leg_checked === true) return leg;
-  const moved = (label, stop) => Boolean(stop && label && !namesOf(stop).includes(label));
+  if (!leg || typeof leg !== 'object') return undefined;
+  // 숙소는 이름을 견주지 않는다 — 서버가 나중에 넣은 숙소 칸은 길에 적힌 이름과 다르게 적힌다("명동" / "명동 지역 숙소").
+  const moved = (label, stop) => Boolean(stop && label && !isStay(stop) && !namesOf(stop).includes(label));
   if (leg._stale === true || moved(leg.from_label, from) || moved(leg.to_label, to)) return undefined;
-  const out = { ...leg, _leg_checked: true };
+  const out = { ...leg };
   if (!['odsay', 'cache'].includes(out.source) && out._bookend_fallback !== true) {
     for (const field of ['instruction', 'instruction_en', 'from_label', 'to_label']) delete out[field];
     if (!OWN_STEPS.test(String(out.step_by_step?.[0] || ''))) delete out.step_by_step;
@@ -203,23 +204,22 @@ function legForGuest(leg, { from, to }) {
   return out;
 }
 
-const sameLeg = (a, b) => Boolean(a && b) && ['method', 'est_min', 'est_fare_krw', 'source'].every((field) => a[field] === b[field]);
+const sameLeg = (a, b) => Boolean(a && b) && ['method', 'est_min', 'est_fare_krw', 'source', 'step_by_step'].every((field) => JSON.stringify(a[field]) === JSON.stringify(b[field]));
 
 /** @param {any} day 보여 줄 날(바꿔도 되는 복사본, stops 는 이미 거른 것) */
 function withCheckedRoutes(day) {
   const { stops } = day;
-  const hidden = (stop) => stop?._unconfirmed_food === true;
+  const hidden = (stop) => stop?._no_place === true;
   const set = (target, field, leg) => { if (leg) target[field] = leg; else delete target[field]; };
-  const first = stops[0];
-  const last = stops[stops.length - 1];
+  const first = stops[isStay(stops[0]) ? 1 : 0]; // 하루가 숙소 칸으로 시작하면 첫 길은 그다음 칸에 적혀 있다
+  const last = stops.filter((stop) => !isStay(stop)).pop(); // 숙소로 돌아가는 길은 마지막 장소에서 출발한다
   // 숙소 → 첫 장소 길은 첫 칸에도 똑같이 적힌다. 첫 칸을 지우거나 옮기면 하루의 길에는 표시가 남지 않는다 → 두 길이 같을 때만 믿는다.
   const toFirst = day.lodging_to_first;
-  const checkedFirst = toFirst?._leg_checked === true;
-  const firstOk = !hidden(first) && first?._stale_transit !== true && (checkedFirst || sameLeg(toFirst, first?.transit_from_prev));
+  const firstOk = !hidden(first) && first?._stale_transit !== true && sameLeg(toFirst, first?.transit_from_prev);
   set(day, 'lodging_to_first', firstOk ? legForGuest(toFirst, { to: first }) : undefined);
   // 마지막 장소 → 숙소 길에는 늘 출발한 곳의 이름이 있다. 이름이 없거나 다르면 지운 곳에서 출발하는 길이다.
   const toStay = day.last_to_lodging;
-  set(day, 'last_to_lodging', !hidden(last) && (toStay?._leg_checked === true || toStay?.from_label) ? legForGuest(toStay, { from: last }) : undefined);
+  set(day, 'last_to_lodging', !hidden(last) && toStay?.from_label ? legForGuest(toStay, { from: last }) : undefined);
   day.stops = stops.map((stop, index) => {
     if (!stop || typeof stop !== 'object') return stop;
     const next = { ...stop };
@@ -278,7 +278,7 @@ export function stopForDiets(stop, diets, language = 'en', { publicCopy = false 
   if (!stop || typeof stop !== 'object' || !hasSafetyDiet(diets)) return stop;
   /** @type {any} */
   const out = { ...stop };
-  if (out._unconfirmed_food) return hiddenEatingPlace(out, language, { publicCopy });
+  if (out._no_place) return hiddenEatingPlace(out, language, { publicCopy });
   // _userAdded = 손님이 일정 편집에서 직접 적은 곳(plan-edit-operation) — 손님이 고른 곳이라 그대로 둔다.
   if (EATING_PLACES.includes(String(out.category || '').toLowerCase()) && out._userAdded !== true
     && !eatingPlaceConfirmed(out, Array.isArray(diets) ? diets : [])) return hiddenEatingPlace(out, language, { publicCopy });
@@ -297,6 +297,7 @@ export function stopForDiets(stop, diets, language = 'en', { publicCopy = false 
     if (!own && out.local_tag && !PLAIN_TAGS.includes(out.local_tag)) delete out.local_tag;
     return out;
   }
+  if (out.local_tag && !PLAIN_TAGS.includes(out.local_tag)) delete out.local_tag;
   const written = [out.tip, out.tip_en].filter((v) => typeof v === 'string').join(' ');
   let statuses = evidenceStatusesInText(written);
   // 팁에 등급 문구가 없으면 칸에 적힌 등급으로 — "인증 아님"이라고 알리는 두 등급만(옛 일정의 인증 등급은 모델이 적었을 수 있다).
@@ -402,7 +403,15 @@ export function itineraryForGuest(plan, language = 'en', { publicCopy = false } 
   const itinerary = plan?.itinerary;
   const diets = savedPlanDiets(plan?.input);
   if (!itinerary || typeof itinerary !== 'object' || !hasSafetyDiet(diets)) return itinerary;
-  const out = { ...itinerary };
+  // 이미 거른 일정(번역본 포함)은 다시 거르지 않는다 — 번역한 글은 서버 문구와 달라 보여 또 빠진다. 정해진 문구만 지금 언어로 바꾼다.
+  //   이 표시는 화면에서만 생기고 저장 문서에는 없다(모델 응답 틀에도 없다).
+  const relabeled = (day) => (Array.isArray(day?.stops)
+    ? { ...day, stops: day.stops.map((stop) => (stop?._no_place ? hiddenEatingPlace(stop, language, { publicCopy }) : stop)) } : day);
+  if (itinerary._diet_checked === true) {
+    return { ...itinerary, ...(itinerary.tour_title ? { tour_title: tripTitleForGuest(plan, language) } : {}),
+      ...(Array.isArray(itinerary.days) ? { days: itinerary.days.map(relabeled) } : {}) };
+  }
+  const out = { ...itinerary, _diet_checked: true };
   // 제목도 모델이 쓴 글이다("Seoul, Try Hanwoo for dinner"). 낱말로 고르지 않고 정해진 제목과 날짜·도시만 보인다.
   if (out.tour_title) out.tour_title = tripTitleForGuest(plan, language);
   if (out.departure_guide && typeof out.departure_guide === 'object') {
@@ -419,7 +428,8 @@ export function itineraryForGuest(plan, language = 'en', { publicCopy = false } 
   if (Array.isArray(out.days)) {
     out.days = out.days.map((day) => {
       if (!day || typeof day !== 'object') return day;
-      const shown = { ...day };
+      if (day._diet_checked === true) return relabeled(day);
+      const shown = { ...day, _diet_checked: true };
       delete shown.theme;
       delete shown.tweak_notes;
       if (day.intercity_transit?.instruction) {

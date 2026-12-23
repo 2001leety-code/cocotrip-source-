@@ -5,7 +5,7 @@
 import { departureBreakfastNote, hasBreakfastNote, stripBreakfastNoteText } from './departureBreakfastNote.js';
 import { departureMealNote, hasDepartureMealNote, stripDepartureMealNoteText } from './departureMealNote.js';
 import { arrivalRestNote, hasArrivalRestNote, stripArrivalRestText } from './arrivalRestNote.js';
-import { hasSafetyDiet, hiddenEatingPlace, itineraryForGuest, savedPlanDiets } from '../../api/_shared/diet-dishes.js';
+import { hasSafetyDiet, hiddenEatingPlace, itineraryForGuest, plainTripTitle, savedPlanDiets } from '../../api/_shared/diet-dishes.js';
 import { revisitNote, stripRevisitNote } from './revisitNote.js';
 import { strictHHMMToMin, REST_DAY_LATE_ARRIVAL_MIN } from './arrivalRestRules.js';
 
@@ -64,7 +64,7 @@ const stopSchema = {
   reservation_required: B, reservation_note: S, reservation_url: S, reservation_phone: S,
   accessibility_note: S, tip: S, tip_en: S, description: S, local_tag: S,
   // dietary_tags·dietary_evidence 는 싣지 않는다 — 식당마다 붙은 vegan·halal 표시만으로 손님의 식이가 드러난다.
-  verified: B, _unconfirmed_food: B,
+  verified: B, _no_place: B,
   revisit: B, // 2026-10-24 검증 식당 재방문 정책 — 안내 문구(revisit_note)는 projectStop 이 보는 사람 언어로
 };
 const restaurantSchema = {
@@ -192,7 +192,7 @@ function projectStop(stop, privateEndpoint, language, terms) {
     if (notes.length) result.tip = notes.join(' ');
     return result;
   }
-  const result = project(stop._unconfirmed_food === true ? hiddenEatingPlace(stop, language, { publicCopy: true }) : stop, stopSchema, terms);
+  const result = project(stop._no_place === true ? hiddenEatingPlace(stop, language, { publicCopy: true }) : stop, stopSchema, terms);
   // 2026-10-24 재방문 안내: 저장 언어 문장을 떼고 보는 사람 언어 고정 문장으로(언어 전환 재투영에도 1회·정확한 언어).
   if (typeof result.tip === 'string') result.tip = stripRevisitNote(result.tip, stop.revisit_note);
   if (stop.revisit === true && stop.category === 'food') {
@@ -272,6 +272,8 @@ export function projectPublicPlan(plan, options = {}) {
       result.input.arrival_rest_day = true;
     }
   }
+  const dietGuest = hasSafetyDiet(savedPlanDiets((options.privateSource || source).input));
+  if (dietGuest) for (const key of ['title', 'tourTitle']) if (result[key]) result[key] = plainTripTitle(language);
   if (!isRecord(source.itinerary)) return result;
   // 식이는 공개 결과에 싣지 않으므로 화면은 식이를 알 수 없다 — 식이 손님에게 안 맞는 식당 글과 목록을 여기서 미리 뺀다.
   //   privateSource 가 오면 이미 이 문을 거친 일정의 번역본이다 — 확인 표시가 빠져 있어 다시 거르면 목록이 비므로 그대로 쓴다.
@@ -295,10 +297,8 @@ export function projectPublicPlan(plan, options = {}) {
   if (Array.isArray(shown.days)) {
     itinerary.days = shown.days.map((day) => projectDay(day, language, terms)).filter((day) => day !== undefined);
   }
-  // 식이 손님의 목록은 이름표(halal·vegan) 없이 싣는다 — 빈 묶음 하나만으로도 손님의 식이가 드러난다.
-  const own = shown.recommended_restaurants;
-  const rows = isRecord(own) && !options.privateSource && hasSafetyDiet(savedPlanDiets(source.input)) ? Object.values(own).flat() : null;
-  const restaurants = rows ? (rows.length > 0 ? { general: rows } : undefined) : own;
+  // 식이 손님의 추천 식당 목록은 싣지 않는다 — 식당마다 적힌 요리 종류("Halal", "비건")와 이름만으로 손님의 식이가 드러난다.
+  const restaurants = dietGuest ? undefined : shown.recommended_restaurants;
   if (Array.isArray(restaurants)) itinerary.recommended_restaurants = project(restaurants, [restaurantSchema], terms);
   else if (isRecord(restaurants)) itinerary.recommended_restaurants = project(restaurants,
     { general: [restaurantSchema], vegan: [restaurantSchema], halal: [restaurantSchema] }, terms);

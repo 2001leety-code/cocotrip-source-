@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { foodStopKeepsDiets, keepCheckedFoodText } from '../../api/_ai_core/revisitPolicy.js';
-import { selfHealDepartureGuide } from '../../api/_ai_core/planPersister.js';
+import { selfHealDepartureGuide, selfHealLodgingBookend } from '../../api/_ai_core/planPersister.js';
 import { PLAN_RESPONSE_SCHEMA } from '../../api/_ai_core/geminiPipeline.js';
 import { pass3Enrich } from '../../api/_ai_core/threePassPipeline.js';
 import { describeDietaryEvidence } from '../../api/_shared/dietary-trust.js';
@@ -114,7 +114,7 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
 
   it('확인된 근거가 손님의 식이를 모두 덮을 때만 식당을 보인다', () => {
     const e = (tag: string, verification_status: string) => ({ diet: tag, tag, verification_status });
-    const hidden = (stop: object, diets: string[]) => (stopForDiets({ category: 'food', name: 'x', ...stop }, diets, 'ko') as any)._unconfirmed_food === true;
+    const hidden = (stop: object, diets: string[]) => (stopForDiets({ category: 'food', name: 'x', ...stop }, diets, 'ko') as any)._no_place === true;
     expect(hidden(CHECKED, ['Vegan'])).toBe(false);
     expect(hidden(CHECKED, ['Vegetarian'])).toBe(false);
     expect(hidden(CHECKED, ['Halal'])).toBe(true);
@@ -139,7 +139,7 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     const source = { input: { dietaryRestrictions: ['Vegan'] }, itinerary: { days: [day] } };
     const once: any = itineraryForGuest(source, 'ko');
     expect(JSON.stringify(once)).not.toMatch(TRACES);
-    expect(once.days[0].stops[0]).toEqual({ _unconfirmed_food: true, category: 'food', order: 1, start_time: '12:00', stay_min: 60, name: '식사 (확인된 식당 없음)', display_name: '식사 (확인된 식당 없음)', tip: expect.stringContaining('숨겼습니다') });
+    expect(once.days[0].stops[0]).toEqual({ _no_place: true, category: 'food', order: 1, start_time: '12:00', stay_min: 60, name: '식사 (확인된 식당 없음)', display_name: '식사 (확인된 식당 없음)', tip: expect.stringContaining('숨겼습니다') });
     expect((itineraryForGuest({ ...source, itinerary: once }, 'en') as any).days[0].stops[0].name).toBe('Meal (no confirmed restaurant)');
     expect(source.itinerary.days[0].stops[0].name).toBe('합성고깃집');
     // 편집으로 지운 식당에서 출발하는 옛 길도 다시 계산할 때까지 숨긴다.
@@ -147,7 +147,7 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     expect(JSON.stringify(itineraryForGuest(stale, 'ko'))).not.toMatch(TRACES);
     // 공유 화면의 번역본도 정해진 문구로 되돌린다.
     const translated: any = projectPublicPlan({ input: {}, itinerary: once }, { language: 'zh', privateSource: source });
-    expect(translated.itinerary.days[0].stops[0]).toMatchObject({ _unconfirmed_food: true, name: '用餐（地点未定）' });
+    expect(translated.itinerary.days[0].stops[0]).toMatchObject({ _no_place: true, name: '用餐（地点未定）' });
   });
 
   // 공유한 일정은 다른 사람도 본다 — 어디에도 그 손님의 식이가 드러나면 안 된다.
@@ -155,7 +155,9 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     const tag = diet.toLowerCase();
     const p = plan({ dietaryRestrictions: [diet] }, describeDietaryEvidence(status, 'en'), { tag, dietary_tags: [tag], dietary_evidence: [{ diet: tag, tag, verification_status: status }] });
     p.itinerary.days[0].stops.push({ order: 3, category: 'food', ...BBQ });
-    p.itinerary.recommended_restaurants = { general: [], [diet === 'Halal' ? 'halal' : 'vegan']: [{ name: '합성국숫집', diets_checked: [tag] }] };
+    p.itinerary.recommended_restaurants = { general: [], [diet === 'Halal' ? 'halal' : 'vegan']: [{ name: '합성국숫집', cuisine: diet, cuisineKo: '비건', diets_checked: [tag] }] };
+    p.tourTitle = 'Seoul Vegan Trip';
+    p.itinerary.days[0].stops[1].local_tag = `${diet} Friendly`;
     for (const language of ['ko', 'en', 'ja', 'zh']) {
       const shared = JSON.stringify(projectPublicPlan(p, { language }));
       expect(shared).toContain('합성국숫집');
@@ -182,6 +184,8 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
       expect(show({ stops: [palace, { ...tower, transit_from_prev: { ...odsay, from_label: '합성고깃집' } }] }).stops[1].transit_from_prev).toBeUndefined();
       expect(show({ stops: [palace], last_to_lodging: back }).last_to_lodging).toBeUndefined();
       expect(show({ stops: [palace], last_to_lodging: { ...back, from_label: '합성궁' } }).last_to_lodging).toMatchObject({ est_min: 12 });
+      // 하루가 숙소 칸으로 끝나도, 지운 저녁 식당에서 출발하는 길은 빠진다.
+      expect(show({ stops: [palace, { category: 'lodging', name: '합성호텔' }], last_to_lodging: back }).last_to_lodging).toBeUndefined();
       // 첫 칸을 지우면 하루의 길에는 아무 표시도 남지 않는다 → 첫 칸에 적힌 같은 길과 비교한다.
       const out = { ...odsay, from_label: '합성호텔', instruction: 'Take public transit from 합성호텔 to 합성고깃집' };
       const kept = show({ stops: [{ ...palace, transit_from_prev: out }], lodging_to_first: out });
@@ -192,10 +196,21 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
       expect(removed.stops[0].transit_from_prev).toBeUndefined();
     });
 
+    it('서버가 나중에 넣은 숙소 칸으로 시작하는 새 일정은 숙소에서 첫 장소로 가는 길을 잃지 않는다', () => {
+      const out = { ...odsay, from_label: '명동' };
+      const day = { day: 1, lodging_to_first: out, stops: [{ ...palace, start_time: '10:00', transit_from_prev: out }, { ...tower, transit_from_prev: odsay }] };
+      const itinerary: any = { days: [day] };
+      selfHealLodgingBookend(itinerary, { recommendedZone: '명동', language: 'ko' });
+      expect(itinerary.days[0].stops[0].category).toBe('lodging');
+      const shown = show(itinerary.days[0]);
+      expect(shown.lodging_to_first).toMatchObject({ est_min: 12 });
+      expect(shown.stops[1].transit_from_prev).toMatchObject({ est_min: 12, step_by_step: ['합성역 승차'] });
+    });
+
     it('모델이 쓴 안내문은 빼고 시간과 요금, 서버가 만든 거리 안내는 남긴다. 번역한 뒤 다시 거쳐도 그대로다', () => {
       const own = ['이동 거리: 약 2.0km', '예상 시간: 약 10분 (차량 기준)'];
       const leg = (extra: object) => show({ stops: [palace, { ...tower, transit_from_prev: { method: 'car', est_min: 10, source: 'naver_fallback', ...extra } }] }).stops[1].transit_from_prev;
-      expect(leg({ instruction_en: 'Stop by 합성고깃집', step_by_step: ['합성고깃집에서 식사'] })).toEqual({ method: 'car', est_min: 10, source: 'naver_fallback', _leg_checked: true });
+      expect(leg({ instruction_en: 'Stop by 합성고깃집', step_by_step: ['합성고깃집에서 식사'] })).toEqual({ method: 'car', est_min: 10, source: 'naver_fallback' });
       const once = show({ stops: [palace, { ...tower, transit_from_prev: { method: 'car', est_min: 10, source: 'naver_fallback', step_by_step: own } }] });
       once.stops[0].display_name = '合成宮';
       once.stops[1].transit_from_prev.step_by_step = ['距離: 約2.0km'];
@@ -371,7 +386,8 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
   it('식이 손님의 여행 제목과 하루 제목에는 모델이 쓴 글이 나오지 않는다', () => {
     const days = [{ day: 1, city: 'Seoul', theme: 'Seoul — Try Hanwoo for dinner', stops: [] }];
     const plan = { planId: 'synthetic', input: { language: 'en', dietaryRestrictions: ['Vegan'] }, itinerary: { tour_title: 'Hanwoo Heaven', days } } as any;
-    expect(itineraryForGuest(plan, 'en')).toEqual({ tour_title: 'Your Korea Itinerary', days: [{ day: 1, city: 'Seoul', stops: [] }] });
+    expect(itineraryForGuest(plan, 'en')).toMatchObject({ tour_title: 'Your Korea Itinerary', days: [{ day: 1, city: 'Seoul', stops: [] }] });
+    expect((itineraryForGuest(plan, 'en') as any).days[0]).not.toHaveProperty('theme');
     for (const text of [JSON.stringify(projectPublicPlan(plan)), planToMarkdown(plan, { language: 'en' }), buildPlanHtml(plan)]) expect(text).not.toMatch(/Hanwoo/);
     expect(tripTitleForGuest(plan, 'ja')).toBe('韓国旅行プラン');
     expect(tripTitleForGuest({ ...plan, input: {} })).toBe('Hanwoo Heaven');
