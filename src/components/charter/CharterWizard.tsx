@@ -178,9 +178,14 @@ function clearInvalidEndDate(s: WizardState): WizardState {
 // 2026-12-23: 처음 값(2명)뿐인 저장본도 이어 갈 것이 없다 → 창을 띄우지 않는다.
 //   옛 저장본에 남은 손님 정보는 읽지 않을 뿐 아니라 기기에서도 지운다: 뺀 값으로 바로 고쳐 쓰고(저장 시각은 그대로 — 보관이 늘지 않게),
 //   이어 갈 것이 없으면 저장본째 지운다. 'charter_paused' 는 이제 안 쓰는 이름이라 남아 있으면 지운다.
-/** 손님이 값을 바꿨는지 보는 글. 이름·전화번호는 가입 프로필이 저절로 채우므로 뺀다(이름은 성·이름 칸으로 본다). */
-const contentOf = (state: WizardState, manualKm: number | null) =>
-  JSON.stringify([{ ...state, customerName: undefined, customerPhone: undefined }, manualKm]);
+/**
+ * 손님이 값을 바꿨는지 보는 글. 화면이 저절로 채우는 것은 뺀다: 이름·전화번호(가입 프로필, 이름은 성·이름 칸으로 본다),
+ * 도착 시각에 딸린 표시와 조회가 채운 도착 시각(5단계를 열 때마다 다시 채운다).
+ */
+const contentOf = (state: WizardState, manualKm: number | null) => JSON.stringify([{
+  ...state, customerName: undefined, customerPhone: undefined, flightArrivalFor: undefined, flightArrivalTyped: undefined,
+  flightArrivalTime: state.flightArrivalTyped === false ? undefined : state.flightArrivalTime,
+}, manualKm]);
 
 function loadCharterSnapshot() {
   clearWizardSnapshot('charter_paused');

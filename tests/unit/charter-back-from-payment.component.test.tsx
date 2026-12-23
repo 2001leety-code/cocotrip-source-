@@ -114,7 +114,14 @@ describe('결제 화면에서 "수정"', () => {
   });
 
   it('단계만 옮기면 저장 시각은 그대로다 — 손님이 값을 바꾼 때부터 24시간만 남는다', async () => {
-    render(<MemoryRouter><Suspense fallback={null}><Page start={TYPED} /></Suspense></MemoryRouter>);
+    // 카드로 고른 도착지(주소로 찾은 곳이면 저장본이 늘 3단계다). 조회가 채운 시각은 5단계가 열릴 때 저절로 다시 채워진다.
+    const start: WizardState = {
+      ...TYPED, destinationKey: 'seoul-central',
+      destinationCustom: undefined, destName: undefined, destAddress: undefined, destLat: undefined, destLng: undefined,
+      flightArrivalTime: '09:15', flightArrivalFor: 'ZZ 001', flightArrivalTyped: false,
+      airport: { ...TYPED.airport, arrival: { scheduledTime: '09:15', terminal: 'T1', lookedUp: true } },
+    };
+    render(<MemoryRouter><Suspense fallback={null}><Page start={start} /></Suspense></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     await screen.findByPlaceholderText('you@email.com');
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
