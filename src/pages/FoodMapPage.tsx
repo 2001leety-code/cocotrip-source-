@@ -127,6 +127,7 @@ export default function FoodMapPage() {
             </button>
           ))}
         </div>
+        <p className="food-map__change" data-testid="food-map-change">{copy.changeNote}</p>
         {places.length
           ? <div className="food-map__list">{places.map((p) => <PlaceCard key={p.id} place={p} copy={copy} language={language} />)}</div>
           : <p className="ec-body py-10">{copy.emptyBody}</p>}
@@ -138,7 +139,7 @@ export default function FoodMapPage() {
             {view.onSale && !uid && <p className="food-map__small">{copy.lockedOwner}</p>}
           </section>
         )}
-        <div className="food-map__notes"><p>{copy.foodNote}</p><p>{copy.changeNote}</p></div>
+        <div className="food-map__notes"><p>{copy.foodNote}</p></div>
       </>
     );
   }

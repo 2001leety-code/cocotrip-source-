@@ -49,6 +49,10 @@ describe('/food-map', () => {
     expect(document.body.textContent).toContain('₩3,900');
     expect(document.body.textContent).not.toMatch(/\{\w+\}|undefined|Invalid Date/);
     expect(document.body.textContent).toContain(foodMapCopy[lang].foodNote);
+    // 값과 시간이 바뀔 수 있다는 말이 집 목록보다 먼저 나온다.
+    const change = screen.getByTestId('food-map-change');
+    expect(change.textContent).toBe(foodMapCopy[lang].changeNote);
+    expect(change.compareDocumentPosition(screen.getAllByTestId('food-place')[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('opens map searches, not saved map data', async () => {

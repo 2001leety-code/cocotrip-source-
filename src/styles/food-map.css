@@ -17,6 +17,8 @@
 .food-map__tabs button .ec-figure { color: inherit; }
 .food-map__tabs button:focus-visible { outline: 2px solid var(--ec-text-primary); outline-offset: 2px; }
 
+.food-map__change { max-width: var(--ec-measure); margin: -4px 0 18px; color: var(--ec-text-muted); font-size: 14px; line-height: 1.55; }
+
 .food-map__list { display: grid; gap: 14px; }
 .food-card { display: flex; flex-direction: column; min-width: 0; padding: 18px; border: 1px solid var(--ec-card-line); border-radius: var(--ec-card-radius); background: var(--ec-card-bg); color: var(--ec-text-primary); overflow-wrap: anywhere; }
 .food-card p, .food-card h3 { margin: 0; }
