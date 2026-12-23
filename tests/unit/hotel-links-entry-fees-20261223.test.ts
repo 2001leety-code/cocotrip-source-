@@ -6,11 +6,12 @@
  * 불국사·석굴암 무료(두 절 공식 안내, 2023-05-04부터).
  */
 import { describe, expect, it } from 'vitest';
-import { buildHotelListLink, buildZoneHotelLink } from '@/config/affiliateLinks';
+import { buildAccommodationLinks, buildHotelListLink, buildZoneHotelLink } from '@/config/affiliateLinks';
 import { HOTELS } from '@/data/hotels';
 import { TOURS } from '@/data/tours';
 import web from '../../src/data/pricing_spec.json';
 import api from '../../api/_pricing_spec.json';
+import spots from '../../api/_korea_spots.json';
 
 const cityOf = (url: string) => new URL(url).searchParams.get('city');
 
@@ -22,6 +23,11 @@ describe('Trip.com 호텔 링크는 한국 도시로 간다', () => {
     expect(cityOf(buildHotelListLink(key))).toBe(id);
     expect(cityOf(buildZoneHotelLink('역', key))).toBe(id);
   });
+
+  it.each([['Busan', '253'], ['busan', '253'], [' BUSAN ', '253'], ['danyang', '61294'], ['Seoul', '274']])(
+    '추천 숙소 링크: %s → city=%s', (region, id) => {
+      expect(cityOf(buildAccommodationLinks('Hotel', region)[0].url)).toBe(id);
+    });
 
   it('숙소 카드에도 예전 숫자가 없다', () => {
     const wrong = ['759', '1649', '3786', '3791', '238', '3701'];
@@ -41,6 +47,12 @@ describe('입장료는 공식 안내와 같다', () => {
       const text = JSON.stringify(spec);
       expect(text).toContain('"불국사":0');
       expect(text).toContain('"석굴암":0');
+    }
+  });
+  it('AI 플랜이 읽는 장소 표', () => {
+    const text = JSON.stringify(spots);
+    for (const name of ['불국사', '석굴암', '불국사 청운교 백운교']) {
+      expect(text).toMatch(new RegExp(`"name":"${name}",[^{}]*?"priceRange":"free"`));
     }
   });
 });
