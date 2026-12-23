@@ -52,6 +52,7 @@ import {
   arrivalRestDayFromCtx,
 } from '../../_ai_core/postResponsePipeline.js';
 import { triggerPass3BackgroundIfPending } from '../../_ai_core/backgroundPipelines.js';
+import { keepCheckedFoodText, applyRevisitNotes } from '../../_ai_core/revisitPolicy.js';
 import { savePlanSkeleton } from '../../_ai_core/planPersister.js'; // P231: stub → full skeleton 업그레이드
 import { rootFieldsFor } from '../../_shared/ai-coupon-persistence.js';
 import { guardGenerationPatch } from '../../_shared/plan-persistence-guard.js';
@@ -383,6 +384,9 @@ export const processPlanAfterAI = inngest.createFunction(
     // P181 alert "Plan save failed (4)" = DEADLINE_EXCEEDED 가 본 step 에서 발생.
     // Inngest retry 정책으로 5분 후 재시도 → 거의 항상 성공.
     const { planId, planUrl } = await step.run('persistPlan', async () => {
+      // 이 step 만 다시 돌면 앞 step 이 고친 값이 없을 수 있다 → 식이 손님의 식당 글을 한 번 더 정리한다(여러 번 해도 같다).
+      keepCheckedFoodText(itinAfterBackfill, { foodIndex: foodIndexForQuality, dietary: ctx.dietPrefs, language: ctx.language });
+      applyRevisitNotes(itinAfterBackfill, { language: ctx.language });
       return savePlan(adminDb, {
         body: ctx.body,
         itinerary: itinAfterBackfill,

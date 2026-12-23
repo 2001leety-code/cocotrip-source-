@@ -278,7 +278,6 @@ export function keepCheckedFoodText(itinerary, { foodIndex, dietary, language = 
     const notes = diets.map((d) => dietaryEvidenceFor(row, d)).filter(Boolean).map((e) => describeDietaryEvidence(e.verification_status, language)).filter(Boolean);
     if (notes.length === 0) continue;
     stop.tip = [...new Set(notes)].join(' ');
-    delete stop.tip_en;
   }
 }
 

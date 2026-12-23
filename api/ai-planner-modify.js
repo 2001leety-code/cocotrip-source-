@@ -39,7 +39,7 @@ import { stripDepartureMealExemptionIfMealAdded } from '../src/lib/departureMeal
 import { validatePatternStructure, arrivalRestDayCityKey, mealWindowsFromRequest } from './_ai_core/responseValidator.js';
 import { arrivalRestDayInfo, resolveTourEndTime } from './_ai_core/constants.js';
 import { savedPlanDiets } from './_shared/diet-dishes.js';
-import { normalizeRevisits, applyRevisitNotes, clearReplacedLegs, applyFoodRowToStop, safetyDiets } from './_ai_core/revisitPolicy.js';
+import { normalizeRevisits, applyRevisitNotes, clearReplacedLegs, applyFoodRowToStop, safetyDiets, keepCheckedFoodText } from './_ai_core/revisitPolicy.js';
 import { runDuplicateStopGate } from './_ai_core/finalItineraryGate.js';
 
 export const maxDuration = 30;
@@ -322,6 +322,7 @@ async function applyBlockSwap({ itinerary, classified, dietPrefs, language, city
   // preserve day.date / day.day from original.
   newDay.day = dayIndex;
   newDay.date = itinerary.days[dayIndex - 1].date;
+  keepCheckedFoodText({ days: [newDay] }, { foodIndex, dietary: dietPrefs, language }); // 식이 손님: 코스에 적힌 메뉴 글 대신 식당 등급 문구
   // food stop 의 dietary 마지막 확인 (defense-in-depth).
   for (const s of (newDay.stops || [])) {
     if (s.category === 'food') {
