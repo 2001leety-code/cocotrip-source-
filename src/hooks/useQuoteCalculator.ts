@@ -29,6 +29,7 @@ import {
   normalizeDestinationToMatrixKey,
   getMatrixKeyAlternatives,
 } from '@/components/charter/destinationKeyMap';
+import { tourHourlyPay } from '@/components/charter/resolveProductType';
 import { resolveKm, resolveKmFromCoords } from '@/lib/calculatorDistance';
 import { calcSimpleByVehicle, tollEstimate } from '@/lib/calculator';
 import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
@@ -133,6 +134,11 @@ function matrixLookup(origin: string, destination: string): { km?: number; hours
   return null;
 }
 
+// 결제(lookupMatrixKm)는 거꾸로 적힌 구간도 읽는다 — 당일 투어·여러 날은 화면도 같이 읽어야 값이 같다.
+function matrixLookupBothWays(origin: string, destination: string) {
+  return matrixLookup(origin, destination) || matrixLookup(destination, origin);
+}
+
 function tryResolveCustomDestination(state: WizardState): string | null {
   if (state.destinationKey) return state.destinationKey;
   if (!state.destinationCustom) return null;
@@ -184,6 +190,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
   let receiptDistance: number | undefined;
   let receiptToll: number | undefined;
   let receiptIsPackage = false;
+  const hourly = tourHourlyPay(state); // 시간제 투어로 바로 결제되는 여정 — 화면도 결제와 같은 값(캡틴시트 포함)
 
   if (!isInquiryOnly(vehicle)) {
     if ((mode as string) === 'kpop_shuttle') {
@@ -234,6 +241,10 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
         vehicleChargeKRW = dayTourVehicleKrw(state.destinationKey, vehicle, VEHICLE_MULTIPLIER[vehicle]) ?? 0;
         source = 'package';
         receiptIsPackage = true;
+      } else if (hourly) {
+        vehicleChargeKRW = hourly.total;
+        distanceKm = hourly.km; durationHours = matrixLookupBothWays(hourly.originKey, hourly.destKey)?.hours; source = 'formula';
+        receiptIsPackage = true;
       } else if (state.origin && resolvedDest) {
         // 2. matrix lookup
         const m = matrixLookup(state.origin, resolvedDest);
@@ -275,7 +286,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
         kmForFormula = routeKm; distanceKm = routeKm; source = 'formula';
       }
       if (kmForFormula == null && state.origin && resolvedDest) {
-        const m = matrixLookup(state.origin, resolvedDest);
+        const m = matrixLookupBothWays(state.origin, resolvedDest);
         if (m?.km) {
           kmForFormula = m.km; distanceKm = m.km; durationHours = m.hours; source = 'matrix';
         }
@@ -324,7 +335,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
     // charter-multiday-price/tour-price)도 동일 SSOT 로 가산. 9인승(staria_9)=0.
     //   ⚠️ transfer 는 위 calcTransferQuote 가 자체적으로 프리미엄을 포함하므로 여기서 제외(중복 방지).
     const captainPremium = CAPTAIN_PREMIUM_KRW[vehicle] ?? 0;
-    if (captainPremium > 0 && vehicleChargeKRW > 0 && mode !== 'transfer') {
+    if (captainPremium > 0 && vehicleChargeKRW > 0 && mode !== 'transfer' && !hourly) {
       vehicleChargeKRW += captainPremium;
     }
   }
@@ -447,9 +458,10 @@ function hasSpecOrMatrixPrice(state: WizardState): boolean {
   if (!vehicle || isInquiryOnly(vehicle)) return false;
   if (state.service === 'airport_transfer' && state.destinationKey && AIRPORT_TRANSFER_PRICES[state.destinationKey]) return true;
   if (state.service === 'day_tour' && state.destinationKey && DAILY_TOUR_PRICES[state.destinationKey]) return true;
+  if (tourHourlyPay(state)) return true;
   if (state.origin) {
     const dest = tryResolveCustomDestination(state);
-    if (dest && matrixLookup(state.origin, dest)) return true;
+    if (dest && (state.service === 'multi_day' ? matrixLookupBothWays : matrixLookup)(state.origin, dest)) return true;
   }
   return false;
 }
