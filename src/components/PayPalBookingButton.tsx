@@ -22,6 +22,7 @@ import { charterCheckoutExpectedUsd, charterUsdFromKrw } from '@/lib/charterUsd'
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
 import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, shownOrderID, maskOrderID, readOrderRecovery, writePaymentRecovery, nextPointer, type CaptureOutcome, type PaymentRecovery } from '@/lib/paymentRecovery';
 import type { Language } from '@/i18n';
+import { bookingPickupTime, hhmm } from '../../api/_shared/pickup-time.js';
 import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } from '@/lib/confirmedPickup';
 import { ConfirmedPickupRows } from './ConfirmedPickupRows';
 import { customerThemeClass } from '@/lib/customerNight';
@@ -147,6 +148,8 @@ interface Props {
   /** 슬롯 정원을 세는 기준 일자 (YYYY-MM-DD). 보통 dateStart 와 같다. */
   bookingDate?: string;
   slotCapacity?: number;
+  /** 이 화면이 손님에게 보여 준 시간대의 시작 시각. 서버가 지금 시각과 견줘 다르면(또는 안 왔으면) 주문 전에 멈춘다. */
+  slotStartTime?: string;
   /** Full planner travel input for the server's prepayment coverage check. */
   plannerInput?: Record<string, unknown>;
   /** 공연 전용 밴(concert_van_*). 있으면 주문 요청에 이 상품의 칸만 보낸다(api/_shared/concert-van.js checkConcertVanOrder).
@@ -215,7 +218,7 @@ function FactRows({ facts, className = '' }: { facts: [string, string][]; classN
   ));
 }
 
-export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, vanFacts, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
+export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, vanFacts, slotStartTime, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
   // 슬롯 정원 4필드 — create/capture 두 요청에 **같은 값**이 실려야 pending → confirmed 가 이어진다.
   // 한 번만 계산해 두 곳에서 공유(한쪽만 고치는 사고 방지).
   const slotFields = tourSlotBody({ tourId, tourSlotId, bookingDate, slotCapacity });
@@ -981,6 +984,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       }
       // Astra re-review #2: the request carries the sign-in of this moment — the member must still be the one who clicked.
       if ((currentUid() || '') !== orderedBy || authEpochRef.current !== epochAtClick) return;
+      const chosenStart = hhmm(slotStartTime) || bookingPickupTime({ itineraryData, memo });
       const res = await authFetch('/api/createPaypalOrder', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1000,6 +1004,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           ...(typeof expectedUSDForCheckout === 'number' ? { expectedUSD: expectedUSDForCheckout } : {}),
           // PR-R (2026-05-08): 마감 검증용 — pickupTime + durationDays
           ...(pickupTime ? { pickupTime } : {}),
+          // 2026-12-23: 손님이 실제로 고른 시각(메일·바우처와 같은 읽기) — 서버가 주문에 남겨 환불 기한이 이 시각을 따른다.
+          ...(chosenStart ? { startTime: chosenStart } : {}),
           ...(typeof durationDays === 'number' ? { durationDays } : {}),
           // 2026-06-02: transfer/multiday/tour_hourly backend 재계산용 (끊긴 고리 수정)
           ...(originKey ? { originKey } : {}),
@@ -1072,9 +1078,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       // 🔴 2026-08-08 슬롯 정원 거절 — 서버 문구는 진단용 영어("Slot full: requested=3, confirmed=6, …")
       //   라 그대로 보이면 손님이 무슨 일인지 모른다. BOOKING_CLOSED 와 같은 방식으로 언어별 안내.
       //   돈은 아직 안 움직였다(주문 미생성) — 다른 시간/날짜로 다시 고르면 된다.
-      if (!res.ok && (json.code === 'SLOT_FULL' || json.code === 'DATE_UNAVAILABLE')) {
+      if (!res.ok && (json.code === 'SLOT_FULL' || json.code === 'DATE_UNAVAILABLE' || json.code === 'SLOT_TIME_CHANGED')) {
         const sl = SLOT_REJECT_LABELS[lang] || SLOT_REJECT_LABELS.en;
-        setError(json.code === 'SLOT_FULL' ? sl.SLOT_FULL : sl.DATE_UNAVAILABLE);
+        setError(sl[json.code as keyof typeof sl]);
         return;
       }
       // 🔴 2026-12-14 옛 동의 판(주문은 안 만들어졌다). 이전엔 "다시 시도" 가 PayPal SDK 만 다시 받아 같은 옛 판을 또 보냈다(무한 거절).
@@ -1423,7 +1429,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           memo={memo}
           itineraryData={itineraryData}
           airport={airport}
-          customerEmail={userEmail}
+          customerEmail={bookerEmail || userEmail}
           plannerInput={plannerInput}
           bookingRef={qrSession?.bookingRef}
           qrShown={!!qrSession}

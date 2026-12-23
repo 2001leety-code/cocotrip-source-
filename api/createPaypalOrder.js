@@ -29,6 +29,8 @@ import { fixedUsdPriceFor } from './_shared/usd-rate-policy.js';
 import { checkConcertVanOrder, isConcertVanProduct } from './_shared/concert-van.js';
 import { loadConcerts } from './_shared/concert-list.js';
 import { customerServiceLabel } from './_shared/customer-labels.js';
+import { hhmm } from './_shared/pickup-time.js';
+import { pickedOrderTime } from './_shared/refund-start-time.js';
 // charter_custom_estimate (zone-fallback 추정가 즉시결제) SSOT — 상수/판별을 pricing.js 에서
 // 직접 import 해 sanity range 가 어드민/스캔(admin-scan-suspect-bookings.js) 과 단일 source 로 유지.
 // 하드코딩 시 범위가 drift 되어 한쪽만 바뀌면 정산/차단 기준 불일치 발생.
@@ -451,6 +453,13 @@ export default async function handler(req, res) {
         res.writeHead(409, JSON_CORS);
         return res.end(JSON.stringify(_err('선택하신 시간대를 확인할 수 없습니다. 새로고침 후 다시 시도해주세요.', verifiedSlotPricing.code)));
       }
+      // 2026-12-23: 화면을 연 뒤 운영자가 이 시간대의 시작 시각을 바꿨다 → 손님이 본 시각과 다르게 확정하지 않는다(주문·좌석·돈 모두 아직 없음).
+      //   시각을 안 보내는 화면(이 변경 전에 열어 둔 탭)은 손님이 무엇을 봤는지 알 수 없다 → 같은 안내로 새로 고치게 한다.
+      const seenStart = hhmm(body.startTime);
+      if (verifiedSlotPricing.startTime && seenStart !== verifiedSlotPricing.startTime) {
+        res.writeHead(409, JSON_CORS);
+        return res.end(JSON.stringify(_err(`This time slot starts at ${verifiedSlotPricing.startTime}. You have not been charged. Please refresh the page, check the time and choose again.`, 'SLOT_TIME_CHANGED')));
+      }
       krwAmount += verifiedSlotPricing.priceModifierKrw;
     }
     if (!Number.isSafeInteger(krwAmount) || !(krwAmount > 0)) {
@@ -594,7 +603,7 @@ export default async function handler(req, res) {
           });
           // 잠금이 성립한 뒤에만 바인딩을 만든다 — 잠기지 않은 좌석을 capture 가 확정하면 안 된다.
           // 정원은 위 서버 재확인값(effectiveCapacity). readSlotFields 가 읽는 필드명과 동일 shape.
-          slotBooking = { tourId, tourSlotId, bookingDate, slotCapacity: effectiveCapacity, passengers, priceModifierKrw: verifiedSlotPricing.priceModifierKrw };
+          slotBooking = { tourId, tourSlotId, bookingDate, slotCapacity: effectiveCapacity, passengers, priceModifierKrw: verifiedSlotPricing.priceModifierKrw, ...(verifiedSlotPricing.startTime ? { startTime: verifiedSlotPricing.startTime } : {}) };
           console.log('[createPaypalOrder] slot lock acquired:', { tourId, date: bookingDate, slot: tourSlotId, pax: passengers });
         } catch (slotErr) {
           const code = slotErr.code || 'SLOT_LOCK_FAILED';
@@ -707,6 +716,9 @@ export default async function handler(req, res) {
         // 🔴 F2: 서버가 실제로 잠근 슬롯(정원 = 서버 재확인값). 슬롯 없는 상품은 null.
         //   capturePaypalOrder 의 confirmSlotLock 은 이 값만 쓴다(capture body 불신).
         slotBooking,
+        // 2026-12-23: 손님이 고른 시작 시각(HH:MM, 없으면 ''). 확정 요청에 일정·메모가 빠져도 환불 기한·보이는 시각이 이 값을 따른다.
+        //   startTime = 화면이 일정·메모에서 읽은 고른 시각. 안 보내는 화면(옛 탭)은 픽업 시각에서 정한다(투어 창 고정값은 제외).
+        ...(isAiPlanner || van ? {} : { orderStartTime: hhmm(body.startTime) || pickedOrderTime(pickupTime, productType) }),
         // 🔴 Same-order authority for capture/recovery: sha256 of the HttpOnly capability secret handed to
         //   this browser only, plus the verified owner uid (guest = null). Never the secret itself.
         recoveryDigest: checkoutCapability.digest,

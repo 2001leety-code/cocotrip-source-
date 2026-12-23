@@ -40,6 +40,7 @@ import { EstimateConsentBox } from '@/components/charter/EstimateConsentBox';
 import { ESTIMATE_POLICY_VERSION, type EstimateConsentUpdate } from '@/lib/estimateConsent';
 import { saveWizardSnapshot } from '@/hooks/useWizardPersistence';
 import { isTripButton, useTripExpiry } from '@/lib/tripExpiry';
+import { AwayCover } from '@/components/charter/AwayCover';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { originCodeLabel, resolveDestinationKeyLabel } from '@/components/charter/destinationDisplayLabels';
 import { customerThemeClass } from '@/lib/customerNight';
@@ -188,6 +189,7 @@ export default function CharterNewPage() {
               onExpire={onExpire}
               onTouchedAt={setChangedAt}
             />
+            <AwayCover on language={language} onStartNew={onExpire} />
           </Suspense>
         )}
 
