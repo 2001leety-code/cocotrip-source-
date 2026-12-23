@@ -91,9 +91,8 @@ export default function CharterNewPage() {
     setCompletedState(null); setReturning(null); setManualKm(null); setLeftPayment(false);
     setConsent({ termsAgreed: false, marketingConsent: false });
   }, []);
-  // 30분 넘게 비운 결제 화면도 똑같이 — 결제 완료 창과 QR 화면까지 모두 버리고 위저드를 새로 연다. 끝을 모르는 결제는 이 브라우저에 주문 번호가 남아 다음 결제를 막는다.
+  // 30분 넘게 비운 결제 화면은 결제 완료 창과 QR 화면까지 모두 버리고 "수정"과 같은 길로 위저드에 여정만 돌려준다. 끝을 모르는 결제는 이 브라우저에 주문 번호가 남아 다음 결제를 막는다.
   const [leftPayment, setLeftPayment] = useState(false);
-  const onLeave = useCallback(() => { onExpire(); setLeftPayment(true); }, [onExpire]);
 
   const i18n = getWizardI18n(language);
 
@@ -193,7 +192,7 @@ export default function CharterNewPage() {
               onPatchState={(patch) => setCompletedState((prev) => (prev ? { ...prev, ...patch } : prev))}
               changedAt={changedAt}
               onExpire={onExpire}
-              onLeave={onLeave}
+              onLeave={() => setLeftPayment(true)}
               onTouchedAt={setChangedAt}
             />
           </Suspense>
@@ -236,7 +235,7 @@ function PaymentPanel({
 }) {
   const i18n = getWizardI18n(language);
   const onTouch = useTripExpiry(changedAt, onTouchedAt, onExpire);
-  useTripIdle(changedAt, onLeave, true);
+  useTripIdle(changedAt, () => { onBack(); onLeave(); }, true);
   // 결제 단추(동의 칸·쿠폰·QR 포함)를 손대면 그때부터 다시 24시간 — 결제하는 도중에 화면이 치워지지 않는다.
   const readOnlyClick = useRef<Event | null>(null); // 읽기만 하는 창(취소 규정)을 누른 것
   // FEATURE_CHARTER_WAYPOINTS: 경유지 경로 km + 결제 body 좌표. 무경유/플래그OFF = null(무영향).

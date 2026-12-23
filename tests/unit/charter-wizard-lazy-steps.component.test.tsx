@@ -8,6 +8,9 @@ const fixture = vi.hoisted(() => {
   const step2Promise = new Promise<void>((resolve) => { releaseStep2 = resolve; });
   return {
     snapshot: null as unknown,
+    user: null as { uid: string; email: string } | null,
+    profile: null as unknown,
+    signOut: vi.fn(),
     step2Pending: true,
     step2Promise,
     releaseStep2: () => releaseStep2(),
@@ -24,11 +27,11 @@ vi.mock('@/hooks/useQuoteCalculator', () => ({
 }));
 vi.mock('@/lib/charterRouteKm', () => ({ useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }) }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
-vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => ({ profile: null }) }));
+vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => ({ profile: fixture.profile }) }));
 vi.mock('@/hooks/useProfileContactSync', () => ({ useProfileContactSync: vi.fn() }));
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
-vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: vi.fn() }));
-vi.mock('@/lib/profilePrefill', () => ({ mergeProfileDefaults: (state: unknown) => state, normalizeProfilePhone: (phone: string) => phone }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: fixture.user }) }));
+vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: vi.fn(), auth: {} }));
+vi.mock('firebase/auth', () => ({ signOut: fixture.signOut }));
 vi.mock('../../src/components/charter/useCharterFunnelTracking', () => ({ useCharterFunnelTracking: vi.fn() }));
 vi.mock('@/hooks/useWizardPersistence', () => ({
   loadWizardSnapshot: () => fixture.snapshot,
@@ -286,61 +289,99 @@ describe('CharterWizard resume summary', () => {
   });
 });
 
-// Astra aa15b43d·d4c9052b: 연락처를 적고 자리를 뜨면, 다음 손님이 "이전"을 눌러 앞 손님의 연락처를 봤다.
-describe('연락처가 있는 화면을 30분 넘게 비우면 처음부터 새로 연다', () => {
-  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] }); });
-  afterEach(() => { cleanup(); vi.useRealTimers(); });
+// Astra aa15b43d·d4c9052b·2b413b56: 연락처를 적고 자리를 뜨면, 다음 손님이 앞 손님의 연락처를 보거나 앞 손님의 로그인으로 예약했다.
+describe('연락처가 있는 화면을 30분 넘게 비우면 여정만 남기고 새로 연다', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] }); fixture.signOut.mockReset(); });
+  afterEach(() => { cleanup(); fixture.user = null; fixture.profile = null; vi.useRealTimers(); });
   const pass = (minutes: number) => act(() => { vi.advanceTimersByTime(minutes * 60_000); });
   const saved = (hoursAgo: number) => ({
     values: { state: { origin: 'SEL_METRO', service: 'day_tour', destinationKey: 'seoul-central', startDate: '2099-09-01', pickupTime: '09:00', paxCount: 2, vehicle: 'staria' }, manualKm: null },
     step: 5, ts: Date.now() - hoursAgo * 60 * 60_000,
   });
-  const resume = () => fireEvent.click(screen.getByRole('button', { name: 'Continue saved charter' }));
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const TRIP = { origin: 'SEL_METRO', destinationKey: 'seoul-central', startDate: '2099-09-01' };
 
-  it('견적 화면에서 자리를 뜨면 연락처와 동의가 사라지고, 저장된 여정은 이어서 할지 다시 묻는다', async () => {
+  it('견적 화면에서 자리를 뜨면 연락처와 동의만 사라지고, 다시 적으면 고른 여정 그대로 결제까지 간다', async () => {
     fixture.snapshot = saved(10); // 어제 고른 여정을 방금 이어 온 손님도 적은 때부터 30분이다
-    const onExpire = vi.fn();
     const onComplete = vi.fn();
-    renderWizard({ onExpire, onComplete });
+    renderWizard({ onComplete });
     pass(60); // 이어서 할지 묻는 창은 손님 정보가 없어 그대로 둔다
-    resume();
+    press('Continue saved charter');
     await fillContact();
-    fireEvent.click(screen.getByRole('button', { name: 'Agree to terms' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    press('Agree to terms');
+    press('Next');
     expect(await screen.findByText('Step 6 quote')).toBeTruthy();
     pass(29);
     expect(screen.getByText('Step 6 quote')).toBeTruthy();
-    expect(onExpire).not.toHaveBeenCalled();
-    pass(1 + 1 / 60); // 30분을 넘긴 첫 1초
-    pass(5); // 새로 연 화면은 되풀이해 열지 않는다
-    expect(screen.queryByText('Step 6 quote')).toBeNull();
-    expect(onExpire).toHaveBeenCalledTimes(1);
+    pass(2);
+    expect(await screen.findByText('Step 5 guest:')).toBeTruthy();
+    pass(120); // 치운 화면은 되풀이해 열지 않는다
     expect(document.body.textContent).not.toContain('Fixture');
     expect(screen.getByText(/left for over 30 minutes/)).toBeTruthy();
     expect(document.body.textContent).not.toContain('please do not pay again');
-
-    resume();
-    expect(await screen.findByText('Step 5 guest:')).toBeTruthy();
-    expect(screen.getByText(/left for over 30 minutes/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Continue saved charter' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Agree to terms' }).getAttribute('aria-pressed')).toBe('false');
+
     await fillContact();
-    fireEvent.click(screen.getByRole('button', { name: 'Agree to terms' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    press('Agree to terms');
+    press('Next');
     fireEvent.click(await screen.findByRole('button', { name: 'Proceed to Pay' }));
-    expect(onComplete.mock.calls[0][0]).toMatchObject({ customerName: 'Fixture Guest', origin: 'SEL_METRO', destinationKey: 'seoul-central', startDate: '2099-09-01' });
+    expect(onComplete.mock.calls[0][0]).toMatchObject({ customerName: 'Fixture Guest', ...TRIP });
   });
 
   it('고르기만 하고 연락처를 적지 않은 화면은 오래 두어도 그대로다', () => {
     renderWizard();
-    fireEvent.click(screen.getByRole('button', { name: 'Set origin' }));
+    press('Set origin');
     pass(120);
     expect(screen.getByText('ICN')).toBeTruthy();
     expect(screen.queryByText(/left for over 30 minutes/)).toBeNull();
   });
 
-  it('결제 화면에서 넘어왔으면 다시 결제하지 말라고 알리고 연락할 곳을 준다', () => {
+  const signedIn = async () => {
+    fixture.user = { uid: 'u1', email: 'previous@example.test' };
+    fixture.profile = { name: 'Profile Guest', phone: '+821000000000' };
+    fixture.snapshot = saved(0);
+    const view = renderWizard();
+    press('Continue saved charter');
+    expect(await screen.findByText('Step 5 guest: Profile Guest')).toBeTruthy();
+    pass(31);
+    expect(screen.queryByText(/^Step 5/)).toBeNull(); // 답하기 전에는 위저드가 없다
+    expect(screen.getByText(/signed in as p•••@example\.test/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Profile Guest|previous@/);
+    return view;
+  };
+
+  it('로그인이 남아 있으면 누구 계정인지 먼저 묻고, 본인이면 여정과 프로필을 그대로 이어 간다', async () => {
+    await signedIn();
+    press('Yes, it is mine');
+    expect(await screen.findByText('Step 5 guest: Profile Guest')).toBeTruthy();
+    expect(fixture.signOut).not.toHaveBeenCalled();
+  });
+
+  it('본인 계정이 아니면 로그아웃하고, 앞 손님의 이름 없이 여정만 이어 간다', async () => {
+    const view = await signedIn();
+    fixture.signOut.mockRejectedValueOnce(new Error('offline'));
+    press('No, sign out');
+    expect((await screen.findByRole('alert')).textContent).toMatch(/try again/i);
+    expect(screen.queryByText(/^Step 5/)).toBeNull();
+
+    fixture.signOut.mockImplementationOnce(async () => { fixture.user = null; fixture.profile = null; });
+    await act(async () => { press('No, sign out'); });
+    await vi.waitFor(() => expect(fixture.signOut).toHaveBeenCalledTimes(2));
+    view.rerender(<Suspense fallback={<div role="status">Loading step</div>}><CharterWizard /></Suspense>);
+    expect(await screen.findByText('Step 5 guest:')).toBeTruthy();
+    expect(screen.getByText(/left for over 30 minutes/)).toBeTruthy();
+  });
+
+  it('결제 화면에서 넘어왔으면 다시 결제하지 말라고 알리고 연락할 곳을 주며, 로그인이 남아 있으면 역시 먼저 묻는다', () => {
     renderWizard({ leftPayment: true });
     expect(screen.getByText(/please do not pay again/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'WhatsApp' }).getAttribute('href')).toBe('https://wa.me/821087140611');
+    cleanup();
+    fixture.user = { uid: 'u1', email: 'previous@example.test' };
+    renderWizard({ leftPayment: true });
+    expect(screen.getByText(/please do not pay again/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'No, sign out' })).toBeTruthy();
+    expect(screen.queryByText('Step 1 origin')).toBeNull();
   });
 });

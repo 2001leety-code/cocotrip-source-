@@ -126,17 +126,17 @@ describe('차터 여정은 마지막으로 손댄 때부터 24시간만 — 결�
 });
 
 // Astra d4c9052b: 칸마다 가리면 결제 완료 창, QR 신고, 다시 채워진 연락처처럼 남는 곳이 계속 나왔다 → 통째로 새로 연다.
-describe('30분 넘게 비운 결제 화면은 처음부터 새로 연다', () => {
-  it('결제 단추 안의 완료 창과 QR 화면까지 버리고, 위저드에 까닭을 알리고, 앞 손님 정보는 페이지에 남기지 않는다', async () => {
+describe('30분 넘게 비운 결제 화면은 여정만 남기고 새로 연다', () => {
+  it('결제 단추 안의 완료 창과 QR 화면까지 버리고, 고른 여정만 위저드에 돌려주며 까닭을 알린다', async () => {
     await openPayment(0);
+    const touched = Date.now();
     expect(screen.getByText('Booked by fixture@example.test')).toBeTruthy();
     pass(29);
     expect(paying()).toBe(true);
     pass(2);
     expect(paying()).toBe(false);
-    expect(screen.getByText('wizard for a new guest')).toBeTruthy();
-    expect(props()).toMatchObject({ returning: null, leftPayment: true });
-    expect(document.body.textContent).not.toMatch(/fixture/i);
+    expect(props()).toMatchObject({ leftPayment: true, returning: { values: { state: { origin: 'ICN', destinationKey: 'seoul-central', startDate: '2099-09-01' } }, step: 5, ts: touched } });
+    expect(JSON.stringify(props().returning) + document.body.textContent).not.toMatch(/fixture|821000000000/i);
 
     // 다음 손님의 결제 화면에는 다음 손님이 적은 것만 있고, 안내는 되풀이되지 않는다.
     act(() => props().onComplete({ ...TRIP, customerEmail: 'next@example.test' }, undefined, null, Date.now()));
@@ -167,6 +167,7 @@ describe('30분 넘게 비운 결제 화면은 처음부터 새로 연다', () =
     await openPayment(0);
     vi.setSystemTime(Date.now() + 40 * MIN);
     press('Edit quote');
-    expect(props()).toMatchObject({ returning: null, leftPayment: true });
+    expect(paying()).toBe(false);
+    expect(props().leftPayment).toBe(true);
   });
 });
