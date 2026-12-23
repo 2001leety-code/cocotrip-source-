@@ -7,7 +7,8 @@ import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import web from '../../src/data/pricing_spec.json';
 import api from '../../api/_pricing_spec.json';
-import { FAR_TRANSFER, airportRouteKrw, farKmKrw, farRoadKm, inSeoul } from '../../api/_shared/far-fare.js';
+import { FAR_TRANSFER, airportRouteKrw, farKmKrw, farRoadKm } from '../../api/_shared/far-fare.js';
+import { inSeoul } from '../../api/_shared/seoul-area.js';
 import { curatedStariaKRW as serverCurated, resolveTransferCheckoutKrw, transferListBaseKrw } from '../../api/_shared/charter-transfer-price.js';
 import { resolveMultiDayCheckoutKrw } from '../../api/_shared/charter-multiday-price.js';
 import { calculateQuote, useQuoteCalculator } from '../../src/hooks/useQuoteCalculator';
@@ -149,6 +150,21 @@ describe('보이는 값 = 결제하는 값', () => {
     expect(renderHook(() => useQuoteCalculator(state, 420)).result.current.quote!.subtotalKRW).toBe(620000 * 0.95);
   });
 
+  it('카드로 고른 곳에 경유지를 넣으면 잴 좌표가 없다 → 곧장 가는 값으로 결제하지 않고 문의로', () => {
+    vi.stubEnv('VITE_FEATURE_TRANSFER_CHECKOUT', 'true');
+    const state = city('SEL_METRO', 'BUSAN', { waypoints: [{ name: '전주', lat: 35.82, lng: 127.15 }] });
+    expect(resolveProductType(state).payable).toBe(true); // 경유지 기능이 꺼져 있으면 칸이 없다
+    vi.stubEnv('VITE_FEATURE_CHARTER_WAYPOINTS', 'true');
+    expect(resolveProductType(state)).toMatchObject({ payable: false, priceKRW: null });
+    expect(renderHook(() => useQuoteCalculator(state, null)).result.current.quote).toMatchObject({ needsCustomQuote: true, subtotalKRW: 0 });
+    expect(resolveProductType({ ...state, waypoints: undefined }).payable).toBe(true);
+    // 표에 없는 도착 주소도 경유지를 빼고 잰 값을 내지 않는다
+    const fetchMock = roadReplies(400);
+    const typed = city('SEL_METRO', '', { ...moved(ULSAN), destinationKey: undefined, waypoints: state.waypoints });
+    expect(renderHook(() => useQuoteCalculator(typed, null)).result.current.quote!.needsCustomQuote).toBe(true);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('charter-route-km'))).toHaveLength(0);
+  });
+
   it('여러 날 차터의 바탕 거리와 값은 바뀌지 않았다', () => {
     const km = Object.fromEntries(rows.map(([route, r]) => [route, r.km]));
     expect([km['ICN→GYEONGJU'], km['SEL_METRO→GYEONGJU'], km['SEL_METRO→BUSAN'], km['PUS→ANDONG']]).toEqual([420, 370, 400, 140]);
@@ -193,7 +209,7 @@ describe('표에 없는 곳', () => {
     }
   });
 
-  it('서울 호텔 주소에서: 도로 거리 값이고 결제 방식은 전과 같다. 가까운 곳은 전 값', async () => {
+  it('서울 호텔 주소에서: 도로 거리 값이고 결제 방식은 전과 같다. 가까운 곳은 재면 전 값, 못 재면 문의', async () => {
     roadReplies(371);
     const far = city('CUSTOM', '', { ...SEOUL_HOTEL, destinationKey: undefined, ...moved(ULSAN) });
     const { result } = renderHook(() => useQuoteCalculator(far));
@@ -201,11 +217,16 @@ describe('표에 없는 곳', () => {
     expect(result.current.quote!.subtotalKRW).toBe(550000 * 0.95);
     expect(result.current.quote!.askToBook).toBeUndefined();
 
-    roadReplies(null);
     const near = { ...far, destinationCustom: '파주 어느 길 1', destLat: 37.76, destLng: 126.78 };
+    roadReplies(48);
     const paju = renderHook(() => useQuoteCalculator(near));
     await waitFor(() => expect(paju.result.current.loading).toBe(false));
     expect(paju.result.current.quote!.subtotalKRW).toBeGreaterThan(0);
+
+    roadReplies(null);
+    const failed = renderHook(() => useQuoteCalculator({ ...near, destLat: 37.761 }));
+    await waitFor(() => expect(failed.result.current.loading).toBe(false));
+    expect(failed.result.current.quote).toMatchObject({ needsCustomQuote: true, subtotalKRW: 0 });
   });
 
   it('배를 타야 하는 섬은 도로 거리로 재지 않는다', () => {
@@ -216,7 +237,16 @@ describe('표에 없는 곳', () => {
   });
 });
 
-it('서울 안팎을 좌표로 가른다', () => {
-  expect([{ lat: 37.566, lng: 126.978 }, { lat: 37.498, lng: 127.028 }].every(inSeoul)).toBe(true);
-  expect([{ lat: 37.263, lng: 127.029 }, { lat: 37.46, lng: 126.44 }, { lat: 35.18, lng: 129.07 }, null].some(inSeoul)).toBe(false);
+describe('서울 안팎을 실제 경계로 가른다', () => {
+  it.each([['시청', 37.566, 126.978], ['강남역', 37.498, 127.028], ['가산디지털단지역', 37.4816, 126.8826], ['구파발역', 37.6366, 126.9188], ['강일동', 37.565, 127.1743], ['사당역', 37.4766, 126.9816], ['온수역', 37.4922, 126.8234], ['도봉산역', 37.6896, 127.0462], ['문정역', 37.4859, 127.1225]])('서울: %s', (_name, lat, lng) => {
+    expect(inSeoul({ lat, lng })).toBe(true);
+  });
+  it.each([['광명시청', 37.479, 126.865], ['철산역', 37.476, 126.8679], ['고양 화정역', 37.6346, 126.8326], ['고양 삼송역', 37.6531, 126.8956], ['구리역', 37.6033, 127.1438], ['하남 미사역', 37.5632, 127.193], ['과천청사역', 37.4265, 126.9898], ['안양 석수역', 37.4351, 126.9023], ['성남 수정구청', 37.4504, 127.1457], ['남양주 별내역', 37.6422, 127.1273], ['부천 까치울역', 37.5062, 126.811], ['수원', 37.263, 127.029], ['인천공항', 37.46, 126.44], ['부산', 35.18, 129.07]])('서울 밖: %s', (_name, lat, lng) => {
+    expect(inSeoul({ lat, lng })).toBe(false);
+  });
+  it('좌표가 없으면 서울이 아니다', () => expect(inSeoul(null)).toBe(false));
+  it('광명 주소에서 떠나면 서울 시내 값을 쓰지 않는다', () => {
+    const gwangmyeong = { origin: 'CUSTOM', originCustom: '광명시 어느 길 1', originLat: 37.479, originLng: 126.865 };
+    expect(calculateQuote(city('CUSTOM', 'BUSAN', gwangmyeong))!.subtotalKRW).toBe(0);
+  });
 });

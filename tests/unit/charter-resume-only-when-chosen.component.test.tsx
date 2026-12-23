@@ -13,7 +13,7 @@ const fixture = vi.hoisted(() => ({
 vi.mock('@/hooks/useQuoteCalculator', () => ({
   useQuoteCalculator: () => ({ quote: null, loading: false, distanceSource: null }),
 }));
-vi.mock('@/lib/charterRouteKm', () => ({ useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }) }));
+vi.mock('@/lib/charterRouteKm', async (original) => ({ ...(await original<object>()), useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }) }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
 vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => ({ profile: fixture.profile }) }));
 vi.mock('@/hooks/useProfileContactSync', () => ({ useProfileContactSync: vi.fn() }));
