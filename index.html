@@ -39,48 +39,100 @@
     <meta name="theme-color" content="#B668FC" />
     <!-- 브랜드 자산 v2 (2026-06-14): 운영자 공식 로고/앱아이콘 적용
          (public/images/logo-cocotrip.png, public/icons/icon-{192,512}.png, favicon.png).
+         설치 앱 아이콘은 2026-12-23 부터 꽃 로고(public/icons/app-icon-*.png)다.
          public/ 자산-only 변경이 빌드 스킵되던 회귀(#954/#955 .png-only → 4회 CANCELED)를
          scripts/vercel-ignore.sh public/ 가드로 fix. 이 주석은 그 fix 배포 트리거 겸 마커. -->
     <link rel="icon" type="image/png" href="/favicon.png" />
     <!-- manifest는 vite-plugin-pwa가 자동 주입 (manifest.webmanifest). 수동 link 제거. -->
-    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icons/app-icon-180.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="CocoTrip" />
 
-    <!-- PWA 실행 인트로 — 설치 앱 전용. OS 기본 스플래시 직후 같은 어두운 톤으로 이어받아
-         CocoTrip/MOOD 브랜드 이미지를 2.6초 보여준 뒤 앱으로 페이드. 일반 웹 탭에서는 미노출.
-         영상 파일 대신 CSS 모션을 쓰는 이유: PWA native splash 는 MP4/GIF를 지원하지 않으므로
-         첫 HTML paint 단계에서 가벼운 이미지+파티클 애니메이션으로 "앱 시작 영상"처럼 보이게 함. -->
+    <!-- PWA 실행 오프닝 — 설치 앱 전용(일반 웹 탭에서는 미노출). 운영자가 2026-12-23 에 고른 시안 3번.
+         OS 스플래시(같은 배경색, 같은 앱 아이콘)를 이어받아, 비행기가 꽃 로고의 테두리를 그리고
+         그 뒤를 따라 꽃잎이 핀 다음 꽃 모양 창이 커지며 앱이 열린다. 3.0초 + 창 열림 0.5초.
+         CSS 로 그리는 이유: OS 스플래시는 영상을 못 쓰고, 첫 HTML paint 에서 바로 시작해야 한다.
+         꽃 그림 4장(public/images/pwa-intro/flower-*.webp)은 새 로고 원본에서 색 덩어리별로 오려 낸 것이라
+         겹치면 원본과 같다. 모양을 다시 그리지 않는다. MOOD 는 사진만 잠깐 보인다(2026-07-04 운영자 요청). -->
     <style id="app-splash-style">
       html,body,#root{background:#0a0b14}
-      /* 배경 = manifest background_color 동일(cocotrip #0a0b14 / mood #0a0412) — OS 스플래시→인트로 색 점프 0 (seamless 불변식, P-splash 테스트) */
-      #app-splash{position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;overflow:hidden;background:#0a0b14;opacity:1;transition:opacity .42s ease;pointer-events:none}
-      #app-splash.mood{background:#0a0412}
-      #app-splash:before{content:"";position:absolute;inset:-15%;background:radial-gradient(circle at 50% 50%,rgba(234,83,126,.22),rgba(124,92,252,.18) 20%,rgba(5,5,17,0) 56%);filter:blur(18px);opacity:.9;animation:introPulse 2.6s ease both}
-      #app-splash:after{content:"";position:absolute;left:50%;top:50%;width:190vmax;height:190vmax;transform:translate(-50%,-50%);background:repeating-conic-gradient(from 0deg,rgba(182,104,252,0) 0 9deg,rgba(182,104,252,.14) 10deg,rgba(234,83,126,.08) 12deg,rgba(182,104,252,0) 15deg);opacity:.35;mix-blend-mode:screen;animation:introVortex 2.6s cubic-bezier(.2,.76,.22,1) both}
-      #app-splash .intro-frame{position:absolute;inset:0;background-image:var(--intro-image);background-size:cover;background-position:center;background-repeat:no-repeat;opacity:0;transform:scale(1.025);animation:introImage 2.6s cubic-bezier(.2,.76,.22,1) both}
-      /* 첫 비트 = OS 네이티브 스플래시와 동일한 "가운데 앱 아이콘" — 네이티브→커스텀 인트로가
-         같은 장면으로 이어져 "로고 떴다가 다시 켜지는" 이중 부팅감 제거 (2026-07-03 handoff).
-         아이콘이 잠깐 유지된 뒤 확대되며 인트로 이미지로 크로스페이드. */
-      #app-splash .intro-icon{position:absolute;left:50%;top:50%;width:112px;height:112px;transform:translate(-50%,-50%);border-radius:24%;background-image:var(--intro-icon);background-size:cover;background-position:center;opacity:1;animation:introIcon 1.05s ease both}
-      #app-splash .intro-flash{position:absolute;left:50%;top:50%;width:18px;height:18px;border-radius:999px;background:#fff;box-shadow:0 0 26px #fff,0 0 80px #ea537e,0 0 150px #7c5cfc;transform:translate(-50%,-50%) scale(.2);opacity:0;animation:introFlash 2.6s ease both}
-      #app-splash .intro-line{position:absolute;left:0;right:0;bottom:0;height:8px;background:linear-gradient(90deg,#5425ff,#b668fc,#ff2b92);box-shadow:0 0 18px #b668fc;transform-origin:center;animation:introLine 2.6s ease both}
-      #app-splash.hide{opacity:0}
-      /* 인트로 이미지는 아이콘 비트(0~0.34s) 동안 숨어 있다가 페이드인 — 무거운 이미지가 늦게 떠도 아이콘이 가림 */
-      @keyframes introImage{0%,13%{opacity:0;transform:scale(1.05)}30%{opacity:1;transform:scale(1.01)}68%{opacity:1;filter:saturate(1.1) brightness(1)}92%{opacity:.9;transform:scale(.82);filter:saturate(1.35) brightness(1.28)}100%{opacity:0;transform:scale(.18);filter:saturate(1.8) brightness(1.8) blur(2px)}}
-      @keyframes introIcon{0%,32%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.22)}}
-      @keyframes introPulse{0%{opacity:.2;transform:scale(.8)}55%{opacity:.9;transform:scale(1)}100%{opacity:.15;transform:scale(.35)}}
-      @keyframes introVortex{0%{opacity:0;transform:translate(-50%,-50%) rotate(0deg) scale(1.15)}24%{opacity:.34}100%{opacity:0;transform:translate(-50%,-50%) rotate(120deg) scale(.12)}}
-      @keyframes introFlash{0%,55%{opacity:0;transform:translate(-50%,-50%) scale(.2)}76%{opacity:.9;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(4.2)}}
-      @keyframes introLine{0%{opacity:0;transform:scaleX(.15)}35%{opacity:1;transform:scaleX(1)}100%{opacity:0;transform:scaleX(.1)}}
-      @media (prefers-reduced-motion:reduce){#app-splash:before,#app-splash:after,#app-splash .intro-frame,#app-splash .intro-flash,#app-splash .intro-line,#app-splash .intro-icon{animation:none}#app-splash .intro-frame{opacity:1;transform:none}#app-splash .intro-icon{display:none}}
-      /* 무드 정적 인트로 (2026-07-04 운영자 요청) — "영상 같은" 애니메이션(줌·소용돌이·
-         플래시·라인·아이콘 비트) 전부 제거, 협업 사진만 잠깐 떴다 사라짐. 코코트립 인트로는 유지. */
-      #app-splash.static:before,#app-splash.static:after{content:none;animation:none}
-      #app-splash.static .intro-icon,#app-splash.static .intro-flash,#app-splash.static .intro-line{display:none}
-      #app-splash.static .intro-frame{animation:none;opacity:1;transform:none}
+      /* 배경 = manifest background_color 동일(cocotrip #f8f3e9 / mood #0a0412) — OS 스플래시→오프닝 색 점프 0 (seamless 불변식, P-splash 테스트) */
+      html.splash-cocotrip{background:#f8f3e9}
+      #app-splash{position:fixed;inset:0;z-index:99999;display:none;overflow:hidden;touch-action:none}
+      /* 오프닝 중에 누른 손가락이 뒤의 홈 화면 버튼에 닿지 않게 막고, 걷히기 시작하면 바로 풀어 준다. */
+      #app-splash.go{pointer-events:none}
+      #app-splash.mood{background:#0a0412;transition:opacity .42s ease}
+      #app-splash.mood.go{opacity:0}
+      #app-splash.mood>:not(.intro-frame),#app-splash:not(.mood) .intro-frame{display:none}
+      #app-splash .intro-frame{position:absolute;inset:0;background:var(--intro-image) center/cover no-repeat}
+      #app-splash .fx-bg{position:absolute;inset:0;background:#f8f3e9}
+      /* 첫 비트 = OS 스플래시와 같은 "가운데 앱 아이콘". 그림이 준비될 때까지 그대로 서 있는다. */
+      #app-splash .intro-icon{position:absolute;left:50%;top:50%;width:150px;height:150px;margin:-75px 0 0 -75px;background:var(--intro-icon) center/cover no-repeat}
+      #app-splash .fx,#app-splash .fx-in,#app-splash .fx-in i,#app-splash .fx svg,#app-splash .fx-rim{position:absolute;inset:0;width:100%;height:100%;transform-origin:49.88% 50.8%}
+      #app-splash .fx{inset:auto;left:50%;top:50%;width:320px;height:320px;margin:-162.55px 0 0 -159.62px;visibility:hidden}
+      #app-splash .fx-in i,#app-splash .fx-rim{background:center/100% 100% no-repeat}
+      #app-splash .fx-rim{opacity:0}
+      #app-splash .fx-hole{overflow:visible;visibility:hidden}
+      #app-splash .fx-sky{position:absolute;left:50%;top:50%;width:0;height:0;visibility:hidden}
+      #app-splash .fx-sky svg{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible}
+      #app-splash .fx-plane{position:absolute;left:0;top:0;width:0;height:0;offset-path:path("M-265.0 278.8C-155.0 253.8 -69.7 107.9 0.1 103.8C5.2 103.5 10.2 103.0 15.2 101.8C20.1 100.6 25.1 98.6 30.0 96.6C34.9 94.5 39.8 91.9 44.6 89.4C49.5 86.9 54.3 84.2 58.9 81.5C63.5 78.7 68.2 76.0 72.3 72.9C76.5 69.9 80.5 66.8 83.9 63.3C87.3 59.8 90.3 56.0 92.6 51.9C94.9 47.7 96.6 43.2 97.9 38.5C99.2 33.9 99.9 28.8 100.4 23.7C101.0 18.6 101.1 13.2 101.3 7.9C101.4 2.6 101.4 -2.9 101.3 -8.2C101.2 -13.5 101.1 -18.8 100.5 -23.9C99.9 -28.9 99.2 -33.9 97.8 -38.6C96.4 -43.2 94.6 -47.6 92.2 -51.7C89.8 -55.7 86.7 -59.4 83.2 -62.9C79.8 -66.3 75.7 -69.4 71.5 -72.4C67.3 -75.4 62.6 -78.2 58.0 -80.9C53.4 -83.7 48.6 -86.4 43.8 -88.9C39.0 -91.5 34.2 -94.1 29.3 -96.2C24.4 -98.3 19.5 -100.2 14.5 -101.4C9.6 -102.6 4.6 -103.4 -0.4 -103.3C-5.4 -103.3 -10.5 -102.5 -15.5 -101.3C-20.4 -100.0 -25.4 -98.0 -30.3 -95.8C-35.2 -93.7 -40.2 -91.1 -45.0 -88.5C-49.8 -85.9 -54.6 -83.1 -59.3 -80.3C-63.9 -77.5 -68.5 -74.7 -72.7 -71.7C-76.9 -68.6 -80.9 -65.5 -84.3 -61.9C-87.7 -58.4 -90.7 -54.6 -93.1 -50.5C-95.4 -46.4 -97.2 -42.0 -98.5 -37.3C-99.8 -32.6 -100.5 -27.6 -101.0 -22.5C-101.6 -17.4 -101.7 -12.0 -101.8 -6.7C-101.9 -1.4 -101.9 4.0 -101.8 9.3C-101.6 14.6 -101.5 19.9 -100.9 25.0C-100.4 30.1 -99.7 35.1 -98.3 39.8C-96.9 44.4 -95.1 48.8 -92.7 52.9C-90.3 56.9 -87.2 60.6 -83.8 64.1C-80.4 67.5 -76.3 70.5 -72.1 73.5C-67.9 76.5 -63.2 79.2 -58.6 81.9C-54.0 84.6 -49.1 87.3 -44.3 89.7C-39.5 92.2 -34.6 94.8 -29.7 96.8C-24.8 98.8 -19.8 100.8 -14.9 102.0C-9.9 103.1 -4.9 104.1 0.1 103.8C110.0 97.5 135.0 63.8 275.0 -226.2");offset-rotate:auto}
+      #app-splash .fx-plane svg{left:-31px;top:-25px;width:62px;height:50px}
+      #app-splash .fx-trail{fill:none;stroke:#c9a76c;stroke-width:3;stroke-linecap:round;stroke-dasharray:35 300;stroke-dashoffset:36}
+      #app-splash .fx-draw{fill:none;stroke:#fff;stroke-width:96;stroke-linejoin:round;stroke-dasharray:100 100}
+      #app-splash.run .fx,#app-splash.run .fx-sky{visibility:visible}
+      #app-splash.run .intro-icon{animation:fxIcon .32s cubic-bezier(.6,0,.8,.3) .12s both}
+      #app-splash.run .fx-plane{animation:fxFly 2.3s linear .3s both}
+      #app-splash.run .fx-trail{animation:fxTrail .68s linear .3s both}
+      #app-splash.run .fx-trail+.fx-trail{animation:fxTrail .734s linear 2.06s both}
+      #app-splash.run .fx-draw{animation:fxDraw 1.26s linear .9s both}
+      #app-splash.run .fx-fill{animation:fxFade .25s linear 2.14s both}
+      #app-splash.run .fx-petal{animation:fxPetal .62s cubic-bezier(.22,1.12,.36,1) var(--d) both}
+      #app-splash.run .fx-scroll{animation:fxTurn .6s cubic-bezier(.22,1.12,.36,1) 1.94s both}
+      #app-splash.run .fx-core{animation:fxPop .5s cubic-bezier(.22,1.12,.36,1) 2.09s both}
+      #app-splash.go .fx-bg{visibility:hidden}
+      #app-splash.go .fx-hole{visibility:visible}
+      #app-splash.go .fx-rim{opacity:1}
+      #app-splash.go .fx{animation:fxOpen .5s cubic-bezier(.6,0,.75,.35) both}
+      #app-splash.go .fx-in{animation:fxFade .16s linear reverse both}
+      @keyframes fxIcon{to{transform:scale(0) rotate(-60deg)}}
+      @keyframes fxFly{0%{offset-distance:0;opacity:0}8%{opacity:1}21.74%{offset-distance:22.60%}76.52%{offset-distance:68.11%}92%{opacity:1}to{offset-distance:100%;opacity:0}}
+      @keyframes fxTrail{0%{stroke-dashoffset:35.5}to{stroke-dashoffset:-100.5}}
+      @keyframes fxDraw{0%{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+      @keyframes fxFade{0%{opacity:0}to{opacity:1}}
+      @keyframes fxPetal{0%{transform:scale(0) rotate(22deg)}to{transform:none}}
+      @keyframes fxTurn{0%{transform:scale(.3) rotate(-60deg);opacity:0}25%{opacity:1}to{transform:none;opacity:1}}
+      @keyframes fxPop{0%{transform:scale(.2);opacity:0}25%{opacity:1}to{transform:none;opacity:1}}
+      @keyframes fxOpen{0%{transform:scale(1)}to{transform:scale(9.4)}}
+      /* 길 따라 날기를 모르는 옛 폰(iOS 15 이하): 비행기 없이 꽃만 핀다. */
+      @supports not (offset-path:path("M0 0H1")){#app-splash .fx-sky{display:none}}
+      /* 꽃 그림을 못 받은 때: 아이콘만 보이다가 옅어진다. */
+      #app-splash.still.go{opacity:0;transition:opacity .3s linear}
+      #app-splash.still.go .fx-bg{visibility:visible}
+      #app-splash.still.go .fx-hole{visibility:hidden}
+      /* 움직임 줄이기: 완성된 로고만 잠깐 보이고 옅어진다. */
+      @media (prefers-reduced-motion:reduce){#app-splash.run *{animation:none!important}#app-splash.run .fx-sky,#app-splash.run .intro-icon{visibility:hidden}#app-splash.go{opacity:0;transition:opacity .3s linear}#app-splash.go .fx-bg{visibility:visible}#app-splash.go .fx-hole{visibility:hidden}}
     </style>
+    <script>
+      // 설치 앱인지, 어느 오프닝인지 첫 paint 전에 정한다. 일반 웹 탭이면 아무것도 하지 않는다.
+      (function () {
+        try {
+          var intro = new URLSearchParams(location.search).get('intro'); // 미리보기: ?intro=1 또는 ?intro=mood
+          var standalone =
+            (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+            window.navigator.standalone === true;
+          if (!standalone && intro !== '1' && intro !== 'mood') return;
+          if (/^\/admin(\/|$)/.test(location.pathname)) return; // 운영자용 Control 앱(scope /admin/)은 손님용 오프닝 없이 바로 연다
+          window.__splash = location.pathname.indexOf('/mood') === 0 || intro === 'mood' ? 'mood' : 'cocotrip';
+          if (window.__splash === 'mood') return;
+          document.documentElement.classList.add('splash-cocotrip');
+          // 오프닝 동안 상태표시줄도 같은 아이보리. 원래 태그는 재워 두었다가 걷힐 때 깨운다(main.tsx 가 그 태그의 색을 정한다).
+          var bar = document.querySelector('meta[name="theme-color"]');
+          bar.media = 'not all';
+          bar.insertAdjacentHTML('afterend', '<meta name="theme-color" id="splash-bar" content="#f8f3e9">');
+        } catch (e) { /* 비핵심 */ }
+      })();
+    </script>
 
     <!-- 일반 화면은 기기 내장 CJK 글꼴로 즉시 표시한다.
          PDF용 Noto 3종은 다운로드 버튼을 누른 뒤 pdfFonts.ts에서 준비한다.
@@ -149,51 +201,99 @@
     </script>
   </head>
   <body>
-    <!-- 설치 PWA 전용 시작 인트로. /mood 는 CocoTrip x MOOD, 그 외는 CocoTrip 단독. -->
+    <!-- 설치 PWA 전용 시작 오프닝. /mood 는 CocoTrip x MOOD 사진, 그 외는 꽃 로고. -->
     <div id="app-splash" aria-hidden="true">
       <div class="intro-frame"></div>
+      <div class="fx-bg"></div>
+      <div class="fx">
+        <svg class="fx-hole" viewBox="0 0 1254 1254"><path fill="#f8f3e9" fill-rule="evenodd" d="M-9000-9000H10254V10254H-9000ZM627 127L529 201L499 230L473 271L464 296L460 322L451 334L433 337L411 327L375 320L344 321L326 325L288 341L223 384L182 403L187 437L189 511L197 547L211 575L238 606L269 629L273 641L269 653L224 692L209 713L196 739L188 772L186 834L180 875L217 895L280 937L303 948L332 957L383 958L411 950L433 939L451 942L459 953L462 977L471 1005L497 1045L526 1072L624 1144L721 1074L754 1043L775 1009L782 991L788 958L797 945L815 942L833 951L863 959L901 959L922 955L965 938L1036 892L1067 877L1060 777L1050 733L1026 692L1012 677L980 653L976 641L980 629L1013 604L1027 589L1050 552L1060 515L1064 435L1069 402L1026 382L960 338L927 325L898 320L876 320L839 327L815 338L797 335L789 324L785 296L777 271L767 251L748 225L725 203Z"/></svg>
+      </div>
+      <div class="fx-sky"><svg><path class="fx-trail" pathLength="100" d="M-265.0 278.8C-155.0 253.8 -69.7 107.9 0.1 103.8"/><path class="fx-trail" pathLength="100" d="M0.1 103.8C110.0 97.5 135.0 63.8 275.0 -226.2"/></svg></div>
+      <div class="fx">
+        <div class="fx-in">
+          <svg class="fx-fill" viewBox="0 0 1254 1254"><path fill="#f9f0e4" d="M627 127L529 201L499 230L473 271L464 296L460 322L451 334L433 337L411 327L375 320L344 321L326 325L288 341L223 384L182 403L187 437L189 511L197 547L211 575L238 606L269 629L273 641L269 653L224 692L209 713L196 739L188 772L186 834L180 875L217 895L280 937L303 948L332 957L383 958L411 950L433 939L451 942L459 953L462 977L471 1005L497 1045L526 1072L624 1144L721 1074L754 1043L775 1009L782 991L788 958L797 945L815 942L833 951L863 959L901 959L922 955L965 938L1036 892L1067 877L1060 777L1050 733L1026 692L1012 677L980 653L976 641L980 629L1013 604L1027 589L1050 552L1060 515L1064 435L1069 402L1026 382L960 338L927 325L898 320L876 320L839 327L815 338L797 335L789 324L785 296L777 271L767 251L748 225L725 203Z"/></svg>
+          <i class="fx-petal" style="--d:1.130s;-webkit-clip-path:polygon(49.9% 50.8%,85.3% 113.2%,100.6% 101.5%,112.0% 86.7%,119.2% 69.4%,121.6% 50.3%);clip-path:polygon(49.9% 50.8%,85.3% 113.2%,100.6% 101.5%,112.0% 86.7%,119.2% 69.4%,121.6% 50.3%)"></i>
+          <i class="fx-petal" style="--d:1.340s;-webkit-clip-path:polygon(49.9% 50.8%,121.6% 51.3%,119.2% 32.2%,112.0% 14.9%,100.6% 0.0%,85.3% -11.6%);clip-path:polygon(49.9% 50.8%,121.6% 51.3%,119.2% 32.2%,112.0% 14.9%,100.6% 0.0%,85.3% -11.6%)"></i>
+          <i class="fx-petal" style="--d:1.550s;-webkit-clip-path:polygon(49.9% 50.8%,86.2% -11.1%,68.5% -18.5%,49.9% -21.0%,31.3% -18.5%,13.6% -11.1%);clip-path:polygon(49.9% 50.8%,86.2% -11.1%,68.5% -18.5%,49.9% -21.0%,31.3% -18.5%,13.6% -11.1%)"></i>
+          <i class="fx-petal" style="--d:1.760s;-webkit-clip-path:polygon(49.9% 50.8%,14.4% -11.6%,-0.9% 0.0%,-12.3% 14.9%,-19.4% 32.2%,-21.9% 51.3%);clip-path:polygon(49.9% 50.8%,14.4% -11.6%,-0.9% 0.0%,-12.3% 14.9%,-19.4% 32.2%,-21.9% 51.3%)"></i>
+          <i class="fx-petal" style="--d:1.970s;-webkit-clip-path:polygon(49.9% 50.8%,-21.9% 50.3%,-19.4% 69.4%,-12.3% 86.7%,-0.9% 101.5%,14.4% 113.2%);clip-path:polygon(49.9% 50.8%,-21.9% 50.3%,-19.4% 69.4%,-12.3% 86.7%,-0.9% 101.5%,14.4% 113.2%)"></i>
+          <i class="fx-petal" style="--d:2.080s;-webkit-clip-path:polygon(49.9% 50.8%,13.6% 112.7%,31.3% 120.1%,49.9% 122.6%,68.5% 120.1%,86.2% 112.7%);clip-path:polygon(49.9% 50.8%,13.6% 112.7%,31.3% 120.1%,49.9% 122.6%,68.5% 120.1%,86.2% 112.7%)"></i>
+          <svg viewBox="0 0 1254 1254"><defs><mask id="fx-m" maskUnits="userSpaceOnUse" x="0" y="0" width="1254" height="1254"><path class="fx-draw" pathLength="100" d="M681 1094L709 1074L737 1051L759 1023L773 995L780 967L793 940L821 937L849 948L877 952L905 951L933 944L961 932L989 915L1017 896L1045 879L1058 859L1055 831L1054 803L1052 775L1047 747L1035 719L1015 691L988 668L970 643L984 616L1012 595L1034 567L1047 539L1053 511L1055 483L1056 455L1058 427L1053 404L1025 389L997 371L969 352L941 338L913 330L885 327L857 330L829 339L801 344L782 321L777 293L766 265L748 237L722 210L694 188L666 168L638 146L610 150L582 171L554 191L526 213L500 240L483 268L472 296L466 324L443 344L415 336L387 329L359 327L331 331L303 342L275 358L247 377L219 394L192 407L193 433L195 461L195 489L197 517L204 545L219 573L243 601L271 621L278 649L255 673L229 697L211 725L199 753L195 781L193 809L192 837L189 865L209 883L237 900L265 919L293 935L321 946L349 952L377 951L405 944L433 932L460 942L468 970L476 998L491 1026L516 1054L544 1076L572 1096L600 1117L625 1133L653 1113L681 1094L709 1074L737 1051L759 1023L759 1023"/></mask></defs><image id="fx-outline" width="1254" height="1254" mask="url(#fx-m)"/></svg>
+          <i class="fx-scroll"></i><i class="fx-core"></i>
+        </div>
+        <i class="fx-rim"></i>
+      </div>
+      <div class="fx-sky"><div class="fx-plane"><svg viewBox="-52 -42 104 84"><path d="M52 0C52-3.4 47-5.6 41-5.6L15-5.6-9-38-18-38-6-5.6-30-4.6-40-16-47-16-42 0-47 16-40 16-30 4.6-6 5.6-18 38-9 38 15 5.6 41 5.6C47 5.6 52 3.4 52 0Z" fill="#0c2534" stroke="#f8f3e9" stroke-width="7" stroke-linejoin="round" paint-order="stroke"/></svg></div></div>
       <div class="intro-icon"></div>
-      <div class="intro-flash"></div>
-      <div class="intro-line"></div>
     </div>
     <script>
       (function () {
-        try {
-          var standalone =
-            (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
-            window.navigator.standalone === true;
-          var params = new URLSearchParams(location.search);
-          var previewIntro = params.has('intro'); // 로컬/운영자 미리보기용: ?intro=1 또는 ?intro=mood
-          if (!standalone && !previewIntro) return; // 일반 웹 방문(브라우저 탭)이면 스플래시 안 띄움
-          var el = document.getElementById('app-splash');
-          var isMood = location.pathname.indexOf('/mood') === 0 || params.get('intro') === 'mood';
-          // base 경로 — .webp(21~23KB, 즉시 페인트) 우선, 미지원 브라우저만 .png(1.2MB) 폴백
-          var base = isMood ? '/images/pwa-intro/mood-collab-intro' : '/images/pwa-intro/cocotrip-intro';
-          // 첫 비트 아이콘 = manifest 아이콘과 동일 — OS 네이티브 스플래시에서 그대로 이어지는 느낌
-          var icon = isMood ? '/icons/mood-512.png' : '/icons/icon-512.png';
-          if (isMood) {
-            // 2026-07-04 운영자 요청: 무드 인트로는 애니메이션 없이 사진만(정적) + 짧게.
-            el.className = 'mood static';
+        var kind = window.__splash;
+        if (!kind) return; // 일반 웹 방문(브라우저 탭)이면 오프닝을 안 띄우고 그림도 받지 않는다
+        var el = document.getElementById('app-splash'), mood = kind === 'mood', gone = false;
+        function remove() { if (el.parentNode) el.parentNode.removeChild(el); }
+        function go(now) {
+          if (gone) return; gone = true;
+          if (now === true) remove(); else setTimeout(remove, mood ? 560 : 500); // 치우기를 맨 먼저 예약한다
+          el.classList.add('go');
+          document.documentElement.classList.remove('splash-cocotrip');
+          var bar = document.getElementById('splash-bar');
+          if (bar) {
+            document.querySelector('meta[name="theme-color"]').removeAttribute('media');
+            bar.parentNode.removeChild(bar);
           }
-          el.style.setProperty('--intro-icon', 'url("' + icon + '")');
-          el.style.setProperty('--intro-image', 'url("' + base + '.webp")');
-          try {
-            var probe = new Image();
+        }
+        try {
+          var calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+          var t0 = 0, ready = false, WAIT = 600;
+          // MIN = 다 보여 주는 데 걸리는 시간. MAX = 오프닝이 뜬 때부터 센 안전 캡(그림을 기다린 시간도 포함).
+          var MIN = mood || calm ? 1200 : 3000, MAX = mood ? 2200 : MIN + WAIT;
+          var goWhenShown = function () { if (ready && t0) setTimeout(go, Math.max(0, MIN - (Date.now() - t0))); };
+          // 앱 첫 화면(홈/무드 포털) 준비 시 호출 — 최소 표시시간 보장 후 걷는다. (검정 갭 가림)
+          window.__appReady = function () { ready = true; goWhenShown(); };
+          setTimeout(go, MAX);
+          if (mood) {
+            // .webp(즉시 페인트) 우선, 미지원 브라우저만 .png 폴백
+            var base = '/images/pwa-intro/mood-collab-intro', probe = new Image();
+            t0 = Date.now();
+            el.className = 'mood';
+            el.style.setProperty('--intro-image', 'url("' + base + '.webp")');
             probe.onerror = function () { el.style.setProperty('--intro-image', 'url("' + base + '.png")'); };
             probe.src = base + '.webp';
-          } catch (_) {}
-          el.style.display = 'flex';
-          var t0 = Date.now();
-          var MIN = isMood ? 1200 : 2600, MAX = isMood ? 2200 : 3900, done = false;
-          function hide() {
-            if (done) return; done = true;
-            el.classList.add('hide');
-            setTimeout(function () { if (el && el.parentNode) el.parentNode.removeChild(el); }, 560);
+            el.style.display = 'block';
+            return;
           }
-          // 앱 첫 화면(홈/무드 포털) 준비 시 호출 — 최소 표시시간 보장 후 페이드. (검정 갭 가림)
-          window.__appReady = function () { setTimeout(hide, Math.max(0, MIN - (Date.now() - t0))); };
-          setTimeout(hide, MAX); // 안전 캡: 신호 없어도 사라짐
-        } catch (e) { /* 스플래시는 비핵심 — 실패해도 앱은 정상 */ }
+          el.style.setProperty('--intro-icon', 'url("/icons/app-icon-512.png")');
+          el.style.display = 'block';
+          // 꽃 그림 4장이 다 온 뒤에 움직이기 시작한다. 늦거나 실패하면 아이콘만 보여 주다 걷는다.
+          var names = ['outline', 'petals', 'scroll', 'core'], left = names.length;
+          var url = function (n) { return '/images/pwa-intro/flower-' + n + '.webp'; };
+          var paint = function (sel, n) {
+            [].forEach.call(el.querySelectorAll(sel), function (x) { x.style.backgroundImage = 'url("' + url(n) + '")'; });
+          };
+          var begin = function (ok) {
+            if (t0 || gone) return;
+            t0 = Date.now();
+            try {
+              if (ok) {
+                document.getElementById('fx-outline').setAttribute('href', url('outline'));
+                paint('.fx-rim', 'outline'); paint('.fx-petal', 'petals'); paint('.fx-scroll', 'scroll'); paint('.fx-core', 'core');
+                el.classList.add('run');
+              } else {
+                el.classList.add('still'); MIN = 600;
+                setTimeout(go, 1200);
+              }
+              goWhenShown();
+            } catch (e) { go(true); }
+          };
+          names.forEach(function (n) {
+            var im = new Image();
+            im.onload = function () { if (--left === 0) begin(true); };
+            im.onerror = function () { begin(false); };
+            im.src = url(n);
+          });
+          setTimeout(function () { begin(false); }, WAIT);
+        } catch (e) { go(true); /* 오프닝은 비핵심 — 실패하면 바로 치우고 앱을 보인다 */ }
       })();
     </script>
     <!-- PWA 설치 프롬프트 조기 캡처 — beforeinstallprompt 가 React 마운트 전에 발화하면 놓쳐서
