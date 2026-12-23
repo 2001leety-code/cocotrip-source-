@@ -281,6 +281,9 @@ describe('guests who hide the phone number behind a username', () => {
       expect(await context.receive(incoming('wamid.q', 'question', 2, {}, from), 2)).toMatchObject({ created: 0, ignored: 1 });
       expect(context.db.__dump()).toEqual({});
     }
+    expect(readWhatsAppInboxConfig(ENV, OPEN - 1).usernameSenders).toBe(false);
+    expect(readWhatsAppInboxConfig(ENV, OPEN).usernameSenders).toBe(true);
+    expect(readWhatsAppInboxConfig({ ...ENV, WHATSAPP_INBOX_USERNAME_SENDERS: ' FALSE ' }, OPEN).usernameSenders).toBe(false);
   });
   it('needs the same START, keeps the user ID but not the username or name, and STOP ends it', async () => {
     const context = run();

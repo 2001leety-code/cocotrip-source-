@@ -65,7 +65,7 @@ export function readWhatsAppInboxConfig(env = process.env, nowMs = Date.now()) {
     reason: missing.length ? 'MISSING_OR_INVALID_CONFIG' : 'READY',
     accountId: /^\d{1,64}$/.test(configuredString(env, 'PHONE_NUMBER_ID')) ? configuredString(env, 'PHONE_NUMBER_ID') : '',
     captureStartAtMs, retentionDays, missing, privacyMode: WHATSAPP_PRIVACY_MODE,
-    usernameSenders: nowMs >= USERNAME_SENDERS_OPEN_MS && configuredString(env, 'USERNAME_SENDERS') !== 'false',
+    usernameSenders: nowMs >= USERNAME_SENDERS_OPEN_MS && configuredString(env, 'USERNAME_SENDERS').trim().toLowerCase() !== 'false',
   };
 }
 
