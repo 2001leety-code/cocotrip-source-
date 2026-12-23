@@ -203,11 +203,14 @@ function readBooking(booking) {
 }
 export const isConcertVanReturn = (booking) => concertVanCode(booking && (booking.product || booking.productType)) === CONCERT_VAN_RETURN;
 
-/** Driver and operator lines (Korean, not escaped) that replace 픽업/드롭오프. [] for other products. */
-export function concertVanDriverLines(booking) {
+/**
+ * Driver and operator lines (Korean, not escaped) that replace 픽업/드롭오프. [] for other products.
+ * `place` rewrites the guest's hotel: the offer every driver sees passes dispatchAreaText, so only the area name shows (2026-12-23).
+ */
+export function concertVanDriverLines(booking, place = (value) => value) {
   const b = readBooking(booking);
   if (!b) return [];
-  if (!b.facts) return ['⚠️ 공연 정보 없음 — 배차 전에 예약을 확인하세요', `픽업: ${text(booking.pickupLocation) || '-'}`, `드롭오프: ${text(booking.dropoffLocation) || '-'}`];
+  if (!b.facts) return ['⚠️ 공연 정보 없음 — 배차 전에 예약을 확인하세요', `픽업: ${place(text(booking.pickupLocation) || '-')}`, `드롭오프: ${place(text(booking.dropoffLocation) || '-')}`];
   const { artist, title, showDate, showTime, venueKo } = b.facts;
   return [
     ...(b.roundTrip ? [`호텔 픽업: ${b.pickup} (한국 시간)`] : []),
@@ -215,7 +218,7 @@ export function concertVanDriverLines(booking) {
     `공연장: ${venueKo}`,
     `공연: ${artist} — ${title}`,
     ...(Number(booking.paxCount) > 6 ? ['차량: 9인승 필요 (7명)'] : []),
-    `호텔: ${b.hotel}`,
+    `호텔: ${place(b.hotel)}`,
     `${b.roundTrip ? '돌아오는 길' : '귀가'}: 공연이 끝난 뒤 공연장에서 탑승 (끝나고 60분까지 대기)`,
   ];
 }

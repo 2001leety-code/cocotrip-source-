@@ -222,12 +222,9 @@ export default async function handler(req, res) {
 
       // 4. 기사봇으로 [수락/거절] 메시지 발송 (sendDispatchToDriver 재사용)
       // 메모를 안 건드렸으면 저장된 메모를, 비웠으면 빈 메모를 보낸다. booking 은 저장 직전에 읽은 것이다.
+      // 배차 메모(픽업 위치 추가 안내)는 손님 메모와 섞지 않고 제 칸으로 — 요청 글에는 있다는 것만, 수락한 기사 글에는 전문이 나간다.
       const memo = String((dispatchMemo != null ? dispatchMemo : booking.dispatchMemo) || '').trim();
-      const dispatchBooking = {
-        ...booking,
-        dispatchMemo: memo,
-        memo: [booking.memo, memo].filter(Boolean).join(' / '),
-      };
+      const dispatchBooking = { ...booking, dispatchMemo: memo };
       const dispatchResult = await sendDispatchToDriver({
         orderID,
         booking: dispatchBooking,

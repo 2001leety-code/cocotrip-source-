@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react';
-import { useMemo, useCallback, useState } from 'react';
+import type { ComponentType, ReactNode } from 'react';
+import { Suspense, lazy, useMemo, useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useAuth } from '@/hooks/useAuth';
 import { signInWithGoogle } from '@/lib/firebase-auth';
-import { AdminBottomNav } from '@/components/admin/AdminBottomNav';
+
+// 손님의 첫 화면이 받는 파일에 관리 메뉴가 섞이지 않게 관리 화면을 열 때만 받는다.
+const AdminBottomNav = lazy<ComponentType>(() => import('@/components/admin/AdminBottomNav').then((m) => ({ default: m.AdminBottomNav }), () => ({ default: () => null }))); // 못 받아도 화면은 연다
 
 const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || '').trim().toLowerCase();
 
@@ -101,7 +103,7 @@ export function AdminRoute({ children }: { children: ReactNode }) {
     // 아래 메뉴가 화면 끝을 가리지 않도록 폰에서만 자리를 비운다.
     <div translate="no" className="admin-shell bg-[#111318] [color-scheme:dark] max-md:pb-[calc(56px+env(safe-area-inset-bottom))] max-md:[&>.min-h-screen]:min-h-[calc(100dvh-56px-env(safe-area-inset-bottom))]">
       {children}
-      <AdminBottomNav />
+      <Suspense fallback={null}><AdminBottomNav /></Suspense>
     </div>
   );
 }

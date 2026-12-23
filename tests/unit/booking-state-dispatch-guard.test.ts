@@ -189,7 +189,7 @@ vi.mock('../../api/_shared/firebase-admin.js', () => {
 const { default: handler } = await import('../../api/admin-update-booking.js');
 
 describe('배차 저장', () => {
-  const sentMemo = () => (db.send.mock.lastCall as unknown as [{ booking: { memo: string } }])[0].booking.memo;
+  const sentMemo = () => { const { memo, dispatchMemo } = (db.send.mock.lastCall as unknown as [{ booking: { memo: string; dispatchMemo: string } }])[0].booking; return [memo, dispatchMemo]; };
   const save = async (extra: Record<string, unknown> = {}) => {
     const res = { statusCode: 0, body: '', writeHead(code: number) { this.statusCode = code; }, end(text: string) { this.body = text; } };
     await handler({ method: 'POST', headers: {}, body: { orderID: 'B', action: 'dispatch', driverChatId: '1', seen: dispatchStamp(db.reads[0]), ...extra } } as never, res as never);
@@ -222,10 +222,10 @@ describe('배차 저장', () => {
     db.reads = [{ status: 'CONFIRMED', dispatchMemo: '옛 메모', memo: '손님 메모' }];
     await save({ dispatchMemo: '' });
     expect(db.update.mock.lastCall?.[0]).toMatchObject({ dispatchMemo: '' });
-    expect(sentMemo()).toBe('손님 메모');
+    expect(sentMemo()).toEqual(['손님 메모', '']);
     await save();
     expect(db.update.mock.lastCall?.[0]).not.toHaveProperty('dispatchMemo');
-    expect(sentMemo()).toBe('손님 메모 / 옛 메모');
+    expect(sentMemo()).toEqual(['손님 메모', '옛 메모']);
   });
 
   it.each([['날짜', { tourDate: '2026-12-25' }], ['픽업 장소', { pickupLocation: '명동' }], ['예약 메모', { memo: '객실 1203' }], ['배차 메모', { dispatchMemo: '객실 1203' }], ['항공편 정보', { airport: { terminal: 'T1', flightNumber: 'KE2' } }], ['다른 기기에서 기사', { driver: '나기사', driverChatId: 2 }]])('창을 연 뒤 %s가 바뀌었으면 저장하지도 보내지도 않는다', async (_name, changed) => {
