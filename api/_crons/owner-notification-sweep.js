@@ -269,18 +269,19 @@ export async function ownerNotificationSweepTask(options = {}) {
     if (now() - started < RUN_BUDGET_MS) {
       phase = 'DELIVERY';
       const send = options.send || ownerPushSender(services);
-      delivered = true;
+      let complete = true;
       for (const collection of [OWNER_URGENT_EVENT_COLLECTION, OWNER_EVENT_COLLECTION]) {
         const due = await db.collection(collection).where('nextAttemptAtMs', '<=', now())
           .orderBy('nextAttemptAtMs', 'asc').limit(SEND_LIMIT).get();
         for (const doc of due.docs) {
-          if (now() - started >= RUN_BUDGET_MS - 8000) { delivered = false; break; } // One delivery takes at most OWNER_DELIVERY_TIMEOUT_MS; the runner allows 60 s.
+          if (now() - started >= RUN_BUDGET_MS - 8000) { complete = false; break; } // One delivery takes at most OWNER_DELIVERY_TIMEOUT_MS; the runner allows 60 s.
           const delivery = await deliverOwnerEvent(services, config, device, doc.id, { now, send, collection, timeoutMs: OWNER_DELIVERY_TIMEOUT_MS, readDevice: readOwnerDevice });
           if (delivery.code === 'PROVIDER_ACCEPTED') result.accepted++;
           else if (delivery.code === 'RETRY_SCHEDULED') result.retryScheduled++;
           else if (['MANUAL_REQUIRED', 'OUTCOME_UNKNOWN', 'EVENT_INVALID'].includes(delivery.code)) result.needsOperator++;
         }
       }
+      delivered = complete;
       phase = 'CLEANUP';
       cleaned = true;
       result.removed = await cleanupExpired(db, config, now, withinBudget);
