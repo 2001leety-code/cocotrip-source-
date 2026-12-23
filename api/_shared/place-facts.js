@@ -40,6 +40,7 @@ export const PLACE_FACTS = Object.freeze({
   '점심 — 통일동산': unchecked,
   '파주 프리미엄 아울렛': { feeKRW: 0, closed: '설날과 추석 당일', hours: '겨울 월~목 10:30~20:30, 금~일·공휴일 10:30~21:00, 식당 11:00부터', limits: '', source: '신세계사이먼 premiumoutlets.co.kr, 한국관광공사', checkedOn: C },
   '남이섬': { feeKRW: 19000, closed: '없음', hours: '첫 배 08:00, 마지막 배 21:00', limits: '왕복 배 포함', source: '남이섬 namisum.com', checkedOn: C },
+  '아침고요수목원': { feeKRW: 11000, closed: '없음', hours: '08:30~19:00, 오색별빛정원전 기간 10:00~21:00(토요일 23:00)', limits: '마지막 입장은 닫기 1시간 전', source: '아침고요수목원 morningcalm.co.kr', checkedOn: C },
   '쁘띠프랑스': {
     feeKRW: 12000, closed: '없음', hours: '09:00~18:00', limits: '',
     // 한국관광공사 두 쪽이 서로 다르다(12,000 / 16,000). 전화로 확인하기 전까지 checkedOn 을 비워 둔다.

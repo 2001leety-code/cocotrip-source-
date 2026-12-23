@@ -51,12 +51,14 @@ describe('같은 곳은 어디서나 같은 금액이다', () => {
   });
 
   it('차터 견적은 같은 표의 요금을 더하고, 가격표에는 따로 적지 않는다', () => {
-    const attractions = (startDate?: string) => renderHook(() => useQuoteCalculator({
-      origin: 'SEL_METRO', service: 'day_tour', destinationKey: 'dmz', vehicle: 'staria_9', paxCount: 2, startDate, options: {},
+    const attractions = (startDate?: string, destinationKey = 'dmz') => renderHook(() => useQuoteCalculator({
+      origin: 'SEL_METRO', service: 'day_tour', destinationKey, vehicle: 'staria_9', paxCount: 2, startDate, options: {},
     } as WizardState)).result.current.quote?.estimatedAttractionsKRW;
     // DMZ 파주 = 곤돌라 12,000 만 돈을 낸다(임진각·오두산·아울렛 무료).
     expect(attractions('2026-12-30')).toBe(12000 * 2);
     expect(attractions()).toBe(12000 * 2);
+    // 서울 근교 = 남이섬 19,000 + 쁘띠프랑스 12,000 + 아침고요수목원 11,000.
+    expect(attractions('2026-12-30', 'seoul-suburb')).toBe((19000 + 12000 + 11000) * 2);
     for (const path of ['src/data/pricing_spec.json', 'api/_pricing_spec.json']) {
       expect(readFileSync(path, 'utf8')).not.toContain('attraction_fees');
     }
