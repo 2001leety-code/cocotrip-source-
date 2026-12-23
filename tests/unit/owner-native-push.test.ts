@@ -285,6 +285,9 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
     expect([(await deliver(one.id)).code, (await deliver(two.id)).code]).toEqual(['PROVIDER_ACCEPTED', 'PROVIDER_ACCEPTED']);
     expect(sendNative).toHaveBeenCalledTimes(2);
     expect(sendWeb).toHaveBeenCalledTimes(2);
+    // The answer to the first call was lost and the app calls again: it does not ring twice.
+    await held(one.tag);
+    expect(await deliver(one.id)).toEqual({ code: 'ALREADY_HANDLED' });
     // Once the link is on again (another phone, or this one), an old number changes nothing.
     s.records.set(NATIVE, record({ installationId: OTHER_ID }));
     expect(await held(one.tag)).toBe('IGNORED');
@@ -520,6 +523,14 @@ describe('폰 연결 화면의 API', () => {
       if (after !== 'chrome' && after !== 'none') expect(everConfirmed.has(after)).toBe(true);
     }
     expect([...changes].sort()).toEqual(['confirm:app>app', 'confirm:chrome>app', 'off:app>chrome', 'resume:chrome>app']);
+  });
+
+  it('크롬에서 세 번 못 간 기록이 새로 연결한 앱의 문제로 보이지 않는다', async () => {
+    const s = store({ ...running(NOW, { deliveryFailures: 3 }), [NATIVE]: record({ status: 'testing', tested: true }) });
+    const status = async () => (await task(s.db, { action: 'status', installationId: ID })).data.failing;
+    expect(await status()).toBe(true);
+    expect((await task(s.db, { action: 'confirm', revision: NOW - 900, installationId: ID })).data.state).toBe('on');
+    expect(await status()).toBe(false);
   });
 
   it('크롬 등록이 만료됐으면 되돌리지 않고, 낡은 화면에서는 크롬으로 보내 보지도 않는다', async () => {

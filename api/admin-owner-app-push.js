@@ -2,7 +2,7 @@ import { verifyAdminToken } from './_shared/admin-auth.js';
 import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './_shared/cors.js';
 import { OWNER_PUSH_URL, readOwnerNotificationConfig, ownerHash } from './_shared/owner-notification-policy.js';
 import { readSelectedOwnerDevice, sendSingleOwnerPush } from './_shared/owner-notification-delivery.js';
-import { isOwnerInstallationId, ownerAlertsDelivering, ownerAlertsFailing, ownerNativeRef, sendNativeOwnerPush, validOwnerNativeRecord } from './_shared/owner-native-push.js';
+import { isOwnerInstallationId, ownerAlertsDelivering, ownerAlertsFailing, ownerControlRef, ownerNativeRef, sendNativeOwnerPush, validOwnerNativeRecord } from './_shared/owner-native-push.js';
 
 /**
  * Links CocoTrip Control to owner alerts in two presses by the signed-in owner on the phone:
@@ -108,6 +108,7 @@ export async function ownerAppPushTask({ db, auth, config, input, now = Date.now
   } else if (!await delivering()) return { ok: false, code: 'DELIVERY_STOPPED' };
   const changed = await db.runTransaction(async (tx) => {
     const row = await read(tx);
+    const control = await tx.get(ownerControlRef(db));
     if (!validOwnerNativeRecord(row, config) || row.updatedAtMs !== input.revision) return { row, stale: true };
     const updatedAtMs = Math.max(now(), row.updatedAtMs + 1);
     const { next: other, ...linked } = row;
@@ -123,6 +124,8 @@ export async function ownerAppPushTask({ db, auth, config, input, now = Date.now
     }
     if (!next) return { row, stale: true };
     tx.set(ref, next);
+    // Failures counted on the way before say nothing about this one.
+    if (control.exists) tx.update(ownerControlRef(db), { deliveryFailures: 0 });
     return { row: next };
   });
   if (changed.stale) return { ok: false, code: 'STATE_CHANGED' };

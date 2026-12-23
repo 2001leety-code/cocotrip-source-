@@ -32,7 +32,7 @@ export function validOwnerNativeRecord(row, config) {
     && OWNER_NATIVE_STATUSES.includes(row.status) && Number.isSafeInteger(row.updatedAtMs) && row.updatedAtMs > 0);
 }
 export const ownerNativeRef = (db) => db.collection(OWNER_NATIVE_CONTROL).doc(OWNER_NATIVE_DOC);
-const ownerControlRef = (db) => db.collection(OWNER_CONTROL_COLLECTION).doc('v1');
+export const ownerControlRef = (db) => db.collection(OWNER_CONTROL_COLLECTION).doc('v1');
 
 /**
  * The device the sweep is bound to. While the app receives alerts, a removed Chrome registration must not stop them:
@@ -138,7 +138,7 @@ async function markGone(db, record) {
 /**
  * The app held an alert back because the owner had switched its alerts off, and Google did not know yet. The alert goes
  * back into the queue and the link ends, so the next sweep sends it through Chrome. The installation ID is the proof:
- * only the app and this record know it. 'WAIT' while the sender has not written its own result yet.
+ * only the app and this record know it. Once per alert, so a repeated call never rings twice. 'WAIT' while the sender has not written its own result yet.
  */
 export async function returnHeldOwnerAlert({ db }, config, { installationId, tag }, now) {
   const eventKey = /^owner-([a-f0-9]{64})$/.exec(tag)?.[1];
@@ -159,8 +159,8 @@ export async function returnHeldOwnerAlert({ db }, config, { installationId, tag
     }
     if (rows.some(([, row]) => row?.status === 'sending')) return 'WAIT';
     for (const [event, row] of rows) {
-      if (!['accepted', 'unknown'].includes(row?.status)) continue;
-      tx.update(event, { status: 'retryable', nextAttemptAtMs: now, leaseUntilMs: 0, outcomeCode: 'HELD_BY_PHONE',
+      if (!['accepted', 'unknown'].includes(row?.status) || row.heldByPhone === true) continue;
+      tx.update(event, { status: 'retryable', nextAttemptAtMs: now, leaseUntilMs: 0, outcomeCode: 'HELD_BY_PHONE', heldByPhone: true,
         attempts: Math.min(row.attempts, OWNER_ATTEMPT_LIMIT - 1) });
     }
     if (record.status === 'on') tx.set(ref, { ...record, status: 'gone', updatedAtMs: Math.max(now, record.updatedAtMs + 1) });
