@@ -12,6 +12,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
+import { SUPPORT_HOURS_SHORT } from '@/lib/supportHours';
 import { AffiliateCard } from '@/components/AffiliateCard';
 import { TourCard } from '@/components/tours/TourCard';
 import { TourInquireModal } from '@/components/tours/TourInquireModal';
@@ -615,7 +616,7 @@ export default function ToursPage() {
     },
     {
       icon: Phone,
-      label: language === 'ko' ? '평일 10~18시' : language === 'ja' ? '平日10~18時' : language === 'zh' ? '工作日10-18点' : 'Weekdays 10am–6pm',
+      label: SUPPORT_HOURS_SHORT[language],
       sub: language === 'ko' ? '영어 지원' : language === 'ja' ? '英語サポート' : language === 'zh' ? '英语客服' : 'English Support',
     },
   ];
