@@ -109,7 +109,7 @@ describe('공항 만나는 출구와 차 안 WiFi — 채팅·매뉴얼·차터 
     expect(chatSrc).toContain('an airport exit number or meeting spot that AIR-2 does not name');
     const entry = manual.find((item) => item.id === 'AIR-2');
     for (const lang of LANGS) {
-      expect(exits(entry?.[lang] ?? '', lang), `manual ${lang}`).toEqual(['10', '6', '2']);
+      expect(exits(entry?.[lang] || '', lang), `manual ${lang}`).toEqual(['10', '6', '2']);
       expect(exits(screen, lang), `charter screen ${lang}`).toEqual(['10', '6', '2']);
     }
   });
