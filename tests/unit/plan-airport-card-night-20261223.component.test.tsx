@@ -9,6 +9,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AirportPickupAd } from '../../src/pages/PlanDetailPage/components/ads/AirportPickupAd';
+import { AdSlide } from '../../src/pages/PlanDetailPage/components/AdSlide';
 import { InlineBookingCard } from '../../src/pages/PlanDetailPage/components/ads/InlineBookingCard';
 import { resolveLineItemKrw } from '../../api/_shared/resolve-line-item.js';
 import en from '../../src/i18n/locales/en.json';
@@ -18,9 +19,19 @@ import SPEC from '../../api/_pricing_spec.json';
 void React;
 const paid = vi.hoisted(() => ({ props: null as null | { priceKRW: number; pickupTime?: string; productType: string; vehicle?: string; disabled?: boolean; passengers: number } }));
 vi.mock('@/components/PayPalBookingButton', () => ({ PayPalBookingButton: (props: never) => { paid.props = props; return <i data-testid="pay" />; } }));
+vi.mock('@/lib/firebase', () => ({ auth: {}, db: {} }));
+vi.mock('@/lib/firebase-auth', () => ({ auth: {} }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { email: 'guest@example.test' } }) }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en', t: en }) }));
+vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
 afterEach(() => { cleanup(); paid.props = null; });
+
+function onlyCharterLink(root: HTMLElement, pax: number) {
+  expect(root.textContent).not.toMatch(/₩|\$|KRW/);
+  expect(root.querySelectorAll('button')).toHaveLength(0);
+  expect(root.querySelector('[data-testid="pay"]')).toBeNull();
+  expect(Array.from(root.querySelectorAll('a'), (a) => a.getAttribute('href'))).toEqual([`/charter?pax=${pax}`]);
+}
 
 async function book(time: string, airport = 'ICN') {
   const view = render(<AirportPickupAd arrivalAirport={airport} defaultDate="2027-01-21" defaultTime={time} />);
@@ -93,9 +104,29 @@ describe('플랜 화면 공항 픽업 카드', () => {
   });
   it.each([8, 10, 16])('%i명은 이 카드로 결제할 수 없고 차터 화면으로 안내한다', (pax) => {
     render(<AirportPickupAd arrivalAirport="ICN" defaultDate="2027-01-21" defaultPax={pax} defaultTime="23:50" />, { wrapper: MemoryRouter });
+    onlyCharterLink(document.body, pax);
+  });
+  it('16명 플랜은 어느 자리에서 카드를 열어도 값도 결제도 없이 차터 화면으로만 간다', () => {
+    const plan = (over: object) => ({ input: { startDate: '2027-01-21', arrival_airport: 'ICN', arrival_time: '10:00', ...over }, itinerary: { days: [] } }) as never;
+    for (const over of [{ pax: 16, adults: 16 }, { pax: '16' }, { adults: 14, children: 2 }]) {
+      const view = render(<AdSlide adType="airportPickup" plan={plan(over)} />, { wrapper: MemoryRouter });
+      onlyCharterLink(view.container, 16);
+      view.unmount();
+    }
+    const small = render(<AdSlide adType="airportPickup" plan={plan({ pax: 7, adults: 7, children: 2 })} />, { wrapper: MemoryRouter });
+    expect(small.container.textContent).toContain('₩131,000');
+    for (const file of ['AdSlide', 'PreTripSlide', 'OutroSlide']) expect(readFileSync(`src/pages/PlanDetailPage/components/${file}.tsx`, 'utf8'), file).toContain('planPax(input)');
+  });
+  it('인원을 7명에서 8명으로 바꾸면 값과 결제가 사라지고, 다시 줄이면 돌아온다', async () => {
+    const { container } = render(<AirportPickupAd arrivalAirport="ICN" defaultDate="2027-01-21" defaultPax={7} defaultTime="10:00" />, { wrapper: MemoryRouter });
     fireEvent.click(screen.getAllByRole('button', { name: /Seoul City Center/ })[0]);
-    expect(screen.queryByRole('button', { name: /Proceed to Payment/ })).toBeNull();
-    expect(screen.getByTestId('inline-sprinter-note').querySelector('a')!.getAttribute('href')).toBe(`/charter?pax=${pax}`);
+    fireEvent.click(screen.getByRole('button', { name: /Proceed to Payment/ }));
+    await screen.findByTestId('pay');
+    fireEvent.change(screen.getByDisplayValue('7 pax'), { target: { value: '8' } });
+    onlyCharterLink(container, 8);
+    fireEvent.change(screen.getByDisplayValue('8 pax'), { target: { value: '7' } });
+    expect(container.textContent).toContain('₩131,000');
+    expect(screen.queryByTestId('pay')).toBeNull();
   });
   it('짐은 값을 바꾸지 않는다. 7개부터 스프린터를 권하는 글이 뜬다(운영자 2026-12-23: 권하기만 한다)', async () => {
     const { container } = render(<AirportPickupAd arrivalAirport="ICN" defaultDate="2027-01-21" defaultPax={4} defaultTime="10:00" defaultLuggage={{ small: 1, large: 5 }} />, { wrapper: MemoryRouter });

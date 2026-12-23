@@ -1,5 +1,6 @@
 /**
- * 손님 응대 매뉴얼 (2026-12-23). AI 답 초안(WhatsApp·회사 메일)이 쓸 수 있는 사실은 여기와 가격표뿐이다.
+ * 손님 응대 매뉴얼 (2026-12-23). AI 답 초안(WhatsApp·회사 메일)과 홈페이지 챗봇(support-chat.js)이 쓸 수 있는 사실은 여기와 가격표뿐이다.
+ * 챗봇은 여기 문장을 사람 확인 없이 손님에게 바로 보낸다. 한 곳을 고치면 셋이 함께 바뀐다.
  *
  * 고치는 법: 한 항목 = 사실 하나. ko·en 과 support-manual-ja-zh.js 의 ja·zh 를 함께 고친다. AI 는 en 을 읽고 고른다.
  *  - 정했지만 화면에 아직 없는 일은 support-manual-next.js 에 둔다. 화면이 바뀌는 PR 에서 켠다.
@@ -16,6 +17,7 @@ import { loadInquiryPricingSpec } from './inquiry-quote.js';
 import { LUGGAGE_MANUAL } from '../../src/lib/luggageAdvice.js';
 import { MANUAL_JA_ZH } from './support-manual-ja-zh.js';
 import { MANUAL_NEXT } from './support-manual-next.js';
+import { AI_PLANNER_FULL_USD } from './pricing.js';
 
 export const MANUAL_TOPICS = {
   tour: '투어', charter: '차터', airport: '공항 픽업', concert: '공연 밴', vehicle: '차와 짐', payment: '결제',
@@ -46,8 +48,8 @@ export const SUPPORT_MANUAL = [
     'The DMZ & Paju tour does not run on Mondays, weekday public holidays, January 1, over the Seollal and Chuseok holidays, or on the gondola inspection days (January 18 to 20, 2027), so please pick another day. The gondola can also stop at short notice in bad weather such as strong wind.', ['api/_shared/closed-days.js', 'dmzgondola.com']),
   entry('TOUR-10', 'tour', 'DMZ 에 여권이 필요한가요?', '외국인은 여권을, 한국 국적이신 분은 신분증을 가져와 주세요. 평화곤돌라로 민통선 안에 들어갈 때 보안서약서를 쓰고 신분증이나 여권을 보여야 합니다.',
     'Foreign visitors need their passport, and Korean nationals need their ID card. You sign a security pledge and show it to ride the Peace Gondola into the Civilian Control Zone.', ['dmzgondola.com', 'VisitKorea']),
-  entry('TOUR-11', 'tour', '남이섬 투어는 어디를 가나요?', '남이섬·춘천 투어는 남이섬, 쁘띠프랑스, 춘천(닭갈비)을 돌며 약 10시간 걸립니다.',
-    'Nami Island & Chuncheon Tour: Nami Island, Petite France and Chuncheon for dakgalbi (spicy chicken), about 10 hours.', ['src/data/tours.ts']),
+  entry('TOUR-11', 'tour', '남이섬 투어는 어디를 가나요?', '남이섬·춘천 투어는 남이섬, 쁘띠프랑스, 춘천(닭갈비)을 도는 10시간 투어입니다. 배표(왕복 1인 {krw:single_tour_prices.nami-chuncheon.onsite_ferry_per_person})는 포함되지 않으며 현장에서 내시면 됩니다. 가격이 바뀌기 전에 \'배표 포함\'으로 예약하신 분은 그대로 포함입니다. 10시간이 지난 추가 시간은 차량 1대당 1시간에 {krw:single_tour_prices.nami-chuncheon.onsite_overtime_per_hour}이고 역시 현장에서 내십니다.',
+    'Nami Island & Chuncheon Tour: Nami Island, Petite France and Chuncheon for dakgalbi (spicy chicken), 10 hours. The ferry ticket ({krw:single_tour_prices.nami-chuncheon.onsite_ferry_per_person} per person, round trip) is not included and is paid on site. If you booked before the price change, when the ferry was listed as included, it is still included in your booking. Extra time after 10 hours is {krw:single_tour_prices.nami-chuncheon.onsite_overtime_per_hour} per hour per vehicle, also paid on site.', ['src/data/tours.ts', 'api/_pricing_spec.json', '운영자 결정 2026-12-23']),
   entry('TOUR-12', 'tour', '단양, 강화, 경주 투어는 어디를 가나요?', '단양, 강화, 경주 투어는 모두 서울에서 출발해 서울로 돌아옵니다. 단양(약 11시간): 도담삼봉, 단양강 잔도, 만천하스카이워크, 고수동굴. 강화(약 9시간): 전등사, 광성보, 동막해변. 경주(서울에서 편도 약 4시간을 차로 가는 아주 긴 하루이며, 시간은 담당자가 확인해 드립니다): 불국사, 석굴암, 대릉원, 동궁과 월지.',
     'Round trips from Seoul. Danyang (about 11 hours): Dodamsambong, Danyang River cliff trail, Mancheonha Skywalk, Gosu Cave. Ganghwa (about 9 hours): Jeondeungsa Temple, Gwangseongbo Fortress, Dongmak Beach. Gyeongju (a very long day with about 4 hours of driving each way from Seoul; our team will confirm the times): Bulguksa, Seokguram, Daereungwon, Donggung Palace and Wolji Pond.', ['src/data/tours.ts']),
   entry('TOUR-13', 'tour', '부산 투어는 서울에서 출발하나요?', '부산 시티 투어는 부산 안에서 진행되며 서울에서 출발하지 않습니다. 감천문화마을, 자갈치시장, 용두산공원, 광안리, 해운대를 돌며 약 10시간 걸립니다. 자갈치시장은 매월 첫째·셋째·다섯째 화요일에 쉽니다.',
@@ -85,9 +87,9 @@ export const SUPPORT_MANUAL = [
   entry('AIR-1', 'airport', '어느 공항에서 되나요?', '인천, 김포, 부산(김해), 제주 공항에서 이용하실 수 있고, 편도입니다. 정해진 요금이 있는 경로도 있고, 추정가가 나오는 경로도 있습니다. 가격은 cocotripkr.com/charter 에 나옵니다.',
     'We serve Incheon, Gimpo, Busan (Gimhae) and Jeju airports. Transfers are one way. Some routes have a fixed price and others show an estimate; you see the price on cocotripkr.com/charter.', ['src/components/charter/CharterSeoInfo.tsx', 'api/_pricing_spec.json']),
   entry('AIR-2', 'airport', '공항에서 기사를 어디서 만나나요?', '공항 픽업은 기사가 도착층 로비의 정해진 출구에서 기다립니다. 인천공항 1터미널은 10번 출구, 2터미널은 6번 출구, 김포공항 국제선은 2번 출구입니다. 김포공항 국내선, 부산(김해)공항, 제주공항이나 이름 팻말 서비스를 추가하신 예약은 만나는 곳을 담당자가 알려 드립니다.',
-    'For an airport pickup, your driver waits in the arrivals hall at a fixed exit: Exit 10 at Incheon Terminal 1, Exit 6 at Incheon Terminal 2 and Exit 2 at the Gimpo international terminal. For the Gimpo domestic terminal, Busan (Gimhae) or Jeju airport, or a booking with the name board service, our team tells you where to meet.', ['src/components/charter/CharterSeoInfo.tsx', 'api/chat.js', '운영자 결정 2026-12-23']),
+    'For an airport pickup, your driver waits in the arrivals hall at a fixed exit: Exit 10 at Incheon Terminal 1, Exit 6 at Incheon Terminal 2 and Exit 2 at the Gimpo international terminal. For the Gimpo domestic terminal, Busan (Gimhae) or Jeju airport, or a booking with the name board service, our team tells you where to meet.', ['src/components/charter/CharterSeoInfo.tsx', '운영자 결정 2026-12-23']),
   entry('AIR-3', 'airport', '비행기가 늦으면요?', '공항 픽업은 편명을 알려 주시면 도착 시각을 확인합니다. 도착 후 약 90분까지 무료로 기다리고, 그 뒤에는 차량 1대 기준 1시간에 스타리아 {krw:extra_charges.overtime_per_hour}, 스프린터 {krw:vehicles.sprinter.metro_charter.overtime_hourly}입니다.',
-    'For an airport pickup, share your flight number and we check the arrival time. Waiting is free for up to about 90 minutes after arrival. After that each hour costs {krw:extra_charges.overtime_per_hour} for a Staria and {krw:vehicles.sprinter.metro_charter.overtime_hourly} for a Sprinter, per vehicle.', ['src/components/booking/BookingInfoForm.tsx', 'api/chat.js', '운영자 결정 2026-12-23']),
+    'For an airport pickup, share your flight number and we check the arrival time. Waiting is free for up to about 90 minutes after arrival. After that each hour costs {krw:extra_charges.overtime_per_hour} for a Staria and {krw:vehicles.sprinter.metro_charter.overtime_hourly} for a Sprinter, per vehicle.', ['src/components/booking/BookingInfoForm.tsx', '운영자 결정 2026-12-23']),
   entry('AIR-4', 'airport', '이름 팻말을 들고 있나요?', '공항 픽업에서 이름 팻말을 들고 마중하는 서비스는 {krw:extra_charges.airport_picket_service}이 추가됩니다. 세관을 나오시는 도착 출구에서 성함을 들고 기다립니다.',
     'For an airport pickup, meet and greet with a name board costs {krw:extra_charges.airport_picket_service} extra. Staff waits at the arrival exit after customs with your name.', ['api/_pricing_spec.json', 'src/components/booking/BookingInfoForm.tsx']),
   entry('AIR-5', 'airport', '무엇을 알려 드려야 하나요?', '공항 픽업에는 편명, 터미널, 도착 시각, 인원, 짐 개수와 크기, 호텔 이름이나 주소를 알려 주세요.',
@@ -114,7 +116,7 @@ export const SUPPORT_MANUAL = [
   entry('CAR-4', 'vehicle', '카시트가 있나요?', '영아용, 유아용, 부스터 카시트를 요청하실 수 있고, 1개에 1회 {krw:extra_charges.child_seat_per_trip}입니다. 원하시는 종류가 준비되는지는 예약하실 때 확인해 드리니 아이 나이와 함께 알려 주세요. 차터와 공항 이동은 예약 화면에서 카시트 1개를 바로 추가하실 수 있습니다. 2개 이상이거나 투어, 콘서트 전용 밴이면 저희에게 알려 주세요. 담당자가 확인하겠습니다.',
     'You can request an infant seat, a toddler seat or a booster seat for {krw:extra_charges.child_seat_per_trip} per seat, per trip. We confirm the type when you book, so please tell us the age of the child. For charters and airport transfers, you can add one seat on the booking page. For two or more seats, a tour or the Concert Private Van, please write to us and our team will check.', ['api/_pricing_spec.json', 'src/components/booking/BookingInfoForm.tsx', '운영자 결정 2026-12-23']),
   entry('CAR-5', 'vehicle', '버스는 어떻게 예약하나요?', '버스는 인원과 일정에 맞춰 따로 견적해 드립니다. 신청할 때 결제되지 않습니다.',
-    'Buses are quoted individually for your party size and schedule. Nothing is charged when you send the request.', ['src/lib/passengerCap.js', '운영자 결정 2026-12-23']),
+    'Buses are quoted individually for your party size and schedule. Nothing is charged when you send the request.', ['src/components/charter/vehicleInfo.ts']),
   entry('CAR-6', 'vehicle', '휠체어, 반려동물, 의료기기도 되나요?', '휠체어, 반려동물, 의료기기는 종류와 크기를 알려 주시면 가능한지 담당자가 확인하겠습니다.',
     'For a wheelchair, a pet or medical equipment, please tell us the type and the size, and our team will check whether it is possible.', ['운영자 결정 2026-12-23']),
   entry('CAR-7', 'vehicle', '차 안에서 먹거나 담배를 피워도 되나요?', '차 안에서 물과 뚜껑 있는 음료는 드셔도 됩니다. 음식은 들르는 곳에서 드시기 바라며, 차 안에서 담배는 피우실 수 없습니다.',
@@ -130,7 +132,7 @@ export const SUPPORT_MANUAL = [
   entry('PAY-2', 'payment', '원화인가요, 달러인가요?', '결제는 미국 달러로 됩니다. 원화로 정한 요금은 1달러 = {num:charter_usd_fix_rate}원 고정 환율로 바꾸며, 결제 화면에 보이는 달러 금액이 예약하실 때 내시는 금액입니다. 결제 화면에 추정가라고 나온 경우(차터와 일부 공항 이동)만 이용 후 차액을 정산할 수 있고, 그 조건은 결제 화면에서 먼저 동의하시게 됩니다.',
     'You pay in US dollars. Prices set in Korean won use a fixed rate of 1 USD = {num:charter_usd_fix_rate} KRW, and the dollar total on the payment page is what you pay when booking. Only if the payment page says that your price is an estimate (a charter or some airport transfers) can it be settled after the trip, and you agree to that on the payment page first.', ['api/_pricing_spec.json', 'src/components/charter/CharterSeoInfo.tsx']),
   entry('PAY-3', 'payment', '팁을 줘야 하나요?', '한국에는 팁 문화가 없어 기사에게 팁을 주지 않으셔도 됩니다.',
-    'Tipping is not customary in Korea and is not expected for your driver.', ['api/chat.js', 'src/components/booking/BookingInfoForm.tsx']),
+    'Tipping is not customary in Korea and is not expected for your driver.', ['src/components/booking/BookingInfoForm.tsx']),
   entry('PAY-4', 'payment', '결제하면 무엇을 받나요?', '투어나 차량 예약을 결제하시면 예약 확인 메일과 PDF 바우처를 받으십니다. 당일 기사에게 보여 주세요. 메일이 오지 않았다면 알려 주세요. 담당자가 확인하겠습니다.',
     'After you pay for a tour or a vehicle, you receive a confirmation email with a PDF voucher. Show it to your driver on the day. If the email has not arrived, please tell us and our team will check.', ['api/_send-email.js']),
   entry('PAY-5', 'payment', '쿠폰이 있나요?', '회원은 아직 쓰지 않은 5% 할인 쿠폰 코드를 마이페이지의 쿠폰에서 보실 수 있습니다. 당일 투어에는 차터용 쿠폰을 쓰시면 됩니다.',
@@ -174,8 +176,8 @@ export const SUPPORT_MANUAL = [
 
   // ── AI 플래너 ──
   // 정했지만 아직 안내하지 않는 것(2026-12-23): 차터를 예약하면 플래너 최대 5일 무료. 사이트에 올라간 뒤 항목으로 넣고 MANUAL_HANDOFF 의 줄을 지운다.
-  entry('PLAN-1', 'planner', 'AI 플래너는 무엇인가요?', 'cocotripkr.com/planner 의 여행 플래너는 날짜, 도시, 취향에 맞춰 하루하루 한국 여행 일정을 써 드립니다. 짧은 무료 미리보기가 있고, 구매하시면 무료 수정 2번이 포함됩니다. 가격은 그 화면에 있습니다.',
-    'The trip planner at cocotripkr.com/planner writes a day-by-day Korea itinerary from your dates, cities and preferences. There is a free short preview, and a purchase includes 2 free revisions. The price is on that page.', ['src/i18n/locales/en.json', 'api/chat.js']),
+  entry('PLAN-1', 'planner', 'AI 플래너는 무엇인가요?', 'cocotripkr.com/planner 의 여행 플래너는 날짜, 도시, 취향에 맞춰 하루하루 한국 여행 일정을 써 드립니다. 짧은 무료 미리보기가 있습니다. 가격은 US${usd:planner.price}이고, 무료 수정 2번과 PDF 내려받기가 포함됩니다.',
+    'The trip planner at cocotripkr.com/planner writes a day-by-day Korea itinerary from your dates, cities and preferences. There is a free short preview. It costs US${usd:planner.price}, including 2 free revisions and a PDF download.', ['src/i18n/locales/en.json', 'api/_shared/pricing.js']),
   entry('PLAN-2', 'planner', '플래너도 환불되나요?', '플래너 일정은 바로 받으시는 디지털 상품이라 환불되지 않습니다. 일정을 받지 못하셨거나 문제가 있으면 알려 주세요. 담당자가 확인하겠습니다.',
     'Planner itineraries are digital products delivered immediately and are non-refundable. If yours did not arrive or has a problem, please tell us and our team will check.', ['src/i18n/locales/en.json']),
 
@@ -190,6 +192,10 @@ export const SUPPORT_MANUAL = [
     'Entry rules depend on your nationality and change. Please check K-ETA on its official website, www.k-eta.go.kr, and visas with the Korean embassy or consulate in your country.', ['K-ETA 공식 사이트']),
   entry('INFO-5', 'contact', 'AI 가 답하나요?', 'WhatsApp과 메일로 드리는 답장은 AI의 도움을 받아 초안을 쓰고, 보내기 전에 직원이 하나하나 읽고 확인합니다. 예약 확인 같은 자동 안내는 시스템이 보냅니다.',
     'Our WhatsApp and email replies are drafted with the help of AI, and a staff member reads and checks each one before it is sent. Automatic notices, such as a booking confirmation, are sent by our system.', ['api/_shared/whatsapp-draft-suggest.js']),
+  entry('INFO-7', 'contact', '어디로 연락하나요?', '저희에게는 WhatsApp(wa.me/821087140611)이나 cocotripkr.com 첫 화면의 채팅으로 연락하실 수 있습니다.',
+    'You can reach us on WhatsApp (wa.me/821087140611) or in the chat on the home page of cocotripkr.com.', ['src/lib/charterFirst.js']),
+  entry('INFO-8', 'contact', 'eSIM도 파나요?', '저희는 eSIM을 직접 판매하지 않습니다. cocotripkr.com 의 AI 여행 플랜 화면에 Trip.com eSIM으로 가는 링크가 있습니다. 저희 차량에는 WiFi가 없으니 여행 전에 데이터를 준비해 주세요.',
+    'We do not sell eSIMs ourselves. The AI trip plan on cocotripkr.com has a link to eSIMs on Trip.com. Our vehicles have no WiFi, so please arrange mobile data before your trip.', ['src/pages/PlanDetailPage/components/ads/EsimAd.tsx', '운영자 결정 2026-12-23']),
   entry('INFO-6', 'contact', '사고가 났거나 몸이 아파요', '한국에서 급한 일이 생기면 먼저 119(구급·화재)나 112(경찰)에 전화해 주세요. 담당자가 연락드리겠습니다.',
     'In an emergency in Korea, call 119 (ambulance and fire) or 112 (police) first. Our team will contact you.', ['한국 긴급 전화번호']),
 ];
@@ -214,6 +220,7 @@ const HANDOFF_TODAY = [
   'the amounts and conditions of the vehicle insurance, and personal travel insurance',
   'hanbok sizes and styles, or a hanbok rental longer than 2 hours',
   'whether the Nami Island ferry ticket is included (do not use TOUR-2 for it)',
+  'how the ferry is paid on the day for a guest who booked the Nami Island tour while the ferry was still listed as included (never tell them to pay for it themselves)',
   'booking a hotel for the customer',
   'whether one Seoul Night Tour date already has 3 guests',
   'exact start and end times of a tour (except the start of the Seoul Night Tour)',
@@ -232,21 +239,22 @@ export function manualHandoff(next = MANUAL_NEXT) {
 }
 export const MANUAL_HANDOFF = manualHandoff();
 
+const PLANNER = { price: AI_PLANNER_FULL_USD };
 const CUTOFF = { tour: TOUR_CUTOFF_HOURS, charter: CHARTER_VEHICLE_CUTOFF_HOURS, concert: CONCERT_VAN_CUTOFF_HOURS };
 
 function readValue(path, spec) {
   const keys = path.split('.');
-  const value = keys[0] === 'cutoff' ? CUTOFF[keys[1]] : keys[0] === 'addon' ? spec.addons?.items?.find(item => item.id === keys[1])?.priceKRW : keys.reduce((node, key) => (node === undefined || node === null ? undefined : node[key]), spec);
+  const value = keys[0] === 'cutoff' ? CUTOFF[keys[1]] : keys[0] === 'planner' ? PLANNER[keys[1]] : keys[0] === 'addon' ? spec.addons?.items?.find(item => item.id === keys[1])?.priceKRW : keys.reduce((node, key) => (node === undefined || node === null ? undefined : node[key]), spec);
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
 /** 칸을 가격표 값으로 채운다. 값이 없으면 null: 그 항목은 통째로 빠지고, AI 는 모르는 일로 넘긴다. */
 export function fillManualText(text, spec) {
   let missing = false;
-  const filled = text.replace(/\{(krw|usd|num):([a-z0-9_.]+)\}/g, (_match, kind, path) => {
+  const filled = text.replace(/\{(krw|usd|num):([a-z0-9_.-]+)\}/g, (_match, kind, path) => {
     const value = readValue(path, spec);
     if (value === null) { missing = true; return ''; }
-    return kind === 'krw' ? `₩${value.toLocaleString('en-US')}` : kind === 'usd' ? String(value) : value.toLocaleString('en-US');
+    return kind === 'krw' ? `₩${value.toLocaleString('en-US')}` : kind === 'usd' ? (Number.isInteger(value) ? String(value) : value.toFixed(2)) : value.toLocaleString('en-US');
   });
   return missing ? null : filled;
 }

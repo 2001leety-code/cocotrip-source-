@@ -11,7 +11,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GUEST_CAP, OVER_CAPACITY_CODE, exceededGuestCap, overCapacityText } from '../../src/lib/passengerCap.js';
-import { LUGGAGE_CHAT_LINE, groupCarLine, luggageAdvice, nameCarForParty } from '../../src/lib/luggageAdvice.js';
+import { groupCarLine, luggageAdvice, nameCarForParty } from '../../src/lib/luggageAdvice.js';
 import { recommendVehicle, vehiclePassengerCap } from '../../src/components/charter/vehicleInfo';
 import { PASSENGER_CAP } from '../../api/_shared/quick-book-form.js';
 import { selectVehicle } from '../../api/_ai_core/vehicleAndPrice.js';
@@ -102,7 +102,7 @@ describe('plan page booking card sells Staria packages', () => {
   });
   it('8 guests are sent to the charter page with their number, and cannot pay the Staria price', () => {
     card(8);
-    fireEvent.click(screen.getByText('Seoul'));
+    expect(screen.queryByText('Seoul')).toBeNull();
     expect(screen.queryByText('Proceed to Payment')).toBeNull();
     expect(screen.getByText('See the Sprinter price').getAttribute('href')).toBe('/charter?pax=8');
   });
@@ -130,7 +130,6 @@ describe('luggage advice', () => {
       const numbers = luggageAdvice({ lang: l, total: 11, vehicle: 'sprinter' }).match(/\d+/g);
       expect(numbers).toEqual(['11']);
     }
-    expect(LUGGAGE_CHAT_LINE).toContain('Never state a number');
   });
   it('plan texts name the car a large party needs', () => {
     const at = (paxCount: number) => pickRecommendedTransport({ leaveHHMM: '14:00', paxCount, luggage: {} });
@@ -147,7 +146,7 @@ describe('one Sprinter number and the 4-hour minimum (owner 2026-12-23, second a
   it('tour labels say the same 15 guests as the cap the server checks', () => {
     for (const l of LANGS) {
       const locale = JSON.parse(readFileSync(`src/i18n/locales/${l}.json`, 'utf8'));
-      const label = JSON.stringify(locale).match(/"sprinter":"([^"]*\d+[^"]*)"/)?.[1] ?? '';
+      const label = JSON.stringify(locale).match(/"sprinter":"([^"]*\d+[^"]*)"/)?.[1] || '';
       expect(label, l).toContain(String(GUEST_CAP.sprinter));
     }
     for (const file of ['src/components/tours/TourCard.tsx', 'src/pages/TourDetailPage.tsx']) expect(readFileSync(file, 'utf8')).toContain('GUEST_CAP.sprinter');

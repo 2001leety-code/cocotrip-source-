@@ -9,6 +9,8 @@ import web from '../../src/data/pricing_spec.json';
 import api from '../../api/_pricing_spec.json';
 import { curatedStariaKRW } from '../../src/lib/transferQuote';
 import { SAME_FARE_ZONES } from '../../api/_shared/quick-book-form.js';
+import { loadDraftEntries } from '../../api/_shared/support-manual-draft.js';
+import { HELD_PRICES } from '../../api/_shared/support-manual-prices.js';
 import { curatedStariaKRW as serverCurated } from '../../api/_shared/charter-transfer-price.js';
 
 // 거리표의 길 → 요금표의 상품. 요금표에 새 길을 넣으면 여기에도 넣는다.
@@ -70,12 +72,15 @@ describe('같은 길의 공항 요금은 하나다', () => {
     expect(extra.sort()).toEqual(covered.sort());
   });
 
-  it('챗봇 글의 공항 요금이 요금표와 같다', () => {
-    const chat = readFileSync('api/chat.js', 'utf8');
-    const said = { 'Seoul central': 'seoul-central', Gangnam: 'seoul-gangnam', 'Gapyeong/Nami': 'gapyeong-nami', 'Pyeongchang/Yongpyong': 'pyeongchang-yongpyong', Gangneung: 'gangneung' };
-    for (const [name, key] of Object.entries(said)) {
-      expect(chat, name).toContain(`- Airport ${name}: ₩${(web as unknown as Spec).airport_transfer_prices[key].priceKRW!.toLocaleString('en-US')}`);
+  it('상담 답변의 공항 요금은 요금표에서 나오고, 챗봇 글에는 공항 요금을 따로 적지 않는다', () => {
+    const entries = loadDraftEntries();
+    const fares = (web as unknown as Spec).airport_transfer_prices;
+    for (const key of Object.values(ROUTES).filter((k) => !HELD_PRICES.includes(k))) {
+      const entry = entries.find((item) => item.id === `PRICE-${key.toUpperCase()}`);
+      const won = `₩${fares[key].priceKRW!.toLocaleString('en-US')}`;
+      for (const lang of ['ko', 'en', 'ja', 'zh'] as const) expect(entry![lang], `${key} ${lang}`).toContain(won);
     }
-    expect(chat).toContain('- Sokcho, and any transfer from Gimpo or Jeju airport: never quote a number'); // 상담 안내서(HELD_PRICES)와 같다
+    const chat = readFileSync('api/chat.js', 'utf8');
+    for (const { priceKRW } of Object.values(fares)) if (priceKRW) expect(chat).not.toContain(priceKRW.toLocaleString('en-US'));
   });
 });

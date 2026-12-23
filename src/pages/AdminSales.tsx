@@ -13,6 +13,7 @@ interface RecentEntry {
   bookingRef: string;
   tourDate: string;
   productType: string;
+  productLabel?: string;
   paxCount: number;
   amountUSD: number;
   status: string;
@@ -176,7 +177,7 @@ function RecentBookingsTable({ recent }: { recent: RecentEntry[] }) {
       {recent.length === 0 ? (
         <p className="text-[12px] text-white/55">예약 없음</p>
       ) : (
-        <table className="w-full text-[12px]">
+        <table className="w-full text-[12px] admin-phone-cards">
           <thead>
             <tr className="text-left text-white/50 text-xs uppercase tracking-wider">
               <th className="py-2 pr-3">예약번호</th>
@@ -191,13 +192,13 @@ function RecentBookingsTable({ recent }: { recent: RecentEntry[] }) {
           <tbody>
             {recent.map((r) => (
               <tr key={r.bookingRef} className="border-t border-white/5 text-white/80">
-                <td className="py-2 pr-3 font-mono text-xs">{r.bookingRef.slice(0, 12)}</td>
-                <td className="py-2 pr-3">{r.productType}</td>
-                <td className="py-2 pr-3 tabular-nums">{r.tourDate}</td>
-                <td className="py-2 pr-3 tabular-nums">{r.paxCount}</td>
-                <td className="py-2 pr-3 text-right tabular-nums font-semibold">{fmtUSD(r.amountUSD)}</td>
-                <td className="py-2 pr-3"><StatusBadge status={r.status} /></td>
-                <td className="py-2 pr-3 text-white/60 truncate max-w-[180px]">{r.customerEmail}</td>
+                <td data-label="예약번호" className="py-2 pr-3 font-mono text-xs">{r.bookingRef.slice(0, 12)}</td>
+                <td data-label="상품" className="py-2 pr-3">{r.productLabel ? r.productLabel : r.productType}</td>
+                <td data-label="이용일" className="py-2 pr-3 tabular-nums">{r.tourDate}</td>
+                <td data-label="인원" className="py-2 pr-3 tabular-nums">{r.paxCount}</td>
+                <td data-label="금액" className="py-2 pr-3 text-right tabular-nums font-semibold">{fmtUSD(r.amountUSD)}</td>
+                <td data-label="상태" className="py-2 pr-3"><StatusBadge status={r.status} /></td>
+                <td data-label="손님" className="py-2 pr-3 text-white/60 truncate max-w-[180px]">{r.customerEmail}</td>
               </tr>
             ))}
           </tbody>
@@ -310,7 +311,7 @@ export default function AdminSales() {
               <p className="text-xs text-white/50 mb-5 px-1">
                 {data.excluded.adminBypass > 0 && (
                   <span className="mr-3">
-                    본인 테스트 결제 <span className="text-amber-300 font-semibold">{data.excluded.adminBypass}건</span> 제외 (TEST-/ADMIN-BYPASS-)
+                    본인 테스트 결제 <span className="text-amber-300 font-semibold">{data.excluded.adminBypass}건</span> 제외
                   </span>
                 )}
                 {data.excluded.canceled > 0 && (
