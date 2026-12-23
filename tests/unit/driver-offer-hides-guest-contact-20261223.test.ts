@@ -211,6 +211,12 @@ describe('수락한 기사의 글', () => {
     expect(acceptedBookingLines({ ...BOOKING, customerPhone: '+82 1000000000' }).join('\n').match(/1000000000/g)).toHaveLength(1);
   });
 
+  it('예약 창이 메모에 적는 시간대 추가 요금은 수락한 기사 글에도 나가지 않는다', () => {
+    const lines = (slot: string) => acceptedBookingLines({ ...BOOKING, memo: `Tour: Fixture | ${slot} | Notes: 짐 (2개)` }).join('\n');
+    expect(lines('Slot: am @ 09:00 "Morning" (+₩20,000)')).toContain('Slot: am @ 09:00 "Morning" | Notes: 짐 (2개)');
+    expect(acceptedBookingLines({ ...BOOKING, memo: 'Tour: Fixture | Slot: pm @ 14:00 (-₩5,000)' }).join('\n')).not.toContain('₩');
+  });
+
   it('수락한 기사가 다시 누르면 같은 정보를 다시 받고, 그 사이 취소됐으면 까닭만 받는다. 다른 기사는 아무 정보도 못 받는다', async () => {
     const press = (booking: Record<string, unknown>, chatId = 42) => {
       callBot.mockClear();
