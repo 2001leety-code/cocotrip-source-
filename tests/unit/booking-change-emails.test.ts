@@ -195,10 +195,10 @@ describe('서울 나이트투어 — 날짜 변경 메일 본문 = 집합 장소
   const PICKUP: Record<string, string> = { en: 'Pickup', ko: '픽업', ja: 'お迎え', zh: '接送' };
   // 확인 메일과 같은 안내 문장(시각 포함) — 운영 예약은 시각이 저장되지 않아 날짜 줄에 시각이 없다.
   const NOTE: Record<string, string> = {
-    en: 'We meet at 6 PM at the small park beside Myeongdong Station Exit 3. Exit 3 faces Myeongdong Cathedral.',
-    ko: '오후 6시, 명동역 3번 출구 옆 작은 공원에서 만나 출발합니다. 3번 출구는 명동성당 방향입니다.',
-    ja: '18時に明洞駅3番出口横の小さな公園で合流して出発します。3番出口は明洞聖堂方面です。',
-    zh: '18:00在明洞站3号出口旁的小公园会合后出发。3号出口朝明洞圣堂方向。',
+    en: 'We meet at 6 PM at the small park beside Myeongdong Station Exit 3. Exit 3 is on the Namsan side, not the Myeongdong Cathedral side.',
+    ko: '오후 6시, 명동역 3번 출구 옆 작은 공원에서 만나 출발합니다. 3번 출구는 명동성당 쪽이 아니라 남산 쪽입니다.',
+    ja: '18時に明洞駅3番出口横の小さな公園で合流して出発します。3番出口は明洞聖堂側ではなく、南山側です。',
+    zh: '18:00在明洞站3号出口旁的小公园会合后出发。3号出口在南山一侧，不在明洞圣堂一侧。',
   };
   const NIGHT = { ...STORED, productType: 'tour-seoul-night', pickupLocation: 'L7 Myeongdong' };
 
