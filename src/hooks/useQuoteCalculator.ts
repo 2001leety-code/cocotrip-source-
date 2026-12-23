@@ -34,7 +34,7 @@ import { calcSimpleByVehicle, tollEstimate } from '@/lib/calculator';
 import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { DISCOUNT_V2_MULTIDAY_PCT } from '@/lib/multidayQuote';
-import { charterExtrasKrw, withDerivedNight } from '@/lib/charterExtras';
+import { charterExtrasKrw, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
 
 // 차종별 배수 — 권역 정의 가격(daily_tour_prices / matrix.priceKRW)에 곱해서 적용.
 // 2026-05-03 사용자 정책: sprinter 1.45→2.0, bus 2.3→3.0. resolveProductType.ts와 동기화.
@@ -365,7 +365,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
   const extras = isInquiryOnly(vehicle)
     ? { addons: [] as QuoteAddon[], addonsKRW: 0, surchargeKRW: 0, surchargePercent: 0, totalKRW: 0 }
     // night = pickupTime 재파생(withDerivedNight) — 서버 청구 override 와 동형 (2026-07-18 재점검).
-    : charterExtrasKrw(coreAfterDiscountKRW, vehicle, withDerivedNight(state.options, state.pickupTime));
+    : charterExtrasKrw(coreAfterDiscountKRW, vehicle, withDerivedNight(state.options, state.pickupTime), mode === 'multi_day' ? charterTripDays(state) : 1);
   const addons: QuoteAddon[] = extras.addons;
   const surchargeKRW = extras.surchargeKRW;
   const surchargePercent = extras.surchargePercent;

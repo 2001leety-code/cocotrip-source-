@@ -13,7 +13,7 @@
  * client items[].priceKRW 완전 불신 — productType + 식별 키만으로 재계산 (변조 차단).
  */
 import { resolveMultiDayCheckoutKrw, captainPremiumKrw, packageVehicleKrw } from './charter-multiday-price.js';
-import { isCharterExtrasProduct, charterExtrasKrw, sanitizeCharterOptions, deriveNightFromPickup, isBasePriceVehicle } from './charter-extras.js';
+import { isCharterExtrasProduct, charterExtrasKrw, charterGuideDays, sanitizeCharterOptions, deriveNightFromPickup, isBasePriceVehicle } from './charter-extras.js';
 import { resolveTourCheckoutKrw } from './tour-price.js';
 import { resolveTransferCheckoutKrw } from './charter-transfer-price.js';
 import { isAiPlannerProduct } from './ai-planner-policy.js';
@@ -137,7 +137,7 @@ export function resolveLineItemKrw(SPEC, booking, opts = {}) {
     const options = sanitizeCharterOptions(booking.options);
     const night = deriveNightFromPickup(booking.pickupTime);
     if (night !== null) options.night = night;
-    const extras = charterExtrasKrw(SPEC, core, { vehicle: booking.vehicle, options });
+    const extras = charterExtrasKrw(SPEC, core, { vehicle: booking.vehicle, options, guideDays: charterGuideDays(productType, booking.durationDays) });
     if (extras.totalKRW > 0) return core + extras.totalKRW;
   }
   return core;

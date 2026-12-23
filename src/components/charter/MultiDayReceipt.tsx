@@ -63,7 +63,7 @@ export function MultiDayReceipt({ originKey, destKey, vehicle, durationDays, rou
   const q = km != null ? calcMultiDayQuote({ vehicle, km, durationDays }, { discountV2: discountV2Enabled() }) : null;
   if (!q) return null;
   const lbl = (k: string): string => L[k]?.[language] ?? L[k]?.en ?? k;
-  const extras = charterExtrasKrw(q.total, vehicle, options);
+  const extras = charterExtrasKrw(q.total, vehicle, options, q.days);
   const grandTotal = q.total + extras.totalKRW;
   return (
     <div className="charter-funnel-receipt rounded-2xl border border-white/10 bg-white/[0.03] p-6 space-y-1">
@@ -79,7 +79,7 @@ export function MultiDayReceipt({ originKey, destKey, vehicle, durationDays, rou
         </>
       )}
       {extras.addons.map((a) => (
-        <Row key={a.key} label={`+ ${charterAddonLabel(a.key, language)}`} value={KRW(a.amountKRW)} accent="muted" />
+        <Row key={a.key} label={`+ ${charterAddonLabel(a.key, language)}${a.key === 'licensed_guide' && q.days > 1 ? ` × ${q.days}` : ''}`} value={KRW(a.amountKRW)} accent="muted" />
       ))}
       {extras.surchargeKRW > 0 && (
         <Row label={`+ ${charterAddonLabel('night', language)} ${extras.surchargePercent}%`} value={KRW(extras.surchargeKRW)} accent="muted" />

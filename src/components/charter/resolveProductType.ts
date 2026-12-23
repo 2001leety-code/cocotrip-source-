@@ -65,7 +65,7 @@ export function resolveProductType(state: WizardState, opts: { routeKm?: number 
   if (!core.payable || core.priceKRW == null || core.priceKRW <= 0) return core;
   // night 는 pickupTime 재파생(withDerivedNight) — 서버 청구가 pickupTime 으로 override 하므로
   // 표시도 동형. options.night 갱신을 놓치는 writer(결제패널 시간 edit 등)가 생겨도 구조적 봉합.
-  const extras = charterExtrasKrw(core.priceKRW, state.vehicle || 'staria', withDerivedNight(state.options, state.pickupTime));
+  const extras = charterExtrasKrw(core.priceKRW, state.vehicle || 'staria', withDerivedNight(state.options, state.pickupTime), core.durationDays); // durationDays 는 여러 날 차터에만 있다
   if (extras.totalKRW <= 0) return core;
   return { ...core, priceKRW: core.priceKRW + extras.totalKRW };
 }
