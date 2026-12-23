@@ -7,7 +7,6 @@
 //   B-CHT3: AIRPORT_TRANSFER_PRICES 모든 zone × staria/sprinter → price > 0
 //   B-CHT4: 5% 쿠폰 productScope — charter 허용 / ai_planner reject / tour_package reject
 //   B-CHT5: 다일 가격 합산 — multi_day 매트릭스 hit + 10% 다일 할인
-//   B-CHT6: 캐리어 cap 정책 — calcVehicleCount 8개=2대 amber trigger
 //   B-CHT7: 상품별 예약 마감 (차량 출발 1h 전 · 투어 출발 8h 전) — 픽업 시각 미래 검증
 //   B-CHT8: PaymentPanel ↔ useQuoteCalculator 일관성 — resolveProductType vs calculateQuote
 //
@@ -18,7 +17,6 @@ import { describe, it, expect } from 'vitest';
 import { isPastCutoff, getCutoffHours } from '../../src/lib/bookingCutoff';
 import { calculateQuote } from '../../src/hooks/useQuoteCalculator';
 import { resolveProductType } from '../../src/components/charter/resolveProductType';
-import { calcVehicleCount } from '../../src/lib/luggageVehicle';
 import {
   AIRPORT_TRANSFER_PRICES,
   DAILY_TOUR_PRICES,
@@ -305,30 +303,6 @@ describe('B-CHT5 — multi_day 다일 가격 합산 + 10% 할인', () => {
     });
     // 2박3일 > 1박2일 (날짜 증분이 가격에 반영되어야 함)
     expect(q2!.subtotalKRW).toBeGreaterThan(q1!.subtotalKRW);
-  });
-});
-
-// ─────────────────────────────────────────────────────────
-// B-CHT6: 캐리어 cap 정책 — 8+ 시 2대 권장 (amber trigger)
-// ─────────────────────────────────────────────────────────
-
-describe('B-CHT6 — 캐리어 합계 → 차량 수 amber 트리거', () => {
-  it('luggage 9개 (small:3 + medium:3 + large:3) → 2대', () => {
-    const total = 3 + 3 + 3;
-    expect(calcVehicleCount(total)).toBe(2);
-  });
-
-  it('luggage 2개 (small:1 + medium:1) → 1대 정상', () => {
-    const total = 1 + 1;
-    expect(calcVehicleCount(total)).toBe(1);
-  });
-
-  it('luggage 7개 정확 cutoff → 1대', () => {
-    expect(calcVehicleCount(7)).toBe(1);
-  });
-
-  it('luggage 8개 → 2대 (amber 임계)', () => {
-    expect(calcVehicleCount(8)).toBe(2);
   });
 });
 

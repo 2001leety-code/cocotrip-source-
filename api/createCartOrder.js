@@ -14,10 +14,12 @@ import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { featureEnabled } from './_shared/feature-flag.js';
 import { getRuntimeFlags } from './_shared/runtime-flags.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
+import { isOldNamiCartLine, oldNamiCartText } from './_shared/old-nami-page.js';
 import { isClosedDay } from './_shared/closed-days.js';
 import { computeCartTotalKrw, resolveLineItemKrw } from './_shared/resolve-line-item.js';
 import { cartPriceChanged, storedLineUSD, REFRESH_FOR_NEW_PRICE } from './_shared/cart-price-check.js';
 import { acquireSlotLock, releaseSlotLock, readSlotFields, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
+import { exceededGuestCap, OVER_CAPACITY_CODE, overCapacityText } from '../src/lib/passengerCap.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
 import { findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerUid } from './_shared/payment-fulfillment-recovery.js';
 
@@ -104,6 +106,14 @@ export default async function handler(req, res) {
       discountV2:        featureEnabled(process.env.FEATURE_DISCOUNT_V2),
     };
 
+    // 2026-12-23 운영자: 손님은 스타리아 7인승 6명, 9인승 7명까지, 8명부터 스프린터 (단건 createPaypalOrder 와 같은 검사).
+    //   새 주문만 본다 — 이미 받은 예약의 확정·변경·환불은 이 검사를 부르지 않는다.
+    const overIndex = Array.isArray(items) ? items.findIndex((item) => item && item.booking && exceededGuestCap(item.booking) !== null) : -1;
+    if (overIndex >= 0) {
+      res.writeHead(400, JSON_CORS);
+      return res.end(JSON.stringify({ ..._err(overCapacityText(body.language), OVER_CAPACITY_CODE), itemIndex: overIndex }));
+    }
+
     // P311 SSOT 합산 — client priceKRW 무시, productType+식별키만으로 재계산.
     const computed = computeCartTotalKrw(SPEC, items, opts);
     if (!computed.ok) {
@@ -114,6 +124,12 @@ export default async function handler(req, res) {
           : `결제 불가 상품: ${computed.productType || '(unknown)'}`;
       res.writeHead(400, JSON_CORS);
       return res.end(JSON.stringify(_err(msg, computed.code)));
+    }
+    // 남이섬이 자기 값을 갖기 전에 담아 둔 줄 — 옛 값으로 팔지 않는다(old-nami-page.js).
+    const oldNamiIndex = computed.lines.findIndex((l) => isOldNamiCartLine(l.booking));
+    if (oldNamiIndex >= 0) {
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify({ ..._err(oldNamiCartText(body.language), 'PRICE_CHANGED'), itemIndex: oldNamiIndex }));
     }
     // 핵심 코스가 쉬는 날은 팔지 않는다 — 단건(createPaypalOrder)과 같은 표.
     const closedIndex = computed.lines.findIndex((l) => isClosedDay(l.productType, l.booking.dateStart) || isClosedDay(l.productType, l.booking.bookingDate));

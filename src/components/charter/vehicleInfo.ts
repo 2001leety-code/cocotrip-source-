@@ -1,21 +1,19 @@
 // 차량 예약 화면이 같이 쓰는 차종 값·문구. Step4(느리게 불러옴)·CharterWizard·CharterSeoInfo 가
 // Step4 를 직접 불러오면 느리게 불러오는 덩어리가 깨지므로 따로 둔다.
+import { GUEST_CAP, STARIA_GUEST_CAP } from '@/lib/passengerCap.js';
 import type { VehicleType } from './types';
 
 type Lang = 'ko' | 'en' | 'ja' | 'zh';
 
 export function recommendVehicle(pax: number): VehicleType {
-  if (pax <= 7)  return 'staria_9';
-  if (pax <= 15) return 'sprinter';
+  if (pax <= STARIA_GUEST_CAP) return 'staria_9';
+  if (pax <= GUEST_CAP.sprinter) return 'sprinter';
   return 'bus';
 }
 
 // 손님이 탈 수 있는 인원 상한(운전자 좌석 제외). 차 좌석 수(max_pax)와 다르다.
 export function vehiclePassengerCap(v: VehicleType): number {
-  if (v === 'staria') return 6;
-  if (v === 'staria_9') return 7;
-  if (v === 'sprinter') return 15;
-  return 45;
+  return v === 'bus' ? 45 : GUEST_CAP[v];
 }
 
 // 버스 = 결제가 아니라 상담 신청 흐름. 4단계 안내·5단계 안내가 같은 글을 쓴다.

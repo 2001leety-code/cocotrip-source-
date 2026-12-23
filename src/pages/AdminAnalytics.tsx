@@ -65,6 +65,7 @@ const PRODUCT_LABELS: Record<string, string> = {
   charter_ski:            '스키 리조트 전세',
   charter_gyeongju:       '경주·전주 전세',
   charter_busan:          '부산 당일 전세',
+  charter_nami_chuncheon: '남이섬·춘천 투어',
   airport_seoul_central:  '인천공항→서울 도심',
   airport_seoul_gangnam:  '인천공항→강남',
   airport_gapyeong_nami:  '인천공항→가평/남이섬',
