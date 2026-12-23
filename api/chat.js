@@ -16,7 +16,7 @@ import { resolveChatSessionForPost } from './_shared/chat-session-auth.js';
 import { GUEST_FREE_QUESTIONS } from './_shared/guest-chat-limit.js';
 import { buildChatTelegramMessage } from './_shared/chat-telegram-message.js';
 import { finishedModelText } from './_shared/support-manual-draft.js';
-import { buildChatInput, buildChatInstruction, composeChatReply, HANDOFF_REPLY, loadChatEntries } from './_shared/support-chat.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries } from './_shared/support-chat.js';
 
 // ── Firebase Admin (카운터 전용, 공유 헬퍼 사용) ──────────────────────
 const counterDb = initAdminDb('chat');
@@ -209,22 +209,22 @@ export default wrapHandler(async function handler(req, res) {
     const result = await model.generateContent(buildChatInput(message, messages));
     // 사용량 실측 기록(비용 가시화 2026-07-09) — fire-and-forget, 실패해도 채팅 흐름 영향 0.
     import('./_shared/apiUsageRecorder.js').then((m) => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});
-    answer = composeChatReply({ raw: finishedModelText(result), entries, customerText: message });
+    answer = composeChatReply({
+      raw: finishedModelText(result), entries, customerText: message,
+      earlier: (Array.isArray(messages) ? messages : []).slice(-8).filter(m => m && m.role === 'user').map(m => m.text),
+    });
   } catch (err) {
     console.error('[chat] AI error:', err.message);
     await captureError(err, { route: '/api/chat', userId: uid, language });
-    const lang = Object.hasOwn(HANDOFF_REPLY, language) ? language : 'en';
-    answer = { reply: `${HANDOFF_REPLY[lang]}\nWhatsApp: +82-10-8714-0611`, korean: HANDOFF_REPLY.ko, escalate: true, language: lang, note: 'AI 오류로 답하지 못함' };
+    answer = chatFailureReply(language);
   }
-  const { escalate, reply: customerReply } = answer;
+  const { escalate } = answer;
+  let customerReply = answer.reply;
+  let delivered = false; // 담당자가 받았고, 담당자의 답장이 이 손님에게 돌아올 길도 저장됐는가
 
-  // 1. Firestore에 고객 + AI 메시지 저장 (양방향 채팅 이력)
-  //    AI 메시지는 customer가 실제로 본 텍스트를 저장 (escalate 시 placeholder)
+  // 1. Firestore에 고객 메시지 저장 (양방향 채팅 이력). AI 메시지는 전달 결과를 안 뒤 아래 3에서 저장한다.
   try {
-    await Promise.all([
-      saveChatMessage({ sessionId, from: 'customer', text: message, ownerFields: chatSession.ownerFields }),
-      saveChatMessage({ sessionId, from: 'ai', text: customerReply, ownerFields: chatSession.ownerFields }),
-    ]);
+    await saveChatMessage({ sessionId, from: 'customer', text: message, ownerFields: chatSession.ownerFields });
   } catch (err) {
     console.warn('[chat] saveChatMessage failed (continuing):', err.message);
   }
@@ -271,14 +271,25 @@ export default wrapHandler(async function handler(req, res) {
     const result = await notify('inquiry', telegramMsg);
     if (result.ok && result.messageId) {
       // 운영자 reply 시 detectedLang으로 번역 → 정확한 언어 매핑이 중요.
-      await recordInquiryMessage({ telegramMessageId: result.messageId, sessionId, language: detectedLang });
+      delivered = await recordInquiryMessage({ telegramMessageId: result.messageId, sessionId, language: detectedLang });
     }
   } catch (err) {
     console.warn('[chat] Telegram failed (continuing):', err.message);
   }
 
+  // 3. 넘겨야 하는데 전달되지 않았으면 "곧 답변드릴게요"라고 하지 않고 WhatsApp 연락처를 준다(Astra 2026-12-23).
+  if (escalate && !delivered) {
+    customerReply = answer.undelivered;
+    await captureError(new Error('chat hand-over not delivered'), { route: '/api/chat', language }).catch(() => {});
+  }
+  try {
+    await saveChatMessage({ sessionId, from: 'ai', text: customerReply, ownerFields: chatSession.ownerFields });
+  } catch (err) {
+    console.warn('[chat] saveChatMessage failed (continuing):', err.message);
+  }
+
   res.writeHead(200, JSON_CORS);
-  res.end(JSON.stringify(_ok({ reply: customerReply, sessionId, escalated: escalate })));
+  res.end(JSON.stringify(_ok({ reply: customerReply, sessionId, escalated: escalate && delivered })));
 
   // ── 비동기 카운터 (응답 후 실행) ──
   if (counterDb) {

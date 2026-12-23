@@ -6,6 +6,7 @@
  * 2026-05-21 (P128): buildBlockModePrompt — block-mode 전용 system prompt (block ID 선택만).
  */
 import { LANG_INSTRUCTION } from './constants.js';
+import { AREX_EXPRESS_FARE_KRW, AREX_EXPRESS_MIN } from '../../src/lib/arexExpress.js';
 
 /**
  * P128 (2026-05-21): block-mode 전용 system prompt.
@@ -181,7 +182,7 @@ No markdown. No code blocks. No explanation. Pure JSON only.
       },
       {
         "step": 2, "title": "Get to Your Hotel",
-        "description": "AREX Express (₩9,500/43min) or Taxi (₩75,000/60min). T-money card at CU/GS25 (₩4,000). Recommend ₩50,000 cash from ATM.",
+        "description": "AREX Express (₩${AREX_EXPRESS_FARE_KRW.toLocaleString('en-US')}/${AREX_EXPRESS_MIN.T1}min from T1, ${AREX_EXPRESS_MIN.T2}min from T2) or Taxi (₩75,000/60min). T-money card at CU/GS25 (₩4,000). Recommend ₩50,000 cash from ATM.",
         "est_min": 5,
         "t_money_card_cost_krw": 4000,
         "t_money_recommended_load_krw": 0,

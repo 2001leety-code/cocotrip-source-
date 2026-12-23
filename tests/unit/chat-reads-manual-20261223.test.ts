@@ -5,8 +5,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildChatInput, buildChatInstruction, composeChatReply, HANDOFF_REPLY, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
-import { loadDraftEntries } from '../../api/_shared/support-manual-draft.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, HANDOFF_REPLY, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
+import { loadDraftEntries, THE_REST } from '../../api/_shared/support-manual-draft.js';
 import { MANUAL_HANDOFF } from '../../api/_shared/support-manual.js';
 import { COCOTRIP_WHATSAPP_URL } from '../../src/lib/charterFirst.js';
 import { buildChatTelegramMessage } from '../../api/_shared/chat-telegram-message.js';
@@ -98,6 +98,55 @@ describe('booking page, partial answers and staff alerts', () => {
     const alert = buildChatTelegramMessage({ escalate: result.escalate, customerMessage: 'x', customerReply: result.reply, internalReply: `${result.note}\n${result.korean}` });
     expect(alert).toContain('담당자 답이 필요함');
     expect(alert).toContain(byId.get('PAY-7')?.ko);
+  });
+});
+
+describe('things the booking page cannot sell are never sent there to book right away', () => {
+  const ask = (page: string, text: string, ids = 'none', earlier: string[] = []) => composeChatReply({ raw: line('answer', 'en', page, ids), entries, customerText: text, earlier });
+  it.each([
+    'How much is a bus for one day?', '버스 하루 대여 얼마예요?', 'バスを1日借りたいです', '请问大巴包车多少钱',
+    'We are 20 people going to Nami Island', '20명인데 남이섬 가고 싶어요', '20人でナミ島へ行きたいです', '我们20人想去南怡岛',
+    'A group of 24 next week', '10 adults and 8 children', '성인 12명, 어린이 6명이에요',
+    'From Gimpo airport to Myeongdong?', '제주공항에서 서귀포까지요', '金浦空港から明洞まで', '从仁川机场到束草',
+  ])('%s → a person answers, no booking link', (text) => {
+    const result = ask('charter', text);
+    expect(result.reply).not.toContain('👉');
+    expect(result.escalate).toBe(true);
+    const withEntry = ask('charter', text, 'CAR-1');
+    expect(withEntry.reply).not.toContain('👉');
+    expect(withEntry.reply).toContain('Our team will check the rest of your message');
+  });
+  it('also when the model picked an entry that says "we quote this"', () => {
+    for (const id of ['CAR-5', 'CHAR-9', 'INFO-2']) expect(ask('charter', 'How much?', id), id).toMatchObject({ escalate: true, reply: expect.not.stringContaining('👉') });
+  });
+  it('reads the party size from an earlier message', () => {
+    expect(ask('charter', 'So how much?', 'none', ['There are 20 people in our group']).reply).not.toContain('👉');
+  });
+  it('still sends everything else to the page', () => {
+    for (const text of ['How much for 6 people?', '7명 하루 차터 얼마예요?', '28인치 캐리어 6개예요', 'Incheon to Gangneung on Jan 16', '15 guests with a Sprinter', '2 adults and 3 kids, 8 hours']) {
+      expect(ask('charter', text), text).toMatchObject({ escalate: false, reply: expect.stringContaining('cocotripkr.com/charter') });
+    }
+    // The Sokcho day tour has a price on the tours page.
+    expect(ask('tours', 'Is there a Sokcho day tour?')).toMatchObject({ escalate: false, reply: expect.stringContaining('cocotripkr.com/tours') });
+  });
+  it('the model is told the same', () => {
+    expect(buildChatInstruction(entries)).toContain('for a bus or a party of 16 or more');
+  });
+});
+
+describe('a hand-over that did not arrive', () => {
+  it('has a version that promises nothing and gives the WhatsApp line, in each language', () => {
+    for (const lang of LANGS) {
+      const handOver = reply(line('handoff', lang, 'none', 'none'));
+      expect(handOver.undelivered).toContain(COCOTRIP_WHATSAPP_URL);
+      expect(handOver.undelivered).not.toContain(HANDOFF_REPLY[lang]);
+      const partial = reply(line('partial', lang, 'none', 'PAY-1'));
+      expect(partial.undelivered.startsWith(byId.get('PAY-1')?.[lang] as string)).toBe(true);
+      expect(partial.undelivered).toContain(COCOTRIP_WHATSAPP_URL);
+      expect(partial.undelivered).not.toContain(THE_REST[lang]);
+      expect(chatFailureReply(lang)).toMatchObject({ reply: HANDOFF_REPLY[lang], escalate: true });
+    }
+    expect(chatFailureReply('constructor').language).toBe('en');
   });
 });
 
