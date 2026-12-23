@@ -72,7 +72,7 @@ const REQUEST_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[
 
 // transferConfirmedSlot / 트랜잭션이 던지는 업무 거부 코드 → 409 (쓰기 0).
 const CONFLICT_CODES = new Set([
-  'BOOKING_CHANGED', 'SLOT_BINDING_MISMATCH', 'DATE_UNAVAILABLE', 'SLOT_FULL',
+  'BOOKING_CHANGED', 'SLOT_BINDING_MISMATCH', 'DATE_UNAVAILABLE', 'DATE_CLOSED', 'SEASON_ENDED', 'BOOKING_CLOSED', 'SLOT_FULL',
   'SLOT_TOUR_NOT_FOUND', 'SLOT_NOT_IN_TOUR', 'SLOT_INACTIVE', 'SLOT_CAPACITY_UNSET', 'SLOT_PRICE_MODIFIER_INVALID',
 ]);
 
@@ -426,9 +426,14 @@ export default async function handler(req, res) {
       lastChangeRequest: { id: requestId, fromVersion: currentVersion, toVersion: nextVersion, tourDate: newDate, at: nowIso },
     };
     // 2026-12-23: 메모는 "읽은 메모 + 새 글"을 통째로 쓴다. 읽은 뒤 다른 요청이 메모를 바꿨으면 그 글이 지워지므로 멈추고 다시 읽게 한다.
-    const verifyForDate = async (fresh, nowMs, tx) => (
-      cleanChanges.memo === undefined || (fresh && (fresh.memo || '') === (booking.memo || ''))
-    ) && verifyBooking(fresh, nowMs, newDate, tx);
+    const verifyForDate = async (fresh, nowMs, tx) => {
+      if (cleanChanges.memo !== undefined && !(fresh && (fresh.memo || '') === (booking.memo || ''))) return false;
+      if (!(await verifyBooking(fresh, nowMs, newDate, tx))) return false;
+      // 위에서 본 뒤 저장하는 사이에 운영자가 그 날을 닫을 수 있다 — 저장하는 트랜잭션 안에서 한 번 더 읽는다.
+      const stillOpen = await checkCourseDate({ getDb: () => db, spec: loadPricingSpec(), productType, date: newDate, now: new Date(nowMs), tx });
+      if (!stillOpen.ok) throw Object.assign(new Error(stillOpen.error), { code: stillOpen.code });
+      return true;
+    };
 
     let slotTransferred = false;
     try {

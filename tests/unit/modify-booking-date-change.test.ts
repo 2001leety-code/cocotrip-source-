@@ -187,6 +187,24 @@ describe('pre-guards (read stage) — zero writes', () => {
     });
   }
 
+  // 2026-12-23 Astra: 손님이 날짜를 바꾸는 몇 초 사이에 운영자가 그 날을 닫으면 변경이 그대로 저장됐다.
+  it('operator closes the day after the first check and before the save → 409 DATE_CLOSED, nothing written, no mail', async () => {
+    db = createFakeFirestore(tourDocs(member({ productType: 'charter_seoraksan' })));
+    const realTx = db.runTransaction;
+    let before = '';
+    db.runTransaction = ((fn: any, opts: any) => {
+      db.__patch(`tour_availability/tour-seoraksan-sokcho/dates/${NEAR}`, { status: 'blackout' });
+      before = JSON.stringify(db.__dump());
+      return realTx(fn, opts);
+    }) as typeof db.runTransaction;
+    const r = await call(memberChange({ changes: { tourDate: NEAR } }), BEARER);
+    expect(r.statusCode).toBe(409);
+    expect(r.json).toMatchObject({ ok: false, code: 'DATE_CLOSED' });
+    expect(before).not.toBe('');
+    expect(JSON.stringify(db.__dump())).toBe(before);
+    expect(mailSpy).not.toHaveBeenCalled();
+  });
+
   // Astra r1 P1 — 값이 비었거나 문자열이 아닌 tourDate 가 메모 분기로 새어 tourDate:'' 를 저장하던 회귀.
   // Astra r2 — null 도 같다(필터가 null 을 버리기 전 원본 changes 의 키 존재로 판정).
   it('tourDate:null alone → 400 INVALID_DATE (not NO_CHANGES), booking untouched, no transaction', async () => {

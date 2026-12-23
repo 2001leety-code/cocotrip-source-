@@ -22,9 +22,10 @@ export function isAfterCourseSeason(spec, productType, date) {
 /**
  * 정해진 코스가 아니면 늘 통과하고 아무것도 읽지 않는다. 운영자가 닫은 날을 못 읽으면 받지 않는다(돈·예약이 움직이기 전).
  * 출발 시각은 화면이 보낸 값이 아니라 가격표 값을 쓴다 — 시각을 늦게 보내 마감을 넘길 수 없다.
+ * tx 를 주면 그 트랜잭션 안에서 읽는다 — 저장하는 사이에 닫힌 날도 잡힌다(날짜 변경).
  * @returns {Promise<{ok: true} | {ok: false, status: number, code: string, error: string}>}
  */
-export async function checkCourseDate({ getDb, spec, productType, date, now }) {
+export async function checkCourseDate({ getDb, spec, productType, date, now, tx }) {
   const course = courseFor(spec, productType);
   if (!course) return { ok: true };
   if (!isCalendarDate(date)) return { ok: false, status: 400, code: 'INVALID_DATE', error: 'A tour date (YYYY-MM-DD) is required' };
@@ -38,7 +39,8 @@ export async function checkCourseDate({ getDb, spec, productType, date, now }) {
   try {
     const db = getDb();
     if (!db) throw new Error('Firestore unavailable');
-    const snap = await db.collection('tour_availability').doc(course.tour_id).collection('dates').doc(date).get();
+    const ref = db.collection('tour_availability').doc(course.tour_id).collection('dates').doc(date);
+    const snap = await (tx ? tx.get(ref) : ref.get());
     status = snap.exists ? (snap.data() || {}).status : 'available';
   } catch (err) {
     console.error('[course-date] operator closures unavailable → refused:', err.message);
