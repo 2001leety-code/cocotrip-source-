@@ -7,6 +7,8 @@ paths:
   - "api/_ai_core/**"
   - "api/_food_helper.js"
   - "api/_shared/dietary-trust.js"
+  - "api/_shared/diet-dishes.js"
+  - "src/pages/PlanDetailPage/**"
 ---
 
 # SAFETY-CRITICAL — 식이 선호 데이터 (할랄 / 비건 / 알레르기)
@@ -48,6 +50,14 @@ src/components/WizardForm/WizardStep1Food.tsx   UI 입력
 
 - `dietaryCoverageGate`: 요청 도시×dietary 에 trusted 후보가 없으면 **명확한 코드로 종료**한다. **이름 지어내기·일반식당으로 완화 금지.**
 - `_food_helper.js`의 allowlist는 spice/bucket/pace 키에 대한 **prompt-injection 가드**다 — 식이 안전 검증 장치가 아니다(혼동 금지).
+
+## 식이를 읽는 곳은 한 함수만 — `api/_shared/diet-dishes.js` (2026-12-23)
+
+할랄·비건·채식은 두 칸(정식 `dietaryRestrictions`, 음식 취향 `dietPrefs`/저장된 `dietary`)에 나뉘어 있을 수 있다. 한 칸만 읽은 곳마다 제한이 사라졌다.
+
+- 요청·입력: `splitDiets(foodStyles, restrictions)`. 저장된 일정: `savedPlanDiets(plan.input)`. **칸을 직접 읽지 않는다.**
+- 손님에게 식당·메뉴를 보여 주는 곳(화면, PDF, 내보내기, 공개 보기): `recommendedForDiets`, `showsDishList` 를 거친다. 일반 식당 목록과 모델이 쓴 추천 메뉴는 식이 손님에게 보이지 않는다.
+- 식당 칸의 모델 글은 저장 전에 `keepCheckedFoodText`(revisitPolicy.js)가 등급 문구로 바꾼다. 금지 낱말 목록을 늘리는 방식으로 돌아가지 말 것(손님 언어마다 샌다).
 
 ## 절대 규칙
 
