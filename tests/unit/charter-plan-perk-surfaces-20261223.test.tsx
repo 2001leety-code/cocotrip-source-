@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** 차터 예약 이용권 안내 — 화면·메일·서버 창구 (2026-12-23). 대상이 아닌 상품에는 아무 데도 나오지 않는다. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import React from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
