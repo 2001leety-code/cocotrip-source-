@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { evaluateRefundPolicy } from '../../api/_refund-policy.js';
 import { CHARTER_VEHICLE_CUTOFF_HOURS, CONCERT_VAN_CUTOFF_HOURS, isPastCutoff, TOUR_CUTOFF_HOURS } from '../../api/_shared/booking-cutoff.js';
+import { MEETING_POINT_TIME } from '../../api/_shared/booking-details.js';
+import { SHARED_TOUR, SHARED_TOUR_NEAR_HOURS } from '../../api/_shared/shared-tour.js';
 import { fillManualText, loadSupportManual, MANUAL_HANDOFF, MANUAL_TOPICS, SUPPORT_MANUAL } from '../../api/_shared/support-manual.js';
 import { MANUAL_JA_ZH } from '../../api/_shared/support-manual-ja-zh.js';
 import { HELD_PRICES } from '../../api/_shared/support-manual-prices.js';
@@ -51,6 +53,9 @@ describe('manual content', () => {
     expect(source('src/components/tours/TourBookingDialog.tsx')).toContain("TOUR_DEFAULT_PICKUP_TIME = '09:00'");
     expect(TOUR_CUTOFF_HOURS).toBe(8);
     expect(en('TOUR-5')).toContain('up to the day before the tour');
+    // The night tour starts at 18:00, so it closes at 10 AM that day; near dates need the guests the server asks for.
+    expect(en('TOUR-5')).toContain(`closes at ${Number(MEETING_POINT_TIME.slice(0, 2)) - TOUR_CUTOFF_HOURS} AM on the day of the tour`);
+    expect(en('TOUR-5')).toContain(`less than ${SHARED_TOUR_NEAR_HOURS} hours before the tour you can book only dates that already have ${SHARED_TOUR.min} or more guests`);
     expect(en('SHOW-4').match(new RegExp(`${CONCERT_VAN_CUTOFF_HOURS} hours`, 'g'))).toHaveLength(2);
     expect(en('CHAR-3')).toContain(`${spec.extra_charges.night_surcharge_percent}%`);
   });

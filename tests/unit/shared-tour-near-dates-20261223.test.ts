@@ -125,6 +125,11 @@ describe('장바구니 — 같은 규칙, 막힌 상품의 자리를 알려 준�
     const r = await cart('2027-01-11');
     expect([r.status, r.json.code, r.json.itemIndex, state.paypalOrders]).toEqual([409, 'SHARED_TOUR_NOT_ENOUGH', 1, 0]);
   });
+  it('오늘 오전 10시가 지나면 3명이 모였어도 마감 — 단건 결제와 같다', async () => {
+    state.db = createFakeFirestore(night('A', '2027-01-10', 5)); // 지금 = 1/10 12:00
+    const r = await cart('2027-01-10');
+    expect([r.status, r.json.code, r.json.itemIndex, state.paypalOrders]).toEqual([400, 'BOOKING_CLOSED', 1, 0]);
+  });
   it('3명이 모인 날은 받는다', async () => {
     state.db = createFakeFirestore(night('A', '2027-01-11', 3));
     const r = await cart('2027-01-11');
@@ -147,18 +152,39 @@ describe('날짜 바꾸기 — 막힌 날로는 못 옮긴다', () => {
     expect([r.status, r.json.code]).toEqual([409, 'SHARED_TOUR_NOT_ENOUGH']);
     expect(JSON.stringify(state.db.__dump())).toBe(before);
   });
-  it('이미 3명이 모인 날이면 이 규칙은 막지 않는다', async () => {
+  // 야경 투어 예약에는 좌석 기록이 없어 온라인 날짜 변경 자체가 안 된다(#1639 가 화면에서 버튼을 감추고 담당자에게 보낸다).
+  //   3명이 모인 날이면 이 규칙은 지나가고 그 다음 검사에서 멈춘다 — 예약은 그대로.
+  it('이미 3명이 모인 날이면 이 규칙은 지나가고, 좌석 기록 없음으로 멈춘다', async () => {
     state.db = createFakeFirestore({ ...mine, ...night('A', TO, 3) });
-    expect((await move()).json.code).not.toBe('SHARED_TOUR_NOT_ENOUGH');
+    const before = JSON.stringify(state.db.__dump());
+    const r = await move();
+    expect([r.status, r.json.code]).toEqual([409, 'SLOT_BINDING_MISSING']);
+    expect(JSON.stringify(state.db.__dump())).toBe(before);
+  });
+  it('좌석 기록이 있는 예약은 3명이 모인 날로 옮겨진다', async () => {
+    const slot = { tourId: 'tour-seoul-night', tourSlotId: 's18' };
+    state.db = createFakeFirestore({
+      ...mine, ...night('A', TO, 3),
+      'paypal_order_snapshots/MINE': { slotBooking: { ...slot, bookingDate: '2027-01-20', slotCapacity: 7, passengers: 2 } },
+      'tours/tour-seoul-night': { maxPax: 7, slots: [{ id: 's18', capacity: 7 }] },
+      'tour_availability/tour-seoul-night/dates/2027-01-20': { tourId: slot.tourId, date: '2027-01-20', status: 'available', slot_bookings: { s18: 2 }, slot_confirmed: { s18: { MINE: { count: 2, at: 'T0', releasedAt: null } } } },
+    });
+    const r = await move();
+    expect([r.status, r.json.ok, state.db.__dump()['bookings/MINE'].tourDate]).toEqual([200, true, TO]);
   });
 });
 
 describe('달력이 묻는 곳 — 열린 날짜만 답한다', () => {
   it('3명이 모인 가까운 날만 주고, 인원 수는 주지 않는다', async () => {
     vi.setSystemTime(new Date('2027-01-10T20:00:00+09:00'));
-    state.db = createFakeFirestore({ ...night('A', '2027-01-11', 2), ...night('B', '2027-01-12', 4), ...night('C', '2027-01-13', 9) });
+    state.db = createFakeFirestore({ ...night('A', '2027-01-11', 2), ...night('B', '2027-01-12', 4), ...night('C', '2027-01-14', 9) });
     const r = await call(sharedTourDates, { method: 'GET' });
     expect([r.status, r.json]).toEqual([200, { ok: true, data: { open: ['2027-01-12'] } }]);
+  });
+  it('마감이 지난 오늘은 빼고, 예약 창을 열어 둔 채 18:00 이 지나도 맞게 사흘 뒤까지 준다', async () => {
+    vi.setSystemTime(new Date('2027-01-10T12:00:00+09:00'));
+    state.db = createFakeFirestore({ ...night('A', '2027-01-10', 5), ...night('B', '2027-01-12', 3), ...night('C', '2027-01-13', 3) });
+    expect((await call(sharedTourDates, { method: 'GET' })).json.data.open).toEqual(['2027-01-12', '2027-01-13']);
   });
   it('못 읽으면 503(캐시 안 함), GET 만 받는다', async () => {
     state.db = null;
@@ -169,11 +195,11 @@ describe('달력이 묻는 곳 — 열린 날짜만 답한다', () => {
 });
 
 describe('손님 글', () => {
-  it('네 언어 모두 48시간과 3명을 말하고, 거절 코드 두 개만 글이 있다', () => {
+  it('네 언어 모두 48시간과 3명을 말하고, 거절 코드 세 개만 글이 있다', () => {
     for (const lang of ['ko', 'en', 'ja', 'zh']) {
       const text = screen.sharedTourRejectText('SHARED_TOUR_NOT_ENOUGH', lang)!;
       expect(text).toContain('48'); expect(text).toContain('3');
-      expect(screen.sharedTourRejectText('SHARED_TOUR_CHECK_UNAVAILABLE', lang)!.length).toBeGreaterThan(20);
+      for (const code of ['SHARED_TOUR_CHECK_UNAVAILABLE', 'BOOKING_CLOSED']) expect(screen.sharedTourRejectText(code, lang)!.length).toBeGreaterThan(15);
     }
     expect(screen.sharedTourRejectText('SLOT_FULL', 'en')).toBeNull();
   });

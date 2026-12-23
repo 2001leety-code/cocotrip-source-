@@ -1057,6 +1057,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           : lang === 'ja' ? '予約締切時間を過ぎました。お急ぎの方はチャットでご相談ください。'
           : lang === 'zh' ? '预订已截止。如需紧急预订，请使用聊天咨询。'
           : 'Booking is closed. For urgent bookings, please contact us via chat.');
+        setRecheckOnly(true); // 마감된 날짜에 QR 로 돈부터 보내게 하지 않는다(다음 주문이 만들어지면 풀린다)
         setError(msg);
         // 글로벌 이벤트 dispatch — ChatWidget이 listen 후 자동 오픈.
         try {

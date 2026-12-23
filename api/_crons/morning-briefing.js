@@ -22,7 +22,7 @@ import { aggregateApiUsage } from '../_shared/apiPricing.js';
 import { mergeOpsV1IntoBriefing } from '../_shared/opsBriefingBridge.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
 import { hasExplicitTestSignal } from '../_shared/booking-test-flags.js';
-import { SHARED_TOUR, isSharedTourProduct } from '../_shared/shared-tour.js';
+import { SHARED_TOUR, isSharedTourGuest, isSharedTourProduct } from '../_shared/shared-tour.js';
 import { bookingPickupTime } from '../_shared/pickup-time.js';
 import { productDisplayLabel } from '../_shared/pricing.js';
 import { isUnassigned } from './dispatch-reminder.js';
@@ -86,11 +86,12 @@ export function buildTodayTrips(bookingDocs = [], moodDocs = []) {
 export function buildSharedTourLines(bookingDocs = [], dayISOs = []) {
   const byDay = new Map();
   for (const b of bookingDocs) {
-    const status = String(b.status || '').toUpperCase();
-    if (NOT_RUNNING.has(status) || hasExplicitTestSignal(b.id, b)) continue;
     if (!isSharedTourProduct(b.productType) || !dayISOs.includes(b.tourDate)) continue;
+    const confirmed = isSharedTourGuest(b.id, b); // 예약 검사와 같은 판정 — 환불 중인 손님을 세면 모자란 날을 놓친다
+    const pending = String(b.status || '').toUpperCase() === 'PENDING' && !hasExplicitTestSignal(b.id, b);
+    if (!confirmed && !pending) continue;
     const day = byDay.get(b.tourDate) || { pax: 0, pending: 0 };
-    day[status === 'PENDING' ? 'pending' : 'pax'] += Number(b.paxCount) || 0;
+    day[confirmed ? 'pax' : 'pending'] += Number(b.paxCount) || 0;
     byDay.set(b.tourDate, day);
   }
   const lines = [];

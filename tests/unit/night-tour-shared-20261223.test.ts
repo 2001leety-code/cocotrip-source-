@@ -92,7 +92,7 @@ describe('아침 요약 — 인원이 모자란 날을 태윤 님께만 알린�
   });
   it('취소·환불·시험 예약·다른 상품은 세지 않고, 확정 전은 따로 적는다', () => {
     const lines = buildSharedTourLines([
-      b('A', days[2], 2), b('B', days[2], 5, { status: 'CANCELED' }), b('C', days[2], 5, { status: 'REFUNDED' }), b('TEST-D', days[2], 5),
+      b('A', days[2], 2), b('B', days[2], 5, { status: 'CANCELED' }), b('C', days[2], 5, { status: 'REFUNDED' }), b('H', days[2], 5, { status: 'REFUND_PENDING' }), b('I', days[2], 5, { status: 'CANCELING' }), b('TEST-D', days[2], 5),
       b('E', days[2], 5, { productType: 'charter_dmz' }), b('F', days[2], 1, { status: 'PENDING' }), b('G', '2026-12-26', 1),
     ], days);
     expect(lines).toHaveLength(1);

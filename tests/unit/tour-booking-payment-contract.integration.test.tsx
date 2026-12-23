@@ -591,6 +591,32 @@ describe('night tour dates less than two days away (2026-12-23)', () => {
     expect(view.queryByRole('button', { name: /QR/ })).toBeNull();
   });
 
+  it('asks again each time the calendar opens, so a date filled meanwhile becomes bookable', async () => {
+    const view = openDialog();
+    await nearDatesAsked();
+    openCalendar(view);
+    expect(dayButton(3).disabled).toBe(true);
+    fireEvent.keyDown(document.activeElement || document.body, { key: 'Escape' });
+    await waitFor(() => expect(view.queryByTestId('tour-shared-near-dates')).toBeNull());
+    serverState.openNearDates = ['2030-01-03'];
+    openCalendar(view);
+    await waitFor(() => expect(dayButton(3).disabled).toBe(false));
+  });
+
+  it('a date past its deadline offers no QR transfer either', async () => {
+    const view = openDialog();
+    chooseCalendarDate(view, false);
+    fireEvent.click(view.getByRole('button', { name: 'Continue to payment' }));
+    fillActualRequiredFields(view);
+    const orderButton = await getOrderButton();
+    await waitFor(() => expect(orderButton.disabled).toBe(false));
+    vi.setSystemTime(new Date('2030-01-05T02:00:00Z')); // 11:00 KST that day, one hour after the 10:00 deadline
+    fireEvent.click(orderButton);
+    await waitFor(() => expect(view.getByText(/Booking is closed/)).toBeTruthy());
+    expect(serverState.paypalOrderBodies).toHaveLength(0);
+    expect(view.queryByRole('button', { name: /QR/ })).toBeNull();
+  });
+
   it('other tours ask nothing and show no such rule', async () => {
     const view = openDialog(TOURS.find((item) => item.id === 'tour-seoul-city')!);
     openCalendar(view);

@@ -51,9 +51,17 @@ const CHECK_UNAVAILABLE: I18nString = {
   zh: '目前无法确认该日期的预订人数。没有扣款，也没有更改。请稍后再试，或联系我们。',
 };
 
-/** 서버가 같이 타는 투어의 날짜를 거절한 코드 → 손님 글. 다른 코드는 null. */
+const CLOSED: I18nString = {
+  ko: '그 날짜의 예약은 마감되었습니다. 더 뒤의 날짜를 고르시거나 저희에게 문의해 주세요.',
+  en: 'Booking for that date is closed. Please choose a later date or message us.',
+  ja: 'その日のご予約は締め切りました。それより後の日付をお選びいただくか、お問い合わせください。',
+  zh: '该日期已停止预订。请选择更晚的日期，或联系我们。',
+};
+
+/** 서버가 같이 타는 투어의 날짜를 거절한 코드 → 손님 글(장바구니·날짜 바꾸기·결제 버튼). 다른 코드는 null. */
 export const sharedTourRejectText = (code: unknown, lang: string): string | null => {
   if (code === 'SHARED_TOUR_NOT_ENOUGH') return pick(sharedTourNearDateText(SHARED_TOUR_MIN), lang);
+  if (code === 'BOOKING_CLOSED') return pick(CLOSED, lang);
   return code === 'SHARED_TOUR_CHECK_UNAVAILABLE' ? pick(CHECK_UNAVAILABLE, lang) : null;
 };
 

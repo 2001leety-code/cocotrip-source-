@@ -441,6 +441,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   //   아직 못 받았거나 실패 = 닫힘. 마지막 거절은 서버(createPaypalOrder)가 한다.
   const isShared = isSharedTour(tour);
   const [openNearDates, setOpenNearDates] = useState<string[]>([]);
+  const [calendarOpened, setCalendarOpened] = useState(0);
   const sharedTourClosed = (iso: string) => isSharedTourNearDate(productType, iso) && !openNearDates.includes(iso);
   const sharedDateBlocked = sharedTourClosed(date);
   const availability = useMemo(() => {
@@ -545,7 +546,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
       .then((json) => { if (!cancelled && json?.ok && Array.isArray(json.data?.open)) setOpenNearDates(json.data.open); })
       .catch((err) => console.warn('[TourBookingDialog] near dates stay closed:', err));
     return () => { cancelled = true; };
-  }, [dialogEverOpened, isShared]);
+  }, [dialogEverOpened, isShared, calendarOpened]); // 달력을 열 때마다 다시 묻는다 — 창을 열어 둔 사이 3명이 모였을 수 있다
   const startTracked = useRef(false);
   const maxTrackedStep = useRef(1);
   useEffect(() => {
@@ -639,7 +640,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
             <p id={`${step1LabelId}-date`} className="flex items-center gap-1.5 text-[11px] text-white/55 uppercase tracking-wider mb-1.5">
               <Calendar className="w-3.5 h-3.5" />{labels.date}
             </p>
-            <Popover>
+            <Popover onOpenChange={(open) => { if (open) setCalendarOpened((n) => n + 1); }}>
               <PopoverTrigger asChild>
                 <button
                   type="button"
