@@ -20,7 +20,7 @@ GitHub 은 월요일에 main 기준으로 한 번(`pr-visual-regression.yml`·`p
 | 바꾼 것 | push 전에 할 일 |
 |---|---|
 | 화면 (`src/` 의 페이지·컴포넌트·CSS, `public/`, `index.html`) | `bash scripts/visual-local.sh` (클라우드: 앞에 `PW_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromium`) |
-| PDF (`pdfGenerator.ts`, `api/pdf/**`, PDF 폰트·레이아웃) | `npx vitest run tests/unit/pdf-` 묶음 + PR 미리보기가 뜬 뒤 `pr-pdf-golden.yml` 을 그 주소로 수동 실행(`workflow_dispatch`, base_url) |
+| PDF (`pdfGenerator.ts`, `api/pdf/**`, PDF 폰트·레이아웃) | `npx vitest run tests/unit/pdf-` 묶음 + PR 미리보기가 뜬 뒤(마지막 커밋 메시지에 `[preview]` 를 넣어야 뜬다) `pr-pdf-golden.yml` 을 그 주소로 수동 실행(`workflow_dispatch`, base_url) |
 | PayPal SDK 주소 (`PayPalBookingButton.tsx`, `CartCheckout.tsx`, `scripts/sdk-urls-manifest.json`) | 할 일 없음 — `pr-sdk-preflight.yml` 이 그 파일이 바뀐 PR 에서 자동으로 돈다 (클라우드엔 PayPal client id 가 없어 SKIP 만 나온다) |
 | 문서·시험·스크립트만 | 없음 |
 

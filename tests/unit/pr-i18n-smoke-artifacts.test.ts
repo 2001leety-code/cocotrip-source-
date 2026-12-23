@@ -40,4 +40,17 @@ describe('PR i18n smoke artifact isolation', () => {
     expect(upload).not.toMatch(/path:\s*\|/);
     expect(upload).toContain('retention-days: 14');
   });
+
+  // 2026-12-23: 미리보기는 [preview] 커밋에만 생긴다 → 섞인 PR 의 빈 통과가 필수 검사 이름을 쓰면
+  // 미리보기 검사 없이 합칠 수 있게 된다.
+  it('uses the required check name only after a real preview run or when no preview is needed', () => {
+    const smoke = workflow.split('\n  smoke:\n')[1];
+    expect(smoke).toContain('needs: scope');
+    expect(smoke.match(/^ {4}name: (.+)$/m)?.[1]).toBe(
+      "${{ (github.event.deployment_status.state == 'success' || needs.scope.outputs.preview_needed == 'false') && 'smoke' || 'smoke-needs-preview' }}",
+    );
+    const scope = workflow.split('\n  scope:\n')[1].split('\n  smoke:\n')[0];
+    expect(scope).toContain('bash scripts/vercel-ignore.sh --classify');
+    expect(scope).toMatch(/^ {10}needed=true$/m);
+  });
 });

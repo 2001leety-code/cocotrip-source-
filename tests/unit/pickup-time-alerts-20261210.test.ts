@@ -77,7 +77,9 @@ describe('서울 나이트투어 — 배차 글·배차 알림 = 집합 장소',
       expect(t).not.toContain('픽업:');
       expect(t).not.toContain('L7 Myeongdong');
     }
-    expect(await driverText(BOOKING)).toContain('픽업: Hotel\n');
+    // 2026-12-23: 수락 전 글은 지역 이름만 — 지역을 모르는 'Hotel' 은 그대로 내보내지 않는다.
+    expect(await driverText(BOOKING)).toContain('픽업: 지역 확인 필요');
+    expect(await driverText({ ...BOOKING, pickupLocation: 'L7 Myeongdong' })).toContain('픽업: 서울 명동\n');
   });
   it('운영 배차 알림 경로: 집합 시각·장소가 먼저, 손님이 적은 숙소는 괄호 참고', async () => {
     expect(await alertText(NIGHT)).toContain('경로: 집합 18:00 명동역 3번 출구 작은 공원 (숙소: L7 Myeongdong)');
@@ -88,10 +90,12 @@ describe('서울 나이트투어 — 배차 글·배차 알림 = 집합 장소',
 
 describe('서울 나이트투어 — 기사 글 메모에서 손님 호텔 조각 빼기', () => {
   const MEMO = 'Tour: Seoul Night Tour | 2 pax | EN driver | Phone: +1 555 0100 | Pickup: L7 Myeongdong | Messenger: none | Notes: late flight';
-  it('자동 배차 글: 메모의 Pickup 조각만 빠지고 나머지는 그대로, 다른 상품 메모는 그대로', async () => {
+  // 2026-12-23: 수락 전 글에는 정해진 꼴의 조각만 남는다(수락한 기사 글에는 전부 — driver-offer-hides-guest-contact-20261223).
+  it('자동 배차 글: 손님 호텔·연락처·요청 글이 어느 상품에서도 안 보이고, 요청 글이 있다는 것만 알린다', async () => {
     const t = await driverText({ ...BOOKING, product: 'tour_seoul_night', pickupLocation: 'L7 Myeongdong', memo: MEMO });
     expect(t).not.toContain('L7 Myeongdong');
-    expect(t).toContain('Phone: +1 555 0100 | Messenger: none | Notes: late flight');
-    expect(await driverText({ ...BOOKING, memo: MEMO })).toContain('Pickup: L7 Myeongdong');
+    expect(t).toContain('메모: Tour: Seoul Night Tour | 2 pax | EN driver | 손님 요청 글 있음 (수락하면 보입니다)');
+    expect(t).not.toContain('555 0100');
+    expect(await driverText({ ...BOOKING, memo: MEMO })).not.toMatch(/L7 Myeongdong|late flight|555 0100/);
   });
 });
