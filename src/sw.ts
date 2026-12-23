@@ -80,7 +80,8 @@ self.addEventListener('push', (event: PushEvent) => {
   const options: NotificationOptions = {
     body: payload.body || '',
     icon: payload.icon || '/icons/icon-192.png',
-    badge: payload.badge || '/icons/icon-192.png',
+    // Android 는 badge 의 투명도만 쓴다 — 불투명한 앱 아이콘을 넣으면 흰 네모로 보인다.
+    badge: payload.badge || '/icons/badge-96.png',
     tag: payload.tag,
     data: { url: payload.url || '/' },
   };

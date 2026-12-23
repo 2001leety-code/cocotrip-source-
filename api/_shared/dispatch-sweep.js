@@ -112,7 +112,8 @@ export async function sweepExpiredDispatches(opts = {}) {
       // 4. 어드민 알림 — dispatch 채널 (TELEGRAM_DISPATCH_BOT_TOKEN 또는 폴백)
       try {
         await notify('dispatch',
-          `⏰ 배차 만료\n${d.orderID} ← ${d.driverName || d.driverChatId}\n10분 무응답으로 자동 취소. 재배차 필요.`);
+          `⏰ 배차 만료\n${d.orderID} ← ${d.driverName || d.driverChatId}\n10분 무응답으로 자동 취소. 재배차 필요.`,
+          { ownerAlert: 'driver_unassigned' });
       } catch (err) {
         console.warn('[dispatch-sweep] dispatch notify 실패:', err.message);
       }

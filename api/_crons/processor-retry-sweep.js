@@ -174,7 +174,7 @@ export default async function handler(req, res) {
           `<b>단계 상태:</b> ${result.bodyExcerpt || '-'}`,
           ``,
           `→ 자동 재시도를 멈췄습니다. 실제 발송 여부·원인을 확인 후 처리하세요.`,
-        ].join('\n')).catch(() => {});
+        ].join('\n'), { ownerAlert: 'payment_issue' }).catch(() => {});
       } else {
         const nextAttempts = attempts + 1;
         if (nextAttempts >= MAX_ATTEMPTS) {
@@ -192,7 +192,7 @@ export default async function handler(req, res) {
             ``,
             `→ <code>${PENDING_PROCESSOR_RETRIES_COLLECTION}/${orderID}</code> 점검`,
             `→ 수동 트리거: <code>POST /api/admin-replay-booking-notifications {orderID:"${orderID}"}</code>`,
-          ].join('\n')).catch(() => {});
+          ].join('\n'), { ownerAlert: 'payment_issue' }).catch(() => {});
         } else {
           await doc.ref.update({
             attempts: nextAttempts,
