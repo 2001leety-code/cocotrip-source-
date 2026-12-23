@@ -43,6 +43,7 @@ import { blockCouponForMissingEmail } from '@/lib/connectEmail';
 import { wttrLangParam, pickWeatherDesc, pickWeatherIcon } from '@/lib/weatherDesc';
 import { describePointLog } from '@/lib/pointLogText';
 import { fillPrice } from '@/lib/aiPlannerPrice';
+import { tripTitleForGuest } from '../../api/_shared/diet-dishes.js';
 
 const TIER_EMOJI: Record<TierType, string> = {
   Bronze: '🥉', Silver: '🥈', Gold: '🥇', Platinum: '💎',
@@ -236,7 +237,7 @@ export default function MyPage() {
         snap.forEach((d) => {
           const data = d.data();
           const sd = data.input?.startDate || '';
-          const title = data.itinerary?.tour_title || 'Korea Trip';
+          const title = tripTitleForGuest(data, data.input?.language) || 'Korea Trip';
           const cover = data.itinerary?.cover_image || data.itinerary?.days?.[0]?.stops?.[0]?.photo_ref;
           plans.push({ id: d.id, title, date: sd, cover, sortKey: data.createdAt?.toMillis?.() || 0 });
           if (sd) {

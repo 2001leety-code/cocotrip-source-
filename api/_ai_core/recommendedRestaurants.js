@@ -6,18 +6,22 @@
  *   - keeps ai-planner-full.js handler under the P1 lock
  *   - small enough to unit-test independently when we add coverage
  *
- * Selection rules (regression fix 2026-05-05 — per-style buckets):
- *   - Always 10 `general` entries (city + 5km + plan-deduped + rating sort)
- *   - When user selects dietary (vegan/halal), add a separate 10-entry bucket
- *     per dietary so each tag is surfaced independently (vegan stays vegan,
- *     halal stays halal — never collapsed into a single mixed list).
+ * Selection rules (per-style buckets; diet guests get no `general` since 2026-12-23):
+ *   - No diet: 10 `general` entries (city + 5km + plan-deduped + rating sort)
+ *   - Halal: 10 `halal` entries. Vegan or Vegetarian: 10 `vegan` entries. Never mixed with
+ *     general — general rows include BBQ and seafood places.
+ *   - Halal together with Vegan/Vegetarian: `vegan` bucket, but only rows with trusted evidence
+ *     for EVERY requested diet (same AND rule as getExactCityTrustedDietaryCandidates). No such
+ *     row = empty bucket.
+ *   - Every row in a diet bucket carries `diets_checked` (the requested diets it was checked for);
+ *     recommendedForDiets shows only rows that name all of the guest's diets.
  *   - Each bucket: same city, same 5km, same rating sort, same dedupe.
  *   - Output shape:
  *       pickRecommendedRestaurants — Array<RecRestaurant>  (legacy, general only)
  *       pickRecommendedRestaurantsByStyle — { general: [...], vegan?: [...], halal?: [...] }
  *   - SAFETY-CRITICAL (CLAUDE.md J): we DO NOT mix tags. vegan bucket only ever
  *     contains entries with `tag === 'vegan'`. No fallback to general inside
- *     a dietary bucket — empty vegan = empty bucket (UI hides).
+ *     a dietary bucket — empty vegan = empty bucket (the UI says "none yet").
  *
  * 2026-05-11 (B-3 fix): multi-city distribution.
  *   - 5/10 prod 검증 결과 — 서울+부산 plan 의 추천 식당이 서울만 (부산 0건).
@@ -26,7 +30,8 @@
  *   - regions.length===2 → 5+5, regions.length===3 → 4+3+3, 등등.
  *   - 각 도시 별 plan stops 좌표만으로 5km filter (서울 식당 ↔ 부산 stop 매칭 X).
  */
-import { isDietaryTrusted } from '../_shared/dietary-trust.js';
+import { isDietaryTrusted, dietaryEvidenceFor } from '../_shared/dietary-trust.js';
+import { safetyDietName } from '../_shared/diet-dishes.js';
 
 const KEEP_FIELDS = [
   'name', 'nameEn', 'address',
@@ -106,26 +111,26 @@ function pickFields(entry) {
 // SAFETY-CRITICAL (CLAUDE.md J): allowlist only — anything not listed is ignored
 // (rather than silently bucketed as general). Add new tokens explicitly when DB
 // gains new tags.
-const DIET_PREF_TO_TAG = {
-  Vegan: 'vegan',
-  vegan: 'vegan',
-  Halal: 'halal',
-  halal: 'halal',
-};
+// 2026-12-23: 채식 손님은 비건 식당 묶음을 받는다(비건 식당은 채식에도 맞다. 채식 표시 식당은 아직 검증된 것이 없다).
+const DIET_TO_TAG = { Vegan: 'vegan', Vegetarian: 'vegan', Halal: 'halal' };
 
 function dietPrefsToTags(dietPrefs) {
   if (!Array.isArray(dietPrefs)) return [];
   const out = [];
   const seen = new Set();
   for (const p of dietPrefs) {
-    const tag = DIET_PREF_TO_TAG[p];
+    const tag = DIET_TO_TAG[safetyDietName(p)];
     if (tag && !seen.has(tag)) {
       seen.add(tag);
       out.push(tag);
     }
   }
-  return out;
+  // 할랄과 채식을 함께 고르면 묶음은 하나 — pickBucket 이 두 조건을 같은 식당에서 확인한다.
+  return out.includes('vegan') ? ['vegan'] : out;
 }
+
+/** 손님이 고른 식이 제한 전부(소문자, 중복 없음). */
+const requestedDiets = (dietPrefs) => [...new Set((Array.isArray(dietPrefs) ? dietPrefs : []).map((d) => safetyDietName(d).toLowerCase()).filter(Boolean))];
 
 /**
  * Internal bucket builder — given a fixed `tag`, return up to `limit` entries
@@ -135,11 +140,13 @@ function dietPrefsToTags(dietPrefs) {
  * 2026-05-11 (B-3): added `limit` + `regionTag` params. limit defaults to
  * TARGET_COUNT for backward compat — multi-city callers pass smaller value.
  */
-function pickBucket(foodIndex, cityKey, tag, planNames, planCoords, limit = TARGET_COUNT, regionTag = '') {
+function pickBucket(foodIndex, cityKey, tag, planNames, planCoords, limit = TARGET_COUNT, regionTag = '', diets = []) {
+  // 할랄과 비건·채식을 함께 고른 손님은 묶음 태그 하나로는 모자라다 — 식이마다 근거를 본다.
+  const together = diets.includes('halal') && diets.length > 1;
   const candidates = [];
   for (const entry of foodIndex) {
     if (entry.city !== cityKey) continue;
-    if (entry.tag !== tag) continue;
+    if (together ? !diets.every((diet) => dietaryEvidenceFor(entry, diet)) : entry.tag !== tag) continue;
     // 2026-07-11 SAFETY (3단계-B): unverified dietary 태그(naver 키워드·AI-curated)는
     // 추천 버킷 진입 금지 — 생선회집 vegan 실증. general 은 항상 통과(무해).
     if (!isDietaryTrusted(entry)) continue;
@@ -166,6 +173,7 @@ function pickBucket(foodIndex, cityKey, tag, planNames, planCoords, limit = TARG
     // 2026-05-11 (B-3): region tag — UI groups picks by city in multi-city plans.
     // 단도시 plan 은 regionTag='' 로 호출 → 필드 자체가 안 붙음 (legacy 동일).
     if (regionTag) out.region = regionTag;
+    if (diets.length > 0) out.diets_checked = [...diets];
     return out;
   });
 }
@@ -264,9 +272,9 @@ export function pickRecommendedRestaurants(foodIndex, itinerary, area) {
 }
 
 /**
- * Per-style picker — returns a map keyed by tag. `general` is always present
- * (may be empty array). Each dietPref the user selected adds a matching bucket
- * (vegan/halal) — never mixed with general.
+ * Per-style picker — returns a map keyed by tag. Guests without a diet get `general`
+ * (may be empty array). Halal/Vegan/Vegetarian guests get ONLY their own bucket(s)
+ * (vegan/halal): general rows include BBQ and seafood places (2026-12-23).
  *
  * 2026-05-11 (B-3 fix): 5번째 인자 regions 추가. 다도시 plan 시 city 별 분배.
  *   - regions undefined / length<=1 → 기존 단도시 동작 (regression 0).
@@ -278,7 +286,7 @@ export function pickRecommendedRestaurants(foodIndex, itinerary, area) {
  * @param {string}   area
  * @param {string[]} dietPrefs  e.g. ['Vegan'], ['Halal','Vegan'], or []
  * @param {string[]} [regions]  optional — multi-city plans pass city names/keys.
- * @returns {{ general: Array, vegan?: Array, halal?: Array }}
+ * @returns {{ general?: Array, vegan?: Array, halal?: Array }}
  */
 export function pickRecommendedRestaurantsByStyle(foodIndex, itinerary, area, dietPrefs, regions) {
   if (!Array.isArray(foodIndex) || foodIndex.length === 0) {
@@ -319,11 +327,12 @@ export function pickRecommendedRestaurantsByStyle(foodIndex, itinerary, area, di
     }
     if (planCoords.length === 0) return { general: [] };
 
-    const result = {
+    const singleTags = dietPrefsToTags(dietPrefs);
+    const result = singleTags.length > 0 ? {} : {
       general: pickBucket(foodIndex, cityKey, 'general', planNames, planCoords, counts[0], ''),
     };
-    for (const tag of dietPrefsToTags(dietPrefs)) {
-      result[tag] = pickBucket(foodIndex, cityKey, tag, planNames, planCoords, counts[0], '');
+    for (const tag of singleTags) {
+      result[tag] = pickBucket(foodIndex, cityKey, tag, planNames, planCoords, counts[0], '', requestedDiets(dietPrefs));
     }
     return result;
   }
@@ -333,8 +342,8 @@ export function pickRecommendedRestaurantsByStyle(foodIndex, itinerary, area, di
   // region 별 plan coords 합쳐 score 후 quota slice 가 아니라 region 별로 pickBucket 호출.
   // 이렇게 하면 5km filter 가 도시 좌표 군집 안에서만 동작 (서울 식당이 부산 stop 5km
   // 안에 못 들어옴 — 실제로는 100km+ 떨어져 있음).
-  const result = { general: [] };
   const dietTags = dietPrefsToTags(dietPrefs);
+  const result = dietTags.length > 0 ? {} : { general: [] };
   for (const tag of dietTags) result[tag] = [];
 
   for (let i = 0; i < regionKeys.length; i++) {
@@ -342,12 +351,14 @@ export function pickRecommendedRestaurantsByStyle(foodIndex, itinerary, area, di
     const limit = counts[i];
     const { names, coords } = byRegion[cityKey];
     if (coords.length === 0) continue; // 그 도시 stop 없음 — 빈 quota skip.
-    result.general.push(
-      ...pickBucket(foodIndex, cityKey, 'general', names, coords, limit, cityKey),
-    );
+    if (result.general) {
+      result.general.push(
+        ...pickBucket(foodIndex, cityKey, 'general', names, coords, limit, cityKey),
+      );
+    }
     for (const tag of dietTags) {
       result[tag].push(
-        ...pickBucket(foodIndex, cityKey, tag, names, coords, limit, cityKey),
+        ...pickBucket(foodIndex, cityKey, tag, names, coords, limit, cityKey, requestedDiets(dietPrefs)),
       );
     }
   }

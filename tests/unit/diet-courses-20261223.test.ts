@@ -6,7 +6,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 // @ts-expect-error JS module
 import { foodRowOpenAt } from '../../api/_shared/food-row-hours.js';
-import { normalizeRevisits } from '../../api/_ai_core/revisitPolicy.js';
+import { keepCheckedFoodText, normalizeRevisits } from '../../api/_ai_core/revisitPolicy.js';
+import { stopForDiets } from '../../api/_shared/diet-dishes.js';
 import { replaceViolatingFoodStops } from '../../api/_ai_core/dietaryStopReplacer.js';
 import { runDuplicateStopGate } from '../../api/_ai_core/finalItineraryGate.js';
 import { applyBlockSwap, applyStopSwap, cityOfDay } from '../../api/ai-planner-modify.js';
@@ -240,6 +241,18 @@ describe('할랄·비건 하루 코스', () => {
     const input = { durationDays: 1, language: 'en', area: 'jeju', regions: ['jeju'], dietPrefs: ['vegan'], foodIndex, startDate: '2027-03-04' };
     const revisit = { days: [days[0], { day: 2, city: 'jeju', date: '2027-03-07', stops: [food('비건테이블바람', '12:00'), food('AND유CAFE', '17:30')] }] };
     expect(() => assertDietGuestFed(revisit, { ...input, durationDays: 2 }, foodIndex)).toThrowError(expect.objectContaining({ code: 'BLOCK_MODE_DIETARY_UNSATISFIED' }));
+  });
+
+  it('식당 글을 등급 문구로 다시 쓰고 화면에 보일 때도, 예약이 필요하다는 말과 그 시각에 쉰다는 말은 남는다', () => {
+    const row = foodIndex.find((r: { name: string }) => r.name === 'AND유CAFE');
+    const stop = { ...row, category: 'food', start_time: '19:00', tip: 'Try the beef bibimbap', dietary_tags: ['vegan'] };
+    const itinerary = { days: [{ day: 1, city: 'jeju', date: '2027-03-04', stops: [stop] }] };
+    keepCheckedFoodText(itinerary, { foodIndex, dietary: ['vegan'], language: 'en' });
+    for (const tip of [itinerary.days[0].stops[0].tip, stopForDiets(itinerary.days[0].stops[0], ['vegan'], 'en').tip]) {
+      expect(tip).toContain('needs a reservation');
+      expect(tip).toContain('not open at this time');
+      expect(tip).not.toMatch(/beef/i);
+    }
   });
 
   it('못 먹는 식당을 바꿀 때 그 시각에 여는 집이 있으면 그 집만 고른다', () => {

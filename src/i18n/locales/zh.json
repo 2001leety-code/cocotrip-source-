@@ -1056,7 +1056,7 @@
     "bucketSundubu": "嫩豆腐汤",
     "wizardBucketDisabledHalal": "选择清真时不可用",
     "wizardBucketDisabledVegan": "选择纯素时不可用",
-    "wizardSpiceDisabledNoFood": "请先选择饮食偏好",
+    "wizardBucketDisabledVegetarian": "选择素食时不可用",
     "resTitle": "请告诉我们您的旅行准备情况",
     "resBookingQuestion": "已经预订了什么？",
     "resSub": "我们将根据您已预订的内容调整表单",

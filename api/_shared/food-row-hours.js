@@ -51,6 +51,9 @@ export function withRowNotes(tip, row, when, language) {
   return [base, ...notes.filter((note) => !base.includes(note))].filter(Boolean).join(' '); // 두 번 붙이지 않는다
 }
 
+/** 글 안에 있는 위 두 안내 문장. 식이 손님의 식당 글을 다시 만들 때 이 문장은 지우지 않는다(diet-dishes). @returns {string[]} */
+export const rowNotesIn = (text) => [BOOK_FIRST, CLOSED_THEN].flatMap((note) => Object.values(note)).filter((note) => String(text || '').includes(note));
+
 function toMinute(value) {
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(value || ''));
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;

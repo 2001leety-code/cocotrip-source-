@@ -63,6 +63,7 @@ import { getPlanDocumentStatus } from './lib/planStats';
 import type { PlanDocument } from './types';
 import { getPlanDetailUI, getPlanDetailDict } from './types';
 import { MustVisitPanel } from './components/MustVisitPanel';
+import { planForGuest, tripTitleForGuest } from '../../../api/_shared/diet-dishes.js';
 import type { WizardDict } from '@/components/WizardForm/types';
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
@@ -74,7 +75,9 @@ export default function PlanDetailPage() {
   const localScenario = searchParams.get('localPlan');
   const { user, loading: authLoading } = useAuth();
   const { language, t, changeLanguage } = useLanguage();
-  const [plan, setPlan] = useState<PlanDocument | null>(null);
+  const [storedPlan, setPlan] = useState<PlanDocument | null>(null);
+  // 화면은 모두 거른 일정(plan)만 본다. 저장된 원본(storedPlan)은 편집과 번역만 쓴다 — 칸 수와 순서는 같다.
+  const plan = useMemo(() => (storedPlan ? planForGuest(storedPlan, language) : null), [storedPlan, language]);
   // P235: 'notfound' = 문서 없음 / 'unauthorized' = 접근 거부 / 'autherror' = 인증 만료·JS 캐시 불일치
   const [error, setError] = useState<'notfound' | 'unauthorized' | 'autherror' | null>(() => planId ? null : 'notfound');
   const [loading, setLoading] = useState(() => !!planId);
@@ -133,7 +136,7 @@ export default function PlanDetailPage() {
     languageRef.current = language;
   }, [language]);
   const dataIdentity = `${planId || ''}\u0000${token || ''}\u0000${uid || ''}\u0000${localScenario || ''}`;
-  const editor = usePlanEditor(planId || '', plan, setPlan, editSource?.identity === dataIdentity ? editSource.context : null);
+  const editor = usePlanEditor(planId || '', storedPlan, setPlan, editSource?.identity === dataIdentity ? editSource.context : null);
   const requestIdentity = `${dataIdentity}\u0000${authLoading}`;
   const [previousRequest, setPreviousRequest] = useState(() => ({ requestIdentity, dataIdentity }));
   // 경로/공유 토큰/사용자 전환은 새 읽기 상태를 즉시 보여 주되, 인증 복구 중에는
@@ -344,7 +347,7 @@ export default function PlanDetailPage() {
   // Dynamic OG meta tags
   const days = useMemo(() => (plan?.itinerary?.days) || [], [plan]);
   usePageMeta({
-    title: plan?.itinerary?.tour_title || 'Travel Plan',
+    title: tripTitleForGuest(plan, language) || 'Travel Plan',
     description: `${plan?.input?.area || 'Korea'} ${days.length}-day itinerary | CocoTrip`,
     ogImage: `https://cocotripkr.com/api/og-image?planId=${planId}`,
     ogUrl: `https://cocotripkr.com/my-plans/${planId}`,
@@ -352,7 +355,7 @@ export default function PlanDetailPage() {
 
   // Auto-translate (locked hook - see useAutoTranslate.ts for invariants)
   const hasFullPlanAccess = isOwner || !!(token && plan?.accessToken === token);
-  const { isTranslating, translationError } = useAutoTranslate(loading ? null : plan, setPlan, language, {
+  const { isTranslating, translationError } = useAutoTranslate(loading ? null : storedPlan, setPlan, language, {
     planId: planId || '',
     publicView: !hasFullPlanAccess,
     allowCache: isOwner,
@@ -692,17 +695,17 @@ export default function PlanDetailPage() {
         {/* Must-visit restaurants (DB-derived, backend `pickRecommendedRestaurantsByStyle`).
            Accepts both legacy array shape and new per-style map { general, vegan?, halal? }. */}
         {plan?.itinerary?.recommended_restaurants && (() => {
-          const recs = plan.itinerary.recommended_restaurants;
+          const recs = plan.itinerary?.recommended_restaurants;
           const isArr = Array.isArray(recs);
           const isMap = !isArr && recs && typeof recs === 'object';
           const hasContent = isArr
             ? recs.length > 0
             : isMap
-              ? Object.values(recs as Record<string, unknown>).some(
-                  (v) => Array.isArray(v) && v.length > 0,
+              ? Object.entries(recs as Record<string, unknown>).some(
+                  ([tag, v]) => Array.isArray(v) && (v.length > 0 || tag !== 'general'),
                 )
               : false;
-          if (!hasContent) return null;
+          if (!recs || !hasContent) return null;
           const ui = getPlanDetailUI(t);
           const lng = (language as 'ko' | 'en' | 'ja' | 'zh') || 'en';
           return (

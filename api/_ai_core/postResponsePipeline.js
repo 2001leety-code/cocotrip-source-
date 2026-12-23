@@ -61,7 +61,7 @@ export function arrivalRestDayFromCtx(ctx = {}) {
   }).rest;
 }
 import { assertNoAvoidedStopsRemain, filterAvoidedRestaurantBuckets } from './avoidStops.js';
-import { normalizeRevisits, applyRevisitNotes } from './revisitPolicy.js';
+import { normalizeRevisits, applyRevisitNotes, keepCheckedFoodText } from './revisitPolicy.js';
 
 // P203 (2026-05-26): routeEnrich 180s wall-clock cap.
 // 배경: 5/25 prod alert step elapsed 27분 (1.67M ms) — Vercel 600s cap 도달 전
@@ -492,6 +492,8 @@ export async function applyRecommendedRestaurants(itinerary, ctx) {
   //   실제로 됐는지 재확인만 하고, 남아있으면(배선 버그) 조용히 통과시키지 않고 throw.
   //   식이 게이트 "앞" 에 둔다 — 필터로 바뀐 최종 일정이 식이 검증을 받아야 한다.
   assertNoAvoidedStopsRemain(itinerary, avoidStopNames, blockModeUsed ? 'block_mode' : 'post_response');
+  // 식이 손님: 모델이 쓴 추천 메뉴·팁 대신 식당 행의 등급 문구만 남긴다(재방문 안내는 아래에서 다시 붙는다).
+  keepCheckedFoodText(itinerary, { foodIndex: foodIndexForQuality, dietary: dietPrefs, language });
 
   assertFinalItineraryValid(
     itinerary,
