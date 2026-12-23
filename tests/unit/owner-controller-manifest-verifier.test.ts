@@ -38,6 +38,26 @@ const MANAGE = `          E: activity (line=43)
             A: ${ANDROID}name(0x01010003)="${ACTIVITY}" (Raw: "${ACTIVITY}")
             A: ${ANDROID}exported(0x01010010)=false
 ${META}`;
+const RECEIVER = `          E: service (line=70)
+            A: ${ANDROID}name(0x01010003)="com.cocotrip.owner.OwnerMessagingService" (Raw: "com.cocotrip.owner.OwnerMessagingService")
+            A: ${ANDROID}exported(0x01010010)=false
+              E: intent-filter (line=73)
+                E: action (line=74)
+                  A: ${ANDROID}name(0x01010003)="com.google.firebase.MESSAGING_EVENT" (Raw: "com.google.firebase.MESSAGING_EVENT")`;
+const INSTALLATION_IDS = `          E: meta-data (line=78)
+            A: ${ANDROID}name(0x01010003)="firebase_messaging_installation_id_enabled" (Raw: "firebase_messaging_installation_id_enabled")
+            A: ${ANDROID}value(0x01010024)=true`;
+const SETTINGS = `          E: meta-data (line=81)
+            A: ${ANDROID}name(0x01010003)="firebase_messaging_auto_init_enabled" (Raw: "firebase_messaging_auto_init_enabled")
+            A: ${ANDROID}value(0x01010024)=false
+          E: receiver (line=84)
+            A: ${ANDROID}name(0x01010003)="com.cocotrip.owner.OwnerAlertSettingsReceiver" (Raw: "com.cocotrip.owner.OwnerAlertSettingsReceiver")
+            A: ${ANDROID}exported(0x01010010)=false
+              E: intent-filter (line=87)
+                E: action (line=88)
+                  A: ${ANDROID}name(0x01010003)="android.app.action.APP_BLOCK_STATE_CHANGED" (Raw: "android.app.action.APP_BLOCK_STATE_CHANGED")
+                E: action (line=89)
+                  A: ${ANDROID}name(0x01010003)="android.app.action.NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED" (Raw: "android.app.action.NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED")`;
 const DUMP = `N: android=http://schemas.android.com/apk/res/android (line=2)
   E: manifest (line=2)
     A: ${ANDROID}versionCode(0x0101021b)=2
@@ -52,6 +72,9 @@ ${LAUNCHER_METADATA}
 ${MANAGE}
 ${SERVICE}
 ${NOTIFICATION}
+${RECEIVER}
+${INSTALLATION_IDS}
+${SETTINGS}
           E: provider (line=60)
             A: ${ANDROID}name(0x01010003)="androidx.core.content.FileProvider" (Raw: "androidx.core.content.FileProvider")
             A: ${ANDROID}exported(0x01010010)=false
@@ -125,6 +148,23 @@ describe('Owner APK compiled Manifest guard', () => {
     ['metadata on another activity', DUMP.replace(LAUNCHER_METADATA, `          E: activity (line=42)\n            A: ${ANDROID}name(0x01010003)="other.Activity" (Raw: "other.Activity")\n${LAUNCHER_METADATA}`)],
     ['resource launcher metadata', DUMP.replace(LAUNCHER_METADATA, `${LAUNCHER_METADATA}\n                A: ${ANDROID}resource(0x01010025)=@0x7f0d001e`)],
   ])('rejects launcher Chrome metadata fault: %s', (_reason, dump) => {
+    expect(verifyOwnerManifestDump(dump).ok).toBe(false);
+  });
+
+  it.each([
+    ['missing receiver', DUMP.replace(`${RECEIVER}\n`, '')],
+    ['public receiver', DUMP.replace(RECEIVER, RECEIVER.replace(')=false', ')=true'))],
+    ['duplicate receiver', DUMP.replace(RECEIVER, `${RECEIVER}\n${RECEIVER}`)],
+    ['disabled receiver', DUMP.replace(RECEIVER, `${RECEIVER}\n            A: ${ANDROID}enabled(0x0101000e)=false`)],
+    ['other action', DUMP.replace(RECEIVER, RECEIVER.replaceAll('com.google.firebase.MESSAGING_EVENT', 'android.intent.action.VIEW'))],
+    ['old registration tokens', DUMP.replace(`${INSTALLATION_IDS}\n`, '')],
+    ['no settings receiver', DUMP.replace(`${SETTINGS}\n`, '')],
+    ['public settings receiver', DUMP.replace(SETTINGS, SETTINGS.replace(')=false\n              E: intent-filter', ')=true\n              E: intent-filter'))],
+    ['settings receiver without the channel', DUMP.replace(SETTINGS, SETTINGS.replaceAll('NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED', 'OTHER'))],
+    ['automatic registration', DUMP.replace(SETTINGS, SETTINGS.replace(')=false', ')=true'))],
+    ['installation IDs off', DUMP.replace(INSTALLATION_IDS, INSTALLATION_IDS.replace(')=true', ')=false'))],
+  ])('rejects owner alert receiver fault: %s', (_reason, dump) => {
+    expect(dump).not.toBe(DUMP);
     expect(verifyOwnerManifestDump(dump).ok).toBe(false);
   });
 

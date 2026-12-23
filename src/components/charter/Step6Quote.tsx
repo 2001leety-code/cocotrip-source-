@@ -11,7 +11,7 @@ import { TransferReceipt } from './TransferReceipt';
 import { MultiDayReceipt } from './MultiDayReceipt';
 import { resolveProductType } from './resolveProductType';
 import { getWizardI18n } from './wizard-i18n';
-import { charterAddonLabel, withDerivedNight } from '@/lib/charterExtras';
+import { MAX_CHARTER_DAYS, charterAddonLabel, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
 import { getCutoffHours } from '@/lib/bookingCutoff';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
 
@@ -44,6 +44,14 @@ function includeExcludeLabel(key: string, language: string): string {
   return INCLUDE_EXCLUDE_LABELS[key][language];
 }
 
+// 30일을 넘는 차터 — 온라인으로는 값을 내지 않는다(MAX_CHARTER_DAYS).
+const LONG_TRIP_NOTE = {
+  ko: '30일이 넘는 일정은 WhatsApp으로 맞춤 견적을 보내 드려요.',
+  en: 'For trips longer than 30 days, we will send you a custom quote on WhatsApp.',
+  ja: '30日を超えるご旅程は、WhatsAppで個別にお見積もりをお送りします。',
+  zh: '超过30天的行程，我们会通过WhatsApp为您单独报价。',
+};
+
 export function Step6Quote({ quote, state, routeKm, language = 'en' }: Props) {
   const i18n = getWizardI18n(language);
   const sameDayNotice = useSameDayDispatch(state?.startDate, language);
@@ -63,7 +71,7 @@ export function Step6Quote({ quote, state, routeKm, language = 'en' }: Props) {
     return (
       <div className="charter-funnel-quote-document rounded-xl p-4 sm:rounded-2xl sm:p-7 border border-amber-500/40 bg-amber-500/10 text-center">
         <p className="text-lg text-amber-100 font-bold mb-3">{i18n.customQuoteTitle}</p>
-        <p className="charter-funnel-body text-sm text-white/70 mb-4 leading-relaxed">{i18n.customQuoteBody}</p>
+        <p className="charter-funnel-body text-sm text-white/70 mb-4 leading-relaxed">{state?.service === 'multi_day' && charterTripDays(state) > MAX_CHARTER_DAYS ? LONG_TRIP_NOTE[language] : i18n.customQuoteBody}</p>
         <p className="charter-funnel-note text-xs text-white/55">{i18n.customQuoteSub}</p>
       </div>
     );
