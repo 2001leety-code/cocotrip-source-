@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { buildAccommodationLinks, buildHotelListLink, buildZoneHotelLink } from '@/config/affiliateLinks';
 import { HOTELS } from '@/data/hotels';
 import { TOURS } from '@/data/tours';
-import { placeFeeKrw } from '../../api/_shared/place-facts.js';
+import { PLACE_FACTS, placeFeeKrw } from '../../api/_shared/place-facts.js';
 import spots from '../../api/_korea_spots.json';
 
 const cityOf = (url: string) => new URL(url).searchParams.get('city');
@@ -51,4 +51,10 @@ describe('입장료는 공식 안내와 같다', () => {
       expect(text).toMatch(new RegExp(`"name":"${name}",[^{}]*?"priceRange":"free"`));
     }
   });
+});
+
+it('경복궁은 화요일이 공휴일이면 연다는 말을 투어 안내가 네 언어로 한다 (사실표와 같게)', () => {
+  expect(PLACE_FACTS['경복궁'].closed).toContain('공휴일이면 열고');
+  const note = TOURS.find((t) => t.id === 'tour-seoul-city')!.highlights.map((h) => h.text).find((t) => t.ko.startsWith('경복궁은 화요일'))!;
+  for (const [lang, word] of [['ko', '공휴일이면 열고'], ['en', 'public holiday, it opens'], ['ja', '祝日の場合は開き'], ['zh', '公众假日则开放']] as const) expect(note[lang], lang).toContain(word);
 });

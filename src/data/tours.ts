@@ -409,12 +409,12 @@ const TOURS_RAW: Tour[] = [
     tags: ['Popular', 'AI-Curated'],
     highlights: [
       { icon: 'Landmark', text: { ko: '경복궁·북촌한옥마을 포함', en: 'Gyeongbokgung · Bukchon Hanok Village', ja: '景福宮・北村韓屋村', zh: '景福宫·北村韩屋村' } },
-      // 2026-12-23: 화요일은 경복궁이 쉰다(한국관광공사 안내). 예약 전에 보이게 한다.
+      // 2026-12-23: 화요일은 경복궁이 쉰다. 공휴일과 겹치면 열고 그 뒤 첫 평일에 쉰다(궁능유적본부 안내, place-facts.js 와 같게). 예약 전에 보이게 한다.
       { icon: 'CalendarX', text: {
-        ko: '경복궁은 화요일에 쉽니다. 경복궁을 보시려면 다른 요일을 골라 주세요',
-        en: 'Gyeongbokgung is closed on Tuesdays. To see the palace, please pick another day',
-        ja: '景福宮は火曜日が休みです。ご覧になりたい方は別の曜日をお選びください',
-        zh: '景福宫周二休息。想参观请选择其他日期' } },
+        ko: '경복궁은 화요일에 쉽니다. 화요일이 공휴일이면 열고, 공휴일이 끝난 첫날에 쉽니다. 경복궁을 보시려면 다른 요일을 골라 주세요',
+        en: 'Gyeongbokgung is closed on Tuesdays. If a Tuesday is a public holiday, it opens and closes on the first day after the holiday instead. To see the palace, please pick another day',
+        ja: '景福宮は火曜日が休みです。火曜日が祝日の場合は開き、祝日明けの最初の日に休みます。ご覧になりたい方は別の曜日をお選びください',
+        zh: '景福宫周二休息。周二若为公众假日则开放，改在假日结束后的第一天休息。想参观请选择其他日期' } },
       { icon: 'CalendarX', text: {
         ko: 'N서울타워 전망대는 2027년 1월부터 3월까지 공사로 쉽니다. 남산 산책과 아래 플라자는 이용할 수 있습니다',
         en: 'The N Seoul Tower observatory is closed for renovation from January to March 2027. Namsan and the plaza at its base stay open',
@@ -1250,7 +1250,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
   'tour-multicity-3d': [
     { time: 'D1 09:30', name: { ko: '서울 — 경복궁', en: 'Day 1 — Gyeongbokgung', ja: 'D1 — 景福宮', zh: 'D1 — 景福宫' }, stay_min: 90,
     lat: 37.57861, lng: 126.97722,
-      description: { ko: '조선 정궁. 수문장 교대식 10:00. 한복을 입으면 입장 무료. 화요일은 쉽니다.', en: 'Joseon main palace. Guard ceremony 10:00. Free entry in hanbok. Closed on Tuesdays.', ja: '朝鮮正宮。10:00守門将交代式。韓服着用で入場無料。火曜休み。', zh: '朝鲜正宫。10:00换岗仪式。穿韩服可免费入场。周二休息。' },
+      description: { ko: '조선 정궁. 수문장 교대식 10:00. 한복을 입으면 입장 무료. 화요일은 쉽니다(공휴일이면 열고 공휴일이 끝난 첫날에 쉼).', en: 'Joseon main palace. Guard ceremony 10:00. Free entry in hanbok. Closed on Tuesdays (if that is a public holiday, open and closed on the first day after it).', ja: '朝鮮正宮。10:00守門将交代式。韓服着用で入場無料。火曜休み（祝日の場合は開き、祝日明けの最初の日に休み）。', zh: '朝鲜正宫。10:00换岗仪式。穿韩服可免费入场。周二休息（若为公众假日则开放，改在假日后第一天休息）。' },
       entry_fee_krw: 3000 },
     { time: 'D1 12:00', name: { ko: '서울 — 북촌·인사동', en: 'Day 1 — Bukchon & Insadong', ja: 'D1 — 北村·仁寺洞', zh: 'D1 — 北村·仁寺洞' }, stay_min: 150,
     lat: 37.5824, lng: 126.9859,
