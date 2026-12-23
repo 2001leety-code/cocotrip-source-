@@ -44,6 +44,9 @@ button,a.call{display:flex;align-items:center;justify-content:center;width:100%;
 .copy{width:auto;min-height:44px;margin:8px 0 0;padding:0 16px;font-size:16px;background:#fff;color:var(--ink);border:1px solid #9aa5b8;border-radius:10px}
 button:disabled{opacity:.55}
 button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.who{display:block;font-size:17px;font-weight:700;margin:0 0 6px}
+.code{display:block;width:100%;min-height:56px;border:1px solid #9aa5b8;border-radius:12px;background:#fff;color:var(--ink);font:inherit;font-size:24px;font-weight:700;letter-spacing:.3em;text-align:center;margin:0 0 12px}
+.code:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .note{background:#fff7db;border:1px solid #f0d98a;border-radius:12px;padding:12px 14px;margin:0 0 16px;font-size:17px}
 .bad{background:#fdecea;border-color:#efb8b3;color:var(--stop)}
 .fine{font-size:15px;color:var(--soft);margin:0 0 8px}
@@ -59,7 +62,12 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offse
 <script nonce="${nonce}">
 (function(){
 'use strict';
-var view=document.getElementById('view'),busy=false,timer=0,last=null;
+var view=document.getElementById('view'),busy=false,timer=0,last=null,turn=0,leftText=null,typed='';
+// 본인 번호 뒤 4자리. 한 번 맞으면 이 폰에 적어 두어 다음 배차부터 저절로 채워진다.
+function myCode(value){
+  try{if(value)localStorage.setItem('cocotrip_driver_code',value);else return localStorage.getItem('cocotrip_driver_code')||'';}catch(e){}
+  return '';
+}
 function read(){var m=/(?:^#|&)t=([A-Za-z0-9_-]+)/.exec(location.hash);return m?m[1]:'';}
 var token=read(),memory='';
 // 수락한 폰인지 알아보는 열쇠. 링크마다 하나, 이 폰에만 있다.
@@ -108,7 +116,7 @@ function pay(krw){
 }
 function summary(s,full){
   var card=el('div',full?'card':'card flat'),list=el('dl');
-  row(list,'날짜',s.date?day(s.date):'운영자에게 확인해 주세요');
+  row(list,'날짜',s.date?day(s.date)+(s.lastDay?' ~ '+day(s.lastDay):''):'운영자에게 확인해 주세요');
   row(list,'시간',s.time?clock(s.time):'운영자에게 확인해 주세요');
   row(list,'인원',s.pax?s.pax+'명':'운영자에게 확인해 주세요');
   if(!full){row(list,'타는 지역',s.from||'운영자에게 확인해 주세요');row(list,'내리는 지역',s.to);}
@@ -117,21 +125,34 @@ function summary(s,full){
 function action(label,cls,what){
   var b=el('button',cls,label);b.type='button';b.onclick=function(){send(what);};view.appendChild(b);return b;
 }
+function left(ms){
+  var m=Math.max(1,Math.ceil(ms/60000));
+  return (m>=60?Math.floor(m/60)+'시간 '+(m%60?m%60+'분 ':''):m+'분 ')+'안에 눌러 주세요.';
+}
+function codeBox(){
+  var label=el('label','who','본인 휴대폰 번호 뒤 4자리'),input=el('input','code');
+  input.id='code';label.htmlFor='code';input.type='text';input.inputMode='numeric';input.maxLength=4;input.autocomplete='off';
+  input.value=typed||myCode();typed=input.value;
+  input.oninput=function(){typed=input.value=input.value.replace(/[^0-9]/g,'');};
+  view.appendChild(label);view.appendChild(input);
+}
+function again(){clearTimeout(timer);if(last&&(last.state==='open'||last.state==='accepted'))timer=setTimeout(function(){if(!document.hidden)send('view',true);},last.state==='open'?Math.min(last.msLeft+500,60000):60000);}
+function same(a,b){function k(r){var c={};for(var i in r)if(i!=='msLeft'&&i!=='notice')c[i]=r[i];return JSON.stringify(c);}return !!a&&k(a)===k(b);}
 function render(r){
-  clearTimeout(timer);last=r;var s=r.state,head;
+  last=r;leftText=null;var s=r.state,head;
   if(s==='open'){
-    head=put('새 배차 요청','내용을 보고 수락해 주세요. 먼저 수락한 한 분으로 정해져요.');
+    head=put('새 배차 요청',r.driverName+' 기사님께 온 배차예요. 먼저 수락한 한 분으로 정해져요.');
+    if(r.notice==='code')note('본인 휴대폰 번호 뒤 4자리를 적어 주세요.',true);
+    if(r.notice==='wrong_code')note('번호가 맞지 않아요. '+r.driverName+' 기사님이 아니면 이 링크로는 답할 수 없어요. 운영자에게 알려 주세요.',true);
     if(r.notice==='changed')note('방금 예약 내용이 바뀌었어요. 다시 보고 눌러 주세요.',true);
     if(r.notice==='device')note('이 창에서는 수락할 수 없어요. 다른 브라우저로 열어 주세요.',true);
     pay(r.payKrw);summary(r.summary);
-    var left=Math.max(1,Math.ceil(r.msLeft/60000));
-    view.appendChild(el('p','fine',(left>=60?Math.floor(left/60)+'시간 '+(left%60?left%60+'분 ':''):left+'분 ')+'안에 눌러 주세요.'));
+    leftText=el('p','fine',left(r.msLeft));view.appendChild(leftText);codeBox();
     action('수락하기','go','accept');action('이번엔 어려워요','no','reject');
     view.appendChild(el('p','fine','호텔 이름과 손님 연락처는 수락하면 보여요.'));
-    timer=setTimeout(function(){send('view');},Math.min(r.msLeft+500,60000));
   }else if(s==='accepted'){
     head=put('배차가 확정됐어요','기사님으로 정해졌어요. 이 화면은 같은 링크로 다시 볼 수 있어요.');
-    if(r.changedAfter)note('수락한 뒤에 날짜나 장소가 바뀌었어요. 아래 내용이 지금 예약이에요.',true);
+    if(r.changedAfter)note('수락한 뒤에 예약 내용이 바뀌었어요. 아래 내용이 지금 예약이에요.',true);
     pay(r.payKrw);var d=r.details,list=summary(r.summary,true),dd;
     dd=row(list,'타는 곳',d.pickup);if(dd)copyButton(dd,d.pickup);
     dd=row(list,'내리는 곳',d.dropoff);if(dd)copyButton(dd,d.dropoff);
@@ -145,6 +166,7 @@ function render(r){
     var text={
       taken:['다른 기사님이 먼저 수락했어요','이번 배차는 마감됐어요. 확인해 주셔서 고마워요.'],
       rejected:['이번 배차는 쉬시는 걸로 했어요','답해 주셔서 고마워요. 마음이 바뀌면 운영자에게 연락해 주세요.'],
+      locked:['잠긴 링크예요','번호가 여러 번 맞지 않았어요. 운영자에게 연락해 주세요.'],
       expired:['답할 시간이 지났어요','아직 갈 수 있으면 운영자에게 연락해 주세요.'],
       cancelled:['취소된 배차예요','이 예약으로는 운행하지 않아요.'],
       reassigned:['배차가 바뀌었어요','지금은 기사님 배차가 아니에요. 궁금한 점은 운영자에게 물어봐 주세요.'],
@@ -157,24 +179,39 @@ function render(r){
   }
   return head;
 }
-function send(what){
-  if(busy)return;busy=true;
-  view.querySelectorAll('button').forEach(function(b){b.disabled=true;});
+// quiet = 저절로 다시 확인. 화면을 막지 않고, 통신이 끊기면 보던 화면을 그대로 둔다(운행 중에 주소가 사라지지 않게).
+function send(what,quiet){
+  if(busy)return;
+  if(!quiet){
+    if(what!=='view'&&!/^[0-9]{4}$/.test(typed)){last.notice='code';render(last).focus();again();return;}
+    busy=true;view.querySelectorAll('button').forEach(function(b){b.disabled=true;});
+  }
+  var mine=++turn;clearTimeout(timer);
   var stop=new AbortController(),limit=setTimeout(function(){stop.abort();},15000);
   fetch('/api/driver-offer',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',signal:stop.signal,
-    body:JSON.stringify({action:what,token:token,device:device(),seen:last&&last.seen||''})})
+    body:JSON.stringify({action:what,token:token,device:device(),seen:last&&last.seen||'',code:what==='view'?'':typed})})
   .then(function(res){return res.json();})
-  .then(function(body){if(!body.ok)throw new Error('failed');busy=false;var head=render(body.data);if(what!=='view')head.focus();})
+  .then(function(body){
+    if(mine!==turn)return; // 그 사이 다른 단추를 눌렀거나 다른 링크를 열었다
+    if(!body.ok)throw new Error('failed');
+    var r=body.data;busy=false;
+    if(what!=='view'&&(r.state==='accepted'||r.state==='rejected'))myCode(typed);
+    if(quiet&&same(last,r)){last.msLeft=r.msLeft;if(leftText)leftText.textContent=left(r.msLeft);}
+    else{var head=render(r);if(what!=='view')head.focus();}
+    again();
+  })
   .catch(function(){
-    busy=false;clearTimeout(timer);
+    if(mine!==turn)return;
+    if(quiet){again();return;}
+    busy=false;last=null;
     // 수락이 저장됐는지 모른다 — 됐다고도 안 됐다고도 하지 않고 다시 확인하게 한다.
     put('연결이 끊겼어요',what==='accept'?'수락이 됐는지 아직 몰라요. 아래를 눌러 확인해 주세요.':'통신 상태를 보고 다시 눌러 주세요.').focus();
     action('다시 확인하기','go','view');
   })
   .then(function(){clearTimeout(limit);});
 }
-window.addEventListener('hashchange',function(){token=read();memory='';last=null;send('view');});
-document.addEventListener('visibilitychange',function(){if(!document.hidden&&last&&(last.state==='open'||last.state==='accepted'))send('view');});
+window.addEventListener('hashchange',function(){token=read();memory='';last=null;busy=false;turn++;send('view');});
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&last&&(last.state==='open'||last.state==='accepted'))send('view',true);});
 send('view');
 })();
 </script>

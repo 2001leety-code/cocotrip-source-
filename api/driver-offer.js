@@ -2,7 +2,7 @@
  * 기사님 배차 링크 (2026-12-23) — 주소는 /driver/offer#t=<열쇠> (vercel.json rewrite).
  *
  * GET  = 화면 껍데기. 예약 정보도 열쇠도 없다. 몇 번을 열어도 아무것도 바뀌지 않는다.
- * POST = { action: 'view' | 'accept' | 'reject', token, device, seen } → { ok, data: { state, … } }
+ * POST = { action: 'view' | 'accept' | 'reject', token, device, seen, code }   code = 기사님 번호 뒤 4자리(답할 때만) → { ok, data: { state, … } }
  *        열쇠(256비트)가 곧 권한이다. 규칙은 _shared/driver-offer.js.
  */
 import { randomBytes } from 'node:crypto';
@@ -46,7 +46,7 @@ export default async function handler(req, res) {
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
-  const { action, token, device, seen } = body || {};
+  const { action, token, device, seen, code } = body || {};
   if (!ACTIONS.has(action)) return json(res, 400, { ok: false, code: 'INVALID_ACTION' });
 
   if (process.env.VERCEL_ENV === 'preview') {
@@ -57,13 +57,16 @@ export default async function handler(req, res) {
   try {
     const db = initAdminDb('driver-offer');
     if (!db) throw new Error('Firestore unavailable');
-    const { result, changed, offer } = await handleDriverOffer({ db, FieldValue, action, token, device, seen });
+    const { result, changed, nobody, offer } = await handleDriverOffer({ db, FieldValue, action, token, device, seen, code });
     // 저장이 끝난 뒤에만 알린다. 알림이 실패해도 수락은 그대로다.
     if (changed) {
       const text = changed === 'accepted'
         ? `✓ 배차 수락 (링크)\n${esc(offer.orderID)} → ${esc(offer.driverName)}\n기사님 금액 ${payText(offer.payKrw)}`
-        : `✗ 배차 거절 (링크)\n${esc(offer.orderID)} ← ${esc(offer.driverName)}`;
-      await notify('dispatch', text).catch((err) => console.warn('[driver-offer] notify 실패:', err.message));
+        : changed === 'locked'
+          ? `🔒 배차 링크 잠김\n${esc(offer.orderID)} ← ${esc(offer.driverName)}\n번호 뒤 4자리가 다섯 번 틀렸어요. 링크를 맞는 기사님께 보냈는지 확인해 주세요.`
+          : `✗ 배차 거절 (링크)\n${esc(offer.orderID)} ← ${esc(offer.driverName)}`;
+      const alone = nobody ? '\n이제 답할 기사님이 없어요. 다시 배차해 주세요.' : '';
+      await notify('dispatch', text + alone, nobody ? { ownerAlert: 'driver_unassigned' } : undefined).catch((err) => console.warn('[driver-offer] notify 실패:', err.message));
     }
     return json(res, 200, { ok: true, data: result });
   } catch (err) {

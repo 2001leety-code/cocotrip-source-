@@ -17,7 +17,7 @@ const BOOKING = {
 };
 /** 가짜 금액 */
 const payKrw = 80_000;
-const CLOSED = ['taken', 'rejected', 'expired', 'cancelled', 'reassigned', 'ended', 'replaced', 'other_device'];
+const CLOSED = ['taken', 'rejected', 'expired', 'cancelled', 'reassigned', 'ended', 'replaced', 'locked', 'other_device'];
 
 /** @returns {object|null} 가짜 답. 가짜 열쇠가 아니면 null */
 export function demoOffer(token, action) {
@@ -25,8 +25,8 @@ export function demoOffer(token, action) {
   if (!name) return null;
   if (CLOSED.includes(name[1])) return { state: name[1] };
   if (name[1] === 'accepted' || (name[1] === 'open' && action === 'accept')) {
-    return { state: 'accepted', payKrw, summary: offerSummary(BOOKING), details: offerDetails(BOOKING), changedAfter: false };
+    return { state: 'accepted', driverName: '김가짜', payKrw, summary: offerSummary(BOOKING), details: offerDetails(BOOKING), changedAfter: false };
   }
   if (name[1] !== 'open') return { state: 'invalid' };
-  return action === 'reject' ? { state: 'rejected' } : { state: 'open', payKrw, summary: offerSummary(BOOKING), seen: 'demo', msLeft: 28 * 60_000 };
+  return action === 'reject' ? { state: 'rejected' } : { state: 'open', driverName: '김가짜', payKrw, summary: offerSummary(BOOKING), seen: 'demo', msLeft: 28 * 60_000 };
 }
