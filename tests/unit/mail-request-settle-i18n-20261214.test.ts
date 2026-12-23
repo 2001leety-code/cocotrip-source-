@@ -16,7 +16,7 @@ vi.mock('puppeteer-core', () => ({
 vi.mock('@sparticuz/chromium', () => ({ default: { args: [], executablePath: async () => '/x', headless: true } }));
 
 let myDocs: Array<{ id: string; data: () => any }> = [];
-vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: async () => ({ ok: true, uid: 'u1', email: 'guest@example.com' }) }));
+vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: async () => ({ ok: true, uid: 'u1', email: 'guest@example.com', emailVerified: true }) }));
 vi.mock('../../api/_shared/firebase-admin.js', () => {
   const q: any = { where: () => q, orderBy: () => q, limit: () => q, get: async () => ({ docs: myDocs, empty: !myDocs.length, size: myDocs.length, forEach: (f: any) => myDocs.forEach(f) }) };
   return { initAdminDb: () => ({ collection: () => ({ ...q, doc: () => ({ get: async () => ({ exists: false, data: () => ({}) }) }) }), getAll: async () => [] }) };
