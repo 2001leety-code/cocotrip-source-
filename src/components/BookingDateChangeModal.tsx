@@ -182,8 +182,9 @@ export function BookingDateChangeModal({
               value={date}
               min={min}
               max={max}
+              disabled={submitting} // 답이 오기 전에 날짜를 바꾸면 앞 날짜의 답(안내·확인 시각)이 새 날짜에 붙는다
               onChange={(e) => { setDate(e.target.value); setErrorCode(''); setNewStart(''); setTooSoonAt(''); }}
-              className="w-full px-3 py-2 rounded-lg border border-white/10 bg-white/[0.03] text-white/85 text-sm outline-none focus:border-[#B668FC]/50"
+              className="w-full px-3 py-2 rounded-lg border border-white/10 bg-white/[0.03] text-white/85 text-sm outline-none focus:border-[#B668FC]/50 disabled:opacity-40"
             />
           </label>
           {date && date === currentDate && <p className="text-amber-300 text-xs">{copy.bdcSameDate}</p>}

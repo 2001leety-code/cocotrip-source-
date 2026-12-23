@@ -182,6 +182,25 @@ describe('BookingDateChangeModal', () => {
     expect(screen.getByText(copy.bdcNoteSame)).toBeTruthy();
   });
 
+  it.each([
+    ['NEW_DATE_TOO_SOON', () => screen.getByText(`⚠ ${copy.bdcErrTooSoonAt.replace('{time}', '07:00')}`)],
+    ['START_TIME_CHANGED', () => screen.getByText(copy.bdcNewStart.replace('{time}', '07:00'))],
+  ])('%s: the date cannot change while the answer is on its way, so the answer never lands on another date', async (code, shown) => {
+    let answer: (r: any) => void = () => undefined;
+    authFetchMock.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    renderModal({ kind: 'member' });
+    fireEvent.change(dateInput(), { target: { value: NEW } });
+    fireEvent.click(submitBtn());
+    expect(dateInput().disabled).toBe(true);
+    answer(reply(409, { ok: false, code, startTime: '07:00' }));
+    await waitFor(() => expect(dateInput().disabled).toBe(false));
+    expect(shown()).toBeTruthy();
+    expect(dateInput().value).toBe(NEW);
+    fireEvent.change(dateInput(), { target: { value: kstDatePlusDays(41) } });
+    expect(screen.queryByRole('alert')).toBeNull(); // another date starts clean
+    expect(submitBtn()).toBeTruthy();
+  });
+
   it('sends the screen language in the body (server uses it for the confirmation mail)', async () => {
     authFetchMock.mockResolvedValue(reply(200, { ok: true, data: { tourDate: NEW } }));
     const { onSaved } = renderModal({ kind: 'member' });
