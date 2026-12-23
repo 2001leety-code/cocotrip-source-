@@ -1,6 +1,7 @@
 // CharterNewPage — 위저드 기반 신규 차터 견적/예약 플로우.
 // wizard.onComplete → 결제 패널 전환 (PayPalBookingButton 또는 WhatsApp 견적 요청)
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ComponentProps } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Sparkles, MessageCircle, Pencil } from 'lucide-react';
 import { Header } from '@/sections/Header';
@@ -10,11 +11,17 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useAuth } from '@/hooks/useAuth';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { CharterWizard } from '@/components/charter/CharterWizard';
+import { charterDraft } from '@/components/charter/charterSnapshotContent';
+import { sameFlight } from '@/lib/sameFlight';
 import { CharterIntroModal } from '@/components/CharterIntroModal';
 import { CharterSeoInfo } from '@/components/charter/CharterSeoInfo';
 import { ConcertVanSection } from '@/components/ConcertVanSection';
 import { resolveProductType } from '@/components/charter/resolveProductType';
+import { dispatchArea } from '../../api/_shared/dispatch-area.js';
+import { charterStep5Missing, STEP5_FIELD_LABEL, STEP5_MISSING_TITLE } from '@/components/charter/charterStep5Missing';
+import { withArrival } from '@/components/charter/flightLookup';
 import { buildCharterCartItem, charterDropoffPlace, charterPickupPlace } from '@/components/charter/charterCartItem';
+import { charterAirportDetails, charterGuestMemo } from '@/components/charter/charterGuestMemo';
 import { CartAddButton } from '@/components/CartButton';
 import { isFeatureFlagOn } from '@/lib/featureFlag';
 import { EditFieldModal } from '@/components/charter/ReviewEditModals';
@@ -32,6 +39,7 @@ import { charterUsdFromKrw, formatCharterKrwUsd } from '@/lib/charterUsd';
 import { EstimateConsentBox } from '@/components/charter/EstimateConsentBox';
 import { ESTIMATE_POLICY_VERSION, type EstimateConsentUpdate } from '@/lib/estimateConsent';
 import { saveWizardSnapshot } from '@/hooks/useWizardPersistence';
+import { isTripButton, useTripExpiry } from '@/lib/tripExpiry';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { originCodeLabel, resolveDestinationKeyLabel } from '@/components/charter/destinationDisplayLabels';
 import { customerThemeClass } from '@/lib/customerNight';
@@ -62,6 +70,12 @@ export default function CharterNewPage() {
   const [params] = useSearchParams();
   const { user } = useAuth();
   const [completedState, setCompletedState] = useState<WizardState | null>(null);
+  // 2026-12-23: 결제 화면에서 "수정"을 누르면 위저드가 새로 열려 고른 것이 모두 사라졌다 → 여정은 돌려준다.
+  //   이어하기 저장본과 똑같이 연락처·주소는 빼고(charterDraft) 다시 적게 한다 — 자리를 뜬 손님 다음에 온 손님에게 보이지 않게.
+  const [manualKm, setManualKm] = useState<number | null>(null);
+  const [returning, setReturning] = useState<ComponentProps<typeof CharterWizard>['returning']>(null);
+  // 손님이 마지막으로 손댄 때 — 위저드에서 결제 화면으로, 다시 위저드로 이어 간다.
+  const [changedAt, setChangedAt] = useState(0);
   // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자) — 위저드 Step 5 의 약관 동의 결과.
   //   WizardState(스냅샷)에 안 넣고 별도 보관(매 결제마다 재동의). 결제 패널 → PayPalBookingButton 전달.
   const [consent, setConsent] = useState<{ termsAgreed: boolean; marketingConsent: boolean; guardian?: GuardianConsent | null }>({ termsAgreed: false, marketingConsent: false });
@@ -71,6 +85,12 @@ export default function CharterNewPage() {
     description: t.pageMeta?.charterNew?.description ?? 'Private chauffeur for airport transfer, day tours, and multi-day intercity. 6-step instant quote.',
     ogImage: '/share-seoul-palace.jpg',
   });
+
+  // 24시간이 지나면 어느 화면에 있든 이 페이지가 들고 있는 여정·연락처를 모두 버리고 위저드 첫 화면으로 돌아간다.
+  const onExpire = useCallback(() => {
+    setCompletedState(null); setReturning(null); setManualKm(null);
+    setConsent({ termsAgreed: false, marketingConsent: false });
+  }, []);
 
   const i18n = getWizardI18n(language);
 
@@ -141,8 +161,12 @@ export default function CharterNewPage() {
           <Suspense fallback={<div role="status" aria-live="polite" className="py-8 text-center text-sm text-white/60">{t.planner.loading}</div>}>
             <CharterWizard
               initialState={initial}
-              onComplete={(state, c) => {
+              returning={returning}
+              onExpire={onExpire}
+              onComplete={(state, c, km, at) => {
                 setCompletedState(state);
+                setManualKm(km || null);
+                setChangedAt(at || Date.now());
                 setConsent(c ?? { termsAgreed: false, marketingConsent: false });
               }}
               language={(['ko','en','ja','zh'].includes(language) ? language : 'en') as 'ko' | 'en' | 'ja' | 'zh'}
@@ -156,8 +180,15 @@ export default function CharterNewPage() {
               userEmail={user?.email ?? ''}
               language={language as 'ko' | 'en' | 'ja' | 'zh'}
               paypalRetryLabel={t.planner.paypalRetry}
-              onBack={() => { setCompletedState(null); setConsent({ termsAgreed: false, marketingConsent: false }); }}
+              onBack={() => {
+                const { step, ...values } = charterDraft(completedState, manualKm, 5);
+                setReturning({ values, step, ts: changedAt });
+                setCompletedState(null); setConsent({ termsAgreed: false, marketingConsent: false });
+              }}
               onPatchState={(patch) => setCompletedState((prev) => (prev ? { ...prev, ...patch } : prev))}
+              changedAt={changedAt}
+              onExpire={onExpire}
+              onTouchedAt={setChangedAt}
             />
           </Suspense>
         )}
@@ -181,7 +212,7 @@ export default function CharterNewPage() {
 
 // ─────────────────────────────────────────────────────────
 function PaymentPanel({
-  state, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState,
+  state, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState, changedAt, onExpire, onTouchedAt,
 }: {
   state: WizardState;
   /** 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자) — 위저드 Step 5 의 약관 동의 결과 (PayPalBookingButton 으로 전달). */
@@ -192,8 +223,14 @@ function PaymentPanel({
   paypalRetryLabel: string;
   onBack: () => void;
   onPatchState: (patch: Partial<WizardState>) => void;
+  changedAt: number;
+  onExpire: () => void;
+  onTouchedAt: (now: number) => void;
 }) {
   const i18n = getWizardI18n(language);
+  const onTouch = useTripExpiry(changedAt, onTouchedAt, onExpire);
+  // 결제 단추(동의 칸·쿠폰·QR 포함)를 손대면 그때부터 다시 24시간 — 결제하는 도중에 화면이 치워지지 않는다.
+  const readOnlyClick = useRef<Event | null>(null); // 읽기만 하는 창(취소 규정)을 누른 것
   // FEATURE_CHARTER_WAYPOINTS: 경유지 경로 km + 결제 body 좌표. 무경유/플래그OFF = null(무영향).
   //   resolveProductType/useQuoteCalculator 에 routeKm 주입 → 표시가==청구가. routeCoords 는 결제 body 로.
   const { routeKm, routeCoords } = useCharterRouteKm(state);
@@ -275,7 +312,12 @@ function PaymentPanel({
   // 2026-12-14: 손님 요청 글 앞에 'Notes: ' — 옛 /charter(CharterPage)·장바구니와 같은 꼴. 확인 메일의 '요청 받음' 줄이 이 머리로
   //   손님 글을 알아보고(글은 안 실음), 첫 조각이 손님 글이 되어 다른 꼴로 읽히는 일도 막는다. 가격·결제 값과 무관.
   // 2026-12-19: 돈을 낸 선택 항목(가이드·팻말·카시트)을 맨 앞에 — 없으면 운영자·기사가 손님이 산 것을 모른다.
-  const bookingMemo = [charterAddOnMemo(state.options), state.notes ? `Notes: ${state.notes}` : '', guardianMemoLine(consent.guardian)].filter(Boolean).join(' | ');
+  // 2026-12-23: 손님 연락처·만나는 곳·항공편도 — itineraryData 는 예약에 저장되지 않아 운영자·기사가 볼 수 없었다. 긴 요청 글보다 앞에 둔다.
+  const bookingMemo = [charterAddOnMemo(state.options), charterGuestMemo(state), state.notes ? `Notes: ${state.notes}` : '', guardianMemoLine(consent.guardian)].filter(Boolean).join(' | ');
+
+  const airportDetails = charterAirportDetails(state);
+  // 아래에서 편명·날짜를 고치면 조회가 고른 터미널이 비워진다 → 다시 고를 때까지 결제를 막는다(5단계와 같은 조건). 단추는 그대로 두고 끄기만 한다 — 치우면 진행 중인 결제의 결과 화면을 잃는다.
+  const terminalMissing = charterStep5Missing(state, true).includes('terminal');
 
   // 2026-06-11 검수 인라인 편집 — 가격무영향(이름/연락처/메모/항공편) + 가벼운 재계산(날짜/시각) 필드만.
   // 저장 → onPatchState → CharterNewPage state patch → useQuoteCalculator/resolveProductType 자동 재계산.
@@ -285,8 +327,20 @@ function PaymentPanel({
   const [editing, setEditing] = useState<EditFieldSpec | null>(null);
   const applyEdit = (v: string) => {
     if (!editing) return;
-    if (editing.key === 'terminal') onPatchState({ airport: { ...(state.airport ?? {}), terminal: (v || undefined) as 'T1' | 'T2' | undefined } });
-    else if (editing.key === 'flightNumber') onPatchState({ airport: { ...(state.airport ?? {}), flightNumber: v } });
+    if (editing.key === 'terminal') {
+      const t = /^(?:t|terminal)?\s*([12])$/i.exec(v.normalize('NFKC').trim()); // 글로 적는 칸 → T1·T2 만 받는다
+      onPatchState({ airport: { ...(state.airport ?? {}), terminal: t ? `T${t[1]}` as 'T1' | 'T2' : undefined, terminalLookedUp: undefined } });
+    }
+    else if (editing.key === 'flightNumber' || editing.key === 'startDate') {
+      // 조회 결과는 그 비행기·그 날짜의 것이다 → 바뀌면 결과와, 조회가 채운 시각을 비운다. 손님이 적은 시각은 남기고, 편명이 바뀌었으면 메모에 확인이 필요하다고 적힌다(arrivalNeedsCheck).
+      const flight = editing.key === 'flightNumber';
+      const stale = flight ? !sameFlight(v, state.airport?.flightNumber) : v !== state.startDate;
+      onPatchState({
+        ...(flight ? {} : { startDate: v }),
+        ...(flight || state.airport ? { airport: withArrival({ ...state.airport, ...(flight ? { flightNumber: v } : {}) }, stale ? undefined : state.airport?.arrival) } : {}),
+        ...(stale && state.flightArrivalTyped === false ? { flightArrivalTime: '', flightArrivalFor: '' } : {}),
+      });
+    }
     else if (editing.key === 'pickupTime') {
       // 🔧 2026-07-18 재점검: 시간 수정 시 야간(night) 재파생 — Step5 와 동일 규칙. 이전엔 시간만
       // patch 돼 서버(pickupTime 기반 청구 override)와 표시(options.night)가 갈라져 09:00→19:00
@@ -301,32 +355,35 @@ function PaymentPanel({
     setEditing(null);
   };
 
-  // WhatsApp 견적 요청 본문 (이름/연락처/airport/숙소 정보 포함)
+  // WhatsApp 견적 요청 본문. 이 글은 링크 주소에 실려, 손님이 보내지 않아도 누르는 순간 WhatsApp 으로 넘어가고 방문 기록에도 남는다.
+  //   그래서 손님이 고른 것(서비스·지역·차종·인원·날짜·선택 항목)만 싣고, 적은 글(이름·전화·이메일·메신저·주소·편명·메모)은 싣지 않는다.
+  //   직접 적은 출발지·목적지는 지역 이름만 — 나머지는 대화에서 여쭤본다(2026-12-23).
   const adultPart = state.adultCount != null ? `어른${state.adultCount}` : '';
   const childPart = state.childCount != null && state.childCount > 0 ? `+아이${state.childCount}` : '';
   const paxStr = adultPart || childPart ? `${adultPart}${childPart}` : `${state.paxCount ?? '-'}인`;
   const lodgingMap: Record<string, string> = {
     seoul: '서울 숙박', local: '현지 숙박', daily_return: '매일 서울 귀가', custom: '맞춤',
   };
+  const quotePlace = (place: string, code?: string) => dispatchArea(place) || dispatchArea(code) || (code && place === code ? code : place ? '직접 적음 (대화에서 확인)' : '-');
   const waText = encodeURIComponent(
     `[CocoTrip Charter — Wizard]\n` +
-    `이름: ${state.customerName ?? '-'} / 연락처: ${state.customerPhone ?? '-'}\n` +
-    `출발: ${charterPickupPlace(state) || '-'}\n` +
+    `출발: ${quotePlace(charterPickupPlace(state), state.origin)}\n` +
     `서비스: ${state.service ?? '-'}\n` +
-    `목적지: ${charterDropoffPlace(state) || '-'}\n` +
+    `목적지: ${quotePlace(charterDropoffPlace(state), state.destinationKey)}\n` +
     `차종/인원: ${state.vehicle}/${paxStr}\n` +
     `날짜: ${state.startDate ?? '-'}${state.endDate ? ` ~ ${state.endDate}` : ''} ${state.pickupTime ?? state.startTime ?? ''}\n` +
     (state.service === 'multi_day' && state.lodgingLocation ? `숙소: ${lodgingMap[state.lodgingLocation] ?? state.lodgingLocation}\n` : '') +
     (state.airport ? (
-      `터미널: ${state.airport.terminal ?? '-'} / 편명: ${state.airport.flightNumber ?? '-'}\n` +
+      `터미널: ${state.airport.terminal ?? '-'}\n` +
       `수하물: S${state.airport.luggage?.small ?? 0} M${state.airport.luggage?.medium ?? 0} L${state.airport.luggage?.large ?? 0}\n`
     ) : '') +
-    (state.notes ? `메모: ${state.notes}` : '')
+    charterAddOnMemo(state.options)
   );
   const waUrl = `https://wa.me/821087140611?text=${waText}`;
 
   return (
-    <div className="charter-funnel-payment max-w-xl mx-auto py-4">
+    <div className="charter-funnel-payment max-w-xl mx-auto py-4"
+      onChangeCapture={onTouch} onClick={(e) => { if (isTripButton(e.target) && e.nativeEvent !== readOnlyClick.current) onTouch(); }}>
       <button onClick={onBack} className="charter-funnel-edit-back inline-flex items-center gap-1.5 text-xs text-white/50 hover:text-white mb-4">
         <Pencil className="w-3 h-3" /> {i18n.edit}
       </button>
@@ -375,9 +432,15 @@ function PaymentPanel({
       </div>
 
       {/* 결제 가능한 경우 — PayPal/Braintree 버튼 (확정 가격) */}
+      {terminalMissing && (
+        <p role="alert" className="charter-funnel-note text-xs text-amber-300/80 px-1">
+          {STEP5_MISSING_TITLE[language as 'en'] || STEP5_MISSING_TITLE.en}: {STEP5_FIELD_LABEL.terminal[language as 'en'] || STEP5_FIELD_LABEL.terminal.en}
+        </p>
+      )}
       {resolved.payable && resolved.productType && resolved.priceKRW ? (
         <>
         <PayPalBookingButton
+          disabled={terminalMissing}
           productType={resolved.productType}
           passengers={resolved.passengers}
           dateStart={state.startDate ?? ''}
@@ -401,6 +464,7 @@ function PaymentPanel({
           //   null(무경유/플래그OFF)이면 미전달 → 기존 matrix 경로.
           routeCoords={routeCoords ?? undefined}
           memo={bookingMemo}
+          airport={airportDetails}
           itineraryData={{ wizard: state, airport: state.airport ?? null }}
           userEmail={userEmail}
           // 2026-12-11 ①: Step 5 booker (passport name + email) → booking record, confirmation mail and screen.
@@ -419,7 +483,7 @@ function PaymentPanel({
           options={state.options}
         />
         {/* 2026-06-11 장바구니 담기 (PayPal 옆) — flag OFF=null, estimate/AI플래너 제외. 표시가 무시·booking키로 backend 재계산(P311). */}
-        {cartItem && (
+        {cartItem && !terminalMissing && (
           <CartAddButton
             id={cartItem.id}
             booking={cartItem.booking}
@@ -452,16 +516,17 @@ function PaymentPanel({
             // 추정가는 서버가 customAmountKRW 를 그대로 쓴다 → 클라 표시액 = 서버 산정액.
             expectedUSD={charterUsdFromKrw(estimateKRW)}
             // 미동의면 CTA 비활성 + 주문 생성 요청 자체를 만들지 않는다. 서버도 fail-closed.
-            disabled={!estimateAgreed}
+            disabled={!estimateAgreed || terminalMissing}
             estimateConsent={{ agreed: estimateAgreed, policyVersion: estimateConsentUpdate?.policyVersion ?? ESTIMATE_POLICY_VERSION }}
             // 2026-12-14 옛 동의 판 거절: 체크를 푼다(옛 글 동의로 다시 못 보내게). 서버가 지금 판·글을 주면 그 글을 상자에
             //   띄우고 그 판으로 보낸다(새로 고침·다시 입력 없음). 못 받으면 버튼이 "다시 시도" = 새로 고침 → 결제 단계로 갈 때
-            //   지운 위자드 입력을 다시 저장해 이어서 하기로 5단계(약관 다시 동의)부터 돌아온다.
+            //   지운 위자드 입력을 다시 저장해 이어서 하기로 5단계(약관 다시 동의, 주소로 찾은 곳이 있으면 그 단계)부터 돌아온다.
             onEstimateConsentStale={(next) => {
               setEstimateAgreed(false);
               if (next) setEstimateConsentUpdate(next);
               else {
-                saveWizardSnapshot('charter', { state, manualKm: null }, 5);
+                const { step, ...values } = charterDraft(state, null, 5);
+                saveWizardSnapshot('charter', values, step); // 방금 결제를 눌렀다 — 손댄 때는 지금이다
                 // ?service= 같은 미리 채움 주소면 새로 고침 뒤 이어서 하기 창 대신 미리 채움이 저장분을 덮는다 → 주소를 비운다.
                 window.history.replaceState(null, '', window.location.pathname);
               }
@@ -472,6 +537,7 @@ function PaymentPanel({
             dropoffLocation={charterDropoffPlace(state)}
             vehicleType={state.vehicle ?? 'staria'}
             memo={bookingMemo}
+            airport={airportDetails}
             itineraryData={{ wizard: state, airport: state.airport ?? null, estimateBreakdown: quote }}
             userEmail={userEmail}
             bookerLastName={state.customerLastName || ''}
@@ -512,7 +578,7 @@ function PaymentPanel({
       {/* 고단가 차터 결제 직전 환불정책 노출 — 투어상세와 동일 RefundPolicyModal 재사용(신뢰).
           "취소하면 어떻게 되지?" 확인 욕구 해소 = 결제 중단 방지. */}
       {(resolved.payable || isEstimateOnly) && (
-        <div className="mt-2 text-center">
+        <div className="mt-2 text-center" onClick={(e) => { readOnlyClick.current = e.nativeEvent; }}>
           <RefundPolicyModal
             language={language}
             trigger={
