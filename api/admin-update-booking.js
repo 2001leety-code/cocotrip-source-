@@ -154,11 +154,8 @@ export default async function handler(req, res) {
       await bookingRef.update(updates);
 
       // 4. 기사봇으로 [수락/거절] 메시지 발송 (sendDispatchToDriver 재사용)
-      // booking 데이터에 dispatchMemo 가 있으면 memo 필드에 합쳐서 전달
-      const dispatchBooking = {
-        ...booking,
-        memo: [booking.memo, dispatchMemo].filter(Boolean).join(' / '),
-      };
+      // 배차 메모(픽업 위치 추가 안내)는 손님 메모와 섞지 않고 제 칸으로 — 요청 글에는 있다는 것만, 수락한 기사 글에는 전문이 나간다.
+      const dispatchBooking = dispatchMemo != null ? { ...booking, dispatchMemo: String(dispatchMemo) } : booking;
       const dispatchResult = await sendDispatchToDriver({
         orderID,
         booking: dispatchBooking,
