@@ -1,0 +1,238 @@
+/**
+ * 손님 응대 매뉴얼 (2026-12-23). AI 답 초안(WhatsApp·회사 메일)이 쓸 수 있는 사실은 여기와 가격표뿐이다.
+ *
+ * 고치는 법: 한 항목 = 사실 하나. ko·en 과 support-manual-ja-zh.js 의 ja·zh 를 함께 고친다. AI 는 en 을 읽고 고른다.
+ *  - 금액·할증·마감 숫자는 적지 않는다. {krw:…} {usd:…} {num:…} 칸이 가격표(api/_pricing_spec.json)와 booking-cutoff.js 를 읽는다.
+ *  - ko, en 과 support-manual-ja-zh.js 의 글은 손님에게 나가는 문장 그대로다. AI 는 번호만 고르고 글을 쓰지 않는다(support-manual-draft.js).
+ *  - 한 문장만 떼어 읽어도 맞아야 한다: 어느 상품 이야기인지, 예외가 무엇인지 그 항목 안에 적는다. AI 가 엉뚱한 번호를 골라도 틀린 약속이 되지 않게 하려는 것이다.
+ *  - 마감은 "N시간 이상 전"으로 쓴다(딱 N시간 남았을 때는 된다: booking-cutoff.js, _refund-policy.js).
+ *  - src = 그 사실이 적힌 파일. 화면이 바뀌면 여기도 바꾼다.
+ *  - 아직 정하지 않은 것, 화면마다 다른 것은 항목으로 쓰지 않고 MANUAL_HANDOFF 에 둔다 → AI 는 답하지 않고 사람에게 넘긴다.
+ *  - 이 저장소는 공개다. 기사 금액·원가·내부 연락처·손님 정보는 적지 않는다.
+ */
+import { CHARTER_VEHICLE_CUTOFF_HOURS, CONCERT_VAN_CUTOFF_HOURS, TOUR_CUTOFF_HOURS } from './booking-cutoff.js';
+import { loadInquiryPricingSpec } from './inquiry-quote.js';
+import { MANUAL_JA_ZH } from './support-manual-ja-zh.js';
+
+export const MANUAL_TOPICS = {
+  tour: '투어', charter: '차터', airport: '공항 픽업', concert: '공연 밴', vehicle: '차와 짐', payment: '결제',
+  cancel: '취소와 환불', change: '예약 변경', meeting: '만나는 곳', food: '음식', planner: 'AI 플래너', contact: '연락과 회사',
+};
+
+const entry = (id, topic, q, ko, en, src) => ({ id, topic, q, ko, en, src });
+
+export const SUPPORT_MANUAL = [
+  // ── 투어 ──
+  entry('TOUR-1', 'tour', '투어 가격은 1인당인가요?', '당일 투어는 1인당이 아니라 차량 1대 요금이고, 손님 일행만 이용하십니다(최대 7명). 일행이 더 많으시면 더 큰 차량으로 안내해 드리며 요금이 달라집니다. 서울 나이트투어는 1인당 요금입니다. 3일 투어 요금은 담당자가 확인해 드리겠습니다.',
+    'Day tours are priced per vehicle, not per person, for your own group of up to 7 guests. A larger group takes a larger vehicle at a different price. The Seoul Night Tour is priced per person. For the 3-day tour, our team will check the price.', ['src/data/tours.ts', 'src/sections/home/homeCopy.ts']),
+  entry('TOUR-2', 'tour', '투어 가격에 무엇이 들어 있나요?', '당일 투어 요금(서울 나이트투어 제외)에는 전용 차량, 영어가 가능한 기사, 유류비, 통행료, 주차비가 포함됩니다. 식사, 관광지 입장권, 음료, 쇼핑은 포함되지 않습니다. 남이섬 배표는 담당자가 확인해 드리겠습니다.',
+    'Day tour prices (not the Seoul Night Tour) include a private van, an English-speaking driver, fuel, tolls and parking. Meals, attraction tickets, drinks and shopping are not included. For the Nami Island ferry ticket, our team will check for you.', ['src/data/tours.ts', 'api/_pricing_spec.json']),
+  entry('TOUR-3', 'tour', '가이드가 함께 가나요?', '당일 투어에는 기사가 함께하고 가이드는 포함되지 않습니다. 면허가 있는 가이드는 하루 {krw:extra_charges.licensed_guide_per_day}에 추가하실 수 있습니다. 스타리아와 스프린터는 가이드가 선택입니다.',
+    'Day tours come with a driver, not a tour guide. A licensed guide can be added for {krw:extra_charges.licensed_guide_per_day} per day. With a Staria or a Sprinter the guide is optional.', ['api/_pricing_spec.json', 'src/data/tours.ts', '운영자 결정 2026-12-23']),
+  entry('TOUR-4', 'tour', '일본어나 중국어 기사도 되나요?', '기사는 영어를 합니다. 일본어나 중국어를 하는 기사는 추가 요금 없이 요청하실 수 있으며, 가능한 기사가 있을 때 배정해 드립니다.',
+    'Drivers speak English. A Japanese- or Chinese-speaking driver can be requested at no extra charge and depends on availability.', ['api/_pricing_spec.json']),
+  entry('TOUR-5', 'tour', '투어는 언제까지 예약할 수 있나요?', '당일 투어와 서울 나이트투어는 날짜가 열려 있으면 투어 전날까지(한국 시각) 온라인으로 예약하실 수 있습니다. 당일 예약이나 3일 투어는 저희에게 알려 주시면 담당자가 확인하겠습니다.',
+    'Day tours and the Seoul Night Tour can be booked online up to the day before the tour (Korea time), if the date is still open. For a booking on the same day, or for the 3-day tour, please write to us and our team will check.', ['api/_shared/booking-cutoff.js']),
+  entry('TOUR-6', 'tour', '서울 종일 투어는 어디를 가나요?', '서울 시티 종일 투어는 경복궁, 북촌 한옥마을, 인사동과 익선동, 명동, 남산서울타워, 광장시장, 반포한강공원을 돌며 약 9시간 걸립니다. 경복궁은 화요일에 휴무입니다. 차량은 남산서울타워까지 올라갈 수 없어 케이블카나 순환버스로 갈아타시며, 그 요금은 따로 내십니다.',
+    'Seoul City Full-Day Tour: Gyeongbokgung Palace, Bukchon Hanok Village, Insadong and Ikseondong, Myeongdong, N Seoul Tower, Gwangjang Market and Banpo Hangang Park, about 9 hours. Gyeongbokgung Palace is closed on Tuesdays. The van cannot drive up to N Seoul Tower, so you change to the cable car or shuttle bus, which you pay separately.', ['src/data/tours.ts', 'PR #1627']),
+  entry('TOUR-7', 'tour', '서울 투어는 어디서 태워 주나요?', '서울 시티 종일 투어는 서울 시내 호텔(명동, 강남, 홍대, 종로)로 모시러 갑니다. 시외에서 타시는 경우는 따로 견적해 드립니다.',
+    'For the Seoul City Full-Day Tour we pick you up at hotels in Seoul (Myeongdong, Gangnam, Hongdae, Jongno). Pickup outside the city is quoted separately.', ['src/data/tours.ts']),
+  entry('TOUR-8', 'tour', 'DMZ 투어는 어디를 가나요?', 'DMZ·파주 투어는 임진각 평화공원, 제3땅굴, 도라전망대, 도라산역, 통일촌을 돌며 약 9시간 걸립니다. 월요일, 평일 공휴일, 1월 1일, 설과 추석 연휴에는 제3땅굴과 도라전망대가 휴무라 이 투어의 대부분을 보실 수 없으니 다른 날을 골라 주세요.',
+    'DMZ & Paju Day Tour: Imjingak Peace Park, the 3rd Tunnel, Dorasan Observatory, Dorasan Station and Unification Village, about 9 hours. On Mondays, weekday public holidays, January 1 and over the Seollal and Chuseok holidays the 3rd Tunnel and Dorasan Observatory are closed and most of this tour cannot be visited, so please pick another day.', ['src/data/tours.ts']),
+  entry('TOUR-9', 'tour', 'DMZ 는 쉬는 날이 있나요?', 'DMZ의 제3땅굴과 도라전망대는 월요일, 평일 공휴일, 1월 1일, 설과 추석 연휴에 휴무이니 다른 날을 골라 주세요. 안보나 날씨 때문에 갑자기 닫힐 수도 있습니다.',
+    'In the DMZ, the 3rd Tunnel and Dorasan Observatory are closed on Mondays, on weekday public holidays, on January 1 and over the Seollal and Chuseok holidays, so please pick another day. They can also close at short notice for security or weather reasons.', ['PR #1627', '파주시 DMZ 관광 안내']),
+  entry('TOUR-10', 'tour', 'DMZ 에 여권이 필요한가요?', 'DMZ에 가실 때는 여권 원본을 가져와 주세요. 사진과 복사본은 사용하실 수 없습니다. 표는 임진각에서 당일에 판매하며 일찍 매진될 수 있습니다.',
+    'Bring your original passport to the DMZ; photos and copies are not accepted. Tickets are sold on the day at Imjingak and can sell out early.', ['src/data/tours.ts', '파주시 DMZ 관광 안내']),
+  entry('TOUR-11', 'tour', '남이섬 투어는 어디를 가나요?', '남이섬·춘천 투어는 남이섬, 쁘띠프랑스, 춘천(닭갈비)을 돌며 약 10시간 걸립니다.',
+    'Nami Island & Chuncheon Tour: Nami Island, Petite France and Chuncheon for dakgalbi (spicy chicken), about 10 hours.', ['src/data/tours.ts']),
+  entry('TOUR-12', 'tour', '단양, 강화, 경주 투어는 어디를 가나요?', '단양, 강화, 경주 투어는 모두 서울에서 출발해 서울로 돌아옵니다. 단양(약 11시간): 도담삼봉, 단양강 잔도, 만천하스카이워크, 고수동굴. 강화(약 9시간): 전등사, 광성보, 동막해변. 경주(서울에서 편도 약 4시간을 차로 가는 아주 긴 하루이며, 시간은 담당자가 확인해 드립니다): 불국사, 석굴암, 대릉원, 동궁과 월지.',
+    'Round trips from Seoul. Danyang (about 11 hours): Dodamsambong, Danyang River cliff trail, Mancheonha Skywalk, Gosu Cave. Ganghwa (about 9 hours): Jeondeungsa Temple, Gwangseongbo Fortress, Dongmak Beach. Gyeongju (a very long day with about 4 hours of driving each way from Seoul; our team will confirm the times): Bulguksa, Seokguram, Daereungwon, Donggung Palace and Wolji Pond.', ['src/data/tours.ts']),
+  entry('TOUR-13', 'tour', '부산 투어는 서울에서 출발하나요?', '부산 시티 투어는 부산 안에서 진행되며 서울에서 출발하지 않습니다. 감천문화마을, 자갈치시장, 용두산공원, 광안리, 해운대를 돌며 약 10시간 걸립니다. 자갈치시장은 매월 첫째·셋째 화요일에 쉬는 곳이 많습니다.',
+    'The Busan City Day Tour runs within Busan and does not start in Seoul: Gamcheon Culture Village, Jagalchi Market, Yongdusan Park, Gwangalli and Haeundae, about 10 hours. Much of Jagalchi Market is closed on the first and third Tuesdays of the month.', ['src/data/tours.ts']),
+  entry('TOUR-14', 'tour', '서울 나이트투어는 어떤가요?', '서울 나이트투어는 1인 US${usd:fixed_usd_products.tour_seoul_night.unit_price_usd}이고, 오후 6시에 출발해 약 5시간 걸립니다. 북악스카이웨이, 반포한강공원, 해방촌을 거쳐 명동에서 끝납니다. 반포 무지개분수는 4월부터 10월까지만 운영합니다.',
+    'Seoul Night Tour: US${usd:fixed_usd_products.tour_seoul_night.unit_price_usd} per person, starts at 6 PM, about 5 hours. Bukak Skyway, Banpo Hangang Park, Haebangchon, ending in Myeongdong. The Banpo Rainbow Fountain runs only from April to October.', ['src/data/tours.ts', 'api/_pricing_spec.json', 'PR #1627']),
+  entry('TOUR-15', 'tour', '투어가 예정보다 길어지면 돈을 더 내나요?', '당일 투어 요금에는 안내된 일정에 걸리는 시간이 포함되어 있습니다. 손님이 더 원하신 시간만 스타리아 기준 1시간에 {krw:extra_charges.overtime_per_hour}이 추가됩니다.',
+    'For day tours, the time for the listed itinerary is included in the price. Only extra time that you ask for is charged, at {krw:extra_charges.overtime_per_hour} per hour for a Staria van.', ['운영자 결정 2026-12-23', 'api/_pricing_spec.json']),
+
+  // ── 차터 ──
+  entry('CHAR-1', 'charter', '차터는 어떤 서비스인가요?', '차터는 기사가 있는 전용 차량을 이용하시는 서비스이고, 일정은 손님이 정하십니다. 직접 운전하는 렌터카가 아닙니다.',
+    'A charter is a private van with a driver, and you decide the itinerary. It is not a self-drive rental.', ['src/components/charter/CharterSeoInfo.tsx']),
+  entry('CHAR-2', 'charter', '정해진 시간을 넘기면요?', '차터는 예약하신 시간을 넘기면 스타리아 기준 1시간에 {krw:extra_charges.overtime_per_hour}이 추가됩니다.',
+    'If a charter runs over the booked time, a Staria van costs {krw:extra_charges.overtime_per_hour} for each extra hour.', ['api/_pricing_spec.json']),
+  entry('CHAR-3', 'charter', '밤에는 더 비싼가요?', '차터와 공항 이동은 18:00부터 05:59 사이에 타시면 차량 요금에 {num:extra_charges.night_surcharge_percent}%의 야간 할증이 더해집니다. 콘서트 전용 밴에는 야간 할증이 없습니다.',
+    'Charter and airport pickups between 18:00 and 05:59 add a {num:extra_charges.night_surcharge_percent}% night surcharge to the vehicle fare. The Concert Private Van has no night surcharge.', ['src/components/charter/CharterSeoInfo.tsx', 'api/_shared/charter-extras.js']),
+  entry('CHAR-4', 'charter', '차터는 언제까지 예약할 수 있나요?', '차터와 공항 이동은 탑승까지 {num:cutoff.tour}시간 이상 남아 있으면 온라인으로 예약하실 수 있고, 경로에 따라 {num:cutoff.charter}시간 이상만 남아도 됩니다. 원하시는 시각에 예약이 되는지는 cocotripkr.com/charter 에 나옵니다. 콘서트 전용 밴은 왕복이면 호텔 픽업, 귀가만이면 공연 시작까지 {num:cutoff.concert}시간 이상 남아 있어야 합니다.',
+    'Charters and airport transfers can be booked online {num:cutoff.tour} hours or more before pickup, and on some routes {num:cutoff.charter} hour or more before. cocotripkr.com/charter shows whether your pickup time can still be booked. The Concert Private Van needs {num:cutoff.concert} hours or more before the hotel pickup (round trip) or the show start (return after the show).', ['api/_shared/booking-cutoff.js']),
+  entry('CHAR-5', 'charter', '어떻게 예약하나요?', 'cocotripkr.com/charter 에서 서비스, 날짜, 인원, 차량, 경로를 고르시면 바로 가격이 나옵니다. 가격은 회원 가입 없이 보실 수 있습니다. 버스나 가격이 나오지 않는 경로는 따로 견적해 드립니다.',
+    'Go to cocotripkr.com/charter, choose the service, date, party size, vehicle and route, and the price appears right away. No account is needed to see the price. Buses, and any route that shows no price, are quoted individually.', ['src/components/charter/CharterSeoInfo.tsx']),
+  entry('CHAR-6', 'charter', '중간에 들를 곳을 넣을 수 있나요?', '도시 간 이동과 여러 날 차터는 예약하시기 전에 차터 화면에서 들를 곳을 추가하실 수 있고, 그 경로로 가격이 다시 계산됩니다. 공항 이동이나 하루 차터는 들를 곳을 알려 주시면 담당자가 확인하겠습니다.',
+    'For a city-to-city transfer or a multi-day charter, you can add stops on the charter page before you book, and the price is recalculated for that route. For an airport transfer or a one-day charter, please tell us the stops and our team will check.', ['src/components/charter/CharterSeoInfo.tsx']),
+  entry('CHAR-7', 'charter', '여러 날도 되나요?', '차터는 여러 도시를 도는 여러 날 일정도 이용하실 수 있습니다. 차터의 숙소는 손님이 직접 예약하십니다.',
+    'Multi-day charters across several cities are possible. For a charter, you book your own lodging.', ['src/components/charter/CharterSeoInfo.tsx']),
+  entry('CHAR-8', 'charter', '낸 뒤에 가격이 바뀌나요?', '차터와 공항 이동의 정해진 요금은 결제 후 바뀌지 않으며, 예약보다 더 쓰신 시간만 따로 추가됩니다. 결제 화면에 추정가라고 나온 경우(일부 공항 이동 포함)만, 실제 거리나 시간이 10% 넘게 다르면 이용 후 차액을 돌려드리거나 추가로 받습니다. 이 조건은 결제 화면에서 먼저 동의하시게 됩니다.',
+    'For a charter or an airport transfer, a fixed price does not change after payment; only time you use beyond the booking is charged separately. Only if the payment page says that your price is an estimate (this includes some airport transfers) is it settled afterwards: if the real distance or time differs by more than 10%, the difference is refunded or charged after the trip. You agree to this on the payment page first.', ['src/components/charter/CharterSeoInfo.tsx', 'src/i18n/locales/en.json']),
+
+  // ── 공항 픽업 ──
+  entry('AIR-1', 'airport', '어느 공항에서 되나요?', '인천, 김포, 부산(김해), 제주 공항에서 이용하실 수 있고, 편도입니다. 정해진 요금이 있는 경로도 있고, 추정가가 나오는 경로도 있습니다. 가격은 cocotripkr.com/charter 에 나옵니다.',
+    'We serve Incheon, Gimpo, Busan (Gimhae) and Jeju airports. Transfers are one way. Some routes have a fixed price and others show an estimate; you see the price on cocotripkr.com/charter.', ['src/components/charter/CharterSeoInfo.tsx', 'api/_pricing_spec.json']),
+  entry('AIR-2', 'airport', '공항에서 기사를 어디서 만나나요?', '공항 픽업은 기사가 도착층 로비에서 기다립니다. 정확한 위치는 예약 후 담당자가 알려 드립니다.',
+    'For an airport pickup, your driver waits in the arrivals hall. Our team tells you the exact spot after booking.', ['src/components/charter/CharterSeoInfo.tsx']),
+  entry('AIR-3', 'airport', '비행기가 늦으면요?', '공항 픽업은 편명을 알려 주시면 도착 시각을 확인합니다. 도착 후 약 90분까지 무료로 기다리고, 그 뒤에는 스타리아 기준 1시간에 {krw:extra_charges.overtime_per_hour}입니다.',
+    'For an airport pickup, share your flight number and we check the arrival time. Waiting is free for up to about 90 minutes after arrival. After that it costs {krw:extra_charges.overtime_per_hour} per hour for a Staria van.', ['src/components/booking/BookingInfoForm.tsx', 'api/chat.js', '운영자 결정 2026-12-23']),
+  entry('AIR-4', 'airport', '이름 팻말을 들고 있나요?', '공항 픽업에서 이름 팻말을 들고 마중하는 서비스는 {krw:extra_charges.airport_picket_service}이 추가됩니다. 세관을 나오시는 도착 출구에서 성함을 들고 기다립니다.',
+    'For an airport pickup, meet and greet with a name board costs {krw:extra_charges.airport_picket_service} extra. Staff waits at the arrival exit after customs with your name.', ['api/_pricing_spec.json', 'src/components/booking/BookingInfoForm.tsx']),
+  entry('AIR-5', 'airport', '무엇을 알려 드려야 하나요?', '공항 픽업에는 편명, 터미널, 도착 시각, 인원, 짐 개수와 크기, 호텔 이름이나 주소를 알려 주세요.',
+    'For an airport pickup please send: flight number, terminal, arrival time, number of passengers, number and size of bags, and the hotel name or address.', ['src/components/booking/BookingInfoForm.tsx']),
+
+  // ── 공연 밴 ──
+  entry('SHOW-1', 'concert', '공연 밴은 어떤 서비스인가요?', '콘서트 전용 밴은 서울 호텔과 공연장을 오가는 전용 차량입니다. 공연 후 귀가만 또는 왕복을 고르실 수 있습니다. 1명이든 7명이든 차량 1대 요금이 같으며, 가격은 cocotripkr.com/charter 에서 공연을 고르시면 나옵니다.',
+    'The Concert Private Van is a private van between your hotel in Seoul and the concert venue: return after the show, or round trip. The price is per van, the same for 1 to 7 people, and appears on cocotripkr.com/charter after you choose the concert.', ['src/i18n/locales/en.json', 'api/_pricing_spec.json']),
+  entry('SHOW-2', 'concert', '공연 표도 파나요?', '콘서트 전용 밴은 차량만 제공하는 서비스이며, 공연 표는 판매하지 않습니다.', 'The Concert Private Van is the ride only; we do not sell concert tickets.', ['src/i18n/locales/en.json']),
+  entry('SHOW-3', 'concert', '공연 밴 가격에 무엇이 들어 있나요?', '콘서트 전용 밴 요금에는 통행료, 주차비, 공연이 끝날 때까지 기다리는 시간이 포함됩니다.',
+    'The Concert Private Van price includes tolls, parking and waiting until the show ends.', ['src/i18n/locales/en.json']),
+  entry('SHOW-4', 'concert', '공연 밴은 언제까지 예약하고 취소하나요?', '콘서트 전용 밴은 왕복이면 호텔 픽업 {num:cutoff.concert}시간 이상 전, 공연 후 귀가만이면 공연 시작 {num:cutoff.concert}시간 이상 전까지 예약하실 수 있고, 이미 하신 예약의 무료 취소도 같은 때까지입니다. 이미 예약하신 공연이 취소되거나 날짜가 바뀐 경우에는 취소 마감이 적용되지 않습니다. 새 예약의 마감은 그대로입니다. 날씨, 항공편 취소, 질병 같은 긴급한 사정이 이유라면 저희에게 알려 주세요. 담당자가 확인하겠습니다.',
+    'You can book the Concert Private Van {num:cutoff.concert} hours or more before the hotel pickup (round trip) or {num:cutoff.concert} hours or more before the show starts (return after the show), and you can cancel a booking free of charge up to the same time. If the concert you already booked for is cancelled or moved, the cancellation limit does not apply; the deadline for a new booking stays the same. If the reason is the weather, a cancelled flight or an emergency such as illness, please write to us and our team will check.', ['src/i18n/locales/en.json', 'api/_shared/booking-cutoff.js']),
+  entry('SHOW-5', 'concert', '공연이 취소되면요?', '콘서트 전용 밴에만 해당합니다. 공연이 취소되거나 날짜가 바뀌면 밴 예약을 전액 환불해 드리거나 새 날짜로 옮겨 드립니다. 공항 이동 같은 다른 예약은 담당자가 따로 확인하겠습니다.',
+    'This is for the Concert Private Van only: if the concert is cancelled or moved to another date, we refund the van booking in full or move it to the new date. For any other booking, such as an airport transfer, our team will check separately.', ['src/i18n/locales/en.json']),
+
+  // ── 차와 짐 ──
+  entry('CAR-1', 'vehicle', '차에 몇 명까지 타나요?', '기사를 뺀 탑승 인원은 스타리아 7인승(캡틴시트) 최대 6명, 스타리아 9인승 최대 7명, 스프린터 최대 15명입니다. 더 많으시면 버스로 따로 견적해 드립니다. 콘서트 전용 밴은 1대에 최대 {num:concert_van.max_passengers}명입니다.',
+    'Passengers per vehicle, not counting the driver: Staria 7-seat with captain seats up to 6, Staria 9-seat up to 7, Sprinter up to 15. Larger groups take a bus, quoted individually. The Concert Private Van takes up to {num:concert_van.max_passengers} per van.', ['src/components/charter/vehicleInfo.ts']),
+  entry('CAR-2', 'vehicle', '캡틴시트는 더 비싼가요?', '스타리아 7인승(캡틴시트)은 차터 화면에서 예약하시는 당일 투어, 차터, 공항 이동 요금에 {krw:vehicles.staria.captain_premium_krw}이 추가됩니다. 스타리아 9인승은 이 추가 요금이 없습니다.',
+    'The Staria 7-seat with captain seats adds {krw:vehicles.staria.captain_premium_krw} to a day tour, charter or airport transfer booked on the charter page. The Staria 9-seat has no such extra.', ['api/_pricing_spec.json']),
+  entry('CAR-3', 'vehicle', '짐은 얼마나 실을 수 있나요?', '스타리아 1대에 캐리어 7개까지가 기준이고, 8개부터는 2대를 권해 드립니다. 인원과 짐이 많으면 좁을 수 있으니, 캐리어 개수와 크기(인치)를 알려 주시면 담당자가 확인하겠습니다.',
+    'As a guide, one Staria takes up to 7 suitcases; from 8 we recommend two vehicles. With a full group and many bags it can be tight, so please send the number and size in inches of your suitcases and our team will check.', ['src/lib/luggageVehicle.ts']),
+  entry('CAR-4', 'vehicle', '카시트가 있나요?', '차터와 공항 이동은 예약하실 때 카시트 1개를 1회 이용에 {krw:extra_charges.child_seat_per_trip}으로 추가하실 수 있습니다. 2개 이상이거나 투어, 콘서트 전용 밴이면 저희에게 알려 주세요. 담당자가 확인하겠습니다. 아이 나이도 함께 알려 주세요.',
+    'For charters and airport transfers, one child seat can be added when booking for {krw:extra_charges.child_seat_per_trip} per trip. For two or more seats, a tour or the Concert Private Van, please ask us and our team will check. Please also tell us the age of the child.', ['api/_pricing_spec.json', 'src/components/booking/BookingInfoForm.tsx']),
+  entry('CAR-5', 'vehicle', '버스는 어떻게 예약하나요?', '버스는 인원과 일정에 맞춰 따로 견적해 드립니다. 신청할 때 결제되지 않습니다.',
+    'Buses are quoted individually for your party size and schedule. Nothing is charged when you send the request.', ['src/components/charter/vehicleInfo.ts']),
+  entry('CAR-6', 'vehicle', '휠체어, 반려동물, 의료기기도 되나요?', '휠체어, 반려동물, 의료기기는 종류와 크기를 알려 주시면 가능한지 담당자가 확인하겠습니다.',
+    'For a wheelchair, a pet or medical equipment, please tell us the type and the size, and our team will check whether it is possible.', ['운영자 결정 2026-12-23']),
+  entry('CAR-7', 'vehicle', '차 안에서 먹거나 담배를 피워도 되나요?', '차 안에서 물과 뚜껑 있는 음료는 드셔도 됩니다. 음식은 들르는 곳에서 드시기 바라며, 차 안에서 담배는 피우실 수 없습니다.',
+    'Water and drinks with a lid are fine in the vehicle. Please eat food at the stops. Smoking is not allowed in the vehicle.', ['운영자 결정 2026-12-23']),
+
+  // ── 결제 ──
+  entry('PAY-1', 'payment', '어떻게 결제하나요?', '저희 사이트에서 PayPal로 결제하시며, PayPal 화면에서 카드도 쓰실 수 있습니다. 카드 정보는 저희 서버에 저장되지 않습니다.',
+    'You pay on our website through PayPal, and cards are accepted there. Card details are never stored on our servers.', ['src/components/charter/CharterSeoInfo.tsx']),
+  entry('PAY-2', 'payment', '원화인가요, 달러인가요?', '결제는 미국 달러로 됩니다. 원화로 정한 요금은 1달러 = {num:charter_usd_fix_rate}원 고정 환율로 바꾸며, 결제 화면에 보이는 달러 금액이 예약하실 때 내시는 금액입니다. 결제 화면에 추정가라고 나온 경우(차터와 일부 공항 이동)만 이용 후 차액을 정산할 수 있고, 그 조건은 결제 화면에서 먼저 동의하시게 됩니다.',
+    'You pay in US dollars. Prices set in Korean won use a fixed rate of 1 USD = {num:charter_usd_fix_rate} KRW, and the dollar total on the payment page is what you pay when booking. Only if the payment page says that your price is an estimate (a charter or some airport transfers) can it be settled after the trip, and you agree to that on the payment page first.', ['api/_pricing_spec.json', 'src/components/charter/CharterSeoInfo.tsx']),
+  entry('PAY-3', 'payment', '팁을 줘야 하나요?', '한국에는 팁 문화가 없어 기사에게 팁을 주지 않으셔도 됩니다.',
+    'Tipping is not customary in Korea and is not expected for your driver.', ['api/chat.js', 'src/components/booking/BookingInfoForm.tsx']),
+  entry('PAY-4', 'payment', '결제하면 무엇을 받나요?', '투어나 차량 예약을 결제하시면 예약 확인 메일과 PDF 바우처를 받으십니다. 당일 기사에게 보여 주세요. 메일이 오지 않았다면 알려 주세요. 담당자가 확인하겠습니다.',
+    'After you pay for a tour or a vehicle, you receive a confirmation email with a PDF voucher. Show it to your driver on the day. If the email has not arrived, please tell us and our team will check.', ['api/_send-email.js']),
+  entry('PAY-5', 'payment', '쿠폰이 있나요?', '회원은 아직 쓰지 않은 5% 할인 쿠폰 코드를 마이페이지의 쿠폰에서 보실 수 있습니다. 당일 투어에는 차터용 쿠폰을 쓰시면 됩니다.',
+    'Members can see their unused 5% discount coupon codes in My Page under Coupons. For a day tour, use the charter coupon.', ['src/components/booking/BookingInfoForm.tsx']),
+
+  // ── 취소와 환불 ──
+  entry('CXL-1', 'cancel', '취소하면 환불되나요?', '투어와 차량 예약은 시작 24시간 이상 전(한국 시각)에 취소하시면 전액(100%) 환불됩니다. 시작까지 24시간이 남지 않았거나 손님이 나오지 않으신 경우는 환불되지 않습니다. 다만 날씨, 항공편 취소, 파업, 재해, 질병 같은 긴급한 사정, 공연 취소나 날짜 변경, 저희 쪽 문제가 이유라면 이 규칙으로 정하지 않고, 담당자가 따로 확인한 뒤 답변드리겠습니다.',
+    'For tours and vehicle bookings, cancel 24 hours or more before the start (Korea time) for a full (100%) refund. With less than 24 hours left, or if you do not come, there is no refund. This rule does not decide cases caused by the weather, a cancelled flight, a strike, a disaster, an emergency such as illness, a concert that is cancelled or moved, or a problem on our side: our team checks those one by one and gets back to you.', ['api/_refund-policy.js', 'src/pages/Terms.tsx', '운영자 결정 2026-12-23']),
+  entry('CXL-2', 'cancel', '어떻게 취소하나요?', '투어와 차량 예약은 마이페이지나 메일로 보내 드린 예약 관리 링크에서 취소하실 수 있습니다. 링크는 결제하신 PayPal 계정의 메일로 갑니다. 환불 여부는 시작까지 남은 시간에 따라 다릅니다. 24시간 이상 남았는데 화면에서 취소되지 않거나, 날씨나 항공편 취소, 공연 취소, 긴급한 사정 때문이라면 시작 전에 저희에게 알려 주세요.',
+    'You can cancel a tour or vehicle booking in My Page, or with the booking management link we emailed you. The link goes to the email address of your PayPal account. The refund depends on the time left before the start. If the page does not let you cancel although 24 hours or more remain, or the reason is the weather, a cancelled flight, a cancelled concert or an emergency, please write to us before the start.', ['api/_send-email.js', 'src/pages/BookingManagePage.tsx']),
+  entry('CXL-3', 'cancel', '환불은 언제 들어오나요?', '환불되는 예약은 PayPal로 결제하신 원래 결제 수단으로 7~10영업일 안에 환불금이 돌아갑니다.',
+    'When a booking is refunded, the money goes back through PayPal to your original payment method within 7 to 10 business days.', ['src/components/tours/refundPolicyData.ts']),
+  entry('CXL-4', 'cancel', '차를 못 구하면요?', '저희가 차량이나 기사를 배정하지 못하면 예약을 취소하고 전액 환불해 드립니다.',
+    'If we cannot assign a vehicle or driver, we cancel the booking and refund it in full.', ['src/components/tours/TourBookingDialog.tsx']),
+
+  // ── 예약 변경 ──
+  entry('CHG-1', 'change', '날짜를 바꿀 수 있나요?', '투어, 차터, 공항 이동은 시작 24시간 이상 전이면 날짜를 무료로 바꾸실 수 있습니다. 상품, 시간, 인원이 같아야 하고, 새 날짜도 24시간 이상 남아 있으며 자리가 있어야 합니다. 콘서트 전용 밴은 해당되지 않습니다. 날씨, 항공편 취소, 공연 날짜 변경, 긴급한 사정이 이유이거나 화면에서 바뀌지 않으면 저희에게 알려 주세요. 담당자가 확인하겠습니다.',
+    'For tours, charters and airport transfers, you can change the date free of charge 24 hours or more before the start, for the same product, time and party size, if the new date is also 24 hours or more away and available. This does not apply to the Concert Private Van. If the reason is the weather, a cancelled flight, a concert that moved or an emergency, or if the page does not let you change it, please write to us and our team will check.', ['api/modifyBooking.js', 'src/i18n/locales/en.json']),
+  entry('CHG-2', 'change', '어디서 바꾸나요?', '투어와 차터의 날짜 변경은 마이페이지나 메일로 보내 드린 예약 관리 링크에서 하실 수 있습니다. 거기서 바꿀 수 없는 예약이나 콘서트 전용 밴은 저희에게 알려 주시면 담당자가 확인하겠습니다.',
+    'To change the date of a tour or charter, use My Page or the booking management link we emailed you. If your booking cannot be changed there, or it is a Concert Private Van, please write to us and our team will check.', ['src/pages/BookingManagePage.tsx']),
+  entry('CHG-3', 'change', '인원이나 타는 곳을 바꾸려면요?', '인원과 타시는 곳은 온라인으로 바꾸실 수 없습니다. 바꾸실 내용을 알려 주시면 담당자가 확인하겠습니다.',
+    'Party size and pickup place cannot be changed online. Please tell us the change and our team will check it.', ['api/modifyBooking.js']),
+
+  // ── 만나는 곳 ──
+  entry('MEET-1', 'meeting', '호텔에서는 어디서 만나나요?', '호텔 픽업이 포함된 예약은 호텔 로비에서 기사가 성함을 들고 기다립니다. 픽업 시각 10분 전까지 준비해 주세요. 픽업 시각부터 20분은 무료로 기다리고, 더 필요하시면 전화로 상의해 드립니다. 서울 나이트투어는 호텔 픽업이 없습니다.',
+    'If your booking includes hotel pickup, your driver meets you in the hotel lobby with a name sign. Please be ready 10 minutes before the pickup time. The driver waits free of charge for 20 minutes after the pickup time; if you need longer, we arrange it with you by phone. The Seoul Night Tour has no hotel pickup.', ['api/_send-email.js', '운영자 결정 2026-12-23']),
+  entry('MEET-2', 'meeting', '나이트투어는 어디서 만나나요?', '서울 나이트투어는 명동역 3번 출구 옆 작은 공원에서 오후 6시에 모입니다. 10분 일찍 와 주세요. 호텔 픽업은 없습니다.',
+    'The Seoul Night Tour meets at 6 PM at the small park beside Myeongdong Station Exit 3. Please arrive 10 minutes early. There is no hotel pickup.', ['api/_shared/booking-details.js']),
+  entry('MEET-3', 'meeting', '기사 정보는 언제 알려 주나요?', '기사와 차량은 출발 전 3일 안에 배정됩니다. 배정되면 기사 이름, 연락처, 차량 정보를 WhatsApp이나 LINE으로 보내 드립니다.',
+    'Your driver and vehicle are assigned within 3 days before departure. We send the driver name, contact number and vehicle details by WhatsApp or LINE once assigned.', ['src/i18n/locales/en.json', 'api/_send-email.js']),
+
+  // ── 음식 ──
+  entry('FOOD-1', 'food', '식사가 들어 있나요?', '당일 투어와 차터에 식사는 포함되지 않으며, 식당에서 직접 결제하시면 됩니다. 서울 나이트투어와 3일 투어에 무엇이 포함되는지는 담당자가 확인해 드리겠습니다.',
+    'Meals are not included in day tours or charters; you pay at the restaurant. For the Seoul Night Tour and the 3-day tour, our team will check what is included.', ['src/data/tours.ts']),
+  entry('FOOD-2', 'food', '할랄이나 비건 식당을 안내하나요?', '드실 수 있는 음식이 있는지 담당자가 함께 확인하겠습니다. 식당이 인증을 받았는지, 드셔도 되는지는 약속드릴 수 없으니 식당에 직접 확인해 주세요.',
+    'Our team will check options for your dietary needs with you. We cannot promise that a restaurant is certified or suitable, so please confirm directly with the restaurant.', ['src/sections/home/homeCopy.ts', '.claude/rules/dietary-safety.md']),
+
+  // ── AI 플래너 ──
+  // 정했지만 아직 안내하지 않는 것(2026-12-23): 차터를 예약하면 플래너 최대 5일 무료. 사이트에 올라간 뒤 항목으로 넣고 MANUAL_HANDOFF 의 줄을 지운다.
+  entry('PLAN-1', 'planner', 'AI 플래너는 무엇인가요?', 'cocotripkr.com/planner 의 여행 플래너는 날짜, 도시, 취향에 맞춰 하루하루 한국 여행 일정을 써 드립니다. 짧은 무료 미리보기가 있고, 구매하시면 무료 수정 2번이 포함됩니다. 가격은 그 화면에 있습니다.',
+    'The trip planner at cocotripkr.com/planner writes a day-by-day Korea itinerary from your dates, cities and preferences. There is a free short preview, and a purchase includes 2 free revisions. The price is on that page.', ['src/i18n/locales/en.json', 'api/chat.js']),
+  entry('PLAN-2', 'planner', '플래너도 환불되나요?', '플래너 일정은 바로 받으시는 디지털 상품이라 환불되지 않습니다. 일정을 받지 못하셨거나 문제가 있으면 알려 주세요. 담당자가 확인하겠습니다.',
+    'Planner itineraries are digital products delivered immediately and are non-refundable. If yours did not arrive or has a problem, please tell us and our team will check.', ['src/i18n/locales/en.json']),
+
+  // ── 연락과 회사 ──
+  entry('INFO-1', 'contact', '언제 답을 받을 수 있나요?', '담당자는 한국 시각 평일 10:00~18:00에 답해 드리며, 12:00~13:00은 점심시간입니다. 공휴일에는 답이 늦어질 수 있습니다.',
+    'Our team replies on weekdays 10:00 to 18:00 Korea time, with a lunch break from 12:00 to 13:00. On Korean public holidays the reply can take longer.', ['src/i18n/locales/en.json']),
+  entry('INFO-2', 'contact', '따로 견적을 받고 싶어요', '따로 견적이 필요하시면 날짜, 타는 곳, 내리는 곳, 인원, 짐 개수를 알려 주세요. 1영업일 안에 답해 드립니다.',
+    'For a custom quote please send the date, pickup place, drop-off place, number of passengers and number of bags. We reply within 1 business day.', ['src/i18n/locales/en.json']),
+  entry('INFO-3', 'contact', '믿을 수 있는 회사인가요?', '저희 CocoTrip(주식회사 코코트립)은 한국에 등록된 여행사이고, 등록번호는 2024-000012입니다. 등록 정보는 cocotripkr.com 첫 화면의 맨 아래에 있습니다.',
+    'We are CocoTrip (주식회사 코코트립), a registered Korean tour operator, registration number 2024-000012. Our registration details are at the bottom of the home page, cocotripkr.com.', ['src/i18n/locales/en.json']),
+  entry('INFO-4', 'contact', '비자나 K-ETA 가 필요한가요?', '입국 규정은 국적마다 다르고 바뀝니다. K-ETA는 공식 사이트 www.k-eta.go.kr 에서, 비자는 계신 나라의 한국 대사관이나 영사관에서 확인해 주세요.',
+    'Entry rules depend on your nationality and change. Please check K-ETA on its official website, www.k-eta.go.kr, and visas with the Korean embassy or consulate in your country.', ['K-ETA 공식 사이트']),
+  entry('INFO-5', 'contact', 'AI 가 답하나요?', 'WhatsApp과 메일로 드리는 답장은 AI의 도움을 받아 초안을 쓰고, 보내기 전에 직원이 하나하나 읽고 확인합니다. 예약 확인 같은 자동 안내는 시스템이 보냅니다.',
+    'Our WhatsApp and email replies are drafted with the help of AI, and a staff member reads and checks each one before it is sent. Automatic notices, such as a booking confirmation, are sent by our system.', ['api/_shared/whatsapp-draft-suggest.js']),
+  entry('INFO-6', 'contact', '사고가 났거나 몸이 아파요', '한국에서 급한 일이 생기면 먼저 119(구급·화재)나 112(경찰)에 전화해 주세요. 담당자가 연락드리겠습니다.',
+    'In an emergency in Korea, call 119 (ambulance and fire) or 112 (police) first. Our team will contact you.', ['한국 긴급 전화번호']),
+];
+
+/** 매뉴얼로 답하지 않고 사람에게 넘기는 일. 사실이 아니라 제목만 적는다. */
+export const MANUAL_HANDOFF = [
+  'confirming a booking, a payment or live availability for a date',
+  'a refund decision, a refund exception or a dispute about one booking',
+  'the state of a cancellation or refund that this customer already asked for (CXL-3 only says how long refunds take)',
+  'discounts, price matching, or any price that no entry names',
+  // 가격표와 /charter 화면의 금액이 다르다(2026-12-23). 맞춘 뒤 support-manual-prices.js 의 HELD_PRICES 와 이 줄을 지운다.
+  'the price of a transfer from Gimpo Airport or Jeju Airport, or to Sokcho',
+  'whether the trip planner is free or cheaper with a tour or charter booking',
+  'deposits, paying in cash or on the day, bank transfer',
+  'invoices, tax receipts and company documents',
+  'accidents, illness, emergencies (use status=partial and pick INFO-6 when someone is hurt, ill or in danger), lost items, complaints, legal claims',
+  'whether any food is halal, vegan or safe for an allergy',
+  'the exact airport exit number',
+  'whether a wheelchair, a pet, medical equipment or very large luggage is possible',
+  'WiFi and chargers in the vehicle',
+  'insurance cover',
+  'hanbok rental price',
+  'whether the Nami Island ferry ticket is included (do not use TOUR-2 for it)',
+  'the Seoul-Gyeongju-Busan 3-day tour: price, hotel and what is included',
+  'whether the Seoul Night Tour is shared with other guests or needs a minimum number',
+  'exact start and end times of a tour (except the start of the Seoul Night Tour)',
+  'what the Seoul Night Tour price includes besides the listed stops',
+  'a cancelled or moved concert for any booking other than the Concert Private Van, or a problem on our side',
+  'changing the party size or the pickup place, or the date of a Concert Private Van',
+  'a confirmation email or a planner itinerary that did not arrive',
+  'a cancellation, refund or date change because of weather, strikes, a cancelled flight, a natural disaster or illness (do not use CXL-1, CHG-1 or SHOW-4 for it)',
+  'personal details of a driver, a staff member or another customer',
+  'anything else that the manual does not say',
+];
+
+const CUTOFF = { tour: TOUR_CUTOFF_HOURS, charter: CHARTER_VEHICLE_CUTOFF_HOURS, concert: CONCERT_VAN_CUTOFF_HOURS };
+
+function readValue(path, spec) {
+  const keys = path.split('.');
+  let value = keys[0] === 'cutoff' ? CUTOFF[keys[1]] : keys.reduce((node, key) => (node === undefined || node === null ? undefined : node[key]), spec);
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/** 칸을 가격표 값으로 채운다. 값이 없으면 null: 그 항목은 통째로 빠지고, AI 는 모르는 일로 넘긴다. */
+export function fillManualText(text, spec) {
+  let missing = false;
+  const filled = text.replace(/\{(krw|usd|num):([a-z0-9_.]+)\}/g, (_match, kind, path) => {
+    const value = readValue(path, spec);
+    if (value === null) { missing = true; return ''; }
+    return kind === 'krw' ? `₩${value.toLocaleString('en-US')}` : kind === 'usd' ? String(value) : value.toLocaleString('en-US');
+  });
+  return missing ? null : filled;
+}
+
+/** @returns {Array<{id: string, topic: string, q: string, en: string, ko: string, ja: string, zh: string, src: string[]}>} */
+export function loadSupportManual(spec = loadInquiryPricingSpec()) {
+  return SUPPORT_MANUAL.flatMap(item => {
+    const [ja, zh] = (MANUAL_JA_ZH[item.id] || ['', '']).map(text => fillManualText(text, spec));
+    const en = fillManualText(item.en, spec);
+    const ko = fillManualText(item.ko, spec);
+    return en && ko && ja && zh ? [{ ...item, en, ko, ja, zh }] : [];
+  });
+}
