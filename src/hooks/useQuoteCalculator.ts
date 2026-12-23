@@ -389,8 +389,8 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
   if (showAttractions && state.destinationKey && DAILY_TOUR_PRICES[state.destinationKey]) {
     const spots = DAILY_TOUR_PRICES[state.destinationKey].spots ?? [];
     for (const spot of spots) {
-      // 투어 화면과 같은 사실표. 요금이 바뀌는 곳은 고른 여행 날짜로 정한다.
-      const fee = placeFeeKrw(spot, state.startDate);
+      // 투어 화면과 같은 사실표.
+      const fee = placeFeeKrw(spot);
       if (typeof fee === 'number') estimatedAttractionsKRW += fee * pax;
     }
   }

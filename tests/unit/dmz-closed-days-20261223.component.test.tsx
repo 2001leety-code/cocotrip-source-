@@ -3,11 +3,12 @@
  * DMZ 쉬는 날 (2026-12-23) — 안내문은 "월요일에 쉰다"고 하는데 예약 달력·차터·서버는 몰라 12/28·1/1 이 팔리고 있었다.
  * 잠그는 것: 표 하나(api/_shared/closed-days.js)를 투어 달력 판정·차터 5단계·주문 생성·날짜 변경이 함께 본다.
  */
+import { readFileSync } from 'node:fs';
 import React, { useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import { HOLIDAYS_THROUGH, PUBLIC_HOLIDAYS, closedDayNote, isClosedDay } from '../../api/_shared/closed-days.js';
+import { HOLIDAYS_THROUGH, PUBLIC_HOLIDAYS, accessNote, closedDayNote, isClosedDay } from '../../api/_shared/closed-days.js';
 import { checkAvailability, REASON_LABELS } from '../../src/data/tour-availability';
 import { TOURS } from '../../src/data/tours';
 import { Step5DateOptions } from '../../src/components/charter/Step5DateOptions';
@@ -164,5 +165,54 @@ describe('차터 5단계', () => {
   it('휴무 규칙이 없는 목적지에는 안내가 없다', () => {
     render(<Harness language="en" destinationKey="seoul-city" />);
     expect(screen.queryByTestId('charter-closed-day-note')).toBeNull();
+  });
+});
+
+describe('DMZ 파주 새 코스: 임진각, 곤돌라, 오두산, 점심, 아울렛 (2026-12-23 확인)', () => {
+  const dmz = TOURS.find((t) => t.id === 'tour-dmz')!;
+  const LANGS = ['ko', 'en', 'ja', 'zh'] as const;
+  it('가지 않는 곳, 여권, 따로 내는 곤돌라 표, 날씨 중단을 네 언어로 말한다', () => {
+    const note = accessNote('charter_dmz')!;
+    expect(dmz.highlights.map((h) => h.text)).toContainEqual(note);
+    const words = { ko: ['제3땅굴', '도라전망대', '가지 않습니다', '여권', '들어 있지 않아', '멈출 수'], en: ['does not visit', '3rd Tunnel', 'Dora Observatory', 'passport', 'not in the tour price', 'can stop'], ja: ['行きません', '第3トンネル', '都羅展望台', 'パスポート', '含まれず', '止まる'], zh: ['不去', '第三隧道', '都罗展望台', '护照', '不含', '停运'] };
+    for (const lang of LANGS) for (const word of [...words[lang], '₩12,000', '₩10,000']) expect(note[lang], `${lang} ${word}`).toContain(word);
+    expect(accessNote('charter_seoul_city')).toBeNull();
+  });
+  it('일정 = 운영자 코스 다섯 곳, 시간이 겹치지 않고 9시간 안에 돌아온다', () => {
+    expect(dmz.stops!.map((s) => s.name.ko)).toEqual(['임진각 평화공원', '임진각 평화곤돌라', '오두산 통일전망대', '점심 — 통일동산', '파주 프리미엄 아울렛']);
+    const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+    const stops = dmz.stops!;
+    stops.slice(1).forEach((s, i) => {
+      const leave = min(stops[i].time) + stops[i].stay_min!;
+      // 임진각 공원에서 곤돌라까지 걷는 5분은 공원 30분 안에 들어 있다.
+      const travel = i === 0 ? 0 : s.transit_from_prev!.minutes!;
+      expect(min(s.time), s.name.ko).toBeGreaterThanOrEqual(leave + travel);
+    });
+    const last = stops[stops.length - 1];
+    // 아울렛 → 명동 54분(카카오맵 실측)에 낮 교통 여유 25분.
+    expect(min(last.time) + last.stay_min! + 80).toBeLessThanOrEqual(min('09:00') + 9 * 60);
+  });
+  it('들르지 않는 곳을 간다고 말하는 글이 없다', () => {
+    for (const path of ['src/data/tours.ts', 'src/components/tours/tourSceneData.ts']) {
+      const text = readFileSync(path, 'utf8').split('\n').filter((line) => !line.trim().startsWith('//')).join('\n');
+      expect(text, path).not.toMatch(/제3땅굴|도라산|도라전망대|통일촌|3rd Tunnel|Dorasan|Unification Village/);
+    }
+    for (const path of ['src/data/pricing_spec.json', 'api/_pricing_spec.json']) {
+      expect(JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')) && readFileSync(path, 'utf8'), path).not.toMatch(/도라산역/);
+    }
+  });
+  it('곤돌라 점검일(2027-01-18~20)은 막고 그 다음 날은 연다', () => {
+    for (const day of ['2027-01-18', '2027-01-19', '2027-01-20']) expect(isClosedDay('charter_dmz', day), day).toBe(true);
+    expect(isClosedDay('charter_dmz', '2027-01-21')).toBe(false);
+    expect(isClosedDay('charter_seoul_city', '2027-01-19')).toBe(false);
+  });
+  it.each(LANGS)('%s: 차터 날짜 단계도 결제 전에 알린다', (language) => {
+    const wizard = (destinationKey: string) => ({ origin: 'SEL_METRO', service: 'day_tour', destinationKey, vehicle: 'staria', paxCount: 2, startDate: '2026-12-29', pickupTime: '09:00', options: {} }) as WizardState;
+    const show = (key: string) => render(<MemoryRouter><Step5DateOptions state={wizard(key)} patch={() => {}} language={language} termsAgreed={false} onTermsChange={() => {}} /></MemoryRouter>);
+    show('dmz');
+    expect(screen.getByTestId('charter-access-note')).toHaveTextContent(accessNote('charter_dmz')![language]);
+    cleanup();
+    show('seoul-city');
+    expect(screen.queryByTestId('charter-access-note')).toBeNull();
   });
 });

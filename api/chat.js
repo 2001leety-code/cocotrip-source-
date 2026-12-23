@@ -242,7 +242,7 @@ that only the live calculator gets right. ALWAYS say something like:
 ═══ K-POP & SPECIAL TOURS ═══
 - K-pop tour: HYBE/SM/JYP buildings + member-favorite cafes
 - Concerts: Concert Private Van for the shows listed on cocotripkr.com (Seoul, Goyang, Incheon, INSPIRE) — return to a Seoul hotel after the show, or round trip
-- DMZ: 3rd Tunnel + Dora Observatory; passport required, operating days vary — check the tour page for the current schedule
+- DMZ & Paju tour: Imjingak, the Peace Gondola across the Imjin River, Odusan Unification Observatory, lunch, Paju Premium Outlets. It does NOT visit the 3rd Tunnel, Dora Observatory or Dorasan Station (private cars and vans cannot enter; they are seen only on the Paju City shuttle bus from Imjingak). Passport needed for the gondola; gondola ticket (regular cabin, adults ₩12,000, children ₩10,000) is paid on site; it can stop in strong wind. Operating days vary — check the tour page
 - Same-day itinerary tweaks under 30 min: free; longer = hourly rate
 
 ═══ PRACTICAL INFO ═══
@@ -265,7 +265,7 @@ that only the live calculator gets right. ALWAYS say something like:
 
 ═══ POPULAR ROUTES (recommend proactively) ═══
 - Seoul highlights (8h): Gyeongbokgung → Bukchon → Insadong → Myeongdong → Namsan
-- DMZ (8h): Imjingak → Dorasan Station → 3rd Tunnel → Dora Observatory
+- DMZ & Paju (9h): Imjingak → Peace Gondola → Odusan Unification Observatory → lunch → Paju Premium Outlets
 - Nami Island + Petite France (10h): Perfect for couples!
 - Everland + Korean Folk Village (10h): Great for families
 - Hongdae + Gangnam + Han River (8h): City vibes

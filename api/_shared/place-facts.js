@@ -1,12 +1,11 @@
 /**
  * 투어가 들르는 곳의 사실표 — 입장료·쉬는 날·시각·제한의 단 한 곳 (2026-12-23, CLAUDE.md "투어 코스").
  *
- * 왜: 같은 곳의 입장료가 투어 화면·차터 견적·플래너에 따로 적혀 서로 달랐다(제3땅굴 7,700 / 4,000 / 12,200원).
+ * 왜: 같은 곳의 입장료가 투어 화면·차터 견적·플래너에 따로 적혀 서로 달랐다(제3땅굴 7,700 / 4,000 / 12,200원 — 지금은 가지 않는 곳).
  *
  * - 열쇠 = 투어 일정의 한국어 이름(tours.ts stop.name.ko). 차터 견적이 쓰는 짧은 이름은 `also`.
  * - feeKRW = 한국인·외국인 구분 없는 어른 1인 요금(원). 현장에서 손님이 낸다. 온라인 청구 금액에는 들어가지 않는다.
- * - was = { until, feeKRW } 요금이 바뀔 때 옛 요금과 그 마지막 날. 어느 쪽인지는 **찾아가는 날**이 정한다.
- *   공사로 닫는 기간은 요금으로 나타내지 않는다(0은 "무료"로 보인다). closed 와 투어 안내문에 적는다.
+ * - 공사로 닫는 기간은 요금으로 나타내지 않는다(0은 "무료"로 보인다). closed 와 투어 안내문에 적는다.
  * - checkedOn = 공식 안내를 직접 확인한 날. null 이면 아직 확인 못 한 곳이다(지어내지 않는다).
  * - 쉬는 날을 예약에서 막는 일은 closed-days.js 가 한다. 여기 closed 는 사람이 읽는 근거다.
  */
@@ -29,13 +28,17 @@ export const PLACE_FACTS = Object.freeze({
   '단양강 잔도': { feeKRW: 0, closed: '없음', hours: '', limits: '', source: '한국관광공사', checkedOn: C },
   '전등사': { feeKRW: 0, closed: '없음', hours: '09:00~17:30', limits: '2023-05-04부터 무료, 주차료 별도', source: '강화군 요금표 ganghwa.go.kr', checkedOn: C },
   '광성보': { feeKRW: 1500, closed: '없음', hours: '09:00~18:00, 마지막 입장 17:00', limits: '', source: '강화군 요금표(2024-01-01부터) ganghwa.go.kr', checkedOn: C },
-  '제3땅굴': {
-    feeKRW: 12000, was: { until: '2026-12-31', feeKRW: 9200 }, closed: '월요일, 평일 공휴일, 설과 추석 (closed-days.js)', hours: '매표 09:00~14:30, 일찍 끝날 수 있음',
-    limits: '여권 원본이 꼭 필요하고 사진이나 사본은 안 됨. DMZ 평화관광 순환버스로만 들어감',
-    // 12,000 = 2027-01-01 부터 걸어서 보는 개인 요금(순환버스 포함). 2026-12-31 까지는 9,200. 모노레일 새 요금은 확인 못 함.
-    source: '파주시 DMZ 평화관광, 파주시 2026-12-14 요금 발표(언론 보도)', checkedOn: C,
+  '임진각 평화공원': { also: ['임진각'], feeKRW: 0, closed: '없음', hours: '', limits: '주차 2,000원', source: '한국관광공사', checkedOn: C },
+  '임진각 평화곤돌라': {
+    also: ['임진각_평화곤돌라'], feeKRW: 12000, closed: '분기 점검(3·6·9·12월 첫 월요일), 국가안전점검 2027-01-18~20 (closed-days.js)', hours: '09:00~18:00, 매표 17:30까지',
+    limits: '일반 캐빈 왕복. 어린이 10,000, 크리스탈 캐빈 15,000/13,000. 보안서약서와 신분증(외국인은 여권)이 필요하고 강한 바람에는 멈춤', source: '파주임진각평화곤돌라 dmzgondola.com', checkedOn: C,
   },
-  '도라산 전망대': { also: ['도라전망대'], feeKRW: 0, closed: '제3땅굴과 같음', hours: '', limits: 'DMZ 평화관광 요금에 포함', source: '한국관광공사', checkedOn: C },
+  '오두산 통일전망대': {
+    also: ['오두산통일전망대'], feeKRW: 0, closed: '월요일. 1월 1일·설·추석은 확인 못 함', hours: '11~2월 09:00~16:30, 3~10월 09:00~17:00',
+    limits: '2024-01-01부터 무료. 위 주차장이 좁아 주말이나 붐비는 날은 차가 못 올라갈 수 있음', source: '국립평화통일민주교육원, 한국관광공사 VisitKorea', checkedOn: C,
+  },
+  '점심 — 통일동산': unchecked,
+  '파주 프리미엄 아울렛': { feeKRW: 0, closed: '설날과 추석 당일', hours: '겨울 월~목 10:30~20:30, 금~일·공휴일 10:30~21:00, 식당 11:00부터', limits: '', source: '신세계사이먼 premiumoutlets.co.kr, 한국관광공사', checkedOn: C },
   '남이섬': { feeKRW: 19000, closed: '없음', hours: '첫 배 08:00, 마지막 배 21:00', limits: '왕복 배 포함', source: '남이섬 namisum.com', checkedOn: C },
   '쁘띠프랑스': {
     feeKRW: 12000, closed: '없음', hours: '09:00~18:00', limits: '',
@@ -62,9 +65,6 @@ export const PLACE_FACTS = Object.freeze({
   '명동 드랍오프': unchecked,
   '도담삼봉': unchecked,
   '동막해변': unchecked,
-  '임진각 평화공원': unchecked,
-  '도라산역': unchecked,
-  '통일촌 점심': unchecked,
   '춘천 닭갈비 골목': unchecked,
   '광안리 해변': unchecked,
   '해운대': unchecked,
@@ -75,12 +75,9 @@ const BY_NAME = new Map(Object.entries(PLACE_FACTS).flatMap(([name, fact]) => [n
 /**
  * 이 표에 있는 곳의 어른 1인 입장료(원). 표에 없으면 null.
  * @param {string} name
- * @param {string} [visitDate] 찾아가는 날 YYYY-MM-DD. 아직 안 골랐으면 오늘(한국 날짜)
  * @returns {number|null}
  */
-export function placeFeeKrw(name, visitDate) {
+export function placeFeeKrw(name) {
   const fact = BY_NAME.get(name);
-  if (!fact) return null;
-  const day = visitDate || new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
-  return fact.was && day <= fact.was.until ? fact.was.feeKRW : fact.feeKRW;
+  return fact ? fact.feeKRW : null;
 }

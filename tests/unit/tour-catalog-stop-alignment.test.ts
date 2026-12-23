@@ -13,10 +13,10 @@ const routePhrases: Record<string, Record<Locale, string[]>> = {
     zh: ['传灯寺', '江华人参', '广城堡', '东幕海边'],
   },
   'tour-dmz': {
-    ko: ['임진각', '제3땅굴', '도라산 전망대', '도라산역', '통일촌'],
-    en: ['Imjingak', '3rd Tunnel', 'Dorasan Observatory', 'Dorasan Station', 'Unification Village'],
-    ja: ['臨津閣', '第3トンネル', '都羅山展望台', '都羅山駅', '統一村'],
-    zh: ['临津阁', '第三隧道', '都罗山观景台', '都罗山站', '统一村'],
+    ko: ['임진각', '평화곤돌라', '오두산 통일전망대', '점심', '파주 프리미엄 아울렛'],
+    en: ['Imjingak', 'Peace Gondola', 'Odusan', 'lunch', 'Paju Premium Outlets'],
+    ja: ['臨津閣', '平和ゴンドラ', '烏頭山統一展望台', '昼食', '坡州プレミアムアウトレット'],
+    zh: ['临津阁', '和平缆车', '乌头山统一展望台', '午餐', '坡州名牌折扣购物中心'],
   },
   'tour-gyeongju': {
     ko: ['불국사', '석굴암', '경주 한정식', '대릉원', '동궁과 월지'],
@@ -40,10 +40,11 @@ const obsoletePhrases: Record<string, Record<Locale, RegExp>> = {
     zh: /摩尼山|参圣坛|唐人街|滩涂体验/i,
   },
   'tour-dmz': {
-    ko: /판문점|공동경비구역|\bJSA\b/i,
-    en: /panmunjom|joint\s*security\s*area|\bJSA\b/i,
-    ja: /板門店|共同警備区域|\bJSA\b/i,
-    zh: /板门店|联合安全区|\bJSA\b/i,
+    // 제3땅굴·도라전망대는 '가지 않는다'는 안내에만 나온다(2026-12-23 새 코스). 도라산역·통일촌은 코스에 없다.
+    ko: /판문점|공동경비구역|\bJSA\b|도라산|통일촌/i,
+    en: /panmunjom|joint\s*security\s*area|\bJSA\b|dorasan|unification village/i,
+    ja: /板門店|共同警備区域|\bJSA\b|都羅山|統一村/i,
+    zh: /板门店|联合安全区|\bJSA\b|都罗山|统一村/i,
   },
   'tour-gyeongju': {
     ko: /첨성대|황리단길/i,

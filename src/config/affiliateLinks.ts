@@ -139,7 +139,8 @@ const CITY_KEY_TO_KO: Record<string, string> = {
 
 /* ── Hotels ──────────────────────────────────────────── */
 export function buildAccommodationLinks(hotelName: string, region: string) {
-  const cityId = CITY_IDS[region] != null ? CITY_IDS[region] : CITY_IDS.Seoul;
+  // 'Busan' and 'busan' are the same city.
+  const cityId = CITY_IDS[CITY_KEY_TO_REGION[region.trim().toLowerCase()]] || CITY_IDS.Seoul;
   const keyword = encodeURIComponent(hotelName);
   return [
     {

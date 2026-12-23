@@ -5,7 +5,7 @@
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { PLACE_FACTS, placeFeeKrw } from '../../api/_shared/place-facts.js';
 import { TOURS } from '../../src/data/tours';
 import { useQuoteCalculator } from '../../src/hooks/useQuoteCalculator';
@@ -13,7 +13,7 @@ import type { WizardState } from '../../src/components/charter/types';
 import themes from '../../src/data/attractions/themes.json';
 import temples from '../../src/data/attractions/temples.json';
 
-type Fact = { feeKRW: number; closed: string; hours: string; limits: string; source: string; checkedOn: string | null; was?: { until: string; feeKRW: number } };
+type Fact = { feeKRW: number; closed: string; hours: string; limits: string; source: string; checkedOn: string | null };
 const facts = Object.entries(PLACE_FACTS) as [string, Fact][];
 // 식당 한 끼는 입장료도 휴무도 정해진 곳이 아니다. 3일 투어는 판매에서 내리는 중(#1638)이라 옛 일정을 옮기지 않는다.
 const isMeal = (name: string) => name.startsWith('점심 — ');
@@ -34,8 +34,8 @@ describe('투어가 들르는 곳은 모두 표에 있다', () => {
       expect(fact.closed, `${name} 쉬는 날`).not.toBe('');
       expect(fact.source, `${name} 출처`).not.toBe('');
     }
-    // 18 = 거리·공원·해변, 1 = 쁘띠프랑스(두 안내가 서로 다름). 확인하면 이 수를 줄인다.
-    expect(facts.filter(([, fact]) => !fact.checkedOn).length).toBeLessThanOrEqual(19);
+    // 거리·공원·해변·식당가 16, 쁘띠프랑스 1(두 안내가 서로 다름). 확인하면 이 수를 줄인다.
+    expect(facts.filter(([, fact]) => !fact.checkedOn).length).toBeLessThanOrEqual(17);
   });
 });
 
@@ -50,12 +50,13 @@ describe('같은 곳은 어디서나 같은 금액이다', () => {
     expect(fee('tour-ganghwa', '전등사')).toBe(0);
   });
 
-  it('차터 견적은 고른 여행 날짜의 요금을 더하고, 가격표에는 따로 적지 않는다', () => {
+  it('차터 견적은 같은 표의 요금을 더하고, 가격표에는 따로 적지 않는다', () => {
     const attractions = (startDate?: string) => renderHook(() => useQuoteCalculator({
       origin: 'SEL_METRO', service: 'day_tour', destinationKey: 'dmz', vehicle: 'staria_9', paxCount: 2, startDate, options: {},
     } as WizardState)).result.current.quote?.estimatedAttractionsKRW;
-    expect(attractions('2026-12-30')).toBe(9200 * 2);
-    expect(attractions('2027-01-02')).toBe(12000 * 2);
+    // DMZ 파주 = 곤돌라 12,000 만 돈을 낸다(임진각·오두산·아울렛 무료).
+    expect(attractions('2026-12-30')).toBe(12000 * 2);
+    expect(attractions()).toBe(12000 * 2);
     for (const path of ['src/data/pricing_spec.json', 'api/_pricing_spec.json']) {
       expect(readFileSync(path, 'utf8')).not.toContain('attraction_fees');
     }
@@ -66,18 +67,16 @@ describe('같은 곳은 어디서나 같은 금액이다', () => {
     for (const lang of ['ko', 'en', 'ja', 'zh'] as const) {
       expect(tip('tour-nami-chuncheon', '남이섬')[lang]).toContain('₩19,000');
       expect(tip('tour-seoul-city', 'N서울타워 (남산)')[lang]).toContain('₩29,000');
-      for (const won of ['₩9,200', '₩12,000']) expect(tip('tour-dmz', '제3땅굴')[lang]).toContain(won);
+      expect(tip('tour-dmz', '임진각 평화곤돌라')[lang]).toContain('₩12,000');
     }
     expect(JSON.stringify(TOURS.find((t) => t.id === 'tour-nami-chuncheon'))).not.toContain('16,000');
   });
 
   it('플래너 자료', () => {
-    // 제3땅굴은 플래너가 모노레일 요금(12,200원, 2026년)을 안내한다. 새 모노레일 요금이 확인되면 이 예외를 없앤다.
-    const OTHER_TICKET = ['제3땅굴'];
     const seen: string[] = [];
     const check = (name: string, fee: number, where: string) => {
       const fact = facts.find(([key, f]) => key === name || (f as { also?: string[] }).also?.includes(name));
-      if (!fact || !fact[1].checkedOn || OTHER_TICKET.includes(name)) return;
+      if (!fact || !fact[1].checkedOn) return;
       seen.push(name);
       expect(fee, `${where} ${name}`).toBe(fact[1].feeKRW);
     };
@@ -96,27 +95,15 @@ describe('같은 곳은 어디서나 같은 금액이다', () => {
       const course = JSON.parse(readFileSync(`${dir}/${file}`, 'utf8')) as { stops?: { name: string; entry_fee_krw?: number }[] };
       for (const stop of course.stops || []) if (typeof stop.entry_fee_krw === 'number') check(stop.name, stop.entry_fee_krw, file);
     }
-    for (const name of ['남이섬', 'N서울타워', '불국사', '석굴암', '경복궁']) {
+    for (const name of ['남이섬', 'N서울타워', '불국사', '석굴암', '경복궁', '오두산통일전망대']) {
       expect(seen, name).toContain(name);
     }
   });
 });
 
-describe('바뀌는 요금은 찾아가는 날이 정한다', () => {
-  afterEach(() => { vi.useRealTimers(); });
-  it('제3땅굴은 2026년 마지막 날까지 9,200원, 2027년부터 12,000원', () => {
-    expect(placeFeeKrw('제3땅굴', '2026-12-31')).toBe(9200);
-    expect(placeFeeKrw('제3땅굴', '2027-01-01')).toBe(12000);
-  });
-  it('날짜를 안 골랐으면 한국의 오늘을 본다', () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-12-31T14:59:00Z'));
-    expect(placeFeeKrw('제3땅굴')).toBe(9200);
-    vi.setSystemTime(new Date('2026-12-31T15:00:00Z'));
-    expect(placeFeeKrw('제3땅굴')).toBe(12000);
-  });
-  it('공사로 닫는 곳을 무료로 보이지 않는다', () => {
-    expect(placeFeeKrw('N서울타워', '2027-02-01')).toBe(29000);
+describe('표에 없는 곳과 닫는 곳', () => {
+  it('공사로 닫는 곳을 무료로 보이지 않고, 모르는 곳은 null 이다', () => {
+    expect(placeFeeKrw('N서울타워')).toBe(29000);
     expect(placeFeeKrw('없는 곳')).toBeNull();
   });
 });
