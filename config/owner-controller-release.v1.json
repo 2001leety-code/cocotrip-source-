@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "toolchainCompatibilitySnapshot": {
-    "checkedAt": "2026-09-01",
+    "checkedAt": "2026-12-23",
     "maximumAgeDays": 30,
     "minimumTargetSdk": 36,
     "minimumAgpVersion": "8.9.1",
     "minimumGradleVersion": "8.11.1",
-    "source": "https://developer.android.com/build/releases/gradle-plugin",
+    "source": "https://developer.android.com/build/releases/about-agp",
     "twaSource": "https://developer.android.com/develop/ui/views/layout/webapps/trusted-web-activities"
   },
   "web": {
@@ -20,8 +20,8 @@
     "sourceDir": "android-owner",
     "packageName": "com.cocotrip.owner",
     "targetSdk": 36,
-    "versionCode": 4,
-    "versionName": "1.0.3",
+    "versionCode": 5,
+    "versionName": "1.1.0",
     "signingSha256CertificateFingerprints": [
       "BC:BA:58:77:80:DD:01:3A:BD:EE:C4:66:C5:19:43:F0:44:DB:9B:00:0B:7E:4E:D6:5B:39:74:6E:F4:C1:07:FE"
     ],

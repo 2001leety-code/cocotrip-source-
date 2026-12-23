@@ -8,6 +8,7 @@
 // 규칙 (서버와 동일):
 //   - 모든 차종(staria/staria_9/sprinter): licensedGuide 선택 시에만 englishGuidePerDay 가산.
 //     (2026-12-07 운영자: 스프린터 가이드도 선택. 예전 sprinter 자동 guide_required 가산은 없앰.)
+//     여러 날 차터는 하루 값 × 일수(guideDays).
 //   - airportPicket / childSeat: 정액 가산.
 //   - night: 코어(차량 운임)만 × nightSurchargePercent% 반올림. 옵션(가이드·픽켓·카시트)은
 //     할증 없이 정액으로 총액에 한 번만 더한다 (2026-12-15 운영자 결정).
@@ -46,11 +47,21 @@ export function withDerivedNight(
   return { ...base, night: derived };
 }
 
+/** 온라인으로 값을 내는 가장 긴 차터. 서버는 30일까지만 센다 → 더 길면 화면도 값을 내지 않고 상담으로 보낸다. */
+export const MAX_CHARTER_DAYS = 30;
+
+/** 여러 날 차터의 일수(첫날·마지막 날 포함) — 화면의 모든 계산이 이 함수로 센다. 날짜를 덜 골랐으면 하루. */
+export function charterTripDays(state: Pick<WizardState, 'startDate' | 'endDate'>): number {
+  const nights = Math.round((new Date(state.endDate || '').getTime() - new Date(state.startDate || '').getTime()) / 86_400_000);
+  return Math.max(1, (nights || 0) + 1);
+}
+
 /** 옵션·야간할증 KRW — 야간할증 기준액 = coreKrw(코어 상품가)만. 서버 charterExtrasKrw 미러. */
 export function charterExtrasKrw(
   coreKrw: number | null | undefined,
   _vehicle: string | null | undefined, // 차종별 가산 없음(가이드도 선택) — 서버 시그니처와 맞추려 남김
   options: WizardState['options'] | null | undefined,
+  guideDays = 1, // 여러 날 차터만 일수를 넘긴다
 ): CharterExtras {
   const core = Number(coreKrw);
   if (!Number.isFinite(core) || core <= 0) return EMPTY;
@@ -58,7 +69,7 @@ export function charterExtrasKrw(
 
   const addons: QuoteAddon[] = [];
   if (opt.licensedGuide === true) {
-    addons.push({ key: 'licensed_guide', label: '면허 가이드 (영/일/중)', amountKRW: EXTRA_CHARGES.englishGuidePerDay || 300_000 });
+    addons.push({ key: 'licensed_guide', label: '면허 가이드 (영/일/중)', amountKRW: (EXTRA_CHARGES.englishGuidePerDay || 300_000) * guideDays });
   }
   if (opt.airportPicket === true) addons.push({ key: 'airport_picket', label: '이름 팻말(마중)', amountKRW: EXTRA_CHARGES.airportPicketService || 20_000 });
   if (opt.childSeat === true) addons.push({ key: 'child_seat', label: '카시트', amountKRW: EXTRA_CHARGES.childSeatPerTrip || 20_000 });
