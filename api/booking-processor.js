@@ -56,6 +56,7 @@ import {
   stepFromLedgerReason, stepFromLoyaltyHttp, isAmbiguousSendError,
 } from './_shared/processor-outcome.js';
 import { activateAiPlannerPurchase } from './_shared/ai-purchase-benefits.js';
+import { isAiPlannerProduct } from './_shared/ai-planner-policy.js';
 import { issuePurchaseCouponsForOrder } from './onboarding-coupons.js';
 
 
@@ -116,8 +117,9 @@ async function readVerifiedLedgerBasis(orderID) {
   };
 }
 
+// 결제 버튼은 'ai-planner-full'(하이픈)을 보내고 예약에도 그대로 저장된다 — 상품 이름은 공용 판별로만 읽는다.
 async function ensurePaidAiBenefits({ ledger, orderID }) {
-  if (!ledger || !ledger.ok || !/^ai_planner/.test(ledger.productType)) {
+  if (!ledger || !ledger.ok || !isAiPlannerProduct(ledger.productType)) {
     return { ok: true, skipped: true };
   }
   const db = initAdminDb('booking-processor:ai-benefits');

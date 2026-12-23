@@ -21,6 +21,7 @@
  *    transaction 함수는 재실행될 수 있어 부작용을 넣으면 안 된다.
  */
 import { calculateLoyaltyTier } from './loyalty-policy.js';
+import { isAiPlannerProduct } from './ai-planner-policy.js';
 import { toMinorUnits } from './paypal-capture-verify.js';
 import { buildFullRefundProof, mergeFullRefundProof } from './payment-fulfillment-recovery.js';
 
@@ -309,7 +310,7 @@ export async function applyRefundEvent({
       const earnSnap = await tx.get(earnRef);
       const reversalSnap = await tx.get(reversalRef);
 
-      const isAiPlanner = /^ai_planner/.test(String(sourceData.productType || ''));
+      const isAiPlanner = isAiPlannerProduct(sourceData.productType);
       const purchaseRef = isAiPlanner
         ? db.collection(`users/${uid}/aiPlannerPurchases`).doc(orderID)
         : null;
