@@ -160,6 +160,12 @@ export default function PlannerPage() {
   const [userEmail, setUserEmail] = useState<string>(() => authEmail);
   // 사용자가 직접 수정한 이메일은 그대로 두고, 비어 있을 때만 새 로그인 이메일을 prefill한다.
   if (authEmail && !userEmail) setUserEmail(authEmail);
+  // 2026-12-23: 회원이 바뀌거나 로그아웃하면 앞 회원이 쓰던 이메일을 다음 사람의 결제·신고에 남기지 않는다.
+  const [emailOwner, setEmailOwner] = useState(authUser?.uid || '');
+  if (emailOwner !== (authUser?.uid || '')) {
+    setEmailOwner(authUser?.uid || '');
+    if (emailOwner) setUserEmail(authEmail);
+  }
 
   // The mobile bottom nav steps aside so the wizard owns the bottom of the
   // screen (index.css keys the rule off this class on <html>).

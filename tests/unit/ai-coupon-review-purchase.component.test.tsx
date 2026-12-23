@@ -76,7 +76,29 @@ describe('charter booking pass on the purchase screen', () => {
     expect(screen.queryByText(/50% OFF/)).toBeNull();
     expect(screen.queryByTestId('paypal-provider')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: translations.en.planner.aiCouponProceed }));
-    expect(props.onPaymentSuccess).toHaveBeenCalledWith('', 'CHARTER-AIPLAN-A');
+    await waitFor(() => expect(props.onPaymentSuccess).toHaveBeenCalledExactlyOnceWith('', 'CHARTER-AIPLAN-A'));
+  });
+  it('a refund started elsewhere: choosing the pass asks the server again before showing $0', async () => {
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [pass] });
+    fake.lookup.mockResolvedValue({ state: 'available', coupon: pass });
+    setup('/planner');
+    const use = await screen.findByRole('button', { name: copy.passUse });
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [] });
+    fireEvent.click(use);
+    expect(screen.queryByTestId('purchase-free')).toBeNull();
+    expect(await screen.findByText(translations.en.planner.aiCouponUnavailable)).toBeVisible();
+    expect(screen.queryByTestId('purchase-free')).toBeNull();
+  });
+  it('a refund started while $0 is on screen: the plan does not start and the screen says why', async () => {
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [pass] });
+    fake.lookup.mockResolvedValue({ state: 'available', coupon: pass });
+    const { props } = setup('/planner?coupon=CHARTER-AIPLAN-A');
+    const proceed = await screen.findByRole('button', { name: translations.en.planner.aiCouponProceed });
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [] });
+    fireEvent.click(proceed);
+    expect(await screen.findByText(translations.en.planner.aiCouponUnavailable)).toBeVisible();
+    expect(screen.queryByTestId('purchase-free')).toBeNull();
+    expect(props.onPaymentSuccess).not.toHaveBeenCalled();
   });
   it.each([
     ['a trip longer than the pass', { ok: true, uid: 'owner-a', passes: [{ ...pass, maxDays: 2 }] }],

@@ -156,11 +156,14 @@ export function PurchaseSection({
   const aiCoupon = couponState.state === 'available' ? couponState.coupon : null;
   const couponBlocked = couponState.state !== 'none' && couponState.state !== 'available';
   const charterPass = charterPerk.passes.find((pass) => pass.maxDays >= days);
-  const applyCharterPass = (code: string) => setSearchParams((prev) => {
-    const next = new URLSearchParams(prev);
-    next.set('coupon', code);
-    return next;
-  }); // 뒤로 가기로 원래 구매 화면에 돌아올 수 있게 기록을 남긴다
+  const applyCharterPass = (code: string) => {
+    charterPerk.refresh(); // 이 화면을 열어 둔 사이 다른 곳에서 예약을 취소했을 수 있다 → 0원은 새로 확인한 뒤에만
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('coupon', code);
+      return next;
+    }); // 뒤로 가기로 원래 구매 화면에 돌아올 수 있게 기록을 남긴다
+  };
   const scopeIsCurrent = () => {
     const latest = latestScope.current;
     return !!latest && latest.identity === previousScope && !latest.authLoading && latest.uid === uid && latest.code === couponParam
@@ -172,13 +175,17 @@ export function PurchaseSection({
   // 무료 이용권이 있는지 확인하는 동안에는 새 결제를 시작하지 않는다(길어도 20초). 확인이 실패하면 화면에 알리고 결제는 막지 않는다.
   const canStartAiCheckout = () => scopeIsCurrent() && latestScope.current?.code === null && charterPerk.state !== 'checking'
     && !isAiCheckoutHeldInThisTab() && readAiPlanNotices(firebaseAuth.currentUser?.uid).notices.length === 0;
-  const handleCouponProceed = () => {
+  const handleCouponProceed = async () => {
     // 이메일 없는 회원은 서버 쿠폰 검증을 통과할 수 없다 → 생성 요청 대신 구글 계정 연결 안내.
     if (aiCoupon && blockCouponForMissingEmail(user)) return;
     if (!aiCoupon || !uid || !scopeIsCurrent() || sendingRef.current || isGeneratingPlan
       || (aiCoupon.expiresAt !== null && aiCoupon.expiresAt <= Date.now())) return;
     sendingRef.current = true;
     setIsSending(true);
+    // 차터 이용권은 누르는 순간 예약이 살아 있는지 한 번 더 묻는다. 아니면 만들기를 시작하지 않고 화면이 까닭을 보인다.
+    if (isCharterCode && (!await charterPerk.confirmPass(aiCoupon.code) || !scopeIsCurrent())) {
+      sendingRef.current = false; setIsSending(false); return;
+    }
     onPaymentSuccess('', aiCoupon.code);
     setTimeout(() => { sendingRef.current = false; setIsSending(false); }, 3000);
   };

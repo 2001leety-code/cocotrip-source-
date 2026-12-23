@@ -107,6 +107,18 @@ describe('AI-only verified-final source and checkout boundary', () => {
     mounted.rerender(view());
     expect(screen.queryByText('Please wait')).toBeNull();
   });
+  it('closes an open QR transfer when the account changes', async () => {
+    route({ '/api/createPaypalOrder': () => ({ ok: false, error: 'synthetic' }) });
+    const view = () => <PayPalBookingButton productType="ai-planner-full" passengers={1} priceKRW={1} lang="en" canStartAiCheckout={()=>true} onVerifiedPayPalFinal={()=>true} p={{paypalBookBtn:'Book now'}}/>;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const mounted = render(view());
+    fireEvent.click(screen.getByText('Book now'));
+    fireEvent.click(await screen.findByText(/^Pay via QR/));
+    expect(await screen.findByText('QR PANEL')).toBeVisible();
+    mocks.user = { uid: 'someone-else', email: 'else@example.invalid' };
+    mounted.rerender(view());
+    expect(screen.queryByText('QR PANEL')).toBeNull();
+  });
   it('pins original create scope across latest callback/account switch and blocks stale SDK start', async () => {
     const order='SCOPE-ACCOUNT-SWITCH';
     route({'/api/createPaypalOrder':()=>({...createOk,data:{...createOk.data,orderID:order}}),'/api/capturePaypalOrder':()=>final(order)});

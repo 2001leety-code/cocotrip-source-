@@ -79,12 +79,12 @@ describe('넣기', () => {
     await syncCharterPlanPerks(db, member, NOW + 1);
     expect(couponsOf(db).map((c) => c.sourceOrderID).sort()).toEqual(['ORDER1', 'ORDER2']);
   });
-  it('비회원 PayPal 결제 → 결제한 PayPal 이메일로 로그인하면 받는다(대문자로 온 주소는 예약자 이메일로 찾아 다시 대조)', async () => {
+  it('비회원 PayPal 결제 → 결제한 PayPal 이메일로 로그인하면 받는다(대문자로 온 주소는 소문자 사본으로, 사본이 생기기 전 예약은 원문을 견줘 찾는다)', async () => {
     const lower = makeDb({ 'bookings/ORDER1': paid({ uid: null, userEmail: '', payerEmail: EMAIL }) });
     expect((await syncCharterPlanPerks(lower, member, NOW)).issued).toBe(1);
     const saved = makeDb({ 'bookings/ORDER1': paid({ uid: null, userEmail: '', payerEmail: 'Guest@Example.test', payerMatchEmail: EMAIL }) });
     expect((await syncCharterPlanPerks(saved, member, NOW)).issued).toBe(1);
-    const upper = makeDb({ 'bookings/ORDER1': paid({ uid: null, userEmail: '', payerEmail: 'Guest@Example.test', bookerEmail: EMAIL }) });
+    const upper = makeDb({ 'bookings/ORDER1': paid({ uid: null, userEmail: '', payerEmail: 'Guest@Example.test', bookerEmail: 'other@example.test' }) });
     expect((await syncCharterPlanPerks(upper, member, NOW)).issued).toBe(1);
   });
   it('남이 예약자·화면 이메일 칸에 내 주소를 적은 비회원 결제로는 못 받고, 돈을 낸 사람이 받는다', async () => {
@@ -114,21 +114,52 @@ describe('넣기', () => {
   it('비회원 장바구니 = 차터 줄만, 회원이 낸 장바구니는 이메일로 못 받는다', async () => {
     const child = (lineId: string, productType: string) => ({ ...paid({ uid: undefined, userEmail: undefined, productType }), parentOrderID: 'CART1', lineId });
     const seed = (ownerUid: string | null) => ({
-      'carts/CART1': { payerEmail: EMAIL },
+      'carts/CART1': { payerEmail: EMAIL, payerMatchEmail: EMAIL, createdAt: NOW },
       'cart_orders/CART1': { ownerUid, status: 'captured', lines: [{ lineId: 'L0' }, { lineId: 'L1' }] },
       'bookings/CART1__L0': child('L0', 'charter_dmz'), 'bookings/CART1__L1': child('L1', 'airport_seoul_central'),
     });
     const guest = makeDb(seed(null));
     await syncCharterPlanPerks(guest, member, NOW);
     expect(couponsOf(guest).map((c) => c.sourceOrderID)).toEqual(['CART1__L0']);
-    const upper = makeDb({ ...seed(null), 'carts/CART1': { payerEmail: 'Guest@Example.test', payerMatchEmail: EMAIL } });
-    expect((await syncCharterPlanPerks(upper, member, NOW)).issued).toBe(1);
+    for (const extra of [{ payerMatchEmail: EMAIL }, {}]) { // 사본이 있는 기록 · 사본 칸이 배포되기 전 기록
+      const upper = makeDb({ ...seed(null), 'carts/CART1': { payerEmail: 'Guest@Example.test', createdAt: NOW, ...extra } });
+      expect((await syncCharterPlanPerks(upper, member, NOW)).issued).toBe(1);
+    }
     const owned = makeDb(seed('member-b'));
     expect((await syncCharterPlanPerks(owned, member, NOW)).issued).toBe(0);
   });
   it('장바구니 조회가 실패해도 일반 예약의 이용권은 들어간다', async () => {
     const db = makeDb({ 'bookings/ORDER1': paid(), 'carts/CART1': { payerEmail: EMAIL } });
     db.getAll = () => Promise.reject(new Error('synthetic'));
+    expect((await syncCharterPlanPerks(db, member, NOW)).issued).toBe(1);
+  });
+});
+
+describe('PayPal 이 정산을 보류한 결제', () => {
+  const settled = (extra = {}) => ({ eventType: 'PAYMENT.CAPTURE.COMPLETED', status: 'processed', paypalEnvironment: 'live', detail: { paypalTxId: 'CAP1' }, ...extra });
+  it('단품: 보류 중에는 안 주고, 정산 웹훅이 온 뒤에 준다', async () => {
+    const db = makeDb({ 'bookings/ORDER1': paid({ paymentPending: true }) });
+    expect(await syncCharterPlanPerks(db, member, NOW)).toEqual({ issued: 0, revoked: 0, passes: [] });
+    db.__set('paypal_webhook_log/E1', settled());
+    expect((await syncCharterPlanPerks(db, member, NOW)).passes).toHaveLength(1);
+  });
+  it.each([
+    ['다른 결제의 알림', { detail: { paypalTxId: 'CAP2' } }],
+    ['시험 환경의 알림', { paypalEnvironment: 'sandbox' }],
+    ['서명이 확인 안 된 알림', { status: 'verify_failed', paypalEnvironment: 'unverified' }],
+    ['환불 알림', { eventType: 'PAYMENT.CAPTURE.REFUNDED' }],
+  ])('%s 은 정산으로 보지 않는다', async (_name, extra) => {
+    const db = makeDb({ 'bookings/ORDER1': paid({ paymentPending: true }), 'paypal_webhook_log/E1': settled(extra) });
+    expect((await syncCharterPlanPerks(db, member, NOW)).issued).toBe(0);
+  });
+  it('장바구니: 줄 예약에 보류 표시가 없어도 결제 시도 기록으로 알고, 정산 뒤에 준다', async () => {
+    const db = makeDb({
+      'carts/CART1': { payerEmail: EMAIL, payerMatchEmail: EMAIL }, 'cart_orders/CART1': { ownerUid: null, status: 'captured', lines: [{ lineId: 'L0' }] },
+      'bookings/CART1__L0': { ...paid({ uid: undefined, userEmail: undefined }), parentOrderID: 'CART1', lineId: 'L0' },
+      'used_paypal_orders/CART1': { captureVerified: { captureID: 'CAP1', pending: true } },
+    });
+    expect((await syncCharterPlanPerks(db, member, NOW)).issued).toBe(0);
+    db.__set('paypal_webhook_log/E1', settled({ status: 'unmatched' })); // 장바구니 정산 알림은 부모 예약이 없어 이렇게 남는다
     expect((await syncCharterPlanPerks(db, member, NOW)).issued).toBe(1);
   });
 });

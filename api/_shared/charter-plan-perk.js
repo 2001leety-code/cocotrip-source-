@@ -18,12 +18,17 @@ import {
 const REVOKED_REASON = 'charter-booking-not-active';
 const QUERY_LIMIT = 100;
 const CART_LIMIT = 20;
-// payerMatchEmail = 결제 저장부가 적는 소문자 사본. PayPal 이 준 원문(payerEmail)에는 대문자가 섞일 수 있고, 이 칸이 생기기 전 기록에는 원문만 있다.
-const PAYER_FIELDS = ['payerMatchEmail', 'payerEmail'];
+// payerMatchEmail = 결제 저장부가 적는 소문자 사본. PayPal 이 준 원문(payerEmail)에는 대문자가 섞일 수 있다.
+//   이 칸이 배포되기 전 기록에는 사본이 없다 → 이용권 시작부터 이 시각까지 만든 것만 원문을 소문자로 바꿔 직접 견준다(기간이 닫혀 있어 읽는 양이 늘지 않는다).
+//   🔴 배포가 이 시각보다 늦어지면 같이 늦춘다.
+const COPY_SURE_FROM_MS = Date.parse('2027-01-08T00:00:00+09:00');
+const NO_COPY_LIMIT = 500;
+const SETTLED_LOG = new Set(['processed', 'duplicate', 'unmatched']); // 서명 검증을 지난 웹훅 기록(장바구니 정산 알림은 unmatched 로 남는다)
 const MANUAL_PAID = new Set(['manual_confirmed', 'webhook_confirmed']);
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 헷갈리는 글자(I, O, 0, 1) 제외
 
 const nonEmpty = (v) => typeof v === 'string' && v.length > 0;
+const sameEmail = (v, mail) => nonEmpty(v) && v.trim().toLowerCase() === mail;
 
 function toMs(value) {
   if (value && typeof value.toMillis === 'function') return value.toMillis();
@@ -44,10 +49,39 @@ export function isPerkEligibleBooking(id, booking) {
   return toMs(b.createdAt) >= CHARTER_PLAN_PERK_FROM_MS; // NaN = 만든 때를 모름 → 안 준다
 }
 
+/** 결제자 이메일이 mail 인 문서(bookings·carts). */
+async function docsByPayer(db, collection, mail) {
+  const col = db.collection(collection);
+  const [byCopy, early] = await Promise.all([
+    col.where('payerMatchEmail', '==', mail).limit(QUERY_LIMIT).get(),
+    col.where('createdAt', '>=', new Date(CHARTER_PLAN_PERK_FROM_MS)).where('createdAt', '<', new Date(COPY_SURE_FROM_MS)).limit(NO_COPY_LIMIT).get(),
+  ]);
+  return [...byCopy.docs, ...early.docs.filter((d) => {
+    const b = d.data() || {};
+    return !nonEmpty(b.payerMatchEmail) && sameEmail(b.payerEmail, mail);
+  })];
+}
+
+/**
+ * PayPal 이 결제를 받아만 두고 정산을 보류(PENDING)했나. 예약은 확정으로 저장되지만 나중에 실패할 수 있어, 정산됐다는
+ * 웹훅(PAYMENT.CAPTURE.COMPLETED)이 온 뒤에 이용권을 준다. 결제 시도 기록을 같이 보는 까닭 = 장바구니 줄 예약에는 보류 표시가 없다.
+ */
+async function awaitingSettlement(db, id, b) {
+  if (b.paymentVerified !== true) return false; // QR = 운영자가 입금을 확인한 예약
+  if (b.paymentPending !== true) {
+    const attempt = await db.collection('used_paypal_orders').doc(b.parentOrderID || id).get();
+    if (!attempt.exists || ((attempt.data() || {}).captureVerified || {}).pending !== true) return false;
+  }
+  const logs = await db.collection('paypal_webhook_log').where('detail.paypalTxId', '==', b.captureID).limit(QUERY_LIMIT).get();
+  return !logs.docs.some((d) => {
+    const e = d.data() || {};
+    return e.eventType === 'PAYMENT.CAPTURE.COMPLETED' && SETTLED_LOG.has(e.status) && e.paypalEnvironment === (b.paypalEnvironment || 'live');
+  });
+}
+
 /** 비회원 장바구니: 결제 이메일이 같은 cart 의 자식 예약. 회원 cart(ownerUid)는 loadOwnedCartBookings 만 믿는다. */
 async function loadGuestCartBookings(db, email) {
-  const found = await Promise.all(PAYER_FIELDS.map((f) => db.collection('carts').where(f, '==', email).limit(CART_LIMIT).get()));
-  const ids = [...new Set(found.flatMap((snap) => snap.docs.map((d) => d.id)))];
+  const ids = [...new Set((await docsByPayer(db, 'carts', email)).map((d) => d.id))].slice(0, CART_LIMIT);
   if (!ids.length) return [];
   const orders = await db.getAll(...ids.map((id) => db.collection('cart_orders').doc(id)));
   const refs = [];
@@ -77,8 +111,7 @@ const cartOrNone = (promise) => promise.catch((e) => {
 function ownsBooking(b, uid, mail) {
   if (b.uid) return b.uid === uid;
   if (!mail) return false;
-  const proof = b.paymentVerified === true ? b.payerEmail : b.userEmail;
-  return nonEmpty(proof) && proof.trim().toLowerCase() === mail;
+  return sameEmail(b.paymentVerified === true ? b.payerEmail : b.userEmail, mail);
 }
 
 /** 로그인한 사람의 예약. 이메일은 확인된 것만 쓴다(남의 주소로 가입해 가져가지 못하게). */
@@ -86,18 +119,18 @@ async function loadMemberBookings(db, { uid, email, emailVerified }) {
   const bookings = db.collection('bookings');
   const byField = (field, value) => bookings.where(field, '==', value).limit(QUERY_LIMIT).get();
   const mail = emailVerified && email ? email : '';
-  const [direct, ownCarts, guestCarts] = await Promise.all([
-    // 이메일 칸들은 찾는 데만 쓴다. 주인 판정은 ownsBooking(예약자 이메일은 소문자 사본이 없는 기록을 찾으려고 본다).
-    Promise.all([byField('uid', uid), ...(mail ? ['userEmail', ...PAYER_FIELDS, 'bookerEmail'].map((f) => byField(f, mail)) : [])]),
+  const [byUid, byEntered, byPayer, ownCarts, guestCarts] = await Promise.all([
+    byField('uid', uid),
+    mail ? byField('userEmail', mail) : { docs: [] },
+    mail ? docsByPayer(db, 'bookings', mail) : [],
     cartOrNone(loadOwnedCartBookings(db, uid)),
     mail ? cartOrNone(loadGuestCartBookings(db, mail)) : [],
   ]);
   const found = new Map();
-  for (const snap of direct) {
-    for (const d of snap.docs) {
-      const data = d.data() || {};
-      if (!isCartChildBooking(data) && ownsBooking(data, uid, mail)) found.set(d.id, data);
-    }
+  // 이메일은 찾는 데만 쓴다. 주인 판정은 ownsBooking.
+  for (const d of [...byUid.docs, ...byEntered.docs, ...byPayer]) {
+    const data = d.data() || {};
+    if (!isCartChildBooking(data) && ownsBooking(data, uid, mail)) found.set(d.id, data);
   }
   for (const { id, data } of [...ownCarts, ...guestCarts]) found.set(id, data);
   return found;
@@ -163,7 +196,7 @@ export async function syncCharterPlanPerks(db, member, nowMs = Date.now()) {
   const revoked = await syncIssuedPerks(db, member.uid, nowMs).catch((e) => { statusError = e; return 0; });
   let issued = 0;
   for (const [id, data] of await loadMemberBookings(db, member)) {
-    if (isPerkEligibleBooking(id, data) && await issueForBooking(db, member.uid, id, nowMs)) issued += 1;
+    if (isPerkEligibleBooking(id, data) && !await awaitingSettlement(db, id, data) && await issueForBooking(db, member.uid, id, nowMs)) issued += 1;
   }
   if (statusError) throw statusError;
   const passes = (await issuedPerks(db, member.uid)).map((d) => d.data() || {})

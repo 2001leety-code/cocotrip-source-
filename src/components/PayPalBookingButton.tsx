@@ -623,6 +623,13 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
 
   // 2026-12-22: a paid-same question belongs to the inputs and the member it was asked for — any change drops it.
   const askerUid = authUserId || '';
+  // 2026-12-23: QR 송금 화면(예약 번호·연락처)은 그 화면을 연 회원 것이다. 다른 계정이 되면 닫고 번호도 버린다.
+  //   비회원이 그 자리에서 로그인한 것은 같은 손님이 이미 송금했을 수 있어 번호를 지킨다(연락처는 패널이 비운다).
+  const [qrOwner, setQrOwner] = useState(askerUid);
+  if (qrOwner !== askerUid) {
+    setQrOwner(askerUid);
+    if (qrOwner) { setUseFallback(false); setQrSession(null); }
+  }
   // Latest inputs and member, read when a paid-same answer arrives (Astra #2).
   const checkoutKeyRef = useRef(checkoutKey);
   const authUidRef = useRef(askerUid);
