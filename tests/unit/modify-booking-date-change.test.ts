@@ -638,6 +638,27 @@ describe('date change — charter (slotBooking: null)', () => {
     expect(Object.keys(db.__dump()).filter((p) => p.startsWith('tour_availability/'))).toEqual([]);
   });
 
+  it('여러 날 여행은 통째로 옮긴다: 마지막 날도 같은 만큼. 그 칸이 없거나 첫날과 어긋나면 그대로 둔다', async () => {
+    const day = (n: number) => kstDatePlusDays(Date.now(), n);
+    for (const [end, moved] of [[day(32), day(42)], [FROM, TO], [undefined, undefined], ['', ''], [day(29), day(29)]]) {
+      for (const docs of [{ [PATH]: member({ productType: 'charter_multiday' }) }, tourDocs(member())]) { // 차터 길과 좌석을 옮기는 길
+        db = createFakeFirestore(docs);
+        if (end !== undefined) db.__patch(PATH, { tourEndDate: end });
+        expect((await call(memberChange(), BEARER)).statusCode).toBe(200);
+        expect([db.__get(PATH)!.tourDate, db.__get(PATH)!.tourEndDate]).toEqual([TO, moved]);
+      }
+    }
+  });
+
+  it('날짜를 바꾸는 사이 마지막 날이 적히면(기사님 링크를 만듦) → 409, 쓰지 않는다', async () => {
+    db = createFakeFirestore({ [PATH]: member({ productType: 'charter_multiday' }) });
+    const end = kstDatePlusDays(Date.now(), 32);
+    let patched = false;
+    db.__beforeCommit = async () => { if (!patched) { patched = true; db.__patch(PATH, { tourEndDate: end }); } };
+    expect((await call(memberChange(), BEARER)).json.code).toBe('BOOKING_CHANGED');
+    expect(db.__get(PATH)).toMatchObject({ tourDate: FROM, tourEndDate: end });
+  });
+
   it('charter without any snapshot is also booking-only', async () => {
     db = createFakeFirestore({ [PATH]: member({ productType: 'charter_multiday' }) });
     expect((await call(memberChange(), BEARER)).statusCode).toBe(200);

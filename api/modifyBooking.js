@@ -35,7 +35,7 @@ import {
 } from './_shared/booking-access.js';
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
 import { isClosedDay } from './_shared/closed-days.js';
-import { isCalendarDate, kstDatePlusDays } from './_shared/calendar-date.js';
+import { isCalendarDate, kstDatePlusDays, shiftedTourEnd } from './_shared/calendar-date.js';
 import { fetchOrderSlotBindingState, transferConfirmedSlot } from './_shared/slot-capacity.js';
 import { sendBookingChangeEmail } from './_shared/booking-change-emails.js';
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
@@ -403,10 +403,14 @@ export default async function handler(req, res) {
 
     const otherKeys = Object.keys(cleanChanges).filter((k) => META_FIELDS.includes(k));
     const otherChanges = Object.fromEntries(otherKeys.map((k) => [k, storedValue(k, booking)]));
+    // 2026-12-24: 날짜 변경은 여행을 통째로 옮기는 것이다(일수·값은 그대로) → 마지막 날도 같은 만큼 옮긴다.
+    //   안 옮기면 기사님 화면의 손님 정보와 보관 기한이 옛 마지막 날을 따라간다(driver-offer.js, privacy-retention-sweep.js).
+    const newEnd = shiftedTourEnd(booking, newDate);
     const bookingPatch = {
       ...otherChanges,
       tourDate: newDate,
       ...(booking.bookingDate !== undefined ? { bookingDate: newDate } : {}),
+      ...(newEnd ? { tourEndDate: newEnd } : {}),
       modifications: FieldValue.arrayUnion({
         at: nowIso,
         changes: { tourDate: { from: booking.tourDate, to: newDate }, ...fieldChanges(otherKeys) },
@@ -422,7 +426,10 @@ export default async function handler(req, res) {
       lastChangeRequest: { id: requestId, fromVersion: currentVersion, toVersion: nextVersion, tourDate: newDate, at: nowIso },
     };
     // 2026-12-23: 메모는 "읽은 메모 + 새 글"을 통째로 쓴다. 읽은 뒤 다른 요청이 메모를 바꿨으면 그 글이 지워지므로 멈추고 다시 읽게 한다.
+    //   마지막 날도 읽은 값에서 옮긴 것이라 그 사이 바뀌었으면(기사님 링크를 만들며 적음) 멈춘다.
     const verifyForDate = async (fresh, nowMs, tx) => (
+      !fresh || (fresh.tourEndDate || '') === (booking.tourEndDate || '')
+    ) && (
       cleanChanges.memo === undefined || (fresh && (fresh.memo || '') === (booking.memo || ''))
     ) && verifyBooking(fresh, nowMs, newDate, tx);
 
