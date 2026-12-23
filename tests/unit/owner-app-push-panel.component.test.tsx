@@ -111,6 +111,26 @@ describe('Control 앱 알림 연결 화면', () => {
     }
   });
 
+  it('폰의 답을 못 받았으면 켜졌다고 하지 않고, 다시 누를 수 있다', async () => {
+    const a = adapter({ confirm: vi.fn(async () => result({ state: 'testing', revision: 6, tested: true, test: 'NO_ANSWER' })) });
+    render(<OwnerAppPushPanel adapter={a} installationId={ID} alertsAllowed />);
+    await press('시험 알림 받아 보기');
+    await press('네, 떴어요');
+    expect(await screen.findByText(/받던 곳이 그대로 받아요/)).toBeTruthy();
+    expect(status()).not.toContain('직접 받고 있어요');
+    await press('네, 떴어요');
+    expect(a.confirm).toHaveBeenLastCalledWith(6, ID);
+  });
+
+  it('하루 사이 안 떴을 수 있는 알림을 종류와 시각으로 보여 준다', async () => {
+    const a = adapter({ status: vi.fn(async () => result({ state: 'on', revision: 6, tested: true, missed: [{ kind: 'refund', atMs: Date.parse('2026-12-23T10:05:00Z') }] })) });
+    render(<OwnerAppPushPanel adapter={a} installationId={ID} alertsAllowed />);
+    expect((await screen.findByText(/취소·환불/)).textContent).toBe('취소·환불 · 12월 23일 오후 7:05');
+    expect(screen.getByText(/텔레그램에는 모두 갔어요/)).toBeTruthy();
+    await press('시험 알림 다시 보내기');
+    expect(await screen.findByText(/취소·환불/)).toBeTruthy();
+  });
+
   it('알림이 앱에 계속 못 닿으면 정상이라고 하지 않는다', async () => {
     const a = adapter({ status: vi.fn(async () => result({ state: 'on', revision: 6, tested: true, failing: true })) });
     render(<OwnerAppPushPanel adapter={a} installationId={ID} alertsAllowed />);

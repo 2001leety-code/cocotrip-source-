@@ -27,6 +27,7 @@ public final class OwnerLauncherActivity
   @Override
   protected boolean shouldLaunchImmediately() {
     OwnerPush.sync(this);
+    OwnerPush.catchUp(this);
     if (!linking()) return true;
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

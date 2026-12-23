@@ -16,9 +16,13 @@ public final class OwnerMessagingService extends FirebaseMessagingService {
 
   @Override
   public void onMessageReceived(RemoteMessage message) {
-    Task<Void> stopping = receive(message.getData());
-    if (stopping == null) return;
-    if (OwnerPush.returnHeldAlert(this, message.getData().get("tag"))) OwnerPush.clearMissed(this); // It goes out through Chrome.
+    Map<String, String> data = message.getData();
+    Task<Void> stopping = receive(data);
+    if (stopping == null) {
+      if ("1".equals(data.get("ack"))) OwnerPush.answer(this, data.get("tag"), true); // The server waits for this before it switches.
+      return;
+    }
+    OwnerPush.returnMissed(this); // The server sends it to whoever receives alerts now.
     try {
       Tasks.await(stopping, 5, TimeUnit.SECONDS); // Android may end the app as soon as this method returns.
     } catch (Exception ignored) {
@@ -26,14 +30,14 @@ public final class OwnerMessagingService extends FirebaseMessagingService {
     }
   }
 
-  /** Not null while this phone is telling Google to stop, because the owner switched these alerts off. */
+  /** Null when it showed (or was no message of ours). Not null while this phone is telling Google to stop, because the owner switched these alerts off. */
   Task<Void> receive(Map<String, String> data) {
     String title = data.get("title");
     String body = data.get("body");
     String tag = data.get("tag");
     if (title == null || title.isEmpty() || body == null || body.isEmpty() || tag == null || tag.isEmpty()) return null;
     if (!OwnerPush.alertsAllowed(this)) {
-      OwnerPush.markMissed(this);
+      OwnerPush.markMissed(this, tag);
       return OwnerPush.sync(this);
     }
     if ("1".equals(data.get("linked"))) OwnerPush.markLinked(this);

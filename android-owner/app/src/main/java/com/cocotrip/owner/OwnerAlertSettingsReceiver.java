@@ -15,6 +15,7 @@ public final class OwnerAlertSettingsReceiver extends BroadcastReceiver {
     if (!APP.equals(intent.getAction()) && !CHANNEL.equals(intent.getAction())) return;
     if (OwnerPush.installation(context) == null) return; // Never linked: the link page starts it.
     Task<Void> syncing = OwnerPush.sync(context);
+    if (OwnerPush.alertsAllowed(context)) OwnerPush.catchUp(context);
     if (syncing == null) return;
     PendingResult pending = goAsync();
     if (pending != null) syncing.addOnCompleteListener(task -> pending.finish());

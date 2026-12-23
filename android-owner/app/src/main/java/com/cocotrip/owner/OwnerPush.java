@@ -13,10 +13,13 @@ import com.google.android.gms.tasks.Task;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.messaging.FirebaseMessaging;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Alerts that this app receives and shows itself, so Android files them under CocoTrip Control.
@@ -26,8 +29,8 @@ import java.nio.charset.StandardCharsets;
 final class OwnerPush {
   static final String CHANNEL_ID = "owner_urgent";
   static final String LINK_URL = "https://cocotripkr.com/admin/owner-app";
-  static final String HELD_ALERT_URL = "https://cocotripkr.com/api/owner-app-held";
-  static final long HELD_ALERT_WAIT_MS = 2000;
+  static String answerUrl = "https://cocotripkr.com/api/owner-app-answer"; // Changed only by tests.
+  static long answerWaitMs = 2000;
   private static final int NOTIFICATION_ID = 1;
   private static final int MAX_TEXT = 300;
 
@@ -77,7 +80,6 @@ final class OwnerPush {
   static Task<Void> sync(Context context) {
     if (!configured(context)) return null;
     if (alertsAllowed(context)) {
-      showMissed(context);
       return FirebaseMessaging.getInstance().register(); // OwnerMessagingService.onRegistered gets the ID.
     }
     if (installation(context) == null) return null;
@@ -85,30 +87,61 @@ final class OwnerPush {
     return FirebaseMessaging.getInstance().unregister();
   }
 
-  /** An alert reached this phone while its alerts were off, before Google was told to stop. */
-  static void markMissed(Context context) {
-    store(context).edit().putBoolean("missed", true).apply();
+  /** An alert reached this phone while its alerts were off, before Google was told to stop. Kept until the server has it back. */
+  static synchronized void markMissed(Context context, String tag) {
+    Set<String> missed = missed(context);
+    missed.add(tag);
+    store(context).edit().putStringSet("missed_tags", missed).commit();
   }
 
-  static void clearMissed(Context context) {
-    store(context).edit().remove("missed").apply();
+  private static synchronized void clearMissed(Context context, String tag) {
+    Set<String> missed = missed(context);
+    missed.remove(tag);
+    store(context).edit().putStringSet("missed_tags", missed).commit();
+  }
+
+  static Set<String> missed(Context context) {
+    return new HashSet<>(store(context).getStringSet("missed_tags", new HashSet<>()));
   }
 
   /**
-   * Tells the server that an alert came but could not show, so that it goes out through Chrome instead of counting as
-   * shown. Call off the main thread. Three tries, for a weak connection.
+   * Gives every alert that could not show back to the server, which sends it again to whoever receives alerts now.
+   * Call off the main thread. If the server cannot be reached and alerts can show here again, the owner is told once.
    */
-  static boolean returnHeldAlert(Context context, String tag) {
-    return returnHeldAlert(context, tag, HELD_ALERT_URL, HELD_ALERT_WAIT_MS);
+  static void returnMissed(Context context) {
+    boolean left = false;
+    for (String tag : missed(context)) {
+      if (answer(context, tag, false)) clearMissed(context, tag);
+      else left = true;
+    }
+    if (left && alertsAllowed(context)) {
+      for (String tag : missed(context)) clearMissed(context, tag);
+      show(context, context.getString(R.string.app_name), context.getString(R.string.owner_missed_alerts), "owner-missed");
+    }
   }
 
-  static boolean returnHeldAlert(Context context, String tag, String url, long waitMs) {
-    String body = "{\"installationId\":\"" + installation(context) + "\",\"tag\":\"" + tag + "\"}";
+  /** At app start: hand back what is left, and ask whether alerts still come here, so that a phone that lost them opens the link page again. */
+  static void catchUp(Context context) {
+    if (!configured(context) || installation(context) == null) return;
+    Context app = context.getApplicationContext();
+    new Thread(() -> {
+      returnMissed(app);
+      if (linked(app)) answer(app, "owner-status", true);
+    }).start();
+  }
+
+  /**
+   * Tells the server whether a message showed on this phone, and learns whether alerts go to it.
+   * Call off the main thread. Three tries, for a weak connection.
+   */
+  static boolean answer(Context context, String tag, boolean shown) {
+    String id = installation(context);
+    String body = "{\"installationId\":\"" + id + "\",\"tag\":\"" + tag + "\",\"shown\":" + shown + "}";
     for (int attempt = 0; attempt < 3; attempt++) {
       HttpURLConnection request = null;
       try {
-        if (attempt > 0) Thread.sleep(waitMs);
-        request = (HttpURLConnection) new URL(url).openConnection();
+        if (attempt > 0) Thread.sleep(answerWaitMs);
+        request = (HttpURLConnection) new URL(answerUrl).openConnection();
         request.setConnectTimeout(4000);
         request.setReadTimeout(4000);
         request.setRequestMethod("POST");
@@ -117,21 +150,24 @@ final class OwnerPush {
         try (OutputStream out = request.getOutputStream()) {
           out.write(body.getBytes(StandardCharsets.UTF_8));
         }
-        if (request.getResponseCode() == HttpURLConnection.HTTP_OK) return true;
+        if (request.getResponseCode() != HttpURLConnection.HTTP_OK) continue;
+        byte[] reply = new byte[256];
+        int length;
+        try (InputStream in = request.getInputStream()) {
+          length = Math.max(0, in.read(reply));
+        }
+        if (id != null && id.equals(installation(context))) {
+          if (new String(reply, 0, length, StandardCharsets.UTF_8).contains("\"linked\":true")) markLinked(context);
+          else store(context).edit().remove("linked").apply();
+        }
+        return true;
       } catch (IOException | InterruptedException ignored) {
-        // Tried again; after that the missed-alert notice and Telegram remain.
+        // Tried again.
       } finally {
         if (request != null) request.disconnect();
       }
     }
     return false;
-  }
-
-  /** The provider or this phone held back alerts. Say so once instead of losing them silently. */
-  private static void showMissed(Context context) {
-    if (!store(context).getBoolean("missed", false)) return;
-    clearMissed(context);
-    show(context, context.getString(R.string.app_name), context.getString(R.string.owner_missed_alerts), "owner-missed");
   }
 
   /** Same site and login as the app. The ID is in the fragment, which a browser does not send to any server. */

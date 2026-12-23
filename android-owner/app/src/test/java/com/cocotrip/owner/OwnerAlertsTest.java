@@ -23,7 +23,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +50,8 @@ public final class OwnerAlertsTest {
 
   @Before
   public void setUp() {
+    OwnerPush.answerUrl = "http://127.0.0.1:1/answer"; // Tests never reach the real site.
+    OwnerPush.answerWaitMs = 1;
     app = RuntimeEnvironment.getApplication();
     manager = app.getSystemService(NotificationManager.class);
     service = Robolectric.setupService(OwnerMessagingService.class);
@@ -177,38 +179,78 @@ public final class OwnerAlertsTest {
     assertNotNull(service.receive(data));
     assertEquals(0, shadowOf(manager).size());
     assertFalse(OwnerPush.linked(app));
-    // Switched on again: the owner is told once that something came in the meantime.
+    assertEquals(Collections.singleton("owner-a"), OwnerPush.missed(app));
+    // The server cannot be reached and the alerts are on again: the owner is told once that something came in the meantime.
+    OwnerPush.returnMissed(app);
+    assertEquals(0, shadowOf(manager).size());
     manager.deleteNotificationChannel(OwnerPush.CHANNEL_ID);
-    settingsChanged(OwnerAlertSettingsReceiver.CHANNEL);
+    OwnerPush.returnMissed(app);
     assertNotNull(shadowOf(manager).getNotification("owner-missed", 1));
     manager.cancelAll();
-    settingsChanged(OwnerAlertSettingsReceiver.CHANNEL);
+    OwnerPush.returnMissed(app);
     assertEquals(0, shadowOf(manager).size());
   }
 
-  @Test
-  public void aHeldAlertIsReturnedToTheServerAndTriedAgainWhenTheServerIsBusy() throws Exception {
-    service.onRegistered(ID);
+  /** Answers in this order, then lists what the app sent. */
+  private List<String> server(Runnable work, String... replies) throws Exception {
     List<String> requests = new CopyOnWriteArrayList<>();
+    String before = OwnerPush.answerUrl;
     try (ServerSocket server = new ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))) {
+      OwnerPush.answerUrl = "http://127.0.0.1:" + server.getLocalPort() + "/answer";
       Thread answering = new Thread(() -> {
-        for (String status : new String[] {"503 Service Unavailable", "200 OK"}) {
+        for (String reply : replies) {
           try (Socket socket = server.accept()) {
             requests.add(readRequest(socket.getInputStream()));
-            socket.getOutputStream().write(("HTTP/1.1 " + status + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
-                .getBytes(StandardCharsets.UTF_8));
+            String[] parts = reply.split("\\|");
+            socket.getOutputStream().write(("HTTP/1.1 " + parts[0] + "\r\nContent-Length: " + parts[1].length() + "\r\nConnection: close\r\n\r\n"
+                + parts[1]).getBytes(StandardCharsets.UTF_8));
           } catch (IOException e) {
             return;
           }
         }
       });
       answering.start();
-      assertTrue(OwnerPush.returnHeldAlert(app, "owner-a", "http://127.0.0.1:" + server.getLocalPort() + "/held", 1));
+      work.run();
       answering.join(5000);
+    } finally {
+      OwnerPush.answerUrl = before;
     }
-    String expected = "POST /held {\"installationId\":\"" + ID + "\",\"tag\":\"owner-a\"}";
-    assertEquals(Arrays.asList(expected, expected), requests);
-    assertFalse(OwnerPush.returnHeldAlert(app, "owner-a", "http://127.0.0.1:1/held", 1));
+    return requests;
+  }
+
+  private static String said(String tag, boolean shown) {
+    return "POST /answer {\"installationId\":\"" + ID + "\",\"tag\":\"" + tag + "\",\"shown\":" + shown + "}";
+  }
+
+  @Test
+  public void everyHeldAlertIsReturnedAndOnlyTheReturnedOnesAreForgotten() throws Exception {
+    service.onRegistered(ID);
+    OwnerPush.markMissed(app, "owner-a");
+    OwnerPush.markMissed(app, "owner-b");
+    blockOnlyUrgentAlerts();
+    // The first succeeds after a busy server; the second is refused three times and stays.
+    List<String> sent = server(() -> OwnerPush.returnMissed(app), "503 Busy|{}", "200 OK|{\"ok\":true,\"linked\":false}",
+        "503 Busy|{}", "503 Busy|{}", "503 Busy|{}");
+    assertEquals(5, sent.size());
+    assertEquals(1, OwnerPush.missed(app).size());
+    String left = OwnerPush.missed(app).iterator().next();
+    assertEquals(said(left, false), sent.get(4));
+    assertEquals(1, server(() -> OwnerPush.returnMissed(app), "200 OK|{\"ok\":true,\"linked\":false}").size());
+    assertTrue(OwnerPush.missed(app).isEmpty());
+  }
+
+  @Test
+  public void theServerDecidesWhetherThisPhoneIsLinked() throws Exception {
+    service.onRegistered(ID);
+    assertEquals(Collections.singletonList(said("owner-link-done-x", true)),
+        server(() -> assertTrue(OwnerPush.answer(app, "owner-link-done-x", true)), "200 OK|{\"ok\":true,\"linked\":true}"));
+    assertTrue(OwnerPush.linked(app));
+    // Offline: nothing changes.
+    assertFalse(OwnerPush.answer(app, "owner-status", true));
+    assertTrue(OwnerPush.linked(app));
+    // Another phone took over: the next icon tap opens the link page again.
+    server(() -> OwnerPush.answer(app, "owner-status", true), "200 OK|{\"ok\":true,\"linked\":false}");
+    assertFalse(OwnerPush.linked(app));
   }
 
   /** Method, path and body, whether the body came with a length or in chunks. */

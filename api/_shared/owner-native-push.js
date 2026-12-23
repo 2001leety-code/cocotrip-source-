@@ -35,16 +35,16 @@ export const ownerNativeRef = (db) => db.collection(OWNER_NATIVE_CONTROL).doc(OW
 export const ownerControlRef = (db) => db.collection(OWNER_CONTROL_COLLECTION).doc('v1');
 
 const chromeKey = (subscription) => ownerHash('owner-chrome', subscription.endpoint);
+const chromeEnded = (control, chrome) => control?.chromeEnded === chromeKey(chrome.subscription);
 /** Chrome's registration, unless the push service already said that it has ended: its document stays behind then. */
-const chromeEnded = (native, config, chrome) => validOwnerNativeRecord(native, config) && native.chromeEnded === chromeKey(chrome.subscription);
-export async function readChrome(services, config, native) {
+export async function readChrome(services, config) {
   const chrome = await readSelectedOwnerDevice(services, config);
-  return chrome && !chromeEnded(native, config, chrome) ? chrome : null;
+  return chrome && !chromeEnded((await ownerControlRef(services.db).get()).data(), chrome) ? chrome : null;
 }
 
 /**
- * The device the sweep is bound to. Once the app has a record, a removed Chrome registration does not stop the sweep: the
- * same binding goes on without a web push address, so nothing is sent twice. nobody: neither the app nor Chrome receives
+ * The device the sweep is bound to. An ended Chrome registration, or a removed one once the app has a record, does not stop
+ * the sweep: the same binding goes on without a web push address, so nothing is sent twice. nobody: neither the app nor Chrome receives
  * alerts now. They wait in the queue, and the owner can link the app again.
  */
 export async function readOwnerDevice(services, config) {
@@ -52,12 +52,16 @@ export async function readOwnerDevice(services, config) {
   const chrome = await readSelectedOwnerDevice(services, config);
   if (!chrome && !isOwnerAdmin(await auth.getUser(config.uid), config)) return null;
   let native;
-  try { native = (await ownerNativeRef(db).get()).data(); } catch (error) { if (chrome) return chrome; throw error; }
-  if (chrome && !chromeEnded(native, config, chrome)) return chrome;
-  if (!validOwnerNativeRecord(native, config)) return null;
-  const control = (await ownerControlRef(db).get()).data();
+  let control;
+  try {
+    control = (await ownerControlRef(db).get()).data();
+    if (chrome && !chromeEnded(control, chrome)) return chrome;
+    native = (await ownerNativeRef(db).get()).data();
+  } catch (error) { if (chrome) return chrome; throw error; }
+  const linked = validOwnerNativeRecord(native, config);
+  if (!chrome && !linked) return null;
   if (control?.version !== 1 || control.scope !== config.scope || !/^[a-f0-9]{64}$/.test(control.deviceHash || '')) return null;
-  return { subscription: null, deviceHash: control.deviceHash, ...(native.status === 'on' ? {} : { nobody: true }) };
+  return { subscription: null, deviceHash: control.deviceHash, ...(linked && native.status === 'on' ? {} : { nobody: true }) };
 }
 
 /**
@@ -119,7 +123,7 @@ export async function sendNativeOwnerPush(installationId, payload, { ttlSeconds 
       headers: { Authorization: `Bearer ${auth.accessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ message: {
         fid: installationId,
-        data: { title: payload.title, body: payload.body, tag: payload.tag, ...(payload.linked ? { linked: '1' } : {}) },
+        data: { title: payload.title, body: payload.body, tag: payload.tag, ...(payload.linked ? { linked: '1' } : {}), ...(payload.ack ? { ack: '1' } : {}) },
         android: { priority: 'HIGH', ttl: `${ttlSeconds}s`, restricted_package_name: PACKAGE_NAME },
       } }),
     });
@@ -136,14 +140,11 @@ export async function sendNativeOwnerPush(installationId, payload, { ttlSeconds 
   return report('rejected', 'REFUSED');
 }
 
-/** Kept beside the link, and without a new revision: nothing changed for a screen that is open. */
-async function markChromeEnded(db, config, subscription) {
-  const ref = ownerNativeRef(db);
-  return db.runTransaction(async (tx) => {
-    const row = (await tx.get(ref)).data();
-    if (!validOwnerNativeRecord(row, config)) return false;
-    tx.set(ref, { ...row, chromeEnded: chromeKey(subscription) });
-    return true;
+async function markChromeEnded(db, subscription) {
+  await db.runTransaction(async (tx) => {
+    const ref = ownerControlRef(db);
+    if (!(await tx.get(ref)).exists) throw new Error('CONTROL_REQUIRED');
+    tx.update(ref, { chromeEnded: chromeKey(subscription) });
   });
 }
 
@@ -157,28 +158,46 @@ async function markGone(db, record) {
 }
 
 const HELD_REPEAT_MS = 60_000;
+export const OWNER_ASK_MS = 10 * 60_000;
 const sameId = (known, given) => typeof known === 'string' && known.length === given.length && timingSafeEqual(Buffer.from(known), Buffer.from(given));
 
 /**
- * The app held an alert back because the owner had switched its alerts off, and Google did not know yet. The alert goes
- * back into the queue for whoever receives alerts by then, also when the link changed meanwhile. If this phone is still
- * the linked one, the link ends. The installation ID is the proof: only the app and this record know it.
- * The app calls again within seconds when an answer is lost, and that must not ring twice.
+ * What the app says about a message it got. The installation ID is the proof: only the app and this record know it.
+ * shown: the phone that the owner confirmed (record.asking) showed the last message, so it takes over now, not earlier.
+ * not shown: its alerts were switched off, and Google did not know yet. The alert goes back into the queue for whoever
+ *   receives alerts by then, also when the link changed meanwhile; if this phone is the linked one, the link ends.
+ *   The app calls again within seconds when an answer is lost, and that must not ring twice.
+ * later: the alert cannot be looked up while Chrome's registration is being replaced; the app keeps it and asks again.
  */
-export async function returnHeldOwnerAlert({ db }, config, { installationId, tag }, now) {
+export async function answerFromOwnerApp({ db }, config, { installationId, tag, shown }, now) {
   const eventKey = /^owner-([a-f0-9]{64})$/.exec(tag)?.[1];
   return db.runTransaction(async (tx) => {
     const ref = ownerNativeRef(db);
     const record = (await tx.get(ref)).data();
-    if (!validOwnerNativeRecord(record, config)) return 'IGNORED';
+    const control = await tx.get(ownerControlRef(db));
+    if (!validOwnerNativeRecord(record, config)) return { linked: false };
     const current = sameId(record.installationId, installationId);
-    const next = sameId(record.next?.installationId, installationId);
-    if (!current && !next && !sameId(record.before?.installationId, installationId)) return 'IGNORED';
-    const control = (await tx.get(ownerControlRef(db))).data();
+    const linked = current && record.status === 'on';
+    const { asking, next, ...rest } = record;
+    const asked = sameId(asking?.installationId, installationId);
+    const updatedAtMs = Math.max(now, record.updatedAtMs + 1);
+    if (shown) {
+      if (!asked || asking.tag !== tag || !(now - asking.atMs <= OWNER_ASK_MS)) return { linked };
+      tx.set(ref, { ...rest, installationId, testedAtMs: asking.testedAtMs, tested: true, status: 'on', confirmed: true, updatedAtMs,
+        ...(current ? {} : { before: { installationId: record.installationId } }) });
+      // Failures counted on the way before say nothing about this one.
+      if (control.exists) tx.update(ownerControlRef(db), { deliveryFailures: 0 });
+      return { linked: true };
+    }
+    const testing = sameId(next?.installationId, installationId);
+    if (!current && !testing && !sameId(record.before?.installationId, installationId)) return { linked: false };
+    const state = control.data();
     const rows = [];
-    if (eventKey && control?.version === 1 && control.scope === config.scope) {
+    if (eventKey) {
+      const previous = state?.version === 1 && state.scope === config.scope ? previousOwnerDevices(state, config, now) : null;
+      if (!previous) return { linked, later: true };
       // Also an alert queued before Chrome's registration was replaced.
-      const ids = ownerEventIds({ eventKey }, config, { deviceHash: control.deviceHash, previous: previousOwnerDevices(control, config, now) });
+      const ids = ownerEventIds({ eventKey }, config, { deviceHash: state.deviceHash, previous });
       for (const name of [OWNER_URGENT_EVENT_COLLECTION, OWNER_EVENT_COLLECTION]) for (const id of ids) {
         const event = db.collection(name).doc(id);
         rows.push([event, (await tx.get(event)).data()]);
@@ -189,13 +208,23 @@ export async function returnHeldOwnerAlert({ db }, config, { installationId, tag
       if (row.status === 'sending') tx.update(event, { heldWhileSending: true });
       else if (['accepted', 'unknown'].includes(row.status)) tx.update(event, heldEventPatch(row, now));
     }
-    const updatedAtMs = Math.max(now, record.updatedAtMs + 1);
+    const kept = { ...rest, ...(next ? { next } : {}), ...(asking && !asked ? { asking } : {}) };
     // A phone under test that cannot show alerts must not take over: its test no longer counts.
-    if (next) tx.set(ref, { ...record, next: { ...record.next, tested: false }, updatedAtMs });
-    else if (current && record.status === 'testing') tx.set(ref, { ...record, tested: false, updatedAtMs });
-    else if (current && record.status === 'on') tx.set(ref, { ...record, status: 'gone', updatedAtMs });
-    return 'RETURNED';
+    if (testing) tx.set(ref, { ...kept, next: { ...next, tested: false }, updatedAtMs });
+    else if (current && record.status === 'testing') tx.set(ref, { ...kept, tested: false, updatedAtMs });
+    else if (linked) tx.set(ref, { ...kept, status: 'gone', updatedAtMs });
+    else if (asked) tx.set(ref, { ...kept, updatedAtMs });
+    return { linked: false };
   });
+}
+
+/** Alerts of the last day that surely or maybe reached nobody, for the link page. Kind and time only. Telegram has them all. */
+export async function undeliveredOwnerAlerts({ db }, now) {
+  const found = await Promise.all([OWNER_URGENT_EVENT_COLLECTION, OWNER_EVENT_COLLECTION].map((name) =>
+    db.collection(name).where('status', 'in', ['manual_required', 'unknown']).limit(200).get()));
+  return found.flatMap((snap) => snap.docs.map((doc) => doc.data()))
+    .map((row) => ({ kind: row.kind, atMs: Number.isSafeInteger(row.occurredAtMs) ? row.occurredAtMs : row.queuedAtMs }))
+    .filter(({ atMs }) => atMs > now - 86_400_000).sort((a, b) => b.atMs - a.atMs).slice(0, 10);
 }
 
 /**
@@ -213,8 +242,8 @@ export function ownerPushSender({ db }, { sendWeb = sendSingleOwnerPush, sendNat
       if (!subscription) return { outcome: 'retryable', ...(gone ? { free: true } : {}) }; // No Chrome registration is left (readOwnerDevice).
       const web = await sendWeb(subscription, payload, config, ...rest);
       if (web?.ended === true) {
-        // Without the app this is as before. With it, the alert waits until the owner links the app or Chrome again.
-        try { if (await markChromeEnded(db, config, subscription)) return { outcome: 'retryable', free: true }; } catch { again = true; }
+        // The alert waits until the owner links the app or registers Chrome again.
+        try { await markChromeEnded(db, subscription); return { outcome: 'retryable', free: true }; } catch { again = true; }
       }
       return again && web?.outcome === 'rejected' ? { outcome: 'retryable' } : web;
     };

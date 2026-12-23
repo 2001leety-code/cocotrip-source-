@@ -8,11 +8,16 @@ const QUIET = `${BUTTON} border border-white/20 text-slate-100 hover:bg-white/5`
 function testProblem(code: string | undefined): string {
   if (!code || code === 'SENT') return '';
   if (code === 'MAYBE_SENT') return '보냈는지 확인하지 못했어요. 알림창을 먼저 봐 주세요.';
+  if (code === 'NO_ANSWER') return '폰의 답을 아직 못 받았어요. 답이 올 때까지는 받던 곳이 그대로 받아요. 조금 뒤 이 화면을 다시 열어 보고, 그대로면 한 번 더 눌러 주세요.';
   if (code === 'RATE_LIMITED') return '방금 보냈어요. 20초 뒤에 다시 눌러 주세요.';
   if (code === 'PHONE_GONE') return '이 폰에 알림이 닿지 않아요. 폰 설정에서 Control 알림이 켜져 있는지 보고, Control 앱을 완전히 닫았다가 다시 열어 주세요.';
   if (code === 'PERMISSION_REQUIRED') return '구글 쪽 알림 보내기 설정이 아직 안 켜져 있어요. 지금 알림 방식은 그대로예요.';
   return '시험 알림을 보내지 못했어요. 지금 알림 방식은 그대로예요.';
 }
+
+const KINDS: Record<string, string> = { booking: '새 예약', inquiry: '새 문의', cancellation: '예약 취소', refund: '취소·환불', payment_issue: '결제 문제',
+  booking_change: '예약 변경', driver_unassigned: '기사 미정' };
+const timeText = (atMs: number) => new Date(atMs).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** Korean only: a single operator uses this admin page. Nothing is sent or changed without a press. */
 export function OwnerAppPushPanel({ adapter, installationId, alertsAllowed }: {
@@ -43,6 +48,7 @@ export function OwnerAppPushPanel({ adapter, installationId, alertsAllowed }: {
       setNoChrome(next.error === 'CHROME_NOT_REGISTERED');
       setResult((before) => ({ ...now, ...(now.delivering === undefined && !now.error ? { delivering: before?.delivering } : {}),
         // A test changes nothing about where alerts go now.
+        ...(!now.missed && !now.error ? { missed: before?.missed } : {}),
         ...(now.test && !now.receiver ? { receiver: before?.receiver, failing: before?.failing } : {}) }));
     } finally { lock.current = false; setBusy(false); }
   }
@@ -90,6 +96,10 @@ export function OwnerAppPushPanel({ adapter, installationId, alertsAllowed }: {
       괜찮아요. 지금 알림 방식은 그대로예요. 폰 설정에서 CocoTrip Control 알림이 켜져 있는지 보고 다시 보내 보세요.</p>}
     {result && !result.error && !installationId && alertsAllowed && !stopped && ['none', 'testing', 'gone'].includes(result.state)
       && <p className="mt-3 text-sm leading-6 text-slate-200">폰에서 새 Control 앱을 열면 이 화면이 저절로 열려요. 거기서 연결할 수 있어요.</p>}
+    {Boolean(result?.missed?.length) && <div className="mt-4 rounded-xl border border-amber-200/30 p-3 text-sm leading-6 text-amber-200">
+      <p className="font-bold">하루 사이 폰에 안 떴을 수 있는 알림</p>
+      <ul>{result?.missed?.map((item, i) => <li key={i}>{KINDS[item.kind] || '운영 알림'} · {timeText(item.atMs)}</li>)}</ul>
+      <p>텔레그램에는 모두 갔어요. 내용은 운영센터에서 확인해 주세요.</p></div>}
     <div className="mt-5 space-y-3">
       {waiting && !notSeen && !stopped && result && <>
         <button type="button" className={PRIMARY} disabled={busy} onClick={() => void run(() => adapter.confirm(result.revision, installationId))}>네, 떴어요</button>
