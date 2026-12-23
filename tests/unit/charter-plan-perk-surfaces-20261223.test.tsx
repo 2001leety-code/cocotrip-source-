@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 /** 차터 예약 이용권 안내 — 화면·메일·서버 창구 (2026-12-23). 대상이 아닌 상품에는 아무 데도 나오지 않는다. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -14,7 +16,7 @@ vi.mock('../../api/_shared/sentry.js', () => ({ captureError: server.capture }))
 vi.mock('../../api/_shared/charter-plan-perk.js', () => ({ syncCharterPlanPerks: server.sync }));
 
 import { CharterPlanPerkDone, CharterPlanPerkOffer } from '../../src/components/CharterPlanPerkNote';
-import { charterPlanPerkCopy } from '../../api/_shared/charter-plan-perk-policy.js';
+import { CHARTER_PLAN_PERK_SOURCE, charterPlanPerkCopy } from '../../api/_shared/charter-plan-perk-policy.js';
 import { buildDefaultConfirmationEmail } from '../../api/_send-email.js';
 import handler from '../../api/charter-plan-perk.js';
 import { useCharterPlanPerk } from '../../src/hooks/useCharterPlanPerk';
@@ -86,6 +88,12 @@ describe('이용권 확인(useCharterPlanPerk)', () => {
     await screen.findByText('ready:CHARTER-AIPLAN-A');
     await act(async () => { view.rerender(<Probe uid="u2" />); });
     expect(screen.getByText('checking:')).toBeInTheDocument();
+  });
+});
+
+describe('쿠폰 목록', () => {
+  it('useLoyalty 가 글자로 적은 출처가 정책 파일의 값과 같다(첫 화면 묶음에 글을 넣지 않으려고 따로 적음)', () => {
+    expect(readFileSync(resolve(process.cwd(), 'src/hooks/useLoyalty.ts'), 'utf8')).toContain(`c.source !== '${CHARTER_PLAN_PERK_SOURCE}'`);
   });
 });
 

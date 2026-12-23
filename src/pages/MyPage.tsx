@@ -210,12 +210,13 @@ export default function MyPage() {
   const charterPerk = useCharterPlanPerk(fixture ? '' : user?.uid || '', couponVisit);
   const charterPassUsable = (code: string) => charterPerk.state === 'ready' && charterPerk.passes.some((pass) => pass.code === code);
   const charterPerkCopy = charterPlanPerkCopy(languageKey);
+  const [couponClock] = useState(Date.now);
   // 안 쓴 차터 이용권은 예약이 살아 있다고 방금 확인된 것만 지갑에 올린다(확인 중·실패면 환불 처리 중인 예약일 수 있다).
-  const heldCharterPass = (c: Coupon) => c.source === CHARTER_PLAN_PERK_SOURCE && !c.isUsed && !charterPassUsable(c.code);
+  const heldCharterPass = (c: Coupon) => c.source === CHARTER_PLAN_PERK_SOURCE && !c.isUsed && c.expiresAt > couponClock && !charterPassUsable(c.code);
   // 회수된 쿠폰(환불·예약 취소)은 결제 경로가 모두 거절하므로 지갑에도 보이지 않는다.
   const coupons = fixture ? (fixtureHasData ? FIXTURE_COUPONS : []) : loyaltyState.coupons.filter(c => c.isRevoked !== true && !heldCharterPass(c));
   const activeCouponCount = fixture ? coupons.length
-    : loyaltyState.activeCoupons.length + coupons.filter(c => c.source === CHARTER_PLAN_PERK_SOURCE && !c.isUsed).length;
+    : loyaltyState.activeCoupons.length + coupons.filter(c => c.source === CHARTER_PLAN_PERK_SOURCE && !c.isUsed && c.expiresAt > couponClock).length;
   // 탭 변경 시 URL ?tab= 동기화 (브라우저 뒤로가기/공유 가능)
   const setTab = (next: Tab) => {
     const sp = new URLSearchParams(searchParams);
@@ -224,7 +225,6 @@ export default function MyPage() {
   };
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [redeeming, setRedeeming] = useState<number | null>(null);
-  const [couponClock] = useState(Date.now);
   const reviewCoupons = coupons.filter(c => c.isRevoked !== true && c.expiresAt > couponClock && needsAiCouponReview(c));
   const reviewCouponIds = new Set(reviewCoupons.map(c => c.id));
   // UIUX 가이드 P8 쿠폰 지갑 — Available/Used/Expired 탭 필터 (2026-07-13)

@@ -101,6 +101,8 @@ interface Props {
   canStartAiCheckout?: () => boolean;
   onAiCheckoutStarted?: (attemptId: string, uid: string | null) => void;
   aiCheckoutBlockedMessage?: string;
+  /** 2026-12-23: 새 결제를 잠깐 막는 동안(무료 이용권 확인 중)의 안내. 확인이 끝나면 비고, 그때 이 안내도 화면에서 지운다. */
+  checkoutWaitMessage?: string;
   /** 현재 사용자 이메일 — 테스트 계정 감지용 */
   userEmail?: string;
   /** 2026-12-11 ①: 예약자(폼) 성·이름·이메일 — 예약 문서에 남고 확인 메일·확정 화면에 쓰인다. 비면 PayPal 값.
@@ -215,7 +217,7 @@ function FactRows({ facts, className = '' }: { facts: [string, string][]; classN
   ));
 }
 
-export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, vanFacts, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
+export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, checkoutWaitMessage, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, vanFacts, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
   // 슬롯 정원 4필드 — create/capture 두 요청에 **같은 값**이 실려야 pending → confirmed 가 이어진다.
   // 한 번만 계산해 두 곳에서 공유(한쪽만 고치는 사고 방지).
   const slotFields = tourSlotBody({ tourId, tourSlotId, bookingDate, slotCapacity });
@@ -307,12 +309,17 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   const verifiedFinalRef = useRef(onVerifiedPayPalFinal);
   const canStartRef = useRef(canStartAiCheckout);
   const aiCreatedAttempts = useRef(new Map<string, string>());
-  const blockedMsgRef = useRef(aiCheckoutBlockedMessage);
+  const blockedMsgRef = useRef(checkoutWaitMessage || aiCheckoutBlockedMessage);
   useLayoutEffect(() => {
     verifiedFinalRef.current = onVerifiedPayPalFinal;
     canStartRef.current = canStartAiCheckout;
-    blockedMsgRef.current = aiCheckoutBlockedMessage;
-  }, [onVerifiedPayPalFinal, canStartAiCheckout, aiCheckoutBlockedMessage]);
+    blockedMsgRef.current = checkoutWaitMessage || aiCheckoutBlockedMessage;
+  }, [onVerifiedPayPalFinal, canStartAiCheckout, aiCheckoutBlockedMessage, checkoutWaitMessage]);
+  const [shownWait, setShownWait] = useState(checkoutWaitMessage);
+  if (shownWait !== checkoutWaitMessage) {
+    setShownWait(checkoutWaitMessage);
+    if (shownWait && error === shownWait) setError(null);
+  }
   function aiBlockedMessage(): string {
     return blockedMsgRef.current || 'Please check your existing AI order before starting another payment.';
   }
@@ -1431,6 +1438,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           plannerInput={plannerInput}
           bookingRef={qrSession?.bookingRef}
           qrShown={!!qrSession}
+          pausedMessage={checkoutWaitMessage}
           onQrShown={(bookingRef) => setQrSession({ bookingRef })}
           onBack={() => setUseFallback(false)}
           onPaymentReported={(bookingRef) => {
@@ -1720,7 +1728,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           </div>
           {/* QR(paypal.me) 길은 추정가 동의를 검사·기록하지 않는다 → 추정가는 QR 을 내지 않는다(동의 없이·옛 글로 송금 방지). 막힌 손님은 결제 화면의 WhatsApp 길. */}
           {(concertVan || recheckOnly) && <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{concertVan ? String(p.vanContact || 'WhatsApp') : rc.contact}</a>}
-          {!consentStale && !concertVan && !recheckOnly && !shownPaidQuestion && productType !== 'charter_custom_estimate' && <button
+          {!consentStale && !concertVan && !recheckOnly && !shownPaidQuestion && !(checkoutWaitMessage && error === checkoutWaitMessage) && productType !== 'charter_custom_estimate' && <button
             type="button"
             disabled={promoLoading}
             onClick={() => {

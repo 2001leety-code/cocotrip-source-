@@ -42,7 +42,8 @@ export function useCharterPlanPerk(uid: string, visit = '') {
     };
     const timer = setTimeout(() => settle(null), TIMEOUT_MS);
     void requestPasses(uid).then(settle);
-    return () => { cancelled = true; clearTimeout(timer); };
+    // 확인이 바뀌면(다시 보기·계정·로그아웃) 옛 답을 버린다 — 같은 열쇠로 돌아와도 새 답처럼 쓰지 않는다.
+    return () => { cancelled = true; clearTimeout(timer); setCheck(null); };
   }, [uid, key]);
 
   useEffect(() => {
@@ -57,8 +58,6 @@ export function useCharterPlanPerk(uid: string, visit = '') {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [uid, refresh]);
 
-  // 확인을 껐다 켜면(로그아웃, 쿠폰 화면에 다녀옴) 옛 답을 새 답처럼 쓰지 않는다.
-  if (!key && check) setCheck(null);
   const current = key && check?.key === key ? check : null;
   const state: 'idle' | 'checking' | 'ready' | 'failed' = !key ? 'idle' : !current ? 'checking' : current.passes ? 'ready' : 'failed';
   return { state, passes: current?.passes || NO_PASSES, refresh };

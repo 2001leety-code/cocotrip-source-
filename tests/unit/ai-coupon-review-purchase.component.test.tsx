@@ -108,10 +108,11 @@ describe('charter booking pass on the purchase screen', () => {
     expect(screen.getByText(copy.checking)).toBeVisible();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(fake.paymentProps.at(-1)!.canStartAiCheckout()).toBe(false);
-    expect(fake.paymentProps.at(-1)!.aiCheckoutBlockedMessage).toBe(copy.wait);
+    expect(fake.paymentProps.at(-1)!.checkoutWaitMessage).toBe(copy.wait);
     await act(async () => { reply(new Response(JSON.stringify({ ok: true, uid: 'owner-a', passes: [] }), { status: 200 })); });
     await screen.findByRole('link', { name: copy.planner });
     expect(fake.paymentProps.at(-1)!.canStartAiCheckout()).toBe(true);
+    expect(fake.paymentProps.at(-1)!.checkoutWaitMessage).toBeUndefined();
     expect(fake.mounts).toBe(1); // 확인이 결제 칸을 다시 만들지 않는다(진행 중인 결제 보호)
   });
   it('coming back to a failed re-check withdraws the free offer', async () => {

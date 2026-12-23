@@ -38,6 +38,8 @@ interface Props {
   /** 결제 신고 후 호출 — 호출자가 후속 UI 처리 (모달 close + 안내 토스트). bookingRef 전달. */
   onPaymentReported?: (bookingRef: string) => void | Promise<void>;
   onBack?: () => void;
+  /** 2026-12-23: 있으면 QR·링크만 가리고 이 안내를 보인다(무료 이용권 확인 중). 예약 번호와 신고 칸은 그대로 — 이미 송금했을 수 있다. */
+  pausedMessage?: string;
   customerEmail?: string;
   customerPhone?: string;
   /** 🔴 2026-10-26 B6-1 r2: AI 플래너(풀) — 송금 안내 전에 서버 결제 전 확인(createPaypalOrder 와 같은 검사)에 쓰는 위자드 입력. */
@@ -210,7 +212,7 @@ export function PayPalQrPanel({
   productType, passengers, dateStart = '', dateEnd = '',
   priceKRW, priceUSD, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '',
   itineraryData, airport,
-  onPaymentReported, onBack,
+  onPaymentReported, onBack, pausedMessage,
   customerEmail = '', customerPhone = '', plannerInput,
   bookingRef: sessionBookingRef, qrShown = false, onQrShown,
 }: Props) {
@@ -423,7 +425,9 @@ export function PayPalQrPanel({
         <p className="text-sm font-bold text-white customer-paypal-qr-step">{L.step1Title}</p>
 
         {/* QR 코드 */}
-        {qrDataUrl ? (
+        {pausedMessage ? (
+          <p role="status" className="text-sm text-white/80 bg-white/[0.04] border border-white/[0.08] rounded-2xl p-6 text-center customer-paypal-qr-copy">{pausedMessage}</p>
+        ) : qrDataUrl ? (
           <div className="flex flex-col items-center bg-white rounded-2xl p-4">
             <img src={qrDataUrl} alt="PayPal QR" className="w-56 h-56" />
             <p className="text-[11px] text-gray-600 mt-2 text-center">{L.scanHint}</p>
@@ -462,7 +466,7 @@ export function PayPalQrPanel({
         </div>
 
         {/* QR 안 되면 직접 링크 */}
-        <a
+        {!pausedMessage && <a
           href={paypalUrl}
           target="_blank"
           rel="noopener noreferrer"
@@ -470,7 +474,7 @@ export function PayPalQrPanel({
         >
           <ExternalLink className="w-3 h-3" />
           {L.openLink}
-        </a>
+        </a>}
       </div>
 
       {/* Step 2: 결제 완료 신고 */}

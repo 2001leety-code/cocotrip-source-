@@ -97,6 +97,16 @@ describe('AI-only verified-final source and checkout boundary', () => {
     expect(screen.queryByText('QR PANEL')).toBeNull();
     expect(screen.getByText('Check existing order')).toBeVisible();
   });
+  it('a short wait offers no QR transfer and its message goes when the wait ends', () => {
+    const view = (wait?: string) => <PayPalBookingButton productType="ai-planner-full" passengers={1} priceKRW={1} lang="en" canStartAiCheckout={()=>!wait} onVerifiedPayPalFinal={()=>true} aiCheckoutBlockedMessage="Check existing order" checkoutWaitMessage={wait} p={{paypalBookBtn:'Book now'}}/>;
+    const mounted = render(view('Please wait'));
+    fireEvent.click(screen.getByText('Book now'));
+    expect(mocks.authFetch).not.toHaveBeenCalled();
+    expect(screen.getByText('Please wait')).toBeVisible();
+    expect(screen.queryByText(/^Pay via QR/)).toBeNull();
+    mounted.rerender(view());
+    expect(screen.queryByText('Please wait')).toBeNull();
+  });
   it('pins original create scope across latest callback/account switch and blocks stale SDK start', async () => {
     const order='SCOPE-ACCOUNT-SWITCH';
     route({'/api/createPaypalOrder':()=>({...createOk,data:{...createOk.data,orderID:order}}),'/api/capturePaypalOrder':()=>final(order)});

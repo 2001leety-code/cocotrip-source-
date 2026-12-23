@@ -51,8 +51,6 @@ const FAR_FUTURE = Date.now() + 86_400_000;
 const COUPONS: Record<string, Array<Record<string, unknown>>> = {
   A: [
     { id: 'a-live', code: 'A-LIVE', expiresAt: FAR_FUTURE, isUsed: false },
-    // 2026-12-23: 차터 이용권은 예약이 살아 있는지 확인되기 전에는 '쓸 수 있는 쿠폰'에 넣지 않는다.
-    { id: 'a-charter', code: 'CHARTER-AIPLAN-A', source: 'charter-booking', expiresAt: FAR_FUTURE, isUsed: false },
     { id: 'a-revoked', code: 'A-REV', expiresAt: FAR_FUTURE, isUsed: false, isRevoked: true },
   ],
   B: [{ id: 'b-live', code: 'B-LIVE', expiresAt: FAR_FUTURE, isUsed: false }],
@@ -231,6 +229,17 @@ describe('useLoyalty — 계정 전환 개인정보 잔상 (FAIL-13)', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.coupons.map(c => c.id)).toEqual(['a-live', 'a-revoked']);
     expect(result.current.activeCoupons.map(c => c.id)).toEqual(['a-live']);
+  });
+
+  // 2026-12-23: 차터 이용권은 예약이 살아 있는지 확인되기 전에는 '쓸 수 있는 쿠폰'에 넣지 않는다(머리말 배지도 이 목록을 본다).
+  it('차터 예약 이용권은 전체 목록에만 있고 사용 가능 목록에는 없다', async () => {
+    const before = COUPONS.A;
+    COUPONS.A = [...before, { id: 'a-charter', code: 'CHARTER-AIPLAN-A', source: 'charter-booking', expiresAt: FAR_FUTURE, isUsed: false }];
+    try {
+      const { result } = await loadFullyAsA();
+      await waitFor(() => expect(result.current.coupons).toHaveLength(3));
+      expect(result.current.activeCoupons.map(c => c.id)).toEqual(['a-live']);
+    } finally { COUPONS.A = before; }
   });
 
   it('Bronze·0 깜빡임 방지 유지 — 인증 복원 중에는 loading', () => {

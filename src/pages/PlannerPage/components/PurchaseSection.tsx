@@ -147,7 +147,7 @@ export function PurchaseSection({
   // 2026-12-23: 차터 예약으로 받은 무료 이용권이 있는 회원에게는 결제 버튼보다 먼저 보여 준다. 누르면 기존 ?coupon= 확인 흐름을 탄다.
   const perkCopy = charterPlanPerkCopy(language);
   const isCharterCode = !!couponParam && couponParam.startsWith(CHARTER_PLAN_PERK_CODE_PREFIX);
-  const charterPerk = useCharterPlanPerk((couponParam === null || isCharterCode) && !revisionMode && !authLoading && uid ? uid : '');
+  const charterPerk = useCharterPlanPerk((couponParam === null || isCharterCode) && !revisionMode && !authLoading && uid ? uid : '', isGeneratingPlan ? 'generating' : ''); // 일정 만들기가 실패로 끝나면 쿠폰이 되돌아오므로 다시 본다
   // 차터 이용권은 쿠폰 문서만으로는 모른다(예약이 취소됐을 수 있다) → 서버 확인까지 끝나야 0원이다. 일정을 만드는 동안에는 이미 쓴 것이라 다시 따지지 않는다.
   const couponState: AiCouponPresentation = requestedCoupon.state !== 'available' || !isCharterCode || isGeneratingPlan ? requestedCoupon
     : charterPerk.state === 'failed' ? { state: 'error' }
@@ -470,7 +470,8 @@ export function PurchaseSection({
                 onVerifiedPayPalFinal={onVerifiedPayPalFinal}
                 canStartAiCheckout={canStartAiCheckout}
                 onAiCheckoutStarted={onAiCheckoutStarted}
-                aiCheckoutBlockedMessage={charterPerk.state === 'checking' ? perkCopy.wait : p.aiIssuanceCheckoutBlocked}
+                aiCheckoutBlockedMessage={p.aiIssuanceCheckoutBlocked}
+                checkoutWaitMessage={charterPerk.state === 'checking' ? perkCopy.wait : undefined}
                 userEmail={userEmail}
               />
             )}

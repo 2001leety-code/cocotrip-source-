@@ -56,6 +56,20 @@ it('retains the report path after QR exposure and accepts the same reference on 
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+it('a pause hides only the QR and the link: the reference and the report form stay (money may already be sent)', async () => {
+  fetchMock.mockResolvedValue(ok);
+  const view = render(<PayPalQrPanel {...props} bookingRef="CT-20261223-111" qrShown />);
+  expect(await screen.findByAltText('PayPal QR')).toBeVisible();
+  view.rerender(<PayPalQrPanel {...props} bookingRef="CT-20261223-111" qrShown pausedMessage="Please wait" />);
+  expect(screen.getByText('Please wait')).toBeVisible();
+  expect(screen.queryByAltText('PayPal QR')).toBeNull();
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(screen.getByText('CT-20261223-111')).toBeVisible();
+  expect(screen.getByText('Report payment complete')).toBeVisible();
+  view.rerender(<PayPalQrPanel {...props} bookingRef="CT-20261223-111" qrShown />);
+  expect(screen.getByRole('link')).toBeVisible();
+});
+
 it('leaves charter QR available without a planner preflight', async () => {
   render(<PayPalQrPanel {...props} productType="charter_dmz" />);
   expect(screen.getByRole('link')).toBeVisible();
