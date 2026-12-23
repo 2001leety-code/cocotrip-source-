@@ -68,7 +68,7 @@ it('the account found when the page finishes signing in is not a change: the typ
   expect(screen.getByText('CT-20261223-112')).toBeVisible();
 });
 
-it('another member: the first member\'s reference and contacts are gone; a guest who signs in keeps the reference only', () => {
+it('another account, or a guest who signs in: the first person\'s reference and contacts are gone', () => {
   const panel = () => <PayPalQrPanel {...props} bookingRef="CT-20261223-111" qrShown />;
   auth.user = { uid: 'A', email: 'a@example.invalid' };
   const view = render(panel());
@@ -83,7 +83,7 @@ it('another member: the first member\'s reference and contacts are gone; a guest
   const guest = render(panel());
   fireEvent.change(screen.getByPlaceholderText('+1 555 0123'), { target: { value: '+1 555 7777' } });
   auth.user = { uid: 'B', email: 'b@example.invalid' }; guest.rerender(panel());
-  expect(screen.getByText('CT-20261223-111')).toBeVisible();
+  expect(screen.queryByText('CT-20261223-111')).toBeNull();
   expect(screen.queryByDisplayValue('+1 555 7777')).toBeNull();
 });
 

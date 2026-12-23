@@ -87,6 +87,12 @@ describe('넣기', () => {
     const upper = makeDb({ 'bookings/ORDER1': paid({ uid: null, userEmail: '', payerEmail: 'Guest@Example.test', bookerEmail: 'other@example.test' }) });
     expect((await syncCharterPlanPerks(upper, member, NOW)).issued).toBe(1);
   });
+  it('소문자 사본이 없는 예약은 다른 손님 예약이 1,000건 넘게 먼저 쌓여 있어도 찾는다', async () => {
+    const others = Object.fromEntries(Array.from({ length: 1005 }, (_, i) => [`bookings/A${i}`, paid({ uid: null, userEmail: '', payerEmail: `Guest${i}@example.test`, createdAt: NOW - 5000 + i })]));
+    const db = makeDb({ ...others, 'bookings/ZLAST': paid({ uid: null, userEmail: '', payerEmail: 'Guest@Example.test', createdAt: NOW }) });
+    expect((await syncCharterPlanPerks(db, member, NOW)).issued).toBe(1);
+    expect(db.__get('bookings/ZLAST').charterPlanCoupon).toMatchObject({ uid: member.uid });
+  });
   it('남이 예약자·화면 이메일 칸에 내 주소를 적은 비회원 결제로는 못 받고, 돈을 낸 사람이 받는다', async () => {
     const db = makeDb({ 'bookings/ORDER1': paid({ uid: null, userEmail: EMAIL, bookerEmail: EMAIL, payerEmail: 'payer@example.test' }) });
     expect(await syncCharterPlanPerks(db, member, NOW)).toEqual({ issued: 0, revoked: 0, passes: [] });

@@ -28,7 +28,7 @@ vi.mock('@/lib/charterUsd', () => ({ charterCheckoutExpectedUsd: () => undefined
 vi.mock('@/components/GuestSignupNudge', () => ({ GuestSignupNudge: () => null }));
 vi.mock('../../src/components/PayPalQrPanel', async () => {
   const R = await import('react');
-  return { PayPalQrPanel: () => R.createElement('div', null, 'QR PANEL') };
+  return { PayPalQrPanel: ({ onQrShown }: { onQrShown?: (ref: string) => void }) => R.createElement('button', { onClick: () => onQrShown?.('CT-20261223-111') }, 'QR PANEL') };
 });
 vi.mock('react-router-dom', async () => {
   const R = await import('react');
@@ -107,17 +107,19 @@ describe('AI-only verified-final source and checkout boundary', () => {
     mounted.rerender(view());
     expect(screen.queryByText('Please wait')).toBeNull();
   });
-  it('closes an open QR transfer when the account changes', async () => {
+  it.each([['a member changes', { uid: 'first', email: 'first@example.invalid' }], ['a guest signs in', null]])('closes an open QR transfer and warns against paying twice when %s', async (_name, before) => {
+    mocks.user = before;
     route({ '/api/createPaypalOrder': () => ({ ok: false, error: 'synthetic' }) });
     const view = () => <PayPalBookingButton productType="ai-planner-full" passengers={1} priceKRW={1} lang="en" canStartAiCheckout={()=>true} onVerifiedPayPalFinal={()=>true} p={{paypalBookBtn:'Book now'}}/>;
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const mounted = render(view());
     fireEvent.click(screen.getByText('Book now'));
     fireEvent.click(await screen.findByText(/^Pay via QR/));
-    expect(await screen.findByText('QR PANEL')).toBeVisible();
+    fireEvent.click(await screen.findByText('QR PANEL'));
     mocks.user = { uid: 'someone-else', email: 'else@example.invalid' };
     mounted.rerender(view());
     expect(screen.queryByText('QR PANEL')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('If you already sent the money, do not pay again.');
   });
   it('pins original create scope across latest callback/account switch and blocks stale SDK start', async () => {
     const order='SCOPE-ACCOUNT-SWITCH';

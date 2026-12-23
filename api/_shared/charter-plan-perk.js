@@ -12,7 +12,7 @@ import { isAdminBypassBooking } from './admin-bypass-detector.js';
 import { isCartChildBooking, loadOwnedCartBookings, MAX_CART_LINES_PER_ORDER } from './owned-cart-bookings.js';
 import {
   CHARTER_PLAN_PERK_CODE_PREFIX, CHARTER_PLAN_PERK_FROM_MS, CHARTER_PLAN_PERK_MAX_DAYS, CHARTER_PLAN_PERK_SOURCE, CHARTER_PLAN_PERK_VALID_MS,
-  charterPlanPerkBookingState, isCharterPlanPerkProduct,
+  charterPlanPerkBookingState, isCharterPlanPerkPeriod, isCharterPlanPerkProduct,
 } from './charter-plan-perk-policy.js';
 
 const REVOKED_REASON = 'charter-booking-not-active';
@@ -22,20 +22,13 @@ const CART_LIMIT = 20;
 //   이 칸이 배포되기 전 기록에는 사본이 없다 → 이용권 시작부터 이 시각까지 만든 것만 원문을 소문자로 바꿔 직접 견준다(기간이 닫혀 있어 읽는 양이 늘지 않는다).
 //   🔴 배포가 이 시각보다 늦어지면 같이 늦춘다.
 const COPY_SURE_FROM_MS = Date.parse('2027-01-08T00:00:00+09:00');
-const NO_COPY_LIMIT = 500;
+const NO_COPY_PAGE = 500;
 const SETTLED_LOG = new Set(['processed', 'duplicate', 'unmatched']); // 서명 검증을 지난 웹훅 기록(장바구니 정산 알림은 unmatched 로 남는다)
 const MANUAL_PAID = new Set(['manual_confirmed', 'webhook_confirmed']);
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 헷갈리는 글자(I, O, 0, 1) 제외
 
 const nonEmpty = (v) => typeof v === 'string' && v.length > 0;
 const sameEmail = (v, mail) => nonEmpty(v) && v.trim().toLowerCase() === mail;
-
-function toMs(value) {
-  if (value && typeof value.toMillis === 'function') return value.toMillis();
-  if (value instanceof Date) return value.getTime();
-  if (typeof value === 'string') return Date.parse(value);
-  return typeof value === 'number' ? value : NaN;
-}
 
 /** 이 예약이 이용권을 받을 수 있나(누구 것인지는 따로 본다). */
 export function isPerkEligibleBooking(id, booking) {
@@ -46,10 +39,21 @@ export function isPerkEligibleBooking(id, booking) {
   if (!paid || isAdminBypassBooking({ ...b, id })) return false;
   // 시험 결제 예약으로 실서비스 이용권을 만들지 않는다.
   if (b.paypalEnvironment === 'sandbox' && process.env.VERCEL_ENV === 'production') return false;
-  // QR 예약의 createdAt 은 입금 확인 시각이다 → 손님이 예약한 날은 예약 번호(CT-YYYYMMDD-)로 본다.
-  const askedOn = /^CT-(\d{4})(\d{2})(\d{2})-/.exec(String(id));
-  if (askedOn && Date.parse(`${askedOn[1]}-${askedOn[2]}-${askedOn[3]}T00:00:00+09:00`) < CHARTER_PLAN_PERK_FROM_MS) return false;
-  return toMs(b.createdAt) >= CHARTER_PLAN_PERK_FROM_MS; // NaN = 만든 때를 모름 → 안 준다
+  return isCharterPlanPerkPeriod(id, b.createdAt);
+}
+
+/** 소문자 사본이 없는 문서 중 결제자가 mail 인 것. 다른 손님 것이 얼마나 쌓였든 끝까지 본다. */
+async function docsWithoutCopy(col, mail) {
+  const found = [];
+  const early = col.where('createdAt', '>=', new Date(CHARTER_PLAN_PERK_FROM_MS)).where('createdAt', '<', new Date(COPY_SURE_FROM_MS)).orderBy('createdAt').limit(NO_COPY_PAGE);
+  for (let page = await early.get(); page.docs.length > 0; page = await early.startAfter(page.docs[page.docs.length - 1]).get()) {
+    found.push(...page.docs.filter((d) => {
+      const b = d.data() || {};
+      return !nonEmpty(b.payerMatchEmail) && sameEmail(b.payerEmail, mail);
+    }));
+    if (page.docs.length < NO_COPY_PAGE) break;
+  }
+  return found;
 }
 
 /** 결제자 이메일이 mail 인 문서(bookings·carts). */
@@ -57,12 +61,9 @@ async function docsByPayer(db, collection, mail) {
   const col = db.collection(collection);
   const [byCopy, early] = await Promise.all([
     col.where('payerMatchEmail', '==', mail).limit(QUERY_LIMIT).get(),
-    col.where('createdAt', '>=', new Date(CHARTER_PLAN_PERK_FROM_MS)).where('createdAt', '<', new Date(COPY_SURE_FROM_MS)).limit(NO_COPY_LIMIT).get(),
+    docsWithoutCopy(col, mail),
   ]);
-  return [...byCopy.docs, ...early.docs.filter((d) => {
-    const b = d.data() || {};
-    return !nonEmpty(b.payerMatchEmail) && sameEmail(b.payerEmail, mail);
-  })];
+  return [...byCopy.docs, ...early];
 }
 
 /**

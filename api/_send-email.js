@@ -25,7 +25,7 @@ import { MAIL_COLOR as C, MAIL_FONT, MAIL_FONT_MONO } from './_shared/mail-theme
 import { memoWithoutAirportNote, memoHasCustomerRequest, productCode, isNoRideBooking, isAirportBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_NOTES } from './_shared/booking-details.js';
 import { concertVanGuestRows, isConcertVanReturn } from './_shared/concert-van.js';
 import { RECONCILIATION_NOTICE } from './_shared/estimate-consent.js';
-import { CHARTER_PLAN_PERK_PATH, charterPlanPerkCopy, isCharterPlanPerkProduct } from './_shared/charter-plan-perk-policy.js';
+import { CHARTER_PLAN_PERK_PATH, charterPlanPerkCopy, isCharterPlanPerkPeriod, isCharterPlanPerkProduct } from './_shared/charter-plan-perk-policy.js';
 import { checkGmailQuota, incrementGmailSentCount, GMAIL_QUOTA_EXCEEDED } from './_shared/gmail-quota.js';
 import { isPreviewSuppressed, isPreviewEmailSuppressedFor, emailSuppressedReceipt } from './_shared/preview-notification-policy.js';
 import { SMTP_NOT_SENT_CODES } from './_shared/processor-outcome.js';
@@ -618,8 +618,8 @@ ${cell('32px 20px 0 20px')}
 <p style="margin:4px 0 0 0;font-size:16px;line-height:24px;">${esc(R.body)}</p>
 </td></tr>` : '';
 
-  // 2026-12-23: 차터 예약 = AI 플랜 무료 이용권. 대상 상품 판정·글은 화면·발급과 같은 파일.
-  const P = isCharterPlanPerkProduct(productCode(booking)) ? charterPlanPerkCopy(lang) : null;
+  // 2026-12-23: 차터 예약 = AI 플랜 무료 이용권. 대상 상품·시행일 판정과 글은 화면·발급과 같은 파일(못 받을 손님에게 약속하지 않는다).
+  const P = isCharterPlanPerkProduct(productCode(booking)) && isCharterPlanPerkPeriod(booking.transactionId, booking.bookedAt) ? charterPlanPerkCopy(lang) : null;
   const perk = P ? `
 ${cell('32px 20px 0 20px')}
 <p style="margin:0 0 8px 0;font-size:18px;line-height:24px;font-weight:700;">${esc(P.title)}</p>

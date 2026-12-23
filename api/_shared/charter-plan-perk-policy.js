@@ -17,6 +17,18 @@ export function isCharterPlanPerkProduct(productType) {
   return /^(charter|combo_airport)_[a-z0-9_]+$/.test(code) || code === 'tour_hourly';
 }
 
+/**
+ * 이 예약이 이용권 시행(CHARTER_PLAN_PERK_FROM_MS) 뒤에 한 것인가. 발급과 확인 메일이 같이 쓴다.
+ * QR 예약 문서의 createdAt 은 입금 확인 시각이다 → 손님이 예약한 날은 예약 번호(CT-YYYYMMDD-)로 본다. 만든 때를 모르면 아니다.
+ */
+export function isCharterPlanPerkPeriod(bookingId, createdAt) {
+  const asked = /^CT-(\d{4})(\d{2})(\d{2})-/.exec(String(bookingId));
+  if (asked && Date.parse(`${asked[1]}-${asked[2]}-${asked[3]}T00:00:00+09:00`) < CHARTER_PLAN_PERK_FROM_MS) return false;
+  const at = createdAt && typeof createdAt.toMillis === 'function' ? createdAt.toMillis()
+    : typeof createdAt === 'string' ? Date.parse(createdAt) : Number(createdAt || NaN);
+  return at >= CHARTER_PLAN_PERK_FROM_MS;
+}
+
 const COPY = {
   en: {
     offer: 'This booking includes one free AI travel plan of up to 5 days. After you book, open My Page > Coupons to use it.',

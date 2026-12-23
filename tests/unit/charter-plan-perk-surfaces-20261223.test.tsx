@@ -98,7 +98,7 @@ describe('쿠폰 목록', () => {
 });
 
 describe('확인 메일', () => {
-  const booking = { bookingRef: 'CT-1', customerName: 'Alex', product: 'charter_dmz', tourDate: '2026-12-30', paxCount: 2, amountUSD: '10.00' };
+  const booking = { bookingRef: 'CT-1', transactionId: 'ORDER1', bookedAt: Date.parse('2026-12-23T09:00:00+09:00') as unknown, customerName: 'Alex', product: 'charter_dmz', tourDate: '2026-12-30', paxCount: 2, amountUSD: '10.00' };
   it.each(LANGS)('차터 예약 메일에만 받는 방법·조건·링크가 있다 (%s)', (lang) => {
     const copy = charterPlanPerkCopy(lang);
     const { html, text } = buildDefaultConfirmationEmail(booking, null, null, lang);
@@ -106,6 +106,14 @@ describe('확인 메일', () => {
     expect(html).toContain('href="https://cocotripkr.com/mypage?tab=coupons"');
     const airport = buildDefaultConfirmationEmail({ ...booking, product: 'airport_seoul_central' }, null, null, lang);
     expect(airport.html + airport.text).not.toContain('tab=coupons');
+  });
+  it.each([
+    ['시행 전에 예약하고 시행 뒤에 입금이 확인된 QR 예약', { transactionId: 'CT-20261222-417' }],
+    ['시행 전에 만든 예약을 뒤에 다시 보내는 메일', { bookedAt: Date.parse('2026-12-22T23:00:00+09:00') }],
+    ['만든 때를 모르는 예약', { bookedAt: undefined }],
+  ])('이용권을 못 받는 손님에게 약속하지 않는다: %s', (_name, extra) => {
+    const mail = buildDefaultConfirmationEmail({ ...booking, ...extra }, null, null, 'en');
+    expect(mail.html + mail.text).not.toContain('tab=coupons');
   });
 });
 

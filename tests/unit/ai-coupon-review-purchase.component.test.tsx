@@ -89,6 +89,20 @@ describe('charter booking pass on the purchase screen', () => {
     expect(await screen.findByText(translations.en.planner.aiCouponUnavailable)).toBeVisible();
     expect(screen.queryByTestId('purchase-free')).toBeNull();
   });
+  it('going back and forward to the coupon screen asks the server again before showing $0', async () => {
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [pass] });
+    fake.lookup.mockResolvedValue({ state: 'available', coupon: pass });
+    setup('/planner');
+    fireEvent.click(await screen.findByRole('button', { name: copy.passUse }));
+    expect(await screen.findByTestId('purchase-free')).toBeVisible();
+    act(() => go(-1));
+    await screen.findByRole('button', { name: copy.passUse });
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [] });
+    act(() => go(1));
+    expect(screen.queryByTestId('purchase-free')).toBeNull();
+    expect(await screen.findByText(translations.en.planner.aiCouponUnavailable)).toBeVisible();
+    expect(screen.queryByTestId('purchase-free')).toBeNull();
+  });
   it('a refund started while $0 is on screen: the plan does not start and the screen says why', async () => {
     perkAnswer({ ok: true, uid: 'owner-a', passes: [pass] });
     fake.lookup.mockResolvedValue({ state: 'available', coupon: pass });
