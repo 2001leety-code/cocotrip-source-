@@ -1001,7 +1001,7 @@ const TOURS_RAW: Tour[] = [
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   // 10~13. 새 코스 4개 (2026-12-23). 이동 시간은 카카오맵 자동차 길찾기로 구간마다 잰 값(평일 출발 시각 기준).
-  // 대표 그림은 우리가 그린 그림이다(사진 아님) — 직접 찍은 사진이 오면 바꾼다. src/lib/tourIllustration.ts
+  // 경주는 한국관광공사 제1유형 사진(운영자 2026-12-23). 나머지 셋은 사진을 받을 때까지 우리가 그린 그림이다. src/lib/tourIllustration.ts
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   {
     id: 'tour-seoraksan-sokcho',
@@ -1100,8 +1100,14 @@ const TOURS_RAW: Tour[] = [
     startTime: '09:00',
     vehicleType: 'Staria',
     maxPax: 7,
-    thumbnail: '/tour-covers/gyeongju-from-busan.webp',
-    images: ['/tour-covers/gyeongju-from-busan.webp'],
+    thumbnail: '/Type1_첨성대_한국관광공사 김지호_r4H57a.jpg',
+    images: [
+      '/Type1_첨성대_한국관광공사 김지호_r4H57a.jpg',
+      '/Type1_불국사_두드림_z0WAPa.jpg',
+      '/Type1_과거와 현재의 공존_표길영_spB4IZ(1).jpg',
+      '/Type1_대릉원(천마총)_한국관광공사, 엠엠피 김진규_651iea(1).jpg',
+      '/hero-gyeongju.webp',
+    ],
     tags: ['New', 'History'],
     highlights: [
       { icon: 'Church', text: { ko: '유네스코 세계유산 불국사', en: 'Bulguksa Temple, a UNESCO World Heritage site', ja: 'ユネスコ世界遺産の仏国寺', zh: '联合国教科文组织世界遗产佛国寺' } },

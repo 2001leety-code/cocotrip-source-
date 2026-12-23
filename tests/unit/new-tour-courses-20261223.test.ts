@@ -72,9 +72,13 @@ describe.each(COURSES)('%s', (id, sku, key, startTime, driveMin) => {
     }
   });
 
-  it('대표 그림은 우리가 그린 그림이고 사진으로 치지 않는다', () => {
-    expect(isTourIllustration(tour.thumbnail)).toBe(true);
-    expect(isKoglType1Photo(tour.thumbnail)).toBe(false);
+  it('대표 사진은 관광공사 제1유형이거나 우리가 그린 그림이다', () => {
+    // 경주는 관광공사 제1유형 사진(운영자 2026-12-23), 나머지는 사진을 받을 때까지 그림. 섞이면 그림 안내가 사진에도 붙는다.
+    const drawn = id !== 'tour-gyeongju-busan';
+    for (const p of tour.images) {
+      expect(isTourIllustration(p), p).toBe(drawn);
+      expect(isKoglType1Photo(p), p).toBe(!drawn);
+    }
     expect(existsSync(resolve(process.cwd(), `public${tour.thumbnail}`))).toBe(true);
     expect(tour.stops!.some((s) => s.photo)).toBe(false); // 정류장에 그림·빌린 사진을 걸지 않는다
   });

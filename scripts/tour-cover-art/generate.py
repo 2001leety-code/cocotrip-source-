@@ -91,43 +91,6 @@ def seorak():
     for x,y,h in [(1420,752,170),(1500,748,215),(1580,742,180),(1110,770,110)]: b+=pine(x,y,h,'#2f5a48','#1f4437')
     return svg(d,b)
 
-# ── 2. 경주 ─────────────────────────────────────────
-def gyeongju():
-    d=grad('sky',[(0,'#3f4f7d'),(.42,'#b9788a'),(.68,'#f2a878'),(1,'#fbd6a0')])+grad('pond',[(0,'#f0b083'),(.35,'#a8707f'),(1,'#2f3d63')])+grad('m1',[(0,'#a9b568'),(1,'#5d7d4a')])+grad('m2',[(0,'#8aa25c'),(1,'#46683f')])+grad('stone',[(0,'#e8d8bd'),(1,'#a3907a')],1,0)+'<radialGradient id="lamp"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".95"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>'
-    r=random.Random(9)
-    b=rect(0,0,W,H,'url(#sky)')
-    for _ in range(46): b+=circ(r.uniform(0,W),r.uniform(0,230),r.uniform(1,2.6),'#fff3da',opacity=f'{r.uniform(.3,.9):.2f}')
-    b+=path('M330,159 A46,46 0 1 0 374,222 A40,40 0 0 1 330,159 Z','#fff1cf')
-    b+=poly(ridge(500,46,31,60,.6),'#7a5d7c',opacity='.7')+hill(545,26,33,'#5f5672')
-    # 왕릉
-    def mound(cx,base,w,h,f):
-        s=path(f'M{cx-w/2},{base} C{cx-w*.36},{base-h*.25} {cx-w*.26},{base-h} {cx},{base-h} C{cx+w*.26},{base-h} {cx+w*.36},{base-h*.25} {cx+w/2},{base} Z',f)
-        return s+path(f'M{cx+w*.02},{base-h*.985} C{cx+w*.26},{base-h*.98} {cx+w*.36},{base-h*.25} {cx+w/2},{base} L{cx+w*.2},{base} C{cx+w*.2},{base-h*.5} {cx+w*.12},{base-h*.85} {cx+w*.02},{base-h*.985} Z','#2f4a3a',opacity='.25')
-    b+=mound(1370,680,640,210,'url(#m2)')+mound(150,680,620,225,'url(#m2)')+mound(520,690,620,265,'url(#m1)')
-    b+=path(f'M-20,672 Q700,650 1620,668 L1620,760 L-20,760 Z','#6d7f48')
-    # 첨성대
-    cx,base=905,716
-    L=[(-74,0),(-72,-40),(-66,-90),(-56,-140),(-47,-190),(-43,-232)]
-    d0='M'+' L'.join(f'{cx+x},{base+y}' for x,y in L)+' L'+' L'.join(f'{cx-x},{base+y}' for x,y in reversed(L))+' Z'
-    b+=circ(cx,base-110,190,'url(#lamp)',opacity='.55')+path(d0,'url(#stone)')
-    for i in range(1,17):
-        y=-i*14; t=-y/232; hw=74-31*(t**.8); b+=path(f'M{cx-hw:.1f},{base+y} L{cx+hw:.1f},{base+y}',stroke='#7d6c5a',stroke_width='1.8',opacity='.6')
-        for k in range(5): xx=cx-hw+(k+.5*(i%2)+.5)*(2*hw/5.5); b+=path(f'M{xx:.1f},{base+y} l0,14',stroke='#7d6c5a',stroke_width='1.4',opacity='.4')
-    b+=rect(cx-15,base-134,30,30,'#3c3240')+rect(cx-92,base-4,184,16,'#b7a48a')+rect(cx-52,base-246,104,15,'#d9c8ab')+rect(cx-40,base-258,80,13,'#c7b496')
-    # 연못과 누각
-    b+=path('M-20,770 Q300,742 760,752 T1620,746 L1620,1000 L-20,1000 Z','url(#pond)')+path('M-20,770 Q300,742 760,752 T1620,746',stroke='#d8c7a4',stroke_width='10')
-    g=pavilion(1278,752,330,100,96,'#3a4152','#1d2333','#b04a35','#c5b08d')
-    b+=circ(1278,690,230,'url(#lamp)',opacity='.8')+g+rect(1160,664,236,74,'#ffdf94',opacity='.42')
-    b+=f'<g transform="translate(0,1508) scale(1,-1)" opacity=".42">{g}</g>'
-    b+=pavilion(330,764,210,66,66,'#3a4152','#1d2333','#b04a35','#c5b08d')+circ(330,730,130,'url(#lamp)',opacity='.6')
-    for i in range(44):
-        x=r.uniform(-40,W); y=775+r.random()**1.3*215; w=r.uniform(40,170); b+=rect(x,y,w,r.uniform(1.5,4),'#ffe2b0',rx=2,opacity=f'{r.uniform(.12,.42):.2f}')
-    # 앞쪽 소나무 가지
-    for x,y,s in [(40,330,1),(130,392,.8),(-10,420,.9),(215,345,.55)]:
-        for k in range(26): a=math.pi*k/25; b+=path(f'M{x},{y} l{math.cos(a)*92*s:.0f},{-math.sin(a)*46*s:.0f}',stroke='#263a35',stroke_width='5',stroke_linecap='round')
-    b+=path('M-20,470 Q60,430 120,395 T240,345',stroke='#3a2b2a',stroke_width='13',stroke_linecap='round')
-    return svg(d,b)
-
 # ── 3. 수원화성·민속촌 ─────────────────────────────────────────
 def suwon():
     d=grad('sky',[(0,'#9fc8d6'),(.6,'#eaf0df'),(1,'#fdf0d2')])+grad('wall',[(0,'#e3d3b6'),(1,'#b09a7c')])+grad('g1',[(0,'#b8c77a'),(1,'#7f9f58')])+grad('g2',[(0,'#93b065'),(1,'#5c8449')])+grad('thatch',[(0,'#e2bf78'),(1,'#b98943')])
@@ -211,5 +174,5 @@ def winter():
     for _ in range(150): b+=circ(r.uniform(0,W),r.uniform(0,H),r.uniform(1.8,5),'#fff',opacity=f'{r.uniform(.45,.95):.2f}')
     return svg(d,b)
 
-for n,f in [('seoraksan-sokcho',seorak),('gyeongju-from-busan',gyeongju),('suwon-folk-village',suwon),('winter-snow',winter)]:
+for n,f in [('seoraksan-sokcho',seorak),('suwon-folk-village',suwon),('winter-snow',winter)]:
     open(os.path.join(out,n+'.svg'),'w',encoding='utf8').write(f())
