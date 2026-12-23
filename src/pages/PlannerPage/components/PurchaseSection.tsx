@@ -154,7 +154,7 @@ export function PurchaseSection({
     const next = new URLSearchParams(prev);
     next.set('coupon', code);
     return next;
-  }, { replace: true });
+  }); // 뒤로 가기로 원래 구매 화면에 돌아올 수 있게 기록을 남긴다
   const scopeIsCurrent = () => {
     const latest = latestScope.current;
     return !!latest && latest.identity === previousScope && !latest.authLoading && latest.uid === uid && latest.code === couponParam
@@ -256,7 +256,7 @@ export function PurchaseSection({
       )}
 
       <h3 className="ec-h3 mt-5 customer-purchase-title">{p.fullPlanTitle}</h3>
-      <p className="ec-body-sm ec-measure mt-2 text-ec-ink-3">{p.fullPlanDesc}</p>
+      {!(user && aiCoupon) && <p className="ec-body-sm ec-measure mt-2 text-ec-ink-3">{p.fullPlanDesc}</p>}
 
       {/* Feature checklist */}
       <ul className="mt-4 grid gap-x-6 sm:grid-cols-2">
@@ -390,11 +390,18 @@ export function PurchaseSection({
               </div>
             )}
             {/* 2026-12-23: 차터를 예약한 손님은 돈을 내기 전에 무료 이용권이 있다는 것을 알아야 한다. */}
-            {couponParam === null && !revisionMode && (charterPass ? (
+            {couponParam === null && !revisionMode && !hasPendingIssuance && (charterPass ? (
               <div className="ec-panel-quiet space-y-2">
                 <p className="text-[14px] font-semibold text-ec-ink">{perkCopy.passReady}</p>
                 <button type="button" onClick={() => applyCharterPass(charterPass.code)} disabled={isGeneratingPlan}
                   className="ec-btn ec-btn-primary w-full">{perkCopy.passUse}</button>
+              </div>
+            ) : charterPerk.state === 'checking' ? (
+              <p role="status" className="ec-body-sm text-ec-ink-2">{perkCopy.checking}</p>
+            ) : charterPerk.state === 'failed' ? (
+              <div role="status">
+                <p className="ec-body-sm text-ec-ink-2">{perkCopy.failed} {perkCopy.planner}</p>
+                <button type="button" onClick={charterPerk.refresh} className="ec-btn ec-btn-quiet min-h-[44px] px-0">{perkCopy.retry}</button>
               </div>
             ) : (
               <p className="ec-body-sm text-ec-ink-2">
@@ -462,10 +469,12 @@ export function PurchaseSection({
             )}
 
             {/* AI 플랜은 디지털 상품(즉시 다운로드)이라 환불 불가 — 소비자 사전 고지. */}
+            {!aiCoupon && (
             <p className="ec-body-sm text-ec-notice">
               {(p as { aiPlanNoRefundNotice?: string }).aiPlanNoRefundNotice
                 || 'AI Plans are digital products delivered immediately and are non-refundable. Charter and tour bookings follow our standard refund policy.'}
             </p>
+            )}
           </>
         )}
 

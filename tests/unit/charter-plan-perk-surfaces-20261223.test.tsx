@@ -65,6 +65,13 @@ describe('이용권 확인(useCharterPlanPerk)', () => {
     await waitFor(() => expect(client.authFetch).toHaveBeenCalledTimes(2));
     expect(await screen.findByText('failed:')).toBeInTheDocument();
   });
+  it('찾아 둔 이용권은 다시 보는 중이나 실패 때도 남고, 상태로 구분된다', async () => {
+    client.authFetch.mockResolvedValueOnce(answer('u1')).mockRejectedValueOnce(new Error('offline'));
+    render(<Probe uid="u1" />);
+    fireEvent.click(await screen.findByText('ready:CHARTER-AIPLAN-A'));
+    expect(screen.getByText('checking:CHARTER-AIPLAN-A')).toBeInTheDocument();
+    expect(await screen.findByText('failed:CHARTER-AIPLAN-A')).toBeInTheDocument();
+  });
   it('계정이 바뀌면 앞 회원의 이용권을 바로 지운다', async () => {
     client.authFetch.mockResolvedValueOnce(answer('u1')).mockImplementationOnce(() => new Promise(() => {}));
     const view = render(<Probe uid="u1" />);

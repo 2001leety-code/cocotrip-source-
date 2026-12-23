@@ -184,6 +184,7 @@ export default function MyPage() {
   const wishlistState = useWishlist();
   // Deep-link 지원: ?tab=wishlist 등으로 특정 탭 직진입 (햄버거 메뉴와 sync).
   const [searchParams, setSearchParams] = useSearchParams();
+  const route = useLocation();
   const fixture = import.meta.env.DEV ? parseFixture(searchParams.get('__fixture')) : null;
   const fixtureCopy = FIXTURE_COPY[languageKey];
   const fixtureHasData = fixture === 'normal' || fixture === 'review-error';
@@ -200,18 +201,20 @@ export default function MyPage() {
     : wishlistState.items;
   const loading = fixture === 'loading' || (!fixture && loyaltyState.loading);
   const { coinsToUSD } = loyaltyState;
-  const initialTab = (() => {
+  // 탭은 주소(?tab=)가 정한다 — 이 화면이 열린 채로 메뉴나 안내의 링크를 눌러도 그 탭으로 간다(2026-12-23).
+  const tab: Tab = (() => {
     const q = searchParams.get('tab') as Tab | null;
     return q && VALID_TABS.includes(q) ? q : 'overview';
   })();
   // 2026-12-23: 내 차터 예약에 딸린 AI 플래너 무료 이용권을 쿠폰함에 넣는다(예약마다 한 번, 서버가 판단).
-  const charterPerk = useCharterPlanPerk(fixture ? '' : user?.uid || '');
+  // 쿠폰 탭에 들어올 때마다 다시 본다(다른 기기 결제·늦은 입금 확인·방금 한 취소). 탭을 떠나는 것은 새 확인이 아니다.
+  const [couponVisit, setCouponVisit] = useState(tab === 'coupons' ? route.key : '');
+  if (tab === 'coupons' && couponVisit !== route.key) setCouponVisit(route.key);
+  const charterPerk = useCharterPlanPerk(fixture ? '' : user?.uid || '', couponVisit);
+  const charterPassUsable = (code: string) => charterPerk.state === 'ready' && charterPerk.passes.some((pass) => pass.code === code);
   const charterPerkCopy = charterPlanPerkCopy(languageKey);
-  const [tab, setTabState] = useState<Tab>(initialTab);
   // 탭 변경 시 URL ?tab= 동기화 (브라우저 뒤로가기/공유 가능)
   const setTab = (next: Tab) => {
-    setTabState(next);
-    if (next === 'coupons') charterPerk.refresh(); // 다른 기기 결제·늦은 입금 확인·방금 한 취소까지 다시 본다
     const sp = new URLSearchParams(searchParams);
     if (next === 'overview') sp.delete('tab'); else sp.set('tab', next);
     setSearchParams(sp, { replace: true });
@@ -379,7 +382,7 @@ export default function MyPage() {
     document.getElementById(`mypage-tab-${nextTab.id}`)?.focus();
   };
 
-  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
+  const cream = customerThemeClass(route.pathname) === 'ec-cream';
   const homeLink = (
     <Link to="/" className="mypage-editorial-back">
       <ArrowLeft size={16} /> {mp.home || 'Home'}
@@ -786,9 +789,9 @@ export default function MyPage() {
                 {c.isUsed && <span className="mypage-editorial-coupon-used">{mp.walletUsed || 'Used'}</span>}
                 {/* AI 무료쿠폰(ai-plan)은 쿠폰함 경유로 사용 (2026-06-28): "사용하기" →
                     /planner?coupon=CODE. PurchaseSection 이 URL 코드를 검증 후 0원 적용. */}
-                {/* 차터 이용권은 예약이 살아 있는지 확인하는 동안 누를 수 없다(환불 처리 중인 예약일 수 있다). */}
+                {/* 차터 이용권은 예약이 살아 있다고 방금 확인된 것만 누를 수 있다(확인 중·실패면 환불 처리 중인 예약일 수 있다). */}
                 {c.productScope === 'ai-plan' && !c.isUsed && c.expiresAt > couponClock
-                  && !(c.source === 'charter-booking' && charterPerk.state === 'checking') && (
+                  && (c.source !== 'charter-booking' || charterPassUsable(c.code)) && (
                   <Link
                     to={`/planner?coupon=${encodeURIComponent(c.code)}`}
                     onClick={(e) => {

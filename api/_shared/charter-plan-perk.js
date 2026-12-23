@@ -155,15 +155,14 @@ async function syncIssuedPerks(db, uid, nowMs) {
  * @returns {Promise<{issued: number, revoked: number, passes: Array<{code: string, maxDays: number, expiresAt: number}>}>} passes = 지금 쓸 수 있는 이용권
  */
 export async function syncCharterPlanPerks(db, member, nowMs = Date.now()) {
-  // 목록 맞추기가 실패해도 새 이용권은 넣는다(취소·환불의 진짜 차단은 쓸 때 paymentGate).
-  const revoked = await syncIssuedPerks(db, member.uid, nowMs).catch((e) => {
-    console.warn('[charter-plan-perk] issued-pass check failed:', e && e.message);
-    return 0;
-  });
+  // 목록 맞추기가 실패해도 새 이용권은 넣되, 확인 못 한 이용권을 쓸 수 있다고 답하지 않는다(아래에서 다시 던진다).
+  let statusError = null;
+  const revoked = await syncIssuedPerks(db, member.uid, nowMs).catch((e) => { statusError = e; return 0; });
   let issued = 0;
   for (const [id, data] of await loadMemberBookings(db, member)) {
     if (isPerkEligibleBooking(id, data) && await issueForBooking(db, member.uid, id, nowMs)) issued += 1;
   }
+  if (statusError) throw statusError;
   const passes = (await issuedPerks(db, member.uid)).map((d) => d.data() || {})
     .filter((c) => c.isUsed === false && c.isRevoked !== true && c.expiresAt > nowMs)
     .map(({ code, maxDays, expiresAt }) => ({ code, maxDays, expiresAt }));

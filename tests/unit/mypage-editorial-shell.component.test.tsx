@@ -3,7 +3,7 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Coupon } from '../../src/hooks/useLoyalty';
 import { translations } from '../../src/i18n';
@@ -207,6 +207,31 @@ describe('/mypage editorial shell', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Coupons (0)' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Check again' }));
     await waitFor(() => expect(testState.authFetch).toHaveBeenCalledTimes(4));
+  });
+
+  it('follows a coupons link pressed while the page is open, and checks again', async () => {
+    testState.authFetch.mockResolvedValue({ ok: true, json: async () => ({ ok: true, uid: 'editorial-owner', passes: [] }) });
+    render(<MemoryRouter initialEntries={['/mypage']}><Link to="/mypage?tab=coupons">menu coupons</Link><MyPage /></MemoryRouter>);
+    fireEvent.click(screen.getByText('menu coupons'));
+    expect(screen.getByRole('tab', { name: 'Coupons (0)' })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(testState.authFetch).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByText('menu coupons'));
+    await waitFor(() => expect(testState.authFetch).toHaveBeenCalledTimes(3));
+  });
+
+  it('lets a charter pass be used only when the check just confirmed it', async () => {
+    testState.coupons = [{
+      id: 'charter', code: 'CHARTER-A', source: 'charter-booking', productScope: 'ai-plan', maxDays: 5, label: 'Charter booking free AI plan', type: 'free', value: 100,
+      currency: 'USD', minOrderUSD: 0, isUsed: false, createdAt: 0, expiresAt: Date.UTC(2099, 0, 1),
+    } as Coupon];
+    testState.authFetch.mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ ok: true, json: async () => ({ ok: true, uid: 'editorial-owner', passes: [{ code: 'CHARTER-A', maxDays: 5, expiresAt: Date.now() + 86_400_000 }] }) });
+    const { container } = renderPage('/mypage?tab=coupons');
+    const useLink = () => container.querySelector('a[href="/planner?coupon=CHARTER-A"]');
+    const retry = await screen.findByRole('button', { name: 'Check again' });
+    expect(useLink()).toBeNull();
+    fireEvent.click(retry);
+    await waitFor(() => expect(useLink()).not.toBeNull());
   });
 
   it('announces the loyalty fetch as a named loading region', () => {
