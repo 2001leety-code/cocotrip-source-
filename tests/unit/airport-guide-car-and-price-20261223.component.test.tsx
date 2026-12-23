@@ -92,40 +92,31 @@ describe('airport guide: amount and minutes of the real leg only', () => {
       expect(readFileSync(file, 'utf8'), file).not.toMatch(/(?:price_krw: |₩|FARE_KRW = )9,?500/);
     }
   });
-  it('zones: known pairs only, held prices never', () => {
-    expect(airportPriceZone({ airport: 'ICN', lodging: 'Lotte Hotel Seoul' })).toBeNull();
-    expect(isIncheonToSeoul({ airport: 'ICN', lodging: 'Lotte Hotel Seoul' })).toBe(true);
-    expect(isIncheonToSeoul({ airport: 'ICN', lodging: 'Grand Hotel' })).toBe(false);
-    expect(isIncheonToSeoul({ airport: 'GMP', lodging: '서울 명동' })).toBe(false);
-    expect(airportPriceZone({ airport: 'ICN_T2', lodging: 'Haeundae, Busan' })).toBe('busan');
-    expect(airportPriceZone({ airport: 'ICN', lodging: '춘천 명동길' })).toBe('chuncheon');
-    expect(airportPriceZone({ airport: 'ICN', lodging: '전주시 명동길 3' })).toBeNull();
-    expect(airportPriceZone({ airport: 'ICN', lodging: '서울 송파구 잠실역' })).toBe('seoul-gangnam');
-    // Without "Seoul" or one of its districts in the text there is no Seoul price: other cities have a 명동 or 강남 too.
-    for (const lodging of ['광명시 광명동', '광명동', '명동길 3', 'Gwangmyeong-dong', '광명시 명동 호텔', 'Myeongdong-gil 14', '강남로 12', '光明洞', '원주시 명동', '원주 명동 모텔', '목포 용산', 'Wonju Myeongdong', 'DoubleTree by Hilton Seoul Pangyo', '부산 서울호텔', 'Suwon Seoul Hotel']) {
-      expect(airportPriceZone({ airport: 'ICN', lodging }), lodging).toBeNull();
+  it('zones: a Seoul or Busan district by its full name, or one of our area names alone; nothing else is guessed', () => {
+    const zone = (lodging: string, airport = 'ICN') => airportPriceZone({ airport, lodging });
+    for (const lodging of ['서울 종로구 세종대로 175', '서울특별시 중구 명동길 14', '175 Sejong-daero, Jongno-gu, Seoul', 'L7 Myeongdong, 137 Toegye-ro, Jung-gu, Seoul',
+      '종로구 평창문화로', '钟路区 平昌洞 123', '首尔 龙山区 梨泰院路', 'ソウル 龍山区', 'myeongdong', 'Myeongdong', 'Myeongdong, Seoul', 'Seoul Hongdae', '서울 명동', '명동', '首尔明洞', 'ソウル 明洞', 'jongno']) {
+      expect(zone(lodging), lodging).toBe('seoul-central');
+      expect(isIncheonToSeoul({ airport: 'ICN', lodging }), lodging).toBe(true);
+    }
+    for (const lodging of ['gangnam', '서울 강남구 강남역', '강남구 테헤란로 152', '서울 송파구 잠실역', '首尔 江南区', 'Songpa-gu, Seoul']) expect(zone(lodging), lodging).toBe('seoul-gangnam');
+    // In Seoul, but the table has no row: train and bus, no charter amount.
+    for (const lodging of ['서울 마포구 양화로 45', 'Lotte Hotel, 30 Eulji-ro, Jung-gu, Seoul', '영등포구 여의대로']) {
+      expect(zone(lodging), lodging).toBeNull();
+      expect(isIncheonToSeoul({ airport: 'ICN', lodging }), lodging).toBe(true);
+    }
+    for (const lodging of ['광명시 광명동', '원주시 명동', '原州 明洞', '전주시 명동길 3', '명동길 3', 'Gwangmyeong-dong', 'Wonju Myeongdong', '光明洞', '목포 용산',
+      '首尔板桥希尔顿逸林酒店（城南市）', '首尔板桥希尔顿逸林酒店', 'DoubleTree by Hilton Seoul Pangyo', '부산 서울호텔', '부산 중구 서울호텔', 'Suwon Seoul Hotel', '인천 중구 운서동',
+      '평창문화로 123', '平昌洞 123', '경기도 오산시 부산동', '부산 해운대구', '강릉시 교동', 'Grand Hotel', '부산 명동', '']) {
+      expect(zone(lodging), lodging).toBeNull();
       expect(isIncheonToSeoul({ airport: 'ICN', lodging }), lodging).toBe(false);
     }
-    for (const lodging of ['명동', 'L7 Myeongdong', '原州 明洞', '홍대입구역']) expect(airportPriceZone({ airport: 'ICN', lodging }), lodging).toBeNull();
-    for (const lodging of ['서울 명동', '롯데호텔 명동, 서울', 'L7 Myeongdong, Jung-gu, Seoul', '首尔 明洞', 'ソウル 明洞ホテル', 'myeongdong', 'Myeongdong ', 'jongno', '종로구 평창문화로', '钟路区 平昌洞 123', '서울 종로구 평창동']) expect(airportPriceZone({ airport: 'ICN', lodging }), lodging).toBe('seoul-central');
-    expect(airportPriceZone({ airport: 'PUS', lodging: 'haeundae' })).toBe('busan-metro');
-    expect(isIncheonToSeoul({ airport: 'ICN', lodging: 'gangnam' })).toBe(true);
-    expect(airportPriceZone({ airport: 'ICN', lodging: '강남구 테헤란로 152' })).toBe('seoul-gangnam');
-    expect(airportPriceZone({ airport: 'ICN', lodging: '종로구 평창동 123' })).toBe('seoul-central');
-    expect(isIncheonToSeoul({ airport: 'ICN', lodging: 'Sejong Hotel, 145 Toegye-ro, Jung-gu, Seoul' })).toBe(true);
-    // Names that only look like another city: 세종대로 (Seoul), 해운대구 and 송도 beach (Busan).
-    expect(airportPriceZone({ airport: 'ICN', lodging: '서울 종로구 세종대로 175' })).toBe('seoul-central');
-    expect(airportPriceZone({ airport: 'ICN', lodging: '175 Sejong-daero, Jongno-gu, Seoul' })).toBe('seoul-central');
-    expect(airportPriceZone({ airport: 'PUS', lodging: '부산 해운대구 우동' })).toBe('busan-metro');
-    expect(airportPriceZone({ airport: 'PUS', lodging: '부산 서구 송도해변로' })).toBe('busan-metro');
-    expect(airportPriceZone({ airport: 'PUS', lodging: '대구 중구 동성로' })).toBeNull();
-    for (const airport of ['ICN', 'GMP', 'PUS', 'CJU', 'TAE', '']) {
-      for (const lodging of ['명동', '강남', '부산', '제주시', '속초', '수원', 'Itaewon']) {
-        const zone = airportPriceZone({ airport, lodging });
-        if (zone === null) continue;
-        expect(ATP[zone]?.priceKRW, `${airport} ${lodging}`).toBeGreaterThan(0);
-        expect(HELD_PRICES).not.toContain(zone);
-      }
+    for (const lodging of ['부산 해운대구 우동', '부산광역시 서구 송도해변로', 'haeundae', '부산 해운대', 'Haeundae, Busan', '30 Haeundae-ro, Haeundae-gu, Busan', '釜山 海云台区']) expect(zone(lodging, 'PUS'), lodging).toBe('busan-metro');
+    for (const lodging of ['경기도 오산시 부산동', '대구 중구 동성로', '경주시 보문로', '서울 중구', '서울 해운대']) expect(zone(lodging, 'PUS'), lodging).toBeNull();
+    for (const airport of ['GMP', 'CJU', 'TAE', '']) for (const lodging of ['명동', '제주시', '부산']) expect(zone(lodging, airport)).toBeNull();
+    for (const key of ['seoul-central', 'seoul-gangnam', 'busan-metro']) {
+      expect(ATP[key]?.priceKRW).toBeGreaterThan(0);
+      expect(HELD_PRICES).not.toContain(key);
     }
   });
 });
