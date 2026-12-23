@@ -12,6 +12,7 @@ import { HOME_V3 } from '@/lib/homeV3Flag';
 const CUSTOMER_NIGHT_PREFIXES = [
   '/region',
   '/map',
+  '/food-map',
   '/assistant',
   '/charter',
   '/planner',
