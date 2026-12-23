@@ -66,6 +66,8 @@ describe('Owner Controller Android 브랜드·빌드 소스', () => {
     const manifest = read('android-owner/app/src/main/AndroidManifest.xml');
     expect(manifest).toMatch(/android:name="\.OwnerMessagingService"\s+android:exported="false"/);
     expect(manifest).toMatch(/firebase_messaging_installation_id_enabled"\s+android:value="true"/);
+    expect(manifest).toMatch(/firebase_messaging_auto_init_enabled"\s+android:value="false"/);
+    expect(manifest).toMatch(/android:name="\.OwnerAlertSettingsReceiver"\s+android:exported="false"/);
     const gradle = read('android-owner/app/build.gradle');
     expect(gradle).toContain("implementation 'com.google.firebase:firebase-messaging:25.1.3'");
     expect(gradle).not.toContain('google-services');

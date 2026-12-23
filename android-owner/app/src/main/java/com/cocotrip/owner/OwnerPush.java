@@ -9,7 +9,9 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
+import com.google.android.gms.tasks.Task;
 import com.google.firebase.FirebaseApp;
+import com.google.firebase.messaging.FirebaseMessaging;
 
 /**
  * Alerts that this app receives and shows itself, so Android files them under CocoTrip Control.
@@ -50,15 +52,34 @@ final class OwnerPush {
     return id != null && id.equals(store(context).getString("linked", null));
   }
 
+  /** The owner can switch off the whole app or only this kind of alert in the phone settings. */
   static boolean alertsAllowed(Context context) {
-    return Build.VERSION.SDK_INT < Build.VERSION_CODES.N
-        || context.getSystemService(NotificationManager.class).areNotificationsEnabled();
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return true;
+    NotificationManager manager = context.getSystemService(NotificationManager.class);
+    if (!manager.areNotificationsEnabled()) return false;
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true;
+    NotificationChannel channel = manager.getNotificationChannel(CHANNEL_ID);
+    return channel == null || channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
+  }
+
+  /**
+   * Registered with Google only while an alert can really show here. Otherwise Google refuses the next alert, and the
+   * server sends it through Chrome at once instead of believing that this phone showed it.
+   * Null when there is nothing to wait for.
+   */
+  static Task<Void> sync(Context context) {
+    if (!configured(context)) return null;
+    if (alertsAllowed(context)) return FirebaseMessaging.getInstance().register(); // OwnerMessagingService.onRegistered gets the ID.
+    if (installation(context) == null) return null;
+    store(context).edit().remove("linked").apply(); // The link page opens again and says what is switched off.
+    return FirebaseMessaging.getInstance().unregister();
   }
 
   /** Same site and login as the app. The ID is in the fragment, which a browser does not send to any server. */
   static Uri linkPage(Context context) {
+    String id = installation(context);
     return Uri.parse(LINK_URL).buildUpon()
-        .encodedFragment("app=" + Uri.encode(installation(context)) + "&alerts=" + (alertsAllowed(context) ? "on" : "off"))
+        .encodedFragment((id == null ? "" : "app=" + Uri.encode(id) + "&") + "alerts=" + (alertsAllowed(context) ? "on" : "off"))
         .build();
   }
 

@@ -831,6 +831,19 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     f.auth.getUser.mockResolvedValue(userRecord()); f.records.delete(`push_subscriptions/${SUB_ID}`);
     expect((await f.run()).code).toBe('OWNER_DEVICE_REQUIRED'); expect(f.scans()).toEqual([]); expect(f.writes).toEqual([]);
   });
+  it('keeps going under the same binding without a Chrome registration while the app itself receives alerts', async () => {
+    const f = fixture(); await f.run();
+    f.records.delete(`push_subscriptions/${SUB_ID}`); f.seed('charter_inquiries', 'while-gone'); f.setNow(EPOCH + 60_000);
+    const native = { version: 1, uid: UID, installationId: 'dA1b2C3d4E5f6G7h8I9j0K', status: 'on', tested: true, testedAtMs: 1, updatedAtMs: 1 };
+    f.records.set(`${OWNER_CONTROL_COLLECTION}/native-v1`, native);
+    const binding = f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`).deviceHash;
+    expect(await f.run()).toMatchObject({ ok: true, code: 'CHECKED', accepted: 1 });
+    expect(f.send).toHaveBeenCalledTimes(1);
+    expect((f.send.mock.calls[0] as unknown[])[0]).toBeNull();
+    expect(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`).deviceHash).toBe(binding);
+    f.records.set(`${OWNER_CONTROL_COLLECTION}/native-v1`, { ...native, status: 'off' });
+    expect((await f.run()).code).toBe('OWNER_DEVICE_REQUIRED');
+  });
 });
 
 describe('changing the phone (handover through the sweep)', () => {

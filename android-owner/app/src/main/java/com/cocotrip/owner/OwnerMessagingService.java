@@ -1,8 +1,11 @@
 package com.cocotrip.owner;
 
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 /** Private service: only Google Play services deliver to it, and only messages from our own project. */
 public final class OwnerMessagingService extends FirebaseMessagingService {
@@ -13,16 +16,25 @@ public final class OwnerMessagingService extends FirebaseMessagingService {
 
   @Override
   public void onMessageReceived(RemoteMessage message) {
-    receive(message.getData());
+    Task<Void> stopping = receive(message.getData());
+    if (stopping == null) return;
+    try {
+      Tasks.await(stopping, 5, TimeUnit.SECONDS); // Android may end the app as soon as this method returns.
+    } catch (Exception ignored) {
+      // Offline or slow: the next message or app start tries again.
+    }
   }
 
-  void receive(Map<String, String> data) {
+  /** Not null while this phone is telling Google to stop, because the owner switched these alerts off. */
+  Task<Void> receive(Map<String, String> data) {
     String title = data.get("title");
     String body = data.get("body");
     String tag = data.get("tag");
-    if (title == null || title.isEmpty() || body == null || body.isEmpty() || tag == null || tag.isEmpty()) return;
+    if (title == null || title.isEmpty() || body == null || body.isEmpty() || tag == null || tag.isEmpty()) return null;
+    if (!OwnerPush.alertsAllowed(this)) return OwnerPush.sync(this);
     if ("1".equals(data.get("linked"))) OwnerPush.markLinked(this);
     OwnerPush.show(this, title, body, tag);
+    return null;
   }
 
   /** The provider dropped waiting messages (phone offline for very long). Say so instead of losing them silently. */

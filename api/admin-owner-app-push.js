@@ -1,13 +1,14 @@
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './_shared/cors.js';
 import { readOwnerNotificationConfig, ownerHash } from './_shared/owner-notification-policy.js';
-import { isOwnerInstallationId, ownerNativeRef, sendNativeOwnerPush, validOwnerNativeRecord } from './_shared/owner-native-push.js';
+import { isOwnerInstallationId, ownerAlertsDelivering, ownerNativeRef, sendNativeOwnerPush, validOwnerNativeRecord } from './_shared/owner-native-push.js';
 
 /**
  * Links CocoTrip Control to owner alerts in two presses by the signed-in owner on the phone:
  *   register: remember this installation and send it one test alert. Real alerts still go the web push way.
- *   confirm:  the owner saw the test alert under the app's own name, so real alerts go to the app from now on.
- *   off:      back to web push. The installation is kept so that `confirm` can turn it on again.
+ *   confirm:  the owner saw the test alert on this same phone, so real alerts go to its app from now on.
+ *   off:      back to web push. The installation is kept, and `resume` turns on again only what was confirmed before.
+ * Nothing is turned on while the sweep is not sending: a working test would hide that no real alert goes out.
  */
 const METHODS = 'POST, OPTIONS';
 const HEADERS = 'Authorization, Content-Type';
@@ -28,7 +29,8 @@ function json(req, res, status, body) {
   return res.end(JSON.stringify(body));
 }
 
-const FIELDS = { status: [], register: ['installationId'], confirm: ['revision'], off: ['revision'] };
+/** `status` says '' when the page was not opened by the app. */
+const FIELDS = { status: ['installationId'], register: ['installationId'], confirm: ['revision', 'installationId'], resume: ['revision'], off: ['revision'] };
 export function parseOwnerAppPushBody(req) {
   const type = String(req.headers?.['content-type'] || req.headers?.['Content-Type'] || '');
   if (!/^application\/json(?:\s*;|$)/i.test(type)) return null;
@@ -39,25 +41,28 @@ export function parseOwnerAppPushBody(req) {
     if (!input || typeof input !== 'object' || Array.isArray(input) || !Object.hasOwn(FIELDS, input.action)) return null;
     const allowed = ['action', ...FIELDS[input.action]];
     if (Object.keys(input).length !== allowed.length || !allowed.every((key) => Object.hasOwn(input, key))) return null;
-    if (allowed.includes('installationId') && !isOwnerInstallationId(input.installationId)) return null;
+    if (allowed.includes('installationId') && !isOwnerInstallationId(input.installationId)
+      && !(input.action === 'status' && input.installationId === '')) return null;
     if (allowed.includes('revision') && !(Number.isSafeInteger(input.revision) && input.revision > 0)) return null;
     return input;
   } catch { return null; }
 }
 
-/** The installation ID itself is never returned: the page only needs the state and which version of it was seen. */
-function view(row, config, extra = {}) {
+/** The installation ID itself is never returned: only whether the record is about the phone that asks. */
+function view(row, config, installationId, extra = {}) {
   const valid = validOwnerNativeRecord(row, config);
-  return { ok: true, data: { state: valid ? row.status : 'none', revision: valid ? row.updatedAtMs : 0, tested: valid && row.tested === true, ...extra } };
+  return { ok: true, data: { state: valid ? row.status : 'none', revision: valid ? row.updatedAtMs : 0, tested: valid && row.tested === true,
+    ...(valid && installationId ? { phone: row.installationId === installationId ? 'this' : 'other' } : {}), ...extra } };
 }
 
-export async function ownerAppPushTask({ db, config, input, now = Date.now, send = sendNativeOwnerPush }) {
+export async function ownerAppPushTask({ db, auth, config, input, now = Date.now, send = sendNativeOwnerPush }) {
+  const delivering = () => ownerAlertsDelivering({ db, auth }, config, now());
   const ref = ownerNativeRef(db);
   const read = async (tx) => { const snap = await tx.get(ref); return snap.exists ? snap.data() : null; };
   const [title, testBody, doneBody] = COPY[config.language];
   if (input.action === 'status') {
     const snap = await ref.get();
-    return view(snap.exists ? snap.data() : null, config);
+    return view(snap.exists ? snap.data() : null, config, input.installationId, { delivering: await delivering() });
   }
   if (input.action === 'register') {
     const claim = await db.runTransaction(async (tx) => {
@@ -68,12 +73,12 @@ export async function ownerAppPushTask({ db, config, input, now = Date.now, send
       // A working phone keeps working while it is tested again; another phone starts from its own test.
       const keepOn = valid && prior.status === 'on' && prior.installationId === input.installationId;
       const row = { version: 1, uid: config.uid, installationId: input.installationId, status: keepOn ? 'on' : 'testing',
-        tested: keepOn, testedAtMs: now(), updatedAtMs: at };
+        tested: keepOn, confirmed: keepOn, testedAtMs: now(), updatedAtMs: at };
       tx.set(ref, row);
-      return { row };
+      return { row, keepOn };
     });
-    if (claim.limited) return view(claim.row, config, { test: 'RATE_LIMITED' });
-    const sent = await send(input.installationId, { title, body: testBody,
+    if (claim.limited) return view(claim.row, config, input.installationId, { test: 'RATE_LIMITED' });
+    const sent = await send(input.installationId, { title, body: claim.keepOn ? doneBody : testBody, ...(claim.keepOn ? { linked: true } : {}),
       tag: `owner-link-${ownerHash('owner-app-link', claim.row.updatedAtMs)}` }, { ttlSeconds: 300 });
     const row = await db.runTransaction(async (tx) => {
       const latest = await read(tx);
@@ -82,15 +87,19 @@ export async function ownerAppPushTask({ db, config, input, now = Date.now, send
       tx.set(ref, next);
       return next;
     });
-    return view(row, config, { test: sent.outcome === 'accepted' ? 'SENT' : sent.outcome === 'unknown' ? 'MAYBE_SENT' : sent.code });
+    return view(row, config, input.installationId, { test: sent.outcome === 'accepted' ? 'SENT' : sent.outcome === 'unknown' ? 'MAYBE_SENT' : sent.code });
   }
+  if (input.action !== 'off' && !await delivering()) return { ok: false, code: 'DELIVERY_STOPPED' };
   const changed = await db.runTransaction(async (tx) => {
     const row = await read(tx);
     if (!validOwnerNativeRecord(row, config) || row.updatedAtMs !== input.revision) return { row, stale: true };
-    const target = input.action === 'confirm' ? 'on' : 'off';
+    // Another phone may have started its own test meanwhile: what was seen here says nothing about that one.
+    if (input.action === 'confirm' && row.installationId !== input.installationId) return { row, stale: true };
+    const target = input.action === 'off' ? 'off' : 'on';
     if (row.status === target) return { row, same: true };
-    if (target === 'on' && !(row.tested === true && ['testing', 'off'].includes(row.status))) return { row, stale: true };
-    const next = { ...row, status: target, updatedAtMs: Math.max(now(), row.updatedAtMs + 1) };
+    if (input.action === 'confirm' && !(row.status === 'testing' && row.tested === true)) return { row, stale: true };
+    if (input.action === 'resume' && !(row.status === 'off' && row.confirmed === true)) return { row, stale: true };
+    const next = { ...row, status: target, confirmed: row.confirmed === true || input.action === 'confirm', updatedAtMs: Math.max(now(), row.updatedAtMs + 1) };
     tx.set(ref, next);
     return { row: next };
   });
@@ -99,15 +108,16 @@ export async function ownerAppPushTask({ db, config, input, now = Date.now, send
   if (changed.row.status === 'on' && !changed.same) {
     await send(changed.row.installationId, { title, body: doneBody, tag: 'owner-link-done', linked: true }, { ttlSeconds: 300 });
   }
-  return view(changed.row, config);
+  return view(changed.row, config, input.installationId);
 }
 
-async function defaultLoadDb() {
-  const { initAdminDb } = await import('./_shared/firebase-admin.js');
-  return initAdminDb('admin-owner-app-push');
+async function defaultLoadServices() {
+  const [{ initAdminDb }, { getAuth }] = await Promise.all([import('./_shared/firebase-admin.js'), import('firebase-admin/auth')]);
+  const db = initAdminDb('admin-owner-app-push');
+  return db ? { db, auth: getAuth() } : null;
 }
 
-export function createAdminOwnerAppPushHandler({ authenticate = verifyAdminToken, loadDb = defaultLoadDb, env = process.env, now = Date.now, send } = {}) {
+export function createAdminOwnerAppPushHandler({ authenticate = verifyAdminToken, loadServices = defaultLoadServices, env = process.env, now = Date.now, send } = {}) {
   return async (req, res) => {
     const origin = req.headers?.origin || req.headers?.Origin || '';
     if (origin && !isAdminCorsOriginAllowed(origin)) return json(req, res, 403, { ok: false, code: 'ORIGIN_NOT_ALLOWED' });
@@ -123,9 +133,9 @@ export function createAdminOwnerAppPushHandler({ authenticate = verifyAdminToken
       const ownerConfig = readOwnerNotificationConfig(env);
       if (!ownerConfig.enabled) return json(req, res, 503, { ok: false, code: ownerConfig.code });
       if (auth.uid !== ownerConfig.uid) return json(req, res, 403, { ok: false, code: 'OWNER_MISMATCH' });
-      const db = await loadDb();
-      if (!db) return json(req, res, 503, { ok: false, code: 'OWNER_APP_PUSH_UNAVAILABLE' });
-      const result = await ownerAppPushTask({ db, config: ownerConfig, input, now, send });
+      const services = await loadServices();
+      if (!services?.db || !services.auth) return json(req, res, 503, { ok: false, code: 'OWNER_APP_PUSH_UNAVAILABLE' });
+      const result = await ownerAppPushTask({ ...services, config: ownerConfig, input, now, send });
       return json(req, res, result.ok ? 200 : 409, result);
     } catch { return json(req, res, 503, { ok: false, code: 'OWNER_APP_PUSH_UNAVAILABLE' }); }
   };

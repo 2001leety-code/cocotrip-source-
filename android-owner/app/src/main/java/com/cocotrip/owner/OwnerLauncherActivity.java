@@ -7,9 +7,11 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import com.google.firebase.messaging.FirebaseMessaging;
 
-/** Opens the operations center. Until this phone is linked to the owner alerts, an icon tap opens the link page instead. */
+/**
+ * Opens the operations center. Until this phone is linked to the owner alerts, or while its alerts are switched off,
+ * an icon tap opens the link page instead.
+ */
 public final class OwnerLauncherActivity
     extends com.google.androidbrowserhelper.trusted.LauncherActivity {
   static final long REGISTRATION_WAIT_MS = 5000;
@@ -18,13 +20,14 @@ public final class OwnerLauncherActivity
   private long waitUntil;
 
   private boolean linking() {
-    return getIntent().getData() == null && OwnerPush.configured(this) && !OwnerPush.linked(this);
+    return getIntent().getData() == null && OwnerPush.configured(this)
+        && !(OwnerPush.linked(this) && OwnerPush.alertsAllowed(this));
   }
 
   @Override
   protected boolean shouldLaunchImmediately() {
+    OwnerPush.sync(this);
     if (!linking()) return true;
-    FirebaseMessaging.getInstance().register(); // The ID arrives in OwnerMessagingService.onRegistered.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
       requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, PERMISSION_REQUEST);
@@ -37,7 +40,9 @@ public final class OwnerLauncherActivity
   @Override
   public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
     super.onRequestPermissionsResult(requestCode, permissions, results);
-    if (requestCode == PERMISSION_REQUEST) waitForInstallation(); // Either answer opens the app.
+    if (requestCode != PERMISSION_REQUEST) return;
+    OwnerPush.sync(this);
+    waitForInstallation(); // Either answer opens the app.
   }
 
   private void waitForInstallation() {
@@ -48,7 +53,7 @@ public final class OwnerLauncherActivity
 
   private void openWhenRegistered() {
     if (isFinishing() || isDestroyed()) return;
-    if (OwnerPush.installation(this) == null && SystemClock.uptimeMillis() < waitUntil) {
+    if (OwnerPush.alertsAllowed(this) && OwnerPush.installation(this) == null && SystemClock.uptimeMillis() < waitUntil) {
       handler.postDelayed(this::openWhenRegistered, 100);
       return;
     }
@@ -57,7 +62,8 @@ public final class OwnerLauncherActivity
 
   @Override
   protected Uri getLaunchingUrl() {
-    return linking() && OwnerPush.installation(this) != null ? OwnerPush.linkPage(this) : super.getLaunchingUrl();
+    return linking() && (OwnerPush.installation(this) != null || !OwnerPush.alertsAllowed(this))
+        ? OwnerPush.linkPage(this) : super.getLaunchingUrl();
   }
 
   @Override

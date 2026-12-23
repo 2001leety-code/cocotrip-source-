@@ -88,6 +88,7 @@ function validStoredEvent(row, id, config, device) {
 /** Each event targets exactly one pinned subscription fingerprint. */
 export async function deliverOwnerEvent(services, config, device, id, {
   now = Date.now, send = sendSingleOwnerPush, token = randomUUID(), timeoutMs = 6500, collection = OWNER_EVENT_COLLECTION,
+  readDevice = readSelectedOwnerDevice,
 } = {}) {
   if (isPreviewSuppressed('push')) return { ...pushSuppressedReceipt(), code: 'PREVIEW_SUPPRESSED' };
   const { db } = services;
@@ -122,7 +123,7 @@ export async function deliverOwnerEvent(services, config, device, id, {
   let timer;
   try {
     // Fresh account and subscription check immediately before sending, not just at sweep startup.
-    const fresh = await readSelectedOwnerDevice(services, config);
+    const fresh = await readDevice(services, config);
     if (!fresh || fresh.deviceHash !== device.deviceHash || now() >= claimed.leaseUntilMs) outcome = 'rejected';
     else {
       const sent = await Promise.race([

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
-  OWNER_DELIVERY_TIMEOUT_MS, OWNER_NATIVE_CONTROL, OWNER_NATIVE_DOC, isOwnerInstallationId, ownerPushSender, sendNativeOwnerPush,
+  OWNER_DELIVERY_TIMEOUT_MS, OWNER_NATIVE_CONTROL, OWNER_NATIVE_DOC, isOwnerInstallationId, ownerPushSender, readOwnerDevice, sendNativeOwnerPush,
 } from '../../api/_shared/owner-native-push.js';
 import { OWNER_LEASE_MS, deliverOwnerEvent, newOwnerEvent, ownerEventId } from '../../api/_shared/owner-notification-delivery.js';
 import { ownerHash, ownerPayload, validateOwnerSubscription } from '../../api/_shared/owner-notification-policy.js';
@@ -19,6 +19,13 @@ const config = { enabled: true, uid: UID, subscriptionId: SUB_ID, adminEmail: 'f
   scope: ownerHash('owner-notifications-v1', UID, SUB_ID, 'ko', 7) };
 const NATIVE = `${OWNER_NATIVE_CONTROL}/${OWNER_NATIVE_DOC}`;
 const record = (extra = {}) => ({ version: 1, uid: UID, installationId: ID, status: 'on', tested: true, testedAtMs: NOW - 1000, updatedAtMs: NOW - 900, ...extra });
+const sub = { uid: UID, endpoint: ENDPOINT, keys: { p256dh: bytes(65), auth: bytes(16) } };
+const auth = { getUser: async () => ({ uid: UID, email: 'fake-owner@example.invalid', emailVerified: true, disabled: false }) };
+const device = validateOwnerSubscription(SUB_ID, sub, config) as any;
+const CONTROL = 'owner_notification_control/v1';
+/** What a healthy sweep leaves behind: the bound phone and a check that just finished. */
+const running = (at = NOW, extra = {}) => ({ [`push_subscriptions/${SUB_ID}`]: sub,
+  [CONTROL]: { version: 1, scope: config.scope, deviceHash: device.deviceHash, sourceHealth: { bookings: { code: 'CHECKED', checkedAtMs: at } }, ...extra } });
 
 function store(rows: Record<string, any> = {}) {
   const records = new Map<string, any>(Object.entries(rows));
@@ -157,10 +164,6 @@ describe('두 길 중 하나로만', () => {
 });
 
 describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
-  const sub = { uid: UID, endpoint: ENDPOINT, keys: { p256dh: bytes(65), auth: bytes(16) } };
-  const auth = { getUser: async () => ({ uid: UID, email: 'fake-owner@example.invalid', emailVerified: true, disabled: false }) };
-  const device = validateOwnerSubscription(SUB_ID, sub, config) as any;
-
   it('알림 2,000건을 앱·웹이 제멋대로 실패하는 상황에서 보내도 두 번 울리지 않는다', async () => {
     let seed = 7;
     const random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
@@ -215,10 +218,43 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
     expect(gaveUp).toBeGreaterThan(0);
   });
 
+  it('앱이 받는 동안에는 크롬 등록이 지워져도 같은 장부로 계속 보내고, 두 번 울리지 않는다', async () => {
+    const rows = { ...running(), [NATIVE]: record() } as any;
+    delete rows[`push_subscriptions/${SUB_ID}`];
+    const s = store(rows);
+    const services = { db: s.db, auth } as any;
+    const kept = await readOwnerDevice(services, config);
+    expect(kept).toEqual({ subscription: null, deviceHash: device.deviceHash });
+    const deliver = async (key: string, outcome: any) => {
+      const event = { kind: 'refund', eventKey: ownerHash('alert', key), occurredAtMs: NOW };
+      const id = ownerEventId(event, config, device);
+      s.records.set(`owner_alert_events/${id}`, newOwnerEvent(event, config, device, NOW));
+      const sendNative = vi.fn(async () => outcome);
+      const sendWeb = vi.fn();
+      const run = () => deliverOwnerEvent(services, config as any, kept as any, id, { now: () => NOW, collection: 'owner_alert_events',
+        send: ownerPushSender(services, { sendWeb, sendNative } as any), readDevice: readOwnerDevice } as any);
+      const codes = [(await run()).code, (await run()).code];
+      expect(sendNative).toHaveBeenCalledTimes(1);
+      expect(sendWeb).not.toHaveBeenCalled();
+      return codes;
+    };
+    expect(await deliver('a', { outcome: 'accepted' })).toEqual(['PROVIDER_ACCEPTED', 'ALREADY_HANDLED']);
+    expect(await deliver('b', { outcome: 'rejected', code: 'REFUSED' })).toEqual(['MANUAL_REQUIRED', 'ALREADY_HANDLED']);
+    // Not linked, turned off, another account or no binding: as before, there is no phone to send to.
+    for (const change of [{ status: 'off' }, { status: 'testing' }, { uid: 'other' }]) {
+      s.records.set(NATIVE, record(change));
+      expect(await readOwnerDevice(services, config)).toBeNull();
+    }
+    s.records.set(NATIVE, record());
+    expect(await readOwnerDevice({ db: s.db, auth: { getUser: async () => ({ uid: UID, disabled: true }) } } as any, config)).toBeNull();
+    s.records.set(CONTROL, { ...s.records.get(CONTROL), scope: 'c'.repeat(64) });
+    expect(await readOwnerDevice(services, config)).toBeNull();
+  });
+
   it('두 길을 이어 써도 시간 안에 끝난다', () => {
     const source = readFileSync(new URL('../../api/_crons/owner-notification-sweep.js', import.meta.url), 'utf8');
     expect(source).toContain('const send = options.send || ownerPushSender(services);');
-    expect(source).toContain('timeoutMs: OWNER_DELIVERY_TIMEOUT_MS');
+    expect(source).toContain('timeoutMs: OWNER_DELIVERY_TIMEOUT_MS, readDevice: readOwnerDevice');
     // access 2 s + app 4 s + web push 5 s fit in one delivery; a delivery that starts last ends before the 60 s limit.
     expect(OWNER_DELIVERY_TIMEOUT_MS).toBeGreaterThan(11_000);
     expect(32_000 + OWNER_DELIVERY_TIMEOUT_MS).toBeLessThan(55_000);
@@ -228,62 +264,101 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
 
 describe('폰 연결 화면의 API', () => {
   const task = (db: any, input: any, send: any = vi.fn(async () => ({ outcome: 'accepted' })), at = NOW) =>
-    ownerAppPushTask({ db, config, input, now: () => at, send } as any) as Promise<any>;
+    ownerAppPushTask({ db, auth, config, input, now: () => at, send } as any) as Promise<any>;
 
   it('시험 알림 → "떴어요" → 켜짐 → 되돌리기 → 다시 켜기', async () => {
-    const s = store();
+    const s = store(running());
     const send = vi.fn(async () => ({ outcome: 'accepted' }));
-    expect(await task(s.db, { action: 'status' })).toEqual({ ok: true, data: { state: 'none', revision: 0, tested: false } });
+    expect(await task(s.db, { action: 'status', installationId: ID })).toEqual({ ok: true, data: { state: 'none', revision: 0, tested: false, delivering: true } });
     const registered = await task(s.db, { action: 'register', installationId: ID }, send);
-    expect(registered.data).toMatchObject({ state: 'testing', tested: true, test: 'SENT' });
+    expect(registered.data).toMatchObject({ state: 'testing', tested: true, phone: 'this', test: 'SENT' });
     expect(s.records.get(NATIVE).status).toBe('testing');
     expect((send.mock.calls[0] as any)[1].linked).toBeUndefined();
-    const on = await task(s.db, { action: 'confirm', revision: registered.data.revision }, send, NOW + 5000);
+    const on = await task(s.db, { action: 'confirm', revision: registered.data.revision, installationId: ID }, send, NOW + 5000);
     expect(on.data.state).toBe('on');
     expect(send).toHaveBeenCalledTimes(2);
     expect((send.mock.calls[1] as any)[1]).toMatchObject({ linked: true });
-    expect((await task(s.db, { action: 'confirm', revision: on.data.revision }, send, NOW + 6000)).data.state).toBe('on');
+    expect((await task(s.db, { action: 'confirm', revision: on.data.revision, installationId: ID }, send, NOW + 6000)).data.state).toBe('on');
     expect(send).toHaveBeenCalledTimes(2);
     const off = await task(s.db, { action: 'off', revision: on.data.revision }, send, NOW + 7000);
     expect(off.data.state).toBe('off');
-    expect((await task(s.db, { action: 'confirm', revision: off.data.revision }, send, NOW + 8000)).data.state).toBe('on');
+    expect((await task(s.db, { action: 'resume', revision: off.data.revision }, send, NOW + 8000)).data.state).toBe('on');
     expect(JSON.stringify([registered, on, off])).not.toContain(ID);
   });
 
   it('시험 알림이 거절되면 켤 수 없고 까닭을 정해진 말로만 알린다', async () => {
-    const s = store();
+    const s = store(running());
     const r = await task(s.db, { action: 'register', installationId: ID }, async () => ({ outcome: 'rejected', code: 'PERMISSION_REQUIRED' }));
     expect(r.data).toMatchObject({ state: 'testing', tested: false, test: 'PERMISSION_REQUIRED' });
-    expect(await task(s.db, { action: 'confirm', revision: r.data.revision })).toEqual({ ok: false, code: 'STATE_CHANGED' });
+    expect(await task(s.db, { action: 'confirm', revision: r.data.revision, installationId: ID })).toEqual({ ok: false, code: 'STATE_CHANGED' });
     expect(s.records.get(NATIVE).status).toBe('testing');
   });
 
+  it('두 폰에서 함께 시험하면, 한 폰에서 본 것으로 다른 폰을 켜지 않는다', async () => {
+    const s = store(running());
+    const a = await task(s.db, { action: 'register', installationId: ID });
+    const b = await task(s.db, { action: 'register', installationId: OTHER_ID }, undefined, NOW + 21_000);
+    expect(b.data).toMatchObject({ state: 'testing', phone: 'this' });
+    expect(await task(s.db, { action: 'confirm', revision: a.data.revision, installationId: ID })).toEqual({ ok: false, code: 'STATE_CHANGED' });
+    const seenByA = await task(s.db, { action: 'status', installationId: ID });
+    expect(seenByA.data).toMatchObject({ state: 'testing', phone: 'other' });
+    expect(await task(s.db, { action: 'confirm', revision: seenByA.data.revision, installationId: ID })).toEqual({ ok: false, code: 'STATE_CHANGED' });
+    const offUnseen = await task(s.db, { action: 'off', revision: b.data.revision });
+    expect(await task(s.db, { action: 'resume', revision: offUnseen.data.revision })).toEqual({ ok: false, code: 'STATE_CHANGED' });
+    expect(s.records.get(NATIVE)).toMatchObject({ installationId: OTHER_ID, status: 'off' });
+  });
+
+  it('새 폰에서 열면 다른 폰이 받고 있다고 알리고, 앱 밖에서 열면 폰을 말하지 않는다', async () => {
+    const s = store({ ...running(), [NATIVE]: record() });
+    expect((await task(s.db, { action: 'status', installationId: OTHER_ID })).data).toMatchObject({ state: 'on', phone: 'other' });
+    expect((await task(s.db, { action: 'status', installationId: ID })).data.phone).toBe('this');
+    expect((await task(s.db, { action: 'status', installationId: '' })).data).not.toHaveProperty('phone');
+  });
+
+  it.each([
+    ['크롬 기기 정보가 바뀜', running(NOW, { deviceHash: 'b'.repeat(64) })],
+    ['설정이 바뀜', running(NOW, { scope: 'c'.repeat(64) })],
+    ['보내는 작업이 20분 넘게 안 돎', running(NOW - 21 * 60_000)],
+    ['보내는 작업이 돈 적 없음', { [`push_subscriptions/${SUB_ID}`]: sub }],
+    ['크롬 등록이 없음', { [CONTROL]: running()[CONTROL] }],
+  ])('실제 알림이 나가지 않는 상태(%s)면 시험이 떠도 켜지 않는다', async (_name, rows) => {
+    const s = store(rows);
+    const send = vi.fn(async () => ({ outcome: 'accepted' }));
+    expect((await task(s.db, { action: 'status', installationId: ID })).data.delivering).toBe(false);
+    const r = await task(s.db, { action: 'register', installationId: ID }, send);
+    expect(await task(s.db, { action: 'confirm', revision: r.data.revision, installationId: ID }, send)).toEqual({ ok: false, code: 'DELIVERY_STOPPED' });
+    expect(s.records.get(NATIVE).status).toBe('testing');
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it('쓰던 폰을 다시 시험하는 동안에는 켜진 채로, 새 폰은 확인 전까지 웹 푸시로 둔다', async () => {
-    const s = store({ [NATIVE]: record({ testedAtMs: NOW - 60_000 }) });
+    const s = store({ ...running(), [NATIVE]: record({ testedAtMs: NOW - 60_000 }) });
     expect((await task(s.db, { action: 'register', installationId: ID })).data.state).toBe('on');
     expect((await task(s.db, { action: 'register', installationId: OTHER_ID }, undefined, NOW + 60_000)).data.state).toBe('testing');
     expect(s.records.get(NATIVE).installationId).toBe(OTHER_ID);
   });
 
   it('연달아 누르거나 낡은 화면에서 누르면 아무것도 바꾸지 않는다', async () => {
-    const s = store();
+    const s = store(running());
     const send = vi.fn(async () => ({ outcome: 'accepted' }));
     const first = await task(s.db, { action: 'register', installationId: ID }, send);
     const second = await task(s.db, { action: 'register', installationId: OTHER_ID }, send, NOW + 1000);
     expect(second.data.test).toBe('RATE_LIMITED');
     expect(send).toHaveBeenCalledTimes(1);
     expect(s.records.get(NATIVE).installationId).toBe(ID);
-    expect(await task(s.db, { action: 'confirm', revision: first.data.revision - 1 }, send)).toEqual({ ok: false, code: 'STATE_CHANGED' });
+    expect(await task(s.db, { action: 'confirm', revision: first.data.revision - 1, installationId: ID }, send)).toEqual({ ok: false, code: 'STATE_CHANGED' });
     expect(await task(s.db, { action: 'off', revision: first.data.revision + 9 }, send)).toEqual({ ok: false, code: 'STATE_CHANGED' });
   });
 
   it('요청 모양이 조금이라도 다르면 받지 않는다', () => {
     const parse = (body: unknown, type = 'application/json') => parseOwnerAppPushBody({ headers: { 'content-type': type }, body } as any);
-    expect(parse({ action: 'status' })).toEqual({ action: 'status' });
+    expect(parse({ action: 'status', installationId: '' })).toEqual({ action: 'status', installationId: '' });
+    expect(parse({ action: 'resume', revision: 5 })).toEqual({ action: 'resume', revision: 5 });
     expect(parse(JSON.stringify({ action: 'register', installationId: ID }))).toEqual({ action: 'register', installationId: ID });
-    for (const bad of [null, [], {}, { action: 'toString' }, { action: 'status', extra: 1 }, { action: 'register' }, { action: 'register', installationId: '../x' },
-      { action: 'confirm', revision: 0 }, { action: 'confirm', revision: '5' }, { action: 'off' }, '{', 'x'.repeat(2000)]) expect(parse(bad)).toBeNull();
-    expect(parse({ action: 'status' }, 'text/plain')).toBeNull();
+    for (const bad of [null, [], {}, { action: 'toString' }, { action: 'status' }, { action: 'status', installationId: 'x' }, { action: 'status', installationId: ID, extra: 1 }, { action: 'register' }, { action: 'register', installationId: '' },
+      { action: 'confirm', revision: 5 }, { action: 'confirm', revision: 5, installationId: '' }, { action: 'register', installationId: '../x' },
+      { action: 'confirm', revision: 0, installationId: ID }, { action: 'confirm', revision: '5', installationId: ID }, { action: 'off' }, '{', 'x'.repeat(2000)]) expect(parse(bad)).toBeNull();
+    expect(parse({ action: 'status', installationId: ID }, 'text/plain')).toBeNull();
     expect(isOwnerInstallationId(`${ID}/`)).toBe(false);
   });
 
@@ -293,10 +368,10 @@ describe('폰 연결 화면의 API', () => {
       VAPID_PUBLIC_KEY: bytes(65), VITE_VAPID_PUBLIC_KEY: bytes(65), VAPID_PRIVATE_KEY: bytes(32) };
     const call = async (options: any, request: any = {}) => {
       const res: any = { writeHead(status: number, headers: any) { res.status = status; res.headers = headers; }, end(body: string) { res.body = body && JSON.parse(body); } };
-      const loadDb = vi.fn(async () => store().db);
-      await createAdminOwnerAppPushHandler({ env, loadDb, authenticate: async () => ({ ok: true, uid: UID }), ...options } as any)(
-        { method: 'POST', headers: { 'content-type': 'application/json' }, body: { action: 'status' }, ...request }, res);
-      return { status: res.status, body: res.body, headers: res.headers, loadDb };
+      const loadServices = vi.fn(async () => ({ db: store(running()).db, auth }));
+      await createAdminOwnerAppPushHandler({ env, loadServices, authenticate: async () => ({ ok: true, uid: UID }), ...options } as any)(
+        { method: 'POST', headers: { 'content-type': 'application/json' }, body: { action: 'status', installationId: ID }, ...request }, res);
+      return { status: res.status, body: res.body, headers: res.headers, loadServices };
     };
     const ok = await call({});
     expect([ok.status, ok.body.data.state, ok.headers['Cache-Control']]).toEqual([200, 'none', 'no-store']);
@@ -312,8 +387,8 @@ describe('폰 연결 화면의 API', () => {
     ] as any[]) {
       const r = await call(options, request);
       expect([r.status, r.body.code]).toEqual([status, code]);
-      expect(r.loadDb).not.toHaveBeenCalled();
+      expect(r.loadServices).not.toHaveBeenCalled();
     }
-    expect((await call({ loadDb: async () => { throw new Error('private'); } })).body).toEqual({ ok: false, code: 'OWNER_APP_PUSH_UNAVAILABLE' });
+    expect((await call({ loadServices: async () => { throw new Error('private'); } })).body).toEqual({ ok: false, code: 'OWNER_APP_PUSH_UNAVAILABLE' });
   });
 });

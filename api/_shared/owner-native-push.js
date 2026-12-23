@@ -1,5 +1,6 @@
 import { isPreviewSuppressed, pushSuppressedReceipt } from './preview-notification-policy.js';
-import { sendSingleOwnerPush } from './owner-notification-delivery.js';
+import { OWNER_CONTROL_COLLECTION, readSelectedOwnerDevice, sendSingleOwnerPush } from './owner-notification-delivery.js';
+import { isOwnerAdmin } from './owner-notification-policy.js';
 import { logger } from './log.js';
 
 /**
@@ -27,6 +28,34 @@ export function validOwnerNativeRecord(row, config) {
     && OWNER_NATIVE_STATUSES.includes(row.status) && Number.isSafeInteger(row.updatedAtMs) && row.updatedAtMs > 0);
 }
 export const ownerNativeRef = (db) => db.collection(OWNER_NATIVE_CONTROL).doc(OWNER_NATIVE_DOC);
+const ownerControlRef = (db) => db.collection(OWNER_CONTROL_COLLECTION).doc('v1');
+
+/**
+ * The device the sweep is bound to. While the app receives alerts, a removed Chrome registration must not stop them:
+ * the same binding goes on without a web push address, so nothing is sent twice and only the fallback is missing.
+ */
+export async function readOwnerDevice(services, config) {
+  const selected = await readSelectedOwnerDevice(services, config);
+  if (selected) return selected;
+  const { db, auth } = services;
+  if (!isOwnerAdmin(await auth.getUser(config.uid), config)) return null;
+  const native = (await ownerNativeRef(db).get()).data();
+  if (native?.status !== 'on' || !validOwnerNativeRecord(native, config)) return null;
+  const control = (await ownerControlRef(db).get()).data();
+  if (control?.version !== 1 || control.scope !== config.scope || !/^[a-f0-9]{64}$/.test(control.deviceHash || '')) return null;
+  return { subscription: null, deviceHash: control.deviceHash };
+}
+
+/** The sweep runs every five minutes. Without a recent finished check, no real alert would go out, whatever a test shows. */
+const SWEEP_RECENT_MS = 20 * 60_000;
+export async function ownerAlertsDelivering(services, config, now) {
+  const device = await readOwnerDevice(services, config);
+  if (!device) return false;
+  const control = (await ownerControlRef(services.db).get()).data();
+  if (control?.version !== 1 || control.scope !== config.scope || control.deviceHash !== device.deviceHash) return false;
+  const checked = Object.values(control.sourceHealth || {}).map((item) => item?.checkedAtMs).filter(Number.isSafeInteger);
+  return checked.length > 0 && now - Math.max(...checked) <= SWEEP_RECENT_MS;
+}
 
 async function defaultAccess() {
   const { initAdminApp } = await import('./firebase-admin.js');
@@ -100,16 +129,18 @@ async function markGone(db, record) {
  */
 export function ownerPushSender({ db }, { sendWeb = sendSingleOwnerPush, sendNative = sendNativeOwnerPush } = {}) {
   return async (subscription, payload, config, ...rest) => {
+    // No Chrome registration is left (readOwnerDevice): surely not sent, so say so.
+    const sendFallback = async () => subscription ? sendWeb(subscription, payload, config, ...rest) : { outcome: 'rejected' };
     let record = null;
     try {
       const snap = await ownerNativeRef(db).get();
       const row = snap.exists ? snap.data() : null;
       if (row?.status === 'on' && validOwnerNativeRecord(row, config)) record = row;
     } catch { logger.warn('[owner-native-push]', { outcome: 'web', code: 'RECORD_UNREADABLE' }); }
-    if (!record) return sendWeb(subscription, payload, config, ...rest);
+    if (!record) return sendFallback();
     const native = await sendNative(record.installationId, { ...payload, linked: true }, ...rest);
     if (native?.outcome !== 'rejected') return native;
-    const web = await sendWeb(subscription, payload, config, ...rest);
+    const web = await sendFallback();
     if (native.code === 'PHONE_GONE') {
       try { await markGone(db, record); } catch { /* The next alert is refused and falls back the same way. */ }
     }

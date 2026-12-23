@@ -6,11 +6,12 @@ import { OwnerAppPushPanel } from '@/components/OwnerAppPushPanel';
 import { createOwnerAppPushAdapter, readOwnerAppHash, type OwnerAppPushAdapter, type OwnerAppPushResult } from '@/lib/ownerAppPush';
 
 const ID = 'dA1b2C3d4E5f6G7h8I9j0K';
-const result = (extra: Partial<OwnerAppPushResult> = {}): OwnerAppPushResult => ({ state: 'none', revision: 0, tested: false, ...extra });
+const result = (extra: Partial<OwnerAppPushResult> = {}): OwnerAppPushResult => ({ state: 'none', revision: 0, tested: false, phone: 'this', delivering: true, ...extra });
 const adapter = (extra: Partial<OwnerAppPushAdapter> = {}): OwnerAppPushAdapter => ({
   status: vi.fn(async () => result()),
   register: vi.fn(async () => result({ state: 'testing', revision: 5, tested: true, test: 'SENT' })),
   confirm: vi.fn(async () => result({ state: 'on', revision: 6, tested: true })),
+  resume: vi.fn(async () => result({ state: 'on', revision: 8, tested: true })),
   off: vi.fn(async () => result({ state: 'off', revision: 7, tested: true })),
   ...extra,
 });
@@ -35,7 +36,7 @@ describe('Control 앱 알림 연결 화면', () => {
     await press('시험 알림 받아 보기');
     expect(a.register).toHaveBeenCalledWith(ID);
     await press('네, 떴어요');
-    expect(a.confirm).toHaveBeenCalledWith(5);
+    expect(a.confirm).toHaveBeenCalledWith(5, ID);
     await waitFor(() => expect(status()).toBe('급한 알림을 Control 앱이 직접 받고 있어요.'));
     await press('예전 방식으로 되돌리기');
     expect(a.off).toHaveBeenCalledWith(6);
@@ -56,15 +57,54 @@ describe('Control 앱 알림 연결 화면', () => {
 
   it('보내지 못한 까닭, 꺼진 알림, 앱 밖에서 연 경우를 쉬운 말로 알린다', async () => {
     const refused = adapter({ register: vi.fn(async () => result({ state: 'testing', revision: 5, test: 'PERMISSION_REQUIRED' })) });
-    const view = render(<OwnerAppPushPanel adapter={refused} installationId={ID} alertsAllowed={false} />);
+    const view = render(<OwnerAppPushPanel adapter={refused} installationId={ID} alertsAllowed />);
     await press('시험 알림 받아 보기');
     expect(await screen.findByText(/구글 쪽 알림 보내기 설정/)).toBeTruthy();
-    expect(screen.getByText(/이 앱의 알림이 꺼져 있어요/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: '네, 떴어요' })).toBeNull();
     view.unmount();
+    const off = render(<OwnerAppPushPanel adapter={adapter({ status: vi.fn(async () => result({ state: 'on', revision: 6, tested: true })) })} installationId={ID} alertsAllowed={false} />);
+    await waitFor(() => expect(status()).toBe('이 폰에서 Control 알림이 꺼져 있어요.'));
+    expect(screen.getByText(/급한 운영 알림/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /시험 알림/ })).toBeNull();
+    off.unmount();
     render(<OwnerAppPushPanel adapter={adapter()} installationId="" alertsAllowed />);
     expect(await screen.findByText(/새 Control 앱을 열면/)).toBeTruthy();
     expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('다른 폰이 받고 있으면 그렇게 말하고, 이 폰에서 시험부터 하게 한다', async () => {
+    const a = adapter({ status: vi.fn(async () => result({ state: 'on', revision: 6, tested: true, phone: 'other' })) });
+    render(<OwnerAppPushPanel adapter={a} installationId={ID} alertsAllowed />);
+    await waitFor(() => expect(status()).toContain('다른 폰의 Control 앱'));
+    expect(a.status).toHaveBeenCalledWith(ID);
+    await press('시험 알림 받아 보기');
+    await press('네, 떴어요');
+    expect(a.confirm).toHaveBeenCalledWith(5, ID);
+  });
+
+  it('다른 폰의 시험에는 "네, 떴어요"를 보여 주지 않는다', async () => {
+    const a = adapter({ status: vi.fn(async () => result({ state: 'testing', revision: 5, tested: true, phone: 'other' })) });
+    render(<OwnerAppPushPanel adapter={a} installationId={ID} alertsAllowed />);
+    await screen.findByRole('button', { name: '시험 알림 받아 보기' });
+    expect(screen.queryByRole('button', { name: '네, 떴어요' })).toBeNull();
+  });
+
+  it('사이트가 알림을 못 보내는 상태면 알리고 연결을 막는다', async () => {
+    const a = adapter({
+      status: vi.fn().mockResolvedValueOnce(result({ state: 'testing', revision: 5, tested: true })).mockResolvedValue(result({ state: 'testing', revision: 5, tested: true, delivering: false })),
+      confirm: vi.fn(async () => result({ error: 'DELIVERY_STOPPED' })),
+    });
+    render(<OwnerAppPushPanel adapter={a} installationId={ID} alertsAllowed />);
+    await press('네, 떴어요');
+    await waitFor(() => expect(status()).toContain('멈춰 있어요'));
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('되돌린 뒤에는 앱 밖에서도 확인했던 폰을 다시 켤 수 있다', async () => {
+    const a = adapter({ status: vi.fn(async () => result({ state: 'off', revision: 7, tested: true, phone: undefined })) });
+    render(<OwnerAppPushPanel adapter={a} installationId="" alertsAllowed />);
+    await press('Control 앱으로 다시 받기');
+    expect(a.resume).toHaveBeenCalledWith(7);
   });
 
   it('다른 화면에서 바뀌었으면 지금 상태를 다시 읽는다', async () => {
@@ -82,21 +122,22 @@ describe('앱이 넘긴 값과 서버 답', () => {
   it('주소 끝(#)의 값만 읽고 모양이 다르면 버린다', () => {
     expect(readOwnerAppHash(`#app=${ID}&alerts=on`)).toEqual({ installationId: ID, alertsAllowed: true });
     expect(readOwnerAppHash(`#app=${ID}&alerts=off`).alertsAllowed).toBe(false);
+    expect(readOwnerAppHash('#alerts=off')).toEqual({ installationId: '', alertsAllowed: false });
     for (const bad of ['', '#', '#app=', '#app=../../x', `#app=${'a'.repeat(200)}`]) expect(readOwnerAppHash(bad).installationId).toBe('');
   });
 
   it('로그인 값을 붙여 보내고, 실패나 이상한 답은 오류로만 본다', async () => {
-    const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, data: { state: 'on', revision: 3, tested: true } }) })
+    const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, data: { state: 'on', revision: 3, tested: true, phone: 'this', delivering: true, other: 'x' } }) })
       .mockResolvedValueOnce({ ok: false, json: async () => ({ ok: false, code: 'OWNER_MISMATCH' }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, data: { state: 'weird', revision: 3 } }) })
       .mockRejectedValueOnce(new Error('offline'));
     vi.stubGlobal('fetch', fetchMock);
     const a = createOwnerAppPushAdapter({ getIdToken: async () => 'fake-token' });
-    expect(await a.register(ID)).toEqual({ state: 'on', revision: 3, tested: true });
+    expect(await a.register(ID)).toEqual({ state: 'on', revision: 3, tested: true, phone: 'this', delivering: true });
     expect(fetchMock.mock.calls[0][0]).toBe('/api/admin-owner-app-push');
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer fake-token');
-    expect((await a.status()).error).toBe('OWNER_MISMATCH');
-    expect((await a.status()).error).toBe('REQUEST_FAILED');
-    expect((await a.status()).error).toBe('REQUEST_FAILED');
+    expect((await a.status(ID)).error).toBe('OWNER_MISMATCH');
+    expect((await a.status(ID)).error).toBe('REQUEST_FAILED');
+    expect((await a.status(ID)).error).toBe('REQUEST_FAILED');
   });
 });

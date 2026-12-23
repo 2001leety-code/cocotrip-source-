@@ -25,9 +25,9 @@ export function OwnerAppPushPanel({ adapter, installationId, alertsAllowed }: {
 
   useEffect(() => {
     let live = true;
-    void adapter.status().then((next) => { if (live) { setResult(next); setBusy(false); } });
+    void adapter.status(installationId).then((next) => { if (live) { setResult(next); setBusy(false); } });
     return () => { live = false; };
-  }, [adapter]);
+  }, [adapter, installationId]);
 
   async function run(work: () => Promise<OwnerAppPushResult>) {
     if (lock.current) return;
@@ -36,45 +36,57 @@ export function OwnerAppPushPanel({ adapter, installationId, alertsAllowed }: {
     setNotSeen(false);
     try {
       const next = await work();
-      // Another tab or phone changed the link meanwhile: show what is true now, not the stale screen.
-      setResult(next.error === 'STATE_CHANGED' ? await adapter.status() : next);
+      // Another tab or phone changed the link, or sending stopped meanwhile: show what is true now, not the stale screen.
+      const now = next.error === 'STATE_CHANGED' || next.error === 'DELIVERY_STOPPED' ? await adapter.status(installationId) : next;
+      setResult((before) => ({ ...now, ...(now.delivering === undefined && !now.error ? { delivering: before?.delivering } : {}) }));
     } finally { lock.current = false; setBusy(false); }
   }
 
   const state = result?.state;
   const sent = result?.test === 'SENT' || result?.test === 'MAYBE_SENT';
-  const waiting = state === 'testing' && result?.tested === true;
-  const canTest = Boolean(installationId) && state !== 'on';
+  const other = result?.phone === 'other';
+  const stopped = Boolean(result) && !result?.error && result?.delivering === false;
+  // Only the phone that got the test can say that it showed.
+  const waiting = state === 'testing' && result?.tested === true && result.phone === 'this';
+  const mine = state === 'on' && !other;
+  const canTest = Boolean(installationId) && alertsAllowed && !stopped;
   const headline = !result ? '연결 상태를 확인하고 있어요.'
     : result.error ? '연결 상태를 확인하지 못했어요. 인터넷과 로그인을 확인해 주세요.'
-    : state === 'on' ? '급한 알림을 Control 앱이 직접 받고 있어요.'
+    : stopped ? '사이트가 급한 알림을 보내는 일이 멈춰 있어요.'
+    : other && state === 'on' ? '다른 폰의 Control 앱이 급한 알림을 받고 있어요. 이 폰으로 바꿀까요?'
+    : mine && !alertsAllowed ? '이 폰에서 Control 알림이 꺼져 있어요.'
+    : mine ? '급한 알림을 Control 앱이 직접 받고 있어요.'
     : waiting && !notSeen ? '방금 온 알림에 CocoTrip Control 이름이 보이나요?'
     : state === 'off' ? '지금은 예전 방식(크롬)으로 받고 있어요.'
-    : state === 'gone' ? '이 폰의 연결이 끊겨서 예전 방식(크롬)으로 받고 있어요.'
+    : state === 'gone' ? 'Control 앱 연결이 끊겨서 예전 방식(크롬)으로 받고 있어요.'
     : '이 폰의 Control 앱이 급한 알림을 직접 받게 할까요?';
 
   return <section aria-label="Control 앱 알림 연결" className="break-keep rounded-2xl border border-white/10 bg-white/[0.04] p-5">
     <p role="status" aria-live="polite" className="text-lg font-bold leading-7 text-white">{headline}</p>
-    {canTest && !alertsAllowed && <p className="mt-3 text-sm leading-6 text-amber-200">
-      이 앱의 알림이 꺼져 있어요. 폰 설정 → 애플리케이션 → CocoTrip Control → 알림을 켜고 앱을 다시 열어 주세요.</p>}
+    {stopped && <p className="mt-3 text-sm leading-6 text-amber-200">
+      지금은 연결해도 예약과 문의 알림이 오지 않아요. Claude에게 "운영 알림 다시 연결해 줘"라고 말해 주세요. 텔레그램 알림은 그대로 와요.</p>}
+    {!alertsAllowed && <p className="mt-3 text-sm leading-6 text-amber-200">
+      폰 설정 → 애플리케이션 → CocoTrip Control → 알림에서 전체 알림과 "급한 운영 알림"을 켜고 앱을 다시 열어 주세요. 켤 때까지는 예전 방식(크롬)으로 보내요.</p>}
+    {canTest && other && <p className="mt-3 text-sm leading-6 text-slate-200">
+      시험을 시작하면 "네, 떴어요"를 누를 때까지는 예전 방식(크롬)으로 와요.</p>}
     {testProblem(result?.test) && <p className="mt-3 text-sm leading-6 text-amber-200">{testProblem(result?.test)}</p>}
     {notSeen && <p className="mt-3 text-sm leading-6 text-slate-200">
       괜찮아요. 알림은 예전 방식 그대로 옵니다. 폰 설정에서 CocoTrip Control 알림이 켜져 있는지 보고 다시 보내 보세요.</p>}
-    {result && !result.error && !installationId && ['none', 'testing', 'gone'].includes(result.state) && !waiting
+    {result && !result.error && !installationId && alertsAllowed && !stopped && ['none', 'testing', 'gone'].includes(result.state)
       && <p className="mt-3 text-sm leading-6 text-slate-200">폰에서 새 Control 앱을 열면 이 화면이 저절로 열려요. 거기서 연결할 수 있어요.</p>}
     <div className="mt-5 space-y-3">
-      {waiting && !notSeen && result && <>
-        <button type="button" className={PRIMARY} disabled={busy} onClick={() => void run(() => adapter.confirm(result.revision))}>네, 떴어요</button>
+      {waiting && !notSeen && !stopped && result && <>
+        <button type="button" className={PRIMARY} disabled={busy} onClick={() => void run(() => adapter.confirm(result.revision, installationId))}>네, 떴어요</button>
         <button type="button" className={QUIET} disabled={busy} onClick={() => setNotSeen(true)}>안 떴거나 다른 이름이에요</button>
       </>}
       {canTest && (!waiting || notSeen) && result && !result.error
-        && <button type="button" className={PRIMARY} disabled={busy} onClick={() => void run(() => adapter.register(installationId))}>
-          {sent || result.tested ? '시험 알림 다시 보내기' : '시험 알림 받아 보기'}</button>}
-      {state === 'off' && result?.tested && !installationId
-        && <button type="button" className={PRIMARY} disabled={busy} onClick={() => void run(() => adapter.confirm(result.revision))}>Control 앱으로 다시 받기</button>}
+        && <button type="button" className={mine ? QUIET : PRIMARY} disabled={busy} onClick={() => void run(() => adapter.register(installationId))}>
+          {!other && (sent || result.tested) ? '시험 알림 다시 보내기' : '시험 알림 받아 보기'}</button>}
+      {state === 'off' && result?.tested && !installationId && !stopped
+        && <button type="button" className={PRIMARY} disabled={busy} onClick={() => void run(() => adapter.resume(result.revision))}>Control 앱으로 다시 받기</button>}
       {state === 'on' && result
         && <button type="button" className={QUIET} disabled={busy} onClick={() => void run(() => adapter.off(result.revision))}>예전 방식으로 되돌리기</button>}
-      {result?.error && <button type="button" className={QUIET} disabled={busy} onClick={() => void run(adapter.status)}>다시 확인</button>}
+      {result?.error && <button type="button" className={QUIET} disabled={busy} onClick={() => void run(() => adapter.status(installationId))}>다시 확인</button>}
     </div>
   </section>;
 }

@@ -13,10 +13,10 @@ import { WHATSAPP_SESSIONS_COLLECTION, sessionDocId, validSupportSender } from '
 import { INBOX_CASES_COLLECTION, inboxCaseAllowsRead, inboxCaseId, validInboxCase } from '../_shared/external-inbox-retention.js';
 import {
   OWNER_CONTROL_COLLECTION, OWNER_EVENT_COLLECTION, OWNER_LEASE_MS, OWNER_URGENT_EVENT_COLLECTION, deliverOwnerEvent,
-  newOwnerEvent, ownerEventCollection, ownerEventId, ownerEventIds, pruneExpiredOwnerAlerts, pruneExpiredOwnerEvents, readSelectedOwnerDevice,
+  newOwnerEvent, ownerEventCollection, ownerEventId, ownerEventIds, pruneExpiredOwnerAlerts, pruneExpiredOwnerEvents,
 } from '../_shared/owner-notification-delivery.js';
 import { OWNER_ALERT_FRESH_MS } from '../_shared/owner-alerts.js';
-import { OWNER_DELIVERY_TIMEOUT_MS, ownerPushSender } from '../_shared/owner-native-push.js';
+import { OWNER_DELIVERY_TIMEOUT_MS, ownerPushSender, readOwnerDevice } from '../_shared/owner-native-push.js';
 
 const PAGE_SIZE = 10;
 const SEND_LIMIT = 3;
@@ -179,7 +179,7 @@ export async function ownerNotificationSweepTask(options = {}) {
     const externalInboxConfigs = { ...readCompanyGmailInboxConfigs(options.env || process.env, started),
       whatsapp: readWhatsAppInboxConfig(options.env || process.env, started) };
     phase = 'DEVICE';
-    const selected = await readSelectedOwnerDevice(services, config);
+    const selected = await readOwnerDevice(services, config);
     if (!selected) return { ok: false, enabled: true, code: 'OWNER_DEVICE_REQUIRED', phase };
     phase = 'CONTROL';
     control = await acquireControl(db, config, selected, started, token);
@@ -273,7 +273,7 @@ export async function ownerNotificationSweepTask(options = {}) {
           .orderBy('nextAttemptAtMs', 'asc').limit(SEND_LIMIT).get();
         for (const doc of due.docs) {
           if (now() - started >= RUN_BUDGET_MS - 8000) break; // One delivery takes at most OWNER_DELIVERY_TIMEOUT_MS; the runner allows 60 s.
-          const delivery = await deliverOwnerEvent(services, config, device, doc.id, { now, send, collection, timeoutMs: OWNER_DELIVERY_TIMEOUT_MS });
+          const delivery = await deliverOwnerEvent(services, config, device, doc.id, { now, send, collection, timeoutMs: OWNER_DELIVERY_TIMEOUT_MS, readDevice: readOwnerDevice });
           if (delivery.code === 'PROVIDER_ACCEPTED') result.accepted++;
           else if (delivery.code === 'RETRY_SCHEDULED') result.retryScheduled++;
           else if (['MANUAL_REQUIRED', 'OUTCOME_UNKNOWN', 'EVENT_INVALID'].includes(delivery.code)) result.needsOperator++;

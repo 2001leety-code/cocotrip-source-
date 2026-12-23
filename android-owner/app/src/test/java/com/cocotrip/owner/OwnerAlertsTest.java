@@ -10,9 +10,11 @@ import static org.robolectric.Shadows.shadowOf;
 import android.Manifest;
 import android.app.Application;
 import android.app.Notification;
+import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Looper;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
 import java.util.HashMap;
@@ -123,6 +125,67 @@ public final class OwnerAlertsTest {
     assertNull(page.getQuery());
     shadowOf(manager).setNotificationsEnabled(false);
     assertTrue(OwnerPush.linkPage(app).toString().endsWith("&alerts=off"));
+  }
+
+  private void link() {
+    configureFirebase();
+    service.onRegistered(ID);
+    OwnerPush.markLinked(app);
+    assertTrue(OwnerPush.linked(app));
+  }
+
+  private void blockOnlyUrgentAlerts() {
+    manager.createNotificationChannel(new NotificationChannel(OwnerPush.CHANNEL_ID, "x", NotificationManager.IMPORTANCE_NONE));
+  }
+
+  private void settingsChanged(String action) {
+    app.sendBroadcast(new Intent(action).setPackage(app.getPackageName()));
+    shadowOf(Looper.getMainLooper()).idle();
+  }
+
+  @Test
+  public void switchingAlertsOffInTheSettingsEndsTheLinkEvenWhileTheAppIsClosed() {
+    link();
+    settingsChanged(OwnerAlertSettingsReceiver.APP); // Switched on: nothing ends.
+    assertTrue(OwnerPush.linked(app));
+    shadowOf(manager).setNotificationsEnabled(false);
+    settingsChanged(OwnerAlertSettingsReceiver.APP);
+    assertFalse(OwnerPush.linked(app));
+    shadowOf(manager).setNotificationsEnabled(true);
+    OwnerPush.markLinked(app);
+    blockOnlyUrgentAlerts();
+    assertFalse(OwnerPush.alertsAllowed(app));
+    settingsChanged(OwnerAlertSettingsReceiver.CHANNEL);
+    assertFalse(OwnerPush.linked(app));
+  }
+
+  @Test
+  public void anAlertThatCannotShowEndsTheLinkInsteadOfCountingAsShown() {
+    link();
+    blockOnlyUrgentAlerts();
+    Map<String, String> data = alert("owner-a");
+    data.put("linked", "1");
+    assertNotNull(service.receive(data));
+    assertEquals(0, shadowOf(manager).size());
+    assertFalse(OwnerPush.linked(app));
+  }
+
+  @Test
+  public void whileAlertsAreOffAnIconTapOpensTheLinkPageThatSaysSo() {
+    shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
+    link();
+    blockOnlyUrgentAlerts();
+    OwnerLauncherActivity activity = open(null);
+    assertEquals("https://cocotripkr.com/admin/owner-app#app=" + ID + "&alerts=off", activity.getLaunchingUrl().toString());
+    assertFalse(OwnerPush.linked(app));
+  }
+
+  @Test
+  public void aRefusedPermissionOnANewPhoneStillOpensTheLinkPageWithoutWaiting() {
+    configureFirebase();
+    shadowOf(manager).setNotificationsEnabled(false);
+    OwnerLauncherActivity activity = open(null);
+    assertEquals("https://cocotripkr.com/admin/owner-app#alerts=off", activity.getLaunchingUrl().toString());
   }
 
   /** The browser helper counts living launch screens, so one is closed before the next opens, as on a phone. */
