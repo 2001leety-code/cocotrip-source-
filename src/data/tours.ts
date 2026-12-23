@@ -1022,7 +1022,7 @@ const TOURS_RAW: Tour[] = [
       ja: '朝7時30分にソウルのホテルを出発し、山と海を1日で楽しみます。雪岳山の小公園から新興寺まで歩くか、ケーブルカーで権金城へ。束草観光水産市場でランチのあと、東海を見下ろす洛山寺に立ち寄り、19時ごろソウルに戻ります。お車はご一行様専用です。',
       zh: '早上7:30从首尔酒店出发，一天看遍山与海。您可以从雪岳山小公园步行到新兴寺，或乘缆车登上权金城；在束草观光水产市场用午餐后，前往俯瞰东海的洛山寺，约19:00回到首尔。车辆仅供您一行使用。',
     },
-    priceFrom: 400, // fallback only — spec course_tour_prices.seoraksan-sokcho overrides
+    priceFrom: 415, // fallback only — spec course_tour_prices.seoraksan-sokcho overrides
     currency: 'USD',
     durationDays: 1,
     durationHours: 11.5,
