@@ -3,7 +3,7 @@
  *
  * 트리거: "How the planner works" 버튼 (자동 노출 없음)
  * 위치:   PlannerPage, 작성 칸 바로 아래
- * 닫기:   "시작하기" 버튼, 배경 클릭, X 버튼, Esc → 포커스는 버튼으로 돌아간다
+ * 닫기:   "시작하기" 버튼, 배경 클릭, X 버튼, Esc → 포커스는 버튼으로 돌아간다. 열려 있는 동안 Tab 은 창 안에서만 돈다
  *
  * 2026-12-23: 첫 방문 0.35초 뒤 저절로 뜨던 창(넓은 화면)을 없앴다. 첫 칸을 누르려던 손님의
  *   클릭을 창이 가로챘다. 같은 이유로 2026-08-01 에 고친 CharterIntroModal 과 같은 방식이다.
@@ -23,9 +23,12 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { HelpCircle, X } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 
+const CLOSE_LABEL: Record<string, string> = { ko: '닫기', en: 'Close', ja: '閉じる', zh: '关闭' };
+
 export function AIIntroModal() {
   const [open, setOpen] = useState(false);
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const cardRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -43,7 +46,17 @@ export function AIIntroModal() {
     if (!open) return;
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') handleClose();
+      if (e.key === 'Escape') { handleClose(); return; }
+      // Tab 은 창 안의 두 버튼(X, 시작하기) 사이에서만 돈다 — 뒤쪽 화면으로 빠져나가지 않게.
+      const buttons = e.key === 'Tab' ? cardRef.current?.querySelectorAll<HTMLButtonElement>('button') : null;
+      if (!buttons || buttons.length === 0) return;
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      const inside = cardRef.current?.contains(document.activeElement);
+      const edge = e.shiftKey ? first : last;
+      if (inside && document.activeElement !== edge) return;
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -84,6 +97,7 @@ export function AIIntroModal() {
       aria-labelledby="ai-intro-title"
     >
       <div
+        ref={cardRef}
         className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-ec-md border border-ec-line bg-ec-raised shadow-ec-overlay"
         onClick={(e) => e.stopPropagation()}
       >
@@ -96,7 +110,7 @@ export function AIIntroModal() {
             ref={closeRef}
             onClick={handleClose}
             className="ec-btn ec-btn-quiet ec-btn-sm min-h-[44px] min-w-[44px] shrink-0"
-            aria-label="Close"
+            aria-label={CLOSE_LABEL[language] || CLOSE_LABEL.en}
             type="button"
           >
             <X size={18} aria-hidden />

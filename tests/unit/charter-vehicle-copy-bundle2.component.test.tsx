@@ -94,6 +94,15 @@ describe('8·9명 안내 (손님 상한 7)', () => {
     fireEvent.click(card(/Sprinter/));
     expect(now()).toEqual(['sprinter', 8, 2, 10]);
     expect(view.container.querySelector('[data-testid="charter-pax-reduced-note"]')).toBeNull();
+    // 정원이 찬 작은 차에서 + 를 눌러 숫자가 그대로면, 줄었다는 안내도 원래 인원도 남는다(어른 +, 아이 +).
+    fireEvent.click(card(/Premium Business/));
+    const plus = Array.from(view.container.querySelectorAll('button')).filter((b) => /Increase/i.test(b.getAttribute('aria-label') || ''));
+    expect(plus).toHaveLength(2);
+    plus.forEach((button) => fireEvent.click(button));
+    expect(now()).toEqual(['staria', 4, 2, 6]);
+    expect(view.container.querySelector('[data-testid="charter-pax-reduced-note"]')?.textContent).toContain('10');
+    fireEvent.click(card(/Sprinter/));
+    expect(now()).toEqual(['sprinter', 8, 2, 10]);
     // 줄어든 뒤 손님이 직접 고친 인원은 그 값을 따른다.
     fireEvent.click(card(/Premium Business/));
     fireEvent.click(view.container.querySelectorAll('button')[0]);

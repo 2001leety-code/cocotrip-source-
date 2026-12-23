@@ -50,6 +50,20 @@ describe('AIIntroModal opens only when asked', () => {
     expect(document.activeElement).toBe(screen.getByTestId('planner-how-it-works'));
   });
 
+  it('keeps Tab and Shift+Tab inside the dialog', () => {
+    render(<AIIntroModal />);
+    fireEvent.click(screen.getByTestId('planner-how-it-works'));
+    const [close, start] = Array.from(screen.getByRole('dialog').querySelectorAll('button'));
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(start);
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(close);
+    screen.getByTestId('planner-how-it-works').focus();
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(close);
+  });
+
   it('vite.config passes the capture flag to the prerenderer', () => {
     const config = readFileSync(resolve(__dirname, '../../vite.config.ts'), 'utf8');
     const renderer = config.slice(config.indexOf('rendererOptions'), config.indexOf('postProcess'));

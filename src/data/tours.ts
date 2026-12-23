@@ -523,10 +523,10 @@ const TOURS_RAW: Tour[] = [
         // 대체 사진은 안내판에 "N SEOUL TOWER" 가 찍힌 남산 사랑의 자물쇠 실물 확인본.
         photo: '/서울/서울 (21).jpg',
         description: {
-          ko: '서울 360도 전망대. 케이블카 또는 차량으로 정상까지. 사랑의 자물쇠와 도심 전망 촬영지.',
-          en: '360° Seoul panorama. Cable car or shuttle to the top. Famous for love locks and skyline photos.',
-          ja: 'ソウル360°展望台。ケーブルカーまたは車で頂上へ。愛のロックと街並みの撮影スポット。',
-          zh: '首尔360°观景台。可搭缆车或车辆上山。情侣锁和城市全景拍摄热点。',
+          ko: '서울 360도 전망대. 전용 차량은 정상까지 갈 수 없어, 케이블카나 순환버스로 갈아타고 올라갑니다. 사랑의 자물쇠와 도심 전망 촬영지.',
+          en: '360° Seoul panorama. Your private vehicle cannot drive to the top, so you change to the cable car or shuttle bus. Famous for love locks and skyline photos.',
+          ja: 'ソウル360°展望台。専用車は山頂まで入れないため、ケーブルカーか循環バスに乗り換えて上がります。愛のロックと街並みの撮影スポット。',
+          zh: '首尔360°观景台。专车不能开到山顶，需换乘缆车或循环巴士上山。情侣锁和城市全景拍摄热点。',
         },
         entry_fee_krw: 16000,
         tip: {
@@ -1036,7 +1036,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
       // 2026-08-21 사진 전수 감사: 기존 '/서울/서울 (14).jpg' 는 가을 단풍 앞 한복 인물사진(주간)
       // → 야간 드라이브 코스인 이 stop 과 무관. public/ 에 북악스카이웨이 사진이 없어 사진 없이 렌더.
       stay_min: 40,
-      description: { ko: '북악산 능선을 따라 이어지는 드라이브 코스. 팔각정 전망대에서 서울 도심이 한눈에 보입니다. 가을과 겨울에는 불 켜진 야경, 봄과 여름에는 아직 밝은 저녁 풍경입니다.', en: 'Scenic ridgeline drive on Bukak Mountain, with a stop at Palgakjeong Pavilion for a wide view over central Seoul. City lights in autumn and winter; still daylight at this hour in spring and summer.', ja: '北岳山の稜線をたどるドライブ。八角亭展望台からソウル都心を一望します。秋と冬は夜景、春と夏はまだ明るい夕方の眺めです。', zh: '沿北岳山山脊的驾车路线，在八角亭观景台俯瞰首尔市区。秋冬可看到夜景，春夏此时天还亮着。' },
+      description: { ko: '북악산 능선을 따라 이어지는 드라이브 코스. 팔각정 전망대에서 서울 도심이 한눈에 보입니다. 해가 일찍 지는 10월부터 2월까지는 대체로 불 켜진 야경이고, 그 밖의 달에는 아직 밝은 저녁이거나 해 질 무렵입니다.', en: 'Scenic ridgeline drive on Bukak Mountain, with a stop at Palgakjeong Pavilion for a wide view over central Seoul. From October to February you usually see the city lights; in other months it is still daylight or around sunset at this hour, depending on the date.', ja: '北岳山の稜線をたどるドライブ。八角亭展望台からソウル都心を一望します。日が早く沈む10〜2月はおおむね夜景、それ以外の月は日付により、まだ明るい夕方か日没ごろの眺めです。', zh: '沿北岳山山脊的驾车路线，在八角亭观景台俯瞰首尔市区。日落较早的10月至2月通常可看到夜景，其他月份视日期而定，此时天还亮着或正值日落前后。' },
       entry_fee_krw: 0,
       tip: { ko: '팔각정 무료 전망. 차량에서 짧게 내려 사진 촬영 가능.', en: 'Palgakjeong viewpoint is free. Quick photo stops by car.', ja: '八角亭は無料展望。車を停めて短時間撮影可能。', zh: '八角亭免费观景，可短暂停车拍照。' },
       transit_from_prev: { method: 'car', minutes: 15, distance_km: 8.0 },
@@ -1192,8 +1192,8 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
       transit_from_prev: { method: 'car', minutes: 12, distance_km: 6 } },
     { time: '17:00', name: { ko: '동궁과 월지 (안압지)', en: 'Donggung Palace & Wolji Pond', ja: '東宮と月池（雁鴨池）', zh: '东宫与月池（雁鸭池）' }, stay_min: 75,
     lat: 35.83481, lng: 129.22656,
-      description: { ko: '신라 별궁터. 기와지붕이 연못에 비칩니다. 이 일정으로는 해가 짧은 11~1월에 불 켜진 야경까지 볼 수 있습니다.', en: 'Silla detached palace site, its rooflines mirrored in the pond. On this schedule you see it lit up after sunset from November to January.', ja: '新羅別宮跡。瓦屋根が池に映ります。この日程では、日が短い11〜1月はライトアップまで見られます。', zh: '新罗别宫遗址，屋檐倒映池中。按本行程，日落较早的11月至1月可看到亮灯后的夜景。' },
-      entry_fee_krw: 3000, tip: { ko: '2~10월에는 해가 지기 전에 떠납니다. 야경은 저녁에 따로 다시 오시면 좋습니다.', en: 'From February to October we leave before dark; come back in the evening for the night view.', ja: '2〜10月は暗くなる前に出発します。夜景は夜にもう一度どうぞ。', zh: '2月至10月会在天黑前离开。想看夜景，可晚上再来。' },
+      description: { ko: '신라 별궁터. 기와지붕이 연못에 비칩니다. 이 일정(오후 5시~6시 15분)으로는 해가 일찍 지는 11~1월에 불 켜진 모습까지 볼 수 있습니다.', en: 'Silla detached palace site, its rooflines mirrored in the pond. On this schedule (5:00 to 6:15 PM) you see it lit up after sunset from November to January.', ja: '新羅別宮跡。瓦屋根が池に映ります。この日程（17:00〜18:15）では、日が早く沈む11〜1月はライトアップまで見られます。', zh: '新罗别宫遗址，屋檐倒映池中。按本行程（17:00至18:15），日落较早的11月至1月可看到亮灯后的景色。' },
+      entry_fee_krw: 3000, tip: { ko: '10월과 2월은 날짜에 따라 해 질 무렵에 떠나고, 3~9월에는 해가 지기 전에 떠납니다. 그때 야경을 보시려면 저녁에 따로 다시 오시면 좋습니다.', en: 'In October and February we leave around sunset, depending on the date; from March to September we leave before dark. In those months, come back later in the evening for the night view.', ja: '10月と2月は日付により日没前後に、3〜9月は暗くなる前に出発します。その時期の夜景は、夜にもう一度どうぞ。', zh: '10月和2月视日期在日落前后离开，3月至9月会在天黑前离开。这些月份想看夜景，可晚上再来。' },
       transit_from_prev: { method: 'car', minutes: 6, distance_km: 3 } },
   ],
 

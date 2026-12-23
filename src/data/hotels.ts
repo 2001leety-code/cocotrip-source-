@@ -16,8 +16,8 @@ export type HotelCard = {
   priceFrom: number; // USD/night
   rating: number;    // 1–10
   reviewCount: number;
+  /** 그 도시의 풍경 사진 — 호텔 사진이 아니라서 호텔 카드에는 쓰지 않는다(2026-12-23). */
   thumbnail: string;
-  tripImage?: string;
   stars: number;
   affiliateUrl: string; // Trip.com 어필리에이트 링크
   badge?: I18nString;
@@ -51,7 +51,6 @@ export const HOTELS: HotelCard[] = [
     reviewCount: 3240,
     stars: 5,
     thumbnail: '/서울/서울 (5).jpg',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re3q12000sog8556ABB5.png',
     affiliateUrl: tripHotelUrl('seoul-hotel-detail-425884/lotte-hotel-seoul/'),
     badge: { ko: '명동 도보 5분', en: '5 min walk to Myeongdong', ja: '明洞まで徒歩5分', zh: '步行5分钟到明洞' },
   },
@@ -65,7 +64,6 @@ export const HOTELS: HotelCard[] = [
     reviewCount: 1870,
     stars: 5,
     thumbnail: '/서울/서울 (8).jpg',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('seoul-hotel-detail-6976695/signiel-seoul/'),
     badge: { ko: '롯데월드타워 내', en: 'Inside Lotte World Tower', ja: 'ロッテワールドタワー内', zh: '乐天世界塔内' },
   },
@@ -79,7 +77,6 @@ export const HOTELS: HotelCard[] = [
     reviewCount: 2910,
     stars: 4,
     thumbnail: '/서울/서울 (12).jpg',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('seoul-hotel-detail-37603417/novotel-ambassador-seoul-dongdaemun-hotels-and-residences/'),
     badge: { ko: '동대문 바로 앞', en: 'Steps from Dongdaemun', ja: '東大門すぐ前', zh: '紧邻东大门' },
   },
@@ -93,7 +90,6 @@ export const HOTELS: HotelCard[] = [
     reviewCount: 2150,
     stars: 4,
     thumbnail: '/서울/서울 (5).jpg',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('seoul-hotel-detail-6215498/l7-hongdae-by-lotte/'),
     badge: { ko: '홍대 핫플 도보 3분', en: '3 min to Hongdae hotspots', ja: 'ホンデまで徒歩3分', zh: '步行3分钟到弘大' },
   },
@@ -107,7 +103,6 @@ export const HOTELS: HotelCard[] = [
     reviewCount: 1820,
     stars: 4,
     thumbnail: '/서울/서울 (8).jpg',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re3q12000sog8556ABB5.png',
     affiliateUrl: tripHotelUrl('seoul-hotel-detail-2715498/glad-hotel-gangnam-coex/'),
     badge: { ko: 'COEX 도보 10분', en: '10 min walk to COEX', ja: 'COEX徒歩10分', zh: '步行10分钟到COEX' },
   },
@@ -121,7 +116,6 @@ export const HOTELS: HotelCard[] = [
     reviewCount: 2680,
     stars: 5,
     thumbnail: '/서울/서울 (12).jpg',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('seoul-hotel-detail-425898/grand-hyatt-seoul/'),
     badge: { ko: '남산뷰 최고', en: 'Best Namsan View', ja: '南山ビュー最高', zh: '南山最佳景观' },
   },
@@ -135,7 +129,6 @@ export const HOTELS: HotelCard[] = [
     reviewCount: 1540,
     stars: 4,
     thumbnail: '/서울/서울 (5).jpg',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re3q12000sog8556ABB5.png',
     affiliateUrl: tripHotelUrl('seoul-hotel-detail-8515498/hotel28-myeongdong/'),
     badge: { ko: '명동 쇼핑 최적', en: 'Best for Myeongdong Shopping', ja: '明洞ショッピング最適', zh: '明洞购物最佳' },
   },
@@ -149,7 +142,6 @@ export const HOTELS: HotelCard[] = [
     reviewCount: 1290,
     stars: 5,
     thumbnail: '/서울/서울 (8).jpg',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('seoul-hotel-detail-8715498/ryse-autograph-collection/'),
     badge: { ko: '아트 디자인 호텔', en: 'Art Design Hotel', ja: 'アートデザインホテル', zh: '艺术设计酒店' },
   },
@@ -163,7 +155,6 @@ export const HOTELS: HotelCard[] = [
     reviewCount: 1680,
     stars: 4,
     thumbnail: '/서울/서울 (12).jpg',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('seoul-hotel-detail-9215498/aloft-seoul-gangnam/'),
     badge: { ko: '강남역 2분', en: '2 min to Gangnam Stn', ja: '江南駅2分', zh: '江南站2分钟' },
   },
@@ -179,7 +170,6 @@ export const HOTELS: HotelCard[] = [
     reviewCount: 2100,
     stars: 5,
     thumbnail: '/Type1_해운대해수욕장_송현우_HVJ220.webp',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('busan-hotel-detail-435498/paradise-hotel-busan/'),
     badge: { ko: '오션뷰 객실', en: 'Ocean View Rooms', ja: 'オーシャンビュー', zh: '海景客房' },
   },
@@ -193,7 +183,6 @@ export const HOTELS: HotelCard[] = [
     reviewCount: 1650,
     stars: 5,
     thumbnail: '/부산/부산 (4).jpg',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('busan-hotel-detail-2319581/park-hyatt-busan/'),
     badge: { ko: '광안대교 야경 뷰', en: 'Gwangan Bridge Night View', ja: '広安大橋の夜景', zh: '广安大桥夜景' },
   },
@@ -208,7 +197,6 @@ export const HOTELS: HotelCard[] = [
     stars: 5,
     // 2026-12-23: 이 호텔이나 그 동네의 사진이 없다 — 다른 곳 사진 대신 비워 둔다(카드는 지역 이름을 보인다).
     thumbnail: '',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('busan-hotel-detail-350702/lotte-hotel-busan/'),
     badge: { ko: '서면 롯데백화점 연결', en: 'Connected to Lotte Dept.', ja: 'ロッテ百貨店直結', zh: '连接乐天百货' },
   },
@@ -225,7 +213,6 @@ export const HOTELS: HotelCard[] = [
     stars: 5,
     // 2026-12-23: 이 호텔이나 그 동네의 사진이 없다 — 다른 곳 사진 대신 비워 둔다(카드는 지역 이름을 보인다).
     thumbnail: '',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('jeju-hotel-detail-6515498/marriott-jeju-shinhwa-world/'),
     badge: { ko: '테마파크 포함', en: 'Theme Park Included', ja: 'テーマパーク込み', zh: '含主题公园' },
   },
@@ -240,7 +227,6 @@ export const HOTELS: HotelCard[] = [
     stars: 5,
     // 2026-12-23: 이 호텔이나 그 동네의 사진이 없다 — 다른 곳 사진 대신 비워 둔다(카드는 지역 이름을 보인다).
     thumbnail: '',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('jeju-hotel-detail-5765498/maison-glad-jeju/'),
     badge: { ko: '제주 공항 10분', en: '10 min from Jeju Airport', ja: '済州空港10分', zh: '距济州机场10分钟' },
   },
@@ -256,7 +242,6 @@ export const HOTELS: HotelCard[] = [
     reviewCount: 1820,
     stars: 5,
     thumbnail: '/경주/경주 (4).jpg',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('gyeongju-hotel-detail-443694/hilton-gyeongju/'),
     badge: { ko: '보문호수 전망', en: 'Bomun Lake view', ja: '普門湖の眺め', zh: '普门湖景' },
   },
@@ -270,7 +255,6 @@ export const HOTELS: HotelCard[] = [
     reviewCount: 1340,
     stars: 4,
     thumbnail: '/경주/경주 (8).jpg',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('gyeongju-hotel-detail-707498/the-suites-hotel-gyeongju/'),
     badge: { ko: '첨성대 차로 5분', en: '5 min drive to Cheomseongdae', ja: '瞻星台まで車5分', zh: '驾车5分钟到瞻星台' },
   },
@@ -286,7 +270,6 @@ export const HOTELS: HotelCard[] = [
     reviewCount: 980,
     stars: 4,
     thumbnail: '/춘천/춘천 (1).jpg',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re3q12000sog8556ABB5.png',
     affiliateUrl: tripHotelUrl('chuncheon-hotel-detail-2631715/best-western-premier-chuncheon/'),
     badge: { ko: '남이섬 선착장 10분', en: '10 min to Nami Island Ferry', ja: 'ナミ島乗り場10分', zh: '10分钟到南怡岛渡口' },
   },
@@ -300,7 +283,6 @@ export const HOTELS: HotelCard[] = [
     reviewCount: 1120,
     stars: 3,
     thumbnail: '/춘천/춘천 (5).jpeg',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('chuncheon-hotel-detail-480862/chuncheon-sejong-hotel/'),
     badge: { ko: '소양강 뷰', en: 'Soyang River view', ja: '昭陽江ビュー', zh: '昭阳江景观' },
   },
@@ -316,7 +298,6 @@ export const HOTELS: HotelCard[] = [
     reviewCount: 650,
     stars: 3,
     thumbnail: '/단양/단양 (2).jpg',
-    tripImage: 'https://dimg04.tripcdn.com/images/1re2s12000rnzlq0zF0EE.png',
     affiliateUrl: tripHotelUrl('list?city=238&keyword=Danyang+Spa+Hotel'),
     badge: { ko: '도담삼봉 차로 5분', en: '5 min to Dodamsambong', ja: '島潭三峯まで5分', zh: '5分钟到岛潭三峰' },
   },

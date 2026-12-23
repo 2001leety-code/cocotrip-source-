@@ -30,12 +30,37 @@ describe('반포 분수 — 4~10월에만 돈다', () => {
   });
 });
 
+describe('호텔 카드', () => {
+  it('여러 호텔이 나눠 쓰던 그림을 호텔 사진처럼 보이지 않는다', () => {
+    const page = readFileSync('src/pages/TourDetailPage.tsx', 'utf8');
+    const card = page.slice(page.indexOf('className="tour-detail-hotel-media"'), page.indexOf('className="tour-detail-hotel-body"'));
+    expect(card).toContain('{hotel.region}');
+    expect(card).not.toContain('<img');
+    expect(readFileSync('src/data/hotels.ts', 'utf8')).not.toContain('tripcdn.com/images');
+  });
+});
+
 describe('소개 글과 일정', () => {
-  it('나이트투어의 북악스카이웨이(18:25~19:05)는 봄·여름에 아직 밝다고 밝힌다', () => {
+  it('나이트투어의 북악스카이웨이(18:25~19:05)는 날짜에 따라 아직 밝다고 밝힌다', () => {
     const night = tour('tour-seoul-night');
     const stop = night.stops!.find((s) => s.name.en === 'Bukak Skyway')!;
-    expect(stop.description.ko).toContain('봄과 여름에는 아직 밝은');
-    expect(stop.description.en).toContain('still daylight at this hour in spring and summer');
+    expect(stop.description.ko).toContain('10월부터 2월까지는 대체로 불 켜진 야경');
+    expect(stop.description.en).toContain('still daylight or around sunset at this hour, depending on the date');
+  });
+  it('동궁과 월지(17:00~18:15): 10월과 2월을 해 지기 전이라고 단정하지 않는다', () => {
+    const pond = tour('tour-gyeongju').stops!.find((s) => s.name.en.startsWith('Donggung'))!;
+    expect(pond.tip!.en).toContain('depending on the date');
+    expect(Object.values(pond.tip!).join(' ')).not.toMatch(/2~10월|February to October|2〜10月|2月至10月/);
+  });
+  it('N서울타워: 전용 차량이 정상까지 가지 않는다고 네 언어 모두 밝힌다', () => {
+    const tower = TOURS.flatMap((t) => t.stops || []).find((s) => s.name.en.startsWith('N Seoul Tower'))!;
+    expect(tower.description.ko).toContain('전용 차량은 정상까지 갈 수 없어');
+    expect(tower.description.en).toContain('cannot drive to the top');
+    expect(tower.description.ja).toContain('循環バスに乗り換え');
+    expect(tower.description.zh).toContain('需换乘缆车或循环巴士');
+  });
+  it('나이트투어 소개에 야경을 단정하지 않는다', () => {
+    const night = tour('tour-seoul-night');
     expect([night.description.en, ...night.highlights.map((h) => h.text.en)].join(' ')).not.toMatch(/Bukak Skyway night/);
   });
   it('서울 하루 투어(18~19시 한강)는 분수 공연도 일 년 내내 노을도 약속하지 않는다', () => {
@@ -45,6 +70,7 @@ describe('소개 글과 일정', () => {
     const promises = [river.name, river.description, seoul.description, scene.title, ...seoul.highlights.map((h) => h.text)].flatMap((m) => Object.values(m)).join(' ');
     expect(promises).not.toMatch(/분수|Fountain|噴水|喷泉|일몰|노을|sunset|夕日|日落/i);
     expect(scene.body.en).toContain('start after this tour leaves');
+    for (const lang of LANGS) expect(scene.body[lang], lang).toMatch(/4월부터 10월|April to October|4〜10月|4–10月/);
   });
   it('3일 투어 둘째 날은 안동과 불국사·석굴암이다', () => {
     const { description } = tour('tour-multicity-3d');

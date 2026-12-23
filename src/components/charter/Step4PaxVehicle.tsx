@@ -123,14 +123,18 @@ export function Step4PaxVehicle({ state, patch, language = 'en' }: Props) {
   const capHintText = pax >= paxCap ? capHint(vehicle, paxCap, lang) : '';
 
   // patch wrapper — paxCount를 항상 동기화
+  // 줄어든 인원 기록은 숫자가 실제로 바뀔 때만 지운다 — 정원이 차서 +가 멈춘 것까지 지우면 큰 차로 돌아와도
+  //   줄어든 인원이 남아, 일행이 빠진 채 견적이 나간다(2026-12-23).
   const setAdult = (n: number) => {
-    setReduced(null);
     const next = Math.max(1, Math.min(paxCap - child, n));
+    if (next === adult) return;
+    setReduced(null);
     patch({ adultCount: next, paxCount: next + child });
   };
   const setChild = (n: number) => {
-    setReduced(null);
     const next = Math.max(0, Math.min(paxCap - adult, n));
+    if (next === child) return;
+    setReduced(null);
     patch({ childCount: next, paxCount: adult + next });
   };
 
