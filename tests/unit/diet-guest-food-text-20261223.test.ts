@@ -184,6 +184,8 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
       const back = { ...odsay, from_label: '합성고깃집', to_label: '합성호텔' };
       expect(show({ stops: [palace, { ...tower, transit_from_prev: { ...odsay, from_label: '합성고깃집' } }] }).stops[1].transit_from_prev).toBeUndefined();
       expect(show({ stops: [palace], last_to_lodging: back }).last_to_lodging).toBeUndefined();
+      // 관광이 모두 빠지고 숙소만 남은 쉬는 날에는 돌아올 곳도 없다.
+      for (const stops of [[{ category: 'lodging', name: '합성호텔' }], []]) expect(show({ stops, last_to_lodging: back }).last_to_lodging).toBeUndefined();
       expect(show({ stops: [palace], last_to_lodging: { ...back, from_label: '합성궁' } }).last_to_lodging).toMatchObject({ est_min: 12 });
       // 하루가 숙소 칸으로 끝나도, 지운 저녁 식당에서 출발하는 길은 빠진다.
       expect(show({ stops: [palace, { category: 'lodging', name: '합성호텔' }], last_to_lodging: back }).last_to_lodging).toBeUndefined();

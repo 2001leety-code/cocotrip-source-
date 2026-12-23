@@ -239,7 +239,7 @@ function withCheckedRoutes(day) {
   set(day, 'lodging_to_first', firstOk ? legForGuest(toFirst, { to: first }) : undefined);
   // 마지막 장소 → 숙소 길에는 늘 출발한 곳의 이름이 있다. 이름이 없거나 다르면 지운 곳에서 출발하는 길이다.
   const toStay = day.last_to_lodging;
-  set(day, 'last_to_lodging', !hidden(last) && toStay?.from_label ? legForGuest(toStay, { from: last }) : undefined);
+  set(day, 'last_to_lodging', last && !hidden(last) && toStay?.from_label ? legForGuest(toStay, { from: last }) : undefined);
   day.stops = stops.map((stop, index) => {
     if (!stop || typeof stop !== 'object') return stop;
     const next = { ...stop };
