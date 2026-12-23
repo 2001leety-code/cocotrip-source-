@@ -51,7 +51,8 @@ import { recordGeminiUsage } from '../_shared/apiUsageRecorder.js';
 // unverified(naver_local/ai_curated) 행은 점수 경쟁 전에 후보에서 탈락시킨다.
 import { dietaryEvidenceFor, dietaryTagsOfRow, describeDietaryEvidence } from '../_shared/dietary-trust.js';
 import { foodRowOpenAt, servesLunchOnly } from '../_shared/food-row-hours.js';
-import { runFinalItineraryValidation, tripTimesFrom } from './finalItineraryGate.js';
+import { runDuplicateStopGate, runFinalItineraryValidation, tripTimesFrom } from './finalItineraryGate.js';
+import { normalizeRevisits } from './revisitPolicy.js';
 
 /** 2026-10-26: 블록 도시 키 = 공용 responseValidator.regionCityKey(ja/zh 표시명 → 영문 키, 쉼표 값은 종전 정규화). */
 export const blockCityKey = regionCityKey;
@@ -2451,9 +2452,15 @@ export async function runBlockModeMultiCity({ adminDb, cities, userInput, gemini
 export function assertDietGuestFed(itinerary, userInput, foodIndex) {
   const dietary = Array.isArray(userInput?.dietPrefs) ? userInput.dietPrefs : [];
   if (!dietary.some((d) => /^(halal|vegan|vegetarian)$/i.test(String(d)))) return;
-  const gate = runFinalItineraryValidation(itinerary, { language: userInput.language, dietary, foodIndex, tripTimes: tripTimesFrom(userInput) });
-  if (gate.ok) return;
-  const err = new Error(`Block-mode plan would fail the final diet check (${gate.code}): ${[...gate.requiredMealIssues, ...gate.zeroFoodDays.map((z) => z.message)].slice(0, 3).join(' / ')}`);
+  // 저장 직전과 같은 순서: 재방문 정리 → 끼니·식이 검사 → 중복 검사. 정리는 복사본에만 한다(원본은 뒤의 공용 단계가 정리한다).
+  const copy = structuredClone(itinerary);
+  const ctx = { foodIndex, dietary, avoidStopNames: userInput.revision?.avoidStopNames || [], language: userInput.language };
+  normalizeRevisits(copy, ctx, { mode: 'replace' });
+  const repeats = runDuplicateStopGate(copy, ctx);
+  const gate = runFinalItineraryValidation(copy, { language: userInput.language, dietary, foodIndex, tripTimes: tripTimesFrom(userInput) });
+  if (gate.ok && repeats.ok) return;
+  const why = gate.ok ? repeats.duplicates.map((d) => `${d.name} x${d.count}`) : [...gate.requiredMealIssues, ...gate.zeroFoodDays.map((z) => z.message)];
+  const err = new Error(`Block-mode plan would fail the final diet check: ${why.slice(0, 3).join(' / ')}`);
   err.code = 'BLOCK_MODE_DIETARY_UNSATISFIED';
   err.statusCode = 422;
   throw err;

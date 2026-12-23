@@ -150,10 +150,12 @@ const openRows = (rows, entry) => rows.filter((r) => foodRowOpenAt(r, { date: en
 
 /** 허용 재방문 판정(반복 지점에서) — judge 와 normalize 가 공유. */
 function isApprovedRevisit(entry, row, state, eligible) {
+  // 다 썼는지는 그때 여는 집만으로 보고, 그 집 자체는 전체 적격 목록에서 확인한다(쉬는 시각이라고 허용된 재방문을 중복으로 막지 않는다).
+  const open = openRows(eligible, entry);
   const s = entry.stop;
   return s.revisit === true && s.category === 'food' && s.verified === true && entry.minute !== null
     && !!row && eligible.includes(row) && !state.visitedToday.has(row)
-    && eligible.every((r) => state.visitedBefore.has(r));
+    && open.every((r) => state.visitedBefore.has(r));
 }
 
 /**
@@ -179,7 +181,7 @@ export function judgeRepeats(itinerary, ctx) {
     const key = keyFor(entry, row);
     const g = groups.get(key) || { label: displayLabel(entry.stop, nameKey), count: 0, approved: 0 };
     g.count += 1;
-    if (g.count > 1 && c && row && isApprovedRevisit(entry, row, state, openRows(eligibleFor(entry.dayCity), entry))) {
+    if (g.count > 1 && c && row && isApprovedRevisit(entry, row, state, eligibleFor(entry.dayCity))) {
       g.approved += 1;
       revisits.push({ name: g.label, day: Number(entry.day && entry.day.day) || entry.dayIndex + 1 });
     }
@@ -306,7 +308,8 @@ export function normalizeRevisits(itinerary, ctx, { mode = 'replace' } = {}) {
     if (isFood && !repeat) {
       if (clearRevisit(stop)) changes.push({ day: dayNo, action: 'unmark', from: rowName(row) || nameKey, to: rowName(row) || nameKey });
     } else if (isFood && repeat && c && row) {
-      const eligible = openRows(eligibleFor(entry.dayCity), entry);
+      const cityRows = eligibleFor(entry.dayCity);
+      const eligible = openRows(cityRows, entry);
       const anchor = prevWithCoord || dayAnchor;
       const unused = eligible.filter((r) => !state.visitedBefore.has(r) && !state.visitedToday.has(r) && !seenRows.has(r));
       if (unused.length > 0 && mode === 'replace') {
@@ -320,7 +323,7 @@ export function normalizeRevisits(itinerary, ctx, { mode = 'replace' } = {}) {
       } else if (unused.length === 0 && entry.minute !== null) {
         const todayFree = eligible.filter((r) => !state.visitedToday.has(r));
         const exhausted = eligible.every((r) => state.visitedBefore.has(r));
-        if (exhausted && eligible.includes(row) && !state.visitedToday.has(row)) {
+        if (exhausted && cityRows.includes(row) && !state.visitedToday.has(row)) {
           if (stop.revisit !== true || stop.verified !== true) {
             stop.revisit = true;
             stop.verified = true;
