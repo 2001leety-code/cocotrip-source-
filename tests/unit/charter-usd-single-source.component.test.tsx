@@ -102,9 +102,9 @@ describe('SEO 본문 실렌더 — 4개 언어 모두 $92, $87 없음', () => {
     });
   }
 
-  it('en 본문의 "price you see is the price you pay" 문장과 같은 화면에 $92 가 있다', () => {
+  it('en 본문의 "You pay the amount shown at checkout" 문장과 같은 화면에 $92 가 있다', () => {
     render(<CharterSeoInfo language="en" t={en as unknown as Translations} />);
-    expect(screen.getByText(/price you see is the price you pay/i)).toBeTruthy();
+    expect(screen.getByText(/You pay the amount shown at checkout/i)).toBeTruthy();
     expect(document.body.textContent).toContain('$92');
   });
 });

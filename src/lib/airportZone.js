@@ -29,6 +29,14 @@ const OTHER_ZONES = [
 // Not places here: 해운대구 (대구), 세종대로 in Seoul (세종), 송도 beach in Busan.
 const ELSEWHERE = /인천|영종|운서|송도국제|송도동|경기|강원|충청|충북|충남|전라|전북|전남|경상|경북|경남|제주|(?<!운)대구|대전|광주|울산|세종(?!대로|로|문화)|김포|고양|성남|안양|부천|파주|경주|전주|여수|포항|창원|김해|양산|속초|천안|청주|incheon|yeongjong|unseo|songdo|gyeonggi|gangwon|jeju|daegu|daejeon|gwangju|ulsan|sejong(?!-?(?:daero|ro))|gimpo|goyang|seongnam|paju|gyeongju|jeonju|yeosu|pohang|changwon|gimhae|sokcho|cheonan|cheongju|仁川|永宗|松島|松岛|京畿|江原|済州|济州|大邱|大田|光州|蔚山|金浦|慶州|庆州|全州|麗水|丽水|束草/i;
 
+// Without "Seoul" in the text, a Seoul area counts only as a word of its own ("Hotel Myeongdong", not 광명동 or
+// Gwangmyeong-dong), and never inside a street address or beside another city: 명동길 and 강남로 exist in many cities.
+const SEOUL_ONLY_GU = /강남구|송파구|종로구|용산구|gangnam-gu|songpa-gu|jongno-gu|yongsan-gu/i;
+const STREET_OR_CITY = /(?:길|로|-gil|-ro)(?![가-힣a-z])|(?:시|군|도)(?![가-힣])|-(?:si|gun|do)\b/i;
+const ownWord = (words) => new RegExp(`(?<![가-힣a-z光])(?:${words.source})`, 'i');
+const nearSeoul = (place) => (SEOUL_ONLY_GU.test(place) || !STREET_OR_CITY.test(place)) && !ELSEWHERE.test(place)
+  ? find(SEOUL_ZONES.map(([zone, words]) => [zone, ownWord(words)]), place) : null;
+
 const airportCode = (airport) => (/^[A-Za-z]{3}/.exec(String(airport || '').trim()) || [''])[0].toUpperCase();
 const find = (zones, place) => zones.find(([, words]) => words.test(place))?.[0] ?? null;
 
@@ -43,7 +51,7 @@ export function airportPriceZone({ airport, lodging } = {}) {
   if (code === 'PUS') return BUSAN.test(place) && !inSeoul && !ELSEWHERE.test(place) ? 'busan-metro' : null;
   if (code !== 'ICN') return null;
   if (inSeoul) return ELSEWHERE.test(place) ? null : find(SEOUL_ZONES, place);
-  return find(OTHER_ZONES, place) ?? (ELSEWHERE.test(place) ? null : find(SEOUL_ZONES, place));
+  return find(OTHER_ZONES, place) ?? nearSeoul(place);
 }
 
 /** The AREX, airport-bus and taxi numbers of the guide are Incheon → Seoul only. */

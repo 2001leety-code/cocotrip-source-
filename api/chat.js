@@ -190,7 +190,8 @@ NEVER calculate a total or per-person price yourself — the rates above are bas
 Charter pricing has extra variables (distance tiers, night surcharge, multi-day discounts, options)
 that only the live calculator gets right. ALWAYS say something like:
   "The exact price — including any surcharges — is calculated instantly on cocotripkr.com/charter.
-   What you see there is exactly what you'll be charged."
+   That is the amount you pay when booking."
+If the page says the price is an estimate (some airport transfers), add that it can be settled after the trip when the real distance or time differs by more than 10%.
 
 ═══ AI PLANNER ($9.90) ═══
 - Customized Korea itinerary, 3 languages (English, Japanese, Chinese) — length follows the dates you pick (defaults to 3 days if you haven't picked dates yet)

@@ -6,7 +6,17 @@
 export const AREX_EXPRESS_FARE_KRW = 13000;
 export const AREX_EXPRESS_MIN = { T1: 43, T2: 51 };
 
-/** Minutes for an airport value such as "ICN_T2" or "ICN T2". Without a terminal → T1, as RouteAgent does. */
+/** The terminal of an airport value such as "ICN_T2" or "ICN T2"; null when only "ICN" is known. */
+export function arexTerminal(airport) {
+  return (/T([12])\b/i.exec(String(airport || ''))?.[0].toUpperCase()) ?? null;
+}
+
+/** One number for a schedule. Terminal unknown → the longer time, so nobody plans 8 minutes too few. */
 export function arexExpressMin(airport) {
-  return /T2\b/i.test(String(airport || '')) ? AREX_EXPRESS_MIN.T2 : AREX_EXPRESS_MIN.T1;
+  return AREX_EXPRESS_MIN[arexTerminal(airport) ?? 'T2'];
+}
+
+/** For the screen: "43", "51", or "43–51" while the terminal is unknown. */
+export function arexExpressMinText(airport) {
+  return arexTerminal(airport) ? String(arexExpressMin(airport)) : `${AREX_EXPRESS_MIN.T1}–${AREX_EXPRESS_MIN.T2}`;
 }

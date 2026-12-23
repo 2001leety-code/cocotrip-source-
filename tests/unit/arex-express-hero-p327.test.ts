@@ -51,10 +51,10 @@ function makeAgent(lastMile: unknown) {
 }
 
 describe('P327 AREX express 상수', () => {
-  it('T1=43분 / T2=51분 / generic=43 / fare ₩13,000 / 게이트 6km', () => {
+  it('T1=43분 / T2=51분 / generic=51 / fare ₩13,000 / 게이트 6km', () => {
     expect(AREX_EXPRESS.ICN_T1.express_min).toBe(43);
     expect(AREX_EXPRESS.ICN_T2.express_min).toBe(51);
-    expect(AREX_EXPRESS.ICN.express_min).toBe(43);
+    expect(AREX_EXPRESS.ICN.express_min).toBe(51); // 터미널 모름 = 긴 시간
     expect(AREX_EXPRESS.ICN_T1.from_station).toBe('인천공항1터미널역');
     expect(AREX_EXPRESS.ICN_T2.from_station).toBe('인천공항2터미널역');
     expect(AREX_EXPRESS_FARE_KRW).toBe(13000);
@@ -137,7 +137,7 @@ describe('P327 합성 — walk last-mile', () => {
     const a = makeAgent(FAKE_LASTMILE_WALK);
     const r = await a._buildArexExpressHero('ICN', MYEONGDONG);
     expect(r!.transfers).toBe(0);
-    expect(r!.est_min).toBe(61); // 43 + 18
+    expect(r!.est_min).toBe(69); // 51(터미널 모름) + 18
   });
 });
 
