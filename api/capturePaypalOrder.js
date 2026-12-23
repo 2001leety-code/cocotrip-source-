@@ -12,6 +12,7 @@ import { triggerBookingProcessor } from './_shared/booking-processor-trigger.js'
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { notifyOperator } from './_shared/operator-alerts.js';
+import { blockedTripStart } from './_shared/day-blocks.js';
 import { notify } from './_shared/notify.js';
 import { featureEnabled } from './_shared/feature-flag.js';
 import { sanitizeAttribution } from './_shared/attribution.js';
@@ -208,6 +209,7 @@ export default async function handler(req, res) {
     let _snapProductType = ''; // 2026-12-22 (Astra re-review #6): the product the order was made for, told to a proven same-order check
     let _snapDiscount; // 2026-12-20: 주문 때 실제로 깎은 할인. undefined = 이 칸이 생기기 전 주문(옛 규칙), null = 안 깎음
     let _snapPrepayInput = null; // 🔴 B6-1: createPaypalOrder 가 검사·저장한 AI 플래너 정규 입력(없으면 옛 주문)
+    let _snapTrip = null; // 이 주문의 날짜 칸들 — 운영 달력 마감을 청구 바로 앞에서 다시 본다
     let _snapVan = null; // 공연 전용 밴: 주문 때 서버가 정한 예약 값(다른 상품은 null)
     try {
       const _snapDb = _db; // 위 cross-flow 가드에서 확보한 인스턴스 재사용 (initAdminDb 는 싱글톤 반환).
@@ -225,6 +227,7 @@ export default async function handler(req, res) {
           }
           if (_s.productType) product = _s.productType;
           if (_s.productType) _snapProductType = String(_s.productType);
+          _snapTrip = { ..._s, bookingDate: _s.bookingDate || (_s.slotBooking && _s.slotBooking.bookingDate) }; // AI 플래너 주문은 날짜 칸이 비어 있다
           if (_s.passengers != null) paxCount = _s.passengers;
           if (_s.dateStart) tourDate = _s.dateStart;
           // 🔴 2026-12-07 감사(꼭 2): 예약 차종 = 주문 때 서버가 값을 센 차종(스냅샷). 규칙 = charter-extras.js
@@ -812,7 +815,12 @@ export default async function handler(req, res) {
     preCapture.attempt = null; // from here a capture POST may be sent — never delete the record on an exception
     // 공연 전용 밴: 주문은 마감 전에 만들고 청구가 마감 뒤면, 막 결제한 손님이 환불을 못 받는다 → 청구하지 않는다. 보는 자리는 청구 바로 앞 하나뿐.
     //   그 사이 공연이 바뀌었거나 판매를 멈췄어도 같다. 이미 시작한 청구는 저장된 입력으로 끝까지 처리한다.
-    const refuseCharge = _snapVan === null ? null : () => concertVanChargeRefusal(_snapVan, loadConcerts());
+    // 주문을 만든 뒤 운영자가 그 날을 막았어도 같다(운영 달력 = day-blocks.js). 돈이 움직이기 전이라 청구하지 않고 끝낸다.
+    //   앞서 보낸 청구가 아직 안 된 주문을 다시 확인할 때도 새로 청구하지 않는다(공연 밴은 이미 시작한 청구를 끝까지 처리한다).
+    const refuseCharge = async ({ retry }) => (
+      (_snapVan === null || retry ? null : concertVanChargeRefusal(_snapVan, loadConcerts()))
+      || (await blockedTripStart(_db, _snapTrip || {}) ? 'DATE_UNAVAILABLE' : null)
+    );
     // 2026-12-22 Astra 3rd/final review #1 (KNOWN-RISKS §14): a same-order check of an order that came back from a browser record
     //   (lookupOnly), or of an order whose booking this browser paid with ANOTHER order later, only looks the order up — its charge is
     //   never sent from here. Paid at PayPal = recorded; approved but never charged = closed; a charge sent before = "checking".
@@ -1149,6 +1157,15 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: 'CAPTURED' })));
     }
     const retryStatusBefore = persisted.value.retryStatus[orderID] || 'pending';
+    // 청구와 거의 같은 때에 그 날이 막혔거나 이미 청구된 주문이면 돈을 받은 예약이다 → 예약은 그대로 두고 운영자에게 알린다.
+    const paidOnBlocked = await blockedTripStart(_db, _snapTrip || {});
+    if (paidOnBlocked) {
+      await throttledTelegramAlert({
+        key: `day-blocked-after-capture-${orderID}`, channel: 'admin', severity: 'high',
+        message: `⚠️ <b>막아 둔 날에 결제된 예약</b>\n<b>OrderID:</b> <code>${orderID}</code>\n<b>날짜:</b> ${paidOnBlocked}\n→ 예약은 확정된 그대로입니다. 운영 달력을 보고 진행할지 정해 주세요.`,
+        context: { orderID, source: 'capturePaypalOrder' },
+      }).catch((alertErr) => console.error('[capturePaypalOrder] blocked-day alert failed:', alertErr.message));
+    }
     const markStage = (stage, patch) => updateAttempt(attempt, { stages: { [stage]: { ...patch, atMs: Date.now() } } });
 
     // AI 해금과 구매 쿠폰은 검증된 예약 문서를 읽는 booking-processor에서

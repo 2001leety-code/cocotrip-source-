@@ -25,8 +25,9 @@ export type Tx = {
   update: (ref: DocRef, value: Row) => void;
   delete: (ref: DocRef) => void;
 };
+export type Query = { where: (field: string, op: string, value: string) => Query; get: () => Promise<{ forEach: (fn: (doc: { data: () => Row }) => void) => void }> };
 export type MemoryDb = {
-  collection: (name: string) => { doc: (id: string) => DocRef };
+  collection: (name: string) => { doc: (id: string) => DocRef; where: Query['where'] };
   doc: (path: string) => DocRef;
   runTransaction: <T>(callback: (tx: Tx) => Promise<T>) => Promise<T>;
 };
@@ -55,8 +56,16 @@ export function memoryDb(failPaths: string[] = []) {
     delete: async () => { check(path); rows.delete(path); },
     collection: (name: string) => ({ doc: (id: string) => docRef(`${path}/${name}/${id}`) }),
   });
+  /** where(>=, <=) on one field — what the operator calendar read uses (day-blocks.js). */
+  const query = (name: string, tests: ((row: Row) => boolean)[] = []): Query => ({
+    where: (field, op, value) => query(name, [...tests, (row) => (op === '>=' ? String(row[field]) >= value : String(row[field]) <= value)]),
+    get: async () => {
+      const found = [...rows].filter(([path, row]) => path.startsWith(`${name}/`) && tests.every((test) => test(row)));
+      return { forEach: (fn) => found.forEach(([, row]) => fn({ data: () => ({ ...row }) })) };
+    },
+  });
   const db: MemoryDb = {
-    collection: (name: string) => ({ doc: (id: string) => docRef(`${name}/${id}`) }),
+    collection: (name: string) => ({ doc: (id: string) => docRef(`${name}/${id}`), where: query(name).where }),
     doc: (path: string) => docRef(path),
     runTransaction: async <T>(cb: (tx: Tx) => Promise<T>): Promise<T> => {
       const writes: { path: string; value?: Row; merge?: boolean | 'update'; del?: boolean }[] = [];

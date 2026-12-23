@@ -37,6 +37,7 @@ import {
 } from './_shared/booking-access.js';
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
 import { isClosedDay } from './_shared/closed-days.js';
+import { addDays, hasBlockedDay, listBlockedDays, tripExtraDays } from './_shared/day-blocks.js';
 import { isCalendarDate, kstDatePlusDays } from './_shared/calendar-date.js';
 import { canMoveSeat, transferConfirmedSlot } from './_shared/slot-capacity.js';
 import { bookingSeatState, isTourDateClosed } from './_shared/tour-closure.js';
@@ -280,8 +281,10 @@ export default async function handler(req, res) {
 
     // 트랜잭션 안 재검증 — 재시도마다 현재 시각·최신 문서로 다시 판정한다. false = BOOKING_CHANGED(쓰기 0).
     //   targetDate 가 있으면(날짜 변경) 새 날짜도 24h 밖이어야 한다.
+    //   movedTo = 옮길 날(달력 마감 확인). 시간대가 있는 투어는 24h 를 startPatch 가 새 시각으로 세므로 targetDate 없이 이것만 온다.
     //   마지막에 **같은 tx** 로 cart_orders 를 다시 읽는다(호출부 3곳 모두 쓰기 전에 부른다) — 존재 = CART_ORDER_UNSUPPORTED throw.
-    const verifyBooking = async (fresh, nowMs, targetDate, tx) => {
+    let extraDays = 0; // 하루 뒤로 이어지는 날 수 — 날짜 변경 때 주문 기록에서 채운다
+    const verifyBooking = async (fresh, nowMs, targetDate, tx, movedTo = targetDate) => {
       if (!fresh || fresh.status !== 'CONFIRMED') return false;
       if (fresh.tourDate !== booking.tourDate) return false;
       if (fresh.parentOrderID) return false;
@@ -296,6 +299,8 @@ export default async function handler(req, res) {
       if (!evaluateRefundPolicy({ tourDate: fresh.tourDate, tourTime: refundStartTime(fresh), now }).canModify) return false;
       if (targetDate && !evaluateRefundPolicy({ tourDate: targetDate, tourTime: refundStartTime(fresh), now }).canModify) return false;
       if ((await tx.get(cartRef)).exists) throw changedError('CART_ORDER_UNSUPPORTED');
+      // 처리하는 사이 운영자가 새 날짜를 막았으면 저장하지 않는다. 여기서 못 읽으면 저장도 하지 않는다(트랜잭션이 스스로 다시 시도한다).
+      if (movedTo && (await listBlockedDays(db, { from: movedTo, to: addDays(movedTo, extraDays) }, tx)).length > 0) throw changedError('DATE_UNAVAILABLE');
       return true;
     };
 
@@ -370,7 +375,10 @@ export default async function handler(req, res) {
       return send(res, 400, _err('The new date is too far ahead (max 365 days)', 'NEW_DATE_TOO_FAR'));
     }
     // 핵심 코스가 쉬는 날로는 옮기지 않는다 — 새 예약과 같은 표(closed-days.js).
-    if (isClosedDay(productType, newDate)) {
+    //   운영 달력에서 전체 마감한 날도 같다.
+    //   여러 날 여행은 옮긴 뒤의 모든 날을 본다(마지막 날 inclusive, 며칠짜리인지는 주문 기록에 있다).
+    extraDays = tripExtraDays((await db.collection('paypal_order_snapshots').doc(booking.orderID || bookingID).get()).data() || {});
+    if (isClosedDay(productType, newDate) || await hasBlockedDay(db, newDate, addDays(newDate, extraDays))) {
       return send(res, 409, _err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE'));
     }
 
@@ -442,7 +450,7 @@ export default async function handler(req, res) {
     // 2026-12-23: 메모는 "읽은 메모 + 새 글"을 통째로 쓴다. 읽은 뒤 다른 요청이 메모를 바꿨으면 그 글이 지워지므로 멈추고 다시 읽게 한다.
     const verifyForDate = async (fresh, nowMs, tx) => (
       cleanChanges.memo === undefined || (fresh && (fresh.memo || '') === (booking.memo || ''))
-    ) && verifyBooking(fresh, nowMs, bindingState.kind === 'ok' ? null : newDate, tx);
+    ) && verifyBooking(fresh, nowMs, bindingState.kind === 'ok' ? null : newDate, tx, newDate);
 
     // 운영자가 이 시간대의 시작 시각을 바꿨으면 옮긴 날은 새 시각에 출발한다 → 24시간도, 손님에게 보이는 시각도 그 시각으로.
     //   손님이 그 새 시각을 보고 확인한 요청(acceptStartTime)일 때만 옮긴다 — 아니면 새 시각을 알려 주고 멈춘다(쓰기 0).
