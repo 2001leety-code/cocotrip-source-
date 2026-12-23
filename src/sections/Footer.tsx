@@ -38,7 +38,7 @@ function InfoFold({ fold, summary, children }: { fold: boolean; summary: string;
   return (
     <details className="home-dope-footer-info">
       <summary className="home-dope-footer-info__summary">
-        <img {...RESPONSIVE_BRAND_MARK} sizes="24px" alt="" aria-hidden width={24} height={24} className="h-6 w-6 rounded-ec-sm" />
+        <img {...RESPONSIVE_BRAND_MARK} sizes="24px" alt="" aria-hidden width={24} height={24} className="h-6 w-6" />
         <span className="text-[16px] font-bold tracking-[-0.02em] text-ec-ink">COCOTRIP</span>
         <span className="min-w-0 flex-1 text-[13px] text-ec-ink-2">{summary}</span>
         <ChevronDown className="home-dope-footer-info__chevron h-4 w-4 shrink-0" aria-hidden />
@@ -73,7 +73,7 @@ export function Footer({ t }: FooterProps) {
           {/* Identity + contact. Registration numbers are in the always-visible line below. */}
           <div className="md:col-span-5">
             <div className="flex items-center gap-2">
-              <img {...RESPONSIVE_BRAND_MARK} sizes="28px" alt="" aria-hidden width={28} height={28} className="h-7 w-7 rounded-ec-sm" />
+              <img {...RESPONSIVE_BRAND_MARK} sizes="28px" alt="" aria-hidden width={28} height={28} className="h-7 w-7" />
               <span className="text-[18px] font-bold tracking-[-0.02em] text-ec-ink">COCOTRIP</span>
             </div>
             <p className="ec-body-sm mt-2">{f.tagline}</p>
