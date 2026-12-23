@@ -31,23 +31,28 @@ const normEmail = (v) => String(v || '').trim().toLowerCase();
  * 이 로그인 계정의 예약인가 — 목록·취소·변경·바우처가 이 함수 하나를 쓴다 (2026-12-23).
  *   1) 예약에 회원 번호(uid)가 있으면 그 번호의 회원만. 장바구니 자식은 취소·변경이 따로 막는다(409).
  *      메일이 같아도 번호가 다르면 아니다 — 결제 칸에 적은 메일(AI 플랜)은 로그인이 증명한 메일이 아니다.
- *   2) 번호가 없는 예약(번호를 저장하기 전, 운영자가 넣은 예약)은 로그인 토큰이 **확인한** 메일이 예약의 메일과 같을 때만.
+ *   2) 번호가 없는 예약(로그인 없이 결제, 번호를 저장하기 전, 운영자가 넣은 예약)은 로그인 토큰이 **확인한** 메일이
+ *      예약의 메일(없으면 PayPal 이 알려 준 결제자 메일)과 같을 때만.
+ * 다시 가입해 번호가 바뀐 손님은 자동으로 열지 않는다 — 사람이 확인한다(운영 결정 2026-12-23).
  * @param {object} b 예약 문서
  * @param {{email?: string, uid?: string, emailVerified?: boolean}} account verifyUserToken 결과(또는 member actor)
  */
 export function isMemberBooking(b, { email, uid, emailVerified } = {}) {
   const d = b || {};
   if (d.uid) return d.uid === uid;
-  return emailVerified === true && Boolean(normEmail(email)) && normEmail(d.userEmail) === normEmail(email);
+  if (emailVerified !== true || !normEmail(email)) return false;
+  return normEmail(isGuestManagedBooking(d) ? d.payerEmail : d.userEmail) === normEmail(email);
 }
 
 /**
- * 메일이나 회원 번호로 찾은 예약을 이 계정의 목록에 보여도 되는가 (2026-12-23).
- * 결제자 메일(payerEmail)만 같은 예약은 로그인 없이 결제한 것일 때만 — 다른 회원이 이 사람의 PayPal 로 결제한 예약에는
- * 그 회원의 주소·항공편·메모가 있다.
+ * 메일로 예약을 찾을 때 쓸 글자들. 예약에는 PayPal·예전 입력이 준 대소문자·빈칸이 그대로 남아 있고 Firestore 는 글자가 똑같아야 찾는다.
+ * ponytail: 흔한 꼴만(모두 소문자·모두 대문자·첫 글자 대문자·앞뒤 빈칸). 그 밖의 섞인 꼴은 저장된 예약을 고쳐야 찾을 수 있다.
  */
-export function maySeeBooking(b, account = {}) {
-  return isMemberBooking(b, account) || (account.emailVerified === true && isGuestManagedBooking(b));
+export function emailLookupForms(email) {
+  const e = normEmail(email);
+  const [local, domain] = [e.slice(0, e.lastIndexOf('@')), e.slice(e.lastIndexOf('@'))];
+  const title = local.replace(/(^|[._-])([a-z])/g, (m, sep, c) => sep + c.toUpperCase());
+  return [...new Set([e, title + domain, local.toUpperCase() + domain, e.toUpperCase(), e.charAt(0).toUpperCase() + e.slice(1), `${e} `, ` ${e}`])];
 }
 
 export function currentDeployment() {
