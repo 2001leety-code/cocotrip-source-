@@ -151,7 +151,7 @@ export const memoWithoutPickup = (memo) => String(memo || '').split(' | ').filte
 // 조각 꼴은 TourBookingDialog fullMemo · charterGuestMemo · charterCartItem · 예약 처리기의 공항 줄이 쓰는 것과 같아야 한다(시험이 잠금).
 const FLIGHT = '[A-Z0-9]{2,3}[ -]?\\d{1,4}[A-Z]?';
 const OFFER_PARTS = [
-  /^\d{1,3} pax$/, /^(EN|KO|JA|ZH)(\/[A-Z]{2})* driver$/, /^Vehicle: [a-z_ ]{1,30}$/i, /^(Date|Last day): \d{4}-\d{2}-\d{2}$/,
+  /^\d{1,3} pax$/, /^(EN|KO|JA|ZH)(\/[A-Z]{2})* driver$/, /^Vehicle: (staria|staria_9|sprinter|bus|vip)$/, /^(Date|Last day): \d{4}-\d{2}-\d{2}$/,
   /^Stay: (Seoul|at the destination|back to Seoul every day)$/, /^Terminal: T[12]$/, /^(Flight arrives|Time): \d{2}:\d{2}$/,
   new RegExp(`^Flight: ${FLIGHT}( ?[/,&] ?${FLIGHT})*$`, 'i'), /^Luggage:( [SML]\d{1,2})+$/,
   /^Add-ons: [a-z0-9_]+(, [a-z0-9_]+)*$/, /^Hanbok: \d{1,3} pax$/, /^Slot: [\w-]+ @ \d{2}:\d{2}$/,
@@ -162,7 +162,8 @@ const COPIED_PART = /^(Tour|Charter|Name|Phone|Messenger|Pickup|Pickup address|D
 /** @returns {string} 정해진 꼴의 조각만. 요청 글이 있으면 있다는 것만 알린다. */
 export function memoForDriverOffer(memo) {
   const parts = String(memo || '').split(' | ').map((part) => part.trim()).filter(Boolean);
-  const kept = parts.filter((part) => OFFER_PARTS.some((re) => re.test(part)));
+  // 투어 이름은 우리 목록에 있는 것만 — 상품 코드가 같은 단양·강화·남이섬을 기사가 구별한다.
+  const kept = parts.filter((part) => OFFER_PARTS.some((re) => re.test(part)) || (part.startsWith('Tour: ') && TOUR_NAMES.has(part.slice(6))));
   const note = parts.some((part) => !kept.includes(part) && !COPIED_PART.test(part));
   return [...kept, ...(note ? ['손님 요청 글 있음 (수락하면 보입니다)'] : [])].join(' | ');
 }

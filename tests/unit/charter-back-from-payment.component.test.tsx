@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+// 2026-12-23 검토 지적: 결제 화면에서 "수정"을 누르면 적은 예약이 모두 사라졌다.
+//   같은 페이지 안에서는 메모리로 돌려주고, 기기 저장소에는 손님 정보를 쓰지 않는다. 합성 값만 쓴다.
+import React, { Suspense, useState } from 'react';
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { INITIAL_WIZARD_STATE } from '../../src/components/charter/types';
+import type { WizardState } from '../../src/components/charter/types';
+
+vi.mock('@/hooks/useQuoteCalculator', () => ({
+  useQuoteCalculator: (_state: unknown, manualKm: number | null) => ({
+    quote: {
+      mode: 'airport_transfer', source: 'matrix', vehicle: 'staria', vehicleChargeKRW: 124800, addons: [], subtotalKRW: 124800, surchargeKRW: 0, surchargePercent: 0,
+      multiDayDiscountKRW: 0, multiDayDiscountPercent: 0, vatExcluded: true, vatPercent: 10, estimatedMealsKRW: 0, estimatedAttractionsKRW: 0,
+      showMeals: false, showAttractions: false, includes: [], excludes: [], warnings: [], needsCustomQuote: false,
+    },
+    loading: false, geocodingFailed: false, distanceSource: manualKm ? 'manual' : null,
+  }),
+}));
+vi.mock('@/lib/charterRouteKm', () => ({ useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }), charterWaypointsEnabled: () => true }));
+vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
+vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => ({ profile: null }) }));
+vi.mock('@/hooks/useProfileContactSync', () => ({ useProfileContactSync: vi.fn() }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: vi.fn() }));
+vi.mock('../../src/components/charter/useCharterFunnelTracking', () => ({ useCharterFunnelTracking: vi.fn() }));
+vi.mock('../../src/components/charter/Step6Quote', () => ({ Step6Quote: () => <p>Step 6 quote</p> }));
+vi.mock('../../src/components/coco/CocoUI', () => ({ CocoStepper: () => null }));
+vi.mock('../../src/components/ResumeWizardModal', () => ({ ResumeWizardModal: ({ open }: { open: boolean }) => (open ? <p>resume?</p> : null) }));
+vi.mock('../../src/components/charter/AddressAutocomplete', () => ({ AddressAutocomplete: () => null }));
+vi.mock('../../src/components/booking/CountryDialPicker', () => ({ CountryDialPicker: () => null }));
+
+const { CharterWizard } = await import('../../src/components/charter/CharterWizard');
+const { Step3Destination } = await import('../../src/components/charter/Step3Destination');
+
+const TYPED: WizardState = {
+  ...INITIAL_WIZARD_STATE, vehicle: 'staria',
+  origin: 'ICN', service: 'airport_transfer', startDate: '2099-09-01', pickupTime: '10:30',
+  destinationCustom: 'Fixture Road 2', destName: 'Fixture Office', destAddress: 'Fixture Road 2', destLat: 35.1, destLng: 129.1,
+  customerName: 'FIXTURE GUEST', customerLastName: 'FIXTURE', customerFirstName: 'GUEST', customerPhone: '+82 1012345678',
+  customerEmail: 'guest@example.test', customerMessenger: 'LINE: fixture_id', meetingPlace: 'Fixture Hotel', notes: 'Fixture note',
+  flightArrivalTime: '09:15', airport: { terminal: 'T1', flightNumber: 'ZZ001', luggage: { large: 2 } },
+};
+
+/** CharterNewPage 의 배선과 같은 꼴: 결제 화면 ↔ 위저드. 배선 자체는 아래 원문 시험이 잠근다. */
+function Page({ start }: { start: WizardState }) {
+  const [paid, setPaid] = useState<{ state: WizardState; manualKm: number | null } | null>({ state: start, manualKm: 120 });
+  const [returning, setReturning] = useState<{ state: WizardState; manualKm: number | null } | null>(null);
+  return paid
+    ? (
+      <div>
+        <output data-testid="payment">{JSON.stringify(paid)}</output>
+        <button type="button" onClick={() => { setReturning(paid); setPaid(null); }}>Edit</button>
+      </div>
+    )
+    : <CharterWizard initialState={{ origin: 'GMP' }} returning={returning} onComplete={(state, _c, km) => setPaid({ state, manualKm: km || null })} />;
+}
+const value = (placeholder: string | RegExp) => (screen.getByPlaceholderText(placeholder) as HTMLInputElement).value;
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('network disabled in unit test'))));
+  if (typeof window.matchMedia !== 'function') {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: false, media: q, onchange: null, addListener: () => {}, removeListener: () => {},
+      addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
+    }));
+  }
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('결제 화면에서 "수정"', () => {
+  it('5단계로 열리고 적은 값이 모두 남아 있다. 약관만 다시 동의하면 같은 예약으로 결제에 돌아간다', async () => {
+    render(<MemoryRouter><Suspense fallback={null}><Page start={TYPED} /></Suspense></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+
+    await screen.findByPlaceholderText('you@email.com');
+    expect(screen.queryByText('resume?')).toBeNull();
+    expect(value('you@email.com')).toBe('guest@example.test');
+    expect(value('HONG')).toBe('FIXTURE');
+    expect(value('GILDONG')).toBe('GUEST');
+    expect(value(/^e\.g\. L7 Myeongdong/)).toBe('Fixture Hotel');
+    expect(value(/KE5760|OZ521/)).toBe('ZZ001');
+    expect(value(/specific pickup time/i)).toBe('Fixture note');
+
+    const next = screen.getByRole('button', { name: 'Next' });
+    expect(next.hasAttribute('disabled')).toBe(true); // 매 결제마다 다시 동의
+    fireEvent.click(screen.getAllByRole('checkbox')[0]);
+    expect(next.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(next);
+    await screen.findByText('Step 6 quote');
+    fireEvent.click(screen.getByRole('button', { name: 'Proceed to Pay' }));
+
+    expect(JSON.parse(screen.getByTestId('payment').textContent!)).toMatchObject({ state: TYPED, manualKm: 120 });
+  });
+
+  it('돌아온 뒤 저장본에는 손님 정보가 없다', async () => {
+    render(<MemoryRouter><Suspense fallback={null}><Page start={TYPED} /></Suspense></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await screen.findByPlaceholderText('you@email.com');
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 700); }));
+
+    const stored = localStorage.getItem('cocotrip:wizard:charter') || '';
+    expect(stored).toContain('"origin":"ICN"');
+    expect(Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!)).join()).not.toMatch(/fixture|guest@|1012345678|ZZ001|09:15|35\.1/i);
+  });
+
+  it('페이지 배선: "수정"은 적은 값을 위저드에 돌려준다', () => {
+    const page = readFileSync('src/pages/CharterNewPage.tsx', 'utf8');
+    expect(page).toMatch(/returning=\{returning\}\s*onComplete=\{\(state, c, km\) => \{\s*setCompletedState\(state\);\s*setManualKm\(km \|\| null\);/);
+    expect(page).toMatch(/onBack=\{\(\) => \{ setReturning\(\{ state: completedState, manualKm \}\); setCompletedState\(null\);/);
+  });
+});
+
+describe('저장본에서 뺀 경유지', () => {
+  const trip: WizardState = { ...INITIAL_WIZARD_STATE, origin: 'ICN', service: 'transfer', destinationKey: 'BUS_METRO' };
+  it('3단계에서 다시 넣으라고 알리고, 넣으면 사라진다', () => {
+    const view = render(<Step3Destination state={trip} patch={() => {}} language="en" stopsRemoved />);
+    expect(screen.getByTestId('charter-stops-removed').textContent).toMatch(/add them again/);
+    view.rerender(<Step3Destination state={{ ...trip, waypoints: [{ lat: 36.1, lng: 128.1 }] }} patch={() => {}} language="en" stopsRemoved />);
+    expect(screen.queryByTestId('charter-stops-removed')).toBeNull();
+    view.rerender(<Step3Destination state={trip} patch={() => {}} language="en" />);
+    expect(screen.queryByTestId('charter-stops-removed')).toBeNull();
+  });
+});

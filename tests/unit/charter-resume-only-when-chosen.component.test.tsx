@@ -58,6 +58,7 @@ const saved = () => {
 };
 const store = (state: unknown, step = 1) =>
   localStorage.setItem(KEY, JSON.stringify({ values: { state, manualKm: null }, step, ts: Date.now() }));
+const everything = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!)).join('\n');
 const wait = () => act(() => { vi.advanceTimersByTime(1000); });
 const open = (props: React.ComponentProps<typeof CharterWizard> = {}) =>
   render(<Suspense fallback={null}><CharterWizard {...props} /></Suspense>);
@@ -164,6 +165,39 @@ describe('차터 이어하기 창 — 고른 것이 있을 때만', () => {
     expect(localStorage.getItem(KEY)).not.toMatch(/fixture|BUS_METRO|3[567]\.1/i);
   });
 
+  it('옛 저장본은 화면을 여는 순간 기기에서도 손님 정보가 지워진다: 저장 시각은 그대로라 보관이 늘지 않는다', () => {
+    const ts = Date.now() - 20 * 60 * 60 * 1000;
+    const old = {
+      ...INITIAL_WIZARD_STATE, origin: 'ICN', service: 'transfer', customerName: 'Fixture Guest', meetingPlace: 'Fixture Hotel',
+      destAddress: 'Fixture Road 2', waypoints: [{ lat: 36.1, lng: 128.1, name: 'Fixture Cafe' }],
+    };
+    const put = () => {
+      localStorage.setItem(KEY, JSON.stringify({ values: { state: old, manualKm: 120 }, step: 5, ts }));
+      localStorage.setItem(`${KEY}_paused`, JSON.stringify({ values: { state: old, manualKm: null }, step: 5, ts }));
+    };
+    const props: Array<React.ComponentProps<typeof CharterWizard>> = [{}, { initialState: { service: 'airport_transfer' } }]; // 링크로 열어도 지운다
+    for (const p of props) {
+      put();
+      open(p); // 아무것도 누르지 않는다
+      expect(everything()).not.toMatch(/fixture|36\.1|128\.1/i);
+      const kept = JSON.parse(localStorage.getItem(KEY)!);
+      expect(kept).toMatchObject({ ts, step: 3, values: { manualKm: null, stopsRemoved: true, state: { origin: 'ICN', service: 'transfer' } } });
+      expect(localStorage.getItem(`${KEY}_paused`)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it.each<[string, Partial<WizardState>]>([
+    ['주소 글자만', { destAddress: 'Fixture Road 2' }],
+    ['주소로 찾은 출발지만', { origin: 'CUSTOM', originCustom: 'Fixture Street 1', originLat: 37.1, originLng: 127.1 }],
+    ['연락처만', { customerName: 'Fixture Guest', customerEmail: 'guest@example.test' }],
+  ])('%s 남은 옛 저장본은 이어 갈 것이 없어 통째로 지운다', (_name, p) => {
+    store({ ...INITIAL_WIZARD_STATE, ...p }, 3);
+    open();
+    expect(resumeAsked()).toBe(false);
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
   it('새로 시작을 누르고 나가면 다음에 다시 묻지 않는다', () => {
     store({ ...INITIAL_WIZARD_STATE, origin: 'ICN' });
     open();
@@ -218,6 +252,12 @@ describe('charterDraft — 주소로 찾은 곳을 빼고, 다시 고를 단계�
     expect(draft.step).toBe(3);
     expect(draft.state.waypoints).toBeUndefined();
     expect(draft.state.destinationKey).toBe('BUS_METRO');
+    // 다시 저장해도 "경유지를 다시 넣어 달라"는 표시와 단계가 남는다
+    expect(draft.stopsRemoved).toBe(true);
+    expect(charterDraft(draft.state, null, 5, draft.stopsRemoved)).toEqual(draft);
+    // 경유지를 안 쓰는 서비스로 바꿨으면 다시 넣을 것이 없다
+    expect(charterDraft({ ...draft.state, service: 'day_tour' }, null, 5, true)).toMatchObject({ step: 5 });
+    expect(charterDraft({ ...draft.state, service: 'day_tour' }, null, 5, true).stopsRemoved).toBeUndefined();
   });
 
   it('아직 그 단계 전이면 앞으로 밀지 않는다', () => {

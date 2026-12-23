@@ -66,6 +66,10 @@ export default function CharterNewPage() {
   const [params] = useSearchParams();
   const { user } = useAuth();
   const [completedState, setCompletedState] = useState<WizardState | null>(null);
+  // 2026-12-23: 결제 화면에서 "수정"을 누르면 위저드가 새로 열려 적은 것이 모두 사라졌다 → 이 페이지가 열려 있는 동안만
+  //   메모리에 들고 있다가 돌려준다. 연락처·주소가 들어 있어 기기 저장소에는 쓰지 않는다.
+  const [manualKm, setManualKm] = useState<number | null>(null);
+  const [returning, setReturning] = useState<{ state: WizardState; manualKm: number | null } | null>(null);
   // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자) — 위저드 Step 5 의 약관 동의 결과.
   //   WizardState(스냅샷)에 안 넣고 별도 보관(매 결제마다 재동의). 결제 패널 → PayPalBookingButton 전달.
   const [consent, setConsent] = useState<{ termsAgreed: boolean; marketingConsent: boolean; guardian?: GuardianConsent | null }>({ termsAgreed: false, marketingConsent: false });
@@ -144,8 +148,10 @@ export default function CharterNewPage() {
           <Suspense fallback={<div role="status" aria-live="polite" className="py-8 text-center text-sm text-white/60">{t.planner.loading}</div>}>
             <CharterWizard
               initialState={initial}
-              onComplete={(state, c) => {
+              returning={returning}
+              onComplete={(state, c, km) => {
                 setCompletedState(state);
+                setManualKm(km || null);
                 setConsent(c ?? { termsAgreed: false, marketingConsent: false });
               }}
               language={(['ko','en','ja','zh'].includes(language) ? language : 'en') as 'ko' | 'en' | 'ja' | 'zh'}
@@ -159,7 +165,7 @@ export default function CharterNewPage() {
               userEmail={user?.email ?? ''}
               language={language as 'ko' | 'en' | 'ja' | 'zh'}
               paypalRetryLabel={t.planner.paypalRetry}
-              onBack={() => { setCompletedState(null); setConsent({ termsAgreed: false, marketingConsent: false }); }}
+              onBack={() => { setReturning({ state: completedState, manualKm }); setCompletedState(null); setConsent({ termsAgreed: false, marketingConsent: false }); }}
               onPatchState={(patch) => setCompletedState((prev) => (prev ? { ...prev, ...patch } : prev))}
             />
           </Suspense>
@@ -292,7 +298,11 @@ function PaymentPanel({
   const applyEdit = (v: string) => {
     if (!editing) return;
     if (editing.key === 'terminal') onPatchState({ airport: { ...(state.airport ?? {}), terminal: (v || undefined) as 'T1' | 'T2' | undefined } });
-    else if (editing.key === 'flightNumber') onPatchState({ airport: { ...(state.airport ?? {}), flightNumber: v }, ...(sameFlight(v, state.airport?.flightNumber) ? {} : { flightArrivalTime: '' }) });
+    else if (editing.key === 'flightNumber') {
+      // 다른 비행기로 고치면 옛 비행기의 시각과 조회 결과를 같이 지운다.
+      const same = sameFlight(v, state.airport?.flightNumber);
+      onPatchState({ airport: { ...(state.airport ?? {}), flightNumber: v, ...(same ? {} : { arrival: undefined }) }, ...(same ? {} : { flightArrivalTime: '' }) });
+    }
     else if (editing.key === 'pickupTime') {
       // 🔧 2026-07-18 재점검: 시간 수정 시 야간(night) 재파생 — Step5 와 동일 규칙. 이전엔 시간만
       // patch 돼 서버(pickupTime 기반 청구 override)와 표시(options.night)가 갈라져 09:00→19:00

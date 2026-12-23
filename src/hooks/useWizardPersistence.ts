@@ -137,10 +137,13 @@ export function useWizardPersistence<T>(
   }, [type, values, step, enabled]);
 }
 
-/** 바로 저장(디바운스 없음). 페이지를 곧 새로 불러야 할 때 입력을 남기는 용도(2026-12-14 추정가 동의 판 갱신). */
-export function saveWizardSnapshot<T>(type: string, values: T, step: number): void {
+/**
+ * 바로 저장(디바운스 없음). 페이지를 곧 새로 불러야 할 때 입력을 남기는 용도(2026-12-14 추정가 동의 판 갱신).
+ * ts = 저장 시각. 있던 저장본을 고쳐 쓸 때는 원래 시각을 넘긴다 — 24시간 보관이 늘어나지 않게.
+ */
+export function saveWizardSnapshot<T>(type: string, values: T, step: number, ts: number = Date.now()): void {
   try {
-    const snap: WizardSnapshot<T> = { values, step, ts: Date.now() };
+    const snap: WizardSnapshot<T> = { values, step, ts };
     safeWizardSetItem(type, JSON.stringify(snap));
   } catch { /* JSON.stringify failure (cycle / BigInt) — silent */ }
 }

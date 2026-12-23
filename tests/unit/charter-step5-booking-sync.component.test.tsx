@@ -293,6 +293,17 @@ describe('ICN arrival lookup → quote and confirmed pickup', () => {
     expect(airportOf()?.arrival).toBeUndefined();
   });
 
+  it('brings the looked-up arrival back when the guest retypes the same flight one key at a time', () => {
+    render(<Harness start={{ ...initialState, airport: { ...initialState.airport, flightNumber: 'KE085' } }} />);
+    const typeFlight = (value: string) => fireEvent.change(screen.getByPlaceholderText(/KE5760|OZ521/i), { target: { value } });
+    ['KE08', 'KE0', 'KE', 'KE8'].forEach((value) => {
+      typeFlight(value);
+      expect(airportOf().arrival, value).toBeUndefined(); // never shown for a half-typed or different flight
+    });
+    typeFlight('KE85');
+    expect(airportOf()).toEqual({ ...initialState.airport, flightNumber: 'KE85' });
+  });
+
   it('ignores a late response to an edited flight number', async () => {
     let finish!: (r: Response) => void;
     vi.mocked(fetch).mockReturnValue(new Promise<Response>((resolve) => { finish = resolve; }));

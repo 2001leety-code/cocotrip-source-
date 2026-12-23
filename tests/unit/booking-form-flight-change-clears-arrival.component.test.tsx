@@ -70,6 +70,19 @@ describe('편명을 고치면 옛 도착 시각을 지운다', () => {
     expect(time().value).toBe('');
   });
 
+  it('앞자리 0 만 고치거나, 비운 채 칸을 나갔다가 같은 편명을 다시 적어도 그대로', () => {
+    render(form({ initialFlightNo: 'ZZ085', initialArrivalTime: '09:15' }));
+    typeFlight('ZZ85');
+    expect(time().value).toBe('09:15');
+    typeFlight('');
+    expect(time().value).toBe('09:15');
+    typeFlight('zz 0085');
+    expect(time().value).toBe('09:15');
+    typeFlight('');
+    typeFlight('ZZ86');
+    expect(time().value).toBe('');
+  });
+
   it('시각을 먼저 적고 편명을 처음 적으면 그대로, 그 뒤에 편명을 바꾸면 비운다', () => {
     render(form());
     fireEvent.change(time(), { target: { value: '09:15' } });

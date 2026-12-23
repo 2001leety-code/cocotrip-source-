@@ -25,28 +25,33 @@ function withoutGuestDetails(state: WizardState): WizardState {
   return { ...kept, airport: { terminal, luggage } };
 }
 
+/** 저장본의 values. stopsRemoved = 경유지를 뺐는데 손님이 아직 3단계에서 다시 보지 않았다 → 다시 넣으라고 알린다. */
+export interface CharterSnapshotValues { state: WizardState; manualKm: number | null; stopsRemoved?: boolean }
+
+const TYPED_ORIGIN = ['originCustom', 'originLat', 'originLng', 'originAddress', 'originName', 'originCategory'] as const;
+const TYPED_DEST = ['destinationCustom', 'destinationCustomMatched', 'destLat', 'destLng', 'destAddress', 'destName', 'destCategory'] as const;
+
 /**
  * 저장본에 남길 것. 옛 저장본을 읽을 때도 쓴다.
  *   손님이 주소로 찾은 출발·도착지와 경유지는 집·호텔 주소라 손님 정보다 → 이름·주소·좌표를 함께 뺀다. 공항·권역 카드로 고른 곳은 남긴다.
  *   뺀 곳은 다시 골라야 하므로 이어 갈 단계를 그 앞으로 당긴다(출발지 1, 도착지·경유지 3). 당기지 않으면 출발지 없이,
  *   또는 경유지가 빠진 값으로 결제까지 간다. 손으로 넣은 거리도 그 두 곳 사이의 거리라 같이 버린다.
  */
-export function charterDraft(state: WizardState, manualKm: number | null, step: number): { state: WizardState; manualKm: number | null; step: number } {
+export function charterDraft(state: WizardState, manualKm: number | null, step: number, stopsRemoved = false): CharterSnapshotValues & { step: number } {
   const kept = withoutGuestDetails(state);
-  const typedOrigin = kept.origin === 'CUSTOM' || !!kept.originCustom || !!kept.originName || typeof kept.originLat === 'number';
-  const typedDest = !!kept.destinationCustom || !!kept.destName || typeof kept.destLat === 'number';
-  const typedStops = !!kept.waypoints && kept.waypoints.length > 0;
-  if (typedOrigin) {
-    for (const k of ['origin', 'originCustom', 'originLat', 'originLng', 'originAddress', 'originName', 'originCategory'] as const) delete kept[k];
-  }
-  if (typedDest) {
-    for (const k of ['destinationKey', 'destinationCustom', 'destinationCustomMatched', 'destLat', 'destLng', 'destAddress', 'destName', 'destCategory'] as const) delete kept[k];
-  }
-  delete kept.waypoints;
+  const filled = (k: keyof WizardState) => kept[k] === 0 || !!kept[k];
+  const typedOrigin = kept.origin === 'CUSTOM' || TYPED_ORIGIN.some(filled);
+  const typedDest = TYPED_DEST.some(filled);
+  // 경유지는 도시 간 이동·여러 날에만 쓴다. 다른 서비스로 바꾸고 남은 값은 다시 넣을 것이 없다.
+  const askStops = (stopsRemoved || (!!kept.waypoints && kept.waypoints.length > 0)) && (kept.service === 'transfer' || kept.service === 'multi_day');
+  if (typedOrigin) delete kept.origin;
+  if (typedDest) delete kept.destinationKey;
+  for (const k of [...TYPED_ORIGIN, ...TYPED_DEST, 'waypoints'] as const) delete kept[k];
   return {
     state: kept,
     manualKm: typedOrigin || typedDest ? null : manualKm,
-    step: typedOrigin ? 1 : typedDest || typedStops ? Math.min(step, 3) : step,
+    ...(askStops ? { stopsRemoved: true } : {}),
+    step: typedOrigin ? 1 : typedDest || askStops ? Math.min(step, 3) : step,
   };
 }
 

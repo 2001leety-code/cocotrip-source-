@@ -24,6 +24,16 @@ describe('dispatchArea', () => {
     ['SEL_METRO', '서울 시내'],
   ])('%s → %s', (typed, area) => expect(dispatchArea(typed)).toBe(area));
 
+  it.each([
+    ['픽스처시티호텔 김포공항점', '김포국제공항 근처'],
+    ['픽스처시티호텔 김포공항점 (서울특별시 강서구 픽스처로 1)', '서울 강서구'],
+    ['Fixture City Hotel Gimpo Airport', '김포국제공항 근처'],
+    ['Fixture Hotel Incheon Airport T1, Incheon', '인천국제공항 근처'],
+    ['픽스처카페 김포공항점', '김포국제공항 근처'],
+    ['김포공항 국내선', '김포국제공항'],
+    ['인천국제공항 제1여객터미널 (인천광역시 중구 픽스처로 1)', '인천국제공항 1터미널'],
+  ])('공항 이름이 붙은 숙소·가게는 공항이 아니다: %s → %s', (typed, area) => expect(dispatchArea(typed)).toBe(area));
+
   it('호텔 이름의 동네와 주소의 구가 다르면 주소를 따른다', () => {
     expect(dispatchArea('픽스처스테이 강남 (서울특별시 마포구 픽스처로 1)')).toBe('서울 마포');
     expect(dispatchArea('청주 강남호텔')).toBe('청주');

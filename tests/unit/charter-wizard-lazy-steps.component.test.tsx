@@ -32,6 +32,7 @@ vi.mock('@/lib/profilePrefill', () => ({ mergeProfileDefaults: (state: unknown) 
 vi.mock('../../src/components/charter/useCharterFunnelTracking', () => ({ useCharterFunnelTracking: vi.fn() }));
 vi.mock('@/hooks/useWizardPersistence', () => ({
   loadWizardSnapshot: () => fixture.snapshot,
+  saveWizardSnapshot: vi.fn(),
   useWizardPersistence: () => ({ clear: vi.fn() }),
   clearWizardSnapshot: vi.fn(),
 }));
@@ -165,6 +166,7 @@ describe('CharterWizard deferred steps', () => {
     expect(onComplete).toHaveBeenCalledWith(
       expect.objectContaining({ customerName: 'Fixture Guest', origin: 'SEL_METRO' }),
       { termsAgreed: true, marketingConsent: false, guardian: null }, // 2026-11-22: 아이 0명 → 보호자 동의 기록 없음
+      null, // 손으로 넣은 거리 없음 (2026-12-23 결제 화면에서 돌아올 때 되돌려 준다)
     );
   });
   it.each([

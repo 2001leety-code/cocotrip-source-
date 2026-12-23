@@ -416,11 +416,12 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
   const [arrivalTimeTouched, setArrivalTimeTouched] = useState(
     () => !!props.initialArrivalTime && props.initialArrivalTime !== (props.externalArrivalTime || '').slice(0, 5),
   );
-  // 도착 시각이 어느 편명의 것인지. 편명을 다른 것으로 고치면 옛 비행기의 시각을 지운다(2026-12-23). 띄어쓰기만 고친 것은 같은 비행기다.
+  // 도착 시각이 어느 편명의 것인지. 편명을 다른 것으로 고치면 옛 비행기의 시각을 지운다(2026-12-23). 띄어쓰기·앞자리 0 처럼 적는 모양만 고친 것은 같은 비행기다.
   //   편명보다 시각을 먼저 적은 손님의 값은 그대로 둔다(그때는 빈 글자).
   const [arrivalTimeFlight, setArrivalTimeFlight] = useState(f.arrivalTime ? f.flightNo.trim() : '');
   const settleFlightNo = () => {
     const flight = f.flightNo.trim();
+    if (!flight) return; // 다시 적으려고 비운 채 칸을 나간 것 — 새 편명이 적힐 때 견준다
     if (f.arrivalTime && arrivalTimeFlight && !sameFlight(arrivalTimeFlight, flight)) {
       set({ arrivalTime: '' });
       setArrivalTimeTouched(false);

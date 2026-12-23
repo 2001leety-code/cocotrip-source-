@@ -80,6 +80,16 @@ describe('수락 전 메모', () => {
     expect(memoForDriverOffer('✈ 터미널 T1 · 편명 ZZ001 · 수하물 3개(S1·M0·L2) | Notes: x')).toContain('✈ 터미널 T1 · 편명 ZZ001');
   });
 
+  it('차종은 정해진 네 가지와 옛 의전 차만, 투어 이름은 우리 목록에 있는 것만 보인다', () => {
+    for (const v of ['staria', 'staria_9', 'sprinter', 'bus']) expect(memoForDriverOffer(`Vehicle: ${v}`)).toBe(`Vehicle: ${v}`);
+    expect(memoForDriverOffer('Vehicle: call fixture_id')).not.toMatch(PRIVATE);
+    // 상품 코드가 모두 charter_seoul_suburb 라 이름이 없으면 기사가 구별하지 못한다
+    for (const name of ['Danyang Nature Day Tour', 'Incheon & Ganghwa Island Tour', 'Nami Island & Chuncheon Tour']) {
+      expect(memoForDriverOffer(`Tour: ${name} | 2 pax | EN driver | Phone: +82 1000000000`)).toBe(`Tour: ${name} | 2 pax | EN driver`);
+    }
+    expect(memoForDriverOffer('Tour: Fixture Hotel | 2 pax | EN driver')).toBe('2 pax | EN driver');
+  });
+
   it('메모가 없으면 빈 글', () => {
     expect(memoForDriverOffer(undefined)).toBe('');
   });
