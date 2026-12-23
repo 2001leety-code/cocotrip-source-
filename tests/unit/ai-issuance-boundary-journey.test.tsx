@@ -125,11 +125,11 @@ describe('new cross-component boundary, no real account/order/network',()=>{
       if(url==='/api/ai-planner-full') return new Response(JSON.stringify(success ? {ok:true,data:{planId:'synthetic-plan',firestoreSaved:true}} : {ok:false,code:'INTERNAL_ERROR',error:'Synthetic generation failed'}),{status:success?200:503});
       throw new Error(`BLOCKED unexpected network ${url}`);
     }));
-    route({'/api/createPaypalOrder':()=>createOk,'/api/capturePaypalOrder':()=>final(createOk.data.orderID)});
+    route({'/api/createPaypalOrder':()=>createOk,'/api/capturePaypalOrder':()=>final(createOk.data.orderID),'/api/charter-plan-perk':()=>({ok:true,uid:mocks.user.uid,passes:[],used:[]})});
     let mounted=render(<MemoryRouter><BoundaryJourney/></MemoryRouter>);
     fireEvent.click(screen.getByText('Synthetic reviewed brief'));
     await screen.findByText('Book now');
-    await screen.findByRole('button',{name:'Check again'}); // the free-pass check is over (offline here); until then no new payment starts
+    await screen.findByRole('link',{name:/Booked a charter with us/}); // the free-pass check is over; until then no new payment starts
     fireEvent.click(screen.getByText('Book now'));
     await waitFor(()=>expect(buttons).toHaveLength(1));
     await act(async()=>{await buttons[0].onApprove({orderID:createOk.data.orderID});});
