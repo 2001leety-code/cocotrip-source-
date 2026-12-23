@@ -15,7 +15,7 @@
  *     details, region?, theme?, budget?,
  *     planId?, accessToken?, expectedTourKey?, expectedAmountKRW?, expectedHours?,
  *     language: 'ko'|'en'|'ja'|'zh',
- *     wizardSnapshot: { origin, service, destinationKey, destinationCustom }
+ *     wizardSnapshot: { origin, service, destinationKey, destinationCustom, pickupTime, endDate, address, messenger }
  *   }
  *
  * 응답: { success: true, inquiryId } / 400 / 500
@@ -33,6 +33,7 @@ import { deliverOperatorAlert, discordMirrorText } from './_shared/notify.js';
 import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
+import { customerDropoffLabel, customerPickupLabel } from './_shared/place-labels.js';
 import { detectAndTranslate } from './_shared/translator.js';
 import { checkIpRateLimit, getClientIp } from './_shared/ip-rate-limit.js';
 import { verifyFirebaseIdentityToken } from './_shared/user-auth.js';
@@ -235,6 +236,11 @@ export default async function handler(req, res) {
         service: String(wizardSnapshot.service || '').trim().slice(0, 80) || null,
         destinationKey: String(wizardSnapshot.destinationKey || '').trim().slice(0, 120) || null,
         destinationCustom: String(wizardSnapshot.destinationCustom || '').trim().slice(0, 200) || null,
+        // 2026-12-23: 위저드 5단계에서 이미 적은 칸 — 버스 문의 폼에는 이 칸들이 없어 여기서만 온다.
+        pickupTime: String(wizardSnapshot.pickupTime || '').trim().slice(0, 5) || null,
+        endDate: String(wizardSnapshot.endDate || '').trim().slice(0, 10) || null,
+        address: String(wizardSnapshot.address || '').trim().slice(0, 200) || null,
+        messenger: String(wizardSnapshot.messenger || '').trim().slice(0, 100) || null,
       }
       : null;
     // 문의 유형과 source를 서버에서 묶어 다른 화면 출처로 위장하지 못하게 한다.
@@ -488,6 +494,17 @@ export default async function handler(req, res) {
           `<b>추천 투어:</b> ${esc(quote.recommendedTour)}`,
           `<b>가격 정본:</b> ${esc(quote.pricingVersion)} · ${quote.currency} · ${esc(quote.provenance)}`,
         );
+      }
+      // 2026-12-23: 버스 문의 — 손님은 1~5단계에서 고른 길과 시각이 같이 간 줄 안다. 저장만 되고 알림에는 없었다.
+      if (!isPlanCharter && !isTourCustom && normalizedWizardSnapshot) {
+        const w = normalizedWizardSnapshot;
+        const from = customerPickupLabel(w.origin || '', 'ko');
+        const to = customerDropoffLabel(w.destinationCustom || w.destinationKey || '', 'ko');
+        if (from || to) lines.push(`<b>고른 경로:</b> ${esc(from) || '(직접 입력)'} → ${esc(to) || '(미입력)'}`);
+        if (w.pickupTime) lines.push(`<b>픽업 시각:</b> ${esc(w.pickupTime)}`);
+        if (w.endDate) lines.push(`<b>마지막 날:</b> ${esc(w.endDate)}`);
+        if (w.address) lines.push(`<b>적은 주소:</b> ${esc(w.address)}`);
+        if (w.messenger) lines.push(`<b>메신저:</b> ${esc(w.messenger)}`);
       }
       if (isTourCustom) {
         lines.push(

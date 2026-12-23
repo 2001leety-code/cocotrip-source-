@@ -44,6 +44,7 @@ import { computeRoute } from './_shared/mood-route.js';
 import { buildRouteSnapshot } from './_shared/mood-route-snapshot.js';
 import { normalizeMoodRouteSchedule } from './_shared/mood-route-schedule.js';
 import { notify } from './_shared/notify.js';
+import { escapeTelegram } from './_shared/escape.js';
 import {
   checkMoodBookingAvailability,
   getMoodBookingAvailability,
@@ -548,13 +549,22 @@ export default async function handler(req, res) {
     const routeLine = origin && destination
       ? `\n${origin} → ${destination}${isFixedPrice ? '' : ` (${priced.km}km)`}`
       : '';
+    // 2026-12-23: 경유지와 메모(항공편)는 포털에만 있고 알림에는 없었다. 손님 글이라 HTML 을 막고, 메모는 맨 끝에 둔다
+    //   (디스코드로 갈 때 '📝 메모' 줄부터 버린다 — discord-safe-text.js).
+    const stopTimes = Array.isArray(routeSchedule) ? routeSchedule : [];
+    const stopLines = waypoints.map((stop, i) => {
+      const at = stopTimes[i + 1] || {};
+      const times = [at.arrivalTime ? `도착 ${at.arrivalTime}` : '', at.pickupTime ? `출발 ${at.pickupTime}` : ''].filter(Boolean).join(', ');
+      return `\n경유 ${i + 1}: ${escapeTelegram(stop)}${times ? ` (${times})` : ''}`;
+    }).join('');
+    const noteLine = note ? `\n\n📝 메모\n${escapeTelegram(note)}` : '';
     const overdraftLine = txResult.newBalance < 0 ? ' ⚠️외상' : '';
     const msg =
       `<b>MOOD 예약</b>\n` +
       `${txResult.clientName} · ${date} ${startTime}\n` +
-      `${serviceLabel}${directionLabel}${hours > 0 ? ` ${hours}시간` : ''} — ${fmt(txResult.amountKRW)}원${routeLine}\n` +
+      `${serviceLabel}${directionLabel}${hours > 0 ? ` ${hours}시간` : ''} — ${fmt(txResult.amountKRW)}원${routeLine}${stopLines}\n` +
       `잔액 ${fmt(txResult.newBalance)}원${overdraftLine}\n` +
-      `예약자: ${email}`;
+      `예약자: ${email}${noteLine}`;
     try {
       await notify('booking', msg);
     } catch (notifyErr) {
