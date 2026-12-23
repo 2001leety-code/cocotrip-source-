@@ -290,6 +290,8 @@ function PaymentPanel({
   const bookingMemo = [charterAddOnMemo(state.options), charterGuestMemo(state), state.notes ? `Notes: ${state.notes}` : '', guardianMemoLine(consent.guardian)].filter(Boolean).join(' | ');
 
   const airportDetails = charterAirportDetails(state);
+  // 아래에서 편명·날짜를 고치면 조회가 고른 터미널이 비워진다 → 다시 고를 때까지 결제를 막는다(5단계와 같은 조건). 단추는 그대로 두고 끄기만 한다 — 치우면 진행 중인 결제의 결과 화면을 잃는다.
+  const terminalMissing = charterStep5Missing(state, true).includes('terminal');
 
   // 2026-06-11 검수 인라인 편집 — 가격무영향(이름/연락처/메모/항공편) + 가벼운 재계산(날짜/시각) 필드만.
   // 저장 → onPatchState → CharterNewPage state patch → useQuoteCalculator/resolveProductType 자동 재계산.
@@ -299,7 +301,10 @@ function PaymentPanel({
   const [editing, setEditing] = useState<EditFieldSpec | null>(null);
   const applyEdit = (v: string) => {
     if (!editing) return;
-    if (editing.key === 'terminal') onPatchState({ airport: { ...(state.airport ?? {}), terminal: (v || undefined) as 'T1' | 'T2' | undefined, terminalLookedUp: undefined } });
+    if (editing.key === 'terminal') {
+      const t = /^(?:t|terminal)?\s*([12])$/i.exec(v.normalize('NFKC').trim()); // 글로 적는 칸 → T1·T2 만 받는다
+      onPatchState({ airport: { ...(state.airport ?? {}), terminal: t ? `T${t[1]}` as 'T1' | 'T2' : undefined, terminalLookedUp: undefined } });
+    }
     else if (editing.key === 'flightNumber' || editing.key === 'startDate') {
       // 조회 결과는 그 비행기·그 날짜의 것이다 → 바뀌면 결과와, 조회가 채운 시각을 비운다. 손님이 적은 시각은 남기고, 편명이 바뀌었으면 메모에 확인이 필요하다고 적힌다(arrivalNeedsCheck).
       const flight = editing.key === 'flightNumber';
@@ -400,14 +405,15 @@ function PaymentPanel({
       </div>
 
       {/* 결제 가능한 경우 — PayPal/Braintree 버튼 (확정 가격) */}
-      {/* 위에서 편명·날짜를 고치면 조회가 고른 터미널이 비워진다 → 다시 고를 때까지 결제 단추를 내지 않는다(5단계와 같은 조건). */}
-      {charterStep5Missing(state, true).includes('terminal') ? (
+      {terminalMissing && (
         <p role="alert" className="charter-funnel-note text-xs text-amber-300/80 px-1">
           {STEP5_MISSING_TITLE[language as 'en'] || STEP5_MISSING_TITLE.en}: {STEP5_FIELD_LABEL.terminal[language as 'en'] || STEP5_FIELD_LABEL.terminal.en}
         </p>
-      ) : resolved.payable && resolved.productType && resolved.priceKRW ? (
+      )}
+      {resolved.payable && resolved.productType && resolved.priceKRW ? (
         <>
         <PayPalBookingButton
+          disabled={terminalMissing}
           productType={resolved.productType}
           passengers={resolved.passengers}
           dateStart={state.startDate ?? ''}
@@ -450,7 +456,7 @@ function PaymentPanel({
           options={state.options}
         />
         {/* 2026-06-11 장바구니 담기 (PayPal 옆) — flag OFF=null, estimate/AI플래너 제외. 표시가 무시·booking키로 backend 재계산(P311). */}
-        {cartItem && (
+        {cartItem && !terminalMissing && (
           <CartAddButton
             id={cartItem.id}
             booking={cartItem.booking}
@@ -483,7 +489,7 @@ function PaymentPanel({
             // 추정가는 서버가 customAmountKRW 를 그대로 쓴다 → 클라 표시액 = 서버 산정액.
             expectedUSD={charterUsdFromKrw(estimateKRW)}
             // 미동의면 CTA 비활성 + 주문 생성 요청 자체를 만들지 않는다. 서버도 fail-closed.
-            disabled={!estimateAgreed}
+            disabled={!estimateAgreed || terminalMissing}
             estimateConsent={{ agreed: estimateAgreed, policyVersion: estimateConsentUpdate?.policyVersion ?? ESTIMATE_POLICY_VERSION }}
             // 2026-12-14 옛 동의 판 거절: 체크를 푼다(옛 글 동의로 다시 못 보내게). 서버가 지금 판·글을 주면 그 글을 상자에
             //   띄우고 그 판으로 보낸다(새로 고침·다시 입력 없음). 못 받으면 버튼이 "다시 시도" = 새로 고침 → 결제 단계로 갈 때
