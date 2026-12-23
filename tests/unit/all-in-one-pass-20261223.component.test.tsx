@@ -61,6 +61,8 @@ describe('일정', () => {
         if (next) expect(min(s.time) + (s.stay || 0), s.name.ko).toBeLessThanOrEqual(min(next.time) - (s.stay ? 10 : 60));
       });
     }
+    const [market, dropOff] = PASS_DAYS[5].stops.slice(-2);
+    expect(min(dropOff.time) - min(market.time) - market.stay!, '김해공항까지 40분').toBeGreaterThanOrEqual(40);
   });
 });
 
@@ -82,6 +84,19 @@ describe('화면', () => {
     const text = new URL(screen.getByTestId('pass-ask').getAttribute('href')!).searchParams.get('text')!;
     expect(text).toContain('Guests: 7');
     expect(text).toContain(`US$${total}`);
+  });
+
+  it('코스를 바꿨다 돌아와도 넣은 인원과 캐리어, 그 값이 남는다', () => {
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Guests: More' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Large suitcases.*: More$/ }));
+    const total = screen.getByTestId('pass-total').textContent;
+    expect(total).not.toBe('$3,747');
+    fireEvent.click(screen.getByRole('radio', { name: /Your own course/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Our planned course/ }));
+    expect(screen.getByTestId('pass-guests').textContent).toBe('7');
+    expect(screen.getByTestId('pass-suitcases').textContent).toBe('7');
+    expect(screen.getByTestId('pass-total').textContent).toBe(total);
   });
 
   it('자유 코스를 고르면 값 대신 여러 날 차터로 이어진다', () => {

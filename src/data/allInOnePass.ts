@@ -160,7 +160,8 @@ export const PASS_DAYS: readonly PassDay[] = [
       { time: '12:15', stay: 90, meal: true, name: n('해운대에서 점심', 'Haeundae Beach, with lunch', '海雲台とランチ', '海云台与午餐') },
       { time: '14:45', stay: 75, name: n('감천문화마을', 'Gamcheon Culture Village', '甘川文化村', '甘川文化村') },
       { time: '16:15', stay: 75, name: n('자갈치시장과 국제시장', 'Jagalchi and Gukje Markets', 'チャガルチ市場と国際市場', '札嘎其市场与国际市场') },
-      { time: '17:45', name: n('부산 호텔, 부산역, 김해공항 중 한 곳에 내려 드려요', 'Drop-off at one place: a Busan hotel, Busan Station or Gimhae Airport', '釜山のホテル、釜山駅、金海空港のいずれか1か所で解散', '在釜山酒店、釜山站或金海机场中的一处下车') },
+      // 셋 가운데 가장 먼 김해공항까지 40분(pricing_spec 의 부산 공항 이동 시간).
+      { time: '18:10', name: n('부산 호텔, 부산역, 김해공항 중 한 곳에 내려 드려요', 'Drop-off at one place: a Busan hotel, Busan Station or Gimhae Airport', '釜山のホテル、釜山駅、金海空港のいずれか1か所で解散', '在釜山酒店、釜山站或金海机场中的一处下车') },
     ],
   },
 ];
