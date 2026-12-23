@@ -12,7 +12,8 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useProfileContactSync } from '@/hooks/useProfileContactSync';
 import { useAuth } from '@/hooks/useAuth';
-import { signInWithGoogle } from '@/lib/firebase-auth';
+import { signOut } from 'firebase/auth'; // 이름으로만 가져온다 — import() 로 통째로 부르면 안 쓰는 로그인 코드까지 첫 화면에 실린다(용량 검사)
+import { auth, signInWithGoogle } from '@/lib/firebase-auth';
 import { mergeProfileDefaults, normalizeProfilePhone } from '@/lib/profilePrefill';
 import { useCharterFunnelTracking } from './useCharterFunnelTracking';
 import { originCodeLabel, resolveDestinationKeyLabel } from './destinationDisplayLabels';
@@ -265,7 +266,6 @@ function AccountQuestion({ email, language, leftPayment, onMine }: { email: stri
   const signOutHere = async () => {
     setFailed(false);
     try {
-      const [{ signOut }, { auth }] = await Promise.all([import('firebase/auth'), import('@/lib/firebase-auth')]);
       await signOut(auth);
     } catch (e) {
       console.warn('[CharterWizard] sign-out failed:', e);
