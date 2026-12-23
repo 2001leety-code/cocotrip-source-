@@ -590,7 +590,7 @@ export default function PlanDetailPage() {
       case 'ad':
         return <AdSlide key={`ad-${idx}`} adType={slide.adType || 'hotel'} plan={plan} />;
       case 'activityGuide':
-        return <ActivityGuideSlide key={`activityGuide-${idx}`} plan={plan} language={language} />;
+        return <ActivityGuideSlide key={`activityGuide-${idx}`} plan={{ ...plan, itinerary: itineraryForGuest(plan, language) }} language={language} />;
       case 'outro':
         return (
           <OutroSlide

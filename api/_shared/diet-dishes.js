@@ -142,7 +142,7 @@ const isFoodPlace = (stop) => FOOD_PLACES.includes(String(stop.category || '').t
 // 식이를 한 칸만 읽던 때 식당을 바꾼 비건 일정에는 고깃집이 저장돼 있다. 글만 숨기면 손님은 그 이름과 주소로 찾아간다.
 //   서버는 식당 DB 의 근거를 찾았을 때만 dietary_evidence 를 적는다(모델 응답 틀에 없는 칸) → 손님의 식이가 모두 그 칸에
 //   있을 때만 식당을 보인다. 예전 식당 바꾸기는 옛 식당의 근거를 남긴 채 이름만 바꿨다 → 식당에 붙은 식이 표시도 함께 본다.
-const EATING_PLACES = ['food', 'restaurant', 'cafe', 'dessert', 'bar'];
+const EATING_PLACES = ['food', 'restaurant', 'dining', 'meal', 'cafe', 'dessert', 'bakery', 'bar', 'pub'];
 const PLANT_STATUSES = ['vegan_restaurant', 'vegan_options'];
 const DIET_EVIDENCE = { Halal: { tags: ['halal'], statuses: ['halal_certified', 'muslim_friendly'] },
   Vegan: { tags: ['vegan'], statuses: PLANT_STATUSES }, Vegetarian: { tags: ['vegetarian', 'vegan'], statuses: PLANT_STATUSES } };
@@ -178,7 +178,8 @@ export function hiddenEatingPlace(stop, language = 'en') {
 function withoutRoutesToHidden(day) {
   const hidden = (index) => day.stops[index]?._unconfirmed_food === true;
   day.stops = day.stops.map((stop, index) => {
-    if (!stop || !hidden(index - 1)) return stop;
+    // _stale = 앞 칸을 지우거나 옮긴 뒤 아직 다시 계산하지 않은 길 — 지운 식당에서 출발하는 안내가 남아 있다.
+    if (!stop || (!hidden(index - 1) && stop.transit_from_prev?._stale !== true)) return stop;
     const next = { ...stop };
     delete next.transit_from_prev;
     delete next.travelFromPrev;

@@ -125,7 +125,7 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     // 예전 식당 바꾸기: 옛 식당의 근거가 남은 채 이름과 식당 표시만 바뀌었다.
     expect(hidden({ ...CHECKED, dietary_tags: ['general'] }, ['Vegan'])).toBe(true);
     expect(hidden({ dietary_tags: ['vegan'], verified: true, tip: 'vegan' }, ['Vegan'])).toBe(true);
-    for (const category of ['restaurant', 'cafe', 'Food']) expect(hidden({ category }, ['Halal']), category).toBe(true);
+    for (const category of ['restaurant', 'cafe', 'Food', 'bakery', 'pub', 'dining', 'meal']) expect(hidden({ category }, ['Halal']), category).toBe(true);
     expect(hidden({}, ['Seafood'])).toBe(false);
     // 손님이 직접 적어 넣은 곳은 그대로다.
     expect(hidden({ _userAdded: true }, ['Vegan'])).toBe(false);
@@ -141,6 +141,9 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     expect(once.days[0].stops[0]).toEqual({ _unconfirmed_food: true, category: 'food', order: 1, start_time: '12:00', stay_min: 60, name: '식사 (확인된 식당 없음)', display_name: '식사 (확인된 식당 없음)', tip: expect.stringContaining('숨겼습니다') });
     expect((itineraryForGuest({ ...source, itinerary: once }, 'en') as any).days[0].stops[0].name).toBe('Meal (no confirmed restaurant)');
     expect(source.itinerary.days[0].stops[0].name).toBe('합성고깃집');
+    // 편집으로 지운 식당에서 출발하는 옛 길도 다시 계산할 때까지 숨긴다.
+    const stale = { ...source, itinerary: { days: [{ day: 1, stops: [{ category: 'culture', name: '합성궁', transit_from_prev: { instruction: '합성고깃집에서 5분', _stale: true } }] }] } };
+    expect(JSON.stringify(itineraryForGuest(stale, 'ko'))).not.toMatch(TRACES);
     // 공유 화면의 번역본도 정해진 문구로 되돌린다.
     const translated: any = projectPublicPlan({ input: {}, itinerary: once }, { language: 'zh', privateSource: source });
     expect(translated.itinerary.days[0].stops[0]).toMatchObject({ _unconfirmed_food: true, name: '用餐（暂无已确认的餐厅）' });
