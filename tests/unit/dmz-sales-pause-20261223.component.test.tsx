@@ -8,9 +8,9 @@ import React from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import { PAUSED_NOTE, isSalesPaused } from '../../api/_shared/sales-pause.js';
+import { PAUSED_COURSE_NOTE, PAUSED_NOTE, isSalesPaused } from '../../api/_shared/sales-pause.js';
 import { checkAvailability, REASON_LABELS } from '../../src/data/tour-availability';
-import { TOURS } from '../../src/data/tours';
+import { TOURS, getMatchedOwnTours } from '../../src/data/tours';
 import { Step5DateOptions } from '../../src/components/charter/Step5DateOptions';
 import type { WizardState } from '../../src/components/charter/types';
 
@@ -55,7 +55,23 @@ describe('DMZ 새 예약 멈춤', () => {
     expect(checkAvailability('tour-dmz', '2026-12-29')).toEqual({ available: false, reason: 'paused' });
     expect(checkAvailability('tour-seoul-city', '2026-12-29')).toEqual({ available: true });
     expect(REASON_LABELS.paused).toEqual(PAUSED_NOTE);
-    expect(TOURS.find((t) => t.id === 'tour-dmz')!.highlights[0].text).toEqual(PAUSED_NOTE);
+    const said = TOURS.find((t) => t.id === 'tour-dmz')!.highlights.map((h) => h.text);
+    expect(said.slice(0, 2)).toEqual([PAUSED_NOTE, PAUSED_COURSE_NOTE]);
+    // 멈춘 동안에는 날짜를 고르라고도, 안쪽을 우리 차로 간다고도 말하지 않는다.
+    expect(said.map((t) => t.ko).join(' ')).not.toContain('다른 날을 골라');
+    expect((TOURS.find((t) => t.id === 'tour-dmz')!.stops || []).slice(1).map((s) => s.transit_from_prev?.method)).not.toContain('car');
+  });
+  it('플랜 결과가 멈춘 투어를 권하지 않는다', () => {
+    expect(getMatchedOwnTours([], 'DMZ')).toEqual([]);
+    expect(getMatchedOwnTours(['임진각 평화공원', '제3땅굴'], '파주')).toEqual([]);
+    expect(getMatchedOwnTours([], 'Busan').length).toBeGreaterThan(0);
+  });
+  it('투어 예약창은 첫 화면에서 멈췄다고 말하고, 저장된 2단계로 돌아가지 않으며, 날짜 단추를 끈다', () => {
+    const src = readFileSync('src/components/tours/TourBookingDialog.tsx', 'utf8');
+    expect(src).toMatch(/isSalesPaused\(getTourProductType\(tour\.id\)\) \? 1 :/);
+    expect(src).toContain('disabled={salesPaused}');
+    expect(src).toContain('{salesPaused && (');
+    expect(src).toContain('!date && productType && !salesPaused && (');
   });
   it('단건 결제는 PayPal 주문을 만들기 전에 거절하고, 다른 투어는 막지 않는다', async () => {
     for (const pt of ['charter_dmz', 'combo_airport_dmz']) {

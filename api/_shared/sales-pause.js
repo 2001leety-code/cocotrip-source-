@@ -15,6 +15,14 @@ export const PAUSED_NOTE = Object.freeze({
   zh: 'DMZ行程目前暂不接受新预订。请选择其他行程或联系我们',
 });
 
+/** 멈춘 동안 투어 페이지에 함께 두는 말 — 이미 예약한 손님이 옛 일정을 그대로 믿지 않게. */
+export const PAUSED_COURSE_NOTE = Object.freeze({
+  ko: '이 투어의 코스를 새로 바꾸고 있어 아래 일정은 달라집니다. 이미 예약하신 분은 저희에게 문의해 주세요',
+  en: 'We are changing the course of this tour, so the itinerary below will be different. If you have already booked, please message us',
+  ja: 'このツアーのコースを変更しているため、下の日程は変わります。すでにご予約の方はお問い合わせください',
+  zh: '我们正在调整此行程的路线，以下日程将有变动。已预订的客人请联系我们',
+});
+
 /**
  * @param {string|null|undefined} productType
  * @returns {boolean}

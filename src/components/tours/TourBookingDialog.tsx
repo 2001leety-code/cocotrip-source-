@@ -242,7 +242,10 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
 
   // Step 2 — contact + pickup. All fields below are required for submission;
   // backend captures them in PayPalBookingButton's `memo` arg (no API change).
-  const [step, setStep] = useState<1 | 2>(initialSnap?.step ?? 1);
+  const [step, setStep] = useState<1 | 2>(
+    // 새 예약을 멈춘 상품은 저장된 2단계(연락처·결제)로 돌아가지 않는다.
+    isSalesPaused(getTourProductType(tour.id)) ? 1 : (initialSnap?.step ?? 1),
+  );
   const [phone, setPhone] = useState<string>(initialSnap?.phone ?? '');
   const [pickupAddress, setPickupAddress] = useState<string>(initialSnap?.pickupAddress ?? '');
   // CRITICAL-1 fix (2026-06-29): 트립닷컴식 BookingInfoForm 통합 후 WhatsApp/LINE 전용
@@ -427,6 +430,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   const dateText = date || labels.pickDate;
 
   const productType = useMemo(() => getTourProductType(tour.id), [tour.id]);
+  const salesPaused = isSalesPaused(productType);
   // 서울 나이트투어 = 명동역 3번 출구 작은 공원 집합(메일·바우처 api/_shared/booking-details.js isMeetingPointBooking 과 같은 판정).
   //   보이는 글자만 바뀐다 — 호텔 칸 값(pickupAddress)·memo·결제/장바구니 값은 그대로.
   const meetsAtPoint = productType === 'tour_seoul_night';
@@ -614,6 +618,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                 <button
                   type="button"
                   aria-labelledby={`${step1LabelId}-date ${step1LabelId}-date-value`}
+                  disabled={salesPaused}
                   className="w-full px-3 py-2 rounded-xl text-[13px] text-left focus:outline-none flex items-center justify-between customer-booking-choice"
                   style={{
                     background: 'rgba(255,255,255,0.04)',
@@ -623,7 +628,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                     color: date ? 'white' : 'rgba(255,255,255,0.40)',
                   }}
                 >
-                  <span id={`${step1LabelId}-date-value`}>{date || labels.pickDate}</span>
+                  <span id={`${step1LabelId}-date-value`}>{salesPaused ? '-' : date || labels.pickDate}</span>
                   <Calendar className="w-4 h-4 text-white/55" />
                 </button>
               </PopoverTrigger>
@@ -660,12 +665,12 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                 />
               </PopoverContent>
             </Popover>
-            {!date && isSalesPaused(productType) && (
-              <p data-testid="tour-paused-note" role="status" className="text-[12px] mt-1.5" style={{ color: '#FCA5A5' }}>
+            {salesPaused && (
+              <p data-testid="tour-paused-note" role="status" className="text-[13px] font-semibold mt-1.5 text-white">
                 {REASON_LABELS.paused[langKey]}
               </p>
             )}
-            {date && !availability.available && (
+            {!salesPaused && date && !availability.available && (
               <p className="text-[10px] mt-1.5" style={{ color: '#FCA5A5' }}>
                 {availabilityMsg}
               </p>
@@ -932,7 +937,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
               </Link>
             )
           )}
-          {step === 1 && !date && productType && (
+          {step === 1 && !date && productType && !salesPaused && (
             <p className="text-[10px] text-white/55 text-center mt-1">
               {language === 'ko' ? '날짜를 선택하면 다음 단계로 진행할 수 있습니다.' :
                language === 'ja' ? '日付を選択すると次へ進めます。' :

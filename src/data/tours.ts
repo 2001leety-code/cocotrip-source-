@@ -7,7 +7,7 @@
 import pricingSpec from './pricing_spec.json';
 import { fixedUsdAmountForProduct } from '@/lib/charterUsd';
 import { closedDayNote } from '../../api/_shared/closed-days.js';
-import { PAUSED_NOTE, isSalesPaused } from '../../api/_shared/sales-pause.js';
+import { PAUSED_COURSE_NOTE, PAUSED_NOTE, isSalesPaused } from '../../api/_shared/sales-pause.js';
 
 // Sales amounts use the same fixed conversion contract as checkout.
 const CHARTER_USD_FIX_RATE = (pricingSpec as { charter_usd_fix_rate?: number }).charter_usd_fix_rate || 1350;
@@ -779,8 +779,10 @@ const TOURS_RAW: Tour[] = [
     tags: ['History', 'Popular', 'AI-Curated'],
     highlights: [
       // 손님이 못 들어가는 날을 예약 전에 알린다. 글과 달력이 같은 표를 본다(api/_shared/closed-days.js).
-      ...(isSalesPaused('charter_dmz') ? [{ icon: 'CalendarX', text: PAUSED_NOTE as I18nString }] : []),
-      { icon: 'CalendarX', text: closedDayNote('charter_dmz') as I18nString },
+      // 새 예약을 멈춘 동안에는 "다른 날을 골라 주세요" 대신 멈췄다는 말과 코스를 바꾸고 있다는 말을 둔다.
+      ...(isSalesPaused('charter_dmz')
+        ? [{ icon: 'CalendarX', text: PAUSED_NOTE as I18nString }, { icon: 'Bus', text: PAUSED_COURSE_NOTE as I18nString }]
+        : [{ icon: 'CalendarX', text: closedDayNote('charter_dmz') as I18nString }]),
       { icon: 'Flag', text: { ko: '임진각 평화공원', en: 'Imjingak Peace Park', ja: '臨津閣平和公園', zh: '临津阁和平公园' } },
       { icon: 'ArrowDown', text: { ko: '제3땅굴 내부 투어', en: '3rd Infiltration Tunnel interior tour', ja: '第3トンネル内部ツアー', zh: '第三地道内部参观' } },
       { icon: 'Train', text: { ko: '도라산 전망대·도라산역', en: 'Dorasan Observatory & Station', ja: '都羅山展望台・都羅山駅', zh: '都罗山观景台·都罗山站' } },
@@ -1129,22 +1131,22 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     lat: 37.9166, lng: 126.6991,
       description: { ko: '북한이 판 침투 땅굴. 73m 아래 모노레일 또는 도보 진입.', en: 'North Korean infiltration tunnel; descend 73m by monorail or walking.', ja: '北朝鮮の侵入トンネル。73m下までモノレールまたは徒歩。', zh: '朝鲜挖的渗透隧道，可乘单轨或步行下73m。' },
       entry_fee_krw: 7700, tip: { ko: '입장료는 도라산·통일촌 통합권. 헬멧·카메라 보관 필수.', en: 'Combo ticket with Dorasan & Unification Village. Helmet required, no cameras inside.', ja: '都羅山·統一村との通票。ヘルメット必須、カメラ預け。', zh: '与都罗山·统一村通票。需戴头盔、相机寄存。' },
-      transit_from_prev: { method: 'car', minutes: 12, distance_km: 7 } },
+      transit_from_prev: { method: 'transit', minutes: 12, distance_km: 7 } },
     { time: '11:45', name: { ko: '도라산 전망대', en: 'Dorasan Observatory', ja: '都羅山展望台', zh: '都罗山观景台' }, stay_min: 45,
     lat: 37.9101, lng: 126.7055,
       description: { ko: '북한 개성공단·송악산 조망. 망원경으로 북측 마을 관찰.', en: 'View Kaesong Industrial Region and Mt. Songak; binoculars to observe NK villages.', ja: '北朝鮮·開城工業団地と松岳山を望む。望遠鏡で北側の村を観察。', zh: '远眺朝鲜开城工业区和松岳山，望远镜观察北方村庄。' },
       entry_fee_krw: 0, tip: { ko: '날씨 맑은 날 가시거리 좋음. 망원경 ₩500.', en: 'Clear days = better visibility. Binoculars ₩500 each.', ja: '晴天なら視界良好。望遠鏡₩500。', zh: '晴天视野最佳。望远镜₩500。' },
-      transit_from_prev: { method: 'car', minutes: 8, distance_km: 5 } },
+      transit_from_prev: { method: 'transit', minutes: 8, distance_km: 5 } },
     { time: '12:45', name: { ko: '도라산역', en: 'Dorasan Station', ja: '都羅山駅', zh: '都罗山站' }, stay_min: 30,
     lat: 37.89864, lng: 126.70987,
       description: { ko: '남북 연결 철도역. "Pyongyang →" 방향판 포토 스팟.', en: 'Inter-Korean railway station with iconic "To Pyongyang" sign photo spot.', ja: '南北連結鉄道駅。"平壌→"の方向板フォトスポット。', zh: '南北连接铁路站，"开往平壤"路牌拍照点。' },
       entry_fee_krw: 0, tip: { ko: '입장권 패스 포함. 통일 우표 기념품샵.', en: 'Included in combo pass. Unification stamps souvenir shop.', ja: '通票に含まれる。統一切手土産。', zh: '含在通票内。统一邮票纪念品店。' },
-      transit_from_prev: { method: 'car', minutes: 5, distance_km: 3 } },
+      transit_from_prev: { method: 'transit', minutes: 5, distance_km: 3 } },
     { time: '13:30', name: { ko: '통일촌 점심', en: 'Unification Village Lunch', ja: '統一村ランチ', zh: '统一村午餐' }, stay_min: 75,
     lat: 37.9071, lng: 126.7314,
       description: { ko: '민통선 안 마을 식당. 마을 콩으로 만든 청국장·두부 정식.', en: 'Restaurant in Civilian Control Zone village; cheonggukjang and tofu sets.', ja: '民統線内の村レストラン。村産大豆の清麹醤·豆腐定食。', zh: '民统线内村庄餐馆。村产大豆制成的清麹酱·豆腐定食。' },
       entry_fee_krw: 0, tip: { ko: '1인 ₩15,000~20,000. 마을 콩나물·된장 구매 가능.', en: '₩15-20k pp. Village soybean sprouts and miso for sale.', ja: '1人₩15,000~20,000。村のもやしや味噌販売。', zh: '人均₩15-20k。村产豆芽、大酱可购。' },
-      transit_from_prev: { method: 'car', minutes: 6, distance_km: 4 } },
+      transit_from_prev: { method: 'transit', minutes: 6, distance_km: 4 } },
   ],
 
   'tour-nami-chuncheon': [
@@ -1312,7 +1314,9 @@ export function getMatchedOwnTours(
   const planSet = new Set(itineraryPlaceNames.map(normalise));
 
   // Pass 1: stop name overlap >= minOverlap
-  const byStop = TOURS.filter(tour => {
+  // 새 예약을 멈춘 투어는 권하지 않는다(sales-pause.js).
+  const onSale = TOURS.filter(tour => !isSalesPaused(getTourProductType(tour.id)));
+  const byStop = onSale.filter(tour => {
     const stops = tour.stops || TOUR_STOPS_BY_ID[tour.id] || [];
     const overlap = stops.filter(st => planSet.has(normalise(st.name.ko))).length;
     return overlap >= minOverlap;
@@ -1322,7 +1326,7 @@ export function getMatchedOwnTours(
 
   // Pass 2: region fallback (substring match both ways)
   const regionNorm = normalise(regionName);
-  const byRegion = TOURS.filter(tour => {
+  const byRegion = onSale.filter(tour => {
     const reg = normalise(tour.region);
     return reg.includes(regionNorm) || regionNorm.includes(reg);
   });
