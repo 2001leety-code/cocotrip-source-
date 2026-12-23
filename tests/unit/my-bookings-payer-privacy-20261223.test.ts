@@ -26,7 +26,7 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({
 }));
 
 const { default: handler } = await import('../../api/my-bookings.js');
-const { isMemberBooking, maySeeBooking } = await import('../../api/_shared/booking-access.js');
+const { emailLookupForms, isMemberBooking } = await import('../../api/_shared/booking-access.js');
 
 const booking = (over: Doc = {}): Doc => ({
   bookingRef: 'CT-1', orderID: 'O-1', status: 'CONFIRMED', productType: 'charter_transfer', tourDate: '2099-01-15', payerEmail: 'b@example.com',
@@ -103,16 +103,22 @@ describe('isMemberBooking / maySeeBooking', () => {
     expect(isMemberBooking(old, { ...me, emailVerified: false })).toBe(false);
     expect(isMemberBooking(old, { email: me.email, uid: me.uid })).toBe(false);
   });
-  it('결제자 메일만 같은 예약은 볼 수만 있고(로그인 없이 결제한 것), 취소·변경은 이 계정으로 안 된다', () => {
-    expect(maySeeBooking({ payerEmail: 'b@example.com' }, me)).toBe(true);
-    expect(isMemberBooking({ payerEmail: 'b@example.com' }, me)).toBe(false);
-    expect(maySeeBooking({ uid: 'uid-a', payerEmail: 'b@example.com' }, me)).toBe(false);
+  it('로그인 없이 결제한 예약은 PayPal 이 알려 준 결제자 메일이 확인된 메일과 같으면 본인', () => {
+    expect(isMemberBooking({ payerEmail: 'B@Example.com' }, me)).toBe(true);
+    expect(isMemberBooking({ payerEmail: 'b@example.com' }, { ...me, emailVerified: false })).toBe(false);
+    expect(isMemberBooking({ uid: 'uid-a', payerEmail: 'b@example.com' }, me)).toBe(false);
+    expect(isMemberBooking({ userEmail: 'other@example.com', payerEmail: 'b@example.com' }, me)).toBe(false);
   });
   it('결제자 메일만 같은 장바구니 자식·빈 값으로는 열리지 않는다', () => {
-    expect(maySeeBooking({ payerEmail: 'b@example.com', parentOrderID: 'P' }, me)).toBe(false);
+    expect(isMemberBooking({ payerEmail: 'b@example.com', parentOrderID: 'P' }, me)).toBe(false);
     for (const who of [undefined, {}, { email: '', uid: '', emailVerified: true }]) {
-      expect(maySeeBooking({ userEmail: '', payerEmail: '' }, who)).toBe(false);
+      expect(isMemberBooking({ userEmail: '', payerEmail: '' }, who)).toBe(false);
       expect(isMemberBooking(null, who)).toBe(false);
     }
+  });
+  it('조회는 저장된 대소문자·빈칸 꼴도 찾는다(30개 상한 안)', () => {
+    const forms = emailLookupForms('John.Smith@Example.com ');
+    for (const f of ['john.smith@example.com', 'John.Smith@example.com', 'JOHN.SMITH@EXAMPLE.COM', 'John.smith@example.com', 'john.smith@example.com ']) expect(forms).toContain(f);
+    expect(forms.length).toBeLessThanOrEqual(30);
   });
 });

@@ -141,6 +141,14 @@ describe('access', () => {
     expect(JSON.stringify(db.__dump())).toBe(before);
   });
 
+  it('paid without signing in, then joined with the PayPal email: the verified email may change it, an unverified one may not', async () => {
+    db = createFakeFirestore(tourDocs(guest({ payerEmail: 'm@example.com' })));
+    verifyUserTokenSpy.mockResolvedValue({ ok: true, email: 'm@example.com', uid: 'u9', emailVerified: false });
+    expect((await call(memberChange(), BEARER)).statusCode).toBe(403);
+    verifyUserTokenSpy.mockResolvedValue({ ok: true, email: 'm@example.com', uid: 'u9', emailVerified: true });
+    expect((await call(memberChange(), BEARER)).statusCode).toBe(200);
+  });
+
   it('a phone sign-up who paid with another PayPal: moved, and the change mail goes to the account, not to the payer', async () => {
     db = createFakeFirestore(tourDocs(member({ userEmail: '', uid: 'u1', payerEmail: 'payer@example.com' })));
     expect((await call(memberChange(), BEARER)).statusCode).toBe(200);

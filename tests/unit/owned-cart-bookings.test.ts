@@ -85,14 +85,14 @@ function fakeDb(data: Data, opts: { failWhere?: boolean; failGetAll?: boolean; i
             where(f: string, o: string, v: unknown) {
               calls.queries.push(`${name}.${f}`);
               if (opts.failWhere && name === 'cart_orders') throw new Error('synthetic lookup failure');
-              if (o !== '==') throw new Error(`unsupported op ${o}`);
+              if (o !== '==' && o !== 'in') throw new Error(`unsupported op ${o}`);
               filters.push([f, v]);
               return q;
             },
             orderBy(f: string, dir = 'asc') { calls.orders.push(`${name}.${f}.${dir}`); order = { field: f, desc: dir === 'desc' }; return q; },
             limit: (n: number) => { calls.limits.push(n); lim = n; return q; },
             get: async () => {
-              let rowsOut = Object.entries(rows).filter(([, d]) => opts.ignoreWhere || filters.every(([f, v]) => d[f] === v));
+              let rowsOut = Object.entries(rows).filter(([, d]) => opts.ignoreWhere || filters.every(([f, v]) => (Array.isArray(v) ? v.includes(d[f]) : d[f] === v)));
               const o = order as { field: string; desc: boolean } | null;
               if (o) {
                 rowsOut = rowsOut.filter(([, d]) => d[o.field] !== undefined)
