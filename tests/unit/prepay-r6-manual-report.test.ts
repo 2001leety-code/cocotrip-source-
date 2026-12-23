@@ -131,7 +131,16 @@ describe("a QR report for a booking with a date", () => {
     const out = await report({ bookingRef: "CT-20261224-125", productType: "tour", dateStart: "2026-12-30", dateEnd: "2026-12-30" });
     expect(out.status).toBe(200);
     expect(h.db.peek("pending_bookings/CT-20261224-125").dateStart).toBe("2026-12-30");
-    expect(h.alerts.filter((m) => m.includes(WARNING))).toHaveLength(1);
+    expect(h.alerts.filter((m) => m.includes(WARNING) && m.includes("그날 운행이 되는지"))).toHaveLength(1);
+  });
+  it("is flagged too when an old screen sent no date for a tour, a charter or an airport ride", async () => {
+    for (const [i, productType] of ["tour", "charter_seoul", "airport_seoul_central", "seoul-city-full-day", "bundle_seoul"].entries()) {
+      h.db = occDb({}); h.alerts.length = 0; h.now = Date.UTC(2026, 11, 24, 3, 0, 0);
+      const out = await report({ bookingRef: `CT-20261224-13${i}`, productType });
+      expect(out.status, productType).toBe(200);
+      expect(h.db.peek(`pending_bookings/CT-20261224-13${i}`).productType).toBe(productType);
+      expect(h.alerts.filter((m) => m.includes(WARNING) && m.includes("신고에 날짜가 없습니다")), productType).toHaveLength(1);
+    }
   });
   it("carries no such warning when the product has no date", async () => {
     h.db = occDb({}); h.now = Date.UTC(2026, 11, 24, 3, 0, 0);
