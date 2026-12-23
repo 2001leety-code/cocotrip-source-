@@ -100,6 +100,14 @@ describe('airport → lodging guide', () => {
     lang = 'en';
     for (const at of ['18:00', '23:50', '05:59']) { expect(show('ICN', at), at).toContain('₩157,200'); expect(show('ICN', at)).toContain('Night surcharge 20% included'); }
     expect(show('GMP', '21:00')).toContain('₩128,400');
+    // Whatever way the arrival time was saved, the same landing gives the same fare and the same dawn banner.
+    for (const input of [{ arrival_time: '23:50' }, { arrivalTime: '23:50' }, { arrivalTime: '11:50 PM' }, { arrival_time: '2027-01-21T23:50:00' }, { arrival_time: '', arrivalTime: '23:50' }]) {
+      const view = wrap(<AirportToLodgingGuide plan={{ input: { ...base, ...input } } as never} />);
+      expect(view.container.textContent, JSON.stringify(input)).toContain('₩157,200');
+      expect(view.container.textContent).toMatch(/Late-night arrival/);
+      view.unmount();
+    }
+    expect(show('ICN', '5:30')).toContain('₩157,200');
     for (const at of ['06:00', '14:00', '17:59']) { expect(show('ICN', at), at).toContain('₩131,000'); expect(show('ICN', at)).toContain('Night surcharge +20% (18:00–05:59)'); }
   });
   it('Korean at dawn → dawn line', () => {

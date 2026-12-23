@@ -20,6 +20,7 @@ import { trackAdClick } from '@/lib/analytics';
 import { calcVehicleCount } from '@/lib/luggageVehicle';
 import { needsCharterForGroup, isDawnMin } from '@/lib/charterFirst.js';
 import { charterAddonLabel, charterExtrasKrw, deriveNightFromPickup } from '@/lib/charterExtras';
+import { planArrivalTime } from '@/lib/planArrivalTime';
 import { strictHHMMToMin, IMMIGRATION_BUFFER_MIN } from '@/lib/arrivalRestRules.js';
 
 type Lang = 'ko' | 'en' | 'ja' | 'zh';
@@ -202,7 +203,8 @@ export function AirportToLodgingGuide({ plan }: Props) {
   // 2026-11-19: heavy = the shared charter rule (4+ people, bags beyond a sedan trunk) — same as RouteAgent.
   const vehicleCount = calcVehicleCount(luggageCount);
   const heavyLoad = needsCharterForGroup({ pax: paxCount, luggage });
-  const arrivalMin = strictHHMMToMin(input.arrival_time || input.arrivalTime);
+  const arrivalTime = planArrivalTime(input);
+  const arrivalMin = strictHHMMToMin(arrivalTime);
   const dawn = arrivalMin !== null && isDawnMin(arrivalMin + IMMIGRATION_BUFFER_MIN);
 
   // 한국어 사용자는 단순화 — 한국인은 공항 교통 잘 알고, 디테일 본문 길면 짜증 (사용자 피드백).
@@ -227,7 +229,7 @@ export function AirportToLodgingGuide({ plan }: Props) {
 
   // 외국인 — 4 옵션 풀 노출.
   const airportCode = arrivalAirport.replace(/_.*$/, ''); // 'ICN_T1' → 'ICN'
-  const options = getOptions(lang, airportCode, heavyLoad, dawn, String(input.arrival_time || input.arrivalTime || ''));
+  const options = getOptions(lang, airportCode, heavyLoad, dawn, arrivalTime);
   const vehicles = Math.max(1, vehicleCount);
   const headline = HEADLINE[lang];
   const labels = OPTION_LABELS[lang];

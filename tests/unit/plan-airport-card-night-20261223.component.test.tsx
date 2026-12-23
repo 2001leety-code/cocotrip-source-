@@ -3,6 +3,7 @@
  * 플랜 화면의 공항 픽업 카드 — 밤(18:00~05:59) 도착이면 밤 요금(+20%)을 보여 주고 그 값을 그대로 결제에 넘긴다.
  * 전에는 시각을 고를 수만 있고 값에도 주문에도 넣지 않아, 같은 길이 차터 화면보다 싸게 보였다(2026-12-23).
  */
+import { readFileSync } from 'node:fs';
 import React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +11,7 @@ import { AirportPickupAd } from '../../src/pages/PlanDetailPage/components/ads/A
 import { InlineBookingCard } from '../../src/pages/PlanDetailPage/components/ads/InlineBookingCard';
 import { resolveLineItemKrw } from '../../api/_shared/resolve-line-item.js';
 import en from '../../src/i18n/locales/en.json';
+import { planArrivalTime, toHHMM } from '../../src/lib/planArrivalTime';
 import SPEC from '../../api/_pricing_spec.json';
 
 void React;
@@ -30,6 +32,19 @@ async function book(time: string, airport = 'ICN') {
   view.unmount();
   return { text, props, server };
 }
+
+describe('도착 시각 읽기 (칸 이름과 모양이 달라도 하나로)', () => {
+  it.each([['23:50', '23:50'], ['5:30', '05:30'], ['23:50:00', '23:50'], ['11:50 PM', '23:50'], ['12:10 am', '00:10'], ['12:10 PM', '12:10'], ['2027-01-21T23:50:00+09:00', '23:50'], ['24:00', ''], ['13:00 PM', ''], ['밤', ''], ['', ''], [undefined, '']])('%s → %s', (raw, want) => {
+    expect(toHHMM(raw)).toBe(want);
+    expect(planArrivalTime({ arrival_time: raw })).toBe(want);
+    expect(planArrivalTime({ arrivalTime: raw })).toBe(want);
+  });
+  it('플랜 화면의 어느 자리도 도착 시각을 따로 읽지 않는다', () => {
+    for (const file of ['AirportToLodgingGuide', 'AdSlide', 'PreTripSlide', 'ads/InlineBookingCard', 'ads/AirportPickupAd']) {
+      expect(readFileSync(`src/pages/PlanDetailPage/components/${file}.tsx`, 'utf8'), file).not.toMatch(/\.arrival_time|\.arrivalTime/);
+    }
+  });
+});
 
 describe('플랜 화면 공항 픽업 카드', () => {
   it.each([['23:50', 'ICN', 157200], ['18:00', 'ICN', 157200], ['05:59', 'GMP', 128400], ['06:00', 'ICN', 131000], ['17:59', 'GMP', 107000]] as const)('%s %s = %i, 화면 = 결제 = 서버', async (time, airport, krw) => {

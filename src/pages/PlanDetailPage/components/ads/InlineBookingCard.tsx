@@ -32,6 +32,7 @@ import { useState, lazy, Suspense } from 'react';
 import { Calendar, Users, Check, ChevronRight, Loader2 } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { charterExtrasKrw, deriveNightFromPickup, charterAddonLabel } from '@/lib/charterExtras';
+import { toHHMM } from '@/lib/planArrivalTime';
 import { PayConsentNote } from '@/components/booking/PayConsentNote';
 import '@/styles/cream-booking.css';
 
@@ -240,7 +241,7 @@ export function InlineBookingCard({
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [date, setDate] = useState<string>(defaultDate || '');
-  const [time, setTime] = useState<string>(deriveNightFromPickup(defaultTime) === null ? '10:00' : String(defaultTime).slice(0, 5));
+  const [time, setTime] = useState<string>(toHHMM(defaultTime) || '10:00');
   const [pax, setPax] = useState<number>(defaultPax);
   const [showPayment, setShowPayment] = useState(false);
 
