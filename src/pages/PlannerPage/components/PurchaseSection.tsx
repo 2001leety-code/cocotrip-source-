@@ -159,16 +159,15 @@ export function PurchaseSection({
   const couponBlocked = couponState.state !== 'none' && couponState.state !== 'available';
   const charterPass = charterPerk.passes.find((pass) => pass.maxDays >= days);
   // 무료로 받을 수 있거나 이미 받은 플랜을 돈 내고 사지 않게: 방금 서버가 '쓴 이용권이 없다'고 답했을 때만 결제 버튼을 바로 낸다.
-  //   이용권을 쓴 적이 있거나 확인을 못 했으면 까닭을 알리고, 손님이 결제를 고른 뒤에만 낸다. 지난 답은 기억해 쓰지 않는다.
+  //   이용권을 쓴 적이 있으면 까닭을 알리고 손님이 결제를 고른 뒤에만 낸다. 확인을 못 했으면 결제를 시작하지 않고 다시 확인하게 한다. 지난 답은 기억해 쓰지 않는다.
   const askFirst = couponParam !== null ? null : charterPerk.state === 'failed' ? 'failed' : charterPerk.used.length > 0 ? 'used' : null;
-  // told = 까닭을 듣고 결제를 고를 때 화면이 알린 '이미 쓴 이용권' 코드들(확인 실패만 들었으면 빈 목록). 그 뒤에 새로 쓴 이용권은 다시 알린다. opened = 이미 연 결제 화면. 화면을 열어도 들은 것은 잊지 않는다.
+  // told = 까닭을 듣고 결제를 고를 때 화면이 알린 '이미 쓴 이용권' 코드들. 그 뒤에 새로 쓴 이용권은 다시 알린다. opened = 이미 연 결제 화면. 화면을 열어도 들은 것은 잊지 않는다.
   type PayChoice = { uid: string | null; inputKey: string | null; told: string[] | null; opened: 'paypal' | 'qr' | null };
   const [payChoice, setPayChoice] = useState<PayChoice | null>(null);
   const forThisPlan = (choice: PayChoice | null) => (choice && choice.uid === uid && choice.inputKey === inputKey ? choice : null);
   const mine = forThisPlan(payChoice);
-  // used = null 은 확인 실패다.
-  const toldAbout = (used: string[] | null) => (used ? used.every((code) => mine?.told?.includes(code)) : !!mine?.told);
-  const wasTold = !!askFirst && toldAbout(askFirst === 'failed' ? null : charterPerk.used);
+  const toldAbout = (used: string[]) => used.every((code) => mine?.told?.includes(code));
+  const wasTold = askFirst === 'used' && toldAbout(charterPerk.used);
   const holdPay = !!askFirst && !wasTold && !mine?.opened;
   // 전에 낸 결제를 확인하는 안내는 결제 버튼 안에 있다. 확인할 주문이 남아 있으면 버튼은 보이되 새 결제는 시작하지 않는다.
   const hidePay = holdPay && !readPaymentRecovery('single');
@@ -189,16 +188,16 @@ export function PurchaseSection({
       && submittedInputKey(lastValues.current) === inputKey;
   };
   // Guard NEW starts from an old mounted SDK. Do not wrap verified-final/payment-success recovery callbacks.
-  // 무료 이용권이 있는지 확인하는 동안에는 새 결제를 시작하지 않는다(길어도 20초). 확인이 실패했거나 쓴 이용권이 있으면 손님이 결제를 고른 뒤에만 시작한다.
+  // 무료 이용권이 있는지 확인하는 동안에는 새 결제를 시작하지 않는다(길어도 20초). 쓴 이용권이 있으면 손님이 결제를 고른 뒤에만, 확인이 실패했으면 다시 확인될 때까지 시작하지 않는다.
   const canStartAiCheckout = () => scopeIsCurrent() && latestScope.current?.code === null && charterPerk.state !== 'checking' && !holdPay
     && !isAiCheckoutHeldInThisTab() && readAiPlanNotices(firebaseAuth.currentUser?.uid).notices.length === 0;
-  // 결제를 시작하는 순간 서버에 한 번 더 묻는다: 이 화면이 열린 뒤 다른 기기에서 이용권을 썼을 수 있다. 화면이 알린 적 없는 답이면 시작하지 않고 다시 확인해 알린다.
+  // 결제를 시작하는 순간 서버에 한 번 더 묻는다: 이 화면이 열린 뒤 다른 기기에서 이용권을 썼을 수 있다. 답을 못 받았거나 화면이 알린 적 없는 답이면 시작하지 않고 다시 확인해 알린다.
   const confirmPay = async () => {
     if (!uid) return true;
     const answer = await charterPerk.askNow();
     if (!scopeIsCurrent()) return false;
     const newPass = !charterPass && !!answer?.passes.some((pass) => pass.maxDays >= days);
-    if (toldAbout(answer && answer.used) && !newPass) return true;
+    if (answer && toldAbout(answer.used) && !newPass) return true;
     setPayChoice((prev) => (forThisPlan(prev)?.opened === 'qr' ? { uid, inputKey, told: null, opened: 'qr' } : null)); // 송금 안내를 열었던 화면은 그대로 둔다(예약 번호)
     charterPerk.refresh();
     return false;
@@ -453,8 +452,8 @@ export function PurchaseSection({
                   <p className="text-[14px] font-semibold text-ec-ink">{askFirst === 'used' ? perkCopy.alreadyUsed : `${perkCopy.failed} ${perkCopy.unsure}`}</p>
                   <div className="flex flex-wrap gap-4">
                     <button type="button" onClick={charterPerk.refresh} className="ec-btn ec-btn-quiet min-h-[44px] px-0">{perkCopy.retry}</button>
-                    {!wasTold && (
-                      <button type="button" onClick={choosePay} className="ec-btn ec-btn-quiet min-h-[44px] px-0">{askFirst === 'used' ? perkCopy.payAnother : perkCopy.payInstead}</button>
+                    {askFirst === 'used' && !wasTold && (
+                      <button type="button" onClick={choosePay} className="ec-btn ec-btn-quiet min-h-[44px] px-0">{perkCopy.payAnother}</button>
                     )}
                   </div>
                 </div>
