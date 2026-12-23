@@ -12,7 +12,10 @@ import { customerServiceLabel, customerVehicleLabel } from './_shared/customer-l
 import { bookingShowsReconciliation } from './_shared/pricing.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isNoRideBooking } from './_shared/booking-details.js';
+import { refundStartTime } from './_shared/refund-start-time.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
+import { canMoveSeat } from './_shared/slot-capacity.js';
+import { bookingSeatState } from './_shared/tour-closure.js';
 import { AUTH_REQUIRED_MESSAGE, verifyGuestManageToken, matchGuestBooking } from './_shared/booking-access.js';
 
 export const maxDuration = 15;
@@ -62,7 +65,9 @@ export default async function handler(req, res) {
     if (!matchGuestBooking(booking, token.payload).ok) return denyAuth(res);
 
     const productType = String(booking.productType || '');
-    const policy = evaluateRefundPolicy({ tourDate: booking.tourDate, tourTime: booking.tourTime || undefined, tier: 'Bronze' });
+    const now = new Date();
+    const policy = evaluateRefundPolicy({ tourDate: booking.tourDate, tourTime: refundStartTime(booking), tier: 'Bronze', now });
+    const closesIn = policy.canRefund || policy.canModify ? Date.parse(policy.finalCancelUntil) - now.getTime() : NaN;
     const canRefund = Boolean(policy.canRefund)
       && booking.status === 'CONFIRMED'
       && !booking.parentOrderID
@@ -70,11 +75,20 @@ export default async function handler(req, res) {
       && booking.provider !== 'braintree'
       && Boolean(booking.captureID);
     // 날짜 변경(②b) — 24h 전까지, 확정 예약만. cart 자식·AI 플래너·공연 전용 밴(공연 날짜 고정)은 변경 대상이 아니다.
-    const canModify = Boolean(policy.canModify)
+    const inModifyWindow = Boolean(policy.canModify)
       && booking.status === 'CONFIRMED'
       && !booking.parentOrderID
       && !isConcertVanProduct(productType)
       && !productType.startsWith('ai-planner');
+    // 2026-12-23: 좌석 기록이 없는 공항 픽업 등은 온라인 날짜 변경이 거절된다 → 단추 대신 문의 안내.
+    //   좌석 기록을 못 읽어도 화면과 취소 단추는 뜬다(날짜만 문의 안내).
+    const seat = inModifyWindow
+      ? await bookingSeatState(db, booking, booking.orderID || token.payload.oid).catch((e) => {
+        console.warn('[booking-manage] seat lookup failed (non-fatal):', e && e.message);
+        return { kind: 'partial' };
+      })
+      : { kind: 'none' };
+    const canModify = inModifyWindow && canMoveSeat(seat, productType);
 
     return send(res, 200, {
       ok: true,
@@ -98,6 +112,9 @@ export default async function handler(req, res) {
         status: booking.status || '',
         canRefund,
         canModify,
+        dateChangeByContact: inModifyWindow && !canModify,
+        // 기한까지 남은 시간 — 열어 둔 화면이 기한 뒤에 환불을 약속하지 않게.
+        windowClosesInMs: Number.isFinite(closesIn) ? closesIn : null,
         refundPercent: canRefund ? policy.refundPercent : 0,
         hoursUntilTour: policy.hoursUntilTour,
         requiresReconciliation: bookingShowsReconciliation(booking),

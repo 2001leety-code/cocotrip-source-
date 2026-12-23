@@ -11,10 +11,10 @@
  * Two-part assertion:
  *   1. evaluateRefundPolicy itself respects tourTime (existing behaviour,
  *      regression guard).
- *   2. cancelBooking / modifyBooking / my-bookings now thread booking.tourTime
- *      into the policy call.
- *   3. capturePaypalOrder + booking-confirm persist tourTime on the
- *      booking doc so downstream lookups have it.
+ *   2. cancelBooking / modifyBooking / my-bookings / booking-manage pass the
+ *      start through the one shared rule, refundStartTime() (2026-12-23:
+ *      booking.tourTime alone was empty on every ordinary PayPal booking).
+ *   3. capturePaypalOrder persists refundStartTime, booking-confirm tourTime.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -72,24 +72,15 @@ describe('PR #426 CY3 — evaluateRefundPolicy honours tourTime', () => {
   });
 });
 
-describe('PR #426 CY3 — callers thread booking.tourTime into the policy call', () => {
+describe('PR #426 CY3 — callers pass refundStartTime(booking) into the policy call', () => {
   function src(rel: string): string {
     return readFileSync(resolve(process.cwd(), rel), 'utf8');
   }
 
-  it('cancelBooking.js passes booking.tourTime', () => {
-    const code = src('api/cancelBooking.js');
-    expect(code).toMatch(/evaluateRefundPolicy\(\s*\{[\s\S]*?tourTime\s*:\s*booking\.tourTime/);
-  });
-
-  it('modifyBooking.js passes booking.tourTime', () => {
-    const code = src('api/modifyBooking.js');
-    expect(code).toMatch(/evaluateRefundPolicy\(\s*\{[\s\S]*?tourTime\s*:\s*booking\.tourTime/);
-  });
-
-  it('my-bookings.js passes tourTime per booking', () => {
-    const code = src('api/my-bookings.js');
-    expect(code).toMatch(/evaluateRefundPolicy\(\s*\{[\s\S]*?tourTime/);
+  it.each(['cancelBooking', 'modifyBooking', 'my-bookings', 'booking-manage'])('%s.js: every call', (name) => {
+    const calls = src(`api/${name}.js`).match(/evaluateRefundPolicy\(\s*\{[^}]*\}/g) || [];
+    expect(calls.length).toBeGreaterThan(0);
+    for (const c of calls) expect(c).toMatch(/tourTime\s*:\s*refundStartTime\(\w+\)/);
   });
 });
 
@@ -98,11 +89,10 @@ describe('PR #426 CY3 — booking docs persist tourTime at confirm time', () => 
     return readFileSync(resolve(process.cwd(), rel), 'utf8');
   }
 
-  it('capturePaypalOrder.js writes tourTime to the booking doc', () => {
+  it('capturePaypalOrder.js writes tourTime and refundStartTime to the booking doc', () => {
     const code = src('api/capturePaypalOrder.js');
-    // tourTime in the destructured body params AND in the .set() payload.
-    expect(code).toMatch(/\btourTime\b[^=]*=[^;]*body/s);
     expect(code).toMatch(/tourTime\s*:\s*tourTime\s*\|\|\s*['"]/);
+    expect(code).toMatch(/refundStartTime\s*:\s*refundStartTime\(\{/);
   });
 
   it('booking-confirm.js mirrors tourTime onto the bookings doc', () => {
