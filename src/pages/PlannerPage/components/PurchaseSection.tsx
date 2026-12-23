@@ -1,6 +1,7 @@
 import type { AiCheckoutScope } from '@/lib/aiCheckoutScope';
 import { auth as firebaseAuth } from '@/lib/firebase-auth';
 import { useAiPlanNotices } from '@/hooks/useAiPlanNotices';
+import { readPaymentRecovery } from '@/lib/paymentRecovery';
 import { readAiPlanNotices, isAiCheckoutHeldInThisTab } from '@/lib/aiPlanIssuanceNotice';
 // Purchase section -- single primary CTA (Klook pattern).
 // 2026-05-05: free-claim funnel 폐기 — Option B "already booked? get it free"
@@ -157,17 +158,15 @@ export function PurchaseSection({
   const aiCoupon = couponState.state === 'available' ? couponState.coupon : null;
   const couponBlocked = couponState.state !== 'none' && couponState.state !== 'available';
   const charterPass = charterPerk.passes.find((pass) => pass.maxDays >= days);
-  // 이용권으로 만든 플랜을 못 받은 손님(인터넷 끊김, 나중에 다시 옴)이 같은 플랜을 돈 내고 또 사지 않게 한다. 만들기가 실패했으면 서버가 이용권을 되돌려 passes 에 다시 나온다.
-  //   이 화면에서 막 시작한 것이면 결제 버튼을 내지 않고, 전에 쓴 것이면 알린 뒤 손님이 새 플랜이라고 고를 때만 낸다.
-  const [started, setStarted] = useState<{ uid: string; code: string; inputKey: string | null } | null>(null);
-  const [payAnotherFor, setPayAnotherFor] = useState<string | null>(null);
-  const startedCode = started && started.uid === uid && started.inputKey === inputKey && !isGeneratingPlan
-    && (couponParam === null || couponParam === started.code) ? started.code : null;
-  const startedHere = !!startedCode && (charterPerk.state !== 'ready' || charterPerk.used.includes(startedCode));
-  const usedBefore = couponParam === null ? charterPerk.used.length > 0 && !isGeneratingPlan : charterPerk.used.includes(couponParam);
-  const holdPay = startedHere || (couponParam === null && usedBefore && payAnotherFor !== uid);
-  // 서버가 썼다고 답했을 때만 썼다고 한다. 확인을 못 했으면 모른다고 한다.
-  const usedText = usedBefore ? perkCopy.alreadyUsed : startedHere && charterPerk.state === 'failed' ? perkCopy.unsure : null;
+  // 무료로 받을 수 있거나 이미 받은 플랜을 돈 내고 사지 않게: 방금 서버가 '쓴 이용권이 없다'고 답했을 때만 결제 버튼을 바로 낸다.
+  //   이용권을 쓴 적이 있거나 확인을 못 했으면 까닭을 알리고, 손님이 결제를 고른 뒤에만 낸다. 지난 답은 기억해 쓰지 않는다.
+  const askFirst = couponParam !== null ? null : charterPerk.state === 'failed' ? 'failed' : charterPerk.used.length > 0 ? 'used' : null;
+  const [payChoice, setPayChoice] = useState<{ uid: string | null; inputKey: string | null; about: 'failed' | 'used' | 'started' } | null>(null);
+  const choiceHolds = !!payChoice && payChoice.uid === uid && payChoice.inputKey === inputKey && (payChoice.about === askFirst || payChoice.about !== 'failed');
+  const holdPay = !!askFirst && !choiceHolds;
+  // 전에 낸 결제를 확인하는 안내는 결제 버튼 안에 있다. 확인할 주문이 남아 있으면 버튼은 보이되 새 결제는 시작하지 않는다.
+  const hidePay = holdPay && !readPaymentRecovery('single');
+  const choosePay = (about: 'failed' | 'used' | 'started') => setPayChoice({ uid, inputKey, about });
   const applyCharterPass = (code: string) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -183,7 +182,7 @@ export function PurchaseSection({
       && submittedInputKey(lastValues.current) === inputKey;
   };
   // Guard NEW starts from an old mounted SDK. Do not wrap verified-final/payment-success recovery callbacks.
-  // 무료 이용권이 있는지 확인하는 동안에는 새 결제를 시작하지 않는다(길어도 20초). 확인이 실패하면 화면에 알리고 결제는 막지 않는다.
+  // 무료 이용권이 있는지 확인하는 동안에는 새 결제를 시작하지 않는다(길어도 20초). 확인이 실패했거나 쓴 이용권이 있으면 손님이 결제를 고른 뒤에만 시작한다.
   const canStartAiCheckout = () => scopeIsCurrent() && latestScope.current?.code === null && charterPerk.state !== 'checking' && !holdPay
     && !isAiCheckoutHeldInThisTab() && readAiPlanNotices(firebaseAuth.currentUser?.uid).notices.length === 0;
   const startPlan = useRef(onPaymentSuccess);
@@ -199,7 +198,7 @@ export function PurchaseSection({
     if (isCharterCode && (!await charterPerk.confirmPass(aiCoupon.code) || !scopeIsCurrent())) {
       sendingRef.current = false; setIsSending(false); return;
     }
-    if (isCharterCode) setStarted({ uid, code: aiCoupon.code, inputKey });
+    setPayChoice(null); // 무료로 만들기 시작했으면 앞서 고른 '결제'는 없던 일이다
     startPlan.current('', aiCoupon.code); // 확인하는 사이 고친 이메일도 쓰게 지금 화면의 것을 부른다
     setTimeout(() => { sendingRef.current = false; setIsSending(false); }, 3000);
   };
@@ -426,33 +425,26 @@ export function PurchaseSection({
             )}
             {/* 2026-12-23: 차터를 예약한 손님은 돈을 내기 전에 무료 이용권이 있다는 것을 알아야 한다. */}
             {couponParam === null && !revisionMode && !hasPendingIssuance && (<>
-              {usedText && (
+              {askFirst && (
                 <div role="status">
-                  <p className="text-[14px] font-semibold text-ec-ink">{usedText}</p>
+                  <p className="text-[14px] font-semibold text-ec-ink">{askFirst === 'used' ? perkCopy.alreadyUsed : `${perkCopy.failed} ${perkCopy.unsure}`}</p>
                   <div className="flex flex-wrap gap-4">
-                    <button type="button" onClick={charterPerk.refresh} disabled={charterPerk.state === 'checking'} className="ec-btn ec-btn-quiet min-h-[44px] px-0">
-                      {charterPerk.state === 'checking' ? perkCopy.checking : perkCopy.retry}
-                    </button>
-                    {holdPay && !startedHere && (
-                      <button type="button" onClick={() => setPayAnotherFor(uid)} className="ec-btn ec-btn-quiet min-h-[44px] px-0">{perkCopy.payAnother}</button>
+                    <button type="button" onClick={charterPerk.refresh} className="ec-btn ec-btn-quiet min-h-[44px] px-0">{perkCopy.retry}</button>
+                    {holdPay && (
+                      <button type="button" onClick={() => choosePay(askFirst)} className="ec-btn ec-btn-quiet min-h-[44px] px-0">{askFirst === 'used' ? perkCopy.payAnother : perkCopy.payInstead}</button>
                     )}
                   </div>
                 </div>
               )}
-              {charterPass && !startedHere ? (
+              {charterPass ? (
                 <div className="ec-panel-quiet space-y-2">
                   <p className="text-[14px] font-semibold text-ec-ink">{perkCopy.passReady}</p>
                   <button type="button" onClick={() => applyCharterPass(charterPass.code)} disabled={isGeneratingPlan}
                     className="ec-btn ec-btn-primary w-full">{perkCopy.passUse}</button>
                 </div>
-              ) : usedText ? null : charterPerk.state === 'checking' ? (
+              ) : charterPerk.state === 'checking' ? (
                 <p role="status" className="ec-body-sm text-ec-ink-2">{perkCopy.checking}</p>
-              ) : charterPerk.state === 'failed' ? (
-                <div role="status">
-                  <p className="ec-body-sm text-ec-ink-2">{perkCopy.failed} {perkCopy.planner}</p>
-                  <button type="button" onClick={charterPerk.refresh} className="ec-btn ec-btn-quiet min-h-[44px] px-0">{perkCopy.retry}</button>
-                </div>
-              ) : (
+              ) : askFirst ? null : (
                 <p className="ec-body-sm text-ec-ink-2">
                   <Link to={CHARTER_PLAN_PERK_PATH} className="underline underline-offset-4">{perkCopy.planner}</Link>
                 </p>
@@ -465,7 +457,7 @@ export function PurchaseSection({
               <div className="ec-panel-quiet space-y-2" role={couponState.state === 'error' ? 'alert' : 'status'} aria-live="polite">
                 <p className="text-[14px] font-semibold text-ec-ink">
                   {couponState.state === 'loading' ? p.aiCouponChecking
-                    : usedText ? usedText
+                    : charterPerk.used.includes(couponParam || '') ? perkCopy.alreadyUsed
                     : passAlive && days > CHARTER_PLAN_PERK_MAX_DAYS ? perkCopy.tooLong
                     : couponState.state === 'review' ? p.aiCouponReviewTitle
                       : couponState.state === 'error' ? p.aiCouponLookupError : p.aiCouponUnavailable}
@@ -482,7 +474,7 @@ export function PurchaseSection({
                     {p.aiCouponSupport}
                   </a>
                   {/* 차터 이용권을 못 쓰는 일정(6일 이상, 취소된 예약)이어도 결제하고 만들 길은 남긴다. */}
-                  {isCharterCode && couponState.state !== 'loading' && !startedHere && (
+                  {isCharterCode && couponState.state !== 'loading' && (
                     <button type="button" className="ec-btn ec-btn-quiet min-h-[44px]"
                       onClick={() => setSearchParams((prev) => { const next = new URLSearchParams(prev); next.delete('coupon'); return next; })}>
                       {perkCopy.payInstead}
@@ -507,7 +499,7 @@ export function PurchaseSection({
               </div>
             ) : hasPendingIssuance ? (
               <p role="status">{tabHold ? p.aiIssuanceCheckoutBlocked : p.aiIssuanceBody}</p>
-            ) : holdPay ? null : (
+            ) : hidePay ? null : (
               <PayPalBookingButton
                 productType="ai-planner-full" passengers={1} dateStart="" dateEnd=""
                 priceKRW={AI_PLANNER_REFERENCE_KRW} p={p} lang={language}
@@ -521,9 +513,10 @@ export function PurchaseSection({
                 onPaymentSuccess={onPaymentSuccess}
                 onVerifiedPayPalFinal={onVerifiedPayPalFinal}
                 canStartAiCheckout={canStartAiCheckout}
-                onAiCheckoutStarted={(attemptId, startedUid) => { setPayAnotherFor(uid); onAiCheckoutStarted?.(attemptId, startedUid); }} // 시작한 결제의 버튼은 끝까지 둔다
+                onAiCheckoutStarted={(attemptId, startedUid) => { choosePay('started'); onAiCheckoutStarted?.(attemptId, startedUid); }} // 시작한 결제의 버튼은 끝까지 둔다
+                onQrOpened={() => choosePay('started')}
                 aiCheckoutBlockedMessage={p.aiIssuanceCheckoutBlocked}
-                checkoutWaitMessage={charterPerk.state === 'checking' ? perkCopy.wait : undefined}
+                checkoutWaitMessage={charterPerk.state === 'checking' ? perkCopy.wait : holdPay ? (askFirst === 'used' ? perkCopy.alreadyUsed : perkCopy.unsure) : undefined}
                 userEmail={userEmail}
               />
             )}

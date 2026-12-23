@@ -97,6 +97,19 @@ describe('AI-only verified-final source and checkout boundary', () => {
     expect(screen.queryByText('QR PANEL')).toBeNull();
     expect(screen.getByText('Check existing order')).toBeVisible();
   });
+  it('tells the screen when the QR transfer opens, and not when it was refused', async () => {
+    const opened = vi.fn(); let allowed = false;
+    route({ '/api/createPaypalOrder': () => ({ ok: false, error: 'synthetic' }) });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<PayPalBookingButton productType="ai-planner-full" passengers={1} priceKRW={1} lang="en" canStartAiCheckout={()=>allowed} onVerifiedPayPalFinal={()=>true} onQrOpened={opened} aiCheckoutBlockedMessage="Check existing order" p={{paypalBookBtn:'Book now'}}/>);
+    fireEvent.click(screen.getByText('Book now'));
+    fireEvent.click(screen.getByText(/^Pay via QR/));
+    expect(opened).not.toHaveBeenCalled();
+    allowed = true;
+    fireEvent.click(screen.getByText(/^Pay via QR/));
+    expect(await screen.findByText('QR PANEL')).toBeInTheDocument();
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
   it('a short wait offers no QR transfer and its message goes when the wait ends', () => {
     const view = (wait?: string) => <PayPalBookingButton productType="ai-planner-full" passengers={1} priceKRW={1} lang="en" canStartAiCheckout={()=>!wait} onVerifiedPayPalFinal={()=>true} aiCheckoutBlockedMessage="Check existing order" checkoutWaitMessage={wait} p={{paypalBookBtn:'Book now'}}/>;
     const mounted = render(view('Please wait'));
