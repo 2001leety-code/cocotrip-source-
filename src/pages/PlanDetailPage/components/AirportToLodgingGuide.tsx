@@ -128,12 +128,12 @@ const DAWN_BANNER = {
 
 
 // 안내 글의 차 이름은 7명까지의 스타리아다. 더 많으면 그 인원이 타는 차로 바꿔 적는다(차터 화면과 같은 기준).
-const STARIA_NAME = { en: '7–9 seat Staria', ja: '7〜9人乗りスタリア', zh: '7–9座Staria' } as const;
+const STARIA_NAME = { ko: '7~9인승 코코트립 차량을', en: '7–9 seat Staria', ja: '7〜9人乗りスタリア', zh: '7–9座Staria' } as const;
 const BIG_CAR = {
-  sprinter: { en: 'Sprinter, up to 15 travelers', ja: 'スプリンター・最大15名', zh: 'Sprinter，最多15人' },
-  bus: { en: 'bus, quoted individually', ja: 'バス・個別お見積り', zh: '巴士，单独报价' },
+  sprinter: { ko: '스프린터(최대 15명)를', en: 'Sprinter, up to 15 travelers', ja: 'スプリンター・最大15名', zh: 'Sprinter，最多15人' },
+  bus: { ko: '버스(개별 견적)를', en: 'bus, quoted individually', ja: 'バス・個別お見積り', zh: '巴士，单独报价' },
 } as const;
-function carText(text: string, lang: Exclude<Lang, 'ko'>, pax: number): string {
+function carText(text: string, lang: Lang, pax: number): string {
   const car = recommendVehicle(pax);
   return car === 'sprinter' || car === 'bus' ? text.replace(STARIA_NAME[lang], BIG_CAR[car][lang]) : text;
 }
@@ -232,7 +232,7 @@ export function AirportToLodgingGuide({ plan }: Props) {
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-bold text-white mb-1">{HEADLINE.ko.title}</p>
-            <p className="text-[13px] text-white/75 leading-relaxed">{dawn ? SIMPLIFIED_KO_DAWN : SIMPLIFIED_KO}</p>
+            <p className="text-[13px] text-white/75 leading-relaxed">{dawn ? carText(SIMPLIFIED_KO_DAWN, 'ko', paxCount) : SIMPLIFIED_KO}</p>
             {/* B-4 (2026-05-11 prod 검증): "코코트립 차량 알아보기" 버튼 제거.
                 바로 아래 AirportPickupAd 카드와 중복 — 안내문은 유지, 버튼만 삭제. */}
           </div>
