@@ -11,7 +11,7 @@ import { assignLanes, clockLabel } from '@/lib/dispatchSchedule';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { useNow } from '@/lib/useNow';
 import { joinLive, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
-import { BOOKING_WORK, assignedDriver, bookingState, kstDate, resolveDriver, tripSpans } from '../../../api/_shared/booking-state.js';
+import { BOOKING_WORK, assignedDriver, bookingState, driverKnownDate, driversToTell, kstDate, resolveDriver, tripSpans } from '../../../api/_shared/booking-state.js';
 
 interface DispatchEntry {
   id: string;
@@ -108,6 +108,8 @@ export default function DispatchTimeline() {
   const now = useNow();
   // 어느 날짜의 예약인지 함께 둔다. 날짜를 넘겼을 때 앞 날짜 막대가 새 날짜 아래에 남지 않게 한다.
   const [loaded, setLoaded] = useState<{ date: string; list: Array<BookingDoc & { id: string }>; error: string | null }>({ date: '', list: [], error: null });
+  // 손님이 날짜를 옮긴 예약. 기사는 옛 날짜로 알고 있어, 그날 시간표에도 적어야 한다.
+  const [movedTrips, setMovedTrips] = useState<Array<BookingDoc & { id: string }>>([]);
   const [bookingsLive, setBookingsLive] = useState<LiveState>('checking');
   const [driversError, setDriversError] = useState<string | null>(null);
   const [driversLoaded, setDriversLoaded] = useState(false);
@@ -141,6 +143,13 @@ export default function DispatchTimeline() {
         setDriversError(adminErrorText(err));
       });
   }, []);
+
+  useEffect(() => watchFresh(
+    query(collection(db, 'bookings'), where('lastChangeRequest.at', '>=', new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString())),
+    (snap) => { const list: Array<BookingDoc & { id: string }> = []; snap.forEach((d) => list.push({ id: d.id, ...(d.data() as BookingDoc) })); setMovedTrips(list); },
+    () => undefined,
+    (err) => console.error('[DispatchTimeline] moved bookings listen error:', err),
+  ), []);
 
   // 선택 날짜의 예약 실시간 구독
   useEffect(() => {
@@ -180,6 +189,13 @@ export default function DispatchTimeline() {
       if (b.day === dateStr) return true;
       return !b.span.noTime && b.span.start + dayShift(b) < 24 && b.span.end + dayShift(b) > 0;
     };
+    for (const b of movedTrips) {
+      // 옮긴 날과 옛 날이 다른데 기사는 옛 날로 안다. 옮긴 뒤 취소했어도 알리기 전에는 나온다.
+      const old = driverKnownDate(b);
+      const untold = bookingState(b, now).works.find((work) => ['driver_cancel', 'trip_changed', 'no_answer', 'send_failed'].includes(work));
+      if (old !== dateStr || old === String(b.tourDate || '').slice(0, 10) || !untold) continue;
+      toCheck.push({ id: b.id, date: b.tourDate || dateStr, reason: BOOKING_WORK[untold].note, text: `${name(b)} · ${customer(b)} ${b.paxCount || 0}명 · ${driversToTell(b) || assignedDriver(b).name} · 지금은 ${b.tourDate}` });
+    }
     for (const b of trips) {
       // 운영센터, 캘린더, 배차 알림과 같은 판정(booking-state.js)을 그대로 적는다.
       const { closed, check, status, needsCar, ended, works, dispatchWork, mayContinue } = bookingState(b, now);
@@ -189,7 +205,7 @@ export default function DispatchTimeline() {
       const who = resolveDriver(b, allDrivers);
       if (b.guess && !(mayContinue && b.day <= kstDate(now))) continue;
       if (check === 'calendar') note(b, `${BOOKING_WORK.cancel_check.note} (달력에서만 취소)`);
-      for (const work of works) if (work !== 'cancel_check') note(b, `${BOOKING_WORK[work].note}${(work === dispatchWork || work === 'driver_cancel') && who.name ? ` · ${who.name}` : ''}`);
+      for (const work of works) if (work !== 'cancel_check') note(b, `${BOOKING_WORK[work].note}${work === 'driver_cancel' ? ` · ${driversToTell(b) || who.name}` : work === dispatchWork && who.name ? ` · ${who.name}` : ''}`);
       if (b.guess) continue;
       if (!check && status === 'pending') note(b, '입금 확인 전');
       else if (!works.length && ended && who.reason === 'none') note(b, '기사 기록 없음 (끝난 운행)');
@@ -236,7 +252,7 @@ export default function DispatchTimeline() {
       return { key: d.chatId, driver: d.name, vehicle: d.vehicle, count: own.filter((b) => b.day === dateStr).length + shown.filter((entry) => entry.day !== dateStr).length, all: entries, entries: shown, lanes, laneCount: Math.max(1, ...lanes.map((lane) => lane + 1)) };
     });
     return { rows, toCheck };
-  }, [drivers, allDrivers, bookings, driversLoaded, driversError, dateStr, prevDate, nextDate, now]);
+  }, [drivers, allDrivers, bookings, movedTrips, driversLoaded, driversError, dateStr, prevDate, nextDate, now]);
 
   const allEntries = useMemo(() => rows.flatMap((row) => row.entries), [rows]);
   const conflicts = useMemo(() => detectConflicts(rows.flatMap((row) => row.all)), [rows]);

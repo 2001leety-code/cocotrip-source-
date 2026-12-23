@@ -30,8 +30,9 @@ vi.mock('firebase/firestore', () => ({
   doc: vi.fn(), updateDoc: vi.fn(), deleteDoc: vi.fn(), addDoc: vi.fn(), setDoc: vi.fn(),
   serverTimestamp: vi.fn(),
   getDocs: vi.fn().mockResolvedValue({ forEach: () => {} }),
-  onSnapshot: (_query: unknown, _options: unknown, receive: (snapshot: Snapshot) => void, fail: (error: Error) => void) => {
+  onSnapshot: (query: unknown, _options: unknown, receive: (snapshot: Snapshot) => void, fail: (error: Error) => void) => {
     const unsubscribe = vi.fn();
+    if (JSON.stringify(query).includes('PARTIALLY_REFUNDED')) return unsubscribe; // 달과 상관없이 한 번만 읽는 환불 기록
     state.subscriptions.push({ receive, fail, unsubscribe });
     return unsubscribe;
   },

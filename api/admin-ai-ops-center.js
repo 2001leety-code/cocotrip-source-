@@ -10,7 +10,8 @@ import { HEALTH_CHECK_ROLE } from './_shared/user-auth.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
-import { bookingState, kstDate, linkedBookingIds, withPendingRefund } from './_shared/booking-state.js';
+import { isCsTicketOpen } from './_shared/cs-ticket-status.js';
+import { kstDate, linkedBookingIds, withPendingRefund } from './_shared/booking-state.js';
 import { findLinkedBookings } from './_shared/linked-bookings.js';
 import { loadRecordedAiUsage } from './_shared/adminRecordedAiUsage.js';
 import { readOwnerDispatchReadiness } from './_shared/ownerDispatchReadiness.js';
@@ -34,7 +35,7 @@ export const config = { runtime: 'nodejs' };
 const CORS_METHODS = 'GET, OPTIONS';
 const DEFAULT_LIMIT = 120;
 const MAX_LIMIT = 250;
-const REFUND_WORDS = ['REFUND_FAILED', 'REFUND_UNKNOWN', 'REFUND_PENDING', 'REFUND_REQUESTED', 'CANCELING', 'CANCEL_REQUESTED'];
+const REFUND_WORDS = ['REFUND_FAILED', 'REFUND_UNKNOWN', 'REFUND_PENDING', 'REFUND_REQUESTED', 'CANCELING', 'CANCEL_REQUESTED', 'PARTIALLY_REFUNDED', 'REFUNDED'];
 const OPEN_WORDS = ['NEW', 'new', 'PENDING', 'pending'];
 const GITHUB_ACTIONS_URL = 'https://github.com/2001leety-code/cocotrip-source-/actions';
 
@@ -159,15 +160,16 @@ export default async function handler(req, res) {
   // 최근 것만 읽으면 오래전에 들어온 미해결 문의와, 일찍 예약해 곧 떠나는 여행이 새 자료에 밀려 사라진다. 끝나지 않은 것은 따로 읽어 합친다.
   const day = (offset) => kstDate(nowMs + offset * 24 * 60 * 60 * 1000);
   const stillOpen = auth.scoped ? [] : [
-    ['cs_tickets', db.collection('cs_tickets').where('status', 'in', ['open', 'in_progress']).limit(MAX_LIMIT).get()],
+    // 문의 상태는 빈 값이나 새 말이 있을 수 있어 고르지 않고 모두 읽고, 해결된 것은 판정에서 뺀다 (문의 화면과 같다).
+    ['cs_tickets', db.collection('cs_tickets').get()],
     ['charter_inquiries', db.collection('charter_inquiries').where('status', 'in', OPEN_WORDS).limit(MAX_LIMIT).get()],
     ['pending_free_claims', db.collection('pending_free_claims').where('status', 'in', OPEN_WORDS).limit(MAX_LIMIT).get()],
-    ['pending_bookings', db.collection('pending_bookings').where('status', '==', 'AWAITING_VERIFICATION').limit(MAX_LIMIT).get()],
+    ['pending_bookings', db.collection('pending_bookings').where('status', 'in', ['AWAITING_VERIFICATION', ...REFUND_WORDS]).limit(MAX_LIMIT).get()], // 환불이 여기에만 적혔을 수도 있다
     ['bookings', db.collection('bookings').where('tourDate', '>=', day(-14)).where('tourDate', '<=', day(8)).limit(MAX_LIMIT).get()],
     ['mood_bookings', db.collection('mood_bookings').where('date', '>=', day(-1)).where('date', '<=', day(8)).limit(MAX_LIMIT).get()],
     // 먼 여행이라도 돈이 걸렸거나, 손님이 날짜를 옮겨 기사가 옛 날짜로 아는 예약
     ['bookings', db.collection('bookings').where('status', 'in', REFUND_WORDS).limit(MAX_LIMIT).get()],
-    ['bookings', db.collection('bookings').where('refundStatus', 'in', ['PENDING', 'FAILED']).limit(MAX_LIMIT).get()],
+    ['bookings', db.collection('bookings').where('refundStatus', 'in', ['PENDING', 'FAILED', 'UNKNOWN']).limit(MAX_LIMIT).get()],
     ['bookings', db.collection('bookings').where('refundSource', '==', 'manual-pending').limit(MAX_LIMIT).get()],
     ['bookings', db.collection('bookings').where('lastChangeRequest.at', '>=', new Date(nowMs - 60 * 24 * 60 * 60 * 1000).toISOString()).limit(MAX_LIMIT).get()],
   ];
@@ -194,7 +196,7 @@ export default async function handler(req, res) {
     // 환불이 입금 목록에만 적힌 예약도 '확정' 으로 지나가지 않게 함께 읽는다.
     const pendingOf = new Map(pendingDocs.flatMap((row) => linkedBookingIds(row.id, row.data).map((id) => [id, row.data])));
     const reservationsRaw = [
-      ...realBookings.map((row) => normalizeReservation('bookings', row.id, pendingOf.has(row.id) && !bookingState(row.data, nowMs).ended ? withPendingRefund(row.data, pendingOf.get(row.id)) : row.data, nowMs)),
+      ...realBookings.map((row) => normalizeReservation('bookings', row.id, pendingOf.has(row.id) ? withPendingRefund(row.data, pendingOf.get(row.id)) : row.data, nowMs)),
       ...pendingDocs.map((row) => normalizeReservation('pending_bookings', row.id, row.data, nowMs)),
       ...moodDocs.map((row) => normalizeReservation('mood_bookings', row.id, row.data, nowMs)),
     ];
@@ -207,7 +209,9 @@ export default async function handler(req, res) {
       ...allDocs('pending_free_claims')
         .map((row) => normalizeInquiry('pending_free_claims', row.id, row.data, nowMs)),
     ];
+    const recentCs = new Set(resultDocs('cs_tickets', byKey.cs_tickets, failures).map((row) => row.id));
     const csItems = allDocs('cs_tickets')
+      .filter((row) => recentCs.has(row.id) || isCsTicketOpen(row.data.status))
       .map((row) => normalizeCsTicket(row.id, row.data, nowMs));
     const inboxItems = [...inquiryItems, ...csItems];
 

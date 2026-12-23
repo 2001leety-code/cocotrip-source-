@@ -72,6 +72,20 @@ describe('운영센터', () => {
     expect(body.data.summary.todayReservations).toBe(1);
   });
 
+  it('끝난 여행의 환불, 오래된 일부 환불 뒤의 실패, 상태 말이 낯선 문의도 빠지지 않는다', async () => {
+    const old = { productType: 'charter_day', tourDate: '2026-11-01', createdAt: NOW - 200 * DAY, amountUSD: 100, captureID: 'C' };
+    store.data = {
+      cs_tickets: { ...many(200, { status: 'resolved' }), ODD: { status: 'waiting_customer', createdAt: NOW - 60 * DAY }, EMPTY: { createdAt: NOW - 60 * DAY } },
+      pending_bookings: { ...many(200, { status: 'CONFIRMED' }), P: { status: 'REFUND_FAILED', refundStatus: 'FAILED', refundID: 'R', paypalTransactionId: 'ENDED', createdAt: NOW - 200 * DAY } },
+      bookings: { ...many(200, { status: 'CONFIRMED', tourDate: '2027-06-01' }), ENDED: { ...old, status: 'CONFIRMED', createdAt: NOW },
+        PART: { ...old, status: 'PARTIALLY_REFUNDED', refundedUSDTotal: 20, refundEvents: { A: {} }, refundID: 'B', refundStatus: 'UNKNOWN' } },
+    };
+    const { default: handler } = await import('../../api/admin-ai-ops-center.js');
+    const { body } = await call(handler, { method: 'GET', url: '/api/admin-ai-ops-center?limit=180' });
+    const ids = body.data.workItems.map((item: { sourceRecordId: string }) => item.sourceRecordId);
+    expect(['ODD', 'EMPTY', 'ENDED', 'PART'].filter((id) => !ids.includes(id))).toEqual([]);
+  });
+
   it('환불이 입금 목록에만 적힌 예약을 확정으로 지나가지 않는다', async () => {
     store.data = {
       pending_bookings: { P: { status: 'REFUNDED', refundStatus: 'PENDING', refundID: 'R', paypalTransactionId: 'B', createdAt: NOW } },

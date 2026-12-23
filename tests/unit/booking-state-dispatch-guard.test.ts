@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { assignedDriver, bookingLabel, bookingState, dispatchProgress, dispatchStamp, earlierDriverOf, keptAmount, refundAnswerFields, resolveDriver, tripDays, tripSpans, uncountedText, withPendingRefund } from '../../api/_shared/booking-state.js';
+import { assignedDriver, bookingLabel, bookingState, dispatchProgress, dispatchStamp, driversToTell, earlierDriverOf, keptAmount, refundAnswerFields, resolveDriver, tripDays, tripSpans, uncountedText, withPendingRefund } from '../../api/_shared/booking-state.js';
 import { normalizeReservation } from '../../api/_shared/adminAiOpsAggregate.js';
 import { isUnassigned } from '../../api/_crons/dispatch-reminder.js';
 
@@ -168,7 +168,7 @@ describe('배차가 어디까지 갔는지', () => {
   });
 });
 
-const db = vi.hoisted(() => ({ reads: [] as Record<string, unknown>[], update: vi.fn(), send: vi.fn(async (): Promise<Record<string, unknown>> => ({ ok: true, messageId: 1 })), notify: vi.fn(async (...sent: string[]) => void sent) }));
+const db = vi.hoisted(() => ({ reads: [] as Record<string, unknown>[], pending: null as Record<string, unknown> | null, update: vi.fn(), send: vi.fn(async (): Promise<Record<string, unknown>> => ({ ok: true, messageId: 1 })), notify: vi.fn(async (...sent: string[]) => void sent) }));
 vi.mock('../../api/_shared/admin-auth.js', () => ({ verifyAdminToken: async () => ({ ok: true, uid: 'u', email: 'owner@example.test' }) }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn() }));
 vi.mock('../../api/_shared/notify.js', () => ({ notify: db.notify }));
@@ -180,7 +180,9 @@ vi.mock('../../api/_shared/firebase-admin.js', () => {
   };
   const doc = (name: string) => ({ get: read(name), update: db.update });
   return { initAdminDb: () => ({
-    collection: (name: string) => ({ doc: () => doc(name) }),
+    collection: (name: string) => name === 'pending_bookings'
+      ? { where: () => ({ limit: () => ({ get: async () => ({ docs: db.pending ? [{ data: () => db.pending }] : [] }) }) }), doc: () => ({ get: async () => ({ exists: false }) }) }
+      : { doc: () => doc(name) },
     runTransaction: (work: (tx: unknown) => unknown) => work({ get: (ref: { get: () => unknown }) => ref.get(), update: (_ref: unknown, data: unknown) => db.update(data) }),
   }) };
 });
@@ -193,7 +195,7 @@ describe('배차 저장', () => {
     await handler({ method: 'POST', headers: {}, body: { orderID: 'B', action: 'dispatch', driverChatId: '1', seen: dispatchStamp(db.reads[0]), ...extra } } as never, res as never);
     return { code: res.statusCode, body: JSON.parse(res.body) };
   };
-  beforeEach(() => { db.reads = []; db.update.mockClear(); db.send.mockClear(); db.notify.mockClear(); });
+  beforeEach(() => { db.reads = []; db.pending = null; db.update.mockClear(); db.send.mockClear(); db.notify.mockClear(); });
 
   it('확정된 예약은 저장하고 기사에게 보낸다', async () => {
     db.reads = [{ status: 'CONFIRMED' }];
@@ -226,7 +228,7 @@ describe('배차 저장', () => {
     expect(sentMemo()).toBe('손님 메모 / 옛 메모');
   });
 
-  it.each([['날짜', { tourDate: '2026-12-25' }], ['픽업 장소', { pickupLocation: '명동' }], ['예약 메모', { memo: '객실 1203' }], ['배차 메모', { dispatchMemo: '객실 1203' }], ['다른 기기에서 기사', { driver: '나기사', driverChatId: 2 }]])('창을 연 뒤 %s가 바뀌었으면 저장하지도 보내지도 않는다', async (_name, changed) => {
+  it.each([['날짜', { tourDate: '2026-12-25' }], ['픽업 장소', { pickupLocation: '명동' }], ['예약 메모', { memo: '객실 1203' }], ['배차 메모', { dispatchMemo: '객실 1203' }], ['항공편 정보', { airport: { terminal: 'T1', flightNumber: 'KE2' } }], ['다른 기기에서 기사', { driver: '나기사', driverChatId: 2 }]])('창을 연 뒤 %s가 바뀌었으면 저장하지도 보내지도 않는다', async (_name, changed) => {
     const opened = { status: 'CONFIRMED', tourDate: '2026-12-24', pickupLocation: '인천공항' };
     db.reads = [{ ...opened, ...changed }];
     for (const dispatchMemo of [undefined, '새로 적은 메모']) {
@@ -244,6 +246,13 @@ describe('배차 저장', () => {
     const answer = await save({ seen: dispatchStamp(opened), dispatchMemo: '새 메모 ' }) as unknown as { code: number; body: { data: { seen: string } } };
     expect(answer.code).toBe(207);
     expect(answer.body.data.seen).toBe(dispatchStamp({ ...opened, dispatchMemo: '새 메모', driverChatId: '1' }));
+  });
+
+  it('환불이 입금 목록에만 적힌 예약은 보내지 않는다', async () => {
+    db.reads = [{ status: 'CONFIRMED', captureID: 'C' }];
+    db.pending = { status: 'REFUNDED', refundedKRW: 100000, priceKRW: 100000 };
+    expect(await save()).toMatchObject({ code: 409, body: { code: 'NOT_DISPATCHABLE' } });
+    expect(db.send).not.toHaveBeenCalled();
   });
 
   it('무엇을 보고 보냈는지 알려 주지 않는 옛 화면은 새로고침하라고 하고 보내지 않는다', async () => {
@@ -409,13 +418,43 @@ describe('배차 저장', () => {
     const part = { status: 'PARTIALLY_REFUNDED', amountUSD: 100, amountKRW: 150000, refundedUSDTotal: 20, refundEvents: { A: {} }, refundID: 'B' };
     const refund = (extra: Record<string, unknown>) => bookingState({ ...part, ...extra }).refund;
     // 실패가 먼저 적힌 뒤 앞선 환불의 완료 알림이 늦게 와 상태가 돌아간 경우
-    expect(refund({ refundStatus: 'FAILED', refundFailedAt: '2026-12-20T00:00:00Z', refundedAt: '2026-12-21T00:00:00Z' })).toBe('due');
+    expect(refund({ refundStatus: 'FAILED', refundFailedAt: '2026-12-20T00:00:00Z', refundedAt: '2026-12-21T00:00:00Z' })).toBe('failed');
     expect(refund({ refundStatus: 'PENDING' })).toBe('due');
     expect(bookingLabel(bookingState({ ...part, status: 'REFUND_FAILED', refundStatus: 'FAILED' }))).toBe('환불·취소 확인 필요');
     expect(refund({ refundStatus: 'PENDING', refundEvents: { A: {}, B: {} } })).toBe('');
     expect(refund({ refundStatus: 'FAILED', refundSource: 'manual', refundFailedAt: '2026-12-20T00:00:00Z', refundedAt: '2026-12-21T00:00:00Z' })).toBe('');
     expect(refund({ status: 'REFUNDED', refundStatus: 'FAILED', refundedUSDTotal: 100 })).toBe(''); // 다시 모두 돌려줬다
     expect(refund({ status: 'CANCELED', canceledAt: '2026-12-19T00:00:00Z', refundStatus: 'FAILED' })).toBe('due');
+  });
+
+  it('번호가 없는 새 환불은 앞 환불의 합계만 보고 끝났다고 하지 않는다', () => {
+    const state = bookingState({ status: 'PARTIALLY_REFUNDED', amountUSD: 100, refundedUSDTotal: 20, refundEvents: { A: {} }, refundStatus: 'PENDING' });
+    expect([state.refund, bookingLabel(state)]).toEqual(['due', '환불·취소 확인 필요']);
+  });
+
+  it('앞 환불의 완료 소식이 늦게 와도 마지막 환불이 실패했으면 배차하지 않는다', () => {
+    const late = { status: 'PARTIALLY_REFUNDED', amountUSD: 100, refundedUSDTotal: 20, refundEvents: { A: {} }, refundID: 'B', refundStatus: 'FAILED', refundFailedAt: '2026-12-20T00:00:00Z' };
+    expect(bookingState(late)).toMatchObject({ check: 'refund', refund: 'failed', canDispatch: false });
+    expect(told(late, { trip: 'on' }, bookingState)).toMatchObject({ check: '', refund: 'failed', canDispatch: true });
+  });
+
+  it('상태가 확정으로 남아 있어도 돌려준 돈이 있으면 일부 환불로 읽는다', () => {
+    expect(bookingState({ status: 'CONFIRMED', amountUSD: 100, refundedUSDTotal: 20, refundEvents: { A: {} }, refundID: 'A' })).toMatchObject({ partial: true, closed: false, refund: '' });
+    expect(bookingState({ status: 'CONFIRMED', amountUSD: 100, refundedUSDTotal: 100 }).closed).toBe(true);
+  });
+
+  it('실제 예약에 환불 기록이 있어도 모르는 번호의 새 환불이 입금 목록에서 안 끝났으면 그 환불을 얹는다', () => {
+    const real = { status: 'CANCELED', canceledAt: '2026-12-01T00:00:00Z', refundID: 'A', refundStatus: 'COMPLETED', amountUSD: 100, refundedUSDTotal: 20, refundEvents: { A: {} } };
+    const read = (pending: Record<string, unknown>) => bookingState(withPendingRefund(real, pending)).refund;
+    expect(read({ status: 'REFUND_UNKNOWN', refundID: 'B', refundStatus: 'PENDING' })).toBe('due');
+    expect(read({ status: 'REFUND_UNKNOWN', refundID: 'A', refundStatus: 'PENDING' })).toBe(''); // 이미 끝난 것을 아는 환불
+  });
+
+  it('취소를 알릴 기사는 글을 받은 적이 있는 기사다', () => {
+    const sent = { driver: '나기사', driverChatId: 2, dispatchedAt: '2026-12-20T00:00:00Z', earlierDriver: { name: '가기사', date: '2026-12-30' } };
+    expect(driversToTell({ ...sent, dispatchStatus: 'send_failed' })).toBe('가기사');
+    expect(driversToTell({ ...sent, dispatchStatus: 'sent' })).toBe('가기사, 나기사');
+    expect(driversToTell({ ...sent, dispatchStatus: 'accepted', acceptedAt: '2026-12-20T00:05:00Z' })).toBe('나기사');
   });
 
   it('일부 환불을 전액 환불로 만들지 않는다', () => {

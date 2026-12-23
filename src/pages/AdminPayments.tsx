@@ -243,6 +243,11 @@ export default function AdminPayments() {
       const [mine, ...linked] = await Promise.all([getDocFromServer(doc(db, 'pending_bookings', b.id)), ...linkedBookingIds(b.id, b).map((id) => getDocFromServer(doc(db, 'bookings', id)))]);
       const real = linked.find((snap) => snap.exists());
       const seen = linkedBookingIds(b.id, b).map((id) => bookings.get(id)).find(Boolean);
+      // 입금 확인 전인 줄에 실제 예약이 이미 있으면 다른 길로 결제가 확인된 것이다. 확인도 취소도 여기서 하면 두 기록이 갈라진다.
+      if (b.status === 'AWAITING_VERIFICATION' && real) {
+        alert("이미 결제가 확인된 예약이라 보내지 않았습니다. '모든 예약'에서 이 예약의 상태를 확인해 주세요.");
+        return;
+      }
       if (!mine.exists() || bookingStamp(mine.data()) !== bookingStamp(b) || bookingStamp(real ? real.data() : {}) !== bookingStamp(seen || {})) {
         alert('그사이 예약이 바뀌어 보내지 않았습니다. 바뀐 상태를 확인하고 다시 눌러 주세요.');
         return;

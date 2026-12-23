@@ -19,7 +19,8 @@
  *
  * 읽기 전용 — 어떤 write 도 하지 않음.
  */
-import { bookingLabel, bookingState, isOperatorEntered, pendingAsBooking, withPendingRefund } from './_shared/booking-state.js';
+import { createHash } from 'node:crypto';
+import { bookingLabel, bookingStamp, bookingState, dispatchStamp, isOperatorEntered, pendingAsBooking, withPendingRefund } from './_shared/booking-state.js';
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
@@ -76,8 +77,10 @@ function statusNote(b, shown = b.status) {
 function linkedFields(shown, booking, pending) {
   const raw = withPendingRefund(booking, pending);
   const state = bookingState(raw);
-  return { statusNote: statusNote(raw, shown), tripClosed: state.closed, ...moneyMoved(state) };
+  return { statusNote: statusNote(raw, shown), tripClosed: state.closed, ...moneyMoved(state), stamp: rowStamp(raw) };
 }
+/** 취소 창을 연 뒤 돈, 날짜, 기사 가운데 하나라도 바뀌었는지 견주는 값. 손님 메모가 섞여 있어 줄여서 보낸다. */
+const rowStamp = (raw) => createHash('sha256').update(bookingStamp(raw) + dispatchStamp(raw)).digest('hex').slice(0, 16);
 const moneyMoved = (state) => ({ partRefunded: state.partial, refundOpen: Boolean(state.refund) || state.check === 'refund' });
 
 // ── 코코트립 (pending_bookings) → 공통 스키마 ──────────────────────────
@@ -105,6 +108,7 @@ function normalizeCocotrip(id, b) {
     status: String(b.status || ''),
     statusNote: statusNote(pendingAsBooking(b)),
     ...moneyMoved(bookingState(pendingAsBooking(b))),
+    stamp: rowStamp(b),
     detail: detailParts.join(' · '),
     createdAtMs,
     // 어드민 테스트(결제 우회) 표식 — 프론트 필터용.
@@ -167,6 +171,8 @@ function normalizePaypalBooking(id, b) {
     status: String(b.status || ''),
     statusNote: statusNote(b),
     tripClosed: bookingState(b).closed,
+    ...moneyMoved(bookingState(b)),
+    stamp: rowStamp(b),
     manual: isOperatorEntered(b), // 운영자가 직접 넣은 예약. 페이팔 결제가 아니다
     // 2026-12-11 (운영자 결정 c): 예약자(폼) 이름·이메일 먼저, 없으면 예전 값(PayPal·계정).
     detail: [b.bookerName || b.payerName, b.bookerEmail || b.userEmail || b.payerEmail, pax].filter(Boolean).join(' · '),

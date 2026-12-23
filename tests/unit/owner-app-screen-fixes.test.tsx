@@ -209,7 +209,31 @@ describe('캘린더에서 예약 찾기와 알려 주기', () => {
     open();
     expect(screen.getByText(/실패한 뒤에 환불이 끝났다는 알림이 왔습니다/)).toBeInTheDocument();
     expect(screen.queryByText(/기록이 없습니다/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '환불 끝난 것 확인함' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '여행은 그대로' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^배차/ })).not.toBeInTheDocument(); // 어느 환불이 끝났는지 모르는 동안은 보내지 않는다
+  });
+
+  it('환불이 입금 목록에만 적힌 예약은 확정으로 보여 주지 않는다', () => {
+    state.rows.bookings = [row('HALF', { status: 'CONFIRMED', captureID: 'C', amountKRW: 100000 })];
+    state.rows.pending_bookings = [row('P', { status: 'REFUNDED', paypalTransactionId: 'HALF', refundedKRW: 100000 })];
+    open();
+    expect(screen.queryByRole('button', { name: /^배차/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '운행종료로 바꾸기' })).not.toBeInTheDocument();
+    state.rows.pending_bookings = [];
+  });
+
+  it('새 기사에게 보내지 못한 채 취소됐으면 앞서 맡은 기사 이름을 대고, 되돌리면 알린 기록을 지운다', async () => {
+    vi.stubGlobal('confirm', () => true);
+    state.rows.bookings = [row('SWAP', { status: 'CANCELED', driver: '나기사', driverChatId: 2, dispatchStatus: 'send_failed', earlierDriver: { name: '가기사', date: '2027-02-03' } })];
+    const view = open();
+    expect(screen.getByText(/취소된 예약을 가기사 기사가 맡고 있었습니다/)).toBeInTheDocument();
+    view.unmount();
+    state.rows.bookings = [row('BACK', { status: 'CONFIRMED', adminStatus: 'cancelled', driverCancelToldAt: '2026-12-01T00:00:00Z' })];
+    open();
+    fireEvent.click(screen.getByRole('button', { name: '취소 표시 되돌리기' }));
+    await waitFor(() => expect(state.saved).toHaveBeenCalled());
+    expect(Object.keys(state.saved.mock.lastCall![1])).toContain('driverCancelToldAt');
+    vi.unstubAllGlobals();
   });
 
   it('기사를 바꾸면 앞 기사에게 직접 알리라고 말한다', async () => {
@@ -716,6 +740,13 @@ describe('결제 버튼을 누르기 직전', () => {
   it('확인창을 띄운 사이 입금이 확인됐으면 취소를 보내지 않는다', async () => {
     const { request, alert } = await press({ status: 'CONFIRMED' });
     expect(alert.mock.calls[0][0]).toContain('그사이 예약이 바뀌어 보내지 않았습니다');
+    expect(request).not.toHaveBeenCalled();
+  });
+  it('입금 확인 전인 줄에 실제 예약이 이미 있으면 보내지 않는다', async () => {
+    state.rows.bookings = [['W', { status: 'CONFIRMED', captureID: 'C' }]];
+    state.latest = null;
+    const { request, alert } = await press(null);
+    expect(alert.mock.calls[0][0]).toContain('이미 결제가 확인된 예약');
     expect(request).not.toHaveBeenCalled();
   });
   it('그대로면 보낸다', async () => {

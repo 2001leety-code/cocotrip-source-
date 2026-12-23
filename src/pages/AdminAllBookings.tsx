@@ -51,6 +51,8 @@ interface BookingItem {
   tripClosed?: boolean;
   partRefunded?: boolean;
   refundOpen?: boolean;
+  /** 돈, 날짜, 기사의 지금 모양 (admin-all-bookings.js). */
+  stamp?: string;
   detail: string;
   createdAtMs: number;
   isTest: boolean;
@@ -147,13 +149,14 @@ function formatUSD(v: number | string | null): string | null {
 }
 
 /** 취소와 환불을 눌러도 되는지 정하는 칸. */
-const moneyView = (b: BookingItem) => JSON.stringify([b.status, b.statusNote || '', Boolean(b.tripClosed), Boolean(b.partRefunded), Boolean(b.refundOpen), Boolean(b.refundable), Boolean(b.linkLookupFailed), b.amountKRW, b.priceUSD]);
+const moneyView = (b: BookingItem) => JSON.stringify([b.status, b.statusNote || '', Boolean(b.tripClosed), Boolean(b.partRefunded), Boolean(b.refundOpen), Boolean(b.refundable), Boolean(b.linkLookupFailed), b.stamp || '', b.date, b.amountKRW, b.priceUSD]);
 
 /** 취소·환불 버튼이 없는 이유. 결제완료도 일부 환불도 아니면 상태 뱃지로 충분하다. */
 function refundBlockReason(b: BookingItem): string {
+  // 아직 처리 중인 환불을 '이미 돌려준 돈' 이라고 하면 나머지만 돌려주게 된다. 끝났는지를 먼저 확인하게 한다.
+  if (b.kind !== 'mood' && /^(confirmed|partially_refunded)$/i.test(b.status) && b.refundOpen && !b.tripClosed) return '환불을 확인하는 중인 예약입니다. 캘린더에서 결과를 확인한 뒤 취소해 주세요.';
   // 일부를 돌려준 예약은 어느 버튼도 받지 않는다. 캘린더에서 이 화면으로 보내므로 어디서 해야 하는지 적는다.
   if (b.kind !== 'mood' && (b.partRefunded || /^partially_refunded$/i.test(b.status)) && !b.tripClosed) return '일부를 이미 돌려준 예약입니다. 취소하려면 남은 돈을 페이팔에서 직접 돌려주세요.';
-  if (b.kind === 'pending' && b.status === 'CONFIRMED' && b.refundOpen && !b.tripClosed) return '환불을 확인하는 중인 예약입니다. 캘린더에서 결과를 확인한 뒤 취소해 주세요.';
   if (b.kind !== 'paypal' || b.refundable || b.manual) return '';
   if (b.linkLookupFailed) return '연결 예약 확인 실패 — 환불 보류';
   if (b.status !== 'CONFIRMED') return '';
@@ -400,7 +403,7 @@ export default function AdminAllBookings() {
                       </button>
                     )}
                     {/* PayPal 직접 결제 — 환불 가능할 때만 버튼, 아니면 이유. */}
-                    {isPaypal && b.refundable && (
+                    {isPaypal && b.refundable && !b.partRefunded && !b.refundOpen && (
                       <button
                         onClick={() => setCancelTarget(b)}
                         className="px-3.5 rounded-lg text-[13px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[44px]"

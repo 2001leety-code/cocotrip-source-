@@ -35,7 +35,7 @@
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
-import { bookingState, dispatchStamp, earlierDriverOf, timeMs } from './_shared/booking-state.js';
+import { bookingState, dispatchStamp, earlierDriverOf, timeMs, withPendingRefund } from './_shared/booking-state.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { sendDispatchToDriver } from './_shared/dispatch-helpers.js';
 import { notify } from './_shared/notify.js';
@@ -179,17 +179,22 @@ export default async function handler(req, res) {
         acceptedAt: FieldValue.delete(),
         dispatchedDriverId: FieldValue.delete(),
         dispatchOfferId: FieldValue.delete(), // 링크로 수락한 앞 기사 (driver-offer.js)
+        driverCancelToldAt: FieldValue.delete(), // 앞선 취소를 알린 기록. 다시 취소되면 다시 알려야 한다
         ...record,
         updatedAt: FieldValue.serverTimestamp(),
       };
       if (dispatchMemo != null) updates.dispatchMemo = String(dispatchMemo).trim();
 
       // 창을 열어 둔 사이 취소·환불됐을 수 있다. 저장하는 순간의 상태로 다시 확인하고, 막히면 기사에게도 보내지 않는다.
+      // 환불이 입금 목록에만 적힌 채 끊긴 예약도 막는다. 화면은 두 기록을 함께 읽는다(withPendingRefund).
+      const copies = adminDb.collection('pending_bookings');
+      const [linked, own] = await Promise.all([copies.where('paypalTransactionId', '==', orderID).limit(1).get(), copies.doc(orderID).get()]);
+      const pending = linked.docs.length ? linked.docs[0].data() : own.exists ? own.data() : {};
       const refused = await adminDb.runTransaction(async (tx) => {
         const latest = await tx.get(bookingRef);
         if (!latest.exists) return _err('예약을 찾을 수 없습니다. 삭제됐을 수 있습니다.', 'NOT_FOUND');
         const current = latest.data();
-        const state = bookingState(current);
+        const state = bookingState(withPendingRefund(current, pending));
         if (!state.canDispatch) {
           return _err(state.status === 'cancelled' || state.check
             ? '취소됐거나 결제·취소·환불을 확인 중인 예약이라 배차하지 않았습니다.'

@@ -154,8 +154,8 @@ describe('실제 알림 글 → 디스코드 본문에 손님 값 0번', () => {
   });
 
   it('배차 안 된 예약 알림(크론 실제 핸들러) — 이름·상품 손글씨는 빠지고 번호만', async () => {
-    const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
-    const q: any = { where: () => q, get: async () => [{ id: 'd1', data: () => ({ ...booking, tourDate: today, status: 'CONFIRMED', productType: `${NAME} 투어` }) }] };
+    const tomorrow = new Date(Date.now() + 33 * 3600e3).toISOString().slice(0, 10); // 오늘로 두면 저녁에는 끝난 운행이 되어 시험이 깨진다
+    const q: any = { where: () => q, get: async () => [{ id: 'd1', data: () => ({ ...booking, tourDate: tomorrow, status: 'CONFIRMED', productType: `${NAME} 투어` }) }] };
     db = { collection: () => q };
     process.env.CRON_SECRET = 'cron-secret';
     const { default: cron } = await import('../../api/_crons/dispatch-reminder.js');

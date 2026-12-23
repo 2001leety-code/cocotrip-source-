@@ -116,6 +116,21 @@ describe('AdminAllBookings — 취소하고 돈을 돌려주기 직전', () => {
     expect(postCalls()).toHaveLength(0);
   });
 
+  it('창을 연 사이 기사나 날짜가 바뀌었으면 보내지 않는다', async () => {
+    fetchMock.mockResolvedValueOnce(answer(item({ stamp: 'a' }))).mockResolvedValue(answer(item({ stamp: 'b' })));
+    render(<MemoryRouter><AdminAllBookings /></MemoryRouter>);
+    await openAndSend();
+    expect(await screen.findByText(/창을 연 뒤 예약이 바뀌어 보내지 않았습니다/)).toBeInTheDocument();
+    expect(postCalls()).toHaveLength(0);
+  });
+
+  it('처리 중인 환불을 이미 돌려준 돈이라고 하지 않는다', async () => {
+    fetchMock.mockResolvedValue(answer(item({ status: 'PARTIALLY_REFUNDED', partRefunded: true, refundOpen: true })));
+    render(<MemoryRouter><AdminAllBookings /></MemoryRouter>);
+    expect(await screen.findByText(/환불을 확인하는 중인 예약입니다/)).toBeInTheDocument();
+    expect(screen.queryByText(/이미 돌려준 예약/)).not.toBeInTheDocument();
+  });
+
   it('그대로면 한 번 보낸다', async () => {
     fetchMock.mockResolvedValue(answer(item()));
     render(<MemoryRouter><AdminAllBookings /></MemoryRouter>);

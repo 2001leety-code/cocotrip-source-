@@ -25,7 +25,7 @@ import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { useNow } from '@/lib/useNow';
 import { joinLive, liveCount, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
-import { BOOKING_WORK, assignedDriver, bookingLabel, bookingStamp, bookingState, dispatchStamp, isOperatorEntered, kstDate, refundAnswerFields, resolveDriver, returnedAfterFailure, shortId, timeMs, tripSpans } from '../../api/_shared/booking-state.js';
+import { BOOKING_WORK, assignedDriver, bookingLabel, bookingStamp, bookingState, dispatchStamp, driversToTell, isOperatorEntered, kstDate, linkedBookingIds, refundAnswerFields, resolveDriver, returnedAfterFailure, shortId, timeMs, tripSpans, withPendingRefund } from '../../api/_shared/booking-state.js';
 import { bookingPickupTime } from '../../api/_shared/pickup-time.js';
 
 // --- Types ---
@@ -255,6 +255,7 @@ function refundText({ state, raw }: Booking) {
   if (!state) return '';
   const { closed, check, refund, partial } = state;
   if (refund === 'due' && (closed || partial) && returnedAfterFailure(raw)) return '환불이 한 번 실패한 뒤에 환불이 끝났다는 알림이 왔습니다. 페이팔에서 더 돌려줄 돈이 없는 것을 확인했으면 [환불 끝난 것 확인함]을 눌러 주세요.';
+  if (refund === 'failed' && returnedAfterFailure(raw)) return '환불이 한 번 실패한 뒤에 환불이 끝났다는 알림이 왔습니다. 실패한 환불을 다시 보낸 것인지, 다른 환불인지 페이팔에서 확인한 뒤 골라 주세요.';
   if (refund === 'failed' && check !== 'refund') return `돌려주려던 돈이 나가지 않았습니다. ${check ? '' : '여행은 그대로입니다. '}${partial ? '앞서 돌려준 돈은 매출에서 뺐습니다. ' : ''}페이팔에서 다시 돌려줬으면 [다시 돌려준 것 확인함]을, 돌려주지 않기로 했으면 [돌려주지 않기로 함]을 눌러 주세요.`;
   if (refund === 'failed') return `환불이 실패했습니다. 돈은 아직 우리에게 있고 여행도 취소되지 않았습니다. ${partial ? '앞서 돌려준 돈은 매출에서 뺐습니다. ' : ''}페이팔에서 다시 돌려주고 여행을 취소했으면 [다시 환불함, 예약 취소]를, 여행을 그대로 하면 [여행은 그대로]를 눌러 주세요.`;
   if (refund === 'unsure') return '돌려준 금액이 받은 돈과 거의 같아 전액 환불인지 일부 환불인지 알 수 없습니다. 아래에서 골라 주세요. 고르기 전에는 배차와 매출에서 뺍니다.';
@@ -328,8 +329,10 @@ export default function AdminCalendar() {
   const [selectedDate, setSelectedDate] = useState<string | null>(linkedDate);
   const [isDrawerOpen, setIsDrawerOpen] = useState(Boolean(linkedDate));
   const [bookingDocs, setBookingDocs] = useState<{ id: string; data: FirestoreBooking }[]>([]);
+  // 환불은 입금 목록과 실제 예약에 함께 적히지만 한쪽만 적힌 채 끊길 수 있다. 결제 화면, 운영센터와 같은 답을 하도록 함께 읽는다.
+  const [refundCopies, setRefundCopies] = useState<Map<string, DocumentData>>(new Map());
   const now = useNow();
-  const bookings = useMemo(() => bookingDocs.map(({ id, data }) => mapFirestoreToBooking(id, data, now)), [bookingDocs, now]);
+  const bookings = useMemo(() => bookingDocs.map(({ id, data }) => mapFirestoreToBooking(id, withPendingRefund(data, refundCopies.get(id)), now)), [bookingDocs, refundCopies, now]);
   const [blocks, setBlocks] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   // 예약과 막아 둔 날짜는 따로 읽으므로 확인 상태도 따로 둔다. 둘 다 확인돼야 건수를 말한다.
@@ -434,6 +437,13 @@ export default function AdminCalendar() {
     };
   }, [year, month, monthRangeEnd, reloadKey]);
 
+  useEffect(() => watchFresh(
+    query(collection(db, 'pending_bookings'), where('status', 'in', ['REFUNDED', 'PARTIALLY_REFUNDED', 'REFUND_FAILED', 'REFUND_UNKNOWN', 'CANCELED'])),
+    (snap) => setRefundCopies(new Map(snap.docs.flatMap((d) => linkedBookingIds(d.id, d.data()).map((id) => [id, d.data()] as const)))),
+    () => undefined,
+    (err) => console.error('[AdminCalendar] refund copies listen error:', err),
+  ), []);
+
   // P305 (2026-05-30, audit 3): 수동 예약 모달의 vehicle/driver dropdown 을
   // Firestore drivers 컬렉션 fetch 로 변경. 이전 하드코딩 (김기사·이기사·스타리아 1호)
   // 은 실제 drivers 컬렉션과 불일치 → 배차 텔레그램 chat_id 매칭 불가.
@@ -504,7 +514,7 @@ export default function AdminCalendar() {
     const ref = doc(db, 'bookings', booking.id);
     const latest = await tx.get(ref);
     if (!latest.exists()) throw new Error('예약이 지워졌습니다.');
-    if (bookingStamp(latest.data()) !== bookingStamp(booking.raw)) throw new Error('확인하는 사이 예약이 바뀌었습니다. 바뀐 내용을 보고 다시 눌러 주세요.');
+    if (bookingStamp(withPendingRefund(latest.data(), refundCopies.get(booking.id))) !== bookingStamp(booking.raw)) throw new Error('확인하는 사이 예약이 바뀌었습니다. 바뀐 내용을 보고 다시 눌러 주세요.');
     tx.update(ref, fields);
   });
 
@@ -538,6 +548,7 @@ export default function AdminCalendar() {
       await saveIfSame(booking, {
         adminStatus: to === 'original' ? deleteField() : to,
         completedMarkedAt: to === 'completed' ? serverTimestamp() : deleteField(), // 예정보다 일찍 끝냈으면 남은 시간을 비운다
+        driverCancelToldAt: deleteField(), // 되돌렸다가 다시 취소하면 기사에게 다시 알려야 한다
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
@@ -547,7 +558,7 @@ export default function AdminCalendar() {
   };
 
   const tellDriver = async (booking: Booking) => {
-    if (!confirm(`${booking.driver ? `${booking.driver} 기사` : '맡은 기사'}에게 취소를 알렸나요?\n\n할 일에서 빠집니다. 여기서 기사에게 글이 가지는 않습니다.`)) return;
+    if (!confirm(`${driversToTell(booking.raw) ? `${driversToTell(booking.raw)} 기사` : '맡은 기사'}에게 취소를 알렸나요?\n\n할 일에서 빠집니다. 여기서 기사에게 글이 가지는 않습니다.`)) return;
     try {
       await saveIfSame(booking, { driverCancelToldAt: serverTimestamp(), updatedAt: serverTimestamp() });
     } catch (err) {
@@ -961,7 +972,7 @@ export default function AdminCalendar() {
                       )}
                       {booking.state?.works.includes('driver_cancel') && (
                         <div className="mb-3 border-l-2 border-amber-300 pl-3 text-[13px] leading-5 text-amber-100">
-                          <p>취소된 예약을 {booking.driver ? `${booking.driver} 기사` : '기사'}가 맡고 있었습니다. 기사에게 따로 가는 알림은 없으니 직접 알려 주세요.</p>
+                          <p>취소된 예약을 {driversToTell(booking.raw) ? `${driversToTell(booking.raw)} 기사` : '기사'}가 맡고 있었습니다. 기사에게 따로 가는 알림은 없으니 직접 알려 주세요.</p>
                           <button type="button" disabled={!canChange(booking)} onClick={() => tellDriver(booking)} className="mt-2 min-h-[44px] rounded-lg border border-white/15 bg-gray-800 px-3 text-sm font-medium text-white disabled:opacity-40">기사에게 알렸음</button>
                         </div>
                       )}

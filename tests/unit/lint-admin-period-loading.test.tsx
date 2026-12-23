@@ -17,7 +17,8 @@ vi.mock('firebase/firestore', () => ({
   query: (...parts: unknown[]) => parts, where: (...parts: unknown[]) => parts,
   doc: vi.fn(), setDoc: state.write, serverTimestamp: vi.fn(),
   getDocs: vi.fn().mockResolvedValue({ forEach: () => {}, docs: [] }),
-  onSnapshot: (_query: unknown, ...rest: unknown[]) => {
+  onSnapshot: (query: unknown, ...rest: unknown[]) => {
+    if (JSON.stringify(query).includes('lastChangeRequest.at')) return () => undefined; // 고른 날짜와 상관없이 한 번만 읽는다
     const [receive, fail] = rest.filter((arg) => typeof arg === 'function') as [(snapshot: Snapshot) => void, (error: Error) => void];
     state.subscriptions.push({ receive, fail }); return state.unsubscribe;
   },
