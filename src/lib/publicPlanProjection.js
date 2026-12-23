@@ -75,28 +75,49 @@ const genericStay = { ko: '숙소', en: 'Stay', ja: '宿泊先', zh: '住宿' };
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isStay = (stop) => isRecord(stop) && /^(lodging|hotel|accommodation)$/i.test(String(stop.category || ''));
 
-// ── 손님의 식이(할랄·비건·채식)는 공개 사본에 싣지 않는다 (2026-12-24) ──
-//   식이 칸은 원래 빠지지만, 식당 팁("vegan options…")·제목·날짜 주제·추천 목록에 그대로 드러났다.
-//   글은 낱말이 든 칸만 비운다. 장소 이름·주소·길 안내의 역 이름은 그 장소의 것이라 그대로 둔다.
-const DIET_WORDS = /vegan|vegetarian|veggie|plant[- ]?based|meat[- ]?free|meatless|halal|muslim|pork[- ]?free|비건|채식|할랄|무슬림|ヴィーガン|ビーガン|ベジタリアン|菜食|ハラル|ハラール|ムスリム|纯素|純素|素食|清真|穆斯林/i;
-const PLACE_KEYS = /name|address|url|label|station|^(from|to|city|area|line|location|airport)$|_(from|to|city)$/i;
+// ── 손님이 적은 사정(식이·요청 글)은 공개 사본에 싣지 않는다 (2026-12-24) ──
+//   식이 칸과 요청 칸은 원래 빠지지만, 그것을 읽고 쓴 글(팁·설명·메뉴·제목·날짜 주제)과 추천 식당 묶음에 그대로 드러났다.
+//   낱말로는 다 고를 수 없다("You avoid pork, so try the chicken") → 식이를 골랐거나 요청 글을 남긴 손님의 사본에서는
+//   글 칸을 통째로 뺀다. 장소 이름·주소·시각·요금·길 안내는 그대로 둔다. 둘 다 없는 손님의 글은 드러낼 것이 없어 그대로다.
+const DIET_WORDS = /vegan|vegetarian|halal|비건|채식|할랄|ヴィーガン|ベジタリアン|ハラール|纯素|素食|清真/i;
 
-/** 저장 시기마다 다른 식이 칸을 모두 본다. */
-function hasPrivateDiet(input) {
-  if (!isRecord(input)) return false;
+/** 손님이 식이를 골랐거나(저장 시기마다 다른 칸을 모두 본다) 자유 글을 남겼나. */
+function hasGuestWords(plan) {
+  if (!isRecord(plan)) return false;
+  const input = isRecord(plan.input) ? plan.input : {};
   const intent = isRecord(input.planner_intent_v1) ? input.planner_intent_v1 : {};
-  return [input.dietary, input.dietPrefs, input.dietaryRestrictions, input.allergies, intent.foodStyles, intent.dietaryRestrictions]
+  const written = [input.specialRequest, input.special_request, input.freeText, intent.specialRequest, intent.revision?.note,
+    ...(Array.isArray(plan.revisionReasons) ? plan.revisionReasons.map((r) => r?.freeText) : [])];
+  if (written.some((v) => typeof v === 'string' && v.trim())) return true;
+  return [input.dietary, input.dietPrefs, input.dietaryRestrictions, input.allergies, intent.foodStyles, intent.dietaryRestrictions, intent.bucketDishes]
     .some((list) => (Array.isArray(list) ? list : [list]).some((v) => typeof v === 'string' && DIET_WORDS.test(v)));
 }
 
-function withoutDietText(value, key = '') {
-  if (typeof value === 'string') return DIET_WORDS.test(value) && !PLACE_KEYS.test(key) ? undefined : value;
-  // 추천 메뉴는 장소가 아니라 손님에게 권한 음식이다("Vegan bibimbap") → 이름에 드러나면 그 줄을 뺀다.
-  if (key === 'recommended_items' && Array.isArray(value)) return value.filter((item) => !DIET_WORDS.test(JSON.stringify(item)));
-  if (Array.isArray(value)) return value.map((item) => withoutDietText(item, key)).filter((item) => item !== undefined);
-  if (!isRecord(value)) return value;
-  const result = {};
-  for (const [name, item] of Object.entries(value)) assign(result, name, withoutDietText(item, name));
+function omit(record, keys) {
+  if (!isRecord(record)) return record;
+  const result = { ...record };
+  for (const key of keys) delete result[key];
+  return result;
+}
+
+/** 모델이 손님의 말을 읽고 쓸 수 있는 글 칸을 뺀 일정(원본은 그대로). 숙소·재방문 같은 정해진 안내는 projectStop 이 다시 붙인다. */
+function withoutWrittenText(itinerary) {
+  const stopText = ['tip', 'tip_en', 'description', 'local_tag', 'entry_fee_note', 'reservation_note', 'accessibility_note', 'recommended_items'];
+  const result = omit(itinerary, ['tour_title', 'recommended_restaurants']);
+  if (Array.isArray(result.days)) {
+    result.days = result.days.map((day) => {
+      if (!isRecord(day)) return day;
+      const plain = omit(day, ['theme']);
+      if (Array.isArray(plain.stops)) plain.stops = plain.stops.map((stop) => omit(stop, stopText));
+      if (isRecord(plain.intercity_transit)) plain.intercity_transit = omit(plain.intercity_transit, ['instruction']);
+      return plain;
+    });
+  }
+  if (isRecord(result.arrival_guide)) result.arrival_guide = omit(result.arrival_guide, ['steps']);
+  if (isRecord(result.departure_guide)) {
+    result.departure_guide = omit(result.departure_guide, ['last_minute_shopping']);
+    if (isRecord(result.departure_guide.tax_refund)) result.departure_guide.tax_refund = omit(result.departure_guide.tax_refund, ['note']);
+  }
   return result;
 }
 
@@ -296,10 +317,12 @@ export function projectPublicPlan(plan, options = {}) {
       result.input.arrival_rest_day = true;
     }
   }
-  // 번역본은 식이가 이미 빠진 입력으로 다시 거친다 → 원본(privateSource)의 식이도 본다.
-  const dietGuest = hasPrivateDiet(source.input) || hasPrivateDiet(options.privateSource?.input);
-  if (!isRecord(source.itinerary)) return dietGuest ? withoutDietText(result) : result;
-  const itinerary = project(source.itinerary, {
+  // 번역본은 손님의 말이 이미 빠진 입력으로 다시 거친다 → 원본(privateSource)도 본다.
+  const guarded = hasGuestWords(source) || hasGuestWords(options.privateSource);
+  if (guarded) { delete result.title; delete result.tourTitle; }
+  if (!isRecord(source.itinerary)) return result;
+  const shown = guarded ? withoutWrittenText(source.itinerary) : source.itinerary;
+  const itinerary = project(shown, {
     tour_title: S, t_money_recommended_load: N, _truncated_days: N, _streaming_skeleton: B,
     daily_budget_summary: [{ day: N, transport_krw: N, entry_fees_krw: N, meals_krw: N,
       total_krw: N, food_krw: N, transit_krw: N, entry_krw: N, activities_krw: N, shopping_estimate_krw: N }],
@@ -315,14 +338,13 @@ export function projectPublicPlan(plan, options = {}) {
       last_minute_shopping: S,
     },
   }, terms);
-  if (Array.isArray(source.itinerary.days)) {
-    itinerary.days = source.itinerary.days.map((day) => projectDay(day, language, terms)).filter((day) => day !== undefined);
+  if (Array.isArray(shown.days)) {
+    itinerary.days = shown.days.map((day) => projectDay(day, language, terms)).filter((day) => day !== undefined);
   }
-  // 식이 손님의 추천 식당은 vegan·halal 묶음 이름만으로 식이가 드러난다 → 목록째 싣지 않는다.
-  const restaurants = dietGuest ? undefined : source.itinerary.recommended_restaurants;
+  const restaurants = shown.recommended_restaurants;
   if (Array.isArray(restaurants)) itinerary.recommended_restaurants = project(restaurants, [restaurantSchema], terms);
   else if (isRecord(restaurants)) itinerary.recommended_restaurants = project(restaurants,
     { general: [restaurantSchema], vegan: [restaurantSchema], halal: [restaurantSchema] }, terms);
   result.itinerary = itinerary;
-  return dietGuest ? withoutDietText(result) : result;
+  return result;
 }
