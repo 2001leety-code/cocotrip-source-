@@ -13,6 +13,7 @@ import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { hhmm } from '../../../api/_shared/pickup-time.js';
 import { charterAddOnMemo, deriveNightFromPickup } from '@/lib/charterExtras';
 import { cartAirportDetails, cartPickupText } from '../../../api/_shared/cart-ride-details.js';
+import { charterAddressMemo, charterArrivalMemo, charterFlightMemo, charterMessengerMemo, charterMultiDayMemo } from './charterGuestMemo';
 
 export interface CharterCartItem {
   id: string;
@@ -74,12 +75,15 @@ export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayme
     resolved.passengers ? `${resolved.passengers} pax` : '',
     `Vehicle: ${vehicle}`,
     state.startDate ? `Date: ${state.startDate}` : '',
+    ...charterMultiDayMemo(state),
     airport?.terminal ? `Terminal: ${airport.terminal}` : '',
     charterAddOnMemo(state.options),
-    isAirport && state.airport?.flightNumber ? `Flight: ${state.airport.flightNumber}` : '',
+    isAirport ? charterFlightMemo(state) : '',
+    charterArrivalMemo(state),
     state.customerName ? `Name: ${state.customerName}` : '',
     state.customerPhone ? `Phone: ${state.customerPhone}` : '',
-    state.customerMessenger ? `Messenger: ${state.customerMessenger}` : '',
+    charterMessengerMemo(state),
+    charterAddressMemo(state),
     state.notes ? `Notes: ${state.notes}` : '',
     // 2026-11-22 처리방침: 만 14세 미만 동반·보호자 동의(여부·시각·문구 판). 가격 키 아님.
     guardianMemoLine(opts.guardian),

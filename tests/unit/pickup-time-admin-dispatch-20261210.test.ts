@@ -55,16 +55,17 @@ describe('관리 봇 /dispatch — 서울 나이트투어 집합 줄', () => {
     expect(t).toContain('집합: 명동역 3번 출구 작은 공원 (18:00)\n');
     expect(t).not.toContain('픽업:');
     expect(t).not.toContain('L7 Myeongdong');
-    expect(await dispatchText(BOOKING)).toContain('픽업: ICN T1\n');
+    expect(await dispatchText(BOOKING)).toContain('픽업: 인천국제공항 1터미널\n');
   });
 });
 
 describe('관리 봇 /dispatch — 서울 나이트투어 메모에서 손님 호텔 조각 빼기', () => {
-  it('메모의 Pickup 조각만 빠진다(저장 메모는 그대로), 다른 상품은 그대로', async () => {
+  // 2026-12-23: 수락 전 글에는 정해진 꼴의 조각만 남는다 — 자동 배차 글과 같다.
+  it('손님 호텔·연락처·요청 글이 어느 상품에서도 안 보이고, 요청 글이 있다는 것만 알린다', async () => {
     const memo = 'Tour: Seoul Night Tour | 2 pax | EN driver | Phone: +1 555 0100 | Pickup: L7 Myeongdong | Messenger: none | Notes: late flight';
     const t = await dispatchText({ ...BOOKING, productType: 'tour_seoul_night', pickupLocation: 'L7 Myeongdong', memo });
     expect(t).not.toContain('L7 Myeongdong');
-    expect(t).toContain('Notes: late flight');
-    expect(await dispatchText({ ...BOOKING, memo })).toContain('Pickup: L7 Myeongdong');
+    expect(t).toContain('손님 요청 글 있음');
+    expect(await dispatchText({ ...BOOKING, memo })).not.toMatch(/L7 Myeongdong|late flight|555 0100/);
   });
 });
