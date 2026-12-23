@@ -14,6 +14,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { trackAffiliateClick } from '@/lib/affiliateTracking';
 import { customerThemeClass } from '@/lib/customerNight';
+import { PASS_MAX_BAGS, readPassGroup, savePassGroup, type PassGroup } from '@/lib/passGroup';
 import { SITE_ORIGIN } from '@/lib/seoRoutes';
 import type { Language } from '@/i18n';
 import { passCopy, type PassCopy } from './allInOnePassCopy';
@@ -32,7 +33,6 @@ const HEAD_PHOTO: HeadPhoto = {
   kogl: false,
 };
 
-const MAX_SUITCASES = 20;
 const fill = (text: string, values: Record<string, string | number>) =>
   Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, String(value)), text);
 const usd = (amount: number) => `$${amount.toLocaleString('en-US')}`;
@@ -60,9 +60,7 @@ function Lists({ copy, included, separate }: { copy: PassCopy; included: string[
   );
 }
 
-interface Group { guests: number; bags: number }
-
-function PlannedCourse({ copy, language, group, onGroup }: { copy: PassCopy; language: Language; group: Group; onGroup: (next: Group) => void }) {
+function PlannedCourse({ copy, language, group, onGroup }: { copy: PassCopy; language: Language; group: PassGroup; onGroup: (next: PassGroup) => void }) {
   const { guests, bags } = group;
   const q = passQuote(guests, bags);
   return (
@@ -70,7 +68,7 @@ function PlannedCourse({ copy, language, group, onGroup }: { copy: PassCopy; lan
       <section className="pass-price" data-testid="pass-price">
         <h2>{copy.priceTitle}</h2>
         <Stepper id="pass-guests" label={copy.guests} value={guests} min={1} max={PASS_MAX_GUESTS} onChange={(next) => onGroup({ ...group, guests: next })} copy={copy} />
-        <Stepper id="pass-suitcases" label={copy.suitcases} value={bags} min={0} max={MAX_SUITCASES} onChange={(next) => onGroup({ ...group, bags: next })} copy={copy} />
+        <Stepper id="pass-suitcases" label={copy.suitcases} value={bags} min={0} max={PASS_MAX_BAGS} onChange={(next) => onGroup({ ...group, bags: next })} copy={copy} />
         <dl aria-live="polite">
           <div><dt>{copy.car}<small data-testid="pass-vehicle">{q.vehicle === 'sprinter' ? copy.sprinter : copy.van}</small></dt><dd>{usd(q.carUsd)}</dd></div>
           <div><dt>{copy.guide}</dt><dd>{usd(q.guideUsd)}</dd></div>
@@ -164,8 +162,9 @@ export default function AllInOnePassPage() {
   const { language, t, changeLanguage } = useLanguage();
   const copy = passCopy[language];
   const [params, setParams] = useSearchParams();
-  // 코스를 바꿔 봐도 넣은 인원과 캐리어가 남아야 값이 작게 돌아가지 않는다.
-  const [group, setGroup] = useState<Group>({ guests: 6, bags: 6 });
+  // 코스를 바꾸거나 차터 화면에 다녀와도 넣은 인원과 캐리어가 남아야 값이 작게 돌아가지 않는다.
+  const [group, setGroup] = useState<PassGroup>(readPassGroup);
+  const changeGroup = (next: PassGroup) => { savePassGroup(next); setGroup(next); };
   const free = params.get('course') === 'free';
   const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
   usePageMeta({ title: `${copy.title} (${copy.hotelBadge})`, description: copy.lead, ogUrl: `${SITE_ORIGIN}${PASS_PATH}` });
@@ -194,7 +193,7 @@ export default function AllInOnePassPage() {
               </label>
             ))}
           </fieldset>
-          {free ? <FreeCourse copy={copy} /> : <PlannedCourse copy={copy} language={language} group={group} onGroup={setGroup} />}
+          {free ? <FreeCourse copy={copy} /> : <PlannedCourse copy={copy} language={language} group={group} onGroup={changeGroup} />}
           <Hotels copy={copy} language={language} free={free} />
         </div>
       </main>

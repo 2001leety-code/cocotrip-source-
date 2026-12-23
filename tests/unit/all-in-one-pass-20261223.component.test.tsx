@@ -6,7 +6,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 
 void React;
 let language = 'en';
@@ -18,14 +18,15 @@ import AllInOnePassPage from '@/pages/AllInOnePassPage';
 import { passCopy } from '@/pages/allInOnePassCopy';
 import { AllInOnePassCard } from '@/components/tours/AllInOnePassCard';
 import { FREE_HOTEL_CITIES, PASS_DAYS, PASS_MAX_GUESTS, PASS_NIGHTS, PASS_PRICING, passQuote } from '@/data/allInOnePass';
+import { savePassGroup } from '@/lib/passGroup';
 import { calcMultiDayCharterKrw } from '@/lib/multidayQuote';
 import { CHARTER_USD_FIX_RATE } from '@/data/charterPricing';
 
 const show = (path = '/tours/all-in-one-pass') =>
   render(<MemoryRouter initialEntries={[path]}><AllInOnePassPage /></MemoryRouter>);
 
-beforeEach(() => { language = 'en'; vi.stubEnv('VITE_FEATURE_DISCOUNT_V2', 'true'); });
-afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
+beforeEach(() => { language = 'en'; savePassGroup({ guests: 6, bags: 6 }); vi.stubEnv('VITE_FEATURE_DISCOUNT_V2', 'true'); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 describe('값', () => {
   it('6명 9인승 = 찻값 2,294 + 가이드 1,333 + 입장권 120 = 3,747달러', () => {
@@ -97,6 +98,48 @@ describe('화면', () => {
     expect(screen.getByTestId('pass-guests').textContent).toBe('7');
     expect(screen.getByTestId('pass-suitcases').textContent).toBe('7');
     expect(screen.getByTestId('pass-total').textContent).toBe(total);
+  });
+
+  const Charter = () => {
+    const go = useNavigate();
+    return <button type="button" onClick={() => go(-1)}>back</button>;
+  };
+  const goToCharterAndBack = () => {
+    render(
+      <MemoryRouter initialEntries={['/tours/all-in-one-pass']}>
+        <Routes>
+          <Route path="/tours/all-in-one-pass" element={<AllInOnePassPage />} />
+          <Route path="/charter" element={<Charter />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Large suitcases.*: More$/ }));
+    expect(screen.getByTestId('pass-vehicle').textContent).toBe('Sprinter van');
+    fireEvent.click(screen.getByRole('radio', { name: /Your own course/ }));
+    fireEvent.click(screen.getByTestId('pass-build'));
+    expect(screen.queryByTestId('all-in-one-pass')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    fireEvent.click(screen.getByRole('radio', { name: /Our planned course/ }));
+    const total = passQuote(6, 7).totalUsd.toLocaleString('en-US');
+    expect(screen.getByTestId('pass-suitcases').textContent).toBe('7');
+    expect(screen.getByTestId('pass-vehicle').textContent).toBe('Sprinter van');
+    expect(screen.getByTestId('pass-total').textContent).toBe(`$${total}`);
+    expect(new URL(screen.getByTestId('pass-ask').getAttribute('href')!).searchParams.get('text')).toContain(`US$${total}`);
+  };
+
+  it('차터 화면에 다녀와도 6명, 캐리어 7개와 스프린터 값, 문의 글이 남는다', goToCharterAndBack);
+
+  it('저장이 막힌 브라우저에서도 남는다', () => {
+    const blocked = () => { throw new Error('blocked'); };
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
+    goToCharterAndBack();
+  });
+
+  it.each(['{', '{"guests":99,"bags":6}', '{"guests":6,"bags":-1}', '{"guests":"7","bags":6}', '{"guests":2.5,"bags":6}'])('저장된 값이 이상하면(%s) 쓰지 않는다', (raw) => {
+    sessionStorage.setItem('cocotrip_pass_group', raw);
+    show();
+    expect(screen.getByTestId('pass-total').textContent).toBe('$3,747');
   });
 
   it('자유 코스를 고르면 값 대신 여러 날 차터로 이어진다', () => {
