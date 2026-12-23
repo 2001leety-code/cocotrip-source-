@@ -31,6 +31,13 @@ describe('반포 분수 — 4~10월에만 돈다', () => {
 });
 
 describe('소개 글과 일정', () => {
+  it('나이트투어의 북악스카이웨이(18:25~19:05)는 봄·여름에 아직 밝다고 밝힌다', () => {
+    const night = tour('tour-seoul-night');
+    const stop = night.stops!.find((s) => s.name.en === 'Bukak Skyway')!;
+    expect(stop.description.ko).toContain('봄과 여름에는 아직 밝은');
+    expect(stop.description.en).toContain('still daylight at this hour in spring and summer');
+    expect([night.description.en, ...night.highlights.map((h) => h.text.en)].join(' ')).not.toMatch(/Bukak Skyway night/);
+  });
   it('서울 하루 투어(18~19시 한강)는 분수 공연도 일 년 내내 노을도 약속하지 않는다', () => {
     const seoul = tour('tour-seoul-city');
     const river = seoul.stops!.find((s) => s.time === '18:00')!;

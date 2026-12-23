@@ -605,10 +605,10 @@ const TOURS_RAW: Tour[] = [
       zh: '明洞集合·北岳天路·盘浦大桥彩虹喷泉（4–10月）·解放村·明洞下车',
     },
     description: {
-      ko: '오후 6시 명동역 3번 출구 작은 공원에서 모임 → 북악스카이웨이 야경 드라이브 (40분) → 반포한강공원과 달빛무지개분수 (2시간, 분수는 4~10월만 가동) → 해방촌 골목 산책 (1시간) → 다시 명동 드랍. 약 5시간 코스.',
-      en: 'Meet 6 PM at the small park by Myeongdong Station Exit 3 → Bukak Skyway night drive (40 min) → Banpo Hangang Park and Rainbow Fountain (2 h; the fountain runs April–October only) → Haebangchon stroll (1 h) → drop-off back at Myeongdong. ~5-hour itinerary.',
-      ja: '18時に明洞駅3番出口の小さな公園に集合 → 北岳スカイウェイ夜景ドライブ（40分）→ 盤浦漢江公園と月光虹噴水（2時間、噴水は4〜10月のみ）→ 解放村散策（1時間）→ 明洞ドロップオフ。約5時間コース。',
-      zh: '18:00在明洞站3号出口的小公园集合 → 北岳天路夜景驾车（40分钟）→ 盘浦汉江公园和月光彩虹喷泉（2小时，喷泉仅4–10月运行）→ 解放村漫步（1小时）→ 返回明洞下车。约5小时行程。',
+      ko: '오후 6시 명동역 3번 출구 작은 공원에서 모임 → 북악스카이웨이 전망 드라이브 (40분) → 반포한강공원과 달빛무지개분수 (2시간, 분수는 4~10월만 가동) → 해방촌 골목 산책 (1시간) → 다시 명동 드랍. 약 5시간 코스.',
+      en: 'Meet 6 PM at the small park by Myeongdong Station Exit 3 → Bukak Skyway scenic drive (40 min) → Banpo Hangang Park and Rainbow Fountain (2 h; the fountain runs April–October only) → Haebangchon stroll (1 h) → drop-off back at Myeongdong. ~5-hour itinerary.',
+      ja: '18時に明洞駅3番出口の小さな公園に集合 → 北岳スカイウェイ展望ドライブ（40分）→ 盤浦漢江公園と月光虹噴水（2時間、噴水は4〜10月のみ）→ 解放村散策（1時間）→ 明洞ドロップオフ。約5時間コース。',
+      zh: '18:00在明洞站3号出口的小公园集合 → 北岳天路观景驾车（40分钟）→ 盘浦汉江公园和月光彩虹喷泉（2小时，喷泉仅4–10月运行）→ 解放村漫步（1小时）→ 返回明洞下车。约5小时行程。',
     },
     priceFrom: 49,
     priceUnit: 'per_person',
@@ -628,7 +628,7 @@ const TOURS_RAW: Tour[] = [
     ],
     tags: ['Popular', 'Night Tour'],
     highlights: [
-      { icon: 'Mountain', text: { ko: '북악스카이웨이 야경 드라이브 (40분)', en: 'Bukak Skyway night drive (40 min)', ja: '北岳スカイウェイ夜景ドライブ（40分）', zh: '北岳天路夜景驾车（40分钟）' } },
+      { icon: 'Mountain', text: { ko: '북악스카이웨이 전망 드라이브 (40분)', en: 'Bukak Skyway scenic drive (40 min)', ja: '北岳スカイウェイ展望ドライブ（40分）', zh: '北岳天路观景驾车（40分钟）' } },
       { icon: 'Sparkles', text: { ko: '반포대교 달빛무지개분수와 한강 야경 (2시간, 분수는 4~10월만 가동)', en: 'Banpo Rainbow Fountain and Han River night view (2 h; the fountain runs April–October only)', ja: '盤浦大橋月光虹噴水と漢江夜景（2時間、噴水は4〜10月のみ）', zh: '盘浦大桥月光彩虹喷泉与汉江夜景（2小时，喷泉仅4–10月开放）' } },
       { icon: 'Utensils', text: { ko: '해방촌 골목 산책 (1시간)', en: 'Haebangchon alley stroll (1 h)', ja: '解放村路地散策（1時間）', zh: '解放村漫步（1小时）' } },
       { icon: 'Shield', text: { ko: '톨비·주차비 전부 포함', en: 'Tolls · Parking — all included', ja: '通行料・駐車場 全込み', zh: '过路费·停车费全含' } },
@@ -1036,7 +1036,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
       // 2026-08-21 사진 전수 감사: 기존 '/서울/서울 (14).jpg' 는 가을 단풍 앞 한복 인물사진(주간)
       // → 야간 드라이브 코스인 이 stop 과 무관. public/ 에 북악스카이웨이 사진이 없어 사진 없이 렌더.
       stay_min: 40,
-      description: { ko: '북악산 능선을 따라 이어지는 야경 드라이브 코스. 팔각정 전망대에서 서울 도심 야경 한눈에.', en: 'Scenic ridgeline drive on Bukak Mountain. Stop at Palgakjeong Pavilion for a panoramic Seoul night skyline.', ja: '北岳山の稜線をたどる夜景ドライブ。八角亭展望台からソウル都心の夜景を一望。', zh: '沿北岳山山脊的夜景驾车路线，在八角亭观景台俯瞰首尔市区夜景。' },
+      description: { ko: '북악산 능선을 따라 이어지는 드라이브 코스. 팔각정 전망대에서 서울 도심이 한눈에 보입니다. 가을과 겨울에는 불 켜진 야경, 봄과 여름에는 아직 밝은 저녁 풍경입니다.', en: 'Scenic ridgeline drive on Bukak Mountain, with a stop at Palgakjeong Pavilion for a wide view over central Seoul. City lights in autumn and winter; still daylight at this hour in spring and summer.', ja: '北岳山の稜線をたどるドライブ。八角亭展望台からソウル都心を一望します。秋と冬は夜景、春と夏はまだ明るい夕方の眺めです。', zh: '沿北岳山山脊的驾车路线，在八角亭观景台俯瞰首尔市区。秋冬可看到夜景，春夏此时天还亮着。' },
       entry_fee_krw: 0,
       tip: { ko: '팔각정 무료 전망. 차량에서 짧게 내려 사진 촬영 가능.', en: 'Palgakjeong viewpoint is free. Quick photo stops by car.', ja: '八角亭は無料展望。車を停めて短時間撮影可能。', zh: '八角亭免费观景，可短暂停车拍照。' },
       transit_from_prev: { method: 'car', minutes: 15, distance_km: 8.0 },
