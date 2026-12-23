@@ -4,8 +4,9 @@
  *
  * 2026-12-24: 모델이 손님의 식이와 요청을 읽고 쓴 글은 누구의 일정이든 공개 사본에 싣지 않는다(제목·날짜 주제·팁·설명·메모·
  *   추천 메뉴·추천 식당 묶음·식이 표시). 식이인지 알아맞히려 들면 새는 말과 지워지는 길이 번갈아 나왔다 → 아무것도 가리지 않는다.
- *   이동·시각·길 안내 칸은 전과 같다. 손님 본인이 보는 화면은 이 함수를 거치지 않는다.
+ *   이동·시각·길 안내 칸은 전과 같다. 공항 도착 단계와 도시 이동 안내 문장만은 모델이 쓰므로, 일정에 저장된 칸으로 만든 정해진 글로 바꾼다. 손님 본인이 보는 화면은 이 함수를 거치지 않는다.
  */
+import { defaultArrivalSteps } from '../../api/_shared/arrival-default-steps.js';
 import { canonicalCityDisplayName, resolveUiCityKey } from '../../api/_shared/cityResolver.js';
 import { departureBreakfastNote, hasBreakfastNote, stripBreakfastNoteText } from './departureBreakfastNote.js';
 import { departureMealNote, hasDepartureMealNote, stripDepartureMealNoteText } from './departureMealNote.js';
@@ -217,7 +218,16 @@ function projectStop(stop, privateEndpoint, language, terms) {
   return result;
 }
 
-function projectDay(day, language, terms) {
+/** 도시 사이 이동 문장을 저장된 칸으로만 만든다(모델이 쓴 문장은 싣지 않는다). 예: "서울역 → 부산역, KTX" */
+function intercityLine(transit, day, previousDay, language) {
+  const cityName = (city) => { const key = resolveUiCityKey(city); return key ? canonicalCityDisplayName(key, language).replace(/^[a-z]/, (c) => c.toUpperCase()) : undefined; };
+  const from = transit.from_station || transit.from_city_display || transit.from_city || cityName(previousDay?.city);
+  const to = transit.to_station || transit.to_city_display || transit.to_city || cityName(day.city);
+  const by = transit.method || transit.mode;
+  return [from && to ? `${from} → ${to}` : from || to, by].filter((part) => typeof part === 'string' && part).join(', ') || undefined;
+}
+
+function projectDay(day, language, terms, previousDay) {
   if (!isRecord(day)) return undefined;
   const result = project(day, { day: N, date: S, city: S, activity_meta: activityMeta }, terms);
   if (Array.isArray(day.stops)) {
@@ -228,7 +238,7 @@ function projectDay(day, language, terms) {
     assign(result, key, project(day[key], summaryTransit, terms));
   }
   if (isRecord(day.intercity_transit)) {
-    result.intercity_transit = project(day.intercity_transit, {
+    result.intercity_transit = project({ ...day.intercity_transit, instruction: intercityLine(day.intercity_transit, day, previousDay, language) }, {
       mode: S, method: S, from_city: S, to_city: S, from_city_display: S, to_city_display: S,
       from_station: S, to_station: S, est_min: N, est_fare_krw: N,
       duration_min: N, cost_krw: N, recommended_depart: S, arrival_at: S, depart_estimated: B,
@@ -241,7 +251,7 @@ function projectDay(day, language, terms) {
 
 const TITLES = { ko: (c) => `${c} 여행`, en: (c) => `${c} trip`, ja: (c) => `${c}旅行`, zh: (c) => `${c}旅行` };
 const COUNTRY = { ko: '한국', en: 'Korea', ja: '韓国', zh: '韩国' };
-const isDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+const isDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value));
 
 /** 공개 사본의 제목: 아는 도시 이름과 날짜로만 만든다. 예: "Seoul, Busan trip (2027-01-03 ~ 2027-01-06)" */
 function neutralTitle(source, language) {
@@ -252,10 +262,10 @@ function neutralTitle(source, language) {
   const byDay = keysOf(days.map((day) => day.city));
   const keys = byDay.length ? byDay : keysOf([...(Array.isArray(input.regions) ? input.regions : []), input.area, input.destination]);
   const cities = keys.map((key) => canonicalCityDisplayName(key, lang).replace(/^[a-z]/, (c) => c.toUpperCase()));
-  const dates = days.map((day) => day.date).filter(isDate);
-  const from = dates[0] || (isDate(input.startDate) ? input.startDate : '');
-  const to = dates[dates.length - 1] || (isDate(input.endDate) ? input.endDate : '');
-  const when = from && to && from !== to ? `${from} ~ ${to}` : from || to;
+  // 기간 = 첫날 + 날 수. 가운데 날의 날짜가 비어도 어긋나지 않고, 첫날을 모르면 날짜를 적지 않는다.
+  const from = [days[0]?.date, input.startDate].find(isDate) || '';
+  const to = from && new Date(Date.parse(from) + Math.max(days.length - 1, 0) * 86_400_000).toISOString().slice(0, 10);
+  const when = from === to ? from : `${from} ~ ${to}`;
   return TITLES[lang](cities.join(lang === 'ja' || lang === 'zh' ? '・' : ', ') || COUNTRY[lang]) + (when ? ` (${when})` : '');
 }
 
@@ -301,7 +311,14 @@ export function projectPublicPlan(plan, options = {}) {
     },
   }, terms);
   if (Array.isArray(source.itinerary.days)) {
-    itinerary.days = source.itinerary.days.map((day) => projectDay(day, language, terms)).filter((day) => day !== undefined);
+    itinerary.days = source.itinerary.days.map((day, index, all) => projectDay(day, language, terms, all[index - 1])).filter((day) => day !== undefined);
+  }
+  // 도착 단계의 글도 모델이 쓴다 → 정해진 다섯 단계. 숙소까지 걸리는 시간은 저장된 이동 칸의 값을 그대로 쓴다.
+  if (Array.isArray(itinerary.arrival_guide?.steps) && itinerary.arrival_guide.steps.length > 0) {
+    const guide = itinerary.arrival_guide;
+    const hotelMin = [guide.route_to_hotel?.est_min, guide.transport_to_hotel?.est_min, guide.transport_to_hotel?.duration_min, guide.steps[guide.steps.length - 1]?.est_min].find(Number.isFinite);
+    guide.steps = defaultArrivalSteps([], language, { airport: guide.airport, hotelMin });
+    if (hotelMin === undefined) delete guide.steps[4].est_min; // 모르면 0분이라고 적지 않는다
   }
   if (source.itinerary.tour_title) itinerary.tour_title = title;
   result.itinerary = itinerary;

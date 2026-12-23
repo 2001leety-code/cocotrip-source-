@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { projectPublicPlan } from '../../api/_shared/public-plan-projection.js';
 
 // 공유한 일정(공개 사본)만 보고 손님의 식이나 요청을 알 수 있으면 안 된다.
-// 식이인지 알아맞히지 않는다: 모델이 쓴 글은 누구의 일정이든 빠지고, 이동과 시각은 누구의 일정이든 그대로다.
+// 식이인지 알아맞히지 않는다: 모델이 쓴 글은 누구의 일정이든 빠지고, 이동과 시각 칸은 누구의 일정이든 그대로다.
 type Out = { title?: string; tourTitle?: string; itinerary: Record<string, unknown> & { tour_title?: string; days: ({ stops: Record<string, unknown>[] } & Record<string, unknown>)[] } };
 
 const PRIVATE = 'You avoid pork, so try the chicken.';
 const LEFT_TURN = '할랄 거리 입구에서 좌회전';
-const ARRIVAL = [{ step: 1, title: 'Take AREX', instruction: 'Take AREX to Seoul Station', fare_krw: 11000, est_min: 50 }];
-const INTERCITY = { method: 'KTX', from_city: 'Seoul', to_city: 'Busan', est_min: 165, instruction: '서울역에서 KTX로 환승' }; // 도착역이 없는 이동
+const ARRIVAL = [{ step: 1, title: 'Immigration', description: 'You do not eat pork, so skip the food court.', est_min: 35 }, { step: 2, title: 'No pork on the way', instruction: PRIVATE, est_min: 5 }];
+const INTERCITY = { method: 'KTX', from_city: 'Seoul', to_city: 'Busan', est_min: 165, est_fare_krw: 59800, recommended_depart: '08:30', arrival_at: '11:30', booking_url: 'https://www.letskorail.com', instruction: '돼지고기를 드시지 않으니 부산역 식당가는 지나치세요.' }; // 역 이름이 없는 이동
 
 function makePlan(input: Record<string, unknown>, more: Record<string, unknown> = {}) {
   return {
@@ -52,7 +52,7 @@ describe('공유한 일정은 손님의 식이와 요청을 알려 주지 않는
     const plan = makePlan(input, more);
     const before = JSON.stringify(plan);
     const out = projectPublicPlan(plan) as Out;
-    expect(JSON.stringify(out)).not.toMatch(/avoid pork|as requested|No pork|vegan|純素|ハラル|halal meals/i);
+    expect(JSON.stringify(out)).not.toMatch(/pork|돼지|as requested|vegan|純素|ハラル|halal meals/i);
     expect([out.title, out.tourTitle, out.itinerary.tour_title]).toEqual(Array(3).fill('Seoul, Busan trip (2027-01-03 ~ 2027-01-04)'));
     expect(out.itinerary).not.toHaveProperty('recommended_restaurants');
     const [food, mosque] = out.itinerary.days[0].stops;
@@ -60,9 +60,13 @@ describe('공유한 일정은 손님의 식이와 요청을 알려 주지 않는
     // 장소 이름·주소·이동·시각은 칸 하나도 바뀌지 않는다.
     expect(mosque).toEqual({ category: 'culture', name: 'Seoul Central Mosque', address: 'Halal Street 1', start_time: '14:00',
       transit_from_prev: { method: 'walk', est_min: 7, instruction: LEFT_TURN, step_by_step: [LEFT_TURN], steps_detail: [{ mode: 'walk', description: LEFT_TURN }] } });
-    expect(out.itinerary.arrival_guide).toEqual({ airport: 'ICN', steps: ARRIVAL, route_to_hotel: { method: 'taxi', est_min: 50 } });
+    // 도착 단계는 정해진 글이고, 숙소까지 걸리는 시간은 저장된 이동 칸(50분)과 같다.
+    const guide = out.itinerary.arrival_guide as { steps: { title: string; description: string; est_min: number }[] };
+    expect(guide).toMatchObject({ airport: 'ICN', route_to_hotel: { method: 'taxi', est_min: 50 } });
+    expect(guide.steps.map((s) => s.title)).toEqual(['Immigration & Baggage', 'Get Connected (SIM / Wi-Fi)', 'Get a T-money Card', 'Cash & Cards', 'Get to Your Hotel']);
+    expect(guide.steps[4]).toMatchObject({ est_min: 50, description: expect.stringContaining('AREX') });
     expect(out.itinerary.departure_guide).toEqual({ airport: 'ICN', latest_leave_hotel: '09:00', tax_refund: { eligible: true } });
-    expect(out.itinerary.days[1].intercity_transit).toEqual(INTERCITY);
+    expect(out.itinerary.days[1].intercity_transit).toEqual({ ...INTERCITY, instruction: 'Seoul → Busan, KTX' });
     expect(JSON.stringify(plan)).toBe(before);
   });
 
@@ -78,6 +82,31 @@ describe('공유한 일정은 손님의 식이와 요청을 알려 주지 않는
     const odd = { input: { area: 'halal town' }, itinerary: { tour_title: PRIVATE, days: [{ day: 1, city: 'Halal Town', date: 'soon', stops: [] }] } };
     expect(titleOf(odd, 'ko')).toBe('한국 여행');
     expect(titleOf({ ...odd, input: { regions: ['jeju'], startDate: '2027-02-01', endDate: '2027-02-01' } }, 'ko')).toBe('제주 여행 (2027-02-01)');
+  });
+
+  it('도시 이동 문장은 저장된 칸으로만 만든다: 역, 없으면 도시, 그것도 없으면 그날과 전날의 도시', () => {
+    const line = (transit: object, language = 'ko') => {
+      const plan = { itinerary: { days: [{ day: 1, city: 'seoul', stops: [] }, { day: 2, city: 'busan', intercity_transit: transit, stops: [] }] } };
+      return ((projectPublicPlan(plan, { language }) as Out).itinerary.days[1].intercity_transit as { instruction?: string }).instruction;
+    };
+    expect(line({ mode: 'KTX', from_station: '서울역', to_station: '부산역', instruction: PRIVATE })).toBe('서울역 → 부산역, KTX');
+    expect(line({ mode: 'KTX', from_station: '서울역', instruction: PRIVATE })).toBe('서울역 → 부산, KTX');
+    expect(line({ est_min: 165, instruction: PRIVATE }, 'en')).toBe('Seoul → Busan');
+  });
+
+  it('제목의 기간은 첫날과 날 수로 센다. 첫날을 모르면 날짜를 적지 않는다', () => {
+    const title = (dates: (string | undefined)[], input = {}) => (projectPublicPlan({ input, itinerary: { tour_title: PRIVATE, days: dates.map((date, i) => ({ day: i + 1, date, city: 'seoul', stops: [] })) } }, { language: 'ko' }) as Out).itinerary.tour_title;
+    expect(title(['2027-01-03', '2027-01-04', undefined])).toBe('서울 여행 (2027-01-03 ~ 2027-01-05)');
+    expect(title(['2027-01-30', undefined, undefined])).toBe('서울 여행 (2027-01-30 ~ 2027-02-01)');
+    expect(title([undefined, '2027-01-04'])).toBe('서울 여행');
+    expect(title(['2027-01-03'])).toBe('서울 여행 (2027-01-03)');
+  });
+
+  it('숙소까지 걸리는 시간을 모르면 0분이라고 적지 않는다', () => {
+    const plan = { itinerary: { arrival_guide: { airport: 'PUS', steps: [{ step: 1, title: PRIVATE }] }, days: [] } };
+    const { steps } = (projectPublicPlan(plan, { language: 'ko' }) as unknown as { itinerary: { arrival_guide: { steps: Record<string, unknown>[] } } }).itinerary.arrival_guide;
+    expect(steps[4]).not.toHaveProperty('est_min');
+    expect(steps[4].description).not.toContain('AREX');
   });
 
   it('정해진 안내(재방문·조식)는 보는 사람 언어로 남는다', () => {
