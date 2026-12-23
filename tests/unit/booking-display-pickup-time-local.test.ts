@@ -16,7 +16,7 @@ vi.mock('../../api/_shared/booking-access.js', () => ({
   AUTH_REQUIRED_MESSAGE: 'DEMO auth required',
   verifyGuestManageToken: vi.fn(() => ({ ok: true, payload: { oid: 'DEMO-ORDER-1' } })),
   matchGuestBooking: vi.fn(() => ({ ok: true })),
-  emailPrefixes: () => [],
+  emailRanges: () => [],
   isMemberBooking: () => true,
 }));
 vi.mock('../../api/_shared/firebase-admin.js', () => {
