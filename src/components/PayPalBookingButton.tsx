@@ -105,6 +105,8 @@ interface Props {
   checkoutWaitMessage?: string;
   /** 송금(QR) 안내를 열었다 — 여기부터는 손님이 이미 보냈을 수 있어, 부르는 화면이 이 칸을 치우면 안 된다. */
   onQrOpened?: () => void;
+  /** 새 결제(PayPal·QR)를 시작하기 직전에 묻는다. false = 시작하지 않는다(까닭은 부르는 화면이 보인다). */
+  confirmStart?: () => Promise<boolean>;
   /** 현재 사용자 이메일 — 테스트 계정 감지용 */
   userEmail?: string;
   /** 2026-12-11 ①: 예약자(폼) 성·이름·이메일 — 예약 문서에 남고 확인 메일·확정 화면에 쓰인다. 비면 PayPal 값.
@@ -226,7 +228,7 @@ function FactRows({ facts, className = '' }: { facts: [string, string][]; classN
   ));
 }
 
-export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, checkoutWaitMessage, onQrOpened, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, vanFacts, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
+export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, checkoutWaitMessage, onQrOpened, confirmStart, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, vanFacts, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
   // 슬롯 정원 4필드 — create/capture 두 요청에 **같은 값**이 실려야 pending → confirmed 가 이어진다.
   // 한 번만 계산해 두 곳에서 공유(한쪽만 고치는 사고 방지).
   const slotFields = tourSlotBody({ tourId, tourSlotId, bookingDate, slotCapacity });
@@ -960,6 +962,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   }
 
   // ── 버튼 클릭 핸들러 — SDK 대기 + 주문 생성 + PayPal 버튼 표시 ──
+  const qrAsking = useRef(false);
   async function handleBookClick(paidSameAck?: string) {
     if (aiIssuanceHaltedRef.current) return;
     // 🔴 P0-2: 게이트는 **여기**에도 있어야 한다. CTA 의 disabled 속성만 믿으면 프로그램적 호출
@@ -992,6 +995,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       currency: 'KRW',
     });
     try {
+      if (confirmStart && !await confirmStart()) return;
       if (aiScoped) {
         attemptId = newAiCheckoutAttemptId();
         onAiCheckoutStarted?.(attemptId, checkoutStartUid);
@@ -1753,9 +1757,18 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           {!consentStale && !concertVan && !recheckOnly && !shownPaidQuestion && !(checkoutWaitMessage && error === checkoutWaitMessage) && productType !== 'charter_custom_estimate' && <button
             type="button"
             disabled={promoLoading}
-            onClick={() => {
+            onClick={async () => {
               // 2026-12-23: 송금 안내도 새 결제의 시작이다 — PayPal 버튼과 같은 검사를 지난다(무료 이용권 확인 중 등).
-              if (canStartRef.current && !safeCanStart(canStartRef.current)) { setError(aiBlockedMessage()); return; }
+              const refused = () => !!canStartRef.current && !safeCanStart(canStartRef.current);
+              if (refused()) { setError(aiBlockedMessage()); return; }
+              if (confirmStart) {
+                const askedAs = currentUid();
+                if (qrAsking.current) return;
+                qrAsking.current = true;
+                const go = await confirmStart().finally(() => { qrAsking.current = false; });
+                if (!go || currentUid() !== askedAs) return;
+                if (refused()) { setError(aiBlockedMessage()); return; }
+              }
               setQrDiscountCleared(promoApplied);
               setPromoCode('');
               setPromoApplied(false);

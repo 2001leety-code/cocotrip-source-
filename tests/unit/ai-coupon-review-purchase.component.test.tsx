@@ -179,6 +179,81 @@ describe('charter booking pass on the purchase screen', () => {
     expect(screen.getByTestId('paypal-provider')).toBeInTheDocument();
     expect(fake.mounts).toBe(1);
   });
+  it.each([
+    ['the pass was used on another device', { ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-A'] }, copy.alreadyUsed],
+    ['a pass has just arrived', { ok: true, uid: 'owner-a', passes: [pass], used: [] }, copy.passReady],
+    ['the check fails', { ok: false }, `${copy.failed} ${copy.unsure}`],
+  ])('the moment a payment starts the server is asked again: %s → it does not start and the screen says why', async (_name, now, text) => {
+    setup('/planner');
+    await passChecked();
+    const confirmStart = () => (fake.paymentProps.at(-1)!.confirmStart as () => Promise<boolean>)();
+    expect(await confirmStart()).toBe(true);
+    perkAnswer(now);
+    let go = true;
+    await act(async () => { go = await confirmStart(); });
+    expect(go).toBe(false);
+    expect(await screen.findByText(text)).toBeVisible();
+    // 알린 뒤 손님이 고르면 시작된다.
+    const choose = screen.queryByRole('button', { name: copy.payAnother }) || screen.queryByRole('button', { name: copy.payInstead });
+    if (choose) fireEvent.click(choose);
+    await screen.findByTestId('paypal-provider');
+    expect(await confirmStart()).toBe(true);
+  });
+  it.each([
+    ['used', { ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-A'] }, copy.payAnother],
+    ['failed', { ok: false }, copy.payInstead],
+  ])('told once (%s) and chose to pay: a PayPal try that fails does not ask again before the QR transfer', async (_name, answer, choose) => {
+    perkAnswer(answer);
+    setup('/planner');
+    fireEvent.click(await screen.findByRole('button', { name: choose }));
+    await screen.findByTestId('paypal-provider');
+    const props = () => fake.paymentProps.at(-1)!; const mounted = fake.mounts;
+    expect(await (props().confirmStart as () => Promise<boolean>)()).toBe(true);
+    act(() => { (props().onAiCheckoutStarted as (a: string, u: string) => void)('attempt-1', 'owner-a'); });
+    expect(await (props().confirmStart as () => Promise<boolean>)()).toBe(true);
+    act(() => { (props().onQrOpened as () => void)(); });
+    expect(await (props().confirmStart as () => Promise<boolean>)()).toBe(true);
+    expect(fake.mounts).toBe(mounted);
+  });
+  it('an opened QR screen stays when a later start is refused, and the guest can still choose to pay', async () => {
+    setup('/planner');
+    await passChecked();
+    const props = () => fake.paymentProps.at(-1)!;
+    act(() => { (props().onQrOpened as () => void)(); });
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-A'] });
+    let started = true;
+    await act(async () => { started = await (props().confirmStart as () => Promise<boolean>)(); });
+    expect(started).toBe(false);
+    fireEvent.click(await screen.findByRole('button', { name: copy.payAnother }));
+    expect(await (props().confirmStart as () => Promise<boolean>)()).toBe(true);
+    expect(fake.mounts).toBe(1);
+  });
+  it('after the QR transfer opened, the free offer does not take its place', async () => {
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [pass], used: [] });
+    setup('/planner');
+    await screen.findByRole('button', { name: copy.passUse });
+    act(() => { (fake.paymentProps.at(-1)!.onQrOpened as () => void)(); });
+    expect(screen.queryByRole('button', { name: copy.passUse })).toBeNull();
+    expect(screen.getByTestId('paypal-provider')).toBeInTheDocument();
+  });
+  it('a late answer from an earlier press does not cover a newer one', async () => {
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [pass], used: [] });
+    fake.lookup.mockResolvedValue(available('CHARTER-AIPLAN-A'));
+    const { props } = setup('/planner?coupon=CHARTER-AIPLAN-A');
+    const press = await screen.findByRole('button', { name: translations.en.planner.aiCouponProceed });
+    let late!: (r: Response) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { late = resolve; })));
+    fireEvent.click(press);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    const answerLate = late;
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-A'] });
+    act(() => { go('/planner'); });
+    expect(await screen.findByText(copy.alreadyUsed)).toBeVisible();
+    await act(async () => { answerLate(new Response(JSON.stringify({ ok: true, uid: 'owner-a', passes: [pass], used: [] }))); });
+    expect(screen.getByText(copy.alreadyUsed)).toBeVisible();
+    expect(screen.queryByTestId('paypal-provider')).toBeNull();
+    expect(props.onPaymentSuccess).not.toHaveBeenCalled();
+  });
   it('an order still to be checked keeps its panel, but no new payment starts', async () => {
     localStorage.setItem('cocotrip:payment-recovery:single', JSON.stringify({ orderID: 'OLD-ORDER', flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', updatedAt: Date.now() }));
     perkAnswer({ ok: false });
