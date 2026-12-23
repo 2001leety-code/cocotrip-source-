@@ -46,15 +46,19 @@ export async function readOwnerDevice(services, config) {
   return { subscription: null, deviceHash: control.deviceHash };
 }
 
-/** The sweep runs every five minutes. Without a recent finished check, no real alert would go out, whatever a test shows. */
+/**
+ * The sweep runs every five minutes and writes deliveryCheckedAtMs only after it went through everything that was due.
+ * Without a recent one, or while a source keeps failing, real alerts do not go out, whatever a test shows.
+ */
 const SWEEP_RECENT_MS = 20 * 60_000;
+const SOURCE_FAILURES = 3;
 export async function ownerAlertsDelivering(services, config, now) {
   const device = await readOwnerDevice(services, config);
   if (!device) return false;
   const control = (await ownerControlRef(services.db).get()).data();
   if (control?.version !== 1 || control.scope !== config.scope || control.deviceHash !== device.deviceHash) return false;
-  const checked = Object.values(control.sourceHealth || {}).map((item) => item?.checkedAtMs).filter(Number.isSafeInteger);
-  return checked.length > 0 && now - Math.max(...checked) <= SWEEP_RECENT_MS;
+  return Number.isSafeInteger(control.deliveryCheckedAtMs) && now - control.deliveryCheckedAtMs <= SWEEP_RECENT_MS
+    && !Object.values(control.sourceHealth || {}).some((item) => item?.consecutiveFailures >= SOURCE_FAILURES);
 }
 
 async function defaultAccess() {
@@ -129,14 +133,16 @@ async function markGone(db, record) {
  */
 export function ownerPushSender({ db }, { sendWeb = sendSingleOwnerPush, sendNative = sendNativeOwnerPush } = {}) {
   return async (subscription, payload, config, ...rest) => {
-    // No Chrome registration is left (readOwnerDevice): surely not sent, so say so.
-    const sendFallback = async () => subscription ? sendWeb(subscription, payload, config, ...rest) : { outcome: 'rejected' };
     let record = null;
+    let unreadable = false;
+    // No Chrome registration is left (readOwnerDevice): surely not sent, so say so, or try again when the link was unreadable.
+    const sendFallback = async () => subscription ? sendWeb(subscription, payload, config, ...rest)
+      : { outcome: unreadable ? 'retryable' : 'rejected' };
     try {
       const snap = await ownerNativeRef(db).get();
       const row = snap.exists ? snap.data() : null;
       if (row?.status === 'on' && validOwnerNativeRecord(row, config)) record = row;
-    } catch { logger.warn('[owner-native-push]', { outcome: 'web', code: 'RECORD_UNREADABLE' }); }
+    } catch { unreadable = true; logger.warn('[owner-native-push]', { outcome: 'web', code: 'RECORD_UNREADABLE' }); }
     if (!record) return sendFallback();
     const native = await sendNative(record.installationId, { ...payload, linked: true }, ...rest);
     if (native?.outcome !== 'rejected') return native;

@@ -831,6 +831,20 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     f.auth.getUser.mockResolvedValue(userRecord()); f.records.delete(`push_subscriptions/${SUB_ID}`);
     expect((await f.run()).code).toBe('OWNER_DEVICE_REQUIRED'); expect(f.scans()).toEqual([]); expect(f.writes).toEqual([]);
   });
+  it('says that delivery was checked only after every due alert had its turn', async () => {
+    const f = fixture(); await f.run();
+    const checked = () => f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`).deliveryCheckedAtMs;
+    expect(checked()).toBeUndefined();
+    f.setNow(EPOCH + 300_000); await f.run();
+    expect(checked()).toBe(EPOCH + 300_000);
+    // Reading took 33 s: the alert waits for the next run, and this run must not look healthy.
+    f.seed('charter_inquiries', 'slow', { createdAt: timeAtMs(EPOCH + 400_000) }); f.setNow(EPOCH + 600_000);
+    const realRun = f.services.timestamp;
+    f.services.timestamp = (time: Row) => { f.setNow(EPOCH + 633_000); return realRun(time); };
+    await f.run();
+    expect(f.send).not.toHaveBeenCalled();
+    expect(checked()).toBe(EPOCH + 300_000);
+  });
   it('keeps going under the same binding without a Chrome registration while the app itself receives alerts', async () => {
     const f = fixture(); await f.run();
     f.records.delete(`push_subscriptions/${SUB_ID}`); f.seed('charter_inquiries', 'while-gone'); f.setNow(EPOCH + 60_000);

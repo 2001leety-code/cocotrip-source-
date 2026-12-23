@@ -167,6 +167,7 @@ export async function ownerNotificationSweepTask(options = {}) {
   const token = randomUUID();
   const withinBudget = () => now() - started < RUN_BUDGET_MS;
   let cleaned = false;
+  let delivered = false;
   let control;
   let services;
   let phase = 'SERVICES';
@@ -268,11 +269,12 @@ export async function ownerNotificationSweepTask(options = {}) {
     if (now() - started < RUN_BUDGET_MS) {
       phase = 'DELIVERY';
       const send = options.send || ownerPushSender(services);
+      delivered = true;
       for (const collection of [OWNER_URGENT_EVENT_COLLECTION, OWNER_EVENT_COLLECTION]) {
         const due = await db.collection(collection).where('nextAttemptAtMs', '<=', now())
           .orderBy('nextAttemptAtMs', 'asc').limit(SEND_LIMIT).get();
         for (const doc of due.docs) {
-          if (now() - started >= RUN_BUDGET_MS - 8000) break; // One delivery takes at most OWNER_DELIVERY_TIMEOUT_MS; the runner allows 60 s.
+          if (now() - started >= RUN_BUDGET_MS - 8000) { delivered = false; break; } // One delivery takes at most OWNER_DELIVERY_TIMEOUT_MS; the runner allows 60 s.
           const delivery = await deliverOwnerEvent(services, config, device, doc.id, { now, send, collection, timeoutMs: OWNER_DELIVERY_TIMEOUT_MS, readDevice: readOwnerDevice });
           if (delivery.code === 'PROVIDER_ACCEPTED') result.accepted++;
           else if (delivery.code === 'RETRY_SCHEDULED') result.retryScheduled++;
@@ -297,7 +299,7 @@ export async function ownerNotificationSweepTask(options = {}) {
       try {
         await services.db.runTransaction(async (tx) => {
           const snap = await tx.get(control.ref);
-          if (snap.data()?.lockToken === token) tx.update(control.ref, { lockUntilMs: 0 });
+          if (snap.data()?.lockToken === token) tx.update(control.ref, { lockUntilMs: 0, ...(delivered ? { deliveryCheckedAtMs: now() } : {}) });
         });
       } catch { /* Expiring lease remains recoverable; no raw error logging. */ }
     }

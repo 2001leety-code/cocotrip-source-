@@ -119,13 +119,15 @@ export async function deliverOwnerEvent(services, config, device, id, {
   });
   if (!claimed.row) return { code: claimed.code };
 
-  let outcome = 'unknown';
+  // Until the send starts, nothing can have reached the phone, so a failed check is tried again instead of written off.
+  let outcome = 'retryable';
   let timer;
   try {
     // Fresh account and subscription check immediately before sending, not just at sweep startup.
     const fresh = await readDevice(services, config);
     if (!fresh || fresh.deviceHash !== device.deviceHash || now() >= claimed.leaseUntilMs) outcome = 'rejected';
     else {
+      outcome = 'unknown';
       const sent = await Promise.race([
         Promise.resolve().then(() => send(fresh.subscription, ownerPayload(claimed.row.kind, claimed.row.eventKey, config.language), config, claimed.options)),
         new Promise((resolve) => { timer = setTimeout(() => resolve({ outcome: 'unknown' }), timeoutMs); }),

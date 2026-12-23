@@ -69,10 +69,25 @@ final class OwnerPush {
    */
   static Task<Void> sync(Context context) {
     if (!configured(context)) return null;
-    if (alertsAllowed(context)) return FirebaseMessaging.getInstance().register(); // OwnerMessagingService.onRegistered gets the ID.
+    if (alertsAllowed(context)) {
+      showMissed(context);
+      return FirebaseMessaging.getInstance().register(); // OwnerMessagingService.onRegistered gets the ID.
+    }
     if (installation(context) == null) return null;
     store(context).edit().remove("linked").apply(); // The link page opens again and says what is switched off.
     return FirebaseMessaging.getInstance().unregister();
+  }
+
+  /** An alert reached this phone while its alerts were off, before Google was told to stop. */
+  static void markMissed(Context context) {
+    store(context).edit().putBoolean("missed", true).apply();
+  }
+
+  /** The provider or this phone held back alerts. Say so once instead of losing them silently. */
+  private static void showMissed(Context context) {
+    if (!store(context).getBoolean("missed", false)) return;
+    store(context).edit().remove("missed").apply();
+    show(context, context.getString(R.string.app_name), context.getString(R.string.owner_missed_alerts), "owner-missed");
   }
 
   /** Same site and login as the app. The ID is in the fragment, which a browser does not send to any server. */

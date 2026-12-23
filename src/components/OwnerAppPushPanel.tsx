@@ -21,6 +21,7 @@ export function OwnerAppPushPanel({ adapter, installationId, alertsAllowed }: {
   const [result, setResult] = useState<OwnerAppPushResult | null>(null);
   const [busy, setBusy] = useState(true);
   const [notSeen, setNotSeen] = useState(false);
+  const [noChrome, setNoChrome] = useState(false);
   const lock = useRef(false);
 
   useEffect(() => {
@@ -37,7 +38,9 @@ export function OwnerAppPushPanel({ adapter, installationId, alertsAllowed }: {
     try {
       const next = await work();
       // Another tab or phone changed the link, or sending stopped meanwhile: show what is true now, not the stale screen.
-      const now = next.error === 'STATE_CHANGED' || next.error === 'DELIVERY_STOPPED' ? await adapter.status(installationId) : next;
+      const now = next.error === 'STATE_CHANGED' || next.error === 'DELIVERY_STOPPED' || next.error === 'CHROME_NOT_REGISTERED'
+        ? await adapter.status(installationId) : next;
+      setNoChrome(next.error === 'CHROME_NOT_REGISTERED');
       setResult((before) => ({ ...now, ...(now.delivering === undefined && !now.error ? { delivering: before?.delivering } : {}) }));
     } finally { lock.current = false; setBusy(false); }
   }
@@ -68,10 +71,12 @@ export function OwnerAppPushPanel({ adapter, installationId, alertsAllowed }: {
     {!alertsAllowed && <p className="mt-3 text-sm leading-6 text-amber-200">
       폰 설정 → 애플리케이션 → CocoTrip Control → 알림에서 전체 알림과 "급한 운영 알림"을 켜고 앱을 다시 열어 주세요. 켤 때까지는 예전 방식(크롬)으로 보내요.</p>}
     {canTest && other && <p className="mt-3 text-sm leading-6 text-slate-200">
-      시험을 시작하면 "네, 떴어요"를 누를 때까지는 예전 방식(크롬)으로 와요.</p>}
+      이 폰에서 "네, 떴어요"를 누를 때까지는 지금 받는 곳이 그대로예요.</p>}
+    {noChrome && <p className="mt-3 text-sm leading-6 text-amber-200">
+      크롬 쪽 알림 등록이 없어서 되돌리면 알림이 모두 끊겨요. 그래서 그대로 두었어요. AI 센터의 "이 기기 알림"에서 등록한 뒤 되돌려 주세요.</p>}
     {testProblem(result?.test) && <p className="mt-3 text-sm leading-6 text-amber-200">{testProblem(result?.test)}</p>}
     {notSeen && <p className="mt-3 text-sm leading-6 text-slate-200">
-      괜찮아요. 알림은 예전 방식 그대로 옵니다. 폰 설정에서 CocoTrip Control 알림이 켜져 있는지 보고 다시 보내 보세요.</p>}
+      괜찮아요. 지금 알림 방식은 그대로예요. 폰 설정에서 CocoTrip Control 알림이 켜져 있는지 보고 다시 보내 보세요.</p>}
     {result && !result.error && !installationId && alertsAllowed && !stopped && ['none', 'testing', 'gone'].includes(result.state)
       && <p className="mt-3 text-sm leading-6 text-slate-200">폰에서 새 Control 앱을 열면 이 화면이 저절로 열려요. 거기서 연결할 수 있어요.</p>}
     <div className="mt-5 space-y-3">
@@ -82,8 +87,8 @@ export function OwnerAppPushPanel({ adapter, installationId, alertsAllowed }: {
       {canTest && (!waiting || notSeen) && result && !result.error
         && <button type="button" className={mine ? QUIET : PRIMARY} disabled={busy} onClick={() => void run(() => adapter.register(installationId))}>
           {!other && (sent || result.tested) ? '시험 알림 다시 보내기' : '시험 알림 받아 보기'}</button>}
-      {state === 'off' && result?.tested && !installationId && !stopped
-        && <button type="button" className={PRIMARY} disabled={busy} onClick={() => void run(() => adapter.resume(result.revision))}>Control 앱으로 다시 받기</button>}
+      {state === 'off' && result?.tested && !installationId && alertsAllowed && !stopped
+        && <button type="button" className={PRIMARY} disabled={busy} onClick={() => void run(() => adapter.resume(result.revision))}>연결했던 폰의 Control 앱으로 다시 받기</button>}
       {state === 'on' && result
         && <button type="button" className={QUIET} disabled={busy} onClick={() => void run(() => adapter.off(result.revision))}>예전 방식으로 되돌리기</button>}
       {result?.error && <button type="button" className={QUIET} disabled={busy} onClick={() => void run(() => adapter.status(installationId))}>다시 확인</button>}

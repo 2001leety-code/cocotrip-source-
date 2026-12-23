@@ -25,7 +25,8 @@ const device = validateOwnerSubscription(SUB_ID, sub, config) as any;
 const CONTROL = 'owner_notification_control/v1';
 /** What a healthy sweep leaves behind: the bound phone and a check that just finished. */
 const running = (at = NOW, extra = {}) => ({ [`push_subscriptions/${SUB_ID}`]: sub,
-  [CONTROL]: { version: 1, scope: config.scope, deviceHash: device.deviceHash, sourceHealth: { bookings: { code: 'CHECKED', checkedAtMs: at } }, ...extra } });
+  [CONTROL]: { version: 1, scope: config.scope, deviceHash: device.deviceHash, deliveryCheckedAtMs: at,
+    sourceHealth: { bookings: { code: 'CHECKED', checkedAtMs: at, consecutiveFailures: 0 } }, ...extra } });
 
 function store(rows: Record<string, any> = {}) {
   const records = new Map<string, any>(Object.entries(rows));
@@ -251,6 +252,26 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
     expect(await readOwnerDevice(services, config)).toBeNull();
   });
 
+  it('보내기 전 확인만 잠깐 실패하면 아무것도 안 간 것이므로 5분 뒤 다시 보낸다', async () => {
+    const event = { kind: 'refund', eventKey: ownerHash('alert', 'z'), occurredAtMs: NOW };
+    const id = ownerEventId(event, config, device);
+    const s = store({ ...running(), [`owner_alert_events/${id}`]: newOwnerEvent(event, config, device, NOW) });
+    const send = vi.fn(async () => ({ outcome: 'accepted' }));
+    let at = NOW;
+    let broken = true;
+    const readDevice = async (...args: [any, any]) => { if (broken) throw new Error('private'); return readOwnerDevice(...args); };
+    const run = () => deliverOwnerEvent({ db: s.db, auth } as any, config as any, device, id, { now: () => at, collection: 'owner_alert_events', send, readDevice } as any);
+    expect((await run()).code).toBe('RETRY_SCHEDULED');
+    expect(send).not.toHaveBeenCalled();
+    broken = false;
+    at += 300_000;
+    expect((await run()).code).toBe('PROVIDER_ACCEPTED');
+    expect(send).toHaveBeenCalledTimes(1);
+    // The link unreadable and no Chrome registration left: not sent either.
+    s.breakRead(NATIVE);
+    expect(await ownerPushSender({ db: s.db } as any)(null as any, { title: 't' } as any, config)).toEqual({ outcome: 'retryable' });
+  });
+
   it('두 길을 이어 써도 시간 안에 끝난다', () => {
     const source = readFileSync(new URL('../../api/_crons/owner-notification-sweep.js', import.meta.url), 'utf8');
     expect(source).toContain('const send = options.send || ownerPushSender(services);');
@@ -303,9 +324,10 @@ describe('폰 연결 화면의 API', () => {
     const seenByA = await task(s.db, { action: 'status', installationId: ID });
     expect(seenByA.data).toMatchObject({ state: 'testing', phone: 'other' });
     expect(await task(s.db, { action: 'confirm', revision: seenByA.data.revision, installationId: ID })).toEqual({ ok: false, code: 'STATE_CHANGED' });
-    const offUnseen = await task(s.db, { action: 'off', revision: b.data.revision });
-    expect(await task(s.db, { action: 'resume', revision: offUnseen.data.revision })).toEqual({ ok: false, code: 'STATE_CHANGED' });
-    expect(s.records.get(NATIVE)).toMatchObject({ installationId: OTHER_ID, status: 'off' });
+    for (const action of ['off', 'resume']) {
+      expect(await task(s.db, { action, revision: b.data.revision })).toEqual({ ok: false, code: 'STATE_CHANGED' });
+    }
+    expect(s.records.get(NATIVE)).toMatchObject({ installationId: OTHER_ID, status: 'testing' });
   });
 
   it('새 폰에서 열면 다른 폰이 받고 있다고 알리고, 앱 밖에서 열면 폰을 말하지 않는다', async () => {
@@ -320,6 +342,8 @@ describe('폰 연결 화면의 API', () => {
     ['설정이 바뀜', running(NOW, { scope: 'c'.repeat(64) })],
     ['보내는 작업이 20분 넘게 안 돎', running(NOW - 21 * 60_000)],
     ['보내는 작업이 돈 적 없음', { [`push_subscriptions/${SUB_ID}`]: sub }],
+    ['읽기만 하고 보내는 데까지 못 감', running(NOW, { deliveryCheckedAtMs: undefined })],
+    ['문의를 계속 못 읽음', running(NOW, { sourceHealth: { charter_inquiries: { code: 'SOURCE_QUERY_FAILED', checkedAtMs: NOW, consecutiveFailures: 3 } } })],
     ['크롬 등록이 없음', { [CONTROL]: running()[CONTROL] }],
   ])('실제 알림이 나가지 않는 상태(%s)면 시험이 떠도 켜지 않는다', async (_name, rows) => {
     const s = store(rows);
@@ -331,11 +355,28 @@ describe('폰 연결 화면의 API', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it('쓰던 폰을 다시 시험하는 동안에는 켜진 채로, 새 폰은 확인 전까지 웹 푸시로 둔다', async () => {
+  it('쓰던 폰은 다시 시험하거나 새 폰을 시험하는 동안에도 켜진 채로, 새 폰에서 확인하면 그때 바뀐다', async () => {
     const s = store({ ...running(), [NATIVE]: record({ testedAtMs: NOW - 60_000 }) });
     expect((await task(s.db, { action: 'register', installationId: ID })).data.state).toBe('on');
-    expect((await task(s.db, { action: 'register', installationId: OTHER_ID }, undefined, NOW + 60_000)).data.state).toBe('testing');
-    expect(s.records.get(NATIVE).installationId).toBe(OTHER_ID);
+    // Also when Chrome holds no registration any more: the old phone is then the only way.
+    s.records.delete(`push_subscriptions/${SUB_ID}`);
+    const at = NOW + 60_000;
+    const test = await task(s.db, { action: 'register', installationId: OTHER_ID }, undefined, at);
+    expect(test.data).toMatchObject({ state: 'testing', phone: 'this', tested: true });
+    expect(s.records.get(NATIVE)).toMatchObject({ installationId: ID, status: 'on' });
+    expect((await task(s.db, { action: 'status', installationId: ID }, undefined, at)).data).toMatchObject({ state: 'on', phone: 'this', delivering: true });
+    expect(await task(s.db, { action: 'off', revision: test.data.revision }, undefined, at)).toEqual({ ok: false, code: 'CHROME_NOT_REGISTERED' });
+    expect((await task(s.db, { action: 'confirm', revision: test.data.revision, installationId: OTHER_ID }, undefined, at)).data).toMatchObject({ state: 'on', phone: 'this' });
+    expect(s.records.get(NATIVE)).toMatchObject({ installationId: OTHER_ID, status: 'on', confirmed: true });
+    expect(s.records.get(NATIVE)).not.toHaveProperty('next');
+  });
+
+  it('새 폰의 시험이 거절되면 쓰던 폰이 그대로 받고, 그 기록으로 새 폰을 켤 수 없다', async () => {
+    const s = store({ ...running(), [NATIVE]: record({ testedAtMs: NOW - 60_000 }) });
+    const r = await task(s.db, { action: 'register', installationId: OTHER_ID }, async () => ({ outcome: 'rejected', code: 'PHONE_GONE' }));
+    expect(r.data).toMatchObject({ state: 'testing', tested: false, test: 'PHONE_GONE' });
+    expect(await task(s.db, { action: 'confirm', revision: r.data.revision, installationId: OTHER_ID })).toEqual({ ok: false, code: 'STATE_CHANGED' });
+    expect(s.records.get(NATIVE)).toMatchObject({ installationId: ID, status: 'on' });
   });
 
   it('연달아 누르거나 낡은 화면에서 누르면 아무것도 바꾸지 않는다', async () => {

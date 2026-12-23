@@ -1,6 +1,7 @@
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './_shared/cors.js';
 import { readOwnerNotificationConfig, ownerHash } from './_shared/owner-notification-policy.js';
+import { readSelectedOwnerDevice } from './_shared/owner-notification-delivery.js';
 import { isOwnerInstallationId, ownerAlertsDelivering, ownerNativeRef, sendNativeOwnerPush, validOwnerNativeRecord } from './_shared/owner-native-push.js';
 
 /**
@@ -48,17 +49,22 @@ export function parseOwnerAppPushBody(req) {
   } catch { return null; }
 }
 
-/** The installation ID itself is never returned: only whether the record is about the phone that asks. */
+/**
+ * What this phone sees. A phone under test while another one receives alerts is kept apart in `next`, so that the working
+ * link stays as it is until the new phone is confirmed. The installation ID itself is never returned.
+ */
 function view(row, config, installationId, extra = {}) {
   const valid = validOwnerNativeRecord(row, config);
-  return { ok: true, data: { state: valid ? row.status : 'none', revision: valid ? row.updatedAtMs : 0, tested: valid && row.tested === true,
-    ...(valid && installationId ? { phone: row.installationId === installationId ? 'this' : 'other' } : {}), ...extra } };
+  if (!valid) return { ok: true, data: { state: 'none', revision: 0, tested: false, ...extra } };
+  const testing = installationId && row.next?.installationId === installationId ? row.next : null;
+  return { ok: true, data: { state: testing ? 'testing' : row.status, revision: row.updatedAtMs, tested: (testing || row).tested === true,
+    ...(installationId ? { phone: testing || row.installationId === installationId ? 'this' : 'other' } : {}), ...extra } };
 }
 
 export async function ownerAppPushTask({ db, auth, config, input, now = Date.now, send = sendNativeOwnerPush }) {
-  const delivering = () => ownerAlertsDelivering({ db, auth }, config, now());
   const ref = ownerNativeRef(db);
   const read = async (tx) => { const snap = await tx.get(ref); return snap.exists ? snap.data() : null; };
+  const delivering = () => ownerAlertsDelivering({ db, auth }, config, now());
   const [title, testBody, doneBody] = COPY[config.language];
   if (input.action === 'status') {
     const snap = await ref.get();
@@ -68,38 +74,50 @@ export async function ownerAppPushTask({ db, auth, config, input, now = Date.now
     const claim = await db.runTransaction(async (tx) => {
       const prior = await read(tx);
       const valid = validOwnerNativeRecord(prior, config);
-      const at = Math.max(now(), valid ? prior.updatedAtMs + 1 : 1);
-      if (valid && Number.isSafeInteger(prior.testedAtMs) && now() - prior.testedAtMs < TEST_INTERVAL_MS) return { row: prior, limited: true };
-      // A working phone keeps working while it is tested again; another phone starts from its own test.
-      const keepOn = valid && prior.status === 'on' && prior.installationId === input.installationId;
-      const row = { version: 1, uid: config.uid, installationId: input.installationId, status: keepOn ? 'on' : 'testing',
-        tested: keepOn, confirmed: keepOn, testedAtMs: now(), updatedAtMs: at };
+      const at = now();
+      const lastTest = valid ? Math.max(prior.testedAtMs || 0, prior.next?.testedAtMs || 0) : 0;
+      if (at - lastTest < TEST_INTERVAL_MS) return { row: prior, limited: true };
+      const updatedAtMs = Math.max(at, valid ? prior.updatedAtMs + 1 : 1);
+      const linked = valid && prior.status === 'on';
+      const again = linked && prior.installationId === input.installationId;
+      const test = { installationId: input.installationId, tested: false, testedAtMs: at };
+      const row = again ? { ...prior, testedAtMs: at, updatedAtMs } : linked ? { ...prior, next: test, updatedAtMs }
+        : { version: 1, uid: config.uid, status: 'testing', confirmed: false, ...test, updatedAtMs };
       tx.set(ref, row);
-      return { row, keepOn };
+      return { row, again };
     });
     if (claim.limited) return view(claim.row, config, input.installationId, { test: 'RATE_LIMITED' });
-    const sent = await send(input.installationId, { title, body: claim.keepOn ? doneBody : testBody, ...(claim.keepOn ? { linked: true } : {}),
+    const sent = await send(input.installationId, { title, body: claim.again ? doneBody : testBody, ...(claim.again ? { linked: true } : {}),
       tag: `owner-link-${ownerHash('owner-app-link', claim.row.updatedAtMs)}` }, { ttlSeconds: 300 });
     const row = await db.runTransaction(async (tx) => {
       const latest = await read(tx);
-      if (latest?.updatedAtMs !== claim.row.updatedAtMs || latest.installationId !== claim.row.installationId) return latest;
-      const next = { ...latest, tested: latest.tested || ['accepted', 'unknown'].includes(sent.outcome) };
+      if (claim.again || latest?.updatedAtMs !== claim.row.updatedAtMs || !['accepted', 'unknown'].includes(sent.outcome)) return latest;
+      const next = latest.next ? { ...latest, next: { ...latest.next, tested: true } } : { ...latest, tested: true };
       tx.set(ref, next);
       return next;
     });
     return view(row, config, input.installationId, { test: sent.outcome === 'accepted' ? 'SENT' : sent.outcome === 'unknown' ? 'MAYBE_SENT' : sent.code });
   }
-  if (input.action !== 'off' && !await delivering()) return { ok: false, code: 'DELIVERY_STOPPED' };
+  if (input.action === 'off') {
+    // Without a Chrome registration there is nothing to go back to: turning the app off would stop every alert.
+    if (!await readSelectedOwnerDevice({ db, auth }, config)) return { ok: false, code: 'CHROME_NOT_REGISTERED' };
+  } else if (!await delivering()) return { ok: false, code: 'DELIVERY_STOPPED' };
   const changed = await db.runTransaction(async (tx) => {
     const row = await read(tx);
     if (!validOwnerNativeRecord(row, config) || row.updatedAtMs !== input.revision) return { row, stale: true };
-    // Another phone may have started its own test meanwhile: what was seen here says nothing about that one.
-    if (input.action === 'confirm' && row.installationId !== input.installationId) return { row, stale: true };
-    const target = input.action === 'off' ? 'off' : 'on';
-    if (row.status === target) return { row, same: true };
-    if (input.action === 'confirm' && !(row.status === 'testing' && row.tested === true)) return { row, stale: true };
-    if (input.action === 'resume' && !(row.status === 'off' && row.confirmed === true)) return { row, stale: true };
-    const next = { ...row, status: target, confirmed: row.confirmed === true || input.action === 'confirm', updatedAtMs: Math.max(now(), row.updatedAtMs + 1) };
+    const updatedAtMs = Math.max(now(), row.updatedAtMs + 1);
+    const { next: other, ...linked } = row;
+    let next = null;
+    if (input.action === 'off' && row.status === 'on') next = { ...linked, status: 'off', updatedAtMs };
+    if (input.action === 'resume' && row.status === 'off' && row.confirmed === true) next = { ...linked, status: 'on', updatedAtMs };
+    if (input.action === 'confirm') {
+      // Another phone may have started its own test meanwhile: what was seen here says nothing about that one.
+      const test = other?.installationId === input.installationId ? other
+        : row.status === 'testing' && row.installationId === input.installationId ? row : null;
+      if (test?.tested === true) next = { ...linked, installationId: test.installationId, testedAtMs: test.testedAtMs, tested: true, status: 'on', confirmed: true, updatedAtMs };
+      else if (!test && row.status === 'on' && row.installationId === input.installationId) return { row, same: true };
+    }
+    if (!next) return { row, stale: true };
     tx.set(ref, next);
     return { row: next };
   });

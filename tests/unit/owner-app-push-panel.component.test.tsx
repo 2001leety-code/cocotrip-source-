@@ -48,7 +48,7 @@ describe('Control 앱 알림 연결 화면', () => {
     render(<OwnerAppPushPanel adapter={a} installationId={ID} alertsAllowed />);
     await press('시험 알림 받아 보기');
     await press('안 떴거나 다른 이름이에요');
-    expect(screen.getByText(/알림은 예전 방식 그대로 옵니다/)).toBeTruthy();
+    expect(screen.getByText(/지금 알림 방식은 그대로예요/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: '네, 떴어요' })).toBeNull();
     await press('시험 알림 다시 보내기');
     expect(a.register).toHaveBeenCalledTimes(2);
@@ -103,8 +103,23 @@ describe('Control 앱 알림 연결 화면', () => {
   it('되돌린 뒤에는 앱 밖에서도 확인했던 폰을 다시 켤 수 있다', async () => {
     const a = adapter({ status: vi.fn(async () => result({ state: 'off', revision: 7, tested: true, phone: undefined })) });
     render(<OwnerAppPushPanel adapter={a} installationId="" alertsAllowed />);
-    await press('Control 앱으로 다시 받기');
+    await press('연결했던 폰의 Control 앱으로 다시 받기');
     expect(a.resume).toHaveBeenCalledWith(7);
+  });
+
+  it('새 폰에서 알림을 거절하고 열면 예전 폰을 다시 켜는 버튼을 보여 주지 않는다', async () => {
+    const a = adapter({ status: vi.fn(async () => result({ state: 'off', revision: 7, tested: true, phone: undefined })) });
+    render(<OwnerAppPushPanel adapter={a} installationId="" alertsAllowed={false} />);
+    await screen.findByText(/급한 운영 알림/);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('크롬 등록이 없으면 되돌리지 않고 까닭을 알린다', async () => {
+    const a = adapter({ status: vi.fn(async () => result({ state: 'on', revision: 6, tested: true })), off: vi.fn(async () => result({ error: 'CHROME_NOT_REGISTERED' })) });
+    render(<OwnerAppPushPanel adapter={a} installationId={ID} alertsAllowed />);
+    await press('예전 방식으로 되돌리기');
+    expect(await screen.findByText(/되돌리면 알림이 모두 끊겨요/)).toBeTruthy();
+    expect(status()).toBe('급한 알림을 Control 앱이 직접 받고 있어요.');
   });
 
   it('다른 화면에서 바뀌었으면 지금 상태를 다시 읽는다', async () => {

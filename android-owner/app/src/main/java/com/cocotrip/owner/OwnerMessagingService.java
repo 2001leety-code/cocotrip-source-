@@ -31,7 +31,10 @@ public final class OwnerMessagingService extends FirebaseMessagingService {
     String body = data.get("body");
     String tag = data.get("tag");
     if (title == null || title.isEmpty() || body == null || body.isEmpty() || tag == null || tag.isEmpty()) return null;
-    if (!OwnerPush.alertsAllowed(this)) return OwnerPush.sync(this);
+    if (!OwnerPush.alertsAllowed(this)) {
+      OwnerPush.markMissed(this);
+      return OwnerPush.sync(this);
+    }
     if ("1".equals(data.get("linked"))) OwnerPush.markLinked(this);
     OwnerPush.show(this, title, body, tag);
     return null;

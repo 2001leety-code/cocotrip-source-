@@ -168,6 +168,13 @@ public final class OwnerAlertsTest {
     assertNotNull(service.receive(data));
     assertEquals(0, shadowOf(manager).size());
     assertFalse(OwnerPush.linked(app));
+    // Switched on again: the owner is told once that something came in the meantime.
+    manager.deleteNotificationChannel(OwnerPush.CHANNEL_ID);
+    settingsChanged(OwnerAlertSettingsReceiver.CHANNEL);
+    assertNotNull(shadowOf(manager).getNotification("owner-missed", 1));
+    manager.cancelAll();
+    settingsChanged(OwnerAlertSettingsReceiver.CHANNEL);
+    assertEquals(0, shadowOf(manager).size());
   }
 
   @Test
