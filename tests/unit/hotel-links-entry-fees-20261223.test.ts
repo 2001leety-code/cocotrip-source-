@@ -9,8 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { buildHotelListLink, buildZoneHotelLink } from '@/config/affiliateLinks';
 import { HOTELS } from '@/data/hotels';
 import { TOURS } from '@/data/tours';
-import web from '../../src/data/pricing_spec.json';
-import api from '../../api/_pricing_spec.json';
+import { ATTRACTION_FEES } from '@/data/charterPricing';
 
 const cityOf = (url: string) => new URL(url).searchParams.get('city');
 
@@ -36,11 +35,8 @@ describe('입장료는 공식 안내와 같다', () => {
     expect(fee('tour-gyeongju', '불국사')).toBe(0);
     expect(fee('tour-gyeongju', '석굴암')).toBe(0);
   });
-  it('값 표 두 벌', () => {
-    for (const spec of [web, api]) {
-      const text = JSON.stringify(spec);
-      expect(text).toContain('"불국사":0');
-      expect(text).toContain('"석굴암":0');
-    }
+  it('차터 견적 — 값은 사실표(api/_shared/place-facts.js)에서 온다', () => {
+    expect(ATTRACTION_FEES['불국사']).toBe(0);
+    expect(ATTRACTION_FEES['석굴암']).toBe(0);
   });
 });

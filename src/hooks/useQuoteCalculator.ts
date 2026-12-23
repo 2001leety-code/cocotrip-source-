@@ -389,7 +389,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
   if (showAttractions && state.destinationKey && DAILY_TOUR_PRICES[state.destinationKey]) {
     const spots = DAILY_TOUR_PRICES[state.destinationKey].spots ?? [];
     for (const spot of spots) {
-      const fee = (ATTRACTION_FEES as unknown as Record<string, number>)[spot];
+      const fee = ATTRACTION_FEES[spot];
       if (typeof fee === 'number') estimatedAttractionsKRW += fee * pax;
     }
   }
