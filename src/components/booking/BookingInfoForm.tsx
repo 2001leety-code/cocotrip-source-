@@ -98,8 +98,6 @@ export interface BookingInfoFormProps {
   /** #4 항공편 도착시간 외부 채움 — /api/flight-status 조회 결과 estimatedTime/scheduledTime(HH:mm 형식).
    *  사용자가 arrivalTime 을 직접 수정한 적 없으면 자동 채움. 직접 수정 후에는 덮어쓰지 않음. */
   externalArrivalTime?: string;
-  /** 위 시각이 나온 조회 결과 객체. 새로 조회할 때마다 다른 객체여야 한다 — 새 조회만 손님이 확인하지 않은 옛 시각을 바꾼다. */
-  externalArrivalLookup?: object;
   /** 2026-10-18 P2: 재마운트 복원용 초기값 — 마운트 시 1회만 읽음(이후 prop 변경은 무시, 재동기화 없음).
    *  미제공(undefined) 시 기존 기본값 ''. */
   initialLastName?: string;
@@ -173,6 +171,7 @@ const STR = {
     flightNoPh: '예: KE5760, OZ521',
     flightNo: '항공편 편명', optional: '(선택)', arrivalTime: '도착 시간', localTime: '(현지)',
     arrivalCheck: (was: string, now: string) => `이 도착 시간은 ${was} 편일 때 적은 것입니다. ${now} 편의 시간이 맞는지 확인해 주세요.`, arrivalOk: '이 시간이 맞습니다',
+    arrivalLookup: (t: string) => `조회된 도착 시간은 ${t}입니다.`, arrivalUse: (t: string) => `${t}(으)로 바꾸기`,
     luggage: '캐리어 (사이즈별 수량)', lugSmall: '소형 (기내반입)', lugMedium: '중형 (24인치)', lugLarge: '대형 (28인치+)',
     notes: '추가 요청사항', notesPh: '예: 유아 카시트 필요, 한국어 기사 선호, 특정 시간 픽업…',
     addonsSection: '부가 서비스', addonsSub: 'Optional add-ons',
@@ -215,6 +214,7 @@ const STR = {
     flightNoPh: 'e.g. KE5760, OZ521',
     flightNo: 'Flight number', optional: '(optional)', arrivalTime: 'Arrival time', localTime: '(local)',
     arrivalCheck: (was: string, now: string) => `This arrival time was entered for ${was}. Please check that it is right for ${now}.`, arrivalOk: 'This time is right',
+    arrivalLookup: (t: string) => `The flight lookup shows ${t}.`, arrivalUse: (t: string) => `Use ${t}`,
     luggage: 'Luggage (count by size)', lugSmall: 'Small (carry-on)', lugMedium: 'Medium (24")', lugLarge: 'Large (28"+)',
     notes: 'Special requests', notesPh: 'e.g. child seat needed, Korean-speaking driver, specific pickup time…',
     addonsSection: 'Optional add-ons', addonsSub: '',
@@ -257,6 +257,7 @@ const STR = {
     flightNoPh: '例: KE5760、OZ521',
     flightNo: 'フライト便名', optional: '（任意）', arrivalTime: '到着時間', localTime: '（現地）',
     arrivalCheck: (was: string, now: string) => `この到着時間は${was}便のときに入力されたものです。${now}便の時間として正しいかご確認ください。`, arrivalOk: 'この時間で合っています',
+    arrivalLookup: (t: string) => `検索結果の到着時間は${t}です。`, arrivalUse: (t: string) => `${t}に変更する`,
     luggage: 'スーツケース（サイズ別数量）', lugSmall: '小型（機内持込）', lugMedium: '中型（24インチ）', lugLarge: '大型（28インチ以上）',
     notes: '追加リクエスト', notesPh: '例: チャイルドシート必要、韓国語ドライバー希望、特定時間ピックアップ…',
     addonsSection: 'オプションサービス', addonsSub: 'Optional add-ons',
@@ -299,6 +300,7 @@ const STR = {
     flightNoPh: '例: KE5760、OZ521',
     flightNo: '航班号', optional: '（可选）', arrivalTime: '到达时间', localTime: '（当地）',
     arrivalCheck: (was: string, now: string) => `此到达时间是按${was}航班填写的，请确认是否适用于${now}航班。`, arrivalOk: '时间无误',
+    arrivalLookup: (t: string) => `查询到的到达时间为${t}。`, arrivalUse: (t: string) => `改为${t}`,
     luggage: '行李箱（按尺寸数量）', lugSmall: '小型（登机箱）', lugMedium: '中型（24寸）', lugLarge: '大型（28寸以上）',
     notes: '其他要求', notesPh: '例: 需要儿童座椅、希望韩语司机、指定接送时间…',
     addonsSection: '附加服务', addonsSub: 'Optional add-ons',
@@ -429,7 +431,6 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
   };
 
   // #4 항공편 도착시간 외부 채움 — externalArrivalTime(HH:mm) 변경 시 arrivalTime 자동 set.
-  //   사용자가 직접 적은 시각(arrivalTimeTyped)이면 덮어쓰지 않음.
   // 2026-12-23: 편명을 다른 비행기로 고쳐도 도착 시각은 지우지 않는다. 시각을 적을 때의 편명(arrivalTimeFor)을 같이 들고 있다가, 달라졌으면
   //   아래에 확인해 달라고 보여 준다 — 편명을 적는 꼴은 끝이 없어, 지우면 같은 비행기의 시각이 지워지는 일이 거듭 나왔다.
   const [flightFocused, setFlightFocused] = useState(false);
@@ -439,22 +440,15 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
     setFlightFocused(false);
     if (!f.arrivalTimeFor && flightFor(f.arrivalTime, f.flightNo)) set({ arrivalTimeFor: flightFor(f.arrivalTime, f.flightNo) });
   };
-  // 방금 조회한 결과인가. 편명을 고치다 앞서 조회한 편명으로 돌아와 되살아난 결과(같은 객체)는 새 조회가 아니다 → 손님이 적은 시각을 덮지 않는다.
-  const [seenLookup, setSeenLookup] = useState(props.externalArrivalLookup);
-  const freshLookup = !!props.externalArrivalLookup && props.externalArrivalLookup !== seenLookup;
-  if (freshLookup) setSeenLookup(props.externalArrivalLookup);
-  const [previousExternalArrivalTime, setPreviousExternalArrivalTime] = useState<string | undefined | null>(null);
-  if (previousExternalArrivalTime !== props.externalArrivalTime) {
-    setPreviousExternalArrivalTime(props.externalArrivalTime);
-    if (props.externalArrivalTime && (!f.arrivalTimeTyped || (arrivalUnchecked && freshLookup))) {
-      // "HH:MM:SS" → "HH:MM" 로 잘라 time input 호환 형식 확보.
-      const t = props.externalArrivalTime.slice(0, 5);
-      if (/^\d{2}:\d{2}$/.test(t)) set({ arrivalTime: t, arrivalTimeFor: flightFor(t, f.flightNo), arrivalTimeTyped: false });
-    } else if (!props.externalArrivalTime && previousExternalArrivalTime && !f.arrivalTimeTyped) {
-      // 조회 결과가 무효가 됐다(편명·날짜 변경) → 조회가 채운 시각도 함께 비운다. 손님이 적은 시각은 그대로 둔다.
-      set({ arrivalTime: '', arrivalTimeFor: '' });
-    }
+  // 규칙 하나: 손님이 적은 시각(arrivalTimeTyped)은 조회 결과가 언제 오든, 무효가 되든, 되살아나든 절대 바꾸지 않는다. 바꾸는 것은 손님뿐이다.
+  //   조회한 시각이 다르면 아래에 보여 주고 손님이 누르면 바꾼다. 비었거나 조회가 채운 시각만 조회 결과를 따라간다(무효가 되면 함께 비운다).
+  const lookedUpTime = /^\d{2}:\d{2}/.test(props.externalArrivalTime || '') ? (props.externalArrivalTime || '').slice(0, 5) : ''; // "HH:MM:SS" → "HH:MM"
+  const [previousLookedUpTime, setPreviousLookedUpTime] = useState('');
+  if (previousLookedUpTime !== lookedUpTime) {
+    setPreviousLookedUpTime(lookedUpTime);
+    if (!f.arrivalTimeTyped) set({ arrivalTime: lookedUpTime, arrivalTimeFor: flightFor(lookedUpTime, f.flightNo) });
   }
+  const lookupDiffers = f.arrivalTimeTyped && !!lookedUpTime && lookedUpTime !== f.arrivalTime;
 
   // 전화번호 controlled 위임 — props.phone 제공 시 호출처가 소유 (내부 f.phone 미사용).
   const phoneValue = props.phone !== undefined ? props.phone : f.phone;
@@ -707,7 +701,7 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12, marginBottom: 14 }}>
                 <div>
                   <label htmlFor={flightNoId} style={C.label}>{s.flightNo} <span style={C.opt}>{s.optional}</span></label>
-                  <input id={flightNoId} value={f.flightNo} onChange={(e) => set({ flightNo: e.target.value.toUpperCase() })} placeholder={s.flightNoPh} style={{ ...C.input, fontFamily: 'JetBrains Mono, monospace', letterSpacing: '.08em' }} onFocus={(e) => { setFlightFocused(true); focusable(e); }} onBlur={(e) => { settleFlightNo(); blurable(e); }} />
+                  <input id={flightNoId} value={f.flightNo} onChange={(e) => set({ flightNo: e.target.value.toUpperCase() })} maxLength={200} placeholder={s.flightNoPh} style={{ ...C.input, fontFamily: 'JetBrains Mono, monospace', letterSpacing: '.08em' }} onFocus={(e) => { setFlightFocused(true); focusable(e); }} onBlur={(e) => { settleFlightNo(); blurable(e); }} />
                 </div>
                 <div>
                   <label style={C.label}>{s.arrivalTime} <span style={C.opt}>{s.localTime}</span></label>
@@ -725,10 +719,12 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
               </div>
               {/* 편명을 고치는 중에는 띄우지 않는다. 낭독기가 읽도록 칸은 늘 두고 글만 바꾼다. */}
               <div role="status">
-                {arrivalUnchecked && !flightFocused && (
+                {(arrivalUnchecked || lookupDiffers) && !flightFocused && (
                   <div data-testid="booking-arrival-check" className="charter-funnel-note text-amber-300" style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 12, border: '1px solid rgba(252,211,77,0.4)', fontSize: 14, lineHeight: 1.5 }}>
-                    {s.arrivalCheck(f.arrivalTimeFor.toUpperCase(), f.flightNo.trim())}
-                    <button type="button" onClick={() => set({ arrivalTimeFor: flightFor(f.arrivalTime, f.flightNo), arrivalTimeTyped: true })} style={{ display: 'block', minHeight: 44, marginTop: 8, padding: '0 16px', borderRadius: 10, border: '1px solid rgba(252,211,77,0.5)', background: 'transparent', color: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>{s.arrivalOk}</button>
+                    {arrivalUnchecked && s.arrivalCheck(f.arrivalTimeFor.toUpperCase(), f.flightNo.trim())}
+                    {lookupDiffers && <div>{s.arrivalLookup(lookedUpTime)}</div>}
+                    {arrivalUnchecked && <button type="button" onClick={() => set({ arrivalTimeFor: flightFor(f.arrivalTime, f.flightNo), arrivalTimeTyped: true })} style={{ display: 'block', minHeight: 44, marginTop: 8, padding: '0 16px', borderRadius: 10, border: '1px solid rgba(252,211,77,0.5)', background: 'transparent', color: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>{s.arrivalOk}</button>}
+                    {lookupDiffers && <button type="button" onClick={() => set({ arrivalTime: lookedUpTime, arrivalTimeFor: flightFor(lookedUpTime, f.flightNo) })} style={{ display: 'block', minHeight: 44, marginTop: 8, padding: '0 16px', borderRadius: 10, border: '1px solid rgba(252,211,77,0.5)', background: 'transparent', color: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>{s.arrivalUse(lookedUpTime)}</button>}
                   </div>
                 )}
               </div>

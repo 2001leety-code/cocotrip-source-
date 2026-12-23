@@ -48,7 +48,7 @@ const LODGING: Record<string, string> = { seoul: 'Seoul', local: 'at the destina
 /** 손님이 적은 편명 그대로(두 편을 적으면 둘 다). 아래 공항 칸의 12자 제한과 상관없이 공항 픽업이면 늘 남긴다. */
 export function charterFlightMemo(state: WizardState): string {
   if (state.service !== 'airport_transfer') return '';
-  const flight = piece(state.airport && state.airport.flightNumber, 60);
+  const flight = piece(state.airport && state.airport.flightNumber); // 입력 칸과 같은 200자
   return flight ? `Flight: ${flight}` : '';
 }
 
@@ -64,7 +64,7 @@ export function charterAirportDetails(state: WizardState) {
   if (state.service !== 'airport_transfer' || !state.airport) return undefined;
   const { terminal, flightNumber, luggage } = state.airport;
   // 칸 길이를 넘으면 자르지 않고 뺀다 — 잘린 편명은 다른 비행기로 읽힌다. 적은 그대로는 메모에 남는다.
-  const typed = piece(flightNumber, 60);
+  const typed = piece(flightNumber);
   const flight = typed.length <= 12 ? typed : '';
   const out = {
     ...(state.origin === 'ICN' && terminal ? { terminal } : {}),

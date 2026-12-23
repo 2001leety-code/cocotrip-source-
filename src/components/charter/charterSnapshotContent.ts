@@ -45,6 +45,8 @@ export function charterDraft(state: WizardState, manualKm: number | null, step: 
   // 경유지는 도시 간 이동·여러 날에만 쓴다. 다른 서비스로 바꾸고 남은 값은 다시 넣을 것이 없다.
   const askStops = (stopsRemoved || (!!kept.waypoints && kept.waypoints.length > 0)) && (kept.service === 'transfer' || kept.service === 'multi_day');
   if (typedOrigin) delete kept.origin;
+  // 옛 저장본에는 시각이 startTime 에만 있기도 하다. 화면은 그 시각을 보여 주는데 결제 단추는 pickupTime 만 읽어 09:00 으로 나갔다 → 하나로 맞춘다.
+  if (!kept.pickupTime && kept.startTime) kept.pickupTime = kept.startTime;
   // 옛 저장본의 직접 적은 숙소: 글은 손님 정보라 빠지고 화면에 그 단추도 없다 → 고르지 않은 것으로 두어 5단계에서 다시 묻는다.
   if (kept.lodgingLocation === 'custom') delete kept.lodgingLocation;
   if (typedDest) delete kept.destinationKey;

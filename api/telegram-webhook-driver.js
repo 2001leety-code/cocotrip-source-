@@ -226,9 +226,10 @@ export async function handleCallback(botToken, p) {
 
   // 이미 응답한 메시지면 재처리 방지 (Telegram이 같은 콜백을 재전송하는 케이스)
   if (dispatch.status !== 'sent') {
-    const stopped = dispatch.status === 'accepted' && action === 'accept' ? await resendAcceptedText(botToken, p, db, dispatch, orderID) : '';
-    const said = { accepted: '이미 수락됨', rejected: '이미 거절됨' }[dispatch.status] || DISPATCH_REFUSAL_TEXT.EXPIRED;
-    await toast(botToken, p, stopped ? DISPATCH_REFUSAL_TEXT[stopped] : said);
+    const said = dispatch.status === 'accepted' && action === 'accept'
+      ? await resendAcceptedText(botToken, p, db, dispatch, orderID)
+      : { accepted: '이미 수락됨', rejected: '이미 거절됨' }[dispatch.status] || DISPATCH_REFUSAL_TEXT.EXPIRED;
+    await toast(botToken, p, said);
     return;
   }
 
@@ -311,12 +312,13 @@ export async function handleAccept(botToken, p, dispatchRef, dispatch, orderID) 
 
   // 3. claim 성공 후에만 부수효과 (트랜잭션 밖 — 재실행 시 텔레그램 중복 발송 방지).
   //    손님 정보가 먼저다 — 단추 응답(toast)은 늦으면 텔레그램이 거절하는데, 그 오류로 연락처를 못 받으면 안 된다.
-  await sendAcceptedText(botToken, p, dispatch, orderID, details, van);
-  await toast(botToken, p, '배차 수락 완료');
+  const delivered = await sendAcceptedText(botToken, p, dispatch, orderID, details, van);
+  await toast(botToken, p, delivered ? '배차 수락 완료' : NOT_DELIVERED, !delivered);
 
   // 4. 어드민에게 알림 — dispatch 채널로 라우팅
   try {
-    await notify('dispatch', `✓ 배차 수락\n${esc(orderID)} → ${esc(dispatch.driverName)}`);
+    await notify('dispatch', `✓ 배차 수락\n${esc(orderID)} → ${esc(dispatch.driverName)}`
+      + (delivered ? '' : '\n⚠️ 손님 연락처와 장소를 기사에게 보내지 못했습니다. 기사에게 직접 알려 주세요.'));
   } catch (err) {
     console.warn('[driver-webhook] dispatch notify 실패:', err.message);
   }
@@ -331,7 +333,9 @@ async function toast(botToken, p, text, showAlert = false) {
   }
 }
 
-/** 수락한 기사 한 명에게 가는 날짜·장소·연락처. 배차 요청 글을 이 글로 바꾸고, 못 바꾸면 새 글로 보낸다. */
+const NOT_DELIVERED = '수락되었지만 손님 정보를 보내지 못했습니다. 운영자에게 연락해 주세요.';
+
+/** 수락한 기사 한 명에게 가는 날짜·장소·연락처. 배차 요청 글을 이 글로 바꾸고, 못 바꾸면 새 글로 보낸다. @returns {Promise<boolean>} 글이 기사에게 갔는가 */
 async function sendAcceptedText(botToken, p, dispatch, orderID, details, van) {
   const acceptedText =
     `<b>✓ 배차 수락 완료</b>\n` +
@@ -339,7 +343,6 @@ async function sendAcceptedText(botToken, p, dispatch, orderID, details, van) {
     `상태: 운행 예정\n\n` +
     (details.length ? `${esc(details.join('\n'))}\n\n` : '손님 정보와 연락처는 운영자에게 확인해 주세요.\n\n') +
     `${van.length ? esc(van.join('\n')) : '당일 정시에 픽업 장소에서 대기해 주세요.'}\n${DISPATCH_RETENTION_NOTICE}`;
-  let shown = false;
   if (dispatch.telegramMessageId) {
     try {
       await callBot(botToken, 'editMessageText', {
@@ -348,31 +351,31 @@ async function sendAcceptedText(botToken, p, dispatch, orderID, details, van) {
         text: acceptedText,
         parse_mode: 'HTML',
       });
-      shown = true;
+      return true;
     } catch (err) {
-      if (/not modified/i.test(err.message)) return; // 이미 이 글이 떠 있다(텔레그램이 같은 누름을 다시 보낸 때)
+      if (/not modified/i.test(err.message)) return true; // 이미 이 글이 떠 있다(텔레그램이 같은 누름을 다시 보낸 때)
       console.warn('[driver-webhook] editMessageText 실패 → 새 글로 보냄:', err.message);
     }
   }
   // 글을 못 바꿨으면 새 글로 — 연락처가 이 글에만 있어 그냥 넘기면 기사가 손님을 찾을 수 없다.
-  if (!shown && details.length) {
-    try {
-      await callBot(botToken, 'sendMessage', { chat_id: p.chatId, text: acceptedText, parse_mode: 'HTML' });
-    } catch (err) {
-      console.warn('[driver-webhook] 수락 글 발송 실패 (무시):', err.message);
-    }
+  try {
+    await callBot(botToken, 'sendMessage', { chat_id: p.chatId, text: acceptedText, parse_mode: 'HTML' });
+    return true;
+  } catch (err) {
+    console.warn('[driver-webhook] 수락 글 발송 실패:', err.message);
+    return false;
   }
 }
 
-/** 이미 수락한 기사가 다시 눌렀다 = 수락 글을 못 받아 단추가 남아 있다. 아직 이 기사의 운행이면 다시 보낸다. 그 사이 취소됐으면 까닭을 돌려준다. */
+/** 이미 수락한 기사가 다시 눌렀다 = 수락 글을 못 받아 단추가 남아 있다. 아직 이 기사의 운행이면 다시 보낸다. @returns {Promise<string>} 기사에게 띄울 글 */
 async function resendAcceptedText(botToken, p, db, dispatch, orderID) {
   const snap = await db.collection('bookings').doc(orderID).get();
   const booking = snap.exists ? snap.data() : null;
-  if (!booking || booking.dispatchStatus !== 'accepted' || Number(booking.dispatchedDriverId) !== Number(p.chatId)) return '';
+  if (!booking || booking.dispatchStatus !== 'accepted' || Number(booking.dispatchedDriverId) !== Number(p.chatId)) return '지금은 이 예약의 담당 기사가 아닙니다. 운영자에게 확인해 주세요.';
   const stopped = dispatchRefusal(null, booking);
-  if (stopped) return stopped;
-  await sendAcceptedText(botToken, p, dispatch, orderID, acceptedBookingLines(booking), concertVanDriverLines(booking));
-  return '';
+  if (stopped) return DISPATCH_REFUSAL_TEXT[stopped];
+  const delivered = await sendAcceptedText(botToken, p, dispatch, orderID, acceptedBookingLines(booking), concertVanDriverLines(booking));
+  return delivered ? '이미 수락됨' : NOT_DELIVERED;
 }
 
 /** 수락할 수 없는 배차: 까닭을 알리고, 닫힌 요청이면 글에서 예약 정보와 단추를 지운다. 운영자에게도 알린다(만료는 재배차가 필요하다). */

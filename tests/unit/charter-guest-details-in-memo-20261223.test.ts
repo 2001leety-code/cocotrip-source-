@@ -82,6 +82,11 @@ describe('바로 결제 예약 메모', () => {
     for (const same of ['ZZ001', 'zz 1', undefined, '']) expect(memo(same)).toContain(' | Flight arrives: 09:15 | ');
   });
 
+  it('여러 편을 적은 긴 편명도 가운데서 잘리지 않는다', () => {
+    const flightNumber = Array.from({ length: 12 }, (_, i) => `ZZ${1000 + i}`).join(', ');
+    expect(charterGuestMemo({ ...AIRPORT, airport: { flightNumber } })).toContain(` | Flight: ${flightNumber}`);
+  });
+
   it('아주 긴 값: 칸마다 끝이 잘릴 뿐 뒤 조각이 사라지지 않는다', () => {
     const memo = charterGuestMemo({ ...AIRPORT, meetingPlace: 'H'.repeat(3000), customerMessenger: 'M'.repeat(3000) });
     expect(memo.split(' | ')).toHaveLength(7);
@@ -132,6 +137,14 @@ describe('이어하기 저장본', () => {
     expect(JSON.stringify(charterDraft({ ...AIRPORT, flightArrivalFor: 'ZZ777' }, null, 5))).not.toContain('ZZ777');
     expect(kept).not.toMatch(/09:15|ZZ001|Fixture|1000000000/);
     expect(kept).toContain('seoul-central');
+  });
+});
+
+describe('옛 저장본의 픽업 시각', () => {
+  it('startTime 에만 있으면 결제 단추가 읽는 칸으로 옮기고, 둘 다 있으면 픽업 시각을 따른다', () => {
+    const old = { ...AIRPORT, pickupTime: undefined, startTime: '19:30' };
+    expect(charterDraft(old, null, 5).state.pickupTime).toBe('19:30');
+    expect(charterDraft({ ...old, pickupTime: '10:30' }, null, 5).state.pickupTime).toBe('10:30');
   });
 });
 

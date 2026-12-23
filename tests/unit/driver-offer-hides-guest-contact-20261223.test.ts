@@ -21,6 +21,7 @@ vi.mock('firebase-admin/firestore', () => ({
   Timestamp: { now: () => ({ toMillis: () => 0 }), fromDate: (d: Date) => d, fromMillis: (n: number) => n },
 }));
 
+import { notify } from '../../api/_shared/notify.js';
 import { memoForDriverOffer } from '../../api/_shared/booking-details.js';
 import { acceptedBookingLines, sendDispatchToDriver } from '../../api/_shared/dispatch-helpers.js';
 import { buildCharterCartItem } from '../../src/components/charter/charterCartItem';
@@ -96,6 +97,11 @@ describe('수락 전 메모', () => {
     for (const typed of ['ZZ001', '7C 0101', 'KE5760, OZ521', 'KE5760、OZ521', 'KE085 / 7C101', 'KE085 OZ521', 'KAL085A', 'ＫＥ０８５']) expect(memoForDriverOffer(`Flight: ${typed}`), typed).toBe(`Flight: ${typed}`);
     expect(memoForDriverOffer('Flight arrives: 09:15 (entered before the flight number changed)')).toBe('Flight arrives: 09:15 (entered before the flight number changed)');
     expect(memoForDriverOffer('Flight arrives: 09:15 (call +82 1000000000)')).not.toMatch(PRIVATE);
+  });
+
+  it('추가 선택은 우리가 파는 것만 보인다', () => {
+    for (const sold of ['licensed_guide, airport_picket, child_seat', 'japanese_driver, hanbok_rental', 'none']) expect(memoForDriverOffer(`Add-ons: ${sold}`)).toBe(`Add-ons: ${sold}`);
+    for (const typed of ['01000000000', 'child_seat, 821000000000', 'fixture_id']) expect(memoForDriverOffer(`Notes: x | Add-ons: ${typed}`), typed).toBe('손님 요청 글 있음 (수락하면 보입니다)');
   });
 
   it('메모가 없으면 빈 글', () => {
@@ -217,8 +223,22 @@ describe('수락한 기사의 글', () => {
     await press({ status: 'CANCELED' });
     expect(sentTexts('editMessageText')).toEqual([]);
     expect(sentTexts('answerCallbackQuery')).toEqual(['취소되었거나 환불된 예약입니다']);
+    // 다른 기사에게 넘어간 예약
     await press({}, 99);
     expect(JSON.stringify(callBot.mock.calls)).not.toMatch(PRIVATE);
+    expect(sentTexts('answerCallbackQuery')[0]).toContain('담당 기사가 아닙니다');
+  });
+
+  it('손님 정보를 끝내 못 보내면 기사와 운영자 모두 안다', async () => {
+    callBot.mockImplementation(async (_t: string, method: string) => {
+      if (method !== 'answerCallbackQuery') throw new Error('blocked by the user');
+      return {};
+    });
+    vi.mocked(notify).mockClear();
+    await accept(BOOKING);
+    expect(sentTexts('answerCallbackQuery')[0]).toContain('손님 정보를 보내지 못했습니다');
+    expect(String(vi.mocked(notify).mock.calls[0][1])).toContain('기사에게 직접 알려 주세요');
+    expect((await db.collection('bookings').doc('ORD1').get()).data()).toMatchObject({ dispatchStatus: 'accepted' });
   });
 
   it('요청 글을 못 바꾸면 새 글로 보낸다', async () => {

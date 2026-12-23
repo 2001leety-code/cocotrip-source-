@@ -365,15 +365,65 @@ describe('ICN arrival lookup → quote and confirmed pickup', () => {
     expect(timeBox().value).toBe('12:00');
   });
 
-  it('a new lookup replaces the unchecked time of the previous flight', async () => {
-    vi.mocked(fetch).mockResolvedValue(Response.json({ ok: true, found: true, flight: { terminal: 'T1', scheduledTime: '13:20' } }));
-    render(<Harness start={{ ...initialState, airport: { flightNumber: 'KE123' }, flightArrivalTime: '09:15' }} />);
-    fireEvent.change(flightBox(), { target: { value: 'KE456' } });
-    fireEvent.blur(flightBox());
-    expect(screen.queryByTestId('booking-arrival-check')).toBeTruthy();
+  // Astra 603043a0: 조회를 기다리는 동안 적은 시각은 답이 언제 와도 그대로다 — 답이 온 순간의 편명이 무엇이든.
+  it.each([
+    ['KE012', ['KE012, OZ201', '18:30', 'KE012, ', 'KE012', 'ANSWER', 'KE012 / OZ201']],
+    ['KE012', ['18:30', 'ANSWER', 'KE012, OZ201']],
+    ['KE012', ['18:30', 'KE01', 'KE012', 'ANSWER', 'KE01', 'KE013']],
+    ['KE012', ['KE012, OZ201', '18:30', 'ANSWER', 'KE012', 'KE012 / OZ201']],
+    ['7C101', ['7C101、KE085', '18:30', '7C', 'ANSWER', '7C101', '7C101、KE085']],
+  ])('a late lookup answer never replaces a time typed meanwhile: %s, %j', async (first, steps) => {
+    let finish!: (r: Response) => void;
+    vi.mocked(fetch).mockReturnValue(new Promise<Response>((resolve) => { finish = resolve; }));
+    render(<Harness start={{ ...initialState, airport: { flightNumber: first, terminal: 'T1' } }} />);
     fireEvent.click(screen.getByRole('button', { name: /look up arrival/i }));
-    await waitFor(() => expect(timeBox().value).toBe('13:20'));
-    expect(screen.queryByTestId('booking-arrival-check')).toBeNull();
+    let typed = '';
+    for (const step of steps) {
+      if (step === 'ANSWER') {
+        await act(async () => { finish(Response.json({ ok: true, found: true, flight: { terminal: 'T1', scheduledTime: '17:10' } })); await new Promise((r) => { setTimeout(r, 0); }); });
+      } else if (/^\d\d:\d\d$/.test(step)) {
+        fireEvent.change(timeBox(), { target: { value: step } });
+        typed = step;
+      } else {
+        fireEvent.change(flightBox(), { target: { value: step } });
+      }
+      expect(timeBox().value, step).toBe(typed);
+    }
+    expect(arrivalState()).toMatch(/^18:30 /);
+  });
+
+  it('shows a different looked-up time next to the typed one, also when the same time is looked up again', async () => {
+    vi.mocked(fetch).mockImplementation(async () => Response.json({ ok: true, found: true, flight: { terminal: 'T1', scheduledTime: '12:00' } }));
+    render(<Harness start={{ ...initialState, airport: { flightNumber: 'KE123' } }} />);
+    const lookUp = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: /look up arrival/i })); await new Promise((r) => { setTimeout(r, 0); }); });
+    await lookUp();
+    expect(timeBox().value).toBe('12:00');
+    fireEvent.change(flightBox(), { target: { value: 'KE456' } });
+    fireEvent.change(timeBox(), { target: { value: '15:30' } });
+    fireEvent.change(flightBox(), { target: { value: 'KE123' } });
+    fireEvent.blur(flightBox());
+    await lookUp();
+    expect(timeBox().value).toBe('15:30');
+    fireEvent.click(screen.getByRole('button', { name: 'Use 12:00' }));
+    expect(timeBox().value).toBe('12:00');
+    expect(arrivalState()).toBe('12:00 / KE123');
+  });
+
+  it('asks for the terminal again when a looked-up terminal belongs to another flight, and keeps a terminal the guest picked', async () => {
+    vi.mocked(fetch).mockImplementation(async () => Response.json({ ok: true, found: true, flight: { terminal: 'T1', scheduledTime: '12:00' } }));
+    render(<Harness start={{ ...initialState, airport: { flightNumber: 'KE123' } }} />);
+    fireEvent.click(screen.getByRole('button', { name: /look up arrival/i }));
+    await waitFor(() => expect(airportOf().terminal).toBe('T1'));
+    fireEvent.change(flightBox(), { target: { value: 'KE 0123' } });
+    expect(airportOf().terminal).toBe('T1');
+    fireEvent.change(flightBox(), { target: { value: 'OZ521' } });
+    expect(airportOf().terminal).toBeUndefined();
+    expect(screen.getByTestId('charter-step5-missing').textContent).toContain('Terminal');
+    fireEvent.change(flightBox(), { target: { value: 'KE123' } });
+    expect(airportOf().terminal).toBe('T1');
+    fireEvent.click(screen.getByRole('button', { name: 'T2' }));
+    fireEvent.change(flightBox(), { target: { value: 'OZ521' } });
+    expect(airportOf().terminal).toBe('T2');
   });
 
   it('drops the previous day\'s lookup when the date changes and brings it back with the date', () => {

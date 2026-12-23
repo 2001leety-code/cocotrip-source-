@@ -158,9 +158,15 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
   const apiLang = ({ ko: 'K', en: 'E', ja: 'J', zh: 'C' } as const)[language] || 'E';
   const arr = airport.arrival;
   // 마지막으로 조회한 비행기·날짜와 그 결과. 편명을 고치는 중간 글자(KE085 → KE0 → KE85)나 다른 날짜에서는 결과를 감추고, 같은 비행기·날짜로 돌아오면 되돌린다.
-  const lookedUp = useRef({ flight: airport.flightNumber, date: state.startDate, arrival: airport.arrival });
+  const lookedUp = useRef({ flight: airport.flightNumber, date: state.startDate, arrival: airport.arrival, terminal: airport.terminalFrom ? airport.terminal : undefined });
   const arrivalFor = (flight?: string, date?: string) =>
     ((date || '') === (lookedUp.current.date || '') && sameFlight(flight, lookedUp.current.flight) ? lookedUp.current.arrival : undefined);
+  /** 조회가 고른 터미널은 그 비행기의 것이다 → 다른 편명이면 비워 다시 고르게 하고, 같은 편명으로 돌아오면 되돌린다. 손님이 고른 터미널은 그대로 둔다. */
+  const terminalFor = (flight: string) => {
+    if (airport.terminalFrom && !sameFlight(flight, airport.terminalFrom)) return { terminal: undefined, terminalFrom: undefined };
+    const { terminal, flight: from } = lookedUp.current;
+    return !airport.terminal && terminal && sameFlight(flight, from) ? { terminal, terminalFrom: from } : {};
+  };
   const changeDate = (date: string) => {
     const arrival = arrivalFor(airport.flightNumber, date);
     setFlightErr('');
@@ -191,10 +197,11 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
           scheduledTime: f.scheduledTime, estimatedTime: f.estimatedTime,
           gate: f.gate, origin: f.origin, status: f.status, lookedUp: true,
         };
-        lookedUp.current = { flight: airport.flightNumber, date: state.startDate, arrival };
+        const terminal = f.terminal === 'T1' || f.terminal === 'T2' ? f.terminal as 'T1' | 'T2' : undefined;
+        lookedUp.current = { flight: airport.flightNumber, date: state.startDate, arrival, terminal };
         patchAirport({
           // 조회 결과가 불명확하면 선택하지 않은 상태도 그대로 둔다.
-          ...(f.terminal === 'T1' || f.terminal === 'T2' ? { terminal: f.terminal } : {}),
+          ...(terminal ? { terminal, terminalFrom: airport.flightNumber } : {}),
           arrival,
         });
       } else if (j && (j.reason === 'beyond_window' || j.reason === 'past_date')) {
@@ -298,7 +305,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
       if (flightInputChanged || luggageChanged) {
         next.airport = {
           ...airport,
-          ...(flightInputChanged ? { flightNumber: d.flightNo } : {}),
+          ...(flightInputChanged ? { flightNumber: d.flightNo, ...terminalFor(d.flightNo) } : {}),
           // 편명이 바뀌면 이전 조회결과 무효화 (사용자가 다시 조회하도록). #1012 동작과 동일.
           ...(flightChanged ? { arrival: arrivalFor(d.flightNo, state.startDate) } : {}),
           ...(luggageChanged
@@ -427,7 +434,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
             {(['T1', 'T2'] as const).map(t => (
               <button key={t} type="button"
                 aria-pressed={airport.terminal === t}
-                onClick={() => patchAirport({ terminal: t })}
+                onClick={() => patchAirport({ terminal: t, terminalFrom: undefined })}
                 className={`py-3 rounded-xl text-sm font-bold border ${airport.terminal === t ? 'border-[#B668FC] bg-[#B668FC]/15 text-white' : 'border-white/10 bg-white/[0.03] text-white/60'}`}>
                 {t}
               </button>
@@ -543,7 +550,6 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
             </div>
           ) : undefined}
           externalArrivalTime={isAirport ? (arr?.estimatedTime || arr?.scheduledTime) : undefined}
-          externalArrivalLookup={arr}
         />
       </div>
 

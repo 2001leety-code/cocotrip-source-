@@ -40,6 +40,7 @@ export const TOUR_NAMES = new Set([
 // memo 에서 정해진 꼴 조각만 고른다(2026-12-10 총괄 검토: 투어 이름·추가 선택·한복·기사 언어가 memo 에만 있다. 시각은 pickupTime 칸).
 // 손님이 쓴 조각(전화·픽업·메신저·메모·동의·보호자 줄)은 꼴이 달라 지나가지 못하고, 값은 언어 코드·숫자와
 // 닫힌 목록(투어 이름, 가격표 추가 선택 id)만 통과한다 → 손님 글 칸에 ' | Add-ons: …' 를 꾸며 넣어도 목록 밖 값은 못 나간다.
+const tourAddOnIds = () => new Set(((loadPricingSpec() || {}).addons?.items || []).map((a) => a.id));
 export function memoDetails(memo) {
   if (typeof memo !== 'string' || !memo) return null;
   const parts = memo.split(' | ');
@@ -52,7 +53,7 @@ export function memoDetails(memo) {
     out.driverLanguage = driver[1];
     const addOnLine = parts.find((p) => p.startsWith('Add-ons: '));
     if (addOnLine) {
-      const known = new Set(((loadPricingSpec() || {}).addons?.items || []).map((a) => a.id));
+      const known = tourAddOnIds();
       const ids = addOnLine.slice('Add-ons: '.length).split(', ').filter((id) => known.has(id));
       if (ids.length) out.addOns = ids;
     }
@@ -156,16 +157,23 @@ const OFFER_PARTS = [
   /^Stay: (Seoul|at the destination|back to Seoul every day)$/, /^Terminal: T[12]$/, /^Time: \d{2}:\d{2}$/,
   /^Flight arrives: \d{2}:\d{2}( \(entered before the flight number changed\))?$/,
   new RegExp(`^Flight: ${FLIGHT}([ /,&+;·、，]{1,3}${FLIGHT})*$`, 'i'), /^Luggage:( [SML]\d{1,2})+$/,
-  /^Add-ons: [a-z0-9_]+(, [a-z0-9_]+)*$/, /^Hanbok: \d{1,3} pax$/, /^Slot: [\w-]+ @ \d{2}:\d{2}$/,
+  /^Hanbok: \d{1,3} pax$/, /^Slot: [\w-]+ @ \d{2}:\d{2}$/,
   new RegExp(`^✈ (터미널 T[12]|편명 ${FLIGHT}|수하물 \\d{1,2}개\\(S\\d{1,2}·M\\d{1,2}·L\\d{1,2}\\))( · (편명 ${FLIGHT}|수하물 \\d{1,2}개\\(S\\d{1,2}·M\\d{1,2}·L\\d{1,2}\\)))*$`, 'i'),
 ];
 // 요청 글이 아니라 다른 칸을 옮겨 적은 조각 — 말없이 뺀다. 그 밖의 모르는 조각은 손님(또는 운영자)이 적은 글로 본다.
 const COPIED_PART = /^(Tour|Charter|Name|Phone|Messenger|Pickup|Pickup address|Drop-off address|Stay|Flight|Slot|Terms agreed|Marketing|Child under 14|Guardian consent)\b|^✈|^Notes:$/;
+// 추가 선택은 우리가 파는 것만(투어 = 가격표, 차터 = src/lib/charterExtras.ts charterAddOnMemo) — 꼴만 보면 숫자(전화번호)도 지나간다.
+const CHARTER_ADDONS = ['licensed_guide', 'airport_picket', 'child_seat', 'none'];
+function isSoldAddOns(part) {
+  if (!part.startsWith('Add-ons: ')) return false;
+  const sold = tourAddOnIds();
+  return part.slice('Add-ons: '.length).split(', ').every((id) => CHARTER_ADDONS.includes(id) || sold.has(id));
+}
 /** @returns {string} 정해진 꼴의 조각만. 요청 글이 있으면 있다는 것만 알린다. */
 export function memoForDriverOffer(memo) {
   const parts = String(memo || '').split(' | ').map((part) => part.trim()).filter(Boolean);
   // 투어 이름은 우리 목록에 있는 것만 — 상품 코드가 같은 단양·강화·남이섬을 기사가 구별한다.
-  const kept = parts.filter((part) => OFFER_PARTS.some((re) => re.test(part.normalize('NFKC'))) || (part.startsWith('Tour: ') && TOUR_NAMES.has(part.slice(6))));
+  const kept = parts.filter((part) => OFFER_PARTS.some((re) => re.test(part.normalize('NFKC'))) || isSoldAddOns(part) || (part.startsWith('Tour: ') && TOUR_NAMES.has(part.slice(6))));
   const note = parts.some((part) => !kept.includes(part) && !COPIED_PART.test(part));
   return [...kept, ...(note ? ['손님 요청 글 있음 (수락하면 보입니다)'] : [])].join(' | ');
 }

@@ -137,25 +137,34 @@ describe('조회가 채운 도착 시각', () => {
     expect(time().value).toBe('09:15');
   });
 
-  it('확인하지 않은 옛 시각이면 새 비행기를 조회한 시각으로 바꾸고 안내를 거둔다', () => {
-    const view = render(at(undefined, { initialArrivalTime: '09:15' }));
+  it('조회한 시각이 적은 시각과 다르면 보여 주기만 하고, 손님이 누르면 바꾼다', () => {
+    const onFieldsChange = vi.fn();
+    const view = render(at(undefined, { initialArrivalTime: '09:15', onFieldsChange }));
     typeFlight('ZZ002');
-    expect(notice()).toBeTruthy();
-    view.rerender(at('14:40:00', { initialArrivalTime: '09:15', externalArrivalLookup: {} }));
+    view.rerender(at('14:40:00', { initialArrivalTime: '09:15', onFieldsChange }));
+    expect(time().value).toBe('09:15');
+    expect(notice()!.textContent).toContain(NOTICE);
+    expect(notice()!.textContent).toContain('The flight lookup shows 14:40.');
+    fireEvent.click(screen.getByRole('button', { name: 'Use 14:40' }));
     expect(time().value).toBe('14:40');
+    expect(notice()).toBeNull();
+    expect(onFieldsChange).toHaveBeenLastCalledWith(expect.objectContaining({ arrivalTime: '14:40', arrivalTimeFor: 'ZZ002', arrivalTimeTyped: true }));
+    // 손님이 고른 시각이므로 조회 결과가 사라져도 남는다
+    view.rerender(at(undefined, { onFieldsChange }));
+    expect(time().value).toBe('14:40');
+  });
+
+  it('조회한 시각과 적은 시각이 같으면 아무것도 묻지 않는다', () => {
+    const view = render(at());
+    fireEvent.change(time(), { target: { value: '14:40' } });
+    view.rerender(at('14:40:00'));
     expect(notice()).toBeNull();
   });
 
-  it('앞서 조회한 결과가 되살아난 것(새 조회가 아님)은 적은 시각을 덮지 않는다', () => {
-    const lookup = {};
-    const view = render(at('12:00', { externalArrivalLookup: lookup }));
-    view.rerender(at(undefined));
-    typeFlight('ZZ001, OZ521');
-    fireEvent.change(time(), { target: { value: '15:30' } });
-    typeFlight('ZZ001');
-    view.rerender(at('12:00', { externalArrivalLookup: lookup }));
-    expect(time().value).toBe('15:30');
-    view.rerender(at(undefined));
-    expect(time().value).toBe('15:30');
+  it.each(['', '-', '1440', undefined])('조회 답에 읽을 시각이 없으면 칸을 건드리지 않는다: %s', (external) => {
+    render(at(external));
+    expect(time().value).toBe('');
+    fireEvent.change(time(), { target: { value: '09:15' } });
+    expect(notice()).toBeNull();
   });
 });
