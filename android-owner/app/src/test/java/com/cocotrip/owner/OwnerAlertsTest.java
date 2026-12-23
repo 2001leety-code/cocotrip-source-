@@ -17,6 +17,7 @@ import android.net.Uri;
 import android.os.Looper;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
+import com.google.firebase.messaging.RemoteMessage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
@@ -180,7 +181,7 @@ public final class OwnerAlertsTest {
     assertNotNull(service.receive(data));
     assertEquals(0, shadowOf(manager).size());
     assertFalse(OwnerPush.linked(app));
-    assertEquals(Collections.singleton("owner-a send-1"), OwnerPush.missed(app));
+    assertEquals(Collections.singleton("owner-a send-1 " + ID), OwnerPush.missed(app));
     // The server cannot be reached and the alerts are on again: the owner is told once that something came in the meantime.
     OwnerPush.returnMissed(app);
     assertEquals(0, shadowOf(manager).size());
@@ -244,7 +245,21 @@ public final class OwnerAlertsTest {
     assertEquals(1, OwnerPush.missed(app).size());
     String left = OwnerPush.missed(app).iterator().next();
     assertEquals(said(left.split(" ", -1)[0], left.split(" ", -1)[1], false, false), sent.get(4));
-    assertEquals(1, server(() -> OwnerPush.returnMissed(app), "200 OK|{\"ok\":true,\"linked\":false}").size());
+    // Google gave this phone another installation meanwhile: the alert still goes back under the one it came to.
+    service.onRegistered("another-installation-id");
+    assertEquals(Collections.singletonList(said(left.split(" ", -1)[0], left.split(" ", -1)[1], false, false)),
+        server(() -> OwnerPush.returnMissed(app), "200 OK|{\"ok\":true,\"linked\":false}"));
+    assertTrue(OwnerPush.missed(app).isEmpty());
+  }
+
+  @Test
+  public void theNextAlertThatShowsAlsoGivesBackWhatWasLeft() throws Exception {
+    service.onRegistered(ID);
+    OwnerPush.markMissed(app, "owner-a", "send-1");
+    RemoteMessage next = new RemoteMessage.Builder("x@fcm.googleapis.com").setData(alert("owner-b")).build();
+    assertEquals(Collections.singletonList(said("owner-a", "send-1", false, true)),
+        server(() -> service.onMessageReceived(next), "200 OK|{\"ok\":true,\"linked\":true}"));
+    assertNotNull(shadowOf(manager).getNotification("owner-b", 1));
     assertTrue(OwnerPush.missed(app).isEmpty());
   }
 
@@ -252,13 +267,13 @@ public final class OwnerAlertsTest {
   public void theServerDecidesWhetherThisPhoneIsLinked() throws Exception {
     service.onRegistered(ID);
     assertEquals(Collections.singletonList(said("owner-link-done-x", "", true, true)),
-        server(() -> assertTrue(OwnerPush.answer(app, "owner-link-done-x", "", true)), "200 OK|{\"ok\":true,\"linked\":true}"));
+        server(() -> assertTrue(OwnerPush.answer(app, ID, "owner-link-done-x", "", true)), "200 OK|{\"ok\":true,\"linked\":true}"));
     assertTrue(OwnerPush.linked(app));
     // Offline: nothing changes.
-    assertFalse(OwnerPush.answer(app, "owner-status", "", true));
+    assertFalse(OwnerPush.answer(app, ID, "owner-status", "", true));
     assertTrue(OwnerPush.linked(app));
     // Another phone took over: the next icon tap opens the link page again.
-    server(() -> OwnerPush.answer(app, "owner-status", "", true), "200 OK|{\"ok\":true,\"linked\":false}");
+    server(() -> OwnerPush.answer(app, ID, "owner-status", "", true), "200 OK|{\"ok\":true,\"linked\":false}");
     assertFalse(OwnerPush.linked(app));
   }
 

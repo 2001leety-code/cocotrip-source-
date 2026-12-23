@@ -19,7 +19,9 @@ public final class OwnerMessagingService extends FirebaseMessagingService {
     Map<String, String> data = message.getData();
     Task<Void> stopping = receive(data);
     if (stopping == null) {
-      if ("1".equals(data.get("ack"))) OwnerPush.answer(this, data.get("tag"), "", true); // The server waits for this before it switches.
+      String id = OwnerPush.installation(this);
+      if (id != null && "1".equals(data.get("ack"))) OwnerPush.answer(this, id, data.get("tag"), "", true); // The server waits for this before it switches.
+      OwnerPush.returnMissed(this); // The connection works now: give back what the server could not take before.
       return;
     }
     OwnerPush.returnMissed(this); // The server sends it to whoever receives alerts now.

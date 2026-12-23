@@ -201,12 +201,13 @@ export async function answerFromOwnerApp({ db }, config, { installationId, tag, 
         rows.push([event, (await tx.get(event)).data()]);
       }
     }
-    for (const [event, row] of rows) {
-      if (!row || row.attemptToken !== send) continue;
+    const about = rows.filter(([, row]) => row?.attemptToken === send);
+    for (const [event, row] of about) {
       if (row.status === 'sending') tx.update(event, { heldWhileSending: true });
       else if (['accepted', 'unknown'].includes(row.status)) tx.update(event, heldEventPatch(row, now));
     }
-    if (able) return { linked };
+    // An answer handled before (or late, twice) is about nothing any more, so it ends nothing either.
+    if (able || (eventKey && !about.length)) return { linked };
     const kept = { ...rest, ...(next ? { next } : {}), ...(asking && !asked ? { asking } : {}) };
     // A phone under test that cannot show alerts must not take over: its test no longer counts.
     if (testing) tx.set(ref, { ...kept, next: { ...next, tested: false }, updatedAtMs });
