@@ -137,12 +137,12 @@ final class OwnerPush {
    * Call off the main thread. Three tries, for a weak connection.
    */
   static boolean answer(Context context, String id, String tag, String send, boolean shown) {
-    String body = "{\"installationId\":\"" + id + "\",\"tag\":\"" + tag + "\",\"shown\":" + shown
-        + ",\"able\":" + alertsAllowed(context) + ",\"send\":\"" + send + "\"}";
     for (int attempt = 0; attempt < 3; attempt++) {
       HttpURLConnection request = null;
       try {
         if (attempt > 0) Thread.sleep(answerWaitMs);
+        String body = "{\"installationId\":\"" + id + "\",\"tag\":\"" + tag + "\",\"shown\":" + shown
+            + ",\"able\":" + alertsAllowed(context) + ",\"send\":\"" + send + "\"}"; // As it is now, also on a later try.
         request = (HttpURLConnection) new URL(answerUrl).openConnection();
         request.setConnectTimeout(4000);
         request.setReadTimeout(4000);

@@ -201,10 +201,11 @@ export async function answerFromOwnerApp({ db }, config, { installationId, tag, 
         rows.push([event, (await tx.get(event)).data()]);
       }
     }
-    const about = rows.filter(([, row]) => row?.attemptToken === send);
+    const about = rows.filter(([, row]) => row?.attemptToken === send
+      && (row.status === 'sending' ? row.heldWhileSending !== true : ['accepted', 'unknown'].includes(row.status)));
     for (const [event, row] of about) {
       if (row.status === 'sending') tx.update(event, { heldWhileSending: true });
-      else if (['accepted', 'unknown'].includes(row.status)) tx.update(event, heldEventPatch(row, now));
+      else tx.update(event, heldEventPatch(row, now));
     }
     // An answer handled before (or late, twice) is about nothing any more, so it ends nothing either.
     if (able || (eventKey && !about.length)) return { linked };

@@ -376,7 +376,8 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
     expect(s.records.get(NATIVE).status).toBe('on');
     expect(s.records.get(path).status).toBe('retryable');
     // The first copy of the same answer arrives only now, from when the alerts were still off: nothing ends.
-    expect(await heldBack(s.db, `owner-${event.eventKey}`, NOW + 3_600_001, ID, 'send-1', false)).toEqual({ linked: false });
+    expect(await heldBack(s.db, `owner-${event.eventKey}`, NOW + 3_600_001, ID, 'send-1', false)).toEqual({ linked: true });
+    expect(s.records.get(NATIVE).status).toBe('on');
   });
 
   it('폰이 부르는 주소는 모양이 맞는 요청만 받고, 모르는 번호에는 아무 일도 하지 않는다', async () => {
