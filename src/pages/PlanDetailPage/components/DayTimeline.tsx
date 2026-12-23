@@ -161,7 +161,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
   const cityLabel = cityKey
     ? (regionNames[cityKey.toLowerCase()] || regionNames[cityKey] || cityKey)
     : undefined;
-  const intercity: IntercityTransitSegment | null | undefined = day.intercity_transit;
+  const intercity: IntercityTransitSegment | null | undefined = shownDay.intercity_transit;
 
   /**
    * P116 (2026-05-20): lodging bookend 패턴의 호텔 카드 라벨링.
@@ -346,7 +346,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
           redundant 표시 → skip. lodging stop card 가 이미 호텔 표시 + 'depart' badge. */}
       {shownDay.lodging_to_first && stops.length > 0 && stops[0]?.category !== 'lodging' && (
         <LodgingBookend
-          transit={day.lodging_to_first as TransitFromPrev}
+          transit={shownDay.lodging_to_first as TransitFromPrev}
           variant="depart"
           lodgingLabel={getLodgingLabelForDay(plan, day)}
           otherLabel={(stops[0] as { display_name?: string; name?: string }).display_name
@@ -472,7 +472,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
       {shownDay.last_to_lodging && stops.length > 0 && stops[stops.length - 1]?.category !== 'lodging'
         && !(dayIndex === planDays.length - 1 && isAirportStop(stops[stops.length - 1])) && (
         <LodgingBookend
-          transit={day.last_to_lodging as TransitFromPrev}
+          transit={shownDay.last_to_lodging as TransitFromPrev}
           variant="return"
           lodgingLabel={getLodgingLabelForDay(plan, day)}
           otherLabel={(stops[stops.length - 1] as { display_name?: string; name?: string }).display_name

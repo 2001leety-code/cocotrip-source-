@@ -104,7 +104,7 @@ describe('이미 저장된 일정 — 보여 줄 때 일반 목록을 뺀다', (
     expect(recommendedForDiets([row('Synthetic BBQ', 'general')], ['Vegan'])).toEqual({ vegan: [] });
   });
   it('화면·브라우저 PDF·서버 PDF 도 같은 함수를 거친다', () => {
-    expect(readFileSync('src/pages/PlanDetailPage/index.tsx', 'utf8')).toContain('itineraryForGuest(plan, language)?.recommended_restaurants');
+    expect(readFileSync('src/pages/PlanDetailPage/index.tsx', 'utf8')).toMatch(/const plan = useMemo\(\(\) => \(storedPlan \? planForGuest\(storedPlan, language\)[\s\S]*const recs = plan\.itinerary\?\.recommended_restaurants;/);
     for (const file of ['src/pages/PlanDetailPage/pdfGenerator.ts', 'api/pdf/generate.js', 'src/pages/PlanDetailPage/lib/planToMarkdown.ts']) {
       expect(readFileSync(file, 'utf8'), file).toMatch(/itineraryForGuest\(plan, /);
     }

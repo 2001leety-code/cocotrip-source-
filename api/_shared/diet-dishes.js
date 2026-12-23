@@ -165,28 +165,72 @@ const HIDDEN_PLACE = Object.freeze({
   zh: { name: '用餐（暂无已确认的餐厅）', tip: '此处保存的餐厅无法确认是否符合您选择的饮食要求，因此已隐藏。请直接向餐厅确认后再选择。' },
 });
 
-/** 확인되지 않은 식당 자리 — 시각과 순서만 남기고 이름·주소·지도·메뉴를 모두 뺀다. @param {any} stop @param {string} [language] */
-export function hiddenEatingPlace(stop, language = 'en') {
-  const text = HIDDEN_PLACE[language] || HIDDEN_PLACE.en;
+// 공유한 일정에는 "식이 조건"이라는 말도 싣지 않는다 — 식사 자리가 정해지지 않았다고만 적는다.
+const OPEN_MEAL = Object.freeze({ ko: '식사 (장소 미정)', en: 'Meal (place not set)', ja: '食事（場所未定）', zh: '用餐（地点未定）' });
+
+/**
+ * 확인되지 않은 식당 자리 — 시각과 순서만 남기고 이름·주소·지도·메뉴를 모두 뺀다.
+ * @param {any} stop @param {string} [language] @param {{publicCopy?: boolean}} [opts] 다른 사람에게 보이는 사본인가
+ */
+export function hiddenEatingPlace(stop, language = 'en', { publicCopy = false } = {}) {
+  const text = publicCopy ? { name: OPEN_MEAL[language] || OPEN_MEAL.en, tip: '' } : HIDDEN_PLACE[language] || HIDDEN_PLACE.en;
   /** @type {any} */
-  const out = { _unconfirmed_food: true, name: text.name, display_name: text.name, tip: text.tip };
+  const out = { _unconfirmed_food: true, name: text.name, display_name: text.name };
+  if (text.tip) out.tip = text.tip;
   for (const field of ['order', 'start_time', 'end_time', 'stay_min', 'category']) if (stop[field] !== undefined) out[field] = stop[field];
   return out;
 }
 
-/** 이동 안내에도 식당 이름과 위치가 적혀 있다 → 숨긴 자리로 가는 길과 거기서 나오는 길을 뺀다. @param {any} day 보여 줄 날(바꿔도 되는 복사본) */
-function withoutRoutesToHidden(day) {
-  const hidden = (index) => day.stops[index]?._unconfirmed_food === true;
-  day.stops = day.stops.map((stop, index) => {
-    // _stale = 앞 칸을 지우거나 옮긴 뒤 아직 다시 계산하지 않은 길 — 지운 식당에서 출발하는 안내가 남아 있다.
-    if (!stop || (!hidden(index - 1) && stop.transit_from_prev?._stale !== true)) return stop;
+// ── 이동 안내 ────────────────────────────────────────────────────────────────
+// 길 안내에도 식당이 남는다: 숨긴 곳을 오가는 길, 지우거나 바꾼 식당에서 출발하는 옛 길, 모델이 쓴 안내문.
+//   길마다 출발·도착 이름이 지금 일정과 같은지 보고, 다르면 그 길을 통째로 뺀다. 한 번 본 길에는 표시(_leg_checked)를 남긴다
+//   (번역한 뒤 다시 거치면 이름이 다른 언어라 같은 곳도 달라 보인다).
+const namesOf = (stop) => [stop?.name, stop?.display_name, stop?.name_ko, stop?.name_en].filter(Boolean);
+const OWN_STEPS = /^(?:이동 거리|Distance|移動距離|移动距离): /; // RouteAgent 가 좌표로 만든 거리·시간·택시 안내
+
+/** @param {any} leg @param {{from?: any, to?: any}} ends 장소 칸(숙소·역이면 비운다) @returns {any} 보여 줄 길, 뺄 길이면 undefined */
+function legForGuest(leg, { from, to }) {
+  if (!leg || typeof leg !== 'object' || leg._leg_checked === true) return leg;
+  const moved = (label, stop) => Boolean(stop && label && !namesOf(stop).includes(label));
+  if (leg._stale === true || moved(leg.from_label, from) || moved(leg.to_label, to)) return undefined;
+  const out = { ...leg, _leg_checked: true };
+  if (!['odsay', 'cache'].includes(out.source) && out._bookend_fallback !== true) {
+    for (const field of ['instruction', 'instruction_en', 'from_label', 'to_label']) delete out[field];
+    if (!OWN_STEPS.test(String(out.step_by_step?.[0] || ''))) delete out.step_by_step;
+  }
+  // 요약이 없을 때 서버가 채운 문장에는 그때의 장소 이름이 들어 있다(뒤에 식당만 바뀌면 옛 이름이 남는다).
+  if (/^(?:Take public transit from|Return to) /.test(String(out.instruction || ''))) delete out.instruction;
+  return out;
+}
+
+const sameLeg = (a, b) => Boolean(a && b) && ['method', 'est_min', 'est_fare_krw', 'source'].every((field) => a[field] === b[field]);
+
+/** @param {any} day 보여 줄 날(바꿔도 되는 복사본, stops 는 이미 거른 것) */
+function withCheckedRoutes(day) {
+  const { stops } = day;
+  const hidden = (stop) => stop?._unconfirmed_food === true;
+  const set = (target, field, leg) => { if (leg) target[field] = leg; else delete target[field]; };
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  // 숙소 → 첫 장소 길은 첫 칸에도 똑같이 적힌다. 첫 칸을 지우거나 옮기면 하루의 길에는 표시가 남지 않는다 → 두 길이 같을 때만 믿는다.
+  const toFirst = day.lodging_to_first;
+  const checkedFirst = toFirst?._leg_checked === true;
+  const firstOk = !hidden(first) && first?._stale_transit !== true && (checkedFirst || sameLeg(toFirst, first?.transit_from_prev));
+  set(day, 'lodging_to_first', firstOk ? legForGuest(toFirst, { to: first }) : undefined);
+  // 마지막 장소 → 숙소 길에는 늘 출발한 곳의 이름이 있다. 이름이 없거나 다르면 지운 곳에서 출발하는 길이다.
+  const toStay = day.last_to_lodging;
+  set(day, 'last_to_lodging', !hidden(last) && (toStay?._leg_checked === true || toStay?.from_label) ? legForGuest(toStay, { from: last }) : undefined);
+  day.stops = stops.map((stop, index) => {
+    if (!stop || typeof stop !== 'object') return stop;
     const next = { ...stop };
-    delete next.transit_from_prev;
+    // 옛 상세 칸은 transit_from_prev 와 같은 길을 한 번 더 적은 것이고, 앞 장소를 지워도 표시 없이 남는다 → 싣지 않는다.
     delete next.travelFromPrev;
+    const prev = stops[index - 1];
+    const leg = next.transit_from_prev;
+    const ok = index === 0 ? Boolean(day.lodging_to_first || (!toFirst && leg?.from_label)) : !hidden(prev);
+    if (leg) set(next, 'transit_from_prev', ok && !hidden(next) && next._stale_transit !== true ? legForGuest(leg, { from: prev, to: next }) : undefined);
     return next;
   });
-  if (hidden(0)) delete day.lodging_to_first;
-  if (hidden(day.stops.length - 1)) delete day.last_to_lodging;
 }
 
 // 그 밖의 장소(야경·공원 등)에서 모델이 쓴 글은 통째로 숨긴다(2026-12-23 운영자 결정 — 낱말 목록은 모르는 음식 이름을 늘 놓쳤다).
@@ -227,16 +271,17 @@ const SERVER_NOTE_FIELDS = ['arrival_rest_note', 'breakfast_note', 'departure_me
  * @param {T} stop
  * @param {unknown} diets savedPlanDiets(plan.input)
  * @param {string} [language] 보는 사람 언어
+ * @param {{publicCopy?: boolean}} [opts] 다른 사람에게 보이는 사본이면 식이 등급 문구도 뺀다(그 글로 손님의 식이가 드러난다)
  * @returns {T}
  */
-export function stopForDiets(stop, diets, language = 'en') {
+export function stopForDiets(stop, diets, language = 'en', { publicCopy = false } = {}) {
   if (!stop || typeof stop !== 'object' || !hasSafetyDiet(diets)) return stop;
   /** @type {any} */
   const out = { ...stop };
-  if (out._unconfirmed_food) return hiddenEatingPlace(out, language);
+  if (out._unconfirmed_food) return hiddenEatingPlace(out, language, { publicCopy });
   // _userAdded = 손님이 일정 편집에서 직접 적은 곳(plan-edit-operation) — 손님이 고른 곳이라 그대로 둔다.
   if (EATING_PLACES.includes(String(out.category || '').toLowerCase()) && out._userAdded !== true
-    && !eatingPlaceConfirmed(out, Array.isArray(diets) ? diets : [])) return hiddenEatingPlace(out, language);
+    && !eatingPlaceConfirmed(out, Array.isArray(diets) ? diets : [])) return hiddenEatingPlace(out, language, { publicCopy });
   delete out.recommended_items;
   const notesIn = (text) => SERVER_NOTE_FIELDS.map((field) => out[field]).filter((note) => typeof note === 'string' && note && text.includes(note));
   if (!isFoodPlace(out)) {
@@ -258,6 +303,7 @@ export function stopForDiets(stop, diets, language = 'en') {
   if (statuses.length === 0 && Array.isArray(out.dietary_evidence)) {
     statuses = [...new Set(out.dietary_evidence.map((e) => e?.verification_status))].filter((s) => s === 'muslim_friendly' || s === 'vegan_options');
   }
+  if (publicCopy) statuses = [];
   const tip = [...statuses.map((status) => describeDietaryEvidence(status, language)), ...notesIn(written)].join(' ');
   if (tip) out.tip = tip; else delete out.tip;
   for (const field of ['tip_en', 'description', 'reason', 'entry_fee_note', 'reservation_note', 'accessibility_note']) delete out[field];
@@ -349,9 +395,10 @@ function planCreatedMs(plan) {
  * @template {{itinerary?: any, input?: any}} P
  * @param {P} plan 저장된 일정 문서(만든 때와 식이를 여기서 읽는다)
  * @param {string} [language] 보는 사람 언어
+ * @param {{publicCopy?: boolean}} [opts] 다른 사람에게 보이는 사본(공개 보기)인가
  * @returns {P['itinerary']}
  */
-export function itineraryForGuest(plan, language = 'en') {
+export function itineraryForGuest(plan, language = 'en', { publicCopy = false } = {}) {
   const itinerary = plan?.itinerary;
   const diets = savedPlanDiets(plan?.input);
   if (!itinerary || typeof itinerary !== 'object' || !hasSafetyDiet(diets)) return itinerary;
@@ -380,8 +427,8 @@ export function itineraryForGuest(plan, language = 'en') {
         delete shown.intercity_transit.instruction;
       }
       if (Array.isArray(day.stops)) {
-        shown.stops = day.stops.map((stop) => stopForDiets(stop, diets, language));
-        withoutRoutesToHidden(shown);
+        shown.stops = day.stops.map((stop) => stopForDiets(stop, diets, language, { publicCopy }));
+        withCheckedRoutes(shown);
       }
       return shown;
     });
@@ -390,4 +437,15 @@ export function itineraryForGuest(plan, language = 'en') {
     out.recommended_restaurants = recommendedForDiets(out.recommended_restaurants, diets, { trustUnmarked: planCreatedMs(plan) >= TRUSTED_LISTS_SINCE });
   }
   return out;
+}
+
+/**
+ * 화면이 저장된 일정을 읽는 문. 읽자마자 한 번 거쳐, 그 아래 화면 조각이 원본을 볼 일이 없게 한다(편집과 번역만 원본을 쓴다).
+ * 식이가 없는 손님은 받은 문서 그대로.
+ * @template {{itinerary?: any, input?: any}} P
+ * @param {P} plan @param {string} [language] @returns {P}
+ */
+export function planForGuest(plan, language = 'en') {
+  const itinerary = itineraryForGuest(plan, language);
+  return itinerary === plan?.itinerary ? plan : { ...plan, itinerary };
 }
