@@ -22,7 +22,8 @@
 | `food_map_enabled` | 런타임 플래그(어드민 조종석, 🌐Firestore `admin_config/runtime_flags`) | false | 켜면 `/food-map` 이 열리고 누구나 맛보기 집을 본다. 꺼져 있으면 `/api/food-map` 은 404. 미리보기 배포는 화면 확인용으로 늘 열려 있다 |
 
 - 새 상품·새 결제 길이 없다. AI 플래너($9.90) 결제가 남기는 `users/{uid}/aiPlannerPurchases` 를 읽어 산 날부터 60일 동안 전체 목록을 연다. 환불되면 닫힌다. 무료 쿠폰 플랜은 지도를 열지 않는다.
-- 🔴 유료 집은 Firestore `food_map_places` 에만 둔다(저장소가 공개). 넣기 = 운영자 PC 에서 `node scripts/import-food-map.mjs <저장소 밖의 목록.json>` 로 검사 → `--apply`.
+- 🔴 유료 집은 Firestore `food_map_places` 에만 둔다(저장소가 공개). 넣기 = 운영자 PC 에서 `node scripts/import-food-map.mjs <저장소 밖의 목록.json>` 로 검사 → `--apply`. 맛보기 집과 id 가 같은 집은 받지 않는다(맛보기를 내리는 `live: false` 만 된다).
+- 열어 둔 화면은 이용권이 끝날 때, 탭으로 돌아올 때, 5분마다 서버에 다시 묻는다. 확인하지 못하면 유료 목록과 판매 안내를 보이지 않고 "다시 시도"를 보인다. 플래너 결제는 지도 조회를 기다리지 않는다.
 - 보이는 집이 40곳이 되면 결제 화면에 "지도 포함" 안내가 저절로 붙는다. 확인한 지 45일이 넘은 집은 저절로 숨고, 수가 40 아래로 내려가면 안내도 내려간다.
 - 켜는 순서: 목록 다시 확인(checkedAt) → 목록 넣기 → 이용약관·확인 메일에 "지도 60일" 넣기 → 플래그 켜기.
 
