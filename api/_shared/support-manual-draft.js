@@ -152,16 +152,16 @@ function refundAllowed(sentence, ids) {
 
 // Subjects the manual leaves to a person. A sentence that names one must say that the team checks it, unless a cited entry covers it.
 const HELD_BACK = [
-  /wi-?fi|와이파이|无线网|無線網/i, /\bcharger|\busb\b|충전기|充電器|充电器/i, /insur|보험|保険|保险|保險/i, /wheelchair|휠체어|車椅子|轮椅|輪椅/i,
-  /\bpets?\b|\bdogs?\b|\bcats?\b|반려동물|강아지|고양이|ペット|宠物|寵物/i, /smok|흡연|담배|喫煙|タバコ|吸烟|抽烟|抽菸/i, /discount|할인|割引|折扣|优惠|優惠|打折/i,
+  /wi-?fi|와이파이|无线网|無線網/i, /\bcharger|\busb\b|충전기|充電器|充电器/i, /insur|보험|保険|保险|保險/i,
+  /smok|흡연|담배|喫煙|タバコ|吸烟|抽烟|抽菸/i, /discount|할인|割引|折扣|优惠|優惠|打折/i,
   /deposit|예약금|보증금|デポジット|頭金|定金|订金|訂金/i, /bank transfer|계좌|송금|銀行振込|银行转账|銀行轉帳/i, /\bcash\b|현금|現金|现金/i, /tax invoice|세금계산서|領収書|发票|發票/i,
   /hanbok|한복|韓服|韩服/i, /ferry|배표|배편|フェリー|渡轮|渡輪|船票/i, /typhoon|\brain(?:s|ing|y)?\b|\bstorm|태풍|폭우|(?<![가-힣])비가|台風|大雨|雨天|台风|颱風|下雨/i,
   /pay\s+(?:the|your|our)\s+driver|기사님?(?:께|에게)[^.!?]{0,20}(?:주시|지불|결제)|ドライバーに[^。]{0,10}(?:支払|払)|(?:付|交)(?:给|給)?司机/i,
   // Decided but not live yet: a free planner with a charter booking (see support-manual.js, AI 플래너).
   /(?=.*(?:planner|플래너|プランナー|规划|規劃))(?=.*(?:free|무료|無料|免费|免費))(?=.*(?:charter|차터|チャーター|包车|包車))/i,
 ];
-// Food safety always needs the hedge, even when the food entry is cited.
-const DIETARY = /halal|vegan|vegetarian|allerg|gluten|kosher|할랄|비건|채식|알레르기|알러지|ハラール|ハラル|ヴィーガン|ビーガン|ベジタリアン|アレルギー|清真|素食|纯素|純素|过敏|過敏/i;
+// Food safety, wheelchairs and pets always need the hedge, even when their entry is cited.
+const ALWAYS_HEDGED = /wheelchair|휠체어|車椅子|轮椅|輪椅|\bpets?\b|\bdogs?\b|\bcats?\b|반려동물|강아지|고양이|ペット|宠物|寵物|halal|vegan|vegetarian|allerg|gluten|kosher|할랄|비건|채식|알레르기|알러지|ハラール|ハラル|ヴィーガン|ビーガン|ベジタリアン|アレルギー|清真|素食|纯素|純素|过敏|過敏/i;
 const FREE = /(?<!feel )\bfree\b|\bno\s+(?:extra\s+|additional\s+)?(?:cost|charge)|complimentary|무료|공짜|추가 요금이 없|無料|免费|免費/i;
 const EXIT = /\b(?:exit|gate)\s?(\d+)|(\d+)\s?(?:번\s?출구|番出口|号出口|號出口)/gi;
 const exitsIn = text => [...text.matchAll(EXIT)].map(match => Number(match[1] || match[2]));
@@ -220,7 +220,7 @@ export function reviewManualDraft({ output, draft, manual, facts, customerText, 
     }
     if (REFUND.test(sentence) && !refundAllowed(sentence, ids)) return replace();
     if (hedged(sentence)) continue;
-    if (DIETARY.test(sentence) || HELD_BACK.some(subjectPattern => subjectPattern.test(sentence) && !subjectPattern.test(citedText))) return replace();
+    if (ALWAYS_HEDGED.test(sentence) || HELD_BACK.some(subjectPattern => subjectPattern.test(sentence) && !subjectPattern.test(citedText))) return replace();
     if (exitsIn(sentence).some(exit => !exits.includes(exit))) return replace();
     if (FREE.test(sentence) && !FREE.test(citedText) && !(ids.has('CXL-1') && refundAllowed(sentence, ids))) return replace();
   }

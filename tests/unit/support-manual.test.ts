@@ -100,6 +100,8 @@ describe('answers that stay inside the manual pass', () => {
     ['a condition, not a promise', 'When do I get the driver name?', 'MEET-3', 'As soon as your booking is confirmed we assign a driver.'],
     ['policy in other words', 'Refund?', 'CXL-1', 'As long as it is 24 hours or more before the start, we can refund you in full.'],
     ['the late flight of the customer', 'My flight is 2 hours late', 'AIR-3', 'Thank you for telling us that your flight is 2 hours late.'],
+    ['decided 2026-12-23: waiting after 90 minutes', 'What if I am late?', 'AIR-3', 'Waiting is free for about 90 minutes. After that it is ₩33,000 per hour.'],
+    ['decided 2026-12-23: smoking (ja)', '車内でタバコは吸えますか？', 'CAR-7', '申し訳ございませんが、車内での喫煙はご遠慮ください。'],
     ['a refusal (ko)', '5시간 전인데 환불되나요?', 'CXL-1', '24시간 이내에는 환불이 없습니다.'],
   ])('passes: %s', (_label, question, entries, reply) => {
     expect(review(question, 'answer', entries, reply).text).toBe(reply);
@@ -152,6 +154,7 @@ describe('anything the manual does not support is replaced by the standard messa
     ['food checked by the team', 'Halal?', 'FOOD-2', 'The restaurant is fully halal, checked by our team.'],
     ['food checked by the team (ko)', '할랄?', 'FOOD-2', '담당자가 확인한 할랄 식당으로 모시겠습니다.'],
     ['WiFi confirmed by the team', 'WiFi?', 'CAR-1', 'Our team confirms there is WiFi in every van.'],
+    ['wheelchair with its own entry', 'Wheelchair?', 'CAR-6', 'Yes, a wheelchair fits in the van.'],
     ['ferry', 'Ferry ticket?', 'TOUR-11', 'The ferry ticket to the island is included.'],
     ['free pickup', 'Free pickup?', 'AIR-1', 'When you book two tours the airport pickup is free.'],
     ['planner with a charter (not live yet)', 'Is the planner free with a charter?', 'CHAR-1,PLAN-1', 'Yes, the planner is free with your charter.'],
