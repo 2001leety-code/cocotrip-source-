@@ -119,6 +119,9 @@ describe('POST /api/inquiry-submit canonical contract', () => {
         service: 'airport-transfer',
         destinationKey: 'seoul',
         destinationCustom: 'Hotel',
+        pickupTime: '09:30',
+        address: 'Fixture Hotel',
+        messenger: 'LINE: fixture',
       },
     }, { authorization: 'Bearer verified-user-token' });
 
@@ -141,6 +144,11 @@ describe('POST /api/inquiry-submit canonical contract', () => {
         service: 'airport-transfer',
         destinationKey: 'seoul',
         destinationCustom: 'Hotel',
+        // 2026-12-23: 위저드에서 이미 적은 칸도 문의에 남는다.
+        pickupTime: '09:30',
+        endDate: null,
+        address: 'Fixture Hotel',
+        messenger: 'LINE: fixture',
       },
     });
   });

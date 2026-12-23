@@ -542,6 +542,16 @@ describe('코스별 MOOD 비율 계산과 원 단위 보존', () => {
   });
 });
 
+describe('운영자 알림에 가는 값', () => {
+  it('경유지와 메모(항공편)가 알림에 있고, 메모는 맨 끝에서 HTML 이 막힌다', async () => {
+    const booked = await callBook({ ...BOOK_BODY, note: '편명 ZZ001 <b>x</b>' });
+    expect(booked.response.statusCode).toBe(200);
+    const text = String(notifyMock.mock.calls[0][1]);
+    for (const [i, stop] of BOOK_BODY.waypoints.entries()) expect(text).toContain(`경유 ${i + 1}: ${stop}`);
+    expect(text.endsWith('\n\n📝 메모\n편명 ZZ001 &lt;b&gt;x&lt;/b&gt;')).toBe(true);
+  });
+});
+
 describe('mood-book·mood-change 비율 입력 fail-closed', () => {
   const invalidCases: Array<[string, any, any]> = [
     ['배열 아님', '100,50,0,33,67', '100,50,33,0'],
