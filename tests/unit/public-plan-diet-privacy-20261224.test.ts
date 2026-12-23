@@ -18,7 +18,7 @@ function makePlan(input: Record<string, unknown>, more: Record<string, unknown> 
       arrival_guide: { airport: 'ICN', steps: [{ step: 1, title: PRIVATE, instruction: PRIVATE }], route_to_hotel: { method: 'taxi', est_min: 50 } },
       departure_guide: { airport: 'ICN', latest_leave_hotel: '09:00', last_minute_shopping: PRIVATE, tax_refund: { eligible: true, note: PRIVATE } },
       recommended_restaurants: { general: [], vegan: [{ name: 'Green Table' }], halal: [{ name: 'Blue Table' }] },
-      days: [{ day: 1, theme: PRIVATE, intercity_transit: { method: 'KTX', from_station: 'Seoul', instruction: PRIVATE }, stops: [
+      days: [{ day: 1, theme: PRIVATE, intercity_transit: { method: 'KTX', from_station: 'Seoul Station', to_station: 'Busan Station', instruction: PRIVATE }, stops: [
         { category: 'food', name: 'Green Table', start_time: '12:00', tip: PRIVATE, tip_en: PRIVATE, local_tag: PRIVATE, description: PRIVATE,
           entry_fee_note: PRIVATE, reservation_note: PRIVATE, accessibility_note: PRIVATE, reservation_required: true,
           dietary_tags: ['vegan'], dietary_evidence: [{ diet: 'vegan', tag: 'vegan', verification_status: 'vegan_options' }],
@@ -38,9 +38,12 @@ describe('공유한 일정은 손님의 식이와 요청을 알려 주지 않는
     ['저장된 취향 칸', { dietary: ['Vegan'] }],
     ['취향 칸', { dietPrefs: ['Vegetarian'] }],
     ['옛 칸', { allergies: ['halal'] }],
+    ['옛 칸의 일본어', { allergies: ['ハラル'] }],
+    ['옛 칸의 다른 말', { allergies: ['pork'] }],
     ['정리된 의도의 식이', { planner_intent_v1: { dietaryRestrictions: ['Vegan'] } }],
     ['꼭 먹고 싶은 음식', { planner_intent_v1: { bucketDishes: ['Vegan bibimbap'] } }],
     ['요청 글만(식이는 고르지 않음)', { specialRequest: 'Please arrange halal meals for my family.' }],
+    ['길 이름과 겹치는 짧은 요청 글', { specialRequest: '할랄' }],
     ['낱말 목록에 없는 요청 글', { specialRequest: 'My mother cannot eat pork.' }],
     ['정리된 의도의 요청 글', { planner_intent_v1: { specialRequest: 'No pork please' } }],
     ['고쳐 달라며 적은 글', { planner_intent_v1: { revision: { note: 'No pork please' } } }],
@@ -63,7 +66,10 @@ describe('공유한 일정은 손님의 식이와 요청을 알려 주지 않는
     expect(palace.transit_from_prev).toMatchObject({ method: 'walk', est_min: 7, steps_detail: [{ mode: 'walk', description: LEFT_TURN }] });
     expect(out.itinerary).toMatchObject({ arrival_guide: { airport: 'ICN', route_to_hotel: { method: 'taxi', est_min: 50 } },
       departure_guide: { latest_leave_hotel: '09:00', tax_refund: { eligible: true } } });
-    expect(out.itinerary.days[0].intercity_transit).toEqual({ method: 'KTX', from_station: 'Seoul' });
+    // 공항과 도시 이동은 사라지지 않고 정해진 안내로 남는다.
+    const steps = (out.itinerary.arrival_guide as { steps: { title: string }[] }).steps;
+    expect(steps.map((s) => s.title)).toEqual(['Immigration & Baggage', 'Get Connected (SIM / Wi-Fi)', 'Get a T-money Card', 'Cash & Cards', 'Get to Your Hotel']);
+    expect(out.itinerary.days[0].intercity_transit).toEqual({ method: 'KTX', from_station: 'Seoul Station', to_station: 'Busan Station', instruction: 'KTX: Seoul Station → Busan Station' });
     expect(JSON.stringify(plan)).toBe(before);
   });
 
@@ -84,7 +90,7 @@ describe('공유한 일정은 손님의 식이와 요청을 알려 주지 않는
     expect(out.itinerary.days[0]).toEqual({ day: 1, stops: [{ category: 'food', name: 'Green Table' }] });
   });
 
-  it.each([{}, { dietPrefs: ['Seafood'], specialRequest: '  ', planner_intent_v1: { specialRequest: '', revision: null, bucketDishes: ['Samgyeopsal'] }, allergies: null }])(
+  it.each([{}, { dietPrefs: ['Seafood'], specialRequest: '  ', planner_intent_v1: { specialRequest: '', revision: null, bucketDishes: ['Samgyeopsal'] }, allergies: null }, { allergies: ['none'], dietaryRestrictions: [] }])(
     '식이도 요청 글도 없는 손님의 일정은 글과 추천 식당이 그대로다 %#', (input) => {
       const out = projectPublicPlan(makePlan(input)) as Out;
       expect(out.title).toBe(PRIVATE);
