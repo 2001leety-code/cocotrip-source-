@@ -203,6 +203,8 @@ describe('DMZ 파주 새 코스: 임진각, 곤돌라, 오두산, 점심, 아울
     expect(refund).toMatch(/EXCEPTION: when the reason is the weather[^\n]*Peace Gondola[^\n]*\[ESCALATE\]/);
     expect(chat).toContain('A cancellation, refund or date change because of the weather');
     expect(chat).toContain('foreign visitors: their passport; Korean nationals: their ID card');
+    const manual = readFileSync('api/_shared/support-manual.js', 'utf8') + readFileSync('api/_shared/support-manual-ja-zh.js', 'utf8');
+    for (const word of ['외국인은 여권을, 한국 국적이신 분은 신분증을', 'Korean nationals need their ID card', '韓国籍の方は身分証', '韩国籍游客请携带身份证']) expect(manual).toContain(word);
   });
   it('들르지 않는 곳을 간다고 말하는 글이 없다', () => {
     for (const path of ['src/data/tours.ts', 'src/components/tours/tourSceneData.ts']) {
