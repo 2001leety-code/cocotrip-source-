@@ -1,0 +1,69 @@
+/**
+ * /api/admin-driver-offers (2026-12-23) — 관리자가 기사님 배차 링크와 기사 금액표를 다룬다. 아무에게도 보내지 않는다.
+ *
+ * Auth: 관리자 토큰(verifyAdminToken)
+ * GET  ?orderID=…  → { rates, suggestedKrw: number | null, guestTexts: [{ field, label, text, key, price }], preview: { summary, details }, accepted: { driverName, key } | null }   preview = 기사님이 수락 전·뒤에 볼 내용(보내기 전에 운영자가 확인). 표에 맞는 금액. 없으면 null = 비워 두고 운영자가 적는다.
+ * PUT  { rates: [{ area: '서울 명동', krw }] } → { rates }   표 전체를 바꾼다(인천공항에서 편도, 기름값·통행료 포함).
+ * POST { orderID, drivers: [{ name, phone, vehicle?, chatId? }], payKrw, shown?, lastDay?, replace?, minutes? }   minutes = 답할 시간, 안 적으면 30
+ *   → { expiresAtMs, offers: [{ driverName, url, message }] }   message = 카톡에 붙일 글(지역 이름과 기사님 금액까지만)
+ *   phone = 기사님 번호. 저장하지 않고 링크를 연 분이 맞는지 볼 때 쓸 해시만 남긴다. lastDay = 여러 날 운행의 마지막 날(YYYY-MM-DD).
+ *   replace = GET 의 accepted.key: 운영자가 본 그 배차를 풀고 새로 보낸다. 없으면 ALREADY_ACCEPTED, 그 사이 바뀌었거나 같은 요청이 두 번 오면 DISPATCH_CHANGED. 앞 기사님께는 운영자가 직접 알린다.
+ *   shown = guestTexts 에서 운영자가 확인한 글의 key. 보내지 않은 글은 수락한 기사님께도 나가지 않고 "운영자에게 확인"으로 보인다(손님이 낸 금액이 섞여 있을 수 있다).
+ *   금액이 없으면 PAY_REQUIRED. 표의 금액을 몰래 쓰지 않는다 — 운영자가 본 금액만 나간다.
+ * 링크의 열쇠는 이 응답에만 있다. 저장하는 것은 해시라서 잃어버리면 새로 만든다.
+ */
+import { FieldValue } from 'firebase-admin/firestore';
+import { verifyAdminToken } from './_shared/admin-auth.js';
+import { buildAdminJsonCors } from './_shared/cors.js';
+import { initAdminDb } from './_shared/firebase-admin.js';
+import { publicSiteOrigin } from './_shared/internal-base-url.js';
+import { captureError } from './_shared/sentry.js';
+import { createDriverOffers, dispatchKey, offerDetails, offerGuestTexts, offerSummary } from './_shared/driver-offer.js';
+import { readDriverPayRates, saveDriverPayRates, suggestDriverPay } from './_shared/driver-pay.js';
+
+export const maxDuration = 15;
+export const config = { runtime: 'nodejs' };
+
+const STATUS = { NOT_FOUND: 404, NOT_DISPATCHABLE: 409, ALREADY_ACCEPTED: 409, DISPATCH_CHANGED: 409 };
+
+export default async function handler(req, res) {
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...buildAdminJsonCors(req, { methods: 'GET, PUT, POST, OPTIONS' }) };
+  const send = (status, payload) => { res.writeHead(status, headers); return res.end(payload ? JSON.stringify(payload) : undefined); };
+  if (req.method === 'OPTIONS') return send(200);
+  if (!['GET', 'PUT', 'POST'].includes(req.method)) return send(405, { ok: false, code: 'METHOD_NOT_ALLOWED' });
+
+  const auth = await verifyAdminToken(req);
+  if (!auth.ok) return send(auth.status || 401, { ok: false, error: auth.error, code: 'AUTH_FAILED' });
+
+  try {
+    let body = req.body;
+    if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
+    body = body || {};
+    const db = initAdminDb('admin-driver-offers');
+    if (!db) throw new Error('Firestore unavailable');
+
+    if (req.method === 'GET') {
+      const orderID = String((req.query && req.query.orderID) || '');
+      const rates = await readDriverPayRates(db);
+      if (!orderID) return send(200, { ok: true, data: { rates, suggestedKrw: null } });
+      if (orderID.includes('/')) return send(400, { ok: false, code: 'MISSING_ORDER_ID' });
+      const booking = await db.collection('bookings').doc(orderID).get();
+      if (!booking.exists) return send(404, { ok: false, code: 'NOT_FOUND' });
+      const raw = booking.data();
+      const [key, texts] = [dispatchKey(raw), offerGuestTexts(raw)];
+      return send(200, { ok: true, data: { rates, suggestedKrw: suggestDriverPay(rates, raw), guestTexts: texts, preview: { summary: offerSummary(raw), details: offerDetails(raw, texts.map((item) => item.key)) }, accepted: key ? { driverName: raw.driver || raw.driverName || '', key } : null } });
+    }
+    if (req.method === 'PUT') {
+      const saved = await saveDriverPayRates(db, body.rates);
+      return saved.ok ? send(200, { ok: true, data: { rates: saved.rates } }) : send(400, saved);
+    }
+    const { orderID, drivers, payKrw, shown, lastDay, replace, minutes } = body;
+    const made = await createDriverOffers({ db, FieldValue, orderID, drivers, payKrw, shown, lastDay, replace, minutes, origin: publicSiteOrigin() });
+    if (!made.ok) return send(STATUS[made.code] || 400, made);
+    return send(200, { ok: true, data: { expiresAtMs: made.expiresAtMs, offers: made.offers } });
+  } catch (err) {
+    console.error('[admin-driver-offers] failed:', err.message);
+    await captureError(err, { route: '/api/admin-driver-offers', method: req.method });
+    return send(500, { ok: false, code: 'INTERNAL_ERROR' });
+  }
+}

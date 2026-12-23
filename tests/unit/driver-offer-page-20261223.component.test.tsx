@@ -1,0 +1,192 @@
+// @vitest-environment jsdom
+/** 기사님 배차 화면의 단추와 자동 확인 (2026-12-23). 진짜 화면 스크립트를 가짜 서버 답으로 돌린다. */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+// @ts-expect-error — ESM .js (Vercel serverless 모듈)
+import { driverOfferPage } from '../../api/_shared/driver-offer-page.js';
+
+const OPEN = { state: 'open', driverName: '김가짜', payKrw: 80000, seen: 's1', msLeft: 1_700_000, summary: { date: '2027-01-15', lastDay: '', ask: [], time: '14:30', pax: 4, from: '인천국제공항', to: '서울 명동' } };
+const ACCEPTED = { state: 'accepted', driverName: '김가짜', payKrw: 80000, changedAfter: false, closesInMs: 5 * 86_400_000, summary: OPEN.summary, details: { product: 'DMZ 파주 투어 (1일)', van: false, missing: [], guest: 'TEST', phone: '+82 10-0000-0000', tel: '+821000000000', messenger: '', pickup: '가짜공항', dropoff: '가짜호텔 1층', flight: '', notes: [] } };
+type Json = Record<string, unknown>;
+let answers: Json[] = [];
+let sent: Json[] = [];
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  answers = []; sent = [];
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => {
+    sent.push(JSON.parse(init.body));
+    const next = answers.shift();
+    if (!next) throw new Error('offline');
+    return { json: async () => ({ ok: true, data: structuredClone(next) }) };
+  }));
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+const settle = () => vi.advanceTimersByTimeAsync(5);
+const view = () => document.getElementById('view')!;
+const press = async (label: string) => { [...view().querySelectorAll('button')].find((b) => b.textContent === label)!.click(); await settle(); };
+const type = (value: string) => { const box = document.getElementById('phone') as HTMLInputElement; box.value = value; box.dispatchEvent(new Event('input')); };
+async function open(...list: Json[]) {
+  answers = list;
+  location.hash = `#t=${'A'.repeat(43)}`;
+  await settle();
+  const html = driverOfferPage('n');
+  document.body.innerHTML = /<main>[\s\S]*<\/main>/.exec(html)![0];
+  sent = [];
+  new Function(/<script[^>]*>([\s\S]*?)<\/script>/.exec(html)![1])();
+  await settle();
+}
+
+it('열면 보기만 하고, 번호 없이 누르면 서버로 보내지 않는다', async () => {
+  await open(OPEN);
+  expect(sent.map((s) => s.action)).toEqual(['view']);
+  expect(view().textContent).toContain('김가짜 기사님께 온 배차');
+  expect(view().textContent).toContain('80,000원');
+  await press('수락하기');
+  expect(sent.length).toBe(1);
+  expect(view().textContent).toContain('본인 휴대폰 번호를 적어 주세요');
+});
+
+it('번호를 적고 수락하면 확정 화면이 나오고, 다음 배차에는 번호가 채워져 있다', async () => {
+  await open(OPEN, ACCEPTED);
+  type('01000001111');
+  await press('수락하기');
+  expect(sent[1]).toMatchObject({ action: 'accept', phone: '01000001111', seen: 's1' });
+  expect(view().textContent).toContain('배차가 확정됐어요');
+  await open(OPEN);
+  expect((document.getElementById('phone') as HTMLInputElement).value).toBe('01000001111');
+  // 30일 동안 안 쓰면 폰에서 지운다
+  vi.setSystemTime(Date.now() + 31 * 86_400_000);
+  await open(OPEN);
+  expect((document.getElementById('phone') as HTMLInputElement).value).toBe('');
+  expect(localStorage.getItem('cocotrip_driver_phone')).toBe(null);
+  localStorage.setItem('cocotrip_driver_phone', JSON.stringify({ name: '김가짜', phone: '01000001111', at: Date.now() }));
+  // 다른 기사님께 온 링크에는 채우지 않는다
+  await open({ ...OPEN, driverName: '이가짜' });
+  expect((document.getElementById('phone') as HTMLInputElement).value).toBe('');
+});
+
+it('내리는 곳이 빈 투어는 가는 지역을, 그것도 없으면 물어보라고 보인다', async () => {
+  const tour = { ...ACCEPTED, details: { ...ACCEPTED.details, dropoff: '' }, summary: { ...OPEN.summary, to: '파주 DMZ' } };
+  await open(tour);
+  expect(view().textContent).toContain('가는 지역파주 DMZ');
+  await open({ ...tour, summary: { ...OPEN.summary, to: '' } });
+  expect(view().textContent).toContain('가는 지역운영자에게 확인해 주세요');
+});
+
+it('틀린 번호는 폰에 남기지 않는다', async () => {
+  await open(OPEN, { ...OPEN, notice: 'wrong_phone' });
+  type('01099999999');
+  await press('수락하기');
+  expect(view().textContent).toContain('번호가 맞지 않아요');
+  expect(localStorage.getItem('cocotrip_driver_phone')).toBe(null);
+});
+
+it('수락한 화면은 통신이 끊겨도 주소가 남고, 취소되면 1분 안에 손님 정보가 사라진다', async () => {
+  await open(ACCEPTED);
+  await vi.advanceTimersByTimeAsync(60_010); // 답 없음 = 통신 끊김
+  expect(sent.length).toBe(2);
+  expect(view().textContent).toContain('가짜호텔 1층');
+  answers = [{ state: 'cancelled' }];
+  await vi.advanceTimersByTimeAsync(60_010);
+  expect(view().textContent).toContain('취소된 배차예요');
+  expect(document.body.textContent).not.toContain('가짜호텔');
+});
+
+it('10분 넘게 확인하지 못하면 손님 정보를 가리고, 연결되면 다시 보인다', async () => {
+  await open(ACCEPTED);
+  await vi.advanceTimersByTimeAsync(9 * 60_000);
+  expect(view().textContent).toContain('가짜호텔 1층');
+  await vi.advanceTimersByTimeAsync(61_000);
+  expect(view().textContent).toContain('손님 정보를 잠시 가렸어요');
+  expect(document.body.textContent).not.toContain('가짜호텔');
+  await press('다시 확인하기'); // 아직 끊겨 있다
+  expect(view().textContent).toContain('손님 정보를 잠시 가렸어요');
+  answers = [ACCEPTED];
+  await vi.advanceTimersByTimeAsync(61_000);
+  expect(view().textContent).toContain('가짜호텔 1층');
+});
+
+it('서버의 답을 기다리는 동안에도 제때 가린다', async () => {
+  await open(ACCEPTED);
+  await vi.advanceTimersByTimeAsync(9 * 60_000 - 5_000);
+  vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {}))); // 답이 오지 않는 요청
+  await vi.advanceTimersByTimeAsync(60_000 + 6_000);
+  expect(document.body.textContent).not.toContain('가짜호텔');
+});
+
+it('통신이 끊긴 채로도 열람 기한이 지나면 손님 정보가 사라진다', async () => {
+  await open({ ...ACCEPTED, closesInMs: 90_000 });
+  await vi.advanceTimersByTimeAsync(80_000);
+  expect(view().textContent).toContain('가짜호텔 1층');
+  await vi.advanceTimersByTimeAsync(11_000);
+  expect(view().textContent).toContain('끝난 운행이에요');
+  expect(document.body.textContent).not.toContain('가짜호텔');
+});
+
+/** 답이 ms 뒤에 오는 서버 */
+const slow = (data: Json, ms: number) => vi.stubGlobal('fetch', vi.fn(() => new Promise((done) => { setTimeout(() => done({ json: async () => ({ ok: true, data: structuredClone(data) }) }), ms); })));
+
+it('열람 기한이 지난 뒤 늦게 온 답은 손님 정보를 다시 보이지 않는다', async () => {
+  await open({ ...ACCEPTED, closesInMs: 65_000 });
+  slow({ ...ACCEPTED, changedAfter: true, closesInMs: 5_000 }, 10_000); // 60초에 묻고 70초에 온다. 기한은 65초
+  await vi.advanceTimersByTimeAsync(66_000);
+  expect(view().textContent).toContain('끝난 운행이에요');
+  await vi.advanceTimersByTimeAsync(5_000); // 답이 막 왔다
+  expect(view().textContent).toContain('끝난 운행이에요');
+  expect(document.body.textContent).not.toContain('가짜호텔');
+});
+
+it('가려 둔 화면에 기한이 지난 답이 늦게 와도 손님 정보가 나오지 않는다', async () => {
+  await open(ACCEPTED);
+  await vi.advanceTimersByTimeAsync(10 * 60_000 + 1_000);
+  expect(view().textContent).toContain('손님 정보를 잠시 가렸어요');
+  slow({ ...ACCEPTED, closesInMs: 5_000 }, 10_000);
+  await press('다시 확인하기');
+  await vi.advanceTimersByTimeAsync(11_000);
+  expect(view().textContent).toContain('끝난 운행이에요');
+  expect(document.body.textContent).not.toContain('가짜호텔');
+});
+
+it('오래 닫아 둔 화면을 다시 열면 확인하기 전까지 손님 정보를 가린다', async () => {
+  await open(ACCEPTED);
+  const hide = (value: boolean) => { Object.defineProperty(document, 'hidden', { value, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); };
+  hide(true);
+  vi.setSystemTime(Date.now() + 3 * 3_600_000); // 폰이 자는 동안 시계만 갔다
+  hide(false);
+  expect(view().textContent).toContain('손님 정보를 잠시 가렸어요');
+  expect(document.body.textContent).not.toContain('가짜호텔');
+});
+
+it('다른 배차 링크를 열면 앞 배차의 손님 정보가 답을 기다리는 동안에도 남지 않는다', async () => {
+  await open(ACCEPTED);
+  expect(view().textContent).toContain('가짜호텔 1층');
+  vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {}))); // 답이 오지 않는 요청
+  location.hash = `#t=${'B'.repeat(43)}`;
+  window.dispatchEvent(new Event('hashchange'));
+  expect(document.body.textContent).not.toContain('가짜호텔');
+  expect(view().textContent).toContain('불러오는 중이에요');
+  location.hash = `#t=${'A'.repeat(43)}`; // 앞 화면의 스크립트가 다음 시험의 주소 바뀜에 끼어들지 않게
+  await settle();
+});
+
+it('저절로 다시 확인해도 적던 번호가 지워지지 않는다', async () => {
+  await open(OPEN, { ...OPEN, msLeft: 1_600_000 });
+  type('12');
+  const box = document.getElementById('phone');
+  await vi.advanceTimersByTimeAsync(60_010);
+  expect(sent.length).toBe(2);
+  expect(document.getElementById('phone')).toBe(box);
+  expect((box as HTMLInputElement).value).toBe('12');
+});
+
+it('수락 도중 끊기면 됐다고 하지 않고 다시 확인하게 한다', async () => {
+  await open(OPEN);
+  type('01000001111');
+  await press('수락하기');
+  expect(view().textContent).toContain('수락이 됐는지 아직 몰라요');
+  answers = [ACCEPTED];
+  await press('다시 확인하기');
+  expect(view().textContent).toContain('배차가 확정됐어요');
+});

@@ -137,7 +137,9 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `notify.js` | Multi-bot Telegram dispatch (admin/driver/inquiry tokens). |
 | `telegram-bot.js` | Webhook secret verification + send helpers. |
 | `dispatch-helpers.js` | Driver lookup, dispatch send, message logging to `dispatch_messages`. |
-| `dispatch-sweep.js` | Stale dispatch re-broadcast logic (cron). |
+| `dispatch-sweep.js` | Closes unanswered dispatch requests after 10 minutes, then retries `dispatch-wipe.js` (cron + webhooks). |
+| `driver-guest-text.js` | Text a guest typed (name, phone, messenger, places, lodging) reaches the driver only when the operator ticked it while making the link: `guestTexts` lists it with a hash, the ticked hashes are stored on the offer (`shown`), and a text edited later no longer matches, so it is hidden. Nothing is filtered by pattern, because the guest's price must not leak. |
+| `dispatch-wipe.js` | Removes guest details from drivers' Telegram messages (`wipePending`), retried until Telegram confirms; stale-button check. |
 | `chat-relay.js` | Two-way bridge `chat_sessions` ↔ Telegram inquiry bot. |
 | `response.js` | Standard JSON response shape. |
 | `sentry.js` | Sentry init + `captureError(err, context)` helper. |
@@ -196,7 +198,10 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `calendar_blocks` | admin-only | Vehicle/driver downtime. |
 | `cs_tickets` | admin-only | CS Kanban: `open`/`in_progress`/`resolved`, priority `low`–`critical`. |
 | `drivers/{telegramChatId}` | admin-only | Registered drivers (Telegram chat_id as doc ID). |
-| `dispatch_messages` | server (Admin SDK) | Audit log. Indexed `(status, expiresAt)`. |
+| `dispatch_messages` | server (Admin SDK) | Dispatch requests, one per booking + driver. Indexed `(status, expiresAt)`. `wipePending`/`wipeIds` = messages still to be erased, `extraMessageIds` = messages of the accepted ride. |
+| `driver_offers/{sha256(token)}` | server-only | Driver accept links (`/driver/offer#t=…`, `api/driver-offer.js`, made by `api/admin-driver-offers.js`). No guest data, only hashes of the guest texts the operator ticked (`shown`); deleted 7 days after the trip by `dispatch-timeout-sweep`. |
+| `driver_pay_rates/current` | server-only | Driver pay table: Incheon Airport to an area, one way, fuel and tolls included. Edited only through `api/admin-driver-offers.js`; never put amounts in this public repo. |
+| `driver_pay_records/{offerId}` | server-only | Pay the driver saw and accepted. Written once, kept. Not on `bookings`: guests can read their own booking document. |
 | `chat_sessions/{sessionId}/messages/{msgId}` | admin-only / server | Two-way customer chat. |
 | `inquiry_messages/{telegramMsgId}` | server-only | Telegram message_id ↔ session mapping. |
 | `availability/{date}` | server-only | Slot inventory. |

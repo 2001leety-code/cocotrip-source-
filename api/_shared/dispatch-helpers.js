@@ -21,6 +21,7 @@ import { isPreviewSuppressed, operatorSuppressedReceipt } from './preview-notifi
 import { initAdminDb } from './firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { computeExpiryDate } from './dispatch-sweep.js';
+import { recordDispatchSent } from './dispatch-wipe.js';
 import { bookingPickupTime } from './pickup-time.js';
 import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoForDriverOffer, memoWithoutPickup } from './booking-details.js';
 import { bookingGuestName } from './booking-contact.js';
@@ -168,9 +169,8 @@ export async function sendDispatchToDriver(opts) {
   }
 
   // 2. dispatch_messages 로그
-  const msgKey = `${orderID}_${driverChatId}`;
   const sentAt = new Date();
-  await db.collection('dispatch_messages').doc(msgKey).set({
+  await recordDispatchSent(db, { orderID, driverChatId, record: {
     orderID,
     driverChatId: Number(driverChatId),
     driverName: driver.name || '',
@@ -179,7 +179,7 @@ export async function sendDispatchToDriver(opts) {
     telegramMessageId: sent.result?.message_id || null,
     sentAt: FieldValue.serverTimestamp(),
     expiresAt: computeExpiryDate(sentAt),
-  });
+  } });
 
   return { ok: true, messageId: sent.result?.message_id || null };
 }
