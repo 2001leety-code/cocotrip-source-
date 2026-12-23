@@ -33,6 +33,7 @@ import {
   useWizardPersistence,
   clearWizardSnapshot,
 } from '@/hooks/useWizardPersistence';
+import { isTripExpired, useTripExpiry } from '@/lib/tripExpiry';
 import { ResumeWizardModal } from '@/components/ResumeWizardModal';
 import { VEHICLE_TYPES } from '@/data/charterPricing';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
@@ -55,9 +56,9 @@ type CharterWizardProps = {
   initialState?: Partial<WizardState>;
   // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자): consent 는 WizardState(스냅샷 저장)에
   //   안 넣고 — 매 결제마다 재동의 — onComplete 두 번째 인자로 결제 패널에 전달. 미전달=하위호환.
-  onComplete?: (state: WizardState, consent?: { termsAgreed: boolean; marketingConsent: boolean; guardian?: GuardianConsent | null }, manualKm?: number | null) => void;
+  onComplete?: (state: WizardState, consent?: { termsAgreed: boolean; marketingConsent: boolean; guardian?: GuardianConsent | null }, manualKm?: number | null, changedAt?: number) => void;
   /** 결제 화면에서 "수정"으로 돌아온 손님이 적던 값. 페이지 메모리에만 있고 저장본에는 전처럼 손님 정보를 남기지 않는다. 5단계(약관 다시 동의)로 연다. */
-  returning?: { state: WizardState; manualKm: number | null } | null;
+  returning?: { state: WizardState; manualKm: number | null; changedAt: number } | null;
   language?: 'ko' | 'en' | 'ja' | 'zh';
 };
 
@@ -177,16 +178,15 @@ function clearInvalidEndDate(s: WizardState): WizardState {
 // 2026-12-23: 처음 값(2명)뿐인 저장본도 이어 갈 것이 없다 → 창을 띄우지 않는다.
 //   옛 저장본에 남은 손님 정보는 읽지 않을 뿐 아니라 기기에서도 지운다: 뺀 값으로 바로 고쳐 쓰고(저장 시각은 그대로 — 보관이 늘지 않게),
 //   이어 갈 것이 없으면 저장본째 지운다. 'charter_paused' 는 이제 안 쓰는 이름이라 남아 있으면 지운다.
-/** 지금 화면의 값 → 저장할 것. 자동 저장과, 이어서 한 뒤 그대로인지 보는 비교가 같이 쓴다. */
-function draftOf(state: WizardState, manualKm: number | null, currentStep: number, stopsRemoved: boolean) {
-  const { step, ...values } = charterDraft(clearInvalidEndDate(state), manualKm, currentStep, stopsRemoved);
-  return { step, values };
-}
+/** 손님이 값을 바꿨는지 보는 글. 이름·전화번호는 가입 프로필이 저절로 채우므로 뺀다(이름은 성·이름 칸으로 본다). */
+const contentOf = (state: WizardState, manualKm: number | null) =>
+  JSON.stringify([{ ...state, customerName: undefined, customerPhone: undefined }, manualKm]);
 
 function loadCharterSnapshot() {
   clearWizardSnapshot('charter_paused');
   const snap = loadWizardSnapshot<CharterSnapshotValues>('charter');
   if (!snap) return null;
+  if (isTripExpired(snap.ts)) { clearWizardSnapshot('charter'); return null; }
   // 손님 정보를 뺀 뒤에 본다 — 주소로 찾은 곳만 골랐던 저장본은 이어 갈 것이 남지 않는다.
   const stored = snap.values && snap.values.state;
   // 편명 칸이 있는 저장본은 2026-12-23 전 것이다(적었다 지웠으면 ''). 터미널을 손님이 골랐는지 조회가 골랐는지 몰라 다시 고르게 한다.
@@ -198,10 +198,17 @@ function loadCharterSnapshot() {
   }
   const { step, ...values } = draft;
   saveWizardSnapshot('charter', values, step, snap.ts);
-  return { step, values };
+  return { step, values, ts: snap.ts };
 }
 
-export function CharterWizard({ initialState, onComplete, returning = null, language = 'en' }: CharterWizardProps) {
+/** 기한이 지나면 위저드를 통째로 새로 연다 — 고른 것·연락처·동의·이어하기 창이 모두 처음으로 돌아간다. */
+export function CharterWizard(props: CharterWizardProps) {
+  const [visit, setVisit] = useState(0);
+  const onExpire = useCallback(() => setVisit((n) => n + 1), []);
+  return <WizardVisit key={visit} {...props} returning={visit ? null : props.returning} onExpire={onExpire} />;
+}
+
+function WizardVisit({ initialState, onComplete, returning = null, language = 'en', onExpire }: CharterWizardProps & { onExpire: () => void }) {
   // 2026-05-10 (B9-35 잔여): 마운트 시 24h 이내 미완 snapshot 있으면 modal 노출.
   // initialState (caller 가 명시 prefill) 이 있으면 snapshot 무시 — caller intent 우선.
   // 저장본은 어느 길로 열든 한 번 읽는다 — 옛 저장본의 손님 정보를 그때 지운다.
@@ -275,19 +282,16 @@ export function CharterWizard({ initialState, onComplete, returning = null, lang
   if (!started && (currentStep > 1 || hasCharterChoices(state, manualKm, startState))) setStarted(true);
 
   // Resume modal 이 떠 있는 동안은 저장하지 않는다 → 사용자가 '새로 시작' 누르기 전까지 원본 snapshot 유지.
-  //   고른 것이 그대로면 다시 저장하지 않는다 — 화면이 다시 그려질 때마다 저장하면 저장 시각이 밀려 24시간 보관이 늘어난다.
-  const draft = useMemo(() => draftOf(state, manualKm, currentStep, stopsRemoved), [state, manualKm, currentStep, stopsRemoved]);
-  // 이어서 한 뒤 아무것도 안 바꿨으면 저장본을 그대로 둔다 — 다시 저장하면 저장 시각이 새로 찍혀 보관이 24시간 더 늘어난다. 하나라도 바꾸면 그때부터 저장한다.
-  const [resumedDraft, setResumedDraft] = useState('');
-  if (resumedDraft && resumedDraft !== JSON.stringify(draft)) setResumedDraft('');
-  useWizardPersistence<CharterSnapshotValues>('charter', draft.values, draft.step, started && !resumeOpen && !resumedDraft);
-
-  // 창을 띄워 둔 사이 저장본이 만료되면(24시간) 창도 닫는다 — 창에 앞 손님의 일정이 보인다.
-  useEffect(() => {
-    if (!resumeOpen) return;
-    const t = window.setInterval(() => { if (!loadWizardSnapshot('charter')) setResumeOpen(false); }, 30_000);
-    return () => window.clearInterval(t);
-  }, [resumeOpen]);
+  const draft = useMemo(() => {
+    const { step, ...values } = charterDraft(clearInvalidEndDate(state), manualKm, currentStep, stopsRemoved);
+    return { step, values };
+  }, [state, manualKm, currentStep, stopsRemoved]);
+  // 저장 시각 = 손님이 마지막으로 값을 바꾼 때. 이어서 하기, 단계 이동, 결제 화면에서 돌아오기로는 늘어나지 않는다. 바꾼 지 24시간이 지나면 열어 둔 화면도 처음으로 돌린다.
+  const contentKey = useMemo(() => contentOf(state, manualKm), [state, manualKm]);
+  const [changed, setChanged] = useState({ key: contentKey, at: returning ? returning.changedAt : resumable ? resumable.ts : Date.now() });
+  if (changed.key !== contentKey) setChanged({ key: contentKey, at: Date.now() });
+  useWizardPersistence<CharterSnapshotValues>('charter', draft.values, draft.step, started && !resumeOpen, changed.at);
+  useTripExpiry(changed.at, onExpire);
 
   // Resume modal summary — origin → service → destination · pax 압축. snapshot 의 핵심만.
   // Not memoized: non-EN locales load after first render (useLanguage re-renders the page
@@ -313,7 +317,7 @@ export function CharterWizard({ initialState, onComplete, returning = null, lang
   function handleResumeContinue() {
     // 누른 지금의 저장본을 다시 읽는다. 창을 띄워 둔 사이 만료됐거나 다른 탭에서 지웠으면 처음부터 시작한다.
     const snap = loadCharterSnapshot();
-    if (!snap) { setResumeOpen(false); return; }
+    if (!snap) { handleResumeRestart(); return; }
     const { state: saved, manualKm: savedKm, stopsRemoved: savedStops } = snap.values;
     setState(clearInvalidEndDate(saved));
     setManualKm(savedKm);
@@ -325,11 +329,12 @@ export function CharterWizard({ initialState, onComplete, returning = null, lang
     const initialSnapStep = snap.step || 1;
     const step = Math.max(1, Math.min(5, initialSnapStep));
     setCurrentStep(step);
-    setResumedDraft(JSON.stringify(draftOf(clearInvalidEndDate(saved), savedKm, step, !!savedStops)));
+    setChanged({ key: contentOf(clearInvalidEndDate(saved), savedKm), at: snap.ts });
     setResumeOpen(false);
   }
   function handleResumeRestart() {
     clearWizardSnapshot('charter');
+    setChanged({ key: contentKey, at: Date.now() });
     setResumeOpen(false);
   }
 
@@ -442,8 +447,8 @@ export function CharterWizard({ initialState, onComplete, returning = null, lang
   //   clearWizardSnapshot + onComplete(state, consent) — canAdvance(case6)가 약관 동의 이미 보장.
   const handleProceedPayment = useCallback(() => {
     clearWizardSnapshot('charter');
-    onComplete?.(state, { termsAgreed, marketingConsent, guardian }, manualKm);
-  }, [state, termsAgreed, marketingConsent, guardian, manualKm, onComplete]);
+    onComplete?.(state, { termsAgreed, marketingConsent, guardian }, manualKm, changed.at);
+  }, [state, termsAgreed, marketingConsent, guardian, manualKm, onComplete, changed.at]);
   // sticky 바 가격 — quote.subtotalKRW 파생값 재사용(재계산 X). 결제가능 견적일 때만 노출,
   //   custom/미산출이면 null → 가격 숨김(formatPrice SSOT 포맷터, P311 표시가=청구가).
   const stickyAmountKRW = quote && !quote.needsCustomQuote && quote.subtotalKRW > 0 ? quote.subtotalKRW : null;

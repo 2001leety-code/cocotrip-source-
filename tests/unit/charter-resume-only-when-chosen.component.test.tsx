@@ -50,6 +50,7 @@ vi.mock('../../src/components/charter/Step1Origin', () => ({
 const { CharterWizard } = await import('../../src/components/charter/CharterWizard');
 const { charterDraft, hasCharterChoices } = await import('../../src/components/charter/charterSnapshotContent');
 const { INITIAL_WIZARD_STATE } = await import('../../src/components/charter/types');
+const { clearExpiredWizardSnapshots } = await import('../../src/hooks/useWizardPersistence');
 
 const KEY = 'cocotrip:wizard:charter';
 const saved = () => {
@@ -251,6 +252,55 @@ describe('차터 이어하기 창 — 고른 것이 있을 때만', () => {
       wait();
       expect(storedTs()).toBeGreaterThan(ts);
       expect(saved()?.values.state.origin).toBe('ICN');
+    });
+
+    it('열어 둔 화면도 마지막으로 바꾼 지 24시간이 지나면 처음으로 돌아가고 저장본도 지워진다', () => {
+      open();
+      fireEvent.click(screen.getByRole('button', { name: 'Pick ICN' }));
+      act(() => { vi.advanceTimersByTime(23 * 60 * MIN); });
+      expect(screen.getByText(/Origin: ICN/)).toBeTruthy();
+      expect(saved()?.values.state.origin).toBe('ICN');
+      act(() => { vi.advanceTimersByTime(61 * MIN); });
+      expect(screen.getByText('Origin: none / Guest: none')).toBeTruthy();
+      expect(localStorage.getItem(KEY)).toBeNull();
+      expect(resumeAsked()).toBe(false);
+    });
+
+    it('컴퓨터가 잠들었다 깨면, 누르는 순간 먼저 치운다', () => {
+      open();
+      fireEvent.click(screen.getByRole('button', { name: 'Pick ICN' }));
+      wait();
+      vi.setSystemTime(Date.now() + 30 * 60 * MIN);
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Next' }));
+      wait();
+      expect(screen.getByText('Origin: none / Guest: none')).toBeTruthy();
+      expect(localStorage.getItem(KEY)).toBeNull();
+    });
+
+    it('단계만 옮기면 저장 시각은 그대로다', () => {
+      const ts = almostExpired();
+      open();
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      wait();
+      expect(saved()?.step).toBe(2);
+      expect(storedTs()).toBe(ts);
+    });
+
+    it('앞선 시계로 찍힌 저장본은 나이를 알 수 없어 지운다', () => {
+      localStorage.setItem(KEY, JSON.stringify({ values: { state: { ...INITIAL_WIZARD_STATE, origin: 'ICN' }, manualKm: null }, step: 1, ts: Date.now() + 48 * 60 * MIN }));
+      open();
+      expect(resumeAsked()).toBe(false);
+      expect(localStorage.getItem(KEY)).toBeNull();
+    });
+
+    it('차터를 다시 열지 않아도 앱을 열 때 기한이 지난 저장본만 지운다', () => {
+      const put = (type: string, age: number) => localStorage.setItem(`cocotrip:wizard:${type}`, JSON.stringify({ values: {}, step: 1, ts: Date.now() - age * 60 * MIN }));
+      put('charter', 25);
+      put('planner', 2);
+      clearExpiredWizardSnapshots();
+      expect(localStorage.getItem(KEY)).toBeNull();
+      expect(localStorage.getItem('cocotrip:wizard:planner')).not.toBeNull();
     });
   });
 

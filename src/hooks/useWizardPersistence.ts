@@ -24,10 +24,11 @@
  * 3. 완료/명시 reset: clearWizardSnapshot('<type>')
  */
 import { useEffect } from 'react';
+import { TRIP_MAX_AGE_MS } from '@/lib/tripExpiry';
 
 const DEBOUNCE_MS = 500;
 const STORAGE_PREFIX = 'cocotrip:wizard:';
-const STALE_MS = 24 * 60 * 60 * 1000; // 24h
+const STALE_MS = TRIP_MAX_AGE_MS; // 24h
 
 export interface WizardSnapshot<T> {
   values: T;       // wizard state (각 wizard 마다 다름 — Record<string, unknown> 권장)
@@ -85,6 +86,11 @@ function sweepStaleWizardSnapshots(keepType: string): number {
   return removed;
 }
 
+/** 앱을 열 때 한 번: 기한이 지난 저장본을 지운다 — 그 화면을 다시 열지 않으면 아무도 지우지 않아 기기에 계속 남았다. */
+export function clearExpiredWizardSnapshots(): void {
+  sweepStaleWizardSnapshots('');
+}
+
 /**
  * setItem with quota-recovery: on QuotaExceeded, sweep stale wizard
  * snapshots once and retry. On second failure (real quota pressure
@@ -122,6 +128,7 @@ function safeWizardSetItem(type: string, payload: string): { ok: boolean; reason
  * Wizard state 변경마다 debounced localStorage 저장.
  * - 500ms 동안 추가 변경이 없으면 그제서야 write.
  * - 컴포넌트 unmount 시 pending timer cleanup (write 안 됨 — 직전 저장이 가장 최신).
+ * - changedAt = 손님이 마지막으로 값을 바꾼 때. 넘기면 그 시각으로 저장한다(안 넘기면 저장하는 때 — 플래너·투어).
  * - enabled=false 면 저장하지 않는다 (손님이 아직 아무것도 안 고른 화면 — 차터, 2026-12-23).
  */
 export function useWizardPersistence<T>(
@@ -129,12 +136,13 @@ export function useWizardPersistence<T>(
   values: T,
   step: number,
   enabled: boolean = true,
+  changedAt?: number,
 ): void {
   useEffect(() => {
     if (!enabled) return;
-    const t = window.setTimeout(() => saveWizardSnapshot(type, values, step), DEBOUNCE_MS);
+    const t = window.setTimeout(() => saveWizardSnapshot(type, values, step, changedAt), DEBOUNCE_MS);
     return () => window.clearTimeout(t);
-  }, [type, values, step, enabled]);
+  }, [type, values, step, enabled, changedAt]);
 }
 
 /**

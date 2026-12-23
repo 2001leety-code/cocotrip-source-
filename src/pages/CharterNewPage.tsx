@@ -1,6 +1,6 @@
 // CharterNewPage — 위저드 기반 신규 차터 견적/예약 플로우.
 // wizard.onComplete → 결제 패널 전환 (PayPalBookingButton 또는 WhatsApp 견적 요청)
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Sparkles, MessageCircle, Pencil } from 'lucide-react';
 import { Header } from '@/sections/Header';
@@ -38,6 +38,7 @@ import { charterUsdFromKrw, formatCharterKrwUsd } from '@/lib/charterUsd';
 import { EstimateConsentBox } from '@/components/charter/EstimateConsentBox';
 import { ESTIMATE_POLICY_VERSION, type EstimateConsentUpdate } from '@/lib/estimateConsent';
 import { saveWizardSnapshot } from '@/hooks/useWizardPersistence';
+import { useTripExpiry } from '@/lib/tripExpiry';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { originCodeLabel, resolveDestinationKeyLabel } from '@/components/charter/destinationDisplayLabels';
 import { customerThemeClass } from '@/lib/customerNight';
@@ -71,7 +72,9 @@ export default function CharterNewPage() {
   // 2026-12-23: 결제 화면에서 "수정"을 누르면 위저드가 새로 열려 적은 것이 모두 사라졌다 → 이 페이지가 열려 있는 동안만
   //   메모리에 들고 있다가 돌려준다. 연락처·주소가 들어 있어 기기 저장소에는 쓰지 않는다.
   const [manualKm, setManualKm] = useState<number | null>(null);
-  const [returning, setReturning] = useState<{ state: WizardState; manualKm: number | null } | null>(null);
+  const [returning, setReturning] = useState<{ state: WizardState; manualKm: number | null; changedAt: number } | null>(null);
+  // 손님이 마지막으로 값을 바꾼 때 — 위저드에서 결제 화면으로, 다시 위저드로 이어 간다.
+  const [changedAt, setChangedAt] = useState(0);
   // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자) — 위저드 Step 5 의 약관 동의 결과.
   //   WizardState(스냅샷)에 안 넣고 별도 보관(매 결제마다 재동의). 결제 패널 → PayPalBookingButton 전달.
   const [consent, setConsent] = useState<{ termsAgreed: boolean; marketingConsent: boolean; guardian?: GuardianConsent | null }>({ termsAgreed: false, marketingConsent: false });
@@ -81,6 +84,12 @@ export default function CharterNewPage() {
     description: t.pageMeta?.charterNew?.description ?? 'Private chauffeur for airport transfer, day tours, and multi-day intercity. 6-step instant quote.',
     ogImage: '/share-seoul-palace.jpg',
   });
+
+  // 결제 화면을 열어 둔 채 24시간이 지나면 여정·연락처를 치우고 위저드 첫 화면으로 돌아간다.
+  const onExpire = useCallback(() => {
+    setCompletedState(null); setReturning(null); setManualKm(null);
+    setConsent({ termsAgreed: false, marketingConsent: false });
+  }, []);
 
   const i18n = getWizardI18n(language);
 
@@ -152,9 +161,10 @@ export default function CharterNewPage() {
             <CharterWizard
               initialState={initial}
               returning={returning}
-              onComplete={(state, c, km) => {
+              onComplete={(state, c, km, at) => {
                 setCompletedState(state);
                 setManualKm(km || null);
+                setChangedAt(at || Date.now());
                 setConsent(c ?? { termsAgreed: false, marketingConsent: false });
               }}
               language={(['ko','en','ja','zh'].includes(language) ? language : 'en') as 'ko' | 'en' | 'ja' | 'zh'}
@@ -168,8 +178,10 @@ export default function CharterNewPage() {
               userEmail={user?.email ?? ''}
               language={language as 'ko' | 'en' | 'ja' | 'zh'}
               paypalRetryLabel={t.planner.paypalRetry}
-              onBack={() => { setReturning({ state: completedState, manualKm }); setCompletedState(null); setConsent({ termsAgreed: false, marketingConsent: false }); }}
-              onPatchState={(patch) => setCompletedState((prev) => (prev ? { ...prev, ...patch } : prev))}
+              onBack={() => { setReturning({ state: completedState, manualKm, changedAt }); setCompletedState(null); setConsent({ termsAgreed: false, marketingConsent: false }); }}
+              onPatchState={(patch) => { setChangedAt(Date.now()); setCompletedState((prev) => (prev ? { ...prev, ...patch } : prev)); }}
+              changedAt={changedAt}
+              onExpire={onExpire}
             />
           </Suspense>
         )}
@@ -193,7 +205,7 @@ export default function CharterNewPage() {
 
 // ─────────────────────────────────────────────────────────
 function PaymentPanel({
-  state, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState,
+  state, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState, changedAt, onExpire,
 }: {
   state: WizardState;
   /** 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자) — 위저드 Step 5 의 약관 동의 결과 (PayPalBookingButton 으로 전달). */
@@ -204,8 +216,11 @@ function PaymentPanel({
   paypalRetryLabel: string;
   onBack: () => void;
   onPatchState: (patch: Partial<WizardState>) => void;
+  changedAt: number;
+  onExpire: () => void;
 }) {
   const i18n = getWizardI18n(language);
+  useTripExpiry(changedAt, onExpire, 30 * 60_000); // 결제 중일 수 있어, 마지막으로 누른 지 30분이 지났을 때만 치운다
   // FEATURE_CHARTER_WAYPOINTS: 경유지 경로 km + 결제 body 좌표. 무경유/플래그OFF = null(무영향).
   //   resolveProductType/useQuoteCalculator 에 routeKm 주입 → 표시가==청구가. routeCoords 는 결제 body 로.
   const { routeKm, routeCoords } = useCharterRouteKm(state);
@@ -500,7 +515,7 @@ function PaymentPanel({
               if (next) setEstimateConsentUpdate(next);
               else {
                 const { step, ...values } = charterDraft(state, null, 5);
-                saveWizardSnapshot('charter', values, step);
+                saveWizardSnapshot('charter', values, step, changedAt);
                 // ?service= 같은 미리 채움 주소면 새로 고침 뒤 이어서 하기 창 대신 미리 채움이 저장분을 덮는다 → 주소를 비운다.
                 window.history.replaceState(null, '', window.location.pathname);
               }

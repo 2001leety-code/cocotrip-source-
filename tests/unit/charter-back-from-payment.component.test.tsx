@@ -44,10 +44,12 @@ const TYPED: WizardState = {
   flightArrivalTime: '09:15', airport: { terminal: 'T1', flightNumber: 'ZZ001', luggage: { large: 2 } },
 };
 
+const CHANGED_AT = Date.now() - 23 * 60 * 60 * 1000;
 /** CharterNewPage 의 배선과 같은 꼴: 결제 화면 ↔ 위저드. 배선 자체는 아래 원문 시험이 잠근다. */
 function Page({ start }: { start: WizardState }) {
-  const [paid, setPaid] = useState<{ state: WizardState; manualKm: number | null } | null>({ state: start, manualKm: 120 });
-  const [returning, setReturning] = useState<{ state: WizardState; manualKm: number | null } | null>(null);
+  type Paid = { state: WizardState; manualKm: number | null; changedAt: number };
+  const [paid, setPaid] = useState<Paid | null>({ state: start, manualKm: 120, changedAt: CHANGED_AT });
+  const [returning, setReturning] = useState<Paid | null>(null);
   return paid
     ? (
       <div>
@@ -55,7 +57,7 @@ function Page({ start }: { start: WizardState }) {
         <button type="button" onClick={() => { setReturning(paid); setPaid(null); }}>Edit</button>
       </div>
     )
-    : <CharterWizard initialState={{ origin: 'GMP' }} returning={returning} onComplete={(state, _c, km) => setPaid({ state, manualKm: km || null })} />;
+    : <CharterWizard initialState={{ origin: 'GMP' }} returning={returning} onComplete={(state, _c, km, at) => setPaid({ state, manualKm: km || null, changedAt: at || 0 })} />;
 }
 const value = (placeholder: string | RegExp) => (screen.getByPlaceholderText(placeholder) as HTMLInputElement).value;
 
@@ -96,7 +98,7 @@ describe('결제 화면에서 "수정"', () => {
     await screen.findByText('Step 6 quote');
     fireEvent.click(screen.getByRole('button', { name: 'Proceed to Pay' }));
 
-    expect(JSON.parse(screen.getByTestId('payment').textContent!)).toMatchObject({ state: TYPED, manualKm: 120 });
+    expect(JSON.parse(screen.getByTestId('payment').textContent!)).toMatchObject({ state: TYPED, manualKm: 120, changedAt: CHANGED_AT }); // 아무것도 안 바꿨으면 24시간도 그대로 센다
   });
 
   it('돌아온 뒤 저장본에는 손님 정보가 없다', async () => {
@@ -107,13 +109,15 @@ describe('결제 화면에서 "수정"', () => {
 
     const stored = localStorage.getItem('cocotrip:wizard:charter') || '';
     expect(stored).toContain('"origin":"ICN"');
+    expect((JSON.parse(stored) as { ts: number }).ts).toBe(CHANGED_AT);
     expect(Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!)).join()).not.toMatch(/fixture|guest@|1012345678|ZZ001|09:15|35\.1/i);
   });
 
   it('페이지 배선: "수정"은 적은 값을 위저드에 돌려준다', () => {
     const page = readFileSync('src/pages/CharterNewPage.tsx', 'utf8');
-    expect(page).toMatch(/returning=\{returning\}\s*onComplete=\{\(state, c, km\) => \{\s*setCompletedState\(state\);\s*setManualKm\(km \|\| null\);/);
-    expect(page).toMatch(/onBack=\{\(\) => \{ setReturning\(\{ state: completedState, manualKm \}\); setCompletedState\(null\);/);
+    expect(page).toMatch(/returning=\{returning\}\s*onComplete=\{\(state, c, km, at\) => \{\s*setCompletedState\(state\);\s*setManualKm\(km \|\| null\);\s*setChangedAt\(at \|\| Date\.now\(\)\);/);
+    expect(page).toMatch(/useTripExpiry\(changedAt, onExpire, 30 \* 60_000\)/);
+    expect(page).toMatch(/onBack=\{\(\) => \{ setReturning\(\{ state: completedState, manualKm, changedAt \}\); setCompletedState\(null\);/);
   });
 });
 
