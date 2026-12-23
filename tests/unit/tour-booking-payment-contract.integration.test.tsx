@@ -6,7 +6,6 @@ import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { isClosedDay } from '../../api/_shared/closed-days.js';
-import { kstDatePlusDays } from '../../api/_shared/calendar-date.js';
 
 const { firestore, authUser, serverState, couponFixture } = vi.hoisted(() => ({
   serverState: {
@@ -43,6 +42,8 @@ const { firestore, authUser, serverState, couponFixture } = vi.hoisted(() => ({
   authUser: { current: { uid: 'synthetic-tour-guest', email: 'guest@example.test', getIdToken: async () => 'synthetic-token' } },
 }));
 
+// 이 시험은 DMZ 를 파는 상태를 본다(2026-12-23 새 예약 멈춤과 따로).
+vi.mock('../../api/_shared/sales-pause.js', async (original) => ({ ...(await original() as object), isSalesPaused: () => false }));
 vi.mock('firebase/auth', () => ({
   onAuthStateChanged: (_auth: unknown, callback: (u: unknown) => void) => {
     queueMicrotask(() => callback(authUser.current));
@@ -455,9 +456,11 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
   it('matches server snapshots and PayPal amounts for every mapped catalog SKU at pax 1/2/4', async () => {
     const paxValues = [1, 2, 4];
     let mappedCases = 0;
-    // DMZ 는 월요일·공휴일과 공휴일표 밖의 해를 열지 않는다(closed-days.js) — 한 주 뒤부터 모든 투어가 여는 첫 날.
-    let openDate = kstDatePlusDays(Date.now(), 7);
-    while (isClosedDay('charter_dmz', openDate)) openDate = kstDatePlusDays(new Date(`${openDate}T00:00:00Z`).getTime(), 1);
+    // DMZ 는 월요일·공휴일과 공휴일표 밖의 해를 열지 않는다(closed-days.js). 이 파일의 시계는 2030년이라
+    // 이 시험만 공휴일표 안의 화요일로 옮긴다.
+    vi.setSystemTime(new Date('2027-01-05T00:00:00+09:00'));
+    const openDate = '2027-01-12';
+    expect(isClosedDay('charter_dmz', openDate)).toBe(false);
     for (const item of TOURS) {
       const productType = getTourProductType(item.id);
       const priceUnit = item.priceUnit || 'group';

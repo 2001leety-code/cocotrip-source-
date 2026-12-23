@@ -28,6 +28,7 @@ import { cleanContactEmail } from '../../../api/_shared/booking-contact.js';
 import { resolveProductType } from './resolveProductType';
 import { isPastCutoff } from '@/lib/bookingCutoff';
 import { isClosedDay } from '../../../api/_shared/closed-days.js';
+import { PAUSED_NOTE, isSalesPaused } from '../../../api/_shared/sales-pause.js';
 import {
   loadWizardSnapshot,
   saveWizardSnapshot,
@@ -355,6 +356,8 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   // Bus 는 InquiryForm 진행 — wizard 내 결제 X. (staria/staria_9/sprinter 는 결제/견적 경로.)
   const isInquiryVehicle = state.vehicle === 'bus';
 
+  const salesPaused = isSalesPaused(resolveProductType(state).productType);
+
   const canAdvance = useCallback(() => {
     switch (currentStep) {
       case 1: {
@@ -367,13 +370,16 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
       case 2: return !!state.service;
       case 3: {
         // destinationKey (권역 카드) 또는 confirmed 좌표 — 자유 텍스트만 있는 경우는 차단 (자유 입력 폐기).
+        // 새 예약을 멈춘 상품은 날짜·연락처를 적기 전에 여기서 멈춘다.
+        if (salesPaused) return false;
         if (state.destinationKey) return true;
         return typeof state.destLat === 'number' && typeof state.destLng === 'number';
       }
-      case 4: return !!state.paxCount && state.paxCount >= 1 && !!state.vehicle;
+      case 4: return !salesPaused && !!state.paxCount && state.paxCount >= 1 && !!state.vehicle;
       case 5: {
         if (!state.startDate) return false;
         // 핵심 코스가 쉬는 날(DMZ 월요일·평일 공휴일)은 서버도 거절한다 — 여기서 먼저 막는다.
+        if (salesPaused) return false;
         if (isClosedDay(resolveProductType(state).productType, state.startDate)) return false;
         // PR-W4 (이슈 35): 픽업 시각은 Step 3 select 입력. INITIAL_WIZARD_STATE 가 09:00 기본값.
         if (!state.pickupTime && !state.startTime) return false;
@@ -409,6 +415,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
         //   resume 로 Step6 직행 시 약관 미검증 결제 가능(termsAgreed 비저장→false 인데 case6 통과).
         //   case5 와 동일 약관 게이트를 결제 진입 case6 에도 적용 (이 줄 보존 — CRITICAL-2).
         if (!termsAgreed) return false;
+        if (salesPaused) return false;
         if (isClosedDay(resolveProductType(state).productType, state.startDate)) return false;
         if (!quote) return false;
         if (quote.needsCustomQuote) return true;
@@ -416,7 +423,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
       }
       default: return false;
     }
-  }, [currentStep, state, quote, isInquiryVehicle, termsAgreed]);
+  }, [currentStep, state, quote, isInquiryVehicle, termsAgreed, salesPaused]);
 
   // 2026-12-08: a reader-driven step change brings the new step's top back on screen
   //   (phones tap the fixed Next after scrolling down to the cards). Resume never sets
@@ -522,10 +529,10 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
                 <Sparkles className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                 {i18n.stepOf} {currentStep} / {STEP_LABELS.length}
               </div>
-              <div className="charter-funnel-trust-chips hidden items-center gap-3 text-[11px] font-semibold text-white/70 sm:flex">
+              {!salesPaused && <div className="charter-funnel-trust-chips hidden items-center gap-3 text-[11px] font-semibold text-white/70 sm:flex">
                 {!isInquiryVehicle && <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5 text-[#00D28C]" /> PayPal</span>}
                 <span className="inline-flex items-center gap-1.5"><Clock3 className="h-3.5 w-3.5 text-[#C4956A]" /> {cutoffChipLabel}</span>
-              </div>
+              </div>}
             </div>
 
             {/* 가이드 p.6 점+체크 스테퍼 — 위자드와 동일 공용 CocoStepper (완료 스텝만 클릭 이동, 기존 게이트 동일) */}
@@ -563,6 +570,12 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
               )}
             </div>
 
+            {/* 새 예약을 멈춘 상품 — 5단계는 Step5DateOptions 가 같은 말을 한다. */}
+            {salesPaused && currentStep !== 5 && (
+              <p data-testid="charter-paused-note" role="alert" className="mb-3 rounded-xl border border-[#FCA5A5]/40 bg-white/[0.04] px-3 py-2.5 text-[13px] leading-relaxed text-white">
+                {PAUSED_NOTE[language]}
+              </p>
+            )}
             {currentStep === 1 && <Step1Origin      state={state} patch={patch} language={language} />}
             {currentStep === 2 && <Step2Service     state={state} patch={patch} language={language} />}
             {currentStep === 3 && <Step3Destination state={state} patch={patch} language={language} stopsRemoved={stopsRemoved} />}
@@ -724,7 +737,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            {!salesPaused && <div className="grid grid-cols-2 gap-3">
               <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4 charter-funnel-summary-note-card">
                 <Clock3 className="h-4 w-4 text-[#C4956A]" />
                 <p className="mt-2 text-xs font-bold text-white charter-funnel-summary-note-value">{cutoffHours}h</p>
@@ -737,7 +750,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
                   <p className="text-[11px] text-white/70 charter-funnel-summary-note-caption">{language === 'ko' ? '보안 결제' : language === 'ja' ? '安全な決済' : language === 'zh' ? '安全支付' : 'secure checkout'}</p>
                 </div>
               )}
-            </div>
+            </div>}
           </div>
         </aside>
       </div>

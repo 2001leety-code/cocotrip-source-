@@ -5,13 +5,14 @@ import React, { Suspense } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { PAUSED_NOTE } from '../../api/_shared/sales-pause.js';
 import { INITIAL_WIZARD_STATE } from '../../src/components/charter/types';
 import type { WizardState } from '../../src/components/charter/types';
 
 vi.mock('@/hooks/useQuoteCalculator', () => ({
   useQuoteCalculator: () => ({ quote: null, loading: false, geocodingFailed: false, distanceSource: null }),
 }));
-vi.mock('@/lib/charterRouteKm', () => ({ useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }) }));
+vi.mock('@/lib/charterRouteKm', () => ({ useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }), charterWaypointsEnabled: () => false }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
 vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => ({ profile: null }) }));
 vi.mock('@/hooks/useProfileContactSync', () => ({ useProfileContactSync: vi.fn() }));
@@ -127,5 +128,25 @@ describe('차터 5단계 — 이메일과 만나는 곳', () => {
     await screen.findByPlaceholderText('you@email.com');
     expect(emailInput().value).toBe('guest@example.test');
     expect(meetingInput().value).toBe('Fixture Hotel');
+  });
+});
+
+describe('새 예약을 멈춘 상품(DMZ, 2026-12-23)', () => {
+  const resume = async (destinationKey: string, step: number) => {
+    const state: WizardState = { ...INITIAL_WIZARD_STATE, origin: 'SEL_METRO', service: 'day_tour', destinationKey, startDate: '2099-09-01' };
+    localStorage.setItem('cocotrip:wizard:charter', JSON.stringify({ values: { state, manualKm: null }, step, ts: Date.now() }));
+    render(<MemoryRouter><Suspense fallback={null}><CharterWizard /></Suspense></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue saved charter' }));
+    await screen.findByRole('button', { name: 'Next' });
+  };
+  it.each([3, 4])('%s단계에서 연락처를 적기 전에 멈췄다고 말하고 Next 를 끈다', async (step) => {
+    await resume('dmz', step);
+    expect(await screen.findByTestId('charter-paused-note')).toHaveTextContent(PAUSED_NOTE.en);
+    expect(next()).toBeDisabled();
+  });
+  it('다른 목적지는 그대로 넘어간다', async () => {
+    await resume('seoul-city', 4);
+    expect(screen.queryByTestId('charter-paused-note')).toBeNull();
+    expect(next()).toBeEnabled();
   });
 });

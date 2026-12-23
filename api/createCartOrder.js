@@ -15,6 +15,7 @@ import { featureEnabled } from './_shared/feature-flag.js';
 import { getRuntimeFlags } from './_shared/runtime-flags.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { isClosedDay } from './_shared/closed-days.js';
+import { isSalesPaused } from './_shared/sales-pause.js';
 import { computeCartTotalKrw, resolveLineItemKrw } from './_shared/resolve-line-item.js';
 import { acquireSlotLock, releaseSlotLock, readSlotFields, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
@@ -113,6 +114,12 @@ export default async function handler(req, res) {
           : `결제 불가 상품: ${computed.productType || '(unknown)'}`;
       res.writeHead(400, JSON_CORS);
       return res.end(JSON.stringify(_err(msg, computed.code)));
+    }
+    // 새 예약을 잠시 멈춘 상품 — 단건과 같은 스위치.
+    const pausedIndex = computed.lines.findIndex((l) => isSalesPaused(l.productType));
+    if (pausedIndex >= 0) {
+      res.writeHead(410, JSON_CORS);
+      return res.end(JSON.stringify({ ..._err('We are not taking new bookings for this tour right now.', 'DATE_UNAVAILABLE'), itemIndex: pausedIndex }));
     }
     // 핵심 코스가 쉬는 날은 팔지 않는다 — 단건(createPaypalOrder)과 같은 표.
     const closedIndex = computed.lines.findIndex((l) => isClosedDay(l.productType, l.booking.dateStart) || isClosedDay(l.productType, l.booking.bookingDate));
