@@ -83,7 +83,7 @@ describe('transferConfirmedSlot — success (4 writes, merge-preserving)', () =>
     const db = createFakeFirestore(seed());
     const r = await run(db);
     // to: confirmed 1 + active pending 1 + pax 2 = 4 of 8
-    expect(r).toEqual({ ok: true, capacity: 8, remaining: 4, priceModifierKrw: 0 });
+    expect(r).toEqual({ ok: true, started: {}, capacity: 8, remaining: 4, priceModifierKrw: 0 });
 
     const from = db.__get(P.from)!;
     expect(from.slot_bookings).toEqual({ [SLOT]: 3, s14: 3 });
@@ -250,7 +250,11 @@ describe('capacity helpers', () => {
       'paypal_order_snapshots/B': { slotBooking: null },
       'paypal_order_snapshots/C': { slotBooking: { tourId: TOUR } },
       'paypal_order_snapshots/D': { slotBooking: { tourId: TOUR, tourSlotId: SLOT, bookingDate: FROM, slotCapacity: 8, passengers: 2 } },
+      'paypal_order_snapshots/E': { slotBooking: { tourId: TOUR, tourSlotId: SLOT, bookingDate: FROM, slotCapacity: 8, passengers: 2 } },
+      [`tour_availability/${TOUR}/dates/${FROM}`]: { slot_bookings: { [SLOT]: 2 }, slot_confirmed: { [SLOT]: { D: { count: 2 } } } },
     });
+    // 주문에는 좌석이 있지만 그날 확정된 자리가 없다 → 날짜 단추도, 이동도 없다
+    await expect(fetchOrderSlotBindingState({ adminDb: db, orderId: 'E' })).resolves.toEqual({ kind: 'partial' });
     await expect(fetchOrderSlotBindingState({ adminDb: db, orderId: 'MISSING' })).resolves.toEqual({ kind: 'none' });
     await expect(fetchOrderSlotBindingState({ adminDb: db, orderId: 'A' })).resolves.toEqual({ kind: 'none' });
     await expect(fetchOrderSlotBindingState({ adminDb: db, orderId: 'B' })).resolves.toEqual({ kind: 'none' });
