@@ -23,7 +23,10 @@ function withoutGuestDetails(state: WizardState): WizardState {
   const kept = Object.fromEntries(Object.entries(state).filter(([k]) => !GUEST_DETAILS.has(k))) as unknown as WizardState;
   if (!kept.airport) return kept;
   const { terminal, terminalLookedUp, luggage } = kept.airport;
-  return { ...kept, airport: { terminal: terminalLookedUp ? undefined : terminal, luggage } };
+  const airport = { terminal: terminalLookedUp ? undefined : terminal, luggage };
+  if (!isBlank(airport)) return { ...kept, airport };
+  delete kept.airport; // 편명만 적은 것은 여정을 바꾼 것이 아니다 — 빈 칸을 남기면 저장본이 달라 보인다
+  return kept;
 }
 
 /** 저장본의 values. stopsRemoved = 경유지를 뺐는데 손님이 아직 3단계에서 다시 보지 않았다 → 다시 넣으라고 알린다. */

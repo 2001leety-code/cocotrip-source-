@@ -143,14 +143,15 @@ describe('결제 화면에서 "수정"', () => {
   // Astra 1b585f8d: 오래된 탭이 단계만 옮겨도, 다른 탭에서 나중에 고른 일정을 덮어쓰고 지웠다.
   //   38127879: 전화번호 칸을 누르기만 해도 그랬다. 여정을 바꿨을 때만 이 탭의 것이 남는다.
   const phoneBox = () => document.querySelector<HTMLInputElement>('input[inputmode="tel"]')!;
-  it.each<[string, () => void, string]>([
+  it.each<[string, () => void, string, Partial<WizardState>?]>([
     ['단계를 옮겨도', () => { fireEvent.click(screen.getByRole('button', { name: 'Back' })); }, 'GMP'],
     ['전화번호 칸을 누르기만 해도', () => { fireEvent.click(phoneBox()); }, 'GMP'],
     ['전화번호를 고쳐도', () => { fireEvent.change(phoneBox(), { target: { value: '1099998888' } }); }, 'GMP'],
     ['이미 고른 터미널을 다시 눌러도', () => { fireEvent.click(screen.getByRole('button', { name: 'T1' })); }, 'GMP'],
+    ['터미널을 고르기 전에 편명만 적어도', () => { fireEvent.change(screen.getByPlaceholderText(/KE5760|OZ521/), { target: { value: 'ZZ002' } }); }, 'GMP', { airport: undefined }],
     ['(여정을 바꾸면 이 탭의 것으로 바뀐다) 터미널을 바꾸면', () => { fireEvent.click(screen.getByRole('button', { name: 'T2' })); }, 'ICN'],
-  ])('다른 탭에서 나중에 고른 저장본: 이 탭에서 %s', async (_name, act1, origin) => {
-    render(<MemoryRouter><Suspense fallback={null}><Page start={TYPED} /></Suspense></MemoryRouter>);
+  ])('다른 탭에서 나중에 고른 저장본: 이 탭에서 %s', async (_name, act1, origin, start) => {
+    render(<MemoryRouter><Suspense fallback={null}><Page start={{ ...TYPED, ...start }} /></Suspense></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     await screen.findByPlaceholderText('you@email.com');
     const pause = () => act(() => new Promise((resolve) => { setTimeout(resolve, 800); }));

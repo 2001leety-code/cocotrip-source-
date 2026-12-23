@@ -227,13 +227,19 @@ function PaymentPanel({
   // 결제 단추(동의 칸·쿠폰·QR 포함)를 손대면 그때부터 다시 24시간 — 결제하는 도중에 화면이 치워지지 않는다. PayPal 단추는 다른 사이트의 틀(iframe)이라
   //   누름이 여기까지 오지 않는다 → 초점이 그 틀로 넘어간 것으로 안다.
   const panelRef = useRef<HTMLDivElement>(null);
+  const readOnlyClick = useRef<Event | null>(null); // 읽기만 하는 창(취소 규정)을 누른 것
   useEffect(() => {
-    const onBlur = () => {
+    const inFrame = () => {
       const el = document.activeElement;
-      if (el && el.tagName === 'IFRAME' && panelRef.current?.contains(el)) onTouch();
+      return !!el && el.tagName === 'IFRAME' && !!panelRef.current?.contains(el);
+    };
+    let later: number | undefined;
+    const onBlur = () => {
+      if (inFrame()) onTouch();
+      else later = window.setTimeout(() => { if (inFrame()) onTouch(); }, 0); // 초점이 한 박자 늦게 바뀌는 브라우저(Firefox)
     };
     window.addEventListener('blur', onBlur);
-    return () => window.removeEventListener('blur', onBlur);
+    return () => { window.removeEventListener('blur', onBlur); window.clearTimeout(later); };
   }, [onTouch]);
   // FEATURE_CHARTER_WAYPOINTS: 경유지 경로 km + 결제 body 좌표. 무경유/플래그OFF = null(무영향).
   //   resolveProductType/useQuoteCalculator 에 routeKm 주입 → 표시가==청구가. routeCoords 는 결제 body 로.
@@ -387,7 +393,7 @@ function PaymentPanel({
 
   return (
     <div ref={panelRef} className="charter-funnel-payment max-w-xl mx-auto py-4"
-      onChangeCapture={onTouch} onClick={(e) => { if (isTripButton(e.target)) onTouch(); }}>
+      onChangeCapture={onTouch} onClick={(e) => { if (isTripButton(e.target) && e.nativeEvent !== readOnlyClick.current) onTouch(); }}>
       <button onClick={onBack} className="charter-funnel-edit-back inline-flex items-center gap-1.5 text-xs text-white/50 hover:text-white mb-4">
         <Pencil className="w-3 h-3" /> {i18n.edit}
       </button>
@@ -582,7 +588,7 @@ function PaymentPanel({
       {/* 고단가 차터 결제 직전 환불정책 노출 — 투어상세와 동일 RefundPolicyModal 재사용(신뢰).
           "취소하면 어떻게 되지?" 확인 욕구 해소 = 결제 중단 방지. */}
       {(resolved.payable || isEstimateOnly) && (
-        <div className="mt-2 text-center" onClick={(e) => e.stopPropagation() /* 읽기만 하는 창 — 보관이 늘지 않게 */}>
+        <div className="mt-2 text-center" onClick={(e) => { readOnlyClick.current = e.nativeEvent; }}>
           <RefundPolicyModal
             language={language}
             trigger={
