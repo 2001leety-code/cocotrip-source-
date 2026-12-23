@@ -25,6 +25,7 @@ import { getWizardI18n, paxWithUnit } from './wizard-i18n';
 import { useCutoffClock } from './useCutoffClock';
 import { charterAddonLabel } from '@/lib/charterExtras';
 import { calcVehicleCount } from '@/lib/luggageVehicle';
+import { sameFlight } from '@/lib/sameFlight';
 import { BookingInfoForm, type BookingFormData } from '@/components/booking/BookingInfoForm';
 import type { GuardianConsent } from '@/lib/guardianConsent';
 import { resolveProductType } from './resolveProductType';
@@ -260,7 +261,8 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
       const flightInputChanged = previous
         ? d.flightNo !== previous.flightNo
         : d.flightNo !== (airport.flightNumber || '');
-      const flightChanged = flightInputChanged && d.flightNo !== (airport.flightNumber || '');
+      // 2026-12-23: 띄어쓰기만 고친 것(KE 085 → KE085)은 같은 비행기 — 조회한 도착정보를 지우지 않는다.
+      const flightChanged = flightInputChanged && !sameFlight(d.flightNo, airport.flightNumber);
       // 2026-12-15: 수량은 Counter 를 실제로 바꾼 emit 에서만 쓴다. 첫 emit 은 저장값(=initialLuggage seed)의
       //   복원이라 무해 — 레거시 부분 데이터({ large: 5 })도 그대로 둔다. 마지막 캐리어를 0 으로 내리면
       //   luggage 를 지워 차량 안내·결제 요약이 같은 0 을 본다(예전엔 0 이 무시돼 옛 수량이 남았다).

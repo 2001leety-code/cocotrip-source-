@@ -9,7 +9,7 @@ import type { WizardState } from './types';
 
 /**
  * 손님이 누구이고 어디에 묵는지 — 저장하지 않는다. 저장본은 이 브라우저에 하루 남아, 같은 기기를 쓰는 다음 손님에게 보인다.
- *   돌아온 손님은 고른 여정은 이어 가고 5단계 연락처만 다시 적는다. 가입 프로필이 저절로 채우는 이름·전화번호도 여기 있어
+ *   돌아온 손님은 고른 여정은 이어 가고 5단계 연락처와 주소로 찾은 곳(charterDraft)만 다시 적는다. 가입 프로필이 저절로 채우는 이름·전화번호도 여기 있어
  *   이것만으로는 고른 것이 아니다. 5단계에 손님이 적는 칸을 늘리면 여기에도 넣는다.
  */
 const GUEST_DETAILS: ReadonlySet<string> = new Set([
@@ -17,12 +17,37 @@ const GUEST_DETAILS: ReadonlySet<string> = new Set([
   'meetingPlace', 'lodgingCustom', 'notes',
 ]);
 
-/** 저장본에서 손님 정보를 뺀다. 공항은 터미널·짐만 남긴다(편명과 그 조회 결과는 손님 것). 옛 저장본을 읽을 때도 쓴다. */
-export function withoutGuestDetails(state: WizardState): WizardState {
+/** 저장본에서 손님 정보를 뺀다. 공항은 터미널·짐만 남긴다(편명과 그 조회 결과는 손님 것). */
+function withoutGuestDetails(state: WizardState): WizardState {
   const kept = Object.fromEntries(Object.entries(state).filter(([k]) => !GUEST_DETAILS.has(k))) as unknown as WizardState;
   if (!kept.airport) return kept;
   const { terminal, luggage } = kept.airport;
   return { ...kept, airport: { terminal, luggage } };
+}
+
+/**
+ * 저장본에 남길 것. 옛 저장본을 읽을 때도 쓴다.
+ *   손님이 주소로 찾은 출발·도착지와 경유지는 집·호텔 주소라 손님 정보다 → 이름·주소·좌표를 함께 뺀다. 공항·권역 카드로 고른 곳은 남긴다.
+ *   뺀 곳은 다시 골라야 하므로 이어 갈 단계를 그 앞으로 당긴다(출발지 1, 도착지·경유지 3). 당기지 않으면 출발지 없이,
+ *   또는 경유지가 빠진 값으로 결제까지 간다. 손으로 넣은 거리도 그 두 곳 사이의 거리라 같이 버린다.
+ */
+export function charterDraft(state: WizardState, manualKm: number | null, step: number): { state: WizardState; manualKm: number | null; step: number } {
+  const kept = withoutGuestDetails(state);
+  const typedOrigin = kept.origin === 'CUSTOM' || !!kept.originCustom || !!kept.originName || typeof kept.originLat === 'number';
+  const typedDest = !!kept.destinationCustom || !!kept.destName || typeof kept.destLat === 'number';
+  const typedStops = !!kept.waypoints && kept.waypoints.length > 0;
+  if (typedOrigin) {
+    for (const k of ['origin', 'originCustom', 'originLat', 'originLng', 'originAddress', 'originName', 'originCategory'] as const) delete kept[k];
+  }
+  if (typedDest) {
+    for (const k of ['destinationKey', 'destinationCustom', 'destinationCustomMatched', 'destLat', 'destLng', 'destAddress', 'destName', 'destCategory'] as const) delete kept[k];
+  }
+  delete kept.waypoints;
+  return {
+    state: kept,
+    manualKm: typedOrigin || typedDest ? null : manualKm,
+    step: typedOrigin ? 1 : typedDest || typedStops ? Math.min(step, 3) : step,
+  };
 }
 
 /** 고르지 않은 것과 같은 값 — 비움·꺼짐·0, 그리고 그런 값만 든 객체/배열 ({ night: false }). */
