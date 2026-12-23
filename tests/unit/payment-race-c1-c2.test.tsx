@@ -113,19 +113,6 @@ describe('C-2 — checkout inputs change while the PayPal buttons are open', () 
     expect(await screen.findByText('Book now')).toBeInTheDocument();
   });
 
-  it('tells the page when the guest opens or approves the PayPal window, which the page cannot see', async () => {
-    route({ '/api/createPaypalOrder': () => created('ORD-1'), '/api/capturePaypalOrder': () => final('ORD-1') });
-    const onPayerAction = vi.fn();
-    render(shuttle('oneway', { onPayerAction }));
-    fireEvent.click(screen.getByText('Book now'));
-    await waitFor(() => expect(buttons).toHaveLength(1));
-    expect(onPayerAction).not.toHaveBeenCalled();
-    buttons[0].createOrder();
-    expect(onPayerAction).toHaveBeenCalledTimes(1);
-    await act(async () => { await buttons[0].onApprove({ orderID: 'ORD-1' }); });
-    expect(onPayerAction).toHaveBeenCalledTimes(2);
-  });
-
   it('a re-render with equal values in new objects keeps the open order (no false reset)', async () => {
     route({ '/api/createPaypalOrder': () => created('ORD-1') });
     const view = render(shuttle('oneway', { airport: { terminal: 'T1' } }));

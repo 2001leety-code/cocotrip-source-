@@ -4,6 +4,7 @@
 import { lazy, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { isOldConcertLink } from './charterQueryPrefill';
 import { charterDraft, hasCharterChoices, hasGuestDetails, type CharterSnapshotValues } from './charterSnapshotContent';
+import { AwayCover } from './AwayCover';
 import { ChevronLeft, ChevronRight, Clock3, CreditCard, Loader2, MapPin, ShieldCheck, Sparkles } from 'lucide-react';
 import { CocoStepper } from '@/components/coco/CocoUI';
 import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
@@ -12,8 +13,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useProfileContactSync } from '@/hooks/useProfileContactSync';
 import { useAuth } from '@/hooks/useAuth';
-import { signOut } from 'firebase/auth'; // 이름으로만 가져온다 — import() 로 통째로 부르면 안 쓰는 로그인 코드까지 첫 화면에 실린다(용량 검사)
-import { auth, signInWithGoogle } from '@/lib/firebase-auth';
+import { signInWithGoogle } from '@/lib/firebase-auth';
 import { mergeProfileDefaults, normalizeProfilePhone } from '@/lib/profilePrefill';
 import { useCharterFunnelTracking } from './useCharterFunnelTracking';
 import { originCodeLabel, resolveDestinationKeyLabel } from './destinationDisplayLabels';
@@ -37,8 +37,8 @@ import {
   clearOwnSnapshot,
   ownSnapshot,
 } from '@/hooks/useWizardPersistence';
-import type { OwnSnapshot, WizardSnapshot } from '@/hooks/useWizardPersistence';
-import { isTripButton, useTripExpiry, useTripIdle } from '@/lib/tripExpiry';
+import type { WizardSnapshot } from '@/hooks/useWizardPersistence';
+import { isTripButton, useTripExpiry } from '@/lib/tripExpiry';
 import { ResumeWizardModal } from '@/components/ResumeWizardModal';
 import { VEHICLE_TYPES } from '@/data/charterPricing';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
@@ -66,8 +66,6 @@ type CharterWizardProps = {
   returning?: WizardSnapshot<CharterSnapshotValues> | null;
   /** 24시간이 지나 처음 화면으로 돌아갈 때. 페이지가 들고 있는 같은 여정(returning)도 이때 버린다. */
   onExpire?: () => void;
-  /** 결제 화면을 30분 넘게 비워 이 화면으로 돌아왔다(여정은 returning) → 까닭과, 이미 결제한 손님이 할 일을 알린다. */
-  leftPayment?: boolean;
   language?: 'ko' | 'en' | 'ja' | 'zh';
 };
 
@@ -209,85 +207,12 @@ function loadCharterSnapshot() {
 
 /** 기한이 지나면 위저드를 통째로 새로 연다 — 고른 것·연락처·동의·이어하기 창이 모두 처음으로 돌아간다. */
 export function CharterWizard({ onExpire, ...props }: CharterWizardProps) {
-  const { user } = useAuth();
-  const [visit, setVisit] = useState<{ n: number; returning?: CharterWizardProps['returning']; left?: LeftScreen; leftPayment?: boolean }>(
-    { n: 0, returning: props.returning, leftPayment: props.leftPayment });
-  const startOver = useCallback(() => { onExpire?.(); setVisit(({ n }) => ({ n: n + 1 })); }, [onExpire]);
-  // 30분 넘게 비운 화면은 새로 연다. 결제 화면의 "수정"과 같은 길이라 여정만 남고 연락처·주소·동의는 다시 받는다.
-  const leave = (back: NonNullable<CharterWizardProps['returning']>, own: LeftScreen['own']) => {
-    setVisit(({ n }) => ({ n: n + 1, returning: back, left: { own } }));
-    setAccountAsked(!!user);
-  };
-  // 비운 사이 로그인이 남아 있으면 지금 손님의 계정인지부터 묻는다 — 답하기 전에는 위저드가 없어 그 계정의 이름·번호를 채우지도, 그 계정으로 예약하지도 않는다(Astra 2b413b56).
-  const [accountAsked, setAccountAsked] = useState(!!props.leftPayment && !!user);
-  if (accountAsked && !user) setAccountAsked(false); // 로그아웃했다 — 이제 새로 로그인하는 사람은 지금 손님이다
-  if (accountAsked && user) return <AccountQuestion email={user.email} language={props.language || 'en'} leftPayment={!!visit.leftPayment} onMine={() => setAccountAsked(false)} />;
-  return <WizardVisit key={visit.n} {...props} returning={visit.returning} left={visit.left} leftPayment={visit.leftPayment} onLeave={leave} onExpire={startOver} />;
+  const [visit, setVisit] = useState(0);
+  const startOver = useCallback(() => { onExpire?.(); setVisit((n) => n + 1); }, [onExpire]);
+  return <WizardVisit key={visit} {...props} returning={visit ? null : props.returning} onExpire={startOver} />;
 }
 
-/** 자리를 비워 손님 정보를 치운 화면은 이 탭이 쓰던 저장본(own)을 이어받는다. */
-interface LeftScreen { own: { current: OwnSnapshot } }
-
-const LEFT_NOTICE: Record<string, string> = {
-  ko: '화면을 30분 넘게 비워 두셔서 연락처와 직접 찾은 주소를 지웠어요. 고른 일정은 그대로예요.',
-  en: 'This screen was left for over 30 minutes, so we cleared the contact details and any address you searched for. Your trip choices are still here.',
-  ja: '30分以上操作がなかったため、連絡先と検索した住所を消しました。選んだ日程はそのままです。',
-  zh: '页面超过30分钟没有操作，我们已清除联系方式和您搜索的地址。已选的行程仍然保留。',
-};
-const LEFT_PAYMENT_NOTICE: Record<string, string> = {
-  ko: '이미 결제하셨다면 다시 결제하지 마세요. 확인 메일이 오지 않았거나, QR로 송금하고 아직 알리지 못하셨다면 연락 주세요:',
-  en: 'If you already paid, please do not pay again. If no confirmation email arrived, or you sent a QR transfer and have not reported it yet, contact us:',
-  ja: 'すでにお支払い済みの場合は、もう一度お支払いしないでください。確認メールが届かない場合や、QRで送金してまだご連絡いただいていない場合はこちらへ:',
-  zh: '如果您已付款，请不要再次付款。如果没有收到确认邮件，或已通过二维码转账但尚未告知我们，请联系：',
-};
-
-const ACCOUNT_QUESTION: Record<string, { ask: (email: string) => string; mine: string; notMine: string; failed: string }> = {
-  ko: { ask: (e) => `이 기기는 ${e} 계정으로 로그인되어 있어요. 본인 계정인가요?`, mine: '네, 제 계정이에요', notMine: '아니요, 로그아웃할게요', failed: '로그아웃하지 못했어요. 다시 눌러 주세요.' },
-  en: { ask: (e) => `This device is signed in as ${e}. Is this your account?`, mine: 'Yes, it is mine', notMine: 'No, sign out', failed: 'Sign-out did not work. Please try again.' },
-  ja: { ask: (e) => `この端末は ${e} でログイン中です。ご本人のアカウントですか？`, mine: 'はい、私のアカウントです', notMine: 'いいえ、ログアウトします', failed: 'ログアウトできませんでした。もう一度お試しください。' },
-  zh: { ask: (e) => `此设备当前登录的账号是 ${e}。这是您的账号吗？`, mine: '是，这是我的账号', notMine: '不是，退出登录', failed: '退出登录失败，请重试。' },
-};
-
-/** 앞 손님의 주소를 다음 손님에게 다 보이지 않는다 — 본인은 첫 글자와 도메인으로 알아본다. */
-const hiddenEmail = (email: string | null | undefined) => (email && email.includes('@') ? `${email[0]}•••${email.slice(email.indexOf('@'))}` : '•••');
-
-function LeftNotice({ language, leftPayment }: { language: string; leftPayment: boolean }) {
-  return (
-    <p role="status" className="charter-funnel-note mb-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-[13px] text-white/70">
-      {LEFT_NOTICE[language] || LEFT_NOTICE.en}
-      {leftPayment && <> {LEFT_PAYMENT_NOTICE[language] || LEFT_PAYMENT_NOTICE.en} <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="underline">WhatsApp</a></>}
-    </p>
-  );
-}
-
-function AccountQuestion({ email, language, leftPayment, onMine }: { email: string | null | undefined; language: string; leftPayment: boolean; onMine: () => void }) {
-  const text = ACCOUNT_QUESTION[language] || ACCOUNT_QUESTION.en;
-  const [failed, setFailed] = useState(false);
-  const signOutHere = async () => {
-    setFailed(false);
-    try {
-      await signOut(auth);
-    } catch (e) {
-      console.warn('[CharterWizard] sign-out failed:', e);
-      setFailed(true);
-    }
-  };
-  return (
-    <div className="mx-auto max-w-xl py-4">
-      <LeftNotice language={language} leftPayment={leftPayment} />
-      <p className="charter-funnel-body mb-3 text-sm text-white/80">{text.ask(hiddenEmail(email))}</p>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={onMine} className="charter-funnel-action-secondary min-h-[44px] rounded-xl border border-white/12 bg-white/[0.05] px-4 text-sm font-semibold text-white/85">{text.mine}</button>
-        <button type="button" onClick={signOutHere} className="charter-funnel-action-secondary min-h-[44px] rounded-xl border border-white/12 bg-white/[0.05] px-4 text-sm font-semibold text-white/85">{text.notMine}</button>
-      </div>
-      {failed && <p role="alert" className="charter-funnel-note mt-2 text-xs text-amber-300/80">{text.failed}</p>}
-    </div>
-  );
-}
-
-function WizardVisit({ initialState, onComplete, returning = null, language = 'en', onExpire, onLeave, left, leftPayment = false }: CharterWizardProps & {
-  onExpire: () => void; left?: LeftScreen; onLeave: (back: NonNullable<CharterWizardProps['returning']>, own: LeftScreen['own']) => void;
-}) {
+function WizardVisit({ initialState, onComplete, returning = null, language = 'en', onExpire }: CharterWizardProps & { onExpire: () => void }) {
   // 2026-05-10 (B9-35 잔여): 마운트 시 24h 이내 미완 snapshot 있으면 modal 노출.
   // initialState (caller 가 명시 prefill) 이 있으면 snapshot 무시 — caller intent 우선.
   // 저장본은 어느 길로 열든 한 번 읽는다 — 옛 저장본의 손님 정보를 그때 지운다.
@@ -367,13 +292,11 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   }, [state, manualKm, currentStep, stopsRemoved]);
   // 이 화면이 이어받거나 쓴 저장본 — 다른 탭에서 나중에 고른 일정을 덮거나 지우지 않게.
   //   "수정"으로 돌아왔을 때 저장본 자리는 결제로 넘어가며 비웠거나 다른 탭의 것이다(raw: '') → 손님이 여정을 바꿔야 다시 쓴다.
-  const [own] = useState(() => left?.own || ({ current: { ...ownSnapshot('charter', draft.values, !!resumable), ...(returning ? { raw: '' } : {}) } }));
+  const [own] = useState(() => ({ current: { ...ownSnapshot('charter', draft.values, !!resumable), ...(returning ? { raw: '' } : {}) } }));
   // 손님이 단계 안의 칸이나 단추를 마지막으로 손댄 때 — 저장 시각도 이것이다. 이어서 하기, 단계 이동, 결제 화면에서 돌아오기, 프로필·조회가 채운 값으로는
   //   늘어나지 않는다. 24시간이 지나면 열어 둔 화면도 처음으로 돌린다.
   const [touchedAt, setTouchedAt] = useState(() => (returning ? returning.ts : resumable ? resumable.ts : Date.now()));
   const touch = useTripExpiry(touchedAt, setTouchedAt, onExpire);
-  useTripIdle(touchedAt, () => onLeave({ values: draft.values, step: Math.min(5, draft.step), ts: touchedAt }, own),
-    !resumeOpen && (!!user || hasGuestDetails(state)));
   useWizardPersistence<CharterSnapshotValues>('charter', draft.values, draft.step, started && !resumeOpen, touchedAt, own);
 
   // Resume modal summary — origin → service → destination · pax 압축. snapshot 의 핵심만.
@@ -641,7 +564,6 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
               )}
             </div>
 
-            {(left || leftPayment) && currentStep === Math.min(5, (returning && returning.step) || 1) && <LeftNotice language={language} leftPayment={leftPayment} />}
             {currentStep === 1 && <Step1Origin      state={state} patch={patch} language={language} />}
             {currentStep === 2 && <Step2Service     state={state} patch={patch} language={language} />}
             {currentStep === 3 && <Step3Destination state={state} patch={patch} language={language} stopsRemoved={stopsRemoved} />}
@@ -862,6 +784,8 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
         onContinue={handleResumeContinue}
         onRestart={handleResumeRestart}
       />
+      <AwayCover on={!resumeOpen && (!!user || hasGuestDetails(state))} language={language}
+        onStartNew={() => { clearOwnSnapshot('charter', own.current); onExpire(); }} />
     </div>
   );
 }

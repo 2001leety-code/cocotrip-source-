@@ -107,8 +107,6 @@ interface Props {
   bookerLastName?: string;
   bookerFirstName?: string;
   bookerEmail?: string;
-  /** 손님이 PayPal 창을 열거나 승인했다 — 다른 사이트의 창이라 화면은 누름을 모른다. 자리를 비운 것으로 보지 않게 알린다. */
-  onPayerAction?: () => void;
   /** 공항 픽업 전용 부가 정보 (터미널/편명/수하물) */
   airport?: AirportBookingInfo;
   /** charter_custom_estimate 결제용 — backend로 전달, priceKRW override */
@@ -216,7 +214,7 @@ function FactRows({ facts, className = '' }: { facts: [string, string][]; classN
   ));
 }
 
-export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', onPayerAction, airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, vanFacts, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
+export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, vanFacts, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
   // 슬롯 정원 4필드 — create/capture 두 요청에 **같은 값**이 실려야 pending → confirmed 가 이어진다.
   // 한 번만 계산해 두 곳에서 공유(한쪽만 고치는 사고 방지).
   const slotFields = tourSlotBody({ tourId, tourSlotId, bookingDate, slotCapacity });
@@ -447,8 +445,6 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   useLayoutEffect(() => {
     bookerRef.current = { bookerLastName, bookerFirstName, bookerEmail };
   }, [bookerLastName, bookerFirstName, bookerEmail]);
-  const payerActionRef = useRef(onPayerAction);
-  useLayoutEffect(() => { payerActionRef.current = onPayerAction; }, [onPayerAction]);
   useEffect(() => { applyOutcomeRef.current = applyCaptureOutcome; rememberRef.current = remember; });
   // SDK 차단/로드 실패 시 사용자가 paypal.me QR fallback 으로 전환 가능. error 발생 시
   // [QR 로 결제] 버튼 노출 → 클릭 시 PayPalQrPanel 렌더.
@@ -789,7 +785,6 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     const sharedConfig = {
       // 모바일 호환: 주문은 미리 생성됨 → ID만 동기 반환 (async 금지 — 모바일 팝업 차단 방지)
       createOrder: () => {
-        payerActionRef.current?.();
         if (aiIssuanceHaltedRef.current) throw new Error(aiBlockedMessage());
         const canStart = canStartRef.current;
         if (canStart) {
@@ -802,7 +797,6 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         // C-2: an order dropped for changed inputs is never captured, even if the SDK still calls back.
         if (captureInFlight.current || orderKeyRef.current !== checkoutKey || openOrderRef.current !== data.orderID) return;
         captureInFlight.current = true;
-        payerActionRef.current?.();
         setCapturing(true);
         // Pointer first — if the capture request vanishes (tab close, network), the order is still known.
         //   2026-12-22: the start of a charge is the only answer that may replace another order's pointer.

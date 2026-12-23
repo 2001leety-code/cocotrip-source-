@@ -39,7 +39,8 @@ import { charterUsdFromKrw, formatCharterKrwUsd } from '@/lib/charterUsd';
 import { EstimateConsentBox } from '@/components/charter/EstimateConsentBox';
 import { ESTIMATE_POLICY_VERSION, type EstimateConsentUpdate } from '@/lib/estimateConsent';
 import { saveWizardSnapshot } from '@/hooks/useWizardPersistence';
-import { isTripButton, useTripExpiry, useTripIdle } from '@/lib/tripExpiry';
+import { isTripButton, useTripExpiry } from '@/lib/tripExpiry';
+import { AwayCover } from '@/components/charter/AwayCover';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { originCodeLabel, resolveDestinationKeyLabel } from '@/components/charter/destinationDisplayLabels';
 import { customerThemeClass } from '@/lib/customerNight';
@@ -88,11 +89,9 @@ export default function CharterNewPage() {
 
   // 24시간이 지나면 어느 화면에 있든 이 페이지가 들고 있는 여정·연락처를 모두 버리고 위저드 첫 화면으로 돌아간다.
   const onExpire = useCallback(() => {
-    setCompletedState(null); setReturning(null); setManualKm(null); setLeftPayment(false);
+    setCompletedState(null); setReturning(null); setManualKm(null);
     setConsent({ termsAgreed: false, marketingConsent: false });
   }, []);
-  // 30분 넘게 비운 결제 화면은 결제 완료 창과 QR 화면까지 모두 버리고 "수정"과 같은 길로 위저드에 여정만 돌려준다. 끝을 모르는 결제는 이 브라우저에 주문 번호가 남아 다음 결제를 막는다.
-  const [leftPayment, setLeftPayment] = useState(false);
 
   const i18n = getWizardI18n(language);
 
@@ -163,14 +162,12 @@ export default function CharterNewPage() {
           <Suspense fallback={<div role="status" aria-live="polite" className="py-8 text-center text-sm text-white/60">{t.planner.loading}</div>}>
             <CharterWizard
               initialState={initial}
-              leftPayment={leftPayment}
               returning={returning}
               onExpire={onExpire}
               onComplete={(state, c, km, at) => {
                 setCompletedState(state);
                 setManualKm(km || null);
                 setChangedAt(at || Date.now());
-                setLeftPayment(false);
                 setConsent(c ?? { termsAgreed: false, marketingConsent: false });
               }}
               language={(['ko','en','ja','zh'].includes(language) ? language : 'en') as 'ko' | 'en' | 'ja' | 'zh'}
@@ -192,9 +189,9 @@ export default function CharterNewPage() {
               onPatchState={(patch) => setCompletedState((prev) => (prev ? { ...prev, ...patch } : prev))}
               changedAt={changedAt}
               onExpire={onExpire}
-              onLeave={() => setLeftPayment(true)}
               onTouchedAt={setChangedAt}
             />
+            <AwayCover on language={language} onStartNew={onExpire} />
           </Suspense>
         )}
 
@@ -217,7 +214,7 @@ export default function CharterNewPage() {
 
 // ─────────────────────────────────────────────────────────
 function PaymentPanel({
-  state, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState, changedAt, onExpire, onLeave, onTouchedAt,
+  state, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState, changedAt, onExpire, onTouchedAt,
 }: {
   state: WizardState;
   /** 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자) — 위저드 Step 5 의 약관 동의 결과 (PayPalBookingButton 으로 전달). */
@@ -230,12 +227,10 @@ function PaymentPanel({
   onPatchState: (patch: Partial<WizardState>) => void;
   changedAt: number;
   onExpire: () => void;
-  onLeave: () => void;
   onTouchedAt: (now: number) => void;
 }) {
   const i18n = getWizardI18n(language);
   const onTouch = useTripExpiry(changedAt, onTouchedAt, onExpire);
-  useTripIdle(changedAt, () => { onBack(); onLeave(); }, true);
   // 결제 단추(동의 칸·쿠폰·QR 포함)를 손대면 그때부터 다시 24시간 — 결제하는 도중에 화면이 치워지지 않는다.
   const readOnlyClick = useRef<Event | null>(null); // 읽기만 하는 창(취소 규정)을 누른 것
   // FEATURE_CHARTER_WAYPOINTS: 경유지 경로 km + 결제 body 좌표. 무경유/플래그OFF = null(무영향).
@@ -478,7 +473,6 @@ function PaymentPanel({
           bookerLastName={state.customerLastName || ''}
           bookerFirstName={state.customerFirstName || ''}
           bookerEmail={state.customerEmail || ''}
-          onPayerAction={onTouch}
           // 2026-06-30 트립닷컴식 예약정보 — 위저드 Step 5 약관 동의 → capture body 보존 (SMS 인증 제거).
           termsAgreed={consent.termsAgreed}
           marketingConsent={consent.marketingConsent}
@@ -551,7 +545,6 @@ function PaymentPanel({
             bookerLastName={state.customerLastName || ''}
             bookerFirstName={state.customerFirstName || ''}
             bookerEmail={state.customerEmail || ''}
-            onPayerAction={onTouch}
             // 2026-06-30 트립닷컴식 예약정보 — 위저드 Step 5 약관 동의 → capture body 보존 (SMS 인증 제거).
             termsAgreed={consent.termsAgreed}
             marketingConsent={consent.marketingConsent}

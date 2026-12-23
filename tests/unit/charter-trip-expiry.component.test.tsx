@@ -10,14 +10,15 @@ import { INITIAL_WIZARD_STATE } from '../../src/components/charter/types';
 import type { WizardState } from '../../src/components/charter/types';
 
 type Returning = { values: { state: WizardState; manualKm: number | null }; step: number; ts: number } | null;
-type WizardProps = { returning: Returning; leftPayment?: boolean; onExpire: () => void; onComplete: (s: WizardState, c: undefined, km: number | null, at: number) => void };
+type WizardProps = { returning: Returning; onExpire: () => void; onComplete: (s: WizardState, c: undefined, km: number | null, at: number) => void };
 const wizard = vi.hoisted(() => ({ props: null as unknown }));
-const pay = vi.hoisted(() => ({ props: null as unknown }));
+const account = vi.hoisted(() => ({ user: null as { email: string } | null, signOutUser: vi.fn() }));
 const empty = vi.hoisted(() => () => null);
 
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en', t: en, changeLanguage: () => {} }) }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: account.user }) }));
+vi.mock('@/lib/firebase-auth', () => ({ signOutUser: account.signOutUser }));
 vi.mock('@/hooks/usePageMeta', () => ({ usePageMeta: () => {} }));
 vi.mock('@/hooks/useQuoteCalculator', () => ({ useQuoteCalculator: () => ({ quote: null }) }));
 vi.mock('@/lib/charterRouteKm', () => ({ useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }) }));
@@ -32,7 +33,7 @@ vi.mock('@/components/charter/CharterWizard', () => ({
   CharterWizard: (props: WizardProps) => { wizard.props = props; return <p>wizard for {props.returning ? props.returning.values.state.origin : 'a new guest'}</p>; },
 }));
 vi.mock('@/components/PayPalBookingButton', () => ({
-  PayPalBookingButton: (props: { bookerEmail: string }) => { pay.props = props; return <div><button type="button">Pay</button><p>Booked by {props.bookerEmail}</p><iframe title="PayPal" tabIndex={0} /></div>; },
+  PayPalBookingButton: () => <div><button type="button">Pay</button><iframe title="PayPal" tabIndex={0} /></div>,
 }));
 vi.mock('@/components/tours/RefundPolicyModal', () => ({ RefundPolicyModal: ({ trigger }: { trigger: React.ReactNode }) => <>{trigger}</> }));
 
@@ -41,7 +42,7 @@ const { default: CharterNewPage } = await import('../../src/pages/CharterNewPage
 const MIN = 60_000;
 const TRIP: WizardState = {
   ...INITIAL_WIZARD_STATE, origin: 'ICN', service: 'airport_transfer', destinationKey: 'seoul-central', vehicle: 'staria',
-  startDate: '2099-09-01', pickupTime: '10:30', airport: { terminal: 'T1' }, customerName: 'FIXTURE GUEST', customerPhone: '+821000000000', customerEmail: 'fixture@example.test',
+  startDate: '2099-09-01', pickupTime: '10:30', airport: { terminal: 'T1' }, customerName: 'FIXTURE GUEST', customerPhone: '+821000000000',
 };
 const props = () => wizard.props as WizardProps;
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
@@ -108,7 +109,7 @@ describe('차터 여정은 마지막으로 손댄 때부터 24시간만 — 결�
   it('결제 단추를 누르면 그때부터 다시 센다 — 결제 도중에 화면이 치워지지 않는다', async () => {
     await openPayment();
     press('Pay');
-    pass(29);
+    pass(60);
     expect(paying()).toBe(true);
     pass(24 * 60);
     expect(paying()).toBe(false);
@@ -125,41 +126,56 @@ describe('차터 여정은 마지막으로 손댄 때부터 24시간만 — 결�
   });
 });
 
-// Astra d4c9052b: 칸마다 가리면 결제 완료 창, QR 신고, 다시 채워진 연락처처럼 남는 곳이 계속 나왔다 → 통째로 새로 연다.
-describe('30분 넘게 비운 결제 화면은 여정만 남기고 새로 연다', () => {
-  it('결제 단추 안의 완료 창과 QR 화면까지 버리고, 고른 여정만 위저드에 돌려주며 까닭을 알린다', async () => {
-    await openPayment(0);
-    const touched = Date.now();
-    expect(screen.getByText('Booked by fixture@example.test')).toBeTruthy();
-    pass(29);
-    expect(paying()).toBe(true);
-    pass(2);
-    expect(paying()).toBe(false);
-    expect(props()).toMatchObject({ leftPayment: true, returning: { values: { state: { origin: 'ICN', destinationKey: 'seoul-central', startDate: '2099-09-01' } }, step: 5, ts: touched } });
-    expect(JSON.stringify(props().returning) + document.body.textContent).not.toMatch(/fixture|821000000000/i);
+// Astra d4c9052b·2b413b56·7631189a: 30분 뒤에 지우면 적던 손님이 잃고, 남기면 다음 손님이 본다 → 지우지 않고 덮는다.
+describe('결제 화면을 30분 넘게 비우면 덮는다', () => {
+  afterEach(() => { account.user = null; account.signOutUser.mockReset(); });
+  const cover = () => screen.queryByRole('dialog', { name: 'Are you still there?' });
 
-    // 다음 손님의 결제 화면에는 다음 손님이 적은 것만 있고, 안내는 되풀이되지 않는다.
-    act(() => props().onComplete({ ...TRIP, customerEmail: 'next@example.test' }, undefined, null, Date.now()));
-    expect(await screen.findByText('Booked by next@example.test')).toBeTruthy();
-    press('Edit quote');
-    expect(props().leftPayment).toBe(false);
+  it('적던 손님은 결제 화면을 그대로 이어 간다', async () => {
+    await openPayment(0);
+    const pay = screen.getByRole('button', { name: 'Pay' });
+    pass(29);
+    expect(cover()).toBeNull();
+    pass(2);
+    expect(cover()).toBeTruthy();
+    expect(cover()!.textContent).not.toMatch(/FIXTURE|821000000000/);
+    press('This is my booking, continue');
+    expect(cover()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Pay' })).toBe(pay); // 새로 연 것이 아니라 같은 화면이다 — 완료 창과 QR 화면도 남는다
+    pass(29);
+    expect(cover()).toBeNull();
+    pass(2);
+    expect(cover()).toBeTruthy();
   });
 
-  it('PayPal 창을 열거나 승인하면 그때부터 다시 센다 — 결제하는 중에 치워지지 않는다', async () => {
+  it('누르고 있는 동안은 덮지 않는다', async () => {
     await openPayment(0);
-    pass(25);
-    act(() => (pay.props as { onPayerAction: () => void }).onPayerAction());
-    pass(29);
-    expect(paying()).toBe(true);
-    pass(2);
-    expect(paying()).toBe(false);
+    pass(20);
+    press('Pay');
+    pass(20);
+    expect(cover()).toBeNull();
   });
 
-  it('몇 시간 전에 고른 여정으로 방금 결제 화면에 온 손님은 그때부터 30분이다', async () => {
-    await openPayment(5 * 60);
-    pass(29);
-    expect(paying()).toBe(true);
-    pass(2);
+  it('다른 손님이 새로 시작하면 여정까지 모두 사라진다', async () => {
+    await openPayment(0);
+    pass(31);
+    await act(async () => { press('I am someone else, start new'); });
+    expect(paying()).toBe(false);
+    expect(cover()).toBeNull();
+    expect(props().returning).toBeNull();
+    expect(account.signOutUser).not.toHaveBeenCalled();
+  });
+
+  it('앞 손님이 로그인해 두었으면 로그아웃한 뒤에만 새로 시작한다', async () => {
+    account.user = { email: 'previous@example.test' };
+    account.signOutUser.mockRejectedValueOnce(new Error('offline'));
+    await openPayment(0);
+    pass(31);
+    await act(async () => { press('I am someone else, sign out and start new'); });
+    expect(screen.getByRole('alert').textContent).toMatch(/try again/i);
+    expect(cover()).toBeTruthy();
+    await act(async () => { press('I am someone else, sign out and start new'); });
+    expect(account.signOutUser).toHaveBeenCalledTimes(2);
     expect(paying()).toBe(false);
   });
 
@@ -167,7 +183,14 @@ describe('30분 넘게 비운 결제 화면은 여정만 남기고 새로 연다
     await openPayment(0);
     vi.setSystemTime(Date.now() + 40 * MIN);
     press('Edit quote');
+    expect(paying()).toBe(true);
+    expect(cover()).toBeTruthy();
+  });
+
+  it('덮인 채로도 24시간이 지나면 모두 치운다', async () => {
+    await openPayment(0);
+    pass(24 * 60 + 1);
     expect(paying()).toBe(false);
-    expect(props().leftPayment).toBe(true);
+    expect(cover()).toBeNull();
   });
 });
