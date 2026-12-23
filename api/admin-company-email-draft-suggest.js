@@ -1,5 +1,5 @@
 /**
- * POST /api/admin-company-email-draft-suggest  { messageId } → { ok, data: { text, warnings, koreanGloss? } }
+ * POST /api/admin-company-email-draft-suggest  { messageId } → { ok, data: { text, warnings, koreanGloss } }
  *
  * 관리자 전용 회사 메일 AI 답 초안 (2026-12-10). 와츠앱 초안(admin-whatsapp-draft-suggest.js)과 같은 꼴.
  * 아무것도 저장하지 않고(이 끝점의 db 는 읽기만), 보내는 코드를 가져오지 않는다. 저장·확인·발송은 기존 /api/admin-company-email-reply 가 한다.
@@ -17,8 +17,8 @@ import { createCompanyGmailReplyResolver } from './_shared/company-gmail-reply-s
 import { prepareApprovedExternalInboxReply } from './_shared/external-inbox-reply-policy.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './_shared/external-inbox-store.js';
 import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
-import { buildWhatsAppDraftFacts } from './_shared/whatsapp-draft-facts.js';
-import { buildWhatsAppDraftPrompt, checkWhatsAppDraft, splitDraftGloss, WHATSAPP_DRAFT_MAX_CHARS } from './_shared/whatsapp-draft-suggest.js';
+import { buildManualInstruction, composeManualDraft, finishedModelText, loadDraftEntries } from './_shared/support-manual-draft.js';
+import { buildCustomerDataBlock } from './_shared/whatsapp-draft-suggest.js';
 
 export const maxDuration = 30;
 export const config = { runtime: 'nodejs' };
@@ -58,14 +58,6 @@ export function companyEmailReplyEnabled(env, inboxConfig) {
     && inboxConfig?.ready === true && inboxConfig.accountId === COMPANY_GMAIL_ACCOUNT;
 }
 
-function cleanGloss(raw) {
-  const text = Array.from(String(raw || '').replace(/\r\n?/g, '\n')).filter(character => {
-    const code = character.charCodeAt(0);
-    return !((code < 32 && code !== 9 && code !== 10) || code === 127);
-  }).join('').trim();
-  return text.slice(0, WHATSAPP_DRAFT_MAX_CHARS).replace(/[\uD800-\uDBFF]$/, '').trim();
-}
-
 async function defaultLoadDb() {
   const { initAdminDb } = await import('./_shared/firebase-admin.js');
   return initAdminDb('admin-company-email-draft-suggest');
@@ -78,7 +70,7 @@ async function defaultCreateModel(modelConfig, context) {
 
 export function createAdminCompanyEmailDraftSuggestHandler({ authenticate = verifyAdminToken, loadDb = defaultLoadDb, now = Date.now,
   env = process.env, resolverFactory = createCompanyGmailReplyResolver, createModel = defaultCreateModel,
-  loadFacts = buildWhatsAppDraftFacts, readMessageText = readCompanyGmailMessageText, fetchImpl = null } = {}) {
+  loadEntries = loadDraftEntries, readMessageText = readCompanyGmailMessageText, fetchImpl = null } = {}) {
   return async (req, res) => {
     const origin = req.headers?.origin || req.headers?.Origin || '';
     if (origin && !isAdminCorsOriginAllowed(origin)) return send(req, res, 403, { ok: false, code: 'ORIGIN_NOT_ALLOWED' });
@@ -119,21 +111,16 @@ export function createAdminCompanyEmailDraftSuggestHandler({ authenticate = veri
       // body.text === '' = read, nothing new → 409 below. Only an unreadable body (null) uses the stored snippet.
       const customerText = body ? body.text : source.snippet.trim();
       if (!customerText) return send(req, res, 409, { ok: false, code: 'NO_TEXT_TO_DRAFT' });
-      const facts = loadFacts();
-      const prompt = buildWhatsAppDraftPrompt({ customerText, facts, channel: 'email', subject: source.subject });
+      const entries = loadEntries();
       const model = await createModel({
-        systemInstruction: prompt.systemInstruction,
-        generationConfig: { temperature: 0.3, maxOutputTokens: 1600, thinkingConfig: { thinkingBudget: 0 } },
-      }, { role: 'email_draft', stage: 'email_draft', timeoutMs: AI_TIMEOUT_MS });
-      const result = await model.generateContent(prompt.userText);
-      const parts = splitDraftGloss(result.response.text());
-      // Price, safety and dietary checks and the 4,000-character cut apply to the text that may be sent, never to the gloss.
-      const draft = checkWhatsAppDraft(parts.draft, facts);
-      if (!draft.text) return send(req, res, 502, { ok: false, code: 'DRAFT_EMPTY' });
-      const koreanGloss = cleanGloss(parts.gloss);
-      const warnings = [...draft.warnings, ...(body ? (body.hasAttachment ? ['ATTACHMENT_NOT_READ'] : []) : ['BODY_UNAVAILABLE']),
-        ...(koreanGloss ? [] : ['GLOSS_MISSING'])];
-      return send(req, res, 200, { ok: true, data: { text: draft.text, warnings, ...(koreanGloss ? { koreanGloss } : {}) } });
+        systemInstruction: buildManualInstruction(entries),
+        generationConfig: { temperature: 0, maxOutputTokens: 1000, thinkingConfig: { thinkingBudget: 0 } },
+      }, { role: 'email_draft', stage: 'email_draft', timeoutMs: AI_TIMEOUT_MS, noThinking: true });
+      const result = await model.generateContent(buildCustomerDataBlock({ customerText, channel: 'email', subject: source.subject }));
+      // The subject may be the only place that names a diet or an allergy.
+      const draft = composeManualDraft({ raw: finishedModelText(result), entries, customerText: `${source.subject}\n${customerText}`, channel: 'email' });
+      const warnings = [...draft.warnings, ...(body ? (body.hasAttachment ? ['ATTACHMENT_NOT_READ'] : []) : ['BODY_UNAVAILABLE'])];
+      return send(req, res, 200, { ok: true, data: { text: draft.text, warnings, koreanGloss: draft.koreanGloss } });
     } catch (error) {
       const code = error && ['LLM_DAILY_LIMIT', 'LLM_DISABLED'].includes(error.code) ? error.code : 'REPLY_UNAVAILABLE';
       return send(req, res, 503, { ok: false, code });
