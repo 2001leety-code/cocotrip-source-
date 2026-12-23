@@ -166,8 +166,8 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
   });
 
   describe('이동 안내 — 지우거나 바꾼 식당에서 출발하는 옛 길', () => {
-    const palace = { category: 'culture', name: '합성궁' };
-    const tower = { category: 'culture', name: '합성탑' };
+    const palace = { category: 'culture', name: '합성궁', lat: 37.57, lng: 126.98 };
+    const tower = { category: 'culture', name: '합성탑', lat: 37.55, lng: 126.99 };
     const show = (day: object): any => (itineraryForGuest({ input: { dietaryRestrictions: ['Vegan'] }, itinerary: { days: [day] } }, 'ko') as any).days[0];
     const odsay = { method: 'bus', est_min: 12, est_fare_krw: 1500, source: 'odsay', step_by_step: ['합성역 승차'] };
 
@@ -240,6 +240,12 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
       const plain = (extra: object) => show({ stops: [stay, palace, { ...tower, transit_from_prev: { ...odsay, from_label: undefined, ...extra } }] }).stops[2].transit_from_prev;
       expect(plain({})).toMatchObject({ est_min: 12 });
       expect(plain({ _stale: true })).toBeUndefined();
+      // 예전 서버는 좌표가 없으면 새로 재지 못한 옛 길의 표시만 지웠다: 좌표 없는 숙소 → (지운 식당) → 궁.
+      const old = (lodging: object, source: string) => show({ stops: [lodging, { ...palace, transit_from_prev: { ...odsay, source } }] }).stops[1].transit_from_prev;
+      for (const source of ['odsay', 'cache', 'naver_fallback']) {
+        expect(old(stay, source), source).toBeUndefined();
+        expect(old({ ...stay, lat: 37.56, lng: 126.98 }, source), source).toMatchObject({ est_min: 12 });
+      }
       expect(day('롯데 명동', '롯데 명동', { out: { anchor_label: '롯데 명동' } })[0]).toBe(true);
     });
 

@@ -219,6 +219,8 @@ function legForGuest(leg, { from, to, lodging }) {
 
 const sameLeg = (a, b) => Boolean(a && b) && ['method', 'est_min', 'est_fare_krw', 'source', 'step_by_step', 'from_label'].every((field) => JSON.stringify(a[field]) === JSON.stringify(b[field]));
 
+const hasPlace = (stop) => Boolean(Number(stop?.lat) && Number(stop?.lng));
+
 /** @param {any} day 보여 줄 날(바꿔도 되는 복사본, stops 는 이미 거른 것) */
 function withCheckedRoutes(day) {
   const { stops } = day;
@@ -246,10 +248,12 @@ function withCheckedRoutes(day) {
     const prev = stops[index - 1];
     const leg = next.transit_from_prev;
     const ownFirst = index === 1 && isStay(prev) && Boolean(day.lodging_to_first) && sameLeg(toFirst, leg); // 위에서 이미 확인한 숙소 → 첫 장소 길
-    // 장소 사이의 길에는 서버가 출발지 이름을 적지 않는다(이름은 숙소·역·공항 길에만 있다). 앞 장소를 지우거나 옮기면 편집기와 서버가
-    //   _stale 표시를 달거나 새로 계산하므로, 표시도 이름도 없는 길은 바로 앞 장소에서 온 길이다. 숙소 다음 칸만은 하루의 첫 길과 어긋나면 뺀다.
-    const oddFirst = index === 1 && isStay(prev) && Boolean(toFirst) && !firstOk && !leg?.from_label;
-    const ok = index === 0 ? Boolean(day.lodging_to_first || (!toFirst && leg?.from_label)) : !hidden(prev) && !oddFirst;
+    // 장소 사이의 길에는 서버가 출발지 이름을 적지 않는다(이름은 숙소·역·공항 길에만 있다). 앞 장소를 지우면 편집기가 표시를 달고 서버가
+    //   좌표로 새로 잰다. 예전 서버는 좌표가 없으면 표시만 지우고 옛 길을 남겼다 → 이름 없이 잰 길은 양쪽 좌표가 있을 때만 믿는다.
+    const measured = !leg?.from_label && ['odsay', 'cache', 'naver_fallback'].includes(leg?.source);
+    const unmeasurable = index > 0 && measured && !(hasPlace(prev) && hasPlace(next));
+    const oddFirst = index === 1 && isStay(prev) && Boolean(toFirst) && !firstOk && !leg?.from_label; // 숙소 다음 칸이 하루의 첫 길과 어긋난다
+    const ok = index === 0 ? Boolean(day.lodging_to_first || (!toFirst && leg?.from_label)) : !hidden(prev) && !oddFirst && !unmeasurable;
     if (leg) set(next, 'transit_from_prev', ok && !hidden(next) && next._stale_transit !== true ? legForGuest(leg, { from: ownFirst ? undefined : prev, to: next, lodging: day.lodging }) : undefined);
     return next;
   });
