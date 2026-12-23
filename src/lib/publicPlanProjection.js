@@ -62,8 +62,8 @@ const stopSchema = {
   entry_fee_krw: N, entry_fee_note: S,
   reservation_required: B, reservation_note: S, reservation_url: S, reservation_phone: S,
   accessibility_note: S, tip: S, tip_en: S, description: S, local_tag: S,
-  verified: B, dietary_tags: texts,
-  dietary_evidence: [{ diet: S, tag: S, verification_status: S }],
+  // dietary_tags·dietary_evidence 는 싣지 않는다 — 식당마다 붙은 vegan·halal 표시만으로 손님의 식이가 드러난다.
+  verified: B,
   revisit: B, // 2026-10-24 검증 식당 재방문 정책 — 안내 문구(revisit_note)는 projectStop 이 보는 사람 언어로
 };
 const restaurantSchema = {
@@ -74,6 +74,31 @@ const restaurantSchema = {
 const genericStay = { ko: '숙소', en: 'Stay', ja: '宿泊先', zh: '住宿' };
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isStay = (stop) => isRecord(stop) && /^(lodging|hotel|accommodation)$/i.test(String(stop.category || ''));
+
+// ── 손님의 식이(할랄·비건·채식)는 공개 사본에 싣지 않는다 (2026-12-24) ──
+//   식이 칸은 원래 빠지지만, 식당 팁("vegan options…")·제목·날짜 주제·추천 목록에 그대로 드러났다.
+//   글은 낱말이 든 칸만 비운다. 장소 이름·주소·길 안내의 역 이름은 그 장소의 것이라 그대로 둔다.
+const DIET_WORDS = /vegan|vegetarian|veggie|plant[- ]?based|meat[- ]?free|meatless|halal|muslim|pork[- ]?free|비건|채식|할랄|무슬림|ヴィーガン|ビーガン|ベジタリアン|菜食|ハラル|ハラール|ムスリム|纯素|純素|素食|清真|穆斯林/i;
+const PLACE_KEYS = /name|address|url|label|station|^(from|to|city|area|line|location|airport)$|_(from|to|city)$/i;
+
+/** 저장 시기마다 다른 식이 칸을 모두 본다. */
+function hasPrivateDiet(input) {
+  if (!isRecord(input)) return false;
+  const intent = isRecord(input.planner_intent_v1) ? input.planner_intent_v1 : {};
+  return [input.dietary, input.dietPrefs, input.dietaryRestrictions, input.allergies, intent.foodStyles, intent.dietaryRestrictions]
+    .some((list) => (Array.isArray(list) ? list : [list]).some((v) => typeof v === 'string' && DIET_WORDS.test(v)));
+}
+
+function withoutDietText(value, key = '') {
+  if (typeof value === 'string') return DIET_WORDS.test(value) && !PLACE_KEYS.test(key) ? undefined : value;
+  // 추천 메뉴는 장소가 아니라 손님에게 권한 음식이다("Vegan bibimbap") → 이름에 드러나면 그 줄을 뺀다.
+  if (key === 'recommended_items' && Array.isArray(value)) return value.filter((item) => !DIET_WORDS.test(JSON.stringify(item)));
+  if (Array.isArray(value)) return value.map((item) => withoutDietText(item, key)).filter((item) => item !== undefined);
+  if (!isRecord(value)) return value;
+  const result = {};
+  for (const [name, item] of Object.entries(value)) assign(result, name, withoutDietText(item, name));
+  return result;
+}
 
 function normalized(value) {
   try { return decodeURIComponent(value).trim().toLowerCase(); }
@@ -271,7 +296,9 @@ export function projectPublicPlan(plan, options = {}) {
       result.input.arrival_rest_day = true;
     }
   }
-  if (!isRecord(source.itinerary)) return result;
+  // 번역본은 식이가 이미 빠진 입력으로 다시 거친다 → 원본(privateSource)의 식이도 본다.
+  const dietGuest = hasPrivateDiet(source.input) || hasPrivateDiet(options.privateSource?.input);
+  if (!isRecord(source.itinerary)) return dietGuest ? withoutDietText(result) : result;
   const itinerary = project(source.itinerary, {
     tour_title: S, t_money_recommended_load: N, _truncated_days: N, _streaming_skeleton: B,
     daily_budget_summary: [{ day: N, transport_krw: N, entry_fees_krw: N, meals_krw: N,
@@ -291,10 +318,11 @@ export function projectPublicPlan(plan, options = {}) {
   if (Array.isArray(source.itinerary.days)) {
     itinerary.days = source.itinerary.days.map((day) => projectDay(day, language, terms)).filter((day) => day !== undefined);
   }
-  const restaurants = source.itinerary.recommended_restaurants;
+  // 식이 손님의 추천 식당은 vegan·halal 묶음 이름만으로 식이가 드러난다 → 목록째 싣지 않는다.
+  const restaurants = dietGuest ? undefined : source.itinerary.recommended_restaurants;
   if (Array.isArray(restaurants)) itinerary.recommended_restaurants = project(restaurants, [restaurantSchema], terms);
   else if (isRecord(restaurants)) itinerary.recommended_restaurants = project(restaurants,
     { general: [restaurantSchema], vegan: [restaurantSchema], halal: [restaurantSchema] }, terms);
   result.itinerary = itinerary;
-  return result;
+  return dietGuest ? withoutDietText(result) : result;
 }

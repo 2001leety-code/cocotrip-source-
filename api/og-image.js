@@ -9,6 +9,7 @@
  */
 import { ImageResponse } from '@vercel/og';
 import { initAdminDb } from './_shared/firebase-admin.js';
+import { projectPublicPlan } from './_shared/public-plan-projection.js';
 
 // ── firebase-admin 초기화 (api/_shared/firebase-admin.js 재사용) ────────
 const adminDb = initAdminDb('og-image');
@@ -49,7 +50,7 @@ export default async function handler(req, res) {
 
     // ── PII 화이트리스트 (수정 2 강제) ─────────────────────────────────
     const safePlan = {
-      tour_title: plan.itinerary?.tour_title || 'Korea Trip',
+      tour_title: projectPublicPlan(plan).itinerary?.tour_title || 'Korea Trip', // 공개 화면과 같은 제목(손님의 식이가 든 제목은 빠짐)
       area: plan.input?.area || 'Korea',
       days: plan.itinerary?.days?.length || 0,
     };
