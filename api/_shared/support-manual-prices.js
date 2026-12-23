@@ -8,7 +8,7 @@ import { fillManualText } from './support-manual.js';
 const TOURS = {
   'seoul-city': ['Seoul City Full-Day Tour', '서울 시티 종일 투어', 'ソウル1日ツアー', '首尔全天游'],
   'seoul-suburb': ['Nami Island & Chuncheon Tour, Danyang Day Tour or Ganghwa Tour (each)', '남이섬·춘천 투어, 단양 투어, 강화 투어(각각)', '南怡島・春川ツアー、丹陽ツアー、江華ツアー（それぞれ）', '南怡岛春川游、丹阳游或江华游（每个行程）'],
-  dmz: ['DMZ & Paju Day Tour (please avoid Mondays and public holidays, when the main sites are closed)', 'DMZ·파주 투어(주요 장소가 쉬는 월요일과 공휴일은 피해 주세요)', 'DMZ・坡州1日ツアー（主な見学先が休みの月曜日と祝日は避けてください）', 'DMZ坡州一日游（主要景点周一和法定节假日关闭，请避开）'],
+  dmz: ['DMZ & Paju Day Tour (the main sites have closing days, so please ask us before you choose a date)', 'DMZ·파주 투어(주요 장소가 쉬는 날이 있으니 날짜를 정하기 전에 물어봐 주세요)', 'DMZ・坡州1日ツアー（主な見学先に休みの日がありますので、日付を決める前にお問い合わせください）', 'DMZ坡州一日游（主要景点有关闭日，请在确定日期前咨询我们）'],
   gangwon: ['Gangneung and Sokcho day trip', '강릉·속초 당일 투어', '江陵・束草1日ツアー', '江陵束草一日游'],
   'ski-resort': ['Ski resort day trip (Yongpyong, Alpensia or High1)', '스키 리조트 당일 투어(용평, 알펜시아, 하이원)', 'スキーリゾート1日ツアー（龍平、アルペンシア、High1）', '滑雪场一日游（龙平、阿尔卑西亚或High1）'],
   'gyeongju-jeonju': ['Gyeongju Day Tour', '경주 투어', '慶州ツアー', '庆州一日游'],

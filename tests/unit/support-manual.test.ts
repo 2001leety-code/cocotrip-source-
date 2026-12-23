@@ -85,7 +85,8 @@ describe('manual content', () => {
       'MEET-1': { en: ['If your booking includes hotel pickup', 'Seoul Night Tour has no hotel pickup'], ko: ['호텔 픽업이 포함된 예약은', '나이트투어는 호텔 픽업이 없습니다'],
         ja: ['含まれるご予約では', 'ソウルナイトツアーにホテルへのお迎えはありません'], zh: ['从酒店接您出发', '首尔夜游不到酒店接客'] },
       'SHOW-5': { en: ['Concert Private Van only', 'airport transfer'], ko: ['콘서트 전용 밴에만', '공항 이동'], ja: ['コンサート専用バンのみ', '空港送迎'], zh: ['仅适用于演唱会专车', '机场接送'] },
-      'FOOD-1': { en: ['day tours', '3-day tour'], ko: ['당일 투어', '3일 투어'], ja: ['日帰りツアー', '3日間ツアー'], zh: ['一日游', '3日游'] },
+      'FOOD-1': { en: ['day tours', 'For the Seoul Night Tour and the 3-day tour'], ko: ['당일 투어', '서울 나이트투어와 3일 투어'], ja: ['日帰りツアー', 'ソウルナイトツアーと3日間ツアー'], zh: ['一日游', '首尔夜游和3日游'] },
+      'SHOW-4': { en: ['deadline for a new booking stays the same'], ko: ['새 예약의 마감은 그대로'], ja: ['新しいご予約の締め切りは変わりません'], zh: ['新预订的截止时间不变'] },
       'TOUR-8': { en: ['On Mondays', 'pick another day'], ko: ['월요일', '다른 날'], ja: ['月曜日', '別の日'], zh: ['周一', '其他日期'] },
       'TOUR-2': { en: ['Day tour prices', 'ferry'], ko: ['당일 투어', '배표'], ja: ['日帰りツアー', '船'], zh: ['一日游', '船票'] },
     };

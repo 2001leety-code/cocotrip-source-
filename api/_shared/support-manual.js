@@ -90,8 +90,8 @@ export const SUPPORT_MANUAL = [
   entry('SHOW-2', 'concert', '공연 표도 파나요?', '콘서트 전용 밴은 차량만 제공하는 서비스이며, 공연 표는 판매하지 않습니다.', 'The Concert Private Van is the ride only; we do not sell concert tickets.', ['src/i18n/locales/en.json']),
   entry('SHOW-3', 'concert', '공연 밴 가격에 무엇이 들어 있나요?', '콘서트 전용 밴 요금에는 통행료, 주차비, 공연이 끝날 때까지 기다리는 시간이 포함됩니다.',
     'The Concert Private Van price includes tolls, parking and waiting until the show ends.', ['src/i18n/locales/en.json']),
-  entry('SHOW-4', 'concert', '공연 밴은 언제까지 예약하고 취소하나요?', '콘서트 전용 밴은 왕복이면 호텔 픽업 {num:cutoff.concert}시간 이상 전, 공연 후 귀가만이면 공연 시작 {num:cutoff.concert}시간 이상 전까지 예약과 무료 취소가 가능합니다. 공연 자체가 취소되거나 날짜가 바뀐 경우에는 이 마감이 적용되지 않습니다. 날씨, 항공편 취소, 질병 같은 긴급한 사정이 이유라면 저희에게 알려 주세요. 담당자가 확인하겠습니다.',
-    'For the Concert Private Van, booking and free cancellation are both open {num:cutoff.concert} hours or more before the hotel pickup (round trip), or {num:cutoff.concert} hours or more before the show starts (return after the show). This limit does not apply if the concert itself is cancelled or moved. If the reason is the weather, a cancelled flight or an emergency such as illness, please write to us and our team will check.', ['src/i18n/locales/en.json', 'api/_shared/booking-cutoff.js']),
+  entry('SHOW-4', 'concert', '공연 밴은 언제까지 예약하고 취소하나요?', '콘서트 전용 밴은 왕복이면 호텔 픽업 {num:cutoff.concert}시간 이상 전, 공연 후 귀가만이면 공연 시작 {num:cutoff.concert}시간 이상 전까지 예약하실 수 있고, 이미 하신 예약의 무료 취소도 같은 때까지입니다. 이미 예약하신 공연이 취소되거나 날짜가 바뀐 경우에는 취소 마감이 적용되지 않습니다. 새 예약의 마감은 그대로입니다. 날씨, 항공편 취소, 질병 같은 긴급한 사정이 이유라면 저희에게 알려 주세요. 담당자가 확인하겠습니다.',
+    'You can book the Concert Private Van {num:cutoff.concert} hours or more before the hotel pickup (round trip) or {num:cutoff.concert} hours or more before the show starts (return after the show), and you can cancel a booking free of charge up to the same time. If the concert you already booked for is cancelled or moved, the cancellation limit does not apply; the deadline for a new booking stays the same. If the reason is the weather, a cancelled flight or an emergency such as illness, please write to us and our team will check.', ['src/i18n/locales/en.json', 'api/_shared/booking-cutoff.js']),
   entry('SHOW-5', 'concert', '공연이 취소되면요?', '콘서트 전용 밴에만 해당합니다. 공연이 취소되거나 날짜가 바뀌면 밴 예약을 전액 환불해 드리거나 새 날짜로 옮겨 드립니다. 공항 이동 같은 다른 예약은 담당자가 따로 확인하겠습니다.',
     'This is for the Concert Private Van only: if the concert is cancelled or moved to another date, we refund the van booking in full or move it to the new date. For any other booking, such as an airport transfer, our team will check separately.', ['src/i18n/locales/en.json']),
 
@@ -150,8 +150,8 @@ export const SUPPORT_MANUAL = [
     'Your driver and vehicle are assigned within 3 days before departure. We send the driver name, contact number and vehicle details by WhatsApp or LINE once assigned.', ['src/i18n/locales/en.json', 'api/_send-email.js']),
 
   // ── 음식 ──
-  entry('FOOD-1', 'food', '식사가 들어 있나요?', '당일 투어, 서울 나이트투어, 차터에 식사는 포함되지 않으며, 식당에서 직접 결제하시면 됩니다. 3일 투어에 무엇이 포함되는지는 담당자가 확인해 드리겠습니다.',
-    'Meals are not included in day tours, the Seoul Night Tour or charters; you pay at the restaurant. For the 3-day tour, our team will check what is included.', ['src/data/tours.ts']),
+  entry('FOOD-1', 'food', '식사가 들어 있나요?', '당일 투어와 차터에 식사는 포함되지 않으며, 식당에서 직접 결제하시면 됩니다. 서울 나이트투어와 3일 투어에 무엇이 포함되는지는 담당자가 확인해 드리겠습니다.',
+    'Meals are not included in day tours or charters; you pay at the restaurant. For the Seoul Night Tour and the 3-day tour, our team will check what is included.', ['src/data/tours.ts']),
   entry('FOOD-2', 'food', '할랄이나 비건 식당을 안내하나요?', '드실 수 있는 음식이 있는지 담당자가 함께 확인하겠습니다. 식당이 인증을 받았는지, 드셔도 되는지는 약속드릴 수 없으니 식당에 직접 확인해 주세요.',
     'Our team will check options for your dietary needs with you. We cannot promise that a restaurant is certified or suitable, so please confirm directly with the restaurant.', ['src/sections/home/homeCopy.ts', '.claude/rules/dietary-safety.md']),
 
