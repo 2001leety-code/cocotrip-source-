@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/useAuth';
 // 손익 산수(매출/비용/순이익/마진/환율)는 순수 함수로 추출 — byte-identical (test/admin-financial-coverage).
 import { type CostRow, EMPTY_COST, enrichBooking, summarizeSettlement, DEFAULT_KRW_PER_USD } from '@/lib/profitSettlement';
 import { adminErrorText } from '@/lib/adminErrorText';
+import { PHONE_CELL, PHONE_HEAD, PHONE_ROW, PHONE_TABLE } from '@/components/admin/phoneTable';
 
 interface BookingRow {
   bookingId: string;
@@ -293,8 +294,8 @@ export default function ProfitSettlement() {
         </div>
       ) : (
         <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
+          <table className={`w-full text-sm ${PHONE_TABLE}`}>
+            <thead className={PHONE_HEAD}>
               <tr className="border-b border-white/[0.08] bg-[#181b22]">
                 <th className="text-left p-3 text-gray-400 font-medium text-xs">예약</th>
                 <th className="text-left p-3 text-gray-400 font-medium text-xs">투어</th>
@@ -309,70 +310,78 @@ export default function ProfitSettlement() {
                 <th className="p-3 text-gray-400 font-medium text-xs w-10"></th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className={PHONE_TABLE}>
               {enriched.map((row) => {
                 const isEditing = editingId === row.bookingId;
                 const draft = isEditing ? editDraft : null;
                 return (
-                  <tr key={row.bookingId} className="border-b border-white/[0.04] hover:bg-gray-800/20 transition-colors">
-                    <td className="p-3">
-                      <span className="text-xs text-slate-400 bg-gray-800 px-1.5 py-0.5 rounded">{row.bookingId.slice(0, 16)}</span>
-                      <div className="text-xs text-slate-400 mt-0.5">{row.date}</div>
+                  <tr key={row.bookingId} className={`border-b border-white/[0.04] hover:bg-gray-800/20 transition-colors ${PHONE_ROW}`}>
+                    <td data-label="예약" className={`p-3 ${PHONE_CELL}`}>
+                      <div className="min-w-0">
+                        <span className="text-xs text-slate-400 bg-gray-800 px-1.5 py-0.5 rounded">{row.bookingId.slice(0, 16)}</span>
+                        <div className="text-xs text-slate-400 mt-0.5">{row.date}</div>
+                      </div>
                     </td>
-                    <td className="p-3">
-                      <div className="font-medium text-gray-200 text-xs">{row.tourName}</div>
-                      <div className="text-xs text-slate-400">{row.customer}</div>
+                    <td data-label="투어" className={`p-3 ${PHONE_CELL}`}>
+                      <div className="min-w-0">
+                        <div className="font-medium text-gray-200 text-xs">{row.tourName}</div>
+                        <div className="text-xs text-slate-400">{row.customer}</div>
+                      </div>
                     </td>
-                    <td className="p-3 text-right text-gray-300">${row.tourPriceUSD.toFixed(0)}</td>
-                    <td className="p-3 text-right text-blue-400 font-medium">{row.revenueKRW.toLocaleString()}</td>
-                    <td className="p-3 text-right text-orange-300">
+                    <td data-label="매출(달러)" className={`p-3 text-right text-gray-300 ${PHONE_CELL}`}>${row.tourPriceUSD.toFixed(0)}</td>
+                    <td data-label="매출(원)" className={`p-3 text-right text-blue-400 font-medium ${PHONE_CELL}`}>{row.revenueKRW.toLocaleString()}</td>
+                    <td data-label="추가 요금" className={`p-3 text-right text-orange-300 ${PHONE_CELL}`}>
                       {isEditing ? (
                         <input type="number" value={draft!.overtimeKRW} onChange={(e) => setEditDraft({ ...editDraft, overtimeKRW: Number(e.target.value) })} className="w-20 bg-[#111318] border border-white/15 rounded px-1 py-0.5 text-xs text-right" />
                       ) : (row.overtimeKRW > 0 ? `+${row.overtimeKRW.toLocaleString()}` : '-')}
                     </td>
-                    <td className="p-3 text-right text-red-300">
+                    <td data-label="기사비" className={`p-3 text-right text-red-300 ${PHONE_CELL}`}>
                       {isEditing ? (
                         <input type="number" value={draft!.driverFee} onChange={(e) => setEditDraft({ ...editDraft, driverFee: Number(e.target.value) })} className="w-20 bg-[#111318] border border-white/15 rounded px-1 py-0.5 text-xs text-right" />
                       ) : `-${row.driverFee.toLocaleString()}`}
                     </td>
-                    <td className="p-3 text-right text-red-300/70 text-xs">
+                    <td data-label="유류·톨·주차" className={`p-3 text-right text-red-300/70 text-xs ${PHONE_CELL}`}>
                       {isEditing ? (
                         <div className="flex flex-col gap-0.5">
-                          <input type="number" placeholder="유류" value={draft!.fuelCost} onChange={(e) => setEditDraft({ ...editDraft, fuelCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" />
-                          <input type="number" placeholder="톨" value={draft!.tollCost} onChange={(e) => setEditDraft({ ...editDraft, tollCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" />
-                          <input type="number" placeholder="주차" value={draft!.parkingCost} onChange={(e) => setEditDraft({ ...editDraft, parkingCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" />
+                          <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">유류</span><input type="number" placeholder="유류" value={draft!.fuelCost} onChange={(e) => setEditDraft({ ...editDraft, fuelCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
+                          <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">톨</span><input type="number" placeholder="톨" value={draft!.tollCost} onChange={(e) => setEditDraft({ ...editDraft, tollCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
+                          <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">주차</span><input type="number" placeholder="주차" value={draft!.parkingCost} onChange={(e) => setEditDraft({ ...editDraft, parkingCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
                         </div>
                       ) : `-${(row.fuelCost + row.tollCost + row.parkingCost).toLocaleString()}`}
                     </td>
-                    <td className="p-3 text-right text-red-300/50">
+                    <td data-label="식비·기타" className={`p-3 text-right text-red-300/50 ${PHONE_CELL}`}>
                       {isEditing ? (
                         <div className="flex flex-col gap-0.5">
-                          <input type="number" placeholder="식비" value={draft!.mealCost} onChange={(e) => setEditDraft({ ...editDraft, mealCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" />
-                          <input type="number" placeholder="기타" value={draft!.otherCost} onChange={(e) => setEditDraft({ ...editDraft, otherCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" />
+                          <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">식비</span><input type="number" placeholder="식비" value={draft!.mealCost} onChange={(e) => setEditDraft({ ...editDraft, mealCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
+                          <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">기타</span><input type="number" placeholder="기타" value={draft!.otherCost} onChange={(e) => setEditDraft({ ...editDraft, otherCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
                         </div>
                       ) : ((row.mealCost + row.otherCost) > 0 ? `-${(row.mealCost + row.otherCost).toLocaleString()}` : '-')}
                     </td>
-                    <td className={`p-3 text-right font-bold ${row.netProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                    <td data-label="순이익" className={`p-3 text-right font-bold ${row.netProfit >= 0 ? 'text-emerald-400' : 'text-red-400'} ${PHONE_CELL}`}>
                       {row.netProfit >= 0 ? '+' : ''}{row.netProfit.toLocaleString()}
                     </td>
-                    <td className={`p-3 text-right font-medium text-xs ${row.margin >= 40 ? 'text-emerald-400' : row.margin >= 20 ? 'text-yellow-400' : 'text-red-400'}`}>
+                    <td data-label="마진" className={`p-3 text-right font-medium text-xs ${row.margin >= 40 ? 'text-emerald-400' : row.margin >= 20 ? 'text-yellow-400' : 'text-red-400'} ${PHONE_CELL}`}>
                       {row.margin}%
                     </td>
-                    <td className="p-3">
+                    <td className="p-3 max-md:block max-md:px-0 max-md:pb-0 max-md:pt-2">
                       {isEditing ? (
                         <button
                           disabled={saving}
                           onClick={() => saveCosts(row.bookingId)}
-                          className="p-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 rounded transition-colors disabled:opacity-50"
+                          aria-label="비용 저장"
+                          className="p-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 rounded transition-colors disabled:opacity-50 max-md:flex max-md:min-h-[44px] max-md:w-full max-md:items-center max-md:justify-center max-md:gap-2"
                         >
                           {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" /> : <Check className="w-3.5 h-3.5 text-emerald-400" />}
+                          <span className="text-sm font-bold text-emerald-300 md:hidden">비용 저장</span>
                         </button>
                       ) : (
                         <button
                           onClick={() => startEdit(row.bookingId)}
-                          className="p-1.5 hover:bg-gray-800 rounded transition-colors text-slate-400 hover:text-white"
+                          aria-label="비용 고치기"
+                          className="p-1.5 hover:bg-gray-800 rounded transition-colors text-slate-400 hover:text-white max-md:flex max-md:min-h-[44px] max-md:w-full max-md:items-center max-md:justify-center max-md:gap-2 max-md:border max-md:border-white/15"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
+                          <span className="text-sm font-bold md:hidden">비용 고치기</span>
                         </button>
                       )}
                     </td>
@@ -380,19 +389,19 @@ export default function ProfitSettlement() {
                 );
               })}
             </tbody>
-            <tfoot>
-              <tr className="bg-[#181b22] border-t border-white/15">
-                <td colSpan={3} className="p-3 text-xs text-gray-400 font-bold">합계</td>
-                <td className="p-3 text-right text-blue-400 font-bold">{enriched.reduce((s, r) => s + r.revenueKRW, 0).toLocaleString()}</td>
-                <td className="p-3 text-right text-orange-300 font-bold">+{enriched.reduce((s, r) => s + r.overtimeKRW, 0).toLocaleString()}</td>
-                <td className="p-3 text-right text-red-300 font-bold">-{enriched.reduce((s, r) => s + r.driverFee, 0).toLocaleString()}</td>
-                <td className="p-3 text-right text-red-300/70 font-bold">-{enriched.reduce((s, r) => s + r.fuelCost + r.tollCost + r.parkingCost, 0).toLocaleString()}</td>
-                <td className="p-3 text-right text-red-300/50 font-bold">-{enriched.reduce((s, r) => s + r.mealCost + r.otherCost, 0).toLocaleString()}</td>
-                <td className={`p-3 text-right font-bold text-lg ${totalProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+            <tfoot className={PHONE_TABLE}>
+              <tr className={`bg-[#181b22] border-t border-white/15 ${PHONE_ROW}`}>
+                <td colSpan={3} className={`p-3 text-xs text-gray-400 font-bold ${PHONE_CELL}`}>합계</td>
+                <td data-label="매출(원)" className={`p-3 text-right text-blue-400 font-bold ${PHONE_CELL}`}>{enriched.reduce((s, r) => s + r.revenueKRW, 0).toLocaleString()}</td>
+                <td data-label="추가 요금" className={`p-3 text-right text-orange-300 font-bold ${PHONE_CELL}`}>+{enriched.reduce((s, r) => s + r.overtimeKRW, 0).toLocaleString()}</td>
+                <td data-label="기사비" className={`p-3 text-right text-red-300 font-bold ${PHONE_CELL}`}>-{enriched.reduce((s, r) => s + r.driverFee, 0).toLocaleString()}</td>
+                <td data-label="유류·톨·주차" className={`p-3 text-right text-red-300/70 font-bold ${PHONE_CELL}`}>-{enriched.reduce((s, r) => s + r.fuelCost + r.tollCost + r.parkingCost, 0).toLocaleString()}</td>
+                <td data-label="식비·기타" className={`p-3 text-right text-red-300/50 font-bold ${PHONE_CELL}`}>-{enriched.reduce((s, r) => s + r.mealCost + r.otherCost, 0).toLocaleString()}</td>
+                <td data-label="순이익" className={`p-3 text-right font-bold text-lg ${totalProfit >= 0 ? 'text-emerald-400' : 'text-red-400'} ${PHONE_CELL}`}>
                   {totalProfit >= 0 ? '+' : ''}{totalProfit.toLocaleString()}
                 </td>
-                <td className="p-3 text-right text-purple-400 font-bold">{avgMargin}%</td>
-                <td className="p-3"></td>
+                <td data-label="마진" className={`p-3 text-right text-purple-400 font-bold ${PHONE_CELL}`}>{avgMargin}%</td>
+                <td className="p-3 max-md:hidden"></td>
               </tr>
             </tfoot>
           </table>

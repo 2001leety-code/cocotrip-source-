@@ -6,6 +6,7 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { AffiliatePerformance } from '@/components/admin/AffiliatePerformance';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { PHONE_CELL, PHONE_HEAD, PHONE_ROW, PHONE_TABLE } from '@/components/admin/phoneTable';
 
 interface Bucket { usd: number; count: number }
 interface DailyEntry { date: string; usd: number; count: number }
@@ -176,8 +177,8 @@ function RecentBookingsTable({ recent }: { recent: RecentEntry[] }) {
       {recent.length === 0 ? (
         <p className="text-[12px] text-white/55">예약 없음</p>
       ) : (
-        <table className="w-full text-[12px]">
-          <thead>
+        <table className={`w-full text-[12px] ${PHONE_TABLE}`}>
+          <thead className={PHONE_HEAD}>
             <tr className="text-left text-white/50 text-xs uppercase tracking-wider">
               <th className="py-2 pr-3">예약번호</th>
               <th className="py-2 pr-3">상품</th>
@@ -188,16 +189,16 @@ function RecentBookingsTable({ recent }: { recent: RecentEntry[] }) {
               <th className="py-2 pr-3">고객</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className={PHONE_TABLE}>
             {recent.map((r) => (
-              <tr key={r.bookingRef} className="border-t border-white/5 text-white/80">
-                <td className="py-2 pr-3 font-mono text-xs">{r.bookingRef.slice(0, 12)}</td>
-                <td className="py-2 pr-3">{r.productType}</td>
-                <td className="py-2 pr-3 tabular-nums">{r.tourDate}</td>
-                <td className="py-2 pr-3 tabular-nums">{r.paxCount}</td>
-                <td className="py-2 pr-3 text-right tabular-nums font-semibold">{fmtUSD(r.amountUSD)}</td>
-                <td className="py-2 pr-3"><StatusBadge status={r.status} /></td>
-                <td className="py-2 pr-3 text-white/60 truncate max-w-[180px]">{r.customerEmail}</td>
+              <tr key={r.bookingRef} className={`border-t border-white/5 text-white/80 ${PHONE_ROW}`}>
+                <td data-label="예약번호" className={`py-2 pr-3 font-mono text-xs ${PHONE_CELL}`}>{r.bookingRef.slice(0, 12)}</td>
+                <td data-label="상품" className={`py-2 pr-3 ${PHONE_CELL}`}>{r.productType}</td>
+                <td data-label="이용일" className={`py-2 pr-3 tabular-nums ${PHONE_CELL}`}>{r.tourDate}</td>
+                <td data-label="인원" className={`py-2 pr-3 tabular-nums ${PHONE_CELL}`}>{r.paxCount}</td>
+                <td data-label="금액" className={`py-2 pr-3 text-right tabular-nums font-semibold ${PHONE_CELL}`}>{fmtUSD(r.amountUSD)}</td>
+                <td data-label="상태" className={`py-2 pr-3 ${PHONE_CELL}`}><StatusBadge status={r.status} /></td>
+                <td data-label="손님" className={`py-2 pr-3 text-white/60 truncate max-w-[180px] ${PHONE_CELL}`}>{r.customerEmail}</td>
               </tr>
             ))}
           </tbody>

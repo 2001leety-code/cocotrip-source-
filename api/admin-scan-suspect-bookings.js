@@ -40,7 +40,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { productDisplayLabel, isCustomEstimateProduct } from './_shared/pricing.js';
 import { captureError } from './_shared/sentry.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
-import { classifyBookingNotificationState } from './_shared/booking-notification-state.js';
+import { classifyBookingNotificationState, wouldMailPastTrip } from './_shared/booking-notification-state.js';
 import { PENDING_PROCESSOR_RETRIES_COLLECTION, recordReplayOutcome } from './_shared/booking-processor-trigger.js';
 
 export const maxDuration = 60;
@@ -145,6 +145,7 @@ export default async function handler(req, res) {
         captureID: d.captureID || null,
         createdAt: d.createdAt?.toDate?.()?.toISOString?.() || null,
         requiresReconciliation: !!d.requiresReconciliation || isCustomEstimateProduct(d.productType),
+        pastTrip: wouldMailPastTrip(d, verdict.missingSteps, nowMs), // 다시 보내지 않는다(단건도 서버가 거절)
       };
       // 정산 필요 여부는 알림 상태와 독립 — 알림이 정상이어도 정산 목록에서 빠지면 안 된다(테스트 결제만 제외).
       if (row.requiresReconciliation && verdict.state !== 'test') reconciliation.push(row);
@@ -152,13 +153,14 @@ export default async function handler(req, res) {
       candidates.push(row);
     });
 
-    const failedCandidates = candidates.filter((c) => c.state === 'failed');
+    const failedCandidates = candidates.filter((c) => c.state === 'failed' && !c.pastTrip);
     const unknownCandidates = candidates.filter((c) => c.state === 'unknown');
     const summary = {
       scanned: snap.size,
       candidatesCount: candidates.length,
       failedCount: failedCandidates.length,
       unknownCount: unknownCandidates.length,
+      pastTripCount: candidates.filter((c) => c.pastTrip).length,
       excludedComplete: excluded.complete,
       excludedPending: excluded.pending,
       excludedTest: excluded.test,
@@ -189,12 +191,14 @@ export default async function handler(req, res) {
       // 스캔 뒤 다른 실행(재시도 큐 등)이 처리했을 수 있다 — 최신 예약·재시도 문서로 다시 판정.
       //   failed 가 아니면 보내지 않는다. 실패로 세지 않고 skipped 로 남긴다(unknown 은 skippedUnknown 에도 합친다).
       const freshRetry = await readRetryDoc(db, c.bookingId);
-      const freshState = classifyBookingNotificationState(b, Date.now(), c.bookingId, freshRetry).state;
+      const freshVerdict = classifyBookingNotificationState(b, Date.now(), c.bookingId, freshRetry);
+      const freshState = freshVerdict.state;
       if (freshState !== 'failed') {
         results.push({ bookingId: c.bookingId, ok: false, skipped: `STATE_${freshState.toUpperCase()}` });
         if (freshState === 'unknown') skippedUnknown.push(c.bookingId);
         continue;
       }
+      if (wouldMailPastTrip(b, freshVerdict.missingSteps)) { results.push({ bookingId: c.bookingId, ok: false, skipped: 'PAST_TRIP' }); continue; }
 
       const payload = {
       // 🔴 2026-07-29 (영구 주문 ID): 이전엔 `booking.captureID || <doc id>` 였다.

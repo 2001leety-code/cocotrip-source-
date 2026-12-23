@@ -33,6 +33,7 @@
 import { BOOKING_STEP_MARKERS, STEP_CLAIM_STALE_MS, STEP_ZOMBIE_POLICY, isStepCompleted, stepStateField } from './booking-idempotency.js';
 import { STEP, REQUIRED_STEPS, RETRY_DOC_STATUS } from './processor-outcome.js';
 import { hasExplicitTestSignal } from './booking-test-flags.js';
+import { tripEndYmd, kstYmd } from './privacy-retention.js';
 
 /** 이 시간 안의 예약은 근거가 없어도 "처리 중일 수 있다" 로 본다. */
 export const NOTIFICATION_PENDING_GRACE_MS = 24 * 60 * 60 * 1000;
@@ -109,6 +110,18 @@ function requiredStepStatus(name, b, retry, nowMs) {
   }
   if (name === 'loyalty' && loyaltyNotApplicable(b)) return { status: 'complete' };
   return { status: 'absent' };
+}
+
+/**
+ * 여행이 끝난 예약에 확인 메일이 새로 나가게 되는가 (2026-12-23).
+ * 2026-07-26 전에는 결제 뒤 처리기 호출이 전부 401 이라 그때 예약은 메일·시트·적립 기록이 없다. 지금 다시 돌리면
+ * 이미 다녀온 손님에게 예약 확인 메일이 간다 → 화면은 접어 두고 서버도 거절한다. 메일이 끝난 예약(시트·적립만 남음)은 막지 않는다.
+ * 끝날 칸이 없으면 보관기간 규칙과 같이 시작일 + 14일을 끝날로 본다(여러 날 여행 중인 예약을 막지 않게).
+ */
+export function wouldMailPastTrip(booking, missingSteps, nowMs = Date.now()) {
+  if (!(missingSteps || []).includes('email')) return false;
+  const end = tripEndYmd(booking && booking.tourDate, [booking && booking.tourEndDate]);
+  return Boolean(end) && end < kstYmd(nowMs);
 }
 
 /** 텔레그램 2채널 요약 — 표시용(판정에 넣지 않는다). */

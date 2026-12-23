@@ -341,3 +341,38 @@ describe('admin-replay-booking-notifications — single replay', () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ orderID: 'ORD-EST', requiresReconciliation: true });
   });
 });
+
+describe('past trips (2026-12-23): a resend would mail a guest who already travelled', () => {
+  const ymd = (days: number) => new Date(Date.now() + 9 * HOUR + days * 24 * HOUR).toISOString().slice(0, 10);
+  const past = { ...failedDoc, tourDate: ymd(-60) };
+
+  it('single replay → 409 PAST_TRIP, processor not called; batch skips it and lists it as pastTrip', async () => {
+    store.PAST = past;
+    const one = await call(replayHandler, 'POST', { bookingId: 'PAST' });
+    expect(one.statusCode).toBe(409);
+    expect(one.json).toMatchObject({ ok: false, code: 'PAST_TRIP' });
+    const all = await call(scanHandler, 'POST', { dryRun: false });
+    expect(all.json.data).toMatchObject({ replayed: 0, failed: 0, pastTripCount: 1, failedCount: 0 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('the trip date moved into the past only in the latest document → still not mailed by the batch', async () => {
+    store.MOVED = { ...failedDoc, tourDate: ymd(3) };
+    fresh.MOVED = past;
+    const all = await call(scanHandler, 'POST', { dryRun: false });
+    expect(all.json.data).toMatchObject({ replayed: 0, failed: 0 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('still allowed: upcoming, a multi-day trip that may be under way, its known last day today, no date, and mail already done', async () => {
+    store.NEXT = { ...failedDoc, tourDate: ymd(1) };
+    store.LONG = { ...failedDoc, tourDate: ymd(-5) };
+    store.LAST = { ...failedDoc, tourDate: ymd(-20), tourEndDate: ymd(0) };
+    store.NODATE = { ...failedDoc, tourDate: '' };
+    store.SHEET = { ...normal(5), sheetsAppendedAt: undefined, sheetsAppendedAtState: undefined, tourDate: ymd(-60) };
+    for (const id of Object.keys(store)) expect((await call(replayHandler, 'POST', { bookingId: id })).statusCode, id).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    store = { ENDED: { ...failedDoc, tourDate: ymd(-3), tourEndDate: ymd(-1) } };
+    expect((await call(replayHandler, 'POST', { bookingId: 'ENDED' })).statusCode).toBe(409);
+  });
+});
