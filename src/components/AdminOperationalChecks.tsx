@@ -3,11 +3,11 @@ import { useAuth } from '@/hooks/useAuth';
 import type { Language } from '@/i18n';
 import { adminOperationalChecksCopy, isOperationalChecksData, type OperationalChecksData } from '@/lib/adminOperationalChecks';
 
-interface Props { language: Language; previewMode?: boolean; previewData?: OperationalChecksData }
+interface Props { language: Language; previewMode?: boolean; previewData?: OperationalChecksData; /** 확인이 필요한 검사 수. 이 묶음은 접혀 있어 바깥 제목이 함께 센다. */ onAttention?: (count: number) => void }
 type Account = { uid: string; getIdToken: () => Promise<string> } | null;
 const buttonClass = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-white/20 px-3 py-2 text-sm font-semibold hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-50';
 
-function ChecksContent({ language, previewMode = false, previewData, account }: Props & { account: Account }) {
+function ChecksContent({ language, previewMode = false, previewData, onAttention, account }: Props & { account: Account }) {
   const copy = adminOperationalChecksCopy[language] || adminOperationalChecksCopy.en;
   const id = useId();
   const [loaded, setLoaded] = useState<OperationalChecksData | null>(null);
@@ -44,9 +44,11 @@ function ChecksContent({ language, previewMode = false, previewData, account }: 
 
   const time = (ms: number | null) => ms ? new Date(ms).toLocaleString(copy.locale, { timeZone: 'Asia/Seoul', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' KST' : copy.unknown;
   const attention = data?.checks.filter(check => check.runHealth !== 'ok' || check.freshness !== 'fresh').length;
-  return <section aria-labelledby={`${id}-title`} className="min-w-0 rounded-2xl border border-white/10 bg-bg-card p-4 text-slate-100">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h2 id={`${id}-title`} className="text-base font-bold">{copy.title}</h2><p className="mt-1 text-sm text-slate-300">{copy.summary}</p></div>
+  const report = failed ? 1 : attention;
+  useEffect(() => { if (typeof report === 'number') onAttention?.(report); }, [onAttention, report]);
+  return <section aria-labelledby={`${id}-title`} className="min-w-0 border-t border-white/[0.08] pt-4 text-slate-100">
+    <div className="flex items-start justify-between gap-3">
+      <div><h2 id={`${id}-title`} className="text-[15px] font-bold">{copy.title}</h2><p className="mt-0.5 text-[13px] text-slate-400">{copy.summary}</p></div>
       <button type="button" className={buttonClass} disabled={loading || previewMode || !account} onClick={() => void load()}>{copy.refresh}</button>
     </div>
     {previewMode && <p className="mt-3 text-xs leading-5 text-amber-100">{copy.synthetic}</p>}
@@ -57,7 +59,7 @@ function ChecksContent({ language, previewMode = false, previewData, account }: 
     </button>
     {open && <div id={`${id}-checks`} className="mt-3 space-y-3">
       {!data && !loading && <p className="text-sm text-slate-300">{copy.unknown}</p>}
-      {data && <dl className="grid min-w-0 gap-3 md:grid-cols-2">{data.checks.map(check => <div key={check.key} className="min-w-0 rounded-xl border border-white/10 p-3">
+      {data && <dl className="grid min-w-0 divide-y divide-white/[0.08] md:grid-cols-2 md:gap-x-8">{data.checks.map(check => <div key={check.key} className="min-w-0 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><dt className="text-sm font-semibold">{copy.workflowLabels[check.workflow]}</dt><dd className={`text-xs ${check.runHealth === 'ok' && check.freshness === 'fresh' ? 'text-emerald-200' : 'text-amber-100'}`}>{copy.states[check.runHealth]}</dd></div>
         {check.freshness === 'stale' && <dd className="mt-2 text-xs leading-5 text-amber-100">{copy.stale}</dd>}
         {check.freshness === 'unknown' && <dd className="mt-2 text-xs text-amber-100">{copy.unknown}</dd>}
@@ -67,7 +69,7 @@ function ChecksContent({ language, previewMode = false, previewData, account }: 
         {check.latestRun && <dd><a className={`${buttonClass} mt-2`} href={check.latestRun.url} target="_blank" rel="noopener noreferrer">{copy.openRun}</a></dd>}
       </div>)}</dl>}
       <p className="text-xs leading-5 text-slate-300">{copy.scope}</p><p className="text-xs leading-5 text-slate-300">{copy.costCaveat}</p>
-      <details className="rounded-xl border border-white/10 p-3"><summary className="flex min-h-[44px] cursor-pointer items-center text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300">{copy.notificationCaveat}</summary><p className="mt-2 text-xs leading-6 text-slate-300">{copy.ageCaveat}</p></details>
+      <details><summary className="flex min-h-[44px] cursor-pointer items-center text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300">{copy.notificationCaveat}</summary><p className="mt-2 text-xs leading-6 text-slate-300">{copy.ageCaveat}</p></details>
     </div>}
   </section>;
 }

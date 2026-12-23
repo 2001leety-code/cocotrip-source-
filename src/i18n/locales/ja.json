@@ -2099,19 +2099,20 @@
       "submit": "商品登録",
       "submitting": "登録中..."
     },
-    "intentClassifierTitle": "🧭 Intent Classifier モニタリング",
+    "intentClassifierTitle": "修正依頼の分類",
     "intentDistribution": "Intent 分布",
     "llmFallbackRate": "LLM フォールバック率",
     "mutatorFailureRate": "Mutator 失敗率",
     "trainingDataSuggestion": "Training data 提案 (rule キーワード追加)",
     "reviews": {
       "title": "レビューモデレーション",
+      "confirmDelete": "{name} さんのレビューを完全に削除しますか？\n「{text}」\n\n元に戻せません。お客様に見せないだけなら「非表示」を選んでください。",
       "refresh": "更新",
       "itemCount": "{n}件",
       "filters": {
-        "reported": "🚩 報告",
-        "hidden": "👁️ 非表示",
-        "all": "📋 全て"
+        "reported": "報告",
+        "hidden": "非表示",
+        "all": "全て"
       },
       "emptyReported": "報告されたレビューはありません",
       "emptyHidden": "非表示のレビューはありません",
@@ -2126,7 +2127,8 @@
       "metaAuthor": "作成者 UID: {id}...",
       "viewPlan": "プラン表示",
       "actions": {
-        "keep": "保持",
+        "keep": "問題なし",
+        "restore": "再表示",
         "hide": "非表示",
         "delete": "削除"
       },

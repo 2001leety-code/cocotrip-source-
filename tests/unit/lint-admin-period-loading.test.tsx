@@ -17,7 +17,11 @@ vi.mock('firebase/firestore', () => ({
   query: (...parts: unknown[]) => parts, where: (...parts: unknown[]) => parts,
   doc: vi.fn(), setDoc: state.write, serverTimestamp: vi.fn(),
   getDocs: vi.fn().mockResolvedValue({ forEach: () => {}, docs: [] }),
-  onSnapshot: (_query: unknown, receive: (snapshot: Snapshot) => void, fail: (error: Error) => void) => {
+  onSnapshot: (query: unknown, ...rest: unknown[]) => {
+    const [receive, fail] = rest.filter((arg) => typeof arg === 'function') as [(snapshot: Snapshot) => void, (error: Error) => void];
+    const asked = JSON.stringify(query);
+    if (asked.includes('PARTIALLY_REFUNDED')) receive({ forEach: () => {} }); // 함께 읽는 입금 목록의 환불 기록
+    if (/PARTIALLY_REFUNDED|lastChangeRequest/.test(asked)) return () => undefined;
     state.subscriptions.push({ receive, fail }); return state.unsubscribe;
   },
 }));

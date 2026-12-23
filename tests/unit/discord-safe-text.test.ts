@@ -154,8 +154,8 @@ describe('실제 알림 글 → 디스코드 본문에 손님 값 0번', () => {
   });
 
   it('배차 안 된 예약 알림(크론 실제 핸들러) — 이름·상품 손글씨는 빠지고 번호만', async () => {
-    const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
-    const q: any = { where: () => q, get: async () => [{ id: 'd1', data: () => ({ ...booking, tourDate: today, status: 'CONFIRMED', productType: `${NAME} 투어` }) }] };
+    const tomorrow = new Date(Date.now() + 33 * 3600e3).toISOString().slice(0, 10); // 오늘로 두면 저녁에는 끝난 운행이 되어 시험이 깨진다
+    const q: any = { where: () => q, get: async () => [{ id: 'd1', data: () => ({ ...booking, tourDate: tomorrow, status: 'CONFIRMED', productType: `${NAME} 투어` }) }] };
     db = { collection: () => q };
     process.env.CRON_SECRET = 'cron-secret';
     const { default: cron } = await import('../../api/_crons/dispatch-reminder.js');
@@ -245,7 +245,7 @@ describe('굵은 제목에 새 변수가 생기면 사람이 본다', () => {
     'CATEGORY_LABELS[category]', 'MAX_ATTEMPTS', "action === 'request_changes' ? '수정 요청' : '제안 철회'", 'blindPct', 'captureFieldMatch.size', 'code', "dayPlan.day || '?'",
     'errors.total', 'finishReason', 'fmtUsd(revenue.usd)', 'formatPercent(thisWeek.llmFallbackRate)', 'formatPercent(thisWeek.mutatorFailureRate)', 'fromTo',
     'geminiActualCost.toFixed(3)', "isFailed ? '실패' : 'PENDING'", 'overQuota', 'profit.toFixed(2)', 'Math.round(profit * rate.rate).toLocaleString()', 'ratioPct', 'retryType',
-    "esc(HOOK_LABEL[v.hook] || v.hook || '안')", 'actH', 'actKmN', 'sourceLabel', 'status', 'swept', 'thisWeek.avgElapsedMs', "title || '오류'", 'truncatedCount', '((yTotal/1500)*100).toFixed(0)',
+    "esc(HOOK_LABEL[v.hook] || v.hook || '안')", 'actH', 'actKmN', 'sourceLabel', 'status', 'swept', "t.dispatchNote || '기사 미배정'", 'thisWeek.avgElapsedMs', "title || '오류'", 'truncatedCount', '((yTotal/1500)*100).toFixed(0)',
   ];
   it('api/ 의 알림 제목 변수는 확인한 것뿐이다', () => {
     const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {

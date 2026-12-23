@@ -1,11 +1,10 @@
 // /admin/briefing — 어제 회사 한 장 (조종석 웹). 텔레그램 모닝브리핑과 같은 집계 API.
 import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
-import { useLanguage } from '@/hooks/useLanguage';
-import { Header } from '@/sections/Header';
-import { Link } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import { adminErrorText } from '@/lib/adminErrorText';
+import { uncountedText } from '../../api/_shared/booking-state.js';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
 interface Bucket { usd: number; count: number }
 interface BriefingResponse {
@@ -16,6 +15,8 @@ interface BriefingResponse {
   newUsers: number;
   errors: { total: number; bySeverity: { critical: number; high: number; medium: number; low: number }; top: { key: string; count: number }[] };
   customer: { newTickets: number; reviewsSent: number };
+  failed?: string[];
+  uncounted?: { check: number; unpaid: number; canceled: number };
   meta: { excludedBypass: number; excludedCanceled: number };
   marketing: { skipped: boolean; reason?: string; visitors?: number; conversions?: number };
   exchangeRate: number;
@@ -36,21 +37,20 @@ async function fetchBriefing(user: User): Promise<BriefingResponse> {
 
 function KpiCard({ title, bucket, rate }: { title: string; bucket: Bucket; rate: number }) {
   return (
-    <div className="rounded-2xl p-5" style={cardStyle}>
-      <p className="text-[11px] font-semibold text-white/50 mb-2 uppercase tracking-wider">{title}</p>
-      <p className="text-[24px] font-black text-white tabular-nums">{fmtUSD(bucket.usd)}</p>
-      <p className="text-[12px] text-white/50 tabular-nums mt-1">{fmtKRW(bucket.usd * rate)} · {bucket.count}건</p>
+    <div className="flex items-baseline gap-3 px-4 py-3 sm:block">
+      <p className="w-16 shrink-0 text-[13px] text-slate-300">{title}</p>
+      <p className="text-xl font-bold tabular-nums text-white">{fmtUSD(bucket.usd)}</p>
+      <p className="ml-auto text-right text-[13px] tabular-nums text-slate-400 sm:ml-0 sm:text-left">{fmtKRW(bucket.usd * rate)} · {bucket.count}건</p>
     </div>
   );
 }
 
-function SectionTitle({ icon, title }: { icon: string; title: string }) {
-  return <h2 className="text-[15px] font-bold text-white/90 mb-3 mt-8">{icon} {title}</h2>;
+function SectionTitle({ title }: { title: string }) {
+  return <h2 className="text-[15px] font-bold text-white/90 mb-2 mt-6">{title}</h2>;
 }
 
 export default function AdminBriefing() {
   const { user } = useAuth();
-  const { language, t, changeLanguage } = useLanguage();
   const [data, setData] = useState<BriefingResponse | null>(null);
   const [loading, setLoading] = useState(!!user);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +70,7 @@ export default function AdminBriefing() {
       const next = await fetchBriefing(user);
       setData(next);
     } catch (e) {
-      setError(e instanceof Error ? e.message : '오류');
+      setError(adminErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -81,7 +81,7 @@ export default function AdminBriefing() {
     let cancelled = false;
     void fetchBriefing(user)
       .then((next) => { if (!cancelled) setData(next); })
-      .catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : '오류'); })
+      .catch((err) => { if (!cancelled) setError(adminErrorText(err)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [user]);
@@ -90,46 +90,37 @@ export default function AdminBriefing() {
   const products = data ? Object.entries(data.byProduct).filter(([, v]) => v.count > 0) : [];
 
   return (
-    <div className="min-h-screen" style={{ background: '#0a0b14' }}>
-      <Header language={language} t={t} onLanguageChange={changeLanguage} />
-      <div className="max-w-4xl mx-auto px-4 py-6">
-        <div className="flex items-center justify-between mb-6">
-          <Link to="/admin" className="inline-flex items-center gap-1.5 text-white/60 hover:text-white text-sm">
-            <ArrowLeft size={16} /> 어드민
-          </Link>
-          <button onClick={reload} disabled={loading} className="px-3 py-1.5 rounded-lg text-sm text-white/80" style={cardStyle}>
-            {loading ? '갱신 중...' : '↻ 갱신'}
-          </button>
-        </div>
-        <h1 className="text-[22px] font-black text-white mb-1">☀️ 어제 회사 한 장</h1>
-        <p className="text-[12px] text-white/40 mb-2">텔레그램 모닝브리핑과 동일 집계 · KST 기준</p>
+    <div className="min-h-screen bg-[#111318] text-slate-100">
+      <AdminPageHeader title="어제 회사 한 장" detail="한국 시간 기준" onRefresh={reload} refreshing={loading} />
+      <div className="mx-auto max-w-4xl px-4 py-4">
 
         {error && <p className="text-red-400 text-sm py-8">{error}</p>}
-        {!data && !error && <p className="text-white/40 py-12 text-center">{loading ? '불러오는 중...' : '데이터 없음'}</p>}
+        {!data && !error && <p className="text-slate-400 py-12 text-center">{loading ? '불러오는 중...' : '데이터 없음'}</p>}
 
         {data && (
           <>
-            {/* 💰 재무 */}
-            <SectionTitle icon="💰" title="재무" />
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <KpiCard title="어제 매출" bucket={data.revenue} rate={rate} />
-              <KpiCard title="이번주 누적" bucket={data.trends.week} rate={rate} />
-              <KpiCard title="이번달 누적" bucket={data.trends.month} rate={rate} />
+            {data.failed && data.failed.length > 0 && <p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-[13px] leading-5 text-rose-200">읽지 못한 자료: {data.failed.join(', ')}. 아래에 0으로 보여도 없다는 뜻이 아닙니다.</p>}
+            <SectionTitle title="매출" />
+            <div className="grid grid-cols-1 divide-y divide-white/[0.08] rounded-xl border border-white/[0.08] bg-[#181b22] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              <KpiCard title="어제" bucket={data.revenue} rate={rate} />
+              <KpiCard title="이번 주" bucket={data.trends.week} rate={rate} />
+              <KpiCard title="이번 달" bucket={data.trends.month} rate={rate} />
             </div>
+            <p className="mt-1.5 text-xs leading-5 text-slate-400">예약이 들어온 날 기준입니다. 이번 주는 월요일부터, 이번 달은 1일부터 어제까지입니다.</p>
             <div className="rounded-2xl p-5 mt-3" style={cardStyle}>
               {products.length > 0 ? (
                 <div className="flex flex-wrap gap-x-6 gap-y-1 text-[13px] text-white/70">
                   {products.map(([k, v]) => <span key={k}>{k} <b className="text-white">{v.count}건</b> {fmtUSD(v.usd)}</span>)}
                 </div>
-              ) : <p className="text-[13px] text-white/40">어제 예약 없음</p>}
-              <p className="text-[13px] text-white/70 mt-2">🤖 AI 플래너 유료 <b className="text-white">{data.aiPlanner.paidCount}건</b> · 수수료 {fmtUSD(data.aiPlanner.feeUsd)} &nbsp;·&nbsp; 👤 신규 가입 <b className="text-white">{data.newUsers}명</b></p>
+              ) : !uncountedText(data.uncounted) && !data.failed?.includes('예약') && <p className="text-[13px] text-slate-400">어제 예약 없음</p>}
+              {uncountedText(data.uncounted) && <p className={`text-[13px] text-amber-200 ${products.length > 0 ? 'mt-2' : ''}`}>매출로 세지 않은 새 예약: {uncountedText(data.uncounted)}</p>}
+              <p className="text-[13px] text-white/70 mt-2">AI 플래너 유료 <b className="text-white">{data.aiPlanner.paidCount}건</b> · 수수료 {fmtUSD(data.aiPlanner.feeUsd)} &nbsp;·&nbsp; 신규 가입 <b className="text-white">{data.newUsers}명</b></p>
             </div>
 
-            {/* 🛠️ 운영 */}
-            <SectionTitle icon="🛠️" title="운영" />
+            <SectionTitle title="운영" />
             <div className="rounded-2xl p-5" style={cardStyle}>
               {data.errors.total === 0 ? (
-                <p className="text-[14px] text-emerald-300">어제 오류 <b>0건</b> ✅</p>
+                <p className="text-[14px] text-emerald-300">어제 오류 <b>0건</b></p>
               ) : (
                 <>
                   <p className="text-[14px] text-white/80">어제 오류 <b className="text-white">{data.errors.total}건</b> <span className="text-white/50 text-[12px]">(심각 {data.errors.bySeverity.critical} · 높음 {data.errors.bySeverity.high} · 보통 {data.errors.bySeverity.medium} · 낮음 {data.errors.bySeverity.low})</span></p>
@@ -142,23 +133,21 @@ export default function AdminBriefing() {
               )}
             </div>
 
-            {/* 📣 마케팅 */}
-            <SectionTitle icon="📣" title="마케팅" />
+            <SectionTitle title="방문자" />
             <div className="rounded-2xl p-5" style={cardStyle}>
               {data.marketing && !data.marketing.skipped ? (
                 <p className="text-[14px] text-white/80">어제 방문자 <b className="text-white">{(data.marketing.visitors || 0).toLocaleString()}명</b> · 결제 전환 <b className="text-white">{data.marketing.conversions || 0}건</b></p>
               ) : (
-                <p className="text-[13px] text-white/40">데이터 수집 중 (PostHog {data.marketing?.reason || '미연동'})</p>
+                <p className="text-[13px] text-slate-400">방문자 통계를 아직 읽지 못했습니다</p>
               )}
             </div>
 
-            {/* 💬 고객 */}
-            <SectionTitle icon="💬" title="고객" />
+            <SectionTitle title="손님" />
             <div className="rounded-2xl p-5" style={cardStyle}>
               <p className="text-[14px] text-white/80">신규 문의 <b className="text-white">{data.customer.newTickets}건</b> · 리뷰요청 발송 <b className="text-white">{data.customer.reviewsSent}건</b></p>
             </div>
 
-            <p className="text-[11px] text-white/30 mt-6">환율 ₩{rate.toLocaleString()}/$ · 제외 {data.meta.excludedBypass + data.meta.excludedCanceled}건(테스트·취소) · {new Date(data.generatedAt).toLocaleString('ko-KR')}</p>
+            <p className="text-xs text-slate-400 mt-6">환율 ₩{rate.toLocaleString()}/$ · 제외 {data.meta.excludedBypass + data.meta.excludedCanceled}건(테스트·취소·환불·입금 전) · {new Date(data.generatedAt).toLocaleString('ko-KR')}</p>
           </>
         )}
       </div>

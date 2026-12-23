@@ -5,9 +5,7 @@ export interface AdminAiOpsCopy {
   pageTitle: string;
   pageDescription: string;
   title: string;
-  subtitle: string;
   adminHome: string;
-  refresh: string;
   refreshStatus: string;
   refreshing: string;
   refreshComplete: string;
@@ -24,21 +22,18 @@ export interface AdminAiOpsCopy {
   ageDays: (count: number) => string;
   priorityLabels: Record<'P0' | 'P1' | 'P2' | 'P3', string>;
   automationLabels: Record<'ok' | 'attention' | 'retrying' | 'off' | 'unknown' | 'unlinked', string>;
-  reservationLabels: Record<'confirmed' | 'completed' | 'awaiting_verification' | 'pending' | 'refunded' | 'canceled' | 'cancelled', string>;
+  reservationLabels: Record<'confirmed' | 'completed' | 'awaiting_verification' | 'pending' | 'refunded' | 'partially_refunded' | 'refund_check' | 'payment_check' | 'cancel_check' | 'canceled' | 'cancelled', string>;
   statusUnknown: string;
   dispatchAccepted: string;
   dispatchNotRequired: string;
   dispatchRejected: string;
+  dispatchFailed: string;
+  dispatchWaiting: string;
+  dispatchNoAnswer: string;
+  dispatchChanged: string;
+  dispatchEnded: string;
   dispatchUnknown: string;
-  jumpTitle: string;
-  jumpLabel: string;
-  summary: string;
-  urgentWork: string;
-  automation: string;
-  reservations: string;
   inquiries: string;
-  connections: string;
-  settings: string;
   language: string;
   setupTitle: string;
   summaryLabel: string;
@@ -58,7 +53,6 @@ export interface AdminAiOpsCopy {
   count: (count: number) => string;
   countUnit: string;
   workTitle: string;
-  workDetail: string;
   workEmpty: string;
   workEmptyDetail: string;
   moreWork: (count: number) => string;
@@ -83,7 +77,6 @@ export interface AdminAiOpsCopy {
   apiHostingCosts: string;
   notConnected: string;
   reservationsTitle: string;
-  reservationsDetail: string;
   reservationFilterLabel: string;
   today: string;
   week: string;
@@ -92,7 +85,6 @@ export interface AdminAiOpsCopy {
   reservationsEmpty: string;
   moreReservations: (count: number) => string;
   test: string;
-  tripDate: string;
   webInquiries: string;
   csInquiries: string;
   paymentReviews: string;
@@ -112,6 +104,15 @@ export interface AdminAiOpsCopy {
   staleTitle: string;
   staleDetail: (time: string) => string;
   readOnly: string;
+  tomorrow: string;
+  departsToday: string;
+  departsTomorrow: string;
+  departsOn: (date: string) => string;
+  moodVehicle: string;
+  systemTitle: string;
+  systemOk: string;
+  systemAttention: (count: number) => string;
+  notificationsOff: string;
 }
 
 /** Static screen copy only. Source records and their operational labels remain unchanged. */
@@ -121,16 +122,14 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     pageTitle: 'AI 운영센터 (관리자)',
     pageDescription: 'CocoTrip 예약과 운영을 한눈에 확인하는 관리자 화면입니다.',
     title: 'AI 운영센터',
-    subtitle: '예약 · 문의 · 자동화 한눈에 보기',
     adminHome: '관리자 홈으로',
-    refresh: '새로고침',
     refreshStatus: '자료 갱신 상태',
     refreshing: '갱신 중',
     refreshComplete: '갱신 완료',
     refreshPartial: '일부 자료 갱신',
     refreshFailed: '갱신 실패',
     refreshPending: '갱신 대기 중',
-    updatedAt: (time) => `마지막 화면 조회 ${time}`,
+    updatedAt: (time) => `${time} 확인`,
     previewData: '미리보기 데이터',
     previewMode: '미리보기 모드',
     serverMode: '운영 연동 모드',
@@ -140,43 +139,39 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     ageDays: (count) => `${count}일 대기`,
     priorityLabels: { P0: '즉시', P1: '우선', P2: '확인', P3: '일반' },
     automationLabels: { ok: '정상', attention: '수동 확인', retrying: '재시도 중', off: '꺼짐', unknown: '확인 실패', unlinked: '미연동' },
-    reservationLabels: { confirmed: '확정', completed: '완료', awaiting_verification: '입금 대기', pending: '대기', refunded: '환불 완료', canceled: '취소', cancelled: '취소' },
+    reservationLabels: { refund_check: '환불·취소 확인 필요', payment_check: '결제 확인 필요', cancel_check: '취소 처리 확인 필요', confirmed: '확정', completed: '완료', awaiting_verification: '입금 대기', pending: '대기', refunded: '환불 완료', partially_refunded: '일부 환불', canceled: '취소', cancelled: '취소' },
     statusUnknown: '상태 미확인',
     dispatchAccepted: '배차 완료',
     dispatchNotRequired: '배차 불필요',
     dispatchRejected: '재배차 필요',
+    dispatchFailed: '기사에게 못 보냄',
+    dispatchWaiting: '수락 대기',
+    dispatchNoAnswer: '기사 응답 없음',
+    dispatchChanged: '바뀐 내용을 기사가 모름',
+    dispatchEnded: '운행 끝',
     dispatchUnknown: '배차 미확인',
-    jumpTitle: '한눈에 이동',
-    jumpLabel: '운영 센터 섹션 바로가기',
-    summary: '요약',
-    urgentWork: '긴급업무',
-    automation: '자동화',
-    reservations: '예약',
     inquiries: '문의',
-    connections: '연결상태',
-    settings: '설정',
     language: '화면 언어',
-    setupTitle: '앱 설치 및 설정',
+    setupTitle: '알림과 앱 설정',
     summaryLabel: '운영 핵심 요약',
     queryRangeLabel: '화면 조회 범위',
-    queryRangeRecent: (limit) => `출처별 최대 ${limit}건을 조회한 결과입니다. 전체 기간 합계가 아닙니다.`,
+    queryRangeRecent: (limit) => `출처마다 최대 ${limit}건까지 본 숫자입니다. 전체 합계는 아닙니다.`,
     queryRangeLimited: (limit) => `${limit === null ? '일부 출처가 조회 한도' : `일부 출처가 ${limit}건 조회 한도`}에 도달했습니다. 추가 대기 건이 있을 수 있습니다.`,
     queryRangeUnknown: '조회 범위를 확인하지 못했습니다. 보이는 건수를 전체 대기 건수로 보지 마세요.',
     actionRequired: '처리할 일',
     urgentCount: (count) => `즉시·우선 ${count}건`,
     todayReservations: '오늘 예약',
     upcomingCount: (count) => `오늘 + 7일 ${count}건`,
-    unansweredInquiries: '웹 문의·CS 미답변',
-    inquiryCounts: (web, cs) => `웹 ${web} · CS ${cs}`,
+    unansweredInquiries: '답할 문의',
+    inquiryCounts: (web, cs) => `홈페이지 ${web} · 예약 손님 ${cs}`,
     inboxElsewhereHint: '메일·WhatsApp·웹채팅은 아래 받은함에서 확인',
-    automationAttention: '자동화 주의',
-    automationAttentionDetail: '재시도·자료 연결 포함',
+    automationAttention: '시스템 확인',
+    automationAttentionDetail: '재시도 · 자료 연결',
     count: (count) => `${count}건`,
     countUnit: '건',
-    workTitle: '지금 해야 할 일',
-    workDetail: '긴급도와 대기시간 순서',
-    workEmpty: '지금 급한 업무가 없습니다',
-    workEmptyDetail: '각 원본의 조회 성공 여부는 아래 자료 상태에서 확인할 수 있습니다.',
+    workTitle: '지금 할 일',
+    workEmpty: '지금 할 일이 없습니다',
+    workEmptyDetail: '자료를 모두 읽었는지는 아래 시스템 상태에서 볼 수 있습니다.',
     moreWork: (count) => `${count}건 더 보기`,
     shown: (visible, total) => `전체 ${total}건 중 ${visible}건 표시`,
     allShown: '전체 표시 중',
@@ -191,15 +186,14 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     partialData: '일부 자료 기준',
     countUnavailable: '확인 불가',
     workPartialEmpty: '자료 확인이 필요합니다',
-    workPartialEmptyDetail: '일부 원본을 읽지 못해 남은 업무를 확인할 수 없습니다.',
+    workPartialEmptyDetail: '일부 자료를 읽지 못해 할 일이 남았는지 알 수 없습니다.',
     reservationsPartialEmpty: '일부 예약 자료를 확인하지 못했습니다.',
     additionalConnectionsTitle: '아직 이 화면에 연결되지 않음',
     incomingEmail: '수신 메일',
     whatsapp: 'WhatsApp',
     apiHostingCosts: 'API·호스팅 비용',
     notConnected: '화면 미연동',
-    reservationsTitle: '통합 예약 흐름',
-    reservationsDetail: '온라인·입금 대기·MOOD를 원본 식별자로 정리',
+    reservationsTitle: '예약',
     reservationFilterLabel: '예약 기간 필터',
     today: '오늘',
     week: '오늘 + 7일',
@@ -208,10 +202,9 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     reservationsEmpty: '선택한 기간에 표시할 예약이 없습니다.',
     moreReservations: (count) => `예약 ${count}건 더 보기`,
     test: '테스트',
-    tripDate: '여행일',
-    webInquiries: '웹 문의',
-    csInquiries: 'CS 문의',
-    paymentReviews: '결제 격리',
+    webInquiries: '홈페이지 문의',
+    csInquiries: '예약 손님 문의',
+    paymentReviews: '금액이 안 맞는 결제',
     inboxLabel: '문의와 검토 바로가기',
     sourcesTitle: '자료 연결 상태',
     sourceFailures: (count) => `${count}곳 확인 실패`,
@@ -222,28 +215,35 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     loadErrorTitle: '운영 자료를 불러오지 못했습니다',
     loadError: '운영 자료를 불러오지 못했습니다.',
     retry: '다시 불러오기',
-    loading: '원본 자료를 안전하게 모으는 중…',
+    loading: '자료를 불러오는 중입니다',
     partialErrorTitle: '일부 자료를 확인하지 못했습니다.',
-    partialErrorDetail: '확인된 자료만 표시합니다. 실패한 원본의 건수·업무는 확정할 수 없습니다.',
+    partialErrorDetail: '읽은 자료만 보입니다. 읽지 못한 쪽에는 할 일이 더 있을 수 있습니다.',
     staleTitle: '갱신 실패 — 이전 자료를 표시합니다',
     staleDetail: (time) => `마지막 성공 ${time} · 최신 상태가 아닐 수 있습니다. 다시 불러오세요.`,
     readOnly: '읽기 전용 화면 · 원본 예약·문의·결제 상태를 변경하지 않습니다.',
+    tomorrow: '내일',
+    departsToday: '오늘 출발',
+    departsTomorrow: '내일 출발',
+    departsOn: (date) => `${date} 출발`,
+    moodVehicle: 'MOOD 차량',
+    systemTitle: '시스템 상태',
+    systemOk: '이상 없음',
+    systemAttention: (count) => `확인할 것 ${count}건`,
+    notificationsOff: '알림 꺼짐',
   },
   en: {
     locale: 'en-US',
     pageTitle: 'AI Operations Center (Admin)',
     pageDescription: 'View CocoTrip reservations and operations in one place.',
     title: 'AI Operations Center',
-    subtitle: 'Reservations, inquiries and automation at a glance',
     adminHome: 'Back to admin home',
-    refresh: 'Refresh',
     refreshStatus: 'Data refresh status',
     refreshing: 'Refreshing',
     refreshComplete: 'Refresh complete',
     refreshPartial: 'Partially refreshed',
     refreshFailed: 'Refresh failed',
     refreshPending: 'Waiting to refresh',
-    updatedAt: (time) => `Last screen data request: ${time}`,
+    updatedAt: (time) => `checked ${time}`,
     previewData: 'Preview data',
     previewMode: 'Preview mode',
     serverMode: 'Connected mode',
@@ -253,23 +253,20 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     ageDays: (count) => `Waiting ${count} ${count === 1 ? 'day' : 'days'}`,
     priorityLabels: { P0: 'Immediate', P1: 'Priority', P2: 'Review', P3: 'Normal' },
     automationLabels: { ok: 'Normal', attention: 'Manual review', retrying: 'Retrying', off: 'Off', unknown: 'Check failed', unlinked: 'Not connected' },
-    reservationLabels: { confirmed: 'Confirmed', completed: 'Completed', awaiting_verification: 'Awaiting deposit', pending: 'Pending', refunded: 'Refunded', canceled: 'Canceled', cancelled: 'Canceled' },
+    reservationLabels: { refund_check: 'Check refund', payment_check: 'Check payment', cancel_check: 'Check cancellation', confirmed: 'Confirmed', completed: 'Completed', awaiting_verification: 'Awaiting deposit', pending: 'Pending', refunded: 'Refunded', partially_refunded: 'Partly refunded', canceled: 'Canceled', cancelled: 'Canceled' },
     statusUnknown: 'Status not verified',
     dispatchAccepted: 'Vehicle assigned',
     dispatchNotRequired: 'No vehicle assignment needed',
     dispatchRejected: 'Reassignment needed',
+    dispatchFailed: 'Not sent to driver',
+    dispatchWaiting: 'Waiting for driver',
+    dispatchNoAnswer: 'No driver reply',
+    dispatchChanged: 'Driver has the old details',
+    dispatchEnded: 'Trip ended',
     dispatchUnknown: 'Assignment not verified',
-    jumpTitle: 'Quick navigation',
-    jumpLabel: 'Operations center section shortcuts',
-    summary: 'Summary',
-    urgentWork: 'Urgent tasks',
-    automation: 'Automation',
-    reservations: 'Reservations',
     inquiries: 'Inquiries',
-    connections: 'Connections',
-    settings: 'Settings',
     language: 'Screen language',
-    setupTitle: 'App installation and settings',
+    setupTitle: 'Notifications and app settings',
     summaryLabel: 'Key operations summary',
     queryRangeLabel: 'Screen query scope',
     queryRangeRecent: (limit) => `Based on up to ${limit} queried records per source, not an all-time total.`,
@@ -287,7 +284,6 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     count: (count) => `${count} ${count === 1 ? 'item' : 'items'}`,
     countUnit: '',
     workTitle: 'Tasks to handle now',
-    workDetail: 'Ordered by urgency and waiting time',
     workEmpty: 'No urgent tasks right now',
     workEmptyDetail: 'Check the data connection status below to see whether each source was loaded successfully.',
     moreWork: (count) => `Show ${count} more ${count === 1 ? 'task' : 'tasks'}`,
@@ -312,7 +308,6 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     apiHostingCosts: 'API and hosting costs',
     notConnected: 'Not connected here',
     reservationsTitle: 'Unified reservations',
-    reservationsDetail: 'Online, pending deposits and MOOD matched by source identifiers',
     reservationFilterLabel: 'Reservation date filter',
     today: 'Today',
     week: 'Today + 7 days',
@@ -321,7 +316,6 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     reservationsEmpty: 'No reservations to display for this period.',
     moreReservations: (count) => `Show ${count} more ${count === 1 ? 'reservation' : 'reservations'}`,
     test: 'Test',
-    tripDate: 'Trip date',
     webInquiries: 'Web inquiries',
     csInquiries: 'Support inquiries',
     paymentReviews: 'Quarantined payments',
@@ -341,22 +335,29 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     staleTitle: 'Refresh failed — showing previous data',
     staleDetail: (time) => `Last successful refresh: ${time}. This may not be current. Try loading again.`,
     readOnly: 'Read-only view · Does not change source reservation, inquiry or payment statuses.',
+    tomorrow: 'Tomorrow',
+    departsToday: 'Leaves today',
+    departsTomorrow: 'Leaves tomorrow',
+    departsOn: (date) => `Leaves ${date}`,
+    moodVehicle: 'MOOD vehicle',
+    systemTitle: 'System status',
+    systemOk: 'All clear',
+    systemAttention: (count) => `${count} to check`,
+    notificationsOff: 'Notifications off',
   },
   ja: {
     locale: 'ja-JP',
     pageTitle: 'AI運営センター（管理者）',
     pageDescription: 'CocoTripの予約と運営状況をまとめて確認する管理画面です。',
     title: 'AI運営センター',
-    subtitle: '予約・お問い合わせ・自動化をまとめて確認',
     adminHome: '管理者ホームへ',
-    refresh: '再読み込み',
     refreshStatus: 'データの更新状況',
     refreshing: '更新中',
     refreshComplete: '更新完了',
     refreshPartial: '一部のデータを更新',
     refreshFailed: '更新失敗',
     refreshPending: '更新待ち',
-    updatedAt: (time) => `画面データの最終取得 ${time}`,
+    updatedAt: (time) => `${time} 確認`,
     previewData: 'プレビューデータ',
     previewMode: 'プレビューモード',
     serverMode: '運用連携モード',
@@ -366,23 +367,20 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     ageDays: (count) => `${count}日待機`,
     priorityLabels: { P0: '即時', P1: '優先', P2: '確認', P3: '通常' },
     automationLabels: { ok: '正常', attention: '手動確認', retrying: '再試行中', off: 'オフ', unknown: '確認失敗', unlinked: '未連携' },
-    reservationLabels: { confirmed: '確定', completed: '完了', awaiting_verification: '入金待ち', pending: '保留', refunded: '返金済み', canceled: 'キャンセル', cancelled: 'キャンセル' },
+    reservationLabels: { refund_check: '返金・キャンセル要確認', payment_check: '決済要確認', cancel_check: 'キャンセル要確認', confirmed: '確定', completed: '完了', awaiting_verification: '入金待ち', pending: '保留', refunded: '返金済み', partially_refunded: '一部返金', canceled: 'キャンセル', cancelled: 'キャンセル' },
     statusUnknown: '状態未確認',
     dispatchAccepted: '配車完了',
     dispatchNotRequired: '配車不要',
     dispatchRejected: '再配車が必要',
+    dispatchFailed: 'ドライバーに未送信',
+    dispatchWaiting: '承諾待ち',
+    dispatchNoAnswer: 'ドライバー返信なし',
+    dispatchChanged: '変更をドライバーが未確認',
+    dispatchEnded: '運行終了',
     dispatchUnknown: '配車未確認',
-    jumpTitle: 'すばやく移動',
-    jumpLabel: '運営センターのセクションへ移動',
-    summary: '概要',
-    urgentWork: '緊急業務',
-    automation: '自動化',
-    reservations: '予約',
     inquiries: 'お問い合わせ',
-    connections: '接続状態',
-    settings: '設定',
     language: '表示言語',
-    setupTitle: 'アプリのインストールと設定',
+    setupTitle: '通知とアプリの設定',
     summaryLabel: '運営の主要概要',
     queryRangeLabel: '画面の取得範囲',
     queryRangeRecent: (limit) => `各取得元から最大${limit}件を取得した結果です。全期間の合計ではありません。`,
@@ -400,7 +398,6 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     count: (count) => `${count}件`,
     countUnit: '件',
     workTitle: '今すぐ対応する業務',
-    workDetail: '緊急度と待機時間の順',
     workEmpty: '現在、急ぎの業務はありません',
     workEmptyDetail: '各データ元の取得に成功したかどうかは、下のデータ接続状態で確認できます。',
     moreWork: (count) => `さらに${count}件を表示`,
@@ -425,7 +422,6 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     apiHostingCosts: 'API・ホスティング費用',
     notConnected: '画面に未連携',
     reservationsTitle: '予約の一元管理',
-    reservationsDetail: 'オンライン・入金待ち・MOODを元の識別子で整理',
     reservationFilterLabel: '予約期間フィルター',
     today: '今日',
     week: '今日＋7日',
@@ -434,7 +430,6 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     reservationsEmpty: '選択した期間に表示する予約はありません。',
     moreReservations: (count) => `予約をさらに${count}件表示`,
     test: 'テスト',
-    tripDate: '旅行日',
     webInquiries: 'ウェブのお問い合わせ',
     csInquiries: 'サポートのお問い合わせ',
     paymentReviews: '決済の隔離',
@@ -454,22 +449,29 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     staleTitle: '更新失敗 — 前回のデータを表示しています',
     staleDetail: (time) => `最後に成功した更新：${time}。最新の状態ではない可能性があります。もう一度読み込んでください。`,
     readOnly: '閲覧専用画面 · 元の予約・お問い合わせ・決済の状態は変更しません。',
+    tomorrow: '明日',
+    departsToday: '本日出発',
+    departsTomorrow: '明日出発',
+    departsOn: (date) => `${date}出発`,
+    moodVehicle: 'MOOD車両',
+    systemTitle: 'システムの状態',
+    systemOk: '異常なし',
+    systemAttention: (count) => `要確認 ${count}件`,
+    notificationsOff: '通知オフ',
   },
   zh: {
     locale: 'zh-CN',
     pageTitle: 'AI运营中心（管理员）',
     pageDescription: '集中查看CocoTrip预约和运营情况的管理页面。',
     title: 'AI运营中心',
-    subtitle: '预约、咨询与自动化一目了然',
     adminHome: '返回管理员首页',
-    refresh: '刷新',
     refreshStatus: '数据刷新状态',
     refreshing: '正在更新',
     refreshComplete: '更新完成',
     refreshPartial: '部分数据已更新',
     refreshFailed: '更新失败',
     refreshPending: '等待更新',
-    updatedAt: (time) => `页面数据最后查询 ${time}`,
+    updatedAt: (time) => `${time} 查看`,
     previewData: '预览数据',
     previewMode: '预览模式',
     serverMode: '运营连接模式',
@@ -479,23 +481,20 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     ageDays: (count) => `已等待${count}天`,
     priorityLabels: { P0: '立即', P1: '优先', P2: '确认', P3: '普通' },
     automationLabels: { ok: '正常', attention: '人工确认', retrying: '重试中', off: '已关闭', unknown: '检查失败', unlinked: '未连接' },
-    reservationLabels: { confirmed: '已确认', completed: '已完成', awaiting_verification: '等待汇款', pending: '待处理', refunded: '已退款', canceled: '已取消', cancelled: '已取消' },
+    reservationLabels: { refund_check: '需确认退款或取消', payment_check: '需确认付款', cancel_check: '需确认取消', confirmed: '已确认', completed: '已完成', awaiting_verification: '等待汇款', pending: '待处理', refunded: '已退款', partially_refunded: '部分退款', canceled: '已取消', cancelled: '已取消' },
     statusUnknown: '状态未确认',
     dispatchAccepted: '已派车',
     dispatchNotRequired: '无需派车',
     dispatchRejected: '需要重新派车',
+    dispatchFailed: '未发送给司机',
+    dispatchWaiting: '等待司机接单',
+    dispatchNoAnswer: '司机未回复',
+    dispatchChanged: '司机不知道变更',
+    dispatchEnded: '行程已结束',
     dispatchUnknown: '派车状态未确认',
-    jumpTitle: '快速跳转',
-    jumpLabel: '运营中心分区快捷导航',
-    summary: '概览',
-    urgentWork: '紧急任务',
-    automation: '自动化',
-    reservations: '预约',
     inquiries: '咨询',
-    connections: '连接状态',
-    settings: '设置',
     language: '界面语言',
-    setupTitle: '应用安装与设置',
+    setupTitle: '通知与应用设置',
     summaryLabel: '运营重点概览',
     queryRangeLabel: '页面查询范围',
     queryRangeRecent: (limit) => `以各来源最多${limit}条查询记录为准，并非全部历史总数。`,
@@ -513,7 +512,6 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     count: (count) => `${count}项`,
     countUnit: '项',
     workTitle: '现在需要处理的事项',
-    workDetail: '按紧急程度和等待时间排序',
     workEmpty: '目前没有紧急任务',
     workEmptyDetail: '请在下方的数据连接状态中确认各数据源是否读取成功。',
     moreWork: (count) => `再显示${count}项`,
@@ -538,7 +536,6 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     apiHostingCosts: 'API及托管费用',
     notConnected: '页面未连接',
     reservationsTitle: '统一预约管理',
-    reservationsDetail: '按原始标识整理在线预约、待汇款预约和MOOD',
     reservationFilterLabel: '预约日期筛选',
     today: '今天',
     week: '今天＋7天',
@@ -547,7 +544,6 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     reservationsEmpty: '所选期间没有可显示的预约。',
     moreReservations: (count) => `再显示${count}项预约`,
     test: '测试',
-    tripDate: '旅行日期',
     webInquiries: '网页咨询',
     csInquiries: '客服咨询',
     paymentReviews: '隔离支付',
@@ -567,5 +563,14 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     staleTitle: '更新失败 — 正在显示之前的数据',
     staleDetail: (time) => `最后成功更新：${time}。数据可能不是最新状态，请重新加载。`,
     readOnly: '只读页面 · 不会更改原始预约、咨询或支付状态。',
+    tomorrow: '明天',
+    departsToday: '今天出发',
+    departsTomorrow: '明天出发',
+    departsOn: (date) => `${date}出发`,
+    moodVehicle: 'MOOD车辆',
+    systemTitle: '系统状态',
+    systemOk: '一切正常',
+    systemAttention: (count) => `${count}项待检查`,
+    notificationsOff: '通知已关闭',
   },
 };

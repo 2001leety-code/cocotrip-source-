@@ -9,6 +9,7 @@
  *    (admin-sales 의 setUTCHours 패턴은 09:00 시작이 되는 경향 — 본 모듈은 달력일 정확).
  */
 import { classifyProduct } from './adminSalesAggregate.js';
+import { bookingState, keptAmount } from './booking-state.js';
 import { isAdminBypassBooking, isAdminBypassOrderId, isOperatorTestEmail } from './admin-bypass-detector.js';
 
 // AI 플래너 정책 수수료(USD). daily-report 와 동일 값. priceUSD(추정 여행가)와 다름 — 그건 매출 아님.
@@ -57,11 +58,15 @@ export function kstMonthStartMs(nowReal) {
   return Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), 1, 0, 0, 0) - 9 * 3600 * 1000;
 }
 
+/** 예약을 읽기 시작할 때. 월요일이 1일이면 이번 주와 이번 달이 모두 오늘 시작이라, 어제를 따로 넣지 않으면 어제 예약이 통째로 빠진다. */
+export function briefingFetchStartMs(nowReal) {
+  return Math.min(kstYesterdayWindow(nowReal).yStartMs, kstWeekStartMs(nowReal), kstMonthStartMs(nowReal));
+}
+
 /** 실매출 booking 판정 (운영자 테스트·취소 제외). SSOT. */
 function isRealRevenueBooking(b) {
   if (isAdminBypassBooking(b) || isOperatorTestEmail(b.userEmail || b.payerEmail)) return false;
-  if (String(b.status || '').toUpperCase() === 'CANCELED') return false;
-  return true;
+  return bookingState(b).sale === 'count'; // 매출, 정산, 통계 화면과 같은 판정
 }
 
 /** [startMs, endMs) 구간 실매출 합산 (재무 주간/월간 추세용). */
@@ -71,7 +76,7 @@ function sumRevenue(bookingDocs, startMs, endMs) {
     const ms = toMs(b.createdAt);
     if (ms == null || ms < startMs || ms >= endMs) continue;
     if (!isRealRevenueBooking(b)) continue;
-    usd += parseFloat(b.amountUSD) || 0; count++;
+    usd += keptAmount(b).usd; count++;
   }
   return { usd: round2(usd), count };
 }
@@ -94,16 +99,19 @@ export function aggregateErrors(errorDocs = [], startMs, endMs) {
   return { total, bySeverity, top };
 }
 
+/** 홈페이지에서 들어오는 문의가 쌓이는 곳. 차터·맞춤 문의, 무료 플랜 신청. */
+export const INQUIRY_COLLECTIONS = ['charter_inquiries', 'pending_free_claims'];
+
 const PRODUCT_BUCKETS = ['픽업', '셔틀', '투어', '전세', 'AI플래너'];
 
 /**
  * 어제 회사 지표 집계 — 사무실 4직원(재무·운영·고객) + 신규가입·AI.
  * 마케팅(PostHog)은 네트워크라 cron 에서 별도 fetch 후 메시지에 합침(여기 미포함).
- * @param {{ bookingDocs?:Array, planDocs?:Array, userDocs?:Array, errorDocs?:Array, cstDocs?:Array }} snapshots
+ * @param {{ bookingDocs?:Array, waitingDocs?:Array, moodDocs?:Array, planDocs?:Array, userDocs?:Array, errorDocs?:Array, cstDocs?:Array, inquiryDocs?:Array }} snapshots
  *   - bookingDocs 는 추세용으로 ~30일치(이번달 1일 이전 포함) 전달 권장. 내부서 어제/주간/월간 분리.
  * @param {{ now: Date }} ctx - now = 실 현재 Date.
  */
-export function aggregateMorningBriefing({ bookingDocs = [], planDocs = [], userDocs = [], errorDocs = [], cstDocs = [] } = {}, { now } = {}) {
+export function aggregateMorningBriefing({ bookingDocs = [], waitingDocs = [], moodDocs = [], planDocs = [], userDocs = [], errorDocs = [], cstDocs = [], inquiryDocs = [] } = {}, { now } = {}) {
   const nr = now || new Date();
   const { yStartMs, todayStartMs } = kstYesterdayWindow(nr);
   const weekStartMs = kstWeekStartMs(nr);
@@ -114,18 +122,23 @@ export function aggregateMorningBriefing({ bookingDocs = [], planDocs = [], user
   const byProduct = {};
   for (const k of PRODUCT_BUCKETS) byProduct[k] = { usd: 0, count: 0 };
   let revUsd = 0, revCount = 0, excludedBypass = 0, excludedCanceled = 0, reviewsSent = 0;
+  const uncounted = { check: 0, unpaid: 0, canceled: 0, deposit: 0, mood: 0 }; // 새로 들어왔지만 매출로 세지 않은 예약. 빼놓기만 하면 '새 예약 없음' 이 된다
   for (const b of bookingDocs) {
     const rs = toMs(b.reviewRequestSent); // 배치 B 가 마크. 그 전엔 항상 0.
     if (rs != null && rs >= yStartMs && rs < todayStartMs) reviewsSent++;
     if (!inY(toMs(b.createdAt))) continue;
     if (isAdminBypassBooking(b) || isOperatorTestEmail(b.userEmail || b.payerEmail)) { excludedBypass++; continue; }
-    if (String(b.status || '').toUpperCase() === 'CANCELED') { excludedCanceled++; continue; }
-    const amt = parseFloat(b.amountUSD) || 0;
+    const { sale } = bookingState(b);
+    if (sale !== 'count') { excludedCanceled++; uncounted[sale === 'hold' ? 'check' : sale === 'unpaid' ? 'unpaid' : 'canceled']++; continue; }
+    const amt = keptAmount(b).usd;
     revUsd += amt; revCount++;
     const bucket = byProduct[classifyProduct(b.productType)] || byProduct['전세'];
     bucket.usd += amt; bucket.count++;
   }
   for (const k of PRODUCT_BUCKETS) byProduct[k].usd = round2(byProduct[k].usd);
+  // 입금을 기다리는 예약과 MOOD 예약은 다른 곳에 쌓인다. 입금이 확인된 것은 실제 예약에서 세므로 여기서 다시 세지 않는다.
+  for (const b of waitingDocs) if (inY(toMs(b.createdAt)) && String(b.status || '').toUpperCase() === 'AWAITING_VERIFICATION') uncounted.deposit++;
+  for (const b of moodDocs) if (inY(toMs(b.createdAt)) && !/^cancel/i.test(String(b.status || ''))) uncounted.mood++;
 
   // 재무 추세 — 이번 주/달 누적(어제까지). 30일치 bookingDocs 필요.
   const trends = {
@@ -157,9 +170,9 @@ export function aggregateMorningBriefing({ bookingDocs = [], planDocs = [], user
   // 🛠️ 운영 — 어제 오류.
   const errors = aggregateErrors(errorDocs, yStartMs, todayStartMs);
 
-  // 💬 고객 — 어제 신규 문의(cs_tickets) + 리뷰요청 발송(위 reviewsSent).
+  // 💬 고객 — 어제 신규 문의(손님 문의 cs_tickets + 홈페이지 문의와 무료 플랜 신청) + 리뷰요청 발송(위 reviewsSent).
   let newTickets = 0;
-  for (const c of cstDocs) {
+  for (const c of [...cstDocs, ...inquiryDocs]) {
     if (inY(toMs(c.createdAt))) newTickets++;
   }
 
@@ -167,6 +180,7 @@ export function aggregateMorningBriefing({ bookingDocs = [], planDocs = [], user
     window: { yStartMs, todayStartMs, weekStartMs, monthStartMs },
     revenue: { usd: round2(revUsd), count: revCount },
     trends,
+    uncounted,
     byProduct,
     aiPlanner: { paidCount: paidPlan, feeUsd: round2(paidPlan * AI_FEE_USD) },
     newUsers,

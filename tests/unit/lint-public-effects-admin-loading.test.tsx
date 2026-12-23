@@ -30,8 +30,9 @@ vi.mock('firebase/firestore', () => ({
   doc: vi.fn(), updateDoc: vi.fn(), deleteDoc: vi.fn(), addDoc: vi.fn(), setDoc: vi.fn(),
   serverTimestamp: vi.fn(),
   getDocs: vi.fn().mockResolvedValue({ forEach: () => {} }),
-  onSnapshot: (_query: unknown, receive: (snapshot: Snapshot) => void, fail: (error: Error) => void) => {
+  onSnapshot: (query: unknown, _options: unknown, receive: (snapshot: Snapshot) => void, fail: (error: Error) => void) => {
     const unsubscribe = vi.fn();
+    if (JSON.stringify(query).includes('PARTIALLY_REFUNDED')) { receive({ forEach: () => {} }); return unsubscribe; } // 함께 읽는 입금 목록의 환불 기록
     state.subscriptions.push({ receive, fail, unsubscribe });
     return unsubscribe;
   },
@@ -64,9 +65,9 @@ describe('admin loading lifecycle', () => {
     expect(state.subscriptions).toHaveLength(6);
 
     await act(async () => { state.subscriptions[4].fail(new Error('synthetic period failure')); });
-    expect(screen.getByText('synthetic period failure')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('예약을 불러오지 못했습니다');
     fireEvent.click(screen.getByRole('button', { name: '다음 달' }));
-    expect(screen.queryByText('synthetic period failure')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(spinner()).not.toBeNull();
 
     view.unmount();
@@ -80,18 +81,18 @@ describe('admin loading lifecycle', () => {
 
     state.user = { email: '2001leety@gmail.com', getIdToken: async () => 'token' };
     view.rerender(<MemoryRouter><AdminPayments /></MemoryRouter>);
-    await waitFor(() => expect(state.subscriptions).toHaveLength(1));
+    await waitFor(() => expect(state.subscriptions).toHaveLength(2)); // 입금 목록과, 취소·환불을 확인할 실제 예약
     expect(view.container.querySelector('.animate-spin')).toBeNull();
     await act(async () => { state.subscriptions[0].receive({ docs: [] }); });
 
     state.user = null;
     view.rerender(<MemoryRouter><AdminPayments /></MemoryRouter>);
     expect(screen.getByText('관리자 전용 페이지입니다.')).toBeTruthy();
-    expect(state.subscriptions[0].unsubscribe).toHaveBeenCalledOnce();
+    for (const { unsubscribe } of state.subscriptions) expect(unsubscribe).toHaveBeenCalledOnce();
 
     state.user = { email: '2001leety@gmail.com', getIdToken: async () => 'token' };
     view.rerender(<MemoryRouter><AdminPayments /></MemoryRouter>);
-    await waitFor(() => expect(state.subscriptions).toHaveLength(2));
+    await waitFor(() => expect(state.subscriptions).toHaveLength(4));
     expect(view.container.querySelector('.animate-spin')).toBeNull();
   });
 });

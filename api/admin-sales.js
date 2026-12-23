@@ -20,6 +20,7 @@ import { verifyAdminToken } from './_shared/admin-auth.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
 import { aggregateAdminSales } from './_shared/adminSalesAggregate.js';
+import { readWithRefundCopies } from './_shared/linked-bookings.js';
 import { getUsdToKrwRaw } from './_exchange-rate.js';
 
 export const maxDuration = 30;
@@ -73,13 +74,14 @@ export default async function handler(req, res) {
     // capturePaypalOrder.js가 createdAt: serverTimestamp() 저장하므로 Timestamp 타입.
     const sinceCutoff = new Date(todayKST());
     sinceCutoff.setUTCDate(sinceCutoff.getUTCDate() - 365);
-    const snap = await db.collection('bookings')
-      .where('createdAt', '>=', Timestamp.fromDate(sinceCutoff))
-      .get();
+    const [snap, withRefunds] = await Promise.all([
+      db.collection('bookings').where('createdAt', '>=', Timestamp.fromDate(sinceCutoff)).get(),
+      readWithRefundCopies(db), // 입금 목록에만 적힌 취소와 환불도 캘린더, 결제 화면과 똑같이 뺀다
+    ]);
 
     const rawAll = [];
     snap.forEach((doc) => {
-      const b = doc.data();
+      const b = withRefunds(doc.id, doc.data());
       rawAll.push({ id: doc.id, ...b, _createdAtMs: bookingDateMs(b) });
     });
 

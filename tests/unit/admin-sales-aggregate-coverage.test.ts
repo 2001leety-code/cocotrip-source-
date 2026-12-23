@@ -28,7 +28,7 @@ const ms = (iso: string) => new Date(iso).getTime();
 // 한 건 booking fixture helper. handler 가 normalize 한 모양 { id, ..., _createdAtMs }.
 type B = Record<string, unknown>;
 function booking(over: B): B {
-  return { id: over.id || 'PAY-' + Math.random().toString(36).slice(2), ...over };
+  return { id: over.id || 'PAY-' + Math.random().toString(36).slice(2), status: 'CONFIRMED', ...over };
 }
 
 describe('adminSalesAggregate — KPI 기간 버킷 (today/week/month/ytd)', () => {
@@ -108,6 +108,20 @@ describe('adminSalesAggregate — TEST-/ADMIN-BYPASS- 운영자 테스트 결제
 });
 
 describe('adminSalesAggregate — CANCELED 취소 처리', () => {
+  it('환불과 확인 중인 돈도 정산 화면과 같은 기준으로 뺀다', () => {
+    const at = ms('2026-06-15T01:00:00Z');
+    const r = aggregateAdminSales([
+      booking({ amountUSD: '100', _createdAtMs: at }),
+      booking({ amountUSD: '100', status: 'REFUNDED', refundedUSDTotal: 100, _createdAtMs: at }), // 모두 돌려줌
+      booking({ amountUSD: '100', status: 'PARTIALLY_REFUNDED', refundedUSDTotal: 30, _createdAtMs: at }), // 70달러가 남음
+      booking({ amountUSD: '100', status: 'REFUND_FAILED', amountKRW: 150000, refundedKRW: 150000, _createdAtMs: at }), // 돈이 아직 있다
+      booking({ amountUSD: '100', status: 'PENDING', _createdAtMs: at }),
+    ], { now: NOW, days: 30 });
+    expect(r.kpi.today).toEqual({ usd: 270, count: 3 });
+    expect(r.excluded).toEqual({ adminBypass: 0, canceled: 1, unsettled: 1 });
+    expect(r.recent.map((b: { statusLabel: string }) => b.statusLabel)).toEqual(['확정', '취소', '확정 · 일부 환불', '환불·취소 확인 필요', '대기']);
+  });
+
   it('CANCELED 건은 KPI 합산/카운트에서 제외되지만 excluded.canceled 로 집계', () => {
     const rawAll = [
       booking({ orderID: 'PAY-ok', amountUSD: '9.90', status: 'PAID', _createdAtMs: ms('2026-06-15T01:00:00Z') }),
@@ -213,6 +227,11 @@ describe('adminSalesAggregate — 상품별 (byProduct, 이번달 기준)', () =
     expect(classifyProduct('shuttle')).toBe('셔틀');
     expect(classifyProduct('AI Planner')).toBe('AI플래너');
     expect(classifyProduct('tour-seoul')).toBe('투어');
+    // 'ai' 가 들어 있다고 공항 예약을 AI플래너 매출로 세지 않는다
+    for (const airport of ['airport_seoul_central', 'airport_incheon']) expect(classifyProduct(airport)).toBe('픽업');
+    for (const planner of ['ai_planner_full', 'planner']) expect(classifyProduct(planner)).toBe('AI플래너');
+    for (const tour of ['tour_seoul_night', 'tour_hourly', 'tour']) expect(classifyProduct(tour)).toBe('투어');
+    expect(classifyProduct('combo_airport_dmz')).toBe('전세');
     expect(classifyProduct('charter-vip')).toBe('전세');
     expect(classifyProduct('')).toBe('전세');
     expect(classifyProduct()).toBe('전세');
@@ -257,7 +276,10 @@ describe('adminSalesAggregate — 최근 20건 (recent)', () => {
       productType: 'pickup',
       paxCount: 2,
       amountUSD: 9.9,
+      keptUSD: 9.9,
       status: 'PAID',
+      statusLabel: '확정',
+      counted: true,
       customerEmail: 'guest@example.com',  // payerEmail 폴백
       createdAt: '2026-06-15T03:00:00.000Z',
     });
@@ -288,7 +310,7 @@ describe('adminSalesAggregate — 엣지 케이스', () => {
     expect(r.byProduct).toEqual({});
     expect(r.recent).toEqual([]);
     expect(r.totalBookings).toBe(0);
-    expect(r.excluded).toEqual({ adminBypass: 0, canceled: 0 });
+    expect(r.excluded).toEqual({ adminBypass: 0, canceled: 0, unsettled: 0 });
   });
 
   it('amountUSD 누락/빈문자/NaN → 0 으로 처리 (count 는 됨)', () => {

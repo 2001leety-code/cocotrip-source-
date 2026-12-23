@@ -111,6 +111,12 @@ describe('3. 한 통의 글', () => {
     expect(msg).toBe('☀️ <b>코코트립 아침 요약</b>\n📅 12월 23일 (수)\n\n어제는 새 예약·가입·문의·오류가 없었어요.\n\n🌐 cocotripkr.com/admin');
   });
 
+  it('매출로 세지 않은 새 예약만 있어도 "없었어요" 라고 하지 않는다', () => {
+    const msg = buildMessage(agg({ uncounted: { check: 1, unpaid: 0, canceled: 0 } }), 1450, NO_PH, NONE, null, []);
+    expect(msg).not.toContain('없었어요');
+    expect(msg).toContain('매출로 세지 않은 새 예약: 결제·환불 확인 필요 1건');
+  });
+
   it('조회에 실패하면 "없었어요" 라고 하지 않고 못 불러온 것을 적는다', () => {
     const msg = buildMessage(agg(), 1450, { skipped: true, reason: 'http_401' }, NONE, null, ['예약']);
     expect(msg).not.toContain('없었어요');

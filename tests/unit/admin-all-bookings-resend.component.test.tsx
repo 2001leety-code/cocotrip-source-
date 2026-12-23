@@ -72,6 +72,73 @@ async function renderList() {
   await waitFor(() => expect(screen.getByText('게스트 예약')).toBeInTheDocument());
 }
 
+describe('AdminAllBookings — 버튼이 없는 까닭과 다시 읽기', () => {
+  it('일부 환불한 예약은 어디서 취소할지 말하고, 직접 넣은 예약을 PayPal 이라 하지 않는다', async () => {
+    fetchMock.mockResolvedValue(json({ ok: true, data: { items: [
+      row({ id: 'P', bookingRef: 'P', label: '일부 환불', status: 'PARTIALLY_REFUNDED' }),
+      row({ id: 'MANUAL-1', bookingRef: 'MANUAL-1', label: '손으로 넣음', status: 'confirmed', captureID: null, manual: true }),
+      row({ id: 'T', bookingRef: 'T', label: '시험', isTest: true }),
+    ], total: 3, counts: { cocotrip: 3, mood: 0 } } }));
+    render(<MemoryRouter><AdminAllBookings /></MemoryRouter>);
+    await waitFor(() => expect(screen.getByText('일부 환불')).toBeInTheDocument());
+    expect(within(articleOf('일부 환불')).getByText(/남은 돈을 페이팔에서 직접/)).toBeInTheDocument();
+    expect(within(articleOf('손으로 넣음')).getByText('직접 넣음')).toBeInTheDocument();
+    expect(within(articleOf('손으로 넣음')).queryByText(/PayPal|capture/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '전체 2' })).toBeInTheDocument(); // 숨긴 시험 예약은 세지 않는다
+    const before = fetchMock.mock.calls.length;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBe(before + 1)); // 다른 화면에서 돌아오면 다시 읽는다
+  });
+});
+
+describe('AdminAllBookings — 취소하고 돈을 돌려주기 직전', () => {
+  const item = (over: Record<string, unknown> = {}) => row({ id: 'C', bookingRef: 'C', label: '취소할 예약', kind: 'pending', ...over });
+  const answer = (...items: unknown[]) => json({ ok: true, data: { items, total: items.length, counts: { cocotrip: items.length, mood: 0 } } });
+  const openAndSend = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: '배차실패 취소' }));
+    fireEvent.change(screen.getByPlaceholderText(/당일 폭설로/), { target: { value: '차량 고장' } });
+    fireEvent.click(screen.getByRole('button', { name: '취소 + 전액 환불' }));
+  };
+
+  it('일부 환불했거나 환불을 확인 중인 예약에는 버튼을 주지 않고 까닭을 말한다', async () => {
+    fetchMock.mockResolvedValue(answer(item({ label: '일부', partRefunded: true }), item({ id: 'D', bookingRef: 'D', label: '진행 중', refundOpen: true })));
+    render(<MemoryRouter><AdminAllBookings /></MemoryRouter>);
+    expect(await screen.findByText(/남은 돈을 페이팔에서 직접/)).toBeInTheDocument();
+    expect(screen.getByText(/환불을 확인하는 중인 예약입니다/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '배차실패 취소' })).not.toBeInTheDocument();
+  });
+
+  it('창을 연 사이 손님이 먼저 취소했으면 보내지 않는다', async () => {
+    fetchMock.mockResolvedValueOnce(answer(item())).mockResolvedValue(answer(item({ statusNote: '취소', tripClosed: true })));
+    render(<MemoryRouter><AdminAllBookings /></MemoryRouter>);
+    await openAndSend();
+    expect(await screen.findByText(/창을 연 뒤 예약이 바뀌어 보내지 않았습니다/)).toBeInTheDocument();
+    expect(postCalls()).toHaveLength(0);
+  });
+
+  it('창을 연 사이 기사나 날짜가 바뀌었으면 보내지 않는다', async () => {
+    fetchMock.mockResolvedValueOnce(answer(item({ stamp: 'a' }))).mockResolvedValue(answer(item({ stamp: 'b' })));
+    render(<MemoryRouter><AdminAllBookings /></MemoryRouter>);
+    await openAndSend();
+    expect(await screen.findByText(/창을 연 뒤 예약이 바뀌어 보내지 않았습니다/)).toBeInTheDocument();
+    expect(postCalls()).toHaveLength(0);
+  });
+
+  it('처리 중인 환불을 이미 돌려준 돈이라고 하지 않는다', async () => {
+    fetchMock.mockResolvedValue(answer(item({ status: 'PARTIALLY_REFUNDED', partRefunded: true, refundOpen: true })));
+    render(<MemoryRouter><AdminAllBookings /></MemoryRouter>);
+    expect(await screen.findByText(/환불을 확인하는 중인 예약입니다/)).toBeInTheDocument();
+    expect(screen.queryByText(/이미 돌려준 예약/)).not.toBeInTheDocument();
+  });
+
+  it('그대로면 한 번 보낸다', async () => {
+    fetchMock.mockResolvedValue(answer(item()));
+    render(<MemoryRouter><AdminAllBookings /></MemoryRouter>);
+    await openAndSend();
+    await waitFor(() => expect(postCalls()).toHaveLength(1));
+  });
+});
+
 describe('AdminAllBookings — resend manage link', () => {
   it('button only on CONFIRMED guest PayPal rows; pending badge shown', async () => {
     await renderList();

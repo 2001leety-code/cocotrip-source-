@@ -14,7 +14,8 @@ import { isNotificationSuppressed } from '../_shared/preview-notification-policy
 import { notifyOperatorLong } from '../_shared/operator-alerts.js';
 import { getUsdToKrwRaw } from '../_exchange-rate.js';
 import {
-  aggregateMorningBriefing, kstYesterdayWindow, kstWeekStartMs, kstMonthStartMs,
+  INQUIRY_COLLECTIONS, briefingFetchStartMs,
+  aggregateMorningBriefing, kstYesterdayWindow, kstMonthStartMs,
 } from '../_shared/morningBriefingAggregate.js';
 import { fetchMarketingMetrics } from '../_shared/morningBriefingMarketing.js';
 import { aggregateDecisionSummary, isObsoleteDecision, DECISION_COLLECTION, DECISION_FETCH_LIMIT } from '../_shared/decisionQueue.js';
@@ -25,6 +26,8 @@ import { hasExplicitTestSignal } from '../_shared/booking-test-flags.js';
 import { bookingPickupTime } from '../_shared/pickup-time.js';
 import { productDisplayLabel } from '../_shared/pricing.js';
 import { isUnassigned } from './dispatch-reminder.js';
+import { BOOKING_WORK, bookingLabel, bookingState, uncountedText } from '../_shared/booking-state.js';
+import { readWithRefundCopies } from '../_shared/linked-bookings.js';
 import { collectOperatorTodo, groupOperatorTodo } from './operator-todo-reminder.js';
 
 const FALLBACK_RATE = 1450;
@@ -58,14 +61,16 @@ const TODO_SOURCE_LABEL = {
 export function buildTodayTrips(bookingDocs = [], moodDocs = []) {
   const trips = [];
   for (const b of bookingDocs) {
-    if (NOT_RUNNING.has(String(b.status || '').toUpperCase()) || hasExplicitTestSignal(b.id, b)) continue;
-    if (String(b.productType || '').replace(/-/g, '_').startsWith('ai_planner')) continue;
+    if (hasExplicitTestSignal(b.id, b)) continue;
+    // 취소와 환불은 운영센터, 캘린더와 같은 판정(booking-state.js)으로 읽는다. 달력에서만 취소한 예약은 아직 살아 있다.
+    const state = bookingState(b);
+    if (!state.needsCar || (state.status === 'cancelled' && state.check !== 'calendar')) continue;
     const pax = Number(b.paxCount) || 0;
-    const pending = String(b.status || '').toUpperCase() === 'PENDING';
     trips.push({
       time: bookingPickupTime(b) || '',
-      text: `${productDisplayLabel(b.productType)}${pax > 0 ? ` ${pax}명` : ''}${pending ? ' (확정 전)' : ''}`,
+      text: `${productDisplayLabel(b.productType)}${pax > 0 ? ` ${pax}명` : ''}${state.check || state.refund ? ` (${bookingLabel(state)})` : state.status === 'pending' ? ' (확정 전)' : ''}`,
       unassigned: isUnassigned(b),
+      dispatchNote: (BOOKING_WORK[bookingState(b).dispatchWork] || {}).note || '', // 거절, 무응답, 바뀐 날짜를 모두 '미배정' 이라고 하지 않는다
     });
   }
   for (const m of moodDocs) {
@@ -91,7 +96,7 @@ export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSec
   const today = [];
   if (trips.length) {
     today.push(`🚐 오늘 출발 <b>${trips.length}건</b>`);
-    today.push(...trips.slice(0, 10).map((t) => `  · ${esc(t.time || '시간 미정')} ${esc(t.text)}${t.unassigned ? ' · <b>기사 미배정</b>' : ''}`));
+    today.push(...trips.slice(0, 10).map((t) => `  · ${esc(t.time || '시간 미정')} ${esc(t.text)}${t.unassigned ? ` · <b>${t.dispatchNote || '기사 미배정'}</b>` : ''}`));
     if (trips.length > 10) today.push(`  · 그 밖에 ${trips.length - 10}건`);
   }
 
@@ -102,6 +107,7 @@ export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSec
     yesterday.push(`💰 어제 매출 <b>${fmtUsd(revenue.usd)}</b> · ${revenue.count}건 (${fmtKrw(revenue.usd, rate)})${month}`);
     yesterday.push(...Object.entries(byProduct).filter(([, v]) => v.count > 0).map(([k, v]) => `  · ${esc(k)} ${v.count}건 ${fmtUsd(v.usd)}`));
   }
+  if (uncountedText(agg.uncounted)) yesterday.push(`🧾 매출로 세지 않은 새 예약: ${uncountedText(agg.uncounted)}`);
   if (aiPlanner.paidCount > 0) yesterday.push(`🤖 AI 플래너 유료 <b>${aiPlanner.paidCount}건</b>`);
   if (newUsers > 0) yesterday.push(`👤 신규 가입 <b>${newUsers}명</b>`);
   if (customer.newTickets > 0) yesterday.push(`💬 신규 문의 <b>${customer.newTickets}건</b>`);
@@ -174,9 +180,8 @@ export async function morningBriefingTask(options = {}) {
 
   const now = new Date();
   const { yStartMs, todayStartMs } = kstYesterdayWindow(now);
-  const weekStartMs = kstWeekStartMs(now);
   const monthStartMs = kstMonthStartMs(now);
-  const trendStartMs = Math.min(weekStartMs, monthStartMs); // 추세용 bookings fetch 시작(이른 쪽).
+  const trendStartMs = briefingFetchStartMs(now); // 추세용 bookings fetch 시작(이른 쪽).
 
   // createdAt 타입: bookings/users/cs_tickets = Firestore Timestamp / plans = createdAtMs(number) / error_log = number(Date.now()).
   //   ⚠️ cs_tickets 는 serverTimestamp(Timestamp) — number 로 쿼리하면 타입버킷 불일치로 0건(신규문의 항상 0이던 버그, 2026-06-15 fix).
@@ -186,7 +191,7 @@ export async function morningBriefingTask(options = {}) {
 
   const todayISO = isoKST(todayStartMs);
 
-  const [bk, pl, us, er, cs, dq, au, tb, tm, td] = await Promise.allSettled([
+  const [bk, pl, us, er, cs, dq, au, tb, tm, td, pb, mb, ci, fc, rc] = await Promise.allSettled([
     db.collection('bookings').where('createdAt', '>=', sinceTrend).get(),                                  // 추세용 ~한달치
     db.collection('plans').where('createdAtMs', '>=', yStartMs).where('createdAtMs', '<', todayStartMs).get(),
     db.collection('users').where('createdAt', '>=', sinceY).where('createdAt', '<', untilY).get(),
@@ -197,6 +202,10 @@ export async function morningBriefingTask(options = {}) {
     db.collection('bookings').where('tourDate', '==', todayISO).get(),                                      // 🚐 오늘 출발(단일 필드 = 색인 불필요)
     db.collection('mood_bookings').where('date', '==', todayISO).get(),                                     // 🚐 MOOD 오늘
     collectOperatorTodo(db),                                                                               // 📌 챙길 일
+    db.collection('pending_bookings').where('createdAt', '>=', sinceY).where('createdAt', '<', untilY).get(), // 🧾 어제 들어온 입금 대기
+    db.collection('mood_bookings').where('createdAt', '>=', yStartMs).where('createdAt', '<', todayStartMs).get(), // 🧾 어제 들어온 MOOD (number)
+    ...INQUIRY_COLLECTIONS.map((name) => db.collection(name).where('createdAt', '>=', sinceY).where('createdAt', '<', untilY).get()), // 💬 홈페이지 문의, 무료 플랜 신청
+    readWithRefundCopies(db),                                                                               // 입금 목록에만 적힌 취소·환불
   ]);
 
   const failed = [];
@@ -207,12 +216,18 @@ export async function morningBriefingTask(options = {}) {
     return [];
   };
 
+  if (rc.status === 'rejected') { console.error('[morning-briefing] 환불 기록 조회 실패:', rc.reason && rc.reason.message); failed.push('취소·환불 기록'); }
+  const bookingDocs = (r, label) => docs(r, label).map((row) => (rc.status === 'fulfilled' ? { ...rc.value(row.id, row), id: row.id } : row));
+
   const agg = aggregateMorningBriefing({
-    bookingDocs: docs(bk, '예약'),
+    bookingDocs: bookingDocs(bk, '예약'),
+    waitingDocs: docs(pb, '입금 대기 예약'),
+    moodDocs: docs(mb, 'MOOD 새 예약'),
     planDocs: docs(pl, '플랜'),
     userDocs: docs(us, '가입'),
     errorDocs: docs(er, '오류'),
     cstDocs: docs(cs, '문의'),
+    inquiryDocs: [...docs(ci, '홈페이지 문의'), ...docs(fc, '무료 플랜 신청')],
   }, { now });
 
   // 해결된 문제의 묵은 카드(교통 한도 헛경보)는 빼고, SNS 초안은 "챙길 일" 이 아니라 따로 건수만.
@@ -223,7 +238,7 @@ export async function morningBriefingTask(options = {}) {
   const briefing = mergeOpsV1IntoBriefing({ agg, decisions }, opsV1Input, { existingDecisionDocs: decisionDocs });
 
   const extra = {
-    trips: buildTodayTrips(docs(tb, '오늘 출발'), docs(tm, 'MOOD 오늘 예약')),
+    trips: buildTodayTrips(bookingDocs(tb, '오늘 출발'), docs(tm, 'MOOD 오늘 예약')),
     todoGroups: [],
     draftCount: pendingDocs.length - decisionDocs.length,
   };

@@ -17,6 +17,7 @@
  *   { id, ...docData, _createdAtMs: number|null }
  *   (createdAt → epoch ms 변환은 handler 의 bookingDateMs() 책임 — 시계/Timestamp 의존이라 여기 미포함.)
  */
+import { bookingLabel, bookingState, keptAmount } from './booking-state.js';
 import { isAdminBypassBooking } from './admin-bypass-detector.js';
 
 // KST 자정 오프셋. KST 달력일(UTC 필드로 표현) → 실 UTC epoch 경계 = Date.UTC(Y,M,D,...) − 9h.
@@ -52,10 +53,10 @@ function startOfYearKST(kstWall) {
 
 export function classifyProduct(productType = '') {
   const p = productType.toString();
-  if (/픽업|pickup/i.test(p)) return '픽업';
+  if (/픽업|pickup|^airport/i.test(p)) return '픽업';
   if (/셔틀|shuttle/i.test(p)) return '셔틀';
-  if (/planner|ai/i.test(p)) return 'AI플래너';
-  if (/tour-/i.test(p)) return '투어';
+  if (/planner|^ai([_-]|$)/i.test(p)) return 'AI플래너'; // 'ai' 만 찾으면 airport 도 걸린다
+  if (/^tour([_-]|$)|tour-/i.test(p)) return '투어';
   return '전세';
 }
 
@@ -74,14 +75,15 @@ export function aggregateAdminSales(rawAll, { now, days }) {
   // paymentGate.js / planPersister.js / booking-processor.js 와 동일 prefix 규약 사용
   // (SSOT: _shared/admin-bypass-detector.js).
   const adminBypassBookings = rawAll.filter((b) => isAdminBypassBooking(b));
-  const canceledBookings = rawAll.filter(
-    (b) => b.status === 'CANCELED' && !isAdminBypassBooking(b)
-  );
+  // 매출로 세는지와 금액은 정산, 통계 화면과 같은 판정(booking-state.js)을 쓴다. 상태 칸만 보면 전액 환불한 예약이 매출에 남는다.
+  const saleOf = (b) => bookingState(b).sale;
+  const usdOf = (b) => keptAmount(b).usd;
   const all = rawAll.filter((b) => !isAdminBypassBooking(b));
 
   const excludedMeta = {
     adminBypass: adminBypassBookings.length,
-    canceled: canceledBookings.length,
+    canceled: all.filter((b) => saleOf(b) === 'none').length,
+    unsettled: all.filter((b) => ['unpaid', 'hold'].includes(saleOf(b))).length, // 입금 전이거나 확인 중
   };
 
   // now = handler 의 todayKST() (= new Date(Date.now()+9h)) → UTC 필드가 KST 벽시계.
@@ -101,9 +103,8 @@ export function aggregateAdminSales(rawAll, { now, days }) {
   const sumBucket = (rows) => {
     let usd = 0, count = 0;
     for (const b of rows) {
-      if (b.status === 'CANCELED') continue;  // 취소 제외
-      const a = parseFloat(b.amountUSD || '0') || 0;
-      usd += a;
+      if (saleOf(b) !== 'count') continue;
+      usd += usdOf(b);
       count++;
     }
     return { usd: Math.round(usd * 100) / 100, count };
@@ -123,12 +124,12 @@ export function aggregateAdminSales(rawAll, { now, days }) {
     dailyMap.set(key, { date: key, usd: 0, count: 0 });
   }
   for (const b of all) {
-    if (b.status === 'CANCELED') continue;
+    if (saleOf(b) !== 'count') continue;
     if (!b._createdAtMs) continue;
     const key = isoKstDay(b._createdAtMs);  // 실 UTC epoch → KST 달력일 (KST 00:00~09:00 도 오늘로)
     const entry = dailyMap.get(key);
     if (entry) {
-      entry.usd += parseFloat(b.amountUSD || '0') || 0;
+      entry.usd += usdOf(b);
       entry.count++;
     }
   }
@@ -139,11 +140,11 @@ export function aggregateAdminSales(rawAll, { now, days }) {
   // 상품별 (이번달 기준)
   const byProductMap = {};
   for (const b of all) {
-    if (b.status === 'CANCELED') continue;
+    if (saleOf(b) !== 'count') continue;
     if (!inWindow(b, monthStartMs)) continue;
     const cat = classifyProduct(b.productType);
     if (!byProductMap[cat]) byProductMap[cat] = { usd: 0, count: 0 };
-    byProductMap[cat].usd += parseFloat(b.amountUSD || '0') || 0;
+    byProductMap[cat].usd += usdOf(b);
     byProductMap[cat].count++;
   }
   for (const k of Object.keys(byProductMap)) {
@@ -161,7 +162,10 @@ export function aggregateAdminSales(rawAll, { now, days }) {
       productType: b.productType || '',
       paxCount: b.paxCount || 0,
       amountUSD: parseFloat(b.amountUSD || '0') || 0,
+      keptUSD: usdOf(b), // 일부 환불한 돈을 뺀 금액. 위 합계는 이것으로 센다
       status: b.status || 'UNKNOWN',
+      statusLabel: bookingLabel(bookingState(b)),
+      counted: saleOf(b) === 'count',
       customerEmail: b.userEmail || b.payerEmail || '',
       createdAt: b._createdAtMs ? new Date(b._createdAtMs).toISOString() : null,
     }));

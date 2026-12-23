@@ -19,11 +19,14 @@
  *
  * 읽기 전용 — 어떤 write 도 하지 않음.
  */
+import { createHash } from 'node:crypto';
+import { bookingLabel, bookingStamp, bookingState, dispatchStamp, isOperatorEntered, pendingAsBooking, withPendingRefund } from './_shared/booking-state.js';
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
 import { hasExplicitTestSignal, isAutoRefundBlocked } from './_shared/booking-test-flags.js';
+import { findLinkedBookings } from './_shared/linked-bookings.js';
 import { isGuestManagedBooking } from './_shared/booking-access.js';
 
 export const maxDuration = 15;
@@ -62,6 +65,24 @@ function ymdKst(ms) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 }
 
+/** 상태 칸만으로는 알 수 없는 것(환불 실패, 일부 환불, 달력에서만 취소)을 다른 화면과 같은 말로 적는다. */
+function statusNote(b, shown = b.status) {
+  const state = bookingState(b);
+  // 운영자가 확인을 마친 환불 실패, 입금 목록 사본에는 결제완료로 남은 취소, 달력에서 취소하거나 끝낸 예약도 판정대로 적는다.
+  const odd = /^(refund_|partially_)/i.test(String(shown || '')) || (/^(confirmed|completed)$/i.test(String(shown || '')) && String(shown).toLowerCase() !== state.status);
+  return state.check || state.refund || state.partial || odd ? bookingLabel(state) : '';
+}
+
+/** 입금 줄과 이어진 실제 예약을 함께 읽은 칸. 취소 버튼은 돈이 전혀 움직이지 않은 살아 있는 예약에만 준다. */
+function linkedFields(shown, booking, pending) {
+  const raw = withPendingRefund(booking, pending);
+  const state = bookingState(raw);
+  return { statusNote: statusNote(raw, shown), tripClosed: state.closed, ...moneyMoved(state), stamp: rowStamp(raw) };
+}
+/** 취소 창을 연 뒤 돈, 날짜, 기사 가운데 하나라도 바뀌었는지 견주는 값. 손님 메모가 섞여 있어 줄여서 보낸다. */
+const rowStamp = (raw) => createHash('sha256').update(bookingStamp(raw) + dispatchStamp(raw)).digest('hex').slice(0, 16);
+const moneyMoved = (state) => ({ partRefunded: state.partial, refundOpen: Boolean(state.refund) || state.check === 'refund' });
+
 // ── 코코트립 (pending_bookings) → 공통 스키마 ──────────────────────────
 // AdminPayments 와 동일 컬렉션. 상품명·금액·고객 정보 보유.
 function normalizeCocotrip(id, b) {
@@ -85,6 +106,9 @@ function normalizeCocotrip(id, b) {
     amountKRW: priceKRW,
     priceUSD: b.priceUSD || null,
     status: String(b.status || ''),
+    statusNote: statusNote(pendingAsBooking(b)),
+    ...moneyMoved(bookingState(pendingAsBooking(b))),
+    stamp: rowStamp(b),
     detail: detailParts.join(' · '),
     createdAtMs,
     // 어드민 테스트(결제 우회) 표식 — 프론트 필터용.
@@ -145,6 +169,11 @@ function normalizePaypalBooking(id, b) {
     amountKRW: Number(b.amountKRW) || 0,
     priceUSD: b.amountUSD ? Number(b.amountUSD) : null,
     status: String(b.status || ''),
+    statusNote: statusNote(b),
+    tripClosed: bookingState(b).closed,
+    ...moneyMoved(bookingState(b)),
+    stamp: rowStamp(b),
+    manual: isOperatorEntered(b), // 운영자가 직접 넣은 예약. 페이팔 결제가 아니다
     // 2026-12-11 (운영자 결정 c): 예약자(폼) 이름·이메일 먼저, 없으면 예전 값(PayPal·계정).
     detail: [b.bookerName || b.payerName, b.bookerEmail || b.userEmail || b.payerEmail, pax].filter(Boolean).join(' · '),
     createdAtMs,
@@ -254,11 +283,11 @@ export default async function handler(req, res) {
           const paypalTest = hasExplicitTestSignal(id, data);
           const existing = pendingIndexById.get(link.pendingId);
           if (existing !== undefined) {
-            items[existing] = { ...items[existing], isTest: items[existing].isTest || paypalTest };
+            items[existing] = { ...items[existing], ...linkedFields(items[existing].status, data, link.data), isTest: items[existing].isTest || paypalTest };
           } else {
             const row = normalizeCocotrip(link.pendingId, link.data);
             pendingIndexById.set(link.pendingId, items.length);
-            items.push({ ...row, isTest: row.isTest || paypalTest });
+            items.push({ ...row, ...linkedFields(row.status, data, link.data), isTest: row.isTest || paypalTest });
           }
           continue;
         }
@@ -268,6 +297,22 @@ export default async function handler(req, res) {
     } else {
       errors.paypal = paypalRes.reason?.message || 'failed';
       console.error('[admin-all-bookings] paypal bookings read failed:', errors.paypal);
+    }
+
+    // 최근 목록 밖의 실제 예약과 이어진 입금 줄. 취소가 실제 예약에만 적혀 있을 수 있어 번호로 직접 찾아본다.
+    const alone = items.filter((item) => item.kind === 'pending' && item.tripClosed === undefined);
+    try {
+      const raws = new Map((cocoRes.status === 'fulfilled' ? cocoRes.value.docs : []).map((doc) => [doc.id, doc.data() || {}]));
+      const linked = await findLinkedBookings(db, alone.map(({ id, status }) => ({ id, data: raws.get(id) || { status } })));
+      for (const item of alone) {
+        const booking = linked.get(item.id);
+        if (booking) Object.assign(item, { ...linkedFields(item.status, booking.data, raws.get(item.id)), isTest: item.isTest || hasExplicitTestSignal(booking.id, booking.data) });
+      }
+    } catch (e) {
+      // 취소됐는지 모르는 예약에 취소·환불 버튼을 주지 않는다.
+      errors.bookingLink = e.message || 'failed';
+      console.error('[admin-all-bookings] linked booking lookup failed:', errors.bookingLink);
+      for (const item of alone) item.linkLookupFailed = true;
     }
 
     if (moodRes.status === 'fulfilled') {

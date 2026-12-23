@@ -2,11 +2,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
-import { Header } from '@/sections/Header';
-import { Link } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { AffiliatePerformance } from '@/components/admin/AffiliatePerformance';
+import { adminErrorText } from '@/lib/adminErrorText';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { prettyProductLabel } from '@/lib/productLabel';
 
 interface Bucket { usd: number; count: number }
 interface DailyEntry { date: string; usd: number; count: number }
@@ -16,13 +16,18 @@ interface RecentEntry {
   productType: string;
   paxCount: number;
   amountUSD: number;
+  /** 일부 환불한 돈을 뺀 금액. 매출로 세는 예약은 이것을 보여야 합계와 맞는다. */
+  keptUSD?: number;
   status: string;
+  statusLabel?: string;
+  counted?: boolean;
   customerEmail: string;
   createdAt: string | null;
 }
 interface ExcludedMeta {
   adminBypass: number;
   canceled: number;
+  unsettled?: number;
 }
 interface SalesResponse {
   kpi: { today: Bucket; week: Bucket; month: Bucket; ytd: Bucket };
@@ -46,15 +51,15 @@ const cardStyle = {
   border: '1px solid rgba(255,255,255,0.10)',
 };
 
-function StatusBadge({ status }: { status: string }) {
+function StatusBadge({ status, statusLabel, counted }: { status: string; statusLabel?: string; counted?: boolean }) {
   const map: Record<string, { bg: string; color: string; label: string }> = {
     CONFIRMED: { bg: 'rgba(16,185,129,0.15)', color: '#6EE7B7', label: '확정' },
     CANCELED:  { bg: 'rgba(248,113,113,0.15)', color: '#FCA5A5', label: '취소' },
   };
-  const s = map[status] || { bg: 'rgba(255,255,255,0.06)', color: '#cbd5e1', label: status };
+  const s = statusLabel ? { ...(counted ? map.CONFIRMED : statusLabel === '취소' ? map.CANCELED : { bg: 'rgba(251,191,36,0.15)', color: '#FCD34D' }), label: statusLabel } : map[status] || { bg: 'rgba(255,255,255,0.06)', color: '#cbd5e1', label: status };
   return (
     <span
-      className="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold"
+      className="inline-block px-2 py-0.5 rounded-full text-xs font-semibold"
       style={{ background: s.bg, color: s.color }}
     >
       {s.label}
@@ -65,7 +70,7 @@ function StatusBadge({ status }: { status: string }) {
 function KpiCard({ title, bucket, rate }: { title: string; bucket: Bucket; rate: number }) {
   return (
     <div className="rounded-2xl p-5" style={cardStyle}>
-      <p className="text-[11px] font-semibold text-white/50 mb-2 uppercase tracking-wider">{title}</p>
+      <p className="text-xs font-semibold text-white/50 mb-2 uppercase tracking-wider">{title}</p>
       <p className="text-[24px] font-black text-white tabular-nums">{fmtUSD(bucket.usd)}</p>
       <p className="text-[12px] text-white/50 tabular-nums mt-1">
         참고 {fmtKRW(bucket.usd * rate)} · {fmtCount(bucket.count)}건
@@ -85,7 +90,7 @@ function DailyBarChart({ daily, rate }: { daily: DailyEntry[]; rate: number }) {
     <div className="rounded-2xl p-5" style={cardStyle}>
       <div className="flex items-baseline justify-between mb-3">
         <h2 className="text-[14px] font-bold text-white">일별 매출 (최근 {daily.length}일)</h2>
-        <p className="text-[11px] text-white/55">최대 {fmtUSD(max)}</p>
+        <p className="text-xs text-white/55">최대 {fmtUSD(max)}</p>
       </div>
       <div className="overflow-x-auto">
         <svg width={chartW} height={chartH + 24} style={{ display: 'block' }}>
@@ -122,7 +127,7 @@ function DailyBarChart({ daily, rate }: { daily: DailyEntry[]; rate: number }) {
           })}
         </svg>
       </div>
-      <p className="text-[11px] text-white/55 mt-2">
+      <p className="text-xs text-white/55 mt-2">
         총 {fmtUSD(daily.reduce((s, d) => s + d.usd, 0))} ({fmtKRW(daily.reduce((s, d) => s + d.usd, 0) * rate)})
       </p>
     </div>
@@ -148,7 +153,7 @@ function ProductDistribution({ byProduct, rate }: { byProduct: Record<string, Bu
               <div key={name}>
                 <div className="flex items-baseline justify-between mb-1">
                   <span className="text-[12px] font-semibold text-white">{name}</span>
-                  <span className="text-[11px] text-white/50 tabular-nums">
+                  <span className="text-xs text-white/50 tabular-nums">
                     {fmtUSD(b.usd)} · {b.count}건 · {pct.toFixed(0)}%
                   </span>
                 </div>
@@ -161,7 +166,7 @@ function ProductDistribution({ byProduct, rate }: { byProduct: Record<string, Bu
               </div>
             );
           })}
-          <p className="text-[11px] text-white/55 pt-2 border-t border-white/10">
+          <p className="text-xs text-white/55 pt-2 border-t border-white/10">
             합계 {fmtUSD(total)} ({fmtKRW(total * rate)})
           </p>
         </div>
@@ -179,7 +184,7 @@ function RecentBookingsTable({ recent }: { recent: RecentEntry[] }) {
       ) : (
         <table className="w-full text-[12px]">
           <thead>
-            <tr className="text-left text-white/50 text-[10px] uppercase tracking-wider">
+            <tr className="text-left text-white/50 text-xs uppercase tracking-wider">
               <th className="py-2 pr-3">예약번호</th>
               <th className="py-2 pr-3">상품</th>
               <th className="py-2 pr-3">투어일</th>
@@ -192,12 +197,12 @@ function RecentBookingsTable({ recent }: { recent: RecentEntry[] }) {
           <tbody>
             {recent.map((r) => (
               <tr key={r.bookingRef} className="border-t border-white/5 text-white/80">
-                <td className="py-2 pr-3 font-mono text-[11px]">{r.bookingRef.slice(0, 12)}</td>
-                <td className="py-2 pr-3">{r.productType}</td>
+                <td className="py-2 pr-3 font-mono text-xs">{r.bookingRef.slice(0, 12)}</td>
+                <td className="py-2 pr-3">{prettyProductLabel(r.productType, 'ko')}</td>
                 <td className="py-2 pr-3 tabular-nums">{r.tourDate}</td>
                 <td className="py-2 pr-3 tabular-nums">{r.paxCount}</td>
-                <td className="py-2 pr-3 text-right tabular-nums font-semibold">{fmtUSD(r.amountUSD)}</td>
-                <td className="py-2 pr-3"><StatusBadge status={r.status} /></td>
+                <td className="py-2 pr-3 text-right tabular-nums font-semibold">{fmtUSD(r.counted && typeof r.keptUSD === 'number' ? r.keptUSD : r.amountUSD)}</td>
+                <td className="py-2 pr-3"><StatusBadge status={r.status} statusLabel={r.statusLabel} counted={r.counted} /></td>
                 <td className="py-2 pr-3 text-white/60 truncate max-w-[180px]">{r.customerEmail}</td>
               </tr>
             ))}
@@ -212,7 +217,7 @@ export default function AdminSales() {
   // 2026-07-28: 관리자 화면마다 브라우저 탭 제목이 같아 탭 구분이 안 됐다.
   usePageMeta({ title: '매출 (관리자)', description: 'Sales KPIs and daily revenue.' });
   const { user } = useAuth();
-  const { language, t, changeLanguage } = useLanguage();
+  const { t } = useLanguage();
   const [data, setData] = useState<SalesResponse | null>(null);
   // 첫 화면은 곧바로 조회에 들어가므로 로딩 상태로 시작한다.
   const [loading, setLoading] = useState(true);
@@ -239,7 +244,7 @@ export default function AdminSales() {
     setError(null);
     return fetchSales()
       .then(setData)
-      .catch((err) => setError(err instanceof Error ? err.message : 'unknown error'))
+      .catch((err) => setError(adminErrorText(err)))
       .finally(() => setLoading(false));
   }, [fetchSales]);
 
@@ -251,39 +256,27 @@ export default function AdminSales() {
     let cancelled = false;
     fetchSales()
       .then((json) => { if (!cancelled) { setData(json); setError(null); } })
-      .catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : 'unknown error'); })
+      .catch((err) => { if (!cancelled) setError(adminErrorText(err)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [fetchSales]);
 
   return (
-    <div
-      className="min-h-screen pb-20"
-      style={{ background: 'linear-gradient(180deg, #0a0412 0%, #0d0618 50%, #080210 100%)' }}
-    >
-      <Header language={language} t={t} onLanguageChange={changeLanguage} />
-
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-24">
-        {/* 어드민 홈 링크 */}
-        <div className="mb-4">
-          <Link to="/admin" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 hover:border-amber-500/50 text-sm font-medium transition-all duration-200 min-h-[44px]">
-            <ArrowLeft className="w-4 h-4 shrink-0" />
-            <span>어드민 홈으로</span>
-          </Link>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-          <div>
-            <h1 className="text-[22px] font-black text-white mb-1">매출 대시보드</h1>
-            <p className="text-[12px] text-white/55">
-              운영자 전용 — Firestore bookings 기준 (취소 제외).
-              {data?.generatedAt && ` 갱신: ${new Date(data.generatedAt).toLocaleString('ko-KR')}`}
-            </p>
-          </div>
+    <div className="min-h-screen bg-[#111318] text-slate-100">
+      <AdminPageHeader
+        title="매출"
+        detail={data?.generatedAt ? `${new Date(data.generatedAt).toLocaleString('ko-KR')} 확인` : undefined}
+        onRefresh={reload}
+        refreshing={loading}
+      />
+      <div className="mx-auto max-w-6xl px-4 py-4">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[13px] text-slate-400">예약이 들어온 날 기준이고 취소와 환불은 뺐습니다. 한 주는 일요일에 시작합니다. 통계와 손익 정산은 여행 날짜 기준이라 숫자가 다릅니다.</p>
           <div className="flex items-center gap-2">
             <select
               value={days}
               onChange={(e) => setDays(parseInt(e.target.value, 10))}
-              className="text-[12px] font-semibold px-3 py-2 rounded-xl focus:outline-none text-white"
+              aria-label="기간" className="min-h-[44px] rounded-xl px-3 text-[15px] font-semibold text-white"
               style={cardStyle}
             >
               <option value="7">최근 7일</option>
@@ -292,15 +285,6 @@ export default function AdminSales() {
               <option value="60">최근 60일</option>
               <option value="90">최근 90일</option>
             </select>
-            <button
-              type="button"
-              onClick={reload}
-              disabled={loading}
-              className="text-[12px] font-bold px-4 py-2 rounded-xl text-white disabled:opacity-50"
-              style={cardStyle}
-            >
-              {loading ? '갱신 중...' : '↻ 갱신'}
-            </button>
           </div>
         </div>
 
@@ -328,19 +312,20 @@ export default function AdminSales() {
             </div>
 
             {/* A1-7-1: 제외 메타 — 운영자가 KPI 숫자가 줄어든 이유 즉시 인지 */}
-            {data.excluded && (data.excluded.adminBypass > 0 || data.excluded.canceled > 0) && (
-              <p className="text-[11px] text-white/50 mb-5 px-1">
+            {data.excluded && (data.excluded.adminBypass > 0 || data.excluded.canceled > 0 || Boolean(data.excluded.unsettled)) && (
+              <p className="text-xs text-white/50 mb-5 px-1">
                 {data.excluded.adminBypass > 0 && (
                   <span className="mr-3">
                     본인 테스트 결제 <span className="text-amber-300 font-semibold">{data.excluded.adminBypass}건</span> 제외 (TEST-/ADMIN-BYPASS-)
                   </span>
                 )}
                 {data.excluded.canceled > 0 && (
-                  <span>취소 {data.excluded.canceled}건 제외</span>
+                  <span className="mr-3">취소·환불 {data.excluded.canceled}건 제외</span>
                 )}
+                {Boolean(data.excluded.unsettled) && <span>입금 전·확인 중 {data.excluded.unsettled}건 제외</span>}
               </p>
             )}
-            {(!data.excluded || (data.excluded.adminBypass === 0 && data.excluded.canceled === 0)) && (
+            {(!data.excluded || (data.excluded.adminBypass === 0 && data.excluded.canceled === 0 && !data.excluded.unsettled)) && (
               <div className="mb-5" />
             )}
 
@@ -362,7 +347,7 @@ export default function AdminSales() {
             {/* 최근 예약 */}
             <RecentBookingsTable recent={data.recent} />
 
-            <p className="text-[11px] text-white/55 text-center mt-6">
+            <p className="text-xs text-white/55 text-center mt-6">
               {/* 2026-10-23 (PR-4): 통계 대시보드와 같은 표기 — 원화는 참고 환산(결제·정산 금액 아님).
                   getUsdToKrwRaw 는 6시간 캐시·하한 1450·실패 대체값이 적용될 수 있어 "실시간" 이라고 쓰지 않는다. */}
               전체 예약(취소 포함): {data.totalBookings.toLocaleString()}건 · 참고 환산 · 적용 환율 {data.exchangeRate.toLocaleString('ko-KR')}원/USD (캐시·정책 하한 적용 가능)

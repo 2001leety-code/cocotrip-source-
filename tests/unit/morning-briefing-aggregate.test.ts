@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 // @ts-expect-error — ESM .js in api/, no type decls
-import { aggregateMorningBriefing, aggregateErrors, kstYesterdayWindow, kstWeekStartMs, kstMonthStartMs, AI_FEE_USD } from '../../api/_shared/morningBriefingAggregate.js';
+import { uncountedText } from '../../api/_shared/booking-state.js';
+import { aggregateMorningBriefing, aggregateErrors, briefingFetchStartMs, kstYesterdayWindow, kstWeekStartMs, kstMonthStartMs, AI_FEE_USD } from '../../api/_shared/morningBriefingAggregate.js';
 // @ts-expect-error — ESM .js
 import { normalizeMarketing, buildMarketingSQL } from '../../api/_shared/morningBriefingMarketing.js';
 
@@ -57,6 +58,26 @@ describe('aggregateMorningBriefing — 4직원 어제 집계 + 추세', () => {
     expect(result.revenue.usd).toBe(120);
     expect(result.byProduct['전세'].count).toBe(1);
   });
+  it('매출로 세지 않은 새 예약도 따로 센다', () => {
+    const at = NOW.getTime() - 24 * 3600_000;
+    const day = (raw: Record<string, unknown>) => aggregateMorningBriefing({ bookingDocs: [{ createdAt: at, amountUSD: 100, userEmail: 'g@example.invalid', ...raw }] } as never, { now: NOW });
+    expect(day({ status: 'CONFIRMED', paymentStatus: 'awaiting_verification' })).toMatchObject({ revenue: { count: 0 }, uncounted: { check: 1, unpaid: 0, canceled: 0 } });
+    expect(day({ status: 'PENDING' }).uncounted).toMatchObject({ check: 0, unpaid: 1, canceled: 0 });
+    expect(day({ status: 'CANCELED' }).uncounted).toMatchObject({ check: 0, unpaid: 0, canceled: 1 });
+    expect(day({ status: 'CONFIRMED' })).toMatchObject({ revenue: { count: 1 }, uncounted: { check: 0, unpaid: 0, canceled: 0 } });
+    // 입금을 기다리는 예약과 MOOD 예약은 다른 곳에 쌓인다. 입금이 확인된 것은 실제 예약에서 센다
+    const waiting = [{ createdAt: at, status: 'AWAITING_VERIFICATION' }, { createdAt: at, status: 'CONFIRMED' }, { createdAt: NOW.getTime(), status: 'AWAITING_VERIFICATION' }];
+    const { uncounted } = aggregateMorningBriefing({ waitingDocs: waiting, moodDocs: [{ createdAt: at, status: 'confirmed' }, { createdAt: at, status: 'cancelled' }] } as never, { now: NOW });
+    expect(uncounted).toMatchObject({ deposit: 1, mood: 1 });
+    expect(uncountedText(uncounted)).toBe('입금 확인 대기 1건 · MOOD 1건');
+  });
+
+  it('월요일이 1일이어도 어제 예약부터 읽는다', () => {
+    const monday = new Date('2027-02-01T08:30:00+09:00');
+    expect(briefingFetchStartMs(monday)).toBe(kstYesterdayWindow(monday).yStartMs);
+    expect(briefingFetchStartMs(new Date('2027-02-03T08:30:00+09:00'))).toBe(Date.parse('2027-02-01T00:00:00+09:00'));
+  });
+
   it('💰 재무 추세: 이번주 $320(어제+월) · 이번달 $400(+초순)', () => {
     expect(result.trends.week).toEqual({ usd: 320, count: 2 });
     expect(result.trends.month).toEqual({ usd: 400, count: 3 });
@@ -98,6 +119,14 @@ describe('마케팅 정규화 (순수) + SQL', () => {
     expect(sql).toContain('payment_completed');
     expect(sql).toContain('2026-06-08 15:00:00'); // 어제 00:00 KST = UTC
     expect(sql).toContain('2026-06-09 15:00:00'); // 오늘 00:00 KST = UTC
+  });
+});
+
+describe('홈페이지 문의', () => {
+  it('어제 온 차터 문의와 무료 플랜 신청도 신규 문의로 센다', () => {
+    const yesterday = { createdAt: kstYesterdayWindow(NOW).yStartMs + 3600_000 };
+    const old = { createdAt: kstYesterdayWindow(NOW).yStartMs - 3600_000 };
+    expect(aggregateMorningBriefing({ cstDocs: [yesterday], inquiryDocs: [yesterday, yesterday, old] }, { now: NOW }).customer.newTickets).toBe(3);
   });
 });
 
