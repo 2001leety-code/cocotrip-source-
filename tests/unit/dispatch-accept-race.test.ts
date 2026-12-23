@@ -115,8 +115,12 @@ describe('dispatch accept 경합 — runTransaction first-to-accept (FIX1)', () 
 
   const booked = { tourDate: '2099-03-04', customerPhone: '+82 1000000000', pickupLocation: 'Fixture Hotel' };
   it.each([
-    ['CANCELED', {}], ['CANCELLED', {}], ['CANCELING', {}], ['canceled', {}], ['REFUNDED', {}], ['REFUND_PENDING', {}], ['REFUND_UNKNOWN', {}], ['REFUND_FAILED', {}],
+    ['CANCELED', {}], ['CANCELLED', {}], ['canceled', {}], ['REFUNDED', {}], ['REFUND_PENDING', {}], ['REFUND_UNKNOWN', {}], ['REFUND_FAILED', {}],
     ['CONFIRMED', { paymentStatus: 'REFUNDED' }],
+    // 관리자가 전액을 돌려줬거나, 얼마를 돌려줬는지 모르거나, PayPal 이 전액으로 확인한 것
+    ['REFUNDED', { refundedByAdminUid: 'a', amountKRW: 300000, refundedKRW: 300000 }], ['REFUNDED', { refundedByAdminUid: 'a', amountKRW: 300000 }],
+    ['REFUNDED', { amountKRW: 300000, refundedKRW: 50000 }],
+    ['REFUNDED', { refundedByAdminUid: 'a', amountKRW: 300000, refundedKRW: 200000, amountUSD: 210, refundedUSDTotal: 210 }],
   ])('배차 글을 보낸 뒤 %s 가 된 예약은 수락되지 않고 손님 정보도 안 나간다 %j', async (status, extra) => {
     const booking = { ...booked, status, ...extra };
     const w = makeWorld(booking);
@@ -128,7 +132,34 @@ describe('dispatch accept 경합 — runTransaction first-to-accept (FIX1)', () 
     expect(edited.text).toContain('취소되었거나 환불된 예약입니다');
     expect(edited.reply_markup).toBeUndefined();
     expect(JSON.stringify(callBotMock.mock.calls)).not.toMatch(/1000000000|Fixture Hotel|수락 완료/);
-    expect(notifyMock).not.toHaveBeenCalled(); // 재배차할 일이 없다
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+    expect(notifyMock.mock.calls[0][1]).toContain('취소·환불된 예약이라');
+    expect(notifyMock.mock.calls[0][1]).not.toContain('재배차');
+  });
+
+  it('취소를 처리하는 중이면 요청을 닫지 않고, 예약이 되살아나면 다시 눌러 수락한다', async () => {
+    const w = makeWorld({ ...booked, status: 'CANCELING' });
+    dbImpl = w.db;
+    const ref = w.dispatchRef('d1');
+    await handleAccept('tok', { chatId: 111, callbackId: 'cb' }, ref, { ...drvA, telegramMessageId: 9 }, 'ord1');
+    expect(w.getDispatch('d1').status).toBe('sent');
+    expect(w.getBooking().dispatchStatus).toBeUndefined();
+    expect(callBotMock.mock.calls.map((c) => c[1])).toEqual(['answerCallbackQuery']);
+    w.getBooking().status = 'CONFIRMED';
+    await handleAccept('tok', { chatId: 111, callbackId: 'cb2' }, ref, { ...drvA, telegramMessageId: 9 }, 'ord1');
+    expect(w.getBooking().dispatchStatus).toBe('accepted');
+  });
+
+  it('단추 응답을 텔레그램이 거절해도 수락한 기사는 연락처를 받고 운영자도 안다', async () => {
+    const w = makeWorld({ ...booked, status: 'CONFIRMED' });
+    dbImpl = w.db;
+    callBotMock.mockImplementation(async (_t: string, method: string) => {
+      if (method === 'answerCallbackQuery') throw new Error('query is too old');
+      return {};
+    });
+    await handleAccept('tok', { chatId: 111, callbackId: 'cb' }, w.dispatchRef('d1'), { ...drvA, telegramMessageId: 9 }, 'ord1');
+    expect(callBotMock.mock.calls.find(([, method]) => method === 'editMessageText')![2].text).toContain('Fixture Hotel');
+    expect(notifyMock).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -147,7 +178,7 @@ describe('dispatch accept 경합 — runTransaction first-to-accept (FIX1)', () 
   });
 
   it.each([
-    ['CONFIRMED', {}], ['PARTIALLY_REFUNDED', {}], [undefined, {}], ['CONFIRMED', { expiresAt: new Date(Date.now() + 60_000) }], ['CONFIRMED', { expiresAt: { toMillis: () => Date.now() + 60_000 } }],
+    ['CONFIRMED', {}], ['PARTIALLY_REFUNDED', {}], [undefined, {}], ['confirmed', {}], ['CONFIRMED', { expiresAt: new Date(Date.now() + 60_000) }], ['CONFIRMED', { expiresAt: { toMillis: () => Date.now() + 60_000 } }],
   ])('운행하는 예약은 그대로 수락된다: %s %j', async (status, extra) => {
     const w = makeWorld({ ...booked, status });
     dbImpl = w.db;
@@ -156,6 +187,17 @@ describe('dispatch accept 경합 — runTransaction first-to-accept (FIX1)', () 
     await handleAccept('tok', { chatId: 111, callbackId: 'cb' }, ref, drvA, 'ord1');
     expect(w.getBooking()).toMatchObject({ dispatchStatus: 'accepted', dispatchedDriverId: 111 });
     expect(w.getDispatch('d1').status).toBe('accepted');
+  });
+
+  // 관리자 화면은 일부만 돌려줘도 REFUNDED 로 적는다 — 손님은 그대로 탄다
+  it.each([
+    [{ amountKRW: 300000, refundedKRW: 50000 }],
+    [{ amountKRW: 300000, refundedKRW: 50000, amountUSD: 210, refundedUSDTotal: 35 }],
+  ])('관리자가 일부만 환불한 예약은 수락된다: %j', async (money) => {
+    const w = makeWorld({ ...booked, status: 'REFUNDED', refundedByAdminUid: 'admin', ...money });
+    dbImpl = w.db;
+    await handleAccept('tok', { chatId: 111, callbackId: 'cb' }, w.dispatchRef('d1'), drvA, 'ord1');
+    expect(w.getBooking()).toMatchObject({ dispatchStatus: 'accepted', dispatchedDriverId: 111 });
   });
 
   it('차단된(ALREADY_TAKEN) 수락은 부수효과 없음 — notify 미발화', async () => {

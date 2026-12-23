@@ -34,6 +34,11 @@ describe('dispatchArea', () => {
     ['인천국제공항 제1여객터미널 (인천광역시 중구 픽스처로 1)', '인천국제공항 1터미널'],
   ])('공항 이름이 붙은 숙소·가게는 공항이 아니다: %s → %s', (typed, area) => expect(dispatchArea(typed)).toBe(area));
 
+  it.each([
+    ['경기도 광주시 오포읍 픽스처로 1', '경기 광주'], ['Fixture Resort, Gwangju-si, Gyeonggi-do', '경기 광주'],
+    ['광주광역시 서구 픽스처로 1', '광주 서구'], ['Fixture Hotel, Gwangju', '광주'],
+  ])('경기도 광주시와 광주광역시를 구별한다: %s → %s', (typed, area) => expect(dispatchArea(typed)).toBe(area));
+
   it('호텔 이름의 동네와 주소의 구가 다르면 주소를 따른다', () => {
     expect(dispatchArea('픽스처스테이 강남 (서울특별시 마포구 픽스처로 1)')).toBe('서울 마포');
     expect(dispatchArea('청주 강남호텔')).toBe('청주');

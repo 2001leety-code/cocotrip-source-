@@ -298,16 +298,15 @@ function PaymentPanel({
   const applyEdit = (v: string) => {
     if (!editing) return;
     if (editing.key === 'terminal') onPatchState({ airport: { ...(state.airport ?? {}), terminal: (v || undefined) as 'T1' | 'T2' | undefined } });
-    else if (editing.key === 'flightNumber') {
-      // 다른 비행기로 고치면 옛 조회 결과만 지운다. 도착 시각은 남기고, 메모에 확인이 필요하다고 적힌다(arrivalNeedsCheck).
-      const same = sameFlight(v, state.airport?.flightNumber);
-      onPatchState({ airport: { ...(state.airport ?? {}), flightNumber: v, ...(same ? {} : { arrival: undefined }) } });
-    }
-    else if (editing.key === 'startDate' && v !== state.startDate && state.airport?.arrival) {
-      // 조회 결과는 그 날짜의 것이다. 조회가 채운 시각이면 같이 비우고, 손님이 적은 시각은 둔다.
-      const { arrival, ...airport } = state.airport;
-      const filled = (arrival.estimatedTime || arrival.scheduledTime || '').slice(0, 5) === state.flightArrivalTime;
-      onPatchState({ startDate: v, airport, ...(filled ? { flightArrivalTime: '', flightArrivalFor: '' } : {}) });
+    else if (editing.key === 'flightNumber' || editing.key === 'startDate') {
+      // 조회 결과는 그 비행기·그 날짜의 것이다 → 바뀌면 결과와, 조회가 채운 시각을 비운다. 손님이 적은 시각은 남기고, 편명이 바뀌었으면 메모에 확인이 필요하다고 적힌다(arrivalNeedsCheck).
+      const flight = editing.key === 'flightNumber';
+      const stale = flight ? !sameFlight(v, state.airport?.flightNumber) : v !== state.startDate;
+      onPatchState({
+        ...(flight ? {} : { startDate: v }),
+        ...(flight || state.airport ? { airport: { ...(state.airport ?? {}), ...(flight ? { flightNumber: v } : {}), ...(stale ? { arrival: undefined } : {}) } } : {}),
+        ...(stale && state.flightArrivalTyped === false ? { flightArrivalTime: '', flightArrivalFor: '' } : {}),
+      });
     }
     else if (editing.key === 'pickupTime') {
       // 🔧 2026-07-18 재점검: 시간 수정 시 야간(night) 재파생 — Step5 와 동일 규칙. 이전엔 시간만

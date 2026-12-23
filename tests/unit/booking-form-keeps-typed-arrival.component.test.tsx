@@ -141,8 +141,21 @@ describe('조회가 채운 도착 시각', () => {
     const view = render(at(undefined, { initialArrivalTime: '09:15' }));
     typeFlight('ZZ002');
     expect(notice()).toBeTruthy();
-    view.rerender(at('14:40:00', { initialArrivalTime: '09:15' }));
+    view.rerender(at('14:40:00', { initialArrivalTime: '09:15', externalArrivalLookup: {} }));
     expect(time().value).toBe('14:40');
     expect(notice()).toBeNull();
+  });
+
+  it('앞서 조회한 결과가 되살아난 것(새 조회가 아님)은 적은 시각을 덮지 않는다', () => {
+    const lookup = {};
+    const view = render(at('12:00', { externalArrivalLookup: lookup }));
+    view.rerender(at(undefined));
+    typeFlight('ZZ001, OZ521');
+    fireEvent.change(time(), { target: { value: '15:30' } });
+    typeFlight('ZZ001');
+    view.rerender(at('12:00', { externalArrivalLookup: lookup }));
+    expect(time().value).toBe('15:30');
+    view.rerender(at(undefined));
+    expect(time().value).toBe('15:30');
   });
 });

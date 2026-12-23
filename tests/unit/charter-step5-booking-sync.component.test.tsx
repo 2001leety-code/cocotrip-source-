@@ -333,6 +333,49 @@ describe('ICN arrival lookup → quote and confirmed pickup', () => {
     expect(!!screen.queryByTestId('booking-arrival-check')).toBe(edits[0] === 'OZ521');
   });
 
+  // 조회 → 편명 더하기 → 시각 적기 → 한 글자씩 되돌리기: 조회했던 편명을 지나가도 적은 시각은 그대로 (클라우드 검사 지적)
+  it.each([
+    ['KE085', 'KE085, OZ521', ['KE085, OZ52', 'KE085, OZ', 'KE085, ', 'KE085, O', 'KE085, OZ522'], true],
+    ['KE12', 'KE123', ['KE12', 'KE124'], true],
+    ['KE085', 'KE085, OZ521', ['KE085, OZ', 'KE085'], true],
+    ['KE085', 'KE085, OZ521', ['KE085', 'KE085、OZ0521'], false],
+  ] as Array<[string, string, string[], boolean]>)('looked up %s, typed a time for %s: %j keeps the typed time', async (first, second, edits, asks) => {
+    vi.mocked(fetch).mockResolvedValue(Response.json({ ok: true, found: true, flight: { terminal: 'T1', scheduledTime: '12:00' } }));
+    render(<Harness start={{ ...initialState, airport: { flightNumber: first } }} />);
+    fireEvent.click(screen.getByRole('button', { name: /look up arrival/i }));
+    await waitFor(() => expect(timeBox().value).toBe('12:00'));
+    fireEvent.change(flightBox(), { target: { value: second } });
+    expect(timeBox().value).toBe('');
+    fireEvent.change(timeBox(), { target: { value: '15:30' } });
+    for (const value of edits) {
+      fireEvent.change(flightBox(), { target: { value } });
+      expect(timeBox().value, value).toBe('15:30');
+    }
+    fireEvent.blur(flightBox());
+    expect(arrivalState()).toBe(`15:30 / ${second}`);
+    expect(!!screen.queryByTestId('booking-arrival-check')).toBe(asks);
+  });
+
+  it('a typed time equal to the lookup stays typed after a remount', () => {
+    render(<Harness />);
+    fireEvent.change(timeBox(), { target: { value: '09:15' } });
+    fireEvent.change(timeBox(), { target: { value: '12:00' } });
+    remount();
+    fireEvent.change(dateBox(), { target: { value: '2099-06-16' } });
+    expect(timeBox().value).toBe('12:00');
+  });
+
+  it('a new lookup replaces the unchecked time of the previous flight', async () => {
+    vi.mocked(fetch).mockResolvedValue(Response.json({ ok: true, found: true, flight: { terminal: 'T1', scheduledTime: '13:20' } }));
+    render(<Harness start={{ ...initialState, airport: { flightNumber: 'KE123' }, flightArrivalTime: '09:15' }} />);
+    fireEvent.change(flightBox(), { target: { value: 'KE456' } });
+    fireEvent.blur(flightBox());
+    expect(screen.queryByTestId('booking-arrival-check')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /look up arrival/i }));
+    await waitFor(() => expect(timeBox().value).toBe('13:20'));
+    expect(screen.queryByTestId('booking-arrival-check')).toBeNull();
+  });
+
   it('drops the previous day\'s lookup when the date changes and brings it back with the date', () => {
     render(<Harness />);
     expect(timeBox().value).toBe('12:00');

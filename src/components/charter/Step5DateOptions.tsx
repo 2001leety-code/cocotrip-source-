@@ -274,7 +274,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
     if (d.email || previous?.email) next.customerEmail = d.email;
     if (d.meetingPlace || previous?.meetingPlace) next.meetingPlace = d.meetingPlace;
     if (isAirport) {
-      if (d.arrivalTime || previous?.arrivalTime) { next.flightArrivalTime = d.arrivalTime; next.flightArrivalFor = d.arrivalTimeFor; }
+      if (d.arrivalTime || previous?.arrivalTime) { next.flightArrivalTime = d.arrivalTime; next.flightArrivalFor = d.arrivalTimeFor; next.flightArrivalTyped = d.arrivalTimeTyped; }
       const lugTotal = d.lugSmall + d.lugMedium + d.lugLarge;
       // 첫 emit 은 저장된 편명(=폼 seed)과 비교 — 같은 편명 복원 시 arrival·terminal·luggage 보존.
       const flightInputChanged = previous
@@ -491,6 +491,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
           initialNotes={state.notes}
           initialArrivalTime={state.flightArrivalTime}
           initialArrivalTimeFor={state.flightArrivalFor}
+          initialArrivalTimeTyped={state.flightArrivalTyped}
           initialLuggage={airport.luggage}
           // 2026-12-16: 수하물 → 차량 수 권장 안내를 캐리어 카운터 바로 아래로 옮김(모바일에서 ~1500px 위 옵션 칸에 떠 안 보이던 문제).
           luggageNoteSlot={isAirport ? (() => {
@@ -534,6 +535,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
             </div>
           ) : undefined}
           externalArrivalTime={isAirport ? (arr?.estimatedTime || arr?.scheduledTime) : undefined}
+          externalArrivalLookup={arr}
         />
       </div>
 

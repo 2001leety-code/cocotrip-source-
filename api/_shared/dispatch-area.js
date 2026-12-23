@@ -116,6 +116,9 @@ export function dispatchArea(value) {
   if (code !== text) return code;
 
   const metros = Object.keys(METROS).filter((ko) => koTown(ko).test(text) || enWord(METROS[ko].en).test(text) || METROS[ko].cjk.test(text));
+  // 경기도 광주시는 전라도의 광주광역시가 아니다(수백 km 떨어져 있다).
+  const gyeonggi = /경기|\bgyeonggi\b|京畿/i.test(text) && metros.includes('광주');
+  if (gyeonggi) metros.splice(metros.indexOf('광주'), 1);
   const airport = AIRPORTS.find(([, re]) => re.test(text));
   if (airport && LODGING.test(text)) {
     // 공항 이름을 뺀 나머지에서 동네·구를 찾고, 없거나 도시뿐이면 "○○공항 근처"
@@ -130,6 +133,7 @@ export function dispatchArea(value) {
   // 광역시·서울이 없고 다른 시·군이 적혀 있으면 그 이름이 답이다("청주 강남호텔"은 서울이 아니다).
   const town = Object.keys(TOWNS).find((ko) => koTown(ko).test(text)) || Object.keys(TOWNS).find((ko) => enWord(TOWNS[ko]).test(text));
   if (town && !metros.length) return town;
+  if (gyeonggi && !metros.length) return '경기 광주';
 
   // 구가 맞는 도시가 먼저("Lotte Hotel Seoul (부산 …구)" 는 부산).
   const districts = metros.map((metro) => [metro, guIn(text, METROS[metro].gu)]).filter(([, gu]) => gu);

@@ -28,6 +28,7 @@ export interface BookingFormData {
   flightNo: string;
   arrivalTime: string;
   arrivalTimeFor: string; // 도착 시각을 적을 때의 편명(없으면 빈 글자)
+  arrivalTimeTyped: boolean; // 손님이 적었거나 맞다고 한 시각. false = 비었거나 조회가 채운 시각
   lugSmall: number;
   lugMedium: number;
   lugLarge: number;
@@ -97,6 +98,8 @@ export interface BookingInfoFormProps {
   /** #4 항공편 도착시간 외부 채움 — /api/flight-status 조회 결과 estimatedTime/scheduledTime(HH:mm 형식).
    *  사용자가 arrivalTime 을 직접 수정한 적 없으면 자동 채움. 직접 수정 후에는 덮어쓰지 않음. */
   externalArrivalTime?: string;
+  /** 위 시각이 나온 조회 결과 객체. 새로 조회할 때마다 다른 객체여야 한다 — 새 조회만 손님이 확인하지 않은 옛 시각을 바꾼다. */
+  externalArrivalLookup?: object;
   /** 2026-10-18 P2: 재마운트 복원용 초기값 — 마운트 시 1회만 읽음(이후 prop 변경은 무시, 재동기화 없음).
    *  미제공(undefined) 시 기존 기본값 ''. */
   initialLastName?: string;
@@ -109,6 +112,8 @@ export interface BookingInfoFormProps {
   initialArrivalTime?: string;
   /** 2026-12-23: 위 시각을 적을 때의 편명(onFieldsChange 의 arrivalTimeFor 를 돌려준다). 미제공이면 지금 편명의 시각으로 본다. */
   initialArrivalTimeFor?: string;
+  /** 위 시각을 손님이 적었는가(onFieldsChange 의 arrivalTimeTyped 를 돌려준다). 미제공이면 조회 결과와 다를 때 손님이 적은 것으로 본다. */
+  initialArrivalTimeTyped?: boolean;
   /** 차터 위저드 저장 형식 "<메신저 종류>: <id>" (예 "WhatsApp: id"). parseInitialMessenger 로 분해. */
   initialMessenger?: string;
   /** 2026-12-15: 재마운트 복원용 캐리어 수량(마운트 때 1회만 읽음). 차터 Step5 재진입 때 0 으로 보이던 버그.
@@ -394,6 +399,8 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
     meetingPlace: props.initialMeetingPlace || '', flightNo: props.initialFlightNo !== undefined ? props.initialFlightNo : '',
     arrivalTime: props.initialArrivalTime || '',
     arrivalTimeFor: props.initialArrivalTimeFor !== undefined ? props.initialArrivalTimeFor : flightFor(props.initialArrivalTime, props.initialFlightNo),
+    arrivalTimeTyped: props.initialArrivalTimeTyped !== undefined ? props.initialArrivalTimeTyped
+      : !!props.initialArrivalTime && props.initialArrivalTime !== (props.externalArrivalTime || '').slice(0, 5),
     lugSmall: seedLuggageCount(props.initialLuggage && props.initialLuggage.small),
     lugMedium: seedLuggageCount(props.initialLuggage && props.initialLuggage.medium),
     lugLarge: seedLuggageCount(props.initialLuggage && props.initialLuggage.large),
@@ -422,11 +429,7 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
   };
 
   // #4 항공편 도착시간 외부 채움 — externalArrivalTime(HH:mm) 변경 시 arrivalTime 자동 set.
-  //   사용자가 직접 수정한 적 있으면(arrivalTimeTouched=true) 덮어쓰지 않음.
-  // 복원한 시각이 조회 결과와 다르면 손님이 직접 고친 값이다 → 덮어쓰지 않는다.
-  const [arrivalTimeTouched, setArrivalTimeTouched] = useState(
-    () => !!props.initialArrivalTime && props.initialArrivalTime !== (props.externalArrivalTime || '').slice(0, 5),
-  );
+  //   사용자가 직접 적은 시각(arrivalTimeTyped)이면 덮어쓰지 않음.
   // 2026-12-23: 편명을 다른 비행기로 고쳐도 도착 시각은 지우지 않는다. 시각을 적을 때의 편명(arrivalTimeFor)을 같이 들고 있다가, 달라졌으면
   //   아래에 확인해 달라고 보여 준다 — 편명을 적는 꼴은 끝이 없어, 지우면 같은 비행기의 시각이 지워지는 일이 거듭 나왔다.
   const [flightFocused, setFlightFocused] = useState(false);
@@ -436,14 +439,18 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
     setFlightFocused(false);
     if (!f.arrivalTimeFor && flightFor(f.arrivalTime, f.flightNo)) set({ arrivalTimeFor: flightFor(f.arrivalTime, f.flightNo) });
   };
+  // 방금 조회한 결과인가. 편명을 고치다 앞서 조회한 편명으로 돌아와 되살아난 결과(같은 객체)는 새 조회가 아니다 → 손님이 적은 시각을 덮지 않는다.
+  const [seenLookup, setSeenLookup] = useState(props.externalArrivalLookup);
+  const freshLookup = !!props.externalArrivalLookup && props.externalArrivalLookup !== seenLookup;
+  if (freshLookup) setSeenLookup(props.externalArrivalLookup);
   const [previousExternalArrivalTime, setPreviousExternalArrivalTime] = useState<string | undefined | null>(null);
   if (previousExternalArrivalTime !== props.externalArrivalTime) {
     setPreviousExternalArrivalTime(props.externalArrivalTime);
-    if (props.externalArrivalTime && (!arrivalTimeTouched || arrivalUnchecked)) {
+    if (props.externalArrivalTime && (!f.arrivalTimeTyped || (arrivalUnchecked && freshLookup))) {
       // "HH:MM:SS" → "HH:MM" 로 잘라 time input 호환 형식 확보.
       const t = props.externalArrivalTime.slice(0, 5);
-      if (/^\d{2}:\d{2}$/.test(t)) { set({ arrivalTime: t, arrivalTimeFor: flightFor(t, f.flightNo) }); setArrivalTimeTouched(false); }
-    } else if (!props.externalArrivalTime && previousExternalArrivalTime && !arrivalTimeTouched) {
+      if (/^\d{2}:\d{2}$/.test(t)) set({ arrivalTime: t, arrivalTimeFor: flightFor(t, f.flightNo), arrivalTimeTyped: false });
+    } else if (!props.externalArrivalTime && previousExternalArrivalTime && !f.arrivalTimeTyped) {
       // 조회 결과가 무효가 됐다(편명·날짜 변경) → 조회가 채운 시각도 함께 비운다. 손님이 적은 시각은 그대로 둔다.
       set({ arrivalTime: '', arrivalTimeFor: '' });
     }
@@ -705,11 +712,11 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
                 <div>
                   <label style={C.label}>{s.arrivalTime} <span style={C.opt}>{s.localTime}</span></label>
                   {/* #4 도착시간 — externalArrivalTime(조회 결과)으로 자동 채움.
-                      사용자가 직접 수정하면 arrivalTimeTouched=true → 이후 조회 결과로 덮어쓰지 않음. */}
+                      사용자가 직접 수정하면 arrivalTimeTyped=true → 이후 조회 결과로 덮어쓰지 않음. */}
                   <input
                     type="time"
                     value={f.arrivalTime}
-                    onChange={(e) => { setArrivalTimeTouched(true); set({ arrivalTime: e.target.value, arrivalTimeFor: flightFor(e.target.value, f.flightNo) }); }}
+                    onChange={(e) => set({ arrivalTime: e.target.value, arrivalTimeFor: flightFor(e.target.value, f.flightNo), arrivalTimeTyped: !!e.target.value })}
                     style={{ ...C.input, colorScheme: 'dark' }}
                     onFocus={focusable}
                     onBlur={blurable}
@@ -721,7 +728,7 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
                 {arrivalUnchecked && !flightFocused && (
                   <div data-testid="booking-arrival-check" className="charter-funnel-note text-amber-300" style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 12, border: '1px solid rgba(252,211,77,0.4)', fontSize: 14, lineHeight: 1.5 }}>
                     {s.arrivalCheck(f.arrivalTimeFor.toUpperCase(), f.flightNo.trim())}
-                    <button type="button" onClick={() => set({ arrivalTimeFor: flightFor(f.arrivalTime, f.flightNo) })} style={{ display: 'block', minHeight: 44, marginTop: 8, padding: '0 16px', borderRadius: 10, border: '1px solid rgba(252,211,77,0.5)', background: 'transparent', color: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>{s.arrivalOk}</button>
+                    <button type="button" onClick={() => set({ arrivalTimeFor: flightFor(f.arrivalTime, f.flightNo), arrivalTimeTyped: true })} style={{ display: 'block', minHeight: 44, marginTop: 8, padding: '0 16px', borderRadius: 10, border: '1px solid rgba(252,211,77,0.5)', background: 'transparent', color: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>{s.arrivalOk}</button>
                   </div>
                 )}
               </div>
