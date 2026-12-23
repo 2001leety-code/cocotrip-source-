@@ -14,8 +14,10 @@ import { join } from 'node:path';
 import pricingSpec from '../../src/data/pricing_spec.json';
 import { CONCERT_VAN_CUTOFF_HOURS } from '../../api/_shared/booking-cutoff.js';
 import { loadSupportManual } from '../../api/_shared/support-manual.js';
+import { buildChatInstruction, loadChatEntries } from '../../api/_shared/support-chat.js';
 
-const chatSrc = readFileSync(join(process.cwd(), 'api', 'chat.js'), 'utf8');
+// 2026-12-23: 챗봇은 응대 매뉴얼을 읽는다 → 챗봇이 실제로 받는 지시문 전체를 본다(코드 파일에는 사실이 없다).
+const chatSrc = buildChatInstruction(loadChatEntries());
 
 function krw(n: number): string {
   return `₩${n.toLocaleString('en-US')}`;
@@ -48,10 +50,10 @@ describe('chat SYSTEM_PROMPT — 실존한 적 없는 옛 오답 문구 부재',
 
 describe('chat SYSTEM_PROMPT — 가격은 pricing_spec.json SSOT 와 항상 일치', () => {
   it('공연 전용 밴: 차 1대 값·공연 시작(왕복은 픽업) 24시간 전 마감이라 말하고 금액은 적지 않는다(값표는 한 곳)', () => {
-    const lines = chatSrc.split('\n').filter((line) => line.includes('Concert Private Van'));
-    expect(lines.join('\n')).toMatch(/PER VAN/);
-    expect(lines.join('\n')).toMatch(new RegExp(`closes ${CONCERT_VAN_CUTOFF_HOURS} hours before the hotel pickup \\(round trip\\) or the show start`));
-    expect(lines.join('\n')).not.toMatch(/₩|\$\d/);
+    const show = chatSrc.split('\n').filter((line) => /^\[SHOW-/.test(line)).join('\n');
+    expect(show).toMatch(/price is per van, the same for 1 to 7 people/);
+    expect(show).toContain(`${CONCERT_VAN_CUTOFF_HOURS} hours or more before the hotel pickup (round trip) or ${CONCERT_VAN_CUTOFF_HOURS} hours or more before the show starts`);
+    expect(show).not.toMatch(/₩|\$\d/);
   });
 
   it('카시트 추가요금이 SSOT extra_charges.child_seat_per_trip 와 일치', () => {
@@ -60,19 +62,9 @@ describe('chat SYSTEM_PROMPT — 가격은 pricing_spec.json SSOT 와 항상 일
   });
 
   it('스타리아 캡틴시트 프리미엄이 SSOT vehicles.staria.captain_premium_krw 와 일치', () => {
-    // 다른 줄의 overtime 숫자와 매칭되던 정규식 대신 정확한 7인승 추가금 문장을 확인.
     const premium = krw(pricingSpec.vehicles.staria.captain_premium_krw);
-    expect(chatSrc.split('\n')).toContainEqual(expect.stringContaining(`- Staria 7-seat charter/transfer bookings add a fixed ${premium} captain-seat premium`));
-  });
-
-  it('기본요금 안내가 별도 캡틴시트 추가금 안내와 모순되지 않는다', () => {
-    const baseLine = chatSrc.split('\n').find(line => line.startsWith('- Base:')) || '';
-    const premiumLine = chatSrc.split('\n').find(line => line.startsWith('- Staria 7-seat charter/transfer')) || '';
-    expect(baseLine).toContain('before applicable extras');
-    expect(baseLine).toContain('premium below applies in addition to this base rate');
-    expect(premiumLine).toContain(`fixed ${krw(pricingSpec.vehicles.staria.captain_premium_krw)} captain-seat premium`);
-    expect(premiumLine).toContain('already included in the Charter page quote');
-    expect(chatSrc).not.toMatch(/no captain premium|captain.{0,30}(?:free|no extra|no additional)/i);
+    expect(chatSrc).toContain(`The Staria 7-seat with captain seats adds ${premium}`);
+    expect(chatSrc).not.toMatch(/no captain premium/i);
   });
 });
 
@@ -84,7 +76,7 @@ describe('chat SYSTEM_PROMPT — 정정된 정책/차량 문구 존재', () => {
   it('변경 마감 24시간 문구가 있다 (SSOT api/_refund-policy.js canModify, 2026-10-23 ②b 통일)', () => {
     // 정책 문맥("24 hours before")까지 확인 — 취소 정책 줄("24+ hours before")과 구분해
     // 날짜 변경 줄 자체를 고정한다. 옛 12시간 문구는 되살아나면 안 된다.
-    expect(chatSrc).toContain('Free date changes up to 24 hours before');
+    expect(chatSrc).toContain('you can change the date free of charge 24 hours or more before the start');
     expect(chatSrc).not.toContain('12 hours before');
   });
 
@@ -97,7 +89,7 @@ describe('chat SYSTEM_PROMPT — 정정된 정책/차량 문구 존재', () => {
   });
 
   it('Staria 9 (9인승)이 안내된다', () => {
-    expect(chatSrc).toContain('Staria 9');
+    expect(chatSrc).toContain('Staria 9-seat up to 7');
   });
 });
 
@@ -112,9 +104,9 @@ describe('공항 만나는 출구와 차 안 WiFi — 채팅·매뉴얼·차터 
   const exits = (text: string, lang: typeof LANGS[number]) => [...text.matchAll(EXIT[lang])].map((m) => m[1]);
 
   it('출구 번호는 10, 6, 2 이고 다른 곳은 번호 없이 담당자에게 넘긴다', () => {
-    const pickup = chatSrc.slice(chatSrc.indexOf('═══ AIRPORT PICKUP ═══'), chatSrc.indexOf('- 90 min free wait'));
+    const pickup = chatSrc.split('\n').find((line) => line.startsWith('[AIR-2]')) || '';
     expect(exits(pickup, 'en')).toEqual(['10', '6', '2']);
-    expect(pickup).toContain('Never give an exit number for these');
+    expect(chatSrc).toContain('an airport exit number or meeting spot that AIR-2 does not name');
     const entry = manual.find((item) => item.id === 'AIR-2');
     for (const lang of LANGS) {
       expect(exits(entry?.[lang] ?? '', lang), `manual ${lang}`).toEqual(['10', '6', '2']);
@@ -124,7 +116,7 @@ describe('공항 만나는 출구와 차 안 WiFi — 채팅·매뉴얼·차터 
 
   it('차에 WiFi 가 있다고 말하는 곳이 없다', () => {
     expect(chatSrc).not.toMatch(/free wi-?fi/i);
-    expect(chatSrc).toContain('There is NO WiFi in the vehicles');
+    expect(chatSrc).toContain('phone chargers but no WiFi');
     expect(manual.find((item) => item.id === 'CAR-8')?.en).toBe('Our vehicles have phone chargers but no WiFi.');
     const files = ['src/pages/PlanDetailPage/components/ads/CharterBanner.tsx', 'src/components/charter/CharterSeoInfo.tsx', 'src/components/charter/vehicleInfo.ts', 'src/data/tours.ts', 'api/_send-email.js', 'api/_generate-voucher.js'];
     for (const file of files) expect(read(file), file).not.toMatch(/wi-?fi|와이파이|无线网/i);
