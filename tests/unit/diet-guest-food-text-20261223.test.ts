@@ -222,6 +222,23 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
       expect(into('명동')).toMatchObject({ est_min: 12 });
     });
 
+    it('하루의 첫 길도 출발지를 숙소와 맞춰 본다: 시간이 우연히 같아도 지운 식당에서 출발했으면 뺀다', () => {
+      const stay = { category: 'lodging', name: '명동 지역 숙소' };
+      const day = (toFirst: string | undefined, leg: string | undefined, extra: object = {}, stops: any[] = [stay]) => {
+        const shown = show({ ...extra, lodging_to_first: { ...odsay, from_label: toFirst, ...(extra as any).out }, stops: [...stops, { ...palace, transit_from_prev: { ...odsay, from_label: leg } }] });
+        return [Boolean(shown.lodging_to_first), Boolean(shown.stops[stops.length].transit_from_prev)];
+      };
+      for (const stops of [[stay], []]) {
+        expect(day('명동', '합성고깃집', {}, stops)).toEqual([false, false]);
+        expect(day('명동', undefined, {}, stops)).toEqual([false, stops.length > 0]);
+      }
+      expect(day('합성고깃집', '합성고깃집')).toEqual([false, false]);
+      expect(day('합성고깃집', '합성고깃집', { lodging: { name: '합성호텔' } }, [])).toEqual([false, false]);
+      expect(day('명동', '명동')).toEqual([true, true]);
+      expect(day('Hotel', 'Hotel')).toEqual([true, true]);
+      expect(day('롯데 명동', '롯데 명동', { out: { anchor_label: '롯데 명동' } })[0]).toBe(true);
+    });
+
     it('모델이 쓴 안내문은 빼고 시간과 요금, 서버가 만든 거리 안내는 남긴다. 번역한 뒤 다시 거쳐도 그대로다', () => {
       const own = ['이동 거리: 약 2.0km', '예상 시간: 약 10분 (차량 기준)'];
       const leg = (extra: object) => show({ stops: [palace, { ...tower, transit_from_prev: { method: 'car', est_min: 10, source: 'naver_fallback', ...extra } }] }).stops[1].transit_from_prev;
