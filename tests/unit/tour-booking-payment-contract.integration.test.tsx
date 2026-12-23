@@ -496,7 +496,7 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
 // 2026-12-14 (PR 3, 운영자 문구 승인): 서울 나이트투어 2단계 = 집합 장소 한 줄 + 칸 이름 "Your hotel / address".
 //   보이는 글자만 바뀐다 — 손님이 적은 호텔은 지금처럼 capture 요청의 pickupLocation·memo "Pickup:" 으로 간다.
 describe('night tour step 2 meeting point (2026-12-14)', () => {
-  const MEET_LINE = 'Meeting point: 6 PM at the small park beside Myeongdong Station Exit 3 (toward Myeongdong Cathedral)';
+  const MEET_LINE = 'Meeting point: 6 PM at the small park beside Myeongdong Station Exit 3 (Namsan side, not the Myeongdong Cathedral side)';
 
   it('shows the meeting-point line and the hotel field label, and still sends the typed hotel on capture', async () => {
     const view = openDialog();

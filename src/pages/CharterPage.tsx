@@ -64,7 +64,7 @@ export default function CharterPage() {
   usePageMeta({
     title: t.pageMeta?.charter?.title ?? 'Charter Vehicle — Airport Pickup & Day Tours',
     description: t.pageMeta?.charter?.description || 'Book private charter vehicles in Korea. Airport transfers, day tours, concert private vans. Hyundai Staria, Sprinter, Bus available.',
-    ogImage: '/hero-seoul-real.webp',
+    ogImage: '/share-seoul-palace.jpg',
   });
 
   const [vehicle,     setVehicle]     = useState<VehicleType>('staria');

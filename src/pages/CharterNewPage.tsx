@@ -79,7 +79,7 @@ export default function CharterNewPage() {
   usePageMeta({
     title: t.pageMeta?.charterNew?.title ?? 'Charter Quote — Private Car in Korea',
     description: t.pageMeta?.charterNew?.description ?? 'Private chauffeur for airport transfer, day tours, and multi-day intercity. 6-step instant quote.',
-    ogImage: '/hero-seoul-real.webp',
+    ogImage: '/share-seoul-palace.jpg',
   });
 
   const i18n = getWizardI18n(language);
@@ -105,6 +105,7 @@ export default function CharterNewPage() {
   //   /charter?origin=ICN&service=airport_transfer&destinationKey=seoul-central
   //   /charter?service=day_tour&destinationKey=dmz                 (최신, CharterCTA가 사용)
   //   /charter?tour=dmz                                             (레거시: tour 값이 패키지 key면 day_tour로 자동 해석)
+  //   …&pax=4 는 인원 단계의 어른 수와 추천 차까지 채운다.
   // ⚠️ buildCharterPrefill 은 값이 있는 키만 반환한다 — 빈 진입에서 항상 4키를 넣으면
   //    CharterWizard 의 resume(이어서하기) modal 억제 로직이 영구 발동하는 버그. 상세 주석은 helper 참고.
   const initial = useMemo<Partial<WizardState>>(() => buildCharterPrefill(params), [params]);

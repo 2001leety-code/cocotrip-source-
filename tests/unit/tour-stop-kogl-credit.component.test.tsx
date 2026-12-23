@@ -51,6 +51,19 @@ describe('isKoglType1Photo', () => {
   });
 });
 
+describe('점심 정류장의 요금 칸', () => {
+  it('점심은 무료가 아니라 식사비 별도로 보인다', () => {
+    const { container } = render(<TourStopList stops={stopsOf('tour-dmz').filter((s) => /Lunch/.test(s.name.en))} language="en" />);
+    expect(container.textContent).toContain('Meal paid separately');
+    expect(container.textContent).not.toContain('Free');
+  });
+
+  it('구경하면서 점심도 먹는 곳: 입장만 무료이고 밥값은 따로다(3일 투어 첫날 북촌·인사동)', () => {
+    const { container } = render(<TourStopList stops={stopsOf('tour-multicity-3d').filter((s) => /Bukchon/.test(s.name.en))} language="en" />);
+    expect(container.textContent).toContain('Free entry · meal paid separately');
+  });
+});
+
 describe('정류장 목록 아래 공공누리 출처 줄', () => {
   it.each<[Language, string]>([
     ['ko', '사진: 한국관광공사 (공공누리 제1유형)'],

@@ -10,7 +10,9 @@ export const WHATSAPP_PRIVACY_MODE = 'explicit_sessions_v1';
 const SESSION_KEYS = new Set(['policyVersion', 'accountId', 'sender', 'status', 'startedAtMs', 'expiresAtMs', 'updatedAtMs', 'closedAtMs', 'lastStartMessageId']);
 const safeTime = value => Number.isSafeInteger(value) && value >= 0 && value <= 8_640_000_000_000_000;
 export const validSupportAccount = value => typeof value === 'string' && /^\d{1,64}$/.test(value);
-export const validSupportSender = value => typeof value === 'string' && /^[1-9]\d{0,19}$/.test(value);
+/** Meta's business-scoped user ID (BSUID), e.g. "KR.1349…": the only id of a guest who hides the phone number behind a username. */
+export const isWhatsAppUserId = value => typeof value === 'string' && /^[A-Z]{2}\.[A-Za-z0-9]{1,128}$/.test(value);
+export const validSupportSender = value => typeof value === 'string' && (/^[1-9]\d{0,19}$/.test(value) || isWhatsAppUserId(value));
 export const validSupportMessageId = value => typeof value === 'string' && value.length > 0 && value.length <= 512
   && value === value.trim() && !Array.from(value).some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127);
 

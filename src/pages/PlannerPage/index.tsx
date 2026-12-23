@@ -32,6 +32,7 @@ import { PAGE_STYLE } from './constants';
 import { pickPlannerCopy } from './plannerCopy';
 import { focusAndReveal } from '@/lib/motion';
 import { PlannerBriefNotes, PlannerEvidence } from './components/PlannerMasthead';
+import { KoglPhotoCredit } from '@/components/tours/KoglPhotoCredit';
 import { PlannerWorkspaceRail } from './components/PlannerWorkspaceRail';
 import { usePlannerHandlers } from './hooks/usePlannerHandlers';
 import { usePlannerCream } from './hooks/usePlannerCream';
@@ -146,7 +147,7 @@ export default function PlannerPage() {
     // literal below is an unreachable guard rather than a second copy of the copy.
     title: t.pageMeta?.planner?.title || 'Korea Trip Planner — Custom Itinerary',
     description: t.pageMeta?.planner?.description || 'Build a day-by-day Korea itinerary from your dates, cities, pace and dietary rules. Seoul, Busan, Jeju and more.',
-    ogImage: '/hero-seoul-real.webp',
+    ogImage: '/share-seoul-palace.jpg',
   });
 
   // 2026-05-05: free-claim funnel 제거 — selectedOption / optionBStep 상태 폐기.
@@ -323,6 +324,8 @@ export default function PlannerPage() {
             brief — they used to stand above it as five paragraphs. The mode
             description leads them; the closed <details> keeps its text in the
             DOM, so `aria-describedby` on the pressed mode button still resolves. */}
+        {/* 사용 흐름 안내 — 손님이 눌러야 열린다(2026-12-23, 저절로 뜨지 않는다). */}
+        {status === 'idle' && <div><AIIntroModal /></div>}
         {status === 'idle' && (
           <details className="planner-mode-more">
             <summary>{activeMode.kicker}</summary>
@@ -390,10 +393,10 @@ export default function PlannerPage() {
           on desktop the masthead has already made the claim and this is where
           someone who wants the receipts comes to find them. */}
       <PlannerEvidence copy={c} isMobile={isMobile} />
+      {/* 도시 사진과 위 사진의 출처 한 줄(공공누리 1유형 조건). */}
+      <div className="ec-container-wide py-3"><KoglPhotoCredit language={language} /></div>
 
       {!isMobile && <Footer t={t} />}
-      {/* 첫 진입 시 1회 노출되는 사용 흐름 안내 모달 (localStorage flag) */}
-      <AIIntroModal />
     </div>
   );
 }

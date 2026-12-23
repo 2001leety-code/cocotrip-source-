@@ -59,7 +59,7 @@ const TL = {
     pageSubtitle: '지역, 기간, 이동 속도를 비교하고 각 일정의 실제 포함 항목을 확인하세요.',
     trustLabel: '예약 전 확인',
     filterTitle: '조건에 맞는 일정 찾기',
-    filterBody: '필터는 실제 등록된 상품 정보만 사용합니다.',
+    filterBody: '지역, 기간, 속도를 고르면 맞는 투어만 남습니다.',
     filterLabel: '지역',
     durationLabel: '기간',
     interestLabel: '관심사',
@@ -76,7 +76,7 @@ const TL = {
     hotelCtaBtn: 'Trip.com에서 숙소 보기',
     hotelCtaNew: '새 창에서 Trip.com이 열립니다',
     seoTitle: 'CocoTrip 투어 — 한국 프라이빗 투어',
-    seoDesc: '서울·부산·제주 전세차량 투어. 톨비·주차비 포함, PayPal 안심결제.',
+    seoDesc: '서울·부산·경주·DMZ 전세차량 투어. 톨비·주차비 포함, PayPal 안심결제.',
     noResults: '선택한 조건의 투어가 없습니다',
     noSearchResults: '검색어와 일치하는 투어가 없습니다',
     emptyBody: '필터를 초기화하거나 다른 지역과 기간을 선택해 보세요.',
@@ -92,6 +92,7 @@ const TL = {
     destinationsBody: '등록된 일정이 있는 지역만 표시합니다.',
     seasonLabel: '이번 계절 안내',
     toursUnit: '투어',
+    toursUnitOne: '투어',
     filterTriggerLabel: '필터',
     closeFiltersLabel: '필터 닫기',
   },
@@ -101,7 +102,7 @@ const TL = {
     pageSubtitle: 'Compare regions, duration and pace, then check what each itinerary actually includes.',
     trustLabel: 'Before you book',
     filterTitle: 'Find the right itinerary',
-    filterBody: 'Filters use information attached to the listed tours.',
+    filterBody: 'Pick a region, length or pace to narrow the list.',
     filterLabel: 'Region',
     durationLabel: 'Duration',
     interestLabel: 'Interests',
@@ -118,7 +119,7 @@ const TL = {
     hotelCtaBtn: 'Browse hotels on Trip.com',
     hotelCtaNew: 'Opens Trip.com in a new tab',
     seoTitle: 'CocoTrip Tours — Korea Private Tours',
-    seoDesc: 'Seoul, Busan & Jeju private van tours. Tolls and parking included. PayPal secure.',
+    seoDesc: 'Seoul, Busan, Gyeongju & DMZ private van tours. Tolls and parking included. PayPal secure.',
     noResults: 'No tours match the selected filters',
     noSearchResults: 'No tours match your search',
     emptyBody: 'Reset the filters or try another region and duration.',
@@ -134,6 +135,7 @@ const TL = {
     destinationsBody: 'Only regions with listed itineraries are shown.',
     seasonLabel: 'Season note',
     toursUnit: 'tours',
+    toursUnitOne: 'tour',
     filterTriggerLabel: 'Filters',
     closeFiltersLabel: 'Close filters',
   },
@@ -143,7 +145,7 @@ const TL = {
     pageSubtitle: '地域・日数・移動ペースを比較し、各日程に実際に含まれる内容をご確認ください。',
     trustLabel: '予約前の確認',
     filterTitle: '希望に合う日程を探す',
-    filterBody: 'フィルターは掲載ツアーの実データのみを使用します。',
+    filterBody: '地域、日数、ペースを選ぶと、合うツアーだけが残ります。',
     filterLabel: '地域',
     durationLabel: '期間',
     interestLabel: 'テーマ',
@@ -160,7 +162,7 @@ const TL = {
     hotelCtaBtn: 'Trip.comでホテルを見る',
     hotelCtaNew: '新しいタブでTrip.comが開きます',
     seoTitle: 'CocoTrip ツアー — 韓国プライベートツアー',
-    seoDesc: 'ソウル・釜山・済州の専用バンツアー。通行料・駐車場込み。PayPal安全決済。',
+    seoDesc: 'ソウル・釜山・慶州・DMZの専用バンツアー。通行料・駐車場込み。PayPal安全決済。',
     noResults: '選択した条件に合うツアーがありません',
     noSearchResults: '検索に一致するツアーがありません',
     emptyBody: 'フィルターをリセットするか、別の地域・期間をお試しください。',
@@ -176,6 +178,7 @@ const TL = {
     destinationsBody: '掲載中の日程がある地域のみ表示します。',
     seasonLabel: '季節の案内',
     toursUnit: '件',
+    toursUnitOne: '件',
     filterTriggerLabel: 'フィルター',
     closeFiltersLabel: 'フィルターを閉じる',
   },
@@ -185,7 +188,7 @@ const TL = {
     pageSubtitle: '比较地区、天数和行程节奏，并查看每条路线实际包含的项目。',
     trustLabel: '预订前确认',
     filterTitle: '查找合适的行程',
-    filterBody: '筛选条件只使用已上架旅游产品的信息。',
+    filterBody: '选择地区、天数或节奏，只看合适的行程。',
     filterLabel: '地区',
     durationLabel: '天数',
     interestLabel: '主题',
@@ -202,7 +205,7 @@ const TL = {
     hotelCtaBtn: '在Trip.com查看酒店',
     hotelCtaNew: '将在新窗口打开Trip.com',
     seoTitle: 'CocoTrip 旅游 — 韩国私人包车游',
-    seoDesc: '首尔、釜山和济州私人包车游览，含过路费·停车费，PayPal安全支付。',
+    seoDesc: '首尔、釜山、庆州和DMZ私人包车游览，含过路费·停车费，PayPal安全支付。',
     noResults: '没有符合所选条件的旅游产品',
     noSearchResults: '没有符合搜索的旅游产品',
     emptyBody: '请重置筛选条件，或尝试其他地区和天数。',
@@ -218,6 +221,7 @@ const TL = {
     destinationsBody: '仅显示已有行程的地区。',
     seasonLabel: '本季提示',
     toursUnit: '条',
+    toursUnitOne: '条',
     filterTriggerLabel: '筛选',
     closeFiltersLabel: '关闭筛选',
   },
@@ -595,6 +599,7 @@ export default function ToursPage() {
     </>
   );
 
+  const tourUnit = (n: number) => (n === 1 ? tl.toursUnitOne : tl.toursUnit);
   usePageMeta({ title: tl.seoTitle, description: tl.seoDesc });
 
   const trustFacts = [
@@ -799,7 +804,7 @@ export default function ToursPage() {
               <h2 id="tours-results-title" ref={resultsHeadingRef} tabIndex={-1} className="ec-h2">{tl.resultsLabel}</h2>
             </div>
             <p data-testid="tours-results-count" className="tours-catalog-results-count" aria-live="polite">
-              <strong>{visibleTours.length}</strong> {tl.toursUnit}
+              <strong>{visibleTours.length}</strong> {tourUnit(visibleTours.length)}
             </p>
           </div>
 
@@ -858,7 +863,7 @@ export default function ToursPage() {
                   {image ? <ResponsiveTourImage source={image} sizes={TOUR_REGION_IMAGE_SIZES} fallbackWidth={192} profile="region" alt="" loading="lazy" decoding="async" /> : tourImage ? <ResponsiveTourImage source={tourImage} sizes={TOUR_REGION_IMAGE_SIZES} fallbackWidth={192} alt="" loading="lazy" decoding="async" /> : <span className="tours-catalog-region-placeholder" aria-hidden />}
                   <span className="tours-catalog-region-copy">
                     <strong>{regionLabel}</strong>
-                    <small>{count} {tl.toursUnit}</small>
+                    <small>{count} {tourUnit(count)}</small>
                   </span>
                 </button>
               );

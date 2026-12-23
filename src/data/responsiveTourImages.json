@@ -2074,6 +2074,166 @@
         }
       ],
       "avif": {}
+    },
+    "/city-thumbs/seoul-landmark.jpg": {
+      "variants": [
+        {
+          "width": 128,
+          "src": "/responsive-tour-images/seoul-landmark-156c7d7a5502-128.webp"
+        },
+        {
+          "width": 192,
+          "src": "/responsive-tour-images/seoul-landmark-156c7d7a5502-192.webp"
+        },
+        {
+          "width": 256,
+          "src": "/responsive-tour-images/seoul-landmark-156c7d7a5502-256.webp"
+        },
+        {
+          "width": 320,
+          "src": "/responsive-tour-images/seoul-landmark-156c7d7a5502-320.webp"
+        }
+      ],
+      "avif": {
+        "original": [
+          {
+            "width": 128,
+            "src": "/responsive-tour-images/seoul-landmark-3039abc5c237-original-128.avif"
+          },
+          {
+            "width": 192,
+            "src": "/responsive-tour-images/seoul-landmark-3039abc5c237-original-192.avif"
+          },
+          {
+            "width": 256,
+            "src": "/responsive-tour-images/seoul-landmark-3039abc5c237-original-256.avif"
+          },
+          {
+            "width": 320,
+            "src": "/responsive-tour-images/seoul-landmark-3039abc5c237-original-320.avif"
+          }
+        ]
+      }
+    },
+    "/city-thumbs/busan-landmark.jpg": {
+      "variants": [
+        {
+          "width": 128,
+          "src": "/responsive-tour-images/busan-landmark-eb0fb080ceea-128.webp"
+        },
+        {
+          "width": 192,
+          "src": "/responsive-tour-images/busan-landmark-eb0fb080ceea-192.webp"
+        },
+        {
+          "width": 256,
+          "src": "/responsive-tour-images/busan-landmark-eb0fb080ceea-256.webp"
+        },
+        {
+          "width": 320,
+          "src": "/responsive-tour-images/busan-landmark-eb0fb080ceea-320.webp"
+        }
+      ],
+      "avif": {
+        "original": [
+          {
+            "width": 128,
+            "src": "/responsive-tour-images/busan-landmark-a61206d4ce93-original-128.avif"
+          },
+          {
+            "width": 192,
+            "src": "/responsive-tour-images/busan-landmark-a61206d4ce93-original-192.avif"
+          },
+          {
+            "width": 256,
+            "src": "/responsive-tour-images/busan-landmark-a61206d4ce93-original-256.avif"
+          },
+          {
+            "width": 320,
+            "src": "/responsive-tour-images/busan-landmark-a61206d4ce93-original-320.avif"
+          }
+        ]
+      }
+    },
+    "/city-thumbs/jeju-landmark.jpg": {
+      "variants": [
+        {
+          "width": 128,
+          "src": "/responsive-tour-images/jeju-landmark-96effb50b7b7-128.webp"
+        },
+        {
+          "width": 192,
+          "src": "/responsive-tour-images/jeju-landmark-96effb50b7b7-192.webp"
+        },
+        {
+          "width": 256,
+          "src": "/responsive-tour-images/jeju-landmark-96effb50b7b7-256.webp"
+        },
+        {
+          "width": 320,
+          "src": "/responsive-tour-images/jeju-landmark-96effb50b7b7-320.webp"
+        }
+      ],
+      "avif": {
+        "original": [
+          {
+            "width": 128,
+            "src": "/responsive-tour-images/jeju-landmark-21d09936f9c7-original-128.avif"
+          },
+          {
+            "width": 192,
+            "src": "/responsive-tour-images/jeju-landmark-21d09936f9c7-original-192.avif"
+          },
+          {
+            "width": 256,
+            "src": "/responsive-tour-images/jeju-landmark-21d09936f9c7-original-256.avif"
+          },
+          {
+            "width": 320,
+            "src": "/responsive-tour-images/jeju-landmark-21d09936f9c7-original-320.avif"
+          }
+        ]
+      }
+    },
+    "/city-thumbs/gyeongju-landmark.jpg": {
+      "variants": [
+        {
+          "width": 128,
+          "src": "/responsive-tour-images/gyeongju-landmark-e734544bbf6a-128.webp"
+        },
+        {
+          "width": 192,
+          "src": "/responsive-tour-images/gyeongju-landmark-e734544bbf6a-192.webp"
+        },
+        {
+          "width": 256,
+          "src": "/responsive-tour-images/gyeongju-landmark-e734544bbf6a-256.webp"
+        },
+        {
+          "width": 320,
+          "src": "/responsive-tour-images/gyeongju-landmark-e734544bbf6a-320.webp"
+        }
+      ],
+      "avif": {
+        "original": [
+          {
+            "width": 128,
+            "src": "/responsive-tour-images/gyeongju-landmark-75b23c899ce7-original-128.avif"
+          },
+          {
+            "width": 192,
+            "src": "/responsive-tour-images/gyeongju-landmark-75b23c899ce7-original-192.avif"
+          },
+          {
+            "width": 256,
+            "src": "/responsive-tour-images/gyeongju-landmark-75b23c899ce7-original-256.avif"
+          },
+          {
+            "width": 320,
+            "src": "/responsive-tour-images/gyeongju-landmark-75b23c899ce7-original-320.avif"
+          }
+        ]
+      }
     }
   }
 }
