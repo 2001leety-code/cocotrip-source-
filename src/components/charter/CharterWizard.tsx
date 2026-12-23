@@ -35,6 +35,7 @@ import {
   clearOwnSnapshot,
   ownSnapshot,
 } from '@/hooks/useWizardPersistence';
+import type { WizardSnapshot } from '@/hooks/useWizardPersistence';
 import { isTripButton, useTripExpiry } from '@/lib/tripExpiry';
 import { ResumeWizardModal } from '@/components/ResumeWizardModal';
 import { VEHICLE_TYPES } from '@/data/charterPricing';
@@ -59,8 +60,8 @@ type CharterWizardProps = {
   // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자): consent 는 WizardState(스냅샷 저장)에
   //   안 넣고 — 매 결제마다 재동의 — onComplete 두 번째 인자로 결제 패널에 전달. 미전달=하위호환.
   onComplete?: (state: WizardState, consent?: { termsAgreed: boolean; marketingConsent: boolean; guardian?: GuardianConsent | null }, manualKm?: number | null, changedAt?: number) => void;
-  /** 결제 화면에서 "수정"으로 돌아온 손님이 적던 값. 페이지 메모리에만 있고 저장본에는 전처럼 손님 정보를 남기지 않는다. 5단계(약관 다시 동의)로 연다. */
-  returning?: { state: WizardState; manualKm: number | null; changedAt: number } | null;
+  /** 결제 화면에서 "수정"으로 돌아왔다 — 저장본과 같은 꼴(연락처·주소를 뺀 여정). 이어서 할지 묻지 않고 그 단계로 연다. */
+  returning?: WizardSnapshot<CharterSnapshotValues> | null;
   /** 24시간이 지나 처음 화면으로 돌아갈 때. 페이지가 들고 있는 같은 여정(returning)도 이때 버린다. */
   onExpire?: () => void;
   language?: 'ko' | 'en' | 'ja' | 'zh';
@@ -225,14 +226,14 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
     );
     return clearInvalidEndDate({ ...INITIAL_WIZARD_STATE, ...filtered });
   });
-  const [state, setState] = useState<WizardState>(returning ? returning.state : startState);
-  const [currentStep, setCurrentStep] = useState(returning ? 5 : 1);
+  const [state, setState] = useState<WizardState>(returning ? returning.values.state : startState);
+  const [currentStep, setCurrentStep] = useState(returning ? Math.min(5, returning.step) : 1);
   // 저장본에서 뺀 경유지를 다시 넣으라는 안내 — 3단계를 지나갈 때까지 남는다(저장본에도).
-  const [stopsRemoved, setStopsRemoved] = useState(false);
+  const [stopsRemoved, setStopsRemoved] = useState(!!returning && !!returning.values.stopsRemoved);
   // user — 6단계 가입 유도 카드 노출 판단(!user) + 프로필 prefill. (구 로그인 게이트는 2026-06-19 제거)
   const { user } = useAuth();
   // 사용자 manual km override — Geocoding 실패 또는 직접 보정.
-  const [manualKm, setManualKm] = useState<number | null>(returning ? returning.manualKm : null);
+  const [manualKm, setManualKm] = useState<number | null>(returning ? returning.values.manualKm : null);
   // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자): Step 5 결제 직전 약관 동의.
   //   세션 상태 — snapshot(WizardState)에 저장 안 함(매 결제마다 재동의).
   const [termsAgreed, setTermsAgreed] = useState<boolean>(false);
@@ -288,10 +289,11 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
     return { step, values };
   }, [state, manualKm, currentStep, stopsRemoved]);
   // 이 화면이 이어받거나 쓴 저장본 — 다른 탭에서 나중에 고른 일정을 덮거나 지우지 않게.
-  const [own] = useState(() => ({ current: ownSnapshot('charter', draft.values, !!resumable) }));
+  //   "수정"으로 돌아왔을 때 저장본 자리는 결제로 넘어가며 비웠거나 다른 탭의 것이다(raw: '') → 손님이 여정을 바꿔야 다시 쓴다.
+  const [own] = useState(() => ({ current: { ...ownSnapshot('charter', draft.values, !!resumable), ...(returning ? { raw: '' } : {}) } }));
   // 손님이 단계 안의 칸이나 단추를 마지막으로 손댄 때 — 저장 시각도 이것이다. 이어서 하기, 단계 이동, 결제 화면에서 돌아오기, 프로필·조회가 채운 값으로는
   //   늘어나지 않는다. 24시간이 지나면 열어 둔 화면도 처음으로 돌린다.
-  const [touchedAt, setTouchedAt] = useState(() => (returning ? returning.changedAt : resumable ? resumable.ts : Date.now()));
+  const [touchedAt, setTouchedAt] = useState(() => (returning ? returning.ts : resumable ? resumable.ts : Date.now()));
   const touch = useTripExpiry(touchedAt, setTouchedAt, onExpire);
   useWizardPersistence<CharterSnapshotValues>('charter', draft.values, draft.step, started && !resumeOpen, touchedAt, own);
 

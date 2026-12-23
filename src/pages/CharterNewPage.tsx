@@ -1,6 +1,7 @@
 // CharterNewPage — 위저드 기반 신규 차터 견적/예약 플로우.
 // wizard.onComplete → 결제 패널 전환 (PayPalBookingButton 또는 WhatsApp 견적 요청)
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ComponentProps } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Sparkles, MessageCircle, Pencil } from 'lucide-react';
 import { Header } from '@/sections/Header';
@@ -37,8 +38,8 @@ import { AIRPORTS_CATALOG, CITIES_CATALOG, VEHICLE_TYPES } from '@/data/charterP
 import { charterUsdFromKrw, formatCharterKrwUsd } from '@/lib/charterUsd';
 import { EstimateConsentBox } from '@/components/charter/EstimateConsentBox';
 import { ESTIMATE_POLICY_VERSION, type EstimateConsentUpdate } from '@/lib/estimateConsent';
-import { ownSnapshot, saveOwnSnapshot, saveWizardSnapshot } from '@/hooks/useWizardPersistence';
-import { CONTACT_MAX_AGE_MS, isTripButton, useTripExpiry } from '@/lib/tripExpiry';
+import { saveWizardSnapshot } from '@/hooks/useWizardPersistence';
+import { isTripButton, useTripExpiry } from '@/lib/tripExpiry';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { originCodeLabel, resolveDestinationKeyLabel } from '@/components/charter/destinationDisplayLabels';
 import { customerThemeClass } from '@/lib/customerNight';
@@ -69,12 +70,10 @@ export default function CharterNewPage() {
   const [params] = useSearchParams();
   const { user } = useAuth();
   const [completedState, setCompletedState] = useState<WizardState | null>(null);
-  // 2026-12-23: 결제 화면에서 "수정"을 누르면 위저드가 새로 열려 적은 것이 모두 사라졌다 → 이 페이지가 열려 있는 동안만
-  //   메모리에 들고 있다가 돌려준다. 연락처·주소가 들어 있어 기기 저장소에는 쓰지 않는다.
+  // 2026-12-23: 결제 화면에서 "수정"을 누르면 위저드가 새로 열려 고른 것이 모두 사라졌다 → 여정은 돌려준다.
+  //   이어하기 저장본과 똑같이 연락처·주소는 빼고(charterDraft) 다시 적게 한다 — 자리를 뜬 손님 다음에 온 손님에게 보이지 않게.
   const [manualKm, setManualKm] = useState<number | null>(null);
-  const [returning, setReturning] = useState<{ state: WizardState; manualKm: number | null; changedAt: number } | null>(null);
-  // 결제 화면에서 저장본만 남기고 돌아왔다 → 링크로 미리 채운 값 대신 저장본을 이어 갈지 묻는다.
-  const [askResume, setAskResume] = useState(false);
+  const [returning, setReturning] = useState<ComponentProps<typeof CharterWizard>['returning']>(null);
   // 손님이 마지막으로 손댄 때 — 위저드에서 결제 화면으로, 다시 위저드로 이어 간다.
   const [changedAt, setChangedAt] = useState(0);
   // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자) — 위저드 Step 5 의 약관 동의 결과.
@@ -161,7 +160,7 @@ export default function CharterNewPage() {
         {!completedState ? (
           <Suspense fallback={<div role="status" aria-live="polite" className="py-8 text-center text-sm text-white/60">{t.planner.loading}</div>}>
             <CharterWizard
-              initialState={askResume ? undefined : initial}
+              initialState={initial}
               returning={returning}
               onExpire={onExpire}
               onComplete={(state, c, km, at) => {
@@ -182,14 +181,8 @@ export default function CharterNewPage() {
               language={language as 'ko' | 'en' | 'ja' | 'zh'}
               paypalRetryLabel={t.planner.paypalRetry}
               onBack={() => {
-                if (Date.now() - changedAt <= CONTACT_MAX_AGE_MS) setReturning({ state: completedState, manualKm, changedAt });
-                else {
-                  // 오래 자리를 비웠다 → 연락처·주소를 뺀 저장본만 남기고 이어서 할지 묻는다(다른 탭의 저장본이 있으면 그대로 둔다).
-                  const { step, ...values } = charterDraft(completedState, manualKm, 5);
-                  saveOwnSnapshot('charter', values, step, changedAt, ownSnapshot('charter', values, false));
-                  setReturning(null);
-                  setAskResume(true);
-                }
+                const { step, ...values } = charterDraft(completedState, manualKm, 5);
+                setReturning({ values, step, ts: changedAt });
                 setCompletedState(null); setConsent({ termsAgreed: false, marketingConsent: false });
               }}
               onPatchState={(patch) => setCompletedState((prev) => (prev ? { ...prev, ...patch } : prev))}

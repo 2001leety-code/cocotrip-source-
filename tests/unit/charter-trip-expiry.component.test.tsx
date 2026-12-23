@@ -9,8 +9,8 @@ import en from '../../src/i18n/locales/en.json';
 import { INITIAL_WIZARD_STATE } from '../../src/components/charter/types';
 import type { WizardState } from '../../src/components/charter/types';
 
-type Returning = { state: WizardState; manualKm: number | null; changedAt: number } | null;
-type WizardProps = { initialState?: Partial<WizardState>; returning: Returning; onExpire: () => void; onComplete: (s: WizardState, c: undefined, km: number | null, at: number) => void };
+type Returning = { values: { state: WizardState; manualKm: number | null }; step: number; ts: number } | null;
+type WizardProps = { returning: Returning; onExpire: () => void; onComplete: (s: WizardState, c: undefined, km: number | null, at: number) => void };
 const wizard = vi.hoisted(() => ({ props: null as unknown }));
 const empty = vi.hoisted(() => () => null);
 
@@ -28,7 +28,7 @@ vi.mock('@/components/ConcertVanSection', () => ({ ConcertVanSection: empty }));
 vi.mock('@/components/CartButton', () => ({ CartAddButton: empty }));
 vi.mock('@/components/page-head/PageHead', () => ({ PageHead: empty }));
 vi.mock('@/components/charter/CharterWizard', () => ({
-  CharterWizard: (props: WizardProps) => { wizard.props = props; return <p>wizard for {props.returning ? props.returning.state.customerName : 'a new guest'}</p>; },
+  CharterWizard: (props: WizardProps) => { wizard.props = props; return <p>wizard for {props.returning ? props.returning.values.state.origin : 'a new guest'}</p>; },
 }));
 vi.mock('@/components/PayPalBookingButton', () => ({
   PayPalBookingButton: () => <div><button type="button">Pay</button><iframe title="PayPal" tabIndex={0} /></div>,
@@ -50,10 +50,10 @@ const paying = () => screen.queryByRole('button', { name: 'Pay' }) !== null;
 /** 다른 사이트의 틀이라 이 페이지에는 누름 대신 초점이 넘어간 것만 온다. Tab 키로 초점만 옮겨도 똑같이 보인다. */
 const clickPayPal = () => { screen.getByTitle('PayPal').focus(); fireEvent(window, new Event('blur')); };
 
-/** 마지막으로 손댄 지 23시간 55분(또는 minutesAgo) 된 여정으로 결제 화면을 연다. */
-async function openPayment(minutesAgo = 24 * 60 - 5, link = '/charter') {
-  render(<MemoryRouter initialEntries={[link]}><CharterNewPage /></MemoryRouter>);
-  act(() => props().onComplete(TRIP, undefined, null, Date.now() - minutesAgo * MIN));
+/** 마지막으로 손댄 지 23시간 55분 된 여정으로 결제 화면을 연다. */
+async function openPayment() {
+  render(<MemoryRouter initialEntries={['/charter']}><CharterNewPage /></MemoryRouter>);
+  act(() => props().onComplete(TRIP, undefined, null, Date.now() - (24 * 60 - 5) * MIN));
   await screen.findByRole('button', { name: 'Pay' });
 }
 
@@ -87,41 +87,18 @@ describe('차터 여정은 마지막으로 손댄 때부터 24시간만 — 결�
     expect(props().returning).toBeNull();
   });
 
-  it('손댄 지 30분 안에 "수정"을 누르면 그대로 돌아가고, 손댄 때도 그대로 이어진다', async () => {
-    await openPayment(29);
+  // Astra 420c238d·aeaf99ef: 자리를 뜬 손님 다음에 온 손님이 같은 탭에서 "수정"을 누르면 앞 손님의 연락처·호텔이 다시 채워졌다.
+  it('"수정"은 고른 여정만 돌려주고(손댄 때도 그대로) 연락처는 페이지에도 남기지 않는다', async () => {
+    await openPayment();
     const before = Date.now();
     press('Edit quote');
-    expect(screen.getByText('wizard for FIXTURE GUEST')).toBeTruthy();
-    expect(props().returning!.changedAt).toBe(before - 29 * MIN);
-  });
-
-  // Astra 420c238d: 자리를 뜬 손님 다음에 온 손님이 같은 탭에서 "수정"을 누르면 앞 손님의 연락처가 다시 채워졌다.
-  it('30분 넘게 손대지 않은 결제 화면의 "수정"은 연락처를 돌려주지 않는다: 여정만 저장해 두고 이어 갈지 묻는다', async () => {
-    await openPayment(31);
-    const before = Date.now();
-    press('Edit quote');
-    expect(screen.getByText('wizard for a new guest')).toBeTruthy();
-    expect(props().returning).toBeNull();
-    const raw = localStorage.getItem('cocotrip:wizard:charter')!;
-    expect(raw).not.toMatch(/FIXTURE GUEST|821000000000/);
-    expect(JSON.parse(raw)).toMatchObject({ values: { state: { origin: 'ICN', destinationKey: 'seoul-central' } }, step: 5, ts: before - 31 * MIN });
-  });
-
-  it('그때 링크로 미리 채운 값이 저장본을 밀어내지 않는다', async () => {
-    await openPayment(31, '/charter?service=day_tour&pax=4');
-    press('Edit quote');
-    expect(props().initialState).toBeUndefined(); // 미리 채운 값이 있으면 위저드가 이어 갈지 묻지 않는다
-  });
-
-  it('그때 다른 탭에서 고른 저장본이 있으면 덮지 않는다', async () => {
-    await openPayment(31);
-    localStorage.setItem('cocotrip:wizard:charter', 'from another tab');
-    press('Edit quote');
-    expect(localStorage.getItem('cocotrip:wizard:charter')).toBe('from another tab');
+    expect(screen.getByText('wizard for ICN')).toBeTruthy();
+    expect(props().returning).toMatchObject({ values: { state: { origin: 'ICN', destinationKey: 'seoul-central', startDate: '2099-09-01' } }, step: 5, ts: before - (24 * 60 - 5) * MIN });
+    expect(JSON.stringify(props().returning)).not.toMatch(/FIXTURE GUEST|821000000000/);
   });
 
   it('수정 화면이 만료되면 페이지가 들고 있던 원본도 버린다', async () => {
-    await openPayment(1);
+    await openPayment();
     press('Edit quote');
     act(() => props().onExpire());
     expect(props().returning).toBeNull();
