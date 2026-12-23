@@ -101,12 +101,12 @@ describe('airport guide: amount and minutes of the real leg only', () => {
     }
     for (const lodging of ['gangnam', '서울 강남구 강남역', '강남구 테헤란로 152', '서울 송파구 잠실역', '首尔 江南区', 'Songpa-gu, Seoul']) expect(zone(lodging), lodging).toBe('seoul-gangnam');
     // In Seoul, but the table has no row: train and bus, no charter amount.
-    for (const lodging of ['서울 마포구 양화로 45', 'Lotte Hotel, 30 Eulji-ro, Jung-gu, Seoul', '영등포구 여의대로']) {
+    for (const lodging of ['서울 마포구 양화로 45', 'Lotte Hotel, 30 Eulji-ro, Jung-gu, Seoul', 'ソウル 中区', '首尔市中区', 'Seoul, Jung-gu', '30 Eulji-ro, Jung-gu, Seoul 04533, South Korea', '서울특별시 강서구 하늘길', '영등포구 여의대로']) {
       expect(zone(lodging), lodging).toBeNull();
       expect(isIncheonToSeoul({ airport: 'ICN', lodging }), lodging).toBe(true);
     }
     for (const lodging of ['광명시 광명동', '원주시 명동', '原州 明洞', '전주시 명동길 3', '명동길 3', 'Gwangmyeong-dong', 'Wonju Myeongdong', '光明洞', '목포 용산',
-      '首尔板桥希尔顿逸林酒店（城南市）', '首尔板桥希尔顿逸林酒店', 'DoubleTree by Hilton Seoul Pangyo', '부산 서울호텔', '부산 중구 서울호텔', 'Suwon Seoul Hotel', '인천 중구 운서동',
+      '首尔板桥希尔顿逸林酒店（城南市）', '首尔板桥希尔顿逸林酒店', 'DoubleTree by Hilton Seoul Pangyo', '부산 서울호텔', '부산 중구 서울호텔', 'プサン 中区 ソウルホテル', 'プサン ソウル 中区', '釜山市中区 ソウルホテル', 'Jung-gu Seoul Hotel', '중구 서울호텔', 'テグ 中区 ソウルホテル', 'プサン明洞', 'Suwon Seoul Hotel', '인천 중구 운서동',
       '평창문화로 123', '平昌洞 123', '경기도 오산시 부산동', '부산 해운대구', '강릉시 교동', 'Grand Hotel', '부산 명동', '']) {
       expect(zone(lodging), lodging).toBeNull();
       expect(isIncheonToSeoul({ airport: 'ICN', lodging }), lodging).toBe(false);

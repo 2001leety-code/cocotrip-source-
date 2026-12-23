@@ -13,10 +13,16 @@ const SEOUL_DISTRICT = new RegExp([
   '\\b(?:jongno|yongsan|seongdong|gwangjin|dongdaemun|jungnang|seongbuk|gangbuk|dobong|nowon|eunpyeong|seodaemun|mapo|yangcheon|guro|geumcheon|yeongdeungpo|dongjak|gwanak|seocho|gangnam|songpa|gangdong)[- ]?gu\\b',
   '(?:[钟鍾鐘]路|[龙龍]山|城[东東]|[广廣広]津|[东東]大[门門]|中浪|城北|江北|道峰|[芦蘆]原|恩平|西大[门門]|麻浦|[阳陽]川|九老|衿川|永登浦|[铜銅]雀|冠岳|瑞草|江南|松坡|江[东東])[区區]',
 ].join('|'), 'i');
-// 중구 and 강서구 exist in other metropolitan cities as well, so they need "Seoul" beside them and none of those cities.
-const SHARED_DISTRICT = /(?:중|강서)구|\b(?:jung|gangseo)[- ]?gu\b|(?:中|江西)[区區]/i;
+// 중구 and 강서구 exist in other metropolitan cities as well, so "Seoul" must stand right beside them as the city
+// ("プサン 中区 ソウルホテル" is a hotel in Busan) and none of those cities may be named.
+const SEOUL_SHARED_DISTRICT = new RegExp([
+  '서울(?:특별시|시)?\\s*(?:중|강서)구',
+  'seoul(?:[- ]si)?[\\s,]*(?:jung|gangseo)[- ]?gu\\b',
+  '\\b(?:jung|gangseo)[- ]?gu[\\s,]*seoul(?:[- ]si)?(?=\\s*(?:$|[,.()\\d]|south|korea|republic))',
+  '(?:ソウル(?:特別市|市)?|首[尔爾](?:特[别別]市|市)?)\\s*(?:中|江西)[区區]',
+].join('|'), 'i');
 const SEOUL = /서울(?:특별시|시)?|seoul(?:[- ]si)?|ソウル(?:特別市|市)?|首[尔爾](?:特[别別]市|市)?/i;
-const OTHER_METRO = /부산|대구|인천|대전|울산|busan|daegu|incheon|daejeon|ulsan|釜山|大邱|仁川|大田|蔚山/i;
+const OTHER_METRO = /부산|대구|인천|대전|울산|busan|daegu|incheon|daejeon|ulsan|釜山|大邱|仁川|大田|蔚山|プサン|テグ|インチョン|テジョン|ウルサン/i;
 
 // Busan by its own name followed or preceded by one of its districts.
 const BUSAN_GU = '(?:해운대|수영|부산진|동래|금정|연제|사하|사상|영도|강서|중|동|서|남|북)구|기장군|(?:haeundae|suyeong|busanjin|dongnae|geumjeong|yeonje|saha|sasang|yeongdo|gangseo|jung|dong|seo|nam|buk)[- ]?gu\\b|gijang[- ]?gun\\b|(?:海[云雲]台|水[营營]|釜山[镇鎮]|[东東]|西|南|北|中|影[岛島]|沙下)[区區]';
@@ -44,7 +50,7 @@ function areaOf(place) {
 
 const airportCode = (airport) => (/^[A-Za-z]{3}/.exec(String(airport || '').trim()) || [''])[0].toUpperCase();
 const inSeoul = (place) => (areaOf(place) ?? '').startsWith('seoul-') || SEOUL_DISTRICT.test(place)
-  || (SEOUL.test(place) && SHARED_DISTRICT.test(place) && !OTHER_METRO.test(place));
+  || (SEOUL_SHARED_DISTRICT.test(place) && !OTHER_METRO.test(place));
 
 /**
  * @param {{ airport?: string, lodging?: string }} input
