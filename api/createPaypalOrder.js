@@ -11,6 +11,7 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { isPastCutoff, getCutoffHours } from './_shared/booking-cutoff.js';
+import { isOldNamiOrder, oldNamiPageText } from './_shared/old-nami-page.js';
 import { isClosedDay } from './_shared/closed-days.js';
 import { checkAiPlannerCouponPolicy, isAiPlannerProduct } from './_shared/ai-planner-policy.js';
 import { checkPlannerOrderInput, normalizePrepayInput, loadPrepayFoodIndex, prepaySnapshotFields, isPrepayCheckedProduct } from './_shared/prepay-coverage.js';
@@ -75,6 +76,7 @@ const CHARTER_MAP = {
   charter_ski:          'ski-resort',
   charter_gyeongju:     'gyeongju-jeonju',
   charter_busan:        'busan-day',
+  charter_nami_chuncheon: 'nami-chuncheon', // 투어 한 개 값 = SPEC.single_tour_prices
 };
 
 // airport_<key>: underscore → hyphen 변환 (예: airport_seoul_central → seoul-central, airport_gapyeong_nami → gapyeong-nami)
@@ -128,7 +130,8 @@ function resolveKrwAmount(productType, passengers, durationDays, vehicle) {
   if (CHARTER_MAP[normalized]) {
     // 2026-12-07: 차량값 = 차종 고정값(서울 시내 스프린터 600,000) 우선, 없으면 기본가 × 차종 배수(sprinter 2.0).
     //   bus·모르는 차종 = null → 아래 null 검사가 400. vehicle 미전달 = 기본가(옛 호출 호환).
-    const _tour = SPEC.daily_tour_prices[CHARTER_MAP[normalized]];
+    const _key = CHARTER_MAP[normalized];
+    const _tour = SPEC.daily_tour_prices[_key] || (SPEC.single_tour_prices || {})[_key];
     const dailyPrice = packageVehicleKrw(_tour ? _tour.priceKRW : null, _tour ? _tour.vehiclePriceKRW : null, vehicle);
     if (!dailyPrice) return null;
     // durationDays sanity: 1~30 cap (음수/0/거대 값 차단). undefined 면 1-day.
@@ -327,6 +330,12 @@ export default async function handler(req, res) {
         res.writeHead(400, JSON_CORS);
         return res.end(JSON.stringify(_err(`Invalid date/time: ${cutoffErr.message}`, 'INVALID_DATE')));
       }
+    }
+    // 남이섬이 자기 값을 갖기 전에 열어 둔 투어 화면 — 옛 값으로 팔지 않는다(old-nami-page.js).
+    if (isOldNamiOrder(body)) {
+      console.warn('[createPaypalOrder] old tour page refused:', { productType, dateStart });
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(_err(oldNamiPageText(language), 'PRICE_CHANGED')));
     }
     // 핵심 코스가 쉬는 날(DMZ 월요일·평일 공휴일 등)은 팔지 않는다 — 화면과 같은 표(closed-days.js).
     if (isClosedDay(productType, dateStart) || isClosedDay(productType, body.bookingDate)) {

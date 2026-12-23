@@ -983,6 +983,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                     // 참고: api/_shared/booking-cutoff.js
                     pickupTime="09:00"
                     durationDays={days}
+                    tourPage={tour.id}
                     // 🔴 슬롯 정원 강제 — 슬롯을 실제로 고른 예약만 4필드를 넘긴다.
                     //   슬롯 없는 투어는 미전달 = 백엔드가 잠금을 건너뛰어 기존 동작 그대로.
                     {...(selectedSlot && slotCapacityForOrder !== undefined

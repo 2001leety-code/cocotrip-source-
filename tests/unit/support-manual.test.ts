@@ -126,7 +126,7 @@ describe('manual content', () => {
     expect(spec.distance_matrix['PUS→BUS_METRO'].priceKRW).toBe(spec.airport_transfer_prices['busan-metro'].priceKRW);
     const price = (key: string) => entries.find(item => item.id === key)?.en || '';
     const tours = source('src/data/tours.ts');
-    for (const [slug, key, name] of [['tour-danyang', 'seoul-suburb', 'Danyang'], ['tour-ganghwa', 'seoul-suburb', 'Ganghwa'], ['tour-nami-chuncheon', 'seoul-suburb', 'Nami Island'],
+    for (const [slug, key, name] of [['tour-danyang', 'seoul-suburb', 'Danyang'], ['tour-ganghwa', 'seoul-suburb', 'Ganghwa'], ['tour-nami-chuncheon', 'nami-chuncheon', 'Nami Island'],
       ['tour-dmz', 'dmz', 'DMZ'], ['tour-gyeongju', 'gyeongju-jeonju', 'Gyeongju'], ['tour-busan-day', 'busan-day', 'Busan']]) {
       expect(tours).toMatch(new RegExp(`'${slug}':\\s+'${key}'`));
       expect(price(`PRICE-${key.toUpperCase()}`)).toContain(name);

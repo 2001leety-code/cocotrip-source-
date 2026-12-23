@@ -13,14 +13,14 @@ import { accessNote, closedDayNote } from '../../api/_shared/closed-days.js';
 // Sales amounts use the same fixed conversion contract as checkout.
 const CHARTER_USD_FIX_RATE = (pricingSpec as { charter_usd_fix_rate?: number }).charter_usd_fix_rate || 1350;
 
-/** Tour ID → pricing_spec.daily_tour_prices key. null이면 spec에 없음 (fallback 사용). */
+/** Tour ID → pricing_spec.daily_tour_prices key (투어 하나만 쓰는 값은 single_tour_prices). null이면 spec에 없음 (fallback 사용). */
 const TOUR_TO_CHARTER_KEY: Record<string, string | null> = {
   'tour-seoul-city':     'seoul-city',
   'tour-seoul-night':    null,             // join-in 야간 투어는 그룹 차터와 다른 고정 1인 요금 SKU
   'tour-danyang':        'seoul-suburb',   // 단양은 서울 근교 인터시티 기준
   'tour-ganghwa':        'seoul-suburb',
   'tour-dmz':            'dmz',
-  'tour-nami-chuncheon': 'seoul-suburb',
+  'tour-nami-chuncheon': 'nami-chuncheon', // 2026-12-23 운영자: 이 투어만 10시간 ₩405,000
   'tour-gyeongju':       'gyeongju-jeonju',
   'tour-busan-day':      'busan-day',
 };
@@ -32,7 +32,7 @@ const TOUR_TO_PRODUCT_TYPE: Record<string, string | null> = {
   'tour-danyang': 'charter_seoul_suburb',
   'tour-ganghwa': 'charter_seoul_suburb',
   'tour-dmz': 'charter_dmz',
-  'tour-nami-chuncheon': 'charter_seoul_suburb',
+  'tour-nami-chuncheon': 'charter_nami_chuncheon',
   'tour-gyeongju': 'charter_gyeongju',
   'tour-busan-day': 'charter_busan',
 };
@@ -46,8 +46,8 @@ export function getTourPriceKRW(tourId: string, fallbackPriceFromUSD = 0, priceU
   }
   const key = TOUR_TO_CHARTER_KEY[tourId];
   if (key) {
-    const spec = (pricingSpec as { daily_tour_prices?: Record<string, { priceKRW?: number }> }).daily_tour_prices;
-    const krw = spec?.[key]?.priceKRW;
+    const spec = pricingSpec as unknown as Record<'daily_tour_prices' | 'single_tour_prices', Record<string, { priceKRW?: number } | undefined> | undefined>;
+    const krw = (spec.daily_tour_prices?.[key] || spec.single_tour_prices?.[key])?.priceKRW;
     if (typeof krw === 'number') return krw;
   }
   return fallbackPriceFromUSD * CHARTER_USD_FIX_RATE;
@@ -349,7 +349,6 @@ export const GLOBAL_INCLUDED: TourHighlight[] = [
   { icon: 'Car',    text: { ko: '전용 스타리아 차량', en: 'Private Staria van', ja: '専用スターリア車両', zh: '专属Staria面包车' } },
   { icon: 'User',   text: { ko: '영어 가능 기사', en: 'English-speaking driver', ja: '英語対応ドライバー', zh: '英语司机' } },
   { icon: 'Fuel',   text: { ko: '연료비·톨비·주차비', en: 'Fuel · Tolls · Parking', ja: '燃料・料金所・駐車場', zh: '燃油费·过路费·停车费' } },
-  { icon: 'Heart',  text: { ko: '톨비 포함 (현장 추가 비용 0)', en: 'Tolls included (no on-site extras)', ja: '通行料込み（現場追加費用なし）', zh: '含过路费（无现场额外费用）' } },
 ];
 
 export const GLOBAL_EXCLUDED: TourHighlight[] = [
@@ -383,7 +382,7 @@ const TOURS_RAW: Tour[] = [
       zh: '景福宫·北村·明洞·汉江 — 含过路费',
     },
     description: {
-      ko: '전용 스타리아 차량과 영어 기사님과 함께 서울의 핵심 명소를 알차게 둘러봅니다. 경복궁의 고즈넉한 아침, 북촌한옥마을의 골목길, 명동 쇼핑, 저녁 무렵의 한강 공원까지. 톨비·주차비 전부 포함 — 현장 추가 비용 제로.',
+      ko: '전용 스타리아 차량과 영어 기사님과 함께 서울의 핵심 명소를 알차게 둘러봅니다. 경복궁의 고즈넉한 아침, 북촌한옥마을의 골목길, 명동 쇼핑, 저녁 무렵의 한강 공원까지. 톨비·주차비 전부 포함.',
       en: "Explore Seoul's top landmarks in a private Staria van with an English-speaking driver. Gyeongbokgung's morning calm, Bukchon Hanok Village alleyways, Myeongdong shopping, and early evening by the Han River. Tolls and parking all included.",
       ja: 'スタリア専用車両と英語対応ドライバーでソウルの名所を巡ります。景福宮の静かな朝、北村韓屋村の路地、明洞ショッピング、夕方の漢江まで。通行料・駐車場がすべて込み。',
       zh: '乘坐专属Staria面包车，配备英语司机，游览首尔主要景点。景福宫清晨、北村韩屋村小巷、明洞购物、傍晚的汉江。过路费·停车费全含。',
@@ -809,7 +808,7 @@ const TOURS_RAW: Tour[] = [
       ja: '冬のソナタで有名になったロマンチックなナミ島と、タッカルビ・マッコクスで有名な春川を合わせて楽しむコース。船でナミ島に渡りメタセコイア並木を散歩、プチフランスでドラマのロケ地を巡り、本場の春川タッカルビでしめくくり。',
       zh: '将因韩剧《冬季恋歌》而闻名的浪漫南怡岛与以辣炒鸡出名的春川完美结合。乘船登上南怡岛，漫步水杉小路，再逛小法兰西的韩剧取景地，最后品尝正宗春川辣炒鸡。',
     },
-    priceFrom: 220,
+    priceFrom: 300, // fallback only: pricing_spec single_tour_prices.nami-chuncheon (₩405,000) overrides
     currency: 'USD',
     durationDays: 1,
     durationHours: 10,
@@ -824,10 +823,23 @@ const TOURS_RAW: Tour[] = [
     ],
     tags: ['Popular', 'AI-Curated'],
     highlights: [
-      { icon: 'Boat', text: { ko: '남이섬 배편 포함 입도', en: 'Nami Island ferry tickets included', ja: 'ナミ島フェリー乗船券込み', zh: '含南怡岛渡轮票' } },
+      { icon: 'Boat', text: { ko: '배를 타고 남이섬으로 (배표는 불포함, 1인 ₩19,000 현장 결제. 가격이 바뀌기 전에 배표 포함으로 예약하신 분은 그대로 포함)', en: 'Ferry to Nami Island (ticket not included: ₩19,000 per person, paid on site; still included if you booked before the price change)', ja: 'フェリーでナミ島へ（乗船券は含まれません。1人₩19,000、現地払い。料金変更前に込みでご予約済みの方はそのまま含まれます）', zh: '乘渡轮前往南怡岛（不含船票，每人₩19,000，现场支付；价格调整前已按含船票预订的，仍然包含）' } },
       { icon: 'Trees', text: { ko: '메타세쿼이아 길 산책', en: 'Metasequoia-lined path walk', ja: 'メタセコイア並木の散歩', zh: '水杉小路漫步' } },
       { icon: 'Utensils', text: { ko: '춘천 정통 닭갈비 맛집 (선택)', en: 'Authentic Chuncheon Dakgalbi (optional)', ja: '本場春川タッカルビ（任意）', zh: '正宗春川辣炒鸡（可选）' } },
       { icon: 'Shield', text: { ko: '서울↔춘천 왕복 · 톨비 포함', en: 'Seoul↔Chuncheon round trip · Tolls incl.', ja: 'ソウル↔春川往復 · 通行料込み', zh: '首尔↔春川往返 · 含过路费' } },
+    ],
+    // 2026-12-23 운영자: 두 금액의 원본 = pricing_spec single_tour_prices.nami-chuncheon (시험이 같은지 본다).
+    excluded: [
+      { icon: 'Boat', text: {
+        ko: '남이섬 왕복 배표: 1인 ₩19,000, 현장 결제 (가격이 바뀌기 전에 배표 포함으로 예약하신 분은 그대로 포함)',
+        en: 'Nami Island ferry (round trip): ₩19,000 per person, paid on site (still included if you booked before the price change)',
+        ja: 'ナミ島の往復フェリー：1人₩19,000、現地払い（料金変更前に込みでご予約済みの方はそのまま含まれます）',
+        zh: '南怡岛往返渡轮：每人₩19,000，现场支付（价格调整前已按含船票预订的，仍然包含）' } },
+      { icon: 'Clock', text: {
+        ko: '10시간 이후 추가 시간: 차량 1대당 1시간에 ₩33,000, 현장 결제',
+        en: 'Extra time after 10 hours: ₩33,000 per hour per vehicle, paid on site',
+        ja: '10時間を超えた延長：車両1台につき1時間₩33,000、現地払い',
+        zh: '超过10小时的加时：每辆车每小时₩33,000，现场支付' } },
     ],
   },
 
@@ -1104,7 +1116,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     { time: '09:30', name: { ko: '남이섬', en: 'Nami Island', ja: '南怡島', zh: '南怡岛' }, stay_min: 180,
     lat: 37.7917, lng: 127.5251,
       description: { ko: '겨울연가 촬영지로 유명한 반달형 섬. 메타세쿼이아 길과 자전거 추천.', en: 'Half-moon island famous from Winter Sonata. Metasequoia path, rental bikes.', ja: '「冬のソナタ」ロケ地で有名な半月島。メタセコイア並木、自転車。', zh: '《冬季恋歌》取景地半月岛。水杉小道、可租自行车。' },
-      entry_fee_krw: 16000, tip: { ko: '도선료 ₩16,000 (왕복). 짚와이어 ₩44,000 옵션.', en: 'Ferry ₩16,000 round-trip. Zipwire option ₩44,000.', ja: 'フェリー往復₩16,000。ジップワイヤ₩44,000。', zh: '渡轮往返₩16,000。可选高空索道₩44,000。' } },
+      entry_fee_krw: 19000, tip: { ko: '배표는 1인 ₩19,000(왕복)이고 현장에서 냅니다. 가격이 바뀌기 전에 배표 포함으로 예약하신 분은 그대로 포함입니다. 짚와이어 ₩44,000 옵션.', en: 'The ferry is ₩19,000 per person, round trip, paid on site. It is still included if you booked before the price change. Zipwire option ₩44,000.', ja: 'フェリーは1人往復₩19,000、現地払い（料金変更前に込みでご予約済みの方はそのまま含まれます）。ジップワイヤ₩44,000。', zh: '渡轮往返每人₩19,000，现场支付（价格调整前已按含船票预订的，仍然包含）。可选高空索道₩44,000。' } },
     { time: '13:00', name: { ko: '점심 — 가평 잣국수', en: 'Lunch — Gapyeong Pine Nut Noodles', ja: 'ランチ — 加平松の実麺', zh: '午餐 — 加平松子面' }, stay_min: 60,
     lat: 37.7767, lng: 127.4623,
       description: { ko: '가평 명물 잣 들어간 시원한 국수.', en: "Gapyeong's famous chilled noodles with pine nuts.", ja: '加平名物の冷たい松の実麺。', zh: '加平特色冷面，配松子。' },
