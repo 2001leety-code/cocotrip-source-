@@ -22,6 +22,9 @@ import { useAuth } from '@/hooks/useAuth';
 import { BLOCKED_DAY_NOTE, QR_DAY_COPY, useTripDayCheck } from '@/lib/dayBlocks';
 import { resolvePrepayErrorMessage } from '@/pages/PlannerPage/hooks/errorMessages';
 
+/** 손님이 실제로 본 송금 QR: 그때의 예약 내용과, 이 예약 번호로 QR 을 연 날짜 전부. */
+export interface QrSent { details: Record<string, unknown>; key: string; dates: string[] }
+
 interface Props {
   productType: string;
   passengers: number;
@@ -49,7 +52,9 @@ interface Props {
   /** r4: 같은 결제 흐름에서 QR 을 이미 보여 줬으면 그 예약 번호·표시 — 재마운트(Back → 다시 'Pay via QR')에도 재검사·새 번호 없이 신고 유지. */
   bookingRef?: string;
   qrShown?: boolean;
-  onQrShown?: (bookingRef: string) => void;
+  onQrShown?: (bookingRef: string, sent?: QrSent) => void;
+  /** 이 예약 번호로 마지막에 낸 송금 QR 의 내용 — 신고는 화면의 새 날짜가 아니라 이 내용으로 간다. */
+  qrSent?: QrSent;
 }
 
 const isAiPlannerFull = (productType: string) => productType.toLowerCase().replace(/-/g, '_') === 'ai_planner_full';
@@ -216,7 +221,7 @@ export function PayPalQrPanel({
   itineraryData, airport,
   onPaymentReported, onBack,
   customerEmail = '', customerPhone = '', plannerInput,
-  bookingRef: sessionBookingRef, qrShown = false, onQrShown,
+  bookingRef: sessionBookingRef, qrShown = false, onQrShown, qrSent,
 }: Props) {
   const { language, t } = useLanguage();
   const lang = (['ko', 'en', 'ja', 'zh'].includes(language) ? language : 'en') as 'ko' | 'en' | 'ja' | 'zh';
@@ -280,22 +285,36 @@ export function PayPalQrPanel({
     if (prepayState === 'ok' && qrShownRef.current && needsPrepay && !qrShown && onQrShown) onQrShown(bookingRef);
   }, [prepayState, needsPrepay, qrShown, onQrShown, bookingRef]);
 
-  // 운영 달력에서 막은 날에는 송금 QR 을 내지 않는다. 답을 받은 뒤에만 QR 을 열고, 한 번 연 같은 날짜는 다시 보지 않는다.
+  // 운영 달력에서 막은 날에는 송금 QR 을 내지 않는다. 답을 받은 뒤에만 QR 을 열고, 뒤로 갔다 다시 열면 다시 본다.
   //   QR 을 한 번이라도 본 손님은 이미 송금했을 수 있다 → 예약 번호와 신고 칸은 어떤 답이 와도 남긴다.
-  const { state: dayState, retry: recheckDay } = useTripDayCheck({ dateStart, bookingDate, dateEnd, durationDays }, needsPrepay || qrShown);
+  const { state: dayState, retry: recheckDay } = useTripDayCheck({ dateStart, bookingDate, dateEnd, durationDays }, needsPrepay);
   const dayOpen = dayState === 'open';
   const dated = !needsPrepay && !!(dateStart || bookingDate);
   const [seenQr, setSeenQr] = useState(!!sessionBookingRef);
-  useEffect(() => {
-    if (!dated || !dayOpen) return;
-    setSeenQr(true);
-    if (!qrShown && onQrShown) onQrShown(bookingRef);
-  }, [dated, dayOpen, qrShown, onQrShown, bookingRef]);
-
   // 결제 버튼의 USD를 그대로 사용 — 참고 KRW를 다시 환산하면 청구액과 달라진다.
   const usdAmount = priceUSD.toFixed(2);
   const prepayReady = !needsPrepay || qrShownRef.current;
   const paypalUrl = username && prepayReady && (dayOpen || seenQr) ? `https://paypal.me/${username}/${usdAmount}USD` : '';
+
+  // 송금 신고에 적을 내용. 날짜를 바꿔도 새 QR 이 나오기 전에는 손님이 본 QR 의 내용이 그대로 간다.
+  const details = {
+    productType, passengers, dateStart, dateEnd,
+    ...(bookingDate ? { bookingDate } : {}),
+    ...(typeof durationDays === 'number' ? { durationDays } : {}),
+    priceKRW, priceUSD: usdAmount, pickupLocation, dropoffLocation, vehicleType, memo,
+    itineraryData: itineraryData || null,
+    airport, paypalMeUrl: paypalUrl,
+  };
+  const detailsKey = JSON.stringify(details);
+  const sentRef = useRef<QrSent | undefined>(qrSent);
+  useEffect(() => {
+    if (!dated || !dayOpen || !paypalUrl || sentRef.current?.key === detailsKey) return;
+    const shown = JSON.parse(detailsKey) as typeof details;
+    const dates = [...new Set([...(sentRef.current?.dates || []), shown.dateStart || shown.bookingDate || ''])];
+    sentRef.current = { details: shown, key: detailsKey, dates };
+    setSeenQr(true);
+    if (onQrShown) onQrShown(bookingRef, sentRef.current);
+  }, [dated, dayOpen, paypalUrl, detailsKey, onQrShown, bookingRef]);
 
   // QR 코드 생성
   useEffect(() => {
@@ -340,18 +359,10 @@ export function PayPalQrPanel({
         headers,
         body: JSON.stringify({
           bookingRef,
-          productType, passengers, dateStart, dateEnd,
-          ...(bookingDate ? { bookingDate } : {}),
-          ...(typeof durationDays === 'number' ? { durationDays } : {}),
-          priceKRW,
-          priceUSD: usdAmount,
+          ...(sentRef.current ? { ...sentRef.current.details, qrDates: sentRef.current.dates } : details),
           customerEmail: email.trim(),
           customerPhone: phone.trim() || undefined,
-          pickupLocation, dropoffLocation, vehicleType, memo,
-          itineraryData: itineraryData || null,
-          airport,
           paymentMethod: 'paypal-me-qr',
-          paypalMeUrl: paypalUrl,
           language: lang,
           ...(needsPrepay && plannerInput ? { plannerInput } : {}),
         }),

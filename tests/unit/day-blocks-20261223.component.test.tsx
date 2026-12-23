@@ -243,10 +243,42 @@ describe('막은 날의 QR 송금', () => {
     await screen.findByTestId('qr-day-blocked');
     kept();
     again.unmount();
-    vi.mocked(fetch).mockClear();
-    render(show({ dateStart: '2027-01-21', bookingRef: ref, qrShown: true }));
-    expect(link()).not.toBeNull();
-    expect(fetch).not.toHaveBeenCalled();
+  });
+  it('뒤로 갔다 같은 날짜의 QR 을 다시 열면 달력을 다시 본다 — 그새 마감했으면 QR 을 내지 않는다', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => answer(['2027-01-21'])));
+    render(show({ dateStart: '2027-01-21', bookingRef: 'CT-20261223-123', qrShown: true }));
+    expect(link()).toBeNull();
+    await screen.findByTestId('qr-day-blocked');
+    expect(link()).toBeNull();
+    expect(screen.getByText('CT-20261223-123')).toBeInTheDocument();
+    expect(document.querySelector('input[type="email"]')).not.toBeNull();
+  });
+  it('신고는 화면에서 바꾼 날짜가 아니라 손님이 본 QR 의 날짜와 금액으로 간다', async () => {
+    const reports: Record<string, unknown>[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (!String(url).includes('manual-payment-request')) return answer(['2027-01-20']);
+      reports.push(JSON.parse(String(init?.body)));
+      return { ok: true, json: async () => ({ ok: true, data: {} }) };
+    }));
+    let sent: { dates: string[] } | undefined;
+    let ref = '';
+    const onQrShown = vi.fn((r: string, s: typeof sent) => { ref = r; sent = s; });
+    const guest = { customerEmail: 'guest@example.com', onQrShown };
+    const send = async (count: number) => { fireEvent.click(screen.getByRole('button', { name: /송금|신고|report|sent|paid/i })); await waitFor(() => expect(reports).toHaveLength(count)); return reports[count - 1]; };
+
+    // 21일 QR 을 본 뒤 막힌 20일로 바꾸고 신고
+    const first = render(show({ ...guest, dateStart: '2027-01-21' }));
+    await waitFor(() => expect(sent?.dates).toEqual(['2027-01-21']));
+    first.rerender(show({ ...guest, dateStart: '2027-01-20', priceKRW: 200000, priceUSD: 148 }));
+    await screen.findByTestId('qr-day-blocked');
+    expect(await send(1)).toMatchObject({ dateStart: '2027-01-21', priceKRW: 100000, priceUSD: '74.00', qrDates: ['2027-01-21'] });
+    first.unmount();
+
+    // 뒤로 갔다 22일(3일 일정)로 다시 연 경우: 새 QR 의 날짜로 가고, 처음 날짜도 함께 남는다
+    const kept = sent;
+    render(show({ ...guest, bookingDate: '2027-01-22', durationDays: 3, bookingRef: ref, qrSent: kept }));
+    await waitFor(() => expect(sent?.dates).toEqual(['2027-01-21', '2027-01-22']));
+    expect(await send(2)).toMatchObject({ bookingRef: ref, bookingDate: '2027-01-22', durationDays: 3, qrDates: ['2027-01-21', '2027-01-22'] });
   });
   it('날짜가 없는 상품은 달력을 읽지 않고 바로 낸다', () => {
     vi.stubGlobal('fetch', vi.fn());

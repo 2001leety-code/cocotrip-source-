@@ -34,6 +34,7 @@ interface PendingBooking {
   passengers: number;
   dateStart: string;
   dateEnd: string;
+  qrDates?: string[];
   priceKRW: number;
   priceUSD: string | null;
   customerEmail: string;
@@ -361,6 +362,7 @@ export default function AdminPayments() {
                 <div className="flex flex-wrap gap-2 sm:gap-3 mb-3 text-sm sm:text-[11px] text-white/55">
                   {b.passengers > 0 && (<span className="flex items-center gap-1"><Users className="w-3 h-3" /> {b.passengers}인</span>)}
                   {b.dateStart && (<span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> {b.dateStart}{b.dateEnd && b.dateEnd !== b.dateStart ? ` ~ ${b.dateEnd}` : ''}</span>)}
+                  {b.qrDates && b.qrDates.length > 1 && (<span className="text-amber-300">QR을 연 날짜가 여러 개: {b.qrDates.join(', ')} (손님께 확인)</span>)}
                   {b.customerPhone && (<span className="flex items-center gap-1"><Phone className="w-3 h-3" /> {b.customerPhone}</span>)}
                   {b.pickupLocation && (<span className="flex items-center gap-1 break-all"><Tag className="w-3 h-3 shrink-0" /> {b.pickupLocation}</span>)}
                   {b.language && b.language !== 'ko' && (<span className="px-1.5 py-0.5 rounded bg-[#7C5CFC]/15 text-[#B9A4FF] uppercase">{b.language}</span>)}

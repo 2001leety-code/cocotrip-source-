@@ -35,7 +35,7 @@ import { notify } from './_shared/notify.js';
 import { confirmBookingAsPaid } from './_shared/booking-confirm.js';
 import { cleanPickupText } from './_shared/booking-contact.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
-import { blockedTripStart } from './_shared/day-blocks.js';
+import { addDays, blockedTripStart, tripExtraDays } from './_shared/day-blocks.js';
 import { checkIpRateLimit, getClientIp } from './_shared/ip-rate-limit.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { isPrepayCheckedProduct, checkPlannerOrderInput, normalizePrepayInput, checkPrepayCoverage, loadPrepayFoodIndex, prepaySnapshotFields } from './_shared/prepay-coverage.js';
@@ -93,8 +93,6 @@ export default async function handler(req, res) {
       bookingRef,
       productType,
       passengers,
-      dateStart = '',
-      dateEnd = '',
       priceKRW,
       priceUSD,
       customerEmail,
@@ -109,6 +107,12 @@ export default async function handler(req, res) {
       paypalMeUrl,
       language = 'en',
     } = body;
+    // 신고 기록·확인·알림이 같은 날짜를 보게 한 번에 정한다. 예약일(bookingDate)이나 이용 일수로만 온 신고도 시작일과 끝날을 남긴다.
+    const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+    const dateStart = body.dateStart || (isDay(body.bookingDate) ? body.bookingDate : '');
+    const extraDays = isDay(dateStart) ? tripExtraDays({ dateStart, dateEnd: body.dateEnd, durationDays: body.durationDays }) : 0;
+    const dateEnd = extraDays > 0 ? addDays(dateStart, extraDays) : (body.dateEnd || '');
+    const qrDates = Array.isArray(body.qrDates) ? [...new Set(body.qrDates.filter(isDay))].slice(-10) : [];
 
     // 🔴 2026-10-26 B6-1 r2: AI 플래너(풀) QR(paypal.me) 경로도 결제 전 확인을 거친다.
     //   QR 패널은 송금 안내(QR·링크)를 보여 주기 **전에** checkOnly 로 이 검사를 통과해야 한다 — 실패면 안내 자체를
@@ -247,6 +251,9 @@ export default async function handler(req, res) {
       productType,
       passengers: Number(passengers) || 1,
       dateStart, dateEnd,
+      ...(isDay(body.bookingDate) ? { bookingDate: body.bookingDate } : {}),
+      ...(Number.isInteger(body.durationDays) ? { durationDays: body.durationDays } : {}),
+      ...(qrDates.length > 1 ? { qrDates } : {}),
       priceKRW: krw,
       priceUSD: priceUSD || null,
       customerEmail: String(customerEmail).trim().toLowerCase(),
@@ -334,6 +341,7 @@ export default async function handler(req, res) {
         `<b>금액:</b> ₩${krw.toLocaleString('ko-KR')} ($${priceUSD || (krw / USD_TO_KRW).toFixed(2)} USD)`,
         `<b>인원:</b> ${Number(passengers) || 1}명`,
         dateStart ? `<b>날짜:</b> ${dateStart}${dateEnd && dateEnd !== dateStart ? ` ~ ${dateEnd}` : ''}` : null,
+        qrDates.length > 1 ? `⚠️ <b>송금 QR 을 연 날짜가 여러 개입니다:</b> ${qrDates.join(', ')} — 어느 날로 예약할지 손님께 확인해 주세요` : null,
         `<b>이메일:</b> ${customerEmail}`,
         customerPhone ? `<b>연락처:</b> ${customerPhone}` : null,
         // 손님이 이미 송금했을 수 있어 신고는 받고, 막아 둔 날이라는 것을 알린다.
