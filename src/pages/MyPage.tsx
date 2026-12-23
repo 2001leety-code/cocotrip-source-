@@ -817,7 +817,8 @@ export default function MyPage() {
                 {wishlistItems.map(item => {
                   // 상세 링크: 저장된 href 우선(2026-07-05) → 없으면 투어 id→slug 매핑 폴백
                   // (기존 id-only 데이터 호환). id.replace('tour-','') 억지변환은 slug 와 달라 깨졌음.
-                  const href = item.href
+                  // 2026-12-23 내린 3일 투어는 저장된 옛 주소가 그대로여도 App.tsx 가 /charter 로 보낸다.
+                  const href = item.id === 'tour-multicity-3d' ? '/charter' : item.href
                     || (item.productType === 'tour'
                       ? (slugForTourId(item.id) ? `/tours/${slugForTourId(item.id)}` : '/tours')
                       : item.productType === 'charter' ? '/charter' : '/planner');

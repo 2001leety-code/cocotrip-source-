@@ -18,7 +18,7 @@ import { VEHICLE_INTERCITY, DISTANCE_MATRIX, CAPTAIN_PREMIUM_KRW } from '@/data/
 
 // 백엔드 charter-multiday-price.js VEHICLE_MULTIPLIER 와 일치 (결제 가능 차종만).
 // staria_9(9인승) = staria 와 동일가(1.0).
-const VEHICLE_MULT: Record<string, number> = { staria: 1.0, staria_9: 1.0, sprinter: 2.0 };
+export const VEHICLE_MULT: Record<string, number> = { staria: 1.0, staria_9: 1.0, sprinter: 2.0 };
 
 // 백엔드 charter-multiday-price.js MULTIDAY_DISCOUNT_* 와 byte-identical (운영자 정책 2026-06-02).
 const MULTIDAY_DISCOUNT_MIN_DAYS = 3;

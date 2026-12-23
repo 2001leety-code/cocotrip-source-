@@ -599,7 +599,7 @@ export async function generatePDF(
         html += `<div style="background:linear-gradient(135deg,rgba(124,92,252,0.12),rgba(234,83,126,0.08));border:1px solid ${C.accent};border-radius:8px;padding:12px;margin-bottom:12px;">
           <p style="font-size:9px;font-weight:700;color:#FBBC05;text-transform:uppercase;letter-spacing:1px;margin:0 0 6px;">★ ${uiDict?.pdfRecommended || 'Recommended'}</p>
           <p style="font-size:13px;font-weight:700;color:${C.accent};margin:0 0 4px;">${uiDict?.charterRecTitle || 'CocoTrip Private Charter'}</p>
-          <p style="font-size:10px;color:${C.sub};margin:0 0 6px;">${uiDict?.charterRecSub || 'Door-to-door · driver loads all luggage · English-speaking'}</p>
+          <p style="font-size:10px;color:${C.sub};margin:0 0 6px;">${uiDict?.charterRecSub || 'Door-to-door · driver helps with luggage · English-speaking'}</p>
           <p style="font-size:10px;color:${C.heading};background:#fff;border:1px solid ${C.border};border-radius:4px;padding:6px 8px;margin:0;">⚠ ${recReason}</p>
         </div>`;
       } else if (route) {
