@@ -6,9 +6,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
+import { loadSupportManual, MANUAL_HANDOFF } from '../../api/_shared/support-manual.js';
+import { getTourProductType } from '../../src/data/tours';
 import { isPerkEligibleBooking, syncCharterPlanPerks } from '../../api/_shared/charter-plan-perk.js';
 import {
-  CHARTER_PLAN_PERK_FROM_MS, CHARTER_PLAN_PERK_VALID_MS, charterPlanPerkBookingState, charterPlanPerkCopy, isCharterPlanPerkProduct,
+  CHARTER_PLAN_PERK_FROM_MS, CHARTER_PLAN_PERK_MAX_DAYS, CHARTER_PLAN_PERK_VALID_MS, charterPlanPerkBookingState, charterPlanPerkCopy, isCharterPlanPerkProduct,
 } from '../../api/_shared/charter-plan-perk-policy.js';
 
 const NOW = CHARTER_PLAN_PERK_FROM_MS + 10 * 24 * 3600 * 1000;
@@ -279,5 +281,19 @@ describe('손님 글', () => {
     }
     expect(charterPlanPerkCopy('fr')).toBe(charterPlanPerkCopy('en'));
     expect(charterPlanPerkCopy('constructor')).toBe(charterPlanPerkCopy('en'));
+  });
+  it('챗봇과 답장 초안의 PLAN-3 은 실제 대상·일수·시작일과 같다', () => {
+    const entry = loadSupportManual().find((item: { id: string }) => item.id === 'PLAN-3') as Record<string, string>;
+    const from = new Date(CHARTER_PLAN_PERK_FROM_MS + 9 * 3600 * 1000).toISOString().slice(0, 10);
+    for (const lang of ['en', 'ko', 'ja', 'zh']) {
+      expect(entry[lang]).toContain(String(CHARTER_PLAN_PERK_MAX_DAYS));
+      expect(entry[lang]).toContain(from);
+      expect(entry[lang]).toContain('PayPal');
+    }
+    expect(entry.en).toContain('charter or private day tour');
+    expect(isCharterPlanPerkProduct(getTourProductType('tour-seoul-city'))).toBe(true);
+    expect(entry.en).toContain('It does not come with an airport transfer on its own, the Seoul Night Tour or the Concert Private Van');
+    for (const code of ['airport_icn', getTourProductType('tour-seoul-night'), 'concert_van_return']) expect(isCharterPlanPerkProduct(code)).toBe(false);
+    expect(MANUAL_HANDOFF.join('\n')).not.toContain('trip planner is free');
   });
 });

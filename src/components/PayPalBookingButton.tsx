@@ -16,6 +16,7 @@ import { formatPrice } from '@/lib/exchange-rate';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { charterOptionsBody } from '@/lib/charterExtras';
 import { tourSlotBody, SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
+import { OVER_CAPACITY_CODE, overCapacityText } from '@/lib/passengerCap.js';
 import { fillPrice } from '@/lib/aiPlannerPrice';
 import { charterCheckoutExpectedUsd, charterUsdFromKrw } from '@/lib/charterUsd';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
@@ -1115,6 +1116,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         setError(sl[json.code as keyof typeof sl]);
         return;
       }
+      // 2026-12-23: the party is larger than the vehicle takes. No order was made.
+      if (!res.ok && json.code === OVER_CAPACITY_CODE) { setError(overCapacityText(lang)); return; }
       // 🔴 2026-12-14 옛 동의 판(주문은 안 만들어졌다). 이전엔 "다시 시도" 가 PayPal SDK 만 다시 받아 같은 옛 판을 또 보냈다(무한 거절).
       //   서버가 지금 판·글을 같이 주면 부른 쪽이 그 자리에서 새 글로 다시 동의받는다(새로 고침·다시 입력 없음).
       //   못 받으면 결제를 잠그고(다시 체크해도 같은 옛 판) "다시 시도" = 새로 고침.

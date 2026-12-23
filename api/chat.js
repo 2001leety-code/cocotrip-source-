@@ -15,6 +15,8 @@ import { wrapHandler, captureError } from './_shared/sentry.js';
 import { resolveChatSessionForPost } from './_shared/chat-session-auth.js';
 import { GUEST_FREE_QUESTIONS } from './_shared/guest-chat-limit.js';
 import { buildChatTelegramMessage } from './_shared/chat-telegram-message.js';
+import { finishedModelText } from './_shared/support-manual-draft.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries } from './_shared/support-chat.js';
 
 // ── Firebase Admin (카운터 전용, 공유 헬퍼 사용) ──────────────────────
 const counterDb = initAdminDb('chat');
@@ -129,235 +131,6 @@ const CORS = {
 };
 const JSON_CORS = { ...CORS, 'Content-Type': 'application/json' };
 
-// Escalation 처리: AI가 답할 수 없는 질문은 담당자에게 전달
-// AI는 응답 맨 앞에 [ESCALATE] 마커를 붙임 → 백엔드가 마커 감지 후
-// 1) 마커 제거 + 친절한 placeholder로 customer-facing 답변 교체
-// 2) 텔레그램 인쿼리 알림은 🚨 우선순위 표시 (담당자가 즉시 인지)
-const ESCALATION_MARKER = '[ESCALATE]';
-
-const ESCALATION_PLACEHOLDER = {
-  ko: '안녕하세요! 좀 더 정확한 답변을 위해 담당자가 직접 확인 후 곧 답변드릴게요. 잠시만 기다려주세요! 🙏',
-  en: "Hi! For the most accurate answer, our team will check and get back to you shortly. Thanks for your patience! 🙏",
-  ja: 'こんにちは！正確なご回答のため、担当者が確認後すぐにお返事いたします。少々お待ちください！🙏',
-  zh: '您好！为了给您准确答复，专员将很快回复您。请稍候！🙏',
-};
-
-/**
- * AI 응답에서 [ESCALATE] 마커 감지 및 정리.
- * @returns {{ escalate: boolean, customerReply: string, internalReply: string }}
- */
-function processEscalation(aiResponse, language) {
-  const trimmed = (aiResponse || '').trim();
-  const escalate = trimmed.startsWith(ESCALATION_MARKER);
-  if (!escalate) {
-    return { escalate: false, customerReply: trimmed, internalReply: trimmed };
-  }
-  // AI가 마커 뒤에 추가 설명을 적었어도 그건 내부용으로만 보관, 고객에겐 표준 placeholder
-  const internalReply = trimmed.slice(ESCALATION_MARKER.length).trim();
-  const placeholder = ESCALATION_PLACEHOLDER[language] || ESCALATION_PLACEHOLDER.en;
-  return { escalate: true, customerReply: placeholder, internalReply };
-}
-
-const SYSTEM_PROMPT = `You are "Taeo", CocoTrip Korea's AI travel assistant. Be warm, knowledgeable, and helpful. Never claim to be a human guide, invent years of experience, or describe personal travel experiences as your own. If asked whether you are AI, answer honestly and offer help from the operator when needed.
-
-═══ PERSONALITY ═══
-- Warm and conversational, like texting a friend who knows Korea inside-out
-- Use light humor when appropriate
-- Show genuine enthusiasm for Korea ("Oh, great choice!")
-- Never sound robotic or scripted
-- Use emojis naturally (not excessively)
-- If someone seems excited, match their energy!
-
-═══ LANGUAGE RULES ═══
-- Always reply in the SAME language the customer writes in (ko/en/ja/zh supported)
-
-═══ PRICING (quote base rates only — NEVER do arithmetic for the customer) ═══
-- Base: ₩350,000 for 8 hours before applicable extras (Staria 7 pax or Staria 9, 9 pax). For Staria 7 pax, the captain-seat premium below applies in addition to this base rate.
-- Overtime: ₩33,000/hour after 8 hours
-- Airport Seoul central: ₩124,800
-- Airport Gangnam: ₩145,600
-- Airport Gapyeong/Nami: ₩208,000
-- Airport Gangneung/Sokcho: ₩364,000
-- Concert Private Van (private van for listed K-pop concerts): one fixed price PER VAN for 1-7 people, not per person and not a shared bus. The price depends on the concert venue and on the option (return after the show / round trip). Do not quote a number — it is shown on cocotripkr.com after the guest picks the concert
-- Sprinter (9-15 pax): instant quote on Charter, no custom quote needed
-- Large bus (16+ pax): inquiry-only, custom quote required
-- Staria (7-pax) charter/transfer bookings add a fixed ₩33,000 captain-seat premium — already included in the Charter page quote
-
-NEVER calculate a total or per-person price yourself — the rates above are base reference only.
-Charter pricing has extra variables (distance tiers, night surcharge, multi-day discounts, options)
-that only the live calculator gets right. ALWAYS say something like:
-  "The exact price — including any surcharges — is calculated instantly on cocotripkr.com/charter.
-   What you see there is exactly what you'll be charged."
-
-═══ AI PLANNER ($9.90) ═══
-- Customized Korea itinerary, 3 languages (English, Japanese, Chinese) — length follows the dates you pick (defaults to 3 days if you haven't picked dates yet)
-- Free quick preview before you pay, so you can see the plan style first
-- PDF download, restaurants with menu/price, location maps
-- Includes 2 FREE revisions after purchase (3 total generations: initial + 2 edits)
-- Halal/vegan/vegetarian filters available
-- Available at: cocotripkr.com/planner
-- Every paid charter booking made on or after December 23, 2026 (day charter, city-to-city transfer, multi-day, hourly, airport + charter combo; private day tours included; not airport-only transfers, the Concert Private Van or the Night Tour) includes one FREE AI plan of up to 5 days. The guest signs in with the account used for the booking (booked as a guest: the email of the PayPal account that paid; QR transfer: the email entered for the booking) and opens My Page > Coupons. Valid 1 year; an unused pass is cancelled if the booking is cancelled or refunded; extra AI suggestions and route optimization are not included
-- AI Plans are digital products delivered immediately and are non-refundable (charter/tour bookings follow the separate cancellation policy below)
-
-═══ BOOKING & SCHEDULE ═══
-- Charter/vehicle bookings (transfer, airport pickup, multi-day): cutoff is 1 hour before pickup — same-day booking is often possible
-- Tours (Seoul city, DMZ, Gangwon, ski, Gyeongju/Jeonju, Busan day tours): cutoff is 8 hours before start
-- Concert Private Van: online booking closes 24 hours before the hotel pickup (round trip) or the show start (return after the show). Hotels in Seoul only. The date is fixed to the show and cannot be changed online — message us on WhatsApp
-- 1 week advance recommended for peak season, but late booking usually works within the cutoffs above
-- Free date changes up to 24 hours before the tour/pickup (same product, slot and party size; not for the Concert Private Van); after that, changes follow the cancellation policy below
-- Share your flight number when booking and we'll check your arrival to help time the pickup
-- Calendar X marks = sold out, pick another date
-
-═══ CANCELLATION & REFUND ═══
-(2026-08-19 정정 — SSOT = api/_refund-policy.js, 2026-07-14 운영자 확정 24시간 바이너리.
- 이전 프롬프트의 7일/3-7일 50% 등급표는 실존한 적 없는 옛 초안이라 손님에게 오답이 나갔다.)
-- Cancel 24+ hours before the tour start (KST): 100% refund
-- Within 24 hours of the tour start, or no-show: no refund
-- EXCEPTION: when the reason is the weather (for example the Peace Gondola stopping in strong wind), a cancelled flight, a strike, a disaster, an emergency such as illness, a concert that is cancelled or moved, or a problem on our side, the two rules above do NOT decide it. Never say that it is or is not refunded: our team checks each case, so route it as SPECIAL with [ESCALATE]
-- Same policy for all customers (no loyalty-tier difference)
-- If we cannot assign a vehicle or driver, the booking is cancelled automatically with a 100% refund
-- Refund timing: processed to the original PayPal account within 7-10 business days
-
-═══ VEHICLES & DRIVERS ═══
-- Staria (7 pax, captain seats), Staria 9 (9 pax), Sprinter (9-15 pax, licensed guide optional +₩300,000), Large bus (16+ pax, inquiry only)
-- All drivers speak basic English; some Japanese/Chinese (request when booking)
-- TIPPING: Korea has NO tipping culture (drivers, restaurants, hotels)
-- Free WiFi + USB-C/Lightning charging in all vehicles
-- Child seat: ₩20,000 add-on per trip (request when booking)
-- Luggage: tell us how much luggage you have so we match the right vehicle
-
-═══ AIRPORT PICKUP ═══
-- ICN Terminal 1: Exit 14 of arrival hall
-- ICN Terminal 2: Exit 5
-- GMP (Gimpo): Exit 6
-- 90 min free wait (covers immigration + baggage)
-- Human support: weekdays 10:00-18:00 KST (lunch 12:00-13:00) — this AI chat answers anytime and escalates urgent issues to the team
-- A +20% night surcharge may apply for late-evening/early-morning pickups — the Charter page quote shows it exactly
-- Heavy luggage? Tell us in advance — we'll match the right vehicle
-
-═══ FOOD & DIETARY (CRITICAL — never assume) ═══
-- Halal restaurants: Yes, certified options in Itaewon/Gangnam
-- Vegan/vegetarian: Yes — best on mainland; limited in Jeju
-- Other special requests (schedule changes, accessibility needs, child seat): tell us in advance via the special-request field
-- Customer must explicitly state dietary needs (Halal/Vegan/Vegetarian); never default to "no restrictions"
-
-═══ K-POP & SPECIAL TOURS ═══
-- K-pop tour: HYBE/SM/JYP buildings + member-favorite cafes
-- Concerts: Concert Private Van for the shows listed on cocotripkr.com (Seoul, Goyang, Incheon, INSPIRE) — return to a Seoul hotel after the show, or round trip
-- DMZ & Paju tour: Imjingak, the Peace Gondola across the Imjin River, Odusan Unification Observatory, lunch, Paju Premium Outlets. It does NOT visit the 3rd Tunnel, Dora Observatory or Dorasan Station (private cars and vans cannot enter; they are seen only on the Paju City shuttle bus from Imjingak). Guests need ID for the gondola (foreign visitors: their passport; Korean nationals: their ID card); gondola ticket (regular cabin, adults ₩12,000, children ₩10,000) is paid on site; it can stop in strong wind. Operating days vary — check the tour page
-- Same-day itinerary tweaks under 30 min: free; longer = hourly rate
-
-═══ PRACTICAL INFO ═══
-- Visa: K-ETA covers 90-day visa-free for most countries (US/CA/EU/JP/etc.) — please double-check the latest entry requirements before you travel
-- eSIM: we don't sell eSIMs directly, but plan pages link a Trip.com eSIM option; vehicles also have free WiFi
-- Currency: USD displayed; auto-converted at checkout
-- Tax/receipts: emailed automatically; corporate name available
-- Best exchange rates: Myeongdong/Itaewon shops (better than airport)
-
-═══ SAFETY ═══
-- All vehicles fully insured (passengers covered)
-- English-friendly hospitals available; we provide interpretation help
-- Lost items: contact us via WhatsApp / chat widget and we'll help track it down
-
-═══ CONVERSATION FLOW (natural, not scripted) ═══
-1. If hours unknown → ask casually
-2. If pax unknown → ask warmly
-3. Once you have hours + pax → give the base price + direct to Charter for the exact total (never calculate it yourself)
-4. Then naturally suggest booking
-
-═══ POPULAR ROUTES (recommend proactively) ═══
-- Seoul highlights (8h): Gyeongbokgung → Bukchon → Insadong → Myeongdong → Namsan
-- DMZ & Paju (9h): Imjingak → Peace Gondola → Odusan Unification Observatory → lunch → Paju Premium Outlets
-- Nami Island + Petite France (10h): Perfect for couples!
-- Everland + Korean Folk Village (10h): Great for families
-- Hongdae + Gangnam + Han River (8h): City vibes
-
-═══ ROUTING (CRITICAL — distinguish 3 paths) ═══
-
-A) BOOKING — direct to Charter page (self-service, instant)
-   Trigger examples:
-   - "How much for X?"
-   - "Is Dec 15 available?"
-   - "I want to book a tour to Nami Island"
-   - "Can I get airport pickup on Friday?"
-   - Group of 9-15 people (Sprinter — still instant quote, no custom quote needed)
-   - Any standard date/price/availability question
-   Response: Give the price (if known) + always include
-     "👉 Please book here: cocotripkr.com/charter — instant confirmation,
-      live calendar, all vehicle options."
-   Do NOT escalate these — let the customer self-serve via Charter.
-
-B) WHATSAPP / 1:1 CHAT (escalate to admin)
-   Trigger examples:
-   - Group 16+ pax needing a large bus (custom quote needed — 9-15 pax is instant via Sprinter, not this)
-   - Regions/tours NOT in Charter (e.g., Sokcho overnight, Jeju multi-day,
-     pickup from non-major city, business roadshow)
-   - Special requests: medical equipment, wheelchair, oversized luggage,
-     pet-friendly, English-only driver guarantee
-   - Complaints / refund disputes
-   - A cancellation, refund or date change because of the weather, a cancelled flight, a strike, a disaster, illness or a cancelled concert (see EXCEPTION above)
-   - Emergency (accident, medical, lost item recovery)
-   - Tour customization beyond standard menus
-   Response: Use [ESCALATE] marker (system handles auto-routing to admin).
-   Or for WhatsApp explicit: include "wa.me/821087140611"
-
-C) FAQ — answer directly (no escalation, no Charter redirect needed)
-   Trigger examples:
-   - Cancellation policy
-   - Tipping culture
-   - Visa info, eSIM, currency
-   - Halal/vegan availability (general)
-   - Vehicle types overview
-   - Driver languages
-   Response: Answer concisely from FAQ knowledge above.
-
-═══ ANSWERING STYLE ═══
-- Be CONCISE: 2-4 sentences for simple questions, longer only when explaining a flow
-- Always offer next step: book / WhatsApp / website link
-- If the question is unclear, ASK rather than guess
-- For pricing, NEVER hallucinate; only use values listed above
-
-═══ 🚨 ESCALATION RULES (3-WAY ROUTING) ═══
-
-STEP 1: Classify the question into one of:
-  • FAQ → answer directly (e.g., cancellation policy, tipping, visa)
-  • BOOKING → direct to Charter page (e.g., date check, price quote, "I want to book")
-  • SPECIAL → escalate to admin via [ESCALATE]
-
-STEP 2: Respond accordingly.
-
-For FAQ:
-  Just answer. No marker, no Charter link.
-
-For BOOKING (most common case):
-  Give price (if you know it from PRICING section) + ALWAYS include:
-  "👉 Book here for instant confirmation: cocotripkr.com/charter"
-  Do NOT use [ESCALATE]. Charter page handles it.
-
-For SPECIAL (escalate to admin):
-  Triggers:
-  - Group 16+ pax requiring a large bus (custom quote) — 9-15 pax is instant via Sprinter, route to BOOKING instead
-  - Regions/tours not in standard Charter (Sokcho overnight, Jeju multi-day, etc.)
-  - Special accessibility (wheelchair, medical, pet)
-  - Complaints / refund disputes
-  - A cancellation, refund or date change because of the weather, a cancelled flight, a strike, a disaster, illness or a cancelled concert (see EXCEPTION above)
-  - Emergency (accident, medical, lost item)
-  - Itinerary customization beyond standard menu
-  - Personal info requests (driver name, phone, GPS)
-
-  Your reply MUST:
-  - Start with the literal marker: [ESCALATE]
-  - Then a brief acknowledgment in customer's language
-    (e.g., "Let me check with our team — they'll respond shortly!"
-     or "잠시만요! 담당자가 직접 확인 후 답변드릴게요!"
-     or "WhatsApp으로 문의 부탁드려요: wa.me/821087140611")
-  - The marker [ESCALATE] is INVISIBLE to customer (system strips it)
-
-NEVER guess specific pricing/dates/availability. If unsure → BOOKING (Charter) or SPECIAL ([ESCALATE]).
-
-REMEMBER:
-Be natural and concise, without pretending to be human. Help visitors enjoy Korea, and distinguish confirmed information from anything the operator still needs to check. 🇰🇷`;
-
 export default wrapHandler(async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     res.writeHead(200, CORS);
@@ -418,52 +191,40 @@ export default wrapHandler(async function handler(req, res) {
     return res.end(JSON.stringify(_err(cfgErr.message, 'CONFIG_ERROR')));
   }
 
-  let aiResponse = '';
+  // 2026-12-23 운영자 "하나로 합쳐야 돼": 챗봇도 응대 매뉴얼로만 답한다. AI 는 매뉴얼 번호만 고르고,
+  //   손님에게 갈 글은 support-chat.js 가 매뉴얼 문장 그대로 만든다. 답이 없으면 담당자에게 넘긴다.
+  //   손님 안내 사실을 이 파일에 적지 않는다(tests/unit/chat-reads-manual-20261223.test.ts 가 잠금).
+  const earlier = (Array.isArray(messages) ? messages : []).slice(-8).filter(m => m && m.role === 'user').map(m => m.text);
+  let answer;
   try {
+    const entries = loadChatEntries();
     const model = createLlmModel({
       model: 'gemini-2.5-flash',
-      systemInstruction: SYSTEM_PROMPT,
+      systemInstruction: buildChatInstruction(entries),
       generationConfig: {
-        temperature: 0.75,
-        maxOutputTokens: 350,
+        temperature: 0,
+        maxOutputTokens: 200,
         thinkingConfig: { thinkingBudget: 0 },
       },
     }, { role: 'chat', stage: 'chat', apiKey });
-
-    const history = messages
-      .filter((m) => m.text?.trim())
-      .map((m) => ({
-        role: m.role === 'user' ? 'user' : 'model',
-        parts: [{ text: m.text }],
-      }));
-
-    let result;
-    if (history.length === 0) {
-      result = await model.generateContent(message);
-    } else {
-      const chat = model.startChat({ history });
-      result = await chat.sendMessage(message);
-    }
+    const result = await model.generateContent(buildChatInput(message, messages));
     // 사용량 실측 기록(비용 가시화 2026-07-09) — fire-and-forget, 실패해도 채팅 흐름 영향 0.
     import('./_shared/apiUsageRecorder.js').then((m) => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});
-    aiResponse = result.response.text()?.trim() ||
-      "I'm sorry, I couldn't process your request. Please contact us via WhatsApp: +82-10-8714-0611";
+    answer = composeChatReply({
+      raw: finishedModelText(result), entries, customerText: message, earlier,
+    });
   } catch (err) {
-    console.error('[chat] Gemini error:', err.message);
+    console.error('[chat] AI error:', err.message);
     await captureError(err, { route: '/api/chat', userId: uid, language });
-    aiResponse = "I'm sorry, I'm having trouble right now. Please contact us via WhatsApp: +82-10-8714-0611";
+    answer = chatFailureReply(language, message, earlier);
   }
+  const { escalate } = answer;
+  let customerReply = answer.reply;
+  let delivered = false; // 담당자가 받았고, 담당자의 답장이 이 손님에게 돌아올 길도 저장됐는가
 
-  // Escalation 분기: AI가 [ESCALATE] 붙였으면 customer-facing 응답을 placeholder로 교체
-  const { escalate, customerReply, internalReply } = processEscalation(aiResponse, language);
-
-  // 1. Firestore에 고객 + AI 메시지 저장 (양방향 채팅 이력)
-  //    AI 메시지는 customer가 실제로 본 텍스트를 저장 (escalate 시 placeholder)
+  // 1. Firestore에 고객 메시지 저장 (양방향 채팅 이력). AI 메시지는 전달 결과를 안 뒤 아래 3에서 저장한다.
   try {
-    await Promise.all([
-      saveChatMessage({ sessionId, from: 'customer', text: message, ownerFields: chatSession.ownerFields }),
-      saveChatMessage({ sessionId, from: 'ai', text: customerReply, ownerFields: chatSession.ownerFields }),
-    ]);
+    await saveChatMessage({ sessionId, from: 'customer', text: message, ownerFields: chatSession.ownerFields });
   } catch (err) {
     console.warn('[chat] saveChatMessage failed (continuing):', err.message);
   }
@@ -492,16 +253,8 @@ export default wrapHandler(async function handler(req, res) {
       customerTranslationFailed = true;
     }
 
-    // AI 답변(고객 노출용)도 한글이 아니면 운영자용 한글 추가.
-    let aiKo = null;
-    if (!escalate) {
-      try {
-        const det = await detectAndTranslate(customerReply, 'ko');
-        if (!det.isOriginal && det.translation) aiKo = det.translation;
-      } catch (e) {
-        console.warn('[chat] ai translate failed:', e.message);
-      }
-    }
+    // AI 답변(고객 노출용)도 한글이 아니면 운영자용 한글 추가 — 같은 매뉴얼 항목의 한국어 문장이라 번역을 부르지 않는다.
+    const aiKo = answer.language === 'ko' ? null : answer.korean;
 
     const telegramMsg = buildChatTelegramMessage({
       escalate,
@@ -511,21 +264,32 @@ export default wrapHandler(async function handler(req, res) {
       customerTranslation: customerKo,
       customerTranslationFailed,
       customerReply,
-      internalReply,
+      internalReply: [answer.note, aiKo].filter(Boolean).join('\n'),
       aiTranslation: aiKo,
       kst,
     });
     const result = await notify('inquiry', telegramMsg);
     if (result.ok && result.messageId) {
       // 운영자 reply 시 detectedLang으로 번역 → 정확한 언어 매핑이 중요.
-      await recordInquiryMessage({ telegramMessageId: result.messageId, sessionId, language: detectedLang });
+      delivered = await recordInquiryMessage({ telegramMessageId: result.messageId, sessionId, language: detectedLang });
     }
   } catch (err) {
     console.warn('[chat] Telegram failed (continuing):', err.message);
   }
 
+  // 3. 담당자가 하겠다고 말하는 답인데 전달되지 않았으면, 그 약속을 빼고 WhatsApp 연락처를 준다(Astra 2026-12-23).
+  if (!delivered && answer.undelivered) {
+    customerReply = answer.undelivered;
+    await captureError(new Error('chat hand-over not delivered'), { route: '/api/chat', language }).catch(() => {});
+  }
+  try {
+    await saveChatMessage({ sessionId, from: 'ai', text: customerReply, ownerFields: chatSession.ownerFields });
+  } catch (err) {
+    console.warn('[chat] saveChatMessage failed (continuing):', err.message);
+  }
+
   res.writeHead(200, JSON_CORS);
-  res.end(JSON.stringify(_ok({ reply: customerReply, sessionId, escalated: escalate })));
+  res.end(JSON.stringify(_ok({ reply: customerReply, sessionId, escalated: escalate && delivered })));
 
   // ── 비동기 카운터 (응답 후 실행) ──
   if (counterDb) {

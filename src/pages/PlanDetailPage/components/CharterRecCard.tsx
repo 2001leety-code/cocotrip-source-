@@ -48,7 +48,7 @@ export function CharterRecCard({ rec }: { rec: CharterRecommendation }) {
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-[16px] font-bold text-white">{ui.charterRecTitle || 'CocoTrip Private Charter'}</p>
-            <p className="text-[13px] text-white/70">{ui.charterRecSub || 'Door-to-door · driver loads all luggage · English-speaking'}</p>
+            <p className="text-[13px] text-white/70">{ui.charterRecSub || 'Door-to-door · driver helps with luggage · English-speaking'}</p>
           </div>
         </div>
         {/* from→to · est_min · ₩price — each part only when present, price only when positive. */}
