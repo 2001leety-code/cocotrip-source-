@@ -1,0 +1,69 @@
+/**
+ * 가격표(api/_pricing_spec.json)를 응대 매뉴얼 항목으로 바꾼다. 금액은 whatsapp-draft-facts.js 가 읽은 값 그대로다.
+ * 이름은 손님이 사이트에서 보는 투어·지역 이름이다. seoul-suburb 값을 쓰는 투어 = src/data/tours.ts 의 TOUR_TO_CHARTER_KEY.
+ * 이름이 없는 새 가격 칸은 항목이 되지 않는다 → AI 는 답하지 않고 사람에게 넘긴다.
+ */
+import { fillManualText } from './support-manual.js';
+
+const TOURS = {
+  'seoul-city': ['Seoul City Full-Day Tour', '서울 시티 종일 투어', 'ソウル1日ツアー', '首尔全天游'],
+  'seoul-suburb': ['Nami Island & Chuncheon Tour, Danyang Day Tour or Ganghwa Tour (each)', '남이섬·춘천 투어, 단양 투어, 강화 투어(각각)', '南怡島・春川ツアー、丹陽ツアー、江華ツアー（それぞれ）', '南怡岛春川游、丹阳游或江华游（每个行程）'],
+  dmz: ['DMZ & Paju Day Tour (the main sites have closing days, so please ask us before you choose a date)', 'DMZ·파주 투어(주요 장소가 쉬는 날이 있으니 날짜를 정하기 전에 물어봐 주세요)', 'DMZ・坡州1日ツアー（主な見学先に休みの日がありますので、日付を決める前にお問い合わせください）', 'DMZ坡州一日游（主要景点有关闭日，请在确定日期前咨询我们）'],
+  gangwon: ['Gangneung and Sokcho day trip', '강릉·속초 당일 투어', '江陵・束草1日ツアー', '江陵束草一日游'],
+  'ski-resort': ['Ski resort day trip (Yongpyong, Alpensia or High1)', '스키 리조트 당일 투어(용평, 알펜시아, 하이원)', 'スキーリゾート1日ツアー（龍平、アルペンシア、High1）', '滑雪场一日游（龙平、阿尔卑西亚或High1）'],
+  'gyeongju-jeonju': ['Gyeongju Day Tour', '경주 투어', '慶州ツアー', '庆州一日游'],
+  'busan-day': ['Busan City Day Tour (starts and ends in Busan, not Seoul)', '부산 시티 투어(서울이 아니라 부산에서 출발하고 끝남)', '釜山1日ツアー（ソウルではなく釜山発着）', '釜山一日游（从釜山出发并在釜山结束，不是首尔）'],
+};
+const AIRPORTS = {
+  ICN: ['Incheon Airport', '인천공항', '仁川空港', '仁川机场'],
+  GMP: ['Gimpo Airport', '김포공항', '金浦空港', '金浦机场'],
+  PUS: ['Gimhae Airport (Busan)', '김해공항(부산)', '金海空港（釜山）', '金海机场（釜山）'],
+  CJU: ['Jeju Airport', '제주공항', '済州空港', '济州机场'],
+};
+const SEOUL_CENTER = ['central Seoul (Myeongdong, Hongdae, Jongno, Yongsan)', '서울 도심(명동, 홍대, 종로, 용산)', 'ソウル中心部（明洞、弘大、鍾路、龍山）', '首尔市中心（明洞、弘大、钟路、龙山）'];
+const AREAS = {
+  'seoul-central': ['ICN', SEOUL_CENTER],
+  'seoul-gangnam': ['ICN', ['Gangnam, Jamsil or Songpa in Seoul', '서울 강남, 잠실, 송파', 'ソウルの江南、蚕室、松坡', '首尔江南、蚕室或松坡']],
+  'suwon-yongin': ['ICN', ['Suwon or Yongin', '수원, 용인', '水原、龍仁', '水原或龙仁']],
+  'gapyeong-nami': ['ICN', ['Gapyeong or Nami Island', '가평, 남이섬', '加平、南怡島', '加平或南怡岛']],
+  chuncheon: ['ICN', ['Chuncheon', '춘천', '春川', '春川']],
+  'pyeongchang-yongpyong': ['ICN', ['Pyeongchang, Yongpyong or Alpensia', '평창, 용평, 알펜시아', '平昌、龍平、アルペンシア', '平昌、龙平或阿尔卑西亚']],
+  'gangneung-sokcho': ['ICN', ['Gangneung', '강릉', '江陵', '江陵']],
+  busan: ['ICN', ['Busan', '부산', '釜山', '釜山']],
+  'busan-metro': ['PUS', ['the city of Busan', '부산 시내', '釜山市内', '釜山市内']],
+  'gimpo-seoul-central': ['GMP', SEOUL_CENTER],
+  'gimpo-seoul-gangnam': ['GMP', ['Gangnam in Seoul', '서울 강남', 'ソウルの江南', '首尔江南']],
+  'jeju-metro': ['CJU', ['the city of Jeju', '제주 시내', '済州市内', '济州市区']],
+};
+// 가격표의 값과 손님이 /charter 에서 보는 값이 다르다(화면은 거리 공식으로 센다. 속초도 같은 까닭으로 뺐다). 맞출 때까지 안내하지 않고 사람에게 넘긴다(MANUAL_HANDOFF).
+export const HELD_PRICES = ['gimpo-seoul-central', 'gimpo-seoul-gangnam', 'jeju-metro'];
+const NIGHT = '{num:extra_charges.night_surcharge_percent}';
+
+/** @param {Array<{key: string, kind: 'tour'|'airport', amountKRW: number, amountUSD: number}>} rows */
+export function priceEntries(rows, spec) {
+  return rows.flatMap(({ key, kind, amountKRW, amountUSD }) => {
+    if (HELD_PRICES.includes(key)) return [];
+    const id = `PRICE-${key.toUpperCase()}`;
+    const won = `₩${amountKRW.toLocaleString('en-US')}`;
+    const usd = `US$${amountUSD}`;
+    if (kind === 'tour') {
+      const name = TOURS[key];
+      return name ? [{ id,
+        en: `${name[0]}: ${won} (about ${usd}) per van. A larger vehicle, captain seats, extras or a pickup between 18:00 and 05:59 can raise the price.`,
+        ko: `${name[1]}: 차량 1대 ${won}(약 ${usd})입니다. 더 큰 차량, 캡틴시트, 추가 서비스를 고르시거나 18:00부터 05:59 사이에 타시면 요금이 올라갈 수 있습니다.`,
+        ja: `${name[2]}：車1台${won}（約${usd}）です。大きい車両、キャプテンシート、追加サービス、18:00から05:59までのご乗車では料金が上がることがあります。`,
+        zh: `${name[3]}：每辆车${won}（约${usd}）。更大的车型、航空座椅、附加服务或在18:00至05:59之间上车，价格可能会提高。` }] : [];
+    }
+    const [airport, area] = AREAS[key] || [];
+    if (!area) return [];
+    const from = AIRPORTS[airport];
+    const texts = {
+      en: `Airport transfer from ${from[0]} to ${area[0]}: starts at ${won} (about ${usd}) per van, one way. A pickup between 18:00 and 05:59 adds ${NIGHT}%. Captain seats, a larger vehicle or extras also change the price.`,
+      ko: `${from[1]}에서 ${area[1]}까지 공항 이동은 차량 1대 편도 ${won}(약 ${usd})부터입니다. 18:00부터 05:59 사이에 타시면 ${NIGHT}%가 더해지고, 캡틴시트, 더 큰 차량, 추가 서비스를 고르셔도 요금이 달라집니다.`,
+      ja: `${from[2]}から${area[2]}までの空港送迎は、車1台片道${won}（約${usd}）からです。18:00から05:59までのご乗車は${NIGHT}%加算され、キャプテンシート、大きい車両、追加サービスでも料金が変わります。`,
+      zh: `从${from[3]}到${area[3]}的机场接送，每辆车单程${won}（约${usd}）起。18:00至05:59之间上车加收${NIGHT}%，航空座椅、更大的车型或附加服务也会使价格变动。`,
+    };
+    const filled = Object.entries(texts).map(([lang, text]) => [lang, fillManualText(text, spec)]);
+    return filled.every(([, text]) => text) ? [{ id, ...Object.fromEntries(filled) }] : [];
+  });
+}

@@ -663,7 +663,9 @@ function InboxContent({
                   <p className="mt-2 break-words text-sm font-semibold [overflow-wrap:anywhere]">
                     {message.channel === "email"
                       ? message.subject || copy.noSubject
-                      : message.sender || copy.noSender}
+                      : /^[A-Z]{2}\./.test(message.sender)
+                        ? `${copy.usernameSender} (${message.sender})`
+                        : message.sender || copy.noSender}
                   </p>
                   {message.channel === "email" && (
                     <p className="mt-1 break-words text-xs leading-5 text-slate-300 [overflow-wrap:anywhere]">

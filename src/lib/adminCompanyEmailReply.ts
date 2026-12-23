@@ -398,11 +398,12 @@ export function whatsappReplyBlockedReason(language: Language, reason: string | 
 }
 
 // AI draft for WhatsApp (2026-12-08) and company email (2026-12-10). The server never saves or sends; warnings are shown, not enforced.
-// The last three come from the email endpoint only. koreanGloss (email) is a read-only meaning for staff and is never sent.
+// Since 2026-12-23 the text comes from the support manual (api/_shared/support-manual-draft.js), which sends MANUAL_* and DIETARY_ASSURANCE. ATTACHMENT_NOT_READ and
+// BODY_UNAVAILABLE come from the email endpoint only. PRICE_NOT_IN_FACTS, ABSOLUTE_SAFETY, TRUNCATED and GLOSS_MISSING are no longer sent. koreanGloss is a read-only meaning for staff and is never sent.
 export type WhatsAppDraftWarning = "PRICE_NOT_IN_FACTS" | "ABSOLUTE_SAFETY" | "DIETARY_ASSURANCE" | "TRUNCATED"
-  | "ATTACHMENT_NOT_READ" | "BODY_UNAVAILABLE" | "GLOSS_MISSING";
+  | "ATTACHMENT_NOT_READ" | "BODY_UNAVAILABLE" | "GLOSS_MISSING" | "MANUAL_REPLACED" | "MANUAL_HANDOFF" | "MANUAL_PARTIAL" | "MANUAL_REFUND";
 const DRAFT_WARNINGS: WhatsAppDraftWarning[] = ["PRICE_NOT_IN_FACTS", "ABSOLUTE_SAFETY", "DIETARY_ASSURANCE", "TRUNCATED",
-  "ATTACHMENT_NOT_READ", "BODY_UNAVAILABLE", "GLOSS_MISSING"];
+  "ATTACHMENT_NOT_READ", "BODY_UNAVAILABLE", "GLOSS_MISSING", "MANUAL_REPLACED", "MANUAL_HANDOFF", "MANUAL_PARTIAL", "MANUAL_REFUND"];
 
 export interface WhatsAppDraftSuggestion {
   text: string;
@@ -435,6 +436,10 @@ export const adminWhatsAppDraftCopy = {
     ATTACHMENT_NOT_READ: "첨부 파일은 읽지 않았습니다. Gmail 에서 직접 열어 확인하세요.",
     BODY_UNAVAILABLE: "메일 본문을 읽지 못해 앞부분 요약(약 200자)으로만 만들었습니다. 원문을 확인하세요.",
     GLOSS_MISSING: "AI 가 한국어 뜻을 쓰지 않았습니다.",
+    MANUAL_REPLACED: "AI가 매뉴얼에서 답을 고르지 못해 안내 문장만 넣었습니다. 원래 글을 읽고 직접 답해 주세요.",
+    MANUAL_HANDOFF: "매뉴얼에 없는 질문입니다. 안내 문장만 넣었으니 확인한 뒤 직접 답해 주세요.",
+    MANUAL_PARTIAL: "일부만 매뉴얼에 있습니다. 담당자가 확인한다고 쓴 부분은 따로 답해 주세요.",
+    MANUAL_REFUND: "환불, 취소, 날짜 변경 규칙이 들어 있습니다. 어느 예약인지, 이유가 날씨·항공편·파업·재해·공연 취소·긴급한 사정이나 저희 쪽 문제는 아닌지 확인한 뒤 보내세요.",
     gloss: "한국어 뜻 (참고용, 보내지 않음)",
   },
   en: {
@@ -450,6 +455,10 @@ export const adminWhatsAppDraftCopy = {
     ATTACHMENT_NOT_READ: "Attachments were not read. Open them in Gmail.",
     BODY_UNAVAILABLE: "The mail body could not be read, so the draft uses only the short preview (about 200 characters). Check the original.",
     GLOSS_MISSING: "The AI did not write the Korean meaning.",
+    MANUAL_REPLACED: "The AI could not pick an answer from the manual, so only a standard message was written. Read the original and answer yourself.",
+    MANUAL_HANDOFF: "The manual does not answer this question. Only a standard message was written; check and answer yourself.",
+    MANUAL_PARTIAL: "The manual answers only a part. Follow up on the part that says the team will check.",
+    MANUAL_REFUND: "Contains a refund, cancellation or date-change rule. Before sending, check which booking it is about and whether the reason is the weather, a flight, a strike, a disaster, a cancelled concert, an emergency or a problem on our side.",
     gloss: "Korean meaning (reference only, not sent)",
   },
   ja: {
@@ -465,6 +474,10 @@ export const adminWhatsAppDraftCopy = {
     ATTACHMENT_NOT_READ: "添付ファイルは読んでいません。Gmail で直接開いて確認してください。",
     BODY_UNAVAILABLE: "メール本文を読めなかったため、冒頭の要約（約200文字）だけで作成しました。原文を確認してください。",
     GLOSS_MISSING: "AIが韓国語の意味を書きませんでした。",
+    MANUAL_REPLACED: "AIがマニュアルから答えを選べなかったため、案内文だけを入れました。原文を読んで直接お答えください。",
+    MANUAL_HANDOFF: "マニュアルにない質問です。案内文だけを入れました。確認のうえ直接お答えください。",
+    MANUAL_PARTIAL: "マニュアルにあるのは一部だけです。担当者が確認すると書いた部分は別途お答えください。",
+    MANUAL_REFUND: "返金・キャンセル・日付変更の規定が入っています。どの予約か、理由が天候・航空便・ストライキ・災害・公演中止・緊急の事情・当社側の問題ではないかを確認してから送信してください。",
     gloss: "韓国語の意味（参考用・送信されません）",
   },
   zh: {
@@ -480,6 +493,10 @@ export const adminWhatsAppDraftCopy = {
     ATTACHMENT_NOT_READ: "未读取附件。请在 Gmail 中直接打开确认。",
     BODY_UNAVAILABLE: "无法读取邮件正文，草稿仅根据开头摘要（约200字）生成。请核对原文。",
     GLOSS_MISSING: "AI 未写出韩语释义。",
+    MANUAL_REPLACED: "AI未能从手册中选出答案，仅填入说明文字。请阅读原文后自行回复。",
+    MANUAL_HANDOFF: "手册中没有这个问题的答案。仅填入说明文字，请确认后自行回复。",
+    MANUAL_PARTIAL: "手册只能回答其中一部分。写明由工作人员确认的部分请另行回复。",
+    MANUAL_REFUND: "包含退款、取消或改期规则。发送前请确认是哪个预订，以及原因是否为天气、航班、罢工、灾害、演出取消、紧急情况或我们方面的问题。",
     gloss: "韩语释义（仅供参考，不会发送）",
   },
 } satisfies Record<Language, Record<"button" | "busy" | "hint" | "failed" | "warningsTitle" | "gloss" | WhatsAppDraftWarning, string>>;
