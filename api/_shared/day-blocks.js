@@ -65,9 +65,15 @@ export function addDays(dateISO, days) {
   return new Date(Date.parse(`${dateISO}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
-/** 여행 한 건의 [첫날, 마지막 날] (둘 다 inclusive). 날짜가 없는 상품(디지털)은 null. */
-export function tripRange({ dateStart, bookingDate, dateEnd, durationDays } = {}) {
-  const start = dateStart || bookingDate;
-  if (typeof start !== 'string' || !DATE_RE.test(start)) return null;
-  return [start, addDays(start, tripExtraDays({ dateStart: start, dateEnd, durationDays }))];
+/**
+ * 이 여행에 걸린 전체 마감 날이 있으면 그 여행의 첫날, 없으면 null. 날짜가 없는 상품(디지털)은 null.
+ * 주문에 적힌 날짜 칸을 모두 본다: dateStart~마지막 날(inclusive)과 bookingDate(투어 시간대 예약).
+ * @returns {Promise<string|null>}
+ */
+export async function blockedTripStart(db, { dateStart, bookingDate, dateEnd, durationDays } = {}) {
+  for (const start of new Set([dateStart, bookingDate])) {
+    if (typeof start !== 'string' || !DATE_RE.test(start)) continue;
+    if (await hasBlockedDay(db, start, addDays(start, tripExtraDays({ dateStart: start, dateEnd, durationDays })))) return start;
+  }
+  return null;
 }

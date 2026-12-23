@@ -35,6 +35,7 @@ import { notify } from './_shared/notify.js';
 import { confirmBookingAsPaid } from './_shared/booking-confirm.js';
 import { cleanPickupText } from './_shared/booking-contact.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
+import { blockedTripStart } from './_shared/day-blocks.js';
 import { checkIpRateLimit, getClientIp } from './_shared/ip-rate-limit.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { isPrepayCheckedProduct, checkPlannerOrderInput, normalizePrepayInput, checkPrepayCoverage, loadPrepayFoodIndex, prepaySnapshotFields } from './_shared/prepay-coverage.js';
@@ -335,6 +336,8 @@ export default async function handler(req, res) {
         dateStart ? `<b>날짜:</b> ${dateStart}${dateEnd && dateEnd !== dateStart ? ` ~ ${dateEnd}` : ''}` : null,
         `<b>이메일:</b> ${customerEmail}`,
         customerPhone ? `<b>연락처:</b> ${customerPhone}` : null,
+        // 손님이 이미 송금했을 수 있어 신고는 받고, 막아 둔 날이라는 것을 알린다.
+        await blockedTripStart(adminDb, { dateStart, dateEnd }) ? '⚠️ <b>운영 달력에서 막아 둔 날입니다</b> — 입금 확인을 누르기 전에 진행할지, 돌려드릴지 정해 주세요' : null,
         prepayCheck && !prepayCheck.ok
           ? (prepayCheck.code === 'DIETARY_COVERAGE_UNAVAILABLE'
             ? `⚠️ <b>AI 플래너 신고 시 식이 확인 실패:</b> ${prepayCheck.code}${prepayCheck.details ? ` (${prepayCheck.details})` : ''} — 입금 및 생성 요청의 식이 조건을 확인하세요`

@@ -239,6 +239,8 @@ export function pendingPaymentResponse({ orderID, flow, paymentStatus, inProgres
   };
 }
 
+/** How long an earlier capture request (25 s timeout, function limit well below) may still land at PayPal. */
+const CHARGE_SETTLED_MS = 10 * 60_000;
 /** Product rules that refuse a first charge (refuseCharge below), stored with the closed order as they are. */
 const CHARGE_REFUSALS = ['BOOKING_CLOSED', 'CONCERT_NOT_FOUND', 'CONCERT_CHANGED', 'CONCERT_DATA_UNAVAILABLE', 'DATE_UNAVAILABLE'];
 /** Why the charge was refused before anything was sent to PayPal, out of the reason stored with the closed order ('coupon-COUPON_REVOKED'). */
@@ -777,9 +779,9 @@ export async function fetchPaypalOrder({ baseUrl, accessToken, orderID, timeoutM
  * 2026-12-20 `sent` in the answer = a capture request of this order may have reached PayPal, now or before. Only then may a handler
  * record 'unknown': an order that was never sent stays closable however often PayPal does not answer. The note "about to charge"
  * may have been stored although its answer got lost — nothing was sent, so 'none' is written back here.
- * `refuseCharge()` (optional) names a reason not to charge any more (concert van: booking closed, show changed; any trip: the operator closed that day). May be async. Asked once, right before
- *   the order is marked as sent for the FIRST time. A charge that was started in time is finished like any other (same request id;
- *   PayPal keeps the guest's approval for 3 hours): refusing it later would leave order and coupon open for good.
+ * `refuseCharge()` (optional) names a reason not to charge any more (concert van: booking closed, show changed; any trip: the operator closed that day). May be async. Asked right before
+ *   every charge request. `retry: true` = a request was sent before and PayPal took nothing yet: the concert van finishes such a charge
+ *   like any other (PayPal keeps the guest's approval for 3 hours); a day the operator closed is not charged by a repeat either.
  */
 export async function reconcileCapture({ attempt, ...request }) {
   const lock = attempt.lock || {};
@@ -816,7 +818,13 @@ async function lookUpOrCharge({ attempt, orderID, baseUrl, accessToken, postCapt
         : { state: 'not_captured', reason: 'approved-never-charged', source: 'get' };
     }
   }
-  const refusal = refuseCharge && !mayHavePosted ? await refuseCharge() : null;
+  const refusal = refuseCharge ? await refuseCharge({ retry: mayHavePosted }) : null;
+  if (refusal && mayHavePosted) {
+    // PayPal still shows the order approved, so the earlier request took nothing so far. While it could still land the answer stays
+    //   "checking"; after that nothing can charge this order any more (this claim is exclusive), so it is closed. Never sent again.
+    const settled = Number(lock.capturePostedAtMs) > 0 && Date.now() - lock.capturePostedAtMs > CHARGE_SETTLED_MS;
+    return settled ? { state: 'not_captured', reason: refusal, source: 'get' } : { state: 'unknown', reason: `${refusal}-after-post`, noPost: true, source: 'get' };
+  }
   if (refusal) {
     // Never sent to PayPal, so the order can be closed — but PayPal is asked first (an older record may be lost).
     const lookup = lookupFirst ? null : await fetchPaypalOrder({ baseUrl, accessToken, orderID });

@@ -3,13 +3,16 @@
  * 운영 달력에서 막은 날 (2026-12-23) — 달력의 "일정 마감"이 메모일 뿐이라 막은 날도 투어와 차터가 팔렸다.
  * 잠그는 것: 차량이 비어 있는 마감 = 그 날 전체 마감. 투어 달력·차터 5단계·주문·장바구니가 같은 달력을 본다.
  */
+import { readFileSync } from 'node:fs';
 import React from 'react';
 import { cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import { hasBlockedDay, listBlockedDays, tripExtraDays, tripRange } from '../../api/_shared/day-blocks.js';
+import { addDays, blockedTripStart, hasBlockedDay, listBlockedDays, tripExtraDays } from '../../api/_shared/day-blocks.js';
 import { BLOCKED_BEFORE_CHARGE, BLOCKED_DAY_NOTE, dayClosedCopy, rangeHasBlockedDay, useBlockedDays } from '../../src/lib/dayBlocks';
 import { Step5DateOptions } from '../../src/components/charter/Step5DateOptions';
+import { PayPalQrPanel } from '../../src/components/PayPalQrPanel';
+import { LanguageProvider } from '../../src/hooks/useLanguage';
 import type { WizardState } from '../../src/components/charter/types';
 
 void React;
@@ -34,6 +37,7 @@ const fakeDb = () => ({
   }),
 });
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => fakeDb() }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('../../api/_shared/paypal.js', () => ({
   getPaypalAccessToken: async () => ({ accessToken: 'tok', baseUrl: 'https://paypal.invalid' }), resolveIsSandbox: () => true,
 }));
@@ -162,10 +166,17 @@ describe('여행 기간(마지막 날 포함)', () => {
     for (const [dateEnd, durationDays, extra] of [['2027-01-31', 2, 1], ['2027-02-01', 3, 2]] as const) {
       expect(tripExtraDays({ dateStart, dateEnd })).toBe(extra);
       expect(tripExtraDays({ dateStart, durationDays })).toBe(extra);
-      expect(tripRange({ dateStart, durationDays })).toEqual([dateStart, dateEnd]);
+      expect(addDays(dateStart, extra)).toBe(dateEnd);
     }
-    expect(tripRange({ dateStart: null, bookingDate: dateStart })).toEqual([dateStart, dateStart]);
-    expect(tripRange({ dateStart: null })).toBeNull();
+  });
+  it('주문에 적힌 날짜 칸을 모두 본다', async () => {
+    const at = (trip: Record<string, unknown>) => blockedTripStart(fakeDb() as never, trip);
+    expect(await at({ dateStart: '2027-01-20' })).toBe('2027-01-20');
+    expect(await at({ dateStart: '2027-01-18', durationDays: 3 })).toBe('2027-01-18');
+    expect(await at({ bookingDate: '2027-01-25' })).toBe('2027-01-25');
+    expect(await at({ dateStart: '2027-01-26', bookingDate: '2027-01-25' })).toBe('2027-01-25');
+    expect(await at({ dateStart: '2027-01-21', bookingDate: '2027-01-21' })).toBeNull();
+    expect(await at({ dateStart: null, bookingDate: '' })).toBeNull();
   });
 });
 
@@ -175,5 +186,26 @@ describe('결제 직전에 마감된 날', () => {
     expect(dayClosedCopy('ja')).toContain('お支払いは行われていません');
     expect(dayClosedCopy('zh')).toContain('尚未被扣款');
     expect(dayClosedCopy('fr')).toBe(BLOCKED_BEFORE_CHARGE.en);
+  });
+});
+
+describe('막은 날의 QR 송금', () => {
+  it('송금 QR 대신 다른 날을 고르라고 말하고, 여는 날에는 그대로 낸다', async () => {
+    vi.useRealTimers();
+    vi.stubEnv('VITE_PAYPAL_ME_USERNAME', 'demo');
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ days: ['2027-01-20'] }) })));
+    const panel = (dateStart: string) => render(<MemoryRouter><LanguageProvider><PayPalQrPanel productType="charter_seoul_city" passengers={2} dateStart={dateStart} dateEnd={dateStart} priceKRW={100000} priceUSD={74} /></LanguageProvider></MemoryRouter>);
+    panel('2027-01-20');
+    await waitFor(() => expect(screen.getByTestId('qr-day-blocked')).toBeInTheDocument());
+    cleanup();
+    panel('2027-01-21');
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId('qr-day-blocked')).toBeNull();
+  });
+  it('결제 서버가 거절한 날짜에는 QR 단추도 내지 않는다', () => {
+    const src = readFileSync('src/components/PayPalBookingButton.tsx', 'utf8');
+    expect(src).toContain("if (outcome.code === 'DATE_UNAVAILABLE') setRefusedDay(dayKey);");
+    expect(src).toContain("if (json.code === 'DATE_UNAVAILABLE') setRefusedDay(dayKey);");
+    expect(src).toMatch(/!shownPaidQuestion && refusedDay !== dayKey &&/);
   });
 });

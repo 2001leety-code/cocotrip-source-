@@ -19,7 +19,7 @@ import { initAdminDb } from './_shared/firebase-admin.js';
 import { featureEnabled } from './_shared/feature-flag.js';
 import { triggerBookingProcessor } from './_shared/booking-processor-trigger.js';
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
-import { hasBlockedDay, tripRange } from './_shared/day-blocks.js';
+import { blockedTripStart } from './_shared/day-blocks.js';
 import { notify } from './_shared/notify.js';
 import { buildCartChildBookings, cartLineUsdAmounts } from './_shared/cart-capture.js';
 import { confirmSlotLock, readSlotFields } from './_shared/slot-capacity.js';
@@ -265,8 +265,8 @@ export default async function handler(req, res) {
     // 주문을 만든 뒤 운영자가 막은 날이 하나라도 있으면 청구하지 않는다(단건 capturePaypalOrder 와 같은 규칙).
     const blockedTrip = async () => {
       for (const line of snapshot.lines) {
-        const trip = tripRange(line.booking || line);
-        if (trip && await hasBlockedDay(db, ...trip)) return trip;
+        const day = await blockedTripStart(db, line.booking || {});
+        if (day) return day;
       }
       return null;
     };
@@ -453,7 +453,7 @@ export default async function handler(req, res) {
     if (paidOnBlocked) {
       await throttledTelegramAlert({
         key: `day-blocked-after-capture-${orderID}`, channel: 'admin', severity: 'high',
-        message: `⚠️ <b>막아 둔 날에 결제된 예약 (장바구니)</b>\n<b>OrderID:</b> <code>${orderID}</code>\n<b>날짜:</b> ${paidOnBlocked[0]}\n→ 예약은 확정된 그대로입니다. 운영 달력을 보고 진행할지 정해 주세요.`,
+        message: `⚠️ <b>막아 둔 날에 결제된 예약 (장바구니)</b>\n<b>OrderID:</b> <code>${orderID}</code>\n<b>날짜:</b> ${paidOnBlocked}\n→ 예약은 확정된 그대로입니다. 운영 달력을 보고 진행할지 정해 주세요.`,
         context: { orderID, source: 'captureCartOrder' },
       }).catch((alertErr) => console.error('[captureCartOrder] blocked-day alert failed:', alertErr.message));
     }

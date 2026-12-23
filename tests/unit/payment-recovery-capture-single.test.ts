@@ -820,6 +820,40 @@ describe('capturePaypalOrder — the operator closed the day after the order was
     expect(db.rows.get(LOCK)).toMatchObject({ status: 'void_not_captured', reason: 'DATE_UNAVAILABLE' });
     expect(effects.processor).not.toHaveBeenCalled();
   });
+  it('an order that names only the booking date (time slots) is checked too, also when only the seat record has it', async () => {
+    block('2026-12-05');
+    for (const extra of [{ dateStart: null, bookingDate: '2026-12-05' }, { dateStart: null, slotBooking: { tourId: 't', tourSlotId: 's', bookingDate: '2026-12-05', slotCapacity: 7, passengers: 2 } }]) {
+      db.rows.delete(LOCK);
+      seed(db, extra);
+      lookup('APPROVED');
+      expect((await call(baseBody)).body).toMatchObject({ code: 'PAYMENT_NOT_CAPTURED', preCaptureCode: 'DATE_UNAVAILABLE' });
+    }
+    expect(provider.calls.map((x) => x.method)).toEqual(['GET', 'GET']);
+  });
+  it('a first try that took nothing is not charged by the repeat check: "checking" while it may still land, then closed', async () => {
+    provider.push({ method: 'POST', throwName: 'TimeoutError' });
+    expect((await call(baseBody)).status).toBe(202);
+    block('2026-12-01');
+    lookup('APPROVED');
+    const early = await call({ ...baseBody, reconcile: true });
+    expect(early.status).toBe(202);
+    expect(early.body).toMatchObject({ paymentStatus: 'CAPTURE_UNKNOWN' });
+    db.rows.set(LOCK, { ...db.rows.get(LOCK), capturePostedAtMs: Date.now() - 11 * 60_000 });
+    lookup('APPROVED');
+    const later = await call({ ...baseBody, reconcile: true });
+    expect(later.status).toBe(409);
+    expect(later.body).toMatchObject({ code: 'PAYMENT_NOT_CAPTURED', preCaptureCode: 'DATE_UNAVAILABLE' });
+    expect(provider.calls.map((x) => x.method)).toEqual(['POST', 'GET', 'GET']);
+    expect(db.rows.get(LOCK)).toMatchObject({ status: 'void_not_captured' });
+    expect(db.rows.has(`bookings/${ORDER}`)).toBe(false);
+  });
+  it('the same repeat check on an open day still finishes the charge', async () => {
+    provider.push({ method: 'POST', throwName: 'TimeoutError' });
+    expect((await call(baseBody)).status).toBe(202);
+    lookup('APPROVED');
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    expect((await call({ ...baseBody, reconcile: true })).status).toBe(200);
+  });
   it('a block for one car only, or on another day, changes nothing', async () => {
     db.rows.set('calendar_blocks/b1', { date: '2026-12-01', vehicle: 'staria' });
     db.rows.set('calendar_blocks/b2', { date: '2026-12-02' });

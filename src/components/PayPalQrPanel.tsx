@@ -19,6 +19,7 @@ import { Smartphone, Copy, Check, Loader2, AlertCircle, Mail, Phone, ExternalLin
 import QRCode from 'qrcode';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useAuth } from '@/hooks/useAuth';
+import { BLOCKED_DAY_NOTE, rangeHasBlockedDay, useBlockedDays } from '@/lib/dayBlocks';
 import { resolvePrepayErrorMessage } from '@/pages/PlannerPage/hooks/errorMessages';
 
 interface Props {
@@ -276,6 +277,9 @@ export function PayPalQrPanel({
     if (prepayState === 'ok' && qrShownRef.current && needsPrepay && !qrShown && onQrShown) onQrShown(bookingRef);
   }, [prepayState, needsPrepay, qrShown, onQrShown, bookingRef]);
 
+  // 운영 달력에서 막은 날에는 송금 QR 을 내지 않는다(이미 신고한 손님은 그대로 본다).
+  const dayBlocked = rangeHasBlockedDay(useBlockedDays(), dateStart, dateEnd);
+
   // 결제 버튼의 USD를 그대로 사용 — 참고 KRW를 다시 환산하면 청구액과 달라진다.
   const usdAmount = priceUSD.toFixed(2);
   const prepayReady = !needsPrepay || qrShownRef.current;
@@ -357,6 +361,18 @@ export function PayPalQrPanel({
       <div className="bg-white/[0.04] border border-amber-500/30 rounded-xl p-5 text-center customer-paypal-qr customer-paypal-qr-notconfigured">
         <AlertCircle className="w-6 h-6 mx-auto mb-2 text-amber-300" />
         <p className="text-sm text-white/80">{L.notConfigured}</p>
+      </div>
+    );
+  }
+
+  if (dayBlocked && !reported) {
+    return (
+      <div className="bg-white/[0.04] border border-amber-500/30 rounded-xl p-5 text-center customer-paypal-qr customer-paypal-qr-prepay" role="status" data-testid="qr-day-blocked">
+        <AlertCircle className="w-6 h-6 mx-auto mb-2 text-amber-300" />
+        <p className="text-sm text-white/80">{BLOCKED_DAY_NOTE[lang]}</p>
+        {onBack && (
+          <button type="button" onClick={onBack} className="mt-3 text-xs text-white/70 underline underline-offset-2">{L.back}</button>
+        )}
       </div>
     );
   }

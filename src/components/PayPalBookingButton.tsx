@@ -300,6 +300,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   //   yellow panel only while the capture request is actually running — not for a pointer restored after reload.
   const [capturing, setCapturing] = useState(false);
   const [reconciling, setReconciling] = useState(false);
+  // 서버가 그 날짜로는 안 된다고 답한 날짜 — 같은 날짜에는 QR 송금도 권하지 않는다.
+  const [refusedDay, setRefusedDay] = useState('');
+  const dayKey = `${dateStart}|${dateEnd}|${bookingDate || ''}`;
   // Unknown legacy scope or an observer failure is not permission for a second AI checkout.
   const [aiIssuanceHalted, setAiIssuanceHalted] = useState(false);
   const aiIssuanceHaltedRef = useRef(false);
@@ -399,6 +402,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     const refusal = outcome.kind === 'not_captured' && !fresh && !qrSession
       && (outcome.code === 'DATE_UNAVAILABLE' ? dayClosedCopy(lang) : resolvePrepayErrorMessage(outcome.code, p.prepayErrors as Record<string, string> | undefined));
     if (outcome.kind === 'not_captured') {
+      if (outcome.code === 'DATE_UNAVAILABLE') setRefusedDay(dayKey);
       clearRecovery(orderID); setShowPaypal(false); buttonsRendered.current = false;
       const own = (p.vanErrors as Record<string, string> | undefined)?.[outcome.code || ''];
       // Concert van: tied to the answers of this order, so choosing anything else clears it. An order made for other answers is named.
@@ -1074,6 +1078,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       //   돈은 아직 안 움직였다(주문 미생성) — 다른 시간/날짜로 다시 고르면 된다.
       if (!res.ok && (json.code === 'SLOT_FULL' || json.code === 'DATE_UNAVAILABLE')) {
         const sl = SLOT_REJECT_LABELS[lang] || SLOT_REJECT_LABELS.en;
+        if (json.code === 'DATE_UNAVAILABLE') setRefusedDay(dayKey);
         setError(json.code === 'SLOT_FULL' ? sl.SLOT_FULL : sl.DATE_UNAVAILABLE);
         return;
       }
@@ -1714,7 +1719,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           </div>
           {/* QR(paypal.me) 길은 추정가 동의를 검사·기록하지 않는다 → 추정가는 QR 을 내지 않는다(동의 없이·옛 글로 송금 방지). 막힌 손님은 결제 화면의 WhatsApp 길. */}
           {(concertVan || recheckOnly) && <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{concertVan ? String(p.vanContact || 'WhatsApp') : rc.contact}</a>}
-          {!consentStale && !concertVan && !recheckOnly && !shownPaidQuestion && productType !== 'charter_custom_estimate' && <button
+          {!consentStale && !concertVan && !recheckOnly && !shownPaidQuestion && refusedDay !== dayKey && productType !== 'charter_custom_estimate' && <button
             type="button"
             disabled={promoLoading}
             onClick={() => {
