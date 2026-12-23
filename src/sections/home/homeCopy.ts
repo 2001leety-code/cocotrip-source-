@@ -206,7 +206,7 @@ export const HOME_COPY: Record<HomeLang, HomeCopy> = {
       reviewsHeading: 'We do not print a score we cannot show you',
       reviewsBody: 'There is no aggregate rating on this page because we do not have a verified feed to read one from. If you have travelled with us, the honest place to say so is Google.',
       reviewsCta: 'Review us on Google',
-      trust: ['Licensed tour operator', 'English support, every day', 'Private guide and vehicle'],
+      trust: ['Licensed tour operator', 'English support, every day', 'Private driver and vehicle'],
       guideEyebrow: 'From the guide',
       guideHeading: 'Written before you need it',
       guideCta: 'All guides',
@@ -303,7 +303,7 @@ export const HOME_COPY: Record<HomeLang, HomeCopy> = {
       reviewsHeading: '보여줄 수 없는 점수는 적지 않습니다',
       reviewsBody: '이 페이지에 종합 평점이 없는 이유는 간단합니다. 검증된 후기 데이터를 아직 연결하지 않았기 때문입니다. 함께 여행하셨다면 구글에 솔직하게 남겨 주세요.',
       reviewsCta: '구글에 후기 남기기',
-      trust: ['관광사업 등록 업체', '영어 응대 상시', '프라이빗 가이드·차량'],
+      trust: ['관광사업 등록 업체', '영어 응대 상시', '전용 기사·차량'],
       guideEyebrow: '가이드',
       guideHeading: '필요해지기 전에 미리 써 둔 글',
       guideCta: '가이드 전체 보기',
@@ -400,7 +400,7 @@ export const HOME_COPY: Record<HomeLang, HomeCopy> = {
       reviewsHeading: 'お見せできない点数は書きません',
       reviewsBody: 'このページに総合評価がないのは、検証済みのレビューデータをまだ接続していないからです。ご一緒したことがあれば、正直なところをGoogleに残してください。',
       reviewsCta: 'Googleにレビューを書く',
-      trust: ['観光事業登録済み', '英語対応は毎日', 'プライベートガイド・車両'],
+      trust: ['観光事業登録済み', '英語対応は毎日', '専用ドライバー・車両'],
       guideEyebrow: 'ガイド',
       guideHeading: '必要になる前に書いておいた記事',
       guideCta: 'ガイド一覧',
@@ -497,7 +497,7 @@ export const HOME_COPY: Record<HomeLang, HomeCopy> = {
       reviewsHeading: '拿不出依据的分数，我们就不写',
       reviewsBody: '这个页面没有综合评分，是因为我们还没有接入可核验的评价数据源。如果你和我们同行过，最实在的地方是去 Google 留下真实评价。',
       reviewsCta: '去 Google 写评价',
-      trust: ['已注册旅行社', '英语支持全天候', '私人向导与车辆'],
+      trust: ['已注册旅行社', '英语支持全天候', '专属司机与车辆'],
       guideEyebrow: '指南',
       guideHeading: '在你需要之前就写好的内容',
       guideCta: '全部指南',
@@ -519,10 +519,10 @@ export function pickHomeCopy(language: string): HomeCopy {
  *  is dropped as unknown; photos are the committed KTO stills in
  *  public/city-thumbs/. */
 export const HOME_CITIES: { key: string; photo: string; label: Record<HomeLang, string> }[] = [
-  { key: 'seoul',    photo: '/city-thumbs/seoul.jpg',    label: { en: 'Seoul',    ko: '서울',   ja: 'ソウル',   zh: '首尔' } },
-  { key: 'busan',    photo: '/city-thumbs/busan.jpg',    label: { en: 'Busan',    ko: '부산',   ja: '釜山',     zh: '釜山' } },
-  { key: 'jeju',     photo: '/city-thumbs/jeju.jpg',     label: { en: 'Jeju',     ko: '제주',   ja: '済州',     zh: '济州' } },
-  { key: 'gyeongju', photo: '/city-thumbs/gyeongju.jpg', label: { en: 'Gyeongju', ko: '경주',   ja: '慶州',     zh: '庆州' } },
+  { key: 'seoul',    photo: '/city-thumbs/seoul-landmark.jpg',    label: { en: 'Seoul',    ko: '서울',   ja: 'ソウル',   zh: '首尔' } },
+  { key: 'busan',    photo: '/city-thumbs/busan-landmark.jpg',    label: { en: 'Busan',    ko: '부산',   ja: '釜山',     zh: '釜山' } },
+  { key: 'jeju',     photo: '/city-thumbs/jeju-landmark.jpg',     label: { en: 'Jeju',     ko: '제주',   ja: '済州',     zh: '济州' } },
+  { key: 'gyeongju', photo: '/city-thumbs/gyeongju-landmark.jpg', label: { en: 'Gyeongju', ko: '경주',   ja: '慶州',     zh: '庆州' } },
   { key: 'gangneung', photo: '/city-thumbs/gangneung.jpg', label: { en: 'Gangneung', ko: '강릉', ja: '江陵',   zh: '江陵' } },
 ];
 

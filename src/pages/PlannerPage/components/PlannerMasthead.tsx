@@ -135,7 +135,7 @@ export function PlannerEvidence({ copy, isMobile }: { copy: PlannerCopy; isMobil
             {/* Real Korean photography is the only decoration the system allows, and
                 it carries a hairline rather than a scrim — no text sits on it. */}
             <img
-              src="/hero-seoul-real.webp"
+              src="/share-seoul-palace.jpg"
               alt=""
               width={1200}
               height={320}

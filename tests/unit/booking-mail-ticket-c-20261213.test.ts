@@ -660,10 +660,10 @@ describe('R3-4. 지갑 주소 = href 속성 escape (실제 HTML)', () => {
 const MEET_LABEL: Record<Lang, string> = { en: 'Meeting point', ko: '집합 장소', ja: '集合場所', zh: '集合地点' };
 const MEET_PLACE: Record<Lang, string> = { en: 'Myeongdong Station Exit 3 Small Park', ko: '명동역 3번 출구 작은 공원', ja: '明洞駅3番出口の小さな公園', zh: '明洞站3号出口的小公园' };
 const NOTE_MEET: Record<Lang, string> = {
-  en: 'We meet at 6 PM at the small park beside Myeongdong Station Exit 3. Exit 3 faces Myeongdong Cathedral.',
-  ko: '오후 6시, 명동역 3번 출구 옆 작은 공원에서 만나 출발합니다. 3번 출구는 명동성당 방향입니다.',
-  ja: '18時に明洞駅3番出口横の小さな公園で合流して出発します。3番出口は明洞聖堂方面です。',
-  zh: '18:00在明洞站3号出口旁的小公园会合后出发。3号出口朝明洞圣堂方向。',
+  en: 'We meet at 6 PM at the small park beside Myeongdong Station Exit 3. Exit 3 is on the Namsan side, not the Myeongdong Cathedral side.',
+  ko: '오후 6시, 명동역 3번 출구 옆 작은 공원에서 만나 출발합니다. 3번 출구는 명동성당 쪽이 아니라 남산 쪽입니다.',
+  ja: '18時に明洞駅3番出口横の小さな公園で合流して出発します。3番出口は明洞聖堂側ではなく、南山側です。',
+  zh: '18:00在明洞站3号出口旁的小公园会合后出发。3号出口在南山一侧，不在明洞圣堂一侧。',
 };
 const NIGHT = { ...BASE, product: 'tour_seoul_night', pickupTime: '18:00' };
 // 나이트투어 "투어 전에 확인해 주세요" 두 줄(픽업 말 없음, 2026-12-14 총괄).

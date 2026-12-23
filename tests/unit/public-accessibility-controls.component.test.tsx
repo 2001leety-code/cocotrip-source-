@@ -215,7 +215,7 @@ describe('source-only contrast and regional name guards (not pixel measurements)
     const button = (source.match(/<button\b[\s\S]*?<\/button>/g) || []).find((element) => element.includes('className="tours-catalog-region-card"')) || '';
     expect(button).toContain('tours-catalog-region-card');
     expect(button).toContain('<strong>{regionLabel}</strong>');
-    expect(button).toContain('<small>{count} {tl.toursUnit}</small>');
+    expect(button).toContain('<small>{count} {tourUnit(count)}</small>');
     expect(button).not.toContain('aria-label=');
     expect(button).toContain('aria-pressed={isActive}');
     // The card now routes through selectRegion (select + move to results; keyboard

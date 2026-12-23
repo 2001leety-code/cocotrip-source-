@@ -169,7 +169,7 @@ function HomePage() {
   usePageMeta({
     title: t.pageMeta?.home?.title ||'CocoTrip — Premium Korea Travel',
     description: t.pageMeta?.home?.description ||'Private tours, charter vehicles, custom Korea itineraries built from real local routes, your city, dates & trip style. Airport pickup, concert private van, day tours across Seoul, Busan, Gyeongju & more.',
-    ogImage: '/hero-seoul-real.webp',
+    ogImage: '/share-seoul-palace.jpg',
   });
 
   // Korea Editorial Concierge (2026-08-10): one responsive home for every
