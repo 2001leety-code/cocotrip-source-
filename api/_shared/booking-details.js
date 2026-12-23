@@ -165,7 +165,7 @@ const COPIED_PART = /^(Tour|Charter|Name|Phone|Messenger|Pickup|Pickup address|D
 export function memoForDriverOffer(memo) {
   const parts = String(memo || '').split(' | ').map((part) => part.trim()).filter(Boolean);
   // 투어 이름은 우리 목록에 있는 것만 — 상품 코드가 같은 단양·강화·남이섬을 기사가 구별한다.
-  const kept = parts.filter((part) => OFFER_PARTS.some((re) => re.test(part)) || (part.startsWith('Tour: ') && TOUR_NAMES.has(part.slice(6))));
+  const kept = parts.filter((part) => OFFER_PARTS.some((re) => re.test(part.normalize('NFKC'))) || (part.startsWith('Tour: ') && TOUR_NAMES.has(part.slice(6))));
   const note = parts.some((part) => !kept.includes(part) && !COPIED_PART.test(part));
   return [...kept, ...(note ? ['손님 요청 글 있음 (수락하면 보입니다)'] : [])].join(' | ');
 }

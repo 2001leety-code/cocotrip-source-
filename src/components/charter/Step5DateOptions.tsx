@@ -144,6 +144,9 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
   const latestAirport = useRef(state.airport);
   const latestDate = useRef(state.startDate);
   useLayoutEffect(() => { latestAirport.current = state.airport; latestDate.current = state.startDate; }, [state.airport, state.startDate]);
+  // 조회를 기다리는 동안 이 단계를 떠났다 돌아오면 새 화면이 생긴다. 떠난 화면이 늦은 답으로 새로 고친 편명·짐·시각을 옛 값으로 되돌리지 않게.
+  const mounted = useRef(true);
+  useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const patchAirport = (p: Partial<NonNullable<WizardState['airport']>>) =>
     patch({ airport: { ...latestAirport.current, ...p } });
 
@@ -161,7 +164,12 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
   const changeDate = (date: string) => {
     const arrival = arrivalFor(airport.flightNumber, date);
     setFlightErr('');
-    patch({ startDate: date, ...(arrival !== airport.arrival ? { airport: { ...latestAirport.current, arrival } } : {}) });
+    patch({
+      startDate: date,
+      ...(arrival !== airport.arrival ? { airport: { ...latestAirport.current, arrival } } : {}),
+      // 공항 픽업이 아닌 동안에는 아래 폼이 도착 시각을 다루지 않는다 → 조회가 채운 시각은 여기서도 결과와 함께 비운다.
+      ...(airport.arrival && !arrival && state.flightArrivalTyped === false ? { flightArrivalTime: '', flightArrivalFor: '' } : {}),
+    });
   };
   const lookupFlight = async () => {
     const fn = (airport.flightNumber ?? '').normalize('NFKC').trim().toUpperCase().replace(/\s+/g, '');
@@ -176,7 +184,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
       const dateParam = state.startDate ? `&date=${encodeURIComponent(state.startDate)}` : '';
       const r = await fetch(`/api/flight-status?flightId=${encodeURIComponent(fn)}&lang=${apiLang}${dateParam}`);
       const j = await r.json().catch(() => null);
-      if (!sameFlight(latestAirport.current?.flightNumber, airport.flightNumber) || latestDate.current !== state.startDate) return;
+      if (!mounted.current || !sameFlight(latestAirport.current?.flightNumber, airport.flightNumber) || latestDate.current !== state.startDate) return;
       if (r.ok && j && j.ok && j.found && j.flight) {
         const f = j.flight;
         const arrival = {

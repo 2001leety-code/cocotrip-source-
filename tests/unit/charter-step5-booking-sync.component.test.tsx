@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React, { useState } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { Step5DateOptions } from '../../src/components/charter/Step5DateOptions';
@@ -394,6 +394,33 @@ describe('ICN arrival lookup → quote and confirmed pickup', () => {
     fireEvent.change(timeBox(), { target: { value: '09:15' } });
     fireEvent.change(dateBox(), { target: { value: '2099-06-16' } });
     expect(timeBox().value).toBe('09:15');
+  });
+
+  it.each([
+    ['flight', () => fireEvent.change(flightBox(), { target: { value: 'KE456' } }), { flightNumber: 'KE456' }],
+    ['date', () => fireEvent.change(dateBox(), { target: { value: '2099-06-16' } }), { flightNumber: 'KE123' }],
+  ] as Array<[string, () => void, object]>)('ignores a late response after leaving and reopening the step and changing the %s', async (_what, change, expected) => {
+    let finish!: (r: Response) => void;
+    vi.mocked(fetch).mockReturnValue(new Promise<Response>((resolve) => { finish = resolve; }));
+    render(<Harness start={{ ...initialState, airport: { flightNumber: 'KE123' }, flightArrivalTime: '09:15' }} />);
+    fireEvent.click(screen.getByRole('button', { name: /look up arrival/i }));
+    remount();
+    fireEvent.click(counter('large').plus);
+    change();
+    await act(async () => { finish(Response.json({ ok: true, found: true, flight: { terminal: 'T1', scheduledTime: '13:20' } })); await new Promise((r) => { setTimeout(r, 0); }); });
+    expect(airportOf()).toEqual({ ...expected, luggage: { small: 0, medium: 0, large: 1 } });
+    expect(timeBox().value).toBe('09:15');
+  });
+
+  it('a date change made under another service also clears the looked-up time', () => {
+    const start: WizardState = { ...initialState, service: 'day_tour', flightArrivalTime: '12:00', flightArrivalFor: 'KE123', flightArrivalTyped: false };
+    render(<Harness start={start} />);
+    fireEvent.change(dateBox(), { target: { value: '2099-06-16' } });
+    expect(arrivalState()).toBe('- / -');
+    cleanup();
+    render(<Harness start={{ ...start, flightArrivalTyped: true }} />);
+    fireEvent.change(dateBox(), { target: { value: '2099-06-16' } });
+    expect(arrivalState()).toBe('12:00 / KE123');
   });
 
   it('ignores a late response for the previous date', async () => {

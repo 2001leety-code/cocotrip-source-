@@ -29,7 +29,7 @@ import { INITIAL_WIZARD_STATE, type WizardState } from '../../src/components/cha
 import { RETURN, ROUND, vanBooking } from './helpers/concert-van-fixture';
 
 const { handleDispatchCommand } = await import('../../api/telegram-webhook-admin.js');
-const { handleAccept } = await import('../../api/telegram-webhook-driver.js');
+const { handleAccept, handleCallback } = await import('../../api/telegram-webhook-driver.js');
 
 const STATE: WizardState = {
   ...INITIAL_WIZARD_STATE,
@@ -92,8 +92,8 @@ describe('수락 전 메모', () => {
   });
 
   it('편명 칸에 적은 금액·전화번호는 편명으로 읽지 않고, 두 편은 어떤 기호로 나눠도 보인다', () => {
-    for (const typed of ['300000', '1248000', '010 1234', 'KRW 3000', 'USD300', 'usd 90', '300, 4000']) expect(memoForDriverOffer(`Flight: ${typed}`), typed).toBe('');
-    for (const typed of ['ZZ001', '7C 0101', 'KE5760, OZ521', 'KE5760、OZ521', 'KE085 / 7C101', 'KE085 OZ521', 'KAL085A']) expect(memoForDriverOffer(`Flight: ${typed}`), typed).toBe(`Flight: ${typed}`);
+    for (const typed of ['300000', '1248000', '010 1234', 'KRW 3000', 'USD300', 'usd 90', '300, 4000', '０１０ １２３４']) expect(memoForDriverOffer(`Flight: ${typed}`), typed).toBe('');
+    for (const typed of ['ZZ001', '7C 0101', 'KE5760, OZ521', 'KE5760、OZ521', 'KE085 / 7C101', 'KE085 OZ521', 'KAL085A', 'ＫＥ０８５']) expect(memoForDriverOffer(`Flight: ${typed}`), typed).toBe(`Flight: ${typed}`);
     expect(memoForDriverOffer('Flight arrives: 09:15 (entered before the flight number changed)')).toBe('Flight arrives: 09:15 (entered before the flight number changed)');
     expect(memoForDriverOffer('Flight arrives: 09:15 (call +82 1000000000)')).not.toMatch(PRIVATE);
   });
@@ -203,6 +203,22 @@ describe('수락한 기사의 글', () => {
     const quick = { tourDate: '2099-03-04', customerName: 'FIXTURE GUEST', customerPhone: '+82 1000000000', hotelAddress: 'Fixture Hotel', terminal: 'T1', flightNumber: 'ZZ001', memo: null };
     expect(acceptedBookingLines(quick)).toEqual(['날짜: 2099-03-04', '손님: FIXTURE GUEST', '연락처: +82 1000000000', '숙소: Fixture Hotel', '터미널: T1', '편명: ZZ001']);
     expect(acceptedBookingLines({ ...BOOKING, customerPhone: '+82 1000000000' }).join('\n').match(/1000000000/g)).toHaveLength(1);
+  });
+
+  it('수락한 기사가 다시 누르면 같은 정보를 다시 받고, 그 사이 취소됐으면 까닭만 받는다. 다른 기사는 아무 정보도 못 받는다', async () => {
+    const press = (booking: Record<string, unknown>, chatId = 42) => {
+      callBot.mockClear();
+      db = createFakeFirestore({ [`dispatch_messages/ORD1_${chatId}`]: { ...DISPATCH, status: 'accepted' }, 'bookings/ORD1': { ...BOOKING, dispatchStatus: 'accepted', dispatchedDriverId: 42, ...booking } });
+      return handleCallback('tok', { chatId, callbackId: 'cb', callbackData: 'accept:ORD1' });
+    };
+    await press({});
+    expect(sentTexts('editMessageText')[0]).toContain('Phone: +82 1000000000');
+    expect(sentTexts('answerCallbackQuery')).toEqual(['이미 수락됨']);
+    await press({ status: 'CANCELED' });
+    expect(sentTexts('editMessageText')).toEqual([]);
+    expect(sentTexts('answerCallbackQuery')).toEqual(['취소되었거나 환불된 예약입니다']);
+    await press({}, 99);
+    expect(JSON.stringify(callBot.mock.calls)).not.toMatch(PRIVATE);
   });
 
   it('요청 글을 못 바꾸면 새 글로 보낸다', async () => {

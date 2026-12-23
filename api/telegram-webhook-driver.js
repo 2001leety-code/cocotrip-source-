@@ -191,7 +191,7 @@ async function routeCommand(botToken, p) {
  * 인라인 키보드 콜백 처리.
  * callback_data 형식: "accept:CT-20260502-123" 또는 "reject:CT-20260502-123"
  */
-async function handleCallback(botToken, p) {
+export async function handleCallback(botToken, p) {
   const [action, orderID] = (p.callbackData || '').split(':');
   if (!action || !orderID) {
     await callBot(botToken, 'answerCallbackQuery', {
@@ -226,11 +226,9 @@ async function handleCallback(botToken, p) {
 
   // 이미 응답한 메시지면 재처리 방지 (Telegram이 같은 콜백을 재전송하는 케이스)
   if (dispatch.status !== 'sent') {
-    if (dispatch.status === 'accepted' && action === 'accept') await resendAcceptedText(botToken, p, db, dispatch, orderID);
-    await callBot(botToken, 'answerCallbackQuery', {
-      callback_query_id: p.callbackId,
-      text: dispatch.status === 'accepted' ? '이미 수락됨' : dispatch.status === 'rejected' ? '이미 거절됨' : DISPATCH_REFUSAL_TEXT.EXPIRED,
-    });
+    const stopped = dispatch.status === 'accepted' && action === 'accept' ? await resendAcceptedText(botToken, p, db, dispatch, orderID) : '';
+    const said = { accepted: '이미 수락됨', rejected: '이미 거절됨' }[dispatch.status] || DISPATCH_REFUSAL_TEXT.EXPIRED;
+    await toast(botToken, p, stopped ? DISPATCH_REFUSAL_TEXT[stopped] : said);
     return;
   }
 
@@ -366,12 +364,15 @@ async function sendAcceptedText(botToken, p, dispatch, orderID, details, van) {
   }
 }
 
-/** 이미 수락한 기사가 다시 눌렀다 = 수락 글을 못 받아 단추가 남아 있다. 아직 이 기사의 운행이면 다시 보낸다. */
+/** 이미 수락한 기사가 다시 눌렀다 = 수락 글을 못 받아 단추가 남아 있다. 아직 이 기사의 운행이면 다시 보낸다. 그 사이 취소됐으면 까닭을 돌려준다. */
 async function resendAcceptedText(botToken, p, db, dispatch, orderID) {
   const snap = await db.collection('bookings').doc(orderID).get();
   const booking = snap.exists ? snap.data() : null;
-  if (!booking || booking.dispatchStatus !== 'accepted' || Number(booking.dispatchedDriverId) !== Number(p.chatId) || dispatchRefusal(null, booking)) return;
+  if (!booking || booking.dispatchStatus !== 'accepted' || Number(booking.dispatchedDriverId) !== Number(p.chatId)) return '';
+  const stopped = dispatchRefusal(null, booking);
+  if (stopped) return stopped;
   await sendAcceptedText(botToken, p, dispatch, orderID, acceptedBookingLines(booking), concertVanDriverLines(booking));
+  return '';
 }
 
 /** 수락할 수 없는 배차: 까닭을 알리고, 닫힌 요청이면 글에서 예약 정보와 단추를 지운다. 운영자에게도 알린다(만료는 재배차가 필요하다). */
