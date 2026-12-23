@@ -71,7 +71,8 @@ beforeEach(() => {
 
 afterEach(() => { vi.useRealTimers(); });
 
-const expectedDoc = (code: VanCode) => ({ ...vanBooking(code), paxCount: 4, amountUSD: '74.00', amountKRW: 100_000 });
+// refundStartTime: free cancellation counts from the show start (return) or the hotel pickup (round trip) — first answer and retry alike.
+const expectedDoc = (code: VanCode) => ({ ...vanBooking(code), paxCount: 4, amountUSD: '74.00', amountKRW: 100_000, refundStartTime: code === RETURN ? '18:00' : '14:30' });
 
 describe.each([RETURN, ROUND] as const)('%s', (code) => {
   it('booking document = snapshot, not the capture request', async () => {
@@ -86,7 +87,6 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     expect(doc).toMatchObject(expectedDoc(code));
     expect(JSON.stringify(doc)).not.toMatch(/Wrong|wrong|999 999|XX999|03:00|2030/);
     expect(doc.pickupTime).toBe(code === RETURN ? '' : '14:30');
-    expect(doc.refundStartTime, 'free cancellation counts from the show start (return) or the hotel pickup (round trip)').toBe(code === RETURN ? '18:00' : '14:30');
     const { payload } = effects.processor.mock.calls[0][0];
     expect(payload).toMatchObject({ product: code, tourDate: '2027-01-02', paxCount: 4, memo: '', airport: null, itineraryData: null, customerPhone: PHONE });
     expect([payload.pickupLocation, payload.dropoffLocation]).toContain(HOTEL);

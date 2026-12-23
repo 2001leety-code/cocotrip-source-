@@ -414,6 +414,7 @@ describe('🔴 refundStartTime — 결제 확정 때 예약 문서에 남는 시
 
   it.each<[string, Dict, Dict, string]>([
     ['차터 마법사 픽업 시각', { itineraryData: { wizard: { pickupTime: '18:00' } } }, { productType: 'charter_transfer' }, '18:00'],
+    ['플랜 카드 시각', { memo: 'Inline booking from plan p1 — Airport | Time: 18:00' }, { productType: 'airport_seoul_central' }, '18:00'],
     ['나이트투어 집합 시각', { memo: tourMemo('') }, { productType: 'tour_seoul_night' }, '18:00'],
     ['시각을 묻지 않는 투어 — 요청의 tourTime 은 버린다', { memo: tourMemo(''), tourTime: '23:59' }, {}, '09:00'],
   ])('%s', async (_name, body, snapshot, expected) => {

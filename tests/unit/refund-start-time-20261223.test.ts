@@ -39,7 +39,7 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({
   }),
 }));
 
-const { refundStartTime, MEETING_POINT_START } = await import('../../api/_shared/refund-start-time.js');
+const { refundStartTime, PAGE_START } = await import('../../api/_shared/refund-start-time.js');
 const { DEFAULT_DEPARTURE_TIME } = await import('../../api/_shared/booking-cutoff.js');
 const { default: cancelHandler } = await import('../../api/cancelBooking.js');
 const { default: manageHandler } = await import('../../api/booking-manage.js');
@@ -60,6 +60,8 @@ describe('refundStartTime — 시작 시각을 정하는 순서', () => {
     ['플랜 카드', { memo: 'Inline booking from plan p1 — Airport | Time: 18:00' }, '18:00'],
     ['나이트투어 = 집합 6시', { productType: 'tour_seoul_night', memo: noSlotMemo, pickupTime: '' }, '18:00'],
     ['나이트투어 — 하이픈 코드도', { productType: 'tour-seoul-night' }, '18:00'],
+    ['DMZ = 페이지 첫 정류지 8시 30분', { productType: 'charter_dmz', memo: noSlotMemo, pickupTime: '' }, '08:30'],
+    ['DMZ 라도 손님이 고른 시각이 먼저', { productType: 'charter_dmz', pickupTime: '10:00' }, '10:00'],
     ['시각을 묻지 않는 투어 = 표준 출발', { productType: 'charter_seoul_city', memo: noSlotMemo, pickupTime: '' }, '09:00'],
     ['꼴이 틀린 값은 건너뛴다', { refundStartTime: '25:00', tourTime: '9 am', memo: slotMemo('18:00') }, '18:00'],
     ['한 자리 시각', { tourTime: '9:05' }, '09:05'],
@@ -68,9 +70,16 @@ describe('refundStartTime — 시작 시각을 정하는 순서', () => {
     expect(refundStartTime(booking)).toBe(expected);
   });
 
-  it('집합 시각 = 사이트 나이트투어 첫 정류지 · 표준 출발 = 예약 창이 쓰는 값', () => {
-    const tours = readFileSync('src/data/tours.ts', 'utf8');
-    expect(/'tour-seoul-night': \[\s*\{\s*time: '(\d\d:\d\d)'/.exec(tours)![1]).toBe(MEETING_POINT_START);
+  it('페이지 첫 정류지와 같다 · 표준 출발보다 이른 투어가 빠지지 않는다 · 표준 출발 = 예약 창이 쓰는 값', async () => {
+    const { TOURS, getTourProductType } = await import('../../src/data/tours');
+    for (const tour of TOURS) {
+      const code = getTourProductType(tour.id);
+      const first = tour.stops?.[0]?.time || '';
+      if (!code || !/^\d\d:\d\d$/.test(first)) continue;
+      const fixed = (PAGE_START as Record<string, string>)[code];
+      if (fixed) expect(fixed, tour.id).toBe(first);
+      else expect(first >= DEFAULT_DEPARTURE_TIME, `${tour.id} 첫 정류지 ${first}`).toBe(true);
+    }
     const dialog = readFileSync('src/components/tours/TourBookingDialog.tsx', 'utf8');
     expect(/TOUR_DEFAULT_PICKUP_TIME = '(\d\d:\d\d)'/.exec(dialog)![1]).toBe(DEFAULT_DEPARTURE_TIME);
     expect(/pickupTime="(\d\d:\d\d)"/.exec(dialog)![1]).toBe(DEFAULT_DEPARTURE_TIME);
@@ -129,7 +138,7 @@ describe('저녁 6시 시작 — 취소·변경·내 예약이 모두 시작 24�
   const cases: Array<[string, any]> = [
     ['새 예약', { refundStartTime: '18:00' }],
     ['옛 예약 — 처리기가 남긴 픽업 시각', { pickupTime: '18:00' }],
-    ['옛 예약 — 차터 마법사', { itineraryData: { wizard: { pickupTime: '18:00' } } }],
+    ['옛 예약 — 수동 결제 차터(마법사 입력이 문서에 남음)', { itineraryData: { wizard: { pickupTime: '18:00' } } }],
     ['옛 예약 — 투어 슬롯 메모', { productType: 'charter_seoul_city', memo: slotMemo('18:00') }],
     ['옛 예약 — 나이트투어', { productType: 'tour_seoul_night', pickupTime: '' }],
   ];
@@ -146,6 +155,21 @@ describe('저녁 6시 시작 — 취소·변경·내 예약이 모두 시작 24�
     const doc = base({ productType: 'charter_seoul_city', memo: noSlotMemo, pickupTime: '' });
     expect(await askAll(doc, kst('2027-01-14T09:00:00'))).toEqual(YES);
     expect(await askAll(doc, kst('2027-01-14T09:01:00'))).toEqual(NO);
+  });
+
+  it('날짜 변경: 새 날짜도 저녁 6시부터 센다 — 새 시작 24시간 정각은 되고 1분 지나면 안 된다', async () => {
+    const move = async (now: Date) => {
+      vi.setSystemTime(now);
+      db = createFakeFirestore({ [PATH]: base({ refundStartTime: '18:00', tourDate: '2027-01-20' }) });
+      const r = await call(modifyHandler, 'POST', '/api/modifyBooking', { bookingID: ID, changes: { tourDate: TOUR_DATE }, requestId: 'b7e3f8a2-1c4d-4e5f-9a6b-1234567890ab' });
+      return { status: r.status, doc: db.__get(PATH)! };
+    };
+    const ok = await move(kst('2027-01-14T18:00:00'));
+    expect(ok.status).toBe(200);
+    expect(ok.doc).toMatchObject({ tourDate: TOUR_DATE, refundStartTime: '18:00' });
+    const late = await move(kst('2027-01-14T18:01:00'));
+    expect(late.status).not.toBe(200);
+    expect(late.doc.tourDate).toBe('2027-01-20');
   });
 
   it('게스트 예약 관리 화면도 같은 시각으로 세고, 옛 예약 문서는 고치지 않는다', async () => {
