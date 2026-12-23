@@ -168,9 +168,11 @@ export function PurchaseSection({
   const mine = forThisPlan(payChoice);
   const toldAbout = (used: string[]) => used.every((code) => mine?.told?.includes(code));
   const wasTold = askFirst === 'used' && toldAbout(charterPerk.used);
-  const holdPay = !!askFirst && !wasTold && !mine?.opened;
-  // 전에 낸 결제를 확인하는 안내는 결제 버튼 안에 있다. 확인할 주문이 남아 있으면 버튼은 보이되 새 결제는 시작하지 않는다.
-  const hidePay = holdPay && !readPaymentRecovery('single');
+  const holdPay = !!askFirst && !wasTold; // 이미 연 결제 화면에서도 새 주문·송금 수단은 막는다
+  // 막는 동안에도 치우지 않는 화면: 이미 연 결제(예약 번호·송금 신고 칸이 있다), 전에 낸 결제를 확인하는 안내(결제 버튼 안에 있다).
+  const hidePay = holdPay && !mine?.opened && !readPaymentRecovery('single');
+  // 송금 안내를 연 뒤 무료로 받을 수 있게 됐으면 QR과 송금 링크를 가리고 까닭을 적는다. 신고 칸은 남는다.
+  const passAfterQr = charterPass && mine?.opened === 'qr' ? `${perkCopy.passReady} ${perkCopy.passAfterQr}` : '';
   const choosePay = () => setPayChoice((prev) => ({ uid, inputKey, told: charterPerk.used, opened: forThisPlan(prev)?.opened || null }));
   const markOpened = (opened: 'paypal' | 'qr') => setPayChoice((prev) => ({ uid, inputKey, told: forThisPlan(prev)?.told || null, opened: forThisPlan(prev)?.opened === 'qr' ? 'qr' : opened }));
   const applyCharterPass = (code: string) => {
@@ -189,7 +191,7 @@ export function PurchaseSection({
   };
   // Guard NEW starts from an old mounted SDK. Do not wrap verified-final/payment-success recovery callbacks.
   // 무료 이용권이 있는지 확인하는 동안에는 새 결제를 시작하지 않는다(길어도 20초). 쓴 이용권이 있으면 손님이 결제를 고른 뒤에만, 확인이 실패했으면 다시 확인될 때까지 시작하지 않는다.
-  const canStartAiCheckout = () => scopeIsCurrent() && latestScope.current?.code === null && charterPerk.state !== 'checking' && !holdPay
+  const canStartAiCheckout = () => scopeIsCurrent() && latestScope.current?.code === null && charterPerk.state !== 'checking' && !holdPay && !passAfterQr
     && !isAiCheckoutHeldInThisTab() && readAiPlanNotices(firebaseAuth.currentUser?.uid).notices.length === 0;
   // 결제를 시작하는 순간 서버에 한 번 더 묻는다: 이 화면이 열린 뒤 다른 기기에서 이용권을 썼을 수 있다. 답을 못 받았거나 화면이 알린 적 없는 답이면 시작하지 않고 다시 확인해 알린다.
   const confirmPay = async () => {
@@ -459,8 +461,8 @@ export function PurchaseSection({
                 </div>
               )}
               {/* 송금 안내를 연 뒤에는 이미 보냈을 수 있어, 그 화면을 치우는 무료 단추 대신 글로 알린다. */}
-              {charterPass && mine?.opened === 'qr' ? (
-                <p role="status" className="text-[14px] font-semibold text-ec-ink">{perkCopy.passReady} {perkCopy.passAfterQr}</p>
+              {passAfterQr ? (
+                <p role="status" className="text-[14px] font-semibold text-ec-ink">{passAfterQr}</p>
               ) : charterPass ? (
                 <div className="ec-panel-quiet space-y-2">
                   <p className="text-[14px] font-semibold text-ec-ink">{perkCopy.passReady}</p>
@@ -542,7 +544,7 @@ export function PurchaseSection({
                 confirmStart={confirmPay}
                 onQrOpened={() => markOpened('qr')}
                 aiCheckoutBlockedMessage={p.aiIssuanceCheckoutBlocked}
-                checkoutWaitMessage={charterPerk.state === 'checking' ? perkCopy.wait : holdPay ? (askFirst === 'used' ? perkCopy.alreadyUsed : perkCopy.unsure) : undefined}
+                checkoutWaitMessage={charterPerk.state === 'checking' ? perkCopy.wait : holdPay ? (askFirst === 'used' ? perkCopy.alreadyUsed : perkCopy.unsure) : passAfterQr || undefined}
                 userEmail={userEmail}
               />
             )}
