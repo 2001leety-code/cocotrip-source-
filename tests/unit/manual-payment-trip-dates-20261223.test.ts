@@ -38,17 +38,20 @@ describe('QR 송금 신고에 여행 날짜가 남는다(1박2일·2박3일, 마
     expect(row).toMatchObject({ dateStart: start, dateEnd: end, ...(('bookingDate' in trip) ? { bookingDate: trip.bookingDate } : {}), ...(('durationDays' in trip) ? { durationDays: trip.durationDays } : {}) });
     expect(alert).toContain(start);
     if (end !== start) expect(alert).toContain(end);
-    expect(row).not.toHaveProperty('qrDates');
+    expect(row).not.toHaveProperty('qrShown');
   });
   it('날짜가 없는 상품과 이상한 값은 날짜를 만들지 않는다', async () => {
-    const { row } = await report({ bookingDate: 'soon', durationDays: 3, qrDates: ['x', 7] });
+    const { row } = await report({ bookingDate: 'soon', durationDays: 3, qrShown: ['x', 7, null, { date: 'soon', priceUSD: '1' }] });
     expect(row).toMatchObject({ dateStart: '', dateEnd: '' });
     expect(row).not.toHaveProperty('bookingDate');
-    expect(row).not.toHaveProperty('qrDates');
+    expect(row).not.toHaveProperty('qrShown');
   });
-  it('QR 을 연 날짜가 둘이면 둘 다 남기고 운영자에게 알린다', async () => {
-    const { row, alert } = await report({ dateStart: '2027-01-22', qrDates: ['2027-01-21', '2027-01-22'] });
-    expect(row).toMatchObject({ dateStart: '2027-01-22', qrDates: ['2027-01-21', '2027-01-22'] });
-    expect(alert).toContain('2027-01-21, 2027-01-22');
+  it('QR 을 연 날짜가 둘이면 날짜·상품·금액을 둘 다 남기고 운영자에게 알린다', async () => {
+    const first = { date: '2027-01-21', productType: 'charter_dmz', priceKRW: 343200, priceUSD: '254.00' };
+    const second = { date: '2027-01-22', productType: 'charter_seoul_city', priceKRW: 100000, priceUSD: '74.00' };
+    const { row, alert } = await report({ dateStart: '2027-01-22', qrShown: [{ ...first, productType: 'charter_dmz<b>' }, second] });
+    expect(row).toMatchObject({ dateStart: '2027-01-22', priceKRW: 100000, qrShown: [{ ...first, productType: 'charter_dmzb' }, second] });
+    expect(alert).toContain('2027-01-21 charter_dmzb $254.00 (₩343,200)');
+    expect(alert).toContain('2027-01-22 charter_seoul_city $74.00 (₩100,000)');
   });
 });

@@ -22,8 +22,10 @@ import { useAuth } from '@/hooks/useAuth';
 import { BLOCKED_DAY_NOTE, QR_DAY_COPY, useTripDayCheck } from '@/lib/dayBlocks';
 import { resolvePrepayErrorMessage } from '@/pages/PlannerPage/hooks/errorMessages';
 
-/** 손님이 실제로 본 송금 QR: 그때의 예약 내용과, 이 예약 번호로 QR 을 연 날짜 전부. */
-export interface QrSent { details: Record<string, unknown>; key: string; dates: string[] }
+/** 이 예약 번호로 낸 QR 하나하나 — 손님이 어느 QR 로 송금했는지 화면은 모르므로 모두 신고에 싣는다. */
+export interface QrShownRow { date: string; productType: string; priceKRW: number; priceUSD: string }
+/** 손님이 실제로 본 송금 QR: 마지막 QR 의 예약 내용과, 지금까지 낸 QR 전부. */
+export interface QrSent { details: Record<string, unknown>; key: string; shown: QrShownRow[] }
 
 interface Props {
   productType: string;
@@ -309,9 +311,10 @@ export function PayPalQrPanel({
   const sentRef = useRef<QrSent | undefined>(qrSent);
   useEffect(() => {
     if (!dated || !dayOpen || !paypalUrl || sentRef.current?.key === detailsKey) return;
-    const shown = JSON.parse(detailsKey) as typeof details;
-    const dates = [...new Set([...(sentRef.current?.dates || []), shown.dateStart || shown.bookingDate || ''])];
-    sentRef.current = { details: shown, key: detailsKey, dates };
+    const now = JSON.parse(detailsKey) as typeof details;
+    const row: QrShownRow = { date: now.dateStart || now.bookingDate || '', productType: now.productType, priceKRW: now.priceKRW, priceUSD: now.priceUSD };
+    const before = (sentRef.current?.shown || []).filter((r) => JSON.stringify(r) !== JSON.stringify(row));
+    sentRef.current = { details: now, key: detailsKey, shown: [...before, row] };
     setSeenQr(true);
     if (onQrShown) onQrShown(bookingRef, sentRef.current);
   }, [dated, dayOpen, paypalUrl, detailsKey, onQrShown, bookingRef]);
@@ -359,7 +362,7 @@ export function PayPalQrPanel({
         headers,
         body: JSON.stringify({
           bookingRef,
-          ...(sentRef.current ? { ...sentRef.current.details, qrDates: sentRef.current.dates } : details),
+          ...(sentRef.current ? { ...sentRef.current.details, qrShown: sentRef.current.shown } : details),
           customerEmail: email.trim(),
           customerPhone: phone.trim() || undefined,
           paymentMethod: 'paypal-me-qr',

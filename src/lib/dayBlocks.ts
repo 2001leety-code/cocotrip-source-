@@ -43,7 +43,8 @@ export function tripHasBlockedDay(days: ReadonlySet<string>, { dateStart, bookin
 export type TripDayCheck = 'checking' | 'open' | 'blocked' | 'failed';
 
 /** QR 송금은 서버가 다시 막지 못한다. 그래서 달력 답을 받기 전에는 'checking', 못 받으면 'failed'다(열지 않는다).
- *  날짜가 없는 상품이나 skip 이면 바로 'open'. 한 번 받은 답은 같은 날짜 동안 바뀌지 않는다. */
+ *  날짜가 없는 상품이나 skip 이면 바로 'open'.
+ *  QR 을 띄워 둔 동안 1분마다, 그리고 화면으로 돌아올 때마다 다시 본다: 그새 마감했으면 QR 을 거둔다. 다시 보다 실패하면 앞 답을 둔다. */
 export function useTripDayCheck({ dateStart = '', bookingDate = '', dateEnd = '', durationDays }: TripDates, skip = false): { state: TripDayCheck; retry: () => void } {
   const [answer, setAnswer] = useState<{ key: string; state: TripDayCheck } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -52,16 +53,23 @@ export function useTripDayCheck({ dateStart = '', bookingDate = '', dateEnd = ''
   useEffect(() => {
     if (!needed) return;
     let cancelled = false;
-    fetch('/api/day-blocks', { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json) => {
-        if (cancelled) return;
-        if (!Array.isArray(json?.days)) { setAnswer({ key, state: 'failed' }); return; }
-        const blocked = tripHasBlockedDay(new Set<string>(json.days), { dateStart, bookingDate, dateEnd, durationDays });
-        setAnswer({ key, state: blocked ? 'blocked' : 'open' });
-      })
-      .catch(() => { if (!cancelled) setAnswer({ key, state: 'failed' }); });
-    return () => { cancelled = true; };
+    const failed = () => { if (!cancelled) setAnswer((prev) => (prev && prev.key === key ? prev : { key, state: 'failed' })); };
+    const read = () => {
+      fetch('/api/day-blocks', { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json) => {
+          if (!Array.isArray(json?.days)) { failed(); return; }
+          if (cancelled) return;
+          const blocked = tripHasBlockedDay(new Set<string>(json.days), { dateStart, bookingDate, dateEnd, durationDays });
+          setAnswer({ key, state: blocked ? 'blocked' : 'open' });
+        })
+        .catch(failed);
+    };
+    const back = () => { if (document.visibilityState === 'visible') read(); };
+    read();
+    const timer = setInterval(back, 60_000);
+    document.addEventListener('visibilitychange', back);
+    return () => { cancelled = true; clearInterval(timer); document.removeEventListener('visibilitychange', back); };
   }, [needed, key, attempt, dateStart, bookingDate, dateEnd, durationDays]);
   const retry = useCallback(() => { setAnswer(null); setAttempt((n) => n + 1); }, []);
   if (!needed) return { state: 'open', retry };
