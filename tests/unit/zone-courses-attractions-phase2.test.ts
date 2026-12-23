@@ -34,6 +34,11 @@ const PHASE2_FILES = [
   'gyeongju_temple_history_standard.json',
   'jeju_museum_culture_standard.json',
   'jeju_temple_night_standard.json',
+  'busan_haeundae_coastwalk_standard.json',
+  'busan_nampo_hillview_standard.json',
+  'jeju_oldtown_coast_standard.json',
+  'jeju_blacksand_forest_standard.json',
+  'jeju_westcoast_greenday_standard.json',
 ];
 
 // blockMode.js fetchAvailableBlocks 가 허용하는 block_type

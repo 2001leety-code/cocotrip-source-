@@ -68,12 +68,12 @@
       "lng": 126.5283,
       "start_time_offset_min": 200,
       "tips_i18n": {
-        "ko": "제주 최대 번화가. 젊음의 거리, 카페, 음식점 밀집. 제주 흑돼지 골목 인근.",
-        "en": "Jeju's main downtown. Cafes and restaurants. Near the famous black pork alley.",
-        "ja": "済州最大の繁華街。カフェや飲食店が密集。黒豚通り近く。",
-        "zh": "济州最大繁华街区。咖啡馆和餐厅云集。毗邻著名的黑猪肉街。"
+        "ko": "제주 시내에서 가장 번화한 거리. 저녁에 불빛이 켜진 거리를 가볍게 걷기 좋습니다.",
+        "en": "Jeju City's busiest downtown streets, good for an easy evening walk when the lights are on.",
+        "ja": "済州市でいちばんにぎやかな通り。明かりがともる夕方の軽い散歩に向いています。",
+        "zh": "济州市最热闹的街区，傍晚亮灯后适合轻松散步。"
       },
-      "local_tag": "bars | clubs | downtown"
+      "local_tag": "night_lights | downtown"
     },
     {
       "order": 4,

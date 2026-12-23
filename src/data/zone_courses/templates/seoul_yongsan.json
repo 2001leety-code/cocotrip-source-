@@ -3,64 +3,72 @@
   "city": "seoul",
   "zone": "Yongsan",
   "block_type": "city_day",
-  "theme": "K-pop + 외국인 거리",
+  "theme": "한남동 미술관 + 이태원 국제 거리",
   "theme_i18n": {
-    "ko": "K-pop + 외국인 거리",
-    "en": "K-pop + International District",
-    "ja": "K-pop + 国際的な街",
-    "zh": "K-pop + 国际街区"
+    "ko": "한남동 미술관 + 이태원 국제 거리",
+    "en": "Hannam art museum + Itaewon international district",
+    "ja": "漢南洞の美術館 + 梨泰院の国際的な街",
+    "zh": "汉南洞美术馆 + 梨泰院国际街区"
   },
   "intensity": "standard",
-  "best_for": ["k_pop_fan", "foreigner_friendly", "foodie"],
+  "best_for": [
+    "art",
+    "foreigner_friendly",
+    "foodie"
+  ],
   "unsuitable_for": [],
-  "dietary_options": ["halal", "vegan", "vegetarian"],
+  "dietary_options": [
+    "halal",
+    "vegan",
+    "vegetarian"
+  ],
   "passport_required": false,
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
   "verified_by": "operator",
-  "notes": "Yongsan/Itaewon — halal/vegan 풍부. HYBE 인접. ODsay/Naver API key 없을 시 mock transit, 운영자 재실행 의무.",
+  "notes": "2026-12-23: 문을 닫은 HYBE INSIGHT 를 리움미술관으로 바꿈. 이태원·한남 — 할랄·비건 식당이 많은 동네. Yongsan/Itaewon — halal/vegan 풍부. ODsay/Naver API key 없을 시 mock transit, 운영자 재실행 의무.",
   "stops": [
     {
       "order": 1,
       "category": "culture",
-      "name": "HYBE Insight",
+      "name": "리움미술관",
       "name_i18n": {
-        "ko": "HYBE Insight",
-        "en": "HYBE Insight",
-        "ja": "HYBE Insight",
-        "zh": "HYBE Insight"
+        "ko": "리움미술관",
+        "en": "Leeum Museum of Art",
+        "ja": "リウム美術館",
+        "zh": "Leeum美术馆"
       },
-      "address": "서울특별시 용산구 한강대로 42 HYBE",
+      "address": "서울특별시 용산구 이태원로55길 60-16",
       "stay_min": 90,
-      "entry_fee_krw": 22000,
-      "entry_fee": {
-        "adult": 22000,
-        "child": 16000,
-        "senior": 22000,
-        "toddler": 0,
-        "free_with": [],
-        "reservation_required_for_group": true,
-        "notes": "사전 예약 필수. 만 7세 이상 입장."
-      },
-      "reservation_required": true,
+      "entry_fee_krw": 0,
+      "entry_fee_note": "전시에 따라 유료. 요금과 예약은 미술관 누리집에서 확인",
+      "reservation_required": false,
       "tips_i18n": {
-        "ko": "HYBE 본사 전시관 — BTS / 세븐틴 / 르세라핌. 사전 예약 필수.",
-        "en": "HYBE HQ exhibition — BTS / SEVENTEEN / LE SSERAFIM. Advance booking required.",
-        "ja": "HYBE 本社展示館 — BTS / SEVENTEEN / LE SSERAFIM。事前予約必須。",
-        "zh": "HYBE 总部展览馆 — BTS / SEVENTEEN / LE SSERAFIM。需提前预约。"
+        "ko": "한국 고미술과 현대미술을 함께 볼 수 있는 미술관입니다. 월요일은 쉽니다. 전시에 따라 입장료가 다르니 가기 전에 확인하세요.",
+        "en": "A museum showing both traditional Korean art and contemporary art. Closed on Mondays. Admission depends on the exhibition, so check before you go.",
+        "ja": "韓国の古美術と現代美術をどちらも楽しめる美術館です。月曜休館。入場料は展示によって異なるので、行く前にご確認ください。",
+        "zh": "可同时欣赏韩国古代美术与现代美术的美术馆。周一闭馆。门票因展览而异，请出发前确认。"
       }
     },
     {
       "order": 2,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "서울특별시 용산구 이태원동",
       "stay_min": 60,
       "entry_fee_krw": 0,
       "reservation_required": false,
       "placeholder": "verified_lunch",
-      "preferred_dietary": ["halal", "vegan"],
+      "preferred_dietary": [
+        "halal",
+        "vegan"
+      ],
       "tips_i18n": {
         "ko": "이태원 — halal / vegan 식당 다수.",
         "en": "Itaewon — many halal / vegan restaurants.",
@@ -101,7 +109,12 @@
       "order": 4,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "서울특별시 용산구 한남동",
       "stay_min": 60,
       "entry_fee_krw": 0,
@@ -119,13 +132,21 @@
       "order": 5,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "서울특별시 용산구 이태원로",
       "stay_min": 120,
       "entry_fee_krw": 0,
       "reservation_required": false,
       "placeholder": "verified_dinner",
-      "preferred_dietary": ["halal", "vegan"],
+      "preferred_dietary": [
+        "halal",
+        "vegan"
+      ],
       "tips_i18n": {
         "ko": "이태원 펍 / 외국 음식 / 한식 모두 선택지. halal / vegan 추천.",
         "en": "Itaewon pubs / international cuisine / Korean. Halal / vegan recommended.",

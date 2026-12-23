@@ -2,12 +2,12 @@
   "id": "SEOUL_DAY_YONGSAN_STANDARD",
   "city": "seoul",
   "zone": "Yongsan",
-  "theme": "K-pop + 외국인 거리",
+  "theme": "한남동 미술관 + 이태원 국제 거리",
   "theme_i18n": {
-    "ko": "K-pop + 외국인 거리",
-    "en": "K-pop + International District",
-    "ja": "K-pop + 国際的な街",
-    "zh": "K-pop + 国际街区"
+    "ko": "한남동 미술관 + 이태원 국제 거리",
+    "en": "Hannam art museum + Itaewon international district",
+    "ja": "漢南洞の美術館 + 梨泰院の国際的な街",
+    "zh": "汉南洞美术馆 + 梨泰院国际街区"
   },
   "intensity": "standard",
   "duration_min": 450,
@@ -15,34 +15,26 @@
     {
       "order": 1,
       "category": "culture",
-      "name": "HYBE Insight",
+      "name": "리움미술관",
       "name_i18n": {
-        "ko": "HYBE Insight",
-        "en": "HYBE Insight",
-        "ja": "HYBE Insight",
-        "zh": "HYBE Insight"
+        "ko": "리움미술관",
+        "en": "Leeum Museum of Art",
+        "ja": "リウム美術館",
+        "zh": "Leeum美术馆"
       },
-      "address": "서울특별시 용산구 한강대로 42 HYBE",
+      "address": "서울특별시 용산구 이태원로55길 60-16",
       "stay_min": 90,
-      "entry_fee_krw": 22000,
-      "entry_fee": {
-        "adult": 22000,
-        "child": 16000,
-        "senior": 22000,
-        "toddler": 0,
-        "free_with": [],
-        "reservation_required_for_group": true,
-        "notes": "사전 예약 필수. 만 7세 이상 입장."
-      },
-      "reservation_required": true,
+      "entry_fee_krw": 0,
+      "entry_fee_note": "전시에 따라 유료. 요금과 예약은 미술관 누리집에서 확인",
+      "reservation_required": false,
       "tips_i18n": {
-        "ko": "HYBE 본사 전시관 — BTS / 세븐틴 / 르세라핌. 사전 예약 필수.",
-        "en": "HYBE HQ exhibition — BTS / SEVENTEEN / LE SSERAFIM. Advance booking required.",
-        "ja": "HYBE 本社展示館 — BTS / SEVENTEEN / LE SSERAFIM。事前予約必須。",
-        "zh": "HYBE 总部展览馆 — BTS / SEVENTEEN / LE SSERAFIM。需提前预约。"
+        "ko": "한국 고미술과 현대미술을 함께 볼 수 있는 미술관입니다. 월요일은 쉽니다. 전시에 따라 입장료가 다르니 가기 전에 확인하세요.",
+        "en": "A museum showing both traditional Korean art and contemporary art. Closed on Mondays. Admission depends on the exhibition, so check before you go.",
+        "ja": "韓国の古美術と現代美術をどちらも楽しめる美術館です。月曜休館。入場料は展示によって異なるので、行く前にご確認ください。",
+        "zh": "可同时欣赏韩国古代美术与现代美术的美术馆。周一闭馆。门票因展览而异，请出发前确认。"
       },
-      "lat": 37.5245526,
-      "lng": 126.96419,
+      "lat": 37.5383,
+      "lng": 126.9994,
       "start_time_offset_min": 0
     },
     {
@@ -97,10 +89,10 @@
       },
       "reservation_required": false,
       "tips_i18n": {
-        "ko": "한국 유일 모스크. 이태원 모스크 거리 산책 추천.",
-        "en": "Korea's only mosque. Walk through Itaewon mosque street.",
-        "ja": "韓国唯一のモスク。梨泰院モスク通り散策推奨。",
-        "zh": "韩国唯一清真寺。推荐梨泰院清真寺街散步。"
+        "ko": "1976년에 문을 연 한국의 첫 이슬람 사원. 이태원 모스크 거리 산책 추천.",
+        "en": "Korea's first mosque, opened in 1976. Walk through Itaewon mosque street.",
+        "ja": "1976年に開かれた韓国初のモスク。梨泰院モスク通り散策推奨。",
+        "zh": "1976年开放的韩国第一座清真寺。推荐梨泰院清真寺街散步。"
       },
       "lat": 37.5334158,
       "lng": 126.9975304,
@@ -152,10 +144,10 @@
         "vegan"
       ],
       "tips_i18n": {
-        "ko": "이태원 펍 / 외국 음식 / 한식 모두 선택지. halal / vegan 추천.",
-        "en": "Itaewon pubs / international cuisine / Korean. Halal / vegan recommended.",
-        "ja": "梨泰院パブ / 各国料理 / 韓食 全部選べる。ハラル / ヴィーガン推奨。",
-        "zh": "梨泰院酒吧 / 异国料理 / 韩食 都有。推荐清真 / 素食。"
+        "ko": "이태원 저녁. 할랄과 비건 식당을 찾기 쉬운 동네입니다.",
+        "en": "Dinner in Itaewon, an area where halal and vegan places are easy to find.",
+        "ja": "梨泰院での夕食。ハラールやヴィーガンの店を見つけやすい街です。",
+        "zh": "在梨泰院用晚餐，这一带容易找到清真和纯素餐厅。"
       },
       "lat": 37.5354891,
       "lng": 126.9902791,
@@ -167,19 +159,19 @@
     "1->2": {
       "from_order": 1,
       "to_order": 2,
+      "mode": "mixed",
+      "duration_min": 15,
+      "distance_m": 900,
       "cost_krw": 1500,
-      "duration_min": 24,
-      "fetched_at": "2026-05-27",
+      "source": "mock",
+      "fetched_at": "2026-12-23",
+      "notes": "API call skipped, manual verification needed",
       "base": {
         "mode": "mixed",
-        "duration_min": 24,
-        "distance_m": 5190,
+        "duration_min": 15,
+        "distance_m": 900,
         "cost_krw": 1500
-      },
-      "distance_m": 5190,
-      "source": "odsay_api",
-      "naver_route_url": "https://map.naver.com/p/directions/126.96419,37.5245526,HYBE%20Insight,,/126.995038,37.532523,%EC%84%9C%EC%9A%B8%ED%8A%B9%EB%B3%84%EC%8B%9C%20%EC%9A%A9%EC%82%B0%EA%B5%AC%20%EC%9D%B4%ED%83%9C%EC%9B%90%EB%8F%99,,/-/transit",
-      "mode": "mixed"
+      }
     },
     "2->3": {
       "from_order": 2,
@@ -234,7 +226,7 @@
     }
   },
   "best_for": [
-    "k_pop_fan",
+    "art",
     "foreigner_friendly",
     "foodie"
   ],
@@ -251,5 +243,5 @@
   "verified_by": "operator",
   "last_review_date": "2026-05-21",
   "block_type": "city_day",
-  "notes": "Yongsan/Itaewon — halal/vegan 풍부. HYBE 인접. ODsay/Naver API key 없을 시 mock transit, 운영자 재실행 의무. | NCP_CLIENT_ID/SECRET not set — lat/lng will be 0 placeholders. Re-run in prod env. | ODSAY_API_KEY not set — transit_matrix entries will use mock data. Re-run in prod env."
+  "notes": "2026-12-23: 문을 닫은 HYBE INSIGHT 를 리움미술관으로 바꿈. 이태원·한남 — 할랄·비건 식당이 많은 동네. Yongsan/Itaewon — halal/vegan 풍부. ODsay/Naver API key 없을 시 mock transit, 운영자 재실행 의무. | NCP_CLIENT_ID/SECRET not set — lat/lng will be 0 placeholders. Re-run in prod env. | ODSAY_API_KEY not set — transit_matrix entries will use mock data. Re-run in prod env."
 }

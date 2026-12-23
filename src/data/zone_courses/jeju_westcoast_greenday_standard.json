@@ -1,0 +1,175 @@
+{
+  "id": "JEJU_DAY_WESTCOAST_GREENDAY_STANDARD",
+  "city": "jeju",
+  "zone": "Aewol & Hallim West Coast",
+  "theme": "제주 서쪽 오름과 바다",
+  "theme_i18n": {
+    "ko": "제주 서쪽 오름과 바다",
+    "en": "Volcanic hill and beaches of Jeju's west",
+    "ja": "済州西部のオルムと海",
+    "zh": "济州西部的火山丘与大海"
+  },
+  "intensity": "standard",
+  "block_type": "city_day",
+  "duration_min": 550,
+  "best_for": [
+    "Nature",
+    "Photo",
+    "Couple",
+    "Family"
+  ],
+  "unsuitable_for": [],
+  "dietary_options": [
+    "standard",
+    "vegetarian",
+    "vegan"
+  ],
+  "passport_required": false,
+  "requires_advance_booking": false,
+  "source": "cocotrip_curated",
+  "verified_by": "operator_pending",
+  "verified_at": "2026-12-23",
+  "last_review_date": "2026-12-23",
+  "notes": "식당 칸은 식이 근거가 있는 식당만 들어간다. 영업일과 시간은 방문 전에 전화로 확인. 비건테이블바람(화~금 10:00~15:00)과 AND유카페(목~월 12:00~19:00, 15:00~17:00 쉼, 마지막 주문 18:00, 예약 필요)가 함께 여는 날은 목요일과 금요일뿐이다. 출처: visitjeju.net(CONT_500309, 500056, 500690, 500697), hallimpark.com, 제주관광공사 비건 안내(2026-04-08).",
+  "stops": [
+    {
+      "order": 1,
+      "category": "nature",
+      "name": "새별오름",
+      "name_i18n": {
+        "ko": "새별오름",
+        "en": "Saebyeol Oreum",
+        "ja": "セビョルオルム",
+        "zh": "晓星岳"
+      },
+      "address": "제주특별자치도 제주시 애월읍 봉성리 산59-8",
+      "stay_min": 85,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "lat": 33.3672,
+      "lng": 126.3571,
+      "start_time_offset_min": 0,
+      "tips_i18n": {
+        "ko": "20~30분이면 오르는 519m 오름입니다. 길이 가파르니 편한 신발을 신으세요.",
+        "en": "A 519 m volcanic hill you can climb in 20-30 minutes. The path is steep, so wear comfortable shoes.",
+        "ja": "20〜30分で登れる519mのオルムです。道が急なので歩きやすい靴でどうぞ。",
+        "zh": "海拔519米的火山丘，20~30分钟即可登顶。路较陡，请穿舒适的鞋。"
+      },
+      "local_tag": "volcanic_hill | open_view"
+    },
+    {
+      "order": 2,
+      "category": "nature",
+      "name": "곽지해수욕장",
+      "name_i18n": {
+        "ko": "곽지해수욕장",
+        "en": "Gwakji Beach",
+        "ja": "郭支海水浴場",
+        "zh": "郭支海水浴场"
+      },
+      "address": "제주특별자치도 제주시 애월읍 곽지리 1565",
+      "stay_min": 55,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "lat": 33.4512,
+      "lng": 126.3058,
+      "start_time_offset_min": 115,
+      "tips_i18n": {
+        "ko": "애월 바닷가의 넓고 한적한 모래 해변입니다.",
+        "en": "A wide, quiet sandy beach on the Aewol coast.",
+        "ja": "涯月の海辺にある、広くて静かな砂浜です。",
+        "zh": "涯月海边一片宽阔安静的沙滩。"
+      },
+      "local_tag": "quiet_beach | aewol"
+    },
+    {
+      "order": 3,
+      "category": "food",
+      "name": "",
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
+      "address": "제주특별자치도 제주시 애월읍 납읍동1길",
+      "stay_min": 60,
+      "placeholder": "verified_lunch",
+      "lat": 33.4423,
+      "lng": 126.3288,
+      "start_time_offset_min": 190
+    },
+    {
+      "order": 4,
+      "category": "nature",
+      "name": "한림공원",
+      "name_i18n": {
+        "ko": "한림공원",
+        "en": "Hallim Park",
+        "ja": "翰林公園",
+        "zh": "翰林公园"
+      },
+      "address": "제주특별자치도 제주시 한림읍 한림로 300",
+      "stay_min": 105,
+      "entry_fee_krw": 15000,
+      "reservation_required": false,
+      "lat": 33.388,
+      "lng": 126.2398,
+      "start_time_offset_min": 285,
+      "tips_i18n": {
+        "ko": "야자수 길과 용암 동굴을 함께 보는 공원입니다. 어른 15,000원이고, 11~1월에는 16:30까지 표를 팝니다.",
+        "en": "A park with palm-lined paths and lava caves. Adults 15,000 won; from November to January tickets are sold until 16:30.",
+        "ja": "ヤシの並木道と溶岩洞窟が一緒に見られる公園です。大人15,000ウォン、11〜1月は16:30まで入場券を販売します。",
+        "zh": "可以同时欣赏椰林道和熔岩洞窟的公园。成人15,000韩元，11~1月售票至16:30。"
+      },
+      "local_tag": "palm_trees | lava_cave",
+      "entry_fee": {
+        "adult": 15000,
+        "notes": "어른 15,000원"
+      }
+    },
+    {
+      "order": 5,
+      "category": "nature",
+      "name": "협재해수욕장",
+      "name_i18n": {
+        "ko": "협재해수욕장",
+        "en": "Hyeopjae Beach",
+        "ja": "挟才海水浴場",
+        "zh": "挟才海水浴场"
+      },
+      "address": "제주특별자치도 제주시 한림읍 협재리 2497-1",
+      "stay_min": 75,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "lat": 33.3925,
+      "lng": 126.239,
+      "start_time_offset_min": 395,
+      "tips_i18n": {
+        "ko": "비양도가 마주 보이는 맑은 해변입니다. 해 질 무렵이 특히 아름답습니다.",
+        "en": "A clear beach facing Biyangdo Island, especially beautiful near sunset.",
+        "ja": "飛揚島を正面に望む澄んだビーチです。夕暮れが特にきれいです。",
+        "zh": "正对飞扬岛的清澈海滩，日落时分尤其美丽。"
+      },
+      "local_tag": "island_view | sunset"
+    },
+    {
+      "order": 6,
+      "category": "food",
+      "name": "",
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
+      "address": "제주특별자치도 제주시 한림읍 한림로",
+      "stay_min": 60,
+      "placeholder": "verified_dinner",
+      "lat": 33.4047,
+      "lng": 126.2544,
+      "start_time_offset_min": 490
+    }
+  ],
+  "transit_matrix": {}
+}

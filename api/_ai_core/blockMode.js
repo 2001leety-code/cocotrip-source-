@@ -1174,7 +1174,15 @@ export function matchFoodPlaceholder(placeholderStop, foodIndex, city, userDietP
     const dist = hasRC ? foodDistanceKm(aLat, aLng, rLat, rLng) : 50; // 좌표 없는 후보 = 멀리 취급(배제 아님, sparse graceful)
     return base / (1 + dist / DECAY_KM);
   };
-  candidates.sort((a, b) => scoreOf(b) - scoreOf(a));
+  // 식이 손님 후보는 평점·후기 수가 없는 행(운영자 확인 식당)이 많아 점수가 모두 0 → 배열 순서대로 뽑혀
+  //   30km 떨어진 식당이 먼저 나왔다(2026-12-23 부산·제주). 점수가 같을 때만 가까운 곳을 먼저 쓴다.
+  const tieDistance = (r) => {
+    const rLat = Number(r.lat);
+    const rLng = Number(r.lng);
+    return Number.isFinite(rLat) && Number.isFinite(rLng) && rLat !== 0 ? foodDistanceKm(aLat, aLng, rLat, rLng) : 9999;
+  };
+  candidates.sort((a, b) => (scoreOf(b) - scoreOf(a))
+    || (hasAnchor && dietRequired.length > 0 ? tieDistance(a) - tieDistance(b) : 0));
 
   // 중복 방지 (2026-06-02, plan 4d214e83 신고 "같은 식당 6번 반복"): 이미 배정한 식당 제외하고
   // 차순위 선택. 전부 소진(작은 도시 식당 부족) 시에만 1순위 재사용 허용 (graceful).
@@ -1479,6 +1487,10 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
           if (Array.isArray(matched.dietary_evidence) && matched.dietary_evidence.length > 0) {
             dietaryEvidence = matched.dietary_evidence;
           }
+        } else if (dietCritical.length > 0 && bs.placeholder === 'verified_cafe') {
+          // 카페는 끼니가 아니다. 확인된 카페가 없으면 그 칸만 비운다 — 확인 안 된 카페를 넣지도,
+          //   점심·저녁까지 갖춘 코스 전체를 버리지도 않는다(2026-12-23). 끼니(아래)는 지금처럼 멈춘다.
+          continue;
         } else if (dietCritical.length > 0) {
           // SAFETY-CRITICAL: dietary 사용자에게 매칭 안 됨 = throw (block-mode 폐기 + legacy fallback).
           const err = new Error(
@@ -2183,6 +2195,10 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
           if (Array.isArray(matched.dietary_evidence) && matched.dietary_evidence.length > 0) {
             dietaryEvidence = matched.dietary_evidence;
           }
+        } else if (dietCritical.length > 0 && bs.placeholder === 'verified_cafe') {
+          // 카페는 끼니가 아니다. 확인된 카페가 없으면 그 칸만 비운다 — 확인 안 된 카페를 넣지도,
+          //   점심·저녁까지 갖춘 코스 전체를 버리지도 않는다(2026-12-23). 끼니(아래)는 지금처럼 멈춘다.
+          continue;
         } else if (dietCritical.length > 0) {
           const err = new Error(
             `Block-mode multi-city unable to satisfy dietary (${dietCritical.join(', ')}) ` +

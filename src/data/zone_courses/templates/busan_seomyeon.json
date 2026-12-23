@@ -13,7 +13,7 @@
   "intensity": "standard",
   "best_for": ["shopper", "cafe_hopper", "foodie"],
   "unsuitable_for": [],
-  "dietary_options": ["vegetarian", "vegan"],
+  "dietary_options": ["vegetarian"],
   "passport_required": false,
   "requires_advance_booking": false,
   "source": "cocotrip_curated",

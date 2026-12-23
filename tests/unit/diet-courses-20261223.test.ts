@@ -1,0 +1,107 @@
+// 식이 손님용 하루 코스(서울·부산·제주) — 실제 식당 목록과 실제 배정 함수로 확인한다.
+//   막는 사고: ① 표시만 할랄/비건이고 배정할 식당이 없어 일정 전체가 버려짐
+//             ② 카페 한 칸 때문에 코스가 버려짐 ③ 30km 떨어진 식당 배정 ④ 안내 글이 못 먹는 음식을 권함
+import { describe, it, expect } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+// @ts-expect-error JS module
+import { expandBlocksToItinerary, expandBlocksToItineraryMultiCity, matchFoodPlaceholder } from '../../api/_ai_core/blockMode.js';
+// @ts-expect-error JS module
+import { isDietaryTrusted } from '../../api/_shared/dietary-trust.js';
+
+const ROOT = resolve(__dirname, '../../');
+const DIR = join(ROOT, 'src/data/zone_courses');
+const foodIndex = JSON.parse(readFileSync(join(ROOT, 'api/_food_index.json'), 'utf-8'));
+type Stop = { name: string; category: string; placeholder?: string; lat?: number; lng?: number; tips_i18n?: Record<string, string>; dietary_evidence?: unknown };
+type Course = { id: string; city: string; block_type: string; dietary_options?: string[]; stops: Stop[] };
+const courses: (Course & { file: string })[] = readdirSync(DIR)
+  .filter((f) => f.endsWith('.json'))
+  .map((file) => ({ file, ...JSON.parse(readFileSync(join(DIR, file), 'utf-8')) }))
+  .filter((c) => c.block_type === 'city_day' && ['seoul', 'busan', 'jeju'].includes(c.city));
+
+// 전용 차량으로 움직이는 거리. 부산·제주는 근거 있는 비건 식당이 몇 곳뿐이라 넉넉히 둔다(예전엔 30km 넘게 배정).
+const LIMIT_KM: Record<string, number> = { seoul: 8, busan: 16, jeju: 25 };
+const km = (a: Stop, b: Stop) => {
+  const r = Math.PI / 180;
+  const h = Math.sin(((b.lat! - a.lat!) * r) / 2) ** 2
+    + Math.cos(a.lat! * r) * Math.cos(b.lat! * r) * Math.sin(((b.lng! - a.lng!) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+};
+const expand = (c: Course, diet: string) => expandBlocksToItinerary(
+  { day_selections: [{ day: 1, block_id: c.id }] }, [c],
+  { durationDays: 1, language: 'en', area: c.city, dietPrefs: [diet], foodIndex, startDate: '2027-03-03' },
+).days[0].stops as Stop[];
+
+const CASES = (['halal', 'vegan', 'vegetarian'] as const).flatMap((diet) => courses
+  .filter((c) => (c.dietary_options || []).includes(diet)
+    // 채식 표시만 있는 옛 서울 동네 코스는 이번 범위(할랄·비건) 밖
+    && (diet !== 'vegetarian' || (c.dietary_options || []).includes('vegan')))
+  .map((c) => [diet, c.file, c] as const));
+
+describe('할랄·비건 하루 코스', () => {
+  it.each(['seoul', 'busan', 'jeju'])('%s: 할랄 3개, 비건 3개 이상 (3개 미만이면 묶음 일정을 아예 못 쓴다)', (city) => {
+    for (const diet of ['halal', 'vegan']) {
+      const n = courses.filter((c) => c.city === city && (c.dietary_options || []).includes(diet)).length;
+      expect(n, `${city} ${diet}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it.each(CASES)('%s %s: 끼니마다 근거 있는 식당이 가까이 배정된다', (_diet, _file, course) => {
+    const stops = expand(course, _diet);
+    const meals = stops.filter((s) => s.category === 'food');
+    expect(meals.length).toBeGreaterThan(0);
+    const sights = stops.filter((s) => s.category !== 'food' && s.lat);
+    for (const m of meals) {
+      const row = foodIndex.find((r: { name: string; city: string }) => r.name === m.name && r.city === course.city);
+      expect(row, m.name).toBeTruthy();
+      expect(isDietaryTrusted(row), m.name).toBe(true);
+      expect(m.dietary_evidence, m.name).toBeTruthy();
+      const near = Math.min(...sights.map((s) => km(s, m)));
+      expect(near, `${m.name} ${near.toFixed(1)}km`).toBeLessThan(LIMIT_KM[course.city]);
+    }
+    expect(new Set(meals.map((m) => m.name)).size).toBe(meals.length);
+  });
+
+  it('안내 글이 못 먹는 음식이나 술집을 권하지 않는다', () => {
+    const BAD = /돼지|삼겹|족발|보쌈|순대|흑돼지|돼지국밥|술집|펍|소주|맥주|포차|\bpork\b|\bbars?\b|\bpubs?\b|\bbeer\b|soju|豚|居酒屋|ビール|焼酎|パブ|猪|啤酒|烧酒|酒吧/i;
+    const SEAFOOD_MEAT = /회센터|해산물|갈비|불고기|\bseafood\b|\bbbq\b|sashimi|海鮮|刺身|焼肉|海鲜|生鱼片|烤肉/i;
+    for (const c of courses) {
+      const d = c.dietary_options || [];
+      if (!d.includes('halal') && !d.includes('vegan')) continue;
+      for (const s of c.stops) for (const raw of Object.values(s.tips_i18n || {})) {
+        const t = raw.replace(/海豚/g, ''); // 돌고래
+        expect(t, `${c.file} ${s.name || s.placeholder}`).not.toMatch(BAD);
+        if (d.includes('vegan')) expect(t, `${c.file} ${s.name || s.placeholder}`).not.toMatch(SEAFOOD_MEAT);
+      }
+    }
+  });
+});
+
+describe('확인된 카페가 없을 때', () => {
+  const idx = [{ name: '할랄집', city: 'seoul', cuisine: 'Indian', tag: 'halal', dietary_tags: ['halal'], source: 'operator', verification_status: 'muslim_friendly', source_url: 'https://example.test', verified_by: 'op', lat: 37.53, lng: 126.99 },
+    { name: '아무카페', city: 'seoul', cuisine: 'Cafe', rating: 5, reviewCount: 999, lat: 37.53, lng: 126.99 }];
+  const course = (placeholder: string) => ({ id: 'X', city: 'seoul', zone: 'Z', theme: 'T', block_type: 'city_day', dietary_options: ['halal'], stops: [
+    { order: 1, category: 'culture', name: 'A', lat: 37.53, lng: 126.99, stay_min: 60, start_time_offset_min: 0 },
+    { order: 2, category: 'food', name: '', placeholder, stay_min: 60, start_time_offset_min: 60 },
+    { order: 3, category: 'culture', name: 'B', lat: 37.53, lng: 126.99, stay_min: 60, start_time_offset_min: 120 },
+  ] });
+  const run = (p: string, food: unknown[]) => expandBlocksToItinerary({ day_selections: [{ day: 1, block_id: 'X' }] }, [course(p)], { durationDays: 1, language: 'en', area: 'seoul', dietPrefs: ['halal'], foodIndex: food });
+  const runMulti = (p: string, food: unknown[]) => expandBlocksToItineraryMultiCity({ day_selections: [{ day: 1, city: 'seoul', block_id: 'X' }] }, [{ city: 'seoul', blocks: [course(p)] }], { durationDays: 1, language: 'en', dietPrefs: ['halal'], foodIndex: food });
+
+  it.each([['한 도시', run], ['여러 도시', runMulti]] as const)('%s: 카페 칸만 비우고 확인 안 된 카페는 넣지 않는다', (_n, go) => {
+    const names = go('verified_cafe', idx).days[0].stops.map((s: Stop) => s.name);
+    expect(names).toContain('A');
+    expect(names).toContain('B');
+    expect(JSON.stringify(names)).not.toMatch(/아무카페|추천/);
+  });
+
+  it.each([['한 도시', run], ['여러 도시', runMulti]] as const)('%s: 끼니를 못 채우면 지금처럼 멈춘다', (_n, go) => {
+    expect(() => go('verified_lunch', [idx[1]])).toThrow(/dietary/i);
+  });
+
+  it('평점이 없는 식당끼리는 가까운 곳을 먼저 쓴다', () => {
+    const far = { ...idx[0], name: '먼집', lat: 37.8, lng: 127.3 };
+    const m = matchFoodPlaceholder({ placeholder: 'verified_lunch', lat: 37.53, lng: 126.99 }, [far, idx[0]], 'seoul', ['halal'], new Set());
+    expect(m.name).toBe('할랄집');
+  });
+});

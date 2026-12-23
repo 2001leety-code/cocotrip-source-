@@ -13,14 +13,14 @@
   "block_type": "city_day",
   "duration_min": 480,
   "best_for": ["Culture", "FreeMuseum", "History", "Family", "Rainy Day"],
-  "dietary_options": ["standard", "vegetarian", "vegan"],
+  "dietary_options": ["standard", "halal", "vegetarian", "vegan"],
   "stops": [
     {
       "order": 1,
       "category": "culture",
-      "name": "제주국립박물관",
+      "name": "국립제주박물관",
       "name_i18n": {
-        "ko": "제주국립박물관",
+        "ko": "국립제주박물관",
         "en": "Jeju National Museum",
         "ja": "済州国立博物館",
         "zh": "济州国立博物馆"
@@ -29,8 +29,8 @@
       "stay_min": 90,
       "entry_fee_krw": 0,
       "reservation_required": false,
-      "lat": 33.5078,
-      "lng": 126.5222,
+      "lat": 33.5140,
+      "lng": 126.5490,
       "start_time_offset_min": 0,
       "tips_i18n": {
         "ko": "탐라 문화 전문 박물관. 제주 선사시대부터 현대까지. 무료 오디오 가이드.",
@@ -64,8 +64,8 @@
       "stay_min": 75,
       "entry_fee_krw": 2000,
       "reservation_required": false,
-      "lat": 33.5111,
-      "lng": 126.5331,
+      "lat": 33.506392,
+      "lng": 126.5313379,
       "start_time_offset_min": 175,
       "tips_i18n": {
         "ko": "해양 표본과 민속 생활 자료 풍부. 제주 돌고래·고래상어 실물 표본 전시.",

@@ -13,7 +13,7 @@
   "block_type": "city_day",
   "duration_min": 480,
   "best_for": ["Photo", "Culture", "Local", "Nature", "Couple", "Solo"],
-  "dietary_options": ["standard", "vegetarian"],
+  "dietary_options": ["standard", "halal", "vegetarian", "vegan"],
   "stops": [
     {
       "order": 1,
