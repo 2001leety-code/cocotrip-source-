@@ -9,10 +9,11 @@
 
 import { getTourProductType } from './tours';
 import { isClosedDay } from '../../api/_shared/closed-days.js';
+import { PAUSED_NOTE, isSalesPaused } from '../../api/_shared/sales-pause.js';
 
 export type AvailabilityCheck = {
   available: boolean;
-  reason?: 'past' | 'fully_booked' | 'blackout' | 'closed';
+  reason?: 'past' | 'fully_booked' | 'blackout' | 'closed' | 'paused';
 };
 
 const SCHEDULED_BLACKOUTS: Record<string, string[]> = {
@@ -45,6 +46,11 @@ export function checkAvailability(tourId: string, dateISO: string): Availability
     return { available: false, reason: 'blackout' };
   }
 
+  // 새 예약을 잠시 멈춘 상품 — 서버와 같은 스위치(api/_shared/sales-pause.js)
+  if (isSalesPaused(getTourProductType(tourId))) {
+    return { available: false, reason: 'paused' };
+  }
+
   // 3. 핵심 코스가 쉬는 날 — 서버(createPaypalOrder·modifyBooking)와 같은 표
   if (isClosedDay(getTourProductType(tourId), dateISO)) {
     return { available: false, reason: 'closed' };
@@ -60,6 +66,7 @@ export const REASON_LABELS: Record<NonNullable<AvailabilityCheck['reason']>, Rec
     ja: '過去の日付は選択できません。',
     zh: '不能选择过去的日期。',
   },
+  paused: PAUSED_NOTE,
   fully_booked: {
     ko: '선택한 날짜는 예약이 마감되었습니다. 다른 날짜를 선택하세요.',
     en: 'This date is fully booked. Please pick another date.',

@@ -7,6 +7,7 @@
 import pricingSpec from './pricing_spec.json';
 import { fixedUsdAmountForProduct } from '@/lib/charterUsd';
 import { closedDayNote } from '../../api/_shared/closed-days.js';
+import { PAUSED_NOTE, isSalesPaused } from '../../api/_shared/sales-pause.js';
 
 // Sales amounts use the same fixed conversion contract as checkout.
 const CHARTER_USD_FIX_RATE = (pricingSpec as { charter_usd_fix_rate?: number }).charter_usd_fix_rate || 1350;
@@ -778,6 +779,7 @@ const TOURS_RAW: Tour[] = [
     tags: ['History', 'Popular', 'AI-Curated'],
     highlights: [
       // 손님이 못 들어가는 날을 예약 전에 알린다. 글과 달력이 같은 표를 본다(api/_shared/closed-days.js).
+      ...(isSalesPaused('charter_dmz') ? [{ icon: 'CalendarX', text: PAUSED_NOTE as I18nString }] : []),
       { icon: 'CalendarX', text: closedDayNote('charter_dmz') as I18nString },
       { icon: 'Flag', text: { ko: '임진각 평화공원', en: 'Imjingak Peace Park', ja: '臨津閣平和公園', zh: '临津阁和平公园' } },
       { icon: 'ArrowDown', text: { ko: '제3땅굴 내부 투어', en: '3rd Infiltration Tunnel interior tour', ja: '第3トンネル内部ツアー', zh: '第三地道内部参观' } },

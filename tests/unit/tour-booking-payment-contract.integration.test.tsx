@@ -43,6 +43,8 @@ const { firestore, authUser, serverState, couponFixture } = vi.hoisted(() => ({
   authUser: { current: { uid: 'synthetic-tour-guest', email: 'guest@example.test', getIdToken: async () => 'synthetic-token' } },
 }));
 
+// 이 시험은 DMZ 를 파는 상태를 본다(2026-12-23 새 예약 멈춤과 따로).
+vi.mock('../../api/_shared/sales-pause.js', async (original) => ({ ...(await original() as object), isSalesPaused: () => false }));
 vi.mock('firebase/auth', () => ({
   onAuthStateChanged: (_auth: unknown, callback: (u: unknown) => void) => {
     queueMicrotask(() => callback(authUser.current));

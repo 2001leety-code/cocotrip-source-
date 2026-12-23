@@ -12,6 +12,7 @@ import { fileURLToPath } from 'url';
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { isPastCutoff, getCutoffHours } from './_shared/booking-cutoff.js';
 import { isClosedDay } from './_shared/closed-days.js';
+import { isSalesPaused } from './_shared/sales-pause.js';
 import { checkAiPlannerCouponPolicy, isAiPlannerProduct } from './_shared/ai-planner-policy.js';
 import { checkPlannerOrderInput, normalizePrepayInput, loadPrepayFoodIndex, prepaySnapshotFields, isPrepayCheckedProduct } from './_shared/prepay-coverage.js';
 import { acquireSlotLock, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
@@ -314,6 +315,11 @@ export default async function handler(req, res) {
         res.writeHead(400, JSON_CORS);
         return res.end(JSON.stringify(_err(`Invalid date/time: ${cutoffErr.message}`, 'INVALID_DATE')));
       }
+    }
+    // 새 예약을 잠시 멈춘 상품 — 화면과 같은 스위치(sales-pause.js).
+    if (isSalesPaused(productType)) {
+      res.writeHead(410, JSON_CORS);
+      return res.end(JSON.stringify(_err('We are not taking new bookings for this tour right now.', 'DATE_UNAVAILABLE')));
     }
     // 핵심 코스가 쉬는 날(DMZ 월요일·평일 공휴일 등)은 팔지 않는다 — 화면과 같은 표(closed-days.js).
     if (isClosedDay(productType, dateStart) || isClosedDay(productType, body.bookingDate)) {

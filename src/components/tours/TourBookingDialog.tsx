@@ -22,6 +22,7 @@ import { getTourProductType, getTourPriceKRW } from '@/data/tours';
 import { isPastCutoff } from '@/lib/bookingCutoff';
 import { trackDateSelect, trackTourBookingStart, trackTourStep } from '@/lib/analytics';
 import { checkAvailability, REASON_LABELS } from '@/data/tour-availability';
+import { isSalesPaused } from '../../../api/_shared/sales-pause.js';
 import { fetchMonthAvailability, type AvailabilityEntry } from '@/lib/tour-availability-store';
 import { PayPalBookingButton } from '@/components/PayPalBookingButton';
 import { CartAddButton } from '@/components/CartButton';
@@ -659,6 +660,11 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                 />
               </PopoverContent>
             </Popover>
+            {!date && isSalesPaused(productType) && (
+              <p data-testid="tour-paused-note" role="status" className="text-[12px] mt-1.5" style={{ color: '#FCA5A5' }}>
+                {REASON_LABELS.paused[langKey]}
+              </p>
+            )}
             {date && !availability.available && (
               <p className="text-[10px] mt-1.5" style={{ color: '#FCA5A5' }}>
                 {availabilityMsg}
