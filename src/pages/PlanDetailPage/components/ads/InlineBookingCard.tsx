@@ -30,10 +30,9 @@
 
 import { useState, lazy, Suspense } from 'react';
 import { Calendar, Users, Check, ChevronRight, Loader2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useLanguage } from '@/hooks/useLanguage';
-import { charterExtrasKrw, deriveNightFromPickup, charterAddonLabel } from '@/lib/charterExtras';
-import { toHHMM } from '@/lib/planArrivalTime';
-import { BUS_SUMMARY_HEAD, vehicleForGroup, vehiclePassengerCap, VEHICLE_MULTIPLIER } from '@/components/charter/vehicleInfo';
+import { STARIA_GUEST_CAP, SPRINTER_PARTY_NOTE } from '@/lib/passengerCap.js';
 import { PayConsentNote } from '@/components/booking/PayConsentNote';
 import '@/styles/cream-booking.css';
 
@@ -244,6 +243,7 @@ export function InlineBookingCard({
   const { language } = useLanguage();
   const lang = (['ko', 'en', 'ja', 'zh'].includes(language) ? language : 'en') as 'ko' | 'en' | 'ja' | 'zh';
   const L = LABELS[lang];
+  const sprinterNote = SPRINTER_PARTY_NOTE[lang];
   const a = ACCENTS[accent];
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -280,8 +280,9 @@ export function InlineBookingCard({
   const priceOf = (opt: InlineBookingOption) => baseOf(opt) + (nightOf(opt)?.surchargeKRW || 0);
   const quoted = (opt: InlineBookingOption) => isAirport(opt) && car === 'bus';
   const selected = options.find((o) => o.productType === selectedKey);
-  const timed = !!selected && isAirport(selected);
-  const canProceed = !!selected && !!date && !!userEmail && !quoted(selected) && (!timed || deriveNightFromPickup(time) !== null);
+  // These cards sell Staria packages: 8 or more guests need the Sprinter, priced on the charter page (operator 2026-12-23).
+  const overStaria = pax > STARIA_GUEST_CAP;
+  const canProceed = !!selected && !!date && !!userEmail && !overStaria;
 
   if (!options.length) return null;
 
@@ -379,7 +380,7 @@ export function InlineBookingCard({
             </label>
             <select
               value={pax}
-              onChange={(e) => setPax(Number(e.target.value))}
+              onChange={(e) => { setPax(Number(e.target.value)); setShowPayment(false); }}
               className="w-full px-2.5 py-2 rounded-lg bg-white/[0.04] border border-white/[0.08] text-white text-xs outline-none focus:border-white/25 [color-scheme:dark]"
             >
               {Array.from({ length: Math.max(timed ? vehiclePassengerCap('sprinter') : 12, pax) }, (_, i) => i + 1).map((n) => (
@@ -468,8 +469,15 @@ export function InlineBookingCard({
         </div>
       )}
 
+      {selected && overStaria && (
+        <p role="status" data-testid="inline-sprinter-note" className="mb-4 text-[13px] leading-relaxed text-amber-200">
+          {sprinterNote.text}{' '}
+          <Link to={`/charter?pax=${pax}`} className="font-semibold underline">{sprinterNote.link}</Link>
+        </p>
+      )}
+
       {/* Action: show "Proceed" button until clicked, then mount payment route gate */}
-      {selected && !showPayment && (
+      {selected && !showPayment && !overStaria && (
         <button
           type="button"
           onClick={() => { setShowPayment(true); }}
@@ -495,7 +503,7 @@ export function InlineBookingCard({
 
       {/* 결제 진행 — paypal.me QR 단일 흐름 (PayPalBookingButton wrapper). 위치 게이트
           / Braintree↔QR 토글 모두 제거 (5/6 Braintree LIVE 한국 미가입 확정 후). */}
-      {selected && showPayment && (
+      {selected && showPayment && !overStaria && (
         <div className="mt-2 flex flex-col gap-2">
           <Suspense
             fallback={
