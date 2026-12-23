@@ -40,7 +40,7 @@ describe('Staria 8h base price — every hard-coded copy follows the spec', () =
   it('AI planner prompt quotes the same base', () => {
     const src = read('api', '_ai_core', 'buildPrompt.js');
     expect(src).toContain(`"base_price_krw": ${BASE},`);
-    expect(src).toContain(`- staria_8 (1-8 pax): ₩${BASE.toLocaleString('en-US')}/8hrs`);
+    expect(src).toContain(`- staria_8 (1-7 pax): ₩${BASE.toLocaleString('en-US')}/8hrs`);
   });
 
   it('AI QA agent daily cost uses the same base', () => {
@@ -73,7 +73,7 @@ describe('Sprinter Seoul 8h vehicle price — every hard-coded copy follows the 
   it('AI planner vehicle cost and prompt quote the same Sprinter number', () => {
     expect(calcPrice('sprinter', 1)).toBe(SPRINTER_8H);
     const src = read('api', '_ai_core', 'buildPrompt.js');
-    expect(src).toContain(`- sprinter (9-15 pax): ₩${SPRINTER_8H!.toLocaleString('en-US')}/8hrs`);
+    expect(src).toContain(`- sprinter (8-15 pax): ₩${SPRINTER_8H!.toLocaleString('en-US')}/8hrs`);
     expect(src).not.toContain('₩450,000/8hrs');
     expect(src).not.toContain('required by law'); // guide is optional since 2026-12-07
   });
