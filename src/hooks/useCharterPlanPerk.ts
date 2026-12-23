@@ -63,11 +63,7 @@ export function useCharterPlanPerk(uid: string, visit = '') {
 
   const current = key && check?.key === key ? check : null;
   const state: 'idle' | 'checking' | 'ready' | 'failed' = !key ? 'idle' : !current ? 'checking' : current.answer ? 'ready' : 'failed';
-  /** 쓰기 직전 확인: 지금 이 순간 서버가 이 이용권을 쓸 수 있다고 하나. 답은 화면에도 반영한다. */
-  const confirmPass = async (code: string) => {
-    const answer = await requestPasses(uid);
-    setCheck((prev) => (prev?.key === key ? { key, answer } : prev));
-    return !!answer?.passes.some((pass) => pass.code === code);
-  };
-  return { state, passes: current?.answer?.passes || NO_PASSES, used: current?.answer?.used || NO_USED, refresh, confirmPass };
+  /** 결제나 이용권 사용을 시작하기 직전에 서버에 바로 묻는다. 답을 화면에 넣지 않는다(늦게 온 답이 새 답을 덮지 않게) — 뜻밖이면 부른 쪽이 refresh() 한다. */
+  const askNow = () => requestPasses(uid);
+  return { state, passes: current?.answer?.passes || NO_PASSES, used: current?.answer?.used || NO_USED, refresh, askNow };
 }
