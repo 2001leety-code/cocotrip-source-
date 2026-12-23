@@ -95,9 +95,10 @@ export function composeManualDraft({ raw, entries, customerText, channel = 'what
   if (choice.status === 'chat' && !choice.ids.length && !dietary) return compose([CHAT], []);
   const byId = new Map(entries.map(item => [item.id, item]));
   if (choice.ids.some(id => !byId.has(id))) return compose([HOLDING], ['MANUAL_REPLACED']);
-  const ids = choice.status === 'handoff' ? [] : choice.ids.slice(0, MANUAL_MAX_ENTRIES);
+  // Only answer and partial may use entries. chat with an entry contradicts itself ("see you at my hotel" asks nothing), so it gets the standard message.
+  const ids = ['answer', 'partial'].includes(choice.status) ? choice.ids.slice(0, MANUAL_MAX_ENTRIES) : [];
   if (dietary && !ids.includes(FOOD_ENTRY) && byId.has(FOOD_ENTRY)) ids.push(FOOD_ENTRY);
-  if (!ids.length) return compose([HOLDING], [choice.status === 'answer' ? 'MANUAL_REPLACED' : 'MANUAL_HANDOFF']);
+  if (!ids.length) return compose([HOLDING], [choice.status === 'handoff' || choice.status === 'partial' ? 'MANUAL_HANDOFF' : 'MANUAL_REPLACED']);
   const partial = choice.status !== 'answer' || ids.length < choice.ids.length || (dietary && !choice.ids.includes(FOOD_ENTRY));
   return compose([...ids.map(id => byId.get(id)), ...(partial ? [THE_REST] : [])],
     [...(partial ? ['MANUAL_PARTIAL'] : []), ...(ids.includes(FOOD_ENTRY) ? ['DIETARY_ASSURANCE'] : [])]);

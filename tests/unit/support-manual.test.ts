@@ -5,7 +5,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CHARTER_VEHICLE_CUTOFF_HOURS, CONCERT_VAN_CUTOFF_HOURS, TOUR_CUTOFF_HOURS } from '../../api/_shared/booking-cutoff.js';
+import { evaluateRefundPolicy } from '../../api/_refund-policy.js';
+import { CHARTER_VEHICLE_CUTOFF_HOURS, CONCERT_VAN_CUTOFF_HOURS, isPastCutoff, TOUR_CUTOFF_HOURS } from '../../api/_shared/booking-cutoff.js';
 import { fillManualText, loadSupportManual, MANUAL_HANDOFF, MANUAL_TOPICS, SUPPORT_MANUAL } from '../../api/_shared/support-manual.js';
 import { MANUAL_JA_ZH } from '../../api/_shared/support-manual-ja-zh.js';
 import { buildManualInstruction, composeManualDraft, customerLanguage, finishedModelText, loadDraftEntries, MANUAL_DRAFT_WARNINGS, MANUAL_MAX_ENTRIES, parseManualChoice } from '../../api/_shared/support-manual-draft.js';
@@ -48,7 +49,42 @@ describe('manual content', () => {
     expect(en('CHAR-4')).toContain(`${CHARTER_VEHICLE_CUTOFF_HOURS} hour`);
     expect(en('SHOW-4').match(new RegExp(`${CONCERT_VAN_CUTOFF_HOURS} hours`, 'g'))).toHaveLength(2);
     expect(en('CHAR-3')).toContain(`${spec.extra_charges.night_surcharge_percent}%`);
-    expect(source('api/_refund-policy.js')).toMatch(/24/);
+  });
+  it('every deadline says "N hours or more", as the code allows exactly N hours, in every language', () => {
+    const at = (hours: number, seconds = 0) => new Date(Date.parse('2027-03-10T09:00:00+09:00') - hours * 3_600_000 + seconds * 1000);
+    const refund = (now: Date) => evaluateRefundPolicy({ tourDate: '2027-03-10', tourTime: '09:00', now });
+    expect(refund(at(24))).toMatchObject({ refundPercent: 100, canModify: true });
+    expect(refund(at(24, 1))).toMatchObject({ refundPercent: 0, canModify: false });
+    for (const [product, hours] of [['charter_dmz', TOUR_CUTOFF_HOURS], ['airport_icn', CHARTER_VEHICLE_CUTOFF_HOURS], ['concert_van_return', CONCERT_VAN_CUTOFF_HOURS]] as const) {
+      expect(isPastCutoff('2027-03-10', '09:00', product, 1, at(hours))).toBe(false);
+      expect(isPastCutoff('2027-03-10', '09:00', product, 1, at(hours, 1))).toBe(true);
+    }
+    const orMore = { en: /\d hours? or more/g, ko: /\d시간 이상/g, ja: /\d時間以上/g, zh: /\d小时或更[早久]/g };
+    for (const [id, count] of [['TOUR-5', 1], ['CHAR-4', 2], ['SHOW-4', 2], ['CXL-1', 1], ['CHG-1', 2]] as const) {
+      const item = manual.find(row => row.id === id);
+      for (const lang of LANGUAGES) expect(item?.[lang].match(orMore[lang]), `${id} ${lang}`).toHaveLength(count);
+    }
+    const otherEdge = /until \d+ hours?|(?:more than|at least|over) \d+ hours?|\d시간 (?:전까지|넘게|전에)|\d時間(?:前まで|前に|を超え)|\d小时(?:之前|以前|以后)|超过\d+小时/;
+    for (const item of entries) for (const lang of LANGUAGES) expect(item[lang], `${item.id} ${lang}`).not.toMatch(otherEdge);
+  });
+  it('an entry stays true when it is picked for the wrong question: it names its product and its exceptions, in every language', () => {
+    const team = { en: 'our team', ko: '담당자', ja: '担当者', zh: '工作人员' };
+    const refuses = manual.filter(item => /no refund|non-refundable/i.test(item.en));
+    expect(refuses.map(item => item.id)).toEqual(['CXL-1', 'PLAN-2']);
+    for (const item of refuses) for (const lang of LANGUAGES) expect(item[lang], `${item.id} ${lang}`).toContain(team[lang]);
+    const words = {
+      'CXL-1': { en: ['weather', 'cancelled flight', 'illness', 'concert that is cancelled', 'on our side'], ko: ['날씨', '항공편 취소', '질병', '공연 취소', '저희 쪽 문제'],
+        ja: ['天候', '欠航', '病気', 'コンサートの中止', '当社側'], zh: ['天气', '航班取消', '生病', '演唱会取消', '我们方面'] },
+      'CHG-1': { en: ['cancelled flight', 'our team'], ko: ['항공편 취소', '담당자'], ja: ['欠航', '担当者'], zh: ['航班取消', '工作人员'] },
+      'CAR-4': { en: ['For charters and airport transfers', 'Concert Private Van'], ko: ['차터와 공항 이동은', '콘서트 전용 밴'], ja: ['チャーターと空港送迎では', 'コンサート専用バン'], zh: ['包车和机场接送', '演唱会专车'] },
+      'CXL-2': { en: ['cancelled flight'], ko: ['항공편 취소'], ja: ['欠航'], zh: ['航班取消'] },
+      'MEET-1': { en: ['If your booking includes hotel pickup', 'Seoul Night Tour has no hotel pickup'], ko: ['호텔 픽업이 포함된 예약은', '나이트투어는 호텔 픽업이 없습니다'],
+        ja: ['含まれるご予約では', 'ソウルナイトツアーにホテルへのお迎えはありません'], zh: ['如果您的预订包含酒店接送', '首尔夜游不提供酒店接送'] },
+      'TOUR-2': { en: ['Day tour prices', 'ferry'], ko: ['당일 투어', '배표'], ja: ['日帰りツアー', '船'], zh: ['一日游', '船票'] },
+    };
+    for (const [id, languages] of Object.entries(words)) for (const lang of LANGUAGES) {
+      for (const word of languages[lang]) expect(manual.find(row => row.id === id)?.[lang], `${id} ${lang}`).toContain(word);
+    }
   });
   it('keeps phone numbers, mail addresses and internal words out of the public file', () => {
     const all = JSON.stringify([SUPPORT_MANUAL, MANUAL_JA_ZH]);
@@ -170,8 +206,12 @@ describe('a choice the code cannot trust gives the standard message', () => {
     expect(finishedModelText(result('STOP'))).toContain('TOUR-1');
     expect(finishedModelText(result())).toContain('TOUR-1');
   });
-  it('a status that does not fit the ids loses no question: chat with an entry is partial, handoff drops the entries', () => {
-    expect(draft('Thanks! Where do we meet?', pick('chat', 'MEET-1'))).toMatchObject({ warnings: ['MANUAL_PARTIAL'], text: expect.stringContaining('hotel lobby') });
+  it('only answer and partial may use entries: a greeting or a hand-over never carries one', () => {
+    for (const item of entries) {
+      const result = draft('Thanks, see you at my hotel!', pick('chat', item.id));
+      expect(result.warnings, item.id).toEqual(['MANUAL_REPLACED']);
+      expect(result.text).toBe('Hello, thank you for your message.\n\nOur team will check this and get back to you.\n\nCocoTrip team');
+    }
     const handoff = draft('Can you go lower?', pick('handoff', 'CXL-1'));
     expect(handoff.warnings).toEqual(['MANUAL_HANDOFF']);
     expect(handoff.text).not.toContain('refund');
