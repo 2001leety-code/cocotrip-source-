@@ -61,6 +61,25 @@ describe('CartCheckout duplicate-click guard', () => {
     expect(vi.mocked(fetch).mock.calls.every(([url]) => url === '/api/createCartOrder')).toBe(true);
   });
 
+  it('shows the new price and waits for another confirm when the price changed after adding', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response(409, { ok: false, error: 'raw server text', code: 'PRICE_CHANGED', lineUSD: ['300.00'] }))
+      .mockResolvedValueOnce(response(502, { ok: false, error: 'synthetic order failure' })));
+    render(<LanguageProvider><CartCheckout onClose={() => {}} /></LanguageProvider>);
+    expect(screen.getByText('$250.00')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm & pay' }));
+    await screen.findByText(/A price has changed since you added it/);
+    expect(screen.getByText('$300.00')).toBeTruthy();
+    expect(screen.queryByText('$250.00')).toBeNull();
+    expect(screen.queryByText('raw server text')).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm & pay' }));
+    await screen.findByText('synthetic order failure');
+    const sent = vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse(String(init?.body)).shownLineUSD);
+    expect(sent).toEqual([[250], [300]]);
+  });
+
   it.each(['ko', 'en', 'ja', 'zh'])('tells the server the language on screen (%s), so the mail can use it', async (language) => {
     localStorage.setItem('cocotrip_lang', language);
     if (language === 'ko') localStorage.setItem('cocotrip_admin_confirmed', '1'); // 손님 화면의 한국어 = 관리자만
