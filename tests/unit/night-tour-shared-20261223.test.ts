@@ -29,13 +29,21 @@ describe('일정 — 문 닫는 시간과 맞는다', () => {
     expect(min(last.time) - min(first.time)).toBe(night.durationHours! * 60);
     expect(hasReliableEditorialTiming(night.id, night.stops!, night.durationHours, night.durationDays)).toBe(true);
   });
-  it('세빛섬 카페(21:00 닫음)에 닫기 1시간 전에는 닿고, 팔각정 영업시설(23:00)보다 먼저 떠난다', () => {
-    expect(min(at('Banpo').time)).toBeLessThanOrEqual(min('20:00'));
-    expect(min(at('Bukak').time) + at('Bukak').stay_min).toBeLessThan(min('23:00'));
+  it('세빛섬 카페(21:00 닫음)에 두 시간 넘게 앞서 닿는다', () => {
+    expect(min(at('Banpo').time)).toBeLessThanOrEqual(min('19:00'));
   });
-  it('4~10월 저녁 분수 20:00·20:30 공연 동안 반포에 있다', () => {
-    expect(min(at('Banpo').time)).toBeLessThanOrEqual(min('20:00'));
-    expect(min(at('Banpo').time) + at('Banpo').stay_min).toBeGreaterThanOrEqual(min('20:50'));
+  it('4~10월 저녁 분수 19:30 공연(20분) 동안 반포에 있다', () => {
+    expect(min(at('Banpo').time)).toBeLessThanOrEqual(min('19:30'));
+    expect(min(at('Banpo').time) + at('Banpo').stay_min).toBeGreaterThanOrEqual(min('19:50'));
+  });
+  it('저녁은 식당의 마지막 주문(21:00) 40분 전에는 시작하고, 문 닫기(22:00) 전에 끝난다', () => {
+    expect(min(at('Korean BBQ').time)).toBeLessThanOrEqual(min('20:20'));
+    expect(min(at('Korean BBQ').time) + at('Korean BBQ').stay_min).toBeLessThanOrEqual(min('22:00'));
+  });
+  it('주차장을 닫은 팔각정과 뺀 광장시장이 어디에도 남지 않고, 돼지고기를 안 먹는 손님의 길을 네 언어로 알린다', () => {
+    expect(JSON.stringify([night.summary, night.description, night.highlights, night.stops])).not.toMatch(/팔각정|북악|Palgakjeong|Bukak|八角|北岳|광장시장|Gwangjang|広蔵|广藏/);
+    const other = { ko: /할랄·채식/, en: /halal or vegetarian/, ja: /ハラール/, zh: /清真、素食/ };
+    for (const lang of LANGS) expect(at('Korean BBQ').tip![lang]).toMatch(other[lang]);
   });
   it('해방촌은 빠졌고, 밥값은 손님이 낸다고 네 언어 모두 밝힌다', () => {
     const all = JSON.stringify([night.summary, night.description, night.highlights, night.stops]);

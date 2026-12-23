@@ -41,8 +41,8 @@ describe('호텔 카드', () => {
 });
 
 describe('소개 글과 일정', () => {
-  it('나이트투어의 북악스카이웨이(21:40)는 어느 계절에나 해가 진 뒤다', () => {
-    const stop = tour('tour-seoul-night').stops!.find((s) => s.name.en === 'Bukak Skyway')!;
+  it('나이트투어의 야경 공원(21:40)은 어느 계절에나 해가 진 뒤다', () => {
+    const stop = tour('tour-seoul-night').stops!.find((s) => s.name.en.includes('Bugundang'))!;
     expect(stop.time >= '21:00').toBe(true); // 서울에서 해가 가장 늦게 지는 때가 19:57쯤이다
     expect(stop.description.ko).toContain('어느 계절에나 해가 진 뒤');
     expect(stop.description.en).toContain('after dark in every season');
@@ -59,9 +59,16 @@ describe('소개 글과 일정', () => {
     expect(tower.description.ja).toContain('循環バスに乗り換え');
     expect(tower.description.zh).toContain('需换乘缆车或循环巴士');
   });
-  it('나이트투어 소개에 야경을 단정하지 않는다', () => {
+  it('나이트투어의 노을은 강에 있는 동안 해가 지는 달(4~8월)과 맑은 날만 말한다', () => {
     const night = tour('tour-seoul-night');
-    expect([night.description.en, ...night.highlights.map((h) => h.text.en)].join(' ')).not.toMatch(/Bukak Skyway night/);
+    const river = night.stops!.find((s) => s.name.en.startsWith('Banpo'))!;
+    expect(river.time <= '18:53').toBe(true); // 4월 1일 서울 일몰 18:53, 가장 늦은 때가 19:57쯤(천문 계산)
+    const end = Number(river.time.slice(0, 2)) * 60 + Number(river.time.slice(3)) + river.stay_min;
+    expect(end).toBeGreaterThanOrEqual(19 * 60 + 55);
+    for (const text of [night.summary, night.description, river.description]) {
+      expect(text.ko).toMatch(/4~8월/); expect(text.en).toMatch(/Apr–Aug|April to August/); expect(text.ja).toContain('4〜8月'); expect(text.zh).toContain('4–8月');
+    }
+    expect([night.description.ko, night.description.en, night.description.ja, night.description.zh].every((t, i) => t.includes(['맑은 날', 'clear days', '晴れた日', '晴天'][i]))).toBe(true);
   });
   it('서울 하루 투어(18~19시 한강)는 분수 공연도 일 년 내내 노을도 약속하지 않는다', () => {
     const seoul = tour('tour-seoul-city');
