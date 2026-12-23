@@ -182,7 +182,10 @@ function loadCharterSnapshot() {
   const snap = loadWizardSnapshot<CharterSnapshotValues>('charter');
   if (!snap) return null;
   // 손님 정보를 뺀 뒤에 본다 — 주소로 찾은 곳만 골랐던 저장본은 이어 갈 것이 남지 않는다.
-  const draft = snap.values && snap.values.state ? charterDraft(snap.values.state, snap.values.manualKm, snap.step, snap.values.stopsRemoved) : null;
+  const stored = snap.values && snap.values.state;
+  // 편명이 든 저장본은 2026-12-23 전 것이다. 터미널을 손님이 골랐는지 조회가 골랐는지 몰라 다시 고르게 한다.
+  if (stored && stored.airport && stored.airport.flightNumber) stored.airport.terminalLookedUp = true;
+  const draft = stored ? charterDraft(stored, snap.values.manualKm, snap.step, snap.values.stopsRemoved) : null;
   if (!draft || !hasCharterChoices(draft.state, draft.manualKm) || (draft.state.service as string | undefined) === 'kpop_shuttle') {
     clearWizardSnapshot('charter');
     return null;

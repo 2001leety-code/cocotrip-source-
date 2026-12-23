@@ -17,6 +17,7 @@ import { CharterSeoInfo } from '@/components/charter/CharterSeoInfo';
 import { ConcertVanSection } from '@/components/ConcertVanSection';
 import { resolveProductType } from '@/components/charter/resolveProductType';
 import { dispatchArea } from '../../api/_shared/dispatch-area.js';
+import { charterStep5Missing, STEP5_FIELD_LABEL, STEP5_MISSING_TITLE } from '@/components/charter/charterStep5Missing';
 import { withArrival } from '@/components/charter/flightLookup';
 import { buildCharterCartItem, charterDropoffPlace, charterPickupPlace } from '@/components/charter/charterCartItem';
 import { charterAirportDetails, charterGuestMemo } from '@/components/charter/charterGuestMemo';
@@ -399,7 +400,12 @@ function PaymentPanel({
       </div>
 
       {/* 결제 가능한 경우 — PayPal/Braintree 버튼 (확정 가격) */}
-      {resolved.payable && resolved.productType && resolved.priceKRW ? (
+      {/* 위에서 편명·날짜를 고치면 조회가 고른 터미널이 비워진다 → 다시 고를 때까지 결제 단추를 내지 않는다(5단계와 같은 조건). */}
+      {charterStep5Missing(state, true).includes('terminal') ? (
+        <p role="alert" className="charter-funnel-note text-xs text-amber-300/80 px-1">
+          {STEP5_MISSING_TITLE[language as 'en'] || STEP5_MISSING_TITLE.en}: {STEP5_FIELD_LABEL.terminal[language as 'en'] || STEP5_FIELD_LABEL.terminal.en}
+        </p>
+      ) : resolved.payable && resolved.productType && resolved.priceKRW ? (
         <>
         <PayPalBookingButton
           productType={resolved.productType}

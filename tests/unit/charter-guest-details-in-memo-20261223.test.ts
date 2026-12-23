@@ -84,7 +84,7 @@ describe('바로 결제 예약 메모', () => {
 
   it('지도 링크만 붙인 주소는 빠졌다고 적는다', () => {
     const memo = charterGuestMemo({ ...AIRPORT, meetingPlace: 'https://maps.example.test/abc' });
-    expect(memo).toContain('address: (map link only, ask the guest for the address)');
+    expect(memo).toContain('address: (no usable address, ask the guest)');
     expect(memo).not.toContain('maps.example');
   });
 
@@ -153,8 +153,6 @@ describe('저장본의 터미널', () => {
     expect(charterDraft({ ...picked, airport: { ...picked.airport, terminalLookedUp: true } }, null, 5).state.airport?.terminal).toBeUndefined();
     // 조회했지만 손님이 고른 것
     expect(charterDraft({ ...picked, airport: { ...picked.airport, arrival: { lookedUp: true, terminal: 'T1' } } }, null, 5).state.airport?.terminal).toBe('T2');
-    // 누가 골랐는지 모르는 옛 저장본
-    expect(charterDraft({ ...picked, airport: { ...picked.airport, arrival: { lookedUp: true } } }, null, 5).state.airport?.terminal).toBeUndefined();
   });
 });
 
@@ -164,6 +162,7 @@ describe('옛 저장본의 픽업 시각', () => {
     expect(charterDraft(old, null, 5).state).toMatchObject({ pickupTime: '19:30', options: { night: true } });
     expect(charterDraft({ ...old, pickupTime: '10:30' }, null, 5).state.pickupTime).toBe('10:30');
     expect(charterDraft(old, null, 5).state.startTime).toBeUndefined();
+    expect(charterDraft({ ...old, startTime: '9:30' }, null, 5).state.pickupTime).toBeUndefined();
   });
 });
 

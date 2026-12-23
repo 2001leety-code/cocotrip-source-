@@ -22,10 +22,8 @@ const GUEST_DETAILS: ReadonlySet<string> = new Set([
 function withoutGuestDetails(state: WizardState): WizardState {
   const kept = Object.fromEntries(Object.entries(state).filter(([k]) => !GUEST_DETAILS.has(k))) as unknown as WizardState;
   if (!kept.airport) return kept;
-  const { terminal, terminalLookedUp, arrival, luggage } = kept.airport;
-  // 2026-12-23 전 저장본은 누가 골랐는지 모른다(조회 결과에 terminal 칸이 없다) → 조회한 적이 있으면 다시 고르게 한다.
-  const lookedUp = terminalLookedUp || (!!arrival && arrival.terminal === undefined);
-  return { ...kept, airport: { terminal: lookedUp ? undefined : terminal, luggage } };
+  const { terminal, terminalLookedUp, luggage } = kept.airport;
+  return { ...kept, airport: { terminal: terminalLookedUp ? undefined : terminal, luggage } };
 }
 
 /** 저장본의 values. stopsRemoved = 경유지를 뺐는데 손님이 아직 3단계에서 다시 보지 않았다 → 다시 넣으라고 알린다. */
@@ -49,10 +47,10 @@ export function charterDraft(state: WizardState, manualKm: number | null, step: 
   const askStops = (stopsRemoved || (!!kept.waypoints && kept.waypoints.length > 0)) && (kept.service === 'transfer' || kept.service === 'multi_day');
   if (typedOrigin) delete kept.origin;
   // 옛 저장본에는 시각이 startTime 에만 있기도 하다. 화면은 그 시각을 보여 주는데 결제 단추는 pickupTime 만 읽어 09:00 으로 나갔다 → 하나로 맞춘다.
-  if (!kept.pickupTime && kept.startTime) {
+  const night = kept.pickupTime ? null : deriveNightFromPickup(kept.startTime);
+  if (night !== null) {
     kept.pickupTime = kept.startTime;
-    const night = deriveNightFromPickup(kept.startTime);
-    if (night !== null) kept.options = { ...kept.options, night };
+    kept.options = { ...kept.options, night };
   }
   delete kept.startTime; // 남겨 두면 손님이 시각을 지워도 '적었다'고 본다
   // 옛 저장본의 직접 적은 숙소: 글은 손님 정보라 빠지고 화면에 그 단추도 없다 → 고르지 않은 것으로 두어 5단계에서 다시 묻는다.

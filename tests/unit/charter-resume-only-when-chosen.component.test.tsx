@@ -133,7 +133,8 @@ describe('차터 이어하기 창 — 고른 것이 있을 때만', () => {
     wait();
 
     const { state } = saved()!.values;
-    expect(state).toMatchObject({ origin: 'ICN', service: 'airport_transfer', airport: { terminal: 'T1', luggage: { large: 2 } } });
+    expect(state).toMatchObject({ origin: 'ICN', service: 'airport_transfer', airport: { luggage: { large: 2 } } });
+    expect(state.airport?.terminal).toBeUndefined(); // 누가 골랐는지 모르는 옛 저장본의 터미널은 다시 고른다
     expect(JSON.stringify(state)).not.toMatch(/fixture|guest|\+8210|ZZ0000|10:00/i);
   });
 

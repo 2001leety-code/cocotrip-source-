@@ -24,8 +24,8 @@ export function charterAddressIsDropoff(state: WizardState): boolean {
 
 export function charterAddressMemo(state: WizardState): string {
   // 픽업 칸과 같은 정리(링크·숨은 글자·200자).
-  // 지도 링크만 붙였으면 남는 글이 없다 → 필수 칸이 빈 채 지나가지 않게 그렇다고 적는다.
-  const place = piece(cartPickupText(state.meetingPlace)) || (piece(state.meetingPlace) ? '(map link only, ask the guest for the address)' : '');
+  // 지도 링크만 붙였으면 정리한 뒤 남는 글이 없다 → 필수 칸이 빈 채 지나가지 않게 그렇다고 적는다.
+  const place = piece(cartPickupText(state.meetingPlace)) || (piece(state.meetingPlace) ? '(no usable address, ask the guest)' : '');
   if (!place) return '';
   return `${charterAddressIsDropoff(state) ? 'Drop-off address' : 'Pickup address'}: ${place}`;
 }
