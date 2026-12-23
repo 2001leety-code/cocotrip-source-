@@ -474,6 +474,8 @@ export const processPlanAfterAI = inngest.createFunction(
         planUrl,
         orderId: ctx.body?.paypalOrderId,
         isAdminBypass: ctx.isAdminBypass,
+        db: adminDb,
+        uid: ctx.uid,
       }).catch((e) => logger.warn(`[P220] email error: ${e.message}`));
 
       recordLeadToSheets({
