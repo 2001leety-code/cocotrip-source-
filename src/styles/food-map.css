@@ -1,0 +1,54 @@
+/* /food-map — the queue map (2026-12-23). Colours come from the role tokens (customer-cream.css). */
+.food-map__body { padding-block: 24px 56px; }
+.food-map__pass { margin: 0 0 16px; padding: 12px 14px; border-left: 3px solid var(--ec-success); background: var(--ec-surface-sunken); font-size: 14px; }
+
+.food-map__tabs { display: flex; gap: 8px; margin-bottom: 20px; }
+.food-map__tabs button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--ec-button-secondary-line);
+  border-radius: var(--ec-button-radius);
+  background: transparent;
+  color: var(--ec-text-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+.food-map__tabs button[aria-pressed='true'] { border-color: var(--ec-button-primary-bg); background: var(--ec-button-primary-bg); color: var(--ec-button-primary-fg); }
+.food-map__tabs button .ec-figure { color: inherit; }
+.food-map__tabs button:focus-visible { outline: 2px solid var(--ec-text-primary); outline-offset: 2px; }
+
+.food-map__change { max-width: var(--ec-measure); margin: -4px 0 18px; color: var(--ec-text-muted); font-size: 14px; line-height: 1.55; }
+
+.food-map__list { display: grid; gap: 14px; }
+.food-card { display: flex; flex-direction: column; min-width: 0; padding: 18px; border: 1px solid var(--ec-card-line); border-radius: var(--ec-card-radius); background: var(--ec-card-bg); color: var(--ec-text-primary); overflow-wrap: anywhere; }
+.food-card p, .food-card h3 { margin: 0; }
+.food-card__area { color: var(--ec-text-muted); font-size: 13px; font-weight: 700; }
+.food-card__name { margin-top: 2px; font-size: 20px; font-weight: 700; line-height: 1.3; }
+.food-card__ko, .food-card__checked { color: var(--ec-text-muted); font-size: 13px; }
+.food-card .food-card__why { margin-top: 10px; font-size: 15px; line-height: 1.55; }
+.food-card__facts { display: grid; gap: 10px; margin: 14px 0 0; }
+.food-card__facts > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); column-gap: 10px; font-size: 14px; line-height: 1.5; }
+.food-card__facts dt { grid-row: 1 / span 4; color: var(--ec-text-muted); }
+.food-card__facts dd { grid-column: 2; margin: 0; }
+.food-card__say { margin-top: 14px; padding: 12px 14px; background: var(--ec-surface-sunken); }
+.food-card__say p:first-child { color: var(--ec-text-muted); font-size: 12px; }
+.food-card__say p:last-child { margin-top: 2px; font-size: 18px; font-weight: 700; }
+.food-card .food-card__tags { margin-top: 12px; font-size: 13px; font-weight: 700; }
+.food-card__links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; padding-top: 16px; }
+.food-card__links .ec-btn { min-height: 44px; justify-content: center; }
+.food-card .food-card__checked { margin-top: 10px; }
+
+.food-map__more { margin-top: 24px; padding: 22px 18px; border: 1px dashed var(--ec-line-strong); border-radius: var(--ec-card-radius); }
+.food-map__more h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.35; }
+.food-map__more p { max-width: var(--ec-measure); margin: 8px 0 0; font-size: 15px; line-height: 1.55; }
+.food-map__more .ec-btn { min-height: 48px; margin-top: 16px; }
+.food-map__more .food-map__small, .food-map__notes { font-size: 13px; }
+.food-map__notes { margin-top: 24px; color: var(--ec-text-muted); line-height: 1.6; }
+.food-map__notes p { margin: 0 0 6px; }
+
+@media (min-width: 768px) {
+  .food-map__list { grid-template-columns: 1fr 1fr; gap: 18px; }
+  .food-card { padding: 22px; }
+  .food-map__more { padding: 28px; }
+}
+@media (min-width: 1100px) { .food-map__list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
