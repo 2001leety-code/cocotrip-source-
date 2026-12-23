@@ -61,7 +61,7 @@ async function openPaymentLeftFor(minutes: number, trip = TRIP) {
 }
 
 // Astra aa15b43d: 결제 화면을 열어 둔 채 자리를 뜨면 다음 손님이 앞 손님의 호텔과 편명을 봤다.
-const HOTEL_TRIP: WizardState = { ...TRIP, destinationKey: undefined, destinationCustom: 'FIXTURE HOTEL', destName: 'FIXTURE HOTEL', destLat: 1, destLng: 1 };
+const HOTEL_TRIP: WizardState = { ...TRIP, destinationCustom: 'FIXTURE HOTEL', destName: 'FIXTURE HOTEL', destLat: 1, destLng: 1 };
 const page = () => document.body.textContent || '';
 const HIDDEN = 'Hidden (screen left for 30+ min)';
 
