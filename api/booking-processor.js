@@ -136,7 +136,8 @@ async function ensurePaidAiBenefits({ ledger, orderID }) {
     if (activation.reason === 'payment-pending') {
       const captureStatus = await fetchAuthoritativeCaptureStatus(ledger.captureID, { getPaypalAccessToken, isSandbox: resolveIsSandbox() });
       if (!captureStatus) return { ok: false, reason: 'capture-status-unavailable' };
-      if (captureStatus !== 'COMPLETED') return { ok: true, skipped: true, reason: 'payment-pending' };
+      // 부분 환불(PARTIALLY_REFUNDED)도 돈이 들어온 뒤의 상태다 — 구매는 그대로 유효하다(refund-ledger 와 같은 기준).
+      if (captureStatus !== 'COMPLETED' && captureStatus !== 'PARTIALLY_REFUNDED') return { ok: true, skipped: true, reason: 'payment-pending' };
       activation = await activateAiPlannerPurchase({ ...purchase, settledCaptureID: ledger.captureID });
     }
     let coupons = { issued: 0, skipped: true };

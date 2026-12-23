@@ -95,9 +95,9 @@ describe('PayPal 이 돈을 잡아 두면(정산 대기) 아직 혜택을 주지
     expect(db.__get(`users/${UID}`)).toMatchObject({ aiFeaturesUnlocked: false });
   });
 
-  it('완료 알림이 예약 저장보다 먼저 왔어도, 처리할 때 PayPal 에 물어 정산됐으면 연다', async () => {
+  it.each(['COMPLETED', 'PARTIALLY_REFUNDED'])('완료 알림이 예약 저장보다 먼저 왔어도, 처리할 때 PayPal 이 %s 라고 하면(돈이 들어왔으면) 연다', async (status) => {
     const db = held();
-    expect(await benefits(db, 'COMPLETED')({ ledger: ledger(buttonName), orderID: ORDER })).toMatchObject({ ok: true, activation: { activated: true } });
+    expect(await benefits(db, status)({ ledger: ledger(buttonName), orderID: ORDER })).toMatchObject({ ok: true, activation: { activated: true } });
     expect(db.__get(`users/${UID}/aiPlannerPurchases/${ORDER}`)).toMatchObject({ status: 'active' });
     expect(db.__get(`bookings/${ORDER}`)).toMatchObject({ paymentPending: false });
   });
@@ -105,7 +105,9 @@ describe('PayPal 이 돈을 잡아 두면(정산 대기) 아직 혜택을 주지
   it('PayPal 에 물어보지 못하면 끝난 것으로 치지 않고 다시 시도하게 남긴다. 거절됐으면 주지 않는다', async () => {
     const db = held();
     expect(await benefits(db, null)({ ledger: ledger(buttonName), orderID: ORDER })).toEqual({ ok: false, reason: 'capture-status-unavailable' });
-    expect(await benefits(db, 'DECLINED')({ ledger: ledger(buttonName), orderID: ORDER })).toMatchObject({ ok: true, skipped: true });
+    for (const status of ['PENDING', 'DECLINED', 'FAILED', 'REFUNDED']) {
+      expect(await benefits(db, status)({ ledger: ledger(buttonName), orderID: ORDER })).toMatchObject({ ok: true, skipped: true });
+    }
     expect(db.__get(`users/${UID}/aiPlannerPurchases/${ORDER}`)).toBeFalsy();
   });
 
