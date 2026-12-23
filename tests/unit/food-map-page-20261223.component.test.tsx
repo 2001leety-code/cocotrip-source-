@@ -81,7 +81,8 @@ describe('/food-map', () => {
     state.user = { uid: 'u1' };
     state.authFetch.mockResolvedValue(answer(200, free({ onSale: true, locked: { restaurant: 0, bakery: 0 }, passUntil: '2027-02-21T03:00:00.000Z' })));
     page();
-    expect((await screen.findByRole('status')).textContent).toContain('Feb 21, 2027');
+    expect(await screen.findAllByTestId('food-place')).toHaveLength(3);
+    expect(screen.getByRole('status').textContent).toContain('Feb 21, 2027');
     expect(screen.queryByTestId('food-map-more')).toBeNull();
   });
 

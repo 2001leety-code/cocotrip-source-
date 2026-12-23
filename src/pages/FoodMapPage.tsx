@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Header } from '@/sections/Header';
 import { Footer } from '@/sections/Footer';
 import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
@@ -8,6 +8,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { formatAiPlannerUsd } from '@/lib/aiPlannerPrice';
+import { customerThemeClass } from '@/lib/customerNight';
 import {
   dayRange, googleSearch, loadFoodMap, naverSearch, shortDate, type FoodKind, type FoodMapView, type FoodPlace,
 } from '@/lib/foodMap';
@@ -105,6 +106,8 @@ export default function FoodMapPage() {
   // An answer that belongs to another account is never drawn (sign-out, account change).
   const view = !authLoading && state?.uid === uid ? state.view : null;
   const price = formatAiPlannerUsd();
+  // The head's frame is a cream style: without it (V3 switch off) the photo would fill the screen.
+  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
 
   let body;
   if (!view) body = <EcLoading label={copy.loading} lines={6} />;
@@ -144,7 +147,7 @@ export default function FoodMapPage() {
     <div className="ec-root food-map min-h-screen">
       <Header language={language} t={t} onLanguageChange={changeLanguage} />
       <main lang={language}>
-        <PageHead language={language} photo={HEAD_PHOTO}>
+        <PageHead language={language} photo={cream ? HEAD_PHOTO : undefined}>
           <p className="ph-eyebrow">{copy.eyebrow}</p>
           <h1 className="ph-title">{copy.title}</h1>
           <p className="ph-lead">{copy.lead}</p>
