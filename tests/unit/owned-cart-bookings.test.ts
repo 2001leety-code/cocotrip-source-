@@ -129,7 +129,7 @@ async function call() {
   return { ...out, json: out.body ? JSON.parse(out.body) : null };
 }
 
-beforeEach(() => { state.auth = { ok: true, uid: UID, email: EMAIL }; });
+beforeEach(() => { state.auth = { ok: true, uid: UID, email: EMAIL, emailVerified: true }; });
 
 describe('my-bookings cart read-only retrieval', () => {
   it('shows ordinary single booking plus both verified cart lines, view-only and minimal', async () => {
@@ -166,7 +166,7 @@ describe('my-bookings cart read-only retrieval', () => {
   it('no uid: no cart lookup, and cart children reached by email are not shown independently', async () => {
     const { db, calls } = fakeDb(fixtures());
     state.db = db;
-    state.auth = { ok: true, uid: '', email: EMAIL };
+    state.auth = { ok: true, uid: '', email: EMAIL, emailVerified: true };
     const r = await call();
     expect(r.status).toBe(200);
     expect(r.json.data.bookings.map((b: Listed) => b.id)).toEqual(['SYNSINGLE1']);
@@ -176,7 +176,7 @@ describe('my-bookings cart read-only retrieval', () => {
   it('different owner sees nothing from the cart', async () => {
     const { db } = fakeDb(fixtures());
     state.db = db;
-    state.auth = { ok: true, uid: 'uid-synthetic-other', email: EMAIL };
+    state.auth = { ok: true, uid: 'uid-synthetic-other', email: EMAIL, emailVerified: true };
     const r = await call();
     expect(r.json.data.bookings.map((b: Listed) => b.id)).toEqual(['SYNSINGLE1']);
     // 쿼리가 거르지 못해도 부모 ownerUid 를 다시 본다.

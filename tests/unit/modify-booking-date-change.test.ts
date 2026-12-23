@@ -93,7 +93,7 @@ beforeEach(() => {
   process.env.BOOKING_MANAGE_SIGNING_SECRET = 'd'.repeat(48);
   tokenHook.fail = false;
   verifyUserTokenSpy.mockReset();
-  verifyUserTokenSpy.mockResolvedValue({ ok: true, email: 'm@example.com', uid: 'u1' });
+  verifyUserTokenSpy.mockResolvedValue({ ok: true, email: 'm@example.com', uid: 'u1', emailVerified: true });
   mailSpy.mockReset(); mailSpy.mockResolvedValue({ sent: true, voucherAttached: true });
   alertSpy.mockClear();
   db = createFakeFirestore(tourDocs(guest()));
@@ -126,11 +126,25 @@ describe('access', () => {
   });
 
   it("another member's booking → 403, nothing written", async () => {
-    db = createFakeFirestore(tourDocs(member({ userEmail: 'owner@example.com' })));
+    db = createFakeFirestore(tourDocs(member({ userEmail: 'owner@example.com', uid: 'u2' })));
     const before = JSON.stringify(db.__dump());
     const r = await call(memberChange(), BEARER);
     expect(r.statusCode).toBe(403);
     expect(JSON.stringify(db.__dump())).toBe(before);
+  });
+
+  it('the same email that the sign-in has not verified, another member number → 403, nothing written', async () => {
+    verifyUserTokenSpy.mockResolvedValue({ ok: true, email: 'm@example.com', uid: 'u2', emailVerified: false });
+    db = createFakeFirestore(tourDocs(member()));
+    const before = JSON.stringify(db.__dump());
+    expect((await call(memberChange(), BEARER)).statusCode).toBe(403);
+    expect(JSON.stringify(db.__dump())).toBe(before);
+  });
+
+  it('a phone sign-up who paid with another PayPal: moved, and the change mail goes to the account, not to the payer', async () => {
+    db = createFakeFirestore(tourDocs(member({ userEmail: '', uid: 'u1', payerEmail: 'payer@example.com' })));
+    expect((await call(memberChange(), BEARER)).statusCode).toBe(200);
+    expect(mailSpy.mock.calls[0][0].booking.userEmail).toBe('m@example.com');
   });
 });
 

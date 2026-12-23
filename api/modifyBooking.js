@@ -29,7 +29,7 @@ import { captureError } from './_shared/sentry.js';
 import { isPreviewSuppressed, operatorSuppressedReceipt, isNotificationSuppressed } from './_shared/preview-notification-policy.js';
 import { sendPlainOperatorAlert, within } from './_shared/notify.js';
 import {
-  resolveBookingAccess, isGuestManagedBooking, verifyGuestManageToken, matchGuestEnvironment,
+  resolveBookingAccess, isGuestManagedBooking, isMemberBooking, verifyGuestManageToken, matchGuestEnvironment,
   currentDeployment,
 } from './_shared/booking-access.js';
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
@@ -283,7 +283,7 @@ export default async function handler(req, res) {
       if (fresh.parentOrderID) return false;
       if (actor.type === 'guest') {
         if (!isGuestManagedBooking(fresh) || Number(fresh.manageTokenVersion || 0) !== actor.tokenVersion) return false;
-      } else if ((fresh.userEmail || '').toLowerCase() !== String(actor.email || '').toLowerCase()) {
+      } else if (!isMemberBooking(fresh, actor)) {
         return false;
       }
       const now = new Date(nowMs);
@@ -478,7 +478,8 @@ export default async function handler(req, res) {
       ? body.language
       : (booking.language || 'en');
     const mail = await sendBookingChangeEmail({
-      booking: { ...booking, tourDate: newDate },
+      // 회원 예약인데 계정 메일이 비어 있으면(전화 가입) 결제자(남의 PayPal 일 수 있다)가 아니라 이 계정의 메일로 보낸다.
+      booking: { ...booking, tourDate: newDate, userEmail: booking.userEmail || (isGuest ? '' : actor.email) },
       bookingID,
       label: customerServiceLabel({ productType, memo: booking.memo }, mailLanguage),
       oldDate: booking.tourDate,

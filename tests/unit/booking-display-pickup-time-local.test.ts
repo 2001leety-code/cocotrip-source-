@@ -10,12 +10,13 @@ const h = vi.hoisted(() => ({
 vi.mock('../../api/_refund-policy.js', () => ({ evaluateRefundPolicy: h.evaluateRefundPolicy }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn() }));
 vi.mock('../../api/_shared/user-auth.js', () => ({
-  verifyUserToken: vi.fn(async () => ({ ok: true, email: 'member@example.invalid' })),
+  verifyUserToken: vi.fn(async () => ({ ok: true, email: 'member@example.invalid', emailVerified: true })),
 }));
 vi.mock('../../api/_shared/booking-access.js', () => ({
   AUTH_REQUIRED_MESSAGE: 'DEMO auth required',
   verifyGuestManageToken: vi.fn(() => ({ ok: true, payload: { oid: 'DEMO-ORDER-1' } })),
   matchGuestBooking: vi.fn(() => ({ ok: true })),
+  maySeeBooking: () => true,
 }));
 vi.mock('../../api/_shared/firebase-admin.js', () => {
   const snap = (docs: unknown[]) => ({ docs });

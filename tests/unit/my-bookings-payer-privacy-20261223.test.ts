@@ -6,16 +6,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Doc = Record<string, unknown>;
-const state = vi.hoisted(() => ({ byUser: [] as Array<{ id: string; data: Record<string, unknown> }>, byPayer: [] as Array<{ id: string; data: Record<string, unknown> }> }));
+const state = vi.hoisted(() => ({ auth: {} as Record<string, unknown>, byUid: [] as Array<{ id: string; data: Record<string, unknown> }>, byUser: [] as Array<{ id: string; data: Record<string, unknown> }>, byPayer: [] as Array<{ id: string; data: Record<string, unknown> }> }));
 
-vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: async () => ({ ok: true, email: 'b@example.com', uid: 'uid-b', emailVerified: true }) }));
+vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: async () => state.auth }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn() }));
 vi.mock('../../api/_shared/owned-cart-bookings.js', async (original) => ({ ...(await original() as object), loadOwnedCartBookings: async () => [] }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({
   initAdminDb: () => ({
     collection: () => ({
       where: (field: string) => {
-        const rows = field === 'userEmail' ? state.byUser : state.byPayer;
+        const rows = field === 'userEmail' ? state.byUser : field === 'uid' ? state.byUid : state.byPayer;
         const get = async () => ({ docs: rows.map((r) => ({ id: r.id, data: () => r.data })) });
         return { orderBy: () => ({ limit: () => ({ get }) }), limit: () => ({ get }) };
       },
@@ -26,7 +26,7 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({
 }));
 
 const { default: handler } = await import('../../api/my-bookings.js');
-const { payerMaySeeBooking } = await import('../../api/_shared/booking-access.js');
+const { isMemberBooking, maySeeBooking } = await import('../../api/_shared/booking-access.js');
 
 const booking = (over: Doc = {}): Doc => ({
   bookingRef: 'CT-1', orderID: 'O-1', status: 'CONFIRMED', productType: 'charter_transfer', tourDate: '2099-01-15', payerEmail: 'b@example.com',
@@ -41,7 +41,8 @@ async function list() {
   return { text: out.body, ids: JSON.parse(out.body).data.bookings.map((b: { id: string }) => b.id) as string[] };
 }
 
-beforeEach(() => { state.byUser = []; state.byPayer = []; });
+const VERIFIED = { ok: true, email: 'b@example.com', uid: 'uid-b', emailVerified: true };
+beforeEach(() => { state.auth = VERIFIED; state.byUser = []; state.byPayer = []; state.byUid = []; });
 
 describe('GET /api/my-bookings — 결제자 메일만 같은 예약', () => {
   it.each<[string, Doc]>([
@@ -74,11 +75,43 @@ describe('GET /api/my-bookings — 결제자 메일만 같은 예약', () => {
   });
 });
 
-describe('payerMaySeeBooking', () => {
-  it('빈 값으로는 열리지 않는다', () => {
-    expect(payerMaySeeBooking(null, { email: 'b@example.com', uid: 'uid-b' })).toBe(false);
-    expect(payerMaySeeBooking({ userEmail: '', payerEmail: '' }, { email: '', uid: '' })).toBe(false);
-    expect(payerMaySeeBooking({ uid: 'uid-a', payerEmail: 'b@example.com' })).toBe(false);
-    expect(payerMaySeeBooking({ payerEmail: 'b@example.com', parentOrderID: 'P' }, { email: 'b@example.com', uid: 'uid-b' })).toBe(false);
+describe('GET /api/my-bookings — 회원 번호와 확인된 메일', () => {
+  it('전화로 가입해 다른 메일의 PayPal 로 결제한 회원은 회원 번호로 찾는다', async () => {
+    state.byUid = [{ id: 'P1', data: booking({ uid: 'uid-b', payerEmail: 'spouse@example.com' }) }];
+    expect((await list()).ids).toEqual(['P1']);
+  });
+
+  it('메일이 확인 안 된 로그인(LINE 등): 같은 주소를 적었어도 남의 예약은 어느 조회로도 안 보이고, 회원 번호가 같은 예약만 보인다', async () => {
+    state.auth = { ...VERIFIED, emailVerified: false };
+    state.byUser = [{ id: 'A1', data: booking({ userEmail: 'b@example.com', uid: 'uid-a' }) }];
+    state.byPayer = [{ id: 'G1', data: booking() }];
+    state.byUid = [{ id: 'B1', data: booking({ userEmail: 'b@example.com', uid: 'uid-b', pickupLocation: '', dropoffLocation: '', airport: null }) }];
+    const r = await list();
+    expect(r.ids).toEqual(['B1']);
+    expect(r.text).not.toMatch(/SECRET|KE085/);
+  });
+});
+
+// 취소·변경 API(resolveBookingAccess)와 바우처도 같은 함수를 쓴다.
+describe('isMemberBooking / maySeeBooking', () => {
+  const me = { email: 'b@example.com', uid: 'uid-b', emailVerified: true };
+  it('확인된 메일이 같으면 회원 번호가 달라도 본인(다시 가입한 손님), 확인 안 된 메일이면 아니다', () => {
+    const old = { userEmail: ' B@Example.com ', uid: 'uid-b-before' };
+    expect(isMemberBooking(old, me)).toBe(true);
+    expect(isMemberBooking(old, { ...me, emailVerified: false })).toBe(false);
+    expect(isMemberBooking(old, { email: me.email, uid: me.uid })).toBe(false);
+  });
+  it('결제자 메일만 같은 예약은 볼 수만 있고(로그인 없이 결제한 것), 취소·변경은 이 계정으로 안 된다', () => {
+    expect(maySeeBooking({ payerEmail: 'b@example.com' }, me)).toBe(true);
+    expect(isMemberBooking({ payerEmail: 'b@example.com' }, me)).toBe(false);
+    expect(maySeeBooking({ uid: 'uid-a', payerEmail: 'b@example.com' }, me)).toBe(false);
+  });
+  it('장바구니 자식·빈 값으로는 열리지 않는다', () => {
+    expect(isMemberBooking({ uid: 'uid-b', parentOrderID: 'P' }, me)).toBe(false);
+    expect(maySeeBooking({ payerEmail: 'b@example.com', parentOrderID: 'P' }, me)).toBe(false);
+    for (const who of [undefined, {}, { email: '', uid: '', emailVerified: true }]) {
+      expect(maySeeBooking({ userEmail: '', payerEmail: '' }, who)).toBe(false);
+      expect(isMemberBooking(null, who)).toBe(false);
+    }
   });
 });
