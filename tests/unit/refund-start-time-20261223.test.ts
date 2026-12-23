@@ -21,7 +21,7 @@ vi.mock('../../api/_shared/notify.js', async (original) => ({ ...(await original
 vi.mock('../../api/_shared/operator-alerts.js', () => ({ notifyOperator: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../../api/_send-email.js', () => ({ sendEmail: vi.fn(async () => undefined) }));
 vi.mock('../../api/_shared/booking-change-emails.js', () => ({ sendBookingChangeEmail: vi.fn(async () => ({ sent: true, voucherAttached: true })) }));
-vi.mock('../../api/_shared/owned-cart-bookings.js', () => ({ isCartChildBooking: () => false, loadOwnedCartBookings: async () => [] }));
+vi.mock('../../api/_shared/owned-cart-bookings.js', async (original) => ({ ...(await original() as object), loadOwnedCartBookings: async () => [] }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn(async () => undefined) }));
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: FakeFieldValue }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({

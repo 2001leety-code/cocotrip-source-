@@ -59,6 +59,7 @@ describe('GET /api/my-bookings — 결제자 메일만 같은 예약', () => {
     ['로그인 없이 결제한 예약', {}],
     ['같은 계정이 전화로 가입해 결제한 예약', { uid: 'uid-b' }],
     ['대문자·빈칸이 섞여 저장된 옛 예약', { userEmail: ' B@Example.com ', uid: undefined }],
+    ['내가 로그인한 채 다른 메일을 적고 결제한 AI 플랜', { userEmail: 'typed@example.com', uid: 'uid-b' }],
     ['같은 메일로 다시 가입한 회원의 예전 예약', { userEmail: 'b@example.com', uid: 'uid-b-before' }],
   ])('%s은 전처럼 보인다', async (_name, over) => {
     state.byPayer = [{ id: 'B1', data: booking(over) }];

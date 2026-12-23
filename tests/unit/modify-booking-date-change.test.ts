@@ -149,6 +149,12 @@ describe('closed day (closed-days.js, 2026-12-23)', () => {
   });
 });
 
+it('a phone sign-up who paid with another PayPal: the change mail goes to the account, not to the payer', async () => {
+  db = createFakeFirestore(tourDocs(member({ userEmail: '', uid: 'u1', payerEmail: 'payer@example.com' })));
+  expect((await call(memberChange(), BEARER)).statusCode).toBe(200);
+  expect(mailSpy.mock.calls[0][0].booking.userEmail).toBe('m@example.com');
+});
+
 // 좌석 원장이 없는 투어(나이트투어, 차터 코드로 파는 투어): 운영자가 달력에서 닫은 날로는 옮길 수도 없다.
 describe('a day the operator closed (tour_availability)', () => {
   const head = (title: string) => `Tour: ${title} | 2 pax | EN driver | Phone: +82 | Pickup: Lobby`;

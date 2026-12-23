@@ -46,7 +46,8 @@ export function isMemberBooking(b, { email, uid } = {}) {
  * 보이는 것: 로그인 없이 결제한 예약, 그리고 같은 계정의 예약(전화로 가입해 결제한 뒤 메일을 연결한 회원 포함).
  */
 export function payerMaySeeBooking(b, { email, uid } = {}) {
-  return isGuestManagedBooking(b) || isMemberBooking(b, { email, uid });
+  // 회원 번호만 같은 예약(AI 플랜 결제 칸에 다른 메일을 적은 회원)은 보이기만 한다.
+  return isGuestManagedBooking(b) || isMemberBooking(b, { email, uid }) || Boolean(b && b.uid && b.uid === uid);
 }
 
 export function currentDeployment() {

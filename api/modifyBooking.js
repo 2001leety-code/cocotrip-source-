@@ -490,7 +490,8 @@ export default async function handler(req, res) {
       ? body.language
       : (booking.language || 'en');
     const mail = await sendBookingChangeEmail({
-      booking: { ...booking, tourDate: newDate },
+      // 회원 예약인데 계정 메일이 비어 있으면(전화 가입) 결제자(남의 PayPal 일 수 있다)가 아니라 이 계정의 메일로 보낸다.
+      booking: { ...booking, tourDate: newDate, userEmail: booking.userEmail || (isGuest ? '' : actor.email) },
       bookingID,
       label: customerServiceLabel({ productType, memo: booking.memo }, mailLanguage),
       oldDate: booking.tourDate,
