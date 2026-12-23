@@ -261,7 +261,7 @@ it('refuses a cart holding a seasonal course after its last date, before any Pay
   const late = { id: 'late', productType: 'charter_winter_snow', priceKRW: 416000, displayName: 'Winter course', booking: { productType: 'charter_winter_snow', passengers: 2, dateStart: '2030-01-05', dateEnd: '2030-01-05', pickupTime: '10:00' } };
   const result = await call(createCartOrder, { items: [item('a'), late] });
   expect(result.status).toBe(410);
-  expect(result.json).toMatchObject({ ok: false, code: 'DATE_UNAVAILABLE', itemIndex: 1 });
+  expect(result.json).toMatchObject({ ok: false, code: 'SEASON_ENDED', itemIndex: 1 });
   expect(state.calls).toEqual([]);
 });
 
@@ -279,7 +279,7 @@ it('refuses a cart holding a new course on a day the operator closed, and takes 
   await state.db.collection('tour_availability').doc('tour-suwon-folk-village').collection('dates').doc('2030-01-05').set({ status: 'blackout' });
   const refused = await call(createCartOrder, { items: [on('2030-01-05')] });
   expect(refused.status).toBe(410);
-  expect(refused.json).toMatchObject({ code: 'DATE_UNAVAILABLE', itemIndex: 0 });
+  expect(refused.json).toMatchObject({ code: 'DATE_CLOSED', itemIndex: 0 });
   expect(state.calls).toEqual([]);
   expect((await call(createCartOrder, { items: [on('2030-01-06')] })).status).toBe(200);
 });

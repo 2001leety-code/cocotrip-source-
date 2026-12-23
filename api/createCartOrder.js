@@ -14,6 +14,7 @@ import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { featureEnabled } from './_shared/feature-flag.js';
 import { getRuntimeFlags } from './_shared/runtime-flags.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
+import { isClosedDay } from './_shared/closed-days.js';
 import { computeCartTotalKrw, resolveLineItemKrw } from './_shared/resolve-line-item.js';
 import { checkCourseDate } from './_shared/course-season.js';
 import { isPastCutoff } from './_shared/booking-cutoff.js';
@@ -115,6 +116,12 @@ export default async function handler(req, res) {
           : `결제 불가 상품: ${computed.productType || '(unknown)'}`;
       res.writeHead(400, JSON_CORS);
       return res.end(JSON.stringify(_err(msg, computed.code)));
+    }
+    // 핵심 코스가 쉬는 날은 팔지 않는다 — 단건(createPaypalOrder)과 같은 표.
+    const closedIndex = computed.lines.findIndex((l) => isClosedDay(l.productType, l.booking.dateStart) || isClosedDay(l.productType, l.booking.bookingDate));
+    if (closedIndex >= 0) {
+      res.writeHead(410, JSON_CORS);
+      return res.end(JSON.stringify({ ..._err('This tour does not run on that date. Please pick another day.', 'DATE_CLOSED'), itemIndex: closedIndex }));
     }
 
     // 담아 둔 사이 출발했거나 예약 마감이 지난 상품, 정해진 코스가 쉬는 날은 결제하지 않는다 — 단건 createPaypalOrder 와 같은 검사.

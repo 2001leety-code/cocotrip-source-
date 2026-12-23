@@ -5,6 +5,8 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
+import { isClosedDay } from '../../api/_shared/closed-days.js';
+import { kstDatePlusDays } from '../../api/_shared/calendar-date.js';
 
 const { firestore, authUser, serverState, couponFixture } = vi.hoisted(() => ({
   serverState: {
@@ -453,6 +455,11 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
   it('matches server snapshots and PayPal amounts for every mapped catalog SKU at pax 1/2/4', async () => {
     const paxValues = [1, 2, 4];
     let mappedCases = 0;
+    // 공휴일표가 있는 해로 시계를 맞춘다. 2030년이면 DMZ 가 여는 날이 없어 아래 찾기가 10000년까지 가고 날짜 꼴이 깨진다.
+    vi.setSystemTime(new Date('2027-01-01T12:00:00Z'));
+    // DMZ 는 월요일·공휴일과 공휴일표 밖의 해를 열지 않는다(closed-days.js) — 한 주 뒤부터 모든 투어가 여는 첫 날.
+    let openDate = kstDatePlusDays(Date.now(), 7);
+    while (isClosedDay('charter_dmz', openDate)) openDate = kstDatePlusDays(new Date(`${openDate}T00:00:00Z`).getTime(), 1);
     for (const item of TOURS) {
       const productType = getTourProductType(item.id);
       const priceUnit = item.priceUnit || 'group';
@@ -464,27 +471,23 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
           expect(item.id).toBe('tour-multicity-3d');
           continue;
         }
-        // 겨울 코스는 마지막 날(가격표 last_date)이 있어 그 안의 날짜로 값을 보고, 지난 날짜는 거절되는지 본다.
-        const seasonal = productType === 'charter_winter_snow';
-        if (seasonal) {
-          vi.setSystemTime(new Date('2030-01-01T00:00:00.000Z'));
+        // 겨울 코스는 마지막 날(가격표 last_date) 뒤면 거절되고 PayPal 주문도 안 생긴다.
+        if (productType === 'charter_winter_snow') {
           const closed = mockRes();
           const ordersBefore = serverState.paypalOrderBodies.length;
           await createPaypalOrder({
             method: 'POST', headers: {}, body: {
-              productType, passengers, dateStart: '2030-01-05', dateEnd: '2030-01-05',
+              productType, passengers, dateStart: '2027-02-15', dateEnd: '2027-02-15',
               pickupTime: '10:00', language: 'en', userEmail: 'guest@example.test', expectedUSD: uiUSD,
             },
           }, closed);
           expect(closed.out.statusCode).toBe(410);
           expect(serverState.paypalOrderBodies).toHaveLength(ordersBefore);
-          vi.setSystemTime(new Date('2027-01-01T00:00:00.000Z'));
         }
-        const tourDate = seasonal ? '2027-01-05' : '2030-01-05';
         const response = mockRes();
         await createPaypalOrder({
           method: 'POST', headers: {}, body: {
-            productType, passengers, dateStart: tourDate, dateEnd: tourDate,
+            productType, passengers, dateStart: openDate, dateEnd: openDate,
             pickupTime: '09:00', durationDays: item.durationDays, language: 'en',
             userEmail: 'guest@example.test', expectedUSD: uiUSD,
           },

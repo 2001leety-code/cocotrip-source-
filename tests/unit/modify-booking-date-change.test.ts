@@ -135,6 +135,21 @@ describe('access', () => {
   });
 });
 
+describe('closed day (closed-days.js, 2026-12-23)', () => {
+  it('a DMZ booking cannot move to a Monday, another product can', async () => {
+    let monday = kstDatePlusDays(Date.now(), 40);
+    while (new Date(`${monday}T00:00:00Z`).getUTCDay() !== 1) monday = kstDatePlusDays(new Date(`${monday}T00:00:00Z`).getTime(), 1);
+    db = createFakeFirestore(tourDocs(member({ productType: 'charter_dmz' })));
+    const before = JSON.stringify(db.__dump());
+    const refused = await call(memberChange({ changes: { tourDate: monday } }), BEARER);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json).toMatchObject({ ok: false, code: 'DATE_CLOSED' });
+    expect(JSON.stringify(db.__dump())).toBe(before);
+    db = createFakeFirestore(tourDocs(member()));
+    expect((await call(memberChange({ changes: { tourDate: monday } }), BEARER)).statusCode).toBe(200);
+  });
+});
+
 describe('pre-guards (read stage) — zero writes', () => {
   const cases: Array<[string, () => void, () => Record<string, any>, number, string]> = [
     ['not CONFIRMED', () => db.__patch(PATH, { status: 'CANCELING' }), () => guestChange(), 409, 'INVALID_STATE'],
@@ -150,12 +165,12 @@ describe('pre-guards (read stage) — zero writes', () => {
     ['new date in the past', () => {}, () => memberChange({ changes: { tourDate: '2020-01-01' } }), 409, 'NEW_DATE_TOO_SOON'],
     ['new date too far', () => {}, () => memberChange({ changes: { tourDate: kstDatePlusDays(Date.now(), 366) } }), 400, 'NEW_DATE_TOO_FAR'],
     // 2026-12-23: 겨울 눈썰매 코스는 가격표 last_date 뒤로 못 옮긴다(오늘 + 300일은 언제나 그 뒤).
-    ['seasonal course after its last date', () => db.__patch(PATH, { productType: 'charter_winter_snow' }), () => memberChange({ changes: { tourDate: kstDatePlusDays(Date.now(), 300) } }), 409, 'DATE_UNAVAILABLE'],
+    ['seasonal course after its last date', () => db.__patch(PATH, { productType: 'charter_winter_snow' }), () => memberChange({ changes: { tourDate: kstDatePlusDays(Date.now(), 300) } }), 409, 'SEASON_ENDED'],
     // 2026-12-23 Astra: 운영자가 닫았거나 마감한 날로 옮기면 운행하지 않는 날의 확정 메일이 나갔다.
-    ...(['blackout', 'fully_booked'] as const).map((status): [string, () => void, () => Record<string, any>, number, string] => [
+    ...([['blackout', 'DATE_CLOSED'], ['fully_booked', 'DATE_UNAVAILABLE']] as const).map(([status, code]): [string, () => void, () => Record<string, any>, number, string] => [
       `new course onto a ${status} day`,
       () => { db.__patch(PATH, { productType: 'charter_seoraksan' }); db.__patch(`tour_availability/tour-seoraksan-sokcho/dates/${NEAR}`, { status }); },
-      () => memberChange({ changes: { tourDate: NEAR } }), 409, 'DATE_UNAVAILABLE',
+      () => memberChange({ changes: { tourDate: NEAR } }), 409, code,
     ]),
     ['nothing allowed', () => {}, () => ({ bookingID: ID, changes: { paxCount: 7 } }), 400, 'NO_CHANGES'],
   ];

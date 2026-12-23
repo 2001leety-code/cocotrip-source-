@@ -31,6 +31,7 @@ import { resolveProductType } from './resolveProductType';
 import {
   getCutoffHours, isPastCutoff, earliestPickupTimeToday, todayKstISO,
 } from '@/lib/bookingCutoff';
+import { closedDayNote, isClosedDay } from '../../../api/_shared/closed-days.js';
 
 /**
  * batch 9 (B9-19) + B-5/B-8 (2026-05-10 prod 검증):
@@ -135,6 +136,10 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
   const minDate = minPickupToday ? today : nextDayISO(today);
   useCutoffClock(startDate, pickup, cutoffHours);
   const pastCutoff = !!startDate && isPastCutoff(productType, startDate, pickup);
+  // 핵심 코스가 쉬는 날(DMZ) — 글과 판정 모두 투어 화면·서버와 같은 표(closed-days.js)에서 온다.
+  //   "다른 날을 골라 주세요"는 쉬는 날을 골랐을 때만 붙인다.
+  const closedDay = isClosedDay(productType, startDate);
+  const closedNote = closedDayNote(productType, { pickAnother: closedDay });
 
   const airport = state.airport ?? {};
   // 조회를 기다리는 동안 직접 고른 터미널과 변경한 짐은 직전 렌더 값으로 되돌리지 않는다.
@@ -325,6 +330,18 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
         <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200 flex items-start gap-2">
           <span className="text-base leading-none">⛔</span>
           <span>{i18n.bookingClosedMessage(cutoffHours)}</span>
+        </div>
+      )}
+
+      {/* 휴무 안내 — 날짜 칸은 특정 요일을 못 막으므로 고르기 전부터 알리고, 쉬는 날이면 진행을 막는다(canAdvance). */}
+      {closedNote && (
+        <div data-testid="charter-closed-day-note"
+          role={closedDay ? 'alert' : undefined}
+          className={closedDay
+            ? 'rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200 flex items-start gap-2'
+            : 'charter-funnel-note charter-funnel-note-neutral rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-[13px] text-white/60 flex items-start gap-2'}>
+          <span className="text-base leading-none" aria-hidden="true">{closedDay ? '⛔' : '📅'}</span>
+          <span>{closedNote[langCode]}</span>
         </div>
       )}
 

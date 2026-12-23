@@ -29,7 +29,7 @@ export async function checkCourseDate({ getDb, spec, productType, date, now }) {
   if (!course) return { ok: true };
   if (!isCalendarDate(date)) return { ok: false, status: 400, code: 'INVALID_DATE', error: 'A tour date (YYYY-MM-DD) is required' };
   if (isAfterCourseSeason(spec, productType, date)) {
-    return { ok: false, status: 410, code: 'DATE_UNAVAILABLE', error: 'This seasonal tour does not run on the selected date' };
+    return { ok: false, status: 410, code: 'SEASON_ENDED', error: 'This seasonal tour does not run on the selected date' };
   }
   if (isPastCutoff(date, course.start_time, productType, 1, now)) {
     return { ok: false, status: 400, code: 'BOOKING_CLOSED', error: 'Booking for that date is closed.' };
@@ -44,8 +44,8 @@ export async function checkCourseDate({ getDb, spec, productType, date, now }) {
     console.error('[course-date] operator closures unavailable → refused:', err.message);
     return { ok: false, status: 503, code: 'TOUR_DATE_CHECK_UNAVAILABLE', error: 'Could not check that date. Please try again.' };
   }
-  if (status === 'blackout' || status === 'fully_booked') {
-    return { ok: false, status: 410, code: 'DATE_UNAVAILABLE', error: 'This tour is not available on the selected date' };
-  }
+  // 쉬는 날과 만석은 손님이 읽는 말이 다르다(SLOT_REJECT_LABELS) → 이유를 나눠 보낸다.
+  if (status === 'blackout') return { ok: false, status: 410, code: 'DATE_CLOSED', error: 'This tour does not run on the selected date' };
+  if (status === 'fully_booked') return { ok: false, status: 410, code: 'DATE_UNAVAILABLE', error: 'This tour is fully booked on the selected date' };
   return { ok: true };
 }

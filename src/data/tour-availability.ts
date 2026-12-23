@@ -8,10 +8,12 @@
 // 날짜별 만석/휴무는 운영자가 admin(AdminTourAvailability)에서 Firestore 로 지정한다.
 
 import pricingSpec from './pricing_spec.json';
+import { getTourProductType } from './tours';
+import { isClosedDay } from '../../api/_shared/closed-days.js';
 
 export type AvailabilityCheck = {
   available: boolean;
-  reason?: 'past' | 'fully_booked' | 'blackout' | 'closed';
+  reason?: 'past' | 'fully_booked' | 'blackout' | 'closed' | 'season_ended';
 };
 
 const SCHEDULED_BLACKOUTS: Record<string, string[]> = {
@@ -25,7 +27,7 @@ const COURSE_LAST_DATE: Record<string, string> = {
 };
 
 /**
- * 기본 가용성 검사 — 과거 날짜와 정적 blackout 만 차단한다.
+ * 기본 가용성 검사 — 과거 날짜, 정적 blackout, 핵심 코스가 쉬는 날(api/_shared/closed-days.js)을 차단한다.
  * 만석(fully_booked)·운영 휴무는 Firestore(tour_availability)가 결정하며
  * 호출처(TourBookingDialog.isDateBlocked)가 Firestore 우선으로 결합한다.
  * @param tourId  Tour ID (예: 'tour-seoul-city')
@@ -51,6 +53,11 @@ export function checkAvailability(tourId: string, dateISO: string): Availability
 
   // 3. 계절 코스가 끝난 뒤
   if (COURSE_LAST_DATE[tourId] && dateISO > COURSE_LAST_DATE[tourId]) {
+    return { available: false, reason: 'season_ended' };
+  }
+
+  // 4. 핵심 코스가 쉬는 날 — 서버(createPaypalOrder·modifyBooking)와 같은 표
+  if (isClosedDay(getTourProductType(tourId), dateISO)) {
     return { available: false, reason: 'closed' };
   }
 
@@ -77,9 +84,15 @@ export const REASON_LABELS: Record<NonNullable<AvailabilityCheck['reason']>, Rec
     zh: '因定期维护停业。',
   },
   closed: {
-    ko: '휴업일입니다.',
-    en: 'Closed on this date.',
-    ja: '休業日です。',
-    zh: '当日休业。',
+    ko: '이 날은 투어의 주요 장소가 쉽니다. 다른 날짜를 선택하세요.',
+    en: 'The main stops of this tour are closed on this date. Please pick another date.',
+    ja: 'この日はツアーの主な見学場所が休みです。他の日付をお選びください。',
+    zh: '当天该行程的主要景点休息，请选择其他日期。',
+  },
+  season_ended: {
+    ko: '이 투어는 이 날짜에 운행하지 않습니다. 운행 기간이 끝난 뒤입니다. 더 이른 날짜를 선택하세요.',
+    en: 'This seasonal tour has ended by this date. Please pick an earlier date.',
+    ja: 'この日は季節限定ツアーの運行期間が終わっています。もっと早い日付をお選びください。',
+    zh: '该季节性行程在此日期前已结束，请选择更早的日期。',
   },
 };

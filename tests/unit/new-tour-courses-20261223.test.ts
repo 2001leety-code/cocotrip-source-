@@ -3,10 +3,11 @@
  * 잠그는 것: 화면 값 = 서버 값, 출발 시각과 정류장 시각이 앞뒤가 맞음, 네 언어, 겨울 코스 마지막 날,
  *            차터 화면 목록에 안 섞임, 대표 그림이 사진이 아니라고 적힘.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import spec from '../../src/data/pricing_spec.json';
+import { SLOT_REJECT_LABELS } from '../../src/lib/tourSlotBooking';
 import { TOURS, getTourPriceKRW, getTourProductType } from '../../src/data/tours';
 import { checkAvailability } from '../../src/data/tour-availability';
 import { isTourIllustration, TOUR_ILLUSTRATION_NOTE } from '../../src/lib/tourIllustration';
@@ -89,7 +90,7 @@ describe('겨울 코스 마지막 날', () => {
   it('화면 달력과 서버가 같은 날까지만 받는다', () => {
     expect(isAfterCourseSeason(spec, 'charter_winter_snow', last)).toBe(false);
     expect(isAfterCourseSeason(spec, 'charter-winter-snow', '2027-02-15')).toBe(true);
-    expect(checkAvailability('tour-winter-snow', '2099-01-05')).toMatchObject({ available: false, reason: 'closed' });
+    expect(checkAvailability('tour-winter-snow', '2099-01-05')).toMatchObject({ available: false, reason: 'season_ended' });
   });
   it('다른 코스와 상품에는 마지막 날이 없다', () => {
     for (const sku of ['charter_seoraksan', 'charter_gyeongju_busan', 'charter_suwon', 'charter_seoul_city', '', undefined]) {
@@ -108,8 +109,23 @@ describe('checkCourseDate — 결제·장바구니·날짜 변경이 함께 쓰�
   it('열린 날은 받고, 운영자가 닫았거나 마감한 날은 거절한다', async () => {
     expect(await check()).toEqual({ ok: true });
     expect(await check({}, { [day]: { status: 'available' } })).toEqual({ ok: true });
-    for (const status of ['blackout', 'fully_booked']) {
-      expect(await check({}, { [day]: { status } })).toMatchObject({ ok: false, status: 410, code: 'DATE_UNAVAILABLE' });
+    expect(await check({}, { [day]: { status: 'blackout' } })).toMatchObject({ ok: false, status: 410, code: 'DATE_CLOSED' });
+    expect(await check({}, { [day]: { status: 'fully_booked' } })).toMatchObject({ ok: false, status: 410, code: 'DATE_UNAVAILABLE' });
+    expect(await check({ productType: 'charter_winter_snow', date: '2027-04-10' })).toMatchObject({ ok: false, status: 410, code: 'SEASON_ENDED' });
+  });
+
+  it('쉬는 날과 기간이 끝난 날을 만석이라고 하지 않는다 (네 언어, 이유마다 다른 말)', () => {
+    const FULL = { ko: /만석|마감/, en: /fully booked|sold out/i, ja: /満席/, zh: /订满|已满/ };
+    for (const l of LANGS) {
+      const { DATE_UNAVAILABLE, DATE_CLOSED, SEASON_ENDED } = SLOT_REJECT_LABELS[l];
+      expect(DATE_UNAVAILABLE).toMatch(FULL[l]);
+      expect(DATE_CLOSED).not.toMatch(FULL[l]);
+      expect(SEASON_ENDED).not.toMatch(FULL[l]);
+      expect(DATE_CLOSED).not.toBe(SEASON_ENDED);
+    }
+    for (const file of ['CartCheckout', 'PayPalBookingButton']) {
+      const src = readFileSync(resolve(process.cwd(), `src/components/${file}.tsx`), 'utf8');
+      for (const code of ['DATE_CLOSED', 'SEASON_ENDED']) expect(src, `${file} ${code}`).toContain(`json.code === '${code}'`);
     }
   });
 
