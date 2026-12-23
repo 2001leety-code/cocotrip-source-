@@ -9,14 +9,15 @@ import { TOURS } from '../../src/data/tours';
 import { charterStopsMemo } from '../../src/lib/charterExtras';
 import { STOP_NOTES } from '../../api/_shared/stop-notes-data.js';
 import { isStopClosed } from '../../api/_shared/closed-days.js';
+import { LODGING } from '../../api/_shared/dispatch-area.js';
 import {
   TOUR_STOPS, bookingStops, mergeStopNotes, stopBriefLines, stopFullBlocks, stopNoteInput, stopReport,
 } from '../../api/_shared/stop-notes.js';
 
 const { callBot, sendBotMessage, notify, verifyAdminToken } = vi.hoisted(() => ({
-  callBot: vi.fn(async (..._a: any[]) => ({ result: { message_id: 9 } })),
-  sendBotMessage: vi.fn(async (..._a: any[]) => ({ ok: true })),
-  notify: vi.fn(async (..._a: any[]) => ({})),
+  callBot: vi.fn<(...a: any[]) => Promise<any>>(async () => ({ result: { message_id: 9 } })),
+  sendBotMessage: vi.fn<(...a: any[]) => Promise<any>>(async () => ({ ok: true })),
+  notify: vi.fn<(...a: any[]) => Promise<any>>(async () => ({})),
   verifyAdminToken: vi.fn(async () => ({ ok: true, uid: 'u', email: 'owner@example.com' })),
 }));
 let db: any;
@@ -149,6 +150,22 @@ describe('운영자가 고친 말', () => {
   });
 });
 
+describe('숙소와 손님 글', () => {
+  it('숙소 이름에 든 관광지는 들르는 곳이 아니다', () => {
+    for (const dropoffLocation of ['Gyeongbokgung Guesthouse 12-3', 'Hotel near Bulguksa, Gyeongju']) expect(stopReport({ tourDate: '2027-01-12', dropoffLocation }, notes)).toEqual([]);
+    expect(stopReport({ tourDate: '2027-01-12', dropoffLocation: 'Gyeongbokgung Palace' }, notes).map((s: any) => s.id)).toEqual(['gyeongbokgung']);
+    for (const note of Object.values(STOP_NOTES) as any[]) for (const word of [note.name, ...note.aliases]) expect(LODGING.test(word), word).toBe(false);
+  });
+  it('수락 전 글에는 손님이 적은 들르는 곳이 그대로 나가지 않고, 우리 표의 이름만 나간다', async () => {
+    const b = { productType: 'charter_custom', tourDate: '2027-01-13', paxCount: 2, memo: 'Phone: +82 1000000000 | Stops: Gwangjang Market, Fixture Friend House | Notes: N Seoul Tower, room 1201' };
+    db = createFakeFirestore({ 'bookings/ORD1': b });
+    await sendDispatchToDriver({ orderID: 'ORD1', booking: b, driverChatId: '42', driver: { name: '기사', active: true } });
+    const t = text(callBot.mock.calls[0]);
+    expect(t).toContain('• 광장시장: ');
+    expect(t).not.toMatch(/Fixture|1201|1000000000/);
+  });
+});
+
 describe('기사님께 가는 글', () => {
   const driver = { name: '기사', active: true };
   const seed = (booking: any, more = {}) => { db = createFakeFirestore({ 'bookings/ORD1': booking, 'drivers/42': driver, ...more }); };
@@ -193,7 +210,7 @@ describe('기사님께 가는 글', () => {
     const d = { driverName: '기사', driverChatId: 42, telegramMessageId: 5 };
     await handleAccept('tok', { chatId: 42, callbackId: 'c' }, db.collection('dispatch_messages').doc('ORD1_42'), d, 'ORD1');
     const edit = callBot.mock.calls.find((c) => c[1] === 'editMessageText')!;
-    for (const part of ['날짜: 2027-01-13', '픽업: Test Hotel', '배차 메모: 정문 앞에서 기다려 주세요', '1개월']) expect(text(edit)).toContain(part);
+    for (const part of ['날짜: 2027-01-13', '픽업: Test Hotel', '운영자 안내: 정문 앞에서 기다려 주세요', '1개월']) expect(text(edit)).toContain(part);
     const note = callBot.mock.calls.find((c) => c[1] === 'sendMessage')!;
     expect(note[2].chat_id).toBe(42);
     expect(text(note)).toContain('<b>1. 경복궁</b>\n주차: ');

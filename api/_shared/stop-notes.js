@@ -8,6 +8,7 @@
 import { STOP_NOTES, CHECKED_ON } from './stop-notes-data.js';
 import { isStopClosed } from './closed-days.js';
 import { productCode } from './booking-details.js';
+import { LODGING } from './dispatch-area.js';
 
 export const STOP_NOTES_COLLECTION = 'stop_notes';
 /** 운영자가 고칠 수 있는 글 칸 [열쇠, 이름, 기사님 글에 쓰는 머리]. 순서대로 보인다. */
@@ -139,7 +140,8 @@ export function bookingStops(booking, notes) {
   const days = start ? Array.from({ length: (byDay ? byDay.length - 1 : span) + 1 }, (_, i) => addDays(start, i)) : [];
   // 타는 곳(호텔)은 보지 않는다. 내리는 곳과 'Charter: 출발 → 도착' 의 도착, 경유지, 적은 글만 본다.
   const picked = [...memos.flatMap((parts) => [...partValue(parts, 'Stops').split(', '), partValue(parts, 'Charter').split(' → ')[1]]), booking.dropoffLocation];
-  for (const text of picked) for (const id of stopsInText(text, notes)) add(id, 'picked', days);
+  // 숙소 이름에 든 관광지("경복궁 게스트하우스")는 들르는 곳이 아니다. 쉬는 날 되묻기도 잘못 걸린다.
+  for (const text of picked.filter((name) => !LODGING.test(name || ''))) for (const id of stopsInText(text, notes)) add(id, 'picked', days);
   const typed = [...memos.map((parts) => { const at = parts.findIndex((p) => p.startsWith('Notes: ')); return at < 0 ? '' : parts[at].slice(7); }), booking.dispatchMemo];
   for (const text of typed) for (const id of stopsInText(text, notes)) add(id, 'typed', days);
   return [...found.values()];

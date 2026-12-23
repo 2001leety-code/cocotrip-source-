@@ -25,10 +25,12 @@ import { initAdminDb } from './firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { computeExpiryDate } from './dispatch-sweep.js';
 import { bookingPickupTime } from './pickup-time.js';
-import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoWithoutPickup } from './booking-details.js';
+import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoForDriverOffer, memoWithoutPickup } from './booking-details.js';
+import { bookingGuestName } from './booking-contact.js';
 import { concertVanDriverLines } from './concert-van.js';
 import { productDisplayLabel } from './pricing.js';
 import { loadStopNotes, stopBriefLines, stopFullBlocks, stopReport } from './stop-notes.js';
+import { DISPATCH_AREA_UNKNOWN, dispatchAreaText } from './dispatch-area.js';
 
 /**
  * 처리방침 제3·7조 "렌터카 회사·기사에게 준 정보 = 운행 끝난 뒤 1개월".
@@ -36,17 +38,60 @@ import { loadStopNotes, stopBriefLines, stopFullBlocks, stopReport } from './sto
  */
 export const DISPATCH_RETENTION_NOTICE = '운행이 끝나면 1개월 안에 이 예약 정보를 지워 주세요.';
 
-/** 상품부터 메모까지. 수락 전 글과 수락한 뒤 글이 같이 쓴다. withVan=false 면 공연 밴 줄을 뺀다(수락 뒤 글이 따로 적는다). */
-export function dispatchDetails(booking, { withVan = true } = {}) {
+/** 운영자가 배차 화면에 적은 안내(대개 정확한 픽업 위치)가 있으면 수락 전 글에 넣는 줄. */
+export const OPERATOR_NOTE_HINT = '운영자 안내 있음 (수락하면 보입니다)';
+
+/**
+ * 수락한 기사 한 명에게만 보이는 예약 정보. 수락하면 배차 요청 글이 이 글로 바뀌므로 날짜·장소·연락처를 다시 적는다
+ * (전에는 '픽업 장소에서 대기' 한 줄만 남아 기사가 볼 곳이 없었다). 예약 문서가 아직 없으면 빈 배열.
+ * @param {object|null|undefined} booking — bookings 문서
+ * @returns {string[]} 이스케이프 전 글자 줄
+ */
+export function acceptedBookingLines(booking) {
+  if (!booking || !booking.tourDate) return [];
+  const pickupTime = bookingPickupTime(booking);
+  const meeting = isMeetingPointBooking(booking);
+  const van = concertVanDriverLines(booking); // 공연 전용 밴의 장소 줄은 부르는 쪽이 따로 붙인다
+  // 텔레그램 글은 4096자까지다. 요청 글이 아주 길면 수락 글이 아예 안 나가 연락처까지 못 받으므로 뒤를 줄인다(연락처·장소 조각은 요청 글보다 앞에 있다).
+  const fullMemo = String((meeting ? memoWithoutPickup(booking.memo) : booking.memo) || '');
+  const memo = fullMemo.length > 2500 ? `${Array.from(fullMemo).slice(0, 2500).join('')}… (글이 길어 줄였습니다. 나머지는 운영자에게 확인해 주세요)` : fullMemo;
+  // 봇 빠른 등록 예약은 연락처·숙소·항공편이 메모가 아니라 제 칸에 있다. 메모에 이미 적힌 값은 두 번 적지 않는다.
+  const extra = (label, value) => {
+    const text = typeof value === 'string' ? value.trim() : '';
+    return text && !memo.includes(text) ? `${label}: ${text}` : '';
+  };
+  return [
+    `날짜: ${booking.tourDate}`,
+    pickupTime ? `시간: ${pickupTime}` : '',
+    booking.paxCount ? `인원: ${booking.paxCount}명` : '',
+    meeting ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})` : !van.length && booking.pickupLocation ? `픽업: ${booking.pickupLocation}` : '',
+    booking.dropoffLocation && !van.length ? `드롭오프: ${booking.dropoffLocation}` : '',
+    memo ? `메모: ${memo}` : '',
+    extra('손님', bookingGuestName(booking)),
+    extra('연락처', booking.customerPhone),
+    meeting ? '' : extra('숙소', booking.hotelAddress),
+    extra('터미널', booking.terminal),
+    extra('편명', booking.flightNumber),
+    extra('운영자 안내', booking.dispatchMemo),
+  ].filter(Boolean);
+}
+
+/**
+ * 배차 요청 글. 자동 배차, 관리자 화면, 봇의 /dispatch 가 모두 이 한 벌을 쓴다.
+ * report = 이 예약이 들르는 곳(stopReport). 곳 이름은 우리 표의 글자만 나가고 손님이 적은 글은 나가지 않는다.
+ */
+export function buildDispatchText(orderID, booking, report = []) {
+  const brief = stopBriefLines(report);
   // 손님 바우처·메일에 찍히는 시각과 같은 값(처리기 예약·bookings 문서 둘 다). HH:MM 꼴만 통과, 없으면 줄 없음.
   const pickupTime = bookingPickupTime(booking);
   // 집합 장소 상품: 메모의 'Pickup: 손님 호텔' 조각은 기사 글에서 뺀다(저장 메모는 그대로).
-  const memo = isMeetingPointBooking(booking) ? memoWithoutPickup(booking.memo) : booking.memo;
-  // 배차 창에서 적은 메모. 예약 메모에 이미 합쳐져 있으면 두 번 적지 않는다.
-  const extra = String(booking.dispatchMemo || '').trim();
-  const van = concertVanDriverLines(booking); // 공연 전용 밴: 픽업·드롭오프 대신 공연 시작·공연장·호텔 줄
+  // 수락 전 글은 활성 기사 모두에게 간다 — 손님이 적은 글·연락처를 빼고, 타는 곳·내리는 곳은 지역 이름만("서울 명동") 보인다.
+  const memo = memoForDriverOffer(isMeetingPointBooking(booking) ? memoWithoutPickup(booking.memo) : booking.memo);
+  const van = concertVanDriverLines(booking, dispatchAreaText); // 공연 전용 밴: 픽업·드롭오프 대신 공연 시작·공연장·호텔 줄
   // 2026-10-26: parse_mode HTML 직접 발송 — 동적 값은 escapeTelegram (고객 메모의 '<'·'&' 로 발송 실패 방지).
   return (
+    `<b>새 배차 요청</b>\n` +
+    `예약번호: <code>${esc(orderID)}</code>\n` +
     `상품: ${esc(booking.product || booking.productType ? productDisplayLabel(booking.product || booking.productType) : '-')}\n` +
     `날짜: ${esc(booking.tourDate || '-')}\n` +
     (pickupTime ? `시간: ${pickupTime}\n` : '') +
@@ -54,20 +99,10 @@ export function dispatchDetails(booking, { withVan = true } = {}) {
     // 집합 장소 상품(서울 나이트투어): 손님 메일·바우처와 같은 집합 장소·시각 — 손님 호텔로 가지 않게(2026-12-14).
     (isMeetingPointBooking(booking)
       ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})\n`
-      : van.length ? (withVan ? `${esc(van.join('\n'))}\n` : '') : `픽업: ${esc(booking.pickupLocation || '-')}\n`) +
-    (booking.dropoffLocation && !van.length ? `드롭오프: ${esc(booking.dropoffLocation)}\n` : '') +
+      : van.length ? `${esc(van.join('\n'))}\n` : `픽업: ${esc(dispatchAreaText(booking.pickupLocation))}\n`) +
+    (booking.dropoffLocation && !van.length ? `드롭오프: ${esc(dispatchAreaText(booking.dropoffLocation))}\n` : '') +
     (memo ? `\n메모: ${esc(memo)}\n` : '') +
-    (extra && memo !== extra && !String(memo || '').endsWith(` / ${extra}`) ? `\n배차 메모: ${esc(extra)}\n` : '')
-  );
-}
-
-/** 배차 요청 글. report = 이 예약이 들르는 곳(stopReport). */
-export function buildDispatchText(orderID, booking, report = []) {
-  const brief = stopBriefLines(report);
-  return (
-    `<b>새 배차 요청</b>\n` +
-    `예약번호: <code>${esc(orderID)}</code>\n` +
-    dispatchDetails(booking) +
+    (booking.dispatchMemo ? `${OPERATOR_NOTE_HINT}\n` : '') +
     (brief.length ? `\n<b>가는 곳 주의</b>\n${esc(brief.join('\n'))}\n` : '') +
     (report.length ? `\n수락하시면 가는 곳마다 주차와 내려 줄 곳을 보내 드려요.\n` : '') +
     `\n10분 내 응답 부탁드립니다.\n${DISPATCH_RETENTION_NOTICE}`
@@ -180,7 +215,7 @@ export async function sendDispatchToDriver(opts) {
     expiresAt: computeExpiryDate(sentAt),
   });
 
-  return { ok: true, messageId: sent.result?.message_id || null };
+  return { ok: true, messageId: sent.result?.message_id || null, areaUnknown: text.includes(DISPATCH_AREA_UNKNOWN) };
 }
 
 /**

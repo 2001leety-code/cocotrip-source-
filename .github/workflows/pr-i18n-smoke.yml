@@ -18,6 +18,11 @@ name: PR i18n Smoke (Vercel Preview)
 # build for these paths → deployment_status absent → smoke BLOCKED on
 # scripts-only PRs (eg PR #478 vercel-ignore.sh fix itself).
 # IMPORTANT: keep in sync with vercel-ignore.sh — drift causes silent re-occur.
+#
+# 2026-12-23: 미리보기는 마지막 커밋에 [preview] 가 있을 때만 만들어진다 (scripts/vercel-ignore.sh).
+# 그래서 코드와 시험·문서가 섞인 PR 을 여기서 빈 통과시키면, 미리보기 검사를 한 번도 안 한 채 합칠 수 있게 된다.
+# 이제 scope 가 바뀐 파일을 vercel-ignore.sh 의 같은 목록으로 보고, 전부 미리보기와 무관할 때만 `smoke` 로 통과시킨다.
+# 섞인 PR 은 이름이 다른 `smoke-needs-preview` 로 끝나고, 필수 검사 `smoke` 는 미리보기가 뜬 뒤 진짜 검사가 채운다.
 
 on:
   deployment_status:
@@ -59,13 +64,48 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    name: preview-scope
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      preview_needed: ${{ steps.files.outputs.preview_needed }}
+    steps:
+      - name: Checkout the shared file list
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      # 실패하거나 목록이 잘리면(API 상한 3000개) "필요함"으로 둔다 — 빈 통과보다 막히는 쪽이 안전하다.
+      - name: Does this PR need a preview?
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          COUNT: ${{ github.event.pull_request.changed_files }}
+        run: |
+          needed=true
+          if [ "$COUNT" -lt 3000 ] && files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" \
+              --jq '.[] | .filename, (.previous_filename // empty)'); then
+            if printf '%s' "$files" | bash scripts/vercel-ignore.sh --classify; then needed=false; fi
+          fi
+          echo "preview_needed=$needed" >> "$GITHUB_OUTPUT"
+          echo "preview_needed=$needed"
+
   smoke:
+    # 필수 검사 이름 `smoke` 는 (1) 미리보기에서 진짜로 돌았거나 (2) 미리보기가 필요 없는 PR 일 때만 쓴다.
+    name: ${{ (github.event.deployment_status.state == 'success' || needs.scope.outputs.preview_needed == 'false') && 'smoke' || 'smoke-needs-preview' }}
+    needs: scope
     if: |
-      github.event_name == 'pull_request' ||
-      (github.event_name == 'deployment_status' &&
-       github.event.deployment_status.state == 'success' &&
-       github.event.deployment.environment == 'Preview' &&
-       github.event.deployment.creator.login == 'vercel[bot]')
+      !cancelled() &&
+      (github.event_name == 'pull_request' ||
+       (github.event_name == 'deployment_status' &&
+        github.event.deployment_status.state == 'success' &&
+        github.event.deployment.environment == 'Preview' &&
+        github.event.deployment.creator.login == 'vercel[bot]'))
     # 2026-10-23: ubuntu-latest 가 2026-10-12 부터 26.04 — 캐시된 Playwright webkit 이 libicu74(24.04)를 요구해 실패. 버전 고정.
     runs-on: ubuntu-24.04
     # 2026-05-13 PR #402: 10 → 15 분 상향. 배경: PR #397 + #401 두 차례 10m15s
@@ -89,9 +129,15 @@ jobs:
       # This auto-pass step closes that gap. See PR #402 incident (PR #404 fix).
       - name: Auto-pass — workflow/docs-only PR (no preview deploy)
         if: github.event_name == 'pull_request'
+        env:
+          PREVIEW_NEEDED: ${{ needs.scope.outputs.preview_needed }}
         run: |
-          echo "::notice::PR matches Vercel-ignored paths — no preview deployment expected."
-          echo "::notice::Auto-pass to satisfy branch protection 'smoke' required check."
+          if [ "$PREVIEW_NEEDED" = "false" ]; then
+            echo "::notice::PR matches Vercel-ignored paths — no preview deployment expected."
+            echo "::notice::Auto-pass to satisfy branch protection 'smoke' required check."
+          else
+            echo "::notice::미리보기가 필요한 PR 입니다. 합치기 전 마지막 커밋 메시지에 [preview] 를 넣어 push 하면 필수 검사 smoke 가 돕니다."
+          fi
 
       - name: Checkout PR head (use deployment ref)
         if: github.event_name == 'deployment_status'

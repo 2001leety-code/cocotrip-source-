@@ -98,14 +98,14 @@ describe('D4 — 배차 메시지 동적 값 escape (직접 callBot 발송)', ()
     const r = await sendDispatchToDriver({
       orderID: 'ORD<1>', driverChatId: '42', driverBotToken: 'tkn',
       driver: { name: '기사', active: true },
-      booking: { product: 'Tour & <b>VIP</b>', tourDate: '2026-11-01', paxCount: 3, pickupLocation: 'Hotel <Lotte>', memo: 'A&B <script>' },
+      booking: { product: 'Tour & <b>VIP</b>', tourDate: '2026-11-01', paxCount: 3, pickupLocation: 'Hotel <Lotte>', memo: 'A&B <script>' }, // 2026-12-23: 손님이 적은 글은 수락 전 글에 아예 안 나간다
     });
     expect(r.ok).toBe(true);
     const text = String((callBot.mock.calls[0] as unknown[])[2] && ((callBot.mock.calls[0] as unknown[])[2] as { text: string }).text);
     expect(text).toContain('예약번호: <code>ORD&lt;1&gt;</code>');
     expect(text).toContain('상품: Tour &amp; &lt;b&gt;VIP&lt;/b&gt;');
-    expect(text).toContain('픽업: Hotel &lt;Lotte&gt;');
-    expect(text).toContain('메모: A&amp;B &lt;script&gt;');
+    expect(text).not.toMatch(/Lotte|script/);
+    expect(text).toContain('손님 요청 글 있음');
     expect(text).toMatch(/^<b>새 배차 요청<\/b>/);
   });
 });

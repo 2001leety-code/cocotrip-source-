@@ -74,6 +74,9 @@ export interface WizardState {
   //   운영 정보로 보존 (결제 자체는 userEmail=auth 유지, 이건 운영자 연락/확인용 보강).
   customerEmail?: string;
   meetingPlace?: string;
+  flightArrivalTime?: string;    // HH:mm — 손님이 적은(또는 조회로 채워진) 비행기 도착 시각. 공항 픽업 전용, 운영 정보.
+  flightArrivalFor?: string;     // 위 시각을 적을 때의 편명. 편명이 다른 비행기로 바뀌면 시각은 남기고 다시 확인하라고 알린다(arrivalNeedsCheck).
+  flightArrivalTyped?: boolean;  // 위 시각을 손님이 적었는가. false = 조회가 채운 시각 → 편명·날짜가 바뀌면 조회 결과와 함께 비운다.
   // multi_day 전용 — 숙소 위치 (운영 정보)
   lodgingLocation?: LodgingLocation;
   lodgingCustom?: string;        // lodgingLocation = 'custom' 일 때
@@ -90,6 +93,7 @@ export interface WizardState {
   airport?: {
     terminal?: 'T1' | 'T2';          // ICN 선택 시 필수
     flightNumber?: string;            // 편명 (예: KE085, OZ213)
+    terminalLookedUp?: boolean;       // 터미널을 조회가 골랐다. 손님이 직접 골랐으면 없다 → 조회가 바꾸거나 지우지 못한다 (flightLookup.ts)
     luggage?: {
       small?: number;                 // 기내 반입 (캐리어 S 또는 배낭)
       medium?: number;                // 24인치
@@ -102,6 +106,7 @@ export interface WizardState {
       gate?: string;
       origin?: string;                // 출발지 공항 (예: TAIPEI)
       status?: string;                // Arrived / Delayed 등
+      terminal?: 'T1' | 'T2' | '';    // 조회한 터미널. 모르면 ''
       lookedUp?: boolean;             // 조회 성공 여부
     };
   };

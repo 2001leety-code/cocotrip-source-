@@ -741,6 +741,7 @@ export async function handleDispatchCommand(botToken, p) {
     `예약: <code>${escapeHtmlLocal(orderID)}</code>\n` +
     `기사: ${escapeHtmlLocal(driver.name || '-')} (${escapeHtmlLocal(driver.vehicle || '-')})\n` +
     `메시지ID: ${result.messageId || '-'}\n\n` +
+    (result.areaUnknown ? '⚠️ 예약에서 지역 이름을 못 찾아 기사 글에 "지역 확인 필요"로 나갔습니다. 기사에게 지역을 알려 주세요.\n\n' : '') +
     `기사 응답을 기다리는 중...`);
 }
 
