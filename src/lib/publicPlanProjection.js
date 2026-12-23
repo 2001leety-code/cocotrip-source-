@@ -5,7 +5,7 @@
 import { departureBreakfastNote, hasBreakfastNote, stripBreakfastNoteText } from './departureBreakfastNote.js';
 import { departureMealNote, hasDepartureMealNote, stripDepartureMealNoteText } from './departureMealNote.js';
 import { arrivalRestNote, hasArrivalRestNote, stripArrivalRestText } from './arrivalRestNote.js';
-import { itineraryForGuest } from '../../api/_shared/diet-dishes.js';
+import { hasSafetyDiet, itineraryForGuest, savedPlanDiets } from '../../api/_shared/diet-dishes.js';
 import { revisitNote, stripRevisitNote } from './revisitNote.js';
 import { strictHHMMToMin, REST_DAY_LATE_ARRIVAL_MIN } from './arrivalRestRules.js';
 
@@ -295,7 +295,10 @@ export function projectPublicPlan(plan, options = {}) {
   if (Array.isArray(shown.days)) {
     itinerary.days = shown.days.map((day) => projectDay(day, language, terms)).filter((day) => day !== undefined);
   }
-  const restaurants = shown.recommended_restaurants;
+  // 식이 손님의 목록은 이름표(halal·vegan) 없이 싣는다 — 빈 묶음 하나만으로도 손님의 식이가 드러난다.
+  const own = shown.recommended_restaurants;
+  const rows = isRecord(own) && !options.privateSource && hasSafetyDiet(savedPlanDiets(source.input)) ? Object.values(own).flat() : null;
+  const restaurants = rows ? (rows.length > 0 ? { general: rows } : undefined) : own;
   if (Array.isArray(restaurants)) itinerary.recommended_restaurants = project(restaurants, [restaurantSchema], terms);
   else if (isRecord(restaurants)) itinerary.recommended_restaurants = project(restaurants,
     { general: [restaurantSchema], vegan: [restaurantSchema], halal: [restaurantSchema] }, terms);

@@ -70,7 +70,8 @@ describe('이미 저장된 일정 — 보여 줄 때 일반 목록을 뺀다', (
   });
   it('할랄 손님에게는 고깃집도 비건 묶음도 없고 "아직 없습니다"가 남는다', () => {
     const plan = saved({ allergies: ['Halal'] });
-    expect((projectPublicPlan(plan) as any).itinerary.recommended_restaurants).toEqual({ halal: [] });
+    // 공유받은 사람에게 빈 할랄 칸을 보이면 손님의 식이가 드러난다.
+    expect(JSON.stringify(projectPublicPlan(plan))).not.toMatch(/halal|recommended_restaurants/i);
     const md = planToMarkdown(plan, { language: 'en' });
     expect(md).not.toMatch(/Synthetic (BBQ|Vegan)/);
     expect(md).toMatch(/Halal[^]*(yet|database|DB)/);
@@ -89,9 +90,9 @@ describe('이미 저장된 일정 — 보여 줄 때 일반 목록을 뺀다', (
   it('공개 보기의 번역본은 다시 거르지 않는다(확인 표시가 이미 빠져 있다)', () => {
     const source = saved({ dietaryRestrictions: ['Vegan'] }, { vegan: [row('Synthetic Vegan', 'vegan', { diets_checked: ['vegan'] })] });
     const first: any = projectPublicPlan(source);
-    expect(JSON.stringify(first)).not.toContain('diets_checked');
+    expect(JSON.stringify(first)).not.toMatch(/diets_checked|"vegan":/);
     const again: any = projectPublicPlan({ input: source.input, itinerary: first.itinerary }, { language: 'ja', privateSource: source });
-    expect(names(again.itinerary.recommended_restaurants)).toEqual({ vegan: ['Synthetic Vegan'] });
+    expect(names(again.itinerary.recommended_restaurants)).toEqual({ general: ['Synthetic Vegan'] });
   });
   it('식이가 없는 손님은 전과 같다', () => {
     const plan = saved({ dietary: ['Seafood'], dietaryRestrictions: [] });

@@ -14,6 +14,7 @@ import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
 import { customerThemeClass } from '@/lib/customerNight';
 import { DayRouteMap } from '@/pages/PlanDetailPage/components/DayRouteMap';
 import type { PlanDay, PlanStop } from '@/pages/PlanDetailPage/types';
+import { tripTitleForGuest } from '../../api/_shared/diet-dishes.js';
 import '@/styles/editorial-map.css';
 import '@/lib/creamFonts';
 import '@/styles/cream-page.css';
@@ -342,11 +343,10 @@ export default function MapPage() {
           return;
         }
         const data = snapshot.data() as Record<string, unknown>;
-        const itinerary = data.itinerary as { days?: unknown; tour_title?: unknown } | undefined;
+        const itinerary = data.itinerary as { days?: unknown } | undefined;
         const rawDays = itinerary && itinerary.days;
-        const tourTitle = itinerary && itinerary.tour_title;
         setDays(Array.isArray(rawDays) ? rawDays as PlanDay[] : []);
-        setPlanTitle(typeof tourTitle === 'string' ? tourTitle : '');
+        setPlanTitle(tripTitleForGuest(data, (data.input as { language?: string } | undefined)?.language));
         setDayIdx(0);
       } catch (error) {
         if (!cancelled) {

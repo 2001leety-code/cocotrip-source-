@@ -19,7 +19,7 @@
  */
 import { findSelectedFoodRow } from '../_shared/food-name-match.js';
 import { dietaryEvidenceFor, dietaryTagsOfRow, describeDietaryEvidence } from '../_shared/dietary-trust.js';
-import { REPLACED_REASON } from '../_shared/diet-dishes.js';
+import { REPLACED_REASON, plainTripTitle } from '../_shared/diet-dishes.js';
 import { isRowCityConsistent } from '../_shared/food-row-provenance.js';
 import { resolveUiCityKey } from '../_shared/cityResolver.js';
 import { avoidKey } from '../_shared/plannerIntentV1.js';
@@ -263,6 +263,7 @@ export function applyFoodRowToStop(stop, row, { diets = [], language = 'en' } = 
 export function keepCheckedFoodText(itinerary, { foodIndex, dietary, language = 'en' } = {}) {
   const diets = safetyDiets(dietary);
   if (diets.length === 0) return;
+  if (itinerary && itinerary.tour_title) itinerary.tour_title = plainTripTitle(language); // 일정 목록·알림·공유에도 그대로 쓰인다
   const ownReasons = Object.values(REPLACED_REASON);
   for (const { stop, day } of orderedStops(itinerary)) {
     delete stop.recommended_items;

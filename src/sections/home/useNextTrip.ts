@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
+import { tripTitleForGuest } from '../../../api/_shared/diet-dishes.js';
 
 /**
  * Next upcoming saved plan, if signed in. Same query MobileHome used, kept so a
@@ -46,7 +47,7 @@ export function useNextTrip(): NextTrip | null {
           if (!sd) return;
           const dday = Math.ceil((new Date(sd).getTime() - now) / 86400000);
           if (dday >= 0 && (!nearest || dday < nearest.dday)) {
-            nearest = { title: data.itinerary?.tour_title || 'Korea Trip', dday, date: sd };
+            nearest = { title: tripTitleForGuest(data, data.input?.language) || 'Korea Trip', dday, date: sd };
           }
         });
         if (!cancelled) setResult({ uid, trip: nearest });

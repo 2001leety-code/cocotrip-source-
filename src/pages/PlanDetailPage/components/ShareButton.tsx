@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import type { PlanDocument } from '../types';
 import '@/styles/cream-plan-parts.css';
 import { getPlanDetailDict } from '../types';
+import { tripTitleForGuest } from '../../../../api/_shared/diet-dishes.js';
 
 interface ShareButtonProps {
   planId: string;
@@ -48,7 +49,7 @@ async function claimShareReward(
 }
 
 export function ShareButton({ planId, plan, isOwner }: ShareButtonProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { user } = useAuth();
   const pd = getPlanDetailDict(t);
   const sh = pd.share || {};
@@ -58,7 +59,7 @@ export function ShareButton({ planId, plan, isOwner }: ShareButtonProps) {
   const shareUrl = `https://cocotripkr.com/my-plans/${planId}?shared=1`;
 
   const handleShare = async () => {
-    const title = plan?.itinerary?.tour_title || 'Korea Trip';
+    const title = tripTitleForGuest(plan, language) || 'Korea Trip';
     let shareMethod = '';
 
     if (navigator.share) {
@@ -153,7 +154,7 @@ export function ShareButton({ planId, plan, isOwner }: ShareButtonProps) {
 // #14 fix: 비공개 플랜(isPublic===false)이면 버튼 비활성화 + 토스트 안내.
 // ShareButton(메인)은 isOwner && !isPublic 가드가 있으나 ShareMiniIcon은 누락됐었음.
 export function ShareMiniIcon({ planId, plan, isOwner }: { planId: string; plan: PlanDocument; isOwner?: boolean }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { user } = useAuth();
   const sh = (getPlanDetailDict(t).share || {}) as Record<string, string>;
   const isPublic = plan?.isPublic || false;
@@ -166,7 +167,7 @@ export function ShareMiniIcon({ planId, plan, isOwner }: { planId: string; plan:
     }
 
     const shareUrl = `https://cocotripkr.com/my-plans/${planId}?shared=1`;
-    const title = plan?.itinerary?.tour_title || 'Korea Trip';
+    const title = tripTitleForGuest(plan, language) || 'Korea Trip';
     let shareMethod = '';
 
     if (navigator.share) {

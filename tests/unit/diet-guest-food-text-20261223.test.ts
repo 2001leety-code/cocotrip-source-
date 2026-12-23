@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { foodStopKeepsDiets, keepCheckedFoodText } from '../../api/_ai_core/revisitPolicy.js';
 import { pass3Enrich } from '../../api/_ai_core/threePassPipeline.js';
 import { describeDietaryEvidence } from '../../api/_shared/dietary-trust.js';
-import { itineraryForGuest, stopForDiets } from '../../api/_shared/diet-dishes.js';
+import { itineraryForGuest, stopForDiets, tripTitleForGuest } from '../../api/_shared/diet-dishes.js';
 import { projectPublicPlan } from '../../src/lib/publicPlanProjection.js';
 import { buildPlanHtml } from '../../api/pdf/generate.js';
 
@@ -119,7 +119,7 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     expect(stopForDiets(stop, ['Seafood'], 'en')).toBe(stop);
   });
 
-  it.each(['Try the black pork alley.', '밤에는 흑돼지 골목이 붐빈다', '名物の刺身を', '推荐海鲜大餐'])('관광지 글이 고기나 생선을 권하면 그 글만 숨긴다: %s', (text) => {
+  it.each(['Try the black pork alley.', 'Best Majang-style dinner in town', 'Hanwoo street nearby', '토박이가 먹는 골목', '밤에는 흑돼지 골목이 붐빈다', '名物の刺身を', '推荐海鲜大餐'])('관광지 글이 음식을 권하면 그 문장만 숨긴다: %s', (text) => {
     const stop = { category: 'nature', name: '합성공원', tip: text, description: '강가 산책로' };
     expect(stopForDiets(stop, ['Vegetarian'], 'en')).toEqual({ category: 'nature', name: '합성공원', description: '강가 산책로' });
     expect(stopForDiets({ ...stop, tip: `${text} 휴식 안내`, arrival_rest_note: '휴식 안내' }, ['Vegetarian'], 'en').tip).toBe('휴식 안내');
@@ -141,13 +141,34 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     expect(left).toEqual([]);
   });
 
+  it('음식 이야기가 아닌 문장과 산행 안내는 남긴다', () => {
+    const stop = { category: 'nature', name: '합성대피소', tip: 'Summit cutoff (must pass by 12:30 PM). Lunch break here. 1.2km to the top.' };
+    expect(stopForDiets(stop, ['Vegan'], 'en').tip).toBe('Summit cutoff (must pass by 12:30 PM). 1.2km to the top.');
+  });
+
   it('비꼼(皮肉)과 돌고래(海豚)는 음식이 아니라 남긴다', () => {
     for (const tip of ['歴史の皮肉。', '展有海豚标本。']) expect(stopForDiets({ category: 'culture', name: '합성박물관', tip }, ['Vegan'], 'ja').tip).toBe(tip);
   });
 
-  it('하루 제목이 고기 요리면 제목도 숨긴다', () => {
-    const plan = { input: { dietaryRestrictions: ['Halal'] }, itinerary: { days: [{ day: 1, theme: 'Black pork night', stops: [] }, { day: 2, theme: 'Palaces', stops: [] }] } };
-    expect(itineraryForGuest(plan, 'en').days).toEqual([{ day: 1, stops: [] }, { day: 2, theme: 'Palaces', stops: [] }]);
+  // 제목은 낱말로 고르지 않는다 — "Hanwoo" 가 소고기인 줄 목록이 몰라 옛 비건 일정의 제목과 PDF 에 저녁 추천으로 남았다.
+  it('식이 손님의 여행 제목과 하루 제목에는 모델이 쓴 글이 나오지 않는다', () => {
+    const days = [{ day: 1, city: 'Seoul', theme: 'Seoul — Try Hanwoo for dinner', stops: [] }];
+    const plan = { planId: 'synthetic', input: { language: 'en', dietaryRestrictions: ['Vegan'] }, itinerary: { tour_title: 'Hanwoo Heaven', days } } as any;
+    expect(itineraryForGuest(plan, 'en')).toEqual({ tour_title: 'Your Korea Itinerary', days: [{ day: 1, city: 'Seoul', stops: [] }] });
+    for (const text of [JSON.stringify(projectPublicPlan(plan)), planToMarkdown(plan, { language: 'en' }), buildPlanHtml(plan)]) expect(text).not.toMatch(/Hanwoo/);
+    expect(tripTitleForGuest(plan, 'ja')).toBe('韓国旅行プラン');
+    expect(tripTitleForGuest({ ...plan, input: {} })).toBe('Hanwoo Heaven');
+    expect(tripTitleForGuest(null)).toBe('');
+    keepCheckedFoodText(plan.itinerary, { foodIndex: INDEX, dietary: ['Vegan'], language: 'ko' });
+    expect(plan.itinerary.tour_title).toBe('나의 한국 여행 일정');
+  });
+
+  it('제목을 직접 읽는 화면이 남아 있지 않다', () => {
+    for (const file of ['src/sections/home/useNextTrip.ts', 'src/sections/MobileHome.tsx', 'src/pages/MapPage.tsx', 'src/pages/MyPage.tsx', 'api/plan-status.js', 'src/pages/PlanDetailPage/index.tsx', 'src/pages/PlanDetailPage/components/PlanDocumentMasthead.tsx', 'src/pages/PlanDetailPage/components/ShareButton.tsx', 'api/og-image.js']) {
+      const src = readFileSync(file, 'utf8');
+      expect(src, file).toContain('tripTitleForGuest(');
+      expect(src, file).not.toMatch(/itinerary\??\.tour_title/);
+    }
   });
 
   it('화면과 브라우저 PDF 도 같은 문을 거친다', () => {

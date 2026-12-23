@@ -63,7 +63,7 @@ import { getPlanDocumentStatus } from './lib/planStats';
 import type { PlanDocument } from './types';
 import { getPlanDetailUI, getPlanDetailDict } from './types';
 import { MustVisitPanel } from './components/MustVisitPanel';
-import { itineraryForGuest } from '../../../api/_shared/diet-dishes.js';
+import { itineraryForGuest, tripTitleForGuest } from '../../../api/_shared/diet-dishes.js';
 import type { WizardDict } from '@/components/WizardForm/types';
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
@@ -345,7 +345,7 @@ export default function PlanDetailPage() {
   // Dynamic OG meta tags
   const days = useMemo(() => (plan?.itinerary?.days) || [], [plan]);
   usePageMeta({
-    title: plan?.itinerary?.tour_title || 'Travel Plan',
+    title: tripTitleForGuest(plan, language) || 'Travel Plan',
     description: `${plan?.input?.area || 'Korea'} ${days.length}-day itinerary | CocoTrip`,
     ogImage: `https://cocotripkr.com/api/og-image?planId=${planId}`,
     ogUrl: `https://cocotripkr.com/my-plans/${planId}`,

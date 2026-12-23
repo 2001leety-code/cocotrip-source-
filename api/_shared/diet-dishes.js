@@ -136,16 +136,22 @@ const FOOD_PLACES = ['food', 'restaurant', 'cafe', 'dessert', 'bar', 'street_foo
 const MARKET_NAME = /시장|먹자골목|야시장|\bmarket\b|市場|市场|夜市|street[_ -]?food/i;
 const isFoodPlace = (stop) => FOOD_PLACES.includes(String(stop.category || '').toLowerCase())
   || MARKET_NAME.test([stop.name, stop.display_name, stop.local_tag].filter((v) => typeof v === 'string').join(' '));
-// 그 밖의 장소(야경·공원 등)의 글이 고기·생선 음식을 말하면 그 글만 숨긴다. 식당과 시장은 낱말로 가리지 않는다(위에서 통째로
-//   숨긴다) — 이 목록은 관광지 글이 한 줄 새는 것을 줄이는 두 번째 그물이고, 여기 걸려도 잃는 것은 팁 한 줄이다.
-const ANIMAL_FOOD = new RegExp([
-  '\\b(?:pork|beef|chicken|meats?|bbq|barbecue|sashimi|sushi|seafood|fish|crabs?|shrimps?|prawns?|squid|octopus|eel|abalone|oysters?|clams?|lamb|mutton|duck|bacon|ham|sausages?|anchov(?:y|ies)|yukhoe|samgyeopsal|bulgogi|galbi|jokbal|sundae|gopchang|samgyetang|dakgalbi|dakgangjeong|chimaek)\\b',
+// 그 밖의 장소(야경·공원 등)의 글에서는 음식 이야기를 하는 문장만 숨긴다. 고기 이름을 모으면 "Try Hanwoo" 처럼 모르는 이름이 샌다
+//   → 먹는다는 말이 있는 문장을 뺀다. 이름만 적힌 글을 위해 흔한 고기·생선 이름도 둔다. 입산 마감 같은 다른 문장은 남는다.
+const FOOD_TALK = new RegExp([
+  '\\b(?:eat|eats|eating|eateries|eatery|foods?|foodies?|restaurants?|breakfast|brunch|lunch|dinner|snacks?|dish|dishes|menus?|delicac(?:y|ies)|tast(?:e|es|ing|y)|cuisine|gourmet|feast|dining|dine|grill(?:ed)?|fried|stew|soup|broth|noodles?|ramen|dumplings?|skewers?|specialt(?:y|ies))\\b',
+  '\\b(?:pork|beef|hanwoo|chicken|meats?|steak|bbq|barbecue|sashimi|sushi|seafood|fish|crabs?|shrimps?|prawns?|squid|octopus|eel|abalone|oysters?|clams?|lamb|mutton|duck|bacon|ham|sausages?|anchov(?:y|ies)|yukhoe|samgyeopsal|bulgogi|galbi|kalbi|jokbal|bossam|sundae|gopchang|samgyetang|dakgalbi|dakgangjeong|chimaek)\\b',
+  '먹|음식|맛집|식당|점심|저녁 ?식사|별미|미식|간식|분식|요리|만두|국수|찌개|구이|튀김|국밥',
   '돼지|고기|한우|닭|치킨|치맥|횟집|생선|모둠회|물회|육회|해산물|해물|새우|오징어|문어|낙지|전복|게장|대게|장어|족발|순대|곱창|막창|삼겹|갈비|어묵|멸치|육수|설렁탕|냉면|(?:^|[\\s/·,])회(?=[\\s/·,]|$)',
-  '肉|豚|和牛|韓牛|鶏|魚|刺身|寿司|海鮮|海老|蟹|うなぎ|ウナギ|アワビ|チキン|チメク|ユッケ|スンデ|チョッパル|プルコギ|カルビ|サムギョプサル',
-  '猪|鸡|雞|鱼|海鲜|虾|螃蟹|鱿|鳗|鲍|牡蛎|牛骨|牛杂|血肠',
+  '食べ|食事|食堂|グルメ|料理|屋台|レストラン|ランチ|ディナー|おやつ|焼き|麺|美食|小吃|餐|吃|特色菜|烤|炸|火锅|面馆',
+  '肉|豚|和牛|韓牛|韩牛|鶏|魚|刺身|寿司|海鮮|海老|蟹|うなぎ|ウナギ|アワビ|チキン|チメク|ユッケ|スンデ|チョッパル|プルコギ|カルビ|サムギョプサル|ハヌ(?!ル)',
+  '猪|鸡|雞|鱼|海鲜|虾|鱿|鳗|鲍|牡蛎|牛骨|牛杂|血肠',
 ].join('|'), 'i');
 // 皮肉(비꼼)·筋肉(근육)·海豚(돌고래)은 음식이 아니다.
-const namesAnimalFood = (text) => typeof text === 'string' && ANIMAL_FOOD.test(text.replace(/皮肉|筋肉|海豚/g, ''));
+const talksAboutFood = (text) => FOOD_TALK.test(text.replace(/皮肉|筋肉|海豚/g, ''));
+const SENTENCES = /[^.!?。！？\n]*(?:[.!?](?!\s|$)[^.!?。！？\n]*)*(?:[.!?。！？\n]+\s*|$)/g;
+/** @param {string} text @returns {string} 음식 이야기를 뺀 나머지 문장 */
+const withoutFoodTalk = (text) => (text.match(SENTENCES) || []).filter((part) => part && !talksAboutFood(part)).join('').trim();
 // 서버가 팁 끝에 붙이는 안내 — 붙인 문장을 같은 이름의 칸에도 적어 둔다.
 const SERVER_NOTE_FIELDS = ['arrival_rest_note', 'breakfast_note', 'departure_meal_note', 'revisit_note'];
 
@@ -167,8 +173,9 @@ export function stopForDiets(stop, diets, language = 'en') {
   const notesIn = (text) => SERVER_NOTE_FIELDS.map((field) => out[field]).filter((note) => typeof note === 'string' && note && text.includes(note));
   if (!isFoodPlace(out)) {
     for (const field of ['tip', 'tip_en', 'description', 'reason', 'personalization_reasoning']) {
-      if (!namesAnimalFood(out[field])) continue;
-      const kept = notesIn(out[field]).join(' ');
+      if (typeof out[field] !== 'string' || !talksAboutFood(out[field])) continue;
+      const notes = notesIn(out[field]);
+      const kept = [withoutFoodTalk(notes.reduce((text, note) => text.replace(note, ''), out[field])), ...notes].filter(Boolean).join(' ');
       if (kept) out[field] = kept; else delete out[field];
     }
     return out;
@@ -186,6 +193,20 @@ export function stopForDiets(stop, diets, language = 'en') {
   return out;
 }
 
+const PLAIN_TRIP_TITLE = Object.freeze({ ko: '나의 한국 여행 일정', en: 'Your Korea Itinerary', ja: '韓国旅行プラン', zh: '您的韩国旅行行程' });
+/** 식이 손님 일정의 제목 — 음식 이름이 들어갈 자리가 없는 정해진 문구. @param {string} [language] @returns {string} */
+export const plainTripTitle = (language = 'en') => PLAIN_TRIP_TITLE[language] || PLAIN_TRIP_TITLE.en;
+
+/**
+ * 화면·공유에 쓰는 여행 제목. 식이가 없는 손님은 저장된 제목 그대로, 없으면 ''(부르는 곳이 기본 제목을 쓴다).
+ * @param {any} plan 저장된 일정 문서 @param {string} [language] @returns {string}
+ */
+export function tripTitleForGuest(plan, language = 'en') {
+  const title = plan?.itinerary?.tour_title;
+  if (!title) return '';
+  return hasSafetyDiet(savedPlanDiets(plan?.input)) ? plainTripTitle(language) : String(title);
+}
+
 // 이 날부터 만든 일정의 추천 식당에는 확인 안 된 식당이 없다(recommendedRestaurants 의 isDietaryTrusted, 2026-07-11 배포).
 const TRUSTED_LISTS_SINCE = Date.UTC(2026, 6, 12);
 
@@ -200,7 +221,7 @@ function planCreatedMs(plan) {
 }
 
 /**
- * 저장된 일정을 보여 주는 곳(화면·PDF 두 가지·내보내기·공개 보기)이 읽기 전에 한 번 거치는 문. 식이가 없는 손님은 그대로.
+ * 저장된 일정을 보여 주는 곳(화면·PDF 두 가지·내보내기·공개 보기·공유 그림)이 읽기 전에 한 번 거치는 문. 식이가 없는 손님은 그대로.
  * @template {{itinerary?: any, input?: any}} P
  * @param {P} plan 저장된 일정 문서(만든 때와 식이를 여기서 읽는다)
  * @param {string} [language] 보는 사람 언어
@@ -211,11 +232,13 @@ export function itineraryForGuest(plan, language = 'en') {
   const diets = savedPlanDiets(plan?.input);
   if (!itinerary || typeof itinerary !== 'object' || !hasSafetyDiet(diets)) return itinerary;
   const out = { ...itinerary };
+  // 제목도 모델이 쓴 글이다("Seoul, Try Hanwoo for dinner"). 낱말로 고르지 않고 정해진 제목과 날짜·도시만 보인다.
+  if (out.tour_title) out.tour_title = tripTitleForGuest(plan, language);
   if (Array.isArray(out.days)) {
     out.days = out.days.map((day) => {
       if (!day || typeof day !== 'object') return day;
       const shown = { ...day };
-      if (namesAnimalFood(shown.theme)) delete shown.theme;
+      delete shown.theme;
       if (Array.isArray(day.stops)) shown.stops = day.stops.map((stop) => stopForDiets(stop, diets, language));
       return shown;
     });
