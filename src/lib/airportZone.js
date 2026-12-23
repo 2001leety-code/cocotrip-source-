@@ -22,12 +22,12 @@ const OTHER_ZONES = [
   ['suwon-yongin', /수원|용인|suwon|yongin|水原|龍仁|龙仁/i],
   ['gapyeong-nami', /가평|남이섬|gapyeong|nami island|加平|南怡/i],
   ['chuncheon', /춘천|chuncheon|春川/i],
-  ['pyeongchang-yongpyong', /평창|용평|알펜시아|pyeongchang|yongpyong|alpensia|平昌|龍平|龙平/i],
+  ['pyeongchang-yongpyong', /평창(?!동)|용평|알펜시아|pyeongchang(?!-?dong)|yongpyong|alpensia|平昌|龍平|龙平/i],
   ['gangneung-sokcho', /강릉|gangneung|江陵/i],
 ];
 // Places outside the table. "명동" and "강남" are street names in other cities too.
 // Not places here: 해운대구 (대구), 세종대로 in Seoul (세종), 송도 beach in Busan.
-const ELSEWHERE = /인천|영종|운서|송도국제|송도동|경기|강원|충청|충북|충남|전라|전북|전남|경상|경북|경남|제주|(?<!운)대구|대전|광주|울산|세종(?!대로|로|문화)|김포|고양|성남|안양|부천|파주|경주|전주|여수|포항|창원|김해|양산|속초|천안|청주|incheon|yeongjong|unseo|songdo|gyeonggi|gangwon|jeju|daegu|daejeon|gwangju|ulsan|sejong(?!-?(?:daero|ro))|gimpo|goyang|seongnam|paju|gyeongju|jeonju|yeosu|pohang|changwon|gimhae|sokcho|cheonan|cheongju|仁川|永宗|松島|松岛|京畿|江原|済州|济州|大邱|大田|光州|蔚山|金浦|慶州|庆州|全州|麗水|丽水|束草/i;
+const ELSEWHERE = /인천|영종|운서|송도국제|송도동|경기|강원|충청|충북|충남|전라|전북|전남|경상|경북|경남|제주|(?<!운)대구|대전|광주|울산|세종(?!대로|로|문화|호텔)|김포|고양|성남|안양|부천|파주|분당|판교|과천|광명|의정부|원주|제천|충주|군산|목포|진주|익산|순천|거제|통영|구미|경주|전주|여수|포항|창원|김해|양산|속초|천안|청주|incheon|yeongjong|unseo|songdo|gyeonggi|gangwon|jeju|daegu|daejeon|gwangju|ulsan|sejong(?!-?(?:daero|ro)|\s?hotel)|gimpo|goyang|seongnam|paju|gyeongju|jeonju|yeosu|pohang|changwon|gimhae|sokcho|cheonan|cheongju|bundang|pangyo|gwacheon|gwangmyeong|uijeongbu|wonju|jecheon|chungju|gunsan|mokpo|jinju|iksan|suncheon|geoje|tongyeong|gumi|仁川|永宗|松島|松岛|京畿|江原|済州|济州|大邱|大田|光州|蔚山|金浦|慶州|庆州|全州|麗水|丽水|束草/i;
 
 // Without "Seoul" in the text, a Seoul area counts only as a word of its own ("Hotel Myeongdong", not 광명동 or
 // Gwangmyeong-dong), and never inside a street address or beside another city: 명동길 and 강남로 exist in many cities.
@@ -36,6 +36,9 @@ const STREET_OR_CITY = /(?:길|로|-gil|-ro)(?![가-힣a-z])|(?:시|군|도)(?![
 const ownWord = (words) => new RegExp(`(?<![가-힣a-z光])(?:${words.source})`, 'i');
 const nearSeoul = (place) => (SEOUL_ONLY_GU.test(place) || !STREET_OR_CITY.test(place)) && !ELSEWHERE.test(place)
   ? find(SEOUL_ZONES.map(([zone, words]) => [zone, ownWord(words)]), place) : null;
+
+// "DoubleTree by Hilton Seoul Pangyo", 부산 서울호텔: Seoul is only a part of the name.
+const notSeoul = (place) => ELSEWHERE.test(place) || find(OTHER_ZONES, place) !== null;
 
 const airportCode = (airport) => (/^[A-Za-z]{3}/.exec(String(airport || '').trim()) || [''])[0].toUpperCase();
 const find = (zones, place) => zones.find(([, words]) => words.test(place))?.[0] ?? null;
@@ -50,7 +53,7 @@ export function airportPriceZone({ airport, lodging } = {}) {
   const inSeoul = SEOUL.test(place);
   if (code === 'PUS') return BUSAN.test(place) && !inSeoul && !ELSEWHERE.test(place) ? 'busan-metro' : null;
   if (code !== 'ICN') return null;
-  if (inSeoul) return ELSEWHERE.test(place) ? null : find(SEOUL_ZONES, place);
+  if (inSeoul) return notSeoul(place) ? null : find(SEOUL_ZONES, place);
   return find(OTHER_ZONES, place) ?? nearSeoul(place);
 }
 
@@ -60,5 +63,5 @@ export function isIncheonToSeoul({ airport, lodging } = {}) {
   const zone = airportPriceZone({ airport, lodging });
   if (zone) return zone.startsWith('seoul-');
   const place = String(lodging || '');
-  return SEOUL.test(place) && !ELSEWHERE.test(place);
+  return SEOUL.test(place) && !notSeoul(place);
 }
