@@ -11,7 +11,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GUEST_CAP, OVER_CAPACITY_CODE, exceededGuestCap, overCapacityText } from '../../src/lib/passengerCap.js';
-import { LUGGAGE_CHAT_LINE, groupCarLine, luggageAdvice, nameCarForParty } from '../../src/lib/luggageAdvice.js';
+import { groupCarLine, luggageAdvice, nameCarForParty } from '../../src/lib/luggageAdvice.js';
 import { recommendVehicle, vehiclePassengerCap } from '../../src/components/charter/vehicleInfo';
 import { PASSENGER_CAP } from '../../api/_shared/quick-book-form.js';
 import { selectVehicle } from '../../api/_ai_core/vehicleAndPrice.js';
@@ -130,7 +130,6 @@ describe('luggage advice', () => {
       const numbers = luggageAdvice({ lang: l, total: 11, vehicle: 'sprinter' }).match(/\d+/g);
       expect(numbers).toEqual(['11']);
     }
-    expect(LUGGAGE_CHAT_LINE).toContain('Never state a number');
   });
   it('plan texts name the car a large party needs', () => {
     const at = (paxCount: number) => pickRecommendedTransport({ leaveHHMM: '14:00', paxCount, luggage: {} });

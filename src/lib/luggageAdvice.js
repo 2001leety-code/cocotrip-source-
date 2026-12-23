@@ -1,7 +1,7 @@
 /**
  * Luggage advice (operator 2026-12-23): the Staria 9-seat takes six 28-inch suitcases, from seven the Sprinter.
  *
- * EVERY sentence about this rule lives in this file — booking screens, plan page, site chat and answer manual
+ * EVERY sentence about this rule lives in this file — booking screens, plan page and answer manual (the site chat reads the manual)
  * read it from here — so a change of wording (or of what we suggest from seven) is an edit of this file only.
  *
  * Advice only: it never changes the guest's vehicle or price. Not decided, so never stated as a number:
@@ -67,9 +67,6 @@ export const LUGGAGE_MANUAL = {
   ja: 'スタリア9人乗りには28インチのスーツケースを6個まで載せられ、7個以上はスプリンターをおすすめします。スタリア7人乗りをお選びの場合、大きさの違うお荷物がある場合、スーツケースがとても多い場合は、個数と大きさ（インチ）をお知らせください。担当者が確認します。',
   zh: 'Staria 9座最多可放6个28英寸行李箱，7个起建议选择Sprinter。如果您选择Staria 7座、行李大小不一或行李箱非常多，请告诉我们数量和尺寸（英寸），工作人员会确认。',
 };
-
-/** Site chat prompt line. */
-export const LUGGAGE_CHAT_LINE = `- Luggage: the Staria 9-seat takes up to ${STARIA9_LARGE_BAGS} suitcases of 28 inches. From ${SPRINTER_FROM_BAGS} suitcases recommend the Sprinter — a recommendation only, the guest chooses the vehicle. Never state a number for the Staria 7-seat, for mixed bag sizes or for the Sprinter: ask how many suitcases and what sizes, and say our team will check`;
 
 /** Suitcases of every size together. */
 export function luggageTotal(luggage) {

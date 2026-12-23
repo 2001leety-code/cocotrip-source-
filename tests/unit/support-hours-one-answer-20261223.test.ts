@@ -4,6 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { HANDOFF_REPLY } from '../../api/_shared/support-chat.js';
 import { SUPPORT_HOURS_SHORT } from '../../src/lib/supportHours';
 import { HOME_COPY } from '../../src/sections/home/homeCopy';
 import en from '../../src/i18n/locales/en.json';
@@ -39,7 +40,8 @@ describe('상담 시간은 한 가지다', () => {
   });
 
   it('챗봇과 상담 매뉴얼도 같은 시각이다', () => {
-    expect(read('api/chat.js')).toContain('Human support: weekdays 10:00-18:00 KST');
+    const said = { en: 'weekdays, 10:00 to 18:00 Korea time', ko: '한국 시각 평일 10:00~18:00', ja: '平日10:00～18:00（韓国時間）', zh: '工作日10:00至18:00（韩国时间）' };
+    for (const lang of LANGS) expect(HANDOFF_REPLY[lang]).toContain(said[lang]);
     expect(read('api/_shared/support-manual.js')).toContain('평일 10:00~18:00');
   });
 

@@ -295,7 +295,6 @@ describe('facts the owner decided on 2026-12-23', () => {
     expect(tours.match(new RegExp(`₩${price}`, 'g'))?.length).toBeGreaterThanOrEqual(4);
     expect(tours).not.toMatch(/(한복|[Hh]anbok|韓服|韩服)[^'\n]{0,25}₩15,000/);
     for (const lang of LANGUAGES) expect(manual.find(item => item.id === 'TOUR-17')?.[lang], lang).toContain(`₩${price}`);
-    expect(source('api/chat.js')).toContain(`₩${price} per person for 2 hours`);
     expect(source('src/components/tours/TourBookingDialog.tsx')).toContain("hanbokCount: 'Hanbok rental, 2 hours (count)'");
   });
   it('a receipt or tax invoice goes to staff, and what the customer wrote about the company never comes back in the draft', () => {
