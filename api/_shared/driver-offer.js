@@ -138,6 +138,13 @@ export const dispatchKey = (booking) => (booking.dispatchStatus === 'accepted'
   ? sha256(JSON.stringify([booking.dispatchOfferId || '', booking.driver || '', booking.dispatchedDriverId || '', millis(booking.acceptedAt)])).slice(0, 24)
   : '');
 
+/** 카카오톡에 붙일 글에서 링크를 뺀 앞부분. 지역 이름과 기사님 금액까지만 적는다. */
+function offerText(booking, extraDays, payKrw) {
+  const { date, lastDay: until, time, from, to } = offerSummary(booking, extraDays);
+  const route = from && to ? `${from} → ${to}` : from || to;
+  return `[코코트립] 새 배차예요. ${[until ? `${date} ~ ${until}` : date, time].filter(Boolean).join(' ')}${route ? `\n${route}` : ''}\n받는 금액 ${payText(payKrw)}\n링크를 열어 수락해 주세요.`;
+}
+
 /**
  * 기사님마다 링크 하나. 아무에게도 보내지 않고, 예약 문서도 바꾸지 않는다.
  * 다만 replace = 풀려는 배차의 dispatchKey 면 그 배차를 풀고 새로 보낸다(기사님이 못 가게 됐거나 폰을 바꿨을 때). 앞 기사님 화면은 바로 닫힌다.
@@ -188,8 +195,6 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
       for (const doc of telegram.docs) if (needsRelease(doc.data())) tx.update(doc.ref, releasePatch(doc.data(), nowMs));
     }
     const expiresAtMs = nowMs + minutes * 60_000;
-    const { date, lastDay: until, time, from, to } = offerSummary(booking, extraDays);
-    const route = from && to ? `${from} → ${to}` : from || to;
     // 금액을 고쳐 다시 보내면 그 기사님의 옛 링크로는 수락되지 않는다. 배차를 풀 때는 앞 차수의 링크를 누구 것이든 모두 닫는다.
     for (const doc of before.docs) {
       const old = doc.data();
@@ -214,10 +219,28 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
         checkAtMs: nextCheckMs(booking, extraDays, nowMs), // 이때마다 예약 날짜를 다시 읽어 지울지 정한다
       });
       const url = `${origin}/driver/offer#t=${token}`;
-      return { driverName: driver.name, url, message: `[코코트립] 새 배차예요. ${[until ? `${date} ~ ${until}` : date, time].filter(Boolean).join(' ')}${route ? `\n${route}` : ''}\n받는 금액 ${payText(payKrw)}\n링크를 열어 수락해 주세요.\n${url}` };
+      return { id: sha256(token), driverName: driver.name, url, message: `${offerText(booking, extraDays, payKrw)}\n${url}` };
     });
     return { ok: true, expiresAtMs, offers };
   });
+}
+
+/**
+ * 만들어 둔 링크로 지금 보낼 글(링크는 뺀 앞부분). 보내면 안 되면 ''.
+ * 운영자가 복사할 때마다 묻는다 — 그 사이 다른 기기에서 기사님을 바꿨거나 예약 날짜와 장소가 바뀌었을 수 있다.
+ * 링크가 아직 열려 있고, 그 뒤에 만든 링크(답이 무엇이든)나 보낸 텔레그램 배차가 없을 때만 글을 준다.
+ */
+export async function offerTextNow({ db, orderID, offerId, nowMs = Date.now() }) {
+  const [snap, sent] = await Promise.all([
+    db.collection('bookings').doc(String(orderID)).get(),
+    db.collection(DRIVER_OFFERS).where('orderID', '==', String(orderID)).get(),
+  ]);
+  const mine = sent.docs.find((doc) => doc.id === offerId);
+  if (!snap.exists || !mine) return '';
+  const [booking, offer] = [snap.data(), mine.data()];
+  if (describe({ offer, offerId, booking, deviceHash: '', nowMs }).state !== 'open') return '';
+  if (sent.docs.some((doc) => doc.data().sentAtMs > offer.sentAtMs) || Number(millis(booking.dispatchedAt)) > offer.sentAtMs) return '';
+  return offerText(booking, offer.extraDays, offer.payKrw);
 }
 
 /** 지금 이 링크로 보여 줄 화면. 읽기만 한다. */
