@@ -92,6 +92,12 @@ const groups = {
       await s.api('mode', { perk: 'fail' }); await box.getByRole('button', { name: 'Check again' }).click(); await s.page.waitForTimeout(2000); await s.look('recheck-failed'); s.check('no pay button after a failed check', !/PayPal|QR/.test(await names()) && /may still have a free plan/.test(await box.innerText()));
       await box.getByRole('button', { name: 'Pay for this plan' }).click(); await s.page.waitForTimeout(1500); s.check('can pay after choosing', /PayPal/.test(await names()));
     });
+    await scene('planner-used-on-another-device', { user: ALICE, lang: 'en' }, async (s) => {
+      await reset(s.api, { 'bookings/ORDER1': booking('alice', ALICE.email) }); await s.page.goto('/mypage?tab=coupons'); await s.page.waitForTimeout(5000); await s.page.goto('/planner'); await wizard(s); const box = s.page.locator('.customer-planner-purchase'); await box.getByRole('button', { name: 'Use my free plan' }).waitFor();
+      await s.api('set', { path: 'users/alice/coupons/charter-plan-ORDER1', data: { isUsed: true, usedAt: new Date().toISOString() }, merge: true }); await s.api('log');
+      await box.locator('button').filter({ hasText: /PayPal/ }).filter({ hasNotText: /QR/ }).first().click(); await s.page.waitForTimeout(3000); await s.look('asked-at-the-press'); const l = await s.api('log'); s.check('no order was made', !l.some((x) => /createPaypalOrder/.test(JSON.stringify(x)) || /checkout\/orders/.test(x.out || ''))); s.check('told why', /already been used/.test(await box.innerText())); s.check('no pay button by itself', !/PayPal/.test((await box.locator('button').allInnerTexts()).join('|')));
+      await box.getByRole('button', { name: 'Pay for another plan' }).click(); await box.locator('button').filter({ hasText: /PayPal/ }).filter({ hasNotText: /QR/ }).first().click(); await s.page.waitForTimeout(3500); await s.look('chose-to-pay'); s.check('order starts after choosing', (await s.api('log')).some((x) => /createPaypalOrder/.test(JSON.stringify(x))));
+    });
     await scene('planner-request-never-sent', { user: ALICE, lang: 'en', mobile: true }, async (s) => {
       await reset(s.api, { 'bookings/ORDER1': booking('alice', ALICE.email) }); await s.page.goto('/planner'); await wizard(s); const box = s.page.locator('.customer-planner-purchase'); await box.locator('button.ec-btn-primary').first().click(); await s.page.getByTestId('purchase-free').waitFor();
       await s.page.route('**/api/ai-planner-full', async (r) => { await s.api('mode', { perk: 'fail' }); await r.abort('internetdisconnected'); });
