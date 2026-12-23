@@ -60,7 +60,7 @@ export function mergeStopNotes(saved = {}) {
     if (!doc || typeof doc !== 'object') continue;
     const base = own(merged, id) || { id, name: clean(doc.name, 60), aliases: (Array.isArray(doc.aliases) ? doc.aliases : []).map((a) => clean(a, 60)).filter(Boolean), ask: [], src: [], added: true };
     if (!base.name) continue;
-    const texts = Object.fromEntries(NOTE_FIELDS.map(([key]) => [key, clean(doc[key])]));
+    const texts = Object.fromEntries(NOTE_FIELDS.map(([key]) => [key, clean(doc[key])]).map(([key, text]) => [key, personalContact(text, knownText(id)) ? '' : text]));
     merged[id] = { ...base, ...texts, van: VAN_STATES.includes(doc.van) ? doc.van : 'unknown', edited: true, savedOn: clean(doc.savedOn, 10) };
   }
   return merged;
@@ -86,10 +86,19 @@ function stopNamed(place, notes) {
   const wanted = same(place);
   if (!wanted) return '';
   const all = Object.values(notes);
-  // 제 이름이 맞는 곳이 먼저다(운영자가 넣은 곳부터). 다른 이름으로는 딱 한 곳일 때만: 두 곳이 같은 이름을 쓰면 짐작하지 않는다.
-  const named = all.filter((note) => same(note.name) === wanted).sort((a, b) => Number(!!b.added) - Number(!!a.added));
-  const known = all.filter((note) => [...(note.aliases || []), ...(note.area || [])].some((name) => same(name) === wanted));
-  return named.length ? named[0].id : known.length === 1 ? known[0].id : '';
+  // 제 이름이 맞는 곳이 먼저, 그다음 다른 이름. 두 곳이 맞으면 짐작하지 않는다(저장할 때도 겹치는 이름은 막는다: takenName).
+  const named = all.filter((note) => same(note.name) === wanted);
+  const found = named.length ? named : all.filter((note) => [...(note.aliases || []), ...(note.area || [])].some((name) => same(name) === wanted));
+  return found.length === 1 ? found[0].id : '';
+}
+
+/** 새 장소의 이름이나 다른 이름을 이미 쓰는 곳. 같은 이름이 둘이면 어느 안내가 갈지 알 수 없다. @returns {{word: string, name: string}|null} */
+export function takenName(id, value, notes) {
+  for (const word of [value.name, ...value.aliases]) {
+    const other = Object.values(notes).find((note) => note.id !== id && [note.name, ...(note.aliases || []), ...(note.area || [])].some((name) => same(name) === same(word)));
+    if (other) return { word, name: other.name };
+  }
+  return null;
 }
 
 /** 예약 처리기가 앞에 붙이는 공항 줄(✈ …)은 뺀다. 자동 배차와 수동 배차가 같은 글을 보게. */
@@ -143,14 +152,15 @@ export function stopFullBlocks(stops) {
  * 집 전화와 시설 전화는 가려낼 수 없으니 둘 다 안 받고, 우리 표의 그 곳에 이미 있는 시설 번호만 된다. 이름과 주소는 화면의 안내문이 맡는다.
  */
 function personalContact(text, known) {
-  if (/[^\s@]+@[^\s@]+\.[^\s@]+/.test(text)) return true;
-  const digits = (t) => t.replace(/\D/g, '');
-  const facility = (known.match(/\d[\d-]{6,}\d/g) || []).map(digits);
-  const noDates = text.normalize('NFKC').replace(/(?<!\d)(?:19|20)\d\d[-.]\s?(?:(?:19|20)\d\d|\d{1,2}[-.]\s?\d{1,2})(?!\d)/g, '/');
-  const long = (noDates.match(/\+?\(?\d[\d\s().-]{6,}\d/g) || []).filter((t) => digits(t).length >= (t.startsWith('+') ? 8 : 9));
-  const short = noDates.match(/(?<![\d-])\d{3,4}[-.]\d{4}(?![\d-])/g) || [];
-  return [...long, ...short].some((found) => !facility.includes(digits(found)));
+  let rest = text.normalize('NFKC');
+  if (/[^\s@]+\s?@\s?[^\s@]+\.[^\s@]+/.test(rest)) return true;
+  for (const number of known.match(/(?<!\d)0\d{1,2}-\d{3,4}-\d{4}(?!\d)/g) || []) rest = rest.replaceAll(number, '번호');
+  // 날짜, 연도, 시각, 1,000 단위 금액을 뺀 뒤에도 글자 없이 숫자가 일곱 개 넘게 이어지면 전화번호로 본다(사이 기호는 무엇이든).
+  rest = rest.replace(/(?<!\d)(?:19|20)\d\d[-./]\s?\d{1,2}[-./]\s?\d{1,2}(?!\d)/g, '날').replace(/(?<!\d)20\d\d\s?[-~]\s?20\d\d(?!\d)/g, '해')
+    .replace(/(?<!\d)\d{1,2}:\d\d(?!\d)/g, '때').replace(/(?<![\d,])[1-9]\d{0,2}(?:,\d{3})+(?!,?\d)/g, '값');
+  return /\d(?:[^\p{L}\d]{0,4}\d){6,}/u.test(rest);
 }
+const knownText = (id) => NOTE_FIELDS.map(([key]) => own(STOP_NOTES, id)?.[key] || '').join('/');
 
 /** 저장할 값 다듬기. 화면에서 본 글을 그대로 저장한다(여기서 몰래 지우지 않는다). 화면에 보이는 글 칸을 모두 받는다(통째로 바꾸므로 빠진 칸이 있으면 받지 않는다). 값이 이상하면 { error }. */
 export function stopNoteInput(id, input) {
@@ -160,7 +170,7 @@ export function stopNoteInput(id, input) {
     if (typeof input[key] !== 'string') return { error: `${label} 칸을 읽을 수 없어요. 화면을 새로고침해 주세요.` };
     if (input[key].trim().length > FIELD_MAX) return { error: `${label}: ${FIELD_MAX}자까지 적을 수 있어요.` };
     out[key] = clean(input[key]);
-    if (personalContact(out[key], NOTE_FIELDS.map(([k]) => own(STOP_NOTES, id)?.[k] || '').join('/'))) return { error: `${label}: 전화번호와 메일 주소는 적을 수 없어요. 이 안내는 다른 손님의 기사님께도 가요.` };
+    if (personalContact(out[key], knownText(id))) return { error: `${label}: 전화번호와 메일 주소는 적을 수 없어요. 이 안내는 다른 손님의 기사님께도 가요.` };
   }
   if (!VAN_STATES.includes(input.van)) return { error: '큰 차 자리를 다시 골라 주세요.' };
   out.van = input.van;

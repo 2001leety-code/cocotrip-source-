@@ -12,7 +12,7 @@ import { buildAdminJsonCors } from './_shared/cors.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import {
-  STOP_NOTES_COLLECTION, bookingStops, loadStopNotes, stopFullBlocks, stopNoteInput,
+  STOP_NOTES_COLLECTION, bookingStops, loadStopNotes, stopFullBlocks, stopNoteInput, takenName,
 } from './_shared/stop-notes.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { STOP_NOTES } from './_shared/stop-notes-data.js';
@@ -58,6 +58,8 @@ export default async function handler(req, res) {
       if (error) return send(400, { ok: false, error });
       // 새 장소는 create 로만 만든다. 그사이 없앤 장소를 옛 화면에서 저장해 되살리지 않는다.
       if (create !== true && !STOP_NOTES[id] && !(await ref.get()).exists) return send(404, { ok: false, error: '없어진 장소예요. 화면을 새로고침해 주세요.' });
+      const taken = STOP_NOTES[id] ? null : takenName(id, value, await loadStopNotes(db));
+      if (taken) return send(409, { ok: false, error: `"${taken.word}"은(는) 이미 "${taken.name}"에서 쓰는 이름이에요. 그 장소를 고쳐 주세요.` });
       await ref.set({ ...value, savedOn: kstToday(), updatedAt: FieldValue.serverTimestamp(), updatedBy: auth.email || auth.uid || '' });
     }
     const notes = await loadStopNotes(db);

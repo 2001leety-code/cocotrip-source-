@@ -99,6 +99,7 @@ describe('어디를 들르는지', () => {
     expect(ids({ dropoffLocation: '황리단길 카페' }, more)).toEqual([]);
     expect(ids({ dropoffLocation: '첨성대 옆' }, more)).toEqual(['own-1']);
     expect(ids({ dropoffLocation: '용궁사' }, more)).toEqual([]);
+    expect(ids({ dropoffLocation: '광장시장' }, mergeStopNotes({ 'own-3': { name: '광장시장' } }))).toEqual([]);
   });
   it('적은 글, 배차 메모, 타는 곳에서는 짐작하지 않는다', () => {
     expect(ids({ pickupLocation: '경복궁', dispatchMemo: '경복궁', memo: 'Name: 경복궁 | Notes: 경복궁' })).toEqual([]);
@@ -135,11 +136,16 @@ describe('운영자가 고친 말', () => {
   });
   it('손님 연락처는 받지 않고, 시설 번호와 날짜와 요금은 받는다', () => {
     const save = (tell: string) => stopNoteInput('gyeongbokgung', form('gyeongbokgung', { tell })).error;
-    for (const bad of ['010-0000-0000 손님', '01000000000', '010 0000 0000', '+1 (000) 000-0000', '+65 0000 0000', '０１０-0000-0000', '(010) 0000-0000', '카톡 guest@example.com', '02-000-0000', '031) 000-0000', '0000-0000', '000-0000']) expect(save(bad), bad).toContain('적을 수 없어요');
-    for (const fine of ['문의 1330', '2026-2027', '2026-12-01 - 2027-02-28 공사', '06~24시, 5분 400원, 하루 14,400원', '09:00-18:00']) expect(save(fine), fine).toBeUndefined();
+    for (const bad of ['010-0000-0000 손님', '01000000000', '010 0000 0000', '+1 (000) 000-0000', '+65 0000 0000', '０１０-0000-0000', '(010) 0000-0000', '카톡 guest@example.com', '02-000-0000', '031) 000-0000', '0000-0000', '000-0000', '010/0000/0000', '010 – 0000 – 0000', '010,0000,0000', '010~0000~0000', '00000000', '02-3783-5900', 'guest @ example.com']) expect(save(bad), bad).toContain('적을 수 없어요');
+    for (const fine of ['문의 1330', '2026-2027', '2026-12-01 - 2027-02-28 공사', '06~24시, 5분 400원, 하루 14,400원', '09:00-18:00', '소형 2,000 / 대형 4,000 / 버스 1,500,000원', '2026/12/01~2026/12/31', '주차장 1,500대']) expect(save(fine), fine).toBeUndefined();
     for (const id of Object.keys(STOP_NOTES)) expect(stopNoteInput(id, form(id)).error, id).toBeUndefined();
     expect(stopNoteInput('own-1', form('own-1', { name: '카페 010-0000-0000' })).error).toBeTruthy();
     expect(stopNoteInput('own-1', form('own-1', { name: '카페', aliases: ['010-0000-0000'] })).error).toBeTruthy();
+  });
+  it('저장된 글에 연락처가 들어 있어도 기사님 글에는 안 나간다', () => {
+    const [block] = stopFullBlocks([mergeStopNotes({ gyeongbokgung: { tell: '010-0000-0000', parking: '지상', van: 'ok' } }).gyeongbokgung]);
+    expect(block).toContain('주차: 지상');
+    expect(block).not.toContain('0000');
   });
   it('이상하거나 빠진 값은 받지 않는다', () => {
     for (const bad of [{ van: 'huge' }, { tell: 'x'.repeat(301) }, { tell: undefined }]) expect(stopNoteInput('gyeongbokgung', form('gyeongbokgung', bad)).error, JSON.stringify(bad)).toBeTruthy();
@@ -264,6 +270,11 @@ describe('관리자 화면이 부르는 곳', () => {
     expect((await http(stopNotesApi, post({ id: 'gyeongbokgung', reset: true }))).json.stop).toEqual(JSON.parse(JSON.stringify(notes.gyeongbokgung)));
     const made = await http(stopNotesApi, post({ create: true, fields: form('new', { name: '비밀 카페', aliases: ['secret cafe'] }) }));
     expect(made.json.stop).toMatchObject({ name: '비밀 카페', added: true });
+    for (const fields of [{ name: '광장 시장' }, { name: '비밀카페' }, { name: '다른 카페', aliases: ['Secret Cafe'] }, { name: '서울타워' }]) {
+      const twice = await http(stopNotesApi, post({ create: true, fields: form('new', fields) }));
+      expect([twice.status, twice.json.error], fields.name).toEqual([409, expect.stringContaining('이미')]);
+    }
+    expect((await http(stopNotesApi, post({ id: made.json.id, fields: form('new', { name: '비밀 카페', aliases: ['secret cafe'], tell: '골목 안쪽' }) }))).status).toBe(200);
     expect((await http(stopNotesApi, post({ id: 'own-gone', fields: form('new', { name: '없던 곳' }) }))).status).toBe(404);
   });
   it('관리자가 아니면 아무것도 못 본다', async () => {
