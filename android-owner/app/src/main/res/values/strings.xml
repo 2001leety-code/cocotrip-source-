@@ -1,5 +1,7 @@
 <resources>
   <string name="app_name">CocoTrip Control</string>
+  <string name="owner_urgent_channel">급한 운영 알림</string>
+  <string name="owner_missed_alerts">꺼져 있던 동안 온 알림이 있습니다. 운영센터에서 확인하세요.</string>
   <string name="twa_provider_authority">com.cocotrip.owner.fileprovider</string>
   <string name="asset_statements" translatable="false">[{&quot;relation&quot;:[&quot;delegate_permission/common.handle_all_urls&quot;],&quot;target&quot;:{&quot;namespace&quot;:&quot;web&quot;,&quot;site&quot;:&quot;https://cocotripkr.com&quot;}}]</string>
 </resources>
