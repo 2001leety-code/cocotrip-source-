@@ -177,6 +177,12 @@ function clearInvalidEndDate(s: WizardState): WizardState {
 // 2026-12-23: 처음 값(2명)뿐인 저장본도 이어 갈 것이 없다 → 창을 띄우지 않는다.
 //   옛 저장본에 남은 손님 정보는 읽지 않을 뿐 아니라 기기에서도 지운다: 뺀 값으로 바로 고쳐 쓰고(저장 시각은 그대로 — 보관이 늘지 않게),
 //   이어 갈 것이 없으면 저장본째 지운다. 'charter_paused' 는 이제 안 쓰는 이름이라 남아 있으면 지운다.
+/** 지금 화면의 값 → 저장할 것. 자동 저장과, 이어서 한 뒤 그대로인지 보는 비교가 같이 쓴다. */
+function draftOf(state: WizardState, manualKm: number | null, currentStep: number, stopsRemoved: boolean) {
+  const { step, ...values } = charterDraft(clearInvalidEndDate(state), manualKm, currentStep, stopsRemoved);
+  return { step, values };
+}
+
 function loadCharterSnapshot() {
   clearWizardSnapshot('charter_paused');
   const snap = loadWizardSnapshot<CharterSnapshotValues>('charter');
@@ -204,7 +210,6 @@ export function CharterWizard({ initialState, onComplete, returning = null, lang
     return returning || (initialState && Object.keys(initialState).length > 0) ? null : snap;
   });
   const initialSnap = resumable && resumable.values;
-  const initialSnapStep = (resumable && resumable.step) || 1;
 
   const [startState] = useState<WizardState>(() => {
     const filtered = Object.fromEntries(
@@ -271,11 +276,18 @@ export function CharterWizard({ initialState, onComplete, returning = null, lang
 
   // Resume modal 이 떠 있는 동안은 저장하지 않는다 → 사용자가 '새로 시작' 누르기 전까지 원본 snapshot 유지.
   //   고른 것이 그대로면 다시 저장하지 않는다 — 화면이 다시 그려질 때마다 저장하면 저장 시각이 밀려 24시간 보관이 늘어난다.
-  const draft = useMemo(() => {
-    const { step, ...values } = charterDraft(clearInvalidEndDate(state), manualKm, currentStep, stopsRemoved);
-    return { step, values };
-  }, [state, manualKm, currentStep, stopsRemoved]);
-  useWizardPersistence<CharterSnapshotValues>('charter', draft.values, draft.step, started && !resumeOpen);
+  const draft = useMemo(() => draftOf(state, manualKm, currentStep, stopsRemoved), [state, manualKm, currentStep, stopsRemoved]);
+  // 이어서 한 뒤 아무것도 안 바꿨으면 저장본을 그대로 둔다 — 다시 저장하면 저장 시각이 새로 찍혀 보관이 24시간 더 늘어난다. 하나라도 바꾸면 그때부터 저장한다.
+  const [resumedDraft, setResumedDraft] = useState('');
+  if (resumedDraft && resumedDraft !== JSON.stringify(draft)) setResumedDraft('');
+  useWizardPersistence<CharterSnapshotValues>('charter', draft.values, draft.step, started && !resumeOpen && !resumedDraft);
+
+  // 창을 띄워 둔 사이 저장본이 만료되면(24시간) 창도 닫는다 — 창에 앞 손님의 일정이 보인다.
+  useEffect(() => {
+    if (!resumeOpen) return;
+    const t = window.setInterval(() => { if (!loadWizardSnapshot('charter')) setResumeOpen(false); }, 30_000);
+    return () => window.clearInterval(t);
+  }, [resumeOpen]);
 
   // Resume modal summary — origin → service → destination · pax 압축. snapshot 의 핵심만.
   // Not memoized: non-EN locales load after first render (useLanguage re-renders the page
@@ -299,15 +311,21 @@ export function CharterWizard({ initialState, onComplete, returning = null, lang
   })();
 
   function handleResumeContinue() {
-    if (!initialSnap) { setResumeOpen(false); return; }
-    setState(clearInvalidEndDate(initialSnap.state));
-    setManualKm(initialSnap.manualKm);
-    setStopsRemoved(!!initialSnap.stopsRemoved);
+    // 누른 지금의 저장본을 다시 읽는다. 창을 띄워 둔 사이 만료됐거나 다른 탭에서 지웠으면 처음부터 시작한다.
+    const snap = loadCharterSnapshot();
+    if (!snap) { setResumeOpen(false); return; }
+    const { state: saved, manualKm: savedKm, stopsRemoved: savedStops } = snap.values;
+    setState(clearInvalidEndDate(saved));
+    setManualKm(savedKm);
+    setStopsRemoved(!!savedStops);
     // CRITICAL-2 fix (2026-06-29, SMS 인증 제거 2026-06-30): Step6(결제) 복원 금지 — 약관 동의는
     //   비저장이라 resume 시 false. Step6 직행하면 case6 게이트(약관)에 막히지만, 사용자가 Step5 로
     //   되돌아가 재동의해야 하는 혼란 방지 위해 복원을 Step5(약관 수집)로 클램프 — resume 시 항상
     //   약관 재동의 후 결제. (Math.min(5) 클램프 무수정 유지 — CRITICAL-2 보존.)
-    setCurrentStep(Math.max(1, Math.min(5, initialSnapStep)));
+    const initialSnapStep = snap.step || 1;
+    const step = Math.max(1, Math.min(5, initialSnapStep));
+    setCurrentStep(step);
+    setResumedDraft(JSON.stringify(draftOf(clearInvalidEndDate(saved), savedKm, step, !!savedStops)));
     setResumeOpen(false);
   }
   function handleResumeRestart() {

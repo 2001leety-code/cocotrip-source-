@@ -199,6 +199,61 @@ describe('차터 이어하기 창 — 고른 것이 있을 때만', () => {
     expect(localStorage.getItem(KEY)).toBeNull();
   });
 
+  // Astra 4d6d596b: 창을 띄워 둔 채 24시간이 지나면 만료된 일정이 되살아났다.
+  describe('24시간 보관', () => {
+    const MIN = 60_000;
+    const almostExpired = () => {
+      const ts = Date.now() - (24 * 60 - 10) * MIN;
+      localStorage.setItem(KEY, JSON.stringify({ values: { state: { ...INITIAL_WIZARD_STATE, origin: 'SEL_METRO', service: 'day_tour' }, manualKm: null }, step: 1, ts }));
+      return ts;
+    };
+    const storedTs = () => (JSON.parse(localStorage.getItem(KEY)!) as { ts: number }).ts;
+
+    it('창을 띄워 둔 사이 만료되면, 이어하기를 눌러도 되살리지 않고 저장본을 지운다', () => {
+      almostExpired();
+      open();
+      expect(resumeAsked()).toBe(true);
+      vi.setSystemTime(Date.now() + 20 * MIN); // 컴퓨터가 잠들어 타이머가 돌지 않은 사이
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      expect(screen.getByText('Origin: none / Guest: none')).toBeTruthy();
+      wait();
+      expect(localStorage.getItem(KEY)).toBeNull();
+    });
+
+    it('만료되면 창도 저절로 닫힌다', () => {
+      almostExpired();
+      open();
+      act(() => { vi.advanceTimersByTime(9 * MIN); });
+      expect(resumeAsked()).toBe(true);
+      act(() => { vi.advanceTimersByTime(2 * MIN); });
+      expect(resumeAsked()).toBe(false);
+      expect(localStorage.getItem(KEY)).toBeNull();
+    });
+
+    it('다른 탭에서 지운 저장본은 이어하기로 되살리지 않는다', () => {
+      almostExpired();
+      open();
+      localStorage.removeItem(KEY);
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      wait();
+      expect(localStorage.getItem(KEY)).toBeNull();
+    });
+
+    it('이어서 하기만 하면 저장 시각이 그대로고, 고른 것을 바꾸면 그때부터 새로 센다', () => {
+      const ts = almostExpired();
+      fixture.profile = { name: 'Fixture Guest', phone: '01000000000', countryCode: '+82' };
+      open();
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      wait();
+      expect(screen.getByText(/Origin: SEL_METRO/)).toBeTruthy();
+      expect(storedTs()).toBe(ts);
+      fireEvent.click(screen.getByRole('button', { name: 'Pick ICN' }));
+      wait();
+      expect(storedTs()).toBeGreaterThan(ts);
+      expect(saved()?.values.state.origin).toBe('ICN');
+    });
+  });
+
   it('새로 시작을 누르고 나가면 다음에 다시 묻지 않는다', () => {
     store({ ...INITIAL_WIZARD_STATE, origin: 'ICN' });
     open();
