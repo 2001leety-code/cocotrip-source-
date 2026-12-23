@@ -96,9 +96,9 @@ describe('이미 저장된 일정 — 보여 줄 때 일반 목록을 뺀다', (
     const again: any = projectPublicPlan({ input: source.input, itinerary: first.itinerary }, { language: 'ja', privateSource: source });
     expect(again.itinerary).not.toHaveProperty('recommended_restaurants');
   });
-  it('식이가 없는 손님은 전과 같다', () => {
+  it('식이가 없는 손님은 전과 같다(공개 사본에는 누구의 일정이든 목록을 싣지 않는다, #1668)', () => {
     const plan = saved({ dietary: ['Seafood'], dietaryRestrictions: [] });
-    expect(JSON.stringify(projectPublicPlan(plan))).toContain('Synthetic BBQ');
+    expect((projectPublicPlan(plan) as any).itinerary).not.toHaveProperty('recommended_restaurants');
     expect(planToMarkdown(plan, { language: 'en' })).toContain('Synthetic BBQ');
     expect(recommendedForDiets(plan.itinerary.recommended_restaurants, savedPlanDiets(plan.input))).toBe(plan.itinerary.recommended_restaurants);
   });

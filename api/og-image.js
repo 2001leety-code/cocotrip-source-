@@ -50,7 +50,7 @@ export default async function handler(req, res) {
 
     // ── PII 화이트리스트 (수정 2 강제) ─────────────────────────────────
     const safePlan = {
-      tour_title: projectPublicPlan(plan, { language: lang }).itinerary?.tour_title || 'Korea Trip', // 공개 화면과 같은 제목(손님의 사정이 드러날 수 있는 제목은 빠짐)
+      tour_title: projectPublicPlan(plan, { language: lang }).itinerary?.tour_title || 'Korea Trip', // 공개 화면과 같은 제목(도시와 날짜)
       area: plan.input?.area || 'Korea',
       days: plan.itinerary?.days?.length || 0,
     };

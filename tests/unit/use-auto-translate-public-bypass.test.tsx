@@ -12,9 +12,12 @@ vi.mock('../../src/lib/firebase', () => ({ db: {} }));
 function fixture(id: string, title = id): PlanDocument {
   return { id, isPublic: true, input: { language: 'en' }, itinerary: {
     tour_title: title,
-    days: [{ day: 1, stops: [{ category: 'culture', name: 'Palace', lat: 37.58, lng: 126.98 }] }],
+    days: [{ day: 1, stops: [{ category: 'culture', name: title, lat: 37.58, lng: 126.98 }] }],
   } };
 }
+// 공개 사본의 제목은 늘 도시와 날짜로 새로 만든다(2026-12-24) → 어느 일정이 보이는지는 장소 이름으로 가린다.
+const placeOf = (plan: PlanDocument) => plan.itinerary?.days?.[0]?.stops?.[0]?.name;
+const place = (name: string) => [{ day: 1, stops: [{ category: 'culture', name }] }];
 function access(id: string, kind: 'public' | 'owner' | 'token' = 'public'): AutoTranslateAccess {
   return { planId: id, publicView: kind === 'public', allowCache: kind === 'owner', accessKey: `${id}:${kind}` };
 }
@@ -57,14 +60,14 @@ describe('translation access and request boundaries', () => {
     plan = fixture('same', 'After edit');
     rerender({ language: 'ja' });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body).plan.tour_title).toBe('After edit');
-    await act(async () => { old.resolve(response({ tour_title: 'Stale', days: [] })); });
-    expect(plan.itinerary?.tour_title).toBe('After edit');
+    expect(placeOf({ itinerary: JSON.parse(fetchMock.mock.calls[1][1].body).plan } as PlanDocument)).toBe('After edit');
+    await act(async () => { old.resolve(response({ tour_title: 'Stale', days: place('Stale') })); });
+    expect(placeOf(plan)).toBe('After edit');
     expect(result.current.isTranslating).toBe(true);
-    await act(async () => { fresh.resolve(response({ tour_title: 'Edited Japanese', days: [] })); });
+    await act(async () => { fresh.resolve(response({ tour_title: 'Edited Japanese', days: place('Edited Japanese') })); });
     await waitFor(() => expect(result.current.isTranslating).toBe(false));
     rerender({ language: 'en' });
-    await waitFor(() => expect(plan.itinerary?.tour_title).toBe('After edit'));
+    await waitFor(() => expect(placeOf(plan)).toBe('After edit'));
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
   // 원문을 번역하면 한국어에서 걸러질 음식 이름이 일본어에서 모르는 이름으로 살아난다 → 거른 글만 번역에 보낸다.
@@ -103,7 +106,8 @@ describe('translation access and request boundaries', () => {
     expect(plan.itinerary?.days?.[0].stops?.[0].name).toBe('宿泊先');
     expect(plan.itinerary?.days?.[0].stops?.[1].lat).toBe(37.58);
     rerender({ language: 'en' });
-    await waitFor(() => expect(plan.itinerary?.tour_title).toBe('public'));
+    await waitFor(() => expect(placeOf(plan)).toBe('public'));
+    expect(plan.itinerary?.tour_title).toBe('Korea trip');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -147,14 +151,14 @@ describe('translation access and request boundaries', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(oldSignal.aborted).toBe(true);
     await act(async () => {
-      if (completion === 'resolve') old.resolve(response({ tour_title: 'OLD-PRIVATE', days: [] }));
+      if (completion === 'resolve') old.resolve(response({ tour_title: 'OLD-PRIVATE', days: place('OLD-PRIVATE') }));
       else old.reject(new Error('OLD-PRIVATE'));
     });
-    expect(plan.itinerary?.tour_title).toBe('second');
+    expect(placeOf(plan)).toBe('second');
     expect(result.current.isTranslating).toBe(true);
     expect(result.current.translationError).toBeNull();
-    await act(async () => { fresh.resolve(response({ tour_title: 'New translation', days: [] })); });
-    await waitFor(() => expect(plan.itinerary?.tour_title).toBe('New translation'));
+    await act(async () => { fresh.resolve(response({ tour_title: 'New translation', days: place('New translation') })); });
+    await waitFor(() => expect(placeOf(plan)).toBe('New translation'));
     expect(JSON.stringify(plan)).not.toContain('OLD-PRIVATE');
     expect(cache.setDoc).not.toHaveBeenCalled();
   });
@@ -299,7 +303,7 @@ describe('translation access and request boundaries', () => {
     await waitFor(() => expect(result.current.isTranslating).toBe(false));
     plan = fixture('same', 'Public original');
     rerender({ viewer: access('same', 'public'), language: 'en' });
-    await waitFor(() => expect(plan.itinerary?.tour_title).toBe('Public original'));
+    await waitFor(() => expect(placeOf(plan)).toBe('Public original'));
     expect(JSON.stringify(plan)).not.toContain('OWNER-PRIVATE');
   });
 });

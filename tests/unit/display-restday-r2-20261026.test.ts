@@ -60,18 +60,20 @@ describe('r2-1 — public view translation keeps the breakfast note on a non-lod
   it('projection keeps the marker and uses the viewer language on non-lodging stops (idempotent)', () => {
     const proj = projectPublicPlan({ id: 'p', isPublic: true, input: {}, itinerary: owner() }, { language: 'en' }) as { itinerary: Itin };
     const air = proj.itinerary.days[1].stops[0];
-    expect(air).toMatchObject({ breakfast_note: DEPARTURE_BREAKFAST_NOTE.en, tip: `3시간 전 도착. ${DEPARTURE_BREAKFAST_NOTE.en}` });
+    expect(air).toMatchObject({ breakfast_note: DEPARTURE_BREAKFAST_NOTE.en, tip: DEPARTURE_BREAKFAST_NOTE.en }); // 저장된 팁은 공개 사본에 싣지 않는다(2026-12-24)
     expect(projectPublicPlan(proj as never, { language: 'en' })).toEqual(proj);
   });
   it('real translate-plan handler: body translated once, note re-attached once in the target language', async () => {
-    const proj = projectPublicPlan({ id: 'p', isPublic: true, input: {}, itinerary: owner() }, { language: 'ko' }) as { itinerary: Itin };
-    const r = await translate(proj.itinerary, 'ja');
+    const r = await translate(owner(), 'ja');
     expect(r.code).toBe(200);
     expect(r.body.data.translatorVersion).toBe(3);
     const air = r.body.data.translated.days[1].stops[0];
     expect(air.tip).toBe(`JA:3시간 전 도착. ${DEPARTURE_BREAKFAST_NOTE.ja}`);
     expect(air.breakfast_note).toBe(DEPARTURE_BREAKFAST_NOTE.ja);
     expect(count(String(air.tip), DEPARTURE_BREAKFAST_NOTE.ko)).toBe(0);
+    const proj = projectPublicPlan({ id: 'p', isPublic: true, input: {}, itinerary: owner() }, { language: 'ko' }) as { itinerary: Itin };
+    const shared = await translate(proj.itinerary, 'ja');
+    expect(shared.body.data.translated.days[1].stops[0].tip).toBe(DEPARTURE_BREAKFAST_NOTE.ja);
   });
   it('a stop whose tip has the sentence but no marker: the sentence goes to the translator as before (not dropped)', async () => {
     const plan = { days: [{ stops: [lodging('09:00')] }, { stops: [{ category: 'airport', name: 'ICN', start_time: '07:00', tip: DEPARTURE_BREAKFAST_NOTE.ko }] }] };

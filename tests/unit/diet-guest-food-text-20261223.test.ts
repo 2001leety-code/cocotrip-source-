@@ -92,7 +92,9 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     const guest = render(plan({ dietaryRestrictions: ['Vegan'] }));
     expect(guest).toContain('합성국숫집');
     expect(guest).not.toMatch(/牛肉|비빔국수|You love beef/);
-    expect(render(plan({ dietary: ['Seafood'] }))).toContain('牛肉');
+    // 공개 사본에는 누구의 일정이든 글을 싣지 않는다(#1668).
+    if (_name === '공개 보기') expect(render(plan({ dietary: ['Seafood'] }))).not.toContain('牛肉');
+    else expect(render(plan({ dietary: ['Seafood'] }))).toContain('牛肉');
   });
 
   // 식이를 한 칸만 읽던 때 식당을 바꾼 비건 일정에는 고깃집이 저장돼 있다 — 글만 숨기면 그 이름과 주소로 찾아간다.
