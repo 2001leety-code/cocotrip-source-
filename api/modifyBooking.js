@@ -35,7 +35,7 @@ import {
 } from './_shared/booking-access.js';
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
 import { isCalendarDate, kstDatePlusDays } from './_shared/calendar-date.js';
-import { fetchOrderSlotBindingState, transferConfirmedSlot } from './_shared/slot-capacity.js';
+import { canMoveSeat, fetchOrderSlotBindingState, transferConfirmedSlot } from './_shared/slot-capacity.js';
 import { sendBookingChangeEmail } from './_shared/booking-change-emails.js';
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
@@ -365,8 +365,7 @@ export default async function handler(req, res) {
     // 좌석 근거 분류 — SSOT = paypal_order_snapshots/{orderID}.slotBooking (차터는 null 저장).
     const orderId = booking.orderID || bookingID;
     const bindingState = await fetchOrderSlotBindingState({ adminDb: db, orderId });
-    const isCharter = productType.startsWith('charter');
-    if (!(bindingState.kind === 'ok' || (bindingState.kind === 'none' && isCharter))) {
+    if (!canMoveSeat(bindingState, productType)) {
       return send(res, 409, _err('This booking has no seat record we can move — please contact support.', 'SLOT_BINDING_MISSING'));
     }
 

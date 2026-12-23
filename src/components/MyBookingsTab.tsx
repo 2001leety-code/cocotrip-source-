@@ -38,6 +38,8 @@ interface Booking {
   refundedAmount: number;
   canRefund: boolean;
   canModify: boolean;
+  /** false = 날짜는 온라인으로 못 옮긴다(좌석 기록 없음) — 문의 안내. 옛 응답엔 없음 = 단추. */
+  canChangeDate?: boolean;
   refundPercent: number;
   hoursUntilTour: number | null;
   // 2026-05-04: charter_custom_estimate booking — 사후 정산 대기 표식
@@ -531,11 +533,14 @@ function ModifyModal({ booking, tier, language, onClose, onSaved, onChangeDate }
           <Field label={i18n.modifyFieldDate}>
             <div className="flex items-center justify-between gap-2">
               <span className="text-white/85">{[booking.tourDate, bookingDisplayTime(booking.displayPickupTime)].filter(Boolean).join(' ')}</span>
-              <button type="button" onClick={onChangeDate}
-                className="px-3 py-1.5 rounded-lg text-xs font-bold border border-[#B668FC]/50 text-white hover:bg-[#B668FC]/15">
-                {dc.bdcButton}
-              </button>
+              {booking.canChangeDate !== false && (
+                <button type="button" onClick={onChangeDate}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold border border-[#B668FC]/50 text-white hover:bg-[#B668FC]/15">
+                  {dc.bdcButton}
+                </button>
+              )}
             </div>
+            {booking.canChangeDate === false && <p className="mt-1.5 text-xs text-white/60">{dc.bdcErrNoSeatRecord}</p>}
           </Field>
           {hasAirport && (
             <>

@@ -147,8 +147,9 @@ describe('my-bookings cart read-only retrieval', () => {
     expect(calls.queries).toContain('cart_orders.status');
     expect(calls.orders).toEqual(['bookings.createdAt.desc', 'cart_orders.capturedAt.desc']);
     expect(calls.limits).toContain(MAX_OWNED_CART_ORDERS);
-    // 최종 증거 한 번 + 자식 한 번.
-    expect(calls.getAll).toBe(2);
+    // 최종 증거 한 번 + 자식 한 번 + 단건 예약의 좌석 기록 한 번(cart 자식은 묻지 않는다).
+    expect(calls.getAll).toBe(3);
+    expect(calls.refs.filter(r => r.startsWith('paypal_order_snapshots/'))).toHaveLength(1);
     for (const leak of ['synthetic secret memo', UID, 'SYNCAP1', 'parentOrderID', 'ownerUid', 'captureID', 'lineId', '"lines"', EMAIL, 'payerEmail', 'paymentVerified', 'finalOutcome']) {
       expect(r.body).not.toContain(leak);
     }

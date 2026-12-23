@@ -27,6 +27,7 @@ import { fixedUsdPriceFor } from './_shared/usd-rate-policy.js';
 import { checkConcertVanOrder, isConcertVanProduct } from './_shared/concert-van.js';
 import { loadConcerts } from './_shared/concert-list.js';
 import { customerServiceLabel } from './_shared/customer-labels.js';
+import { hhmm } from './_shared/pickup-time.js';
 // charter_custom_estimate (zone-fallback 추정가 즉시결제) SSOT — 상수/판별을 pricing.js 에서
 // 직접 import 해 sanity range 가 어드민/스캔(admin-scan-suspect-bookings.js) 과 단일 source 로 유지.
 // 하드코딩 시 범위가 drift 되어 한쪽만 바뀌면 정산/차단 기준 불일치 발생.
@@ -685,6 +686,9 @@ export default async function handler(req, res) {
         // 🔴 F2: 서버가 실제로 잠근 슬롯(정원 = 서버 재확인값). 슬롯 없는 상품은 null.
         //   capturePaypalOrder 의 confirmSlotLock 은 이 값만 쓴다(capture body 불신).
         slotBooking,
+        // 2026-12-23: 손님이 고른 시작 시각(HH:MM, 없으면 ''). 확정 요청에 일정·메모가 빠져도 환불 기한·보이는 시각이 이 값을 따른다.
+        //   orderStartTime = 화면이 일정·메모에서 읽은 고른 시각 · orderPickupTime = 마감 검사용 시각(투어 창은 늘 09:00).
+        ...(isAiPlanner || van ? {} : { orderStartTime: hhmm(body.startTime) || '', orderPickupTime: hhmm(pickupTime) || '' }),
         // 🔴 Same-order authority for capture/recovery: sha256 of the HttpOnly capability secret handed to
         //   this browser only, plus the verified owner uid (guest = null). Never the secret itself.
         recoveryDigest: checkoutCapability.digest,

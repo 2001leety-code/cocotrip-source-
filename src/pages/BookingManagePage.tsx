@@ -52,6 +52,8 @@ type ManagedBooking = {
   status: string;
   canRefund: boolean;
   canModify?: boolean;
+  /** 아직 바꿀 수 있는 때지만 온라인으로는 날짜를 못 옮기는 예약 — 문의 안내. */
+  dateChangeByContact?: boolean;
   refundPercent: number;
   /** 추정가 예약 — 운행 뒤 정산 안내(내 예약과 같은 문구). */
   requiresReconciliation?: boolean;
@@ -222,6 +224,7 @@ export default function BookingManagePage() {
           {t.bookingDateChange.bdcButton}
         </button>
       )}
+      {booking.dateChangeByContact && <p className="ec-body-sm mt-4 text-ec-ink-2">{t.bookingDateChange.bdcErrNoSeatRecord}</p>}
     </>
   );
 

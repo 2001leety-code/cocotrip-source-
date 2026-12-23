@@ -97,6 +97,18 @@ describe('MyBookingsTab — focus after a saved date change', () => {
   });
 });
 
+describe('MyBookingsTab — a booking whose date cannot be moved online (no seat record)', () => {
+  it.each([[false, false], [true, true], [undefined, true]])('canChangeDate=%s → date button %s; the note form stays open either way', async (canChangeDate, shown) => {
+    authFetchMock.mockImplementation(async () => list([booking({ productType: 'tour_seoul_night', canChangeDate })]));
+    render(<MemoryRouter><MyBookingsTab userEmail="m@example.com" language="en" /></MemoryRouter>);
+    await waitFor(() => expect(cardModifyButton()).toBeTruthy());
+    fireEvent.click(cardModifyButton()!);
+    expect(await screen.findByRole('button', { name: i18n.modifySaveBtn })).toBeTruthy();
+    expect(!!screen.queryByRole('button', { name: dc.bdcButton })).toBe(shown);
+    expect(!!screen.queryByText(dc.bdcErrNoSeatRecord)).toBe(!shown);
+  });
+});
+
 describe('MyBookingsTab detail — Seoul Night Tour meeting point', () => {
   const HOTEL = 'Sample Hotel Myeongdong';
   async function openDetail(b: any, language: 'ko' | 'en') {

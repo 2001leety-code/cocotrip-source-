@@ -55,9 +55,9 @@ const BOOKING = {
 };
 const saved = { V: process.env.VERCEL_ENV, P: process.env.PAYPAL_ENV, S: process.env.BOOKING_MANAGE_SIGNING_SECRET };
 
-function open(now: string) {
+function open(now: string, over: Record<string, unknown> = {}) {
   vi.setSystemTime(new Date(`${now}+09:00`));
-  db = createFakeFirestore({ [`bookings/${ID}`]: BOOKING });
+  db = createFakeFirestore({ [`bookings/${ID}`]: { ...BOOKING, ...over } });
   const { token } = createBookingManageToken({ orderID: ID, version: 0, paypalEnvironment: 'live', deployment: 'production', tourDate: TOUR_DATE });
   window.history.replaceState(null, '', `/booking/manage#t=${token}`);
   render(<MemoryRouter initialEntries={['/booking/manage']}><BookingManagePage /></MemoryRouter>);
@@ -96,6 +96,13 @@ describe('/booking/manage — a 6 PM tour', () => {
     expect(refundSpy).toHaveBeenCalledTimes(1);
     expect(refundSpy.mock.calls[0][0]).toMatchObject({ captureID: 'CAP-1', refundUSD: null });
     expect(db.__get(`bookings/${ID}`)).toMatchObject({ status: 'CANCELED', refundPercent: 100 });
+  });
+
+  it('night tour (no seat record): cancel stays, the date button is replaced by the contact line', async () => {
+    open('2027-01-14T10:00:00', { productType: 'tour_seoul_night', pickupTime: '' });
+    expect(await screen.findByText(en.bookingDateChange.bdcErrNoSeatRecord)).toBeTruthy();
+    expect(screen.getByRole('button', { name: copy.bmCancelCta })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: en.bookingDateChange.bdcButton })).toBeNull();
   });
 
   it('23 hours 59 minutes before: no buttons, the no-refund line instead', async () => {

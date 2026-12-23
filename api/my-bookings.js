@@ -19,6 +19,8 @@ import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isNoRideBooking } from './_shared/booking-details.js';
 import { refundStartTime } from './_shared/refund-start-time.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
+import { kstDatePlusDays } from './_shared/calendar-date.js';
+import { canMoveSeat, orderSlotBindingState } from './_shared/slot-capacity.js';
 import { isCartChildBooking, loadOwnedCartBookings } from './_shared/owned-cart-bookings.js';
 
 export const config = { runtime: 'nodejs' };
@@ -110,6 +112,20 @@ export default async function handler(req, res) {
       console.warn('[my-bookings] planId lookup failed (non-fatal):', e && e.message);
     }
 
+    // 2026-12-23: 온라인 날짜 변경 = 좌석 기록이 있는 예약만(변경 API 와 같은 규칙). 아직 안 지난 확정 예약의 주문 스냅샷만 읽는다.
+    const seatByBookingId = new Map();
+    try {
+      const today = kstDatePlusDays(Date.now(), 0);
+      const open = snap.docs.filter(d => { const b = d.data() || {}; return b.status === 'CONFIRMED' && String(b.tourDate || '') >= today && !String(b.productType || '').startsWith('ai-planner'); });
+      if (open.length) {
+        const orders = await db.getAll(...open.map(d => db.collection('paypal_order_snapshots').doc(d.data().orderID || d.id)));
+        orders.forEach((s, i) => seatByBookingId.set(open[i].id, orderSlotBindingState(s)));
+      }
+    } catch (e) {
+      // 못 읽어도 목록은 뜬다 — 날짜 변경 단추는 그대로 두고 변경 API 가 다시 확인한다.
+      console.warn('[my-bookings] seat lookup failed (non-fatal):', e && e.message);
+    }
+
     const now = new Date();
     const shape = (id, data, cartReadOnly) => {
       const tourDate = data.tourDate || '';
@@ -141,6 +157,8 @@ export default async function handler(req, res) {
         // 실시간 정책 평가
         canRefund: policy?.canRefund || false,
         canModify: (policy?.canModify && !isConcertVanProduct(data.productType)) || false, // 공연 전용 밴 = 공연 날짜 고정
+        // false = 메모·공항은 바꿀 수 있지만 날짜는 문의로만(좌석 기록 없음).
+        canChangeDate: cartReadOnly || !seatByBookingId.has(id) || canMoveSeat(seatByBookingId.get(id), data.productType),
         refundPercent: policy?.refundPercent || 0,
         hoursUntilTour: policy?.hoursUntilTour ?? null,
         // 2026-05-03 P1 fix: 공항 픽업 정보 (T1/편명/수하물) — UI airportSummary에서

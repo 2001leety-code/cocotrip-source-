@@ -406,10 +406,45 @@ describe('🔴 refundStartTime — 결제 확정 때 예약 문서에 남는 시
     expect(writes.find((w) => w.path === `paypal_order_snapshots/${ORDER_ID}`)!.data.slotBooking).toMatchObject({ startTime: '18:00' });
   });
 
+  it('create: 손님이 고른 시각과 마감 검사용 시각을 주문 스냅샷에 남긴다 — 꼴이 틀리면 빈칸', async () => {
+    const order = async (extra: Dict) => {
+      const writes: Array<{ path: string; data: Dict }> = [];
+      dbHolder.db = createDb(writes);
+      global.fetch = vi.fn(async () => ({ ok: true, status: 201, json: async () => ({ id: ORDER_ID }) })) as never;
+      const res = mockRes();
+      await createHandler({ method: 'POST', headers: {}, body: { productType: 'charter_dmz', dateStart: '2099-12-24', passengers: 2, ...extra } }, res);
+      expect(res._out.status).toBe(200);
+      return writes.find((w) => w.path === `paypal_order_snapshots/${ORDER_ID}`)!.data;
+    };
+    expect(await order({ pickupTime: '09:00', startTime: '14:00' })).toMatchObject({ orderStartTime: '14:00', orderPickupTime: '09:00' });
+    expect(await order({ pickupTime: '09:00', startTime: '99:00' })).toMatchObject({ orderStartTime: '', orderPickupTime: '09:00' });
+    expect(await order({ startTime: { a: 1 } })).toMatchObject({ orderStartTime: '', orderPickupTime: '' });
+  });
+
+  // Astra 2026-12-23 꼭 1: 확정 요청에 일정·메모가 빠져도 주문 때 고른 시각이 환불 기한에 남는다.
+  it.each<[string, Dict, string]>([
+    ['화면이 보낸 고른 시각', { orderStartTime: '18:00', orderPickupTime: '18:00' }, '18:00'],
+    ['DMZ 를 전세차로 고른 시각(페이지 시각 08:30 이 아니라)', { productType: 'charter_dmz', orderStartTime: '14:00', orderPickupTime: '14:00' }, '14:00'],
+    ['옛 화면 — 픽업 시각만 온 주문', { orderPickupTime: '18:00' }, '18:00'],
+    ['투어 창의 고정값 09:00 은 고른 시각이 아니다 — 나이트투어는 집합 시각', { productType: 'tour_seoul_night', orderStartTime: '', orderPickupTime: '09:00' }, '18:00'],
+    ['투어 창의 고정값 09:00 — DMZ 는 페이지 첫 정류지', { productType: 'charter_dmz', orderStartTime: '', orderPickupTime: '09:00' }, '08:30'],
+  ])('확정 요청에 일정·메모 없음: %s', async (_name, snapshot, expected) => {
+    const doc = await bookingAfter({ paxCount: 2 }, snapshotDoc({ productType: 'charter_seoul_city', ...snapshot }));
+    expect(doc.refundStartTime).toBe(expected);
+    // 고른 시각만 손님에게 보인다. 고정값·페이지 시각은 보이는 칸에 쓰지 않는다.
+    if (snapshot.orderStartTime) expect(doc.pickupTime).toBe(expected);
+    else expect(doc).not.toHaveProperty('pickupTime');
+  });
+
+  it('확정 요청의 일정이 주문 때와 달라도 세는 시각과 보이는 시각은 주문 값 하나', async () => {
+    const doc = await bookingAfter({ paxCount: 2, itineraryData: { wizard: { pickupTime: '23:55' } } }, snapshotDoc({ orderStartTime: '18:00', orderPickupTime: '18:00' }));
+    expect(doc).toMatchObject({ refundStartTime: '18:00', pickupTime: '18:00' });
+  });
+
   it('슬롯 투어: 스냅샷 시각이 이긴다 — 요청의 tourTime·메모를 늦게 꾸며도 기한이 늘지 않는다', async () => {
     const doc = await bookingAfter({ paxCount: 2, tourTime: '23:59', memo: tourMemo(' | Slot: slot_09 @ 23:59') },
       snapshotDoc({ slotBooking: { ...PAID_SLOT, startTime: '18:00' } }));
-    expect(doc).toMatchObject({ refundStartTime: '18:00', tourTime: '' });
+    expect(doc).toMatchObject({ refundStartTime: '18:00', pickupTime: '18:00', tourTime: '' });
   });
 
   it.each<[string, Dict, Dict, string]>([

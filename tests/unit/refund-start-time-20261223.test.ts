@@ -28,6 +28,7 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({
   initAdminDb: () => ({
     ...db,
     runTransaction: db.runTransaction,
+    getAll: async (...refs: any[]) => Promise.all(refs.map((r) => r.get())),
     collection: (name: string) => (name === 'bookings' ? {
       ...db.collection(name),
       doc: (id: string) => db.collection(name).doc(id),
@@ -54,6 +55,10 @@ describe('refundStartTime — 시작 시각을 정하는 순서', () => {
   it.each<[string, any, string]>([
     ['확정 때 얼린 값이 먼저(그 뒤 메모가 바뀌어도)', { refundStartTime: '18:00', memo: slotMemo('23:30') }, '18:00'],
     ['공연 밴 귀가 = 공연 시작(pickupTime 은 일부러 빈칸)', { tourTime: '19:00', pickupTime: '', productType: 'concert_van_return' }, '19:00'],
+    ['보이는 시각이 tourTime 보다 먼저 — 화면과 같은 시각으로 센다', { pickupTime: '00:00', tourTime: '14:00' }, '00:00'],
+    ['거꾸로도 같다', { pickupTime: '23:55', tourTime: '09:30' }, '23:55'],
+    ['주문 때 픽업 시각은 페이지 시각보다 먼저', { orderPickupTime: '14:00', productType: 'charter_dmz' }, '14:00'],
+    ['주문 때 고정값 09:00 은 고른 시각이 아니다', { orderPickupTime: '09:00', productType: 'charter_dmz' }, '08:30'],
     ['처리기가 남긴 픽업 시각', { pickupTime: '18:00', productType: 'airport_seoul_central' }, '18:00'],
     ['차터 마법사 픽업 시각', { itineraryData: { wizard: { pickupTime: '18:00' } }, productType: 'charter_transfer' }, '18:00'],
     ['투어 슬롯(메모)', { memo: slotMemo('18:00'), productType: 'charter_seoul_city' }, '18:00'],
@@ -82,7 +87,7 @@ describe('refundStartTime — 시작 시각을 정하는 순서', () => {
     }
     const dialog = readFileSync('src/components/tours/TourBookingDialog.tsx', 'utf8');
     expect(/TOUR_DEFAULT_PICKUP_TIME = '(\d\d:\d\d)'/.exec(dialog)![1]).toBe(DEFAULT_DEPARTURE_TIME);
-    expect(/pickupTime="(\d\d:\d\d)"/.exec(dialog)![1]).toBe(DEFAULT_DEPARTURE_TIME);
+    for (const m of dialog.matchAll(/pickupTime="(\d\d:\d\d)"/g)) expect(m[1]).toBe(DEFAULT_DEPARTURE_TIME);
   });
 });
 
@@ -186,6 +191,56 @@ describe('저녁 6시 시작 — 취소·변경·내 예약이 모두 시작 24�
     };
     expect(await ask(kst('2027-01-14T10:00:00'))).toMatchObject({ canRefund: true, canModify: true, refundPercent: 100, hoursUntilTour: 32, displayPickupTime: '18:00' });
     expect(await ask(kst('2027-01-14T18:01:00'))).toMatchObject({ canRefund: false, canModify: false });
+  });
+});
+
+// Astra 2026-12-23 꼭 3: 화면이 "날짜 변경"을 보여 주면 서버도 받아 준다(좌석 기록 규칙 = canMoveSeat 한 곳).
+describe('날짜 변경 단추 = 서버가 실제로 받아 주는 예약만', () => {
+  const SNAP = `paypal_order_snapshots/${ID}`;
+  const SEAT = { tourId: 't1', tourSlotId: 's1', bookingDate: TOUR_DATE, slotCapacity: 8, passengers: 2 };
+  it.each<[string, any, any, boolean]>([
+    ['나이트투어 — 좌석 기록 없음(null)', { productType: 'tour_seoul_night' }, { slotBooking: null }, false],
+    ['나이트투어 — 주문 기록 자체가 없음', { productType: 'tour_seoul_night' }, null, false],
+    ['공항 픽업', { productType: 'airport_seoul_central', pickupTime: '18:00' }, { slotBooking: null }, false],
+    ['전세차', { productType: 'charter_transfer', pickupTime: '18:00' }, { slotBooking: null }, true],
+    ['전세차 — 좌석 기록이 반쪽', { productType: 'charter_seoul_city', pickupTime: '18:00' }, { slotBooking: { tourId: 't1' } }, false],
+    ['슬롯 투어', { productType: 'charter_seoul_city', pickupTime: '18:00' }, { slotBooking: SEAT }, true],
+  ])('%s', async (_name, over, snapshot, movable) => {
+    const { createBookingManageToken } = await import('../../api/_shared/booking-manage-token.js');
+    vi.setSystemTime(kst('2027-01-14T10:00:00')); // 32시간 전
+    const seed = (doc: any) => { db = createFakeFirestore({ [PATH]: doc, ...(snapshot ? { [SNAP]: snapshot } : {}) }); };
+    const member = base(over);
+    seed(member);
+    memberDocs.list = [{ id: ID, data: () => member }];
+    const mine = (await call(myBookingsHandler, 'GET', '/api/my-bookings')).json.data.bookings[0];
+    // 메모·공항 변경은 좌석과 무관 — 변경 창은 그대로 열린다.
+    expect(mine).toMatchObject({ canModify: true, canRefund: true, canChangeDate: movable });
+    const move = await call(modifyHandler, 'POST', '/api/modifyBooking', { bookingID: ID, changes: { tourDate: '2027-01-20' }, requestId: 'b7e3f8a2-1c4d-4e5f-9a6b-1234567890ab' });
+    if (movable) expect(move.json?.code).not.toBe('SLOT_BINDING_MISSING');
+    else expect(move).toMatchObject({ status: 409, json: { code: 'SLOT_BINDING_MISSING' } });
+
+    seed(base({ ...over, userEmail: '', uid: null }));
+    const manageToken = createBookingManageToken({ orderID: ID, version: 0, paypalEnvironment: 'live', deployment: 'production', tourDate: TOUR_DATE }).token;
+    const guest = (await call(manageHandler, 'POST', '/api/booking-manage', { manageToken })).json.data;
+    expect(guest).toMatchObject({ canRefund: true, canModify: movable, dateChangeByContact: !movable });
+  });
+
+  it('좌석 기록을 못 읽어도 취소는 된다 — 날짜만 문의 안내', async () => {
+    const { createBookingManageToken } = await import('../../api/_shared/booking-manage-token.js');
+    vi.setSystemTime(kst('2027-01-14T10:00:00'));
+    const real = createFakeFirestore({ [PATH]: base({ pickupTime: '18:00', userEmail: '', uid: null }) });
+    db = { ...real, collection: (name: string) => (name === 'paypal_order_snapshots'
+      ? { doc: () => ({ get: async () => { throw new Error('read failed'); } }) } : real.collection(name)) } as any;
+    const manageToken = createBookingManageToken({ orderID: ID, version: 0, paypalEnvironment: 'live', deployment: 'production', tourDate: TOUR_DATE }).token;
+    expect(await call(manageHandler, 'POST', '/api/booking-manage', { manageToken })).toMatchObject({ status: 200, json: { data: { canRefund: true, canModify: false, dateChangeByContact: true } } });
+  });
+
+  it('기한이 지나면 문의 안내도 없다', async () => {
+    const { createBookingManageToken } = await import('../../api/_shared/booking-manage-token.js');
+    vi.setSystemTime(kst('2027-01-14T18:01:00'));
+    db = createFakeFirestore({ [PATH]: base({ productType: 'tour_seoul_night', userEmail: '', uid: null }) });
+    const manageToken = createBookingManageToken({ orderID: ID, version: 0, paypalEnvironment: 'live', deployment: 'production', tourDate: TOUR_DATE }).token;
+    expect((await call(manageHandler, 'POST', '/api/booking-manage', { manageToken })).json.data).toMatchObject({ canModify: false, dateChangeByContact: false });
   });
 });
 

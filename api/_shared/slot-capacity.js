@@ -572,8 +572,17 @@ export async function fetchOrderSlotBinding({ adminDb, orderId }) {
  */
 export async function fetchOrderSlotBindingState({ adminDb, orderId }) {
   if (!orderId) return { kind: 'none' };
-  const snap = await adminDb.collection('paypal_order_snapshots').doc(orderId).get();
-  if (!snap.exists) return { kind: 'none' };
+  return orderSlotBindingState(await adminDb.collection('paypal_order_snapshots').doc(orderId).get());
+}
+
+/** 온라인 날짜 변경이 되는 좌석 상태인가 — 변경 API 와 두 화면(내 예약·예약 관리)이 같은 답을 쓴다 (2026-12-23). */
+export function canMoveSeat(state, productType) {
+  return state.kind === 'ok' || (state.kind === 'none' && String(productType || '').startsWith('charter'));
+}
+
+/** 이미 읽은 주문 스냅샷 문서 → 바인딩 상태. */
+export function orderSlotBindingState(snap) {
+  if (!snap || !snap.exists) return { kind: 'none' };
   const data = snap.data() || {};
   if (!('slotBooking' in data) || data.slotBooking === null || data.slotBooking === undefined) return { kind: 'none' };
   const binding = readSlotFields(data.slotBooking);

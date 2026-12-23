@@ -21,6 +21,7 @@ import { charterCheckoutExpectedUsd, charterUsdFromKrw } from '@/lib/charterUsd'
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
 import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, shownOrderID, maskOrderID, readOrderRecovery, writePaymentRecovery, nextPointer, type CaptureOutcome, type PaymentRecovery } from '@/lib/paymentRecovery';
 import type { Language } from '@/i18n';
+import { bookingPickupTime } from '../../api/_shared/pickup-time.js';
 import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } from '@/lib/confirmedPickup';
 import { ConfirmedPickupRows } from './ConfirmedPickupRows';
 import { customerThemeClass } from '@/lib/customerNight';
@@ -980,6 +981,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       }
       // Astra re-review #2: the request carries the sign-in of this moment — the member must still be the one who clicked.
       if ((currentUid() || '') !== orderedBy || authEpochRef.current !== epochAtClick) return;
+      const chosenStart = bookingPickupTime({ itineraryData, memo });
       const res = await authFetch('/api/createPaypalOrder', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -999,6 +1001,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           ...(typeof expectedUSDForCheckout === 'number' ? { expectedUSD: expectedUSDForCheckout } : {}),
           // PR-R (2026-05-08): 마감 검증용 — pickupTime + durationDays
           ...(pickupTime ? { pickupTime } : {}),
+          // 2026-12-23: 손님이 실제로 고른 시각(메일·바우처와 같은 읽기) — 서버가 주문에 남겨 환불 기한이 이 시각을 따른다.
+          ...(chosenStart ? { startTime: chosenStart } : {}),
           ...(typeof durationDays === 'number' ? { durationDays } : {}),
           // 2026-06-02: transfer/multiday/tour_hourly backend 재계산용 (끊긴 고리 수정)
           ...(originKey ? { originKey } : {}),

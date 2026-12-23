@@ -69,15 +69,16 @@ const memberReq = { method: 'GET', url: '/api/my-bookings', headers: { host: 'ex
 const guestReq = { method: 'POST', body: { manageToken: 'DEMO-TOKEN' } };
 
 // [name, booking, time the guest sees, start the refund counts from (refund-start-time.js)]
+// When the guest sees a time, the refund counts from that same time (Astra 2026-12-23).
 const cases: Array<[string, Fixture, string, string]> = [
-  ['pickupTime 00:05 beats tourTime', { pickupTime: '00:05', tourTime: '14:00' }, '00:05', '14:00'],
-  ['pickupTime 00:00 beats tourTime', { pickupTime: '00:00', tourTime: '14:00' }, '00:00', '14:00'],
-  ['pickupTime 23:55 beats tourTime', { pickupTime: '23:55', tourTime: '09:30' }, '23:55', '09:30'],
+  ['pickupTime 00:05 beats tourTime', { pickupTime: '00:05', tourTime: '14:00' }, '00:05', '00:05'],
+  ['pickupTime 00:00 beats tourTime', { pickupTime: '00:00', tourTime: '14:00' }, '00:00', '00:00'],
+  ['pickupTime 23:55 beats tourTime', { pickupTime: '23:55', tourTime: '09:30' }, '23:55', '23:55'],
   ['explicit empty pickupTime ignores stale tourTime', { pickupTime: '', tourTime: '14:00' }, '', '14:00'],
   ['invalid 24:01 pickupTime ignores stale tourTime', { pickupTime: '24:01', tourTime: '14:00' }, '', '14:00'],
   ['tourTime-only is normalized', { tourTime: '9:05' }, '09:05', '09:05'],
   ['no time at all: the guest sees none, the refund counts from the standard departure', {}, '', '09:00'],
-  ['ai-planner shows no ride time', { productType: 'ai-planner-demo', pickupTime: '10:00', tourTime: '11:00' }, '', '11:00'],
+  ['ai-planner shows no ride time', { productType: 'ai-planner-demo', pickupTime: '10:00', tourTime: '11:00' }, '', '10:00'],
 ];
 
 describe('displayPickupTime on member and guest booking responses', () => {
