@@ -9,6 +9,7 @@ import { airportDetails, memoHasCustomerRequest, productCode } from './booking-d
 import { customerServiceLabel } from './customer-labels.js';
 import { dispatchArea } from './dispatch-area.js';
 import { customerDropoffLabel } from './place-labels.js';
+import { noMoney, phoneText } from './driver-guest-text.js';
 import { bookingGuestName, cleanContactName, cleanPickupText } from './booking-contact.js';
 
 // 편명은 한국에 오는 항공사 코드로 시작할 때만 읽는다. 글자 꼴만 보면 "AED 451"·"USD 451" 같은 결제금액이 편명으로 나간다.
@@ -19,19 +20,6 @@ const AIRLINES = 'KE OZ 7C LJ TW BX RS ZE YP RF WE KAL AAR JJA JNA TWB ABL ASV E
   + 'EK EY QR TK ET AF KL LH LX OS BA VS AY LO AZ SK IB UX DE DL UA AA AC WS TS HA AS QF NZ JQ FJ SB';
 const FLIGHT = new RegExp(`^(?:${AIRLINES.replace(/ /g, '|')})[ -]?\\d{1,4}[A-Z]?$`, 'i');
 
-const CURRENCY = 'KRW|USD|EUR|JPY|CNY|RMB|TWD|HKD|SGD|GBP|AUD|CAD|NZD|CHF|THB|MYR|VND|IDR|PHP|INR|AED|SAR|QAR';
-// 우리 말 단위는 숫자 뒤에 올 때만 돈이다 — "대공원 123", "수원 12" 는 주소다
-const MONEY = new RegExp(`[₩￦$€£¥]\\s*\\d|\\d\\s*[₩￦$€£¥]|(?:^|[^a-z])(?:${CURRENCY})[\\s:.]*\\d|\\d[\\d,.]*\\s*(?:${CURRENCY}|won|dollars?|bucks|yen|yuan|[만천]?\\s*원|달러|엔|위안|元|円)(?![a-z가-힣-])`, 'i');
-/** 이 예약에서 손님이 낸 금액(칸 이름으로 찾는다): 654321, 451.26. 세 자리 이하 정수는 번지수와 가릴 수 없어 돈 단위가 붙었을 때만 막는다. */
-const paidAmounts = (booking) => Object.entries(booking)
-  .filter(([key, value]) => /amount|price|paid|total|deposit|balance|krw|usd/i.test(key) && Number(value) > 0)
-  .flatMap(([, value]) => { const n = Number(value); return [n.toFixed(2), ...(n >= 1000 || !Number.isInteger(n) ? [String(n)] : [])]; });
-/** 손님이 직접 적은 칸(이름·장소·숙소·메신저)에 돈으로 보이는 글이나 이 예약의 결제금액이 있으면 그 칸을 통째로 비운다. 빈 칸은 '정보가 없어요'로 알린다. */
-export function noMoney(booking, text) {
-  const typed = typeof text === 'string' ? text : '';
-  const digits = typed.replace(/(\d),(?=\d{3})/g, '$1');
-  return MONEY.test(typed) || paidAmounts(booking).some((n) => new RegExp(`(?<![\\d.])${n.replace('.', '\\.')}(?!\\d)`).test(digits)) ? '' : typed;
-}
 const VEHICLES = { staria: '스타리아', staria_9: '스타리아 9인승', sprinter: '스프린터', bus: '버스' };
 const LANGS = { EN: '영어', KO: '한국어', JA: '일본어', ZH: '중국어' };
 const ADD_ONS = {
@@ -86,7 +74,8 @@ export function rideNotes(booking) {
   // 적혔는데 꼴이 달라 못 보여 주는 편명·메신저·옵션
   const typedFlight = airField(booking, 'flightNumber', 'Flight');
   const lost = (typedFlight && !FLIGHT.test(typedFlight)) || (memoValue(booking, 'Messenger') && !rideMessenger(booking).includes(': '))
-    || (cleanPickupText(booking.hotelAddress) && !hotel)
+    || (cleanPickupText(booking.hotelAddress) && !hotel) || booking.placeHidden
+    || [['pickup', 'Pickup address'], ['dropoff', 'Drop-off address']].some(([side, name]) => memoValue(booking, name) && !rideAddress(booking, side))
     || (typeof booking.dispatchMemo === 'string' && booking.dispatchMemo.trim()) // 운영자가 배차하며 적은 말
     || options.some((o) => o && !pick(OPTIONS, String(o)));
   return [...new Set(lines), ...(memoHasRequestText(memo) || loose || lost ? ['손님 요청이나 메모가 있어요. 내용은 운영자에게 확인해 주세요.'] : [])];
@@ -146,6 +135,7 @@ function planAirport(booking) {
 export function rideView(source) {
   if (!source) return source;
   const raw = { ...source, pickupLocation: noMoney(source, source.pickupLocation), dropoffLocation: noMoney(source, source.dropoffLocation) };
+  raw.placeHidden = ['pickupLocation', 'dropoffLocation'].some((key) => source[key] && !raw[key]);
   const edits = Array.isArray(raw.modifications) ? raw.modifications : [];
   const first = edits.map((m) => m && m.changes && m.changes.memo).find((c) => c && typeof c.from === 'string' && c.from.trim());
   const booking = first && raw.memo !== first.from ? { ...raw, memo: `${first.from} | Notes: 고침` } : raw;
@@ -194,14 +184,6 @@ export function rideMissing(booking, { guest, phone, flight, fixedPlace }) {
   ].filter(Boolean);
 }
 
-const phoneText = (value) => {
-  // 번호 꼴만 꺼낸다: "010-0000-0000 (카톡)" → 번호만
-  const typed = typeof value === 'string' ? value : '';
-  // 국내 휴대폰은 자릿수가 정해져 있다. 뒤에 "2명"이 붙어 있어도 번호까지만 읽는다.
-  const m = /(?<!\d|\+[\d ()-]*)(?:\+?82[ -]?(?:\(0\)|0)?|0)1[016789][ .-]?\d{3,4}[ .-]?\d{4}(?!\d)/.exec(typed) || /(?:\+ ?)?\(?\d[\d ()./-]{6,}\d/.exec(typed);
-  const digits = m ? m[0].replace(/\D/g, '') : '';
-  return digits.length >= 8 && digits.length <= 15 ? m[0] : '';
-};
 const memoValue = (booking, name) => {
   const part = String(booking.memo || '').split(' | ').find((p) => p.startsWith(`${name}: `));
   return part ? part.slice(name.length + 2).trim() : '';
@@ -211,12 +193,12 @@ export const rideGuest = (booking) => noMoney(booking, bookingGuestName(booking)
 export function rideAddress(booking, side) {
   return noMoney(booking, cleanPickupText(memoValue(booking, side === 'pickup' ? 'Pickup address' : 'Drop-off address')));
 }
-export const ridePhone = (booking) => phoneText(booking.customerPhone) || phoneText(memoValue(booking, 'Phone'));
+export const ridePhone = (booking) => phoneText(booking, booking.customerPhone) || phoneText(booking, memoValue(booking, 'Phone'));
 
 /** 예약창의 메신저 칸은 '앱: 아이디' 꼴이다. 아이디 꼴이 아니면(문장, 금액) 앱 이름만. */
 export function rideMessenger(booking) {
   const m = /^(WhatsApp|KakaoTalk|LINE|WeChat)(?:: ?(.*))?$/i.exec(memoValue(booking, 'Messenger'));
   if (!m) return '';
   const id = noMoney(booking, (m[2] || '').trim());
-  return phoneText(id) === id && id || /^(?=.*[a-z])[\w.@-]{2,40}$/i.test(id) ? `${m[1]}: ${id}` : m[1];
+  return (id && phoneText(booking, id) === id) || /^(?=.*[a-z])[\w.@-]{2,40}$/i.test(id) ? `${m[1]}: ${id}` : m[1];
 }

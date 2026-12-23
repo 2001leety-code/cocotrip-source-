@@ -43,14 +43,29 @@ export async function recordDispatchSent(db, { orderID, driverChatId, record }) 
   });
 }
 
-/** 수락한 기사에게 손님 정보가 간 뒤: 새 글이면 번호를 적고, 그 사이 배차가 풀렸으면 바로 지울 목록에 넣는다. */
+/** 이 글 하나를 지울 목록에 더한다. 그 사이 새로 보낸 요청이나 지금 운행의 글은 건드리지 않는다. */
+const addWipe = (tx, ref, d, messageId) => tx.update(ref, wipePatch([d.wipeIds || [], messageId].flat()));
+
+/**
+ * 수락한 기사에게 손님 정보가 간 뒤. messageId = 그 정보가 실제로 든 글.
+ * 보내는 사이 배차가 풀렸으면 그 글만 지울 목록에 넣는다 — 같은 기사에게 새로 보낸 요청이 같은 문서에 있을 수 있다.
+ */
 export async function recordAcceptedDelivery(db, ref, messageId) {
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    if (!snap.exists) return;
+    if (!snap.exists || !Number.isInteger(messageId)) return;
     const d = snap.data();
-    if (d.status !== 'accepted') tx.update(ref, wipePatch([requestMessageIds(d), messageId].flat()));
-    else if (Number.isInteger(messageId)) tx.update(ref, { extraMessageIds: idList(d.extraMessageIds || [], messageId) });
+    const running = d.status === 'accepted' || (d.extraMessageIds || []).length > 0;
+    if (!running) addWipe(tx, ref, d, messageId);
+    else if (messageId !== d.telegramMessageId) tx.update(ref, { extraMessageIds: idList(d.extraMessageIds || [], messageId) });
+  });
+}
+
+/** 글을 바로 못 지웠다 — 다음 점검이 지운다. */
+export async function wipeLater(db, ref, messageId) {
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (snap.exists && Number.isInteger(messageId)) addWipe(tx, ref, snap.data(), messageId);
   });
 }
 

@@ -152,6 +152,42 @@ describe('같은 기사에게 다시 보내기', () => {
     expect(phone.size).toBe(0);
   });
 
+  /** 101 수락의 손님 정보가 전달되는 순간 during 을 끼워 넣는다 */
+  const acceptWhile = async (during: () => Promise<unknown>, editFails: boolean) => {
+    const real = callBot.getMockImplementation()!;
+    callBot.mockImplementation(async (token: string, method: string, body: any) => {
+      if (method !== 'editMessageText' || body.message_id !== 101 || !GUEST.test(body.text)) return real(token, method, body);
+      callBot.mockImplementation(real);
+      await during();
+      if (editFails) throw new Error('Bad Gateway');
+      phone.set('42:101', body.text);
+      return {};
+    });
+    await press('accept', 101);
+  };
+  for (const editFails of [false, true]) {
+    it(`수락 글이 가는 사이 배차를 풀고 같은 기사에게 다시 보내 수락해도, 지금 운행의 글은 남는다 (글 바꾸기 ${editFails ? '실패' : '성공'})`, async () => {
+      await send();
+      await acceptWhile(async () => { await replace(); await send(); }, editFails);
+      await press('accept', 102);
+      await sweep(); await sweep();
+      expect([...phone.keys()]).toEqual(['42:102']);
+      expect(phone.get('42:102')).toMatch(GUEST);
+      expect((await dispatch()).status).toBe('accepted');
+    });
+
+    it(`수락 글이 가는 사이 배차를 풀지 않고 다시 보내도, 운행의 손님 정보가 남는다 (글 바꾸기 ${editFails ? '실패' : '성공'})`, async () => {
+      await send();
+      await acceptWhile(send, editFails);
+      await press('reject', 102);
+      await sweep();
+      expect([...phone.values()].filter((t) => GUEST.test(t))).toHaveLength(1);
+      await replace();
+      await sweep();
+      expect([...phone.values()].filter((t) => GUEST.test(t))).toEqual([]);
+    });
+  }
+
   it('점검이 도는 사이 새로 보낸 요청은 만료되지 않는다', async () => {
     await send();
     vi.setSystemTime(Date.now() + 11 * 60_000);

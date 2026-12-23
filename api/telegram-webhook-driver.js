@@ -24,7 +24,7 @@ import { notify } from './_shared/notify.js';
 import { escapeTelegram as esc } from './_shared/escape.js';
 import { acceptedBookingLines, DISPATCH_RETENTION_NOTICE } from './_shared/dispatch-helpers.js';
 import { concertVanDriverLines } from './_shared/concert-van.js';
-import { requestMessageIds, isStaleButton, recordAcceptedDelivery, wipePatch } from './_shared/dispatch-wipe.js';
+import { isStaleButton, recordAcceptedDelivery, wipeLater } from './_shared/dispatch-wipe.js';
 
 export const maxDuration = 10;
 export const config = { runtime: 'nodejs' };
@@ -351,8 +351,6 @@ async function toast(botToken, p, text, showAlert = false) {
 }
 
 const STALE_BUTTON = '지난 배차 요청입니다. 새로 온 글에서 눌러 주세요.';
-/** 글을 바로 못 지웠다 — 다음 점검이 다시 지운다. */
-const wipeLater = (dispatchRef, dispatch) => dispatchRef.update(wipePatch(requestMessageIds(dispatch))).catch((err) => console.error('[driver-webhook] 지울 글 기록 실패:', err.message));
 const NOT_DELIVERED = '수락되었지만 손님 정보를 보내지 못했습니다. 운영자에게 연락해 주세요.';
 
 /** 수락한 기사 한 명에게 가는 날짜·장소·연락처. 배차 요청 글을 이 글로 바꾸고, 못 바꾸면 새 글로 보낸다. @returns {Promise<boolean>} 글이 기사에게 갔는가 */
@@ -376,9 +374,9 @@ async function sendAcceptedText(botToken, p, db, dispatchRef, dispatch, orderID,
         text: acceptedText,
         parse_mode: 'HTML',
       });
-      return delivered();
+      return delivered(dispatch.telegramMessageId);
     } catch (err) {
-      if (/not modified/i.test(err.message)) return delivered(); // 이미 이 글이 떠 있다(텔레그램이 같은 누름을 다시 보낸 때)
+      if (/not modified/i.test(err.message)) return delivered(dispatch.telegramMessageId); // 이미 이 글이 떠 있다(텔레그램이 같은 누름을 다시 보낸 때)
       console.warn('[driver-webhook] editMessageText 실패 → 새 글로 보냄:', err.message);
     }
   }
@@ -417,7 +415,7 @@ async function refuseAccept(botToken, p, dispatchRef, dispatch, orderID, refusal
       });
     } catch (err) {
       console.warn('[driver-webhook] editMessageText 실패 → 다음 점검에서 지움:', err.message);
-      await wipeLater(dispatchRef, dispatch);
+      await wipeLater(initAdminDb('telegram-driver'), dispatchRef, dispatch.telegramMessageId).catch((e) => console.error('[driver-webhook] 지울 글 기록 실패:', e.message));
     }
   }
   try {
@@ -485,7 +483,7 @@ export async function handleReject(botToken, p, dispatchRef, dispatch, orderID) 
       });
     } catch (err) {
       console.warn('[driver-webhook] editMessageText 실패 → 다음 점검에서 지움:', err.message);
-      await wipeLater(dispatchRef, dispatch);
+      await wipeLater(initAdminDb('telegram-driver'), dispatchRef, dispatch.telegramMessageId).catch((e) => console.error('[driver-webhook] 지울 글 기록 실패:', e.message));
     }
   }
 

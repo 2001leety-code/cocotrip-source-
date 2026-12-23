@@ -138,6 +138,7 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `telegram-bot.js` | Webhook secret verification + send helpers. |
 | `dispatch-helpers.js` | Driver lookup, dispatch send, message logging to `dispatch_messages`. |
 | `dispatch-sweep.js` | Closes unanswered dispatch requests after 10 minutes, then retries `dispatch-wipe.js` (cron + webhooks). |
+| `driver-guest-text.js` | What a driver may see of text a guest typed: `noMoney` blanks a field that may hold a price, `phoneText` shows a number only when its length fits the country. |
 | `dispatch-wipe.js` | Removes guest details from drivers' Telegram messages (`wipePending`), retried until Telegram confirms; stale-button check. |
 | `chat-relay.js` | Two-way bridge `chat_sessions` ↔ Telegram inquiry bot. |
 | `response.js` | Standard JSON response shape. |
