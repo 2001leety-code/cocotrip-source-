@@ -175,7 +175,7 @@ const phoneText = (value) => {
   // 번호 꼴만 꺼낸다: "010-0000-0000 (카톡)" → 번호만
   const typed = typeof value === 'string' ? value : '';
   // 국내 휴대폰은 자릿수가 정해져 있다. 뒤에 "2명"이 붙어 있어도 번호까지만 읽는다.
-  const m = /(?<!\d)(?:\+?82[ -]?(?:\(0\)|0)?|0)1[016789][ .-]?\d{3,4}[ .-]?\d{4}(?!\d)/.exec(typed) || /(?:\+ ?)?\(?\d[\d ()./-]{6,}\d/.exec(typed);
+  const m = /(?<!\d|\+[\d ()-]*)(?:\+?82[ -]?(?:\(0\)|0)?|0)1[016789][ .-]?\d{3,4}[ .-]?\d{4}(?!\d)/.exec(typed) || /(?:\+ ?)?\(?\d[\d ()./-]{6,}\d/.exec(typed);
   const digits = m ? m[0].replace(/\D/g, '') : '';
   return digits.length >= 8 && digits.length <= 15 ? m[0] : '';
 };
