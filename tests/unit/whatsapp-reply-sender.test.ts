@@ -99,4 +99,18 @@ describe('WhatsApp manual reply sender', () => {
     expect(await sent).toEqual({ status: 'outcome_unknown' });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
+  it.each([
+    [response({ error: { code: 100, error_subcode: 33, message: `secret ${RECIPIENT}`, fbtrace_id: 'trace', error_data: { details: 'private' } } }, 400), 'http=400 code=100 subcode=33'],
+    [response({ error: { code: '190 private' } }, 401), 'http=401 code=unknown subcode=unknown'],
+    [new Response('not json', { status: 500 }), 'http=500 code=unknown subcode=unknown'],
+  ])('logs only the numeric refusal codes and still reports an unknown outcome %#', async (refusal, expected) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchImpl = vi.fn(async () => refusal);
+    const result = await createWhatsAppReplySender({ env, now: () => NOW, fetchImpl })(payload());
+    const logged = warn.mock.calls.map(call => call.join(' '));
+    warn.mockRestore();
+    expect(result).toEqual({ status: 'outcome_unknown' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(logged).toEqual([`[WA_REPLY] provider refused ${expected}`]);
+  });
 });

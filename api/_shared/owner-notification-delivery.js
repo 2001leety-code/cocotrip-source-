@@ -2,8 +2,12 @@ import { isPreviewSuppressed, pushSuppressedReceipt } from './preview-notificati
 import { randomUUID } from 'node:crypto';
 import { isOwnerAdmin, ownerHash, ownerPayload, validateOwnerSubscription } from './owner-notification-policy.js';
 import { logger } from './log.js';
+import { OWNER_ALERT_COLLECTION, OWNER_ALERT_FRESH_MS, OWNER_ALERT_KINDS } from './owner-alerts.js';
 
 export const OWNER_EVENT_COLLECTION = 'owner_notification_events';
+/** Urgent kinds queue apart: they do not wait behind mail receipts, and a rolled-back deployment never meets a kind it cannot read. */
+export const OWNER_URGENT_EVENT_COLLECTION = 'owner_alert_events';
+export const ownerEventCollection = (kind) => OWNER_ALERT_KINDS.includes(kind) ? OWNER_URGENT_EVENT_COLLECTION : OWNER_EVENT_COLLECTION;
 export const OWNER_CONTROL_COLLECTION = 'owner_notification_control';
 export const OWNER_LEASE_MS = 120_000;
 export const OWNER_ATTEMPT_LIMIT = 3;
@@ -12,13 +16,14 @@ const RETRY_CODES = new Set([429, 500, 502, 503, 504]);
 const REJECT_CODES = new Set([400, 401, 403, 404, 410, 413]);
 
 /** No customer sender reuse: its legacy error logging includes the response body. */
-export async function sendSingleOwnerPush(subscription, payload, config) {
+export async function sendSingleOwnerPush(subscription, payload, config, { ttlSeconds = 86_400 } = {}) {
   if (isPreviewSuppressed('push')) return { ...pushSuppressedReceipt(), outcome: 'suppressed' };
   try {
     const { default: webpush } = await import('web-push');
     const response = await webpush.sendNotification(subscription, JSON.stringify(payload), {
       vapidDetails: { subject: config.subject, publicKey: config.publicKey, privateKey: config.privateKey },
-      timeout: 5000, TTL: 300,
+      // 폰이 잠들었거나 잠깐 꺼져 있어도 하루 안에 켜지면 받는다 (300초였을 때는 그 사이 알림이 사라졌다).
+      timeout: 5000, TTL: ttlSeconds, urgency: 'high',
     });
     return response?.statusCode >= 200 && response.statusCode < 300 ? { outcome: 'accepted' } : { outcome: 'unknown' };
   } catch (error) {
@@ -43,6 +48,17 @@ export function ownerEventId(event, config, device) {
   return ownerHash('delivery-v1', config.scope, device.deviceHash, event.eventKey);
 }
 
+/**
+ * The current binding plus the phones handed over within the retention period (control.previousDevices). Ledger rows are
+ * never copied or rewritten at a handover: an earlier binding still identifies what was already sent, and what is still waiting.
+ */
+function ownerBindings(config, device) {
+  return [{ scope: config.scope, deviceHash: device.deviceHash }, ...(device.previous || [])];
+}
+export function ownerEventIds(event, config, device) {
+  return [...new Set(ownerBindings(config, device).map((binding) => ownerEventId(event, binding, binding)))];
+}
+
 /** Call only inside the transaction that advances the encrypted source cursor. */
 export function newOwnerEvent(event, config, device, now) {
   return {
@@ -50,26 +66,32 @@ export function newOwnerEvent(event, config, device, now) {
     queuedAtMs: now, expiresAtMs: now + config.retentionDays * 86_400_000,
     status: 'pending', attempts: 0, nextAttemptAtMs: now, leaseUntilMs: 0,
     outcomeCode: 'PENDING',
+    ...(Number.isSafeInteger(event.occurredAtMs) ? { occurredAtMs: event.occurredAtMs } : {}),
   };
 }
 
+/** Time left before an urgent alert is a day old, counted from when it happened and not from when it was queued. Other kinds: null. */
+function urgentTimeLeftMs(row, at) {
+  if (!OWNER_ALERT_KINDS.includes(row.kind)) return null;
+  return (Number.isSafeInteger(row.occurredAtMs) ? row.occurredAtMs : row.queuedAtMs) + OWNER_ALERT_FRESH_MS - at;
+}
+
 function validStoredEvent(row, id, config, device) {
-  return row && row.version === 1 && row.scope === config.scope && row.deviceHash === device.deviceHash
+  return row && row.version === 1
+    && ownerBindings(config, device).some((binding) => row.scope === binding.scope && row.deviceHash === binding.deviceHash)
     && ownerPayload(row.kind, row.eventKey, config.language)
-    && id === ownerEventId(row, config, device)
+    && id === ownerEventId(row, row, row)
     && Number.isInteger(row.attempts) && row.attempts >= 0 && row.attempts <= OWNER_ATTEMPT_LIMIT
     && Number.isSafeInteger(row.expiresAtMs) && Number.isSafeInteger(row.nextAttemptAtMs);
 }
 
-export { validStoredEvent as validateOwnerStoredEvent };
-
 /** Each event targets exactly one pinned subscription fingerprint. */
 export async function deliverOwnerEvent(services, config, device, id, {
-  now = Date.now, send = sendSingleOwnerPush, token = randomUUID(), timeoutMs = 6500,
+  now = Date.now, send = sendSingleOwnerPush, token = randomUUID(), timeoutMs = 6500, collection = OWNER_EVENT_COLLECTION,
 } = {}) {
   if (isPreviewSuppressed('push')) return { ...pushSuppressedReceipt(), code: 'PREVIEW_SUPPRESSED' };
   const { db } = services;
-  const ref = db.collection(OWNER_EVENT_COLLECTION).doc(id);
+  const ref = db.collection(collection).doc(id);
   const claimed = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const row = snap.exists ? snap.data() : null;
@@ -81,14 +103,18 @@ export async function deliverOwnerEvent(services, config, device, id, {
       return { code: 'OUTCOME_UNKNOWN' };
     }
     if (!['pending', 'retryable'].includes(row.status)) return { code: 'ALREADY_HANDLED' };
-    if (row.expiresAtMs <= at || row.attempts >= OWNER_ATTEMPT_LIMIT) {
+    const timeLeftMs = urgentTimeLeftMs(row, at);
+    const stale = timeLeftMs !== null && !(timeLeftMs >= 1000);
+    if (row.expiresAtMs <= at || row.attempts >= OWNER_ATTEMPT_LIMIT || stale) {
       tx.update(ref, { status: 'manual_required', nextAttemptAtMs: NEVER, outcomeCode: 'ATTEMPTS_OR_AGE_LIMIT' });
       return { code: 'MANUAL_REQUIRED' };
     }
     if (row.nextAttemptAtMs > at) return { code: 'NOT_DUE' };
     tx.update(ref, { status: 'sending', attempts: row.attempts + 1, attemptToken: token,
       leaseUntilMs: at + OWNER_LEASE_MS, nextAttemptAtMs: at + OWNER_LEASE_MS, outcomeCode: 'SENDING' });
-    return { row, attempt: row.attempts + 1, leaseUntilMs: at + OWNER_LEASE_MS };
+    // The provider also stops trying when the alert turns a day old, so a phone that was off does not show an older one.
+    return { row, attempt: row.attempts + 1, leaseUntilMs: at + OWNER_LEASE_MS,
+      options: timeLeftMs === null ? {} : { ttlSeconds: Math.min(86_400, Math.floor(timeLeftMs / 1000)) } };
   });
   if (!claimed.row) return { code: claimed.code };
 
@@ -100,7 +126,7 @@ export async function deliverOwnerEvent(services, config, device, id, {
     if (!fresh || fresh.deviceHash !== device.deviceHash || now() >= claimed.leaseUntilMs) outcome = 'rejected';
     else {
       const sent = await Promise.race([
-        Promise.resolve().then(() => send(fresh.subscription, ownerPayload(claimed.row.kind, claimed.row.eventKey, config.language), config)),
+        Promise.resolve().then(() => send(fresh.subscription, ownerPayload(claimed.row.kind, claimed.row.eventKey, config.language), config, claimed.options)),
         new Promise((resolve) => { timer = setTimeout(() => resolve({ outcome: 'unknown' }), timeoutMs); }),
       ]);
       if (['accepted', 'retryable', 'rejected', 'unknown'].includes(sent?.outcome)) outcome = sent.outcome;
@@ -123,8 +149,8 @@ export async function deliverOwnerEvent(services, config, device, id, {
 }
 
 /** Bounded cleanup of this worker's ledger only. Source/customer/subscription records are never deleted. */
-export async function pruneExpiredOwnerEvents(db, at, limit = 25, shouldContinue = () => true) {
-  const snap = await db.collection(OWNER_EVENT_COLLECTION).where('expiresAtMs', '<=', at)
+export async function pruneExpiredOwnerEvents(db, at, limit = 25, shouldContinue = () => true, collection = OWNER_EVENT_COLLECTION) {
+  const snap = await db.collection(collection).where('expiresAtMs', '<=', at)
     .orderBy('expiresAtMs', 'asc').limit(limit).get();
   let removed = 0;
   for (const doc of snap.docs) {
@@ -139,6 +165,19 @@ export async function pruneExpiredOwnerEvents(db, at, limit = 25, shouldContinue
       return false;
     });
     if (deleted) removed++;
+  }
+  return removed;
+}
+
+/** Bounded cleanup of the kind-and-time rows written by owner-alerts.js, on the same retention period as the ledger. */
+export async function pruneExpiredOwnerAlerts(db, beforeMs, limit = 25, shouldContinue = () => true) {
+  const snap = await db.collection(OWNER_ALERT_COLLECTION).where('createdAtMs', '<=', beforeMs)
+    .orderBy('createdAtMs', 'asc').limit(limit).get();
+  let removed = 0;
+  for (const doc of snap.docs) {
+    if (!shouldContinue()) break;
+    await db.runTransaction(async (tx) => { tx.delete(doc.ref); });
+    removed++;
   }
   return removed;
 }

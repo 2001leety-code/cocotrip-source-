@@ -140,7 +140,7 @@ export default async function handler(req, res) {
         `${txResult.clientName} | ${txResult.date} ${txResult.startTime} | ${txResult.serviceType}`,
         `환불 ${txResult.refundKRW.toLocaleString('ko-KR')}원 → 잔액 ${txResult.balanceKRW.toLocaleString('ko-KR')}원`,
         `취소자: ${email}`,
-      ].join('\n'));
+      ].join('\n'), { ownerAlert: 'cancellation' });
     } catch (notifyErr) {
       console.warn('[mood-cancel] notify failed:', notifyErr?.message);
     }
