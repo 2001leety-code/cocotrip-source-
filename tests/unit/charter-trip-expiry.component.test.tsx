@@ -40,7 +40,7 @@ const { default: CharterNewPage } = await import('../../src/pages/CharterNewPage
 const MIN = 60_000;
 const TRIP: WizardState = {
   ...INITIAL_WIZARD_STATE, origin: 'ICN', service: 'airport_transfer', destinationKey: 'seoul-central', vehicle: 'staria',
-  startDate: '2099-09-01', pickupTime: '10:30', airport: { terminal: 'T1' }, customerName: 'FIXTURE GUEST', customerPhone: '+821000000000',
+  startDate: '2099-09-01', pickupTime: '10:30', airport: { terminal: 'T1', flightNumber: 'ZZ0001' }, customerName: 'FIXTURE GUEST', customerPhone: '+821000000000',
 };
 const props = () => wizard.props as WizardProps;
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
@@ -52,14 +52,47 @@ const clickPayPal = () => { screen.getByTitle('PayPal').focus(); fireEvent(windo
 
 /** 마지막으로 손댄 지 23시간 55분 된 여정으로 결제 화면을 연다. */
 async function openPayment() {
+  await openPaymentLeftFor(24 * 60 - 5);
+}
+async function openPaymentLeftFor(minutes: number, trip = TRIP) {
   render(<MemoryRouter initialEntries={['/charter']}><CharterNewPage /></MemoryRouter>);
-  act(() => props().onComplete(TRIP, undefined, null, Date.now() - (24 * 60 - 5) * MIN));
+  act(() => props().onComplete(trip, undefined, null, Date.now() - minutes * MIN));
   await screen.findByRole('button', { name: 'Pay' });
 }
+
+// Astra aa15b43d: 결제 화면을 열어 둔 채 자리를 뜨면 다음 손님이 앞 손님의 호텔과 편명을 봤다.
+const HOTEL_TRIP: WizardState = { ...TRIP, destinationKey: undefined, destinationCustom: 'FIXTURE HOTEL', destName: 'FIXTURE HOTEL', destLat: 1, destLng: 1 };
+const page = () => document.body.textContent || '';
+const HIDDEN = 'Hidden (screen left for 30+ min)';
 
 // 결제 단추는 느리게 불러온다 → 불러오기에 쓰는 시계는 진짜로 둔다.
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] }); });
 afterEach(() => { cleanup(); localStorage.clear(); vi.useRealTimers(); });
+
+describe('30분 넘게 비운 결제 화면은 손님이 적은 것만 가린다', () => {
+  it('30분까지는 보이고, 넘으면 호텔과 편명이 가려지지만 날짜와 결제 단추는 그대로다', async () => {
+    await openPaymentLeftFor(29, HOTEL_TRIP);
+    expect(page()).toContain('FIXTURE HOTEL');
+    expect(page()).toContain('ZZ0001');
+    pass(2);
+    expect(page()).not.toMatch(/FIXTURE HOTEL|ZZ0001/);
+    expect(page()).toContain(HIDDEN);
+    expect(page()).toContain('2099-09-01');
+    expect(paying()).toBe(true);
+  });
+
+  it('카드로 고른 목적지는 가리지 않는다', async () => {
+    await openPaymentLeftFor(31);
+    expect(page().split(HIDDEN)).toHaveLength(2); // 편명 한 곳
+  });
+
+  it('한번 가리면 다시 손대도 보여 주지 않는다', async () => {
+    await openPaymentLeftFor(31, HOTEL_TRIP);
+    press('Pay');
+    pass(1);
+    expect(page()).not.toMatch(/FIXTURE HOTEL|ZZ0001/);
+  });
+});
 
 describe('차터 여정은 마지막으로 손댄 때부터 24시간만 — 결제 화면과 페이지', () => {
   it('취소 규정을 읽어도 늘어나지 않는다: 24시간이 되면 결제 화면이 치워지고 앞 손님 정보가 남지 않는다', async () => {

@@ -68,6 +68,13 @@ export function charterDraft(state: WizardState, manualKm: number | null, step: 
   };
 }
 
+/** 손님이 누구이고 어디에 묵는지 알 수 있는 값이 있는가 — charterDraft 가 빼는 것과 같다. */
+export function hasGuestDetails(state: WizardState): boolean {
+  const now = state as unknown as Record<string, unknown>;
+  return state.origin === 'CUSTOM' || !isBlank(state.airport?.flightNumber)
+    || [...GUEST_DETAILS, ...TYPED_ORIGIN, ...TYPED_DEST, 'waypoints'].some((k) => !isBlank(now[k]));
+}
+
 /** 고르지 않은 것과 같은 값 — 비움·꺼짐·0, 그리고 그런 값만 든 객체/배열 ({ night: false }). */
 function isBlank(v: unknown): boolean {
   if (!v) return true;

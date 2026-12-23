@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, { Suspense } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 const fixture = vi.hoisted(() => {
   let releaseStep2 = () => {};
@@ -171,6 +171,41 @@ describe('CharterWizard deferred steps', () => {
       null, // 손으로 넣은 거리 없음 (2026-12-23 결제 화면에서 돌아올 때 되돌려 준다)
       expect.any(Number), // 마지막으로 값을 바꾼 때 — 결제 화면도 24시간을 이어 센다
     );
+  });
+  // Astra aa15b43d: 견적 화면에 앉아 있다 자리를 뜨면, 다음 손님이 "이전"을 눌러 앞 손님의 연락처를 봤다.
+  it('견적 화면을 30분 넘게 비우면 여정만 남기고 5단계로 돌아가 연락처와 동의를 다시 받는다', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    try {
+      fixture.snapshot = {
+        values: { state: { origin: 'SEL_METRO', service: 'day_tour', destinationKey: 'seoul-central', startDate: '2099-09-01', pickupTime: '09:00', paxCount: 2, vehicle: 'staria' }, manualKm: null },
+        step: 5, ts: Date.now(),
+      };
+      const onComplete = vi.fn();
+      renderWizard({ onComplete });
+      fireEvent.click(screen.getByRole('button', { name: 'Continue saved charter' }));
+      await fillContact();
+      fireEvent.click(screen.getByRole('button', { name: 'Agree to terms' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      expect(await screen.findByText('Step 6 quote')).toBeTruthy();
+
+      act(() => { vi.advanceTimersByTime(29 * 60_000); });
+      expect(screen.getByText('Step 6 quote')).toBeTruthy();
+      act(() => { vi.advanceTimersByTime(2 * 60_000); });
+      expect(await screen.findByText('Step 5 guest:')).toBeTruthy();
+      expect(document.body.textContent).not.toContain('Fixture');
+      expect(screen.getByText(/left for over 30 minutes/)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Continue saved charter' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Agree to terms' }).getAttribute('aria-pressed')).toBe('false');
+
+      // 다시 적으면 고른 여정 그대로 결제까지 간다.
+      await fillContact();
+      fireEvent.click(screen.getByRole('button', { name: 'Agree to terms' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Proceed to Pay' }));
+      expect(onComplete.mock.calls[0][0]).toMatchObject({ customerName: 'Fixture Guest', origin: 'SEL_METRO', destinationKey: 'seoul-central', startDate: '2099-09-01' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it.each([
     ['ICN', 'T1', true],

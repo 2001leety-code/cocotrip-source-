@@ -39,7 +39,7 @@ import { charterUsdFromKrw, formatCharterKrwUsd } from '@/lib/charterUsd';
 import { EstimateConsentBox } from '@/components/charter/EstimateConsentBox';
 import { ESTIMATE_POLICY_VERSION, type EstimateConsentUpdate } from '@/lib/estimateConsent';
 import { saveWizardSnapshot } from '@/hooks/useWizardPersistence';
-import { isTripButton, useTripExpiry } from '@/lib/tripExpiry';
+import { isTripButton, useTripExpiry, useTripIdle } from '@/lib/tripExpiry';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { originCodeLabel, resolveDestinationKeyLabel } from '@/components/charter/destinationDisplayLabels';
 import { customerThemeClass } from '@/lib/customerNight';
@@ -210,6 +210,10 @@ export default function CharterNewPage() {
   );
 }
 
+const COVERED_VALUE: Record<string, string> = {
+  ko: '가림 (30분 넘게 비운 화면)', en: 'Hidden (screen left for 30+ min)', ja: '非表示（30分以上操作なし）', zh: '已隐藏（超过30分钟未操作）',
+};
+
 // ─────────────────────────────────────────────────────────
 function PaymentPanel({
   state, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState, changedAt, onExpire, onTouchedAt,
@@ -325,6 +329,13 @@ function PaymentPanel({
   // 🔒 플래그 OFF(기본) = 기존 요약 그대로(byte-identical). ON 시에만 인라인 편집/추가 필드 노출.
   const reviewEditOn = isFeatureFlagOn(import.meta.env.VITE_FEATURE_REVIEW_EDIT); // trim 방어 — env 앞 공백/탭 (2026-06-11 사고)
   const [editing, setEditing] = useState<EditFieldSpec | null>(null);
+  // 30분 넘게 비운 결제 화면은 손님이 적은 것(이름·전화·호텔 주소·편명·메모)을 가려 보인다. 값은 그대로라 송금이 오래 걸린 손님도 다시 적지 않고 결제한다.
+  //   한번 가리면 다시 보여 주지 않는다 — 지금 누르는 사람이 같은 손님인지 알 수 없다.
+  const [covered, setCovered] = useState(false);
+  const cover = useCallback(() => { setCovered(true); setEditing(null); }, []);
+  useTripIdle(changedAt, cover, !covered);
+  const shown = (value: string) => (covered && value !== '-' ? COVERED_VALUE[language] || COVERED_VALUE.en : value);
+  const picked = charterDraft(state, null, 5).state; // 카드로 고른 곳은 가리지 않는다
   const applyEdit = (v: string) => {
     if (!editing) return;
     if (editing.key === 'terminal') {
@@ -391,30 +402,30 @@ function PaymentPanel({
       {/* 요약 박스 */}
       <div className="charter-funnel-payment-summary rounded-xl border border-[#B668FC]/30 bg-[#B668FC]/5 p-4 mb-4 text-sm space-y-1.5">
         <Row label={i18n.payField_service} value={serviceLabel} />
-        <Row label={i18n.payField_origin} value={originLabel} />
-        <Row label={i18n.payField_destination} value={destinationLabel} />
+        <Row label={i18n.payField_origin} value={picked.origin ? originLabel : shown(originLabel)} />
+        <Row label={i18n.payField_destination} value={picked.destinationKey ? destinationLabel : shown(destinationLabel)} />
         <Row label={i18n.payField_vehiclePax} value={`${vehicleLabel} · ${paxWithUnit(state.paxCount, i18n.maxUnit)}`} />
         {/* 2026-06-11 검수 인라인 편집 (🔒 VITE_FEATURE_REVIEW_EDIT OFF=기존 요약 byte-identical). */}
         {reviewEditOn ? (
         <>
         <Row label={i18n.payField_date} value={state.startDate ?? '-'} onEdit={() => setEditing({ key: 'startDate', label: i18n.payField_date, type: 'date', value: state.startDate ?? '' })} />
         <Row label={i18n.payFieldTime} value={state.pickupTime ?? state.startTime ?? '-'} onEdit={() => setEditing({ key: 'pickupTime', label: i18n.payFieldTime, type: 'time', value: state.pickupTime ?? state.startTime ?? '' })} />
-        <Row label={i18n.payFieldName} value={state.customerName || '-'} onEdit={() => setEditing({ key: 'customerName', label: i18n.payFieldName, type: 'text', value: state.customerName ?? '' })} />
-        <Row label={i18n.payFieldPhone} value={state.customerPhone || '-'} onEdit={() => setEditing({ key: 'customerPhone', label: i18n.payFieldPhone, type: 'tel', value: state.customerPhone ?? '' })} />
+        <Row label={i18n.payFieldName} value={shown(state.customerName || '-')} onEdit={() => setEditing({ key: 'customerName', label: i18n.payFieldName, type: 'text', value: covered ? '' : state.customerName ?? '' })} />
+        <Row label={i18n.payFieldPhone} value={shown(state.customerPhone || '-')} onEdit={() => setEditing({ key: 'customerPhone', label: i18n.payFieldPhone, type: 'tel', value: covered ? '' : state.customerPhone ?? '' })} />
         {state.airport && (
           <>
             <Row label={i18n.payField_terminal} value={state.airport.terminal ?? '-'} onEdit={() => setEditing({ key: 'terminal', label: i18n.payField_terminal, type: 'text', value: state.airport?.terminal ?? '' })} />
-            <Row label={i18n.payField_flight} value={state.airport.flightNumber ?? '-'} onEdit={() => setEditing({ key: 'flightNumber', label: i18n.payField_flight, type: 'text', value: state.airport?.flightNumber ?? '' })} />
+            <Row label={i18n.payField_flight} value={shown(state.airport.flightNumber || '-')} onEdit={() => setEditing({ key: 'flightNumber', label: i18n.payField_flight, type: 'text', value: covered ? '' : state.airport?.flightNumber ?? '' })} />
           </>
         )}
-        <Row label={i18n.payFieldNotes} value={state.notes || '-'} onEdit={() => setEditing({ key: 'notes', label: i18n.payFieldNotes, type: 'textarea', value: state.notes ?? '' })} />
+        <Row label={i18n.payFieldNotes} value={shown(state.notes || '-')} onEdit={() => setEditing({ key: 'notes', label: i18n.payFieldNotes, type: 'textarea', value: covered ? '' : state.notes ?? '' })} />
         <p className="charter-funnel-note charter-funnel-note-neutral text-[11px] text-white/45 pt-1 leading-relaxed">{i18n.reviewEditHint}</p>
         </>
         ) : (
         <>
         <Row label={i18n.payField_date} value={`${state.startDate ?? '-'} ${state.pickupTime ?? state.startTime ?? ''}`} />
         {state.airport?.terminal && <Row label={i18n.payField_terminal} value={state.airport.terminal} />}
-        {state.airport?.flightNumber && <Row label={i18n.payField_flight} value={state.airport.flightNumber} />}
+        {state.airport?.flightNumber && <Row label={i18n.payField_flight} value={shown(state.airport.flightNumber)} />}
         </>
         )}
         <div className="charter-funnel-payment-total border-t border-white/10 pt-2 mt-2 flex items-center justify-between">

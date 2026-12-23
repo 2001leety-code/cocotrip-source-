@@ -1,10 +1,12 @@
 // 손님이 고르거나 적은 여정을 얼마나 들고 있는가 — 기기 저장본(useWizardPersistence)과 열어 둔 화면(useTripExpiry)이 같이 쓴다.
 //   같은 기기를 쓰는 다음 손님에게 앞 손님의 일정·연락처가 보이지 않게, 손님이 마지막으로 고르거나 적거나 결제를 누른 때부터 24시간만 둔다.
-//   결제 화면에서 "수정"으로 돌아갈 때는 저장본과 똑같이 연락처·주소를 뺀 여정만 돌려준다(CharterNewPage). 결제 화면의 요약은 결제할 내용을 확인하는 자리라 그대로 보인다.
+//   결제 화면에서 "수정"으로 돌아갈 때는 저장본과 똑같이 연락처·주소를 뺀 여정만 돌려준다(CharterNewPage). 결제 화면의 요약은 결제할 내용을 확인하는 자리라, 30분 넘게 손대지 않았을 때만 가린다(값은 남아 결제는 그대로 된다).
 //   손댄 때 = 칸의 값을 바꾸거나 단추를 누른 때. 화면이 저절로 채우는 것, 단계 이동, 이어하기, 칸이나 글을 눌러만 보는 것은 치지 않는다.
 import { useCallback, useLayoutEffect } from 'react';
 
 export const TRIP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/** 자리를 비운 것으로 보는 시간. 여정은 24시간 두지만, 손님이 누구이고 어디에 묵는지는 이만큼 손대지 않으면 화면에서 치운다(useTripIdle). */
+export const TRIP_IDLE_MS = 30 * 60 * 1000;
 
 const isTripExpired = (at: number): boolean => Date.now() - at > TRIP_MAX_AGE_MS;
 
@@ -18,10 +20,27 @@ export const isTripButton = (target: EventTarget): boolean =>
  * @returns 손댔다고 알리는 함수. 기한이 지난 뒤에 손댄 것은 늘리지 않고 치운다 — 앞 손님의 여정을 다음 손님이 되살리지 못하게, 손댄 때는 이 함수로만 바꾼다.
  */
 export function useTripExpiry(at: number, setAt: (now: number) => void, onExpire: () => void): () => void {
+  useStale(at, TRIP_MAX_AGE_MS, onExpire, true);
+  return useCallback(() => {
+    if (isTripExpired(at)) onExpire();
+    else setAt(Date.now());
+  }, [at, setAt, onExpire]);
+}
+
+/**
+ * 자리를 비운 화면에서 손님 정보만 치운다 — 같은 기기를 쓰는 다음 손님이 앞 손님의 연락처·호텔·편명을 보지 않게(Astra aa15b43d).
+ * @param on 치울 것이 남아 있는가. 치운 뒤에는 꺼서 되풀이하지 않는다.
+ */
+export function useTripIdle(at: number, onIdle: () => void, on: boolean): void {
+  useStale(at, TRIP_IDLE_MS, onIdle, on);
+}
+
+function useStale(at: number, maxAge: number, onStale: () => void, on: boolean): void {
   useLayoutEffect(() => {
+    if (!on) return;
     const check = () => {
-      if (!isTripExpired(at)) return false;
-      onExpire();
+      if (!(Date.now() - at > maxAge)) return false;
+      onStale();
       return true;
     };
     if (check()) return;
@@ -40,9 +59,5 @@ export function useTripExpiry(at: number, setAt: (now: number) => void, onExpire
       window.removeEventListener('click', onPress, true);
       window.removeEventListener('keydown', onPress, true);
     };
-  }, [at, onExpire]);
-  return useCallback(() => {
-    if (isTripExpired(at)) onExpire();
-    else setAt(Date.now());
-  }, [at, setAt, onExpire]);
+  }, [at, maxAge, onStale, on]);
 }

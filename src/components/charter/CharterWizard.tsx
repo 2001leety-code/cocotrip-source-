@@ -3,7 +3,7 @@
 // 2026-05-10 (B9-35 잔여): wizard 진행 자동 저장 + 24h 이내 재진입 시 ResumeWizardModal.
 import { lazy, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { isOldConcertLink } from './charterQueryPrefill';
-import { charterDraft, hasCharterChoices, type CharterSnapshotValues } from './charterSnapshotContent';
+import { charterDraft, hasCharterChoices, hasGuestDetails, type CharterSnapshotValues } from './charterSnapshotContent';
 import { ChevronLeft, ChevronRight, Clock3, CreditCard, Loader2, MapPin, ShieldCheck, Sparkles } from 'lucide-react';
 import { CocoStepper } from '@/components/coco/CocoUI';
 import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
@@ -36,8 +36,8 @@ import {
   clearOwnSnapshot,
   ownSnapshot,
 } from '@/hooks/useWizardPersistence';
-import type { WizardSnapshot } from '@/hooks/useWizardPersistence';
-import { isTripButton, useTripExpiry } from '@/lib/tripExpiry';
+import type { OwnSnapshot, WizardSnapshot } from '@/hooks/useWizardPersistence';
+import { isTripButton, useTripExpiry, useTripIdle } from '@/lib/tripExpiry';
 import { ResumeWizardModal } from '@/components/ResumeWizardModal';
 import { VEHICLE_TYPES } from '@/data/charterPricing';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
@@ -206,12 +206,28 @@ function loadCharterSnapshot() {
 
 /** 기한이 지나면 위저드를 통째로 새로 연다 — 고른 것·연락처·동의·이어하기 창이 모두 처음으로 돌아간다. */
 export function CharterWizard({ onExpire, ...props }: CharterWizardProps) {
-  const [visit, setVisit] = useState(0);
-  const startOver = useCallback(() => { onExpire?.(); setVisit((n) => n + 1); }, [onExpire]);
-  return <WizardVisit key={visit} {...props} returning={visit ? null : props.returning} onExpire={startOver} />;
+  const [visit, setVisit] = useState<{ n: number; returning?: CharterWizardProps['returning']; left?: LeftScreen }>({ n: 0, returning: props.returning });
+  const startOver = useCallback(() => { onExpire?.(); setVisit(({ n }) => ({ n: n + 1 })); }, [onExpire]);
+  // 30분 넘게 비운 화면도 새로 연다. 결제 화면의 "수정"과 같은 길이라 여정만 남고 연락처·주소·동의는 다시 받는다.
+  const leave = useCallback((back: NonNullable<CharterWizardProps['returning']>, own: LeftScreen['own']) => {
+    setVisit(({ n }) => ({ n: n + 1, returning: back, left: { own, at: back.ts } }));
+  }, []);
+  return <WizardVisit key={visit.n} {...props} returning={visit.returning} left={visit.left} onLeave={leave} onExpire={startOver} />;
 }
 
-function WizardVisit({ initialState, onComplete, returning = null, language = 'en', onExpire }: CharterWizardProps & { onExpire: () => void }) {
+/** 자리를 비워 손님 정보를 치운 화면 — 이 탭이 쓰던 저장본(own)은 이어받고, 그때(at)부터 손님이 다시 손댈 때까지는 또 치우지 않는다. */
+interface LeftScreen { own: { current: OwnSnapshot }; at: number }
+
+const LEFT_NOTICE: Record<string, string> = {
+  ko: '화면을 30분 넘게 비워 두셔서 연락처와 직접 찾은 주소를 지웠어요. 고른 일정은 그대로예요. 지운 칸만 다시 적어 주세요.',
+  en: 'This screen was left for over 30 minutes, so we cleared the contact details and any address you searched for. Your trip choices are still here. Please fill in the cleared fields again.',
+  ja: '30分以上操作がなかったため、連絡先と検索した住所を消しました。選んだ日程はそのままです。消えた項目だけもう一度ご入力ください。',
+  zh: '页面超过30分钟没有操作，我们已清除联系方式和您搜索的地址。已选的行程仍然保留，请重新填写被清除的内容。',
+};
+
+function WizardVisit({ initialState, onComplete, returning = null, language = 'en', onExpire, left, onLeave }: CharterWizardProps & {
+  onExpire: () => void; left?: LeftScreen; onLeave: (back: NonNullable<CharterWizardProps['returning']>, own: LeftScreen['own']) => void;
+}) {
   // 2026-05-10 (B9-35 잔여): 마운트 시 24h 이내 미완 snapshot 있으면 modal 노출.
   // initialState (caller 가 명시 prefill) 이 있으면 snapshot 무시 — caller intent 우선.
   // 저장본은 어느 길로 열든 한 번 읽는다 — 옛 저장본의 손님 정보를 그때 지운다.
@@ -291,11 +307,13 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   }, [state, manualKm, currentStep, stopsRemoved]);
   // 이 화면이 이어받거나 쓴 저장본 — 다른 탭에서 나중에 고른 일정을 덮거나 지우지 않게.
   //   "수정"으로 돌아왔을 때 저장본 자리는 결제로 넘어가며 비웠거나 다른 탭의 것이다(raw: '') → 손님이 여정을 바꿔야 다시 쓴다.
-  const [own] = useState(() => ({ current: { ...ownSnapshot('charter', draft.values, !!resumable), ...(returning ? { raw: '' } : {}) } }));
+  const [own] = useState(() => left?.own || ({ current: { ...ownSnapshot('charter', draft.values, !!resumable), ...(returning ? { raw: '' } : {}) } }));
   // 손님이 단계 안의 칸이나 단추를 마지막으로 손댄 때 — 저장 시각도 이것이다. 이어서 하기, 단계 이동, 결제 화면에서 돌아오기, 프로필·조회가 채운 값으로는
   //   늘어나지 않는다. 24시간이 지나면 열어 둔 화면도 처음으로 돌린다.
   const [touchedAt, setTouchedAt] = useState(() => (returning ? returning.ts : resumable ? resumable.ts : Date.now()));
   const touch = useTripExpiry(touchedAt, setTouchedAt, onExpire);
+  useTripIdle(touchedAt, () => onLeave({ values: draft.values, step: Math.min(5, draft.step), ts: touchedAt }, own),
+    !resumeOpen && touchedAt !== left?.at && hasGuestDetails(state));
   useWizardPersistence<CharterSnapshotValues>('charter', draft.values, draft.step, started && !resumeOpen, touchedAt, own);
 
   // Resume modal summary — origin → service → destination · pax 압축. snapshot 의 핵심만.
@@ -563,6 +581,11 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
               )}
             </div>
 
+            {left && returning && currentStep === Math.min(5, returning.step) && (
+              <p role="status" className="charter-funnel-note mb-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-[13px] text-white/70">
+                {LEFT_NOTICE[language] || LEFT_NOTICE.en}
+              </p>
+            )}
             {currentStep === 1 && <Step1Origin      state={state} patch={patch} language={language} />}
             {currentStep === 2 && <Step2Service     state={state} patch={patch} language={language} />}
             {currentStep === 3 && <Step3Destination state={state} patch={patch} language={language} stopsRemoved={stopsRemoved} />}
