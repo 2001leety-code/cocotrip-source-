@@ -236,7 +236,7 @@ export const AIRPORT_ZONES = {
 };
 // 요금표에 따로 줄이 없고 다른 줄과 값이 같다고 정한 곳(운영자 2026-12-23: 김포→수원 = 김포→강남). 거리표 값과 같은지 시험이 잠근다.
 export const SAME_FARE_ZONES = {
-  GMP: { suwon: { regions: ['경기'], words: ['수원'], fare: 'gimpo-seoul-gangnam', label: '수원 (GMP 픽업)' } },
+  GMP: { suwon: { regions: ['경기'], words: ['수원'], alone: true, fare: 'gimpo-seoul-gangnam', label: '수원 (GMP 픽업)' } },
 };
 const AIRPORTS = {
   ICN: /인천\s*(국제)?\s*공항|\bICN\b/i,
@@ -296,7 +296,8 @@ function onlyZone(place, zones) {
   const rest = words.filter((w) => !names([w], zone.words));
   const far = (p) => !p.regions.some((r) => zone.regions.includes(r));
   if (Object.values(zones).some((z) => z !== zone && hints(rest, z.words))) return null;
-  if (KNOWN_PLACES.some((p) => far(p) && hints(rest, p.words))) return null;
+  // alone = 이름 하나에만 값을 정한 곳. 같은 도라도 다른 아는 곳(에버랜드·용인·가평 …)이 같이 적히면 한 곳이 아니다.
+  if (KNOWN_PLACES.some((p) => (zone.alone || far(p)) && hints(rest, p.words))) return null;
   return regionsOf(words).every((r) => zone.regions.includes(r)) ? hits[0] : null;
 }
 

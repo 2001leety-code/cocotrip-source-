@@ -67,7 +67,7 @@ export function AdSlide({ adType, plan }: AdSlideProps) {
       case 'flight':
         return <FlightAd arrivalAirport={input.arrival_airport || 'ICN'} />;
       case 'airportPickup':
-        return <AirportPickupAd arrivalAirport={input.arrival_airport || 'ICN'} />;
+        return <AirportPickupAd arrivalAirport={input.arrival_airport || 'ICN'} defaultTime={(input.arrival_time as string | undefined) || undefined} />;
       default:
         return null;
     }

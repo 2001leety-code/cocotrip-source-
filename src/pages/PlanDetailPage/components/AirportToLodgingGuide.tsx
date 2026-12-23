@@ -19,6 +19,7 @@ import { BRAND } from '@/lib/design-tokens';
 import { trackAdClick } from '@/lib/analytics';
 import { calcVehicleCount } from '@/lib/luggageVehicle';
 import { needsCharterForGroup, isDawnMin } from '@/lib/charterFirst.js';
+import { charterAddonLabel, charterExtrasKrw, deriveNightFromPickup } from '@/lib/charterExtras';
 import { strictHHMMToMin, IMMIGRATION_BUFFER_MIN } from '@/lib/arrivalRestRules.js';
 
 type Lang = 'ko' | 'en' | 'ja' | 'zh';
@@ -36,6 +37,9 @@ interface TransportOption {
   priceKRW?: number;
   /** 이 값이 어디까지의 값인지(코코트립 요금표의 시내). */
   priceTo?: string;
+  /** 밤 할증(%). 값에 이미 들어 있으면 그 말을, 낮 값이면 밤에 얼마나 붙는지를 적는다. */
+  nightPercent?: number;
+  nightIncluded?: boolean;
   /** 캐리어/인원 추천 강조 여부 (자동 결정). */
   emphasis?: 'recommended' | 'avoid';
   /** 옵션 본문 (가격/시간 외 추가 안내). */
@@ -90,6 +94,8 @@ const OTHER_AIRPORT_SUBTITLE = {
   zh: '专车从机场直达您的住处。',
 } as const;
 
+const NIGHT_INCLUDED = { en: 'included', ja: '込み', zh: '已含' } as const;
+
 // 공항별 시내 요금 = 요금표(airport_transfer_prices)의 한 줄. 표에 없는 공항(대구·청주 …)은 값 없이 안내한다.
 const CITY_FARE: Record<string, { key: string; en: string; ja: string; zh: string }> = {
   ICN: { key: 'seoul-central', en: 'to central Seoul', ja: 'ソウル都心まで', zh: '到首尔市中心' },
@@ -122,10 +128,13 @@ const DAWN_BANNER = {
 // 네 가지 방법의 값과 시간은 인천(ICN)→서울 값이다. 다른 공항은 우리 차 하나만, 그 공항의 요금표 값으로 (2026-12-23).
 // B-5/B-8 (2026-05-10 prod 검증): heavyLoad 기준을 calcVehicleCount(luggage) >= 2 로 통일.
 //   1-7개 → 1대 (택시/공항철도 충분), 8+ → 2대 (코코트립 차터 권장).
-function getOptions(lang: Exclude<Lang, 'ko'>, airport: string, heavyLoad: boolean, dawn: boolean): TransportOption[] {
+function getOptions(lang: Exclude<Lang, 'ko'>, airport: string, heavyLoad: boolean, dawn: boolean, arrivalTime: string): TransportOption[] {
   const charterFirst = heavyLoad || dawn;
   const city = CITY_FARE[airport];
   const fare = city && AIRPORT_TRANSFER_PRICES[city.key];
+  // 밤(18:00~05:59)에 내리면 밤 요금을 보여 준다 — 차터 화면·결제와 같은 규칙(charterExtras).
+  const nightIncluded = deriveNightFromPickup(arrivalTime) === true;
+  const night = charterExtrasKrw(fare && fare.priceKRW, null, { night: true });
   const opts: TransportOption[] = [
     {
       key: 'arex_express',
@@ -160,7 +169,7 @@ function getOptions(lang: Exclude<Lang, 'ko'>, airport: string, heavyLoad: boole
       key: 'cocotrip',
       icon: Car,
       iconColor: '#EA537E',
-      ...(fare ? { durationMin: fare.durationMin, priceKRW: fare.priceKRW, priceTo: city[lang] } : {}),
+      ...(fare ? { durationMin: fare.durationMin, priceKRW: fare.priceKRW + (nightIncluded ? night.surchargeKRW : 0), priceTo: city[lang], nightPercent: night.surchargePercent, nightIncluded } : {}),
       emphasis: charterFirst ? 'recommended' : undefined,
       noteKey: 'cocotrip_note',
       ctaTo: '/charter',
@@ -218,7 +227,7 @@ export function AirportToLodgingGuide({ plan }: Props) {
 
   // 외국인 — 4 옵션 풀 노출.
   const airportCode = arrivalAirport.replace(/_.*$/, ''); // 'ICN_T1' → 'ICN'
-  const options = getOptions(lang, airportCode, heavyLoad, dawn);
+  const options = getOptions(lang, airportCode, heavyLoad, dawn, String(input.arrival_time || input.arrivalTime || ''));
   const vehicles = Math.max(1, vehicleCount);
   const headline = HEADLINE[lang];
   const labels = OPTION_LABELS[lang];
@@ -291,6 +300,11 @@ export function AirportToLodgingGuide({ plan }: Props) {
                   <span className="text-[14px] font-bold text-white">{fmtKRW(opt.priceKRW)}</span>
                   <span className="text-[13px] text-white/65">· {opt.durationMin} min{opt.priceTo ? ` · ${opt.priceTo}` : ''}</span>
                 </div>
+              )}
+              {!!opt.nightPercent && (
+                <p className="text-[13px] text-white/70 mb-1">
+                  {opt.nightIncluded ? `${charterAddonLabel('night', lang)} ${opt.nightPercent}% ${NIGHT_INCLUDED[lang]}` : `${charterAddonLabel('night', lang)} +${opt.nightPercent}% (18:00–05:59)`}
+                </p>
               )}
               <p className="text-[13px] text-white/70 leading-snug">{notes[opt.noteKey]}</p>
               {opt.ctaTo && (

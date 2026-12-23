@@ -90,6 +90,18 @@ describe('airport → lodging guide', () => {
     }
     lang = 'en';
   });
+  it('a night landing shows the night fare (+20%), a day landing says what night costs', () => {
+    const show = (arrival_airport: string, arrival_time: string) => {
+      const view = wrap(<AirportToLodgingGuide plan={{ input: { ...base, arrival_airport, arrival_time } } as never} />);
+      const text = view.container.textContent || '';
+      view.unmount();
+      return text;
+    };
+    lang = 'en';
+    for (const at of ['18:00', '23:50', '05:59']) { expect(show('ICN', at), at).toContain('₩157,200'); expect(show('ICN', at)).toContain('Night surcharge 20% included'); }
+    expect(show('GMP', '21:00')).toContain('₩128,400');
+    for (const at of ['06:00', '14:00', '17:59']) { expect(show('ICN', at), at).toContain('₩131,000'); expect(show('ICN', at)).toContain('Night surcharge +20% (18:00–05:59)'); }
+  });
   it('Korean at dawn → dawn line', () => {
     lang = 'ko';
     wrap(<AirportToLodgingGuide plan={{ input: { ...base, arrival_time: '23:50' } } as never} />);
