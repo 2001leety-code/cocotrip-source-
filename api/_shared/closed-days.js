@@ -64,10 +64,10 @@ const CLOSED_RULES = Object.freeze({
     //   곤돌라 요금(일반 캐빈 왕복 12,000/10,000, 바닥이 보이는 크리스탈 캐빈 15,000/13,000)·보안서약서·신분증 = dmzgondola.com 2026-12-23. 한국관광공사 글의 11,000/14,000 은 예전 값.
     //   외국인 여권 = VisitKorea.
     access: {
-      ko: '이 투어는 제3땅굴과 도라전망대에 가지 않습니다. 두 곳은 개인 차량이 들어갈 수 없습니다. 평화곤돌라를 타려면 여권이 필요하고, 표는 투어 요금에 들어 있지 않아 현장에서 따로 냅니다(일반 캐빈 왕복 어른 ₩12,000, 어린이 ₩10,000). 강한 바람 같은 날씨에는 곤돌라가 멈출 수 있습니다',
-      en: 'This tour does not visit the 3rd Tunnel or Dora Observatory, where private vehicles cannot enter. Bring your passport for the Peace Gondola. Gondola tickets are not in the tour price; you pay on site (regular cabin, round trip: adults ₩12,000, children ₩10,000). The gondola can stop in bad weather such as strong wind',
-      ja: 'このツアーは第3トンネルと都羅展望台には行きません。どちらも個人の車は入れません。平和ゴンドラに乗るにはパスポートが必要です。乗車券はツアー料金に含まれず現地払いです（一般キャビン往復：大人₩12,000、子ども₩10,000）。強風などの天候でゴンドラが止まることがあります',
-      zh: '本行程不去第三隧道和都罗展望台，这两处私人车辆无法进入。乘坐和平缆车需携带护照，车票不含在行程费用内，需现场另付（普通车厢往返：成人₩12,000，儿童₩10,000）。遇强风等天气，缆车可能停运',
+      ko: '이 투어는 제3땅굴과 도라전망대에 가지 않습니다. 두 곳은 개인 차량이 들어갈 수 없습니다. 평화곤돌라를 타려면 신분증(외국인은 여권)이 필요하고, 표는 투어 요금에 들어 있지 않아 현장에서 따로 냅니다(일반 캐빈 왕복 어른 ₩12,000, 어린이 ₩10,000). 강한 바람 같은 날씨에는 곤돌라가 멈출 수 있습니다',
+      en: 'This tour does not visit the 3rd Tunnel or Dora Observatory, where private vehicles cannot enter. Bring your ID (a passport for foreign visitors) for the Peace Gondola. Gondola tickets are not in the tour price; you pay on site (regular cabin, round trip: adults ₩12,000, children ₩10,000). The gondola can stop in bad weather such as strong wind',
+      ja: 'このツアーは第3トンネルと都羅展望台には行きません。どちらも個人の車は入れません。平和ゴンドラに乗るには身分証（外国の方はパスポート）が必要です。乗車券はツアー料金に含まれず現地払いです（一般キャビン往復：大人₩12,000、子ども₩10,000）。強風などの天候でゴンドラが止まることがあります',
+      zh: '本行程不去第三隧道和都罗展望台，这两处私人车辆无法进入。乘坐和平缆车需携带身份证件（外国游客需带护照），车票不含在行程费用内，需现场另付（普通车厢往返：成人₩12,000，儿童₩10,000）。遇强风等天气，缆车可能停运',
     },
   },
 });
