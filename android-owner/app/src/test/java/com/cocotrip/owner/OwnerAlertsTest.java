@@ -191,6 +191,7 @@ public final class OwnerAlertsTest {
     OwnerPush.returnMissed(app);
     assertEquals(0, shadowOf(manager).size());
     // It stays until the server really has it back.
+    manager.deleteNotificationChannel(OwnerPush.CHANNEL_ID); // Showing brought the switched-off kind back, as on a phone.
     assertEquals(1, OwnerPush.missed(app).size());
     assertEquals(Collections.singletonList(said("owner-a", "send-1", false, true)),
         server(() -> OwnerPush.returnMissed(app), "200 OK|{\"ok\":true,\"linked\":true}"));
