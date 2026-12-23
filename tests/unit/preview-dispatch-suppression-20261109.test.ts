@@ -22,7 +22,7 @@ vi.mock('../../api/_shared/dispatch-sweep.js', () => ({ computeExpiryDate: m.com
 vi.mock('../../api/_shared/telegram-bot.js', () => ({ callBot: m.callBot }));
 vi.mock('../../api/_shared/escape.js', () => ({ escapeTelegram: m.esc }));
 
-import { sendDispatchToDriver, broadcastDispatchToDrivers, withTimeout } from '../../api/_shared/dispatch-helpers.js';
+import { sendDispatchToDriver, broadcastDispatchToDrivers } from '../../api/_shared/dispatch-helpers.js';
 import {
   isPreviewSuppressed,
   operatorSuppressedReceipt,
@@ -152,7 +152,7 @@ describe('booking-processor Step 3.5 (bounded real source)', () => {
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor as new (
       ...args: string[]
     ) => Step35;
-    const run = new AsyncFunction(
+    return new AsyncFunction(
       'process',
       'orderID',
       'booking',
@@ -161,12 +161,8 @@ describe('booking-processor Step 3.5 (bounded real source)', () => {
       'isPreviewSuppressed',
       'operatorSuppressedReceipt',
       '__importDispatch',
-      'notify',
-      'escapeTelegram',
-      'withTimeout',
       body,
     );
-    return (...args) => run(...Array.from({ length: 10 }, (_, i) => args[i]), withTimeout);
   }
 
   function makeDeps() {
@@ -226,33 +222,6 @@ describe('booking-processor Step 3.5 (bounded real source)', () => {
     expect(broadcast).toHaveBeenCalledWith({ orderID: 'TEST-ORDER-2', booking });
     expect((results.steps as Record<string, string>).dispatchBroadcast).toBe('sent=1 failed=0');
     expect(Object.prototype.hasOwnProperty.call(results, 'notificationSuppression')).toBe(false);
-  });
-
-  it.each([
-    ['알림이 안 가면 실패 단계로 남는다', { ok: false }, true], ['알림이 가면 조용하다', { ok: true }, false],
-  ])('배차 쪽이 돌려준 알릴 말을 운영자에게 보낸다: %s', async (_name, told, failed) => {
-    setEnv('production');
-    const results = { steps: {} as Record<string, string> };
-    const notify = vi.fn<(...a: unknown[]) => Promise<{ ok: boolean }>>(async () => told);
-    const importer = async () => ({ broadcastDispatchToDrivers: async () => ({ ok: true, sent: 1, failed: 0, errors: [], notice: '알릴 <말>' }) });
-    await buildStep35()({ env: { AUTO_DISPATCH_BROADCAST: '1' } }, 'TEST-ORDER-3', {}, results, { log: vi.fn(), error: vi.fn() }, isPreviewSuppressed, operatorSuppressedReceipt, importer, notify, (text: string) => text.replace(/</g, '&lt;').replace(/>/g, '&gt;'));
-    expect(results.steps.dispatchBroadcast).toBe('sent=1 failed=0');
-    expect(String(notify.mock.calls[0][1])).toContain('알릴 &lt;말&gt;');
-    expect(!!results.steps.dispatchNotice?.startsWith('error')).toBe(failed);
-  });
-
-  it('받은 기사가 한 명도 없으면 운영자에게 알린다', async () => {
-    setEnv('production');
-    const notify = vi.fn<(...a: unknown[]) => Promise<{ ok: boolean }>>(async () => ({ ok: true }));
-    for (const r of [{ ok: true, errors: ['no drivers registered'] }, { ok: false, errors: ['firestore unavailable'] }]) {
-      const importer = async () => ({ broadcastDispatchToDrivers: async () => ({ sent: 0, failed: 0, ...r }) });
-      await buildStep35()({ env: { AUTO_DISPATCH_BROADCAST: '1' } }, 'TEST-ORDER-4', {}, { steps: {} }, { log: vi.fn(), error: vi.fn() }, isPreviewSuppressed, operatorSuppressedReceipt, importer, notify, String);
-      expect(String(notify.mock.calls.at(-1)![1])).toContain('받은 기사가 한 명도 없어요');
-    }
-    expect(notify).toHaveBeenCalledTimes(2);
-    // 배차가 도중에 깨져도 알린다
-    await buildStep35()({ env: { AUTO_DISPATCH_BROADCAST: '1' } }, 'TEST-ORDER-5', {}, { steps: {} }, { log: vi.fn(), error: vi.fn() }, isPreviewSuppressed, operatorSuppressedReceipt, async () => ({ broadcastDispatchToDrivers: async () => { throw new Error('down'); } }), notify, String);
-    expect(String(notify.mock.calls.at(-1)![1])).toContain('자동 배차를 끝내지 못했어요');
   });
 
   it('enabled + production + missing orderID: unchanged skip', async () => {

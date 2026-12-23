@@ -18,7 +18,6 @@ import {
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 import { concertVanDriverLines, concertVanName } from '@/lib/concertVanAdmin';
-import { DispatchStopNotes } from '@/components/admin/DispatchStopNotes';
 
 // --- Types ---
 type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'blocked';
@@ -515,7 +514,7 @@ export default function AdminCalendar() {
           orderID: dispatchBooking.id,
           action: 'dispatch',
           driverChatId: dispatchForm.driverChatId,
-          dispatchMemo: dispatchForm.dispatchMemo, // 비운 것도 보내야 저장된 옛 메모가 다시 가지 않는다
+          dispatchMemo: dispatchForm.dispatchMemo || undefined,
           actualEndAt: dispatchForm.actualEndAt || undefined,
           extraCost: dispatchForm.extraCost ? Number(dispatchForm.extraCost) : undefined,
         }),
@@ -530,10 +529,9 @@ export default function AdminCalendar() {
       if (json.partial) {
         setDispatchToast({ kind: 'error', message: `⚠ ${json.warning || '텔레그램 발송 실패 — 어드민 채널 확인'}` });
       } else {
-        const notice = json.data?.notice || ''; // 안내를 못 붙였으면 읽을 수 있게 창을 열어 둔다
-        setDispatchToast({ kind: 'success', message: `✓ 배차 완료 (기사봇 발송됨)${notice ? ` ${notice}` : ''}` });
+        setDispatchToast({ kind: 'success', message: '✓ 배차 완료 (기사봇 발송됨)' });
         // 1.5초 후 모달 닫기
-        if (!notice) setTimeout(() => closeDispatchModal(), 1500);
+        setTimeout(() => closeDispatchModal(), 1500);
       }
     } catch (err) {
       console.error('[AdminCalendar] dispatch failed:', err);
@@ -1057,8 +1055,6 @@ export default function AdminCalendar() {
                       className="w-full bg-[#0a0b14] border border-gray-800 rounded-lg p-3 text-white text-base focus:outline-none focus:border-emerald-400 resize-none"
                     />
                   </div>
-
-                  <DispatchStopNotes key={dispatchBooking.id} orderID={dispatchBooking.id} />
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {/* 실제 종료 시간 */}

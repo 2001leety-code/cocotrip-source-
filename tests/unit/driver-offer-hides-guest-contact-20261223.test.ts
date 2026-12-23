@@ -202,7 +202,7 @@ describe('수락한 기사의 글', () => {
     await accept(booking);
     expect(sentTexts('editMessageText')[0]).toContain('운영자 안내: Fixture Hotel 정문 앞');
     // 배차 화면은 손님 메모에 이어 붙이지 않고 제 칸으로 넘긴다
-    expect(readFileSync('api/admin-update-booking.js', 'utf8')).toContain("{ ...booking, dispatchMemo: memoNow }");
+    expect(readFileSync('api/admin-update-booking.js', 'utf8')).toContain('{ ...booking, dispatchMemo: String(dispatchMemo) }');
   });
 
   it('봇 빠른 등록 예약: 제 칸에 있는 이름·연락처·숙소·항공편도 보이고, 메모에 있는 값은 두 번 안 적는다', () => {

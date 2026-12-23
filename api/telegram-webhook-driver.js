@@ -23,7 +23,7 @@ import { dispatchRefusal, DISPATCH_REFUSAL_TEXT, DISPATCH_RETRY } from './_share
 import { notify } from './_shared/notify.js';
 import { escapeTelegram as esc } from './_shared/escape.js';
 import { acceptedBookingLines, DISPATCH_RETENTION_NOTICE, stopNoteMessages } from './_shared/dispatch-helpers.js';
-import { bookingStops, loadStopNotes, withTimeout } from './_shared/stop-notes.js';
+import { bookingStops } from './_shared/stop-notes.js';
 import { concertVanDriverLines } from './_shared/concert-van.js';
 
 export const maxDuration = 10;
@@ -327,7 +327,7 @@ export async function handleAccept(botToken, p, dispatchRef, dispatch, orderID) 
   }
 
   // 5. 가는 곳마다 주차·내려 줄 곳·쉬는 날. 덤이라 수락 알림까지 다 나간 뒤에, 정해진 시간만 쓴다.
-  if (!(await withTimeout(NOTES_BUDGET_MS, sendStopNotes(botToken, p, db, booking), false))) {
+  if (!(await withTimeout(NOTES_BUDGET_MS, sendStopNotes(botToken, p, booking), false))) {
     try {
       await notify('dispatch', `⚠️ 가는 곳 안내(주차·내려 줄 곳)를 기사에게 다 보냈는지 모르겠어요. 직접 확인해 주세요.\n${esc(orderID)} → ${esc(dispatch.driverName)}`);
     } catch (err) {
@@ -336,12 +336,16 @@ export async function handleAccept(botToken, p, dispatchRef, dispatch, orderID) 
   }
 }
 const NOTES_BUDGET_MS = 3000;
+/** ms 안에 안 끝나면 late. 덤을 기다리느라 봇 응답이 늦지 않게. */
+function withTimeout(ms, promise, late) {
+  let timer;
+  return Promise.race([promise, new Promise((resolve) => { timer = setTimeout(() => resolve(late), ms); })]).finally(() => clearTimeout(timer));
+}
 
 /** 가는 곳마다 알아 둘 것을 따로 보낸다. 들르는 곳을 모르면 보낼 것이 없다. @returns {Promise<boolean>} 빠진 것이 없는가 */
-async function sendStopNotes(botToken, p, db, booking) {
+async function sendStopNotes(botToken, p, booking) {
   try {
-    const notes = await loadStopNotes(db);
-    for (const text of stopNoteMessages(bookingStops(booking, notes))) {
+    for (const text of stopNoteMessages(bookingStops(booking))) {
       await callBot(botToken, 'sendMessage', { chat_id: p.chatId, text, parse_mode: 'HTML', disable_web_page_preview: true });
     }
     return true;

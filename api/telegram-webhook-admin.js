@@ -740,15 +740,11 @@ export async function handleDispatchCommand(botToken, p) {
     `기사: ${escapeHtmlLocal(driver.name || '-')} (${escapeHtmlLocal(driver.vehicle || '-')})\n` +
     `메시지ID: ${result.messageId || '-'}\n\n` +
     (result.areaUnknown ? '⚠️ 예약에서 지역 이름을 못 찾아 기사 글에 "지역 확인 필요"로 나갔습니다. 기사에게 지역을 알려 주세요.\n\n' : '') +
-    noticeLine(result) +
     `기사 응답을 기다리는 중...`);
 }
 
-/** 배차를 보낸 뒤 덧붙이는 말(안내를 못 붙인 때). */
-const noticeLine = (result) => (result.notice ? `${escapeHtmlLocal(result.notice)}\n\n` : '');
-
 // /broadcast_dispatch <orderID> — 활성 기사 전원에게 동시 배차 (first-to-accept wins)
-export async function handleBroadcastDispatchCommand(botToken, p) {
+async function handleBroadcastDispatchCommand(botToken, p) {
   const driverBotToken = process.env.TELEGRAM_DRIVER_BOT_TOKEN;
   if (!driverBotToken) {
     await sendBotMessage(botToken, p.chatId,
@@ -782,14 +778,12 @@ export async function handleBroadcastDispatchCommand(botToken, p) {
 
   const result = await broadcastDispatchToDrivers({ orderID, booking, driverBotToken });
 
-  // 받은 기사가 없으면 보낼 기사가 없었던 것(ok: true)도 완료가 아니다.
-  if (result.sent === 0) {
-    const none = { 'no drivers registered': '등록된 기사가 없어요', 'no active drivers': '활성 상태인 기사가 없어요' };
-    const errDetail = none[result.errors[0]] || result.errors[0] || '알 수 없는 오류';
+  if (!result.ok && result.sent === 0) {
+    const errDetail = result.errors.length ? result.errors[0] : '알 수 없는 오류';
     await sendBotMessage(botToken, p.chatId,
-      `⚠️ 전체배차 실패. 받은 기사가 한 명도 없어요.\n` +
+      `⚠️ 전체배차 실패\n` +
       `예약: <code>${orderID}</code>\n` +
-      `사유: ${escapeHtmlLocal(errDetail)}${result.notice ? `\n\n${escapeHtmlLocal(result.notice)}` : ''}`);
+      `사유: ${errDetail}`);
     return;
   }
 
@@ -798,11 +792,11 @@ export async function handleBroadcastDispatchCommand(botToken, p) {
     `예약: <code>${orderID}</code>\n` +
     `발송: ${result.sent}명` +
     (result.failed > 0 ? ` · 실패: ${result.failed}명` : '') +
-    `\n\n${noticeLine(result)}먼저 수락하는 기사에게 배정됩니다.`);
+    `\n\n먼저 수락하는 기사에게 배정됩니다.`);
 }
 
 // /redispatch <orderID> <driverChatId> — 특정 기사에게 재발송
-export async function handleRedispatchCommand(botToken, p) {
+async function handleRedispatchCommand(botToken, p) {
   const driverBotToken = process.env.TELEGRAM_DRIVER_BOT_TOKEN;
   if (!driverBotToken) {
     await sendBotMessage(botToken, p.chatId,
@@ -875,7 +869,6 @@ export async function handleRedispatchCommand(botToken, p) {
     `예약: <code>${escapeHtmlLocal(orderID)}</code>\n` +
     `기사: ${escapeHtmlLocal(driver.name || '-')} (${escapeHtmlLocal(driver.vehicle || '-')})\n` +
     `메시지ID: ${result.messageId || '-'}\n\n` +
-    noticeLine(result) +
     `기사 응답을 기다리는 중...`);
 }
 
@@ -2520,8 +2513,7 @@ function quickBookBooking(bookingRef, data, estimate) {
  */
 const QUICK_BOOK_GONE = '30분이나 출발 시각이 지났거나 이미 처리한 요청입니다. 예약 목록을 확인하고, 없으면 양식을 다시 보내 주세요.';
 
-// export: 배차 뒤 알림이 사라지지 않는지 시험(stop-notes)에서 직접 구동.
-export async function handleQuickBookCallback(botToken, p) {
+async function handleQuickBookCallback(botToken, p) {
   const data = p.callbackData || '';
 
   // 취소 (수정 or 중단) — qb_cancel:{edit|abort}:{pendingId}. 2026-12-15 전 단추에는 문서 번호가 없다(30분 청소가 지움).
@@ -2600,11 +2592,7 @@ export async function handleQuickBookCallback(botToken, p) {
     });
 
     if (result.ok) {
-      // 이 알림은 조용히 사라지면 안 된다. 먼저 새 글로 보내고, 그것이 안 가면 단추 응답 창에 띄운다.
-      const told = !result.notice || await sendBotMessage(botToken, p.chatId, `${noticeLine(result)}예약: <code>${escapeHtmlLocal(bookingId)}</code>`).then(() => true, () => false);
-      await callBot(botToken, 'answerCallbackQuery', {
-        callback_query_id: p.callbackId, ...(told ? { text: '✅ 배차 발송 완료' } : { text: `배차는 보냈어요.\n${result.notice}`.slice(0, 190), show_alert: true }),
-      });
+      await callBot(botToken, 'answerCallbackQuery', { callback_query_id: p.callbackId, text: '✅ 배차 발송 완료' });
       if (p.messageId) {
         const driverSnap = await db.collection('drivers').doc(String(driverChatId)).get();
         const driverName = driverSnap.exists ? (driverSnap.data()?.name || driverChatId) : driverChatId;

@@ -26,7 +26,6 @@ import { sendDispatchAlert, sendBookingPaymentAlert, sendErrorAlert } from './_t
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { escapeTelegram } from './_shared/escape.js';
 import { notify } from './_shared/notify.js';
-import { withTimeout } from './_shared/stop-notes.js';
 import { safeParseAmountUSD } from './_shared/amount-guard.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 
@@ -698,8 +697,6 @@ const originalHandler = async (event) => {
     });
     console.log('[booking-processor] driver broadcast:', results.steps.dispatchBroadcast);
   } else if (process.env.AUTO_DISPATCH_BROADCAST === '1') {
-    // 받은 기사가 한 명도 없는 것, 가는 날에 쉬는 곳, 안내를 못 붙인 것은 운영자에게 알린다. 그 알림이 안 가면 아래 실패 알림에 싣는다.
-    let warning = '';
     try {
       if (!orderID) {
         results.steps.dispatchBroadcast = 'skip: no orderID';
@@ -708,18 +705,11 @@ const originalHandler = async (event) => {
         const r = await broadcastDispatchToDrivers({ orderID, booking });
         results.steps.dispatchBroadcast =
           r.ok ? `sent=${r.sent} failed=${r.failed}` : `none: ${r.errors.join('; ')}`;
-        warning = [r.sent > 0 ? '' : '⚠️ 자동 배차를 받은 기사가 한 명도 없어요. 직접 배차해 주세요.', r.notice].filter(Boolean).join('\n');
         console.log('[booking-processor] driver broadcast:', results.steps.dispatchBroadcast);
       }
     } catch (err) {
       results.steps.dispatchBroadcast = `error: ${err.message}`;
-      warning = '⚠️ 자동 배차를 끝내지 못했어요. 받은 기사가 있는지 보고 직접 배차해 주세요.';
       console.error('[booking-processor] driver broadcast 실패:', err.message);
-    }
-    if (warning) {
-      const told = await withTimeout(4000, notify('dispatch', `${escapeTelegram(warning)}\n예약: <code>${escapeTelegram(orderID)}</code> (자동 배차)`), { ok: false, error: 'timeout' })
-        .catch((err) => ({ ok: false, error: err.message }));
-      if (!told || (!told.ok && !told.suppressed)) results.steps.dispatchNotice = `error: ${warning}`;
     }
   }
   // @@STEP35_DISPATCH_END
@@ -943,21 +933,13 @@ const originalHandler = async (event) => {
   if (failedSteps.length > 0) {
     // K Tier 2-E: 동일 step 실패 burst 시 dedup. key 는 단계 기반으로 묶어 동일 원인 묶이게.
     const failedKeySig = failedSteps.map(s => s.split(':')[0]).sort().join(',') || 'unknown';
-    // 배차 경고는 예약마다 따로 보내고 기다린다: 같은 단계 묶음에 삼켜지거나 응답 뒤에 끊기면 아무도 배차가 빈 것을 모른다.
-    const dispatchLost = !!results.steps.dispatchNotice;
-    const alerting = throttledTelegramAlert({
-      key: `booking-processor-fail:${failedKeySig}${dispatchLost ? `:${orderID}` : ''}`,
+    throttledTelegramAlert({
+      key: `booking-processor-fail:${failedKeySig}`,
       channel: 'error',
       severity: 'high',
       message: `⚠️ <b>booking-processor 일부 단계 실패</b>\n\n예약: <code>${escapeTelegram(bookingRef || '-')}</code>\n실패:\n${escapeTelegram(failedSteps.join('\n'))}`,
       context: { bookingRef, orderID, step: failedKeySig },
-    }).catch(() => null);
-    if (dispatchLost) {
-      const told = await withTimeout(5000, alerting, null);
-      if (!told || !told.ok || told.alerted === false) {
-        await captureError(new Error('자동 배차 경고를 운영자에게 못 보냄'), { route: '/api/booking-processor', orderID, step: 'dispatchNotice' });
-      }
-    }
+    }).catch(() => {});
   }
 
   // ── 로열티 포인트 자동 적립 ──────────────────────────────────────────

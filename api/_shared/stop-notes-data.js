@@ -2,19 +2,16 @@
  * 들르는 곳마다 기사님이 알아야 할 것. 한 곳에 한 칸, 사본을 만들지 않는다 (운영자 2026-12-23 "그런거 배차되면 다설명에 넣을수있게해줘").
  *
  * - 공식 안내(시·군청, 시설공단, 관광공사, 그 장소의 사이트)에서 2026-12-23 에 확인한 것만 적는다. src = 그 주소.
- * - 확인 못 한 것은 ask 에만 적는다. 기사님께 사실처럼 나가지 않는다(관리자 화면 '아직 모르는 것').
- * - closed 는 사람이 읽는 말이다. 날짜로 파는 것을 막는 일은 closed-days.js 가 한다. DMZ 는 그 표의 말을 그대로 쓴다.
- * - 운영자가 화면에서 고친 말은 Firestore stop_notes 에 있고 이 표보다 앞선다(stop-notes.js).
+ * - 확인 못 한 것은 ask 에만 적는다. 어디에도 나가지 않는다.
+ * - closed 는 사람이 읽는 말이다. 날짜로 파는 것을 막는 일은 closed-days.js 가 한다.
  * - 공개 저장소다. 기사 급여, 마진, 손님 정보, 개인 전화번호를 적지 않는다.
  *
  * aliases · area(동네 이름): 손님이 고른 장소 이름이 이것과 똑같을 때만 그곳으로 본다.
  * van: 스타리아·스프린터 기준 ok / tight(빠듯) / no(못 댐) / unknown(확인 못 함)
  */
-import { closedDayNote } from './closed-days.js';
 
-const DMZ_CLOSED = closedDayNote('charter_dmz', { pickAnother: false }).ko;
-
-export const CHECKED_ON = '2026-12-23';
+/** 제3땅굴·도라전망대·통일촌(임진각 셔틀)의 쉬는 날. 우리 투어는 이제 안 가므로 투어 안내문(closed-days.js)과 따로 둔다. */
+const DMZ_CLOSED = '월요일, 평일 공휴일, 1월 1일, 설과 추석 연휴';
 
 export const STOP_NOTES = Object.freeze({
   gyeongbokgung: {
@@ -125,6 +122,29 @@ export const STOP_NOTES = Object.freeze({
     limits: '주차비는 하루 요금, 먼저 냄',
     ask: ['자리 수가 1,500대, 2,100대로 안내마다 다름', '15인승이 중형인지 대형인지', '곤돌라는 신정과 설·추석 연휴에 쉰다고 함. 코스에 넣으면 closed-days.js 에 규칙을 더할 것'],
     src: ['https://tour.paju.go.kr/user/tour/place/BD_tourPlaceInfoView.do?menuCode=78&cntntsSn=52&q_gubunCode=1003', 'https://english.visitkorea.or.kr/svc/contents/contentsView.do?vcontsId=107397', 'https://www.paju.go.kr/tour/tourInfo/tourInfo01.jsp', 'https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=19cef179-dd5b-45e5-8e1e-689a4f40f31a'],
+  },
+  'peace-gondola': {
+    name: '임진각 평화곤돌라', aliases: ['평화곤돌라', '파주임진각평화곤돌라', 'imjingak peace gondola', 'dmz peace gondola', '臨津閣平和ゴンドラ', '临津阁和平缆车'], van: 'ok',
+    parking: '임진각 주차장. 승용차 2,000원, 버스 5,000원, 하루 요금',
+    closed: '점검일은 쉼(3·6·9·12월 첫 월요일, 2027-01-18~20). 강한 바람에도 멈춤',
+    limits: '타는 손님은 신분증(외국인은 여권)과 보안서약서',
+    ask: ['15인승 주차 요금이 승용차인지 버스인지', '손님 내려주는 자리', '설·추석 연휴에 쉬는지: 안내마다 다름'],
+    src: ['https://www.dmzgondola.com/utilize/location.html', 'https://www.dmzgondola.com/utilize/faq.html'],
+  },
+  'odusan-observatory': {
+    name: '오두산 통일전망대', aliases: ['오두산통일전망대', 'odusan unification observatory', 'odusan observatory', '烏頭山統一展望台', '乌头山统一展望台'], van: 'unknown',
+    parking: '주차장 있음, 무료',
+    closed: '월요일. 10~6월 10:00~17:00(입장 16:30까지), 7~9월 09:30~17:30',
+    limits: '문의 031-956-9600',
+    ask: ['큰 차가 전망대 앞까지 올라가는지, 아래에 세우고 셔틀을 타는지: 전망대 사이트가 안 열려 못 봄. 가기 전에 전화', '손님 내려주는 자리'],
+    src: ['https://english.visitkorea.or.kr/svc/whereToGo/locIntrdn/rgnContentsView.do?vcontsId=107341&menuSn=351', 'https://access.visitkorea.or.kr/ms/detail.do?cotId=47d2a0cb-359d-46fe-aa9e-3871dfc2b665'],
+  },
+  'paju-outlet': {
+    name: '신세계사이먼 파주 프리미엄 아울렛', aliases: ['파주 프리미엄 아울렛', '신세계 파주 프리미엄 아울렛', 'paju premium outlets', 'shinsegae simon paju premium outlets', '坡州プレミアムアウトレット', '坡州名牌折扣购物中心'], van: 'unknown',
+    parking: '주차장 있음. 필승로 200',
+    closed: '설날과 추석 당일. 10:30부터',
+    ask: ['버스와 스프린터 자리, 높이 제한', '주차 요금', '손님 내려주는 자리', '롯데 파주 아울렛과 다른 곳(이름이 비슷함)'],
+    src: ['https://english.visitkorea.or.kr/svc/whereToGo/locIntrdn/rgnContentsView.do?vcontsId=87806', 'https://www.premiumoutlets.co.kr/rpage/en/map/index/02'],
   },
   'third-tunnel': {
     name: '제3땅굴', aliases: ['제3땅굴', '제3 땅굴', '3rd tunnel', 'third tunnel', '3rd infiltration tunnel', '第3トンネル', '第三隧道', '第三地道', 'the 3rd tunnel', 'the third tunnel'], van: 'no', vanWhy: '우리 차로 못 들어감. 임진각에 세우고 셔틀. 손님 여권 실물 꼭',

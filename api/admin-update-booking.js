@@ -33,7 +33,6 @@ import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { sendDispatchToDriver } from './_shared/dispatch-helpers.js';
-import { escapeTelegram } from './_shared/escape.js';
 import { notify } from './_shared/notify.js';
 import { productDisplayLabel } from './_shared/pricing.js';
 import { buildAdminJsonCors } from './_shared/cors.js';
@@ -155,9 +154,8 @@ export default async function handler(req, res) {
       await bookingRef.update(updates);
 
       // 4. 기사봇으로 [수락/거절] 메시지 발송 (sendDispatchToDriver 재사용)
-      // 배차 메모는 따로 넘긴다. 안 건드렸으면 저장된 메모, 비웠으면 빈 메모.
-      const memoNow = String((dispatchMemo != null ? dispatchMemo : booking.dispatchMemo) || '').trim();
-      const dispatchBooking = { ...booking, dispatchMemo: memoNow };
+      // 배차 메모(픽업 위치 추가 안내)는 손님 메모와 섞지 않고 제 칸으로 — 요청 글에는 있다는 것만, 수락한 기사 글에는 전문이 나간다.
+      const dispatchBooking = dispatchMemo != null ? { ...booking, dispatchMemo: String(dispatchMemo) } : booking;
       const dispatchResult = await sendDispatchToDriver({
         orderID,
         booking: dispatchBooking,
@@ -187,7 +185,6 @@ export default async function handler(req, res) {
         `<b>날짜:</b> ${booking.tourDate || '-'}`,
         `<b>기사:</b> ${driver.name || '-'} (${driver.vehicle || '-'})`,
         dispatchMemo ? `<b>메모:</b> ${dispatchMemo}` : null,
-        dispatchResult.notice ? `\n${escapeTelegram(dispatchResult.notice)}` : null,
         '',
         '기사 응답을 기다리는 중...',
       ].filter(Boolean).join('\n');
@@ -202,7 +199,6 @@ export default async function handler(req, res) {
           driverName: driver.name,
           driverVehicle: driver.vehicle,
           telegramMessageId: dispatchResult.messageId,
-          notice: dispatchResult.notice || '',
         },
       }));
     }
