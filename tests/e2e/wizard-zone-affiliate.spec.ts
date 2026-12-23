@@ -77,7 +77,7 @@ test.describe('ZoneRecommender + Trip.com CTA', () => {
     expect(await cta.getAttribute('rel')).toContain('sponsored');
   });
 
-  test('Jeonju (no Trip.com city ID) → keyword fallback URL', async ({ page }) => {
+  test('Jeonju → Trip.com city=61380 with the zone as keyword', async ({ page }) => {
     await navigateToStep3(page, 'Jeonju', /Food Tour/i);
 
     // PR #153 zones render (en: "Hanok Village", "Gaengnidan-gil")
@@ -87,13 +87,10 @@ test.describe('ZoneRecommender + Trip.com CTA', () => {
     await page.locator('button', { hasText: 'Hanok Village' }).first().click();
     await page.waitForTimeout(300);
 
-    // URL falls back to keyword-only (no city= param) prefixed with city name
     const cta = page.locator('a[href*="trip.com/hotels"]').first();
     await expect(cta).toBeVisible();
     const href = await cta.getAttribute('href');
-    expect(href).not.toContain('city=');  // no numeric city ID for Jeonju
-    expect(href).toContain('keyword=');
-    expect(href).toContain('%EC%A0%84%EC%A3%BC');  // 전주 prefix
+    expect(href).toContain('city=61380');
     expect(href).toContain('%ED%95%9C%EC%98%A5%EB%A7%88%EC%9D%84');  // 한옥마을
   });
 
