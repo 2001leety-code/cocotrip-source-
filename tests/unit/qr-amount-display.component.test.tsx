@@ -78,6 +78,14 @@ it('localizes the checkout picker and membership coupons, keeps free AI coupons 
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
+it('reports a QR transfer with the e-mail typed for this booking, not the account signed in on the device', async () => {
+  render(<MemoryRouter><PayPalBookingButton productType="airport_seoul_central" passengers={1}
+    priceKRW={124800} expectedUSD={92} userEmail="account@example.test" bookerEmail="typed@example.test" lang="en" /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: /Pay via QR/ }));
+  expect(await screen.findByDisplayValue('typed@example.test')).toBeVisible();
+  expect(screen.queryByDisplayValue('account@example.test')).toBeNull();
+});
+
 it('blocks QR switching until a pending coupon validation settles', async () => {
   vi.stubEnv('VITE_FEATURE_DISCOUNT_V2', 'true');
   fixture.user = { uid: 'offline-guest', email: 'guest@example.test' };
