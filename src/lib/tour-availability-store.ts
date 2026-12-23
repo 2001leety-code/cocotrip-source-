@@ -8,7 +8,6 @@ import {
   doc,
   getDoc,
   setDoc,
-  deleteDoc,
   collection,
   getDocs,
   query,
@@ -16,6 +15,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import type { readConfirmed } from '@/lib/watchFresh';
 
 export type AvailabilityStatus = 'available' | 'fully_booked' | 'blackout';
 
@@ -24,7 +24,7 @@ export type AvailabilityEntry = {
   date: string;       // YYYY-MM-DD
   status: AvailabilityStatus;
   note?: string;      // admin 메모
-  updatedAt?: number; // serverTimestamp on write
+  updatedAt?: unknown; // 막을 때는 서버 시각, 자리 기록(slot-capacity.js)은 글자
   // P108: 슬롯별 카운터 (모두 optional, 슬롯 미사용 투어는 누락).
   slot_bookings?: Record<string, number>;
   slot_pending?: Record<string, { count: number; expiresAt: string; orderId?: string | null }>;
@@ -44,24 +44,35 @@ function entryDocPath(tourId: string, date: string) {
   return doc(db, 'tour_availability', tourId, 'dates', date);
 }
 
-/** 단일 일자 가용성 set (운영자 admin 액션). status='available'은 doc 삭제로 처리. */
-export async function setAvailability(tourId: string, date: string, status: AvailabilityStatus, note?: string): Promise<void> {
+/**
+ * 단일 일자 가용성 set (운영자 admin 액션). 'available' 은 서버(api/admin-tour-availability.js)가 연다.
+ * 그날 문서에는 받은 자리 수도 있어, 화면에서 문서를 지우면 정원보다 많이 받게 된다. 실패는 삼키지 않고 던진다.
+ */
+export async function setAvailability(tourId: string, date: string, status: AvailabilityStatus, getIdToken: () => Promise<string>, shown?: AvailabilityEntry): Promise<void> {
   if (status === 'available') {
-    // default 상태는 doc 삭제로 표현 — 데이터 절약
-    await deleteDoc(entryDocPath(tourId, date)).catch(() => undefined);
+    // 화면에서 보던 상태와 고친 시각을 함께 보낸다. 그 사이 다른 곳에서 새로 막은 날이면 서버가 열지 않는다.
+    const at = shown?.updatedAt as { toMillis?: () => number } | string | undefined;
+    const seenAt = !at ? undefined : typeof at === 'string' ? at : at.toMillis ? String(at.toMillis()) : undefined;
+    const res = await fetch('/api/admin-tour-availability', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await getIdToken()}` },
+      body: JSON.stringify({ tourId, date, from: shown?.status, seenAt }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.ok) throw new Error(json?.error || `HTTP ${res.status}`);
     return;
   }
   await setDoc(entryDocPath(tourId, date), {
     tourId,
     date,
     status,
-    note: note || '',
+    note: '',
     updatedAt: serverTimestamp(),
   }, { merge: true });
 }
 
-/** 한 달치 가용성 일괄 조회 (UI 캘린더용). 비어있는 날짜는 default available. */
-export async function fetchMonthAvailability(tourId: string, yearMonth: string): Promise<Map<string, AvailabilityEntry>> {
+/** 한 달치 가용성 일괄 조회 (UI 캘린더용). 비어있는 날짜는 default available. 관리 화면은 서버가 확인한 답만 받는 읽기(readConfirmed)를 넘긴다. */
+export async function fetchMonthAvailability(tourId: string, yearMonth: string, read: typeof readConfirmed = getDocs): Promise<Map<string, AvailabilityEntry>> {
   // yearMonth: 'YYYY-MM'
   const start = `${yearMonth}-01`;
   const end = `${yearMonth}-31`;
@@ -70,7 +81,7 @@ export async function fetchMonthAvailability(tourId: string, yearMonth: string):
     where('date', '>=', start),
     where('date', '<=', end),
   );
-  const snap = await getDocs(q);
+  const snap = await read(q);
   const map = new Map<string, AvailabilityEntry>();
   snap.forEach(d => {
     const data = d.data() as AvailabilityEntry;
@@ -97,15 +108,15 @@ export async function fetchSlotCapacity(
     const data = snap.data() as AvailabilityEntry;
     const now = Date.now();
     const allSlotIds = new Set<string>([
-      ...Object.keys(data.slot_bookings ?? {}),
-      ...Object.keys(data.slot_pending ?? {}),
+      ...Object.keys(data.slot_bookings || {}),
+      ...Object.keys(data.slot_pending || {}),
     ]);
     for (const slotId of allSlotIds) {
-      const booked = Number(data.slot_bookings?.[slotId] ?? 0);
+      const booked = Number(data.slot_bookings?.[slotId] || 0);
       const rawPending = data.slot_pending?.[slotId];
       const expiresMs = rawPending?.expiresAt ? Date.parse(rawPending.expiresAt) : NaN;
       const activePending = rawPending && Number.isFinite(expiresMs) && expiresMs > now
-        ? Number(rawPending.count ?? 0)
+        ? Number(rawPending.count || 0)
         : 0;
       result.set(slotId, { booked, pending: activePending, total: booked + activePending });
     }

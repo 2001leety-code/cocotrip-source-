@@ -109,13 +109,13 @@ export function StopsTab({ draft, tourId, onChange }: Props) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <p className="text-xs text-gray-500">
+        <p className="text-xs text-slate-300">
           시간순으로 정렬됩니다. 첫 stop 의 transit 은 무시됨.
         </p>
         <button
           type="button"
           onClick={add}
-          className="flex items-center gap-1.5 text-xs font-bold text-[#7C5CFC] bg-[#7C5CFC]/5 px-3 py-1.5 rounded-lg hover:bg-[#7C5CFC]/10"
+          className="flex items-center gap-1.5 text-xs font-bold text-violet-200 bg-violet-400/15 px-3 min-h-[44px] rounded-lg hover:bg-violet-400/25"
         >
           <Plus className="w-3.5 h-3.5" />
           Stop 추가
@@ -123,70 +123,70 @@ export function StopsTab({ draft, tourId, onChange }: Props) {
       </div>
 
       {stops.length === 0 && (
-        <div className="text-center py-8 text-xs text-gray-400 border border-dashed border-gray-200 rounded-lg">
+        <div className="text-center py-8 text-xs text-slate-400 border border-dashed border-white/15 rounded-lg">
           아직 일정 stop 이 없습니다.
         </div>
       )}
 
       {stops.length > 0 && (
-        <div className="flex items-center gap-2 text-xs px-3 py-2 rounded-lg bg-gray-50 border border-gray-200">
-          <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-          <span className="text-gray-600">
-            좌표 입력됨 <b className="text-gray-800">{coordCount}</b> / {stops.length}
+        <div className="flex items-center gap-2 text-xs px-3 py-2 rounded-lg bg-white/[0.04] border border-white/15">
+          <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <span className="text-slate-300">
+            좌표 입력됨 <b className="text-slate-100">{coordCount}</b> / {stops.length}
           </span>
           {coordCount < MIN_STOPS_FOR_MAP && (
-            <span className="text-gray-400">— 2곳 이상이어야 투어 상세에 지도가 뜹니다.</span>
+            <span className="text-slate-400">— 2곳 이상이어야 투어 상세에 지도가 뜹니다.</span>
           )}
         </div>
       )}
 
       {stops.map((stop, i) => (
-        <div key={i} className="border border-gray-200 rounded-xl p-4 bg-gray-50/50">
+        <div key={i} className="border border-white/15 rounded-xl p-4 bg-white/[0.03]">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-gray-700">Stop {i + 1}</span>
+            <span className="text-xs font-bold text-slate-200">Stop {i + 1}</span>
             <div className="flex items-center gap-1">
               <button type="button" onClick={() => move(i, -1)} disabled={i === 0}
-                className="p-1 rounded hover:bg-white disabled:opacity-30">
-                <ChevronUp className="w-3.5 h-3.5 text-gray-600" />
+                aria-label="위로" className="flex h-11 w-11 items-center justify-center rounded hover:bg-white/10 disabled:opacity-30">
+                <ChevronUp className="w-3.5 h-3.5 text-slate-300" />
               </button>
               <button type="button" onClick={() => move(i, 1)} disabled={i === stops.length - 1}
-                className="p-1 rounded hover:bg-white disabled:opacity-30">
-                <ChevronDown className="w-3.5 h-3.5 text-gray-600" />
+                aria-label="아래로" className="flex h-11 w-11 items-center justify-center rounded hover:bg-white/10 disabled:opacity-30">
+                <ChevronDown className="w-3.5 h-3.5 text-slate-300" />
               </button>
               <button type="button" onClick={() => remove(i)}
-                className="p-1 rounded hover:bg-red-50">
-                <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                aria-label="지우기" className="flex h-11 w-11 items-center justify-center rounded hover:bg-rose-400/15">
+                <Trash2 className="w-3.5 h-3.5 text-rose-300" />
               </button>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
             <div>
-              <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">시각</label>
+              <label className="block text-xs font-bold uppercase text-slate-300 mb-1">시각</label>
               <input
                 type="text"
                 value={stop.time}
                 onChange={(e) => update(i, { time: e.target.value })}
                 placeholder="09:30"
-                className="w-full px-2.5 py-1.5 border border-gray-200 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
+                className="w-full px-2.5 py-1.5 border border-white/15 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">체류 (분)</label>
+              <label className="block text-xs font-bold uppercase text-slate-300 mb-1">체류 (분)</label>
               <input
                 type="number"
                 value={stop.stay_min}
                 onChange={(e) => update(i, { stay_min: parseInt(e.target.value || '0', 10) })}
-                className="w-full px-2.5 py-1.5 border border-gray-200 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
+                className="w-full px-2.5 py-1.5 border border-white/15 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">입장료 (KRW)</label>
+              <label className="block text-xs font-bold uppercase text-slate-300 mb-1">입장료 (KRW)</label>
               <input
                 type="number"
                 value={stop.entry_fee_krw || 0}
                 onChange={(e) => update(i, { entry_fee_krw: parseInt(e.target.value || '0', 10) || undefined })}
-                className="w-full px-2.5 py-1.5 border border-gray-200 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
+                className="w-full px-2.5 py-1.5 border border-white/15 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
               />
             </div>
           </div>
@@ -200,21 +200,21 @@ export function StopsTab({ draft, tourId, onChange }: Props) {
           {/* 좌표 — 투어 상세 지도의 핀 근거 */}
           <div className="mb-3">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-              <label className="block text-[10px] font-bold uppercase text-gray-500">
+              <label className="block text-xs font-bold uppercase text-slate-300">
                 좌표 (지도 핀)
               </label>
               <div className="flex items-center gap-2">
                 {hasStopCoords(stop) ? (
-                  <span className="text-[10px] font-semibold text-emerald-600 flex items-center gap-1">
+                  <span className="text-xs font-semibold text-emerald-300 flex items-center gap-1">
                     <MapPin className="w-3 h-3" /> 핀 표시됨
                   </span>
                 ) : (
-                  <span className="text-[10px] text-gray-400">좌표 없음 — 지도에서 생략</span>
+                  <span className="text-xs text-slate-400">좌표 없음 — 지도에서 생략</span>
                 )}
                 <button
                   type="button"
                   onClick={() => (searchIdx === i ? closeSearch() : runSearch(i))}
-                  className="flex items-center gap-1 text-[10px] font-bold text-[#7C5CFC] bg-[#7C5CFC]/5 px-2 py-1 rounded-md hover:bg-[#7C5CFC]/10"
+                  className="flex items-center gap-1 text-xs font-bold text-violet-200 bg-violet-400/15 px-2 min-h-[44px] rounded-md hover:bg-violet-400/25"
                 >
                   {searching && searchIdx === i
                     ? <Loader2 className="w-3 h-3 animate-spin" />
@@ -232,7 +232,7 @@ export function StopsTab({ draft, tourId, onChange }: Props) {
                 onChange={(e) => update(i, { lat: parseCoordInput(e.target.value) })}
                 placeholder="위도 37.5796"
                 aria-label={`Stop ${i + 1} 위도`}
-                className="w-full px-2.5 py-1.5 border border-gray-200 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
+                className="w-full px-2.5 py-1.5 border border-white/15 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
               />
               <input
                 type="number"
@@ -241,44 +241,44 @@ export function StopsTab({ draft, tourId, onChange }: Props) {
                 onChange={(e) => update(i, { lng: parseCoordInput(e.target.value) })}
                 placeholder="경도 126.9770"
                 aria-label={`Stop ${i + 1} 경도`}
-                className="w-full px-2.5 py-1.5 border border-gray-200 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
+                className="w-full px-2.5 py-1.5 border border-white/15 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
               />
             </div>
 
             {searchIdx === i && (searching || searchError || results.length > 0) && (
-              <div className="mt-2 border border-[#7C5CFC]/25 rounded-lg bg-white overflow-hidden">
-                <div className="flex items-center justify-between px-3 py-1.5 border-b border-gray-100">
-                  <span className="text-[10px] font-bold text-gray-500">
+              <div className="mt-2 border border-[#7C5CFC]/25 rounded-lg bg-[#181b22] overflow-hidden">
+                <div className="flex items-center justify-between px-3 py-1.5 border-b border-white/[0.08]">
+                  <span className="text-xs font-bold text-slate-300">
                     검색 결과 — 맞는 장소를 고르세요
                   </span>
                   <button type="button" onClick={closeSearch} aria-label="검색 닫기"
-                    className="p-0.5 rounded hover:bg-gray-100">
-                    <X className="w-3 h-3 text-gray-400" />
+                    className="p-0.5 rounded hover:bg-white/[0.06]">
+                    <X className="w-3 h-3 text-slate-400" />
                   </button>
                 </div>
                 {searching && (
-                  <div className="px-3 py-3 text-xs text-gray-500 flex items-center gap-2">
+                  <div className="px-3 py-3 text-xs text-slate-300 flex items-center gap-2">
                     <Loader2 className="w-3 h-3 animate-spin" /> 검색 중...
                   </div>
                 )}
                 {!searching && searchError && (
-                  <div className="px-3 py-3 text-xs text-amber-600">{searchError}</div>
+                  <div className="px-3 py-3 text-xs text-amber-200">{searchError}</div>
                 )}
                 {!searching && !searchError && results.map((item, ri) => (
                   <button
                     key={`${item.name}-${ri}-${item.lat}-${item.lng}`}
                     type="button"
                     onClick={() => pickResult(i, item)}
-                    className="w-full text-left px-3 py-2 hover:bg-[#7C5CFC]/5 border-t border-gray-100 flex items-start gap-2"
+                    className="w-full text-left px-3 min-h-[44px] hover:bg-violet-400/15 border-t border-white/[0.08] flex items-start gap-2"
                   >
-                    <MapPin className="w-3.5 h-3.5 text-[#7C5CFC] shrink-0 mt-0.5" />
+                    <MapPin className="w-3.5 h-3.5 text-violet-200 shrink-0 mt-0.5" />
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs font-semibold text-gray-800 truncate">{item.name}</p>
-                      <p className="text-[10px] text-gray-500 truncate">
+                      <p className="text-xs font-semibold text-slate-100 truncate">{item.name}</p>
+                      <p className="text-xs text-slate-300 truncate">
                         {item.roadAddress || item.address}
                       </p>
                       {item.category && (
-                        <p className="text-[10px] text-gray-400 truncate">{item.category}</p>
+                        <p className="text-xs text-slate-400 truncate">{item.category}</p>
                       )}
                     </div>
                   </button>
@@ -288,18 +288,18 @@ export function StopsTab({ draft, tourId, onChange }: Props) {
           </div>
 
           <div className="mb-3">
-            <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">네이버 지도 URL (선택)</label>
+            <label className="block text-xs font-bold uppercase text-slate-300 mb-1">네이버 지도 URL (선택)</label>
             <input
               type="url"
               value={stop.naver_map_url || ''}
               onChange={(e) => update(i, { naver_map_url: e.target.value || undefined })}
               placeholder="https://map.naver.com/..."
-              className="w-full px-2.5 py-1.5 border border-gray-200 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
+              className="w-full px-2.5 py-1.5 border border-white/15 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
             />
           </div>
 
           <div className="mb-3">
-            <p className="text-[10px] font-bold uppercase text-gray-500 mb-1">사진</p>
+            <p className="text-xs font-bold uppercase text-slate-300 mb-1">사진</p>
             <PhotoUploader
               tourId={tourId}
               bucket={`stops/${i}`}
@@ -315,13 +315,13 @@ export function StopsTab({ draft, tourId, onChange }: Props) {
           </div>
 
           {i > 0 && (
-            <div className="border-t border-gray-200 pt-3 mt-3">
-              <p className="text-[10px] font-bold uppercase text-gray-500 mb-2">이전 stop 에서 이동</p>
+            <div className="border-t border-white/15 pt-3 mt-3">
+              <p className="text-xs font-bold uppercase text-slate-300 mb-2">이전 stop 에서 이동</p>
               <div className="grid grid-cols-3 gap-2">
                 <select
                   value={stop.transit_from_prev?.method || 'car'}
                   onChange={(e) => updateTransit(i, { method: e.target.value as TourTransit['method'] })}
-                  className="px-2.5 py-1.5 border border-gray-200 rounded-md text-xs"
+                  className="px-2.5 py-1.5 border border-white/15 rounded-md text-xs"
                 >
                   <option value="walk">도보</option>
                   <option value="car">차량</option>
@@ -332,7 +332,7 @@ export function StopsTab({ draft, tourId, onChange }: Props) {
                   value={stop.transit_from_prev?.minutes || 0}
                   onChange={(e) => updateTransit(i, { minutes: parseInt(e.target.value || '0', 10) })}
                   placeholder="분"
-                  className="px-2.5 py-1.5 border border-gray-200 rounded-md text-xs"
+                  className="px-2.5 py-1.5 border border-white/15 rounded-md text-xs"
                 />
                 <input
                   type="number"
@@ -340,7 +340,7 @@ export function StopsTab({ draft, tourId, onChange }: Props) {
                   value={Number.isFinite(stop.transit_from_prev?.distance_km) ? stop.transit_from_prev?.distance_km : ''}
                   onChange={(e) => updateTransit(i, { distance_km: e.target.value ? parseFloat(e.target.value) : undefined })}
                   placeholder="km"
-                  className="px-2.5 py-1.5 border border-gray-200 rounded-md text-xs"
+                  className="px-2.5 py-1.5 border border-white/15 rounded-md text-xs"
                 />
               </div>
             </div>
@@ -352,8 +352,8 @@ export function StopsTab({ draft, tourId, onChange }: Props) {
           검색이 엉뚱한 곳을 물어왔을 때(동명 상점) 눈으로 잡아내는 장치.
           CourseMiniMap 이 다크 테마라 카드도 어둡게 — 손님 화면과 같은 모습이라는 신호. */}
       {coordCount >= MIN_STOPS_FOR_MAP && (
-        <div className="rounded-xl p-4 bg-[#12071d] border border-gray-200">
-          <p className="text-[10px] font-bold uppercase text-white/45 mb-2">
+        <div className="rounded-xl p-4 bg-[#12071d] border border-white/15">
+          <p className="text-xs font-bold uppercase text-slate-400 mb-2">
             지도 미리보기 — 손님 화면과 동일
           </p>
           <TourStopMap stops={stops} language="ko" title="투어 동선" />

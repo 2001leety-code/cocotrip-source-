@@ -15,7 +15,7 @@ function genSlotId(): string {
 }
 
 export function PricingTab({ draft, onChange }: Props) {
-  const slots = draft.slots ?? [];
+  const slots = draft.slots || [];
   const setSlots = (next: TourSlot[]) => onChange({ slots: next });
 
   const addSlot = () => {
@@ -33,17 +33,17 @@ export function PricingTab({ draft, onChange }: Props) {
     setSlots(slots.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   };
 
-  const priceUsd = draft.priceFrom ?? 0;
+  const priceUsd = draft.priceFrom || 0;
   const priceKrw = Math.round(priceUsd * KRW_PER_USD);
 
   return (
     <div className="space-y-6">
       <section>
-        <h3 className="text-sm font-bold text-gray-800 mb-3">기본 가격</h3>
+        <h3 className="text-sm font-bold text-slate-100 mb-3">기본 가격</h3>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1.5">가격 단위</label>
+            <label className="block text-xs font-semibold text-slate-200 mb-1.5">가격 단위</label>
             <div className="flex gap-2">
               {([
                 { v: 'group', label: '차량 1대 (그룹)' },
@@ -53,8 +53,8 @@ export function PricingTab({ draft, onChange }: Props) {
                   key={opt.v}
                   type="button"
                   onClick={() => onChange({ priceUnit: opt.v })}
-                  className={`flex-1 px-3 py-2 rounded-lg text-xs font-semibold ${
-                    (draft.priceUnit ?? 'group') === opt.v ? 'bg-[#7C5CFC] text-white' : 'bg-gray-50 text-gray-600 border border-gray-200'
+                  className={`flex-1 px-3 min-h-[44px] rounded-lg text-xs font-semibold ${
+                    (draft.priceUnit || 'group') === opt.v ? 'bg-[#7C5CFC] text-white' : 'bg-white/[0.04] text-slate-300 border border-white/15'
                   }`}
                 >
                   {opt.label}
@@ -64,11 +64,11 @@ export function PricingTab({ draft, onChange }: Props) {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1.5">통화</label>
+            <label className="block text-xs font-semibold text-slate-200 mb-1.5">통화</label>
             <select
-              value={draft.currency ?? 'USD'}
+              value={draft.currency || 'USD'}
               onChange={(e) => onChange({ currency: e.target.value as 'USD' })}
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
+              className="w-full px-3 py-2 border border-white/15 rounded-lg text-sm"
             >
               <option value="USD">USD</option>
             </select>
@@ -77,15 +77,15 @@ export function PricingTab({ draft, onChange }: Props) {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1.5">기본 가격 (USD)</label>
+            <label className="block text-xs font-semibold text-slate-200 mb-1.5">기본 가격 (USD)</label>
             <input
               type="number"
-              value={draft.priceFrom ?? 0}
+              value={draft.priceFrom || 0}
               onChange={(e) => onChange({ priceFrom: parseFloat(e.target.value || '0') })}
               min={0}
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
+              className="w-full px-3 py-2 border border-white/15 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
             />
-            <p className="mt-1 text-[10px] text-gray-400">≈ ₩{priceKrw.toLocaleString()} ({KRW_PER_USD} KRW/USD)</p>
+            <p className="mt-1 text-xs text-slate-400">≈ ₩{priceKrw.toLocaleString()} ({KRW_PER_USD} KRW/USD)</p>
           </div>
         </div>
 
@@ -103,13 +103,13 @@ export function PricingTab({ draft, onChange }: Props) {
       <section>
         <div className="flex items-center justify-between mb-3">
           <div>
-            <h3 className="text-sm font-bold text-gray-800">시간 슬롯</h3>
-            <p className="text-[11px] text-gray-500 mt-0.5">슬롯 없으면 사용자 다이얼로그에서 시간 picker 미노출.</p>
+            <h3 className="text-sm font-bold text-slate-100">시간 슬롯</h3>
+            <p className="text-xs text-slate-300 mt-0.5">슬롯 없으면 사용자 다이얼로그에서 시간 picker 미노출.</p>
           </div>
           <button
             type="button"
             onClick={addSlot}
-            className="flex items-center gap-1.5 text-xs font-bold text-[#7C5CFC] bg-[#7C5CFC]/5 px-3 py-1.5 rounded-lg hover:bg-[#7C5CFC]/10"
+            className="flex items-center gap-1.5 text-xs font-bold text-violet-200 bg-violet-400/15 px-3 min-h-[44px] rounded-lg hover:bg-violet-400/25"
           >
             <Plus className="w-3.5 h-3.5" />
             슬롯 추가
@@ -117,22 +117,22 @@ export function PricingTab({ draft, onChange }: Props) {
         </div>
 
         {slots.length === 0 && (
-          <div className="text-center py-6 text-xs text-gray-400 border border-dashed border-gray-200 rounded-lg">
+          <div className="text-center py-6 text-xs text-slate-400 border border-dashed border-white/15 rounded-lg">
             등록된 슬롯 없음
           </div>
         )}
 
         {slots.map((slot) => (
-          <div key={slot.id} className="border border-gray-200 rounded-lg p-3 mb-2 bg-gray-50/50">
+          <div key={slot.id} className="border border-white/15 rounded-lg p-3 mb-2 bg-white/[0.03]">
             <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-start">
               <div>
-                <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">시각</label>
+                <label className="block text-xs font-bold uppercase text-slate-300 mb-1">시각</label>
                 <input
                   type="text"
                   value={slot.start_time}
                   onChange={(e) => updateSlot(slot.id, { start_time: e.target.value })}
                   placeholder="09:00"
-                  className="w-full px-2 py-1.5 border border-gray-200 rounded-md text-xs"
+                  className="w-full px-2 py-1.5 border border-white/15 rounded-md text-xs"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -144,27 +144,27 @@ export function PricingTab({ draft, onChange }: Props) {
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">정원</label>
+                <label className="block text-xs font-bold uppercase text-slate-300 mb-1">정원</label>
                 <input
                   type="number"
-                  value={slot.capacity ?? ''}
+                  value={slot.capacity == null ? '' : slot.capacity}
                   onChange={(e) => updateSlot(slot.id, { capacity: e.target.value ? parseInt(e.target.value, 10) : undefined })}
                   placeholder="기본=maxPax"
-                  className="w-full px-2 py-1.5 border border-gray-200 rounded-md text-xs"
+                  className="w-full px-2 py-1.5 border border-white/15 rounded-md text-xs"
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">가산 (KRW)</label>
+                <label className="block text-xs font-bold uppercase text-slate-300 mb-1">가산 (KRW)</label>
                 <input
                   type="number"
-                  value={slot.price_modifier_krw ?? 0}
+                  value={slot.price_modifier_krw || 0}
                   onChange={(e) => updateSlot(slot.id, { price_modifier_krw: parseInt(e.target.value || '0', 10) || undefined })}
-                  className="w-full px-2 py-1.5 border border-gray-200 rounded-md text-xs"
+                  className="w-full px-2 py-1.5 border border-white/15 rounded-md text-xs"
                 />
               </div>
             </div>
             <div className="mt-2 flex items-center justify-between">
-              <label className="flex items-center gap-2 text-xs text-gray-600">
+              <label className="flex items-center gap-2 text-xs text-slate-300">
                 <input
                   type="checkbox"
                   checked={slot.is_active}
@@ -175,9 +175,9 @@ export function PricingTab({ draft, onChange }: Props) {
               <button
                 type="button"
                 onClick={() => removeSlot(slot.id)}
-                className="p-1.5 rounded hover:bg-red-50"
+                className="p-1.5 rounded hover:bg-rose-400/15"
               >
-                <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                <Trash2 className="w-3.5 h-3.5 text-rose-300" />
               </button>
             </div>
           </div>
