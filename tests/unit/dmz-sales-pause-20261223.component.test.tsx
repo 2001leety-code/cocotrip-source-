@@ -8,7 +8,7 @@ import React from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import { PAUSED_COURSE_NOTE, PAUSED_NOTE, isSalesPaused } from '../../api/_shared/sales-pause.js';
+import { PAUSED_ACCESS_NOTE, PAUSED_COURSE_NOTE, PAUSED_NOTE, isSalesPaused } from '../../api/_shared/sales-pause.js';
 import { checkAvailability, REASON_LABELS } from '../../src/data/tour-availability';
 import { TOURS, getMatchedOwnTours } from '../../src/data/tours';
 import { Step5DateOptions } from '../../src/components/charter/Step5DateOptions';
@@ -56,7 +56,7 @@ describe('DMZ 새 예약 멈춤', () => {
     expect(checkAvailability('tour-seoul-city', '2026-12-29')).toEqual({ available: true });
     expect(REASON_LABELS.paused).toEqual(PAUSED_NOTE);
     const said = TOURS.find((t) => t.id === 'tour-dmz')!.highlights.map((h) => h.text);
-    expect(said.slice(0, 2)).toEqual([PAUSED_NOTE, PAUSED_COURSE_NOTE]);
+    expect(said.slice(0, 3)).toEqual([PAUSED_NOTE, PAUSED_COURSE_NOTE, PAUSED_ACCESS_NOTE]);
     // 멈춘 동안에는 날짜를 고르라고도, 안쪽을 우리 차로 간다고도 말하지 않는다.
     expect(said.map((t) => t.ko).join(' ')).not.toContain('다른 날을 골라');
     expect((TOURS.find((t) => t.id === 'tour-dmz')!.stops || []).slice(1).map((s) => s.transit_from_prev?.method)).not.toContain('car');

@@ -23,6 +23,14 @@ export const PAUSED_COURSE_NOTE = Object.freeze({
   zh: '我们正在调整此行程的路线，以下日程将有变动。已预订的客人请联系我们',
 });
 
+/** 이미 예약한 손님이 꼭 알아야 할 이동 사실 — 임진각 안쪽은 파주시 셔틀버스로만 들어간다(파주시 공식 안내, 2026-12-23 확인). */
+export const PAUSED_ACCESS_NOTE = Object.freeze({
+  ko: '제3땅굴, 도라산 전망대, 통일촌은 저희 차가 들어갈 수 없고, 임진각에서 파주시 셔틀버스로 갈아타야만 들어갈 수 있습니다',
+  en: 'Our car cannot enter the 3rd Tunnel, Dorasan Observatory or Unification Village. From Imjingak you can only go in on the Paju City shuttle bus',
+  ja: '第3トンネル、都羅山展望台、統一村には当社の車では入れません。臨津閣から坡州市のシャトルバスに乗り換える方法でのみ入れます',
+  zh: '我们的车辆无法进入第三隧道、都罗山观景台和统一村。只能在临津阁换乘坡州市班车进入',
+});
+
 /**
  * @param {string|null|undefined} productType
  * @returns {boolean}

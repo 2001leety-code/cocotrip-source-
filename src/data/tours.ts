@@ -7,7 +7,7 @@
 import pricingSpec from './pricing_spec.json';
 import { fixedUsdAmountForProduct } from '@/lib/charterUsd';
 import { closedDayNote } from '../../api/_shared/closed-days.js';
-import { PAUSED_COURSE_NOTE, PAUSED_NOTE, isSalesPaused } from '../../api/_shared/sales-pause.js';
+import { PAUSED_ACCESS_NOTE, PAUSED_COURSE_NOTE, PAUSED_NOTE, isSalesPaused } from '../../api/_shared/sales-pause.js';
 
 // Sales amounts use the same fixed conversion contract as checkout.
 const CHARTER_USD_FIX_RATE = (pricingSpec as { charter_usd_fix_rate?: number }).charter_usd_fix_rate || 1350;
@@ -781,7 +781,7 @@ const TOURS_RAW: Tour[] = [
       // 손님이 못 들어가는 날을 예약 전에 알린다. 글과 달력이 같은 표를 본다(api/_shared/closed-days.js).
       // 새 예약을 멈춘 동안에는 "다른 날을 골라 주세요" 대신 멈췄다는 말과 코스를 바꾸고 있다는 말을 둔다.
       ...(isSalesPaused('charter_dmz')
-        ? [{ icon: 'CalendarX', text: PAUSED_NOTE as I18nString }, { icon: 'Bus', text: PAUSED_COURSE_NOTE as I18nString }]
+        ? [{ icon: 'CalendarX', text: PAUSED_NOTE as I18nString }, { icon: 'Map', text: PAUSED_COURSE_NOTE as I18nString }, { icon: 'Bus', text: PAUSED_ACCESS_NOTE as I18nString }]
         : [{ icon: 'CalendarX', text: closedDayNote('charter_dmz') as I18nString }]),
       { icon: 'Flag', text: { ko: '임진각 평화공원', en: 'Imjingak Peace Park', ja: '臨津閣平和公園', zh: '临津阁和平公园' } },
       { icon: 'ArrowDown', text: { ko: '제3땅굴 내부 투어', en: '3rd Infiltration Tunnel interior tour', ja: '第3トンネル内部ツアー', zh: '第三地道内部参观' } },
