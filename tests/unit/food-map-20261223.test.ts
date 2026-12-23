@@ -82,7 +82,6 @@ describe('AI 플래너를 산 손님', () => {
     expect(json.places).toHaveLength(10);
     expect(json.locked).toEqual({ restaurant: 0, bakery: 0 });
     expect(json.passUntil).toBe(new Date(NOW + 50 * DAY).toISOString());
-    expect(json.passMsLeft).toBe(50 * DAY);
     expect(raw).not.toContain('SECRET-NOTE');
   });
 
@@ -142,6 +141,21 @@ describe('스위치와 판매 시작', () => {
     expect((await call()).json.onSale).toBe(false);
     env.db = createFakeFirestore(paid(FOOD_MAP_MIN_PLACES_ON_SALE - 6));
     expect((await call()).json.onSale).toBe(true);
+  });
+
+  it('답이 맞는 시간을 함께 보낸다: 한국 밤 12시 또는 이용권이 끝나는 때 가운데 빠른 쪽', async () => {
+    expect((await call()).json.goodForMs).toBe(DAY / 2);
+    env.db = createFakeFirestore({ ...paid(4), ...purchase(NOW - 60 * DAY + 3_600_000) });
+    expect((await call({ auth: true })).json.goodForMs).toBe(3_600_000);
+  });
+
+  it('밤 12시에 오래된 집이 숨어 40곳 아래가 되면, 그 시각까지만 판다고 말한다', async () => {
+    const old = Object.fromEntries(Object.entries(paid(FOOD_MAP_MIN_PLACES_ON_SALE - 6)).map(([k, v]) => [k, { ...v, checkedAt: day(44) }]));
+    env.db = createFakeFirestore(old);
+    const before = (await call()).json;
+    expect(before.onSale).toBe(true);
+    vi.setSystemTime(NOW + before.goodForMs);
+    expect((await call()).json.onSale).toBe(false);
   });
 
   it('GET 만 받는다', async () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Header } from '@/sections/Header';
 import { Footer } from '@/sections/Footer';
@@ -87,16 +87,36 @@ export default function FoodMapPage() {
   const { user, loading: authLoading } = useAuth();
   const copy = foodMapCopy[language];
   const uid = user?.uid || null;
-  const { answer: view, confirmed, retry, refresh } = useFoodMap(uid, !authLoading);
+  const { answer: view, confirmed, checking, retry, refresh } = useFoodMap(uid, !authLoading);
   const [kind, setKind] = useState<FoodKind>('restaurant');
+  // While a buyer's list is checked again it leaves the page; the space stays, so the guest comes back to the same spot.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const heightRef = useRef(0);
+  useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    el.style.minHeight = checking ? `${heightRef.current}px` : '';
+    if (!checking) heightRef.current = el.offsetHeight;
+  });
   usePageMeta({ title: copy.title, description: copy.lead, robots: 'noindex, nofollow' });
 
   const price = formatAiPlannerUsd();
   // The head's frame is a cream style: without it (V3 switch off) the photo would fill the screen.
   const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
 
+  const tabs = (places?: FoodPlace[]) => (
+    <div className="food-map__tabs" role="group" aria-label={copy.eyebrow}>
+      {KINDS.map((k) => (
+        <button key={k} type="button" aria-pressed={k === kind} onClick={() => { setKind(k); refresh(); }}>
+          {copy[k]} {places && <span className="ec-figure">{places.filter((p) => p.kind === k).length}</span>}
+        </button>
+      ))}
+    </div>
+  );
+
   let body;
-  if (!view) body = <EcLoading label={copy.loading} lines={6} />;
+  if (checking) body = <>{tabs()}<EcLoading label={copy.loading} lines={6} /></>;
+  else if (!view) body = <EcLoading label={copy.loading} lines={6} />;
   else if (view === 'error') body = <EcError title={copy.errorTitle} body={copy.errorBody} retryLabel={copy.retry} onRetry={retry} />;
   else if (view === 'not-open') {
     body = <EcEmpty title={copy.closedTitle} body={copy.closedBody} action={<Link to="/planner" className="ec-btn ec-btn-primary">{copy.planner}</Link>} />;
@@ -106,14 +126,8 @@ export default function FoodMapPage() {
     const onSale = view.onSale && confirmed;
     body = (
       <>
+        {tabs(view.places)}
         {view.passUntil && <p className="food-map__pass" role="status">{fill(copy.passOpen, { date: endTime(view.passUntil, language) })}</p>}
-        <div className="food-map__tabs" role="group" aria-label={copy.eyebrow}>
-          {KINDS.map((k) => (
-            <button key={k} type="button" aria-pressed={k === kind} onClick={() => { setKind(k); refresh(); }}>
-              {copy[k]} <span className="ec-figure">{view.places.filter((p) => p.kind === k).length}</span>
-            </button>
-          ))}
-        </div>
         <p className="food-map__change" data-testid="food-map-change">{copy.changeNote}</p>
         {places.length
           ? <div className="food-map__list">{places.map((p) => <PlaceCard key={p.id} place={p} copy={copy} language={language} />)}</div>
@@ -140,7 +154,7 @@ export default function FoodMapPage() {
           <h1 className="ph-title">{copy.title}</h1>
           <p className="ph-lead">{copy.lead}</p>
         </PageHead>
-        <div className="ec-container food-map__body">{body}</div>
+        <div ref={bodyRef} className="ec-container food-map__body">{body}</div>
       </main>
       <Footer t={t} />
     </div>

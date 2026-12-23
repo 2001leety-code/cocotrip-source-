@@ -100,7 +100,7 @@ export function visiblePlaces({ samples, docs, nowMs, keepStale = false }) {
   return [...byId.values()].filter((p) => {
     if (p.live !== true || foodPlaceProblems(p).length) return false;
     const age = nowMs - checkedAtMs(p.checkedAt);
-    return age >= 0 && (keepStale || age <= FOOD_MAP_STALE_DAYS * DAY_MS);
+    return age >= 0 && (keepStale || age < FOOD_MAP_STALE_DAYS * DAY_MS);
   });
 }
 
@@ -127,8 +127,8 @@ export function buildFoodMapView({ places, passUntil, nowMs }) {
     places: shown.map(toGuestPlace),
     locked: Object.fromEntries(FOOD_MAP_KINDS.map((k) => [k, hidden.filter((p) => p.kind === k).length])),
     passUntil: open ? new Date(passUntil).toISOString() : null,
-    // 손님 기기의 시계를 믿지 않도록 남은 시간도 함께 보낸다.
-    passMsLeft: open ? Math.max(passUntil - nowMs, 0) : 0,
+    // 이 답이 맞는 시간. 이용권이 끝나거나, 한국 날짜가 바뀌어 오래된 집이 숨을 때까지다. 손님 기기의 시계는 믿지 않는다.
+    goodForMs: Math.min(DAY_MS - ((nowMs + 9 * 3_600_000) % DAY_MS), open ? Math.max(passUntil - nowMs, 0) : DAY_MS),
     onSale: places.length >= FOOD_MAP_MIN_PLACES_ON_SALE,
   };
 }

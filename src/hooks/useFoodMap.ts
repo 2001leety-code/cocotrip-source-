@@ -10,11 +10,11 @@ const ANSWER_WITHIN_MS = 15_000;
 
 /**
  * GET /api/food-map for the page and for the lines on other pages. The server alone decides what a guest may see,
- * so the answer is asked for again when the pass ends, when the guest comes back to the tab, on `refresh`, and
- * every few minutes. An answer that belongs to another account is dropped, not just hidden.
+ * so the answer is asked for again when it stops being true (`goodForMs`: the pass ends or the day changes in Korea),
+ * when the guest comes back to the tab, on `refresh`, and every few minutes. An answer for another account is dropped.
  *
- * One rule: what cannot be confirmed is not shown. A recheck that fails or takes too long becomes the error with a retry, and
- * `confirmed` is false while a recheck is on its way, so a line that sells the map waits for the answer.
+ * One rule: what cannot be confirmed is not shown. While a recheck is on its way a buyer's list is held back (`checking`)
+ * and `confirmed` is false, so a line that sells the map waits too. A recheck that fails or takes too long is an error.
  */
 export function useFoodMap(uid: string | null, ready = true) {
   const [state, setState] = useState<Settled | null>(null);
@@ -25,45 +25,41 @@ export function useFoodMap(uid: string | null, ready = true) {
     if (!ready) return;
     let stopped = false;
     let latest = 0;
-    let endsAt = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
+    const hold = () => setState((now) => now && { ...now, confirmed: false });
     const load = () => {
       latest += 1;
       const mine = latest;
       const askedAt = Date.now();
-      // The pass on screen has ended: take the list away first, then ask.
-      if (endsAt && askedAt >= endsAt) { endsAt = 0; setState(null); }
-      else setState((now) => now && { ...now, confirmed: false });
-      const until = (ms: number) => (endsAt ? Math.min(ms, Math.max(endsAt - Date.now(), 0) + 500) : ms);
+      hold();
       const wait = (ms: number) => {
         clearTimeout(timer);
-        timer = setTimeout(() => { if (document.visibilityState === 'visible') load(); }, until(ms));
+        timer = setTimeout(() => { if (document.visibilityState === 'visible') load(); }, ms);
       };
       const fail = () => {
         if (stopped || mine !== latest) return;
         latest += 1; // an answer that still comes is too late
-        endsAt = 0;
         setState({ uid, answer: 'error', confirmed: false });
         wait(RECHECK_MS);
       };
       clearTimeout(timer);
-      timer = setTimeout(fail, until(ANSWER_WITHIN_MS));
+      timer = setTimeout(fail, ANSWER_WITHIN_MS);
       loadFoodMap().then(
         (answer) => {
           if (stopped || mine !== latest) return;
           // Counted from the moment of asking with the time the server says is left, so neither a slow answer nor a
           // wrong device clock can keep the list open past the end.
-          endsAt = answer !== 'not-open' && answer.passUntil ? askedAt + answer.passMsLeft : 0;
-          // It ended while the answer was on its way: show nothing and ask once more.
-          if (endsAt && Date.now() >= endsAt) { endsAt = 0; setState(null); wait(1000); return; }
+          const left = answer === 'not-open' ? RECHECK_MS : askedAt + answer.goodForMs - Date.now();
+          // It stopped being true while the answer was on its way: keep holding and ask once more.
+          if (left <= 0) { wait(1000); return; }
           setState({ uid, answer, confirmed: true });
-          wait(RECHECK_MS);
+          wait(Math.min(left, RECHECK_MS));
         },
         fail,
       );
     };
-    const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') load(); else hold(); };
     const onPageShow = (e: PageTransitionEvent) => { if (e.persisted) load(); };
 
     loadRef.current = load;
@@ -83,5 +79,7 @@ export function useFoodMap(uid: string | null, ready = true) {
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const refresh = useCallback(() => loadRef.current(), []);
   const mine = ready && state?.uid === uid ? state : null;
-  return { answer: mine ? mine.answer : null, confirmed: !!mine && mine.confirmed, retry, refresh };
+  const confirmed = !!mine && mine.confirmed;
+  const checking = !!mine && !confirmed && typeof mine.answer === 'object' && !!mine.answer.passUntil;
+  return { answer: mine && !checking ? mine.answer : null, confirmed, checking, retry, refresh };
 }
