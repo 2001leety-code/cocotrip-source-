@@ -132,7 +132,7 @@ describe('양식 읽기', () => {
 });
 
 const krw = (over: Record<string, string>) => {
-  const r = parse({ 아동: '', 옵션: '', ...over });
+  const r = parse({ 아동: '', 옵션: '', 메모: '', ...over });
   expect(r.problems).toEqual([]);
   const q = quoteQuickBook(r.data);
   return q ? q.krw : null;
@@ -169,17 +169,27 @@ describe('견적 = 웹 손님 화면 총액', () => {
     expect(n).toBeGreaterThan(100);
   });
 
+  it('공항 이동은 메모가 비었을 때만 값을 낸다 — 어떤 말로 적든(들르는 곳, 다른 터미널, 알레르기) 운영자가 정한다', () => {
+    const at = (출발: string, 도착: string, 메모: string) => krw({ 출발, 도착, 메모 });
+    for (const [from, to] of [['인천공항 T1', '속초'], ['김포공항', '명동'], ['인천공항 T1', '명동'], ['명동', '인천공항'], ['김포공항', '수원'], ['김해공항', '부산 시내']]) {
+      for (const 메모 of ['', '없음', '-', '  ']) expect(at(from, to, 메모), `${from} ${to} "${메모}"`).toBeGreaterThan(0);
+      for (const 메모 of ['강릉역앞 1명, 속초 1명', '안양역 1명, 명동 1명', '인천공항 T1 1명, T2 1명 → 명동', '중간 정차:강릉역에서 일행 1명 태움', '정동진 1', 'stop at Gangneung', '두 군데', 'ㄱㄹ역', '1명', '알레르기: 땅콩', '명동 롯데호텔', 'KE085', '없음 강릉', '- 안양역', '.', '？']) {
+        expect(at(from, to, 메모), `${from} ${to} "${메모}"`).toBeNull();
+      }
+    }
+  });
   it('김포 ↔ 수원은 강남과 같은 값이고, 거리표 값과도 같다(차종·밤 포함)', () => {
     for (const [airport, zones] of Object.entries<any>(SAME_FARE_ZONES)) for (const [key, zone] of Object.entries<any>(zones)) {
       expect(spec.airport_transfer_prices[zone.fare].priceKRW).toBe(spec.distance_matrix[`${airport}→${key.toUpperCase()}`].priceKRW);
       for (const word of [...zone.words, '수원역']) for (const vehicle of Object.keys(VEHICLE)) for (const pickupTime of ['10:00', '23:30']) {
         const want = web({ service: 'airport_transfer', destinationKey: zone.fare, vehicle, pickupTime });
-        expect(krw({ 출발: AIRPORT_KO[airport], 도착: word, 차종: VEHICLE[vehicle], 시각: pickupTime }), `${word} ${vehicle}`).toBe(want);
-        expect(krw({ 출발: word, 도착: AIRPORT_KO[airport], 차종: VEHICLE[vehicle], 시각: pickupTime })).toBe(want);
+        expect(krw({ 출발: AIRPORT_KO[airport], 도착: word, 차종: VEHICLE[vehicle], 시각: pickupTime, 메모: '' }), `${word} ${vehicle}`).toBe(want);
+        expect(krw({ 출발: word, 도착: AIRPORT_KO[airport], 차종: VEHICLE[vehicle], 시각: pickupTime, 메모: '' })).toBe(want);
       }
     }
-    expect(krw({ 출발: '김포공항', 도착: '수원역' })).toBe(117_000);
-    for (const 도착 of ['수원 용인', '강남 수원', '용인', '에버랜드', '수원역 에버랜드', '수원 민속촌', '수원역 가평', '수원 화성 남이섬']) expect(krw({ 출발: '김포공항', 도착 }), 도착).toBeNull();
+    for (const 도착 of ['수원역', '경기 수원', '경기도 수원시']) expect(krw({ 출발: '김포공항', 도착, 메모: '' }), 도착).toBe(117_000);
+    for (const 도착 of ['수원 용인', '강남 수원', '용인', '에버랜드', '수원역 에버랜드', '수원 민속촌', '수원역 가평', '수원 화성 남이섬', '수원 화성', '수원 노보텔', '수원역 광교호수공원 동탄']) expect(krw({ 출발: '김포공항', 도착, 메모: '' }), 도착).toBeNull();
+    for (const 메모 of ['화성행궁 먼저', '광교호수공원 잠깐 구경']) expect(krw({ 출발: '김포공항', 도착: '수원', 메모 }), 메모).toBeNull();
     expect(krw({ 출발: '김해공항', 도착: '수원' })).toBeNull();
   });
 
@@ -285,14 +295,14 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals();
 const noLeak = () => { for (const v of [FILL.손님, '90 000 0000', '땅콩', '명동']) expect(logs.join('\n')).not.toContain(v); };
 /** 대기 문서가 없거나, 손님 정보 없이 "끝남" 표시만 남았나 */
 const expectCleared = () => { for (const [, d] of docs('quick_book_pending')) expect(Object.keys(d).sort()).toEqual(['closed', 'createdAt']); };
-const openForm = async () => { await say(fill()); expect(docs('quick_book_pending')).toHaveLength(1); return buttons(); };
+const openForm = async (over: Record<string, string> = {}) => { await say(fill(over)); expect(docs('quick_book_pending')).toHaveLength(1); return buttons(); };
 
 describe('빠른예약 — 봇 길', () => {
   it('"빠른예약" → 안내 글과 따로 온 빈 양식. 그 양식을 채워 보내면 확인 글이 나오고 AI·네트워크 0', async () => {
     await say('빠른예약');
     expect(m.sendBotMessage).toHaveBeenCalledTimes(2);
     expect(m.sendBotMessage.mock.calls[1][2]).toBe(`<pre>${QUICK_BOOK_TEMPLATE}</pre>`);
-    await openForm();
+    await openForm({ 메모: '' });
     const text = bot('sendMessage')[0].text;
     expect(text).toContain(`👤 ${FILL.손님}  ${FILL.연락처}`);
     expect(text).toContain('테스트 호텔 &lt;3층&gt;');
@@ -300,6 +310,17 @@ describe('빠른예약 — 봇 길', () => {
     expect(m.ai).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
     noLeak();
+  });
+
+  it('메모가 있는 공항 이동은 값 대신 "가격 확인 필요"로 나가고, 확정해도 금액을 지어내지 않는다', async () => {
+    const [confirm] = await openForm({ 메모: '강릉역앞 1명, 명동 1명' });
+    expect(bot('sendMessage')[0].text).toContain('가격 확인 필요');
+    expect(bot('sendMessage')[0].text).not.toContain('₩');
+    await tap(confirm);
+    const [, booking] = docs('bookings')[0];
+    expect(booking.memo).toBe('강릉역앞 1명, 명동 1명');
+    expect(booking.estimateKRW || 0).toBe(0);
+    expect(Number(booking.amountUSD || 0)).toBe(0);
   });
 
   it('임시 문서에 친 글 원문·번역 이름이 없다', async () => {
@@ -371,14 +392,14 @@ describe('빠른예약 — 봇 길', () => {
   });
 
   it('확정 → 예약 1건(친 이름 그대로, 영문 이름 칸 없음) + 임시 문서 지움', async () => {
-    const [confirm] = await openForm();
+    const [confirm] = await openForm({ 메모: '' });
     await tap(confirm);
     const all = docs('bookings');
     expect(all).toHaveLength(1);
     expect(all[0][0]).toMatch(/^bookings\/ADMIN-QUICK-\d+$/);
     expect(all[0][1]).toMatchObject({
       status: 'confirmed', productType: 'airport_transfer', vehicleType: 'staria_9', tourDate: '2027-01-03', pickupTime: '14:00',
-      customerName: FILL.손님, customerPhone: FILL.연락처, paxCount: 3, luggageTotal: 3, estimateKRW: 171_000, amountUSD: 127, memo: FILL.메모,
+      customerName: FILL.손님, customerPhone: FILL.연락처, paxCount: 3, luggageTotal: 3, estimateKRW: 171_000, amountUSD: 127,
     });
     expect(all[0][1]).not.toHaveProperty('customerNameEn');
     expectCleared();

@@ -296,12 +296,16 @@ function onlyZone(place, zones) {
   const rest = words.filter((w) => !names([w], zone.words));
   const far = (p) => !p.regions.some((r) => zone.regions.includes(r));
   if (Object.values(zones).some((z) => z !== zone && hints(rest, z.words))) return null;
-  // alone = 이름 하나에만 값을 정한 곳. 같은 도라도 다른 아는 곳(에버랜드·용인·가평 …)이 같이 적히면 한 곳이 아니다.
-  if (KNOWN_PLACES.some((p) => (zone.alone || far(p)) && hints(rest, p.words))) return null;
+  // alone = 이름 하나에만 값을 정한 곳. 도 이름 말고 다른 말이 하나라도 더 있으면(다른 곳·모르는 곳) 값을 내지 않고 운영자가 정한다.
+  if (zone.alone && !rest.every((w) => /^경기도?$/.test(w))) return null;
+  if (KNOWN_PLACES.some((p) => far(p) && hints(rest, p.words))) return null;
   return regionsOf(words).every((r) => zone.regions.includes(r)) ? hits[0] : null;
 }
 
 function airportProduct(spec, data) {
+  // 공항 값은 두 곳만 오갈 때의 값이다. 메모에 글이 있으면 무슨 말이든 값을 내지 않고 운영자가 정한다("가격 확인 필요").
+  // 들르는 말을 글에서 골라내려던 방식은 새 말이 나올 때마다 틀린 값을 냈다. 편명·짐·카시트는 양식에 칸이 따로 있다.
+  if (!/^(없음|-)?$/.test(String(data.notes || '').trim())) return null;
   const ends = [data.from, data.to].map((place) => ({ place, codes: airportsIn(place) }));
   const airport = ends.filter((e) => e.codes.length === 1);
   const other = ends.filter((e) => !/공항|airport/i.test(e.place) && !e.codes.length);
