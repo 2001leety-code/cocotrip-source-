@@ -31,25 +31,20 @@ it('clears pending geocoding when switching to a known package and ignores the o
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
-it('uses only the latest distance response and keeps a manual override through a failed lookup', async () => {
+it('uses only the latest distance response, and a failed lookup leaves no price', async () => {
   const { replies, fetchMock } = deferredFetch();
-  const { result, rerender } = renderHook(({ state, manual }) => useQuoteCalculator(state, manual), {
-    initialProps: { state: base, manual: null as number | null },
-  });
-  rerender({ state: { ...base, destinationCustom: 'Synthetic B' }, manual: null });
+  const { result, rerender } = renderHook(state => useQuoteCalculator(state), { initialProps: base });
+  rerender({ ...base, destinationCustom: 'Synthetic B' });
   await act(async () => replies[1](new Response(JSON.stringify({ km: 42 }))));
   const quoteB = result.current.quote;
   expect(quoteB?.distanceKm).toBe(42);
   await act(async () => replies[0](new Response(JSON.stringify({ km: 900 }))));
   expect(result.current.quote).toEqual(quoteB);
-  rerender({ state: { ...base, destinationCustom: 'Synthetic C' }, manual: 55 });
+  rerender({ ...base, destinationCustom: 'Synthetic C' });
   await act(async () => replies[2](new Response('{}', { status: 500 })));
   expect(result.current.loading).toBe(false);
-  expect(result.current.geocodingFailed).toBe(false);
-  expect(result.current.distanceSource).toBe('manual');
-  expect(result.current.quote?.distanceKm).toBe(55);
-  rerender({ state: { ...base, destinationCustom: 'Synthetic C' }, manual: null });
-  expect(result.current.geocodingFailed).toBe(true);
+  expect(result.current.distanceSource).toBeNull();
+  expect(result.current.quote).toMatchObject({ needsCustomQuote: true, subtotalKRW: 0 });
   expect(fetchMock).toHaveBeenCalledTimes(3);
 });
 

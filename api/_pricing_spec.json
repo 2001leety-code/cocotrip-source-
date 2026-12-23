@@ -348,8 +348,8 @@
     "seoul-central": {
       "name_ko": "서울 도심 (명동·홍대·종로·용산)",
       "name_en": "Seoul City Center (Myeongdong, Hongdae, Jongno)",
-      "priceKRW": 124800,
-      "priceUSD": 92,
+      "priceKRW": 131000,
+      "priceUSD": 97,
       "durationMin": 60
     },
     "seoul-gangnam": {
@@ -383,15 +383,22 @@
     "pyeongchang-yongpyong": {
       "name_ko": "평창·용평·알펜시아",
       "name_en": "Pyeongchang / Yongpyong / Alpensia",
-      "priceKRW": 332800,
-      "priceUSD": 247,
+      "priceKRW": 340000,
+      "priceUSD": 252,
       "durationMin": 160
     },
-    "gangneung-sokcho": {
-      "name_ko": "강릉·속초",
-      "name_en": "Gangneung / Sokcho",
-      "priceKRW": 364000,
-      "priceUSD": 270,
+    "sokcho": {
+      "name_ko": "속초",
+      "name_en": "Sokcho",
+      "priceKRW": 380000,
+      "priceUSD": 281,
+      "durationMin": 180
+    },
+    "gangneung": {
+      "name_ko": "강릉",
+      "name_en": "Gangneung",
+      "priceKRW": 410000,
+      "priceUSD": 304,
       "durationMin": 180
     },
     "busan": {
@@ -411,15 +418,15 @@
     "gimpo-seoul-central": {
       "name_ko": "서울 도심 (GMP 픽업)",
       "name_en": "Seoul City Center (GMP pickup)",
-      "priceKRW": 90000,
-      "priceUSD": 67,
+      "priceKRW": 107000,
+      "priceUSD": 79,
       "durationMin": 45
     },
     "gimpo-seoul-gangnam": {
       "name_ko": "서울 강남 (GMP 픽업)",
       "name_en": "Seoul Gangnam (GMP pickup)",
-      "priceKRW": 100000,
-      "priceUSD": 74,
+      "priceKRW": 117000,
+      "priceUSD": 87,
       "durationMin": 50
     },
     "jeju-metro": {
@@ -437,8 +444,8 @@
     "suwon": "suwon-yongin",
     "yongin": "suwon-yongin",
     "chuncheon": "chuncheon",
-    "gangneung": "gangneung-sokcho",
-    "sokcho": "gangneung-sokcho",
+    "gangneung": "gangneung",
+    "sokcho": "sokcho",
     "busan": "busan",
     "jeju": "jeju-metro"
   },
@@ -614,6 +621,18 @@
         "gamcheon",
         "감천"
       ]
+    }
+  },
+  "single_tour_prices": {
+    "comment": "투어 하나에만 쓰는 차량 1대 값. daily_tour_prices 에 넣으면 차터 화면·빠른 예약·문의 견적에 새 지역으로 나오므로 따로 둔다. priceUSD = round(priceKRW / 1350). 추가 시간과 배표는 손님이 현장에서 내는 안내 금액이고 온라인 청구에 더하지 않는다.",
+    "nami-chuncheon": {
+      "name_ko": "남이섬·춘천 투어",
+      "name_en": "Nami Island & Chuncheon Tour",
+      "priceKRW": 405000,
+      "priceUSD": 300,
+      "hours": 10,
+      "onsite_overtime_per_hour": 33000,
+      "onsite_ferry_per_person": 19000
     }
   },
   "kpop_shuttle": {
@@ -883,7 +902,7 @@
     "ICN→SEL_METRO": {
       "km": 52,
       "hours": 1,
-      "priceKRW": 124800,
+      "priceKRW": 131000,
       "source": "airport_transfer"
     },
     "ICN→SEL_GANGNAM": {
@@ -913,18 +932,20 @@
     "ICN→PYEONGCHANG": {
       "km": 230,
       "hours": 2.7,
-      "priceKRW": 332800,
+      "priceKRW": 340000,
       "source": "airport_transfer"
     },
     "ICN→GANGNEUNG": {
       "km": 280,
       "hours": 3.2,
-      "priceKRW": 364000,
+      "priceKRW": 410000,
       "source": "airport_transfer"
     },
     "ICN→SOKCHO": {
       "km": 260,
-      "hours": 3
+      "hours": 3,
+      "priceKRW": 380000,
+      "source": "airport_transfer"
     },
     "ICN→BUSAN": {
       "km": 450,
@@ -958,15 +979,21 @@
     },
     "GMP→SEL_METRO": {
       "km": 25,
-      "hours": 0.7
+      "hours": 0.7,
+      "priceKRW": 107000,
+      "source": "airport_transfer"
     },
     "GMP→SEL_GANGNAM": {
       "km": 30,
-      "hours": 0.8
+      "hours": 0.8,
+      "priceKRW": 117000,
+      "source": "airport_transfer"
     },
     "GMP→SUWON": {
       "km": 45,
-      "hours": 1.1
+      "hours": 1.1,
+      "priceKRW": 117000,
+      "source": "airport_transfer"
     },
     "GMP→GAPYEONG": {
       "km": 85,
@@ -1040,7 +1067,9 @@
     },
     "CJU→JEJU_METRO": {
       "km": 15,
-      "hours": 0.4
+      "hours": 0.4,
+      "priceKRW": 72800,
+      "source": "airport_transfer"
     },
     "CJU→SEOGWIPO": {
       "km": 40,
@@ -1236,9 +1265,9 @@
     "에버랜드_종일권": 69000,
     "한국민속촌": 22000,
     "수원화성_행궁": 1500,
-    "남이섬": 17000,
+    "남이섬": 19000,
     "가평레일바이크_4인세트": 40000,
-    "쁘띠프랑스": 15000,
+    "쁘띠프랑스": 12000,
     "가평_아침고요수목원": 11000,
     "가평_에델바이스스위스마을": 7000,
     "가평_자라섬": 0,

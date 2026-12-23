@@ -143,14 +143,14 @@ describe('AI-only verified-final source and checkout boundary', () => {
     expect(screen.queryByText('Please wait')).toBeNull();
   });
   it.each([
-    ['a member changes (planner)', 'ai-planner-full', { uid: 'first', email: 'first@example.invalid' }, false],
-    ['a guest signs in (planner)', 'ai-planner-full', null, false],
-    ['a guest signs in (charter, order never made)', 'charter_dmz', null, false],
-    ['a guest signs in (charter, PayPal window closed first)', 'charter_dmz', null, true],
-    ['a member signs out (charter, PayPal window closed first)', 'charter_dmz', { uid: 'first', email: 'first@example.invalid' }, true],
+    // 2026-12-24: 날짜 예약(차터 등)은 QR 을 내지 않는다(qrOffered) → 플래너로 같은 경우를 본다.
+    ['a member changes', 'ai-planner-full', { uid: 'first', email: 'first@example.invalid' }, false],
+    ['a guest signs in (order never made)', 'ai-planner-full', null, false],
+    ['a guest signs in (PayPal window closed first)', 'ai-planner-full', null, true],
+    ['a member signs out (PayPal window closed first)', 'ai-planner-full', { uid: 'first', email: 'first@example.invalid' }, true],
   ])('closes an open QR transfer and warns against paying twice when %s', async (_name, productType, before, cancelled) => {
     mocks.user = before;
-    route({ '/api/createPaypalOrder': () => (cancelled ? createOk : { ok: false, error: 'synthetic' }) });
+    route({ '/api/createPaypalOrder': () => (cancelled ? { ...createOk, data: { ...createOk.data, orderID: `QR-SWITCH-${before?.uid || 'guest'}` } } : { ok: false, error: 'synthetic' }) }); // 주문 번호는 경우마다 다르게(앞 경우의 기록과 섞이지 않게)
     const planner = productType === 'ai-planner-full';
     const view = () => <PayPalBookingButton productType={productType} passengers={1} priceKRW={1} lang="en" userEmail={mocks.user?.email || ''} {...(planner ? { canStartAiCheckout: () => true, onVerifiedPayPalFinal: () => true } : {})} p={{paypalBookBtn:'Book now',paypalCancel:'Cancelled'}}/>;
     vi.spyOn(console, 'error').mockImplementation(() => {});

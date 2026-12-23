@@ -102,7 +102,7 @@ describe('plan page booking card sells Staria packages', () => {
   });
   it('8 guests are sent to the charter page with their number, and cannot pay the Staria price', () => {
     card(8);
-    fireEvent.click(screen.getByText('Seoul'));
+    expect(screen.queryByText('Seoul')).toBeNull();
     expect(screen.queryByText('Proceed to Payment')).toBeNull();
     expect(screen.getByText('See the Sprinter price').getAttribute('href')).toBe('/charter?pax=8');
   });
@@ -146,7 +146,7 @@ describe('one Sprinter number and the 4-hour minimum (owner 2026-12-23, second a
   it('tour labels say the same 15 guests as the cap the server checks', () => {
     for (const l of LANGS) {
       const locale = JSON.parse(readFileSync(`src/i18n/locales/${l}.json`, 'utf8'));
-      const label = JSON.stringify(locale).match(/"sprinter":"([^"]*\d+[^"]*)"/)?.[1] ?? '';
+      const label = JSON.stringify(locale).match(/"sprinter":"([^"]*\d+[^"]*)"/)?.[1] || '';
       expect(label, l).toContain(String(GUEST_CAP.sprinter));
     }
     for (const file of ['src/components/tours/TourCard.tsx', 'src/pages/TourDetailPage.tsx']) expect(readFileSync(file, 'utf8')).toContain('GUEST_CAP.sprinter');

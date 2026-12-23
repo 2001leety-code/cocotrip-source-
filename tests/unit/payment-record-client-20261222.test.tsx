@@ -470,11 +470,12 @@ describe('Astra 3rd review #4: earlier payments could not be checked (503)', () 
     expect(screen.getByText(rc.contact).closest('a')).toHaveAttribute('href', 'https://wa.me/821087140611');
     expect(screen.getByText('Retry')).toBeInTheDocument();
   });
-  it('any other order error keeps the QR option as before', async () => {
+  it('any other order error offers the WhatsApp contact (no QR transfer for dated bookings, 2026-12-24)', async () => {
     mocks.authFetch.mockImplementation(async () => ({ ok: false, status: 500, json: async () => ({ ok: false, code: 'INTERNAL_ERROR', error: 'Order creation failed' }) }));
     render(<Button />);
     fireEvent.click(screen.getByText('Book now'));
-    expect(await screen.findByText(/Pay via QR/)).toBeInTheDocument();
+    expect(await screen.findByText('Payment not opening? Contact us on WhatsApp')).toBeInTheDocument();
+    expect(screen.queryByText(/Pay via QR/)).toBeNull();
   });
 });
 
