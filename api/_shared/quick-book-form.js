@@ -244,9 +244,18 @@ const AIRPORTS = {
   PUS: /김해\s*(국제)?\s*공항|\bPUS\b/i,
   CJU: /제주\s*(국제)?\s*공항|\bCJU\b/i,
 };
-// 공항 칸에 공항·터미널 말고 다른 말("경유 수원")이 있으면 웹의 공항 ↔ 한 곳 값이 아니다.
-const AIRPORT_EXTRA = /^(제?[12](여객)?(터미널|청사)?|t[12]|여객터미널|터미널|국내선|국제선|청사|입국장|출국장|도착|출발|도착층|출발층|\d{1,2}층|\d{1,3}번|게이트|출구|\d{1,3}번(게이트|출구))$/;
-const airportOnly = (place, code) => wordsOf(place.replace(AIRPORTS[code], ' ')).every((w) => AIRPORT_EXTRA.test(w));
+// 공항 칸은 "공항 + 터미널 하나 + 층 하나 + 출구 하나" 모양 그대로일 때만 한 곳이다. 이 모양이 아니면(터미널 둘, 공항 이름 두 번, 쉼표·빗금, 다른 말)
+// 무슨 말인지 풀어 보려 하지 않고 값을 내지 않는다 — 말을 하나씩 걸러 내는 방식은 새 표현이 나올 때마다 틀린 값을 냈다.
+const AIRPORT_PART = '(?:(?:제\\s*)?([12])\\s*(?:여객)?\\s*터미널|t\\s*([12])|터미널\\s*([12])|(국내선|국제선)(?:\\s*(?:청사|터미널))?)?\\s*'
+  + '(입국장|출국장|도착층|출발층|도착|출발)?\\s*(?:(\\d{1,2})\\s*층)?\\s*(?:(\\d{1,3})\\s*번\\s*(?:출구|게이트))?';
+/** 공항 칸·터미널 칸 → 자리 표시(터미널, 층 …). 한 곳 모양이 아니면 null. */
+function airportSpot(text, code, needName = true) {
+  const name = `(?:${AIRPORTS[code].source.replace(/\\b/g, '').replace('(국제)', '(?:국제)')})`;
+  const plain = text.normalize('NFC').replace(/[()]/g, ' ').trim();
+  const m = new RegExp(`^${name}${needName ? '' : '?'}\\s*${AIRPORT_PART}$`, 'i').exec(plain);
+  return m && [m[1] || m[2] || m[3] || m[4], m[5], m[6], m[7]].map((v) => v || '');
+}
+const airportOnly = (place, code) => airportSpot(place, code) !== null;
 const AIRPORT_REGION = { ICN: '서울', GMP: '서울', PUS: '부산', CJU: '제주' };
 
 // 당일 투어 = 가격표의 spots·keywords 로 찾는다. 출발지 제한은 웹 표(DAY_TOUR_ORIGINS, 운영자 2026-12-09)와 같다.
@@ -302,6 +311,32 @@ function onlyZone(place, zones) {
   return regionsOf(words).every((r) => zone.regions.includes(r)) ? hits[0] : null;
 }
 
+// 시내 칸도 정해 둔 모양 그대로일 때만 한 곳이다: 시·도, 구, 구역 이름, 숙소나 병원 하나, 별관, 출구 하나, 앞. 순서가 다르거나 모르는 말("명동 여의도")이 있으면 운영자가 정한다.
+const PLACE_PARTS = [
+  ['P', new RegExp(`${REGION.source}(특별시|광역시|특별자치도|시|도)?$`)],
+  ['V', /^[가-힣a-z\d]*(호텔|hotel|스테이|게스트하우스|리조트|병원|의원|[외내]과|피부과|치과)$/],
+  ['B', /^(본점|본관|신관|별관)$/],
+  ['X', /^\d{1,2}번$/], ['E', /^출구$/], ['Y', /^\d{1,2}번출구$/],
+  ['F', /^(앞|정문|로비)$/],
+  ['G', /^[가-힣]{1,3}구$/], // '출구' 다음에 본다
+];
+const INSIDE = { 용인: ['에버랜드', '민속촌', '한국민속촌'], 평창: ['용평', '알펜시아'] }; // 도시와 그 안의 한 곳
+function onePlaceIn(place, zone) {
+  const words = wordsOf(place);
+  const isName = (w) => names([w], zone.words);
+  const named = words.filter(isName);
+  if (named.length === 2 && !(INSIDE[named[0]] || []).includes(named[1])) return false;
+  const shape = words.map((w) => (isName(w) ? 'N' : (PLACE_PARTS.find(([, re]) => re.test(w)) || ['?'])[0])).join('');
+  return /^P{0,2}G?N{1,2}V?B?(XE|Y)?F?$/.test(shape);
+}
+
+/** 숙소 주소에 다른 지역·다른 구역 이름이 없는가. 모르는 호텔 이름은 그대로 둔다. */
+function hotelFits(address, { regions, words: own }) {
+  const words = wordsOf(address);
+  const rest = words.filter((w) => !hints([w], own));
+  return regionsOf(words).every((r) => regions.includes(r)) && !hints(rest, KNOWN_PLACES.flatMap((p) => p.words));
+}
+
 function airportProduct(spec, data) {
   // 공항 값은 두 곳만 오갈 때의 값이다. 메모에 글이 있으면 무슨 말이든 값을 내지 않고 운영자가 정한다("가격 확인 필요").
   // 들르는 말을 글에서 골라내려던 방식은 새 말이 나올 때마다 틀린 값을 냈다. 편명·짐·카시트는 양식에 칸이 따로 있다.
@@ -312,11 +347,19 @@ function airportProduct(spec, data) {
   if (airport.length !== 1 || other.length !== 1) return null;
   if (!oneSpot(other[0].place)) return null;
   const [code] = airport[0].codes;
-  if (!airportOnly(airport[0].place, code)) return null;
+  // 터미널 칸이 공항 칸과 어긋나면(출발 T1 + 터미널 T2) 두 곳이다. 편명도 하나일 때만 — 둘이면 따로 태울 수 있다.
+  const spot = airportSpot(airport[0].place, code);
+  const desk = airportSpot(String(data.terminal || '').replace(/^\s*([12])\s*$/, 'T$1'), code, false);
+  if (!spot || !desk || spot.some((v, i) => v && desk[i] && v !== desk[i])) return null;
+  if (!/^([a-z\d]{2,3}[\s-]?\d{1,4}\s*편?)?$/i.test(String(data.flightNumber || '').trim())) return null;
   // 김포 표에는 없는 동네(송파·수원 …)가 같이 적혔으면 한 곳이 아니다 → 가장 넓은 인천 표로도 센다.
   if (Object.values(AIRPORT_ZONES.ICN).filter((z) => names(wordsOf(other[0].place), z.words)).length > 1) return null;
-  const zone = onlyZone(other[0].place, { ...AIRPORT_ZONES[code], ...SAME_FARE_ZONES[code] });
-  const same = zone && SAME_FARE_ZONES[code] && SAME_FARE_ZONES[code][zone];
+  const zones = { ...AIRPORT_ZONES[code], ...SAME_FARE_ZONES[code] };
+  const zone = onlyZone(other[0].place, zones);
+  if (!zone || !onePlaceIn(other[0].place, zones[zone])) return null;
+  // 숙소 칸에 그 구역 밖의 곳이 적혀 있으면 어디까지 가는지 알 수 없다.
+  if (data.hotelAddress && !hotelFits(data.hotelAddress, zones[zone])) return null;
+  const same = SAME_FARE_ZONES[code] && SAME_FARE_ZONES[code][zone];
   const key = same ? same.fare : zone;
   const price = key && spec.airport_transfer_prices[key];
   return price ? { productType: `airport_${key.replace(/-/g, '_')}`, label: same ? same.label : price.name_ko } : null;
