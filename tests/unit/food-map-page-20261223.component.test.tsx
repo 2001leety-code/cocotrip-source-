@@ -158,17 +158,18 @@ describe('a page that stays open', () => {
     expect(screen.getByTestId('food-map-more')).toBeTruthy();
   });
 
-  it('a recheck that never answers does not outlive the pass', async () => {
+  it('a recheck that never answers takes the list away after a short wait', async () => {
     vi.useRealTimers(); vi.useFakeTimers(); vi.setSystemTime(NOW);
     state.user = { uid: 'u1' };
-    state.authFetch.mockResolvedValueOnce(buyer(new Date(NOW + 60_000).toISOString()));
+    state.authFetch.mockResolvedValueOnce(buyer(new Date(NOW + 30 * 86_400_000).toISOString()));
     page();
     await settle();
     expect(screen.getAllByTestId(FOOD_ROWS)).toHaveLength(3);
     state.authFetch.mockImplementation(() => new Promise(() => {}));
     await comeBack();
-    await settle(61_000);
+    await settle(16_000);
     expect(screen.queryByTestId(FOOD_ROWS)).toBeNull();
+    expect(screen.getByRole('button', { name: foodMapCopy.en.retry })).toBeTruthy();
   });
 
   it('a device clock that runs ahead does not lock a live pass', async () => {
@@ -185,7 +186,7 @@ describe('a page that stays open', () => {
     await waitFor(() => expect(state.authFetch).toHaveBeenCalledTimes(2));
   });
 
-  it('a refund closes it when the guest comes back; a failed recheck does not', async () => {
+  it('a refund closes it when the guest comes back; a failed recheck is an error with a retry', async () => {
     state.user = { uid: 'u1' };
     state.authFetch.mockResolvedValue(buyer('2027-02-21T03:00:00.000Z'));
     page();
@@ -193,9 +194,8 @@ describe('a page that stays open', () => {
     await screen.findAllByTestId(FOOD_ROWS);
     state.authFetch.mockRejectedValueOnce(new Error('offline'));
     await comeBack();
-    await waitFor(() => expect(state.authFetch).toHaveBeenCalledTimes(2));
-    expect(screen.getAllByTestId(FOOD_ROWS)).toHaveLength(3);
-    expect(screen.queryByTestId('food-map-more')).toBeNull();
+    expect(await screen.findByRole('button', { name: foodMapCopy.en.retry })).toBeTruthy();
+    expect(screen.queryByTestId(FOOD_ROWS)).toBeNull();
     state.authFetch.mockResolvedValue(answer(200, free({ onSale: true })));
     await comeBack();
     expect(await screen.findByTestId('food-map-more')).toBeTruthy();
@@ -206,9 +206,10 @@ describe('a page that stays open', () => {
     state.authFetch.mockResolvedValue(answer(200, free({ onSale: true })));
     note('checkout');
     await screen.findByTestId('food-map-note-checkout');
-    state.authFetch.mockRejectedValueOnce(new Error('offline'));
+    // Hidden as soon as it asks again, not only when the answer says no.
+    state.authFetch.mockImplementationOnce(() => new Promise(() => {}));
     await comeBack();
-    await waitFor(() => expect(screen.queryByTestId('food-map-note-checkout')).toBeNull());
+    expect(screen.queryByTestId('food-map-note-checkout')).toBeNull();
     await comeBack();
     await screen.findByTestId('food-map-note-checkout');
     state.authFetch.mockResolvedValue(answer(200, free()));

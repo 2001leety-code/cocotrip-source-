@@ -99,6 +99,17 @@ describe('AI 플래너를 산 손님', () => {
     expect(raw).not.toContain('SECRET');
   });
 
+  it('읽는 사이에 60일이 끝나면 유료 목록을 보내지 않는다', async () => {
+    const db = createFakeFirestore({ ...paid(4), ...purchase(NOW - 60 * DAY + 1000) });
+    const collection = db.collection.bind(db);
+    env.db = { collection: (name: string) => (name === 'food_map_places'
+      ? { get: async () => { const snap = await collection(name).get(); vi.setSystemTime(NOW + 3000); return snap; } }
+      : collection(name)) };
+    const { raw, json } = await call({ auth: true });
+    expect(json.passUntil).toBeNull();
+    expect(raw).not.toContain('SECRET');
+  });
+
   it('두 번 샀으면 늦게 끝나는 쪽을 쓴다', async () => {
     const db = createFakeFirestore({
       ...purchase(NOW - 50 * DAY),

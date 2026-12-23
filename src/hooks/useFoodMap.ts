@@ -6,16 +6,15 @@ type Settled = { uid: string | null; answer: FoodMapAnswer; confirmed: boolean }
 
 /** A page left open in front of the guest asks again this often, so a refund or a place taken down does not stay on screen. */
 const RECHECK_MS = 5 * 60_000;
-const RECHECK_AFTER_FAILURE_MS = 60_000;
+const ANSWER_WITHIN_MS = 15_000;
 
 /**
  * GET /api/food-map for the page and for the lines on other pages. The server alone decides what a guest may see,
  * so the answer is asked for again when the pass ends, when the guest comes back to the tab, on `refresh`, and
  * every few minutes. An answer that belongs to another account is dropped, not just hidden.
  *
- * `confirmed` is false when the last recheck failed. The list then stays: a guest who paid must not lose it in a
- * subway tunnel, and it holds nothing they have not already been sent. It never outlives the pass. A line that
- * sells the map must not be drawn from an unconfirmed answer.
+ * One rule: what cannot be confirmed is not shown. A recheck that fails or takes too long becomes the error with a retry, and
+ * `confirmed` is false while a recheck is on its way, so a line that sells the map waits for the answer.
  */
 export function useFoodMap(uid: string | null, ready = true) {
   const [state, setState] = useState<Settled | null>(null);
@@ -35,11 +34,21 @@ export function useFoodMap(uid: string | null, ready = true) {
       const askedAt = Date.now();
       // The pass on screen has ended: take the list away first, then ask.
       if (endsAt && askedAt >= endsAt) { endsAt = 0; setState(null); }
+      else setState((now) => now && { ...now, confirmed: false });
+      const until = (ms: number) => (endsAt ? Math.min(ms, Math.max(endsAt - Date.now(), 0) + 500) : ms);
       const wait = (ms: number) => {
         clearTimeout(timer);
-        timer = setTimeout(() => { if (document.visibilityState === 'visible') load(); }, endsAt ? Math.min(ms, Math.max(endsAt - Date.now(), 0) + 500) : ms);
+        timer = setTimeout(() => { if (document.visibilityState === 'visible') load(); }, until(ms));
       };
-      wait(RECHECK_MS); // also while asking: an answer that never comes must not outlive the pass
+      const fail = () => {
+        if (stopped || mine !== latest) return;
+        latest += 1; // an answer that still comes is too late
+        endsAt = 0;
+        setState({ uid, answer: 'error', confirmed: false });
+        wait(RECHECK_MS);
+      };
+      clearTimeout(timer);
+      timer = setTimeout(fail, until(ANSWER_WITHIN_MS));
       loadFoodMap().then(
         (answer) => {
           if (stopped || mine !== latest) return;
@@ -51,13 +60,7 @@ export function useFoodMap(uid: string | null, ready = true) {
           setState({ uid, answer, confirmed: true });
           wait(RECHECK_MS);
         },
-        () => {
-          if (stopped || mine !== latest) return;
-          const over = endsAt > 0 && Date.now() >= endsAt;
-          if (over) endsAt = 0;
-          setState((now) => ({ uid, answer: !over && now && now.answer !== 'not-open' ? now.answer : 'error', confirmed: false }));
-          wait(RECHECK_AFTER_FAILURE_MS);
-        },
+        fail,
       );
     };
     const onVisible = () => { if (document.visibilityState === 'visible') load(); };

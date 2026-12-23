@@ -29,15 +29,17 @@ export default async function handler(req, res) {
   if (!db) return send(503, { ok: false, code: 'UNAVAILABLE' });
 
   try {
-    const nowMs = Date.now();
     const authHeader = req.headers?.authorization;
     const uid = await verifyUidFromAuthHeader(authHeader);
     // 로그인한 채 왔는데 확인이 안 되면 잠긴 화면 대신 401 — 화면이 토큰을 새로 받아 한 번 더 부른다.
     if (authHeader && !uid) return send(401, { ok: false, code: 'AUTH_RETRY' });
-    const [snap, passUntil] = await Promise.all([
+    const [snap, until] = await Promise.all([
       db.collection(FOOD_MAP_COLLECTION).get(),
-      foodMapPassUntil(db, uid, nowMs),
+      foodMapPassUntil(db, uid, Date.now()),
     ]);
+    // 읽는 사이에 끝난 이용권으로 유료 목록을 보내지 않게, 답하기 직전 시각으로 판정한다.
+    const nowMs = Date.now();
+    const passUntil = until > nowMs ? until : 0;
     const docs = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
     const places = visiblePlaces({ samples: FOOD_MAP_SAMPLES, docs, nowMs, keepStale: preview });
     return send(200, { ok: true, ...buildFoodMapView({ places, passUntil, nowMs }) });
