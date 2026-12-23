@@ -18,7 +18,7 @@ export const CHECKED_ON = '2026-12-23';
 
 export const STOP_NOTES = Object.freeze({
   gyeongbokgung: {
-    name: '경복궁', aliases: ['경복궁', 'gyeongbokgung', 'gyeongbok palace', '景福宮', '景福宫', 'gyeongbokgung palace', '경복궁 한복'], van: 'ok',
+    name: '경복궁', aliases: ['경복궁', 'gyeongbokgung', 'gyeongbok palace', '景福宮', '景福宫', 'gyeongbokgung palace'], van: 'ok',
     parking: '경복궁 주차장 06~23시. 지상 버스 50대, 지하 승용 240대',
     dropoff: '경복궁 주차장 안에서 내리기. 국립현대미술관 앞은 5분만',
     closed: '화요일. 공휴일과 겹치면 열고, 다음 평일에 쉼',
@@ -27,7 +27,7 @@ export const STOP_NOTES = Object.freeze({
     src: ['https://royal.khs.go.kr/ROYAL/contents/R707000000.do', 'https://royal.khs.go.kr/ROYAL/contents/R702000000.do?schGroupCode=gbg', 'https://news.seoul.go.kr/traffic/archives/1881?listPage=2'],
   },
   bukchon: {
-    name: '북촌한옥마을', aliases: ['북촌', 'bukchon', '北村', '북촌 한옥마을', 'bukchon hanok village'], van: 'tight', vanWhy: '등록 정원 16인 이상 전세버스는 못 들어감. 경복궁 주차장에 세우고 걷기',
+    name: '북촌한옥마을', aliases: ['북촌 한옥마을', 'bukchon hanok village'], van: 'tight', vanWhy: '등록 정원 16인 이상 전세버스는 못 들어감. 경복궁 주차장에 세우고 걷기',
     parking: '동네 안에 세우지 않기',
     dropoff: '국립현대미술관 앞이나 창덕궁 맞은편. 5분만',
     closed: '북촌로11길 일대 관광은 10~17시만',
@@ -36,7 +36,7 @@ export const STOP_NOTES = Object.freeze({
     src: ['https://www.tourbus.or.kr/media/files/2026/04/08/%EB%B6%99%EC%9E%843_%EB%B6%81%EC%B4%8C_%EC%A0%84%EC%84%B8%EB%B2%84%EC%8A%A4_%ED%86%B5%ED%96%89%EC%A0%9C%ED%95%9C_%EA%B3%BC%ED%83%9C%EB%A3%8C_%EB%B6%80%EA%B3%BC_%EA%B0%80%EC%9D%B4%EB%93%9C%EB%9D%BC%EC%9D%B8.pdf', 'https://news.seoul.go.kr/culture/archives/526017', 'https://news.seoul.go.kr/traffic/archives/1881?listPage=2', 'https://mmca.go.kr/eng/seoul/facilityInfo/parkingLot.do', 'https://royal.khs.go.kr/ROYAL/contents/R707000000.do'],
   },
   insadong: {
-    name: '인사동·익선동', aliases: ['쌈지길'], area: ['인사동', '익선동', 'insadong', 'insa-dong', 'ikseondong', '仁寺洞', '益善洞'], van: 'tight', vanWhy: '종묘 주차장 높이가 2.0m. 스프린터는 못 들어가고 스타리아도 빠듯',
+    name: '인사동·익선동', aliases: [], area: ['인사동', '익선동', 'insadong', 'insa-dong', 'ikseondong', '仁寺洞', '益善洞'], van: 'tight', vanWhy: '종묘 주차장 높이가 2.0m. 스프린터는 못 들어가고 스타리아도 빠듯',
     parking: '탑골공원 관광버스 자리 2면',
     dropoff: '탑골공원 서문 부근 승하차장 1대 자리. 5분만',
     closed: '가게마다 다름',
@@ -45,7 +45,7 @@ export const STOP_NOTES = Object.freeze({
     src: ['https://news.seoul.go.kr/traffic/archives/1881?listPage=2', 'https://www.tourbus.or.kr/media/files/2026/04/08/%EB%B6%99%EC%9E%843_%EB%B6%81%EC%B4%8C_%EC%A0%84%EC%84%B8%EB%B2%84%EC%8A%A4_%ED%86%B5%ED%96%89%EC%A0%9C%ED%95%9C_%EA%B3%BC%ED%83%9C%EB%A3%8C_%EB%B6%80%EA%B3%BC_%EA%B0%80%EC%9D%B4%EB%93%9C%EB%9D%BC%EC%9D%B8.pdf', 'https://www.sisul.or.kr/open_content/parking/bbs/bbsMsgDetail.do?msg_seq=12', 'https://news.seoul.go.kr/traffic/archives/317', 'https://access.visitkorea.or.kr/ms/detail.do?cotId=513591a5-1fd2-4dab-bf7c-b7bc10bf3e56'],
   },
   myeongdong: {
-    name: '명동', aliases: ['명동 거리', '명동 쇼핑', 'myeongdong street', 'myeongdong shopping', '明洞ショッピング', '明洞购物'], area: ['명동', 'myeongdong', 'myeong-dong', '明洞'], van: 'tight', vanWhy: '명동 거리는 10~23시 차 없는 거리. 큰 차 자리는 버스 전용 남산예장뿐',
+    name: '명동', aliases: ['명동 거리', 'myeongdong street'], area: ['명동', 'myeongdong', 'myeong-dong', '明洞'], van: 'tight', vanWhy: '명동 거리는 10~23시 차 없는 거리. 큰 차 자리는 버스 전용 남산예장뿐',
     parking: '남산예장 버스 주차장 06~24시, 높이 3.6m, 2시간 6,000원',
     dropoff: '신세계면세점 명동점 앞 승하차장 3대 자리. 5분만',
     closed: '가게마다 다름',
@@ -70,7 +70,7 @@ export const STOP_NOTES = Object.freeze({
     src: ['https://english.visitkorea.or.kr/svc/whereToGo/locIntrdn/rgnContentsView.do?vcontsId=106345', 'https://www.sisul.or.kr/open_content/parking/bbs/bbsMsgDetail.do?msg_seq=12', 'https://mediahub.seoul.go.kr/archives/2014835', 'https://news.seoul.go.kr/traffic/archives/1881?listPage=2'],
   },
   'banpo-hangang': {
-    name: '반포한강공원·잠수교', aliases: ['반포한강공원', '한강공원 (반포)', '반포대교', '잠수교', '세빛섬', '달빛무지개', 'banpo hangang', 'banpo han river', 'banpo bridge', 'rainbow fountain', '盤浦', '盘浦', '반포 한강공원', 'banpo hangang park', 'banpo bridge rainbow fountain', 'sebitseom'], van: 'ok',
+    name: '반포한강공원·잠수교', aliases: ['반포한강공원', '한강공원 (반포)', '잠수교', '반포 한강공원', 'banpo hangang park', 'banpo bridge rainbow fountain', '반포대교 달빛무지개분수', '盤浦漢江公園', '盘浦汉江公园'], van: 'ok',
     parking: '반포1 332면, 2 253면, 3 84면. 06~24시, 하루 최고 1만원',
     works: '잠수교는 2026-10-26부터 차 통행 금지. 반포대교로 돌아가기',
     limits: '잠수교는 걸어서는 됨. 2027년 5~8월은 걷는 것도 막음',
@@ -78,7 +78,7 @@ export const STOP_NOTES = Object.freeze({
     src: ['https://hangang.seoul.go.kr/www/contents/750.do?mid=465', 'https://mediahub.seoul.go.kr/archives/2019683'],
   },
   palgakjeong: {
-    name: '북악 팔각정', aliases: ['북악스카이웨이', '북악산로', '팔각정', 'bukak skyway', 'bugak skyway', 'palgakjeong', '北岳スカイウェイ', '北岳天路', '八角亭'], van: 'no', vanWhy: '공사로 주차장을 닫음. 차 세울 곳은 확인 못 함',
+    name: '북악 팔각정', aliases: ['북악산 팔각정', 'bugak palgakjeong', 'bukak palgakjeong', 'bugak palgakjeong pavilion'], van: 'no', vanWhy: '공사로 주차장을 닫음. 차 세울 곳은 확인 못 함',
     parking: '주차장 닫음(지하 72대)',
     closed: '야외정원과 화장실만 엶',
     works: '2026-06-08부터 공사. 끝나는 날 안내 없음',
@@ -110,7 +110,7 @@ export const STOP_NOTES = Object.freeze({
     src: ['https://access.visitkorea.or.kr/ms/detail.do?cotId=2b8be702-1d37-4cd2-89fb-1501c0c101aa', 'https://www.ganghwa.go.kr/open_content/tour/guide/entrance.jsp'],
   },
   'dongmak-beach': {
-    name: '강화 동막해변', aliases: ['동막해변', '동막해수욕장', 'dongmak beach', '東幕海', '东幕海'], van: 'ok',
+    name: '강화 동막해변', aliases: ['동막해변', '동막해수욕장', 'dongmak beach'], van: 'ok',
     parking: '동막 공영주차장. 소·중형 하루 2,000원, 대형 6,000원',
     closed: '없음. 늘 열려 있음',
     limits: '갯벌은 물때에 따라 다름. 가기 전에 물때 보기',
@@ -152,7 +152,7 @@ export const STOP_NOTES = Object.freeze({
     src: ['https://eiec.kdi.re.kr/policy/materialView.do?num=279265', 'https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=19cef179-dd5b-45e5-8e1e-689a4f40f31a'],
   },
   tongilchon: {
-    name: '파주 통일촌', aliases: ['통일촌', 'tongilchon', 'unification village', '統一村', '统一村'], van: 'no', vanWhy: '우리 차로 못 들어감. 임진각에 세우고 셔틀',
+    name: '파주 통일촌', aliases: ['통일촌', 'tongilchon', 'paju unification village'], van: 'no', vanWhy: '우리 차로 못 들어감. 임진각에 세우고 셔틀',
     parking: '임진각 주차장에 세우고 셔틀 타기. 셔틀 마지막 코스',
     dropoff: '임진각 DMZ 매표소에서 내리기',
     closed: DMZ_CLOSED,
@@ -176,7 +176,7 @@ export const STOP_NOTES = Object.freeze({
     src: ['https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=e131f523-e824-4e39-ab98-45c0ea7ef450', 'https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=46aa942d-4b00-4d2b-bf1c-b1d69062977b', 'https://access.visitkorea.or.kr/ms/detail.do?cotId=a72fa897-88cb-46f9-81f6-852e1f391176'],
   },
   mancheonha: {
-    name: '만천하스카이워크', aliases: ['만천하', 'mancheonha', '万天下', '만천하스카이워크', 'mancheonha skywalk'], van: 'unknown',
+    name: '만천하스카이워크', aliases: ['만천하스카이워크', 'mancheonha skywalk'], van: 'unknown',
     parking: '주차장 6곳. 1·2가 매표소와 가깝고, 붐비면 4·5로',
     closed: '화요일 휴장. 공휴일이면 엶',
     works: '슬라이드 멈춤(11월 말 공지)',
@@ -215,7 +215,7 @@ export const STOP_NOTES = Object.freeze({
     src: ['https://english.visitkorea.or.kr/svc/whereToGo/locIntrdn/rgnContentsView.do?vcontsId=93730', 'https://access.visitkorea.or.kr/ms/detail.do?cotId=61d77c8c-5d72-4bef-a70a-5faef43d0ff3'],
   },
   'chuncheon-dakgalbi': {
-    name: '춘천 닭갈비골목', aliases: ['춘천 닭갈비', '춘천 명동', 'chuncheon dakgalbi', '春川タッカルビ', '春川铁板鸡', '春川辣炒鸡', '춘천 명동 닭갈비골목', '춘천 명동닭갈비골목', 'chuncheon dakgalbi street'], van: 'tight', vanWhy: '가까운 낙원 공영은 30칸뿐이고 큰 곳은 지하',
+    name: '춘천 닭갈비골목', aliases: ['춘천 명동 닭갈비골목', '춘천 명동닭갈비골목', 'chuncheon dakgalbi street', 'chuncheon dakgalbi alley'], van: 'tight', vanWhy: '가까운 낙원 공영은 30칸뿐이고 큰 곳은 지하',
     parking: '낙원 공영 30칸, 지하도상가 352칸(24시간). 30분 600원',
     closed: '골목은 늘 열림. 가게 쉬는 날은 저마다 다름',
     limits: '낙원 공영은 평일 운영시간 밖에는 무료',
@@ -223,7 +223,7 @@ export const STOP_NOTES = Object.freeze({
     src: ['https://www.chuncheon.go.kr/traffic/facilities/public-parking-lot/', 'https://www.cuc.or.kr/publicPark.do', 'https://www.chuncheon.go.kr/tour/destination/all-tour/detail/?tourId=231', 'https://english.visitkorea.or.kr/svc/whereToGo/locIntrdn/rgnContentsView.do?vcontsId=108005'],
   },
   seoraksan: {
-    name: '설악산 소공원', aliases: ['설악산', 'seoraksan', 'mt seorak', 'mount seorak', '雪岳山', '설악산국립공원', 'seoraksan national park'], van: 'unknown',
+    name: '설악산 소공원', aliases: ['seoraksan sogongwon'], van: 'unknown',
     parking: '신흥사 유료 주차장을 씀. 요금 문의 033-636-4050',
     limits: '케이블카는 예약 없이 당일 표만. 바람 세면 멈춤',
     ask: ['단풍철(2026년 10/3~11/8) 주말·공휴일 소공원 차량 단계 통제 (언론)', '통제 때 B·C지구 무료 주차장과 무료 셔틀 (언론)', '요금 중소형 4,000~5,000원, 대형 6,000~7,500원 (블로그)', '칸 수, 내려주는 자리', '2027년 케이블카 점검 날짜'],
@@ -276,7 +276,7 @@ export const STOP_NOTES = Object.freeze({
     src: ['https://www.sonohotelsresorts.com/snowyland/location', 'https://www.sonohotelsresorts.com/footer/customerCenter/faq?faqType=FAQ0006'],
   },
   'morning-calm': {
-    name: '아침고요수목원', aliases: ['아침고요', 'garden of morning calm', '朝の静かな樹木園', '晨静树木园', '아침고요수목원', 'the garden of morning calm'], van: 'unknown',
+    name: '아침고요수목원', aliases: ['garden of morning calm', '朝の静かな樹木園', '晨静树木园', '아침고요수목원', 'the garden of morning calm'], van: 'unknown',
     parking: '주차장 있음',
     closed: '연중무휴',
     limits: '12/4~3/14은 10~21시, 토 23시. 입장은 1시간 전까지',
@@ -333,7 +333,7 @@ export const STOP_NOTES = Object.freeze({
     src: ['https://www.gyeongju.go.kr/gyochon/page.do?mnu_uid=3010', 'https://www.gjfmc.or.kr/gjsiseol/facility/facilityTab1.do?menuNo=3151&classId=PARKING&itemId=T0000052', 'https://www.gyeongju.go.kr/tour/page.do?mnu_uid=4859', 'https://access.visitkorea.or.kr/ms/detail.do?cotId=b885e158-86a6-4a37-87c5-a6a31d511dd2'],
   },
   gamcheon: {
-    name: '감천문화마을', aliases: ['감천문화마을', 'gamcheon', '甘川文化村', '부산 감천문화마을', 'gamcheon culture village'], van: 'tight', vanWhy: '자리가 적고 큰 곳은 지하. 스프린터는 높이부터 확인',
+    name: '감천문화마을', aliases: ['감천문화마을', '甘川文化村', '부산 감천문화마을', 'gamcheon culture village'], van: 'tight', vanWhy: '자리가 적고 큰 곳은 지하. 스프린터는 높이부터 확인',
     parking: '교육역사관 지하 78면, 감천2동 공영 40면. 자리 부족',
     dropoff: '09~18시 감내2로 안에서는 안 됨. 교육역사관 주차장은 구간 밖',
     closed: '없음. 주택가는 09~18시만 방문',
@@ -342,13 +342,13 @@ export const STOP_NOTES = Object.freeze({
     src: ['https://www.gamcheon.or.kr/gamcheon/page/user/intro1', 'https://www.gamcheon.or.kr/gamcheon/page/user/intro4', 'https://www.gamcheon.or.kr/gamcheon/page/user/group-tour-reservation/detail/3', 'https://www.visitbusan.net/kr/index.do?menuCd=DOM_000000201001001000&uc_seq=365&lang_cd=ko'],
   },
   jagalchi: {
-    name: '자갈치시장', aliases: ['자갈치', 'jagalchi', 'チャガルチ', '札嘎其', '부산 자갈치시장', 'jagalchi market', 'busan jagalchi market'], van: 'unknown',
+    name: '자갈치시장', aliases: ['부산 자갈치시장', 'jagalchi market', 'busan jagalchi market'], van: 'unknown',
     closed: '매달 첫째·셋째·다섯째 화요일. 05~22시',
     ask: ['시장 건물 주차장 면수·요금·높이 제한', '(블로그) 시장 앞 노상 30면, 10~21시, 10분 700원(2022년 자료)', 'visitkorea는 1·3째 화요일만 쉰다고 함(앞선 조사 메모)', '(블로그) 명절 당일과 다음 날도 쉼', '쉬는 날이 본관만인지', '(언론) 롯데백화점 옆 중구관광 공영주차장: 버스 20·승용 40면, 12월부터', '손님 내려주는 자리'],
     src: ['https://www.visitbusan.net/kr/index.do?menuCd=DOM_000000201003001000&uc_seq=412&lang_cd=ko'],
   },
   yongdusan: {
-    name: '용두산공원·부산타워', aliases: ['용두산', '부산타워', 'busan tower', 'yongdusan', '龍頭山', '龙头山', '釜山タワー', '釜山塔', '용두산공원', 'yongdusan park'], van: 'unknown',
+    name: '용두산공원·부산타워', aliases: ['부산타워', 'busan tower', '釜山タワー', '釜山塔', '용두산공원', 'yongdusan park', '龍頭山公園', '龙头山公园'], van: 'unknown',
     parking: '용두산공영주차장 이용',
     closed: '없음. 부산타워 10~22시, 표는 21:30까지',
     ask: ['(블로그) 대청로 120, 350면, 24시간, 1시간 3,000원', '높이 제한과 지하인지', '큰 차·버스가 되는지', '(언론) 롯데백화점 옆 중구관광 공영주차장: 버스 20·승용 40면, 12월부터', '손님 내려주는 자리'],
@@ -378,7 +378,7 @@ export const STOP_NOTES = Object.freeze({
     src: ['https://www.visitbusan.net/index.do?uc_seq=261&lang_cd=ko&menuCd=DOM_000000201001001000', 'https://english.visitkorea.or.kr/svc/whereToGo/locIntrdn/rgnContentsView.do?vcontsId=108618'],
   },
   'jeonju-hanok': {
-    name: '전주한옥마을', aliases: ['전주한옥마을', '전주 한옥마을', '전주 경기전', '전동성당', 'jeonju hanok', '全州韓屋', '全州韩屋', 'jeonju hanok village'], van: 'tight', vanWhy: '주차장 들어가는 길이 자주 막힘. 기린대로변 관광버스 승하차장에서 내리기',
+    name: '전주한옥마을', aliases: ['전주한옥마을', '전주 한옥마을', 'jeonju hanok village', '全州韓屋村', '全州韩屋村'], van: 'tight', vanWhy: '주차장 들어가는 길이 자주 막힘. 기린대로변 관광버스 승하차장에서 내리기',
     parking: '제1공영(지상) 293면, 30분 1,200원·하루 14,400원, 24시간',
     dropoff: '기린대로변 관광버스 승하차장(15인승 관광차도)',
     closed: '어진박물관(경기전 안) 1월 1일 쉼. 경기전 겨울 17시까지 입장',
@@ -396,7 +396,7 @@ export const STOP_NOTES = Object.freeze({
     src: ['http://hahoe.or.kr/coding/sub5/sub3.asp'],
   },
   'gukje-market': {
-    name: '부산 국제시장', aliases: ['국제시장', 'gukje market', '国際市場', '国际市场', '부산 국제시장'], van: 'unknown',
+    name: '부산 국제시장', aliases: ['국제시장', 'gukje market', '부산 국제시장'], van: 'unknown',
     closed: '매주 일요일 쉼. 09~20시, 가게마다 다름',
     ask: ['국제시장 공영주차장 면수·요금·높이 제한', '(언론) 롯데백화점 옆 중구관광 공영주차장: 버스 20·승용 40면, 12월부터', '설날·추석 쉬는 날', '손님 내려주는 자리'],
     src: ['https://access.visitkorea.or.kr/ms/detail.do?cotId=b26b8175-7953-4512-9f52-89299eded395', 'https://access.visitkorea.or.kr/ms/detail.do?cotId=432ae51e-a36b-4dc2-9a26-3f90167f8118'],

@@ -80,12 +80,12 @@ export function withTimeout(ms, promise, late) {
   return Promise.race([promise, new Promise((resolve) => { timer = setTimeout(() => resolve(late), ms); })]).finally(() => clearTimeout(timer));
 }
 
-const same = (text) => String(text || '').normalize('NFKC').toLowerCase().replace(/[\s\-'’.·_()]/g, '');
-/** 장소 이름이 표의 이름과 똑같은 곳. 띄어쓰기, 대소문자, 가운뎃점만 봐준다. "경복궁역"이나 "경복궁 게스트하우스"는 다른 이름이다. */
+const same = (text) => String(text || '').normalize('NFKC').toLowerCase().replace(/\s/g, '');
+/** 장소 이름이 표의 이름과 똑같은 곳. 띄어쓰기와 대소문자만 봐준다. "경복궁역"이나 "남산"(N서울타워가 아니다)은 다른 이름이다. */
 function stopNamed(place, notes) {
   const wanted = same(place);
   if (!wanted) return '';
-  const hit = Object.values(notes).find((note) => [note.name, ...String(note.name).split(/[·(]/), ...(note.aliases || []), ...(note.area || [])].some((name) => same(name) === wanted));
+  const hit = Object.values(notes).find((note) => [note.name, ...(note.aliases || []), ...(note.area || [])].some((name) => same(name) === wanted));
   return hit ? hit.id : '';
 }
 
@@ -135,6 +135,21 @@ export function stopFullBlocks(stops) {
   });
 }
 
+/**
+ * 안내는 여러 예약이 함께 쓴다. 한 손님의 연락처를 적으면 다른 손님의 기사에게도 간다. 그래서 전화번호와 메일 주소는 받지 않는다.
+ * 시설 안내 번호는 된다: 지역번호로 시작하는 국내 번호, 8자리 대표번호, 그리고 우리 표의 그 곳에 이미 있는 번호.
+ */
+function personalContact(text, known) {
+  if (/[^\s@]+@[^\s@]+\.[^\s@]+/.test(text)) return true;
+  const digits = (t) => t.replace(/\D/g, '');
+  const noDates = text.normalize('NFKC').replace(/(?<!\d)(?:19|20)\d\d[-.]\s?\d{1,2}[-.]\s?\d{1,2}(?!\d)/g, '/');
+  return (noDates.match(/\+?\(?\d[\d\s().-]{6,}\d/g) || []).some((found) => {
+    const number = digits(found);
+    if (digits(known).includes(number)) return false;
+    return found.startsWith('+') ? number.length >= 8 : number.length >= 9 && !/^0(?:2|[3-6]\d)\d{7,8}$/.test(number);
+  });
+}
+
 /** 저장할 값 다듬기. 화면에 보이는 글 칸을 모두 받는다(통째로 바꾸므로 빠진 칸이 있으면 받지 않는다). 값이 이상하면 { error }. */
 export function stopNoteInput(id, input) {
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{1,59}$/.test(id) || !input || typeof input !== 'object') return { error: '어느 곳인지 알 수 없어요.' };
@@ -143,15 +158,19 @@ export function stopNoteInput(id, input) {
     if (typeof input[key] !== 'string') return { error: `${label} 칸을 읽을 수 없어요. 화면을 새로고침해 주세요.` };
     if (input[key].trim().length > FIELD_MAX) return { error: `${label}: ${FIELD_MAX}자까지 적을 수 있어요.` };
     out[key] = clean(input[key]);
+    if (personalContact(out[key], NOTE_FIELDS.map(([k]) => own(STOP_NOTES, id)?.[k] || '').join('/'))) return { error: `${label}: 전화번호와 메일 주소는 적을 수 없어요. 이 안내는 다른 손님의 기사님께도 가요.` };
   }
   if (!VAN_STATES.includes(input.van)) return { error: '큰 차 자리를 다시 골라 주세요.' };
   out.van = input.van;
   const base = own(STOP_NOTES, id);
-  // 큰 차 자리를 바꿨는데 우리 표의 까닭("못 들어감")이 그대로면 서로 어긋난다.
-  if (base && base.van !== out.van && out.vanWhy && out.vanWhy === clean(base.vanWhy)) out.vanWhy = '';
+  // 큰 차 자리를 바꿨는데 우리 표의 글("못 들어감", "주차장 닫음")이 그대로면 서로 어긋난다. 확인 못 했던 곳의 주차 글은 자리와 상관없어 둔다.
+  if (base && base.van !== out.van) {
+    for (const key of base.van === 'unknown' ? ['vanWhy'] : ['vanWhy', 'parking', 'dropoff']) if (out[key] === clean(base[key])) out[key] = '';
+  }
   if (!base) {
     out.name = clean(input.name, 60);
     if (out.name.length < 2) return { error: '장소 이름을 두 글자 넘게 적어 주세요.' };
+    if (personalContact([out.name, ...(Array.isArray(input.aliases) ? input.aliases : [])].join('/'), '')) return { error: '장소 이름에는 전화번호와 메일 주소를 적을 수 없어요.' };
     out.aliases = [...new Set((Array.isArray(input.aliases) ? input.aliases : []).map((a) => clean(a, 60)))].filter((a) => a.length > 1 && a !== out.name).slice(0, 12);
   }
   return { value: out };

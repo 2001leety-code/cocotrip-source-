@@ -49,6 +49,9 @@ const http = async (handler: any, req: any) => {
 beforeEach(() => { vi.stubEnv('TELEGRAM_DRIVER_BOT_TOKEN', 'driver-token'); [callBot, sendBotMessage, notify].forEach((m) => m.mockClear()); });
 afterEach(() => { vi.unstubAllEnvs(); });
 
+/** 사이트 일정에는 있지만 장소 이름이 아니거나 다른 곳의 이름이라 표에 넣지 않는 말. 이 시험에서만 쓴다. */
+const SITE_WORDS: Record<string, string[]> = { bukchon: ['북촌'], 'banpo-hangang': ['반포대교'], palgakjeong: ['북악스카이웨이'], insadong: ['쌈지길'], 'chuncheon-dakgalbi': ['춘천 닭갈비'], mancheonha: ['만천하'], jagalchi: ['자갈치'], yongdusan: ['용두산'] };
+
 describe('표', () => {
   it('사이트 투어가 들르는 곳과 배차 표가 같다', () => {
     const flat = (t: string) => t.toLowerCase().replace(/\s/g, '');
@@ -57,7 +60,7 @@ describe('표', () => {
       for (const stop of tour.stops || []) {
         if (/^점심|집합|드랍오프/.test(stop.name.ko)) continue;
         const parts = stop.name.ko.split(/[·+—]|점심|쇼핑/).map((part) => part.trim());
-        const hits = Object.values(notes).filter((n: any) => n.aliases.some((a: string) => flat(stop.name.ko).includes(flat(a))) || (n.area || []).some((a: string) => parts.includes(a)));
+        const hits = Object.values(notes).filter((n: any) => [...n.aliases, ...(SITE_WORDS[n.id] || [])].some((a: string) => flat(stop.name.ko).includes(flat(a))) || (n.area || []).some((a: string) => parts.includes(a)));
         expect(hits.length, `${tour.title.en}: "${stop.name.ko}" 안내가 stop-notes-data.js 에 없다`).toBeGreaterThan(0);
         hits.forEach((n: any) => found.add(n.id));
       }
@@ -86,7 +89,7 @@ describe('어디를 들르는지', () => {
   it('고른 이름이 표의 이름과 똑같을 때만 찾는다', () => {
     expect(ids({ memo: 'Stops: 해동 용궁사, Haeundae Beach, Gyeongbokgung Palace, 자갈치시장' })).toEqual(['yonggungsa', 'haeundae', 'gyeongbokgung', 'jagalchi']);
     expect(ids({ memo: 'Charter: ICN → Nami Island | 3 pax' })).toEqual(['nami-island']);
-    for (const place of ['경복궁역', 'Gyeongbokgung Station', 'Gyeongbokgung Guesthouse', '광장시장 부산점', 'Haeundae Grand Hotel', 'Hotel near Bulguksa', '남산타워 근처 식당', 'Vivaldi Park Ocean World', 'Gwangjang Market Busan', '']) {
+    for (const place of ['경복궁역', 'Gyeongbokgung Station', 'Gyeongbokgung Guesthouse', '광장시장 부산점', 'Haeundae Grand Hotel', 'Hotel near Bulguksa', '남산타워 근처 식당', 'Vivaldi Park Ocean World', '남산', '팔각정', '북악산로', '세빛섬', '반포대교', '설악산국립공원', '전동성당', '춘천 명동', '쌈지길', '경복궁-역', 'Gwangjang Market Busan', '']) {
       expect(ids({ dropoffLocation: place, memo: `Stops: ${place}` }), place).toEqual([]);
     }
   });
@@ -108,20 +111,35 @@ describe('어디를 들르는지', () => {
 describe('운영자가 고친 말', () => {
   const saved = (id: string, change: any) => mergeStopNotes({ [id]: stopNoteInput(id, form(id, change)).value } as any);
   it('고친 글이 통째로 대신하고, 수락 전에는 말이 있다는 것만 보인다', () => {
-    const mine = saved('n-seoul-tower', { tell: '손님 010-0000-0000 정문', parking: '', works: '' });
+    const mine = saved('n-seoul-tower', { tell: '동쪽 정문', parking: '', works: '' });
     const stops = bookingStops(city, mine);
     expect(stopBriefLines(stops)).toContain('• N서울타워(남산): 운영자 안내 있음 (수락하면 보입니다)');
-    expect(stopBriefLines(stops).join()).not.toMatch(/0000/);
+    expect(stopBriefLines(stops).join()).not.toMatch(/동쪽 정문/);
     const block = stopFullBlocks(stops).find((b: string) => b.includes('N서울타워'))!;
-    expect(block).toMatch(/^5\. N서울타워\(남산\)\n손님 010-0000-0000 정문\n큰 차: 못 댐\. /);
+    expect(block).toMatch(/^5\. N서울타워\(남산\)\n동쪽 정문\n큰 차: 못 댐\. /);
     expect(block).not.toMatch(/주차: |공사: /);
   });
   it('큰 차 자리를 바꾸면 옛 까닭이 남지 않고, 자리만 골라도 뜻이 간다', () => {
     const block = (id: string, change: any) => stopFullBlocks([(saved(id, change) as any)[id]])[0];
     expect(block('n-seoul-tower', { van: 'ok' })).toContain('큰 차: 댈 수 있음\n');
     expect(block('n-seoul-tower', { van: 'ok' })).not.toContain('못 올라감');
-    expect(block('gyeongbokgung', { van: 'no' })).toContain('큰 차: 못 댐\n');
+    const pavilion = block('palgakjeong', { van: 'ok' });
+    expect(pavilion).toContain('큰 차: 댈 수 있음');
+    expect(pavilion).not.toMatch(/주차장(을)? 닫음/);
+    expect(block('palgakjeong', { van: 'ok', parking: '새 주차장 30칸' })).toContain('주차: 새 주차장 30칸');
+    expect(block('palgakjeong', { tell: '천천히' })).toContain('주차: 주차장 닫음');
+    expect(block('naksansa', { van: 'ok' })).toContain('주차: 주차 4,000원');
+    expect(block('gyeongbokgung', { van: 'no' })).toMatch(/큰 차: 못 댐\n/);
+    expect(block('gyeongbokgung', { van: 'no' })).not.toContain('버스 50대');
     expect(block('gyeongbokgung', { van: 'tight', vanWhy: '버스가 많아요' })).toContain('큰 차: 자리가 빠듯함. 버스가 많아요');
+  });
+  it('손님 연락처는 받지 않고, 시설 번호와 날짜와 요금은 받는다', () => {
+    const save = (tell: string) => stopNoteInput('gyeongbokgung', form('gyeongbokgung', { tell })).error;
+    for (const bad of ['010-0000-0000 손님', '01000000000', '010 0000 0000', '+1 (000) 000-0000', '+65 0000 0000', '０１０-0000-0000', '(010) 0000-0000', '카톡 guest@example.com']) expect(save(bad), bad).toContain('적을 수 없어요');
+    for (const fine of ['관리소 02-000-0000', '문의 1330', '1588-0000', '2026-12-01 - 2027-02-28 공사', '06~24시, 5분 400원, 하루 14,400원', '09:00-18:00']) expect(save(fine), fine).toBeUndefined();
+    for (const id of Object.keys(STOP_NOTES)) expect(stopNoteInput(id, form(id)).error, id).toBeUndefined();
+    expect(stopNoteInput('own-1', form('own-1', { name: '카페 010-0000-0000' })).error).toBeTruthy();
+    expect(stopNoteInput('own-1', form('own-1', { name: '카페', aliases: ['010-0000-0000'] })).error).toBeTruthy();
   });
   it('이상하거나 빠진 값은 받지 않는다', () => {
     for (const bad of [{ van: 'huge' }, { tell: 'x'.repeat(301) }, { tell: undefined }]) expect(stopNoteInput('gyeongbokgung', form('gyeongbokgung', bad)).error, JSON.stringify(bad)).toBeTruthy();

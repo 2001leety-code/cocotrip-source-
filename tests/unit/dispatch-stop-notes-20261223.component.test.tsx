@@ -40,10 +40,15 @@ describe('들르는 곳 안내 화면', () => {
     fireEvent.click(await screen.findByRole('button', { name: /N서울타워/ }));
     expect(screen.getByText('지하 높이')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/기사님께 꼭 알릴 말/), { target: { value: '동문으로' } });
+    expect(screen.getByText(/손님 이름, 연락처, 주소는 적지 마세요/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '큰 차 됨' }));
+    expect(screen.getByText(/주차 글을 비웠어요/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: '큰 차 못 댐' }).pop()!);
+    expect(screen.getByLabelText('주차')).toHaveValue('지상');
     fireEvent.click(screen.getByRole('button', { name: '큰 차 됨' }));
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     expect(await screen.findByText(/저장했어요/)).toBeInTheDocument();
     const post = fetchMock.mock.calls.find((c) => c[1]?.method === 'POST')!;
-    expect(JSON.parse(post[1].body)).toEqual({ id: 'tower', fields: { tell: '동문으로', parking: '지상', vanWhy: '', dropoff: '', closed: '', works: '', limits: '', van: 'ok' } });
+    expect(JSON.parse(post[1].body)).toEqual({ id: 'tower', fields: { tell: '동문으로', parking: '', vanWhy: '', dropoff: '', closed: '', works: '', limits: '', van: 'ok' } });
   });
 });
