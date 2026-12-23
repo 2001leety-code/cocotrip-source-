@@ -56,7 +56,7 @@ export async function recordAcceptedDelivery(db, ref, messageId) {
 
 /** 글 하나를 지운다. 삭제가 안 되면(48시간이 지남) 내용을 바꾼다. @returns {Promise<boolean>} 손님 정보가 이제 없는가 */
 async function eraseMessage(token, chatId, messageId, text) {
-  const gone = (err) => /not found|not modified/i.test(err.message);
+  const gone = (err) => /message to (delete|edit) not found|not modified/i.test(err.message);
   try {
     await callBot(token, 'deleteMessage', { chat_id: chatId, message_id: messageId });
     return true;

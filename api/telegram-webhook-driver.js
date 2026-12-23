@@ -275,7 +275,8 @@ export async function handleAccept(botToken, p, dispatchRef, dispatch, orderID) 
       // broadcast first-to-accept: 같은 예약을 다른 dispatch 행이 이미 수락했으면 차단.
       const bookingSnap = await tx.get(bookingRef);
       if (bookingSnap.exists && bookingSnap.data().dispatchStatus === 'accepted') {
-        throw new Error('ALREADY_TAKEN');
+        // 이미 이 기사의 운행인데 다시 보낸 요청을 눌렀다 — "다른 기사"라고 하면 배차를 잃은 줄 안다.
+        throw new Error(Number(bookingSnap.data().dispatchedDriverId) === Number(p.chatId) ? 'ALREADY_MINE' : 'ALREADY_TAKEN');
       }
       // 배차 글을 보낸 뒤에 손님이 취소·환불했거나 10분이 지났을 수 있다 → 수락하는 순간의 값으로 다시 본다(2026-12-23).
       refusal = dispatchRefusal(freshDispatch.data(), bookingSnap.exists ? bookingSnap.data() : null);
@@ -306,6 +307,10 @@ export async function handleAccept(botToken, p, dispatchRef, dispatch, orderID) 
   } catch (e) {
     if (e.message === 'STALE_BUTTON') {
       await toast(botToken, p, STALE_BUTTON, true);
+      return;
+    }
+    if (e.message === 'ALREADY_MINE') {
+      await toast(botToken, p, '이미 기사님이 맡은 배차입니다. 앞서 받은 안내대로 운행해 주세요.', true);
       return;
     }
     if (e.message === 'ALREADY_TAKEN') {
@@ -467,10 +472,7 @@ export async function handleReject(botToken, p, dispatchRef, dispatch, orderID) 
   }
 
   // 2. 콜백 응답
-  await callBot(botToken, 'answerCallbackQuery', {
-    callback_query_id: p.callbackId,
-    text: '거절 처리됨',
-  });
+  await toast(botToken, p, '거절 처리됨'); // 응답이 늦어 텔레그램이 거절해도 글 지우기와 운영자 알림은 이어 간다
 
   // 3. 메시지 편집 — PII (예약 정보) 제거, 거절 사실만 남김
   if (dispatch.telegramMessageId) {

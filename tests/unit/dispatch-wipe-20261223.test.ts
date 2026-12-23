@@ -39,7 +39,7 @@ beforeEach(() => {
     const key = `${body.chat_id}:${body.message_id}`;
     if (method === 'sendMessage') { phone.set(`${body.chat_id}:${++nextId}`, body.text); return { result: { message_id: nextId } }; }
     if (method === 'editMessageText' || method === 'deleteMessage') {
-      if (!phone.has(key)) throw new Error('Bad Request: message to edit not found');
+      if (!phone.has(key)) throw new Error('Bad Request: message to delete not found');
       if (method === 'deleteMessage') phone.delete(key); else phone.set(key, body.text);
     }
     return {};
@@ -117,7 +117,7 @@ describe('지우기가 실패하면 다시 한다', () => {
 
   it('거절한 글을 못 바꾸면 점검이 지운다', async () => {
     await send();
-    down = ['editMessageText'];
+    down = ['editMessageText', 'answerCallbackQuery']; // 단추 응답이 늦어 거절당해도 이어 간다
     await press('reject', 101);
     expect((await dispatch()).status).toBe('rejected');
     await sweep();
@@ -142,6 +142,8 @@ describe('같은 기사에게 다시 보내기', () => {
     await send();
     await press('accept', 101);
     await send();
+    await press('accept', 102);
+    expect(toasts().at(-1)).toContain('이미 기사님이 맡은 배차입니다');
     vi.setSystemTime(Date.now() + 11 * 60_000);
     await sweep();
     expect([...phone.keys()]).toEqual(['42:101']);
