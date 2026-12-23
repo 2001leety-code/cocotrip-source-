@@ -58,6 +58,10 @@ describe('buildTopPagesSQL', () => {
     expect(sql).toContain('ORDER BY views DESC');
     expect(sql).toContain('LIMIT 5');
   });
+  it('관리자 화면은 많이 본 페이지에 세지 않는다', () => {
+    expect(buildTopPagesSQL(7, null)).toContain("NOT startsWith(coalesce(properties.$pathname, ''), '/admin')");
+  });
+
   it('excludeEmail 반영 + escape', () => {
     expect(buildTopPagesSQL(7, "a'b@x.com")).toContain("!= 'a''b@x.com'");
   });

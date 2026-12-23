@@ -668,16 +668,17 @@ function P34_priceUsdConsistency({ changed }) {
       }
     }
   }
-  // daily_tour_prices 검사
-  if (spec.daily_tour_prices && typeof spec.daily_tour_prices === 'object') {
-    for (const [k, entry] of Object.entries(spec.daily_tour_prices)) {
+  // daily_tour_prices + single_tour_prices(투어 하나만 쓰는 값) 검사
+  for (const table of ['daily_tour_prices', 'single_tour_prices']) {
+    if (!spec[table] || typeof spec[table] !== 'object') continue;
+    for (const [k, entry] of Object.entries(spec[table])) {
       if (k === 'comment' || typeof entry !== 'object' || !entry) continue;
       const krw = entry.priceKRW;
       const usd = entry.priceUSD;
       if (typeof krw !== 'number' || typeof usd !== 'number') continue;
       const expected = Math.round(krw / rate);
       if (Math.abs(usd - expected) > 1) {
-        violations.push(`daily_tour_prices.${k}: KRW=${krw} USD=${usd} (rate=${rate} → expected ${expected})`);
+        violations.push(`${table}.${k}: KRW=${krw} USD=${usd} (rate=${rate} → expected ${expected})`);
       }
     }
   }

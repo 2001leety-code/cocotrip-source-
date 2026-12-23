@@ -79,7 +79,7 @@ it('localizes the checkout picker and membership coupons, keeps free AI coupons 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 it('reports a QR transfer with the e-mail typed for this booking, not the account signed in on the device', async () => {
-  render(<MemoryRouter><PayPalBookingButton productType="airport_seoul_central" passengers={1}
+  render(<MemoryRouter><PayPalBookingButton productType="ai-planner-full" passengers={1} plannerInput={{ city: 'seoul' }}
     priceKRW={124800} expectedUSD={92} userEmail="account@example.test" bookerEmail="typed@example.test" lang="en" /></MemoryRouter>);
   fireEvent.click(await screen.findByRole('button', { name: /Pay via QR/ }));
   expect(await screen.findByDisplayValue('typed@example.test')).toBeVisible();
@@ -95,11 +95,14 @@ it('blocks QR switching until a pending coupon validation settles', async () => 
   }];
   let finishValidation!: (response: unknown) => void;
   fetchMock.mockReturnValueOnce(new Promise(resolve => { finishValidation = resolve; }));
-  render(<MemoryRouter><PayPalBookingButton productType="airport_seoul_central" passengers={1}
-    priceKRW={124800} expectedUSD={92} lang="en" p={{ paypalBookBtn: 'Book now' }} /></MemoryRouter>);
-  const qrButton = await screen.findByRole('button', { name: /Pay via QR/ });
+  // The coupon picker is shown for trips only and the QR only for the AI plan: pick on a trip, then switch while the check is running.
+  const checkout = (productType: string) => <MemoryRouter><PayPalBookingButton productType={productType} passengers={1} plannerInput={{ city: 'seoul' }}
+    priceKRW={124800} expectedUSD={92} lang="en" p={{ paypalBookBtn: 'Book now' }} /></MemoryRouter>;
+  const view = render(checkout('airport_seoul_central'));
   fireEvent.click(screen.getByRole('button', { name: /Use a coupon/ }));
   fireEvent.click(screen.getByRole('button', { name: /Pending discount/ }));
+  view.rerender(checkout('ai-planner-full'));
+  const qrButton = await screen.findByRole('button', { name: /Pay via QR/ });
   expect(qrButton).toBeDisabled();
   fireEvent.click(qrButton);
   expect(screen.queryByRole('link', { name: 'QR not working? Open link directly' })).toBeNull();
@@ -115,7 +118,6 @@ it('blocks QR switching until a pending coupon validation settles', async () => 
 });
 
 it.each([
-  { productType: 'airport_seoul_central', priceKRW: 124800, expectedUSD: 92, discountedPrice: 118560, discountedUSD: '$88 USD' },
   { productType: 'ai-planner-full', priceKRW: AI_PLANNER_REFERENCE_KRW, expectedUSD: AI_PLANNER_FULL_USD, discountedPrice: 6600, discountedUSD: '$9.9 USD' },
 ].flatMap(props => ['back', 'report'].map(action => ({ ...props, action }))))('clears the applied coupon for full-price QR and permits reapplying it: $productType $action', async ({ action, ...props }) => {
   vi.stubEnv('VITE_FEATURE_DISCOUNT_V2', 'true');
@@ -168,8 +170,7 @@ it.each([
 
 it.each([
   { productType: 'ai-planner-full', priceKRW: AI_PLANNER_REFERENCE_KRW, expectedUSD: AI_PLANNER_FULL_USD, amount: '9.90' },
-  { productType: 'airport_seoul_central', priceKRW: 124800, expectedUSD: charterUsdFromKrw(124800), amount: '92.00' },
-  { productType: 'tour_private', priceKRW: 337500, expectedUSD: 250, amount: '250.00' },
+  { productType: 'ai_planner_full', priceKRW: 124800, expectedUSD: charterUsdFromKrw(124800), amount: '92.00' },
 ])('keeps the button, QR, link and report on one USD amount: $productType', async ({ amount, ...props }) => {
   render(<MemoryRouter><PayPalBookingButton {...props} passengers={1} lang="en"
     plannerInput={{ city: 'seoul' }} userEmail="guest@example.test" p={{ paypalBookBtn: 'Book now' }} /></MemoryRouter>);

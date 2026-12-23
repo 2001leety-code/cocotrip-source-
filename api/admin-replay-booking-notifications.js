@@ -26,7 +26,7 @@ import { captureError } from './_shared/sentry.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
 import { internalApiBase, vercelBypassHeaders } from './_shared/internal-base-url.js';
 import { outcomeFromResponseBody, isSemanticallyDone, OUTCOME } from './_shared/processor-outcome.js';
-import { classifyBookingNotificationState } from './_shared/booking-notification-state.js';
+import { classifyBookingNotificationState, wouldMailPastTrip } from './_shared/booking-notification-state.js';
 
 export const maxDuration = 30;
 export const config = { runtime: 'nodejs' };
@@ -83,7 +83,7 @@ export default async function handler(req, res) {
     } catch (e) {
       console.warn('[admin-replay-booking-notifications] retry doc lookup failed (treated as no evidence):', e.message);
     }
-    const { state } = classifyBookingNotificationState(booking, Date.now(), bookingId, retryDoc);
+    const { state, missingSteps } = classifyBookingNotificationState(booking, Date.now(), bookingId, retryDoc);
     if (state === 'complete') {
       return json(req, res, 200, _ok({
         bookingId,
@@ -92,6 +92,9 @@ export default async function handler(req, res) {
         state,
         reason: 'ALREADY_COMPLETE',
       }));
+    }
+    if (wouldMailPastTrip(booking, missingSteps)) {
+      return json(req, res, 409, _err('이용일이 지난 예약이라 손님에게 확인 메일을 다시 보내지 않았습니다.', 'PAST_TRIP'));
     }
 
     // booking-processor 가 기대하는 페이로드 형태로 재구성

@@ -11,11 +11,14 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { isPastCutoff, getCutoffHours } from './_shared/booking-cutoff.js';
+import { isOldNamiOrder, oldNamiPageText } from './_shared/old-nami-page.js';
 import { isClosedDay } from './_shared/closed-days.js';
+import { blockedTripStart } from './_shared/day-blocks.js';
 import { checkAiPlannerCouponPolicy, isAiPlannerProduct } from './_shared/ai-planner-policy.js';
 import { checkPlannerOrderInput, normalizePrepayInput, loadPrepayFoodIndex, prepaySnapshotFields, isPrepayCheckedProduct } from './_shared/prepay-coverage.js';
 import { acquireSlotLock, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
+import { exceededGuestCap, OVER_CAPACITY_CODE, overCapacityText } from '../src/lib/passengerCap.js';
 import { resolveMultiDayCheckoutKrw, multiDayListBaseKrw, captainPremiumKrw, packageVehicleKrw } from './_shared/charter-multiday-price.js';
 import { verifyCouponForCharge } from './_shared/coupon-charge.js';
 import { featureEnabled } from './_shared/feature-flag.js';
@@ -74,6 +77,7 @@ const CHARTER_MAP = {
   charter_ski:          'ski-resort',
   charter_gyeongju:     'gyeongju-jeonju',
   charter_busan:        'busan-day',
+  charter_nami_chuncheon: 'nami-chuncheon', // 투어 한 개 값 = SPEC.single_tour_prices
 };
 
 // airport_<key>: underscore → hyphen 변환 (예: airport_seoul_central → seoul-central, airport_gapyeong_nami → gapyeong-nami)
@@ -127,7 +131,8 @@ function resolveKrwAmount(productType, passengers, durationDays, vehicle) {
   if (CHARTER_MAP[normalized]) {
     // 2026-12-07: 차량값 = 차종 고정값(서울 시내 스프린터 600,000) 우선, 없으면 기본가 × 차종 배수(sprinter 2.0).
     //   bus·모르는 차종 = null → 아래 null 검사가 400. vehicle 미전달 = 기본가(옛 호출 호환).
-    const _tour = SPEC.daily_tour_prices[CHARTER_MAP[normalized]];
+    const _key = CHARTER_MAP[normalized];
+    const _tour = SPEC.daily_tour_prices[_key] || (SPEC.single_tour_prices || {})[_key];
     const dailyPrice = packageVehicleKrw(_tour ? _tour.priceKRW : null, _tour ? _tour.vehiclePriceKRW : null, vehicle);
     if (!dailyPrice) return null;
     // durationDays sanity: 1~30 cap (음수/0/거대 값 차단). undefined 면 1-day.
@@ -257,6 +262,16 @@ export default async function handler(req, res) {
       durationDays = undefined;
     }
 
+    // 2026-12-23 운영자: 손님은 스타리아 7인승 6명, 9인승 7명까지, 8명부터 스프린터. 새 주문만 본다 —
+    //   이미 만든 주문의 결제 확정·변경·환불은 이 검사를 부르지 않는다(8~9명으로 받은 예약은 그대로).
+    //   공연 전용 밴은 위에서 자기 규칙(1~7명)으로 이미 봤다.
+    const overCap = van ? null : exceededGuestCap({ productType, vehicle: body.vehicle, passengers });
+    if (overCap !== null) {
+      console.warn('[createPaypalOrder] party over the vehicle cap → no PayPal order:', { productType, cap: overCap });
+      res.writeHead(400, JSON_CORS);
+      return res.end(JSON.stringify(_err(overCapacityText(language), OVER_CAPACITY_CODE)));
+    }
+
     // 🔴 2026-12-22 결제 기록(KNOWN-RISKS 14번): 이 브라우저가 같은 상품을 이미 결제했으면 새 주문 전에 한 번 묻는다(막지 않는다).
     //   위의 안 끝난 결제 막기가 먼저다. 묻는 화면(askPaidSame)만 묻고, "한 번 더 예약"은 서버가 준 확인값(paidSameAck)을 붙여 다시 온다.
     //   읽지 못하면 주문을 만들지 않는다(돈은 아직 안 움직였다, 다시 시도 안전).
@@ -317,11 +332,24 @@ export default async function handler(req, res) {
         return res.end(JSON.stringify(_err(`Invalid date/time: ${cutoffErr.message}`, 'INVALID_DATE')));
       }
     }
+    // 남이섬이 자기 값을 갖기 전에 열어 둔 투어 화면 — 옛 값으로 팔지 않는다(old-nami-page.js).
+    if (isOldNamiOrder(body)) {
+      console.warn('[createPaypalOrder] old tour page refused:', { productType, dateStart });
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(_err(oldNamiPageText(language), 'PRICE_CHANGED')));
+    }
     // 핵심 코스가 쉬는 날(DMZ 월요일·평일 공휴일 등)은 팔지 않는다 — 화면과 같은 표(closed-days.js).
     if (isClosedDay(productType, dateStart) || isClosedDay(productType, body.bookingDate)) {
       console.warn('[createPaypalOrder] closed day refused:', { productType, dateStart });
       res.writeHead(410, JSON_CORS);
       return res.end(JSON.stringify(_err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE')));
+    }
+
+    // 운영 달력에서 전체 마감한 날 — 투어와 차터 모두 팔지 않는다(디지털 상품은 날짜를 타지 않는다).
+    if (!isAiPlanner && await blockedTripStart(initAdminDb('createPaypalOrder-day-blocks'), { dateStart, bookingDate: body.bookingDate, dateEnd, durationDays })) {
+      console.warn('[createPaypalOrder] blocked day refused:', { productType, dateStart, dateEnd });
+      res.writeHead(410, JSON_CORS);
+      return res.end(JSON.stringify(_err('We are not taking bookings for that date. Please pick another day.', 'DATE_UNAVAILABLE')));
     }
 
     // P314 (2026-05-30): sandbox e2e 토글. resolveIsSandbox 이중 가드 (VERCEL_ENV !==
@@ -346,11 +374,13 @@ export default async function handler(req, res) {
     //   → 기존 matrix km 경로 그대로(무경유 예약 = 무영향). 플래그 OFF = 항상 기존 동작.
     const waypointsEnabled = featureEnabled(process.env.FEATURE_CHARTER_WAYPOINTS);
     let routeKm = null;
+    let routeEnds = null; // 그 경로의 출발·도착 좌표 — 서울 출발·도착의 먼 길 요금을 화면과 똑같이 고른다
     if (waypointsEnabled && (productType === 'charter_multiday' || productType === 'charter_transfer')) {
       const coords = extractRouteCoords(body);
       if (coords) {
         const route = await fetchTmapCarRouteKm(coords.origin, coords.dest, coords.waypoints);
         routeKm = route && route.km > 0 ? route.km : null;
+        routeEnds = coords;
         if (routeKm == null) {
           console.warn('[createPaypalOrder] charter waypoint route km unavailable — 결제 차단(표시가==청구가)');
           res.writeHead(502, JSON_CORS);
@@ -373,7 +403,7 @@ export default async function handler(req, res) {
       // 도시간 transfer — backend SSOT 재계산(matrix km, client 불신). 플래그 OFF 기본.
       // 2026-06-06 어드민 조종석: 마진가드는 런타임 토글(admin-runtime-flags) 우선. fail-safe → OFF.
       const _rtFlags = await getRuntimeFlags(initAdminDb('createPaypalOrder-rtflags'));
-      krwAmount = resolveTransferCheckoutKrw(SPEC, body, featureEnabled(process.env.FEATURE_TRANSFER_CHECKOUT), { marginGuardEnabled: _rtFlags.transfer_margin_guard_enabled, discountV2, routeKm });
+      krwAmount = resolveTransferCheckoutKrw(SPEC, body, featureEnabled(process.env.FEATURE_TRANSFER_CHECKOUT), { marginGuardEnabled: _rtFlags.transfer_margin_guard_enabled, discountV2, routeKm, routeEnds });
     } else if (isCustomEstimateProduct(productType)) {
       // charter_custom_estimate = zone-fallback 추정가 즉시결제(운영자 사후 WhatsApp 확정+정산).
       //
@@ -459,7 +489,7 @@ export default async function handler(req, res) {
       if (productType === 'charter_multiday') {
         listBaseKrw = multiDayListBaseKrw(SPEC, body, featureEnabled(process.env.FEATURE_MULTIDAY_CHECKOUT), { routeKm }) ?? krwAmount;
       } else if (productType === 'charter_transfer') {
-        listBaseKrw = transferListBaseKrw(SPEC, body, featureEnabled(process.env.FEATURE_TRANSFER_CHECKOUT), { discountV2, routeKm }) ?? krwAmount;
+        listBaseKrw = transferListBaseKrw(SPEC, body, featureEnabled(process.env.FEATURE_TRANSFER_CHECKOUT), { discountV2, routeKm, routeEnds }) ?? krwAmount;
       }
     }
 
@@ -695,6 +725,8 @@ export default async function handler(req, res) {
         durationDays: durationDays || null,
         dateStart: dateStart || null,
         dateEnd: dateEnd || null,
+        // 청구 직전에 운영 달력을 다시 볼 날짜(시간대 예약은 dateStart 없이 이 칸만 올 수 있다).
+        bookingDate: typeof body.bookingDate === 'string' ? body.bookingDate.slice(0, 10) || null : null,
         // 🔴 P0-2: 추정가 정산조건 동의 근거(동의 여부·정책 버전·**서버 시각**). 이 스냅샷이
         //   결제 provenance 의 단일 근거이므로, 동의도 같은 문서에 남긴다.
         estimateConsent: estimateConsentRecord,

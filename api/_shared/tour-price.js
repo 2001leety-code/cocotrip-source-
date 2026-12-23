@@ -6,7 +6,7 @@
  *
  * 공식 (운영자 확정):
  *   기본 9시간 = 405,000원 (staria, 45,000/h × 9) × 차종배수
- *   오버타임   = (hours - 9) × 54,000원 (staria, +20% 할증) × 차종배수, 9시간 이하면 0
+ *   오버타임   = (hours - 9) × 가격표 vehicles.*.metro_charter.overtime_hourly (운영자 2026-12-23: 스타리아 33,000 / 스프린터 55,000), 9시간 이하면 0
  *   거리추가   = 30km 이내 0, 초과 시 50km 구간마다 +50,000원 (차종 무관 = 이동 보너스)
  *   → 합계에 VAT 10% + 쿠폰(투어 5%)은 결제 레이어에서 별도 적용
  *
@@ -15,12 +15,18 @@
  */
 
 import { lookupMatrixKm, captainPremiumKrw } from './charter-multiday-price.js';
+import { loadPricingSpec } from './pricing.js';
 
 const TOUR_BASE_9H_KRW = 405_000;       // staria 기본 9시간
-const TOUR_OVERTIME_HOURLY_KRW = 54_000; // staria 오버타임 시간당 (+20%)
 const TOUR_BASE_HOURS = 9;
 // staria_9(9인승) = staria 와 동일가(1.0). bus 협의=결제 불가.
 const VEHICLE_MULT = { staria: 1.0, staria_9: 1.0, sprinter: 2.0 };
+
+/** 추가 시간 시간당(차 1대). 현장결제 안내값이라 사전결제 금액에는 들어가지 않는다. */
+const overtimeHourlyKrw = (vehicle) => {
+  const krw = loadPricingSpec()?.vehicles?.[vehicle]?.metro_charter?.overtime_hourly;
+  return krw == null ? null : krw;
+};
 
 /**
  * 거리 추가요금 (편도 km 기준). 30km 이내 0, 초과 시 50km 구간마다 +5만. 차종 무관.
@@ -42,7 +48,7 @@ export function calcTourKrw({ km = 0, hours = TOUR_BASE_HOURS, vehicle, captainP
   // 7인승 캡틴시트 프리미엄 정액(SSOT) — base(multiplier 적용) 직후 가산 (9인승=0).
   const cap = Number.isFinite(captain) && captain > 0 ? captain : 0;
   const base = TOUR_BASE_9H_KRW * mult + cap;
-  const overtime = (h - TOUR_BASE_HOURS) * TOUR_OVERTIME_HOURLY_KRW * mult;
+  const overtime = (h - TOUR_BASE_HOURS) * overtimeHourlyKrw(vehicle);
   const surcharge = tourDistanceSurcharge(km); // 차종 무관
   return Math.round(base + overtime + surcharge);
 }
@@ -68,7 +74,7 @@ export function calcTourQuote({ km = 0, vehicle, couponPct = 5, captainPremiumKr
   const coupon = Math.round(subtotal * pct / 100);
   const vat = Math.round((subtotal - coupon) * 0.1);
   const total = subtotal - coupon + vat;           // 사전결제 총액
-  const overtimeHourly = Math.round(TOUR_OVERTIME_HOURLY_KRW * mult); // 현장결제 시간당 안내
+  const overtimeHourly = overtimeHourlyKrw(vehicle); // 현장결제 시간당 안내
   return { base, distance, subtotal, couponPct: pct, coupon, vat, total, overtimeHourly };
 }
 
@@ -87,4 +93,4 @@ export function resolveTourCheckoutKrw(spec, body, featureEnabled) {
   return quote ? quote.total : null; // 오버타임 현장결제 제외 = 기본+거리+VAT−쿠폰
 }
 
-export { TOUR_BASE_9H_KRW, TOUR_OVERTIME_HOURLY_KRW, TOUR_BASE_HOURS, VEHICLE_MULT as TOUR_VEHICLE_MULT };
+export { TOUR_BASE_9H_KRW, TOUR_BASE_HOURS, VEHICLE_MULT as TOUR_VEHICLE_MULT };

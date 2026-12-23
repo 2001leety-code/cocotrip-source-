@@ -17,6 +17,7 @@ import {
   AIRPORT_TRANSFER_PRICES,
   VEHICLE_TYPES,
   EXTRA_CHARGES,
+  OVERTIME_HOURLY_KRW,
   CHARTER_USD_FIX_RATE,
 } from '@/data/charterPricing';
 import { CHARTER_VEHICLE_CUTOFF_HOURS, TOUR_CUTOFF_HOURS } from '@/lib/bookingCutoff';
@@ -37,12 +38,12 @@ const COPY: Record<Lang, {
   vehiclesTitle: string; vehiclesNote: string; paxLabel: (n: number) => string; paxCustom: string;
   processTitle: string; process: string[];
   faqTitle: string; faq: (v: { charterCutoff: number; tourCutoff: number; nightPct: number; guideKrw: string; stariaPax: number }) => Array<[string, string]>;
-  trustTitle: string; trust: (v: { tolerancePct: number }) => string[];
+  trustTitle: string; trust: (v: { tolerancePct: number; stariaHour: string; sprinterHour: string }) => string[];
 }> = {
   ko: {
     servicesTitle: '차량 대절 서비스 종류',
     services: [
-      '공항 픽업·샌딩 — 인천·김포·부산·제주 공항과 숙소 사이 편도 이동. 도착 로비에서 기사가 대기합니다.',
+      '공항 픽업·샌딩 — 인천·김포·부산·제주 공항과 숙소 사이 편도 이동. 기사가 도착 로비에서 대기합니다(인천 1터미널 10번 출구, 2터미널 6번 출구, 김포 국제선 2번 출구. 그 밖의 공항과 이름 팻말을 추가하신 예약은 만나는 곳을 담당자가 알려 드립니다).',
       '당일 전세 투어 — 8~10시간 동안 차량과 기사를 하루 단위로 씁니다. 일정은 손님이 정합니다.',
       '1박 이상 장거리 — 여러 도시를 이동하는 일정. 숙박은 손님이 직접 예약합니다.',
       '공연 전용 밴 — 서울 호텔과 공연장 사이를 오가는 전용 차량. 공연 뒤 귀가만 또는 왕복이며, 1~7명까지 차 한 대 값이 같고 야간 할증이 없습니다.',
@@ -50,13 +51,13 @@ const COPY: Record<Lang, {
     pricingTitle: '가격은 어떻게 정해지나',
     pricing: ({ icnSeoulPrice, nightPct, usdRate }) => [
       icnSeoulPrice
-        ? `공항 이동은 구간별 정액입니다. 인천공항 ↔ 서울 도심(명동·홍대·종로·용산)은 편도 ${icnSeoulPrice} 입니다.`
-        : '공항 이동은 공항·도착 지역 구간별 정액입니다.',
+        ? `가격표에 있는 공항 이동 구간은 정액이고, 그 밖의 구간은 추정가로 나옵니다. 인천공항 ↔ 서울 도심(명동·홍대·종로·용산)은 편도 ${icnSeoulPrice} 입니다.`
+        : '가격표에 있는 공항 이동 구간은 정액이고, 그 밖의 구간은 추정가로 나옵니다.',
       '투어·도시간 이동은 실제 이동 거리(km)와 소요 시간으로 계산합니다. 지도에 경유지를 넣으면 그 경로로 다시 계산됩니다.',
       '차량 등급에 따라 금액이 달라집니다. 인원이 늘면 더 큰 차량이 필요합니다.',
       `18:00~05:59 사이 픽업은 야간 ${nightPct}% 할증이 붙습니다.`,
       '유류비·통행료·주차비는 요금에 포함입니다. 식사·입장료·음료·쇼핑은 포함되지 않습니다.',
-      `표시 금액은 원화 기준이며, 달러 표시는 1 USD = ${usdRate}원 고정 환율로 환산합니다. 표시 금액과 결제 금액이 같습니다.`,
+      `표시 금액은 원화 기준이며, 달러 표시는 1 USD = ${usdRate}원 고정 환율로 환산합니다. 결제 때 내시는 금액은 표시 금액과 같고, 추정가로 나온 예약만 이용 후 정산할 수 있습니다.`,
     ],
     vehiclesTitle: '차량',
     vehiclesNote: '전 차량 기사 포함입니다. 손님이 직접 운전하는 렌터카가 아닙니다.',
@@ -79,16 +80,17 @@ const COPY: Record<Lang, {
       ['카시트를 요청할 수 있나요?', '예약 옵션에서 카시트를 추가할 수 있습니다. 금액은 견적에 함께 표시됩니다.'],
     ],
     trustTitle: '사업자 정보',
-    trust: ({ tolerancePct }) => [
+    trust: ({ tolerancePct, stariaHour, sprinterHour }) => [
       '결제는 PayPal 이 처리하며 카드 정보는 코코트립 서버에 저장되지 않습니다.',
-      '정액 구간(공항 이동 등) 확정 가격 상품은 결제 전 화면에 전액이 표시되고, 결제 후 추가 청구가 없습니다.',
+      '정액 구간(가격표에 있는 공항 이동 등) 확정 가격 상품은 결제 전 화면에 전액이 표시되고, 그 요금은 결제 후 바뀌지 않습니다.',
+      `예약하신 시간을 넘기거나 공항에서 무료 대기(도착 후 약 90분)를 넘기면 추가 시간 요금이 따로 있습니다. 차량 1대 기준 1시간에 스타리아 ₩${stariaHour}, 스프린터 ₩${sprinterHour}입니다.`,
       `정액 구간에 없어 추정가로 결제하는 맞춤 견적은 예상 금액입니다. 실제 거리·소요 시간이 추정과 ±${tolerancePct}% 넘게 다르면 운행 후 추가 청구 또는 부분 환불로 정산합니다. 결제 화면에서 이 조건에 동의해야 결제가 진행됩니다.`,
     ],
   },
   en: {
     servicesTitle: 'Private charter services',
     services: [
-      'Airport transfer — one-way between Incheon, Gimpo, Busan or Jeju airport and your accommodation. Your driver waits in the arrivals hall.',
+      'Airport transfer — one-way between Incheon, Gimpo, Busan or Jeju airport and your accommodation. Your driver waits in the arrivals hall: Exit 10 at Incheon Terminal 1, Exit 6 at Incheon Terminal 2, Exit 2 at the Gimpo international terminal. At other airports, or if you add the name sign service, our team tells you where to meet.',
       'Full-day charter tour — car and driver for 8-10 hours. You decide the itinerary.',
       'Multi-day intercity — routes across several cities. You book your own lodging.',
       'Concert Private Van — a private van between your Seoul hotel and a concert. Return after the show or round trip, one price per van for 1 to 7 people, no night surcharge.',
@@ -96,13 +98,13 @@ const COPY: Record<Lang, {
     pricingTitle: 'How pricing works',
     pricing: ({ icnSeoulPrice, nightPct, usdRate }) => [
       icnSeoulPrice
-        ? `Airport transfers are flat rates per zone. Incheon Airport to central Seoul (Myeongdong, Hongdae, Jongno) is ${icnSeoulPrice} one way.`
-        : 'Airport transfers are flat rates set per airport and destination zone.',
+        ? `Airport transfers on the routes in our price list are flat rates; other routes show an estimate. Incheon Airport to central Seoul (Myeongdong, Hongdae, Jongno) is ${icnSeoulPrice} one way.`
+        : 'Airport transfers on the routes in our price list are flat rates; other routes show an estimate.',
       'Tours and intercity trips are priced from the real driving distance (km) and duration. Add waypoints on the map and the quote is recalculated along that route.',
       'The vehicle class changes the price. Larger groups need a larger vehicle.',
       `Pickups between 18:00 and 05:59 carry a ${nightPct}% night surcharge.`,
       'Fuel, tolls and parking are included. Meals, admission tickets, drinks and shopping are not.',
-      `Prices are set in Korean won; USD figures use a fixed rate of 1 USD = ${usdRate} KRW, so the price you see is the price you pay.`,
+      `Prices are set in Korean won; USD figures use a fixed rate of 1 USD = ${usdRate} KRW. You pay the amount shown at checkout; only a price shown as an estimate can be settled after the trip.`,
     ],
     vehiclesTitle: 'Vehicles',
     vehiclesNote: 'Every vehicle comes with a driver. This is not a self-drive rental.',
@@ -125,16 +127,17 @@ const COPY: Record<Lang, {
       ['Can I request a child seat?', 'Yes, add it in the booking options. The fee is shown in the quote.'],
     ],
     trustTitle: 'Company details',
-    trust: ({ tolerancePct }) => [
+    trust: ({ tolerancePct, stariaHour, sprinterHour }) => [
       'Payments are processed by PayPal. Card details are never stored on CocoTrip servers.',
-      'For fixed-price products (airport transfers and other flat-rate zones) the full price is shown before payment and nothing is added afterwards.',
+      'For fixed-price products (airport transfers in our price list and other flat-rate zones) the full price is shown before payment and that price does not change afterwards.',
+      `Extra time is charged separately: time beyond your booking, or waiting at the airport beyond the free period (about 90 minutes after arrival). Per vehicle and hour it is ₩${stariaHour} for a Staria and ₩${sprinterHour} for a Sprinter.`,
       `Routes outside the flat-rate zones are paid as a custom estimate. That amount is an estimate: if the real distance or duration differs from it by more than ±${tolerancePct}%, we reconcile after the trip with an additional charge or a partial refund. You must agree to that on the payment screen before checkout.`,
     ],
   },
   ja: {
     servicesTitle: '専用車チャーターの種類',
     services: [
-      '空港送迎 — 仁川・金浦・釜山・済州の空港と宿泊先の片道送迎。到着ロビーでドライバーがお待ちします。',
+      '空港送迎 — 仁川・金浦・釜山・済州の空港と宿泊先の片道送迎。到着ロビーでドライバーがお待ちします（仁川第1ターミナルは10番出口、第2ターミナルは6番出口、金浦の国際線は2番出口。そのほかの空港と、お名前のボードを追加されたご予約は、お会いする場所を担当者がお知らせします）。',
       '一日チャーターツアー — 8〜10時間、車とドライバーを貸し切ります。行程はお客様が決めます。',
       '1泊以上の長距離 — 複数都市を移動する行程。宿泊はお客様ご自身の予約です。',
       'コンサート貸切バン — ソウルのホテルとコンサート会場を結ぶ貸切車。帰りのみ、または往復。1〜7名まで1台同じ料金で、夜間割増はありません。',
@@ -142,13 +145,13 @@ const COPY: Record<Lang, {
     pricingTitle: '料金の決まり方',
     pricing: ({ icnSeoulPrice, nightPct, usdRate }) => [
       icnSeoulPrice
-        ? `空港送迎はゾーンごとの定額です。仁川空港↔ソウル都心（明洞・弘大・鍾路・龍山）は片道 ${icnSeoulPrice} です。`
-        : '空港送迎は空港と到着ゾーンごとの定額です。',
+        ? `料金表にある区間の空港送迎は定額で、それ以外の区間は概算料金で表示されます。仁川空港↔ソウル都心（明洞・弘大・鍾路・龍山）は片道 ${icnSeoulPrice} です。`
+        : '料金表にある区間の空港送迎は定額で、それ以外の区間は概算料金で表示されます。',
       'ツアー・都市間移動は実際の走行距離(km)と所要時間で計算します。地図に経由地を追加すると、その経路で再計算されます。',
       '車両クラスによって料金が変わります。人数が増えるほど大きな車両が必要です。',
       `18:00〜05:59のピックアップには夜間 ${nightPct}% の割増が付きます。`,
       '燃料費・高速料金・駐車料金は含まれます。食事・入場料・飲み物・買い物は含まれません。',
-      `表示はウォン基準で、ドル表示は 1 USD = ${usdRate} ウォンの固定レートで換算します。表示額と決済額は同じです。`,
+      `表示はウォン基準で、ドル表示は 1 USD = ${usdRate} ウォンの固定レートで換算します。お支払い時の金額は表示額と同じで、概算と表示された予約のみ利用後に精算する場合があります。`,
     ],
     vehiclesTitle: '車両',
     vehiclesNote: 'すべてドライバー付きです。お客様が運転するレンタカーではありません。',
@@ -171,16 +174,17 @@ const COPY: Record<Lang, {
       ['チャイルドシートは頼めますか？', '予約オプションで追加できます。料金は見積に表示されます。'],
     ],
     trustTitle: '事業者情報',
-    trust: ({ tolerancePct }) => [
+    trust: ({ tolerancePct, stariaHour, sprinterHour }) => [
       '決済は PayPal が処理し、カード情報は CocoTrip のサーバーに保存されません。',
-      '定額区間（空港送迎など）の確定料金商品は、決済前に総額を表示し、決済後の追加請求はありません。',
+      '定額区間（料金表にある空港送迎など）の確定料金商品は、決済前に総額を表示し、その料金は決済後に変わりません。',
+      `ご予約の時間を超えた場合や、空港での無料待機（到着後およそ90分）を超えた場合は、追加時間の料金が別途かかります。車両1台につき1時間、スタリア₩${stariaHour}、スプリンター₩${sprinterHour}です。`,
       `定額区間外のため概算料金でお支払いいただくオーダーメイド見積は、金額が概算です。実際の距離・所要時間が概算と±${tolerancePct}%を超えて異なる場合、運行後に追加請求または一部返金で精算します。決済画面でこの条件に同意いただく必要があります。`,
     ],
   },
   zh: {
     servicesTitle: '包车服务类型',
     services: [
-      '机场接送 — 仁川、金浦、釜山、济州机场与住处之间的单程接送。司机在到达大厅等候。',
+      '机场接送 — 仁川、金浦、釜山、济州机场与住处之间的单程接送。司机在到达大厅等候（仁川1号航站楼10号出口、2号航站楼6号出口、金浦国际线2号出口；其他机场以及加选接机牌服务的预订，由工作人员告知会面地点）。',
       '当日包车游 — 8至10小时包用车辆与司机，行程由您决定。',
       '多日长途 — 跨城市行程。住宿由您自行预订。',
       '演唱会专车 — 往来首尔酒店与演唱会场馆的专属用车。可选散场返程或往返，1至7人每车同价，不收夜间附加费。',
@@ -188,13 +192,13 @@ const COPY: Record<Lang, {
     pricingTitle: '价格如何计算',
     pricing: ({ icnSeoulPrice, nightPct, usdRate }) => [
       icnSeoulPrice
-        ? `机场接送按区域定额收费。仁川机场↔首尔市中心（明洞・弘大・钟路・龙山）单程为 ${icnSeoulPrice}。`
-        : '机场接送按机场与目的地区域分别定额收费。',
+        ? `价目表内区间的机场接送为定额，其他区间显示预估价。仁川机场↔首尔市中心（明洞・弘大・钟路・龙山）单程为 ${icnSeoulPrice}。`
+        : '价目表内区间的机场接送为定额，其他区间显示预估价。',
       '包车游与城际用车按实际行驶距离(km)和用时计算。在地图上加入途经点后，会按该路线重新计算。',
       '车型不同价格不同。人数越多需要越大的车。',
       `18:00至05:59的接送加收 ${nightPct}% 夜间附加费。`,
       '油费、过路费、停车费已含。餐费、门票、饮料与购物不含。',
-      `价格以韩元计，美元金额按 1 USD = ${usdRate} 韩元的固定汇率换算，所见价格即所付价格。`,
+      `价格以韩元计，美元金额按 1 USD = ${usdRate} 韩元的固定汇率换算。付款金额与所示金额相同，仅显示为预估价的预订可能在行程后结算。`,
     ],
     vehiclesTitle: '车辆',
     vehiclesNote: '所有车辆均含司机，不是自驾租车。',
@@ -217,9 +221,10 @@ const COPY: Record<Lang, {
       ['可以要求儿童座椅吗？', '可以，在预订附加项中添加，费用会显示在报价中。'],
     ],
     trustTitle: '企业信息',
-    trust: ({ tolerancePct }) => [
+    trust: ({ tolerancePct, stariaHour, sprinterHour }) => [
       '付款由 PayPal 处理，卡片信息不会存放在 CocoTrip 的服务器。',
-      '定额区间（如机场接送）的确定价格商品，付款前显示全额价格，付款后不会追加收费。',
+      '定额区间（如价目表内的机场接送）的确定价格商品，付款前显示全额价格，该价格付款后不会变动。',
+      `超出预订时间，或在机场等候超过免费时间（到达后约90分钟）时，另收加时费：每辆车每小时Staria ₩${stariaHour}，Sprinter ₩${sprinterHour}。`,
       `不在定额区间、按预估价付款的定制报价属于预估金额。若实际距离或用时与预估相差超过±${tolerancePct}%，将在行程结束后以追加收费或部分退款结算。付款页面需先同意该条件才能结账。`,
     ],
   },
@@ -316,7 +321,11 @@ export function CharterSeoInfo({ language, t }: { language: string; t: Translati
         <div>
           <h2 className="charter-funnel-service-heading mb-3 text-base font-bold text-white sm:text-lg">{c.trustTitle}</h2>
           <ul className="space-y-1.5 pl-4" style={{ listStyleType: 'disc' }}>
-            {c.trust({ tolerancePct: ESTIMATE_RECONCILE_TOLERANCE_PCT }).map((s) => <li key={s}>{s}</li>)}
+            {c.trust({
+              tolerancePct: ESTIMATE_RECONCILE_TOLERANCE_PCT,
+              stariaHour: OVERTIME_HOURLY_KRW.staria.toLocaleString('en-US'),
+              sprinterHour: OVERTIME_HOURLY_KRW.sprinter.toLocaleString('en-US'),
+            }).map((s) => <li key={s}>{s}</li>)}
             {/* 등록번호는 footer i18n 값 재사용 — 두 벌로 관리하면 갱신 때 한쪽만 바뀐다. */}
             {footer?.businessNo ? <li>{footer.businessNo}</li> : null}
             {footer?.mailOrderNo ? <li>{footer.mailOrderNo}</li> : null}

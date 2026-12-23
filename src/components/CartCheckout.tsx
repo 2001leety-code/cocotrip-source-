@@ -9,6 +9,7 @@
  * PayPalBookingButton SDK 패턴 차용 — v1 간소 로더(전역 #paypal-sdk 재사용). 부모(CartPanel)가
  * isCartEnabled 게이트 → flag OFF 면 미렌더. 실 캡처는 운영자 실 PayPal e2e 로 검증.
  */
+import { dayClosedCopy } from '@/lib/dayBlocks';
 import { useState, useEffect, useRef } from 'react';
 import { useCart } from '@/hooks/useCart';
 import { useAuth } from '@/hooks/useAuth';
@@ -18,6 +19,7 @@ import type { CartItem, CartItemBooking } from '@/lib/cart-types';
 import { cartDisplayUsd, cartDisplayTotalUsd } from '@/lib/cart-display';
 import { isMeetingPointProduct, meetingPointFor, memoWithoutPickup } from '@/lib/meetingPoint';
 import { SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
+import { OVER_CAPACITY_CODE, overCapacityText } from '@/lib/passengerCap.js';
 import { authFetch } from '@/lib/authFetch';
 import { useGuestSignup } from '@/hooks/useGuestSignup';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
@@ -143,7 +145,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       if (fresh) { clearRecovery(orderId); setError(rc.authRequired); setStatus('error'); return; }
       remember({ orderID: orderId, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN', review: false, authRequired: true }); setStatus('idle'); return;
     }
-    if (outcome.kind === 'not_captured') { clearRecovery(orderId); setError(outcome.message); setStatus('error'); return; }
+    if (outcome.kind === 'not_captured') { clearRecovery(orderId); setError(outcome.code === 'DATE_UNAVAILABLE' ? dayClosedCopy(language) : outcome.message); setStatus('error'); return; }
     // Server-proven full refund: terminal, not a booking — the cart is kept, no success state.
     if (outcome.kind === 'refunded') { clearRecovery(orderId); setError(outcome.message); setStatus('error'); return; }
     // Generic error: keep the pointer unless the server gives durable evidence of no capture.
@@ -202,6 +204,11 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         const msg = json.code === 'SLOT_FULL' ? sl.SLOT_FULL : sl.DATE_UNAVAILABLE;
         const blocked = typeof json.itemIndex === 'number' ? items[json.itemIndex] : undefined;
         setError(blocked ? `${bookingRoute(blocked.displayName, language)} — ${msg}` : msg);
+        setStatus('error');
+      } else if (json.code === OVER_CAPACITY_CODE) {
+        const over = typeof json.itemIndex === 'number' ? items[json.itemIndex] : undefined;
+        const msg = overCapacityText(lng);
+        setError(over ? `${bookingRoute(over.displayName, language)} — ${msg}` : msg);
         setStatus('error');
       } else {
         setError(json.error || 'Cart order failed');
