@@ -27,6 +27,7 @@ import { charterHasGuestName } from './charterStep5Missing';
 import { cleanContactEmail } from '../../../api/_shared/booking-contact.js';
 import { resolveProductType } from './resolveProductType';
 import { isPastCutoff } from '@/lib/bookingCutoff';
+import { isClosedDay } from '../../../api/_shared/closed-days.js';
 import {
   loadWizardSnapshot,
   saveWizardSnapshot,
@@ -372,6 +373,8 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
       case 4: return !!state.paxCount && state.paxCount >= 1 && !!state.vehicle;
       case 5: {
         if (!state.startDate) return false;
+        // 핵심 코스가 쉬는 날(DMZ 월요일·평일 공휴일)은 서버도 거절한다 — 여기서 먼저 막는다.
+        if (isClosedDay(resolveProductType(state).productType, state.startDate)) return false;
         // PR-W4 (이슈 35): 픽업 시각은 Step 3 select 입력. INITIAL_WIZARD_STATE 가 09:00 기본값.
         if (!state.pickupTime && !state.startTime) return false;
         // 2026-07-28: 마감(전세차량 1h / 투어 8h) 초과면 진행 차단.
@@ -406,6 +409,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
         //   resume 로 Step6 직행 시 약관 미검증 결제 가능(termsAgreed 비저장→false 인데 case6 통과).
         //   case5 와 동일 약관 게이트를 결제 진입 case6 에도 적용 (이 줄 보존 — CRITICAL-2).
         if (!termsAgreed) return false;
+        if (isClosedDay(resolveProductType(state).productType, state.startDate)) return false;
         if (!quote) return false;
         if (quote.needsCustomQuote) return true;
         return quote.subtotalKRW > 0;
