@@ -39,6 +39,8 @@
 //     슬롯 없는 상품은 기존 흐름 그대로 (호출자가 분기 책임).
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { hhmm } from './pickup-time.js';
+
 const PENDING_TTL_MS = 10 * 60 * 1000; // 10분 — PayPal capture 평균 + safety margin
 
 // 하위호환: orderId 없는 옛 단일 엔트리를 식별하는 합성 키. acquire 가 새로
@@ -453,7 +455,8 @@ export function resolveSlotCapacityFromTour(tourData, slotId) {
   if (!Number.isSafeInteger(priceModifierKrw)) {
     return { ok: false, code: 'SLOT_PRICE_MODIFIER_INVALID' };
   }
-  return { ok: true, capacity, priceModifierKrw };
+  const startTime = hhmm(slot.start_time); // 환불 24시간의 기준(주문 스냅샷 slotBooking.startTime) — 꼴이 틀리면 칸을 넣지 않는다
+  return { ok: true, capacity, priceModifierKrw, ...(startTime ? { startTime } : {}) };
 }
 
 /**
@@ -569,8 +572,37 @@ export async function fetchOrderSlotBinding({ adminDb, orderId }) {
  */
 export async function fetchOrderSlotBindingState({ adminDb, orderId }) {
   if (!orderId) return { kind: 'none' };
-  const snap = await adminDb.collection('paypal_order_snapshots').doc(orderId).get();
-  if (!snap.exists) return { kind: 'none' };
+  const state = orderSlotBindingState(await adminDb.collection('paypal_order_snapshots').doc(orderId).get());
+  if (state.kind !== 'ok') return state;
+  return withConfirmedSeat(state, orderId, await seatDayRef(adminDb, state).get());
+}
+
+/** 좌석 근거(kind 'ok')의 그날 원장 문서. */
+export function seatDayRef(adminDb, { binding }) {
+  return adminDb.doc(`tour_availability/${binding.tourId}/dates/${binding.date}`);
+}
+
+/** 주문에 좌석이 적혀 있어도 그날 원장에 확정돼 있지 않으면 옮길 수 없다(transferConfirmedSlot 과 같은 조건) → partial. */
+export function withConfirmedSeat(state, orderId, daySnap) {
+  const { slotId, pax } = state.binding;
+  const day = daySnap && daySnap.exists ? (daySnap.data() || {}) : {};
+  const entry = day.slot_confirmed && day.slot_confirmed[slotId] ? day.slot_confirmed[slotId][orderId] : null;
+  const held = Number((entry && entry.count) || 0);
+  return held === pax && Number((day.slot_bookings || {})[slotId] || 0) >= pax ? state : { kind: 'partial' };
+}
+
+// 좌석 장부가 없는 상품 = 예약 문서의 날짜만 옮기면 되는 것. 나이트투어는 슬롯 없이 팔고 인원을 예약의 tourDate 로 세므로
+// 전세차와 같다(최소 인원이 안 모이면 날짜를 바꾸시라고 안내하는 투어라 거절하면 안 된다).
+const NO_LEDGER_RE = /^(charter|tour[-_]seoul[-_]night$)/i;
+
+/** 온라인 날짜 변경이 되는 좌석 상태인가 — 변경 API 와 두 화면(내 예약·예약 관리)이 같은 답을 쓴다 (2026-12-23). partial = 좌석 근거가 깨짐 → 늘 거절. */
+export function canMoveSeat(state, productType) {
+  return state.kind === 'ok' || (state.kind === 'none' && NO_LEDGER_RE.test(String(productType || '')));
+}
+
+/** 이미 읽은 주문 스냅샷 문서 → 바인딩 상태. */
+export function orderSlotBindingState(snap) {
+  if (!snap || !snap.exists) return { kind: 'none' };
   const data = snap.data() || {};
   if (!('slotBooking' in data) || data.slotBooking === null || data.slotBooking === undefined) return { kind: 'none' };
   const binding = readSlotFields(data.slotBooking);
@@ -608,11 +640,13 @@ function slotError(code, message) {
  * @param {(booking: object, nowMs: number, tx: object) => boolean|Promise<boolean>} args.verifyBooking  재시도마다 호출되는 예약 재검증.
  *   같은 tx 로 문서를 더 **읽을** 수 있다(쓰기 전 단계에서 호출된다 — modifyBooking 의 cart_orders 재확인).
  * @param {Date} [args.now]
- * @returns {Promise<{ok:true, capacity:number, remaining:number, priceModifierKrw:number}>}
+ * @param {(booking: object, startTime: string, nowMs: number) => object} [args.startPatch]  옮길 때 이 시간대의 지금 시작 시각으로
+ *   예약에 더 쓸 칸(운영자가 시간을 바꿨을 때, 시각이 없는 시간대는 ''). 새 날짜가 그 시각으로 너무 가까우면 여기서 던진다.
+ * @returns {Promise<{ok:true, capacity:number, remaining:number, priceModifierKrw:number, started:object}>}
  * @throws Error{code: 'BOOKING_CHANGED'|'SLOT_BINDING_MISMATCH'|'DATE_UNAVAILABLE'|'SLOT_FULL'|SLOT_* 상품 코드}
  */
 export async function transferConfirmedSlot({
-  adminDb, orderId, tourId, slotId, pax, fromDate, toDate, bookingRef, snapshotRef, bookingPatch, verifyBooking, now,
+  adminDb, orderId, tourId, slotId, pax, fromDate, toDate, bookingRef, snapshotRef, bookingPatch, verifyBooking, startPatch, now,
 }) {
   const fromRef = adminDb.doc(`tour_availability/${tourId}/dates/${fromDate}`);
   const toRef = adminDb.doc(`tour_availability/${tourId}/dates/${toDate}`);
@@ -641,6 +675,7 @@ export async function transferConfirmedSlot({
 
     const product = resolveSlotCapacityFromTour(tourSnap.exists ? (tourSnap.data() || {}) : null, slotId);
     if (!product.ok) throw slotError(product.code);
+    const started = startPatch ? startPatch(booking, product.startTime || '', nowMs) : {};
 
     const to = toSnap.exists ? (toSnap.data() || {}) : {};
     if (to.status === 'blackout' || to.status === 'fully_booked') {
@@ -682,10 +717,11 @@ export async function transferConfirmedSlot({
       slotBookingMovedAt: nowIso,
       slotBookingPreviousDate: fromDate,
     }, { merge: true });
-    tx.update(bookingRef, bookingPatch);
+    tx.update(bookingRef, { ...bookingPatch, ...started });
 
     return {
       ok: true,
+      started,
       capacity: product.capacity,
       remaining: product.capacity - (toSummary.total + pax),
       priceModifierKrw: product.priceModifierKrw,
