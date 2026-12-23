@@ -70,7 +70,7 @@ describe('ManifestSwitcher', () => {
 
     await waitFor(() => {
       expect(manifest.getAttribute('href')).toBe('/manifest.webmanifest');
-      expect(apple.getAttribute('href')).toBe('/icons/icon-192.png');
+      expect(apple.getAttribute('href')).toBe('/icons/app-icon-180.png');
     });
   });
 });
