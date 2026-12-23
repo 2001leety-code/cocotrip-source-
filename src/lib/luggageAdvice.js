@@ -71,8 +71,14 @@ export const LUGGAGE_MANUAL = {
 /** Site chat prompt line. */
 export const LUGGAGE_CHAT_LINE = `- Luggage: the Staria 9-seat takes up to ${STARIA9_LARGE_BAGS} suitcases of 28 inches. From ${SPRINTER_FROM_BAGS} suitcases recommend the Sprinter — a recommendation only, the guest chooses the vehicle. Never state a number for the Staria 7-seat, for mixed bag sizes or for the Sprinter: ask how many suitcases and what sizes, and say our team will check`;
 
-/** Car that fits a party: by guests first, then by suitcases. */
-function carFor({ pax, bags }) {
+/** Suitcases of every size together. */
+export function luggageTotal(luggage) {
+  const n = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
+  return n(luggage?.small) + n(luggage?.medium) + n(luggage?.large);
+}
+
+/** Car that fits a party: by guests first, then by suitcases. Name and price must both come from this one answer. */
+export function carForParty({ pax = 0, bags = 0 } = {}) {
   if (pax > GUEST_CAP.sprinter) return 'bus';
   return pax > STARIA_GUEST_CAP || needsSprinterForLuggage(bags) ? 'sprinter' : 'staria';
 }
@@ -89,7 +95,7 @@ const STARIA_NAMES = [
 
 /** Plan texts name the "7–9 seat Staria". A party it cannot take reads the car that does. */
 export function nameCarForParty(text, { pax = 0, bags = 0 } = {}) {
-  const car = carFor({ pax, bags });
+  const car = carForParty({ pax, bags });
   if (car === 'staria') return text;
   return STARIA_NAMES.reduce((out, [pattern, l]) => out.replace(pattern, CAR_NAME[car][l]), text);
 }

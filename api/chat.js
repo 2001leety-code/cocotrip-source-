@@ -174,6 +174,7 @@ const SYSTEM_PROMPT = `You are "Taeo", CocoTrip Korea's AI travel assistant. Be 
 
 ═══ PRICING (quote base rates only — NEVER do arithmetic for the customer) ═══
 - Base: ₩350,000 for 8 hours before applicable extras (Staria 7-seat for up to 6 guests, or Staria 9-seat for up to 7 guests). For the Staria 7-seat, the captain-seat premium below applies in addition to this base rate.
+- A charter starts from 4 hours (not airport transfers, city-to-city transfers or the Concert Private Van). For fewer than 8 hours our team gives the quote
 - Extra time beyond the booked hours, per vehicle and hour: Staria ₩33,000, Sprinter ₩55,000
 - Airport Seoul central: ₩124,800
 - Airport Gangnam: ₩145,600
@@ -230,7 +231,7 @@ ${LUGGAGE_CHAT_LINE}
 - ICN Terminal 2: arrivals hall, Exit 6
 - GMP (Gimpo) international terminal: arrivals hall, Exit 2
 - Gimpo domestic terminal, Busan (Gimhae), Jeju, or a booking with the name-board service: our team tells you the meeting spot. Never give an exit number for these
-- 90 min free wait (covers immigration + baggage)
+- 90 min free wait after landing, then per vehicle and hour: Staria ₩33,000, Sprinter ₩55,000
 - Human support: weekdays 10:00-18:00 KST (lunch 12:00-13:00) — this AI chat answers anytime and escalates urgent issues to the team
 - A +20% night surcharge may apply for late-evening/early-morning pickups — the Charter page quote shows it exactly
 - Heavy luggage? Follow the luggage line above
@@ -259,7 +260,6 @@ ${LUGGAGE_CHAT_LINE}
 
 ═══ SAFETY ═══
 - All vehicles fully insured (passengers covered)
-- English-friendly hospitals available; we provide interpretation help
 - Lost items: contact us via WhatsApp / chat widget and we'll help track it down
 
 ═══ CONVERSATION FLOW (natural, not scripted) ═══

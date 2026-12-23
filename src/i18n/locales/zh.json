@@ -1846,7 +1846,7 @@
       "recommended": "推荐",
       "allOptions": "所有选项",
       "charterRecTitle": "CocoTrip 专属包车",
-      "charterRecSub": "门到门 · 司机协助装载全部行李 · 英语沟通",
+      "charterRecSub": "门到门 · 司机协助搬运行李 · 英语沟通",
       "bookCharter": "预订包车",
       "free": "免费",
       "tip": "提示",
@@ -2270,7 +2270,7 @@
   },
   "vehicle": {
     "staria": "Staria（最多7人）",
-    "sprinter": "Sprinter（最多10人）",
+    "sprinter": "Sprinter（最多15人）",
     "sprinterMid": "Sprinter Mid（最多7人）",
     "bus": "巴士（最多30人）"
   },

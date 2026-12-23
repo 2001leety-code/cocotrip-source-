@@ -100,10 +100,10 @@ describe('PR-C pickRecommendedTransport — FEATURE_CHARTER_HERO_PRICE 플래그
     expect(rec).toEqual({
       key: 'cocotrip_charter',
       // 2026-11-19: group reason (taxi seats 4 → 7–9 seat Staria).
-      reason_ko: '택시는 4인승이라 인원·짐이 많으면 다 타기 어려워요 — 7~9인승 스타리아 코코트립 차량을 추천합니다 (기사가 모든 짐 적재)',
-      reason_en: 'A Korean taxi seats 4 and fits little luggage — book a CocoTrip charter (7–9 seat Staria); your driver loads all bags',
-      reason_ja: '韓国のタクシーは4人乗りで荷物もあまり積めません — 7〜9人乗りスタリアのCocoTripチャーターを推奨（ドライバーが全荷物を積載）',
-      reason_zh: '韩国出租车只能坐4人、行李空间小 — 推荐CocoTrip包车（7–9座Staria，司机协助装载所有行李）',
+      reason_ko: '택시는 4인승이라 인원·짐이 많으면 다 타기 어려워요 — 7~9인승 스타리아 코코트립 차량을 추천합니다',
+      reason_en: 'A Korean taxi seats 4 and fits little luggage — book a CocoTrip charter (7–9 seat Staria)',
+      reason_ja: '韓国のタクシーは4人乗りで荷物もあまり積めません — 7〜9人乗りスタリアのCocoTripチャーターを推奨',
+      reason_zh: '韩国出租车只能坐4人、行李空间小 — 推荐CocoTrip包车（7–9座Staria）',
       cta_link: '/charter',
     });
   });

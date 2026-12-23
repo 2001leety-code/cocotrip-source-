@@ -42,7 +42,7 @@ const COPY: Record<Lang, {
   ko: {
     servicesTitle: '차량 대절 서비스 종류',
     services: [
-      '공항 픽업·샌딩 — 인천·김포·부산·제주 공항과 숙소 사이 편도 이동. 기사가 도착 로비에서 대기합니다(인천 1터미널 10번 출구, 2터미널 6번 출구, 김포 국제선 2번 출구. 그 밖의 만나는 곳은 담당자가 알려 드립니다).',
+      '공항 픽업·샌딩 — 인천·김포·부산·제주 공항과 숙소 사이 편도 이동. 기사가 도착 로비에서 대기합니다(인천 1터미널 10번 출구, 2터미널 6번 출구, 김포 국제선 2번 출구. 그 밖의 공항과 이름 팻말을 추가하신 예약은 만나는 곳을 담당자가 알려 드립니다).',
       '당일 전세 투어 — 8~10시간 동안 차량과 기사를 하루 단위로 씁니다. 일정은 손님이 정합니다.',
       '1박 이상 장거리 — 여러 도시를 이동하는 일정. 숙박은 손님이 직접 예약합니다.',
       '공연 전용 밴 — 서울 호텔과 공연장 사이를 오가는 전용 차량. 공연 뒤 귀가만 또는 왕복이며, 1~7명까지 차 한 대 값이 같고 야간 할증이 없습니다.',
@@ -88,7 +88,7 @@ const COPY: Record<Lang, {
   en: {
     servicesTitle: 'Private charter services',
     services: [
-      'Airport transfer — one-way between Incheon, Gimpo, Busan or Jeju airport and your accommodation. Your driver waits in the arrivals hall: Exit 10 at Incheon Terminal 1, Exit 6 at Incheon Terminal 2, Exit 2 at the Gimpo international terminal. Elsewhere our team tells you where to meet.',
+      'Airport transfer — one-way between Incheon, Gimpo, Busan or Jeju airport and your accommodation. Your driver waits in the arrivals hall: Exit 10 at Incheon Terminal 1, Exit 6 at Incheon Terminal 2, Exit 2 at the Gimpo international terminal. At other airports, or if you add the name sign service, our team tells you where to meet.',
       'Full-day charter tour — car and driver for 8-10 hours. You decide the itinerary.',
       'Multi-day intercity — routes across several cities. You book your own lodging.',
       'Concert Private Van — a private van between your Seoul hotel and a concert. Return after the show or round trip, one price per van for 1 to 7 people, no night surcharge.',
@@ -134,7 +134,7 @@ const COPY: Record<Lang, {
   ja: {
     servicesTitle: '専用車チャーターの種類',
     services: [
-      '空港送迎 — 仁川・金浦・釜山・済州の空港と宿泊先の片道送迎。到着ロビーでドライバーがお待ちします（仁川第1ターミナルは10番出口、第2ターミナルは6番出口、金浦の国際線は2番出口。そのほかの場所は担当者がお知らせします）。',
+      '空港送迎 — 仁川・金浦・釜山・済州の空港と宿泊先の片道送迎。到着ロビーでドライバーがお待ちします（仁川第1ターミナルは10番出口、第2ターミナルは6番出口、金浦の国際線は2番出口。そのほかの空港と、お名前のボードを追加されたご予約は、お会いする場所を担当者がお知らせします）。',
       '一日チャーターツアー — 8〜10時間、車とドライバーを貸し切ります。行程はお客様が決めます。',
       '1泊以上の長距離 — 複数都市を移動する行程。宿泊はお客様ご自身の予約です。',
       'コンサート貸切バン — ソウルのホテルとコンサート会場を結ぶ貸切車。帰りのみ、または往復。1〜7名まで1台同じ料金で、夜間割増はありません。',
@@ -180,7 +180,7 @@ const COPY: Record<Lang, {
   zh: {
     servicesTitle: '包车服务类型',
     services: [
-      '机场接送 — 仁川、金浦、釜山、济州机场与住处之间的单程接送。司机在到达大厅等候（仁川1号航站楼10号出口、2号航站楼6号出口、金浦国际线2号出口，其他会面地点由工作人员告知）。',
+      '机场接送 — 仁川、金浦、釜山、济州机场与住处之间的单程接送。司机在到达大厅等候（仁川1号航站楼10号出口、2号航站楼6号出口、金浦国际线2号出口；其他机场以及加选接机牌服务的预订，由工作人员告知会面地点）。',
       '当日包车游 — 8至10小时包用车辆与司机，行程由您决定。',
       '多日长途 — 跨城市行程。住宿由您自行预订。',
       '演唱会专车 — 往来首尔酒店与演唱会场馆的专属用车。可选散场返程或往返，1至7人每车同价，不收夜间附加费。',

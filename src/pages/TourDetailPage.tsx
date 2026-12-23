@@ -29,6 +29,7 @@ import { TourStopList } from '@/components/tours/TourStopList';
 import { TourStopMap } from '@/components/tours/TourStopMap';
 import { TourRouteSummary } from '@/components/tours/TourRouteSummary';
 import { hasReliableEditorialTiming } from '@/lib/tourTiming';
+import { GUEST_CAP } from '@/lib/passengerCap.js';
 import { TourBookingDialog } from '@/components/tours/TourBookingDialog';
 import { RefundPolicyModal } from '@/components/tours/RefundPolicyModal';
 import { TourCancellationSection } from '@/components/tours/TourCancellationSection';
@@ -100,7 +101,7 @@ const VEHICLE_KEY: Record<string, 'staria' | 'sprinter' | 'sprinterMid' | 'bus'>
 
 const VEHICLE_FALLBACK: Record<string, string> = {
   Staria:     'Staria (max 7 pax)',
-  Sprinter:   'Sprinter (max 10 pax)',
+  Sprinter:   `Sprinter (max ${GUEST_CAP.sprinter} pax)`,
   SprinterMid:'Sprinter Mid (max 7 pax)',
   Bus:        'Bus (max 30 pax)',
 };

@@ -1,0 +1,117 @@
+// @vitest-environment jsdom
+/**
+ * Astra 2026-12-23 on PR #1638: the plan page's airport guide named one car and priced another, showed the
+ * Incheon → Seoul amount for every airport, and the airport picks ignored the suitcases.
+ */
+import React from 'react';
+import { readFileSync } from 'node:fs';
+import { cleanup, render } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AirportToLodgingGuide } from '../../src/pages/PlanDetailPage/components/AirportToLodgingGuide';
+import { airportPriceZone, isIncheonToSeoul } from '../../src/lib/airportZone.js';
+import { nightContact, pickDepartureTransport, pickRecommendedTransport } from '../../api/_ai_core/agents/RouteAgent.js';
+import { HELD_PRICES } from '../../api/_shared/support-manual-prices.js';
+import spec from '../../src/data/pricing_spec.json';
+
+void React;
+vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en', t: {}, changeLanguage: () => {} }) }));
+vi.mock('@/lib/analytics', () => ({ trackAdClick: () => {} }));
+afterEach(cleanup);
+
+const ATP = spec.airport_transfer_prices as unknown as Record<string, { priceKRW: number; durationMin: number }>;
+const won = (n: number) => `₩${n.toLocaleString('en-US')}`;
+const show = (input: Record<string, unknown>) => {
+  render(<MemoryRouter><AirportToLodgingGuide plan={{ input: { arrival_time: '10:00', regions: ['Seoul'], ...input } } as never} /></MemoryRouter>);
+  return document.body.textContent ?? '';
+};
+const ICN = { arrival_airport: 'ICN_T1', hotel_address: '서울 중구 명동역' };
+
+describe('airport guide: one car for the name and the price', () => {
+  it('4 guests with 7 suitcases read the Sprinter and its price, with 6 the Staria', () => {
+    const seven = show({ ...ICN, pax: 4, luggage: { large: 7 } });
+    expect(seven).toContain('Sprinter');
+    expect(seven).toContain(won(ATP['seoul-central'].priceKRW * 2));
+    expect(seven).not.toContain(won(ATP['seoul-central'].priceKRW));
+    cleanup();
+    const six = show({ ...ICN, pax: 4, luggage: { large: 6 } });
+    expect(six).toContain('Staria');
+    expect(six).toContain(won(ATP['seoul-central'].priceKRW));
+  });
+  it('a bus party and a night pickup (surcharge) show no charter amount', () => {
+    expect(show({ ...ICN, pax: 16 })).not.toMatch(/₩(124,800|249,600)/);
+    cleanup();
+    expect(show({ ...ICN, pax: 4, arrival_time: '18:00' })).not.toContain('₩124,800');
+  });
+});
+
+describe('airport guide: amount and minutes of the real leg only', () => {
+  it('Gimhae → Busan shows the Busan row and no Seoul train or bus', () => {
+    const text = show({ arrival_airport: 'PUS', hotel_address: '부산 해운대구 해운대역', regions: ['부산'], pax: 4 });
+    expect(text).toContain(won(ATP['busan-metro'].priceKRW));
+    expect(text).toContain(`${ATP['busan-metro'].durationMin} min`);
+    expect(text).not.toMatch(/AREX Express Train|Airport Limousine Bus|₩124,800|₩60,000|60 min/);
+  });
+  it('Gangnam has its own row', () => {
+    const text = show({ ...ICN, hotel_address: '서울 강남구 강남역', pax: 4 });
+    expect(text).toContain(won(ATP['seoul-gangnam'].priceKRW));
+    expect(text).not.toContain('₩60,000');
+  });
+  it('a leg the table does not name shows no charter amount or minutes', () => {
+    const text = show({ arrival_airport: 'CJU', hotel_address: '제주 서귀포시 중문관광단지', regions: ['제주'], pax: 4 });
+    expect(text).toContain('Book CocoTrip Charter');
+    expect(text).not.toMatch(/₩|\d+ min/);
+  });
+  it('zones: known pairs only, held prices never', () => {
+    expect(airportPriceZone({ airport: 'ICN', lodging: 'Lotte Hotel', city: 'Seoul' })).toBeNull();
+    expect(isIncheonToSeoul({ airport: 'ICN', lodging: 'Lotte Hotel', city: 'Seoul' })).toBe(true);
+    expect(isIncheonToSeoul({ airport: 'GMP', lodging: '명동', city: '서울' })).toBe(false);
+    expect(airportPriceZone({ airport: 'ICN_T2', lodging: 'Haeundae Hotel', city: 'busan' })).toBe('busan');
+    expect(airportPriceZone({ airport: 'ICN', lodging: '춘천 명동길', city: '춘천' })).toBe('chuncheon');
+    expect(airportPriceZone({ airport: 'ICN', lodging: '명동길 3', city: '전주' })).toBeNull();
+    for (const airport of ['ICN', 'GMP', 'PUS', 'CJU', 'TAE', '']) {
+      for (const lodging of ['명동', '강남', '부산', '제주시', '속초', '수원', 'Itaewon']) {
+        const zone = airportPriceZone({ airport, lodging });
+        if (zone === null) continue;
+        expect(ATP[zone]?.priceKRW, `${airport} ${lodging}`).toBeGreaterThan(0);
+        expect(HELD_PRICES).not.toContain(zone);
+      }
+    }
+  });
+});
+
+describe('server picks count the suitcases on arrival and departure', () => {
+  const day = { leaveHHMM: '14:00', paxCount: 4, region: 'seoul', airportKey: 'ICN' };
+  it('7 suitcases → Sprinter in four languages, 6 → Staria; nobody promises to load everything', () => {
+    for (const pick of [pickRecommendedTransport, pickDepartureTransport]) {
+      const seven = pick({ ...day, luggage: { large: 4, medium: 2, small: 1 } }) as Record<string, string>;
+      const six = pick({ ...day, luggage: { large: 6 } }) as Record<string, string>;
+      for (const key of ['reason_ko', 'reason_en', 'reason_ja', 'reason_zh']) {
+        expect(seven[key]).toMatch(/스프린터|Sprinter|スプリンター/);
+        expect(six[key]).toMatch(/스타리아|Staria|スタリア/);
+        expect(six[key]).not.toMatch(/모든 짐|all bags|全荷物|所有行李/);
+      }
+    }
+    for (const l of ['ko', 'en', 'ja', 'zh']) expect(readFileSync(`src/i18n/locales/${l}.json`, 'utf8')).not.toMatch(/모든 짐 적재|loads all luggage|全荷物を積載|装载全部行李/);
+  });
+  it('the price follows the same car', () => {
+    vi.stubEnv('FEATURE_CHARTER_HERO_PRICE', 'true');
+    try {
+      expect(pickRecommendedTransport({ ...day, luggage: { large: 7 } }).est_price_krw).toBe(ATP['seoul-central'].priceKRW * 2);
+      expect(pickRecommendedTransport({ ...day, luggage: { large: 6 } }).est_price_krw).toBe(ATP['seoul-central'].priceKRW);
+      expect(pickDepartureTransport({ ...day, luggage: { large: 7 } })?.est_price_krw).toBe(ATP['seoul-central'].priceKRW * 2);
+    } finally { vi.unstubAllEnvs(); }
+  });
+});
+
+describe('texts that do not know the party', () => {
+  it('the night WhatsApp line names no seat count', () => {
+    for (const l of ['ko', 'en', 'ja', 'zh']) expect(nightContact(l).text).not.toMatch(/7[~–〜-]9/);
+  });
+  it('the charter page sends name-sign bookings to our team for the meeting spot', () => {
+    const words = { ko: '이름 팻말', en: 'name sign', ja: 'お名前のボード', zh: '接机牌' };
+    const page = readFileSync('src/components/charter/CharterSeoInfo.tsx', 'utf8').split('\n').filter((line) => /10번 출구|Exit 10|10番出口|10号出口/.test(line));
+    expect(page).toHaveLength(4);
+    Object.values(words).forEach((word, i) => expect(page[i]).toContain(word));
+  });
+});
