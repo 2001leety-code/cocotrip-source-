@@ -222,7 +222,8 @@ export const AIRPORT_ZONES = {
     'gapyeong-nami': { regions: ['경기', '강원'], words: ['가평', '남이섬'] },
     chuncheon: { regions: ['강원'], words: ['춘천'] },
     'pyeongchang-yongpyong': { regions: ['강원'], words: ['평창', '용평', '알펜시아'] },
-    'gangneung-sokcho': { regions: ['강원'], words: ['강릉', '속초'] },
+    sokcho: { regions: ['강원'], words: ['속초'] },
+    gangneung: { regions: ['강원'], words: ['강릉'] },
     busan: { regions: ['부산'], words: ['부산', '부산시내'] },
   },
   GMP: {
@@ -232,6 +233,10 @@ export const AIRPORT_ZONES = {
   // 시내 값이라 "부산"·"제주"만 적으면 시내인지 알 수 없다 → "시내"까지 적어야 값이 나온다.
   PUS: { 'busan-metro': { regions: ['부산'], words: ['부산시내'] } },
   CJU: { 'jeju-metro': { regions: ['제주'], words: ['제주시내'] } },
+};
+// 요금표에 따로 줄이 없고 다른 줄과 값이 같다고 정한 곳(운영자 2026-12-23: 김포→수원 = 김포→강남). 거리표 값과 같은지 시험이 잠근다.
+export const SAME_FARE_ZONES = {
+  GMP: { suwon: { regions: ['경기'], words: ['수원'], alone: true, fare: 'gimpo-seoul-gangnam', label: '수원 (GMP 픽업)' } },
 };
 const AIRPORTS = {
   ICN: /인천\s*(국제)?\s*공항|\bICN\b/i,
@@ -291,7 +296,8 @@ function onlyZone(place, zones) {
   const rest = words.filter((w) => !names([w], zone.words));
   const far = (p) => !p.regions.some((r) => zone.regions.includes(r));
   if (Object.values(zones).some((z) => z !== zone && hints(rest, z.words))) return null;
-  if (KNOWN_PLACES.some((p) => far(p) && hints(rest, p.words))) return null;
+  // alone = 이름 하나에만 값을 정한 곳. 같은 도라도 다른 아는 곳(에버랜드·용인·가평 …)이 같이 적히면 한 곳이 아니다.
+  if (KNOWN_PLACES.some((p) => (zone.alone || far(p)) && hints(rest, p.words))) return null;
   return regionsOf(words).every((r) => zone.regions.includes(r)) ? hits[0] : null;
 }
 
@@ -305,9 +311,11 @@ function airportProduct(spec, data) {
   if (!airportOnly(airport[0].place, code)) return null;
   // 김포 표에는 없는 동네(송파·수원 …)가 같이 적혔으면 한 곳이 아니다 → 가장 넓은 인천 표로도 센다.
   if (Object.values(AIRPORT_ZONES.ICN).filter((z) => names(wordsOf(other[0].place), z.words)).length > 1) return null;
-  const key = onlyZone(other[0].place, AIRPORT_ZONES[code]);
+  const zone = onlyZone(other[0].place, { ...AIRPORT_ZONES[code], ...SAME_FARE_ZONES[code] });
+  const same = zone && SAME_FARE_ZONES[code] && SAME_FARE_ZONES[code][zone];
+  const key = same ? same.fare : zone;
   const price = key && spec.airport_transfer_prices[key];
-  return price ? { productType: `airport_${key.replace(/-/g, '_')}`, label: price.name_ko } : null;
+  return price ? { productType: `airport_${key.replace(/-/g, '_')}`, label: same ? same.label : price.name_ko } : null;
 }
 
 function tourProduct(spec, data) {

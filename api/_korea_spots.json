@@ -8489,7 +8489,7 @@
         "address": "경기 파주시 군내면 산목동길 177",
         "category": "activity",
         "stayDuration": 60,
-        "tip": "Entry requires purchasing a ticket as part of a DMZ tour package. Be prepared for a steep descent and ascent; a shuttle train is available for those with mobility issues, but walking is the primary way to experience the tunnel.",
+        "tip": "Private cars and vans cannot enter: buy a DMZ Peace Tour ticket at the Imjingak ticket office (09:00-14:30, original passport needed) and ride the Paju City shuttle bus. Be prepared for a steep descent and ascent; a shuttle train is available for those with mobility issues, but walking is the primary way to experience the tunnel.",
         "nearestStation": "DMZ 투어 버스 이용",
         "priceRange": "80000-150000 (tour package)",
         "hours": "투어 일정에 따라 상이 (일반적으로 09:00-17:00, 월요일 및 공휴일 휴무)",
@@ -8506,7 +8506,7 @@
         "address": "경기 파주시 장단면 노상리",
         "category": "culture",
         "stayDuration": 30,
-        "tip": "Part of most DMZ tours, it offers a rare opportunity to view North Korean territory through binoculars. The best time to visit is on a clear day for optimal visibility across the border.",
+        "tip": "Reached only on the Paju City shuttle bus from Imjingak, it offers a rare opportunity to view North Korean territory through binoculars. The best time to visit is on a clear day for optimal visibility across the border.",
         "nearestStation": "DMZ 투어 버스 이용",
         "priceRange": "80000-150000 (tour package)",
         "hours": "투어 일정에 따라 상이 (일반적으로 09:00-17:00, 월요일 및 공휴일 휴무)",
@@ -8515,23 +8515,6 @@
         ],
         "photoSpot": "The observation deck provides a panoramic view of North Korea, best captured on a clear day with a telephoto lens.",
         "waitTime": "weekend 10-20min, weekday <10min",
-        "reservationRequired": true
-      },
-      {
-        "name": "도라산역",
-        "nameEn": "Dorasan Station",
-        "address": "경기 파주시 장단면 도라산리",
-        "category": "culture",
-        "stayDuration": 30,
-        "tip": "A symbolic station aspiring to connect the Korean peninsula to Europe, it's a poignant stop on DMZ tours. You can purchase a commemorative ticket, but active train services to North Korea are not available.",
-        "nearestStation": "DMZ 투어 버스 이용",
-        "priceRange": "80000-150000 (tour package), commemorative ticket ~1000",
-        "hours": "투어 일정에 따라 상이 (일반적으로 09:00-17:00, 월요일 및 공휴일 휴무)",
-        "bestSeason": [
-          "all"
-        ],
-        "photoSpot": "The 'South-North Korea' sign and the platform itself offer symbolic photo opportunities, especially with the 'Pyeongyang' destination sign.",
-        "waitTime": "weekend <10min, weekday <5min",
         "reservationRequired": true
       },
       {
@@ -8613,7 +8596,7 @@
         "stayDuration": 90,
         "tip": "Offering panoramic views of the Han River and North Korean territory, this observatory is an alternative to Dora Observatory and is more accessible for independent visitors without a full DMZ tour.",
         "nearestStation": "금촌역 버스 30분",
-        "priceRange": "3000 (adults)",
+        "priceRange": "free",
         "hours": "매일 09:00-17:00 (월 휴무)",
         "bestSeason": [
           "all"
