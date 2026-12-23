@@ -17,7 +17,8 @@ const ADD_ONS = {
   japanese_driver: '일본어 가능 기사', chinese_driver: '중국어 가능 기사', private_guide: '가이드 동행', licensed_guide: '가이드 동행',
   child_booster_seat: '카시트(부스터)', child_seat: '카시트', airport_picket: '이름 팻말', hanbok_rental: '한복 대여', attraction_pass: '입장권',
 };
-const OPTIONS = { 카시트: '카시트', 피켓: '이름 팻말' };
+// 텔레그램 빠른 예약의 옵션 코드(quick-book-form.js)
+const OPTIONS = { childseat: '카시트', picket: '이름 팻말', guide: '가이드 동행' };
 const STAYS = { Seoul: '서울', 'at the destination': '여행지', 'back to Seoul every day': '매일 서울로 돌아옴' };
 // 투어와 차터의 가는 곳은 장소 칸이 비고 상품에만 있다. 이름은 닫힌 목록에서만 읽는다(customer-labels.js 의 투어 제목·상품 코드).
 const TRIP_AREAS = [
@@ -40,7 +41,7 @@ const RIDE_PARTS = [
   [/^Flight arrives: ([01]\d:[0-5]\d|2[0-3]:[0-5]\d)$/, (v) => `비행기 도착: ${v}`],
 ];
 
-const KNOWN_PART = /^(Tour|Charter|Name|Phone|Messenger|Pickup|Pickup address|Drop-off address|Vehicle|Date|Last day|Stay|Terminal|Flight|Flight arrives|Luggage|Time|Slot|Add-ons|Hanbok|Driver lang|Notes|Terms agreed|Marketing|Child under 14|Guardian consent):|^✈|^\d{1,3} pax$|^(EN|KO|JA|ZH)(\/[A-Z]{2})* driver$/;
+const KNOWN_PART = /^(Tour|Charter|Name|Phone|Messenger|Pickup|Pickup address|Drop-off address|Vehicle|Date|Last day|Stay|Terminal|Flight|Flight arrives|Luggage|Time|Slot|Add-ons|Hanbok|Driver lang|Notes|Terms agreed|Marketing|Child under 14|Guardian consent):|^Inline booking from plan |^✈|^\d{1,3} pax$|^(EN|KO|JA|ZH)(\/[A-Z]{2})* driver$/;
 
 /** @returns {string[]} */
 export function rideNotes(booking) {
@@ -53,12 +54,12 @@ export function rideNotes(booking) {
   const loose = memo.split(' | ').some((p) => p.trim() && !KNOWN_PART.test(p.trim()));
   const options = [
     ...(Array.isArray(booking.options) ? booking.options : []),
-    booking.requireCarSeat === true ? '카시트' : '', booking.requirePicket === true ? '피켓' : '',
+    booking.requireCarSeat === true ? 'childseat' : '', booking.requirePicket === true ? 'picket' : '',
   ];
   const extras = [...new Set(options.map((o) => pick(OPTIONS, String(o))).filter(Boolean))];
   if (extras.length) lines.push(`준비: ${extras.join(', ')}`);
   // 적혔는데 꼴이 달라 못 보여 주는 편명·메신저·옵션
-  const typedFlight = String((booking.airport && booking.airport.flightNumber) || booking.flightNumber || memoValue(booking, 'Flight')).trim();
+  const typedFlight = airField(booking, 'flightNumber', 'Flight');
   const lost = (typedFlight && !FLIGHT.test(typedFlight)) || (memoValue(booking, 'Messenger') && !rideMessenger(booking).includes(': '))
     || options.some((o) => o && !pick(OPTIONS, String(o)));
   return [...new Set(lines), ...(memoHasRequestText(memo) || loose || lost ? ['손님 요청이나 메모가 있어요. 내용은 운영자에게 확인해 주세요.'] : [])];
@@ -75,26 +76,59 @@ export function rideProduct(booking) {
 export function tripArea(booking) {
   const cart = /^Charter: .* → ([^|]+?)(?: \| |$)/.exec(String(booking.memo || ''));
   const area = cart ? dispatchArea(cart[1]) : '';
-  if (area || /^airport(?:_|$)/.test(productCode(booking))) return area;
-  const found = TRIP_AREAS.find(([re]) => re.test(rideProduct(booking)));
+  if (area || isAirportRide(booking)) return area;
+  // 운영자가 달력에 적은 상품 이름("DMZ 프라이빗 투어")에서도 표의 지역 이름만 고른다
+  const found = TRIP_AREAS.find(([re]) => re.test(rideProduct(booking) || productCode(booking)));
   return found ? found[1] : '';
 }
 
-/** 공항 칸: 터미널 1·2, 편명 꼴, 짐 개수만. */
+const isAirportRide = (booking) => /^airport(?:_|$)/.test(productCode(booking));
+/** 공항 칸 → 빠른 예약의 바깥 자리 → 메모 차례로 읽는다. */
+const airField = (booking, key, memoName) => String((booking.airport && booking.airport[key]) || booking[key] || memoValue(booking, memoName) || '').trim();
+
+const TERMINALS = { GMP_DOM: '국내선', GMP_INT: '국제선', 국내선: '국내선', 국제선: '국제선' };
+function terminalText(booking) {
+  const typed = airField(booking, 'terminal', 'Terminal');
+  const m = /^(?:인천(?:국제)?공항\s*)?(?:제\s*)?T?(?:erminal\s*)?([12])\s*(?:여객\s*)?(?:터미널)?$/i.exec(typed);
+  return m ? `${m[1]}터미널` : pick(TERMINALS, typed);
+}
+
+/** 터미널, 편명 꼴, 짐 개수만. */
 export function rideFlight(booking) {
-  // 텔레그램 빠른 예약은 공항 칸이 예약 문서 바깥 자리에 있다
-  const quick = { terminal: booking.terminal, flightNumber: booking.flightNumber, luggage: { small: booking.luggageSmall, medium: booking.luggageMedium, large: booking.luggageLarge } };
-  const air = { ...airportDetails(quick), ...airportDetails(booking.airport) };
-  const terminal = /^T?([12])$/i.exec(String(air.terminal || '').trim());
-  const flight = String(air.flightNumber || '').trim();
-  const bags = Object.values(air.luggage || {}).reduce((sum, n) => sum + n, 0);
-  return [terminal ? `${terminal[1]}터미널` : '', FLIGHT.test(flight) ? flight.toUpperCase() : '', bags > 0 && bags < 100 ? `짐 ${bags}개` : ''].filter(Boolean).join(' · ');
+  const flight = airField(booking, 'flightNumber', 'Flight');
+  const quick = { luggage: { small: booking.luggageSmall, medium: booking.luggageMedium, large: booking.luggageLarge } };
+  const { luggage } = { ...airportDetails(quick), ...airportDetails(booking.airport) };
+  const bags = Object.values(luggage || {}).reduce((sum, n) => sum + n, 0);
+  return [terminalText(booking), FLIGHT.test(flight) ? flight.toUpperCase() : '', bags > 0 && bags < 100 ? `짐 ${bags}개` : ''].filter(Boolean).join(' · ');
+}
+
+/**
+ * 플랜 화면의 공항 픽업(InlineBookingCard)은 '타는 곳' 칸에 내릴 지역 이름이 들어 있다. 공항에서 타서 그 지역에 내리는 예약으로 읽는다.
+ * 어느 공항인지는 손님이 고른 터미널로만 안다. 모르면 비워 운영자에게 묻게 한다.
+ */
+export function rideView(booking) {
+  if (!booking || !isAirportRide(booking) || booking.dropoffLocation || !/^Inline booking from plan /.test(String(booking.memo || ''))) return booking;
+  const terminal = airField(booking, 'terminal', 'Terminal');
+  const from = /^T[12]$/.test(terminal) ? 'ICN' : /^GMP_/.test(terminal) ? 'GMP' : '';
+  return { ...booking, pickupLocation: from, dropoffLocation: booking.pickupLocation };
+}
+
+/** 기사님이 꼭 알아야 하는데 예약에 없는 것. 말없이 비우지 않고 운영자에게 묻게 한다. */
+export function rideMissing(booking, { guest, phone, flight }) {
+  const air = isAirportRide(booking);
+  const icn = /인천/.test(dispatchArea(booking.pickupLocation) + dispatchArea(booking.dropoffLocation));
+  return [
+    guest ? '' : '손님 이름', phone ? '' : '손님 전화번호',
+    air && icn && !/터미널/.test(flight + dispatchArea(booking.pickupLocation) + dispatchArea(booking.dropoffLocation)) ? '터미널' : '',
+    air && /공항/.test(dispatchArea(booking.pickupLocation)) && !FLIGHT.test(airField(booking, 'flightNumber', 'Flight')) ? '편명' : '',
+  ].filter(Boolean);
 }
 
 const phoneText = (value) => {
-  const text = typeof value === 'string' ? value.trim() : '';
-  const digits = text.replace(/\D/g, '');
-  return /^\+?[\d ()-]+$/.test(text) && digits.length >= 8 && digits.length <= 15 ? text : '';
+  // 번호 꼴만 꺼낸다: "010-0000-0000 (카톡)" → 번호만
+  const m = /(?:\+ ?)?\(?\d[\d ().-]{6,}\d/.exec(typeof value === 'string' ? value : '');
+  const digits = m ? m[0].replace(/\D/g, '') : '';
+  return digits.length >= 8 && digits.length <= 15 ? m[0] : '';
 };
 const memoValue = (booking, name) => {
   const part = String(booking.memo || '').split(' | ').find((p) => p.startsWith(`${name}: `));
@@ -104,8 +138,8 @@ export const rideGuest = (booking) => bookingGuestName(booking) || cleanContactN
 /** 차터 바로 결제는 호텔 주소가 메모에만 있고 장소 칸은 지역 코드다. 장소 칸과 같은 정리를 거친 주소를 뒤에 붙인다. */
 export function rideAddress(booking, side) {
   const typed = memoValue(booking, side === 'pickup' ? 'Pickup address' : 'Drop-off address');
-  // 빠른 예약의 숙소 칸: 공항으로 가는 길이면 타는 곳, 아니면 내리는 곳
-  const hotelSide = /공항/.test(dispatchArea(booking.dropoffLocation)) ? 'pickup' : 'dropoff';
+  // 빠른 예약의 숙소 칸: 공항에서 타면 내리는 곳, 아니면 태우러 갈 곳
+  const hotelSide = /공항/.test(dispatchArea(booking.pickupLocation)) ? 'dropoff' : 'pickup';
   return cleanPickupText(typed || (side === hotelSide ? booking.hotelAddress : ''));
 }
 export const ridePhone = (booking) => phoneText(booking.customerPhone) || phoneText(memoValue(booking, 'Phone'));
@@ -115,5 +149,5 @@ export function rideMessenger(booking) {
   const m = /^(WhatsApp|KakaoTalk|LINE|WeChat)(?:: ?(.*))?$/i.exec(memoValue(booking, 'Messenger'));
   if (!m) return '';
   const id = (m[2] || '').trim();
-  return phoneText(id) || /^(?=.*[a-z])[\w.@-]{2,40}$/i.test(id) ? `${m[1]}: ${id}` : m[1];
+  return phoneText(id) === id && id || /^(?=.*[a-z])[\w.@-]{2,40}$/i.test(id) ? `${m[1]}: ${id}` : m[1];
 }

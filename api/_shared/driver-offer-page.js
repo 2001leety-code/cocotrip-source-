@@ -117,7 +117,7 @@ function pay(krw){
 function summary(s,full){
   var card=el('div',full?'card':'card flat'),list=el('dl');
   row(list,'날짜',s.date?day(s.date)+(s.lastDay?' ~ '+day(s.lastDay):''):'운영자에게 확인해 주세요');
-  row(list,'시간',s.time?clock(s.time):'운영자에게 확인해 주세요');
+  row(list,'시간',s.afterShow?'공연이 끝난 뒤':s.time?clock(s.time):'운영자에게 확인해 주세요');
   row(list,'인원',s.pax?s.pax+'명':'운영자에게 확인해 주세요');
   if(!full){row(list,'타는 지역',s.from||'운영자에게 확인해 주세요');row(list,'가는 지역',s.to||'운영자에게 확인해 주세요');}
   card.appendChild(list);view.appendChild(card);return list;
@@ -153,7 +153,8 @@ function render(r){
   }else if(s==='accepted'){
     head=put('배차가 확정됐어요','기사님으로 정해졌어요. 이 화면은 같은 링크로 다시 볼 수 있어요.');
     if(r.changedAfter)note('수락한 뒤에 예약 내용이 바뀌었어요. 아래 내용이 지금 예약이에요.',true);
-    pay(r.payKrw);var d=r.details,list=summary(r.summary,true),dd;
+    var d=r.details;if(d.missing.length)note('예약에 '+d.missing.join(', ')+' 정보가 없어요. 운영자에게 확인해 주세요.',true);
+    pay(r.payKrw);var list=summary(r.summary,true),dd;
     row(list,'상품',d.product,true);
     dd=row(list,'타는 곳',d.pickup||(d.van?'':'운영자에게 확인해 주세요'));if(dd&&d.pickup)copyButton(dd,d.pickup);
     dd=row(list,'내리는 곳',d.dropoff);if(dd)copyButton(dd,d.dropoff);else if(!d.van)row(list,'가는 지역',r.summary.to||'운영자에게 확인해 주세요');

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { driverOfferPage } from '../../api/_shared/driver-offer-page.js';
 
 const OPEN = { state: 'open', driverName: '김가짜', payKrw: 80000, seen: 's1', msLeft: 1_700_000, summary: { date: '2027-01-15', lastDay: '', time: '14:30', pax: 4, from: '인천국제공항', to: '서울 명동' } };
-const ACCEPTED = { state: 'accepted', driverName: '김가짜', payKrw: 80000, changedAfter: false, summary: OPEN.summary, details: { product: 'DMZ 파주 투어 (1일)', van: false, guest: 'TEST', phone: '+82 10-0000-0000', messenger: '', pickup: '가짜공항', dropoff: '가짜호텔 1층', flight: '', notes: [] } };
+const ACCEPTED = { state: 'accepted', driverName: '김가짜', payKrw: 80000, changedAfter: false, summary: OPEN.summary, details: { product: 'DMZ 파주 투어 (1일)', van: false, missing: [], guest: 'TEST', phone: '+82 10-0000-0000', messenger: '', pickup: '가짜공항', dropoff: '가짜호텔 1층', flight: '', notes: [] } };
 type Json = Record<string, unknown>;
 let answers: Json[] = [];
 let sent: Json[] = [];

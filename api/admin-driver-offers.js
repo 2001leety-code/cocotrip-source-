@@ -4,9 +4,10 @@
  * Auth: 관리자 토큰(verifyAdminToken)
  * GET  ?orderID=…  → { rates, suggestedKrw: number | null }   표에 맞는 금액. 없으면 null = 비워 두고 운영자가 적는다.
  * PUT  { rates: [{ area: '서울 명동', krw }] } → { rates }   표 전체를 바꾼다(인천공항에서 편도, 기름값·통행료 포함).
- * POST { orderID, drivers: [{ name, phone, vehicle?, chatId? }], payKrw, lastDay?, minutes? }   minutes = 답할 시간, 안 적으면 30
+ * POST { orderID, drivers: [{ name, phone, vehicle?, chatId? }], payKrw, lastDay?, replace?, minutes? }   minutes = 답할 시간, 안 적으면 30
  *   → { expiresAtMs, offers: [{ driverName, url, message }] }   message = 카톡에 붙일 글(지역 이름과 기사님 금액까지만)
  *   phone = 기사님 번호. 저장하지 않고 뒤 4자리만 링크를 연 분이 맞는지 볼 때 쓴다. lastDay = 여러 날 운행의 마지막 날(YYYY-MM-DD).
+ *   replace = true: 이미 정해진 배차를 풀고 새로 보낸다. 없으면 ALREADY_ACCEPTED. 앞 기사님께는 운영자가 직접 알린다.
  *   금액이 없으면 PAY_REQUIRED. 표의 금액을 몰래 쓰지 않는다 — 운영자가 본 금액만 나간다.
  * 링크의 열쇠는 이 응답에만 있다. 저장하는 것은 해시라서 잃어버리면 새로 만든다.
  */
@@ -53,8 +54,8 @@ export default async function handler(req, res) {
       const saved = await saveDriverPayRates(db, body.rates);
       return saved.ok ? send(200, { ok: true, data: { rates: saved.rates } }) : send(400, saved);
     }
-    const { orderID, drivers, payKrw, lastDay, minutes } = body;
-    const made = await createDriverOffers({ db, FieldValue, orderID, drivers, payKrw, lastDay, minutes, origin: publicSiteOrigin() });
+    const { orderID, drivers, payKrw, lastDay, replace, minutes } = body;
+    const made = await createDriverOffers({ db, FieldValue, orderID, drivers, payKrw, lastDay, replace, minutes, origin: publicSiteOrigin() });
     if (!made.ok) return send(STATUS[made.code] || 400, made);
     return send(200, { ok: true, data: { expiresAtMs: made.expiresAtMs, offers: made.offers } });
   } catch (err) {

@@ -21,11 +21,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { bookingPickupTime } from './pickup-time.js';
 import { isMeetingPointBooking, isNoRideBooking, MEETING_POINT, MEETING_POINT_TIME, productCode } from './booking-details.js';
-import { concertVanDriverLines } from './concert-van.js';
+import { concertVanDriverLines, isConcertVanReturn } from './concert-van.js';
 import { customerDropoffLabel } from './place-labels.js';
 import { dispatchArea } from './dispatch-area.js';
 import { DRIVER_PAY_RECORDS, payText, validPayKrw } from './driver-pay.js';
-import { rideAddress, rideFlight, rideGuest, rideMessenger, rideNotes, ridePhone, rideProduct, tripArea } from './driver-ride-notes.js';
+import { rideAddress, rideFlight, rideGuest, rideMessenger, rideMissing, rideNotes, ridePhone, rideProduct, rideView, tripArea } from './driver-ride-notes.js';
 import { isCalendarDate, tourDateEndKstMs } from './calendar-date.js';
 
 export const DRIVER_OFFERS = 'driver_offers';
@@ -67,17 +67,27 @@ function lastDayEndMs(booking, extraDays) {
 /** 이 시각부터 손님 정보를 닫고 링크 기록을 지운다. */
 const deleteDueMs = (booking, extraDays) => (lastDayEndMs(booking, extraDays) || 0) + KEEP_AFTER_TOUR_MS;
 
+/** 공연 밴의 공연장 이름(가격표의 닫힌 목록) */
+function vanVenue(booking) {
+  const line = concertVanDriverLines(booking).find((l) => l.startsWith('공연장: '));
+  return line ? line.slice('공연장: '.length) : '';
+}
+
 /** 수락 전에 보이는 전부. 새 칸을 넣으려면 운영자에게 먼저 묻는다. */
-export function offerSummary(booking, extraDays = 0) {
+export function offerSummary(raw, extraDays = 0) {
+  const booking = rideView(raw);
+  const venue = vanVenue(booking);
+  const back = isConcertVanReturn(booking);
   const meeting = isMeetingPointBooking(booking);
   const pax = Number(booking.paxCount);
   return {
     date: isCalendarDate(booking.tourDate) ? booking.tourDate : '',
     lastDay: extraDays && isCalendarDate(booking.tourDate) ? new Date(Date.parse(booking.tourDate) + extraDays * DAY_MS).toISOString().slice(0, 10) : '',
     time: meeting ? MEETING_POINT_TIME : bookingPickupTime(booking) || '',
+    afterShow: back, // 공연 밴 귀가: 시각 대신 '공연이 끝난 뒤'
     pax: Number.isInteger(pax) && pax > 0 ? pax : 0,
-    from: dispatchArea(meeting ? MEETING_POINT.ko.place : booking.pickupLocation),
-    to: dispatchArea(booking.dropoffLocation) || tripArea(booking),
+    from: back && venue ? venue : dispatchArea(meeting ? MEETING_POINT.ko.place : booking.pickupLocation),
+    to: (!back && venue) || dispatchArea(booking.dropoffLocation) || tripArea(booking),
   };
 }
 
@@ -88,22 +98,25 @@ const seenKey = (booking, offer, offerId) => shortHash([offerId, offer.payKrw, o
 const acceptedKeyOf = (booking, offer, offerId) => shortHash([offerId, offerSummary(booking, offer.extraDays), offerDetails(booking)]);
 
 /** 수락한 기사님 한 분에게만 보이는 운행 정보. */
-export function offerDetails(booking) {
+export function offerDetails(raw) {
+  const booking = rideView(raw);
   const meeting = isMeetingPointBooking(booking);
   const van = concertVanDriverLines(booking);
   const place = (value, side) => {
     const [name, address] = [str(value) ? customerDropoffLabel(str(value), 'ko') : '', rideAddress(booking, side)];
     return name.includes(address) ? name : [name, address].filter(Boolean).join(' · ');
   };
+  const [guest, phone, flight] = [rideGuest(booking), ridePhone(booking), rideFlight(booking)];
   return {
     product: rideProduct(booking),
-    guest: rideGuest(booking),
-    phone: ridePhone(booking),
+    missing: rideMissing(booking, { guest, phone, flight }),
+    guest,
+    phone,
     messenger: rideMessenger(booking),
     pickup: meeting ? MEETING_POINT.ko.place : van.length ? '' : place(booking.pickupLocation, 'pickup'),
     dropoff: van.length ? '' : place(booking.dropoffLocation, 'dropoff'),
     van: van.length > 0, // 공연 밴: 타는 곳·내리는 곳을 아래 줄이 설명한다
-    flight: rideFlight(booking),
+    flight,
     notes: [...van, ...rideNotes(booking)],
   };
 }
@@ -112,10 +125,11 @@ export function offerDetails(booking) {
 const nextCheckMs = (booking, extraDays, nowMs) => Math.min(nowMs + DAY_MS, deleteDueMs(booking, extraDays));
 
 /**
- * 기사님마다 링크 하나. 예약 문서는 바꾸지 않고 아무에게도 보내지 않는다.
- * @param {{ db: any, FieldValue: any, orderID: string, drivers: { name: string, phone: string, vehicle?: string, chatId?: string }[], payKrw: number, lastDay?: string, minutes?: number, origin: string, nowMs?: number }} args
+ * 기사님마다 링크 하나. 아무에게도 보내지 않고, 예약 문서도 바꾸지 않는다.
+ * 다만 replace = true 면 이미 정해진 배차를 풀고 새로 보낸다(기사님이 못 가게 됐거나 폰을 바꿨을 때). 앞 기사님 화면은 바로 닫힌다.
+ * @param {{ db: any, FieldValue: any, orderID: string, drivers: { name: string, phone: string, vehicle?: string, chatId?: string }[], payKrw: number, lastDay?: string, replace?: boolean, minutes?: number, origin: string, nowMs?: number }} args
  */
-export async function createDriverOffers({ db, FieldValue, orderID, drivers, payKrw, lastDay = '', minutes = OFFER_MINUTES, origin, nowMs = Date.now() }) {
+export async function createDriverOffers({ db, FieldValue, orderID, drivers, payKrw, lastDay = '', replace = false, minutes = OFFER_MINUTES, origin, nowMs = Date.now() }) {
   const people = (Array.isArray(drivers) ? drivers : []).map((d) => ({
     name: str(d && d.name).normalize('NFC').replace(/[\p{C}<>]/gu, '').slice(0, 40).trim(),
     code: String((d && d.phone) || '').replace(/\D/g, '').slice(-4),
@@ -140,7 +154,16 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
     const extraDays = lastDay ? (Date.parse(isCalendarDate(lastDay) ? lastDay : '') - Date.parse(booking.tourDate)) / DAY_MS : 0;
     if (!Number.isInteger(extraDays) || extraDays < 0 || extraDays > MAX_TRIP_DAYS) return { ok: false, code: 'INVALID_LAST_DAY' };
     if (bookingGate(booking, extraDays, nowMs) !== 'open') return { ok: false, code: 'NOT_DISPATCHABLE' };
-    if (booking.dispatchStatus === 'accepted') return { ok: false, code: 'ALREADY_ACCEPTED' };
+    if (booking.dispatchStatus === 'accepted') {
+      if (replace !== true) return { ok: false, code: 'ALREADY_ACCEPTED' };
+      const gone = FieldValue.delete();
+      tx.update(bookingRef, {
+        dispatchStatus: gone, dispatchOfferId: gone, dispatchedDriverId: gone, driverChatId: gone, acceptedAt: gone,
+        driver: '', driverName: '', driverVehicle: '', updatedAt: FieldValue.serverTimestamp(),
+      });
+      // 앞 기사님이 수락한 금액은 지우지 않고, 풀린 때만 적는다
+      if (booking.dispatchOfferId) tx.set(db.collection(DRIVER_PAY_RECORDS).doc(booking.dispatchOfferId), { releasedAtMs: nowMs }, { merge: true });
+    }
     const expiresAtMs = nowMs + minutes * 60_000;
     const { date, lastDay: until, time, from, to } = offerSummary(booking, extraDays);
     const route = from && to ? `${from} → ${to}` : from || to;

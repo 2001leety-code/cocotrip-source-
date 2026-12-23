@@ -9,6 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
+import { HOTEL_NAME, RETURN, ROUND, vanBooking } from './helpers/concert-van-fixture';
 // @ts-expect-error — ESM .js (Vercel serverless 모듈)
 import { createDriverOffers, handleDriverOffer, offerDetails, offerSummary, sweepDriverOffers } from '../../api/_shared/driver-offer.js';
 // @ts-expect-error — ESM .js
@@ -74,7 +75,7 @@ function fakeDb(seed: Record<string, any> = {}) {
             await new Promise((resolve) => setTimeout(resolve, 1)); // 다른 요청이 끼어들 틈
             return seen;
           },
-          set: (r: any, data: any) => queued.push(() => write(r.path, data, false)),
+          set: (r: any, data: any, opt?: any) => queued.push(() => write(r.path, data, !!opt?.merge)),
           update: (r: any, patch: any) => {
             if (Object.values(patch).includes(undefined)) throw new Error('undefined value'); // Firestore 도 거절한다
             queued.push(() => write(r.path, patch, true));
@@ -140,7 +141,7 @@ describe('수락 전', () => {
   it('날짜·시간·인원·지역과 기사님 금액만 보인다', async () => {
     const w = await setup();
     const { result } = await w.call('view', w.tokens[0], secret());
-    expect(result.summary).toEqual({ date: '2027-01-15', lastDay: '', time: '09:30', pax: 4, from: '서울 명동', to: '평창' });
+    expect(result.summary).toEqual({ date: '2027-01-15', lastDay: '', time: '09:30', afterShow: false, pax: 4, from: '서울 명동', to: '평창' });
     expect(Object.keys(result).sort()).toEqual(['driverName', 'msLeft', 'payKrw', 'seen', 'state', 'summary']);
     expect(result.payKrw).toBe(PAY);
     for (const word of [...PRIVATE_WORDS, ...GUEST_PRICE]) expect(JSON.stringify(result)).not.toContain(word);
@@ -169,6 +170,24 @@ describe('수락', () => {
     }
   });
 
+  it('정해진 기사님이 못 가게 되면 운영자가 풀고 다른 기사님께 보낼 수 있다', async () => {
+    const w = await setup();
+    const phone = secret();
+    await w.accept(w.tokens[0], phone);
+    const send = (extra: any) => createDriverOffers({ db: w.db, FieldValue, payKrw: 88_000, orderID: 'ORD-1', drivers: [{ name: '이기사', phone: '2222' }], origin: 'https://x.test', nowMs: NOW + MIN, ...extra });
+    expect((await send({})).code).toBe('ALREADY_ACCEPTED');
+    const again = await send({ replace: true });
+    expect([w.booking().driver, 'dispatchStatus' in w.booking()]).toEqual(['', false]);
+    expect((await w.call('view', w.tokens[0], phone)).result).toEqual({ state: 'reassigned' }); // 앞 기사님은 손님 정보를 더 못 본다
+    const token = again.offers[0].url.split('#t=')[1];
+    const mine = secret();
+    const { seen } = (await w.call('view', token, mine)).result;
+    expect((await w.call('accept', token, mine, seen, NOW + 2 * MIN, '2222')).result.state).toBe('accepted');
+    expect(w.booking().driver).toBe('이기사');
+    const paid = [...w.db.docs].filter(([k]) => k.startsWith('driver_pay_records/')).map(([, d]) => [d.data.driverName, d.data.payKrw, d.data.releasedAtMs || 0]);
+    expect(paid).toEqual([['김기사', PAY, NOW + MIN], ['이기사', 88_000, 0]]);
+  });
+
   it('텔레그램으로 먼저 수락한 예약은 링크로 덮지 못한다', async () => {
     const w = await setup();
     const { seen } = (await w.call('view', w.tokens[0], secret())).result;
@@ -183,7 +202,7 @@ describe('수락', () => {
     const { result, changed } = await w.accept(w.tokens[0], secret());
     expect(changed).toBe('accepted');
     expect(result.details).toEqual({
-      product: '전용 차량 차터', van: false, guest: 'HONG GILDONG', phone: '+82 10-0000-0000', messenger: 'KakaoTalk: hong_id',
+      product: '전용 차량 차터', missing: [], van: false, guest: 'HONG GILDONG', phone: '+82 10-0000-0000', messenger: 'KakaoTalk: hong_id',
       pickup: BOOKING.pickupLocation, dropoff: BOOKING.dropoffLocation, flight: '', notes: ['차: 스타리아', '손님 요청이나 메모가 있어요. 내용은 운영자에게 확인해 주세요.'],
     });
     expect(w.booking().dispatchStatus).toBe('accepted');
@@ -390,11 +409,44 @@ describe('기사님께 가는 운행 정보', () => {
   });
 
   it('텔레그램 빠른 예약의 터미널·편명·짐·숙소·옵션이 보인다', () => {
-    const quick = { productType: 'airport_transfer', pickupLocation: '인천공항', dropoffLocation: '명동', terminal: 'T2', flightNumber: 'KE123', luggageLarge: 2, hotelAddress: '가짜호텔, 서울 중구 가짜로 30', options: ['카시트', '피켓'], memo: null };
+    const quick = { productType: 'airport_transfer', pickupLocation: '인천공항', dropoffLocation: '명동', terminal: 'T2', flightNumber: 'KE123', luggageLarge: 2, hotelAddress: '가짜호텔, 서울 중구 가짜로 30', options: ['childseat', 'picket'], memo: null };
     const d = details(quick);
     expect([d.flight, d.dropoff, d.notes]).toEqual(['2터미널 · KE123 · 짐 2개', '명동 · 가짜호텔, 서울 중구 가짜로 30', ['준비: 카시트, 이름 팻말']]);
     expect(details({ ...quick, pickupLocation: '명동', dropoffLocation: '인천공항' }).pickup).toBe('명동 · 가짜호텔, 서울 중구 가짜로 30');
     expect(details({ ...quick, flightNumber: 'Korean Air 123' }).notes).toContain(NOTE); // 못 읽은 편명은 말없이 버리지 않는다
+  });
+
+  it('당일 투어의 숙소는 태우러 갈 곳이다', () => {
+    const d = details({ productType: 'day_tour', pickupLocation: '명동', dropoffLocation: '남이섬', hotelAddress: '가짜호텔, 서울 중구 가짜로 30', memo: null });
+    expect([d.pickup, d.dropoff]).toEqual(['명동 · 가짜호텔, 서울 중구 가짜로 30', '남이섬']);
+  });
+
+  it('플랜 화면의 공항 픽업은 공항에서 타서 적힌 지역에 내리는 것으로 보인다', () => {
+    const plan = { ...BOOKING, productType: 'airport_seoul_central', pickupLocation: 'Seoul City Center (Myeongdong)', dropoffLocation: '', memo: 'Inline booking from plan p1 — x | Time: 14:30 | Terminal: T2 | Flight: KE123', airport: { terminal: 'T2', flightNumber: 'KE123' } };
+    expect([offerSummary(plan).from, offerSummary(plan).to]).toEqual(['인천국제공항', '서울 명동']);
+    const d = offerDetails(plan);
+    expect([d.pickup, d.dropoff, d.flight, d.notes, d.missing]).toEqual(['인천국제공항', 'Seoul City Center (Myeongdong)', '2터미널 · KE123', [], []]);
+    expect(offerSummary({ ...plan, airport: null, memo: 'Inline booking from plan p1 — x' }).from).toBe(''); // 공항을 모르면 묻게 한다
+  });
+
+  it('터미널과 전화는 흔한 꼴을 읽고, 없으면 무엇이 없는지 알린다', () => {
+    const ride = { productType: 'airport_transfer', pickupLocation: '인천공항', dropoffLocation: '명동', memo: null, flightNumber: 'KE123' };
+    for (const terminal of ['T2', '2', '2터미널', '제2터미널', '제2 여객터미널', 'Terminal 2']) expect(details({ ...ride, terminal }).flight).toBe('2터미널 · KE123');
+    expect(details({ ...ride, pickupLocation: '김포공항', terminal: 'GMP_DOM' }).flight).toBe('국내선 · KE123');
+    expect(details({ ...ride, terminal: 'T1', customerPhone: '010-0000-0000 (카톡)' }).phone).toBe('010-0000-0000');
+    expect(details({ ...ride, terminal: 'T1', customerPhone: '+1 000.000.0000' }).phone).toBe('+1 000.000.0000');
+    expect(details({ ...ride, flightNumber: '', customerPhone: '', bookerName: '' }).missing).toEqual(['손님 이름', '손님 전화번호', '터미널', '편명']);
+    expect(details({ ...ride, flightNumber: '', terminal: '', memo: 'Terminal: T1 | Flight: KE123' }).flight).toBe('1터미널 · KE123');
+  });
+
+  it('공연 전용 밴: 귀가는 공연장에서 공연이 끝난 뒤, 왕복은 호텔에서 공연장으로', () => {
+    const back = offerSummary(vanBooking(RETURN));
+    const round = offerSummary(vanBooking(ROUND));
+    expect([back.afterShow, back.time, round.afterShow]).toEqual([true, '', false]);
+    expect(back.from).toBe(round.to); // 공연장
+    expect(back.from.length > 0 && back.to.startsWith('서울') && round.from.startsWith('서울')).toBe(true);
+    for (const summary of [back, round]) expect(JSON.stringify(summary)).not.toContain(HOTEL_NAME);
+    expect(offerDetails(vanBooking(RETURN)).notes.join(' ')).toContain(HOTEL_NAME);
   });
 
   it('여러 날 운행은 운영자가 마지막 날을 적어야 하고, 그날까지 열린다', async () => {
