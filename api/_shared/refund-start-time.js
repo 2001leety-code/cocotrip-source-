@@ -21,7 +21,6 @@ import { bookingPickupTime, hhmm } from './pickup-time.js';
 /** 상품 코드 → 투어 페이지에 나온 시작 시각. src/data/tours.ts 의 출발 시각(없으면 첫 정류지)과 같은지 시험이 잠근다. */
 export const PAGE_START = {
   tour_seoul_night: MEETING_POINT_TIME,
-  charter_dmz: '08:30',
   charter_seoraksan: '07:30', // 새 코스(PR #1645) — 이 값이 없으면 09:00 부터 세어 출발 22시간 30분 전까지 환불된다
   charter_winter_snow: '10:00',
 };

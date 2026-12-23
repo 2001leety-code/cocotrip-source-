@@ -443,9 +443,9 @@ describe('🔴 refundStartTime — 결제 확정 때 예약 문서에 남는 시
   // Astra 2026-12-23 꼭 1: 확정 요청에 일정·메모가 빠져도 주문 때 고른 시각이 환불 기한에 남는다.
   it.each<[string, Dict, string]>([
     ['화면이 보낸 고른 시각', { orderStartTime: '18:00' }, '18:00'],
-    ['DMZ 를 전세차로 고른 시각(페이지 시각 08:30 이 아니라)', { productType: 'charter_dmz', orderStartTime: '14:00' }, '14:00'],
+    ['DMZ 를 전세차로 고른 시각(표준 출발이 아니라)', { productType: 'charter_dmz', orderStartTime: '14:00' }, '14:00'],
     ['고른 시각 없음 — 나이트투어는 집합 시각', { productType: 'tour_seoul_night', orderStartTime: '' }, '18:00'],
-    ['고른 시각 없음 — DMZ 는 페이지 첫 정류지', { productType: 'charter_dmz', orderStartTime: '' }, '08:30'],
+    ['고른 시각 없음 — DMZ 는 서울 9시 출발', { productType: 'charter_dmz', orderStartTime: '' }, '09:00'],
   ])('확정 요청에 일정·메모 없음: %s', async (_name, snapshot, expected) => {
     const doc = await bookingAfter({ paxCount: 2 }, snapshotDoc({ productType: 'charter_seoul_city', ...snapshot }));
     expect(doc.refundStartTime).toBe(expected);

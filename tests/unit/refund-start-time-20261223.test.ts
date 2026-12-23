@@ -65,7 +65,7 @@ describe('refundStartTime — 시작 시각을 정하는 순서', () => {
     ['플랜 카드', { memo: 'Inline booking from plan p1 — Airport | Time: 18:00' }, '18:00'],
     ['나이트투어 = 집합 6시', { productType: 'tour_seoul_night', memo: noSlotMemo, pickupTime: '' }, '18:00'],
     ['나이트투어 — 하이픈 코드도', { productType: 'tour-seoul-night' }, '18:00'],
-    ['DMZ = 페이지 첫 정류지 8시 30분', { productType: 'charter_dmz', memo: noSlotMemo, pickupTime: '' }, '08:30'],
+    ['DMZ = 서울 9시 출발(첫 정류지 10:20 보다 앞)', { productType: 'charter_dmz', memo: noSlotMemo, pickupTime: '' }, '09:00'],
     ['DMZ 라도 손님이 고른 시각이 먼저', { productType: 'charter_dmz', pickupTime: '10:00' }, '10:00'],
     ['시각을 묻지 않는 투어 = 표준 출발', { productType: 'charter_seoul_city', memo: noSlotMemo, pickupTime: '' }, '09:00'],
     ['꼴이 틀린 값은 건너뛴다', { refundStartTime: '25:00', tourTime: '9 am', memo: slotMemo('18:00') }, '18:00'],
@@ -94,7 +94,7 @@ describe('refundStartTime — 시작 시각을 정하는 순서', () => {
 describe('pickedOrderTime — 주문 때 픽업 시각이 손님이 고른 시각인가', () => {
   it.each([
     ['18:00', 'charter_transfer', '18:00'], ['8:15', 'charter_seoul_city', '08:15'], ['14:00', 'charter_dmz', '14:00'],
-    ['09:00', 'charter_dmz', ''], ['08:30', 'charter_dmz', ''], ['18:00', 'tour_seoul_night', ''], ['07:30', 'charter_seoraksan', ''],
+    ['09:00', 'charter_dmz', ''], ['08:30', 'charter_dmz', '08:30'], ['18:00', 'tour_seoul_night', ''], ['07:30', 'charter_seoraksan', ''],
     ['25:00', 'charter_transfer', ''], [undefined, 'charter_transfer', ''],
   ])('%s · %s → "%s"', (at, product, expected) => { expect(pickedOrderTime(at, product)).toBe(expected); });
 });
