@@ -558,7 +558,7 @@ export default function MapPage() {
                             className="map-editorial-plan-button"
                             onClick={() => selectPlan(planRef.planId)}
                           >
-                            {listedTripTitle(planRef, mapLanguage) || `${copy.untitledPlan} ${planRef.planId.slice(0, 6)}`}
+                            {[listedTripTitle(planRef, mapLanguage), planRef.titleChecked ? '' : planRef.startDate].filter(Boolean).join(' · ') || `${copy.untitledPlan} ${planRef.planId.slice(0, 6)}`}
                           </button>
                         ))}
                       </div>
