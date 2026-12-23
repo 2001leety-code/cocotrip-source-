@@ -49,7 +49,7 @@ const ALL_CHARTERS: CharterCatalogEntry[] = [
   { key: 'chuncheon-day', productType: 'charter_chuncheon', cities: ['seoul'], ko: '춘천 당일 투어', en: 'Chuncheon Day Tour', ja: '春川日帰りツアー', zh: '春川一日游' },
   { key: 'sokcho-day', productType: 'charter_sokcho', cities: ['seoul', 'gangneung'], ko: '속초·설악산 당일 투어', en: 'Sokcho & Seoraksan Day Tour', ja: '束草・雪岳山日帰りツアー', zh: '束草·雪岳山一日游' },
   { key: 'gangneung-day', productType: 'charter_gangneung', cities: ['seoul', 'gangneung'], ko: '강릉 당일 투어', en: 'Gangneung Day Tour', ja: '江陵日帰りツアー', zh: '江陵一日游' },
-  { key: 'yongpyong-day', productType: 'charter_yongpyong', cities: ['seoul'], ko: '용평·알펜시아 당일 투어', en: 'Yongpyong & Alpensia Day Tour', ja: '龍平・アルペンシア日帰りツアー', zh: '龙平·阿尔卑斯一日游' },
+  { key: 'yongpyong-day', productType: 'charter_yongpyong', cities: ['seoul'], ko: '용평·알펜시아 당일 투어', en: 'Yongpyong & Alpensia Day Tour', ja: '龍平・アルペンシア日帰りツアー', zh: '龙平·阿尔卑西亚一日游' },
   { key: 'high1-day', productType: 'charter_high1', cities: ['seoul'], ko: '하이원 당일 투어', en: 'High1 Resort Day Tour', ja: 'ハイワンリゾート日帰りツアー', zh: 'High1度假村一日游' },
   { key: 'vivaldi-day', productType: 'charter_vivaldi', cities: ['seoul'], ko: '비발디파크 당일 투어', en: 'Vivaldi Park Day Tour', ja: 'ビバルディパーク日帰りツアー', zh: 'Vivaldi Park一日游' },
   { key: 'gyeongju-day', productType: 'charter_gyeongju_seoul', cities: ['gyeongju'], ko: '경주 당일 투어 (서울 출발)', en: 'Gyeongju Day Tour from Seoul', ja: '慶州日帰りツアー（ソウル発）', zh: '庆州一日游（首尔出发）' },

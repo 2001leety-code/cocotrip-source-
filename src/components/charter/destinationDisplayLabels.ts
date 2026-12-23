@@ -17,7 +17,7 @@ const AIRPORT_DESTINATION_LABELS: Record<string, JaZhLabel> = {
   chuncheon: { ja: '春川', zh: '春川' },
   'pyeongchang-yongpyong': {
     ja: '平昌・龍平・アルペンシア',
-    zh: '平昌·龙平·阿尔卑斯',
+    zh: '平昌·龙平·阿尔卑西亚',
   },
   sokcho: { ja: '束草', zh: '束草' },
   gangneung: { ja: '江陵', zh: '江陵' },
@@ -45,7 +45,7 @@ const DAY_TOUR_DESTINATION_LABELS: Record<string, JaZhLabel> = {
   'chuncheon-day': { ja: '春川日帰りツアー', zh: '春川一日游' },
   'sokcho-day': { ja: '束草・雪岳山日帰りツアー', zh: '束草·雪岳山一日游' },
   'gangneung-day': { ja: '江陵日帰りツアー', zh: '江陵一日游' },
-  'yongpyong-day': { ja: '龍平・アルペンシア日帰りツアー（平昌）', zh: '龙平·阿尔卑斯一日游（平昌）' },
+  'yongpyong-day': { ja: '龍平・アルペンシア日帰りツアー（平昌）', zh: '龙平·阿尔卑西亚一日游（平昌）' },
   'high1-day': { ja: 'ハイワンリゾート日帰りツアー（旌善）', zh: 'High1度假村一日游（旌善）' },
   'vivaldi-day': { ja: 'ビバルディパーク日帰りツアー（洪川）', zh: 'Vivaldi Park一日游（洪川）' },
   'gyeongju-day': { ja: '慶州日帰りツアー（ソウル発）', zh: '庆州一日游（首尔出发）' },

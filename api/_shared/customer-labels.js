@@ -29,7 +29,7 @@ const PRODUCTS = {
   charter_chuncheon: n('춘천 차터', 'Chuncheon Charter', '春川チャーター', '春川包车'),
   charter_sokcho: n('속초·설악산 차터', 'Sokcho · Seoraksan Charter', '束草・雪岳山チャーター', '束草·雪岳山包车'),
   charter_gangneung: n('강릉 차터', 'Gangneung Charter', '江陵チャーター', '江陵包车'),
-  charter_yongpyong: n('용평·알펜시아 차터', 'Yongpyong · Alpensia Charter', '龍平・アルペンシアチャーター', '龙平·阿尔卑斯包车'),
+  charter_yongpyong: n('용평·알펜시아 차터', 'Yongpyong · Alpensia Charter', '龍平・アルペンシアチャーター', '龙平·阿尔卑西亚包车'),
   charter_high1: n('하이원 차터', 'High1 Resort Charter', 'ハイワンリゾートチャーター', 'High1度假村包车'),
   charter_vivaldi: n('비발디파크 차터', 'Vivaldi Park Charter', 'ビバルディパークチャーター', 'Vivaldi Park包车'),
   charter_gyeongju_seoul: n('경주 차터 (서울 출발)', 'Gyeongju Charter (from Seoul)', '慶州チャーター（ソウル発）', '庆州包车（首尔出发）'),
